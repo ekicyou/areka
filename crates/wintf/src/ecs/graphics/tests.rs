@@ -103,15 +103,16 @@ mod graphics_core_tests {
 // 装置の失い。どちらも `clear` を通る）の後に入れ物が残らない。
 #[cfg(test)]
 mod surface_composite_lifetime_tests {
-    use crate::bindings::Size;
     use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
     use crate::bindings::{DirectXAlphaMode, DirectXPixelFormat};
+    use crate::bindings::{ICompositionSurface, Size};
     use crate::com::shared::{CompositionDrawingSurface, CompositionSurfaceBrush};
     use crate::ecs::graphics::GraphicsCore;
     use crate::ecs::graphics::SurfaceGraphics;
     use crate::ecs::graphics::composite::SurfaceComposite;
     use crate::ecs::graphics::visual::emit_test_support::warp_dc;
     use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
+    use windows_core::Interface;
 
     fn make_surface(
         resource: &WucGraphicsResource,
@@ -133,7 +134,7 @@ mod surface_composite_lifetime_tests {
             .compositor()
             .expect("compositor")
             .get()
-            .CreateSurfaceBrushWithSurface(&surface)
+            .CreateSurfaceBrushWithSurface(&surface.cast::<ICompositionSurface>().unwrap())
             .expect("CreateSurfaceBrushWithSurface");
         (
             CompositionDrawingSurface::new(surface),

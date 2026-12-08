@@ -1,10 +1,10 @@
 //! 待たない全体の読み戻し（`enqueue_surface_read`）。実 GPU の装置で合成した入れ物を読む。
 
 use super::*;
-use crate::bindings::Size;
 use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use crate::bindings::{D2D_RECT_F, D2D1_COLOR_F, ID2D1DeviceContext};
 use crate::bindings::{DirectXAlphaMode, DirectXPixelFormat};
+use crate::bindings::{ICompositionSurface, Size};
 use crate::ecs::graphics::color::{SurfaceTone, linear_to_srgb};
 use windows_numerics::Matrix3x2;
 
@@ -79,7 +79,7 @@ fn blank(gpu: &Gpu, size: (u32, u32)) -> SurfaceGraphics {
         .compositor()
         .expect("compositor")
         .get()
-        .CreateSurfaceBrushWithSurface(&drawing)
+        .CreateSurfaceBrushWithSurface(&drawing.cast::<ICompositionSurface>().unwrap())
         .expect("brush");
     SurfaceGraphics::new(
         crate::com::shared::CompositionDrawingSurface::new(drawing),

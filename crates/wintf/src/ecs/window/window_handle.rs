@@ -261,6 +261,7 @@ macro_rules! raw_handle {
                 self.0 as *mut c_void
             }
 
+            #[allow(dead_code, reason = "ThreadHandle は公開の口のための型で、crate の中では生の値を読まない")]
             pub(crate) fn get(self) -> $raw {
                 self.0
             }
@@ -345,7 +346,7 @@ fn on_window_handle_remove(
     // このタイミングではまだWindowHandleにアクセスできる
     if let Some(handle) = world.get::<WindowHandle>(entity) {
         let hwnd = handle.hwnd;
-        crate::ecs::cursor::answer::forget_last_shown(hwnd);
+        crate::ecs::cursor::answer::forget_last_shown(*handle);
         debug!(
             entity = ?entity,
             hwnd = ?hwnd,

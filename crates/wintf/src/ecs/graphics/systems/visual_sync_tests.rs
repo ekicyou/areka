@@ -96,11 +96,13 @@ fn owner_nan_opacity_syncs_as_one_and_warns_once_per_change() {
 
 /// 親の WUC の子の並び（下→上）。
 fn wuc_children(parent: &WucVisual) -> Vec<*mut core::ffi::c_void> {
-    use crate::bindings::ContainerVisual;
+    use crate::bindings::{ContainerVisual, Visual};
     let it = parent
         .cast::<ContainerVisual>()
         .unwrap()
         .Children()
+        .unwrap()
+        .cast::<windows_collections::IIterable<Visual>>()
         .unwrap()
         .First()
         .unwrap();

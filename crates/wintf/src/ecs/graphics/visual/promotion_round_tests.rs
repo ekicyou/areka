@@ -5,13 +5,14 @@
 
 use std::collections::HashSet;
 
-use crate::bindings::Size;
 use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use crate::bindings::{DirectXAlphaMode, DirectXPixelFormat};
+use crate::bindings::{ICompositionSurface, Size};
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemState;
 use dola::TimePoint;
 use dola::time::testing::at_ms;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
 
 use super::emit_test_support::warp_device;
@@ -186,7 +187,7 @@ pub(super) fn ready_surface() -> (WucGraphicsResource, SurfaceGraphics) {
         .compositor()
         .expect("compositor")
         .get()
-        .CreateSurfaceBrushWithSurface(&surface)
+        .CreateSurfaceBrushWithSurface(&surface.cast::<ICompositionSurface>().unwrap())
         .expect("CreateSurfaceBrushWithSurface");
     (
         resource,

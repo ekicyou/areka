@@ -1,12 +1,12 @@
 //! 両方の合成の色空間の入れ物の 3 つの読み（1 画素・全体・待たない全体）の一致・控え・白の倍率への無関係（WARP）。
 
 use super::*;
-use crate::bindings::Size;
 use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use crate::bindings::{
     D2D_RECT_F, D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_COLOR_F, D2D1_MAP_OPTIONS_READ, D2D1_MAPPED_RECT,
 };
 use crate::bindings::{DirectXAlphaMode, DirectXPixelFormat};
+use crate::bindings::{ICompositionSurface, Size};
 use crate::ecs::graphics::WucGraphicsResource;
 use crate::ecs::graphics::color::SurfaceTone;
 use windows_numerics::Matrix3x2;
@@ -84,7 +84,7 @@ fn scene(mode: ComposeMode) -> (World, Entity) {
         .compositor()
         .expect("compositor")
         .get()
-        .CreateSurfaceBrushWithSurface(&drawing)
+        .CreateSurfaceBrushWithSurface(&drawing.cast::<ICompositionSurface>().unwrap())
         .expect("brush");
     let mut sg = SurfaceGraphics::new(
         crate::com::shared::CompositionDrawingSurface::new(drawing),

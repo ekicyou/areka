@@ -46,6 +46,7 @@ macro_rules! com_wrappers {
             }
 
             #[inline]
+            #[allow(dead_code, reason = "外の crate へ渡すだけで、crate の中では中身を読まない種がある")]
             pub(crate) fn get(&self) -> &$inner {
                 &self.0
             }

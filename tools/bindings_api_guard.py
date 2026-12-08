@@ -46,6 +46,7 @@ C_VOID_ALLOWLIST = [
     ("wintf-winmsg-executor", "util::window::WindowMessage::hwnd", "窓の手続きの引数の窓の取っ手の値"),
     ("wintf-winmsg-executor", "util::window::Window::hwnd", "持ち主の窓の取っ手の値"),
     ("wintf", "ecs::window::window_handle::WindowHandle::as_raw", "窓の取っ手の値を外の crate へ渡す"),
+    ("wintf", "ecs::window::window_handle::WindowHandle::from_raw", "外の crate が得た窓の取っ手を包む"),
     ("wintf", "ecs::window::window_handle::CursorHandle::as_raw", "カーソルの取っ手の値を外の crate へ渡す"),
     ("wintf", "ecs::window::window_handle::CursorHandle::from_raw", "外の crate が作ったカーソルを包む"),
     ("wintf", "ecs::window::window_handle::MonitorHandle::as_raw", "モニターの取っ手の値を外の crate へ渡す"),
@@ -65,8 +66,12 @@ def fail(message):
 def is_bindings_file(span):
     if not span:
         return False
-    name = span["filename"].replace("\\", "/")
-    return name == "src/bindings.rs" or name.endswith("/src/bindings.rs")
+    name = span["filename"].replace("\\", "/").rsplit("/src/", 1)[-1].removeprefix("src/")
+    return "/" not in name and is_bindings_module(name.removesuffix(".rs"))
+
+
+def is_bindings_module(name):
+    return name == "bindings" or name.startswith("bindings_")
 
 
 class Walk:
@@ -86,7 +91,7 @@ class Walk:
 
     def is_bindings(self, item_id):
         entry = self.paths.get(str(item_id))
-        if entry and entry["crate_id"] == 0 and len(entry["path"]) > 1 and entry["path"][1] == "bindings":
+        if entry and entry["crate_id"] == 0 and len(entry["path"]) > 1 and is_bindings_module(entry["path"][1]):
             return True
         item = self.item(item_id)
         return bool(item and item["crate_id"] == 0 and is_bindings_file(item.get("span")))

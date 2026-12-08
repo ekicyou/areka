@@ -2,11 +2,12 @@ use core::ffi::c_void;
 
 use windows_core::{Error, Interface, PCWSTR, Param, Result, WIN32_ERROR};
 
+#[cfg(test)]
+use crate::bindings::DWRITE_OVERHANG_METRICS;
 use crate::bindings::{
     DWRITE_CLUSTER_METRICS, DWRITE_FACTORY_TYPE, DWRITE_FONT_STRETCH, DWRITE_FONT_STYLE,
-    DWRITE_FONT_WEIGHT, DWRITE_OVERHANG_METRICS, DWriteCreateFactory, E_POINTER,
-    ERROR_INSUFFICIENT_BUFFER, IDWriteFactory2, IDWriteFontCollection, IDWriteTextFormat,
-    IDWriteTextLayout,
+    DWRITE_FONT_WEIGHT, DWriteCreateFactory, E_POINTER, ERROR_INSUFFICIENT_BUFFER, IDWriteFactory2,
+    IDWriteFontCollection, IDWriteTextFormat, IDWriteTextLayout,
 };
 use crate::com::shared::DWriteFactory2;
 
@@ -142,6 +143,7 @@ pub(crate) trait DWriteTextLayoutExt {
     /// レイアウトボックス基準ゆえ、`SetMaxWidth`/`SetMaxHeight` が巨大値（f32::MAX 等）のままだと
     /// 対応する辺のはみ出しが巨大な負値になる——タイトなインク境界が要る場合は先に `GetMetrics`
     /// の width/height を Max に設定すること（ブロック軸だけ欲しい場合は当該軸の箱寸のみ確定で足りる）。
+    #[cfg(test)]
     fn get_overhang_metrics(&self) -> Result<DWRITE_OVERHANG_METRICS>;
 }
 
@@ -170,6 +172,7 @@ impl DWriteTextLayoutExt for IDWriteTextLayout {
         Ok(metrics)
     }
 
+    #[cfg(test)]
     fn get_overhang_metrics(&self) -> Result<DWRITE_OVERHANG_METRICS> {
         let mut overhangs = DWRITE_OVERHANG_METRICS::default();
         // SAFETY: GetOverhangMetrics は out 構造体を書き込むだけ（レイアウトは内部で確定される）。

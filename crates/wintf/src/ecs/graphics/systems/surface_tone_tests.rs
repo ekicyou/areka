@@ -1,6 +1,6 @@
 use super::*;
 use crate::bindings::D2D_RECT_F;
-use crate::bindings::{E_FAIL, HWND};
+use crate::bindings::E_FAIL;
 use crate::com::display_config::MonitorOutput;
 use crate::ecs::App;
 use crate::ecs::graphics::color::ComposeMode;
@@ -104,11 +104,7 @@ fn window_white_scale_reaches_surfaces_and_is_read_only_on_creation_and_mark() {
             sdr_white_nits: 240.0,
         })
     });
-    let window = world
-        .spawn(WindowHandle {
-            hwnd: HWND::default(),
-        })
-        .id();
+    let window = world.spawn(WindowHandle::new(std::ptr::null_mut())).id();
     let owner = world.spawn((surface(), ChildOf(window))).id();
     let mut s = schedule();
 
@@ -129,11 +125,7 @@ fn window_white_scale_reaches_surfaces_and_is_read_only_on_creation_and_mark() {
 fn unreadable_output_warns_and_draws_with_one() {
     let mut world = World::new();
     probe(&mut world, || Err(E_FAIL.into()));
-    let window = world
-        .spawn(WindowHandle {
-            hwnd: HWND::default(),
-        })
-        .id();
+    let window = world.spawn(WindowHandle::new(std::ptr::null_mut())).id();
     let owner = world.spawn((surface(), ChildOf(window))).id();
 
     let ((), counts) = count_levels(|| schedule().run(&mut world));
@@ -215,9 +207,7 @@ fn white_scale_change_keeps_container_unpresented_and_requests_redraw() {
     let mut world = World::new();
     let window = world
         .spawn((
-            WindowHandle {
-                hwnd: HWND::default(),
-            },
+            WindowHandle::new(std::ptr::null_mut()),
             OutputMonitor {
                 hmonitor: 1,
                 white_scale: 1.0,
@@ -280,11 +270,7 @@ fn monitor_move_rereads_white_scale_and_logs_only_when_it_changed() {
             sdr_white_nits: NITS.load(Ordering::SeqCst) as f32,
         })
     });
-    let window = world
-        .spawn(WindowHandle {
-            hwnd: HWND::default(),
-        })
-        .id();
+    let window = world.spawn(WindowHandle::new(std::ptr::null_mut())).id();
     let owner = world.spawn((with_container(), ChildOf(window))).id();
     let mut s = settled(&mut world);
     assert_eq!(calls.load(Ordering::SeqCst), 1);

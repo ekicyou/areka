@@ -101,8 +101,10 @@ fn device_context_wrappers_record_into_command_list_without_d2d_error() {
         unsafe { raw.SetTarget(cl.as_interface::<ID2D1CommandList>()) };
 
         // DC と同一ファクトリからジオメトリを生成（factory 不一致を回避）
+        let mut dc_factory: Option<ID2D1Factory> = None;
         // SAFETY: `raw` は生きているデバイスコンテキスト。
-        let dc_factory: ID2D1Factory = unsafe { raw.GetFactory() }.expect("GetFactory");
+        unsafe { raw.GetFactory(&mut dc_factory) };
+        let dc_factory = dc_factory.expect("GetFactory");
         let rounded = D2D1_ROUNDED_RECT {
             rect: unit_rect_raw(),
             radiusX: 4.0,

@@ -4,7 +4,8 @@ use super::tests::make_global_arrangement;
 use super::*;
 use crate::bindings::{
     COINIT_MULTITHREADED, CoInitializeEx, D2D_RECT_F, D2D1_COLOR_F,
-    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, DirectXAlphaMode, DirectXPixelFormat, Size,
+    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, DirectXAlphaMode, DirectXPixelFormat, ICompositionSurface,
+    Size,
 };
 use crate::com::shared::{CompositionDrawingSurface, CompositionSurfaceBrush, D2D1DeviceContext};
 use crate::ecs::graphics::composite::SurfaceComposite;
@@ -13,6 +14,7 @@ use crate::ecs::graphics::{
     SurfacePlacement, WucGraphicsResource, over, surface_alpha_at,
 };
 use log_capture_kit::count_levels;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
 
 const SIZE: (u32, u32) = (8, 8);
@@ -68,7 +70,7 @@ fn surface(gpu: &Gpu, size: (u32, u32), area: D2D_RECT_F, alpha: f32) -> Surface
         .compositor()
         .expect("compositor")
         .get()
-        .CreateSurfaceBrushWithSurface(&drawing)
+        .CreateSurfaceBrushWithSurface(&drawing.cast::<ICompositionSurface>().unwrap())
         .expect("brush");
     let mut sg = SurfaceGraphics::new(
         CompositionDrawingSurface::new(drawing),

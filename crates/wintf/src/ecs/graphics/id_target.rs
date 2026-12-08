@@ -497,7 +497,7 @@ fn fill_all(
                     radius: (rx, ry),
                 } => dc.FillEllipse(
                     &D2D1_ELLIPSE {
-                        point: Vector2 { x: x, y: y },
+                        point: Vector2 { x, y },
                         radiusX: rx,
                         radiusY: ry,
                     },
@@ -533,7 +533,7 @@ fn fill_all(
 
 /// 巻き数で塗る閉じた path geometry（頂点が無ければ `None`）。
 fn polygon(factory: &ID2D1Factory, points: &[(f32, f32)]) -> Result<Option<ID2D1PathGeometry>> {
-    let mut points = points.iter().map(|&(x, y)| Vector2 { x: x, y: y });
+    let mut points = points.iter().map(|&(x, y)| Vector2 { x, y });
     let Some(first) = points.next() else {
         return Ok(None);
     };

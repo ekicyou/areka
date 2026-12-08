@@ -7,7 +7,9 @@
 use bevy_ecs::prelude::*;
 use windows_numerics::Vector2;
 
-use crate::bindings::{D2D_SIZE_F, D2D1_COLOR_F, POINT, RECT, SIZE};
+#[cfg(test)]
+use crate::bindings::{D2D_SIZE_F, POINT, SIZE};
+use crate::bindings::{D2D1_COLOR_F, RECT};
 
 // ============================================================================
 // Point — 整数座標ポイント（POINT 互換）
@@ -225,16 +227,19 @@ pub(crate) fn from_rect(r: RECT) -> RectI {
     }
 }
 
+#[cfg(test)]
 #[inline]
 pub(crate) fn to_point(p: Point) -> POINT {
     POINT { x: p.x, y: p.y }
 }
 
+#[cfg(test)]
 #[inline]
 pub(crate) fn from_point(p: POINT) -> Point {
     Point { x: p.x, y: p.y }
 }
 
+#[cfg(test)]
 #[inline]
 pub(crate) fn to_size(s: SizeI) -> SIZE {
     SIZE {
@@ -243,6 +248,7 @@ pub(crate) fn to_size(s: SizeI) -> SIZE {
     }
 }
 
+#[cfg(test)]
 #[inline]
 pub(crate) fn from_size(s: SIZE) -> SizeI {
     SizeI {
@@ -251,6 +257,7 @@ pub(crate) fn from_size(s: SIZE) -> SizeI {
     }
 }
 
+#[cfg(test)]
 #[inline]
 pub(crate) fn to_size_f(s: Size) -> D2D_SIZE_F {
     D2D_SIZE_F {
@@ -259,6 +266,7 @@ pub(crate) fn to_size_f(s: Size) -> D2D_SIZE_F {
     }
 }
 
+#[cfg(test)]
 #[inline]
 pub(crate) fn from_size_f(s: D2D_SIZE_F) -> Size {
     Size {
@@ -277,6 +285,7 @@ pub(crate) fn to_color(c: ColorF) -> D2D1_COLOR_F {
     }
 }
 
+#[cfg(test)]
 #[inline]
 pub(crate) fn from_color(c: D2D1_COLOR_F) -> ColorF {
     ColorF {

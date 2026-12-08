@@ -107,7 +107,7 @@ fn invalidate_invalidates_all_and_removes_command_lists() {
     crate::common::on_gpu_owner_thread(move || {
         use crate::bindings::{
             CompositionGraphicsDevice, Compositor, CreateWindowExW, DestroyWindow,
-            DirectXAlphaMode, DirectXPixelFormat, Size, Visual, WS_POPUP,
+            DirectXAlphaMode, DirectXPixelFormat, ICompositionSurface, Size, Visual, WS_POPUP,
         };
         use windows_core::{Interface, w};
         use wintf::com::shared;
@@ -180,7 +180,7 @@ fn invalidate_invalidates_all_and_removes_command_lists() {
             )
             .expect("surface");
         let brush = compositor
-            .CreateSurfaceBrushWithSurface(&surface)
+            .CreateSurfaceBrushWithSurface(&surface.cast::<ICompositionSurface>().unwrap())
             .expect("brush");
         let mut bsg = BitmapSourceGraphics::new();
         bsg.set_bitmap(create_test_bitmap(world.resource::<GraphicsCore>()));

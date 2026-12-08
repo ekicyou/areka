@@ -37,6 +37,7 @@ pub fn wuc_children(parent: &shared::Visual) -> Result<Vec<*mut core::ffi::c_voi
         .wuc()
         .cast::<ContainerVisual>()?
         .Children()?
+        .cast::<windows_collections::IIterable<Visual>>()?
         .First()?;
     let mut out = Vec::new();
     while it.HasCurrent()? {

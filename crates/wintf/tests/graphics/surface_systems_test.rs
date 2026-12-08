@@ -26,7 +26,8 @@ use wintf::numerics::RectF;
 
 use crate::bindings::{
     CompositionGraphicsDevice, Compositor, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, DirectXAlphaMode,
-    DirectXPixelFormat, ID2D1CommandList, ID2D1Device, ID2D1DeviceContext, Size, Visual,
+    DirectXPixelFormat, ICompositionSurface, ID2D1CommandList, ID2D1Device, ID2D1DeviceContext,
+    Size, Visual,
 };
 
 fn setup_world() -> World {
@@ -446,7 +447,7 @@ fn create_real_surface(world: &World, w: u32, h: u32) -> SurfaceGraphics {
         )
         .expect("CreateDrawingSurface");
     let brush = compositor
-        .CreateSurfaceBrushWithSurface(&surface)
+        .CreateSurfaceBrushWithSurface(&surface.cast::<ICompositionSurface>().unwrap())
         .expect("CreateSurfaceBrushWithSurface");
     SurfaceGraphics::new(
         CompositionDrawingSurface::new(surface),

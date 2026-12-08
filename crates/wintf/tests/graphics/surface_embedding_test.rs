@@ -24,7 +24,7 @@ use wintf::numerics::{Aabb, RectF, Transform2D};
 
 use crate::bindings::{
     CompositionGeometricClip, CompositionRoundedRectangleGeometry, ContainerVisual,
-    ID2D1CommandList, ID2D1Device, ID2D1DeviceContext, Visual as WucVisual,
+    ICompositionClip2, ID2D1CommandList, ID2D1Device, ID2D1DeviceContext, Visual as WucVisual,
 };
 
 const EPS: f32 = 1e-4;
@@ -143,6 +143,8 @@ fn wuc_children(v: &WucVisual) -> Vec<usize> {
         .unwrap()
         .Children()
         .unwrap()
+        .cast::<windows_collections::IIterable<WucVisual>>()
+        .unwrap()
         .First()
         .unwrap();
     let mut out = Vec::new();
@@ -220,7 +222,10 @@ fn wuc_clip(v: &WucVisual) -> (Vector2, Vector2, Matrix3x2) {
     (
         geometry.Offset().unwrap(),
         geometry.Size().unwrap(),
-        clip.TransformMatrix().unwrap(),
+        clip.cast::<ICompositionClip2>()
+            .unwrap()
+            .TransformMatrix()
+            .unwrap(),
     )
 }
 

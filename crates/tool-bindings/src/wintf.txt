@@ -1,6 +1,8 @@
 --out crates/wintf/src/bindings.rs
 --dead-code
 --filter
+  ACTCTXW
+  ActivateActCtx
   AdjustWindowRectExForDpi
   BeginDeferWindowPos
   CCM_GETVERSION
@@ -19,6 +21,7 @@
   CoIncrementMTAUsage
   CoInitializeEx
   CoUninitialize
+  CreateActCtxW
   CreateDispatcherQueueController
   CreateEventW
   CreateFontIndirectW
@@ -30,13 +33,13 @@
   D2D1_ANTIALIAS_MODE_PER_PRIMITIVE
   D2D1_ARC_SEGMENT
   D2D1_ARC_SIZE_SMALL
-  D2D1_BITMAP_OPTIONS
+  D2D1_BITMAP_OPTIONS::{D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET}
   D2D1_BITMAP_OPTIONS_CANNOT_DRAW
   D2D1_BITMAP_OPTIONS_CPU_READ
   D2D1_BITMAP_OPTIONS_NONE
   D2D1_BITMAP_OPTIONS_TARGET
   D2D1_BITMAP_PROPERTIES1
-  D2D1_BLEND_MODE
+  D2D1_BLEND_MODE::{D2D1_BLEND_MODE_COLOR, D2D1_BLEND_MODE_COLOR_BURN, D2D1_BLEND_MODE_COLOR_DODGE, D2D1_BLEND_MODE_DARKEN, D2D1_BLEND_MODE_DARKER_COLOR, D2D1_BLEND_MODE_DIFFERENCE, D2D1_BLEND_MODE_DISSOLVE, D2D1_BLEND_MODE_DIVISION, D2D1_BLEND_MODE_EXCLUSION, D2D1_BLEND_MODE_HARD_LIGHT, D2D1_BLEND_MODE_HARD_MIX, D2D1_BLEND_MODE_HUE, D2D1_BLEND_MODE_LIGHTEN, D2D1_BLEND_MODE_LIGHTER_COLOR, D2D1_BLEND_MODE_LINEAR_BURN, D2D1_BLEND_MODE_LINEAR_DODGE, D2D1_BLEND_MODE_LINEAR_LIGHT, D2D1_BLEND_MODE_LUMINOSITY, D2D1_BLEND_MODE_MULTIPLY, D2D1_BLEND_MODE_OVERLAY, D2D1_BLEND_MODE_PIN_LIGHT, D2D1_BLEND_MODE_SATURATION, D2D1_BLEND_MODE_SCREEN, D2D1_BLEND_MODE_SOFT_LIGHT, D2D1_BLEND_MODE_SUBTRACT, D2D1_BLEND_MODE_VIVID_LIGHT}
   D2D1_BLEND_MODE_COLOR
   D2D1_BLEND_MODE_COLOR_BURN
   D2D1_BLEND_MODE_COLOR_DODGE
@@ -73,7 +76,7 @@
   D2D1_COLORMANAGEMENT_PROP_SOURCE_COLOR_CONTEXT
   D2D1_COLORMANAGEMENT_QUALITY_BEST
   D2D1_COLOR_F
-  D2D1_COMPOSITE_MODE
+  D2D1_COMPOSITE_MODE::{D2D1_COMPOSITE_MODE_DESTINATION_IN, D2D1_COMPOSITE_MODE_DESTINATION_OUT, D2D1_COMPOSITE_MODE_DESTINATION_OVER, D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_COPY, D2D1_COMPOSITE_MODE_SOURCE_IN, D2D1_COMPOSITE_MODE_SOURCE_OVER}
   D2D1_COMPOSITE_MODE_DESTINATION_IN
   D2D1_COMPOSITE_MODE_DESTINATION_OUT
   D2D1_COMPOSITE_MODE_DESTINATION_OVER
@@ -82,18 +85,17 @@
   D2D1_COMPOSITE_MODE_SOURCE_IN
   D2D1_COMPOSITE_MODE_SOURCE_OVER
   D2D1_DEFAULT_FLATTENING_TOLERANCE
-  D2D1_DEVICE_CONTEXT_OPTIONS
+  D2D1_DEVICE_CONTEXT_OPTIONS::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE}
   D2D1_DEVICE_CONTEXT_OPTIONS_NONE
-  D2D1_DRAW_TEXT_OPTIONS
+  D2D1_DRAW_TEXT_OPTIONS::{D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_DRAW_TEXT_OPTIONS_NONE}
   D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT
   D2D1_DRAW_TEXT_OPTIONS_NONE
   D2D1_ELLIPSE
   D2D1_FACTORY_TYPE_MULTI_THREADED
-  D2D1_FACTORY_TYPE_SINGLE_THREADED
   D2D1_FIGURE_BEGIN_FILLED
   D2D1_FIGURE_END_CLOSED
   D2D1_FILL_MODE_WINDING
-  D2D1_INTERPOLATION_MODE
+  D2D1_INTERPOLATION_MODE::{D2D1_INTERPOLATION_MODE_ANISOTROPIC, D2D1_INTERPOLATION_MODE_CUBIC, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR}
   D2D1_INTERPOLATION_MODE_ANISOTROPIC
   D2D1_INTERPOLATION_MODE_CUBIC
   D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC
@@ -129,47 +131,38 @@
   D3D11_CPU_ACCESS_READ
   D3D11_CREATE_DEVICE_BGRA_SUPPORT
   D3D11_CREATE_DEVICE_DEBUG
-  D3D11_CREATE_DEVICE_FLAG
+  D3D11_CREATE_DEVICE_FLAG::{D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_DEBUG}
   D3D11_MAPPED_SUBRESOURCE
   D3D11_MAP_FLAG_DO_NOT_WAIT
   D3D11_MAP_READ
   D3D11_SDK_VERSION
   D3D11_TEXTURE2D_DESC
-  D3D11_USAGE
+  D3D11_USAGE::{D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING}
   D3D11_USAGE_DEFAULT
   D3D11_USAGE_STAGING
-  D3D_DRIVER_TYPE
+  D3D_DRIVER_TYPE::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP}
   D3D_DRIVER_TYPE_HARDWARE
   D3D_DRIVER_TYPE_WARP
-  D3D_FEATURE_LEVEL
-  DISPATCHERQUEUE_THREAD_APARTMENTTYPE
-  DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO
-  DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL
-  DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME
-  DISPLAYCONFIG_DEVICE_INFO_HEADER
-  DISPLAYCONFIG_DEVICE_INFO_TYPE
-  DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO
-  DISPLAYCONFIG_MODE_INFO
-  DISPLAYCONFIG_PATH_INFO
-  DISPLAYCONFIG_SDR_WHITE_LEVEL
-  DISPLAYCONFIG_SOURCE_DEVICE_NAME
+  D3D_FEATURE_LEVEL::{}
+  DISPATCHERQUEUE_THREAD_APARTMENTTYPE::{DQTAT_COM_ASTA, DQTAT_COM_NONE}
   DLLGETVERSIONPROC
   DLLVERSIONINFO
   DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
   DQTAT_COM_ASTA
   DQTAT_COM_NONE
   DQTYPE_THREAD_CURRENT
+  DUPLICATE_SAME_ACCESS
   DWRITE_CLUSTER_METRICS
-  DWRITE_FACTORY_TYPE
+  DWRITE_FACTORY_TYPE::{DWRITE_FACTORY_TYPE_SHARED}
   DWRITE_FACTORY_TYPE_SHARED
   DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT
   DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT
   DWRITE_FLOW_DIRECTION_TOP_TO_BOTTOM
-  DWRITE_FONT_STRETCH
+  DWRITE_FONT_STRETCH::{DWRITE_FONT_STRETCH_NORMAL}
   DWRITE_FONT_STRETCH_NORMAL
-  DWRITE_FONT_STYLE
+  DWRITE_FONT_STYLE::{DWRITE_FONT_STYLE_NORMAL}
   DWRITE_FONT_STYLE_NORMAL
-  DWRITE_FONT_WEIGHT
+  DWRITE_FONT_WEIGHT::{DWRITE_FONT_WEIGHT_NORMAL}
   DWRITE_FONT_WEIGHT_NORMAL
   DWRITE_OVERHANG_METRICS
   DWRITE_PARAGRAPH_ALIGNMENT_NEAR
@@ -184,18 +177,19 @@
   DWriteCreateFactory
   DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709
   DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709
-  DXGI_COLOR_SPACE_TYPE
+  DXGI_COLOR_SPACE_TYPE::{DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709, DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709}
   DXGI_ERROR_DEVICE_HUNG
   DXGI_ERROR_DEVICE_REMOVED
   DXGI_ERROR_DEVICE_RESET
   DXGI_ERROR_SDK_COMPONENT_MISSING
   DXGI_ERROR_WAS_STILL_DRAWING
-  DXGI_FORMAT
+  DXGI_FORMAT::{DXGI_FORMAT_A8_UNORM, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM}
   DXGI_FORMAT_A8_UNORM
   DXGI_FORMAT_B8G8R8A8_UNORM
   DXGI_FORMAT_R16G16B16A16_FLOAT
   DXGI_FORMAT_R8G8B8A8_UNORM
   DXGI_SAMPLE_DESC
+  DeactivateActCtx
   DefWindowProcW
   DeferWindowPos
   DeleteObject
@@ -203,7 +197,6 @@
   DestroyWindow
   DispatchMessageW
   DispatcherQueueOptions
-  DisplayConfigGetDeviceInfo
   DragFinish
   DragQueryFileW
   DuplicateHandle
@@ -226,6 +219,7 @@
   GA_ROOT
   GCLP_HMODULE
   GENERIC_READ
+  GPTR
   GUID_WICPixelFormat128bppPRGBAFloat
   GUID_WICPixelFormat128bppRGBAFloat
   GUID_WICPixelFormat16bppBGRA5551
@@ -269,7 +263,6 @@
   GetCursorPos
   GetDC
   GetDesktopWindow
-  GetDisplayConfigBufferSizes
   GetDpiForMonitor
   GetDpiForSystem
   GetDpiForWindow
@@ -294,6 +287,7 @@
   GetWindowRect
   GetWindowTextW
   GetWindowThreadProcessId
+  GlobalAlloc
   HANDLE
   HCURSOR
   HDC
@@ -313,60 +307,64 @@
   HWND_TOP
   HWND_TOPMOST
   ICC_BAR_CLASSES
-  ICompositionDrawingSurfaceInterop
-  ICompositorDesktopInterop
-  ICompositorInterop
-  ID2D1Bitmap
-  ID2D1Bitmap1
-  ID2D1Brush
-  ID2D1ColorContext
-  ID2D1ColorContext1
-  ID2D1CommandList
-  ID2D1Device
-  ID2D1DeviceContext
-  ID2D1DeviceContext3
-  ID2D1DeviceContext5
+  ICompositionDrawingSurfaceInterop::{BeginDraw, EndDraw}
+  ICompositorDesktopInterop::{CreateDesktopWindowTarget}
+  ICompositorInterop::{CreateGraphicsDevice}
+  ID2D1Bitmap::{CopyFromBitmap, GetPixelFormat, GetPixelSize}
+  ID2D1Bitmap1::{Map, Unmap}
+  ID2D1Brush::{}
+  ID2D1ColorContext::{}
+  ID2D1ColorContext1::{}
+  ID2D1CommandList::{Close}
+  ID2D1Device::{CreateDeviceContext}
+  ID2D1DeviceContext::{CreateBitmap, CreateBitmapFromDxgiSurface, CreateBitmapFromWicBitmap, CreateCommandList, CreateEffect, DrawBitmap, DrawImage, FillOpacityMask, GetDevice, GetRenderingControls, GetTarget, PushLayer, SetPrimitiveBlend, SetRenderingControls, SetTarget}
+  ID2D1DeviceContext3::{}
+  ID2D1DeviceContext5::{CreateColorContextFromDxgiColorSpace}
   ID2D1DeviceContext6
-  ID2D1Effect
-  ID2D1Factory
-  ID2D1Factory1
-  ID2D1Geometry
+  ID2D1Effect::{GetOutput, SetInput}
+  ID2D1Factory::{CreateEllipseGeometry, CreatePathGeometry, CreateRectangleGeometry, CreateRoundedRectangleGeometry, CreateWicBitmapRenderTarget}
+  ID2D1Factory1::{CreateDevice}
+  ID2D1Geometry::{FillContainsPoint, GetBounds}
+  ID2D1GeometrySink::{AddArc, AddLine}
   ID2D1Image
-  ID2D1Layer
-  ID2D1PathGeometry
-  ID2D1RenderTarget
-  ID2D1SolidColorBrush
-  ID3D11Device
+  ID2D1Layer::{}
+  ID2D1PathGeometry::{Open}
+  ID2D1Properties::{SetValue}
+  ID2D1RenderTarget::{BeginDraw, Clear, CreateSolidColorBrush, DrawTextLayout, EndDraw, FillEllipse, FillGeometry, FillRectangle, Flush, GetAntialiasMode, GetDpi, GetMaximumBitmapSize, GetTransform, PopAxisAlignedClip, PopLayer, PushAxisAlignedClip, SetAntialiasMode, SetDpi, SetTextAntialiasMode, SetTransform}
+  ID2D1Resource
+  ID2D1SimplifiedGeometrySink::{AddLines, BeginFigure, Close, EndFigure, SetFillMode}
+  ID2D1SolidColorBrush::{SetColor}
+  ID3D11Device::{CreateTexture2D, GetDeviceRemovedReason, GetImmediateContext}
   ID3D11Device4
-  ID3D11DeviceContext
-  ID3D11Texture2D
+  ID3D11DeviceContext::{CopyResource, Flush, Map, Unmap}
+  ID3D11Texture2D::{}
   IDC_ARROW
   IDC_CROSS
-  IDWriteFactory
-  IDWriteFactory2
-  IDWriteFontCollection
-  IDWriteTextFormat
-  IDWriteTextLayout
-  IDXGIAdapter
-  IDXGIDevice
-  IDXGIDevice4
-  IDXGISurface
-  IDisplayInformationStaticsInterop
+  IDWriteFactory::{CreateTextFormat, CreateTextLayout}
+  IDWriteFactory2::{}
+  IDWriteFontCollection::{}
+  IDWriteTextFormat::{GetFlowDirection, GetReadingDirection, SetFlowDirection, SetParagraphAlignment, SetReadingDirection, SetTextAlignment, SetWordWrapping}
+  IDWriteTextLayout::{GetClusterMetrics, GetDrawingEffect, GetFontSize, GetMetrics, GetOverhangMetrics, SetDrawingEffect}
+  IDXGIAdapter::{}
+  IDXGIDevice::{}
+  IDXGIDevice4::{}
+  IDXGISurface::{}
+  IDisplayInformationStaticsInterop::{GetForWindow}
   IMAGE_CURSOR
   INFINITE
   INITCOMMONCONTROLSEX
   INPUT
   INPUT_MOUSE
   INVALID_HANDLE_VALUE
-  IWICBitmap
-  IWICBitmapDecoder
-  IWICBitmapFrameDecode
-  IWICBitmapSource
-  IWICFormatConverter
-  IWICImagingFactory
-  IWICImagingFactory2
-  IWICPalette
-  IWICPixelFormatInfo2
+  IWICBitmap::{}
+  IWICBitmapDecoder::{GetFrame}
+  IWICBitmapFrameDecode::{}
+  IWICBitmapSource::{CopyPalette, CopyPixels, GetPixelFormat, GetSize}
+  IWICFormatConverter::{Initialize}
+  IWICImagingFactory::{CreateBitmap, CreateBitmapFromSource, CreateComponentInfo, CreateDecoderFromFilename, CreateFormatConverter, CreatePalette}
+  IWICImagingFactory2::{}
+  IWICPalette::{HasAlpha}
+  IWICPixelFormatInfo2::{SupportsTransparency}
   InitCommonControlsEx
   IsIconic
   IsWindow
@@ -377,7 +375,6 @@
   LR_DEFAULTCOLOR
   LR_DEFAULTSIZE
   LR_LOADFROMFILE
-  LUID
   LWA_ALPHA
   LoadCursorW
   LoadImageW
@@ -400,12 +397,12 @@
   PeekMessageW
   PostMessageW
   PostThreadMessageW
-  QDC_ONLY_ACTIVE_PATHS
-  QueryDisplayConfig
+  QueryThreadCycleTime
   RECT
   RPC_E_CHANGED_MODE
   RegisterClassExW
   RegisterWaitForSingleObject
+  ReleaseActCtx
   ReleaseCapture
   ReleaseDC
   RtlGetVersion
@@ -460,7 +457,7 @@
   THREAD_QUERY_LIMITED_INFORMATION
   TME_HOVER
   TME_LEAVE
-  TOOLTIPS_CLASS
+  TOOLTIPS_CLASSW
   TRACKMOUSEEVENT
   TTF_ABSOLUTE
   TTF_TRACK
@@ -498,13 +495,13 @@
   WA_INACTIVE
   WICBitmapCacheOnDemand
   WICBitmapCacheOnLoad
-  WICBitmapDitherType
+  WICBitmapDitherType::{WICBitmapDitherTypeNone}
   WICBitmapDitherTypeNone
-  WICBitmapPaletteType
+  WICBitmapPaletteType::{WICBitmapPaletteTypeCustom, WICBitmapPaletteTypeMedianCut}
   WICBitmapPaletteTypeCustom
   WICBitmapPaletteTypeMedianCut
   WICDecodeMetadataCacheOnDemand
-  WICDecodeOptions
+  WICDecodeOptions::{WICDecodeMetadataCacheOnDemand}
   WICRect
   WINCODEC_ERR_PALETTEUNAVAILABLE
   WINDOWPOS
@@ -593,18 +590,19 @@
   Windows.Foundation.Size
   Windows.Graphics.DirectX.DirectXAlphaMode
   Windows.Graphics.DirectX.DirectXPixelFormat
-  Windows.Graphics.Display.DisplayInformation::AdvancedColorInfoChanged
-  Windows.System.DispatcherQueue
-  Windows.System.DispatcherQueueController
-  Windows.UI.Composition.CompositionBrush
-  Windows.UI.Composition.CompositionClip
-  Windows.UI.Composition.CompositionDrawingSurface
-  Windows.UI.Composition.CompositionGeometricClip
-  Windows.UI.Composition.CompositionGraphicsDevice
-  Windows.UI.Composition.CompositionRoundedRectangleGeometry
-  Windows.UI.Composition.CompositionSurfaceBrush
-  Windows.UI.Composition.Compositor
-  Windows.UI.Composition.ContainerVisual
-  Windows.UI.Composition.Desktop.DesktopWindowTarget
-  Windows.UI.Composition.SpriteVisual
-  Windows.UI.Composition.Visual
+  Windows.Graphics.Display.DisplayInformation::{AdvancedColorInfoChanged}
+  Windows.System.DispatcherQueue::{GetForCurrentThread}
+  Windows.System.DispatcherQueueController::{}
+  Windows.UI.Composition.CompositionBrush::{}
+  Windows.UI.Composition.CompositionClip::{put_TransformMatrix}
+  Windows.UI.Composition.CompositionDrawingSurface::{AlphaMode, PixelFormat}
+  Windows.UI.Composition.CompositionGeometricClip::{get_Geometry, put_TransformMatrix}
+  Windows.UI.Composition.CompositionGraphicsDevice::{CreateDrawingSurface}
+  Windows.UI.Composition.CompositionRoundedRectangleGeometry::{get_Offset, get_Size, put_CornerRadius, put_Offset, put_Size}
+  Windows.UI.Composition.CompositionSurfaceBrush::{}
+  Windows.UI.Composition.Compositor::{CreateGeometricClipWithGeometry, CreateRoundedRectangleGeometry, CreateSpriteVisual, CreateInstance, CreateSurfaceBrushWithSurface}
+  Windows.UI.Composition.ContainerVisual::{Children, get_Clip, get_Offset, get_Opacity, get_Size, get_TransformMatrix, put_Clip, put_Offset, put_Opacity, put_Size, put_TransformMatrix}
+  Windows.UI.Composition.Desktop.DesktopWindowTarget::{put_Root}
+  Windows.UI.Composition.SpriteVisual::{Children, get_Clip, get_Offset, get_Opacity, get_Size, get_TransformMatrix, put_Brush, put_Clip, put_Offset, put_Opacity, put_Size, put_TransformMatrix}
+  Windows.UI.Composition.Visual::{get_Clip, get_Offset, get_Opacity, get_Size, get_TransformMatrix, put_Clip, put_Offset, put_Opacity, put_Size, put_TransformMatrix}
+  Windows.UI.Composition.VisualCollection::{InsertAtBottom, Remove, RemoveAll}

@@ -14,7 +14,7 @@ use wintf::ecs::{GraphicsCore, SurfaceGraphics, VisualGraphics, WucGraphicsResou
 use super::common::VisualExt;
 use crate::bindings::{
     CompositionGraphicsDevice, Compositor, ContainerVisual, DirectXAlphaMode, DirectXPixelFormat,
-    ID2D1Device, Size,
+    ICompositionSurface, ID2D1Device, Size,
 };
 
 fn make_wuc() -> WucGraphicsResource {
@@ -75,7 +75,7 @@ fn make_surface(
         )
         .expect("CreateDrawingSurface");
     let brush = compositor
-        .CreateSurfaceBrushWithSurface(&surface)
+        .CreateSurfaceBrushWithSurface(&surface.cast::<ICompositionSurface>().unwrap())
         .expect("CreateSurfaceBrushWithSurface");
     (
         CompositionDrawingSurface::new(surface),

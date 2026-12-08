@@ -9,33 +9,11 @@
 
 use super::*;
 use crate::bindings::{
-    DLLGETVERSIONPROC, DLLVERSIONINFO, GCLP_HMODULE, GetClassLongPtrW, GetProcAddress, HANDLE,
-    TTM_GETTEXTW,
+    ACTCTXW, ActivateActCtx, CreateActCtxW, DLLGETVERSIONPROC, DLLVERSIONINFO, DeactivateActCtx,
+    GCLP_HMODULE, GetClassLongPtrW, GetProcAddress, HANDLE, ReleaseActCtx, TTM_GETTEXTW,
 };
 use crate::ecs::window::ModuleHandle;
 use windows_core::s;
-
-/// `ACTCTXW`（束縛に無いので、テストの中だけで宣言する）。
-#[repr(C)]
-struct ActCtxW {
-    cb_size: u32,
-    dw_flags: u32,
-    lp_source: PCWSTR,
-    w_processor_architecture: u16,
-    w_lang_id: u16,
-    lp_assembly_directory: PCWSTR,
-    lp_resource_name: PCWSTR,
-    lp_application_name: PCWSTR,
-    h_module: isize,
-}
-
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn CreateActCtxW(actctx: *const ActCtxW) -> HANDLE;
-    fn ActivateActCtx(h: HANDLE, cookie: *mut usize) -> BOOL;
-    fn DeactivateActCtx(flags: u32, cookie: usize) -> BOOL;
-    fn ReleaseActCtx(h: HANDLE);
-}
 
 /// 版 6 を指す実行の文脈。生きている間、このスレッドで作る標準の部品の窓は版 6 になる。
 struct V6Context {
@@ -52,16 +30,10 @@ impl V6Context {
             .encode_utf16()
             .chain([0])
             .collect();
-        let ctx = ActCtxW {
-            cb_size: size_of::<ActCtxW>() as u32,
-            dw_flags: 0,
-            lp_source: PCWSTR(wide.as_ptr()),
-            w_processor_architecture: 0,
-            w_lang_id: 0,
-            lp_assembly_directory: PCWSTR::null(),
-            lp_resource_name: PCWSTR::null(),
-            lp_application_name: PCWSTR::null(),
-            h_module: 0,
+        let ctx = ACTCTXW {
+            cbSize: size_of::<ACTCTXW>() as u32,
+            lpSource: PCWSTR(wide.as_ptr()),
+            ..Default::default()
         };
         // SAFETY: Win32 境界。手元の構造体（マニフェストの道は呼び出しの間だけ生きる）から文脈を
         // 作り、このスレッドで有効にする。

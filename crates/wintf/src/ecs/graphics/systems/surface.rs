@@ -1,5 +1,7 @@
 use super::init::{calculate_surface_size_from_global_arrangement, format_entity_name};
-use crate::bindings::{CompositionBrush, DirectXAlphaMode, DirectXPixelFormat, Size, SpriteVisual};
+use crate::bindings::{
+    CompositionBrush, DirectXAlphaMode, DirectXPixelFormat, ICompositionSurface, Size, SpriteVisual,
+};
 use crate::com::shared::{CompositionDrawingSurface, CompositionSurfaceBrush};
 use crate::ecs::graphics::color::SURFACE_FORMAT;
 use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
@@ -198,7 +200,10 @@ pub fn deferred_surface_creation_system(
 
         match surface_res {
             Ok(surface) => {
-                let brush = match compositor.CreateSurfaceBrushWithSurface(&surface) {
+                let brush = match surface
+                    .cast::<ICompositionSurface>()
+                    .and_then(|s| compositor.CreateSurfaceBrushWithSurface(&s))
+                {
                     Ok(b) => b,
                     Err(e) => {
                         error!(

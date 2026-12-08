@@ -105,11 +105,7 @@ pub(super) fn spawn_scopes(
     for _ in 0..count {
         let balloon_hwnd = create_chain_window(title);
         let character_hwnd = create_chain_window(title);
-        let character = world
-            .spawn(WindowHandle {
-                hwnd: character_hwnd,
-            })
-            .id();
+        let character = world.spawn(WindowHandle::new(character_hwnd)).id();
         let balloon = world
             .spawn((
                 WindowHandle::new(balloon_hwnd),

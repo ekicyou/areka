@@ -31,6 +31,7 @@ const INSTRUCTIONS: &[&str] = &[
     "real-run-kit",
     "wintf",
     "wintf.dev",
+    "wintf.display_config",
     "wintf-winmsg-executor",
 ];
 

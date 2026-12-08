@@ -243,18 +243,11 @@ fn read_error_variants_are_distinguishable_in_the_record() {
     assert_ne!(errors[0], errors[1]);
 }
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GlobalAlloc(flags: u32, bytes: usize) -> *mut core::ffi::c_void;
-}
-
-/// `GPTR`（`GMEM_FIXED | GMEM_ZEROINIT`）: 取っ手がそのまま番地になり、0 で埋まる。
-const GPTR: u32 = 0x0040;
-
 /// `HDROP` を組む: `DROPFILES` の頭（20 バイト・`pFiles=20`・
 /// `fWide=1`）の後に NUL で区切った UTF-16 のパスを並べ、終わりにもう 1 つ NUL。
 /// 片付けは受け手の `DragFinish`（`GlobalFree`）が行う。
 fn build_hdrop(paths: &[Vec<u16>]) -> usize {
+    use crate::bindings::{GPTR, GlobalAlloc};
     const HEAD: usize = 20;
     let mut wide: Vec<u16> = Vec::new();
     for p in paths {
@@ -263,9 +256,10 @@ fn build_hdrop(paths: &[Vec<u16>]) -> usize {
     }
     wide.push(0);
     let bytes = HEAD + wide.len() * 2;
-    // SAFETY: 確かめた大きさを確保し、その範囲にだけ書く。
+    // SAFETY: 確かめた大きさを確保し、その範囲にだけ書く。`GPTR` は固定の確保なので
+    // 取っ手がそのまま番地になり、中身は 0 で埋まっている。
     unsafe {
-        let mem = GlobalAlloc(GPTR, bytes) as *mut u8;
+        let mem = GlobalAlloc(GPTR as u32, bytes) as *mut u8;
         assert!(!mem.is_null(), "GlobalAlloc が失敗した");
         (mem as *mut u32).write_unaligned(HEAD as u32); // pFiles
         (mem.add(16) as *mut u32).write_unaligned(1); // fWide（pt と fNC は 0 のまま）
