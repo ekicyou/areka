@@ -1,10 +1,10 @@
 //! 見分け方: 判別対の標本点の導出と、絵・当たり判定の判別の規則。
 
+use crate::bindings::RECT;
 use areka_emo_compose::ComposedSurface;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use tracing::trace;
-use windows::Win32::Foundation::RECT;
 use wintf::ecs::{PointF, hit_test_in_window};
 
 /// 共通範囲を切る格子の升数（縦横とも）。

@@ -6,13 +6,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use bevy_ecs::prelude::*;
 use tracing::{debug, error, info, trace};
-use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
-use windows::Win32::System::Performance::QueryPerformanceCounter;
-use windows::Win32::UI::WindowsAndMessaging::{
-    GW_HWNDPREV, GetClassNameW, GetWindow, GetWindowRect, GetWindowTextW, IsWindowVisible,
-};
+use windows_core::PWSTR;
 use wintf::ecs::{DPI, FrameCount, WindowHandle, WindowPos};
+
+use crate::bindings::{
+    DWMWA_CLOAKED, DwmGetWindowAttribute, GW_HWNDPREV, GetClassNameW, GetWindow, GetWindowRect,
+    GetWindowTextW, HWND, IsWindowVisible, LARGE_INTEGER, QueryPerformanceCounter, RECT,
+};
 
 pub use crate::signature::*;
 
@@ -201,19 +201,24 @@ pub fn tick_record_system(world: &mut World) {
     let Some(obs) = world.get_resource::<Observer>() else {
         return;
     };
-    let Some(hwnd) = world.get::<WindowHandle>(obs.window).map(|h| h.hwnd) else {
+    let Some(hwnd) = world
+        .get::<WindowHandle>(obs.window)
+        .map(|h| -> HWND { crate::handle_from_raw(h.as_raw()) })
+    else {
         return;
     };
     let tick = world.resource::<FrameCount>().0;
-    let mut ended_qpc = 0i64;
+    let mut qpc = LARGE_INTEGER::default();
     // SAFETY: 出力先はこの関数のローカル変数。
-    if let Err(e) = unsafe { QueryPerformanceCounter(&mut ended_qpc) } {
+    if let Err(e) = unsafe { QueryPerformanceCounter(&mut qpc) }.ok() {
         error!(tick, error = %e, "QueryPerformanceCounter が失敗 — この tick を記録しない");
         return;
     }
+    // SAFETY: `LARGE_INTEGER` はどのメンバーも同じ 8 バイトで、`QuadPart` はその全体の読み。
+    let ended_qpc = unsafe { qpc.QuadPart };
     let mut actual = RECT::default();
     // SAFETY: WindowHandle が付いている間の窓の HWND。
-    if let Err(e) = unsafe { GetWindowRect(hwnd, &mut actual) } {
+    if let Err(e) = unsafe { GetWindowRect(hwnd, &mut actual) }.ok() {
         error!(tick, error = %e, "GetWindowRect が失敗 — この tick を記録しない");
         return;
     }
@@ -346,13 +351,17 @@ fn covering_window(me: HWND, rect: &RECT) -> Option<HWND> {
     let mut cur = me;
     loop {
         // SAFETY: 窓の列挙だけ。尽きたら Err で抜ける。
-        cur = unsafe { GetWindow(cur, GW_HWNDPREV) }.ok()?;
+        cur = unsafe { GetWindow(cur, GW_HWNDPREV as u32) };
+        if cur.is_null() {
+            return None;
+        }
         // SAFETY: 列挙で得た HWND（消えていれば各呼び出しが失敗するだけ）。
         if !unsafe { IsWindowVisible(cur) }.as_bool() || is_cloaked(cur) {
             continue;
         }
         let mut r = RECT::default();
-        if unsafe { GetWindowRect(cur, &mut r) }.is_err() {
+        // SAFETY: 列挙で得た HWND（消えていれば失敗が返るだけ）。
+        if !unsafe { GetWindowRect(cur, &mut r) }.as_bool() {
             continue;
         }
         if r.left.max(rect.left) < r.right.min(rect.right)
@@ -370,12 +379,13 @@ fn is_cloaked(hwnd: HWND) -> bool {
     unsafe {
         DwmGetWindowAttribute(
             hwnd,
-            DWMWA_CLOAKED,
+            DWMWA_CLOAKED as u32,
             &mut cloaked as *mut u32 as *mut _,
             size_of::<u32>() as u32,
         )
     }
-    .is_ok_and(|_| cloaked != 0)
+    .is_ok()
+        && cloaked != 0
 }
 
 /// ログ用: 窓のクラス名と題名。
@@ -384,8 +394,8 @@ fn describe(hwnd: HWND) -> String {
     // SAFETY: 書き込み先は固定長のローカル配列。
     let (c, t) = unsafe {
         (
-            GetClassNameW(hwnd, &mut class),
-            GetWindowTextW(hwnd, &mut title),
+            GetClassNameW(hwnd, PWSTR(class.as_mut_ptr()), class.len() as i32),
+            GetWindowTextW(hwnd, PWSTR(title.as_mut_ptr()), title.len() as i32),
         )
     };
     format!(

@@ -2,7 +2,6 @@
 --dead-code
 --filter
   BeginPaint
-  COLORREF
   COPYDATASTRUCT
   CP_ACP
   ClientToScreen
@@ -15,7 +14,6 @@
   D3D11_BOX
   D3D11_CPU_ACCESS_READ
   D3D11_CREATE_DEVICE_BGRA_SUPPORT
-  D3D11_CREATE_DEVICE_FLAG
   D3D11_MAPPED_SUBRESOURCE
   D3D11_MAP_READ
   D3D11_SDK_VERSION
@@ -61,13 +59,13 @@
   GlobalFree
   HANDLE
   HDROP
-  HGDIOBJ
   HGLOBAL
   HMODULE
   HWND
   HWND_TOPMOST
   ID2D1Device
   ID2D1DeviceContext
+  ID2D1RenderTarget::{Clear, CreateSolidColorBrush, FillEllipse, SetDpi}
   ID3D11Device
   ID3D11DeviceContext
   ID3D11Texture2D
@@ -77,7 +75,10 @@
   IDCompositionSurface
   IDCompositionTarget
   IDCompositionVisual2
+  IDCompositionVisual::{SetContent}
+  IDXGIAdapter::{EnumOutputs}
   IDXGIDevice
+  IDXGIOutput::{GetDesc}
   IDXGIOutput1
   IDXGIOutputDuplication
   IDXGIResource
@@ -105,6 +106,7 @@
   SWP_NOZORDER
   SWP_SHOWWINDOW
   SW_SHOW
+  SYNCHRONIZE
   SendMessageTimeoutW
   SendMessageW
   SetCapture

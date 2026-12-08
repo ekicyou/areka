@@ -12,10 +12,9 @@ use std::cell::{Cell, RefCell};
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HWND, LPARAM};
-use windows::Win32::UI::WindowsAndMessaging::WM_COPYDATA;
 use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
 
+use crate::bindings::{HWND, WM_COPYDATA};
 use crate::ipc::{self, IpcError, MsgTag};
 
 /// 窓の手続きと `request` が共有する、同時に 1 つだけの応答の置き場（UI スレッド固定ゆえ `RefCell`）。
@@ -51,11 +50,11 @@ struct ParentShared {
 
 /// 親の窓の手続き。HELLO と RESPONSE を記録してすぐ戻る。
 fn handle_message(s: &ParentShared, msg: &WindowMessage) -> Option<isize> {
-    if msg.msg != WM_COPYDATA {
+    if msg.msg != WM_COPYDATA as u32 {
         return None; // DefWindowProc へ。
     }
     // SAFETY: WM_COPYDATA の lparam は COPYDATASTRUCT を指す（OS の約束）。
-    let Some((tag_raw, payload)) = (unsafe { ipc::copydata_payload(LPARAM(msg.lparam)) }) else {
+    let Some((tag_raw, payload)) = (unsafe { ipc::copydata_payload(msg.lparam) }) else {
         return Some(0);
     };
 
@@ -96,16 +95,18 @@ impl ParentMessageWindow {
 
     /// 窓の HWND の下 32 ビット（helper へ引数で渡す値）。
     pub fn hwnd_u32(&self) -> u32 {
-        ipc::hwnd_to_u32(HWND(self.window.hwnd()))
+        ipc::hwnd_to_u32(ipc::handle_from_raw(self.window.hwnd()))
     }
 
     /// HELLO を受けるか `timeout` までメッセージのループを回す。戻り値は helper の HWND（下 32 ビット）・
     /// 期限までに来なければ `None`。
     pub fn pump_until_hello_or(&self, timeout: Duration) -> Option<u32> {
         let s = self.window.state();
-        ipc::pump_until(HWND(self.window.hwnd()), Instant::now() + timeout, || {
-            s.helper_hwnd.get().is_some()
-        });
+        ipc::pump_until(
+            ipc::handle_from_raw(self.window.hwnd()),
+            Instant::now() + timeout,
+            || s.helper_hwnd.get().is_some(),
+        );
         s.helper_hwnd.get()
     }
 
@@ -121,7 +122,7 @@ impl ParentMessageWindow {
         slot.clear();
         ipc::send_copydata(
             helper,
-            HWND(self.window.hwnd()),
+            ipc::handle_from_raw(self.window.hwnd()),
             MsgTag::Request,
             payload,
             timeout,

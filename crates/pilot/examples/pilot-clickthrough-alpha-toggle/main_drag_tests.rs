@@ -4,9 +4,8 @@
 //! 終わりの合図を窓の手続きへ直接送る。
 
 use super::*;
+use crate::bindings::SendMessageW;
 use event_listener::Listener;
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
 
 /// ドラッグ中の窓へ `msg` を送り、印が下りて起こしが鳴ったことを確かめる。
 fn assert_drag_ends_on(msg: u32) {
@@ -20,7 +19,7 @@ fn assert_drag_ends_on(msg: u32) {
 
     // SAFETY: 自分のスレッドが作った有効な窓へ同期で送る。
     unsafe {
-        SendMessageW(HWND(window.hwnd()), msg, Some(WPARAM(0)), Some(LPARAM(0)));
+        SendMessageW(handle_from_raw(window.hwnd()), msg, 0, 0);
     }
 
     assert!(
@@ -35,10 +34,10 @@ fn assert_drag_ends_on(msg: u32) {
 
 #[test]
 fn capture_lost_ends_drag() {
-    assert_drag_ends_on(WM_CAPTURECHANGED);
+    assert_drag_ends_on(WM_CAPTURECHANGED as u32);
 }
 
 #[test]
 fn button_up_ends_drag() {
-    assert_drag_ends_on(WM_LBUTTONUP);
+    assert_drag_ends_on(WM_LBUTTONUP as u32);
 }

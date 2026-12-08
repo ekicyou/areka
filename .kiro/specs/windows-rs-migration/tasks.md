@@ -233,7 +233,7 @@
   - _Dispatch: standard — 値の型と取っ手の包み型への書き換え_
   - _Requirements: 3.1, 3.2, 4.8, 4.9, 6.2, 11.5_
 
-- [ ] 4.4 (P) `crates/pilot` を書き換える
+- [x] 4.4 (P) `crates/pilot` を書き換える
   - 例を自分の試験の側の束縛で書き換え、`pilot-windows-rs-next` には触らない
   - `crates/pilot` の例の試験が緑
   - _Boundary: pilot_
@@ -344,3 +344,4 @@
 - 5.1: `ShellCursorAssets::cursor_for` は `Option<CursorHandle>` を返す（areka-input が受ける形）。試験だけの名: `APTTYPE`・`APTTYPEQUALIFIER`・`APTTYPEQUALIFIER_NONE`・`APTTYPE_MTA`・`CoGetApartmentType`・`COINIT_APARTMENTTHREADED`・`RPC_E_CHANGED_MODE`・`S_OK`・`S_FALSE`・`SWP_NOACTIVATE`・`SWP_NOSIZE`・`SWP_NOZORDER`、`PostQuitMessage`（spine は `cfg(any(test, feature = "test-support"))` で、試験の側の束縛は lib から届かないので lib の束縛に置く）。例 collision-probe の取っ手の作り直しは非公開の `hwnd_of` の 1 か所
 - 5.3: 本番の取っ手の作り直しは `os_window_rect` の `key.0 as HWND` の 1 か所。`DPI_AWARENESS_CONTEXT` の無効の判定は 0.62 の `is_invalid()`（null か -1）から `is_null()` へ（`SetThreadDpiAwarenessContext` の失敗は NULL だけなので動きは同じ・6.2 の数えに入れる）。`MESSAGEBOX_RESULT` は i32。`GetLocalTime` は非公開の `local_time()` 1 つ。試験の支えの機能（`test-support`）だけが使う `PeekMessageW`・`MSG`・`ID2D1Device`・`TranslateMessage`・`DispatchMessageW`・`PM_REMOVE`・`COINIT_MULTITHREADED` は lib の束縛に置く（lib だけの組み立てでだけ警告になる試験だけの名）
 - 4.2: `IDWriteFactory2`→`IDWriteFactory` と `ID2D1Bitmap1`→`ID2D1Image` の読み替えは `.cast()` から Deref の借りへ替えた（基のインターフェースへの QueryInterface は失敗しないので `device_err("QueryInterface(IDWriteFactory)")` の道は通らない道だった・6.2 で「失敗しない基への読み替えに替えた」と数える）。`GetClusterMetrics` の 2 回呼びは非公開の `cluster_metrics` 1 つ。下線の塗りは描画の効果の `ID2D1Brush` なので生の `FillRectangle`。lib だけの束縛の警告 328 と指示書の絞り（`DWRITE_E_TEXTRENDERERINCOMPATIBLE` を含む）は 4.5 で行う
+- 4.4: pilot の例は、バイナリごとに非公開の `handle_from_raw<T>` を 1 つ置き、生の値から取っ手への作り直し（`msg.hwnd`・`wparam as HDROP`・`hwnd_from_u32` ほか）は全部そこを通す（shiori-host-32 と helper は `#[path]` で両方が読む `ipc.rs` の 1 つ）。`PROCESS_SYNCHRONIZE` はメタデータで引けないので同じ値の `SYNCHRONIZE`。pilot の Cargo.toml に lib の的の「使っていない依存」の警告（`event-listener`・`windows-numerics`・`wintf-winmsg-executor`）が出る（6.1 で見る）

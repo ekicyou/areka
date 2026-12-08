@@ -13,18 +13,31 @@
 
 mod dropfiles;
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+#[path = "../../tests/support/bindings.rs"]
+mod bindings;
+
+/// 生の値から Win32 の取っ手を組む（この例で取っ手を組み直すのはここだけ）。
+fn handle_from_raw<T>(raw: *mut std::ffi::c_void) -> *mut T {
+    raw as *mut T
+}
+
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
+use bindings::{WS_EX_ACCEPTFILES, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE};
 use tracing_subscriber::EnvFilter;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-use windows::Win32::UI::WindowsAndMessaging::{
-    WS_EX_ACCEPTFILES, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
-};
 
-use wintf::WinApp;
 use wintf::ecs::clickthrough::ClickThroughRegistryHandle;
 use wintf::ecs::layout::{
     BoxInset, BoxPosition, BoxSize, BoxStyle, Dimension, HitTest, LengthPercentageAuto, Rect,
@@ -32,7 +45,10 @@ use wintf::ecs::layout::{
 use wintf::ecs::widget::brushes::Brushes;
 use wintf::ecs::widget::shapes::Rectangle;
 use wintf::ecs::world::EcsWorldSelfRef;
-use wintf::ecs::{ChildOf, FrameFinalize, Point, Window, WindowHandle, WindowPos, WindowStyle};
+use wintf::ecs::{
+    ChildOf, ColorF, FrameFinalize, Point, Window, WindowHandle, WindowPos, WindowStyle,
+};
+use wintf::{WinApp, WindowExStyleFlags, WindowStyleFlags};
 
 use dropfiles::{DROP_COUNT, Fix};
 
@@ -111,8 +127,10 @@ fn spawn_window(world: &mut World) -> Entity {
             // 本番 `crates/areka-placement/src/spawn.rs` の `window_style` に宣言だけを足す
             // （最前面にしない・ドラッグ移動なし）。
             WindowStyle {
-                style: WS_POPUP | WS_VISIBLE,
-                ex_style: WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES,
+                style: WindowStyleFlags(WS_POPUP | WS_VISIBLE as u32),
+                ex_style: WindowExStyleFlags(
+                    (WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES) as u32,
+                ),
             },
             WindowPos {
                 position: Some(WINDOW_POS),
@@ -133,7 +151,7 @@ fn spawn_window(world: &mut World) -> Entity {
     world.spawn((
         Name::new("Pilot-DropFiles-Rect"),
         Rectangle::new(),
-        Brushes::with_foreground(D2D1_COLOR_F {
+        Brushes::with_foreground(ColorF {
             r: 0.90,
             g: 0.20,
             b: 0.20,
@@ -172,9 +190,9 @@ fn on_window_created(
     fix: Res<Fix>,
 ) {
     for (entity, wh) in &new_windows {
-        let hwnd = wh.hwnd;
+        let hwnd: bindings::HWND = handle_from_raw(wh.as_raw());
         dropfiles::log_ex_style(hwnd, "created");
-        registry.register(entity, hwnd);
+        registry.register(entity, *wh);
         if let Err(e) = dropfiles::apply_fix(hwnd, *fix) {
             tracing::error!(error = %e, fix = ?*fix, "[dropfiles] 手当ての適用に失敗");
         }

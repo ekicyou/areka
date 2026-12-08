@@ -334,17 +334,7 @@ pub type D3D11_COUNTER_TYPE = i32;
 pub type D3D11_CPU_ACCESS_FLAG = i32;
 pub const D3D11_CPU_ACCESS_READ: D3D11_CPU_ACCESS_FLAG = 131072;
 pub const D3D11_CREATE_DEVICE_BGRA_SUPPORT: D3D11_CREATE_DEVICE_FLAG = 32;
-pub const D3D11_CREATE_DEVICE_DEBUG: D3D11_CREATE_DEVICE_FLAG = 2;
-pub const D3D11_CREATE_DEVICE_DEBUGGABLE: D3D11_CREATE_DEVICE_FLAG = 64;
-pub const D3D11_CREATE_DEVICE_DISABLE_GPU_TIMEOUT: D3D11_CREATE_DEVICE_FLAG = 256;
 pub type D3D11_CREATE_DEVICE_FLAG = i32;
-pub const D3D11_CREATE_DEVICE_PREVENT_ALTERING_LAYER_SETTINGS_FROM_REGISTRY:
-    D3D11_CREATE_DEVICE_FLAG = 128;
-pub const D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS: D3D11_CREATE_DEVICE_FLAG =
-    8;
-pub const D3D11_CREATE_DEVICE_SINGLETHREADED: D3D11_CREATE_DEVICE_FLAG = 1;
-pub const D3D11_CREATE_DEVICE_SWITCH_TO_REF: D3D11_CREATE_DEVICE_FLAG = 4;
-pub const D3D11_CREATE_DEVICE_VIDEO_SUPPORT: D3D11_CREATE_DEVICE_FLAG = 2048;
 pub type D3D11_CULL_MODE = i32;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -981,6 +971,20 @@ pub struct DXGI_OUTDUPL_POINTER_SHAPE_INFO {
     pub HotSpot: POINT,
 }
 #[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DXGI_OUTPUT_DESC {
+    pub DeviceName: [WCHAR; 32],
+    pub DesktopCoordinates: RECT,
+    pub AttachedToDesktop: windows_core::BOOL,
+    pub Rotation: DXGI_MODE_ROTATION,
+    pub Monitor: HMONITOR,
+}
+impl Default for DXGI_OUTPUT_DESC {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
+#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct DXGI_RATIONAL {
     pub Numerator: UINT,
@@ -1070,6 +1074,12 @@ pub struct HINSTANCE__ {
     pub unused: i32,
 }
 pub type HMODULE = *mut HINSTANCE__;
+pub type HMONITOR = *mut HMONITOR__;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HMONITOR__ {
+    pub unused: i32,
+}
 pub type HWND = *mut HWND__;
 pub const HWND_TOPMOST: HWND = -1 as _;
 #[repr(C)]
@@ -2300,6 +2310,53 @@ impl core::ops::Deref for ID2D1RenderTarget {
     }
 }
 windows_core::imp::interface_hierarchy!(ID2D1RenderTarget, windows_core::IUnknown, ID2D1Resource);
+impl ID2D1RenderTarget {
+    pub(crate) unsafe fn CreateSolidColorBrush(
+        &self,
+        color: *const D2D1_COLOR_F,
+        brushproperties: Option<*const D2D1_BRUSH_PROPERTIES>,
+    ) -> windows_core::Result<ID2D1SolidColorBrush> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateSolidColorBrush)(
+                windows_core::Interface::as_raw(self),
+                color,
+                brushproperties.unwrap_or(core::mem::zeroed()) as _,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn FillEllipse<P1>(&self, ellipse: *const D2D1_ELLIPSE, brush: P1)
+    where
+        P1: windows_core::Param<ID2D1Brush>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).FillEllipse)(
+                windows_core::Interface::as_raw(self),
+                ellipse,
+                brush.param().abi(),
+            );
+        }
+    }
+    pub(crate) unsafe fn Clear(&self, clearcolor: Option<*const D2D1_COLOR_F>) {
+        unsafe {
+            (windows_core::Interface::vtable(self).Clear)(
+                windows_core::Interface::as_raw(self),
+                clearcolor.unwrap_or(core::mem::zeroed()) as _,
+            );
+        }
+    }
+    pub(crate) unsafe fn SetDpi(&self, dpix: FLOAT, dpiy: FLOAT) {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetDpi)(
+                windows_core::Interface::as_raw(self),
+                dpix,
+                dpiy,
+            );
+        }
+    }
+}
 #[repr(C)]
 pub struct ID2D1RenderTarget_Vtbl {
     pub base__: ID2D1Resource_Vtbl,
@@ -2307,7 +2364,12 @@ pub struct ID2D1RenderTarget_Vtbl {
     CreateBitmapFromWicBitmap: usize,
     CreateSharedBitmap: usize,
     CreateBitmapBrush: usize,
-    CreateSolidColorBrush: usize,
+    pub CreateSolidColorBrush: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_COLOR_F,
+        *const D2D1_BRUSH_PROPERTIES,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     CreateGradientStopCollection: usize,
     CreateLinearGradientBrush: usize,
     CreateRadialGradientBrush: usize,
@@ -2320,7 +2382,11 @@ pub struct ID2D1RenderTarget_Vtbl {
     DrawRoundedRectangle: usize,
     FillRoundedRectangle: usize,
     DrawEllipse: usize,
-    FillEllipse: usize,
+    pub FillEllipse: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_ELLIPSE,
+        *mut core::ffi::c_void,
+    ),
     DrawGeometry: usize,
     FillGeometry: usize,
     FillMesh: usize,
@@ -2346,11 +2412,11 @@ pub struct ID2D1RenderTarget_Vtbl {
     RestoreDrawingState: usize,
     PushAxisAlignedClip: usize,
     PopAxisAlignedClip: usize,
-    Clear: usize,
+    pub Clear: unsafe extern "system" fn(*mut core::ffi::c_void, *const D2D1_COLOR_F),
     BeginDraw: usize,
     EndDraw: usize,
     GetPixelFormat: usize,
-    SetDpi: usize,
+    pub SetDpi: unsafe extern "system" fn(*mut core::ffi::c_void, FLOAT, FLOAT),
     GetDpi: usize,
     GetSize: usize,
     GetPixelSize: usize,
@@ -2367,6 +2433,29 @@ windows_core::imp::interface_hierarchy!(ID2D1Resource, windows_core::IUnknown);
 pub struct ID2D1Resource_Vtbl {
     pub base__: windows_core::IUnknown_Vtbl,
     GetFactory: usize,
+}
+windows_core::imp::define_interface!(
+    ID2D1SolidColorBrush,
+    ID2D1SolidColorBrush_Vtbl,
+    0x2cd906a9_12e2_11dc_9fed_001143a055f9
+);
+impl core::ops::Deref for ID2D1SolidColorBrush {
+    type Target = ID2D1Brush;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    ID2D1SolidColorBrush,
+    windows_core::IUnknown,
+    ID2D1Resource,
+    ID2D1Brush
+);
+#[repr(C)]
+pub struct ID2D1SolidColorBrush_Vtbl {
+    pub base__: ID2D1Brush_Vtbl,
+    SetColor: usize,
+    GetColor: usize,
 }
 windows_core::imp::define_interface!(
     ID3D11Asynchronous,
@@ -6857,6 +6946,19 @@ windows_core::imp::define_interface!(
     0x4d93059d_097b_4651_9a60_f0f25116e2f3
 );
 windows_core::imp::interface_hierarchy!(IDCompositionVisual, windows_core::IUnknown);
+impl IDCompositionVisual {
+    pub(crate) unsafe fn SetContent<P0>(&self, content: P0) -> windows_core::HRESULT
+    where
+        P0: windows_core::Param<windows_core::IUnknown>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetContent)(
+                windows_core::Interface::as_raw(self),
+                content.param().abi(),
+            )
+        }
+    }
+}
 #[repr(C)]
 pub struct IDCompositionVisual_Vtbl {
     pub base__: windows_core::IUnknown_Vtbl,
@@ -6872,7 +6974,10 @@ pub struct IDCompositionVisual_Vtbl {
     SetBorderMode: usize,
     SetClip: usize,
     SetClip2: usize,
-    SetContent: usize,
+    pub SetContent: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     AddVisual: usize,
     RemoveVisual: usize,
     RemoveAllVisuals: usize,
@@ -6967,10 +7072,27 @@ impl core::ops::Deref for IDXGIAdapter {
     }
 }
 windows_core::imp::interface_hierarchy!(IDXGIAdapter, windows_core::IUnknown, IDXGIObject);
+impl IDXGIAdapter {
+    pub(crate) unsafe fn EnumOutputs(&self, output: UINT) -> windows_core::Result<IDXGIOutput> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).EnumOutputs)(
+                windows_core::Interface::as_raw(self),
+                output,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
 #[repr(C)]
 pub struct IDXGIAdapter_Vtbl {
     pub base__: IDXGIObject_Vtbl,
-    EnumOutputs: usize,
+    pub EnumOutputs: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        UINT,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     GetDesc: usize,
     CheckInterfaceSupport: usize,
 }
@@ -7119,10 +7241,23 @@ impl core::ops::Deref for IDXGIOutput {
     }
 }
 windows_core::imp::interface_hierarchy!(IDXGIOutput, windows_core::IUnknown, IDXGIObject);
+impl IDXGIOutput {
+    pub(crate) unsafe fn GetDesc(&self, pdesc: *mut DXGI_OUTPUT_DESC) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetDesc)(
+                windows_core::Interface::as_raw(self),
+                pdesc as _,
+            )
+        }
+    }
+}
 #[repr(C)]
 pub struct IDXGIOutput_Vtbl {
     pub base__: IDXGIObject_Vtbl,
-    GetDesc: usize,
+    pub GetDesc: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut DXGI_OUTPUT_DESC,
+    ) -> windows_core::HRESULT,
     GetDisplayModeList: usize,
     FindClosestMatchingMode: usize,
     WaitForVBlank: usize,
@@ -7652,6 +7787,7 @@ pub const SWP_NOSIZE: i32 = 1;
 pub const SWP_NOZORDER: i32 = 4;
 pub const SWP_SHOWWINDOW: i32 = 64;
 pub const SW_SHOW: i32 = 5;
+pub const SYNCHRONIZE: i32 = 1048576;
 pub type TIMERPROC =
     Option<unsafe extern "system" fn(param0: HWND, param1: UINT, param2: UINT_PTR, param3: DWORD)>;
 pub type UINT = u32;
