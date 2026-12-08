@@ -12,28 +12,21 @@
 //! 本物のマウスを短く動かして押す（終わったら位置を戻し、起こしたメモ帳の窓だけを閉じる）。
 
 use super::*;
+use crate::bindings::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, DispatchMessageW, EnumDisplayMonitors, EnumWindows,
+    GA_ROOT, GUITHREADINFO, GW_HWNDPREV, GWL_EXSTYLE, GetAncestor, GetClassNameW,
+    GetForegroundWindow, GetGUIThreadInfo, GetLayeredWindowAttributes, GetObjectW, GetPixel,
+    GetTextExtentPoint32W, GetWindow, GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId,
+    HDC, HMONITOR, HWND_TOP, INPUT, INPUT_0, INPUT_MOUSE, IsWindow, LOGFONTW, MOUSEEVENTF_LEFTDOWN,
+    MOUSEEVENTF_LEFTUP, MOUSEINPUT, MSG, PM_REMOVE, PeekMessageW, PostMessageW, SW_SHOWNOACTIVATE,
+    SWP_SHOWWINDOW, SendInput, SetCursorPos, SetProcessDpiAwarenessContext, ShowWindow,
+    TranslateMessage, WM_CLOSE, WS_BORDER, WindowFromPoint,
+};
 use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::sync::Arc;
 use std::time::Instant;
-use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetObjectW, GetPixel, GetTextExtentPoint32W, HDC, HMONITOR, LOGFONTW,
-};
-use windows::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
-};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_MOUSE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
-    MOUSEINPUT, SendInput,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, EnumWindows, GA_ROOT, GUITHREADINFO, GW_HWNDPREV, GWL_EXSTYLE, GetAncestor,
-    GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetLayeredWindowAttributes, GetWindow,
-    GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId, IsWindow, MSG, PM_REMOVE,
-    PeekMessageW, PostMessageW, SW_SHOWNOACTIVATE, SWP_SHOWWINDOW, SetCursorPos, ShowWindow,
-    TranslateMessage, WM_CLOSE, WS_BORDER, WindowFromPoint,
-};
-use windows::core::{BOOL, w};
+use windows_core::{BOOL, w};
 
 #[test]
 fn utf16_fit_counts_whole_chars() {
@@ -70,7 +63,7 @@ fn pump_until(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
         let mut msg = MSG::default();
         // SAFETY: Win32 境界。自分のスレッドの待ち行列から取り出して配るだけ。
         unsafe {
-            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+            while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE as u32).as_bool() {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
@@ -114,15 +107,21 @@ fn primary() -> (RectPx, u32) {
 
 /// 全部の画面の矩形（物理ピクセル）。
 fn monitor_rects() -> Vec<RECT> {
-    unsafe extern "system" fn visit(_: HMONITOR, _: HDC, rc: *mut RECT, data: LPARAM) -> BOOL {
+    unsafe extern "system" fn visit(_: HMONITOR, _: HDC, rc: *mut RECT, data: isize) -> BOOL {
         // SAFETY: data は下で渡した手元の Vec、rc は OS が渡す画面の矩形。
-        unsafe { (*(data.0 as *mut Vec<RECT>)).push(*rc) };
-        BOOL(1)
+        unsafe { (*(data as *mut Vec<RECT>)).push(*rc) };
+        true.into()
     }
     let mut rects: Vec<RECT> = Vec::new();
     // SAFETY: Win32 境界。手元の Vec へ画面の矩形を集めさせる（呼び出しの中で同期に回る）。
-    let _ =
-        unsafe { EnumDisplayMonitors(None, None, Some(visit), LPARAM((&raw mut rects) as isize)) };
+    let _ = unsafe {
+        EnumDisplayMonitors(
+            null_mut(),
+            std::ptr::null(),
+            Some(visit),
+            (&raw mut rects) as isize,
+        )
+    };
     rects
 }
 
@@ -145,7 +144,7 @@ fn foreground_and_focus() -> (HWND, HWND) {
     // SAFETY: Win32 境界。読むだけ。書き込み先は大きさを書いた手元の GUITHREADINFO。
     unsafe {
         let fg = GetForegroundWindow();
-        let tid = GetWindowThreadProcessId(fg, None);
+        let tid = GetWindowThreadProcessId(fg, null_mut());
         let mut gti = GUITHREADINFO {
             cbSize: size_of::<GUITHREADINFO>() as u32,
             ..Default::default()
@@ -159,7 +158,7 @@ fn foreground_and_focus() -> (HWND, HWND) {
 /// 送ったマウスの入力も届かないので、S3・S4 は確かめられない）。
 fn assert_desktop_in_use(foreground: HWND) {
     assert!(
-        !foreground.is_invalid(),
+        !foreground.is_null(),
         "前提: 手前の窓がある（スクリーンセーバーや錠の画面の間は確かめられない。画面を使える状態で走らせ直す）"
     );
 }
@@ -168,7 +167,11 @@ fn assert_desktop_in_use(foreground: HWND) {
 fn is_above(upper: HWND, lower: HWND) -> bool {
     let mut h = lower;
     // SAFETY: Win32 境界。重なりの順をたどって読むだけ。
-    while let Ok(prev) = unsafe { GetWindow(h, GW_HWNDPREV) } {
+    loop {
+        let prev = unsafe { GetWindow(h, GW_HWNDPREV as u32) };
+        if prev.is_null() {
+            break;
+        }
         if prev == upper {
             return true;
         }
@@ -180,9 +183,9 @@ fn is_above(upper: HWND, lower: HWND) -> bool {
 /// 印の窓（標準の STATIC）を作り、入力先を取らずに見せる。押せるよう SS_NOTIFY を付ける。
 fn marker_window(r: RectPx, ex_noactivate: bool) -> HWND {
     const SS_NOTIFY: u32 = 0x0100;
-    let mut ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+    let mut ex = (WS_EX_TOPMOST | WS_EX_TOOLWINDOW) as u32;
     if ex_noactivate {
-        ex |= WS_EX_NOACTIVATE;
+        ex |= WS_EX_NOACTIVATE as u32;
     }
     // SAFETY: Win32 境界。標準の種類の窓を作り、入力先を取らずに見せる。
     unsafe {
@@ -190,17 +193,17 @@ fn marker_window(r: RectPx, ex_noactivate: bool) -> HWND {
             ex,
             w!("STATIC"),
             w!("tooltip os_tests"),
-            WINDOW_STYLE(WS_POPUP.0 | WS_BORDER.0 | SS_NOTIFY),
+            WS_POPUP | WS_BORDER as u32 | SS_NOTIFY,
             r.left,
             r.top,
             r.right - r.left,
             r.bottom - r.top,
-            None,
-            None,
-            None,
-            None,
-        )
-        .expect("印の窓");
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null_mut(),
+        );
+        assert!(!hwnd.is_null(), "印の窓");
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         hwnd
     }
@@ -208,22 +211,20 @@ fn marker_window(r: RectPx, ex_noactivate: bool) -> HWND {
 
 /// 本物のマウスを pt で左ボタンを押して離す（位置は SetCursorPos で動かす）。
 fn click_at(pt: PointPx) {
-    let button = |flags: MOUSE_EVENT_FLAGS| INPUT {
-        r#type: INPUT_MOUSE,
+    let button = |flags: i32| INPUT {
+        r#type: INPUT_MOUSE as u32,
         Anonymous: INPUT_0 {
             mi: MOUSEINPUT {
-                dwFlags: flags,
+                dwFlags: flags as u32,
                 ..Default::default()
             },
         },
     };
     // SAFETY: Win32 境界。カーソルを動かし、押す・離すの 2 つの入力を送るだけ。
     unsafe {
-        SetCursorPos(pt.x, pt.y).expect("カーソルを動かす");
-        let sent = SendInput(
-            &[button(MOUSEEVENTF_LEFTDOWN), button(MOUSEEVENTF_LEFTUP)],
-            size_of::<INPUT>() as i32,
-        );
+        SetCursorPos(pt.x, pt.y).ok().expect("カーソルを動かす");
+        let mut inputs = [button(MOUSEEVENTF_LEFTDOWN), button(MOUSEEVENTF_LEFTUP)];
+        let sent = SendInput(2, inputs.as_mut_ptr(), size_of::<INPUT>() as i32);
         assert_eq!(sent, 2, "押す・離すの入力が送れた");
     }
 }
@@ -443,10 +444,10 @@ impl Notepad {
 impl Drop for Notepad {
     fn drop(&mut self) {
         // SAFETY: Win32 境界。自分が起こして新しく現れた窓にだけ、閉じる知らせを送る。
-        let _ = unsafe { PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        let _ = unsafe { PostMessageW(self.hwnd, WM_CLOSE as u32, 0, 0) };
         // SAFETY: Win32 境界。窓がまだあるかを読むだけ。
         let closed = pump_until(Duration::from_secs(5), || unsafe {
-            !IsWindow(Some(self.hwnd)).as_bool()
+            !IsWindow(self.hwnd).as_bool()
         });
         if !closed {
             eprintln!("[S4] メモ帳の窓が閉じない（確認の問いが出ている可能性。手で閉じる）");
@@ -461,20 +462,25 @@ impl Drop for Notepad {
 
 /// 見えている最上位の窓の (HWND, 種類の名前, 題名)。
 fn top_windows() -> Vec<(HWND, String, String)> {
-    unsafe extern "system" fn visit(h: HWND, data: LPARAM) -> BOOL {
+    unsafe extern "system" fn visit(h: HWND, data: isize) -> BOOL {
         // SAFETY: data は下で渡した手元の Vec。
-        unsafe { (*(data.0 as *mut Vec<HWND>)).push(h) };
-        BOOL(1)
+        unsafe { (*(data as *mut Vec<HWND>)).push(h) };
+        true.into()
     }
     let mut all: Vec<HWND> = Vec::new();
     // SAFETY: Win32 境界。手元の Vec へ最上位の窓を集めさせる（呼び出しの中で同期に回る）。
-    let _ = unsafe { EnumWindows(Some(visit), LPARAM((&raw mut all) as isize)) };
+    let _ = unsafe { EnumWindows(Some(visit), (&raw mut all) as isize) };
     all.into_iter()
         .filter(|h| is_visible(*h))
         .map(|h| {
             let (mut class, mut title) = ([0u16; 64], [0u16; 260]);
             // SAFETY: Win32 境界。手元の配列へ名前と題名を書かせる。
-            let (c, t) = unsafe { (GetClassNameW(h, &mut class), GetWindowTextW(h, &mut title)) };
+            let (c, t) = unsafe {
+                (
+                    GetClassNameW(h, PWSTR(class.as_mut_ptr()), class.len() as i32),
+                    GetWindowTextW(h, PWSTR(title.as_mut_ptr()), title.len() as i32),
+                )
+            };
             (
                 h,
                 String::from_utf16_lossy(&class[..c.max(0) as usize]),
@@ -489,22 +495,22 @@ fn screen_colours(r: RectPx) -> Vec<u32> {
     let mut out = Vec::new();
     // SAFETY: Win32 境界。画面の DC を借りて点の色を読み、返す。
     unsafe {
-        let hdc = GetDC(None);
+        let hdc = GetDC(null_mut());
         for row in 0..4 {
             for col in 0..8 {
                 let x = r.left + 3 + (r.right - r.left - 6) * col / 7;
                 let y = r.top + 3 + (r.bottom - r.top - 6) * row / 3;
-                out.push(GetPixel(hdc, x, y).0);
+                out.push(GetPixel(hdc, x, y));
             }
         }
-        ReleaseDC(None, hdc);
+        ReleaseDC(null_mut(), hdc);
     }
     out
 }
 
 fn root_at(pt: PointPx) -> HWND {
     // SAFETY: Win32 境界。点の下の窓と、その最上位の窓を読むだけ。
-    unsafe { GetAncestor(WindowFromPoint(POINT { x: pt.x, y: pt.y }), GA_ROOT) }
+    unsafe { GetAncestor(WindowFromPoint(POINT { x: pt.x, y: pt.y }), GA_ROOT as u32) }
 }
 
 #[test]
@@ -521,19 +527,20 @@ fn s4_press_on_tooltip_reaches_notepad_beneath_and_hover_does_not_recurse() {
     let notepad = Notepad::open();
     let mut pid = 0u32;
     // SAFETY: Win32 境界。読むだけ。
-    unsafe { GetWindowThreadProcessId(notepad.hwnd, Some(&mut pid)) };
+    unsafe { GetWindowThreadProcessId(notepad.hwnd, &mut pid) };
     // SAFETY: Win32 境界。新しく現れたメモ帳の窓を動かすだけ。
     unsafe {
         SetWindowPos(
             notepad.hwnd,
-            Some(windows::Win32::UI::WindowsAndMessaging::HWND_TOP),
+            HWND_TOP,
             work.left + 40,
             work.top + 40,
             ((work.right - work.left) / 2).max(600),
             ((work.bottom - work.top) * 2 / 3).max(400),
-            SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            (SWP_NOACTIVATE | SWP_SHOWWINDOW) as u32,
         )
     }
+    .ok()
     .expect("メモ帳を動かす");
     pump_for(Duration::from_millis(500));
     let pad = hwnd_rect(notepad.hwnd);
@@ -588,16 +595,17 @@ fn s4_press_on_tooltip_reaches_notepad_beneath_and_hover_does_not_recurse() {
     // SAFETY: Win32 境界。自分の窓の拡張の形を読むだけ。
     let ex = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
     assert!(
-        ex & WS_EX_LAYERED.0 != 0,
+        ex & WS_EX_LAYERED as u32 != 0,
         "出した後も層の窓のまま: ex={ex:#x}"
     );
     // 層の窓は不透明度を決めないと描かれない（見えないまま素通しだけする）。不透明と、本当に映ったかを見る。
-    let (mut alpha, mut flags) = (0u8, Default::default());
+    let (mut alpha, mut flags) = (0u8, 0u32);
     // SAFETY: Win32 境界。自分の窓の層の設定を手元の変数へ読むだけ。
-    unsafe { GetLayeredWindowAttributes(hwnd, None, Some(&mut alpha), Some(&mut flags)) }
+    unsafe { GetLayeredWindowAttributes(hwnd, null_mut(), &mut alpha, &mut flags) }
+        .ok()
         .expect("層の設定を読む");
     assert!(
-        alpha == 255 && flags.contains(LWA_ALPHA),
+        alpha == 255 && flags & LWA_ALPHA as u32 != 0,
         "不透明の層の窓: alpha={alpha} flags={flags:?}"
     );
     let shown = screen_colours(rect);
@@ -620,7 +628,9 @@ fn s4_press_on_tooltip_reaches_notepad_beneath_and_hover_does_not_recurse() {
             y: press.y,
         };
         // SAFETY: Win32 境界。カーソルを動かすだけ。
-        unsafe { SetCursorPos(p.x, p.y) }.expect("カーソルを動かす");
+        unsafe { SetCursorPos(p.x, p.y) }
+            .ok()
+            .expect("カーソルを動かす");
         pump_for(Duration::from_millis(40));
     }
     assert!(is_visible(hwnd), "上でマウスを動かしても出たまま");
@@ -656,11 +666,11 @@ fn text_height(hwnd: HWND, font: HFONT, text: &str) -> i32 {
     let mut size = SIZE::default();
     // SAFETY: Win32 境界。自分の窓の DC を借り、字体を選んで測り、元に戻して返す。
     unsafe {
-        let hdc = GetDC(Some(hwnd));
-        let old = SelectObject(hdc, font.into());
-        let _ = GetTextExtentPoint32W(hdc, &wide, &mut size);
+        let hdc = GetDC(hwnd);
+        let old = SelectObject(hdc, font as HGDIOBJ);
+        let _ = GetTextExtentPoint32W(hdc, PCWSTR(wide.as_ptr()), wide.len() as i32, &mut size);
         SelectObject(hdc, old);
-        ReleaseDC(Some(hwnd), hdc);
+        ReleaseDC(hwnd, hdc);
     }
     size.cy
 }
@@ -671,9 +681,9 @@ fn em_height(font: HFONT) -> i32 {
     // SAFETY: Win32 境界。手元の LOGFONTW へ字体の定義を書かせる。
     unsafe {
         GetObjectW(
-            font.into(),
+            font as HGDIOBJ,
             size_of::<LOGFONTW>() as i32,
-            Some((&raw mut lf).cast()),
+            (&raw mut lf).cast(),
         )
     };
     lf.lfHeight.abs()
@@ -756,14 +766,15 @@ fn s7_stays_in_front_after_another_topmost_window_is_raised() {
     unsafe {
         SetWindowPos(
             other,
-            Some(HWND_TOPMOST),
+            HWND_TOPMOST,
             0,
             0,
             0,
             0,
-            SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+            (SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE) as u32,
         )
     }
+    .ok()
     .expect("最前面へ");
     pump_for(Duration::from_millis(150));
     let covered = is_above(other, hwnd);

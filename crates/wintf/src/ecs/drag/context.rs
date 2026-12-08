@@ -3,18 +3,17 @@
 //! dispatch_drag_events がドラッグ開始時にWindowDragContextを書き込み、
 //! update_dragging がJustStarted→Dragging遷移時に読み取る（どちらも同じ UI スレッド）。
 
-use bevy_ecs::prelude::*;
-use std::sync::{Arc, Mutex};
-use windows::Win32::Foundation::HWND;
-
 use super::DragConstraint;
 use crate::ecs::Point;
+use crate::ecs::window::WindowHandle;
+use bevy_ecs::prelude::*;
+use std::sync::{Arc, Mutex};
 
 /// ドラッグに必要なWindow情報（配りが書き、update_dragging が読む）
 #[derive(Debug, Clone, Default)]
 pub struct WindowDragContext {
     /// Window の Win32 ハンドル
-    pub hwnd: Option<HWND>,
+    pub hwnd: Option<WindowHandle>,
     /// ドラッグ開始時のウィンドウ位置（ウィンドウ枠を含むスクリーン座標、SetWindowPos用）
     pub initial_window_pos: Option<Point>,
     /// DragConfig.move_window のキャッシュ
@@ -23,7 +22,7 @@ pub struct WindowDragContext {
     pub constraint: Option<DragConstraint>,
 }
 
-// SAFETY: WindowDragContext は `hwnd: Option<HWND>` を持つ（`WindowDragContextResource` の `Arc<Mutex<…>>` の中に入る）。
+// SAFETY: WindowDragContext は `hwnd: Option<WindowHandle>` を持つ（`WindowDragContextResource` の `Arc<Mutex<…>>` の中に入る）。
 // 作る: UI スレッド（`EcsWorld::new` が既定値の資源を入れ、Input の `dispatch_drag_events` がドラッグの始まりに `set` で書く。
 // World は UI スレッドの `WinApp` が `Rc<RefCell<EcsWorld>>` で持ち、`single_threaded_schedules` が 13 本のスケジュールを
 // UI スレッドに固定する）。使う: 同じ UI スレッドだけ（`get` の写しを `update_dragging` が読み、それを呼ぶのは Input の
@@ -86,7 +85,7 @@ mod tests {
     #[test]
     fn test_clear_resets_all_fields() {
         let mut ctx = WindowDragContext {
-            hwnd: Some(HWND::default()),
+            hwnd: Some(WindowHandle::from_raw(core::ptr::null_mut())),
             initial_window_pos: Some(Point { x: 10, y: 20 }),
             move_window: true,
             constraint: Some(DragConstraint {
@@ -134,7 +133,7 @@ mod tests {
     fn test_resource_clear_resets() {
         let res = WindowDragContextResource::new();
         res.set(WindowDragContext {
-            hwnd: Some(HWND::default()),
+            hwnd: Some(WindowHandle::from_raw(core::ptr::null_mut())),
             initial_window_pos: Some(Point { x: 1, y: 2 }),
             move_window: true,
             constraint: None,

@@ -1,8 +1,8 @@
 use super::*;
+use crate::bindings::HWND;
 use crate::ecs::Point;
 use crate::ecs::pointer::PhysicalPoint;
 use std::time::Instant;
-use windows::Win32::Foundation::HWND;
 
 fn entity(id: u32) -> Entity {
     Entity::from_raw_u32(id).expect("valid test entity index")
@@ -20,7 +20,7 @@ fn dragging() -> DragState {
         current_pos: ppoint(),
         prev_pos: ppoint(),
         start_time: Instant::now(),
-        hwnd: HWND::default(),
+        hwnd: WindowHandle::from_raw(core::ptr::null_mut()),
         initial_window_pos: Point { x: 0, y: 0 },
         move_window: true,
         constraint: None,
@@ -132,6 +132,7 @@ fn preparing_behaves_as_non_drag_mapping() {
 // ========================================================================
 
 use crate::api::get_window_long_ptr;
+use crate::bindings::{GWL_EXSTYLE, WS_EX_TRANSPARENT};
 use crate::ecs::layout::GlobalArrangement;
 use crate::ecs::types::{Rect, SizeI};
 use crate::ecs::window::WindowPos;
@@ -139,7 +140,6 @@ use crate::ecs::world::EcsWorld;
 use bevy_ecs::world::World;
 use std::cell::RefCell as StdRefCell;
 use std::rc::Rc as StdRc;
-use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, WS_EX_TRANSPARENT};
 
 /// 指定 bounds の `GlobalArrangement` を作る（hit_test テストと同じヘルパー）。
 fn global_arrangement(left: f32, top: f32, right: f32, bottom: f32) -> GlobalArrangement {
@@ -156,35 +156,17 @@ fn global_arrangement(left: f32, top: f32, right: f32, bottom: f32) -> GlobalArr
 
 /// 実所有のテスト HWND（非表示ポップアップ "Static"）を生成する。呼び出し側が破棄する。
 fn create_test_hwnd() -> HWND {
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, WINDOW_EX_STYLE, WINDOW_STYLE, WS_POPUP,
-    };
-    use windows::core::w;
-    // SAFETY: Win32 境界。定義済 "Static" クラスで非表示ポップアップを生成する。
-    unsafe {
-        let hinstance = GetModuleHandleW(None).expect("GetModuleHandleW");
-        CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            w!("Static"),
-            w!("wintf-clickthrough-eval-test"),
-            WINDOW_STYLE(WS_POPUP.0),
-            0,
-            0,
-            0,
-            0,
-            None,
-            None,
-            Some(hinstance.into()),
-            None,
-        )
-        .expect("CreateWindowExW should create a hidden test window")
-    }
+    crate::api::create_test_window(
+        0,
+        WS_POPUP,
+        None,
+        windows_core::w!("wintf-clickthrough-eval-test"),
+    )
 }
 
 /// テスト HWND を破棄する（後始末）。
 fn destroy_test_hwnd(hwnd: HWND) {
-    use windows::Win32::UI::WindowsAndMessaging::DestroyWindow;
+    use crate::bindings::DestroyWindow;
     // SAFETY: Win32 境界。生成した所有ウィンドウを破棄する。
     unsafe {
         let _ = DestroyWindow(hwnd);
@@ -194,7 +176,7 @@ fn destroy_test_hwnd(hwnd: HWND) {
 /// 現在の ex-style に TRANSPARENT ビットが立っているか読み戻す。
 fn is_transparent(hwnd: HWND) -> bool {
     let ex = get_window_long_ptr(hwnd, GWL_EXSTYLE).expect("read ex-style") as u32;
-    ex & WS_EX_TRANSPARENT.0 != 0
+    ex & WS_EX_TRANSPARENT as u32 != 0
 }
 
 /// テスト用 screen→client 変換の模擬。`world_with_hittable_window` が用いる
@@ -217,7 +199,7 @@ fn world_with_hittable_window(world: &mut World, hwnd: HWND) -> Entity {
     let window = world
         .spawn((
             test_window(),
-            WindowHandle { hwnd },
+            WindowHandle::new(hwnd),
             global_arrangement(100.0, 200.0, 500.0, 500.0),
             WindowPos {
                 position: Some(Point { x: 100, y: 200 }),
@@ -410,9 +392,9 @@ fn eval_honors_drag_snapshot_just_ended_reconverges() {
 
 /// 現在の ex-style に LAYERED ビットが立っているか読み戻す。
 fn is_layered(hwnd: HWND) -> bool {
-    use windows::Win32::UI::WindowsAndMessaging::WS_EX_LAYERED as EX_LAYERED;
+    use crate::bindings::WS_EX_LAYERED as EX_LAYERED;
     let ex = get_window_long_ptr(hwnd, GWL_EXSTYLE).expect("read ex-style") as u32;
-    ex & EX_LAYERED.0 != 0
+    ex & EX_LAYERED as u32 != 0
 }
 
 /// (e) LAYERED 同伴フラグ: 登録窓は初回評価で `WS_EX_LAYERED` が立ち、
@@ -458,7 +440,7 @@ fn eval_skips_window_without_position() {
     let window = world
         .spawn((
             test_window(),
-            WindowHandle { hwnd },
+            WindowHandle::new(hwnd),
             WindowPos {
                 position: None,
                 ..Default::default()
@@ -485,8 +467,9 @@ fn eval_skips_window_without_position() {
 // prune_dead_targets（窓破棄追随）
 // ========================================================================
 
+use crate::bindings::{WS_EX_LAYERED, WS_POPUP};
 use crate::ecs::window::{Window as WinComp, WindowHandle, WindowStyle};
-use windows::Win32::UI::WindowsAndMessaging::{WS_EX_LAYERED, WS_POPUP};
+use crate::win_style::{WindowExStyleFlags, WindowStyleFlags};
 
 /// テストの窓の `Window`。
 fn test_window() -> WinComp {
@@ -498,18 +481,18 @@ fn test_window() -> WinComp {
 
 /// 整数から作る偽の HWND（prune は値を比べるだけで OS へ渡さない）。
 fn fake_hwnd(v: isize) -> HWND {
-    HWND(v as *mut core::ffi::c_void)
+    WindowHandle::from_raw(v as *mut core::ffi::c_void).hwnd()
 }
 
-/// `Window` と `WindowHandle { hwnd }` を持つ生きた窓 Entity を spawn する（prune テスト用最小構成）。
+/// `Window` と `WindowHandle::new(hwnd)` を持つ生きた窓 Entity を spawn する（prune テスト用最小構成）。
 fn spawn_live_window(world: &mut World, hwnd: HWND) -> Entity {
     world
         .spawn((
             test_window(),
-            WindowHandle { hwnd },
+            WindowHandle::new(hwnd),
             WindowStyle {
-                style: WS_POPUP,
-                ex_style: WS_EX_LAYERED,
+                style: WindowStyleFlags(WS_POPUP),
+                ex_style: WindowExStyleFlags(WS_EX_LAYERED as u32),
             },
         ))
         .id()
@@ -647,7 +630,7 @@ fn registry_handle_register_reflects_shared_registry() {
 
     let mut w = World::new();
     let e = w.spawn_empty().id();
-    handle.register(e, fake_hwnd(1));
+    handle.register(e, WindowHandle::new(fake_hwnd(1)));
 
     assert_eq!(handle.len(), 1);
     assert_eq!(registry.borrow().len(), 1, "共有レジストリへ反映される");

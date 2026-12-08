@@ -170,7 +170,7 @@
   - _Dispatch: standard — 文字の描画の部品と配置の書き換え_
   - _Requirements: 3.2, 4.8, 4.9, 5.1, 5.2, 11.2, 11.5_
 
-- [ ] 3.8 (P) `wintf` の `ecs/` のほかの module（clickthrough・cursor・drag・pointer・tooltip・world）を書き換える
+- [x] 3.8 (P) `wintf` の `ecs/` のほかの module（clickthrough・cursor・drag・pointer・tooltip・world）を書き換える
   - カーソルは `CursorHandle` で、モニターは `MonitorHandle` で受け渡す
   - `cargo check -p wintf` の誤りのうち自分のファイルに出るものが 0
   - _Boundary: wintf ecs の残りの module_

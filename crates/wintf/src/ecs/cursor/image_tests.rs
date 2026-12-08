@@ -42,7 +42,7 @@ fn creates_two_size_cur_at_32_and_64() {
     let bytes = two_size_cur();
     for size in [32, 64] {
         let cursor = OwnedCursor::from_cur_bytes(&bytes, size).expect("正しい .cur");
-        assert!(!cursor.handle().is_invalid());
+        assert!(!cursor.handle().as_raw().is_null());
     }
 }
 

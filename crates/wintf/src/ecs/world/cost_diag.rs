@@ -15,9 +15,9 @@
 
 use std::time::{Duration, Instant};
 
+use crate::bindings::GetCurrentThread;
+use crate::ecs::window::ThreadHandle;
 use tracing::error;
-use windows::Win32::Foundation::HANDLE;
-use windows::Win32::System::Threading::GetCurrentThread;
 
 /// 観測チャネル（`RUST_LOG` の target）。
 pub const COST_TARGET: &str = "wintf::cost";
@@ -87,14 +87,18 @@ pub fn begin() -> Option<Mark> {
     is_enabled().then(Mark::now)
 }
 
-// Win32_System_WindowsProgramming の機能をワークスペースの windows に足さずに済ませるため、
-// この 1 本だけ直に宣言する。
-windows_core::link!("kernel32.dll" "system" fn QueryThreadCycleTime(threadhandle: HANDLE, cycletime: *mut u64) -> windows_core::BOOL);
+// 束縛の指示書に無い 1 本だけ直に宣言する（`ThreadHandle` は `HANDLE` と同じ並び）。
+windows_core::link!("kernel32.dll" "system" fn QueryThreadCycleTime(threadhandle: ThreadHandle, cycletime: *mut u64) -> windows_core::BOOL);
 
 fn current_thread_cycles() -> u64 {
     let mut cycles = 0u64;
     // SAFETY: GetCurrentThread の擬似ハンドルは閉じる必要が無く常に有効で、出力先はスタック上の u64。
-    let ok = unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut cycles) };
+    let ok = unsafe {
+        QueryThreadCycleTime(
+            ThreadHandle::from_raw(GetCurrentThread() as *mut core::ffi::c_void),
+            &mut cycles,
+        )
+    };
     if let Err(e) = ok.ok() {
         error!(error = %e, "cost 観測: QueryThreadCycleTime に失敗（cyc は 0 で続行）");
         return 0;

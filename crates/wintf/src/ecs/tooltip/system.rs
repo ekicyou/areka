@@ -405,7 +405,7 @@ pub(crate) fn tooltip_frame(world: &mut World) {
     let now = Instant::now();
     let visible = |w: &World, e: Entity| {
         w.get::<WindowHandle>(e)
-            .is_some_and(|h| os::is_visible(h.hwnd))
+            .is_some_and(|h| os::is_visible(h.hwnd()))
     };
     with_os_tip(|tip| {
         frame_with(

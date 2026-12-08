@@ -20,6 +20,7 @@ use bevy_ecs::world::World;
 use event_listener::{Event, listener};
 use tracing::{debug, trace, warn};
 
+use crate::bindings::{HWND, POINT, ScreenToClient};
 use crate::ecs::PointF;
 use crate::ecs::drag::{DragState, snapshot_drag_state};
 use crate::ecs::hit_test_in_window;
@@ -27,7 +28,6 @@ use crate::ecs::world::EcsWorld;
 use crate::ecs::world::cost_diag;
 use crate::ecs::{PhysicalPoint, Window, WindowHandle, WindowPos};
 use crate::win_style::{apply_click_through, apply_layered_companion};
-use windows::Win32::Foundation::{HWND, POINT};
 
 use super::{ClickThroughRegistry, CursorMonitorBridge, DesiredState};
 
@@ -84,7 +84,7 @@ pub(crate) fn prune_dead_targets(world: &World, registry: &mut ClickThroughRegis
         world.get::<Window>(t.window).is_some()
             && world
                 .get::<WindowHandle>(t.window)
-                .is_some_and(|h| h.hwnd == t.hwnd)
+                .is_some_and(|h| h.hwnd() == t.hwnd)
     })
 }
 
@@ -127,7 +127,7 @@ pub(crate) fn evaluate_targets(
 
     // `iter` の不変借用と `set_last_applied` の可変借用が重なるので、対象を先に集める。
     // 毎フレーム回るので、集める先はスレッドごとに使い回す。
-    type Target = (Entity, windows::Win32::Foundation::HWND, DesiredState, bool);
+    type Target = (Entity, HWND, DesiredState, bool);
     thread_local! {
         static TARGETS: std::cell::Cell<Vec<Target>> = const { std::cell::Cell::new(Vec::new()) };
     }
@@ -201,7 +201,6 @@ pub(crate) fn evaluate_targets(
 /// 高 DPI・マルチモニタで position が窓の真の物理クライアント原点とズレると判定と表示がずれるため
 /// 採らない。無効 HWND 等で失敗した場合は `None`。
 fn screen_to_client_point(hwnd: HWND, screen: PhysicalPoint) -> Option<PointF> {
-    use windows::Win32::Graphics::Gdi::ScreenToClient;
     let mut pt = POINT {
         x: screen.x,
         y: screen.y,
@@ -301,8 +300,8 @@ impl ClickThroughRegistryHandle {
     ///
     /// 同一 window Entity の再登録は重複させず、HWND が変わったときだけ記録を戻す
     /// （同じ HWND なら何もしない）。
-    pub fn register(&self, window: Entity, hwnd: windows::Win32::Foundation::HWND) {
-        self.registry.borrow_mut().register(window, hwnd);
+    pub fn register(&self, window: Entity, hwnd: WindowHandle) {
+        self.registry.borrow_mut().register(window, hwnd.hwnd());
     }
 
     /// 登録済み対象窓数。使い手はテストだけ。

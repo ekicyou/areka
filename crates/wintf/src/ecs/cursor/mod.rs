@@ -8,9 +8,9 @@ pub mod answer;
 pub mod cur_file;
 mod image;
 
+use crate::ecs::window::CursorHandle;
 use bevy_ecs::prelude::*;
 use std::path::PathBuf;
-use windows::Win32::UI::WindowsAndMessaging::HCURSOR;
 
 pub use cur_file::{CurEntry, CurFileError, pick_cur_entry, read_cur_directory};
 pub use image::{OwnedCursor, cursor_size_for_dpi, stock_cursor};
@@ -43,7 +43,7 @@ pub struct CursorAsk {
 /// 答え。`Show` はその形を出す。`Keep` は形に触らない（今出ている形＝下に見える窓の形のまま）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CursorReply {
-    Show(HCURSOR),
+    Show(CursorHandle),
     Keep,
 }
 
@@ -59,12 +59,12 @@ pub enum CursorError {
     Load {
         path: PathBuf,
         #[source]
-        source: windows::core::Error,
+        source: windows_core::Error,
     },
     #[error("カーソルを作れない")]
-    Create(#[source] windows::core::Error),
+    Create(#[source] windows_core::Error),
     #[error(".cur の形が壊れている: {0}")]
     CurFile(CurFileError),
     #[error("標準のカーソルを読めない")]
-    Stock(#[source] windows::core::Error),
+    Stock(#[source] windows_core::Error),
 }

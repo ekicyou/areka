@@ -664,25 +664,27 @@ mod decide_tests {
     /// 窓のメッセージの配送点を通ったダブルクリックが押下の印を立てる（押下でない種は立てない）。
     #[test]
     fn dispatched_button_message_sets_press_mark() {
+        use crate::bindings::{WM_LBUTTONDBLCLK, WM_USER};
         use crate::ecs::WindowMessage;
-        use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-        use windows::Win32::UI::WindowsAndMessaging::{WM_LBUTTONDBLCLK, WM_USER};
 
         let ecs = std::rc::Rc::new(std::cell::RefCell::new(crate::ecs::world::EcsWorld::new()));
         let target = ecs.borrow_mut().world_mut().spawn(()).id();
         let pressed_after = |msg: u32, ms: u64, rig: &mut Rig| {
             let m = WindowMessage {
-                hwnd: HWND(std::ptr::null_mut()),
+                hwnd: std::ptr::null_mut(),
                 msg,
-                wparam: WPARAM(0),
-                lparam: LPARAM(0),
+                wparam: 0,
+                lparam: 0,
             };
             crate::ecs::dispatch_window_message(&ecs, target, &m);
             deadlines(&rig.at(ms, 30, 20)).is_empty()
         };
         let (mut rig, w, _) = rig_with_window();
         reg(&mut rig, w, rect(10.0, 10.0, 60.0, 40.0), Some("x"));
-        assert!(!pressed_after(WM_USER, 0, &mut rig), "較正: 押下でない種");
-        assert!(pressed_after(WM_LBUTTONDBLCLK, 100, &mut rig));
+        assert!(
+            !pressed_after(WM_USER as u32, 0, &mut rig),
+            "較正: 押下でない種"
+        );
+        assert!(pressed_after(WM_LBUTTONDBLCLK as u32, 100, &mut rig));
     }
 }

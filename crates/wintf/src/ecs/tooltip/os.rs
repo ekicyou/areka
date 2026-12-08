@@ -8,43 +8,33 @@ use super::geometry::{
     normalize_newlines, place,
 };
 use super::turn::FALLBACK_HOVER_TIME;
+use crate::bindings::{
+    CCM_GETVERSION, CreateFontIndirectW, CreateWindowExW, DeleteObject, DestroyWindow, E_FAIL,
+    GetAsyncKeyState, GetCursorPos, GetDC, GetDpiForMonitor, GetDpiForWindow, GetMonitorInfoW,
+    GetSystemMetricsForDpi, GetTextExtentExPointW, GetWindowRect, HFONT, HGDIOBJ, HWND,
+    HWND_TOPMOST, ICC_BAR_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, IsWindowVisible,
+    LWA_ALPHA, MDT_EFFECTIVE_DPI, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+    NONCLIENTMETRICSW, POINT, RECT, ReleaseDC, SIZE, SM_CYCURSOR, SPI_GETMOUSEHOVERTIME,
+    SPI_GETNONCLIENTMETRICS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SelectObject,
+    SendMessageW, SetLayeredWindowAttributes, SetWindowPos, SystemParametersInfoForDpi,
+    SystemParametersInfoW, TTF_ABSOLUTE, TTF_TRACK, TTF_TRANSPARENT, TTM_ADDTOOLW, TTM_ADJUSTRECT,
+    TTM_SETMAXTIPWIDTH, TTM_TRACKACTIVATE, TTM_TRACKPOSITION, TTM_UPDATETIPTEXTW, TTS_ALWAYSTIP,
+    TTS_NOANIMATE, TTS_NOFADE, TTS_NOPREFIX, TTTOOLINFOW, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+    VK_XBUTTON1, VK_XBUTTON2, WM_SETFONT, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+};
 use std::cell::Cell;
+use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tracing::warn;
-use windows::Win32::Foundation::{COLORREF, E_FAIL, HWND, LPARAM, POINT, RECT, SIZE, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    CreateFontIndirectW, DeleteObject, GetDC, GetMonitorInfoW, GetTextExtentExPointW, HFONT,
-    MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, ReleaseDC, SelectObject,
-};
-use windows::Win32::UI::Controls::{
-    CCM_GETVERSION, ICC_BAR_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, TOOLTIPS_CLASS,
-    TTF_ABSOLUTE, TTF_TRACK, TTF_TRANSPARENT, TTM_ADDTOOLW, TTM_ADJUSTRECT, TTM_SETMAXTIPWIDTH,
-    TTM_TRACKACTIVATE, TTM_TRACKPOSITION, TTM_UPDATETIPTEXTW, TTS_ALWAYSTIP, TTS_NOANIMATE,
-    TTS_NOFADE, TTS_NOPREFIX, TTTOOLINFOW,
-};
-use windows::Win32::UI::HiDpi::{
-    GetDpiForMonitor, GetDpiForWindow, GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI,
-    SystemParametersInfoForDpi,
-};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VIRTUAL_KEY, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON, VK_XBUTTON1, VK_XBUTTON2,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, GetCursorPos, GetWindowRect, HWND_TOPMOST, IsWindowVisible,
-    LWA_ALPHA, NONCLIENTMETRICSW, SM_CYCURSOR, SPI_GETMOUSEHOVERTIME, SPI_GETNONCLIENTMETRICS,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-    SendMessageW, SetLayeredWindowAttributes, SetWindowPos, SystemParametersInfoW, WINDOW_STYLE,
-    WM_SETFONT, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT, WS_POPUP,
-};
-use windows::core::{PCWSTR, PWSTR};
+use windows_core::{PCWSTR, PWSTR};
 
 /// OS の表示の失敗。
 #[derive(Debug, thiserror::Error)]
 pub enum TooltipOsError {
     #[error("ツールチップの窓を作れなかった: {0}")]
-    Create(#[source] windows::core::Error),
+    Create(#[source] windows_core::Error),
     #[error("ツールチップを出せなかった（{stage}）")]
     Show { stage: &'static str },
 }
@@ -62,14 +52,14 @@ pub(crate) fn sample() -> OsSample {
     let mut pt = POINT::default();
     // SAFETY: Win32 境界。書き込み先は手元の POINT。
     let cursor = unsafe { GetCursorPos(&mut pt) }
-        .ok()
-        .map(|()| PointPx { x: pt.x, y: pt.y });
+        .as_bool()
+        .then(|| PointPx { x: pt.x, y: pt.y });
     // 物理のボタンを見る（左右の入れ替えの設定に関わらず、5 つ全部を見るので同じ）。
-    let buttons: [VIRTUAL_KEY; 5] = [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2];
+    let buttons: [i32; 5] = [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2];
     // SAFETY: Win32 境界。引数は仮想キーの番号だけ。最上位のビットが立っていれば押されている。
     let button_down = buttons
         .iter()
-        .any(|vk| unsafe { GetAsyncKeyState(i32::from(vk.0)) } < 0);
+        .any(|vk| unsafe { GetAsyncKeyState(*vk) } < 0);
     OsSample {
         cursor,
         button_down,
@@ -83,14 +73,9 @@ static HOVER_TIME_WARNED: AtomicBool = AtomicBool::new(false);
 pub(crate) fn read_hover_time() -> Duration {
     let mut ms: u32 = 0;
     // SAFETY: Win32 境界。SPI_GETMOUSEHOVERTIME は書き込み先の u32 に値を書くだけ。
-    let read = unsafe {
-        SystemParametersInfoW(
-            SPI_GETMOUSEHOVERTIME,
-            0,
-            Some((&raw mut ms).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        )
-    };
+    let read =
+        unsafe { SystemParametersInfoW(SPI_GETMOUSEHOVERTIME as u32, 0, (&raw mut ms).cast(), 0) }
+            .ok();
     match read {
         Ok(()) => Duration::from_millis(u64::from(ms)),
         Err(e) => {
@@ -173,12 +158,7 @@ impl TipWindow {
             let mut ti = tool_info(hwnd, PWSTR::null());
             // SAFETY: Win32 境界。自分で作ったツールチップの窓へ、手元の TTTOOLINFOW を渡す。
             unsafe {
-                SendMessageW(
-                    hwnd,
-                    TTM_TRACKACTIVATE,
-                    Some(WPARAM(0)),
-                    Some(LPARAM((&raw mut ti) as isize)),
-                );
+                SendMessageW(hwnd, TTM_TRACKACTIVATE as u32, 0, (&raw mut ti) as isize);
             }
         }
     }
@@ -195,14 +175,15 @@ impl TipWindow {
         unsafe {
             SetWindowPos(
                 hwnd,
-                Some(HWND_TOPMOST),
+                HWND_TOPMOST,
                 0,
                 0,
                 0,
                 0,
-                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+                (SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE) as u32,
             )
         }
+        .ok()
         .map_err(|_| TooltipOsError::Show { stage: "topmost" })
     }
 
@@ -227,14 +208,15 @@ impl TipWindow {
             unsafe {
                 SetWindowPos(
                     hwnd,
-                    None,
+                    null_mut(),
                     anchor.x,
                     anchor.y,
                     0,
                     0,
-                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
+                    (SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER) as u32,
                 )
             }
+            .ok()
             .map_err(|_| TooltipOsError::Show { stage: "dpi" })?;
         }
         let font = self.ensure_font(hwnd, dpi)?;
@@ -249,12 +231,7 @@ impl TipWindow {
         };
         // SAFETY: Win32 境界。自分のツールチップの窓へ値だけを渡す。
         unsafe {
-            SendMessageW(
-                hwnd,
-                TTM_SETMAXTIPWIDTH,
-                Some(WPARAM(0)),
-                Some(LPARAM(os_max_width as isize)),
-            );
+            SendMessageW(hwnd, TTM_SETMAXTIPWIDTH as u32, 0, os_max_width as isize);
         }
         let mut text = normalize_newlines(text);
         let mut size = set_text_and_measure(hwnd, &text)?;
@@ -285,7 +262,7 @@ impl TipWindow {
         }
         let icc = INITCOMMONCONTROLSEX {
             dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
-            dwICC: ICC_BAR_CLASSES,
+            dwICC: ICC_BAR_CLASSES as u32,
         };
         // SAFETY: Win32 境界。標準の部品を読み込み、ツールチップの窓の種類を登録させる。
         // 失敗しても次の CreateWindowExW が失敗して誤りになるので、結果は見ない。
@@ -300,30 +277,30 @@ impl TipWindow {
         // SAFETY: Win32 境界。標準の種類の窓を作るだけ。
         let hwnd = unsafe {
             CreateWindowExW(
-                WS_EX_TOPMOST
+                (WS_EX_TOPMOST
                     | WS_EX_NOACTIVATE
                     | WS_EX_TOOLWINDOW
                     | WS_EX_TRANSPARENT
-                    | WS_EX_LAYERED,
-                TOOLTIPS_CLASS,
+                    | WS_EX_LAYERED) as u32,
+                windows_core::w!("tooltips_class32"),
                 PCWSTR::null(),
-                WINDOW_STYLE(
-                    WS_POPUP.0 | TTS_NOPREFIX | TTS_ALWAYSTIP | TTS_NOFADE | TTS_NOANIMATE,
-                ),
+                WS_POPUP | (TTS_NOPREFIX | TTS_ALWAYSTIP | TTS_NOFADE | TTS_NOANIMATE) as u32,
                 0,
                 0,
                 0,
                 0,
-                None,
-                None,
-                None,
-                None,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
             )
+        };
+        if hwnd.is_null() {
+            return Err(TooltipOsError::Create(windows_core::Error::from_thread()));
         }
-        .map_err(TooltipOsError::Create)?;
         // 層の窓は不透明度を決めるまで描かれないので、不透明（255）にする。
         // SAFETY: Win32 境界。作ったばかりの自分の窓の不透明度を決める。
-        if let Err(e) = unsafe { SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA) } {
+        if let Err(e) = unsafe { SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA as u32) }.ok() {
             // SAFETY: Win32 境界。作ったばかりの自分の窓を壊す。
             let _ = unsafe { DestroyWindow(hwnd) };
             return Err(TooltipOsError::Create(e));
@@ -331,24 +308,17 @@ impl TipWindow {
         let mut empty = [0u16];
         let mut ti = tool_info(hwnd, PWSTR(empty.as_mut_ptr()));
         // SAFETY: Win32 境界。手元の TTTOOLINFOW を渡す（文字は窓の側に写される）。
-        let added = unsafe {
-            SendMessageW(
-                hwnd,
-                TTM_ADDTOOLW,
-                Some(WPARAM(0)),
-                Some(LPARAM((&raw mut ti) as isize)),
-            )
-        };
-        if added.0 == 0 {
+        let added = unsafe { SendMessageW(hwnd, TTM_ADDTOOLW as u32, 0, (&raw mut ti) as isize) };
+        if added == 0 {
             // SAFETY: Win32 境界。作ったばかりの自分の窓を壊す。
             let _ = unsafe { DestroyWindow(hwnd) };
-            return Err(TooltipOsError::Create(windows::core::Error::new(
+            return Err(TooltipOsError::Create(windows_core::Error::new(
                 E_FAIL,
                 "TTM_ADDTOOLW",
             )));
         }
         // SAFETY: Win32 境界。自分の窓に標準の部品の版を問うだけ。
-        let version = unsafe { SendMessageW(hwnd, CCM_GETVERSION, None, None) }.0;
+        let version = unsafe { SendMessageW(hwnd, CCM_GETVERSION as u32, 0, 0) };
         self.v6 = version >= 6;
         self.hwnd = Some(hwnd);
         Ok(hwnd)
@@ -368,29 +338,25 @@ impl TipWindow {
         // SAFETY: Win32 境界。書き込み先は大きさを書いた手元の NONCLIENTMETRICSW。
         unsafe {
             SystemParametersInfoForDpi(
-                SPI_GETNONCLIENTMETRICS.0,
+                SPI_GETNONCLIENTMETRICS as u32,
                 ncm.cbSize,
-                Some((&raw mut ncm).cast()),
+                (&raw mut ncm).cast(),
                 0,
                 dpi,
             )
         }
+        .ok()
         .map_err(|_| TooltipOsError::Show { stage: "font" })?;
         // SAFETY: Win32 境界。手元の LOGFONTW から字体を作る。
         let font = unsafe { CreateFontIndirectW(&ncm.lfStatusFont) };
-        if font.is_invalid() {
+        if font.is_null() {
             return Err(TooltipOsError::Show { stage: "font" });
         }
         // SAFETY: Win32 境界。字体を渡し（窓は持ち主にならない）、前の字体は渡し終えてから消す。
         unsafe {
-            SendMessageW(
-                hwnd,
-                WM_SETFONT,
-                Some(WPARAM(font.0 as usize)),
-                Some(LPARAM(1)),
-            );
+            SendMessageW(hwnd, WM_SETFONT as u32, font as usize, 1);
             if let Some((old, _)) = self.font.replace((font, dpi)) {
-                let _ = DeleteObject(old.into());
+                let _ = DeleteObject(old as HGDIOBJ);
             }
         }
         Ok(font)
@@ -405,7 +371,7 @@ impl Drop for TipWindow {
                 let _ = DestroyWindow(hwnd);
             }
             if let Some((font, _)) = self.font.take() {
-                let _ = DeleteObject(font.into());
+                let _ = DeleteObject(font as HGDIOBJ);
             }
         }
     }
@@ -421,7 +387,7 @@ fn tool_info(hwnd: HWND, text: PWSTR) -> TTTOOLINFOW {
         // 末尾の lpReserved を含めない大きさにする。含めると、版 6 の申告の無い exe（古い版）で
         // TTM_ADDTOOLW が失敗する。
         cbSize: std::mem::offset_of!(TTTOOLINFOW, lpReserved) as u32,
-        uFlags: TTF_TRACK | TTF_ABSOLUTE | TTF_TRANSPARENT,
+        uFlags: (TTF_TRACK | TTF_ABSOLUTE | TTF_TRANSPARENT) as u32,
         hwnd,
         uId: TOOL_ID,
         lpszText: text,
@@ -434,18 +400,8 @@ fn track_at(hwnd: HWND, pos: PointPx) {
     let mut ti = tool_info(hwnd, PWSTR::null());
     // SAFETY: Win32 境界。自分のツールチップの窓へ、位置と手元の TTTOOLINFOW を渡す。
     unsafe {
-        SendMessageW(
-            hwnd,
-            TTM_TRACKPOSITION,
-            Some(WPARAM(0)),
-            Some(LPARAM(make_lparam(pos.x, pos.y))),
-        );
-        SendMessageW(
-            hwnd,
-            TTM_TRACKACTIVATE,
-            Some(WPARAM(1)),
-            Some(LPARAM((&raw mut ti) as isize)),
-        );
+        SendMessageW(hwnd, TTM_TRACKPOSITION as u32, 0, make_lparam(pos.x, pos.y));
+        SendMessageW(hwnd, TTM_TRACKACTIVATE as u32, 1, (&raw mut ti) as isize);
     }
 }
 
@@ -462,12 +418,7 @@ fn set_text_and_measure(hwnd: HWND, text: &str) -> Result<SizePx, TooltipOsError
     let mut ti = tool_info(hwnd, PWSTR(wide.as_mut_ptr()));
     // SAFETY: Win32 境界。手元の TTTOOLINFOW と文字を渡す（文字は窓の側に写される）。
     unsafe {
-        SendMessageW(
-            hwnd,
-            TTM_UPDATETIPTEXTW,
-            Some(WPARAM(0)),
-            Some(LPARAM((&raw mut ti) as isize)),
-        );
+        SendMessageW(hwnd, TTM_UPDATETIPTEXTW as u32, 0, (&raw mut ti) as isize);
     }
     if !is_visible(hwnd) {
         track_at(hwnd, PARKED);
@@ -490,7 +441,9 @@ fn set_text_and_measure(hwnd: HWND, text: &str) -> Result<SizePx, TooltipOsError
 fn window_rect(hwnd: HWND) -> Result<RectPx, TooltipOsError> {
     let mut rc = RECT::default();
     // SAFETY: Win32 境界。書き込み先は手元の RECT。
-    unsafe { GetWindowRect(hwnd, &mut rc) }.map_err(|_| TooltipOsError::Show { stage: "rect" })?;
+    unsafe { GetWindowRect(hwnd, &mut rc) }
+        .ok()
+        .map_err(|_| TooltipOsError::Show { stage: "rect" })?;
     Ok(RectPx {
         left: rc.left,
         top: rc.top,
@@ -520,15 +473,8 @@ fn window_width_for(hwnd: HWND, text_width: i32) -> i32 {
         bottom: 0,
     };
     // SAFETY: Win32 境界。手元の RECT を文字の矩形から窓の矩形へ直させる。
-    let ok = unsafe {
-        SendMessageW(
-            hwnd,
-            TTM_ADJUSTRECT,
-            Some(WPARAM(1)),
-            Some(LPARAM((&raw mut rc) as isize)),
-        )
-    };
-    if ok.0 == 0 {
+    let ok = unsafe { SendMessageW(hwnd, TTM_ADJUSTRECT as u32, 1, (&raw mut rc) as isize) };
+    if ok == 0 {
         text_width
     } else {
         rc.right - rc.left
@@ -543,12 +489,12 @@ fn break_long_lines(
     max_width: i32,
 ) -> Result<String, TooltipOsError> {
     // SAFETY: Win32 境界。自分の窓の DC を借り、字体を選んで測り、元に戻して返す。
-    let hdc = unsafe { GetDC(Some(hwnd)) };
-    if hdc.is_invalid() {
+    let hdc = unsafe { GetDC(hwnd) };
+    if hdc.is_null() {
         return Err(TooltipOsError::Show { stage: "measure" });
     }
     // SAFETY: 同上。
-    let old = unsafe { SelectObject(hdc, font.into()) };
+    let old = unsafe { SelectObject(hdc, font as HGDIOBJ) };
     let failed = Cell::new(false);
     let fit = |line: &str| {
         let wide: Vec<u16> = line.encode_utf16().collect();
@@ -561,8 +507,8 @@ fn break_long_lines(
                 PCWSTR(wide.as_ptr()),
                 wide.len() as i32,
                 max_width,
-                Some(&mut fit_units),
-                None,
+                &mut fit_units,
+                null_mut(),
                 &mut extent,
             )
         };
@@ -577,7 +523,7 @@ fn break_long_lines(
     // SAFETY: 同上。
     unsafe {
         SelectObject(hdc, old);
-        ReleaseDC(Some(hwnd), hdc);
+        ReleaseDC(hwnd, hdc);
     }
     if failed.get() {
         return Err(TooltipOsError::Show { stage: "measure" });
@@ -589,7 +535,7 @@ fn break_long_lines(
 fn monitor_at(p: PointPx) -> Option<(RectPx, u32)> {
     // SAFETY: Win32 境界。いちばん近い画面を引き、手元の構造体に情報を書かせる。
     unsafe {
-        let monitor = MonitorFromPoint(POINT { x: p.x, y: p.y }, MONITOR_DEFAULTTONEAREST);
+        let monitor = MonitorFromPoint(POINT { x: p.x, y: p.y }, MONITOR_DEFAULTTONEAREST as u32);
         let mut mi = MONITORINFO {
             cbSize: size_of::<MONITORINFO>() as u32,
             ..Default::default()
@@ -598,7 +544,9 @@ fn monitor_at(p: PointPx) -> Option<(RectPx, u32)> {
             return None;
         }
         let (mut dpi_x, mut dpi_y) = (0u32, 0u32);
-        GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y).ok()?;
+        if GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y).is_err() {
+            return None;
+        }
         let wa = mi.rcWork;
         Some((
             RectPx {

@@ -8,15 +8,14 @@
 //! 走らせ方: `os_tests` と同じ（`tooltip::os` に含まれる）。
 
 use super::*;
-use windows::Win32::Foundation::{HANDLE, HMODULE};
-use windows::Win32::System::LibraryLoader::GetProcAddress;
-use windows::Win32::UI::Controls::TTM_GETTEXTW;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Shell::{DLLGETVERSIONPROC, DLLVERSIONINFO};
-use windows::Win32::UI::WindowsAndMessaging::{GCLP_HMODULE, GetClassLongPtrW};
-use windows::core::s;
+use crate::bindings::{
+    DLLGETVERSIONPROC, DLLVERSIONINFO, GCLP_HMODULE, GetClassLongPtrW, GetProcAddress, HANDLE,
+    TTM_GETTEXTW,
+};
+use crate::ecs::window::ModuleHandle;
+use windows_core::s;
 
-/// `ACTCTXW`（根の `windows` クレートで有効な機能に無いので、テストの中だけで宣言する）。
+/// `ACTCTXW`（束縛に無いので、テストの中だけで宣言する）。
 #[repr(C)]
 struct ActCtxW {
     cb_size: u32,
@@ -68,7 +67,7 @@ impl V6Context {
         // 作り、このスレッドで有効にする。
         unsafe {
             let handle = CreateActCtxW(&ctx);
-            assert!(handle.0 as isize != -1, "版 6 の文脈を作れた");
+            assert!(handle as isize != -1, "版 6 の文脈を作れた");
             let mut cookie = 0;
             assert!(
                 ActivateActCtx(handle, &mut cookie).as_bool(),
@@ -93,7 +92,7 @@ impl Drop for V6Context {
 fn class_dll_major(hwnd: HWND) -> u32 {
     // SAFETY: Win32 境界。窓の種類の持ち主の DLL から版を問う関数を引き、手元の構造体へ書かせる。
     unsafe {
-        let module = HMODULE(GetClassLongPtrW(hwnd, GCLP_HMODULE) as *mut _);
+        let module = ModuleHandle::from_raw(GetClassLongPtrW(hwnd, GCLP_HMODULE) as *mut _).get();
         let get: DLLGETVERSIONPROC =
             std::mem::transmute(GetProcAddress(module, s!("DllGetVersion")));
         let mut info = DLLVERSIONINFO {
@@ -209,11 +208,11 @@ fn text_width(hwnd: HWND, font: HFONT, text: &str) -> i32 {
     let mut size = SIZE::default();
     // SAFETY: Win32 境界。自分の窓の DC を借り、字体を選んで測り、元に戻して返す。
     unsafe {
-        let hdc = GetDC(Some(hwnd));
-        let old = SelectObject(hdc, font.into());
-        let _ = GetTextExtentPoint32W(hdc, &wide, &mut size);
+        let hdc = GetDC(hwnd);
+        let old = SelectObject(hdc, font as HGDIOBJ);
+        let _ = GetTextExtentPoint32W(hdc, PCWSTR(wide.as_ptr()), wide.len() as i32, &mut size);
         SelectObject(hdc, old);
-        ReleaseDC(Some(hwnd), hdc);
+        ReleaseDC(hwnd, hdc);
     }
     size.cx
 }
@@ -252,12 +251,7 @@ fn tip_text(hwnd: HWND) -> String {
     let mut ti = tool_info(hwnd, PWSTR(buf.as_mut_ptr()));
     // SAFETY: Win32 境界。手元の TTTOOLINFOW と受け皿を渡す。
     unsafe {
-        SendMessageW(
-            hwnd,
-            TTM_GETTEXTW,
-            Some(WPARAM(buf.len())),
-            Some(LPARAM((&raw mut ti) as isize)),
-        );
+        SendMessageW(hwnd, TTM_GETTEXTW as u32, buf.len(), (&raw mut ti) as isize);
     }
     let len = buf.iter().position(|&u| u == 0).unwrap_or(buf.len());
     String::from_utf16_lossy(&buf[..len])

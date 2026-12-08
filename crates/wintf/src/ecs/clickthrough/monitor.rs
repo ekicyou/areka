@@ -24,9 +24,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::thread::{self, JoinHandle};
 
+use crate::bindings::{GetCursorPos, POINT};
 use tracing::{debug, error, trace};
-use windows::Win32::Foundation::POINT;
-use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 use crate::ecs::PhysicalPoint;
 
@@ -154,7 +153,7 @@ fn read_cursor() -> Option<(i32, i32)> {
 
     // SAFETY: Win32 境界。`pt` は本スレッドのスタック変数で、`GetCursorPos` の書き込み先として
     // 有効な `POINT` を指す。共有状態には触れない。
-    match unsafe { GetCursorPos(&mut pt) } {
+    match unsafe { GetCursorPos(&mut pt) }.ok() {
         Ok(()) => Some((pt.x, pt.y)),
         Err(_) => {
             // 稀な失敗。当該反復の notify を飛ばして継続する。
