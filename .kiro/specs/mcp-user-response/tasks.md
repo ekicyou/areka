@@ -1,6 +1,6 @@
 # Implementation Plan
 
-- [ ] 1. kanade: 受けた答えを外へ知らせる
+- [x] 1. kanade: 受けた答えを外へ知らせる
 - [x] 1.1 受けた答えの語彙と外への口を足し、殻が口へ渡すようにする
   - kanade に「受けた答え」（選択肢かアンカーか・ID・テキスト・3 番目以降の引数・キャラクター・ゴーストへ送る答えか）の語彙と、プロセスに 1 度だけ設置できる外への口を足し、公開する
   - 副作用指示に「答えを受けた」を 1 つ足し、殻が実行するときに実行系のゴースト名（一覧の値）を添えて口へ渡す。口が未設置なら答えを捨て、`trace!` を 1 件残す
@@ -32,7 +32,7 @@
   - _Dispatch: mechanical — 記録の行を消し水準を下げ、試験の期待を設計どおりに改める_
   - _Requirements: 2.6, 2.7_
 
-- [ ] 2. 入力の層: 応答の履歴とマウスの記録
+- [x] 2. 入力の層: 応答の履歴とマウスの記録
 - [x] 2.1 (P) 応答の履歴の置き場の型を作る
   - 1.1 の後なら 1.2・1.3 と並べてよい（触るのは入力の層だけ）
   - 入力の層の `lib.rs` に応答の履歴のモジュールと兄弟の試験の宣言を足す
@@ -69,7 +69,7 @@
   - _Dispatch: standard — 送りの 1 か所と結線の口・呼び手をまたぐ直し_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 6.4_
 
-- [ ] 3. MCP のツールの定義
+- [x] 3. MCP のツールの定義
 - [x] 3.1 `wait_user_response` の定義・引数・検査を足す
   - ツールの定義（名前・説明・入力の形）と日本語の要約を足す。説明には areka 独自であること・読める種別・`since_id` の続き読み・`wait_ms` の既定と上限 8 秒・`\q[タイトル,script:]` でゴーストへ送らずに答えだけ受け取れること・時刻が協定世界時（`get_log` は現地時刻）であること・`max_count` で切った古い側の注意を書く
   - 引数（種別の配列・ゴースト名・`since_id`・最大件数・`wait_ms`）を詰め替え、知らない種別の名（受け付ける名を示す）と負の数 3 つを引数の誤りとして断る。待つ時間の上限 8 秒を定め、返事の待ち 10 秒より 2 秒以上短いことをコンパイル時に確かめる
@@ -81,7 +81,7 @@
   - _Dispatch: mechanical — 既存の独自ツールの足し方に沿い、値は設計が与える_
   - _Requirements: 4.1, 4.5, 5.5, 5.10, 8.1, 8.2, 9.1, 9.2, 9.4_
 
-- [ ] 4. 本体の MCP の層: 照会・答え・待ち
+- [x] 4. 本体の MCP の層: 照会・答え・待ち
 - [x] 4.1 照会して答えを書き、すぐ返す道を作る
   - 振り分けに腕を足す。ゴースト名があれば他のツールと同じ規則で解き（動いていない名は同じ誤り）、解いた一覧の名を記録と同じ切り方で照合に使う。ゴースト 0 体でも受け付ける
   - 照会: 種別と `since_id` で取り、ゴースト名で残し、最大件数で新しい側から N 件を古い順に並べる（0 件指定は記録 0 件で、合う記録があれば待たない）
@@ -115,7 +115,7 @@
   - _Dispatch: mechanical — 文言と値を設計が与える_
   - _Requirements: 9.3_
 
-- [ ] 6. 確かめ
+- [x] 6. 確かめ
 - [x] 6.1 並走の約束と全体のビルド・試験を確かめる
   - 変更・新規のファイルを語の境界で `windows::`・`windows_core`・`windows_numerics` と grep して 0 件であることを確かめる
   - `main` からの差分に `Cargo.toml`・`Cargo.lock`・`crates/pilot`・`crates/areka-runtime`・`log_history.rs`・`draw_metrics.rs`・`choice_drain.rs`・`click.rs`・`drag.rs`・`wheel.rs`・`char_watch.rs` が 1 つも無いことを確かめる
@@ -142,3 +142,7 @@
 - 応答の履歴の `ResponseHistory::push` は `Option<PushResult>` を返す（Hover は None）。切り詰め（1,024 字・引数 32 個・ゴースト名）は `push` の中でまとめて行うので、積む口の側で切り直さない。`latest_id()`・`set_wake_kinds()`・`KindSet` の口も型の側にある。
 - `cargo test -p areka-ghost` の shiori4_* はこの作業木の `target` に検体の DLL・ホストが無いと赤になる。先に `cargo build -p areka-shiori-testdll-v4 --target i686-pc-windows-msvc` と `cargo build -p areka-shiori-host`（i686・x86_64）を建てる。
 - `cargo test -p areka --bin areka mcp` の `dump_balloon_gpu_tests::arrows_not_yet_composed_wait_for_the_next_frame` が並列の負荷で 1 度赤になり、単独で回し直すと緑だった（この spec の差分は触れていない GPU のフレームの待ちの試験）。
+- 完了時にその場で解決: main の取り込みで sakura-raise-directive の `boot_record` 引数・`Action::RecordBoot` の腕と並べて合わせた（`execute_batch` の引数は `choice_wake`・`boot_record`・`ghost` の順・試験の呼び出し 2 か所も合わせた）。
+- 完了時にその場で解決: 試験 `push_of_an_unwatched_kind_neither_wakes_nor_queries` を、確かめている中身に合わせて `unmoved_latest_skips_the_query_and_an_unwatched_push_does_not_wake` へ改名した。
+- 完了時にその場で解決: `real-run-6.2.md` の場面 A に、時間切れになった 1 回目の選択肢（talk_id=3）と、直後のトーク（talk_id=8）が `OnSecondChange` から起きたことを書き添えた。
+- 完了時に申し送り: 並べたときだけ赤になった `arrows_not_yet_composed_wait_for_the_next_frame` を `areka-test-parallel-flakes` の件 6 へ、`mouse-input.ps1` の読み戻しの 5 ピクセルのずれを `real-run-input-guard-observations` の件 4 へ。
