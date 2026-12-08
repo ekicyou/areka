@@ -43,14 +43,13 @@ use dola::{TimePoint, TimeSpan};
 use crate::calls::CallOutcome;
 use crate::looper::{log_play_end, put_frame};
 use crate::origin::{CellClock, CellHistory, CellView, Replaced};
-// shortcut: 部品の再生は静止の選び（全部のコマを最小）で読む、部品の再生が選びを持ったら置き換える
 use crate::pace::Pace;
 use crate::state::Slot;
 use crate::stop_log::{StopCause, log_part_stop, log_part_unshown};
 use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
 use crate::timeline::{
     AlwaysView, FrameStatus, LoopRng, always_visible, current_frame_index, elapsed_since, frame_at,
-    lap_of, should_fire, stop_frame, visible_frame,
+    should_fire, stop_frame, visible_frame,
 };
 use crate::trigger::{Armed, TalkWindow};
 
@@ -63,7 +62,7 @@ mod part_refresh;
 
 #[path = "parts_calls.rs"]
 mod part_calls;
-use part_calls::{place, run_part_calls};
+use part_calls::{Draws, always_start, place, run_part_calls};
 
 #[path = "parts_walk.rs"]
 mod part_walk;
@@ -78,6 +77,8 @@ pub(crate) enum PartAnim {
         started_at: TimePoint,
         /// 働きのコマを当て終えた時刻（まだなら `None`）。
         acts_through: Option<TimePoint>,
+        /// この再生の待ちの選び（範囲つきの `always` は周の錨も）。
+        pace: Pace,
     },
     /// `-1` の無い末尾まで進んで、最後のコマを保っている（抽選の対象）。
     Residual { frame_index: usize },
@@ -180,14 +181,16 @@ fn look(anim: &LoopAnimation, clock: Option<PartAnim>, now: TimePoint) -> Look {
     match clock {
         None => Look::Nothing,
         Some(PartAnim::Residual { frame_index }) => Look::Frame(frame_index),
-        Some(PartAnim::Playing { started_at, .. }) => {
+        Some(PartAnim::Playing {
+            started_at, pace, ..
+        }) => {
             let elapsed = elapsed_since(now, started_at);
-            match frame_at(&anim.frames, &Pace::REST, elapsed) {
+            match frame_at(&anim.frames, &pace, elapsed) {
                 FrameStatus::Pending => Look::Nothing,
                 FrameStatus::Active(i) => Look::Frame(i),
                 FrameStatus::FinishedResidual(i) => Look::Finished(i),
                 FrameStatus::Stopped => Look::Stopped {
-                    surface_id: current_frame_index(&anim.frames, &Pace::REST, 0, elapsed)
+                    surface_id: current_frame_index(&anim.frames, &pace, 0, elapsed)
                         .and_then(|i| stop_frame(&anim.frames, i))
                         .map_or(-1, |i| anim.frames[i].surface_id),
                 },
@@ -319,19 +322,19 @@ fn drop_transient_where(
     });
 }
 
-/// `always` の経過 `elapsed` の答えを欄へ書く: 経過 0 のコマと同じなら載せない／
-/// コマならコマ（絵を指すなら子の欄）／何も出さないなら、経過 0 のコマが在るときだけ「消えている」。
+/// `always`（`started_at` に始まり選びが `pace`）の時刻 `at` の答えを欄へ書く: 経過 0 のコマと同じなら
+/// 載せない／コマならコマ（絵を指すなら子の欄）／何も出さないなら、経過 0 のコマが在るときだけ「消えている」。
 fn write_always(
     pattern: &mut PatternState,
     part: PartKey,
     anim: &LoopAnimation,
-    period: TimeSpan,
     laps: Option<NonZeroU32>,
-    elapsed: TimeSpan,
+    (pace, started_at): (Pace, TimePoint),
+    at: TimePoint,
 ) {
     // 働きのコマは前の描くコマを残す。`None` は欄に置かない。
     let rest = always_visible(&anim.frames, &Pace::REST, laps, (0, TimeSpan::ZERO));
-    match always_visible(&anim.frames, &Pace::REST, laps, lap_of(elapsed, period)) {
+    match always_visible(&anim.frames, &pace, laps, pace.locate(anim, started_at, at)) {
         now if now == rest => {}
         None => {}
         Some(AlwaysView::Frame(i)) => write(pattern, part, anim, i),
@@ -342,38 +345,6 @@ fn write_always(
             }
         }
     }
-}
-
-/// `always` の時計の開始の時刻。時計が無ければ `at` で作る（生まれたら `debug!`）。`at` が
-/// 無い（窓が閉じている）ときは作らず `None`（経過 0＝欄に載せない）。
-fn always_start(
-    clocks: &mut BTreeMap<ClockKey, PartAnim>,
-    key: ClockKey,
-    at: Option<TimePoint>,
-    scope: &ActorKey,
-    slot: Slot,
-    finite: bool,
-) -> Option<TimePoint> {
-    if let Some(PartAnim::Playing { started_at, .. }) = clocks.get(&key) {
-        return Some(*started_at);
-    }
-    let at = at?;
-    clocks.insert(
-        key,
-        PartAnim::Playing {
-            started_at: at,
-            acts_through: None,
-        },
-    );
-    tracing::debug!(
-        scope = scope.as_str(),
-        slot = ?slot,
-        part = %Label(key.0),
-        animation_id = key.1,
-        finite,
-        "seriko: part always の時計が生まれた"
-    );
-    Some(at)
 }
 
 /// 回数つきの時計・3 語の時計・取り込んだ絵の子の時計のうち、今の絵（走査の答えの見える部品・見える子）に
@@ -571,7 +542,7 @@ impl PartClocks {
         open: bool,
         talk: Option<&TalkWindow<'_>>,
         rng: &mut LoopRng,
-        pick: &mut LoopRng,
+        (pick, wait): (&mut LoopRng, &mut LoopRng),
         top: &TopOrigin<'_>,
         history: &mut CellHistory,
         pattern: &mut PatternState,
@@ -584,6 +555,7 @@ impl PartClocks {
             fired,
         } = self;
         fired.clear();
+        let mut draws = Draws { pick, wait };
         // 名前を写すのは初めて見たスコープのときだけ（毎刻みの写しを避ける・型の doc を見よ）。
         let clocks = match clocks.get_mut(scope) {
             Some(clocks) => clocks,
@@ -631,7 +603,7 @@ impl PartClocks {
                     who,
                     (origin, now, open),
                     talk,
-                    pick,
+                    &mut draws,
                     history,
                     fired,
                 ) else {
@@ -686,7 +658,7 @@ impl PartClocks {
                     (scope, slot, part),
                     now,
                     talk,
-                    pick,
+                    &mut draws,
                     history,
                     fired,
                 );
@@ -695,7 +667,7 @@ impl PartClocks {
             // 抽選と `always` の前に働きのコマを今の時刻まで当てる（今の時刻に始まる再生に、それより前の
             // 呼び出しを当てない。抽選は呼び出しが始めた・止めた再生を見て引く・一番上と同じ順）。
             let (outcome, _) = run_part_calls(
-                clocks, stopped, pattern, scope, slot, part, anims, now, pick, history,
+                clocks, stopped, pattern, scope, slot, part, anims, now, &mut draws, history,
             );
             shift = shift.then(outcome);
             for &i in order.iter() {
@@ -709,8 +681,16 @@ impl PartClocks {
                     // 窓が閉じている間と、呼び出しで止めた間は作らない（無ければ経過 0）。
                     Gate::Always { laps } => {
                         if !stopped.contains(&key) {
-                            let at = open.then_some(now);
-                            always_start(clocks, key, at, scope, slot, laps.is_some());
+                            let at = (open.then_some(now), now);
+                            always_start(
+                                clocks,
+                                (part, anim),
+                                at,
+                                draws.wait,
+                                scope,
+                                slot,
+                                laps.is_some(),
+                            );
                         }
                         continue;
                     }
@@ -730,6 +710,7 @@ impl PartClocks {
                         PartAnim::Playing {
                             started_at: now,
                             acts_through: None,
+                            pace: Pace::start(anim, now, draws.wait),
                         },
                     );
                     tracing::info!(
@@ -743,7 +724,7 @@ impl PartClocks {
             }
             // 抽選と `always` がこの刻みの時刻に始めた再生の頭の働きのコマを当てる。
             let (outcome, _) = run_part_calls(
-                clocks, stopped, pattern, scope, slot, part, anims, now, pick, history,
+                clocks, stopped, pattern, scope, slot, part, anims, now, &mut draws, history,
             );
             shift = shift.then(outcome);
             for &i in order.iter() {
@@ -974,3 +955,7 @@ mod walk_tests;
 #[cfg(test)]
 #[path = "parts_head_call_tests.rs"]
 mod head_call_tests;
+
+#[cfg(test)]
+#[path = "parts_pace_tests.rs"]
+mod pace_tests;

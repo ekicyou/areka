@@ -226,7 +226,7 @@ impl LoopRuntime {
                 (at, now),
                 open,
                 window.as_ref(),
-                pick_rng,
+                (pick_rng, wait_rng),
                 &top,
                 entered,
                 history,

@@ -76,13 +76,13 @@ impl Pace {
         first_lap: 0,
     };
 
-    /// 再生の始めの選び（範囲を持つ animation だけ `wait_rng` を 1 回引く）。
+    /// 再生の始めの選び（範囲を持つ animation だけ `wait_rng` を 1 回引く・持たなければ静止の選び）。
     pub(crate) fn start(anim: &LoopAnimation, at: TimePoint, wait_rng: &mut LoopRng) -> Pace {
-        let key = anim
-            .has_range()
-            .then(|| u64::from(wait_rng(u32::MAX)) << 32 | u64::from(anim.id));
+        if !anim.has_range() {
+            return Pace::REST;
+        }
         Pace {
-            key,
+            key: Some(u64::from(wait_rng(u32::MAX)) << 32 | u64::from(anim.id)),
             lap_start: at,
             ..Pace::REST
         }

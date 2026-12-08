@@ -790,7 +790,7 @@ impl LoopRuntime {
                     *open,
                     window.as_ref(),
                     rng,
-                    pick_rng,
+                    (pick_rng, wait_rng),
                     &top,
                     history,
                     draft,

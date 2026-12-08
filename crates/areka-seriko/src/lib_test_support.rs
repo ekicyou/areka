@@ -159,6 +159,7 @@ pub(crate) fn part_playing(at: TimePoint) -> Option<PartAnim> {
     Some(PartAnim::Playing {
         started_at: at,
         acts_through: None,
+        pace: crate::pace::Pace::REST,
     })
 }
 

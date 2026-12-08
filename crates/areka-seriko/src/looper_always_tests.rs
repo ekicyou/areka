@@ -173,7 +173,8 @@ fn finite_film_restarts_from_head_after_away_and_back_within_one_tick() {
         once(&rt),
         Some(PartAnim::Playing {
             started_at: at_ms(0),
-            acts_through: None
+            acts_through: None,
+            pace: crate::pace::Pace::REST,
         }),
         "見えた出来事の時刻（直前の刻み 0）で生まれる"
     );
@@ -191,7 +192,8 @@ fn finite_film_restarts_from_head_after_away_and_back_within_one_tick() {
         once(&rt),
         Some(PartAnim::Playing {
             started_at: at_ms(150),
-            acts_through: None
+            acts_through: None,
+            pace: crate::pace::Pace::REST,
         })
     );
 
@@ -222,7 +224,8 @@ fn hiding_top_drops_finite_shell_clocks_only() {
         clock(&rt, ENDLESS),
         Some(PartAnim::Playing {
             started_at: at_ms(0),
-            acts_through: None
+            acts_through: None,
+            pace: crate::pace::Pace::REST,
         }),
         "終わりなしは残す"
     );
@@ -259,7 +262,7 @@ fn table_replacement_drops_clocks_of_that_face_kind_only() {
         true,
         None,
         &mut rng,
-        &mut crate::seeded_rng(0),
+        (&mut crate::seeded_rng(0), &mut crate::seeded_rng(0)),
         &crate::test_support::NO_TOP,
         &mut crate::origin::CellHistory::default(),
         &mut PatternState::default(),

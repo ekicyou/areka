@@ -37,7 +37,7 @@ fn part_replaced_by_its_parents_frame_draws_no_rng_and_starts_no_always() {
         (at_ms(1000), at_ms(1150)),
         true,
         None,
-        &mut crate::seeded_rng(0),
+        (&mut crate::seeded_rng(0), &mut crate::seeded_rng(0)),
         &crate::test_support::NO_TOP,
         false,
         &mut CellHistory::default(),
