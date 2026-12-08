@@ -62,7 +62,7 @@
   - _Requirements: 2.8, 3.3, 8.1_
 
 - [ ] 2. L1: 葉の crate の書き換え
-- [ ] 2.1 (P) `wintf-winmsg-executor` を束縛へ書き換える
+- [x] 2.1 (P) `wintf-winmsg-executor` を束縛へ書き換える
   - 非公開の束縛を読み、`windows::` の道を書き換える。版の番号を変えず、自分の包みだけで組める
   - 窓の取っ手の生の値の口が許可表どおりで、締めの共通の確かめが緑
   - _Boundary: wintf-winmsg-executor_
