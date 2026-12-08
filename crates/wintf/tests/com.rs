@@ -8,6 +8,8 @@
 )]
 #[path = "support/bindings.rs"]
 mod bindings;
+#[path = "com/boundary_refcount_test.rs"]
+mod boundary_refcount_test;
 #[path = "com/common/mod.rs"]
 mod common;
 #[path = "com/d2d_ext_test.rs"]

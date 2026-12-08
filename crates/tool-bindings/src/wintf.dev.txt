@@ -41,6 +41,7 @@
   D3D_FEATURE_LEVEL_9_1
   DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
   DQTAT_COM_NONE
+  DWRITE_FACTORY_TYPE_SHARED
   DWRITE_FONT_STRETCH_NORMAL
   DWRITE_FONT_STYLE_NORMAL
   DWRITE_FONT_WEIGHT_NORMAL
@@ -75,7 +76,7 @@
   IDWriteFactory2::{}
   IDWriteFactory::{CreateTextFormat, CreateTextLayout}
   IDWriteTextFormat::{}
-  IDWriteTextLayout::{}
+  IDWriteTextLayout::{GetMaxWidth}
   IDXGISurface::{}
   IWICBitmapDecoder::{GetFrame}
   IWICBitmapFrameDecode::{}

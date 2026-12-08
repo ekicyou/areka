@@ -477,6 +477,7 @@ pub struct DPI_AWARENESS_CONTEXT__ {
 pub const DQTAT_COM_NONE: DISPATCHERQUEUE_THREAD_APARTMENTTYPE = 0;
 pub type DWORD = u32;
 pub type DWRITE_FACTORY_TYPE = i32;
+pub const DWRITE_FACTORY_TYPE_SHARED: DWRITE_FACTORY_TYPE = 0;
 pub type DWRITE_FONT_STRETCH = i32;
 pub const DWRITE_FONT_STRETCH_NORMAL: DWRITE_FONT_STRETCH = 5;
 pub type DWRITE_FONT_STYLE = i32;
@@ -2192,6 +2193,15 @@ windows_core::imp::interface_hierarchy!(
     windows_core::IUnknown,
     IDWriteTextFormat
 );
+impl IDWriteTextLayout {
+    pub(crate) unsafe fn GetMaxWidth(&self) -> FLOAT {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetMaxWidth)(windows_core::Interface::as_raw(
+                self,
+            ))
+        }
+    }
+}
 #[repr(C)]
 pub struct IDWriteTextLayout_Vtbl {
     pub base__: IDWriteTextFormat_Vtbl,
@@ -2209,7 +2219,7 @@ pub struct IDWriteTextLayout_Vtbl {
     SetInlineObject: usize,
     SetTypography: usize,
     SetLocaleName: usize,
-    GetMaxWidth: usize,
+    pub GetMaxWidth: unsafe extern "system" fn(*mut core::ffi::c_void) -> FLOAT,
     GetMaxHeight: usize,
     GetFontCollection: usize,
     GetFontFamilyNameLength: usize,
