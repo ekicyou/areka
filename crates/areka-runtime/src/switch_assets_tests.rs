@@ -3,9 +3,8 @@
 use std::collections::BTreeSet;
 use std::sync::mpsc::RecvError;
 
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx, RPC_E_CHANGED_MODE};
 use log_capture_kit::{LineFormat, capture_lines};
-use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 use super::*;
 use crate::sample_test_support::emo2_balloon_root;
@@ -15,8 +14,8 @@ const FAILED_MARK: &str = "switch_assets_failed";
 
 /// bake の WIC デコードに要る COM（MTA）へこのテストのスレッドを入れる。
 fn enter_mta() {
-    // SAFETY: 予約の引数は None。初期化は解かずにスレッドの終わりまで持つ。
-    let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    // SAFETY: 予約の引数は空のポインタ。初期化は解かずにスレッドの終わりまで持つ。
+    let hr = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32) };
     assert!(
         hr.is_ok() || hr == RPC_E_CHANGED_MODE,
         "COM の初期化に失敗: {hr:?}"
@@ -422,13 +421,13 @@ fn worker_panic_is_seen_as_sender_gone() {
 /// このスレッドが MTA を立てておくので、背景のスレッドが初期化しなければ暗黙の MTA に居て赤。
 #[test]
 fn worker_enters_the_mta_itself_instead_of_riding_an_implicit_one() {
-    use windows::Win32::System::Com::{
+    use crate::bindings::{
         APTTYPE, APTTYPE_MTA, APTTYPEQUALIFIER, APTTYPEQUALIFIER_NONE, CoGetApartmentType,
         CoUninitialize,
     };
 
     // SAFETY: このテストのスレッドを MTA に入れる。成功したときだけ最後に対で解く。
-    let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let com = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32) };
     let rx = spawn_build_worker(
         "areka-switch-assets",
         FAILED_MARK,
@@ -438,7 +437,7 @@ fn worker_enters_the_mta_itself_instead_of_riding_an_implicit_one() {
             // SAFETY: 出力先は生きている局所変数。
             let got = unsafe { CoGetApartmentType(&mut kind, &mut qualifier) };
             assert_eq!(
-                (got.map_err(|e| e.code()), kind, qualifier),
+                (got.ok().map_err(|e| e.code()), kind, qualifier),
                 (Ok(()), APTTYPE_MTA, APTTYPEQUALIFIER_NONE),
                 "背景のスレッドが自分で MTA に入っていない"
             );

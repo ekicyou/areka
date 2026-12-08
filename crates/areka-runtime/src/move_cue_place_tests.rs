@@ -7,7 +7,7 @@ use areka_emo_compose::ScaleRatio;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::RECT;
+use wintf::ecs::RectI;
 use wintf::ecs::window::monitor::Monitor;
 use wintf::ecs::{WindowHandle, WindowPos};
 
@@ -37,7 +37,7 @@ const S1: (PointPx, SizePx) = (PointPx { x: 200, y: 500 }, SizePx { w: 300, h: 4
 
 fn monitor(handle: isize, work: (i32, i32, i32, i32), is_primary: bool) -> Monitor {
     let (left, top, right, bottom) = work;
-    let rect = RECT {
+    let rect = RectI {
         left,
         top,
         right,

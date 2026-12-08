@@ -25,11 +25,11 @@ use areka_emo_compose::EmoWorld;
 use areka_emo_present::PresentOutcome;
 use areka_sylphya::PersistKey;
 use tracing::{debug, error, info};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use wintf::ecs::world::TickWaker;
 
 use super::BootWiringError;
 use super::assets::{BalloonAssets, ShellAssets, build_balloon_assets, build_shell_assets};
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 /// 合成の色空間（切り替えの依頼が運ぶ値・emo-compose を直に持たない層が名指す）。
 pub use areka_emo_compose::ComposeMode;
 use areka_placement::PlacementError;
@@ -167,7 +167,7 @@ where
         .spawn(move || {
             // SAFETY: このスレッドで最初の COM 初期化（MTA・WIC のデコーダの前提）。失敗すれば
             // デコーダが作れず、資産づくりの失敗として記録と `Err` が線で返る。
-            let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            let com = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32) };
             let result = build();
             if tx.send(result).is_ok() {
                 after_send();

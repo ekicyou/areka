@@ -267,10 +267,12 @@ fn the_realign_write_coalesces_into_the_reprojection_of_the_same_tick() {
         .world
         .get::<WindowHandle>(harness.char_window(1))
         .expect("WindowHandle がある")
-        .hwnd;
+        .as_raw();
     let writes = harness.drain_writes();
-    let for_scope1: Vec<&SetWindowPosCommand> =
-        writes.iter().filter(|c| c.hwnd == scope1_char).collect();
+    let for_scope1: Vec<&SetWindowPosCommand> = writes
+        .iter()
+        .filter(|c| c.hwnd.as_raw() == scope1_char)
+        .collect();
     assert_eq!(
         for_scope1.len(),
         1,

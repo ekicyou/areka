@@ -24,7 +24,7 @@ use bevy_ecs::prelude::Resource;
 use dola::cue::{CueCommand, CueProbe, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 use temp_path_kit::TempPath;
-use windows::Win32::Foundation::RECT;
+use wintf::ecs::RectI;
 use wintf::ecs::window::drain_window_pos_commands;
 
 use super::super::shared_test_support::wiring_with;
@@ -190,7 +190,7 @@ impl Rig {
 
     fn booted(assets: BootAssets) -> Self {
         let (gpu, mut world, _gw) = gpu_attach_world();
-        let work = RECT {
+        let work = RectI {
             left: 31,
             top: 17,
             right: 2574,

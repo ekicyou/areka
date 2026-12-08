@@ -3,9 +3,8 @@
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx, RPC_E_CHANGED_MODE};
 use log_capture_kit::{LineFormat, capture_lines};
-use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 use super::*;
 use crate::assets::build_shell_assets;
@@ -17,8 +16,8 @@ use wintf::ecs::world::tick_waker::testing;
 const FAILED_MARK: &str = "scope_build_failed";
 
 fn enter_mta() {
-    // SAFETY: 予約の引数は None。初期化は解かずにスレッドの終わりまで持つ。
-    let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    // SAFETY: 予約の引数は空のポインタ。初期化は解かずにスレッドの終わりまで持つ。
+    let hr = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32) };
     assert!(
         hr.is_ok() || hr == RPC_E_CHANGED_MODE,
         "COM の初期化に失敗: {hr:?}"

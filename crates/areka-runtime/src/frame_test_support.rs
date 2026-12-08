@@ -1,4 +1,5 @@
 use crate::assets::{BalloonScopeAssets, BootAssets, LoopTables, ScopeAssets};
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx, S_FALSE, S_OK};
 use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::{BindSet, EmoWorld};
 use areka_emo_text::state::TextLayerConfig;
@@ -19,9 +20,8 @@ use log_capture_kit::{LineFormat, capture_lines};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
-use windows::Win32::Foundation::{RECT, S_FALSE, S_OK};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use wintf::ecs::DPI;
+use wintf::ecs::RectI;
 use wintf::ecs::layout::{Arrangement, Offset};
 use wintf::ecs::window::monitor::Monitor;
 use wintf::ecs::window::transition_diag::{self, TickStart};
@@ -509,7 +509,7 @@ pub fn s2_taskbar_hidden_work_area(dpi: u16) -> RectPx {
 /// ——動くのは作業領域だけである。
 pub fn s2_monitors_with_work_area(dpi: u16, work_area: RectPx) -> Vec<Monitor> {
     let mut monitors = s2_monitors(dpi);
-    monitors[0].work_area = RECT {
+    monitors[0].work_area = RectI {
         left: work_area.left,
         top: work_area.top,
         right: work_area.right,
@@ -525,7 +525,7 @@ pub fn s2_monitors_with_work_area(dpi: u16, work_area: RectPx) -> Vec<Monitor> {
 /// ための構成である（「変化が無ければ再射影そのものを行わない」の窓ごとの側）。
 pub fn s2_monitors_with_neighbor_work_area(dpi: u16, work_area: RectPx) -> Vec<Monitor> {
     let mut monitors = s2_monitors(dpi);
-    monitors[1].work_area = RECT {
+    monitors[1].work_area = RectI {
         left: work_area.left,
         top: work_area.top,
         right: work_area.right,
@@ -614,13 +614,13 @@ pub fn single_threaded_schedule() -> Schedule {
 fn harness_monitor(handle: isize, work_area: RectPx, monitor_bottom: i32, dpi: u32) -> Monitor {
     Monitor {
         handle,
-        bounds: RECT {
+        bounds: RectI {
             left: work_area.left,
             top: work_area.top,
             right: work_area.right,
             bottom: monitor_bottom,
         },
-        work_area: RECT {
+        work_area: RectI {
             left: work_area.left,
             top: work_area.top,
             right: work_area.right,
@@ -936,7 +936,7 @@ pub fn gpu_attach_world() -> (crate::spine::GpuPermit, World, GhostWindows) {
 /// MTA が無い糸でも動くよう初期化は残し、捨てると本当の失敗が後の装置の失敗に紛れる）。
 pub fn gpu_on(world: &mut World) -> crate::spine::GpuPermit {
     // SAFETY: 引数の無い初期化で、このスレッドの COM の状態だけを変える。
-    let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let hr = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32) };
     assert!(
         hr == S_OK || hr == S_FALSE,
         "CoInitializeEx(MTA) が失敗した: {hr:?}"

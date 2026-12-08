@@ -38,10 +38,11 @@ use bevy_ecs::prelude::*;
 /// bevy 0.19 で `Schedule::get_executor_kind` が撤去されたため、「捕捉できる実行形態を
 /// 名指しする」要請を字面で見張る。
 const FRAME_TEST_SUPPORT_SRC: &str = include_str!("frame_test_support.rs");
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
+use crate::bindings::{SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
+use wintf::SetWindowPosFlags;
 use wintf::ecs::FrameCount;
 use wintf::ecs::window::SetWindowPosCommand;
+use wintf::ecs::window::WindowHandle;
 use wintf::ecs::window::transition_diag::{self, TickStart};
 
 use areka_placement::chain_finalize::ChainFinalized;
@@ -58,12 +59,12 @@ use super::test_support::{
 /// 残留を作るための偽指令（実窓を持たない・実行はされない）。
 fn residue_command() -> SetWindowPosCommand {
     SetWindowPosCommand::new(
-        HWND(0x9999 as *mut _),
+        WindowHandle::from_raw(0x9999 as *mut _),
         1,
         2,
         3,
         4,
-        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        SetWindowPosFlags((SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32),
         None,
     )
 }

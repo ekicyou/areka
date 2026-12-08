@@ -3,7 +3,7 @@ use super::ratio::{assert_expected_ratio, format_ratio};
 use super::state::{ProbeBoot, ProbePhase};
 use super::{
     BindSet, EmoPresenter, GetClientRect, GraphicsCore, PatternState, PresentCommand, RECT,
-    ScaleRatio, TargetId, WindowHandle, World, WucGraphicsResource, target_map,
+    ScaleRatio, TargetId, WindowHandle, World, WucGraphicsResource, hwnd_of, target_map,
 };
 
 // ---------------------------------------------------------------------------
@@ -182,12 +182,13 @@ fn verify_physical_size_match(world: &mut World) {
         return;
     };
     let mut rect = RECT::default();
+    let hwnd = hwnd_of(handle);
     // SAFETY: Win32 境界。GetClientRect は hwnd と RECT への可変ポインタを要し、client 矩形を書き込むだけ。
-    let got = unsafe { GetClientRect(handle.hwnd, &mut rect) };
+    let got = unsafe { GetClientRect(hwnd, &mut rect) };
     assert!(
-        got.is_ok(),
+        got.as_bool(),
         "collision-probe: GetClientRect が失敗（hwnd={:?}）",
-        handle.hwnd
+        hwnd
     );
     let client_w = (rect.right - rect.left) as u32;
     let client_h = (rect.bottom - rect.top) as u32;
