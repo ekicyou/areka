@@ -1,0 +1,13 @@
+T=2 extents_kb=164.0 live_kb=547.2
+T=4 extents_kb=216.0 live_kb=791.7
+T=6 extents_kb=320.0 live_kb=743.5
+T=8 extents_kb=320.0 live_kb=816.5
+T=10 extents_kb=400.0 live_kb=796.6
+T=12 extents_kb=416.0 live_kb=827.7
+T=14 extents_kb=416.0 live_kb=892.5
+T=16 extents_kb=416.0 live_kb=900.0
+T=18 extents_kb=636.0 live_kb=836.3
+T=20 extents_kb=768.0 live_kb=888.6
+T=22 extents_kb=768.0 live_kb=908.5
+T=24 extents_kb=964.0 live_kb=914.5
+T=25 extents_kb=-51084.0 live_kb=980.3

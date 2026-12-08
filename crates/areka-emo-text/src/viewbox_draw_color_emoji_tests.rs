@@ -242,7 +242,8 @@ fn hovered_choice_keeps_emoji_own_colors() {
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (0.0, run.size.0),
-            }],
+            }]
+            .into(),
             hovered,
             highlight,
             band_extent: run.size.1,

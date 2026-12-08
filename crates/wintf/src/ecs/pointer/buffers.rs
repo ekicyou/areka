@@ -4,8 +4,10 @@
 //! ヘルパー関数を提供する。
 
 use bevy_ecs::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+
+use crate::ecs::common::{CachedQuery, with_cached_query};
 
 use super::types::{ButtonBuffer, PhysicalPoint, PointerButton, PointerState, WheelBuffer};
 
@@ -130,6 +132,11 @@ pub(crate) fn set_modifier_state(entity: Entity, shift: bool, ctrl: bool) {
 /// WndProcスレッド（メインスレッド）で収集したポインター情報を、
 /// マルチスレッドで実行されるシステムがアクセスできるように転送する。
 pub(crate) fn transfer_buffers_to_world(world: &mut World) {
+    thread_local! {
+        static WHEEL_HOLDERS: CachedQuery<Entity, With<PointerState>> = const { Cell::new(None) };
+        static STATES: CachedQuery<(Entity, &'static PointerState)> = const { Cell::new(None) };
+        static HOLDERS: Cell<Vec<(Entity, PhysicalPoint)>> = const { Cell::new(Vec::new()) };
+    }
     // 1 tick 分だけ渡す（取り出して空にする）
     let points: Vec<(Entity, PhysicalPoint)> =
         POINTER_BUFFERS.with(|buffers| buffers.borrow_mut().drain().collect());
@@ -188,10 +195,8 @@ pub(crate) fn transfer_buffers_to_world(world: &mut World) {
     let wheels: Vec<(Entity, WheelBuffer)> =
         WHEEL_BUFFERS.with(|buffers| buffers.borrow_mut().drain().collect());
     if !wheels.is_empty() {
-        let holders: Vec<Entity> = world
-            .query_filtered::<Entity, With<PointerState>>()
-            .iter(world)
-            .collect();
+        let holders: Vec<Entity> =
+            with_cached_query(&WHEEL_HOLDERS, world, |q, world| q.iter(world).collect());
         for (window, wheel) in wheels {
             if wheel.vertical == 0 && wheel.horizontal == 0 {
                 continue;
@@ -226,17 +231,17 @@ pub(crate) fn transfer_buffers_to_world(world: &mut World) {
     }
 
     // ローカル座標は最後に全部書き直す。位置が届かず窓の手続きが直に入れた状態も含む。
-    let holders: Vec<(Entity, PhysicalPoint)> = world
-        .query::<(Entity, &PointerState)>()
-        .iter(world)
-        .map(|(e, s)| (e, s.client_point))
-        .collect();
-    for (entity, client) in holders {
+    let mut holders = HOLDERS.take();
+    with_cached_query(&STATES, world, |q, world| {
+        holders.extend(q.iter(world).map(|(e, s)| (e, s.client_point)));
+    });
+    for (entity, client) in holders.drain(..) {
         let local = local_point_of(world, entity, client);
         if let Some(mut pointer_state) = world.get_mut::<PointerState>(entity) {
             pointer_state.local_point = local;
         }
     }
+    HOLDERS.set(holders);
 }
 
 /// クライアント座標を、entity の左上からの座標にする（物理ピクセル）。

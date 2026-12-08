@@ -11,3 +11,7 @@ pub use wintf_winmsg_executor as executor;
 
 pub use runtime::*;
 pub use win_style::*;
+
+#[cfg(test)]
+#[global_allocator]
+static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();

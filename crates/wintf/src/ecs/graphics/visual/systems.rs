@@ -12,7 +12,9 @@ use windows::Win32::Graphics::Direct2D::{ID2D1Factory, ID2D1Geometry};
 
 use super::draw::builder::{NodeData, TreeFrame, build};
 use super::promotion::Phase;
-use super::promotion_round::{PromotionData, RoundContext, demote_unseen, run_round};
+use super::promotion_round::{
+    PromotionData, RoundContext, RoundPlan, demote_unseen, run_round_into,
+};
 use super::world_visual::{FillData, ReportedIssues, TreeScan, fill_world_visuals};
 use super::{
     AutoPromotion, DrawCommand, DrawTree, OwnSurface, SurfacePlacement, Visual, VisualDrawContent,
@@ -195,6 +197,62 @@ impl TreeEdits<'_, '_> {
     }
 }
 
+/// [`TreeChanges`] の節の変化の拾い。
+type TreeChangeFilter = (
+    With<Visual>,
+    Or<(
+        Changed<Visual>,
+        Changed<VisualDrawContent>,
+        Changed<VisualGroup>,
+        Changed<VisualTransform>,
+        Changed<Arrangement>,
+        Changed<Children>,
+        Changed<ChildOf>,
+        Changed<AutoPromotion>,
+        Added<WorldVisual>,
+        Added<VisualGraphics>,
+        Added<OwnSurface>,
+        Added<GraphicsCommandList>,
+    )>,
+);
+
+/// 描画の木に関わる部品の変化（出入りは [`TreeEdits`]）。`fill_world_visuals` と 1 回の判断が
+/// 変化の印で見る部品と、根の配置（拡大と描画面の大きさ）の変化。
+#[derive(bevy_ecs::system::SystemParam)]
+pub struct TreeChanges<'w, 's> {
+    visuals: Query<'w, 's, (), TreeChangeFilter>,
+    roots: Query<'w, 's, (), (With<VisualGraphics>, Changed<GlobalArrangement>)>,
+}
+
+impl TreeChanges<'_, '_> {
+    /// 変化が在るか。
+    pub fn any(&self) -> bool {
+        !self.visuals.is_empty() || !self.roots.is_empty()
+    }
+}
+
+/// 描画の木の係が回をまたいで使い回す入れ物（係の `Local` に置くので公開・中身は crate の外から触れない）。
+#[derive(Default)]
+pub struct DrawTreeWork {
+    scan: TreeScan,
+    reported: ReportedIssues,
+    /// 前の回に控えた自動の持ち主。
+    autos: HashSet<Entity>,
+    seen: HashSet<Entity>,
+    written: HashSet<Entity>,
+    plan: RoundPlan,
+    /// 組むべき根を組めなかった（単位矩形を作れなかった）ので、次の回も巡る。
+    retry: bool,
+}
+
+/// 試験の足場だけの門の見張り: `gate_off` で門を外し（毎フレーム全部巡る）、巡った回を `rounds` に数える。
+#[cfg(test)]
+#[derive(Resource, Default)]
+pub struct DrawTreeGateProbe {
+    pub gate_off: bool,
+    pub rounds: u32,
+}
+
 /// 根として回す手動の描画面の持ち主の部品（自動で上げた持ち主の部分の列もここから書く）。
 type RootData = (
     Entity,
@@ -214,7 +272,7 @@ type NodeKind = (
 );
 
 /// 手動の描画面の持ち主（根）ごとに、節の `WorldVisual`・`VisualVersion` と走査の列を埋め、1 回の判断
-/// （`run_round`・時刻 `FrameTime` が無い回は相を進めない）で描く列を分け、組み直す回だけ親の列を
+/// （`run_round_into`・時刻 `FrameTime` が無い回は相を進めない）で描く列を分け、組み直す回だけ親の列を
 /// 根の部品 [`DrawTree`] へ書く・入れる。直下に節が無く自分の `VisualDrawContent` も無い根からは外す。
 /// 根の自分の中身は列の先頭の 1 件になり、変わった回に根の版を上げて組み直す。
 ///
@@ -226,8 +284,11 @@ type NodeKind = (
 ///
 /// 装置が無効な回も埋めることと判断はする（版の上がりと行列を捨てない・装置は要らない）が、組まない
 /// （図形は工場から作る）。立ち直りの回は `Res<GraphicsCore>` の変化で全部の根を組み直す。
-/// 節の書き込み（`FillData`）・読み取り（`NodeData`）・判断（`PromotionData`）は同じ部品を取るので
-/// `ParamSet` で分ける（B0001）。
+/// 節の書き込み（`FillData`）・読み取り（`NodeData`）・判断（`PromotionData`）・変化の門（[`TreeChanges`]）は
+/// 同じ部品を取るので `ParamSet` で分ける（B0001）。
+///
+/// 描画の木に関わる変化（[`TreeChanges`]・[`TreeEdits`]・装置の変化）が無く、自動の持ち主も無く、
+/// 組み損ねた根も無い回は巡らずに抜ける（毎フレーム全部巡っても答えが変わらない回）。
 /// `PreRenderSurface` の見た目の管理の後・描画面の作成の前に回す（入れた根の部品は同じ回に拾われる）。
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn update_draw_trees(
@@ -239,20 +300,46 @@ pub fn update_draw_trees(
     node_kinds: Query<(), NodeKind>,
     with_tree: Query<(), With<DrawTree>>,
     placed: Query<Entity, With<SurfacePlacement>>,
-    mut set: ParamSet<(Query<FillData>, Query<NodeData>, Query<PromotionData>)>,
+    mut set: ParamSet<(
+        Query<FillData>,
+        Query<NodeData>,
+        Query<PromotionData>,
+        TreeChanges,
+    )>,
     mut edits: TreeEdits,
-    mut scan: Local<TreeScan>,
-    mut reported: Local<ReportedIssues>,
-    mut autos: Local<HashSet<Entity>>,
+    mut work: Local<DrawTreeWork>,
+    #[cfg(test)] mut probe: Option<ResMut<DrawTreeGateProbe>>,
 ) {
+    let DrawTreeWork {
+        scan,
+        reported,
+        autos,
+        seen,
+        written,
+        plan,
+        retry,
+    } = &mut *work;
     let removed_any = edits.any();
-    let factory = graphics.as_ref().and_then(|g| g.d2d_factory());
     let core_changed = graphics.as_ref().is_some_and(|g| g.is_changed());
+    #[cfg(test)]
+    let gate_off = probe.as_ref().is_some_and(|p| p.gate_off);
+    #[cfg(not(test))]
+    let gate_off = false;
+    if !gate_off && !removed_any && !core_changed && !*retry && autos.is_empty() && !set.p3().any()
+    {
+        return;
+    }
+    #[cfg(test)]
+    if let Some(p) = probe.as_mut() {
+        p.rounds += 1;
+    }
+    *retry = false;
+    written.clear();
+    seen.clear();
+    let factory = graphics.as_ref().and_then(|g| g.d2d_factory());
     let device_ready = graphics.as_ref().is_some_and(|g| g.is_valid())
         && wuc.as_ref().is_some_and(|w| w.is_valid());
     let now = frame_time.map(|t| t.0);
-    let mut written = HashSet::new();
-    let mut seen = HashSet::new();
     let mut segment_trees: Vec<(Entity, Vec<DrawCommand>, ID2D1Geometry)> = Vec::new();
     for (root, arrangement, kids, tree, name, own, global) in roots.iter_mut() {
         if node_kinds.contains(root) {
@@ -280,8 +367,8 @@ pub fn update_draw_trees(
             arrangement.is_changed(),
             top,
             kids.as_ref().is_some_and(|k| k.is_changed()),
-            &mut scan,
-            &mut reported,
+            scan,
+            reported,
         ) || own_changed;
         let ctx = RoundContext {
             now,
@@ -291,13 +378,14 @@ pub fn update_draw_trees(
                 .and_then(calculate_surface_size_from_global_arrangement)
                 .unwrap_or((0, 0)),
         };
-        let plan = run_round(
+        run_round_into(
             &ctx,
-            &scan,
+            scan,
             &mut set.p2(),
             &mut commands,
-            &mut written,
-            &mut reported,
+            written,
+            reported,
+            plan,
         );
         seen.extend(plan.autos.iter().copied());
         let Some(factory) = factory else { continue };
@@ -333,6 +421,7 @@ pub fn update_draw_trees(
                         hresult = format_args!("0x{:08X}", e.code().0),
                         "[update_draw_trees] 単位矩形の図形を作れないので、この根を組まない"
                     );
+                    *retry = true;
                     continue;
                 }
             },
@@ -395,10 +484,11 @@ pub fn update_draw_trees(
         }
     }
     if let Some(now) = now {
-        demote_unseen(now, autos.difference(&seen).copied(), &mut set.p2());
-        *autos = seen;
+        demote_unseen(now, autos.difference(seen).copied(), &mut set.p2());
+        std::mem::swap(autos, seen);
+        seen.clear();
     } else {
-        autos.extend(seen); // 時刻が無い回は戻さず、時刻のある回まで控える
+        autos.extend(seen.drain()); // 時刻が無い回は戻さず、時刻のある回まで控える
     }
     for e in placed.iter().filter(|e| !written.contains(e)) {
         commands.entity(e).remove::<SurfacePlacement>();

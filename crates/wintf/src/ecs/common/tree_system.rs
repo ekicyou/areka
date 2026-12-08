@@ -31,12 +31,15 @@ pub fn sync_simple_transforms<L, G, M>(
     G: Component<Mutability = Mutable> + Copy + PartialEq + Mul<L, Output = G>,
     M: Component<Mutability = Mutable>,
 {
-    query
-        .p0()
-        .par_iter_mut()
-        .for_each(|(transform, mut global_transform)| {
-            *global_transform = (*transform).into();
-        });
+    // bevy の `par_iter` は合う物が 0 でもタスクを起こして確保する。
+    if !query.p0().is_empty() {
+        query
+            .p0()
+            .par_iter_mut()
+            .for_each(|(transform, mut global_transform)| {
+                *global_transform = (*transform).into();
+            });
+    }
     let mut query = query.p1();
     let mut iter = query.iter_many_mut(orphaned.read());
     while let Some((transform, mut global_transform)) = iter.fetch_next() {
@@ -91,30 +94,32 @@ pub fn propagate_parent_transforms<L, G, M>(
     G: Component<Mutability = Mutable> + Copy + PartialEq + Mul<L, Output = G>,
     M: Component<Mutability = Mutable>,
 {
-    roots.par_iter_mut().for_each_init(
-        || queue.local_queue.borrow_local_mut(),
-        |outbox, (parent, transform, mut parent_transform, children)| {
-            *parent_transform = (*transform).into();
+    if !roots.is_empty() {
+        roots.par_iter_mut().for_each_init(
+            || queue.local_queue.borrow_local_mut(),
+            |outbox, (parent, transform, mut parent_transform, children)| {
+                *parent_transform = (*transform).into();
 
-            // SAFETY: この関数に渡される親エンティティは、ルートエンティティクエリの
-            // イテレーションから取得される。クエリは互いに素なエンティティをイテレートするため、
-            // ミュータブルなエイリアシングを防ぎ、この呼び出しを安全にする。
-            #[expect(unsafe_code, reason = "Mutating disjoint entities in parallel")]
-            unsafe {
-                propagate_descendants_unchecked::<L, G, M>(
-                    parent,
-                    parent_transform,
-                    children,
-                    &nodes,
-                    outbox,
-                    &queue,
-                    // 単一のスレッドが階層の深部に進む間、他のスレッドがアイドルになるのを避けるため
-                    // 深さ 1 に留める。代表的なシーンでプロファイリングして再検討する余地がある。
-                    1,
-                );
-            }
-        },
-    );
+                // SAFETY: この関数に渡される親エンティティは、ルートエンティティクエリの
+                // イテレーションから取得される。クエリは互いに素なエンティティをイテレートするため、
+                // ミュータブルなエイリアシングを防ぎ、この呼び出しを安全にする。
+                #[expect(unsafe_code, reason = "Mutating disjoint entities in parallel")]
+                unsafe {
+                    propagate_descendants_unchecked::<L, G, M>(
+                        parent,
+                        parent_transform,
+                        children,
+                        &nodes,
+                        outbox,
+                        &queue,
+                        // 単一のスレッドが階層の深部に進む間、他のスレッドがアイドルになるのを避けるため
+                        // 深さ 1 に留める。代表的なシーンでプロファイリングして再検討する余地がある。
+                        1,
+                    );
+                }
+            },
+        );
+    }
     // ルート処理後にスレッドローカルアウトボックス内のすべてのタスクを送信し、
     // 部分的なバッチの送信を避けることでチャネル送信の総数を削減する。
     queue.send_batches();

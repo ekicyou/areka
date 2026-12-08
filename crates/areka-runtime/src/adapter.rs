@@ -10,6 +10,7 @@
 
 use std::sync::PoisonError;
 
+use areka_actor::RetainedSender;
 use areka_emo_compose::BindSet;
 use areka_emo_present::PresentCommand;
 use areka_seriko::{DisplayCommand, RebaseKind, RebasedShow, SurfaceOutput};
@@ -98,14 +99,14 @@ pub fn map_display_command(cmd: DisplayCommand) -> Option<PresentCommand> {
 /// `spawn_seriko(out = PresentBridge)` で seriko worker スレッドへ move され（`O: SurfaceOutput
 /// + Send + 'static`）、worker 上で受けた `DisplayCommand` を
 /// [`map_display_command`] で `PresentCommand` へ純変換し、UI スレッドの表示層（frame drain 側の
-/// `Receiver`）へ `mpsc::Sender` で**非ブロック**配送する。
+/// 受け口）へ容量を保つ送り口（[`RetainedSender`]）で**非ブロック**配送する。
 ///
 /// 可変状態を持たず、フィールドは配送用 `Sender` と、UI と共有する荷物の置き場（任意）だけ。
 /// 変換は [`map_display_command`] の純関数へ、配送は `Sender::send` へ委ねる（キャッシュ・
 /// カウンタ等の内部状態を持たない）。
 pub struct PresentBridge {
     /// UI フレーム drain 側 `Receiver` への非ブロック配送口。
-    tx: std::sync::mpsc::Sender<PresentCommand>,
+    tx: RetainedSender<PresentCommand>,
     /// 差し替えの荷物の置き場。
     ///
     /// 置き場は UI が荷物を置き、合図 `Rebased` を受けたときにここから取り出すだけの共有の器である
@@ -115,7 +116,7 @@ pub struct PresentBridge {
 
 impl PresentBridge {
     /// `PresentCommand` の配送先 `Sender`（UI フレーム drain 側）を与えて構築する（置き場は無し）。
-    pub fn new(tx: std::sync::mpsc::Sender<PresentCommand>) -> Self {
+    pub fn new(tx: RetainedSender<PresentCommand>) -> Self {
         Self { tx, swap: None }
     }
 
@@ -136,13 +137,24 @@ impl SurfaceOutput for PresentBridge {
     ///
     /// `SurfaceOutput::send` は infallible（`-> ()`）契約ゆえ、いかなる配送失敗でも panic させない。
     fn send(&mut self, command: DisplayCommand) {
+        self.pass(command, false);
+    }
+
+    /// [`Self::send`] と同じに写し、受け口のトークの列へ配送する（取り出しの相がトークの山の容量を返せる）。
+    fn send_talk(&mut self, command: DisplayCommand) {
+        self.pass(command, true);
+    }
+}
+
+impl PresentBridge {
+    fn pass(&self, command: DisplayCommand, talk: bool) {
         // 定義を替えた合図は荷物と突き合わせて scope ごとの置き換えの命令へ写す。
         if let DisplayCommand::Rebased { epoch, kind, shows } = command {
-            self.send_rebased(epoch, kind, shows);
+            self.send_rebased(epoch, kind, shows, talk);
             return;
         }
         match map_display_command(command) {
-            Some(cmd) => self.deliver(cmd),
+            Some(cmd) => self.deliver(cmd, talk),
             None => {
                 tracing::warn!(
                     "PresentBridge: 数でない、または大きすぎる scope の DisplayCommand を写像できず drop しました"
@@ -150,13 +162,16 @@ impl SurfaceOutput for PresentBridge {
             }
         }
     }
-}
 
-impl PresentBridge {
-    /// 1 件を UI へ非ブロック配送する。受信端 drop（shutdown 中の期待事象）は panic させず
-    /// `debug!` で観測して破棄する。
-    fn deliver(&self, cmd: PresentCommand) {
-        if self.tx.send(cmd).is_err() {
+    /// 1 件を UI へ非ブロック配送する（`talk` なら受け口のトークの列へ）。受信端 drop（shutdown 中の
+    /// 期待事象）は panic させず `debug!` で観測して破棄する。
+    fn deliver(&self, cmd: PresentCommand, talk: bool) {
+        let sent = if talk {
+            self.tx.send_burst(cmd)
+        } else {
+            self.tx.send(cmd)
+        };
+        if sent.is_err() {
             tracing::debug!(
                 "PresentBridge: PresentCommand の配送先（UI receiver）が drop 済み（shutdown 中）— 破棄"
             );
@@ -174,7 +189,7 @@ impl PresentBridge {
     /// - 返信の送り手は荷物の同じ scope のものを載せる。
     /// - 荷物が無い・世代が違うときは `error!(rebased_payload_missing)` を 1 件残して何も送らない
     ///   （世代の違う荷物は置き場に残す）。UI は返信の送り手が届かないことで失敗を知る。
-    fn send_rebased(&self, epoch: u64, kind: RebaseKind, shows: Vec<RebasedShow>) {
+    fn send_rebased(&self, epoch: u64, kind: RebaseKind, shows: Vec<RebasedShow>, talk: bool) {
         // 鍵を持つのは取り出す一瞬だけ。毒は前の持ち主の panic で、中身の荷物は壊れていない。
         let payload = self.swap.as_ref().and_then(|slot| {
             slot.lock()
@@ -208,14 +223,17 @@ impl PresentBridge {
                 .iter()
                 .position(|(s, _)| *s == scope)
                 .map(|i| replies.swap_remove(i).1);
-            self.deliver(PresentCommand::ReplaceTarget {
-                target: to_target(scope),
-                emo_world: Box::new(emo_world),
-                atlas,
-                author_dpi,
-                show,
-                reply,
-            });
+            self.deliver(
+                PresentCommand::ReplaceTarget {
+                    target: to_target(scope),
+                    emo_world: Box::new(emo_world),
+                    atlas,
+                    author_dpi,
+                    show,
+                    reply,
+                },
+                talk,
+            );
         }
     }
 }
@@ -236,6 +254,9 @@ mod rebased_tests;
 #[cfg(test)]
 #[path = "adapter_stage_tests.rs"]
 mod stage_tests;
+#[cfg(test)]
+#[path = "adapter_talk_lane_tests.rs"]
+mod talk_lane_tests;
 
 #[cfg(test)]
 mod tests {
@@ -243,7 +264,7 @@ mod tests {
     use crate::frame::test_support::{capture_logs, count_level};
     use areka_emo_compose::{ComposeMethod, PatternFrame, PatternState};
     use areka_sakura::ActorKey;
-    use std::sync::mpsc::{self, TryRecvError};
+    use std::sync::mpsc::TryRecvError;
 
     /// 非空の `PatternState`（animation `anim_id` に surface `surf` の `Overlay` コマ 1 枚）を作る
     /// （`PatternState::default()` と等価でない＝pattern の非改変転写を反証する値）。
@@ -474,7 +495,7 @@ mod tests {
     /// 一致で到達し、2 度目の `try_recv` が `Empty`（余分な送出なし）であることを反証する。
     #[test]
     fn send_valid_delivers_mapped_present_command_exactly_once() {
-        let (tx, rx) = mpsc::channel::<PresentCommand>();
+        let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
         let mut bridge = PresentBridge::new(tx);
 
         let pattern = pattern_of(7, 2110);
@@ -517,7 +538,7 @@ mod tests {
     /// send 失敗の DEBUG は無い、ことを assert する。
     #[test]
     fn send_non_numeric_scope_emits_warn_and_sends_nothing() {
-        let (tx, rx) = mpsc::channel::<PresentCommand>();
+        let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
         let mut bridge = PresentBridge::new(tx);
 
         let logs = capture_logs(|| {
@@ -548,7 +569,7 @@ mod tests {
     /// （数値 scope ゆえ写像は成功）ことを反証する。
     #[test]
     fn send_after_receiver_dropped_does_not_panic_and_logs_debug() {
-        let (tx, rx) = mpsc::channel::<PresentCommand>();
+        let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
         let mut bridge = PresentBridge::new(tx);
         drop(rx); // 受信端消滅＝shutdown 中を模す。
 

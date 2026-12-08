@@ -474,7 +474,7 @@ fn naming_makes_and_attaches_windows_on_the_tick_the_result_arrives_then_replays
     assert!(at("apply(InvalidateCache)") < at("apply(Hide)"));
 
     // 窓ができた後の指令は取り出しがそのまま当てる。
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = areka_actor::retained_channel();
     rig.wiring.rx = rx;
     tx.send(shift(shell, 9)).expect("線は生きている");
     run_drain_phase(&mut rig.wiring, SEAT, &mut rig.world);

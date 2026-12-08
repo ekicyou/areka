@@ -154,3 +154,9 @@ lint ごとに clippy の提案どおりの機械的な直しを当てる（`col
 ## 申し送り（shiori4-com-retire より）
 
 - `crates/shiori-abi/` は消えた。Current State の `shiori-abi`: `ergonomic.rs` の行は対象が無い。
+
+## 申し送り（idle-alloc-churn より）
+
+- rustc 1.100.1 の `cargo clippy --all-targets -- -D warnings` が、`idle-alloc-churn` が触っていない既存の行で赤のまま残っている。数は wintf 64 件・`areka-emo-text` 27 件ほか（2026-12-08 の実装中の数え）。
+- `idle-alloc-churn` が触ったファイルの中にも、変えていない行の指摘が残る: `areka-emo-text` の `draw_line_store.rs:124`・`actor_runtime_frame_tests.rs:240`・`lookahead_tests.rs:368`/`436`。
+- `idle-alloc-churn` は `areka-seriko` の `actor.rs`・`looper.rs` を 1,000 行の目安に収めるため、`actor_shell_arm.rs`・`looper_play.rs` へ関数を逐語で移した。上の 10-06 の記録の `actor.rs` の `large_enum_variant`・`looper.rs` の `collapsible_if` を数え直すときは、移した先のファイルも見る。

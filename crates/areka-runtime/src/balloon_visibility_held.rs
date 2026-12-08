@@ -23,7 +23,15 @@ pub(super) fn take_due(
     let Some(now) = frame_now else {
         return Vec::new();
     };
-    std::iter::from_fn(|| held.pop_due(now)).collect()
+    let due: Vec<_> = std::iter::from_fn(|| held.pop_due(now)).collect();
+    // トークの知らせの山で伸びた列の容量は、そのトークの終わりで返す。
+    let ended = due
+        .iter()
+        .any(|signal| matches!(signal, TalkLifecycleSignal::TalkEnded { .. }));
+    if ended && held.is_empty() {
+        *held = HeldQueue::new();
+    }
+    due
 }
 
 /// 列の頭の物が待っている時刻までの残り（起こしの予約に入れる長さ）。待つ物が無いか、フレームの時刻が

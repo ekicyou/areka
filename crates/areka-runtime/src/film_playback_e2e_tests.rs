@@ -12,9 +12,9 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
+use areka_actor::RetainedReceiver;
 use areka_emo_atlas::{AtlasTable, UseSelfAlpha, WicDecoderArm};
 use areka_emo_compose::{BindSet, ComposedSurface, EmoWorld, FilmSheet, PatternState};
 use areka_emo_present::balloon::{build_balloon_target_from_faces, resolve_balloon_faces};
@@ -284,7 +284,7 @@ fn balloon_films_play_from_the_real_reader_to_the_composer() {
 // ---------------------------------------------------------------------------
 
 /// 受け口から 1 件受ける（seriko は別スレッド。待ちの上限は失敗を早く知るためだけ）。
-fn recv(rx: &Receiver<PresentCommand>) -> PresentCommand {
+fn recv(rx: &RetainedReceiver<PresentCommand>) -> PresentCommand {
     rx.recv_timeout(Duration::from_secs(10))
         .expect("seriko から指令が届く")
 }
@@ -427,7 +427,7 @@ fn close_then_show_race_keeps_order_through_the_bridge() {
         text_routing: areka_seriko::TextRouting::default(),
         naming_defaults: Default::default(),
     };
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = areka_actor::retained_channel();
     let (mut sink, handle) = spawn(config, PresentBridge::new(tx));
     let note = |open: bool, generation: u64| StageNote::Balloon {
         scope: ActorKey::from("0"),
@@ -500,7 +500,7 @@ fn close_then_show_race_keeps_order_through_the_bridge() {
 
     // 残りを着いた順に流し、1 件ごとに表示層の絵を読む。
     let mut seen = Vec::new();
-    for cmd in rx.try_iter() {
+    for cmd in std::iter::from_fn(|| rx.try_recv().ok()) {
         seen.push((race.classify(&cmd), {
             presenter.apply(&mut world, cmd);
             assert_eq!(presenter.target_visible(t), Some(true));

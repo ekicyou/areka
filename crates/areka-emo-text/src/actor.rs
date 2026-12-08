@@ -121,7 +121,7 @@ pub struct ResolvedBalloonText {
     /// 解決済みテキスト領域（validrect 絶対矩形・描画開始点・折返し閾値——全値 image px）。
     pub region: TextRegion,
     /// 解決済みフォント一式（欠落は ukadoc 既定で充足済み）。
-    pub font: ResolvedFont,
+    pub font: Arc<ResolvedFont>,
     /// 折返しモードの解釈結果（`budoux_newline` 語彙解決・ON 時のみ分かち書き境界を計算）。
     pub wrap: WrapMode,
     /// hover ハイライトスタイルの解決正規形（balloon `cursor.*` モデル＋既定文字色から一点解決）。
@@ -288,6 +288,8 @@ pub struct TextLayerRuntime {
     /// 箱の場所 → 登録したときのシェルの画像の大きさ（native 原寸・`box_sites` と対）。箱の面と印の面を
     /// 「箱とシェルの画像の重なり」で切る（`actor_box.rs` の `image_limit`）。
     box_shell_size: HashMap<PlaceKey, (u32, u32)>,
+    /// 箱の同期がフレームをまたいで使い回す、スコープごとの装着先と絵の番号の入れ物。
+    box_shells: Vec<(ActorKey, Option<(TextSlotBinding, u32)>)>,
     /// はみ出しを警告済みの（サーフェス番号, 箱の名前）。箱の束を差し替えると空に戻す。
     box_overflow_warned: BTreeSet<(u32, BoxName)>,
     /// 定義の 2 つの警告（折り返しの基準・無視した書き出し位置）を出した箱の名前。箱の登録には
@@ -335,6 +337,18 @@ pub struct TextLayerRuntime {
     seen_graphics: Option<bevy_ecs::change_detection::Tick>,
     /// 届いた物の列（届いた順・`actor_held.rs` が足し、[`advance`](Self::advance) が当てる）。
     held: areka_sakura::held::HeldQueue<held::Held>,
+    /// トークの終わりを当ててから次の提示が終わるまで真（提示の終わりに作業の入れ物を戻す）。
+    talk_released: bool,
+    /// 前のフレームの提示の答えを左右した入力（`actor_present.rs` の門が比べて上書きする）。
+    frame_whole: present::FrameWholeKey,
+    /// 当たらないフレームの提示の作業の入れ物。
+    present_scratch: present::PresentScratch,
+    /// 門を通さず毎フレーム全部回すか（テストだけの欄）。
+    #[cfg(test)]
+    frame_gate_off: bool,
+    /// 門で抜けたフレームの数（テストだけの数）。
+    #[cfg(test)]
+    frame_gate_hits: u32,
 }
 
 /// 作れなかった文字の面の覚えの中身（[`TextLayerRuntime`] の `surface_failed`）。
@@ -374,6 +388,7 @@ impl TextLayerRuntime {
             box_layout: BoxLayout::default(),
             box_sites: HashMap::new(),
             box_shell_size: HashMap::new(),
+            box_shells: Vec::new(),
             box_overflow_warned: BTreeSet::new(),
             box_definition_warned: BTreeSet::new(),
             box_resolved: BTreeMap::new(),
@@ -389,6 +404,13 @@ impl TextLayerRuntime {
             surface_failed: HashMap::new(),
             seen_graphics: None,
             held: areka_sakura::held::HeldQueue::new(),
+            talk_released: false,
+            frame_whole: Default::default(),
+            present_scratch: Default::default(),
+            #[cfg(test)]
+            frame_gate_off: false,
+            #[cfg(test)]
+            frame_gate_hits: 0,
         }
     }
 
@@ -827,6 +849,14 @@ mod surface_limit_tests;
 #[cfg(test)]
 #[path = "actor_frame_memo_tests.rs"]
 mod frame_memo_tests;
+
+#[cfg(test)]
+#[path = "actor_frame_gate_tests.rs"]
+mod frame_gate_tests;
+
+#[cfg(test)]
+#[path = "actor_present_alloc_tests.rs"]
+mod present_alloc_tests;
 
 /// バルーン背景色の受け口。
 #[path = "actor_decoration.rs"]

@@ -774,3 +774,26 @@ fn box_clipped_near_edge_warns_once_per_box_name() {
     });
     assert_eq!(clipped(&events), 0, "登録し直しでは出さない");
 }
+
+/// 文字を持つ箱の置き場所が変わらないフレームの同期は確保しない。拡大率が変わったフレームは
+/// 登録し直すので確保する（数が空で通らないことの較正）。
+#[test]
+fn same_placement_sync_with_box_text_allocates_nothing() {
+    let session = alloc_count_kit::AllocSession::begin();
+    let mut f = fixture();
+    f.show("0");
+    f.rt.apply_cue(&text("0", "あ"));
+    let actor = ActorKey::from("0");
+    let same = [(actor.clone(), Some((f.shell(1.0), 0)))];
+    let rescaled = [(actor, Some((f.shell(2.0), 0)))];
+    f.rt.sync_box_bindings(&mut f.world, &same);
+    f.rt.sync_box_bindings(&mut f.world, &same);
+
+    let ((), steady) = session.window(|| f.rt.sync_box_bindings(&mut f.world, &same));
+    assert_eq!(steady.allocs, 0, "{steady:?}");
+    assert_eq!(steady.reallocs, 0, "{steady:?}");
+
+    let ((), moved) = session.window(|| f.rt.sync_box_bindings(&mut f.world, &rescaled));
+    assert!(moved.allocs > 0, "{moved:?}");
+    assert!(f.registered(0, "a").is_some(), "登録し直した箱 a");
+}

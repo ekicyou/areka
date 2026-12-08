@@ -70,7 +70,8 @@ pub(super) fn choice_resident(
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (0.0, w),
-            }],
+            }]
+            .into(),
             hovered,
             highlight: None,
             // 帯の広げは COM 層 `expand_overhang_for_band` の領分——ここでは em ボックス丈で足りる。

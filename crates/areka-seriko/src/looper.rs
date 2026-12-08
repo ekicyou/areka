@@ -2,9 +2,9 @@
 //!
 //! [`LoopRuntime`] はアクター本体が単独所有し（スレッド内・ロック不要）、per-(scope, slot) の
 //! 再生状態（`SlotPlayback`）と 1 個の [`LotteryBoundary`] を保持する。1 tick ごとに
-//! [`LoopRuntime::on_tick`] が (1) 単調性ガードと、抽選の前に引き金と働きのコマを今の時刻まで当てる輪 →
+//! [`LoopRuntime::tick_into`] が (1) 単調性ガードと、抽選の前に引き金と働きのコマを今の時刻まで当てる輪 →
 //! (2) 境界跨ぎ時のみ抽選 → (3) 全再生中アニメの進行（[`frame_at`]）→ (4) `commit_pattern` への差分反映、
-//! を統括し、発行すべき [`DisplayCommand`] 列を返す（発行自体は actor の `emit_display` 単一点が行う）。
+//! を統括し、発行すべき [`DisplayCommand`] を呼び手の出口へ直に出す（発行自体は actor の `emit_display` 単一点が行う）。
 //!
 //! # 状態機械（per (scope, slot, animation)）
 //!
@@ -35,19 +35,22 @@ use dola::TimePoint;
 use dola::cue::OriginNotice;
 
 use crate::calls::CallOutcome;
-use crate::origin::{CellClock, CellHistory};
+use crate::origin::CellHistory;
 use crate::output::DisplayCommand;
 use crate::parts::{PartClocks, TopOrigin};
+use crate::pattern_intern::PatternInterner;
 use crate::resolve::SurfaceResolver;
-use crate::state::{PatternApplyOutcome, ScopeStates, Slot};
-use crate::stop_log::{StopCause, log_top_stop};
-use crate::table::{AnimationTable, LoopAnimation, LoopFrame, LoopTrigger};
+use crate::state::{PatternApplyOutcome, ScopeStates, Slot, StageView};
+use crate::table::{AnimationTable, LoopFrame, LoopTrigger};
 use crate::talk::{TalkFeed, TextRouting};
 use crate::timeline::{
-    FrameStatus, LoopRng, LotteryBoundary, current_frame_index, elapsed_since, frame_at,
-    seeded_rng, should_fire, stop_frame,
+    FrameStatus, LoopRng, LotteryBoundary, elapsed_since, frame_at, seeded_rng, should_fire,
 };
 use crate::trigger::{Armed, TalkWindow};
+
+// 兄弟のテストが `super::*` で引く名前。
+#[cfg(test)]
+use crate::{origin::CellClock, stop_log::StopCause};
 
 // 一番上の面の引き金の配線（構える・判定して始める・文字の列と数えの世話）。
 #[path = "looper_trigger.rs"]
@@ -68,6 +71,11 @@ use top_calls::{
 // 台本の合図の後の作り直し（`refresh`）。
 #[path = "looper_refresh.rs"]
 mod refresh;
+
+// 一番上の再生の進行（刻みと作り直しが通る）。
+#[path = "looper_play.rs"]
+mod play;
+use play::{advance_top_plays, put_top_play};
 
 // 面を離れる・新しい出番・表の差し替え。
 #[path = "looper_stage.rs"]
@@ -108,7 +116,7 @@ impl SerikoLoopConfig {
     /// 空表＋ダミー乱数（ループ完全不活性）。ループを使わないテストと非 emo2 経路の足場。
     ///
     /// シェル表が空・バルーン表の写像も空ゆえ抽選対象アニメが常にゼロ＝`should_fire` は決して
-    /// 呼ばれず乱数は消費されない（ダミー種は観測に現れない）。`on_tick` は常に空を返す（非退行）。
+    /// 呼ばれず乱数は消費されない（ダミー種は観測に現れない）。刻みは何も出さない（非退行）。
     pub fn disabled() -> Self {
         Self {
             shell_table: AnimationTable::empty(),
@@ -173,10 +181,26 @@ pub(crate) struct LoopRuntime {
     binds_on: HashMap<ActorKey, BTreeMap<u32, TimePoint>>,
     /// 刻みごとの面の下ごしらえの積み場（毎刻み確保しないよう使い回す・刻みの外では空）。
     staged_buf: Vec<StagedFace>,
+    /// 同じ中身のコマの状態の共有の表（表の差し替えで捨てる）。
+    patterns: PatternInterner,
+    /// 刻みが借りて読む舞台の答え。
+    stage: StageView,
+    /// 刻みの作業の入れ物（使うたびに空ける）。
+    work: TickWork,
+    /// 進行の対象の面ごとの、次の絵を組む作業の表（ほかと共有しない・面の並びの位置で使い回す）。
+    drafts: Vec<PatternState>,
 }
 
-/// 刻みの下ごしらえ 1 面分（進めた pattern・当てた働きのコマ・文字の窓の数え）。
-type StagedFace = (Option<PatternState>, CallOutcome, Option<((u64, u64), u64)>);
+/// 刻みの作業の入れ物: 再生中の番号・引き金の期限（開始の時刻, animation）・1 本の次の始まり。
+#[derive(Default)]
+struct TickWork {
+    ids: Vec<u32>,
+    due: Vec<(TimePoint, u32)>,
+    starts: Vec<TimePoint>,
+}
+
+/// 刻みの下ごしらえ 1 面分（作業の表に次の絵を組みかけたか・当てた働きのコマ・文字の窓の数え）。
+type StagedFace = (bool, CallOutcome, Option<((u64, u64), u64)>);
 
 /// 表の描くコマ 1 枚を欄へ書く（一番上は `part` が `None`）。絵を指すコマは取り込んだ絵の欄、
 /// サーフェスを指すコマは今までの欄。
@@ -291,176 +315,6 @@ macro_rules! log_play_end {
 }
 pub(crate) use log_play_end;
 
-/// 一番上の再生 1 本（`always` 以外・`started_at` に始まった）の時刻 `at` のコマを欄へ置く。終えていれば
-/// （負の番号で止まった・末尾に着いた）再生を捨てて終わりを記録し、`history` に足す。刻みの進行と、
-/// 引き金が終えた再生を入れ替えるとき（[`fire_top_triggers`]）の両方がここを通る。
-#[allow(clippy::too_many_arguments)]
-fn put_top_play(
-    new_pattern: &mut PatternState,
-    playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
-    warned_negative: &mut HashSet<(ActorKey, Slot, u32)>,
-    key: &(ActorKey, Slot),
-    anim: &LoopAnimation,
-    started_at: TimePoint,
-    at: TimePoint,
-    history: &mut CellHistory,
-) {
-    let (scope, slot, anim_id) = (&key.0, key.1, anim.id);
-    let elapsed = elapsed_since(at, started_at);
-    let ended = Some(CellClock::Play { started_at });
-    let is_talk = matches!(anim.trigger, LoopTrigger::Talk { .. });
-    match frame_at(&anim.frames, elapsed) {
-        // 先頭デッドライン未到達＝ベース露出。再発火時はここで残留コマが即時クリアされる。
-        FrameStatus::Pending => {
-            new_pattern.remove(anim_id);
-        }
-        // 現在コマ 1 枚を搬送。Active は再生継続、FinishedResidual は残留のうえ playback 除去。
-        // 働きのコマなら前の描くコマを置く。
-        FrameStatus::Active(i) | FrameStatus::FinishedResidual(i) => {
-            put_visible(new_pattern, anim, i);
-            // 末尾非負到達（FinishedResidual）＝もう「再生中」ではない → playback のみ除去
-            // （コマは残す・IdleResidual へ）。Active は再生継続でここは通らない。
-            let is_last = i == anim.frames.len() - 1;
-            if is_last {
-                if let Some(pb) = playback.get_mut(key) {
-                    pb.remove(&anim_id);
-                }
-                push_top(history, anim_id, ended, at);
-                log_play_end!(
-                    is_talk,
-                    scope = scope.as_str(),
-                    slot = ?slot,
-                    animation_id = anim_id,
-                    "seriko: loop 末尾残留（最終コマ保持・再抽選対象へ・要件 4.4/9.4）"
-                );
-            }
-        }
-        // 負 surface（`-1` 等）→ コマ除去＋playback 除去でベース復帰。
-        FrameStatus::Stopped => {
-            // `-1` は正典駆動、それ以外の負値は初回のみ warn!（自アニメ停止扱い・他アニメ停止は非駆動）。
-            if let Some(i) =
-                current_frame_index(&anim.frames, elapsed).and_then(|i| stop_frame(&anim.frames, i))
-            {
-                let sid_val = anim.frames[i].surface_id;
-                if sid_val != -1 {
-                    let wkey = (scope.clone(), slot, anim_id);
-                    if warned_negative.insert(wkey) {
-                        tracing::warn!(
-                            scope = scope.as_str(),
-                            slot = ?slot,
-                            animation_id = anim_id,
-                            surface_id = sid_val,
-                            "seriko: loop `-1` 以外の負 surface（自アニメ停止扱い・他アニメ停止 `-2` は非駆動・要件 8.2）"
-                        );
-                    }
-                }
-            }
-            new_pattern.remove(anim_id);
-            if let Some(pb) = playback.get_mut(key) {
-                pb.remove(&anim_id);
-            }
-            push_top(history, anim_id, ended, at);
-            log_play_end!(
-                is_talk,
-                scope = scope.as_str(),
-                slot = ?slot,
-                animation_id = anim_id,
-                "seriko: loop 停止（負 surface でベース復帰・要件 4.3）"
-            );
-        }
-    }
-}
-
-/// 一番上の再生を全部（`skip` を除く）時刻 `at` のコマへ進めて欄へ置く。表に無い・着せ替えから外れた
-/// 再生は止め、終えた再生は捨てて記録する。刻みの進行と作り直し（[`LoopRuntime::refresh`]）が通る。
-#[allow(clippy::too_many_arguments)]
-fn advance_top_plays(
-    new_pattern: &mut PatternState,
-    playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
-    warned_negative: &mut HashSet<(ActorKey, Slot, u32)>,
-    key: &(ActorKey, Slot),
-    (anims, binds): (&[LoopAnimation], &BindSet),
-    skip: &[u32],
-    at: TimePoint,
-    history: &mut CellHistory,
-) {
-    let (scope, slot) = (&key.0, key.1);
-    // 再生中 animation id を昇順で処理（決定論の warn! 順）。
-    let mut playing_ids: Vec<u32> = playback.get(key).map_or(Vec::new(), |pb| {
-        pb.keys().copied().filter(|id| !skip.contains(id)).collect()
-    });
-    playing_ids.sort_unstable();
-
-    for anim_id in playing_ids {
-        let started_at = playback
-            .get(key)
-            .and_then(|pb| pb.get(&anim_id))
-            .map(|p| p.started_at);
-        let Some(started_at) = started_at else {
-            continue;
-        };
-        let Some(anim) = anims.iter().find(|a| a.id == anim_id) else {
-            // 防御: 表に無い（surface 変化直後の齟齬等）→ playback もコマも落とす。
-            log_top_stop(StopCause::NotInTable, scope, slot, anim_id, None);
-            if let Some(pb) = playback.get_mut(key) {
-                pb.remove(&anim_id);
-            }
-            push_top(history, anim_id, Some(CellClock::Play { started_at }), at);
-            new_pattern.remove(anim_id);
-            continue;
-        };
-
-        // `always` は周の頭へ戻って続く（末尾でも負の番号でも再生を捨てない）。
-        if matches!(anim.trigger, LoopTrigger::Always { .. }) {
-            // 出来事の時刻で生まれた再生は刻みより僅かに後に始まりうるので 0 で止める。
-            put_top_always(new_pattern, anim, elapsed_since(at, started_at));
-            continue;
-        }
-
-        // 進行相の bind 判定: bind 種（`BindRandom`）でありながら現在の
-        // bind 集合に属さない ID は、再生中であっても停止相当（コマ除去＋playback 除去）へ落とす。
-        // 発火ゲート（抽選の `:contains` 判定）と同一述語の鏡映であり、面種にも依らない
-        // （bind 非所属の bind 種はそもそも発火し得ない＝再生が続く根拠が無い）。
-        //
-        // **これが無いと「再生中に外れた」場合にコマが復活する**——状態側の除去
-        // （`commit_bind` の `drop_residual_frames`）は playback を触らないため、
-        // playback が残る限り下の [`frame_at`] が同じコマを置き直す。
-        // `Random`（bind に属さない interval アニメ）はこの判定で外さない。
-        let dropped_by_bind =
-            matches!(anim.trigger, LoopTrigger::BindRandom { .. }) && !binds.contains(anim_id);
-        if dropped_by_bind {
-            new_pattern.remove(anim_id);
-            if let Some(pb) = playback.get_mut(key) {
-                pb.remove(&anim_id);
-            }
-            push_top(history, anim_id, Some(CellClock::Play { started_at }), at);
-            tracing::info!(
-                scope = scope.as_str(),
-                slot = ?slot,
-                animation_id = anim_id,
-                "seriko: loop bind から外れた ID の再生を停止（保持コマ除去・bindopt 7.3）"
-            );
-            continue;
-        }
-
-        put_top_play(
-            new_pattern,
-            playback,
-            warned_negative,
-            key,
-            anim,
-            started_at,
-            at,
-            history,
-        );
-    }
-
-    // 空になった SlotPlayback は除去（Idle へ戻す・空 map を残さない）。
-    if playback.get(key).is_some_and(|pb| pb.is_empty()) {
-        playback.remove(key);
-    }
-}
-
 impl LoopRuntime {
     /// ループ構成を受けて再生状態ゼロの統括器を構築する（表・rng は注入済み）。
     pub(crate) fn new(config: SerikoLoopConfig) -> Self {
@@ -481,6 +335,10 @@ impl LoopRuntime {
             entered_faces: HashSet::new(),
             binds_on: HashMap::new(),
             staged_buf: Vec::new(),
+            patterns: PatternInterner::default(),
+            stage: StageView::default(),
+            work: TickWork::default(),
+            drafts: Vec::new(),
         }
     }
 
@@ -529,7 +387,23 @@ impl LoopRuntime {
         }
     }
 
-    /// 1 tick の統括。発行すべき指令列（通常 0〜2 件）を返す。発行自体は actor が行う。
+    /// [`LoopRuntime::tick_into`] の指令を列に集める。
+    #[cfg(test)]
+    pub(crate) fn on_tick(
+        &mut self,
+        now: TimePoint,
+        states: &mut ScopeStates,
+    ) -> Vec<DisplayCommand> {
+        let mut commands = Vec::new();
+        self.tick_into(now, states, &mut |command| commands.push(command));
+        commands
+    }
+
+    /// 1 tick の統括。発行すべき指令（通常 0〜2 件）を `out` へ順に出す。発行自体は actor が行う。
+    ///
+    /// 進行の対象の面がどれも動かない（再生・引き金・`talk`・一番上の `always`・見える動く部品が無い）うえ、
+    /// 抽選の境を跨がないか表示中の面が無い刻みは、面ごとの作業を作らずに抜ける（文字の数えの片付けは
+    /// 同じに行う）。
     ///
     /// 手順: (1) 単調性ガード（`now < 前回` → `debug!`＋無視）。その後、進行の対象の面ごとに引き金の判定と
     /// 働きのコマを今の時刻まで当ててから（抽選が呼び出しの始めた・止めた再生を見て引き、今の時刻に始まる
@@ -563,11 +437,12 @@ impl LoopRuntime {
     /// 数えた数・今現れている数・文字が現れた壁時刻の写し）を 1 つ作り、一番上の `talk` を同じ判定に
     /// 掛ける（開始の時刻は区切りの文字が現れた時刻）。数えを進めて文字の列を刈り込むのは、全部の面が
     /// 窓を読み終えた刻みの最後（[`settle_talk`]）。
-    pub(crate) fn on_tick(
+    pub(crate) fn tick_into(
         &mut self,
         now: TimePoint,
         states: &mut ScopeStates,
-    ) -> Vec<DisplayCommand> {
+        out: &mut impl FnMut(DisplayCommand),
+    ) {
         // (1) 単調性ガード（防御・実クロックでは非発生）。非単調 tick は状態を変えず無発行。
         if let Some(last) = self.last_seen
             && now < last
@@ -577,7 +452,7 @@ impl LoopRuntime {
                 last_seen = %last,
                 "seriko: loop 非単調 tick を無視（防御・実クロックでは非発生・要件 1.2）"
             );
-            return Vec::new();
+            return;
         }
         self.last_seen = Some(now);
 
@@ -603,6 +478,10 @@ impl LoopRuntime {
             histories,
             binds_on,
             staged_buf,
+            stage,
+            patterns,
+            work,
+            drafts,
             ..
         } = self;
         histories.values_mut().for_each(CellHistory::clear);
@@ -620,10 +499,38 @@ impl LoopRuntime {
         // 抽選の前に、面ごとに引き金を判定し、働きのコマを今の時刻まで当てる（抽選と `always` が今の
         // 時刻に始める再生に、それより前の時刻の呼び出しを当てない。抽選は呼び出しが始めた・止めた再生を
         // 見て引く）。結果は面ごとに下の進行へ渡す。
-        let stage = states.stage_slots();
+        stage.sync(states);
+        let (stage, shown) = (stage.stage(), stage.shown());
+        let still = (!crossed || shown.is_empty())
+            && stage.iter().all(|(scope, slot, sid, _)| {
+                let table: &AnimationTable = match slot {
+                    Slot::Shell => &*shell_table,
+                    Slot::Balloon => balloon_tables.get(scope).unwrap_or(&empty_balloon_table),
+                };
+                top_kinds(table, *sid) == (false, false)
+                    && !table.has_talk()
+                    && !playback
+                        .get(&(scope.clone(), *slot))
+                        .is_some_and(|pb| !pb.is_empty())
+                    && !(table.has_animated_parts()
+                        && parts.moving_visible(
+                            *sid,
+                            slot_binds(states, scope, *slot),
+                            table,
+                            states.current_pattern(scope, *slot),
+                        ))
+            });
+        if still {
+            shifts.drain_into(out);
+            settle_talk(feeds, armed, now);
+            return;
+        }
         let mut staged = std::mem::take(staged_buf);
         staged.clear();
-        for (scope, slot, sid, open) in &stage {
+        if drafts.len() < stage.len() {
+            drafts.resize_with(stage.len(), PatternState::default);
+        }
+        for ((scope, slot, sid, open), draft) in stage.iter().zip(drafts.iter_mut()) {
             let key = (scope.clone(), *slot);
             let table: &AnimationTable = match slot {
                 Slot::Shell => &*shell_table,
@@ -644,11 +551,11 @@ impl LoopRuntime {
                 .and_then(|state| state.talk_window_bounds())
                 .zip(now_seen);
             if !has_trigger && !playback.get(&key).is_some_and(|pb| !pb.is_empty()) {
-                staged.push((None, CallOutcome::default(), bounds));
+                staged.push((false, CallOutcome::default(), bounds));
                 continue;
             }
             // 残留（非再生アニメのコマ）を保つため現 PatternState から開始し、再生中アニメのみを更新する。
-            let mut new_pattern = states.current_pattern(scope, *slot).clone();
+            draft.copy_from(states.current_pattern(scope, *slot));
             let history = histories.entry(key.clone()).or_default();
             let wall = |glyph| glyph_wall(feeds.get(scope), glyph, now);
             let window = talk_window(bounds, &wall);
@@ -661,7 +568,7 @@ impl LoopRuntime {
                 (_, early, _) = fire_top_triggers(
                     state,
                     playback,
-                    &mut new_pattern,
+                    draft,
                     warned_negative,
                     &key,
                     anims,
@@ -669,11 +576,12 @@ impl LoopRuntime {
                     window.as_ref(),
                     (stopped_always, all, pick_rng),
                     history,
+                    work,
                 );
             }
             let (calls, _) = run_top_calls(
                 playback,
-                &mut new_pattern,
+                draft,
                 stopped_always,
                 &key,
                 table.animations(*sid),
@@ -681,25 +589,18 @@ impl LoopRuntime {
                 pick_rng,
                 history,
             );
-            staged.push((Some(new_pattern), early.then(calls), bounds));
+            staged.push((true, early.then(calls), bounds));
         }
 
         if crossed {
-            // 表示中 slot は固定消費順（scope 昇順→Shell→Balloon）で返る。抽選の境を跨いだ刻みでだけ要る
-            // ので、ここで集める（ここまで `states` は読むだけ）。
-            let shown = states.shown_slots();
-            for (scope, slot, sid) in &shown {
+            // 表示中 slot は固定消費順（scope 昇順→Shell→Balloon）で並ぶ。
+            for (scope, slot, sid) in shown {
                 let table: &AnimationTable = match slot {
                     Slot::Shell => &*shell_table,
                     // scope キー表引き。不在 scope は空表＝抽選対象ゼロ・乱数非消費。
                     Slot::Balloon => balloon_tables.get(scope).unwrap_or(&empty_balloon_table),
                 };
-                // animation id 昇順で消費（固定順）。
-                let mut anims: Vec<&crate::table::LoopAnimation> =
-                    table.animations(*sid).iter().collect();
-                anims.sort_by_key(|a| a.id);
-
-                for anim in anims {
+                for anim in table.lottery_order(*sid) {
                     let key = (scope.clone(), *slot);
                     // (a) bind ゲート: BindRandom はその bindgroup が ON のときのみ判定。OFF なら
                     //     should_fire を呼ばず乱数を消費しない（CRITICAL）。Random は無条件。
@@ -742,8 +643,8 @@ impl LoopRuntime {
                         let pattern = stage
                             .iter()
                             .position(|(s, sl, ..)| s == scope && sl == slot)
-                            .and_then(|i| staged[i].0.as_ref())
-                            .unwrap_or_else(|| states.current_pattern(scope, *slot));
+                            .filter(|&i| staged[i].0)
+                            .map_or_else(|| states.current_pattern(scope, *slot), |i| &drafts[i]);
                         let prev = playback.get(&key).and_then(|pb| pb.get(&anim.id));
                         let prior = top_clock(table.animations(*sid), anim.id, prev, pattern);
                         push_top(
@@ -773,9 +674,8 @@ impl LoopRuntime {
 
         // (3)+(4) 進行と commit（進行の対象の面のうち再生中エントリを持つもの・一番上に `always` が在るもの・
         // 部品の経路では動く部品が見えるものだけ）。
-        let mut commands = Vec::new();
-        for ((scope, slot, sid, open), (staged_pattern, early, bounds)) in
-            stage.iter().zip(staged.drain(..))
+        for (((scope, slot, sid, open), (built, early, bounds)), draft) in
+            stage.iter().zip(staged.drain(..)).zip(drafts.iter_mut())
         {
             let key = (scope.clone(), *slot);
             // 再生中エントリを持たない slot（Idle/IdleResidual のみ）は残留を保ったまま無評価・無発行。
@@ -791,7 +691,7 @@ impl LoopRuntime {
             let (has_always, _) = top_kinds(table, *sid);
             // 一番上の再生が無くても、上の輪が引き金と呼び出しを回したか、一番上に `always` が在るか、
             // 見える部品に動くものが在れば通す。
-            if staged_pattern.is_none()
+            if !built
                 && !has_playback
                 && !has_always
                 && !(with_parts
@@ -820,8 +720,9 @@ impl LoopRuntime {
                 );
             }
             // 再発火したアニメは playback を持つので下の進行で frame_at のみに従い更新される＝残留の即時クリア。
-            let mut new_pattern =
-                staged_pattern.unwrap_or_else(|| states.current_pattern(scope, *slot).clone());
+            if !built {
+                draft.copy_from(states.current_pattern(scope, *slot));
+            }
             // 部品の `talk` が借りるこの面の文字の窓（上の輪と同じ数え）。
             let wall = |glyph| glyph_wall(feeds.get(scope), glyph, now);
             let window = talk_window(bounds, &wall);
@@ -830,7 +731,7 @@ impl LoopRuntime {
             // 呼ばれて始まった相手の今のコマもこの刻みに載る）。
             let (calls, _) = run_top_calls(
                 playback,
-                &mut new_pattern,
+                draft,
                 stopped_always,
                 &key,
                 table.animations(*sid),
@@ -841,7 +742,7 @@ impl LoopRuntime {
             let mut shift = early.then(calls);
 
             advance_top_plays(
-                &mut new_pattern,
+                draft,
                 playback,
                 warned_negative,
                 &key,
@@ -849,6 +750,7 @@ impl LoopRuntime {
                 &[],
                 now,
                 history,
+                &mut work.ids,
             );
 
             // 部品: 一番上の進行を済ませた絵で部品の欄を作り直す（一番上の抽選は全スコープぶん済み）。
@@ -882,26 +784,32 @@ impl LoopRuntime {
                     pick_rng,
                     &top,
                     history,
-                    &mut new_pattern,
+                    draft,
                 ));
             }
 
-            // (4) 差分反映: 変化した slot のみ指令を返す（Unchanged は無発行）。
+            // 変わった絵は同じ中身の共有の表へ据える（据えた表を受け手の控えと指令が持ち続ける）。
+            let current = states.current_pattern(scope, *slot);
+            let new_pattern = if draft.same_content(current) {
+                current.clone()
+            } else {
+                patterns.intern(draft)
+            };
+            // (4) 差分反映: 変化した slot のみ指令を出す（Unchanged は無発行）。
             if let PatternApplyOutcome::Changed(cmd) =
                 states.commit_pattern(scope, *slot, new_pattern)
             {
-                commands.push(cmd);
+                out(cmd);
             }
             shifts.apply(scope, *slot, shift);
         }
-        commands.extend(shifts.take_all());
+        shifts.drain_into(out);
 
         // 全部の面が文字の窓を読み終えた: 数えを今現れている数まで進め、数え終えた文字を刈り込む
         // （表に `talk` が無ければ文字の列は空で、何もしない）。
         settle_talk(feeds, armed, now);
 
         *staged_buf = staged;
-        commands
     }
 
     /// 面を出した（変わった・同じ面の出し直し・シェルの差し替え）ときに actor が呼ぶ口。
@@ -917,6 +825,9 @@ impl LoopRuntime {
     }
 }
 
+#[cfg(test)]
+#[path = "looper_alloc_tests.rs"]
+mod alloc_tests;
 #[cfg(test)]
 #[path = "looper_always_tests.rs"]
 mod always_tests;

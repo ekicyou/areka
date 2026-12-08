@@ -403,7 +403,7 @@ fn the_seated_base_takes_part_in_the_redesignation_refusal() {
 /// 設定は本番で一切効かない。逆側（設定なし）も同じ口で確かめる。
 #[test]
 fn the_boot_entry_point_seats_the_base_in_the_wired_ledger() {
-    let mut wiring = headless_wiring_with(channel().1, zero_clock());
+    let mut wiring = headless_wiring_with(areka_actor::retained_channel().1, zero_clock());
     assert!(
         wiring.zorder_ledger.groups().is_empty(),
         "結線直後の台帳が既定（グループ 0 本）でない"
@@ -423,7 +423,7 @@ fn the_boot_entry_point_seats_the_base_in_the_wired_ledger() {
 /// 逆側——設定が無ければ結線状態の台帳は既定のままである。
 #[test]
 fn the_boot_entry_point_leaves_the_ledger_default_without_a_setting() {
-    let mut wiring = headless_wiring_with(channel().1, zero_clock());
+    let mut wiring = headless_wiring_with(areka_actor::retained_channel().1, zero_clock());
 
     wiring.seed_zorder_descript_base(None);
 

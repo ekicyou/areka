@@ -149,7 +149,7 @@ fn resident(text: &str, top: f32) -> Resident {
     let w = glyphs.len() as f32 * 10.0;
     Resident {
         content: ResidentContent::GlyphRun(GlyphRunContent {
-            glyphs,
+            glyphs: glyphs.into(),
             size: (w, LINE_PX as f32),
         }),
         transform: RegionTransform::translation(0.0, top),

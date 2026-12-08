@@ -312,7 +312,7 @@ fn a_failed_collection_skips_the_frame_and_the_next_frame_retries() {
     );
     let (mut canvas, window) = build(&glyph_items("あい"), &region, mode, 12.0);
     if let crate::canvas::ResidentContent::GlyphRun(run) = &mut canvas.residents[0].content {
-        for glyph in &mut run.glyphs {
+        for glyph in std::sync::Arc::make_mut(&mut run.glyphs) {
             glyph.style = under;
         }
     }
@@ -382,7 +382,7 @@ fn a_failed_restore_forgets_the_line_and_the_next_frame_rebuilds_it() {
     );
     let (mut canvas, window) = build(&glyph_items("あい"), &region, mode, 12.0);
     if let crate::canvas::ResidentContent::GlyphRun(run) = &mut canvas.residents[0].content {
-        for glyph in &mut run.glyphs {
+        for glyph in std::sync::Arc::make_mut(&mut run.glyphs) {
             glyph.style = under;
         }
     }

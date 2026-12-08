@@ -204,7 +204,7 @@ fn periodic_stops_on_leaving_and_restarts_from_the_return_time() {
         rt.on_tick(at_ms(1100), &mut states).is_empty(),
         "離れた面の境目（1030）では鳴らない"
     );
-    assert!(rt.playback.is_empty());
+    assert!(rt.playback.values().all(|plays| plays.is_empty()));
 
     switch(&mut rt, &mut states, SurfaceTarget::Show(0), at_ms(1200)).expect("0 へ");
     rt.on_tick(at_ms(2100), &mut states);

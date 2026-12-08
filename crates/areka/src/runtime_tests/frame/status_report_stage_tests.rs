@@ -81,7 +81,7 @@ fn phase_sends_the_stage_even_while_the_runtime_is_busy() {
 
     let mut world = world_with_seriko();
     world.insert_resource(wintf::ecs::FrameTime(dola::time::testing::at_ms(1_000)));
-    let mut wiring = headless_wiring_with(std::sync::mpsc::channel().1, zero_clock());
+    let mut wiring = headless_wiring_with(areka_actor::retained_channel().1, zero_clock());
     wiring
         .balloon_models
         .insert(0, areka_parsers::balloon::parse_str("", None));

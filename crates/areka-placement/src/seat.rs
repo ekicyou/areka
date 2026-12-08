@@ -185,11 +185,58 @@ pub fn take_from_seat_map<T: 'static>(world: &mut World, seat: GhostSeatId) -> O
 }
 
 /// 席の表に値の在る席（識別子の順＝起きた順）。
-pub fn seats_in_map<T: 'static>(world: &World) -> Vec<GhostSeatId> {
-    world
-        .get_non_send::<GhostSeatMap<T>>()
-        .map(|map| map.iter().map(|(seat, _)| seat).collect())
-        .unwrap_or_default()
+pub fn seats_in_map<T: 'static>(world: &World) -> SeatIds {
+    let mut ids = SeatIds::default();
+    if let Some(map) = world.get_non_send::<GhostSeatMap<T>>() {
+        let mut seats = map.iter().map(|(seat, _)| seat);
+        for seat in seats.by_ref().take(SEAT_IDS_INLINE) {
+            ids.head[ids.len] = seat;
+            ids.len += 1;
+        }
+        let rest: Vec<GhostSeatId> = seats.collect();
+        ids.rest = rest.into_iter();
+    }
+    ids
+}
+
+const SEAT_IDS_INLINE: usize = 8;
+
+/// 席の識別子の写し（[`seats_in_map`] の戻り）。席が 8 つまでならヒープを使わない。
+#[derive(Debug)]
+pub struct SeatIds {
+    head: [GhostSeatId; SEAT_IDS_INLINE],
+    len: usize,
+    next: usize,
+    rest: std::vec::IntoIter<GhostSeatId>,
+}
+
+impl Default for SeatIds {
+    fn default() -> Self {
+        Self {
+            head: [GhostSeatId(0); SEAT_IDS_INLINE],
+            len: 0,
+            next: 0,
+            rest: Vec::new().into_iter(),
+        }
+    }
+}
+
+impl SeatIds {
+    pub fn is_empty(&self) -> bool {
+        self.next == self.len && self.rest.len() == 0
+    }
+}
+
+impl Iterator for SeatIds {
+    type Item = GhostSeatId;
+
+    fn next(&mut self) -> Option<GhostSeatId> {
+        if self.next < self.len {
+            self.next += 1;
+            return Some(self.head[self.next - 1]);
+        }
+        self.rest.next()
+    }
 }
 
 /// 席の表から席を消す（[`GhostSeatForgetters`] へ登録する消し方）。

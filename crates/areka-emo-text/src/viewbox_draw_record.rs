@@ -49,6 +49,21 @@ pub(super) struct LineInput<'a> {
 /// 丸の絵の鍵（k・中心の物理ピクセルの端数の位相 x・y・半径・色の 4 成分。どれもビットそのもの）。
 pub(super) type DotKey = (u32, (u32, u32), u32, [u32; 4]);
 
+/// 行の記録の作業の入れ物（焼いた丸の絵と区切りの絵の列）。記録の後は空にして容量だけ残す。
+#[derive(Default)]
+pub struct RecordScratch {
+    dots: Vec<(D2D_RECT_F, ID2D1Bitmap1)>,
+    tiles: Vec<(PxRect, ID2D1Bitmap1)>,
+}
+
+impl RecordScratch {
+    /// 入れ物の容量まで 0 か。
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.dots.capacity() == 0 && self.tiles.capacity() == 0
+    }
+}
+
 impl ViewboxExecutor {
     /// 送りの位置を決め、区画と交わる行を集め、鍵の変わった行だけ記録して送りの節と行の節へ同期する。
     ///
@@ -60,6 +75,7 @@ impl ViewboxExecutor {
         input: &LineInput,
         lines: &mut LineNodes,
         world: &mut World,
+        scratch: &mut RecordScratch,
     ) -> Result<bool, TextLayerError> {
         let same_input = self
             .line_input
@@ -138,7 +154,7 @@ impl ViewboxExecutor {
                     .find(|spec| spec.index == index)
                     .map(|spec| spec.range)
                     .ok_or_else(|| none_err("sync_lines: 記録する行の範囲"))?;
-                self.record_line(&draw, range, k)
+                self.record_line_in(&draw, range, k, scratch)
             },
         )?;
         self.planner.commit_position(target);
@@ -160,14 +176,43 @@ impl ViewboxExecutor {
     ///
     /// 命令の列は、記録に使ったこの実行部の DC より先に捨てる（WARP では色つきの字を記録した列を
     /// DC の後に再生・解放すると d2d1.dll が落ちる）。
+    #[cfg(test)]
     pub(super) fn record_line(
         &mut self,
         draw: &LineDraw,
         range: PxRect,
         k: f32,
     ) -> Result<RecordedLine, TextLayerError> {
+        self.record_line_in(draw, range, k, &mut RecordScratch::default())
+    }
+
+    /// [`Self::record_line`] の本体。焼いた絵の列は `scratch` の入れ物に積み、返す前に空にする。
+    fn record_line_in(
+        &mut self,
+        draw: &LineDraw,
+        range: PxRect,
+        k: f32,
+        scratch: &mut RecordScratch,
+    ) -> Result<RecordedLine, TextLayerError> {
+        let mut dots = std::mem::take(&mut scratch.dots);
+        let mut tiles = std::mem::take(&mut scratch.tiles);
+        let recorded = self.record_line_with(draw, range, k, &mut dots, &mut tiles);
+        dots.clear();
+        tiles.clear();
+        scratch.dots = dots;
+        scratch.tiles = tiles;
+        recorded
+    }
+
+    fn record_line_with(
+        &mut self,
+        draw: &LineDraw,
+        range: PxRect,
+        k: f32,
+        dots: &mut Vec<(D2D_RECT_F, ID2D1Bitmap1)>,
+        tiles: &mut Vec<(PxRect, ID2D1Bitmap1)>,
+    ) -> Result<RecordedLine, TextLayerError> {
         prepare_dc(&self.dc, self.compose);
-        let mut dots = Vec::new();
         for marker in &draw.markers {
             if let MarkerPaint::Dot(ellipse, fill) = marker {
                 dots.push(self.dot_bitmap(ellipse, fill, k)?);
@@ -181,9 +226,8 @@ impl ViewboxExecutor {
 
         // SAFETY: 生きている DC の値を読むだけ。
         let max = unsafe { self.dc.GetMaximumBitmapSize() };
-        let mut tiles = Vec::new();
         for tile in row_tiles(range, max) {
-            tiles.push((tile, self.bake_tile(draw, &dots, tile, k)?));
+            tiles.push((tile, self.bake_tile(draw, dots, tile, k)?));
         }
 
         // SAFETY: 生きている DC から命令の列を作るだけ。
@@ -195,7 +239,7 @@ impl ViewboxExecutor {
             self.dc.BeginDraw();
         }
         self.dc.set_transform(&Matrix3x2::identity());
-        for (tile, bitmap) in &tiles {
+        for (tile, bitmap) in tiles.iter() {
             self.dc.draw_bitmap(
                 bitmap,
                 Some(&D2D_RECT_F {

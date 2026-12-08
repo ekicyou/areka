@@ -1,5 +1,4 @@
 use areka_placement::seat::SeatMapForTest as _;
-use std::sync::mpsc;
 use wintf::ecs::Point;
 
 use crate::move_cue::MoveDirective;
@@ -22,7 +21,7 @@ use super::*;
 /// FIFO 到着順）、(c) 2 度目の drain は 0 件（空チャネル・二重適用なし）を決定論的に反証する。
 #[test]
 fn run_drain_phase_gates_on_attach_then_drains_all_in_fifo_order() {
-    let (tx, rx) = mpsc::channel::<PresentCommand>();
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     let mut wiring = headless_wiring_with(rx, zero_clock());
     // GhostWindows/GPU を持たない素の World（drain は presenter.apply のみ・GPU 不要）。
     let mut world = World::new();
@@ -81,7 +80,7 @@ fn run_drain_phase_gates_on_attach_then_drains_all_in_fifo_order() {
 /// `FrameTime` 資源なしで skip することを、panic なし＋ runtime 再借用可で担保する。
 #[test]
 fn run_text_phase_override_reaches_present_frame_without_panic() {
-    let (_tx, rx) = mpsc::channel::<PresentCommand>();
+    let (_tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     let mut wiring = headless_wiring_with(rx, zero_clock());
     // FrameTime 資源を持たない素の World（override 経路と skip 経路の双方を踏む）。
     let mut world = World::new();
@@ -110,7 +109,7 @@ fn run_text_phase_override_reaches_present_frame_without_panic() {
 /// 戻す配線（remove→insert）が働くことを、実行後に NonSend resource が再取得できることで反証する。
 #[test]
 fn frame_system_removes_runs_and_reinserts_wiring() {
-    let (_tx, rx) = mpsc::channel::<PresentCommand>();
+    let (_tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     let wiring = headless_wiring_with(rx, zero_clock());
     let mut world = World::new();
     world.put_first_seat_map(wiring);

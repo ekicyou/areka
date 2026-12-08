@@ -150,7 +150,8 @@ fn changing_the_image_while_a_box_is_shown_restamps_the_box() {
     );
 
     // 目印: 登録し直せば押し直されて消える値を置く。
-    f.rt.layout_input.get_mut(&key).unwrap().font.inline_marker = InlineMarkerLook::Dot;
+    Arc::make_mut(&mut f.rt.layout_input.get_mut(&key).unwrap().font).inline_marker =
+        InlineMarkerLook::Dot;
     f.rt.set_inline_marker(ActorKey::from("0"), Some(Arc::clone(&other)));
     f.sync(Some(1.0));
     assert_eq!(

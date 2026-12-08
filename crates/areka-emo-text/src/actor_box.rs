@@ -282,7 +282,7 @@ impl TextLayerRuntime {
     /// 自体が「絵と合っている」ことを表す。台本の `\s` の受け取り（行き先だけが替わる）と
     /// `\b[名前]`では外さない。`\c`・台詞の頭は文字が無くなるので外れ、絵の切替・
     /// 非表示は次の同期が登録を外す（`unregister_box`）ので外れる。
-    fn box_still_shown(&self, key: &PlaceKey) -> bool {
+    pub(super) fn box_still_shown(&self, key: &PlaceKey) -> bool {
         self.box_sites.contains_key(key)
             && !self.hidden_boxes.contains(&key.actor)
             && self
@@ -317,18 +317,26 @@ impl TextLayerRuntime {
         world: &mut World,
         shell_views: &[(ActorKey, Option<(TextSlotView, u32)>)],
     ) {
-        let shells: Vec<(ActorKey, Option<(TextSlotBinding, u32)>)> = shell_views
-            .iter()
-            .map(|(actor, shown)| {
-                (
-                    actor.clone(),
-                    shown
-                        .as_ref()
-                        .map(|(view, surface)| (TextSlotBinding::from_view(view), *surface)),
-                )
-            })
-            .collect();
+        let no_box_text = !self
+            .state
+            .places()
+            .any(|(key, state)| key.place != TextPlace::Balloon && !state.items().is_empty());
+        if self.box_sites.is_empty() && no_box_text {
+            self.inline_marker_changed.clear();
+            return;
+        }
+        let mut shells = std::mem::take(&mut self.box_shells);
+        shells.clear();
+        shells.extend(shell_views.iter().map(|(actor, shown)| {
+            (
+                actor.clone(),
+                shown
+                    .as_ref()
+                    .map(|(view, surface)| (TextSlotBinding::from_view(view), *surface)),
+            )
+        }));
         self.sync_box_bindings(world, &shells);
+        self.box_shells = shells;
     }
 
     /// [`sync_boxes`](Self::sync_boxes) の内側（view を binding に読み替えた後）。`TextSlotView` は
@@ -338,23 +346,23 @@ impl TextLayerRuntime {
         world: &mut World,
         shells: &[(ActorKey, Option<(TextSlotBinding, u32)>)],
     ) {
-        let desired: BTreeMap<PlaceKey, DesiredBox> = self
-            .state
-            .places()
-            .filter(|(key, state)| key.place != TextPlace::Balloon && !state.items().is_empty())
-            .filter_map(|(key, _)| Some((key.clone(), self.desired_box(key, shells)?)))
-            .collect();
         let stale: Vec<PlaceKey> = self
             .box_sites
             .keys()
             .filter(|key| {
                 // 印の絵が変わった actor の箱も登録し直して押し直す。
                 self.inline_marker_changed.contains(&key.actor)
-                    || desired.get(*key).is_none_or(|want| {
-                        self.routing.get(*key) != Some(&want.binding)
-                            || self.box_sites.get(*key) != Some(&want.site)
-                            || self.box_shell_size.get(*key) != Some(&want.surface_size)
-                    })
+                    || !self
+                        .state
+                        .place_state(key)
+                        .is_some_and(|s| !s.items().is_empty())
+                    || self.desired_view(key, shells).is_none_or(
+                        |(binding, site, _, surface_size)| {
+                            self.routing.get(*key) != Some(&binding)
+                                || self.box_sites.get(*key) != Some(site)
+                                || self.box_shell_size.get(*key) != Some(&surface_size)
+                        },
+                    )
             })
             .cloned()
             .collect();
@@ -362,20 +370,42 @@ impl TextLayerRuntime {
         for key in &stale {
             self.unregister_box(world, key);
         }
-        for (key, want) in desired {
-            if !self.box_sites.contains_key(&key) {
-                self.register_box(key, want);
-            }
+        let fresh: Vec<(PlaceKey, DesiredBox)> = self
+            .state
+            .places()
+            .filter(|(key, state)| {
+                key.place != TextPlace::Balloon
+                    && !state.items().is_empty()
+                    && !self.box_sites.contains_key(*key)
+            })
+            .filter_map(|(key, _)| Some((key.clone(), self.desired_box(key, shells)?)))
+            .collect();
+        for (key, want) in fresh {
+            self.register_box(key, want);
         }
     }
 
-    /// あるべき置き場所: シェルの窓が絵を表示していて（絵の番号が渡され）、名前がその絵の箱の列に
-    /// あり、箱を隠す印が立っていないときだけ在る。
     fn desired_box(
         &self,
         key: &PlaceKey,
         shells: &[(ActorKey, Option<(TextSlotBinding, u32)>)],
     ) -> Option<DesiredBox> {
+        let (binding, site, surface, surface_size) = self.desired_view(key, shells)?;
+        Some(DesiredBox {
+            binding,
+            site: site.clone(),
+            surface,
+            surface_size,
+        })
+    }
+
+    /// あるべき置き場所（装着先・置き場所・絵の番号・絵の大きさ）: シェルの窓が絵を表示していて
+    /// （絵の番号が渡され）、名前がその絵の箱の列にあり、箱を隠す印が立っていないときだけ在る。
+    fn desired_view(
+        &self,
+        key: &PlaceKey,
+        shells: &[(ActorKey, Option<(TextSlotBinding, u32)>)],
+    ) -> Option<(TextSlotBinding, &BoxPlacement, u32, (u32, u32))> {
         let TextPlace::Box(name) = &key.place else {
             return None;
         };
@@ -390,23 +420,22 @@ impl TextLayerRuntime {
             .box_layout
             .placements(surface)
             .iter()
-            .find(|p| p.name == *name)?
-            .clone();
+            .find(|p| p.name == *name)?;
         let size = self.box_layout.def(name)?.size;
         let contract = ScaleContract::new(shell.scale, None);
         let physical = (
             contract.physical_extent(ImagePx(size.0 as f32)),
             contract.physical_extent(ImagePx(size.1 as f32)),
         );
-        Some(DesiredBox {
-            binding: TextSlotBinding {
+        Some((
+            TextSlotBinding {
                 compose: shell.compose,
                 ..TextSlotBinding::new(shell.slot, shell.window, shell.scale, physical, size)
             },
             site,
             surface,
-            surface_size: shell.image_size,
-        })
+            shell.image_size,
+        ))
     }
 
     /// 箱の場所を登録する。配置の入力は普通のバルーンと同じ式で、箱の大きさを画像の大きさとし、

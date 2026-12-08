@@ -6,6 +6,7 @@
 //! OS の「1 回にスクロールする行数」は回転を受けた時だけ読む（設定の変わり目は
 //! OS が知らせないので、受けた時に引く）。
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use areka_emo_text::place::PlaceKey;
@@ -13,6 +14,7 @@ use areka_emo_text::scroll_marker::WheelLines;
 use areka_sakura::ActorKey;
 use bevy_ecs::prelude::*;
 use wintf::ecs::Input;
+use wintf::ecs::common::{CachedQuery, with_cached_query};
 use wintf::ecs::find_owner_window;
 use wintf::ecs::pointer::{PointerState, dispatch_pointer_events};
 
@@ -41,12 +43,15 @@ pub(crate) fn balloon_wheel(world: &mut World) {
 /// （テストは数えて差し替える）。
 pub(super) fn balloon_wheel_with(world: &mut World, mut read_lines: impl FnMut() -> WheelLines) {
     // 持ち主（1 窓に高々 1 つ）の縦の回転をバルーン窓のスコープへ写す。横は読まない。
-    let owners: Vec<(Entity, i16)> = world
-        .query::<(Entity, &PointerState)>()
-        .iter(world)
-        .filter(|(_, s)| s.wheel.vertical != 0)
-        .map(|(e, s)| (e, s.wheel.vertical))
-        .collect();
+    thread_local! {
+        static OWNERS: CachedQuery<(Entity, &'static PointerState)> = const { Cell::new(None) };
+    }
+    let owners: Vec<(Entity, i16)> = with_cached_query(&OWNERS, world, |q, world| {
+        q.iter(world)
+            .filter(|(_, s)| s.wheel.vertical != 0)
+            .map(|(e, s)| (e, s.wheel.vertical))
+            .collect()
+    });
     let rotations: Vec<(Entity, usize, i32)> = owners
         .into_iter()
         .filter_map(|(owner, vertical)| {

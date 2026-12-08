@@ -15,7 +15,7 @@
 //! - タイムラインの乱数 [`seeded_rng`]／[`LoopRng`]: 1/N 抽選に使う決定論の純粋 PRNG
 //!   （現在コマの判定と抽選そのものは crate 内）。
 //! - ループ統括層 [`SerikoLoopConfig`]／`LoopRuntime`（crate 内）: 二層時間（毎秒抽選×サブ秒進行）の
-//!   統括・per-(scope, slot) 再生状態・`on_tick`（引き金と働きのコマを今の時刻まで当てる→抽選→進行→PatternState 差分）・`on_surface_changed`。
+//!   統括・per-(scope, slot) 再生状態・`tick_into`（引き金と働きのコマを今の時刻まで当てる→抽選→進行→PatternState 差分）・`on_surface_changed`。
 //! - bind 解決層 [`BindResolver`]／[`BindNamespace`]／[`scope_namespace`]: `(カテゴリ, パーツ)`
 //!   → 着せ替え ID の名前解決と scope→名前空間写像を担う純関数群（descript の読み `BindGroupDefaults`
 //!   から組む）。
@@ -29,6 +29,8 @@ mod calls;
 mod cost_diag;
 mod looper;
 mod output;
+// コマの状態を内容で引く表。
+mod pattern_intern;
 // 後から見えた部品の起点と時計の控え。
 mod origin;
 // 部品の時計。持ち主は looper。
@@ -52,6 +54,10 @@ mod talk;
 mod timeline;
 // 引き金の判定。使うのは一番上と部品の配線。
 mod trigger;
+
+#[cfg(test)]
+#[global_allocator]
+static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();
 
 // 検体を窓口から取得しプロセス寿命で保持する共有の受け口。
 #[cfg(test)]

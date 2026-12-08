@@ -717,3 +717,130 @@ fn disconnected_lifecycle_channel_is_logged_once() {
         "切断の記録は 2 フレームで 1 件のはず: {errors:?}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// ⑺ フレームをまたいだ観測
+// ---------------------------------------------------------------------------
+
+/// 同じ scope の表のまま続くフレームでも、観測は毎フレームのポインタ滞在・ドラッグ・文字の数を映す。
+#[test]
+fn observations_follow_hover_drag_and_glyphs_across_frames_with_the_same_scopes() {
+    let harness = Harness::new().with_balloon_scope(0).with_balloon_scope(1);
+    reveal_text(&harness, 0, "あいう");
+    let mut world = world_at(at_ms(0));
+    world.put_first_seat_map(BalloonHover::default());
+    let mut presenter = EmoPresenter::new();
+    let mut windows = Vec::new();
+    for scope in [0, 1] {
+        windows.push(attach_headless(&mut presenter, &mut world, scope));
+    }
+    world.entity_mut(windows[0]).insert((
+        BalloonWindowMarker { scope: 0 },
+        GhostWindowMarker {
+            seat: GhostSeatId::FIRST,
+        },
+    ));
+    let runtime = Rc::clone(harness.wiring.runtime());
+    let mut state = BalloonVisibilityState::default();
+    let mut observe = |world: &mut World, now_ms: i64| {
+        let o = collect_observations(
+            &presenter,
+            &runtime,
+            world,
+            GhostSeatId::FIRST,
+            &[0, 1],
+            Some(at_ms(now_ms)),
+            Vec::new(),
+            &mut state,
+        );
+        (
+            o.scopes[&0].hover,
+            o.scopes[&1].hover,
+            o.dragging,
+            o.scopes[&0].visible_glyphs.map(|g| g.count),
+        )
+    };
+
+    assert_eq!(
+        observe(&mut world, 0),
+        (Some(false), Some(false), false, Some(1))
+    );
+
+    world
+        .first_seat_map_mut::<BalloonHover>()
+        .expect("挿入済み")
+        .set_balloon_hover(1);
+    assert_eq!(
+        observe(&mut world, 300),
+        (Some(false), Some(true), false, Some(2))
+    );
+
+    world.entity_mut(windows[0]).insert(WindowDragging);
+    assert_eq!(
+        observe(&mut world, 600),
+        (Some(false), Some(true), true, Some(3))
+    );
+
+    world
+        .first_seat_map_mut::<BalloonHover>()
+        .expect("挿入済み")
+        .clear_balloon_hover(1);
+    world.entity_mut(windows[0]).remove::<WindowDragging>();
+    assert_eq!(
+        observe(&mut world, 900),
+        (Some(false), Some(false), false, Some(3))
+    );
+}
+
+/// scope の列は表の鍵の集まりが変わった時だけ組み直し、変わらなければ同じ入れ物のまま。
+#[test]
+fn scope_list_is_rebuilt_only_when_the_attached_keys_change() {
+    let mut scopes = Vec::new();
+    refresh_scopes(&mut scopes, [3, 1].into_iter());
+    assert_eq!(scopes, vec![1, 3]);
+    let kept = scopes.as_ptr();
+    refresh_scopes(&mut scopes, [1, 3].into_iter());
+    assert_eq!(
+        (scopes.as_slice(), scopes.as_ptr()),
+        ([1, 3].as_slice(), kept)
+    );
+    refresh_scopes(&mut scopes, [3, 2].into_iter());
+    assert_eq!(scopes, vec![2, 3]);
+    refresh_scopes(&mut scopes, [3].into_iter());
+    assert_eq!(scopes, vec![3]);
+}
+
+/// 相を回している途中で装着済みバルーンの表が変わったら、次のフレームから新しい表で観測する。
+#[test]
+fn a_scope_added_between_frames_is_observed_from_the_next_frame() {
+    let mut harness = Harness::new().with_balloon_scope(0);
+    let mut world = world_at(at_ms(0));
+    world.put_first_seat_map(BalloonHover::default());
+    attach_headless(&mut harness.wiring.presenter, &mut world, 0);
+
+    let (_, before) = capture(|| {
+        harness.frame(&mut world);
+        harness.frame(&mut world);
+        calibrate();
+    });
+    let errors = |events: &[CapturedEvent]| -> Vec<String> {
+        visibility_lines(events)
+            .into_iter()
+            .filter(|e| e.level == Level::ERROR)
+            .map(|e| e.expect_field("scope").to_string())
+            .collect()
+    };
+    assert!(errors(&before).is_empty(), "{before:?}");
+    assert_eq!(
+        visibility_lines(&before).len(),
+        1,
+        "較正の 1 件: {before:?}"
+    );
+
+    harness.wiring.balloon_models.insert(
+        UNATTACHED_SCOPE,
+        areka_parsers::balloon::parse_str("", None),
+    );
+    let (_, after) = capture(|| harness.frame(&mut world));
+    assert_eq!(errors(&after), vec![UNATTACHED_SCOPE.to_string()]);
+}

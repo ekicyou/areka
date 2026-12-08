@@ -19,18 +19,29 @@ pub fn resolve_inherited_brushes(
     query: Query<(Entity, Option<&Brushes>), With<BrushInherit>>,
     parent_query: Query<&ChildOf>,
     all_brushes: Query<&Brushes>,
+    mut pending: Local<Vec<(usize, Entity)>>,
+    mut resolved_this_run: Local<HashMap<Entity, Brushes>>,
 ) {
+    if query.is_empty() {
+        return;
+    }
     let parent_of = |e: Entity| parent_query.get(e).ok().map(|c| c.parent());
 
-    let mut pending: Vec<(usize, Entity, Option<&Brushes>)> = query
-        .iter()
-        .map(|(entity, brushes)| (ancestors(entity, parent_of).count(), entity, brushes))
-        .collect();
-    pending.sort_by_key(|(depth, _, _)| *depth);
+    pending.clear();
+    pending.extend(
+        query
+            .iter()
+            .map(|(entity, _)| (ancestors(entity, parent_of).count(), entity)),
+    );
+    pending.sort_by_key(|(depth, _)| *depth);
 
-    let mut resolved_this_run: HashMap<Entity, Brushes> = HashMap::new();
-    for (_, entity, brushes_opt) in pending {
-        let own = brushes_opt.cloned().unwrap_or_default();
+    resolved_this_run.clear();
+    for &(_, entity) in pending.iter() {
+        let own = query
+            .get(entity)
+            .ok()
+            .and_then(|(_, b)| b.cloned())
+            .unwrap_or_default();
         let lookup = |e: Entity| {
             resolved_this_run
                 .get(&e)

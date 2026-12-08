@@ -1,6 +1,6 @@
 //! 再生駆動層（drive）— per-talk transient アクターの起動・自己投函・cue 再生ランタイム glue。
 //!
-//! [`spawn_talk`] は talk ごとに名前付きスレッド（`sakura-talk-{talk_id}`）を起動し、
+//! [`spawn_talk`] は talk ごとに名前付きのアクター（`sakura-talk-{talk_id}`）を起こし、
 //! spawn 直後に [`SakuraMsg::Start`] を自身の inbox へ**自己投函**する。以降の `Tick`/`Close`
 //! 投函端と join ハンドルを [`TalkHandle`] として呼び出し元へ返す。
 //!
@@ -25,11 +25,19 @@
 //!
 //! body は [`TalkPhase`] の所有権スロットを保持し、全終端経路は「phase を [`TalkPhase::Idle`]
 //! へ差し替え → `done.send(D::from(TalkDone))` → 直後に `Break`」で実装する（終端後は phase が
-//! Idle かつスレッドが `Break` で消えるため二度目の TalkDone は構造的に不能）。
+//! Idle かつ body が `Break` で終わるため二度目の TalkDone は構造的に不能）。
+//!
+//! # talk のスレッド
+//!
+//! talk の body は、終わっても残るスレッド（[`areka_actor::ActorCarriers`]）の上で回す。
+//! talk ごとに OS のスレッドを起こすと、Windows がプロセスに載っている DLL のスレッドごとの領域
+//! （GPU のドライバの DLL で数十 KB）を talk のたびにヒープから取って返し、待機のヒープの
+//! 高水位を押し上げるため。
 
 use std::cell::RefCell;
 use std::ops::{ControlFlow, Range};
 use std::rc::Rc;
+use std::sync::LazyLock;
 use std::sync::mpsc::Sender;
 
 use crate::compile::{compile, compile_strict};
@@ -39,13 +47,13 @@ use crate::contract::{
 };
 use crate::strict::StrictHooks;
 use crate::strict_tap::{StrictLedger, StrictTap};
-use areka_actor::{run_inbox, spawn_actor};
+use areka_actor::{ActorCarriers, run_inbox, spawn_actor_reused};
 use dola::cue::{BarrierKind, CuePlayer, CuePlayerState, CueSink};
 
 /// per-talk transient を起動し、`Tick`/`Close` の投函端と join ハンドルを返す。
 ///
-/// [`spawn_actor`]`("sakura-talk-{talk_id}", body)` で talk ごとに名前付きスレッドを
-/// 起動し、spawn 直後に [`SakuraMsg::Start`]`(start)` を返された `Sender` へ
+/// talk ごとに名前 `sakura-talk-{talk_id}` のアクターを `carriers` のスレッドの上で起こし
+/// （[`spawn_actor_reused`]）、spawn 直後に [`SakuraMsg::Start`]`(start)` を返された `Sender` へ
 /// **自己投函**する（投函経路は inbox 一貫・単一 inbox の全順序で `Start` 先行を保証）。
 /// 呼び出し元へは [`TalkHandle`]`{inbox, actor}` を返し、以降 kanade/テストは inbox へ
 /// `Tick`/`Close` のみ送る。
@@ -76,9 +84,10 @@ use dola::cue::{BarrierKind, CuePlayer, CuePlayerState, CueSink};
 /// # Postconditions
 ///
 /// 終端・中断のいずれでも `TalkDone`（`D` へ変換して）を高々 1 回 `done` へ送り
-/// body 復帰（スレッド終了）。受信端が既に drop 済みなら送信は `Err` になるが、
+/// body 復帰（スレッドは次の talk を待つ）。受信端が既に drop 済みなら送信は `Err` になるが、
 /// `error!` を記録して黙殺せず talk を終える（受信端不在は致命ではない）。
-pub fn spawn_talk<D>(
+pub fn spawn_talk_on<D>(
+    carriers: &ActorCarriers,
     start: StartTalk,
     done: Sender<D>,
     sinks: Vec<Box<dyn CueSink + Send>>,
@@ -91,7 +100,7 @@ where
     let talk_id = start.talk_id;
     let name = format!("sakura-talk-{}", talk_id.0);
 
-    let (inbox, actor) = spawn_actor::<SakuraMsg, _>(&name, move |rx| {
+    let (inbox, actor) = spawn_actor_reused::<SakuraMsg, _>(carriers, &name, move |rx| {
         // 演者 sink（Send 境界付き＝thread へ move 可）を register 順のまま保持する。
         // 初回 Tick で刻印済み台本の CuePlayer へ broadcast 登録する。
         let mut handle = talk_handler(sinks, system_vars, done, strict);
@@ -105,6 +114,21 @@ where
     }
 
     TalkHandle { inbox, actor }
+}
+
+/// プロセスで 1 つの talk のスレッドの持ち主の上で [`spawn_talk_on`] を呼ぶ。
+pub fn spawn_talk<D>(
+    start: StartTalk,
+    done: Sender<D>,
+    sinks: Vec<Box<dyn CueSink + Send>>,
+    system_vars: SystemVarSnapshot,
+    strict: Option<StrictHooks>,
+) -> TalkHandle
+where
+    D: From<TalkDone> + From<ChoiceWaiting> + Send + 'static,
+{
+    static CARRIERS: LazyLock<ActorCarriers> = LazyLock::new(ActorCarriers::new);
+    spawn_talk_on(&CARRIERS, start, done, sinks, system_vars, strict)
 }
 
 /// [`spawn_talk`] の talk スレッドが inbox の 1 通ずつを捌く口（同じ駆動）を、呼んだスレッドの上に作る。
@@ -449,7 +473,7 @@ where
     /// `Driving` なら [`CuePlayer`] を落として残 entry を捨ててから（未発火 cue は sink へ届かない）、
     /// `Armed`（初回 Tick 前）なら直接、`TalkDone{Interrupted}` を送出し
     /// `Break` する。phase は取り出しで Idle へ差し替わるため二度目の ACK は不能（通算高々 1 回）。
-    /// `Idle`（`Start` 前の防御枝・自然終端後は既にスレッド消滅で Close 未達）は
+    /// `Idle`（`Start` 前の防御枝・自然終端後は既に body が終わっていて Close 未達）は
     /// 二度目の TalkDone を送らずログのみ。
     ///
     /// いずれの場面でも、止めた時点の状態が持ち回っている終わり方（[`TalkEndReason::Quit`]＝

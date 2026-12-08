@@ -1,7 +1,6 @@
 //! drain フェーズ＋resnap（[`run_drain_phase`]・[`resnap_shell_targets`] ほか）。
 
-use std::sync::mpsc::Receiver;
-
+use areka_actor::RetainedReceiver;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use tracing::{debug, info, trace, warn};
@@ -67,25 +66,89 @@ pub fn run_drain_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mu
     if !wiring.attached {
         return;
     }
-    let mut cmds = Vec::new();
-    drain_present_commands(&wiring.rx, |cmd| cmds.push(cmd));
+    let mut buffers = std::mem::take(&mut wiring.present_drain);
+    let took_talk = buffers.collect(&wiring.rx);
     // 集めた指令の名指しは先に送られているので、ここで取り出せば捌く時点で作成待ちが分かっている。
     super::scope_add::sync_named_scopes(wiring, seat, world);
     // このフレームで ShowSurface を適用した target を控え、適用の後に今の定義の書き手へ渡す
     // （drain → 書き手 → 文字層スケール相 → 文字の相）。
-    let mut shown: Vec<TargetId> = Vec::new();
-    for cmd in cmds {
+    for cmd in buffers.cmds.drain(..) {
         let Some(cmd) = wiring.scope_adds.route(world, seat, cmd) else {
             continue;
         };
         if let PresentCommand::ShowSurface { target, .. } = &cmd
-            && !shown.contains(target)
+            && !buffers.shown.contains(target)
         {
-            shown.push(*target);
+            buffers.shown.push(*target);
         }
         wiring.presenter.apply(world, cmd);
     }
-    super::balloon_face::after_drain(wiring, seat, world, &shown);
+    super::balloon_face::after_drain(wiring, seat, world, &buffers.shown);
+    buffers.shown.clear();
+    buffers.settle_capacity(&wiring.rx, took_talk);
+    wiring.present_drain = buffers;
+}
+
+/// [`run_drain_phase`] がフレームをまたいで使い回す入れ物（フレームの終わりには空）。
+#[derive(Default)]
+pub(super) struct PresentDrainBuffers {
+    fold: DrainFold,
+    cmds: Vec<PresentCommand>,
+    shown: Vec<TargetId>,
+    /// 待機の大きさ（トークの列から何も取らなかったフレームで見た容量の最大・順は [`Self::capacities`]）。
+    idle: [usize; 5],
+}
+
+impl PresentDrainBuffers {
+    fn capacities(&self) -> [usize; 5] {
+        [
+            self.fold.received.capacity(),
+            self.fold.kept.capacity(),
+            self.fold.shown_later.capacity(),
+            self.cmds.capacity(),
+            self.shown.capacity(),
+        ]
+    }
+
+    /// 受け口から取り出して畳み、当てる指令を `cmds` へ集める。受け口のトークの列
+    /// （`PresentBridge::send_talk` が積む）から 1 つでも取ったら真を返す。
+    fn collect(&mut self, rx: &RetainedReceiver<PresentCommand>) -> bool {
+        let before = rx.burst_taken();
+        drain_present_commands(rx, &mut self.fold, |cmd| self.cmds.push(cmd));
+        rx.burst_taken() != before
+    }
+
+    /// フレームの終わり（`cmds` と `shown` は空）に呼ぶ。
+    ///
+    /// トークの列から取ったフレーム（`took_talk`）なら、受け口のトークの列の容量を返し（山が残って
+    /// いれば取り終えたフレームで返る）、作業の入れ物を待機の大きさへ戻す。戻す時の確保はトークの間の
+    /// 一時の確保。取らなかったフレームの指令は定常の列の物だけなので、その容量を待機の大きさに数える。
+    fn settle_capacity(&mut self, rx: &RetainedReceiver<PresentCommand>, took_talk: bool) {
+        if !took_talk {
+            let now = self.capacities();
+            for (idle, now) in self.idle.iter_mut().zip(now) {
+                *idle = (*idle).max(now);
+            }
+            return;
+        }
+        rx.release_burst();
+        let [received, kept, shown_later, cmds, shown] = self.idle;
+        self.fold.received.shrink_to(received);
+        self.fold.kept.shrink_to(kept);
+        // 畳みは次の取り出しの頭で空にするので、中身は捨ててよい。
+        self.fold.shown_later.clear();
+        self.fold.shown_later.shrink_to(shown_later);
+        self.cmds.shrink_to(cmds);
+        self.shown.shrink_to(shown);
+    }
+}
+
+/// [`drain_present_commands`] がフレームをまたいで使い回す入れ物（戻る時には空）。
+#[derive(Default)]
+pub(super) struct DrainFold {
+    received: Vec<PresentCommand>,
+    kept: Vec<PresentCommand>,
+    shown_later: Vec<TargetId>,
 }
 
 /// 1 フレームの drain が受信端から取り出す指令の上限（送り手が受け手より速いときもフレームを終わらせる）。
@@ -95,7 +158,7 @@ pub(super) const MAX_DRAIN_PER_FRAME: usize = 1024;
 
 /// [`run_drain_phase`] の本体（適用を閉包で受ける形・GPU 無しの檻へ入れるためのシーム）。
 ///
-/// 1. 届いている指令を**適用より先に**上限 [`MAX_DRAIN_PER_FRAME`] まで集める。`try_iter` を回しながら
+/// 1. 届いている指令を**適用より先に**上限 [`MAX_DRAIN_PER_FRAME`] まで集める。取り出しながら
 ///    適用すると、送り手（seriko）が送り続けるあいだ尽きず、適用 1 回が送りの間隔より重いと
 ///    フレームが終わらない（過去に実機で固まった）。上限を超えた分は捨てずにチャネルに残り、
 ///    次のフレームが到着順に取り出す（当たったら `warn!`）。
@@ -103,11 +166,17 @@ pub(super) const MAX_DRAIN_PER_FRAME: usize = 1024;
 ///    あれば画面に載らないので最後の 1 件だけ適用する（今のコマを出す）。`ShowSurface` 以外の指令は
 ///    区切りで、それをまたいで畳まない。`reply` 付きの指令は畳まない。
 pub(super) fn drain_present_commands(
-    rx: &Receiver<PresentCommand>,
+    rx: &RetainedReceiver<PresentCommand>,
+    fold: &mut DrainFold,
     mut apply: impl FnMut(PresentCommand),
 ) {
-    let cmds: Vec<PresentCommand> = rx.try_iter().take(MAX_DRAIN_PER_FRAME).collect();
-    if cmds.len() == MAX_DRAIN_PER_FRAME {
+    let DrainFold {
+        received,
+        kept,
+        shown_later,
+    } = fold;
+    received.extend(std::iter::from_fn(|| rx.try_recv().ok()).take(MAX_DRAIN_PER_FRAME));
+    if received.len() == MAX_DRAIN_PER_FRAME {
         warn!(
             cap = MAX_DRAIN_PER_FRAME,
             "drain: 1 フレームに取り出す上限に達した（残りがあれば次のフレームで到着順に適用する）"
@@ -115,10 +184,9 @@ pub(super) fn drain_present_commands(
         TickWaker::new().wake();
     }
     // 後ろから見て、区切りまでのあいだに後の ShowSurface を持つ target を控える。
-    let mut kept = Vec::with_capacity(cmds.len());
-    let mut shown_later: Vec<TargetId> = Vec::new();
+    shown_later.clear();
     let mut superseded = 0usize;
-    for cmd in cmds.into_iter().rev() {
+    for cmd in received.drain(..).rev() {
         if let PresentCommand::ShowSurface { target, reply, .. } = &cmd {
             if shown_later.contains(target) {
                 if reply.is_none() {
@@ -139,7 +207,7 @@ pub(super) fn drain_present_commands(
             "drain: 同じ target へ続く ShowSurface を最後の 1 件に畳んだ（途中のコマは画面に載らない）"
         );
     }
-    for cmd in kept.into_iter().rev() {
+    for cmd in kept.drain(..).rev() {
         apply(cmd);
     }
 }
@@ -221,7 +289,7 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
     let Some(windows) = seat_windows(world, seat) else {
         return;
     };
-    let landed = Landed::of(world, seat, shown);
+    let landed = Landed::reusing(world, seat, shown, wiring.landed_sizes.take());
     let resolve_base = |base: &MoveBase| base_at(world, seat, others, base);
     // 前の巡から預かった指令を先に、この巡に届いた指令を後に、順のまま判定する。
     // 当てない指令は預かりの列へ順のまま戻る（取りこぼさない）。wiring は shared 借用ゆえ列は RefCell。
@@ -291,6 +359,7 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
             .unwrap_or(ScaleRatio::ONE);
         apply_move_directive(world, seat, &directive, k);
     }
+    wiring.landed_sizes.replace(landed.into_window_sizes());
 }
 
 /// 合成寸法列を受け、shell サーフェス寸が変わった scope の char 窓のみ [`resize_window_to`] を
@@ -458,6 +527,13 @@ pub(super) fn resnap_with<S: PhysicalSizeSource + ?Sized>(
                 scope,
                 "resnap: 物理寸が 0 → skip（Req3.4・try_from(0)=Ok を明示的に弾く）"
             );
+            continue;
+        }
+        let current = ghost_windows
+            .char_window(scope)
+            .and_then(|window| world.get::<WindowPos>(window))
+            .and_then(|wp| wp.size);
+        if current == Some(SizeI::new(w, h)) {
             continue;
         }
         sizes.push((scope, SizePx { w, h }));
@@ -769,6 +845,14 @@ fn collect_chain_states<S: PhysicalSizeSource + ?Sized>(
 #[cfg(test)]
 #[path = "drain_resnap_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "drain_resnap_alloc_tests.rs"]
+mod alloc_tests;
+
+#[cfg(test)]
+#[path = "drain_resnap_capacity_tests.rs"]
+mod capacity_tests;
 
 #[path = "drain_resnap_defer.rs"]
 mod defer;

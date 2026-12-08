@@ -1,5 +1,3 @@
-use std::sync::mpsc;
-
 use areka_placement::seat::{
     GhostSeatIndex, GhostSeatNames, forget_seat, in_seat_map, put_in_seat_map,
 };
@@ -23,7 +21,7 @@ fn a_seat_forgotten_during_its_phases_does_not_get_its_wiring_back() {
         put_in_seat_map(
             &mut world,
             seat,
-            headless_wiring_with(mpsc::channel().1, zero_clock()),
+            headless_wiring_with(areka_actor::retained_channel().1, zero_clock()),
         );
     }
 

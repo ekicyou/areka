@@ -72,6 +72,7 @@ tracing-subscriber = { workspace = true }
 areka-shiori-client = { path = "../areka-shiori-client" }
 # ログ捕捉テストの硬化機構。テスト専用・[dependencies] へは置かない。
 log-capture-kit = { path = "../log-capture-kit" }
+alloc-count-kit = { path = "../alloc-count-kit" }
 # テスト用一時パスをプロセス間で一意に組み立てる窓口。テスト専用・[dependencies] へは置かない。
 temp-path-kit = { path = "../temp-path-kit" }
 # 検体ゴースト／バルーンを名前で引く窓口。テスト・example 専用・[dependencies] へは置かない。

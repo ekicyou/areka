@@ -53,8 +53,9 @@ impl Shifts {
         self.set(scope, slot, (0, 0));
     }
 
-    pub(super) fn take_all(&mut self) -> Vec<DisplayCommand> {
-        std::mem::take(&mut self.outbox)
+    /// まだ出していない命令を積んだ順に `out` へ出す（積み場の容量は残す）。
+    pub(super) fn drain_into(&mut self, out: &mut impl FnMut(DisplayCommand)) {
+        self.outbox.drain(..).for_each(out);
     }
 
     /// 値が変わったときだけ命令を積む（同じ値は繰り返さない）。
@@ -84,10 +85,17 @@ impl Shifts {
 }
 
 impl LoopRuntime {
-    /// まだ出していないずれの命令を積んだ順に取り出す（刻みは [`LoopRuntime::on_tick`] が `Show` の後に
-    /// 付け、合図は actor が合図 1 件の処理の後に出す）。
+    /// まだ出していないずれの命令を積んだ順に `out` へ出す（刻みは [`LoopRuntime::tick_into`] が `Show` の
+    /// 後に付け、合図は actor が合図 1 件の処理の後に出す）。
+    pub(crate) fn drain_shifts(&mut self, out: &mut impl FnMut(DisplayCommand)) {
+        self.shifts.drain_into(out);
+    }
+
+    #[cfg(test)]
     pub(crate) fn take_shifts(&mut self) -> Vec<DisplayCommand> {
-        self.shifts.take_all()
+        let mut taken = Vec::new();
+        self.drain_shifts(&mut |command| taken.push(command));
+        taken
     }
 }
 
@@ -150,9 +158,9 @@ impl CallPlays for TopPlays<'_> {
             .map(|p| (p.started_at, p.acts_through))
     }
 
-    fn set_acts_through(&mut self, animation: u32, through: TimePoint) {
-        if let Some(p) = self.plays.get_mut(&animation) {
-            p.acts_through = Some(through);
+    fn raise_acts_through(&mut self, now: TimePoint) {
+        for p in self.plays.values_mut() {
+            p.acts_through = Some(p.acts_through.map_or(now, |t| t.max(now)));
         }
     }
 
@@ -206,8 +214,8 @@ impl CallPlays for TopPlays<'_> {
         );
     }
 
-    fn playing_ids(&self) -> Vec<u32> {
-        self.plays.keys().copied().collect()
+    fn each_playing(&self, f: impl FnMut(u32)) {
+        self.plays.keys().copied().for_each(f);
     }
 }
 

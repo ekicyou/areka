@@ -21,8 +21,9 @@
 //! する側へ倒さない）、発行が失敗すれば**当該 scope だけ**を見送る（他 scope と会話を巻き込ま
 //! ない）。いずれも記録の無い経路を作らない。
 
-use std::cell::{Ref, RefCell};
+use std::cell::{Cell, Ref, RefCell};
 use std::collections::BTreeMap;
+use std::mem;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
@@ -38,6 +39,7 @@ use bevy_ecs::world::World;
 use dola::{TimePoint, TimeSpan};
 use tracing::{error, info, warn};
 use wintf::ecs::WindowDragging;
+use wintf::ecs::common::{CachedQuery, with_cached_query};
 use wintf::ecs::world::TickWaker;
 
 use crate::balloon_hover::BalloonHover;
@@ -92,8 +94,8 @@ pub fn run_balloon_visibility_phase(
 
     // 対象 scope の母集合は装着済みバルーン（文字層スケール相と同一）。`HashMap` ゆえ列挙順は
     // 不定なので、観測・発行・ログの並びを決定論にするため昇順へ固定する。
-    let mut scopes: Vec<u32> = balloon_models.keys().copied().collect();
-    scopes.sort_unstable();
+    let mut scopes = mem::take(&mut state.phase_buffers.scopes);
+    refresh_scopes(&mut scopes, balloon_models.keys().copied());
 
     // 進める相・文字の相と同じ関数でフレームの時刻を求める（override 無し＝本番）。
     let frame_now = resolve_frame_now(None, world);
@@ -144,6 +146,45 @@ pub fn run_balloon_visibility_phase(
     // 知らせは隠す発行を済ませた後に送る。
     notify_timeout(world, seat, decision.timeout_notice);
     clear_hover_residency(world, seat, &hidden);
+    state.phase_buffers.scopes = scopes;
+    state.phase_buffers.observed = observations.scopes;
+}
+
+/// フレームをまたいで使い回す入れ物（中身は使うたびに作り直し、判断はその前の中身を読まない）。
+#[derive(Debug, Default)]
+pub(super) struct PhaseBuffers {
+    /// 装着済みバルーンの scope（昇順）。
+    scopes: Vec<u32>,
+    /// scope ごとの文字層の鍵（scope を初めて観測した時に 1 度だけ作る）。
+    actors: BTreeMap<u32, ActorKey>,
+    /// `scopes` と同じ並びの箱の観測。
+    boxes: Vec<(bool, bool)>,
+    /// 箱に文字が出ている scope。
+    box_scopes: Vec<u32>,
+    /// 前フレームの観測の表（同じ scope の欄は上書きするので、表が変わらなければ確保しない）。
+    observed: BTreeMap<u32, ScopeObservation>,
+    /// 時間切れの判定が数える、窓か箱が見えている scope。
+    pub(super) visible: Vec<u32>,
+}
+
+impl PhaseBuffers {
+    pub(super) fn forget_scope(&mut self, scope: u32) {
+        self.actors.remove(&scope);
+    }
+}
+
+/// 装着済みバルーンの scope の昇順の列を、鍵の集まりが変わった時だけ組み直す。
+fn refresh_scopes(scopes: &mut Vec<u32>, attached: impl ExactSizeIterator<Item = u32> + Clone) {
+    if attached.len() == scopes.len()
+        && attached
+            .clone()
+            .all(|scope| scopes.binary_search(&scope).is_ok())
+    {
+        return;
+    }
+    scopes.clear();
+    scopes.extend(attached);
+    scopes.sort_unstable();
 }
 
 // ---------------------------------------------------------------------------
@@ -263,25 +304,42 @@ fn collect_observations(
     // 箱の観測（文字が出ているか・その上の滞在）。滞在は観測の直前に毎フレーム整える。
     // ドラッグ中の観測と記録の書き戻しは world の可変借用を要するため、ポインタ配線の共有借用
     // より先に済ませる。
-    let actors: Vec<ActorKey> = scopes
-        .iter()
-        .map(|scope| ActorKey::from(scope.to_string()))
-        .collect();
-    let boxes = observe_boxes(world, seat, runtime.as_deref(), scopes, &actors, state);
-    let box_scopes: Vec<u32> = scopes
-        .iter()
-        .zip(&boxes)
-        .filter(|(_, (showing, _))| *showing)
-        .map(|(&scope, _)| scope)
-        .collect();
+    let buffers = &mut state.phase_buffers;
+    for &scope in scopes {
+        buffers
+            .actors
+            .entry(scope)
+            .or_insert_with(|| ActorKey::from(scope.to_string()));
+    }
+    observe_boxes(
+        world,
+        seat,
+        runtime.as_deref(),
+        scopes,
+        &buffers.actors,
+        &mut state.observation_failure_logged.box_hover,
+        &mut buffers.boxes,
+    );
+    buffers.box_scopes.clear();
+    buffers.box_scopes.extend(
+        scopes
+            .iter()
+            .zip(&buffers.boxes)
+            .filter(|(_, (showing, _))| *showing)
+            .map(|(&scope, _)| scope),
+    );
     let dragging =
-        observe_dragging(world, seat) || observe_shell_dragging(world, seat, &box_scopes);
+        observe_dragging(world, seat) || observe_shell_dragging(world, seat, &buffers.box_scopes);
     let hover_wiring = observe_hover_wiring(world, seat, state);
 
-    let mut observed = BTreeMap::new();
-    for ((&scope, &(box_showing, box_hovered)), actor) in scopes.iter().zip(&boxes).zip(&actors) {
+    let mut observed = mem::take(&mut state.phase_buffers.observed);
+    observed.retain(|scope, _| scopes.contains(scope));
+    let buffers = &state.phase_buffers;
+    for (&scope, &(box_showing, box_hovered)) in scopes.iter().zip(&buffers.boxes) {
+        let actor = &buffers.actors[&scope];
         let target = balloon_target(scope);
         let Some(visible) = presenter.target_visible(target) else {
+            observed.remove(&scope);
             // 判断の真実源が引けない scope（表示層に target が無い）。第 2 の帳簿で代用せず、
             // 理由を記録して**当該 scope だけ**を見送る。同じ縮退が続く間の記録は 1 回。
             if state
@@ -395,7 +453,7 @@ fn observe_hover_wiring<'w>(
 }
 
 /// scope ごとの箱の観測 `(箱に文字が出ているか, 文字の出ている箱の上に滞在しているか)` を
-/// `scopes` と同じ並びで返す。`actors` は `scopes` と同じ並びの鍵。
+/// `scopes` と同じ並びで `boxes` へ書く。`actors` は `scopes` のすべての scope の鍵を持つ。
 ///
 /// 文字層ランタイムを借りられなかったフレームは写しが読めないので、どちらも偽とし、滞在の記録も
 /// 整えない（借用の失敗は [`borrow_runtime`] が記録済み）。この偽は「箱に文字が無い」の意味では
@@ -405,25 +463,24 @@ fn observe_boxes(
     seat: GhostSeatId,
     runtime: Option<&TextLayerRuntime>,
     scopes: &[u32],
-    actors: &[ActorKey],
-    state: &mut BalloonVisibilityState,
-) -> Vec<(bool, bool)> {
+    actors: &BTreeMap<u32, ActorKey>,
+    missing_logged: &mut bool,
+    boxes: &mut Vec<(bool, bool)>,
+) {
+    boxes.clear();
     let Some(runtime) = runtime else {
-        return vec![(false, false); scopes.len()];
+        boxes.resize(scopes.len(), (false, false));
+        return;
     };
     let mut hover = in_seat_map_mut::<ShellBoxHover>(world, seat);
-    scopes
-        .iter()
-        .zip(actors)
-        .map(|(&scope, actor)| {
-            observe_scope_boxes(
-                runtime.shown_boxes(actor),
-                hover.as_deref_mut(),
-                scope,
-                &mut state.observation_failure_logged.box_hover,
-            )
-        })
-        .collect()
+    boxes.extend(scopes.iter().map(|&scope| {
+        observe_scope_boxes(
+            runtime.shown_boxes(&actors[&scope]),
+            hover.as_deref_mut(),
+            scope,
+            missing_logged,
+        )
+    }));
 }
 
 /// 1 scope の箱の観測。滞在の記録は、居る箱の文字が消えていれば無しへ整えて書き戻してから読む
@@ -477,10 +534,15 @@ fn in_seat(owner: Option<&GhostWindowMarker>, seat: GhostSeatId) -> bool {
 /// 窓 entity そのものゆえ `BalloonWindowMarker` との連言で判定できる。借用や不在の資源を経由
 /// しないため「観測できない」状態を持たない。
 fn observe_dragging(world: &mut World, seat: GhostSeatId) -> bool {
-    world
-        .query_filtered::<Option<&GhostWindowMarker>, (With<BalloonWindowMarker>, With<WindowDragging>)>()
-        .iter(world)
-        .any(|owner| in_seat(owner, seat))
+    thread_local! {
+        static DRAGGING: CachedQuery<
+            Option<&'static GhostWindowMarker>,
+            (With<BalloonWindowMarker>, With<WindowDragging>),
+        > = const { Cell::new(None) };
+    }
+    with_cached_query(&DRAGGING, world, |q, world| {
+        q.iter(world).any(|owner| in_seat(owner, seat))
+    })
 }
 
 /// 席 `seat` の、箱に文字が出ている scope（`box_scopes`）のシェルの窓のどれかがドラッグ中か。
@@ -489,14 +551,19 @@ fn observe_dragging(world: &mut World, seat: GhostSeatId) -> bool {
 /// 標識は [`observe_dragging`] と同じ `WindowDragging` を、
 /// シェルの窓の `CharWindowMarker` との連言で読む。
 fn observe_shell_dragging(world: &mut World, seat: GhostSeatId, box_scopes: &[u32]) -> bool {
+    thread_local! {
+        static SHELL_DRAGGING: CachedQuery<
+            (&'static CharWindowMarker, Option<&'static GhostWindowMarker>),
+            With<WindowDragging>,
+        > = const { Cell::new(None) };
+    }
     !box_scopes.is_empty()
-        && world
-            .query_filtered::<(&CharWindowMarker, Option<&GhostWindowMarker>), With<WindowDragging>>()
-            .iter(world)
-            .any(|(marker, owner)| {
+        && with_cached_query(&SHELL_DRAGGING, world, |q, world| {
+            q.iter(world).any(|(marker, owner)| {
                 in_seat(owner, seat)
                     && window_scope(marker.scope).is_some_and(|s| box_scopes.contains(&s))
             })
+        })
 }
 
 // ---------------------------------------------------------------------------
@@ -836,6 +903,10 @@ pub mod test_support;
 #[cfg(test)]
 #[path = "balloon_visibility_phase_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "balloon_visibility_phase_alloc_tests.rs"]
+mod alloc_tests;
 
 // 隠れたバルーンが次の台詞の最初の文字とともに現れること。
 // 本物の文字の層と本物の観測の収集を通し、場面ごとの各フレームの行動と記録を見る決定論テスト。

@@ -67,6 +67,7 @@ pub(super) fn state_fixture() -> StateFixture {
             system_vars: test_system_vars(),
             strict: None,
             self_sender: self_tx,
+            talk_carriers: ActorCarriers::new(),
         },
         kanade_rx,
         _self_rx,

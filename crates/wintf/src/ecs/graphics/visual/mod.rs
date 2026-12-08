@@ -41,6 +41,8 @@ mod promotion_shape_tests;
 #[cfg(test)]
 mod promotion_tests;
 #[cfg(test)]
+mod systems_gate_tests;
+#[cfg(test)]
 mod systems_promotion_tests;
 #[cfg(test)]
 mod systems_tests;

@@ -71,23 +71,33 @@
 //! 本クレートの最終的な公開面は以下に限定される（これ以外の公開面を持たない）。各シンボルは
 //! 本モジュールから re-export している。
 //!
-//! - 純粋層 [`spawn`]: `spawn_actor`・`run_inbox`・`ActorHandle`・`ActorError`・
+//! - 純粋層 [`spawn`]: `spawn_actor`・`spawn_actor_retained`・`spawn_actor_reused`・`ActorCarriers`・
+//!   `run_inbox`・`ActorHandle`・`ActorError`・
 //!   `install_thread_start_hook`・`ThreadStartHook`・`ThreadStartHookAlreadyInstalled`
 //!   （スレッド開始フック＝生成点で 1 度呼ばれる呼ばれ口。何を登録するかは統合側が決める）
 //! - 純粋層 [`reply`]: `reply_channel`・`ReplySender`・`ReplyReceiver`・`ReplyError`
+//! - 純粋層 [`retained`]: `retained_channel`・`RetainedSender`・`RetainedReceiver`
+//!   （std の `mpsc` と同じ形で伸びた容量を保つ受け口・待機の毎フレームの通り道に使う）
 //! - 純粋層 [`delivery`]: `install_delivery_hook`・`delivered`・`DeliveryHook`・
 //!   `DeliveryHookAlreadyInstalled`（届けた後の呼ばれ口。返信端は送るか落ちるときに自ら呼ぶ）
 //! - UI ブリッジ層 [`ui`]: `spawn_ui`・`UiSender`・`UiSendError`
 
 pub mod delivery;
 pub mod reply;
+pub mod retained;
 pub mod spawn;
 pub mod ui;
 
 pub use delivery::{DeliveryHook, DeliveryHookAlreadyInstalled, delivered, install_delivery_hook};
 pub use reply::{ReplyError, ReplyReceiver, ReplySender, reply_channel};
+pub use retained::{RetainedReceiver, RetainedSender, retained_channel};
 pub use spawn::{
-    ActorError, ActorHandle, CarriedLog, ThreadStartHook, ThreadStartHookAlreadyInstalled,
-    install_thread_start_hook, run_inbox, spawn_actor,
+    ActorCarriers, ActorError, ActorHandle, CarriedLog, ThreadStartHook,
+    ThreadStartHookAlreadyInstalled, install_thread_start_hook, run_inbox, spawn_actor,
+    spawn_actor_retained, spawn_actor_reused,
 };
 pub use ui::{UiSendError, UiSender, spawn_ui};
+
+#[cfg(test)]
+#[global_allocator]
+static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();

@@ -158,3 +158,36 @@ fn part_animations_equal_those_shown_as_top() {
         assert_eq!(nested.animations(id), alone.animations(id), "{id}");
     }
 }
+
+/// emo2 の表は `runonce`・`periodic`・`talk`・`always` も働きのコマも持たない。待機の刻みは引き金の判定と
+/// 働きのコマの待ち行列に何も積まず、それらの列は確保しない。
+#[test]
+fn emo2_has_no_word_trigger_always_or_acting_frame() {
+    use crate::table::{FrameAct, LoopTrigger};
+
+    let path = emo2_root()
+        .join("shell")
+        .join("master")
+        .join("surfaces.txt");
+    let content = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("emo2 surfaces.txt を読めること: {}: {e}", path.display()));
+    let table = table_of(&content);
+    assert!(!table.has_triggers());
+    assert!(!table.has_always);
+    let anims = table.animations.values().flatten();
+    assert!(anims.clone().count() > 0);
+    for anim in anims {
+        assert!(
+            !matches!(anim.trigger, LoopTrigger::Always { .. }),
+            "{}",
+            anim.id
+        );
+        assert!(
+            anim.frames
+                .iter()
+                .all(|f| matches!(f.act, FrameAct::Draw | FrameAct::Inert)),
+            "animation {} は働きのコマを持つ",
+            anim.id
+        );
+    }
+}

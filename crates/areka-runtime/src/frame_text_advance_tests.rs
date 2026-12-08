@@ -1,7 +1,5 @@
 //! 文字の層を進める相と、文字の層に触る相の借りられない時の扱いと、次のフレームを起こす時刻。
 
-use std::sync::mpsc;
-
 use areka_emo_text::actor::spawn_emo_text;
 use areka_sakura::{CueCommand, TalkCue};
 use dola::cue::CueSink;
@@ -15,7 +13,10 @@ use super::test_support::{capture_logs, count_level, headless_wiring_with, zero_
 use super::*;
 
 fn headless_wiring() -> RuntimeWiring {
-    headless_wiring_with(mpsc::channel::<PresentCommand>().1, zero_clock())
+    headless_wiring_with(
+        areka_actor::retained_channel::<PresentCommand>().1,
+        zero_clock(),
+    )
 }
 
 fn actor() -> ActorKey {

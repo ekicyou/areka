@@ -18,6 +18,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "alloc-count-kit"
+version = "0.1.0"
+dependencies = [
+ "log-capture-kit",
+ "tracing",
+]
+
+[[package]]
 name = "android_system_properties"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -30,6 +38,7 @@ dependencies = [
 name = "areka"
 version = "0.1.0"
 dependencies = [
+ "alloc-count-kit",
  "areka-actor",
  "areka-emo-atlas",
  "areka-emo-compose",
@@ -69,6 +78,7 @@ dependencies = [
 name = "areka-actor"
 version = "0.1.0"
 dependencies = [
+ "alloc-count-kit",
  "async-channel",
  "log-capture-kit",
  "thiserror",
@@ -107,6 +117,7 @@ dependencies = [
 name = "areka-emo-present"
 version = "0.1.0"
 dependencies = [
+ "alloc-count-kit",
  "areka-actor",
  "areka-emo-atlas",
  "areka-emo-compose",
@@ -127,6 +138,7 @@ dependencies = [
 name = "areka-emo-text"
 version = "0.1.0"
 dependencies = [
+ "alloc-count-kit",
  "areka-actor",
  "areka-emo-atlas",
  "areka-emo-compose",
@@ -185,6 +197,7 @@ dependencies = [
 name = "areka-input"
 version = "0.1.0"
 dependencies = [
+ "areka-actor",
  "areka-emo-atlas",
  "areka-emo-compose",
  "areka-emo-present",
@@ -307,6 +320,7 @@ dependencies = [
 name = "areka-runtime"
 version = "0.1.0"
 dependencies = [
+ "alloc-count-kit",
  "areka-actor",
  "areka-emo-atlas",
  "areka-emo-compose",
@@ -352,6 +366,7 @@ dependencies = [
 name = "areka-seriko"
 version = "0.1.0"
 dependencies = [
+ "alloc-count-kit",
  "areka-actor",
  "areka-emo-compose",
  "areka-parsers",
@@ -2714,6 +2729,7 @@ dependencies = [
 name = "wintf"
 version = "0.1.0"
 dependencies = [
+ "alloc-count-kit",
  "async-io",
  "bevy_ecs",
  "bevy_tasks",

@@ -1,0 +1,1 @@
+HEAP-TRACE RESULT code=1

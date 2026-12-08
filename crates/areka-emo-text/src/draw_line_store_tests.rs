@@ -923,7 +923,10 @@ fn ink_past_the_end_of_the_row_is_measured_and_inside_the_row_range() {
             _ => (BLOCK_EXTENT, len),
         };
         let resident = Resident {
-            content: ResidentContent::GlyphRun(GlyphRunContent { glyphs, size }),
+            content: ResidentContent::GlyphRun(GlyphRunContent {
+                glyphs: glyphs.into(),
+                size,
+            }),
             transform: RegionTransform::translation(0.0, 0.0),
             effects: TextEffects::default(),
         };

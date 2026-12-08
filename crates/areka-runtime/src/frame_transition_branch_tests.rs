@@ -41,7 +41,6 @@
 //! こと」を問い、位置は接地点規約が保たれることとして問う。
 
 use areka_placement::seat::SeatMapForTest as _;
-use std::sync::mpsc;
 
 use bevy_ecs::entity::Entity;
 
@@ -636,7 +635,7 @@ fn the_production_frame_system_reaches_all_three_placement_call_sites() {
     world.insert_resource(stale.snapshot.clone());
     world.insert_resource(stale.dpi_table.clone());
     // 本番の相順所有者が要る結線資源（実 `EmoPresenter`・未装着・GPU 不要）。
-    let (_tx, rx) = mpsc::channel::<PresentCommand>();
+    let (_tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     world.put_first_seat_map(headless_wiring_with(rx, zero_clock()));
 
     // ── フレーム A: 本番入口をそのまま 1 度回す ──────────────────────────
