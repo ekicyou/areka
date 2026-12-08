@@ -106,6 +106,8 @@ pub struct SerikoLoopConfig {
     /// 呼び出しの選び（`alternative*`）の乱数注入シーム。抽選の `rng` とは別にし、選びが抽選の
     /// 乱数を引かないようにする。
     pub pick_rng: LoopRng,
+    /// 待ちの範囲から待ちを選ぶ乱数。範囲を持つ再生の開始時にだけ引く。
+    pub wait_rng: LoopRng,
     /// 文字の層と同じ箱の材料（箱の無いシェルでは空）。
     pub text_routing: TextRouting,
     /// 名指しで出す既定の面の候補（空なら名指しで面を出さない）。
@@ -123,6 +125,7 @@ impl SerikoLoopConfig {
             balloon_tables: BTreeMap::new(),
             rng: seeded_rng(0),
             pick_rng: seeded_rng(0),
+            wait_rng: seeded_rng(0),
             text_routing: TextRouting::default(),
             naming_defaults: crate::NamingDefaults::default(),
         }
@@ -490,6 +493,7 @@ impl LoopRuntime {
             balloon_tables,
             rng,
             pick_rng,
+            wait_rng: _,
             text_routing: _,
             naming_defaults: _,
         } = config;
