@@ -170,3 +170,50 @@
 
 - 検体の発見: SSP のフォルダの `alto_test`（`shell\master\surfaces.txt`・Shift_JIS・`version` の宣言なし）は旧書式の行が 1049 行（`interval` は always 53・runonce 17・sometimes 11、描画メソッドは overlay 772・move 194・base 2、範囲の待ちと option の行は 0）。brief の「旧書式の検体は 0」は `vendors/sample_ghost`・ぱすた・テストの検体についての話で、開発者の SSP のフォルダには本物の旧書式のシェルがある。書庫の出どころ・許諾は確かめていないので、リポジトリには写さない。
 - 新しい書式の行を持つ SSP のフォルダのシェル 25 ファイルは、どれも `version,1` を宣言していた（宣言なしで新しい書式を書いたシェルは手元に 0）。
+
+## 9. 設計の段の調べ（2026-12-08・`/kiro-spec-design -y`）
+
+- 種別: 既存の仕組みの拡張＝**軽い調べ**（`design-discovery-light`）。外の依存は足さないので、ウェブの調べはしていない。
+- 使った手引き: `kiro-spec-design` の `rules/`（原則・軽い調べ・合成・審査の関門）。描画・UX・pasta の手引きはこの spec の範囲に当たらないので読んでいない。steering は依頼の文に挙がった規則（ファイルの上限 1,000 行・兄弟の試験・記録なしに捨てない・依存を足さない・C37 の約束）と `roadmap.md` の C37 の行を使った。
+- 調べ方: `main` 579fce3d の上で、§2 の資産の行の番号をもう一度読み直し、待ちの読み手と型の波及をツリー全体で grep した。
+
+### 9.1 新しく分かったこと
+
+| 調べ | 分かったこと | 設計への効き |
+|---|---|---|
+| 呼び出しの相手の読み | `call_targets` は `areka-emo-compose/src/pattern_word.rs:17` にある（`areka-parsers` ではない）。`[…]`・`(…)` の両方を読む | 旧書式の相手の欄は原文のまま `Pattern.target` へ運べばよい。正典の新旧の例の等価（要件 9.1）は、原文が `[1,2]` と `(1,2)` で違うので、`Pattern` の比べではなく seriko の表（`AnimationTable`）で比べる |
+| seriko の型の外への波及 | `LoopFrame`・`LoopTrigger` の欄・`frame_at`・`FrameStatus` を `areka-seriko` の外で綴る所は 0（試験も含む） | `LoopFrame.wait` の型と `LoopTrigger::Always` の欄を変えても、波及は `areka-seriko` の中で閉じる |
+| `Pattern { … }` を組む所 | 本番は `areka-emo-atlas/src/manifest.rs:174` だけ。ほかは `areka-emo-atlas`（試験 3）・`areka-emo-present/src/presenter_test_support.rs:520`・`areka-emo-compose`（試験 5 ファイル）・`areka-seriko`（試験 4） | 段 2 で `wait` の型を変えると、この全部に 1 行ずつ触れる（段 2 は移行の着地の後なので約束の外） |
+| `Pattern.wait` の読み手（parsers の外） | `areka-emo-compose` の `nesting.rs:85`（`always` の時刻 0 の行）・`import.rs:244/270/278`（時刻 0 の絵と着せ替えの子の待ち）と、seriko の `table_calls.rs:61/75/76`・`table_import.rs:41` だけ | 時刻 0 の判定（要件 6.12）は emo-compose の 2 ファイルで「最小」を読む。範囲を使うのは seriko だけ |
+| `SerikoLoopConfig { … }` を組む所 | `areka-runtime/src/lib.rs:575`（本番・種は `entropy_seeds()` の 2 本）・`areka-runtime` の試験 6・`areka/src/runtime_tests/spine.rs:442`・`areka-seriko` の結合試験 3・`settle.rs:71` | 3 本目の乱数を足すと、この全部に触れる（段 2 だけ） |
+| `settle_time`（pub） | `areka/src/offline_dump/render_tests.rs` が検体の値を固定している（範囲の無い検体） | 範囲の無いシェルでは値が変わらない形にする。範囲つきは書き出しの走りと同じ選びで数える |
+| 眠りと刻み | `tests/sleep.rs`: 眠りの間は時計が止まり、刻みは 16〜67ms ごと | `always` の周の錨を刻みごとに進めれば、1 回の評価で進む周はふつう 1 つ以下。長い空き（時刻の飛び）は上限で打ち切る |
+| ファイルの長さ | `decode.rs` 800・`model.rs` 514・`parts.rs` 974・`looper.rs` 908・`timeline.rs` 615 | 新しい読みは兄弟のファイルへ出す。`parts.rs` は欄を 1 つ足す程度に留め、周の進めは新しいファイルに置く |
+| 着せ替えと待ち | `bind.rs`・`state.rs` は待ちを 1 度も読まない | 要件 6.9 は今の作りのままで満たす（着せ替えの表示は待ちを使わない） |
+
+### 9.2 合成（一般化・作るか借りるか・削り）
+
+- **一般化**: 新しい書式と旧書式の pattern定義の読みは「欄の位置」と「ウェイトの単位」だけが違う。ウェイトの欄の読み（固定・範囲・崩れ・単位の換算・上限で留める）を 1 つの読み手にまとめ、単位を引数にする。範囲の選びは「再生 1 回ぶんの選び（種と周の錨）」を 1 つの値にまとめ、待ちを足し合わせる全部の所がその値を通る。
+- **作るか借りるか**: 乱数は既存の SplitMix64（`seeded_rng`）と同じ混ぜ方と Lemire の乗算シフトを使う。新しい依存は足さない（`rand` などは入れない）。
+- **削り**: 選んだ待ちを表へ積む（再生ごとにコマの数だけの列を持つ）形は取らない＝確保が要り、状態が膨らむ。種と周の番号から待ちを返す純関数にし、状態は `Copy` の値 1 つで足りる。範囲の無いシェルの道は今と同じ（固定の周期の割り算・乱数を引かない）。
+
+### 9.3 決め（設計の段）
+
+| 番 | 決め | 根拠 |
+|---|---|---|
+| D1 | 実装は 2 段。段 1＝旧書式の読み（要件 1〜5・7・9.1・9.2 の旧書式の分）を `areka-parsers` の中で（試験は `areka-seriko` にも置く）。段 2＝ウェイトの範囲（要件 6）を移行の着地の後に main を取り込んでから | 要件の Boundary Context・C37 の約束 ⑴ |
+| D2 | 旧書式の見分けと欄の写しは新しい `shell/legacy.rs`、ウェイトの欄の読みは新しい `shell/pattern_wait.rs`。`decode.rs` は振り分けの数行だけ足す | `decode.rs` 800 行・ファイルの上限 |
+| D3 | 版の宣言・新旧の行の見えは `Reading` に控え、`parse_all` の輪の後に「シェルにつき 1 件」を出す。`Shell` に版を持たせない | descript が surface より後に書かれることがある・`Shell { … }` の波及（議題 9） |
+| D4 | `Pattern.wait` は段 2 で `u32` から `PatternWait`（最小・最大）へ型を変える。欄を足す形（`wait_max`）は取らない | 型を変えると読み手の全部が「最小か範囲か」を選ばされ、黙って最小を使う読み手が残らない（議題 2） |
+| D5 | seriko は `LoopFrame.wait` を `FrameWait`（最小・最大のミリ秒）へ変え、再生ごとの選びを `Pace`（`Copy`）として再生の状態（`Playback`・`PartAnim::Playing`・`CellClock`）に持たせる。待ちは「種・animation の番号・周の番号・コマの番号」から純関数で決める | 確保 0・時刻の純関数のまま・呼び出しの予定・`move` の原点・`always` の周・`runonce` の長さが同じ選びを見る（議題 3） |
+| D6 | 待ちを選ぶ乱数は 3 本目の `wait_rng` を `SerikoLoopConfig` に足す。範囲を持つ再生の始めにだけ 1 回引く | 抽選・呼び出しの選びの乱数の並びを範囲つきのシェルでも変えない・書き出し（settle）で選びを固定できる（議題 4）。段 2 は移行の後なので `areka-runtime` に触れてよい |
+| D7 | `always` の範囲つきは、周ごとの長さが変わるので `LoopTrigger::Always` の周期を `LapLength::{Fixed, Paced}` にし、範囲つきは周の錨（今の周の番号と頭の時刻）を `Pace` に持たせて、刻みで進める。範囲の無い `always` は今の割り算のまま | 周ごとに選び直す（要件 6.1）と、経過を周期で割る今の計算が使えない。始まりから数え上げると待機の長さに比例して重くなる |
+| D8 | 書き出し（`settle_surface`）の `wait_rng` は常に 0 を返し、`settle_time` は同じ値で選んだ待ちの合計を数える | 要件 6.11（その再生で選んだ待ちの合計）を、書き出しの走りと `settle_time` の両方で同じにする |
+| D9 | 時刻 0 の見え方（emo-compose の `rest_pattern`・`import` の時刻 0 の絵、seriko の「経過 0 と同じなら載せない」の比べ）は最小で判定する | 要件 6.12 |
+| D10 | `ShellIssue::WaitRange` は段 2 で消す。範囲の崩れ・数でない待ちは新しい `WaitUnreadable` | 要件 6.3・6.5・6.14（議題 11） |
+
+### 9.4 危険
+
+- `always` の範囲つきは、周の錨を進める所・前の周を引く所（起点のたどり・呼び出しの予定）が新しい。範囲の無いシェルの道を変えないことを、既存の試験（全部そのまま緑）で縛る。
+- `parts.rs` は 974 行。段 2 で欄を足すだけでも上限に近いので、周の進めは `pace.rs` に置き、`parts.rs` の増分は数行に抑える。越えるなら `always` の欄の書き込み（`write_always`・`always_start`）を兄弟のファイルへ出す。
+- 段 2 の型の変更は `Pattern { … }`・`SerikoLoopConfig { … }` を組む 20 か所あまりに触れる（機械的な 1 行）。移行の着地の後なので C37 の約束には当たらないが、移行の後の main を取り込んでから始める。
