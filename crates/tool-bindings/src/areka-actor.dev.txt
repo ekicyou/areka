@@ -1,0 +1,8 @@
+--out crates/areka-actor/tests/support/bindings.rs
+--dead-code
+--filter
+  GetCurrentThreadId
+  LPARAM
+  PostThreadMessageW
+  WM_NULL
+  WPARAM

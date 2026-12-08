@@ -1,0 +1,22 @@
+--out crates/crash-report-kit/src/bindings.rs
+--dead-code
+--filter
+  APTTYPE
+  APTTYPEQUALIFIER
+  APTTYPEQUALIFIER_IMPLICIT_MTA
+  APTTYPE_MTA
+  CloseHandle
+  CoGetApartmentType
+  CoIncrementMTAUsage
+  GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+  GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT
+  GetCurrentProcessId
+  GetCurrentThread
+  GetCurrentThreadId
+  GetModuleFileNameW
+  GetModuleHandleExW
+  GetThreadDescription
+  HANDLE
+  HMODULE
+  OpenThread
+  THREAD_QUERY_LIMITED_INFORMATION

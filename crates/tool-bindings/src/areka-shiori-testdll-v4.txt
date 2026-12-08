@@ -1,0 +1,8 @@
+--out crates/areka-shiori-testdll-v4/src/bindings.rs
+--dead-code
+--filter
+  GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+  GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT
+  GetModuleFileNameW
+  GetModuleHandleExW
+  HMODULE

@@ -32,6 +32,9 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 windows-core = { workspace = true }
 windows-numerics = { workspace = true }
+# 束縛が名指す WinRT の非同期・集まりの型。
+windows-collections = { workspace = true }
+windows-future = { workspace = true }
 
 [dev-dependencies]
 # テストが時刻の組み立て（at_ms など）を dola の test-support から引く。

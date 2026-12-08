@@ -1,0 +1,21 @@
+--out crates/real-run-kit/src/bindings.rs
+--dead-code
+--filter
+  CreateWindowExW
+  DefWindowProcW
+  DispatchMessageW
+  GetMessageW
+  GetModuleHandleW
+  HWND
+  KillTimer
+  LPARAM
+  LRESULT
+  MSG
+  PostQuitMessage
+  RegisterClassW
+  SetTimer
+  WM_CLOSE
+  WM_TIMER
+  WNDCLASSW
+  WPARAM
+  WS_OVERLAPPEDWINDOW

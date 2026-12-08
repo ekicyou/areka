@@ -1,0 +1,15 @@
+--out crates/areka-input/src/bindings.rs
+--dead-code
+--filter
+  HCURSOR
+  HWND
+  IDC_ARROW
+  IDC_CROSS
+  IDC_HAND
+  IDC_HELP
+  IDC_IBEAM
+  IDC_NO
+  IDC_SIZEALL
+  IDC_WAIT
+  SPI_GETWHEELSCROLLLINES
+  SystemParametersInfoW

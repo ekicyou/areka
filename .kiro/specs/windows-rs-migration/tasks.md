@@ -24,7 +24,7 @@
   - _Dispatch: standard — 設計が形を決めた道具を新しく組む_
   - _Requirements: 1.4, 1.6, 1.7, 2.1, 2.2, 2.3, 2.4, 2.5, 2.8, 2.9, 10.4_
 
-- [ ] 1.3 全 crate の広い指示書を作り、全部の束縛を生成する
+- [x] 1.3 全 crate の広い指示書を作り、全部の束縛を生成する
   - Windows の名前を使う crate ごとに、今のソースの走査から使う名前とインターフェース全体（メソッドを絞らない）の lib の指示書を作る。統合の試験か例が使う crate（`wintf`・`areka`・`areka-emo-text`・`areka-shiori-client`・`areka-actor`・`areka-placement`・`areka-runtime`・`pilot`）には試験の側の指示書も作る
   - 自前で COM を実装する `areka-emo-text` は実装する 3 つのインターフェースを点つきの `Windows.Win32.<名>` の形で名指し、それらと基は絞らない指定で書く。WinRT の型と 2 つに当たる名は点つきの修飾名で書く
   - 1.2 の試しの指示書を消し、道具の一覧に全部の crate の指示書を載せる（見張りの検体の指示書は 1.5 が足す）
@@ -324,3 +324,7 @@
 
 ## Implementation Notes
 - 1.1: 画素の書き出しは wintf の `SurfaceReadback::read_all`（pub(crate)・8 ビットへ直す）を使えないので、WUC の描画面を `CopySurface` で写して f16 のまま読む。合成の重なりは `OwnSurface`＋`ComposeMode::F16` の持ち主の下で描く。後の比べが赤なら、まず同じコードで 2 回書き出して場面が同じバイトを出すかを確かめる
+- 1.3: 指示書は lib 20 枚・試験の側 7 枚。`areka-actor`・`pilot` は src が Windows の名を使わないので試験の側だけ。`areka-placement.dev` は作らない（例が使うのは `windows_core::Result` だけで束縛の名が 0）
+- 1.3: `wintf.txt` の `DisplayInformation` は `::AdvancedColorInfoChanged` に絞った（絞らないと `IDisplayInformation3::DiagonalSizeInInches` が設計の外の `windows-reference` を引く）。0.101 では事件の名 1 つで add_／remove_ の両方が出て、戻りは `windows_core::EventRevoker`（`display_info.rs` は token の代わりに revoker を持つ形へ・0.62 から変わった所）。`AdvancedColorInfoChanged` は `IDisplayInformation5` にあり、クラスの Deref は `IDisplayInformation` までなので cast が要る
+- 1.3: `windows-future`・`windows-collections` 0.101 を workspace と `wintf`・`areka-emo-text` に、`windows-numerics` を `pilot` の `[dependencies]` に足した。締めの絞りで束縛が名指さなくなったら、6.1 で使わない `windows-*` の依存も消す（後のタスクは `Cargo.toml` を直せないため 6.1 が見回る）
+- 1.3: 0.101 のメタデータに無く指示書から外した名（各 crate のタスク向け）: 0.62 の旗の newtype（`WINDOW_STYLE`・`WINDOW_EX_STYLE`・`SET_WINDOW_POS_FLAGS`・`WINDOW_LONG_PTR_INDEX`・`GET_WINDOW_CMD`・`SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS`・`MOUSE_EVENT_FLAGS`・`KEYBD_EVENT_FLAGS`・`VIRTUAL_KEY`・`DUPLICATE_HANDLE_OPTIONS`・`GENERIC_ACCESS_RIGHTS`・`WIN32_ERROR`・`MENU_ITEM_FLAGS`・`MESSAGEBOX_RESULT`・`MESSAGEBOX_STYLE`・`MULTI_BYTE_TO_WIDE_CHAR_FLAGS`・`HANDLE_FLAGS`・`THREAD_ERROR_MODE`・`GLOBAL_ALLOC_FLAGS`・`SEND_MESSAGE_TIMEOUT_FLAGS`・`WINHTTP_OPEN_REQUEST_FLAGS`）は整数の別名と定数へ。無い定数 `THREAD_SYNCHRONIZE`（wintf・areka-shiori-client.dev）・`PROCESS_SYNCHRONIZE`（areka-shiori-client・pilot.dev）・`WINHTTP_INTERNET_SCHEME_HTTP(S)`（areka-update）は crate の中で同じ値で持つ。`INPUT_0` は 0.62 だけの共用体の名。名の走査は正規表現なので、マクロの中だけで使う名は漏れうる（各 crate のタスクで足す）

@@ -3,7 +3,35 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-const INSTRUCTIONS: &[&str] = &["trial"];
+const INSTRUCTIONS: &[&str] = &[
+    "areka",
+    "areka.dev",
+    "areka-actor.dev",
+    "areka-emo-atlas",
+    "areka-emo-present",
+    "areka-emo-text",
+    "areka-emo-text.dev",
+    "areka-input",
+    "areka-placement",
+    "areka-runtime",
+    "areka-runtime.dev",
+    "areka-session",
+    "areka-shiori-client",
+    "areka-shiori-client.dev",
+    "areka-shiori-host",
+    "areka-shiori-host-ipc",
+    "areka-shiori-testdll",
+    "areka-shiori-testdll-loadu",
+    "areka-shiori-testdll-v4",
+    "areka-update",
+    "crash-report-kit",
+    "dola",
+    "pilot.dev",
+    "real-run-kit",
+    "wintf",
+    "wintf.dev",
+    "wintf-winmsg-executor",
+];
 
 const INSTRUCTION_DIR: &str = "crates/tool-bindings/src";
 const CHECK_DIR: &str = "target/tool-bindings-check";

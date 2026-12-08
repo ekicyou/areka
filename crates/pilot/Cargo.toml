@@ -19,6 +19,8 @@ wintf-winmsg-executor = { workspace = true }
 # pilot-clickthrough-alpha-toggle の状態変化の起床（state_changed）と wintf-winmsg-executor の vsync 起床。
 event-listener = { workspace = true }
 windows-core = { workspace = true }
+# 試験と例の束縛が名指す数の型。
+windows-numerics = { workspace = true }
 
 # テストを持つ実行例は test = true にして全体テスト（cargo test --workspace）で走らせる。
 # path を書かないものは cargo の推し量り（examples/<name>/main.rs）に任せる。

@@ -1,0 +1,22 @@
+--out crates/areka-runtime/src/bindings.rs
+--dead-code
+--filter
+  APTTYPE
+  APTTYPEQUALIFIER
+  APTTYPEQUALIFIER_NONE
+  APTTYPE_MTA
+  COINIT_APARTMENTTHREADED
+  COINIT_MULTITHREADED
+  CoGetApartmentType
+  CoInitializeEx
+  CoUninitialize
+  HCURSOR
+  HWND
+  PostQuitMessage
+  RECT
+  RPC_E_CHANGED_MODE
+  SWP_NOACTIVATE
+  SWP_NOSIZE
+  SWP_NOZORDER
+  S_FALSE
+  S_OK
