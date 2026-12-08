@@ -317,7 +317,7 @@
 
 - [ ] 7.2 後の画素を取り、前と比べる
   - 排他テストの机で書き出しを `target\wrm-pixels\after` へ 1 回回し、比べの試験で 4 場面の違う画素が 0
-  - 終わったら `target\wrm-lane-*` と `targetindings-api-guard-*` を消す（`targetindings-api-guard\` は残す）
+  - 終わったら `target\wrm-lane-*` と `target\bindings-api-guard-*` を消す（`target\bindings-api-guard\` は残す）
   - _Depends: 1.1, 4.5_
   - _Dispatch: mechanical — 決まった試験を回す_
   - _Requirements: 8.3, 11.5, 11.6_
