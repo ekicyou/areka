@@ -9,6 +9,7 @@ use super::*;
 use crate::bind::build_static_bindset;
 use crate::resolve::SurfaceTarget;
 use crate::state::ApplyOutcome;
+use crate::test_support::table_of;
 use alloc_count_kit::{AllocSession, AllocSite, AllocTally};
 use dola::time::testing::{at_ms, ms};
 
@@ -163,4 +164,130 @@ fn one_added_allocation_in_a_seriko_tick_turns_the_cage_red() {
     assert_eq!(bad.len(), 1, "足した刻みだけが 0 でない:{}", describe(&bad));
     assert!(std::ptr::eq(bad[0], &counts[100]));
     assert_eq!(bad[0].tally.allocs, 1);
+}
+
+/// 刻みで見た animation の進み（数えるだけで確保しない）。
+#[derive(Default)]
+struct Seen {
+    sometimes_ticks: usize,
+    always_laps: usize,
+    always_last: Option<u32>,
+    always_lap_at: Option<TimePoint>,
+    always_long_laps: usize,
+}
+
+/// 範囲つきの `sometimes` と `always` を持つ手作りのシェルで、温まりの後の刻みが確保しない。
+#[test]
+fn ranged_sometimes_and_always_ticks_allocate_nothing_after_warm_up() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    // `always` のコマの待ちを刻みの最大 67ms より長くして、どのコマも刻みに映るようにする。
+    let table = table_of(
+        "surface0
+{
+         animation1.interval,sometimes
+         animation1.pattern0,overlay,10,50-150,0,0
+         animation1.pattern1,overlay,11,50-150,0,0
+         animation2.interval,always
+         animation2.pattern0,overlay,12,100-300,0,0
+         animation2.pattern1,overlay,13,100-300,0,0
+         animation2.pattern2,overlay,14,100-300,0,0
+}
+surface10
+{
+}
+surface11
+{
+}
+surface12
+{
+}
+surface13
+{
+}
+surface14
+{
+}
+",
+    );
+    let session = AllocSession::begin();
+    let draws = Arc::new(AtomicUsize::new(0));
+    let mut config = cfg(table, super::tests::always_fire());
+    config.pick_rng = seeded_rng(SEED);
+    let mut wait = seeded_rng(SEED);
+    let counted = Arc::clone(&draws);
+    config.wait_rng = Box::new(move |bound| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        wait(bound)
+    });
+    let mut rt = LoopRuntime::new(config);
+    let mut states = ScopeStates::new(crate::DefaultBinds::uniform(build_static_bindset(&[])));
+    states.apply(&ActorKey::from("0"), SurfaceTarget::Show(0));
+    let mut seen = Seen::default();
+    let mut now = at_ms(0);
+    let mut i = 0u64;
+    let mut run = |until_ms: i64,
+                   session: Option<&AllocSession>,
+                   seen: &mut Seen,
+                   now: &mut _,
+                   i: &mut u64| {
+        let mut counts = Vec::new();
+        while *now <= at_ms(until_ms) {
+            let mut tick = || {
+                rt.tick_into(*now, &mut states, &mut |cmd| {
+                    if let DisplayCommand::Show { pattern, .. } = cmd {
+                        if pattern.get(1).is_some() {
+                            seen.sometimes_ticks += 1;
+                        }
+                        let always = pattern.get(2).map(|f| f.surface_id);
+                        if seen.always_last == Some(14) && always == Some(12) {
+                            seen.always_laps += 1;
+                            // 固定の最小の周 300ms は 33〜67ms の刻みで見ても 367ms に届かない。
+                            if seen.always_lap_at.is_some_and(|head| *now > head + ms(450)) {
+                                seen.always_long_laps += 1;
+                            }
+                            seen.always_lap_at = Some(*now);
+                        }
+                        seen.always_last = always;
+                    }
+                });
+            };
+            match session {
+                Some(session) => {
+                    let ((), tally, sites) = session.window_with_sites(3, tick);
+                    counts.push((tally, sites));
+                }
+                None => tick(),
+            }
+            *now = *now + step(*i);
+            *i += 1;
+        }
+        counts
+    };
+    run(20_000, None, &mut seen, &mut now, &mut i);
+    seen = Seen::default();
+    draws.store(0, Ordering::Relaxed);
+    let counts = run(40_000, Some(&session), &mut seen, &mut now, &mut i);
+    for (tally, sites) in &counts {
+        assert_eq!(tally.allocs, 0, "{tally:?}{sites:#?}");
+        assert_eq!(tally.reallocs, 0, "{tally:?}{sites:#?}");
+    }
+    let draws = draws.load(Ordering::Relaxed);
+    assert!(
+        draws >= 10,
+        "範囲つきの `sometimes` の再生が 20 秒で待ちを引く: {draws}"
+    );
+    assert!(seen.sometimes_ticks > 0, "`sometimes` のコマが出る");
+    // 固定の最小の周 300ms なら 20 秒で 66 周ほど回る。
+    assert!(
+        (15..50).contains(&seen.always_laps),
+        "`always` が範囲から選んだ長さの周をまたぐ: {}",
+        seen.always_laps
+    );
+    assert!(
+        seen.always_long_laps >= 20,
+        "`always` の周が固定の最小より長い: {}",
+        seen.always_long_laps
+    );
 }
