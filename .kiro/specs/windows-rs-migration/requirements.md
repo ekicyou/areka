@@ -91,12 +91,12 @@ areka の開発者は、Windows の API をアンブレラの `windows` クレ�
 2. The areka ワークスペース shall 長く持つ・共有する COM（デバイス・書式・レイアウトなど）を包む構造体で渡し、包む構造体は中のインターフェース 1 つだけを持ち、その中身と同じ表現（`#[repr(transparent)]`）にする。
 3. The areka ワークスペース shall 包む構造体に参照の数の共有・遅延の生成・ヒープの箱（`Arc`・`OnceLock`・`Box` ほか）を足さない。
 4. The areka ワークスペース shall 包む構造体から中のインターフェースを、受け手の束縛の型として借りて読み替える口（`as_interface`）だけで外へ出す。
-5. The areka ワークスペース shall その場で借りて渡すだけの COM（描く間だけ借りるデバイスコンテキストなど）を借りの受け口で受け、受け手は自分の束縛の型へ借りたまま読み替える。
+5. The areka ワークスペース shall その場で借りて渡すだけの COM（描く間だけ借りるデバイスコンテキストなど）を借りの受け口で受け、受け手は自分の束縛の型か `wintf` の包む構造体（借りたまま見る入口 `from_ref`）へ借りたまま読み替える。
 6. The areka ワークスペース shall 受け渡しの中で QueryInterface と AddRef を起こさず（`to_interface`・`.cast()` を受け渡しに使わない）、総称を動的な呼び出し（`dyn`）にしない。受け手が持ち続ける所だけが複製（AddRef）をする。
 7. When crate をまたいで COM を渡したとき, the areka ワークスペース shall 渡す前と後で COM のオブジェクトの参照の数が変わらないことを、決定論の試験で確かめる。確かめは実物の COM のオブジェクト（書式・レイアウトは DirectWrite、デバイスは実 GPU の D2D）について、渡す前と後の参照の数を `AddRef`／`Release` の返り値で読み、包む構造体と借りの受け口の形ごとに 1 つ以上置く。
 8. The areka ワークスペース shall 窓の取っ手を `wintf` の取っ手の包み型で渡し、Win32 の構造体（`RECT` ほか）を自前の型か値で渡し、受け渡しに確保を伴わせない。
 9. The areka ワークスペース shall `areka-placement`・`areka-input`・`areka-session` の公開の口に COM を出さず（今の 0 を保ち）、値か自前の型で渡す。
-10. The areka ワークスペース shall 束縛の型が公開の口に出ている crate のすべて（2026-12-08 の rustdoc の JSON の数えで `wintf`・`areka-emo-text`・`areka-emo-present`・`areka-runtime`・`areka-placement`・`research.md` 10.6）について、出ている所のすべてを、包む構造体・借りの受け口・取っ手の包み型・自前の型か値のどれで渡すかに 1 つずつ振り分け、一覧を記録に残す。振り分けの規則は、長く持つ・共有する COM は包む構造体、その場で借りるだけの COM は借りの受け口、取っ手（窓の `HWND` も、`HCURSOR`・`HMONITOR`・`HMODULE`・`HANDLE` ほか窓でない取っ手も）は `wintf` の `WindowHandle` と同じ形の自前の `#[repr(transparent)]` の包み型、Win32 の構造体は自前の型か値とする。1 つずつの一覧は設計の段で、3.3 の見張りと同じ rustdoc の JSON の走査で機械で取り、タスクの数は一覧の後に見積もり直す。
+10. The areka ワークスペース shall 束縛の型が公開の口に出ている crate のすべて（2026-12-08 の rustdoc の JSON の数えで `wintf`・`areka-emo-text`・`areka-emo-present`・`areka-runtime`・`areka-placement`・`research.md` 10.6）について、出ている所のすべてを、包む構造体・借りの受け口・取っ手の包み型・自前の型か値のどれで渡すか、または公開をやめて crate の中へ閉じるかに 1 つずつ振り分け、一覧を記録に残す。振り分けの規則は、長く持つ・共有する COM は包む構造体、その場で借りるだけの COM は借りの受け口、取っ手（窓の `HWND` も、`HCURSOR`・`HMONITOR`・`HMODULE`・`HANDLE` ほか窓でない取っ手も）は `wintf` の `WindowHandle` と同じ形の自前の `#[repr(transparent)]` の包み型、Win32 の構造体は自前の型か値とし、`wintf` の拡張の trait のうち包む構造体のメソッドへ移さない物と、束縛の型との公開の変換（`From`・`pub use`）と、外で使われていない偶然の `pub` は閉じる。crate をまたいで多く呼ばれる文字以外の COM（D2D のデバイス・デバイスコンテキスト・コマンドリスト）は、包む構造体に安全なメソッドを持たせる。文字の側の COM（DirectWrite と字の並びの描画）は `windows-text` が置き換えるので安全なメソッドを持たせず最小に留める（`research.md` 11.9）。1 つずつの一覧は設計の段で、3.3 の見張りと同じ rustdoc の JSON の走査で機械で取り、タスクの数は一覧の後に見積もり直す。
 11. While 描画と待機の確保の数を固定した試験（`idle-alloc-churn` の檻）が在る, the areka ワークスペース shall 受け渡しと包む構造体で確保を足さず、それらの試験を緑に保つ。
 
 ### Requirement 5: `Send`／`Sync` と COM の実装
@@ -188,3 +188,4 @@ areka の開発者は、Windows の API をアンブレラの `windows` クレ�
 10. 生成した `bindings.rs` は 1,000 行の見張りと同期の送信の見張りから外し、外した数を逐語で持つ（8.6）。
 11. 束縛の型の漏れは、束縛を持つ crate の公開の口を rustdoc の JSON で歩く見張りで止め、全体テストで毎回回す。`unnameable_types` の deny は生成した束縛では働かないので使わない（3.3）。
 12. aarch64 は全体テストに入れず、着地の前に 1 回 `cargo check` して記録する（8.1・8.9）。
+13. crate をまたいで渡す COM の受け手は、自分の束縛の型のほか `wintf` の包む構造体（`from_ref`）へも読み替えてよい（4.5）。公開の口の行き先に「閉じる」を足し、crate をまたいで多く呼ばれる文字以外の D2D の COM だけ包む構造体に安全なメソッドを持たせ、文字の側は `windows-text` に置き換わるので最小に留める（4.10・設計の討議で決めた）。

@@ -26,7 +26,7 @@
 
 ### This Spec Owns
 - 束縛を作る道具 `crates/tool-bindings`（指示書・`main.rs`・食い違いの確かめの `--check`）と、各 crate の束縛（`src/bindings.rs`・試験の側の `tests/support/bindings.rs`）。
-- crate をまたぐ COM と Win32 の値の受け渡しの形: `wintf::com::shared` の包む構造体 22 種、`wintf` の取っ手の包み型 5 種、自前の値の型 4 種、旗の型 3 種、借りの受け口の書き方。
+- crate をまたぐ COM と Win32 の値の受け渡しの形: `wintf::com::shared` の包む構造体 23 種（どれも `from_ref` を持ち、描画の 3 種は安全なメソッドを持つ）、`wintf` の取っ手の包み型 5 種、自前の値の型 4 種、旗の型 3 種、借りの受け口の書き方。
 - 公開の口の見張り（`tools/bindings-api-guard.ps1`・`tools/bindings_api_guard.py`・検体 `tools/bindings-api-guard-fixture/`）、束縛の公開の宣言の見張り、生成物を元の見張りから外す仕組み。
 - 全部の crate（本番・試験・例・i686 の helper・`crates/pilot`）の書き換えと、`windows` 0.62 の撤去（workspace と各 crate の `Cargo.toml`・`Cargo.lock`）。
 - 参照の数の試験・実 GPU の画素の比べの試験・着地の数えの記録（`research.md` の節「着地の数え」）。
@@ -47,10 +47,11 @@
 - crate の依存の向きは今のまま（`wintf` → 文字と描画 → 本体）。包む構造体・取っ手・値の型は `wintf` が定め、上の crate が使う。下の crate（`wintf-winmsg-executor`・`dola`・SHIORI の側）は `wintf` の型を使わない。
 
 ### Revalidation Triggers
-- 包む構造体・取っ手の包み型・値の型・旗の型の形（`new`・`as_interface`・`as_raw`・`from_raw`・欄）を変えたとき: `emo-text-windows-text` と `windows-reactor` 待ちの spec、`wintf` を使う全 crate。
+- 包む構造体・取っ手の包み型・値の型・旗の型の形（`new`・`as_interface`・`from_ref`・安全なメソッド・`as_raw`・`from_raw`・欄）を変えたとき: `emo-text-windows-text` と `windows-reactor` 待ちの spec、`wintf` を使う全 crate。
 - 束縛を持つ crate を足す・減らすとき: 指示書・`tool-bindings` の一覧・生成物の数の定数・見張りの crate の並び。
 - `windows-core` の系列を上げるとき: 全 crate を一斉に（要件 1.4）。指示書の名と定数の値の照合をやり直す。
 - nightly の rustdoc の JSON の形式が変わり、見張りの較正が赤になったとき: 判定の python。
+- 見張りが使う日付つきの nightly を上げるとき: `tools/bindings-api-guard.ps1` の定数を 1 行直し、`rustup toolchain install <新しい日付の nightly>` の後に較正と全体の段を 1 回回して緑を確かめ、同じコミットに入れる。
 - `areka-emo-text` の書式を作る関数の引数・`DirectionRecipe` の欄・測りが読む書式の設定を増やすとき: `ProbeCond`（要件 8.8）。
 
 ## Architecture
@@ -114,7 +115,7 @@ crates/tool-bindings/                     # 束縛を作る道具（publish = fa
 crates/<package>/src/bindings.rs          # 生成物（コミット・手で直さない）。lib.rs／main.rs が非公開の `mod bindings;` で読む
 crates/<package>/tests/support/bindings.rs  # 試験と例の側の生成物（統合の試験と例が #[path] で非公開に読む）
 
-crates/wintf/src/com/shared.rs            # 包む構造体 22 種と、それを並べる crate の中のマクロ
+crates/wintf/src/com/shared.rs            # 包む構造体 23 種と、それを並べる crate の中のマクロ・描画の 3 種の安全なメソッド
 crates/wintf/src/ecs/window/window_handle.rs  # WindowHandle（#[repr(transparent)] に）と CursorHandle・MonitorHandle・ModuleHandle・ThreadHandle
 crates/wintf/src/ecs/types.rs             # RectI・PointI・ColorF を足す（SizeI・Size・Point・Rect は既存）
 crates/wintf/src/numerics/aabb.rs         # RectF を足し、Aabb の中身を RectF に
@@ -142,8 +143,10 @@ crates/pilot/examples/pilot-windows-rs-next/PUBLIC_0101_CHANGES.md  # 公開版�
 - `crates/log-capture-kit/tests/workspace_scan/mod.rs` — 生成物の道の一覧（指示書の `--out` から読む）と、その数の逐語の定数 `GENERATED_BINDINGS_COUNT`。
 - `crates/log-capture-kit/tests/file_length_guard_test.rs`・`sync_send_guard_test.rs` — 生成物の一覧に載る道だけを走査から外す。
 - `crates/log-capture-kit/tests/workspace_scan_test.rs` — 生成物の一覧の数が定数と合い、載る道がすべて在ることを確かめる。
-- `crates/wintf/src/com/{d2d,dwrite,wic,wuc,d3d11}.rs` — 拡張の trait を `pub(crate)` にする（未決の問い 2）。
-- `crates/wintf/tests/com/d2d_ext_test.rs` ほか拡張の trait を外から試す統合の試験 — 同じことを確かめる単体の試験（`src` の兄弟の `_tests.rs`）へ移す（試験を消さない）。
+- `crates/wintf/src/com/{d2d,dwrite,wic,wuc,d3d11}.rs` — 拡張の trait を `pub(crate)` にする（未決の問い 2）。`d2d` の 3 つは包む構造体の安全なメソッドの中身として crate の中で使い続ける。
+- `crates/wintf/tests/com/d2d_ext_test.rs`・`tests/graphics/surface_systems_test.rs` — D2D の拡張の trait の呼び出しを包む構造体の安全なメソッドへ書き換え、統合の試験のまま残す。
+- `crates/wintf/tests/com/dwrite_test.rs`・`wic_test.rs` ほか D2D でない拡張の trait を外から試す統合の試験 — 同じことを確かめる単体の試験（`src` の兄弟の `_tests.rs`）へ移す（試験を消さない）。
+- `crates/areka-emo-text/src/draw_metrics.rs` — `GetClusterMetrics` の 2 回呼び（大きさを聞いてから取る）を非公開の関数 1 つにまとめ、`DWriteTextLayoutExt` の使い手（本番 2・試験 5 か所）がそれを呼ぶ。
 - `crates/wintf/src/ecs/layout/systems/monitor_systems.rs` — trait `MonitorBounds` の戻りを `RectI` に。
 - `crates/wintf/tests/com.rs` — `boundary_refcount_test` の module を足す。
 - 借りの受け口は新しいファイルを持たない。`research.md` 11.5 の「借りの受け口」の行の関数（`wintf` の `ecs/graphics/color.rs`・`ecs/graphics/color_effects.rs` ほか、`areka-emo-text` の `draw.rs`・`marker_surface.rs`、`areka-emo-present` の `LeafTone`）の引数の形を変える。
@@ -215,8 +218,8 @@ graph TB
 | 3.3 | rustdoc の JSON で歩く見張り | 公開の口の見張り | `bindings-api-guard.ps1` | Full |
 | 3.4 | 公開の宣言と出し直しが 0 | 束縛の公開の宣言の見張り | `bindings_visibility_guard_test.rs` | Full |
 | 3.5 | 型の無いポインタで COM を渡さない | 公開の口の見張り（`c_void` の許可表） | 許可表 | Full |
-| 4.1, 4.2, 4.3, 4.4 | 2 つの形・`#[repr(transparent)]`・足さない・`as_interface` だけ | 包む構造体 | `new`・`as_interface` | L2f |
-| 4.5, 4.6 | 借りの受け口・QI と AddRef を足さない | 借りの受け口 | `<T: Interface>(&T)` | 全層 |
+| 4.1, 4.2, 4.3, 4.4 | 2 つの形・`#[repr(transparent)]`・足さない・`as_interface` だけ | 包む構造体 | `new`・`as_interface`・`from_ref`・安全なメソッド | L2f |
+| 4.5, 4.6 | 借りの受け口・QI と AddRef を足さない | 借りの受け口 | `<T: Interface>(&T)`・中で `from_ref` | 全層 |
 | 4.7 | 参照の数を試験で | 参照の数の試験 | `boundary_refcount_test.rs` | L2i |
 | 4.8, 4.9 | 取っ手と構造体・placement ほかの 0 | 取っ手の包み型・値の型 | `as_raw`・`from_raw` | L2f・L3・L4 |
 | 4.10 | 公開の口の振り分けの一覧 | 境界の型・公開の口の見張り | `research.md` 11.5 | 設計・L5 |
@@ -243,7 +246,7 @@ graph TB
 |-----------|--------------|--------|--------------|------------------|-----------|
 | tool-bindings | 道具 | 指示書から束縛を作り、食い違いを確かめる | 1.6, 1.7, 2.1, 2.2, 2.3, 2.8, 2.9 | windows-bindgen 0.101 (P0) | Batch |
 | 指示書と束縛 | 各 crate | crate が使う名前だけの非公開の束縛 | 2.4, 2.5, 2.6, 2.7, 2.10, 3.1 | tool-bindings (P0) | State |
-| 包む構造体 | wintf | 長く持つ・共有する COM の受け渡し | 4.1, 4.2, 4.3, 4.4, 4.6, 4.10 | windows-core (P0) | Service |
+| 包む構造体 | wintf | 長く持つ・共有する COM の受け渡しと、描画の 3 種の安全なメソッド | 4.1, 4.2, 4.3, 4.4, 4.6, 4.10 | windows-core (P0) | Service |
 | 借りの受け口 | 各 crate | その場で借りる COM の受け渡し | 4.1, 4.5, 4.6 | windows-core (P0) | Service |
 | 取っ手の包み型・値の型・旗の型 | wintf | 取っ手・構造体・旗の受け渡し | 3.2, 4.8, 4.9, 4.10, 6.1, 6.2, 7.3 | wintf の束縛 (P0) | Service |
 | crate の書き換え | 全 crate | minimal の形へ書き換え、動きを保つ | 1.1, 1.2, 1.3, 1.4, 1.5, 3.2, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 6.3, 7.1, 7.2, 7.3, 8.2, 8.4, 8.5, 8.8, 10.1, 10.2, 10.3 | 上の全部 (P0) | — |
@@ -302,15 +305,44 @@ graph TB
 
 | Field | Detail |
 |-------|--------|
-| Intent | crate をまたいで長く持つ・共有する COM を、中身と同じ表現の自前の型で渡す |
+| Intent | crate をまたいで長く持つ・共有する COM を、中身と同じ表現の自前の型で渡す。crate をまたいで多く呼ばれる描画の COM には安全なメソッドを持たせる |
 | Requirements | 4.1, 4.2, 4.3, 4.4, 4.6, 4.10 |
 
 **Responsibilities & Constraints**
 - 置き場は `crates/wintf/src/com/shared.rs` の 1 つ。描画の一族（`areka-emo-text`・`areka-emo-present` ほか）は同じ型を使い、同じインターフェースの包みを crate ごとに作らない。
-- 22 種（インターフェースの名から `I` を除いた名・WinRT のクラスは名のまま）: `D2D1Factory`・`D2D1Device`・`D2D1DeviceContext`・`D2D1CommandList`・`D2D1Bitmap1`・`D2D1Image`・`D2D1Geometry`・`DWriteFactory2`・`DWriteTextFormat`・`DWriteTextLayout`・`WICImagingFactory2`・`WICBitmapSource`・`D3D11Device`・`D3D11DeviceContext`・`DXGIDevice4`・`Compositor`・`Visual`・`CompositionDrawingSurface`・`CompositionSurfaceBrush`・`CompositionGraphicsDevice`・`DesktopWindowTarget`・`DispatcherQueueController`。種類は `research.md` 11.5 の一覧の「包む構造体」の行から決まり、書き換えで外の crate が新しく要る物だけを足す。
-- 1 種につき中のインターフェース 1 つだけを持つ `#[repr(transparent)]`（要件 4.2）。`Arc`・`OnceLock`・`Box`・遅延の生成を足さない（要件 4.3）。22 種は crate の中の 1 つの `macro_rules!` で並べる（マクロは公開しない）。
-- 中のインターフェースを外へ出すのは `as_interface` だけ（要件 4.4）。crate の中では `pub(crate) fn get` で自分の束縛の型を借りる。
+- 23 種（インターフェースの名から `I` を除いた名・WinRT のクラスは名のまま）: `D2D1Factory`・`D2D1Device`・`D2D1DeviceContext`・`D2D1CommandList`・`D2D1Bitmap1`・`D2D1Image`・`D2D1Geometry`・`D2D1SolidColorBrush`・`DWriteFactory2`・`DWriteTextFormat`・`DWriteTextLayout`・`WICImagingFactory2`・`WICBitmapSource`・`D3D11Device`・`D3D11DeviceContext`・`DXGIDevice4`・`Compositor`・`Visual`・`CompositionDrawingSurface`・`CompositionSurfaceBrush`・`CompositionGraphicsDevice`・`DesktopWindowTarget`・`DispatcherQueueController`。22 種は `research.md` 11.5 の一覧の「包む構造体」の行から決まり、`D2D1SolidColorBrush` は安全なメソッド `create_solid_color_brush` の戻りと塗りの引数のために足す（`research.md` 11.9）。外の crate の使い手が 0 の種（`D2D1Factory`・`DXGIDevice4` ほか）も、`wintf` の統合の試験と例が公開の口から使うので残す。書き換えで外の crate が新しく要る物だけを足す。
+- 1 種につき中のインターフェース 1 つだけを持つ `#[repr(transparent)]`（要件 4.2）。`Arc`・`OnceLock`・`Box`・遅延の生成を足さない（要件 4.3）。23 種は crate の中の 1 つの `macro_rules!` で並べ、どの種も `new`・`as_interface`・`from_ref`・`get` の同じ形を持つ（マクロは公開しない）。
+- 中のインターフェースを外へ出すのは `as_interface` だけ（要件 4.4）。`from_ref` は外の参照を包む構造体として借りて見る入口で、中のインターフェースを外へ出さない。crate の中では `pub(crate) fn get` で自分の束縛の型を借りる。
 - `Send`／`Sync` は包む構造体に付けない。包む構造体を欄に持つ Component・Resource が、型ごとの明示の `unsafe impl` を持つ（要件 5.1・5.3）。
+
+**安全なメソッド（描画の 3 種）**
+- 対象は、`wintf` の外の 2 つ以上の crate が本番のコードでメソッドを呼ぶ COM（`research.md` 11.9 の線引き）。満たすのは D2D の `D2D1Device`・`D2D1DeviceContext`・`D2D1CommandList` の 3 種で（`areka-emo-text`・`areka-emo-present`）、引数と戻りに `D2D1Bitmap1`・`D2D1SolidColorBrush` を使う。
+- メソッドは、今の公開の拡張の trait（`D2D1DeviceExt`・`D2D1DeviceContextExt`・`D2D1CommandListExt`）で外の crate が安全に呼んでいるものを同じ名で移す。今 `unsafe` で生のメソッドを呼んでいる所（`SetTarget`・`BeginDraw`・`EndDraw`・`CreateBitmap`・`DrawImage` ほか・本番で約 85 か所）は、それぞれの crate の束縛のまま生で呼ぶ（呼び方を変えない。安全な形にするのは新しい口の設計で、この spec の外）。
+- 中身は `pub(crate)` にした拡張の trait の impl へ渡すだけにし、`unsafe` と `// SAFETY:` は `wintf` の中に閉じる。値は自前の型（`ColorF`・`RectF`）から束縛の構造体へ crate の中の非公開の関数で写す。`#[inline]` を付け、確保を足さない。
+- 署名には `wintf` の型・共通の crate の型（`windows_core::Result`・`windows_numerics::Matrix3x2`・`Vector2`）・整数だけを書く（要件 3.3 の見張りの対象）。外の crate の呼び出しで使われない引数（`perspectivetransform`・`brush_properties`、いつも `None`）は落とす。
+- 文字の側（DirectWrite）は安全なメソッドを持たない。`windows-text` の採用（`emo-text-windows-text`）がこの道を置き換えるので、包む構造体と借りの受け口だけの最小にとどめる。該当は下の「文字の側の最小」。
+
+```rust
+impl D2D1Device {
+    pub fn create_device_context(&self, options: i32) -> windows_core::Result<D2D1DeviceContext>;
+}
+impl D2D1DeviceContext {
+    pub fn set_transform(&self, transform: &Matrix3x2);
+    pub fn clear(&self, color: Option<&ColorF>);
+    pub fn create_solid_color_brush(&self, color: &ColorF) -> windows_core::Result<D2D1SolidColorBrush>;
+    pub fn draw_bitmap(&self, bitmap: &D2D1Bitmap1, dest: Option<&RectF>, opacity: f32, interpolation: i32, src: Option<&RectF>);
+    pub fn fill_rectangle(&self, rect: &RectF, brush: &D2D1SolidColorBrush);
+    pub fn fill_ellipse(&self, center: Vector2, radius_x: f32, radius_y: f32, brush: &D2D1SolidColorBrush);
+}
+impl D2D1CommandList {
+    pub fn close(&self) -> windows_core::Result<()>;
+}
+```
+- 整数の引数（`options`・`interpolation`）は束縛の整数の別名と同じ型（未決の問い 14）。
+
+**文字の側の最小**
+- 包む構造体 `DWriteFactory2`・`DWriteTextFormat`・`DWriteTextLayout` はメソッドを持たない。拡張の trait `DWriteFactoryExt`・`DWriteTextLayoutExt` と `D2D1DeviceContextExt::draw_text_layout` は `pub(crate)` にする。
+- `areka-emo-text` は文字の COM（`IDWriteFactory2` ほかの工場・`IDWriteTextFormat`・`IDWriteTextLayout`・`IDWriteFontCollection`・`IDWriteFont` の一族・`IDWriteInlineObject`・`IDWriteTypography`・`IDWriteTextAnalyzer2`・`IDWriteColorGlyphRunEnumerator1`・`IDWriteGdiInterop`・`--implement` の字の描き手 `IDWriteTextRenderer1` ほか）と、字の並びを描く D2D（`DrawTextLayout`・`DrawGlyphRun`・`DrawColorBitmapGlyphRun`・`DrawSvgGlyphRun`・`DrawPaintGlyphRun`・`ID2D1DeviceContext4`／`7`・`ID2D1SvgGlyphStyle`）を自分の束縛で生のまま呼ぶ。`GetClusterMetrics` の 2 回呼びだけは非公開の関数 1 つにまとめる。
 
 ##### Service Interface
 ```rust
@@ -323,12 +355,14 @@ impl D2D1Device {
     pub fn new<T: windows_core::Interface>(interface: T) -> Self;
     /// 中のインターフェースを受け手の束縛の型として借りて読み替える。
     pub fn as_interface<T: windows_core::Interface>(&self) -> &T;
+    /// 受け手の束縛の COM の参照を、包む構造体として借りて見る。
+    pub fn from_ref<T: windows_core::Interface>(interface: &T) -> &Self;
     pub(crate) fn get(&self) -> &crate::bindings::ID2D1Device;
 }
 ```
-- **前提**: `T` の IID が中のインターフェースの IID と同じ。違えば `as_interface` の中の `const` の確かめが組み立て（`cargo build`）で止める（`cargo check` では止まらない）。
-- **後**: `new` は `T` の参照 1 つの持ち主を移す（`as_interface` で IID を確かめた後、`into_raw` → `from_raw`。QueryInterface も AddRef も起きない）。`as_interface` は借りるだけ（QueryInterface も AddRef も起きない）。
-- **不変**: 参照の数を変えるのは `Clone`（AddRef）と `Drop`（Release）だけで、それは受け手が持ち続けるときの費用（要件 4.6）。`new` の中の `unsafe` は `// SAFETY:` に「IID が組み立てで一致を確かめられ、移すのは参照 1 つの持ち主」と書く。
+- **前提**: `T` の IID が中のインターフェースの IID と同じ。違えば `as_interface`・`from_ref` の中の `const` の確かめが組み立て（`cargo build`）で止める（`cargo check` では止まらない）。
+- **後**: `new` は `T` の参照 1 つの持ち主を移す（`as_interface` で IID を確かめた後、`into_raw` → `from_raw`。QueryInterface も AddRef も起きない）。`as_interface` と `from_ref` は借りるだけ（QueryInterface も AddRef も起きない）。`from_ref` が返す参照の寿命は渡した `&T` と同じ。
+- **不変**: 参照の数を変えるのは `Clone`（AddRef）と `Drop`（Release）だけで、それは受け手が持ち続けるときの費用（要件 4.6）。`new` の中の `unsafe` は `// SAFETY:` に「IID が組み立てで一致を確かめられ、移すのは参照 1 つの持ち主」と、`from_ref` の参照の読み替えは「`T: Interface` は COM のポインタ 1 つと同じ表現、`Self` は `#[repr(transparent)]` で中のインターフェースと同じ表現、IID は組み立てで一致を確かめられる」と書く。
 
 #### 借りの受け口
 
@@ -338,7 +372,8 @@ impl D2D1Device {
 | Requirements | 4.1, 4.5, 4.6 |
 
 **Responsibilities & Constraints**
-- 公開の関数の引数を `&T`（`T: windows_core::Interface`）で受け、関数の初めに `let dc: &bindings::ID2D1DeviceContext = dc.as_interface();` で自分の束縛の型へ読み替える。持ち続けない所では `.clone()` しない。
+- 公開の関数の引数を `&T`（`T: windows_core::Interface`）で受け、関数の初めに `let dc: &bindings::ID2D1DeviceContext = dc.as_interface();` で自分の束縛の型へ読み替える。安全なメソッドを持つ種（`D2D1DeviceContext` ほか）は、代わりに `let dc = D2D1DeviceContext::from_ref(dc);` で包む構造体として借りて見て、安全なメソッドを呼んでよい（例: `MarkerSurface::draw` の `set_transform`・`draw_bitmap`）。どちらも借りるだけで、持ち続けない所では `.clone()` しない。
+- 自分の束縛の COM（例: `CreateBitmap` で作った `ID2D1Bitmap1`）を安全なメソッドの引数へ渡すときも `D2D1Bitmap1::from_ref(&bitmap)` で借りて渡す。
 - 総称は単相化のまま使い、`dyn` にしない。受け渡しに `to_interface`・`.cast()` を使わない（要件 4.6）。
 - 対象の項は `research.md` 11.5 の「借りの受け口」の行（`wintf` の `prepare_dc`・`degamma_image` ほか、`areka-emo-text` の `create_text_format` の書式の工場・`MarkerSurface::draw`、`areka-emo-present` の `LeafTone::image`）。
 - 包む構造体は `Interface` を実装しない（出口は `as_interface` だけ・要件 4.4）。包む構造体を持つ側が借りの受け口へ渡すときは、`w.as_interface::<自分の束縛の型>()` で借りた参照を渡す。そのために自分の束縛にそのインターフェースが無い crate は、自分の指示書に `I::{}` を足す（同じインターフェースを使う crate はそれぞれの指示書に同じ名前を書く）。
@@ -384,7 +419,7 @@ impl D2D1Device {
 - **旗の包み型**（要件 7.3）: 0.62 独自の 21 種（`research.md` 2.5）は束縛の整数の別名と定数の組へ。組み合わせの値は今と同じ（`wintf` の旗の型の単体の試験で代表の組を固定する）。
 - **スレッド名簿**（要件 7.2）: `wintf/src/api.rs` の `duplicate_current_thread_handle` は `THREAD_QUERY_LIMITED_INFORMATION as u32 | THREAD_SYNCHRONIZE` で複製し、`thread_has_exited` は `WaitForSingleObject(h, 0)` で待たずに調べる。今の試験をそのまま緑に保つ。
 - **ログと失敗**（要件 8.4）: ログの記録の文言を変えない。失敗の道は今と同じく `error!` と `Err` を返す。
-- **試験**（要件 8.5）: 消さない・無効にしない。拡張の trait を外から試していた `wintf/tests/com/*_test.rs` は、同じことを確かめる単体の試験へ移す。
+- **試験**（要件 8.5）: 消さない・無効にしない。D2D の拡張の trait を外から試していた試験は包む構造体の安全なメソッドを試す形に書き換え、D2D でない拡張の trait を外から試していた `wintf/tests/com/*_test.rs` は、同じことを確かめる単体の試験へ移す。
 - **1,000 行**（要件 8.6）: 書き換えで 1,000 行を超えるファイルは分ける（上限の近くの 13 ファイル・brief の「再測定」）。
 - **`ProbeCond`**（要件 8.8）: 書式を作る関数の引数・`DirectionRecipe` の欄・測りが読む設定は増やさない（欄の型が束縛の整数の別名に変わるだけ）。増やすことになったら `ProbeCond` に同じ欄を足す。
 - **ウェーブの約束**（要件 10.1〜10.3）: `areka-parsers`・`areka-seriko` のファイルと `Cargo.toml` に触らない。網羅台帳と `doc/COMPAT_ARCHITECTURE.md` に書くことが出たら、別の行・§8 に行を足すだけにする。
@@ -400,7 +435,8 @@ impl D2D1Device {
 
 **Responsibilities & Constraints**
 - **対象の crate**: `tool-bindings` の lib の指示書（`<package>.txt`）の `--out` が `crates/<package>/src/bindings.rs` を名指す crate のうち、lib の的（`lib`・`rlib`・`cdylib`）を持つもの（`cargo metadata --offline --no-deps` で引く）。本体 `areka` は bin だけで公開の口が無いので外れる。
-- **JSON**: `cargo +nightly rustdoc -p <package> --lib --offline -- -Z unstable-options --output-format json`（`CARGO_TARGET_DIR=target\bindings-api-guard`）。
+- **toolchain の固定**: 見張りは日付つきの nightly（例 `nightly-2026-12-01`）を `tools/bindings-api-guard.ps1` の定数に 1 つ持ち、`cargo +<その nightly>` で回す。段の初めに `rustup toolchain list` でその nightly が入っているかを確かめ、無ければ入れる 1 行（`rustup toolchain install <その nightly>`）を出して段を赤にする。`rustup update` でコードと関係なく赤になるのを避ける。
+- **JSON**: `cargo +<固定の nightly> rustdoc -p <package> --lib --offline -- -Z unstable-options --output-format json`（`CARGO_TARGET_DIR=target\bindings-api-guard`）。
 - **歩き**: crate の根の module から、公開の module・`pub use`・関数・定数・`static`・型の別名・構造体（公開の欄）・列挙（変種）・trait（項と `implementations`）・公開の型の impl（固有の impl の公開の関数と、trait の impl）をたどる。自動の impl と総称の一括の impl は歩かない。`index` の総なめはしない（漏れた束縛の項そのものが `index` に載るため・`research.md` 11.1）。
 - **束縛の型の判定**: 歩いた項の型の中の `resolved_path` の `id` が、`paths` で道の 2 つ目が `bindings` の自分の crate（crate_id 0）の項か、`index` の `span.filename` が `src\bindings.rs`（`/` も可）の項なら漏れ。歩いた項そのものの `span` が束縛のファイルなら（`pub use` の出し直し）それも漏れ。
 - **`c_void` の許可表**（要件 3.5）: 公開の口の `*mut c_void`／`*const c_void` の所（crate と項の道）を逐語の許可表と突き合わせる。許可表は取っ手の生の値の口だけ（`areka-shiori-host-ipc` の `encode_hwnd_le`・`hwnd_from_u32`、`wintf-winmsg-executor` の `get_instance_handle` と窓の取っ手の欄と関数、`wintf` の取っ手の包み型 5 種の `as_raw`・`from_raw`）で、1 項ずつ理由を持つ。表に無い所が出たら赤、表に在って出ない所も赤（表が黙って古くならない）。
@@ -440,6 +476,7 @@ impl D2D1Device {
 - 置く場合（形ごとに 1 つ以上）:
   - 包む構造体: DirectWrite の書式（`DWriteTextFormat::new` で持ち主を移す前後・`as_interface` で読み替える前後）と、実 GPU の D2D のデバイス（`D2D1Device`）。
   - 借りの受け口: DirectWrite のレイアウトと、実 GPU の D2D のデバイスを、`<T: Interface>(&T)` の受け口へ渡す前後。
+  - `from_ref`: 試験の側の束縛の実 GPU の `ID2D1DeviceContext` を `D2D1DeviceContext::from_ref` で借りて見て、安全なメソッド（`set_transform`）を呼ぶ前後と、試験の側の `ID2D1Bitmap1` を `draw_bitmap` の引数へ `from_ref` で渡す前後。
 - 実 GPU の部分は、今の実 GPU の試験と同じく本物の GPU で回す（WARP に替えない）。
 
 #### 実 GPU の画素の比べ（`crates/areka-emo-text/tests/pixel_snapshot_real_gpu.rs`）
@@ -521,7 +558,7 @@ impl D2D1Device {
 
 ### Domain Model
 - **束縛**（crate ごと・非公開）: 指示書 1 枚から作る。持ち主は crate のタスク。生成物は手で直さない。
-- **境界の型**（`wintf` が持ち主）: 包む構造体 22 種・取っ手の包み型 5 種・値の型 4 種（＋既存の `SizeI`・`Size`）・旗の型 3 種。どれも束縛の型 1 つと同じ表現で、確保を持たない。
+- **境界の型**（`wintf` が持ち主）: 包む構造体 23 種（描画の 3 種は安全なメソッドを持つ）・取っ手の包み型 5 種・値の型 4 種（＋既存の `SizeI`・`Size`）・旗の型 3 種。どれも束縛の型 1 つと同じ表現で、確保を持たない。
 - **不変条件**: 公開の口に束縛の型が出ない（見張り）・束縛の公開の宣言が 0（見張り）・生成物の数＝指示書の `--out` の数（見張り）・受け渡しで参照の数が変わらない（試験）。
 
 ### Data Contracts & Integration
@@ -559,9 +596,10 @@ WinRT のメソッドはフィルターに属性の名（`Offset`）で書くと
   - 旗の型 3 種の組み合わせ（`|`・`contains`）が 0.62 のときと同じ値になること（代表の組・`wintf/src/win_style.rs` の兄弟の試験）。
   - 0.101 のメタデータに無い 4 つの定数が 0.62 と同じ値であること（`wintf` の `THREAD_SYNCHRONIZE`＝0x0010_0000・`areka-update` の HTTP＝1・HTTPS＝2・`areka-shiori-client` の `PROCESS_SYNCHRONIZE`）。
   - 値の型 `RectI`・`PointI`・`ColorF`・`RectF` が束縛の構造体と同じ大きさと並びであること（`size_of`・欄の値の往復）。
-  - 拡張の trait の試験（`wintf/tests/com/*_test.rs` から移したもの）が同じことを確かめて緑。
+  - D2D でない拡張の trait の試験（`wintf/tests/com/dwrite_test.rs`・`wic_test.rs` から移したもの）が同じことを確かめて緑。`areka-emo-text` の `GetClusterMetrics` の 2 回呼びの関数は今の文字の測りの試験がそのまま確かめる。
 - **統合の試験**:
-  - 参照の数の試験（包む構造体と借りの受け口・DirectWrite の書式とレイアウト・実 GPU の D2D のデバイス）。
+  - 参照の数の試験（包む構造体と借りの受け口と `from_ref`・DirectWrite の書式とレイアウト・実 GPU の D2D のデバイスとデバイスコンテキスト）。
+  - 描画の 3 種の安全なメソッドの試験（`wintf/tests/com/d2d_ext_test.rs`・`tests/graphics/surface_systems_test.rs` を包む構造体のメソッドへ書き換えたもの）。
   - `log-capture-kit` の見張り（生成物の数・束縛の公開の宣言 0・1,000 行・同期の送信）。
   - 公開の口の見張りの較正（検体の 5 つの漏れと 2 つの漏れでない物）。
   - 確保の檻（`idle-alloc-churn`）と、スレッド名簿・SHIORI の受け渡し（i686 の helper を含む）の今の試験。
@@ -571,7 +609,7 @@ WinRT のメソッドはフィルターに属性の名（`Offset`）で書くと
 - **組み立ての確かめ**: 各タスクは `cargo test -p <crate> --no-run` まで。全体の 1 回は全体テスト（`tools/test-all.ps1 -Format -License` は完了のとき）と aarch64 の `cargo check`。
 
 ## Performance & Scalability
-- 受け渡しの費用は 0: 包む構造体は `#[repr(transparent)]`、読み替えは `as_interface`（QueryInterface も AddRef も無い）、総称は単相化。確保の檻が確保の数を固定し、参照の数の試験が AddRef の無いことを固定する。
+- 受け渡しの費用は 0: 包む構造体は `#[repr(transparent)]`、読み替えは `as_interface` と `from_ref`（QueryInterface も AddRef も無い）、安全なメソッドは `#[inline]` で拡張の trait の impl へ渡すだけ、総称は単相化。確保の檻が確保の数を固定し、参照の数の試験が AddRef の無いことを固定する。
 - WinRT の基のインターフェースは作るときに 1 回だけ取るので、描く間の QueryInterface は増えない。
 
 ## Migration Strategy
@@ -579,21 +617,21 @@ WinRT のメソッドはフィルターに属性の名（`Offset`）で書くと
 - 移し方は上の「書き換えの層と確かめ」。`main` には 1 本の PR で入れ、途中の層は作業のブランチの中だけで混ざる。
 - 戻し: 着地の前ならブランチを捨てるだけ（`main` は 0.62 のまま）。
 
-## 未決の問い（設計の討議で決めること）
+## 設計の討議で決めたこと
 
-各問いには、この設計で置いた仮定を書いた。
+どの問いも、ここに書いた形で決めた（11 は要件 4.5 の文言を広げ、2・4 は要件 4.10 に「閉じる」の行き先と安全なメソッドの対象を書き足した）。
 
-1. **WinRT の基のクラスのメソッド（17 か所）**: 仮定＝作るときに基のインターフェースを 1 回取り、派生の物と並べて持つ（呼ぶたびの `.cast()` の QueryInterface と AddRef を描く間に足さない）。
-2. **`wintf` の拡張の trait 12（`windows` の COM の型そのものへの impl）**: 仮定＝`pub(crate)` にして crate の中へ閉じる。外の使い手（`D2D1DeviceContextExt` 11 ファイルほか）は自分の束縛の COM のメソッドを直に呼ぶ。包む構造体のメソッドへ移す案は採らない（借りの受け口で受ける物が多く、包む構造体に寄せると要件 4.5 の形と食い違う）。
-3. **公開の `From`（`RECT`・`POINT`・`SIZE`・`D2D_RECT_F`・`D2D_SIZE_F` と `wintf` の型の間）と `pub use D2D_RECT_F`**: 仮定＝消し、変換は使う crate の中で書く。`Aabb` の中身は自前の `RectF`。
-4. **要件 4.10 の 4 つの形の外の行き先「閉じる」**: 仮定＝公開をやめて crate の中へ入れる行き先を 2・3 の 64 項に使い、一覧（`research.md` 11.5）に記す。外で使われていない公開の項（偶然の `pub`）も同じく閉じてよいとする。
-5. **タスクの確かめ**: 仮定＝実装係は `cargo test -p <crate> --no-run` と `cargo test -p <crate>` まで回す（`cargo check` だけにしない・IID の誤りが組み立てでしか出ないため）。`wintf` の module の並行のタスクは自分のファイルの誤り 0 までで、組み立ては締めのタスク。
-6. **並行の組み立ての置き場**: 仮定＝席ごとに `target\wrm-lane-<n>`（8 まで・層をまたいで使い回す・着地の前に消す）。冷えた組み立て 1 回分の容量が席の数だけ要る。
-7. **生成物を見張りから外す見分け**: 仮定＝指示書の `--out` の一覧（ファイル名や頭の行ではない）と、数の逐語の定数 `GENERATED_BINDINGS_COUNT`。
-8. **画素の比べの仕掛け**: 仮定＝`areka-emo-text` の `#[ignore]` の試験 2 本（書き出しと比べ）を 0.62 のうちに書き、着地の後も残す。場面は 4 つ（ゴースト・横書き・縦書き・合成の重なり）。
-9. **束縛の食い違いの見張り**: 仮定＝`tool-bindings --check`（一時の置き場へ作ってバイトで比べる）。上流の「回して `git diff --exit-code`」は作業木を書き換え、未コミットの正しい直しも赤にするので採らない。
-10. **統合の試験と例の束縛**: 仮定＝crate ごとに試験の側の束縛（`tests/support/bindings.rs`・指示書 `<package>.dev.txt`）を持ち、`dead_code` を許して読む（全部が試験だけの名前）。使っていない名前は字面の数えで 0 を示す。
-11. **包む構造体の置き場と名と入口**: 仮定＝`wintf::com::shared` に 22 種を 1 揃い（`areka-emo-text`・`areka-emo-present` も同じ型を使う）。名はインターフェースの名から `I` を除いた名。入口は `new<T: Interface>(T)`（持ち主を移す・AddRef なし）の 1 つ。
-12. **窓でない取っ手の包み型の置き場**: 仮定＝`WindowHandle` と同じ `ecs/window/window_handle.rs` に置き（要件 6.1 の「取っ手の型」の置き場）、外の crate が作る物のため `from_raw` を公開する。
-13. **公開の口の見張りの道具立て**: 仮定＝nightly の rustdoc の JSON を python（標準ライブラリ）で総称に歩き、毎回の較正の検体で形式の変化を拾う。nightly と python が全体テストの前提に加わる（python は `tools/perf` で既に前提）。
-14. **列挙と旗の値の綴り**: 仮定＝`wintf` の窓の 3 種のほかは、公開の署名に整数の型（`i32`／`u32`）を書く。rustdoc の JSON は整数の別名を整数に解くので、見張りはこの綴りの違いを見ない（型の取り違えは起きない）。
+1. **WinRT の基のクラスのメソッド（17 か所）**: 作るときに基のインターフェースを 1 回取り、派生の物と並べて持つ（呼ぶたびの `.cast()` の QueryInterface と AddRef を描く間に足さない）。
+2. **`wintf` の拡張の trait 12（`windows` の COM の型そのものへの impl）と、crate をまたいで多く呼ばれる COM の安全な包み**: 12 はすべて `pub(crate)` にする（外の束縛の型には impl が届かないため、公開のままでは外から使えない）。そのうえで、`wintf` の外の 2 つ以上の crate が本番のコードでメソッドを呼ぶ COM（D2D の `D2D1Device`・`D2D1DeviceContext`・`D2D1CommandList`）は、外の crate が今安全に呼んでいる拡張の trait のメソッド 8 つを、包む構造体の安全なメソッドへ同じ名で移す。`from_ref` で借りの受け口の中からも同じメソッドを呼べる。文字の側（DirectWrite と字の並びの描画）は `windows-text` が置き換えるので安全なメソッドを持たせず、`areka-emo-text` が自分の束縛で生のまま呼ぶ。WIC・D3D11／DXGI・合成の COM は外の使い手が 1 crate 以下（試験と例だけ）なので安全なメソッドを持たせない。今 `unsafe` で生のメソッドを呼んでいる所は生のまま（`research.md` 11.9）。
+3. **公開の `From`（`RECT`・`POINT`・`SIZE`・`D2D_RECT_F`・`D2D_SIZE_F` と `wintf` の型の間）と `pub use D2D_RECT_F`**: 消し、変換は使う crate の中で書く。`Aabb` の中身は自前の `RectF`。
+4. **要件 4.10 の 4 つの形の外の行き先「閉じる」**: 公開をやめて crate の中へ入れる行き先を 2・3 の 48 項（拡張の trait 38・変換 10）に使い、一覧（`research.md` 11.5）に記す。拡張の trait の 54 項のうち 16 項は包む構造体の安全なメソッドへ移る（包む構造体の行き先の内）。外で使われていない公開の項（偶然の `pub`）も同じく閉じてよいとする。
+5. **タスクの確かめ**: 実装係は `cargo test -p <crate> --no-run` と `cargo test -p <crate>` まで回す（`cargo check` だけにしない・IID の誤りが組み立てでしか出ないため）。`wintf` の module の並行のタスクは自分のファイルの誤り 0 までで、組み立ては締めのタスク。
+6. **並行の組み立ての置き場**: 席ごとに `target\wrm-lane-<n>`（8 まで・層をまたいで使い回す・着地の前に消す）。冷えた組み立て 1 回分の容量が席の数だけ要る。
+7. **生成物を見張りから外す見分け**: 指示書の `--out` の一覧（ファイル名や頭の行ではない）と、数の逐語の定数 `GENERATED_BINDINGS_COUNT`。
+8. **画素の比べの仕掛け**: `areka-emo-text` の `#[ignore]` の試験 2 本（書き出しと比べ）を 0.62 のうちに書き、着地の後も残す。場面は 4 つ（ゴースト・横書き・縦書き・合成の重なり）。
+9. **束縛の食い違いの見張り**: `tool-bindings --check`（一時の置き場へ作ってバイトで比べる）。上流の「回して `git diff --exit-code`」は作業木を書き換え、未コミットの正しい直しも赤にするので採らない。
+10. **統合の試験と例の束縛**: crate ごとに試験の側の束縛（`tests/support/bindings.rs`・指示書 `<package>.dev.txt`）を持ち、`dead_code` を許して読む（全部が試験だけの名前）。使っていない名前は字面の数えで 0 を示す。
+11. **包む構造体の置き場と名と入口**: `wintf::com::shared` に 23 種を 1 揃い（`areka-emo-text`・`areka-emo-present` も同じ型を使う・22 種に安全なメソッドのための `D2D1SolidColorBrush` を足す）。名はインターフェースの名から `I` を除いた名。入口は `new<T: Interface>(T)`（持ち主を移す・AddRef なし）と `from_ref<T: Interface>(&T) -> &Self`（借りて見る・AddRef なし）の 2 つで、出口は `as_interface` だけ。`from_ref` に合わせて、要件 4.5 の文言を「自分の束縛の型か `wintf` の包む構造体へ」と広げた。
+12. **窓でない取っ手の包み型の置き場**: `WindowHandle` と同じ `ecs/window/window_handle.rs` に置き（要件 6.1 の「取っ手の型」の置き場）、外の crate が作る物のため `from_raw` を公開する。
+13. **公開の口の見張りの道具立て**: nightly の rustdoc の JSON を python（標準ライブラリ）で総称に歩き、毎回の較正の検体で形式の変化を拾う。nightly は日付つきの 1 つに固定し、上げるときは Revalidation Triggers の手順で行う。nightly と python が全体テストの前提に加わる（python は `tools/perf` で既に前提）。
+14. **列挙と旗の値の綴り**: `wintf` の窓の 3 種のほかは、公開の署名に整数の型（`i32`／`u32`）を書く。rustdoc の JSON は整数の別名を整数に解くので、見張りはこの綴りの違いを見ない（型の取り違えは起きない）。
