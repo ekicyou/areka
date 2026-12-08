@@ -20,9 +20,21 @@
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
 
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
-use windows::Win32::System::WinRT::DQTAT_COM_NONE;
+use wintf::com::shared;
 use wintf::com::wuc::create_dispatcher_queue_controller;
+
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx, DQTAT_COM_NONE, Visual};
+
+/// wintf の包む構造体の `Visual` を、試験の側の束縛の `Visual` として読む。
+pub trait VisualExt {
+    fn wuc(&self) -> &Visual;
+}
+
+impl VisualExt for shared::Visual {
+    fn wuc(&self) -> &Visual {
+        self.as_interface()
+    }
+}
 
 /// オーナースレッドへ送るジョブ（クロージャは自前で結果チャネルへ返す）。
 type Job = Box<dyn FnOnce() + Send>;
@@ -41,8 +53,9 @@ fn owner_sender() -> &'static Sender<Job> {
             .name("wuc-gpu-owner".into())
             .spawn(move || {
                 // 本番 UI スレッドと同一の COM 初期化（MTA）。S_FALSE/RPC_E_CHANGED_MODE は無視。
+                // SAFETY: 予約の引数は null、旗は定数。
                 unsafe {
-                    let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                    let _ = CoInitializeEx(core::ptr::null_mut(), COINIT_MULTITHREADED as u32);
                 }
                 // このスレッドに DispatcherQueueController を **1 個だけ常駐**させる。
                 // 以降テストの `WucGraphicsResource::new` はこの既存 DQ を再利用し（新規 controller
@@ -95,7 +108,7 @@ where
 }
 
 mod fixture_self_tests {
-    use windows::UI::Composition::Compositor;
+    use crate::bindings::Compositor;
 
     use super::on_gpu_owner_thread;
 

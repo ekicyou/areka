@@ -9,18 +9,23 @@ use std::time::Duration;
 
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
-use windows::UI::Composition::{ContainerVisual, Visual as WucVisual};
-use windows::core::{IUnknown, Interface, Result};
+use windows_core::{IUnknown, Interface, Result};
+use wintf::com::shared::Visual as WucVisual;
 use wintf::ecs::{Visual, VisualGraphics, visual_hierarchy_sync_system};
 
-use super::common::{WucVisualFactory, add_child};
+use super::common::{VisualExt, WucVisualFactory, add_child};
+use crate::bindings::ContainerVisual;
 use wintf::ecs::GraphicsCore;
 
 fn child_count(parent: &WucVisual) -> Result<i32> {
-    parent.cast::<ContainerVisual>()?.Children()?.Count()
+    parent.wuc().cast::<ContainerVisual>()?.Children()?.Count()
 }
 
-fn same(a: &impl Interface, b: &impl Interface) -> bool {
+fn same(a: &WucVisual, b: &WucVisual) -> bool {
+    same_object(a.wuc(), b.wuc())
+}
+
+fn same_object(a: &impl Interface, b: &impl Interface) -> bool {
     match (a.cast::<IUnknown>(), b.cast::<IUnknown>()) {
         (Ok(a), Ok(b)) => a.as_raw() == b.as_raw(),
         _ => false,
@@ -29,7 +34,11 @@ fn same(a: &impl Interface, b: &impl Interface) -> bool {
 
 /// `child` の WUC の親が `parent` か。
 fn is_wuc_child_of(child: &WucVisual, parent: &WucVisual) -> bool {
-    child.Parent().map(|p| same(&p, parent)).unwrap_or(false)
+    child
+        .wuc()
+        .Parent()
+        .map(|p| same_object(&p, parent.wuc()))
+        .unwrap_or(false)
 }
 
 fn cached_parent(world: &World, entity: Entity) -> Option<WucVisual> {

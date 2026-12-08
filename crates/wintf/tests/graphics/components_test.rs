@@ -7,41 +7,50 @@
 //! WindowGraphics は DesktopWindowTarget（実 HWND 必須）を要するためヘッドレスでは構築不能。
 
 use bevy_ecs::prelude::*;
-use windows::Foundation::Size;
-use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
-use windows::UI::Composition::{ContainerVisual, Visual};
-use windows::core::{Interface, Result};
+use windows_core::{Interface, Result};
+use wintf::com::shared::{CompositionDrawingSurface, CompositionSurfaceBrush, Visual};
 use wintf::ecs::{GraphicsCore, SurfaceGraphics, VisualGraphics, WucGraphicsResource};
+
+use super::common::VisualExt;
+use crate::bindings::{
+    CompositionGraphicsDevice, Compositor, ContainerVisual, DirectXAlphaMode, DirectXPixelFormat,
+    ID2D1Device, Size,
+};
 
 fn make_wuc() -> WucGraphicsResource {
     // COM は GPU の持ち主のスレッドが MTA で初期化済み（graphics/common/mod.rs）
     let core = GraphicsCore::new().expect("GraphicsCore 作成失敗");
     let d2d = core.d2d_device().expect("d2d device");
-    WucGraphicsResource::new(d2d).expect("WucGraphicsResource 作成失敗")
+    WucGraphicsResource::new(d2d.as_interface::<ID2D1Device>())
+        .expect("WucGraphicsResource 作成失敗")
 }
 
 fn make_visual(resource: &WucGraphicsResource) -> Visual {
-    let compositor = resource.compositor().expect("compositor");
-    compositor
-        .CreateSpriteVisual()
-        .expect("CreateSpriteVisual")
-        .cast()
-        .expect("cast to Visual")
+    let compositor: &Compositor = resource.compositor().expect("compositor").as_interface();
+    Visual::new(
+        compositor
+            .CreateSpriteVisual()
+            .expect("CreateSpriteVisual")
+            .cast::<crate::bindings::Visual>()
+            .expect("cast to Visual"),
+    )
 }
 
 fn add_child(parent: &Visual, child: &Visual) -> Result<()> {
     parent
+        .wuc()
         .cast::<ContainerVisual>()?
         .Children()?
-        .InsertAtTop(child)?;
+        .InsertAtTop(child.wuc())?;
     Ok(())
 }
 
 fn remove_child(parent: &Visual, child: &Visual) -> Result<()> {
     parent
+        .wuc()
         .cast::<ContainerVisual>()?
         .Children()?
-        .Remove(child)?;
+        .Remove(child.wuc())?;
     Ok(())
 }
 
@@ -49,17 +58,17 @@ fn make_surface(
     resource: &WucGraphicsResource,
     w: u32,
     h: u32,
-) -> (
-    windows::UI::Composition::CompositionDrawingSurface,
-    windows::UI::Composition::CompositionSurfaceBrush,
-) {
-    let compositor = resource.compositor().expect("compositor");
-    let gd = resource.graphics_device().expect("graphics_device");
+) -> (CompositionDrawingSurface, CompositionSurfaceBrush) {
+    let compositor: &Compositor = resource.compositor().expect("compositor").as_interface();
+    let gd: &CompositionGraphicsDevice = resource
+        .graphics_device()
+        .expect("graphics_device")
+        .as_interface();
     let surface = gd
         .CreateDrawingSurface(
             Size {
-                Width: w as f32,
-                Height: h as f32,
+                width: w as f32,
+                height: h as f32,
             },
             DirectXPixelFormat::B8G8R8A8UIntNormalized,
             DirectXAlphaMode::Premultiplied,
@@ -68,7 +77,10 @@ fn make_surface(
     let brush = compositor
         .CreateSurfaceBrushWithSurface(&surface)
         .expect("CreateSurfaceBrushWithSurface");
-    (surface, brush)
+    (
+        CompositionDrawingSurface::new(surface),
+        CompositionSurfaceBrush::new(brush),
+    )
 }
 
 // ==========================================================================

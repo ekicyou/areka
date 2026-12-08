@@ -58,11 +58,11 @@ fn test_hierarchical_bounds_calculation() {
     // 孫のbounds検証（親と子の累積変換適用後）
     // 孫のoffsetに親（child）のスケールを適用
     // child.bounds.left = 20・top = 40
-    // child.transform.M11 = 2 (累積スケール)
+    // child.transform.m11 = 2 (累積スケール)
     // grandchild.offset = (2, 3)
     // scaled_offset = (2*2, 3*2) = (4, 6)
     // grandchild.bounds.left = 20 + 4 = 24・top = 40 + 6 = 46
-    // result.M11 = 2 * 1.5 = 3
+    // result.m11 = 2 * 1.5 = 3
     // grandchild.bounds.right = 24 + 10*3 = 54・bottom = 46 + 8*3 = 70
     assert_eq!(grandchild_global.bounds.left, 24.0);
     assert_eq!(grandchild_global.bounds.top, 46.0);
@@ -136,7 +136,7 @@ fn test_complex_scale_hierarchy() {
     // level1.offset = (10, 10), parent_scale = 2
     // scaled_offset = (20, 20)
     // level1.bounds.left = 0 + 20 = 20
-    // result.M11 = 2 * 1.5 = 3
+    // result.m11 = 2 * 1.5 = 3
     // level1.bounds.right = 20 + 50*3 = 170
     assert_eq!(level1_global.bounds.left, 20.0);
     assert_eq!(level1_global.bounds.top, 20.0);
@@ -157,7 +157,7 @@ fn test_complex_scale_hierarchy() {
     // level2.offset = (5, 5), parent_scale = 3 (累積)
     // scaled_offset = (15, 15)
     // level2.bounds.left = 20 + 15 = 35
-    // result.M11 = 3 * 1 = 3
+    // result.m11 = 3 * 1 = 3
     // level2.bounds.right = 35 + 10*3 = 65
     assert_eq!(level2_global.bounds.left, 35.0);
     assert_eq!(level2_global.bounds.top, 35.0);

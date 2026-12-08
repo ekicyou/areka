@@ -212,7 +212,7 @@ fn test_sync_window_arrangement_skips_none_position() {
 /// WindowPos.position が CW_USEDEFAULT の場合、Arrangement を更新しないこと
 #[test]
 fn test_sync_window_arrangement_skips_cw_usedefault() {
-    use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
+    use crate::bindings::CW_USEDEFAULT;
 
     let mut world = new_world();
     let entity = spawn_window(

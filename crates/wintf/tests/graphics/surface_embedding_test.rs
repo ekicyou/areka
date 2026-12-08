@@ -10,21 +10,22 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::system::RunSystemOnce;
 use dola::TimePoint;
 use dola::time::testing::{at_ms, ms};
-use windows::UI::Composition::{
-    CompositionGeometricClip, CompositionRoundedRectangleGeometry, ContainerVisual,
-    Visual as WucVisual,
-};
-use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
-use windows::core::{IUnknown, Interface};
+use windows_core::{IUnknown, Interface};
 use windows_numerics::{Matrix3x2, Matrix4x4, Vector2};
+use wintf::com::shared::D2D1CommandList;
 use wintf::ecs::layout::{Arrangement, GlobalArrangement, Offset, Size as LayoutSize};
 use wintf::ecs::world::{Composition, EcsWorld, PreRenderSurface, RenderSurface};
 use wintf::ecs::{
-    ClipShape, DrawCommand, DrawTree, FrameTime, GraphicsCore, OwnSurface, Rect, SurfaceGraphics,
-    SurfaceImage, SurfaceReadback, Visual, VisualDrawContent, VisualGraphics, VisualTransform,
-    VisualVersion, Window, WucGraphicsResource,
+    ClipShape, ColorF, DrawCommand, DrawTree, FrameTime, GraphicsCore, OwnSurface, Rect,
+    SurfaceGraphics, SurfaceImage, SurfaceReadback, Visual, VisualDrawContent, VisualGraphics,
+    VisualTransform, VisualVersion, Window, WucGraphicsResource,
 };
-use wintf::numerics::{Aabb, Transform2D};
+use wintf::numerics::{Aabb, RectF, Transform2D};
+
+use crate::bindings::{
+    CompositionGeometricClip, CompositionRoundedRectangleGeometry, ContainerVisual,
+    ID2D1CommandList, ID2D1Device, ID2D1DeviceContext, Visual as WucVisual,
+};
 
 const EPS: f32 = 1e-4;
 const RED: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
@@ -35,7 +36,12 @@ fn rig() -> (EcsWorld, Entity) {
     let mut ecs = EcsWorld::new();
     let world = ecs.world_mut();
     let core = GraphicsCore::new().expect("GraphicsCore");
-    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WUC");
+    let wuc = WucGraphicsResource::new(
+        core.d2d_device()
+            .expect("d2d")
+            .as_interface::<ID2D1Device>(),
+    )
+    .expect("WUC");
     world.insert_resource(core);
     world.insert_resource(wuc);
     let window = world.spawn(Window::default()).id();
@@ -55,33 +61,36 @@ fn at(x: f32, y: f32, w: f32, h: f32) -> Arrangement {
 }
 
 /// 局所の `rect` を色 `rgba` で塗る命令の列を持つ描く中身（実の装置の DC で記録する）。
-fn solid(core: &GraphicsCore, rect: D2D_RECT_F, rgba: [f32; 4]) -> VisualDrawContent {
+fn solid(core: &GraphicsCore, rect: RectF, rgba: [f32; 4]) -> VisualDrawContent {
     let dc = core.device_context().expect("device context");
-    let list = unsafe { dc.CreateCommandList() }.expect("command list");
+    let raw: &ID2D1DeviceContext = dc.as_interface();
+    // SAFETY: `raw` は生きているデバイスコンテキスト。
+    let list = D2D1CommandList::new(unsafe { raw.CreateCommandList() }.expect("command list"));
+    // SAFETY: 的は上で作った生きている命令の列。
     unsafe {
-        dc.SetTarget(&list);
-        dc.BeginDraw();
-        let brush = dc
-            .CreateSolidColorBrush(
-                &D2D1_COLOR_F {
-                    r: rgba[0],
-                    g: rgba[1],
-                    b: rgba[2],
-                    a: rgba[3],
-                },
-                None,
-            )
-            .expect("brush");
-        dc.FillRectangle(&rect, &brush);
-        dc.EndDraw(None, None).expect("EndDraw");
-        dc.SetTarget(None);
-        list.Close().expect("close");
+        raw.SetTarget(list.as_interface::<ID2D1CommandList>());
+        raw.BeginDraw();
     }
+    let brush = dc
+        .create_solid_color_brush(&ColorF {
+            r: rgba[0],
+            g: rgba[1],
+            b: rgba[2],
+            a: rgba[3],
+        })
+        .expect("brush");
+    dc.fill_rectangle(&rect, &brush);
+    // SAFETY: 上の BeginDraw と対になり、的を外してから命令の列を閉じる。
+    unsafe {
+        raw.EndDraw(None, None).ok().expect("EndDraw");
+        raw.SetTarget(None);
+    }
+    list.close().expect("close");
     VisualDrawContent::new(Aabb(rect), list)
 }
 
-fn r(left: f32, top: f32, right: f32, bottom: f32) -> D2D_RECT_F {
-    D2D_RECT_F {
+fn r(left: f32, top: f32, right: f32, bottom: f32) -> RectF {
+    RectF {
         left,
         top,
         right,
@@ -113,7 +122,7 @@ fn wuc(world: &World, e: Entity) -> WucVisual {
     world
         .get::<VisualGraphics>(e)
         .and_then(|g| g.visual())
-        .cloned()
+        .map(|v| v.as_interface::<WucVisual>().clone())
         .unwrap_or_else(|| panic!("{e:?} に WUC の Visual が無い"))
 }
 
@@ -155,23 +164,23 @@ fn near(a: f32, b: f32) -> bool {
 fn assert_offset(v: &WucVisual, x: f32, y: f32, what: &str) {
     let o = v.Offset().unwrap();
     assert!(
-        near(o.X, x) && near(o.Y, y) && o.Z == 0.0,
+        near(o.x, x) && near(o.y, y) && o.z == 0.0,
         "{what}: Offset {o:?}, expected ({x}, {y})"
     );
 }
 
 fn assert_matrix(v: &WucVisual, expected: Matrix4x4, what: &str) {
     let m = v.TransformMatrix().unwrap();
-    let got = [m.M11, m.M12, m.M21, m.M22, m.M41, m.M42, m.M33, m.M44];
+    let got = [m.m11, m.m12, m.m21, m.m22, m.m41, m.m42, m.m33, m.m44];
     let want = [
-        expected.M11,
-        expected.M12,
-        expected.M21,
-        expected.M22,
-        expected.M41,
-        expected.M42,
-        expected.M33,
-        expected.M44,
+        expected.m11,
+        expected.m12,
+        expected.m21,
+        expected.m22,
+        expected.m41,
+        expected.m42,
+        expected.m33,
+        expected.m44,
     ];
     assert!(
         got.iter().zip(want).all(|(&a, b)| near(a, b)),
@@ -186,14 +195,14 @@ fn identity4() -> Matrix4x4 {
 /// DIP の行列 `m` を拡大 `s` の WUC の行列へ（線形はそのまま・平行移動だけ拡大）。
 fn wuc_matrix(m: Matrix3x2, s: f32) -> Matrix4x4 {
     Matrix4x4 {
-        M11: m.M11,
-        M12: m.M12,
-        M21: m.M21,
-        M22: m.M22,
-        M33: 1.0,
-        M41: m.M31 * s,
-        M42: m.M32 * s,
-        M44: 1.0,
+        m11: m.m11,
+        m12: m.m12,
+        m21: m.m21,
+        m22: m.m22,
+        m33: 1.0,
+        m41: m.m31 * s,
+        m42: m.m32 * s,
+        m44: 1.0,
         ..Default::default()
     }
 }
@@ -216,14 +225,14 @@ fn wuc_clip(v: &WucVisual) -> (Vector2, Vector2, Matrix3x2) {
 }
 
 fn invert(m: Matrix3x2) -> Matrix3x2 {
-    let det = m.M11 * m.M22 - m.M12 * m.M21;
+    let det = m.m11 * m.m22 - m.m12 * m.m21;
     Matrix3x2 {
-        M11: m.M22 / det,
-        M12: -m.M12 / det,
-        M21: -m.M21 / det,
-        M22: m.M11 / det,
-        M31: (m.M21 * m.M32 - m.M22 * m.M31) / det,
-        M32: (m.M12 * m.M31 - m.M11 * m.M32) / det,
+        m11: m.m22 / det,
+        m12: -m.m12 / det,
+        m21: -m.m21 / det,
+        m22: m.m11 / det,
+        m31: (m.m21 * m.m32 - m.m22 * m.m31) / det,
+        m32: (m.m12 * m.m31 - m.m11 * m.m32) / det,
     }
 }
 
@@ -307,10 +316,10 @@ fn embedded_owner_follows_ancestor_node_at_dpi_scales() {
             // 祖先の切り抜き (10,20)-(60,60) を M の局所へ（軸に沿うので逆行列は図形に入る）
             let (offset, size, transform) = wuc_clip(&mv);
             assert!(
-                near(offset.X, -5.0 * s)
-                    && near(offset.Y, -6.0 * s)
-                    && near(size.X, 50.0 * s)
-                    && near(size.Y, 40.0 * s),
+                near(offset.x, -5.0 * s)
+                    && near(offset.y, -6.0 * s)
+                    && near(size.x, 50.0 * s)
+                    && near(size.y, 40.0 * s),
                 "s={s}: 切り抜きの図形 {offset:?} {size:?}"
             );
             assert_eq!(transform, Matrix3x2::identity(), "s={s}: 切り抜きの変形");
@@ -410,11 +419,11 @@ fn owner_transform_and_rotated_clip_reach_wuc() {
         let (root, _n, m, p) = embedded_tree(world, window, s);
         let rotate = Transform2D {
             rotation: 0.5,
-            anchor: Vector2 { X: 8.0, Y: 7.0 },
+            anchor: Vector2 { x: 8.0, y: 7.0 },
             ..Default::default()
         };
         let scale = Transform2D {
-            scale: Vector2 { X: 2.0, Y: 1.5 },
+            scale: Vector2 { x: 2.0, y: 1.5 },
             ..Default::default()
         };
         world.entity_mut(m).insert(VisualTransform(rotate));
@@ -439,37 +448,37 @@ fn owner_transform_and_rotated_clip_reach_wuc() {
 
         let (offset, size, transform) = wuc_clip(&mv);
         assert!(
-            near(offset.X, 10.0 * s)
-                && near(offset.Y, 20.0 * s)
-                && near(size.X, 50.0 * s)
-                && near(size.Y, 40.0 * s),
+            near(offset.x, 10.0 * s)
+                && near(offset.y, 20.0 * s)
+                && near(size.x, 50.0 * s)
+                && near(size.y, 40.0 * s),
             "切り抜きの図形は親の持ち主の物理ピクセル: {offset:?} {size:?}"
         );
         let inv = invert(to_host);
-        let want = [inv.M11, inv.M12, inv.M21, inv.M22, inv.M31 * s, inv.M32 * s];
+        let want = [inv.m11, inv.m12, inv.m21, inv.m22, inv.m31 * s, inv.m32 * s];
         let got = [
-            transform.M11,
-            transform.M12,
-            transform.M21,
-            transform.M22,
-            transform.M31,
-            transform.M32,
+            transform.m11,
+            transform.m12,
+            transform.m21,
+            transform.m22,
+            transform.m31,
+            transform.m32,
         ];
         assert!(
             got.iter().zip(want).all(|(&a, b)| near(a, b)),
             "切り抜きの変形は親の物理 → 局所の物理: {got:?}, expected {want:?}"
         );
         // 局所の物理ピクセルの点を親へ送り、切り抜きの変形で戻すと元の点（図形に掛かる向きの確かめ）
-        let local = Vector2 { X: 3.0, Y: 4.0 };
+        let local = Vector2 { x: 3.0, y: 4.0 };
         let host = Vector2 {
-            X: local.X * to_host.M11 + local.Y * to_host.M21 + to_host.M31 * s,
-            Y: local.X * to_host.M12 + local.Y * to_host.M22 + to_host.M32 * s,
+            x: local.x * to_host.m11 + local.y * to_host.m21 + to_host.m31 * s,
+            y: local.x * to_host.m12 + local.y * to_host.m22 + to_host.m32 * s,
         };
         let back = Vector2 {
-            X: host.X * transform.M11 + host.Y * transform.M21 + transform.M31,
-            Y: host.X * transform.M12 + host.Y * transform.M22 + transform.M32,
+            x: host.x * transform.m11 + host.y * transform.m21 + transform.m31,
+            y: host.x * transform.m12 + host.y * transform.m22 + transform.m32,
         };
-        assert!(near(back.X, local.X) && near(back.Y, local.Y), "{back:?}");
+        assert!(near(back.x, local.x) && near(back.y, local.y), "{back:?}");
 
         let version = world.get::<VisualVersion>(m).map(|v| v.0);
         assert!(version.is_some(), "中身を持つ M は版を持つ");
@@ -645,7 +654,7 @@ fn auto_promoted_node_moves_between_surfaces_and_wuc_children() {
             );
             let o = av.Offset().unwrap();
             assert!(
-                o.X.fract() == 0.0 && o.Y.fract() == 0.0,
+                o.x.fract() == 0.0 && o.y.fract() == 0.0,
                 "s={s}: 整数の位置 {o:?}"
             );
             assert_matrix(&av, identity4(), &format!("s={s}: 自動の持ち主"));
@@ -654,12 +663,12 @@ fn auto_promoted_node_moves_between_surfaces_and_wuc_children() {
             assert_eq!(
                 av.Size().unwrap(),
                 Vector2 {
-                    X: own.0 as f32,
-                    Y: own.1 as f32
+                    x: own.0 as f32,
+                    y: own.1 as f32
                 },
                 "s={s}: 描画面の大きさ"
             );
-            let (lx, ly) = (ax - o.X as u32, ay - o.Y as u32);
+            let (lx, ly) = (ax - o.x as u32, ay - o.y as u32);
             assert_eq!(pixel(&own, lx, ly), OPAQUE_RED, "s={s}: 自分の描画面の A");
             let parent = image(world, root);
             assert_eq!(

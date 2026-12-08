@@ -5,9 +5,11 @@
 //! （`device_lost_recovery_test.rs` と同じ形）。
 
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
-use windows::core::Interface;
+use std::ptr::null_mut;
+
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
+use wintf::com::shared::D2D1CommandList;
 use wintf::ecs::layout::{
     Arrangement, BoxSize, BoxStyle, Dimension, GlobalArrangement, Size as LayoutSize,
 };
@@ -17,15 +19,23 @@ use wintf::ecs::{
     SizeI, SurfaceCreationStats, SurfaceGraphics, SurfaceGraphicsDirty, Visual, VisualDrawContent,
     VisualGraphics, VisualTransform, Window, WindowHandle, WindowPos, WucGraphicsResource,
 };
-use wintf::numerics::Aabb;
+use wintf::numerics::{Aabb, RectF};
+
+use crate::bindings::{
+    CompositionDrawingSurface, ID2D1Device, ID2D1DeviceContext, SpriteVisual, Visual as WucVisual,
+};
 
 /// 4x4 の矩形を描く中身（命令の列は閉じただけ・組む係は中身の矩形しか見ない）
 fn content(core: &GraphicsCore) -> VisualDrawContent {
-    let dc = core.device_context().expect("device context");
-    let list = unsafe { dc.CreateCommandList() }.expect("command list");
-    unsafe { list.Close() }.expect("close");
+    let dc: &ID2D1DeviceContext = core
+        .device_context()
+        .expect("device context")
+        .as_interface();
+    // SAFETY: `dc` は生きているデバイスコンテキスト。
+    let list = D2D1CommandList::new(unsafe { dc.CreateCommandList() }.expect("command list"));
+    list.close().expect("close");
     VisualDrawContent::new(
-        Aabb(D2D_RECT_F {
+        Aabb(RectF {
             left: 0.0,
             top: 0.0,
             right: 4.0,
@@ -40,7 +50,12 @@ fn setup(extra: impl Bundle) -> (EcsWorld, Entity) {
     let mut ecs = EcsWorld::new();
     let world = ecs.world_mut();
     let core = GraphicsCore::new().expect("GraphicsCore");
-    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WUC");
+    let wuc = WucGraphicsResource::new(
+        core.d2d_device()
+            .expect("d2d")
+            .as_interface::<ID2D1Device>(),
+    )
+    .expect("WUC");
     world.insert_resource(core);
     world.insert_resource(wuc);
     let window = world.spawn(Window::default()).id();
@@ -292,13 +307,14 @@ fn cleanup_marks_dirty_when_only_draw_tree_removed() {
 #[test]
 fn device_loss_recovery_redraws_tree_surface() {
     crate::common::on_gpu_owner_thread(move || {
-        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WS_POPUP};
-        use windows::core::w;
+        use crate::bindings::{CreateWindowExW, DestroyWindow, WS_POPUP};
+        use windows_core::w;
 
         // 表示しない最上位の窓（WindowGraphics は実の HWND が要る）
+        // SAFETY: 組み込みの窓の種類と静的な文字列で作り、親・メニュー・インスタンス・引数は null。
         let hwnd = unsafe {
             CreateWindowExW(
-                Default::default(),
+                0,
                 w!("STATIC"),
                 w!(""),
                 WS_POPUP,
@@ -306,13 +322,13 @@ fn device_loss_recovery_redraws_tree_surface() {
                 0,
                 32,
                 32,
-                None,
-                None,
-                None,
-                None,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
             )
-        }
-        .expect("hidden window");
+        };
+        assert!(!hwnd.is_null(), "hidden window");
 
         // 窓は命令の列を持たない（木だけの根）
         let mut ecs = EcsWorld::new();
@@ -328,7 +344,7 @@ fn device_loss_recovery_redraws_tree_surface() {
                     }),
                     ..Default::default()
                 },
-                WindowHandle { hwnd },
+                WindowHandle::from_raw(hwnd.cast()),
                 HasGraphicsResources,
                 BoxStyle {
                     size: Some(BoxSize {
@@ -397,24 +413,26 @@ fn device_loss_recovery_redraws_tree_surface() {
             ecs.world()
                 .get::<VisualGraphics>(root)
                 .and_then(|v| v.visual())
-                .and_then(|v| v.cast::<windows::UI::Composition::SpriteVisual>().ok())
+                .and_then(|v| v.as_interface::<WucVisual>().cast::<SpriteVisual>().ok())
                 .is_some_and(|s| s.Brush().is_ok()),
             "the recreated surface is attached"
         );
 
         drop((before, after));
         ecs.world_mut().clear_entities();
+        // SAFETY: 上で作った窓を 1 回だけ壊す。
         unsafe {
             let _ = DestroyWindow(hwnd);
         }
     });
 }
 
-fn world_surface(world: &World, e: Entity) -> windows::UI::Composition::CompositionDrawingSurface {
+fn world_surface(world: &World, e: Entity) -> CompositionDrawingSurface {
     world
         .get::<SurfaceGraphics>(e)
         .unwrap()
         .surface()
         .unwrap()
+        .as_interface::<CompositionDrawingSurface>()
         .clone()
 }

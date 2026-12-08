@@ -5,10 +5,10 @@
 
 use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::prelude::*;
-use windows::core::{Interface, Result};
+use windows_core::Result;
 use wintf::ecs::{Visual, VisualGraphics, visual_hierarchy_sync_system};
 
-use super::common::{WucVisualFactory, expected_wuc_order, wuc_children};
+use super::common::{VisualRaw, WucVisualFactory, expected_wuc_order, wuc_children};
 use wintf::ecs::GraphicsCore;
 
 /// テスト用マーカーコンポーネント（アーキタイプを変えるために使用）

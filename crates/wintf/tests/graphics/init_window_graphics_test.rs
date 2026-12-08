@@ -9,7 +9,8 @@
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::SingleThreadedExecutor;
 use log_capture_kit::count_levels;
-use windows::Win32::Foundation::HWND;
+use std::ptr::null_mut;
+
 use wintf::ecs::window::{Window, WindowHandle};
 use wintf::ecs::world::FrameCount;
 use wintf::ecs::{
@@ -35,9 +36,7 @@ fn spawn_window(world: &mut World) -> Entity {
     let entity = world
         .spawn((
             Window::default(),
-            WindowHandle {
-                hwnd: HWND(std::ptr::null_mut()),
-            },
+            WindowHandle::from_raw(null_mut()),
             HasGraphicsResources,
         ))
         .id();
@@ -119,13 +118,14 @@ fn invalid_graphics_core_defers_initialization() {
 #[test]
 fn failed_recreation_is_retried_without_a_new_mark() {
     crate::common::on_gpu_owner_thread(move || {
-        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WS_POPUP};
-        use windows::core::w;
+        use crate::bindings::{CreateWindowExW, DestroyWindow, WS_POPUP};
+        use windows_core::w;
 
         // 表示しない最上位の窓（WindowGraphics は実の HWND が要る）
+        // SAFETY: 組み込みの窓の種類と静的な文字列で作り、親・メニュー・インスタンス・引数は null。
         let hwnd = unsafe {
             CreateWindowExW(
-                Default::default(),
+                0,
                 w!("STATIC"),
                 w!(""),
                 WS_POPUP,
@@ -133,19 +133,19 @@ fn failed_recreation_is_retried_without_a_new_mark() {
                 0,
                 32,
                 32,
-                None,
-                None,
-                None,
-                None,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
             )
-        }
-        .expect("hidden window");
+        };
+        assert!(!hwnd.is_null(), "hidden window");
 
         let (mut world, mut schedule) = setup();
         let entity = world
             .spawn((
                 Window::default(),
-                WindowHandle { hwnd },
+                WindowHandle::from_raw(hwnd.cast()),
                 HasGraphicsResources,
             ))
             .id();
@@ -160,11 +160,11 @@ fn failed_recreation_is_retried_without_a_new_mark() {
             .get_mut::<WindowGraphics>(entity)
             .unwrap()
             .invalidate();
-        world.get_mut::<WindowHandle>(entity).unwrap().hwnd = HWND(std::ptr::null_mut());
+        *world.get_mut::<WindowHandle>(entity).unwrap() = WindowHandle::from_raw(null_mut());
         schedule.run(&mut world);
         assert!(!world.get::<WindowGraphics>(entity).unwrap().is_valid());
 
-        world.get_mut::<WindowHandle>(entity).unwrap().hwnd = hwnd;
+        *world.get_mut::<WindowHandle>(entity).unwrap() = WindowHandle::from_raw(hwnd.cast());
         schedule.run(&mut world);
 
         let wg = world.get::<WindowGraphics>(entity).unwrap();
@@ -172,6 +172,7 @@ fn failed_recreation_is_retried_without_a_new_mark() {
         assert_eq!(wg.generation(), 1);
 
         drop(world);
-        unsafe { DestroyWindow(hwnd) }.expect("DestroyWindow");
+        // SAFETY: 上で作った窓を 1 回だけ壊す。
+        unsafe { DestroyWindow(hwnd) }.ok().expect("DestroyWindow");
     });
 }

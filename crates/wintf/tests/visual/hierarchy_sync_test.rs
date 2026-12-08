@@ -4,10 +4,10 @@
 
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
-use windows::core::{Interface, Result};
+use windows_core::Result;
 use wintf::ecs::{Visual, VisualGraphics, visual_hierarchy_sync_system};
 
-use super::common::{WucVisualFactory, wuc_children};
+use super::common::{VisualRaw, WucVisualFactory, wuc_children};
 use wintf::ecs::GraphicsCore;
 
 /// ChildOf追加時にVisual階層が同期されることを確認
