@@ -44,7 +44,7 @@
 - **Out of scope**:
   - 描画メソッドの語の働きそのもの（重ね方＝`draw-methods-canon`・`draw-methods-blend`、アニメーションを呼ぶ 7 語と `move`＝`seriko-pattern-calls`）。旧書式で書かれていても、語の働きはそれぞれの spec の作りに乗る。
   - interval の抽選そのもの（`seriko-interval-combinations`・`seriko-trigger-lottery-gaps`）。
-  - `exclusive` の働き（他のアニメーションを止める・始めさせない）。新しい書式の `animation*.option` も今の areka は働かせていない（`seriko-pattern-calls` の Out of scope と同じ）。この spec は旧書式の `*option` の行を新しい書式の行と同じ扱いにし、新旧どちらの option の行も働かせていないことを記録に残すところまで（要件 4）。option の働き（`exclusive`・`background`・`shared-index`）は持ち主の spec が無いので、要件の確定の後に `/kiro-discovery` で別の spec として起票する。
+  - `exclusive` の働き（他のアニメーションを止める・始めさせない）。新しい書式の `animation*.option` も今の areka は働かせていない（`seriko-pattern-calls` の Out of scope と同じ）。この spec は旧書式の `*option` の行を新しい書式の行と同じ扱いにし、新旧どちらの option の行も働かせていないことを記録に残すところまで（要件 4）。option の働き（`exclusive`・`background`・`shared-index`）は持ち主の spec が無いので、`seriko-animation-options` として起票した（この spec の着地の後に、働くようになった option の警告を外すのは同 spec の仕事）。
   - 新しい書式で `animation` の後ろの語が知らない語の行（例 `animation0.foo`）の扱い。今のまま変えない。
   - pattern定義のオプション（`--alpha` など）。新しい書式だけの書き方なので、旧書式の行では読まない。
   - 本物の旧書式のシェルをリポジトリに置くこと。開発者の SSP のフォルダの `alto_test`（旧書式の行 1049 行・宣言なし）は出どころと許諾を確かめていないので写さず、実機の確かめ（要件 9.5）では worktree の `target\` の下に写して使うだけにする。決定論のテストは手で作った検体で行う。
