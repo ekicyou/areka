@@ -1,6 +1,6 @@
 //! 旧 SERIKO 1.x の書式で書いたシェルが、新しい書式の同じ中身と同じ表になることの檻。
 
-use crate::test_support::table_of;
+use crate::test_support::{table_and_logs, table_of, warns};
 use dola::TimeSpan;
 
 // ukadoc の descript_shell_surfaces の「新旧定義の違い」（caption_seriko-redefine）。
@@ -80,4 +80,24 @@ fn canon_examples_with_a_wait_range_make_the_same_table() {
         (TimeSpan::from_millis(50), TimeSpan::from_millis(300))
     );
     assert_eq!(legacy.animations(1), modern.animations(1));
+}
+
+/// 旧書式の呼び出しの語の相手が番号として読めないと、新しい書式と同じ表になり、同じ記録が 1 度だけ出る。
+#[test]
+fn legacy_call_with_an_unreadable_target_is_warned_once_like_the_modern_one() {
+    let legacy_text = "surface10\n{\n\
+        0interval,random,2\n\
+        0pattern0,100,5,overlay,0,0\n\
+        0pattern1,0,0,start,abc\n}\n";
+    let modern_text = "descript\n{\nversion,1\n}\nsurface10\n{\n\
+        animation0.interval,random,2\n\
+        animation0.pattern0,overlay,100,50,0,0\n\
+        animation0.pattern1,start,abc\n}\n";
+    let (legacy, logs) = table_and_logs(legacy_text);
+    assert_eq!(legacy.animations(10), table_of(modern_text).animations(10));
+    let warns = warns(&logs);
+    assert_eq!(warns.len(), 1, "{warns:#?}");
+    for field in ["pattern=1", "word=\"start\"", "target=\"abc\""] {
+        assert!(warns[0].contains(field), "{field}: {}", warns[0]);
+    }
 }
