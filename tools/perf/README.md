@@ -1682,3 +1682,60 @@ xperf -i <heap-1>\heap.etl -symbols -o <heap-1>\heap-stacks.txt -a heap -pid <pi
 - 上位 20 経路の残りの大きさと件数を、記録の間のトーク数（同じ走りの `run.log` の `steady_talk` のうち、
   `heap-trace.txt` の `trace_start_utc`〜`trace_stop_utc` に入るもの）で割ってトークあたりにし、
   spec の `results/heap-1/heap-top.txt` に写します。
+
+## 21. Extents の段を番地で読む（heap-map・spec idle-alloc-churn）
+
+§20 のヒープの記録（`heap.etl`）から、Extents（`HeapExtend` の合計 − `HeapContract` の合計）の増えを「段」（`HeapExtend` が
+`--step-gap-sec` 以内に続いた範囲のまとまり）に分け、段ごとに、その範囲に残った塊（留め具）の経路と寿命を出します。
+昇格も areka も要りません。xperf はメモリの記録を読むだけです。
+
+```powershell
+# ETL から（xperf を tracestats と dumper で 1 回ずつ起こす。--out は <worktree>\target\ の下だけ・既に在れば断る）
+python <worktree>\tools\perf\heap-map.py <heap-1>\heap.etl --out <worktree>\target\perf\<spec>\heap-map-1 `
+       --symbol-path <worktree>\target\release
+
+# 書き出し済みの dumper の文字から（--dump と --tracestats は組。--out の置き場の縛りは無い）
+python <worktree>\tools\perf\heap-map.py --dump <dumper.txt> --tracestats <tracestats.txt> --out <dir>
+
+# 道具の点検（xperf も記録も要らない。0 緑／1 赤。全体テストの段 `perf loop selftest` でも回る）
+python <worktree>\tools\perf\heap-map.py --selftest
+```
+
+- `--symbol-path`: 記号を解く PDB の置き場。**記録した exe の PDB**（記録した走りで使った `areka.pdb`）を指す。別の版の PDB では
+  経路の名前がずれる。省くと環境変数 `_NT_SYMBOL_PATH` があればそれ、無ければ `<worktree>\target\release`。`areka.exe!` のフレームが経路に 1 本も出なければ記号が解けていない。
+- `--step-gap-sec`（既定 5）: 段を分ける間隔。`--bins`（分のコンマ区切り。既定は 2 分ごとと窓の終わり）: Extents の表の区切り。
+- ETL からは dumper の出力を流し読みします（20 分の窓で 10 億行規模のため全部は持たない）。端末には ASCII で、進みの行が高々 2 本と
+  最後の `HEAP-MAP RESULT …` の 1 行だけが出ます。
+
+書き出すファイル（`--out` の下・UTF-8・LF。同じ入力なら同じバイト）:
+
+| ファイル | 中身 |
+|---|---|
+| `heap-map-steps.txt` | 段ごとに範囲・その範囲に入った塊（確保の時刻・解放の時刻（残りは `LIVE`）・分類・スレッド・経路） |
+| `heap-map-pins.txt` | 段ごとの帰し方（`attributed=areka`／`external`／`none`）と、留め具（記録の終わりに残る塊）を経路でまとめた数と大きさ |
+| `heap-map-extents.txt` | 区切りごとの `extents_kb`（`HeapExtend` − `HeapContract`。`HeapCommit`／`HeapDecommit` は足さない）と `live_kb` |
+| `heap-map-summary.txt` | 結果の行・入力の種類・段の間隔・区切り・帰し方の規則・出来事の種類ごとの件数 |
+
+- 分類（`class=`）: `areka`（確保の口の直上が areka のコード）・`areka-called`（areka の呼出の先で、外のライブラリが確保した塊）・
+  `external-thread`（areka のフレームが無い。GPU ドライバなど）・`unknown`（経路が採れなかった塊。帰し方では areka に数える）。帰し方は、留め具が在ればそれ、無ければ範囲が最も埋まった時点の塊で決める。
+- 終了コード: 0 読めた／1 xperf が非 0・記録が読めない／3 引数の誤り（`--out` が在る・ETL からの `--out` が `target\` の外・
+  `--dump` に `--tracestats` が無い など）／4 地図に要る出来事の欠け（`HeapAlloc`／`HeapFree`／`HeapExtend`／`HeapContract`／`Stack` の
+  頭の行が無い、または `HeapAlloc`・`Stack` が 0 件）か、失った buffer・event が 0 でない（ファイルは書かない）。
+- 最後の行: `HEAP-MAP RESULT code=<n> steps=… areka_steps=… external_steps=… unpinned_steps=… no_stack_steps=… lost_buffers=… lost_events=…
+  missing=<欠けた種類のコンマ区切り or none> out=<出力先 or ->`。
+  - `unpinned_steps`: 範囲に入った塊が記録の終わりまでに全部解放され、留め具が 0 の段（帰し方は範囲が最も埋まった時点の塊で付く）。
+  - `no_stack_steps`: 帰し方に使う塊に `unknown`（経路が採れなかった塊）が混じる段。
+  - `missing=`・`lost_events=` が出ていれば、その記録で段を語らない（取り直す）。
+
+### 記録の窓の長さ（`heap-trace.ps1 -DelayMinutes` / `-TraceMinutes`）
+
+- `-DelayMinutes`（既定 10）: 定常の始まり（areka の起動 + 60 秒）から記録を始めるまでの分。
+- `-TraceMinutes`（既定 20）: 記録を始めてから止めるまでの分（止めるのは、その後の最初の `steady_talk_done` の 30 秒後）。
+- 直しを繰り返す間は短い窓（例: `-TraceMinutes 6`）で回してよい。**判定に使う記録は既定の窓（10／20）で取る**。
+- 窓が `probe` の終わり（起動から 36 分）に収まらない指定（`-DelayMinutes 0`・`-TraceMinutes 40` など）は始める前に断る。
+- まとめた `heap.etl` ができた時点で `HEAP-TRACE TRACE-DONE trace_stop=<UTC> etl=<heap.etl の絶対パス>` の行を出し、`heap-trace.txt` にも足す
+  （走りはそのまま続く）。この行が出たら、走りの終わりを待たずに `heap-map.py` で読める。
+
+```powershell
+pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -TraceMinutes 6 -OutDir <worktree>\target\perf\<spec>\heap-short-1
+```

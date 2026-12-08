@@ -56,6 +56,7 @@ impl LoopRuntime {
             histories,
             entered_faces,
             binds_on,
+            work,
             ..
         } = self;
         let entered = entered_faces.remove(&(scope.clone(), slot));
@@ -116,6 +117,7 @@ impl LoopRuntime {
                 window.as_ref(),
                 (stopped_always, all, pick_rng),
                 history,
+                work,
             );
             heads.extend(fired.iter().map(|(anim, _)| anim.id).chain(called));
             shift = early;
@@ -195,6 +197,7 @@ impl LoopRuntime {
             &heads,
             now,
             history,
+            &mut work.ids,
         );
         // 部品は面の種類を問わない（バルーンの面の着せ替えの集合は空）。
         if table.has_animated_parts() {

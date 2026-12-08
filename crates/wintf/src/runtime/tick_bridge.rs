@@ -345,6 +345,10 @@ pub(crate) async fn relay_vblank(
 mod vsync_tests;
 
 #[cfg(test)]
+#[path = "tick_bridge_alloc_tests.rs"]
+mod alloc_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::ecs::world::FrameCount;

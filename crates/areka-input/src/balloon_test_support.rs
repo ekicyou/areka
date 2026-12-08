@@ -134,7 +134,7 @@ pub(crate) fn zero_clock() -> TalkClock {
 pub(crate) fn headless_runtime_wiring(runtime: Rc<RefCell<TextLayerRuntime>>) -> RuntimeWiring {
     RuntimeWiring::new(
         EmoPresenter::new(),
-        mpsc::channel::<PresentCommand>().1,
+        areka_actor::retained_channel::<PresentCommand>().1,
         mpsc::channel::<PositionCue>().1,
         mpsc::channel::<TalkLifecycleSignal>().1,
         mpsc::channel::<areka_runtime::zorder_cue::ZOrderDirective>().1,
@@ -150,7 +150,7 @@ pub(crate) fn runtime_wiring_showing_talk(talk_id: TalkId) -> RuntimeWiring {
     let (lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
     let mut wiring = RuntimeWiring::new(
         EmoPresenter::new(),
-        mpsc::channel::<PresentCommand>().1,
+        areka_actor::retained_channel::<PresentCommand>().1,
         mpsc::channel::<PositionCue>().1,
         lifecycle_rx,
         mpsc::channel::<areka_runtime::zorder_cue::ZOrderDirective>().1,

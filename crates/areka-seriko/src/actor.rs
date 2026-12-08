@@ -1,14 +1,14 @@
 //! アクター駆動モジュール — inbox メッセージ・CueSink ブリッジ・停止経路・アクター本体。
 //!
 //! 受け口（単一の出力契約 [`dola::cue::CueSink`] を実装する [`SerikoSink`] ブリッジ）と inbox
-//! メッセージ列挙（[`SerikoMsg`]）・停止経路（mpsc チャネル）に加え、アクター本体の spawn
+//! メッセージ列挙（[`SerikoMsg`]）・停止経路（容量を保つ受け口）に加え、アクター本体の spawn
 //! （[`spawn_seriko`]）・inbox ハンドラ（解釈→状態更新→発行を一本の経路で結ぶ）・
 //! 単一発行点（[`emit_display`]）を持つ。
 //!
 //! # 一本の経路（解釈→状態→発行）
 //!
 //! [`spawn_seriko`] は解決テーブル・静的 bind 集合・出力先を受け、独立スレッド上で
-//! [`areka_actor::run_inbox`] ループを回す。各発火は到着順（FIFO・単一スレッド）に
+//! 受信ループを回す。各発火は到着順（FIFO・単一スレッド）に
 //! `cue_target_of` で分類され、Shell 系 `Emote{key}`（と別名を通さない `ShowSurface{id}`）が
 //! 「解決（[`SurfaceResolver`]）→状態確定（[`ScopeStates::apply`]）→発行（[`emit_display`]）」の
 //! 一本経路を通る。状態確定から表示指令発行までは単一関数 [`emit_display`] に集約され、時間駆動ループ（`seriko-loop`）の刻みも
@@ -21,14 +21,14 @@
 //! # 結線契約（受け口＝単一の出力契約）
 //!
 //! 演者非依存の**単一の出力契約** [`dola::cue::CueSink`] を実装する [`SerikoSink`] が
-//! 差し込み口となる。`emit` は届いた [`TalkCue`] を [`SerikoMsg::Cue`] として専用 inbox（std mpsc）
+//! 差し込み口となる。`emit` は届いた [`TalkCue`] を [`SerikoMsg::Cue`] として専用 inbox（[`areka_actor::RetainedSender`]）
 //! へ橋渡しする。ghost live-path も `CueSink` 注入で結線する（受け口は `CueSink` 1 つ・
 //! broadcast＋演者側 relevance ゆえ役割別トレイトは要らない）。
 //!
 //! # 停止経路の形
 //!
-//! inbox は std mpsc チャネル。停止は 2 経路——(1) [`SerikoMsg::Close`] 受領、(2) 全 [`SerikoSink`]
-//! （＝全 `Sender`）drop による受信端の `RecvError`——で、`run_inbox` ループを
+//! inbox は容量を保つ受け口（[`areka_actor::retained_channel`]）。停止は 2 経路——(1) [`SerikoMsg::Close`] 受領、(2) 全 [`SerikoSink`]
+//! （＝全 `Sender`）drop による受信端の `RecvError`——で、受信ループを
 //! 正常終了させる。
 //!
 //! # 失敗経路のログ規律（infallible・silent failure 禁止）
@@ -49,10 +49,10 @@ use dola::cue::OriginNotice;
 
 use crate::bind::BindResolver;
 use crate::looper::{LoopRuntime, SerikoLoopConfig};
-use crate::output::{DisplayCommand, RebaseKind, RebasedShow, SurfaceOutput};
+use crate::output::{DisplayCommand, RebaseKind, SurfaceOutput};
 use crate::resolve::{BalloonResolve, SurfaceResolver, SurfaceTarget, resolve_balloon_key};
 use crate::skin_facts::{SkinFacts, SkinLookup, balloon_missing, surface_missing};
-use crate::state::{ApplyOutcome, ScopeStates, Slot, StageFace, StageNote};
+use crate::state::{ApplyOutcome, ScopeStates, Slot, StageNote};
 use crate::stop_log::StopCause;
 use crate::table::AnimationTable;
 
@@ -74,7 +74,7 @@ pub enum SerikoMsg {
     /// 時間駆動ループの 1 tick（絶対の時刻）。
     ///
     /// cue と同一 inbox を FIFO 共有し、`SerikoSink::send_tick` が橋渡しする。`handle_message` の
-    /// Tick 腕が `LoopRuntime::on_tick` を回し、単一発行点 `emit_display` から発行する。
+    /// Tick 腕が `LoopRuntime::tick_into` を回し、単一発行点 `emit_display` から発行する。
     Tick { now: TimePoint },
     /// 定義の差し替えの依頼。
     ///
@@ -101,6 +101,10 @@ pub enum SerikoMsg {
     Reshow { actor: ActorKey },
     /// 明示の停止の口（[`SerikoSink::close`]・今はテストが使う）。本番は送り手を全部 drop して止める。
     Close,
+    /// トークの終わり（合図か置き直しの知らせを送った複製が落ちるときに 1 回・その後に届く）。
+    ///
+    /// 受信ループはこれを受けて inbox のトークの列の容量を返す。
+    TalkEnded,
 }
 
 /// 定義の差し替えの依頼の中身。
@@ -154,21 +158,48 @@ impl std::fmt::Debug for SerikoReplace {
 
 /// 単一の出力契約 [`dola::cue::CueSink`] を実装する送出ブリッジ（cue 再生ランタイムが保持する結線契約）。
 ///
-/// inbox（std mpsc）の `Sender` を内包し、届いた発火を [`SerikoMsg::Cue`] として橋渡しする。
+/// inbox の送り口（[`areka_actor::RetainedSender`]）を内包し、届いた発火を [`SerikoMsg::Cue`] として橋渡しする。
+/// トークの物（合図・置き直しの知らせ・トークの終わり）は inbox のトークの列へ、ほかは定常の列へ積む
+/// （届く順はどちらも合わせて送った順）。
 /// broadcast された全 cue が本 sink へ届き、担当（Shell）選別は `handle_message` の演者側
 /// relevance（`cue_target_of`）が行う。
 ///
-/// `Clone` を導出する（内側 `mpsc::Sender<SerikoMsg>` は常に `Clone`）。全 clone は単一の
+/// `Clone` を実装する（内側の送り口は常に `Clone`）。全 clone は単一の
 /// seriko アクター inbox への送信端であり配送意味は同一（cue 再生ランタイム・`areka_ghost::boot`
 /// が要求する `dola::cue::CueSink + Clone + Send + 'static` を満たし、dispatcher が talk ごとに
 /// sink を clone しても全 cue が同一 inbox へ FIFO 到着する）。
-#[derive(Clone)]
 pub struct SerikoSink {
-    tx: std::sync::mpsc::Sender<SerikoMsg>,
+    tx: areka_actor::RetainedSender<SerikoMsg>,
     /// 今のシェルとバルーンの事実（複製はみな同じ置き場を指す・装着の前は `None`）。
     /// 差し替えの依頼は書き込みの鍵の中で、知らせ付きの合図は読みの鍵の中で送るので、
     /// どの合図も seriko の本体が使う定義と同じ事実で判定される。
     facts: Arc<RwLock<Option<SkinFacts>>>,
+    /// この複製がトークの物を 1 つ以上送った（＝落ちるときに [`SerikoMsg::TalkEnded`] を送る）。
+    started: bool,
+}
+
+/// 複製＝トークの境界: 複製は「トークの物を送った」の印を偽から始める（`EmoTextSink` と同じ手口）。
+impl Clone for SerikoSink {
+    fn clone(&self) -> Self {
+        Self {
+            tx: self.tx.clone(),
+            facts: Arc::clone(&self.facts),
+            started: false,
+        }
+    }
+}
+
+/// トークの終わり——トークの物を送った複製が落ちるときに [`SerikoMsg::TalkEnded`] を 1 回送る。
+///
+/// 送れないのはアクターが止まった後だけなので、[`SerikoSink::send_tick`] と同じく `debug!` で戻る。
+impl Drop for SerikoSink {
+    fn drop(&mut self) {
+        if self.started && self.tx.send_burst(SerikoMsg::TalkEnded).is_err() {
+            tracing::debug!(
+                "seriko: inbox が消失; トークの終わりを配送できず破棄した（shutdown 中の期待事象）"
+            );
+        }
+    }
 }
 
 impl SerikoSink {
@@ -176,10 +207,11 @@ impl SerikoSink {
     ///
     /// `spawn_seriko` がアクター inbox の送信端から構築する。複製した sink はどれも同じ inbox へ届く
     /// （型の doc の `Clone` の節）。
-    pub(crate) fn new(tx: std::sync::mpsc::Sender<SerikoMsg>) -> Self {
+    pub(crate) fn new(tx: areka_actor::RetainedSender<SerikoMsg>) -> Self {
         Self {
             tx,
             facts: Arc::default(),
+            started: false,
         }
     }
 
@@ -267,7 +299,8 @@ impl SerikoSink {
     /// では panic するため用いず、[`tracing::error!`] で落とした発火を記録して戻る
     /// （silent failure 禁止／通常運転で panic しない）。
     fn deliver(&mut self, cue: TalkCue) {
-        if let Err(err) = self.tx.send(SerikoMsg::Cue(cue)) {
+        self.started = true;
+        if let Err(err) = self.tx.send_burst(SerikoMsg::Cue(cue)) {
             // Err の内側に move された SerikoMsg::Cue から発火の識別情報を復元してログへ載せる。
             let SerikoMsg::Cue(dropped) = err.0 else {
                 unreachable!("emit が送るのは常に SerikoMsg::Cue");
@@ -308,7 +341,11 @@ impl dola::cue::CueSink for SerikoSink {
     /// 置き直しの知らせだけを [`SerikoMsg::OriginSet`] として合図と同じ口へ積む。最初の起点の知らせは
     /// 送らない（seriko は起点を持たない）。積めなかったときは `deliver` と同じく `error!` 1 行のみ。
     fn origin_set(&mut self, notice: OriginNotice) {
-        if notice.previous.is_some() && self.tx.send(SerikoMsg::OriginSet(notice)).is_err() {
+        if notice.previous.is_none() {
+            return;
+        }
+        self.started = true;
+        if self.tx.send_burst(SerikoMsg::OriginSet(notice)).is_err() {
             tracing::error!(
                 effective_at = %notice.effective_at,
                 "seriko inbox が消失: 置き直しの知らせを配送できず破棄した（受信端全消失）"
@@ -339,14 +376,23 @@ fn emit_display<O: SurfaceOutput>(out: &mut O, command: DisplayCommand) {
     out.send(command);
 }
 
+/// トークの物（合図・置き直しの知らせ）を捌く間の出口: 出る指令を [`SurfaceOutput::send_talk`] へ回す。
+struct TalkLane<'a, O>(&'a mut O);
+
+impl<O: SurfaceOutput> SurfaceOutput for TalkLane<'_, O> {
+    fn send(&mut self, command: DisplayCommand) {
+        self.0.send_talk(command);
+    }
+}
+
 /// アクター起動: 解決テーブル＋静的 bind 集合＋bind 名前解決層＋出力先を受け、独立スレッドで
 /// 稼働させる。
 ///
-/// [`areka_actor::spawn_actor`]`::<SerikoMsg, _>("seriko", body)` で名前付きスレッドを起動し
+/// [`areka_actor::spawn_actor_retained`]`::<SerikoMsg, _>("seriko", body)` で名前付きスレッドを起動し
 /// （span `actor="seriko"` は spawn 原語が付与する）、返した `Sender` から組んだ [`SerikoSink`] を
 /// 第 1 要素に、[`areka_actor::ActorHandle`] を第 2 要素に返す。`body` は `resolver`・
 /// `static_binds`（[`ScopeStates::new`] へ move）・`bind_resolver`（`\![bind]` の名前解決層・
-/// `handle_message` へ `&` 手渡し）・`out` を単独所有し、[`areka_actor::run_inbox`] で発火を
+/// `handle_message` へ `&` 手渡し）・`out` を単独所有し、受信ループで発火を
 /// 到着順（FIFO）に処理する。
 ///
 /// bind 名前表を供給しない経路は [`BindResolver::empty`] を渡せば、着せ替えの合図は表示の指令を
@@ -378,7 +424,7 @@ pub fn spawn_seriko<O>(
 where
     O: SurfaceOutput + Send + 'static,
 {
-    let (tx, actor) = areka_actor::spawn_actor::<SerikoMsg, _>("seriko", move |rx| {
+    let (tx, actor) = areka_actor::spawn_actor_retained::<SerikoMsg, _>("seriko", move |rx| {
         let mut states = ScopeStates::new(static_binds);
         let mut out = out;
         // 定義（別名表・着せ替えの名前表）は差し替えの依頼でだけ替わる。
@@ -390,7 +436,7 @@ where
         // 1 つだけなので、知らせはいつも最後の差し替えの物（届かずに終わった切替の材料は次の差し替えが
         // 上書きする）。
         let mut next_routing = None;
-        areka_actor::run_inbox::<SerikoMsg, std::convert::Infallible>(rx, move |msg| {
+        let on_msg = move |msg: SerikoMsg| -> ControlFlow<()> {
             // 差し替えの依頼は定義を所有するこの殻が先に捌く（handle_message の署名は不変）。
             if let SerikoMsg::TextRoutingApplied { at } = msg {
                 match next_routing.take() {
@@ -402,7 +448,7 @@ where
                         "seriko: シェルの差し替えを経ずに箱の表が効いた知らせが届いたので捨てる（箱の材料は不変）"
                     ),
                 }
-                return Ok(ControlFlow::Continue(()));
+                return ControlFlow::Continue(());
             }
             if let SerikoMsg::Replace(replace) = msg {
                 let keep = match &*replace {
@@ -478,147 +524,53 @@ where
                     }
                 }
                 // 面を出したので戻したずれ（(0, 0)）を合図の後に出す。
-                for shift in loop_runtime.take_shifts() {
-                    emit_display(&mut out, shift);
-                }
-                return Ok(ControlFlow::Continue(()));
+                loop_runtime.drain_shifts(&mut |shift| emit_display(&mut out, shift));
+                return ControlFlow::Continue(());
             }
-            Ok(handle_message(
+            if matches!(msg, SerikoMsg::Cue(_) | SerikoMsg::OriginSet(_)) {
+                return handle_message(
+                    &resolver,
+                    &bind_resolver,
+                    &mut states,
+                    &mut loop_runtime,
+                    &mut TalkLane(&mut out),
+                    msg,
+                );
+            }
+            handle_message(
                 &resolver,
                 &bind_resolver,
                 &mut states,
                 &mut loop_runtime,
                 &mut out,
                 msg,
-            ))
-        });
+            )
+        };
+        run_inbox(&rx, on_msg);
     });
 
     (SerikoSink::new(tx), actor)
 }
 
-/// シェルの差し替えで今の面を替えたスコープ 1 つぶんの記録。
-fn log_shell_fallback(outcome: &crate::ShellFallbackOutcome) {
-    match outcome {
-        crate::ShellFallbackOutcome::FellBack { scope, missing, to } => tracing::warn!(
-            event = "shell_switch_surface_fell_back",
-            scope = %scope,
-            missing,
-            to,
-            "シェルの切替で今の面が新しいシェルに無い——戻り先の面へ替えた"
-        ),
-        crate::ShellFallbackOutcome::Hidden {
-            scope,
-            missing,
-            tried,
-        } => tracing::warn!(
-            event = "shell_switch_surface_hidden",
-            scope = %scope,
-            missing,
-            ?tried,
-            "シェルの切替で今の面も戻り先の面も新しいシェルに無い——面を出さない"
-        ),
-    }
-}
-
-/// 差し替えの後の最初の表示を載せた合図。
+/// 受信ループ（`areka_actor::run_inbox` と同じ終わり方: Break か全送り口の切断）。
 ///
-/// シェルは各スコープの今の面（無ければ `None`）と新しい既定の着せ替え、バルーンは各スコープの
-/// バルーンの今の面（無ければ既定の 0）と空の着せ替えを載せる。スコープは seriko が見た
-/// スコープと `extra` の和（`\s`・`\b` の届いていないスコープも起動時に面 0 で確立されている）。
-fn rebased(
-    epoch: u64,
-    kind: RebaseKind,
-    states: &ScopeStates,
-    extra: Vec<ActorKey>,
-) -> DisplayCommand {
-    let (slot, binds) = match kind {
-        RebaseKind::Shell => (Slot::Shell, Some(states.binds())),
-        RebaseKind::Balloon => (Slot::Balloon, None),
-    };
-    let mut surfaces: BTreeMap<ActorKey, Option<u32>> =
-        states.current_surfaces(slot).into_iter().collect();
-    for scope in extra {
-        surfaces.entry(scope).or_insert(None);
-    }
-    let shows = surfaces
-        .into_iter()
-        .map(|(scope, surface_id)| RebasedShow {
-            // シェルはスコープで引いた新しい既定・バルーンは空。
-            binds: binds
-                .map(|defaults| defaults.for_scope(&scope).clone())
-                .unwrap_or_default(),
-            scope,
-            surface_id: match kind {
-                RebaseKind::Shell => surface_id,
-                RebaseKind::Balloon => surface_id.or(Some(0)),
-            },
-        })
-        .collect();
-    DisplayCommand::Rebased { epoch, kind, shows }
-}
-
-/// 窓の知らせ。
-///
-/// 順に: ①世代が覚えている値より新しければ合図 `StageAck` を先に 1 件出し、閉じて開いたのと同じに扱う
-/// （閉じた知らせを見ていなくても新しい出番＝[`LoopRuntime::on_new_stage`]）②`note_stage`（面の番号が
-/// 替わったら面を離れた扱い＝[`LoopRuntime::on_surface_changed`]）③`refresh`（閉じた知らせなら
-/// ここで回数つきを捨てる＝[`LoopRuntime::refresh`] の閉じた窓の決まり）④返った指令を出す。発行はどれも [`emit_display`] から（出口は 1 つ）。
-fn on_stage<O: SurfaceOutput>(
-    states: &mut ScopeStates,
-    loop_runtime: &mut LoopRuntime,
-    out: &mut O,
-    note: StageNote,
-    at: TimePoint,
+/// トークの終わりを受けたら inbox のトークの列の容量を返す。別のトークの物が積み残っていれば返さず、
+/// そのトークの終わりで返る。
+fn run_inbox(
+    rx: &areka_actor::RetainedReceiver<SerikoMsg>,
+    mut on_msg: impl FnMut(SerikoMsg) -> ControlFlow<()>,
 ) {
-    let StageNote::Balloon {
-        scope, generation, ..
-    } = &note;
-    if *generation > states.stage_generation(scope) {
-        emit_display(
-            out,
-            DisplayCommand::StageAck {
-                scope: scope.clone(),
-                generation: *generation,
-            },
-        );
-        loop_runtime.on_new_stage(scope);
-    }
-    if let StageFace::Changed { left } = states.note_stage(&note) {
-        loop_runtime.on_surface_changed(scope, Slot::Balloon, left, StopCause::StageFace);
-    }
-    if let Some(command) = loop_runtime.refresh(scope, Slot::Balloon, at, states) {
-        emit_display(out, command);
+    while let Ok(msg) = rx.recv() {
+        if matches!(msg, SerikoMsg::TalkEnded) {
+            rx.release_burst();
+        }
+        if on_msg(msg).is_break() {
+            break;
+        }
     }
 }
 
-/// 面を出す合図を解いた後に、ずれを 0 へ戻し、止めた `always` の印を消す（変わった・同じ面の出し直しの
-/// どちらでも）。同じ面の出し直しでは、印を消したら合図の発火時刻 `at` で始め直した絵を、消さなければ
-/// 替える前に発火時刻まで進めた絵 `caught`（[`LoopRuntime::catch_up`]）を出す（変わったときは続く
-/// [`LoopRuntime::refresh`] が出す）。
-fn on_surface_shown<O: SurfaceOutput>(
-    states: &mut ScopeStates,
-    loop_runtime: &mut LoopRuntime,
-    out: &mut O,
-    (scope, slot, at): (&ActorKey, Slot, TimePoint),
-    outcome: &ApplyOutcome,
-    caught: Option<DisplayCommand>,
-) {
-    let restart = loop_runtime.on_surface_shown(scope, slot);
-    if !matches!(outcome, ApplyOutcome::Unchanged) {
-        return;
-    }
-    let restarted = if restart {
-        loop_runtime.refresh(scope, slot, at, states)
-    } else {
-        None
-    };
-    if let Some(command) = restarted.or(caught) {
-        emit_display(out, command);
-    }
-}
-
-/// inbox メッセージ 1 件を処理し、`run_inbox` 用の [`ControlFlow`] を返す。処理の中で変わったずれの
+/// inbox メッセージ 1 件を処理し、受信ループ用の [`ControlFlow`] を返す。処理の中で変わったずれの
 /// 命令は、その後にまとめて出す（同じ合図の `Show` の後）。
 pub(crate) fn handle_message<O: SurfaceOutput>(
     resolver: &SurfaceResolver,
@@ -629,9 +581,7 @@ pub(crate) fn handle_message<O: SurfaceOutput>(
     msg: SerikoMsg,
 ) -> ControlFlow<()> {
     let flow = dispatch_message(resolver, bind_resolver, states, loop_runtime, out, msg);
-    for shift in loop_runtime.take_shifts() {
-        emit_display(out, shift);
-    }
+    loop_runtime.drain_shifts(&mut |shift| emit_display(out, shift));
     flow
 }
 
@@ -652,15 +602,15 @@ fn dispatch_message<O: SurfaceOutput>(
     msg: SerikoMsg,
 ) -> ControlFlow<()> {
     let cue = match msg {
-        // 積み残しは run_inbox の即時 return で破棄される。
+        // 積み残しは受信ループを抜けて受け口が drop される時に破棄される。
         SerikoMsg::Close => return ControlFlow::Break(()),
-        // 時間駆動ループの 1 tick: LoopRuntime へ委譲し、返る指令列を単一発行点 `emit_display`
-        // だけで発行する。表示中 slot が 1 つもない tick は on_tick が空を返す＝完全 no-op。
+        // 容量を返すのは受信ループの仕事で、状態は変わらない。
+        SerikoMsg::TalkEnded => return ControlFlow::Continue(()),
+        // 時間駆動ループの 1 tick: LoopRuntime へ委譲し、出る指令を単一発行点 `emit_display`
+        // だけで発行する。表示中 slot が 1 つもない tick は何も出さない＝完全 no-op。
         SerikoMsg::Tick { now } => {
             crate::cost_diag::measure_seriko_tick(|| {
-                for cmd in loop_runtime.on_tick(now, states) {
-                    emit_display(out, cmd);
-                }
+                loop_runtime.tick_into(now, states, &mut |cmd| emit_display(out, cmd));
             });
             return ControlFlow::Continue(());
         }
@@ -938,6 +888,10 @@ mod bind_arm;
 #[path = "actor_scope.rs"]
 mod scope_arm;
 pub use scope_arm::NamingDefaults;
+
+#[path = "actor_shell_arm.rs"]
+mod shell_arm;
+use shell_arm::{log_shell_fallback, on_stage, on_surface_shown, rebased};
 #[cfg(test)]
 #[path = "actor_bind_loop_tests.rs"]
 mod bind_loop_tests;
@@ -953,6 +907,9 @@ mod dispatch_tests;
 #[cfg(test)]
 #[path = "actor_event_time_tests.rs"]
 mod event_time_tests;
+#[cfg(test)]
+#[path = "actor_inbox_capacity_tests.rs"]
+mod inbox_capacity_tests;
 #[cfg(test)]
 #[path = "actor_origin_tests.rs"]
 mod origin_tests;

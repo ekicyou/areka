@@ -1,0 +1,68 @@
+step 1 start_ms=39495.715 attributed=none unpinned=1 no_stack=0 pins=0
+  range 0x0000012bb2fda000 size_kb=36.0 pins=0 pin_bytes=0
+step 2 start_ms=66796.625 attributed=areka unpinned=0 no_stack=0 pins=9
+  range 0x0000012bbeda9000 size_kb=12.0 pins=9 pin_bytes=7112
+    count=1 bytes=6352 class=areka path=areka.exe!0x00007ff6515c98cb
+    count=7 bytes=728 class=areka path=areka.exe!0x00007ff6516e4aaa
+    count=1 bytes=32 class=areka-called path=areka.exe!0x00007ff651d0ff29
+step 3 start_ms=127045.834 attributed=areka unpinned=0 no_stack=0 pins=367
+  range 0x0000012bbedac000 size_kb=36.0 pins=367 pin_bytes=7936
+    count=1 bytes=616 class=areka path=areka.exe!0x00007ff651ef8f8e
+    count=366 bytes=7320 class=external-thread path=igd10umt64xe.dll!0x00007ffe17e2f464
+  range 0x0000012bbedb5000 size_kb=20.0 pins=0 pin_bytes=0
+  range 0x0000012bbedba000 size_kb=12.0 pins=0 pin_bytes=0
+  range 0x0000012bbedbd000 size_kb=16.0 pins=0 pin_bytes=0
+step 4 start_ms=173397.532 attributed=areka unpinned=0 no_stack=0 pins=78
+  range 0x0000012bbedc1000 size_kb=12.0 pins=0 pin_bytes=0
+  range 0x0000012bbedc4000 size_kb=8.0 pins=78 pin_bytes=2035
+    count=1 bytes=27 class=areka path=areka.exe!0x00007ff65155969d
+    count=48 bytes=1152 class=areka path=areka.exe!0x00007ff6515c98cb
+    count=1 bytes=40 class=areka-called path=areka.exe!0x00007ff6516a5752
+    count=5 bytes=156 class=areka-called path=areka.exe!0x00007ff651cdc98f
+    count=21 bytes=592 class=areka-called path=areka.exe!0x00007ff651d0ff29
+    count=2 bytes=68 class=areka-called path=areka.exe!0x00007ff651d977fc
+step 5 start_ms=270698.066 attributed=areka unpinned=0 no_stack=0 pins=23
+  range 0x0000012bbedc6000 size_kb=36.0 pins=0 pin_bytes=0
+  range 0x0000012bbedcf000 size_kb=20.0 pins=0 pin_bytes=0
+  range 0x0000012bbedd4000 size_kb=12.0 pins=1 pin_bytes=2984
+    count=1 bytes=2984 class=areka path=areka.exe!0x00007ff6517a5f56
+  range 0x0000012bbedd7000 size_kb=12.0 pins=22 pin_bytes=2033
+    count=10 bytes=470 class=areka-called path=areka.exe!0x00007ff651cdc98f
+    count=8 bytes=376 class=areka-called path=areka.exe!0x00007ff651d0ff29
+    count=2 bytes=94 class=areka-called path=areka.exe!0x00007ff651d1846c
+    count=2 bytes=1093 class=areka path=areka.exe!0x00007ff651ef8f8e
+step 6 start_ms=377655.863 attributed=areka unpinned=1 no_stack=0 pins=0
+  range 0x0000012bbedda000 size_kb=36.0 pins=0 pin_bytes=0
+step 7 start_ms=395650.492 attributed=areka unpinned=1 no_stack=0 pins=0
+  range 0x0000012bbede3000 size_kb=36.0 pins=0 pin_bytes=0
+step 8 start_ms=415692.197 attributed=areka unpinned=0 no_stack=0 pins=68
+  range 0x0000012bbedec000 size_kb=36.0 pins=9 pin_bytes=4512
+    count=1 bytes=504 class=areka path=areka.exe!0x00007ff65164baae
+    count=1 bytes=504 class=areka path=areka.exe!0x00007ff651779558
+    count=7 bytes=3504 class=areka path=areka.exe!0x00007ff651ef8f8e
+  range 0x0000012bbedf5000 size_kb=20.0 pins=59 pin_bytes=15132
+    count=1 bytes=264 class=areka path=areka.exe!0x00007ff65155969d
+    count=4 bytes=1020 class=areka-called path=areka.exe!0x00007ff651cdc98f
+    count=11 bytes=2832 class=areka-called path=areka.exe!0x00007ff651d0ff29
+    count=42 bytes=10752 class=external-thread path=igd10umt64xe.dll!0x00007ffe17e2f464
+    count=1 bytes=264 class=external-thread path=igdgmm2_64.dll!0x00007ffe16b21509
+step 9 start_ms=547895.701 attributed=areka unpinned=0 no_stack=0 pins=176
+  range 0x0000012bbedfa000 size_kb=68.0 pins=176 pin_bytes=45071
+    count=1 bytes=264 class=areka path=areka.exe!0x00007ff65155969d
+    count=1 bytes=255 class=areka-called path=areka.exe!0x00007ff651cdc98f
+    count=1 bytes=264 class=areka-called path=areka.exe!0x00007ff651d0ff29
+    count=13 bytes=3328 class=areka path=areka.exe!0x00007ff651f0b57b
+    count=160 bytes=40960 class=external-thread path=igd10umt64xe.dll!0x00007ffe17e2f464
+step 10 start_ms=559714.414 attributed=areka unpinned=1 no_stack=0 pins=0
+  range 0x0000012bbee0b000 size_kb=36.0 pins=0 pin_bytes=0
+step 11 start_ms=602655.327 attributed=areka unpinned=0 no_stack=0 pins=2
+  range 0x0000012bbee14000 size_kb=68.0 pins=2 pin_bytes=70719
+    count=1 bytes=16519 class=areka-called path=areka.exe!0x00007ff6515452ee
+    count=1 bytes=54200 class=external-thread path=ntdll.dll!0x00007ffe24425a38
+step 12 start_ms=915894.039 attributed=areka unpinned=1 no_stack=0 pins=0
+  range 0x0000012bbee25000 size_kb=36.0 pins=0 pin_bytes=0
+  range 0x0000012bbee2e000 size_kb=20.0 pins=0 pin_bytes=0
+step 13 start_ms=1051644.753 attributed=areka unpinned=1 no_stack=0 pins=0
+  range 0x0000012bbee33000 size_kb=36.0 pins=0 pin_bytes=0
+step 14 start_ms=1109696.781 attributed=areka unpinned=1 no_stack=0 pins=0
+  range 0x0000012bbee3c000 size_kb=36.0 pins=0 pin_bytes=0

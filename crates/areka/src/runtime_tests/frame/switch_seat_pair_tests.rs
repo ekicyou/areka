@@ -62,7 +62,7 @@ fn seat(world: &mut World, name: &str) -> Seat {
         .with_seriko_sink(sink);
     world.non_send_mut::<GhostSeats>().put(id, session);
     let swap_slot = SwapSlot::default();
-    let mut wiring = headless_wiring_with(mpsc::channel().1, zero_clock());
+    let mut wiring = headless_wiring_with(areka_actor::retained_channel().1, zero_clock());
     wiring.swap_slot = Arc::downgrade(&swap_slot);
     Seat {
         id,

@@ -176,7 +176,9 @@ fn request_clear_forgets_brushes_and_advances_the_talk() {
     let (mut canvas, window) = build(&glyph_items("あ"), &region, mode, 10.0);
     for r in &mut canvas.residents {
         if let ResidentContent::GlyphRun(run) = &mut r.content {
-            run.glyphs.iter_mut().for_each(|g| g.style = id);
+            std::sync::Arc::make_mut(&mut run.glyphs)
+                .iter_mut()
+                .for_each(|g| g.style = id);
         }
     }
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");

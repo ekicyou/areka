@@ -49,7 +49,7 @@ fn shoot(look: InlineMarkerLook) -> (Vec<u8>, u32, (u32, u32, u32, u32)) {
     let ResidentContent::GlyphRun(run) = &mut canvas.residents[0].content else {
         panic!("1 行目はグリフの行");
     };
-    run.glyphs[0].style = red;
+    Arc::make_mut(&mut run.glyphs)[0].style = red;
     let marker = run.glyphs[0].clone();
     let cell = (
         (dx + marker.inline_pos) as u32,

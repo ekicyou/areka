@@ -58,7 +58,7 @@ fn applied_to_scope_three(events: &[CapturedEvent]) -> Vec<(String, String)> {
 /// 出来事ごとに置き場（フレーム × 挟む所の通し番号）を受け、出来事を置きながらフレームの相を回す。
 fn run(slots: [usize; 4], surface: impl Fn() -> Vec<PresentCommand>) -> (Rig, Outcome) {
     let mut rig = Rig::new();
-    let (present, rx) = mpsc::channel();
+    let (present, rx) = areka_actor::retained_channel();
     rig.wiring.rx = rx;
     let mut arrive_due = false;
     let mut delivered = false;

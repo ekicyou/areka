@@ -23,6 +23,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 
 use bevy_ecs::prelude::*;
 use tracing::{debug, error};
@@ -101,7 +102,7 @@ pub enum Shape {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ShapeRegion {
     /// 領域名
-    pub name: String,
+    pub name: Arc<str>,
     /// 形状定義
     pub shape: Shape,
 }
@@ -120,7 +121,7 @@ pub struct ColorMapData {
     /// index_map[y * width + x] = region_id
     index_map: Vec<u8>,
     /// リージョンID → リージョン名（ID 1 から開始）
-    region_names: Vec<String>,
+    region_names: Vec<Arc<str>>,
     /// 画像幅
     width: u32,
     /// 画像高さ
@@ -159,7 +160,7 @@ impl ColorMapData {
 
         for (color, name) in mapping {
             let id = (region_names.len() + 1) as u8; // ID 1 から開始
-            region_names.push(name.clone());
+            region_names.push(Arc::from(name.as_str()));
             color_to_id.insert(*color, id);
         }
 
@@ -233,6 +234,10 @@ impl ColorMapData {
 
     /// ピクセル座標から領域名を返す
     pub fn hit_test(&self, pixel_x: u32, pixel_y: u32) -> Option<&str> {
+        self.region_at(pixel_x, pixel_y).map(|s| &**s)
+    }
+
+    fn region_at(&self, pixel_x: u32, pixel_y: u32) -> Option<&Arc<str>> {
         if pixel_x >= self.width || pixel_y >= self.height {
             return None;
         }
@@ -248,9 +253,7 @@ impl ColorMapData {
         if region_id == 0 {
             None
         } else {
-            self.region_names
-                .get((region_id - 1) as usize)
-                .map(|s| s.as_str())
+            self.region_names.get((region_id - 1) as usize)
         }
     }
 
@@ -336,6 +339,11 @@ impl HitRegionMap {
     /// # Returns
     /// 領域内→`Some("name")`、領域外→`None`
     pub fn hit_test_region(&self, rel_x: f32, rel_y: f32, entity_size: &Size) -> Option<&str> {
+        self.region_at(rel_x, rel_y, entity_size).map(|s| &**s)
+    }
+
+    /// [`Self::hit_test_region`] と同じ判定で、表が持つ名前の共有の文字列を返す。
+    pub fn region_at(&self, rel_x: f32, rel_y: f32, entity_size: &Size) -> Option<&Arc<str>> {
         match &self.kind {
             RegionKind::Shapes(regions) => {
                 let local_x = rel_x * entity_size.width;
@@ -366,7 +374,7 @@ impl HitRegionMap {
             RegionKind::ColorMap(data) => {
                 let pixel_x = (rel_x * data.width() as f32) as u32;
                 let pixel_y = (rel_y * data.height() as f32) as u32;
-                data.hit_test(pixel_x, pixel_y)
+                data.region_at(pixel_x, pixel_y)
             }
         }
     }
@@ -392,7 +400,7 @@ impl HitRegionMapBuilder {
     /// 矩形領域を追加
     pub fn rect(mut self, name: &str, x: f32, y: f32, width: f32, height: f32) -> Self {
         self.regions.push(ShapeRegion {
-            name: name.to_string(),
+            name: Arc::from(name),
             shape: Shape::Rect {
                 x,
                 y,
@@ -406,7 +414,7 @@ impl HitRegionMapBuilder {
     /// 多角形領域を追加
     pub fn polygon(mut self, name: &str, vertices: &[(f32, f32)]) -> Self {
         self.regions.push(ShapeRegion {
-            name: name.to_string(),
+            name: Arc::from(name),
             shape: Shape::Polygon {
                 vertices: vertices.to_vec(),
             },

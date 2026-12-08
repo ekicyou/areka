@@ -1,9 +1,9 @@
 //! 定義を替えた合図 `Rebased` を置き換えの命令へ写す橋渡しの兄弟テスト。
 
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::mpsc::TryRecvError;
 use std::sync::{Arc, Mutex};
 
-use areka_actor::{ReplyReceiver, reply_channel};
+use areka_actor::{ReplyReceiver, RetainedReceiver, reply_channel};
 use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::{BindSet, EmoWorld, PatternState};
 use areka_emo_present::{PresentCommand, PresentOutcome};
@@ -62,8 +62,8 @@ struct Replaced {
     reply: Option<areka_actor::ReplySender<PresentOutcome>>,
 }
 
-fn drain(rx: &Receiver<PresentCommand>) -> Vec<PresentCommand> {
-    rx.try_iter().collect()
+fn drain(rx: &RetainedReceiver<PresentCommand>) -> Vec<PresentCommand> {
+    std::iter::from_fn(|| rx.try_recv().ok()).collect()
 }
 
 fn as_replaced(cmd: PresentCommand) -> Replaced {
@@ -100,7 +100,7 @@ fn count(lines: &[String], level: &str, event: &str) -> usize {
 fn shell_rebased_maps_to_replace_target_per_scope_on_shell_targets() {
     let (p, receivers) = payload(7, &[0, 1]);
     let slot = slot_with(p);
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = areka_actor::retained_channel();
     let mut bridge = PresentBridge::new(tx).with_swap_slot(slot.clone());
 
     let binds = BindSet::from_ids([1100, 1500]);
@@ -151,7 +151,7 @@ fn shell_rebased_maps_to_replace_target_per_scope_on_shell_targets() {
 #[test]
 fn balloon_rebased_maps_to_replace_target_on_balloon_targets() {
     let (p, _receivers) = payload(3, &[0, 1]);
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = areka_actor::retained_channel();
     let mut bridge = PresentBridge::new(tx).with_swap_slot(slot_with(p));
 
     bridge.send(DisplayCommand::Rebased {
@@ -176,7 +176,7 @@ fn balloon_rebased_maps_to_replace_target_on_balloon_targets() {
 #[test]
 fn rebased_without_payload_logs_error_once_and_sends_nothing() {
     for bridge_slot in [Some(Arc::new(Mutex::new(None))), None] {
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = areka_actor::retained_channel();
         let mut bridge = PresentBridge::new(tx);
         if let Some(slot) = bridge_slot {
             bridge = bridge.with_swap_slot(slot);
@@ -202,7 +202,7 @@ fn rebased_without_payload_logs_error_once_and_sends_nothing() {
 fn rebased_with_other_epoch_logs_error_once_and_leaves_payload() {
     let (p, _receivers) = payload(2, &[0]);
     let slot = slot_with(p);
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = areka_actor::retained_channel();
     let mut bridge = PresentBridge::new(tx).with_swap_slot(slot.clone());
 
     let ((), lines) = capture_lines(LineFormat::LevelTargetFields, || {
@@ -229,7 +229,7 @@ fn rebased_with_other_epoch_logs_error_once_and_leaves_payload() {
 #[test]
 fn commands_before_rebased_stay_before_replace_targets() {
     let (p, _receivers) = payload(9, &[0]);
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = areka_actor::retained_channel();
     let mut bridge = PresentBridge::new(tx).with_swap_slot(slot_with(p));
 
     bridge.send(DisplayCommand::Show {

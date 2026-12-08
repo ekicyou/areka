@@ -41,6 +41,8 @@ log-capture-kit = { path = "../log-capture-kit" }
 areka-parsers = { path = "../areka-parsers" }
 areka-sylphya = { path = "../areka-sylphya" }
 areka-seriko = { path = "../areka-seriko" }
+# 表示の指令の受け口の型（`RuntimeWiring::new` が受ける）。
+areka-actor = { path = "../areka-actor" }
 areka-emo-atlas = { path = "../areka-emo-atlas" }
 # runtime と配置のテストの支えを入力のテストにだけ開ける。本番の表の同じ依存に機能を足すだけ。
 areka-runtime = { path = "../areka-runtime", features = ["test-support"] }

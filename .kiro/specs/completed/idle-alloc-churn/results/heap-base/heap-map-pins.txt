@@ -1,0 +1,123 @@
+step 1 start_ms=50865.860 attributed=areka unpinned=0 no_stack=0 pins=93
+  range 0x000002899ae50000 size_kb=16.0 pins=1 pin_bytes=4224
+    count=1 bytes=4224 class=areka path=areka.exe!alloc::boxed::convert::impl$17::from::impl$1::fmt
+  range 0x000002899ae54000 size_kb=36.0 pins=14 pin_bytes=21304
+    count=2 bytes=32 class=areka path=areka.exe!__Data__
+    count=12 bytes=21272 class=areka path=areka.exe!sqlite3_threadsafe
+  range 0x000002899ae5d000 size_kb=36.0 pins=75 pin_bytes=23987
+    count=2 bytes=32 class=areka path=areka.exe!__Data__
+    count=1 bytes=128 class=areka path=areka.exe!core::slice::copy_from_slice_impl::len_mismatch_fail
+    count=1 bytes=21008 class=areka path=areka.exe!sqlite3_threadsafe
+    count=16 bytes=1719 class=areka-called path=areka.exe!sqlite3_threadsafe
+    count=55 bytes=1100 class=external-thread path=igd10umt64xe.dll!0x00007ffe17e2f464
+  range 0x000002899ae66000 size_kb=20.0 pins=3 pin_bytes=2686
+    count=2 bytes=175 class=areka-called path=areka.exe!sqlite3_threadsafe
+    count=1 bytes=2511 class=external-thread path=igd10umt64xe.dll!0x00007ffe17e2f464
+step 2 start_ms=81653.827 attributed=areka unpinned=0 no_stack=0 pins=94
+  range 0x000002899ae6b000 size_kb=36.0 pins=92 pin_bytes=5500
+    count=3 bytes=44 class=areka path=areka.exe!__Data__
+    count=1 bytes=47 class=areka-called path=areka.exe!__Data__
+    count=24 bytes=1056 class=areka path=areka.exe!sqlite3_threadsafe
+    count=35 bytes=3773 class=areka-called path=areka.exe!sqlite3_threadsafe
+    count=29 bytes=580 class=external-thread path=igd10umt64xe.dll!0x00007ffe17e2f464
+  range 0x000002899ae74000 size_kb=20.0 pins=2 pin_bytes=256
+    count=2 bytes=256 class=areka-called path=areka.exe!sqlite3_threadsafe
+step 3 start_ms=169570.808 attributed=areka unpinned=1 no_stack=0 pins=0
+  range 0x000002899ae79000 size_kb=16.0 pins=0 pin_bytes=0
+step 4 start_ms=189111.465 attributed=none unpinned=1 no_stack=0 pins=0
+  range 0x000002898f0aa000 size_kb=36.0 pins=0 pin_bytes=0
+step 5 start_ms=261502.229 attributed=areka unpinned=0 no_stack=0 pins=2
+  range 0x000002898acc2000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002899ae7d000 size_kb=16.0 pins=2 pin_bytes=482
+    count=1 bytes=242 class=areka path=areka.exe!sqlite3_threadsafe
+    count=1 bytes=240 class=areka-called path=areka.exe!sqlite3_threadsafe
+step 6 start_ms=323411.985 attributed=areka unpinned=0 no_stack=0 pins=28
+  range 0x000002899ae81000 size_kb=12.0 pins=0 pin_bytes=0
+  range 0x000002899ae84000 size_kb=16.0 pins=28 pin_bytes=3851
+    count=28 bytes=3851 class=areka-called path=areka.exe!sqlite3_threadsafe
+step 7 start_ms=351322.100 attributed=areka unpinned=0 no_stack=0 pins=86
+  range 0x000002899ae88000 size_kb=36.0 pins=78 pin_bytes=16603
+    count=16 bytes=2048 class=areka-called path=areka.exe!sqlite3_threadsafe
+    count=62 bytes=14555 class=external-thread path=igd10umt64xe.dll!0x00007ffe17e2f464
+  range 0x000002899ae91000 size_kb=12.0 pins=0 pin_bytes=0
+  range 0x000002899ae94000 size_kb=8.0 pins=8 pin_bytes=1144
+    count=8 bytes=1144 class=areka-called path=areka.exe!sqlite3_threadsafe
+step 8 start_ms=496202.115 attributed=none unpinned=1 no_stack=0 pins=0
+  range 0x000002898acc3000 size_kb=8.0 pins=0 pin_bytes=0
+step 9 start_ms=506315.911 attributed=areka unpinned=0 no_stack=0 pins=2
+  range 0x000002899ae96000 size_kb=20.0 pins=2 pin_bytes=56552
+    count=1 bytes=2352 class=areka path=areka.exe!__Data__
+    count=1 bytes=54200 class=external-thread path=ntdll.dll!0x00007ffe24425a38
+  range 0x000002899ae9b000 size_kb=36.0 pins=0 pin_bytes=0
+step 10 start_ms=556303.195 attributed=areka unpinned=1 no_stack=0 pins=0
+  range 0x000002899aea4000 size_kb=16.0 pins=0 pin_bytes=0
+step 11 start_ms=638106.022 attributed=none unpinned=1 no_stack=0 pins=0
+  range 0x000002899aea8000 size_kb=16.0 pins=0 pin_bytes=0
+step 12 start_ms=986723.684 attributed=external unpinned=0 no_stack=0 pins=15
+  range 0x000002899aeac000 size_kb=36.0 pins=15 pin_bytes=3840
+    count=15 bytes=3840 class=external-thread path=igd10umt64xe.dll!0x00007ffe17e2f464
+step 13 start_ms=1005308.735 attributed=areka unpinned=0 no_stack=0 pins=105
+  range 0x000002899aeb5000 size_kb=132.0 pins=105 pin_bytes=26902
+    count=4 bytes=1024 class=areka path=areka.exe!sqlite3_threadsafe
+    count=10 bytes=2550 class=areka-called path=areka.exe!sqlite3_threadsafe
+    count=87 bytes=22272 class=external-thread path=igd10umt64xe.dll!0x00007ffe17e2f464
+    count=4 bytes=1056 class=external-thread path=igdgmm2_64.dll!0x00007ffe16b21509
+step 14 start_ms=1022533.961 attributed=areka unpinned=1 no_stack=0 pins=0
+  range 0x000002899aed6000 size_kb=36.0 pins=0 pin_bytes=0
+  range 0x000002899aedf000 size_kb=16.0 pins=0 pin_bytes=0
+step 15 start_ms=1163178.043 attributed=areka unpinned=0 no_stack=0 pins=1
+  range 0x000002899aee3000 size_kb=132.0 pins=1 pin_bytes=6352
+    count=1 bytes=6352 class=areka path=areka.exe!sqlite3_threadsafe
+step 16 start_ms=1334704.924 attributed=areka unpinned=1 no_stack=0 pins=0
+  range 0x000002899af04000 size_kb=16.0 pins=0 pin_bytes=0
+step 17 start_ms=1360602.302 attributed=areka unpinned=1 no_stack=0 pins=0
+  range 0x000002899af08000 size_kb=20.0 pins=0 pin_bytes=0
+  range 0x000002899af0d000 size_kb=12.0 pins=0 pin_bytes=0
+  range 0x000002899af10000 size_kb=16.0 pins=0 pin_bytes=0
+step 18 start_ms=1430709.429 attributed=external unpinned=0 no_stack=0 pins=1
+  range 0x000002899af14000 size_kb=132.0 pins=1 pin_bytes=54200
+    count=1 bytes=54200 class=external-thread path=ntdll.dll!0x00007ffe24425a38
+step 19 start_ms=1441352.328 attributed=none unpinned=1 no_stack=0 pins=0
+  range 0x000002898ac46000 size_kb=44.0 pins=0 pin_bytes=0
+  range 0x000002898c78d000 size_kb=24.0 pins=0 pin_bytes=0
+  range 0x000002898c78d000 size_kb=28.0 pins=0 pin_bytes=0
+  range 0x000002898c7aa000 size_kb=60.0 pins=0 pin_bytes=0
+  range 0x000002898c7ea000 size_kb=8.0 pins=0 pin_bytes=0
+  range 0x000002898c7f2000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898c7f2000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898c7f9000 size_kb=16.0 pins=0 pin_bytes=0
+  range 0x000002898c806000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898c808000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898c80d000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898d116000 size_kb=12.0 pins=0 pin_bytes=0
+  range 0x000002898d3cb000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898d3d5000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898d3da000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898d3ed000 size_kb=16.0 pins=0 pin_bytes=0
+  range 0x000002898d418000 size_kb=8.0 pins=0 pin_bytes=0
+  range 0x000002898d425000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898d447000 size_kb=52.0 pins=0 pin_bytes=0
+  range 0x000002898d447000 size_kb=316.0 pins=0 pin_bytes=0
+  range 0x000002898d4a4000 size_kb=684.0 pins=0 pin_bytes=0
+  range 0x000002898d6a2000 size_kb=60.0 pins=0 pin_bytes=0
+  range 0x000002898d6c2000 size_kb=20.0 pins=0 pin_bytes=0
+  range 0x000002898dc30000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898dc47000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898dc57000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898dc5a000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898dc61000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898dc89000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898dc97000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898dcf4000 size_kb=24.0 pins=0 pin_bytes=0
+  range 0x000002898de26000 size_kb=52.0 pins=0 pin_bytes=0
+  range 0x000002898de97000 size_kb=844.0 pins=0 pin_bytes=0
+  range 0x000002898e150000 size_kb=8.0 pins=0 pin_bytes=0
+  range 0x000002898e153000 size_kb=8.0 pins=0 pin_bytes=0
+  range 0x000002898e171000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898e1ae000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002898e1b3000 size_kb=8.0 pins=0 pin_bytes=0
+  range 0x000002898f0a9000 size_kb=36.0 pins=0 pin_bytes=0
+  range 0x000002899a939000 size_kb=48.0 pins=0 pin_bytes=0
+  range 0x000002899aabc000 size_kb=36.0 pins=0 pin_bytes=0
+  range 0x000002899aac7000 size_kb=4.0 pins=0 pin_bytes=0
+  range 0x000002899af35000 size_kb=56.0 pins=0 pin_bytes=0

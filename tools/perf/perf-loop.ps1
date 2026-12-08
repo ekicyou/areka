@@ -222,6 +222,7 @@ $SUBCOMMANDS = $SUBCOMMANDS_ENTRY + $SUBCOMMANDS_MEASURE
 #           'spec 名 番号' の形はその spec の tasks.md の番号・ほかは検査の束の名前。どこからも読まない）
 #   Kind  … py＝python スクリプト／ps＝PowerShell スクリプト
 $SELFTEST_TOOLS = @(
+    [pscustomobject]@{ Task = 'idle-alloc-churn 2.3'; Kind = 'py'; File = 'heap-map.py'; Arguments = @('--selftest') }
     [pscustomobject]@{ Task = '6.1'; Kind = 'py'; File = 'judge-perf.py';             Arguments = @('--selftest') }
     [pscustomobject]@{ Task = '6.2'; Kind = 'py'; File = 'perf-rank.py';              Arguments = @('--selftest') }
     [pscustomobject]@{ Task = '6.3'; Kind = 'py'; File = 'perf-compare.py';           Arguments = @('--selftest') }

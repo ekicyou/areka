@@ -16,29 +16,43 @@ use super::move_hold::{Settle, ShownRatioSource, settle};
 /// 仮の大きさで当てると、着地の後に縮んだ分だけ隙間が残る。実表示寸を答えない読み口は着地済みとみなす。
 pub(super) struct Landed<'a, S: ?Sized> {
     shown: &'a S,
-    window_sizes: Vec<(u32, Option<SizeI>)>,
+    window_sizes: WindowSizes,
 }
+
+/// スコープごとのキャラ窓の大きさの写し。
+pub(super) type WindowSizes = Vec<(u32, Option<SizeI>)>;
 
 impl<'a, S: ?Sized> Landed<'a, S> {
     /// 席 `seat` のキャラ窓の今の大きさで包む（窓の無い席は何も着地していない）。
     pub(super) fn of(world: &World, seat: GhostSeatId, shown: &'a S) -> Self {
-        let window_sizes = seat_windows(world, seat)
-            .map(|windows| {
-                windows
-                    .scopes()
-                    .filter_map(|s| {
-                        let size = world
-                            .get::<WindowPos>(windows.char_window(s)?)
-                            .and_then(|wp| wp.size);
-                        Some((s as u32, size))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        Self::reusing(world, seat, shown, Vec::new())
+    }
+
+    /// [`of`](Self::of) と同じ。写しの入れ物に `window_sizes`（中身は捨てる）を使う。
+    pub(super) fn reusing(
+        world: &World,
+        seat: GhostSeatId,
+        shown: &'a S,
+        mut window_sizes: WindowSizes,
+    ) -> Self {
+        window_sizes.clear();
+        if let Some(windows) = seat_windows(world, seat) {
+            window_sizes.extend(windows.scopes().filter_map(|s| {
+                let size = world
+                    .get::<WindowPos>(windows.char_window(s)?)
+                    .and_then(|wp| wp.size);
+                Some((s as u32, size))
+            }));
+        }
         Self {
             shown,
             window_sizes,
         }
+    }
+
+    /// 写しの入れ物を返す（次のフレームの [`reusing`](Self::reusing) へ渡す）。
+    pub(super) fn into_window_sizes(self) -> WindowSizes {
+        self.window_sizes
     }
 }
 

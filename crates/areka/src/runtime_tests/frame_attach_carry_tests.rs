@@ -48,7 +48,7 @@ fn shows_after_attach(carry: impl FnOnce(&BootAssets) -> Option<ShellCarry>) -> 
     );
     let mut wiring = RuntimeWiring::new(
         EmoPresenter::new(),
-        mpsc::channel::<PresentCommand>().1,
+        areka_actor::retained_channel::<PresentCommand>().1,
         mpsc::channel::<PositionCue>().1,
         mpsc::channel::<TalkLifecycleSignal>().1,
         mpsc::channel::<areka_runtime::zorder_cue::ZOrderDirective>().1,

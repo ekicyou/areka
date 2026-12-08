@@ -30,7 +30,7 @@ use super::*;
 struct Cage {
     world: World,
     wiring: Option<RuntimeWiring>,
-    present_tx: mpsc::Sender<PresentCommand>,
+    present_tx: areka_actor::RetainedSender<PresentCommand>,
     _lifecycle_tx: mpsc::Sender<TalkLifecycleSignal>,
     gw: areka_placement::spawn::GhostWindows,
     /// GPU の装置の許可。欄は宣言の順に落ちるので、最後に置いて装置の世界より後に返す。
@@ -49,7 +49,7 @@ impl Cage {
                 world.entity_mut(e).insert(DPI::from_dpi(dpi, dpi));
             }
         }
-        let (present_tx, present_rx) = mpsc::channel::<PresentCommand>();
+        let (present_tx, present_rx) = areka_actor::retained_channel::<PresentCommand>();
         let (lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
         let wiring = boot_wiring(present_rx, lifecycle_rx);
         Self {

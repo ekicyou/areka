@@ -1,0 +1,15 @@
+[package]
+name = "alloc-count-kit"
+workspace = "../.."
+description = "テストのバイナリの中だけで、印を付けたスレッドの確保と解放を区間ごとに数えるテスト専用の crate"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false # テストだけが使う道具
+repository.workspace = true
+
+[dependencies]
+tracing = { workspace = true }
+# 窓の中で起こしたアクターのスレッドへ数える窓の受け手を引き継がせるのに、捕捉の窓の目印を使う。
+log-capture-kit = { path = "../log-capture-kit" }

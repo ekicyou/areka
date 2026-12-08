@@ -158,6 +158,7 @@ pub(super) fn record(place: &PlaceKey, change: ScrollChange, via: &str) {
 
 /// 出す矢印（[`MarkerShown`]）を絵と置き場に引き当てる。普通のバルーンはスコープの絵、箱は箱の名前の
 /// 絵で、箱の足りない番号はスコープの普通のバルーンの絵で埋める。絵の無い矢印は出さない。
+#[cfg(test)]
 pub(super) fn placed_markers(
     balloon: &HashMap<ActorKey, MarkerPair>,
     boxes: &BTreeMap<ActorKey, BTreeMap<BoxName, MarkerPair>>,
@@ -165,29 +166,52 @@ pub(super) fn placed_markers(
     shown: MarkerShown,
     at: ResolvedMarkerPlacement,
 ) -> Vec<PlacedMarker> {
+    let mut out = Vec::new();
+    placed_markers_into(&mut out, balloon, boxes, place, shown, at);
+    out
+}
+
+/// [`placed_markers`] の入れ物を使い回す形（`out` は空にしてから詰める）。
+pub(super) fn placed_markers_into(
+    out: &mut Vec<PlacedMarker>,
+    balloon: &HashMap<ActorKey, MarkerPair>,
+    boxes: &BTreeMap<ActorKey, BTreeMap<BoxName, MarkerPair>>,
+    place: &PlaceKey,
+    shown: MarkerShown,
+    at: ResolvedMarkerPlacement,
+) {
+    out.clear();
+    let [up, down] = marker_images(balloon, boxes, place);
+    if let (true, Some(image)) = (shown.up, up) {
+        out.push(PlacedMarker {
+            kind: MarkerKind::Up,
+            at: at.up,
+            image: Arc::clone(image),
+        });
+    }
+    if let (true, Some(image)) = (shown.down, down) {
+        out.push(PlacedMarker {
+            kind: MarkerKind::Down,
+            at: at.down,
+            image: Arc::clone(image),
+        });
+    }
+}
+
+/// 場所の上と下の矢印の絵（箱の足りない番号はスコープの普通のバルーンの絵）。
+pub(super) fn marker_images<'a>(
+    balloon: &'a HashMap<ActorKey, MarkerPair>,
+    boxes: &'a BTreeMap<ActorKey, BTreeMap<BoxName, MarkerPair>>,
+    place: &PlaceKey,
+) -> [Option<&'a Arc<MarkerImage>>; 2] {
     let scope = balloon.get(&place.actor);
     let own = match &place.place {
         TextPlace::Balloon => None,
         TextPlace::Box(name) => boxes.get(&place.actor).and_then(|m| m.get(name)),
     };
     let pick = |of: fn(&MarkerPair) -> &Option<Arc<MarkerImage>>| {
-        own.and_then(|p| of(p).clone())
-            .or_else(|| scope.and_then(|p| of(p).clone()))
+        own.and_then(|p| of(p).as_ref())
+            .or_else(|| scope.and_then(|p| of(p).as_ref()))
     };
-    let mut out = Vec::new();
-    if let (true, Some(image)) = (shown.up, pick(|p| &p.up)) {
-        out.push(PlacedMarker {
-            kind: MarkerKind::Up,
-            at: at.up,
-            image,
-        });
-    }
-    if let (true, Some(image)) = (shown.down, pick(|p| &p.down)) {
-        out.push(PlacedMarker {
-            kind: MarkerKind::Down,
-            at: at.down,
-            image,
-        });
-    }
-    out
+    [pick(|p| &p.up), pick(|p| &p.down)]
 }

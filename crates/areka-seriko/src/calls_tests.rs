@@ -19,9 +19,9 @@ impl CallPlays for FakePlays {
         self.1.set(self.1.get() + 1);
         self.0.get(&animation).copied()
     }
-    fn set_acts_through(&mut self, animation: u32, through: TimePoint) {
-        if let Some(p) = self.0.get_mut(&animation) {
-            p.1 = Some(through);
+    fn raise_acts_through(&mut self, now: TimePoint) {
+        for p in self.0.values_mut() {
+            p.1 = Some(p.1.map_or(now, |t| t.max(now)));
         }
     }
     fn start(&mut self, animation: u32, at: TimePoint) {
@@ -30,6 +30,12 @@ impl CallPlays for FakePlays {
     fn stop(&mut self, animation: u32, _always: bool, _at: TimePoint) {
         self.0.remove(&animation);
     }
+    fn each_playing(&self, f: impl FnMut(u32)) {
+        self.0.keys().copied().for_each(f);
+    }
+}
+
+impl FakePlays {
     fn playing_ids(&self) -> Vec<u32> {
         self.0.keys().copied().collect()
     }

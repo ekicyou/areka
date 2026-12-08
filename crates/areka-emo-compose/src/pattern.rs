@@ -29,7 +29,7 @@ use crate::nesting::{FilmId, PartKey};
 /// [`Default`] は空マップ＝「pattern 寄与なし」で、空を渡した合成・キャッシュは拡張前と観測等価。`Send + 'static` 所有。
 ///
 /// 中身は `Arc` で共有し、複製は参照の数え上げだけで済む。書き換えは値が変わる時にだけ写す。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PatternState {
     tables: Arc<Tables>,
 }
@@ -43,7 +43,7 @@ impl Default for PatternState {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct Tables {
     /// animation id → 現在コマか「消えている」。各アニメは同時に最大 1 コマ（現在コマ 1 枚）。
     frames: BTreeMap<u32, Slot>,
@@ -60,7 +60,7 @@ struct Tables {
 
 /// 欄 1 つに載るもの（載っていない＝経過 0 は「表に無い」で表す）。コマと「消えている」は同じ欄で
 /// 入れ替わり、両方が残ることは無い。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Slot {
     Frame(PatternFrame),
     Import(ImportFrame),
@@ -115,7 +115,7 @@ pub struct ImportFrame {
 /// `surface_id` は常に 0 以上（負値センチネル `-1` 等は評価器が停止／非駆動として解決済みで、
 /// コマとしてはここへ載らない）。`method` は完全語彙を保持し、描くかは
 /// 下流 plan の method ゲートが `is_implemented()` で選別する。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PatternFrame {
     /// コマの surface_id（0 以上のみ・センチネルは評価器が解決済み）。
     pub surface_id: u32,
@@ -128,6 +128,54 @@ pub struct PatternFrame {
 }
 
 impl PatternState {
+    /// 既にある状態と同じ表を共有する状態を作る（複製と同じ参照の数の足しだけ）。
+    pub fn from_shared(shared: &PatternState) -> Self {
+        Self {
+            tables: Arc::clone(&shared.tables),
+        }
+    }
+
+    /// 中身が同じか（表を共有していれば中身を見ずに真）。
+    pub fn same_content(&self, other: &PatternState) -> bool {
+        Arc::ptr_eq(&self.tables, &other.tables) || self.tables == other.tables
+    }
+
+    /// 同じ表を共有しているか（中身は見ない）。
+    pub fn shares_tables_with(&self, other: &PatternState) -> bool {
+        Arc::ptr_eq(&self.tables, &other.tables)
+    }
+
+    /// 表をほかと共有していないか（真なら書き換えで表を写さない）。
+    pub fn owns_tables(&self) -> bool {
+        Arc::strong_count(&self.tables) == 1 && Arc::weak_count(&self.tables) == 0
+    }
+
+    /// 中身を写した、表をほかと共有しない状態を作る。
+    pub fn unshared_copy(&self) -> Self {
+        Self {
+            tables: Arc::new(Tables::clone(&self.tables)),
+        }
+    }
+
+    /// 中身を `src` と同じにする。表はほかと共有しない作業の表として持ち続け、在る欄と内側の表を
+    /// 使い回す（中身が同じなら何も書かない）。
+    pub fn copy_from(&mut self, src: &PatternState) {
+        let src = &*src.tables;
+        let t = self.tables_mut();
+        sync_map(&mut t.frames, &src.frames);
+        t.parts.retain(|id, _| src.parts.contains_key(id));
+        for (&id, slots) in &src.parts {
+            match t.parts.get_mut(&id) {
+                Some(own) => sync_map(own, slots),
+                None => {
+                    t.parts.insert(id, slots.clone());
+                }
+            }
+        }
+        sync_map(&mut t.films, &src.films);
+        sync_map(&mut t.import_children, &src.import_children);
+    }
+
     /// 全部の欄が「載っていない」（＝全部が経過 0・コマも「消えている」も子のコマも持たない）か。
     /// [`Default`] は真。
     pub fn is_empty(&self) -> bool {
@@ -390,6 +438,21 @@ impl PatternState {
     }
 }
 
+/// `dst` の中身を `src` と同じにする。`clear` で作り直さず、要らない欄を外して足りない欄を足す
+/// （`BTreeMap` は空になっても葉を持ち続けるので、同じ形の中身なら確保しない）。
+fn sync_map<K: Ord + Clone, V: Clone + PartialEq>(dst: &mut BTreeMap<K, V>, src: &BTreeMap<K, V>) {
+    dst.retain(|k, _| src.contains_key(k));
+    for (k, v) in src {
+        match dst.get_mut(k) {
+            Some(own) if own == v => {}
+            Some(own) => own.clone_from(v),
+            None => {
+                dst.insert(k.clone(), v.clone());
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "pattern_parts_tests.rs"]
 mod parts_tests;
@@ -410,6 +473,49 @@ mod import_tests;
 mod tests {
     use super::*;
     use crate::plan_test_support::frame;
+
+    /// 共有で据えた状態は同じ表を指し、中身の比べは別々に組んだ同じ中身でも真になる。
+    #[test]
+    fn from_shared_keeps_table_and_same_content_compares_values() {
+        let mut a = PatternState::default();
+        a.set(1, frame(2, 0, 0));
+        let b = PatternState::from_shared(&a);
+        assert!(Arc::ptr_eq(&a.tables, &b.tables));
+        let mut c = PatternState::default();
+        c.set(1, frame(2, 0, 0));
+        assert!(!Arc::ptr_eq(&a.tables, &c.tables));
+        assert!(a.same_content(&c));
+        c.set(1, frame(3, 0, 0));
+        assert!(!a.same_content(&c));
+    }
+
+    /// 作業の表は写し込みと書き換えを何度しても自分の表のまま（共有の表を写し直さない）。
+    #[test]
+    fn copy_from_keeps_its_own_table_across_rewrites() {
+        let mut open = PatternState::default();
+        open.set_part(3, 1, frame(5, 0, 0));
+        let mut closed = open.clone();
+        closed.set(0, frame(2106, 0, 0));
+        let closed = closed.unshared_copy();
+        assert!(!closed.shares_tables_with(&open));
+
+        let mut draft = PatternState::default();
+        draft.copy_from(&open);
+        assert!(draft.owns_tables());
+        let own = Arc::as_ptr(&draft.tables);
+        for src in [&closed, &open, &closed, &open] {
+            draft.copy_from(src);
+            assert_eq!(&draft, src);
+            draft.set(0, frame(2110, 0, 0));
+            draft.remove(0);
+            assert_eq!(Arc::as_ptr(&draft.tables), own);
+            assert!(draft.owns_tables());
+        }
+        let shared = draft.clone();
+        assert!(!draft.owns_tables());
+        drop(shared);
+        assert!(draft.owns_tables());
+    }
 
     /// 既定値は空＝「pattern 寄与なし」（完了状態の明示契約）。
     #[test]

@@ -25,11 +25,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// 乱数の種（本番と同じ `seeded_rng`）。
-const SEED: u64 = 20_261_004;
+pub(crate) const SEED: u64 = 20_261_004;
 /// 回す長さ（ms）。`\1` のまばたきが何度も発火する長さ。
-const RUN_MS: i64 = 60_000;
+pub(crate) const RUN_MS: i64 = 60_000;
 /// この時刻を越えた最初の刻みの前に、`\1` を 10 → 2200 へ切り替える（2210 側も回すため）。
-const SWITCH_MS: i64 = 30_000;
+pub(crate) const SWITCH_MS: i64 = 30_000;
 
 /// 実物の emo2 のシェルの表（本番と同じ `EmoWorld::build` → `AnimationTable::from_world`）。
 pub(crate) fn emo2_shell_table() -> AnimationTable {
@@ -55,7 +55,7 @@ fn counting_seeded_rng(seed: u64) -> (LoopRng, Arc<AtomicUsize>) {
 }
 
 /// 33〜67ms の決まった揺らぎを持つ「普通の」刻みの間隔（880ms には遠く届かない）。
-fn step(i: u64) -> TimeSpan {
+pub(crate) fn step(i: u64) -> TimeSpan {
     ms(33 + (i * 13 % 35) as u32)
 }
 

@@ -8,7 +8,7 @@ use super::super::*;
 fn test_color_map_data_hit_test_mapped_color() {
     let data = ColorMapData {
         index_map: vec![1, 0, 0, 2], // (0,0)=頭, (1,0)=無名, (0,1)=無名, (1,1)=手
-        region_names: vec!["head".to_string(), "hand".to_string()],
+        region_names: vec!["head".into(), "hand".into()],
         width: 2,
         height: 2,
     };
@@ -21,7 +21,7 @@ fn test_color_map_data_hit_test_mapped_color() {
 fn test_color_map_data_hit_test_unmapped_color() {
     let data = ColorMapData {
         index_map: vec![1, 0, 0, 2],
-        region_names: vec!["head".to_string(), "hand".to_string()],
+        region_names: vec!["head".into(), "hand".into()],
         width: 2,
         height: 2,
     };
@@ -33,7 +33,7 @@ fn test_color_map_data_hit_test_unmapped_color() {
 fn test_color_map_data_hit_test_out_of_bounds() {
     let data = ColorMapData {
         index_map: vec![1, 0, 0, 2],
-        region_names: vec!["head".to_string(), "hand".to_string()],
+        region_names: vec!["head".into(), "hand".into()],
         width: 2,
         height: 2,
     };
@@ -49,7 +49,7 @@ fn test_color_map_data_hit_test_out_of_bounds() {
 fn test_color_map_data_hit_test_id_out_of_range_names() {
     let data = ColorMapData {
         index_map: vec![9], // id=9 だが region_names は 1 件のみ
-        region_names: vec!["only".to_string()],
+        region_names: vec!["only".into()],
         width: 1,
         height: 1,
     };
@@ -80,7 +80,7 @@ fn test_color_map_hit_test_region() {
     let map = HitRegionMap {
         kind: RegionKind::ColorMap(ColorMapData {
             index_map,
-            region_names: vec!["left".to_string(), "right".to_string()],
+            region_names: vec!["left".into(), "right".into()],
             width: 4,
             height: 4,
         }),
@@ -110,7 +110,7 @@ fn test_color_map_hit_test_region_unmapped_via_interface() {
     let map = HitRegionMap {
         kind: RegionKind::ColorMap(ColorMapData {
             index_map,
-            region_names: vec!["center".to_string()],
+            region_names: vec!["center".into()],
             width: 4,
             height: 4,
         }),
@@ -138,7 +138,7 @@ fn test_color_map_hit_test_region_non_square_entity() {
     let map = HitRegionMap {
         kind: RegionKind::ColorMap(ColorMapData {
             index_map,
-            region_names: vec!["a".to_string(), "b".to_string()],
+            region_names: vec!["a".into(), "b".into()],
             width: 4,
             height: 2,
         }),
@@ -176,10 +176,10 @@ fn test_color_map_hit_test_region_four_quadrants() {
         kind: RegionKind::ColorMap(ColorMapData {
             index_map,
             region_names: vec![
-                "top-left".to_string(),
-                "top-right".to_string(),
-                "bottom-left".to_string(),
-                "bottom-right".to_string(),
+                "top-left".into(),
+                "top-right".into(),
+                "bottom-left".into(),
+                "bottom-right".into(),
             ],
             width: 4,
             height: 4,
@@ -224,7 +224,7 @@ fn make_fill_color_map_2x2() -> HitRegionMap {
     HitRegionMap {
         kind: RegionKind::ColorMap(ColorMapData {
             index_map: vec![1, 1, 1, 1],
-            region_names: vec!["fill".to_string()],
+            region_names: vec!["fill".into()],
             width: 2,
             height: 2,
         }),

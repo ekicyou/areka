@@ -18,7 +18,6 @@ use log_capture_kit::CapturedEvent;
 use log_capture_kit::{LineFormat, capture_lines};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::mpsc::Receiver;
 use std::time::Instant;
 use windows::Win32::Foundation::{RECT, S_FALSE, S_OK};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
@@ -147,7 +146,10 @@ pub fn zero_clock() -> TalkClock {
 
 /// headless な `RuntimeWiring`（実 `EmoPresenter`／空 `TextLayerRuntime`／合成 `BootAssets`）を
 /// 注入 `rx`／`clock` で組む（COM/GPU 不要）。
-pub fn headless_wiring_with(rx: Receiver<PresentCommand>, clock: TalkClock) -> RuntimeWiring {
+pub fn headless_wiring_with(
+    rx: areka_actor::RetainedReceiver<PresentCommand>,
+    clock: TalkClock,
+) -> RuntimeWiring {
     let mut wiring = super::shared_test_support::wiring_with(
         synth_assets(&[(0, 0)]),
         Rc::new(RefCell::new(TextLayerRuntime::new(

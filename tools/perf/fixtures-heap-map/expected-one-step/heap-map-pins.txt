@@ -1,0 +1,3 @@
+step 1 start_ms=1000.000 attributed=areka unpinned=0 no_stack=0 pins=1
+  range 0x0000000000010000 size_kb=64.0 pins=1 pin_bytes=256
+    count=1 bytes=256 class=areka path=areka.exe!areka_seriko::looper::LoopRuntime::on_tick

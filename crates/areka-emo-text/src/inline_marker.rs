@@ -76,7 +76,15 @@ pub fn stand_in(text: &str) -> &str {
 /// 行の文字列（DirectWrite で測る・描く字）。グリフの字を [`stand_in`] で読み替えて繋ぐ。
 /// 行の文字列を作る所（描き手・照合の写し）は全部この 1 つを通す。
 pub fn line_text(glyphs: &[PositionedGlyph]) -> String {
-    glyphs.iter().map(|g| stand_in(&g.text)).collect()
+    let mut out = String::new();
+    line_text_into(&mut out, glyphs);
+    out
+}
+
+/// [`line_text`] を呼び手の持つ入れ物へ書く（入れ物は先に空にする・毎フレームの確保を避ける）。
+pub fn line_text_into(out: &mut String, glyphs: &[PositionedGlyph]) {
+    out.clear();
+    out.extend(glyphs.iter().map(|g| stand_in(&g.text)));
 }
 
 /// 1 字分の枠から、丸の中心 `(x, y)` と半径（直径＝`em × DOT_DIAMETER_RATIO`）。

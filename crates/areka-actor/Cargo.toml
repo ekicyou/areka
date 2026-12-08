@@ -22,3 +22,4 @@ windows = { workspace = true }
 # 出荷クロージャに新規外部依存を持ち込まない（必須依存は tracing のみ＝既出）。
 # 依存方向の規律により [dependencies] へは決して置かない（spec: actor-thread-log-capture）。
 log-capture-kit = { path = "../log-capture-kit" }
+alloc-count-kit = { path = "../alloc-count-kit" }

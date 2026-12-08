@@ -6,7 +6,6 @@
 //! 手動の位置は実 GPU で提示した文字の層で作る（`manual_balloon_runtime`）。
 
 use std::collections::HashMap;
-use std::sync::mpsc;
 
 use areka_emo_atlas::{AlphaParams, MemoryDecoder, UseSelfAlpha};
 use areka_emo_present::TargetId;
@@ -70,7 +69,7 @@ fn rig() -> (
     ScopeBalloonDefinitions,
 ) {
     let (permit, world, runtime) = manual_balloon_runtime("0");
-    let mut wiring = headless_wiring_with(mpsc::channel().1, zero_clock());
+    let mut wiring = headless_wiring_with(areka_actor::retained_channel().1, zero_clock());
     wiring.runtime = runtime;
     let defs = two_face_definitions();
     wiring.balloon_definitions.insert(0, defs.clone());
@@ -188,7 +187,7 @@ fn same_face_keeps_manual() {
 /// 定義の束が無い scope は `error` を 1 行だけ出し、面も今の定義も覚えずに戻る。
 #[test]
 fn a_scope_without_definitions_logs_one_error_and_changes_nothing() {
-    let mut wiring = headless_wiring_with(mpsc::channel().1, zero_clock());
+    let mut wiring = headless_wiring_with(areka_actor::retained_channel().1, zero_clock());
     let mut world = World::new();
 
     let logs = capture_logs(|| {
@@ -235,7 +234,7 @@ fn changed_faces_picks_only_shown_balloon_targets_whose_face_changed() {
 #[test]
 fn after_drain_without_presenter_face_changes_nothing() {
     let mut world = World::new();
-    let mut wiring = headless_wiring_with(mpsc::channel().1, zero_clock());
+    let mut wiring = headless_wiring_with(areka_actor::retained_channel().1, zero_clock());
     wiring.balloon_faces.insert(0, 0);
     after_drain(
         &mut wiring,

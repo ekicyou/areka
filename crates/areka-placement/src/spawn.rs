@@ -66,6 +66,7 @@
 //! 順序と同期点の両方に意味がある（[`wire_zorder_pair`] の doc「なぜ順序を付けるのか」）。
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::name::Name;
@@ -315,13 +316,15 @@ pub enum ScopeOrigin {
 #[derive(Component, Clone, Debug)]
 pub struct GhostWindows {
     /// スコープ番号 → 窓 entity 対（非公開・アクセサ経由）。
-    windows: BTreeMap<usize, ScopeWindows>,
+    ///
+    /// 毎フレームの読み手が写しを取るので、写しが参照の数の上げ下げで済む形で持つ。
+    windows: Arc<BTreeMap<usize, ScopeWindows>>,
 }
 
 impl GhostWindows {
     /// 窓の表へ 1 スコープを足す。同じ番号が既にあれば置き換えて、前の組を返す。
     pub fn add_scope(&mut self, scope: usize, windows: ScopeWindows) -> Option<ScopeWindows> {
-        self.windows.insert(scope, windows)
+        Arc::make_mut(&mut self.windows).insert(scope, windows)
     }
 
     /// スコープの窓の由来を返す（未知スコープは `None`）。
@@ -379,7 +382,7 @@ impl GhostWindows {
     /// - 並べ直し（`reset_pos::reset_window_positions`）——resolver の既定の位置へ
     ///   `move_window_to`（`MoveCue`）で戻した後、その位置を既定に記す（追随規則には掛からない）。
     pub fn set_default_char_pos(&mut self, scope: usize, pos: PointPx) -> bool {
-        match self.windows.get_mut(&scope) {
+        match Arc::make_mut(&mut self.windows).get_mut(&scope) {
             Some(w) => {
                 w.default_char_pos = Some(pos);
                 true
@@ -398,7 +401,7 @@ impl GhostWindows {
     /// 呼び手は復元マージの結果を受ける `ghost_session::prepare_ghost_windows` が組む窓を作るクロージャのみ
     /// （保存位置が入り込む唯一の経路）。
     pub fn clear_default_char_pos(&mut self, scope: usize) -> bool {
-        match self.windows.get_mut(&scope) {
+        match Arc::make_mut(&mut self.windows).get_mut(&scope) {
             Some(w) => {
                 w.default_char_pos = None;
                 true
@@ -416,7 +419,7 @@ impl GhostWindows {
 
     /// スコープの覚えた隣り合いの印を据える。未知スコープは **no-op**（`false`）。
     pub fn set_remembered_adjacency(&mut self, scope: usize, mark: Option<AdjacencyMark>) -> bool {
-        match self.windows.get_mut(&scope) {
+        match Arc::make_mut(&mut self.windows).get_mut(&scope) {
             Some(w) => {
                 w.remembered_adjacency = mark;
                 true
@@ -438,7 +441,9 @@ impl GhostWindows {
             .iter()
             .find(|(_, w)| w.char_window == entity || w.balloon_window == entity)
             .map(|(scope, _)| *scope)?;
-        self.windows.remove(&scope).map(|w| (scope, w))
+        Arc::make_mut(&mut self.windows)
+            .remove(&scope)
+            .map(|w| (scope, w))
     }
 }
 
@@ -472,7 +477,9 @@ pub fn spawn_ghost_windows(
         );
     }
 
-    let ghost_windows = GhostWindows { windows };
+    let ghost_windows = GhostWindows {
+        windows: Arc::new(windows),
+    };
     crate::seat_windows::put_seat_windows(world, seat, ghost_windows.clone());
     ghost_windows
 }

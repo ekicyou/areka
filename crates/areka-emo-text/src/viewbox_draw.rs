@@ -57,6 +57,7 @@ mod glyphs;
 pub(crate) mod nodes;
 #[path = "viewbox_draw_record.rs"]
 mod record;
+pub(crate) use record::RecordScratch;
 #[path = "viewbox_draw_render.rs"]
 mod render;
 #[path = "viewbox_draw_underline.rs"]
@@ -121,6 +122,12 @@ pub struct ViewboxExecutor {
     dots: HashMap<record::DotKey, ID2D1Bitmap1>,
     /// 文字の区画の行を記録した、行の鍵の外の入力（書体の解決と方向）。違えば覚えた鍵を忘れる。
     line_input: Option<(ResolvedFont, WritingMode)>,
+    /// 行の文字列の作業用の入れ物（行ごとに作らず使い回す）。
+    text_buf: String,
+    /// 行のはみ出しの作業用の入れ物（フレームごとに作らず使い回す）。
+    overhangs: Vec<crate::viewbox::LineOverhang>,
+    /// 行の装飾の切り出しの作業用の入れ物（行ごとに作らず使い回す）。
+    line_styles: decoration::LineStyles,
     /// 台詞の切れ目の後、文字の区画の覚えた鍵を忘れる印（装飾の表の番号が台詞ごとに振り直されるため）。
     forget_lines: bool,
     /// 文字を焼く絵の形式と DC の精度を決める合成の色空間。
@@ -189,6 +196,9 @@ impl ViewboxExecutor {
             solid_brushes: HashMap::new(),
             dots: HashMap::new(),
             line_input: None,
+            text_buf: String::new(),
+            overhangs: Vec::new(),
+            line_styles: Default::default(),
             forget_lines: false,
             compose: ComposeMode::U8,
             #[cfg(test)]
@@ -255,6 +265,11 @@ impl ViewboxExecutor {
         self.planner.scroll_state()
     }
 
+    /// 消去の要求か、覚えた行の鍵を忘れる印が残っているか（次の同期が全部の行を記録し直す）。
+    pub(crate) fn clear_pending(&self) -> bool {
+        self.planner.clear_pending() || self.forget_lines
+    }
+
     /// Clear cue の適用点（planner 初期化＋行 TextLayout キャッシュ全破棄）。ほかに行
     /// TextLayout を捨てるのは、既定の見た目/方向の変更で書式を組み直すとき（`ensure_format`・全破棄）と、
     /// 下線を集め損ねた 1 行（`collect_underlines` が記録でも戻しでも `Err` を返した行・
@@ -275,6 +290,24 @@ impl ViewboxExecutor {
         self.solid_brushes.clear();
         self.dots.clear();
         self.forget_lines = true;
+    }
+
+    /// トークの終わり: トークの行の数と長さで伸びた作業の入れ物を待機の大きさ（空）へ戻す。
+    /// 中身は使うたびに詰め直すので、描画の答えは変わらない。
+    pub(crate) fn shrink_talk_work(&mut self) {
+        self.text_buf = String::new();
+        self.overhangs = Vec::new();
+        self.line_styles = Default::default();
+    }
+
+    /// 作業の入れ物が待機の大きさ（容量 0）か（テストだけの読み口）。
+    #[cfg(test)]
+    pub(crate) fn talk_work_is_idle(&self) -> bool {
+        self.text_buf.capacity() == 0
+            && self.overhangs.capacity() == 0
+            && self.line_styles.runs.capacity() == 0
+            && self.line_styles.ids.capacity() == 0
+            && self.line_styles.underlines.capacity() == 0
     }
 
     /// テストだけの入口: 空の [`StyleTable`] を添えて [`Self::render_styled`] へ流す。

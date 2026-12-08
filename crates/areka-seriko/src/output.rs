@@ -98,6 +98,13 @@ pub struct RebasedShow {
 pub trait SurfaceOutput {
     /// 1 表示指令を発行先へ届ける（到着順＝FIFO を保つ）。
     fn send(&mut self, command: DisplayCommand);
+
+    /// トークの合図から出た 1 表示指令を届ける（届く順は [`Self::send`] の指令と合わせて出した順）。
+    ///
+    /// トークの山を別の列に積む発行先だけが上書きする。既定は [`Self::send`] と同じ。
+    fn send_talk(&mut self, command: DisplayCommand) {
+        self.send(command);
+    }
 }
 
 /// 観測用 mock 出力先（`MockSink` 流儀）。

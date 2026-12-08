@@ -103,8 +103,8 @@ impl Armed {
         }
     }
 
-    /// 今の判定で `anim` を始めるなら、何時に始まったことにするかを、古い順に返す（再生中かは見ず、状態も
-    /// 変えない）。
+    /// 今の判定で `anim` を始めるなら、何時に始まったことにするかを、古い順に `out` へ入れ直す（再生中かは
+    /// 見ず、状態も変えない）。
     ///
     /// 隠れている間は始めない。返すのは判定の時刻 `now` でなく開始の時刻（`runonce` は見え始め・
     /// `periodic` は周の境目・`talk` は区切りの文字が現れた時刻で、見え始めより前なら見え始め）。
@@ -116,31 +116,30 @@ impl Armed {
     /// 窓）が無ければ始めず、数えはここでは進めない（窓 1 つを一番上と部品の何本もの animation が読むので、
     /// 進めるのは全部の判定の後の [`Armed::advance_talk`]）。抽選の引き金と `always` はここへ来ない前提で、
     /// 来ても何も返さない。
-    pub(crate) fn next_starts(
+    pub(crate) fn next_starts_into(
         &self,
         anim: &LoopAnimation,
         now: TimePoint,
         talk: Option<&TalkWindow<'_>>,
-    ) -> Vec<TimePoint> {
+        out: &mut Vec<TimePoint>,
+    ) {
+        out.clear();
         let Some(since) = self.visible_since else {
-            return Vec::new();
+            return;
         };
         match anim.trigger {
-            LoopTrigger::Runonce => (!self.fired.contains(&anim.id))
-                .then_some(since)
-                .into_iter()
-                .collect(),
+            LoopTrigger::Runonce => out.extend((!self.fired.contains(&anim.id)).then_some(since)),
             LoopTrigger::Periodic { period } => {
                 let (lap, _) = lap_of(elapsed_since(now, since), period);
                 // 周の数は経過を周期で割った商なので、掛け戻しは今の時刻を超えない。
-                (lap > self.last_lap.get(&anim.id).copied().unwrap_or(0))
-                    .then(|| since + period.mul_div(lap, 1))
-                    .into_iter()
-                    .collect()
+                out.extend(
+                    (lap > self.last_lap.get(&anim.id).copied().unwrap_or(0))
+                        .then(|| since + period.mul_div(lap, 1)),
+                );
             }
             LoopTrigger::Talk { every } => {
                 let Some(window) = talk else {
-                    return Vec::new();
+                    return;
                 };
                 let every = u64::from(every.get());
                 // 今見えている数が減った刻みは何も数えない。k 番目の区切りは k × every 字目で、
@@ -148,24 +147,32 @@ impl Armed {
                 let now_counted = window.counted + window.now_seen.saturating_sub(window.prev_seen);
                 let first = window.counted / every + 1;
                 // 見え始めより前には始めない（その刻みで新しく見えた部品は、見えた時刻に始まる）。
-                let mut starts: Vec<TimePoint> = (first..=now_counted / every)
-                    .map(|k| {
-                        (window.wall)(window.prev_seen + (k * every - 1 - window.counted))
-                            .max(since)
-                    })
-                    .collect();
+                out.extend((first..=now_counted / every).map(|k| {
+                    (window.wall)(window.prev_seen + (k * every - 1 - window.counted)).max(since)
+                }));
                 // 字の時刻は単調なので、同じ時刻の区切りは隣り合う（最初の 1 つで始め、後ろは再生中）。
-                starts.dedup();
-                starts
+                out.dedup();
             }
             LoopTrigger::Random { .. }
             | LoopTrigger::BindRandom { .. }
             | LoopTrigger::Always { .. }
-            | LoopTrigger::CallOnly => Vec::new(),
+            | LoopTrigger::CallOnly => {}
         }
     }
 
-    /// [`Armed::next_starts`] が返した `at` で決める（`playing` はその時刻に同じ animation が再生中か）。
+    #[cfg(test)]
+    pub(crate) fn next_starts(
+        &self,
+        anim: &LoopAnimation,
+        now: TimePoint,
+        talk: Option<&TalkWindow<'_>>,
+    ) -> Vec<TimePoint> {
+        let mut out = Vec::new();
+        self.next_starts_into(anim, now, talk, &mut out);
+        out
+    }
+
+    /// [`Armed::next_starts_into`] が返した `at` で決める（`playing` はその時刻に同じ animation が再生中か）。
     /// 再生中でなければ真を返す。再生中でも `periodic` は周の数えを進め、`runonce` は印を付ける（見送った
     /// 回は後から鳴らない＝過ぎた時刻で鳴り直して働きのコマを 2 度当てない）。
     pub(crate) fn commit(&mut self, anim: &LoopAnimation, at: TimePoint, playing: bool) -> bool {

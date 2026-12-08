@@ -11,7 +11,6 @@
 //!   World では作業領域の同期が WARN を出すなど、本件の対象でない記録が混ざる）。
 
 use areka_placement::seat::SeatMapForTest as _;
-use std::sync::mpsc;
 
 use super::test_support::{capture_logs, count_level, headless_wiring_with, zero_clock};
 use super::*;
@@ -31,7 +30,7 @@ enum ExitState {
 /// 共通の組み立てで World を作り、`frame_system` を 1 回だけ捕捉の中で回して、
 /// 捕捉した行を返す。
 fn run_one_frame(exit: ExitState) -> (World, Vec<String>) {
-    let (tx, rx) = mpsc::channel::<PresentCommand>();
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     let mut wiring = headless_wiring_with(rx, zero_clock());
     // 装着済みにする（本番は装着の相が立てる）。未装着のままだと指令は取り出されず、
     // 未指示の側で「適用された」ことを観測できない。

@@ -7,7 +7,7 @@
 //!
 //! # self-sender ハンドオフ
 //!
-//! per-talk transient（[`spawn_talk`]）の完了通知ポートには dispatcher 自身の inbox
+//! per-talk transient（[`spawn_talk_on`]）の完了通知ポートには dispatcher 自身の inbox
 //! （`Sender<DispatcherMsg>`）のクローンが要るが、[`spawn_actor`] は body へ `Receiver` しか
 //! 渡さない。そこで `spawn_actor` の直後（`spawn_dispatcher` が `tx` を返す前）に、body が受信ループの
 //! 前でブロックしている `self_tx_recv.recv` へ [`reply_channel`] で `tx.clone()` を一度だけ送る。
@@ -16,12 +16,12 @@
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
 
-use areka_actor::{ActorHandle, reply_channel, run_inbox, spawn_actor};
+use areka_actor::{ActorCarriers, ActorHandle, reply_channel, run_inbox, spawn_actor};
 use areka_kanade::{AnchorInput, ChoiceInput, KanadeMsg};
 use areka_sakura::contract::{
     ChoiceWaiting, CueSink, SakuraMsg, StartTalk, TalkCommand, TalkDone, TalkHandle, TalkId,
 };
-use areka_sakura::drive::spawn_talk;
+use areka_sakura::drive::spawn_talk_on;
 use areka_sakura::strict::StrictHooks;
 use dola::TimePoint;
 
@@ -105,14 +105,16 @@ struct DispatcherState {
     active: Option<ActiveTalk>,
     kanade: Sender<KanadeMsg>,
     /// 構築時注入の sink 列（登録順＝broadcast 順）。talk 起動ごとに各要素を `clone_box` して
-    /// `spawn_talk` へ渡す。
+    /// `spawn_talk_on` へ渡す。
     sinks: Vec<Box<dyn BootCueSink>>,
-    /// システム変数の供給シーム。talk 起動ごとに一度呼んで凍結スナップショットを得、`spawn_talk` へ渡す。
+    /// システム変数の供給シーム。talk 起動ごとに一度呼んで凍結スナップショットを得、`spawn_talk_on` へ渡す。
     system_vars: SystemVarSource,
     /// strict の記録の束ね（ゴースト名と判定）。`None` は判定の差し込みが無い構築。
     strict: Option<StrictHooks>,
     /// per-talk transient へ渡す自身の inbox クローン（self-sender ハンドオフ）。
     self_sender: Sender<DispatcherMsg>,
+    /// talk の body を回すスレッドの持ち主（talk をまたいで同じスレッドを使う）。
+    talk_carriers: ActorCarriers,
 }
 
 impl DispatcherState {
@@ -302,7 +304,14 @@ impl DispatcherState {
         let system_vars = (self.system_vars)(&start.script);
 
         let strict = strict_hooks_for(&start, self.strict.as_ref());
-        let handle = spawn_talk(start, self.self_sender.clone(), sinks, system_vars, strict);
+        let handle = spawn_talk_on(
+            &self.talk_carriers,
+            start,
+            self.self_sender.clone(),
+            sinks,
+            system_vars,
+            strict,
+        );
         self.active = Some(ActiveTalk { talk_id, handle });
         ControlFlow::Continue(())
     }
@@ -388,7 +397,7 @@ fn strict_hooks_for(start: &StartTalk, hooks: Option<&StrictHooks>) -> Option<St
 
 /// dispatcher を起動する。`sinks` は構築時注入の sink 列で、各 talk へは `clone_box` した専用インスタンス列を
 /// 渡す（登録順＝broadcast 順）。`system_vars` は talk 起動ごとに一度呼んで凍結スナップショットを得る。
-/// `strict` は strict の記録の束ねで、印が真の台本のときだけ `spawn_talk` へ渡す。
+/// `strict` は strict の記録の束ねで、印が真の台本のときだけ `spawn_talk_on` へ渡す。
 ///
 /// self-sender ハンドオフ（モジュール doc 参照）により、inbox は全 `Sender` drop で切断されず、
 /// 唯一の停止経路は [`DispatcherMsg::Close`]。
@@ -412,6 +421,7 @@ pub fn spawn_dispatcher(
             system_vars,
             strict,
             self_sender,
+            talk_carriers: ActorCarriers::new(),
         };
 
         run_inbox::<DispatcherMsg, std::convert::Infallible>(rx, move |msg| Ok(state.handle(msg)));

@@ -53,7 +53,7 @@ pub fn wiring_with(
 ) -> RuntimeWiring {
     RuntimeWiring::new(
         presenter,
-        mpsc::channel::<PresentCommand>().1,
+        areka_actor::retained_channel::<PresentCommand>().1,
         mpsc::channel::<PositionCue>().1,
         mpsc::channel::<TalkLifecycleSignal>().1,
         mpsc::channel::<ZOrderDirective>().1,

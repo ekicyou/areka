@@ -205,27 +205,23 @@ fn section_numbers_split_on_clears_and_survive_place_creation() {
         contents(&look).get(&(balloon.clone(), 1)),
         Some(&content(&state, &balloon))
     );
+    assert_eq!(
+        look.sections[&(balloon.clone(), 2)].content.items(),
+        &[TextItem::glyph("い")],
+        "消去の後の区間は消去の後の字だけ"
+    );
 
     deliver(&mut look, &mut state, None, &talk[2..]);
     assert_eq!(look.number(&balloon), 2, "途中の \\c の後の番号");
     assert_eq!(
-        contents(&look).get(&(balloon.clone(), 2)),
-        Some(&content(&state, &balloon))
-    );
-    let before_clear = &look
-        .sections
-        .get(&(balloon.clone(), 1))
-        .expect("消去の前の区間")
-        .content;
-    assert_eq!(
-        before_clear.items(),
-        &[TextItem::glyph("あ")],
-        "消去の前の区間は消去の前の字だけ"
+        contents(&look),
+        BTreeMap::from([((balloon.clone(), 2), content(&state, &balloon))]),
+        "消去で終わった区間の全文は消去の合図で捨てる"
     );
 }
 
 /// 持ち越し: 何も足さない区間は残り、足した区間は置き換わり、
-/// 消された区間は次の `install` で消える。
+/// 消された区間は消去の合図で消える。
 #[test]
 fn sections_carry_over_until_replaced_or_cleared() {
     let sakura = place("0", TextPlace::Balloon);
@@ -264,7 +260,7 @@ fn sections_carry_over_until_replaced_or_cleared() {
         1,
         "空回しが求めた区間の数"
     );
-    deliver(&mut look, &mut state, None, &second);
+    deliver(&mut look, &mut state, None, &second[..1]);
     assert_eq!(
         contents(&look),
         BTreeMap::from([
@@ -275,7 +271,12 @@ fn sections_carry_over_until_replaced_or_cleared() {
         ])
     );
 
-    // 相方側は消されて区間が進んだ＝次の install で前の区間の全文は消える。
+    // 相方側は消されて区間が進んだ＝前の区間の全文は消去の合図で消える。
+    deliver(&mut look, &mut state, None, &second[1..]);
+    assert_eq!(
+        contents(&look),
+        BTreeMap::from([((sakura.clone(), 0), content(&state, &sakura))])
+    );
     look.install(&state, None, &[]);
     assert_eq!(
         contents(&look),
@@ -627,8 +628,8 @@ fn forget_boxes_drops_box_sections_and_counts_only() {
         .collect();
     assert_eq!(
         balloons.keys().collect::<Vec<_>>(),
-        vec![&(kero.clone(), 1), &(kero.clone(), 2)],
-        "前提: 普通のバルーンの全文は相方側の 2 区間"
+        vec![&(kero.clone(), 2)],
+        "前提: 普通のバルーンの全文は相方側の今の区間"
     );
 
     look.forget_boxes();
@@ -758,9 +759,9 @@ fn reinstall_after_box_layout_rehearses_into_boxes() {
 }
 
 /// 途中まで届けてからやり直す: 数えは 0 に戻らず（途中の `\c` の後でも番号が合う）、
-/// 今より前の区間の全文は残り、今の区間の全文の先頭は届いた内容と一致する。
+/// 今の区間の全文の先頭は届いた内容と一致する。
 #[test]
-fn reinstall_midway_keeps_counts_and_earlier_sections() {
+fn reinstall_midway_keeps_counts() {
     let actor = ActorKey::from("0");
     let balloon = PlaceKey::balloon(&actor);
     let talk = [
@@ -775,7 +776,6 @@ fn reinstall_midway_keeps_counts_and_earlier_sections() {
     let mut look = TalkLookahead::default();
     look.install(&state, None, &talk);
     deliver(&mut look, &mut state, None, &talk[..4]);
-    let earlier = look.sections[&(balloon.clone(), 1)].content.clone();
     state.set_look_layers(&actor, attached_layers());
     // 食い違う字を聞いて今の区間に warn 済みの印を付ける（やり直しは印を消す）。
     let stray = arrive(&[text("0", ms(0), "さ")]);
@@ -795,12 +795,7 @@ fn reinstall_midway_keeps_counts_and_earlier_sections() {
     assert_eq!(look.number(&balloon), 2, "数えは 0 に戻らない");
     assert_eq!(
         contents(&look).keys().cloned().collect::<Vec<_>>(),
-        vec![(balloon.clone(), 1), (balloon.clone(), 2)]
-    );
-    assert_eq!(
-        look.sections[&(balloon.clone(), 1)].content,
-        earlier,
-        "今より前の区間は残る"
+        vec![(balloon.clone(), 2)]
     );
     assert!(
         begins_with(
@@ -862,7 +857,7 @@ fn stray_cue_drops_upcoming_and_reinstall_becomes_noop() {
         let mut look = TalkLookahead::default();
         look.install(&state, None, &talk);
         deliver(&mut look, &mut state, None, &[first]);
-        let kept = look.upcoming.is_some();
+        let kept = look.talk.upcoming.is_some();
         state.set_look_layers(&actor, attached_layers());
         let before = contents(&look);
         look.reinstall(&state, None);

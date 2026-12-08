@@ -18,8 +18,8 @@ use windows_numerics::Vector2;
 use wintf::com::d2d::D2D1DeviceContextExt;
 use wintf::ecs::color::brush_color;
 
-use super::decoration::{LineStyles, apply_color_ranges, apply_font_ranges, line_styles};
-use super::record::LineInput;
+use super::decoration::{LineStyles, apply_color_ranges, apply_font_ranges, line_styles_into};
+use super::record::{LineInput, RecordScratch};
 use super::underline::collect_underlines;
 use super::{ViewboxExecutor, color_f, device_err};
 use crate::TextLayerError;
@@ -28,7 +28,8 @@ use crate::canvas::GlyphRunContent;
 use crate::canvas::{ContentCanvas, Resident, ResidentContent};
 use crate::draw::{ResolvedFont, create_text_format};
 use crate::inline_marker::{
-    CellRect, DOT_OPACITY, InlineMarkerLook, MARKER_GLYPH, dot_in_cell, image_in_cell, line_text,
+    CellRect, DOT_OPACITY, InlineMarkerLook, MARKER_GLYPH, dot_in_cell, image_in_cell,
+    line_text_into,
 };
 use crate::layout::{PositionedGlyph, VisibleWindow};
 use crate::look::StyleTable;
@@ -67,6 +68,33 @@ impl ViewboxExecutor {
         world: &mut World,
         styles: &StyleTable,
     ) -> Result<bool, TextLayerError> {
+        self.render_styled_in(
+            canvas,
+            window,
+            font,
+            mode,
+            contract,
+            surface,
+            world,
+            styles,
+            &mut RecordScratch::default(),
+        )
+    }
+
+    /// [`Self::render_styled`] の本体。行の記録の作業の入れ物は `scratch` を借りる。
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn render_styled_in(
+        &mut self,
+        canvas: &ContentCanvas,
+        window: &VisibleWindow,
+        font: &ResolvedFont,
+        mode: WritingMode,
+        contract: &ScaleContract,
+        surface: &mut TextSurface,
+        world: &mut World,
+        styles: &StyleTable,
+        scratch: &mut RecordScratch,
+    ) -> Result<bool, TextLayerError> {
         let size = surface.size();
         let format = self.ensure_format(font, mode)?;
 
@@ -74,7 +102,8 @@ impl ViewboxExecutor {
         // ここで一括して起き、以降の記録は保持庫から引く。実測はみ出し（[`LineOverhang`]）は
         // 行の範囲が em ボックス下端のはみ出しを取りこぼさないための入力で、index 整列で集める。
         let creations_before = self.line_store.creations();
-        let mut overhangs: Vec<LineOverhang> = Vec::with_capacity(canvas.residents.len());
+        let mut overhangs = std::mem::take(&mut self.overhangs);
+        overhangs.clear();
         for (index, resident) in canvas.residents.iter().enumerate() {
             let overhang =
                 self.line_overhang(index, resident, &format, font, mode, styles, contract.scale)?;
@@ -93,7 +122,9 @@ impl ViewboxExecutor {
             overhangs: &overhangs,
             styles,
         };
-        self.sync_lines(&input, surface.lines_mut(), world)
+        let changed = self.sync_lines(&input, surface.lines_mut(), world, scratch);
+        self.overhangs = overhangs;
+        changed
     }
 
     /// 1 住人の行 TextLayout を確保し、行の箱からの実測のはみ出しを返す（選択肢の行は帯の超過分まで広げる）。
@@ -120,8 +151,14 @@ impl ViewboxExecutor {
         if run.glyphs.is_empty() {
             return Ok(LineOverhang::default());
         }
-        let text = line_text(&run.glyphs);
-        self.line_layout_for(index, &text, run, format, font, mode, styles, k)?;
+        let mut text = std::mem::take(&mut self.text_buf);
+        line_text_into(&mut text, &run.glyphs);
+        let mut line = std::mem::take(&mut self.line_styles);
+        let laid =
+            self.line_layout_for(index, &text, &mut line, run, format, font, mode, styles, k);
+        self.text_buf = text;
+        self.line_styles = line;
+        laid?;
         let measured = self.line_store.overhang(index).unwrap_or_default();
         Ok(match choice {
             // ハイライト帯は em ボックスの外へ出るので、帯の超過分まで広げる（広げないと hover 解除フレームに塗りが残る）。
@@ -162,9 +199,14 @@ impl ViewboxExecutor {
         if run.glyphs.is_empty() {
             return Ok(None);
         }
-        let text = line_text(&run.glyphs);
-        let (layout, line) =
-            self.line_layout_for(index, &text, run, format, font, mode, styles, k)?;
+        let mut text = std::mem::take(&mut self.text_buf);
+        line_text_into(&mut text, &run.glyphs);
+        let mut line = std::mem::take(&mut self.line_styles);
+        let laid =
+            self.line_layout_for(index, &text, &mut line, run, format, font, mode, styles, k);
+        let full_len = text.encode_utf16().count() as u32;
+        self.text_buf = text;
+        let layout = laid?;
         let (dx, dy) = resident.transform.offset();
         let origin = match mode {
             WritingMode::HorizontalTb => Vector2 {
@@ -181,7 +223,6 @@ impl ViewboxExecutor {
         // 色は `SetDrawingEffect` でキャッシュ層 TextLayout に残るため、フォント系
         // 項目（生成時 1 度）と違って毎フレーム焼き直す。
         if choice.is_some() {
-            let full_len = text.encode_utf16().count() as u32;
             unsafe {
                 layout.SetDrawingEffect(
                     None::<&IUnknown>,
@@ -214,7 +255,7 @@ impl ViewboxExecutor {
             let text_brush =
                 self.solid_brush(color_f(paint.text), "CreateSolidColorBrush(text)")?;
             let mut rects: Vec<D2D_RECT_F> = Vec::new();
-            for seg in &choice.segments {
+            for seg in choice.segments.iter() {
                 if Some(seg.ordinal) != choice.hovered {
                     continue;
                 }
@@ -283,6 +324,7 @@ impl ViewboxExecutor {
             self.marker_paints(run, line.extent, font, styles, (dx, dy), block_offset, mode)?;
         let text_brush = self.solid_brush(color_f(font.color), "CreateSolidColorBrush")?;
 
+        self.line_styles = line;
         Ok(Some(LineDraw {
             origin,
             layout,
@@ -308,21 +350,21 @@ impl ViewboxExecutor {
         &mut self,
         index: usize,
         text: &str,
+        line: &mut LineStyles,
         run: &GlyphRunContent,
         format: &IDWriteTextFormat,
         font: &ResolvedFont,
         mode: WritingMode,
         styles: &StyleTable,
         scale: f32,
-    ) -> Result<(IDWriteTextLayout, LineStyles), TextLayerError> {
-        let line = line_styles(run, font.height, mode, styles, &font.looks.default);
+    ) -> Result<IDWriteTextLayout, TextLayerError> {
+        line_styles_into(line, run, font.height, mode, styles, &font.looks.default);
         // 既定の見た目が線を持つなら、既定だけの行も線を焼く道へ。
         let default_strokes = font.looks.default.underline || font.looks.default.strike;
         if line.default_only && !default_strokes {
-            let layout = self
+            return self
                 .line_store
-                .line_layout(index, text, format, font.height, mode)?;
-            return Ok((layout, line));
+                .line_layout(index, text, format, font.height, mode);
         }
         // 台帳は `&mut self.line_store` と同時に借りられないので Rc を複製して渡す。
         let fonts = Rc::clone(&self.fonts);
@@ -347,7 +389,7 @@ impl ViewboxExecutor {
                 Ok((stroke_overhang(&strokes, mode, line.extent), strokes))
             },
         )?;
-        Ok((layout, line))
+        Ok(layout)
     }
 
     /// 1 行の印の塗り（目印の字ごとに 1 つ・印の無い行は空）。

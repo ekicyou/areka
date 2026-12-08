@@ -226,7 +226,14 @@ fn undrawable_method_debug_fires_with_method_and_element() {
         }];
         let mut items = Vec::new();
         let logs = capture_logs(|| {
-            crate::plan_mix::push_items(&mut items, &ops, &[], &world, &atlas);
+            crate::plan_mix::push_items(
+                &mut items,
+                &mut Default::default(),
+                &ops,
+                &[],
+                &world,
+                &atlas,
+            );
         });
 
         assert!(items.is_empty(), "{marker}: 描けない語は計画に入らない");

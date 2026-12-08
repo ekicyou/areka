@@ -16,7 +16,7 @@ use tracing::debug;
 ///
 /// `#[non_exhaustive]` により下流クレートからの網羅 match を禁じ、語の意味の腕を足せる余地を保つ。
 #[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ComposeMethod {
     /// 単に重ねる（`add`・`bind` もこの腕・ukadoc 同義明文）。
     Overlay,

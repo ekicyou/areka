@@ -75,6 +75,10 @@ pub mod spine;
 #[cfg(any(test, feature = "test-support"))]
 pub mod crash_report_test_support;
 
+#[cfg(test)]
+#[global_allocator]
+static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();
+
 // emo2 検体の共有の受け口。`runtime` 配下のテストが
 // 検体をここから引くので、保持（＝検体の木の複製）はテストバイナリあたり 1 回で済む。
 #[cfg(test)]
@@ -424,7 +428,7 @@ const _: fn() = || {
 /// 2. [`EmoPresenter::new`]／[`TextLayerRuntime::new`]（`Rc<RefCell<>>`）／[`spawn_emo_text`]
 ///    （UI スレッド前提）。
 /// 3. [`TalkClock::new`]（`dola::now` 注入）。
-/// 4. `mpsc::channel::<PresentCommand>()`／[`PresentBridge::new`]（差し替えの荷物の置き場を
+/// 4. `areka_actor::retained_channel::<PresentCommand>()`／[`PresentBridge::new`]（差し替えの荷物の置き場を
 ///    `RuntimeWiring` と共有）／[`spawn_seriko`]（seriko は時計を持たず、刻み・合図・窓の知らせが運ぶ時刻で動く）。
 ///    **SurfaceResolver 突き合わせ**: `resolver`（非 Clone）は `spawn_seriko`
 ///    が値消費し、`static_binds`（Clone）は clone して seriko へ渡す。`RuntimeWiring` が保持する
@@ -510,7 +514,7 @@ pub fn wire_runtime(
     // static_binds（Clone）は clone して seriko と RuntimeWiring の双方へ配る。RuntimeWiring 側
     // BootAssets の resolver は attach で読まれないため空 alias 表のプレースホルダで埋める
     // （実 resolver は seriko が保持）。
-    let (tx, rx) = std::sync::mpsc::channel::<PresentCommand>();
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     // 差し替えの荷物の置き場: 1 つ作り、表示の橋渡しに
     // 持たせ、RuntimeWiring には弱い参照だけを渡す（置き場を強く持つのは橋渡しだけ＝seriko が倒れれば
     // 荷物の返信の送り手も消える。seriko の送り手は RuntimeWiring に持たせない）。
@@ -577,7 +581,7 @@ pub fn wire_runtime(
         naming_defaults: naming_defaults(default_surfaces),
     };
     // boot は S: dola::cue::CueSink + Clone を要求する。SerikoSink は upstream `areka-seriko` で
-    // `CueSink` を実装し `#[derive(Clone)]` 済みゆえ spawn_seriko の戻り値を直接 surface sink として束へ載せる。
+    // `CueSink` と `Clone` を実装しているので spawn_seriko の戻り値を直接 surface sink として束へ載せる。
     // `bind_resolver`（実名前解決表）を seriko の起動へ値渡しで配線する。bind cue（`\![bind]`）の
     // 着せ替え名解決はこの実表が担う。
     let (surface_sink, seriko_handle) = spawn_seriko(

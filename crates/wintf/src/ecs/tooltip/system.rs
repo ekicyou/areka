@@ -10,6 +10,7 @@ use super::os::{self, OsSample, TipWindow, TooltipOsError};
 use super::ranges::{TooltipArea, TooltipRangeId, TooltipRanges};
 use super::turn::{Effect, HideReason, Over, StepInput, SupplyDecision, Tracked, TurnMachine};
 use super::{OnTooltip, TooltipNotice, TooltipSupply, TooltipTurn, TooltipTurnToken};
+use crate::ecs::common::{CachedQuery, with_cached_query};
 use crate::ecs::layout::hit_test_in_window;
 use crate::ecs::world::tick_wake;
 use crate::ecs::{DPI, PointF, PointerState, Window, WindowHandle, WindowPos, find_owner_window};
@@ -75,22 +76,24 @@ pub(crate) fn decide(
     visible: Visible<'_>,
     hover_time: &mut dyn FnMut() -> Duration,
 ) -> Vec<Effect> {
+    thread_local! {
+        static RANGES: CachedQuery<(Entity, &'static TooltipRanges)> = const { Cell::new(None) };
+        static POINTED: CachedQuery<Entity, With<PointerState>> = const { Cell::new(None) };
+    }
     let pressed = PRESSED.take();
     // 全部取り消して空になった表は数えない（表は通し番号を守るために残す）。
-    let candidates: Vec<Entity> = world
-        .query::<(Entity, &TooltipRanges)>()
-        .iter(world)
-        .filter(|(_, t)| !t.is_empty())
-        .map(|(e, _)| e)
-        .collect();
+    let candidates: Vec<Entity> = with_cached_query(&RANGES, world, |q, world| {
+        q.iter(world)
+            .filter(|(_, t)| !t.is_empty())
+            .map(|(e, _)| e)
+            .collect()
+    });
     if candidates.is_empty() && session.machine.is_idle() {
         return Vec::new();
     }
     // ポインタの状態を配下に持つ窓（OS がマウスをその窓へ届けている）。
-    let pointed: Vec<Entity> = world
-        .query_filtered::<Entity, With<PointerState>>()
-        .iter(world)
-        .collect();
+    let pointed: Vec<Entity> =
+        with_cached_query(&POINTED, world, |q, world| q.iter(world).collect());
     let world = &*world;
     let pointed: Vec<Entity> = pointed
         .into_iter()

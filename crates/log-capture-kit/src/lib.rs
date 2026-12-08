@@ -219,7 +219,7 @@ mod filter;
 mod global;
 mod probe;
 
-pub use capture::capture;
+pub use capture::{CaptureWindowMarker, capture};
 pub use event::{
     CapturedEvent, FieldValue, LevelCounts, LineFormat, capture_lines, count_levels, format_line,
 };

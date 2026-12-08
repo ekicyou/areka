@@ -42,7 +42,7 @@ use crate::nesting::{ElementKind, PartKey, RestTarget, is_always_interval};
 use crate::normalized::{SurfaceMaster, Transform};
 use crate::pattern::{Cell, PatternState};
 use crate::plan_always::{always_rest_target, film_op, import_op};
-use crate::plan_mix::{Mark, NestWord};
+use crate::plan_mix::{Mark, MixScratch, NestWord};
 use crate::world::{AtlasBinding, EmoWorld, Records, SurfaceIndex};
 
 #[path = "plan_extent.rs"]
@@ -111,6 +111,8 @@ pub(crate) struct PlanScratch {
     pub(crate) chain: Vec<(u32, usize)>,
     /// 入れ子の段の開き・閉じが命令の列のどこに在るか（計画のまとめを組む印）。
     pub(crate) marks: Vec<Mark>,
+    /// 命令の列から計画の項を作る作業の入れ物。
+    pub(crate) mix: MixScratch,
     /// 合成 1 回の広がりの予算（本番は [`VISIT_BUDGET`]）。
     limit: usize,
     /// 予算が尽きたことを記録済みの根の面。同じ根の合成はコマ替えのたびに同じ所で切れるので、
@@ -139,6 +141,7 @@ impl Default for PlanScratch {
             expanded: HashSet::new(),
             chain: Vec::new(),
             marks: Vec::new(),
+            mix: MixScratch::default(),
             limit: VISIT_BUDGET,
             reported: HashSet::new(),
             pixels_reported: HashSet::new(),
@@ -160,8 +163,13 @@ impl PlanScratch {
 
     /// 作業場の全部の列と集合の容量（テスト用・繰り返しの合成で増えないことを見る）。
     #[cfg(test)]
-    pub(crate) fn capacities(&self) -> [(&'static str, usize); 14] {
+    pub(crate) fn capacities(&self) -> [(&'static str, usize); 18] {
+        let [m0, m1, m2, m3] = self.mix.capacities();
         [
+            m0,
+            m1,
+            m2,
+            m3,
             ("visited", self.visited.capacity()),
             ("on_path", self.on_path.capacity()),
             ("steps", self.steps.capacity()),

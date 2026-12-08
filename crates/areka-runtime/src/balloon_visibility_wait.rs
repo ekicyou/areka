@@ -136,24 +136,40 @@ pub(super) fn decide_timeout(
     // 箱の側は本フレームの隠す発行が箱に届いたときだけ消えたとみなす——全消去は窓だけを隠し、
     // 中断は掛け金が掛かったままのときだけ箱にも届く（`hide_reaches_boxes`）。
     let break_reaches_boxes = hide_reaches_boxes(VisibilityTrigger::UserBreak, state.break_latch);
-    let visible: Vec<u32> = obs
-        .scopes
-        .iter()
-        .filter(|(scope, observed)| {
-            let window = if content.shown.contains(scope) {
-                true
-            } else if content.cleared.contains(scope) || broken.contains(scope) {
-                false
-            } else {
-                observed.visible
-            };
-            let boxes = observed.box_showing && !(broken.contains(scope) && break_reaches_boxes);
-            window || boxes
-        })
-        .map(|(&scope, _)| scope)
-        .collect();
+    let mut visible = std::mem::take(&mut state.phase_buffers.visible);
+    visible.clear();
+    visible.extend(
+        obs.scopes
+            .iter()
+            .filter(|(scope, observed)| {
+                let window = if content.shown.contains(scope) {
+                    true
+                } else if content.cleared.contains(scope) || broken.contains(scope) {
+                    false
+                } else {
+                    observed.visible
+                };
+                let boxes =
+                    observed.box_showing && !(broken.contains(scope) && break_reaches_boxes);
+                window || boxes
+            })
+            .map(|(&scope, _)| scope),
+    );
+    let decided = decide_visible_timeout(state, obs, now, timeout, content, logs, &visible);
+    state.phase_buffers.visible = visible;
+    decided
+}
 
-    let suppression = observe_suppression(obs, &visible);
+fn decide_visible_timeout(
+    state: &mut BalloonVisibilityState,
+    obs: &VisibilityObservations,
+    now: TimePoint,
+    timeout: TimeSpan,
+    content: &ContentDecisions,
+    logs: &mut Vec<VisibilityLogEvent>,
+    visible: &[u32],
+) -> (Vec<u32>, Option<TalkId>) {
+    let suppression = observe_suppression(obs, visible);
     let suppressed = suppression.any();
 
     // 表示終了信号の欠落: 可視コンテンツが現れたのに信号が 1 件も無い。
@@ -250,7 +266,8 @@ pub(super) fn decide_timeout(
     // なお本番では、コンテンツを運ぶ cue そのものが配信時点で占有終端を先へ
     // 押し出すため、この分岐は信号を失ったときにしか通らない。
     let targets: Vec<u32> = visible
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|scope| !content.shown.contains(scope))
         .collect();
     if targets.is_empty() {

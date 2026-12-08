@@ -445,6 +445,8 @@ pub struct BalloonVisibilityState {
     ///
     /// 切断は復旧しない片道の状態なので、武装し直しの経路を持たない。
     lifecycle_disconnect_logged: bool,
+    /// 配線層がフレームをまたいで使い回す入れ物（判断中核は読まない）。
+    phase_buffers: phase::PhaseBuffers,
 }
 
 impl BalloonVisibilityState {
@@ -465,6 +467,7 @@ impl BalloonVisibilityState {
     /// 窓を外したスコープの覚えをまるごと消す（次に同じ番号の窓ができたら初めからやり直す）。
     pub(crate) fn remove_scope(&mut self, scope: u32) {
         self.per_scope.remove(&scope);
+        self.phase_buffers.forget_scope(scope);
     }
 
     /// いまバルーンに出ている台詞のトークの番号（読み口・利用者の中断が kanade へ運ぶ）。

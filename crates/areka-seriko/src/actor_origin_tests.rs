@@ -43,7 +43,7 @@ fn hear_nine(rig: &mut ActorRig) {
 /// 受け口は、前の起点の在る知らせだけを、合図と同じ口へ届いた順に積む。最初の起点の知らせは送らない。
 #[test]
 fn sink_queues_only_notices_with_a_previous_origin_in_order_with_cues() {
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (tx, rx) = areka_actor::retained_channel();
     let mut sink = SerikoSink::new(tx);
     CueSink::origin_set(&mut sink, OriginNotice::first(at_ms(1000)));
     assert!(rx.try_recv().is_err(), "最初の起点の知らせは送らない");

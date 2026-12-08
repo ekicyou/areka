@@ -195,6 +195,7 @@ impl RuntimeWiring {
         self.text_scale_warned.remove(&scope);
         self.balloon_visibility.remove_scope(scope);
         self.balloon_status.forget_scope(scope);
+        self.text_scale.forget_scope(scope);
         self.scope_scale.forget(scope);
         let dropped_moves = forget_scope_cues(&mut self.move_held.borrow_mut(), scope);
         let adds = &mut self.scope_adds;

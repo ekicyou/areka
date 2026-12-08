@@ -76,14 +76,11 @@ pub(super) fn fire_part_triggers<'a>(
     history: &mut CellHistory,
     fired: &mut BTreeSet<ClockKey>,
 ) -> (Vec<&'a LoopAnimation>, CallOutcome, Vec<u32>) {
-    let mut due: Vec<(TimePoint, &LoopAnimation)> = anims
-        .iter()
-        .filter(|a| a.trigger.is_word())
-        .flat_map(|a| {
-            let starts = state.next_starts(a, at, talk);
-            starts.into_iter().map(move |at| (at, a))
-        })
-        .collect();
+    let (mut due, mut starts) = (Vec::new(), Vec::new());
+    for a in anims.iter().filter(|a| a.trigger.is_word()) {
+        state.next_starts_into(a, at, talk, &mut starts);
+        due.extend(starts.iter().map(|&at| (at, a)));
+    }
     due.sort_by_key(|&(at, a)| (at, a.id));
     let (mut started, mut outcome, mut called) = (Vec::new(), CallOutcome::default(), Vec::new());
     for (started_at, anim) in due {

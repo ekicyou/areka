@@ -3,7 +3,6 @@ use areka_placement::follow::{MonitorDpiEntry, MonitorDpiTable};
 use areka_placement::resolver::RectPx;
 use areka_placement::seat::SeatMapForTest as _;
 use bevy_ecs::prelude::With;
-use std::sync::mpsc;
 use wintf::ecs::DPI;
 
 use super::shared_test_support::wiring_with;
@@ -21,7 +20,10 @@ use super::*;
 
 /// 素の結線資源（GPU/資産不要・`run_text_scale_phase` の headless 駆動用）。
 fn headless_wiring() -> RuntimeWiring {
-    headless_wiring_with(mpsc::channel::<PresentCommand>().1, zero_clock())
+    headless_wiring_with(
+        areka_actor::retained_channel::<PresentCommand>().1,
+        zero_clock(),
+    )
 }
 
 /// 捕捉行のうち `level` かつ本文に `needle` を含む件数（他フェーズの警告と混ざらないよう絞る）。
@@ -163,7 +165,7 @@ fn a_balloon_text_left_unconnected_at_attach_connects_on_the_first_frame_its_vie
 #[test]
 fn frame_system_drives_text_scale_phase_every_frame() {
     let (mut world, _gw) = dpi_world();
-    let (_tx, rx) = mpsc::channel::<PresentCommand>();
+    let (_tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     let mut wiring = headless_wiring_with(rx, zero_clock());
     wiring
         .balloon_models
@@ -201,7 +203,7 @@ fn frame_system_drives_text_scale_phase_every_frame() {
 #[test]
 fn run_dpi_phase_persists_system_state_across_frames_in_production_path() {
     let (mut world, gw) = dpi_world();
-    let (_tx, rx) = mpsc::channel::<PresentCommand>();
+    let (_tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     let mut wiring = headless_wiring_with(rx, zero_clock());
     assert!(
         wiring.dpi_state.is_none(),
@@ -248,7 +250,7 @@ fn run_dpi_phase_persists_system_state_across_frames_in_production_path() {
 #[test]
 fn frame_system_runs_dpi_phase_without_writes_when_unattached() {
     let (mut world, gw) = dpi_world();
-    let (_tx, rx) = mpsc::channel::<PresentCommand>();
+    let (_tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     world.put_first_seat_map(headless_wiring_with(rx, zero_clock()));
 
     world

@@ -570,3 +570,29 @@ fn sink_forwards_only_reorigin_notices() {
         vec![TextMsg::Origin(moved(100, 500))]
     );
 }
+
+/// トークの終わりの印で、先渡しの写しを持つトークの持ち主の欄が空になる（次のトークの先渡しの前でも）。
+#[test]
+fn talk_end_mark_empties_the_talk_owner_slot() {
+    let rt = runtime();
+    let talk = [cue(0, CueCommand::ClearAll), text(0, "あいう")];
+    send(&rt, TextMsg::Upcoming(talk.to_vec()));
+    send_cues(&rt, &talk);
+    rt.borrow_mut().advance(frame(1000));
+    assert!(
+        !rt.borrow().lookahead.talk.is_empty(),
+        "対照: トークの間は先渡しの写しを持つ"
+    );
+
+    send(&rt, TextMsg::TalkEnded);
+    let rt = rt.borrow();
+    assert!(
+        rt.lookahead.talk.is_empty(),
+        "トークの終わりの後に持ち主の欄が空"
+    );
+    assert_eq!(
+        rt.state().visible_glyphs(&actor(), frame(1000)),
+        3,
+        "画面に出ている字は残る"
+    );
+}
