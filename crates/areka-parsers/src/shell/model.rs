@@ -186,7 +186,8 @@ pub struct Pattern {
 ///
 /// - **新形式** `animation*.pattern*,描画メソッド,サーフェス番号,ウェイト,X,Y`
 ///   ＝method は第 1 位置（現行 lexer の対象）。
-/// - **旧形式**（SERIKO 1.x）＝method は第 3 位置。旧形式キー行の字句解析は emo2 subset 外。
+/// - **旧形式**（SERIKO 1.x）`NpatternM,サーフェス番号,ウェイト,描画メソッド,X,Y`
+///   ＝method は第 3 位置。読み手が新形式と同じ `Pattern` へ写す（ウェイトは 10 ミリ秒単位から換算）。
 ///
 /// 語彙（overlay/base/move/scaling/start/stop/alternativestart/alternativestop/
 /// parallelstart/parallelstop/insert/auto 等）は全て原文のまま保持する。
@@ -382,6 +383,51 @@ pub enum ShellIssue {
         text: String,
         fault: ElementOptionFault,
     },
+    /// 数字で始まるキーの行が旧書式の 3 形のどれでもないので飛ばした。`text` は行の原文。
+    LegacyLine { heading: String, text: String },
+    /// animation の option の行（働かせていないので使わない）。`text` は行の原文。
+    OptionIgnored { heading: String, text: String },
+    /// 10 倍した待ちが上限を越えるので上限に留めた。`text` は行の原文。
+    WaitClamped { heading: String, text: String },
+    /// 旧書式と新しい書式の行が混ざっている（両方読んだ）。宣言の食い違いもこの 1 件で知らせる。
+    MixedFormats {
+        declared: DeclaredVersion,
+        legacy: SourceLine,
+        modern: SourceLine,
+    },
+    /// `version` の宣言（無しは 0）と行の書式が食い違う（読んだ）。
+    VersionMismatch {
+        declared: DeclaredVersion,
+        line: SourceLine,
+    },
+    /// `version` の値が 0・1 でないので 0 として読んだ。`text` は descript の行の原文。
+    VersionUnreadable { text: String },
+}
+
+/// 崩れの名指しに使う行: ブレスの見出しと行の原文。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceLine {
+    pub heading: String,
+    pub text: String,
+}
+
+/// descriptブレスの `version` の宣言（無し・0・1）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum DeclaredVersion {
+    #[default]
+    Absent,
+    Legacy,
+    Modern,
+}
+
+impl DeclaredVersion {
+    fn describe(self) -> &'static str {
+        match self {
+            DeclaredVersion::Absent => "宣言なし（0 として読む）",
+            DeclaredVersion::Legacy => "`version,0`",
+            DeclaredVersion::Modern => "`version,1`",
+        }
+    }
 }
 
 /// `collisionex` の行を使わなかった（または一部だけ使った）理由。
@@ -424,7 +470,13 @@ impl ShellIssue {
             | ShellIssue::WaitRange { .. }
             | ShellIssue::StrayBrace { .. }
             | ShellIssue::CollisionEx { .. }
-            | ShellIssue::ElementOption { .. } => tracing::Level::WARN,
+            | ShellIssue::ElementOption { .. }
+            | ShellIssue::LegacyLine { .. }
+            | ShellIssue::OptionIgnored { .. }
+            | ShellIssue::WaitClamped { .. }
+            | ShellIssue::MixedFormats { .. }
+            | ShellIssue::VersionMismatch { .. }
+            | ShellIssue::VersionUnreadable { .. } => tracing::Level::WARN,
         }
     }
 
@@ -509,6 +561,41 @@ impl ShellIssue {
                     "shell: {file} のブレス `{heading}` の element{element} のオプション `{text}` は{reason}ので{effect}"
                 )
             }
+            ShellIssue::LegacyLine { heading, text } => format!(
+                "shell: {file} のブレス `{heading}` の `{text}` は旧書式の行として読めないので飛ばした"
+            ),
+            ShellIssue::OptionIgnored { heading, text } => format!(
+                "shell: {file} のブレス `{heading}` の `{text}` は animation の option を働かせていないので使わない"
+            ),
+            ShellIssue::WaitClamped { heading, text } => format!(
+                "shell: {file} のブレス `{heading}` の `{text}` は 10 倍した待ちが上限を越えるので上限に留めた"
+            ),
+            ShellIssue::MixedFormats {
+                declared,
+                legacy,
+                modern,
+            } => format!(
+                "shell: {file} は旧書式の行（ブレス `{}` の `{}`）と新しい書式の行（ブレス `{}` の `{}`）が混ざっているので両方読んだ（版の宣言は{}）",
+                legacy.heading,
+                legacy.text,
+                modern.heading,
+                modern.text,
+                declared.describe()
+            ),
+            ShellIssue::VersionMismatch { declared, line } => format!(
+                "shell: {file} の版の宣言（{}）とブレス `{}` の `{}` の書式が食い違うが読んだ",
+                declared.describe(),
+                line.heading,
+                line.text
+            ),
+            ShellIssue::VersionUnreadable { text } => format!(
+                "shell: {file} の descript の `{text}` は version の値が 0・1 でないので 0 として読んだ"
+            ),
         }
     }
 }
+
+/// 旧書式の読みと版の宣言の崩れの重さと文言を固定する兄弟テスト。
+#[cfg(test)]
+#[path = "model_format_issue_tests.rs"]
+mod format_issue_tests;

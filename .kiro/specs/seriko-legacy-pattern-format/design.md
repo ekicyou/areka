@@ -6,7 +6,7 @@
 **使う人**: シェルの作者と、そのシェルを使う利用者。古いシェルを書き直さずに areka で動かせ、読めない行は記録で分かる。
 **変えること**: 今のシェルの読み手は `animation` で始まらない行を黙って飛ばし、ウェイトの範囲は最小を待ちにして「未対応」の警告を出す。この spec は読み手に旧書式の見分けと欄の写しを足し、seriko の再生に「再生ごとの選び」を足す。下流（語の見分け・SERIKO の再生・合成）は新旧を区別しない。
 
-実装は 2 段に分ける（要件の Boundary Context）。**段 1** は旧書式の読み（要件 1〜5・7）で、`areka-parsers` の中だけを変え、`Pattern`・`Animation`・`Shell` の形を変えない。**段 2** はウェイトの範囲（要件 6）で、`windows-rs-migration` が main に着地し、その main を取り込んでから始める（`Pattern` の形を変えると、`windows` に直に依存する `areka-emo-atlas`・`areka-emo-present` の中の `Pattern { … }` に触れるため＝ロードマップ C37 の約束 ⑴）。2 段は同じ spec・同じ PR の中の順である。
+実装は 2 段に分ける（要件の Boundary Context）。**段 1** は旧書式の読み（要件 1〜5・7）で、`areka-parsers` の中だけを変え、`Pattern`・`Animation`・`Shell` の形を変えない。**段 2** はウェイトの範囲（要件 6）で、`Pattern` の形を変えると `windows` に直に依存する `areka-emo-atlas`・`areka-emo-present` の中の `Pattern { … }` に触れる（ロードマップ C37 の約束 ⑴）。`windows-rs-migration` のセッションとの調整で、移行の着地を待たずに続けて行い、この spec を先に着地させる（下の Migration Strategy）。2 段は同じ spec・同じ PR の中の順である。
 
 ### Goals
 
@@ -601,7 +601,7 @@ flowchart LR
 ```
 
 - 段 1 は `Pattern`・`Animation`・`Shell`・`LoopFrame`・`SerikoLoopConfig` の形を変えず、`areka-parsers`・`areka-seriko`（試験だけ）の外に触れない。段 1 で足す警告は、旧書式の行か `version` の読めない値があるときだけ出る（今の検体は旧書式の行 0・`version` は全部 `1`）ので、今の書き方のシェルの記録の数は変わらない（設計の討議 1）。段 1 の後の状態でも、範囲は今の「最小と `WaitRange`」のまま動く（旧書式の範囲は最小の 10 倍）。
-- 段 2 は移行の着地を待つ（tasks.md の段 2 の最初のタスクに「main を取り込み、移行の着地を確かめる」を置く）。
+- 段 2 は `windows-rs-migration` のセッションとの調整で、移行の着地を待たずに続けて行い、この spec を先に main へ着地させる（移行の側が main を取り込んで合わせる）。`areka-emo-atlas`・`areka-emo-present` では `Pattern { … }` の組み立ての行と記録の数の試験の期待だけを触り、`windows` の `use` の行と両クレートの `Cargo.toml`・`Cargo.lock` には触らない。
 
 ## Open Questions / Risks
 
