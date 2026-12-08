@@ -1,6 +1,7 @@
 //! 旧 SERIKO 1.x の書式で書いたシェルが、新しい書式の同じ中身と同じ表になることの檻。
 
 use crate::test_support::table_of;
+use dola::TimeSpan;
 
 // ukadoc: https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#caption_seriko-redefine
 // 正典の旧定義の例は `2pattern6,101,70,overlay,0,0` と書くが、新定義の例と前後のコマは 200,100 に置く。
@@ -60,5 +61,23 @@ fn canon_legacy_and_modern_examples_make_the_same_table() {
     let legacy = table_of(LEGACY);
     let modern = table_of(MODERN);
     assert_eq!(legacy.animations(1).len(), 3);
+    assert_eq!(legacy.animations(1), modern.animations(1));
+}
+
+/// 正典の例の 1 コマの待ちを範囲にしても、旧書式の両端の 10 倍が新しい書式の範囲と同じ表になる。
+#[test]
+fn canon_examples_with_a_wait_range_make_the_same_table() {
+    let legacy =
+        table_of(&LEGACY.replacen("1pattern1,102,70,overlay", "1pattern1,102,5-30,overlay", 1));
+    let modern = table_of(&MODERN.replacen(
+        "animation1.pattern1,overlay,102,700",
+        "animation1.pattern1,overlay,102,50-300",
+        1,
+    ));
+    let ranged = &legacy.animations(1)[1].frames[1].wait;
+    assert_eq!(
+        (ranged.min(), ranged.max()),
+        (TimeSpan::from_millis(50), TimeSpan::from_millis(300))
+    );
     assert_eq!(legacy.animations(1), modern.animations(1));
 }

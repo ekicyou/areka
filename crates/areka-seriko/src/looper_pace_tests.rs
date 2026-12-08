@@ -1,14 +1,17 @@
 //! 一番上の再生が、ウェイトの範囲から選んだ待ちどおりにコマを進めること。
 
-use super::test_support::{cell, started};
+use super::test_support::{cell, started, switch};
 use super::tests::{always_fire, cfg, counting_rng};
 use super::*;
 use crate::origin::CellView;
 use crate::pace::Pace;
+use crate::resolve::SurfaceTarget;
 use crate::table::LoopAnimation;
 use crate::test_support::{empty_states, scope, table_of};
 use dola::TimeSpan;
 use dola::time::testing::{at_ms, ms};
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
 
 const SEED: u64 = 0x5EED_0007;
 
@@ -458,4 +461,305 @@ fn end_call_of_a_lap_fires_when_the_previous_tick_was_just_before_the_lap_head()
     rt.on_tick(head, &mut states);
     assert_eq!(calls(), 1, "周の終わり");
     assert_eq!(started(&rt, Slot::Shell, 9), Some(head));
+}
+
+/// 刻みを 1 ミリ秒ごとに `from..to` で踏み、欄 `id` が替わった時刻と面を並べる。
+fn changes(
+    rt: &mut LoopRuntime,
+    states: &mut ScopeStates,
+    id: u32,
+    (from, to): (i64, i64),
+) -> Vec<(i64, Option<u32>)> {
+    let mut seen = Vec::new();
+    let mut last = cell(states, Slot::Shell, id);
+    for now in from..to {
+        rt.on_tick(at_ms(now), states);
+        let shown = cell(states, Slot::Shell, id);
+        if shown != last {
+            seen.push((now, shown));
+            last = shown;
+        }
+    }
+    seen
+}
+
+/// 面 10 → 11 → 12 の再生ごとの、頭から 11・12 へ替わるまでの経過。
+fn plays(seen: &[(i64, Option<u32>)]) -> Vec<(i64, i64)> {
+    let mut out = Vec::new();
+    let mut head = None;
+    let mut to_11 = 0;
+    for &(now, shown) in seen {
+        match (shown, head) {
+            (Some(10), _) => head = Some(now),
+            (Some(11), Some(h)) => to_11 = now - h,
+            (Some(12), Some(h)) => {
+                out.push((to_11, now - h));
+                head = None;
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// `anim` の再生を `n` 回、種 [`SEED`] の 1 本の待ちの乱数で続けて始めたときの、[`plays`] と同じ形の経過。
+fn picked_plays(anim: &LoopAnimation, n: usize) -> Vec<(i64, i64)> {
+    let mut rng = seeded_rng(SEED);
+    (0..n)
+        .map(|_| {
+            let pace = Pace::start(anim, at_ms(0), &mut rng);
+            let w = |k: usize| pace.wait(0, k, anim.frames[k].wait).ms();
+            (w(1), w(1) + w(2))
+        })
+        .collect()
+}
+
+/// 種 [`SEED`] の待ちの乱数と、それを引いた回数。
+fn counted_wait_rng() -> (LoopRng, impl Fn() -> usize) {
+    let (counted, probe) = counting_rng(&[]);
+    let mut counted = counted;
+    let mut picked = seeded_rng(SEED);
+    let rng: LoopRng = Box::new(move |bound| {
+        counted(bound);
+        picked(bound)
+    });
+    (rng, move || probe.lock().unwrap().calls)
+}
+
+/// 再生が 2 回以上あり、再生ごとに違う待ちを選び、各回はその回の始めに選んだ待ちどおりにコマを替えたこと。
+fn assert_each_play_picks_its_own_waits(seen: &[(i64, Option<u32>)], anim: &LoopAnimation) {
+    let played = plays(seen);
+    assert!(played.len() >= 2, "再生が 2 回以上: {seen:?}");
+    assert_eq!(played, picked_plays(anim, played.len()), "{seen:?}");
+    assert_ne!(
+        played[0], played[1],
+        "再生ごとに選び直さなければ試験にならない"
+    );
+}
+
+/// 抽選で始まる再生は、再生のたびに待ちを選び直し、1 回の再生の中ではその回の始めに選んだ待ちを使う。
+#[test]
+fn ranged_lottery_picks_new_waits_on_each_play_and_keeps_them_within_the_play() {
+    let table = face("random,2", ["0", "100-300", "100-300"]);
+    let anim = table.animations(0)[0].clone();
+    let mut config = cfg(table, always_fire());
+    let (wait_rng, draws) = counted_wait_rng();
+    config.wait_rng = wait_rng;
+    let mut rt = LoopRuntime::new(config);
+    let mut states = shown_face_0();
+    let seen = changes(&mut rt, &mut states, 7, (0, 3500));
+    assert_each_play_picks_its_own_waits(&seen, &anim);
+    assert_eq!(
+        draws(),
+        plays(&seen).len(),
+        "待ちの乱数は再生の始めに 1 回ずつ"
+    );
+}
+
+/// `runonce` は面を出すたびの再生で待ちを選び直し、1 回の再生の中ではその回の始めに選んだ待ちを使う。
+#[test]
+fn ranged_runonce_picks_new_waits_on_each_show_and_keeps_them_within_the_play() {
+    let table = table_of(
+        "surface0\n{\nanimation7.interval,runonce\n\
+         animation7.pattern0,overlay,10,0,0,0\n\
+         animation7.pattern1,overlay,11,100-300,0,0\n\
+         animation7.pattern2,overlay,12,100-300,0,0\n}\n\
+         surface1\n{\n}\nsurface10\n{\n}\nsurface11\n{\n}\nsurface12\n{\n}\n",
+    );
+    let anim = table.animations(0)[0].clone();
+    let mut config = cfg(table, always_fire());
+    let (wait_rng, draws) = counted_wait_rng();
+    config.wait_rng = wait_rng;
+    let mut rt = LoopRuntime::new(config);
+    let mut states = empty_states();
+    let mut seen = Vec::new();
+    for show in [0, 1000, 2000] {
+        switch(&mut rt, &mut states, SurfaceTarget::Show(0), at_ms(show)).expect("面 0");
+        seen.push((show, cell(&states, Slot::Shell, 7)));
+        seen.extend(changes(&mut rt, &mut states, 7, (show + 1, show + 800)));
+        switch(
+            &mut rt,
+            &mut states,
+            SurfaceTarget::Show(1),
+            at_ms(show + 800),
+        )
+        .expect("面 1");
+    }
+    assert_eq!(plays(&seen).len(), 3, "{seen:?}");
+    assert_each_play_picks_its_own_waits(&seen, &anim);
+    assert_eq!(draws(), 3, "待ちの乱数は再生の始めに 1 回ずつ");
+}
+
+/// 呼ばれた再生は、呼ばれるたびに待ちを選び直し、1 回の再生の中ではその回の始めに選んだ待ちを使う
+/// （呼ぶ側は範囲を持たないので待ちの乱数を引かない）。
+#[test]
+fn ranged_called_play_picks_new_waits_on_each_call_and_keeps_them_within_the_play() {
+    let table = table_of(
+        "surface0\n{\nanimation7.interval,always\n\
+         animation7.pattern0,start,8\n\
+         animation7.pattern1,overlay,13,1000,0,0\n\
+         animation8.interval,never\n\
+         animation8.pattern0,overlay,10,0,0,0\n\
+         animation8.pattern1,overlay,11,100-300,0,0\n\
+         animation8.pattern2,overlay,12,100-300,0,0\n}\n\
+         surface10\n{\n}\nsurface11\n{\n}\nsurface12\n{\n}\nsurface13\n{\n}\n",
+    );
+    let called = table.animations(0).iter().find(|a| a.id == 8).cloned();
+    let called = called.expect("animation 8");
+    let mut config = cfg(table, always_fire());
+    let (wait_rng, draws) = counted_wait_rng();
+    config.wait_rng = wait_rng;
+    let mut rt = LoopRuntime::new(config);
+    let mut states = shown_face_0();
+    let seen = changes(&mut rt, &mut states, 8, (0, 2900));
+    assert_eq!(plays(&seen).len(), 3, "周ごとに 1 回呼ばれる: {seen:?}");
+    assert_each_play_picks_its_own_waits(&seen, &called);
+    assert_eq!(draws(), 3, "待ちの乱数は呼ばれた再生の始めに 1 回ずつ");
+}
+
+/// 旧書式の呼び出しの語のコマは欄に範囲を書いても待ち 0 で、同じ animation の範囲つきの `move` は選んだ待ちの
+/// 時刻にずらす。
+#[test]
+fn legacy_call_frame_ignores_its_range_while_move_uses_the_picked_wait() {
+    let table = table_of(
+        "surface0\n{\n7interval,always\n\
+         7pattern0,10,10,overlay,0,0\n\
+         7pattern1,0,10-30,start,8\n\
+         7pattern2,0,10-30,move,5,0\n\
+         8interval,never\n\
+         8pattern0,12,0,overlay,0,0\n\
+         8pattern1,12,500,overlay,0,0\n}\n\
+         surface10\n{\n}\nsurface12\n{\n}\n",
+    );
+    let anim = anim_7(&table);
+    assert_eq!(anim.frames[1].wait, crate::pace::FrameWait::fixed(0));
+    let (lo, hi) = (
+        anim.frames[2].wait.min().ms(),
+        anim.frames[2].wait.max().ms(),
+    );
+    assert_eq!((lo, hi), (100, 300), "move の範囲は 10 倍で残る");
+    let pace = Pace::start(&anim, at_ms(0), &mut seeded_rng(SEED));
+    let moved_at = 100 + pace.wait(0, 2, anim.frames[2].wait).ms();
+    assert_ne!(moved_at, 200, "選びが最小のままでは試験にならない");
+
+    let mut config = cfg(table, always_fire());
+    let (wait_rng, draws) = counted_wait_rng();
+    config.wait_rng = wait_rng;
+    let mut rt = LoopRuntime::new(config);
+    let mut states = shown_face_0();
+    let mut moves = Vec::new();
+    for now in 0..=moved_at {
+        let cmds = rt.on_tick(at_ms(now), &mut states);
+        moves.extend(shifts(&cmds).into_iter().map(|s| (now, s)));
+        if now == 100 {
+            assert_eq!(
+                started(&rt, Slot::Shell, 8),
+                Some(at_ms(100)),
+                "呼び出しは待ち 0"
+            );
+        }
+    }
+    assert_eq!(moves, [(moved_at, (5, 0))]);
+    assert_eq!(draws(), 1, "待ちの乱数は再生の始めに 1 回");
+}
+
+/// 範囲つきの着せ替え（`interval,bind`）を着ても、欄にコマを出さず待ちの乱数も引かない（絵は着せ替えの集合
+/// として指令に載るだけ）。
+#[test]
+fn ranged_bind_display_uses_no_waits() {
+    let table = table_of(
+        "surface0\n{\nanimation5.interval,bind\n\
+         animation5.pattern0,overlay,10,100-300,0,0\n\
+         animation5.pattern1,overlay,11,100-300,0,0\n}\n\
+         surface10\n{\n}\nsurface11\n{\n}\n",
+    );
+    let mut config = cfg(table, always_fire());
+    let (wait_rng, draws) = counted_wait_rng();
+    config.wait_rng = wait_rng;
+    let mut rt = LoopRuntime::new(config);
+    let mut states = shown_face_0();
+    rt.on_tick(at_ms(0), &mut states);
+    let crate::state::BindApplyOutcome::Changed(DisplayCommand::Show { binds, pattern, .. }) =
+        states.apply_bind(&scope(), 5, true)
+    else {
+        panic!("着せ替えの指令");
+    };
+    assert!(binds.contains(5));
+    assert_eq!(pattern, Default::default());
+    rt.refresh(&scope(), Slot::Shell, at_ms(10), &mut states);
+    let seen = changes(&mut rt, &mut states, 5, (10, 1500));
+    assert_eq!(seen, [], "欄にコマを出さない");
+    assert_eq!(cell(&states, Slot::Shell, 5), None);
+    assert_eq!(draws(), 0);
+}
+
+/// 刻みの時刻（ミリ秒）と引数の、乱数の呼ばれ方の列。
+type CallLog = Arc<Mutex<Vec<(i64, u32)>>>;
+
+/// 種 `seed` の値を返し、引かれるたびに `clock` の刻みの時刻（ミリ秒）と引数を積む乱数。
+fn recording_rng(seed: u64, clock: &Arc<AtomicI64>) -> (LoopRng, CallLog) {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let handle = Arc::clone(&log);
+    let clock = Arc::clone(clock);
+    let mut inner = seeded_rng(seed);
+    let rng: LoopRng = Box::new(move |bound| {
+        log.lock()
+            .unwrap()
+            .push((clock.load(Ordering::Relaxed), bound));
+        inner(bound)
+    });
+    (rng, handle)
+}
+
+/// 範囲を 1 つも持たない、抽選（新旧の書式）と選びの呼び出しと呼ばれた再生を持つシェル。
+const NO_RANGE: &str = "surface0\n{\n\
+    animation1.interval,sometimes\n\
+    animation1.pattern0,overlay,10,0,0,0\n\
+    animation1.pattern1,overlay,11,200,0,0\n\
+    animation2.interval,random,3\n\
+    animation2.pattern0,overlay,12,0,0,0\n\
+    animation2.pattern1,overlay,13,300,0,0\n\
+    animation3.interval,always\n\
+    animation3.pattern0,alternativestart,(8,9)\n\
+    animation3.pattern1,overlay,10,700,0,0\n\
+    animation8.interval,never\n\
+    animation8.pattern0,overlay,12,100,0,0\n\
+    animation9.interval,never\n\
+    animation9.pattern0,overlay,13,100,0,0\n\
+    4interval,rarely\n\
+    4pattern0,11,10,overlay,0,0\n\
+    4pattern1,0,0,alternativestart,[8,9]\n\
+    4pattern2,12,30,overlay,0,0\n}\n\
+    surface10\n{\n}\nsurface11\n{\n}\nsurface12\n{\n}\nsurface13\n{\n}\n";
+
+/// 範囲の無いシェルでは待ちの乱数を 1 度も引かず、抽選と選びの乱数の呼ばれ方（回数と引数の列）は範囲を
+/// 選ぶ仕組みを入れる前の再生と同じ。
+#[test]
+fn shell_without_ranges_keeps_the_lottery_and_pick_rng_calls_unchanged() {
+    let clock = Arc::new(AtomicI64::new(0));
+    let (lottery, lottery_log) = recording_rng(1, &clock);
+    let (pick, pick_log) = recording_rng(2, &clock);
+    let mut config = cfg(table_of(NO_RANGE), lottery);
+    config.pick_rng = pick;
+    let (wait_rng, draws) = counted_wait_rng();
+    config.wait_rng = wait_rng;
+    let mut rt = LoopRuntime::new(config);
+    let mut states = shown_face_0();
+    for now in (0..10_000).step_by(10) {
+        clock.store(now, Ordering::Relaxed);
+        rt.on_tick(at_ms(now), &mut states);
+    }
+    // 範囲を選ぶ仕組みを入れる前の再生で、同じシェルと同じ種から記録した列。
+    let lottery: Vec<(i64, u32)> = (1..10)
+        .flat_map(|s| [2, 3, 4].map(|bound| (s * 1000, bound)))
+        .collect();
+    let pick: Vec<(i64, u32)> = [
+        0, 700, 1400, 2100, 2800, 3500, 4200, 4900, 5600, 6300, 7000, 7100, 7700, 8100, 8400, 9100,
+        9800,
+    ]
+    .map(|now| (now, 2))
+    .into();
+    assert_eq!(*lottery_log.lock().unwrap(), lottery, "抽選の乱数");
+    assert_eq!(*pick_log.lock().unwrap(), pick, "選びの乱数");
+    assert_eq!(draws(), 0, "待ちの乱数");
 }
