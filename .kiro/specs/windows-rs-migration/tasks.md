@@ -1,0 +1,323 @@
+# Implementation Plan
+
+## 進め方の決まり（この spec の中だけ・要件 11）
+- 層は L0（1）→ L1（2）→ L2（3）→ L3（4）→ L4（5）→ L5（6）→ 確かめ（7）の順。同じ層の `(P)` のタスクは並行のサブエージェントで回し、数をトークンを理由に減らさない。高速モードは使わない。
+- 並行の実装係は席ごとに `CARGO_TARGET_DIR=target\wrm-lane-<n>`（層の中の席の番号 1〜8・層をまたいで使い回す）と、締めの見張りの `target\bindings-api-guard-<n>`。全体テスト・画素の比べは既定の `target\`、全体テストの見張りは `target\bindings-api-guard\`。
+- `Cargo.toml` と `Cargo.lock` を直すのは 1.2・1.3・1.5・6.1 だけ。並行のタスクは `Cargo.toml` と `Cargo.lock` に触らない（並行の席が同じ `Cargo.lock` を書き合わないため）。
+- crate の書き換えのタスクは、lib／main に非公開の `mod bindings;` を置き、書き換えで 1,000 行を超えたファイルは分ける。締めは共通: `cargo test -p <crate> --no-run` → `cargo test -p <crate>`（i686 を組む crate は `--target i686-pc-windows-msvc` でも）→ 自分の指示書を `dead_code` の警告に出た名で絞って作り直す（`cargo run -p tool-bindings -- <名>`）→ lib の的を持つ crate は `tools/bindings-api-guard.ps1 -Package <crate> -TargetDir target\bindings-api-guard-<席の番号>` が緑。0.62 から名前・引数の形・定数の値が変わった所はタスクの記録に書き、6.2 が集める。
+- どのタスクも、ログの文言を変えず、試験を消さず無効にせず、`areka-parsers`・`areka-seriko` のファイルと `Cargo.toml` に触らない。触らないと組めないと分かったら止めて知らせる。
+
+- [ ] 1. L0: 土台（前の画素・道具・指示書・見張り）
+- [ ] 1.1 書き換えの前の画素を書き出す仕掛けを作り、前の画素を 1 回取る
+  - `areka-emo-text` に `#[ignore]` の試験 2 本（書き出しと比べ）を、書き換えの前のコード（0.62）で書く。場面はゴーストのサーフェス・横書きのバルーンの文字・縦書きのバルーンの文字（下線と色の絵文字を含む）・合成の重なりの 4 つで、f16 の生のバイトを読み戻す
+  - 書き出しの置き場は環境変数で `target\wrm-pixels\before` か `after` を選び、比べは場面ごとの違う画素の数を出して 1 つでも違えば赤（許容の幅なし）
+  - 排他テストの机を取って書き出しを 1 回回し、`target\wrm-pixels\before` に 4 場面のファイルが在る状態で机を返す
+  - _Dispatch: standard — 新しい試験の仕掛けを今の検体と読み戻しから組む_
+  - _Requirements: 8.3, 11.6_
+
+- [ ] 1.2 束縛を作る道具の crate を置き、workspace の依存を 0.101 に替える
+  - 公開しない道具の crate（依存は `windows-bindgen` 0.101 だけ）を足し、指示書の名の一覧・全部の作り直し・名指した指示書だけの作り直し・一時の置き場へ作ってバイトで比べる食い違いの確かめを持たせる。端末の文は ASCII だけ
+  - workspace の依存の `windows-core`・`windows-numerics` を 0.101 へ替え、`windows-bindgen` 0.101 を足す（workspace の `windows` 0.62 の表は 6.1 まで残す）
+  - 22 の crate の `Cargo.toml` から `windows` の依存を消し、`windows-core`（要る crate は `windows-numerics`）を `workspace = true` で引く形へ一度に替え、`Cargo.lock` を 1 回で更新する（`wintf-winmsg-executor` の直書きの機能も消す・`dola` は `cfg(windows)` の表のまま）。`Cargo.lock` に触るのは C37 でこの spec だけ
+  - この後は書き換えていない crate が組めなくなる（作業のブランチの中だけ）
+  - 試しの指示書 1 枚で、作り直しが束縛を書き、確かめが同じなら 0・違えば `drift:` の行と終了コード 1 を返すことを見せる
+  - _Dispatch: standard — 設計が形を決めた道具を新しく組む_
+  - _Requirements: 1.4, 1.6, 1.7, 2.1, 2.2, 2.3, 2.4, 2.5, 2.8, 2.9, 10.4_
+
+- [ ] 1.3 全 crate の広い指示書を作り、全部の束縛を生成する
+  - Windows の名前を使う crate ごとに、今のソースの走査から使う名前とインターフェース全体（メソッドを絞らない）の lib の指示書を作る。統合の試験か例が使う crate（`wintf`・`areka`・`areka-emo-text`・`areka-shiori-client`・`areka-actor`・`areka-placement`・`areka-runtime`・`pilot`）には試験の側の指示書も作る
+  - 自前で COM を実装する `areka-emo-text` は実装する 3 つのインターフェースを点つきの `Windows.Win32.<名>` の形で名指し、それらと基は絞らない指定で書く。WinRT の型と 2 つに当たる名は点つきの修飾名で書く
+  - 1.2 の試しの指示書を消し、道具の一覧に全部の crate の指示書を載せる（見張りの検体の指示書は 1.5 が足す）
+  - 束縛が `windows-future`・`windows-collections` の型を名指すときは、それらの 0.101 を workspace の依存と使う crate の `Cargo.toml` に足し、記録に書く
+  - `cargo run -p tool-bindings` 1 回で全部の束縛が出来、続けて確かめが緑になる
+  - _Dispatch: standard — 全 crate の走査から名前の表を作る_
+  - _Requirements: 1.6, 2.2, 2.4, 2.5, 2.6, 2.7_
+
+- [ ] 1.4 (P) 生成物を元の見張りから外し、束縛の公開の宣言の見張りを足す
+  - 走査器に、指示書の出力先の行から生成物の道の集合を返す仕組みと、その数の逐語の定数を足す。数が合い、載る道がすべて在ることを確かめる試験を足す
+  - 1 ファイル 1,000 行の見張りと同期の送信の見張りは、一覧に載る道だけを外す
+  - 公開の `mod bindings` と束縛の道を含む公開の `pub use` を数え、0 件でなければ赤にする見張りを足す
+  - `cargo test -p log-capture-kit` が、1.3 の生成物が在る作業木で緑
+  - _Boundary: log-capture-kit_
+  - _Depends: 1.3_
+  - _Dispatch: standard — 既存の走査器に一覧と見張りを足す_
+  - _Requirements: 3.4, 8.6_
+
+- [ ] 1.5 (P) 公開の口の見張りと較正の検体を作る
+  - 日付つきの nightly を定数に 1 つ持ち、入っていなければ入れる 1 行を出して赤。rustdoc の JSON を `target\bindings-api-guard\` へ出し、python（標準ライブラリ・`-I`）が crate の根から公開の項を歩いて束縛の型を探す
+  - `c_void` の許可表（取っ手の生の値の口だけ・1 項ずつ理由つき）と突き合わせ、表に無い所も表に在って出ない所も赤
+  - 較正の検体（独立の package・`Cargo.lock` をコミット）に 5 つの漏れと 2 つの漏れでない物を置き、毎回の段の初めに判定がちょうど 5 つを拾うことを確かめる。検体の指示書を道具の一覧に足し、検体の束縛だけを作り直す
+  - `-Package` で crate を絞れ、そのとき許可表の「表に在って出ない」の確かめは絞った crate の項だけに掛ける。`-TargetDir` で JSON の置き場を席ごとに替えられる（既定は `target\bindings-api-guard`）
+  - 検体だけを相手に回して較正が緑になり、漏れを 1 つ消した検体では赤になること、`-Package` で絞ったときに絞らない crate の許可表の項で赤にならないことを見せる
+  - _Boundary: tools の見張り, tool-bindings の検体の指示書_
+  - _Depends: 1.3_
+  - _Dispatch: standard, effort high — rustdoc の JSON を歩く判定を設計の規則どおりに組む_
+  - _Requirements: 3.3, 3.5, 4.10_
+
+- [ ] 1.6 全体テストに食い違いと公開の口の 2 段を足す
+  - `fmt --check` の後に、道具の確かめの段と公開の口の見張りの段を直列に足し、段の一覧の説明を直す
+  - 段の一覧の表示に 2 段が並ぶ（この時点では書き換え前の crate が組めないので緑は求めない）
+  - _Depends: 1.2, 1.5_
+  - _Dispatch: mechanical — 既存の段の形に 2 行を足す_
+  - _Requirements: 2.8, 3.3, 8.1_
+
+- [ ] 2. L1: 葉の crate の書き換え
+- [ ] 2.1 (P) `wintf-winmsg-executor` を束縛へ書き換える
+  - 非公開の束縛を読み、`windows::` の道を書き換える。版の番号を変えず、自分の包みだけで組める
+  - 窓の取っ手の生の値の口が許可表どおりで、締めの共通の確かめが緑
+  - _Boundary: wintf-winmsg-executor_
+  - _Dispatch: mechanical — 小さい crate の道の書き換え_
+  - _Requirements: 1.1, 3.1, 3.2, 8.7, 11.1, 11.5_
+
+- [ ] 2.2 (P) `dola` を束縛へ書き換える
+  - Windows の的だけで束縛を読み（`cfg(windows)`）、版の番号を変えない
+  - 締めの共通の確かめと、Linux の的の `cargo check`（段 `dola non-windows check` と同じ）が緑
+  - _Boundary: dola_
+  - _Dispatch: mechanical — 小さい crate の道の書き換え_
+  - _Requirements: 1.1, 3.1, 8.1, 8.7, 11.1_
+
+- [ ] 2.3 (P) SHIORI の葉（`areka-shiori-host-ipc`・試験の DLL 3 つ）を書き換える
+  - 取っ手を作り直す本番の所を crate ごとに 1 か所に保ち、取っ手の `.cast()` を使わない
+  - x64 と i686 の両方で締めの共通の確かめが緑
+  - _Boundary: areka-shiori-host-ipc, areka-shiori-testdll 群_
+  - _Dispatch: mechanical — 小さい crate の道の書き換え_
+  - _Requirements: 1.1, 3.1, 6.2, 6.3, 11.1_
+
+- [ ] 2.4 (P) `areka-update` を書き換え、通信の方式の定数を同じ値で持つ
+  - 0.101 のメタデータに無い HTTP・HTTPS の方式の定数を crate の中に 1・2 で持ち、値を単体の試験で固定する
+  - 締めの共通の確かめが緑で、定数の試験が通る
+  - _Boundary: areka-update_
+  - _Dispatch: mechanical — 設計が値を決めた定数と道の書き換え_
+  - _Requirements: 1.1, 3.1, 7.1, 11.1_
+
+- [ ] 2.5 (P) `crash-report-kit` と `real-run-kit` を書き換える
+  - 締めの共通の確かめが両 crate で緑
+  - _Boundary: crash-report-kit, real-run-kit_
+  - _Dispatch: mechanical — 小さい crate の道の書き換え_
+  - _Requirements: 1.1, 3.1, 11.1_
+
+- [ ] 2.6 (P) `areka-emo-atlas` を書き換える
+  - 自分の WIC の呼び出しを自分の束縛で生のまま書き換え、`windows-core` の 0.101 系列を引く
+  - 締めの共通の確かめが緑
+  - _Boundary: areka-emo-atlas_
+  - _Dispatch: mechanical — 道の書き換え_
+  - _Requirements: 1.1, 3.1, 11.1_
+
+- [ ] 2.7 葉の上（`areka-shiori-host`・`areka-shiori-client`・`areka-actor`）を書き換える
+  - `areka-shiori-client` は 0.101 のメタデータに無い `PROCESS_SYNCHRONIZE` を同じ値で持ち、単体の試験で固定する。試験の側の束縛を使う統合の試験も書き換える
+  - 取っ手を作り直す本番の所を crate ごとに 1 か所に保つ
+  - x64 と i686 の両方で締めの共通の確かめが緑（i686 の helper を含む）
+  - _Depends: 2.1, 2.3_
+  - _Dispatch: standard — 3 crate と試験の側の束縛・i686 の組み立てをまたぐ_
+  - _Requirements: 1.1, 3.1, 6.2, 6.3, 7.1, 8.1, 11.1_
+
+- [ ] 3. L2: `wintf` の書き換え
+- [ ] 3.1 `wintf` の土台の型（取っ手・値・旗・定数）を入れる
+  - 非公開の束縛を読み、取っ手の包み型 5 種（`WindowHandle` を `#[repr(transparent)]` にし、窓でない 4 種を足す）、値の型 4 種、窓の旗の型 3 種を設計の形で置く。公開の `From` と束縛の名の `pub use` を消す
+  - スレッド名簿の権限の定数を同じ値で持ち、複製と待たない調べを書き換える
+  - 単体の試験: 旗の型の組み合わせが 0.62 と同じ値・値の型が束縛の構造体と同じ大きさと並び・定数の値
+  - 持ち主: 土台のファイルのほか、`src/` 直下の試験（`api_owner_chain_probe_tests.rs`・`api_owner_chain_nudge_probe_tests.rs`・`test_crash_report.rs`・`win_style_accept_files_tests.rs`）と `ecs/` の根のファイル（`mod.rs`・`app.rs`・`test_support.rs`）・`ecs/common/`・`ecs/dola/`
+  - `cargo check -p wintf` の誤りのうち土台のファイル（`lib.rs`・`api.rs`・`numerics/`・`win_style.rs`・`ecs/types.rs`・`ecs/window/window_handle.rs`）に出るものが 0 で、足した単体の試験が書けている
+  - _Dispatch: standard — 設計が形を決めた境界の型を置く_
+  - _Requirements: 3.2, 4.8, 6.1, 7.1, 7.2, 7.3, 11.2_
+
+- [ ] 3.2 `wintf` の COM の module と包む構造体 23 種を入れる
+  - 包む構造体 23 種を 1 つの非公開のマクロで並べ、どれも中身 1 つの `#[repr(transparent)]` で `new`・`as_interface`・`from_ref`・crate の中の `get` を持つ。`unsafe` には `// SAFETY:` を書く
+  - D2D の 3 種に安全なメソッド 8 つを設計の署名で置き、中身は `pub(crate)` にした拡張の trait へ渡すだけにする。拡張の trait 12 はすべて `pub(crate)` にする
+  - 工場の呼び出しは呼んでいる module の非公開の関数 1 つにまとめる。DirectWrite と WIC の拡張の trait を外から試していた統合の試験を、同じことを確かめる `src` の兄弟の単体の試験へ移す
+  - `cargo check -p wintf` の誤りのうち `com/` に出るものが 0 で、移した単体の試験が書けている
+  - _Dispatch: standard, effort high — 設計が形を決めた公開の境界を 23 種そろえて組む_
+  - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.6, 4.10, 8.5, 11.2_
+
+- [ ] 3.3 (P) `wintf` の `ecs/graphics/visual/` を書き換える
+  - WinRT の基のクラスのメソッドは、作るときに基のインターフェースを 1 回取って並べて持つ（呼ぶたびの `.cast()` をしない）
+  - 借りの受け口の関数は `&T`（`T: Interface`）で受け、関数の初めで自分の束縛の型へ読み替える
+  - `cargo check -p wintf` の誤りのうち自分の module に出るものが 0。足りない名前は指示書を直さずタスクの記録に挙げる
+  - _Boundary: wintf ecs/graphics/visual_
+  - _Depends: 3.1, 3.2_
+  - _Dispatch: standard — 設計の規則で書き換え、基のインターフェースの持ち方を組む_
+  - _Requirements: 3.2, 4.5, 4.6, 5.1, 5.2, 5.3, 11.2, 11.3, 11.4, 11.5, 11.7_
+
+- [ ] 3.4 (P) `wintf` の `ecs/graphics/` の残り（直下と `systems/`）を書き換える
+  - 借りの受け口（色と色の効果の関数ほか）を `&T` で受ける形へ替え、0.101 で `Send`／`Sync` を要するようになった Component・Resource に型ごとの `unsafe impl` と `// SAFETY:` を足す
+  - `cargo check -p wintf` の誤りのうち自分のファイルに出るものが 0。足した `unsafe impl` の型を記録に挙げる
+  - _Boundary: wintf ecs/graphics（visual を除く）_
+  - _Depends: 3.1, 3.2_
+  - _Dispatch: standard — 借りの受け口と Send の手当てを含む書き換え_
+  - _Requirements: 3.2, 4.5, 4.6, 5.1, 5.2, 5.3, 5.6, 11.2, 11.5_
+
+- [ ] 3.5 (P) `wintf` の `ecs/window/`（取っ手の型を除く）を書き換える
+  - 窓の旗は旗の型で渡し、取っ手は包み型で受ける。生の値から取っ手を作り直す所を取っ手の型と窓の手続きの外に作らない
+  - `cargo check -p wintf` の誤りのうち自分のファイルに出るものが 0
+  - _Boundary: wintf ecs/window_
+  - _Depends: 3.1, 3.2_
+  - _Dispatch: standard — 旗の型と取っ手の包み型への書き換え_
+  - _Requirements: 3.2, 4.8, 5.1, 5.2, 6.1, 6.3, 7.3, 11.2, 11.5_
+
+- [ ] 3.6 (P) `wintf` の `ecs/window_proc/` を書き換える
+  - `LRESULT`・`LPARAM`・`WPARAM` を整数で扱い、窓の手続きの中の取っ手の作り直しをこの module の中に留める
+  - `cargo check -p wintf` の誤りのうち自分のファイルに出るものが 0
+  - _Boundary: wintf ecs/window_proc_
+  - _Depends: 3.1, 3.2_
+  - _Dispatch: mechanical — 整数の別名と道の書き換え_
+  - _Requirements: 3.2, 6.1, 6.3, 11.2, 11.5_
+
+- [ ] 3.7 (P) `wintf` の `ecs/widget/` と `ecs/layout/` を書き換える
+  - モニターの範囲を返す trait の戻りを `RectI` に替える
+  - `cargo check -p wintf` の誤りのうち自分のファイルに出るものが 0
+  - _Boundary: wintf ecs/widget, ecs/layout_
+  - _Depends: 3.1, 3.2_
+  - _Dispatch: standard — 文字の描画の部品と配置の書き換え_
+  - _Requirements: 3.2, 4.8, 4.9, 5.1, 5.2, 11.2, 11.5_
+
+- [ ] 3.8 (P) `wintf` の `ecs/` のほかの module（clickthrough・cursor・drag・pointer・tooltip・world）を書き換える
+  - カーソルは `CursorHandle` で、モニターは `MonitorHandle` で受け渡す
+  - `cargo check -p wintf` の誤りのうち自分のファイルに出るものが 0
+  - _Boundary: wintf ecs の残りの module_
+  - _Depends: 3.1, 3.2_
+  - _Dispatch: mechanical — 取っ手の包み型と道の書き換え_
+  - _Requirements: 3.2, 4.8, 5.1, 5.2, 11.2, 11.5_
+
+- [ ] 3.9 (P) `wintf` の `runtime/` と例を書き換える
+  - 例は試験の側の束縛を非公開に読み、公開の口と包む構造体を使う
+  - `cargo check -p wintf` の誤りのうち `runtime/` に出るものが 0、例のファイルに `windows::` の道が 0（例の組み立ては 3.11）
+  - _Boundary: wintf runtime, examples_
+  - _Depends: 3.1, 3.2_
+  - _Dispatch: standard — 実行の骨格と例の書き換え_
+  - _Requirements: 3.2, 5.1, 5.2, 11.2, 11.5_
+
+- [ ] 3.10 (P) `wintf` の統合の試験を書き換える
+  - D2D の拡張の trait を外から試していた試験を、包む構造体の安全なメソッドを試す形に書き換える。ほかの試験は試験の側の束縛を読む
+  - 試験のファイルに `windows::` の道が 0、試験の関数の数が書き換えの前と同じ（3.2 が単体の試験へ移した分を除く）。組み立てと緑は 3.11
+  - _Boundary: wintf tests_
+  - _Depends: 3.1, 3.2_
+  - _Dispatch: standard — 安全なメソッドへの試験の書き換え_
+  - _Requirements: 8.5, 11.2, 11.5_
+
+- [ ] 3.11 `wintf` の締め（組み立て・試験・指示書の絞り・見張り）
+  - 3.3〜3.10 が挙げた足りない名前を指示書に足し、組み立てと全試験を緑にする。確保の檻（描画の木の確保の試験）も緑
+  - lib と試験の側の指示書を `dead_code` の警告で絞って作り直し、使っていない名前の警告を 0 にする
+  - `tools/bindings-api-guard.ps1 -Package wintf` が緑（漏れ 0・`c_void` の表どおり）
+  - _Depends: 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 3.10_
+  - _Dispatch: standard, effort high — 並行の書き換えを 1 つの組み立てに束ねる_
+  - _Requirements: 2.6, 2.10, 3.1, 3.3, 4.11, 5.4, 8.2, 8.4, 8.5, 8.6_
+
+- [ ] 3.12 参照の数の試験を置く
+  - 試験の側の束縛の COM の参照の数を `AddRef`／`Release` の戻りで読む補助を作り、包む構造体（DirectWrite の書式・実 GPU の D2D のデバイス）・借りの受け口（DirectWrite のレイアウト・実 GPU の D2D のデバイス）・`from_ref`（実 GPU のデバイスコンテキストで `set_transform`・ビットマップを `draw_bitmap` へ）の前と後を比べる
+  - 実 GPU の部分は本物の GPU で回し、全部の場合で前と後の参照の数が同じで緑
+  - _Dispatch: standard — 設計が場合を決めた実物の COM の試験_
+  - _Requirements: 4.6, 4.7_
+
+- [ ] 4. L3: 文字と描画の crate の書き換え
+- [ ] 4.1 `areka-emo-present` を書き換える
+  - 長く持つ COM は包む構造体で受け、描く間だけ借りる COM は借りの受け口で受ける。D2D の拡張の trait の呼び出しを包む構造体の安全なメソッドへ替え、生のメソッドの呼び出しは自分の束縛で生のまま書く
+  - 確保の檻（描画の節の確保の試験）を含めて締めの共通の確かめが緑
+  - _Dispatch: standard — 境界の型への受け渡しの書き換え_
+  - _Requirements: 3.1, 3.2, 4.1, 4.5, 4.6, 4.11, 5.1, 5.2, 8.2, 8.4, 11.5_
+
+- [ ] 4.2 (P) `areka-emo-text` の本番のコードを書き換える
+  - 自前の COM の実装 3 つ（下線の記録・字の描き手・試験の字の記録）を 0.101 の `#[implement]` で `_Impl` の戻りと出の引数の形へ書き換える
+  - 文字の COM と字の並びの D2D は自分の束縛で生のまま呼び、`GetClusterMetrics` の 2 回呼びを非公開の関数 1 つにまとめる。D2D の拡張の trait の呼び出しは包む構造体の安全なメソッドへ、借りる DC は `from_ref` で見る
+  - 書式を作る関数の引数・向きの欄・測りが読む設定を増やさない（増えたら控えの鍵に同じ欄を足す）
+  - `cargo check -p areka-emo-text --lib` の誤りが 0
+  - _Boundary: areka-emo-text src_
+  - _Depends: 4.1_
+  - _Dispatch: standard, effort high — COM の実装の書き換えと文字の測りを含む_
+  - _Requirements: 3.1, 3.2, 4.5, 4.6, 5.1, 5.2, 5.5, 8.8, 11.5_
+
+- [ ] 4.3 (P) `areka-placement` を書き換える
+  - モニターの範囲は `RectI` で、取っ手は包み型で受け、公開の口に COM を出さない今の 0 を保つ
+  - 例を試験の側の束縛へ書き換え、締めの共通の確かめが緑
+  - _Boundary: areka-placement_
+  - _Depends: 4.1_
+  - _Dispatch: standard — 値の型と取っ手の包み型への書き換え_
+  - _Requirements: 3.1, 3.2, 4.8, 4.9, 6.2, 11.5_
+
+- [ ] 4.4 (P) `crates/pilot` を書き換える
+  - 例を自分の試験の側の束縛で書き換え、`pilot-windows-rs-next` には触らない
+  - `crates/pilot` の例の試験が緑
+  - _Boundary: pilot_
+  - _Depends: 4.1_
+  - _Dispatch: mechanical — 例の道の書き換え_
+  - _Requirements: 1.1, 8.1, 11.5_
+
+- [ ] 4.5 `areka-emo-text` の試験と例を書き換え、締める
+  - 統合の試験と例（1.1 の画素の試験を含む）を試験の側の束縛へ書き換える
+  - 締めの共通の確かめが緑（今の下線・字の位置・実 GPU の読み戻しの試験を含む）
+  - _Depends: 4.2_
+  - _Dispatch: standard — 試験の側の束縛と画素の試験の書き換え_
+  - _Requirements: 5.5, 8.3, 8.5, 11.5_
+
+- [ ] 5. L4: 本体と残りの crate
+- [ ] 5.1 (P) `areka-runtime` を書き換える
+  - カーソルは `CursorHandle::from_raw` で作り、公開の口に束縛の型を出さない
+  - 自分のファイルに `windows::` の道が 0（組み立てと緑は 5.5）
+  - _Boundary: areka-runtime_
+  - _Dispatch: standard — 境界の型への書き換え_
+  - _Requirements: 3.1, 3.2, 4.8, 5.1, 5.2, 6.2, 11.5_
+
+- [ ] 5.2 (P) `areka-input` を書き換える
+  - 公開の口に COM を出さない今の 0 を保ち、値か自前の型で渡す
+  - 自分のファイルに `windows::` の道が 0（上の crate が組めるまで型の確かめはできないので、組み立てと緑は 5.5）
+  - _Boundary: areka-input_
+  - _Dispatch: mechanical — 道と値の型の書き換え_
+  - _Requirements: 3.1, 3.2, 4.9, 11.5_
+
+- [ ] 5.3 (P) `areka-session` を書き換える
+  - 取っ手を作り直す本番の所を申し送りの 1 か所に保ち、`windows_core::Result`／`Error` を綴りだけ替えて使う
+  - 自分のファイルに `windows::` の道が 0（組み立てと緑は 5.5）
+  - _Boundary: areka-session_
+  - _Dispatch: standard — 取っ手の 1 か所と公開の口の書き換え_
+  - _Requirements: 3.1, 3.2, 4.9, 6.2, 6.3, 11.5_
+
+- [ ] 5.4 (P) 本体 `crates/areka` を書き換える
+  - 本番・試験・例を、lib の束縛と試験の側の束縛で書き換える
+  - 自分のファイルに `windows::` の道が 0（組み立てと緑は 5.5）
+  - _Boundary: areka_
+  - _Dispatch: standard — 本体の書き換え_
+  - _Requirements: 3.1, 3.2, 5.1, 5.2, 11.5_
+
+- [ ] 5.5 本体と残りを依存の順に組み立てて締める
+  - `areka-runtime` → `areka-input` → `areka-session` → `areka` の順に締めの共通の確かめを回し、誤りを直す。本体の確保の檻も緑
+  - 4 crate の組み立てと試験が緑で、各指示書の使っていない名前の警告が 0
+  - _Depends: 5.1, 5.2, 5.3, 5.4_
+  - _Dispatch: standard — 鎖の依存を順に束ねる_
+  - _Requirements: 2.10, 4.11, 5.4, 8.2, 8.4, 8.5, 8.6_
+
+- [ ] 6. L5: 撤去・数え・文書
+- [ ] 6.1 `windows` 0.62 を撤去する
+  - workspace の依存の `windows` 0.62 の表だけを消し、どの crate の `Cargo.toml` にも `windows` が残っていないことを確かめる。`Cargo.lock` に `windows` 0.62 が無く、`windows-core` 0.62 は `iana-time-zone` が引く分だけ
+  - `cargo tree -p areka -e normal -i windows --offline` と `areka-shiori-host` の同じ問いが空で、ワークスペースが組める
+  - `git diff main --stat -- crates/areka-parsers crates/areka-seriko` が空（ウェーブの約束どおり触っていない）
+  - _Dispatch: mechanical — manifest の行を消す_
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 10.1, 10.2, 10.4, 10.5_
+
+- [ ] 6.2 (P) 着地の数えを取り、記録に残す
+  - 数えのスクリプト（python・標準ライブラリ）の全文と結果を `research.md` の節「着地の数え」に書く: 完了の条件 A・B・C、使っていない名前の警告（組み立ての形ごと）、公開の口の一覧と見張りの 0 件、`Send`／`Sync` の 11 と足した型、取っ手の作り直しと `.cast()`、0.62 から変わった所の一覧（各タスクの記録を集める）
+  - aarch64 の的で `cargo check -p areka -p areka-shiori-host` を回し、通ったことを書く
+  - 節に全項目が手順と結果つきで並ぶ
+  - _Boundary: research.md_
+  - _Dispatch: standard — 数えのスクリプトを作り結果を集める_
+  - _Requirements: 1.8, 2.10, 4.10, 5.4, 6.4, 7.4, 8.9, 9.4_
+
+- [ ] 6.3 (P) 技術の文書と先進坑の記録を直す
+  - `tech.md` の Windows の API の依存・束縛の作り方・境界の受け渡しの形・公開の口の見張り・`windows_core::Result` の記述と、`structure.md` の crate の一覧と COM の持ち方を直す
+  - 先進坑の記録の隣に公開版で変わった所の別のファイルを書き、README から 1 行で指す。「判定」の欄は埋めない
+  - 2 つの steering と 2 つの記録のファイルが直っている
+  - _Boundary: steering, pilot-windows-rs-next の記録_
+  - _Dispatch: mechanical — 設計が中身を決めた文書の書き換え_
+  - _Requirements: 9.2, 9.3, 10.3_
+
+- [ ] 7. 確かめ
+- [ ] 7.1 全体テストを排他テストの机で 1 回回す
+  - `tools/test-all.ps1 -Format -License` を机で回し、`THIRD-PARTY-NOTICES.md` が作り直される。走りの間は 7.2 の準備とレビューを並べる
+  - 全段（食い違い・公開の口・i686・pilot の例・wintf の例・dola の非 Windows・crates.io の公開前）が緑
+  - _Dispatch: mechanical — 決まった全体の走り_
+  - _Requirements: 2.8, 3.3, 8.1, 8.2, 8.7, 9.1, 11.6_
+
+- [ ] 7.2 後の画素を取り、前と比べる
+  - 排他テストの机で書き出しを `target\wrm-pixels\after` へ 1 回回し、比べの試験で 4 場面の違う画素が 0
+  - 終わったら `target\wrm-lane-*` と `targetindings-api-guard-*` を消す（`targetindings-api-guard\` は残す）
+  - _Depends: 1.1, 4.5_
+  - _Dispatch: mechanical — 決まった試験を回す_
+  - _Requirements: 8.3, 11.5, 11.6_
