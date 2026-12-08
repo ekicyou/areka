@@ -176,7 +176,7 @@ graph TB
 ```
 
 - 層 0 の初め（L0a）に、書き換えを始める前のコードで画素の書き出し（前）を 1 回取る。L0b で workspace の依存を 0.101 に替えた後は、移していない crate は組めない（`main` ではないので混ざってよい・要件 1.5 は `main` の話）。
-- 各層の確かめは `-p <crate>` に絞り、`cargo test -p <crate> --no-run`（組み立て）まで回す。`as_interface` の IID の誤りは `cargo check` では出ないため（`research.md` 10.4）。組み立てが通ったら `cargo test -p <crate>` を回す。i686 を組む crate（SHIORI の側）は `--target i686-pc-windows-msvc` でも組む。
+- 各層の確かめは `-p <crate>` に絞り、`cargo test -p <crate> --no-run`（組み立て）まで回す。lib の的を持つ crate はタスクの締めで公開の口の見張りを `-Package <crate>` で回す。`as_interface` の IID の誤りは `cargo check` では出ないため（`research.md` 10.4）。組み立てが通ったら `cargo test -p <crate>` を回す。i686 を組む crate（SHIORI の側）は `--target i686-pc-windows-msvc` でも組む。
 - `wintf` の module の並行の書き換え（L2m）は、各実装係が `cargo check -p wintf` の誤りのうち自分のファイルに出たものだけを 0 にする。`wintf` の締め（L2i）が組み立て・試験・指示書の絞りを緑にする。
 - 本体と残り（L4）は依存が鎖なので、編集は並行・確かめは `areka-runtime` → `areka-input` → `areka-session` → `areka` の順。
 - 全体テストと画素の比べ（後）は排他テストの机で 1 回ずつ。その走りの間に次の作業とレビューを並べる。
@@ -358,7 +358,7 @@ impl D2D1Device {
 - **値の型**（`#[repr(C)]`・`Copy`・欄は Win32 の構造体と同じ名と並び）:
   - `RectI`（`RECT`・`i32` の `left/top/right/bottom`）・`PointI`（`POINT`）・`ColorF`（`D2D1_COLOR_F`・`f32` の `r/g/b/a`）を `ecs/types.rs` に、`RectF`（`D2D_RECT_F`）を `numerics/aabb.rs` に置く。`SIZE` は既存の `SizeI`、`D2D_SIZE_F` は既存の `Size`。
   - `Aabb` の中身を `RectF` にする（`Aabb(pub RectF)`・欄の名が同じなので `.0.left` の使い方は変わらない）。`wintf::numerics` の `pub use D2D_RECT_F` を消す。
-  - 束縛の構造体との変換は、使う crate の中で書く（その crate の束縛の型への `From` は、相手が非公開の型なので公開の口に出ない）。`wintf` の公開の `From<D2D_RECT_F>` ほか 10 項は消す（未決の問い 3）。
+  - 束縛の構造体との変換は、使う crate の中の非公開の関数（例: `fn to_rect(r: RectI) -> bindings::RECT`）で書く。束縛の型を含む `From` の impl は書かない（`impl From<bindings::RECT> for RectI` の向きは、公開の型の trait の impl として公開の口の見張りが漏れに数える）。`wintf` の公開の `From<D2D_RECT_F>` ほか 10 項は消す（未決の問い 3）。
   - `LRESULT`・`LPARAM`・`WPARAM` は 0.101 の束縛で整数の別名（`isize`／`usize`）になるので、公開の口では整数の値で渡す。
 - **列挙と旗**: crate の中は束縛の整数の別名と定数のまま使う（要件 7.3）。公開の口では整数の値で渡し、公開の署名には `i32`／`u32` を書く（束縛の別名の名を書かない）。ただし `wintf` の窓の 3 種は自前の型（`crates/wintf/src/win_style.rs`）:
   - `WindowStyleFlags(pub u32)`・`WindowExStyleFlags(pub u32)`・`SetWindowPosFlags(pub u32)`。`#[repr(transparent)]`・`Copy`・`Eq`・`Hash`・`Default`・`BitOr`・`BitOrAssign`・`BitAnd`・`contains`。3 つは互いに別の型で、窓の型と位置の旗の取り違えをコンパイルで止める。
@@ -409,7 +409,7 @@ impl D2D1Device {
 - 時間: 12 crate の冷えた JSON の出力で 224 秒（`research.md` 10.6）。置き場を使い回すので 2 回目からは差分だけ。
 
 ##### Batch / Job Contract
-- **起動**: 全体テストの段 `bindings api guard`（`pwsh -NoProfile -File tools/bindings-api-guard.ps1`）。
+- **起動**: 全体テストの段 `bindings api guard`（`pwsh -NoProfile -File tools/bindings-api-guard.ps1`）。crate を絞るときは `-Package <名>`（複数可）。各 crate の書き換えのタスクの締め（L2i・L3・L4 の各 crate）で自分の crate を回し、公開の署名の漏れを最後の全体テストを待たずに拾う（較正は絞っても毎回回す）。
 - **入力**: 指示書・`cargo metadata`・JSON。**出力**: 端末の ASCII の行と終了コード。
 - **冪等**: 読むだけ。JSON の置き場は `target\` の下。
 
