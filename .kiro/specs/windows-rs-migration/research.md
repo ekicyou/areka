@@ -204,3 +204,76 @@ x64 だけの数え（i686 の helper の組み立ては見ていない）。wor
 - **R-7** `unnameable_types` の i686 の helper の組み立てでの当たり（x64 だけ数えた）。
 - **R-8** aarch64 の組み立て（要件 8.1）を全体テストのどの段で確かめるか。今の `test-all.ps1` は x64 の機械では aarch64 を組まない。
 - **R-9** `crates-io.ps1` の `cargo package --locked --offline` が、`bindings.rs` を含む `wintf` の包みの大きさ（10 MB）に収まるか。
+
+## 10. 設計の段の調べ（2026-12-08）
+
+設計の生成の前に、R-2・R-3・R-6 を公開版 `windows-bindgen` 0.101.0（手元の置き場・オフライン）の写しで確かめ、要件 4.10 の一覧の材料を rustdoc の JSON で取った。写しはワークスペースの外（`target\wrm-probe\`・`gen` が道具、`use` が束縛を読む crate）に置き、リポジトリには入れていない。各回の組み立ては 1 分以内。
+
+### 10.1 写しの中身
+
+- 道具（`gen`）: `windows_bindgen::bindgen(["--etc", "a.txt"])` と `b.txt` の 2 行。指示書 `a.txt` は `--dead-code`・`--implement`（3 つ）・`--filter`（`D2D1CreateFactory`・`DWriteCreateFactory`・`CoInitializeEx`・`CreateDispatcherQueueController`・`IsWindow`・`SendMessageW`・`OpenThread`・`WaitForSingleObject`・`Windows.UI.Composition.Compositor::CreateInstance`・`ICompositor::{CreateSpriteVisual, CreateContainerVisual}`・`IVisual::{Offset, Size}`・`ISpriteVisual::Brush`・`IContainerVisual::Children`・`IVisualCollection::InsertAtTop`・`SpriteVisual`・`ContainerVisual`・`ICompositorInterop::CreateGraphicsDevice`・`ICompositorDesktopInterop::CreateDesktopWindowTarget`・`ID2D1RenderTarget::{BeginDraw, EndDraw}`・定数）。`b.txt` は `IDWriteTextLayout::{}`・`IDWriteTextFormat::{}` の別の束縛（crate をまたぐ読み替えの代わり）。`a.txt` の束縛は 2,921 行。
+- 使う側（`use`）: `windows-core`・`windows-numerics` の `=0.101.0` だけに依存。`#[expect(non_snake_case, non_camel_case_types, non_upper_case_globals, …, dead_code)] mod bind_a;`。
+
+### 10.2 R-2 の結果（minimal で組めるか）
+
+| 書き換え | 結果 |
+|---|---|
+| 工場の自由関数 `D2D1CreateFactory`・`DWriteCreateFactory` | 組める。生の `link!`（`riid: *const IID`・出のポインタ・`HRESULT`）。`let mut f: Option<ID2D1Factory1> = None; D2D1CreateFactory(…, &ID2D1Factory1::IID, null(), &mut f as *mut _ as *mut _).ok()?` |
+| `CoInitializeEx` | 組める。`CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED as u32).ok()?`（第 1 引数は `LPVOID`・第 2 は `DWORD`） |
+| `CreateDispatcherQueueController` | 組める。`(options: DispatcherQueueOptions, *mut *mut c_void) -> HRESULT`。出は `Option<I>` を `as *mut _ as *mut _` で渡す |
+| `Option<HWND>` を取る自由関数 | `HWND` は `*mut HWND__` の別名。`IsWindow(hwnd)` は `BOOL` を返す（`.as_bool()`） |
+| `Compositor::new()` | `Compositor::CreateInstance` を指示書に書くと `pub(crate) fn new()` が出る |
+| WinRT のクラスの自分のメソッド | クラスは既定のインターフェースへ `Deref` する。`SpriteVisual` → `ISpriteVisual::SetBrush`、`ContainerVisual` → `IContainerVisual::Children`、`Compositor` → `ICompositor::CreateSpriteVisual` は組める |
+| WinRT の基のクラスのメソッド（`SpriteVisual` の `SetOffset`・`SetSize` は `IVisual` 側） | **クラスからは呼べない**（`E0599: no method named SetOffset found for &SpriteVisual`）。`sprite.cast::<IVisual>()?`（QueryInterface）で取ったインターフェースからは組める。`Visual::from(&sprite)` は無い（`E0308`）。上流の文書の「Minimal bindings require casting to the interface that owns an inherited method」どおり |
+| 引数が基のクラスの WinRT のメソッド（`InsertAtTop(P0: Param<Visual>)`） | `&SpriteVisual` をそのまま渡せる（`required_hierarchy!`） |
+| 相互運用の口 `CreateGraphicsDevice`・`CreateDesktopWindowTarget` | COM のメソッドとして組める（`unsafe fn`・`Result<I…>` を返す）。`CreateDesktopWindowTarget(hwnd: HWND, istopmost: bool)` |
+| `--implement` の名 | 点つきの修飾名は **`Windows.Win32.IDWriteTextRenderer1`**（同梱のメタデータは Win32 を `Windows.Win32` 1 つの名前空間に持つ）。`Windows.Win32.Graphics.DirectWrite.IDWriteTextRenderer1` と書くと**誤りにならず黙って `_Impl` を出さない**（vtable の欄が `usize` になる）。正しい名で `IDWritePixelSnapping_Impl`・`IDWriteTextRenderer_Impl`・`IDWriteTextRenderer1_Impl` が出た |
+| `--filter` の名の誤り | メタデータに無い名（例: 0.62 の旗の包み型 `WINDOW_STYLE`）は `type or namespace not found` で生成が止まる |
+| 生成物の整形 | 道具が `rustfmt` を呼ぶ（改行は既定で LF） |
+
+- 結論: 自由関数・WinRT・相互運用の口はすべて minimal で組める。`--full` の例外は要らない。WinRT の基のクラスのメソッドは、基のインターフェース（`IVisual` ほか）を `.cast()` で取って呼ぶか、作ったときに基のインターフェースも持つ形になる（どちらも crate の中の話で、要件 4.6 の受け渡しには当たらない）。
+
+### 10.3 R-3 の結果（定数の値）
+
+| 0.62 の名（型・値） | 0.101 の束縛（型・値） |
+|---|---|
+| `THREAD_SYNCHRONIZE`（`THREAD_ACCESS_RIGHTS(1048576u32)`） | `SYNCHRONIZE: i32 = 1048576` |
+| `PROCESS_SYNCHRONIZE`（`PROCESS_ACCESS_RIGHTS(1048576u32)`） | `SYNCHRONIZE: i32 = 1048576` |
+| `WINHTTP_INTERNET_SCHEME_HTTP`（`WINHTTP_INTERNET_SCHEME(1i32)`） | `INTERNET_SCHEME_HTTP: i32 = 1` |
+| `WINHTTP_INTERNET_SCHEME_HTTPS`（`WINHTTP_INTERNET_SCHEME(2i32)`） | `INTERNET_SCHEME_HTTPS: i32 = 2` |
+
+- 値は同じ。型は変わる（`SYNCHRONIZE`・`THREAD_QUERY_LIMITED_INFORMATION` は `i32`、`OpenThread` の権限の引数は `DWORD`＝`u32`）ので、使う所で `as u32` が要る。`WS_POPUP` は `u32`、`SWP_NOMOVE` は `i32` と、旗の定数の型も揃っていない。
+
+### 10.4 R-6 の結果（`as_interface` の IID の不一致）
+
+- 別の束縛の `IDWriteTextFormat` から `IDWriteTextLayout` へ `as_interface` すると、`cargo check` は通り、`cargo build` で止まる（`E0080: evaluation panicked: T must be a COM interface with the same IID`・単相化のとき）。並行の確かめを `cargo check` だけにすると見落とす。`cargo build`／`cargo test --no-run` を含める必要がある。
+
+### 10.5 `unnameable_types` と生成した束縛（要件 3.3）
+
+- crate の根に `#![deny(unnameable_types)]` を置くと、**生成した束縛そのものが 63 か所で誤りになる**（使う側の公開の関数に束縛の型が無くても）。当たるのは vtable の構造体（`ID2D1Factory1_Vtbl` ほか・Win32 だけの `b.txt` の束縛でも 2）・WinRT のクラス（`Compositor`・`SpriteVisual`・`Visual` ほか）・普通の構造体（`DWRITE_GLYPH_RUN`・`HWND__` ほか）。公開の trait（`windows_core::Interface` ほか）の impl の関連型から届くため。
+- 束縛の module に `#[allow(unnameable_types)]` を付けると組めるが、公開の関数が束縛の型を返しても**何も出ない**（誤りは型の定義の所で出るので、module の allow で消える）。
+- allow を付けずに数を比べても、`define_interface!`（`windows_core` のマクロ）で作る COM のインターフェース（`IDWriteTextFormat` ほか）を公開の関数が返したとき、**当たりは増えない**（61 → 61）。外のマクロが作った型には lint が出ない。普通の構造体（`DispatcherQueueOptions`）を返したときだけ 1 増えた。
+- つまり `unnameable_types` の deny では、束縛の COM のインターフェースが公開の口に出ることを止められない。要件 3.3 が前提にした確かめ（手書きの型）は、生成した束縛には当てはまらない。
+
+### 10.6 公開の口の束縛の型（要件 4.10 の材料・rustdoc の JSON）
+
+- 方法: `cargo +nightly rustdoc -p <crate> --lib -- -Z unstable-options --output-format json`（`CARGO_TARGET_DIR=target\design-probe-rustdoc`・12 crate で 224 秒）を、crate の根から公開で届く項（関数・メソッド・欄・定数・型の別名・`pub use`・公開の型の trait の impl）を歩いて、`windows` の型を拾った。10.5 のとおりコンパイルの誤りでは COM の漏れが出ないので、要件 4.10 の「コンパイルの誤りから機械で取る」の代わりにこの形で取った。
+- 数（項と型の組・COM の中の WinRT・型の数）:
+
+| crate | COM | 取っ手 | 構造体 | 旗・列挙 | 共通の crate |
+|---|---|---|---|---|---|
+| `wintf` | 85（WinRT を含む・35 型） | 43（`HWND` 33・`HCURSOR` 6・`HMONITOR` 2・`HMODULE` 1・`HANDLE` 1） | 46（`RECT` 11・`D2D1_COLOR_F` 9・`D2D_RECT_F` 8 ほか 14 型） | 40（24 型） | 98 |
+| `areka-emo-text` | 6（3 型） | 0 | 0 | 9（7 型・`DWRITE_FONT_WEIGHT` ほか） | 0 |
+| `areka-emo-present` | 2（`ID2D1DeviceContext`・`ID2D1Image`） | 0 | 0 | 0 | 1 |
+| `areka-runtime` | 0 | 1（`ShellCursorAssets::cursor_for` が `HCURSOR` を返す） | 0 | 0 | 1 |
+| `areka-placement` | 0 | 0 | 1（`wintf` の trait `MonitorBounds` の impl が `RECT` を返す） | 0 | 1 |
+| `areka-emo-atlas`・`areka-session` | 0 | 0 | 0 | 0 | 1・6 |
+| `areka-shiori-host-ipc`・`wintf-winmsg-executor`・`areka-input`・`areka-update`・`dola` | 0 | 0 | 0 | 0 | 0 |
+
+- 振り分けの規則に収まらない形: `wintf` の公開の拡張の trait 12（`D2D1DeviceContextExt`・`DWriteFactoryExt`・`WICImagingFactoryExt`・`CompositorInteropExt` ほか）が `windows` の COM の型そのものに impl されている。`wintf` の型と `RECT`・`POINT`・`SIZE`・`D2D_RECT_F`・`D2D_SIZE_F` の `From` の impl、`wintf::numerics::D2D_RECT_F` の `pub use`。`HWND` でない取っ手（`HCURSOR`・`HMONITOR`・`HMODULE`・`HANDLE`）は要件 4.10 の規則（窓の取っ手は取っ手の包み型）の外。`areka-runtime`（`HCURSOR`）と `areka-placement`（`RECT`）は要件 4.10 の crate の並びに無い。
+- 1 つずつの一覧（全項）は rustdoc の JSON と走査のスクリプトから再現できる（`target\design-probe-rustdoc\doc\*.json`・スクリプトは標準ライブラリだけの python）。
+
+### 10.7 設計を止めた理由
+
+- 10.5 は設計の選び方で埋まらない、要件どうしの食い違いである。要件 3.3 は「束縛を持つ crate で `unnameable_types` を deny にし、非公開の module の型が公開の署名から届いたらコンパイルを失敗させる」と仕組みと結果の両方を決めているが、要件 2.3〜2.5（minimal・`--dead-code` の生成物を手を入れずにコミットする）の下では、deny は生成物そのものを赤にし、生成物を allow で外すと COM の漏れも外れる。COM のインターフェースはそもそも lint の外にある。要件 4.10 の一覧の取り方（コンパイルの誤りから）も同じ前提に立つ。
+- 要件の討議で 3.3（と 4.10 の取り方）を決め直してから設計へ戻る。決め直しの案は STATUS の報告に挙げた。
