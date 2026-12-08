@@ -203,3 +203,24 @@ fn wait_over_the_cap_stops_at_the_cap() {
     assert_eq!(wait, Some(ms(600_001)), "{}", warns[0]);
     assert_eq!(top(&p.unwrap(), 0), Some(100));
 }
+
+/// 面 0: runonce 3 コマ（面 100・101・102）の待ちが範囲（100-300）。
+const RANGED: &str = "surface0\n{\nanimation0.interval,runonce\n\
+    animation0.pattern0,overlay,100,100-300,0,0\n\
+    animation0.pattern1,overlay,101,100-300,0,0\n\
+    animation0.pattern2,overlay,102,100-300,0,0\n}\n\
+    surface100\n{\n}\nsurface101\n{\n}\nsurface102\n{\n}\n";
+
+/// 範囲つきの runonce の T は、常に 0 の待ちの乱数で始めたその再生が選んだ待ちの合計で、
+/// 書き出しはその T で最後のコマに着く（最小の合計で数えると最後のコマの手前で止まる）。
+#[test]
+fn ranged_runonce_settles_at_the_waits_it_picked() {
+    let t = crate::test_support::table_of(RANGED);
+    let anim = &t.animations(0)[0];
+    let mut zero: crate::LoopRng = Box::new(|_| 0);
+    let picked =
+        crate::pace::Pace::start(anim, dola::TimePoint::ZERO, &mut zero).lap_total(&anim.frames, 0);
+    assert_ne!(picked, ms(300), "選びが最小のままでは試験にならない");
+    assert_eq!(settle_time(&t, 0), picked);
+    assert_eq!(top(&settle(&t, 0), 0), Some(102));
+}

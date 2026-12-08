@@ -12,13 +12,15 @@ use areka_emo_compose::{BindSet, PatternState};
 use areka_sakura::{ActorKey, CueCommand, TalkCue};
 use dola::{TimePoint, TimeSpan};
 
+use crate::LoopRng;
 use crate::actor::{SerikoMsg, handle_message};
 use crate::bind::{BindResolver, DefaultBinds};
 use crate::looper::{LoopRuntime, SerikoLoopConfig};
 use crate::output::{DisplayCommand, SurfaceOutput};
+use crate::pace::Pace;
 use crate::resolve::SurfaceResolver;
 use crate::state::{ScopeStates, Slot};
-use crate::table::{AnimationTable, LoopTrigger, total_wait};
+use crate::table::{AnimationTable, LoopTrigger};
 
 /// 本番の刻みと同じ間隔（`areka-ghost` の ticker と同じ）。
 pub(crate) const SETTLE_TICK: TimeSpan = TimeSpan::from_millis(16);
@@ -26,15 +28,21 @@ pub(crate) const SETTLE_TICK: TimeSpan = TimeSpan::from_millis(16);
 /// 進める刻みの数の上限（16ms × 37,500 ＝ 10 分）。作者の書いた長すぎる待ちで書き出しが止まらないように。
 pub(crate) const SETTLE_MAX_TICKS: u64 = 37_500;
 
-/// その面の `runonce` の待ちの合計の最大（無ければ 0・部品の `runonce` は数えない）。
+/// その面の `runonce` の待ちの合計の最大（無ければ 0・部品の `runonce` は数えない）。範囲を持つ待ちは
+/// 書き出しの再生と同じ、常に 0 の待ちの乱数で始めた選びの値で数える。
 pub fn settle_time(table: &AnimationTable, surface_id: u32) -> TimeSpan {
+    let mut wait_rng = zero_rng();
     table
         .animations(surface_id)
         .iter()
         .filter(|a| a.trigger == LoopTrigger::Runonce)
-        .map(|a| total_wait(&a.frames))
+        .map(|a| Pace::start(a, TimePoint::ZERO, &mut wait_rng).lap_total(&a.frames, 0))
         .max()
         .unwrap_or(TimeSpan::ZERO)
+}
+
+fn zero_rng() -> LoopRng {
+    Box::new(|_| 0)
 }
 
 /// 指令を捨てる出力（書き出しは最後の状態だけを読む）。
@@ -73,7 +81,7 @@ pub fn settle_surface(
         balloon_tables: BTreeMap::new(),
         rng: Box::new(|_| 1),
         pick_rng: crate::seeded_rng(0),
-        wait_rng: crate::seeded_rng(0),
+        wait_rng: zero_rng(),
         text_routing: crate::TextRouting::default(),
         naming_defaults: Default::default(),
     });
