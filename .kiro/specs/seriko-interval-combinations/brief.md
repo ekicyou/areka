@@ -121,12 +121,11 @@
 - 後から見えた部品の 3 語の起点は `origin.rs`（区間の頭）と `parts_walk.rs` の `edge_origin` が求める。② の辺は着せ替えが有効になった時刻（`LoopRuntime.binds_on`）を区間の頭の下限に取る。組み合わせの語で新しい辺の種類を足すなら、辺ごとの述語と起点の求め方も決める必要がある。
 - 参照: `.kiro/specs/completed/seriko-trigger-lottery-gaps/design.md` の D1〜D5・「部品と口」。
 
-## 2026-12-04 棚卸㊽の再測定（main 4e3bc523）
-- **前提の変化**: `animated-image-import`（`table.rs` の中身を `table_calls.rs`・`table_import.rs` へ出した）・`element-clipping-option`・`seriko-trigger-lottery-gaps`（上の申し送り）が着地し、同じウェーブに置けなかった相手は seriko の列の `seriko-script-triggers` だけになった。位置は `normalize_interval` が `shell/decode.rs` 543 行目、`is_bind_interval` が `plan.rs` 827 行目、`is_always_interval` が `nesting.rs` 66 行目。着せ替えの番人（`BindRandom`）は `looper.rs` 422・696 行目と `parts.rs` 214 行目。
-- **触るファイル**: 合成の `plan.rs`（883）・`nesting.rs`（489）・`nesting_step.rs`（81・辺の決まり）・`plan_always.rs`（173）・`plan_extent.rs`（268）・`bind_steps.rs`（209）と兄弟のテスト、seriko の `table.rs`（593）・`parts.rs`（947）・`looper.rs`（983）・`parts_walk.rs`（314）・`origin.rs`（254）と兄弟のテスト。数値つきの組み合わせを採るなら `shell/decode.rs`（800）。台帳 `assets.toml` の `always:1` の行・`doc/COMPAT_ARCHITECTURE.md` §8。**`looper.rs` 983 行・`parts.rs` 947 行は上限の近く**＝足すなら最初のタスクで外へ出す。依存の追加・emo-text の新しいファイルは無い。seriko の `state.rs`・`actor.rs` には触らない見込み（`seriko-stage-face-first-cue` とは重ならない）。
-- **規模**: 6〜9（棚卸㊻の 5〜8 に `looper.rs` の切り出しの 1 を足した。議題 1 で `always` を含まない組み合わせまで入れるなら +1〜2）。
-- **先に要るもの**: 働きの依存は無い（先頭）。`seriko-script-triggers` とは seriko の列で直列（どちらが先でもよい）。合成の 4 ファイルは v0.2.0 の改造（合成と描画の道）の中＝v0.2.0 の間は挟まない。新しい組み合わせで「再生していないあいだ pattern0 を描くか」を SSP で測って決めることと、実機の確かめが残る。
-- **優先度の区分**: A のまま。
-- **要件定義のモデル**: Opus のまま。
-- **分割の案**: なし。
-- **見つけた穴・古くなった記述**: 台帳 `assets.toml` 6093 行目（`always:1` の備考）の末尾「組み合わせは areka-P0-seriko-trigger-intervals が引き受ける（担当欄）。」は今も付け替えの前のまま。`endtalk`・`starttalk`・`yen-e` の行の備考（7080〜7081・7716〜7717・7954〜7955 行目）の「駆動する 3 つの語」「2 語だけ」も残る。
+## 2026-12-08 棚卸52の再測定（main 899249f7）
+- **前提の変化**: `idle-alloc-churn` が seriko を組み替えた。一番上の再生の進め方 `advance_top_plays` は新しい `crates/areka-seriko/src/looper_play.rs`（181 行・99 行目）へ出て、`looper.rs` は 908 行に減った。着せ替えの番人（`BindRandom`）は `looper.rs` 609 行目・`looper_play.rs` 144〜154 行目・`parts.rs` 214 行目。`normalize_interval` は `shell/decode.rs` 543 行目、`is_bind_interval` は `plan.rs` 835 行目、`is_always_interval` は `nesting.rs` 66 行目。v0.2.0 の残り 2 本は合成（emo-compose）と seriko に触らないので、前の「v0.2.0 の間は挟まない」は外れた。
+- **触るファイル**: 合成の `plan.rs`（891）・`nesting.rs`（489）・`nesting_step.rs`（81）・`plan_always.rs`（173）・`plan_extent.rs`（268）・`bind_steps.rs`（209）と兄弟のテスト、seriko の `table.rs`（611）・`parts.rs`（974）・`looper.rs`（908）・`looper_play.rs`（181）・`parts_walk.rs`（318）・`origin.rs`（254）と兄弟のテスト。数値つきの組み合わせを採るなら `shell/decode.rs`（800）。台帳 `assets.toml` の `always:1` の行・`doc/COMPAT_ARCHITECTURE.md` §8。**`parts.rs` 974 行は上限の近く**＝足すなら最初のタスクで外へ出す。どれも `windows` クレートを使わず、`idle-talk-growth` の直しの候補とも重ならない。依存の追加は無い。
+- **規模**: 6〜9 のまま（議題 1 で `always` を含まない組み合わせまで入れるなら +1〜2）。
+- **先に要るもの**: 働きの依存は無い（先頭）。同じウェーブに置けない相手: seriko の列の `seriko-script-triggers`、`seriko-legacy-pattern-format`（`looper.rs`・数値つきの組み合わせを採るなら `shell/decode.rs`）、`shell/decode.rs` を触る `config-parse-diagnostics`（数値つきの組み合わせを採るときだけ）。「再生していないあいだ pattern0 を描くか」を SSP で測って決めることと、実機の確かめが残る。静かな机は要らない。
+- **優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま（組める語の決めは今の `Interval` と `+` の読みの延長で、骨組みの分かれ道ではない）。**分割の案**: なし。
+- **見つけた穴・古くなった記述**: 台帳 `assets.toml` 6092 行目（`always:1` の備考）の末尾「組み合わせは areka-P0-seriko-trigger-intervals が引き受ける（担当欄）。」は今も付け替えの前のまま。`endtalk`・`starttalk`・`yen-e` の行の備考（7080・7716・7954 行目）の「駆動する 3 つの語」「2 語だけ」も残る。
+- **v0.2.0 の間の割り込み**: 可（触るファイルは `windows` を使わず、`Cargo.toml` に触れず、`idle-talk-growth` の候補とも重ならない）。
