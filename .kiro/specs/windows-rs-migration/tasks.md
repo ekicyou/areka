@@ -33,7 +33,7 @@
   - _Dispatch: standard — 全 crate の走査から名前の表を作る_
   - _Requirements: 1.6, 2.2, 2.4, 2.5, 2.6, 2.7_
 
-- [ ] 1.4 (P) 生成物を元の見張りから外し、束縛の公開の宣言の見張りを足す
+- [x] 1.4 (P) 生成物を元の見張りから外し、束縛の公開の宣言の見張りを足す
   - 走査器に、指示書の出力先の行から生成物の道の集合を返す仕組みと、その数の逐語の定数を足す。数が合い、載る道がすべて在ることを確かめる試験を足す
   - 1 ファイル 1,000 行の見張りと同期の送信の見張りは、一覧に載る道だけを外す
   - 公開の `mod bindings` と束縛の道を含む公開の `pub use` を数え、0 件でなければ赤にする見張りを足す
@@ -328,3 +328,4 @@
 - 1.3: `wintf.txt` の `DisplayInformation` は `::AdvancedColorInfoChanged` に絞った（絞らないと `IDisplayInformation3::DiagonalSizeInInches` が設計の外の `windows-reference` を引く）。0.101 では事件の名 1 つで add_／remove_ の両方が出て、戻りは `windows_core::EventRevoker`（`display_info.rs` は token の代わりに revoker を持つ形へ・0.62 から変わった所）。`AdvancedColorInfoChanged` は `IDisplayInformation5` にあり、クラスの Deref は `IDisplayInformation` までなので cast が要る
 - 1.3: `windows-future`・`windows-collections` 0.101 を workspace と `wintf`・`areka-emo-text` に、`windows-numerics` を `pilot` の `[dependencies]` に足した。締めの絞りで束縛が名指さなくなったら、6.1 で使わない `windows-*` の依存も消す（後のタスクは `Cargo.toml` を直せないため 6.1 が見回る）
 - 1.3: 0.101 のメタデータに無く指示書から外した名（各 crate のタスク向け）: 0.62 の旗の newtype（`WINDOW_STYLE`・`WINDOW_EX_STYLE`・`SET_WINDOW_POS_FLAGS`・`WINDOW_LONG_PTR_INDEX`・`GET_WINDOW_CMD`・`SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS`・`MOUSE_EVENT_FLAGS`・`KEYBD_EVENT_FLAGS`・`VIRTUAL_KEY`・`DUPLICATE_HANDLE_OPTIONS`・`GENERIC_ACCESS_RIGHTS`・`WIN32_ERROR`・`MENU_ITEM_FLAGS`・`MESSAGEBOX_RESULT`・`MESSAGEBOX_STYLE`・`MULTI_BYTE_TO_WIDE_CHAR_FLAGS`・`HANDLE_FLAGS`・`THREAD_ERROR_MODE`・`GLOBAL_ALLOC_FLAGS`・`SEND_MESSAGE_TIMEOUT_FLAGS`・`WINHTTP_OPEN_REQUEST_FLAGS`）は整数の別名と定数へ。無い定数 `THREAD_SYNCHRONIZE`（wintf・areka-shiori-client.dev）・`PROCESS_SYNCHRONIZE`（areka-shiori-client・pilot.dev）・`WINHTTP_INTERNET_SCHEME_HTTP(S)`（areka-update）は crate の中で同じ値で持つ。`INPUT_0` は 0.62 だけの共用体の名。名の走査は正規表現なので、マクロの中だけで使う名は漏れうる（各 crate のタスクで足す）
+- 1.4: 束縛の公開の宣言の見張りは凍った別のワークスペース `crates/pilot/examples/pilot-windows-rs-next/` を外す（そこには意図した公開の宣言が 3 つ在り、無くなれば赤にする試験つき）。`GENERATED_BINDINGS_COUNT` は `crates/` の下を指す `--out` の数（検体の指示書は `tools/` を指すので数えない）

@@ -26,8 +26,9 @@
 mod workspace_scan;
 
 use workspace_scan::{
-    FileLines, LINE_LIMIT, line_count, needs_left_anchor, over_limit, production_dependencies_on,
-    scan_tokens, skip_dir, strip_comments, walk_workspace_sources, workspace_root,
+    FileLines, GENERATED_BINDINGS_COUNT, LINE_LIMIT, generated_bindings_paths, line_count,
+    needs_left_anchor, over_limit, production_dependencies_on, scan_tokens, skip_dir,
+    strip_comments, walk_workspace_sources, workspace_root,
 };
 
 /// 走査語（逐語で置かないため 2 片に割る。上の module doc を参照）。
@@ -554,4 +555,24 @@ fn scan_tokens_anchors_only_tokens_that_start_with_an_identifier_char() {
         "対の陽性が当たらない＝上の 0 件は何も意味しない"
     );
     assert!(needs_left_anchor(ident_token));
+}
+
+/// 生成物の一覧は宣言した数と合い、載る道はすべて列挙に現れる（例外が黙って増えも空振りもしない）。
+#[test]
+fn generated_bindings_match_the_declared_count_and_all_exist() {
+    let generated = generated_bindings_paths();
+    assert_eq!(
+        generated.len(),
+        GENERATED_BINDINGS_COUNT,
+        "指示書の出力先の数が宣言と食い違う。指示書を足したら GENERATED_BINDINGS_COUNT も直すこと: {generated:?}"
+    );
+    let walked = walk_workspace_sources();
+    let missing: Vec<&String> = generated
+        .iter()
+        .filter(|p| !p.starts_with("crates/") || walked.binary_search(p).is_err())
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "指示書の出力先に生成物が無い（束縛を作り直していないか、道が化けている）: {missing:?}"
+    );
 }
