@@ -3,6 +3,7 @@
 //! 常時テストはここの [`FakeFetch`] だけで一周を回し、ネットワークに触れない。
 //! 作業場所は `sample_ghost_kit::WorkDir`（OS の一時フォルダは使わない）。
 
+use crate::bindings::{FreeLibrary, HMODULE, LOAD_LIBRARY_AS_IMAGE_RESOURCE, LoadLibraryExW};
 use crate::error::FetchError;
 use crate::fetch::Fetch;
 use sample_ghost_kit::WorkDir;
@@ -11,9 +12,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use windows::Win32::Foundation::{FreeLibrary, HMODULE};
-use windows::Win32::System::LibraryLoader::{LOAD_LIBRARY_AS_IMAGE_RESOURCE, LoadLibraryExW};
-use windows::core::HSTRING;
+use windows_core::{Error, HSTRING, PCWSTR};
 
 /// `ERROR_SHARING_VIOLATION`（`hold` で掴まれた物を退避・削除しようとした）。
 pub(crate) const SHARING_VIOLATION: i32 = 32;
@@ -134,7 +133,7 @@ pub(crate) struct Pinned(HMODULE);
 impl Drop for Pinned {
     fn drop(&mut self) {
         // SAFETY: `pin` が得た有効なモジュールを 1 度だけ解く。
-        unsafe { FreeLibrary(self.0) }.expect("写しを解ける");
+        unsafe { FreeLibrary(self.0) }.ok().expect("写しを解ける");
     }
 }
 
@@ -144,9 +143,20 @@ impl Drop for Pinned {
 /// ファイルに削除を拒む ACL を付けると `rename` まで拒まれるので使えない。
 pub(crate) fn pin(path: &Path) -> Pinned {
     // SAFETY: 資源としての読み込み（コードは走らない）。
-    let module =
-        unsafe { LoadLibraryExW(&HSTRING::from(path), None, LOAD_LIBRARY_AS_IMAGE_RESOURCE) }
-            .unwrap_or_else(|err| panic!("{} を写せるはず: {err}", path.display()));
+    let name = HSTRING::from(path);
+    let module = unsafe {
+        LoadLibraryExW(
+            PCWSTR(name.as_ptr()),
+            core::ptr::null_mut(),
+            LOAD_LIBRARY_AS_IMAGE_RESOURCE as u32,
+        )
+    };
+    assert!(
+        !module.is_null(),
+        "{} を写せるはず: {}",
+        path.display(),
+        Error::from_thread()
+    );
     Pinned(module)
 }
 

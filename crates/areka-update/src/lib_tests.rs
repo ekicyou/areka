@@ -135,7 +135,7 @@ fn every_fail_kind_has_a_fixture_and_is_recorded_once_with_matching_fields() {
 
 // ---- 字面の見張り ----
 
-/// 本番のソース（`*_tests.rs` と `testkit.rs` を除く）を (ファイル名, コード行) で返す。
+/// 本番のソース（`*_tests.rs`・`testkit.rs`・生成物の `bindings.rs` を除く）を (ファイル名, コード行) で返す。
 ///
 /// 一覧を手で綴らずに毎回数え直す。`//` で始まる行（doc コメントを含む）は落とす——
 /// 記録の仕組みや WinHTTP を説明する散文まで違反に数えると、見張りが説明を禁じてしまう。
@@ -146,7 +146,7 @@ fn production_sources() -> Vec<(String, String)> {
         .map(|child| child.expect("要素を読める").file_name())
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| name.ends_with(".rs") && !name.ends_with("_tests.rs"))
-        .filter(|name| name != "testkit.rs")
+        .filter(|name| name != "testkit.rs" && name != "bindings.rs")
         .map(|name| {
             let text = fs::read_to_string(dir.join(&name)).expect("ソースを読める");
             (name, code(&text))

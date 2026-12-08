@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use windows::Win32::Security::Cryptography::{BCRYPT_MD5_ALG_HANDLE, BCryptHash};
+use crate::bindings::{BCRYPT_MD5_ALG_HANDLE, BCryptHash};
 
 /// `BCryptHash(BCRYPT_MD5_ALG_HANDLE, None, bytes, &mut [u8; 16])` 1 呼出で、小文字 32 桁を返す。
 /// 前提: `bytes.len() <= u32::MAX`（呼び出し側が守る。ローカルの読みは `diff` が 4 GiB 超を
@@ -12,8 +12,18 @@ use windows::Win32::Security::Cryptography::{BCRYPT_MD5_ALG_HANDLE, BCryptHash};
 pub(crate) fn md5_hex(bytes: &[u8]) -> String {
     let mut digest = [0u8; 16];
     // SAFETY: 擬似ハンドル `BCRYPT_MD5_ALG_HANDLE` は Open／Close 不要で常に有効。入力と出力は
-    // 生存中のスライスで、束縛が長さを u32 へ変換して渡す。出力 16 バイトは MD5 の長さと一致する。
-    let status = unsafe { BCryptHash(BCRYPT_MD5_ALG_HANDLE, None, bytes, &mut digest) };
+    // 生存中のスライスで、長さは呼び出し側の前提で u32 に収まる。出力 16 バイトは MD5 の長さと一致する。
+    let status = unsafe {
+        BCryptHash(
+            BCRYPT_MD5_ALG_HANDLE,
+            core::ptr::null_mut(),
+            0,
+            bytes.as_ptr().cast_mut(),
+            bytes.len() as u32,
+            digest.as_mut_ptr(),
+            digest.len() as u32,
+        )
+    };
     if let Err(e) = status.ok() {
         panic!("CNG の MD5 が失敗した（OS の暗号基盤の破損）: {e}");
     }

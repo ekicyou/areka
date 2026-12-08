@@ -1,7 +1,16 @@
 //! `winhttp.rs` の純粋な判定だけを固定する（OS もネットも呼ばない）。
 
 use super::*;
-use windows::core::HRESULT;
+use windows_core::HRESULT;
+
+/// `HRESULT_FROM_WIN32`。
+fn from_win32_hresult(code: u32) -> HRESULT {
+    if code as i32 <= 0 {
+        HRESULT(code as i32)
+    } else {
+        HRESULT(((code & 0xFFFF) | 0x8007_0000) as i32)
+    }
+}
 
 #[test]
 fn win32_table_maps_every_row() {
@@ -22,9 +31,9 @@ fn win32_table_falls_through_to_other_with_the_code() {
 
 #[test]
 fn os_error_is_mapped_by_its_low_16_bits() {
-    let e = Error::from_hresult(HRESULT::from_win32(12007));
+    let e = Error::from_hresult(from_win32_hresult(12007));
     assert_eq!(from_os(&e), FetchError::NameResolution);
-    let e = Error::from_hresult(HRESULT::from_win32(12156));
+    let e = Error::from_hresult(from_win32_hresult(12156));
     assert_eq!(from_os(&e), FetchError::Other { code: 12156 });
 }
 
@@ -69,4 +78,10 @@ fn the_body_limit_is_exclusive_above_max() {
     assert!(!over_limit(MAX_BODY_BYTES - 1, 1));
     assert!(over_limit(MAX_BODY_BYTES - 1, 2));
     assert!(over_limit(MAX_BODY_BYTES, 1));
+}
+
+#[test]
+fn scheme_constants_keep_the_winhttp_header_values() {
+    assert_eq!(WINHTTP_INTERNET_SCHEME_HTTP, 1);
+    assert_eq!(WINHTTP_INTERNET_SCHEME_HTTPS, 2);
 }

@@ -83,7 +83,7 @@
   - _Dispatch: mechanical — 小さい crate の道の書き換え_
   - _Requirements: 1.1, 3.1, 6.2, 6.3, 11.1_
 
-- [ ] 2.4 (P) `areka-update` を書き換え、通信の方式の定数を同じ値で持つ
+- [x] 2.4 (P) `areka-update` を書き換え、通信の方式の定数を同じ値で持つ
   - 0.101 のメタデータに無い HTTP・HTTPS の方式の定数を crate の中に 1・2 で持ち、値を単体の試験で固定する
   - 締めの共通の確かめが緑で、定数の試験が通る
   - _Boundary: areka-update_
