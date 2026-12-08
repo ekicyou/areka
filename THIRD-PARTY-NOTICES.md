@@ -7,7 +7,7 @@ areka はバイナリ配布時に、以下の第三者パッケージのライ�
 areka 自身のライセンスは MIT です（ルートの `LICENSE-MIT` を参照）。
 
 使用ライセンス一覧:
-- MIT License (253 crate)
+- MIT License (254 crate)
 - Apache License 2.0 (4 crate)
 - BSD 3-Clause "New" or "Revised" License (2 crate)
 - zlib License (2 crate)
@@ -3074,6 +3074,7 @@ SOFTWARE.
 ## MIT License
 
 対象 crate:
+- alloc-count-kit 0.1.0
 - areka 0.1.0
 - areka-actor 0.1.0
 - areka-emo-atlas 0.1.0
