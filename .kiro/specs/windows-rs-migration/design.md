@@ -436,11 +436,11 @@ impl D2D1Device {
 **Responsibilities & Constraints**
 - **対象の crate**: `tool-bindings` の lib の指示書（`<package>.txt`）の `--out` が `crates/<package>/src/bindings.rs` を名指す crate のうち、lib の的（`lib`・`rlib`・`cdylib`）を持つもの（`cargo metadata --offline --no-deps` で引く）。本体 `areka` は bin だけで公開の口が無いので外れる。
 - **toolchain の固定**: 見張りは日付つきの nightly（例 `nightly-2026-12-01`）を `tools/bindings-api-guard.ps1` の定数に 1 つ持ち、`cargo +<その nightly>` で回す。段の初めに `rustup toolchain list` でその nightly が入っているかを確かめ、無ければ入れる 1 行（`rustup toolchain install <その nightly>`）を出して段を赤にする。`rustup update` でコードと関係なく赤になるのを避ける。
-- **JSON**: `cargo +<固定の nightly> rustdoc -p <package> --lib --offline -- -Z unstable-options --output-format json`（`CARGO_TARGET_DIR=target\bindings-api-guard`）。
+- **JSON**: `cargo +<固定の nightly> rustdoc -p <package> --lib --offline -- -Z unstable-options --output-format json --document-private-items`（`CARGO_TARGET_DIR=target\bindings-api-guard`）。`--document-private-items` が無いと rustdoc は総称の引数に非公開の項を名指す trait の impl（`impl From<bindings::X> for Pub`）を JSON から落とす。歩きは根から公開の項だけをたどり、自分の crate の trait の impl は、その trait が公開の口に在ると分かってから歩く（非公開の trait の impl を漏れに数えない）。
 - **歩き**: crate の根の module から、公開の module・`pub use`・関数・定数・`static`・型の別名・構造体（公開の欄）・列挙（変種）・trait（項と `implementations`）・公開の型の impl（固有の impl の公開の関数と、trait の impl）をたどる。自動の impl と総称の一括の impl は歩かない。`index` の総なめはしない（漏れた束縛の項そのものが `index` に載るため・`research.md` 11.1）。
 - **束縛の型の判定**: 歩いた項の型の中の `resolved_path` の `id` が、`paths` で道の 2 つ目が `bindings` の自分の crate（crate_id 0）の項か、`index` の `span.filename` が `src\bindings.rs`（`/` も可）の項なら漏れ。歩いた項そのものの `span` が束縛のファイルなら（`pub use` の出し直し）それも漏れ。
-- **`c_void` の許可表**（要件 3.5）: 公開の口の `*mut c_void`／`*const c_void` の所（crate と項の道）を逐語の許可表と突き合わせる。許可表は取っ手の生の値の口だけ（`areka-shiori-host-ipc` の `encode_hwnd_le`・`hwnd_from_u32`、`wintf-winmsg-executor` の `get_instance_handle` と窓の取っ手の欄と関数、`wintf` の取っ手の包み型 5 種の `as_raw`・`from_raw`）で、1 項ずつ理由を持つ。表に無い所が出たら赤、表に在って出ない所も赤（表が黙って古くならない）。
-- **較正**: 段の初めに検体 `tools/bindings-api-guard-fixture` を同じ手順で読む。検体の公開の口には、束縛の COM を返す関数・束縛の構造体の公開の欄・束縛の取っ手の引数・束縛の名の `pub use`・束縛の構造体からの `From` の impl の 5 つの漏れと、`T: Interface` の総称の関数・`windows_core::Result` を返す関数の 2 つの漏れでない物を置く。判定が 5 つの漏れをちょうど拾い、2 つを拾わなければ先へ進む。違えば段を赤にする（nightly の形式の変化で見張りが黙るのを止める）。検体の束縛は `tool-bindings` の指示書 `bindings-api-guard-fixture.txt` で作る。
+- **`c_void` の許可表**（要件 3.5）: 公開の口の `*mut c_void`／`*const c_void` の所（crate と項の道）を逐語の許可表と突き合わせる。許可表は取っ手の生の値の口だけ（`areka-shiori-host-ipc` の `encode_hwnd_le`・`hwnd_from_u32`、`areka-shiori-host-ipc` の送り先の窓の取っ手を受ける `send_copydata`・`send_copydata_response`・`send_request`・`frames::send_copydata_detached`、試験の SHIORI DLL の書き出し口の `load`・`request`・`loadu`（HGLOBAL）、`wintf-winmsg-executor` の `get_instance_handle` と窓の取っ手の欄と関数、`wintf` の取っ手の包み型 5 種の `as_raw`・`from_raw`）で、1 項ずつ理由を持つ。表に無い所が出たら赤、表に在って出ない所も赤（表が黙って古くならない）。
+- **較正**: 段の初めに検体 `tools/bindings-api-guard-fixture` を同じ手順で読む。検体の公開の口には、束縛の COM を返す関数・束縛の構造体の公開の欄・束縛の取っ手の引数・束縛の名の `pub use`・束縛の構造体からの `From` の impl・公開の trait の関連型に束縛の型を置く impl の 6 つの漏れと、`T: Interface` の総称の関数・`windows_core::Result` を返す関数・非公開の trait に束縛の型を置く impl の 3 つの漏れでない物を置く。判定が 6 つの漏れをちょうど拾い、3 つを拾わなければ先へ進む。違えば段を赤にする（nightly の形式の変化で見張りが黙るのを止める）。検体の束縛は `tool-bindings` の指示書 `bindings-api-guard-fixture.txt` で作る。
 - **出力**: ASCII の行（`leak: <crate> <項の道> -> <束縛の型>`・`c_void: <crate> <項の道>`・`calibration: …`）と、crate ごとの歩いた項の数。終了コードは赤のとき 1。
 - 時間: 12 crate の冷えた JSON の出力で 224 秒（`research.md` 10.6）。置き場を使い回すので 2 回目からは差分だけ。
 
@@ -601,7 +601,7 @@ WinRT のメソッドはフィルターに属性の名（`Offset`）で書くと
   - 参照の数の試験（包む構造体と借りの受け口と `from_ref`・DirectWrite の書式とレイアウト・実 GPU の D2D のデバイスとデバイスコンテキスト）。
   - 描画の 3 種の安全なメソッドの試験（`wintf/tests/com/d2d_ext_test.rs`・`tests/graphics/surface_systems_test.rs` を包む構造体のメソッドへ書き換えたもの）。
   - `log-capture-kit` の見張り（生成物の数・束縛の公開の宣言 0・1,000 行・同期の送信）。
-  - 公開の口の見張りの較正（検体の 5 つの漏れと 2 つの漏れでない物）。
+  - 公開の口の見張りの較正（検体の 6 つの漏れと 3 つの漏れでない物）。
   - 確保の檻（`idle-alloc-churn`）と、スレッド名簿・SHIORI の受け渡し（i686 の helper を含む）の今の試験。
 - **E2E／実機**:
   - 実 GPU の画素の比べ（4 場面・違う画素 0）。

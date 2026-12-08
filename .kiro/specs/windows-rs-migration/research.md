@@ -302,6 +302,8 @@ x64 だけの数え（i686 の helper の組み立ては見ていない）。wor
 - 漏れた束縛の項そのものも `index` に載るので、`index` を総なめにすると束縛の中の自分の参照で誤って当たる。歩きは根からに限る（10.6 の走査と同じ）。
 - 見えないもの: 整数の別名（列挙・旗）と `*mut c_void` の別名（`HANDLE`）。前者は型の上では整数で、crate の間の型の取り違えを起こさない。後者は要件 3.5（COM を型の無いポインタで渡さない）の見張りとして、公開の口の `*mut/*const c_void` を許可表と突き合わせて拾う。
 
+
+- 実装で分かった補い: 総称の引数に非公開の項（束縛の型）を名指す trait の impl は、rustdoc が既定で JSON から落とす。見張りは `--document-private-items` で回し、歩きを根からの公開の項に限ることで公開の口だけを見る（自分の crate の trait の impl は trait が公開の口に在るときだけ）。
 ### 11.2 生成物の整形と出力先
 
 - 公開版の道具は `rustfmt --edition 2024 --config newline_style=Unix` を呼ぶ（`format.rs`）。写しの束縛は `rustfmt --check --edition 2024` が差なし（終了コード 0）＝`cargo fmt --check` の段は生成物で赤にならない。根の `.gitattributes` は `* text=auto eol=lf` なので、取り出しも LF で、生成物とバイトで比べられる。

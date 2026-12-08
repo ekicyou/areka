@@ -24,6 +24,7 @@ const INSTRUCTIONS: &[&str] = &[
     "areka-shiori-testdll-loadu",
     "areka-shiori-testdll-v4",
     "areka-update",
+    "bindings-api-guard-fixture",
     "crash-report-kit",
     "dola",
     "pilot.dev",

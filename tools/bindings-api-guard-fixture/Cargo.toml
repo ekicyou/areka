@@ -1,0 +1,11 @@
+[package]
+name = "bindings-api-guard-fixture"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+windows-core = "0.101"
+
+# 本体の workspace に入れない（較正の検体は自分の Cargo.lock で組む）。
+[workspace]
