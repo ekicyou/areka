@@ -15,10 +15,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use areka_sylphya::store::{Access, Located, MemBackend, StoreBackend};
 use bevy_ecs::world::World;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use wintf::ecs::WindowHandle;
 
 use crate::resolver::{PointPx, RectPx, ScopePlacement, SizePx};
@@ -30,9 +29,12 @@ use crate::spawn::{GhostWindows, spawn_ghost_windows};
 pub fn with_com_initialized<F: FnOnce()>(f: F) {
     // 初期化に成功（S_OK・S_FALSE）したときだけ後始末する（RPC_E_CHANGED_MODE で
     // 他の初期化を壊さない）。
-    let initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
+    // SAFETY: 予約の引数は null が決まり。後始末は成功したときだけこの糸で 1 回呼ぶ。
+    let initialized =
+        unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32) }.is_ok();
     f();
     if initialized {
+        // SAFETY: 上の `CoInitializeEx` がこの糸で成功した分の後始末。
         unsafe {
             CoUninitialize();
         }
@@ -140,9 +142,7 @@ pub fn ensure_first_seat(world: &mut World) -> GhostSeatId {
 
 /// 偽 HWND の WindowHandle（実窓なし・headless 決定論シーム）。
 pub fn fake_handle(raw: usize) -> WindowHandle {
-    WindowHandle {
-        hwnd: HWND(raw as *mut _),
-    }
+    WindowHandle::from_raw(raw as *mut _)
 }
 
 /// 窓の一式の全窓（キャラ・バルーン）へ別々の偽 HWND を付ける（窓へ書く口が実窓の印を要る）。

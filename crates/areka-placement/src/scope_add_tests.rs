@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use areka_sylphya::{Axis, PersistKey};
-use windows::Win32::Foundation::RECT;
+use wintf::ecs::RectI;
 use wintf::ecs::WindowPos;
 use wintf::ecs::window::drain_window_pos_commands;
 use wintf::ecs::window::monitor::Monitor;
@@ -54,7 +54,7 @@ impl Rig {
             &placements,
             &GhostTitles::from_scope_titles([]),
         );
-        let rect = RECT {
+        let rect = RectI {
             left: WORK.left,
             top: WORK.top,
             right: WORK.right,

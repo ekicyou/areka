@@ -15,7 +15,7 @@ use crate::test_support::fake_handle;
 // -------------------------------------------------------------------------
 
 use std::cell::RefCell;
-use windows::Win32::Foundation::HWND;
+use wintf::ecs::WindowHandle;
 
 use super::{
     ClickThroughRegistrar, register_ghost_windows_click_through, register_ghost_windows_via,
@@ -28,8 +28,10 @@ struct FakeRegistrar {
 }
 
 impl ClickThroughRegistrar for FakeRegistrar {
-    fn register_window(&self, window: Entity, hwnd: HWND) {
-        self.calls.borrow_mut().push((window, hwnd.0 as isize));
+    fn register_window(&self, window: Entity, hwnd: WindowHandle) {
+        self.calls
+            .borrow_mut()
+            .push((window, hwnd.as_raw() as isize));
     }
 }
 

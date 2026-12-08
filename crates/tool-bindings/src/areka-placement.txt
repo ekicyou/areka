@@ -16,7 +16,6 @@
   HWND
   IsWindow
   IsWindowVisible
-  RECT
   SWP_NOACTIVATE
   SWP_NOMOVE
   SWP_NOSIZE

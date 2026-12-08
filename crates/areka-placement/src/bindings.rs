@@ -35,16 +35,7 @@ pub type HWND = *mut HWND__;
 pub struct HWND__ {
     pub unused: i32,
 }
-pub type LONG = i32;
 pub type LPVOID = *mut core::ffi::c_void;
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct RECT {
-    pub left: LONG,
-    pub top: LONG,
-    pub right: LONG,
-    pub bottom: LONG,
-}
 pub const SWP_NOACTIVATE: i32 = 16;
 pub const SWP_NOMOVE: i32 = 2;
 pub const SWP_NOSIZE: i32 = 1;

@@ -518,7 +518,7 @@ fn the_reestablished_follow_base_is_the_position_before_the_limit_correction() {
 /// （黙らない）。
 #[test]
 fn balloon_drag_ignores_a_char_position_sentinel() {
-    use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
+    use crate::bindings::CW_USEDEFAULT;
 
     use super::on_balloon_drag_end;
     use crate::spawn::BalloonWindowMarker;

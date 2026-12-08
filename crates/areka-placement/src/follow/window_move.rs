@@ -1,11 +1,10 @@
 //! 窓移動・リサイズ API と反映（[`move_window_to`]・[`resize_window_to`]・[`anchor_changed_system`]・[`resize_window_keep_position`]）。
 
+use crate::bindings::{CW_USEDEFAULT, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemState;
 use tracing::{debug, warn};
-use windows::Win32::UI::WindowsAndMessaging::{
-    CW_USEDEFAULT, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
-};
+use wintf::SetWindowPosFlags;
 use wintf::ecs::layout::{Arrangement, Offset};
 use wintf::ecs::{DPI, Point, SetWindowPosCommand, SizeI, WindowHandle, WindowPos};
 
@@ -674,11 +673,12 @@ pub(super) fn enqueue_window_set_pos(
         Some(s) => (SWP_NOZORDER | SWP_NOACTIVATE, s.w, s.h),
         None => (SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE, 0, 0),
     };
+    let flags = SetWindowPosFlags(flags as u32);
 
     // 「どの経路が・どの窓へ」を書込指令へ載せる。単一ライターがここ 1 箇所で付けるので、
     // 経路が増えても札の付け忘れが構造的に起きない。
     SetWindowPosCommand::enqueue(
-        SetWindowPosCommand::new(handle.hwnd, x, y, w, h, flags, None)
+        SetWindowPosCommand::new(handle, x, y, w, h, flags, None)
             .with_tag(transition_diag::write_tag(world, window, route)),
     );
 

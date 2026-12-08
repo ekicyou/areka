@@ -1,4 +1,4 @@
-use windows::Win32::Foundation::RECT;
+use wintf::ecs::RectI;
 use wintf::ecs::window::monitor::Monitor;
 
 use super::resolver::RectPx;
@@ -11,13 +11,13 @@ fn make_monitor(handle: isize, work: (i32, i32, i32, i32), is_primary: bool) -> 
     let (left, top, right, bottom) = work;
     Monitor {
         handle,
-        bounds: RECT {
+        bounds: RectI {
             left,
             top,
             right,
             bottom: bottom + 40, // work_area はタスクバーぶん狭い想定
         },
-        work_area: RECT {
+        work_area: RectI {
             left,
             top,
             right,
@@ -146,13 +146,13 @@ fn monitor_records_transcribe_every_field_in_physical_px() {
         // 左隣・負座標・非対称 work area（左にタスクバー）・192dpi
         Monitor {
             handle: -3,
-            bounds: RECT {
+            bounds: RectI {
                 left: -1920,
                 top: -40,
                 right: 0,
                 bottom: 1040,
             },
-            work_area: RECT {
+            work_area: RectI {
                 left: -1840,
                 top: -40,
                 right: 0,
@@ -164,13 +164,13 @@ fn monitor_records_transcribe_every_field_in_physical_px() {
         // primary・96dpi
         Monitor {
             handle: 65537,
-            bounds: RECT {
+            bounds: RectI {
                 left: 0,
                 top: 0,
                 right: 1920,
                 bottom: 1080,
             },
-            work_area: RECT {
+            work_area: RectI {
                 left: 0,
                 top: 0,
                 right: 1920,
@@ -182,13 +182,13 @@ fn monitor_records_transcribe_every_field_in_physical_px() {
         // 右隣・3200 超座標（実機の消失事象と同域）・120dpi
         Monitor {
             handle: 65539,
-            bounds: RECT {
+            bounds: RectI {
                 left: 1920,
                 top: -200,
                 right: 5120,
                 bottom: 1600,
             },
-            work_area: RECT {
+            work_area: RectI {
                 left: 1920,
                 top: -200,
                 right: 5120,

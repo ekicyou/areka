@@ -68,16 +68,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use crate::bindings::{WS_EX_ACCEPTFILES, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE};
 use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::DeferredWorld;
 use tracing::{debug, warn};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    WS_EX_ACCEPTFILES, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
-};
 use wintf::ecs::clickthrough::ClickThroughRegistryHandle;
 use wintf::ecs::drag::{DragConfig, OnDrag, OnDragEnd};
 use wintf::ecs::layout::HitTest;
@@ -87,6 +84,7 @@ use wintf::ecs::{
     WindowPos, WindowStyle, ZOrderPairStrategy, apply_zorder_pair_maintenance,
     establish_owner_links,
 };
+use wintf::{WindowExStyleFlags, WindowStyleFlags};
 
 use super::chain_finalize::AdjacencyMark;
 use super::config::BalloonXMode;
@@ -629,8 +627,8 @@ pub(crate) fn spawn_scope_windows(
 /// `WS_EX_ACCEPTFILES` は投げ込みの受け入れの宣言で、宣言はこのビットだけ・OS の受け入れ関数（`DragAcceptFiles`）は呼ばない。
 fn window_style() -> WindowStyle {
     WindowStyle {
-        style: WS_POPUP | WS_VISIBLE,
-        ex_style: WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES,
+        style: WindowStyleFlags((WS_POPUP as i32 | WS_VISIBLE) as u32),
+        ex_style: WindowExStyleFlags((WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES) as u32),
     }
 }
 
@@ -746,12 +744,12 @@ pub fn wire_zorder_pair(world: &mut World) {
 /// trait で抽象し、テストは偽 registrar（呼び出し記録）を NonSend として
 /// 挿し込む（本 repo の偽装境界パターン）。
 trait ClickThroughRegistrar: 'static {
-    /// 監視対象窓（window Entity ＋ HWND）を登録する。
-    fn register_window(&self, window: Entity, hwnd: HWND);
+    /// 監視対象窓（window Entity ＋ 窓の取っ手）を登録する。
+    fn register_window(&self, window: Entity, hwnd: WindowHandle);
 }
 
 impl ClickThroughRegistrar for ClickThroughRegistryHandle {
-    fn register_window(&self, window: Entity, hwnd: HWND) {
+    fn register_window(&self, window: Entity, hwnd: WindowHandle) {
         self.register(window, hwnd);
     }
 }
@@ -798,7 +796,7 @@ fn register_ghost_windows_via<R: ClickThroughRegistrar>(
         return;
     };
     for (entity, wh) in new_windows.iter() {
-        handle.register_window(entity, wh.hwnd);
+        handle.register_window(entity, *wh);
         debug!(?entity, "placement: クリック透過機構へゴースト窓を登録");
     }
 }

@@ -11,7 +11,6 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use areka_sylphya::PersistKey;
-use windows::Win32::Foundation::HWND;
 use wintf::ecs::drag::{
     DragAccumulatorResource, DragConfig, DragTransition, OnDrag, OnDragEnd, WindowDragContext,
     WindowDragContextResource, dispatch_drag_events,
@@ -306,7 +305,7 @@ fn other_window_snapshot_falls_back_to_current_setting() {
     rig.world
         .resource::<WindowDragContextResource>()
         .set(WindowDragContext {
-            hwnd: Some(HWND(CHAR_HWND as *mut _)),
+            hwnd: Some(WindowHandle::from_raw(CHAR_HWND as *mut _)),
             initial_window_pos: None,
             move_window: false,
             constraint: None,

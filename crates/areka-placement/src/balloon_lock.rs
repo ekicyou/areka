@@ -162,9 +162,9 @@ pub(crate) fn balloon_drag_held(world: &World, entity: Entity) -> bool {
     let start = world
         .get_resource::<WindowDragContextResource>()
         .and_then(|r| r.get());
-    let hwnd = world.get::<WindowHandle>(entity).map(|h| h.hwnd);
+    let hwnd = world.get::<WindowHandle>(entity).map(|h| h.as_raw());
     match start {
-        Some(ctx) if ctx.hwnd.is_some() && ctx.hwnd == hwnd => !ctx.move_window,
+        Some(ctx) if ctx.hwnd.is_some() && ctx.hwnd.map(|h| h.as_raw()) == hwnd => !ctx.move_window,
         _ => world
             .get::<DragConfig>(entity)
             .is_some_and(|d| !d.move_window),

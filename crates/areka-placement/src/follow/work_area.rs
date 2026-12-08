@@ -1,7 +1,7 @@
 //! モニタ work area 解決（[`MonitorSnapshot`]・[`work_area_for_window`]・[`WorkAreaResolution`]）。
 
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::RECT;
+use wintf::ecs::RectI;
 use wintf::ecs::layout::systems::monitor_systems::{MonitorBounds, monitor_containing};
 use wintf::ecs::window::monitor::Monitor;
 
@@ -184,8 +184,8 @@ pub struct MonitorDpiTable {
 /// 同じ成分でなければ、同じ点に対して 2 つの答えが出る。両者が同一判定を返すことは
 /// `follow_work_area_tests.rs` の対比テストが実行で固定する。
 impl MonitorBounds for MonitorDpiEntry {
-    fn monitor_bounds(&self) -> RECT {
-        RECT {
+    fn monitor_bounds(&self) -> RectI {
+        RectI {
             left: self.bounds.left,
             top: self.bounds.top,
             right: self.bounds.right,

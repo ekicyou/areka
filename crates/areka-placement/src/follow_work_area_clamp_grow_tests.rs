@@ -253,7 +253,7 @@ fn resize_write_clamps_once_carries_default_and_moves_balloon() {
     let clamped = point(1000, 1704 - 1368);
     let char_writes: Vec<_> = drain_window_pos_commands()
         .into_iter()
-        .filter(|c| c.hwnd == fake_handle(0x100).hwnd)
+        .filter(|c| c.hwnd.as_raw() == fake_handle(0x100).as_raw())
         .collect();
     assert_eq!(char_writes.len(), 1, "キャラ窓への書き込みは 1 回");
     let w = &char_writes[0];

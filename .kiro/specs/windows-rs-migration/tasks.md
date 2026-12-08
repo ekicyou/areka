@@ -225,7 +225,7 @@
   - _Dispatch: standard, effort high — COM の実装の書き換えと文字の測りを含む_
   - _Requirements: 3.1, 3.2, 4.5, 4.6, 5.1, 5.2, 5.5, 8.8, 11.5_
 
-- [ ] 4.3 (P) `areka-placement` を書き換える
+- [x] 4.3 (P) `areka-placement` を書き換える
   - モニターの範囲は `RectI` で、取っ手は包み型で受け、公開の口に COM を出さない今の 0 を保つ
   - 例を試験の側の束縛へ書き換え、締めの共通の確かめが緑
   - _Boundary: areka-placement_

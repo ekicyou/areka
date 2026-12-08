@@ -86,7 +86,7 @@ use sample_ghost_kit::SampleRoot;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 use tracing_subscriber::EnvFilter;
-use windows::core::Result;
+use windows_core::Result;
 
 use wintf::ecs::widget::bitmap_source::CommandSender;
 use wintf::ecs::{FrameFinalize, GraphicsCore, WucGraphicsResource};
