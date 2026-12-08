@@ -34,7 +34,7 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 |---|---|---|
 | **v0.2.0** | wintf・dola の基幹の整備と windows-rs の移行（`windows-text` の採用まで）と、待機のメモリの対策（**リリースの前に必ず終える・最優先**＝2026-12-07 開発者「メモリリーク対策は0.2.0のリリース前に絶対に終わらせる必要がある。最優先」）。windows-rs の移行の本体は `windows-rs-migration`（上流の 0.101.0 は 2026-11-30 に crates.io へ公開）で、全部のクレートを一気に入れ替える（0.62 と 0.101 を混ぜて段階で移すことはしない・移す動機の一つは、areka から windows-reactor を使えることをはっきりさせること・切り方は `windows-rs-migration` の要件の議題・最後は `areka-emo-text` の `windows-text` の採用＝`emo-text-windows-text`〔未起票・数に入れない〕・`windows` クレートをやめて `windows-bindgen` の束縛へ移る）。移行は公開の版に乗るので、crates.io へ出すクレートが git の依存を持つことは無い。**公開の前の最後**に、開発者が `/update`（依存のクレートの更新）を打ち、その PR を squash で統合してから `/release 0.2.0`（spec は起こさない＝手順はスキル `/update` が持つ・`/kiro-next` は spec が 0 本になったときの開始コマンドを `/update` → `/release 0.2.0` の順に出す） | ✅ `ghost-call`（メニューの「他のゴーストを呼ぶ」と `\![call,ghost,…]` で 2 体目を起こし、呼ぶ・呼ばれる・ほかのゴーストの起動・終了・切り替えのイベントを ukadoc の Reference で送る・件 1 に 2 体以上で同じ行き先が 2 つの席で二重に起きうる競合を、受け付けの入口・既定へ戻す処理・2 体目を起こす口の同じ判定で断つこと）／✅ `windows-rs-boundary-prep`（`windows` 0.62 のまま公開の口から windows の型を外し、`Send`／`Sync` を明示し、human-panic を外す） → `windows-rs-migration`（`windows` 0.62 をやめて 0.101 と束縛へ移る・ほかの v0.2.0 の spec の後に単独で）／✅ `mcp-ssp-catch-up`（MCP を SSP 2.9.42 に合わせる＝`get_status` の `scriptbusy`・`dump_balloon` の `hide`）／**最優先**（待機のメモリの対策）＝`idle-talk-growth`（`idle-alloc-churn` の続き・トークごとに残る物を取り除き 1 時間の走りで `settled`）・✅ `idle-alloc-churn`（待機でヒープの確定した領域が段を踏んで広がり private の底が伸び続ける件の原因を除き、毎フレームの道を確保なしにする）・✅ `log-history-byte-cap`（MCP の記録の履歴にバイトの合計の上限）・✅ `dwrite-metrics-cache-cap`（字の幅の控えに文字の場所をまたぐ上限）＝3 本とも `windows-rs-migration` の前に着地させる＝**2 本**（✅ の 5 本は着地済みで数えない） |
 | **v0.3.0** | 目玉のフェード＋小さく、なるべく早く出す。覚え書き「ゴースト同士の掛け合い」（`OnOtherGhostTalk`・`\![set,otherghosttalk]`・`\![raiseother]`）もこの版で起票する | 目玉＝`text-reveal-fade`・`balloon-scroll-fade`（シェル内バルーンの後続だが目玉なのでここ）／プロパティ＝`currentghost-property-tree`／配置の読み＝`defaultx-canon`（バグ・`defaultx`・`defaultleft` を ukadoc〔2.9.13〕の画面の座標の読みに合わせ、鎖の決まりの隙間の読みと 485・494・513・514 の裁定を開け直す）／画面の読み＝`hdr-active-color-mode`（バグ・ACM の SDR の画面で白の倍率を 1.0 にする）／panic の知らせ＝`panic-report-log-reentry`（バグ・記録の層の中の panic で受け手の `error!` が同じ層へ入り直して固まらないようにする）＝**6 本** |
-| **v0.4.0** | 最低限のアニメーション（dola の整備の後） | `element-animation-easing`（dola の整備が終わってから）・`shell-balloon-scale-setting`（ゴーストごとの表示倍率を DPI の倍率に掛ける・入口の設定画面は windows-reactor 待ち）・`shell-hover-animation`（当たり判定に乗っている間だけ動くアニメをシェルの書き方だけで書く・トークの最中も止まらない）・`resident-ghost-rotation`（裏で SHIORI だけを常駐させ、台本を返したゴーストへ表示を替える・同時に返したら表示中の再生が終わるまで待たせる・`multi-ghost-runtime` の後）・`parallel-visual-script`（さくらスクリプトの冒頭に特定のタグがあるとき、再生中の台本を止めずに、見た目と音だけの台本をトークと並走させる）・`window-timed-directives`（台本「席替え」が使う＝`\![move]` の時間・`\![moveasync]`・`\![set,scaling]`・`\![set,alpha]` を時間つきで動かす）・`scope-currentmonitor-property`（`currentmonitor` の `rect`・`work`・`primary`・`bpp` を出す・待つ物が無いので席が空けば前に出してよい）・`seriko-legacy-pattern-format`（旧 SERIKO 1.x の書式のシェルのアニメが 1 つも動かない）・`mouse-hover-event`（カーソルを止めても `OnMouseHover` を送らない・`shell-hover-animation` とホバーの判定を分け合う）・`text-reveal-dance`（字が現れる瞬間に動きをつける・v0.3.0 のフェードと `element-animation-easing` の使い手）・`window-snap`（マスコットがほかの窓に座る・ぶら下がる・陰から覗く・最初の段は正典のお座り `\![set,alignmenttodesktop,osuwari,…]`）＝**11 本** |
+| **v0.4.0** | 最低限のアニメーション（dola の整備の後） | `element-animation-easing`（dola の整備が終わってから）・`shell-balloon-scale-setting`（ゴーストごとの表示倍率を DPI の倍率に掛ける・入口の設定画面は windows-reactor 待ち）・`shell-hover-animation`（当たり判定に乗っている間だけ動くアニメをシェルの書き方だけで書く・トークの最中も止まらない）・`resident-ghost-rotation`（裏で SHIORI だけを常駐させ、台本を返したゴーストへ表示を替える・同時に返したら表示中の再生が終わるまで待たせる・`multi-ghost-runtime` の後）・`parallel-visual-script`（さくらスクリプトの冒頭に特定のタグがあるとき、再生中の台本を止めずに、見た目と音だけの台本をトークと同時にパラレルの流れで再生する）・`window-timed-directives`（台本「席替え」が使う＝`\![move]` の時間・`\![moveasync]`・`\![set,scaling]`・`\![set,alpha]` を時間つきで動かす）・`scope-currentmonitor-property`（`currentmonitor` の `rect`・`work`・`primary`・`bpp` を出す・待つ物が無いので席が空けば前に出してよい）・`seriko-legacy-pattern-format`（旧 SERIKO 1.x の書式のシェルのアニメが 1 つも動かない）・`mouse-hover-event`（カーソルを止めても `OnMouseHover` を送らない・`shell-hover-animation` とホバーの判定を分け合う）・`text-reveal-dance`（字が現れる瞬間に動きをつける・v0.3.0 のフェードと `element-animation-easing` の使い手）・`window-snap`（マスコットがほかの窓に座る・ぶら下がる・陰から覗く・最初の段は正典のお座り `\![set,alignmenttodesktop,osuwari,…]`）＝**11 本** |
 | **v0.5.0** | **暫定**（番号と並びの見直しは次の棚卸）＝ノベルゲーム基盤。pasta（SHIORI のエンジン）の 0.7.0 のノベルを areka で遊べる土台（v0.4.0 の後ろ）。取り決めの正は pasta のマニュアルの章「ベースウェアとの取り決め」（取り決めの版 1）で、依頼書 7 通の受け先は「pasta の取り決め 1 の依頼書の取り込み」の節 | `sound-canon-tags`（先頭・正典の音のタグ・再生の土台は Media Foundation）・`ghost-material-metadata`（素材 ID と descript のキー・探す順・借りないでの印）→ `shell-multi-compose`（1 つの舞台の窓に何枚ものシェル・普通の窓と全画面・場面転換・v0.2.0 の新しい描画の層の上）・✅ `sakura-raise-directive`（正典の `\![raise,…]`・`play` の命令ではないので席が空けば前に出してよい）・`key-press-event`（正典の `OnKeyPress`・`play` の命令ではないので席が空けば前に出してよい）・`master-folder-resolve`（master フォルダを `/master` → `/ghost/master` の順に解く関数 1 つ・劇を待たずに作れる）→ `play-package`（劇の入れ物・`type,play` → `play/`・入口 3 つ・`multi-ghost-runtime` の後）→ `play-open-directive`（ゴーストの台本から劇を開く）・`fullscreen-consent`（全画面の許可の 3 つの設定・`shell-multi-compose` の後）・`backlog-canon-store`（正典のバックログを貯める・`play` を待たない）→ `backlog-marks-rollback`（目印と巻き戻し）→ `backlog-viewer`（一覧の窓・windows-reactor 待ち）・`sound-fade-directive`（曲のフェード・`sound-canon-tags` の後）＝**13 本** |
 | **利用統計**（ノベルゲーム基盤と並走してよい・dola の整備の後） | 利用者を秘匿しつつ利用者ごとに識別し、1 日単位で利用状況を集計して GitHub Pages で公開する。仕様（U1）・発信器（U2）・集計サイト（U3）は外の新しいリポジトリの持ち物（`doc/ideas/usage-stats.md`） | `areka-usage-stats`（`ghost-material-metadata` と外の U2 の後・まずゴースト・シェル・バルーンだけ・演劇の信号は演劇のパッケージの後）＝**1 本** |
 | **いつか** | 夢と ukadoc（低）・やることが無くなってから。**v0.3.0 を公開して v0.4.0 が今の版になったら解禁**＝その棚卸から、この行の spec を「版に縛らない」と同じ割り込みの扱いにする（今の版の着地のウェーブ数を増やさないものだけ・判定はスキルの「Version gate」の割り込みの条件）。それまではウェーブに入れない | 書き足しのタグ＝`balloon-append-tags`（`\C` と `\*`・区分 C・ぱすたもどっとさくらも使わない・YAYA の雛形のゴーストは `\C` を使う＝v0.3.0 へ上げるかは開発者）／文字飾りの細部＝`text-align-shadow-canon`・`choice-marker-styling`・`font-size-keywords`／プロパティの残り＝`currentghost-property-others`・`system-property-values`・`property-catalog-lists`・`zorder-property`・`property-ipc-transport`／台本と SHIORI＝`sakura-time-directives`・`sakura-time-critical`・`sakura-embed-directive`・`makoto-dll-host`・`makoto-reload-directives`・`check-script-arg-checks`・`ondestroy-on-exit`／その他＝`update-check-options`・`network-update-canon-order`・`balloon-canon-residue`・`elevated-drop-filter`・`surfaces-basepos`・`balloon-directional-offset-keys`（descript の方向つきのずらしと surfaces.txt のバルーンのずらし・件 2 に頭上・足元の縦の基準の SSP との違い・区分 C・`balloon-script-offset-align` の後）・`release-code-signing`（任意・外の申請〔SignPath〕が要る）・`dpi-transition-two-tick-bounce`・`zorder-chain-residue`・`emo-text-canon-residue`（取り下げ予定）・`install-package-type`・`sstp-receive`・`balloon-inline-image`・`seriko-missing-surface-default`・`draw-methods-glow`（ukadoc 独自の光る 2 種の合成を D2D の自前の効果で描く・区分 A・`draw-methods-blend` の後）・`shell-surfaces-split-files`（分けた surfaces のファイルを読む・区分 C・`ghost-alias-file` の後）＝**32 本** |
@@ -274,7 +274,7 @@ Wave C38（見込み）リリース（v0.2.0 の spec は 0 本）
 | `shell-companion-balloon`（**10-03 起票**・同 3/3） | 優先・区分 C | シェルの書庫の同梱バルーンをそのシェルに紐づけ、着替えと起動で使う（今はシェルごとのバルーンが無い） | M（10〜14） | カタログの鎖の最後（5 本目・棚卸㉔）・`emo2_boot` の列 | `baseware-root-list`・✅ `ghost-inner-balloon`〔10-23 着地＝済み〕（同じ `catalog.rs`・`boot_resolve.rs`・`boot_config.rs`） | − |
 | `balloon-font-file` | 優先・区分 A | `font.name`・`\f[name]` のフォントファイル | M（8〜11） | 文字とバルーンの列（✅ `anchor-tag-canon`〔10-10 着地〕の後＝`actor.rs`・`viewbox_draw_render.rs`・`lib.rs`）・`emo2_boot` の列 | `shell-balloon-frame-align`（✅ 10-05 完了） | − |
 | `text-typesetting` | 優先・区分 A | 禁則・ぶら下げ・縦中横・字の向き（areka 独自） | L（20〜26・超えたら要件の段で「禁則とぶら下げ」と「縦中横と字の向き」に） | 文字とバルーンの列 | `shell-balloon` | − |
-| `talk-fast-forward` | 優先・区分 A | クリックでの早送り・`\x`／`\x[noclear]`・`clickwaitmarker.*` | L（24〜32・30 を超えたら要件の段で「クリックの早送り」と「`\x` と印」に） | 文字とバルーンの列・コンパイルの列 | `shell-balloon` | ○ |
+| `talk-fast-forward` | 優先・区分 A | クリックで進める・`\x`／`\x[noclear]`・`clickwaitmarker.*` | L（24〜32・30 を超えたら要件の段で「クリックで進める」と「`\x` と印」に） | 文字とバルーンの列・コンパイルの列 | `shell-balloon` | ○ |
 | `balloon-markers` | 優先・区分 A | `onlinemarker`・`number`・SSTP の印（表示だけ）・装飾の系列 | M（2026-10-23 に前半の矢印と手動スクロールを `balloon-scroll-arrows`〔v0.1.0〕へ切り出した＝残りは状態の印・棚卸㉙でモデルも Opus に） | 文字とバルーンの列 | `balloon-scroll-arrows` | − |
 | `text-ruby` | 優先・区分 A | ルビ `\![text,ruby,親文字,ルビ]`・`line_height`・`letter_spacing` | M〜L（13〜17） | 文字とバルーンの列 | `text-typesetting` | − |
 | `text-reveal-fade` | 優先・区分 A | 1 字ずつの表示で字が透明から不透明へ変わる（既定は無効） | M（10〜13） | 文字とバルーンの列 | `shell-balloon` | − |
@@ -297,7 +297,7 @@ Wave C38（見込み）リリース（v0.2.0 の spec は 0 本）
 | `menu-thumbnail-preview`（**10-20 起票**・開発者「サムネイル表示に対応する。メニューでゴーストを選択中、サムネイル画像を表示する機能がある」「α付き画像の透過も対応が欲しい」・11-01 windows-reactor 待ち） | その他・区分 A | 右クリックメニューのゴースト・シェル・バルーンの切り替えの項目にカーソルを乗せている間、その項目の `thumbnail.png` ほか（areka が読める形式・`.pnr` は左上の 1 点の色を抜く・α 付きは画素ごとに透ける・動く絵は dola の時刻で動かす）を、メニューの横の別の窓（wintf・DirectComposition）に出す。`WM_MENUSELECT` を wintf の `dispatch_window_message` で受け、`menu/plan.rs` で「番号 → サムネイルの場所」の表を作る。メニューは Win32 標準のまま（生きている決まり 6） | M（10〜14） | v0.4.0・メニュー（`menu/{mod,win32,plan}.rs`・wintf の `window_proc/mod.rs`）＝`popup-menu-shell-look`・`popup-menu-residue` と 1 本ずつ | v0.2.0 の dola の整備（時刻の土台）・`wintf-d2d-composite-rules` | − |
 | `shell-hover-animation`（**10-20 起票**・開発者「シェルアニメーションに『マウスホバーが発生した時』だけ発動させたい」・「ぱすた開発」と相談） | その他・区分 A | マウスが名前の付いた当たり判定に乗っている間だけ動くアニメを、シェルの書き方だけで書けるようにする（ukadoc に無い areka 独自）。2 つの書き方＝interval の新しい語（例 `interval,hover,閉じる`）と bindgroup の「乗っている間 ON」（例 `sakura.bindgroupN.hover,閉じる`）・乗っている間ループと乗るたびに 1 回の書き分け。トークの最中も止まらない（SHIORI 経由はトークを置き換えるので、ぱすたはトーク中に × を赤くできない） | M（12〜16） | v0.4.0・入力の列（`input_events/` の追跡を使う）とシェルの element の列（seriko の `table.rs`・`looper.rs`・`trigger.rs`・`actor.rs`） | `mouse-click-wheel-events`・`seriko-interval-combinations`・`seriko-script-triggers`・v0.2.0 の時刻の土台（✅ `dola-interrupt-ticks`） | ○ |
 | `resident-ghost-rotation`（**10-21 起票**・開発者「裏でSHIORIだけ常駐維持しておいて、さくらスクリプト投げてきたゴーストを取っ替え引っ替え切り替えるモード」） | その他・区分 A | 裏で何体ものゴーストの SHIORI を動かし続け、画面には 1 体だけを出すモード（SSP に無い areka 独自）。裏のゴーストへは時刻のイベント（今は `OnSecondChange`）だけを送り、台本を返したゴーストへ SHIORI を降ろさずに表示を替えて再生する。複数が返したら、表示中のゴーストの再生が終わるまで次を待たせ、届いた順に出す | M〜L（14〜20） | v0.4.0・`multi-ghost-runtime` の席の集まりの上（`emo2_boot/` の切り替えと着替え・`mcp/resolve.rs` ほかの宛先） | `multi-ghost-runtime`・v0.2.0 の wintf・dola の基幹の整備 | ○ |
-| `parallel-visual-script`（**10-21 起票**・`/kiro-discovery`・開発者「マウスホバーの方向性」の 2 つ目「トークを止めない即時再生モードでさくらスクリプトを割り込ませる」） | その他・区分 A | 台本の冒頭に areka 独自の印のタグがあるとき、今のトークを止めずに並走で再生する（ukadoc に無い・PLUGIN の `ScriptOption: nobreak` は待ち行列で別物）。並走でしてよいのは見た目と音だけ（面・`\![bind]`・`\i`・`\![anim]`・音・時間の待ち）で、文字・バルーン・選択肢・`\x` は読み捨てて記録に出す。本数は縛らない。印の無い台本は今どおり置き換え | M〜L（18〜24） | v0.4.0・トークの列（kanade の `steady.rs`・`events.rs`・`types.rs`、ghost の `dispatcher.rs`、sakura の `drive.rs`・`compile.rs`、seriko の `looper.rs`・`actor.rs`、`emo2_boot/talk_lifecycle.rs`） | v0.2.0 の時刻の土台（✅ `dola-interrupt-ticks`）・`talk-thread-count-growth`・再生の制御の土台（`talk-fast-forward` の前半） | ○ |
+| `parallel-visual-script`（**10-21 起票**・`/kiro-discovery`・開発者「マウスホバーの方向性」の 2 つ目「トークを止めない即時再生モードでさくらスクリプトを割り込ませる」） | その他・区分 A | 台本の冒頭に areka 独自の印のタグがあるとき、今のトークを止めずにパラレルで再生する（ukadoc に無い・PLUGIN の `ScriptOption: nobreak` は待ち行列で別物）。パラレルの流れでしてよいのは見た目と音だけ（面・`\![bind]`・`\i`・`\![anim]`・音・時間の待ち）で、文字・バルーン・選択肢・`\x` は読み捨てて記録に出す。本数は縛らない。印の無い台本は今どおり置き換え | M〜L（18〜24） | v0.4.0・トークの列（kanade の `steady.rs`・`events.rs`・`types.rs`、ghost の `dispatcher.rs`、sakura の `drive.rs`・`compile.rs`、seriko の `looper.rs`・`actor.rs`、`emo2_boot/talk_lifecycle.rs`） | v0.2.0 の時刻の土台（✅ `dola-interrupt-ticks`）・`talk-thread-count-growth`・再生の制御の土台（`talk-fast-forward` の前半） | ○ |
 | `sakura-time-critical`（**10-03 起票**・`emo-text-file-split` の実機の観測から） | その他・区分 C | 台本の `\t`（タイムクリティカル）を読み、台本の終わりか中断・選択まで、マウス系などの通知を止めて `Status` に `timecritical` を載せる（今は読まない＝`\t` を書いたメニューもなでなでの返事に置き換わる） | S〜M（8〜11） | kanade の列・台本のコンパイルの列（`sakura/decode.rs`） | `status-execution-states` | − |
 | `makoto-dll-host` | その他・区分 C | MAKOTO/2.0 の DLL のホストと起動時の鎖（後から差し替えられる入れ物の形）。`\![load/unload/reload,makoto]` は 10-04 に `makoto-reload-directives` へ切った | L（15〜18） | areka-shiori-client の列 | なし（`Cargo.lock` の席・areka-shiori-client の列の順） | − |
 | `mcp-shiori-query`（**10-05 起票**・同・開発者「SHIORI への情報要求が無い・raise_event はトークになるだけ」） | 優先・区分 A | ゴーストへ情報を問うツール 1 本＝SSTP NOTIFY と同じ振る舞いに `X-MCP-PassThru-*` の往復を足す（作法は正典の `X-SSTP-PassThru-*` を写し、名前の頭だけ経路に合わせる＝開発者裁定・ghost_terminal の `ShioriEcho` 系が実例）。データはヘッダで返り、台本が空なら喋らない。SHIORI リソースを外から直接読む形は正典に無い＝要件の議題（推しは採らない） | M〜L（12〜16） | kanade の列（`actor_resources` の隣・areka-shiori-client の `shiori3.rs` も触る＝✅ `script-security-level` は 10-23 に着地した） | ✅ `mcp-kanade-tools`（10-19 着地）・✅ `script-security-level`（ヘッダの入れ物・10-23 着地＝済み） | − |
@@ -368,10 +368,10 @@ Wave C38（見込み）リリース（v0.2.0 の spec は 0 本）
 | `play-package`（**11-28 起票**・`/kiro-discovery`・同） | その他・区分 A | 劇の入れ物: `type,play` → `play/<directory>/`・目録・中の `master/`・`ghost/`（配下・SHIORI は起こさない）・`shell/`・`balloon/`・既定がウィンドウモード・デスクトップのゴーストと並んで動く・同じ劇は 1 つ・窓を閉じたら `OnClose` で終える・劇も「1 体」・入口 3 つ（メニューの「劇」・インストールの直後・起動の引数）。細部は brief | M〜L（14〜20） | ノベルゲーム基盤 | `master-folder-resolve`・`multi-ghost-runtime`・`ghost-material-metadata`・`shell-multi-compose` | ○ |
 | `play-open-directive`（**11-28 起票**・`/kiro-discovery`・同） | その他・区分 A | ゴーストの台本の areka だけの命令 `\![play,open,識別子]`（pasta の取り決め 1）で劇を開く。命令は本体の側で受け（ghost 層は play 層を引かない）、どのゴーストがどの劇を開いてよいかの許諾を決める | S（5〜8） | ノベルゲーム基盤（入口 ①〜③ の後） | `play-package` | − |
 | `fullscreen-consent`（**11-28 起票**・`/kiro-discovery`・同） | その他・区分 A | 台本の全画面の指示を、劇・ゴーストごとの利用者の設定（常に許可／確認ダイアログ〔既定〕／常に許可しない）で受ける。いつでも窓へ戻れる。確認のダイアログは windows-reactor の上で作り、それまでは確認を「許可しない」と同じに扱ってメニューから「常に許可」を選べる | M（8〜12・ダイアログは reactor 待ち） | ノベルゲーム基盤 | `shell-multi-compose` | − |
-| `backlog-canon-store`（**11-29 起票**・`/kiro-discovery`・pasta の取り決め 1 の依頼 03） | その他・区分 C | 主の流れで再生した 1 本の字を 1 項目としてバックログに貯める（どの SHIORI のゴーストでも・選択肢の 1 本は出した字で 1 項目・字の無い 1 本と並走は貯めない・正典の `\__v[disable]` の区間は貯めない）。置き場と模型・上限と寿命・読む口。`play` の命令を含まない | M（8〜12） | ノベルゲーム基盤（`play` を待たない） | なし | − |
+| `backlog-canon-store`（**11-29 起票**・`/kiro-discovery`・pasta の取り決め 1 の依頼 03） | その他・区分 C | 主の流れで再生した 1 本の字を 1 項目としてバックログに貯める（どの SHIORI のゴーストでも・選択肢の 1 本は出した字で 1 項目・字の無い 1 本とパラレルの台本は貯めない・正典の `\__v[disable]` の区間は貯めない）。置き場と模型・上限と寿命・読む口。`play` の命令を含まない | M（8〜12） | ノベルゲーム基盤（`play` を待たない） | なし | − |
 | `backlog-marks-rollback`（**11-29 起票**・`/kiro-discovery`・同） | その他・区分 A | 目印 `\![play,mark,イベント名,r0,…]`・目印の行を選んだら後ろを捨ててイベントを GET（`\![raise]` と同じ道）・`\![play,clearlog]`・`\![play,unmark]`・出し直しの 1 本を貯めない・ウィンドウモードを出る時に目印を外す | M（8〜11） | ノベルゲーム基盤（`play` なので v0.3.0 より後） | `backlog-canon-store`・`sakura-raise-directive` | − |
 | `backlog-viewer`（**11-29 起票**・`/kiro-discovery`・同） | その他・区分 C | 正典の `\![open,backlogviewer]` の一覧の窓・項目の並びと顔・行を選ぶ操作（`backlog-marks-rollback` の口へ渡す）・舞台の上での出し方 | M（6〜10・reactor の形しだい） | ノベルゲーム基盤（windows-reactor 待ち） | windows-reactor・`backlog-canon-store`・`backlog-marks-rollback` | − |
-| `sound-fade-directive`（**11-29 起票**・`/kiro-discovery`・pasta の取り決め 1 の依頼 04） | その他・区分 A | 曲のフェード `\![play,sound,fade,名前,ミリ秒,音量[,stop]]`（命令の時刻から等速・`stop` で終わりに止める・音の要素に付く・早送りで飛ばない・出し直しの頭で終わりの値へ）。クロスフェードは命令の組で書ける。dola の連続値を音量の口へつなぐ | S〜M（5〜8） | ノベルゲーム基盤（`play` なので v0.3.0 より後） | `sound-canon-tags`・dola の連続値の口 | − |
+| `sound-fade-directive`（**11-29 起票**・`/kiro-discovery`・pasta の取り決め 1 の依頼 04） | その他・区分 A | 曲のフェード `\![play,sound,fade,名前,ミリ秒,音量[,stop]]`（命令の時刻から等速・`stop` で終わりに止める・音の要素に付く・進めても飛ばない・出し直しの頭で終わりの値へ）。クロスフェードは命令の組で書ける。dola の連続値を音量の口へつなぐ | S〜M（5〜8） | ノベルゲーム基盤（`play` なので v0.3.0 より後） | `sound-canon-tags`・dola の連続値の口 | − |
 | `areka-usage-stats`（**10-28 起票**・`/kiro-discovery`・U4「areka の利用統計連携」・議題 9） | その他・区分 A | 同意したとき（既定は無効）だけ、「使った」素材の ID を 1 日 1 回まとめて外の発信器（U2 の CLI）へ渡す。同意の正は発信器の設定・最初の同意は既定のゴーストの台詞と選択肢で尋ねる候補（メッセージボックスを使わない・設定画面は windows-reactor 待ち）・発信器が無い・失敗でも黙って飛ばす・ローカルパスや個人の名前を出さない・「匿名」と書かない。演劇の信号は演劇のパッケージの後 | M（10〜14） | 利用統計の段（ノベルゲーム基盤と並走してよい） | `ghost-material-metadata`・外の U2（発信器） | − |
 | `doc-compat-architecture-rename`（**11-05 起票**・`doc-tree-tidy` のタスク 5.1・`/kiro-discovery`・同 spec の要件 6.5） | その他・区分 C | `doc/COMPAT_ARCHITECTURE.md` を名前の決まりに合う名前（推す名前は `doc/compat-architecture.md`）へ `git mv` し、`doc/README.md` の例外の表の行を消し、直下の表と動かした名前の対応の表を直し、名指し（クレートのコメント 18 ファイル・steering・スキル・`doc/` の中の文書・ukadoc-coverage の台帳・未完了の spec の文書）を直す。**名指すファイルを受け持つ見直しの spec と本体のクレート分けの 6 本とは同じウェーブに置かない** | S（3〜5） | 版に縛らない。`doc/COMPAT_ARCHITECTURE.md` を名指すファイルを受け持つ見直しの spec（10-28 の数えで 9 本・着手のときに grep で数え直す）と本体のクレート分けの 6 本（`placement-crate-split` から）とは同じウェーブに置かない | `doc-tree-tidy` | − |
 | `panic-report-log-reentry`（**12-07 起票**・`windows-rs-boundary-prep` の完了の棚卸・`/kiro-discovery`） | バグ・区分 B | 記録の層の中で panic が起きると、本体の panic の受け手（`panic_report.rs`）の `error!` が同じ層へ入り直して固まるおそれがある。受け手が固まらず知らせのファイルを残して前の受け手まで進むようにし、決定論のテストで固定する（直し方は要件の議題）。細部は brief | S（4〜6） | v0.3.0（次の版） | ✅ `windows-rs-boundary-prep` | − |
@@ -380,7 +380,7 @@ Wave C38（見込み）リリース（v0.2.0 の spec は 0 本）
 
 > brief を書くほど固まっていない宿題。**着手の判断は棚卸で行う**（格上げするときは `/kiro-discovery`）。登記時の全文（数え方つき）は history「2026-10-02 棚卸⑳退避」、棚卸㉒の前の全文は history「2026-10-05 棚卸㉒退避」。棚卸㉓で brief にした 5 項目（6 本）の全文は history「2026-10-10 棚卸㉓退避」。 棚卸㉙で brief にした 3 項目（`install.txt` の `type,package`・SSTP の受信・`\_b[…,inline]`）の全文は history「2026-10-23 棚卸㉙退避」。
 
-**pasta のノベルの依頼書を待つもの**（2026-10-28 `/kiro-discovery`）: ノベルの進行と入力の残り・バックログと巻き戻し・セーブとロード・システム画面の部品・ノベルの音の拡張・制作と配布の導線・pasta の P2（演劇のパッケージは `play-package` が持つ）。一覧と申し送りは「テーマ別の決めごと」の「利用統計とノベルゲーム基盤」の「受け口」、原文は `doc/ideas/novel-platform.md`。
+**pasta のノベルの依頼書を待つもの**（2026-10-28 `/kiro-discovery`）: ノベルの進行と入力の残り・バックログと巻き戻し・保存と読込・システム画面の部品・ノベルの音の拡張・制作と配布の導線・pasta の P2（演劇のパッケージは `play-package` が持つ）。一覧と申し送りは「テーマ別の決めごと」の「利用統計とノベルゲーム基盤」の「受け口」、原文は `doc/ideas/novel-platform.md`。
 
 **製品の穴**
 
@@ -518,14 +518,14 @@ Wave C38（見込み）リリース（v0.2.0 の spec は 0 本）
 
 > 開発者指示（2026-10-01）「areka では設計上、シェルとバルーンの描画区別を付けないように留意してもらっていたと思う。実際に、シェル内にバルーン領域を持つゴーストを設計したい。イメージは『窓際のぱすたさん』の縦書きキャッチコピー（ghost_dev リポジトリ `doc/assets/text_layout/縦書きキャッチコピー.html`）。実装時期は α 後なるべく早い時期」。**完全に areka 独自の仕様＝差別化のための機能**（開発者）。参考の寸法は同ゴーストの `doc/画面設計_縦書き要件定義.md` §3.1（白い窓の絵の中に、天 62px・外側 14px・右の台詞欄 2 列・左の独白欄 3 列・本文 27px・列ピッチ 48px）。
 
-- **起票時の実測（main `35209987`）**: 「シェルとバルーンを区別しない」は一番下の層（emo-present の窓ごとの組み立て＝どの窓にも文字の層の差し込み口がある・拡大率も流れる）では本当で、その上（文字の描き手の結線・`BalloonModel` だけの設定・1 スコープ 1 か所・文字の数でバルーンの窓が出る）は区別している。土台の作り直しは要らず、上の層の配線と宣言の決まりが要る。正典（ukadoc）には、シェルの中の文字の場所・1 人に 2 か所・ルビ・縦中横・禁則・クリックでの早送りのいずれも無い（調査で 0 件）。
+- **起票時の実測（main `35209987`）**: 「シェルとバルーンを区別しない」は一番下の層（emo-present の窓ごとの組み立て＝どの窓にも文字の層の差し込み口がある・拡大率も流れる）では本当で、その上（文字の描き手の結線・`BalloonModel` だけの設定・1 スコープ 1 か所・文字の数でバルーンの窓が出る）は区別している。土台の作り直しは要らず、上の層の配線と宣言の決まりが要る。正典（ukadoc）には、シェルの中の文字の場所・1 人に 2 か所・ルビ・縦中横・禁則・クリックで進めることのいずれも無い（調査で 0 件）。
 - **決めたこと（開発者確定・要件の段で覆してよい）**:
   1. surfaces.txt の新しいブレス `balloon.名前`（ukadoc の「surface*ブレス」と同じ用語の型）。中身はバルーンの descript.txt と同じキー＋大きさ（仮称 `size`）。大きさはブレスが持つ（サーフェスごとに大きさが変わるのは良くない）。
   2. 置くのは `surface*`ブレスの element定義 `elementN,balloon,名前,X,Y`（描画メソッド `balloon`＝画素を重ねるのでなく文字を描く）。数は任意。将来の「`surface1000` を element定義で置く」とも整合する（正典の pattern定義が描画メソッドを残しファイル名の欄でサーフェスを指す前例）。
   3. **バルーンの中身はすべて互換**＝同じバルーンの実装で、描く先が替わるだけ。背景の絵は持たない。当てはまらないのは `windowposition.*`・`use_self_alpha`・`use_input_alpha` だけ。
   4. 行き先は「スコープ × 名前」・既定は一番若い element番号・`\b[名前]` で切り替え・普通のバルーンと併用しない・`\c` は今の行き先だけ・選択肢も出す・フォントはシェル → ゴーストのフォルダの順。
   5. サーフェスの切り替え: 同じ名前があれば文字ごと移る／無ければ文字を持ったまま隠し既定へ書く／1 つも無ければ普通のバルーンへ。
-  6. 早送り＝話している最中の 1 クリックで次の `\x` か台詞の終わりまで（箱のクリックはシェルのイベントにしない）。**クリック待ちは台本に明示した `\x` だけ＝自動の改ページは作らない**（「デスクトップマスコットは利用者の状況お構いなしに喋るもの」）。あふれは正典の自動スクロール＋（独立 spec の）押し出しのフェード。
+  6. 進める＝話している最中の 1 クリックで次の `\x` か台詞の終わりまで（箱のクリックはシェルのイベントにしない）。**クリック待ちは台本に明示した `\x` だけ＝自動の改ページは作らない**（「デスクトップマスコットは利用者の状況お構いなしに喋るもの」）。あふれは正典の自動スクロール＋（独立 spec の）押し出しのフェード。
   7. ルビ `\![text,ruby,親文字,ルビ]`・縦中横 `\![text,combine-upright,…]`（台本の独自拡張は SSP の流儀に倣い `\!` に入れ、`\![text,…]` を文字組みの入り口にする）。キーは CSS のプロパティ名の `-` を `_` にした名前（`line_break`〔既定 `anywhere`＝互換〕・`hanging_punctuation`・`text_combine_upright`・`text_orientation`・`line_height`・`letter_spacing`）。
   8. 未実装の印（`arrow*`・`onlinemarker.*`・`number.*`・`sstpmarker.*`・`sstpmessage.*`）も今回の spec 群で実装まで持つ（開発者指示）。SSTP の 2 項目は表示だけ作り、受信は登記だけの行「SSTP の受信」。
 - **採らなかったもの**: 透明なバルーンをシェルに重ねる案（正典だけで組めるが窓が 2 枚・1 人 2 か所が無理）・バルーンの側に「シェルの上に描く」と書かせる案（バルーンが特定のシェルの寸法に縛られる）・`balloon.*`ブレスは見た目だけで矩形はサーフェスの専用行に書く案（将来のサーフェスの element定義と書き方が分かれる）・青空文庫式のルビ（唐突）・新しいタグ（`\_r` など）・自動の改ページ・背景の絵・SSP の「縦書きでは同梱フォントを標準ゴシックへ差し替える」（GDI の制約で、areka の DirectWrite には無い）。
@@ -536,7 +536,7 @@ Wave C38（見込み）リリース（v0.2.0 の spec は 0 本）
 - [x] areka-P0-shell-balloon-frame-align -- 箱の置き場所の付け替えを `\s` と同じフレームに収める・`Status` の 1 フレームの欠けと箱だけのときの警告（`shell-balloon` の実機の確かめの気付き・バグ）。Dependencies: areka-P0-shell-balloon
 - [ ] balloon-font-file -- `font.name`・`\f[name]` のフォントファイル（バルーン／シェル → ゴーストのフォルダ）。Dependencies: α 完成宣言
 - [ ] text-typesetting -- 禁則・ぶら下げ・縦中横・字の向き・縦書きの字形。Dependencies: α 完成宣言
-- [ ] talk-fast-forward -- クリックでの早送り・`\x`／`\x[noclear]`・`clickwaitmarker.*`。Dependencies: areka-P0-shell-balloon
+- [ ] talk-fast-forward -- クリックで進める・`\x`／`\x[noclear]`・`clickwaitmarker.*`。Dependencies: areka-P0-shell-balloon
 - [ ] text-ruby -- `\![text,ruby,…]`・`line_height`・`letter_spacing`。Dependencies: text-typesetting
 - [ ] balloon-markers -- `onlinemarker`・`number` と `\![set,balloonnum]`・SSTP の印（表示だけ）・装飾の系列。Dependencies: areka-P0-shell-balloon（`arrow*` と手動スクロールは ✅ `balloon-scroll-arrows` が作った）
 - [ ] balloon-scroll-fade -- 押し出される行（列）のフェード（areka 独自・既定は無効）。Dependencies: balloon-scroll-arrows（✅ 着地）
@@ -567,8 +567,8 @@ Wave C38（見込み）リリース（v0.2.0 の spec は 0 本）
 > 開発者指示（2026-10-01）「文字のタイプライター表現において、フェードインしながら文字を表示するモードが欲しい。よくノベルゲームで見ますよね。より夢のある仕様では、ニンテンドーのゲームみたいに、文字が踊りながら表示されるエフェクトも欲しいけど、これは Option の夢 spec として別に切ってください」。
 
 - **起票時の実測（main `9cf09f5d`）**: 1 字ずつの表示は字ごとの「現れる時刻」を既に持つ（`areka-emo-text/src/state.rs` の `visible`）＝フェードも動きも「現れる時刻からの経過」の純関数で決まる。手が要るのは描画の側で、今は一度描いた字を描き直さない。
-- **決めたこと（開発者確定）**: ⑴ 有効にする書き方はバルーンのキー `text_reveal`（`balloon.*`ブレスにも書ける）と台本 `\![text,reveal,…]`（台詞の終わりまで）の両方。⑵ 早送りのクリックと `\_q` の中では即座に不透明・定位置。⑶ 既定のフェードの長さは 150ms。⑷ 夢の方は**現れるときだけ動いて止まる**（跳ねる＝ポーンと跳ねて定位置に戻る・揺れる）。ずっと動き続ける演出は負荷が大きく目に毒なので作らない。
-- **採らなかったもの**: キーだけ（ここぞという台詞だけ切り替えられない）・早送りでもフェードを待たせる・ずっと動き続ける演出。
+- **決めたこと（開発者確定）**: ⑴ 有効にする書き方はバルーンのキー `text_reveal`（`balloon.*`ブレスにも書ける）と台本 `\![text,reveal,…]`（台詞の終わりまで）の両方。⑵ 進めるクリックと `\_q` の中では即座に不透明・定位置。⑶ 既定のフェードの長さは 150ms。⑷ 夢の方は**現れるときだけ動いて止まる**（跳ねる＝ポーンと跳ねて定位置に戻る・揺れる）。ずっと動き続ける演出は負荷が大きく目に毒なので作らない。
+- **採らなかったもの**: キーだけ（ここぞという台詞だけ切り替えられない）・進めてもフェードを待たせる・ずっと動き続ける演出。
 
 #### Specs (dependency order)
 
@@ -896,7 +896,7 @@ Wave C38（見込み）リリース（v0.2.0 の spec は 0 本）
 - [→] areka-P0-seriko-rebuild-hidden-lottery -- （2026-10-11 `seriko-trigger-lottery-gaps` の件 3 に吸収・brief は同 spec に写した）`rebuild` が 2 段になり、見えていない部品で 3 語の再生は始まらないこと（1 段目の抽選の乱数の並びは変えていない）・評価の順を変えるときに保つ約束・近い件 `seriko-lottery-ended-play-skip` を申し送った。Dependencies: areka-P0-seriko-trigger-intervals
 - [ ] coverage-roadmap-refresh -- 報告の道具が行末を LF で書き出す件・項目を実装済みへ移すときに見張りが求めるものの一覧が無い件・2 つの枝が同じ誤った行数を書いて git が黙って通した件・触っていない古い記述 4 つを申し送った。Dependencies: none
 - [x] areka-P0-mcp-kanade-tools -- （2026-10-19 に完了・検体の README の手順は同 spec の 6.3 で戻した）実機で `sakurascript` が `NG:not implemented yet` を返すことを確かめ、`boot.lua` の差し替えで台本を流したこと・着地したら検体の README の手順を戻せることを申し送った。Dependencies: none
-- [ ] talk-fast-forward -- 実機で `\x` が待たず消しもしないこと（新しい事実は無い）・口パクが文字の現れる時刻の式を写して持つので、早送りと `\x` で時刻を変えるなら `talk.rs` も合わせることを申し送った。Dependencies: none
+- [ ] talk-fast-forward -- 実機で `\x` が待たず消しもしないこと（新しい事実は無い）・口パクが文字の現れる時刻の式を写して持つので、進める操作と `\x` で時刻を変えるなら `talk.rs` も合わせることを申し送った。Dependencies: none
 - [ ] sakura-time-directives -- 実機で `\_q` が効かないこと（新しい事実は無い）・cue の再生時間を変えるだけなら `talk.rs` に手は要らない見込みだが、`\_q` で区切りを 2 つ以上越える場面の実機の確かめを 1 項目足すことを申し送った。Dependencies: none
 
 #### Specs (dependency order)
@@ -1267,18 +1267,18 @@ Wave C38（見込み）リリース（v0.2.0 の spec は 0 本）
 
 - [ ] resident-ghost-rotation -- 裏で SHIORI だけを常駐させ、台本を返したゴーストへ表示を替えて再生する（裏へは時刻だけ・同時なら表示中の再生の終わりまで待たせる）。v0.4.0。Dependencies: multi-ghost-runtime・v0.2.0 の wintf・dola の基幹の整備
 
-### 台本の並走（2026-10-21 `/kiro-discovery` で起票）
+### パラレルの台本（2026-10-21 `/kiro-discovery` で起票）
 
 > 出どころ（2026-10-21 開発者）: 「マウスホバーの方向性　1.シェル定義のアニメーション発動条件にリージョン判定マッチを入れる。（中略）シェル定義だけで実現可能→こちらはおそらくすでに起票済み　2.トークを止めない即時再生モードでさくらスクリプトを割り込ませる。理論上はさくらスクリプトは並走再生いくらでも出来る、が、やれれば良いというものではない気がする。→多分未起票。さくらスクリプトの冒頭に特定のタグがあるとき、これまで再生していたスクリプトを『止めず』、スクリプト再生を並走させる」
 
 - **1 つ目**は起票済みの `shell-hover-animation`（上の「シェルのホバーのアニメ」）＝新しい起票なし。
-- **決めたこと**（同日の答え）: 並走でしてよいのは見た目と音だけ（文字・バルーン・選択肢・クリック待ちは読み捨てて記録に出す）／本数は縛らない／版＝v0.4.0（`shell-hover-animation` と同じ）。
-- **見つけたこと**: ukadoc に並走は無い（PLUGIN/2.0 の `ScriptOption: nobreak` は「今のトークを最後まで喋った後で実行する」待ち行列）。kanade の `Phase::Steady{talk}` と ghost の dispatcher の `active` はどちらも「1 本だけ」の枠で、返事は枠を上書きする。dola の `CuePlayer` は受け身の作りで並べられる。`\i`・`\![anim]`・音のタグはまだ受け手が無い（本 spec は作らない）。
-- **範囲の外**: `\i`・`\![anim]`・音の受け手／シェルの書き方だけのホバー／並走の台本に文字を許すこと／待ち行列。
+- **決めたこと**（同日の答え）: パラレルの流れでしてよいのは見た目と音だけ（文字・バルーン・選択肢・クリック待ちは読み捨てて記録に出す）／本数は縛らない／版＝v0.4.0（`shell-hover-animation` と同じ）。
+- **見つけたこと**: ukadoc にパラレルは無い（PLUGIN/2.0 の `ScriptOption: nobreak` は「今のトークを最後まで喋った後で実行する」待ち行列）。kanade の `Phase::Steady{talk}` と ghost の dispatcher の `active` はどちらも「1 本だけ」の枠で、返事は枠を上書きする。dola の `CuePlayer` は受け身の作りで並べられる。`\i`・`\![anim]`・音のタグはまだ受け手が無い（本 spec は作らない）。
+- **範囲の外**: `\i`・`\![anim]`・音の受け手／シェルの書き方だけのホバー／パラレルの台本に文字を許すこと／待ち行列。
 
 #### Specs (dependency order)
 
-- [ ] parallel-visual-script -- 冒頭の印のタグで、見た目と音だけの台本を今のトークを止めずに並走させる（本数は縛らない・文字などは読み捨てて記録）。v0.4.0。Dependencies: v0.2.0 の時刻の土台（✅ `dola-interrupt-ticks`）・talk-thread-count-growth
+- [ ] parallel-visual-script -- 冒頭の印のタグで、見た目と音だけの台本を今のトークを止めずにパラレルで再生する（本数は縛らない・文字などは読み捨てて記録）。v0.4.0。Dependencies: v0.2.0 の時刻の土台（✅ `dola-interrupt-ticks`）・talk-thread-count-growth
 
 ### sylphya の sqlite の KVS（2026-10-21 `/kiro-discovery` で起票）
 
@@ -1531,7 +1531,7 @@ Wave C38（見込み）リリース（v0.2.0 の spec は 0 本）
 ### 台本の付帯情報（2026-10-25 `/kiro-discovery` で起票）
 
 - **出どころ**: 開発者「さくらスクリプトにファイル指定が含まれる場合、そのファイルのフォルダはカレントディレクトリが『ghost/master(SHIORI.DLLのある場所)』フォルダになる。スクリプト情報のメタデータとして、カレントディレクトリを持たせてた方がよいかもしれない」「多分、台本ごとに台本が基準とするカレントディレクトリとか送信元が何かとかを特定できる情報があればよいと思うのです。実装時期はdolaとかの基礎整備をするタイミングかなと思っています」。
-- **決めたこと**: 新しい 1 本 `talk-script-metadata`（v0.2.0・区分 A）。基準は ukadoc の「[実行したゴーストのフォルダ]/ghost/master」＝送ったゴーストでなく喋るゴースト。プロセスのカレントディレクトリは替えない（複数のゴースト・台本の並走で取り合う）。置き場は `ScriptOrigin` に入れない（信用度の語と別物）。ファイルを指すタグそのものは各 spec の持ち物のまま。
+- **決めたこと**: 新しい 1 本 `talk-script-metadata`（v0.2.0・区分 A）。基準は ukadoc の「[実行したゴーストのフォルダ]/ghost/master」＝送ったゴーストでなく喋るゴースト。プロセスのカレントディレクトリは替えない（複数のゴースト・パラレルの台本で取り合う）。置き場は `ScriptOrigin` に入れない（信用度の語と別物）。ファイルを指すタグそのものは各 spec の持ち物のまま。
 - **下流の brief へ足したこと**: `balloon-inline-image`・`balloon-font-file`・`tasktray-ghost-icon` の Upstream に「基準のフォルダは `talk-script-metadata` の解き方を使う」を 1 行。
 
 - [ ] talk-script-metadata -- 台本ごとに実行するゴーストの置き場と送り手を持たせ、ファイルを指すタグの相対パスを 1 つの関数で解く（v0.2.0・区分 A）。Dependencies: none
@@ -1554,8 +1554,8 @@ Wave C38（見込み）リリース（v0.2.0 の spec は 0 本）
 
 pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正は、pasta のマニュアルの章「ベースウェアとの取り決め」（`book/src/reference/baseware-contract.md`・取り決めの版 1）。依頼書 7 通は pasta の `doc/areka-requests/`（束ごとの状態は同じフォルダの `mapping.md`）。依頼書の受け先は下の「pasta の取り決め 1 の依頼書の取り込み」の節。入った areka の公開した版は、pasta のセッションへ知らせる（pasta の章の版の表に載る）。
 
-- ノベルの進行と入力の残り（N2）: 取り決めで閉じた。オートは続きの命令 `\![play,next,ミリ秒,…]` の引数、既読スキップは SHIORI が打つ `\![play,fastmode,1／0]`、キーボード送りは `key-press-event` の `OnKeyPress` を SHIORI が受ける形、設定値（文字の速さ・オートの待ち・既読の扱い）は SHIORI が持つ（文字の速さは正典の `\![set,balloonwait,…]`）。クリック送り・早送り・`\x`・続きの命令は `talk-fast-forward`。
-- バックログと巻き戻し（N4 の前半）: `backlog-canon-store`・`backlog-marks-rollback`・`backlog-viewer` へ。セーブとロードは SHIORI だけが持ち、areka に控えを作らない。システム画面の部品は、シェルの絵（アクター）と当たり判定で作る。どちらも areka に起票する物は無い。
+- ノベルの進行と入力の残り（N2）: 取り決めで閉じた。クリック待ちモードがオートの時のクリック待ち時間は続きの命令 `\![play,next,ミリ秒,…]` の引数、既読スキップは SHIORI が打つ `\![play,fastmode,1／0]`、キーボード送りは `key-press-event` の `OnKeyPress` を SHIORI が受ける形、設定値（文字の速さ・クリック待ち時間・既読の扱い）は SHIORI が持つ（文字の速さは正典の `\![set,balloonwait,…]`）。クリック送り・進める・`\x`・続きの命令は `talk-fast-forward`。
+- バックログと巻き戻し（N4 の前半）: `backlog-canon-store`・`backlog-marks-rollback`・`backlog-viewer` へ。保存と読込は SHIORI だけが持ち、areka に控えを作らない。システム画面の部品は、シェルの絵（アクター）と当たり判定で作る。どちらも areka に起票する物は無い。
 - ノベルの音の拡張（N3 の後段）: 曲のフェードとクロスフェードは `sound-fade-directive` へ。同じ曲を鳴らし直さないこと・区分ごとの音量は SHIORI の持ち物で、areka には起票しない。台詞と結び付く声・バックログからの聞き直しは、取り決め 1 の依頼に無く、ここに残す。
 - 演劇のパッケージ（M2）: `play-package` の brief へ移した（種別は新しい `type,play`・置き場は `play/`・SSP には断られてよいので、SSP に入れられたときの知らせ方は持たない）。劇の master も今の descript の `shiori` で SHIORI を選ぶ見込みなので、`shiori4-api` へ書き足しが要るかは `play-package` の要件の段で確かめる。演劇の信号（再生の開始・場面への到達・再生の完了）は `areka-usage-stats` へ。
 - 制作と配布の導線（M3）: lint・プレビュー・サンプルの演劇・配布の手引き・登記簿への登録の手順（M2 の後）。
@@ -1824,12 +1824,12 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 > 2026-11-19 に、ノベルに関わる 8 つの単位で暫定の設計と検証を行い（記録は各 spec のフォルダの `provisional-design.md`・`provisional-design-validation.md` と `doc/ideas/novel-provisional-design-summary-2026-11-19.md`）、areka の中で閉じる議題を 2026-11-20 に開発者と 1 つずつ議論した。決めの全文と開発者の言葉は `doc/ideas/novel-decisions-2026-11-20.md`。
 
 - **立場**（開発者）: 「arekaの立場は、『イベントを投げて、さくらスクリプトが返ってきたら、再生する』という仕組みを壊さずに、仕様を拡張する姿勢」「SSPは『さくらスクリプトプレイヤー』の略ですが、arekaも似た立場。違うのはさくらスクリプトの並走を許容する設計に移行し、表現力を会得すること」。既定の動作（ukadoc の動き）に影響が出る決定は取らない。
-- **台本の命令で作る物**（名前は仮・pasta の取り決めで決める）: 再生を早送りする命令（絵のクリックには、SHIORI がこれを並走の 1 本で返す）・高速再生の入切・続きを示すキューコマンド（`\x` とは別。「このスクリプトには続きがあります」「クリックで進めてください」）。
-- **高速再生基盤と道具**: 基盤を 1 つ作り、`\_q`・吹き出しのクリックの早送り・早送りの命令・高速再生の入切・出し直しの印を、その上の道具にする。順は、dola の直し → 基盤 → 正典の道具 → areka の命令の道具。`talk-fast-forward` と `sakura-time-directives` の切り方は、この向きで見直す。
+- **台本の命令で作る物**（名前は仮・pasta の取り決めで決める）: 再生を進める命令（絵のクリックには、SHIORI がこれをパラレルの 1 本で返す）・既読スキップモードの入切・続きを示すキューコマンド（`\x` とは別。「このスクリプトには続きがあります」「クリックで進めてください」）。
+- **既読スキップ基盤と道具**: 基盤を 1 つ作り、`\_q`・吹き出しのクリックで進める働き・進める命令・既読スキップモードの入切・出し直しの印を、その上の道具にする。順は、dola の直し → 基盤 → 正典の道具 → areka の命令の道具。`talk-fast-forward` と `sakura-time-directives` の切り方は、この向きで見直す。
 - **時期**: dola の直し（v0.2.0）が最優先。`play` に関わる物は v0.3.0 より後。`\_q` は優先度が高く、ノベルゲームを出す頃には動かす（「いつか」の段から出す）。**段と列への反映は、次の棚卸で行う。**
 - **命令の配り方**: 同じ命令を複数の受け口が拾ってよい。`consumer_ledger.rs` の「1 つの命令を拾う係は 1 つまで」の縛りは外す（表は残す）。コードの直しは、最初に複数の受け口が要る spec が行う。
-- **そのほか**: 早送りは中身を見ない・並走は並走（areka は裁かない）・値を時間で変える仕組みは dola が持つ・素材の決まりの差し替えと要求と「替えさせない」の指定は brief のまま残す。
-- **作り直しと、その後の決め**（2026-11-20）: 単位をまたぐ骨組み（`doc/ideas/novel-redesign-2026-11-20/00-architecture.md`）を先に決めて、7 つの単位を作り直し、3 つの目で検証した（同じフォルダ）。開発者が承認した 4 件: 吹き出しを押したら早送り、を命令なしで足す／続きの 1 本が届いたら、字を消して空の箱を出したままにする／高速再生の間は、並走の区間も一度に配る／**時刻の土台（✅ `dola-interrupt-ticks`）に、ノベルの基盤が求める 5 つを、v0.2.0 の要件の段で入れる前提で確かめる**（その要件に入って着地した）。pasta の側の決め: 立ち位置は pasta が命令で渡す（役は要らなくなった）・右クリックのメニューは差し替えない。
+- **そのほか**: 進める働きは中身を見ない・パラレルはパラレル（areka は裁かない）・値を時間で変える仕組みは dola が持つ・素材の決まりの差し替えと要求と「替えさせない」の指定は brief のまま残す。
+- **作り直しと、その後の決め**（2026-11-20）: 単位をまたぐ骨組み（`doc/ideas/novel-redesign-2026-11-20/00-architecture.md`）を先に決めて、7 つの単位を作り直し、3 つの目で検証した（同じフォルダ）。開発者が承認した 4 件: 吹き出しを押したら進める、を命令なしで足す／続きの 1 本が届いたら、字を消して空の箱を出したままにする／既読スキップモードの間は、パラレルの区間も一度に配る／**時刻の土台（✅ `dola-interrupt-ticks`）に、ノベルの基盤が求める 5 つを、v0.2.0 の要件の段で入れる前提で確かめる**（その要件に入って着地した）。pasta の側の決め: 立ち位置は pasta が命令で渡す（役は要らなくなった）・右クリックのメニューは差し替えない。
 - **起票**（開発者の承認・正典の拾い残し・`play` の命令ではない）: `sakura-raise-directive`・`key-press-event`。置く波は棚卸で決める。
 
 #### Specs (dependency order)
@@ -1841,7 +1841,7 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 
 > 決まりの正本は `doc/ideas/play-layer-folders-2026-11-28.md`（要件の段で覆してよい）。上の 11-20 の節と `doc/ideas/novel-platform.md` の決め 4・7 の食い違う所は、この節が勝つ。
 
-- **play 層**: ghost 層の上位で、ukadoc に無い areka の拡張。劇（play）は設計の上でゴーストと同じ入れ物で、違いは「既定がウィンドウモード」と「配下にゴーストを持てる」の 2 つだけ。ノベルゲームを組むための入れ物と管理が play 層で、窓の中の演出（舞台・並び・転換・並走・早送り・`play` の命令など）は ghost 層の働き＝ウィンドウモードに入ればゴーストも使える。
+- **play 層**: ghost 層の上位で、ukadoc に無い areka の拡張。劇（play）は設計の上でゴーストと同じ入れ物で、違いは「既定がウィンドウモード」と「配下にゴーストを持てる」の 2 つだけ。ノベルゲームを組むための入れ物と管理が play 層で、窓の中の演出（舞台・並び・転換・パラレル・進める・`play` の命令など）は ghost 層の働き＝ウィンドウモードに入ればゴーストも使える。
 - **根の最上位**: `play/`（新）・`ghost/`・`balloon/`・`shell/`（新・フリーシェル）。劇の中は `master/`・`ghost/`（配下）・`shell/`・`balloon/`。
 - **探す順・識別子・記憶**（ゴーストにも劇にも共通）: 自分の入れ物の中 → 最上位（根の登録順・最初に見つかったもの・同じ根の中は名前の順）。識別子は `descript.txt` の `id` → そのフォルダの `install.txt` の `directory` → フォルダ名。入れ物の外から借りた素材の状態は、借りた側の `<master>/profile/areka/` にしまう。
 - **書庫の種別**: `type,play` → `play/`・`type,freeshell` → `shell/`（新しい種別・SSP には断られてよい）。正典の `type,shell` は今までどおりゴーストの中。
@@ -1868,13 +1868,13 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 
 - **入力**: pasta の `novel-areka-contract` が渡した依頼書 7 通（pasta の `doc/areka-requests/01〜07`）。取り決めの正は pasta のマニュアルの章「ベースウェアとの取り決め」（`book/src/reference/baseware-contract.md`・取り決めの版 1）で、依頼書と食い違えば章が正。依頼書は書き換えず、変える時は pasta が追いの 1 通を足す。
 - **道**: 既にある brief への追記と、新しい brief の混ざり（道 E）。追記先は、どれも brief だけの段で、各 brief の末尾に「pasta の取り決め（取り決めの版 1）からの依頼」の節を足した（足すこと・取りやめること・依頼書へのリンク）。
-- **束ごとの受け先**: 01 再生の制御＝`talk-fast-forward`・`sakura-time-directives`・`sakura-raise-directive`（この束は再生の制御の束として切り直してよい）／02 並走＝`parallel-visual-script`／03 目印とバックログ＝新しい `backlog-canon-store`・`backlog-marks-rollback`・`backlog-viewer`（暫定設計 `03-mark-backlog.md` の 13 章の 3 つの切り）／04 音＝`sound-canon-tags` と新しい `sound-fade-directive`／05 舞台＝`shell-multi-compose`・`fullscreen-consent`・`ghost-material-metadata`・`play-package`（束は刻まずに届いた。舞台の分け方は棚卸で決める）／06 正典の拾い残し＝`sakura-raise-directive`・`key-press-event`／07 劇を開く＝`play-open-directive`。
+- **束ごとの受け先**: 01 再生の制御＝`talk-fast-forward`・`sakura-time-directives`・`sakura-raise-directive`（この束は再生の制御の束として切り直してよい）／02 パラレル＝`parallel-visual-script`／03 目印とバックログ＝新しい `backlog-canon-store`・`backlog-marks-rollback`・`backlog-viewer`（暫定設計 `03-mark-backlog.md` の 13 章の 3 つの切り）／04 音＝`sound-canon-tags` と新しい `sound-fade-directive`／05 舞台＝`shell-multi-compose`・`fullscreen-consent`・`ghost-material-metadata`・`play-package`（束は刻まずに届いた。舞台の分け方は棚卸で決める）／06 正典の拾い残し＝`sakura-raise-directive`・`key-press-event`／07 劇を開く＝`play-open-directive`。
 - **注記で受けた 2 件**: 06 の「`basewareversion` で版を知らせる」は済み（OnBoot の後に NOTIFY で送っている・今のまま）。04 の「同じ曲を打ち直さない」は SHIORI の決まりで、areka の要件にしない。
 - **返事**: 束ごとの受け先の名前と、入った areka の公開した版を、pasta のセッションへ知らせる（pasta の `doc/areka-requests/mapping.md` と章の版の表が持つ）。
 
 #### Existing Spec Updates
 
-- [ ] talk-fast-forward -- 続きの命令 `next`・早送り `fastforward`・高速再生 `fastmode`・出し直し `again` の再生の所・1 本の形を足し、`\![play,xtimeout]` を取りやめた。Dependencies: なし
+- [ ] talk-fast-forward -- 続きの命令 `next`・進める `fastforward`・既読スキップ `fastmode`・出し直し `again` の再生の所・1 本の形を足し、`\![play,xtimeout]` を取りやめた。Dependencies: なし
 - [ ] sakura-time-directives -- `\_q` と `\![set,balloonwait]`（文字の速さ）を取り決めの受け先として足した。Dependencies: なし
 - [x] sakura-raise-directive -- 続きの命令と目印のイベントを `\![raise]` と同じ道で、許可の一覧に依らず送ることを足した。Dependencies: なし
 - [ ] parallel-visual-script -- 1 本まるごとの印 `\![parallel]` と区間の印・書ける物と読み捨てる物・当て方と終わり方を足し、引数なしを効かせない前提を取りやめた。Dependencies: なし
@@ -1888,7 +1888,7 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 
 #### Specs (dependency order)
 
-- [ ] backlog-canon-store -- 主の流れの 1 本を 1 項目としてバックログに貯める（正典・`\__v[disable]`・選択肢の 1 本・並走は貯めない）（区分 C・S〜M）。Dependencies: なし
+- [ ] backlog-canon-store -- 主の流れの 1 本を 1 項目としてバックログに貯める（正典・`\__v[disable]`・選択肢の 1 本・パラレルは貯めない）（区分 C・S〜M）。Dependencies: なし
 - [ ] backlog-marks-rollback -- 目印・目印の行を選んだ時のイベント・`clearlog`・`unmark`・出し直しを貯めない・窓を出る時に目印を外す（区分 A・M）。Dependencies: backlog-canon-store, sakura-raise-directive
 - [ ] backlog-viewer -- 正典の `\![open,backlogviewer]` の一覧の窓と行を選ぶ操作（区分 C・M・windows-reactor 待ち）。Dependencies: backlog-canon-store, backlog-marks-rollback
 - [ ] sound-fade-directive -- 曲のフェード `\![play,sound,fade,…]` とクロスフェードの組（区分 A・S〜M）。Dependencies: sound-canon-tags
