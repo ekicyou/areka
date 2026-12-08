@@ -647,3 +647,51 @@ fn children_cover_only_sheet_rows_of_pure_bind_animations() {
     let keys: Vec<_> = world.import_table().children().map(|(k, _)| k).collect();
     assert_eq!(keys, [key(0, 1, 2)]);
 }
+
+fn import_ranged(index: u32, target: &str, min: u32, max: u32) -> Pattern {
+    Pattern {
+        wait: PatternWait::range(min, max),
+        ..import_row(index, target)
+    }
+}
+
+#[test]
+fn rest_with_a_zero_to_positive_range_is_the_first_frame() {
+    let (rest, world, parent) = rest_of(
+        &film_decoder(&[100, 70]),
+        vec![import_ranged(0, "anim.png", 0, 100)],
+    );
+    assert_eq!(rest, Some(picture(world.import_table(), parent, 0)));
+}
+
+#[test]
+fn rest_with_a_positive_minimum_range_is_nothing() {
+    let (rest, ..) = rest_of(
+        &film_decoder(&[100, 70]),
+        vec![import_ranged(0, "anim.png", 10, 100)],
+    );
+    assert_eq!(rest, Some(ImportRest::Nothing));
+}
+
+#[test]
+fn child_waits_the_range_minimum_without_choosing_from_the_range() {
+    let (world, parent) = children_of(
+        &film_decoder(&[0, 100]),
+        vec![import_ranged(0, "anim.png", 30, 100)],
+    );
+    assert_eq!(
+        world.import_table().child(key(0, 1, 0)),
+        Some(ImportChild {
+            sheet: parent,
+            wait_ms: 30,
+            rest: None,
+        })
+    );
+    let (world, _) = children_of(
+        &film_decoder(&[0, 100]),
+        vec![import_ranged(0, "anim.png", 0, 100)],
+    );
+    let child = world.import_table().child(key(0, 1, 0)).unwrap();
+    assert_eq!(child.wait_ms, 0);
+    assert!(child.rest.is_some());
+}
