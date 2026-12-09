@@ -43,6 +43,7 @@
   - 合成の色空間と素材の色空間の決まり（完了 `compose-f16-precision` の決め）・`u8` の道の描き方。
   - HDR の内容（1.0 を超える明るさの絵）を描くこと・トーンマップ・広い色域の色の扱い。
   - WCG（ACM の SDR）の画面で、ACM の色の管理に合わせて色を直すこと（この仕様は白の倍率を 1.0 にするだけ）。
+  - 第 2 版の無い Windows（22H2／23H2）で ACM を入れた SDR の画面の読みを直すこと（Requirement 2.5 の既知の限界）。
 - **同じウェーブとの約束（ファイルの境界）**: この仕様が触るのは `crates/tool-bindings/src/wintf.display_config.txt`・`crates/wintf/src/bindings_display_config.rs`（作り直す生成物）・`crates/wintf/src/com/display_config.rs`・`crates/wintf/src/com/display_config_tests.rs` だけ。新しいファイルと依存のクレートの増減は無く、どの `Cargo.toml`・`Cargo.lock` にも触らない。
 - **Adjacent expectations**:
   - 白の倍率を窓に置く所（`systems/surface_tone.rs`）は、読みが返す「HDR か」と SDR の白の明るさをそのまま白の倍率の式に渡し、読みが失敗したら白の倍率 1.0 で描いて警告を残す（今のまま）。この仕様はその振る舞いに頼り、そこを変えない。
@@ -59,7 +60,7 @@
 1. When wintf が画面の出口の明るさを読み、OS が Advanced Color の情報（第 2 版）を返したとき、色の出し方が HDR なら, the wintf shall その画面を「HDR である」と読む。
 2. When wintf が画面の出口の明るさを読み、OS が Advanced Color の情報（第 2 版）を返したとき、色の出し方が WCG なら, the wintf shall その画面を「HDR でない」と読む（その画面の窓の白の倍率は 1.0 になる）。
 3. When wintf が画面の出口の明るさを読み、OS が Advanced Color の情報（第 2 版）を返したとき、色の出し方が SDR なら, the wintf shall その画面を「HDR でない」と読む。
-4. If 第 2 版が返した色の出し方が SDR・WCG・HDR のどれでもない値なら, the wintf shall その画面を「HDR でない」と読む。〔前提: 未知の値は白の倍率 1.0 に倒す。OPEN QUESTION 1〕
+4. If 第 2 版が返した色の出し方が SDR・WCG・HDR のどれでもない値なら, the wintf shall その画面を「HDR でない」と読み、第 1 版へは倒さない（白の倍率は 1.0 になる）。
 5. While OS が Advanced Color の情報（第 2 版）を返している, the wintf shall 第 1 版の「入っている」（ビット 1）を「HDR か」の判定に使わない（第 1 版の「入っている」が立っていても、色の出し方が WCG なら「HDR でない」と読む）。
 
 ### Requirement 2: 第 2 版の口の無い OS への倒し方
@@ -68,11 +69,11 @@
 
 #### Acceptance Criteria
 
-1. If OS が Advanced Color の情報（第 2 版）の問い合わせを断ったなら, the wintf shall 今と同じく Advanced Color の情報（第 1 版）の「入っている」（ビット 1）が立っているかで「HDR か」を読む。〔前提: 断りの返り値の種類を問わず、第 2 版の問い合わせが失敗したら倒す。OPEN QUESTION 2〕
+1. If OS が Advanced Color の情報（第 2 版）の問い合わせを断ったなら（返り値の種類を問わず、成功以外のすべて）, the wintf shall 今と同じく Advanced Color の情報（第 1 版）の「入っている」（ビット 1）が立っているかで「HDR か」を読む。OS の build 番号で先に分けることはしない。
 2. If 第 2 版を断られて倒した先の第 1 版の問い合わせも失敗したなら, the wintf shall 今と同じく読みの失敗を返す（白の倍率を窓に置く所は今のまま白の倍率 1.0 で描き、警告を残す）。
-3. When wintf が第 1 版へ倒したとき, the wintf shall 倒したことと、第 2 版の問い合わせが返した値（返り値の番号）を debug の段の記録に残す。〔前提: 古い OS では倒すのがふつうの道なので warn にしない。OPEN QUESTION 3〕
+3. When wintf がプロセスの中で初めて第 1 版へ倒したとき, the wintf shall 倒したことと、第 2 版の問い合わせが返した値（返り値の番号）を info の段の記録に 1 回だけ残し、2 回目からは記録を出さない（古い OS では読み直しのたびに倒すのがふつうの道なので warn にしない。`com/display_info.rs` の古い OS への倒しの記録と同じ形）。
 4. The wintf shall 第 2 版で読んだか第 1 版へ倒したかで、SDR の白の明るさの読み方を変えない。
-5. Where 倒した先の第 1 版で読む, the wintf shall 第 1 版のビット 1 だけで「HDR か」を決め、ほかのビットを判定に足さない。〔前提: brief どおり今の読みのまま。OPEN QUESTION 4〕
+5. Where 倒した先の第 1 版で読む, the wintf shall 第 1 版のビット 1 だけで「HDR か」を決め、ほかのビット（`wideColorEnforced` ほか）を判定に足さない。このため、第 2 版の無い Windows 11 22H2／23H2 で ACM を入れた SDR の画面は今と同じく「HDR である」と読まれる（直らない）ことを既知の限界とする（22H2／23H2 は Microsoft のサービス期間が終わっている。ビット 2 の意味は公式の文書で確かめられない）。
 
 ### Requirement 3: 変えない振る舞い
 
@@ -113,6 +114,6 @@
 
 #### Acceptance Criteria
 
-1. The 本仕様 shall ACM の入った SDR の画面での実機の確かめを、準備（ACM を入れる・`f16` のゴーストと `u8` のゴーストを用意する・wintf の debug の記録を開ける）・操作（ゴーストをその画面に出す・ACM を入り切りする）・見る所（白の倍率を読み直したときの記録の行の「HDR か」と白の倍率）・期待（ACM を入れても「HDR でない」・白の倍率 1.0・ゴーストの白の明るさが ACM を切ったときと同じに見える）の形の手順として spec の文書に残す。〔前提: 置き場は spec の文書（`.kiro/specs/hdr-active-color-mode/`）。OPEN QUESTION 6〕
-2. Where 手順を回す機械に HDR を入り切りできる画面がある, the 手順 shall HDR を入れたときに「HDR である」・白の倍率が SDR の白の明るさ ÷ 80、切ったときに「HDR でない」・白の倍率 1.0 になることを確かめる段を含む。
-3. The 本仕様 shall ACM の入った SDR の画面での実機の確かめが済んでいないことを、本仕様の完了の妨げにしない（開発の機械にその画面が無いので、確かめは束縛の作り直しと決定論のテストで行い、実機は手順を回した人が結果を残す）。〔前提: ロードマップのウェーブ C39 の約束どおり。OPEN QUESTION 6〕
+1. The 本仕様 shall ACM の入った SDR の画面での実機の確かめを、準備（ACM を入れる・`f16` のゴーストと `u8` のゴーストを用意する・wintf の debug の記録を開ける）・操作（ゴーストをその画面に出す・ACM を入り切りする）・見る所（白の倍率を読み直したときの記録の行の「HDR か」と白の倍率）・期待（ACM を入れても「HDR でない」・白の倍率 1.0・ゴーストの白の明るさが ACM を切ったときと同じに見える）の形の手順として spec の文書（`.kiro/specs/hdr-active-color-mode/research.md`）に残す。`doc/` には置かない。
+2. Where 手順を回す機械に HDR を入り切りできる画面がある, the 手順 shall HDR を入れたときに「HDR である」・白の倍率が SDR の白の明るさ ÷ 80、切ったときに「HDR でない」・白の倍率 1.0 になることを確かめる任意の段を含み、SDR の白の明るさが 80 nit の画面では HDR を入れても白の倍率が 1.0 のままで「HDR か」の欄しか違いが見えないことを書き添える。実装の中で開発者に HDR の入り切りを頼むことはしない（HDR を入れたときの第 2 版の値は research.md §3.3 で測り済み）。
+3. The 本仕様 shall ACM の入った SDR の画面での実機の確かめが済んでいないことを、本仕様の完了の妨げにしない（開発の機械にその画面が無いので、確かめは束縛の作り直しと決定論のテストで行い、実機は手順を回した人が結果を残す）。
