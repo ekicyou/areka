@@ -67,7 +67,6 @@ impl Application for ReactorApp {
     fn create(entry: &Entry, context: &ApplicationContext<Self>) -> Self {
         SLOT.with_borrow_mut(|slot| slot.sender = Some(context.sender()));
         if let Err(e) = arm(entry) {
-            error!(error = %e, "[app::ReactorApp] create failed");
             SLOT.with_borrow_mut(|slot| slot.create_failure = Some(e));
             context.exit();
         }

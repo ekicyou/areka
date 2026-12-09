@@ -105,7 +105,7 @@
   - _Dispatch: standard — 上流の公開の口に合わせた実装_
   - _Requirements: 2.10, 2.11, 2.12_
 
-- [ ] 3.5 reactor のスレッドの本体を作る
+- [x] 3.5 reactor のスレッドの本体を作る
   - 並び: 在否の確かめ → 通知領域と絵の準備 → 上流の入口 → 持ち物（絵の一時ファイルを含む）を落とす → 終わりの知らせ。準備が通らなければ入口を呼ばない。止める旗を在否の確かめの前・後・準備の後の 3 か所で見る
   - 仕事は土台の窓が出来た後に線の順に取り出して実行し、止める旗が立っていれば残りを実行せずに停止へ進む。知らせを送るたびに配送の知らせを呼び、主スレッドの答えを待たない
   - WinUI3 の物と送り手はスレッド固有の置き場に持ち、線へ載せない。起こしの受け手の閉包は何も抱えない
@@ -246,3 +246,4 @@
 - 3.2 の `XamlHost::create(on_ready: fn())`: `Ready` を送る口は何も抱えない `fn()` で、3.5 がスレッド固有の置き場から送り手と起動の時刻を引いて `Event::Ready { startup }` を送る。`anchor()`／`hwnd()` は 3.3 が使う。
 - 3.3 の `MenuPart::new(report: fn(Ticket, PartEnd))`: 3.5 はスレッド固有の置き場の `EventSender` で `Event::PartOutcome` を送る `fn` を渡す。`MenuPart` は `XamlHost` より先に落とす。部品の仕事の失敗の `reactor_job_failed`（`error!`）は menu.rs が 1 回出すので、3.5 は `PartEnd::Failed` について出し直さない。
 - 3.4 の `app.rs`: `Entry { icon_path, tooltip, waker, build_host: fn(), on_wake: fn() }`・`run(entry) -> windows_core::Result<()>`・`request_exit()`（すべて `pub(super)`）。文言は設定の `NotifyIconSource.tooltip` から取る（呼び手が `areka` を渡す）。`create` の失敗で app.rs が `error!` を出したうえで `run` が同じ Err を返すので、3.5 が入口の Err で `reactor_start_failed` を出すときは app.rs の行を外して 1 本に寄せる。
+- 3.5: 本体は `drive(Ports, …)`（偽の口で試験）。予期しない終わり（入口が自分から戻った）では `XamlHost` を落とすのが入口の戻った後になる（実機の 5 で見る）。起動の上限の `reactor_start_failed` の後に入口が Err で戻ると `reactor_start_failed` がもう 1 件出うる（5.1 の記録の数え方で念頭に置く）。

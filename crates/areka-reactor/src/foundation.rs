@@ -178,10 +178,15 @@ impl Foundation {
 
     /// 届いた知らせを帳簿に通し、結果を受け口へ置く。起動の上限も `now` で見る。
     pub fn pump(&mut self, now: Instant) {
+        let was_usable = self.ledger.state() == FoundationState::Usable;
         while let Ok(event) = self.events.try_recv() {
             self.ended |= matches!(event, Event::Ended(_));
             let resolved = self.ledger.on_event(event);
             self.place(resolved);
+        }
+        if !was_usable && self.ledger.state() == FoundationState::Usable {
+            // Jobs sent while starting were not woken for; the thread may have drained before them.
+            self.wake();
         }
         let before = self.ledger.state();
         let resolved = self.ledger.on_time(now);

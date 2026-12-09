@@ -98,10 +98,15 @@ fn jobs_reach_the_body_in_the_order_sent_and_each_outcome_arrives_once() {
     let mut pending: Vec<PendingOutcome> = (0..3).map(|i| f.open(AT, menu(i))).collect();
     assert_eq!(wakes.load(Ordering::SeqCst), 0, "no wake while starting");
     usable(&mut f);
+    assert_eq!(
+        wakes.load(Ordering::SeqCst),
+        1,
+        "becoming usable wakes the thread for the jobs sent while starting"
+    );
     pending.extend((3..5).map(|i| f.open(AT, menu(i))));
     assert_eq!(
         wakes.load(Ordering::SeqCst),
-        2,
+        3,
         "one wake per job once usable"
     );
 
