@@ -632,6 +632,7 @@ fn shell_finish_replaces_the_default_placement_basis() {
         unreachable!("shell_finish はシェルの後始末")
     };
     let old = DefaultPlacementBasis {
+        shiori_kv: Default::default(),
         source: DescriptSource {
             shell_kv: BTreeMap::new(),
             ..source.clone()
@@ -642,12 +643,52 @@ fn shell_finish_replaces_the_default_placement_basis() {
     answer(&mut rig, 0, Ok(()));
     answer(&mut rig, 1, Ok(()));
     frame(&mut rig);
-    let new = DefaultPlacementBasis { source, balloon };
+    let new = DefaultPlacementBasis {
+        source,
+        balloon,
+        shiori_kv: Default::default(),
+    };
     assert_ne!(new, old, "前提: 新旧の材料は違う");
     assert_eq!(
         rig.world.first_seat_state::<DefaultPlacementBasis>(),
         Some(&new),
         "材料は新しいシェルの値"
+    );
+}
+
+/// 切り替えの後始末は材料の SHIORI の写像を残し、SHIORI の値のためには窓を動かさない。
+#[test]
+fn shell_finish_keeps_the_shiori_layer_and_does_not_move_windows() {
+    let (world, windows) = reseed_tests::booted_world(96);
+    let SwapFinish::Shell {
+        source, balloon, ..
+    } = shell_finish()
+    else {
+        unreachable!("shell_finish はシェルの後始末")
+    };
+    let shiori_kv: BTreeMap<String, String> =
+        [("sakura.defaultx".to_owned(), "1000".to_owned())].into();
+    let mut rig = rig_on(world, SkinKind::Shell, false, shell_finish());
+    rig.world.put_first_seat_state(DefaultPlacementBasis {
+        source: source.clone(),
+        balloon: balloon.clone(),
+        shiori_kv: shiori_kv.clone(),
+    });
+    let before = reseed_tests::char_positions(&rig.world, &windows);
+    answer(&mut rig, 0, Ok(()));
+    answer(&mut rig, 1, Ok(()));
+    frame(&mut rig);
+    assert_eq!(
+        rig.world
+            .first_seat_state::<DefaultPlacementBasis>()
+            .map(|b| &b.shiori_kv),
+        Some(&shiori_kv),
+        "SHIORI の写像は残る"
+    );
+    assert_eq!(
+        reseed_tests::char_positions(&rig.world, &windows),
+        before,
+        "窓は解き直されない"
     );
 }
 

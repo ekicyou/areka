@@ -453,6 +453,10 @@ mod chain_finalize_align_tests;
 mod chain_first_show_tests;
 
 #[cfg(test)]
+#[path = "frame_switch_basis_tests.rs"]
+mod switch_basis_tests;
+
+#[cfg(test)]
 #[path = "frame_chain_rule_tests.rs"]
 mod chain_rule_tests;
 

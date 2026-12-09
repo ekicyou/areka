@@ -15,7 +15,7 @@ use super::test_support::{PerTargetSizes, placement_basis, pos_of};
 use super::*;
 
 use areka_placement::chain_finalize::AdjacencyMark;
-use areka_placement::config::build_placement_config;
+use areka_placement::config::build_placement_config_layered;
 use areka_placement::follow::MonitorSnapshot;
 use areka_placement::resolver::{RectPx, ScopeInput, SizePx, resolve_placement};
 use bevy_ecs::change_detection::DetectChangesMut;
@@ -52,11 +52,25 @@ pub(super) fn spawn_resolved_scopes(
     shown: &PerTargetSizes,
     scopes: &[usize],
 ) -> World {
-    let shell_kv: BTreeMap<String, String> = shell
-        .iter()
-        .map(|&(k, v)| (k.to_owned(), v.to_owned()))
-        .collect();
-    let cfg = build_placement_config(&BTreeMap::new(), &shell_kv);
+    spawn_resolved_layers(shell, &[], shown, scopes)
+}
+
+/// [`spawn_resolved_scopes`] に SHIORI の層も渡す形（材料の `shiori_kv` にも置く）。
+pub(super) fn spawn_resolved_layers(
+    shell: &[(&str, &str)],
+    shiori: &[(&str, &str)],
+    shown: &PerTargetSizes,
+    scopes: &[usize],
+) -> World {
+    let to_kv = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|&(k, v)| (k.to_owned(), v.to_owned()))
+            .collect()
+    };
+    let shell_kv = to_kv(shell);
+    let shiori_kv = to_kv(shiori);
+    let cfg = build_placement_config_layered(&BTreeMap::new(), &shell_kv, &shiori_kv);
     let inputs: Vec<ScopeInput> = scopes
         .iter()
         .map(|&scope| {
@@ -97,10 +111,9 @@ pub(super) fn spawn_resolved_scopes(
         dpi: 96,
         is_primary: true,
     });
-    world.put_first_seat_state(placement_basis(
-        shell_kv,
-        scopes.iter().max().map_or(0, |last| last + 1),
-    ));
+    let mut basis = placement_basis(shell_kv, scopes.iter().max().map_or(0, |last| last + 1));
+    basis.shiori_kv = shiori_kv;
+    world.put_first_seat_state(basis);
     spawn_shown(&mut world, &placements, shown);
     world
 }
@@ -367,4 +380,30 @@ fn boot_finalize_leaves_a_same_size_default_window_in_place() {
             "{alignment} {key},{value} は解き直しの記録を出さない: {logs:?}"
         );
     }
+}
+
+/// 材料の SHIORI の層の `defaultx` が、起動の確定で「位置で置く」かの判定と、実表示の大きさからの
+/// 解き直しに効く（シェルの descript に値が無くても）。
+#[test]
+fn boot_finalize_uses_the_shiori_layer_of_the_basis() {
+    let shown = sizes(&[SPAWN[0], (330, 357), SPAWN[2]]);
+    let mut world = spawn_resolved_layers(
+        &[("kero.balloon.alignment", "none")],
+        &[("kero.defaultx", "1500")],
+        &shown,
+        &[0, 1, 2],
+    );
+
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
+
+    assert_eq!(
+        x_of(&world, 1),
+        1500 - 330 / 2,
+        "SHIORI の基準点 1500 を保つ"
+    );
+    assert_eq!(
+        x_of(&world, 2),
+        x_of(&world, 1) - 300,
+        "次のスコープは隙間 0"
+    );
 }

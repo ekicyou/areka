@@ -485,6 +485,7 @@ fn prepare_stages_for_shell(
                 author_dpi: author_dpi.balloon,
                 windowpositions,
             },
+            shiori_kv: Default::default(),
         },
         // 追従オフセットの基準 DPI。k₀ の分子は軸によらず 1 つなので両軸に同じ表示 DPI を置く
         // （軸差は分母＝作者基準 DPI にある）。

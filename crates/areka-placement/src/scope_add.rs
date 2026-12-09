@@ -9,7 +9,6 @@ use wintf::ecs::window::monitor::Monitor;
 
 use crate::balloon_limit::apply_balloon_limit;
 use crate::balloon_lock::{BalloonLockLedger, sync_balloon_drag_writer};
-use crate::config::build_placement_config;
 use crate::default_pos::DesktopAreas;
 use crate::descript_window_keys::read_balloon_dontmove;
 use crate::follow::{Anchored, MonitorSnapshot, sync_drag_writer};
@@ -150,7 +149,7 @@ fn add_scope_windows_inner(
     if let Some(wp) = added.windowposition {
         basis.balloon.windowpositions.insert(scope, wp);
     }
-    let mut cfg = build_placement_config(&basis.source.ghost_kv, &basis.source.shell_kv);
+    let mut cfg = basis.placement_config();
     cfg.scopes.entry(scope).or_default();
     let author_dpi = AuthorDpi {
         shell: basis.source.shell_author_dpi(),

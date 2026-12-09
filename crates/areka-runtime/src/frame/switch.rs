@@ -51,7 +51,7 @@ use areka_placement::reseed::{
 };
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::seat::{GhostSeatId, put_in_seat_map, seat_ghost_name, take_from_seat_map};
-use areka_placement::seat_windows::{put_seat_state, seat_state_mut, seat_windows};
+use areka_placement::seat_windows::{put_seat_state, seat_state, seat_state_mut, seat_windows};
 use areka_placement::source::DescriptSource;
 use areka_placement::spawn::GhostWindows;
 use areka_placement::sticky_group_ledger::replace_sticky_descript;
@@ -630,6 +630,24 @@ fn poll_replies(
     }
 }
 
+/// 切り替え後の標準の位置の材料。SHIORI の層は前の材料から引き継ぎ（窓は解き直さない）、
+/// descript の値とバルーンの配置の値だけを新しいシェルのものへ替える。
+pub(super) fn next_default_basis(
+    world: &World,
+    seat: GhostSeatId,
+    source: DescriptSource,
+    balloon: BalloonPlacementInputs,
+) -> DefaultPlacementBasis {
+    let shiori_kv = seat_state::<DefaultPlacementBasis>(world, seat)
+        .map(|b| b.shiori_kv.clone())
+        .unwrap_or_default();
+    DefaultPlacementBasis {
+        source,
+        balloon,
+        shiori_kv,
+    }
+}
+
 /// シェルの後始末。順は本体のとおり。
 #[allow(clippy::too_many_arguments)] // 後始末の残りの欄をそのまま受ける（箱の束とカーソルを足した形）
 fn finish_shell(
@@ -722,8 +740,8 @@ fn finish_shell(
     wiring.reseed_zorder_descript_base(placement_cfg.zorder_raw.as_deref());
     // 窓の組も descript の分だけを新しいシェルの値へ取り替える（台本の組は保つ）。
     replace_sticky_descript(world, seat, placement_cfg.sticky_window_raw.as_deref());
-    let source = source.clone();
-    put_seat_state(world, seat, DefaultPlacementBasis { source, balloon });
+    let basis = next_default_basis(world, seat, source.clone(), balloon);
+    put_seat_state(world, seat, basis);
     if !(hooks.set_shell_dir)(world, seat, target.dir.clone()) {
         warn!(
             event = "skin_shell_dir_not_set",

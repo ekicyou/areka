@@ -51,7 +51,7 @@ use super::chain_finalize::{
     ScriptPlaced, boot_default_decision, boot_pair_decision, joins_chain, judge_adjacency,
     resolve_default_position,
 };
-use super::config::{PlacementConfig, ScopeConfig, build_placement_config};
+use super::config::{PlacementConfig, ScopeConfig};
 use super::default_pos::DesktopAreas;
 use super::follow::{Anchored, ChainClampOutcome, ChainPlacement};
 use super::reset_pos::DefaultPlacementBasis;
@@ -225,10 +225,9 @@ impl ChainRule {
     }
 }
 
-/// 並べ直しの材料（descript の 2 層）から組んだ配置の設定。
+/// 並べ直しの材料（SHIORI・シェル・ゴーストの 3 層）から組んだ配置の設定。
 fn basis_config(world: &World, seat: GhostSeatId) -> Option<PlacementConfig> {
-    seat_state::<DefaultPlacementBasis>(world, seat)
-        .map(|b| build_placement_config(&b.source.ghost_kv, &b.source.shell_kv))
+    seat_state::<DefaultPlacementBasis>(world, seat).map(DefaultPlacementBasis::placement_config)
 }
 
 /// 起動の確定で組（鎖の前の窓, n）に当てる決め。[`boot_pair_decision`] の結果のうち、記憶に位置の

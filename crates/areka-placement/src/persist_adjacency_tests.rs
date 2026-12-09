@@ -263,6 +263,7 @@ fn adjacency_entry_and_saved_adjacency_round_trip() {
 /// 並べ直しの材料（shell の descript の値だけ）を置く（並べ終えた時点の保存のテストも使う）。
 pub(super) fn with_basis(world: &mut World, shell_kv: &[(&str, &str)]) {
     world.put_first_seat_state(crate::reset_pos::DefaultPlacementBasis {
+        shiori_kv: Default::default(),
         source: crate::source::DescriptSource {
             ghost_kv: Default::default(),
             shell_kv: crate::test_support::kv(shell_kv),

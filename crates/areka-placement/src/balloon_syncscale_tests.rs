@@ -14,6 +14,7 @@ use crate::test_support::kv;
 
 fn basis(ghost_kv: &[(&str, &str)], shell_kv: &[(&str, &str)]) -> DefaultPlacementBasis {
     DefaultPlacementBasis {
+        shiori_kv: Default::default(),
         source: DescriptSource {
             ghost_kv: kv(ghost_kv),
             shell_kv: kv(shell_kv),

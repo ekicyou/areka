@@ -601,6 +601,7 @@ fn stages_with_shell(shell_kv_text: &str) -> PreparedStages {
         titles: GhostTitles::from_scope_titles(Vec::new()),
         author_dpi: AuthorDpi::DEFAULT,
         default_basis: reset_pos::DefaultPlacementBasis {
+            shiori_kv: Default::default(),
             source,
             balloon: reseed::BalloonPlacementInputs {
                 author_dpi: 96,

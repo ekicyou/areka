@@ -13,6 +13,8 @@
 //! （[`note_script_moved`]）。
 //! `Anchored`・バルーンのずらし・吸い付きの設定は変えない（SSP 2.9.18 の実測 M9 と同じ）。
 
+use std::collections::BTreeMap;
+
 use bevy_ecs::prelude::*;
 use tracing::{info, warn};
 use wintf::ecs::WindowPos;
@@ -20,7 +22,7 @@ use wintf::ecs::window::monitor::Monitor;
 
 use super::chain_finalize::ScriptPlaced;
 use super::chain_realign::note_script_moved;
-use super::config::build_placement_config;
+use super::config::{PlacementConfig, build_placement_config_layered};
 use super::default_pos::DesktopAreas;
 use super::follow::MonitorSnapshot;
 use super::follow::{move_window_to, rebase_shift, rejudge_all_balloons};
@@ -42,6 +44,19 @@ use super::{primary_monitor, square_dpi, work_area_px};
 pub struct DefaultPlacementBasis {
     pub source: DescriptSource,
     pub balloon: BalloonPlacementInputs,
+    /// SHIORI リソースで答えた既定位置の値。鍵は descript と同じ綴り（`sakura.defaultx` など）で、空の値は入れない。
+    pub shiori_kv: BTreeMap<String, String>,
+}
+
+impl DefaultPlacementBasis {
+    /// 3 層（SHIORI＞シェル＞ゴースト）から配置の設定を組む。全部の道がこれを使う。
+    pub fn placement_config(&self) -> PlacementConfig {
+        build_placement_config_layered(
+            &self.source.ghost_kv,
+            &self.source.shell_kv,
+            &self.shiori_kv,
+        )
+    }
 }
 
 /// 全スコープのキャラクターの窓を既定の位置へ並べ直し、記憶へ書く。並べ直した窓が 1 つでも
@@ -61,9 +76,9 @@ pub fn reset_window_positions(world: &mut World, seat: GhostSeatId) -> bool {
         );
         false
     };
-    // キャラクターの窓の位置（P1〜P4）はバルーンの欄を読まないので、descript の値だけで組む。
+    // キャラクターの窓の位置（P1〜P4）はバルーンの欄を読まないので、材料の 3 層だけで組む。
     let Some(cfg) = seat_state::<DefaultPlacementBasis>(world, seat)
-        .map(|b| build_placement_config(&b.source.ghost_kv, &b.source.shell_kv))
+        .map(DefaultPlacementBasis::placement_config)
     else {
         return skipped("no_default_basis");
     };
