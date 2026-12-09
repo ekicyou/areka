@@ -210,8 +210,8 @@ fn missing_ghost_windows_adds_no_mark_and_logs_debug() {
     );
 }
 
-/// 並べ直しの材料（`DefaultPlacementBasis`）が無いときは、全スコープを下端・`defaultx` 0 として
-/// 印を決め、その決めを `debug!` 1 行に残す（黙って既定へ落とさない）。
+/// 並べ直しの材料（`DefaultPlacementBasis`）が無いときは、全スコープを下端として印を
+/// 決め、その決めを `debug!` 1 行に残す（黙って既定へ落とさない）。
 #[test]
 fn missing_basis_marks_with_the_bottom_rule_and_logs_debug() {
     // 0: 1000..1400、1: 600..1000（0 の左に隙間 0）。
@@ -276,13 +276,12 @@ pub(super) fn with_basis(world: &mut World, shell_kv: &[(&str, &str)]) {
     });
 }
 
-/// 左の組は隙間 0 のほか、そのスコープの `defaultx` の隙間（±2 px）も `left`。右の組は隙間 0
-/// だけが `right`（resolver の P2 は左へだけ空ける）。
+/// 隙間 0（±2 px）の組だけが `left`／`right`。`defaultx` の量だけ離れた組は `none`。
 #[test]
-fn a_defaultx_gap_on_the_left_is_marked_left() {
+fn a_pair_apart_by_the_defaultx_is_marked_none() {
     for (x1, expected) in [
-        (1000 - 300 - 36, "left"),
-        (1000 - 300 - 38, "left"),
+        (1000 - 300 - 36, "none"),
+        (1000 - 300 - 2, "left"),
         (1000 - 300, "left"),
         (1000 - 300 - 60, "none"),
         (1400, "right"),

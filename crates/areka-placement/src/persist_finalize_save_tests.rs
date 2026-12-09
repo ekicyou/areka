@@ -739,10 +739,10 @@ fn clamped_boot_keeps_the_mark_of_the_scope_whose_position_is_written() {
     rig.finish();
 }
 
-/// 古い記憶へ印を書き足す道も、印は descript の `defaultx` を鎖の規則に入れて決める: スコープ 1 が
-/// スコープ 0 の左に `kero.defaultx` の 36 px だけ空けて並ぶと `left`。
+/// 古い記憶へ印を書き足す道も、隙間 0 の組だけを隣り合いとする: スコープ 1 がスコープ 0 の左に
+/// `kero.defaultx` の 36 px だけ空けて並ぶと `none`。
 #[test]
-fn old_memory_mark_uses_the_defaultx_gap_of_the_descript() {
+fn old_memory_mark_is_none_for_a_pair_apart_by_the_defaultx() {
     let (mut rig, _) = old_memory_rig();
     super::adjacency_tests::with_basis(&mut rig.world, &[("kero.defaultx", "36")]);
     let entity = rig.char_window(1);
@@ -761,7 +761,7 @@ fn old_memory_mark_uses_the_defaultx_gap_of_the_descript() {
         after
             .get(&PersistKey::WindowAdjacent { scope: 1 })
             .map(String::as_str),
-        Some("left"),
+        Some("none"),
         "{after:?}"
     );
     rig.finish();

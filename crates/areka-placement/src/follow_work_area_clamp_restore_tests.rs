@@ -29,7 +29,7 @@ fn chain(scopes: &[(usize, Anchor)]) -> ChainRule {
             .map(|&(scope, anchor)| {
                 let terms = ChainTerms {
                     descript: anchor,
-                    default_x: None,
+                    positioned: false,
                     live: anchor,
                 };
                 (scope, terms)

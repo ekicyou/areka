@@ -12,14 +12,12 @@
 //!   - 起動の確定は、descript の鎖から、窓が今左右の辺に揃っているスコープを外す（既定の並びと
 //!     覚えた印を今の画面へ当てる道。今辺にある窓は次の窓の基準にしない）。
 //!   - 拡大率の後の詰め直しは、窓の今の揃え方だけ（変わる直前の画面を読む道）。
-//! - ⑵ **隙間と隣り合い**: 組（鎖の前の窓, n）の決まった隙間は n の descript の `defaultx`
-//!   （下端・上端だけ。[`ChainTerms::gap`]＝[`chain_gap`]・DPI で換算しない）で、resolver は
-//!   `x(n) = x(鎖の前の窓) − w(n) − 隙間` で置く。組が隣り合うのは、向かい合う端の隙間が 0 か、
-//!   左の隙間がこの隙間のとき（どちらも ±2px・`chain_finalize::judge_chain_adjacency`）。右は
-//!   隙間 0 だけ。
+//! - ⑵ **隙間と隣り合い**: 組（鎖の前の窓, n）の隙間はいつも 0。n に X の既定位置が効く
+//!   （`defaultx` か `defaultleft` があり、左右の辺でない・`ScopeConfig::positioned`）なら、n は
+//!   位置で置き、組の隙間として扱わない（鎖には残り、次の指定の無いスコープの基準になる）。
+//!   組が隣り合うのは、向かい合う端の隙間が 0（±2px・`chain_finalize::judge_adjacency`）のときだけ。
 //! - ⑶ **印**: n の隣り合いの印は、descript の鎖の前の窓との組の ⑵ の結果（`left`・`right`・
-//!   `none`）。n が辺のスコープか窓の組に入っていれば `none`。覚えた `left` は ⑵ の隙間で付け直す
-//!   （利用者がドラッグで隙間 0 に付けた組も、次の起動では `defaultx` だけ離れる）。
+//!   `none`）。n が辺のスコープか窓の組に入っていれば `none`。覚えた `left` は隙間 0 で付け直す。
 //! - ⑷ **辺のスコープの隣に付けた窓**（詰め直しだけ）: 鎖の前の窓へ付け直さない窓が、変わる直前に
 //!   飛ばした辺のスコープの隣に隙間 0 で付いていたら、その辺のスコープを動かさない基準にして
 //!   同じ左右の側へ付け直す（[`edge_partner`]）。
@@ -28,10 +26,10 @@
 //!
 //! | 道 | 鎖の見方 | すること |
 //! |---|---|---|
-//! | 既定の並び（`resolver::resolve_placement`） | descript | ⑵ の式で置く |
-//! | 起動の確定（[`boot_chain`]） | descript かつ今 | 記憶に位置の無い既定のままの窓は resolver と同じ決め、記憶の窓は覚えた印（[`boot_chain_decision`]） |
+//! | 既定の並び（`resolver::resolve_placement`） | descript | X の既定位置か、鎖の前の窓の左隣 |
+//! | 起動の確定（[`boot_chain`]） | descript かつ今 | 記憶に位置の無い既定のままの窓は resolver と同じ決め（`DefaultPosition` か `JoinLeft`）、記憶の窓は覚えた印（[`boot_chain_decision`]） |
 //! | 隣り合いの印の保存（`persist::persist_entries`） | descript | 画面の並びから ⑶ の印を書く |
-//! | 拡大率の後の詰め直し（`chain_realign`） | 今 | 変わる直前に ⑵ で隣り合っていた組を付け直す。⑷ |
+//! | 拡大率の後の詰め直し（`chain_realign`） | 今 | 変わる直前に隙間 0 で隣り合っていた組を付け直す。⑷ |
 //! | シェルの切り替え（`reseed`） | — | 鎖は解き直さない。descript の値（材料）と窓の揃え方を入れ替えるだけ |
 //!
 //! 残す限り: 辺のスコープの隣に付けた窓の並びは記憶に残らない
@@ -48,7 +46,7 @@ use tracing::{debug, warn};
 
 use super::chain_finalize::{
     Adjacency, AdjacencyMark, ChainRect, ChainSlot, PairDecision, ScopeChainState, ScriptPlaced,
-    boot_default_decision, boot_pair_decision, chain_gap, join_left, joins_chain, judge_adjacency,
+    boot_default_decision, boot_pair_decision, joins_chain, judge_adjacency,
 };
 use super::config::{ScopeConfig, build_placement_config};
 use super::follow::Anchored;
@@ -63,17 +61,10 @@ use super::sticky_group_ledger::StickyGroupLedger;
 pub(crate) struct ChainTerms {
     /// descript の揃え方（次の起動でも効く）。
     pub descript: Anchor,
-    /// descript の `defaultx`（生の値）。
-    pub default_x: Option<i32>,
+    /// 位置で置くスコープか（規則 ⑵・`ScopeConfig::positioned`）。
+    pub positioned: bool,
     /// 窓の今の揃え方（`follow::Anchored`・台本の吸着を含む。無ければ descript と同じ）。
     pub live: Anchor,
-}
-
-impl ChainTerms {
-    /// 鎖の前の窓の左に空ける隙間（規則 ⑵）。
-    pub(crate) fn gap(&self) -> i32 {
-        chain_gap(self.descript, self.default_x)
-    }
 }
 
 /// どの道の鎖か（規則 ⑴）。
@@ -105,7 +96,7 @@ impl ChainView {
 }
 
 /// 窓の一式の鎖の見方（スコープ昇順）。起動の確定・隣り合いの印の保存・詰め直しが同じこの型で
-/// 鎖に入るか・鎖の前の窓・隙間を引く。
+/// 鎖に入るか・鎖の前の窓を引く。
 #[derive(Debug)]
 pub(crate) struct ChainRule {
     scopes: Vec<(usize, ChainTerms)>,
@@ -113,9 +104,9 @@ pub(crate) struct ChainRule {
 }
 
 impl ChainRule {
-    /// World から組む。descript の揃え方と `defaultx` は並べ直しの材料（[`DefaultPlacementBasis`]）
+    /// World から組む。descript の揃え方と位置で置くかは並べ直しの材料（[`DefaultPlacementBasis`]）
     /// から、今の揃え方は `windows`（スコープ, キャラ窓）の [`Anchored`] から読む。材料が無ければ
-    /// 全スコープを下端・`defaultx` 無しと見る（[`ChainRule::has_basis`] が偽。記録は呼び手が残す）。
+    /// 全スコープを下端・位置で置かないと見る（[`ChainRule::has_basis`] が偽。記録は呼び手が残す）。
     pub(crate) fn of(
         world: &World,
         seat: GhostSeatId,
@@ -134,7 +125,7 @@ impl ChainRule {
                 let descript = Anchor::from_alignment(&sc.alignment);
                 let terms = ChainTerms {
                     descript,
-                    default_x: sc.default_x,
+                    positioned: sc.positioned(descript),
                     live: world.get::<Anchored>(window).map_or(descript, |a| a.0),
                 };
                 (scope, terms)
@@ -170,12 +161,12 @@ impl ChainRule {
         self.has_basis
     }
 
-    /// スコープの見方。列に無いスコープは下端・`defaultx` 無し。
+    /// スコープの見方。列に無いスコープは下端・位置で置かない。
     pub(crate) fn terms(&self, scope: usize) -> ChainTerms {
         self.scopes.iter().find(|&&(s, _)| s == scope).map_or(
             ChainTerms {
                 descript: Anchor::Bottom,
-                default_x: None,
+                positioned: false,
                 live: Anchor::Bottom,
             },
             |&(_, terms)| terms,
@@ -185,11 +176,6 @@ impl ChainRule {
     /// この道で、スコープが鎖に入るか（規則 ⑴）。
     pub(crate) fn joins(&self, view: ChainView, scope: usize) -> bool {
         view.joins(&self.terms(scope))
-    }
-
-    /// 鎖の前の窓の左に空ける隙間（規則 ⑵）。
-    pub(crate) fn gap(&self, scope: usize) -> i32 {
-        self.terms(scope).gap()
     }
 
     /// 鎖の前の窓: `scope` より下の番号で鎖に入る一番近いスコープ（規則 ⑴）。
@@ -237,8 +223,8 @@ impl ChainRule {
 }
 
 /// 起動の確定で組（鎖の前の窓, n）に当てる決め。[`boot_pair_decision`] の結果のうち、記憶に位置の
-/// 無い既定のままのスコープは resolver と同じ揃え方の決め（[`boot_default_decision`]）に、覚えた印
-/// `left` は descript の `defaultx` の隙間で付ける決め（規則 ⑶）に改める。
+/// 無い既定のままのスコープは resolver と同じ揃え方の決め（[`boot_default_decision`]）に改める。
+/// 覚えた印 `left` は隙間 0 で付け直す（規則 ⑶）。
 pub(crate) fn boot_chain_decision(
     state: &ScopeChainState,
     terms: &ChainTerms,
@@ -248,9 +234,8 @@ pub(crate) fn boot_chain_decision(
 ) -> PairDecision {
     match boot_pair_decision(state, script_placed, in_sticky_group, mark) {
         PairDecision::JoinLeft if state.default_x.is_some() => {
-            boot_default_decision(terms.descript, terms.default_x)
+            boot_default_decision(terms.descript, terms.positioned)
         }
-        PairDecision::JoinLeft => join_left(terms.gap()),
         decision => decision,
     }
 }
@@ -268,7 +253,7 @@ pub struct BootChain {
 
 /// 起動の確定の走査（`states` と `targets` は同じ順・スコープ昇順）から、鎖に入るスコープの解きの
 /// 列を組む。鎖に入らないスコープ（descript か今の揃え方が左右の辺）は列から外し、`debug!` を 1 行
-/// 残す。材料（[`DefaultPlacementBasis`]）が無ければ `warn!` を 1 行出し、下端・`defaultx` 0 で組む。
+/// 残す。材料（[`DefaultPlacementBasis`]）が無ければ `warn!` を 1 行出し、下端・位置で置かないで組む。
 pub fn boot_chain(
     world: &World,
     seat: GhostSeatId,
@@ -284,7 +269,7 @@ pub fn boot_chain(
         warn!(
             seat = %seat,
             ghost = seat_ghost_name(world, seat),
-            "chain_finalize: 配置の材料（DefaultPlacementBasis）が無いので、記憶に位置の無いスコープを下端の揃え方・defaultx 0 として解く"
+            "chain_finalize: 配置の材料（DefaultPlacementBasis）が無いので、記憶に位置の無いスコープを下端の揃え方・既定位置なしとして解く"
         );
     }
     let ledger = seat_state::<StickyGroupLedger>(world, seat);
@@ -315,12 +300,7 @@ pub fn boot_chain(
         if let Some(prev) = chain.slots.last()
             && skipped
             && s.default_x.is_none()
-            && matches!(
-                decision,
-                PairDecision::JoinLeft
-                    | PairDecision::JoinLeftOffset { .. }
-                    | PairDecision::JoinRight
-            )
+            && matches!(decision, PairDecision::JoinLeft | PairDecision::JoinRight)
         {
             debug!(
                 seat = %seat,
@@ -345,7 +325,7 @@ pub fn boot_chain(
 
 /// 詰め直しで、鎖の前の窓と隣り合っていなかった窓 `cur` の、辺のスコープの相手を選ぶ。`edges` は
 /// 飛ばした辺のスコープの変わる直前の矩形（`cur` に近い順）。隙間 0 で左右に隣り合っていた最初の
-/// スコープと、その隣り合いを返す（辺のスコープとの組に `defaultx` の隙間は無い）。
+/// スコープと、その隣り合いを返す。
 pub(crate) fn edge_partner(
     cur: ChainRect,
     edges: impl IntoIterator<Item = (usize, ChainRect)>,

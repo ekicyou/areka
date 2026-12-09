@@ -14,9 +14,9 @@
 //! # 何をするか
 //!
 //! 「初期配置は実表示寸が確定するまで暫定」とみなし、確定時に**連鎖だけ**を解き直す。
-//! 式は組の決めで 3 つある（[`resolve_chain`]）——左に付ける組は resolver の P2 式
-//! `new_x(n) = x(prev) − w(n)`、`defaultx` だけ空けて左に付ける組は `new_x(n) = x(prev) − w(n) − defaultx`、
-//! 右に付ける組（起動では記憶の印が右）は `new_x(n) = x(prev) + w(prev)`（prev は鎖の前のスロット）。
+//! 式は組の決めで 2 つある（[`resolve_chain`]）——左に付ける組は resolver の P2 式
+//! `new_x(n) = x(prev) − w(n)`、右に付ける組（起動では記憶の印が右）は
+//! `new_x(n) = x(prev) + w(prev)`（prev は鎖の前のスロット）。
 //! 記憶に位置の無いスコープをどの式で解くか（または動かさないか）は、resolver と同じ揃え方の規則で決める（[`boot_default_decision`]）。
 //!
 //! - **先頭スコープは動かさない**（連鎖の起点・接地点は不変）。
@@ -31,7 +31,7 @@
 //!   （`areka_runtime::frame::drain_resnap` の `finalize_chain_once_with`）は記憶に位置の無いスコープを既定位置との
 //!   一致から、記憶から戻したスコープを覚えた印（[`remembered_decision`]）から決めて渡す
 //!   （`chain_rule::boot_chain`）。拡大率の後の詰め直しは
-//!   変わる直前の隣り合い（[`judge_chain_adjacency`]）から決めを作る（`chain_realign`）。
+//!   変わる直前の隙間 0 の隣り合い（[`judge_adjacency`]）から決めを作る（`chain_realign`）。
 //!   組の作り方は 3 か所（起動・詰め直し・隣り合いの印の保存）で同じ「鎖の規則」
 //!   （[`super::chain_rule`] の説明）。
 //! - 確定は**一度きり**で、以後のサーフェス切替では駆動しない。その制御は呼び手
@@ -50,8 +50,8 @@ use std::fmt;
 use bevy_ecs::prelude::Component;
 
 use super::resolver::Anchor;
-// 鎖に入る揃え方と左の隙間の決まりは resolver の P2 と 1 つ。
-pub use super::resolver::{chain_gap, joins_chain};
+// 鎖に入る揃え方の決まりは resolver の P2 と 1 つ。
+pub use super::resolver::joins_chain;
 
 /// 初期配置が実表示寸で確定済みであることを表す席の標識。
 ///
@@ -95,7 +95,7 @@ pub struct ScopeChainState {
     ///
     /// **`None` は「そもそも既定配置ではない」**（記憶から戻したスコープ・既定の位置は外してある）。
     /// 起動の並べ直しは今の位置ではなく覚えた印で決める（[`boot_pair_decision`]）: `left`／`right` は
-    /// 今の幅で鎖の前の窓に付け（`left` は `defaultx` の隙間で・鎖の規則 ⑶）、`none` と印なし・組の窓・
+    /// 今の幅で鎖の前の窓に隙間 0 で付け（鎖の規則 ⑶）、`none` と印なし・組の窓・
     /// 台本の印は動かさない。
     pub default_x: Option<i32>,
 }
@@ -142,19 +142,19 @@ pub fn boot_pair_decision(
 
 /// 記憶に位置の無い、既定のままのスコープ（[`boot_pair_decision`] が `JoinLeft` を返したもの）の
 /// 決めを、resolver（[`resolve_placement`](super::resolver::resolve_placement)）と同じ揃え方の
-/// 規則で作る。`anchor` と `default_x` は descript から組んだ
-/// 配置の設定（`ScopeConfig`）の値で、`default_x` は DPI で換算しない生の値（resolver と同じ）。
+/// 規則で作る。`anchor` は descript の揃え方、`positioned` は位置で置くスコープか
+/// （`ScopeConfig::positioned`・resolver と同じ判定）。
 ///
-/// | 揃え方 | 決め（resolver の式） |
+/// | 揃え方 | 決め |
 /// |---|---|
-/// | 下端・上端・x の無い Free | `JoinLeft`（`defaultx` が 0 以外なら `JoinLeftOffset`）＝ P2 `x(prev) − w(n) − defaultx` |
-/// | x を書いた Free | `Keep(FreePosition)`＝ P3 の左上からの位置のまま |
 /// | 左右の辺 | `Keep(DesktopEdge)`＝ P1' の辺のまま。resolver は横の連なりを進めないので、呼び手は次のスコープの基準にしない |
-pub fn boot_default_decision(anchor: Anchor, default_x: Option<i32>) -> PairDecision {
+/// | 位置で置く（下端・上端・Free で X の既定位置がある） | `Keep(DefaultPosition)`＝既定位置のまま |
+/// | ほか | `JoinLeft`＝ P2 `x(prev) − w(n)` |
+pub fn boot_default_decision(anchor: Anchor, positioned: bool) -> PairDecision {
     match anchor {
         Anchor::Left | Anchor::Right => PairDecision::Keep(KeepReason::DesktopEdge),
-        Anchor::Free if default_x.is_some() => PairDecision::Keep(KeepReason::FreePosition),
-        Anchor::Bottom | Anchor::Top | Anchor::Free => join_left(chain_gap(anchor, default_x)),
+        _ if positioned => PairDecision::Keep(KeepReason::DefaultPosition),
+        Anchor::Bottom | Anchor::Top | Anchor::Free => PairDecision::JoinLeft,
     }
 }
 
@@ -164,27 +164,13 @@ pub fn boot_default_decision(anchor: Anchor, default_x: Option<i32>) -> PairDeci
 //
 // 起動の並べ直し（`chain_rule::boot_chain`）・隣り合いの印の保存（`persist::push_adjacency_marks`）・
 // 拡大率の後の詰め直し（`chain_realign`）の 3 か所が、同じ鎖の見方（`chain_rule::ChainRule`）で組を
-// 作り、ここの関数で隣り合いと決めを出す。鎖に入る揃え方（[`joins_chain`]）と `defaultx` の隙間
-// （[`chain_gap`]）は resolver に置き、resolver の P2 も同じ関数で連ねる。
+// 作り、ここの関数で隣り合いと決めを出す。鎖に入る揃え方（[`joins_chain`]）は resolver に置き、
+// resolver の P2 も同じ関数で連ねる。
 
-/// 前の窓の左に `gap` だけ空けて付ける決め（0 なら `JoinLeft`）。
-pub fn join_left(gap: i32) -> PairDecision {
-    match gap {
-        0 => PairDecision::JoinLeft,
-        offset => PairDecision::JoinLeftOffset { offset },
-    }
-}
-
-/// 変わる直前の隣り合いから組の決めを作る（左の組は隙間が `defaultx` より 0 に近ければ
-/// `JoinLeft`、ほかは [`join_left`]`(gap)`。`defaultx` が ±2 の内でもその隙間を保つ）。
-pub fn adjacency_decision(adjacency: Adjacency, gap: i32) -> PairDecision {
+/// 変わる直前の隣り合いから組の決めを作る。
+pub fn adjacency_decision(adjacency: Adjacency) -> PairDecision {
     match adjacency {
-        Adjacency::Left { gap: g }
-            if g.saturating_abs() <= g.saturating_sub(gap).saturating_abs() =>
-        {
-            PairDecision::JoinLeft
-        }
-        Adjacency::Left { .. } => join_left(gap),
+        Adjacency::Left { .. } => PairDecision::JoinLeft,
         Adjacency::Right { .. } => PairDecision::JoinRight,
         Adjacency::Apart { gap } => PairDecision::Keep(KeepReason::Apart { gap }),
         Adjacency::Overlapped { gap } => PairDecision::Keep(KeepReason::Overlapped { gap }),
@@ -213,8 +199,7 @@ pub const ADJACENT_TOLERANCE_PX: i32 = 2;
 /// 組（前の窓, n）の並びの判定。`gap` は向かい合う端の隙間（負は重なり）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Adjacency {
-    /// n が前の窓の左に隣り合う（|gap| ≤ 許す幅。[`judge_chain_adjacency`] では `defaultx` の
-    /// 隙間 ± 許す幅も）。
+    /// n が前の窓の左に隣り合う（|gap| ≤ 許す幅）。
     Left { gap: i32 },
     /// n が前の窓の右に隣り合う（|gap| ≤ 許す幅）。
     Right { gap: i32 },
@@ -229,25 +214,11 @@ pub enum Adjacency {
 /// 左右は中心の x の大小で決める（cur の中心 < prev の中心 → 左・同じなら右）。
 /// 左なら gap = prev.x − (cur.x + cur.w)、右なら gap = cur.x − (prev.x + prev.w)。
 /// 縦の範囲（[y, y+h)）が重ならなければ Apart。飽和演算ゆえ極端な座標でも panic しない。
-/// 隙間 0 だけを隣り合いとする（[`judge_chain_adjacency`] の `defaultx` 0）。
+/// 隙間 0（± 許す幅）だけを隣り合いとする（鎖の規則 ⑵）。
 pub fn judge_adjacency(prev: ChainRect, cur: ChainRect) -> Adjacency {
-    judge_chain_adjacency(prev, cur, 0)
-}
-
-/// 鎖の組の隣り合い（鎖の規則 ⑵）: [`judge_adjacency`] に、左の隙間
-/// （prev.x − (cur.x + cur.w)）が `offset`（n の `defaultx`・[`chain_gap`]）± 許す幅のときも
-/// `Left` を足す。この左の隙間は中心の左右より先に見る（負の `defaultx` で n の中心が前の窓の
-/// 中心より右へ来ても、起動の確定が置いた形を左の組と読む）。右は隙間 0 だけ。
-pub fn judge_chain_adjacency(prev: ChainRect, cur: ChainRect, offset: i32) -> Adjacency {
     let vertical_overlap =
         cur.y < prev.y.saturating_add(prev.h) && prev.y < cur.y.saturating_add(cur.h);
     let left_gap = prev.x.saturating_sub(cur.x.saturating_add(cur.w));
-    if offset != 0
-        && vertical_overlap
-        && left_gap.saturating_sub(offset).saturating_abs() <= ADJACENT_TOLERANCE_PX
-    {
-        return Adjacency::Left { gap: left_gap };
-    }
     // 中心の比較は 2 倍して整数のまま行う（半 px の丸めで左右が揺れない）。
     let center2 = |r: ChainRect| r.x.saturating_mul(2).saturating_add(r.w);
     let left = center2(cur) < center2(prev);
@@ -273,8 +244,8 @@ pub fn judge_chain_adjacency(prev: ChainRect, cur: ChainRect, offset: i32) -> Ad
 /// 記憶に書く隣り合いの印（スコープ n に付き、鎖の前の窓との組を表す・鎖の規則 ⑴）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdjacencyMark {
-    /// n が鎖の前の窓の左に、隙間 0 か n の `defaultx` の隙間で付いていた（語 `left`）。
-    /// 戻すときは `defaultx` の隙間で付ける（鎖の規則 ⑶）。
+    /// n が鎖の前の窓の左に隙間 0 で付いていた（語 `left`）。戻すときも隙間 0 で付ける
+    /// （鎖の規則 ⑶）。
     Left,
     /// n が鎖の前の窓の右に隙間 0 で付いていた（語 `right`）。
     Right,
@@ -322,9 +293,6 @@ impl AdjacencyMark {
 pub enum PairDecision {
     /// n を前のスロットの左に付ける（new_x = base_x − width(n)）。
     JoinLeft,
-    /// n を前のスロットの左に `offset`（`defaultx`）だけ空けて置く（new_x = base_x − width(n) − offset・
-    /// resolver の P2・鎖の規則 ⑵⑶）。
-    JoinLeftOffset { offset: i32 },
     /// n を前のスロットの右に付ける（new_x = base_x + width(prev)）。
     JoinRight,
     /// 動かさない（理由つき）。
@@ -332,12 +300,11 @@ pub enum PairDecision {
 }
 
 impl PairDecision {
-    /// ログに載せる判断の語（JoinLeft "adjacent-left"・JoinLeftOffset "left-offset"・
-    /// JoinRight "adjacent-right"・Keep は理由の語）。
+    /// ログに載せる判断の語（JoinLeft "adjacent-left"・JoinRight "adjacent-right"・Keep は
+    /// 理由の語）。
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::JoinLeft => "adjacent-left",
-            Self::JoinLeftOffset { .. } => "left-offset",
             Self::JoinRight => "adjacent-right",
             Self::Keep(reason) => reason.as_str(),
         }
@@ -368,8 +335,8 @@ pub enum KeepReason {
     /// 起動: 記憶に位置の無い、左右の辺に揃えるスコープ（resolver の P1'）。
     /// 詰め直し: 隣に付いた窓の基準として列に入れた辺のスコープ（鎖の規則 ⑷）。
     DesktopEdge,
-    /// 起動: 記憶に位置の無い、x を書いた Free のスコープ（resolver の P3）。
-    FreePosition,
+    /// 起動: 記憶に位置の無い、X の既定位置で置くスコープ（`ScopeConfig::positioned`）。
+    DefaultPosition,
     /// 幅が 0 以下（縮退入力）。
     NonPositiveWidth,
 }
@@ -388,7 +355,7 @@ impl KeepReason {
             Self::RememberedSeparate => "remembered-separate",
             Self::NoRememberedMark => "no-remembered-mark",
             Self::DesktopEdge => "desktop-edge",
-            Self::FreePosition => "free-position",
+            Self::DefaultPosition => "default-position",
             Self::NonPositiveWidth => "non-positive-width",
         }
     }
@@ -410,7 +377,7 @@ pub struct ChainSlot {
 /// 先頭のスロットから昇順に解き、動かす窓と新しい x を返す（今の x と同じものは含めない）。
 ///
 /// 組の基準は前の窓の**解いた後の** x。
-/// JoinLeft: new_x = base_x − width(n)。JoinLeftOffset: new_x = base_x − width(n) − offset。
+/// JoinLeft: new_x = base_x − width(n)。
 /// JoinRight: new_x = base_x + width(prev)（prev は前のスロット）。
 /// Keep・幅が非正（n、JoinRight では前のスロットも）: 動かさず、今の x を次の基準にする（左右の辺の
 /// スコープを基準にしないのは呼び手が `slots` から外して決める）。
@@ -429,11 +396,6 @@ pub fn resolve_chain(slots: &[ChainSlot]) -> Vec<ChainMove> {
                 if join_usable(s.decision, s.width, prev_w) =>
             {
                 Some(base_x.saturating_sub(s.width))
-            }
-            (Some((base_x, prev_w)), PairDecision::JoinLeftOffset { offset })
-                if join_usable(s.decision, s.width, prev_w) =>
-            {
-                Some(base_x.saturating_sub(s.width).saturating_sub(offset))
             }
             (Some((base_x, prev_w)), PairDecision::JoinRight)
                 if join_usable(s.decision, s.width, prev_w) =>
@@ -482,7 +444,7 @@ pub fn mark_non_positive_widths(slots: &mut [ChainSlot]) {
 /// Keep は式を持たないので `false`。
 fn join_usable(decision: PairDecision, width: i32, prev_width: i32) -> bool {
     match decision {
-        PairDecision::JoinLeft | PairDecision::JoinLeftOffset { .. } => width > 0,
+        PairDecision::JoinLeft => width > 0,
         PairDecision::JoinRight => width > 0 && prev_width > 0,
         PairDecision::Keep(_) => false,
     }
@@ -491,8 +453,7 @@ fn join_usable(decision: PairDecision, width: i32, prev_width: i32) -> bool {
 /// 起動の並べ直しで記憶から戻したスコープに当てる決め。
 ///
 /// Left→JoinLeft・Right→JoinRight・Separate→Keep(RememberedSeparate)・
-/// None（印の無い古い記憶）→Keep(NoRememberedMark)。`Left` の `defaultx` の隙間は呼び手が
-/// [`join_left`] で足す（鎖の規則 ⑶）。
+/// None（印の無い古い記憶）→Keep(NoRememberedMark)。`Left` は隙間 0 で付け直す（鎖の規則 ⑶）。
 pub fn remembered_decision(mark: Option<AdjacencyMark>) -> PairDecision {
     match mark {
         Some(AdjacencyMark::Left) => PairDecision::JoinLeft,

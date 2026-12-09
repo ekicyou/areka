@@ -9,7 +9,7 @@ use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
 use wintf::ecs::WindowPos;
 
-use super::super::chain_finalize::{AdjacencyMark, ChainRect, ScriptPlaced, judge_chain_adjacency};
+use super::super::chain_finalize::{AdjacencyMark, ChainRect, ScriptPlaced, judge_adjacency};
 use super::super::chain_realign::snapshot_char_rects;
 use super::super::chain_rule::{ChainRule, ChainView};
 use super::super::first_show::awaits_first_show;
@@ -152,8 +152,8 @@ pub fn forget_entries(world: &World, seat: GhostSeatId, keys: Vec<PersistKey>) {
 ///
 /// 印は書く時点の画面の並び（各キャラ窓の [`WindowPos`]）で、鎖の規則（`chain_rule`）で決める:
 /// n が組（[`StickyGroupLedger`]）に入っているか左右の辺のスコープなら `none`、そうでなければ鎖の
-/// 前の窓との [`judge_chain_adjacency`] の結果（左は隙間 0 か n の `defaultx` の隙間・右は隙間 0）。
-/// 辺かどうかと `defaultx` は、次の起動でも効く descript の値で決める（[`ChainView::Saved`]。台本の
+/// 前の窓との [`judge_adjacency`] の結果（隙間 0 だけが隣り合い）。
+/// 辺かどうかは、次の起動でも効く descript の値で決める（[`ChainView::Saved`]。台本の
 /// 吸着はその回かぎりで、次の起動の読み手の組と合わなくなる）。辺のスコープの隣に付けた窓の並びは
 /// 印に残らない（印は鎖の前の窓との組だけ）。鎖の前の窓が無ければログなしで飛ばし、矩形の読めない窓に
 /// 触れる組は印を書かず `warn!` を出す。窓の一式（[`GhostWindows`]）そのものが無いときは印を足さず
@@ -203,9 +203,9 @@ pub(super) fn with_adjacency_marks(
     adjacency_marks_with(world, seat, entries, None)
 }
 
-/// 印を決める鎖の見方（[`ChainRule`]。印は [`ChainView::Saved`]＝次の起動でも効く descript の
-/// 揃え方と `defaultx` で決める）。並べ直しの材料が無ければ全スコープを下端・`defaultx` 0 と見て、
-/// その決めを `debug!` 1 行に残す。
+/// 印を決める鎖の見方（[`ChainRule`]。辺のスコープかは [`ChainView::Saved`]＝次の起動でも効く
+/// descript の揃え方で決め、印は隙間 0 の隣り合いで決める）。並べ直しの材料が無ければ全スコープを
+/// 下端として見て、その決めを `debug!` 1 行に残す。
 fn saved_chain(world: &World, seat: GhostSeatId) -> ChainRule {
     let chain = ChainRule::of_ghost_windows(world, seat);
     if !chain.has_basis() {
@@ -213,7 +213,7 @@ fn saved_chain(world: &World, seat: GhostSeatId) -> ChainRule {
             target: "areka::persist::save",
             seat = %seat,
             ghost = seat_ghost_name(world, seat),
-            "隣り合いの印: 並べ直しの材料（DefaultPlacementBasis）が無いので、全スコープを下端・defaultx 0 として印を判じる"
+            "隣り合いの印: 並べ直しの材料（DefaultPlacementBasis）が無いので、全スコープを下端として印を判じる"
         );
     }
     chain
@@ -282,7 +282,7 @@ fn push_adjacency_marks(
                 );
                 continue;
             };
-            AdjacencyMark::from_adjacency(judge_chain_adjacency(prev, cur, chain.gap(n)))
+            AdjacencyMark::from_adjacency(judge_adjacency(prev, cur))
         };
         entries.push(adjacency_entry(n as u32, mark));
         added.push((n, mark));

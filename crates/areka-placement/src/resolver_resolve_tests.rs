@@ -14,7 +14,7 @@ use log_capture_kit::capture;
 // bottom 右下基準（P1＋P2 の scope0 項）
 // ------------------------------------------------------------------
 
-/// `char_y = bottom − h`・`char_x(0) = right − w0 − defaultx`。
+/// `char_y = bottom − h`・`char_x(0) = right − w0`（`defaultx` は隙間にしない）。
 /// dpi 全 4 水準で成立する（純物理式・隠れたスケールなし）。
 #[test]
 fn bottom_anchors_bottom_right() {
@@ -30,7 +30,7 @@ fn bottom_anchors_bottom_right() {
         assert_eq!(
             out[0].char_pos,
             PointPx {
-                x: wa.right - w - dx,
+                x: wa.right - w,
                 y: wa.bottom - h
             },
             "dpi={dpi}: bottom 右下基準"
@@ -189,10 +189,9 @@ fn unequal_widths_leave_no_gap() {
     }
 }
 
-/// 後続スコープの `defaultx` は「自スコープの基準位置（前スコープの
-/// 左隣＝`char_x(n−1) − w(n)`）からの左方向オフセット」。
+/// 後続スコープは `defaultx` があっても前スコープの左隣に隙間 0 で並ぶ（`char_x(n−1) − w(n)`）。
 #[test]
-fn chain_defaultx_offsets_leftward_from_base() {
+fn chain_attaches_left_with_no_gap_despite_defaultx() {
     for dpi in DPIS {
         let wa = work_area(dpi);
         let (w0, h0) = (px(400, dpi), px(600, dpi));
@@ -205,13 +204,9 @@ fn chain_defaultx_offsets_leftward_from_base() {
 
         let out = resolve_placement(&cfg, wa, &[input(0, w0, h0), input(1, w1, h1)], MEASURE_DPI);
 
-        let x0 = wa.right - w0 - dx0;
+        let x0 = wa.right - w0;
         assert_eq!(out[0].char_pos.x, x0, "dpi={dpi}");
-        assert_eq!(
-            out[1].char_pos.x,
-            x0 - w1 - dx1,
-            "dpi={dpi}: char_x(1)=base_x(1)−defaultx(1)（base_x(1)=char_x(0)−w1・areka-P0-scope-chain-gap 2.1/2.2）"
-        );
+        assert_eq!(out[1].char_pos.x, x0 - w1, "dpi={dpi}: 左隣・隙間 0");
     }
 }
 
@@ -466,10 +461,9 @@ fn warns_once_per_call_only_for_unknown_value() {
 // クランプ（P4）
 // ------------------------------------------------------------------
 
-/// 過大 `defaultx` で `x = work_area.left` に止まる（左端クランプ）。
-/// 原点非 (0,0) の work area で `left` 依存を固定する。
+/// 過大 `defaultx` でも下端の鎖の頭は右端に置かれ、Y は下端のまま。
 #[test]
-fn oversized_defaultx_clamps_to_left_edge() {
+fn oversized_defaultx_keeps_the_chain_head_at_the_right_edge() {
     for dpi in DPIS {
         let wa = offset_work_area(dpi);
         let (w, h) = (px(400, dpi), px(600, dpi));
@@ -480,7 +474,7 @@ fn oversized_defaultx_clamps_to_left_edge() {
 
         let out = resolve_placement(&cfg, wa, &[input(0, w, h)], MEASURE_DPI);
 
-        assert_eq!(out[0].char_pos.x, wa.left, "dpi={dpi}: 左端で停止");
+        assert_eq!(out[0].char_pos.x, wa.right - w, "dpi={dpi}: 鎖の頭は右端");
         assert_eq!(out[0].char_pos.y, wa.bottom - h, "dpi={dpi}: Y は不干渉");
     }
 }
@@ -537,16 +531,16 @@ fn chain_uses_clamped_previous_position() {
         let wa = offset_work_area(dpi);
         let (w0, h0) = (px(400, dpi), px(600, dpi));
         let (w1, h1) = (px(320, dpi), px(480, dpi));
-        // scope0 が過大 defaultx で左端クランプ → scope1 の基準はクランプ後の x0
+        // scope0 が free の過大な負の defaultleft で左端クランプ → scope1 の基準はクランプ後の x0
         let cfg = cfg_of(vec![
-            (0, scope_cfg(Alignment::Bottom, Some(px(4000, dpi)), None)),
-            (1, scope_cfg(Alignment::Bottom, Some(0), None)),
+            (0, scope_cfg(Alignment::Free, Some(px(-4000, dpi)), None)),
+            (1, scope_cfg(Alignment::Bottom, None, None)),
         ]);
 
         let out = resolve_placement(&cfg, wa, &[input(0, w0, h0), input(1, w1, h1)], MEASURE_DPI);
 
         assert_eq!(out[0].char_pos.x, wa.left, "dpi={dpi}");
-        // base_x(1) = char_x(0) − w1 は左外 → scope1 も左端クランプ
+        // char_x(0) − w1 は左外 → scope1 も左端クランプ
         assert_eq!(out[1].char_pos.x, wa.left, "dpi={dpi}: 連鎖先もクランプ");
 
         // ここまでは両基準が左端へ潰れて同値になるため判別しない。

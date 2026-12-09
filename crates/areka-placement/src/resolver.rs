@@ -218,11 +218,9 @@ pub fn keyword_balloon_pos(
 ///   窓寸が作業領域に収まるとき、どの辺も、解いた位置は `follow::project_anchor` を
 ///   通しても動かない（べき等。収まらない窓では成り立つとは限らない）。
 ///   作業領域が変わったときに辺へ沿わせ直す所は持たない。
-/// - **P2（X・bottom・連鎖基準）**: `base_x(0) = work_area.right − w(0)`、
-///   `base_x(n≥1) = char_x(n−1) − w(n)`（**自スコープの幅**を引く＝隣接・隣接ペアの
-///   隙間 0）。
-///   `char_x(n) = base_x(n) − default_x(n).unwrap_or(0)`（左方向オフセット・
-///   0＝基準密着）。連鎖の `char_x(n−1)` は **P4 クランプ後**の実配置
+/// - **P2（X・bottom・連鎖基準）**: `char_x(0) = work_area.right − w(0)`、
+///   `char_x(n≥1) = char_x(n−1) − w(n)`（**自スコープの幅**を引く＝隣接・隙間はいつも 0）。
+///   連鎖の `char_x(n−1)` は **P4 クランプ後**の実配置
 ///   （後続スコープは前スコープの実際の位置の左隣に置く）。
 /// - **P3（free）**: `alignment=Free` のとき原点は **work area 左上**。
 ///   `char_x = work_area.left + default_x`／`char_y = work_area.top + default_y`。
@@ -339,16 +337,11 @@ pub fn resolve_placement_from(
         //     free の Y 未指定成分のフォールバック先でもある
         let bottom_y = work_area.bottom.saturating_sub(h);
 
-        // P2: base_x(0)=right−w0・base_x(n≥1)=char_x(n−1)−w(n)（自スコープの幅＝
-        //     隣接・隙間 0）・
-        //     char_x(n)=base_x(n)−defaultx(n).unwrap_or(0)（左方向オフセット・
-        //     [`chain_gap`]）。free の X 未指定成分のフォールバック先でもある（free の
-        //     オフセット項は 0）
-        let base_x = match seed.prev_x {
+        // P2: free の X 未指定成分のフォールバック先でもある
+        let bottom_x = match seed.prev_x {
             None => work_area.right.saturating_sub(w),
             Some(prev_x) => prev_x.saturating_sub(w),
         };
-        let bottom_x = base_x.saturating_sub(chain_gap(anchor, sc.default_x));
 
         // 左右の辺: 辺ごとに下から上へ連ねる
         let side_y = |prev_y: Option<i32>| prev_y.map_or(bottom_y, |py| py.saturating_sub(h));
@@ -552,12 +545,21 @@ pub fn joins_chain(anchor: Anchor) -> bool {
     !matches!(anchor, Anchor::Left | Anchor::Right)
 }
 
-/// P2 が前の窓の左に空ける隙間（`defaultx`）。下端・上端だけで、Free の `defaultx` は
-/// 左上からの位置（P3）なので 0。`default_x` は DPI で換算しない生の値。
-pub fn chain_gap(anchor: Anchor, default_x: Option<i32>) -> i32 {
-    match anchor {
-        Anchor::Bottom | Anchor::Top => default_x.unwrap_or(0),
-        Anchor::Left | Anchor::Right | Anchor::Free => 0,
+impl ScopeConfig {
+    /// X の既定位置（`defaultx`／`defaultleft`）が効く揃え方か（左右の辺では効かない）。
+    pub fn x_effective(anchor: Anchor) -> bool {
+        joins_chain(anchor)
+    }
+
+    /// Y の既定位置（`defaulty`／`defaulttop`）が効く揃え方か（Free と左右の辺）。
+    pub fn y_effective(anchor: Anchor) -> bool {
+        matches!(anchor, Anchor::Free | Anchor::Left | Anchor::Right)
+    }
+
+    /// 位置で置くスコープか（X の既定位置が効き、書いてある）。resolver と鎖の決まりが同じこの
+    /// 判定を使う。
+    pub fn positioned(&self, anchor: Anchor) -> bool {
+        Self::x_effective(anchor) && self.default_x.is_some()
     }
 }
 
