@@ -194,3 +194,70 @@
 
 - 要件討議（`/kiro-requirements-discussion hdr-active-color-mode`）で §8 の議題を決め、要件を確定する。
 - その後 `/kiro-design hdr-active-color-mode` で設計へ進む。
+
+## 11. 設計の段（2026-12-09・`/kiro-spec-design -y`）
+
+### 11.1 調べの種類と使った物
+
+- 種類: 軽い調べ（既存の部品を広げる形）。外の調べは §3 のギャップ分析で済んでいるので足さず、コードの読みを足した: `display_config.rs`・`display_config_tests.rs`・`wintf.display_config.txt`・`display_info.rs` の `Once` の前例・`log-capture-kit` の `capture`（`tracing::subscriber::with_default`＝呼んだスレッドの記録だけを拾う）・`surface_tone_tests.rs` の `capture`／`expect_one`／`expect_field` の使い方・`tool-bindings` の `--check`。
+- 使った手引き: `kiro-spec-design` の規則（design-principles・design-discovery-light・design-synthesis・design-review-gate）、steering の `tech.md`（「Windows の API の束縛」）・`logging.md`（段の表・前置き・構造化の欄）・`structure.md`（束縛の置き方）。ほかの領域の skill は関わらない。
+
+### 11.2 設計へ持ち越した議題の決め（§8 の 5・6・7）
+
+- 議題 5（判定の関数の形と試験）: 非公開の `decide_hdr(color_mode: Result<DISPLAYCONFIG_ADVANCED_COLOR_MODE, i32>, read_enabled_bits: impl FnOnce() -> Result<u32>, fallback_noted: &Once) -> Result<bool>`。第 1 版は閉包で渡し、第 2 版が答えたときは呼ばれないことを試験で見る（要件 1.5・5.2）。倒しの記録を数える `Once` は引数にした。`capture` が呼んだスレッドの記録だけを拾うので、`static` を試験から踏むと並列の試験の順で数が揺れるため（本番は `read` の中の `static` 1 つ）。
+- 議題 6（記録に色の出し方を載せるか）: 載せる。判定ごとに `debug!`（`[display_config] hdr decided`・欄 `color_info`＝`v2`／`v1`・`active_color_mode`・`hdr`）。`surface_tone.rs` の `output white re-read` は「HDR か」と倍率しか出さず、ACM の画面で「HDR でない」が出ても、画面が WCG と答えたのか ACM が入らず SDR と答えたのかを分けられないため。倒しの `info!` は `[display_config] advanced color info 2 refused`・欄 `status`。読みは窓ができたときと読み直しのときだけなので `debug!` の量は小さい。
+- 議題 7（指示書の書き方）: `DISPLAYCONFIG_ADVANCED_COLOR_MODE`（型の名だけ＝§3.1 で 3 値が出ると確かめた形。3 値とも本番か試験で使う）、`DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2`（単独の行と列挙の括弧の両方＝今の書き方にそろえる）、`DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2` の 3 名を辞書順の位置に挿す。作り直しは `cargo run -p tool-bindings -- wintf.display_config`、確かめは `cargo run -p tool-bindings -- --check`。
+
+### 11.3 合成（generalization・build vs adopt・simplification）
+
+- 一般化: 要件 1・2 はどれも「第 2 版の答え（または断り）と第 1 版の読みから 1 つの真偽を決める」ことの変種なので、1 つの関数 `decide_hdr` にまとめた。口は広げない（「HDR か」の真偽だけを返し、色の出し方を `MonitorOutput` に足さない）。
+- 採る／作る: 第 2 版の定義は束縛の生成物を採る（手書きしない）。WinRT の `CurrentAdvancedColorKind`（案 B）は、`DispatcherQueue` が要りファイルの境界を越えるので採らない（要件討議で案 A に決まった）。
+- 削ったもの: build 番号での先の分け（要件 2.1）・第 2 版の対応の有無の覚え（読み直しの度に問う方が 3.4 に素直で、問いは安い）・新しい型や列挙（`bool` で足りる）・第 1 版の他のビットの読み分け（要件 2.5）。
+
+### 11.4 危うさと手当て
+
+- 第 2 版の問いの型の番号と構造体の大きさを取り違えると、24H2 以降でも毎回 87 で倒れ、判定の試験は緑のまま直しが効かない。手当て: 実機の試験 `primary_monitor_answers_color_info_2`（主画面の判定の `debug!` が `color_info = v2`）。この試験は試験を回す機械が 24H2（26100）以降であることを前提にする（設計の議論で確かめる）。
+- 24H2 より前の OS が型 15 に返す番号は確かめていない（§9）。どの番号でも倒すので、振る舞いは番号に頼らない。
+
+## 12. ACM の入った SDR の画面の実機の確かめの手順
+
+開発の機械（Windows 11 build 26300）には ACM の入った SDR の画面が無い。この手順は、その画面を持つ人が回して結果をこの節の末尾に残すためのもの。回していないことは本仕様の完了を妨げない（確かめは束縛の作り直しと決定論の試験で行う）。
+
+### 12.1 準備
+
+1. Windows 11 24H2（build 26100）以降の機械で、ACM（設定 → ディスプレイ → 「色を自動的に管理する」）を入り切りできる SDR の画面を用意する。HDR は切っておく。
+2. ゴーストを 2 体用意する: `u8` のゴースト（emo2 そのまま＝`descript.txt` に `areka.compose` の鍵が無い）と、`f16` のゴースト（emo2 の写しの `ghost\master\descript.txt` の末尾に `areka.compose,f16` の 1 行を足したもの）。置き場はワークツリーの `target\` の下。
+3. wintf の debug の記録を開けて areka を起こす: `$env:RUST_LOG = 'info,wintf::com::display_config=debug,wintf::ecs::graphics::systems::surface_tone=debug'`。
+
+### 12.2 操作
+
+1. ACM を切った状態で、ゴーストをその画面に出す（窓を画面へ動かすか、その画面を主画面にして起こす）。見た目の白の明るさを覚えておく（写真か、同じ白の画像と並べる）。
+2. ACM を入れる。読み直しの知らせで白の倍率が読み直される（入らなければ窓をその画面の外へ出して戻す）。
+3. ACM を切る。
+4. `u8` と `f16` のゴーストで 1〜3 を回す。
+
+### 12.3 見る所
+
+- `[display_config] hdr decided` の行の `color_info`・`active_color_mode`・`hdr`。
+- `output white re-read` の行の `hdr`・`sdr_white_nits`・`white_scale`。
+
+### 12.4 期待
+
+| 状態 | `hdr decided` | `output white re-read` | 見え方 |
+| --- | --- | --- | --- |
+| ACM 切り | `color_info=v2`・`active_color_mode=0`（SDR）・`hdr=false` | `hdr=false`・`white_scale=1.0` | 基準 |
+| ACM 入り | `color_info=v2`・`active_color_mode=1`（WCG）・`hdr=false` | `hdr=false`・`white_scale=1.0` | ゴーストの白の明るさが ACM 切りと同じ |
+
+- ACM を入れても `active_color_mode=0` のままなら、その画面では ACM が効いていない（手順の前提が崩れている）。結果は「確かめられず」として残す。
+- `color_info=v1` が出たら第 2 版の問いが断られている（24H2 より前の OS か、配線の誤り）。`advanced color info 2 refused` の `info!` の `status` を書き添えて残す。
+
+### 12.5 任意の段: HDR の入り切りできる画面
+
+1. HDR を入れる。期待: `active_color_mode=2`（HDR）・`hdr=true`・`white_scale` が `sdr_white_nits ÷ 80`。
+2. HDR を切る。期待: `hdr=false`・`white_scale=1.0`。
+- SDR の白の明るさが 80 nit の画面（この開発の機械の内蔵の OLED がそう＝`compose-f16-precision` の research.md §12.9・§12.10）では、HDR を入れても `white_scale` は 1.0 のままで、違いは `hdr` と `active_color_mode` の欄にしか出ない。設定の「SDR の内容の明るさ」を動かせる画面なら、倍率が 1.0 から動くのを見られる。
+- 実装の中で開発者に HDR の入り切りを頼むことはしない（HDR を入れたときの第 2 版の値は §3.3 で測り済み）。
+
+### 12.6 結果の記録
+
+- （回した人が、日付・OS の build・画面の型番・上の表の実の値・見え方をここに残す。未記入＝未実施。）
