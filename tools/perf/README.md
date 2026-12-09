@@ -1619,12 +1619,12 @@ pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -OutDir <work
 `heap-trace.ps1` が、§19 と同じ条件で長さだけ短い調べの走り（`-Profile probe -Build release`・静寂の引数も
 `-Companions` も無し・SSP なし）を裏で始め、起こした areka の pid に対して、定常の始まり
 （areka の起動 + 60 秒＝`judge-perf.py` の `WARMUP_EXCLUDE_SEC`）から 10 分たったところで記録を始め、
-20 分たったら次の `steady_talk_done` の 30 秒後（印が 120 秒来なければそのまま）に止めて、
+20 分たったら次の `steady_talk_done` を見た時点ですぐ（印が 120 秒来なければそのまま）止めて、
 走りの終わりを待ちます。机は取りません（メモリを観測するだけの走り）。
 
 - `probe` は `invoke-perf-run.ps1` の判定に使わない水準で、areka は起動から 36 分（`SMOKE_EXIT_MS_PROBE` = 2,160,000 ms）で
-  自動で終わります。静寂の確認は要りません（`hour` と同じ）。記録を止めるのは遅くとも起動から 2,010 秒
-  （60 + 600 + 1,200 + 120 + 30）で、止めとまとめの間も areka が動いているように余裕を取っています
+  自動で終わります。静寂の確認は要りません（`hour` と同じ）。記録を止めるのは遅くとも起動から 1,980 秒
+  （60 + 600 + 1,200 + 120）で、止めとまとめの間も areka が動いているように余裕を取っています
   （`heap-trace.ps1 -SelfTest` の `run_outlives_latest_stop`・`probe_run_sec_matches_runner` が確かめる）。
 - 全部で約 37 分です（areka の 36 分と走りの前後の確かめ。まとめは areka の終わりを待つ間に済みます）。
   `heap-1` は `-Profile hour`（60 分）で取ったため、記録を止めた後も約 29 分走り続けました。
@@ -1649,8 +1649,11 @@ pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -SelfTest
   同じ行を `heap-trace.txt` の末尾にも足します（ファイルを見て待つときは、この行が出たら終わり）。
 - 置き場の空きは約 6.5 GB 要ります（`heap-1` では `heap.raw.etl` 3.0 GB・まとめた `heap.etl` 3.3 GB・`kernel.etl` 0.18 GB）。
   読むのはまとめた `heap.etl` だけなので、止めてまとめた後は `heap.raw.etl` と `kernel.etl` を消してかまいません。
-- 止める時刻は「20 分の後の最初の `steady_talk_done` の 30 秒後」で、トークの間隔（`heap-1` では始まりどうしが約 15〜30 秒）より
-  長いので、止めたときに次のトークの途中や、その直後の段の途中であることがあります。道具はそれを避けません。
+- 止める時刻は「20 分の後の最初の `steady_talk_done` を見た時点」です。止めの依頼から記録が実際に止まるまで
+  仲介役では約 8〜30 秒（走りで違う）かかるので、印の後に待ちを足すと 60〜90 秒間隔のトークでも次のトークの最中に落ち、
+  走り中の山を段に数えます。依頼の時刻は `heap-trace.txt` の
+  `stop_request_utc` です。トークの間隔が止めの遅れより短い（`heap-1` の約 15〜30 秒など）と、それでも次のトークの途中に
+  落ちることがあります。
   読む前に、記録の終わり（`xperf -i <heap-1>\heap.etl -a tracestats` の `End time`）の前後の `steady_talk`／`steady_talk_done` と
   `procs.csv` の private を見て、終わりにトークや段がかかっていたかを記録に書きます（`heap-trace.txt` の `trace_stop_utc` は
   止めのコマンドが返った時刻で、記録の終わりより少し後です）。
@@ -1735,8 +1738,9 @@ python <worktree>\tools\perf\heap-map.py --selftest
 ### 記録の窓の長さ（`heap-trace.ps1 -DelayMinutes` / `-TraceMinutes`）
 
 - `-DelayMinutes`（既定 10）: 定常の始まり（areka の起動 + 60 秒）から記録を始めるまでの分。
-- `-TraceMinutes`（既定 20）: 記録を始めてから止めるまでの分（止めるのは、その後の最初の `steady_talk_done` の 30 秒後）。
+- `-TraceMinutes`（既定 20）: 記録を始めてから止めるまでの分（止めるのは、その後の最初の `steady_talk_done` を見た時点）。
 - 直しを繰り返す間は短い窓（例: `-TraceMinutes 6`）で回してよい。**判定に使う記録は既定の窓（10／20）で取る**。
+  測りの 1 回を 15 分以内に収める決まりの下では、判定の記録も `-Profile rig`（13 分の走り）と、その中に収まる短い窓（例: `-DelayMinutes 4 -TraceMinutes 5`）で取る。
 - 窓が `probe` の終わり（起動から 36 分）に収まらない指定（`-DelayMinutes 0`・`-TraceMinutes 40` など）は始める前に断る。
 - まとめた `heap.etl` ができた時点で `HEAP-TRACE TRACE-DONE trace_stop=<UTC> etl=<heap.etl の絶対パス>` の行を出し、`heap-trace.txt` にも足す
   （走りはそのまま続く）。この行が出たら、走りの終わりを待たずに `heap-map.py` で読める。

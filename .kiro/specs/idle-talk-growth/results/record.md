@@ -12,9 +12,14 @@
 | hour-base3 | exe-base（写し B） | 187fc786…cecb4d4 | de683448a | hour 60 分 | — | 05:30 起動（CPU の採りを直した道具 `d5085f28f` で走り直し）・05:50 に開発者の裁定（1 時間の走りの取りやめ）で止めた。使わない |
 | rig-base1 | exe-base | 187fc786…cecb4d4 | de683448a | rig 13 分×2（トークあり 10 秒・なし 86400 秒）・経路なしの記録は起動から 3〜9 分 | — | トークなしの走りが CPU の採りの失敗（`d5085f28f` で直した道具の欠陥）で終了コード 4。仕掛けの結果は出ていない（トークありの走りだけ残る） |
 | rig-base2 | exe-base | 187fc786…cecb4d4 | de683448a | 同上 | 0 / 0 | `TALK-RIG RESULT code=0 elapsed_sec=957 talks_on=60 talks_off=0 per_talk_kb=98.9 on_per_talk_kb=99.5 off_per_min_kb=3.18 steps=21 extents_per_talk_kb=48.5 match=no ratio=4.42`（基準は hour-base2 の途中の 22.5 KB）。2 節 |
+| heap-final | exe-final | 0eb8b839…6d467effb5 | 5aec4fa63 | rig 13 分・`-DelayMinutes 1 -TraceMinutes 8`・経路つき。記録の始まり 22:11:57Z（起動 +2 分 6 秒）・止めの依頼 22:21:14Z（トーク 10 の終わりの 0.4 秒後）・ヒープの出来事の終わりは ETL の 569.5 秒（止めの依頼の約 8 秒後・次のトークの前） | 0 / 0 | 07:09 起動・07:23 終了（`HEAP-TRACE RESULT code=0`）。`HEAP-MAP RESULT code=0 steps=7 areka_steps=5 external_steps=1 unpinned_steps=3 no_stack_steps=0 missing=none`。窓の中のトーク 8 回（talk_id 3〜10）。heap-map の読みは 1,349 秒。7 節 |
+| heap-final2 | exe-final | 0eb8b839…6d467effb5 | 5aec4fa63 | rig 13 分・`-DelayMinutes 4 -TraceMinutes 5`・経路つき・検体は新しい写し（`sample-heap-final2`）。記録の始まり 23:02:06Z（起動 +5 分 40 秒）・止めの依頼 23:07:51.6Z（トーク 10 の終わりの 0.07 秒後）・記録の止まり 23:08:19.8Z（次のトーク 11 の 23:09:11Z より前） | 0 / 0 | 07:56 起動・08:09 終了（`HEAP-TRACE RESULT code=0`）。`HEAP-MAP RESULT code=0 steps=3 areka_steps=2 external_steps=0 unpinned_steps=2 no_stack_steps=0 missing=none`。窓の中のトーク 5 回（talk_id 6〜10）。heap-map の読みは 889 秒。走りの後半は ent-final と並んだ。7 節 |
+| ent-final | exe-final の写し（`ent-final\exe`） | 0eb8b839…6d467effb5 | 5aec4fa63 | 13 分（`AREKA_APP_SMOKE_EXIT_MS=780000`）・`RUST_LOG=info,wintf::mem=debug`・ヒープの記録なし・検体は新しい写し | — | 08:02 起動・08:15 終了。bevy の entity の番号の表の長さを毎分の `[mem]` 行で見るだけの走り（heap-final2 と並べて回した）。`entities` は 1〜7 分 128・8〜12 分 256（`[mem]` 行は 12 本）。トーク 10 回。4 節の bevy の行の根拠 |
 
 - exe-base: `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` で `cargo build -p areka --release` と `cargo build -p areka-shiori-host --release --target i686-pc-windows-msvc` を組み（`Cargo.toml` は変えない）、`target\perf\idle-talk-growth\exe-base\` へ写した。sha256 は同じフォルダの `sha256.txt`。areka.pdb `041c9c41…`・areka-shiori-host.x86.exe `fdfbee9b…`。
 - 組んだ木は origin/main（#585 まで）を取り込んだ後のもの。作業中の檻の変更は試験の中だけで、実行体には入らない。
+- exe-final: exe-base と同じ組み方で `5aec4fa63`（直し 1 の `c335d59da` を含む）から組み、`target\perf\idle-talk-growth\exe-final\` へ写した。sha256 は同じフォルダの `sha256.txt`。areka.exe `0eb8b839…`・areka.pdb `19587204…`・areka-shiori-host.x86.exe `fdfbee9b…`（exe-base と同じ）。組んだ時点の作業中の変更は `crates/areka/src/runtime_tests/`（`#[cfg(test)]`）の檻だけで、実行体には入らない。ワークスペースの既存の試験の緑は、exe-final では取っていない。最後の検証（`/kiro-validate-impl`）の全体テストで確かめる。
+- heap-final の記録の止め: heap-base の止め（`steady_talk_done` の 30 秒後）は、仲介役の止めの遅れ（約 28 秒）と足されて次のトークの最中に落ちた。`tools/perf/heap-trace.ps1` を、窓の後の最初の `steady_talk_done` を見た時点ですぐ止めを頼む形に直し（自己較正 43 項 緑・`stop_right_after_talk_done` ほか 2 項を足した）、依頼の時刻を `heap-trace.txt` の `stop_request_utc` に書く。heap-final では記録がトーク 10 の終わりの約 8.5 秒後に止まり、走り中のトークの山は記録に入っていない。
 
 ## 2. 測りの仕掛けの較正
 
@@ -98,7 +103,7 @@ rig-base2（exe-base・12-10 05:28〜05:44 ごろ）の数:
 | 持ち主 | 確保の場所 | 寿命 | 解放の仕組み | 使い回しの仕組み（上限・使い回しの点） | 定期的な回収（何が・いつ） | 待機の中で起きるか | 判定 | 根拠 |
 |---|---|---|---|---|---|---|---|---|
 | 描画面の合成の入れ物 `SurfaceComposite` の作り直しでドライバに 見えた 9 トークに 1 つずつ残った 479 B（3.3 の 1 行目・3.4） | `wintf::ecs::graphics::systems::render::render_surface` → `SurfaceComposite::new` → `storage` → `create_bitmap` → `CreateBitmap` → d2d1 → d3d11 → `igd10umt64xe.dll`（UI スレッド） | トークの始まりの 2〜5 秒後に 1 つ。約 13 分の窓で 9 個が解放されず残った。同じトークで 2 つ目に確保した物はドライバが解放した（`0x…e0acc0` は `free_ms=874679.866`、`0x…e091a0` は `free_ms=1287687.038`）。トーク 19・20・27 に見えないのは `heap-map-steps.txt` が新しい範囲の塊しか出さないためで、その回に確保したかは分からない | areka の側は描画面の大きさが変わると古い入れ物を捨てる（`*slot = None`）。ドライバの中の解放は、2 つ目の塊のほかは記録の中に見えない | areka の側には無い（大きさが変わるたびに作り直し、前の入れ物を使い回さない）。ドライバの側の上限のある控えである余地は残る | 見えない | — | **直す相手**（ドライバの中の解放の仕組みは確かめられない（推定）。areka 側でトークごとの作り直しを止めればこの塊は生まれないので直す相手にする） | heap-base の段 3 の範囲で、トーク 16・17・18・21〜26 に 1 つずつ確保され、約 13 分の窓で 9 個が解放されず残った。経路は 3.4 |
-| GPU ドライバ（`igd10umt64xe.dll`・Intel）が自分のスレッドで残す 256 B ほか | ドライバのスレッド 42552（areka のフレーム無し） | トーク 17〜25 は 1 回に 3〜36 個が記録の終わりまで生きる | ドライバの中（ソースは無い） | トーク 26・27 は同じ範囲で 386 個を確保して全部 0.2 秒以内に解放＝伸びが止まっている | 不明 | — | リークでない（areka の直す対象の外。外の部品が自分のスレッドで行う確保） | 要件 2.6 の外のスレッドの確保。areka のコードが呼ぶ箇所が経路に無く、作りで直せない。伸びは記録の後半で止まった。外のスレッドの確保だけの段は無い（`external_steps=0`）ので重点改修項目には入れない |
+| GPU ドライバ（`igd10umt64xe.dll`・Intel）が自分のスレッドで残す 256 B ほか | ドライバのスレッド 42552（areka のフレーム無し） | トーク 17〜25 は 1 回に 3〜36 個が記録の終わりまで生きる | ドライバの中（ソースは無い） | トーク 26・27 は同じ範囲で 386 個を確保して全部 0.2 秒以内に解放＝伸びが止まっている | 不明 | — | リークでない（areka の直す対象の外。外の部品が自分のスレッドで行う確保） | 要件 2.6 の外のスレッドの確保。areka のコードが呼ぶ箇所が経路に無く、作りで直せない。伸びは記録の後半で止まった。外のスレッドの確保だけの段は無い（`external_steps=0`）ので重点改修項目には入れない（ここまでは heap-base の読み）。heap-final では段 4（296 KB）がドライバのスレッドの塊だけの段になり（`external_steps=1`）、「外のスレッドだけの段は無い」の前提は崩れた。その段は 8 節の候補 3 へ渡す（7 節） |
 | 字の幅の控え `ProbeCache` の残す段（12,816 B） | `areka_emo_text::draw::metrics::DWriteMetrics::measure_default` → `ProbeCache::keep`（`kept: HashMap<(CondId, char), GlyphProbe>`） | ランタイムの寿命（新しい字で表が伸びる） | 上限に届くと `admit` が古い台詞の段 → 残す段（`drop_kept`）→ 自分の台詞の段の成功の順に表を丸ごと手放す | 上限 4 MiB（重みの合計・`PROBE_CACHE_CAP_BYTES`）。手放した字は要るときに測り直す | 上限に届いたとき（`admit`） | 起きる（トークで新しい字が来たとき。字が尽きれば伸びない） | リークでない（上限のある控えの満ちる途中） | `crates/areka-emo-text/src/draw_probe_cache.rs` の `PROBE_CACHE_CAP_BYTES`・`admit`・`drop_stale_talks`・`drop_kept` |
 | UI 側の着せ替えの合成の控え `ComposeCache` と `last_show` の BindSet | `crates/areka-emo-present/src/cache.rs`（`ComposeCache::insert`）・`presenter/hub.rs`（`last_show`） | 着せ替えの組が変わるたびに 40／48 B が入れ替わる | 満杯で新しい鍵なら最も古い 1 件を捨てる・`last_show` は次の提示で置き換え | `CAPACITY = 3` の LRU（`take_recycled` で捨てる席の確保を回収） | 置き換えのたび | 起きる（トークの着せ替え） | リークでない（上限のある控え） | `cache.rs` の `CAPACITY`・`insert`・`take_recycled`。`presenter/show_alloc_tests.rs`・`presenter_cache_capacity_tests.rs` が固定 |
 | `areka_emo_compose::plan_mix::push_items` の計画の `Vec` | `crates/areka-emo-compose/src/plan_mix.rs` の `push_items` | 1 回だけ +704 B（容量が要る大きさまで伸びる） | 持ち主の寿命で解放 | 伸びた容量を次の計画で使い回す | — | — | リークでない（上限のある控え。2 度目は伸びない） | SHIORI の檻の調べ（5 節の決めの記録） |
@@ -107,8 +112,13 @@ rig-base2（exe-base・12-10 05:28〜05:44 ごろ）の数:
 | 行の絵の D2D の塊（`sync_lines` の下の 1,536 B・`CreateBitmap` の下の 24／47 B） | `areka_emo_text::viewbox_draw::record::sync_lines`（`viewbox_draw_record.rs`） | 次のトークまで（68〜85 秒・47 B は 72 秒など） | 次のトークの台詞の切れ目で行の絵を捨てて解放 | 次のトークの行の絵に置き換わる | 台詞の切れ目（`request_clear`） | 起きる | リークでない（一時の高水位） | 記録の終わりに残るのはトーク 27 の物だけ |
 | GPU のアトラスの葉の命令の列（1,536 B） | `areka_emo_present::gpu_atlas::GpuAtlas::leaf_with`（`leaves[element]`） | 装置の寿命 | 装置を作り直すと捨てる | `leaves` は `vec![None; atlas.len()]` で element の数で上限。初めて描く element で 1 度だけ作り、以後は使い回す | — | 初めて描く element のときだけ | リークでない（上限のある控えの満ちる途中） | `crates/areka-emo-present/src/gpu_atlas.rs` の `leaves`・`leaf_with` |
 | 行の TextLayout の控え（48 B×2） | `areka_emo_text::viewbox_draw::ViewboxExecutor::line_layout_for` → `LineLayoutStore` | 台詞の切れ目まで | `request_clear` の `line_store.clear()` | 同じ行の鍵で使い回す | 台詞の切れ目 | 起きる | リークでない（台詞の寿命） | 記録の終わりに残るのはトーク 27 の後の物だけ。`viewbox_draw.rs` の `request_clear` |
-| ntdll だけの経路の 54,200 B と、ドライバのスレッドの 16,423 B | 外のスレッド（33200・42552。areka のフレーム無し） | それぞれ 1 回 | — | — | — | — | リークでない（1 回限り。トークごとに増えない） | 窓の中で同じ経路の塊が増え続けない（54,200 B は 2 回のうち 1 回解放） |
+| ntdll だけの経路の 54,200 B と、ドライバのスレッドの 16,423 B | 外のスレッド（33200・42552。areka のフレーム無し） | それぞれ 1 回 | — | — | — | — | リークでない（1 回限り。トークごとに増えない） | 窓の中で同じ経路の塊が増え続けない（54,200 B は 2 回のうち 1 回解放）。ここまでは heap-base の読み。heap-final でも 54,200 B が段の範囲に 2 個見え（1 個は 70 秒で解放・1 個は記録の終わりまで 205 秒）、「1 回限り」ではなく繰り返し確保されて一部が長く残る塊だった。持ち主は読めないので 8 節の候補 3 に含めて渡す（7.2） |
 | トークの一時の山（段を作った塊） | `sync_lines` の下の行の絵の下回り（10〜35 KB）・`dola::cue::runtime::CuePlayer::register_sink`・std の通り道の `mpmc::list::Block<TalkCommand>`（6,208 B）・`sakura::lexer::scan`・`SurfaceComposite::compose`／`present`。段 10 の走り中のトーク 28 のドライバのスレッドの塊 826 KB と、`areka::main` の下の D3D・DComp・ドライバの塊 386 KB（50,479 B の塊が 20 個）も同じ山で、記録の終わりがトークの最中に落ちたため生きて見える | 1 ms 前後（段 10 の塊は記録の終わりまでの 0.6 秒） | 使い終わりで解放 | ヒープの空きへ戻り、後のトークの山が使う | — | 起きる | リークでない（一時の高水位） | 3.2 の「山を作った塊」は全部解放されている。段が残るのは 3.3 の小さな長生きの塊が範囲を留めるため |
+| kanade から SHIORI への通り道の塊（4,472 B） | `areka_kanade::actor::round_trip` → `std::sync::mpmc::Sender::send<ShioriMsg>` → `Block<ShioriMsg>`（std の通り道の 31 通ぶんの塊・kanade のスレッド） | 29〜31 秒（heap-final の段の範囲で 5 個確保・4 個解放。生きている 1 個は記録の終わりの 3.7 秒前の確保） | 受け手が塊の最後の通を読むと塊ごと解放する（`Block::destroy`） | 送りが塊を使い切るたびに次の塊を 1 つ作る。生きているのは今の塊（と、読み終わる前の 1 つ前） | 31 通ごと（毎秒の往復で約 30 秒ごと） | 起きる（毎秒の往復） | リークでない（定期的に回収される） | std の `sync/mpmc/list.rs` の `BLOCK_CAP = 31`・`Block::destroy`。経路は heap-final の ETL の 565,787.608 ms を xperf で書き出して読んだ。3.2 の「std の通り道の `mpmc::list::Block<TalkCommand>`」と同じ仕組み |
+| 字の合図を UI アクターへ渡す通り道の塊（4,224 B） | `dola::cue::runtime::CuePlayer::tick` → `areka_emo_text::sink::EmoTextSink::deliver` → `areka_actor::ui::UiSender::send<TextMsg>` → async-channel（上限なし）の中の concurrent-queue の `Block`（31 通ぶんの塊・sakura のスレッド） | 61〜122 秒（heap-final の段の範囲で 4 個確保・3 個解放。生きている 1 個はトーク 10 の確保） | 受け手（UI アクターの読み出し）が塊の最後の通を読むと塊ごと解放する（`Block::destroy`） | 送りが塊を使い切るたびに次の塊を 1 つ作る。生きているのは今の塊（と、読み終わる前の 1 つ前） | 31 通ごと（字の合図はトークの間だけ流れるので、1〜2 トークに 1 回） | 起きる（トークのたび） | リークでない（定期的に回収される） | concurrent-queue 2.5.0 の `src/unbounded.rs` の `BLOCK_CAP = 31`・`Block::destroy`。経路は heap-final の ETL の 557,338.434 ms を xperf で書き出して読んだ |
+| 先渡しの区間の全文の控え（136 B） | `areka_emo_text::actor::held::hold` → `TextLayerRuntime::apply_held` → `areka_emo_text::lookahead::TalkLookahead::rehearse` → `keep` → `ActorTextState` の clone（`sections: BTreeMap<(PlaceKey, u64), Section>`・UI スレッド） | 次のトークの先渡しまで（heap-final で生きているのはトーク 10 の始まりの 1 個だけ） | 次のトークの先渡しの受け取り（`install`）が `sections` を丸ごと取り出し、場所ごとに今の区間の 1 件だけを持ち越して残りを捨てる。やり直し（`reinstall`）は `sections.clear()` | 場所ごとに今のトークの区間だけ（場所の数で上限） | トークの先渡しのたび | 起きる（トークのたび） | リークでない（トークの寿命の控え） | `crates/areka-emo-text/src/lookahead.rs` の `install`・`reinstall`・`keep`。経路は heap-final の ETL の 555,842.196 ms を xperf で書き出して読んだ |
+| heap-final の D2D の下の 128 B（上の「wintf の描画の系の下の塊」「行の絵の D2D の塊」と同じ持ち主） | ⑴ `wintf::ecs::graphics::systems::render::render_surface` の下（UI スレッド）⑵ `present_places` → `ViewboxExecutor::render_styled_in` → `sync_lines` の閉包 → `CreateBitmap` → d2d1 → d3d11 → `igd10umt64xe.dll`（UI スレッド。経路に `SurfaceComposite::new` は無い） | ⑴ 段の範囲に 15 個。2 個は 79.5 秒（トーク 9 →トーク 10）で解放、生きている 13 個はトーク 9 の終わりの 9 個とトーク 10 の始まりの 4 個 ⑵ 段の範囲に 75 個。70 個は 0.03〜77.1 秒で解放、生きている 5 個はトーク 10 の物 | D2D・DComp・ドライバの中で、後のトークの描画（⑵ は次のトークの台詞の切れ目で行の絵を捨てる）で解放 | 次か次の次のトークの塊に置き換わる | 後のトークの描画 | 起きる（トークのたび） | リークでない（一時の高水位。次か次の次のトークで置き換わる） | heap-final の `heap-map-steps.txt`。⑵ の経路は ETL の 557,497.684 ms を xperf で書き出して読んだ（その前後 162 ms で `CreateBitmap` を通った確保 226 件のどれにも `SurfaceComposite::new`・`storage` は無い） |
+| bevy の entity の番号の表（6,144 B） | `areka_emo_text::viewbox_draw::ViewboxExecutor::render_styled_in`（行の節の spawn）→ `bevy_ecs::entity::Entities::set_location` → `ensure_index_index_is_valid::expand`（`meta: Vec<EntityMeta>` の伸び・UI スレッド） | world の寿命（heap-final ではトーク 9 の始まりの 3.0 秒後に 1 回） | world を捨てるときに解放 | despawn した番号は手元の空き一覧（`local_free`・128 個）にたまり、満杯になると共有の空き一覧へ移って、次の spawn が新しい番号より先に使い回す。番号の高水位は「同時に生きる entity の最大＋手元の 128 個」で止まり、表はその大きさまでしか伸びない | 手元の空きが 128 個たまるたび（`flush_freed`） | 起きる（トークごとに行の節を spawn・despawn する。`viewbox_draw_nodes.rs` の `LineNodes::sync`） | リークでない（上限のある表の満ちる途中） | bevy_ecs 0.20.1 の `src/entity/remote_allocator.rs`（`Allocator::free`・`flush_freed`・`local_free: Box<ArrayVec<Entity, 128>>`、`SharedAllocator::alloc` は空き一覧が先で、空なら新しい番号）と `src/entity/mod.rs`（`ensure_index_index_is_valid`）。ent-final（1 節）の `[mem]` 行で、表の長さ（`entities`＝`Entities::len`＝`meta.len()`）は起動 1〜7 分が 128、8 分目（トーク 7 の回）に 256 へ伸び、最後の行（12 分目）まで 256 のまま。伸びた回のトークは heap-final（トーク 9・86 字）も ent-final（トーク 7・62 字）もその走りで最も長いトークでない（起動のトークは 215 字、ent-final のトーク 3 は 124 字）。同時に生きる数の山でなく、despawn が 128 個たまるまで新しい番号を使う仕組みで 128 を越えたことと合う。256 を越える伸びは 13 分の走りの間に見ていない |
 
 ### 直す相手（6.1 へ渡す一覧）
 
@@ -146,7 +156,7 @@ rig-base2（exe-base・12-10 05:28〜05:44 ごろ）の数:
   - 行の `TextLayout` の控え（48 B×2）: 台詞の切れ目（`request_clear`）で捨てる。渡し先: 報告のみ。
   - SHIORI の檻の 2 本目に残る 48 B: 1 回限りで、3 本目以降は 0（檻が固定）。持ち主は特定していない。渡し先: 報告のみ。
   - wintf の描画の系の下の D2D・DComp の塊と、行の絵の D2D の塊: 次か次の次のトークで解放される一時の高水位。渡し先: 報告のみ。
-  - GPU ドライバ（`igd10umt64xe.dll`・Intel）が自分のスレッド 42552 で残す 256 B ほか: 外の部品が自分のスレッドで行う確保で、areka のコードが呼ぶ箇所が経路に無い。トーク 26・27 は同じ範囲で 386 個を確保して全部 0.2 秒以内に解放し、伸びは記録の後半で止まった。外のスレッドの確保だけの段は無い（`external_steps=0`）ので、要件 2.6 の段にも当たらない。渡し先: 報告のみ（4 節のとおり重点改修項目には入れない）。
+  - GPU ドライバ（`igd10umt64xe.dll`・Intel）が自分のスレッド 42552 で残す 256 B ほか: 外の部品が自分のスレッドで行う確保で、areka のコードが呼ぶ箇所が経路に無い。トーク 26・27 は同じ範囲で 386 個を確保して全部 0.2 秒以内に解放し、伸びは記録の後半で止まった。heap-base では外のスレッドの確保だけの段は無かった（`external_steps=0`）ので、要件 2.6 の段に当たらないとした。ただし heap-final で外のスレッドだけの段が 1 つ出た（7.2）ので、渡し先は 8 節の候補 3（7.3 で決める）。
   - ntdll だけの経路の 54,200 B と、ドライバのスレッドの 16,423 B: 1 回限り（54,200 B は 2 回のうち 1 回解放）。渡し先: 報告のみ。
   - トークの一時の山（段を作った塊）: 全部 1 ms 前後で解放される。渡し先: 報告のみ。
 - 外の部品の中に仕組みが無く、公開の型で組めずに直せなかった物（要件 4.6）: 無い。4 節の直す相手（479 B）は直し 1 で作り直しを止めて取り除いた。
@@ -155,11 +165,54 @@ rig-base2（exe-base・12-10 05:28〜05:44 ごろ）の数:
 
 ## 7. 最後の判定
 
+- 使った走り: heap-final と heap-final2（どちらも exe-final・経路つきの短いヒープの記録・1 節）。開発者の裁定（5 節 05:50）で 1 時間の走り hour-final は起こさない。測りの 1 回は 15 分以内の決まりに合わせ、走りはどちらも 13 分（rig）。heap-final の窓は起動 +2 分から 8 分（`-DelayMinutes 1 -TraceMinutes 8`・トーク 8 回）、heap-final2 の窓は起動 +5 分 40 秒から 5 分 45 秒（`-DelayMinutes 4 -TraceMinutes 5`・トーク 5 回）。走りは 13 分で終わるが、経路つきの heap-map の読みに heap-final は 1,349 秒（約 22 分）、heap-final2 は 889 秒（約 15 分）かかった。
+- 判定に使う走り: **heap-final2**。温めが 5 分 40 秒あり、上限のある控えの初回の満ち（下の「温め 1 分の窓」）が窓の前に済んでいて、定常のトークだけを見ている。heap-final は窓が長い（8 トーク）代わりに初回の満ちと外のスレッドだけの段を含むので、補いの読みとして段ごとの判定を残す。
+- 結果:
+  - heap-final2: `HEAP-MAP RESULT code=0 steps=3 areka_steps=2 external_steps=0 unpinned_steps=2 no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none`。3 段・84 KB。
+  - heap-final: `HEAP-MAP RESULT code=0 steps=7 areka_steps=5 external_steps=1 unpinned_steps=3 no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none`。7 段・596 KB。
+  - どちらも **`areka_steps=0` には届かなかった**。heap-base の窓は 20 分・18 トーク・10 段で、窓の長さもトークの数も違うため、段の数を直には比べない。
+- 479 B の確かめ（6 節の確かめ ⑴）: heap-final・heap-final2 の段の塊（`heap-map-steps.txt`）に 479 B の塊は 0 個。heap-final の `CreateBitmap` の下の塊は 128 B だけ（75 個。70 個は記録の中で解放、生きている 5 個はトーク 10 の物）で、経路は行の絵（`sync_lines`）で `SurfaceComposite::new` を通らない（4 節の「heap-final の D2D の下の 128 B」）。heap-final2 の段には `CreateBitmap` の下の塊が無い。`heap-map-steps.txt` は新しい範囲に入った塊しか出さない（3.1）ので、古い範囲に入った 479 B が無いことまではこの読みで言えない。
+
+### 7.1 heap-final2 の段ごとの判定（判定の走り）
+
+時刻の合わせは見立て（ETL の 0 秒 ≒ 23:02:03Z・±1.5 秒）。
+
+| 段 | ETL の秒 | トーク | 足した KB | 帰し方 | 留め具（記録の終わりに生きる塊） | 当たる 4 節の行 | 判定 |
+|---|---|---|---|---|---|---|---|
+| 1 | 188.6 | 8 の終わりごろ | 16 | areka | `UiSender::send<TextMsg>` の 4,224 B×1（トーク 10 の終わりごろの確保） | 字の合図を UI アクターへ渡す通り道の塊 | リークでない（定期的に回収される通り道の、今の塊）。この範囲に入ったほかの塊は 3 個（`sync_lines` の閉包の下の 10,584 B・11,424 B と std の通り道の `Block<TalkCommand>` 6,208 B）で、どれも解放済み |
+| 2 | 209.3 | 8 の後の待機（約 21 秒後） | 40 | 留め具無し（`attributed=none`） | 0（この範囲に入った塊は記録に 1 個も無い） | — | 残る塊なし。持ち主は読めない（範囲に塊が入らないまま記録が終わった） |
+| 3 | 266.2 | 9 の終わりごろ | 28 | areka（留め具無し・範囲の最も埋まった時点の塊） | 0（範囲に入ったのは `sync_lines` の閉包の下の 13,432 B・12,984 B〈0.8〜12 ms で解放〉と dispatcher の受け口の通り道の塊 6,208 B〈1.5 秒で解放〉） | トークの一時の山 | リークでない（一時の高水位。残る塊なし） |
+
+- 外のスレッドの確保だけの段は無い（`external_steps=0`）。
+- `areka_steps=2` の中身は、定期的に回収される通り道の今の塊 1 個（段 1）と、残る塊の無い一時の山（段 3）。4 節で直す相手にした形の塊（トークごとに 1 つずつ残り続ける塊）は無い。
+
+### 7.2 heap-final の段ごとの判定（補いの読み）
+
+時刻の合わせ: ETL の 0 秒 ≒ 22:11:54.5Z。先渡しの控えの確保（ETL の 555.842 秒）がトーク 10 の台本の到着（22:21:10.27Z）の直後に来ること、毎秒の往復の塊の確保（565.788 秒）が秒の刻み（各秒の .27）に乗ることから合わせた。段 6・7 はトーク 8・9 の始まりと同時、ほかの段はトークの始まりの 1.4〜3.4 秒後か、トークの後の待機に始まる。
+
+| 段 | ETL の秒 | トーク | 足した KB | 帰し方 | 留め具（記録の終わりに生きる塊） | 当たる 4 節の行 | 判定 |
+|---|---|---|---|---|---|---|---|
+| 1 | 130.2 | 4（+1.4 秒） | 28 | areka | ① `DWriteMetrics::measure_default` の 6,416 B×1（トーク 5 の +2.6 秒）② `UiSender::send<TextMsg>` の 4,224 B×1（トーク 10）③ ドライバのスレッド 42428 の 50,479 B×1（トーク 7） | ① 字の幅の控え `ProbeCache` ② 字の合図を UI アクターへ渡す通り道の塊 ③ GPU ドライバのスレッド | ① リークでない（上限 4 MiB の控えの満ちる途中）② リークでない（定期的に回収される今の塊）③ 外のスレッド（段 4 と同じ塊の組。8 節の候補 3） |
+| 2 | 218.0 | 5（+3.2 秒） | 36 | 留め具無し（`attributed=none`） | 0（この範囲に入った塊は記録に 1 個も無い） | — | 残る塊なし。持ち主は読めない |
+| 3 | 291.2 | 6（+3.4 秒） | 48 | areka（留め具無し・範囲の最も埋まった時点の塊） | 0（範囲に入ったのは `sync_lines` の閉包の下の 10,808 B×1。0.3 ms で解放） | トークの一時の山 | リークでない（一時の高水位。残る塊なし） |
+| 4 | 351.6 | 7（+1.8 秒） | 296 | external | ドライバのスレッド 42428（`igd10umt64xe.dll`）の 50,479 B×2・32,903 B×1・24,495 B×1・6,679 B×1・487 B×18（確保は 351.6〜413.9 秒＝トーク 7〜8）、ntdll だけの経路の 54,200 B×1（スレッド 34460・364.0 秒＝段 5 と同じ時点） | GPU ドライバのスレッド・ntdll だけの経路 | **外のスレッドの確保だけの段**（要件 2.6）。areka のフレームが経路に無く、作りで直せない。8 節の候補 3 |
+| 5 | 364.0 | 7 の終わりの約 10 秒後（待機） | 56 | areka（留め具無し） | 0（段の始まりは、外のスレッド 34460 が 4,144 B と段 4 の 54,200 B を確保した時点） | — | 残る塊なし。範囲はその後のトークの一時の山（std の通り道の `Block<TalkCommand>`・字句の読み）が使って返している |
+| 6 | 413.8 | 8（+0.0 秒） | 20 | areka | `render_surface` の下の 128 B×13（トーク 9 の終わりの 0.5 秒後の 9 個・トーク 10 の始まりの 4 個）、`sync_lines` → `CreateBitmap` の下の 128 B×5（トーク 10）、先渡しの控えの 136 B×1（トーク 10 の始まり）、`round_trip` の 4,472 B×1（トーク 10 の終わりの 6 秒後） | heap-final の D2D の下の 128 B・先渡しの区間の全文の控え・kanade から SHIORI への通り道の塊 | リークでない（最後の 1〜2 トークの塊＝次か次の次のトークで置き換わる一時の高水位と、定期的に回収される通り道の今の塊） |
+| 7 | 473.8 | 9（+0.0 秒） | 112 | areka | bevy の `ensure_index_index_is_valid::expand` の 6,144 B×1（トーク 9 の +3.0 秒） | bevy の entity の番号の表 | リークでない（上限のある表の満ちる途中。伸びは 1 回） |
+
+- `areka_steps=5` の中身: 段 1・6・7 の留め具は 4 節でリークでないと判定した持ち主だけ、段 3・5 は残る塊が無い。4 節で直す相手にした形の塊（heap-base の段 3 の 479 B のように、トークごとに 1 つずつ残り続ける塊）は無い。記録は最後のトークの直後に止まるので、最後の 1〜2 トークの塊と通り道の今の塊は必ず留め具に残り、道具の `areka_steps` はこれらも数える。
+- **外のスレッドだけの段（段 4・`external_steps=1`）**: heap-final では、ドライバのスレッド 42428 がトーク 7 で確保した塊（50,479 B×3 ほか・計 約 219 KB）が記録の終わりまで 218 秒（トーク 8〜10 をまたいで）生き、296 KB の段を外のスレッドの塊だけが留めた。4 節・6 節・8 節が heap-base の読みで書いた「外のスレッドの確保だけの段は無い（`external_steps=0`）ので、ドライバのスレッドの塊は要件 2.6 の段に当たらず重点改修項目に入れない」の前提は、この走りで崩れた。要件 2.6 のとおり、この段は根拠つきで重点改修項目へ渡す（8 節の候補 3）。同じ大きさ（50,479 B）の塊は heap-base では段 10 に 20 個あり、そこでは記録の終わりの 0.6 秒の走り中の山と読んだが、heap-final ではトーク 3 つをまたいで生きたので 1 ms 前後の山ではない。heap-final2（窓は起動 +5 分 40 秒から）の段には外のスレッドの塊が 1 個も無い。ドライバが上限まで持つ控えか、トークを重ねて増え続けるかは、この 2 本では決められない。
+- ntdll だけの経路の 54,200 B（4 節では「1 回限り」）: heap-final の段の範囲に 2 個見え、1 個は 70 秒で解放、1 個（スレッド 34460・364.0 秒）は記録の終わりまで 205 秒生きた。heap-base でも 2 回のうち 1 回解放なので、繰り返し確保されて一部が長く残る塊である。areka のフレームが無く持ち主は読めない。候補 3 に含めて渡す。
+- **温め 1 分の窓（heap-final）**: 記録の始まりが起動 +2 分（定常の始まり +1 分）なので、上限のある控えの初回の満ちが窓に入る。入ったのは、字の幅の控え `ProbeCache` の表の伸び（トーク 5・6,416 B）と bevy の entity の番号の表の伸び（トーク 9・6,144 B）で、4 節に書いた `GpuAtlas::leaf_with`（初めて描く element）と `plan_mix::push_items`（1 回だけの容量の伸び）も同じく窓に入りうる。これらは 4 節の判定のとおりリークに数えない。温めを 5 分 40 秒にした heap-final2 の段には、どれも出ていない。
+- 走りの間の負荷: heap-final の ETL には、並んで動いたほかの作業の rustc.exe・link.exe が写っている。heap-final2 の後半は ent-final と並んだ。ヒープの記録は areka の 1 つの pid だけを採り、CPU の採りは判定に使っていない。
+- 判定: `areka_steps` は heap-final2 で 2、heap-final で 5（どちらも 0 に届かない）。段ごとに留め具を持ち主へ帰すと、areka の側に直す相手（解放・使い回し・定期的な回収の仕組みが無い塊）は見つからなかった。残るのは ⑴ 外のスレッドだけの段（heap-final の段 4）と ⑵ 古い範囲に残る塊がこの読みに出ないこと（3.1）で、8 節の重点改修項目と継続の spec の brief へ渡す。
+
 ## 8. 重点改修項目
 
-- 4 節の判定表で、外の部品の中に仕組みが無く公開の型で組めずに直せなかった物（要件 4.6）は無い。ドライバのスレッドの 256 B ほかは、伸びが止まり外のスレッドだけの段も無い（`external_steps=0`）ため、4 節のとおりリークでないとして 6 節で報告に回した。
+- 4 節の判定表で、外の部品の中に仕組みが無く公開の型で組めずに直せなかった物（要件 4.6）は無い。ドライバのスレッドの 256 B ほかは、伸びが止まり外のスレッドだけの段も無い（`external_steps=0`）ため、4 節のとおりリークでないとして 6 節で報告に回した。ただしこれは heap-base の読みで、heap-final では外のスレッドだけの段が 1 つ出た（7.2）。その段は下の候補 3 に載せる。
 - 7 節の最後の判定で `areka_steps=0` に届かなかったときにここへ載せる候補（6 節の「最後の判定へ渡す確かめ」）:
   1. 直し 1 の後に残るドライバの中の解放（479 B）。根拠: 直し 1 は作り直しを止めて塊が生まれない形にしたので、ドライバの中の解放の仕組みは直す対象でなくなった（ドライバのソースは無く、仕組みは確かめられない）。直しの案: 最後の判定の経路つきの記録で `CreateBitmap` の下の 479 B が増えていないことを確かめる。増えていれば、直し 1 の使い回しが効いていない道（大きさが変わる描画面が `spare` を通らない道）を探す。
   2. 説明できていない差（4 節末尾）。hour-base の途中の読みの 1 回あたり 18.5 KB に対し、ここで帰属できたトークごとの残りは areka の側で 1 回 0.5 KB・ドライバのスレッドで 1 回 0〜5.9 KB。古い範囲に残る塊は読みに出ない（3.1 の「見えない所」）ことと、1 時間の走りをやめた（5 節）ことで、これ以上は詰められなかった。直しの案: 古い範囲の塊を窓の前の解放も含めて数えられる読み（`heap_map.py` の `_free` の窓の前の確保の扱い）にした、15 分以内の経路つきの記録を継続の spec で取る。
+  3. 外のスレッドの確保だけの段（要件 2.6・heap-final の段 4・296 KB）。持ち主: GPU ドライバ `igd10umt64xe.dll`（Intel）のスレッド 42428 と、ntdll だけの経路のスレッド 34460。確保の場所: どちらも経路に areka のフレームが無い（外の部品が自分のスレッドで行う確保）。寿命: ドライバのスレッドはトーク 7 の始まりの 1.8 秒後から 50,479 B×3（1 個は段 1 の範囲）・32,903 B×1・24,495 B×1・6,679 B×1・487 B×18 を確保し、記録の終わりまで 218 秒（トーク 8〜10 をまたいで）生きた。54,200 B はトーク 7 の後の待機に 1 個（同じ経路の別の 1 個は 70 秒で解放）。根拠: heap-final の `heap-map-pins.txt` の段 4（`attributed=external`）と `heap-map-steps.txt` の `thread=42428`・`thread=34460` の塊。heap-final2 の段には外のスレッドの塊が無く、上限のある控えか増え続けるかは決められていない。直しの案: areka のコードが呼ぶ箇所が経路に無く、作りでは直せない。継続の spec で、⑴ 同じ大きさの塊がトークを重ねて増え続けるかを、古い範囲も数える読み（候補 2）で確かめる、⑵ ドライバのスレッドの確保の時刻を areka の描画の呼び出し（`CreateBitmap`・合成・提示）の時刻と突き合わせ、きっかけの呼び出しを減らせるかを見る。
 
 ## 9. 結び

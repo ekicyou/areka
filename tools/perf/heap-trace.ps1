@@ -9,7 +9,8 @@ heap-trace.ps1 — 待機の areka のヒープの記録（xperf）を 1 コマ�
   2. 起こした areka の pid を実行体の所在で見つける（ほかの areka は数えない）
   3. 定常の始まり（areka の起動 + 60 秒＝judge-perf.py の WARMUP_EXCLUDE_SEC）から -DelayMinutes（既定 10）分たったら
      xperf のヒープの記録（その pid だけ・HeapAlloc と HeapRealloc の呼出スタック）を始める
-  4. -TraceMinutes（既定 20）分たったら、次の steady_talk_done の 30 秒後（トーク直後の段が戻った後）に止めて heap.etl にまとめる
+  4. -TraceMinutes（既定 20）分たったら、次の steady_talk_done を見た時点ですぐ止めて heap.etl にまとめる
+     （仲介役の止めは 8〜30 秒ほど遅れて効くので、待ちを足すと次のトークの最中に落ちる）
      （印が 120 秒来なければそのまま止める）。まとめた時点で HEAP-TRACE TRACE-DONE の行を出し、heap-trace.txt にも足す（走りはそのまま続く）
   5. 走りの終わり（areka の起動から 36 分、-Profile rig なら 13 分の自動終了）を待ち、pid と記録の始めと終わりの時刻を heap-trace.txt に書く
      全部で約 37 分（rig は約 14 分。窓の長さで変わる。止めは自動終了より前でなければ始めない）
@@ -66,7 +67,6 @@ $MIN_BUFFERS          = 128
 $MAX_BUFFERS          = 1024
 # judge-perf.py の WARMUP_EXCLUDE_SEC と同じ（定常の始まり）
 $WARMUP_SEC           = 60
-$AFTER_TALK_DONE_SEC  = 30
 $TALK_DONE_WAIT_SEC   = 120
 $PID_WAIT_SEC         = 120
 $TALK_DONE_PATTERN    = 'event="steady_talk_done"'
@@ -113,7 +113,7 @@ function Get-TraceStartTime {
 # areka の起動から止めのコマンドまでの最も遅い秒（印を待ち切った場合）
 function Get-LatestStopSec {
     param([int]$DelayMin, [int]$TraceMin)
-    return $WARMUP_SEC + $DelayMin * 60 + $TraceMin * 60 + $TALK_DONE_WAIT_SEC + $AFTER_TALK_DONE_SEC
+    return $WARMUP_SEC + $DelayMin * 60 + $TraceMin * 60 + $TALK_DONE_WAIT_SEC
 }
 
 # 窓の引数の不正の語（空なら良い）。正の整数で、止めが走りの自動終了より前
@@ -232,6 +232,8 @@ function Invoke-SelfTest {
     Check 'window_args_rig_ok' ((Get-WindowArgsReason 2 6 'rig') -ceq '')
     Check 'window_args_rig_too_long' ((Get-WindowArgsReason 10 20 'rig') -ceq 'window_past_rig_end')
     Check 'window_args_probe_explicit' ((Get-WindowArgsReason 10 20 'probe') -ceq '')
+    Check 'stop_right_after_talk_done' ((Get-LatestStopSec 1 8) -eq 60 + 60 + 480 + 120)
+    Check 'window_args_rig_one_eight_ok' ((Get-WindowArgsReason 1 8 'rig') -ceq '')
     $noStack = (Get-HeapStartArguments -ArekaPid 4242 -KernelEtl 'K.etl' -HeapEtl 'H.etl' -NoStack) -join ' '
     Check 'start_args_no_stack' ($noStack -ceq '-on PROC_THREAD+LOADER -BufferSize 1024 -MinBuffers 128 -MaxBuffers 1024 -f K.etl -start AreKaHeap -heap -Pids 4242 -BufferSize 1024 -MinBuffers 128 -MaxBuffers 1024 -f H.etl')
     Check 'broker_request_start_no_stack' ((Format-BrokerRequest 'i1' 'start' 42 'C:\o' -NoStack) -ceq '{"id":"i1","action":"start","out_dir":"C:\\o","pid":42,"stack":false}')
@@ -411,7 +413,7 @@ try {
         Start-Sleep -Seconds 1
         $seen = Test-NewTalkDone $runLog ([ref]$offset)
     }
-    if ($seen) { Start-Sleep -Seconds $AFTER_TALK_DONE_SEC }
+    $stopRequestUtc = Get-UtcStamp
     Stop-HeapTrace
     Write-Info "heap trace off: $traceStopUtc talk_done_seen=$seen -> $merged"
     $doneLine = Format-TraceDoneLine $traceStopUtc $merged
@@ -424,6 +426,7 @@ try {
         "areka_pid = $($areka.Id)",
         "areka_start_utc = $($areka.StartTime.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ'))",
         "trace_start_utc = $traceStartUtc",
+        "stop_request_utc = $stopRequestUtc",
         "trace_stop_utc = $traceStopUtc",
         "talk_done_seen = $seen",
         "merged_etl = $merged",
