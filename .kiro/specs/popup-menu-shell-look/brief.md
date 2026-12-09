@@ -117,16 +117,13 @@
   - 再現の測り方: `RUST_LOG` に `areka::menu=debug` を足し、メモ帳を開いて閉じた後などに右クリックして、`menu_shown`・`menu_selected`・`menu_dismissed` の並びと画面を見比べる。実機でメニューを開いて撮る仕事なので、件 11 と同じく人の待ちになりうる。
 - **網羅台帳の 3 行の見直す条件**: `sakura.popupmenu.type`・`kero.popupmenu.type`・`char*.popupmenu.type` の 3 行は、`popup-menu-residue` が「省略した形のメニューを作り分けない」と裁定した（正典は値 1 を「省略メニュー」と名前だけ挙げ、中身を定めていない）。この spec がオーナードローのメニューを入れたら（正典はこの値を「オーナードローメニューの変更」と書く）、3 行の裁定を見直す起票をする。
 
-## 2026-11-01 棚卸㉝の再測定（main 13b80ab1）
-- **前提の変化**: 開発者の決め（2026-10-31・`popup-menu-extra-resources` について）「メニュー関係はreactor解放されたら大改造するので、内容によっては後回し」＝議題 1（右クリックメニューを後で WinUI3 へ移すか）に「移す」の向きの答えが出た。生きている決まり 6（オーナードローと着せ替えメニューは予約）を解くかの裁定そのものはまだ。✅ `popup-menu-residue`（10-31）が `menu/win32.rs`（137→151・組み立ての失敗の記録 `menu_build_failed`）・`menu/trigger.rs`（583）に触って着地し、件 11・12 をこの brief へ写した。✅ `popup-menu-extra-resources`（11-01）が `menu/captions.rs` と kanade の `schedule/resources.rs` に触って着地し、⑵（おすすめ・ポータルなどの項目）を windows-reactor 待ちの段へ渡した。その渡り物に「件 15（SSP がメニューを組むときに `sakura.recommendsites` を問う）との分け方（未決）」が載る（`completed/popup-menu-extra-resources/brief.md` の完了の棚卸の節）。✅ `script-small-tags` が seriko の着せ替えの受け口を `crates/areka-seriko/src/actor_bind.rs`（新・109）へ分けた（`actor.rs` 828・`bind.rs` 655）＝議題 3（着衣の写し）の読み先が動いた。`menu/mod.rs` 386（枠は 12 種のまま）・`menu/plan.rs` 139・wintf の `window_proc/mod.rs` 382・`tick_wake.rs` 375・`tech.md` 161 行目（「自前の窓もオーナードローも持たない」）は動いていない。
-- **触るファイル**: 棚卸㉗の見立て＋`tick_wake.rs` に、着衣の読み先 `crates/areka-seriko/src/{actor_bind.rs,bind.rs}` を足したもの。
-- **規模**: 14〜18 のまま（着せ替えのメニューだけなら 6〜8）。
-- **先に要るもの**: 開発者の裁定（決まり 6 を解くか）。10-31 の決めに沿う案＝v0.1.0 には着せ替えのメニュー（件 14・wintf に触らない・6〜8・Opus）だけを残し、オーナードローの見た目（件 15）は windows-reactor 待ちの段へ送る。ただし着せ替えの項目を `menu/` に組む部分も作り直しで捨てる側に入る（作り直しで残るのは seriko の着衣の読みと、選んだときに着せ替えを替える道）＝どこまでを v0.1.0 でやるかを、残る部分と捨てる部分を分けて開発者に示して決める。同じウェーブの縛り: `popup-menu-residue`・`popup-menu-extra-resources` は着地して解けた。残る相手は `balloon-communicatebox`（入口をメニューに足すと決めたときだけ `menu/`）・後の版の `menu-thumbnail-preview`（`menu/{mod,win32,plan}.rs`・`window_proc/mod.rs`）・`tasktray-icon`（`menu/mod.rs`・windows-reactor 待ち）。1 本だけの席は取らない。人の待ち: メニューを開いて撮る実機の確かめ（排他テストの机）。
-- **優先度の区分**: A のまま（開発者の指示＝v0.1.0 のゴール・申し送りの件 14・15）。
-- **要件定義のモデル**: 着せ替えのメニューだけなら Opus（先例＝ゴースト・シェル・バルーンのサブメニュー）・オーナードローまでなら Fable（基準＝OS のメニューの中でその場で描いて答える口を wintf と areka の間に新しく引く・場所は `window_proc/mod.rs` と `menu/win32.rs`。✅ `shell-mouse-cursor` の `CursorQuery`／`plan_unborrowed` の形に乗ると設計で決まれば Opus もありうる）。
-- **分割の案**: 前のまま（オーナードローの見た目／着せ替えのメニュー・共通は `menu/plan.rs`・`menu/mod.rs` だけ・wintf を触るのはオーナードローの側だけ）。上の案なら、オーナードローの側は windows-reactor 待ちの段の残りにする。
-- **見つけた穴・古くなった記述**: 件 11（黒い四角）・件 12（見えずに閉じる）とどちらを先に直すかは未決のまま。本文 Current State の「枠 11 種」は 12 種。申し送りの `sakura.recommendsites` の判定（件 15 と一緒に判定する）は、`popup-menu-extra-resources` の ⑵ の渡り物と二重に持たれている＝件 15 を後へ送るなら、一緒に windows-reactor 待ちの段へ寄せる。
-
 ## 2026-11-01 棚卸㉝の後の開発者の決め
 
 2026-11-01 開発者「popup-menu-shell-lookもだいぶ怪しい。そもそもオーナードローメニューはやらないと裁定したし、メニューで凝ったことをしたって、リアクターが来れば作り直し」＝v0.1.0 から windows-reactor 待ちの段へ移した。生きている決まり 6（オーナードローと着せ替えメニューは予約のまま）は解かない。作り直しの後に、着せ替えのメニュー（ぱすたの申し送りの 14）で要るところだけを測り直す。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+- **前提の変化**: 右クリックメニューは `reactor-popup-menu` が windows-reactor の `MenuFlyout` で出し直す（棚卸54）。この spec は、その後に着せ替えのメニュー（ぱすたの申し送りの 14）で要るところだけを `areka-reactor` の描画で測り直す（2026-11-01 の決めのまま・生きている決まり 6〔オーナードローはやらない〕は解かない）。
+- **先に要るもの**: `reactor-popup-menu`（その前に `reactor-foundation`）を足す。
+- **前の再測定から引き継ぐこと**: 件 11（黒い四角）・件 12（見えずに閉じる）は Win32 のメニューの不具合＝`reactor-popup-menu` で Win32 の描画を外せば消えるかを、そちらの実機の確かめで見る（逃げ道として Win32 を残すなら残る）。着衣の読み先は `crates/areka-seriko/src/{actor_bind.rs,bind.rs}`。申し送りの `sakura.recommendsites` の判定は `popup-menu-extra-resources` の ⑵（windows-reactor 待ち）と一緒に持つ。
+- **ファイルの重なり**: `reactor-popup-menu`・`reactor-settings-window`・`menu-thumbnail-preview`・`tasktray-icon`（`menu/`）と同じウェーブに置かない。
+- **規模・モデル**: 作り直しの後に測り直す（着せ替えのメニューだけなら 6〜8・Opus の見込み）。**優先度の区分**: A のまま。

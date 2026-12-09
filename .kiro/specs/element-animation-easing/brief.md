@@ -127,12 +127,21 @@ element 単位の変換（位置・拡大・回転の行列）を入れるとき
 
 ## 2026-12-09 棚卸54の再測定（main 57d06c26）
 - 前提の変化: 今の版は v0.3.0。この spec は v0.4.0 の割り込みの候補として測った。棚卸51の後に dola で変わったのは `windows-rs-migration` の束縛の差し替えだけ（`crates/dola/src/{lib.rs,bindings.rs,time/clock.rs}`）＝`easing.rs`（60）・`runtime/interpolator/mod.rs`（223）・`runtime/facade.rs`（560）は前のまま。dola の口 4 つ（始める・印で終える・止める・値を読む）は今も 0 件、`DolaAnimator`・`tick_dola_animators` の本番の使い手も 0 件（`crates/wintf/src/ecs/mod.rs:19` の再公開とテストだけ）＝持ち主が居ないまま。
-- 今の形のままなら先頭でない: 段 2（台本の `--easing`）は `window-timed-directives` を待ち、それは dola の口を待つ。段 3（pattern定義）は働きの前提が無いが、`shell/decode.rs` を `seriko-animation-options`（同じ v0.4.0・シェルの element の列）と分け合い、合成の層の作り変えになる。
-- 組み直しの案（棚卸51から持ち越し・棚卸53の決めを仰ぐもの ⑵・推奨）: この spec を「dola の側」＝口 4 つ・インスタンスの印の欄・`DolaAnimator` の口と起床の旗と刻む関数・CSS の形 3 つ（`cubic-bezier`・`steps`・`linear()`）と名前の 5 語・文字列の読み手、にする。台本の `--easing`（4〜6）は `window-timed-directives` へ移す。こうすると働きの前提が無い先頭になり、`window-timed-directives` の前に置ける。
-- 組み直したときの触るファイル: `crates/dola/src/{easing.rs, runtime/facade.rs, runtime/instance_state.rs(173), runtime/interpolator/mod.rs}`＋読み手の新しいファイル（dola）・`crates/wintf/src/ecs/dola/mod.rs`（565）・dola の README。v0.3.0 の 6 本（`text-reveal-fade`・`balloon-scroll-fade`・`currentghost-property-tree`・`defaultx-canon`・`hdr-active-color-mode`・`panic-report-log-reentry`）と `idle-talk-growth` のどれとも重ならない。依存のクレートは足さない（CSS の式は自前の純粋な関数・`interpolation` は今ある）。emo-text にファイルを足さない。静かな机・全体テストの前後の比べ・長い走りは要らない。
-- 規模: 今の形＝9〜13（dola の口と結線も持つなら 16〜23）。組み直し＝12〜17。
-- 優先度の区分: A（10-12 開発者の問いと「覚書レベルで起票」の指示）。ただし roadmap の台帳の行は「区分 C」（開発者「夢よりは優先度高い程度」）のままで食い違う＝棚卸でそろえる。
+- 先に要るもの: 無し（先頭）。棚卸54でこの spec を dola の側だけに組み直した（下の「棚卸54の組み直し」）＝台本の `--easing` は `window-timed-directives` へ移り、pattern定義は後の使い手として範囲の外。
+- 触るファイル: `crates/dola/src/{easing.rs, runtime/facade.rs, runtime/instance_state.rs(173), runtime/interpolator/mod.rs}`＋読み手の新しいファイル（dola）・`crates/wintf/src/ecs/dola/mod.rs`（565）・dola の README。v0.3.0 の 6 本（`text-reveal-fade`・`balloon-scroll-fade`・`currentghost-property-tree`・`defaultx-canon`・`hdr-active-color-mode`・`panic-report-log-reentry`）と `idle-talk-growth` のどれとも重ならない。依存のクレートは足さない（CSS の式は自前の純粋な関数・`interpolation` は今ある）。emo-text にファイルを足さない。静かな机・全体テストの前後の比べ・長い走りは要らない。
+- 規模: 12〜17。
+- 優先度の区分: C のまま（開発者「夢よりは優先度高い程度」・棚卸54で決めた）。
 - 要件定義のモデル: Opus（dola の今ある公開の口への追加・`DolaAnimator` の結線は wintf の今の系の形に乗る・CSS の式は先例のある純粋な関数）。
 - 分割の案: なし（組み直しは分割ではなく範囲の付け替え）。
-- 同じウェーブに置かない相手: 今の形なら `window-timed-directives`（`move_cue_args.rs`・`consumer_ledger.rs`）と、段 3 なら `seriko-animation-options`（`shell/decode.rs`）。組み直しなら無し。
+- 同じウェーブに置かない相手: ファイルの重なりは無い。`window-timed-directives` はこの spec の口を使うので後のウェーブ。
 - 見つけた穴・古くなった記述: Current State の「`crates/areka/src/emo2_boot/move_cue.rs` の `TimedMoveImmediate`」は今 `crates/areka-runtime/src/move_cue_args.rs:75`（持ち越し）。`provisional-design.md` は作り直しの前の控え（持ち越し）。`crates/wintf/src/ecs/dola/mod.rs:148` の「Update スケジュール先頭に配置」の注は、口を足すときに「口を呼ぶ所より後・値を書く所より前」へ直す（`doc/ideas/novel-redesign-2026-11-20/07-timed-values.md` 5.4）。
+
+## 2026-12-09 棚卸54の組み直し
+この spec を dola の側だけにした。上の Approach の段 2〜4 と Scope は組み直しの前の形で、範囲はこの節で読む。`provisional-design.md`（と `provisional-design-validation.md`）も組み直しの前の控えで、台本の `--easing` を含む形のまま＝設計の段では読み直してから使う。
+- **In**: dola の口 4 つ（始める・印で終える・止める・値を読む）・インスタンスの印の欄（`runtime/instance_state.rs`）・wintf の `DolaAnimator` の口と起床の旗と刻む関数（`crates/wintf/src/ecs/dola/mod.rs`）・CSS の形 3 つ（`cubic-bezier(x1,y1,x2,y2)`・`steps(n,位置)`・`linear(点の列)`）と名前の 5 語（`linear`・`ease`・`ease-in`・`ease-out`・`ease-in-out`）・文字列 → 型の読み手 1 つ・決定論のテスト（時刻を注入して途中の値を見る）・dola の README。
+- **Out**: 台本の `--easing`（4〜6 タスク）→ `window-timed-directives` の「件 1」へ移した。pattern定義のコマ間をつなぐ書き方（段 3）は後の使い手で、この spec には入れない（読み手を dola に置くので、後で同じ読み手を使える。dola の側だけで済む小さな足しが要るときだけ、ここで受ける）。element を名指しして動かすこと（段 4）・回転・`currentghost.*` の途中の値も外。
+- **議題の行き先**: 議題 2（最初の使い手）は決着＝台本（`window-timed-directives`）。議題 3（カンマの衝突）は、台本の側は `window-timed-directives` の議題へ、pattern定義の側は後の使い手へ。議題 4（名前の語彙＝CSS の 5 語だけか、dola の 31 語も受けるか）はこの spec に残る。議題 5・6 は範囲の外。
+- **順**: 働きの前提が無い先頭。`window-timed-directives` はこの spec の口と語彙を使うので、この spec が先に着地する。
+- **規模**: 12〜17 タスク（30 の内）。
+- **触るファイル**: `crates/dola/src/{easing.rs, runtime/facade.rs, runtime/instance_state.rs, runtime/interpolator/mod.rs}`＋読み手の新しいファイル（dola）・`crates/wintf/src/ecs/dola/mod.rs`・dola の README。依存のクレートは足さない。
+- **優先度の区分**: C のまま（開発者「夢よりは優先度高い程度」）。**要件定義のモデル**: Opus（dola の今ある口への追加と、先例のある純粋な関数）。

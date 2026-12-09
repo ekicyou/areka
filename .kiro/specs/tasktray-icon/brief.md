@@ -100,14 +100,9 @@ areka は通知領域（タスクトレイ）にアイコンを出さない。�
 - 実機の確かめは、画面のロックを外した机で行う。Windows 11 は既定でアイコンを「隠れているアイコン」に入れるので、確かめの手順にその開き方を書く。
 - 異常終了のとき、アイコンは OS が片付けるまで残る（OS の仕様）。既知の制限として書く。
 
-
-## 2026-10-11 棚卸㉔の再測定（main `7c5469f3`）
-- 前提の変化: 無し（指している場所はどれも実物と合っている）。
-- 触るファイル（測った）: `crates/areka/src/menu/trigger.rs`（573）・`menu/mod.rs`（348）・`main.rs`（956 行・上限 1,000＝足す分は新しい `tray/` へ出す）・新しい `crates/areka/src/tray/`・wintf の新しい部品（`crates/wintf/src/ecs/` の下。ツールチップの前例の隣）。
-- 規模: 10〜14 タスク（roadmap の見立てのまま）。
-- 先に要るもの: `app-icon`。後ろに待つのは 3 本（`tasktray-ghost-icon`・`tasktray-balloon`・`tasktray-minimize`）。
-- ファイルの重なり:
-  - `baseware-root-list`（`main.rs`・`menu/mod.rs`）・`user-data-root`・`write-failure-notice`（`main.rs`）＝この 3 本が実装中の間は並べない。
-  - `popup-menu-residue`（`menu/`）。
-- 優先度の区分: A。要件定義のモデル: Fable を勧める（自前の窓の手続きと World の貸し借りの順・議題 4 つ）。
-- 見つけた穴・古くなった記述: 本文に規模と要件定義のモデルが書かれていない（roadmap の行には規模が在る）。
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+- **前提の変化**: 描くものは windows-reactor（WinUI3）の上に移す決め（棚卸54）。通知領域のアイコンとそのメニューは新しいクレート `areka-reactor` に住む＝Approach の「OS の部品を包む所は wintf に置く」は `areka-reactor` に置き換わる（先進坑の試しで reactor の通知アイコンの宣言が働いた）。何を並べるか（`menu/plan.rs`）と押した後（`menu/*_frame.rs`）は今の場所のまま。
+- **先に要るもの**: `reactor-foundation` を足す（✅ `app-icon` は着地済み）。メニューは `reactor-popup-menu` と同じ記述で出す見込み＝その後。後ろに待つのは 3 本（`tasktray-ghost-icon`・`tasktray-balloon`・`tasktray-minimize`）のまま。
+- **触るファイル**（測り直した）: `crates/areka-reactor/` のトレイ（新しいファイル）・`crates/areka/src/menu/trigger.rs`（602）・`menu/mod.rs`（444）・`main.rs`（678・据えると取り消すの順だけ）。前の「新しい `crates/areka/src/tray/` と wintf の新しい部品」は外れる。
+- **ファイルの重なり**: `reactor-popup-menu`・`reactor-settings-window`・`menu-thumbnail-preview`（`menu/`）と同じウェーブに置かない。前の相手（`baseware-root-list`・`user-data-root`・`write-failure-notice`・`popup-menu-residue`）は着地して解けた。
+- **規模**: 10〜14 のまま（土台を `reactor-foundation` が持つので下振れの見込み）。**優先度の区分**: A のまま。**要件定義のモデル**: Fable を勧めていた理由（自前の窓の手続きと World の貸し借りの順）のうち窓の手続きは `areka-reactor` へ移る＝要件の段で Opus に下げられるかを見直す。

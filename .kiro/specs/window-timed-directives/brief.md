@@ -33,7 +33,7 @@
 - `\![set,scaling,…]` で、そのスコープの絵の倍率が変わる（時間なし・`--time`・`--wait`）。倍率は「遊ぶ人の倍率 × タグの倍率」で、`currentghost.scope(ID).scaling` と `OnShellScaling` に出る。
 - `\![set,alpha,…]` で、そのスコープの絵の透明度が変わる（時間なし・`--time`・`--wait`）。
 - 倍率と透明度は、ゴーストが終わるまで残る（正典どおり）。
-- 動き方は等速。形を選ぶ書き方（`--easing`）は `element-animation-easing` が後から添える。
+- 動き方は既定で等速。形を選ぶ書き方（`--easing`）は下の「件 1」（`element-animation-easing` の dola の側の語彙を使う）。
 - 台本「席替え」が、SSP と同じ見た目で動く。
 - 読めない値は、トークを止めずに既定へ置き換えて記録する（`\![move]` の今の決まりと同じ）。
 
@@ -48,7 +48,7 @@
 ## Scope
 
 - **In**: `\![move]` の時間（名前付きの `--time` と旧い形の時間の欄）・`\![moveasync]`・`\![moveasync,cancel]`・`\![set,scaling]` の 3 つの形・`\![set,alpha]`・`--time` と `--wait`・台本の時刻を進める所・途中の値の計算（等速）・倍率と透明度をゴーストの終わりまで持つ所・`currentghost.scope(ID).scaling` と `OnShellScaling` への反映・読めない値の置き換えと記録・`check_script` の表（`consumer_ledger.rs`）への登記・網羅台帳の持ち主の付け替えと `doc/COMPAT_ARCHITECTURE.md` の行・決定論のテスト。
-- **Out**: 変化の形（`--easing`＝`element-animation-easing`）・遊ぶ人の倍率の設定（`shell-balloon-scale-setting`）・演劇の舞台（ウィンドウモード）の中のアクターの位置・大きさ・透明度（pasta の取り決め `novel-areka-contract` の `play` の命令と転換＝`shell-multi-compose`）。**舞台を開かない演劇**（デスクトップに浮いたまま 1 行ずつ進む）は、位置・大きさ・透明度を正典のタグで出す、と 2026-11-19 に開発者が決めた（pasta の骨子 `final-model-2026-11-19.md` の 8 章・議題 5）ので、その分はこの spec が受ける（In）。前の文面「演劇では正典の `--time` を使わない」は、議論の途中の案で、決定ではなかった・`\![sound,wait]`・`\![wait,syncobject]`（C 群の残り）・SERIKO のコマ間をつなぐ書き方。
+- **Out**: 速さの形の語彙・式・読み手そのもの（`element-animation-easing`＝dola の側。台本の `--easing` は件 1 で In）・遊ぶ人の倍率の設定（`shell-balloon-scale-setting`）・演劇の舞台（ウィンドウモード）の中のアクターの位置・大きさ・透明度（pasta の取り決め `novel-areka-contract` の `play` の命令と転換＝`shell-multi-compose`）。**舞台を開かない演劇**（デスクトップに浮いたまま 1 行ずつ進む）は、位置・大きさ・透明度を正典のタグで出す、と 2026-11-19 に開発者が決めた（pasta の骨子 `final-model-2026-11-19.md` の 8 章・議題 5）ので、その分はこの spec が受ける（In）。前の文面「演劇では正典の `--time` を使わない」は、議論の途中の案で、決定ではなかった・`\![sound,wait]`・`\![wait,syncobject]`（C 群の残り）・SERIKO のコマ間をつなぐ書き方。
 
 ## Boundary Candidates
 
@@ -65,7 +65,8 @@
 ## Upstream / Downstream
 
 - **Upstream**: v0.2.0 の時刻の土台（✅ `dola-interrupt-ticks`）。完了済みの `areka-P0-move-canon`・`shell-scale-linkage`・`areka-P0-window-link-directives`（組にした窓は一緒に動く）。
-- **Downstream**: `element-animation-easing`（`--easing` を添える。同 brief の議題 1 は「先に別の spec を立てる」で決着）・`shell-balloon-scale-setting`（表示倍率 × タグの倍率）・`currentghost-property-others`（途中の値を返すかどうか）・台本「席替え」。
+- **Upstream（棚卸54から）**: `element-animation-easing`（dola の口・`DolaAnimator` の結線・速さの形の語彙と読み手）。
+- **Downstream**: `shell-balloon-scale-setting`（表示倍率 × タグの倍率）・`currentghost-property-others`（途中の値を返すかどうか）・台本「席替え」。
 
 ## Existing Spec Touchpoints
 
@@ -89,6 +90,8 @@
 4. **バルーン**: 倍率と透明度をバルーンにも掛けるか（SSP で測る。倍率は `shell-balloon-scale-setting` の「バルーンも連携する」と合わせる）。
 5. **途中の値**: 変化の途中に `currentghost.scope(ID).scaling` を読んだら、途中の値か終わりの値か。`OnShellScaling` を途中で送るか。
 6. **ゴーストの切り替え・終了・`\![reset]`** のときの、動いている途中の指令と、残っている倍率・透明度の扱い。
+7. **`--easing` の名前と値の書き方**（件 1）: 名前を `--easing` にするか、roadmap の文字組みの決め（CSS のプロパティ名の `-` を `_` にする）に合わせて `--transition_timing_function` などにするか。カンマを含む値（`cubic-bezier(0.2,0,0,1)`）は、引数ごと二重引用符で包む形だけを受けるか、ほかの区切りも受けるか。
+8. **読めない `--easing`**（件 1）: 知らない語・壊れた値のとき、等速へ置き換えて記録し指令は動かす（`\![move]` の今の決まりと同じ）か、指令ごと捨てるか。推しは前者。
 
 > **2026-11-20 開発者との議論の決め**（全文は `doc/ideas/novel-decisions-2026-11-20.md`）: 値を時間で変える仕組みは、dola が持つ（開発者「イージングはdolaの仕事」）。この spec の Approach の「途中の値は、始まりの時刻と長さから毎フレーム計算する」は、areka の中に手書きする意味ではなく、dola の口を使う形で読む。
 
@@ -105,15 +108,61 @@
 - 名前の種類は 3 つ: モード（「〜モード」で値を渡し、続く）・命令（その場で 1 回）・ト書き（その 1 本に効く）。要件ではこの区別で名付ける。
 - pasta の取り決めの章（`book/src/reference/baseware-contract.md`）の見出しが 2 つ変わる: 「続き・早送り・高速再生」→「続き・進める・既読スキップ」、「並走」→「パラレル」。見出しへ飛ぶリンクを足すときは新しいアンカー（`#続き進める既読スキップ`・`#パラレル`）を使う。
 
+## 件 1: 台本の --easing（2026-12-09 棚卸54で `element-animation-easing` から移した・区分 C）
+
+出どころは `element-animation-easing` の段 2（2026-10-12 開発者「さくらスクリプトからエレメントにイージング指示が出せたらよいのに」）。棚卸54で同 spec を dola の側だけに組み直し、台本の側をこの spec へ移した（時間をかける指令の持ち主がここなので、引数を読む所が同じ）。
+
+### Problem
+
+- ゴーストの作者が、時間をかける指令に速さの形を添えられない。例えば、窓を「すっと動き出してゆっくり止まる」ように寄せたいとき、`\![move,--X=-200,--Y=0,--time=800,--base=me,"--easing=cubic-bezier(0.2,0,0,1)"]` や、ふっと消える `\![set,alpha,0,--time=600,--easing=ease-in]` と書きたいが、正典に形の指定は無く、この spec の本体だけでは等速でしか動かない。
+
+### Current State
+
+- ukadoc の `\![move]`・`\![moveasync]`・`\![set,alpha]`・`\![set,scaling]` は、どれも速さの形を書いていない（上の Current State の正典の節）＝`--easing` は areka 独自の書き方になる。
+- 台本の引数を読む所（`crates/areka-runtime/src/move_cue_args.rs`）は `--easing` を知らない。`\![set,alpha]`・`\![set,scaling]` の読み手はこの spec の本体が作る。
+- 速さの形の型・式・文字列の読み手は、まだ無い（dola の `crates/dola/src/easing.rs` は名前つき 31 語と 1 次元のベジェだけで、CSS の形を読めない）。これを持つのは `element-animation-easing`（dola の側）。
+
+### Desired Outcome
+
+- `\![move]`（名前付きの形）・`\![moveasync]`・`\![set,alpha]`・`\![set,scaling]` の `--time` に並べて `--easing=…` を書くと、その形で値が変わる。書かなければ今までどおり等速。
+- 値は CSS のイージング関数と同じ意味（`linear`・`ease`・`ease-in`・`ease-out`・`ease-in-out`・`cubic-bezier(…)`・`steps(…)`・`linear(…)`）で読む。読む仕事は `element-animation-easing` の読み手 1 つに任せ、ここで別の読み手を作らない。
+- 読めない値は、トークを止めずに記録を残す。
+- `check_script` が `--easing` を知っている引数として扱う。網羅台帳と `doc/COMPAT_ARCHITECTURE.md` §8 に areka 独自の書き方として載る。
+
+### 決めること
+
+- 名前（`--easing` か CSS のプロパティ名の形か）と、カンマを含む値の包み方 → 上の議題 7。
+- 読めない値の扱い → 上の議題 8。
+- 旧い位置の形の `\![move]`（名前の無い欄の並び）にも形を添えられるようにするか（欄を足すと正典の欄の数とずれる）。推しは名前付きの形だけ。
+
+### Scope
+
+- **In**: 4 つの指令の `--easing` を読むこと・dola の口へ形を渡すこと・読めない値の記録・`check_script` の表への登記・網羅台帳と §8 の行・決定論のテスト（時刻を注入して途中の値が形どおりか）。
+- **Out**: 速さの形の語彙・式・読み手（`element-animation-easing`）。pattern定義のコマ間の形（後の使い手）。
+
+### 触るファイル
+
+- `crates/areka-runtime/src/move_cue_args.rs` と、この spec の本体が作る `\![set,alpha]`・`\![set,scaling]`・`\![moveasync]` の引数の読み手。
+- `crates/areka-runtime/src/consumer_ledger.rs`（引数の表）・網羅台帳 `doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
+
+### 規模
+
+- 4〜6 タスク（この spec の全体は 15〜21）。
+
+### 制約
+
+- `element-animation-easing` の dola の側の語彙と読み手を使う＝同 spec が先に着地する。
+- 時刻は正確に扱う（値は始まりからの経過時間の純粋な関数）。行き過ぎて戻る形（`cubic-bezier` の y が 0〜1 の外）は、位置と倍率ではそのまま行き過ぎ、透明度は 0〜100 に丸める。
+
 ## 2026-12-09 棚卸54の再測定（main 57d06c26）
 - 前提の変化: v0.2.0 は出す段になり、今の版は v0.3.0。この spec は次の版（v0.4.0）の割り込みの候補として測った。棚卸51の後に同じファイルへ入ったのは `sakura-raise-directive`（`compile.rs`・`consumer_ledger.rs`）と `windows-rs-migration` だけで、本文の事実は変わらない。`\![move]` の時間は今も `crates/areka-runtime/src/move_cue_args.rs:75`・`189` の `TimedMoveImmediate` で最終位置へすぐ置く。`\![set,alpha]`・`\![set,scaling]`・`\![moveasync]` の受け口は無い。
-- 先に要るもの: dola の口 4 つ（始める・印で終える・止める・値を読む）と wintf の `DolaAnimator` の本番の結線は、今も持ち主が居ない（`crates/dola/src` に口は 0 件・`DolaAnimator` の使い手は wintf の中の再公開とテストだけ）＝持ち主が決まるまで先頭でない。持ち主の案は、`element-animation-easing` を dola の側に組み直すこと（同 brief・棚卸53の決めを仰ぐもの ⑵）。
+- 先に要るもの: `element-animation-easing`（働きの上で）。dola の口 4 つ（始める・印で終える・止める・値を読む）と wintf の `DolaAnimator` の口・起床の旗・刻む関数、速さの形の語彙と読み手は、棚卸54で dola の側だけに組み直した同 spec が持つ（今は `crates/dola/src` に口は 0 件・`DolaAnimator` の使い手は wintf の中の再公開とテストだけ）＝同 spec の着地の後に始める。
 - 触るファイル（行数は今）: `crates/areka-sakura/src/compile.rs`（589）・`crates/areka-runtime/src/{move_cue.rs(426),move_cue_args.rs(256),move_cue_place.rs(247),frame.rs(519),scope_scale.rs(129),consumer_ledger.rs(419),lib.rs(759)}`・`crates/areka-emo-present/src/scale.rs`（209・`app_scale` の席）・`crates/areka-session/src/ghost_session_scope_scale.rs`（122）・`crates/areka-placement/src/follow/window_move.rs`（919＝1,000 行の手前・足す分は新しいファイルへ）ほか窓を動かす所・網羅台帳・`doc/COMPAT_ARCHITECTURE.md` §8。
-- 規模: 11〜15 タスク。台本の `--easing`（4〜6）を引き取るなら 15〜21、dola の口と結線（7〜10）まで引き取るなら 18〜25。
+- 規模: 15〜21 タスク（もとの 11〜15＋棚卸54で引き取った台本の `--easing`＝件 1 の 4〜6）。30 の内。
 - 優先度の区分: A（11-19 開発者「areka 環境に実装の起票投げておいてね」）。
 - 要件定義のモデル: Opus（dola の口を呼ぶだけ・台本の時刻の表は今の走査に長さを足すだけ）。
 - 分割の案: なし。
 - v0.3.0 の 6 本と `idle-talk-growth` と重なるファイル: `text-reveal-fade`（`consumer_ledger.rs` の受け取り手の表と一致の検査）。`defaultx-canon` とは窓の位置の所が近いが、触るファイルは分かれる（こちらは `move_cue*.rs`・`frame.rs`・`follow/window_move.rs`、あちらは `config.rs`・`resolver.rs`・`chain_*.rs`・`persist*.rs`・`follow/work_area_clamp.rs`・`frame/drain_resnap.rs`）。
-- 同じウェーブに置かない相手: 上の `text-reveal-fade`・`shell-balloon-scale-setting`（`app_scale` の席）・`parallel-visual-script` と `sakura-time-directives`（`compile.rs`）・`element-animation-easing` を今の形のまま取る場合（`move_cue_args.rs`・`consumer_ledger.rs`）。
+- 同じウェーブに置かない相手: 上の `text-reveal-fade`・`shell-balloon-scale-setting`（`app_scale` の席）・`parallel-visual-script` と `sakura-time-directives`（`compile.rs`）。`element-animation-easing` とはファイルが重ならないが、働きの上で先に着地させる（後のウェーブ）。
 - 依存のクレートの足し外し: 無し。静かな机・全体テストの前後の比べ・長い走り: 要らない。
 - 見つけた穴・古くなった記述: Boundary Candidates の `crates/areka/src/ghost_session_scope_scale.rs` は今 `crates/areka-session/src/ghost_session_scope_scale.rs`（棚卸51から持ち越し）。

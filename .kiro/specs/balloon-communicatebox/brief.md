@@ -74,19 +74,12 @@
 - 直すのは注記の文だけで、`Status` の項目の持ち主の欄は変えない。
 - 上の再測定の「見つけた穴」の 3 つ目（16165 行の注記）を、作業の約束にした。台帳はこの棚卸では直していない。
 
-## 2026-11-01 棚卸㉝の再測定（main 13b80ab1）
-- **前提の変化**: ✅ `script-small-tags`（10-31）が受け手の表に `bind-noevent`・`*` の 2 行を、✅ `shell-scale-linkage`（11-01）が `(get,property)` の 1 行を足し、`crates/areka/src/emo2_boot/consumer_ledger.rs` は 560 行・登記 43 件になった（手書きの数 `consumer_ledger_tests.rs` 298 行目も 43）。本 spec の 2 行で 45 件。`shell-scale-linkage` は kanade の許可の表 `schedule/events.rs`（943）に `OnShellScaling`・`OnBalloonScaling` を足して 66 語にした＝本 spec の 2 語で 68 語になり、手書きの数 `crates/areka-kanade/src/schedule/events_change_tests.rs` 47 行目も 66→68 に直す。`shell-scale-linkage` は `emo2_boot/mod.rs`・`runtime_boot.rs` に触っていない（受け口は `areka_ghost` の側。`mod.rs` の変わりは `install-before-boot` の説明の 1 行だけ）。`script-small-tags` がバルーンの読み手に印の絵の名前を足した（`model.rs` 790→805・`parse.rs` 255→257・`marker.rs` 117→127）＝鍵を新しいファイル＋数行で足す形はそのまま。wintf のキーの扱い・状態の語・メニューは動いていない。受け手の表に行を足す v0.1.0 の残りは本 spec だけ＝順待ちは解け、今すぐ始められる。
-- **触るファイル**（行数）: バルーンの読み手 `crates/areka-parsers/src/balloon/{mod.rs 31, model.rs 805, parse.rs 257}`＋鍵の新しいファイルと兄弟のテスト・入力欄の部品（新しいファイル。wintf に置くなら先例 `crates/wintf/src/ecs/tooltip/os.rs` 633 の形）・`emo2_boot/consumer_ledger.rs` 560（2 行・担当の種類・説明の一覧と数 43→45）・`consumer_ledger_tests.rs` 627（285・294・298・346・358 行目の 43）・`consumer_ledger_agreement_tests.rs` 428・受け手の新しいファイル＋`emo2_boot/mod.rs` 828・`runtime_boot.rs` 237（受け口の並び 110〜119 行目）に 1 行ずつ・`crates/areka-kanade/src/schedule/events.rs` 943（2 語）＋`events_change_tests.rs`（数 66→68）・状態として出すなら `crates/areka-kanade/src/status.rs` 539・入口をメニューに足すなら `menu/mod.rs` 386・UI の側に段を足すなら `emo2_boot/frame.rs` 663・`frame/wiring.rs` 419・台帳 `assets.toml` 11 行・`sakura-script.toml` 2 行・`shiori.toml` 2 行と注記・`doc/ukadoc-coverage/roadmap-draft.md` の数の行。`Cargo.toml` の `windows` の機能 `Win32_UI_Input_Ime` は wintf で描く案のときだけ（そのときは依存の 1 本だけの席を取る）。emo-text にファイルは足さない。上限の近く: `events.rs` 943（足すのは数行）。
-- **規模**: 14〜19 のまま（下の見積もりは 14）。上限 20 の内。
-- **先に要るもの**: 働きの上ではなし。同じウェーブに置けない相手: 受け手の表に行を足すほかの spec（版に縛らない列と後の版に多い＝`balloon-script-offset-align` ほか）・`schedule/events.rs` を触る spec・`emo2_boot/{mod,runtime_boot}.rs` を触る spec・メニューに入口を足すと決めたら `popup-menu-shell-look`（`menu/`）。人の待ち: SSP の MCP で開く入口・縦書きでの向き・既定の大きさを測る（開発者の許し）・日本語を打つ確かめは人の手の実機・実機は排他テストの机。静かな机は要らない。
-- **優先度の区分**: A（開発者「0.1.0までに解決しない場合、独立して起票せよ」・v0.1.0 のゴール「ぱすたが SSP と同じに動く」）。
-- **要件定義のモデル**: Opus（棚卸㉛の理由のまま＝OS の標準の部品を wintf が持つ先例 `tooltip/os.rs`・Windows の編集の窓は日本語の入力を自分で受ける・決めた文字を返す道はマウスとキーの知らせの今の道に足す・並行や時刻の新しい約束は無い）。
-- **分割の案**: 切らない。要件の段で 20 を超えたら「入力欄の部品と開く・閉じる・2 つのイベント（位置と大きさの 4 つの鍵）」と「見た目の鍵の残り（字の名前・字の色・地の色・案内の字の色）と開く命令のオプション」に切る。前が先。
-- **見つけた穴・古くなった記述**:
-  - 本文 Scope の「ぱすたの実機の確かめ（`ghost-inner-balloon` の着地の後）」は古い（着地済み）。本文 Constraints の「ゴーストの窓は普段フォーカスを取らない」は言い過ぎ（キャラクターの窓は `WS_EX_NOACTIVATE` を持たず活性化を受ける＝入力欄を出すときの活性化の扱いは要件で決める）。
-  - 状態の語 `opening(communicate)`（`status.rs` の `OpeningKind::Communicate`）を立てるかは要件の段で決める（MCP の `get_status` の答えが変わる）。
-  - 棚卸㉙の追記の台帳の注記は、今 `shiori.toml` 16231 行目（16142・16163〜16165・16215 行目は古い）。ukadoc の `communicatebox.placeholder.color.r/g/b`（2.9.10）は台帳にも写し（`catalog.toml`）にも行が無いまま＝範囲に入れるなら、行の無いまま作るか写しの更新（`ukadoc-catalog-refresh`）を先にするかを決める。
-
 ## 2026-11-01 棚卸㉝の後の開発者の決め
 
 2026-11-01 開発者「コミュニケーションボックスはリアクター待ちです」＝v0.1.0 から windows-reactor 待ちの段へ移した（入力の部品は WinUI3 の側に任せる見込み）。棚卸㉝の C16 で `/kiro-wave` が始めたセッションは止めて消した＝マージしない。windows-reactor のアプリ化の仕様が下りてきたら、この brief を測り直してから要件の段へ進む。ぱすたの申し送りの 1 本であることは変わらない。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+- **前提の変化**: 入力の部品は windows-reactor で描く決め（棚卸54）＝フライアウトは `areka-reactor` に集める。前の見立ての「入力欄の部品を wintf に置く（先例 `tooltip/os.rs`）」と `Win32_UI_Input_Ime` の機能の追加は外れる。areka で初めての文字の入力の部品を `areka-reactor` の上に作る spec のまま（`inputbox-user-input` が後で使う）。
+- **先に要るもの**: `reactor-foundation`。
+- **前の再測定から引き継ぐこと**（場所は測り直した）: 受け手の表は `crates/areka-runtime/src/consumer_ledger.rs`（419・2 行と数の直し）・kanade の許可の表 `schedule/events.rs`（986・**上限の近く**・2 語と手書きの数の直し）・状態の語 `opening(communicate)` を立てるか（`crates/areka-kanade/src/status.rs` 387）は要件の段・キャラクターの窓は `WS_EX_NOACTIVATE` を持たない＝入力欄を出すときの活性化は要件で決める・ukadoc の `communicatebox.placeholder.color.r/g/b`（2.9.10）は台帳に行が無い。
+- **規模**: 14〜19 のまま（wintf の部品の分が `areka-reactor` の部品に替わる）。**優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま。
