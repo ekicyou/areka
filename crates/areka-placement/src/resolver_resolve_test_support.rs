@@ -17,8 +17,8 @@ pub(super) fn scope_cfg(
 ) -> ScopeConfig {
     ScopeConfig {
         alignment,
-        default_x,
-        default_y,
+        default_x: default_x.map(crate::shared_test_support::screen_edge),
+        default_y: default_y.map(crate::shared_test_support::screen_edge),
         balloon_alignment: BalloonSide::Left,
         balloon_offset: None,
         ..ScopeConfig::default()

@@ -20,7 +20,7 @@ fn scope_cfg_balloon(
 ) -> ScopeConfig {
     ScopeConfig {
         alignment: Alignment::Bottom,
-        default_x,
+        default_x: default_x.map(crate::shared_test_support::screen_edge),
         default_y: None,
         balloon_alignment,
         balloon_offset,
@@ -287,7 +287,7 @@ fn auto_resolving_right_descript_offset_goes_toward_the_shell() {
     let dpi = 96;
     let mut cfg = cfg_descript(BalloonSide::Auto, 30, 30);
     cfg.alignment = Alignment::Free;
-    cfg.default_x = Some(px(-40000, dpi)); // 左端へクランプ＝中央より左
+    cfg.default_x = Some(crate::shared_test_support::screen_edge(px(-40000, dpi))); // 左端へクランプ＝中央より左
     let (edge, bx) = right_edge_and_balloon_x(cfg);
     assert_eq!(bx, edge - 30);
 }

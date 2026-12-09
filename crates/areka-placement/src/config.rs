@@ -1,7 +1,7 @@
 //! descript KV → `PlacementConfig` 変換。
 //!
-//! 4 層カスケード・両表記寛容（`defaultx`/`defaultleft` 等）・scope 検出・
-//! zorder/sticky 転記シーム。入力は BTreeMap×2（純粋・panic しない）。
+//! 4 層カスケード・既定位置の 3 層（SHIORI・シェル・ゴースト）・scope 検出・
+//! zorder/sticky 転記シーム。入力は BTreeMap×3（純粋・panic しない）。
 //!
 //! 依存規約（lib.rs）: areka-parsers の出力形（`kv::parse_kv` の
 //! `BTreeMap<String, String>`）のみを消費し、wintf/bevy_ecs を import しない。
@@ -9,6 +9,8 @@
 use std::collections::BTreeMap;
 
 use tracing::warn;
+
+use crate::default_pos::{Axis, DefaultPos, Layers, cascade};
 
 /// `seriko.alignmenttodesktop` の解釈（未使用値はシーム受理）。語は大文字小文字を区別しない。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,10 +59,10 @@ pub enum BalloonXMode {
 pub struct ScopeConfig {
     /// 4 層カスケード解決済み（既定 `Bottom`）。
     pub alignment: Alignment,
-    /// X 初期座標指定。同層内 `defaultx` ＞ `defaultleft`・層間 shell ＞ ghost。
-    pub default_x: Option<i32>,
-    /// Y 初期座標指定。同層内 `defaulty` ＞ `defaulttop`・層間 shell ＞ ghost。
-    pub default_y: Option<i32>,
+    /// X の既定位置。同層内 `defaultx` ＞ `defaultleft`・層間 SHIORI ＞ shell ＞ ghost。
+    pub default_x: Option<DefaultPos>,
+    /// Y の既定位置。同層内 `defaulty` ＞ `defaulttop`・層間 SHIORI ＞ shell ＞ ghost。
+    pub default_y: Option<DefaultPos>,
     /// `balloon.alignment`（`left` 既定／`right`／`none`＝自動）。暫定 offset の向き決定にのみ使用。
     pub balloon_alignment: BalloonSide,
     /// `balloon.offsetx`/`balloon.offsety`。軸ごとに決まり、書かれない軸は 0。どちらも無ければ
@@ -117,19 +119,33 @@ pub struct PlacementConfig {
 /// KV → 構成（純粋・パニックしない・数値化不能は None＋`warn!`）。
 ///
 /// カスケード（正典表準拠）: `alignment` は「ghost 全体 → ghost スコープ →
-/// shell 全体 → shell スコープ」の後勝ち 4 層。`default_x/y`・`balloon.*` は
-/// スコープ別キーのみの 2 層（shell が ghost に勝つ）。
+/// shell 全体 → shell スコープ」の後勝ち 4 層。`balloon.*` は
+/// スコープ別キーのみの 2 層（shell が ghost に勝つ）。既定位置は SHIORI の層なしの
+/// [`crate::default_pos::cascade`]。
 ///
 /// 同層内の優先順位: 正典プレフィックス（`sakura.`/`kero.`）＞ 別名（`char0.`/`char1.`）、
-/// 同一プレフィックス内では `defaultx` ＞ `defaultleft`・`defaulty` ＞ `defaulttop`・
-/// `alignmenttodesktop` ＞ 別綴 `alignmentondesktop`。
+/// 同一プレフィックス内では `alignmenttodesktop` ＞ 別綴 `alignmentondesktop`。
 pub fn build_placement_config(
     ghost_kv: &BTreeMap<String, String>,
     shell_kv: &BTreeMap<String, String>,
 ) -> PlacementConfig {
+    build_placement_config_layered(ghost_kv, shell_kv, &BTreeMap::new())
+}
+
+/// SHIORI の既定位置の写像を 3 つ目の層に受けて構成を組む。スコープの集合は descript の 2 層だけで決める。
+pub fn build_placement_config_layered(
+    ghost_kv: &BTreeMap<String, String>,
+    shell_kv: &BTreeMap<String, String>,
+    shiori_kv: &BTreeMap<String, String>,
+) -> PlacementConfig {
+    let layers = Layers {
+        shiori: shiori_kv,
+        shell: shell_kv,
+        ghost: ghost_kv,
+    };
     let mut scopes = BTreeMap::new();
     for scope in crate::scope_set::declared_scopes(ghost_kv, shell_kv) {
-        scopes.insert(scope, resolve_scope(scope, ghost_kv, shell_kv));
+        scopes.insert(scope, resolve_scope(scope, &layers));
     }
 
     PlacementConfig {
@@ -182,11 +198,8 @@ fn cascade2<'a>(
 }
 
 /// 1 スコープぶんの構成を KV から解決する。
-fn resolve_scope(
-    scope: usize,
-    ghost_kv: &BTreeMap<String, String>,
-    shell_kv: &BTreeMap<String, String>,
-) -> ScopeConfig {
+fn resolve_scope(scope: usize, layers: &Layers<'_>) -> ScopeConfig {
+    let (ghost_kv, shell_kv) = (layers.ghost, layers.shell);
     // alignmenttodesktop の綴り（正典 ＞ 別綴 alignmentondesktop）
     const ALIGN_SUFFIXES: [&str; 2] = ["seriko.alignmenttodesktop", "seriko.alignmentondesktop"];
     fn global_align(kv: &BTreeMap<String, String>) -> Option<&String> {
@@ -207,17 +220,8 @@ fn resolve_scope(
         Some((raw, _)) => Alignment::Seam(raw.to_owned()),
     };
 
-    // 両表記寛容: X は defaultx ＞ defaultleft・Y は defaulty ＞ defaulttop
-    let default_x = parse_i32(
-        cascade2(ghost_kv, shell_kv, scope, &["defaultx", "defaultleft"]),
-        "defaultx/defaultleft",
-        scope,
-    );
-    let default_y = parse_i32(
-        cascade2(ghost_kv, shell_kv, scope, &["defaulty", "defaulttop"]),
-        "defaulty/defaulttop",
-        scope,
-    );
+    let default_x = cascade(layers, scope, Axis::X);
+    let default_y = cascade(layers, scope, Axis::Y);
 
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#sakura.balloon.alignment_2c_4f4d_7f6e_60c5_5831:1
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#kero.balloon.alignment_2c_4f4d_7f6e_60c5_5831:1
@@ -298,7 +302,22 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::default_pos::{DefaultCoord, Mark};
     use crate::test_support::kv;
+
+    fn base(v: i32) -> Option<DefaultPos> {
+        Some(DefaultPos {
+            mark: Mark::BasePoint,
+            coord: DefaultCoord::Screen(v),
+        })
+    }
+
+    fn edge(v: i32) -> Option<DefaultPos> {
+        Some(DefaultPos {
+            mark: Mark::Edge,
+            coord: DefaultCoord::Screen(v),
+        })
+    }
 
     /// scope0 のみ（信号なし）の空 KV ペア。
     fn empty() -> BTreeMap<String, String> {
@@ -384,9 +403,9 @@ mod tests {
             }
             let cfg = build_placement_config(&ghost, &shell);
             let expected = if mask & 2 != 0 {
-                Some(20)
+                base(20)
             } else if mask & 1 != 0 {
-                Some(10)
+                base(10)
             } else {
                 None
             };
@@ -446,8 +465,8 @@ mod tests {
     fn variant_notation_alone_is_accepted() {
         let shell = kv(&[("sakura.defaultleft", "42"), ("sakura.defaulttop", "24")]);
         let cfg = build_placement_config(&empty(), &shell);
-        assert_eq!(cfg.scopes[&0].default_x, Some(42));
-        assert_eq!(cfg.scopes[&0].default_y, Some(24));
+        assert_eq!(cfg.scopes[&0].default_x, edge(42));
+        assert_eq!(cfg.scopes[&0].default_y, edge(24));
     }
 
     /// 同層競合時は `defaultx` が `defaultleft` に勝つ。
@@ -455,7 +474,7 @@ mod tests {
     fn defaultx_wins_over_defaultleft_same_layer() {
         let shell = kv(&[("sakura.defaultx", "1"), ("sakura.defaultleft", "2")]);
         let cfg = build_placement_config(&empty(), &shell);
-        assert_eq!(cfg.scopes[&0].default_x, Some(1));
+        assert_eq!(cfg.scopes[&0].default_x, base(1));
     }
 
     /// 同層競合時は `defaulty` が `defaulttop` に勝つ。
@@ -463,7 +482,7 @@ mod tests {
     fn defaulty_wins_over_defaulttop_same_layer() {
         let shell = kv(&[("sakura.defaulty", "3"), ("sakura.defaulttop", "4")]);
         let cfg = build_placement_config(&empty(), &shell);
-        assert_eq!(cfg.scopes[&0].default_y, Some(3));
+        assert_eq!(cfg.scopes[&0].default_y, base(3));
     }
 
     /// 層が違えば表記より層が勝つ（shell の `defaultleft` ＞ ghost の `defaultx`）。
@@ -472,7 +491,7 @@ mod tests {
         let ghost = kv(&[("sakura.defaultx", "5")]);
         let shell = kv(&[("sakura.defaultleft", "7")]);
         let cfg = build_placement_config(&ghost, &shell);
-        assert_eq!(cfg.scopes[&0].default_x, Some(7));
+        assert_eq!(cfg.scopes[&0].default_x, edge(7));
     }
 
     /// 別綴 `alignmentondesktop` を寛容受理し、同層に正典綴があれば正典側が勝つ。
@@ -497,7 +516,7 @@ mod tests {
         // char0.defaultx 単独 → scope0 の X へ
         let shell = kv(&[("char0.defaultx", "11"), ("kero.defaultx", "0")]);
         let cfg = build_placement_config(&empty(), &shell);
-        assert_eq!(cfg.scopes[&0].default_x, Some(11));
+        assert_eq!(cfg.scopes[&0].default_x, base(11));
 
         // 正典 sakura.defaultx が char0.defaultx に勝つ
         let shell = kv(&[
@@ -506,17 +525,17 @@ mod tests {
             ("kero.defaultx", "0"),
         ]);
         let cfg = build_placement_config(&empty(), &shell);
-        assert_eq!(cfg.scopes[&0].default_x, Some(1));
+        assert_eq!(cfg.scopes[&0].default_x, base(1));
 
         // char1.defaulty は scope1（kero）の Y スロットへ（kero.* で scope1 検出済み）
         let shell = kv(&[("kero.defaultx", "0"), ("char1.defaulty", "13")]);
         let cfg = build_placement_config(&empty(), &shell);
-        assert_eq!(cfg.scopes[&1].default_y, Some(13));
+        assert_eq!(cfg.scopes[&1].default_y, base(13));
 
         // 正典 kero.defaulty が char1.defaulty に勝つ
         let shell = kv(&[("kero.defaulty", "2"), ("char1.defaulty", "8")]);
         let cfg = build_placement_config(&empty(), &shell);
-        assert_eq!(cfg.scopes[&1].default_y, Some(2));
+        assert_eq!(cfg.scopes[&1].default_y, base(2));
     }
 
     /// 読めない値（未知の `balloon.alignment`・数値でない `defaultx`／`defaulty`）は
@@ -539,7 +558,7 @@ mod tests {
                 .count()
         };
         assert_eq!(count("balloon.alignment の未知値"), 1, "{events:?}");
-        assert_eq!(count("配置キーの数値化に失敗"), 2, "{events:?}");
+        assert_eq!(count("既定位置の値を読めない"), 2, "{events:?}");
     }
 
     // ------------------------------------------------------------------
@@ -579,7 +598,7 @@ mod tests {
             cfg.scopes.keys().copied().collect::<Vec<_>>(),
             vec![0, 1, 2, 3]
         );
-        assert_eq!(cfg.scopes[&3].default_x, Some(7));
+        assert_eq!(cfg.scopes[&3].default_x, base(7));
     }
 
     /// `charset` キーは `char{n}.` 検出に誤マッチしない。
@@ -632,14 +651,14 @@ mod tests {
 
         let s0 = &cfg.scopes[&0];
         assert_eq!(s0.alignment, Alignment::Bottom);
-        assert_eq!(s0.default_x, Some(0));
+        assert_eq!(s0.default_x, base(0));
         assert_eq!(s0.default_y, None);
         assert_eq!(s0.balloon_alignment, BalloonSide::Left);
         assert_eq!(s0.balloon_offset, None);
 
         let s1 = &cfg.scopes[&1];
         assert_eq!(s1.alignment, Alignment::Bottom);
-        assert_eq!(s1.default_x, Some(0));
+        assert_eq!(s1.default_x, base(0));
         assert_eq!(s1.default_y, None);
         assert_eq!(s1.balloon_alignment, BalloonSide::Right);
         assert_eq!(s1.balloon_offset, None);

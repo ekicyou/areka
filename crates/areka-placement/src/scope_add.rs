@@ -17,7 +17,7 @@ use crate::persist::{
     restored_scope_marks,
 };
 use crate::reset_pos::DefaultPlacementBasis;
-use crate::resolver::{ChainSeed, PointPx, ScopeInput, resolve_placement_from};
+use crate::resolver::{ChainSeed, PointPx, ScopeInput, SizePx, resolve_placement_from};
 use crate::scale_then_merge;
 use crate::seat::{GhostSeatId, seat_ghost_name};
 use crate::seat_windows::{seat_state, seat_state_mut, seat_windows, seat_windows_mut};
@@ -116,11 +116,24 @@ fn add_scope_windows_inner(
                 warn_neighbor_skipped(world, seat, scope, s, "no_anchored");
                 return None;
             };
-            let Some(pos) = world.get::<WindowPos>(window).and_then(|p| p.position) else {
+            let wp = world.get::<WindowPos>(window);
+            let Some(pos) = wp.and_then(|p| p.position) else {
                 warn_neighbor_skipped(world, seat, scope, s, "no_position");
                 return None;
             };
-            Some((s, anchored.0, PointPx { x: pos.x, y: pos.y }))
+            let Some(size) = wp.and_then(|p| p.size) else {
+                warn_neighbor_skipped(world, seat, scope, s, "no_size");
+                return None;
+            };
+            Some((
+                s,
+                anchored.0,
+                PointPx { x: pos.x, y: pos.y },
+                SizePx {
+                    w: size.width,
+                    h: size.height,
+                },
+            ))
         })
         .collect();
     let mut basis = seat_state::<DefaultPlacementBasis>(world, seat)

@@ -14,6 +14,8 @@ const WA: RectPx = RectPx {
     bottom: 1704,
 };
 
+const SIZE: SizePx = SizePx { w: 300, h: 400 };
+
 fn at(x: i32, y: i32) -> PointPx {
     PointPx { x, y }
 }
@@ -33,9 +35,9 @@ fn add(scope: usize, seed: ChainSeed) -> PointPx {
 #[test]
 fn added_scope_sits_left_of_the_nearest_lower_window() {
     let windows = [
-        (0, Anchor::Bottom, at(2240, 864)),
-        (1, Anchor::Bottom, at(1600, 864)),
-        (3, Anchor::Bottom, at(1000, 1000)),
+        (0, Anchor::Bottom, at(2240, 864), SIZE),
+        (1, Anchor::Bottom, at(1600, 864), SIZE),
+        (3, Anchor::Bottom, at(1000, 1000), SIZE),
     ];
     let seed = ChainSeed::before(5, windows);
     assert_eq!(add(5, seed), at(1000 - 300, 1704 - 400));
@@ -45,11 +47,11 @@ fn added_scope_sits_left_of_the_nearest_lower_window() {
 #[test]
 fn added_scope_ignores_higher_scopes_and_follows_five() {
     let windows = [
-        (9, Anchor::Bottom, at(100, 864)),
-        (5, Anchor::Bottom, at(700, 864)),
-        (0, Anchor::Bottom, at(2240, 864)),
-        (3, Anchor::Bottom, at(1000, 864)),
-        (1, Anchor::Bottom, at(1600, 864)),
+        (9, Anchor::Bottom, at(100, 864), SIZE),
+        (5, Anchor::Bottom, at(700, 864), SIZE),
+        (0, Anchor::Bottom, at(2240, 864), SIZE),
+        (3, Anchor::Bottom, at(1000, 864), SIZE),
+        (1, Anchor::Bottom, at(1600, 864), SIZE),
     ];
     let seed = ChainSeed::before(8, windows);
     assert_eq!(add(8, seed), at(700 - 300, 1704 - 400));
@@ -59,10 +61,10 @@ fn added_scope_ignores_higher_scopes_and_follows_five() {
 /// 問わないので、隠れた 3 の今の位置の左隣に置く。
 #[test]
 fn hidden_window_is_still_the_one_before() {
-    let hidden_three = (3, Anchor::Bottom, at(1200, 864));
+    let hidden_three = (3, Anchor::Bottom, at(1200, 864), SIZE);
     let windows = [
-        (0, Anchor::Bottom, at(2240, 864)),
-        (1, Anchor::Bottom, at(1600, 864)),
+        (0, Anchor::Bottom, at(2240, 864), SIZE),
+        (1, Anchor::Bottom, at(1600, 864), SIZE),
         hidden_three,
     ];
     assert_eq!(add(5, ChainSeed::before(5, windows)), at(1200 - 300, 1304));
@@ -72,15 +74,16 @@ fn hidden_window_is_still_the_one_before() {
 #[test]
 fn edge_scopes_keep_their_own_vertical_chain() {
     let windows = [
-        (0, Anchor::Bottom, at(2240, 864)),
-        (1, Anchor::Right, at(2580, 1304)),
-        (3, Anchor::Left, at(0, 1304)),
+        (0, Anchor::Bottom, at(2240, 864), SIZE),
+        (1, Anchor::Right, at(2580, 1304), SIZE),
+        (3, Anchor::Left, at(0, 1304), SIZE),
     ];
     let seed = ChainSeed::before(5, windows);
     assert_eq!(
         seed,
         ChainSeed {
             prev_x: Some(2240),
+            prev_bottom: Some(1304 + SIZE.h),
             prev_left_y: Some(1304),
             prev_right_y: Some(1304),
         }
@@ -105,7 +108,7 @@ fn default_seed_matches_boot_placement() {
         resolve_placement(&cfg, WA, &scopes, MEASURE_DPI)
     );
     assert_eq!(
-        ChainSeed::before(0, [(0, Anchor::Bottom, at(1, 2))]),
+        ChainSeed::before(0, [(0, Anchor::Bottom, at(1, 2), SIZE)]),
         ChainSeed::default()
     );
 }

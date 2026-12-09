@@ -204,7 +204,7 @@ fn resolved_at_left_edge(
 ) -> (RectPx, PointPx) {
     let cfg = crate::config::ScopeConfig {
         alignment: crate::config::Alignment::Bottom,
-        default_x: Some(40000),
+        default_x: Some(crate::shared_test_support::screen_edge(-40000)),
         balloon_alignment: side,
         balloon_offset: Some((total_x, 0)),
         balloon_offset_descript_x: descript_x,
