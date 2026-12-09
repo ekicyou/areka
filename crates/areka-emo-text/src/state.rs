@@ -44,8 +44,10 @@ use crate::inline_marker::{MARKER_GLYPH, is_marker_carrier};
 use crate::look::{StyleId, StyleTable};
 use crate::place::{PlaceKey, TextPlace};
 
+use crate::reveal_fade::RevealMode;
 use decoration::font_tag_tokens;
 pub use decoration::{BoxTraits, Decoration};
+use fades::is_reveal_carrier;
 pub use route::{SurfaceFallback, SurfaceKeyOutcome};
 
 /// テキスト層の調整値。
@@ -261,6 +263,8 @@ pub fn parse_cursor_coord(raw: &str) -> CursorCoord {
 pub struct RevealSchedule {
     /// グリフ i のリビール時刻 `r_i`（絶対の時刻・単調非減少）。
     times: Vec<TimePoint>,
+    /// 字ごとの現れ方（台本の指示）と不透明の境目（操作は [`fades`]）。
+    fades: fades::GlyphFades,
 }
 
 impl RevealSchedule {
@@ -293,7 +297,14 @@ impl RevealSchedule {
     /// 塊の頭は合図の発火時刻。前の字は schedule の最後の字（空なら塊の頭から）で、塊の頭からの差で渡す。
     /// 改行マーカーはグリフでないため対象外。duration=0 なら全グリフが `chunk_start` で同時可視で、
     /// `times` は単調非減少に保たれる（`visible` の二分探索前提）。
-    fn extend_chunk(&mut self, glyph_count: usize, chunk_start: TimePoint, duration: TimeSpan) {
+    fn extend_chunk(
+        &mut self,
+        glyph_count: usize,
+        chunk_start: TimePoint,
+        duration: TimeSpan,
+        directive: Option<RevealMode>,
+    ) {
+        self.push_directive(glyph_count, directive);
         let prev = self.times.last().map(|&last| last - chunk_start);
         self.times.reserve(glyph_count);
         self.times.extend(
@@ -429,6 +440,10 @@ pub struct TextLayerState {
     /// （本番の適用が同じ warn を出すので、空回しが出すと 2 回になる）。
     /// アンカーの開き・閉じの記録だけは `debug!` も出さない（`state_anchor.rs`）。
     rehearsal: bool,
+    /// 台本の指示（場所をまたぐ・`ClearAll` で戻る・操作は [`fades`]）。
+    reveal_override: Option<RevealMode>,
+    /// 立っている間に足す字をフェードさせない入切（`ClearAll` で下りる）。
+    instant_section: bool,
 }
 
 impl TextLayerState {
@@ -493,6 +508,7 @@ impl TextLayerState {
             place: self.destination(&cue.actor),
         };
         let quiet = self.rehearsal;
+        let directive = self.glyph_directive();
         let mut box_missing = false;
         match &cue.command {
             CueCommand::Text(text) => {
@@ -506,7 +522,7 @@ impl TextLayerState {
                 state.extend_open_anchor(&glyph_units);
                 state
                     .reveal
-                    .extend_chunk(glyph_count, cue.fire_time, cue.duration);
+                    .extend_chunk(glyph_count, cue.fire_time, cue.duration, directive);
                 state.push_current_style(&cue.actor, glyph_count, quiet);
             }
             CueCommand::NewLine { ratio } => {
@@ -534,6 +550,7 @@ impl TextLayerState {
                     *self.clears.entry(key.clone()).or_default() += 1;
                 }
                 self.reset_routes();
+                self.reset_reveal();
             }
             CueCommand::Choice {
                 id,
@@ -558,7 +575,7 @@ impl TextLayerState {
                     state.extend_open_anchor(&glyph_units);
                     state
                         .reveal
-                        .extend_chunk(glyph_count, cue.fire_time, cue.duration);
+                        .extend_chunk(glyph_count, cue.fire_time, cue.duration, directive);
                     state.push_current_style(&cue.actor, glyph_count, quiet);
                 }
                 let ordinal = state.choices.len();
@@ -588,8 +605,13 @@ impl TextLayerState {
                 state.items.push(TextItem::glyph(MARKER_GLYPH));
                 // アンカーの題（Reference0）には足さない（範囲だけ伸ばす）。
                 state.extend_open_anchor_range(1);
-                state.reveal.extend_chunk(1, cue.fire_time, cue.duration);
+                state
+                    .reveal
+                    .extend_chunk(1, cue.fire_time, cue.duration, directive);
                 state.push_current_style(&cue.actor, 1, quiet);
+            }
+            CueCommand::Custom { .. } if is_reveal_carrier(&cue.command) => {
+                self.apply_reveal_tag(&cue.actor, &cue.command);
             }
             CueCommand::Custom { .. } => match font_tag_tokens(&cue.command) {
                 Some(tokens) => {
