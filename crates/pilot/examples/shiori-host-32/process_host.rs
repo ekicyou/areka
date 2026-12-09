@@ -166,13 +166,14 @@ mod tests {
     }
 
     /// テストが落ちても子を残さないため、握ったハンドルで最後に止めて閉じる。
-    struct ProcessGuard(windows::Win32::Foundation::HANDLE);
+    struct ProcessGuard(crate::bindings::HANDLE);
 
     impl Drop for ProcessGuard {
         fn drop(&mut self) {
+            // SAFETY: `self.0` は `OpenProcess` が返した有効なハンドルで、ここで一度だけ閉じる。
             unsafe {
-                let _ = windows::Win32::System::Threading::TerminateProcess(self.0, 1);
-                let _ = windows::Win32::Foundation::CloseHandle(self.0);
+                let _ = crate::bindings::TerminateProcess(self.0, 1);
+                let _ = crate::bindings::CloseHandle(self.0);
             }
         }
     }
@@ -180,9 +181,8 @@ mod tests {
     /// 持ち手を捨てると、まだ動いている子が止まる。
     #[test]
     fn dropping_handle_kills_running_child() {
-        use windows::Win32::Foundation::WAIT_OBJECT_0;
-        use windows::Win32::System::Threading::{
-            OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, WaitForSingleObject,
+        use crate::bindings::{
+            OpenProcess, PROCESS_TERMINATE, SYNCHRONIZE, WAIT_OBJECT_0, WaitForSingleObject,
         };
 
         let child = Command::new("ping")
@@ -191,17 +191,22 @@ mod tests {
             .spawn()
             .expect("ping must spawn on Windows");
         let pid = child.id();
-        let guard = ProcessGuard(
-            unsafe { OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, false, pid) }
-                .expect("OpenProcess must succeed for our own child"),
+        // SAFETY: 値渡しの引数だけの Win32 呼び出し。失敗は null で返る。
+        let process =
+            unsafe { OpenProcess((SYNCHRONIZE | PROCESS_TERMINATE) as u32, false.into(), pid) };
+        assert!(
+            !process.is_null(),
+            "OpenProcess must succeed for our own child"
         );
+        let guard = ProcessGuard(process);
         let handle = HelperHandle { child };
 
         drop(handle);
 
+        // SAFETY: `guard.0` は上で開いた有効なプロセスのハンドル。
         let wait = unsafe { WaitForSingleObject(guard.0, 0) };
         assert_eq!(
-            wait, WAIT_OBJECT_0,
+            wait, WAIT_OBJECT_0.0 as u32,
             "持ち手を捨てた後、子のプロセスは終わっていなければならない"
         );
     }

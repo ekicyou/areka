@@ -71,7 +71,10 @@ fn on_reply(state: State, outcome: ShioriOutcome, config: &KanadeConfig) -> (Sta
             ShioriOutcome::Notified => {
                 let mut state = state;
                 state.phase = Phase::BootPrefetch;
-                let call = resources::resource_get("username", &state.snapshot_without_talk());
+                let call = resources::resource_get(
+                    &super::resource_id::ResourceId::Fixed("username"),
+                    &state.snapshot_without_talk(),
+                );
                 (state, vec![Action::ShioriRequest(call)])
             }
             other => unexpected_reply(state, "BootInit", other),
@@ -150,7 +153,8 @@ fn on_prefetch_reply(
     config: &KanadeConfig,
 ) -> (State, Vec<Action>) {
     // 写像はメニューの照会と同じ 1 つ（想定外の答えの warn もそちら）。boot は失敗の warn と完了の記録だけ持つ。
-    let resource_outcome = resources::outcome_of("username", outcome);
+    let resource_outcome =
+        resources::outcome_of(&super::resource_id::ResourceId::Fixed("username"), outcome);
     let label = match &resource_outcome {
         ResourceOutcome::Value(_) => "value",
         ResourceOutcome::NoContent => "no_content",
@@ -177,8 +181,7 @@ fn on_prefetch_reply(
         outcome: resource_outcome,
     };
     // 読み直しで起こし直した → 起動の根も OnBoot も見ずに basewareversion へ直行する（`first_boot`
-    // も見ない＝OnFirstBoot も送らない）。初回の記録の epilogue は
-    // `to_baseware_version` の既存の腕に任せる（台詞は出ず記録だけ）。
+    // も見ない＝OnFirstBoot も送らない）。
     if matches!(config.boot_origin, BootOrigin::Reloaded { .. }) {
         tracing::info!(target: "kanade", event = "boot_reload_silent", "読み直しの起動——起動の知らせを送らず basewareversion へ");
         let (state, mut actions) = to_baseware_version(state, None, config);
@@ -202,7 +205,8 @@ fn on_prefetch_reply(
 /// 起動の根の表（ukadoc の「204 なら続けて」の木の根を 1 つ選ぶ）。
 ///
 /// 起動記録なし（`first_boot`）→ `OnFirstBoot`（由来を問わず最優先）。切替で来た
-/// （[`BootOrigin::ChangedFrom`]）→ `OnGhostChanged`。ネットワーク更新で読み直した
+/// （[`BootOrigin::ChangedFrom`]）→ `OnGhostChanged`。呼ばれた（[`BootOrigin::Called`]）→
+/// `OnGhostCalled`。ネットワーク更新で読み直した
 /// （[`BootOrigin::Updated`]）→ 渡された名前と Reference の GET（204 でも `OnBoot` へ続けない）。
 /// それ以外（`Plain`・`Halted`）→ 根なし
 /// （`OnBoot` だけ。`Halted` の Ref6/7 は [`events::on_boot`] が載せる）。範囲外の根は
@@ -215,6 +219,11 @@ fn boot_root(state: &State, config: &KanadeConfig) -> Option<ShioriCall> {
     }
     match &config.boot_origin {
         BootOrigin::ChangedFrom(from) => Some(events::on_ghost_changed(
+            from,
+            &config.shell_folder,
+            snapshot,
+        )),
+        BootOrigin::Called(from) => Some(events::on_ghost_called(
             from,
             &config.shell_folder,
             snapshot,
@@ -255,14 +264,12 @@ fn to_baseware_version(
 ) -> (State, Vec<Action>) {
     let mut actions: Vec<Action> = Vec::new();
     let talk = if let Some(script) = script {
-        // Value 経路: 挨拶 talk を採番し、first_boot_epilogue を末尾へ添付して起動する
-        // （epilogue 空＝従来 StartTalk::new と同値 Some アーム）。
+        // Value 経路: 挨拶 talk を採番して起動する。
         let talk_id = super::take_talk_id(&mut state);
         tracing::info!(target: "kanade", event = "boot_talk", talk_id = talk_id.0, "起動グリーティングを再生起動");
         actions.push(Action::StartTalk(StartTalk {
             talk_id,
             script: script.clone(),
-            epilogue: config.first_boot_epilogue.clone(),
             origin: ScriptOrigin::GHOST,
             strict: false,
             meta: TalkMeta::default(),
@@ -274,30 +281,15 @@ fn to_baseware_version(
             origin: super::sstp::BOOT_GREETING_ORIGIN,
             script,
         })
-    } else if !config.first_boot_epilogue.is_empty() {
-        // 204 かつ epilogue 非空（初回かつ挨拶トーク皆無・204-204）: epilogue-only StartTalk
-        // （空 script・末尾 SET 1 件＝即時完走）を発行し、Some として正規追跡する。
-        // これにより記録は挨拶 talk と同一の書込経路（cue 1 本）に載る。
-        let talk_id = super::take_talk_id(&mut state);
-        tracing::info!(target: "kanade", event = "boot_talk", talk_id = talk_id.0, "epilogue-only 起動記録トークを再生起動（挨拶トーク皆無）");
-        actions.push(Action::StartTalk(StartTalk {
-            talk_id,
-            script: String::new(),
-            epilogue: config.first_boot_epilogue.clone(),
-            origin: ScriptOrigin::GHOST,
-            strict: false,
-            meta: TalkMeta::default(),
-        }));
-        Some(ActiveTalk {
-            talk_id,
-            origin: super::sstp::BOOT_GREETING_ORIGIN,
-            // epilogue-only talk の起動 script は空——保持規律は挨拶経路と同一。
-            script: String::new(),
-        })
     } else {
-        // 204 かつ epilogue 空（通常起動・既存全ケース）: StartTalk なし・BootVersion{talk: None}（不変）。
+        // 204（挨拶トーク皆無）: StartTalk なし・BootVersion{talk: None}。
         None
     };
+    super::talk_record::begin_boot(
+        &mut state,
+        talk.as_ref().map(|t| (t.talk_id, t.script.clone())),
+        config.boot_record.is_some(),
+    );
     // フェーズを先に確定してからスナップショットを撮る（送出時点の phase）。
     state.phase = Phase::BootVersion { talk };
     actions.push(Action::ShioriRequest(events::baseware_version(

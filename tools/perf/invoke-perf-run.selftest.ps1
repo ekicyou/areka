@@ -129,8 +129,8 @@ $PerfRunSelfTestChecks = @(
     } }
 
     [pscustomobject]@{ Name = 'quiet-attempt-step'; Body = {
-        # 静かさの確かめの答え: 0 は進む・3 は引数・ほかの想定外（1・-1 など）は 4 と同じカウンタ（走行の後の確かめと同じ 4）・2 は retry_max + 1 回目で尽きる
-        foreach ($case in @(@(0, 1, 3, 'go'), @(0, 4, 3, 'go'), @(4, 1, 3, 'counter'), @(1, 1, 3, 'counter'), @(3, 1, 3, 'bad'), @(-1, 1, 3, 'counter'),
+        # 静かさの確かめの答え: 0 は進む・3 は引数・ほかの想定外（1・-1 など）はすぐカウンタ（走行の後の確かめと同じ 4）・2 と 4 は retry_max + 1 回目で尽きる
+        foreach ($case in @(@(0, 1, 3, 'go'), @(0, 4, 3, 'go'), @(4, 1, 3, 'wait'), @(4, 4, 3, 'counter'), @(4, 1, 0, 'counter'), @(1, 1, 3, 'counter'), @(3, 1, 3, 'bad'), @(-1, 1, 3, 'counter'),
                             @(2, 1, 3, 'wait'), @(2, 3, 3, 'wait'), @(2, 4, 3, 'unconfirmed'), @(2, 1, 0, 'unconfirmed'))) {
             $got = Get-QuietAttemptStep -Code $case[0] -Attempt $case[1] -RetryMax $case[2]
             Assert-SelfTest ($got -eq $case[3]) "code $($case[0]) attempt $($case[1]) retry_max $($case[2]): got $got (want $($case[3]))"
@@ -248,6 +248,231 @@ $PerfRunSelfTestChecks = @(
         $r = & $realChild -ScriptPath (Join-Path $PSScriptRoot 'invoke-perf-run.ps1') -Quiet -Arguments @('-DryRun', '-SampleEtl', $etl,
             '-OutDir', $out, '-Profile', 'short', '-Build', 'dev', '-BinDir', $bin, '-GhostRoot', $ghost, '-BalloonRoot', $bin)
         Assert-SelfTest ($r.Code -eq 3 -and -not (Test-Path -LiteralPath $out) -and $r.LastLine -match '-SampleEtl') "-DryRun -SampleEtl: exit code $($r.Code) (want 3), out dir made: $(Test-Path -LiteralPath $out)"
+    } }
+
+    [pscustomobject]@{ Name = 'companion-args'; Body = {
+        $ok = Test-CompanionArgs -Companions @('ssp,other_1') -CompanionGhost 'pasta-in-windows' -CompanionSurface '1002'
+        Assert-SelfTest (-not $ok.Error -and ($ok.Names -join '|') -eq 'ssp|other_1' -and $ok.Surface -eq 1002) "valid: error '$($ok.Error)' names '$($ok.Names -join '|')' surface $($ok.Surface)"
+        $ok = Test-CompanionArgs -Companions @('ssp') -CompanionSurface '0'
+        Assert-SelfTest (-not $ok.Error -and $ok.Surface -eq 0) "surface 0: error '$($ok.Error)' surface $($ok.Surface)"
+        $none = Test-CompanionArgs
+        Assert-SelfTest (-not $none.Error -and $none.Names.Count -eq 0 -and $null -eq $none.Surface) "no companions: error '$($none.Error)'"
+        foreach ($bad in @(
+                @{ C = @('ssp.exe') }, @{ C = @('s sp') }, @{ C = @("`u{3048}`u{3082}") }, @{ C = @('ssp,,x') }, @{ C = @('ssp,ssp') },
+                @{ C = @('ssp'); G = "`u{3048}`u{3082}`u{FF1F}`u{FF1F}" }, @{ C = @('ssp'); G = 'ghost\emo2' },
+                @{ C = @('ssp'); S = '-1' }, @{ C = @('ssp'); S = '1.5' }, @{ C = @('ssp'); S = 'abc' }, @{ C = @('ssp'); S = '99999999999' },
+                @{ G = 'emo2' }, @{ S = '1002' })) {
+            $r = Test-CompanionArgs -Companions $bad['C'] -CompanionGhost $bad['G'] -CompanionSurface $bad['S']
+            Assert-SelfTest ([bool]$r.Error) "accepted: companions '$($bad['C'] -join ',')' ghost '$(ConvertTo-SelfTestAscii $bad['G'])' surface '$($bad['S'])'"
+            Assert-SelfTest ($r.Error -notmatch '[^\x20-\x7E]') "non-ASCII reason: $(ConvertTo-SelfTestAscii $r.Error)"
+        }
+        # 地域語の例外文・ゴーストのフォルダ名・改行が混ざっても failed: の行は ASCII の 1 行
+        $p = [pscustomobject]@{ Reason = 'companion_ghost_mismatch'; Message = "cannot read the running ghosts over SSTP: `u{63A5}`u{7D9A}`r`n  `u{3067}`u{304D}`u{307E}`u{305B}`u{3093} (running: `u{3048}`u{3082},emo2)." }
+        $line = "[invoke-perf-run] failed: $(Format-CompanionFailure -Precheck $p)"
+        Assert-SelfTest ($line -notmatch '[^\x20-\x7E]') "non-ASCII failed: line: $(ConvertTo-SelfTestAscii $line)"
+        Assert-SelfTest ($line -match '^\[invoke-perf-run\] failed: companion check failed: reason=companion_ghost_mismatch .*emo2\)\. areka was not started\.$') "failed: line shape: $(ConvertTo-SelfTestAscii $line)"
+    } }
+
+    [pscustomobject]@{ Name = 'sstp-response'; Body = {
+        $utf8 = [System.Text.Encoding]::UTF8
+        $name = "`u{3048}`u{3082}2DEBUG"
+        $v = ConvertFrom-SstpResponse -Bytes ($utf8.GetBytes("SSTP/1.1 200 OK`r`n`r`n$name`r`n`r`n") + [byte]0)
+        Assert-SelfTest ($v -eq $name) "200 utf-8: got '$(ConvertTo-SelfTestAscii $v)'"
+        $v = ConvertFrom-SstpResponse -Bytes ($utf8.GetBytes("SSTP/1.1 200 OK`r`n`r`nC:\wintools\ssp\ghost\emo2\`r`n`r`n") + [byte]0)
+        Assert-SelfTest ($v -eq 'C:\wintools\ssp\ghost\emo2\') "200 path: got '$v'"
+        [System.Text.Encoding]::RegisterProvider([System.Text.CodePagesEncodingProvider]::Instance)
+        $sjis = [System.Text.Encoding]::GetEncoding('Shift_JIS').GetBytes("SSTP/1.1 200 OK`r`nCharset: Shift_JIS`r`n`r`n$name`r`n`r`n")
+        $v = ConvertFrom-SstpResponse -Bytes $sjis
+        Assert-SelfTest ($v -eq $name) "200 Shift_JIS header: got '$(ConvertTo-SelfTestAscii $v)'"
+        $v = ConvertFrom-SstpResponse -Bytes ($utf8.GetBytes("SSTP/1.1 204 No Content`r`n`r`n") + [byte]0)
+        Assert-SelfTest ($null -eq $v) "204: got '$v'"
+        foreach ($bad in @("SSTP/1.1 400 Bad Request`r`n`r`n", "HTTP/1.1 200 OK`r`n`r`nx`r`n")) {
+            $threw = $false
+            try { $null = ConvertFrom-SstpResponse -Bytes $utf8.GetBytes($bad) } catch { $threw = $true }
+            Assert-SelfTest $threw "'$(($bad -split "`r")[0])' did not throw"
+        }
+        $paths = @('C:\home\x\debug\emo2-debug\', 'C:\wintools\ssp\ghost\EMO2\', 'C:\wintools\ssp\ghost\pasta-in-windows\')
+        Assert-SelfTest ((Select-CompanionGhostPath -ActivePaths $paths -Ghost 'emo2') -eq $paths[1]) 'emo2: not the folder named emo2'
+        Assert-SelfTest ($null -eq (Select-CompanionGhostPath -ActivePaths $paths[0] -Ghost 'emo2')) 'emo2-debug matched emo2'
+        Assert-SelfTest ($null -eq (Select-CompanionGhostPath -ActivePaths @() -Ghost 'emo2')) 'no ghosts matched'
+    } }
+
+    # 相手のゴーストの名前と面は、前に居るゴーストでなく確かめで選んだゴーストの位置から読む
+    [pscustomobject]@{ Name = 'companion-ghost-by-index'; Body = {
+        $debug = "`u{3048}`u{3082}2DEBUG"
+        $emo = "`u{3048}`u{3082}`u{FF1F}`u{FF1F}"
+        $emoPath = 'C:\wintools\ssp\ghost\emo2\'
+        $script:FakeSstp = @{}
+        function Invoke-SstpGetProperty { param([string]$Property) if ($script:FakeSstp.ContainsKey($Property)) { $script:FakeSstp[$Property] } else { $null } }
+        $fill = {
+            param([string]$Current)
+            $script:FakeSstp = @{
+                'activeghostlist.count' = '2'
+                'activeghostlist.index(0).path' = 'C:\home\x\debug\emo2-debug\'; 'activeghostlist.index(0).name' = $debug; 'activeghostlist.index(0).scope(0).surface.num' = '5'
+                'activeghostlist.index(1).path' = $emoPath; 'activeghostlist.index(1).name' = $emo; 'activeghostlist.index(1).scope(0).surface.num' = '1000'
+            }
+            $script:FakeSstp['currentghost.name'] = $script:FakeSstp["activeghostlist.index($Current).name"]
+            $script:FakeSstp['currentghost.scope(0).surface.num'] = $script:FakeSstp["activeghostlist.index($Current).scope(0).surface.num"]
+        }
+        $root = Join-Path $script:SelfTestRoot 'byindex'
+        foreach ($current in 0, 1) {
+            & $fill $current
+            $pre = Invoke-CompanionPrecheck -Names @() -Ghost 'emo2' -ArekaGhostRoot $root
+            Assert-SelfTest ($pre.GhostPath -eq $emoPath -and $pre.GhostIndex -eq 1) "current $($current): matched '$($pre.GhostPath)' at $($pre.GhostIndex)"
+            $pre.Reason = 'ok'
+            $pre.Pids['ssp'] = 500
+            $c = New-Conditions -Names @('ssp') -Ghost 'emo2' -Surface 1002 -Precheck $pre -GhostRoot $root -RepoRoot $root -RustLog ''
+            Assert-SelfTest ($c['companion_ssp_ghost'] -eq $emo -and $c['companion_ssp_surface_start'] -eq '1000') "current $($current): ghost '$(ConvertTo-SelfTestAscii $c['companion_ssp_ghost'])' surface '$($c['companion_ssp_surface_start'])'"
+            $csv = Join-Path $script:SelfTestRoot "byindex-$current.csv"
+            $state = New-ProcsState -CsvPath $csv -Precheck $pre -SurfaceNum 1002
+            Add-ProcsRows -State $state -Samples @([pscustomobject]@{ Path = '\\HOST\process(ssp)\ID Process'; CookedValue = 500 }) -ArekaPid 100 -Stamp 'T'
+            Complete-Conditions -Conditions $c -State $state -Names @('ssp') -ReadSstp $true
+            Assert-SelfTest ((Get-Content -LiteralPath $csv) -eq 'T,ssp,500,,,,0,0,1000' -and $c['companion_ssp_surface_end'] -eq '1000') "current $($current): row '$(Get-Content -LiteralPath $csv)' end '$($c['companion_ssp_surface_end'])'"
+        }
+        # 走りの途中で並びが変わったら、別のゴーストの値を書かない
+        $script:FakeSstp['activeghostlist.index(1).path'] = 'C:\wintools\ssp\ghost\other\'
+        $v = Get-SstpValueOrNote $pre 'scope(0).surface.num'
+        Assert-SelfTest ($v -like '(unavailable: ghost list changed*') "list changed: got '$v'"
+        # -CompanionGhost が無ければ前に居るゴースト
+        $v = Get-SstpValueOrNote ([pscustomobject]@{ GhostPath = ''; GhostIndex = -1 }) 'scope(0).surface.num'
+        Assert-SelfTest ($v -eq '1000') "no ghost named: got '$v'"
+    } }
+
+    [pscustomobject]@{ Name = 'procs-lines'; Body = {
+        $f = { param($inst, $c, $v) [pscustomobject]@{ Path = "\\HOST\$inst\$c"; CookedValue = $v } }
+        $samples = @(
+            (& $f 'process(areka)' 'ID Process' 300), (& $f 'process(areka)' '% Processor Time' 9.0), (& $f 'process(areka)' 'Creating Process ID' 1)
+            (& $f 'process(areka#1)' 'ID Process' 100), (& $f 'process(areka#1)' '% Processor Time' 12.345)
+            (& $f 'process(areka#1)' 'Working Set' 200000000), (& $f 'process(areka#1)' 'Private Bytes' 150000000), (& $f 'process(areka#1)' 'Creating Process ID' 7)
+            (& $f 'process(areka-shiori-host.x86)' 'ID Process' 101), (& $f 'process(areka-shiori-host.x86)' '% Processor Time' 0.5)
+            (& $f 'process(areka-shiori-host.x86)' 'Working Set' 30000000), (& $f 'process(areka-shiori-host.x86)' 'Private Bytes' 20000000)
+            (& $f 'process(areka-shiori-host.x86)' 'Creating Process ID' 100)
+            (& $f 'process(areka-impl-watch)' 'ID Process' 102), (& $f 'process(areka-impl-watch)' 'Creating Process ID' 100)
+            (& $f 'process(ssp)' 'ID Process' 500), (& $f 'process(ssp)' '% Processor Time' 1.5)
+            (& $f 'process(ssp)' 'Working Set' 115011584), (& $f 'process(ssp)' 'Private Bytes' 76447744)
+            (& $f 'processor(_total)' '% Processor Time' 23.5)
+            (& $f 'gpu process memory(pid_100_luid_0x0_0xa_phys_0)' 'Dedicated Usage' 1000), (& $f 'gpu process memory(pid_100_luid_0x0_0xb_phys_0)' 'Dedicated Usage' 24)
+            (& $f 'gpu process memory(pid_100_luid_0x0_0xa_phys_0)' 'Shared Usage' 7)
+        )
+        $parsed = Read-ProcsSamples -Samples $samples
+        Assert-SelfTest ($parsed.MachineCpu -eq 23.5) "machine cpu: got $($parsed.MachineCpu)"
+        $pids = [ordered]@{ 'ssp' = 500; 'other' = 0 }
+        $got = @(Format-ProcsLines -Parsed $parsed -Stamp 'T' -ArekaPid 100 -CompanionPids $pids -Surface '1002') -join '|'
+        $want = @('T,areka,100,12.35,200000000,150000000,1024,7,', 'T,helper,101,0.50,30000000,20000000,0,0,',
+                  'T,ssp,500,1.50,115011584,76447744,0,0,1002', 'T,other,,,,,,,') -join '|'
+        Assert-SelfTest ($got -eq $want) "lines: got '$got'"
+        # areka の行の CPU は cpu.csv と同じ選びの値
+        $cpu = (Select-ProcessCpuValue -Samples $samples -TargetProcessId 100).ToString('F2', [Globalization.CultureInfo]::InvariantCulture)
+        Assert-SelfTest ($got.StartsWith("T,areka,100,$cpu,")) "areka cpu $cpu differs from cpu.csv"
+
+        # 途中で相手が消えたら欄を空にし、最初の時刻だけ残す（戻っても同じ pid でなければ空のまま）
+        $csv = Join-Path $script:SelfTestRoot 'procs.csv'
+        $state = New-ProcsState -CsvPath $csv -Precheck ([pscustomobject]@{ Pids = [ordered]@{ 'ssp' = 500 } }) -SurfaceNum $null
+        Add-ProcsRows -State $state -Samples $samples -ArekaPid 100 -Stamp 'T1'
+        $gone = @($samples | Where-Object { $_.Path -notlike '*process(ssp)*' })
+        Add-ProcsRows -State $state -Samples $gone -ArekaPid 100 -Stamp 'T2'
+        Add-ProcsRows -State $state -Samples $gone -ArekaPid 100 -Stamp 'T3'
+        Add-ProcsRows -State $state -Samples $samples -ArekaPid 100 -Stamp 'T4'
+        $ssp = @(Get-Content -LiteralPath $csv | Where-Object { $_ -match '^T\d,ssp,' })
+        Assert-SelfTest (($ssp -join '|') -eq 'T1,ssp,500,1.50,115011584,76447744,0,0,|T2,ssp,,,,,,,|T3,ssp,,,,,,,|T4,ssp,,,,,,,') "lost rows: '$($ssp -join '|')'"
+        Assert-SelfTest ($state.LostAt -eq 'T2' -and $state.MachineCpu.Count -eq 4) "lost at '$($state.LostAt)', machine cpu count $($state.MachineCpu.Count)"
+    } }
+
+    [pscustomobject]@{ Name = 'companion-precheck-wiring'; Body = {
+        $bin = Join-Path $script:SelfTestRoot 'cbin'
+        $ghost = Join-Path $script:SelfTestRoot 'cghost'
+        $null = New-Item -ItemType Directory -Path (Join-Path $ghost 'ghost\master'), $bin
+        $null = New-Item -ItemType File -Path (Join-Path $ghost 'ghost\master\descript.txt'), (Join-Path $bin 'areka.exe')
+        $common = @('-Profile', 'short', '-Build', 'dev', '-BinDir', $bin, '-GhostRoot', $ghost, '-BalloonRoot', $bin, '-DryRun')
+        $script_ = Join-Path $PSScriptRoot 'invoke-perf-run.ps1'
+        # 引数の不正は出力先を作る前に 3
+        foreach ($bad in @(@('-Companions', 'ssp', '-CompanionSurface', '-1'), @('-Companions', 'ssp.exe'), @('-CompanionGhost', 'emo2'))) {
+            $out = Join-Path $script:SelfTestRoot ('bad-' + [Guid]::NewGuid().ToString('N'))
+            $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments ($common + @('-OutDir', $out) + $bad)
+            Assert-SelfTest ($r.Code -eq 3 -and -not (Test-Path -LiteralPath $out)) "$($bad -join ' '): exit code $($r.Code) (want 3), out dir made: $(Test-Path -LiteralPath $out)"
+        }
+        # 相手が居なければ areka を起こさず 6・理由の語を端末の行と run-meta.txt の [conditions] に残す
+        $out = Join-Path $script:SelfTestRoot 'absent'
+        $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments ($common + @('-OutDir', $out, '-Companions', 'areka_selftest_absent'))
+        $meta = Join-Path "$out-FAILED" 'run-meta.txt'
+        Assert-SelfTest ($r.Code -eq $EXIT_COMPANION -and $EXIT_COMPANION -eq 6) "absent: exit code $($r.Code) (want 6)"
+        Assert-SelfTest ((@($r.Err) -match 'reason=companion_absent').Count -gt 0) "absent: no reason line in '$(ConvertTo-SelfTestAscii (@($r.Err) -join ' | '))'"
+        Assert-SelfTest ((Test-Path -LiteralPath $meta) -and (Select-String -LiteralPath $meta -Pattern '^precheck = companion_absent$' -Quiet)) "absent: run-meta has no precheck = companion_absent"
+        Assert-SelfTest (-not (Test-Path -LiteralPath (Join-Path "$out-FAILED" 'DRY-RUN.txt'))) 'absent: went on to the dry run'
+        # 相手なしの -DryRun は 0 で、末尾の節が [conditions]（companions = none・precheck = ok）
+        $out = Join-Path $script:SelfTestRoot 'none'
+        $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments ($common + @('-OutDir', $out))
+        $text = Get-Content -LiteralPath (Join-Path $out 'run-meta.txt') -Raw
+        Assert-SelfTest ($r.Code -eq 0) "none: exit code $($r.Code) (want 0): $($r.LastLine)"
+        $tail = ($text -split '\[conditions\]')[-1]
+        Assert-SelfTest ($text -match '(?m)^\[conditions\]\r?$' -and $tail -match '(?m)^companions = none\r?$' -and $tail -match '(?m)^precheck = ok\r?$' -and $tail -notmatch '(?m)^\[') "none: [conditions] is not the last section with companions = none / precheck = ok"
+        # -DryRun はカーソルを動かさず、動かさなかったことを run-meta.txt に残す
+        Assert-SelfTest ($text -match '(?m)^cursor_park = skipped \(dry run\)\r?$') 'none: run-meta has no cursor_park = skipped (dry run)'
+    } }
+
+    [pscustomobject]@{ Name = 'hour-profile-dryrun'; Body = {
+        $bin = Join-Path $script:SelfTestRoot 'hbin'
+        $ghost = Join-Path $script:SelfTestRoot 'hghost'
+        $null = New-Item -ItemType Directory -Path (Join-Path $ghost 'ghost\master'), $bin
+        $null = New-Item -ItemType File -Path (Join-Path $ghost 'ghost\master\descript.txt'), (Join-Path $bin 'areka.exe')
+        $out = Join-Path $script:SelfTestRoot 'hour-out'
+        $r = Invoke-PwshChild -ScriptPath (Join-Path $PSScriptRoot 'invoke-perf-run.ps1') -Quiet -Arguments @('-DryRun', '-OutDir', $out,
+            '-Profile', 'hour', '-Build', 'dev', '-BinDir', $bin, '-GhostRoot', $ghost, '-BalloonRoot', $bin)
+        Assert-SelfTest ($r.Code -eq 0) "hour dry run: exit code $($r.Code) (want 0): $(ConvertTo-SelfTestAscii $r.LastLine)"
+        $text = Get-Content -LiteralPath (Join-Path $out 'run-meta.txt') -Raw
+        foreach ($want in @('profile = hour', 'env_smoke_exit_ms = 3600000', 'SMOKE_EXIT_MS_HOUR = 3600000', 'quiet_mode = not_required')) {
+            Assert-SelfTest ($text -match ('(?m)^' + [regex]::Escape($want) + '\r?$')) "hour dry run: run-meta has no '$want'"
+        }
+    } }
+
+    [pscustomobject]@{ Name = 'probe-profile-dryrun'; Body = {
+        $bin = Join-Path $script:SelfTestRoot 'pbin'
+        $ghost = Join-Path $script:SelfTestRoot 'pghost'
+        $null = New-Item -ItemType Directory -Path (Join-Path $ghost 'ghost\master'), $bin
+        $null = New-Item -ItemType File -Path (Join-Path $ghost 'ghost\master\descript.txt'), (Join-Path $bin 'areka.exe')
+        $out = Join-Path $script:SelfTestRoot 'probe-out'
+        $r = Invoke-PwshChild -ScriptPath (Join-Path $PSScriptRoot 'invoke-perf-run.ps1') -Quiet -Arguments @('-DryRun', '-OutDir', $out,
+            '-Profile', 'probe', '-Build', 'dev', '-BinDir', $bin, '-GhostRoot', $ghost, '-BalloonRoot', $bin)
+        Assert-SelfTest ($r.Code -eq 0) "probe dry run: exit code $($r.Code) (want 0): $(ConvertTo-SelfTestAscii $r.LastLine)"
+        $text = Get-Content -LiteralPath (Join-Path $out 'run-meta.txt') -Raw
+        foreach ($want in @('profile = probe', 'env_smoke_exit_ms = 2160000', 'SMOKE_EXIT_MS_HOUR = 3600000', 'quiet_mode = not_required')) {
+            Assert-SelfTest ($text -match ('(?m)^' + [regex]::Escape($want) + '\r?$')) "probe dry run: run-meta has no '$want'"
+        }
+    } }
+
+    [pscustomobject]@{ Name = 'hour-profile-quiet-gate'; Body = {
+        $script_ = Join-Path $PSScriptRoot 'invoke-perf-run.ps1'
+        $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'hour', '-Build', 'bogus')
+        Assert-SelfTest ($r.Code -eq 3) "hour without quiet args: exit code $($r.Code) (want 3)"
+        $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'probe', '-Build', 'bogus')
+        Assert-SelfTest ($r.Code -eq 3) "probe without quiet args: exit code $($r.Code) (want 3)"
+        $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'short', '-Build', 'bogus')
+        Assert-SelfTest ($r.Code -eq 2) "short without quiet args: exit code $($r.Code) (want 2)"
+    } }
+
+    [pscustomobject]@{ Name = 'stop-run-ascii'; Body = {
+        # 失敗の理由に地域語のパスが混ざっても、端末へ出る行は印字できる ASCII だけ
+        $ghost = Join-Path $script:SelfTestRoot 'aghost'
+        $null = New-Item -ItemType Directory -Path (Join-Path $ghost 'ghost\master')
+        $null = New-Item -ItemType File -Path (Join-Path $ghost 'ghost\master\descript.txt')
+        $bin = Join-Path $script:SelfTestRoot ('bin-' + [char]0x3042)
+        $r = Invoke-PwshChild -ScriptPath (Join-Path $PSScriptRoot 'invoke-perf-run.ps1') -Quiet -Arguments @('-DryRun',
+            '-OutDir', (Join-Path $script:SelfTestRoot 'ascii-out'), '-Profile', 'short', '-Build', 'dev', '-BinDir', $bin, '-GhostRoot', $ghost, '-BalloonRoot', $ghost)
+        $lines = @($r.Out) + @($r.Err)
+        $bad = @($lines | Where-Object { $_ -match '[^ -~]' })
+        Assert-SelfTest ($r.Code -eq 3 -and $r.LastLine -match '-BinDir') "missing -BinDir: exit code $($r.Code) (want 3): $(ConvertTo-SelfTestAscii $r.LastLine)"
+        Assert-SelfTest ($bad.Count -eq 0) "non-ASCII console lines: $(ConvertTo-SelfTestAscii ($bad -join ' | '))"
+    } }
+
+    [pscustomobject]@{ Name = 'cursor-park-wiring'; Body = {
+        # 測る走りは毎回、areka を起こす前に 1 度だけカーソルを定位置へ置き、その値を run-meta.txt の [実行] に書く
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'invoke-perf-run.ps1'), [ref]$null, [ref]$null)
+        $calls = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Move-CursorToPark' }, $true))
+        $starts = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Start-Process' }, $true))
+        Assert-SelfTest ($calls.Count -eq 1) "Move-CursorToPark called $($calls.Count) times in the runner (want 1)"
+        Assert-SelfTest ($starts.Count -ge 1 -and $calls[0].Extent.StartOffset -lt ($starts | ForEach-Object { $_.Extent.StartOffset } | Measure-Object -Minimum).Minimum) 'Move-CursorToPark is not before Start-Process'
+        $keyed = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.HashtableAst] -and @($n.KeyValuePairs | Where-Object { $_.Item1.Extent.Text -eq "'cursor_park'" }).Count -eq 1 }, $true))
+        Assert-SelfTest ($keyed.Count -eq 1 -and @($keyed[0].KeyValuePairs | Where-Object { $_.Item1.Extent.Text -eq "'quiet_mode'" }).Count -eq 1) 'cursor_park is not in the run section of run-meta.txt'
     } }
 )
 

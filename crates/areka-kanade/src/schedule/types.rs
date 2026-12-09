@@ -7,7 +7,7 @@ use super::host_complete::CompleteState;
 use super::wait_queue::WaitQueue;
 use super::{
     anchor, balloon_events, change, events, mouse_events, resources, sstp, talk_active_of,
-    talk_gap, translate,
+    talk_gap, talk_record, translate,
 };
 use crate::msg::{ChoiceInput, CloseReason, MouseInput, ShioriCall, ShioriFault, ShioriOutcome};
 use crate::status::{ExecutionSnapshot, ExecutionStateUpdate, ExternalStates};
@@ -124,6 +124,8 @@ pub(crate) enum Input {
         /// 値の列（欠番は空文字列・詰めない）。
         references: Vec<String>,
     },
+    /// 台本が名前を書いたイベント。判断は [`super::script_raise::on_script_raise`] が持つ。
+    ScriptRaise(crate::msg::ScriptRaise),
 }
 
 /// 運行フェーズ。各待ち点は「直前に発行した
@@ -146,7 +148,10 @@ pub(crate) enum Phase {
         talk: Option<ActiveTalk>,
     },
     /// `OnClose` の応答待ち（終了の理由は `OnClose` を組んだ時点で使い切る）。
-    ClosePending,
+    /// `then` が `Some` のときは `OnCloseAll` の応答待ちで、204 で続けて `OnClose` を送る。
+    ClosePending {
+        then: Option<CloseReason>,
+    },
     CloseTalkWait {
         talk_id: TalkId,
         deadline: Option<TimePoint>,
@@ -251,6 +256,8 @@ pub(crate) struct State {
     pub pending_change: Option<crate::change::ChangeRequest>,
     /// 台詞の切れ目の見張り（高々 1 つ・[`talk_gap`]）。
     pub talk_gap: Option<talk_gap::GapWatch>,
+    /// 台本の控え（[`talk_record`]）。
+    pub talk_record: talk_record::TalkRecord,
     /// 外から届いた実行状態の写し（中断の旗・通信中・見えているバルーンの組）。ゴーストごとに新品。
     pub external: ExternalStates,
     /// 翻訳の待ちの帳簿（高々 1 つ・[`translate::TranslateWait`]）。
@@ -289,6 +296,7 @@ impl State {
             change: None,
             pending_change: None,
             talk_gap: None,
+            talk_record: talk_record::TalkRecord::default(),
             external: ExternalStates::default(),
             translate: None,
             reply_source: None,
@@ -414,6 +422,10 @@ pub(crate) enum Action {
     ArmChoiceWake(TimePoint),
     /// 運行の通知を UI へ送る（シェルは停止通知と同じ送出端へそのまま流す）。
     Notice(crate::change::KanadeNotice),
+    /// 起動の記録を書かせる（殻が [`KanadeConfig::boot_record`](crate::msg::KanadeConfig) の書き手を呼ぶ）。
+    RecordBoot,
     /// 翻訳の依頼（殻が `OnTranslate` を往復させ、結果を [`Input::TranslateDone`] で再投入する）。
     Translate(translate::TranslateRequest),
+    /// 受理した選択肢・アンカーの答え（殻がゴースト名を添えて外の口へ渡す）。
+    Answered(crate::answer::AcceptedAnswer),
 }

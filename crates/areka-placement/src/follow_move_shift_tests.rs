@@ -323,6 +323,37 @@ fn a_balloon_without_its_window_is_not_recorded_until_the_window_exists() {
     let _residue = drain_window_pos_commands();
 }
 
+/// 材料が無くて当てなかったら、当て直しのために次のフレームを起こす。
+#[test]
+fn a_skipped_shift_wakes_the_next_frame() {
+    use wintf::ecs::world::tick_waker::testing;
+    let _guard = testing::lock();
+    let mut world = World::new();
+    let no_area = world
+        .spawn((fake_handle(0x1000), window_pos_sized(100, 100, W, H)))
+        .id();
+    testing::clear();
+    assert!(!apply_char_shift(
+        &mut world,
+        no_area,
+        (10, 20),
+        ScaleRatio::ONE
+    ));
+    assert!(testing::woken(), "キャラ窓で起こしていない");
+
+    let orphan = world
+        .spawn((fake_handle(0x2000), window_pos_sized(0, 0, 150, 100)))
+        .id();
+    testing::clear();
+    assert!(!apply_balloon_shift(
+        &mut world,
+        orphan,
+        (10, 20),
+        ScaleRatio::ONE
+    ));
+    assert!(testing::woken(), "バルーン窓で起こしていない");
+}
+
 /// `move_shift_skipped` の `warn!` が理由 `reason` で 1 行出ている。
 fn assert_skipped(events: &[log_capture_kit::CapturedEvent], reason: &str) {
     let skipped: Vec<_> = events
@@ -608,7 +639,7 @@ fn drag_end_clears_the_awaiting_reapply_mark() {
 /// `warn!` する。持ち主のキャラ窓の位置が印のバルーンも同じ（記録を書かない）。
 #[test]
 fn a_sentinel_position_is_not_shifted() {
-    use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
+    use crate::bindings::CW_USEDEFAULT;
 
     let (mut world, window) = char_world(Anchor::Free, CW_USEDEFAULT, CW_USEDEFAULT);
     let _residue = drain_window_pos_commands();

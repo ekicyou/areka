@@ -5,10 +5,13 @@
 
 use bevy_ecs::prelude::*;
 use std::sync::OnceLock;
-use windows::Win32::Graphics::Imaging::D2D::*;
-use windows::Win32::Graphics::Imaging::*;
-use windows::Win32::System::Com::*;
-use windows::core::Result;
+use windows_core::{Error, Interface, Result};
+
+use crate::bindings::{
+    CLSCTX_INPROC_SERVER, CLSID_WICImagingFactory2, CoCreateInstance, CoIncrementMTAUsage,
+    E_POINTER, IWICImagingFactory2,
+};
+use crate::com::shared::WICImagingFactory2;
 
 /// プロセス寿命の暗黙 MTA を一度だけ確立するためのガード（cookie は保持しない＝leak）。
 static MTA_KEEPER: OnceLock<()> = OnceLock::new();
@@ -27,16 +30,34 @@ fn ensure_process_mta() -> Result<()> {
     if MTA_KEEPER.get().is_some() {
         return Ok(());
     }
+    let mut cookie = core::ptr::null_mut();
     // SAFETY: Win32 境界。`CoIncrementMTAUsage` は暗黙 MTA をプロセス寿命で常駐させる
     // 純粋な COM ランタイム操作で、事前の apartment 初期化を要さない（任意スレッドから
     // 呼び出し可）。返る `CO_MTA_USAGE_COOKIE`（`!Send`）は **意図的に leak** する:
     // 目的はプロセス寿命 MTA の維持であり、`CoDecrementMTAUsage`（cookie を消費）は
-    // 決して呼ばない。windows-rs 0.62.2 の `CO_MTA_USAGE_COOKIE` に Drop は無く、
-    // cookie を drop しても MTA は解体されない。
-    let _cookie = unsafe { CoIncrementMTAUsage()? };
+    // 決して呼ばない。`CO_MTA_USAGE_COOKIE` は生のポインタで Drop は無く、
+    // cookie を捨てても MTA は解体されない。出の場所 `cookie` は呼び出しの間生きている。
+    unsafe { CoIncrementMTAUsage(&mut cookie) }.ok()?;
     // 並行初回で複数スレッドが increment しても、decrement しないため過剰増分は無害。
     let _ = MTA_KEEPER.set(());
     Ok(())
+}
+
+fn create_instance() -> Result<IWICImagingFactory2> {
+    let mut factory: Option<IWICImagingFactory2> = None;
+    // SAFETY: 出の場所は `Option<IWICImagingFactory2>`（null の COM のポインタと同じ表現）で、渡す IID はその型の IID。
+    // 成功なら COM が参照 1 つを書き、`Option` が解放を引き受ける。
+    unsafe {
+        CoCreateInstance(
+            &CLSID_WICImagingFactory2,
+            core::ptr::null_mut(),
+            CLSCTX_INPROC_SERVER as u32,
+            &IWICImagingFactory2::IID,
+            (&mut factory as *mut Option<IWICImagingFactory2>).cast(),
+        )
+        .ok()?;
+    }
+    factory.ok_or_else(|| Error::from_hresult(E_POINTER))
 }
 
 /// WIC関連リソース
@@ -45,23 +66,19 @@ fn ensure_process_mta() -> Result<()> {
 /// Device Lostの影響を受けない独立リソース。
 #[derive(Resource, Clone)]
 pub struct WicCore {
-    factory: IWICImagingFactory2,
+    factory: WICImagingFactory2,
 }
 
-// SAFETY 条件: windows-rs 0.62.2 は WIC インターフェイス（`IWICImagingFactory2` 等）に
-// Send/Sync を自動生成しない（Imaging モジュールに `unsafe impl Send` が存在しない）ため、
-// この手動 impl は必須である。健全性は WIC の free-threaded（thread-free marshaling）特性に
-// 依拠する: ファクトリは `CLSCTX_INPROC_SERVER` で生成され、跨スレッドで直接アクセス可能。
-// 呼び元スレッドの apartment 状態に依存しない: `WicCore::new` は `CoCreateInstance` の前に
-// `ensure_process_mta`（`CoIncrementMTAUsage`）を呼び、**自ら**プロセス寿命の暗黙 MTA を
-// 強制する（cookie を leak＝decrement しない）。これにより factory は「呼び元が
-// `CoInitializeEx(COINIT_MULTITHREADED)` 済みである前提」に依存せず、**常に生存する COM
-// ランタイム上に在る**。借り物 MTA（並走テストの副作用で立つ一時的 MTA）の解体で COM が
-// factory ごと解放され、drop 時の `IUnknown::Release` が use-after-free（0xC0000005）を
-// 起こす経路を構造的に根絶する。実利用上、`WicCore` は clone されて `WintfTaskPool`
-// のバックグラウンドワーカーへ move され（Send）、`factory()` の読み取り参照でデコードに
-// 用いられる（Sync）。
+// SAFETY: WicCore は `WICImagingFactory2` を持つ。
+// 作る: UI スレッド（`EcsWorld::new` が資源として入れる）。使う: 例外として作るスレッドと使うスレッドが違う。UI スレッドの hook
+// `on_bitmap_source_add` が複製し、`WintfTaskPool` の作業スレッドへ移して `factory()` で解読に使う（wintf の中で
+// `WintfTaskPool::spawn` の閉包が捕まえる COM はこの型だけ）。捨てる: 資源は UI スレッド（UI スレッドが持つ World と一緒に落ちる）、
+// 複製は作業スレッド（仕事の終わりに落ちる）。
+// 健全な理由: WIC のオブジェクトは free-threaded で、`WicCore::new` は `CoCreateInstance` の前に `ensure_process_mta`
+// （`CoIncrementMTAUsage`）でプロセス寿命の暗黙の MTA を自ら確立するので、工場は呼び手のアパートメントに依らず生きた COM の上に在り、
+// どのスレッドから同時に呼んでも、どのスレッドで解放してもよい。
 unsafe impl Send for WicCore {}
+// SAFETY: 共有の参照 `&WicCore` は UI スレッドの係と、複製を持つ作業スレッドの解読が同時に使いうるが、WIC のオブジェクトは free-threaded なので同時の呼び出しも安全。
 unsafe impl Sync for WicCore {}
 
 impl WicCore {
@@ -69,13 +86,13 @@ impl WicCore {
     pub fn new() -> Result<Self> {
         // factory 生成に先立ち、プロセス寿命の暗黙 MTA を自己確立する（借り物 MTA 解体に伴う use-after-free の根絶）。
         ensure_process_mta()?;
-        let factory: IWICImagingFactory2 =
-            unsafe { CoCreateInstance(&CLSID_WICImagingFactory2, None, CLSCTX_INPROC_SERVER)? };
-        Ok(Self { factory })
+        create_instance().map(|factory| Self {
+            factory: WICImagingFactory2::new(factory),
+        })
     }
 
     /// WICファクトリへの参照を取得
-    pub fn factory(&self) -> &IWICImagingFactory2 {
+    pub fn factory(&self) -> &WICImagingFactory2 {
         &self.factory
     }
 }

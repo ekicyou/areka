@@ -14,6 +14,7 @@
 //! 隣接の是正そのもの（359→0）は `frame_chain_realign_tests.rs` が持つ。本ファイルは
 //! **武装の特異性**だけを主題にする——あちらの檻は 2 連言のどちらを外しても緑のままだからである。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use bevy_ecs::entity::Entity;
 use wintf::ecs::SizeI;
 
@@ -61,20 +62,20 @@ fn boot_and_finalize(harness: &mut FrameHarness, source: &mut FakeReports) {
     assert!(
         harness
             .world
-            .get_resource::<ChainRealignPending>()
+            .first_seat_state::<ChainRealignPending>()
             .is_none(),
         "起動時の確定がまだ無いフレームで武装した（解き直す連鎖が存在しない）"
     );
 
     harness.run_chain_finalize(&high_sizes());
     assert!(
-        harness.world.get_resource::<ChainFinalized>().is_some(),
+        harness.world.first_seat_state::<ChainFinalized>().is_some(),
         "前提が崩れている: 起動時の連鎖確定が駆動していない"
     );
     assert!(
         harness
             .world
-            .get_resource::<ChainRealignPending>()
+            .first_seat_state::<ChainRealignPending>()
             .is_none(),
         "前提が崩れている: 武装の前提地点で既に武装している"
     );
@@ -135,7 +136,7 @@ fn a_reprojection_without_a_size_change_never_arms_but_one_with_it_does() {
         assert!(
             harness
                 .world
-                .get_resource::<ChainRealignPending>()
+                .first_seat_state::<ChainRealignPending>()
                 .is_none(),
             "寸が変わらない再射影で武装した（作業領域が動いただけでは隣接は崩れない）"
         );
@@ -154,7 +155,10 @@ fn a_reprojection_without_a_size_change_never_arms_but_one_with_it_does() {
         "前提が崩れている: 陽性の対で寸が landing していない"
     );
     assert!(
-        fresh.world.get_resource::<ChainRealignPending>().is_some(),
+        fresh
+            .world
+            .first_seat_state::<ChainRealignPending>()
+            .is_some(),
         "寸が変わる再射影で武装していない（陽性の対が成立しなければ上の 0 件は空虚である）"
     );
 }
@@ -194,7 +198,7 @@ fn a_balloon_only_size_change_never_arms_the_realign() {
         assert!(
             harness
                 .world
-                .get_resource::<ChainRealignPending>()
+                .first_seat_state::<ChainRealignPending>()
                 .is_none(),
             "バルーン窓の寸変化で武装した（バルーンは連鎖の構成要素ではない）"
         );
@@ -209,7 +213,10 @@ fn a_balloon_only_size_change_never_arms_the_realign() {
     fresh.advance_frame();
     fresh.run_placement_phases(&mut fresh_source);
     assert!(
-        fresh.world.get_resource::<ChainRealignPending>().is_some(),
+        fresh
+            .world
+            .first_seat_state::<ChainRealignPending>()
+            .is_some(),
         "陽性の対が成立していない（武装が死んでいれば上の 0 件は空虚である）"
     );
 }
@@ -255,7 +262,7 @@ fn a_degenerate_report_that_writes_nothing_never_arms_the_realign() {
         assert!(
             harness
                 .world
-                .get_resource::<ChainRealignPending>()
+                .first_seat_state::<ChainRealignPending>()
                 .is_none(),
             "書込が起きていないフレームで武装した（位置が動いていないのに解き直す理由は無い）"
         );
@@ -275,7 +282,10 @@ fn a_degenerate_report_that_writes_nothing_never_arms_the_realign() {
         "前提が崩れている: 陽性の対で窓書込が起きていない"
     );
     assert!(
-        fresh.world.get_resource::<ChainRealignPending>().is_some(),
+        fresh
+            .world
+            .first_seat_state::<ChainRealignPending>()
+            .is_some(),
         "陽性の対が成立していない（武装が死んでいれば上の 0 件は空虚である）"
     );
 }
@@ -300,7 +310,7 @@ fn arming_keeps_the_rects_from_before_the_first_change() {
     drive_reprojection(&mut harness, &mut source, [LOW_SIZE_0, LOW_SIZE_1]);
     let pending = harness
         .world
-        .get_resource::<ChainRealignPending>()
+        .first_seat_state::<ChainRealignPending>()
         .expect("寸が変わる再射影で武装していない")
         .clone();
     assert_eq!(
@@ -347,7 +357,7 @@ fn arming_keeps_the_rects_from_before_the_first_change() {
         "前提が崩れている: 2 度目の変化が landing していない"
     );
     assert_eq!(
-        harness.world.get_resource::<ChainRealignPending>(),
+        harness.world.first_seat_state::<ChainRealignPending>(),
         Some(&pending),
         "2 度目の武装で控えか武装のフレームが置き換わった"
     );

@@ -11,7 +11,7 @@ use dola::time::testing::ms;
 /// trait 実装＝結線契約（追加の口を設けず単一の出力契約 `CueSink` 経由でのみ届く）。
 #[test]
 fn emit_forwards_cue_to_inbox() {
-    let (tx, rx) = std::sync::mpsc::channel::<SerikoMsg>();
+    let (tx, rx) = areka_actor::retained_channel::<SerikoMsg>();
     let mut sink = SerikoSink::new(tx);
 
     let emote = emote_cue(ms(1500), "0", "smile");

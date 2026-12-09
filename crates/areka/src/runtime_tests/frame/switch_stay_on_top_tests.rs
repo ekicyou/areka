@@ -41,7 +41,11 @@ fn rig_on_top(kind: SkinKind, finish: SwapFinish) -> (Rig, Vec<Entity>) {
     rig.wiring.attach_window_state_rx(rx);
     tx.send(WindowStateDirective::StayOnTop { on: true })
         .expect("受信端は結線状態が持つ");
-    run_window_state_phase(window_state_mut(&mut rig.wiring), &mut rig.world);
+    run_window_state_phase(
+        window_state_mut(&mut rig.wiring),
+        GhostSeatId::FIRST,
+        &mut rig.world,
+    );
     let (members, _) = parse_zorder_tokens(&["0", "1"]).expect("0,1 は読める");
     zorder_ledger_mut(&mut rig.wiring)
         .try_add_tag_group(members)

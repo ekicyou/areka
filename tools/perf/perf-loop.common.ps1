@@ -21,6 +21,9 @@ perf-tool-base.ps1（表示・時刻・子の起こし方・目標定義の読�
                        Get-MeasureToml / Get-MeasureTomlInt / Get-MeasureTomlArray
                        Get-Measure* は $script:GoalConfig.Toml を引く節・鍵の読み口で、
                        呼び手は計測の本体（perf-loop.measure.ps1）＝置き場だけがここ
+  任意の鍵とその集計 … Get-MeasureVerdictRunDirs / Get-MeasureCompanionArgs / Get-MeasureFinalCriteria /
+                       Get-MeasureCriteriaVerdict（純関数）/ Invoke-MeasureBreakdown(Compare) / Invoke-MeasureVsBaseline
+                       これも呼び手は計測の本体（行数上限のため置き場だけがここ）
   出力先の配置       … Get-LoopDir / Resolve-RunDir / Resolve-LoopPath / New-LoopDir / Test-ResumeArtifact
   preflight の判定   … Get-PreflightCode / Test-GoalTextCharCount（純関数）/ Get-PythonVersionText
                        %LOCALAPPDATA%\areka-diag\perf-loop\<goal>\… の唯一の所在
@@ -37,11 +40,12 @@ perf-tool-base.ps1（表示・時刻・子の起こし方・目標定義の読�
   $script:CurrentDir   … そのサブコマンドの出力先（無ければ '-'）
   $script:OutRootPath  … 出力先の根（既定は %LOCALAPPDATA%\areka-diag\perf-loop）
   $script:GoalName     … 目標の名前（出力先の第 2 階層）
-  次の 4 つは perf-loop.measure.ps1 と perf-loop.build.ps1 が読む（このファイルは読まない）:
+  次の 5 つは perf-loop.measure.ps1 と perf-loop.build.ps1 が読む（このファイルは読まない）:
   $script:DryRunMode   … -DryRun の真偽（走らせずに配管だけを確かめる）
   $script:ResumeMode   … -Resume の真偽（終わりきった走行と実行体を使い回す）
   $script:BinDirArg    … -BinDir の値（無ければ空。実行体の所在の上書き）
   $script:IterArg      … -Iter の値（整数。周の出力先 iter-<n> の番号）
+  $script:RecheckMode  … -Recheck の真偽（measure-ab／compare が iter-<n>\ab-recheck を使う。既定の偽は measure 側が置く）
 ================================================================================
 #>
 
@@ -73,6 +77,7 @@ $EXIT_NOT_QUIET      = 2
 $EXIT_BAD_ARGS       = 3
 $EXIT_MEASURE_FAILED = 4
 $EXIT_UNAVAILABLE    = 5
+$EXIT_COMPANION      = 6
 
 #: 計測するビルドの種類（-Build の語彙）
 $BUILD_KINDS = @('dev', 'release')
@@ -218,6 +223,122 @@ function Get-MeasureTomlArray {
     return $items
 }
 
+# =============================================================================
+# 目標定義の任意の鍵（どれも無ければ今の振る舞い）と、その鍵が呼ぶ集計
+# =============================================================================
+
+#: measure-ab -Recheck の出力先（iter-<n>\ab-recheck\{A1,B1,A2,B2}）
+$PERF_LOOP_RECHECK_LEAF = 'ab-recheck'
+
+#: [target] final_criteria の語 -> judge-perf.py の総合判定（[7]）の行の頭の印（字句を ASCII に保つため `u{} で書く）
+$PERF_LOOP_CRITERIA_TAGS = @{ '1' = "`u{2474}"; '2' = "`u{2475}"; '3' = "`u{2476}"; '4a' = "`u{2477}a"; '4b' = "`u{2477}b" }
+
+#: 総合判定の行の語（合格・不合格）。ほか（判定不能・適用外）は判定が付かない
+$PERF_LOOP_CRITERIA_WORDS = @{ "`u{5408}`u{683C}" = 'PASS'; "`u{4E0D}`u{5408}`u{683C}" = 'FAIL' }
+
+# BASELINE と FINAL の走行の出力先。[levels] verdict_runs が無いか 1 なら渡された出力先そのもの、n なら <出力先>-1 … -n
+function Get-MeasureVerdictRunDirs {
+    param([Parameter(Mandatory = $true)][string]$Dir)
+    $runs = Get-MeasureTomlInt -Section 'levels' -Key 'verdict_runs' -Default 1
+    if ($runs -lt 1) { Stop-Run -Code $EXIT_BAD_ARGS -Message "goal [levels] verdict_runs must be 1 or more (got: $runs)" }
+    if ($runs -eq 1) { return @($Dir) }
+    return @(1..$runs | ForEach-Object { "$Dir-$_" })
+}
+
+# [companions] を invoke-perf-run.ps1 の引数へ（無ければ空＝相手を採らない）
+function Get-MeasureCompanionArgs {
+    if (-not $script:GoalConfig) { return @() }
+    $names = @(Get-MeasureTomlArray -Section 'companions' -Key 'names' -Default @())
+    if ($names.Count -eq 0) { return @() }
+    $arguments = @('-Companions', ($names -join ','))
+    $ghost = Get-MeasureToml -Section 'companions' -Key 'ghost'
+    if ($ghost) { $arguments += @('-CompanionGhost', $ghost) }
+    return $arguments
+}
+
+# [target] final_criteria（無ければ空＝judge-perf.py の総合の語で決める）
+function Get-MeasureFinalCriteria {
+    if (-not $script:GoalConfig) { return @() }
+    $criteria = @(Get-MeasureTomlArray -Section 'target' -Key 'final_criteria' -Default @())
+    foreach ($c in $criteria) {
+        if (-not $PERF_LOOP_CRITERIA_TAGS.ContainsKey($c)) {
+            Stop-Run -Code $EXIT_BAD_ARGS -Message "goal [target] final_criteria has an unknown criterion: '$c' (allowed: 1, 2, 3, 4a, 4b)"
+        }
+    }
+    return $criteria
+}
+
+# judge-perf.py --mode verdict の総合判定（[7]）の行から、選んだ判定式の語を決める（純関数）。
+# 全部合格なら PASS、1 つでも不合格なら FAIL、ほか（判定不能・適用外・行が無い）は $null（判定が付かない）
+function Get-MeasureCriteriaVerdict {
+    param([string[]]$Lines = @(), [Parameter(Mandatory = $true)][string[]]$Criteria)
+    $words = @{}
+    $inSummary = $false
+    foreach ($line in $Lines) {
+        if ($line -match '^\[\d+\]') { $inSummary = ($line -match '^\[7\]'); continue }
+        if ($inSummary -and $line -match '^\s+(\S+) .*: (\S+)\s*$') { $words[$Matches[1]] = $Matches[2] }
+    }
+    $got = @($Criteria | ForEach-Object { $PERF_LOOP_CRITERIA_WORDS[[string]$words[$PERF_LOOP_CRITERIA_TAGS[$_]]] })
+    if ($got -contains 'FAIL') { return 'FAIL' }
+    if (@($got | Where-Object { $_ -ne 'PASS' }).Count -gt 0) { return $null }
+    return 'PASS'
+}
+
+# idle-breakdown.py を 1 度呼ぶ。失敗は警告の 1 行で続ける（順位表と採否は止めない）。戻り: 成功したか
+function Invoke-MeasureBreakdown {
+    param([Parameter(Mandatory = $true)][string[]]$Arguments)
+    $result = Invoke-PythonChild -Python (Get-MeasurePython) -Arguments (@((Join-Path $PSScriptRoot 'idle-breakdown.py')) + $Arguments) -Quiet
+    if ($result.Code -eq 0) {
+        Write-Info "[perf-loop] $($result.LastLine)"
+        return $true
+    }
+    Write-Problem "[perf-loop] warning: idle-breakdown.py $($Arguments[0]) failed (exit code $($result.Code)), continuing: $($result.LastLine)"
+    return $false
+}
+
+# 交互の 4 本の内訳（run）と区分ごとの差（compare -> <IterDir>\breakdown-compare.txt）。失敗は警告の 1 行だけで続ける
+function Invoke-MeasureBreakdownCompare {
+    param([Parameter(Mandatory = $true)][string]$IterDir)
+    $dirs = @('A1', 'A2', 'B1', 'B2' | ForEach-Object { Join-Path $IterDir $_ })
+    foreach ($d in $dirs) { if (-not (Invoke-MeasureBreakdown -Arguments @('run', $d))) { return } }
+    $null = Invoke-MeasureBreakdown -Arguments @('compare', '--a', $dirs[0], $dirs[1], '--b', $dirs[2], $dirs[3], '--out', $IterDir)
+}
+
+# 最も新しい baseline-<date> のうち、<build>-1 … -<Count> が全部判定まで済んだもの（無ければ $null）
+function Find-MeasureBaselineDirs {
+    param([Parameter(Mandatory = $true)][string]$Build, [Parameter(Mandatory = $true)][int]$Count)
+    $goalDir = Get-LoopDir -Kind 'goal'
+    if (-not (Test-Path -LiteralPath $goalDir -PathType Container)) { return $null }
+    $candidates = @(Get-ChildItem -LiteralPath $goalDir -Directory | Where-Object { $_.Name -match '^baseline-\d{8}$' } | Sort-Object Name -Descending)
+    foreach ($candidate in $candidates) {
+        $dirs = @(1..$Count | ForEach-Object { Join-Path $candidate.FullName "$Build-$_" })
+        $missing = @($dirs | Where-Object { -not (Test-Path -LiteralPath (Join-Path $_ $MEASURE_FILE_VERDICT) -PathType Leaf) })
+        if ($missing.Count -eq 0) { return $dirs }
+    }
+    return $null
+}
+
+# FINAL の ⑴〜⑶ を BASELINE の走行と比べる。A＝BASELINE・B＝FINAL で perf-compare.py の副指標の規則を使う
+# （床を持つ副指標の幅は |A1-A2|＝BASELINE の 2 本のぶれ）。主指標の採否の語は使わない。戻り: 悪化した副指標の名前
+function Invoke-MeasureVsBaseline {
+    param([Parameter(Mandatory = $true)][string[]]$FinalDirs, [Parameter(Mandatory = $true)][string]$Build, [Parameter(Mandatory = $true)][string]$OutDir)
+    $baseDirs = Find-MeasureBaselineDirs -Build $Build -Count $FinalDirs.Count
+    if (-not $baseDirs) {
+        Stop-Run -Code $EXIT_BAD_ARGS -Message ("no BASELINE runs judged as $Build-1 .. $Build-$($FinalDirs.Count) in " +
+            "$(Get-LoopDir -Kind 'goal')\baseline-<date> to compare (1)-(3) with (run measure-baseline first)")
+    }
+    $arguments = @((Join-Path $PSScriptRoot 'perf-compare.py'), '--a') + $baseDirs + @('--b') + $FinalDirs +
+        @('--build', $Build, '--repo-root', $repoRoot, '--out-dir', $OutDir) + (Get-MeasureGoalArgsPython)
+    $result = Invoke-PythonChild -Python (Get-MeasurePython) -Arguments $arguments -Quiet
+    if ($result.Code -ne 0) {
+        Stop-Run -Code (Convert-MeasureChildExit -Code $result.Code) -Dir $OutDir `
+            -Message "could not compare (1)-(3) with BASELINE (perf-compare.py exit code $($result.Code)): $($result.LastLine)"
+    }
+    $json = Get-Content -LiteralPath (Join-Path $OutDir 'compare.json') -Raw -Encoding utf8 | ConvertFrom-Json
+    Write-Info "[perf-loop] (1)-(3) vs BASELINE $($baseDirs -join ' '): $OutDir\$MEASURE_FILE_COMPARE"
+    return @($json.worse_secondaries)
+}
+
 # judge-perf.py の SCRIPT_VERSION の先頭語（例 "0.4.0"）を、スクリプトを起動せずに読む。
 # 判定スクリプトは複数行の括弧つき文字列で版を持つ（judge-perf.py の SCRIPT_VERSION の定義）ため、
 # 最初の引用符の中の最初の空白までを版と見る。読めなければ $null（呼び手が計測失敗にする）。
@@ -234,10 +355,12 @@ function Get-JudgeScriptVersion {
 # ⒟ 出力先の配置（design C5 の配置の唯一の所在）
 # =============================================================================
 
-# 出力先の根。-OutRoot が最優先、無ければ %LOCALAPPDATA%\areka-diag\perf-loop。
+# 出力先の根。-OutRoot が最優先、次に目標定義の [goal] out_root（リポジトリの根からの相対）、
+# 無ければ %LOCALAPPDATA%\areka-diag\perf-loop。
 function Resolve-OutRoot {
-    param([string]$OutRoot)
+    param([string]$OutRoot, [string]$GoalOutRoot)
     if ($OutRoot) { return [System.IO.Path]::GetFullPath($OutRoot).TrimEnd('\') }
+    if ($GoalOutRoot) { return [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($repoRoot, $GoalOutRoot)).TrimEnd('\') }
     $base = $env:LOCALAPPDATA
     if (-not $base) { $base = $env:TEMP }
     if (-not $base) { return $null }

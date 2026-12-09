@@ -1,0 +1,11 @@
+a=<A1>,<A2> b=<B1>,<B2>
+cat=tick_fixed a_mean_pct=2.90 b_mean_pct=1.10 diff_pct=-1.80
+cat=task_pool a_mean_pct=1.10 b_mean_pct=0.90 diff_pct=-0.20
+cat=apply a_mean_pct=0.50 b_mean_pct=0.60 diff_pct=0.10
+cat=compose a_mean_pct=- b_mean_pct=0.80 diff_pct=-
+cat=present a_mean_pct=0.20 b_mean_pct=0.20 diff_pct=0.00
+cat=ui_outside_tick a_mean_pct=5.00 b_mean_pct=4.50 diff_pct=-0.50
+cat=clickthrough a_mean_pct=1.20 b_mean_pct=1.30 diff_pct=0.10
+cat=seriko a_mean_pct=1.00 b_mean_pct=0.60 diff_pct=-0.40
+cat=logging a_mean_pct=3.50 b_mean_pct=3.60 diff_pct=0.10
+cat=other a_mean_pct=6.50 b_mean_pct=7.50 diff_pct=1.00

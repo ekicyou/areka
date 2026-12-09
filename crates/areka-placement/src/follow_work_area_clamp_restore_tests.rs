@@ -403,3 +403,48 @@ fn separated_rects_joined_by_left_mark_shift_together() {
         vec![point(2240, 864), point(1540, 864)]
     );
 }
+
+/// 番号の飛んだ窓の並び {0,1,3}（2 に窓が無い）では、3 の直前の窓は 1。印が無くても記憶の矩形が
+/// 隣り合っていれば 1 と 3 の線で 3 窓を 1 つの束にして同じ量だけ寄せる。
+#[test]
+fn skipped_number_links_the_window_directly_before() {
+    let windows = [
+        win(0, point(5000, 864), point(2240, 864), None),
+        win(
+            1,
+            point(4360, 864),
+            point(2240, 864),
+            Some(AdjacencyMark::Separate),
+        ),
+        win(
+            3,
+            point(3720, 864),
+            point(2240, 864),
+            Some(AdjacencyMark::Separate),
+        ),
+    ];
+    let rule = chain(&[(0, Bottom), (1, Bottom), (3, Bottom)]);
+    let shifts = keep_restored_groups(&windows, &rule, &desk());
+    // 和の矩形 3720..5640 を右端 2880 へ収める差（−2760）を 3 枚に足す。
+    assert_eq!(
+        placed(&windows, &shifts),
+        vec![point(2240, 864), point(1600, 864), point(960, 864)]
+    );
+}
+
+/// 直前に窓のあるスコープが記憶に無いなら、矩形の線は飛ばした先の窓とつながない
+/// （{0,1,3} で 1 が記憶に無いと、3 の記憶の矩形が 0 と隣り合っていても組にしない）。
+#[test]
+fn rect_line_skips_nothing_past_an_unrestored_window() {
+    let windows = [
+        win(0, point(5000, 864), point(2240, 864), None),
+        win(
+            3,
+            point(4360, 864),
+            point(2240, 864),
+            Some(AdjacencyMark::Separate),
+        ),
+    ];
+    let rule = chain(&[(0, Bottom), (1, Bottom), (3, Bottom)]);
+    assert_eq!(keep_restored_groups(&windows, &rule, &desk()), vec![]);
+}

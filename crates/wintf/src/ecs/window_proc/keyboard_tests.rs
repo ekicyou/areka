@@ -8,21 +8,19 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
 
+use crate::bindings::VK_ESCAPE;
+use crate::bindings::{WM_ACTIVATE, WM_CANCELMODE, WM_CAPTURECHANGED, WM_KEYDOWN};
 use bevy_ecs::prelude::Entity;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
-use windows::Win32::UI::WindowsAndMessaging::{
-    WM_ACTIVATE, WM_CANCELMODE, WM_CAPTURECHANGED, WM_KEYDOWN,
-};
 
+use crate::ecs::WindowMessage;
 use crate::ecs::drag::seen_test_support::{take, watch};
 use crate::ecs::drag::{
     DragAccumulatorResource, DragEndEvent, DragState, DragTransition, cancel_dragging,
     dispatch_drag_events, snapshot_drag_state, start_dragging, start_preparing,
 };
 use crate::ecs::pointer::PhysicalPoint;
+use crate::ecs::window::WindowHandle;
 use crate::ecs::world::EcsWorld;
-use crate::executor::util::WindowMessage;
 
 /// 閾値到達の直後（`JustStarted`＝次の tick の配送前）に窓が非アクティブになっても、
 /// `Dragging` と同じく `Ended { cancelled: true }` を積んでからドラッグを中断する。
@@ -41,7 +39,11 @@ fn deactivation_right_after_the_threshold_cancels_the_drag() {
         (w.spawn_empty().id(), accumulator)
     };
 
-    start_preparing(entity, PhysicalPoint::new(10, 20), HWND::default());
+    start_preparing(
+        entity,
+        PhysicalPoint::new(10, 20),
+        WindowHandle::from_raw(std::ptr::null_mut()),
+    );
     start_dragging(PhysicalPoint::new(40, 50));
     assert!(matches!(
         snapshot_drag_state(),
@@ -56,10 +58,10 @@ fn deactivation_right_after_the_threshold_cancels_the_drag() {
     accumulator.flush();
 
     let message = WindowMessage {
-        hwnd: HWND(std::ptr::null_mut()),
-        msg: WM_ACTIVATE,
-        wparam: WPARAM(0), // WA_INACTIVE
-        lparam: LPARAM(0),
+        hwnd: std::ptr::null_mut(),
+        msg: WM_ACTIVATE as u32,
+        wparam: 0, // WA_INACTIVE
+        lparam: 0,
     };
     crate::ecs::dispatch_window_message(&world, entity, &message);
 
@@ -98,7 +100,11 @@ fn setup_preparing() -> (Rc<RefCell<EcsWorld>>, Entity) {
     // 累積器は EcsWorld::new が資源と wndproc 側の控えへ置いたものをそのまま使う（入れ直すと控えとずれる）。
     let entity = world.borrow_mut().world_mut().spawn_empty().id();
     watch(world.borrow_mut().world_mut(), entity);
-    start_preparing(entity, PhysicalPoint::new(10, 20), HWND::default());
+    start_preparing(
+        entity,
+        PhysicalPoint::new(10, 20),
+        WindowHandle::from_raw(std::ptr::null_mut()),
+    );
     assert!(matches!(snapshot_drag_state(), DragState::Preparing { .. }));
     (world, entity)
 }
@@ -106,10 +112,10 @@ fn setup_preparing() -> (Rc<RefCell<EcsWorld>>, Entity) {
 /// メッセージを wndproc の経路へ配る。
 fn send(world: &Rc<RefCell<EcsWorld>>, entity: Entity, msg: u32, wparam: usize) {
     let message = WindowMessage {
-        hwnd: HWND(std::ptr::null_mut()),
+        hwnd: std::ptr::null_mut(),
         msg,
-        wparam: WPARAM(wparam),
-        lparam: LPARAM(0),
+        wparam,
+        lparam: 0,
     };
     crate::ecs::dispatch_window_message(world, entity, &message);
 }
@@ -148,13 +154,17 @@ fn assert_cancel_before_threshold_dispatches_no_drag_end(msg: u32, wparam: usize
 
 #[test]
 fn esc_before_threshold_dispatches_no_drag_end() {
-    assert_cancel_before_threshold_dispatches_no_drag_end(WM_KEYDOWN, VK_ESCAPE.0 as usize, "ESC");
+    assert_cancel_before_threshold_dispatches_no_drag_end(
+        WM_KEYDOWN as u32,
+        VK_ESCAPE as usize,
+        "ESC",
+    );
 }
 
 #[test]
 fn cancelmode_before_threshold_dispatches_no_drag_end() {
     assert_cancel_before_threshold_dispatches_no_drag_end(
-        WM_CANCELMODE,
+        WM_CANCELMODE as u32,
         0,
         "メニューやダイアログの割り込み（WM_CANCELMODE）",
     );
@@ -164,7 +174,7 @@ fn cancelmode_before_threshold_dispatches_no_drag_end() {
 #[test]
 fn capturechanged_before_threshold_dispatches_no_drag_end() {
     assert_cancel_before_threshold_dispatches_no_drag_end(
-        WM_CAPTURECHANGED,
+        WM_CAPTURECHANGED as u32,
         0,
         "捕捉の喪失（WM_CAPTURECHANGED）",
     );
@@ -174,7 +184,7 @@ fn capturechanged_before_threshold_dispatches_no_drag_end() {
 #[test]
 fn deactivation_before_threshold_dispatches_no_drag_end() {
     let (world, entity) = setup_preparing();
-    send(&world, entity, WM_ACTIVATE, 0); // WA_INACTIVE
+    send(&world, entity, WM_ACTIVATE as u32, 0); // WA_INACTIVE
 
     let ends = dispatch_once(&world);
     assert_eq!(
@@ -189,14 +199,13 @@ fn deactivation_before_threshold_dispatches_no_drag_end() {
 // ============================================================================
 
 use super::{deliver_key_down, key_down_from};
+use crate::bindings::VK_F10;
+use crate::bindings::WM_SYSKEYDOWN;
 use crate::ecs::window::{KeyDown, OnKeyDown};
 use crate::ecs::window_proc::lifecycle::DESPAWNED_SKIP_TAG;
 use bevy_ecs::prelude::{Resource, World};
 use log_capture_kit::CapturedEvent;
 use tracing::Level;
-use windows::Win32::Foundation::LRESULT;
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_F10;
-use windows::Win32::UI::WindowsAndMessaging::WM_SYSKEYDOWN;
 
 /// 受け手が呼ばれるたびに渡された押下を積む（テスト専用）。資源が無い＝1 度も呼ばれていない。
 #[derive(Resource, Default)]
@@ -245,16 +254,16 @@ fn received_keys(world: &Rc<RefCell<EcsWorld>>) -> Option<Vec<KeyDown>> {
 
 fn key_message(msg: u32, vk: u16, lparam: isize) -> WindowMessage {
     WindowMessage {
-        hwnd: HWND(std::ptr::null_mut()),
+        hwnd: std::ptr::null_mut(),
         msg,
-        wparam: WPARAM(vk as usize),
-        lparam: LPARAM(lparam),
+        wparam: vk as usize,
+        lparam,
     }
 }
 
 fn f10() -> KeyDown {
     KeyDown {
-        vk: VK_F10.0,
+        vk: VK_F10 as u16,
         ctrl: true,
         shift: false,
         alt: true,
@@ -263,20 +272,20 @@ fn f10() -> KeyDown {
 }
 
 /// `WM_KEYDOWN` と `WM_SYSKEYDOWN` のどちらでも受け手が仮想キーつきで呼ばれ、
-/// 真を返せば押下は消費される（`Some(LRESULT(0))`＝DefWindowProc へ渡らない）。
+/// 真を返せば押下は消費される（`Some(0)`＝DefWindowProc へ渡らない）。
 #[test]
 fn both_key_messages_reach_the_receiver_and_true_consumes() {
-    for msg in [WM_KEYDOWN, WM_SYSKEYDOWN] {
+    for msg in [WM_KEYDOWN as u32, WM_SYSKEYDOWN as u32] {
         let (world, consuming, _, _) = key_world();
         let ret = crate::ecs::dispatch_window_message(
             &world,
             consuming,
-            &key_message(msg, VK_F10.0, 1 << 30),
+            &key_message(msg, VK_F10 as u16, 1 << 30),
         );
-        assert_eq!(ret, Some(LRESULT(0)), "msg={msg:#x} が消費されていない");
+        assert_eq!(ret, Some(0), "msg={msg:#x} が消費されていない");
         let keys = received_keys(&world).expect("受け手が呼ばれていない");
         assert_eq!(keys.len(), 1, "msg={msg:#x}: {keys:?}");
-        assert_eq!(keys[0].vk, VK_F10.0);
+        assert_eq!(keys[0].vk, VK_F10 as u16);
         assert!(
             keys[0].repeat,
             "lparam の 30 ビット目が repeat に写っていない"
@@ -287,9 +296,9 @@ fn both_key_messages_reach_the_receiver_and_true_consumes() {
 /// 偽を返す受け手・受け手の無い窓では押下は素通し（`None`＝DefWindowProc へ）。
 #[test]
 fn false_or_no_receiver_passes_through() {
-    for msg in [WM_KEYDOWN, WM_SYSKEYDOWN] {
+    for msg in [WM_KEYDOWN as u32, WM_SYSKEYDOWN as u32] {
         let (world, _, passing, plain) = key_world();
-        let m = key_message(msg, VK_F10.0, 0);
+        let m = key_message(msg, VK_F10 as u16, 0);
         assert_eq!(
             crate::ecs::dispatch_window_message(&world, passing, &m),
             None
@@ -312,9 +321,9 @@ fn false_or_no_receiver_passes_through() {
 #[test]
 fn deliver_passes_the_key_by_value() {
     let (world, consuming, _, _) = key_world();
-    let key = key_down_from(WPARAM(VK_F10.0 as usize), LPARAM(0), (true, false, true));
+    let key = key_down_from(VK_F10 as usize, 0, (true, false, true));
     assert_eq!(key, f10());
-    assert_eq!(deliver_key_down(&world, consuming, key), Some(LRESULT(0)));
+    assert_eq!(deliver_key_down(&world, consuming, key), Some(0));
     assert_eq!(received_keys(&world), Some(vec![f10()]));
 }
 
@@ -340,7 +349,10 @@ fn world_busy_logs_and_does_not_deliver() {
     let hits = events_named(&events, "key_down_dropped");
     assert_eq!(hits.len(), 1, "key_down_dropped が 1 行でない: {events:?}");
     assert_eq!(hits[0].level, Level::WARN);
-    assert_eq!(hits[0].field("vk"), Some(VK_F10.0.to_string().as_str()));
+    assert_eq!(
+        hits[0].field("vk"),
+        Some((VK_F10 as u16).to_string().as_str())
+    );
     assert_eq!(hits[0].field_str("reason"), Some("world_busy"));
 }
 
@@ -367,12 +379,16 @@ fn despawned_window_skips_with_debug() {
 #[test]
 fn esc_still_cancels_the_drag_before_delivery() {
     let (world, consuming, _, _) = key_world();
-    start_preparing(consuming, PhysicalPoint::new(10, 20), HWND::default());
+    start_preparing(
+        consuming,
+        PhysicalPoint::new(10, 20),
+        WindowHandle::from_raw(std::ptr::null_mut()),
+    );
 
     let ret = crate::ecs::dispatch_window_message(
         &world,
         consuming,
-        &key_message(WM_KEYDOWN, VK_ESCAPE.0, 0),
+        &key_message(WM_KEYDOWN as u32, VK_ESCAPE as u16, 0),
     );
 
     assert!(matches!(
@@ -382,9 +398,9 @@ fn esc_still_cancels_the_drag_before_delivery() {
             ..
         }
     ));
-    assert_eq!(ret, Some(LRESULT(0)));
+    assert_eq!(ret, Some(0));
     assert_eq!(
         received_keys(&world).map(|k| k.iter().map(|k| k.vk).collect::<Vec<_>>()),
-        Some(vec![VK_ESCAPE.0])
+        Some(vec![VK_ESCAPE as u16])
     );
 }

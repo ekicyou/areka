@@ -7,6 +7,7 @@
 //! ⑵ 控えなし（ふつうの起動・切替）: 装着の相はシェルの面を 1 つも出さない
 //! ⑶ 控えた着せ替えを着せ直し、名前の無いものは落とす
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -16,7 +17,7 @@ use areka_seriko::{
 
 use super::*;
 use areka_runtime::shell_carry::{ShellCarry, snapshot};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 
 /// 面の番号がシェルに無いと分かっている値。
 const GONE: u32 = 987_654;
@@ -41,12 +42,13 @@ fn shows_after_attach(carry: impl FnOnce(&BootAssets) -> Option<ShellCarry>) -> 
         SerikoLoopConfig::disabled(),
         out,
     );
-    world.insert_non_send(GhostSlot(Some(
+    seat_for_test(
+        &mut world,
         GhostSession::for_test(None, PathBuf::from("ghost/emo2")).with_seriko_sink(sink),
-    )));
+    );
     let mut wiring = RuntimeWiring::new(
         EmoPresenter::new(),
-        mpsc::channel::<PresentCommand>().1,
+        areka_actor::retained_channel::<PresentCommand>().1,
         mpsc::channel::<PositionCue>().1,
         mpsc::channel::<TalkLifecycleSignal>().1,
         mpsc::channel::<areka_runtime::zorder_cue::ZOrderDirective>().1,
@@ -58,7 +60,11 @@ fn shows_after_attach(carry: impl FnOnce(&BootAssets) -> Option<ShellCarry>) -> 
     );
     wiring.shell_carry = carry;
 
-    run_attach_phase(&mut wiring, &mut world);
+    run_attach_phase(
+        &mut wiring,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert!(wiring.attached(), "前提: ゲート成立で attach が走る");
     assert!(wiring.shell_carry.is_none(), "控えは 1 度で使い切る");
     // 置き場のゴーストが持つ送り手を落とすとアクターの受信端が切れて終わる。

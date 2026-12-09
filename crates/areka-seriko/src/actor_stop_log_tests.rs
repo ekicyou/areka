@@ -71,7 +71,9 @@ fn playing(slot: Slot) -> Rig {
             balloon_tables,
             rng,
             pick_rng: crate::seeded_rng(0),
+            wait_rng: crate::seeded_rng(0),
             text_routing: crate::TextRouting::default(),
+            naming_defaults: Default::default(),
         }),
         out: MockSurfaceOutput::new(),
     };

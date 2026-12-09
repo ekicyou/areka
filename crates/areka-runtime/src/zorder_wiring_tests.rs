@@ -31,7 +31,6 @@ use crate::consumer_ledger::test_support::carrier_cue;
 use areka_placement::follow::OffsetBase;
 use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use areka_placement::source::GhostTitles;
-use areka_placement::spawn::spawn_ghost_windows;
 use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
 
 // ---------------------------------------------------------------- 道具立て
@@ -77,7 +76,7 @@ fn world_with_scopes(scopes: &[usize]) -> World {
             .map(|s| (*s, format!("scope-{s}")))
             .collect::<Vec<_>>(),
     );
-    spawn_ghost_windows(&mut world, &placements, &titles);
+    areka_placement::test_support::spawn_first_seat_windows(&mut world, &placements, &titles);
     world
 }
 
@@ -103,7 +102,12 @@ fn a_script_tag_reaches_the_ledger_through_the_wired_channel() {
     sink.emit(carrier_cue("set", &["windowstate", "minimize"]));
     sink.emit(carrier_cue("set", &["zorder", "1", "0"]));
 
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(
+        &rx,
+        &mut ledger,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     assert_eq!(
         ledger.groups().len(),
@@ -126,8 +130,9 @@ fn a_script_tag_reaches_the_ledger_through_the_wired_channel() {
         .get_resource::<ZOrderChainPlan>()
         .expect("受け口（ZOrderChainPlan）が出来ていない＝射影まで届いていない");
     let chain = receiver
-        .chain
-        .as_ref()
+        .chains
+        .get(&areka_placement::seat::GhostSeatId::FIRST.chain_key())
+        .map(|entry| &entry.plan)
         .expect("受け口は在るのに鎖が空（台帳から鎖の合成まで届いていない）");
     assert_eq!(
         chain.members.len(),
@@ -157,7 +162,12 @@ fn a_script_without_the_tag_leaves_the_mechanism_absent() {
     sink.emit(carrier_cue("set", &["windowstate", "minimize"]));
     sink.emit(carrier_cue("reset", &["windowstate"]));
 
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(
+        &rx,
+        &mut ledger,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     assert!(
         ledger.groups().is_empty(),
@@ -213,7 +223,7 @@ fn the_frame_system_is_ordered_before_the_chain_apply() {
 
     // 対照——落とし過ぎ／落とし漏れが無いこと。
     assert!(
-        code.contains("world.insert_non_send(wiring);"),
+        code.contains("wiring: Some(wiring),"),
         "説明文を落とす処理が本文まで落としている"
     );
     assert!(
@@ -238,7 +248,7 @@ fn the_frame_calls_the_zorder_drain_after_the_size_reconcile() {
 
     assert!(
         squeezed.contains(
-            "run_zorder_drain_phase(&wiring.zorder_rx, &mut wiring.zorder_ledger, world);"
+            "run_zorder_drain_phase(&wiring.zorder_rx, &mut wiring.zorder_ledger, seat, world);"
         ),
         "取り出しの相の呼出が本文に無い（相順の所有者から呼ばれていない）"
     );
@@ -250,10 +260,13 @@ fn the_frame_calls_the_zorder_drain_after_the_size_reconcile() {
 
     let reconcile_at = index_of(
         &squeezed,
-        "reconcile_reported_sizes(&mut wiring.presenter, world);",
+        "reconcile_reported_sizes(&mut wiring.presenter, seat, world);",
     );
     let zorder_at = index_of(&squeezed, "run_zorder_drain_phase(");
-    let resnap_at = index_of(&squeezed, "resnap_shell_targets(&wiring.presenter, world);");
+    let resnap_at = index_of(
+        &squeezed,
+        "resnap_shell_targets(&wiring.presenter, seat, world);",
+    );
     assert!(
         reconcile_at < zorder_at && zorder_at < resnap_at,
         "取り出しの相が窓寸 reconcile の後・再スナップの前に無い（設計の相順と食い違う・reconcile={reconcile_at}・zorder={zorder_at}・resnap={resnap_at}）"
@@ -265,16 +278,16 @@ fn the_frame_calls_the_zorder_drain_after_the_size_reconcile() {
         "説明文を落とす処理が本文まで落としている"
     );
     assert!(
-        !code.contains("donor パターン: remove→各フェーズ→insert"),
+        !code.contains("donor パターン: 席ごとに remove→各フェーズ→insert"),
         "説明文が落ちていない（走査が恒真になっている）"
     );
     assert!(
-        raw.contains("donor パターン: remove→各フェーズ→insert"),
+        raw.contains("donor パターン: 席ごとに remove→各フェーズ→insert"),
         "対照の前提が崩れている（素の全文に説明文が無い）"
     );
 }
 
-/// 結線は台帳へ基底を据えてから結線状態を World へ載せる。
+/// 結線は台帳へ基底を据えてから結線状態を起動の結果へ載せる。
 ///
 /// 順序が逆になると結線状態は既に move 済みで種を蒔けない（コンパイルが通らない）ため、
 /// ここが押さえるのは**呼出が 1 つだけ在ること**と**載せるより手前に在ること**である。
@@ -297,10 +310,10 @@ fn the_boot_seats_the_descript_base_before_inserting_the_wiring() {
         &squeezed,
         "wiring.seed_zorder_descript_base(zorder_descript);",
     );
-    let insert_at = index_of(&squeezed, "world.insert_non_send(wiring);");
+    let insert_at = index_of(&squeezed, "wiring: Some(wiring),");
     assert!(
         seed_at < insert_at,
-        "基底を据える段が結線状態を World へ載せるより後ろに在る（seed={seed_at}・insert={insert_at}）"
+        "基底を据える段が結線状態を起動の結果へ載せるより後ろに在る（seed={seed_at}・insert={insert_at}）"
     );
 
     // 対照——落とし過ぎ／落とし漏れが無いこと。

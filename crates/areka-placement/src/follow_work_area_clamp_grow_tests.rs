@@ -3,6 +3,7 @@
 //! 数値は開発者の机の形の合成: 主の画面（200%）の作業領域 `0..2880 × 0..1704`。既定の位置の
 //! `free` の窓が y=864 に 640×840（下端 1704）で立ち、面の切り替えで 1108×1368 へ大きくなる。
 
+use crate::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
 
 use super::test_support::{dragging_state, fake_handle, guard_events, point, point_of, rect};
@@ -15,7 +16,6 @@ use crate::chain_finalize::ScriptPlaced;
 use crate::follow::OffsetBase;
 use crate::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use crate::source::GhostTitles;
-use crate::spawn::{GhostWindows, spawn_ghost_windows};
 use log_capture_kit::{ExpectField, capture, expect_one};
 use wintf::ecs::window::drain_window_pos_commands;
 
@@ -46,7 +46,7 @@ fn world_free(snap: Option<MonitorSnapshot>) -> (World, Entity) {
         balloon_keyword_base: None,
     }];
     let mut world = World::new();
-    let gw = spawn_ghost_windows(
+    let gw = crate::test_support::spawn_first_seat_windows(
         &mut world,
         &placements,
         &GhostTitles::from_scope_titles([(SCOPE, "a".to_string())]),
@@ -98,7 +98,7 @@ fn explicitly_placed_or_remembered_windows_are_kept() {
     type Tweak = fn(&mut World, Entity);
     let cases: [(&str, Tweak); 4] = [
         ("not-default-pos", |w, _| {
-            w.resource_mut::<GhostWindows>()
+            w.first_seat_windows_mut()
                 .set_default_char_pos(SCOPE, point(900, 864));
         }),
         ("script-placed", |w, e| {
@@ -109,8 +109,7 @@ fn explicitly_placed_or_remembered_windows_are_kept() {
                 .insert(dragging_state((1000, 864), (1200, 900)));
         }),
         ("not-default-pos", |w, _| {
-            w.resource_mut::<GhostWindows>()
-                .clear_default_char_pos(SCOPE);
+            w.first_seat_windows_mut().clear_default_char_pos(SCOPE);
         }),
     ];
     for (reason, tweak) in cases {
@@ -237,7 +236,7 @@ fn resize_write_clamps_once_carries_default_and_moves_balloon() {
     let _residue = drain_window_pos_commands();
     let (mut world, char_window) = world_free(Some(desk()));
     let balloon = world
-        .resource::<GhostWindows>()
+        .first_seat_windows()
         .balloon_window(SCOPE)
         .expect("balloon 窓がある");
     world.entity_mut(char_window).insert(fake_handle(0x100));
@@ -254,7 +253,7 @@ fn resize_write_clamps_once_carries_default_and_moves_balloon() {
     let clamped = point(1000, 1704 - 1368);
     let char_writes: Vec<_> = drain_window_pos_commands()
         .into_iter()
-        .filter(|c| c.hwnd == fake_handle(0x100).hwnd)
+        .filter(|c| c.hwnd.as_raw() == fake_handle(0x100).as_raw())
         .collect();
     assert_eq!(char_writes.len(), 1, "キャラ窓への書き込みは 1 回");
     let w = &char_writes[0];
@@ -264,7 +263,7 @@ fn resize_write_clamps_once_carries_default_and_moves_balloon() {
     );
     assert_eq!(point_of(&world, char_window), clamped);
     assert_eq!(
-        world.resource::<GhostWindows>().default_char_pos(SCOPE),
+        world.first_seat_windows().default_char_pos(SCOPE),
         Some(clamped),
         "既定の位置が寄せた先へ運ばれる"
     );

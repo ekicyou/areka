@@ -104,7 +104,7 @@ fn user_break_without_playing_talk_stops_nothing() {
         ("Idle", || Phase::Idle),
         ("Stopped", || Phase::Stopped),
         // `OnClose` の応答待ち。再生中のトークが無いので同じ腕に落ちる。
-        ("ClosePending", || Phase::ClosePending),
+        ("ClosePending", || Phase::ClosePending { then: None }),
     ];
     for (label, phase) in phases {
         let (next, actions, ev) = step_capturing(

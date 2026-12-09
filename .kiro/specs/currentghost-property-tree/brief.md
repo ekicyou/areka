@@ -59,80 +59,11 @@
 - 正典参照はライブ ukadoc（2.8.83 現行）——**ukadoc-mcp snapshot のプロパティ節は 2.8.80 意味論で逆**（bvc Requirement 11.7 登記済みの罠）。
 - 値の捏造禁止（未導出は NotFound のまま）・決定論テスト必達（scope 2 体・縦書き/横書き双方の `.vertical` 一致を含む）。
 
----
-
-> **📌 2026-09-02 棚卸⑫**——アンカー再測定: `dotted.rs:3-9`・`reader.rs:80-83/:127-146`・`key.rs:129-141`・`persist/mod.rs:153/:156` ＝命中。**ずれ**: publish 縫い目 `emo2_boot/mod.rs:430-465`→**:458-502**（zsp が +35 行）。Adjacent 節の「`zorder-property` は本ブランチには不在」は**現在は偽**（09-02 の zsp 合流で `.kiro/specs/zorder-property/brief.md` 実在）。**三重所有**（channels も SET 台帳で `seriko.zorder` を主張）＝棚卸⑫の推奨は「本 spec は `seriko.*` から `zorder` を除外」（roadmap 干渉台帳・裁定は着手前）。編成＝W13 裁定枠（channels と `dotted.rs`／`emo2_boot/mod.rs` を共有＝同居不可・直列）。先行スライス可＝balloon.scope 19 項目（bvc R3 の数値源を再利用・publish と決定論檻は channels 抜きで単独着地可）。規模 L。
-
-
----
-
-> **📌 2026-09-11 棚卸⑬（三重所有の仮裁定・前提の再測定）**——本 spec の `currentghost.seriko.*` は **`zorder` を除外**した 13 項（`sticky-window` は残す）。`zorder` の値は `zorder-property`、SET 台帳行は `areka-P0-sylphya-set-ledger`。Adjacent 節の「`zorder-property` は本ブランチに不在」は偽（実在・棚卸⑫追記どおり）。publish 縫い目は `crates/areka/src/emo2_boot/mod.rs` の `GhostBootOptions` 構築（:442 付近）と sinks vec（:448 付近）＝行番号は再びずれているが実体は健在。編成＝**W15**（`property-query-channels` W14 の後・`property-catalog-lists` とは `dotted.rs`／`key.rs`／`mod.rs` を共有＝直列で W16 へ）。先行スライス「balloon.scope 19 項目」は要件段階で L→M に縮める選択肢として保持。要件定義は Opus（scope ID 集合と未解決スコープの表現の 2 議題）。
-
-
----
-
-## 2026-10-02 棚卸⑳の再測定（main `03e8d7d6`・α 完成宣言の後）
-
-- 優先度 中。規模 L（**そのままでは 20 タスクを超える**＝要件の段で `balloon.scope` の 19 項目を先に切る）。
-- **崩れた前提**: 「値を出す場所は `emo2_boot` の 1 か所」は古い。α でゴースト・シェル・バルーンの切替が入り、ゴーストを起こすたびに実行環境が新しくなる＝値は実行環境ごと・切替のたびに出し直す（前例 `install/names.rs` の種の入れ直し・`ghost_switch.rs`）。`shelllist.*` は `areka_ghost::catalog::{list_shells, list_all_shells}` から出せる。`currentghost.status` は `ExecutionStatus::render` を使い回す。
-- 読む道は `property-query-channels` か `mcp-get-property`（開発者向け）。出すだけなら単独で作って試験できる。`property-catalog-lists` とは同じファイル（sylphya の語彙・`emo2_boot/mod.rs`）を触る＝直列。
-
-
----
-
-## 2026-10-04 棚卸㉑の再測定（main `634032f6`・C2 の着地の後）
-
-- 規模: 網羅台帳 `property.toml` で本 spec が持ち主の行は 64。全部では 25〜32 タスク＝**切る**。案: ⒜ 動く値を出す仕組み（下記）＋`currentghost.balloon.scope(ID).*` の 19 項目＝M（13〜16）／⒝ `currentghost.scope(ID).*`（面・窓の位置と大きさ・モニタ）・`seriko.*`（`zorder` を除く 13）・`mousecursor.*`・`shelllist.*`・`status`＝M〜L（14〜18）。順は ⒜→⒝（⒝ は ⒜ の仕組みに乗る）。**brief は今分けてよい**: ⒜ は bvc（`.vertical`）の指名の受け皿で単独の価値があり、20 を大きく超える（25 以上）ので「一度切り出した spec は削らない」の目安の外。
-- 前提の状態: 読む道の `property-query-channels`・`mcp-get-property`（C3-⑦）はどちらもまだ。出すことと決定論のテストは単独でできる（前回どおり）。
-- 崩れた前提／古くなった位置:
-  - **動く値を出す口が sylphya に無い**: `SylphyaPublisher`（`crates/areka-sylphya/src/actor.rs`）の出す口は `publish_static`（静的構成）・`publish_shiori`（SHIORI 照会）・`persist_put`（永続）だけで、`BackingLayer::RuntimeState`（面・scope 系）は「縮退のまま層の存在を型で表す」と書かれたまま。読む側は `SharedMirror` の写し（`mirror.rs`）を引くだけ。面の番号・窓の位置・`status` は刻々と変わる＝「変わるたびに出し直す」か「読む時に問い合わせる」かを決め、口を足す（⒜ の最初の仕事）。
-  - `currentghost.status` を `ExecutionStatus::render` で作る案（前回）は、その値が kanade のスレッドの `State` から毎回導かれる点に注意（UI の側に写しは無い）。
-  - 切替: 値はゴーストの実行環境ごと（`ghost_switch.rs` の `runtime.sylphya_publisher()`・`crates/areka/src/emo2_boot/frame/switch.rs` の `record_memory`）。シェル・バルーンの切替は kanade を作り直さない＝`balloon.*`・`shelllist.*` は切替の後に出し直す。
-  - `shell-balloon`（PR#227）で、シェルの絵の中の箱（`balloon.名前`ブレス・`\b[名前]`）が入った。これは `currentghost.balloon.scope(ID)` の scope ではない＝19 項目の対象に入れないことを要件で書く。
-  - `emo2_boot/mod.rs` は 883 行・`ghost_switch.rs` は 891 行（どちらも上限に近い）。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-sylphya/src/{actor.rs, mirror.rs, vocab/dotted.rs, vocab/mod.rs}`
-  - `crates/areka-ghost/src/sylphya_wiring.rs`・`crates/areka-ghost/src/runtime.rs`
-  - `crates/areka/src/emo2_boot/{mod.rs, ghost_switch.rs, shell_balloon_switch.rs, frame/switch.rs}`＋新規（値を集める所・例 `crates/areka/src/property/`）
-  - ⒝ で `crates/areka-ghost/src/catalog.rs`（`list_shells`・`list_all_shells` を読むだけ）
-  - `doc/ukadoc-coverage/ledger/property.toml`・`doc/COMPAT_ARCHITECTURE.md` §8
-- 議題（答えで作業が変わるものだけ）: 動く値を「変わるたびに出す」か「読む時に問い合わせる」か（前者は出す点が多く、後者は sylphya に読む時の問い合わせ口を足す）。brief を今分けるか（上の案）。
-- 見つけた穴: なし。並走の照合: `property-catalog-lists`（同じ sylphya の口・`dotted.rs`・`emo2_boot/mod.rs`）・`zorder-property`（同じ動く値の口）・`mcp-get-property`（`areka-ghost/src/runtime.rs`）とは同時に走らせない。動く値の口は 3 本（本 spec・`property-catalog-lists` の `system.clock` など・`zorder-property`）が共通に要る＝最初に着手する 1 本が作り、残りが使う。
-
 ## 2026-10-04 棚卸㉑で切った後の範囲
 
 - 残した範囲: ⒜ 動く値を出す口（sylphya に足す・「変わるたびに出す」か「読む時に問い合わせる」かは本 spec の議題）と、`currentghost.balloon.scope(ID).*`・`balloon.汎用`・`balloon.count` の 19 項目・scope ID の列挙と未解決スコープの表し方。**動く値の口の持ち主は本 spec**（`system-property-values`・`currentghost-property-others`・`zorder-property` はこれを使う）。
 - 規模: M（13〜16 タスク）。
 - 移した先: `currentghost.scope(ID).*`・`mousecursor.*`・`seriko.*`（`zorder` を除く）・`shelllist.*`・`status`・`汎用` は新しい spec `currentghost-property-others` へ（本 spec が前提）。
-
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: M（13〜16）のまま。切る: なし（一度切り出した spec）。
-- 前提の状態: **読む道ができた**＝`mcp-get-property`（✅ 10-04・PR#230）が sylphya の読み手 `GhostRuntime::sylphya_reader()` で値を読む。出した値を実機で端から端まで確かめられる（MCP の `get_property` に `currentghost.balloon.scope(0).validwidth` などを聞く）。`property-query-channels` を待つ理由は無くなった＝中身の前提は満たす。待つのは `emo2_boot` の結線の列の順（`balloon-font-file`〔C4〕ほか）だけ。
-- 崩れた前提／古くなった位置:
-  - sylphya の出す口は今も `publish_static`・`publish_shiori`・`persist_put` の 3 つ（`crates/areka-sylphya/src/actor.rs`・C3 は説明文の「M2」→「α 後」の言い換えだけ）。動く値の口は無い（前回どおり）。
-  - `RuntimeCommandSink` の届け先は未登録のまま（`actor.rs` の `run_actor` の `RuntimeCommandReserved` の腕）。
-  - 行数: `emo2_boot/mod.rs` 883・`ghost_switch.rs` 891・`shell_balloon_switch.rs` 442・`frame/switch.rs` 635・`areka-ghost/src/runtime.rs` 788（+5）・`sylphya_wiring.rs` 415・`mirror.rs` 248。
-  - `mcp-get-property` の実行系のテスト（`crates/areka/src/mcp/get_property_tests.rs` の `reads_values_through_the_ghost_own_asker_on_a_real_runtime`）は `currentghost.name` が値なしになることを期待する。本 spec の 19 項目には入らないので赤にならない（`currentghost-property-others` の側で効く）。
-- 触るファイル: `crates/areka-sylphya/src/{actor.rs, mirror.rs, vocab/dotted.rs, vocab/mod.rs}`・`crates/areka-ghost/src/{sylphya_wiring.rs, runtime.rs}`・`crates/areka/src/emo2_boot/{mod.rs, ghost_switch.rs, shell_balloon_switch.rs, frame/switch.rs}`＋新規（例 `crates/areka/src/property/`）・`doc/ukadoc-coverage/ledger/property.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
-- 議題（答えで作業が変わるものだけ）: 動く値を「変わるたびに出す」か「読む時に問い合わせる」か（前回どおり・後続 3 本の形が決まる）。
-- 見つけた穴: なし。並走の照合: `property-name-case-fold`（`key.rs`・`reader.rs`・`actor.rs` の分類）とは `actor.rs` を分け合う見込み＝同時に走らせない。
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- **前提の変化**:
-  - **働きの上では先頭に立った**。読む道は `mcp-get-property`（✅ 10-04）で足り、未完了の spec への働きの依存は無い（`property-query-channels` は待たない）。待つのはファイルの重なりだけ＝⑴ `property-name-case-fold`（同じ sylphya の `actor.rs`・列の先頭）⑵ `emo2_boot` の結線の列（下の「先に要るもの」）。
-  - sylphya は C4 で変更 0。出す口は今も `publish_static`・`publish_shiori`・`persist_put` の 3 つで、動く値の口は無く、運行の値の届け先も未登録のまま（`actor.rs` 754・`mirror.rs` 248・`vocab/dotted.rs` 407・`vocab/mod.rs` 96）。
-  - `emo2_boot` は C4 の 4 本が触った: `mod.rs` 883 → **912**・`ghost_switch.rs` 891 → **902**（どちらも上限の近く＝値を集める所は新しいファイルに置き、ここへは呼び出しの数行だけ）。`shell_balloon_switch.rs` 442・`frame/switch.rs` 635 は同じ。
-  - `ghost-standard-balloon`（✅ 10-07）で、起動と切替のバルーンは「ゴーストの descript の指定 → 同梱の最初の 1 個」で決まるようになった（`crates/areka/src/boot_resolve.rs` の `resolve_balloon`）。19 項目の値の源（今のバルーンの定義）はゴーストの切替でも替わりうる＝出し直しの点に入れる。
-  - `mcp-get-status`（✅ 10-06）が kanade へ状態を聞く `KanadeMsg::StatusQuery`（返事が後から来る形）を足した。「読む時に問い合わせる」口を選ぶなら、SHIORI の呼び出しの最中の読み取りで待ち合いにならないかを先に確かめる（口の形を決める材料）。
-- **触るファイル**: `crates/areka-sylphya/src/{actor.rs, mirror.rs, vocab/dotted.rs, vocab/mod.rs}`・`crates/areka-ghost/src/{sylphya_wiring.rs, runtime.rs}`（415・788）・`crates/areka/src/emo2_boot/{mod.rs, ghost_switch.rs, shell_balloon_switch.rs, frame/switch.rs}`＋新規（例 `crates/areka/src/property/`）・台帳 `property.toml`（本 spec が持ち主の 64 行のうち `currentghost.balloon` の 23 行）・`doc/COMPAT_ARCHITECTURE.md` §8。口を「読む時に問い合わせる」にすると sylphya の `reader.rs`・`key.rs` にも触れうる。
-- **規模**: M（13〜16）のまま。**分割の案**: なし（一度切り出した spec）。
-- **先に要るもの**: 働きは無し。ファイルで `property-name-case-fold`（先に着地させる）。`emo2_boot` の結線の列では `balloon-font-file`・`balloon-canon-residue`・`shell-companion-balloon`・`mcp-reload`・`extra-character-windows` の後ろ（`mod.rs`・`ghost_switch.rs`・`shell_balloon_switch.rs`・`frame/switch.rs` を分け合う）。`placement-measure-bake-once`（`emo2_boot/mod.rs` を触る案のとき）・`property-query-channels`（`mod.rs`・`areka-ghost/src/runtime.rs`）とも同時に走らせない。
-- **本 spec を待つ spec**: `currentghost-property-others`・`system-property-values`・`property-catalog-lists`・`zorder-property`（4 本とも動く値の口を使う）。
-- **優先度の区分**: C（ukadoc の `currentghost.*` の拾い残し・完了 `balloon-vertical-canon` が先送りした `.vertical` の受け皿・台帳の段は「その他」）。
-- **要件定義のモデル**: Fable（動く値の口の形で後ろの 4 本の形が決まる・スレッドをまたぐ）。
-- **見つけた穴・古くなった記述**: 棚卸㉒の「待つのは `balloon-font-file`〔C4〕ほか」は古い（`balloon-font-file` は C5 へ回った）。roadmap の台帳の行の「前提」の欄（`property-query-channels`（読む道）か `mcp-get-property`）は満たされた＝今の前提は `property-name-case-fold`。本文の行番号つきの位置（`emo2_boot/mod.rs:430-465` など）はどれも古い（受け口の並びは今 `emo2_boot/mod.rs` の `GhostBootOptions` を組む所）。
 
 ## 2026-10-23 `pasta-in-windows-verification` からの申し送り（タスク 5.3・開発者 「0.1.0までに解決しない場合、独立して起票せよ」「原則として、すべての申し送りが0.1.0に解決するのであれば承認する。申し送り漏れはダメですよ。」）
 
@@ -145,3 +76,16 @@
 - sylphya の写し（`mirror.rs`・`SharedMirror`・`MirrorImage`）は無くなった。読み口（`SylphyaReader`）は番人のアクターへ問い合わせて答えを待つ。鍵の表（`crates/areka-sylphya/src/keytable.rs`）が鍵ごとに住み場所（速い値・メモリーの sqlite・ファイルの sqlite）を決める。
 - 毎フレーム変わる値には「速い住み場所」（`fast.rs` の `FastTable`・`FastHome`）がある。`register_fast(形, 層, 取っ手)` で登録すると番人を通らずに読める（倍率と DPI がこの形・`crates/areka-session/src/ghost_session_scope_scale.rs`）。「変わるたびに出し直す」か「読む時に問い合わせる」かの論点は、この口を前提に見直す。
 - 触るファイルの一覧の `mirror.rs` はもう無い。番人は `crates/areka-sylphya/src/guardian.rs`、読み口は `reader.rs`。参照: `.kiro/specs/completed/sylphya-sqlite-kvs/design.md` の「速い住み場所」と「KVS の口」の節。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+
+- **前提の変化**: 動く値の口はもう在る。`mcp-scope-rect-property`（着地済み）が sylphya に「聞かれた時に登録した読み手を呼ぶ口」（`crates/areka-sylphya/src/pull.rs`・`SylphyaReader::register_pull`）を、`sylphya-sqlite-kvs` が速い住み場所（`register_fast`）を足した。本 spec は口の持ち主でなく口を使う側＝「変わるたびに出すか、読む時に問い合わせるか」は項目ごとにどちらの口へ載せるかを決めるだけ。未解決のスコープは値なし（`balloon.scope(2)` の前例）。範囲は `rect`（`mcp-scope-rect-property`）と `scaling`（`shell-scale-linkage`）を除いた 17 項目（`balloon.scope(ID)` の 15＋`balloon.汎用`＋`balloon.count`）。`x`・`y` は ukadoc で「現在のバルーンの X 座標」＝窓の位置。
+- **古くなった位置**: `emo2_boot` と `mirror.rs` は無い。実行系を作るたびに通る口は `crates/areka-session/src/ghost_session_runtime.rs` の `rewire_runtime_consumers`、バルーンの着替えは `crates/areka-session/src/shell_balloon_switch.rs`（450 行）。前回までの `crates/areka/src/emo2_boot/…`・`boot_resolve.rs`・`property/` の位置はどれも古い。
+- **触るファイル**: `crates/areka-sylphya/src/vocab/dotted.rs`（459 行）・`crates/areka-session/src/{ghost_session_runtime.rs, shell_balloon_switch.rs}`＋新しい読み手のファイル（例 `crates/areka-session/src/ghost_session_balloon_props.rs`）・前例どおりなら `ghost_session.rs`（705 行・モジュールの宣言と系の登録）と `ghost_session_scope_rect.rs`（`x`・`y` を窓の矩形の読みから）・テストの前例 `crates/areka/src/mcp/get_property_tests.rs`・`doc/ukadoc-coverage/ledger/property.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。今の値（`lines`・`validwidth` など）を文字の側から取るなら `areka-emo-text` の actor にも触れうる。
+- **規模**: M（10〜13）。口を作る仕事が消えた分、前の 13〜16 より小さい。
+- **先に要るもの**: 働きは無し（読む道・口・`.vertical` と `basepos` の決まりは着地済み）。roadmap では旧 `emo2_boot` の列で `balloon-font-file`・`balloon-canon-residue`・`shell-companion-balloon`（未完了）の後だが、旧 `emo2_boot` は分かれた＝同じウェーブに置くときは触るファイルで照らし直す。
+- **優先度の区分**: C（ukadoc の `currentghost.*` の拾い残し・`balloon-vertical-canon` の `.vertical` の受け皿）。
+- **要件定義のモデル**: Opus（前回の Fable の理由「口の形で後ろの 4 本の形が決まる」は口の着地で消えた。在る口に載せるだけ）。
+- **分割の案**: なし。
+- **見つけた穴・古くなった記述**: ⑴ 網羅台帳 `property.toml` で持ち主が本 spec の行は 59。うち 34 行（`currentghost.scope.*`・`mousecursor.*`・`seriko.*`・`shelllist.*`・`status`・`汎用`）は 10-04 に `currentghost-property-others` へ切った分、4 行（`currentmonitor` の `rect`・`work`・`primary`・`bpp`）は `scope-currentmonitor-property` の分で、持ち主が古い。`currentghost.balloon.mousecursor.*` の 4 行は 10-04 の切り分けの文に無い＝どちらが持つかを要件で決める。⑵ roadmap の `currentghost-property-others`・`system-property-values`・`property-catalog-lists`・`zorder-property` の前提の欄「`currentghost-property-tree`（動く値の口）」は古い（口は着地済み）。⑶ `crates/areka-sylphya/src/vocab/dotted.rs:3-5` の「M1 は `baseware.*` のみ実導出」は、プルの口で `balloon.scope(ID).rect` などが読める今は古い。⑷ シェルの絵の中の箱（`balloon.名前`ブレス・`\b[名前]`）は `balloon.scope(ID)` の scope ではない＝17 項目に入れないと要件に書く。
+- **v0.2.0 の間の割り込み**: 不可（前例どおりの形だと `ghost_session.rs`・`ghost_session_scope_rect.rs`・`get_property_tests.rs` が `windows-rs-migration` の触るファイル。宣言を `lib.rs`、`x`・`y` を `.rect` の読み直しにすれば避けられるが、設計で決まるまで分からない）。

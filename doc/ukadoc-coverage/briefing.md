@@ -982,17 +982,17 @@ items = 166
 ```toml
 [[barrier]]
 page = "list_shiori_event"
-implemented = 64
+implemented = 71
 vocabulary_only = 0
 degraded = 1
-absent = 222
+absent = 215
 alias = 3
 not_applicable = 0
 
 [[barrier]]
 page = "list_shiori_resource"
-implemented = 15
-vocabulary_only = 144
+implemented = 16
+vocabulary_only = 143
 degraded = 0
 absent = 0
 alias = 0
@@ -1018,13 +1018,14 @@ not_applicable = 0
 2026-10-30 に `shell-mouse-cursor` がシェルの cursorブレスの 5 つの場面と `system:` の名前 10 種（`descript_shell_surfaces` の 15 項目）と、ゴーストの descript の `cursor`／`mousecursor`・`mousecursor.arrow`・`mousecursor.hand`・`mousecursor.grip` の 4 項目を未対応から実装済みへ、`mousecursor.text`・`mousecursor.wait` の 2 項目を未対応から縮退へ移した（読むが、キャラクターの窓には使う場面が無いので出さないため）。`descript_ghost` は実装済み 23・縮退 8・未対応 42、`descript_shell_surfaces` は実装済み 25・未対応 52 になった。
 2026-10-31 に `balloon-scroll-arrows` がバルーンの descript のスクロールの矢印の 5 項目（`arrow0.x`・`arrow0.y`・`arrow1.x`・`arrow1.y`・`arrow.filename`）を未対応から実装済みへ移した。`descript_balloon` は実装済み 36・未対応 110 になった。
 同じ日に `script-small-tags` がバルーンの descript の行の中の印の絵 `marker.filename` を未対応から実装済みへ移した（持ち主を `balloon-canon-residue` から移した）。`descript_balloon` は実装済み 37・未対応 109 になった。
+2026-12-05 に `extra-character-windows` が 3 人目以降の窓を作り、`char*.name` を縮退から実装済みへ戻し、`char*.seriko.defaultsurface` を語彙のみから実装済みへ移した（`descript_ghost` は実装済み 26・語彙のみ 0・縮退 7 になった）。同じ日に `list_shiori_resource` の `char*.popupmenu.visible` を語彙のみから実装済みへ移した（実装済み 16・語彙のみ 143 になった）。
 
 ```toml
 [[barrier]]
 page = "descript_ghost"
-implemented = 24
-vocabulary_only = 1
-degraded = 8
+implemented = 26
+vocabulary_only = 0
+degraded = 7
 absent = 41
 alias = 0
 not_applicable = 0
@@ -1049,10 +1050,10 @@ not_applicable = 0
 
 [[barrier]]
 page = "descript_shell_surfaces"
-implemented = 93
+implemented = 94
 vocabulary_only = 10
 degraded = 6
-absent = 24
+absent = 23
 alias = 4
 not_applicable = 0
 ```

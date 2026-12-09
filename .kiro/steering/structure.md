@@ -7,7 +7,7 @@ updated_at: 2026-10-23
 
 ## Organization Philosophy
 
-**責務ごとのクレート分割** - wintfがWindows向けUI基盤、dolaが演出データモデル、arekaがアプリ統合を担う。脳（SHIORI）との内部唯一ABIは独立した最小依存クレート shiori-abi（`IShiori`/`IShioriHost` のカスタムCOM定義＋エルゴノミック変換層）として分離し、UI基盤（wintf）に依存させない（下流32bitホスト/pastaが同ABIを共有するため）。wintf内ではCOMラッパー、ECSサブシステム、Win32メッセージ境界を分け、dolaは定義層から実行時層までを段階的なモジュールで構成する。
+**責務ごとのクレート分割** - wintfがWindows向けUI基盤、dolaが演出データモデル、arekaがアプリ統合を担う。脳（SHIORI）とは shiori4 の C ABI で話し、実体は別プロセスの helper（`areka-shiori-host`）が抱える。wintf内ではCOMラッパー、ECSサブシステム、Win32メッセージ境界を分け、dolaは定義層から実行時層までを段階的なモジュールで構成する。
 
 ## Directory Patterns
 
@@ -30,6 +30,7 @@ updated_at: 2026-10-23
 **Location**: `/crates/wintf/src/com/`  
 **Purpose**: Windows COMインターフェイスのRustラッパー  
 **Contains**:
+- `shared.rs` - crate をまたいで長く持つ・共有する COM の包む構造体（`wintf::com::shared`・`D2D1Device`・`Compositor`・`Visual` ほか）
 - `wuc.rs` - Windows.UI.Composition interop（`Compositor`/`DesktopWindowTarget`・旧 `dcomp.rs` は撤去済み）
 - `d3d11.rs` - Direct3D11 API
 - `dwrite.rs` - DirectWrite API（縦書き対応）
@@ -218,6 +219,11 @@ COMオブジェクトをラップするECSコンポーネントは、以下の�
 - **論理コンポーネント**: サフィックスなし（例: `Label`, `Rectangle`, `Button`）
 - **マーカーコンポーネント**: 用途に応じた名前（例: `HasGraphicsResources`）
 
+#### COMの持ち方と束縛
+- 束縛（Win32・COM・WinRT の型）は各 crate の非公開の module `bindings`（`src/bindings.rs`・試験と例の側は `tests/support/bindings.rs`）に閉じる。作り方は `tech.md` の「Windows の API の束縛」。crate の外へは束縛の型を出さない
+- crate をまたいで長く持つ・共有する COM は `wintf::com::shared`（`crates/wintf/src/com/shared.rs`）の包む構造体（`D2D1Device`・`D2D1DeviceContext`・`Compositor`・`Visual` ほか）で持つ。中のインターフェース 1 つだけを持つ `#[repr(transparent)]` で、描画の一族は同じ型を使い、crate ごとに同じインターフェースの包みを作らない。その場で借りるだけの COM は `<T: Interface>(&T)` で受ける
+- 取っ手は `wintf` の `WindowHandle` ほかの包み型（`crates/wintf/src/ecs/window/window_handle.rs`）、Win32 の構造体は自前の値の型で渡す
+
 #### COMアクセスメソッド命名
 COMリソースコンポーネント内部のアクセスメソッドは、COM/WinRT インターフェイス型に対応（例は命名パターンを示す。DComp→WUC 移行済みのため実際の戻り型は WUC 系＝`Compositor`/`SpriteVisual`/`CompositionDrawingSurface` 等）：
 - `WindowGraphics::target()` → 合成ターゲット型
@@ -232,7 +238,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **ライセンス**: `MIT OR Apache-2.0`（ワークスペースの `MIT` を受け継がない・`LICENSE-MIT` と `LICENSE-APACHE` を同梱）  
 **edition**: 2021（ワークスペースの 2024 を受け継がない）  
 **由来**: `ekicyou/wintf-winmsg-executor` の `4f20275` の写し（2026-11-14 の spec `wintf-winmsg-executor-import`）。`src`・`examples`・`README.md`・ライセンスの 2 つは整形のほかは写したままで、manifest だけを areka の決まりに合わせた  
-**Dependencies**: `async-task`（4.7.1・既定の機能なし）＋ `windows`（0.62・4 つの機能を manifest に直書き）
+**Dependencies**: `async-task`（4.7.1・既定の機能なし）＋ `windows-core`（0.101）と非公開の束縛（`src/bindings.rs`・指示書 `wintf-winmsg-executor.txt`）
 
 ### Animation Definition Crate
 **Location**: `/crates/dola/`  
@@ -268,7 +274,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 > - **`super::`／相対の intra-doc リンクは指す先が変わる**。doc コメントは項目本文の内側にあるため、直すと「本文がバイト単位で不変」という純移動の証明が崩れる。`cargo doc` はゲートではないので**一律未修正が正解**。
 > - **純移動であることは機械的に証明できる**——移設前ファイルを `git show <base>:<path>` で取り出し、属性と先行コメント塊つきの最上位項目へ括弧の釣り合いで分解して、移設後の連結と 1 対 1 突合する。許容してよい差分は「クレート内可視性キーワードの付与」と「意味の変わらない整形の折り返し」だけである。
 
-**Dependencies**: `serde` ＋任意の機能 `toml`（`toml`） ＋ `thiserror`, `interpolation`, `rand`（`windows` は Windows ターゲットだけ・`time/clock.rs`）
+**Dependencies**: `serde` ＋任意の機能 `toml`（`toml`） ＋ `thiserror`, `interpolation`, `rand`（`windows-core` と非公開の束縛は Windows ターゲットだけ・`time/clock.rs`）
 
 ### Application Binary Crate
 **Location**: `/crates/areka/`  
@@ -285,13 +291,13 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 - `areka-session` の `roots/` ＋ 本体の `roots.rs` ＋ `roots/` - ベースウェアの根（ゴーストとバルーンの置き場）の並び（`areka-P0-baseware-root-list` 2026-10-16）。芯は `areka-session` の `roots/`＝起動時の並びの決め方 `resolve.rs`（純粋）・記録 `report.rs`。書ける根を使う形と写す判断 `user_root.rs` は `areka-P0-user-data-root` 2026-10-17（下の「User Data Crate」）。最上位の `roots.rs` は UI 側の子 `roots/`＝追加／外す／先頭へ動かすの判断 `edit.rs`（純粋）・フォルダを選ぶ画面 `pick.rs`（OS 標準のフォルダ選択）とその受け口 `desk.rs`（短命のスレッドで出し UI スレッドを塞がない）だけを宣言する
 - 起動と終了のファイル（主なもの・すべて `crates/areka-session/src/` の下）: `boot_config.rs`（構成入力の解決）／`boot_request.rs`（`cli` が組む起動の求め `BootRequest` と `ModulePolicy`）／`boot_seam.rs`（起動窓と起動の直後の結線）／`boot_resolve.rs`（起動するゴーストとバルーンの純粋な判断）と `alert.rs`（起動を止める場面の告知）＝`areka-P0-baseware-root-layout` 2026-09-24／`app_exit.rs`（終了の統合操作 `quit_app`・`areka-P0-app-lifetime-separation` 2026-09-23）／`ghost_session.rs`（同じプロセスでゴーストを降ろして起こし直す単位・`areka-P0-ghost-restart-unit` 2026-09-26）／`session_end.rs`（OS のセッションの終了の受け手・`areka-P0-ghost-shell-balloon-switch` 2026-09-27）／`exit_wait.rs`（終了の後始末が背景の仕事を上限つきで待つ口・`areka-P0-ghost-install` 2026-09-29）／`write_failure.rs`（記憶を書けない失敗を 1 つの道へ集める・`areka-P0-write-failure-notice` 2026-10-17）
 - `cli/`（最上位のまま）- 起動オプションの読み取り（`areka-P0-startup-options-core` 2026-10-19）。`parse.rs`（名前と値の読み方・純粋）／`listen.rs`（`--sstp-listen` から MCP の待受を決める）／`help.rs`（`--help` で説明書を開く）。`fn main()` が記録の初期化の後に 1 回だけ読み、結果を `areka-session` の `boot_config.rs`・`boot_resolve.rs` へ渡す。`--ghost` の絶対パスの親は、その起動のあいだだけの一時の置き場（`areka-ghost` の `RootMark::Temporary`）として並びの先頭に足す。`--offline-dump` と `--dump-*` の 7 つも読み、値の欄を `OfflineDumpRequest` に入れて `offline_dump` へ渡す（`areka-P0-offline-surface-dump`）。後に続く起動オプションの spec（`readonly-mode`・`startup-install-option`）もここへ足す
-- `offline_dump/` - `--offline-dump` の面の書き出し（`areka-P0-offline-surface-dump`）。`fn main()` が窓・SHIORI・MCP を作る前に `offline_dump::run(&OfflineDumpRequest) -> i32` を呼び、その終了コードで終える。`mod.rs`（走り・面の段）／`surface_list.rs`（`--dump-surface-list` の読みと展開）／`bind_spec.rs`（`--dump-bind`）／`render.rs`（面を組んでシェル全体の下地に置き PNG に書く）／`report.rs`（CSV と終了コード）。書き出しの記録は `log_history` の写しの窓で集める。**使ってよいもの**: `cli`（`OfflineDumpRequest` の型だけ）・`log_history`（写しの窓）・`png_image`・`runtime::shell_balloon_resolve`（純粋な名前の突き合わせだけ。`shell_candidates` は内側で `areka-ghost` の catalog を読むが、シェルのフォルダを読むだけで書かない）・`areka-parsers`・`areka-sakura`（`ActorKey` の型だけ）・`areka-emo-present`（`load_shell_target`・`ShellTarget`）・`areka-emo-atlas`（`WicDecoderArm`）・`areka-emo-compose`（`Composer`・`shell_bounds`・`BindSet`）・`areka-seriko`（`settle_surface`・`settle_time`・`AnimationTable`・`DefaultBinds`・`BindResolver`・`ScopeStates`・`apply_named_bind`）・`windows`（COM の初期化と現地時刻）・`std`。**使ってはならないもの**: `runtime` のほかの部品（結線・`assets.rs`・`spine`）・`boot_resolve`・`boot_config`・`ghost_session`・`session_end`・`write_failure`・`mcp`・`install`・`update`・`areka-user-data`・`wintf`・`areka-kanade`・`areka-ghost`（直に）。これが「記憶・置き場・ゴーストのフォルダに書かない」の構造の上の担保
+- `offline_dump/` - `--offline-dump` の面の書き出し（`areka-P0-offline-surface-dump`）。`fn main()` が窓・SHIORI・MCP を作る前に `offline_dump::run(&OfflineDumpRequest) -> i32` を呼び、その終了コードで終える。`mod.rs`（走り・面の段）／`surface_list.rs`（`--dump-surface-list` の読みと展開）／`bind_spec.rs`（`--dump-bind`）／`render.rs`（面を組んでシェル全体の下地に置き PNG に書く）／`report.rs`（CSV と終了コード）。書き出しの記録は `log_history` の写しの窓で集める。**使ってよいもの**: `cli`（`OfflineDumpRequest` の型だけ）・`log_history`（写しの窓）・`png_image`・`runtime::shell_balloon_resolve`（純粋な名前の突き合わせだけ。`shell_candidates` は内側で `areka-ghost` の catalog を読むが、シェルのフォルダを読むだけで書かない）・`areka-parsers`・`areka-sakura`（`ActorKey` の型だけ）・`areka-emo-present`（`load_shell_target`・`ShellTarget`）・`areka-emo-atlas`（`WicDecoderArm`）・`areka-emo-compose`（`Composer`・`shell_bounds`・`BindSet`）・`areka-seriko`（`settle_surface`・`settle_time`・`AnimationTable`・`DefaultBinds`・`BindResolver`・`ScopeStates`・`apply_named_bind`）・`windows-core` と本体の非公開の束縛（`crate::bindings`・COM の初期化と現地時刻）・`std`。**使ってはならないもの**: `runtime` のほかの部品（結線・`assets.rs`・`spine`）・`boot_resolve`・`boot_config`・`ghost_session`・`session_end`・`write_failure`・`mcp`・`install`・`update`・`areka-user-data`・`wintf`・`areka-kanade`・`areka-ghost`（直に）。これが「記憶・置き場・ゴーストのフォルダに書かない」の構造の上の担保
 - `install/` - `.nar` のインストールの結線（`areka-P0-ghost-install` 2026-09-29・窓への投げ込みは本体の `file_drop.rs`＝`areka-P0-file-drop`）。UI 側の窓口 `desk.rs`・背景スレッド `worker.rs`・純粋な手続き `procedure.rs`・行き先の判断 `judge.rs`・利用条件 `terms.rs`・ファイルを選ぶ画面 `pick.rs`・起動中のゴーストへの上書き `overwrite.rs`・台本の指示で取ってくる `fetch_url.rs`・置換語の値 `names.rs`。エンジンは `areka-nar`
 - `update/` - ネットワーク更新の結線（`areka-P0-network-update` 2026-09-30）。`install/` と同じ形＝UI 側の窓口 `desk.rs`（受付・段・預かり 1 枠・対象の解決・読み直しと後送りの列）・背景スレッド `worker.rs`（本物の口・門）・純粋な手続き `procedure.rs`（口 `UpdatePorts`・偽の口で決定論テスト）・写し `refs.rs`（イベント名 19 語・Reference・失敗の語）。エンジンは `areka-update`。成功の `OnUpdateComplete` と総括は再起動の後の新しいゴーストへ（kanade `BootOrigin::Updated`）
 - `mcp/` - MCP のツールの結線（`areka-P0-mcp-tool-entrances` 2026-10-03）。`fn main()` が受け口を `install`／`close` し、`Input` 段の汲む系（`drain`）が要求を毎フレーム取り出して `ghost_name` を解決（`resolve.rs`）してからツールごとのファイルの `handle` へ振り分ける。UI スレッドで待たない＝別スレッドに問うツールは `later` に預けて毎フレーム覗く。重い仕事を抱えるツールは、UI スレッドでは写しまでにして別のスレッドから `ReplyTo` で直接答える（`dump_surface`／`dump_balloon` の PNG の符号化・`areka-P0-mcp-dump-images` 2026-10-05）。台本の検査 `check_script`（areka 独自のツール・`areka-P0-mcp-author-tools` 2026-10-08）は `check_script.rs`（処理）と `check_script_judge.rs`（読み取りの列と事実から診断を決める純粋な判断）。`sakurascript`／`raise_event`（`areka-P0-mcp-kanade-tools` 2026-10-19）と `reload`（台本の `\![reload,…]` と同じ入口 `request_reload`・`areka-P0-mcp-reload` 2026-10-22）も同じ形でツールごとのファイルに置く。3 段目の spec は自分のツールのファイルだけを書き換える（独自のツールを足す spec は `doc/ssp-mcp/areka-tools.md` の「⑹ あとからツールを 1 本足す手順」のファイルも触る）
 - `areka-session` の `log_history.rs` - `get_log` の履歴の層（`areka-P0-mcp-log-history` 2026-10-05）。`main.rs` の `log_history::init()` の 1 行で tracing に差し込み、info 以上の出来事を `RUST_LOG` と独立に 5 種別へ積む。出す側との取り決めの正本は `doc/ssp-mcp/log-convention.md`
 **ソースの外**: `icon/`＝アプリ用（組 1）と通知領域用（組 2）のアイコン（`areka-P0-app-icon` 2026-10-16）。寸法ごとの PNG 16 枚と、そこから組んだ `app.ico`・`tray.ico`・`icons.res`（どれもコミット済み・作り直しは `tools/app-icon.ps1`）。資源の番号の表と絵の出どころ・権利は `icon/README.md`。`build.rs` は `icons.res` をリンカへ渡すだけで、組み立ての依存は無い
-**Dependencies**: wintf, ワークスペースの areka 系（`areka-actor`・`areka-parsers`・`areka-sylphya`・`areka-ghost`・`areka-kanade`・`areka-sakura`・`areka-seriko`・`areka-emo-atlas`・`areka-emo-compose`・`areka-emo-text`・`areka-nar`・`areka-update`・`areka-mcp`・`areka-placement`・`areka-runtime`・`areka-input`・`areka-session`）, human-panic, thiserror, tracing, bevy_ecs, miniz_oxide, windows。テストだけが使う `[dev-dependencies]` は `dola`（`test-support`）・`areka-user-data`・`tracing-subscriber`・`areka-shiori-client`・`areka-input`／`areka-session`（`test-support`）・`image` とテストの道具の crate
+**Dependencies**: wintf, ワークスペースの areka 系（`areka-actor`・`areka-parsers`・`areka-sylphya`・`areka-ghost`・`areka-kanade`・`areka-sakura`・`areka-seriko`・`areka-emo-atlas`・`areka-emo-compose`・`areka-emo-text`・`areka-nar`・`areka-update`・`areka-mcp`・`areka-placement`・`areka-runtime`・`areka-input`・`areka-session`）, thiserror, tracing, bevy_ecs, miniz_oxide, windows-core と非公開の束縛（`src/bindings.rs`・指示書 `areka.txt`）。テストだけが使う `[dev-dependencies]` は `dola`（`test-support`）・`areka-user-data`・`tracing-subscriber`・`areka-shiori-client`・`areka-input`／`areka-session`（`test-support`）・`image` とテストの道具の crate
 
 ### Placement Crate（areka-placement）
 **Location**: `/crates/areka-placement/`
@@ -299,7 +305,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Modules（役割のパターン）**: 依存の向きは `config` ← `resolver` ← `measure` ← `spawn`／`follow`（同じ段どうしは引き合ってよい）← 本体のシーム。`diag` は最下流（配置のモジュールを引かない・出所は `areka_placement::diag`）。失敗の型 `PlacementError` は `error.rs` に置き根から出し直す。正本は `lib.rs` の頭の説明。`follow.rs` はファサード形式の代表例（上の「モジュール分割パターン」）
 **Features**: `test-support`（テストだけが使う支えを開ける・本番のビルドには付かない）。付けるのは `areka-runtime`・`areka-input`・`areka-session` の `[dev-dependencies]` と、`areka-runtime` 自身の `test-support`（`areka-placement/test-support` へ連ねる）の 4 か所（本体へは `areka-session` の `test-support` から連なる）
 **Examples**: `examples/window-placement.rs`（crate の公開面だけで実ゴーストの窓を立てる）
-**Dependencies**: wintf, areka-parsers, emo 3 段（`areka-emo-atlas`・`areka-emo-compose`・`areka-emo-present`）, areka-sylphya, areka-ghost, bevy_ecs, thiserror, tracing, windows。**本体（`areka`）には依存しない**
+**Dependencies**: wintf, areka-parsers, emo 3 段（`areka-emo-atlas`・`areka-emo-compose`・`areka-emo-present`）, areka-sylphya, areka-ghost, bevy_ecs, thiserror, tracing, windows-core。**本体（`areka`）には依存しない**
 **Consumers**: `areka`（本番。`test-support` は `areka-session` の `test-support` から連なる）・`areka-session`（本番と、`test-support` つきの `[dev-dependencies]`）・`areka-runtime`（本番と、`test-support` つきの `[dev-dependencies]`・自身の `test-support` から連ねる）・`areka-input`（本番と、`test-support` つきの `[dev-dependencies]`）
 
 ### Runtime Crate（areka-runtime）
@@ -308,7 +314,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Contains**: `lib.rs`（宣言と結線 `wire_runtime`）・`frame/` と `frame_*.rs`（毎フレームの組み立て）・`spine*.rs`（起動〜終了・待ちの部品 `spine_wait.rs`）・`placement_tests/`（遷移の観測ログの判定器 `transition_judge*`・`transition_signoff*` ほか）・`examples/`（`collision-probe`）・`test-support` で開く支え（`*_test_support.rs`・本体のテストが引く私有の項目の口）
 **Features**: `test-support`（本体のテストだけが使う支えを開ける・本体は `[dev-dependencies]` でだけ付ける）
 **cue の受け口は `*_cue.rs` の同型**（`zorder_cue`／`move_cue`／`switch_cue`・`reload_cue`・`change_cue`・`user_break_cue`、上の層に頼る受け口は持ち主の側に本体の `install/install_cue.rs`・`update/update_cue.rs` と `areka-session` の `readme/readme_cue.rs`）: 台本の cue は全員へ配られるので、受け口は ⑴ **自己選別**（自分の担当のコマンド名だけ受理・他は良性の読み飛ばし）と ⑵ **送り出し**（UI 側へ要求を運ぶだけ）に限る。担当の重複・取りこぼしは `consumer_ledger.rs`（消費者台帳）が見張る。新しい `\!` コマンドの消費者を足すときはこの型に倣う
-**Dependencies**: wintf, dola, areka-placement, areka 系のエンジン（`areka-actor`・`areka-parsers`・`areka-sylphya`・`areka-ghost`・`areka-kanade`・`areka-sakura`・`areka-seriko`・emo 4 段）, bevy_ecs, thiserror, tracing, windows。`areka-shiori-client`・`crash-report-kit` は `test-support` のときだけ付く optional の依存
+**Dependencies**: wintf, dola, areka-placement, areka 系のエンジン（`areka-actor`・`areka-parsers`・`areka-sylphya`・`areka-ghost`・`areka-kanade`・`areka-sakura`・`areka-seriko`・emo 4 段）, bevy_ecs, thiserror, tracing, windows-core。`areka-shiori-client`・`crash-report-kit` は `test-support` のときだけ付く optional の依存
 **本体を引かない約束**: **本番は本体（`areka`）に依存せず、本体の項目を引かない**。上の層へ向かう呼び出しは口の束 `session_hooks`（`areka-session` が `hooks.rs` で据える）を通す。本体を引くテストは本体の `runtime_tests/` に置く
 **Consumers**: `areka`（本番。`test-support` は `areka-session` の `test-support` から連なる）・`areka-input`（本番と、`test-support` つきの `[dev-dependencies]`）・`areka-session`（本番と、`test-support` つきの `[dev-dependencies]`・自身の `test-support` から連ねる）
 
@@ -316,9 +322,10 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Location**: `/crates/areka-input/`
 **Purpose**: ポインタ・ホイール・クリックの入力の出来事を kanade へ運ぶ層（本体の `input_events/` から分けた・`input-crate-split` 2026-11）。`publish = false`。出所の名前は `areka_input`（`RUST_LOG` は `areka_input::<道>=debug`）。木の根は `src/lib.rs`（本体から移した入力の木の旧 `mod.rs`）で、モジュールは `src/<name>.rs`（例 `areka_input::char_watch::cursor_answer`・`areka_input::hover_region::cursor_pick`）
 **Features**: `test-support`（本体のテストだけが使う支えを開ける・本体は `[dev-dependencies]` でだけ付ける）
+**Modules（一部）**: `user_response.rs`＝利用者の応答の履歴（選択肢・アンカーの答えと送れたマウスの操作を種別ごとに最大 256 件・256 KiB で積み、MCP の `wait_user_response` が読む）
 **Cursor**: `cursor/`＝同梱のカーソルの絵（`hand.cur`・`grip.cur` と元の SVG・出どころは `cursor/README.md`）
 **Tests**: 入力の中の `#[cfg(test)]` の子ファイル（`*_tests.rs`・`spawn_assembly_tests.rs`・`crash_report_tests.rs` ほか）。集めた層を引くテストだけは `areka-session` に置く（強制退避の枝の `crates/areka-session/src/app_exit_escape_tests.rs`）
-**Dependencies**: wintf, areka-runtime, areka-placement, `areka-emo-compose`・`areka-emo-present`・`areka-emo-text`・`areka-ghost`・`areka-kanade`・`areka-sakura`, bevy_ecs, tracing, windows。`[dev-dependencies]` は `log-capture-kit` ほか。**本体（`areka`）には依存しない**（入力は実行系と配置の上に乗る）
+**Dependencies**: wintf, areka-runtime, areka-placement, `areka-emo-compose`・`areka-emo-present`・`areka-emo-text`・`areka-ghost`・`areka-kanade`・`areka-sakura`, bevy_ecs, tracing, windows-core。`[dev-dependencies]` は `log-capture-kit` ほか。**本体（`areka`）には依存しない**（入力は実行系と配置の上に乗る）
 **Consumers**: `areka`・`areka-session`（どちらも本番と、`test-support` つきの `[dev-dependencies]`）
 
 ### Session Crate（areka-session）
@@ -327,7 +334,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **BodySystems**: 本体の項目を引かず、本体へ向かう呼び出しは `body_systems.rs` の口の束 `BodySystems`（World の資源・`Copy`）を通す。中身は本体の `main.rs` の `BODY_SYSTEMS` が持ち、`register_systems` が系を登録する前に 1 回据える。据わっていなければ `body_systems_missing` を記録して何もしない束を使う
 **Features**: `test-support`（本体のテストだけが使う支えを開ける・本体は `[dev-dependencies]` でだけ付ける。切替の足場 `ghost_switch_test_support` と、ソースを読むテストの根の支え `crate_source_test_support`）
 **Tests**: 集めた層の中の `#[cfg(test)]` の子ファイル（`*_tests.rs`）。本体の本物どうしをつなぐテストは本体の `crates/areka/src/session_tests/` に置く
-**Dependencies**: wintf, dola, areka-runtime, areka-placement, areka-input, areka-user-data, `areka-ghost`・`areka-kanade`・`areka-sylphya`・`areka-parsers`・`areka-seriko`・`areka-actor`・`areka-emo-present`, bevy_ecs, thiserror, tracing, tracing-subscriber, async-io, windows。`areka-shiori-client` は `test-support` でだけ付く（偽の SHIORI の戻り値の型・切替の足場が使う）。`[dev-dependencies]` は `log-capture-kit`・`temp-path-kit`・`sample-ghost-kit` ほか。**本体（`areka`）には依存しない**（集めた層は配置・実行系・入力の上に乗る）
+**Dependencies**: wintf, dola, areka-runtime, areka-placement, areka-input, areka-user-data, `areka-ghost`・`areka-kanade`・`areka-sylphya`・`areka-parsers`・`areka-seriko`・`areka-actor`・`areka-emo-present`, bevy_ecs, thiserror, tracing, tracing-subscriber, async-io, windows-core と非公開の束縛（`src/bindings.rs`・指示書 `areka-session.txt`）。`areka-shiori-client` は `test-support` でだけ付く（偽の SHIORI の戻り値の型・切替の足場が使う）。`[dev-dependencies]` は `log-capture-kit`・`temp-path-kit`・`sample-ghost-kit` ほか。**本体（`areka`）には依存しない**（集めた層は配置・実行系・入力の上に乗る）
 **Consumers**: `areka`（本番と、`test-support` つきの `[dev-dependencies]`）
 
 ### Parser Crate
@@ -391,7 +398,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
   - `viewbox_draw.rs`（描画実行 `ViewboxExecutor`）＋ `viewbox_draw_plan.rs`（縮退判定・全域更新・計画の不整合報告）／`viewbox_draw_decoration.rs`（装飾の区間切り出しと範囲指定 `apply_font_ranges`）／`viewbox_draw_render.rs`（装飾つきの描画 `render_styled` と描画の補助）
   - `actor.rs`（アクターシェル＝型・指令の振り分け `apply_cue`・読み口・起動）＋ `actor_decoration.rs`（背景色の受け口・2 層の差し込み）／`actor_attach.rs`（登録と再追従）／`actor_present.rs`（1 コマの描画の流れ `present_frame`）
   - 新規の純粋モジュール `look.rs`（1 文字に効く見た目 `TextLook`・2 層 `LookLayers`・装飾の表・`\f` の値の状態機械）／`color.rs`（色指定の解析と無効表示の混色）
-  - スクロールの矢印と手動の送り（`balloon-scroll-arrows` 2026-10-31）: 純粋な `scroll_marker.rs`（場所ごとの手動の位置 `PlaceScroll` と送りの規則・見える範囲 `window_for`・矢印の出る条件と置き場）＋ `actor_scroll.rs`（actor の子・実行時の口 `scroll_manual_at`／`wheel_at`／`has_hidden_lines_at`／`forget_manual_at`／`forget_manual_of`・描き直しはせず次のフレームの提示に任せる・記録の出所は `areka_emo_text::actor::scroll`）＋ `marker_surface.rs`（actor の子・印の面を窓の子として文字の面の手前に挿し、矢印を描いて当たりのマスクを焼く・`windows` を使うので純粋層の外）
+  - スクロールの矢印と手動の送り（`balloon-scroll-arrows` 2026-10-31）: 純粋な `scroll_marker.rs`（場所ごとの手動の位置 `PlaceScroll` と送りの規則・見える範囲 `window_for`・矢印の出る条件と置き場）＋ `actor_scroll.rs`（actor の子・実行時の口 `scroll_manual_at`／`wheel_at`／`has_hidden_lines_at`／`forget_manual_at`／`forget_manual_of`・描き直しはせず次のフレームの提示に任せる・記録の出所は `areka_emo_text::actor::scroll`）＋ `marker_surface.rs`（actor の子・印の面を窓の子として文字の面の手前に挿し、矢印を描いて当たりのマスクを焼く・Windows の束縛を使うので純粋層の外）
   - 純粋層の字面検査（`windows` 系 crate 非依存）の走査対象は `lib.rs` の `PURE_SOURCES`、`@` 前置禁止の走査対象は `draw_format_metrics_tests.rs` の `DRAW_FACADE_SOURCES`——どちらも手保守の一覧だが、**`src/*.rs` の実ファイル集合と突き合わせる検査が両方に付いている**（`lib.rs::every_source_file_is_either_scanned_or_explicitly_excluded` と `draw_format_metrics_tests.rs::draw_facade_sources_cover_every_draw_production_file`）。新設したファイルはどちらかの一覧（純粋層なら `PURE_SOURCES`、そうでなければ `SOURCES_OUTSIDE_THE_PURE_SCAN`）へ載せるまで赤になる。
 
 ### NAR Container Crate（areka-nar）
@@ -405,15 +412,15 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Location**: `/crates/areka-update/`
 **Purpose**: ネットワーク更新の**本番**クレート（`areka-P0-update-engine` 2026-09-23）。更新定義ファイル（`updates2.dau`／`updates.txt`）を読み、ローカルの木との差分を MD5 で導き、要るファイルだけを取得・照合してファイル単位で置き換える（失敗したら置いた分を元へ戻す）。`delete.txt` による削除も同じ一周で行う。入口は `run` 1 つで、呼び出し側（`areka-P0-network-update`）は `run`・`WinHttpFetch`・`Progress`・`UpdateOutcome`・`UpdateError` だけを使う。
 **Modules**: `lib.rs`（入口と記録）／`error.rs`・`outcome.rs`（失敗と結果の語彙）／`fetch.rs`（取得口の trait）・`winhttp.rs`（その本物の実装）／`urlpath.rs`（パスのパーセント符号化の判定・復号・符号化）・`paths.rs`（定義の相対パスとローカルパスの橋渡し）／`md5.rs`（CNG で MD5）／`manifest.rs`（定義ファイルの読み手）・`diff.rs`（差分）／`work.rs`（作業フォルダ）・`commit.rs`（確定と戻し）・`delete.rs`（`delete.txt`）。テストは各ファイルの隣の `*_tests.rs`（`testkit.rs` はテスト専用の部品）
-**Dependencies**: `encoding_rs`・`thiserror`・`tracing`・`windows`（`Win32_Networking_WinHttp`・`Win32_Security_Cryptography` を自分の `Cargo.toml` で上乗せ）。外部クレートの追加は 0（`tech.md` の登記を参照）。`areka-nar` の部品は使わない（考え方と語彙だけを写す）
+**Dependencies**: `encoding_rs`・`thiserror`・`tracing`・`windows-core`（Win32 の WinHttp・Cryptography は自分の非公開の束縛で呼ぶ）。外部クレートの追加は 0（`tech.md` の登記を参照）。`areka-nar` の部品は使わない（考え方と語彙だけを写す）
 **規律**: 本番ソースで記録（`tracing::`）を綴るのは `lib.rs` だけ・失敗の記録（`tracing::error!`）は 1 か所、WinHTTP の API を綴るのは `winhttp.rs` だけ、`unsafe` を綴るのは `winhttp.rs` と `md5.rs` だけ——`src/lib_tests.rs` が本番ソースの字面で見張る。本物のネットワークを通すテストは `#[ignore]`（`winhttp_real_tests.rs`）で、常時テストは偽の取得口で回す。
 
 ### MCP Server Crate（areka-mcp）
 **Location**: `/crates/areka-mcp/`
-**Purpose**: MCP サーバの受け口の**本番**クレート（`areka-P0-mcp-server-core` 2026-10-03）。`127.0.0.1` の 1 ポート（環境変数 `AREKA_MCP_PORT`・未設定は 9801 → 9821 の早い者勝ち、どちらも使用中なら隣の 9802 → 9822 … 9810 → 9830 の計 20 候補で最初に束ねた 1 つ・番号を指定したらその 1 つだけ・`0` は待ち受けない）で Streamable HTTP（`/api/mcp/v1`）と登録案内（`/api/mcp/help`）を待ち受け、JSON-RPC の解釈は rmcp に任せる。areka が持つのは待受・`Origin`／`Host` の検査・振り分け・help・ツールの登録口と、SSP 2.9.05 と同じツール 10 本の入り口（`areka-P0-mcp-tool-entrances` 2026-10-03＝定義の逐語・引数の検査・アプリ本体への橋）と、その後ろに続ける areka 独自のツール（`areka-P0-mcp-author-tools` 2026-10-08＝`check_script`・約束の正本は `doc/ssp-mcp/areka-tools.md`）。`fn main()` が `areka_mcp::tools::all_entrances(REPLY_WAIT)` で組んだ 11 本の登録表を `areka_mcp::start(…)` へ渡して取っ手を持ち、`Drop` で畳む。ツールの中身はアプリ本体の `crates/areka/src/mcp/`（毎フレーム汲む系・`ghost_name` の解決・ツールごとの処理）が持つ。
-**Modules**: `lib.rs`（公開面の re-export）／`port.rs`（ポートの候補の列＝`DEFAULT_PORTS`・`FALLBACK_STEPS`・`candidates_from_env_value`・`read_port_candidates`）／`gate.rs`（`Origin`／`Host` の検査・純粋）／`help.rs`（案内のページ）／`registry.rs`（ツールの登録口 `ToolRegistry`・rmcp の型を含まない）／`handler.rs`（rmcp の `ServerHandler`・引数の検査を呼んで `-32602` に・形の合わない `params` を `-32602` に・`tools/list` は登録順）／`check.rs`（inputSchema に照らした引数の検査・純粋）／`tools/`（`mod.rs`＝10 本の表 `TABLE`〔SSP の並び〕・独自のツールの表 `OWN_TABLE`・`ToolCall`・`entrances`（10 本）・`all_entrances`（10 本＋独自）・1 行を登録する `register_row`・`REPLY_WAIT`、`bridge.rs`＝`ToolRequest`・`ReplyTo`・`Pending`・送って待つ `call`、`outcome.rs`＝結果の 4 つの形、ツールごとの 10 ファイル＝定義の逐語 `DEFINITION`・`Args`・`parse`、独自のツールの `check_script.rs`＝定義・help の 1 行 `SUMMARY_JA`・診断の種類 `Kind`・`Diagnostic`・結果の組み立て `render`）／`dispatch.rs`（HTTP の振り分け）／`server.rs`（待受と取っ手 `McpServer`）。テストは隣の `*_tests.rs`（`port_tests.rs`・`gate_tests.rs`・`help_tests.rs`・`registry_tests.rs` と、実ソケットの `server_tests.rs`・`server_protocol_tests.rs`・`server_gate_help_tests.rs`）。`testkit.rs` はテスト専用の部品（手書きの HTTP/1.1 クライアント）
+**Purpose**: MCP サーバの受け口の**本番**クレート（`areka-P0-mcp-server-core` 2026-10-03）。`127.0.0.1` の 1 ポート（環境変数 `AREKA_MCP_PORT`・未設定は 9801 → 9821 の早い者勝ち、どちらも使用中なら隣の 9802 → 9822 … 9810 → 9830 の計 20 候補で最初に束ねた 1 つ・番号を指定したらその 1 つだけ・`0` は待ち受けない）で Streamable HTTP（`/api/mcp/v1`）と登録案内（`/api/mcp/help`）を待ち受け、JSON-RPC の解釈は rmcp に任せる。areka が持つのは待受・`Origin`／`Host` の検査・振り分け・help・ツールの登録口と、SSP 2.9.05 と同じツール 10 本の入り口（`areka-P0-mcp-tool-entrances` 2026-10-03＝定義の逐語・引数の検査・アプリ本体への橋）と、その後ろに続ける areka 独自のツール（`areka-P0-mcp-author-tools` 2026-10-08＝`check_script`・約束の正本は `doc/ssp-mcp/areka-tools.md`）・`set_property`・`wait_user_response`（利用者の応答の履歴を読む・同じ正本）。`fn main()` が `areka_mcp::tools::all_entrances(REPLY_WAIT)` で組んだ 13 本の登録表を `areka_mcp::start(…)` へ渡して取っ手を持ち、`Drop` で畳む。ツールの中身はアプリ本体の `crates/areka/src/mcp/`（毎フレーム汲む系・`ghost_name` の解決・ツールごとの処理）が持つ。
+**Modules**: `lib.rs`（公開面の re-export）／`port.rs`（ポートの候補の列＝`DEFAULT_PORTS`・`FALLBACK_STEPS`・`candidates_from_env_value`・`read_port_candidates`）／`gate.rs`（`Origin`／`Host` の検査・純粋）／`help.rs`（案内のページ）／`registry.rs`（ツールの登録口 `ToolRegistry`・rmcp の型を含まない）／`handler.rs`（rmcp の `ServerHandler`・引数の検査を呼んで `-32602` に・形の合わない `params` を `-32602` に・`tools/list` は登録順）／`check.rs`（inputSchema に照らした引数の検査・純粋）／`tools/`（`mod.rs`＝10 本の表 `TABLE`〔SSP の並び〕・独自のツールの表 `OWN_TABLE`・`ToolCall`・`entrances`（10 本）・`all_entrances`（10 本＋独自）・1 行を登録する `register_row`・`REPLY_WAIT`、`bridge.rs`＝`ToolRequest`・`ReplyTo`・`Pending`・送って待つ `call`、`outcome.rs`＝結果の 4 つの形、ツールごとの 10 ファイル＝定義の逐語 `DEFINITION`・`Args`・`parse`、独自のツールの `check_script.rs`＝定義・help の 1 行 `SUMMARY_JA`・診断の種類 `Kind`・`Diagnostic`・結果の組み立て `render`、`set_property.rs`・`wait_user_response.rs`＝同じく独自のツールの定義・引数の検査）／`dispatch.rs`（HTTP の振り分け）／`server.rs`（待受と取っ手 `McpServer`）。テストは隣の `*_tests.rs`（`port_tests.rs`・`gate_tests.rs`・`help_tests.rs`・`registry_tests.rs` と、実ソケットの `server_tests.rs`・`server_protocol_tests.rs`・`server_gate_help_tests.rs`）。`testkit.rs` はテスト専用の部品（手書きの HTTP/1.1 クライアント）
 **Dependencies**: `areka-actor`（ワークスペース内はこれだけ＝wintf・kanade・ghost を知らない葉）・`rmcp`・`tokio`・`tokio-util`・`hyper`・`hyper-util`・`http-body-util`・`tower-service`・`serde_json`・`tracing`（`tech.md` の登記を参照）。依存の向きは `areka` → `areka-mcp` と、中継 `areka-mcp-bridge` → `areka-mcp`（定数と表を読むだけ＝`SERVER_NAME`・`SERVER_VERSION`・`INSTRUCTIONS`・`tools::all_specs` など。下の「MCP Bridge Crate」）
-**規律**: 公開面（`lib.rs`）に rmcp・tokio・hyper の型を出さない。tokio は `spawn_actor("mcp", …)` のスレッドの中の `current_thread` 1 本だけ。rmcp の `ServerHandler`／`ToolRouter` を使うのは `handler.rs` だけ、HTTP の状態コード（`StatusCode`）と rmcp の `StreamableHttpService` を使うのは `dispatch.rs` だけ。本番のツールは `tools::all_entrances` の 11 本（SSP と同じ 10 本＋`check_script`）。`entrances` は 10 本のまま変えない。SSP と同じ 10 本の中身を作る spec は `tools/` と `crates/areka/src/mcp/` の自分のツールのファイルだけを書き換え、共有ファイル（`handler.rs`・`check.rs`・`tools/{mod,bridge,outcome}.rs`・`mcp/{mod,resolve}.rs`）は触らない。独自のツールを足す spec は `doc/ssp-mcp/areka-tools.md` の「⑹」の手順のファイル（`tools/mod.rs`・`handler.rs`・`mcp/mod.rs` を含む）を触るので、互いに同じウェーブに置かない（roadmap の「MCP の 3 段目の約束」）。`log-capture-kit` は `[dev-dependencies]` だけ。テストは OS が選んだ番号（`start(&[0], …)`・先に占めた番号の次に 0 を置く `start(&[taken, 0], …)`、または `127.0.0.1:0` で先に占めた番号）か空の列 `start(&[], …)` だけを使い、既定の 9801・9821（と隣の候補）を掴まない。
+**規律**: 公開面（`lib.rs`）に rmcp・tokio・hyper の型を出さない。tokio は `spawn_actor("mcp", …)` のスレッドの中の `current_thread` 1 本だけ。rmcp の `ServerHandler`／`ToolRouter` を使うのは `handler.rs` だけ、HTTP の状態コード（`StatusCode`）と rmcp の `StreamableHttpService` を使うのは `dispatch.rs` だけ。本番のツールは `tools::all_entrances` の 13 本（SSP と同じ 10 本＋`check_script`・`set_property`・`wait_user_response`）。`entrances` は 10 本のまま変えない。SSP と同じ 10 本の中身を作る spec は `tools/` と `crates/areka/src/mcp/` の自分のツールのファイルだけを書き換え、共有ファイル（`handler.rs`・`check.rs`・`tools/{mod,bridge,outcome}.rs`・`mcp/{mod,resolve}.rs`）は触らない。独自のツールを足す spec は `doc/ssp-mcp/areka-tools.md` の「⑹」の手順のファイル（`tools/mod.rs`・`handler.rs`・`mcp/mod.rs` を含む）を触るので、互いに同じウェーブに置かない（roadmap の「MCP の 3 段目の約束」）。`log-capture-kit` は `[dev-dependencies]` だけ。テストは OS が選んだ番号（`start(&[0], …)`・先に占めた番号の次に 0 を置く `start(&[taken, 0], …)`、または `127.0.0.1:0` で先に占めた番号）か空の列 `start(&[], …)` だけを使い、既定の 9801・9821（と隣の候補）を掴まない。
 
 ### MCP Bridge Crate（areka-mcp-bridge）
 **Location**: `/crates/areka-mcp-bridge/`（SSP の `mcp.exe` との差の記録は `/doc/ssp-mcp/bridge-diff-areka.md`・開発者の机へ置く道具は `/tools/mcp-bridge-install.ps1`）
@@ -430,10 +437,6 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Dependencies**: `std` と `tracing` だけ（記録の文は ASCII＝中継が標準エラーへ出すため）・`publish = false`。dev は `temp-path-kit`。ワークスペース内の本番 crate への依存は 0。依存の向きは主に `areka-user-data` → `areka_session::roots::user_root` → 呼び手（`boot_config`・`roots`・`menu`・`install`・`update`・`session`）で、`areka-session` の `boot_config.rs`（`app_profile_dir`・`PROFILE_DIR_ENV`）と `areka-session` の `roots/resolve.rs`（型 `UserRoot`・`UserRootOrigin`）は `areka-user-data` を直に使う。中継は `areka-mcp-bridge` → `areka-user-data`
 **規律**: テストはプロセスの形（`areka_session::roots::user_root::layout()`）や本物の `%LOCALAPPDATA%` に頼らず、値を組んで判断の関数を直接呼ぶ（写しと引き継ぎの根は `target\` の下）。
 
-### SHIORI ABI Crate
-**Location**: `/crates/shiori-abi/`
-**Purpose**: 脳（SHIORI）との**内部唯一 ABI**。`IShiori`/`IShioriHost` のカスタム COM 定義（HSTRING/UTF-16・IID 既定義）＋エルゴノミック変換層。UI 基盤（wintf）に依存させない最小依存クレート（下流 32bit ホスト/pasta が同 ABI を共有）。x64 native 脳は in-proc COM、過去互換は 32bit Rust ホスト（host-32）が IPC 越しに同 ABI を実装。
-
 ### areka-shiori Crates（SHIORI DLL を別プロセスで抱えるブリッジ・3クレート＋試験用 DLL）
 **Location**: `/crates/areka-shiori-host-ipc/`・`/crates/areka-shiori-client/`・`/crates/areka-shiori-host/`
 **Purpose**: x64/arm64 の areka から SHIORI DLL（emo2 の 32bit `pasta.dll`・x64／arm64 の DLL）を別プロセスの helper で駆動するブリッジ。descript.txt の `shiori` から接尾辞つきの DLL（`.x64.dll`・`.arm64.dll`）を先に選び、その機械の種類の helper（`areka-shiori-host.{x86,x64,arm64}.exe`・`HelperSet` が名前を持つ）で読む。`shiori_get_api` を持つ DLL は SHIORI4 の C ABI（v4）か v3 互換で読む（`shiori4-api` 2026-12-03 完了。M1 ①shiori トラック・`areka-P0-host32-ipc` 2026-07-02 完了）。
@@ -445,16 +448,25 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 - トランスポートは **WM_COPYDATA 一本化＋再入 RESPONSE**（named pipe 不要）。x64⟷x86 を跨ぐのは生バイト列のみ
 - 下流ユニット（shiori-load／request／lifecycle）はこの seam の上に増分
 
-### Test DLL Fixture Crates（areka-shiori-testdll・shiori4-testdll）
-**Location**: `/crates/areka-shiori-testdll/`・`/crates/shiori4-testdll/`
+### Test DLL Fixture Crates（areka-shiori-testdll ほか）
+**Location**: `/crates/areka-shiori-testdll/`
 **Purpose**: 実 SHIORI 境界を踏む決定論テストの fixture DLL 群（いずれも cdylib・テスト専用）:
 - **`areka-shiori-testdll`**: 最小 SHIORI DLL fixture（出力名 `shiori.dll`・**i686**）。pasta 非依存の決定的 LOAD／request E2E を成立させる host-32 トラック所有の最小実装（flat-C の `load`/`unload`/`request` 3 エクスポート・署名正確源は `vendors/pasta` の windows.rs）。
 - **`areka-shiori-testdll-loadu`**（`/crates/areka-shiori-testdll-loadu/`）: 2 本目の最小 SHIORI DLL fixture（出力名 `shiori_loadu.dll`・**i686**）。flat-C の `loadu`/`load`/`unload`/`request` 4 エクスポートで、初期化の入口のどちらが呼ばれ何を受け取ったかを env `AREKA_SHIORI_TESTDLL_LOADU_RECORD` のファイルへ記録し、`AREKA_SHIORI_TESTDLL_LOADU_FAIL=1` で `loadu` が偽を返す。helper の i686 限定テスト（`crates/areka-shiori-host/src/shiori_proxy_loadu_tests.rs`）だけが読む（所在は env `AREKA_SHIORI_TESTDLL_LOADU_DLL` で上書き可）。既存の `areka-shiori-testdll` は無改変のまま並べる（`areka-P0-shiori-loadu`）。
-- **`shiori4-testdll`**: **x64** SHIORI4 決定論テスト DLL。正典イベント集合へ実 emo2 pasta 採取のゴールデンスナップショットを決定論 replay する「脳」（ReplayBrain・`shiori_factory` export）。
 
 ### Pilot (Two-Tunnel Knowledge) Crate
 **Location**: `/crates/pilot/`
 **Purpose**: 二坑モデルの**先進坑（pilot・使い捨て）知見クレート**。**空（最小）`lib.rs` ＋ 探索コードは `examples/<spec-name>/` のみ**という構造で葉ノード隔離を担保（出荷グラフから被依存しない＝可逆性の構造的担保）。完了 pilot はここへ隔離保全（例: `examples/pilot-clickthrough-alpha-toggle/`・`examples/shiori-host-32/`。後者と `examples/wintf-winmsg-executor/` は `pilot-` 接頭辞の規約〔two-tunnel.md〕より前の名前で、改名はしない）。規律の正本は `.kiro/steering/two-tunnel.md`。
+
+### Tool Bindings Crate（tool-bindings）
+**Location**: `/crates/tool-bindings/`（指示書は `/crates/tool-bindings/src/*.txt`）
+**Purpose**: crate ごとの Windows の束縛を指示書（`<package>.txt`・`<package>.dev.txt`・`<package>.<名>.txt`）から `windows-bindgen` で作り直し、`--check` で作業木の束縛との食い違いを確かめる**開発の道具**（`publish = false`・areka 本体の部品ではない）。`cargo run -p tool-bindings`（全部）／`-- <名>`（名指し）／`-- --check`（全体テストの段 `bindings drift check`）。`windows-bindgen` を引くのはこの crate だけ。端末へ出す文は ASCII だけ
+**Modules**: `main.rs`（指示書の名の一覧 `INSTRUCTIONS`・作り直し・`--check`）＋ `main_tests.rs`
+**公開の口の見張り**: `tools/bindings-api-guard.ps1`（束縛の型が公開の口に出ていないかを rustdoc の JSON で歩く・較正の検体 `tools/bindings-api-guard-fixture`・全体テストの段 `bindings api guard`）。作法は `tech.md` の「Windows の API の束縛」
+
+### Alloc Count Kit Crate（alloc-count-kit）
+**Location**: `/crates/alloc-count-kit/`
+**Purpose**: テストのバイナリの中だけで、印を付けたスレッドの確保と解放を区間ごとに数えるテスト専用の crate（`publish = false`）
 
 ### Log Capture Kit Crate（log-capture-kit）
 **Location**: `/crates/log-capture-kit/`
@@ -476,7 +488,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Location**: `/crates/crash-report-kit/`
 **Purpose**: テストの実行ファイルが落ちたときの報告（受け手・プロセスの寿命の MTA・報告の行・許可の持ち手の表）を**ワークスペースで唯一定義する**テスト専用 leaf。据え付けの `.CRT$XCU` の静的変数は上流の rlib に置くとリンクに入らないので、使い手の各テストの実行ファイルの根の crate に 1 つずつ置く。
 **Modules**: `lib.rs`（本体と公開の入口 `install`・`installed`・`hold`・`release`・較正の口 `crash_on_an_unnamed_thread`）＋ `lib_tests.rs`（自分の据え付けと檻・装置なしの較正）
-**Dependencies**: `windows` だけ（ワークスペースの表）・ワークスペース内 crate への依存は 0・`publish = false`
+**Dependencies**: `windows-core` だけ（ワークスペースの表）と自分の非公開の束縛・ワークスペース内 crate への依存は 0・`publish = false`
 **Consumers**: `[dev-dependencies]` で `wintf`・`areka-placement`、`areka-runtime` は `test-support` の任意の依存と `[dev-dependencies]`。`areka-input`・`areka-session` と本体は `areka_runtime::crash_report_test_support` を通る。報告の行（`AREKA-CRASH`）は `tools/load-flake.ps1` が字面で拾う。
 
 ### Sample Ghost Kit Crate（sample-ghost-kit）
@@ -493,7 +505,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Purpose**: 実機の試験の窓口を**ワークスペースで唯一定義する**テスト専用のクレート（`areka-P0-real-run-mcp-kit` 2026-10-19）。本物の areka を子として立てる（`Launch` の 5 通り＝検体・任意のゴースト・検体の根・任意の根・空の根）・出力を待つ・MCP のツールを呼ぶ（`call`・`call_until`）・利用者と同じ閉じ方で閉じる（`close`）か自分で終わるのを待つ（`wait_exit`）・落ちた回の証拠を `target\test-roots\areka-rr-…` に残す、を 1 か所で持つ。32bit の仲介の判定と揃え方・空いた番号の選び方・子の番犬もここだけにある。使い方の正本は `doc/testing.md` の「実機の試験」の節。
 **Pattern**: 起動の指定 `RealRun`（組み立て → `spawn`）と走りの取っ手 `Run`。落ちたかは取っ手の破棄の時の panic の有無で決める（試験は `Result` でなく panic で落とす）。MCP は公式 SDK `rmcp` の呼び手の側で話し、tokio の器は呼ぶ間だけ回して呼び手に見せない。窓口自身の試験は偽の子 `src/bin/real-run-fake-areka.rs` と本物の受け口で、窓・GPU・SHIORI を使わずに決定論で回す。
 **Modules**: `launch.rs`（起動の指定・子へ渡す形を綴る唯一の場所）／`run.rs`（取っ手・既定の時間 `Limits`・破棄の順）／`output.rs`（出力の待ち）／`mcp.rs`（MCP の呼び出しと失敗の見分け）／`close.rs`（閉じ方と終わり方の読み分け）／`evidence.rs`（回の置き場と証拠）／`i686.rs`（32bit の仲介）
-**Dependencies**: `sample-ghost-kit`・`temp-path-kit`・`areka-mcp-bridge`・`areka-mcp`（偽の子だけが使う）・`areka-user-data`・`rmcp`（`client`）・`tokio`・`serde_json`・`windows`・`tracing`・`tracing-subscriber`（新しい外の依存 0）・`publish = false`
+**Dependencies**: `sample-ghost-kit`・`temp-path-kit`・`areka-mcp-bridge`・`areka-mcp`（偽の子だけが使う）・`areka-user-data`・`rmcp`（`client`）・`tokio`・`serde_json`・`windows-core`・`tracing`・`tracing-subscriber`（新しい外の依存 0）・`publish = false`
 **Consumers**: テスト専用（`[dev-dependencies]`）で `areka`。**`[dependencies]` へは決して置かない**（`log-capture-kit/tests/sample_path_guard_test.rs` が、`sample-ghost-kit` を引く例外の 1 件として載せたうえで、このクレートがどの本番の依存にも現れないことを判定する＝間接の道も赤にする）
 
 ### Surface Compare Crate（surface-compare）
@@ -532,9 +544,10 @@ use std::sync::Arc;
 
 // 外部クレート（アルファベット順）
 use bevy_ecs::prelude::*;
-use windows::UI::Composition::*;
+use windows_core::Interface;
 
 // 内部モジュール（相対パス）
+use crate::bindings::*;
 use crate::com::wuc::*;
 use crate::ecs::window::*;
 ```
@@ -542,7 +555,7 @@ use crate::ecs::window::*;
 ## Code Organization Principles
 
 - **レイヤー分離**: COM→ECS→Message Handlingの依存方向を厳守
-- **COMライフタイム**: `windows-rs`提供のスマートポインターで直接管理
+- **COMライフタイム**: `windows-core` の COM のインターフェース（参照の数は `Clone`／`Drop`）で管理し、crate をまたぐ長い持ちは `wintf::com::shared` の包む構造体で持つ
 - **unsafe隔離**: `unsafe`ブロックはCOMラッパー層に集約し、安全なAPIを上位層に提供
 - **モジュール独立性**: 各モジュールは独立してテスト可能な単位として設計
 - **テスト入口の固定化**: `tests/{domain}.rs` は束ね役に留め、実テストはドメイン配下へ寄せる

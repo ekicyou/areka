@@ -37,7 +37,10 @@ fn only_the_os_port_spells_shell_execute() {
                 let path = entry.expect("項目を読める").path();
                 if path.is_dir() {
                     stack.push(path);
-                } else if path.extension().is_some_and(|e| e == "rs") {
+                } else if path.extension().is_some_and(|e| e == "rs")
+                    // 生成した束縛は宣言だけで呼ばない
+                    && path.file_name().is_some_and(|n| n != "bindings.rs")
+                {
                     read += 1;
                     if std::fs::read_to_string(&path)
                         .expect("ソースを読める")

@@ -13,7 +13,7 @@
 //! 開けない自分宛の荷物・断り・読み飛ばした指定・送出の失敗のいずれも `warn!` で記録する。
 //! 受信端が閉じていても台本は殺さない（記録して継続する）。
 
-use std::sync::mpsc::Sender;
+use wintf::ecs::world::WakingSender;
 
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, warn};
@@ -43,15 +43,15 @@ fn is_update_option(param: &str) -> bool {
 
 /// 台本の更新の受け口。
 ///
-/// 配送は台本ごとに受け口を複製するため [`Clone`] が要る（どの複製も窓口の単一の受信端へ届く）。
+/// 配送は台本ごとに受け口を複製するため [`Clone`] が要る（どの複製も受け口を作ったゴーストの席の受け端へ届く）。
 #[derive(Clone)]
 pub(crate) struct UpdateCueSink {
-    /// 窓口の生の要求の送出端（`update::desk::raw_sender` から借りる）。
-    tx: Sender<RawUpdateRequest>,
+    /// 受け口を作ったゴーストの席の受け端への送出端（`seat_cues::cue_sinks` が作る）。
+    tx: WakingSender<RawUpdateRequest>,
 }
 
 impl UpdateCueSink {
-    pub(crate) fn new(tx: Sender<RawUpdateRequest>) -> Self {
+    pub(crate) fn new(tx: WakingSender<RawUpdateRequest>) -> Self {
         Self { tx }
     }
 }

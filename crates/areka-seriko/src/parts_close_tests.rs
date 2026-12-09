@@ -213,6 +213,7 @@ fn fired_word_clock_dropped_unseen_logs_unshown() {
             PartAnim::Playing {
                 started_at: at_ms(2000),
                 acts_through: None,
+                pace: crate::pace::Pace::REST,
             },
         );
     }

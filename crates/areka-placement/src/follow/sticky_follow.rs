@@ -19,6 +19,9 @@ use wintf::ecs::{Point, WindowPos};
 
 use super::super::chain_finalize::ScriptPlaced;
 use super::super::persist::saved_form_anchor;
+use super::super::seat::{GhostSeatId, seat_ghost_name};
+use super::super::seat_windows::seat_state;
+use super::super::spawn::GhostWindowMarker;
 use super::super::sticky_group_ledger::StickyGroupLedger;
 use super::{
     Anchor, Anchored, BalloonFollowTrigger, CharWindowMarker, MonitorSnapshot, PlacementRoute,
@@ -56,24 +59,27 @@ pub fn wintf_moves_window(anchor: Anchor, grouped: bool) -> bool {
     anchor.is_free() && !grouped
 }
 
-/// すべてのキャラクターの窓の `DragConfig.move_window` を、今の `Anchored` と帳簿から付け直す。
+/// すべてのキャラクターの窓の `DragConfig.move_window` を、今の `Anchored` と窓の席の帳簿から付け直す。
 ///
 /// 帳簿が無い（窓を作る閉包がまだ据えていない）ときは、どの窓も組なしとして付ける。
 pub fn sync_drag_writer(world: &mut World) {
-    let grouped: Vec<u32> = world
-        .get_resource::<StickyGroupLedger>()
-        .map(|ledger| {
-            ledger
-                .groups()
-                .iter()
-                .flat_map(|g| g.members.iter().copied())
-                .collect()
+    let mut query = world.query::<(
+        Entity,
+        Option<&GhostWindowMarker>,
+        &CharWindowMarker,
+        &Anchored,
+    )>();
+    let writes: Vec<(Entity, bool)> = query
+        .iter(world)
+        .map(|(window, seat, marker, anchored)| {
+            let in_group = !ledger_partners(world, seat.map(|m| m.seat), marker.scope).is_empty();
+            (window, wintf_moves_window(anchored.0, in_group))
         })
-        .unwrap_or_default();
-    let mut query = world.query::<(&CharWindowMarker, &Anchored, &mut DragConfig)>();
-    for (marker, anchored, mut drag) in query.iter_mut(world) {
-        let in_group = u32::try_from(marker.scope).is_ok_and(|s| grouped.contains(&s));
-        drag.move_window = wintf_moves_window(anchored.0, in_group);
+        .collect();
+    for (window, moves) in writes {
+        if let Some(mut drag) = world.get_mut::<DragConfig>(window) {
+            drag.move_window = moves;
+        }
     }
 }
 
@@ -81,6 +87,8 @@ pub fn sync_drag_writer(world: &mut World) {
 #[derive(Resource, Debug, Clone)]
 pub struct CharDragSession {
     dragged: Entity,
+    /// ドラッグした窓の席（席の印の無い窓なら `None`）。
+    seat: Option<GhostSeatId>,
     /// ドラッグした窓の始めの位置（`OnDragStart` のときの `WindowPos`・量の起点）。
     dragged_start: PointPx,
     /// このドラッグで wintf が窓を動かすか（wintf が `move_window` を控えたのと同じ回に読む）。
@@ -89,6 +97,13 @@ pub struct CharDragSession {
     anchor: Anchor,
     /// 組の相手（窓の無い相手は入れない）とその始めの位置。
     partners: Vec<PartnerStart>,
+}
+
+impl CharDragSession {
+    /// ドラッグしている窓の席。
+    pub fn seat(&self) -> Option<GhostSeatId> {
+        self.seat
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -117,14 +132,27 @@ fn size_px(world: &World, window: Entity) -> SizePx {
         .unwrap_or(SizePx { w: 0, h: 0 })
 }
 
+fn seat_of(world: &World, window: Entity) -> Option<GhostSeatId> {
+    world.get::<GhostWindowMarker>(window).map(|m| m.seat)
+}
+
 fn scope_of(world: &World, window: Entity) -> Option<usize> {
     world.get::<CharWindowMarker>(window).map(|m| m.scope)
 }
 
-/// 帳簿での組の相手のスコープ（帳簿が無い・組に無ければ空）。
-fn ledger_partners(world: &World, scope: usize) -> Vec<u32> {
+/// 席のキャラクターの窓のうちスコープ `scope` の窓（ほかの席の同じ番号の窓は見ない）。
+fn seat_char_window(world: &mut World, seat: Option<GhostSeatId>, scope: u32) -> Option<Entity> {
+    world
+        .query::<(Entity, &CharWindowMarker, Option<&GhostWindowMarker>)>()
+        .iter(world)
+        .find(|(_, m, owner)| u32::try_from(m.scope) == Ok(scope) && owner.map(|o| o.seat) == seat)
+        .map(|(e, _, _)| e)
+}
+
+/// 席の帳簿での組の相手のスコープ（帳簿が無い・組に無ければ空）。
+fn ledger_partners(world: &World, seat: Option<GhostSeatId>, scope: usize) -> Vec<u32> {
     match (
-        world.get_resource::<StickyGroupLedger>(),
+        seat.and_then(|seat| seat_state::<StickyGroupLedger>(world, seat)),
         u32::try_from(scope),
     ) {
         (Some(ledger), Ok(scope)) => ledger.partners_of(scope),
@@ -149,19 +177,16 @@ pub fn begin_char_drag(world: &mut World, dragged: Entity) {
     let wintf_moves = world
         .get::<DragConfig>(dragged)
         .is_some_and(|d| d.move_window);
+    let seat = seat_of(world, dragged);
     let wanted = scope_of(world, dragged)
-        .map(|scope| ledger_partners(world, scope))
+        .map(|scope| ledger_partners(world, seat, scope))
         .unwrap_or_default();
     let mut partners = Vec::new();
     for want in wanted {
-        let found = world
-            .query::<(Entity, &CharWindowMarker)>()
-            .iter(world)
-            .find(|(_, m)| u32::try_from(m.scope) == Ok(want))
-            .map(|(e, m)| (e, m.scope));
-        match found.and_then(|(window, scope)| {
+        let found = seat_char_window(world, seat, want);
+        match found.and_then(|window| {
             position_px(world, window).map(|start| PartnerStart {
-                scope,
+                scope: want as usize,
                 window,
                 start,
             })
@@ -169,6 +194,8 @@ pub fn begin_char_drag(world: &mut World, dragged: Entity) {
             Some(partner) => partners.push(partner),
             None => warn!(
                 event = "sticky_member_absent",
+                seat = seat.map(GhostSeatId::get),
+                ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
                 scope = want,
                 when = "drag",
                 "sticky: 組に窓の無いスコープがある（連れ動きから外す）"
@@ -177,6 +204,7 @@ pub fn begin_char_drag(world: &mut World, dragged: Entity) {
     }
     world.insert_resource(CharDragSession {
         dragged,
+        seat,
         dragged_start,
         wintf_moves,
         anchor,
@@ -225,7 +253,7 @@ fn session_for(world: &World, dragged: Entity) -> Option<CharDragSession> {
         None => "no_session",
     };
     if let Some(scope) = scope_of(world, dragged)
-        && !ledger_partners(world, scope).is_empty()
+        && !ledger_partners(world, seat_of(world, dragged), scope).is_empty()
     {
         warn!(
             event = "sticky_follow_skipped",
@@ -345,20 +373,17 @@ pub(crate) fn finish_char_drag(
 /// `\![move]` の連れ動き: 動かした窓が実際に動いた量 `delta` で、組の相手を今の位置から
 /// 動かす。経路は `MoveCue`（バルーンは付いて動き、記憶に書かない）。
 /// 時間つきでも即時。量が 0・相手なしなら何もしない。
-pub fn follow_sticky_move(world: &mut World, target_scope: u32, delta: PointPx) {
+pub fn follow_sticky_move(world: &mut World, seat: GhostSeatId, target_scope: u32, delta: PointPx) {
     if delta == (PointPx { x: 0, y: 0 }) {
         return;
     }
     let mut moved = Vec::new();
-    for want in ledger_partners(world, target_scope as usize) {
-        let Some(window) = world
-            .query::<(Entity, &CharWindowMarker)>()
-            .iter(world)
-            .find(|(_, m)| u32::try_from(m.scope) == Ok(want))
-            .map(|(e, _)| e)
-        else {
+    for want in ledger_partners(world, Some(seat), target_scope as usize) {
+        let Some(window) = seat_char_window(world, Some(seat), want) else {
             warn!(
                 event = "sticky_member_absent",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope = want,
                 when = "move",
                 "sticky: 組に窓の無いスコープがある（連れ動きから外す）"
@@ -370,6 +395,8 @@ pub fn follow_sticky_move(world: &mut World, target_scope: u32, delta: PointPx) 
             position_px(world, window),
         ) else {
             warn!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope = want,
                 entity = ?window,
                 "sticky: 組の相手の向きか位置が読めないので動かさない"
@@ -392,6 +419,8 @@ pub fn follow_sticky_move(world: &mut World, target_scope: u32, delta: PointPx) 
     if !moved.is_empty() {
         info!(
             event = "sticky_follow",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             trigger = "move",
             scope = target_scope,
             partners = ?moved,
@@ -404,11 +433,13 @@ pub fn follow_sticky_move(world: &mut World, target_scope: u32, delta: PointPx) 
 
 /// `ignore-sticky-window` で組の相手を動かさなかったことを、相手がいるときだけ記録する。
 /// 組は解かない。
-pub fn log_sticky_ignored(world: &World, target_scope: u32) {
-    let partners = ledger_partners(world, target_scope as usize);
+pub fn log_sticky_ignored(world: &World, seat: GhostSeatId, target_scope: u32) {
+    let partners = ledger_partners(world, Some(seat), target_scope as usize);
     if !partners.is_empty() {
         info!(
             event = "sticky_follow_ignored",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope = target_scope,
             partners = ?partners,
             "sticky: ignore-sticky-window なので組の相手を動かさない（組は残す）"

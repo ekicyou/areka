@@ -9,12 +9,13 @@ use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
-use windows::Win32::UI::Controls::Dialogs::{
-    CommDlgExtendedError, GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY,
-    OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
+use windows_core::{HRESULT, PCWSTR, PWSTR};
+
+use crate::bindings::{
+    COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize, CommDlgExtendedError,
+    GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NOCHANGEDIR,
+    OFN_PATHMUSTEXIST, OPENFILENAMEW,
 };
-use windows::core::{HRESULT, PCWSTR, PWSTR};
 
 /// 選ぶ画面のフィルタ（表示名とパターンの組を並んだ順に）。書庫と「すべてのファイル」。
 const FILTERS: [(&str, &str); 2] = [
@@ -36,8 +37,8 @@ pub(crate) enum PickError {
 
 /// ファイルを選ぶ画面を出して、選ばれたパスを返す（取り消しは None）。呼んだスレッドを塞ぐ。
 pub(crate) fn pick_archive() -> Result<Option<PathBuf>, PickError> {
-    // SAFETY: 引数は None と定数。初期化に成功したときだけ、同じスレッドで対にして解放する。
-    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    // SAFETY: 引数は null と定数。初期化に成功したときだけ、同じスレッドで対にして解放する。
+    let hr = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_APARTMENTTHREADED as u32) };
     if hr.is_err() {
         return Err(PickError::Com(hr));
     }
@@ -49,11 +50,11 @@ pub(crate) fn pick_archive() -> Result<Option<PathBuf>, PickError> {
         nFilterIndex: 1,
         lpstrFile: PWSTR(buffer.as_mut_ptr()),
         nMaxFile: buffer.len() as u32,
-        Flags: OFN_FILEMUSTEXIST
+        Flags: (OFN_FILEMUSTEXIST
             | OFN_PATHMUSTEXIST
             | OFN_HIDEREADONLY
             | OFN_NOCHANGEDIR
-            | OFN_EXPLORER,
+            | OFN_EXPLORER) as u32,
         ..Default::default()
     };
     // SAFETY: `ofn` の指す領域（フィルタ・パスの受け）は呼び出しの間ずっと生存し、長さは実物と一致する。
@@ -63,7 +64,7 @@ pub(crate) fn pick_archive() -> Result<Option<PathBuf>, PickError> {
     let code = if chosen {
         0
     } else {
-        unsafe { CommDlgExtendedError() }.0
+        unsafe { CommDlgExtendedError() }
     };
     // SAFETY: 上の初期化の成功と対になる解放（同じスレッド）。
     unsafe { CoUninitialize() };

@@ -12,7 +12,7 @@ fn log_of(
     context: &'static str,
     repeat: Option<(&'static str, i32)>,
 ) -> log_capture_kit::CapturedEvent {
-    let e = windows::core::Error::from_hresult(windows::core::HRESULT(E_FAIL));
+    let e = windows_core::Error::from_hresult(windows_core::HRESULT(E_FAIL));
     let (err, mut events) = capture(|| device_err(context, repeat)(e));
     assert!(matches!(
         err,

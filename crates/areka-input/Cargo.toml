@@ -11,7 +11,7 @@ repository.workspace = true
 
 [features]
 # 本体のテストだけが使う支えを開ける・本体は dev-dependency でだけ付ける。
-test-support = []
+test-support = ["areka-placement/test-support"]
 
 [dependencies]
 wintf = { path = "../wintf" }
@@ -28,9 +28,10 @@ areka-kanade = { path = "../areka-kanade" }
 areka-sakura = { path = "../areka-sakura" }
 bevy_ecs = { workspace = true }
 tracing = { workspace = true }
-windows = { workspace = true }
+windows-core = { workspace = true }
 
 [dev-dependencies]
+wintf = { path = "../wintf", features = ["test-support"] }
 # ログ捕捉テストの硬化機構の唯一の定義元。
 # ワークスペース内 crate に依存しない leaf・publish = false・テスト専用であり、
 # 出荷クロージャに新規外部依存を持ち込まない（必須依存は tracing のみ＝既出）。
@@ -40,6 +41,8 @@ log-capture-kit = { path = "../log-capture-kit" }
 areka-parsers = { path = "../areka-parsers" }
 areka-sylphya = { path = "../areka-sylphya" }
 areka-seriko = { path = "../areka-seriko" }
+# 表示の指令の受け口の型（`RuntimeWiring::new` が受ける）。
+areka-actor = { path = "../areka-actor" }
 areka-emo-atlas = { path = "../areka-emo-atlas" }
 # runtime と配置のテストの支えを入力のテストにだけ開ける。本番の表の同じ依存に機能を足すだけ。
 areka-runtime = { path = "../areka-runtime", features = ["test-support"] }

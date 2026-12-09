@@ -4,17 +4,24 @@
 //! - init_typewriter_layout: TypewriterTalk追加時にLayoutCache生成
 //! - convert_to_timeline: Stage1→Stage2 IR変換
 
+use crate::bindings::{
+    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_NORMAL,
+    DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING,
+    IDWriteFactory2, IDWriteFontCollection, IDWriteTextLayout,
+};
 use crate::com::dwrite::{DWriteFactoryExt, DWriteTextLayoutExt};
+use crate::com::shared::DWriteTextLayout;
 use crate::ecs::graphics::GraphicsCore;
 use crate::ecs::layout::Arrangement;
 use crate::ecs::widget::text::label::{TextDirection, apply_direction};
 use crate::ecs::widget::text::typewriter::{Typewriter, TypewriterLayoutCache, TypewriterTalk};
 use crate::ecs::widget::text::typewriter_ir::{TimelineItem, TypewriterTimeline, TypewriterToken};
+use crate::ecs::world::tick_wake;
 use bevy_ecs::entity::EntityHashSet;
 use bevy_ecs::prelude::*;
 use dola::TimeSpan;
 use tracing::{debug, trace, warn};
-use windows::Win32::Graphics::DirectWrite::*;
+use windows_core::HSTRING;
 
 /// TypewriterLayoutCache 無効化システム（Draw スケジュール）
 ///
@@ -76,7 +83,7 @@ pub fn init_typewriter_layout(
         return;
     };
 
-    let Some(dwrite_factory) = graphics_core.dwrite_factory() else {
+    let Some(dwrite_factory) = graphics_core.dwrite_factory().map(|f| f.get()) else {
         warn!("DirectWrite factory not available");
         return;
     };
@@ -139,6 +146,8 @@ pub fn init_typewriter_layout(
                     "[init_typewriter_layout] LayoutCache created"
                 );
                 commands.entity(entity).insert(cache);
+                // 控えは進める係（`Update`）の後で作るので、次の tick を回して読み始めさせる。
+                tick_wake::mark(tick_wake::REARM);
             }
             Err(e) => {
                 warn!(entity = ?entity, direction = ?typewriter.direction, error = ?e, "Failed to build typewriter layout");
@@ -156,9 +165,9 @@ fn build_layout_cache(
     full_text: String,
     layout_width: f32,
     layout_height: f32,
-) -> windows::core::Result<TypewriterLayoutCache> {
-    let font_family_hstring = windows::core::HSTRING::from(&typewriter.font_family);
-    let locale_hstring = windows::core::HSTRING::from("ja-JP");
+) -> windows_core::Result<TypewriterLayoutCache> {
+    let font_family_hstring = HSTRING::from(&typewriter.font_family);
+    let locale_hstring = HSTRING::from("ja-JP");
     let text_format = dwrite_factory.create_text_format(
         &font_family_hstring,
         None::<&IDWriteFontCollection>,
@@ -175,13 +184,16 @@ fn build_layout_cache(
         TextDirection::HorizontalRightToLeft => DWRITE_TEXT_ALIGNMENT_TRAILING,
         _ => DWRITE_TEXT_ALIGNMENT_LEADING,
     };
+    // SAFETY: text_format は生きた COM の参照で、値の引数だけを渡す。
     unsafe {
-        text_format.SetTextAlignment(text_alignment)?;
-        text_format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
+        text_format.SetTextAlignment(text_alignment).ok()?;
+        text_format
+            .SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)
+            .ok()?;
     }
 
     // TextLayout 作成（Arrangementのサイズを使用）
-    let text_hstring = windows::core::HSTRING::from(&full_text);
+    let text_hstring = HSTRING::from(&full_text);
     let text_layout = dwrite_factory.create_text_layout(
         &text_hstring,
         &text_format,
@@ -190,7 +202,10 @@ fn build_layout_cache(
     )?;
 
     let timeline = convert_to_timeline(tokens, typewriter, &text_layout, full_text)?;
-    Ok(TypewriterLayoutCache::new(text_layout, timeline))
+    Ok(TypewriterLayoutCache::new(
+        DWriteTextLayout::new(text_layout),
+        timeline,
+    ))
 }
 
 /// トークン列とクラスタの長さ（UTF-16）から時間表の項目を作る。
@@ -259,7 +274,7 @@ fn convert_to_timeline(
     typewriter: &Typewriter,
     text_layout: &IDWriteTextLayout,
     full_text: String,
-) -> windows::core::Result<TypewriterTimeline> {
+) -> windows_core::Result<TypewriterTimeline> {
     let cluster_lengths: Vec<u16> = text_layout
         .get_cluster_metrics()?
         .iter()

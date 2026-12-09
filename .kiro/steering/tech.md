@@ -21,17 +21,17 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 
 - **bevy_ecs** (0.19): ECSアーキテクチャの実装基盤。**2026-08-19 に 0.18→0.19 へ更新（spec 外直接コミット `bf2d7950`）**——`ExecutorKind` API が撤去され実行器が改稿された（檻の追随は `dpi-transition-atomicity` マージ時に実施済み・**更新前の性能実測は傾向も持ち越せない**＝roadmap 追記(80)）
 - **thiserror** (2): エラー型定義（全クレート共通）
-- **windows** (0.62.2): Windows APIバインディング
-- **windows-core** (0.62.2): Windows Core API
+- **windows-core** (0.101): COM の土台と共通の型（`Result`・`Error`・`HRESULT`・`GUID`・`Interface`・`BOOL`・`HSTRING`）。アンブレラの `windows` クレートは使わない（ワークスペースの依存にも無い）。`windows-future` はどの crate も引かない。`windows-collections` 0.101 は `wintf` の `[dev-dependencies]` だけ（試験が WinRT の集まり `IIterable` へ cast する）
+- **windows-bindgen** (0.101): Windows の API の束縛を作る生成器。引くのは `crates/tool-bindings` だけ。束縛は crate ごとに非公開で持ち、下の「Windows の API の束縛」に従う
 - **taffy** (0.13): レイアウトエンジン（bevy 0.19 更新と同時に 0.9→0.13 へ）
-- **wintf-winmsg-executor** (ワークスペースの版・木の中の `crates/wintf-winmsg-executor/`): Windows メッセージループ・ウィンドウ生成・UI スレッド async の基盤クレ（`winmsg-executor` フォーク・2026-11-14 の spec `wintf-winmsg-executor-import` で元のリポジトリから写した）。根の `[workspace.dependencies]` は `dola` と同じ「版＋path」の依存。ライセンスは `MIT OR Apache-2.0`（ワークスペースの `MIT` を受け継がない）で、crates.io へ出す。`windows` 0.62 は 4 つの機能（`Win32_Foundation`・`Win32_Graphics_Gdi`・`Win32_System_Threading`・`Win32_UI_WindowsAndMessaging`）を自分の manifest に直書きする（ワークスペースの依存へ寄せると、ワークスペースの 27 の機能が公開する manifest に乗る）。共有ウィンドウクラスに `CS_DBLCLKS` ＋既定カーソルを内蔵
+- **wintf-winmsg-executor** (ワークスペースの版・木の中の `crates/wintf-winmsg-executor/`): Windows メッセージループ・ウィンドウ生成・UI スレッド async の基盤クレ（`winmsg-executor` フォーク・2026-11-14 の spec `wintf-winmsg-executor-import` で元のリポジトリから写した）。根の `[workspace.dependencies]` は `dola` と同じ「版＋path」の依存。ライセンスは `MIT OR Apache-2.0`（ワークスペースの `MIT` を受け継がない）で、crates.io へ出す。Windows の API は `windows-core` と自分の非公開の束縛（指示書 `wintf-winmsg-executor.txt`）で呼ぶ。共有ウィンドウクラスに `CS_DBLCLKS` ＋既定カーソルを内蔵
 - **event-listener** (5): スレッド跨ぎの起床通知（VSync スレッド→UI スレッド async tick）。tokio 非依存
 - ~~**async-executor**~~: 撤去済み（spec `wintf-winmsg-executor` 完了時）。UI スレッド async は `wintf-winmsg-executor` の `spawn_local` へ移行。背景プール `WintfTaskPool` は `bevy_tasks` ベースで async-executor 非依存。根の `[workspace.dependencies]` に宣言だけが残っている（2026-10-23 時点でどのクレートも使っていない・`Cargo.lock` の版は `bevy_tasks` 経由の推移的依存）
 - **bevy_tasks** (0.19): 背景ワーカープール `WintfTaskPool` の実行基盤（`world.spawn` 経路・UI スレッドとは別レイヤ）
 - **tracing / tracing-subscriber**: 構造化ロギング
 - **rusqlite** (0.43.0・`default-features = false`・`bundled`・`cache`): sylphya の記憶の置き場（SQLite）の読み書き。`areka-sylphya` の `store/` だけが綴る。SQLite 3.54.1 を同梱して静的に結ぶ（libsqlite3-sys 0.40.0・ライセンスは MIT と Zlib）。根の `[workspace.dependencies]` に置く（2026-11-27 `sylphya-sqlite-kvs`）
 - **toml** (1): 古い `sylphya.toml` を sqlite へ取り込むときの読みだけ（`areka-sylphya`・2026-07-24 `areka-P0-sylphya` で追加・2026-08-19 の bevy 0.19 更新と同時に 0.8→1 へ）。`dola` の任意の機能 `toml` も同じ 1 を使う
-- **windows-numerics** (0.3.1): Windows数値型サポート
+- **windows-numerics** (0.101): Windows数値型サポート（`Matrix3x2`・`Vector2`。欄の名は小文字の `m11`・`x`）
 - **encoding_rs** (0.8): 伺か資産の charset デコード（`areka-parsers` の `charset` module・意図的依存追加＝2026-07-02 承認済）
 - **miniz_oxide** (0.9): `.nar`（zip コンテナ）の deflate **伸長**（`areka-nar` の `container` module・意図的依存追加＝2026-09-18 承認済）と、MCP の `dump_surface`／`dump_balloon` が返す PNG の `IDAT` の zlib **圧縮**（`crates/areka` の `mcp/dump_surface_image.rs` だけ・`areka-P0-mcp-dump-images` の設計の議題 1 で 2026-10-04 承認済・`Cargo.lock` に新しいクレートは増えない）。どちらも既定機能を切り `with-alloc` だけを明示する（テスト専用の `sample-ghost-kit` も同じ形で持ち、検体の `.nar` を組む `nar_writer.rs` で deflate **圧縮**を使う）。`areka-nar` は伸長だけで、`areka-nar` の本番コードが `miniz_oxide::deflate` を綴らないことを常設検査 `crates/areka-nar/src/lib_tests.rs` が見張る。zip コンテナの読み手は `areka-nar` が std だけで持つ（`zip`・`flate2` は入れない）。推移的依存は `adler2` 1 本。この「`flate2` は入れない」は `areka-nar` の話で、`flate2` 1.1 は 2026-10-04 から `image` → `png` 経由で本番の木に入っている（下の `image` の項）
 - **unicode-segmentation** (1.13.3): 台詞の文字の単位＝拡張書記素クラスタ（UAX #29）の切り方（`areka-sakura` の `cluster` module だけが使う・`Cargo.lock` に推移依存として既に在った版を直接の依存にした・2026-09-29 `balloon-color-emoji` の設計承認で決定）。版を上げると Unicode の版が変わり、絵文字の切り方が動きうる
@@ -42,7 +42,6 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 - **async-io** (2.6・`default-features = false`): 非同期のタイマー（`areka-session` の `smoke_exit.rs` の有界の自動終了・`wintf`・`areka-runtime`・`areka-placement` は開発専用の依存として持つ）
 - **bevy_utils** (0.19)・**bitflags** (2): `wintf` の補助
 - **budouy** (0.2.2・`std`＋`vendored-models`): 文節の切れ目の推定（`areka-emo-text` の折り返し）
-- **human-panic** (2.0.6): panic のときの利用者向けの知らせ（`areka`・`wintf` は開発専用の依存として持つ）
 - **rectangle-pack** (=0.4.2): アトラスへの画像の詰め込み（`areka-emo-atlas`）
 - **image** (0.25.10・`default-features = false`＋`png`・`webp`): 動く絵（APNG・動く WebP）の重ね済みのコマ・待ち時間・繰り返し回数を読む（`areka-emo-atlas` だけが使い、本番のソースで綴るのは `decode/image_arm.rs` の 1 ファイル・意図的依存追加＝2026-10-04 `areka-P0-animated-image-decode` の要件討議で承認済）。静止画は今までどおり WIC で読む。機能 `gif` は足さない（動く GIF は扱わない＝開発者裁定）。既定の機能は `exr`／`avif` 経由で `paste`（RUSTSEC-2024-0436）を引くので切る。推移的依存の `png` 0.18 が `flate2` 1.1（`miniz_oxide` 0.9）と `miniz_oxide` 0.8 を本番の木へ入れる（`cargo tree -e normal -p areka-emo-atlas -i flate2` で確かめられる）。`wintf` は前から開発専用の依存として持っている
 - **image-webp** (0.2.5・crates.io の公開版・機能は指定しない＝`image` が既定の機能のまま引く〔`cargo tree -e features -i image-webp`〕): `image` の WebP の読み手（`areka-emo-atlas` の `image` だけが使う・意図的依存追加＝2026-10-04 承認済）。0.2.4 までの公開版は透過のある動く WebP のコマに前のコマを残すので 0.2.5 より下へ戻さない（検体のテスト `areka-emo-atlas` の `decode/image_arm_tests.rs`・`samples_e2e_tests.rs` が見張る）。
@@ -53,13 +52,31 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 - **toml** (1, feature: `toml`): `DolaDocument` の TOML の読み書きの入口（`DolaDocument::from_toml_str`・`to_toml_string`・2026-11-13 `dola-yaml-backend`）。既定の機能は無い。ほかの書式は serde の導出で利用者が選ぶ。`serde_json` は開発専用の依存
 - **interpolation** (0.3.0): イージング・補間計算の基盤（`easing.rs`, `runtime/interpolator/`）
 - **rand** (0.10): アニメーション系の乱数生成
-- **windows** (0.62・`cfg(windows)` のときだけ・`Win32_System_WindowsProgramming`): `time/clock.rs` の `dola::now()`（`QueryUnbiasedInterruptTimePrecise`＝眠りの間を数えない 100ns 刻みの時刻・本番の「今」を読む唯一の入口）。ターゲット限定の依存にして、dola のほかの部分（時刻・長さ・符号つきの差の型、作者の単位からの変換、直列化）はプラットフォーム非依存に保つ
+- **windows-core** と非公開の束縛（`cfg(windows)` のときだけ・指示書 `dola.txt`）: `time/clock.rs` の `dola::now()`（`QueryUnbiasedInterruptTimePrecise`＝眠りの間を数えない 100ns 刻みの時刻・本番の「今」を読む唯一の入口）。ターゲット限定の依存にして、dola のほかの部分（時刻・長さ・符号つきの差の型、作者の単位からの変換、直列化）はプラットフォーム非依存に保つ
 - **時計の入口の決まり**: dola の時刻の「今」は `dola::now()` からだけ読む。`QueryUnbiasedInterruptTimePrecise` とその系統（`QueryUnbiasedInterruptTime`・`QueryInterruptTime`・`QueryInterruptTimePrecise`）を呼ぶのは `crates/dola/src/time/clock.rs` だけ。機械の検査は置かず、この決まりで守る
 - **刻みの締め切りの預け方**: 刻みを起こす仕組み（`wintf` の `ecs/world/tick_wake.rs`）は締め切りを dola の時刻で預かる。dola の締め切りは `arm_deadline(TimePoint)` でそのまま預け、dola と関係ない呼び手は `arm_after(Duration)`（今からの長さ）で預ける。判定の「今」は `dola::now()`（`take(TimePoint)` には偽の「今」を差し込める）
 - **dola と関係ない時刻**: 入力の時刻・所要時間のログ・刻みの診断・終わりやメニューの待ち・SHIORI の待ちの予算・IPC の `GetTickCount64`・暦の時刻は今の時計（`Instant`・`GetTickCount64`・`SystemTime` など）のままでよい
 - **thiserror**（ワークスペースの版）: `TimeRangeError`・`TimeParseError` などの誤りの型
 - **機能 `test-support`**（既定は無効）: `dola::time::testing`（テスト用の時刻の組み立て）と `dola::cue::test_support` を開く。使う側は `[dev-dependencies]` からだけ有効にする（本番のコードと examples は使わない）
 - **dola を引く crate**: `wintf`・`areka-sakura`・`areka-seriko`・`areka-emo-text`・`areka-kanade`・`areka-talk`・`areka-ghost`・`areka-runtime`・`areka-session`・`areka` は dola を本番の依存（`[dependencies]`）で引き、刻み・締め切り・台本の時刻を dola の型（`TimePoint`・`TimeSpan`・`TimeDelta`）で持つ。`areka-input` は `[dev-dependencies]` でだけ引き、型は `areka_sakura::contract` の再輸出で名指す。時刻を組み立てるテストのある crate は `[dev-dependencies]` で `test-support` を引く（`areka-session` は `areka-runtime` の機能 `test-support` を通して得る）
+
+### Windows の API の束縛
+
+- **束縛は crate ごとに非公開**: Windows の名前（Win32 の関数・構造体・取っ手・列挙と旗・COM のインターフェース・WinRT の型）を使う crate は、自分だけの `src/bindings.rs`（非公開の `mod bindings;`）を持つ。束縛の型は crate の外へ出さない。`windows_core` と `windows_numerics` の型（`Result`・`Error`・`HRESULT`・`GUID`・`Interface`・`Matrix3x2` など）は共通の型で、束縛に含めない。生成物は `build.rs` で作らずコミットする
+- **指示書**: 束縛 1 つにつき 1 枚、`crates/tool-bindings/src/<package>.txt`（lib の束縛・出力先 `crates/<package>/src/bindings.rs`）。統合の試験と例だけが使う名前は `<package>.dev.txt`（出力先 `crates/<package>/tests/support/bindings.rs`・非公開で読む）。中身は `--out`・`--dead-code`・`--filter`（使う名前だけを短い名で書く。メソッドを使うインターフェースは `I::{A, B}`・列挙は使う変種だけ `Type::{Variant}`）・自前で実装する COM の `--implement`。`--full`・`--sys`・`--modules` は書かない。名前は 0.101 のメタデータにあるものだけで、無い定数（`THREAD_SYNCHRONIZE`・`PROCESS_SYNCHRONIZE` ほか）は crate の中の定数として同じ値で持つ
+- **束縛の作り方**: `cargo run -p tool-bindings`（全部を作り直す）／`cargo run -p tool-bindings -- <名> [<名>…]`（名指した指示書だけ）／`cargo run -p tool-bindings -- --check`（作業木の束縛が指示書どおりかをバイトで比べ、食い違えば `drift: <名> -> <道>` の行と終了コード 1・作業木は書き換えない）。`--check` は全体テストの段 `bindings drift check`
+- **使っていない名前の数え**（指示書に使わない名前を残さない）:
+  - lib の束縛（`mod bindings;`・`dead_code` の allow を付けない）は、`cargo check -p <crate> --lib --tests` で使っていない名前の警告 0（x64 と、i686 を組む crate は i686 も）
+  - `src` の単体の試験だけが使う名前は lib の束縛に残す。lib だけの組み立てに出るその警告は、数と名を記録したうえで許す（`dead_code` の allow を足したり、手書きの `link!` で束縛の外に宣言し直したりしない）
+  - 試験と例の側の束縛（`tests/support/bindings.rs`）は `dead_code` を許して読む。指示書の名のうち、どの試験・例のファイルにも現れないものが 0 であることを字面で数えて示す
+- **`--filter` で外せない生成物**: `windows-bindgen` は bitfield を持つ構造体の読み書きの関数や多重定義のメソッドの両方を `--filter` で絞れない。そうした名前は別の指示書 `<package>.<名>.txt` と非公開の `mod bindings_<名>;`（その module だけ理由つきの `dead_code` の allow）へ分ける（`wintf.display_config.txt`・`areka-emo-text.font_face4.txt`）
+- **境界の受け渡しの形**: crate の公開の口に束縛の型を出さず、次の形で渡す
+  - 長く持つ・共有する COM は `wintf::com::shared` の包む構造体（`D2D1Device`・`D2D1DeviceContext`・`Compositor`・`Visual` ほか 23 種）。中のインターフェース 1 つだけを持つ `#[repr(transparent)]` で、`new`・`as_interface`・`from_ref` を持ち、`Arc`・`Box` は足さない。crate をまたいで多く呼ばれる D2D の 3 種（デバイス・デバイスコンテキスト・コマンドリスト）は安全なメソッドを持ち、文字の側（DirectWrite）は最小
+  - その場で借りるだけの COM は `<T: Interface>(&T)` の借りの受け口で受け、関数の初めに `as_interface` か `from_ref` で自分の束縛の型へ借りたまま読み替える（`.cast()`・`to_interface` は使わない）
+  - 取っ手は `wintf` の `WindowHandle`・`CursorHandle`・`MonitorHandle`・`ModuleHandle`・`ThreadHandle`（`#[repr(transparent)]`・`as_raw`／`from_raw`）。生の値から取っ手へ作り直す所は crate ごとに 1 つの非公開の関数に通す
+  - Win32 の構造体は自前の値の型（`RectI`・`PointI`・`ColorF`・`RectF`）、`LRESULT`・`LPARAM`・`WPARAM` と列挙・旗は整数で渡す。`wintf` の窓の旗は自前の `WindowStyleFlags`・`WindowExStyleFlags`・`SetWindowPosFlags`。束縛の型を含む `From` の impl は書かない
+- **公開の口の見張り**（`tools/bindings-api-guard.ps1`・判定は `tools/bindings_api_guard.py`・全体テストの段 `bindings api guard`）: 束縛を持つ lib の crate の公開の口を、日付つきの nightly の rustdoc の JSON（`--document-private-items`）で歩き、束縛の型が出ていれば `leak: …` で赤にする。取っ手の生の値の口の `*mut c_void` は逐語の許可表に載せた所だけ許す（`c_void: …`）。段の初めに検体 `tools/bindings-api-guard-fixture` で較正し、外れれば緑にしない。nightly が入っていなければ入れる 1 行を出して赤にする。crate を絞るときは `-Package <名>`（複数可）
+- **誤りの型**: Windows の API の失敗は `windows_core::Result`（`HRESULT` の `.ok()`・生の `BOOL` の `.ok()`・`Error::from_thread()`）で返す。COM のメソッドは戻りが `HRESULT`、値は出の引数で返る形が多く、`Result` が要る所で `.ok()` を付ける
 
 ## Development Standards
 
@@ -70,7 +87,7 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 - モジュール単位で責務を明確に分離（`com/`, `ecs/`, `api.rs`など）
 - Windows COMオブジェクトのライフタイム管理を厳密に実施
 - エラーハンドリングは `thiserror` を使用して構造化enumを定義する（全クレート共通規約）
-- Windows API境界では `windows::core::Result` を使用し、内部エラーへの変換は `#[from]` で行う
+- Windows API境界では `windows_core::Result` を使用し、内部エラーへの変換は `#[from]` で行う
 
 ### Testing
 
@@ -129,7 +146,7 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 - rustup targets: `i686-pc-windows-msvc`（helper）／`aarch64-pc-windows-msvc`（arm64。VS2022 の `Microsoft.VisualStudio.Component.VC.Tools.ARM64` が必須＝無いと最終リンクのみ落ちる）
 - **arm64 の配布 zip**（`tools/package.ps1 -Arch arm64`）に要る道具: rustup の `aarch64-pc-windows-msvc` と VS の `Microsoft.VisualStudio.Component.VC.Tools.ARM64`。部品の有無は `vswhere.exe` に問う（置き場は `%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe` で固定・PATH には載らない）。補助 exe（`areka-shiori-host`）は arm64 の zip でも i686 のまま
 - **クロスターゲットのビルドは必ず PowerShell で**実行（Git Bash は GNU coreutils の `link.exe` が MSVC link を遮蔽しリンクエラー）
-- **32bit 可搬性制約の適用範囲＝host-32 系（`areka-shiori-*`／`shiori-abi`）のみ**。wintf/areka 本体（x64+arm64）の spec に i686 ビルド検証を課さない（`api.rs` の isize 契約で元々 i686 非対象）
+- **32bit 可搬性制約の適用範囲＝host-32 系（`areka-shiori-*`）のみ**。wintf/areka 本体（x64+arm64）の spec に i686 ビルド検証を課さない（`api.rs` の isize 契約で元々 i686 非対象）
 
 ### 環境変数と開発者の机の道具
 - **本番の環境変数は `AREKA_` の名前空間でドメインの語で名付ける**（例: 根の `AREKA_ROOT`・`AREKA_USER_ROOT`・`AREKA_PROFILE_DIR`、MCP の待受の `AREKA_MCP_PORT`、有界の自動終了の `AREKA_APP_SMOKE_EXIT_MS`、利用者向けのメッセージボックスの告知を抑える `AREKA_NO_ALERT`（自動テストでモーダルが止まらないように。終わりの告知は `AREKA_APP_SMOKE_EXIT_MS` が立つ走行でも抑え、記録 `event="alert"` を残して即座に終了コード 1 で終える））。意味の正本は読む側のコードで、ここには並べ尽くさない
@@ -171,11 +188,11 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 - **レガシー UI 基盤の撤去（完了）**: 旧自作 `win_message_handler` / `win_thread_mgr` / `winproc` / `process_singleton` は spec `wintf-winmsg-executor` 完了に伴い**撤去済み**。メッセージ配送は `ecs/window_proc/` の `dispatch_window_message`、UI スレッド基盤は `runtime/` の `WinApp` facade を使用する
 - **構造化ログ**: `tracing` を全体規約とし、subscriber初期化はアプリ層で行う
 - **pasta は調査資料として同梱（2026-09-20 からビルド依存なし）**: `vendors/pasta/` は git サブモジュールのまま最新に保つが、`pasta_core` への依存と `[patch.crates-io]` は撤去済み（#166）。ビルドにもテストにもサブモジュールの取得は要らない
-- **ukadoc互換ベースウェア戦略（2026-06-26）**: areka を ukadoc準拠の互換ベースウェア（SSP代替）として確立する。SERIKO/MAYUNA完全マップ＋さくらスクリプト優先度順。SERIKO/さくらスクリプトランナーは「タイミング特化の下位層 dola」の上に建てる上位層。SERIKOを平坦サブセットに内包する**階層サーフェスエンジン**（エレメント→別サーフェス定義参照・wintf visual-tree＋dola nested-storyboard）。SHIORIは内部唯一ABI=`IShiori`(COM, HSTRING/UTF-16)、ネイティブ=in-proc COM、過去互換=32bit Rustホスト（flat-C/HGLOBAL/charset/SAORI同居/自前IPC。**IPC は WM_COPYDATA 一本化＋再入 RESPONSE・x64⟷x86 を跨ぐのは生バイト列のみ**＝`areka-P0-host32-ipc` 2026-07-02 完了・3クレート `areka-shiori-host-ipc`／`areka-shiori-client`／`areka-shiori-host`）。詳細の正本は `doc/COMPAT_ARCHITECTURE.md`
+- **ukadoc互換ベースウェア戦略（2026-06-26）**: areka を ukadoc準拠の互換ベースウェア（SSP代替）として確立する。SERIKO/MAYUNA完全マップ＋さくらスクリプト優先度順。SERIKO/さくらスクリプトランナーは「タイミング特化の下位層 dola」の上に建てる上位層。SERIKOを平坦サブセットに内包する**階層サーフェスエンジン**（エレメント→別サーフェス定義参照・wintf visual-tree＋dola nested-storyboard）。SHIORI4 は shiori4 の C ABI・実体はどの版でも別プロセスの helper、過去互換=32bit Rustホスト（flat-C/HGLOBAL/charset/SAORI同居/自前IPC。**IPC は WM_COPYDATA 一本化＋再入 RESPONSE・x64⟷x86 を跨ぐのは生バイト列のみ**＝`areka-P0-host32-ipc` 2026-07-02 完了・3クレート `areka-shiori-host-ipc`／`areka-shiori-client`／`areka-shiori-host`）。詳細の正本は `doc/COMPAT_ARCHITECTURE.md`
 - **右クリックメニューは OS ネイティブ（2026-09-19・`areka-P0-popup-menu-minimal`）**: `CreatePopupMenu`＋`TrackPopupMenuEx`（`TPM_RETURNCMD`）で出し、持ち主はキャラクター窓そのもの。**自前の窓もオーナードローも持たない**（描画・キーボード操作・外側クリックで閉じる作法は OS 任せ＝α の表現力据え置き方針）。項目名は SHIORI リソースを照会し、会話できない状態や答えが無いときは既定名で出す。
 - **シェルの面はファイル名の慣習でも建つ（2026-09-20・`areka-P0-shell-implicit-surface`）**: `surfaces.txt` に `element` 行が無くても `surface<数字>.png` を面の層 0 として認める（里々／YAYA 標準テンプレートの流儀）。`surfaces.txt` が無い・面を 1 つも定義しないシェルも面の画像だけで組む（画像も無ければ「シェルに面が 1 つも無い」の失敗）。
 - **透過は宣言どおりに描き分ける（2026-10-05・`areka-P0-self-alpha-declaration`）**: シェルは descript.txt の `seriko.use_self_alpha` を読み込みのたびに、バルーンはフォルダ直下の descript.txt の `use_self_alpha` をバルーン 1 つにつき 1 回読む（面ごとの `balloons*s.txt` では上書きしない）。`1`／`true`＝α を使い、α の無い絵は**左上 1 画素と 32bit 完全一致の色を抜く**（許容幅 0）・`full`＝α を使い、α の無い絵は全面不透明・`0`＝α を捨てて全面不透明にしてから左上の色を抜く。**宣言が無い（読めない値を含む）ときは areka 独自の決まり**（開発者の裁定 2026-10-05・正典の既定 `0` には従わない）＝届いた画素に α<255 が在れば α、無ければ左上の色を抜く。動く絵は 1 枚目で決めて全コマに当てる。`.pna` は使わない（添えてあっても絵はそのまま描き、数を `warn!` で残す）。正規化は失敗せず、宣言を理由に絵を落とさない。扱いを決めるのは `Normalizer::plan` の 1 か所。`use_input_alpha`・`paint_transparent_region_black` は読まない。
-- **ネットワーク更新の HTTP と MD5 は OS の機能で賄う（2026-09-23・`areka-P0-update-engine`）**: HTTP は WinHTTP（`Win32_Networking_WinHttp`）、MD5 は CNG の `BCryptHash`（`Win32_Security_Cryptography`）で、**HTTP クレートも `md-5` も足さない**（外部クレートの追加 0・機能フラグは `areka-update` 自身の `Cargo.toml` で上乗せ）。
+- **ネットワーク更新の HTTP と MD5 は OS の機能で賄う（2026-09-23・`areka-P0-update-engine`）**: HTTP は WinHTTP、MD5 は CNG の `BCryptHash` で、**HTTP クレートも `md-5` も足さない**（外部クレートの追加 0）。`areka-update` の `Cargo.toml` の Windows の依存は `windows-core` だけで、WinHTTP と CNG は自分の非公開の束縛（`src/bindings.rs`・指示書 `areka-update.txt`）で呼ぶ。
 - **外のものを開くのは OS の既定のアプリ（2026-10-06・`areka-P0-open-external-tags`）**: `\j`・`\![open,…]` の URL・ファイルは `ShellExecuteExW` で OS の関連付けに渡す。SSP の外部アプリの設定（ブラウザ・メーラーの指定など）は写さない（要望が出たら足す）。実在するファイルは先に `AssocQueryStringW` で動詞の関連付けを引き、無ければ開かずに断る（関連付けの無いファイルで「プログラムから開く」の窓を出さない）。OS へ渡す呼び出しは `crates/areka-session/src/readme/os_port.rs` の trait 1 つに閉じ、`crates/areka/src`・`crates/areka-session/src` で `ShellExecute` を綴るのはこのファイルだけ。テストは偽物の OS で回す。
 - **検体は配布形 `.nar` のまま扱い、テストは窓口越しに引く**: 窓口は `sample-ghost-kit`（structure.md）・手順は `vendors/sample_ghost/README.md`。登記の行は 2 つの形＝**今の行**（書庫をリポジトリの `vendors/sample_ghost/*.nar` に置く）と **URL の行**（`areka-P0-sample-url-fetch` 2026-10-19・書庫をリポジトリへ入れない）。URL の行は開発者が管理する取り寄せ先の URL だけを登記し（ハッシュも大きさも持たない）、取り寄せ先は書庫の隣に sha256sum の形の `<URL>.sha256` を公開して書庫と一緒に差し替える。取り寄せの段 `tools/sample-fetch.ps1` が毎回ハッシュのファイルを取り、置き場の書庫が合わなければ書庫を取り直して、`target\` の下の置き場 `<target>\nar-samples\fetched\` に書庫とハッシュのファイルを置く＝**いつも最新の版を取る**（登記は版を固定しない・新しい版で壊れたことに気付くのが狙い）。窓口は通信せず、置き場の書庫が置き場のハッシュのファイルと合うときだけ使う。最初の URL の行は `pasta-in-windows`（窓際のぱすたさん）。第三者の検体は出どころとライセンスを同フォルダの README に登記し、**改変禁止のものは畳み直さず areka の配布物へも入れない**（`konnoyayame`）。配布物へ入れてよいのは CC0 の `StayseeBalloon`（配布物に同梱する選べるバルーン）のように再配布条件が明確なものだけ（既定バルーン `areka-balloon` は開発者が作った CC0 で、道具が書く）。**`THIRD-PARTY-NOTICES.md` は `cargo about` の自動生成で cargo 依存でない資産は載らない**ので、資産の出典告知は第三者向け README（`areka-P0-alpha-release-signoff`）が担う。
 

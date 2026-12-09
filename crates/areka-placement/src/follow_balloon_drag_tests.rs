@@ -402,6 +402,9 @@ fn releasing_at_a_position_past_the_last_drag_reestablishes_the_follow_from_the_
             fake_handle(0x2000),
             window_pos_at(1729, 401),
             BalloonWindowMarker { scope: 0 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
         ))
         .id();
     let char_dpi = DPI::from_dpi(144, 144);
@@ -515,7 +518,7 @@ fn the_reestablished_follow_base_is_the_position_before_the_limit_correction() {
 /// （黙らない）。
 #[test]
 fn balloon_drag_ignores_a_char_position_sentinel() {
-    use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
+    use crate::bindings::CW_USEDEFAULT;
 
     use super::on_balloon_drag_end;
     use crate::spawn::BalloonWindowMarker;
@@ -526,6 +529,9 @@ fn balloon_drag_ignores_a_char_position_sentinel() {
             fake_handle(0x2000),
             window_pos_at(1729, 401),
             BalloonWindowMarker { scope: 0 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
         ))
         .id();
     let initial = PointPx { x: -412, y: -25 };

@@ -5,14 +5,20 @@ use std::path::Path;
 
 // ============================ 期限つきの降ろしと見張りの張りを呼ぶ所
 
-/// 走査の字面: 期限つきの降ろし・見張りの張り・上限を受ける入口の呼び出し。
-const DEADLINE_CALL_TOKENS: [&str; 3] = [".shutdown_within(", ".arm(", "end_session_within("];
+/// 走査の字面: 期限つきの降ろし・見張りの張り・上限を受ける入口の呼び出しと、全部の席を降ろす繰り返しへ期限を渡す所。
+const DEADLINE_CALL_TOKENS: [&str; 4] = [
+    ".shutdown_within(",
+    ".arm(",
+    "end_session_within(",
+    "Some(WaitBudget",
+];
 
 /// 本番ソースでそれらを呼んでよい行（`crates/` からの相対パス＝`<crate>/<src の中のパス>`・前後の空白を落とした行）。
-/// OS のセッションの終了の受け手が定数を渡す 1 行・受け手の降ろし・`GhostSession` の委譲の 3 行だけ。
-const ALLOWED_DEADLINE_CALLS: [(&str, &str); 3] = [
+/// OS のセッションの終了の受け手が定数を渡す 1 行・受け手が全部の席の降ろしへ期限を渡す 1 行・
+/// 全部の席を降ろす繰り返しが期限つきで降ろす 1 行・`GhostSession` の委譲の 4 行だけ。
+const ALLOWED_DEADLINE_CALLS: [(&str, &str); 4] = [
     (
-        "areka-session/ghost_session_handle.rs",
+        "areka-session/seat_reaper.rs",
         "let (result, fired) = runtime.shutdown_within(reason, budget);",
     ),
     (
@@ -21,7 +27,11 @@ const ALLOWED_DEADLINE_CALLS: [(&str, &str); 3] = [
     ),
     (
         "areka-session/session_end.rs",
-        "session.shutdown_within(CloseReason::System, WaitBudget { started, limit });",
+        "Some(WaitBudget { started, limit }),",
+    ),
+    (
+        "areka-session/ghost_seats_shutdown.rs",
+        "Some(budget) => session.shutdown_within(reason, budget),",
     ),
 ];
 
@@ -108,7 +118,7 @@ fn deadline_call_mismatch(
     )
 }
 
-/// 本番ソースで期限つきの降ろしと見張りの張りを呼ぶのは、OS のセッションの終了の受け手と
+/// 本番ソースで期限つきの降ろしと見張りの張りを呼ぶのは、OS のセッションの終了の受け手（全部の席を降ろす繰り返しを経て）と
 /// `GhostSession` の委譲だけ（表に無い当たりも、当たりの無い表の行も赤）。
 #[test]
 fn only_session_end_calls_the_bounded_shutdown() {

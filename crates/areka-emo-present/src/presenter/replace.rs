@@ -2,8 +2,8 @@
 //!
 //! 置き換えの手順（`PresentCommand::ReplaceTarget` の適用・`apply_replace`）と、その中で使う
 //! 「登録を消す口」[`EmoPresenter::detach_target`] を持つ。`detach_target` は表から target を外し、
-//! 装着の子 2 つを消して、新しい装着へ引き継ぐ値（[`DetachedState`]）を返す。本番の呼び手は
-//! 置き換えの手順だけで、登録を消したまま戻さない経路は作らない。
+//! 装着の子 2 つを消して、新しい装着へ引き継ぐ値（[`DetachedState`]）を返す。呼び手は置き換えの
+//! 手順と、ゴーストを動かしたまま 1 つの窓を外す結線。
 
 use super::{
     AtlasTable, BindSet, EmoPresenter, EmoWorld, Entity, NeverShown, PatternState, PresentError,
@@ -15,7 +15,7 @@ use super::{
 /// 合成の入力（`EmoWorld`・アトラス・キャッシュ）と拡大政策は引き継がない——新しいシェル・
 /// バルーンの資産と作者 DPI から作り直すものだからである。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct DetachedState {
+pub struct DetachedState {
     /// 装着先の窓（差し替えの前後で同じ窓を使う）。
     pub window: Entity,
     /// 可視性の持ち主（バルーン窓は `External` のまま引き継ぐ）。
@@ -41,7 +41,7 @@ impl EmoPresenter {
     ///
     /// 未登録なら `error!` を残して `Err(TargetNotAttached)` を返し、表は変えない。一度も表示して
     /// いない target（装着の子が無い）も外せる。
-    pub(super) fn detach_target(
+    pub fn detach_target(
         &mut self,
         world: &mut World,
         target: TargetId,

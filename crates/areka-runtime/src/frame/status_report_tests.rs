@@ -9,13 +9,22 @@
 use super::test_support::{binding, obs, obs_box};
 use super::*;
 
+fn collect(
+    observed: &[BalloonObservation],
+    last_surface: &BTreeMap<u32, u32>,
+) -> (Vec<BalloonBinding>, Vec<u32>) {
+    let (mut bindings, mut unknown) = (Vec::new(), Vec::new());
+    collect_bindings(observed, last_surface, &mut bindings, &mut unknown);
+    (bindings, unknown)
+}
+
 // ---------------------------------------------------------------------------
 // ⑴ 組を作る純関数
 // ---------------------------------------------------------------------------
 
 #[test]
 fn collect_keeps_only_visible_scopes_in_input_order_with_their_number() {
-    let (bindings, unknown) = collect_bindings(
+    let (bindings, unknown) = collect(
         &[
             obs(0, Some(true), Some(2)),
             obs(1, Some(false), Some(5)), // 不可視
@@ -30,7 +39,7 @@ fn collect_keeps_only_visible_scopes_in_input_order_with_their_number() {
 
 #[test]
 fn collect_includes_visible_scope_without_number_as_zero_and_returns_it_as_warning_target() {
-    let (bindings, unknown) = collect_bindings(
+    let (bindings, unknown) = collect(
         &[
             obs(0, Some(true), None),
             obs(1, Some(true), Some(4)),
@@ -47,7 +56,7 @@ fn collect_includes_visible_scope_without_number_as_zero_and_returns_it_as_warni
 /// 箱だけ・番号なし・覚えた番号なしは 0 で載り、警告の対象にしない。
 #[test]
 fn collect_lists_box_only_scopes_in_the_same_shape_as_visible_balloons() {
-    let (bindings, unknown) = collect_bindings(
+    let (bindings, unknown) = collect(
         &[
             obs(0, Some(true), Some(2)),      // 窓が見えている
             obs_box(1, Some(false), Some(5)), // 箱だけ
@@ -72,7 +81,7 @@ fn collect_lists_box_only_scopes_in_the_same_shape_as_visible_balloons() {
 #[test]
 fn collect_uses_the_remembered_number_for_box_only_scopes_without_a_number() {
     let remembered = BTreeMap::from([(0, 3), (1, 9), (2, 4)]);
-    let (bindings, unknown) = collect_bindings(
+    let (bindings, unknown) = collect(
         &[
             obs_box(0, Some(false), Some(6)), // 箱だけ・今の番号あり → 今の番号
             obs_box(1, Some(false), None),    // 箱だけ・今の番号なし → 覚えた番号
@@ -86,7 +95,7 @@ fn collect_uses_the_remembered_number_for_box_only_scopes_without_a_number() {
 
 #[test]
 fn collect_of_nothing_visible_is_empty() {
-    let (bindings, unknown) = collect_bindings(
+    let (bindings, unknown) = collect(
         &[obs(0, Some(false), Some(1)), obs(1, None, None)],
         &BTreeMap::new(),
     );
@@ -99,6 +108,11 @@ fn collect_of_nothing_visible_is_empty() {
 fn missing_slot_resource_sends_nothing() {
     let world = World::new();
     let mut ledger = BalloonStatusLedger::default();
-    report_observed(&world, &mut ledger, &[obs(0, Some(true), Some(0))]);
+    report_observed(
+        &world,
+        GhostSeatId::FIRST,
+        &mut ledger,
+        &[obs(0, Some(true), Some(0))],
+    );
     assert!(ledger.last_sent.is_empty());
 }

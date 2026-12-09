@@ -19,6 +19,8 @@ use crate::talk::{TalkDone, TalkEndReason, TalkId};
 pub(crate) struct GapWatch {
     /// 印の台詞の追跡（印の無い依頼は [`Marked::None`] のまま）。
     pub marked: Marked,
+    /// 印の台詞の台本（印の応答が台詞を始めたときだけ。`Reached` に載せる）。
+    pub marked_script: Option<String>,
     /// 決まった結果（1 度決まったら変えない・殻が [`take_outcome`] で取り出す）。
     pub outcome: Option<TalkGap>,
 }
@@ -51,6 +53,7 @@ pub(crate) enum Marked {
 pub(super) fn begin(mut state: State, raise: Option<GapRaise>) -> (State, Vec<Action>) {
     let mut watch = GapWatch {
         marked: Marked::None,
+        marked_script: None,
         outcome: None,
     };
     let mut actions = Vec::new();
@@ -102,6 +105,7 @@ pub(super) fn marked_reply(state: &State, input: &Input) -> Option<MarkedReply> 
     let Some(GapWatch {
         marked: Marked::AwaitingReply(id),
         outcome: None,
+        ..
     }) = &state.talk_gap
     else {
         return None;
@@ -121,7 +125,7 @@ pub(super) fn marked_reply(state: &State, input: &Input) -> Option<MarkedReply> 
 pub(super) fn is_marked_break(state: &State, done: &TalkDone) -> bool {
     matches!(
         &state.talk_gap,
-        Some(GapWatch { marked: Marked::Talk(t), outcome: None })
+        Some(GapWatch { marked: Marked::Talk(t), outcome: None, .. })
             if *t == done.talk_id
                 && done.reason == TalkEndReason::Interrupted
                 && state.user_break_talk.is_some_and(|note| note.talk_id == *t)
@@ -137,6 +141,7 @@ pub(super) fn note_marked_done(state: &mut State, done: &TalkDone, broken_by_use
     if let Some(GapWatch {
         marked,
         outcome: None,
+        ..
     }) = state.talk_gap.as_mut()
         && matches!(marked, Marked::Talk(t) if *t == done.talk_id)
     {
@@ -165,11 +170,16 @@ pub(super) fn observe(state: &mut State, reply: Option<MarkedReply>) {
             Some(talk) if now != before => Marked::Talk(talk),
             _ => Marked::Ended(MarkedEnd::NoTalk),
         };
+        if matches!(watch.marked, Marked::Talk(_))
+            && let Phase::Steady { talk: Some(active) } = &state.phase
+        {
+            watch.marked_script = Some(active.script.clone());
+        }
     }
     let Some(watch) = state.talk_gap.as_ref() else {
         return;
     };
-    let Some(outcome) = decide(state, &watch.marked) else {
+    let Some(outcome) = decide(state, &watch.marked, watch.marked_script.as_ref()) else {
         return;
     };
     if let Some(watch) = state.talk_gap.as_mut() {
@@ -192,7 +202,7 @@ pub(crate) fn take_outcome(state: &mut State) -> Option<TalkGap> {
 /// 5. 印の台詞の利用者の中断 → `CancelledByUser`
 /// 6. 再生中 → 待つ
 /// 7. 切れ目 → `Reached`
-fn decide(state: &State, marked: &Marked) -> Option<TalkGap> {
+fn decide(state: &State, marked: &Marked, script: Option<&String>) -> Option<TalkGap> {
     let left = |reason| Some(TalkGap::Left { reason });
     match &state.phase {
         Phase::Steady { .. } => {}
@@ -225,13 +235,16 @@ fn decide(state: &State, marked: &Marked) -> Option<TalkGap> {
         // 上の腕で返している。
         Marked::AwaitingReply(_) | Marked::BrokenByUser => return None,
     };
-    Some(TalkGap::Reached { marked })
+    Some(TalkGap::Reached {
+        marked,
+        script: script.cloned(),
+    })
 }
 
 /// 結果を見張りへ書き込み、決まったことを記録する。
 fn settle(watch: &mut GapWatch, outcome: TalkGap) {
     match &outcome {
-        TalkGap::Reached { marked } => {
+        TalkGap::Reached { marked, .. } => {
             tracing::info!(target: "kanade", event = "talk_gap_reached", marked = ?marked, "台詞の切れ目に達した");
         }
         TalkGap::CancelledByUser => {

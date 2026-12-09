@@ -632,7 +632,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 72
+count = 75
 snapshot_on = "2026-11-28"
 ```
 
@@ -1179,6 +1179,27 @@ stage = "A"
 bundle = "絵の重ね方"
 owner_count = 1
 wave = "C30-②"
+
+[[spec]]
+name = "extra-character-windows"
+stage = "A"
+bundle = "会話"
+owner_count = 4
+wave = "C33-②"
+
+[[spec]]
+name = "ghost-call"
+stage = "D"
+bundle = "呼び出し"
+owner_count = 7
+wave = "C35-①"
+
+[[spec]]
+name = "sakura-raise-directive"
+stage = "A"
+bundle = "イベントの呼び起こし"
+owner_count = 2
+wave = "C36-④"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの

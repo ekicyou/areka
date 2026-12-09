@@ -8,11 +8,15 @@ use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{ReplyTo, outcome};
 use bevy_ecs::world::World;
 
-use areka_session::ghost_session::GhostSlot;
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, in_seat_map};
+use areka_session::ghost_session::GhostSeats;
+use areka_session::reload::ReloadInFlight;
 
 /// 起動中のゴースト 1 体（World も実行系も持たない値）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ActiveGhost {
+    /// そのゴーストの席。
+    pub seat: GhostSeatId,
     /// descript の `name`（無い・空なら None）。
     pub name: Option<String>,
     /// descript の `sakura.name`＝本体側名（無い・空なら None）。
@@ -32,23 +36,65 @@ pub(crate) enum Omitted {
 pub(crate) const NOT_ACTIVE: &str = "Specified ghost is not active";
 pub(crate) const CANNOT_FIND: &str = "Cannot find active ghost from specified name";
 
-/// World から起動中のゴーストを読む（置き場が空・実行系が無ければ None）。
-/// LogSink へ倒れた単位も実行系があれば数える。切替の途中は置き場が空。
-pub(crate) fn active(world: &World) -> Option<ActiveGhost> {
-    let session = world.get_non_send::<GhostSlot>()?.0.as_ref()?;
-    session.runtime()?;
-    let names = session.names();
-    let name = names.and_then(|n| n.name.clone()).filter(|n| !n.is_empty());
-    let sakura_name = names
-        .and_then(|n| n.sakura_name.clone())
-        .filter(|n| !n.is_empty());
-    let dir = session.ghost_dir();
-    let root = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
-    Some(ActiveGhost {
-        name,
-        sakura_name,
-        root,
-    })
+/// World から起動中のゴーストを起きた順に読む（実行系の無い席・空の席は数えない）。
+/// LogSink へ倒れた単位も実行系があれば数える。切替の途中の席は空。
+pub(crate) fn active(world: &World) -> Vec<ActiveGhost> {
+    let (Some(index), Some(seats)) = (
+        world.get_resource::<GhostSeatIndex>(),
+        world.get_non_send::<GhostSeats>(),
+    ) else {
+        return Vec::new();
+    };
+    index
+        .in_boot_order()
+        .filter_map(|seat| {
+            let session = seats.get(seat)?;
+            session.runtime()?;
+            let names = session.names();
+            let name = names.and_then(|n| n.name.clone()).filter(|n| !n.is_empty());
+            let sakura_name = names
+                .and_then(|n| n.sakura_name.clone())
+                .filter(|n| !n.is_empty());
+            Some(ActiveGhost {
+                seat,
+                name,
+                sakura_name,
+                root: absolute(session.ghost_dir()),
+            })
+        })
+        .collect()
+}
+
+/// 起きた順の席のうち、`actives` に在る席と、実行系が無くても読み直しの印のある席を数える（get_status の宛先）。
+///
+/// 印だけの席の名前は印の `ghost` 欄（本体側名は無し）、ルートフォルダは席の `ghost_dir`（席が無ければ空）。
+pub(crate) fn active_or_reloading(world: &World, actives: &[ActiveGhost]) -> Vec<ActiveGhost> {
+    let Some(index) = world.get_resource::<GhostSeatIndex>() else {
+        return actives.to_vec();
+    };
+    let seats = world.get_non_send::<GhostSeats>();
+    index
+        .in_boot_order()
+        .filter_map(|seat| {
+            if let Some(ghost) = actives.iter().find(|g| g.seat == seat) {
+                return Some(ghost.clone());
+            }
+            let mark = in_seat_map::<ReloadInFlight>(world, seat)?;
+            Some(ActiveGhost {
+                seat,
+                name: Some(mark.ghost.clone()),
+                sakura_name: None,
+                root: seats
+                    .and_then(|s| s.get(seat))
+                    .map(|s| absolute(s.ghost_dir()))
+                    .unwrap_or_default(),
+            })
+        })
+        .collect()
+}
+
+fn absolute(dir: &std::path::Path) -> PathBuf {
+    std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf())
 }
 
 /// kanade へ 1 通送って返事を `later` で覗くツールの、名・答えの文言・記録の `event`。
@@ -79,14 +125,36 @@ pub(crate) fn ask_kanade<T: Send + 'static>(
     ask: KanadeAsk,
     reply: ReplyTo,
     msg: impl FnOnce(ReplySender<T>) -> KanadeMsg,
-    mut answer: impl FnMut(T, &'static str) -> ToolOutcome + 'static,
+    answer: impl FnMut(T, &'static str) -> ToolOutcome + 'static,
 ) {
-    let gone = resolve(None, ghost_name, Omitted::UseActive)
+    ask_kanade_covered(world, ghost, ghost_name, ask, reply, msg, answer, |_| None);
+}
+
+/// `ask_kanade` に覆いを足したもの。`cover` が `Some` を返したら、その場でそれを答えにする。
+///
+/// 覆いは送る前（送り口が無い・送れない場合を含む）と、返事を覗く毎フレームに確かめる。覗く枝では返事を
+/// 先に受け取ってから覆いを確かめる（返事より先に送られた変化を覆いが見落とさないため）。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn ask_kanade_covered<T: Send + 'static>(
+    world: &mut World,
+    ghost: &ActiveGhost,
+    ghost_name: Option<&str>,
+    ask: KanadeAsk,
+    reply: ReplyTo,
+    msg: impl FnOnce(ReplySender<T>) -> KanadeMsg,
+    mut answer: impl FnMut(T, &'static str) -> ToolOutcome + 'static,
+    mut cover: impl FnMut(&mut World) -> Option<ToolOutcome> + 'static,
+) {
+    if let Some(covered) = cover(world) {
+        reply.send(covered);
+        return;
+    }
+    let gone = resolve(&[], ghost_name, Omitted::UseActive)
         .err()
         .unwrap_or(NOT_ACTIVE);
     let kanade = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+        .get_non_send::<GhostSeats>()
+        .and_then(|seats| seats.get(ghost.seat))
         .and_then(|session| session.kanade())
         .cloned();
     let Some(kanade) = kanade else {
@@ -110,35 +178,42 @@ pub(crate) fn ask_kanade<T: Send + 'static>(
         reply.send(outcome::ng(gone));
         return;
     }
-    super::later(world, reply, move |_| match rx.try_recv() {
-        Ok(None) => None,
-        Ok(Some(value)) => Some(answer(value, gone)),
-        // `Timeout` は `try_recv` からは返らない。型の上の腕は「降りた」に倒す。
-        Err(ReplyError::Dropped | ReplyError::Timeout) => {
-            tracing::debug!(
-                event = ask.dropped_event,
-                "[mcp] {}: 返事の前に kanade の返信端が落ちた",
-                ask.tool
-            );
-            Some(outcome::ng(gone))
+    super::later(world, reply, move |world| {
+        let got = rx.try_recv();
+        if let Some(covered) = cover(world) {
+            return Some(covered);
+        }
+        match got {
+            Ok(None) => None,
+            Ok(Some(value)) => Some(answer(value, gone)),
+            // `Timeout` は `try_recv` からは返らない。型の上の腕は「降りた」に倒す。
+            Err(ReplyError::Dropped | ReplyError::Timeout) => {
+                tracing::debug!(
+                    event = ask.dropped_event,
+                    "[mcp] {}: 返事の前に kanade の返信端が落ちた",
+                    ask.tool
+                );
+                Some(outcome::ng(gone))
+            }
         }
     });
 }
 
-/// 解決の判断（純粋）。失敗は `NG:` の後ろに付ける理由。
+/// 解決の判断（純粋）。`actives` は起きた順。省けば最も後に起きた席、渡されれば一覧の順で最初に
+/// 当たった席（2 つ以上当たれば記録する）。失敗は `NG:` の後ろに付ける理由。
 /// 名前と本体側名は、渡された文字列の前後の空白を除き半角の英字の大小を同じとみなして比べる。
 /// フルパスは渡された文字列のまま比べ、絶対化しない（相対パス・フォルダ名だけは一致しない）。
 /// 相方の名前・`sakura.name2` は見ない。空文字・空白だけは何にも当たらず `CANNOT_FIND`。
 /// 返すのは起動中のゴーストの値そのもの（綴りは残らない）。
 pub(crate) fn resolve<'a>(
-    active: Option<&'a ActiveGhost>,
+    actives: &'a [ActiveGhost],
     ghost_name: Option<&str>,
     omitted: Omitted,
 ) -> Result<&'a ActiveGhost, &'static str> {
     let Some(given) = ghost_name else {
         return match omitted {
             Omitted::Reject => Err(NOT_ACTIVE),
-            Omitted::UseActive => active.ok_or(NOT_ACTIVE),
+            Omitted::UseActive => actives.last().ok_or(NOT_ACTIVE),
         };
     };
     let trimmed = given.trim();
@@ -146,9 +221,21 @@ pub(crate) fn resolve<'a>(
         n.as_deref()
             .is_some_and(|n| n.eq_ignore_ascii_case(trimmed))
     };
-    active
-        .filter(|g| same_name(&g.name) || same_name(&g.sakura_name) || same_path(given, &g.root))
-        .ok_or(CANNOT_FIND)
+    let mut hits = actives
+        .iter()
+        .filter(|g| same_name(&g.name) || same_name(&g.sakura_name) || same_path(given, &g.root));
+    let first = hits.next().ok_or(CANNOT_FIND)?;
+    let others: Vec<String> = hits.map(listed_value).collect();
+    if !others.is_empty() {
+        tracing::warn!(
+            event = "mcp_ghost_name_ambiguous",
+            seat = %first.seat,
+            ghost = listed_value(first).as_str(),
+            others = ?others,
+            "[mcp] ghost_name が 2 体以上に当たった——起きた順で先の席を宛先にする"
+        );
+    }
+    Ok(first)
 }
 
 /// 一覧に出す値（`name`、無ければルートフォルダのフルパス・末尾の区切りなし）。
@@ -159,15 +246,13 @@ pub(crate) fn listed_value(ghost: &ActiveGhost) -> String {
 
 /// フルパスの照合（大文字小文字・区切り・末尾の区切りの差を同じとみなす）。
 fn same_path(given: &str, root: &std::path::Path) -> bool {
-    fn norm(s: &str) -> String {
-        s.to_lowercase()
-            .replace('/', "\\")
-            .trim_end_matches('\\')
-            .to_string()
-    }
-    norm(given) == norm(&root.to_string_lossy())
+    areka_session::ghost_session::ghost_seats::same_folder(given, &root.to_string_lossy())
 }
 
 #[cfg(test)]
 #[path = "resolve_tests.rs"]
 mod resolve_tests;
+
+#[cfg(test)]
+#[path = "resolve_seats_tests.rs"]
+mod resolve_seats_tests;

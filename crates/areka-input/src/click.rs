@@ -8,7 +8,10 @@ use wintf::ecs::WindowPos;
 use wintf::ecs::drag::DragState;
 use wintf::ecs::pointer::{DoubleClick, Phase, PointerState};
 
-use super::{MouseWiring, char_scope, resolve_hit_owned};
+use super::{
+    MouseWiring, char_scope, mouse_wiring_mut, resolve_hit_owned, seat_route, window_seat,
+};
+use areka_placement::seat::{in_seat_map_mut, seat_ghost_name};
 
 /// 押下 1 つの控え。`double`＝その押下がそのボタンのダブルクリックとして届いた。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,7 +23,9 @@ pub(super) struct PressNote {
 /// 押下の受け手から呼ぶ。その tick に押されたボタンごとに控えを書く（同じ鍵は上書き）。
 /// `double` は `double_click` が同じボタンのとき真。結線の前は何もしない。
 pub(super) fn note_press(world: &mut World, entity: Entity, state: &PointerState, by_box: bool) {
-    let Some(mut wiring) = world.get_non_send_mut::<MouseWiring>() else {
+    let Some(wiring) =
+        window_seat(world, entity).and_then(|seat| in_seat_map_mut::<MouseWiring>(world, seat))
+    else {
         return;
     };
     let pressed = [
@@ -128,13 +133,9 @@ pub fn on_char_pointer_released(
     if !state.released.any() {
         return false;
     }
-    if world.get_non_send::<MouseWiring>().is_none() {
-        tracing::trace!(
-            event = "mouse_released_no_wiring",
-            "MouseWiring 不在: no-op"
-        );
+    let Some((seat, _, _)) = seat_route::seat_wiring::<MouseWiring>(world, entity) else {
         return false;
-    }
+    };
     let Some(scope) = char_scope(world, entity) else {
         return false;
     };
@@ -163,9 +164,7 @@ pub fn on_char_pointer_released(
         if !up {
             continue;
         }
-        let note = world
-            .get_non_send_mut::<MouseWiring>()
-            .expect("MouseWiring は直上で存在確認済み")
+        let note = mouse_wiring_mut(world, seat)
             .presses
             .remove(&(entity, button));
         let left = match button {
@@ -175,7 +174,7 @@ pub fn on_char_pointer_released(
         };
         match judge_release(note, left, inside) {
             ReleaseVerdict::Click { second_of_double } => {
-                let hit = resolve_hit_owned(world, scope, x, y);
+                let hit = resolve_hit_owned(world, entity, scope, x, y);
                 let (sx, sy) = hit.surface_point;
                 let input = MouseInput {
                     scope,
@@ -187,13 +186,12 @@ pub fn on_char_pointer_released(
                         second_of_double,
                     },
                 };
-                world
-                    .get_non_send::<MouseWiring>()
-                    .expect("MouseWiring は直上で存在確認済み")
-                    .send_mouse(input, "button_up");
+                mouse_wiring_mut(world, seat).send_mouse(input, "button_up");
             }
             ReleaseVerdict::NotClick(reason) => tracing::info!(
                 event = "mouse_click_not_sent",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 reason = reason.as_str(),
                 scope,
                 button = button_name(button),

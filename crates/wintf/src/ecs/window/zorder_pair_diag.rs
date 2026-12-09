@@ -14,8 +14,8 @@
 //! 本モジュールが独立しているのは兄弟が 1,000 行の上限に迫ったためであり、責務の境界は
 //! 「マクロを含むか否か」の一線に置いている。
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
 
 use super::zorder_pair::{ExpectedOrder, InsertSpec, PeerLoss, SkipReason};
 
@@ -44,7 +44,7 @@ const SINK_OBSERVED_TAG: &str = "[zorder-pair] sink-observed";
 /// `field=value` の 1 行から機械的に切り出せなくなるためである。
 pub(crate) fn hwnd_field(hwnd: Option<HWND>) -> String {
     match hwnd {
-        Some(h) => format!("0x{:X}", h.0 as usize),
+        Some(h) => format!("0x{:X}", h as usize),
         None => UNKNOWN.to_string(),
     }
 }
@@ -159,8 +159,8 @@ pub(crate) fn verify_failed_line(
     format!(
         "{VERIFY_FAILED_TAG} entity={entity:?} peer={peer:?} expected_above={above} \
          expected_below={below} measured={measured}",
-        above = hwnd_field(Some(expected.above)),
-        below = hwnd_field(Some(expected.below)),
+        above = hwnd_field(Some(expected.above.hwnd())),
+        below = hwnd_field(Some(expected.below.hwnd())),
         measured = hwnd_field(measured),
     )
 }
@@ -188,7 +188,7 @@ pub(crate) fn owner_detach_failed_line(
     peer: Entity,
     owned_hwnd: HWND,
     owner_hwnd: HWND,
-    error: &windows::core::Error,
+    error: &windows_core::Error,
 ) -> String {
     format!(
         "ペアの相手が消えましたが owner の切離しに失敗しました（処理は継続します） \
@@ -202,7 +202,7 @@ pub(crate) fn owner_detach_failed_line(
 }
 
 /// owner 確立失敗の記録行（純関数）。
-pub(crate) fn owner_establish_failed_line(entity: Entity, error: &windows::core::Error) -> String {
+pub(crate) fn owner_establish_failed_line(entity: Entity, error: &windows_core::Error) -> String {
     format!(
         "{OWNER_ESTABLISH_FAILED_TAG} entity={entity:?} error={code:?} message={message}",
         code = error.code(),

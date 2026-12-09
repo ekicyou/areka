@@ -55,21 +55,21 @@
 //! 鎖と、鎖の外に居る窓（他アプリケーションの窓）との前後関係は主張しない。
 //! 測るのは本ファイルが作った 8 枚どうしの相対順だけである。
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
-use windows::Win32::Foundation::HWND;
-use windows::core::w;
+use windows_core::w;
+use wintf::ecs::KeepDirectlyAbove;
 use wintf::ecs::window::{
-    ChainSegment, ZOrderChainPlan, apply_zorder_chain, establish_owner_links,
+    ChainSegment, ZOrderChainKey, ZOrderChainPlan, apply_zorder_chain, establish_owner_links,
 };
-use wintf::ecs::{KeepDirectlyAbove, WindowHandle};
 
 use super::compose_chain;
 use crate::zorder_group_ledger::{
     GroupElement, GroupWindowKind, ZOrderGroupLedger, parse_zorder_tokens,
 };
 use crate::zorder_test_support::{
-    arrange_z, create_window, is_visible, owner_shape, teardown, z_shape,
+    arrange_z, create_window, is_visible, owner_shape, teardown, window_handle, z_shape,
 };
 
 // ---------------------------------------------------------------------------
@@ -176,16 +176,10 @@ fn unassigned_scopes_join_behind_every_group_in_ascending_scope_order() {
     // （[`KeepDirectlyAbove`] が既存ペア機構の入口である）。
     let mut entities: Vec<Entity> = Vec::with_capacity(WINDOWS);
     for scope_start in (0..WINDOWS).step_by(2) {
-        let character = world
-            .spawn(WindowHandle {
-                hwnd: set[scope_start + 1],
-            })
-            .id();
+        let character = world.spawn(window_handle(set[scope_start + 1])).id();
         let balloon = world
             .spawn((
-                WindowHandle {
-                    hwnd: set[scope_start],
-                },
+                window_handle(set[scope_start]),
                 KeepDirectlyAbove { peer: character },
             ))
             .id();
@@ -220,10 +214,9 @@ fn unassigned_scopes_join_behind_every_group_in_ascending_scope_order() {
     let start = z_shape(&set);
 
     // --- 本番の 1 巡 --------------------------------------------------------
-    world.insert_resource(ZOrderChainPlan {
-        chain: Some(plan),
-        dirty: true,
-    });
+    let mut receiver = ZOrderChainPlan::default();
+    receiver.publish(ZOrderChainKey(0), Some(plan));
+    world.insert_resource(receiver);
     scope_chain_schedule().run(&mut world);
 
     let landed = z_shape(&set);

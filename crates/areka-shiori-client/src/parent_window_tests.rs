@@ -134,7 +134,7 @@ mod gate_tests {
 
 mod window_tests {
     use super::super::*;
-    use windows::Win32::System::DataExchange::COPYDATASTRUCT;
+    use crate::bindings::{COPYDATASTRUCT, SendMessageW};
 
     /// 親窓 1 つへの loopback テスト（deterministic）。以下を順に検証する:
     ///
@@ -277,11 +277,11 @@ mod window_tests {
         };
         // SAFETY: parent.hwnd() は有効。&cds と payload は本呼び出し中生存。
         unsafe {
-            let _ = windows::Win32::UI::WindowsAndMessaging::SendMessageW(
-                parent.hwnd(),
-                WM_COPYDATA,
-                Some(WPARAM(sender as usize)),
-                Some(LPARAM(&cds as *const COPYDATASTRUCT as isize)),
+            let _ = SendMessageW(
+                win32_hwnd(parent.hwnd()),
+                WM_COPYDATA as u32,
+                sender as usize,
+                &cds as *const COPYDATASTRUCT as isize,
             );
         }
     }
@@ -299,11 +299,11 @@ mod window_tests {
             send_raw(&parent, MsgTag::Load.as_u32() as usize, b"");
             // SAFETY: parent.hwnd() は有効。lparam が空の WM_COPYDATA を同期送出するだけ。
             unsafe {
-                let _ = windows::Win32::UI::WindowsAndMessaging::SendMessageW(
-                    parent.hwnd(),
-                    WM_COPYDATA,
-                    Some(WPARAM(parent.hwnd_u32() as usize)),
-                    Some(LPARAM(0)),
+                let _ = SendMessageW(
+                    win32_hwnd(parent.hwnd()),
+                    WM_COPYDATA as u32,
+                    parent.hwnd_u32() as usize,
+                    0,
                 );
             }
         });

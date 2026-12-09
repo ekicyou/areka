@@ -7,15 +7,19 @@
 //!   GPU の持ち主のスレッドでは包まない（包むと共有のスレッドに指令が残る）。
 
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
+use std::ptr::null_mut;
+
+use wintf::com::shared::{D2D1Bitmap1, D2D1CommandList, D2D1Geometry};
 use wintf::ecs::window::drain_window_pos_commands;
 use wintf::ecs::{
     BitmapSourceGraphics, GraphicsCore, Point, SizeI, Window, WindowHandle, WindowPos,
     apply_window_pos_changes, invalidate_dependent_components,
+};
+
+use crate::bindings::{
+    CW_USEDEFAULT, D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_NONE,
+    D2D1_BITMAP_PROPERTIES1, D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_PIXEL_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, ID2D1DeviceContext, ID2D1Factory, ID2D1Geometry,
 };
 
 fn run_invalidate(world: &mut World) {
@@ -33,8 +37,11 @@ fn run_apply_window_pos(world: &mut World) {
 }
 
 /// テスト用の実 ID2D1Bitmap1 を作成する（CPU 読み出し不可・描画不可の最小構成）
-fn create_test_bitmap(graphics: &GraphicsCore) -> ID2D1Bitmap1 {
-    let dc = graphics.device_context().expect("device context");
+fn create_test_bitmap(graphics: &GraphicsCore) -> D2D1Bitmap1 {
+    let dc: &ID2D1DeviceContext = graphics
+        .device_context()
+        .expect("device context")
+        .as_interface();
     let props = D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
             format: DXGI_FORMAT_B8G8R8A8_UNORM,
@@ -49,7 +56,8 @@ fn create_test_bitmap(graphics: &GraphicsCore) -> ID2D1Bitmap1 {
         width: 2,
         height: 2,
     };
-    unsafe { dc.CreateBitmap(size, None, 0, &props) }.expect("test bitmap")
+    // SAFETY: 初期の画素は渡さず、性質は生きている局所変数。
+    D2D1Bitmap1::new(unsafe { dc.CreateBitmap(size, None, 0, &props) }.expect("test bitmap"))
 }
 
 // ========================================================================
@@ -97,11 +105,12 @@ fn count_changed_visuals(
 #[test]
 fn invalidate_invalidates_all_and_removes_command_lists() {
     crate::common::on_gpu_owner_thread(move || {
-        use windows::Foundation::Size;
-        use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
-        use windows::UI::Composition::Visual;
-        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WS_POPUP};
-        use windows::core::{Interface, w};
+        use crate::bindings::{
+            CompositionGraphicsDevice, Compositor, CreateWindowExW, DestroyWindow,
+            DirectXAlphaMode, DirectXPixelFormat, ICompositionSurface, Size, Visual, WS_POPUP,
+        };
+        use windows_core::{Interface, w};
+        use wintf::com::shared;
         use wintf::ecs::world::FrameCount;
         use wintf::ecs::{
             GraphicsCommandList, HasGraphicsResources, SurfaceGraphics, VisualGraphics,
@@ -109,9 +118,10 @@ fn invalidate_invalidates_all_and_removes_command_lists() {
         };
 
         // 表示しない最上位の窓（WindowGraphics は実の HWND が要る）
+        // SAFETY: 組み込みの窓の種類と静的な文字列で作り、親・メニュー・インスタンス・引数は null。
         let hwnd = unsafe {
             CreateWindowExW(
-                Default::default(),
+                0,
                 w!("STATIC"),
                 w!(""),
                 WS_POPUP,
@@ -119,13 +129,13 @@ fn invalidate_invalidates_all_and_removes_command_lists() {
                 0,
                 8,
                 8,
-                None,
-                None,
-                None,
-                None,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
             )
-        }
-        .expect("hidden window");
+        };
+        assert!(!hwnd.is_null(), "hidden window");
 
         let mut world = World::new();
         world.insert_resource(GraphicsCore::new().expect("GraphicsCore creation"));
@@ -133,7 +143,7 @@ fn invalidate_invalidates_all_and_removes_command_lists() {
         let window = world
             .spawn((
                 Window::default(),
-                WindowHandle { hwnd },
+                WindowHandle::from_raw(hwnd.cast()),
                 HasGraphicsResources,
             ))
             .id();
@@ -144,10 +154,15 @@ fn invalidate_invalidates_all_and_removes_command_lists() {
         assert!(world.get::<WindowGraphics>(window).unwrap().is_valid());
 
         let wuc_resource = world.resource::<WucGraphicsResource>();
-        let compositor = wuc_resource.compositor().expect("compositor").clone();
+        let compositor = wuc_resource
+            .compositor()
+            .expect("compositor")
+            .as_interface::<Compositor>()
+            .clone();
         let gd = wuc_resource
             .graphics_device()
             .expect("graphics_device")
+            .as_interface::<CompositionGraphicsDevice>()
             .clone();
         let visual: Visual = compositor
             .CreateSpriteVisual()
@@ -157,22 +172,26 @@ fn invalidate_invalidates_all_and_removes_command_lists() {
         let surface = gd
             .CreateDrawingSurface(
                 Size {
-                    Width: 4.0,
-                    Height: 4.0,
+                    width: 4.0,
+                    height: 4.0,
                 },
                 DirectXPixelFormat::B8G8R8A8UIntNormalized,
                 DirectXAlphaMode::Premultiplied,
             )
             .expect("surface");
         let brush = compositor
-            .CreateSurfaceBrushWithSurface(&surface)
+            .CreateSurfaceBrushWithSurface(&surface.cast::<ICompositionSurface>().unwrap())
             .expect("brush");
         let mut bsg = BitmapSourceGraphics::new();
         bsg.set_bitmap(create_test_bitmap(world.resource::<GraphicsCore>()));
         let entity = world
             .spawn((
-                VisualGraphics::new(visual),
-                SurfaceGraphics::new(surface, brush, (4, 4)),
+                VisualGraphics::new(shared::Visual::new(visual)),
+                SurfaceGraphics::new(
+                    shared::CompositionDrawingSurface::new(surface),
+                    shared::CompositionSurfaceBrush::new(brush),
+                    (4, 4),
+                ),
                 bsg,
                 GraphicsCommandList::empty(),
             ))
@@ -208,6 +227,7 @@ fn invalidate_invalidates_all_and_removes_command_lists() {
         );
 
         world.clear_entities();
+        // SAFETY: 上で作った窓を 1 回だけ壊す。
         unsafe {
             let _ = DestroyWindow(hwnd);
         }
@@ -221,10 +241,12 @@ fn invalidate_drops_draw_tree_resources() {
     use wintf::ecs::{ClipShape, DrawCommand, DrawTree, Visual, VisualDrawContent, WorldVisual};
 
     let graphics = GraphicsCore::new().expect("GraphicsCore creation");
+    // SAFETY: 矩形は呼び出しの間生きている一時の値。
     let geometry = unsafe {
         graphics
             .d2d_factory()
             .expect("factory")
+            .as_interface::<ID2D1Factory>()
             .CreateRectangleGeometry(&D2D_RECT_F {
                 left: 0.0,
                 top: 0.0,
@@ -233,9 +255,14 @@ fn invalidate_drops_draw_tree_resources() {
             })
     }
     .expect("geometry");
-    let dc = graphics.device_context().expect("device context");
-    let command_list = unsafe { dc.CreateCommandList() }.expect("command list");
-    unsafe { command_list.Close() }.expect("close");
+    let dc: &ID2D1DeviceContext = graphics
+        .device_context()
+        .expect("device context")
+        .as_interface();
+    // SAFETY: `dc` は生きているデバイスコンテキスト。
+    let command_list =
+        D2D1CommandList::new(unsafe { dc.CreateCommandList() }.expect("command list"));
+    command_list.close().expect("close");
 
     let mut tree = DrawTree::default();
     tree.commands.push(DrawCommand::PopClipRect);
@@ -244,7 +271,9 @@ fn invalidate_drops_draw_tree_resources() {
     let root = world
         .spawn((
             Visual {
-                clip: Some(ClipShape::Geometry(geometry.into())),
+                clip: Some(ClipShape::Geometry(D2D1Geometry::new::<ID2D1Geometry>(
+                    geometry.into(),
+                ))),
                 ..Default::default()
             },
             tree,
@@ -254,7 +283,7 @@ fn invalidate_drops_draw_tree_resources() {
         .spawn((
             Visual::default(),
             VisualDrawContent::new_ex(
-                wintf::numerics::Aabb(D2D_RECT_F::default()),
+                wintf::numerics::Aabb(wintf::numerics::RectF::default()),
                 command_list,
                 D2D1_INTERPOLATION_MODE_LINEAR,
                 D2D1_COMPOSITE_MODE_SOURCE_OVER,
@@ -306,9 +335,7 @@ fn apply_window_pos_skips_cw_usedefault() {
     let mut world = World::new();
     world.spawn((
         Window::default(),
-        WindowHandle {
-            hwnd: HWND::default(),
-        },
+        WindowHandle::from_raw(null_mut()),
         WindowPos {
             position: Some(Point {
                 x: CW_USEDEFAULT,
@@ -333,9 +360,7 @@ fn apply_window_pos_fallback_on_invalid_hwnd() {
     let mut world = World::new();
     world.spawn((
         Window::default(),
-        WindowHandle {
-            hwnd: HWND::default(),
-        },
+        WindowHandle::from_raw(null_mut()),
         WindowPos {
             position: Some(Point { x: 10, y: 20 }),
             size: Some(SizeI {
@@ -351,7 +376,7 @@ fn apply_window_pos_fallback_on_invalid_hwnd() {
     let commands = drain_window_pos_commands();
     assert_eq!(commands.len(), 1, "exactly one command must be enqueued");
     let cmd = &commands[0];
-    assert_eq!(cmd.hwnd, HWND::default());
+    assert_eq!(cmd.hwnd.as_raw(), null_mut());
     assert_eq!(
         (cmd.x, cmd.y, cmd.width, cmd.height),
         (10, 20, 100, 50),
@@ -364,9 +389,7 @@ fn apply_window_pos_fallback_on_invalid_hwnd() {
 fn apply_window_pos_ignores_non_window_entities() {
     let mut world = World::new();
     world.spawn((
-        WindowHandle {
-            hwnd: HWND::default(),
-        },
+        WindowHandle::from_raw(null_mut()),
         WindowPos {
             position: Some(Point { x: 1, y: 2 }),
             size: None,

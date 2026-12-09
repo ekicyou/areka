@@ -27,7 +27,7 @@ fn run(start: State, input: AnchorInput, replies: Vec<(ShioriOutcome, &'static s
     let mut replies = replies.into_iter();
     loop {
         let waiting = matches!(
-            batch.last(),
+            batch.iter().rfind(|a| !matches!(a, Action::Answered(_))),
             Some(Action::ShioriRequest(ShioriCall::Get { .. }))
         );
         for action in batch {
@@ -41,6 +41,7 @@ fn run(start: State, input: AnchorInput, replies: Vec<(ShioriOutcome, &'static s
                     statuses.push(status.render());
                 }
                 Action::StartTalk(start) => talks.push(start.talk_id),
+                Action::Answered(_) => {}
                 _ => panic!("アンカーの連鎖に無いはずの行動（終了の往復など）"),
             }
         }
@@ -346,7 +347,7 @@ fn anchor_outside_steady_is_rejected_and_nothing_is_queued() {
     let phases = [
         Phase::Idle,
         Phase::BootMain,
-        Phase::ClosePending,
+        Phase::ClosePending { then: None },
         Phase::ChangePending,
         Phase::Unloading {
             cause: TermCause::Quit,

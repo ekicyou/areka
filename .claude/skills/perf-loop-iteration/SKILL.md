@@ -2,7 +2,7 @@
 name: perf-loop-iteration
 description: 自走改善ループの 1 ターンを回す。台帳の相から続きを進め、背景コマンドを起動したところでターンを終え、最後に PERF-LOOP STATUS 行を印字する。USE FOR: /goal の毎ターン, perf-loop-iteration, 改善ループを 1 相進める, 引数 <goal-name>。DO NOT USE FOR: 単発の計測（tools/perf/perf-loop.ps1 を直に呼ぶ）, 目標定義の新設。
 argument-hint: <goal-name>
-allowed-tools: Bash, Read, Grep, Glob, Agent, Edit, Write
+allowed-tools: Bash, Read, Grep, Glob, Agent, Edit, Write, mcp__ssp__get_active_ghost_list, mcp__ssp__get_property, mcp__ssp__sakurascript
 ---
 
 # perf-loop-iteration — 自走改善ループの 1 ターン
@@ -16,7 +16,12 @@ allowed-tools: Bash, Read, Grep, Glob, Agent, Edit, Write
 
 ## 入力
 
-引数は goal 名 1 つだけ（例 `draw-load-parity`）。以下 `<goal>` と書く。他は何も受け取らない。
+引数は goal 名 1 つだけ（目標の定義 `tools/perf/goals/<goal>.toml` のファイル名）。以下 `<goal>` と書く。他は何も受け取らない。
+台帳・設計・結果の置き場（`[goal] spec_dir`）、出力の根（`[goal] out_root`）、相手のプロセス
+（`[companions]`）、測り直しの線（`[levels] recheck_noise_pct`）はこの定義から読む。
+
+**出力の根 `<out_root>`** ＝ `[goal] out_root`（リポジトリの根からの相対）。鍵が無ければ
+`%LOCALAPPDATA%\areka-diag\perf-loop`。以下の `<iter>` は `<out_root>\<goal>\iter-<n>`。
 
 ## 使う道具（この 2 つだけ。個別の道具を直に呼ばない）
 
@@ -36,6 +41,52 @@ pwsh -NoProfile -File tools/perf/perf-loop.ps1 <sub> -Goal <goal> …
 | 3 | 引数・前提の不正 | 自分の呼び方の誤り。引数を直して 1 回だけやり直す。直らなければ TOOLFIX |
 | 4 | 計測失敗（MEASURE_FAILED）。想定外の失敗（道具の不具合）もここに入る | TOOLFIX へ |
 | 5 | 能力不足（UNAVAILABLE） | **止まらない。** 段③を欠いたまま続け、理由語を台帳へ書く |
+| 6 | 相手のプロセスの確かめが通らない（areka は起きていない） | **TOOLFIX へ入れない。** 下の「終了コード 6 のとき」で直して 1 度だけ回し直す。また 6 なら `STOPPED reason=companion_missing` |
+
+### 終了コード 6 のとき（相手のプロセス）
+
+道具の不具合ではない。ループが自分で直してから、**同じコマンドに `-Resume` を付けて 1 度だけ**
+背景で回し直す（相も `pending_run` も同じ `WAIT_<相>` のまま書き直してターンを終える）。
+**SSP とほかのゴーストを閉じない。** 開発者に頼まない・問わない。
+
+1. 失敗した走りの `run-meta.txt` を開く。置き場は標準出力の `[invoke-perf-run] moved to: <path>` の
+   `<path>`（無ければ `capturing … out <dir>` の `<dir>-FAILED*` の新しいもの）。`[conditions]` の
+   `precheck = <語>` を読む。
+2. **回し直し済みか**——同じ `<dir>` の `<dir>-FAILED*` のうち、`run-meta.txt` の `precheck` が
+   終了コード 6 の語（`companion_absent`・`companion_ghost_mismatch`・`companion_ambiguous`・
+   `sample_version_mismatch`）のものが **2 つ以上** あれば、もう 1 度回し直している。直さずに 5 へ。
+   ほかの失敗（静かでないの 2 など）の `-FAILED*` は数えない（`[conditions]` を書く前に終わるので
+   `precheck` の行が無い）。数えるのは走りの置き場（末尾のフォルダ）ごとで、`verdict_runs` が 2 以上の
+   `<build>-1`・`<build>-2` はそれぞれ 1 度ずつ回し直してよい（それで正しい）。
+3. 語ごとに直す。
+   - `companion_absent` — `companion_ssp_path` の SSP を起こす。その欄が `-` なら、`<out_root>\<goal>\`
+     の下の `run-meta.txt` のうち `companion_ssp_path` が `-` でない一番新しいものの値を使う（無ければ 5 へ）。
+     起こしたら SSTP（127.0.0.1:9801）が受けるまで最大 60 秒待つ。
+     ```
+     pwsh -NoProfile -Command 'Start-Process -FilePath "<companion_ssp_path>"; foreach ($i in 1..60) { try { (New-Object Net.Sockets.TcpClient("127.0.0.1", 9801)).Close(); "SSTP up"; exit 0 } catch { Start-Sleep 1 } }; "SSTP timeout"; exit 1'
+     ```
+     `SSTP timeout` なら 5 へ。受けたら、続けて下の `companion_ghost_mismatch` の手当ても行う
+     （SSP は前回のゴーストで起きるので、`[companions] ghost` のゴーストとは限らない）。
+   - `companion_ghost_mismatch` — SSP の MCP の `get_property` で `ghostlist.count` と
+     `ghostlist.index(<i>).path`（i は 0 から count−1）を引き、`path` の末尾のフォルダ名が
+     `[companions] ghost` と同じゴーストの `ghostlist.index(<i>).name` を得る（emo2 なら `えも？？`）。
+     `get_active_ghost_list` で起動中のゴーストを 1 つ選び、`sakurascript` でそのゴーストへ
+     `\![call,ghost,<その名前>]\e` を送る。名前が引けなければ 5 へ。送ったら `get_active_ghost_list` に
+     その名前が現れるまで待つ（2 秒おきに最大 15 回＝約 30 秒。間は
+     `pwsh -NoProfile -Command 'Start-Sleep -Seconds 2'`）。30 秒で現れなければ 5 へ。
+   - それ以外の語（`companion_ambiguous`・`sample_version_mismatch`）— ループには直せない
+     （同じ名前のプロセスが 2 つ以上・検体の版が違う）。**回し直さずに** 5 へ。周の記録の `reason` に
+     その語を残す。
+4. 同じコマンドに `-Resume` を付けて背景起動し、ターンを終える。
+5. 止める。FINAL の走りは回さない（相手が居ないので測れない）。
+   ```
+   python tools/perf/perf-ledger.py set-phase FINAL --goal <goal> --pending-run -
+   python tools/perf/perf-ledger.py final --goal <goal> --outcome STOPPED --reason companion_missing --top-remaining <stage:item:share>
+   ```
+   `<stage:item:share>` は最後の順位表の最上位。周 0（BASELINE）で止まるときは順位表がまだ無いので
+   `--top-remaining -` とする（FINAL 行は `top_remaining=-`）。
+   STOPPED の報告（FINAL の 3 の箇条）に、`precheck` の語と、直せなかった理由（回し直してもまた 6・
+   SSP が 60 秒で受けない・名前が引けない・ゴーストが 30 秒で現れない・直せない語）を添える。
 
 ## 毎ターンの冒頭手順（例外なく、この順）
 
@@ -87,7 +138,9 @@ python tools/perf/perf-ledger.py status --goal <goal>
 ### BASELINE（3 本・各 1 ターン）
 
 今日の日付を `yyyyMMdd` で決め（`<date>`）、**3 本を順に、1 ターン 1 本**で背景起動する。
-どこまで進んだかは `pending_run` の末尾の語で分かる（`\release` → 次は dev、`\dev` → 次は rank）。
+どこまで進んだかは `pending_run` の末尾の語で分かる（`\release` → 次は dev、`\dev` → 次は rank。
+`[target] builds_final` に dev が無ければ `\release` → 次は rank）。`pending_run` には `verdict_runs`
+に関わらず `<出力先>\<release|dev|rank>` を書く（`-1`・`-2` は付けない）。
 
 ```
 pwsh -NoProfile -File tools/perf/perf-loop.ps1 measure-baseline -Goal <goal> -Build release -Date <date>
@@ -102,8 +155,13 @@ python tools/perf/perf-ledger.py set-phase WAIT_BASELINE --goal <goal> --pending
 python tools/perf/perf-ledger.py status --goal <goal>
 ```
 
-を出してターンを終える。出力先の根は `%LOCALAPPDATA%\areka-diag\perf-loop\<goal>\baseline-<date>`。
-3 本目（`rank-run`）の完了を回収したら、release の `verdict.txt` から定常アイドル CPU を読み
+を出してターンを終える。出力先の根は `<out_root>\<goal>\baseline-<date>`。
+ビルドは `[target] builds_final` に挙がったものだけを回す（無いビルドの本は飛ばす）。
+走りの置き場は `[levels] verdict_runs` で変わる。1（既定）なら `baseline-<date>\<build>\verdict.txt` の 1 つ。
+2 以上なら 1 本のコマンドが `baseline-<date>\<build>-1` … `<build>-<n>` を続けて採り、`verdict.txt` は
+それぞれの下にある（`baseline-<date>\<build>` は作られない）。
+3 本目（`rank-run`）の完了を回収したら、release の `verdict.txt`（2 以上なら全部の平均）から
+定常アイドル CPU（`定常状態の CPU:` の行の `平均=`）を読み
 `set-phase RANK --goal <goal> --baseline <x.xx> --best <x.xx> --iteration 1` として RANK へ
 （ここで周 0 が終わり、**周 1 が始まる**）。
 
@@ -129,13 +187,14 @@ python tools/perf/perf-ledger.py status --goal <goal>
 `perf-analyze` エージェントへ順位表・台帳・設計のパスを渡す。返ってきた `## Analysis` から
 `HYPOTHESIS` `CANDIDATE` `FILES` `PLAN` `TESTS` `SIZE` `SKIPPED` `HANDOFF` を控え、
 `templates/entry.json` を写した `<iter>\entry.json` の `hypothesis` `candidate`
-`files_changed` `skipped_candidates` へ書く（`<iter>` ＝ `…\perf-loop\<goal>\iter-<n>`）。
+`files_changed` `skipped_candidates` へ書く（`<iter>` ＝ `<out_root>\<goal>\iter-<n>`）。
 
 - **選ぶのは 1 周 1 つ**。最上位から順に、Out of scope／担当 spec が稼働中／既に試して差なし・
   悪化／信号が弱い、のいずれにも当たらない最初の 1 つ。当たったものは理由つきで
   `skipped_candidates` へ（要件 3.1）。
 - `CANDIDATE: none`（＝全部除外）→ `next-phase --phase SELECT --event no_candidate` で FINAL へ
-  （`reason=plateau`）。
+  （`reason=plateau`）。この出来事の `no_candidate` は「選べる候補が 1 つも残らない」ことで、
+  `skipped_candidates` の語の `no_candidate`（ある区分に当たる候補が表に無い）とは別物。
 - `SIZE: large` でも**開発者に問わない**。下の「大きい変更の 3 条件」で決める。
 
 ### IMPLEMENT
@@ -215,6 +274,21 @@ before_idle_cpu_pct  after_idle_cpu_pct  delta_pct  noise_pct  secondary  verdic
 出来事は verdict をそのまま小文字にしたもの（`adopted`／`no_diff`／`worse`／`measure_failed`）。
 **DECIDE の `measure_failed` は RECORD へ行く**（TOOLFIX ではない・遷移表どおり）。
 
+**差が見えないときの測り直し（1 周に 1 度だけ）**——verdict が `NO_DIFF` で、目標の定義に
+`[levels] recheck_noise_pct` があり、`noise_pct` がその値以上で、`<iter>\ab-recheck\` がまだ無いなら、
+`entry.json` を RECORD へ渡さずに同じ候補を `recheck_profile` の水準で測り直す。
+
+```
+pwsh -NoProfile -File tools/perf/perf-loop.ps1 measure-ab -Goal <goal> -Iter <n> -Recheck
+python tools/perf/perf-ledger.py set-phase WAIT_REMEASURE --goal <goal> --pending-run "<iter>\ab-recheck"
+```
+
+背景起動してターンを終える（`-Resume` で取り直すときも `-Recheck` を付けたまま）。回収した後は
+REMEASURE と同じ道で DECIDE へ戻り、`<iter>\ab-recheck\` があるので `perf-measure` へ `recheck: yes`
+を添え、**`<iter>\ab-recheck\compare.json` の 6 つの鍵で採否を決める**（最初の比べの数は `reason` へ
+`first_compare: delta=<x> noise=<x>` として残す）。2 度目の `NO_DIFF` はそのまま `no_diff`。
+鍵が無い目標は測り直さない。周の数は増やさない。
+
 ### RECORD
 
 `files_changed` は `<パス>` と `<パス>(new)` が混ざった 1 行である。git へ渡すときは**印を外した
@@ -279,34 +353,61 @@ pwsh -NoProfile -File tools/perf/perf-loop.ps1 selftest -Goal <goal>
 
 ### FINAL
 
-1. 25 分 × 2 本を 1 ターン 1 本で背景起動する（`pending_run` の末尾で進み具合が分かる）。
+1. `[target] builds_final` のビルドを 1 ターン 1 本で背景起動する（水準は `[levels] long_profile`。
+   `pending_run` の末尾で進み具合が分かる。挙がっていないビルドの本は飛ばす）。
    ```
    pwsh -NoProfile -File tools/perf/perf-loop.ps1 final -Goal <goal> -Build release -Date <date>
    pwsh -NoProfile -File tools/perf/perf-loop.ps1 final -Goal <goal> -Build dev -Date <date> -Resume
    ```
    起動ごとに `set-phase WAIT_FINAL --goal <goal> --pending-run "<final-<date> の下>\<build>"`。
-2. 2 本とも回収したら対比表を作る。
+   `verdict_runs` が 2 以上なら 1 本のコマンドが `final-<date>\<build>-1` … `<build>-<n>` を続けて採る
+   （`pending_run` は `-1`・`-2` を付けない `…\<build>` のまま）。
+2. 全部回収したら対比表を作る。
    ```
    python tools/perf/perf-ledger.py summary --goal <goal>
    ```
-3. 両ビルドの `verdict.txt` を読む。
-   - **判定式⑴〜⑷b が全て PASS** →
-     ```
-     python tools/perf/perf-ledger.py final --goal <goal> --outcome GOAL_MET --idle-cpu <x.xx>
-     ```
+3. 合否を決める。目標の定義に `[target] final_criteria` があるかで 2 通りに分かれる。
+   - **`final_criteria` が無い目標**（`draw-load-parity`）——両ビルドの `final-<date>\<build>\verdict.txt` を読む。
+     - **判定式⑴〜⑷b が全て PASS** →
+       ```
+       python tools/perf/perf-ledger.py final --goal <goal> --outcome GOAL_MET --idle-cpu <x.xx>
+       ```
+       `<x.xx>` は release の `verdict.txt` の `定常状態の CPU:` の行の `平均=`。
+     - そうでなければ下の **PASS でない** へ。
+   - **`final_criteria` がある目標**（`idle-cpu-load`）——`verdict.txt` の総合の語では決めない。
+     最後の `final` の標準出力（回収時の `-Resume` の出力）の
+     `[perf-loop] final overall=<PASS|FAIL|-> criteria=<…> worse=<…> dir=<…>` の 1 行で決める
+     （選んだ判定式が全部の走りで通り、⑴〜⑶ が BASELINE より悪くないときだけ `PASS`）。
+     走りごとの `verdict.txt` は `final-<date>\<build>-<i>\`（`verdict_runs` が 1 なら `final-<date>\<build>\`）。
+     - `overall=PASS` →
+       ```
+       python tools/perf/perf-ledger.py final --goal <goal> --outcome GOAL_MET --idle-cpu <x.xx>
+       ```
+       `<x.xx>` は release の全部の走りの `verdict.txt` の `定常状態の CPU:` の行の `平均=` の平均
+       （小数 2 桁。`summary` の最終列が並べる走りごとの値と同じ所を読む）。
+     - `overall=FAIL` または `overall=-`（走れなかった走りがある）→ 下の **PASS でない** へ。
+       `worse=` に挙がった指標は改訂欄・周の記録の `reason` に写す。
    - **PASS でない**:
      - `goal_met_candidate` で来ていて、かつ頭打ちにも周数上限にも達していない → **止まらない**。
        結果を台帳へ残し `set-phase RANK --goal <goal> --iteration <n+1>` で周へ戻り、STATUS 行で
        終える（要件 1.4 に無い理由でループを止めないため。ここだけは `next-phase` に行がない）。
      - それ以外 → 未達を登記して止める。
        ```
-       python tools/perf/perf-ledger.py final --goal <goal> --outcome STOPPED --reason <plateau|safety|measure_failed|iteration_cap> --top-remaining <stage:item:share>
+       python tools/perf/perf-ledger.py final --goal <goal> --outcome STOPPED --reason <plateau|safety|measure_failed|iteration_cap|deadline> --top-remaining <stage:item:share>
        ```
        あわせて `<spec_dir>\requirements.md` の `## 改訂欄` へ 1 項を `Edit` で足す（要件 5.7）:
        日付・**未達の判定式**（⑵／⑷a など）・到達値と目標値・**残る最大項**（順位表の
        最上位＝`top_remaining` と同じもの）・**引受先の spec 名**。引受先は
        `.kiro/specs/` を実際に見て、担当ファイル集合が当たる**生存している** spec を挙げる
        （完了済みは引き受けられない）。無ければ「引受先なし・新規 spec が要る」と書く。
+     - **`plateau`・`iteration_cap` で止まるときは spec の完了にしない。** 改訂欄の項と FINAL 行の前の
+       返答に、次の 3 つを数で並べる（承認を仰ぐ問いではなく、進めなくなったことの報告）:
+       ⒜ 最後の周の `rank\breakdown.txt` の区分の表（区分ごとの CPU。無ければ「内訳なし」）、
+       ⒝ ⑷a までの残りの差（`best_idle_cpu_pct` − `[target] idle_cpu_release_max_pct` ポイント）、
+       ⒞ 試した候補と結果（`perf-ledger.py entries --goal <goal>` の各周の `candidate`・`verdict`・
+       `before_idle_cpu_pct`・`after_idle_cpu_pct`・`delta_pct`・`noise_pct`）。
+       段③（関数別・昇格が要る）が `UNAVAILABLE` で、そのほかが大きく割れないままなら、開発者の手
+       （昇格）が要る旨を 1 行添える。
 4. FINAL 行を**返答の最後の行**として出す。これで `/goal` が止まる。
 
 ### `WAIT_<相>` のとき（背景コマンドの完了待ち）
@@ -317,7 +418,7 @@ pwsh -NoProfile -File tools/perf/perf-loop.ps1 selftest -Goal <goal>
 
    | 起動したもの | 見る成果物 | 無いとき |
    |---|---|---|
-   | `measure-baseline`／`final` | `verdict.txt` | 進行中 |
+   | `measure-baseline`／`final` | `verdict_runs` が 1 なら `<pending_run>\verdict.txt`、2 以上なら最後の走りの `<pending_run>-<verdict_runs>\verdict.txt` | 進行中 |
    | `rank-run` | `rank.txt` | 進行中 |
    | `measure-ab` | `compare.json` | 進行中 |
    | `prepare-ab` | `bin-A\BUILD.txt` | 進行中 |
@@ -358,10 +459,32 @@ pwsh -NoProfile -File tools/perf/perf-loop.ps1 selftest -Goal <goal>
 ### 候補を選ばない理由（要件 3.1・8.5）
 
 `skipped_candidates` に語をそろえて書く: `out_of_scope`／`spec_active:<spec 名>`／
-`already_tried`／`no_signal`。`already_tried` は台帳の過去の周の `candidate` と `verdict`
+`already_tried`／`no_signal`／`no_candidate`（その区分に当たる候補が設計の「直しの候補」の表に無い）。
+最後の `no_candidate` は区分 1 つについての語で、全部が除外されたときの出来事
+`--event no_candidate`（SELECT）とは別。`already_tried` は台帳の過去の周の `candidate` と `verdict`
 （`NO_DIFF`・`WORSE`）を読んで判断する（`perf-ledger.py entries --goal <goal>`）。
 稼働していない spec の担当ファイルを触ったら、その spec の `brief.md` へ申し送る旨を
 `entry.json` の `reason` へ `handoff:<spec 名>:<ファイル>` として残す。
+
+### 期限で最終判定へ移るとき
+
+開発者が FINAL へ移る時刻を決めたときは、それより前は ⑷a を満たしていても周を続け、時刻を過ぎた後の
+最初の相の境で出来事 `deadline` を使う（`next-phase --phase <相> --event deadline`）。
+
+- RANK・SELECT・RECORD の境 → FINAL。
+- 変更を抱えた相（IMPLEMENT・TEST・REMEASURE・DECIDE）→ RECORD。その変更は採らない。RECORD の 2 と同じ手で
+  戻し、`verdict: NA`・`reason: deadline` で記録してから、RECORD で `deadline` を使って FINAL へ。
+- 最終判定の走りが決めた終わりの時刻までに収まらない周（テスト・追随・交互の 4 本）は始めない。
+- FINAL が PASS でなければ、`goal_met_candidate` で来たときの「止まらない」は使わず、
+  `final --outcome STOPPED --reason deadline` で数と残る最大項を登記して止める。
+- 時刻と開発者の言葉は、その周の `reason`（`deadline:<時刻>`）と spec の検証の記録に残す。
+
+### 走行ごとに机を取るとき
+
+1 本の走行ごとに机を取り直す運用では、`measure-baseline`・`measure-ab`・`final` に `-OneRun` を付ける。
+道具は 1 本採るたびに `[perf-loop] one-run: captured 1 run, <n> left` を出して `code=0` で返すので、
+`<n>` が 0 でなければ相を `WAIT_<相>` のまま、次の机で同じコマンドに `-Resume -OneRun` を付けて回す。
+最後の 1 本の後は判定・比べまで進み、いつもの `code=` で次の相を決める。
 
 ### git の規則（このスキルだけが git を動かす）
 

@@ -1,4 +1,8 @@
 use super::init::{calculate_surface_size_from_global_arrangement, format_entity_name};
+use crate::bindings::{
+    CompositionBrush, DirectXAlphaMode, DirectXPixelFormat, ICompositionSurface, Size, SpriteVisual,
+};
+use crate::com::shared::{CompositionDrawingSurface, CompositionSurfaceBrush};
 use crate::ecs::graphics::color::SURFACE_FORMAT;
 use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
 use crate::ecs::graphics::{
@@ -10,9 +14,7 @@ use crate::ecs::layout::GlobalArrangement;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use tracing::{debug, error, trace, warn};
-use windows::Foundation::Size;
-use windows::UI::Composition::{CompositionBrush, SpriteVisual};
-use windows::core::Interface;
+use windows_core::Interface;
 
 // ========== Layout-to-Graphics Synchronization Systems ==========
 
@@ -127,7 +129,7 @@ pub fn deferred_surface_creation_system(
 
     let (compositor, graphics_device) = match wuc_resource.as_ref() {
         Some(r) => match (r.compositor(), r.graphics_device()) {
-            (Some(c), Some(gd)) => (c, gd),
+            (Some(c), Some(gd)) => (c.get(), gd.get()),
             _ => return,
         },
         None => return,
@@ -189,16 +191,19 @@ pub fn deferred_surface_creation_system(
 
         let surface_res = graphics_device.CreateDrawingSurface(
             Size {
-                Width: width as f32,
-                Height: height as f32,
+                width: width as f32,
+                height: height as f32,
             },
-            SURFACE_FORMAT.wuc,
-            SURFACE_FORMAT.alpha,
+            DirectXPixelFormat(SURFACE_FORMAT.wuc),
+            DirectXAlphaMode(SURFACE_FORMAT.alpha),
         );
 
         match surface_res {
             Ok(surface) => {
-                let brush = match compositor.CreateSurfaceBrushWithSurface(&surface) {
+                let brush = match surface
+                    .cast::<ICompositionSurface>()
+                    .and_then(|s| compositor.CreateSurfaceBrushWithSurface(&s))
+                {
                     Ok(b) => b,
                     Err(e) => {
                         error!(
@@ -210,7 +215,7 @@ pub fn deferred_surface_creation_system(
                     }
                 };
 
-                if let Some(visual) = visual_graphics.visual() {
+                if let Some(visual) = visual_graphics.visual().map(|v| v.get()) {
                     trace!(
                         entity = %entity_name,
                         "[deferred_surface_creation] SetBrush calling"
@@ -219,9 +224,9 @@ pub fn deferred_surface_creation_system(
                         Ok(sprite) => {
                             // SpriteVisual は自身の Size 内にのみ brush を描画する。live パイプラインは Visual に Size を
                             // 設定しないので、surface と同一の物理サイズを設定して空描画を防ぐ。
-                            if let Err(e) = sprite.SetSize(windows_numerics::Vector2 {
-                                X: width as f32,
-                                Y: height as f32,
+                            if let Err(e) = visual.SetSize(windows_numerics::Vector2 {
+                                x: width as f32,
+                                y: height as f32,
                             }) {
                                 error!(
                                     entity = %entity_name,
@@ -255,7 +260,11 @@ pub fn deferred_surface_creation_system(
                 }
 
                 // 直接更新（commands.insert()ではなく）。surface と brush を保持（brush 寿命固定）。
-                surface_graphics.set_surface(surface, brush, (width, height));
+                surface_graphics.set_surface(
+                    CompositionDrawingSurface::new(surface),
+                    CompositionSurfaceBrush::new(brush),
+                    (width, height),
+                );
                 dirty.requested_frame = dirty.requested_frame.wrapping_add(1);
 
                 if is_new {
@@ -329,7 +338,7 @@ pub fn cleanup_surface_on_commandlist_removed(
 
             // 係には Err を返す先が無いので、失敗は記録だけ。
             if let Some(visual) = visual_graphics.visual()
-                && let Ok(sprite) = visual.cast::<SpriteVisual>()
+                && let Ok(sprite) = visual.get().cast::<SpriteVisual>()
                 && let Err(e) = sprite.SetBrush(None::<&CompositionBrush>)
             {
                 error!(

@@ -257,11 +257,11 @@ fn closed_gate_skips_the_fetch_and_still_reports_done() {
         make,
         online: &ONLINE,
     };
-    let (raw, raw_rx) = mpsc::channel();
-    let (desk, desk_rx) = mpsc::channel();
+    let (raw, raw_rx) = wintf::ecs::world::waking_channel();
+    let (desk, desk_rx) = wintf::ecs::world::waking_channel();
 
     let ((urls, done), events) = capture(|| {
-        let urls = fetch_url::spawn_fetcher(A.to_owned(), tools, gate, raw, desk);
+        let urls = fetch_url::spawn_fetcher((A.to_owned(), raw), tools, gate, desk);
         (urls, desk_rx.recv_timeout(SPIN_WAIT))
     });
 

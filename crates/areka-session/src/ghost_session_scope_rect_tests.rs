@@ -252,7 +252,7 @@ fn reads_after_the_window_moved_answer_the_new_rect() {
 /// 壊れた窓の印（0）は値なしで、呼んだスレッドの DPI の扱いは呼ぶ前と同じに戻る。
 #[test]
 fn os_window_rect_invalid_handle_is_none_and_restores_dpi_context() {
-    use windows::Win32::UI::HiDpi::{AreDpiAwarenessContextsEqual, GetThreadDpiAwarenessContext};
+    use crate::bindings::{AreDpiAwarenessContextsEqual, GetThreadDpiAwarenessContext};
     // SAFETY: スレッドの DPI の扱いを読むだけの Win32 呼び出しで、渡す引数は無い。
     let before = unsafe { GetThreadDpiAwarenessContext() };
     assert_eq!(os_window_rect(WindowKey(0)), None);
@@ -267,17 +267,14 @@ fn os_window_rect_invalid_handle_is_none_and_restores_dpi_context() {
 #[test]
 #[ignore = "real window: needs a monitor scaled above 100%"]
 fn os_window_rect_real_window_answers_physical_pixels_from_unaware_thread() {
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::UI::HiDpi::{
-        AreDpiAwarenessContextsEqual, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
-        DPI_AWARENESS_CONTEXT_UNAWARE, GetDpiForWindow, GetThreadDpiAwarenessContext,
-        SetThreadDpiAwarenessContext,
+    use crate::bindings::{
+        AreDpiAwarenessContextsEqual, CreateWindowExW, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+        DPI_AWARENESS_CONTEXT_UNAWARE, DestroyWindow, GetDpiForWindow, GetModuleHandleW,
+        GetThreadDpiAwarenessContext, SWP_NOACTIVATE, SWP_NOZORDER, SetThreadDpiAwarenessContext,
+        SetWindowPos, WS_POPUP,
     };
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos,
-        WINDOW_EX_STYLE, WS_POPUP,
-    };
-    use windows::core::w;
+    use std::ptr::null_mut;
+    use windows_core::{PCWSTR, w};
 
     // 奇数の位置と大きさ（拡大率で割ると端数になり、論理の数なら一致しない）。
     let placed = rect_of(201, 151, 321, 187);
@@ -285,9 +282,10 @@ fn os_window_rect_real_window_answers_physical_pixels_from_unaware_thread() {
     unsafe {
         // マニフェストの無いテストの実行ファイルは非対応で走るので、窓を作る前に v2 にする。
         let original = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let hinstance = GetModuleHandleW(None).expect("GetModuleHandleW");
+        let hinstance = GetModuleHandleW(PCWSTR::null());
+        assert!(!hinstance.is_null(), "GetModuleHandleW");
         let hwnd = CreateWindowExW(
-            WINDOW_EX_STYLE(0),
+            0,
             w!("Static"),
             w!("scope-rect-real-window"),
             WS_POPUP,
@@ -295,26 +293,27 @@ fn os_window_rect_real_window_answers_physical_pixels_from_unaware_thread() {
             0,
             0,
             0,
-            None,
-            None,
-            Some(hinstance.into()),
-            None,
-        )
-        .expect("CreateWindowExW");
+            null_mut(),
+            null_mut(),
+            hinstance,
+            null_mut(),
+        );
+        assert!(!hwnd.is_null(), "CreateWindowExW");
         SetWindowPos(
             hwnd,
-            None,
+            null_mut(),
             placed.left,
             placed.top,
             placed.right - placed.left,
             placed.bottom - placed.top,
-            SWP_NOZORDER | SWP_NOACTIVATE,
+            (SWP_NOZORDER | SWP_NOACTIVATE) as u32,
         )
+        .ok()
         .expect("SetWindowPos");
         let dpi = GetDpiForWindow(hwnd);
 
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
-        let answer = os_window_rect(WindowKey(hwnd.0 as isize));
+        let answer = os_window_rect(WindowKey(hwnd as isize));
         let after = GetThreadDpiAwarenessContext();
         let still_unaware = AreDpiAwarenessContextsEqual(after, DPI_AWARENESS_CONTEXT_UNAWARE);
 
@@ -338,9 +337,11 @@ fn os_window_rect_real_window_answers_physical_pixels_from_unaware_thread() {
 mod wiring {
     use super::super::*;
     use super::{LEFT_SCREEN, keys, rect_of};
+    use crate::bindings::WS_VISIBLE;
     use crate::ghost_session::ghost_session_scope_rect::test_support::placement;
+    use areka_placement::seat_windows::SeatStateForTest as _;
     use areka_placement::source::GhostTitles;
-    use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
+    use areka_placement::spawn::GhostWindows;
     use areka_placement::test_support::fake_handle;
     use areka_sylphya::store::MemBackend;
     use areka_sylphya::{
@@ -350,13 +351,12 @@ mod wiring {
     use bevy_ecs::schedule::SingleThreadedExecutor;
     use log_capture_kit::{LineFormat, capture_lines};
     use std::sync::Mutex;
-    use windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE;
     use wintf::ecs::{Point, WindowPos, WindowStyle};
 
     /// スコープ 0 の窓の一式だけ（印なし）を組んだ World。
     fn world_without_handles() -> (World, GhostWindows) {
         let mut world = World::new();
-        let gw = spawn_ghost_windows(
+        let gw = areka_placement::test_support::spawn_first_seat_windows(
             &mut world,
             &[placement()],
             &GhostTitles::from_scope_titles([(0, "s".to_string())]),
@@ -392,12 +392,18 @@ mod wiring {
 
     /// 置き場の表を目印へ差し替える（系が組み直せば消える）。
     fn plant(world: &World, marker: &ScopeWindowTable) {
-        *world.resource::<ScopeRectWiring>().table.write().unwrap() = marker.clone();
+        *world
+            .first_seat_state::<ScopeRectWiring>()
+            .unwrap()
+            .table
+            .write()
+            .unwrap() = marker.clone();
     }
 
     fn table(world: &World) -> ScopeWindowTable {
         world
-            .resource::<ScopeRectWiring>()
+            .first_seat_state::<ScopeRectWiring>()
+            .unwrap()
             .table
             .read()
             .unwrap()
@@ -419,7 +425,11 @@ mod wiring {
     #[test]
     fn wire_builds_the_table_from_ghost_windows_and_handles() {
         let (mut world, _) = world_with_character_handle();
-        wire_reader(&mut world, &reader());
+        wire_reader(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &reader(),
+        );
         assert_eq!(table(&world).0.get(&0), Some(&keys(Some(0x10), None)));
     }
 
@@ -429,7 +439,7 @@ mod wiring {
         let (mut world, _) = world_with_character_handle();
         world.insert_resource(ScopeRectReadSeam(Arc::new(|_| Some(LEFT_SCREEN))));
         let r = reader();
-        wire_reader(&mut world, &r);
+        wire_reader(&mut world, areka_placement::seat::GhostSeatId::FIRST, &r);
         assert_eq!(
             resolve(&r, "currentghost.scope(0).rect"),
             DottedResolution::Value("-782,201,49,1227".into())
@@ -445,7 +455,11 @@ mod wiring {
     #[test]
     fn sync_rebuilds_only_when_handles_or_windows_change() {
         let (mut world, gw) = world_with_character_handle();
-        wire_reader(&mut world, &reader());
+        wire_reader(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &reader(),
+        );
         let mut schedule = frame();
         // 1 回目は結線の前に付いた印の Added で起きるが、中身は同じ。
         schedule.run(&mut world);
@@ -481,7 +495,7 @@ mod wiring {
         let (mut world, _) = world_with_character_handle();
         let mut schedule = frame();
         schedule.run(&mut world);
-        assert!(!world.contains_resource::<ScopeRectWiring>());
+        assert!(world.first_seat_state::<ScopeRectWiring>().is_none());
     }
 
     fn answers(r: &SylphyaReader) -> (DottedResolution, DottedResolution) {
@@ -506,7 +520,7 @@ mod wiring {
             (0x20, rect_of(1071, 708, 223, 158)),
         ]);
         let r = reader();
-        wire_reader(&mut world, &r);
+        wire_reader(&mut world, areka_placement::seat::GhostSeatId::FIRST, &r);
         let mut schedule = frame();
         schedule.run(&mut world);
         let none = (value("0,0,0,0"), DottedResolution::NotFound);
@@ -525,7 +539,7 @@ mod wiring {
         plant(&world, &marker);
         for e in [ch, ba] {
             world.get_mut::<WindowPos>(e).unwrap().hide_window = true;
-            world.get_mut::<WindowStyle>(e).unwrap().style &= !WS_VISIBLE;
+            world.get_mut::<WindowStyle>(e).unwrap().style.0 &= !(WS_VISIBLE as u32);
         }
         schedule.run(&mut world);
         assert_eq!(table(&world), marker);
@@ -542,12 +556,16 @@ mod wiring {
     #[test]
     fn replacing_ghost_windows_rebuilds_the_table() {
         let (mut world, _) = world_with_character_handle();
-        wire_reader(&mut world, &reader());
+        wire_reader(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &reader(),
+        );
         let mut schedule = frame();
         schedule.run(&mut world);
         assert_eq!(table(&world).0.get(&0), Some(&keys(Some(0x10), None)));
 
-        spawn_ghost_windows(
+        areka_placement::test_support::spawn_first_seat_windows(
             &mut world,
             &[placement()],
             &GhostTitles::from_scope_titles([(0, "s".to_string())]),
@@ -565,7 +583,7 @@ mod wiring {
         // バルーンの印 0x20 は偽の OS に載せない＝読めない窓（失敗の道でも WARN を出さない）。
         let os = install_fake_os(&mut world);
         let r = reader();
-        wire_reader(&mut world, &r);
+        wire_reader(&mut world, areka_placement::seat::GhostSeatId::FIRST, &r);
         let mut schedule = frame();
         schedule.run(&mut world);
 

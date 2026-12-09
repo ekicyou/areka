@@ -13,12 +13,12 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 
-use windows::Win32::UI::WindowsAndMessaging::{
+use crate::bindings::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, HWND_MESSAGE, MSG,
-    PostMessageW, PostQuitMessage, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE,
-    WM_DESTROY, WNDCLASSW,
+    PostMessageW, PostQuitMessage, RegisterClassW, WM_CLOSE, WM_DESTROY, WNDCLASSW,
 };
-use windows::core::w;
+use core::ptr::null_mut;
+use windows_core::{PCWSTR, w};
 
 /// 受け手の手続きが `WM_COPYDATA` の中で眠る時間。送り手の期限（[`SEND_TIMEOUT`]）より十分長い。
 const HANDLER_SLEEP: Duration = Duration::from_millis(300);
@@ -27,24 +27,24 @@ const SEND_TIMEOUT: Duration = Duration::from_millis(20);
 /// 窓のスレッドの終わりを待つ上限。
 const JOIN_BOUND: Duration = Duration::from_secs(5);
 /// 本テスト専用の窓クラス名。
-const CLASS: windows::core::PCWSTR = w!("areka-shiori-host-ipc-send-timeout-tests");
+const CLASS: PCWSTR = w!("areka-shiori-host-ipc-send-timeout-tests");
 
 unsafe extern "system" fn sleepy_wnd_proc(
     hwnd: HWND,
     msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
-    match msg {
+    wparam: usize,
+    lparam: isize,
+) -> isize {
+    match msg as i32 {
         // lparam の中身には触れない（送り手は期限切れで先に戻り、payload はもう無い）。
         WM_COPYDATA => {
             std::thread::sleep(HANDLER_SLEEP);
-            LRESULT(1)
+            1
         }
         WM_DESTROY => {
             // SAFETY: Win32 境界。自スレッドのループへ終了を積む。
             unsafe { PostQuitMessage(0) };
-            LRESULT(0)
+            0
         }
         // SAFETY: Win32 境界。既定の手続きへ委譲する（WM_CLOSE は窓を壊す）。
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
@@ -70,38 +70,38 @@ fn spawn_sleepy_window() -> (HWND, mpsc::Receiver<()>, JoinHandle<()>) {
         // SAFETY: Win32 境界。message-only 窓を作り、WM_QUIT までこのスレッドで回す。
         unsafe {
             let hwnd = CreateWindowExW(
-                WINDOW_EX_STYLE(0),
+                0,
                 CLASS,
                 w!("send-timeout"),
-                WINDOW_STYLE(0),
                 0,
                 0,
                 0,
                 0,
-                Some(HWND_MESSAGE),
-                None,
-                None,
-                None,
-            )
-            .expect("message-only 窓の生成に失敗した");
-            hwnd_tx
-                .send(hwnd.0 as usize)
-                .expect("hwnd の受け手が居ない");
+                0,
+                HWND_MESSAGE,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+            );
+            assert!(!hwnd.is_null(), "message-only 窓の生成に失敗した");
+            hwnd_tx.send(hwnd as usize).expect("hwnd の受け手が居ない");
             let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            while GetMessageW(&mut msg, null_mut(), 0, 0).as_bool() {
                 DispatchMessageW(&msg);
             }
         }
         let _ = done_tx.send(());
     });
     let raw = hwnd_rx.recv_timeout(JOIN_BOUND).expect("窓が建たなかった");
-    (HWND(raw as *mut core::ffi::c_void), done_rx, handle)
+    (hwnd(raw as *mut c_void), done_rx, handle)
 }
 
 /// 窓を閉じ、スレッドの終わりを上限つきで待つ。
 fn close_and_join(hwnd: HWND, done_rx: mpsc::Receiver<()>, handle: JoinHandle<()>) {
     // SAFETY: Win32 境界。WM_CLOSE → DefWindowProcW が窓を壊し WM_DESTROY で抜ける。
-    unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) }.expect("PostMessageW");
+    unsafe { PostMessageW(hwnd, WM_CLOSE as u32, 0, 0) }
+        .ok()
+        .expect("PostMessageW");
     done_rx
         .recv_timeout(JOIN_BOUND)
         .expect("窓のスレッドが上限内に終わらない");
@@ -111,7 +111,13 @@ fn close_and_join(hwnd: HWND, done_rx: mpsc::Receiver<()>, handle: JoinHandle<()
 #[test]
 fn send_to_a_window_that_does_not_return_in_time_is_timeout() {
     let (hwnd, done_rx, handle) = spawn_sleepy_window();
-    let result = send_copydata(hwnd, hwnd, MsgTag::Request, b"late", SEND_TIMEOUT);
+    let result = send_copydata(
+        hwnd as *mut c_void,
+        hwnd as *mut c_void,
+        MsgTag::Request,
+        b"late",
+        SEND_TIMEOUT,
+    );
     close_and_join(hwnd, done_rx, handle);
     assert!(
         matches!(result, Err(IpcError::Timeout)),
@@ -123,7 +129,13 @@ fn send_to_a_window_that_does_not_return_in_time_is_timeout() {
 fn send_to_a_destroyed_window_is_send_failed() {
     let (hwnd, done_rx, handle) = spawn_sleepy_window();
     close_and_join(hwnd, done_rx, handle);
-    let result = send_copydata(hwnd, hwnd, MsgTag::Request, b"gone", SEND_TIMEOUT);
+    let result = send_copydata(
+        hwnd as *mut c_void,
+        hwnd as *mut c_void,
+        MsgTag::Request,
+        b"gone",
+        SEND_TIMEOUT,
+    );
     assert!(
         matches!(result, Err(IpcError::SendFailed)),
         "存在しない窓への送出は SendFailed: got {result:?}"
@@ -172,7 +184,7 @@ fn watched_freed() -> bool {
 /// 届いた札（`dwData` と中身）。
 type Received = Vec<(usize, Vec<u8>)>;
 
-const RECORDING_CLASS: windows::core::PCWSTR = w!("areka-shiori-host-ipc-detached-send-tests");
+const RECORDING_CLASS: PCWSTR = w!("areka-shiori-host-ipc-detached-send-tests");
 /// 上限で戻る送りの上限。受け手のスレッドが取り出しに入るまでの遅れより十分長くする
 /// （配り始める前に上限が来ると OS が送りを取り消し、受け手は何も読まない）。
 const DETACHED_SEND_TIMEOUT: Duration = Duration::from_secs(1);
@@ -185,10 +197,10 @@ std::thread_local! {
 unsafe extern "system" fn recording_wnd_proc(
     hwnd: HWND,
     msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
-    match msg {
+    wparam: usize,
+    lparam: isize,
+) -> isize {
+    match msg as i32 {
         WM_COPYDATA => {
             GATE.with(|g| {
                 if let Some(gate) = g.borrow().as_ref() {
@@ -199,12 +211,12 @@ unsafe extern "system" fn recording_wnd_proc(
             if let Some((dw_data, _, payload)) = unsafe { read_copydata(lparam) } {
                 RECEIVED.with(|r| r.borrow_mut().push((dw_data, payload)));
             }
-            LRESULT(1)
+            1
         }
         WM_DESTROY => {
             // SAFETY: Win32 境界。自スレッドのループへ終了を積む。
             unsafe { PostQuitMessage(0) };
-            LRESULT(0)
+            0
         }
         // SAFETY: Win32 境界。既定の手続きへ委譲する（WM_CLOSE は窓を壊す）。
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
@@ -240,33 +252,31 @@ fn spawn_recording_window() -> (
         // SAFETY: Win32 境界。message-only 窓を作り、WM_QUIT までこのスレッドで回す。
         unsafe {
             let hwnd = CreateWindowExW(
-                WINDOW_EX_STYLE(0),
+                0,
                 RECORDING_CLASS,
                 w!("detached-send"),
-                WINDOW_STYLE(0),
                 0,
                 0,
                 0,
                 0,
-                Some(HWND_MESSAGE),
-                None,
-                None,
-                None,
-            )
-            .expect("message-only 窓の生成に失敗した");
-            hwnd_tx
-                .send(hwnd.0 as usize)
-                .expect("hwnd の受け手が居ない");
+                0,
+                HWND_MESSAGE,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+            );
+            assert!(!hwnd.is_null(), "message-only 窓の生成に失敗した");
+            hwnd_tx.send(hwnd as usize).expect("hwnd の受け手が居ない");
             GATE.with(|g| *g.borrow_mut() = Some(go_rx));
             let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            while GetMessageW(&mut msg, null_mut(), 0, 0).as_bool() {
                 DispatchMessageW(&msg);
             }
         }
         let _ = done_tx.send(RECEIVED.with(|r| r.take()));
     });
     let raw = hwnd_rx.recv_timeout(JOIN_BOUND).expect("窓が建たなかった");
-    (HWND(raw as *mut core::ffi::c_void), go_tx, done_rx, handle)
+    (hwnd(raw as *mut c_void), go_tx, done_rx, handle)
 }
 
 fn close_and_collect(
@@ -275,7 +285,9 @@ fn close_and_collect(
     handle: JoinHandle<()>,
 ) -> Received {
     // SAFETY: Win32 境界。WM_CLOSE → DefWindowProcW が窓を壊し WM_DESTROY で抜ける。
-    unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) }.expect("PostMessageW");
+    unsafe { PostMessageW(hwnd, WM_CLOSE as u32, 0, 0) }
+        .ok()
+        .expect("PostMessageW");
     let received = done_rx
         .recv_timeout(JOIN_BOUND)
         .expect("窓のスレッドが上限内に終わらない");
@@ -290,8 +302,13 @@ fn detached_send_read_after_timeout_is_what_was_sent_and_not_freed() {
     let payload = b"delivered-late".to_vec();
     let sent = payload.clone();
     watch(&sent);
-    let result =
-        frames::send_copydata_detached(hwnd, hwnd, MsgTag::HostPost, sent, DETACHED_SEND_TIMEOUT);
+    let result = frames::send_copydata_detached(
+        hwnd as *mut c_void,
+        hwnd as *mut c_void,
+        MsgTag::HostPost,
+        sent,
+        DETACHED_SEND_TIMEOUT,
+    );
     assert!(
         matches!(result, Err(IpcError::Timeout)),
         "受け手の手続きが戻らない間の送りは上限で Timeout: got {result:?}"
@@ -314,7 +331,13 @@ fn detached_send_to_a_pumping_window_is_ok_and_freed() {
     let payload = b"on-time".to_vec();
     let sent = payload.clone();
     watch(&sent);
-    let result = frames::send_copydata_detached(hwnd, hwnd, MsgTag::HostLog, sent, JOIN_BOUND);
+    let result = frames::send_copydata_detached(
+        hwnd as *mut c_void,
+        hwnd as *mut c_void,
+        MsgTag::HostLog,
+        sent,
+        JOIN_BOUND,
+    );
     let freed = watched_freed();
     let received = close_and_collect(hwnd, done_rx, handle);
     assert!(
@@ -333,7 +356,13 @@ fn detached_send_to_a_destroyed_window_is_send_failed_and_freed() {
     close_and_collect(hwnd, done_rx, handle);
     let sent = b"gone".to_vec();
     watch(&sent);
-    let result = frames::send_copydata_detached(hwnd, hwnd, MsgTag::HostLog, sent, SEND_TIMEOUT);
+    let result = frames::send_copydata_detached(
+        hwnd as *mut c_void,
+        hwnd as *mut c_void,
+        MsgTag::HostLog,
+        sent,
+        SEND_TIMEOUT,
+    );
     assert!(
         matches!(result, Err(IpcError::SendFailed)),
         "存在しない窓への送りは SendFailed: got {result:?}"

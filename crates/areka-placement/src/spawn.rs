@@ -33,7 +33,7 @@
 //!   強制退避（終了の統合操作＝全窓を閉じてから終了を指示する→`run()` 正常復帰）である。いずれも
 //!   areka_input 側ハンドラ／`ghost_session` の結線が担う。
 //!   全窓を閉じる操作は本モジュールには置かず、終了の指示と 1 つにした `app_exit::quit_app`
-//!   に限る（全窓を閉じるだけの `app_exit::close_windows_for_restart` は起こし直し専用で、
+//!   に限る（席の窓を閉じるだけの `app_exit::close_windows_for_restart` は起こし直し専用で、
 //!   終了経路からは呼ばない）
 //! - バルーン窓: 同型（marker は `BalloonWindowMarker{scope}`・`DragConfig::default()`
 //!   は付与＝バルーン単独ドラッグ可。`OnDrag(on_balloon_drag)` で単独ドラッグの
@@ -66,17 +66,15 @@
 //! 順序と同期点の両方に意味がある（[`wire_zorder_pair`] の doc「なぜ順序を付けるのか」）。
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
+use crate::bindings::{WS_EX_ACCEPTFILES, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE};
 use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::DeferredWorld;
 use tracing::{debug, warn};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    WS_EX_ACCEPTFILES, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
-};
 use wintf::ecs::clickthrough::ClickThroughRegistryHandle;
 use wintf::ecs::drag::{DragConfig, OnDrag, OnDragEnd};
 use wintf::ecs::layout::HitTest;
@@ -86,6 +84,7 @@ use wintf::ecs::{
     WindowPos, WindowStyle, ZOrderPairStrategy, apply_zorder_pair_maintenance,
     establish_owner_links,
 };
+use wintf::{WindowExStyleFlags, WindowStyleFlags};
 
 use super::chain_finalize::AdjacencyMark;
 use super::config::BalloonXMode;
@@ -96,6 +95,7 @@ use super::follow::{
     on_char_drag_end,
 };
 use super::resolver::{PointPx, ScopePlacement};
+use super::seat::GhostSeatId;
 use super::source::GhostTitles;
 
 // ---------------------------------------------------------------------------
@@ -127,23 +127,25 @@ pub struct BalloonWindowMarker {
 /// 窓が消える所であり、そこが唯一の掃除トリガである。
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 #[component(on_remove = on_ghost_window_marker_remove)]
-pub struct GhostWindowMarker;
+pub struct GhostWindowMarker {
+    /// 窓を作った席。
+    pub seat: GhostSeatId,
+}
 
-/// [`GhostWindowMarker`] 除去 hook: [`GhostWindows`] から scope エントリを落とす。
+/// [`GhostWindowMarker`] 除去 hook: 印の席の entity の [`GhostWindows`] から scope エントリを落とす。
 ///
 /// # 触ってよいもの／いけないもの
 ///
-/// **Resource（[`GhostWindows`]）だけ**を触る。生存している entity の component は
+/// **席の entity の [`GhostWindows`] だけ**を触る。生存している窓の entity の component は
 /// 読みも書きもしない——それゆえ「掃除の前後で生存窓の位置・寸法・追従関係が変化しない」
-/// は檻の主張ではなく**構造の帰結**である。`DeferredWorld` は `get::<C>()` で他 entity の
-/// component を覗けてしまうが、ここでそれをやってはならない。
+/// は檻の主張ではなく**構造の帰結**である。
 ///
 /// 除去成立も no-op も `debug!` 止まり（正常終了系＝良性ノイズを作らない）。
-/// Resource 未挿入（素の `World` の檻）は静かに no-op。
+/// 席や窓の正本が無い（席を降ろした後・素の `World` の檻）は静かに no-op。
 fn on_ghost_window_marker_remove(mut world: DeferredWorld, hook: HookContext) {
     let entity = hook.entity;
-    // Resource 未挿入は no-op（`resource_mut` だと panic するので `get_resource_mut`）。
-    let Some(mut registry) = world.get_resource_mut::<GhostWindows>() else {
+    let Some(mut registry) = crate::seat_windows::marker_seat_windows_mut(&mut world, entity)
+    else {
         return;
     };
     match registry.remove_entry_of(entity) {
@@ -288,23 +290,46 @@ pub struct ScopeWindows {
     /// （`default_char_pos == None`）についてだけ意味を持ち、`None` は印の無い記憶か記憶が無いこと。
     /// 据えるのは窓を作る閉包（`ghost_session::prepare_ghost_windows`）だけ。
     pub remembered_adjacency: Option<AdjacencyMark>,
+    /// 窓の由来（descript の宣言か、台本の名指しか）。
+    pub origin: ScopeOrigin,
+}
+
+/// スコープの窓の由来。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScopeOrigin {
+    /// 起動で descript の宣言から作った窓。
+    Declared,
+    /// 動いているゴーストへ台本の名指しで足した窓。
+    Named,
 }
 
 /// 後続（`ghost_session`・`runtime`）への引き渡し正本。
 ///
 /// 「スコープ×種別 → Entity」の唯一の正本（markers は補助的な逆引き）。
-/// spawn 完了時に Resource 挿入＋戻り値の両方で公開される。ゴーストの切替などで
-/// 全窓を閉じるとき（`app_exit::close_windows_for_restart`）は、この Resource ごと外す
+/// spawn 完了時に席の entity の Component＋戻り値の両方で公開される。ゴーストの切替などで
+/// 席の窓を閉じるとき（`app_exit::close_windows_for_restart`）は、この Component ごと外す
 /// （閉じた窓の Entity を指したまま残らない・読み手は無いことに耐える）。閉じる前に
-/// 投函済みだった窓を作るクロージャは、閉じた回数（`app_exit::WindowsEpoch`）が
+/// 投函済みだった窓を作るクロージャは、席の閉じた回数（`SeatWindowsEpoch`）が
 /// 進んでいれば窓を作らない。
-#[derive(Resource, Clone, Debug)]
+#[derive(Component, Clone, Debug)]
 pub struct GhostWindows {
     /// スコープ番号 → 窓 entity 対（非公開・アクセサ経由）。
-    windows: BTreeMap<usize, ScopeWindows>,
+    ///
+    /// 毎フレームの読み手が写しを取るので、写しが参照の数の上げ下げで済む形で持つ。
+    windows: Arc<BTreeMap<usize, ScopeWindows>>,
 }
 
 impl GhostWindows {
+    /// 窓の表へ 1 スコープを足す。同じ番号が既にあれば置き換えて、前の組を返す。
+    pub fn add_scope(&mut self, scope: usize, windows: ScopeWindows) -> Option<ScopeWindows> {
+        Arc::make_mut(&mut self.windows).insert(scope, windows)
+    }
+
+    /// スコープの窓の由来を返す（未知スコープは `None`）。
+    pub fn origin(&self, scope: usize) -> Option<ScopeOrigin> {
+        self.windows.get(&scope).map(|w| w.origin)
+    }
+
     /// スコープのキャラ窓 entity を返す（未知スコープは `None`・panic しない）。
     pub fn char_window(&self, scope: usize) -> Option<Entity> {
         self.windows.get(&scope).map(|w| w.char_window)
@@ -355,7 +380,7 @@ impl GhostWindows {
     /// - 並べ直し（`reset_pos::reset_window_positions`）——resolver の既定の位置へ
     ///   `move_window_to`（`MoveCue`）で戻した後、その位置を既定に記す（追随規則には掛からない）。
     pub fn set_default_char_pos(&mut self, scope: usize, pos: PointPx) -> bool {
-        match self.windows.get_mut(&scope) {
+        match Arc::make_mut(&mut self.windows).get_mut(&scope) {
             Some(w) => {
                 w.default_char_pos = Some(pos);
                 true
@@ -374,7 +399,7 @@ impl GhostWindows {
     /// 呼び手は復元マージの結果を受ける `ghost_session::prepare_ghost_windows` が組む窓を作るクロージャのみ
     /// （保存位置が入り込む唯一の経路）。
     pub fn clear_default_char_pos(&mut self, scope: usize) -> bool {
-        match self.windows.get_mut(&scope) {
+        match Arc::make_mut(&mut self.windows).get_mut(&scope) {
             Some(w) => {
                 w.default_char_pos = None;
                 true
@@ -392,7 +417,7 @@ impl GhostWindows {
 
     /// スコープの覚えた隣り合いの印を据える。未知スコープは **no-op**（`false`）。
     pub fn set_remembered_adjacency(&mut self, scope: usize, mark: Option<AdjacencyMark>) -> bool {
-        match self.windows.get_mut(&scope) {
+        match Arc::make_mut(&mut self.windows).get_mut(&scope) {
             Some(w) => {
                 w.remembered_adjacency = mark;
                 true
@@ -414,7 +439,9 @@ impl GhostWindows {
             .iter()
             .find(|(_, w)| w.char_window == entity || w.balloon_window == entity)
             .map(|(scope, _)| *scope)?;
-        self.windows.remove(&scope).map(|w| (scope, w))
+        Arc::make_mut(&mut self.windows)
+            .remove(&scope)
+            .map(|w| (scope, w))
     }
 }
 
@@ -430,156 +457,169 @@ impl GhostWindows {
 /// スコープごとにバルーン窓を先に spawn し（`BalloonFollow.balloon` が entity を
 /// 要するため）、次にそのバルーンを参照するキャラ窓を spawn する。
 ///
-/// 完了時に [`GhostWindows`] を Resource として挿入し、同じ内容を戻り値でも
-/// 返す。戻り値は Resource の写しで、
-/// 書いても Resource は変わらない（変えるなら World の Resource へ書く）。
+/// 完了時に [`GhostWindows`] を席の entity の Component として付け、同じ内容を戻り値でも
+/// 返す。戻り値は Component の写しで、
+/// 書いても席の正本は変わらない（変えるなら `seat_windows::seat_windows_mut` で書く）。
 pub fn spawn_ghost_windows(
     world: &mut World,
+    seat: GhostSeatId,
     placements: &[ScopePlacement],
     titles: &GhostTitles,
 ) -> GhostWindows {
     let mut windows = BTreeMap::new();
 
     for p in placements {
-        let title = titles.title(p.scope);
-
-        // ポインタハンドラはここでは付けない（入力の層の
-        // `areka_input::balloon::attach_balloon_pointer_handlers` が spawn の直後に付ける）。
-        let balloon_window = world
-            .spawn((
-                Name::new(format!("Ghost-Balloon-Window-{}", p.scope)),
-                BalloonWindowMarker { scope: p.scope },
-                GhostWindowMarker,
-                Window {
-                    title: title.to_string(),
-                    ..Default::default()
-                },
-                window_style(),
-                window_pos(
-                    p.balloon_pos.x,
-                    p.balloon_pos.y,
-                    p.balloon_size.w,
-                    p.balloon_size.h,
-                ),
-                HitTest::none(),
-                // 位置権威の外部宣言。バルーン窓も
-                // OS 直書きから外す——キャラ窓だけ外すと、DPI 跨ぎでバルーンだけが OS 提案
-                // 位置へ飛び、`balloon_pos − char_pos ≡ offset` の恒等式が構造的に崩れる。
-                EXTERNAL_POSITION_AUTHORITY,
-                DragConfig::default(),
-                // limit 解決値の runtime 焼込み。`ScopePlacement.balloon_limit` の転写であり、
-                // キャラ窓には付けない（下の char 窓 spawn に対応する行は無い）。
-                BalloonLimit(p.balloon_limit),
-                OnDrag(on_balloon_drag),
-                // バルーン単独ドラッグ確定 offset の永続 write-through。`on_balloon_drag` は
-                // 連続イベントで保存トリガではない——DragEnd 確定点でのみ 1 ドラッグ 1 書込する。
-                OnDragEnd(on_balloon_drag_end),
-            ))
-            .id();
-
-        let char_window = world
-            .spawn((
-                Name::new(format!("Ghost-Char-Window-{}", p.scope)),
-                CharWindowMarker { scope: p.scope },
-                GhostWindowMarker,
-                Window {
-                    title: title.to_string(),
-                    ..Default::default()
-                },
-                window_style(),
-                window_pos(p.char_pos.x, p.char_pos.y, p.char_size.w, p.char_size.h),
-                HitTest::none(),
-                // 位置権威の外部宣言（[`EXTERNAL_POSITION_AUTHORITY`]）。
-                EXTERNAL_POSITION_AUTHORITY,
-                // 解決済みアンカーの単一真実源を全 char 窓へ**無条件付与**する。
-                // Free 窓も付ける——resize の identity 射影（project_anchor の Free 腕）が
-                // Anchored を読むため。ドラッグ／リサイズはこの単一値を読んで射影を分岐する。
-                Anchored(p.anchor),
-                // 向きの出どころ（descript の向き・台本の印なし）を Anchored と同じ時に付ける。
-                AnchorSource {
-                    descript: p.anchor,
-                    by_script: false,
-                },
-                // 非 Free アンカーのキャラ窓は move_window=false＝wndproc は窓を動かさず
-                // on_char_drag が単一ライター。Free は wndproc 直接移動。threshold 等は既定を保つ。
-                DragConfig {
-                    move_window: p.anchor.is_free(),
-                    ..Default::default()
-                },
-                OnDrag(on_char_drag),
-                // 基準対ごと確立する（欄が私有ゆえ構築子が唯一の口）。
-                BalloonFollow::new(balloon_window, p.balloon_offset_base),
-                // キャラ窓のポインタ移動／押下を kanade へ配信する `OnPointerMoved`／
-                // `OnPointerPressed` はここでは付けない。依存方向は areka_input→placement ゆえ、
-                // ハンドラ装着は spawn 直後に `areka_input::attach_char_pointer_handlers` が行う。
-            ))
-            .id();
-
-        // 全キャラ窓（Free 含む）へ OnDragEnd を無条件に結線する（吸着はドラッグ中の制約で
-        // あって保存条件ではない）。非 Free は on_char_drag_end が Anchored を読んで
-        // project_anchor でアンカー辺へ最終再固定し（最終 DragEvent 欠落の穴埋め）、
-        // Free は射影が identity ゆえ wndproc 確定位置を素通しする保存専用アームとして働く。
-        // いずれも on_char_drag_end 末尾で CharWindowMarker.scope を逆引きして位置を
-        // Ghost 永続スコープへ write-through する。
-        world
-            .entity_mut(char_window)
-            .insert(OnDragEnd(on_char_drag_end));
-        // 記憶から戻したずらしなら利用者が動かした印を付ける。
-        mark_by_base(world, char_window, p.balloon_offset_base);
-
-        // キーワード再導出の素材。`Some` の scope のキャラ窓にだけ後付けする。
-        // `Side` と保存値が効いた scope には付かない（`BalloonKeywordBase` の doc 参照）。
-        // 後付けなのは上の `OnDragEnd` と同じ形——条件付きの Component を spawn タプルへ
-        // 混ぜられないため。
-        if let Some((mode, adjust)) = p.balloon_keyword_base {
-            world
-                .entity_mut(char_window)
-                .insert(BalloonKeywordBase { mode, adjust });
-        }
-
-        // 「このバルーン窓はこのキャラ窓のすぐ手前に居るべき」を永続宣言として
-        // **バルーン窓側にだけ**付ける（対になるキャラ窓は `peer` が指す）。
-        //
-        // 後付けなのは生成順の帰結である——`BalloonFollow.balloon` がバルーン entity を
-        // 要するためバルーンを先に spawn しており、その時点でキャラ窓 entity はまだ無い。
-        // 宣言のために生成順を変えることはしない。
-        //
-        // 宣言はスコープ内ペアにのみ張り、スコープ間には一切張らない——これが
-        // 「スコープ間の上下関係を固定規則で決めない」と「是正時に当該スコープの 2 窓しか
-        // 動かさない」の構造的な根拠である。宣言を消費する確立系・維持系（wintf 側）の登録は
-        // `wire_zorder_pair` が `ghost_session::register_systems` からプロセスに 1 回行う。
-        //
-        // 作者が `\![set,zorder,…]` や shell 設定で明示した列は、グループ機構が**別系統**で
-        // 宣言する（areka 側の台帳 → 鎖の合成 → wintf の `ZOrderChainPlan` → 鎖の適用系）。
-        // あちらが張るのは**スコープをまたぐ**繋ぎであり、本宣言（`KeepDirectlyAbove`）が張る
-        // スコープ内ペアは、鎖が組の 2 枚を連続させない間は、鎖の適用系が結び目を外して
-        // 結び直す。宣言そのものは外している間も残る。明示が無い間はグループが 1 本も無い。
-        world
-            .entity_mut(balloon_window)
-            .insert(KeepDirectlyAbove { peer: char_window });
-
-        // 宣言の記録。wintf 側の各レコードは scope を持てない（wintf は scope を知る層では
-        // ない）ため、**scope とペア両窓を結び付ける記録はここでしか出せない**。
-        // 実機ログはこの行の entity を結合キーに wintf 側レコードへ辿る。
-        log_zorder_pair_declared(p.scope, char_window, balloon_window);
-
         windows.insert(
             p.scope,
-            ScopeWindows {
-                char_window,
-                balloon_window,
-                // spawn へ渡る placements が resolver 既定である前提で `Some` を置く。
-                // 保存位置が復元された場合は起動シーム（`ghost_session::prepare_ghost_windows`）が直後に
-                // `clear_default_char_pos` で `None` へ落とす。
-                default_char_pos: Some(p.char_pos),
-                remembered_adjacency: None,
-            },
+            spawn_scope_windows(world, seat, p, titles.title(p.scope), ScopeOrigin::Declared),
         );
     }
 
-    let ghost_windows = GhostWindows { windows };
-    world.insert_resource(ghost_windows.clone());
+    let ghost_windows = GhostWindows {
+        windows: Arc::new(windows),
+    };
+    crate::seat_windows::put_seat_windows(world, seat, ghost_windows.clone());
     ghost_windows
+}
+
+/// 1 スコープぶんのキャラ窓・バルーン窓を組み立てる（席の表へは足さない）。
+pub(crate) fn spawn_scope_windows(
+    world: &mut World,
+    seat: GhostSeatId,
+    p: &ScopePlacement,
+    title: &str,
+    origin: ScopeOrigin,
+) -> ScopeWindows {
+    // ポインタハンドラはここでは付けない（入力の層の
+    // `areka_input::balloon::attach_balloon_pointer_handlers` が spawn の直後に付ける）。
+    let balloon_window = world
+        .spawn((
+            Name::new(format!("Ghost-Balloon-Window-{}", p.scope)),
+            BalloonWindowMarker { scope: p.scope },
+            GhostWindowMarker { seat },
+            Window {
+                title: title.to_string(),
+                ..Default::default()
+            },
+            window_style(),
+            window_pos(
+                p.balloon_pos.x,
+                p.balloon_pos.y,
+                p.balloon_size.w,
+                p.balloon_size.h,
+            ),
+            HitTest::none(),
+            // 位置権威の外部宣言。バルーン窓も
+            // OS 直書きから外す——キャラ窓だけ外すと、DPI 跨ぎでバルーンだけが OS 提案
+            // 位置へ飛び、`balloon_pos − char_pos ≡ offset` の恒等式が構造的に崩れる。
+            EXTERNAL_POSITION_AUTHORITY,
+            DragConfig::default(),
+            // limit 解決値の runtime 焼込み。`ScopePlacement.balloon_limit` の転写であり、
+            // キャラ窓には付けない（下の char 窓 spawn に対応する行は無い）。
+            BalloonLimit(p.balloon_limit),
+            OnDrag(on_balloon_drag),
+            // バルーン単独ドラッグ確定 offset の永続 write-through。`on_balloon_drag` は
+            // 連続イベントで保存トリガではない——DragEnd 確定点でのみ 1 ドラッグ 1 書込する。
+            OnDragEnd(on_balloon_drag_end),
+        ))
+        .id();
+
+    let char_window = world
+        .spawn((
+            Name::new(format!("Ghost-Char-Window-{}", p.scope)),
+            CharWindowMarker { scope: p.scope },
+            GhostWindowMarker { seat },
+            Window {
+                title: title.to_string(),
+                ..Default::default()
+            },
+            window_style(),
+            window_pos(p.char_pos.x, p.char_pos.y, p.char_size.w, p.char_size.h),
+            HitTest::none(),
+            // 位置権威の外部宣言（[`EXTERNAL_POSITION_AUTHORITY`]）。
+            EXTERNAL_POSITION_AUTHORITY,
+            // 解決済みアンカーの単一真実源を全 char 窓へ**無条件付与**する。
+            // Free 窓も付ける——resize の identity 射影（project_anchor の Free 腕）が
+            // Anchored を読むため。ドラッグ／リサイズはこの単一値を読んで射影を分岐する。
+            Anchored(p.anchor),
+            // 向きの出どころ（descript の向き・台本の印なし）を Anchored と同じ時に付ける。
+            AnchorSource {
+                descript: p.anchor,
+                by_script: false,
+            },
+            // 非 Free アンカーのキャラ窓は move_window=false＝wndproc は窓を動かさず
+            // on_char_drag が単一ライター。Free は wndproc 直接移動。threshold 等は既定を保つ。
+            DragConfig {
+                move_window: p.anchor.is_free(),
+                ..Default::default()
+            },
+            OnDrag(on_char_drag),
+            // 基準対ごと確立する（欄が私有ゆえ構築子が唯一の口）。
+            BalloonFollow::new(balloon_window, p.balloon_offset_base),
+            // キャラ窓のポインタ移動／押下を kanade へ配信する `OnPointerMoved`／
+            // `OnPointerPressed` はここでは付けない。依存方向は areka_input→placement ゆえ、
+            // ハンドラ装着は spawn 直後に `areka_input::attach_char_pointer_handlers` が行う。
+        ))
+        .id();
+
+    // 全キャラ窓（Free 含む）へ OnDragEnd を無条件に結線する（吸着はドラッグ中の制約で
+    // あって保存条件ではない）。非 Free は on_char_drag_end が Anchored を読んで
+    // project_anchor でアンカー辺へ最終再固定し（最終 DragEvent 欠落の穴埋め）、
+    // Free は射影が identity ゆえ wndproc 確定位置を素通しする保存専用アームとして働く。
+    // いずれも on_char_drag_end 末尾で CharWindowMarker.scope を逆引きして位置を
+    // Ghost 永続スコープへ write-through する。
+    world
+        .entity_mut(char_window)
+        .insert(OnDragEnd(on_char_drag_end));
+    // 記憶から戻したずらしなら利用者が動かした印を付ける。
+    mark_by_base(world, char_window, p.balloon_offset_base);
+
+    // キーワード再導出の素材。`Some` の scope のキャラ窓にだけ後付けする。
+    // `Side` と保存値が効いた scope には付かない（`BalloonKeywordBase` の doc 参照）。
+    // 後付けなのは上の `OnDragEnd` と同じ形——条件付きの Component を spawn タプルへ
+    // 混ぜられないため。
+    if let Some((mode, adjust)) = p.balloon_keyword_base {
+        world
+            .entity_mut(char_window)
+            .insert(BalloonKeywordBase { mode, adjust });
+    }
+
+    // 「このバルーン窓はこのキャラ窓のすぐ手前に居るべき」を永続宣言として
+    // **バルーン窓側にだけ**付ける（対になるキャラ窓は `peer` が指す）。
+    //
+    // 後付けなのは生成順の帰結である——`BalloonFollow.balloon` がバルーン entity を
+    // 要するためバルーンを先に spawn しており、その時点でキャラ窓 entity はまだ無い。
+    // 宣言のために生成順を変えることはしない。
+    //
+    // 宣言はスコープ内ペアにのみ張り、スコープ間には一切張らない——これが
+    // 「スコープ間の上下関係を固定規則で決めない」と「是正時に当該スコープの 2 窓しか
+    // 動かさない」の構造的な根拠である。宣言を消費する確立系・維持系（wintf 側）の登録は
+    // `wire_zorder_pair` が `ghost_session::register_systems` からプロセスに 1 回行う。
+    //
+    // 作者が `\![set,zorder,…]` や shell 設定で明示した列は、グループ機構が**別系統**で
+    // 宣言する（areka 側の台帳 → 鎖の合成 → wintf の `ZOrderChainPlan` → 鎖の適用系）。
+    // あちらが張るのは**スコープをまたぐ**繋ぎであり、本宣言（`KeepDirectlyAbove`）が張る
+    // スコープ内ペアは、鎖が組の 2 枚を連続させない間は、鎖の適用系が結び目を外して
+    // 結び直す。宣言そのものは外している間も残る。明示が無い間はグループが 1 本も無い。
+    world
+        .entity_mut(balloon_window)
+        .insert(KeepDirectlyAbove { peer: char_window });
+
+    // 宣言の記録。wintf 側の各レコードは scope を持てない（wintf は scope を知る層では
+    // ない）ため、**scope とペア両窓を結び付ける記録はここでしか出せない**。
+    // 実機ログはこの行の entity を結合キーに wintf 側レコードへ辿る。
+    log_zorder_pair_declared(p.scope, char_window, balloon_window);
+
+    ScopeWindows {
+        char_window,
+        balloon_window,
+        // spawn へ渡る placements が resolver 既定である前提で `Some` を置く。
+        // 保存位置が復元された場合は起動シーム（`ghost_session::prepare_ghost_windows`）が直後に
+        // `clear_default_char_pos` で `None` へ落とす。
+        default_char_pos: Some(p.char_pos),
+        remembered_adjacency: None,
+        origin,
+    }
 }
 
 /// 全ゴースト窓共通の `WindowStyle`（`WS_EX_TOPMOST` を含めない＝既定
@@ -587,8 +627,8 @@ pub fn spawn_ghost_windows(
 /// `WS_EX_ACCEPTFILES` は投げ込みの受け入れの宣言で、宣言はこのビットだけ・OS の受け入れ関数（`DragAcceptFiles`）は呼ばない。
 fn window_style() -> WindowStyle {
     WindowStyle {
-        style: WS_POPUP | WS_VISIBLE,
-        ex_style: WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES,
+        style: WindowStyleFlags((WS_POPUP as i32 | WS_VISIBLE) as u32),
+        ex_style: WindowExStyleFlags((WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES) as u32),
     }
 }
 
@@ -704,12 +744,12 @@ pub fn wire_zorder_pair(world: &mut World) {
 /// trait で抽象し、テストは偽 registrar（呼び出し記録）を NonSend として
 /// 挿し込む（本 repo の偽装境界パターン）。
 trait ClickThroughRegistrar: 'static {
-    /// 監視対象窓（window Entity ＋ HWND）を登録する。
-    fn register_window(&self, window: Entity, hwnd: HWND);
+    /// 監視対象窓（window Entity ＋ 窓の取っ手）を登録する。
+    fn register_window(&self, window: Entity, hwnd: WindowHandle);
 }
 
 impl ClickThroughRegistrar for ClickThroughRegistryHandle {
-    fn register_window(&self, window: Entity, hwnd: HWND) {
+    fn register_window(&self, window: Entity, hwnd: WindowHandle) {
         self.register(window, hwnd);
     }
 }
@@ -756,7 +796,7 @@ fn register_ghost_windows_via<R: ClickThroughRegistrar>(
         return;
     };
     for (entity, wh) in new_windows.iter() {
-        handle.register_window(entity, wh.hwnd);
+        handle.register_window(entity, *wh);
         debug!(?entity, "placement: クリック透過機構へゴースト窓を登録");
     }
 }
@@ -773,6 +813,9 @@ mod clickthrough_tests;
 #[cfg(test)]
 #[path = "spawn_follow_pipeline_tests.rs"]
 mod follow_pipeline_tests;
+#[cfg(test)]
+#[path = "spawn_scope_fn_tests.rs"]
+mod scope_fn_tests;
 /// 本体のテストも使う支え。
 #[cfg(any(test, feature = "test-support"))]
 #[path = "spawn_test_support.rs"]

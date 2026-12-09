@@ -12,7 +12,7 @@ use areka_emo_compose::BoxName;
 use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue, TimePoint, TimeSpan};
 use dola::cue::{CueFinding, CueProbe, OriginNotice};
 use dola::time::testing::{at_ms, delta_ms, ms};
-use wintf::ecs::world::tick_wake::{self, WakeBits};
+use wintf::ecs::world::tick_waker::testing;
 
 use super::receive_msg;
 use crate::actor::TextLayerRuntime;
@@ -392,10 +392,9 @@ fn missing_named_box_is_reported_when_applied() {
 #[test]
 fn receipt_holds_without_applying_and_marks_present() {
     let rt = runtime();
-    let _ = tick_wake::take(dola::now());
+    testing::clear();
     send_cues(&rt, &[text(0, "あ")]);
-    let woke = tick_wake::take(dola::now());
-    assert!(WakeBits(woke.bits).contains(tick_wake::PRESENT), "旗が立つ");
+    assert!(testing::woken(), "旗が立つ");
     let rt = rt.borrow();
     assert!(
         rt.state().actor_state(&actor()).is_none(),
@@ -569,5 +568,31 @@ fn sink_forwards_only_reorigin_notices() {
     assert_eq!(
         *records.lock().expect("records"),
         vec![TextMsg::Origin(moved(100, 500))]
+    );
+}
+
+/// トークの終わりの印で、先渡しの写しを持つトークの持ち主の欄が空になる（次のトークの先渡しの前でも）。
+#[test]
+fn talk_end_mark_empties_the_talk_owner_slot() {
+    let rt = runtime();
+    let talk = [cue(0, CueCommand::ClearAll), text(0, "あいう")];
+    send(&rt, TextMsg::Upcoming(talk.to_vec()));
+    send_cues(&rt, &talk);
+    rt.borrow_mut().advance(frame(1000));
+    assert!(
+        !rt.borrow().lookahead.talk.is_empty(),
+        "対照: トークの間は先渡しの写しを持つ"
+    );
+
+    send(&rt, TextMsg::TalkEnded);
+    let rt = rt.borrow();
+    assert!(
+        rt.lookahead.talk.is_empty(),
+        "トークの終わりの後に持ち主の欄が空"
+    );
+    assert_eq!(
+        rt.state().visible_glyphs(&actor(), frame(1000)),
+        3,
+        "画面に出ている字は残る"
     );
 }

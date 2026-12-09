@@ -1,12 +1,13 @@
 //! 偽の kanade を据えたテストの足場（MCP のツールの決定論テストが共有する。起動中の 1 体の値 [`ghost`] も置く）。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
 use areka_kanade::KanadeMsg;
 use areka_mcp::tools::Pending;
 use areka_mcp::{ToolContent, ToolOutcome};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use bevy_ecs::world::World;
 
 use super::install;
@@ -14,6 +15,7 @@ use super::resolve::ActiveGhost;
 
 pub(super) fn ghost() -> ActiveGhost {
     ActiveGhost {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         name: Some("Emily/Phase4.5".to_string()),
         sakura_name: None,
         root: PathBuf::from(r"C:\ssp\ghost\emily4"),
@@ -26,10 +28,7 @@ pub(super) fn rig() -> (World, mpsc::Receiver<KanadeMsg>) {
     let (_inbox_tx, inbox_rx) = mpsc::channel();
     install(&mut world, inbox_rx);
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        ghost().root,
-    ))));
+    seat_for_test(&mut world, GhostSession::for_test(Some(tx), ghost().root));
     (world, rx)
 }
 

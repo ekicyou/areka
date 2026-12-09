@@ -5,7 +5,7 @@
 //! 者がいないことである。本檻は**その 2 つを繋いだ後の一本道**を、実 ghost 結線（scripted SHIORI）で
 //! 端から端まで通す:
 //!
-//! `CloseRequest{User}` → `OnClose` **GET** → `\-` で終わる終了挨拶の再生 → `Unload` → kanade の
+//! `CloseRequest{UserAll}` → `OnCloseAll` **GET**（204）→ `OnClose` **GET** → `\-` で終わる終了挨拶の再生 → `Unload` → kanade の
 //! 停止通知 → UI の終了相 → ゴースト窓 0。
 //!
 //! 併せて `OnClose` が **NOTIFY ではない**ことを固定する。強制終了（`ForceQuit`）経路は `OnClose` を
@@ -51,13 +51,15 @@ fn ghost_count(harness: &mut SpineHarness) -> usize {
         .count()
 }
 
-/// 終了握手の台本（boot 系列＋起動 talk＋`OnClose` **GET**＋解放）を組む。
+/// 終了握手の台本（boot 系列＋起動 talk＋`OnCloseAll` **GET**（204）＋`OnClose` **GET**＋解放）を組む。
 fn close_handshake_backend() -> SpineHarness {
     let (backend, shiori_handle) = ScriptedShioriBackend::builder()
         .notify("OnInitialize", Ok(()))
         .get("OnFirstBoot", Ok(None))
         .get("OnBoot", Ok(Some(BOOT_TALK.to_string())))
         .notify("basewareversion", Ok(()))
+        // 1 体の「終了」は先に OnCloseAll を GET で照会する。204 なら続けて OnClose へ進む。
+        .get("OnCloseAll", Ok(None))
         // 正規の握手は OnClose を **GET** で照会し、応答スクリプト（終了挨拶）を受け取る。
         .get("OnClose", Ok(Some(CLOSE_TALK.to_string())))
         .unload(Ok(ExitKind::Clean))
@@ -65,11 +67,13 @@ fn close_handshake_backend() -> SpineHarness {
     SpineHarness::boot_with(backend, shiori_handle, LoopDriver::Inert)
 }
 
-/// 終了指示 → `OnClose` GET → 終了挨拶 → 解放 → 停止通知 → 終了相 1 回で窓 0。
+/// 終了指示 → `OnCloseAll` GET（204）→ `OnClose` GET → 終了挨拶 → 解放 → 停止通知 → 終了相 1 回で窓 0。
 ///
 /// # 非空虚性
 ///
 /// - 終了指示が握手に入らなければ `OnClose` が 1 件も現れず、`Unload` にも到達しない（有界待ちで落ちる）。
+/// - 1 体の「終了」が `OnCloseAll` を照会せずに `OnClose` へ進めば、`OnCloseAll` の GET が
+///   `OnClose` の GET の前にちょうど 1 件ある表明が落ちる。
 /// - `OnClose` を NOTIFY で消化していれば GET の表明が落ちる（＝辞書の終了挨拶を照会していない）。
 /// - 停止通知が出ない、または終了相がそれを読まなければ、窓が 4 枚残ったまま最後の表明が落ちる。
 #[test]
@@ -105,7 +109,7 @@ fn spine_close_request_runs_the_farewell_then_the_quit_phase_closes_the_windows(
         .ghost
         .kanade()
         .send(KanadeMsg::CloseRequest {
-            reason: CloseReason::User { scope: 0 },
+            reason: CloseReason::UserAll { scope: 0 },
         })
         .expect("kanade は生存しており終了指示を受け取る");
 
@@ -146,6 +150,18 @@ fn spine_close_request_runs_the_farewell_then_the_quit_phase_closes_the_windows(
             .iter()
             .any(|c| matches!(c, RecordedCall::Notify { id, .. } if id == "OnClose")),
         "OnClose の NOTIFY は現れない（強制終了経路を通っていない）: {calls:?}"
+    );
+
+    // ⑴' OnCloseAll の GET がちょうど 1 件、OnClose の GET より前に現れる（204 で OnClose へ続く）。
+    let close_all_gets: Vec<usize> = calls
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| matches!(c, RecordedCall::Get { id, .. } if id == "OnCloseAll"))
+        .map(|(i, _)| i)
+        .collect();
+    assert!(
+        matches!(close_all_gets.as_slice(), [i] if Some(*i) < get_index),
+        "OnCloseAll の GET がちょうど 1 件、OnClose の GET より前: {calls:?}"
     );
 
     // ⑵ 解放はちょうど 1 件で、OnClose GET より後に現れる。

@@ -1,0 +1,24 @@
+Number of Processors : 22
+CPU Speed            : 3072 MHz
+OS Version           : 10.00.00.00
+OS Build Number      : 26300
+Clock type           : PerfCounter
+Boot time            : 2026/12/01:11:39:39.5000000
+Native Pointer Size  : 8 (64bit)
+Start time (UTC)     : 2026/12/06:22:43:45.1605020
+End time (UTC)       : 2026/12/06:23:04:38.6667004  (+         0:00:20:53.5061984)
+Total # Lost Buffers : 0
+Total # Lost Events  : 0
+
+Number of Traces     : 1
+
+Trace name: C:\home\maz\git\areka\.claude\worktrees\kiro-start-idle-memory-growth-4eec6d\target\perf\idle-memory-growth\heap-2\heap.etl
+    Log file mode        : Sequential Relogged
+    Pointer size         : 8 (64bit)
+    Start time (UTC)     : 2026/12/06:22:43:45.1605020
+    End time (UTC)       : 2026/12/06:23:04:38.6667004  (+         0:00:20:53.5061984)
+    Start time (Local)   : 2026/12/07:07:43:45.1605020
+    End time (Local)     : 2026/12/07:08:04:38.6667004
+    # Lost Buffers       : 0
+    # Lost Events        : 0
+

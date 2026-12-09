@@ -6,6 +6,10 @@
 //! 縮退の記録（`skin_shell_dir_not_set`・`reseed_skipped`）になる（実物は統合テスト
 //! `shell_balloon_switch_session_tests.rs` が偽の SHIORI で突き合わせる）。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
+use areka_placement::seat_windows::SeatStateForTest as _;
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -48,7 +52,7 @@ use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage, SwapFinish
 use areka_runtime::switch_assets::{SwapPayload, SwapSlot};
 use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
 use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::shell_balloon_switch::SkinKind;
 use face_tests::new_balloon_definitions;
 // 私有の欄は渡し口から読み書きする。
@@ -119,6 +123,8 @@ fn shell_finish() -> SwapFinish {
         restored: Vec::new(),
         boxes: ShellBoxAssets::default(),
         cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
     }
 }
 
@@ -141,7 +147,7 @@ fn boot_context() -> BootContext {
         app_profile_dir: PathBuf::from("skins/profile"),
         helper_dir: PathBuf::from("skins/helper"),
         argv_session: true,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("A"),
                 balloon_root: root.balloon_dir("kaku"),
@@ -186,8 +192,8 @@ fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinis
     if let Some(parts) = &sylphya {
         session = session.with_memory_publisher(parts.publisher.clone());
     }
-    world.insert_non_send(GhostSlot(Some(session)));
     world.insert_resource(boot_context());
+    seat_for_test(&mut world, session);
 
     let target = match kind {
         SkinKind::Shell => shell_target(),
@@ -200,12 +206,13 @@ fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinis
         replies.push((scope, Some(tx)));
         receivers.push((scope, rx));
     }
-    world.insert_non_send(SkinSwitchInFlight {
+    world.put_first_seat_map(SkinSwitchInFlight {
         kind,
         target,
         stage: SkinSwitchStage::Committed {
             epoch: 7,
             replies: receivers,
+            kept: [0, 1].into(),
             finish,
             marked: None,
             committed_at: Instant::now(),
@@ -213,7 +220,7 @@ fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinis
     });
     Rig {
         world,
-        wiring: headless_wiring_with(mpsc::channel().1, zero_clock()),
+        wiring: headless_wiring_with(areka_actor::retained_channel().1, zero_clock()),
         kanade,
         replies,
         store,
@@ -224,7 +231,7 @@ fn rig_on(mut world: World, kind: SkinKind, with_memory: bool, finish: SwapFinis
 
 /// 1 フレームぶん差し替えの相を回し、出た記録を返す。
 fn frame(rig: &mut Rig) -> Vec<CapturedEvent> {
-    capture(|| run_switch_phase(&mut rig.wiring, &mut rig.world)).1
+    capture(|| run_switch_phase(&mut rig.wiring, GhostSeatId::FIRST, &mut rig.world)).1
 }
 
 /// scope の置き換えの返信を送る（drain が `ReplaceTarget` を適用した結果の代わり）。
@@ -242,7 +249,7 @@ fn drop_reply(rig: &mut Rig, scope: u32) {
 /// 進行中の印の段（`None`＝印が無い）。
 fn stage(world: &World) -> Option<&'static str> {
     world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .map(|m| match m.stage {
             SkinSwitchStage::Waiting { .. } => "waiting",
             SkinSwitchStage::Committed { .. } => "committed",
@@ -436,7 +443,10 @@ fn shell_success_raises_on_shell_changed_and_records_only_last_shell() {
         .iter()
         .map(|g| g.source)
         .collect();
-    let balloon = rig.world.resource::<BootContext>().current.balloon.clone();
+    let balloon = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        .expect("席の決め")
+        .balloon
+        .clone();
     let seen = (
         raised(&rig),
         count(&events, "skin_switch_done", Level::INFO),
@@ -461,7 +471,7 @@ fn shell_success_raises_on_shell_changed_and_records_only_last_shell() {
                 0,
                 None,
                 vec![GroupSource::Descript],
-                boot_context().current.balloon,
+                boot_context().startup.balloon,
             ),
             vec![
                 entry(PersistKey::LastBalloon, "old-balloon"),
@@ -488,7 +498,10 @@ fn balloon_success_raises_on_balloon_change_and_records_only_last_balloon() {
         count(&events, "skin_switch_failed", Level::ERROR),
         stage(&rig.world),
         rig.wiring.balloon_model_scopes(),
-        rig.world.resource::<BootContext>().current.balloon.clone(),
+        areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+            .expect("席の決め")
+            .balloon
+            .clone(),
     );
     assert_eq!(
         (seen, memory(rig)),
@@ -585,6 +598,8 @@ fn shell_finish_moves_char_windows_to_the_new_alignment() {
         restored: Vec::new(),
         boxes: ShellBoxAssets::default(),
         cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
     };
     let mut rig = rig_on(world, SkinKind::Shell, false, finish);
     answer(&mut rig, 0, Ok(()));
@@ -623,14 +638,14 @@ fn shell_finish_replaces_the_default_placement_basis() {
         },
         balloon: balloon.clone(),
     };
-    rig.world.insert_resource(old.clone());
+    rig.world.put_first_seat_state(old.clone());
     answer(&mut rig, 0, Ok(()));
     answer(&mut rig, 1, Ok(()));
     frame(&mut rig);
     let new = DefaultPlacementBasis { source, balloon };
     assert_ne!(new, old, "前提: 新旧の材料は違う");
     assert_eq!(
-        rig.world.get_resource::<DefaultPlacementBasis>(),
+        rig.world.first_seat_state::<DefaultPlacementBasis>(),
         Some(&new),
         "材料は新しいシェルの値"
     );
@@ -654,6 +669,8 @@ fn shell_finish_replaces_only_the_descript_sticky_group() {
         restored: Vec::new(),
         boxes: ShellBoxAssets::default(),
         cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
     };
     let run = |setup: &dyn Fn(&mut World), sticky: Option<&str>| {
         let (mut world, _windows) = reseed_tests::booted_world(96);
@@ -662,11 +679,19 @@ fn shell_finish_replaces_only_the_descript_sticky_group() {
         answer(&mut rig, 0, Ok(()));
         answer(&mut rig, 1, Ok(()));
         let events = frame(&mut rig);
-        let groups = rig.world.resource::<StickyGroupLedger>().groups().to_vec();
+        let groups = rig
+            .world
+            .first_seat_state::<StickyGroupLedger>()
+            .unwrap()
+            .groups()
+            .to_vec();
         (groups, events)
     };
 
-    let (groups, events) = run(&|w| seed_sticky_descript(w, Some("0,1")), None);
+    let (groups, events) = run(
+        &|w| seed_sticky_descript(w, GhostSeatId::FIRST, Some("0,1")),
+        None,
+    );
     assert_eq!(
         groups,
         Vec::new(),
@@ -679,8 +704,12 @@ fn shell_finish_replaces_only_the_descript_sticky_group() {
     );
 
     let script = |w: &mut World| {
-        seed_sticky_descript(w, None);
-        assert!(apply_set_sticky(w, &["0".to_owned(), "1".to_owned()]));
+        seed_sticky_descript(w, GhostSeatId::FIRST, None);
+        assert!(apply_set_sticky(
+            w,
+            GhostSeatId::FIRST,
+            &["0".to_owned(), "1".to_owned()]
+        ));
     };
     let (groups, events) = run(&script, Some("0,1"));
     assert_eq!(
@@ -708,8 +737,8 @@ fn shell_finish_replaces_only_the_descript_balloon_lock() {
     };
 
     let (mut world, _windows) = reseed_tests::booted_world(96);
-    seed_balloon_lock(&mut world, &[0].into());
-    apply_script_balloon_lock(&mut world, 1, true);
+    seed_balloon_lock(&mut world, GhostSeatId::FIRST, &[0].into());
+    apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 1, true);
     let finish = SwapFinish::Shell {
         source: reseed_tests::new_shell(&[("kero.balloon.dontmove", "1")]),
         balloon: BalloonPlacementInputs {
@@ -719,13 +748,15 @@ fn shell_finish_replaces_only_the_descript_balloon_lock() {
         restored: Vec::new(),
         boxes: ShellBoxAssets::default(),
         cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
     };
     let mut rig = rig_on(world, SkinKind::Shell, false, finish);
     answer(&mut rig, 0, Ok(()));
     answer(&mut rig, 1, Ok(()));
     frame(&mut rig);
 
-    let ledger = rig.world.resource::<BalloonLockLedger>();
+    let ledger = rig.world.first_seat_state::<BalloonLockLedger>().unwrap();
     assert_eq!(
         (hold_reason(ledger, 0), hold_reason(ledger, 1)),
         (

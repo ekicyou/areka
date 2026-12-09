@@ -1,5 +1,7 @@
+use crate::bindings::WS_VISIBLE;
+use crate::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
-use windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE;
+use wintf::WindowStyleFlags;
 use wintf::ecs::{Point, SizeI, WindowPos, WindowStyle};
 
 use super::test_support::{
@@ -12,7 +14,7 @@ use super::{
     move_window_to, resize_window_keep_position,
 };
 use crate::resolver::{PointPx, SizePx};
-use crate::spawn::{BalloonLimit, GhostWindows};
+use crate::spawn::BalloonLimit;
 use log_capture_kit::{ExpectField, capture, expect_one};
 
 // -------------------------------------------------------------------------
@@ -375,10 +377,10 @@ fn runtime_gate_result_is_identical_for_hidden_and_visible_balloons() {
                     .get::<WindowStyle>(balloon)
                     .expect("spawn が WindowStyle を付ける");
                 assert!(
-                    (style.style & WS_VISIBLE) == WS_VISIBLE,
+                    style.style.contains(WindowStyleFlags(WS_VISIBLE as u32)),
                     "探針: 既定の spawn が WS_VISIBLE を持たない（変種が対照になっていない）"
                 );
-                style.style = style.style & !WS_VISIBLE;
+                style.style = WindowStyleFlags(style.style.0 & !(WS_VISIBLE as u32));
                 world.entity_mut(balloon).insert(style);
             }
             "no-style" => {
@@ -491,7 +493,7 @@ fn unresolvable_reference_warns_and_lets_the_write_through() {
             });
         }),
         ("GhostWindows 不在", |world, _c, _b| {
-            let _ = world.remove_resource::<GhostWindows>();
+            let _ = world.remove_first_seat_windows();
         }),
         (
             "キャラ窓の矩形が未確定",
@@ -546,7 +548,7 @@ fn unresolvable_reference_warns_and_lets_the_write_through() {
 /// 同じ World で `Some(寸)` を渡すと補正が復活することも併せて固定する。
 #[test]
 fn undetermined_balloon_size_warns_but_an_explicit_size_still_clamps() {
-    use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
+    use crate::bindings::CW_USEDEFAULT;
 
     for (label, size) in [
         ("現寸不明", None),

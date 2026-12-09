@@ -48,7 +48,7 @@ pub struct ValueReply {
     pub security_level: Option<String>,
 }
 
-/// 32bit の仲介と同じプロセスの 2 つの経路が共に使う要求の組み立て。
+/// helper の道の要求の組み立て。
 #[must_use]
 pub fn request_of<'a>(
     method: Method,

@@ -20,6 +20,7 @@ use crate::actor::SurfaceRef;
 use crate::place::{PlaceKey, TextPlace};
 use crate::segment::{SegmentPlan, segment_plan};
 use crate::state::{ActorTextState, SurfaceKeyOutcome, TextLayerState};
+use crate::talk_owner::TalkOwner;
 
 /// 借りた形の `\s` の閉包（[`crate::actor::SurfaceKeyResolver`] の中身）。
 pub(crate) type ResolveSurface<'a> = dyn Fn(&ActorKey, SurfaceRef<'_>) -> SurfaceKeyOutcome + 'a;
@@ -112,10 +113,8 @@ pub(crate) struct TalkLookahead {
     counts: ClearCounts,
     /// warn を出し済みの（場所, 区間の番号）。
     warned: BTreeSet<(PlaceKey, u64)>,
-    /// 先渡しの列の写し（届いた合図が列と食い違えば捨てる）。
-    upcoming: Option<Vec<TalkCue>>,
-    /// 先渡しの列のうち、本番で届いた数。
-    delivered: usize,
+    /// トークの持ち主の欄（先渡しの列の写しを持つ）。
+    pub(crate) talk: TalkOwner,
 }
 
 impl TalkLookahead {
@@ -160,23 +159,30 @@ impl TalkLookahead {
             self.sections.entry((place, 0)).or_insert(section);
         }
         // やり直しのために列を覚える。
-        self.upcoming = Some(upcoming.to_vec());
-        self.delivered = 0;
+        self.talk.upcoming = Some(upcoming.to_vec());
+        self.talk.delivered = 0;
         derived
     }
 
     /// 本番の合図 1 つを見て、消去と届いた数を数える（状態を進める前に呼ぶ）。`dest` はその合図の行き先。
+    /// 消去で番号が進んだ場所の、前の番号の全文と warn 済みの印はここで捨てる。
     /// 合図が先渡しの列の次の合図と同じでなければ、列を捨てる（以後やり直さない）。
     pub(crate) fn note_cue(&mut self, cue: &TalkCue, dest: &PlaceKey) {
         self.counts.count(cue, dest);
-        let Some(upcoming) = &self.upcoming else {
+        if matches!(cue.command, CueCommand::Clear | CueCommand::ClearAll) {
+            let counts = &self.counts;
+            self.sections
+                .retain(|(place, n), _| *n >= counts.number(place));
+            self.warned.retain(|(place, n)| *n >= counts.number(place));
+        }
+        let Some(upcoming) = &self.talk.upcoming else {
             return;
         };
-        if upcoming.get(self.delivered) == Some(cue) {
-            self.delivered += 1;
+        if upcoming.get(self.talk.delivered) == Some(cue) {
+            self.talk.delivered += 1;
         } else {
-            debug!(actor = %cue.actor, delivered = self.delivered, "先渡しの列に無い合図——列を捨てる（以後やり直さない）");
-            self.upcoming = None;
+            debug!(actor = %cue.actor, delivered = self.talk.delivered, "先渡しの列に無い合図——列を捨てる（以後やり直さない）");
+            self.talk.upcoming = None;
         }
     }
 
@@ -189,14 +195,12 @@ impl TalkLookahead {
         resolve: Option<&ResolveSurface<'_>>,
     ) {
         // 列が無い（受け取っていない・捨てた）なら今ある全文のまま。
-        let Some(upcoming) = self.upcoming.take() else {
+        let Some(upcoming) = self.talk.upcoming.take() else {
             return;
         };
-        // 印は全部消し、全文は今の番号より前のものだけ残す（場所ごと）。
+        // 印も全文も全部消す（今の番号より前のものは消去の合図で捨ててある）。
         self.warned.clear();
-        let counts = &self.counts;
-        self.sections
-            .retain(|(place, n), _| *n < counts.number(place));
+        self.sections.clear();
         // 数えは今の値の写しから始め（本番の数えには触れない）、内容のある場所は全部「足した」
         // ことにする＝残りが何も足さない場所でも、今の内容がそのまま今の区間の全文になる。
         let copy = state.rehearsal_copy();
@@ -206,14 +210,14 @@ impl TalkLookahead {
             .map(|(key, _)| key.clone())
             .collect();
         // まだ届いていない残りを流して控える。
-        let rest = upcoming.get(self.delivered..).unwrap_or_default();
+        let rest = upcoming.get(self.talk.delivered..).unwrap_or_default();
         debug!(
-            delivered = self.delivered,
+            delivered = self.talk.delivered,
             rest = rest.len(),
             "空回しをやり直す（出発点が合図と無関係に変わった）"
         );
         self.rehearse(copy, self.counts.clone(), added, resolve, rest);
-        self.upcoming = Some(upcoming);
+        self.talk.upcoming = Some(upcoming);
     }
 
     /// 箱の場所の区間の全文と数えを捨てる（箱の束の差し替え）。warn 済みの印も区間と一緒に捨てる。

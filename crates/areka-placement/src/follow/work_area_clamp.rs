@@ -29,9 +29,11 @@ use super::super::chain_finalize::{
     judge_adjacency, resolve_chain,
 };
 use super::super::chain_rule::{ChainRule, ChainView};
+use super::super::seat_windows::seat_windows;
+use super::super::spawn::GhostWindowMarker;
 use super::{
-    Anchor, CharWindowMarker, GhostWindows, MonitorSnapshot, PlacementRoute, PointPx, RectPx,
-    SizePx, limit_correction, rect_at, work_area_for_window,
+    Anchor, CharWindowMarker, MonitorSnapshot, PlacementRoute, PointPx, RectPx, SizePx,
+    limit_correction, rect_at, work_area_for_window,
 };
 
 /// 寄せて動かした（info!）。
@@ -349,7 +351,8 @@ pub(crate) fn clamp_grown_free_default(
         .and_then(|wp| wp.position)
         .map(|p| PointPx { x: p.x, y: p.y });
     let default_pos = world
-        .get_resource::<GhostWindows>()
+        .get::<GhostWindowMarker>(char_window)
+        .and_then(|m| seat_windows(world, m.seat))
         .and_then(|gw| gw.default_char_pos(scope));
     let keep = if current.is_none() || current != default_pos {
         Some("not-default-pos")
@@ -414,7 +417,7 @@ pub(crate) struct GroupShift {
 ///
 /// 組は 2 つの線をつないだ束: 印の線は n が鎖に入り
 /// 印が `left`／`right` のときの、鎖の前の窓（`ChainView::Saved`・記憶の窓のときだけ）との組。
-/// 矩形の線は番号の続く窓どうしの記憶の矩形の `judge_adjacency` が左・右・重なりのとき（左右の辺の
+/// 矩形の線は直前に窓のあるスコープとの記憶の矩形の `judge_adjacency` が左・右・重なりのとき（左右の辺の
 /// スコープにも当たる）。どちらの線も無い窓は窓ごと。束の全員が
 /// 今の判定で寄せられている（`shown != projected`）ときだけ、`projected` の和の矩形を和の矩形の
 /// モニタの作業領域へ収めの式で収め、その差を全員に足す。見えている窓のある束は
@@ -445,7 +448,7 @@ pub(crate) fn keep_restored_groups(
             link(j, i, &mut bundle);
         }
         if let Some(prev) = i.checked_sub(1).map(|j| windows[j])
-            && prev.scope.checked_add(1) == Some(cur.scope)
+            && chain.before(cur.scope) == Some(prev.scope)
             && !matches!(
                 judge_adjacency(prev.remembered, cur.remembered),
                 Adjacency::Apart { .. }

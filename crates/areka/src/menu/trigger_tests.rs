@@ -11,7 +11,7 @@
 use std::time::Duration;
 
 use areka_actor::reply_channel;
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 
 use super::*;
 use crate::menu::captions::QUERY_TIMEOUT;
@@ -28,9 +28,10 @@ fn pending_double_click() -> PendingDoubleClick {
 /// 判定に使う要求の見本。窓ハンドルも entity も純粋関数は触らない。
 fn request() -> MenuRequest {
     MenuRequest {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         scope: 0,
         entity: Entity::from_raw_u32(1).expect("テスト用 entity 索引は有効"),
-        hwnd: HWND(0x1234 as *mut _),
+        hwnd: crate::handle_from_raw(0x1234 as *mut std::ffi::c_void),
         screen_pos: (100, 200),
     }
 }
@@ -50,11 +51,11 @@ fn pending_query(rx: Option<ReplyReceiver<QueryReply>>, base: Instant) -> Pendin
 fn reply() -> QueryReply {
     vec![
         (
-            "sakura.popupmenu.visible",
+            ResourceId::Fixed("sakura.popupmenu.visible"),
             ResourceOutcome::Value("1".to_string()),
         ),
         (
-            "closebutton.caption",
+            ResourceId::Fixed("closebutton.caption"),
             ResourceOutcome::Value("おわる".to_string()),
         ),
     ]

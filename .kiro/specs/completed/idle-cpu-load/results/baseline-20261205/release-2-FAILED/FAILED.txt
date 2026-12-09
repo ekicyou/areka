@@ -1,0 +1,4 @@
+This run failed. Do not use it as a measurement result.
+time: 2026-12-05T10:10:25.038Z
+exit code: 4
+reason: quiet check failed (counters could not be read, or the check itself failed: check-quiet.ps1 exited with 4). The evidence is in quiet-before.txt.

@@ -139,13 +139,12 @@ fn default_ghost_and_balloon_are_adopted_from_the_lower_root() {
         resolve_boot_with(
             Ok(resolved(&roots)),
             &BootRequest::default(),
-            None,
             &app_dir,
             no_pick,
             |_, dir| dir.to_path_buf(),
         )
     });
-    let (cfg, ghost, balloon, _, _) = got.expect("決まる");
+    let (cfg, ghost, balloon, _, _, _) = got.expect("決まる");
     assert_eq!((ghost.route, ghost.dir), (GhostRoute::Default, emo2));
     assert_eq!(
         (balloon.route, balloon.dir),
@@ -163,7 +162,6 @@ fn no_ghost_in_any_root_carries_every_ghost_store() {
     let got = resolve_boot_with(
         Ok(resolved(&roots)),
         &BootRequest::default(),
-        None,
         &app_dir,
         no_pick,
         |_, dir| dir.to_path_buf(),
@@ -174,5 +172,67 @@ fn no_ghost_in_any_root_carries_every_ghost_store() {
             ghost_stores: vec![top.join("ghost"), low.join("ghost")],
             argv: None,
         })
+    );
+}
+
+/// エイリアス付きの並びで `--ghost <絶対パス>` が一時の置き場を足しても、層は和に残る。
+/// 指したゴーストが選ばれ、起動の隠れの記録にエイリアスによる隠れとシェルの隠れが載る。
+#[test]
+fn temporary_root_keeps_aliases_and_logs_alias_and_shell_hides() {
+    let tmp = TempPath::under_target("cfg-roots-temporary-alias");
+    let (top, _low, roots) = two_roots(&tmp);
+    put_ghost(&top, "a", "");
+    put_balloon(&top, DEFAULT_BALLOON_FOLDER);
+    let alias_ghost = put_ghost(&tmp.child("work"), "a", "");
+    let under = alias_ghost.join("shell").join("master");
+    let shell_alias = tmp.child("shellwork").join("master");
+    for dir in [&under, &shell_alias] {
+        std::fs::create_dir_all(dir).expect("フォルダを組む");
+        std::fs::write(dir.join("descript.txt"), "charset,UTF-8\n").expect("descript");
+    }
+    let aliases = areka_ghost::Aliases {
+        ghosts: vec![alias_ghost.clone()],
+        balloons: Vec::new(),
+        shells: vec![areka_ghost::ShellAlias {
+            ghost: "a".to_owned(),
+            dir: shell_alias.clone(),
+        }],
+    };
+    let roots = roots.with_aliases(aliases.clone());
+    let pointed = put_ghost(&tmp.child("loose"), "x", "");
+    let request = BootRequest {
+        ghost: Some(pointed.display().to_string()),
+        ..BootRequest::default()
+    };
+    let app_dir = tmp.child("app-profile");
+    let (got, events) = capture(|| {
+        resolve_boot_with(
+            Ok(resolved(&roots)),
+            &request,
+            &app_dir,
+            no_pick,
+            |_, dir| dir.to_path_buf(),
+        )
+    });
+    let (_, ghost, _, _, resolved_roots, _) = got.expect("決まる");
+    assert_eq!(ghost.dir, pointed);
+    assert_eq!(resolved_roots.roots.aliases(), &aliases);
+    assert!(resolved_roots.roots.roots()[0].is_temporary());
+    let hidden = events_named(&events, "root_hidden_item");
+    assert!(
+        hidden
+            .iter()
+            .any(|e| e.field("by") == Some(alias_ghost.display().to_string().as_str())),
+        "{events:?}"
+    );
+    let shell = events_named(&events, "shell_alias_hides_shell");
+    assert_eq!(shell.len(), 1, "{events:?}");
+    assert_eq!(
+        shell[0].field("hidden"),
+        Some(under.display().to_string().as_str())
+    );
+    assert_eq!(
+        shell[0].field("by"),
+        Some(shell_alias.display().to_string().as_str())
     );
 }

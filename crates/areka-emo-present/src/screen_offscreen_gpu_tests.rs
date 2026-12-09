@@ -11,14 +11,13 @@ use super::*;
 
 use areka_parsers::shell::Element;
 use bevy_ecs::system::SystemState;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COMPOSITE_MODE_SOURCE_OVER;
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
-    D2D1_INTERPOLATION_MODE_LINEAR,
-};
 use windows_numerics::Matrix3x2;
 use wintf::ecs::{AlphaRead, SurfaceImage, SurfaceReadback, surface_alpha_at};
 
+use crate::bindings::{
+    D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_COMPOSITE_MODE_SOURCE_OVER,
+    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE_LINEAR, ID2D1DeviceContext,
+};
 use crate::display::gpu_tests::{make_bitmap, read_target};
 
 use super::test_support::{
@@ -141,22 +140,24 @@ fn scaled_native(world: &World, native: &(u32, u32, Vec<u8>), k: f32, size: (u32
         .d2d_device()
         .cloned()
         .expect("GraphicsCore は装置を持つ");
-    // SAFETY: Windows API 境界。生きている装置から DC を作るだけ。
-    let dc = unsafe { device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE) }
+    let dc = device
+        .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
         .expect("DC を作れない");
-    let source = make_bitmap(&dc, *nw, *nh, D2D1_BITMAP_OPTIONS_NONE);
-    let target = make_bitmap(&dc, size.0, size.1, D2D1_BITMAP_OPTIONS_TARGET);
+    let dc = dc.as_interface::<ID2D1DeviceContext>();
+    let source = make_bitmap(dc, *nw, *nh, D2D1_BITMAP_OPTIONS_NONE);
+    let target = make_bitmap(dc, size.0, size.1, D2D1_BITMAP_OPTIONS_TARGET);
     // SAFETY: Windows API 境界。`bytes` は `nw*4` バイトの行が `nh` 行。`BeginDraw`／`EndDraw` はこの中で対になる。
     unsafe {
         source
             .CopyFromMemory(None, bytes.as_ptr().cast(), nw * 4)
+            .ok()
             .expect("原寸の絵を上げられない");
         dc.SetTarget(&target);
         dc.BeginDraw();
         dc.Clear(None);
         dc.SetTransform(&Matrix3x2 {
-            M11: k,
-            M22: k,
+            m11: k,
+            m22: k,
             ..Matrix3x2::identity()
         });
         dc.DrawImage(
@@ -166,9 +167,9 @@ fn scaled_native(world: &World, native: &(u32, u32, Vec<u8>), k: f32, size: (u32
             D2D1_INTERPOLATION_MODE_LINEAR,
             D2D1_COMPOSITE_MODE_SOURCE_OVER,
         );
-        dc.EndDraw(None, None).expect("EndDraw");
+        dc.EndDraw(None, None).ok().expect("EndDraw");
     }
-    read_target(&dc, &target, size.0, size.1)
+    read_target(dc, &target, size.0, size.1)
 }
 
 fn rebuilds(presenter: &EmoPresenter) -> u64 {

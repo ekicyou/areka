@@ -81,8 +81,8 @@ pub(crate) fn dump_all_windows_dpi(world: &mut World) {
                 physical_height = format_args!("{:.1}", ga_height),
                 scale_x = format_args!("{:.3}", ga.scale_x()),
                 scale_y = format_args!("{:.3}", ga.scale_y()),
-                transform_M11 = format_args!("{:.3}", ga.transform.M11),
-                transform_M22 = format_args!("{:.3}", ga.transform.M22),
+                transform_M11 = format_args!("{:.3}", ga.transform.m11),
+                transform_M22 = format_args!("{:.3}", ga.transform.m22),
                 "[DPIDump] GlobalArrangement"
             );
         }

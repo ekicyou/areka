@@ -1,6 +1,7 @@
 //! バルーンは作業領域内へ押し込むだけという決まりの檻。起動の関門・書き込みの関門・
 //! 解放の補正に同じ形の表を通し、窓の左右どちらへ出す指定かの位置の式も固定する。
 
+use crate::seat::GhostSeatId;
 use bevy_ecs::prelude::*;
 use std::collections::BTreeSet;
 use wintf::ecs::pointer::Phase;
@@ -13,7 +14,6 @@ use crate::follow::test_support::{drag_end_event_at, point_of};
 use crate::follow::{move_window_to, on_balloon_drag_end};
 use crate::shared_test_support::placement_sized;
 use crate::source::GhostTitles;
-use crate::spawn::spawn_ghost_windows;
 use crate::test_support::{fake_handle, point};
 use log_capture_kit::{CapturedEvent, ExpectField, capture, expect_one};
 
@@ -57,7 +57,7 @@ fn world_with(scope: usize, limit: bool) -> (World, Entity, Entity) {
     world.insert_resource(snapshot(&[WA]));
     let titles = GhostTitles::from_scope_titles([(scope, "むらさき".to_string())]);
     let p = placement(scope, point(1200, 904), left_side_offset(), limit);
-    let gw = spawn_ghost_windows(&mut world, &[p], &titles);
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &[p], &titles);
     let char_window = gw.char_window(scope).expect("キャラ窓");
     let balloon = gw.balloon_window(scope).expect("バルーン窓");
     world.entity_mut(char_window).insert(fake_handle(0x1000));
@@ -108,7 +108,7 @@ fn world_with_partner(partner_children: &[bool]) -> (World, Entity, Entity, Enti
         placement(0, point(1200, 904), left_side_offset(), true),
         placement(1, point(1108, 904), left_side_offset(), false),
     ];
-    let gw = spawn_ghost_windows(&mut world, &ps, &titles);
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &ps, &titles);
     let (c0, b0, c1) = (
         gw.char_window(0).expect("キャラ窓"),
         gw.balloon_window(0).expect("バルーン窓"),
@@ -152,8 +152,8 @@ fn write_gate_ignores_the_partner_window_state() {
 #[test]
 fn balloon_move_locks_do_not_stop_the_push() {
     let (mut world, char_window, balloon) = world_with(1, true);
-    seed_balloon_lock(&mut world, &BTreeSet::from([1]));
-    apply_script_balloon_lock(&mut world, 1, true);
+    seed_balloon_lock(&mut world, GhostSeatId::FIRST, &BTreeSet::from([1]));
+    apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 1, true);
     move_window_to(&mut world, char_window, 0, 904);
     assert_eq!(point_of(&world, balloon), point(0, 904));
 }
@@ -445,7 +445,7 @@ fn push_table_write_gate() {
             row.char_size,
             row.balloon_size,
         );
-        let gw = spawn_ghost_windows(&mut world, &[p], &titles);
+        let gw = crate::test_support::spawn_first_seat_windows(&mut world, &[p], &titles);
         let char_window = gw.char_window(row.scope).expect("キャラ窓");
         let balloon = gw.balloon_window(row.scope).expect("バルーン窓");
         world.entity_mut(char_window).insert(fake_handle(0x1000));

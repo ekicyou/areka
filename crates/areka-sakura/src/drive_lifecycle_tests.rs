@@ -760,3 +760,50 @@ fn close_while_driving_drops_sinks_before_interrupted() {
     );
     handle.actor.join().expect("body は正常終了する");
 }
+
+// ── talk のスレッドの使い回し ──
+
+/// 落ちるときに、落とされたスレッドを送る受け口（受け口は talk の body が終わる時に body のスレッドで落ちる）。
+struct ThreadProbeSink(mpsc::Sender<std::thread::ThreadId>);
+
+impl CueSink for ThreadProbeSink {
+    fn emit(&mut self, _cue: crate::contract::TalkCue) {}
+}
+
+impl Drop for ThreadProbeSink {
+    fn drop(&mut self) {
+        let _ = self.0.send(std::thread::current().id());
+    }
+}
+
+#[test]
+fn a_talk_started_after_the_previous_one_ended_runs_on_the_same_thread() {
+    let carriers = areka_actor::ActorCarriers::new();
+    let (seen_tx, seen_rx) = mpsc::channel();
+    let run = |id: u64| {
+        let (done_tx, done_rx) = mpsc::channel::<TalkNotice>();
+        let handle = spawn_talk_on(
+            &carriers,
+            StartTalk::new(TalkId(id), String::new()),
+            done_tx,
+            one_sink(ThreadProbeSink(seen_tx.clone())),
+            SystemVarSnapshot::default(),
+            None,
+        );
+        let done = recv_done(&done_rx, Duration::from_secs(5)).expect("空の talk はすぐ終わる");
+        assert_eq!(done.talk_id, TalkId(id));
+        handle.actor.join().expect("body は正常終了する");
+        seen_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("body が回ったスレッド")
+    };
+    let first = run(1);
+    let second = run(2);
+    let third = run(3);
+    assert_ne!(first, std::thread::current().id());
+    assert_eq!(
+        first, second,
+        "前の talk が終わった後の talk は同じスレッドで回る"
+    );
+    assert_eq!(second, third);
+}

@@ -1,18 +1,18 @@
+use crate::bindings::{D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_INTERPOLATION_MODE_LINEAR};
+use crate::com::shared::D2D1CommandList;
 use crate::numerics::*;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
 
 /// 描く中身 1 つの混ぜ方。重ね方とブレンドを同時には持てない。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MixMode {
     /// `DrawImage` の重ね方（13 種）。既定は `SOURCE_OVER`。
-    Composite(D2D1_COMPOSITE_MODE),
+    Composite(i32),
     /// `ID2D1DeviceContext6::BlendImage` のブレンド（26 種・`MULTIPLY`〜`DIVISION`）。
-    Blend(D2D1_BLEND_MODE),
+    Blend(i32),
     /// 下の画素とこのブレンドで混ぜた答えを、下の画素へ `SOURCE_ATOP` で閉じる。
     /// 合成の後の α は下の画素のまま。描く時点の下の画素（同じ層の中で先に描いた画素）を読む。
-    BlendAtop(D2D1_BLEND_MODE),
+    BlendAtop(i32),
 }
 
 impl Default for MixMode {
@@ -36,18 +36,22 @@ impl Default for MixMode {
 #[require(super::WorldVisual, super::VisualVersion)]
 pub struct VisualDrawContent {
     pub local_aabb: Aabb,
-    pub command_list: ID2D1CommandList,
-    pub interpolation_mode: D2D1_INTERPOLATION_MODE,
+    pub command_list: D2D1CommandList,
+    pub interpolation_mode: i32,
     pub mix_mode: MixMode,
 }
 
-// SAFETY 条件: windows-rs の COM スマートポインタは自動では Send/Sync にならない。
-// `ID2D1CommandList` は GraphicsCore の装置から作り、その装置は D2D1_FACTORY_TYPE_MULTI_THREADED の
-// 工場（GraphicsCore::new → create_d2d_factory）の CreateDevice で作られる。同じ工場の系列への COM
-// 呼び出しは D2D が内部で直列化するため、跨スレッド移動・参照共有とも安全。別の装置で作った命令の列を
-// 入れる道は型では閉じられないので、「GraphicsCore の装置で作り、閉じてから入れる」を使い手の約束とする
-// （command_list.rs と同じ根拠）。
+// SAFETY: VisualDrawContent は `ID2D1CommandList` を持つ。
+// 作る: World を持つスレッド（UI スレッドが持つ World へは areka-emo-present の `draw_nodes`・areka-emo-text の
+// `marker_surface`／`viewbox_draw_nodes` が UI スレッドで入れる。`single_threaded_schedules` が 13 本のスケジュールを UI スレッドに
+// 固定する。`render_tree_offscreen` に渡す使い捨ての World へは、それを組んだスレッドで入れる）。使う: 同じスレッドの係だけ
+// （PreRenderSurface の `update_draw_trees` が命令の列を複製して描画の木へ写す。使い捨ての World では `render_tree_offscreen` の中）。
+// 捨てる: 同じスレッド（GraphicsSetup の `invalidate_dependent_components` が commands で外すか、World と一緒に落ちる）。
+// 健全な理由: 命令の列は MULTI_THREADED の工場（`create_d2d_factory`）の `CreateDevice` で作った装置の資源で、D2D が工場の中で
+// 呼び出しを直列化するので、どのスレッドから同時に呼んでもよい。別の装置で作った命令の列を入れる道は型で閉じられないので、
+// 「`GraphicsCore` の装置で作り、閉じてから入れる」を使い手の約束とする。
 unsafe impl Send for VisualDrawContent {}
+// SAFETY: 共有の参照 `&VisualDrawContent` を持つのは World を持つスレッドの係だけ（上と同じ）で、MULTI_THREADED の工場が直列化するので同時の読みも安全。
 unsafe impl Sync for VisualDrawContent {}
 
 impl VisualDrawContent {
@@ -59,7 +63,7 @@ impl VisualDrawContent {
     ///   入れると、モニタ跨ぎや DPI 変更時に内在プロパティとしての不変性が
     ///   崩れるため注意。`local_aabb` の外へはみ出す中身は、間引きと差分の描き直しで欠ける。
     /// - `command_list`: このコンテンツの描画コマンド列。呼び出し側で
-    ///   [`ID2D1CommandList::Close`] 済みであることを想定する。
+    ///   `D2D1CommandList::close` 済みであることを想定する。
     /// - `interpolation_mode`: 描画時の補間モード。D2D は命令の列を描くときこの値を使わず中の命令の補間が
     ///   効く（WARP で測った・2026-11-14）。wintf はにじみの余白と、外の変形（物理の行列）で縮める
     ///   `HIGH_QUALITY_CUBIC` の規則にだけ使う。中身の中で縮める絵はこの値を見ずに描く矩形を件ごと
@@ -68,9 +72,9 @@ impl VisualDrawContent {
     #[inline]
     pub fn new_ex(
         local_aabb: Aabb,
-        command_list: ID2D1CommandList,
-        interpolation_mode: D2D1_INTERPOLATION_MODE,
-        composite_mode: D2D1_COMPOSITE_MODE,
+        command_list: D2D1CommandList,
+        interpolation_mode: i32,
+        composite_mode: i32,
     ) -> Self {
         Self {
             local_aabb,
@@ -84,9 +88,9 @@ impl VisualDrawContent {
     #[inline]
     pub fn new_blend(
         local_aabb: Aabb,
-        command_list: ID2D1CommandList,
-        interpolation_mode: D2D1_INTERPOLATION_MODE,
-        blend_mode: D2D1_BLEND_MODE,
+        command_list: D2D1CommandList,
+        interpolation_mode: i32,
+        blend_mode: i32,
     ) -> Self {
         Self {
             local_aabb,
@@ -97,7 +101,7 @@ impl VisualDrawContent {
     }
 
     #[inline]
-    pub fn new(local_aabb: Aabb, command_list: ID2D1CommandList) -> Self {
+    pub fn new(local_aabb: Aabb, command_list: D2D1CommandList) -> Self {
         Self::new_ex(
             local_aabb,
             command_list,

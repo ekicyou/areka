@@ -11,6 +11,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use wintf::ecs::pointer::{Phase, PointerState};
 
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::spawn::BalloonWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
 
@@ -27,7 +28,7 @@ use super::{BalloonWiring, click_selection, dispatch_selection};
 ///
 /// 借用の順は移動ハンドラと同じ（`RuntimeWiring` 共有借用で `Rc` を clone→world 側の借用を解放→runtime を
 /// 不変借用してスナップショット）。現行 rows のみを [`click_selection`] へ渡すことで stale 棄却が成立する。
-/// 棄却は `debug!(event = "choice_click_rejected", reason)`（`inactive`／`no_hit`）、選択は
+/// 棄却は `debug!(event = "choice_click_rejected", seat = %seat, ghost, reason)`（`inactive`／`no_hit`）、選択は
 /// [`dispatch_selection`] で高々 1 回発行する。`RuntimeWiring` 不在は正常縮退（`debug!`＋no-op）、
 /// `BalloonWiring` 不在は結線漏れの `error!`＋no-op、`RefCell` の借用失敗も `error!`＋no-op（panic しない）。
 /// `resolve_choice` は本 crate から呼ばない（発行まで・カスケードは kanade 側）。
@@ -68,10 +69,10 @@ pub(crate) fn on_balloon_pointer_pressed(
     let y = state.client_point.y as f32;
 
     // RuntimeWiring 不在（boot 前／失敗）は正常縮退＝debug!＋no-op。
-    let Some(runtime) = world
-        .get_non_send::<RuntimeWiring>()
-        .map(|w| Rc::clone(w.runtime()))
-    else {
+    let Some((seat, runtime)) = crate::window_seat(world, entity).and_then(|seat| {
+        let wiring = areka_placement::seat::in_seat_map::<RuntimeWiring>(world, seat)?;
+        Some((seat, Rc::clone(wiring.runtime())))
+    }) else {
         tracing::debug!(
             event = "choice_pressed_no_runtime",
             scope,
@@ -84,17 +85,12 @@ pub(crate) fn on_balloon_pointer_pressed(
     // 話し終えた後だけ、矢印の当たり（α ≥ 0.5 の画素）を先に取る。当たれば送って押下を消費し、
     // 閉じる働き・選択肢やリンクの確定へ流さない。話している最中・当たらないなら今の流れへ。
     // 矢印かどうかは送り手の entity でなく押下の点で決める（不透明な絵の上では送り手は絵の entity）。
-    if finished_talking(world) && press_arrow(world, &runtime, &actor, (x, y), scope) {
+    if finished_talking(world, seat) && press_arrow(world, &runtime, &actor, (x, y), scope) {
         return true;
     }
 
-    // BalloonWiring 不在は結線漏れ＝構成異常 error!＋no-op。
-    if world.get_non_send::<BalloonWiring>().is_none() {
-        tracing::error!(
-            event = "balloon_wiring_missing",
-            scope,
-            "BalloonWiring 不在（結線漏れ）: クリック確定を no-op 縮退"
-        );
+    // 窓の席の BalloonWiring が引けなければ seat_wiring が記録して no-op。
+    if crate::seat_route::seat_wiring::<BalloonWiring>(world, entity).is_none() {
         return false;
     }
 
@@ -111,6 +107,8 @@ pub(crate) fn on_balloon_pointer_pressed(
         Err(_) => {
             tracing::error!(
                 event = "balloon_runtime_borrow_failed",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "runtime try_borrow 失敗（不変・click スナップショット）: no-op 縮退"
             );
@@ -124,6 +122,8 @@ pub(crate) fn on_balloon_pointer_pressed(
             let reason = if !active { "inactive" } else { "no_hit" };
             tracing::debug!(
                 event = "choice_click_rejected",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 reason,
                 "クリック確定を棄却（非表示中 or 非ヒット）: 非発行"
@@ -131,8 +131,7 @@ pub(crate) fn on_balloon_pointer_pressed(
             false
         }
         Some(sel) => dispatch_selection(
-            world
-                .get_non_send::<BalloonWiring>()
+            areka_placement::seat::in_seat_map::<BalloonWiring>(world, seat)
                 .expect("BalloonWiring は直上で存在確認済み"),
             Some(&runtime),
             &PlaceKey::balloon(&actor),
@@ -142,7 +141,8 @@ pub(crate) fn on_balloon_pointer_pressed(
 
     // 利用者の中断。選択を確定した押下とその続きは中断にしない。
     // 当たった範囲がアンカーでも `selected_now` は真（種類を問わず「選択で使った」押下）。
-    let accepted = super::user_break::on_left_press(world, scope, state.double_click, selected_now);
+    let accepted =
+        super::user_break::on_left_press(world, seat, scope, state.double_click, selected_now);
     selected_now || accepted
 }
 
@@ -150,12 +150,10 @@ pub(crate) fn on_balloon_pointer_pressed(
 ///
 /// 利用者の中断の入口（[`super::user_break::on_left_press`]）・箱の押下（`on_box_press`）が
 /// 早送り・中断へ回すかを決めるのと同じ状態（`UserBreakWiring` の「話している最中」）から引く。
-/// 話している最中かはゴーストに 1 つ（スコープごとには持たない）。持ち物が無い（結線前）は箱の
+/// 話している最中かは席に 1 つ（スコープごとには持たない）。持ち物が無い（結線前）は箱の
 /// 押下と同じく話していない扱い。
-pub(crate) fn finished_talking(world: &World) -> bool {
-    world
-        .get_non_send::<UserBreakWiring>()
-        .is_none_or(|w| !w.talking())
+pub(crate) fn finished_talking(world: &World, seat: GhostSeatId) -> bool {
+    areka_placement::seat::in_seat_map::<UserBreakWiring>(world, seat).is_none_or(|w| !w.talking())
 }
 
 /// 押下の点（窓のクライアント物理 px）がそのスコープの普通のバルーンの矢印に当たれば、その向きへ

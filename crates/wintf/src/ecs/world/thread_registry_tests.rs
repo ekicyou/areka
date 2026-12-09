@@ -132,6 +132,8 @@ fn the_role_vocabulary_is_fixed() {
     assert_eq!(ROLE_ACTOR_PREFIX, "actor:");
     assert_eq!(ROLE_PERF_REPORT, "perf_report");
     assert_eq!(ROLE_UNREGISTERED_REST, "unregistered_rest");
+    assert_eq!(ROLE_COMPUTE_POOL, "compute_pool");
+    assert_eq!(ROLE_DECODE_POOL, "decode_pool");
 
     assert_eq!(
         ALL_ROLES,
@@ -144,9 +146,11 @@ fn the_role_vocabulary_is_fixed() {
             "actor:",
             "perf_report",
             "unregistered_rest",
+            "compute_pool",
+            "decode_pool",
         ]
         .as_slice(),
-        "固定語彙は 8 語・この綴りと並びで固定する"
+        "固定語彙は 10 語・この綴りと並びで固定する"
     );
 
     let mut sorted = ALL_ROLES.to_vec();
@@ -308,7 +312,7 @@ impl ThreadProbe for FakeProbe {
         self.cpu
             .get(&entry.tid)
             .copied()
-            .ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::E_FAIL))
+            .ok_or_else(|| windows_core::Error::from(crate::bindings::E_FAIL))
     }
 }
 
@@ -489,4 +493,25 @@ fn inserting_many_exited_threads_never_grows_the_local_registry_past_one_live_an
         assert!(registry.folded.len() <= 1, "{:?}", registry.folded);
     }
     assert_eq!(registry.folded["actor:local-many-*"].exited, 127);
+}
+
+#[test]
+fn register_pool_worker_puts_the_calling_thread_under_the_given_role() {
+    let (gate_tx, gate_rx) = std::sync::mpsc::channel::<()>();
+    let (seen_tx, seen_rx) = std::sync::mpsc::channel::<u32>();
+    let worker = std::thread::spawn(move || {
+        register_pool_worker(ROLE_DECODE_POOL)();
+        seen_tx.send(get_current_thread_id()).expect("tid を返す");
+        let _ = gate_rx.recv();
+    });
+    let tid = seen_rx.recv().expect("登録したスレッドの tid");
+
+    let roles: Vec<String> = snapshot()
+        .into_iter()
+        .filter(|e| e.tid == tid)
+        .map(|e| e.role)
+        .collect();
+    gate_tx.send(()).expect("スレッドを終わらせる");
+    worker.join().expect("登録したスレッドが終わる");
+    assert_eq!(roles, [ROLE_DECODE_POOL]);
 }

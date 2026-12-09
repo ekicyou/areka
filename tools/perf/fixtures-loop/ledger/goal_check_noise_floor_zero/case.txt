@@ -1,0 +1,2 @@
+title=[secondary_metrics] noise_floor の値が 0 なら goal-check も goal-text も鍵を挙げて exit 3（perf-compare.py と同じく 0 より大きい値だけ受け付ける）
+stderr_substr=secondary_metrics.noise_floor

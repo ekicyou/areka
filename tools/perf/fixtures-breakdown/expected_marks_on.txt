@@ -1,0 +1,26 @@
+run=<RUN> window_sec=100.00 process_cpu_pct=20.00 cpu_csv_mean_pct=21.00 cpu_csv_p50_pct=20.00 cpu_csv_p95_pct=24.00 cpu_csv_max_pct=24.00
+cat=tick_fixed cpu_pct=2.90 rate_per_s=2.40 p50_us=400 p95_us=1100 source=ui*tick_cyc_share-apply-compose-present+vblank
+cat=task_pool cpu_pct=1.20 rate_per_s=16.80 p50_us=- p95_us=- source=compute_pool+decode_pool
+cat=apply cpu_pct=0.60 rate_per_s=0.03 p50_us=200000 p95_us=300000 source=perf_apply_show.t_total_us
+cat=compose cpu_pct=0.80 rate_per_s=0.02 p50_us=300000 p95_us=500000 source=damage.compose_us
+cat=present cpu_pct=0.20 rate_per_s=0.02 p50_us=100000 p95_us=100000 source=damage.present_us
+cat=ui_outside_tick cpu_pct=5.00 rate_per_s=- p50_us=- p95_us=- source=ui*(1-tick_cyc_share-clickthrough_cyc_share)
+cat=clickthrough cpu_pct=1.30 rate_per_s=0.50 p50_us=100 p95_us=200 source=ui*clickthrough_cyc_share+cursor_monitor
+cat=seriko cpu_pct=1.00 rate_per_s=0.62 p50_us=50 p95_us=80 source=ticker_loop+actor:seriko*+ticker_dispatcher_kanade
+cat=logging cpu_pct=3.60 rate_per_s=0.36 p50_us=- p95_us=- source=line_rate*marks_cost/line_rate_diff inner=yes
+cat=other cpu_pct=7.00 share_pct=35.00 detail=unregistered_rest:6.20;actor:shiori:0.70;perf_report:0.10
+categories_sum_pct=13.00 other_pct=7.00 process_cpu_pct=20.00
+companion=ssp rows=4 cpu_mean_pct=2.00 cpu_p50_pct=2.00 cpu_p95_pct=3.00 cpu_max_pct=3.00 ws_mb=60.00
+ws area=textures est_mb=4.50 measured_mb=30.00 compose_mode=U8
+ws area=image_cache est_mb=3.00
+ws area=other mb=97.09
+ws total_mb=100.09 private_mb=80.00 rows=4
+ws companion=ssp diff_mb=40.09 textures_mb=4.50 image_cache_mb=3.00 other_mb=37.09
+ws slope_mb_per_min=0.125 range_mb=0.19 growing=yes
+marks_cost_pct=2.00 marks_off_runs=1 marks_off_cpu_mean_pct=19.00
+mem floors basis=private_min_per_min unit=mb values=1:80.000,2:80.000
+mem halves split=time private_first_mb_per_min=- private_second_mb_per_min=- ws_first_mb_per_min=- ws_second_mb_per_min=-
+mem talks marker=steady_talk steady_count=- latter_count=- per_talk_kb=- basis=latter_windows reason=no_talk_events
+mem ws_minus_private start_mb=20.031 end_mb=20.156
+mem companion=ssp private_latter_slope_mb_per_min=- reference=yes
+mem verdict=- quantity=private_floor_per_min windows=4 slope_windows=3-4 middle_window=2 latter_slope_mb_per_min=- slope_max_mb_per_min=0.010 tail_mean_mb=- middle_mean_mb=- diff_mb=- diff_max_mb=- budget_mb_per_day=14.4 steady_sec=90 required_sec=1200 reason=short_run

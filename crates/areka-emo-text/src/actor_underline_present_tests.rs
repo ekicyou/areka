@@ -20,16 +20,16 @@ use dola::TimePoint;
 use dola::{TimeSpan, time::testing::ms};
 use std::cell::RefCell;
 
+use crate::bindings::{
+    DWRITE_FONT_METRICS, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+    DWRITE_FONT_WEIGHT_NORMAL, IDWriteFactory2,
+};
+use crate::draw::test_support::shared_factory;
 use areka_parsers::balloon::parse_str;
 use areka_sakura::contract::{ActorKey, CueCommand, FONT_TAG_CARRIER, TalkCue};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_METRICS, DWRITE_FONT_STRETCH_NORMAL,
-    DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_NORMAL, IDWriteFactory2,
-};
-use windows::core::{BOOL, HSTRING};
-use wintf::com::dwrite::dwrite_create_factory;
+use windows_core::{BOOL, HSTRING};
 
 use super::test_support::box_layout;
 use super::test_support::{com_world, cue, physical, render_frame, spawn_reserved_slot};
@@ -384,17 +384,18 @@ fn full_row(shot: &Shot, y: u32, (x0, x1): (u32, u32)) -> bool {
 
 /// 書体の設計値（システムのフォント集から名前で引く）。
 fn underline_thickness() -> f32 {
-    let factory: IDWriteFactory2 =
-        dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory: IDWriteFactory2 = shared_factory().expect("DWrite factory");
     let metrics = unsafe {
         let mut collection = None;
         factory
             .GetSystemFontCollection(&mut collection, false)
+            .ok()
             .expect("システムのフォント集");
         let collection = collection.expect("フォント集");
         let (mut index, mut exists) = (0, BOOL(0));
         collection
-            .FindFamilyName(&HSTRING::from(FONT), &mut index, &mut exists)
+            .FindFamilyName(HSTRING::from(FONT).as_ptr(), &mut index, &mut exists)
+            .ok()
             .expect("FindFamilyName");
         assert!(exists.as_bool(), "{FONT} がこの機械に入っている");
         let font = collection
@@ -415,8 +416,7 @@ fn underline_thickness() -> f32 {
 
 /// 本番の計測器（Yu Gothic UI 28）で `text` を測った基線とインクの上端・下端（行の上端から・image px）。
 fn ink(text: &str) -> GlyphInk {
-    let factory: IDWriteFactory2 =
-        dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory: IDWriteFactory2 = shared_factory().expect("DWrite factory");
     let font = ResolvedFont::resolve(&parse_str(BALLOON, None));
     DWriteMetrics::new(
         &factory,

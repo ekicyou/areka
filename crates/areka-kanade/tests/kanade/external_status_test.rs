@@ -144,7 +144,8 @@ fn online_rides_from_on_initialize_while_held_and_clears_from_the_next_tick_afte
     send(&harness, KanadeMsg::Boot);
     // 殻がその場で答える空の照会を Boot の後ろに並べ、その返事で Boot の処理が済んだことを確かめる
     // （ids が空なので SHIORI へは何も送らない）。
-    let (reply, receiver) = reply_channel::<Vec<(&'static str, ResourceOutcome)>>();
+    let (reply, receiver) =
+        reply_channel::<Vec<(areka_kanade::resources::ResourceId, ResourceOutcome)>>();
     send(
         &harness,
         KanadeMsg::ResourceQuery {

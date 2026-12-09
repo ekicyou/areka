@@ -5,13 +5,15 @@
 //! 時刻に、フレームの時刻がそこへ届いたフレームで現れる。台詞の字が現れ切ったかは、スコープ 0 の現れる
 //! 時刻の列が台詞の字数だけ揃い（字は届いた分しか列に載らない）、フレームの時刻が列の末尾に届いたことで知る。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use std::time::Duration;
 
 use std::sync::Arc;
 
 use areka_emo_present::balloon_marker::{MarkerImage, MarkerPair};
 use areka_kanade::RaiseOutcome;
-use areka_mcp::tools::dump_balloon::Args;
+use areka_mcp::tools::dump_balloon::{Args, HideItem};
 use areka_mcp::tools::outcome;
 use areka_mcp::{ToolContent, ToolOutcome};
 use areka_sakura::ActorKey;
@@ -49,7 +51,7 @@ fn ok_text(scope: u32) -> String {
 
 /// `scope` の普通のバルーンの文字の面の（大きさ, 読み戻した乗算済み BGRA）。面が無ければ `None`。
 fn text_surface(world: &World, scope: u32) -> Option<((u32, u32), Vec<u8>)> {
-    let runtime = world.get_non_send::<RuntimeWiring>()?.runtime().borrow();
+    let runtime = world.first_seat_map::<RuntimeWiring>()?.runtime().borrow();
     let surface = runtime.surface(&ActorKey::from(scope.to_string()))?;
     Some((surface.size(), surface.read_back(world).ok()?))
 }
@@ -61,7 +63,7 @@ fn has_ink(bytes: &[u8]) -> bool {
 
 /// スコープ 0 の、届いた字の数と最後の字が現れる時刻。字が 1 つも無ければ `None`。
 fn reveals(world: &World) -> Option<(usize, dola::TimePoint)> {
-    let runtime = world.get_non_send::<RuntimeWiring>()?.runtime().borrow();
+    let runtime = world.first_seat_map::<RuntimeWiring>()?.runtime().borrow();
     let times = runtime
         .state()
         .actor_state(&ActorKey::from("0".to_owned()))?
@@ -88,7 +90,8 @@ fn speak_words(gpu: &mut GpuRig, step_ms: u64, words: usize) -> bool {
 /// スコープ 0 のバルーンの可視。
 fn balloon_visible(world: &World) -> Option<bool> {
     world
-        .non_send::<RuntimeWiring>()
+        .first_seat_map::<RuntimeWiring>()
+        .expect("最初の席の結線")
         .presenter()
         .target_visible(balloon_target(0))
 }
@@ -319,7 +322,8 @@ fn hidden_balloon_after_cache_invalidation_returns_the_same_pixels() {
     let kept = gpu
         .rig
         .world
-        .non_send::<RuntimeWiring>()
+        .first_seat_map::<RuntimeWiring>()
+        .expect("最初の席の結線")
         .presenter()
         .last_shown(balloon_target(0))
         .map(|(_, pic)| pic.is_some());
@@ -399,7 +403,7 @@ fn never_spoken_scope_returns_only_the_background() {
 
 /// スコープ 2 と邪魔をしない: 成功と判断の失敗を混ぜた一連の `dump_balloon` の前後で、
 /// 偽の SHIORI の呼び出しの列が後の関所の印 1 件のほかに増えず、ERROR の記録が 0 件。スコープ 2 と
-/// 負のスコープは `NG:No such scope in this ghost`。
+/// 負のスコープは `hide` の有無によらず `NG:No such scope in this ghost`。
 ///
 /// # 非空虚性
 /// 前後とも関所（[`GpuRig::flush_to_shiori`]）を通してから列を読む。ゴーストへイベントを送ると列が
@@ -412,8 +416,18 @@ fn scope_two_is_no_such_scope_and_calls_do_not_disturb_the_ghost() {
     let first = gpu.flush_to_shiori();
     let before = gpu.calls();
     let (answers, levels) = count_levels(|| {
-        [None, Some(0), Some(1), Some(2), Some(-1)].map(|scope| {
-            let pending = gpu.dump_balloon(scope);
+        let marker = || vec![HideItem::BalloonMarker];
+        [
+            (None, vec![]),
+            (Some(0), vec![]),
+            (Some(1), vec![]),
+            (Some(2), vec![]),
+            (Some(-1), vec![]),
+            (Some(2), marker()),
+            (Some(-1), marker()),
+        ]
+        .map(|(scope, hide)| {
+            let pending = gpu.dump_balloon_hiding(scope, hide);
             gpu.answer_of(&pending).map(|a| a.outcome)
         })
     });
@@ -460,12 +474,62 @@ fn scope_two_is_no_such_scope_and_calls_do_not_disturb_the_ghost() {
             true,
             true,
             vec![picture; 3],
-            vec![Some(no_scope.clone()), Some(no_scope)],
+            vec![Some(no_scope); 4],
             0,
             expected
         ),
         "（字が現れ切った, 前の関所, 後の関所, 降ろせた, 前の列に OnBoot, 成功の 3 回の形, \
-         スコープ 2・-1 の答え, ERROR の件数, 後の呼び出しの列）"
+         スコープ 2・-1 の hide なし・ありの答え, ERROR の件数, 後の呼び出しの列）"
+    );
+}
+
+/// `hide` の有無で本文だけが分かれる: 台詞の後、`hide` が空なら「最後に描いた」本文、
+/// `balloonmarker`・重複・`balloonnum` なら「隠した項目なしで描き直した」本文で、絵は 4 回とも同じ。
+///
+/// # 非空虚性
+/// `hide` を見ずに本文を片方へ決め打ちすると、空の回か空でない回のどちらかで赤。
+#[test]
+fn hide_switches_only_the_body_and_keeps_the_picture() {
+    let mut gpu = GpuRig::new(LINE, 96);
+    let spoke = speak(&mut gpu, 100);
+    let hides = [
+        vec![],
+        vec![HideItem::BalloonMarker],
+        vec![HideItem::BalloonMarker, HideItem::BalloonMarker],
+        vec![HideItem::BalloonNum],
+    ];
+    let answers = hides.map(|hide| {
+        let pending = gpu.dump_balloon_hiding(None, hide);
+        gpu.answer_of(&pending)
+            .map(|a| read_picture(&a.outcome))
+            .expect("装着の後は上限のうちに答えが届く")
+    });
+    let down = gpu.shutdown();
+
+    let redrawn = "OK:balloon of scope 0 redrawn from its current state without the hidden items (before scaling and transparency)"
+        .to_owned();
+    let bodies = answers
+        .each_ref()
+        .map(|(is_error, body, mime, _)| (*is_error, body.clone(), mime.clone()));
+    let same = answers
+        .iter()
+        .map(|a| differing(&a.3, &answers[0].3))
+        .collect::<Vec<_>>();
+    let png = "image/png".to_owned();
+    assert_eq!(
+        (spoke, down, bodies.to_vec(), same),
+        (
+            true,
+            true,
+            vec![
+                (false, ok_text(0), png.clone()),
+                (false, redrawn.clone(), png.clone()),
+                (false, redrawn.clone(), png.clone()),
+                (false, redrawn, png),
+            ],
+            vec![Some(0); 4]
+        ),
+        "（字が現れ切った, 降ろせた, (isError, 本文, MIME) の 4 回, 最初の絵と食い違った画素の数）"
     );
 }
 
@@ -499,8 +563,10 @@ fn read_after_talk() -> ReadAfterTalk {
     let args = Args {
         scope: None,
         ghost_name: None,
+        hide: vec![],
     };
-    let Some(Step::Read(_, mut reader)) = super::answer(&gpu.rig.world, &args) else {
+    let Some(Step::Read(_, mut reader)) = super::answer(&gpu.rig.world, GhostSeatId::FIRST, &args)
+    else {
         panic!("文字の面が在れば、答えの種は読み出しを待つ種");
     };
     let changed = gpu.frames_until(100, |world| {
@@ -612,7 +678,8 @@ fn balloon_with_arrows_shows_the_arrows_where_the_screen_does() {
     let actor = ActorKey::from("0".to_owned());
     gpu.rig
         .world
-        .non_send::<RuntimeWiring>()
+        .first_seat_map::<RuntimeWiring>()
+        .expect("最初の席の結線")
         .runtime()
         .borrow_mut()
         .set_balloon_markers(
@@ -625,7 +692,13 @@ fn balloon_with_arrows_shows_the_arrows_where_the_screen_does() {
     gpu.frames(3);
     let text = text_surface(&gpu.rig.world, 0);
     let marker = {
-        let runtime = gpu.rig.world.non_send::<RuntimeWiring>().runtime().borrow();
+        let runtime = gpu
+            .rig
+            .world
+            .first_seat_map::<RuntimeWiring>()
+            .expect("最初の席の結線")
+            .runtime()
+            .borrow();
         runtime.marker_surface(&actor).map(|m| {
             (
                 m.size(),
@@ -692,7 +765,11 @@ fn arrows_not_yet_composed_wait_for_the_next_frame() {
     let spoke = speak_words(&mut gpu, 100, TALL_WORDS);
     let actor = ActorKey::from("0".to_owned());
     let state = |world: &World| {
-        let runtime = world.non_send::<RuntimeWiring>().runtime().borrow();
+        let runtime = world
+            .first_seat_map::<RuntimeWiring>()
+            .expect("最初の席の結線")
+            .runtime()
+            .borrow();
         let text = runtime
             .surface(&actor)
             .map(|s| s.begin_read_back(world).expect("文字を積める").is_some());
@@ -710,12 +787,16 @@ fn arrows_not_yet_composed_wait_for_the_next_frame() {
     let args = Args {
         scope: None,
         ghost_name: None,
+        hide: vec![],
     };
-    let waiting = super::answer(&gpu.rig.world, &args).is_none();
+    let waiting = super::answer(&gpu.rig.world, GhostSeatId::FIRST, &args).is_none();
     gpu.draw_surfaces = true;
     gpu.frames(1);
     let after = state(&gpu.rig.world);
-    let read = matches!(super::answer(&gpu.rig.world, &args), Some(Step::Read(..)));
+    let read = matches!(
+        super::answer(&gpu.rig.world, GhostSeatId::FIRST, &args),
+        Some(Step::Read(..))
+    );
     let down = gpu.shutdown();
 
     assert_eq!(

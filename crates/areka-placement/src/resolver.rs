@@ -264,13 +264,61 @@ pub fn resolve_placement(
     scopes: &[ScopeInput],
     measure_dpi: DPI,
 ) -> Vec<ScopePlacement> {
+    resolve_placement_from(cfg, work_area, scopes, measure_dpi, ChainSeed::default())
+}
+
+/// 連なりの出発点（P2 の横の連なりと左右の辺の縦の連なりの初期値）。
+///
+/// 既定（全部 `None`）は窓がまだ 1 つも無い起動の形。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ChainSeed {
+    /// 鎖の前の窓の左端（クランプ後 char_x）。
+    pub prev_x: Option<i32>,
+    /// 左の辺の直前の窓の上端。
+    pub prev_left_y: Option<i32>,
+    /// 右の辺の直前の窓の上端。
+    pub prev_right_y: Option<i32>,
+}
+
+impl ChainSeed {
+    /// `scope` より小さい番号の窓の今の位置から出発点を組む。`windows` は席の全窓
+    /// （スコープ, 揃え方, キャラ窓の左上）で、隠れた窓も含める（順は問わない）。
+    pub fn before(
+        scope: usize,
+        windows: impl IntoIterator<Item = (usize, Anchor, PointPx)>,
+    ) -> Self {
+        let mut below: Vec<_> = windows.into_iter().filter(|&(s, _, _)| s < scope).collect();
+        below.sort_by_key(|&(s, _, _)| s);
+        let mut seed = Self::default();
+        for (_, anchor, pos) in below {
+            seed.advance(anchor, pos);
+        }
+        seed
+    }
+
+    /// 置いた窓で連なりを進める。左右の辺のスコープは横の連なり（P2）を進めない。
+    fn advance(&mut self, anchor: Anchor, pos: PointPx) {
+        if joins_chain(anchor) {
+            self.prev_x = Some(pos.x);
+        } else if anchor == Anchor::Left {
+            self.prev_left_y = Some(pos.y);
+        } else {
+            self.prev_right_y = Some(pos.y);
+        }
+    }
+}
+
+/// [`resolve_placement`] を連なりの出発点 `seed` から解く。動いている席へ足すスコープは、
+/// 直前に窓のあるスコープの今の位置を `seed` に渡す。
+pub fn resolve_placement_from(
+    cfg: &PlacementConfig,
+    work_area: RectPx,
+    scopes: &[ScopeInput],
+    measure_dpi: DPI,
+    mut seed: ChainSeed,
+) -> Vec<ScopePlacement> {
     let default_scope_cfg = ScopeConfig::default();
     let mut out = Vec::with_capacity(scopes.len());
-    // P2 連鎖の前スコープ状態: クランプ後 char_x のみ（自スコープ幅を引くので前スコープの幅は不要）
-    let mut prev: Option<i32> = None;
-    // 左右の辺の縦の連なり（辺ごと）: 前スコープのクランプ後 char_y
-    let mut prev_left_y: Option<i32> = None;
-    let mut prev_right_y: Option<i32> = None;
 
     for input in scopes {
         let sc = cfg.scopes.get(&input.scope).unwrap_or(&default_scope_cfg);
@@ -296,7 +344,7 @@ pub fn resolve_placement(
         //     char_x(n)=base_x(n)−defaultx(n).unwrap_or(0)（左方向オフセット・
         //     [`chain_gap`]）。free の X 未指定成分のフォールバック先でもある（free の
         //     オフセット項は 0）
-        let base_x = match prev {
+        let base_x = match seed.prev_x {
             None => work_area.right.saturating_sub(w),
             Some(prev_x) => prev_x.saturating_sub(w),
         };
@@ -317,22 +365,15 @@ pub fn resolve_placement(
             ),
             Anchor::Bottom => (bottom_x, bottom_y),
             Anchor::Top => (bottom_x, work_area.top),
-            Anchor::Left => (work_area.left, side_y(prev_left_y)),
-            Anchor::Right => (work_area.right.saturating_sub(w), side_y(prev_right_y)),
+            Anchor::Left => (work_area.left, side_y(seed.prev_left_y)),
+            Anchor::Right => (work_area.right.saturating_sub(w), side_y(seed.prev_right_y)),
         };
 
         // P4: キャラ窓のみ work area 内へクランプ（free 含む全 alignment）
         let x = clamp_axis(x, work_area.left, work_area.right.saturating_sub(w));
         let y = clamp_axis(y, work_area.top, work_area.bottom.saturating_sub(h));
 
-        // 左右の辺のスコープは横の連なり（P2）を進めない
-        if joins_chain(anchor) {
-            prev = Some(x);
-        } else if anchor == Anchor::Left {
-            prev_left_y = Some(y);
-        } else {
-            prev_right_y = Some(y);
-        }
+        seed.advance(anchor, PointPx { x, y });
 
         // P5: バルーン暫定 offset（ここではクランプしない＝limit 補正は下流の関門が
         //     所有）。left（既定）＝キャラ左隣・
@@ -523,6 +564,9 @@ pub fn chain_gap(anchor: Anchor, default_x: Option<i32>) -> i32 {
 #[cfg(test)]
 #[path = "resolver_balloon_keyword_tests.rs"]
 mod balloon_keyword_tests;
+#[cfg(test)]
+#[path = "resolver_chain_seed_tests.rs"]
+mod chain_seed_tests;
 #[cfg(test)]
 #[path = "resolver_from_alignment_tests.rs"]
 mod from_alignment_tests;

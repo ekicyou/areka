@@ -1,0 +1,13 @@
+HEAP-MAP RESULT code=0 steps=19 areka_steps=13 external_steps=2 unpinned_steps=9 no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none
+source=etl step_gap_sec=5 bins=2,4,6,8,10,12,14,16,18,20,22,24,25
+extents=sum(HeapExtend.CommittedSize)-sum(HeapContract.DeCommitSize) (HeapCommit/HeapDecommit not added)
+step=HeapExtend ranges within step_gap_sec of the previous one
+attribution=pins (live at window end) else blocks at the range's peak fill; unknown counts as areka
+kind HeapAlloc=3250706
+kind HeapCommit=73
+kind HeapContract=152
+kind HeapDecommit=149
+kind HeapExtend=73
+kind HeapFree=3273039
+kind HeapRealloc=135706
+kind Stack=541323385

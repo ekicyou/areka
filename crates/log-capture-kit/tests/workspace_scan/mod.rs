@@ -6,7 +6,7 @@
 //! # 部品の分け方
 //!
 //! ファイルシステムに触るのは木の読みの置き場（`sources`）・[`read_source`]・
-//! [`workspace_manifests`]（と下請けの列挙・読み取り）だけである。[`walk_workspace_sources`]・
+//! [`workspace_manifests`]・[`generated_bindings_paths`]（と下請けの列挙・読み取り）だけである。[`walk_workspace_sources`]・
 //! [`measure_workspace_sources`]・[`files_that_must_not_spell_the_tokens`] は置き場から読み、
 //! [`scan_sources`]・[`raw_scan_sources`] は置き場に無いファイルを [`read_source`] に読ませる。
 //! 残り（[`skip_dir`]・[`strip_comments`]・[`scan_tokens`]・[`line_count`]・[`over_limit`] ほか）は
@@ -41,12 +41,55 @@
 // 使わない。未使用の警告は共有の副作用なので黙らせる。
 #![allow(dead_code)]
 
+use std::collections::BTreeSet;
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// 1 ファイルの行数の上限（`structure.md` の Unit Tests の節の「1 ファイル 1,000 行以下の目安」）。
 pub const LINE_LIMIT: usize = 1000;
+
+/// 束縛を作る道具の指示書の置き場（ワークスペース根からの相対）。
+const BINDING_INSTRUCTIONS_DIR: &str = "crates/tool-bindings/src";
+
+/// [`generated_bindings_paths`] の数（逐語）。指示書を足したらここも直す。
+pub const GENERATED_BINDINGS_COUNT: usize = 29;
+
+/// 指示書（`*.txt`）の `--out` の行が指す生成物のうち、`crates/` の下にあるものの道（区切りは `/`）。
+///
+/// ファイル名や頭の行では見分けない（minimal の束縛は頭の行を持たない）。名が `bindings.rs` でも
+/// 指示書が指さない手書きのファイルは入らない。`crates/` の外を指す指示書は列挙に入らないので数えない。
+pub fn generated_bindings_paths() -> &'static BTreeSet<String> {
+    static GENERATED: OnceLock<BTreeSet<String>> = OnceLock::new();
+    GENERATED.get_or_init(|| {
+        let dir = workspace_root().join(BINDING_INSTRUCTIONS_DIR);
+        let entries = std::fs::read_dir(&dir)
+            .unwrap_or_else(|err| panic!("指示書の置き場を読めない: {} ({err})", dir.display()));
+        let mut out = BTreeSet::new();
+        for entry in entries {
+            let path = entry.expect("ディレクトリ項目の読み取りに失敗した").path();
+            if path.extension().is_none_or(|ext| ext != "txt") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|err| panic!("指示書を読めない: {} ({err})", path.display()));
+            for line in text.lines() {
+                if let Some(target) = line.trim().strip_prefix("--out ") {
+                    let target = target.trim().replace('\\', "/");
+                    if target.starts_with("crates/") {
+                        out.insert(target);
+                    }
+                }
+            }
+        }
+        out
+    })
+}
+
+/// 指示書から生成した束縛か。
+pub fn is_generated_binding(path: &str) -> bool {
+    generated_bindings_paths().contains(path)
+}
 
 /// 列挙で入らないディレクトリか（純関数）。
 ///

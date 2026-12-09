@@ -1,24 +1,29 @@
 //! 右クリックメニュー。
 //!
-//! このファイルは登記の口を持つ: 枠 12 種とその並び（[`Frame::ORDER`]）、登記の単位
+//! このファイルは登記の口を持つ: 枠 14 種とその並び（[`Frame::ORDER`]）、登記の単位
 //! （[`MenuItem`]）、枠ごとに 1 つだけ持つ供給関数（[`Supplier`]）、登記・取り消し・写しの
 //! 取得（[`MenuRegistry`]）。列挙・切替・インストール・更新の各枠はメニュー本体を
 //! 触らず、自分の枠へ供給関数を登記して項目を足している（登記者は `*_frame.rs`）。
-//! 登記の口と、表示 1 枚の旗・照会の返事待ちは [`MenuWiring`] が 1 つの資源として束ねる。
+//! 登記の口と kanade の送り口は席ごとの [`MenuWiring`]（席の表）が、表示 1 枚の旗・照会の返事待ちは
+//! プロセスに 1 つの [`MenuDesk`] が持つ（メニューは 1 枚ずつ開く）。
 //! 起動時の結線（[`wire_menu`]）と、本体が自分で登記する 2 項目（説明書・終了）もここに置く。
 //!
 //! 配下の module は役割ごとに分かれる: [`plan`]（構造の計算）・[`captions`]（項目名と
 //! 表示可否の照会）・[`trigger`]（引き金と表示の段取り）・[`win32`]（OS 表示）・
 //! [`ghost_frame`]（「ゴースト」枠の供給関数）・
+//! [`call_ghost_frame`]（「他のゴーストを呼ぶ」枠の供給関数）・
 //! [`shell_frame`]・[`balloon_frame`]（「シェル」「バルーン」枠の供給関数）・
 //! [`install_frame`]（「インストール」枠の供給関数）・
 //! [`update_frame`]（「ネットワーク更新」枠の供給関数）・
 //! [`roots_frame`]（「置き場を追加…」「置き場を外す」枠の供給関数）・
 //! [`reset_pos_frame`]（「シェル位置初期化」枠の供給関数）・
-//! [`reset_balloon_pos_frame`]（「バルーン位置初期化」枠の供給関数）。
+//! [`reset_balloon_pos_frame`]（「バルーン位置初期化」枠の供給関数）・
+//! [`close_all_frame`]（「すべて終了」枠の供給関数）。
 
 pub(crate) mod balloon_frame;
+pub(crate) mod call_ghost_frame;
 pub(crate) mod captions;
+pub(crate) mod close_all_frame;
 pub(crate) mod ghost_frame;
 pub(crate) mod install_frame;
 pub(crate) mod plan;
@@ -35,14 +40,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
-use areka_kanade::{CloseReason, KanadeMsg};
+use crate::bindings::HWND;
+use areka_kanade::KanadeMsg;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
-use windows::Win32::Foundation::HWND;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::{OnPointerReleased, dispatch_pointer_events};
 
-use areka_input::MouseWiring;
+use areka_placement::seat::{GhostSeatId, forget_in_seat_map, put_in_seat_map, seat_ghost_name};
 use areka_placement::spawn::CharWindowMarker;
 use areka_session::readme;
 use trigger::PendingQuery;
@@ -52,6 +57,8 @@ use trigger::PendingQuery;
 pub(crate) enum Frame {
     /// ① ゴースト
     Ghost,
+    /// ①' 他のゴーストを呼ぶ
+    CallGhost,
     /// ② シェル
     Shell,
     /// ③ バルーン
@@ -74,12 +81,15 @@ pub(crate) enum Frame {
     Readme,
     /// ⑫ 終了
     Close,
+    /// ⑬ すべて終了
+    CloseAll,
 }
 
 impl Frame {
     /// 枠の並び順。並びを決める場所はここだけで、写しも計画もこの順に従う。
-    pub(crate) const ORDER: [Frame; 12] = [
+    pub(crate) const ORDER: [Frame; 14] = [
         Frame::Ghost,
+        Frame::CallGhost,
         Frame::Shell,
         Frame::Balloon,
         Frame::ResetPosition,
@@ -91,11 +101,14 @@ impl Frame {
         Frame::RootRemove,
         Frame::Readme,
         Frame::Close,
+        Frame::CloseAll,
     ];
 }
 
 /// メニューを出した操作の文脈。供給関数と動作の両方へ渡す。
 pub(crate) struct MenuContext {
+    /// 右クリックされたキャラクター窓の席。印はこの席の今のゴーストから読み、動作はこの席へ当てる。
+    pub seat: GhostSeatId,
     /// 右クリックされたキャラクター窓のスコープ番号（0＝本体側・1＝相方側）。
     pub scope: u32,
 }
@@ -183,34 +196,36 @@ impl MenuRegistry {
 /// `RegionSource::Mock` と同じ考え方の差し替え口）。
 pub(crate) type ToScreen = fn(HWND, i32, i32) -> Option<(i32, i32)>;
 
-/// メニューに要る結線状態（UI スレッドだけが持つ NonSend 資源）。
-///
-/// 登記の口・運行（kanade）への送り口・表示 1 枚の旗・照会の返事待ちを 1 つに束ねる。
-/// 旗と返事待ちを動かすのは [`trigger`] だけである。
+/// 席のメニューの結線（席の表に席ごとに置く NonSend）。登記の口と、その席の運行（kanade）への送り口。
 pub(crate) struct MenuWiring {
     /// 登記の口。各枠はここへ供給関数を登記する。
     pub registry: MenuRegistry,
     /// 照会（`KanadeMsg::ResourceQuery`）の送り口。
     kanade: Sender<KanadeMsg>,
-    /// 表示は 1 枚まで。右ボタンの解放で立ち、[`trigger::InFlightGuard`] が落ちると降りる。
-    in_flight: Rc<Cell<bool>>,
-    /// 照会の返事待ち（高々 1 件）。[`trigger::poll_menu_query`] が毎 tick 覗く。
-    pending: Option<PendingQuery>,
-    /// クライアント座標から画面座標への写し。
-    to_screen: ToScreen,
 }
 
 impl MenuWiring {
-    /// 本番の構築子。座標の写しには OS（[`win32::client_to_screen`]）を使う。
     pub(crate) fn new(kanade: Sender<KanadeMsg>) -> Self {
-        Self::with_to_screen(kanade, win32::client_to_screen)
-    }
-
-    /// 座標の写しを差し替えて組み立てる。本番は [`MenuWiring::new`] 経由でだけ通る。
-    fn with_to_screen(kanade: Sender<KanadeMsg>, to_screen: ToScreen) -> Self {
         MenuWiring {
             registry: MenuRegistry::default(),
             kanade,
+        }
+    }
+}
+
+/// メニューの表示の机（プロセスに 1 つの NonSend）。旗と返事待ちを動かすのは [`trigger`] だけである。
+pub(crate) struct MenuDesk {
+    /// 表示は 1 枚まで。右ボタンの解放で立ち、[`trigger::InFlightGuard`] が落ちると降りる。
+    in_flight: Rc<Cell<bool>>,
+    /// 照会の返事待ち（高々 1 件・開いた窓の席を持つ）。[`trigger::poll_menu_query`] が毎 tick 覗く。
+    pending: Option<PendingQuery>,
+    /// クライアント座標から画面座標への写し。本番は [`win32::client_to_screen`]。
+    to_screen: ToScreen,
+}
+
+impl MenuDesk {
+    fn new(to_screen: ToScreen) -> Self {
+        MenuDesk {
             in_flight: Rc::new(Cell::new(false)),
             pending: None,
             to_screen,
@@ -218,11 +233,23 @@ impl MenuWiring {
     }
 }
 
+/// 表示の机（無ければ本番の写しで置く）。
+fn desk(world: &mut World) -> Mut<'_, MenuDesk> {
+    if !world.contains_non_send::<MenuDesk>() {
+        world.insert_non_send(MenuDesk::new(win32::client_to_screen));
+    }
+    world.non_send_mut::<MenuDesk>()
+}
+
+/// 起動は席を据えるより先に走るので、起動で作ったメニューの結線は席を据えるまでここで預かる。
+pub(crate) struct PendingSeatMenu(MenuWiring);
+
 /// メニューを起動に結ぶ。本体の `wire_body_after_runtime`（`BODY_SYSTEMS.after_runtime_wired`）から、
 /// 起動と読み直しのたびに呼ぶ（入力の結線の直後・状態の載せ替え＝n 回。系の登録は [`register_menu_poll`] を
 /// `register_systems` からプロセスに 1 回）。
 ///
-/// 行うのは結線状態の挿入・組込 2 項目の登記までで、**窓には触れない**（返事の取り出しの
+/// 結線は預かるだけで、席を据えるときに [`bind_pending_menu`] がその席の表へ移す。
+/// 行うのは結線状態の預け・組込 2 項目の登記までで、**窓には触れない**（返事の取り出しの
 /// 登録は [`register_menu_poll`]）。呼ばれるのは窓を作るクロージャが動くより前（1 度目は
 /// `app.run()` の前）で、キャラクター窓はまだ 1 枚も無いからである（窓を作る
 /// クロージャは `app.run()` の中の tick で動く）。解放ハンドラはそのクロージャが
@@ -230,19 +257,51 @@ impl MenuWiring {
 ///
 /// 運行（kanade）への送り口は照会（`KanadeMsg::ResourceQuery`）に使う。
 pub(crate) fn wire_menu(world: &mut World, kanade: Sender<KanadeMsg>) {
-    wire_menu_with(world, MenuWiring::new(kanade));
-}
-
-/// 結線の中身。結線状態を受け取るのは、テストが画面座標への写しを差し替えた状態
-/// （[`MenuWiring::with_to_screen`]）で同じ手順を通せるようにするためである。
-///
-/// 手順は組込の 2 項目を登記して結線状態を World へ入れるだけ。
-fn wire_menu_with(world: &mut World, mut wiring: MenuWiring) {
+    let mut wiring = MenuWiring::new(kanade);
     wiring
         .registry
         .register(Frame::Readme, Rc::new(readme_item));
     wiring.registry.register(Frame::Close, Rc::new(close_item));
-    world.insert_non_send(wiring);
+    world.insert_non_send(PendingSeatMenu(wiring));
+}
+
+/// 預かったメニューの結線をその席の表へ移す（ほかの席の結線には触らない）。席を据えるたびに呼ぶ。
+pub(crate) fn bind_pending_menu(world: &mut World, seat: GhostSeatId) {
+    if let Some(PendingSeatMenu(wiring)) = world.remove_non_send::<PendingSeatMenu>() {
+        put_in_seat_map(world, seat, wiring);
+    }
+}
+
+/// 席のメニューの結線を消す（席の消し方として登録する）。
+pub(crate) fn forget_seat_menu(world: &mut World, seat: GhostSeatId) {
+    forget_in_seat_map::<MenuWiring>(world, seat);
+}
+
+/// 預かり中のメニューの結線（テストが登記を読む口）。
+#[cfg(test)]
+pub(crate) fn staged_menu(world: &World) -> &MenuWiring {
+    &world
+        .get_non_send::<PendingSeatMenu>()
+        .expect("wire_menu で預けてある")
+        .0
+}
+
+/// 画面座標への写しを差し替える（実窓の無いテスト用）。
+#[cfg(test)]
+pub(crate) fn use_to_screen_for_test(world: &mut World, to_screen: ToScreen) {
+    desk(world).to_screen = to_screen;
+}
+
+/// 画面座標への写しを差し替えて結線し、最初の席へ移す（実窓の無いテスト用）。
+#[cfg(test)]
+pub(crate) fn wire_first_seat_menu(
+    world: &mut World,
+    kanade: Sender<KanadeMsg>,
+    to_screen: ToScreen,
+) {
+    wire_menu(world, kanade);
+    use_to_screen_for_test(world, to_screen);
+    bind_pending_menu(world, GhostSeatId::FIRST);
 }
 
 /// 照会の返事の取り出しと「シェル位置初期化」の答えの見張り（[`reset_pos_frame::poll_reset_raise`]）を
@@ -291,12 +350,9 @@ fn on_char_release(
 ///
 /// 付けた枚数は `debug!` で記録する。0 枚は意図した呼び方ではありえない（窓より先に呼んだ）
 /// ので `warn!` にする——黙って 0 枚に付けると、メニューが出ない理由がログに残らない。
-pub(crate) fn attach_release_handlers(world: &mut World) {
-    // クエリが `&mut World` を借りるので、先に対象を集めてから 1 件ずつ付ける。
-    let char_windows: Vec<Entity> = world
-        .query_filtered::<Entity, With<CharWindowMarker>>()
-        .iter(world)
-        .collect();
+pub(crate) fn attach_release_handlers(world: &mut World, seat: GhostSeatId) {
+    let char_windows =
+        areka_placement::seat_windows::seat_window_entities::<CharWindowMarker>(world, seat);
     let count = char_windows.len();
     for window in char_windows {
         world
@@ -306,12 +362,16 @@ pub(crate) fn attach_release_handlers(world: &mut World) {
     if count == 0 {
         tracing::warn!(
             event = "menu_release_handlers_attached",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             count,
             "[menu] no character window to attach the release handler to: the menu cannot open"
         );
     } else {
         tracing::debug!(
             event = "menu_release_handlers_attached",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             count,
             "[menu] release handlers attached"
         );
@@ -324,7 +384,7 @@ pub(crate) fn attach_release_handlers(world: &mut World) {
 /// [`install_frame::register`]・「ネットワーク更新」枠の [`update_frame::register`]・置き場の 2 枠の
 /// [`roots_frame::register`]・「シェル位置初期化」枠の [`reset_pos_frame::register`]（どれもゴーストを起こすたび）。
 pub(crate) fn register(world: &mut World, frame: Frame, supplier: Supplier) {
-    let Some(mut wiring) = world.get_non_send_mut::<MenuWiring>() else {
+    let Some(mut wiring) = world.get_non_send_mut::<PendingSeatMenu>() else {
         tracing::warn!(
             event = "menu_register_no_wiring",
             frame = ?frame,
@@ -332,24 +392,24 @@ pub(crate) fn register(world: &mut World, frame: Frame, supplier: Supplier) {
         );
         return;
     };
-    wiring.registry.register(frame, supplier);
+    wiring.0.registry.register(frame, supplier);
 }
 
 /// ⑪「説明書」の供給関数。有効／無効は写しを取るたびにファイルの在否で決まる。
 /// 項目名とリソース名は [`captions::FRAME_CAPTIONS`] から引く。
-fn readme_item(world: &World, _ctx: &MenuContext) -> MenuItem {
+fn readme_item(world: &World, ctx: &MenuContext) -> MenuItem {
     MenuItem {
         label: captions::default_label(Frame::Readme).to_string(),
         caption_resource: captions::resource_for(Frame::Readme),
-        enabled: readme::is_available(world),
+        enabled: readme::is_available(world, ctx.seat),
         checked: None,
         body: ItemBody::Action(Rc::new(open_readme)),
     }
 }
 
 /// 「説明書」の動作。台本の `\![open,readme]` と同じ関数で開く。
-fn open_readme(world: &mut World, _ctx: &MenuContext) {
-    readme::open_from_world(world, readme::MENU_TAG);
+fn open_readme(world: &mut World, ctx: &MenuContext) {
+    readme::open_from_world(world, ctx.seat, readme::MENU_TAG);
 }
 
 /// ⑫「終了」の供給関数。常に選べる。
@@ -363,19 +423,10 @@ fn close_item(_world: &World, _ctx: &MenuContext) -> MenuItem {
     }
 }
 
-/// 「終了」の動作。既存の終了指示の経路（`MouseWiring::send_close_request`）へ、メニューを
-/// 出した窓のスコープを載せた終了指示を 1 件送る。メニューだけの終了の道は
-/// 作らない——窓を閉じるのは、終了の握手が終わったことを受けた側である。
+/// 「終了」の動作。終了の指示の受け付けの判定へ、メニューを出した窓の席とスコープを渡す。
+/// 窓を閉じるのは、終了の握手が終わったことを受けた側である。
 fn request_close(world: &mut World, ctx: &MenuContext) {
-    let Some(mut wiring) = world.get_non_send_mut::<MouseWiring>() else {
-        tracing::warn!(
-            event = "menu_close_no_mouse_wiring",
-            scope = ctx.scope,
-            "[menu] MouseWiring absent: the close request is not sent"
-        );
-        return;
-    };
-    wiring.send_close_request(CloseReason::User { scope: ctx.scope });
+    areka_session::seat_closing::request_close(world, ctx.seat, ctx.scope);
 }
 
 #[cfg(test)]
@@ -385,3 +436,9 @@ mod registry_tests;
 #[cfg(test)]
 #[path = "mod_wiring_tests.rs"]
 mod wiring_tests;
+
+#[cfg(test)]
+mod seat_pair_test_support;
+
+#[cfg(test)]
+mod seat_pair_tests;

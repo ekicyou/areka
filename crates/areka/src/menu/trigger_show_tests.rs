@@ -6,13 +6,14 @@
 //!
 //! 期待値（記録の綴り・識別子・座標・項目数）はすべて書き下した値で、実装の表から導かない。
 
+use areka_placement::seat::SeatMapForTest;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
+use crate::bindings::E_ACCESSDENIED;
 use areka_kanade::KanadeMsg;
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use log_capture_kit::{LineFormat, capture_lines};
-use windows::Win32::Foundation::E_ACCESSDENIED;
 
 use super::*;
 use crate::menu::ItemBody;
@@ -47,8 +48,10 @@ fn fixture() -> Fixture {
     let (tx, kanade) = channel::<KanadeMsg>();
     let mut ecs = EcsWorld::new();
     let world = ecs.world_mut();
-    world.insert_non_send(MouseWiring::new(tx, RegionSource::Mock(no_region)));
-    let window = world.spawn(WindowHandle { hwnd: fake_hwnd() }).id();
+    world.put_first_seat_map(MouseWiring::new(tx, RegionSource::Mock(no_region)));
+    let window = world
+        .spawn(WindowHandle::from_raw(fake_hwnd() as *mut std::ffi::c_void))
+        .id();
     Fixture {
         outer: Rc::new(RefCell::new(ecs)),
         kanade,
@@ -60,7 +63,7 @@ fn fixture() -> Fixture {
 
 /// 偽の窓ハンドル（OS へは渡らない）。
 fn fake_hwnd() -> HWND {
-    HWND(0x1234 as *mut _)
+    crate::handle_from_raw(0x1234 as *mut std::ffi::c_void)
 }
 
 impl Fixture {
@@ -70,6 +73,7 @@ impl Fixture {
 
     fn request(&self) -> MenuRequest {
         MenuRequest {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
             scope: 1,
             entity: self.window,
             hwnd: fake_hwnd(),
@@ -117,7 +121,7 @@ impl Fixture {
         self.outer
             .borrow_mut()
             .world_mut()
-            .get_non_send_mut::<MouseWiring>()
+            .first_seat_map_mut::<MouseWiring>()
             .expect("MouseWiring は挿入済み")
             .defer_right_double_click(PendingDoubleClick {
                 scope: 1,
@@ -128,7 +132,12 @@ impl Fixture {
 
     /// 預かりが残っているか（取り出すので、呼んだ後は必ず空になる）。
     fn deferred_double_click_remains(&self) -> bool {
-        take_deferred_double_click(self.outer.borrow_mut().world_mut()).is_some()
+        self.outer
+            .borrow_mut()
+            .world_mut()
+            .first_seat_map_mut::<MouseWiring>()
+            .and_then(|w| w.take_pending_right_double_click())
+            .is_some()
     }
 
     fn remove_window_handle(&self) {
@@ -145,14 +154,14 @@ impl Fixture {
 }
 
 fn access_denied() -> ShowResult {
-    Err(win32::ShowError::Track(windows::core::Error::from_hresult(
+    Err(win32::ShowError::Track(windows_core::Error::from_hresult(
         E_ACCESSDENIED,
     )))
 }
 
 /// メニューを組み立てられなかった（`CreatePopupMenu`／`AppendMenuW` の失敗）。
 fn build_denied() -> ShowResult {
-    Err(win32::ShowError::Build(windows::core::Error::from_hresult(
+    Err(win32::ShowError::Build(windows_core::Error::from_hresult(
         E_ACCESSDENIED,
     )))
 }
@@ -492,19 +501,22 @@ fn a_show_task_dropped_before_it_runs_lowers_the_flag() {
 fn a_ready_plan_without_the_outer_world_reference_is_dropped_with_one_warning() {
     let (tx, _kanade) = channel::<KanadeMsg>();
     let mut world = World::new();
-    world.insert_non_send(MouseWiring::new(tx.clone(), RegionSource::Mock(no_region)));
-    let window = world.spawn(WindowHandle { hwnd: fake_hwnd() }).id();
+    world.put_first_seat_map(MouseWiring::new(tx.clone(), RegionSource::Mock(no_region)));
+    let window = world
+        .spawn(WindowHandle::from_raw(fake_hwnd() as *mut std::ffi::c_void))
+        .id();
     let (reply, rx) = areka_actor::reply_channel::<QueryReply>();
     reply
         .send(vec![(
-            "kero.popupmenu.visible",
+            ResourceId::Fixed("kero.popupmenu.visible"),
             ResourceOutcome::Value("1".to_string()),
         )])
         .expect("受け口は生きている");
-    let mut wiring = MenuWiring::with_to_screen(tx, |_, x, y| Some((x, y)));
-    let guard = InFlightGuard::engage(&wiring.in_flight);
-    wiring.pending = Some(PendingQuery::new(
+    let mut desk = MenuDesk::new(|_, x, y| Some((x, y)));
+    let guard = InFlightGuard::engage(&desk.in_flight);
+    desk.pending = Some(PendingQuery::new(
         MenuRequest {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
             scope: 1,
             entity: window,
             hwnd: fake_hwnd(),
@@ -515,12 +527,12 @@ fn a_ready_plan_without_the_outer_world_reference_is_dropped_with_one_warning() 
         Instant::now() + Duration::from_secs(60),
         guard,
     ));
-    world.insert_non_send(wiring);
+    world.insert_non_send(desk);
 
     let (_, lines) = capture_lines(LineFormat::LevelFields, || poll_menu_query(&mut world));
 
     assert_one_line(&lines, "WARN", &["[menu]", "scope=1"]);
-    let wiring = world.get_non_send::<MenuWiring>().expect("挿入済み");
-    assert!(wiring.pending.is_none());
-    assert!(!wiring.in_flight.get(), "要求を捨てたら印は降りる");
+    let desk = world.get_non_send::<MenuDesk>().expect("挿入済み");
+    assert!(desk.pending.is_none());
+    assert!(!desk.in_flight.get(), "要求を捨てたら印は降りる");
 }

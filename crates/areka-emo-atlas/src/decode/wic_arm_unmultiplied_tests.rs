@@ -145,10 +145,8 @@ fn read_rgba(path: &Path) -> Vec<[u8; 4]> {
 
 /// 較正: 差し込んだチャンクを WIC が読めている（壊れたチャンクで黙って素通りしていない）。
 fn wic_sees_chunk(arm: &super::WicDecoderArm, path: &Path, kind: &str) -> bool {
-    use windows::Win32::Foundation::GENERIC_READ;
-    use windows::Win32::Graphics::Imaging::WICDecodeMetadataCacheOnDemand;
-    use windows::Win32::System::Com::CoTaskMemFree;
-    use windows::core::{HSTRING, PWSTR};
+    use crate::bindings::{CoTaskMemFree, GENERIC_READ, WICDecodeMetadataCacheOnDemand};
+    use windows_core::{HSTRING, PWSTR};
     let mut names = Vec::new();
     // SAFETY: COM は with_arm が初期化済み。Next が返した文字列は 1 度だけ読んで CoTaskMemFree で返す。
     unsafe {
@@ -167,13 +165,13 @@ fn wic_sees_chunk(arm: &super::WicDecoderArm, path: &Path, kind: &str) -> bool {
             .and_then(|r| r.GetEnumerator())
             .expect("metadata names");
         loop {
-            let mut name = [PWSTR::null()];
+            let mut name = PWSTR::null();
             let mut fetched = 0u32;
-            if items.Next(&mut name, Some(&mut fetched)).is_err() || fetched == 0 {
+            if items.Next(1, &mut name.0, Some(&mut fetched)).is_err() || fetched == 0 {
                 break;
             }
-            names.push(name[0].to_string().unwrap_or_default());
-            CoTaskMemFree(Some(name[0].0 as *const _));
+            names.push(name.to_string().unwrap_or_default());
+            CoTaskMemFree(name.0.cast());
         }
     }
     names.iter().any(|n| n == &format!("/{kind}"))

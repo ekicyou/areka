@@ -7,13 +7,14 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::Receiver;
 use std::thread::JoinHandle;
 
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
+use wintf::ecs::world::{WakingSender, waking_channel};
 
 use crate::install::desk::{PickLabels, spawn_pick};
 use crate::install::pick::PickError;
@@ -21,7 +22,7 @@ use crate::install::pick::PickError;
 /// 受け口（World の NonSend・プロセスに 1 つ）。
 pub(crate) struct RootsDesk {
     /// 決めたフォルダだけを運ぶ。
-    tx: Sender<PathBuf>,
+    tx: WakingSender<PathBuf>,
     rx: Receiver<PathBuf>,
     /// 選ぶ画面が出ているか（選ぶスレッドと共有・スレッドが終わると降りる）。
     picking: Arc<AtomicBool>,
@@ -30,7 +31,7 @@ pub(crate) struct RootsDesk {
 /// 受け口を据え、受ける系を Input の段（`dispatch_pointer_events` の後）へ足す（`main.rs` が系の
 /// 登録の後に 1 回）。
 pub(crate) fn install(world: &mut World) {
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = waking_channel();
     world.insert_non_send(RootsDesk {
         tx,
         rx,
@@ -91,7 +92,7 @@ where
 
 /// 選ぶ画面の結果を受け口へ流す（選ぶスレッド）。決めたら 1 件送り、取り消しは `info!`、
 /// 出せなければ `error!` でどちらも送らない。
-fn send_pick(result: Result<Option<PathBuf>, PickError>, tx: &Sender<PathBuf>) {
+fn send_pick(result: Result<Option<PathBuf>, PickError>, tx: &WakingSender<PathBuf>) {
     match result {
         Ok(Some(dir)) => {
             if let Err(err) = tx.send(dir) {

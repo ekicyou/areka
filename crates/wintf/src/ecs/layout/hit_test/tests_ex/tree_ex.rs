@@ -42,6 +42,34 @@ fn test_hit_test_ex_returns_region_name() {
     assert_eq!(result.region.as_deref(), Some("body"));
 }
 
+/// 当たるたびに領域の名前を写さず、表が持つ同じ文字列を共有して返す。
+#[test]
+fn test_hit_test_ex_shares_region_name_across_hits() {
+    let mut world = World::new();
+    let region_map = HitRegionMap::builder()
+        .rect("head", 0.0, 0.0, 100.0, 100.0)
+        .build()
+        .unwrap();
+    let entity = world
+        .spawn((
+            make_global_arrangement(0.0, 0.0, 100.0, 100.0),
+            HitTest::named_regions(),
+            region_map,
+        ))
+        .id();
+    let root = world.spawn_empty().id();
+    world.entity_mut(root).add_children(&[entity]);
+
+    let first = hit_test_ex(&world, root, PointF::new(10.0, 10.0))
+        .and_then(|r| r.region)
+        .expect("名前つきの当たり");
+    let second = hit_test_ex(&world, root, PointF::new(90.0, 90.0))
+        .and_then(|r| r.region)
+        .expect("名前つきの当たり");
+    assert_eq!(&*first, "head");
+    assert!(std::sync::Arc::ptr_eq(&first, &second));
+}
+
 /// hit_test_ex: Bounds モードでは region: None
 #[test]
 fn test_hit_test_ex_bounds_mode() {

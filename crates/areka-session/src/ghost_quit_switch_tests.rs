@@ -11,6 +11,9 @@
 //!    （終了要求）を知らせる＝予約は `info!(ghost_switch_cancelled)` で下り、後の停止は
 //!    終了になる（警告は出ない）。
 
+use crate::ghost_seats_test_support::session_for_test;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use std::sync::mpsc;
 
 use areka_kanade::{
@@ -23,7 +26,6 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::*;
 use crate::app_exit::FirstExit;
-use crate::ghost_session::GhostSlot;
 use crate::ghost_switch::{
     GhostSpec, SwitchInFlight, SwitchRequest, SwitchStage, SwitchVerdict, request_ghost_switch,
 };
@@ -47,17 +49,16 @@ fn silent_script() -> FakeShiori {
     }))
 }
 
-/// 受け口から定常到達を 1 件待って読み捨てる（切替の要求を定常で受けさせるため）。先に届いた別の通知は
-/// 読み飛ばす。受け口を World から外して眠って待ち（`wait_recv`）、打ち切りは足場の進みの目印で決める。
+/// 席の受信端から定常到達を 1 件待って読み捨てる（切替の要求を定常で受けさせるため）。先に届いた別の通知は
+/// 読み飛ばす。席の受信端で眠って待ち（`wait_recv`）、打ち切りは足場の進みの目印で決める。
 /// 届かなければ打ち切りの文言を標準エラーへ 1 行出して `false`。
 fn wait_steady(rig: &mut SwitchRig) -> bool {
     let probe = rig.progress_probe();
-    let rx = rig
-        .world
-        .remove_non_send::<KanadeNoticeRx>()
-        .expect("土台が受け口を据えている");
-    let steady = loop {
-        match wait_recv("A の定常到達", Progress::Count(&probe), &rx.0) {
+    let rx = session_for_test(&rig.world)
+        .expect("A の席が据わっている")
+        .notices();
+    loop {
+        match wait_recv("A の定常到達", Progress::Count(&probe), rx) {
             Ok(KanadeNotice::Steady) => break true,
             Ok(_) => {}
             Err(failure) => {
@@ -65,9 +66,7 @@ fn wait_steady(rig: &mut SwitchRig) -> bool {
                 break false;
             }
         }
-    };
-    rig.world.insert_non_send(rx);
-    steady
+    }
 }
 
 /// 予約（送り出し）の下で A が中身つきの停止を出す → 終了の相は切替へ委譲し、B を起こして
@@ -85,6 +84,7 @@ fn stop_with_handoff_under_reservation_switches_without_exit() {
     let steady = wait_steady(&mut rig);
     let verdict = request_ghost_switch(
         &mut rig.world,
+        GhostSeatId::FIRST,
         SwitchRequest {
             ghost: GhostSpec::Name("B".to_owned()),
             raise_event: false,
@@ -94,11 +94,7 @@ fn stop_with_handoff_under_reservation_switches_without_exit() {
     );
     // A の起動記録のトーク（採番 1）は再生の完了まで切替を保留させる。フレームを回さない土台では
     // 再生が終わらないので、再生の完了を kanade へ直に届けて保留を消化させる。
-    let talk_done_sent = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    let talk_done_sent = session_for_test(&rig.world)
         .and_then(|s| s.kanade())
         .is_some_and(|k| {
             k.send(KanadeMsg::TalkDone(TalkDone {
@@ -110,7 +106,7 @@ fn stop_with_handoff_under_reservation_switches_without_exit() {
         });
     let (done, events) = capture(|| {
         rig.pump_until(|rig| {
-            rig.exit_requested() || rig.world.get_non_send::<SwitchInFlight>().is_none()
+            rig.exit_requested() || rig.world.first_seat_map::<SwitchInFlight>().is_none()
         })
     });
     let exit_requested = rig.exit_requested();
@@ -153,10 +149,11 @@ fn stop_with_handoff_without_reservation_quits() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
     let mut world = World::new();
     world.insert_non_send(wintf::AppExit::new());
-    world.insert_non_send(KanadeNoticeRx(rx));
+    crate::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
     tx.send(KanadeNotice::Stopped(KanadeStopped {
         cause: KanadeStopCause::Quit,
         handoff: Some(ChangeHandoff { script: None }),
+        closing_script: None,
     }))
     .expect("停止通知を投函できる");
 
@@ -180,11 +177,12 @@ fn send_off_stop_without_handoff_quits_and_clears_reservation() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
     let mut world = World::new();
     world.insert_non_send(wintf::AppExit::new());
-    world.insert_non_send(KanadeNoticeRx(rx));
-    world.insert_non_send(reservation(SwitchStage::SendOff));
+    crate::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
+    world.put_first_seat_map(reservation(SwitchStage::SendOff));
     tx.send(KanadeNotice::Stopped(KanadeStopped {
         cause: KanadeStopCause::Quit,
         handoff: None,
+        closing_script: None,
     }))
     .expect("停止通知を投函できる");
 
@@ -196,7 +194,7 @@ fn send_off_stop_without_handoff_quits_and_clears_reservation() {
             world.non_send::<wintf::AppExit>().is_requested(),
             world.get_resource::<FirstExit>().map(|f| f.0.clone()),
             levels_of(&events, "ghost_switch_not_accepted"),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
         ),
         (
             true,
@@ -220,8 +218,8 @@ fn cancel_notice_before_stop_clears_reservation_without_warning() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
     let mut world = World::new();
     world.insert_non_send(wintf::AppExit::new());
-    world.insert_non_send(KanadeNoticeRx(rx));
-    world.insert_non_send(reservation(SwitchStage::SendOff));
+    crate::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
+    world.put_first_seat_map(reservation(SwitchStage::SendOff));
     for notice in [
         KanadeNotice::ChangeCancelled {
             reason: CancelReason::CloseRequest,
@@ -229,6 +227,7 @@ fn cancel_notice_before_stop_clears_reservation_without_warning() {
         KanadeNotice::Stopped(KanadeStopped {
             cause: KanadeStopCause::Quit,
             handoff: None,
+            closing_script: None,
         }),
     ] {
         tx.send(notice).expect("通知を投函できる");
@@ -244,7 +243,7 @@ fn cancel_notice_before_stop_clears_reservation_without_warning() {
             levels_of(&events, "ghost_switch_not_accepted"),
             levels_of(&events, "ghost_switch_cancelled"),
             levels_of(&events, "ghost_quit"),
-            world.get_non_send::<SwitchInFlight>().is_some(),
+            world.first_seat_map::<SwitchInFlight>().is_some(),
         ),
         (
             true,

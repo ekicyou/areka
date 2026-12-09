@@ -562,7 +562,7 @@ pub fn decorate_canvas(
         let run = run.clone();
         resident.content = ResidentContent::Choice(ChoiceLineContent {
             run,
-            segments: row_segments,
+            segments: row_segments.into(),
             hovered,
             highlight,
             band_extent,

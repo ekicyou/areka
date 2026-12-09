@@ -8,6 +8,7 @@
 use super::chain_finalize_persist_test_support::MinimalGhost;
 use super::test_support::{PerTargetSizes, pos_of, s2_monitors_with_work_area, size_of};
 use super::*;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_runtime::frame::persist_test_support::{
     PREP_SIZES, PersistStore, SHOWN_SIZES, WORK_AREA, boot_remembered, persist_world,
     prep_placements, shown_sizes, spawn_shown, work_area_snapshot,
@@ -80,16 +81,24 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
     store.wire(&mut world);
     let shown = shown_sizes();
     let gw = spawn_shown(&mut world, &placements, &shown);
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert!(
-        world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "前提: 並べ終える"
     );
     let offset_key = PersistKey::BalloonOffset {
         scope: 0,
         axis: Axis::X,
     };
-    persist_entries(&world, vec![(offset_key, "12".to_string())]);
+    persist_entries(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        vec![(offset_key, "12".to_string())],
+    );
     assert_positions_saved(&store);
     let saved = store.file_text();
     let char0 = gw.char_window(0).unwrap();
@@ -98,7 +107,11 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
     // (a) 絵の大きさが変わって置き直す（高さも変える＝書けば上端の y が変わる）。
     let grown = (SHOWN_SIZES[0].0 + 14, SHOWN_SIZES[0].1 + 40);
     let resized = PerTargetSizes::new([(0, Some(grown)), (1, Some(SHOWN_SIZES[1]))]);
-    resnap_with(&resized, &mut world);
+    resnap_with(
+        &resized,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert_eq!(
         size_of(&world, char0),
         Some(SizeI::new(grown.0 as i32, grown.1 as i32)),
@@ -125,7 +138,11 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
         &s2_monitors_with_work_area(96, raised),
     )
     .expect("前提: 作業領域の表が差し替わる");
-    work_area_sync::resnap_for_work_area_change(&mut world, &change);
+    work_area_sync::resnap_for_work_area_change(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &change,
+    );
     assert_eq!(
         pos_of(&world, char0).map(|p| p.y),
         Some(before.y - 100),
@@ -137,7 +154,7 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
         "作業領域の寄せ直しは記憶を変えない"
     );
 
-    let closed = close_windows_for_restart(&mut world);
+    let closed = close_windows_for_restart(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     assert!(closed.closed() > 0, "前提: 窓が閉じる");
     assert_eq!(store.file_text(), saved, "切り替えの閉じ方は記憶を変えない");
 
@@ -148,9 +165,13 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
     )
     .expect("前提: 作業領域の表が元へ差し替わる");
     let (gw2, _) = boot_from_memory(&mut world, &ghost);
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert!(
-        world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "前提: 作り直した窓を並べ終える"
     );
     assert_eq!(
@@ -198,7 +219,7 @@ fn offscreen_saved_position_survives_finalize_while_shown_pulled_in() {
         entries.extend(char_pos_entries(1, inside));
         // 印の無い古い記憶は印だけ書き足されるので、印のある記憶にしておく。
         entries.push(adjacency_entry(1, AdjacencyMark::Separate));
-        persist_entries(&seed, entries);
+        persist_entries(&seed, areka_placement::seat::GhostSeatId::FIRST, entries);
     }
     assert_positions_saved(&store);
     let saved = store.file_text();
@@ -218,10 +239,14 @@ fn offscreen_saved_position_survives_finalize_while_shown_pulled_in() {
         "前提: 表示している位置は記憶の値と違う"
     );
 
-    finalize_chain_once_with(&shown_sizes(), &mut world);
+    finalize_chain_once_with(
+        &shown_sizes(),
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     assert!(
-        world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "前提: 並べ終える"
     );
     assert_eq!(

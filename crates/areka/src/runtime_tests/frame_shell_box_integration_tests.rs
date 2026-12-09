@@ -19,6 +19,7 @@
 // 時刻はすべて注入（`FrameTime`）で、実時間の待機は用いない。
 // =============================================================================
 
+use areka_placement::seat::SeatMapForTest;
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_compose::{BindSet, EmoWorld, PatternState, fold_boxes};
@@ -62,7 +63,7 @@ const HIDE_BOXES_MESSAGE: &str = "箱を隠す印を立てた（次の台詞の�
 struct Cage {
     world: World,
     wiring: Option<RuntimeWiring>,
-    present_tx: mpsc::Sender<PresentCommand>,
+    present_tx: areka_actor::RetainedSender<PresentCommand>,
     lifecycle_tx: mpsc::Sender<TalkLifecycleSignal>,
     reports: mpsc::Receiver<areka_kanade::KanadeMsg>,
     _gw: areka_placement::spawn::GhostWindows,
@@ -74,9 +75,9 @@ impl Cage {
     fn boot(shell: &str, shell_scopes: &[u32]) -> Self {
         let (gpu, mut world, gw) = gpu_frame_world();
         // 本番は `wire_balloon_choice` が入れる。無いと箱に文字が出たフレームで観測の欠落が 1 行鳴る。
-        world.insert_non_send(ShellBoxHover::default());
+        world.put_first_seat_map(ShellBoxHover::default());
         let reports = seat_ghost(&mut world);
-        let (present_tx, present_rx) = mpsc::channel::<PresentCommand>();
+        let (present_tx, present_rx) = areka_actor::retained_channel::<PresentCommand>();
         let (lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
         let mut wiring = boot_wiring(present_rx, lifecycle_rx);
         world.insert_resource(FrameTime(dola::time::testing::at_ms(5000)));

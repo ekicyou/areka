@@ -47,21 +47,21 @@
 
 use std::fmt;
 
-use bevy_ecs::prelude::{Component, Resource};
+use bevy_ecs::prelude::Component;
 
 use super::resolver::Anchor;
 // 鎖に入る揃え方と左の隙間の決まりは resolver の P2 と 1 つ。
 pub use super::resolver::{chain_gap, joins_chain};
 
-/// 初期配置が実表示寸で確定済みであることを表す標識。
+/// 初期配置が実表示寸で確定済みであることを表す席の標識。
 ///
-/// 挿入されている間は連鎖の再解決を駆動しない。**一度きり**の確定を保証する制御であり、
+/// 席の entity に付いている間はその席の連鎖の再解決を駆動しない。**一度きり**の確定を保証する制御であり、
 /// 以後のサーフェス切替（会話中の表情差替等）で位置が動かないことの構造的な根拠になる。
 ///
-/// 「一度きり」は**窓の一式ごと**である。ゴーストの切替で窓を全部閉じるとき
+/// 「一度きり」は**窓の一式ごと**である。ゴーストの切替で席の窓を閉じるとき
 /// （`app_exit::close_windows_for_restart`）に本標識と [`ChainFinalizeStall`] は外れ、
 /// 作り直した窓でも初回の起動と同じく確定が 1 回走る。
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ChainFinalized;
 
 /// 台本の `\![move]` が置いたキャラクターの窓の印（組の相手として連れ動いた窓を含む）。
@@ -514,9 +514,8 @@ pub fn remembered_decision(mark: Option<AdjacencyMark>) -> PairDecision {
 /// スコープが無い・初回 `ShowSurface` の前）は呼び手が数えない。ゆえに正常起動が閾値に届く
 /// ことはない（＝正常系で診断が出ない余裕を持たせた値）。
 ///
-/// 数えるのはこの診断を呼ぶ巡の数で、時間ではない。tick の門（`AREKA_TICK_GATE`・既定は無効）を
-/// 開けて巡が間引かれると、時間で見た警告は間引きの割合だけ遅れる（「約 10 秒」はそのぶん延びる）。
-/// 時間で数えるのは、門を既定で開ける段で直す。
+/// 数えるのはこの診断を呼ぶ巡の数で、時間ではない。tick の門が開いていても、見送る間は呼び手が
+/// 報告までの巡を起こし続けるので、巡は間引かれず「約 10 秒」のままである。
 pub const CHAIN_FINALIZE_STALL_FRAMES: u32 = 600;
 
 /// 確定の見送りを数える（診断を一度だけ出すための状態）。
@@ -524,7 +523,7 @@ pub const CHAIN_FINALIZE_STALL_FRAMES: u32 = 600;
 /// [`ChainFinalized`] と同じく**一発フラグ**の形。起動時の確定は確定標識で先に打ち切るので、
 /// 確定の後に読むのは拡大率の遷移の後の解き直し（`chain_realign`）だけで、武装のたびに
 /// [`ChainFinalizeStall::reset`] で初期化する。
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ChainFinalizeStall {
     /// 確定できずに見送ったフレーム数。
     pub deferrals: u32,
@@ -535,7 +534,7 @@ pub struct ChainFinalizeStall {
 impl ChainFinalizeStall {
     /// 停滞の計数と一発フラグを初期化する。
     ///
-    /// 起動時の確定は文字どおり一度きりなので、本資源も一度使い切れば足りた。DPI 遷移後の
+    /// 起動時の確定は文字どおり一度きりなので、本状態も一度使い切れば足りた。DPI 遷移後の
     /// 連鎖再解決（`chain_realign`）は**遷移のたびに**待ちが始まるため、武装の
     /// 時点でここを初期化しないと、2 度目以降の待ちが `reported` の立ったまま無音になる
     /// ——「見送り続けている」という一番知りたい事実が、2 度目からログに出なくなる。

@@ -1,5 +1,6 @@
 use super::*;
 use crate::msg::{ShioriCall, ShioriFailure, ShioriOutcome};
+use crate::schedule::resource_id::ResourceId;
 use crate::schedule::{ActiveTalk, TermCause};
 use crate::talk::TalkId;
 use areka_actor::reply_channel;
@@ -30,7 +31,7 @@ fn all_phases() -> Vec<Phase> {
         Phase::Steady {
             talk: Some(active_talk()),
         },
-        Phase::ClosePending,
+        Phase::ClosePending { then: None },
         Phase::CloseTalkWait {
             talk_id: TalkId(7),
             deadline: None,
@@ -66,7 +67,7 @@ fn expected_queryable(phase: &Phase) -> bool {
         | Phase::BootType
         | Phase::BootMain
         | Phase::BootVersion { .. }
-        | Phase::ClosePending
+        | Phase::ClosePending { .. }
         | Phase::CloseTalkWait { .. }
         | Phase::ChangePending
         | Phase::ChangeTalkWait { .. }
@@ -100,7 +101,7 @@ fn only_steady_is_queryable() {
 fn shiori_outcome_maps_onto_resource_outcome() {
     assert_eq!(
         outcome_of(
-            "readmebutton.caption",
+            &ResourceId::Fixed("readmebutton.caption"),
             ShioriOutcome::Value("x".into(), areka_talk::SecurityLevel::Local)
         ),
         ResourceOutcome::Value("x".into())
@@ -108,24 +109,30 @@ fn shiori_outcome_maps_onto_resource_outcome() {
     // 空文字の 200 は値のまま返す（既定名へ倒すのは受け手の解釈）。
     assert_eq!(
         outcome_of(
-            "readmebutton.caption",
+            &ResourceId::Fixed("readmebutton.caption"),
             ShioriOutcome::Value(String::new(), areka_talk::SecurityLevel::Local)
         ),
         ResourceOutcome::Value(String::new())
     );
     assert_eq!(
-        outcome_of("readmebutton.caption", ShioriOutcome::NoContent),
+        outcome_of(
+            &ResourceId::Fixed("readmebutton.caption"),
+            ShioriOutcome::NoContent
+        ),
         ResourceOutcome::NoContent
     );
     let failure = ShioriFailure::Timeout("1000ms".into());
     let reason = failure.to_string();
     assert_eq!(
-        outcome_of("readmebutton.caption", ShioriOutcome::Failed(failure)),
+        outcome_of(
+            &ResourceId::Fixed("readmebutton.caption"),
+            ShioriOutcome::Failed(failure)
+        ),
         ResourceOutcome::Failed(reason)
     );
     for unexpected in [ShioriOutcome::Notified, ShioriOutcome::Unloaded] {
         assert_eq!(
-            outcome_of("readmebutton.caption", unexpected),
+            outcome_of(&ResourceId::Fixed("readmebutton.caption"), unexpected),
             ResourceOutcome::Failed("unexpected".into())
         );
     }
@@ -140,14 +147,23 @@ fn non_queryable_phase_answers_no_content_without_touching_shiori() {
         answer(
             &state_in(phase),
             &shiori_tx,
-            vec!["readmebutton.caption", "sakura.popupmenu.visible"],
+            vec![
+                ResourceId::Fixed("readmebutton.caption"),
+                ResourceId::Fixed("sakura.popupmenu.visible"),
+            ],
             reply_tx,
         );
         assert_eq!(
             reply_rx.recv().expect("応答は必ず 1 回返る"),
             vec![
-                ("readmebutton.caption", ResourceOutcome::NoContent),
-                ("sakura.popupmenu.visible", ResourceOutcome::NoContent),
+                (
+                    ResourceId::Fixed("readmebutton.caption"),
+                    ResourceOutcome::NoContent
+                ),
+                (
+                    ResourceId::Fixed("sakura.popupmenu.visible"),
+                    ResourceOutcome::NoContent
+                ),
             ]
         );
         assert!(
@@ -182,7 +198,11 @@ fn steady_round_trips_each_id_and_rejects_only_the_disallowed_one() {
             talk: Some(active_talk()),
         }),
         &shiori_tx,
-        vec!["closebutton.caption", "notaresource", "username"],
+        vec![
+            ResourceId::Fixed("closebutton.caption"),
+            ResourceId::Fixed("notaresource"),
+            ResourceId::Fixed("username"),
+        ],
         reply_tx,
     );
     drop(shiori_tx);
@@ -191,11 +211,11 @@ fn steady_round_trips_each_id_and_rejects_only_the_disallowed_one() {
     assert_eq!(
         replied[0],
         (
-            "closebutton.caption",
+            ResourceId::Fixed("closebutton.caption"),
             ResourceOutcome::Value("<closebutton.caption>".into())
         )
     );
-    assert_eq!(replied[1].0, "notaresource");
+    assert_eq!(replied[1].0, ResourceId::Fixed("notaresource"));
     assert!(
         matches!(&replied[1].1, ResourceOutcome::Failed(why) if why.contains("notaresource")),
         "許可されない id はその id だけ失敗になる: {:?}",
@@ -203,7 +223,10 @@ fn steady_round_trips_each_id_and_rejects_only_the_disallowed_one() {
     );
     assert_eq!(
         replied[2],
-        ("username", ResourceOutcome::Value("<username>".into()))
+        (
+            ResourceId::Fixed("username"),
+            ResourceOutcome::Value("<username>".into())
+        )
     );
     // 許可されない id は SHIORI へ出ていない。Status は現在の状態（会話中）から導出される。
     assert_eq!(
@@ -240,14 +263,14 @@ fn reset_balloon_position_caption_is_looked_up_from_the_ghost() {
     answer(
         &state_in(Phase::Steady { talk: None }),
         &shiori_tx,
-        vec!["resetballoonpositionbutton.caption"],
+        vec![ResourceId::Fixed("resetballoonpositionbutton.caption")],
         reply_tx,
     );
     drop(shiori_tx);
     assert_eq!(
         reply_rx.recv().expect("応答は必ず 1 回返る"),
         vec![(
-            "resetballoonpositionbutton.caption",
+            ResourceId::Fixed("resetballoonpositionbutton.caption"),
             ResourceOutcome::Value("吹き出しを戻す".into())
         )]
     );
@@ -266,7 +289,7 @@ fn dropped_reply_receiver_does_not_panic() {
     answer(
         &state_in(Phase::Idle),
         &shiori_tx,
-        vec!["readmebutton.caption"],
+        vec![ResourceId::Fixed("readmebutton.caption")],
         reply_tx,
     );
 }
@@ -283,7 +306,7 @@ fn a_failed_round_trip_on_the_query_path_does_not_claim_termination() {
         answer(
             &state_in(Phase::Steady { talk: None }),
             &shiori_tx,
-            vec!["readmebutton.caption"],
+            vec![ResourceId::Fixed("readmebutton.caption")],
             reply_tx,
         );
     });
@@ -295,7 +318,7 @@ fn a_failed_round_trip_on_the_query_path_does_not_claim_termination() {
     );
     let replied = reply_rx.recv().expect("応答は必ず 1 回返る");
     assert_eq!(replied.len(), 1);
-    assert_eq!(replied[0].0, "readmebutton.caption");
+    assert_eq!(replied[0].0, ResourceId::Fixed("readmebutton.caption"));
     assert!(
         matches!(replied[0].1, ResourceOutcome::Failed(_)),
         "その id の失敗として返る: {:?}",
@@ -325,7 +348,7 @@ fn an_event_id_is_refused_as_a_resource_without_a_round_trip() {
         answer(
             &state_in(Phase::Steady { talk: None }),
             &shiori_tx,
-            vec!["OnBoot", "username"],
+            vec![ResourceId::Fixed("OnBoot"), ResourceId::Fixed("username")],
             reply_tx,
         );
     });
@@ -333,11 +356,14 @@ fn an_event_id_is_refused_as_a_resource_without_a_round_trip() {
     logged_once(&events, tracing::Level::ERROR, "resource_id_not_allowed");
     let replied = reply_rx.recv().expect("応答は必ず 1 回返る");
     assert!(
-        matches!(&replied[0], ("OnBoot", ResourceOutcome::Failed(why)) if why.contains("OnBoot")),
+        matches!(&replied[0], (ResourceId::Fixed("OnBoot"), ResourceOutcome::Failed(why)) if why.contains("OnBoot")),
         "リソースでない id はその id だけ失敗になる: {:?}",
         replied[0]
     );
-    assert_eq!(replied[1], ("username", ResourceOutcome::NoContent));
+    assert_eq!(
+        replied[1],
+        (ResourceId::Fixed("username"), ResourceOutcome::NoContent)
+    );
     assert_eq!(
         fake.join().expect("偽 SHIORI は panic しない"),
         vec!["username".to_string()],

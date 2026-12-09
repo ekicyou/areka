@@ -61,6 +61,7 @@ use areka_emo_compose::{
     is_always_interval,
 };
 
+pub use crate::pace::{FrameWait, LapLength};
 pub use crate::table_calls::FrameAct;
 
 /// 駆動トリガ（採録はこの 7 種のみ）。
@@ -81,8 +82,8 @@ pub enum LoopTrigger {
     },
     /// `interval,always`・動く絵の子: そのサーフェスである間ずっと繰り返す（抽選しない）。
     Always {
-        /// 1 周の長さ（0 より長い。手書きは待ち時間の合計・子はコマの待ち時間の合計）。
-        period: TimeSpan,
+        /// 1 周の長さ（固定は 0 より長い。手書きは待ち時間の合計・子はコマの待ち時間の合計）。
+        lap: LapLength,
         /// 合計の回数（`None` は終わりなし。手書きは常に `None`）。
         laps: Option<NonZeroU32>,
     },
@@ -116,7 +117,7 @@ pub struct LoopFrame {
     /// 描く面を持たない（`method` は記録なしの `Unknown`・`picture` は `None`）。
     pub act: FrameAct,
     /// 前コマからこのコマへの遅延。
-    pub wait: TimeSpan,
+    pub wait: FrameWait,
     /// コマの X オフセット。
     pub x: i64,
     /// コマの Y オフセット。
@@ -139,6 +140,26 @@ impl LoopAnimation {
     pub(crate) fn moves_by_itself(&self) -> bool {
         self.trigger != LoopTrigger::CallOnly
     }
+
+    /// コマの待ちのどれかが範囲を持つか。
+    pub fn has_range(&self) -> bool {
+        self.frames.iter().any(|f| !f.wait.is_fixed())
+    }
+
+    /// `always` の 1 周の長さ（範囲を持つ周は静止の選びで読む長さ＝待ちの最小の合計・それが 0 なら最大の
+    /// 合計＝0 にならない）。範囲を持つ周を再生の選びで数える所は [`crate::pace::Pace::lap_head`] を通る。
+    pub(crate) fn lap_period(&self, lap: LapLength) -> TimeSpan {
+        match lap {
+            LapLength::Fixed(period) => period,
+            LapLength::Paced => match total_wait(&self.frames) {
+                TimeSpan::ZERO => self
+                    .frames
+                    .iter()
+                    .fold(TimeSpan::ZERO, |sum, f| sum + f.wait.max()),
+                shortest => shortest,
+            },
+        }
+    }
 }
 
 /// 表示 surface id → 採録済みループアニメ列の boot 時不変表。
@@ -153,6 +174,8 @@ impl LoopAnimation {
 #[derive(Debug, Clone, Default)]
 pub struct AnimationTable {
     animations: BTreeMap<u32, Vec<LoopAnimation>>,
+    /// 表示 surface id → `animations` の位置を animation id の昇順に並べたもの（抽選の固定順）。
+    lottery: BTreeMap<u32, Vec<usize>>,
     /// 動く絵の子 → その `always` 1 本。
     films: BTreeMap<FilmId, LoopAnimation>,
     /// 着せ替えの中の取り込んだ絵の行の子 → その `always` 1 本。
@@ -167,20 +190,25 @@ pub struct AnimationTable {
     has_talk: bool,
 }
 
-/// コマの待ちの合計（`always` の 1 周）。
+/// コマの待ちの最小の合計（固定の列では `always` の 1 周）。
 pub(crate) fn total_wait(frames: &[LoopFrame]) -> TimeSpan {
-    frames.iter().fold(TimeSpan::ZERO, |sum, f| sum + f.wait)
+    frames
+        .iter()
+        .fold(TimeSpan::ZERO, |sum, f| sum + f.wait.min())
 }
 
-/// 手書きの `always` の引き金（周期はコマの待ちの合計）。合計 0 は止まらない繰り返しになるので採らず
-/// `warn!` を出す（絵は合成が経過 0 として描く）。
+/// 手書きの `always` の引き金（固定の列は周期がコマの待ちの合計・範囲を持つ列は周ごとに選ぶ）。
+/// 待ちの最大の合計が 0 なら止まらない繰り返しになるので採らず `warn!` を出す（絵は合成が経過 0 として描く）。
 pub(crate) fn always_trigger(
     surface_id: u32,
     animation_id: u32,
     frames: &[LoopFrame],
 ) -> Option<LoopTrigger> {
-    let period = total_wait(frames);
-    if period == TimeSpan::ZERO {
+    let ranged = frames.iter().any(|f| !f.wait.is_fixed());
+    let longest = frames
+        .iter()
+        .fold(TimeSpan::ZERO, |sum, f| sum + f.wait.max());
+    if longest == TimeSpan::ZERO {
         tracing::warn!(
             surface_id,
             animation_id,
@@ -188,7 +216,12 @@ pub(crate) fn always_trigger(
         );
         return None;
     }
-    Some(LoopTrigger::Always { period, laps: None })
+    let lap = if ranged {
+        LapLength::Paced
+    } else {
+        LapLength::Fixed(longest)
+    };
+    Some(LoopTrigger::Always { lap, laps: None })
 }
 
 /// `talk`／`periodic` の数値が正の整数として読めなかった animation を採らない記録（表を組むときに
@@ -364,7 +397,7 @@ impl AnimationTable {
                     Some(t) => t,
                     // 周期は `import` の行を広げた後に決める（`table_import::expand`）。
                     None if crate::table_import::has_import(anim) => LoopTrigger::Always {
-                        period: TimeSpan::ZERO,
+                        lap: LapLength::Fixed(TimeSpan::ZERO),
                         laps: None,
                     },
                     None => match always_trigger(surface_id, anim.id, &frames) {
@@ -414,7 +447,7 @@ impl AnimationTable {
         for sheet in sheets {
             let waits = std::iter::once(0)
                 .chain(sheet.delays_ms.iter().copied())
-                .map(TimeSpan::from_millis);
+                .map(FrameWait::fixed);
             let frames: Vec<LoopFrame> = sheet
                 .frames
                 .iter()
@@ -448,7 +481,7 @@ impl AnimationTable {
                 LoopAnimation {
                     id: 0,
                     trigger: LoopTrigger::Always {
-                        period,
+                        lap: LapLength::Fixed(period),
                         laps: sheet.laps,
                     },
                     frames,
@@ -506,8 +539,17 @@ impl AnimationTable {
             .any(|a| matches!(a.trigger, LoopTrigger::Talk { .. }));
         let has_triggers = table.values().flatten().any(|a| a.trigger.is_word());
 
+        let lottery = table
+            .iter()
+            .map(|(&sid, anims)| {
+                let mut order: Vec<usize> = (0..anims.len()).collect();
+                order.sort_by_key(|&i| anims[i].id);
+                (sid, order)
+            })
+            .collect();
         AnimationTable {
             animations: table,
+            lottery,
             films,
             imports,
             nest,
@@ -523,6 +565,13 @@ impl AnimationTable {
         self.animations
             .get(&surface_id)
             .map_or(&[][..], Vec::as_slice)
+    }
+
+    /// 指定 surface id のアニメを抽選の固定順（animation id の昇順）で引く。
+    pub(crate) fn lottery_order(&self, surface_id: u32) -> impl Iterator<Item = &LoopAnimation> {
+        let anims = self.animations(surface_id);
+        let order = self.lottery.get(&surface_id).map_or(&[][..], Vec::as_slice);
+        order.iter().map(move |&i| &anims[i])
     }
 
     /// 部品の animation の列（作者のサーフェスでも動く絵の子でも・不在は空スライス）。
@@ -591,3 +640,7 @@ mod trigger_tests;
 #[cfg(test)]
 #[path = "table_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "table_legacy_tests.rs"]
+mod legacy_tests;

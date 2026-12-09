@@ -44,7 +44,9 @@ fn run(ticks: &[i64]) -> Vec<DisplayCommand> {
         balloon_tables: BTreeMap::new(),
         rng: Box::new(|_| 0),
         pick_rng: areka_seriko::seeded_rng(0),
+        wait_rng: areka_seriko::seeded_rng(0),
         text_routing: areka_seriko::TextRouting::default(),
+        naming_defaults: Default::default(),
     };
     run_actor(
         SurfaceResolver::new(BTreeMap::new()),

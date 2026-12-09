@@ -70,9 +70,7 @@ fn f16_representative_values_decode() {
 
 #[test]
 fn intermediate_format_is_8bit_for_u8_and_f16_for_f16() {
-    use windows::Win32::Graphics::Dxgi::Common::{
-        DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT,
-    };
+    use crate::bindings::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT};
     assert_eq!(
         intermediate_format(ComposeMode::U8),
         DXGI_FORMAT_B8G8R8A8_UNORM
@@ -160,8 +158,8 @@ fn f16_rows_pack_to_width_times_four_and_skip_pitch_padding() {
 
 #[test]
 fn brush_color_is_as_is_for_u8_and_linear_rgb_for_f16() {
-    use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-    let srgb = D2D1_COLOR_F {
+    use crate::ecs::types::ColorF;
+    let srgb = ColorF {
         r: 0.5,
         g: 0.25,
         b: 1.0,
@@ -170,7 +168,7 @@ fn brush_color_is_as_is_for_u8_and_linear_rgb_for_f16() {
     assert_eq!(brush_color(srgb, ComposeMode::U8), srgb);
     assert_eq!(
         brush_color(srgb, ComposeMode::F16),
-        D2D1_COLOR_F {
+        ColorF {
             r: srgb_to_linear(0.5),
             g: srgb_to_linear(0.25),
             b: srgb_to_linear(1.0),
@@ -191,5 +189,5 @@ fn defaults_are_u8_at_white_one() {
     );
     assert_eq!(SCENE_WHITE_NITS, 80.0);
     assert_eq!(crate::ecs::ComposeMode::default(), ComposeMode::U8);
-    let _: fn(&_, ComposeMode) = crate::ecs::color::prepare_dc;
+    let _: fn(&crate::bindings::ID2D1DeviceContext, ComposeMode) = crate::ecs::color::prepare_dc;
 }

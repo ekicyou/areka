@@ -1,0 +1,126 @@
+--out crates/wintf/tests/support/bindings.rs
+--dead-code
+--filter
+  APTTYPE::{APTTYPE_MTA}
+  APTTYPEQUALIFIER::{APTTYPEQUALIFIER_IMPLICIT_MTA}
+  APTTYPEQUALIFIER_IMPLICIT_MTA
+  APTTYPE_MTA
+  AreDpiAwarenessContextsEqual
+  COINIT_MULTITHREADED
+  CS_HREDRAW
+  CS_VREDRAW
+  CW_USEDEFAULT
+  CoGetApartmentType
+  CoInitializeEx
+  CoUninitialize
+  CreateWindowExW
+  D2D1_ALPHA_MODE_PREMULTIPLIED
+  D2D1_BITMAP_OPTIONS::{D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET}
+  D2D1_BITMAP_OPTIONS_CANNOT_DRAW
+  D2D1_BITMAP_OPTIONS_CPU_READ
+  D2D1_BITMAP_OPTIONS_NONE
+  D2D1_BITMAP_OPTIONS_TARGET
+  D2D1_BITMAP_PROPERTIES1
+  D2D1_BLEND_MODE_MULTIPLY
+  D2D1_COMPOSITE_MODE::{D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_COMPOSITE_MODE_XOR}
+  D2D1_COMPOSITE_MODE_SOURCE_OVER
+  D2D1_COMPOSITE_MODE_XOR
+  D2D1_DEVICE_CONTEXT_OPTIONS_NONE
+  D2D1_DRAW_TEXT_OPTIONS_NONE
+  D2D1_INTERPOLATION_MODE_LINEAR
+  D2D1_MAPPED_RECT
+  D2D1_MAP_OPTIONS_READ
+  D2D1_PIXEL_FORMAT
+  D2D1_ROUNDED_RECT
+  D2D_RECT_F
+  D2D_SIZE_U
+  D3D11_CREATE_DEVICE_BGRA_SUPPORT
+  D3D11_SDK_VERSION
+  D3D_DRIVER_TYPE_HARDWARE
+  D3D_FEATURE_LEVEL::{D3D_FEATURE_LEVEL_9_1}
+  D3D_FEATURE_LEVEL_9_1
+  DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+  DQTAT_COM_NONE
+  DWRITE_FACTORY_TYPE_SHARED
+  DWRITE_FONT_STRETCH_NORMAL
+  DWRITE_FONT_STYLE_NORMAL
+  DWRITE_FONT_WEIGHT_NORMAL
+  DWRITE_MEASURING_MODE_NATURAL
+  DXGI_FORMAT_B8G8R8A8_UNORM
+  DefWindowProcW
+  DestroyWindow
+  EnumDisplayMonitors
+  GENERIC_READ
+  GUID_WICPixelFormat32bppPBGRA
+  GetAsyncKeyState
+  GetModuleHandleW
+  GetMonitorInfoW
+  GetThreadDpiAwarenessContext
+  HDC
+  HMODULE
+  HMONITOR
+  HWND
+  ICompositionDrawingSurfaceInterop2
+  ID2D1Bitmap1::{GetSurface, Map, Unmap}
+  ID2D1Bitmap::{CopyFromBitmap}
+  ID2D1CommandList::{}
+  ID2D1Device::{CreateDeviceContext}
+  ID2D1DeviceContext::{CreateBitmap, CreateBitmapFromWicBitmap, CreateCommandList, DrawImage, SetTarget}
+  ID2D1Factory::{CreateRectangleGeometry, CreateRoundedRectangleGeometry}
+  ID2D1Geometry::{}
+  ID2D1RenderTarget::{BeginDraw, DrawText, DrawTextLayout, EndDraw, FillGeometry}
+  ID2D1Resource
+  ID2D1SolidColorBrush::{}
+  IDWriteFactory2::{}
+  IDWriteFactory::{CreateTextFormat, CreateTextLayout}
+  IDWriteTextFormat::{}
+  IDWriteTextLayout::{GetMaxWidth}
+  IDXGISurface::{}
+  IWICBitmapDecoder::{GetFrame}
+  IWICBitmapFrameDecode::{}
+  IWICBitmapSource::{GetPixelFormat, GetSize}
+  IWICFormatConverter::{Initialize}
+  IWICImagingFactory2::{}
+  IWICImagingFactory::{CreateDecoderFromFilename, CreateFormatConverter}
+  IsWindowVisible
+  LPARAM
+  LRESULT
+  MONITORINFO
+  PostMessageW
+  RECT
+  RPC_E_CHANGED_MODE
+  RegisterClassExW
+  SW_HIDE
+  SW_SHOWNOACTIVATE
+  ShowWindow
+  VK_F10
+  VK_F6
+  VK_F7
+  VK_F8
+  VK_F9
+  WICBitmapDitherTypeNone
+  WICBitmapPaletteTypeCustom
+  WICDecodeMetadataCacheOnDemand
+  WM_LBUTTONDOWN
+  WM_LBUTTONUP
+  WNDCLASSEXW
+  WPARAM
+  WS_EX_LAYERED
+  WS_EX_TOOLWINDOW
+  WS_EX_TOPMOST
+  WS_OVERLAPPEDWINDOW
+  WS_POPUP
+  WS_VISIBLE
+  Windows.Foundation.Size
+  Windows.Graphics.DirectX.DirectXAlphaMode
+  Windows.Graphics.DirectX.DirectXPixelFormat
+  Windows.UI.Composition.CompositionDrawingSurface::{AlphaMode, PixelFormat}
+  Windows.UI.Composition.CompositionGeometricClip::{get_Geometry, get_TransformMatrix}
+  Windows.UI.Composition.CompositionGraphicsDevice::{CreateDrawingSurface}
+  Windows.UI.Composition.CompositionRoundedRectangleGeometry::{get_Offset, get_Size}
+  Windows.UI.Composition.CompositionSurfaceBrush::{}
+  Windows.UI.Composition.Compositor::{CreateInstance, CreateSpriteVisual, CreateSurfaceBrushWithSurface}
+  Windows.UI.Composition.ContainerVisual::{Children, Parent, get_Clip, get_Offset, get_Opacity, get_Size, get_TransformMatrix, put_Opacity}
+  Windows.UI.Composition.SpriteVisual::{Children, Parent, get_Brush, get_Clip, get_Offset, get_Opacity, get_Size, get_TransformMatrix, put_Opacity}
+  Windows.UI.Composition.Visual::{Parent, get_Clip, get_Offset, get_Opacity, get_Size, get_TransformMatrix, put_Opacity}
+  Windows.UI.Composition.VisualCollection::{Count, InsertAtBottom, InsertAtTop, Remove}

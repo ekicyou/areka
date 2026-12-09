@@ -13,14 +13,14 @@
 //! 窓の添字は `[b0, s0, b1, s1]`。期待する最終形は手前から `s0, b0, b1, s1`、所有の鎖は
 //! `s0 ← b0 ← b1 ← s1`（`b0` の組の結び目は外れ、`b1` の組の結び目が残る）。
 
+use crate::bindings::DestroyWindow;
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::DestroyWindow;
-use windows::core::w;
+use windows_core::w;
 use wintf::ecs::window::{PairReleased, apply_zorder_chain};
 use wintf::ecs::{
-    KeepDirectlyAbove, WindowHandle, apply_zorder_pair_maintenance, establish_owner_links,
+    KeepDirectlyAbove, apply_zorder_pair_maintenance, establish_owner_links,
     flush_window_pos_commands,
 };
 
@@ -28,7 +28,9 @@ use super::{compose_chain, publish_chain_plan};
 use crate::zorder_group_ledger::{
     GroupElement, GroupWindowKind, ZOrderGroupLedger, parse_zorder_tokens,
 };
-use crate::zorder_test_support::{create_window, is_window, owner_shape, teardown, z_shape};
+use crate::zorder_test_support::{
+    create_window, is_window, owner_shape, teardown, window_handle, z_shape,
+};
 
 const B0: usize = 0;
 const S0: usize = 1;
@@ -114,7 +116,7 @@ impl Rig {
         self.made.push(hwnd);
         self.hwnds[index] = Some(hwnd);
         let entity = self.entities[index].expect("実体が在る");
-        self.world.entity_mut(entity).insert(WindowHandle { hwnd });
+        self.world.entity_mut(entity).insert(window_handle(hwnd));
     }
 
     /// 実体を落とす（窓はまだ壊さない——去る窓の切離しの巡を挟んでから壊す）。
@@ -142,7 +144,7 @@ impl Rig {
             let index = (0..4).find(|i| element_at(*i) == *element)?;
             entities[index].filter(|e| world.get_entity(*e).is_ok())
         });
-        publish_chain_plan(&mut self.world, plan);
+        publish_chain_plan(&mut self.world, crate::seat::GhostSeatId::FIRST, plan);
     }
 
     /// 確定段の 1 巡と、そのあとの窓の指令の書き出し（本番は tick の後に流す）。
@@ -271,7 +273,7 @@ fn a_balloon_destroyed_and_recreated_returns_to_its_written_place() {
     rig.publish();
     rig.run();
     // SAFETY: Win32 境界。このテストが作った窓を壊す。
-    let destroyed = unsafe { DestroyWindow(gone) }.is_ok();
+    let destroyed = unsafe { DestroyWindow(gone) }.as_bool();
     assert!(
         destroyed && !is_window(gone),
         "b0 の窓が壊れていない（刺激が届いていない）"
@@ -305,7 +307,7 @@ fn a_destroyed_character_leaves_the_rest_in_written_order() {
     rig.publish();
     rig.run();
     // SAFETY: Win32 境界。このテストが作った窓を壊す。
-    let destroyed = unsafe { DestroyWindow(gone) }.is_ok();
+    let destroyed = unsafe { DestroyWindow(gone) }.as_bool();
     assert!(
         destroyed && !is_window(gone),
         "s0 の窓が壊れていない（刺激が届いていない）"

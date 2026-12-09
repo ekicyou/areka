@@ -1,6 +1,6 @@
 [goal]
 name = "selftest-iteration-build-not-string"
-judge_version = "0.5.0"
+judge_version = "0.6.0"
 
 [levels]
 iteration_build = ["リリース"]

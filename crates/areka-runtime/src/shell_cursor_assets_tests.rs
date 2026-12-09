@@ -16,7 +16,10 @@ use wintf::ecs::cursor::{CursorAsk, CursorQuery, CursorReply, cursor_size_for_dp
 use super::{CursorFile, ShellCursorAssets, build_shell_cursors};
 use crate::shell_cursor_table::tests::{key, kv};
 use crate::shell_cursor_table::{CursorScene, Shape, SystemCursor};
-use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker};
+use areka_placement::seat::{
+    GhostSeatId, GhostSeatIndex, GhostSeatMap, GhostSeatNames, in_seat_map,
+};
+use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 
 const TARGET: &str = "areka_runtime::shell_cursor_assets";
 
@@ -313,28 +316,84 @@ fn no_answer(_: &World, _: Entity, _: &CursorAsk) -> Option<CursorReply> {
     None
 }
 
+fn seat(world: &mut World, name: &str) -> GhostSeatId {
+    GhostSeatIndex::allocate(
+        world,
+        GhostSeatNames {
+            name: name.to_owned(),
+            sakura_name: String::new(),
+        },
+    )
+    .0
+}
+
+fn assets_of(world: &World, seat: GhostSeatId) -> Option<&ShellCursorAssets> {
+    in_seat_map::<ShellCursorAssets>(world, seat)
+}
+
 #[test]
-fn hand_to_refreshes_char_windows_then_drops_the_old_assets() {
+fn hand_to_refreshes_the_seat_char_windows_then_drops_the_old_assets() {
     let fx = fixture("cursor-assets-swap");
     put(&fx.shell, "a.cur", &two_size_cur());
     let mut world = World::new();
     world.insert_resource(CursorQuery(no_answer));
+    let (a, b) = (seat(&mut world, "A"), seat(&mut world, "B"));
     let chars = [
-        world.spawn(CharWindowMarker { scope: 0 }).id(),
-        world.spawn(CharWindowMarker { scope: 1 }).id(),
+        world
+            .spawn((CharWindowMarker { scope: 0 }, GhostWindowMarker { seat: a }))
+            .id(),
+        world
+            .spawn((CharWindowMarker { scope: 1 }, GhostWindowMarker { seat: a }))
+            .id(),
     ];
-    world.spawn(BalloonWindowMarker { scope: 0 });
+    world.spawn((
+        BalloonWindowMarker { scope: 0 },
+        GhostWindowMarker { seat: a },
+    ));
+    world.spawn((CharWindowMarker { scope: 0 }, GhostWindowMarker { seat: b }));
+    build(
+        &fx,
+        "sakura.cursor
+{
+mouseup0,B,system:help
+}
+",
+        &[],
+    )
+    .hand_to(&mut world, Some(b));
 
-    build(&fx, "sakura.cursor\n{\nmouseup0,Old,a.cur\n}\n", &[]).hand_to(&mut world);
-    let new = build(&fx, "sakura.cursor\n{\nmouseup0,New,system:hand\n}\n", &[]);
-    let ((), events) = capture(|| new.hand_to(&mut world));
+    build(
+        &fx,
+        "sakura.cursor
+{
+mouseup0,Old,a.cur
+}
+",
+        &[],
+    )
+    .hand_to(&mut world, Some(a));
+    let new = build(
+        &fx,
+        "sakura.cursor
+{
+mouseup0,New,system:hand
+}
+",
+        &[],
+    );
+    let ((), events) = capture(|| new.hand_to(&mut world, Some(a)));
 
-    let rows = &world.non_send::<ShellCursorAssets>().rows.rows;
+    let rows = &assets_of(&world, a).expect("席 A の資源").rows.rows;
     assert!(rows.contains_key(&key(0, "New", CursorScene::Up)));
     assert!(!rows.contains_key(&key(0, "Old", CursorScene::Up)));
+    let other = &assets_of(&world, b).expect("席 B の資源").rows.rows;
+    assert!(
+        other.contains_key(&key(0, "B", CursorScene::Up)),
+        "席 A の入れ替えが席 B の資源を変えた"
+    );
 
-    // キャラクターの窓ごとに出し直し（WindowHandle の無い窓は wintf が trace を残して止まる）が先、
-    // 前の資源を捨てるのが後。
+    // 席 A のキャラクターの窓ごとに出し直し（WindowHandle の無い窓は wintf が trace を残して止まる）が先、
+    // 前の資源を捨てるのが後。席 B の窓は出し直さない。
     let refreshed: Vec<usize> = events
         .iter()
         .enumerate()
@@ -351,11 +410,24 @@ fn hand_to_refreshes_char_windows_then_drops_the_old_assets() {
 }
 
 #[test]
+fn hand_to_without_a_seat_warns_and_keeps_nothing() {
+    let fx = fixture("cursor-assets-no-seat");
+    let mut world = World::new();
+    let ((), events) = capture(|| build(&fx, "", &[]).hand_to(&mut world, None));
+    assert!(!world.contains_non_send::<GhostSeatMap<ShellCursorAssets>>());
+    assert!(
+        events.iter().any(|e| e.level == Level::WARN
+            && e.field_str("event") == Some("shell_cursors_without_seat"))
+    );
+}
+
+#[test]
 fn hand_to_into_an_empty_world_has_nothing_to_drop() {
     let fx = fixture("cursor-assets-first");
     let mut world = World::new();
     let assets = build(&fx, "", &[]);
-    let ((), events) = capture(|| assets.hand_to(&mut world));
-    assert!(world.get_non_send::<ShellCursorAssets>().is_some());
+    let a = seat(&mut world, "A");
+    let ((), events) = capture(|| assets.hand_to(&mut world, Some(a)));
+    assert!(assets_of(&world, a).is_some());
     assert!(mine(&events).is_empty());
 }

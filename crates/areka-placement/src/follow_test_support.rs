@@ -1,7 +1,6 @@
 use std::time::Instant;
 
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
 use wintf::ecs::SizeI;
 use wintf::ecs::drag::{DragEndEvent, DragEvent, DraggingState};
 use wintf::ecs::layout::{Arrangement, Offset};
@@ -23,9 +22,7 @@ use log_capture_kit::CapturedEvent;
 
 /// 偽 HWND の WindowHandle（実窓なし・headless 決定論シーム）。
 pub(super) fn fake_handle(raw: usize) -> WindowHandle {
-    WindowHandle {
-        hwnd: HWND(raw as *mut _),
-    }
+    WindowHandle::from_raw(raw as *mut _)
 }
 
 /// position 初期値付きの WindowPos（寸は `WindowPos::default` の `CW_USEDEFAULT` の印のまま）。
@@ -337,15 +334,14 @@ use areka_sylphya::{
     PersistKey, PersistScope, ScopeRoots, SylphyaInit, SylphyaParts, load_scope, spawn_sylphya,
 };
 use temp_path_kit::TempPath;
-use windows::Win32::Foundation::RECT;
 use wintf::ecs::DPI;
+use wintf::ecs::RectI;
 use wintf::ecs::window::monitor::Monitor;
 
 use super::super::persist::PersistWiring;
 use super::{Anchored, OffsetBase};
 use crate::resolver::ScopePlacement;
 use crate::source::GhostTitles;
-use crate::spawn::spawn_ghost_windows;
 
 /// 補正ログの判定語（本体定数とは独立に檻側へ literal で置く）。
 pub(super) const LIMIT_CLAMP_TAG: &str = "[balloon-limit] Clamp";
@@ -402,7 +398,8 @@ pub(super) fn world_with(
     let mut world = World::new();
     world.insert_resource(snapshot);
     let titles = GhostTitles::from_scope_titles([(0, "むらさき".to_string())]);
-    let ghost_windows = spawn_ghost_windows(&mut world, &[placement], &titles);
+    let ghost_windows =
+        crate::test_support::spawn_first_seat_windows(&mut world, &[placement], &titles);
     let char_window = ghost_windows
         .char_window(0)
         .expect("キャラ窓が spawn される");
@@ -457,13 +454,13 @@ pub(super) fn gap_bound_char_world(dpi: i32) -> (World, Entity, PointPx) {
 pub(crate) fn monitor_with_work_area_bottom(bottom: i32) -> Monitor {
     Monitor {
         handle: 1,
-        bounds: RECT {
+        bounds: RectI {
             left: 0,
             top: 0,
             right: 3200,
             bottom: 1800,
         },
-        work_area: RECT {
+        work_area: RectI {
             left: 0,
             top: 0,
             right: 3200,
@@ -519,9 +516,13 @@ impl SylphyaRig {
 
     /// UI スレッド常駐の保存投函口を World へ挿す（persist_entries が引く NonSend リソース）。
     pub(super) fn wire(&self, world: &mut World) {
-        world.insert_non_send(PersistWiring {
-            publisher: self.parts.publisher.clone(),
-        });
+        crate::seat::put_in_seat_map(
+            world,
+            crate::seat::GhostSeatId::FIRST,
+            PersistWiring {
+                publisher: self.parts.publisher.clone(),
+            },
+        );
     }
 
     /// 投函済みの保存がすべて書き終わってから Ghost スコープを読む（同一送信端 FIFO）。

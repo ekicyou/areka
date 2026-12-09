@@ -1,0 +1,18 @@
+--out crates/areka-shiori-testdll/src/bindings.rs
+--dead-code
+--filter
+  COPYDATASTRUCT
+  GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+  GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT
+  GetModuleFileNameW
+  GetModuleHandleExW
+  GlobalAlloc
+  GlobalFree
+  GlobalSize
+  HGLOBAL
+  HMODULE
+  HWND
+  LPARAM
+  SendMessageW
+  WM_COPYDATA
+  WPARAM

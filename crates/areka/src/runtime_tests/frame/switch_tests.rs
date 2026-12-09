@@ -6,6 +6,9 @@
 //! 差し替えの依頼の数は、アクターを閉じて join した後に器へ並んだ合図 `Rebased` の数で数える。
 //! 判定は集めてから 1 回。
 
+use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_seats_test_support::seat_for_test;
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -34,7 +37,7 @@ use areka_runtime::shell_balloon_resolve::SkinCandidate;
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::spine::Progress;
 use areka_runtime::switch_assets::{SwapBuilt, SwapSlot, SwitchBuildError};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch::SwitchStage;
 use areka_session::shell_balloon_switch::SkinKind;
 
@@ -75,12 +78,13 @@ fn rig(kind: SkinKind) -> Rig {
     let mut world = World::new();
     world.insert_resource(wintf::ecs::FrameTime(FRAME_AT));
     areka_session::hooks::install(&mut world);
-    world.insert_non_send(GhostSlot(Some(
+    seat_for_test(
+        &mut world,
         GhostSession::for_test(Some(kanade_tx), PathBuf::from("ghost/A")).with_seriko_sink(sink),
-    )));
+    );
     let (gap_tx, gap_rx) = reply_channel();
     let (build_tx, build_rx) = mpsc::channel();
-    world.insert_non_send(SkinSwitchInFlight {
+    world.put_first_seat_map(SkinSwitchInFlight {
         kind,
         target: SkinCandidate {
             dir: PathBuf::from("target/B"),
@@ -96,7 +100,7 @@ fn rig(kind: SkinKind) -> Rig {
         },
     });
     let swap_slot = SwapSlot::default();
-    let mut wiring = headless_wiring_with(mpsc::channel().1, zero_clock());
+    let mut wiring = headless_wiring_with(areka_actor::retained_channel().1, zero_clock());
     wiring.swap_slot = Arc::downgrade(&swap_slot);
     Rig {
         world,
@@ -112,7 +116,14 @@ fn rig(kind: SkinKind) -> Rig {
 
 /// 1 フレームぶん差し替えの相を回し、出た記録を返す。
 fn frame(rig: &mut Rig) -> Vec<CapturedEvent> {
-    capture(|| run_switch_phase(&mut rig.wiring, &mut rig.world)).1
+    capture(|| {
+        run_switch_phase(
+            &mut rig.wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut rig.world,
+        )
+    })
+    .1
 }
 
 fn reply(rig: &mut Rig, gap: TalkGap) {
@@ -153,6 +164,7 @@ fn shell_built() -> SwapBuilt {
             bake_failures: Vec::new(),
             boxes: areka_runtime::shell_box_assets::ShellBoxAssets::default(),
             cursors: areka_runtime::shell_cursor_assets::ShellCursorAssets::default(),
+            shell_source: None,
         },
         source: DescriptSource {
             ghost_kv: BTreeMap::new(),
@@ -165,11 +177,12 @@ fn shell_built() -> SwapBuilt {
             windowpositions: BTreeMap::new(),
         },
         restored: Vec::new(),
+        declared: [0, 1].into(),
     }
 }
 
 /// scope 0・1 の新しいバルーンの資産（作者の DPI は 144）。
-fn balloon_built() -> SwapBuilt {
+pub(super) fn balloon_built() -> SwapBuilt {
     SwapBuilt::Balloon {
         assets: BalloonAssets {
             balloons: [0, 1]
@@ -198,7 +211,7 @@ fn build_failure() -> BuildResult {
 /// 進行中の印の段（`None`＝印が無い）。
 fn stage(world: &World) -> Option<&'static str> {
     world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .map(|m| match m.stage {
             SkinSwitchStage::Waiting { .. } => "waiting",
             SkinSwitchStage::Committed { .. } => "committed",
@@ -236,7 +249,7 @@ fn slot(rig: &Rig) -> Option<(u64, Vec<(u32, u16)>, Vec<u32>)> {
 /// 頼んだ段の世代と返信の受け手の scope（頼んだ段でなければ `None`）。
 fn committed(world: &World) -> Option<(u64, Vec<u32>, Option<MarkedEnd>)> {
     world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .and_then(|m| match &m.stage {
             SkinSwitchStage::Committed {
                 epoch,
@@ -484,6 +497,7 @@ fn reached_after_assets_requests_one_replace_per_kind() {
             &mut rig,
             TalkGap::Reached {
                 marked: Some(MarkedEnd::Completed),
+                script: None,
             },
         );
         let second = frame(&mut rig);
@@ -535,7 +549,13 @@ fn reached_after_assets_requests_one_replace_per_kind() {
 fn assets_and_reached_in_one_frame_commit_without_recheck() {
     let mut rig = rig(SkinKind::Balloon);
     deliver(&mut rig, Ok(balloon_built()));
-    reply(&mut rig, TalkGap::Reached { marked: None });
+    reply(
+        &mut rig,
+        TalkGap::Reached {
+            marked: None,
+            script: None,
+        },
+    );
     let events = frame(&mut rig);
     let (kanade, _) = kanade_msgs(&rig);
     let got = (
@@ -559,8 +579,14 @@ fn ghost_switch_in_flight_wins_before_the_replace() {
     deliver(&mut rig, Ok(shell_built()));
     frame(&mut rig);
     rig.world
-        .insert_non_send(crate::session_tests::reservation(SwitchStage::SendOff));
-    reply(&mut rig, TalkGap::Reached { marked: None });
+        .put_first_seat_map(crate::session_tests::reservation(SwitchStage::SendOff));
+    reply(
+        &mut rig,
+        TalkGap::Reached {
+            marked: None,
+            script: None,
+        },
+    );
     let events = frame(&mut rig);
     let (kanade, _) = kanade_msgs(&rig);
     let got = (records(&events), stage(&rig.world), kanade, slot(&rig));
@@ -591,7 +617,13 @@ fn bridge_gone_at_commit_drops_with_one_error() {
     let mut rig = rig(SkinKind::Shell);
     rig.wiring.swap_slot = Weak::new();
     deliver(&mut rig, Ok(shell_built()));
-    reply(&mut rig, TalkGap::Reached { marked: None });
+    reply(
+        &mut rig,
+        TalkGap::Reached {
+            marked: None,
+            script: None,
+        },
+    );
     let events = frame(&mut rig);
     let got = (records(&events), stage(&rig.world), slot(&rig));
     assert_eq!(
@@ -626,7 +658,13 @@ fn no_frame_time_at_commit_drops_with_one_error() {
         let mut rig = rig(kind);
         rig.world.remove_resource::<wintf::ecs::FrameTime>();
         deliver(&mut rig, Ok(built));
-        reply(&mut rig, TalkGap::Reached { marked: None });
+        reply(
+            &mut rig,
+            TalkGap::Reached {
+                marked: None,
+                script: None,
+            },
+        );
         let events = frame(&mut rig);
         let seen = (records(&events), stage(&rig.world), slot(&rig));
         got.push((kind, seen, replaces(rig)));
@@ -653,9 +691,7 @@ fn no_frame_time_at_commit_drops_with_one_error() {
 fn seriko_send_failure_empties_the_slot() {
     let mut rig = rig(SkinKind::Balloon);
     // 置き場のゴーストの seriko を先に止める（送り手は残るが受信端が消える）。
-    rig.world
-        .get_non_send::<GhostSlot>()
-        .and_then(|s| s.0.as_ref())
+    session_for_test(&rig.world)
         .and_then(GhostSession::seriko_sink)
         .unwrap()
         .close()
@@ -667,7 +703,13 @@ fn seriko_send_failure_empties_the_slot() {
         rig.seriko.is_finished()
     })
     .expect("seriko が閉鎖の便りを処理して終わる");
-    reply(&mut rig, TalkGap::Reached { marked: None });
+    reply(
+        &mut rig,
+        TalkGap::Reached {
+            marked: None,
+            script: None,
+        },
+    );
     let events = frame(&mut rig);
     let got = (records(&events), stage(&rig.world), slot(&rig));
     assert_eq!(
@@ -702,7 +744,10 @@ fn reached_before_assets_rechecks_once_and_follows_the_second_reply() {
             None,
         ),
         (
-            TalkGap::Reached { marked: None },
+            TalkGap::Reached {
+                marked: None,
+                script: None,
+            },
             rec("skin_switch_replace_sent", Level::DEBUG, None, None),
             Some("committed"),
         ),
@@ -712,6 +757,7 @@ fn reached_before_assets_rechecks_once_and_follows_the_second_reply() {
             &mut rig,
             TalkGap::Reached {
                 marked: Some(MarkedEnd::Replaced),
+                script: None,
             },
         );
         let early = frame(&mut rig);
@@ -752,7 +798,13 @@ fn reached_before_assets_rechecks_once_and_follows_the_second_reply() {
 #[test]
 fn recheck_send_failure_drops_with_one_error() {
     let mut rig = rig(SkinKind::Balloon);
-    reply(&mut rig, TalkGap::Reached { marked: None });
+    reply(
+        &mut rig,
+        TalkGap::Reached {
+            marked: None,
+            script: None,
+        },
+    );
     frame(&mut rig);
     let (_, dead) = mpsc::channel();
     drop(std::mem::replace(&mut rig.kanade, dead));
@@ -794,6 +846,7 @@ fn a_shell_replace_moves_the_wiring_static_binds_but_a_balloon_replace_does_not(
                 source,
                 balloon,
                 restored,
+                declared,
             } => {
                 assets.static_binds = areka_seriko::DefaultBinds::uniform(BindSet::from_ids([100]));
                 SwapBuilt::Shell {
@@ -801,6 +854,7 @@ fn a_shell_replace_moves_the_wiring_static_binds_but_a_balloon_replace_does_not(
                     source,
                     balloon,
                     restored,
+                    declared,
                 }
             }
             other => other,
@@ -811,6 +865,7 @@ fn a_shell_replace_moves_the_wiring_static_binds_but_a_balloon_replace_does_not(
             &mut rig,
             TalkGap::Reached {
                 marked: Some(MarkedEnd::Completed),
+                script: None,
             },
         );
         frame(&mut rig);
@@ -839,6 +894,7 @@ fn shell_split_builds_the_seriko_fallback_from_the_same_values_as_the_box_bundle
         source,
         balloon,
         restored,
+        declared,
     } = shell_built()
     else {
         unreachable!("shell_built はシェルの資産")
@@ -853,6 +909,7 @@ fn shell_split_builds_the_seriko_fallback_from_the_same_values_as_the_box_bundle
         source,
         balloon,
         restored,
+        declared,
     };
     let (_, replace, finish) = super::split(built, 1, FRAME_AT);
     let areka_seriko::SerikoReplace::Shell { fallback, .. } = replace else {

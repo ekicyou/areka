@@ -1,5 +1,6 @@
 //! 台本のバルーン位置のテストが共に使う headless の World の組み立て。
 
+use crate::seat_windows::SeatStateForTest as _;
 use std::path::PathBuf;
 
 use bevy_ecs::prelude::*;
@@ -85,7 +86,7 @@ pub(super) fn script_world(extra: &[(&str, &str)]) -> ScriptWorld {
     });
     let mut shell_kv = kv(&[("seriko.alignmenttodesktop", "bottom")]);
     shell_kv.extend(kv(extra));
-    world.insert_resource(DefaultPlacementBasis {
+    world.put_first_seat_state(DefaultPlacementBasis {
         source: DescriptSource {
             ghost_kv: kv(&[("kero.name", "k")]),
             shell_kv,
@@ -107,7 +108,7 @@ fn standard_resolve_runs_in_the_two_monitor_world() {
 
     let basis = w
         .world
-        .get_resource::<DefaultPlacementBasis>()
+        .first_seat_state::<DefaultPlacementBasis>()
         .expect("既定の配置の材料が World に居る");
 
     let solved = resolve_standard_scopes(&w.world, &w.windows, &basis.source, &basis.balloon);

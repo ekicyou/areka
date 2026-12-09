@@ -26,6 +26,8 @@ pub(crate) struct StartupOptions {
     pub readonly: bool,
     /// `--install` の値と語。
     pub install: InstallArgs,
+    /// `--test-extra-ghost` の値（書いた順・空の値は入らない）。1 体目の後に 2 体目以降として起こす。
+    pub extra_ghosts: Vec<PathBuf>,
 }
 
 /// 起動の引数で入れる書庫と語（読むのは `install::startup`）。

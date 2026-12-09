@@ -13,6 +13,8 @@ use bevy_ecs::prelude::*;
 use windows_numerics::Matrix3x2;
 use wintf::ecs::{Visual, render_tree_offscreen, warp_d2d_device};
 
+use crate::bindings::ID2D1Device;
+
 use crate::compose_mode::root_compose_mode;
 use crate::draw_nodes::{DrawNodes, place};
 use crate::gpu_atlas::{GpuAtlas, LeafTone};
@@ -84,8 +86,14 @@ fn draw_with(
         )
         .expect("節へ写す");
     let size = ((w as f32 * s).ceil() as u32, (h as f32 * s).ceil() as u32);
-    let image = render_tree_offscreen(gpu.device(), &mut world, root, size, Matrix3x2::scale(s, s))
-        .expect("画面の外へ描く");
+    let image = render_tree_offscreen(
+        gpu.device().as_interface::<ID2D1Device>(),
+        &mut world,
+        root,
+        size,
+        Matrix3x2::scale(s, s),
+    )
+    .expect("画面の外へ描く");
     assert_eq!(image.bytes.len(), (image.width * image.height * 4) as usize);
     Drawn {
         w: image.width,
@@ -336,6 +344,7 @@ element0,overlay,anim.png,5,5,--clipping,10,10,30,30
 ",
     );
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces: &shell.surfaces,
         base_dir: base,
         alpha_params: AlphaParams {

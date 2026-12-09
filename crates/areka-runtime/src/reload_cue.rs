@@ -16,9 +16,11 @@
 
 use std::sync::mpsc::{Receiver, SendError, Sender, TryIter};
 
+use areka_placement::seat::{GhostSeatId, put_in_seat_map};
 use bevy_ecs::world::World;
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, warn};
+use wintf::ecs::world::TickWaker;
 
 use super::reload_args::{ScriptReload, parse_script};
 
@@ -79,11 +81,13 @@ impl dola::cue::CueSink for ReloadCueSink {
                 target = ?reload.target,
                 "[ReloadCueSink] 読み直しの要求を送り出せなかった（受信端が閉じている）"
             );
+        } else {
+            TickWaker::new().wake();
         }
     }
 }
 
-/// 台本からの読み直しの要求の受信端（World の NonSend・ゴーストごとに新品）。
+/// 台本からの読み直しの要求の受信端（席の表に席ごと・ゴーストごとに新品）。
 pub struct ReloadRx(Receiver<ScriptReload>);
 
 impl ReloadRx {
@@ -93,11 +97,11 @@ impl ReloadRx {
     }
 }
 
-/// 受信端を World へ据える（ゴーストごと・系は登録しない）。
+/// 受信端を席の表へ据える（ゴーストごと・系は登録しない）。
 ///
-/// 前のゴーストの受信端は置き換わって落ちる。
-pub fn wire_reload_rx(world: &mut World, rx: Receiver<ScriptReload>) {
-    world.insert_non_send(ReloadRx(rx));
+/// 席の前のゴーストの受信端は置き換わって落ちる。
+pub fn wire_reload_rx(world: &mut World, seat: GhostSeatId, rx: Receiver<ScriptReload>) {
+    put_in_seat_map(world, seat, ReloadRx(rx));
 }
 
 #[cfg(test)]

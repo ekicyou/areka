@@ -1,16 +1,18 @@
+use std::rc::Rc;
+
+use crate::bindings::{IDWriteFactory2, IDWriteTextFormat};
+use crate::draw::test_support::shared_factory;
 use areka_parsers::balloon::{Font, FontColor};
 use areka_sakura::cluster::{cluster_count, clusters};
-use windows::Win32::Graphics::DirectWrite::{DWRITE_FACTORY_TYPE_SHARED, IDWriteFactory2};
-use wintf::com::dwrite::DWriteTextLayoutExt;
-use wintf::com::dwrite::dwrite_create_factory;
 
 use super::test_support::{default_metrics, model_with_font};
 use super::{
-    DEFAULT_FONT_HEIGHT, DWriteMetrics, FontCatalog, LineLayoutStore, ResolvedFont,
-    create_text_format,
+    DEFAULT_FONT_HEIGHT, DWriteMetrics, FontCatalog, LineLayoutStore, ProbeCache, ResolvedFont,
+    cluster_metrics, create_text_format,
 };
 use crate::layout::test_support::model_full;
 use crate::layout::{GlyphMetrics, LayoutEngine, WrapPlan};
+use crate::look::TextLook;
 use crate::region::TextRegion;
 use crate::state::{TextItem, TextLayerConfig};
 use crate::viewbox_draw::test_support::glyph_items;
@@ -21,7 +23,7 @@ use crate::writing::WritingMode;
 /// 折返し決定より前＝鶏卵にならない順序で機能する単体確認。
 #[test]
 fn layout_engine_wraps_using_measured_advances() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     let metrics = default_metrics(&factory, WritingMode::HorizontalTb);
     let full = metrics.advance("あ", DEFAULT_FONT_HEIGHT);
     // 折返し閾値＝実測全角 1.5 個分: 2 文字目で「行内位置＋次グリフ幅 > 閾値」が成立。
@@ -132,10 +134,15 @@ impl DrawnLines {
         self.store.clear();
         let layout = self
             .store
-            .line_layout(0, text, &format, font.height, mode)
+            .line_layout(
+                0,
+                text,
+                format.as_interface::<IDWriteTextFormat>(),
+                font.height,
+                mode,
+            )
             .expect("line_layout 失敗");
-        layout
-            .get_cluster_metrics()
+        cluster_metrics(&layout)
             .expect("GetClusterMetrics(描画行) 失敗")
             .iter()
             .map(|c| (c.length, c.width))
@@ -178,7 +185,7 @@ fn widths_per_cluster<'a>(text: &'a str, drawn: &[(u16, f32)]) -> Vec<(&'a str, 
 /// （クリップでは隠れない metrics 述語）。
 #[test]
 fn probe_advances_match_drawn_line_advances_per_cluster() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     let mut drawn_lines = DrawnLines::new(&factory);
     for (name, text) in INVARIANT_CASES.into_iter().chain([CLUSTER_CASE]) {
         let font = invariant_font(name);
@@ -223,7 +230,7 @@ fn probe_advances_match_drawn_line_advances_per_cluster() {
 /// metrics 述語）。
 #[test]
 fn advance_divergence_would_surface_as_wrap_position_drift() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     let mut drawn_lines = DrawnLines::new(&factory);
     for (name, text) in INVARIANT_CASES {
         let font = invariant_font(name);
@@ -298,4 +305,75 @@ fn advance_divergence_would_surface_as_wrap_position_drift() {
             }
         }
     }
+}
+
+/// 大きさ `height`・方向 `mode` の計測器と既定の見た目。`cache` が None なら自前の控えを持つ。
+fn measurer(
+    factory: &IDWriteFactory2,
+    cache: Option<&Rc<ProbeCache>>,
+    height: u32,
+    mode: WritingMode,
+) -> (DWriteMetrics, TextLook) {
+    let font = Font::new(None, Some(height), FontColor::new(None, None, None));
+    let resolved = ResolvedFont::resolve(&model_with_font(font));
+    let config = TextLayerConfig::default();
+    let metrics = match cache {
+        Some(cache) => {
+            let fonts = Rc::new(FontCatalog::new(factory).expect("FontCatalog::new"));
+            DWriteMetrics::new_shared(factory, &resolved, mode, &config, fonts, cache.clone())
+        }
+        None => DWriteMetrics::new(factory, &resolved, mode, &config),
+    };
+    (metrics.expect("計測器の生成"), resolved.looks.default)
+}
+
+/// 送り幅とインクの 4 値（ビット比較用）。
+fn bits(m: &DWriteMetrics, look: &TextLook, text: &str) -> [u32; 4] {
+    let ink = m.horizontal_ink_styled(text, look);
+    [
+        m.advance_styled(text, look),
+        ink.baseline,
+        ink.ink_top,
+        ink.ink_bottom,
+    ]
+    .map(f32::to_bits)
+}
+
+/// 大きさ 12・24 × 横・縦の 4 つの計測器が 1 つの控えを共有して同じ字を交互に測っても、
+/// 値は自前の控えを持つ同じ見た目・方向の計測器とビットで同じ。
+#[test]
+fn measurers_of_different_size_and_direction_sharing_a_cache_agree_with_own_cache_ones() {
+    let factory = shared_factory().expect("factory");
+    let cache = Rc::new(ProbeCache::new());
+    let places = [
+        (12, WritingMode::HorizontalTb),
+        (24, WritingMode::HorizontalTb),
+        (12, WritingMode::VerticalRl),
+        (24, WritingMode::VerticalRl),
+    ];
+    let shared = places.map(|(h, mode)| measurer(&factory, Some(&cache), h, mode));
+    let own = places.map(|(h, mode)| measurer(&factory, None, h, mode));
+    for _ in 0..2 {
+        for text in ["あ", "i", "W", "。", "漢", "か\u{309A}"] {
+            for ((s, look), (o, own_look)) in shared.iter().zip(&own) {
+                assert_eq!(bits(s, look, text), bits(o, own_look, text), "{text:?}");
+            }
+        }
+    }
+}
+
+/// 同じフォントの 2 つ目の計測器は、1 つ目が測った字を測らずに引き、値は自前の控えの計測器と
+/// ビットで同じ。
+#[test]
+fn a_second_measurer_of_the_same_font_reads_the_first_ones_glyph_without_probing() {
+    let factory = shared_factory().expect("factory");
+    let cache = Rc::new(ProbeCache::new());
+    let (first, look) = measurer(&factory, Some(&cache), 12, WritingMode::HorizontalTb);
+    let measured = bits(&first, &look, "あ");
+    let probes = cache.probes();
+    let (second, look) = measurer(&factory, Some(&cache), 12, WritingMode::HorizontalTb);
+    assert_eq!(bits(&second, &look, "あ"), measured);
+    assert_eq!(cache.probes(), probes, "測り直さず引く");
+    let (own, look) = measurer(&factory, None, 12, WritingMode::HorizontalTb);
+    assert_eq!(bits(&own, &look, "あ"), measured);
 }

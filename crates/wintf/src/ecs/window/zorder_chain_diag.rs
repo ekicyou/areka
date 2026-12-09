@@ -31,10 +31,11 @@
 //! 外す・結び直す・輪になる付与を見送る記録である。名簿は既存の 7 語の一覧と分けて持つ
 //! （`pair_handover_tags`・試験用）。
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
-use windows::Win32::Foundation::HWND;
 
+use super::zorder_chain::{CrossEdge, ZOrderChainKey};
 use super::zorder_pair_diag::{UNKNOWN, hwnd_field, tristate_field};
 
 /// 繋いだ事実の記録タグ（debug 水準）。
@@ -57,6 +58,8 @@ const PAIR_RELEASED_TAG: &str = "[zorder-chain] pair-released";
 const PAIR_RESTORED_TAG: &str = "[zorder-chain] pair-restored";
 /// 外し損ねの巡に、持ち主の輪を作る付与を見送った事実の記録タグ（error 水準）。
 const LINK_REFUSED_TAG: &str = "[zorder-chain] link-refused";
+/// 鎖をまたいで同じ窓に触れた繋ぎを張らなかった事実の記録タグ（warn 水準）。
+const CONTESTED_TAG: &str = "[zorder-chain] contested";
 
 /// 受理の記録タグ（**退役した `zorder_group_diag` からの移設・字面は 1 字も変えない**）。
 const APPLIED_TAG: &str = "[zorder-group] applied";
@@ -84,6 +87,12 @@ pub(crate) fn chain_record_tags() -> [&'static str; 7] {
 #[cfg(test)]
 pub(crate) fn pair_handover_tags() -> [&'static str; 3] {
     [PAIR_RELEASED_TAG, PAIR_RESTORED_TAG, LINK_REFUSED_TAG]
+}
+
+/// 鍵つきの複数の鎖の記録タグ（鎖をまたぐ同じ窓）。
+#[cfg(test)]
+pub(crate) fn multi_chain_tags() -> [&'static str; 1] {
+    [CONTESTED_TAG]
 }
 
 /// 移設してきた保全語彙 2 種の一覧。
@@ -312,7 +321,7 @@ pub(crate) fn link_failed_line(
     segment: Option<ChainSegment>,
     owned_hwnd: Option<HWND>,
     owner_hwnd: Option<HWND>,
-    error: &windows::core::Error,
+    error: &windows_core::Error,
 ) -> String {
     format!(
         "{LINK_FAILED_TAG} segment={segment} owned_hwnd={owned_h} owner_hwnd={owner_h} \
@@ -330,7 +339,7 @@ pub(crate) fn link_failed_line(
 /// 外し（`release_pair`・区間を持たない）の両方が出すためで、両方で同じ形にしてある。
 /// 所有側の窓ハンドルも載せない——`clear_window_owner` は被所有側だけを引数に取るので、
 /// 失敗の主語はそちらである。
-pub(crate) fn unlink_failed_line(owned_hwnd: Option<HWND>, error: &windows::core::Error) -> String {
+pub(crate) fn unlink_failed_line(owned_hwnd: Option<HWND>, error: &windows_core::Error) -> String {
     format!(
         "{UNLINK_FAILED_TAG} owned_hwnd={owned_h} error={code:?}",
         owned_h = hwnd_field(owned_hwnd),
@@ -389,6 +398,19 @@ pub(crate) fn link_refused_line(
          owned_hwnd={owned_h} owner_hwnd={owner_h} reason={reason:?}",
         owned_h = hwnd_field(owned_hwnd),
         owner_h = hwnd_field(owner_hwnd),
+    )
+}
+
+/// 鎖をまたいで同じ窓に触れた繋ぎを張らなかった行（純関数・warn 水準で出す）。
+pub(crate) fn contested_line(
+    window: Entity,
+    winner: ZOrderChainKey,
+    loser: ZOrderChainKey,
+    edge: &CrossEdge,
+) -> String {
+    format!(
+        "{CONTESTED_TAG} window={window:?} winner={} loser={} owned={:?} owner={:?}",
+        winner.0, loser.0, edge.owned, edge.owner,
     )
 }
 

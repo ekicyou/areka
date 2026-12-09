@@ -149,7 +149,7 @@ fn run_s2_probe(from_dpi: u16, to_dpi: u16) -> S2Probe {
 
     let mut source = FakeReports::default();
     let mut state = None;
-    dpi_phase_with(&mut source, &mut state, &mut world);
+    dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
     let before = s2_rows(&world, &gw, &scopes);
 
     world.insert_resource(s2_snapshot(to_dpi));
@@ -164,7 +164,7 @@ fn run_s2_probe(from_dpi: u16, to_dpi: u16) -> S2Probe {
     reset_write_witness(&mut world, &gw);
     source.calls.clear();
 
-    dpi_phase_with(&mut source, &mut state, &mut world);
+    dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
     let after = s2_rows(&world, &gw, &scopes);
 
     S2Probe {
@@ -298,7 +298,9 @@ fn s2_control_some_report_path_reprojects_and_keeps_balloon_offset() {
     let mut source = FakeReports::default();
     source.refresh.insert(shell_target(0).0, scaled);
     let mut state = None;
-    let (_, events) = capture_diag_logs(|| dpi_phase_with(&mut source, &mut state, &mut world));
+    let (_, events) = capture_diag_logs(|| {
+        dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world)
+    });
 
     assert_eq!(
         size_of(&world, char0),
@@ -404,7 +406,7 @@ fn s2_some_report_path_rescales_the_balloon_follow_offset_by_the_display_dpi_rat
         // ＝べき等 skip で書込ゼロ＝以降の観測を汚さない）。
         let mut source = FakeReports::default();
         let mut state = None;
-        dpi_phase_with(&mut source, &mut state, &mut world);
+        dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
 
         let before: Vec<((i32, i32), (i32, i32), (i32, i32), SizeI)> = scopes
             .iter()
@@ -451,7 +453,9 @@ fn s2_some_report_path_rescales_the_balloon_follow_offset_by_the_display_dpi_rat
         }
         reset_write_witness(&mut world, &gw);
 
-        let (_, events) = capture_diag_logs(|| dpi_phase_with(&mut source, &mut state, &mut world));
+        let (_, events) = capture_diag_logs(|| {
+            dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world)
+        });
 
         let to_bottom = s2_work_area_for_dpi(to_dpi).bottom;
         for (i, &scope) in scopes.iter().enumerate() {
@@ -552,7 +556,7 @@ fn s2_dpi_phase_writes_nothing_when_the_ground_point_already_holds() {
                 .scaled_extent(native.width as u32, native.height as u32),
         );
         let mut state = None;
-        dpi_phase_with(&mut source, &mut state, &mut world);
+        dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
         assert_ne!(
             arrangement_offset_of(&world, char0),
             WRITER_WITNESS,
@@ -572,13 +576,13 @@ fn s2_dpi_phase_writes_nothing_when_the_ground_point_already_holds() {
 
     let mut source = FakeReports::default(); // 「再導出結果なし」固定
     let mut state = None;
-    dpi_phase_with(&mut source, &mut state, &mut world);
+    dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
     reset_write_witness(&mut world, &gw);
     source.calls.clear();
 
     // work area は不変のまま `Changed<DPI>` だけを立てる（同一水準の DPI 通知）。
     world.entity_mut(char0).insert(DPI::from_dpi(96, 96));
-    dpi_phase_with(&mut source, &mut state, &mut world);
+    dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
 
     assert!(
         source.calls_of("refresh").contains(&shell_target(0).0),

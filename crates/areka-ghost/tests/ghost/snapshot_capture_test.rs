@@ -18,11 +18,11 @@
 //! 破棄される・または unload 結果ゆえ）。GET の `Value`／`NoContent` のみ再構成し、その他の
 //! outcome（`Failed`／`NotifyOk`／`Unloaded`）は `None`（採取不能）として除外する。
 //!
-//! # 出力の正準形式（`crates/shiori4-testdll/snapshots/OnFirstBoot.txt` と一致）
+//! # 出力の正準形式（`crates/areka-ghost/tests/ghost/snapshots/OnFirstBoot.txt` と一致）
 //! 200: `SHIORI/3.0 200 OK\r\nCharset: UTF-8\r\nValue: <s>\r\n\r\n`
 //! 204: `SHIORI/3.0 204 No Content\r\n\r\n`
 //! **`X-Areka-Snapshot: PROVISIONAL` マーカは付けない**（実採取は非 provisional で、凍結コミット時に
-//! そのまま `snapshots/` へ drop-in できる正準形）。
+//! そのまま `crates/areka-ghost/tests/ghost/snapshots/` へ drop-in できる正準形）。
 
 use std::collections::HashSet;
 
@@ -268,6 +268,19 @@ mod tests {
         assert_eq!(
             env, "SHIORI/3.0 200 OK\r\nCharset: UTF-8\r\nValue: \\0\\s[0]おはよう\\e\r\n\r\n",
             "200 envelope は status line＋Charset UTF-8＋Value 行＋空行終端（CRLF・PROVISIONAL マーカ無し）"
+        );
+    }
+
+    #[test]
+    fn reconstruct_frozen_onfirstboot_value_matches_frozen_file_byte_for_byte() {
+        let env = reconstruct_envelope(&ExchangeOutcome::Value(
+            crate::emo2_greeting_fixture::frozen_onfirstboot_value(),
+        ))
+        .expect("Value は 200 envelope へ再構成される");
+        assert_eq!(
+            env,
+            crate::emo2_greeting_fixture::FROZEN_ONFIRSTBOOT,
+            "凍結ファイル（CRLF 行末を含む）とバイト単位で一致する"
         );
     }
 

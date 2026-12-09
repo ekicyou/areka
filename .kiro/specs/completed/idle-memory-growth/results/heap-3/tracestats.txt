@@ -1,0 +1,24 @@
+Number of Processors : 22
+CPU Speed            : 3072 MHz
+OS Version           : 10.00.00.00
+OS Build Number      : 26300
+Clock type           : PerfCounter
+Boot time            : 2026/12/01:11:39:39.5000000
+Native Pointer Size  : 8 (64bit)
+Start time (UTC)     : 2026/12/07:05:19:09.5910633
+End time (UTC)       : 2026/12/07:05:40:05.5004577  (+         0:00:20:55.9093944)
+Total # Lost Buffers : 0
+Total # Lost Events  : 0
+
+Number of Traces     : 1
+
+Trace name: heap.etl
+    Log file mode        : Sequential Relogged
+    Pointer size         : 8 (64bit)
+    Start time (UTC)     : 2026/12/07:05:19:09.5910633
+    End time (UTC)       : 2026/12/07:05:40:05.5004577  (+         0:00:20:55.9093944)
+    Start time (Local)   : 2026/12/07:14:19:09.5910633
+    End time (Local)     : 2026/12/07:14:40:05.5004577
+    # Lost Buffers       : 0
+    # Lost Events        : 0
+

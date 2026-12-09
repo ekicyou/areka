@@ -38,7 +38,7 @@
 | `testing.md` | 試験の手引き（実機の試験の窓口 `real-run-kit` の立て方・呼び方・閉じ方・残した証拠の読み方） | 今も効く |
 | `roadmap-overview-{YYYY-MM-DD}.html` | roadmap.md の俯瞰図（版の段ごとの帯と spec のカード）。下の「俯瞰の HTML」の道具で作る | その日の姿のスナップショット（上の例外） |
 | `ukadoc-coverage/` | ukadoc の全項目の網羅台帳（`ukadoc-survey` が読む。`report/` は作り直す生成物） | 今も効く |
-| `ssp-mcp/` | SSP の内蔵 MCP サーバの実測の控えと areka との差の一覧（`tools-list-ssp-2.9.05.json`・`log-convention.md`・`areka-tools.md` はテストが読む） | 今も効く |
+| `ssp-mcp/` | SSP の内蔵 MCP サーバの実測の控えと areka との差の一覧（`tools-list-ssp-2.9.42.json`・`log-convention.md`・`areka-tools.md` はテストが読む） | 今も効く |
 | `release-notes/` | 版ごとのリリースの見どころと、その書き方（リリースの処理が読む） | 今も効く |
 | `shiori/` | SHIORI の紙の契約のカタログ（`fragments/` が正本。`shiori4-api` が正本と呼ぶ） | 今も効く |
 | `images/` | 根の `README.md` が載せる絵 | 今も効く |
@@ -50,7 +50,7 @@
 | 名前 | 理由 | 行方 |
 |---|---|---|
 | `doc/COMPAT_ARCHITECTURE.md` | 同じウェーブ（C17）で並んで走る見直しとの約束で、`doc-tree-tidy` では名前を変えない | 後で改名する（`doc-compat-architecture-rename`） |
-| `doc/shiori/fragments/` | 名前と結合の順を目録 `_manifest.toml` が決める、道具が読むデータの目録であるため | 改名しない |
+| `doc/shiori/fragments/` | 名前と結合の順を目録 `_manifest.toml` が決める、データの目録であるため | 改名しない |
 
 ## 動かした名前の対応
 

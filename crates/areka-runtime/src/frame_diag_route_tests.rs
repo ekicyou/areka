@@ -1,4 +1,5 @@
 use areka_placement::resolver::SizePx;
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use wintf::ecs::DPI;
 use wintf::ecs::SizeI;
 
@@ -31,6 +32,7 @@ fn resnap_from_sizes_records_the_resnap_route() {
     let (_, events) = capture_diag_logs(|| {
         resnap_from_sizes(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             [(0usize, SizePx { w: 434, h: 700 })].into_iter(),
         )
     });
@@ -54,7 +56,9 @@ fn dpi_phase_and_drain_phase_record_distinct_routes() {
     let mut source = FakeReports::default();
     source.refresh.insert(shell_target(0).0, (868, 1374));
     let mut state = None;
-    let (_, dpi_events) = capture_diag_logs(|| dpi_phase_with(&mut source, &mut state, &mut world));
+    let (_, dpi_events) = capture_diag_logs(|| {
+        dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world)
+    });
     let dpi_routes = window_move_routes_of(&dpi_events, char0);
     assert_eq!(
         dpi_routes,
@@ -65,7 +69,8 @@ fn dpi_phase_and_drain_phase_record_distinct_routes() {
 
     // --- drain 後段の報告回収: `Changed<DPI>` を一切動かさずに報告だけを積む（＝表示成立由来）---
     source.pending.insert(shell_target(0).0, (900, 1400));
-    let (_, drain_events) = capture_diag_logs(|| reconcile_reported_sizes(&mut source, &mut world));
+    let (_, drain_events) =
+        capture_diag_logs(|| reconcile_reported_sizes(&mut source, GhostSeatId::FIRST, &mut world));
     let drain_routes = window_move_routes_of(&drain_events, char0);
     assert_eq!(
         drain_routes,
@@ -95,8 +100,8 @@ fn boot_without_any_dpi_change_emits_no_dpi_reproject_record() {
     let mut state = None;
 
     let (_, events) = capture_diag_logs(|| {
-        dpi_phase_with(&mut source, &mut state, &mut world);
-        reconcile_reported_sizes(&mut source, &mut world);
+        dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
+        reconcile_reported_sizes(&mut source, GhostSeatId::FIRST, &mut world);
     });
 
     let lines = window_move_lines(&events);
@@ -139,17 +144,17 @@ fn despawn_scope_and_restore_stale_registry(world: &mut World, gw: &GhostWindows
     world.despawn(balloon_window);
     assert!(
         world
-            .get_resource::<GhostWindows>()
+            .get_first_seat_windows()
             .expect("Resource は残る")
             .char_window(scope)
             .is_none(),
         "前提: despawn hook が scope {scope} をレジストリから落としている"
     );
     // 陳腐化した写しを挿し直す＝消費側の存在確認だけが防波堤になる状態。
-    world.insert_resource(gw.clone());
+    world.insert_first_seat_windows(gw.clone());
     assert_eq!(
         world
-            .get_resource::<GhostWindows>()
+            .get_first_seat_windows()
             .expect("Resource がある")
             .char_window(scope),
         Some(char_window),
@@ -184,7 +189,7 @@ fn resnap_skips_despawned_scope_at_debug_and_processes_surviving_scopes() {
 
     // shell=434×700（scope1 の初期寸 278×357 と異なる＝生存 scope は駆動される）。
     let fake = FakeSizes::new((434, 700), (223, 158));
-    let (_, events) = capture_diag_logs(|| resnap_with(&fake, &mut world));
+    let (_, events) = capture_diag_logs(|| resnap_with(&fake, GhostSeatId::FIRST, &mut world));
 
     assert!(
         warn_or_above(&events).is_empty(),
@@ -229,7 +234,8 @@ fn drain_reconcile_skips_despawned_scope_at_debug_and_processes_surviving_scopes
     source.pending.insert(balloon_target(0).0, (279, 198)); // 破棄済み scope
     source.pending.insert(shell_target(1).0, (556, 714)); // 生存 scope
 
-    let (_, events) = capture_diag_logs(|| reconcile_reported_sizes(&mut source, &mut world));
+    let (_, events) =
+        capture_diag_logs(|| reconcile_reported_sizes(&mut source, GhostSeatId::FIRST, &mut world));
 
     assert!(
         warn_or_above(&events).is_empty(),
@@ -278,9 +284,9 @@ fn frame_after_teardown_despawn_emits_no_warning_for_destroyed_windows() {
     let mut state = None;
 
     let (_, events) = capture_diag_logs(|| {
-        dpi_phase_with(&mut source, &mut state, &mut world);
-        reconcile_reported_sizes(&mut source, &mut world);
-        resnap_with(&fake, &mut world);
+        dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
+        reconcile_reported_sizes(&mut source, GhostSeatId::FIRST, &mut world);
+        resnap_with(&fake, GhostSeatId::FIRST, &mut world);
     });
 
     assert!(

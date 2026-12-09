@@ -9,8 +9,7 @@
 //!
 //! 既定の定数 [`DEFAULT_GHOST_FOLDER`]／[`DEFAULT_BALLOON_FOLDER`] はこのファイルだけが持ち、
 //! 解決の判断での参照はそれぞれゴーストの段 4・バルーンの段 6 の 1 か所だけ。
-//! 判断の外では、切替の降ろした直後の記憶 [`write_switch_drop`] が既定ゴーストを最後のゴーストの
-//! 書き先に使う。
+//! 判断の外では、席の名簿（`seat_roster`）が切替の途中の最後のゴーストに既定ゴーストを使う。
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
@@ -22,7 +21,7 @@ use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{
     PersistFailure, PersistKey, PersistOutcome, PersistScope, ScopeRoots, SylphyaPublisher,
-    load_scope, remove_scope_keys, save_scope,
+    load_scope, remove_scope_keys,
 };
 
 // 判断と記憶の直読みの消費者は起動前の解決（`install::startup::resolve_boot`）。記憶の書き込み
@@ -39,8 +38,6 @@ pub enum GhostRoute {
     Argv,
     /// `--ghost` の指し先で決まった（記憶・印の書き込みは他の経路と同じ）。
     Pointed,
-    /// 起動の前の道が `callghost` で選んだ（記憶の前の段・ほかの起動と同じに扱う）。
-    CallGhost,
     Memory,
     Only,
     Default,
@@ -111,8 +108,6 @@ pub(crate) struct GhostInputs<'a> {
     pub pointed: Option<(&'a Path, &'a str)>,
     /// `--random`（記憶・唯一・既定の段を飛ばして列挙から無作為に選ぶ）。
     pub random: bool,
-    /// callghost の相手のフォルダ名（起動の前の道が決めたときだけ）。記憶より先に目録から引く。
-    pub call_ghost: Option<&'a str>,
     /// App スコープ `areka.last.ghost`
     pub memory: Option<&'a str>,
     /// 和の `list_ghosts`（フォルダ名の昇順）
@@ -174,8 +169,7 @@ fn find_balloon_by_name<'a>(listed: &'a [BalloonEntry], name: &str) -> Option<&'
 /// descript の段で鍵ごとに使う突き合わせ（[`find_balloon`] か [`find_balloon_by_name`]）。
 type FindBalloon = for<'l> fn(&'l [BalloonEntry], &str) -> Option<&'l BalloonEntry>;
 
-/// 段 1〜5＋0 体に、段 1b（指し先）・`--random` の段・callghost の段を
-/// 足した並び。`pick` は「候補数 n（≥ 2）→ 0..n の添字」。純粋。
+/// 段 1〜5＋0 体に、段 1b（指し先）・`--random` の段を足した並び。`pick` は「候補数 n（≥ 2）→ 0..n の添字」。純粋。
 pub(crate) fn resolve_ghost(
     inputs: &GhostInputs<'_>,
     pick: impl FnOnce(usize) -> usize,
@@ -221,18 +215,6 @@ pub(crate) fn resolve_ghost(
             "[boot_resolve] --random なので置き場のゴーストから無作為に選びました"
         );
         return Ok(at(GhostRoute::Random, entry));
-    }
-    // callghost の相手（記憶の前・印に関わらない）。在らねば warn して記憶へ。
-    if let Some(folder) = inputs.call_ghost {
-        match find(listed, folder) {
-            Some(entry) => return Ok(at(GhostRoute::CallGhost, entry)),
-            None => tracing::warn!(
-                event = "callghost_target_not_found",
-                folder,
-                ghost_store = %joined(inputs.stores),
-                "[boot_resolve] callghost の相手が置き場に見つからないので次の候補へ進みます"
-            ),
-        }
     }
     // 段 2: 記憶（列挙に在れば）。在らねば黙って読み替えず warn して次へ。
     if let Some(memory) = inputs.memory {
@@ -416,13 +398,42 @@ fn ghost_roots(ghost_dir: &Path) -> ScopeRoots {
     }
 }
 
-/// 起動のシェル。記憶の名の `shell/<名>/descript.txt` が在ればその名
-/// （`menu,hidden` でも可）・記憶が無ければ `None`（既定のシェル）。記憶の先が無いか、名前が
-/// `shell/` の下の 1 段のフォルダ名でない（`..`・区切り・絶対パス＝壊れた記憶）ときは
-/// `warn!` 1 件で `None`。記憶は起動の成功（`LastUsed::record`）が既定のシェルへ書き直す。
-/// シェル名つきの解決は名前を検査しないので、ここが `shell/` の外を指す名前を止める。
-pub(crate) fn decide_boot_shell(ghost_dir: &Path) -> Option<String> {
-    let name = read_last_shell(ghost_dir)?;
+/// 組み直しと読み直しのシェルの欄。今のシェルのフォルダ名がこのゴーストのシェルのエイリアスに当たれば
+/// 先の絶対パス、当たらなければ名前のまま。
+pub(crate) fn running_shell_field(
+    roots: Option<&areka_ghost::BasewareRoots>,
+    ghost_dir: &Path,
+    folder: Option<String>,
+) -> Option<String> {
+    folder.map(|name| {
+        roots
+            .and_then(|r| areka_ghost::catalog_roots::shell_alias_dir(r, ghost_dir, Some(&name)))
+            .map_or(name, |dir| dir.to_string_lossy().into_owned())
+    })
+}
+
+/// 起動のシェル。記憶の名前がこのゴーストのシェルのエイリアスに当たればその先の絶対パス。
+/// 当たらなければ記憶の名の `shell/<名>/descript.txt` が在ればその名（`menu,hidden` でも可）。
+/// 記憶が無ければ既定のシェル名のエイリアスの先、それも無ければ `None`（既定のシェル）。記憶の先が
+/// 無いか、名前が `shell/` の下の 1 段のフォルダ名でない（`..`・区切り・絶対パス＝壊れた記憶）ときは
+/// `warn!` 1 件で既定のシェル（エイリアスがあればその先）。記憶は起動の成功（`LastUsed::record`）が
+/// シェルのフォルダの末尾で書き直す。シェル名つきの解決は名前を検査しないので、ここが `shell/` の外を
+/// 指す名前を止める。
+pub(crate) fn decide_boot_shell(
+    roots: Option<&areka_ghost::BasewareRoots>,
+    ghost_dir: &Path,
+) -> Option<String> {
+    let alias = |name: Option<&str>| {
+        roots
+            .and_then(|r| areka_ghost::catalog_roots::shell_alias_dir(r, ghost_dir, name))
+            .map(|dir| dir.to_string_lossy().into_owned())
+    };
+    let Some(name) = read_last_shell(ghost_dir) else {
+        return alias(None);
+    };
+    if let Some(dir) = alias(Some(&name)) {
+        return Some(dir);
+    }
     let mut parts = Path::new(&name).components();
     let single = matches!(
         (parts.next(), parts.next()),
@@ -438,7 +449,7 @@ pub(crate) fn decide_boot_shell(ghost_dir: &Path) -> Option<String> {
         expected = %descript.display(),
         "[boot_resolve] 前回のシェルが見つからないので既定のシェルで起動します（起動に成功すれば記憶は既定のシェルへ書き直ります）"
     );
-    None
+    alias(None)
 }
 
 fn app_roots(app_profile_dir: &Path) -> ScopeRoots {
@@ -448,20 +459,10 @@ fn app_roots(app_profile_dir: &Path) -> ScopeRoots {
     }
 }
 
-/// App スコープへ実 fs で直接書く。失敗は `save_scope` がログ済み・結末の `warn!` は呼び手が残す。
-fn save_app(app_profile_dir: &Path, entries: Vec<(PersistKey, String)>) -> PersistOutcome {
-    save_scope(
-        PersistScope::App,
-        &app_roots(app_profile_dir),
-        &fs_backend(),
-        entries,
-    )
-}
-
 // ---------------------------------------------------------------- 起動中の印
 //
-// 印（App スコープ `areka.last.running`）は「今動いているゴーストの名前」。起こす前に書き、
-// きれいな終わりでだけ消す（強制終了・クラッシュ・電源断では消えずに残る）。次の起動で残って
+// 印（App スコープ `areka.last.running`）は「今動いているゴーストのフォルダ名の並び」。起こす前に
+// 名簿（`seat_roster`）が書き、きれいな終わりでだけ消す（強制終了・クラッシュ・電源断では消えずに残る）。次の起動で残って
 // いれば前回はきれいに終わらなかった＝最後のゴーストの記憶を読まずに解き、`OnBoot` の Ref7 に載せる。
 
 /// 起動中の印（App スコープ `areka.last.running`）。空文字・無しは `None`。読むだけで消さない。
@@ -473,81 +474,17 @@ pub fn read_session_mark(app_profile_dir: &Path) -> Option<String> {
     )
 }
 
-/// 印を書く（初回の起動の前・呼び手は argv で始まったプロセスでないときだけ呼ぶ）。
-/// 書けなければ失敗の中身を返す（呼び手が起動を止める）。
-pub fn write_session_mark(app_profile_dir: &Path, running: &str) -> Result<(), PersistFailure> {
-    match save_app(
-        app_profile_dir,
+/// 前の走りが残した印を置き場へ直に書く（テストが前の状態を据える）。本番の書き手は名簿だけ。
+#[cfg(any(test, feature = "test-support"))]
+pub fn seed_session_mark(app_profile_dir: &Path, running: &str) -> Result<(), PersistFailure> {
+    match areka_sylphya::save_scope(
+        PersistScope::App,
+        &app_roots(app_profile_dir),
+        &fs_backend(),
         vec![(PersistKey::LastRunning, running.to_owned())],
     ) {
-        PersistOutcome::Saved => {
-            tracing::info!(
-                event = "session_mark_written",
-                ghost = running,
-                "[boot_resolve] 起動中の印を書きました"
-            );
-            Ok(())
-        }
-        PersistOutcome::Withheld => {
-            tracing::info!(
-                event = "session_mark_withheld",
-                ghost = running,
-                "[boot_resolve] 読み取りだけなので、起動中の印を書きませんでした"
-            );
-            Ok(())
-        }
-        PersistOutcome::Degraded(failure) => {
-            tracing::warn!(
-                event = "session_mark_write_degraded",
-                ghost = running,
-                dir = %app_profile_dir.display(),
-                reason = ?failure.cause,
-                "[boot_resolve] 起動中の印を記憶へ書けませんでした（起動を止めます）"
-            );
-            Err(failure)
-        }
-    }
-}
-
-/// 切替で前のゴーストを降ろした直後: 最後に使ったゴースト＝既定と（`mark` が在れば）印＝切替先を
-/// 1 回の書き込みで書く。argv で始まったプロセスは `mark` に `None` を渡す（印に触れない）。
-/// 呼び手は `ghost_switch::switch_to`。書けなければ失敗の中身を返す（呼び手が終える）。
-pub(crate) fn write_switch_drop(
-    app_profile_dir: &Path,
-    mark: Option<&str>,
-) -> Result<(), PersistFailure> {
-    let mut entries = vec![(PersistKey::LastGhost, DEFAULT_GHOST_FOLDER.to_owned())];
-    entries.extend(mark.map(|m| (PersistKey::LastRunning, m.to_owned())));
-    match save_app(app_profile_dir, entries) {
-        PersistOutcome::Saved => {
-            tracing::info!(
-                event = "switch_drop_recorded",
-                last_ghost = DEFAULT_GHOST_FOLDER,
-                mark = mark.unwrap_or("-"),
-                "[boot_resolve] 降ろした直後の記憶を書きました（最後のゴーストは既定・印は切替先・- は argv なので印に触れていない）"
-            );
-            Ok(())
-        }
-        PersistOutcome::Withheld => {
-            tracing::info!(
-                event = "switch_drop_withheld",
-                last_ghost = DEFAULT_GHOST_FOLDER,
-                mark = mark.unwrap_or("-"),
-                "[boot_resolve] 読み取りだけなので、降ろした直後の記憶を書きませんでした"
-            );
-            Ok(())
-        }
-        PersistOutcome::Degraded(failure) => {
-            tracing::warn!(
-                event = "switch_drop_record_degraded",
-                last_ghost = DEFAULT_GHOST_FOLDER,
-                mark = mark.unwrap_or("-"),
-                dir = %app_profile_dir.display(),
-                reason = ?failure.cause,
-                "[boot_resolve] 降ろした直後の記憶を書けませんでした（終了します）"
-            );
-            Err(failure)
-        }
+        PersistOutcome::Degraded(failure) => Err(failure),
+        PersistOutcome::Saved | PersistOutcome::Withheld => Ok(()),
     }
 }
 
@@ -626,18 +563,22 @@ pub fn keep_session_mark(app_profile_dir: &Path, reason: &'static str, first: Op
     }
 }
 
-/// 印に書く名前: 決まったゴーストの場所の descript の `name`、無ければフォルダ名（argv 以外の決定だけが来る）。
-/// 和は引かない（同じフォルダ名が別の根から見えても、動いているゴーストの名前を書く）。
-pub fn running_name(ghost: &GhostDecision) -> String {
-    let folder = ghost.folder.clone().unwrap_or_else(|| {
-        // argv の決定は印を書かない（呼び手が旗で止める）。来たらフォルダの末尾で代える。
+/// 印の項目に載るフォルダ名（argv の決定はフォルダの末尾）。
+pub fn running_folder(ghost: &GhostDecision) -> String {
+    ghost.folder.clone().unwrap_or_else(|| {
         ghost
             .dir
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default()
-    });
-    areka_ghost::catalog::descript_name(&ghost.dir.join("ghost").join("master")).unwrap_or(folder)
+    })
+}
+
+/// 動いているゴーストの名前: 決まったゴーストの場所の descript の `name`、無ければフォルダ名。
+/// 和は引かない（同じフォルダ名が別の根から見えても、動いているゴーストの名前を返す）。
+pub fn running_name(ghost: &GhostDecision) -> String {
+    areka_ghost::catalog::descript_name(&ghost.dir.join("ghost").join("master"))
+        .unwrap_or_else(|| running_folder(ghost))
 }
 
 /// 起動成功時に書く内容。
@@ -649,18 +590,12 @@ pub struct LastUsed<'a> {
 }
 
 impl LastUsed<'_> {
-    /// App へ `LastGhost`（argv 以外のとき）、Ghost へ `LastBalloon`（[`BalloonRoute::writes_memory`] が真のときだけ＝argv と最後の段は書かない）＋`LastShell`
-    /// （常に）を投函する。argv で決まった側は書かず info を残す。投函だけで待たない
-    /// （反映は `GhostRuntime::shutdown` の barrier に任せる）。
+    /// Ghost へ `LastBalloon`（[`BalloonRoute::writes_memory`] が真のときだけ＝argv と最後の段は書かない）＋`LastShell`
+    /// （常に）を投函する。App の範囲（最後のゴースト・起動中の印）は席の名簿（`seat_roster`）が書く。
+    /// 投函だけで待たない（反映は `GhostRuntime::shutdown` の barrier に任せる）。
     /// `areka.last.shell` は次の起動のシェルの決定（[`decide_boot_shell`]）が読む。
     /// 記憶の先が無かった起動では、ここで今マウントした既定のシェルへ書き直る。
     pub fn record(&self, publisher: &SylphyaPublisher) {
-        let ghost = remembered(
-            self.ghost.route == GhostRoute::Argv,
-            "ghost",
-            &self.ghost.dir,
-            &self.ghost.folder,
-        );
         let balloon = if self.balloon.route.writes_memory() {
             remembered(false, "balloon", &self.balloon.dir, &self.balloon.folder)
         } else if self.balloon.route == BalloonRoute::Argv {
@@ -674,12 +609,6 @@ impl LastUsed<'_> {
             );
             None
         };
-        if let Some(folder) = ghost {
-            publisher.persist_put(
-                PersistScope::App,
-                vec![(PersistKey::LastGhost, folder.to_owned())],
-            );
-        }
         let mut entries: Vec<_> = balloon
             .map(|folder| (PersistKey::LastBalloon, folder.to_owned()))
             .into_iter()
@@ -688,10 +617,10 @@ impl LastUsed<'_> {
         publisher.persist_put(PersistScope::Ghost, entries);
         tracing::info!(
             event = "last_used_recorded",
-            ghost = ghost.unwrap_or("-"),
+            ghost = ?self.ghost.folder,
             balloon = balloon.unwrap_or("-"),
             shell = self.shell_folder,
-            "[boot_resolve] 最後に使ったものを記憶へ書くように頼みました（- は argv か最後の段で決まったので書いていない）"
+            "[boot_resolve] 最後に使ったバルーンとシェルを記憶へ書くように頼みました（- は argv か最後の段で決まったので書いていない）"
         );
     }
 }

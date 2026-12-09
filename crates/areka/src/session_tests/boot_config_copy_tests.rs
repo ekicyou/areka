@@ -6,7 +6,7 @@
 //! 根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
 use crate::session_tests::{no_pick, resolve_boot_from};
-use areka_session::boot_resolve::{BalloonRoute, GhostRoute, write_session_mark};
+use areka_session::boot_resolve::{BalloonRoute, GhostRoute, seed_session_mark};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use temp_path_kit::TempPath;
@@ -85,7 +85,7 @@ fn argv_ghost_is_not_passed_to_the_copy() {
     let tmp = TempPath::under_target("cfg-copy-argv");
     fixture(&tmp, "g1");
     let argv = tmp.child("ghost").join("g1");
-    let (cfg, ghost, _, _, _) = boot(
+    let (cfg, ghost, _, _, _, _) = boot(
         &tmp,
         &["areka.exe".to_owned(), argv.display().to_string()],
         never_copy,
@@ -101,7 +101,7 @@ fn without_argv_balloon_and_config_come_from_the_copy() {
     let tmp = TempPath::under_target("cfg-copy-noargv");
     let copy = fixture(&tmp, "g1");
     ANSWER.with(|a| *a.borrow_mut() = Some(copy.clone()));
-    let (cfg, ghost, balloon, _, _) = boot(&tmp, &["areka.exe".to_owned()], fake_copy);
+    let (cfg, ghost, balloon, _, _, _) = boot(&tmp, &["areka.exe".to_owned()], fake_copy);
     assert_eq!((ghost.route, &ghost.dir), (GhostRoute::Only, &copy));
     assert_eq!(ghost.folder.as_deref(), Some("g1"));
     assert_eq!(
@@ -124,9 +124,9 @@ fn default_ghost_after_unclean_exit_goes_through_the_copy() {
     let tmp = TempPath::under_target("cfg-copy-mark");
     let copy = fixture(&tmp, areka_session::boot_resolve::DEFAULT_GHOST_FOLDER);
     put_ghost(&tmp.child("ghost").join("other"), "b1");
-    write_session_mark(&tmp.child("app-profile"), "other").expect("印を書けること");
+    seed_session_mark(&tmp.child("app-profile"), "other").expect("印を書けること");
     ANSWER.with(|a| *a.borrow_mut() = Some(copy.clone()));
-    let (cfg, ghost, _, mark, _) = boot(&tmp, &["areka.exe".to_owned()], fake_copy);
+    let (cfg, ghost, _, mark, _, _) = boot(&tmp, &["areka.exe".to_owned()], fake_copy);
     assert_eq!(mark.as_deref(), Some("other"));
     assert_eq!((ghost.route, &ghost.dir), (GhostRoute::Default, &copy));
     assert_eq!(cfg.ghost_root, copy);

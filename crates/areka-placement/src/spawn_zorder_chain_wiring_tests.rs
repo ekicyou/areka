@@ -36,7 +36,7 @@
 
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
-use windows::core::w;
+use windows_core::w;
 use wintf::ecs::window::{ZOrderChainPlan, drain_window_pos_commands};
 use wintf::ecs::{FrameFinalize, KeepDirectlyAbove};
 
@@ -75,8 +75,8 @@ fn the_wired_route_runs_the_chain_apply_in_the_same_pass() {
     let mut wired = World::new();
     wired.init_resource::<Schedules>();
     wired.insert_resource(ZOrderChainPlan {
-        chain: None,
         dirty: true,
+        ..ZOrderChainPlan::default()
     });
     wire_zorder_pair(&mut wired);
     assert!(
@@ -149,7 +149,8 @@ fn a_run_without_group_declarations_keeps_the_pair_records_in_their_old_vocabula
         "グループ指定の無い走行で積まれる指令は既存のペア機構の 1 本だけ: {commands:?}"
     );
     assert_eq!(
-        commands[0].hwnd, balloon_hwnd,
+        commands[0].hwnd.as_raw(),
+        balloon_hwnd.cast(),
         "積まれた 1 本が既存のペア機構の是正（バルーン窓）ではない"
     );
 }

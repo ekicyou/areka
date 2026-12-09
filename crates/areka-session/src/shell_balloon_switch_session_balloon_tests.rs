@@ -4,6 +4,7 @@
 //! 根の `balloon/` に既定の `emo2-kakukaku` と並べて、検体 `StayseeBalloon` の複製を 2 つ目の
 //! バルーンとして置く（絵の大きさが違うので、文字の層の結び先の面の大きさで新旧を見分けられる）。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::path::Path;
 
 use areka_sakura::ActorKey;
@@ -18,7 +19,6 @@ use super::shell_balloon_switch_session_lap_test_support::{
 use super::shell_balloon_switch_session_lap_tests::{
     LookLog, abs, done_marks, fence, lap_rig, look_of,
 };
-use crate::boot_config::BootContext;
 use crate::boot_resolve::read_last_balloon;
 use crate::ghost_switch_test_support::{BALLOON, SwitchRig, copy_tree, standard_script};
 use areka_runtime::frame::RuntimeWiring;
@@ -115,7 +115,7 @@ impl BalloonLog {
 /// scope 0 のバルーンの今の見え方。
 fn balloon_of(rig: &SwitchRig) -> BalloonFrame {
     let world = &rig.world;
-    let Some(wiring) = world.get_non_send::<RuntimeWiring>() else {
+    let Some(wiring) = world.first_seat_map::<RuntimeWiring>() else {
         return BalloonFrame {
             slot: None,
             size: None,
@@ -183,7 +183,7 @@ fn balloon_name(rig: &SwitchRig, folder: &str) -> String {
 /// scope 0 の文字の層に今載っている文字（グリフだけを連ねる）。
 pub(super) fn scope0_text(rig: &SwitchRig) -> String {
     rig.world
-        .get_non_send::<RuntimeWiring>()
+        .first_seat_map::<RuntimeWiring>()
         .and_then(|w| {
             w.runtime()
                 .borrow()
@@ -249,11 +249,8 @@ fn script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot() {
 
     let calls = calls_a(&lap.rig);
     let boots = lap.rig.calls("A").len();
-    let current = lap
-        .rig
-        .world
-        .get_resource::<BootContext>()
-        .and_then(|ctx| ctx.current.balloon.folder.clone());
+    let current = crate::ghost_seats_test_support::current_for_test(&lap.rig.world)
+        .and_then(|c| c.balloon.folder.clone());
     let exit_requested = lap.rig.exit_requested();
     let shutdown_ok = lap.rig.shutdown();
     let path = |folder: &str| abs(&lap.rig.root.balloon_dir(folder));

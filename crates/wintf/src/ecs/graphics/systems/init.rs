@@ -1,5 +1,7 @@
 // ========== ヘルパー関数 ==========
 
+use crate::bindings::{E_FAIL, HWND, ICompositionTarget, ICompositorDesktopInterop};
+use crate::com::shared::DesktopWindowTarget;
 use crate::com::wuc::CompositorDesktopInteropExt;
 use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
 use crate::ecs::graphics::{GraphicsCore, HasGraphicsResources, WindowGraphics};
@@ -7,9 +9,7 @@ use crate::ecs::layout::GlobalArrangement;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use tracing::{debug, error, info};
-use windows::Win32::Foundation::*;
-use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
-use windows::core::Interface;
+use windows_core::Interface;
 
 /// エンティティ名をログ用にフォーマットする
 ///
@@ -57,19 +57,24 @@ fn create_window_graphics_for_hwnd(
     wuc_resource: &WucGraphicsResource,
     hwnd: HWND,
     generation: u32,
-) -> windows::core::Result<WindowGraphics> {
+) -> windows_core::Result<WindowGraphics> {
     if !graphics.is_valid() || !wuc_resource.is_valid() {
-        return Err(windows::core::Error::from(E_FAIL));
+        return Err(windows_core::Error::from(E_FAIL));
     }
 
     // DesktopWindowTarget作成（WucGraphicsResource の Compositor から interop 経由で取得）
     let compositor = wuc_resource
         .compositor()
-        .ok_or(windows::core::Error::from(E_FAIL))?;
-    let desktop_interop = compositor.cast::<ICompositorDesktopInterop>()?;
+        .ok_or(windows_core::Error::from(E_FAIL))?;
+    let desktop_interop = compositor.get().cast::<ICompositorDesktopInterop>()?;
     let target = desktop_interop.create_desktop_window_target(hwnd, true)?;
+    let composition_target = target.cast::<ICompositionTarget>()?;
 
-    Ok(WindowGraphics::new(target, generation))
+    Ok(WindowGraphics::new(
+        DesktopWindowTarget::new(target),
+        composition_target,
+        generation,
+    ))
 }
 
 // ========== 再初期化システム ==========
@@ -149,7 +154,7 @@ pub fn init_wuc_resource(
     if wuc_resource.as_ref().is_some_and(|r| r.is_valid()) || windows.is_empty() {
         return;
     }
-    match WucGraphicsResource::new(d2d) {
+    match WucGraphicsResource::new(d2d.get()) {
         Ok(new_resource) => {
             info!(
                 frame = frame_count.0,
@@ -215,7 +220,7 @@ pub fn init_window_graphics(
                     entity = %entity_name,
                     "[init_window_graphics] WindowGraphics creating new"
                 );
-                match create_window_graphics_for_hwnd(&graphics, &wuc_res, handle.hwnd, 0) {
+                match create_window_graphics_for_hwnd(&graphics, &wuc_res, handle.hwnd(), 0) {
                     Ok(wg) => {
                         debug!(
                             frame = frame_count.0,
@@ -246,7 +251,7 @@ pub fn init_window_graphics(
                 match create_window_graphics_for_hwnd(
                     &graphics,
                     &wuc_res,
-                    handle.hwnd,
+                    handle.hwnd(),
                     old_generation.wrapping_add(1),
                 ) {
                     Ok(new_wg) => {

@@ -1,0 +1,19 @@
+heap-alloc-count.txt -- heap-3: top 40 stacks by allocation count (xperf -a heap -pid 14320 -stacks stc -top 40),
+grouped by the innermost areka.exe frame that is not alloc/core/std/hashbrown. Window 20 min 55.9 s; all allocations, freed ones included.
+whole process: 6,411,625 allocations, 671,852.5 KB in the window (= about 5,100 allocations per second)
+  alloc#     alloc_kb  attributed to
+  1141854       71628  areka.exe!areka_seriko::looper::LoopRuntime::on_tick
+   602572        9415  areka.exe!wintf::ecs::layout::hit_test::hit_test_in_window
+   549248       20536  areka.exe!areka_seriko::state::ScopeStates::stage_slots
+   451929       24715  areka.exe!event_listener::Event::listen
+   204084        7817  areka.exe!wintf::ecs::graphics::visual::systems::update_draw_trees
+   157246         154  areka.exe!areka_seriko::state::ScopeStates::current_pattern
+   150650        8239  no areka frame: ntdll.dll > dwmapi.dll
+   150643       14123  areka.exe!wintf::ecs::clickthrough::controller::run_click_through::async_fn$0
+    95568        4480  areka.exe!bevy_ecs::query::access::FilteredAccess::matches_everything
+    95568        1742  areka.exe!fixedbitset::impl$33::clone
+    79640        4978  areka.exe!fixedbitset::impl$2::grow::do_grow
+    70632         276  areka.exe!dola::value::impl$4::clone
+    51021        3189  areka.exe!wintf::ecs::graphics::visual::world_visual::fill_world_visuals
+    42296        1346  no areka frame: ntdll.dll > igd10umt64xe.dll
+    39820         156  areka.exe!bevy_ecs::system::exclusive_function_system::impl$2::run_unsafe

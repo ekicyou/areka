@@ -58,7 +58,10 @@ impl RequestOrigin {
     pub fn of_event(id: &EventId) -> RequestOrigin {
         // 既定の腕を置かない（カテゴリが増えたらコンパイラに求めさせる）。
         match id {
-            EventId::Static(_) | EventId::Choice(_) | EventId::HostComplete(_) => RequestOrigin {
+            EventId::Static(_)
+            | EventId::Choice(_)
+            | EventId::HostComplete(_)
+            | EventId::NumberedResource(_) => RequestOrigin {
                 sender: SenderName::Areka,
                 origin: ScriptOrigin::GHOST,
             },
@@ -67,6 +70,10 @@ impl RequestOrigin {
             EventId::Property(_) => RequestOrigin {
                 sender: SenderName::Areka,
                 origin: ScriptOrigin::PROPERTY,
+            },
+            EventId::ScriptRaise(_, level) => RequestOrigin {
+                sender: SenderName::Areka,
+                origin: ScriptOrigin::RAISE.lowered_by(*level),
             },
         }
     }

@@ -52,6 +52,7 @@ fn bake_shell(
         surfaces,
         base_dir: Path::new(BASE),
         alpha_params: params(decl),
+        appends: 0..0,
     }];
     let result = bake_with_limits(&sets, dec, PackConfig::default(), limits);
     assert!(result.errors.is_empty(), "{:?}", result.errors);

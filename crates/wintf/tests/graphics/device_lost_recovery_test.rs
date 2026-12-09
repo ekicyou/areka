@@ -6,8 +6,9 @@
 
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::SingleThreadedExecutor;
-use windows::Win32::Foundation::HWND;
-use windows::core::Interface;
+use std::ptr::null_mut;
+
+use windows_core::Interface;
 use wintf::ecs::layout::{BoxSize, BoxStyle, Dimension, GlobalArrangement};
 use wintf::ecs::widget::brushes::{Brush, Brushes};
 use wintf::ecs::widget::shapes::Rectangle;
@@ -18,6 +19,11 @@ use wintf::ecs::{
     SurfaceGraphics, SurfaceGraphicsDirty, Visual, VisualGraphics, Window, WindowGraphics,
     WindowHandle, WindowPos, WucGraphicsResource, deferred_surface_creation_system,
     init_window_graphics, visual_resource_management_system,
+};
+
+use crate::bindings::{
+    CompositionDrawingSurface, Compositor, ID2D1CommandList, ID2D1Device, SpriteVisual,
+    Visual as WucVisual,
 };
 
 /// 装置を入れない World で見た目の資源の係を直に回しても落ちず、見た目は作られない
@@ -74,9 +80,7 @@ fn window_graphics_system_without_graphics_core_does_not_panic() {
     let entity = world
         .spawn((
             Window::default(),
-            WindowHandle {
-                hwnd: HWND::default(),
-            },
+            WindowHandle::from_raw(null_mut()),
             HasGraphicsResources,
         ))
         .id();
@@ -110,7 +114,8 @@ fn frame_without_wuc_does_not_eat_visual_marks() {
 
         let wuc = {
             let d2d = world.resource::<GraphicsCore>().d2d_device().expect("d2d");
-            WucGraphicsResource::new(d2d).expect("WucGraphicsResource")
+            WucGraphicsResource::new(d2d.as_interface::<ID2D1Device>())
+                .expect("WucGraphicsResource")
         };
         world.insert_resource(wuc);
         ecs.try_tick_world();
@@ -128,10 +133,10 @@ fn frame_without_wuc_does_not_eat_visual_marks() {
 
 /// 見た目・描画面・命令の列・合成器（古い物は控えで生かしておき、番地の使い回しを防ぐ）
 struct Parts {
-    visual: windows::UI::Composition::Visual,
-    surface: windows::UI::Composition::CompositionDrawingSurface,
-    command_list: windows::Win32::Graphics::Direct2D::ID2D1CommandList,
-    compositor: windows::UI::Composition::Compositor,
+    visual: WucVisual,
+    surface: CompositionDrawingSurface,
+    command_list: ID2D1CommandList,
+    compositor: Compositor,
 }
 
 /// 全部が有効なら部品を返す
@@ -146,10 +151,16 @@ fn valid_parts(world: &World, entity: Entity) -> Option<Parts> {
         return None;
     }
     Some(Parts {
-        visual: vg.visual()?.clone(),
-        surface: sg.surface()?.clone(),
-        command_list: cl.command_list()?.clone(),
-        compositor: wuc.compositor()?.clone(),
+        visual: vg.visual()?.as_interface::<WucVisual>().clone(),
+        surface: sg
+            .surface()?
+            .as_interface::<CompositionDrawingSurface>()
+            .clone(),
+        command_list: cl
+            .command_list()?
+            .as_interface::<ID2D1CommandList>()
+            .clone(),
+        compositor: wuc.compositor()?.as_interface::<Compositor>().clone(),
     })
 }
 
@@ -160,7 +171,7 @@ fn surface_attached(world: &World, entity: Entity) -> bool {
     sg.is_valid()
         && vg
             .visual()
-            .and_then(|v| v.cast::<windows::UI::Composition::SpriteVisual>().ok())
+            .and_then(|v| v.as_interface::<WucVisual>().cast::<SpriteVisual>().ok())
             .is_some_and(|s| s.Brush().is_ok())
 }
 
@@ -169,13 +180,14 @@ fn surface_attached(world: &World, entity: Entity) -> bool {
 #[test]
 fn device_loss_recovers_window_visual_surface_command_list_and_compositor() {
     crate::common::on_gpu_owner_thread(move || {
-        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WS_POPUP};
-        use windows::core::w;
+        use crate::bindings::{CreateWindowExW, DestroyWindow, WS_POPUP};
+        use windows_core::w;
 
         // 表示しない最上位の窓（WindowGraphics は実の HWND が要る）
+        // SAFETY: 組み込みの窓の種類と静的な文字列で作り、親・メニュー・インスタンス・引数は null。
         let hwnd = unsafe {
             CreateWindowExW(
-                Default::default(),
+                0,
                 w!("STATIC"),
                 w!(""),
                 WS_POPUP,
@@ -183,13 +195,13 @@ fn device_loss_recovers_window_visual_surface_command_list_and_compositor() {
                 0,
                 32,
                 32,
-                None,
-                None,
-                None,
-                None,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
             )
-        }
-        .expect("hidden window");
+        };
+        assert!(!hwnd.is_null(), "hidden window");
 
         let mut ecs = EcsWorld::new();
         let entity = ecs
@@ -204,7 +216,7 @@ fn device_loss_recovers_window_visual_surface_command_list_and_compositor() {
                     }),
                     ..Default::default()
                 },
-                WindowHandle { hwnd },
+                WindowHandle::from_raw(hwnd.cast()),
                 HasGraphicsResources,
                 // 窓の大きさはレイアウトが決める（窓の通知を回さないので箱の大きさで与える）
                 BoxStyle {
@@ -270,6 +282,7 @@ fn device_loss_recovers_window_visual_surface_command_list_and_compositor() {
 
         drop((before, after));
         ecs.world_mut().clear_entities();
+        // SAFETY: 上で作った窓を 1 回だけ壊す。
         unsafe {
             let _ = DestroyWindow(hwnd);
         }

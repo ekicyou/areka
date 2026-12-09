@@ -1,7 +1,5 @@
 //! 文字の層を進める相と、文字の層に触る相の借りられない時の扱いと、次のフレームを起こす時刻。
 
-use std::sync::mpsc;
-
 use areka_emo_text::actor::spawn_emo_text;
 use areka_sakura::{CueCommand, TalkCue};
 use dola::cue::CueSink;
@@ -15,7 +13,10 @@ use super::test_support::{capture_logs, count_level, headless_wiring_with, zero_
 use super::*;
 
 fn headless_wiring() -> RuntimeWiring {
-    headless_wiring_with(mpsc::channel::<PresentCommand>().1, zero_clock())
+    headless_wiring_with(
+        areka_actor::retained_channel::<PresentCommand>().1,
+        zero_clock(),
+    )
 }
 
 fn actor() -> ActorKey {
@@ -106,7 +107,7 @@ fn text_layer_phases_skip_and_log_once_per_streak_while_the_layer_is_borrowed() 
             let _ = run_text_scale_phase(w, world);
         }),
         ("text", |w, world| {
-            run_text_phase(w, world, Some(at_ms(1_000)))
+            run_text_phase(w, GhostSeatId::FIRST, world, Some(at_ms(1_000)))
         }),
     ];
     for (name, phase) in phases {
@@ -186,19 +187,21 @@ fn an_uncapped_wake_deadline_is_the_cue_time_itself() {
     }
 }
 
-/// 本番の `frame_system` で、進める相は結線を取り出した直後・作業領域の同期より前に 1 つだけ在る。
+/// 本番の `frame_system` で、進める相は作業領域の同期の後、席ごとの相の先頭に 1 つだけ在る。
 #[test]
 fn the_frame_calls_the_advance_phase_first() {
     let code = code_only(include_str!("frame.rs"));
-    let call = "run_text_advance_phase(&mut wiring, world, None);";
+    let call = "run_text_advance_phase(wiring, world, None);";
     assert_eq!(code.matches(call).count(), 1, "呼出がちょうど 1 つではない");
-    let (remove, advance, sync) = (
-        index_of(&code, "world.remove_non_send::<RuntimeWiring>()"),
-        index_of(&code, call),
+    let (sync, seats, phases, advance, attach) = (
         index_of(&code, "work_area_sync::sync_monitor_snapshot(world)"),
+        index_of(&code, "seat_loop::for_each_wired_seat("),
+        index_of(&code, "fn run_seat_phases("),
+        index_of(&code, call),
+        index_of(&code, "run_attach_phase(wiring, seat, world);"),
     );
     assert!(
-        remove < advance && advance < sync,
-        "結線を取り出した直後・最初の相の前に無い（remove={remove}・advance={advance}・sync={sync}）"
+        sync < seats && phases < advance && advance < attach,
+        "同期の後・席ごとの相の先頭に無い（sync={sync}・seats={seats}・advance={advance}・attach={attach}）"
     );
 }

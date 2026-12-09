@@ -70,10 +70,9 @@
 
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::NonSendMarker;
-use windows::Win32::Foundation::HWND;
 
 use super::transition_diag::{ORIGIN_ZORDER_PAIR, WriteTag};
-use super::zorder_chain::pair_released_by_chain;
+use super::zorder_chain::pair_released_by_any_chain;
 use super::zorder_pair::{
     InsertSpec, PairFixDecision, PairObservation, PairTrigger, PeerLoss, SkipReason,
     decide_pair_fix, log_orphan_request_dropped, log_owner_detach_failed, log_owner_detached,
@@ -87,6 +86,7 @@ use super::{
     WindowPos, ZOrder, ZOrderChainPlan, ZOrderPairStrategy,
 };
 use crate::api::clear_window_owner;
+use crate::bindings::HWND;
 
 // ============================================================================
 // IssuedPairFix - 出した指令の次巡への持ち越し
@@ -112,14 +112,14 @@ pub struct IssuedPairFix {
     pub(crate) insert_after: InsertSpec,
 }
 
-// SAFETY: `IssuedPairFix` は [`InsertSpec`] を保持し、その `After` バリアントが `HWND`
-// （windows-rs では `*mut c_void` の newtype）を内包するため自動では Send/Sync が導出されず、
-// `Component`（ECS は Send+Sync を要求）にするためこの手動 impl は必須である。
-// 健全性: 保持するのは**出した指令の写し**にすぎず、窓の所有権も破棄責務も伴わない。
-// この値を Win32 へ渡すのは本モジュールの維持系だけであり、当該 system は NonSend
-// パラメータで UI スレッド固定されている。[`OwnerLink`](super::OwnerLink) と同根の
-// crate 標準の HWND 取り扱い方針。
+// SAFETY: IssuedPairFix は [`InsertSpec`]（`After(HWND)` の枝）を持つ。
+// 作る: UI スレッド（FrameFinalize の [`apply_zorder_pair_maintenance`] が是正を出した巡に commands で入れる。
+// `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定し、係は `NonSendMarker` も取る）。使う: 同じ係だけ
+// （次の巡に `record_verification` へ渡す。`par_iter`／`ComputeTaskPool` へ仕事を出さない）。捨てる: UI スレッド（同じ係が
+// commands で要求ごと外すか、窓の実体の despawn か、UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: HWND は所有も破棄の務めも伴わない窓の識別子の値で、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for IssuedPairFix {}
+// SAFETY: 共有の参照 `&IssuedPairFix` を持つのは UI スレッドの `apply_zorder_pair_maintenance` だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for IssuedPairFix {}
 
 // ============================================================================
@@ -160,7 +160,10 @@ pub(crate) fn plan_pair_fix(obs: &PairObservation, fix: PairFixDecision) -> Opti
     Some(PairFixPlan {
         target,
         insert_after: fix.insert_spec()?,
-        expected: ExpectedOrder { above, below },
+        expected: ExpectedOrder {
+            above: WindowHandle::new(above),
+            below: WindowHandle::new(below),
+        },
     })
 }
 
@@ -183,7 +186,7 @@ pub(crate) fn plan_pair_fix(obs: &PairObservation, fix: PairFixDecision) -> Opti
 pub(crate) fn pair_fix_command(hwnd: HWND, insert_after: InsertSpec) -> SetWindowPosCommand {
     let pos = WindowPos {
         zorder: match insert_after {
-            InsertSpec::After(after) => ZOrder::InsertAfter(after),
+            InsertSpec::After(after) => ZOrder::InsertAfter(WindowHandle::new(after)),
             // 「最上位へ」と「通常帯の最上へ」は指令としては同じ（区別は記録の側で保つ）。
             InsertSpec::TopEdge | InsertSpec::TopOfNormalBand => ZOrder::Top,
         },
@@ -193,7 +196,7 @@ pub(crate) fn pair_fix_command(hwnd: HWND, insert_after: InsertSpec) -> SetWindo
         ..WindowPos::new()
     };
     SetWindowPosCommand::new(
-        hwnd,
+        WindowHandle::new(hwnd),
         0,
         0,
         0,
@@ -281,11 +284,17 @@ fn detach_owner_links_for_lost_peers(
         // 外した先を記録に残せる形でのみ Win32 を呼ぶ。自分のハンドルが既に無ければ
         // 外す対象の窓が特定できない——黙って読み飛ばさず理由つきの見送りにする。
         match handle {
-            Some(handle) => match clear_window_owner(handle.hwnd) {
-                Ok(()) => log_owner_detached(entity, peer, handle.hwnd, link.owner_hwnd, loss),
-                Err(err) => {
-                    log_owner_detach_failed(entity, peer, handle.hwnd, link.owner_hwnd, &err)
+            Some(handle) => match clear_window_owner(handle.hwnd()) {
+                Ok(()) => {
+                    log_owner_detached(entity, peer, handle.hwnd(), link.owner_hwnd.hwnd(), loss)
                 }
+                Err(err) => log_owner_detach_failed(
+                    entity,
+                    peer,
+                    handle.hwnd(),
+                    link.owner_hwnd.hwnd(),
+                    &err,
+                ),
             },
             None => {
                 record_decision(
@@ -323,7 +332,7 @@ fn detach_owner_links_for_lost_peers(
 ///
 /// # 鎖が外させる組の要求
 ///
-/// 同じフレームに公開済みの望む鎖を直に読み、`pair_released_by_chain` が真の組に付いた
+/// 同じフレームに公開済みの望む鎖を直に読み、`pair_released_by_any_chain` が真の組に付いた
 /// 要求は、未適用でも検証待ちでも判断・照合をせずに `ReleasedByChain` を記録して落とす
 /// （直上へ直す指令を 1 本も積まない）。沈降の観測にも同じ鎖を渡す。
 ///
@@ -380,7 +389,7 @@ pub fn apply_zorder_pair_maintenance(
 
     // ストラテジ未挿入は結線前の状態。既定（案 A）で動く。
     let strategy = strategy.map(|s| *s).unwrap_or_default();
-    let chain = chain.as_deref().and_then(|plan| plan.chain.as_ref());
+    let chain = chain.as_deref();
 
     // 破棄の後始末を先に済ませる——相手が消えた窓の owner は、この巡のうちに外れていないと
     // 登録の取り崩し（`DestroyWindow`）に間に合わない。
@@ -404,7 +413,7 @@ pub fn apply_zorder_pair_maintenance(
 
     for (entity, declaration, mut request, issued) in requests.iter_mut() {
         let peer = declaration.peer;
-        if pair_released_by_chain(chain, entity, peer) {
+        if chain.is_some_and(|plan| pair_released_by_any_chain(plan, entity, peer)) {
             // 鎖が結び目を外している組。直上へ直せば書かれた並びを崩す。
             record_decision(
                 entity,
@@ -416,10 +425,10 @@ pub fn apply_zorder_pair_maintenance(
                 .remove::<(ReassertZOrder, IssuedPairFix)>();
             continue;
         }
-        let above_hwnd = handles.get(entity).ok().flatten().map(|h| h.hwnd);
+        let above_hwnd = handles.get(entity).ok().flatten().map(|h| h.hwnd());
         let peer_lookup = handles.get(peer);
         let below_alive = peer_lookup.is_ok();
-        let below_hwnd = peer_lookup.ok().flatten().map(|h| h.hwnd);
+        let below_hwnd = peer_lookup.ok().flatten().map(|h| h.hwnd());
 
         if let Some(expected) = request.pending_verify {
             // 検証は 1 巡限り。結果によらずここで要求と持ち越しを外す。
@@ -455,7 +464,7 @@ pub fn apply_zorder_pair_maintenance(
                 peer,
                 issued.insert_after,
                 expected,
-                measure_window_below(expected.above),
+                measure_window_below(expected.above.hwnd()),
             );
             continue;
         }

@@ -1,0 +1,28 @@
+{
+  "feature_name": "idle-alloc-churn",
+  "created_at": "2026-12-07T11:40:05Z",
+  "updated_at": "2026-12-08T06:14:39Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true,
+      "generated_at": "2026-12-07T11:42:09Z"
+    },
+    "design": {
+      "generated": true,
+      "approved": true,
+      "generated_at": "2026-12-07T12:38:00Z"
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-08T06:14:39Z"
+    }
+  },
+  "ready_for_implementation": false
+}

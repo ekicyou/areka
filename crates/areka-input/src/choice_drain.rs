@@ -28,6 +28,7 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
 use super::balloon::{ChoiceSelection, ChoiceSelectionInbox};
+use areka_placement::seat::{in_seat_map, seats_in_map};
 
 /// dispatcher への投函端（NonSend・UI スレッド所有）。
 ///
@@ -107,32 +108,30 @@ fn forward_all(inbox: &Receiver<ChoiceSelection>, dispatcher: &Sender<Dispatcher
 
 /// 受信口 drain の排他システム（Input スケジュール）。
 ///
-/// NonSend の `ChoiceSelectionInbox`（`wire_balloon_choice` 挿入）と `ChoiceForwarder`
-/// （[`wire_choice_drain`] 挿入）をともに共有借用し（両方 `&World` 借用ゆえ両立）、
+/// 席ごとに、席の表の `ChoiceSelectionInbox`（`wire_balloon_choice` が作る）と `ChoiceForwarder`
+/// （[`wire_choice_drain`] が作る）をともに共有借用し（両方 `&World` 借用ゆえ両立）、
 /// `forward_all` へ委譲する。
 ///
 /// 資源不在は self-gating の no-op（`trace!`＋return）。
 /// どちらも本体がゴーストの起動の結線で置くので、不在は結線の前と結線の無い起動のあいだである。
 /// 毎フレーム走る排他システムゆえ panic せず無記録でもなく縮退する。
 pub(crate) fn drain_choice_selections(world: &mut World) {
-    let Some(inbox) = world.get_non_send::<ChoiceSelectionInbox>() else {
-        tracing::trace!(
-            event = "choice_drain_no_inbox",
-            "ChoiceSelectionInbox 不在（wire_balloon_choice 前）: drain を no-op 縮退"
-        );
-        return;
-    };
-    let Some(forwarder) = world.get_non_send::<ChoiceForwarder>() else {
-        tracing::trace!(
-            event = "choice_drain_no_forwarder",
-            "ChoiceForwarder 不在（wire_choice_drain 前）: drain を no-op 縮退"
-        );
-        return;
-    };
-    forward_all(&inbox.0, &forwarder.dispatcher);
+    // 席を起きた順に回し、その席の受け口をその席の dispatcher へだけ送る。
+    for seat in seats_in_map::<ChoiceSelectionInbox>(world) {
+        let inbox = in_seat_map::<ChoiceSelectionInbox>(world, seat).expect("表から引いた席");
+        let Some(forwarder) = in_seat_map::<ChoiceForwarder>(world, seat) else {
+            tracing::trace!(
+                event = "choice_drain_no_forwarder",
+                seat = %seat,
+                "ChoiceForwarder 不在（wire_choice_drain 前）: drain を no-op 縮退"
+            );
+            continue;
+        };
+        forward_all(&inbox.0, &forwarder.dispatcher);
+    }
 }
 
-/// dispatcher 投函端を NonSend 挿入する。
+/// dispatcher 投函端を作り、席を据えるまで預ける（`seat_route::bind_pending_input` が席の表へ移す）。
 /// drain 排他システムの登録は [`register_choice_drain`] が行う。
 ///
 /// 本体がゴーストの起動ごとに**同期**（schedule 実行外の World 変更）で呼ぶ（状態の載せ替え＝n 回。
@@ -141,7 +140,7 @@ pub(crate) fn drain_choice_selections(world: &mut World) {
 /// Precondition: drain の時点で `wire_balloon_choice` 済み（`ChoiceSelectionInbox` 存在・挿入どうしは互いを読まない）。
 /// Postcondition: 以降のフレームで受信済み通知は全件送出試行済み・失敗は warn 記録。
 pub fn wire_choice_drain(world: &mut World, dispatcher: Sender<DispatcherMsg>) {
-    world.insert_non_send(ChoiceForwarder { dispatcher });
+    crate::seat_route::pending(world).forwarder = Some(ChoiceForwarder { dispatcher });
 }
 
 /// 受信口の取り出しを入力の段へ登録する（登録だけ・持ち物は置かない）。
@@ -161,6 +160,7 @@ pub fn register_choice_drain(world: &mut World) {
 mod tests {
     use super::*;
     use crate::balloon::test_support::capture_logs;
+    use areka_placement::seat::SeatMapForTest;
     use std::sync::mpsc::{self, TryRecvError};
 
     /// 登録専用の関数は単独で呼べ、入力の段へ取り出しをちょうど 1 つ足し、持ち物は置かない。
@@ -177,7 +177,7 @@ mod tests {
             .map_or(0, |s| s.systems_len());
         assert_eq!(input, 1, "取り出しの 1 本だけが載る");
         assert!(
-            world.get_non_send::<ChoiceForwarder>().is_none(),
+            world.first_seat_map::<ChoiceForwarder>().is_none(),
             "登録は持ち物を置かない"
         );
     }
@@ -190,13 +190,17 @@ mod tests {
         let (dispatcher_tx, _dispatcher_rx) = mpsc::channel::<DispatcherMsg>();
 
         wire_choice_drain(&mut world, dispatcher_tx);
+        crate::seat_route::bind_pending_input(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+        );
 
         assert!(
             !world.resource::<Schedules>().contains(Input),
             "結線は系を登録しない"
         );
         assert!(
-            world.get_non_send::<ChoiceForwarder>().is_some(),
+            world.first_seat_map::<ChoiceForwarder>().is_some(),
             "結線は持ち物を置く"
         );
     }

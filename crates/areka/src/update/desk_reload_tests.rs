@@ -9,6 +9,8 @@
 //! 終了の後・別のゴーストなら捨てる／切替が既定へ戻ると列は捨てる。読み直しの切替が終わると成功した
 //! 走行の残り（印つき）が消え、読み直しでない切替・失敗した切替では消さない。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use std::path::PathBuf;
 
 use areka_kanade::ChangeOrigin;
@@ -105,10 +107,11 @@ fn a_reload_of_the_running_ghost_boots_with_the_tail_head_and_sends_the_rest_aft
         rig.world.run_schedule(Input);
         let reserved = rig
             .world
-            .get_non_send::<SwitchInFlight>()
+            .first_seat_map::<SwitchInFlight>()
             .map(|f| f.target.folder.clone());
         let midway = request_ghost_switch(
             &mut rig.world,
+            GhostSeatId::FIRST,
             SwitchRequest {
                 ghost: GhostSpec::Folder("B".to_owned()),
                 raise_event: true,
@@ -119,17 +122,15 @@ fn a_reload_of_the_running_ghost_boots_with_the_tail_head_and_sends_the_rest_aft
         let finished = rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls("A").len() == 2
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none()
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none()
                     && gets(rig, "A", "OnUpdateResult") == 1)
         });
         (reserved, midway, finished)
     });
     let (calls, b) = (rig.calls("A"), boots_of(&rig, "B"));
     let exited = rig.exit_requested();
-    let current = rig
-        .world
-        .get_resource::<BootContext>()
-        .and_then(|ctx| ctx.current.ghost.folder.clone());
+    let current = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        .and_then(|ctx| ctx.ghost.folder.clone());
     let remembered = rig.world.non_send::<UpdateDesk>().after_switch.clone();
     assert!(rig.shutdown());
 
@@ -303,26 +304,33 @@ fn a_reload_that_cannot_run_sends_or_drops_the_tail_by_reason() {
     let mut switching = reservation(SwitchStage::SendOff);
     switching.target.dir = rig.root.ghost_dir("B");
     switching.prev.dir = a_dir.clone();
-    rig.world.insert_non_send(switching);
+    rig.world.put_first_seat_map(switching);
     assert_not_reloaded(&mut rig, a_dir.clone(), skipped("switching"), Fate::Sent);
-    rig.world.remove_non_send::<SwitchInFlight>();
+    rig.world.take_first_seat_map::<SwitchInFlight>();
 
     // 引数の起動（根の目録の外＝フォルダ名が無い）→ 今のゴーストへ送る。
-    let ghost = rig.world.resource::<BootContext>().current.ghost.clone();
+    let ghost = areka_session::ghost_seats_test_support::current_for_test(&rig.world)
+        .expect("席の決め")
+        .ghost
+        .clone();
     {
-        let mut ctx = rig.world.resource_mut::<BootContext>();
-        ctx.argv_session = true;
-        ctx.current.ghost.route = GhostRoute::Argv;
-        ctx.current.ghost.folder = None;
+        rig.world.resource_mut::<BootContext>().argv_session = true;
+        let mut current =
+            areka_session::ghost_seats_test_support::current_for_test_mut(&mut rig.world)
+                .expect("席の決め");
+        current.0.ghost.route = GhostRoute::Argv;
+        current.0.ghost.folder = None;
     }
     assert_not_reloaded(&mut rig, a_dir.clone(), skipped("argv"), Fate::Sent);
 
     // 切替の入口が受け付けない（目録に無いフォルダ名＝`NotFound`）→ 今のゴーストへ送る。
     {
-        let mut ctx = rig.world.resource_mut::<BootContext>();
-        ctx.argv_session = false;
-        ctx.current.ghost = ghost;
-        ctx.current.ghost.folder = Some("Z".to_owned());
+        rig.world.resource_mut::<BootContext>().argv_session = false;
+        let mut current =
+            areka_session::ghost_seats_test_support::current_for_test_mut(&mut rig.world)
+                .expect("席の決め");
+        current.0.ghost = ghost;
+        current.0.ghost.folder = Some("Z".to_owned());
     }
     assert_not_reloaded(
         &mut rig,
@@ -330,7 +338,11 @@ fn a_reload_that_cannot_run_sends_or_drops_the_tail_by_reason() {
         ("update_reload_requested", "verdict", "NotFound"),
         Fate::Sent,
     );
-    rig.world.resource_mut::<BootContext>().current.ghost.folder = Some("A".to_owned());
+    areka_session::ghost_seats_test_support::current_for_test_mut(&mut rig.world)
+        .expect("席の決め")
+        .0
+        .ghost
+        .folder = Some("A".to_owned());
 
     // 終了が始まった後に届いた頼みは落とし、列も捨てる。
     let _ = begin_close(&mut rig.world);
@@ -342,7 +354,7 @@ fn a_reload_that_cannot_run_sends_or_drops_the_tail_by_reason() {
     );
 
     let (a, exited) = (boots_of(&rig, "A").len(), rig.exit_requested());
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     assert!(rig.shutdown());
     assert_eq!((a, exited, reserved), (1, false, false));
 }
@@ -393,7 +405,7 @@ fn a_finished_reload_purges_the_marked_leftover_once() {
         rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls("A").len() == 2
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         })
     });
     let remembered = rig.world.non_send::<UpdateDesk>().after_switch.clone();
@@ -433,6 +445,7 @@ fn a_switch_without_a_reload_leaves_the_marked_leftover() {
     let ((verdict, finished), events) = capture(|| {
         let verdict = request_ghost_switch(
             &mut rig.world,
+            GhostSeatId::FIRST,
             SwitchRequest {
                 ghost: GhostSpec::Folder("A".to_owned()),
                 raise_event: false,
@@ -443,7 +456,7 @@ fn a_switch_without_a_reload_leaves_the_marked_leftover() {
         let finished = rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls("A").len() == 2
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         });
         (verdict, finished)
     });
@@ -492,7 +505,7 @@ fn a_failed_reload_switch_drops_the_remembered_folder_and_the_tail() {
         rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls(DEFAULT_GHOST_FOLDER).len() == 1
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         })
     });
     let exited = rig.exit_requested();

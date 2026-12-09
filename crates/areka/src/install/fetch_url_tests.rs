@@ -185,18 +185,17 @@ fn fetch_once(
     make: MakeFetch,
     dir: std::path::PathBuf,
 ) -> (mpsc::Receiver<RawInstallRequest>, mpsc::Receiver<DeskAsk>) {
-    let (raw, raw_rx) = mpsc::channel();
-    let (desk, desk_rx) = mpsc::channel();
+    let (raw, raw_rx) = wintf::ecs::world::waking_channel();
+    let (desk, desk_rx) = wintf::ecs::world::waking_channel();
     let tools = FetchTools {
         dir,
         make,
         online: &UNOBSERVED,
     };
     let urls = spawn_fetcher(
-        URL.to_owned(),
+        (URL.to_owned(), raw),
         tools,
         Arc::new(WorkGate::default()),
-        raw,
         desk,
     );
     assert!(urls.is_some(), "install-fetch が起きる");
@@ -270,7 +269,7 @@ fn failure_logs_one_error_with_url_and_reason_and_sends_nothing() {
     for (label, maker) in cases {
         let tmp = TempPath::new("fetch-url-log");
         let dir = tmp.child("download");
-        let (tx, rx) = mpsc::channel::<RawInstallRequest>();
+        let (tx, rx) = wintf::ecs::world::waking_channel::<RawInstallRequest>();
 
         let ((), events) =
             capture(|| fetch_and_send(URL, &maker, &dir, SystemTime::now(), &tx, &UNOBSERVED));
@@ -298,7 +297,7 @@ fn failure_logs_one_error_with_url_and_reason_and_sends_nothing() {
 fn success_logs_done_without_warnings() {
     let tmp = TempPath::new("fetch-url-done");
     let dir = tmp.child("download");
-    let (tx, rx) = mpsc::channel::<RawInstallRequest>();
+    let (tx, rx) = wintf::ecs::world::waking_channel::<RawInstallRequest>();
 
     let ((), events) = capture(|| {
         fetch_and_send(
@@ -361,7 +360,7 @@ fn online_is_raised_during_the_fetch_and_restored_on_every_exit() {
             // フォルダの場所にファイルを置く＝フォルダを作れない。
             fs::write(&dir, b"not a dir").expect("書ける");
         }
-        let (tx, rx) = mpsc::channel::<RawInstallRequest>();
+        let (tx, rx) = wintf::ecs::world::waking_channel::<RawInstallRequest>();
         // 成功の他は受信端を落とす（送るのは成功と「送れない」だけ＝送れない経路になる）。
         let rx = success.then_some(rx);
         seen.store(false, Ordering::SeqCst);

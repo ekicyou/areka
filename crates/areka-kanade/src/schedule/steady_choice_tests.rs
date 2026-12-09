@@ -4,7 +4,7 @@ use super::test_support::{
 };
 use super::*;
 use crate::msg::ShioriCall;
-use crate::schedule::translate_test_support::pass_translate;
+use crate::schedule::translate_test_support::{pass_translate, strip_answer};
 use crate::schedule::{ActiveTalk, step};
 use crate::talk::StartTalk;
 use dola::time::testing::at_ms;
@@ -140,6 +140,7 @@ fn named_choice_emits_only_the_named_event() {
         )),
         &config(),
     );
+    let actions = strip_answer(&actions);
     assert_eq!(actions.len(), 1, "第 1 段の GET を 1 件だけ発行する");
     let (id, refs) = expect_get_call(&actions[0]);
     assert_eq!(
@@ -173,6 +174,7 @@ fn canonical_choice_emits_choice_select_ex_with_canonical_layout() {
         Input::Choice(choice_input_of("choice1", "ラベル", &["r0", "r1"])),
         &config(),
     );
+    let actions = strip_answer(&actions);
     assert_eq!(actions.len(), 1);
     let (id, refs) = expect_get_call(&actions[0]);
     assert_eq!(id, "OnChoiceSelectEx", "正典形は Ex が先行段（Req2.2）");

@@ -129,6 +129,7 @@ pub(crate) async fn call(tx: Sender<ToolRequest>, call: ToolCall, limit: Duratio
         // 受け口が落ちている（終了の途中）。返ってきた要求ごと落とし、待たない。
         (String::new(), shutting_down(tool))
     } else {
+        areka_actor::delivered();
         let answered = pending.answered();
         let _ = tokio::time::timeout(limit, answered.cancelled()).await;
         match pending.try_answer() {

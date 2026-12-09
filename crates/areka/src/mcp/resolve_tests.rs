@@ -2,13 +2,14 @@
 //!
 //! ⑴ 解決の判断（名前・本体側名・英字の大小・前後の空白・フルパス・省略・空と空白だけ・0 体・`Reject`）
 //! ⑵ 一覧の値（名前あり・`name` 無し）が同じゴーストへ戻ること
-//! ⑶ World からの読み取り（GhostSlot 無し・置き場が空・実行系の無い単位は無し）
+//! ⑶ World からの読み取り（GhostSeats 無し・置き場が空・実行系の無い単位は無し）
 //! ⑷ `ask_kanade`（預けて後から答える・返信端の落ち・送れない・送り口が無い・`ghost_name` の有無で 2 通りの「降りた」）
 
+use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::path::PathBuf;
 use std::sync::mpsc;
 
-use areka_kanade::{ExecutionSnapshot, ExecutionStatus};
+use areka_kanade::{ExecutionSnapshot, ExecutionStatus, StatusQueryReply};
 use areka_mcp::tools::get_status::Args;
 use areka_mcp::tools::{Pending, ToolCall, ToolRequest};
 use bevy_ecs::world::World;
@@ -18,12 +19,13 @@ use super::*;
 use crate::mcp::kanade_fake_test_support::{answer, body_and_error, ghost, rig};
 use crate::mcp::{McpLater, drain};
 use crate::session_tests::warn_or_worse;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 
 const ROOT: &str = r"C:\ssp\ghost\emily4";
 
 fn named() -> ActiveGhost {
     ActiveGhost {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         name: Some("Emily/Phase4.5".to_string()),
         sakura_name: Some("エミリ".to_string()),
         root: PathBuf::from(ROOT),
@@ -32,6 +34,7 @@ fn named() -> ActiveGhost {
 
 fn unnamed() -> ActiveGhost {
     ActiveGhost {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         name: None,
         sakura_name: None,
         root: PathBuf::from(ROOT),
@@ -41,6 +44,7 @@ fn unnamed() -> ActiveGhost {
 /// 名前が無く本体側名だけを持つ 1 体。
 fn sakura_only() -> ActiveGhost {
     ActiveGhost {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         name: None,
         sakura_name: Some("エミリ".to_string()),
         root: PathBuf::from(ROOT),
@@ -50,7 +54,7 @@ fn sakura_only() -> ActiveGhost {
 /// 名前ありの 1 体へ `ghost_name` を、省略を起動中へ解く扱い（`UseActive`）で解いた結果。
 fn solve(ghost_name: Option<&str>) -> Result<ActiveGhost, &'static str> {
     let g = named();
-    resolve(Some(&g), ghost_name, Omitted::UseActive).cloned()
+    resolve(std::slice::from_ref(&g), ghost_name, Omitted::UseActive).cloned()
 }
 
 // ---- ⑴ 解決の判断 ---------------------------------------------------------
@@ -72,13 +76,19 @@ fn sakura_name_resolves() {
     assert_eq!(solve(Some("エミリ")), Ok(named()));
     // `name` が無くても本体側名で解決する。
     let g = sakura_only();
-    assert_eq!(resolve(Some(&g), Some("エミリ"), Omitted::Reject), Ok(&g));
+    assert_eq!(
+        resolve(std::slice::from_ref(&g), Some("エミリ"), Omitted::Reject),
+        Ok(&g)
+    );
     // 本体側名も名前と同じ規則で、半角の英字の大小を畳む。
     let g = ActiveGhost {
         sakura_name: Some("Emi".to_string()),
         ..sakura_only()
     };
-    assert_eq!(resolve(Some(&g), Some("eMI"), Omitted::Reject), Ok(&g));
+    assert_eq!(
+        resolve(std::slice::from_ref(&g), Some("eMI"), Omitted::Reject),
+        Ok(&g)
+    );
 }
 
 #[test]
@@ -87,7 +97,7 @@ fn non_name_strings_do_not_resolve() {
     for g in [named(), sakura_only()] {
         for given in ["エモ", "エミリー", "Emily", "Nobody"] {
             assert_eq!(
-                resolve(Some(&g), Some(given), Omitted::UseActive),
+                resolve(std::slice::from_ref(&g), Some(given), Omitted::UseActive),
                 Err(CANNOT_FIND),
                 "{given}"
             );
@@ -98,18 +108,23 @@ fn non_name_strings_do_not_resolve() {
 #[test]
 fn kana_width_and_fullwidth_case_differences_do_not_resolve() {
     let g = ActiveGhost {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         name: Some("えもＡＢＣ".to_string()),
         sakura_name: None,
         root: PathBuf::from(ROOT),
     };
     assert_eq!(
-        resolve(Some(&g), Some("えもＡＢＣ"), Omitted::UseActive),
+        resolve(
+            std::slice::from_ref(&g),
+            Some("えもＡＢＣ"),
+            Omitted::UseActive
+        ),
         Ok(&g)
     );
     // かなの違い・全角の英字の大小・全角と半角。
     for given in ["エモＡＢＣ", "えもａｂｃ", "えもABC"] {
         assert_eq!(
-            resolve(Some(&g), Some(given), Omitted::UseActive),
+            resolve(std::slice::from_ref(&g), Some(given), Omitted::UseActive),
             Err(CANNOT_FIND),
             "{given}"
         );
@@ -134,18 +149,23 @@ fn name_with_surrounding_whitespace_resolves() {
 #[test]
 fn inner_whitespace_difference_does_not_resolve() {
     let g = ActiveGhost {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         name: Some("Emily Phase".to_string()),
         sakura_name: None,
         root: PathBuf::from(ROOT),
     };
     assert_eq!(
-        resolve(Some(&g), Some("Emily Phase"), Omitted::UseActive),
+        resolve(
+            std::slice::from_ref(&g),
+            Some("Emily Phase"),
+            Omitted::UseActive
+        ),
         Ok(&g)
     );
     // 途中の空白は除かない。
     for given in ["Emily  Phase", "Emily\u{3000}Phase", "EmilyPhase"] {
         assert_eq!(
-            resolve(Some(&g), Some(given), Omitted::UseActive),
+            resolve(std::slice::from_ref(&g), Some(given), Omitted::UseActive),
             Err(CANNOT_FIND),
             "{given:?}"
         );
@@ -160,7 +180,7 @@ fn blank_or_empty_cannot_find() {
         for omitted in [Omitted::UseActive, Omitted::Reject] {
             for given in ["", "   ", "\t", "\u{3000}"] {
                 assert_eq!(
-                    resolve(active, Some(given), omitted),
+                    resolve(active.cloned().as_slice(), Some(given), omitted),
                     Err(CANNOT_FIND),
                     "{given:?} {omitted:?} {}",
                     active.is_some()
@@ -182,7 +202,7 @@ fn full_path_with_surrounding_whitespace_does_not_resolve() {
             "\u{3000}C:/ssp/ghost/emily4",
         ] {
             assert_eq!(
-                resolve(Some(&g), Some(given), Omitted::UseActive),
+                resolve(std::slice::from_ref(&g), Some(given), Omitted::UseActive),
                 Err(CANNOT_FIND),
                 "{given:?}"
             );
@@ -203,7 +223,7 @@ fn every_spelling_resolves_to_the_same_ghost() {
         ROOT,
         "c:/ssp/ghost/emily4/",
     ] {
-        let got = resolve(Some(&g), Some(given), Omitted::Reject);
+        let got = resolve(std::slice::from_ref(&g), Some(given), Omitted::Reject);
         assert_eq!(got, Ok(&g), "{given:?}");
         let got = got.unwrap();
         assert!(std::ptr::eq(got, &g), "{given:?}");
@@ -249,13 +269,16 @@ fn omitted_with_use_active_resolves_to_the_active_one() {
 #[test]
 fn omitted_with_reject_is_not_active() {
     let g = named();
-    assert_eq!(resolve(Some(&g), None, Omitted::Reject), Err(NOT_ACTIVE));
+    assert_eq!(
+        resolve(std::slice::from_ref(&g), None, Omitted::Reject),
+        Err(NOT_ACTIVE)
+    );
 }
 
 #[test]
 fn no_active_ghost_omitted_is_not_active() {
     for omitted in [Omitted::UseActive, Omitted::Reject] {
-        assert_eq!(resolve(None, None, omitted), Err(NOT_ACTIVE));
+        assert_eq!(resolve(&[], None, omitted), Err(NOT_ACTIVE));
     }
 }
 
@@ -263,10 +286,10 @@ fn no_active_ghost_omitted_is_not_active() {
 fn no_active_ghost_with_name_cannot_find() {
     for omitted in [Omitted::UseActive, Omitted::Reject] {
         assert_eq!(
-            resolve(None, Some("Emily/Phase4.5"), omitted),
+            resolve(&[], Some("Emily/Phase4.5"), omitted),
             Err(CANNOT_FIND)
         );
-        assert_eq!(resolve(None, Some(ROOT), omitted), Err(CANNOT_FIND));
+        assert_eq!(resolve(&[], Some(ROOT), omitted), Err(CANNOT_FIND));
     }
 }
 
@@ -274,7 +297,11 @@ fn no_active_ghost_with_name_cannot_find() {
 fn reject_with_name_still_resolves() {
     let g = named();
     assert_eq!(
-        resolve(Some(&g), Some("Emily/Phase4.5"), Omitted::Reject),
+        resolve(
+            std::slice::from_ref(&g),
+            Some("Emily/Phase4.5"),
+            Omitted::Reject
+        ),
         Ok(&g)
     );
 }
@@ -290,6 +317,7 @@ fn listed_value_is_name_when_present() {
 fn listed_value_is_full_path_without_trailing_separator_when_name_absent() {
     assert_eq!(listed_value(&unnamed()), ROOT);
     let trailing = ActiveGhost {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         name: None,
         sakura_name: None,
         root: PathBuf::from(r"C:\ssp\ghost\emily4\"),
@@ -302,7 +330,11 @@ fn listed_value_resolves_back_to_the_same_ghost() {
     for g in [named(), unnamed(), sakura_only()] {
         for omitted in [Omitted::UseActive, Omitted::Reject] {
             let value = listed_value(&g);
-            assert_eq!(resolve(Some(&g), Some(&value), omitted), Ok(&g), "{value}");
+            assert_eq!(
+                resolve(std::slice::from_ref(&g), Some(&value), omitted),
+                Ok(&g),
+                "{value}"
+            );
         }
     }
 }
@@ -311,24 +343,24 @@ fn listed_value_resolves_back_to_the_same_ghost() {
 
 #[test]
 fn active_is_none_without_ghost_slot() {
-    assert_eq!(active(&World::new()), None);
+    assert_eq!(active(&World::new()), Vec::new());
 }
 
 #[test]
 fn active_is_none_when_slot_is_empty() {
     let mut world = World::new();
-    world.insert_non_send(GhostSlot(None));
-    assert_eq!(active(&world), None);
+    seat_slot_for_test(&mut world, None);
+    assert_eq!(active(&world), Vec::new());
 }
 
 #[test]
 fn active_is_none_when_session_has_no_runtime() {
     let mut world = World::new();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        None,
-        PathBuf::from(ROOT),
-    ))));
-    assert_eq!(active(&world), None);
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(None, PathBuf::from(ROOT)),
+    );
+    assert_eq!(active(&world), Vec::new());
 }
 
 // ---- ⑷ kanade へ 1 通送って後から答える配線 ---------------------------------
@@ -353,13 +385,13 @@ fn ask(world: &mut World, ghost_name: Option<&str>) -> (Pending, Vec<CapturedEve
             ASK,
             req.reply,
             |reply| KanadeMsg::StatusQuery { reply },
-            |_: ExecutionStatus, gone| outcome::value(gone),
+            |_: StatusQueryReply, gone| outcome::value(gone),
         )
     });
     (pending, events)
 }
 
-fn take_query(rx: &mpsc::Receiver<KanadeMsg>) -> ReplySender<ExecutionStatus> {
+fn take_query(rx: &mpsc::Receiver<KanadeMsg>) -> ReplySender<StatusQueryReply> {
     match rx.try_recv() {
         Ok(KanadeMsg::StatusQuery { reply }) => reply,
         other => panic!(
@@ -369,8 +401,11 @@ fn take_query(rx: &mpsc::Receiver<KanadeMsg>) -> ReplySender<ExecutionStatus> {
     }
 }
 
-fn idle() -> ExecutionStatus {
-    ExecutionStatus::derive(&ExecutionSnapshot::INACTIVE)
+fn idle() -> StatusQueryReply {
+    StatusQueryReply {
+        status: ExecutionStatus::derive(&ExecutionSnapshot::INACTIVE),
+        script_busy: false,
+    }
 }
 
 /// 「降りた」の文言は `ghost_name` の有無で 2 通り（返事を受けた `answer` へも同じ文言を渡す）。

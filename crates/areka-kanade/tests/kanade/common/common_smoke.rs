@@ -70,7 +70,6 @@ fn mock_sakura_records_and_returns_talkdone() {
 
     talk_tx
         .send(TalkCommand::Start(StartTalk {
-            epilogue: Vec::new(),
             talk_id: TalkId(1),
             script: FIXED_BOOT_SCRIPT.to_string(),
             origin: ScriptOrigin::GHOST,

@@ -204,7 +204,7 @@ fn periodic_stops_on_leaving_and_restarts_from_the_return_time() {
         rt.on_tick(at_ms(1100), &mut states).is_empty(),
         "離れた面の境目（1030）では鳴らない"
     );
-    assert!(rt.playback.is_empty());
+    assert!(rt.playback.values().all(|plays| plays.is_empty()));
 
     switch(&mut rt, &mut states, SurfaceTarget::Show(0), at_ms(1200)).expect("0 へ");
     rt.on_tick(at_ms(2100), &mut states);
@@ -578,7 +578,9 @@ fn balloon_window_reopen_keeps_runonce_silent_and_restarts_periodic() {
         balloon_tables: BTreeMap::from([(scope(), table_of(TRIGGERS))]),
         rng,
         pick_rng: crate::seeded_rng(0),
+        wait_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     let mut states = empty_states();
     let note = |states: &mut ScopeStates, open: bool| note_balloon(states, open, 0);
@@ -649,7 +651,9 @@ fn runonce_playing_when_it_becomes_visible_is_skipped_for_good() {
         balloon_tables: BTreeMap::from([(scope(), table_of(PLAYING))]),
         rng,
         pick_rng: crate::seeded_rng(0),
+        wait_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     let mut states = empty_states();
     states.apply_balloon(&scope(), SurfaceTarget::Show(0));

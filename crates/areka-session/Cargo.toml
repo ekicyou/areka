@@ -44,10 +44,10 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 # 煙の自動終了の計時（wintf と同じくワークスペースの表から引く）。
 async-io = { workspace = true }
-# 説明書を開く ShellExecuteExW の機能は本クレートで上乗せし、根の [workspace.dependencies.windows] は変えない。
-windows = { workspace = true, features = ["Win32_System_Registry"] }
+windows-core = { workspace = true }
 
 [dev-dependencies]
+wintf = { path = "../wintf", features = ["test-support"] }
 # ログ捕捉テストの硬化機構の唯一の定義元。
 # ワークスペース内 crate に依存しない leaf・publish = false・テスト専用であり、
 # 出荷クロージャに新規外部依存を持ち込まない（必須依存は tracing のみ＝既出）。

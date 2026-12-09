@@ -301,8 +301,7 @@ fn temp_root_lists_requirement_8_1_layout() {
 
 /// 検体の根（emo2＝ゴースト 1・バルーン 1・同梱の install.txt）。同梱バルーンはゴーストの中の
 /// `balloon\` に入るので根の `balloon\` は空。期待値は
-/// `vendors/sample_ghost/emo2.nar` の実物から取った（ゴーストの descript の `id.emo2` は
-/// カンマが無いので `id` は無し）。
+/// 登記した検体（ghost_dev の emo2）の実物から取った（ゴーストの descript は `id,emo2`）。
 #[test]
 fn sample_root_emo2_lists_one_ghost_one_balloon() {
     let emo2 = sample_ghost_kit::SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
@@ -331,7 +330,7 @@ fn sample_root_emo2_lists_one_ghost_one_balloon() {
                 name: Some("えも？？".into()),
                 craftman: Some("ekicyou".into()),
                 craftmanw: Some("えちょ".into()),
-                id: None,
+                id: Some("emo2".into()),
                 readme: Some(ghost.join("readme.txt")),
                 has_thumbnail: false,
             },
@@ -671,4 +670,35 @@ fn a_descript_that_is_a_folder_warns_in_both_readers() {
         catalog_warns(&events),
         ["catalog_descript_unreadable", "catalog_descript_unreadable"]
     );
+}
+
+#[test]
+fn ghost_at_reads_one_folder_or_names_the_reason() {
+    let tmp = TempPath::new("catalog-ghost-at");
+    let dir = put_ghost_in(tmp.path(), "Dev", "charset,UTF-8\nname,Dev\n");
+    fs::create_dir_all(tmp.path().join("bare")).unwrap();
+
+    let entry = ghost_at(&dir).expect("ゴースト");
+    assert_eq!(entry.dir, dir);
+    assert_eq!(entry.root, dir);
+    assert_eq!(entry.identity.folder, "Dev");
+    assert_eq!(entry.identity.name.as_deref(), Some("Dev"));
+
+    assert_eq!(ghost_at(&tmp.path().join("nowhere")), Err("missing"));
+    assert_eq!(ghost_at(&tmp.path().join("bare")), Err("no_descript"));
+}
+
+#[test]
+fn balloon_at_reads_one_folder_or_names_the_reason() {
+    let TempRoot { _tmp, root } = temp_root("catalog-balloon-at");
+
+    let kaku = root.balloon_dir("kaku");
+    let entry = balloon_at(&kaku).expect("バルーン");
+    assert_eq!(entry.dir, kaku);
+    assert_eq!(entry.root, kaku);
+    assert_eq!(entry.identity.name.as_deref(), Some("Kaku"));
+
+    assert_eq!(balloon_at(&root.balloon_dir("nowhere")), Err("missing"));
+    assert_eq!(balloon_at(&root.balloon_dir("empty")), Err("no_descript"));
+    assert_eq!(balloon_at(&root.balloon_dir("plugin")), Err("not_balloon"));
 }

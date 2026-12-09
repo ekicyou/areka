@@ -1,16 +1,21 @@
 //! 向きの設定: 4 つの向きの組み合わせと、その書式で配置が作れること（DirectWrite だけ）
 
 use super::*;
+use crate::bindings::{
+    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_METRICS, IDWriteFontCollection,
+};
 use crate::com::dwrite::{DWriteFactoryExt, dwrite_create_factory};
 use crate::ecs::graphics::GraphicsCore;
 use crate::ecs::widget::brushes::Brushes;
 use crate::ecs::widget::text::draw_labels;
 use bevy_ecs::prelude::*;
-use windows::core::HSTRING;
+use windows_core::HSTRING;
 
 #[test]
 fn test_apply_direction_sets_reading_and_flow_for_all_directions() {
     let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = factory.get();
     let cases = [
         (
             TextDirection::HorizontalLeftToRight,
@@ -46,6 +51,7 @@ fn test_apply_direction_sets_reading_and_flow_for_all_directions() {
             )
             .expect("text format");
         apply_direction(&format, direction).expect("apply_direction");
+        // SAFETY: format は生きた COM の参照で、引数を取らない。
         unsafe {
             assert_eq!(format.GetReadingDirection(), reading, "{direction:?}");
             assert_eq!(format.GetFlowDirection(), flow, "{direction:?}");
@@ -55,7 +61,9 @@ fn test_apply_direction_sets_reading_and_flow_for_all_directions() {
             .create_text_layout(&HSTRING::from("あいう"), &format, 0.0, 0.0)
             .expect("text layout");
         let mut metrics = DWRITE_TEXT_METRICS::default();
+        // SAFETY: 出の先は生きている `DWRITE_TEXT_METRICS` 1 つ。
         unsafe { layout.GetMetrics(&mut metrics) }
+            .ok()
             .unwrap_or_else(|e| panic!("GetMetrics {direction:?}: {e:?}"));
     }
 }

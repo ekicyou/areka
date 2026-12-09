@@ -3,6 +3,8 @@
 //! 窓は bare `World` に spawn の本物で組み、偽 HWND の `WindowHandle` で窓書込の口を通す
 //! （`SetWindowPosCommand` は enqueue だけで flush しない＝実窓には触れない）。
 
+use crate::seat::GhostSeatId;
+use crate::seat_windows::SeatWindowsForTest as _;
 use std::fs;
 
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
@@ -51,8 +53,8 @@ fn char_window_count(world: &mut World) -> usize {
 }
 
 /// 新しいシェルのずらしと揃え方がキャラ窓の部品に入り、窓の位置とスコープの集合は保たれ、
-/// バルーン窓は新しいずらしで 1 度置き直される。`char2.` のキーがあっても設定にスコープ 2 は
-/// 現れないので、読み飛ばしの記録は 0 件。
+/// バルーン窓は新しいずらしで 1 度置き直される。新しいシェルの `char2.` のキーが立てるスコープ 2 は
+/// 走っている窓に無いので、読み飛ばしの記録が 1 件残り、窓は足されない。
 #[test]
 fn new_offset_and_alignment_reach_the_char_window_parts() {
     let (mut world, windows) = booted_world(96);
@@ -91,10 +93,7 @@ fn new_offset_and_alignment_reach_the_char_window_parts() {
 
     assert_eq!(char_positions(&world, &windows), before);
     assert_eq!(
-        world
-            .resource::<GhostWindows>()
-            .scopes()
-            .collect::<Vec<_>>(),
+        world.first_seat_windows().scopes().collect::<Vec<_>>(),
         vec![0, 1]
     );
     assert_eq!(char_window_count(&mut world), 2);
@@ -112,7 +111,8 @@ fn new_offset_and_alignment_reach_the_char_window_parts() {
         .iter()
         .filter(|e| e.field_str("event") == Some("reseed_scope_not_running"))
         .collect();
-    assert_eq!(skipped.len(), 0, "{events:?}");
+    assert_eq!(skipped.len(), 1, "{events:?}");
+    assert_eq!(skipped[0].expect_field("scope"), "2");
 }
 
 /// 保存済みのバルーンのずらしは新しいシェルの値より優先して保たれる（起動と同じ規則）。
@@ -442,7 +442,7 @@ fn script_alignment_survives_and_unmarked_scopes_take_the_new_shell() {
 #[test]
 fn move_window_follows_the_drag_writer_for_grouped_windows() {
     let (mut world, windows) = booted_world(96);
-    crate::sticky_group_ledger::seed_sticky_descript(&mut world, Some("0,1"));
+    crate::sticky_group_ledger::seed_sticky_descript(&mut world, GhostSeatId::FIRST, Some("0,1"));
 
     apply_shell_descript(&mut world, &windows, &new_shell(&[]), &no_balloon(), &[]);
 

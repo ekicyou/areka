@@ -1,5 +1,8 @@
 //! シェル・バルーンの切替の入口の断りと、受理の送りの順の決定論テスト（GPU なし）。
 
+use crate::ghost_seats_test_support::seat_for_test;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -38,11 +41,16 @@ fn installing_refuses_menu_requests_only() {
     });
 
     let (menu, menu_logs) = capture_lines(LineFormat::LevelTargetFields, || {
-        request_skin_switch(&mut world, menu_or_script(SkinOrigin::Menu))
+        request_skin_switch(
+            &mut world,
+            GhostSeatId::FIRST,
+            menu_or_script(SkinOrigin::Menu),
+        )
     });
     let (script, script_logs) = capture_lines(LineFormat::LevelTargetFields, || {
         request_skin_switch(
             &mut world,
+            GhostSeatId::FIRST,
             menu_or_script(SkinOrigin::Script { raise_event: false }),
         )
     });
@@ -57,6 +65,17 @@ fn installing_refuses_menu_requests_only() {
         (SkinVerdict::Installing, 1, SkinVerdict::NoContext, 0),
         "(メニューの判定, 断りの行, 台本の判定, 断りの行) が違う"
     );
+}
+
+fn spawn_windows(world: &mut World, scopes: &[usize]) {
+    let seat = areka_placement::test_support::ensure_first_seat(world);
+    crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test(world, seat, scopes, "A");
+}
+
+fn world_with_windows(scopes: &[usize]) -> World {
+    let mut world = World::new();
+    spawn_windows(&mut world, scopes);
+    world
 }
 
 fn context(kanade: mpsc::Sender<KanadeMsg>) -> SwitchContext {
@@ -86,11 +105,12 @@ fn accept_once(receiver_alive: bool) -> (SkinVerdict, usize, usize, bool) {
     let (tx, rx) = mpsc::channel::<KanadeMsg>();
     let _rx = receiver_alive.then_some(rx);
     let ctx = context(tx);
-    let mut world = World::new();
+    let mut world = world_with_windows(&[0, 1]);
     let spawned = Cell::new(0);
     let (verdict, logs) = capture_lines(LineFormat::LevelTargetFields, || {
         accept_skin_with(
             &mut world,
+            GhostSeatId::FIRST,
             &ctx,
             SkinKind::Balloon,
             candidate(),
@@ -105,7 +125,7 @@ fn accept_once(receiver_alive: bool) -> (SkinVerdict, usize, usize, bool) {
         verdict,
         lines_with(&logs, "skin_switch_send_failed"),
         spawned.get(),
-        world.get_non_send::<SkinSwitchInFlight>().is_some(),
+        world.first_seat_map::<SkinSwitchInFlight>().is_some(),
     )
 }
 
@@ -129,7 +149,8 @@ fn both_skin_kinds_carry_the_ghosts_compose_mode() {
         let (tx, _rx) = mpsc::channel::<KanadeMsg>();
         let mut seen = None;
         accept_skin_with(
-            &mut World::new(),
+            &mut world_with_windows(&[0, 1]),
+            GhostSeatId::FIRST,
             &context(tx),
             kind,
             candidate(),
@@ -152,8 +173,10 @@ fn both_skin_kinds_carry_the_ghosts_compose_mode() {
 }
 
 /// 起動の文脈・置き場（kanade の送出端と seriko の送り手）・結線をそろえた World と、kanade の受信端。
-fn world_with_context() -> (World, mpsc::Receiver<KanadeMsg>) {
-    let root = areka_ghost::BasewareRoot::new(PathBuf::from("root"));
+/// 根（記憶の置き場を含む）は返す一時の置き場の下。
+fn world_with_context() -> (World, mpsc::Receiver<KanadeMsg>, temp_path_kit::TempPath) {
+    let tmp = temp_path_kit::TempPath::under_target("shell-balloon-switch-context");
+    let root = areka_ghost::BasewareRoot::new(tmp.child("root"));
     let (tx, kanade) = mpsc::channel();
     let seriko = spawn_seriko(
         SurfaceResolver::new(BTreeMap::new()),
@@ -165,11 +188,13 @@ fn world_with_context() -> (World, mpsc::Receiver<KanadeMsg>) {
     .0;
     let mut world = World::new();
     world.insert_resource(crate::ghost_switch_test_support::boot_context(&root, "A"));
-    world.insert_non_send(GhostSlot(Some(
+    seat_for_test(
+        &mut world,
         GhostSession::for_test(Some(tx), root.ghost_dir("A")).with_seriko_sink(seriko),
-    )));
-    world.insert_non_send(areka_runtime::frame::shared_test_support::wiring().1);
-    (world, kanade)
+    );
+    world.put_first_seat_map(areka_runtime::frame::shared_test_support::wiring().1);
+    spawn_windows(&mut world, &[0, 1]);
+    (world, kanade, tmp)
 }
 
 fn balloon_named(name: &str) -> SkinRequest {
@@ -184,9 +209,9 @@ fn balloon_named(name: &str) -> SkinRequest {
 /// 候補は 1 度だけ読む。受理の後は埋めた候補を捨て、次の要求で 1 度だけ読み直す。
 #[test]
 fn unresolved_names_in_one_drain_read_the_catalog_once() {
-    let (mut world, _kanade) = world_with_context();
+    let (mut world, _kanade, _tmp) = world_with_context();
     let (tx, rx) = mpsc::channel();
-    wire_switch_rx(&mut world, rx);
+    wire_switch_rx(&mut world, GhostSeatId::FIRST, rx);
     for name in ["Nobody", "Nobody", "Nobody", "balloon2", "Nobody"] {
         tx.send(SkinRequestRaw {
             kind: SkinKind::Balloon,
@@ -215,19 +240,21 @@ fn unresolved_names_in_one_drain_read_the_catalog_once() {
         lines_with(&logs, "skin_switch_busy"),
         reads.get(),
     );
-    world.remove_non_send::<SkinSwitchInFlight>();
+    world.take_first_seat_map::<SkinSwitchInFlight>();
     let mut catalog = [None, None];
     let accepted = request_skin_switch_with(
         &mut world,
+        GhostSeatId::FIRST,
         balloon_named("balloon2"),
         |_| 0,
         &mut catalog,
         &mut read,
         &mut spawn,
     );
-    world.remove_non_send::<SkinSwitchInFlight>();
+    world.take_first_seat_map::<SkinSwitchInFlight>();
     let after = request_skin_switch_with(
         &mut world,
+        GhostSeatId::FIRST,
         balloon_named("Nobody"),
         |_| 0,
         &mut catalog,
@@ -245,5 +272,119 @@ fn unresolved_names_in_one_drain_read_the_catalog_once() {
             2
         ),
         "((取り出しの該当なし, 進行中, 読んだ回数), 受理, 受理の後, 読んだ回数の合計, 組み立ての回数): {logs:?}"
+    );
+}
+
+/// シェルとバルーンの組み立ての依頼は、受理の時点の席の窓のスコープの列を運ぶ。
+#[test]
+fn both_skin_kinds_carry_the_seats_window_scopes() {
+    let carried = |kind: SkinKind| {
+        let mut world = world_with_windows(&[0, 2]);
+        let (tx, _rx) = mpsc::channel::<KanadeMsg>();
+        let mut seen = None;
+        accept_skin_with(
+            &mut world,
+            GhostSeatId::FIRST,
+            &context(tx),
+            kind,
+            candidate(),
+            None,
+            |request| {
+                seen = Some(match request {
+                    SwitchBuildRequest::Shell { scopes, .. }
+                    | SwitchBuildRequest::Balloon { scopes, .. } => scopes,
+                });
+                mpsc::channel().1
+            },
+        );
+        seen
+    };
+    assert_eq!(
+        (carried(SkinKind::Shell), carried(SkinKind::Balloon)),
+        (Some(vec![0, 2]), Some(vec![0, 2]))
+    );
+}
+
+/// 席の窓が無ければ文脈なしの断りを 1 行だけ残し、kanade へ何も送らず組み立ても印も起こさない。
+#[test]
+fn a_seat_without_windows_starts_no_build() {
+    let (tx, rx) = mpsc::channel::<KanadeMsg>();
+    let mut world = World::new();
+    let spawned = Cell::new(0);
+    let (verdict, logs) = capture_lines(LineFormat::LevelTargetFields, || {
+        accept_skin_with(
+            &mut world,
+            GhostSeatId::FIRST,
+            &context(tx),
+            SkinKind::Shell,
+            candidate(),
+            None,
+            |_| {
+                spawned.set(spawned.get() + 1);
+                mpsc::channel().1
+            },
+        )
+    });
+    assert_eq!(
+        (
+            verdict,
+            lines_with(&logs, "skin_switch_no_context"),
+            logs.iter().filter(|l| l.contains("seat_windows")).count(),
+            rx.try_recv().is_ok(),
+            spawned.get(),
+            world.first_seat_map::<SkinSwitchInFlight>().is_some(),
+        ),
+        (SkinVerdict::NoContext, 1, 1, false, 0, false),
+        "(判定, 文脈なしの行, 窓の理由の行, kanade へ送ったか, 組み立ての回数, 印): {logs:?}"
+    );
+}
+
+/// シェルの組み立ての依頼の欄は、今のゴーストのシェルのエイリアスに当たれば先の絶対パス、当たらなければ
+/// フォルダ名のまま（別のゴーストの同じ名前のエイリアスは引かない）。
+#[test]
+fn a_shell_alias_switch_carries_the_absolute_folder() {
+    let wip = PathBuf::from(r"C:\dev\wip");
+    let alias = |ghost: &str, dir: &PathBuf| areka_ghost::ShellAlias {
+        ghost: ghost.to_owned(),
+        dir: dir.clone(),
+    };
+    let carried = |folder: &str| {
+        let (tx, _rx) = mpsc::channel::<KanadeMsg>();
+        let mut ctx = context(tx);
+        ctx.roots = ctx.roots.with_aliases(areka_ghost::Aliases {
+            shells: vec![
+                alias("Ghost", &wip),
+                alias("other", &PathBuf::from(r"C:\dev\master")),
+            ],
+            ..Default::default()
+        });
+        let mut seen = None;
+        accept_skin_with(
+            &mut world_with_windows(&[0]),
+            GhostSeatId::FIRST,
+            &ctx,
+            SkinKind::Shell,
+            SkinCandidate {
+                dir: PathBuf::from(folder),
+                folder: folder.to_owned(),
+                name: None,
+                hidden: false,
+            },
+            None,
+            |request| {
+                if let SwitchBuildRequest::Shell { folder, .. } = request {
+                    seen = Some(folder);
+                }
+                mpsc::channel().1
+            },
+        );
+        seen
+    };
+    assert_eq!(
+        (carried("WIP"), carried("master")),
+        (
+            Some(wip.to_string_lossy().into_owned()),
+            Some("master".to_owned())
+        )
     );
 }

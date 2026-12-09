@@ -10,13 +10,13 @@
 //! - 送りは `SendMessageTimeoutW`（`SMTO_ABORTIFHUNG` ＋上限）で、ハングしない。
 
 use core::cell::Cell;
+use core::ffi::c_void;
 use core::time::Duration;
 use std::time::Instant;
 
-use windows::Win32::Foundation::{ERROR_TIMEOUT, GetLastError, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::DataExchange::COPYDATASTRUCT;
-use windows::Win32::UI::WindowsAndMessaging::{
-    KillTimer, SMTO_ABORTIFHUNG, SendMessageTimeoutW, SetTimer, WM_COPYDATA,
+use crate::bindings::{
+    COPYDATASTRUCT, ERROR_TIMEOUT, GetLastError, HWND, KillTimer, LPARAM, LRESULT,
+    SMTO_ABORTIFHUNG, SendMessageTimeoutW, SetTimer, WM_COPYDATA,
 };
 use wintf_winmsg_executor::{FilterResult, MessageLoop};
 
@@ -64,16 +64,21 @@ impl MsgTag {
 // 2. HWND の下 32 ビット
 // ============================================================================
 
+/// 生の値から Win32 の取っ手を組む（main と helper のバイナリで取っ手を組み直すのはここだけ）。
+pub fn handle_from_raw<T>(raw: *mut c_void) -> *mut T {
+    raw as *mut T
+}
+
 /// HWND の下 32 ビット（USER ハンドルは 32 ビットで足りる）。HELLO の中身はこれの `to_le_bytes`。
 #[inline]
 pub fn hwnd_to_u32(hwnd: HWND) -> u32 {
-    hwnd.0 as usize as u32
+    hwnd as usize as u32
 }
 
 /// 下 32 ビットの値をこのプロセスのポインタ幅の `HWND` へ戻す。x64 では上を 0 で埋める。
 #[inline]
 pub fn hwnd_from_u32(value: u32) -> HWND {
-    HWND(value as usize as *mut core::ffi::c_void)
+    handle_from_raw(value as usize as *mut c_void)
 }
 
 // ============================================================================
@@ -115,25 +120,25 @@ pub fn send_copydata(
     let ret: LRESULT = unsafe {
         SendMessageTimeoutW(
             target,
-            WM_COPYDATA,
-            WPARAM(self_hwnd.0 as usize),
-            LPARAM(&cds as *const COPYDATASTRUCT as isize),
-            SMTO_ABORTIFHUNG,
+            WM_COPYDATA as u32,
+            self_hwnd as usize,
+            &cds as *const COPYDATASTRUCT as isize,
+            SMTO_ABORTIFHUNG as u32,
             timeout_ms,
-            Some(&mut result as *mut usize),
+            &mut result as *mut usize,
         )
     };
 
-    if ret.0 != 0 {
+    if ret != 0 {
         return Ok(());
     }
     // 送りの直後に 1 回だけ読む（間に別の Win32 呼び出しを挟まない）。
     // SAFETY: 引数なしの Win32 呼び出し。
     let code = unsafe { GetLastError() };
-    if code == ERROR_TIMEOUT {
+    if code == ERROR_TIMEOUT as u32 {
         Err(IpcError::Timeout)
     } else {
-        Err(IpcError::SendFailed(code.0))
+        Err(IpcError::SendFailed(code))
     }
 }
 
@@ -143,7 +148,7 @@ pub fn send_copydata(
 /// # Safety
 /// `lparam` は WM_COPYDATA の LPARAM（OS が `COPYDATASTRUCT` を指すことを約束する）か null。
 pub unsafe fn copydata_payload(lparam: LPARAM) -> Option<(u32, Vec<u8>)> {
-    let cds = lparam.0 as *const COPYDATASTRUCT;
+    let cds = lparam as *const COPYDATASTRUCT;
     if cds.is_null() {
         return None;
     }
@@ -180,10 +185,10 @@ pub fn pump_until(hwnd: HWND, deadline: Instant, done: impl Fn() -> bool) -> boo
         return first;
     }
     // SAFETY: hwnd はこのスレッドが作った窓（呼び元の約束）。TIMERPROC 無しなので WM_TIMER が届く。
-    if unsafe { SetTimer(Some(hwnd), PUMP_TIMER_ID, PUMP_TICK_MS, None) } == 0 {
+    if unsafe { SetTimer(hwnd, PUMP_TIMER_ID, PUMP_TICK_MS, None) } == 0 {
         // SAFETY: 引数なしの Win32 呼び出し。
         let code = unsafe { GetLastError() };
-        eprintln!("[ipc] SetTimer に失敗（待たずに戻る）: {}", code.0);
+        eprintln!("[ipc] SetTimer に失敗（待たずに戻る）: {code}");
         return first;
     }
     let last = Cell::new(first);
@@ -196,7 +201,7 @@ pub fn pump_until(hwnd: HWND, deadline: Instant, done: impl Fn() -> bool) -> boo
         FilterResult::Forward
     });
     // SAFETY: 上で掛けた同じ窓・同じ ID のタイマーを外す。
-    if let Err(e) = unsafe { KillTimer(Some(hwnd), PUMP_TIMER_ID) } {
+    if let Err(e) = unsafe { KillTimer(hwnd, PUMP_TIMER_ID) }.ok() {
         eprintln!("[ipc] KillTimer に失敗: {e}");
     }
     last.get()
@@ -215,7 +220,7 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc;
 
-    use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+    use crate::bindings::PostMessageW;
     use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
 
     /// 判別子の値（1・3・4・5）が下 32 ビットに収まり、u32 を往復すること。
@@ -266,7 +271,7 @@ mod tests {
             lpData: body.as_ptr() as *mut core::ffi::c_void,
         };
         // SAFETY: cds は本ブロックの間生きている COPYDATASTRUCT。
-        let got = unsafe { copydata_payload(LPARAM(&cds as *const COPYDATASTRUCT as isize)) };
+        let got = unsafe { copydata_payload(&cds as *const COPYDATASTRUCT as isize) };
         assert_eq!(got, Some((3, body.to_vec())));
 
         // cbData 0 は空。
@@ -276,12 +281,12 @@ mod tests {
             lpData: core::ptr::null_mut(),
         };
         // SAFETY: 同上。
-        let got = unsafe { copydata_payload(LPARAM(&empty as *const COPYDATASTRUCT as isize)) };
+        let got = unsafe { copydata_payload(&empty as *const COPYDATASTRUCT as isize) };
         assert_eq!(got, Some((5, Vec::new())));
 
         // null の LPARAM は None。
         // SAFETY: null は約束の範囲（None を返す）。
-        assert_eq!(unsafe { copydata_payload(LPARAM(0)) }, None);
+        assert_eq!(unsafe { copydata_payload(0) }, None);
     }
 
     /// 作って壊した窓へ送ると、窓が無いエラー（1400）の送りの失敗になる（時間切れと呼ばない）。
@@ -290,15 +295,15 @@ mod tests {
         let window = Window::new_checked(
             WindowType::MessageOnly,
             (),
-            |_s: Pin<&()>, _m: WindowMessage| -> Option<LRESULT> { None },
+            |_s: Pin<&()>, _m: WindowMessage| -> Option<isize> { None },
         )
         .expect("message-only 窓を作れる");
-        let hwnd = window.hwnd();
+        let hwnd: HWND = handle_from_raw(window.hwnd());
         drop(window); // DestroyWindow
 
         let got = send_copydata(
             hwnd,
-            HWND::default(),
+            core::ptr::null_mut(),
             MsgTag::Request,
             b"x",
             Duration::from_millis(100),
@@ -316,16 +321,17 @@ mod tests {
             let window = Window::new_checked(
                 WindowType::MessageOnly,
                 (),
-                |_s: Pin<&()>, m: WindowMessage| -> Option<LRESULT> {
-                    if m.msg == WM_COPYDATA {
+                |_s: Pin<&()>, m: WindowMessage| -> Option<isize> {
+                    if m.msg == WM_COPYDATA as u32 {
                         std::thread::sleep(Duration::from_secs(1));
-                        return Some(LRESULT(0));
+                        return Some(0);
                     }
                     None
                 },
             )
             .expect("message-only 窓を作れる");
-            tx.send(hwnd_to_u32(window.hwnd())).unwrap();
+            tx.send(hwnd_to_u32(handle_from_raw(window.hwnd())))
+                .unwrap();
             MessageLoop::run(|msg_loop, _msg| {
                 if stop_thread.load(Ordering::Relaxed) {
                     msg_loop.quit();
@@ -339,7 +345,7 @@ mod tests {
         let started = Instant::now();
         let got = send_copydata(
             target,
-            HWND::default(),
+            core::ptr::null_mut(),
             MsgTag::Request,
             b"x",
             Duration::from_millis(100),
@@ -349,7 +355,7 @@ mod tests {
         stop.store(true, Ordering::Relaxed);
         // SAFETY: target は sleeper スレッドが持つ窓。WM_NULL でループを起こすだけ。
         unsafe {
-            let _ = PostMessageW(Some(target), 0, WPARAM(0), LPARAM(0));
+            let _ = PostMessageW(target, 0, 0, 0);
         }
         sleeper.join().unwrap();
 
@@ -364,7 +370,7 @@ mod tests {
         Window::new_checked(
             WindowType::MessageOnly,
             (),
-            |_s: Pin<&()>, _m: WindowMessage| -> Option<LRESULT> { None },
+            |_s: Pin<&()>, _m: WindowMessage| -> Option<isize> { None },
         )
         .expect("message-only 窓を作れる")
     }
@@ -374,9 +380,11 @@ mod tests {
     fn pump_until_returns_false_at_deadline_without_waker_thread() {
         let window = message_only_window();
         let started = Instant::now();
-        let got = pump_until(window.hwnd(), started + Duration::from_millis(150), || {
-            false
-        });
+        let got = pump_until(
+            handle_from_raw(window.hwnd()),
+            started + Duration::from_millis(150),
+            || false,
+        );
         let elapsed = started.elapsed();
         assert!(!got);
         assert!(
@@ -391,10 +399,14 @@ mod tests {
         let window = message_only_window();
         let calls = core::cell::Cell::new(0u32);
         let started = Instant::now();
-        let got = pump_until(window.hwnd(), started + Duration::from_secs(5), || {
-            calls.set(calls.get() + 1);
-            calls.get() >= 3
-        });
+        let got = pump_until(
+            handle_from_raw(window.hwnd()),
+            started + Duration::from_secs(5),
+            || {
+                calls.set(calls.get() + 1);
+                calls.get() >= 3
+            },
+        );
         let elapsed = started.elapsed();
         assert!(got);
         assert_eq!(calls.get(), 3, "真になった後は呼ばない");

@@ -22,15 +22,19 @@ use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
-use super::ghost_switch::SwitchInFlight;
+use super::ghost_switch::switch_in_flight;
 use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
 use crate::boot_resolve::pick_index;
 use crate::exit_wait::{self, WorkGate};
-use crate::ghost_session::GhostSlot;
+use crate::ghost_session::{GhostSeats, seat_current};
+use areka_placement::seat::{
+    GhostSeatId, in_seat_map, put_in_seat_map, seat_ghost_name, seats_in_map, take_from_seat_map,
+};
+use areka_placement::seat_windows::seat_windows;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::shell_balloon_resolve::{
-    SkinCandidate, balloon_candidates, installed_for, resolve_skin_target, shell_candidates,
+    SkinCandidate, balloon_candidates, installed_for, resolve_skin_target, shell_candidates_in,
 };
 use areka_runtime::switch_assets::{
     SwapBuilt, SwitchBuildError, SwitchBuildRequest, spawn_switch_build,
@@ -41,15 +45,15 @@ use areka_runtime::skin_switch::{
     SkinRequestRaw, SkinSwitchInFlight, SkinSwitchStage, skin_ref_name, skin_ref_path,
 };
 
-/// 台本からの切替要求の受信端（World の NonSend・ゴーストごとに新品）。
-pub struct SwitchRx(Receiver<SkinRequestRaw>);
+/// 台本からの切替要求の受信端（席の表に席ごと・ゴーストごとに新品）。
+pub struct SwitchRx(pub(crate) Receiver<SkinRequestRaw>);
 
-/// 受信端を World へ据える（ゴーストごと・系は登録しない＝登録は [`register_switch_drain`]）。
+/// 受信端を席の表へ据える（ゴーストごと・系は登録しない＝登録は [`register_switch_drain`]）。
 ///
-/// 呼び手は実行系の起動の後の `runtime_boot::install_lines`。前のゴーストの受信端は置き換わって
+/// 呼び手は席を据える所（`switch_seat::bind_pending_switch_lines`）。席の前のゴーストの受信端は置き換わって
 /// 落ちる。
-pub fn wire_switch_rx(world: &mut World, rx: Receiver<SkinRequestRaw>) {
-    world.insert_non_send(SwitchRx(rx));
+pub fn wire_switch_rx(world: &mut World, seat: GhostSeatId, rx: Receiver<SkinRequestRaw>) {
+    put_in_seat_map(world, seat, SwitchRx(rx));
 }
 
 /// 取り出しの系を入力の段へ登録し、終了の片付け [`discard_for_exit`] を終了の待ちへ登記する
@@ -68,9 +72,10 @@ pub fn register_switch_drain(world: &mut World) {
     );
 }
 
-/// 溜まった台本の切替要求を全件取り出し、1 件ごとに入口へ「台本」の出どころで渡す（Input の系）。
+/// 席を起きた順に回し、溜まった台本の切替要求を全件取り出して 1 件ごとにその席の要求として入口へ
+/// 「台本」の出どころで渡す（Input の系）。
 ///
-/// 受信端が無ければ無操作（LogSink の起動・結線の前）。受信端の借用を切ってから入口を呼ぶ。
+/// 受信端がどの席にも無ければ無操作（LogSink の起動・結線の前）。受信端の借用を切ってから入口を呼ぶ。
 fn drain_switch_requests(world: &mut World) {
     drain_switch_requests_with(world, skin_candidates, spawn_switch_build);
 }
@@ -81,37 +86,45 @@ fn drain_switch_requests_with(
     mut read: impl FnMut(SkinKind, &SwitchContext) -> Vec<SkinCandidate>,
     mut spawn: impl FnMut(SwitchBuildRequest) -> Receiver<Result<SwapBuilt, SwitchBuildError>>,
 ) {
-    let Some(rx) = world.get_non_send::<SwitchRx>() else {
+    let seats = seats_in_map::<SwitchRx>(world);
+    if seats.is_empty() {
         tracing::trace!(
             event = "skin_switch_drain_no_wiring",
             "台本のシェル・バルーンの切替要求の受信端が無い——取り出しは無操作"
         );
         return;
-    };
-    let pending: Vec<SkinRequestRaw> = rx.0.try_iter().collect();
-    let mut catalog = [None, None];
-    for raw in pending {
-        request_skin_switch_with(
-            world,
-            SkinRequest {
-                kind: raw.kind,
-                target: SkinSpec::Name(raw.name),
-                origin: SkinOrigin::Script {
-                    raise_event: raw.raise_event,
+    }
+    for seat in seats {
+        let pending: Vec<SkinRequestRaw> = in_seat_map::<SwitchRx>(world, seat)
+            .map(|rx| rx.0.try_iter().collect())
+            .unwrap_or_default();
+        // 候補は席のゴーストから読むので、席ごとに読み直す。
+        let mut catalog = [None, None];
+        for raw in pending {
+            request_skin_switch_with(
+                world,
+                seat,
+                SkinRequest {
+                    kind: raw.kind,
+                    target: SkinSpec::Name(raw.name),
+                    origin: SkinOrigin::Script {
+                        raise_event: raw.raise_event,
+                    },
                 },
-            },
-            pick_index,
-            &mut catalog,
-            &mut read,
-            &mut spawn,
-        );
+                pick_index,
+                &mut catalog,
+                &mut read,
+                &mut spawn,
+            );
+        }
     }
 }
 
-/// 切替要求の唯一の入口。乱数は本番の `pick_index`。
-pub fn request_skin_switch(world: &mut World, req: SkinRequest) -> SkinVerdict {
+/// 切替要求の唯一の入口（`seat` は切り替える席）。乱数は本番の `pick_index`。
+pub fn request_skin_switch(world: &mut World, seat: GhostSeatId, req: SkinRequest) -> SkinVerdict {
     request_skin_switch_with(
         world,
+        seat,
         req,
         pick_index,
         &mut [None, None],
@@ -122,7 +135,7 @@ pub fn request_skin_switch(world: &mut World, req: SkinRequest) -> SkinVerdict {
 
 fn skin_candidates(kind: SkinKind, ctx: &SwitchContext) -> Vec<SkinCandidate> {
     match kind {
-        SkinKind::Shell => shell_candidates(&ctx.ghost_dir),
+        SkinKind::Shell => shell_candidates_in(&ctx.roots, &ctx.ghost_dir),
         SkinKind::Balloon => balloon_candidates(&ctx.roots, &ctx.ghost_dir),
     }
 }
@@ -130,7 +143,7 @@ fn skin_candidates(kind: SkinKind, ctx: &SwitchContext) -> Vec<SkinCandidate> {
 /// 入口の中身。乱数・候補の読み方・組み立ての起こし方を外から受ける（決定論テスト用）。`catalog` は種別ごとに
 /// 候補を 1 度だけ埋める置き場で、取り出しの系が 1 回の取り出しの間だけ共用する。
 ///
-/// 判定は 進行中 → ゴースト切替中 → 更新中 → インストール中（メニューの要求だけ）→ 文脈なし（置き場・根・
+/// 判定は 席の進行中 → 席のゴースト切替中 → 更新中 → インストール中（メニューの要求だけ）→ 文脈なし（置き場・根・
 /// 結線・kanade の送出端・seriko の送り手）→ 該当なし の順で、断りはどれも `warn!` を 1 件残し kanade へ
 /// 何も送らない。受理したら `info!(skin_switch_requested)` → 待ちの依頼（メニューのシェルと
 /// `raise-event` 付きの台本のシェルだけ `OnShellChanging` の印つき）→ 背景の資産づくり →
@@ -138,24 +151,29 @@ fn skin_candidates(kind: SkinKind, ctx: &SwitchContext) -> Vec<SkinCandidate> {
 /// 定常でない kanade での無視は、待ちの返事で差し替えの相が判定する。
 fn request_skin_switch_with(
     world: &mut World,
+    seat: GhostSeatId,
     req: SkinRequest,
     pick: impl FnOnce(usize) -> usize,
     catalog: &mut [Option<Vec<SkinCandidate>>; 2],
     read: &mut impl FnMut(SkinKind, &SwitchContext) -> Vec<SkinCandidate>,
     spawn: &mut impl FnMut(SwitchBuildRequest) -> Receiver<Result<SwapBuilt, SwitchBuildError>>,
 ) -> SkinVerdict {
-    if world.get_non_send::<SkinSwitchInFlight>().is_some() {
+    if in_seat_map::<SkinSwitchInFlight>(world, seat).is_some() {
         tracing::warn!(
             event = "skin_switch_busy",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             kind = ?req.kind,
             spec = ?req.target,
             "シェル・バルーンの切替の途中に新しい切替要求が届いた——重ねずに無視する"
         );
         return SkinVerdict::Busy;
     }
-    if world.get_non_send::<SwitchInFlight>().is_some() {
+    if switch_in_flight(world, seat).is_some() {
         tracing::warn!(
             event = "skin_switch_ghost_switching",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             kind = ?req.kind,
             spec = ?req.target,
             "ゴースト切替の途中にシェル・バルーンの切替要求が届いた——無視する"
@@ -165,6 +183,8 @@ fn request_skin_switch_with(
     if (BodySystems::of(world).update_busy)(world) {
         tracing::warn!(
             event = "skin_switch_updating",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             kind = ?req.kind,
             spec = ?req.target,
             "ネットワーク更新の実行中にシェル・バルーンの切替要求が届いた——無視する"
@@ -174,6 +194,8 @@ fn request_skin_switch_with(
     if req.origin == SkinOrigin::Menu && (BodySystems::of(world).install_busy)(world) {
         tracing::warn!(
             event = "skin_switch_installing",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             kind = ?req.kind,
             spec = ?req.target,
             "インストールの作業の途中にメニューからシェル・バルーンの切替要求が届いた——無視する"
@@ -181,7 +203,7 @@ fn request_skin_switch_with(
         return SkinVerdict::Installing;
     }
 
-    let Some(ctx) = SwitchContext::read(world) else {
+    let Some(ctx) = SwitchContext::read(world, seat) else {
         return SkinVerdict::NoContext;
     };
     let (current, slot) = match req.kind {
@@ -201,6 +223,8 @@ fn request_skin_switch_with(
         Err(reason) => {
             tracing::warn!(
                 event = "skin_switch_unknown",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 kind = ?req.kind,
                 reason = ?reason,
                 spec = ?req.target,
@@ -212,6 +236,8 @@ fn request_skin_switch_with(
 
     tracing::info!(
         event = "skin_switch_requested",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         kind = ?req.kind,
         to = %target.folder,
         origin = ?req.origin,
@@ -243,10 +269,11 @@ fn request_skin_switch_with(
     // 受理の後の要求は進行中の印が候補より先に退けるので、捨てるのは備え: 印が同じ取り出しの中で
     // 下りても、差し替える前のゴーストから読んだ候補を使わせない。
     *catalog = [None, None];
-    accept_skin_with(world, &ctx, req.kind, target, raise, spawn)
+    accept_skin_with(world, seat, &ctx, req.kind, target, raise, spawn)
 }
 
-/// 受理の後半: kanade へ台詞の切れ目の待ち（`raise` の印つき）→ 背景の資産づくり → 進行中の印、の順。
+/// 受理の後半: 席の kanade へ台詞の切れ目の待ち（`raise` の印つき）→ 背景の資産づくり → 席の進行中の印、の順。
+/// 席の窓が無ければ `warn!(skin_switch_no_context, reason=seat_windows)` で何も送らない。
 /// 送れなければ `error!(skin_switch_send_failed)` で資産づくりを起こさず印も置かない。
 /// 判定はしない（呼び手が済ませる）。
 ///
@@ -254,23 +281,40 @@ fn request_skin_switch_with(
 /// 組み立ての起こし方を受けて [`accept_skin_with`] を呼ぶ。
 pub(crate) fn accept_skin(
     world: &mut World,
+    seat: GhostSeatId,
     ctx: &SwitchContext,
     kind: SkinKind,
     target: SkinCandidate,
     raise: Option<GapRaise>,
 ) -> SkinVerdict {
-    accept_skin_with(world, ctx, kind, target, raise, spawn_switch_build)
+    accept_skin_with(world, seat, ctx, kind, target, raise, spawn_switch_build)
 }
 
 /// [`accept_skin`] の中身。組み立ての起こし方を外から受ける（決定論テスト用）。
 fn accept_skin_with(
     world: &mut World,
+    seat: GhostSeatId,
     ctx: &SwitchContext,
     kind: SkinKind,
     target: SkinCandidate,
     raise: Option<GapRaise>,
     spawn: impl FnOnce(SwitchBuildRequest) -> Receiver<Result<SwapBuilt, SwitchBuildError>>,
 ) -> SkinVerdict {
+    let Some(scopes) = seat_windows(world, seat).map(|windows| {
+        windows
+            .scopes()
+            .map(|scope| scope as u32)
+            .collect::<Vec<u32>>()
+    }) else {
+        tracing::warn!(
+            event = "skin_switch_no_context",
+            reason = "seat_windows",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            "切替に要る文脈が無いのでシェル・バルーンの切替要求を無視する"
+        );
+        return SkinVerdict::NoContext;
+    };
     let (reply, gap) = reply_channel();
     if ctx
         .kanade
@@ -279,6 +323,8 @@ fn accept_skin_with(
     {
         tracing::error!(
             event = "skin_switch_send_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             kind = ?kind,
             to = %target.folder,
             "kanade へ台詞の切れ目の待ちを頼めなかった（kanade は止まっている）——切替を行わない"
@@ -288,25 +334,39 @@ fn accept_skin_with(
     let build = spawn(match kind {
         SkinKind::Shell => SwitchBuildRequest::Shell {
             ghost_root: ctx.ghost_dir.clone(),
-            folder: target.folder.clone(),
+            folder: areka_ghost::catalog_roots::shell_alias_dir(
+                &ctx.roots,
+                &ctx.ghost_dir,
+                Some(&target.folder),
+            )
+            .map_or_else(
+                || target.folder.clone(),
+                |dir| dir.to_string_lossy().into_owned(),
+            ),
             balloon_dir: ctx.balloon_dir.clone(),
             compose_mode: ctx.compose_mode,
+            scopes,
         },
         SkinKind::Balloon => SwitchBuildRequest::Balloon {
             dir: target.dir.clone(),
             compose_mode: ctx.compose_mode,
+            scopes,
         },
     });
-    world.insert_non_send(SkinSwitchInFlight {
-        kind,
-        target,
-        stage: SkinSwitchStage::Waiting {
-            gap: Some(gap),
-            gap_result: None,
-            build,
-            built: None,
+    put_in_seat_map(
+        world,
+        seat,
+        SkinSwitchInFlight {
+            kind,
+            target,
+            stage: SkinSwitchStage::Waiting {
+                gap: Some(gap),
+                gap_result: None,
+                build,
+                built: None,
+            },
         },
-    });
+    );
     SkinVerdict::Accepted
 }
 
@@ -317,29 +377,28 @@ pub(crate) struct SwitchContext {
     pub(super) kanade: std::sync::mpsc::Sender<KanadeMsg>,
     /// 今のシェルのフォルダ名（実行系のマウントの末尾・実行系が無ければ無し）。
     pub(super) current_shell: Option<String>,
-    /// 今のバルーンのフォルダ名（起動の文脈の写し）。
+    /// 今のバルーンのフォルダ名（席の決めの写し）。
     pub(super) current_balloon: Option<String>,
-    /// 今のバルーンのフォルダ（起動の文脈の写し・シェルの差し替えで配置の値を読む先）。
+    /// 今のバルーンのフォルダ（席の決めの写し・シェルの差し替えで配置の値を読む先）。
     pub(super) balloon_dir: std::path::PathBuf,
     /// 走っているゴーストの合成の色空間（起動の値の写し・シェルとバルーンで同じ値）。
     pub(super) compose_mode: areka_runtime::switch_assets::ComposeMode,
 }
 
 impl SwitchContext {
-    /// 置き場のゴースト・起動の文脈・結線・kanade の送出端・seriko の送り手をそろえる。欠けていれば
+    /// 席のゴースト・起動の文脈・結線・kanade の送出端・seriko の送り手をそろえる。欠けていれば
     /// `warn!(skin_switch_no_context)` を `reason` つきで 1 件残して `None`。
-    pub(super) fn read(world: &World) -> Option<Self> {
+    pub(super) fn read(world: &World, seat: GhostSeatId) -> Option<Self> {
         let missing = |reason: &'static str| {
             tracing::warn!(
                 event = "skin_switch_no_context",
                 reason,
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 "切替に要る文脈が無いのでシェル・バルーンの切替要求を無視する"
             );
         };
-        let Some(session) = world
-            .get_non_send::<GhostSlot>()
-            .and_then(|slot| slot.0.as_ref())
-        else {
+        let Some(session) = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat)) else {
             missing("ghost_slot");
             return None;
         };
@@ -347,7 +406,11 @@ impl SwitchContext {
             missing("boot_context");
             return None;
         };
-        if world.get_non_send::<RuntimeWiring>().is_none() {
+        let Some(current) = seat_current(world, seat) else {
+            missing("seat_current");
+            return None;
+        };
+        if in_seat_map::<RuntimeWiring>(world, seat).is_none() {
             missing("wiring");
             return None;
         }
@@ -364,25 +427,29 @@ impl SwitchContext {
             ghost_dir: session.ghost_dir().to_path_buf(),
             kanade,
             current_shell: session.current_shell_folder(),
-            current_balloon: ctx.current.balloon.folder.clone(),
-            balloon_dir: ctx.current.balloon.dir.clone(),
+            current_balloon: current.balloon.folder.clone(),
+            balloon_dir: current.balloon.dir.clone(),
             compose_mode: session.compose_mode(),
         })
     }
 }
 
-/// 終了が始まった（`exit_wait::begin_close` が呼ぶ）: 進行中の印があれば
+/// 終了が始まった（`exit_wait::begin_close` が呼ぶ）: 全部の席の進行中の印を、印ごとに
 /// `info!(skin_switch_dropped, reason=exit)` を残して消す。背景の資産づくりは
 /// 受け手が落ちたことで結果を捨てる。
 pub fn discard_for_exit(world: &mut World) {
-    if let Some(dropped) = world.remove_non_send::<SkinSwitchInFlight>() {
-        tracing::info!(
-            event = "skin_switch_dropped",
-            reason = "exit",
-            kind = ?dropped.kind,
-            to = %dropped.target.folder,
-            "終了が始まったのでシェル・バルーンの切替を取りやめた"
-        );
+    for seat in seats_in_map::<SkinSwitchInFlight>(world) {
+        if let Some(dropped) = take_from_seat_map::<SkinSwitchInFlight>(world, seat) {
+            tracing::info!(
+                event = "skin_switch_dropped",
+                reason = "exit",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                kind = ?dropped.kind,
+                to = %dropped.target.folder,
+                "終了が始まったのでシェル・バルーンの切替を取りやめた"
+            );
+        }
     }
 }
 

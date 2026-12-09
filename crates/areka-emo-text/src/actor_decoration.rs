@@ -24,8 +24,11 @@ use wintf::ecs::GraphicsCore;
 
 use super::{ActorRender, ResolvedBalloonText, TextLayerRuntime};
 use crate::TextLayerError;
+use crate::bindings::IDWriteFactory2;
 use crate::choice::{CursorFallback, ResolvedChoiceStyle};
-use crate::draw::{DEFAULT_BALLOON_BACKGROUND, DWriteMetrics, FontCatalog, ResolvedFont};
+use crate::draw::{
+    DEFAULT_BALLOON_BACKGROUND, DWriteMetrics, FontCatalog, ProbeCache, ResolvedFont,
+};
 use crate::inline_marker::InlineMarkerLook;
 use crate::look::GlyphStyles;
 use crate::region::TextRegion;
@@ -42,6 +45,7 @@ use crate::writing::WritingMode;
 ///
 /// フォント候補列の解決台帳（[`FontCatalog`]）は**ここで 1 つだけ**作り、計測器と描画器の
 /// 双方へ共有で渡す。台帳が 2 つあると、同じ候補列が全滅したときの記録が二重に出る。
+/// 字の幅の控え（[`ProbeCache`]）はランタイムが 1 つだけ持ち、その写しを計測器へ渡す。
 ///
 /// `actor.rs` ではなく本ファイルに置くのは、`actor.rs` が 1 ファイル 1,000 行の見張りの
 /// 間近にあるため。
@@ -51,6 +55,7 @@ pub(super) fn build_actor_render(
     font: &ResolvedFont,
     mode: WritingMode,
     config: &TextLayerConfig,
+    probes: Rc<ProbeCache>,
     actor: &ActorKey,
 ) -> Result<ActorRender, TextLayerError> {
     let Some(factory) = core.dwrite_factory() else {
@@ -60,9 +65,10 @@ pub(super) fn build_actor_render(
             context: "GraphicsCore::dwrite_factory",
         });
     };
+    let factory = factory.as_interface::<IDWriteFactory2>();
     let fonts = Rc::new(FontCatalog::new(factory)?);
     let executor = ViewboxExecutor::new_shared(core, Rc::clone(&fonts))?;
-    let metrics = DWriteMetrics::new_shared(factory, font, mode, config, fonts)?;
+    let metrics = DWriteMetrics::new_shared(factory, font, mode, config, fonts, probes)?;
     Ok(ActorRender {
         surface: attach()?,
         executor,
@@ -238,7 +244,7 @@ impl ResolvedBalloonText {
         ResolvedBalloonText {
             mode,
             region: TextRegion::resolve(model, image_size, mode),
-            font,
+            font: Arc::new(font),
             wrap: WrapMode::resolve(model),
             choice_style,
             markers: ResolvedMarkerPlacement::resolve(model.arrow_keys(), image_size),
@@ -316,7 +322,7 @@ impl TextLayerRuntime {
         actor: &ActorKey,
         mut resolved: ResolvedBalloonText,
     ) -> ResolvedBalloonText {
-        resolved.font.inline_marker = self.inline_marker_of(actor);
+        Arc::make_mut(&mut resolved.font).inline_marker = self.inline_marker_of(actor);
         resolved
     }
 

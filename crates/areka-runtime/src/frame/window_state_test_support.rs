@@ -3,6 +3,8 @@
 use bevy_ecs::world::World;
 use std::sync::mpsc::{Sender, channel};
 
+use areka_placement::spawn::GhostWindows;
+
 use super::super::test_support::spawn_resnap_windows;
 use super::*;
 

@@ -18,9 +18,13 @@ use std::time::Instant;
 use areka_actor::{ActorHandle, ReplySender, reply_channel, run_inbox, spawn_actor};
 use areka_ghost::BasewareRoots;
 use areka_ghost::catalog::master_install_keys;
-use areka_ghost::catalog_roots::{balloons_for, find_balloon, find_ghost, same_folder_name};
+use areka_ghost::catalog_roots::{
+    StoreKind, balloons_for, find_balloon, find_ghost, is_alias_origin, same_folder_name,
+    shells_for, survey,
+};
 use areka_kanade::RaiseOutcome;
 use areka_nar::{InstallKind, InstallOutcome, NarArchive, NarError};
+use wintf::ecs::world::WakingSender;
 
 use super::destination::install_into;
 use super::fetch_url::download_dir;
@@ -83,7 +87,7 @@ pub(crate) enum OverwriteAnswer {
 /// 依頼 1 件の守り手。倒れて落ちるときだけ、門を手放して窓口へ倒れを知らせる。
 pub(super) struct OrderGuard {
     pub(super) gate: Arc<WorkGate>,
-    pub(super) desk: Sender<DeskAsk>,
+    pub(super) desk: WakingSender<DeskAsk>,
 }
 
 impl Drop for OrderGuard {
@@ -108,7 +112,7 @@ impl Drop for OrderGuard {
 /// 背景のスレッド `install` を起こし、依頼の送出端と join の取っ手を返す。
 /// 窓口がスレッドの居ないとき（最初の依頼と、倒れた後）に呼ぶ。依頼の送出端が全部落ちたらスレッドは終わる。
 pub(crate) fn spawn_worker(
-    desk: Sender<DeskAsk>,
+    desk: WakingSender<DeskAsk>,
     gate: Arc<WorkGate>,
 ) -> (Sender<InstallOrder>, ActorHandle) {
     spawn_actor("install", move |orders| {
@@ -156,7 +160,7 @@ pub(super) fn remove_downloaded(order: &InstallOrder, dir: &Path) {
 
 /// 本物の口: 窓口へ頼んで返事を待つ。
 pub(crate) struct DeskPorts {
-    desk: Sender<DeskAsk>,
+    desk: WakingSender<DeskAsk>,
     gate: Arc<WorkGate>,
     /// ベースウェアの根の並びの写し（素性を最後に尋ねたときの値）。
     roots: Option<BasewareRoots>,
@@ -169,7 +173,7 @@ pub(crate) struct DeskPorts {
 }
 
 impl DeskPorts {
-    pub(crate) fn new(desk: Sender<DeskAsk>, gate: Arc<WorkGate>) -> Self {
+    pub(crate) fn new(desk: WakingSender<DeskAsk>, gate: Arc<WorkGate>) -> Self {
         DeskPorts {
             desk,
             gate,
@@ -365,6 +369,9 @@ pub(super) fn carry_record(
     record: InstalledRecord,
 ) -> CarriedInstall {
     let (folder, ghost_name) = catalog_spelling(roots, &record);
+    if let Some(roots) = roots {
+        note_hidden_by_alias(roots, ghost_dir, &record);
+    }
     if record.kind == InstallKind::Balloon
         && let (Some(roots), Some(dir)) = (roots, ghost_dir)
     {
@@ -411,6 +418,47 @@ pub(super) fn catalog_spelling(
     }
     .unwrap_or_else(|| record.folder.clone());
     (folder, ghost_name)
+}
+
+/// 入れたゴースト・バルーンが同じ名前のエイリアスに、入れたシェルが今のゴーストのシェルの
+/// エイリアスに隠れるなら info `installed_hidden_by_alias` を残す。
+fn note_hidden_by_alias(roots: &BasewareRoots, ghost_dir: Option<&Path>, record: &InstalledRecord) {
+    let hidden: Vec<(&str, String, PathBuf, PathBuf)> = match record.kind {
+        InstallKind::Ghost | InstallKind::Balloon => {
+            let (word, store) = match record.kind {
+                InstallKind::Ghost => ("ghost", StoreKind::Ghost),
+                _ => ("balloon", StoreKind::Balloon),
+            };
+            survey(roots)
+                .hidden
+                .into_iter()
+                .filter(|h| {
+                    h.kind == store
+                        && same_folder_name(&h.folder, &record.folder)
+                        && is_alias_origin(roots, &h.by)
+                })
+                .map(|h| (word, h.folder, h.hidden, h.by))
+                .collect()
+        }
+        InstallKind::Shell => ghost_dir
+            .map(|dir| shells_for(roots, dir, true).hidden)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|h| same_folder_name(&h.folder, &record.folder))
+            .map(|h| ("shell", h.folder, h.hidden, h.by))
+            .collect(),
+        InstallKind::Supplement => Vec::new(),
+    };
+    for (kind, folder, installed, by) in hidden {
+        tracing::info!(
+            event = "installed_hidden_by_alias",
+            kind,
+            folder = folder.as_str(),
+            installed = %installed.display(),
+            by = %by.display(),
+            "[install] 入れた物は同じ名前の開発中のフォルダ（エイリアス）に隠れます"
+        );
+    }
 }
 
 /// バルーンだけの書庫を根へ入れた後、今のゴーストの中の同じフォルダ名に隠れるなら info

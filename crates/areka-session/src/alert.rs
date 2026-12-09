@@ -17,23 +17,19 @@
 //! [`bring_to_front`] の 3 か所に閉じる。
 
 use std::path::PathBuf;
+use std::ptr::null_mut;
 
 use areka_kanade::{ShioriFault, ShioriFaultKind};
 use areka_sylphya::{PersistFailure, PersistFailureCause, PersistKey, PersistScope};
-use windows::Win32::Foundation::{HWND, LPARAM, S_OK, WPARAM};
-use windows::Win32::UI::Controls::{
-    TASKDIALOG_FLAGS, TASKDIALOG_NOTIFICATIONS, TASKDIALOGCONFIG, TD_ERROR_ICON,
-    TD_INFORMATION_ICON, TD_WARNING_ICON, TDCBF_NO_BUTTON, TDCBF_OK_BUTTON, TDCBF_YES_BUTTON,
-    TDF_ALLOW_DIALOG_CANCELLATION, TDN_CREATED, TaskDialogIndirect,
+use windows_core::{HRESULT, HSTRING, PCWSTR};
+
+use crate::bindings::{
+    DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, HWND, HWND_TOPMOST, IDNO,
+    IDYES, LPARAM, S_OK, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetThreadDpiAwarenessContext,
+    SetWindowPos, TASKDIALOGCONFIG, TD_ERROR_ICON, TD_INFORMATION_ICON, TD_WARNING_ICON,
+    TDCBF_NO_BUTTON, TDCBF_OK_BUTTON, TDCBF_YES_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION, TDN_CREATED,
+    TaskDialogIndirect, WPARAM,
 };
-use windows::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    HWND_TOPMOST, IDNO, IDYES, MESSAGEBOX_RESULT, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow,
-    SetWindowPos,
-};
-use windows::core::{HRESULT, HSTRING, PCWSTR};
 
 use crate::roots::{RootError, RootsOrigin};
 
@@ -352,7 +348,7 @@ pub fn ask_yes_no(title: &str, body: &str, suppressed: bool) -> YesNo {
     if answer == YesNo::Unavailable {
         let error = match &shown {
             Err(e) => e.to_string(),
-            Ok(button) => format!("unexpected button {}", button.0),
+            Ok(button) => format!("unexpected button {button}"),
         };
         tracing::error!(
             event = "ask_box_failed",
@@ -365,7 +361,7 @@ pub fn ask_yes_no(title: &str, body: &str, suppressed: bool) -> YesNo {
 
 /// はい／いいえの画面の結果を答えへ写す（純粋）。「はい」と読むのは `IDYES` だけ
 /// （はいはインストールの同意なので、思わぬ値を同意に倒さない）。
-fn yes_no_answer(shown: &windows::core::Result<MESSAGEBOX_RESULT>) -> YesNo {
+fn yes_no_answer(shown: &windows_core::Result<i32>) -> YesNo {
     match shown {
         Ok(IDYES) => YesNo::Yes,
         Ok(IDNO) => YesNo::No,
@@ -407,7 +403,7 @@ fn with_thread_per_monitor<T>(
     show: impl FnOnce() -> T,
 ) -> T {
     let previous = switch(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    if previous.is_invalid() {
+    if previous.is_null() {
         tracing::warn!(
             event = "alert_dpi_context_unchanged",
             dialog,
@@ -450,7 +446,7 @@ impl Dialog {
 
 /// 告知の画面を 1 つ出す（持ち主の窓は渡さない）。出す間だけスレッドをモニタごとの v2 にする。
 /// 押されたボタン（IDOK・IDYES・IDNO・閉じたときの IDCANCEL）か、出せなかった HRESULT を返す。
-fn show_box(dialog: Dialog, title: &str, body: &str) -> windows::core::Result<MESSAGEBOX_RESULT> {
+fn show_box(dialog: Dialog, title: &str, body: &str) -> windows_core::Result<i32> {
     let (title, body) = (HSTRING::from(title), HSTRING::from(body));
     // OK だけの画面は閉じるボタンと Esc で閉じられるようにする（取り消しのボタンが無いと既定で効かない）。
     // はい／いいえの画面は閉じるボタンを効かなくする。最前面と前面は問いと警告の画面だけ。
@@ -464,7 +460,7 @@ fn show_box(dialog: Dialog, title: &str, body: &str) -> windows::core::Result<ME
         Dialog::Ask => (
             TDCBF_YES_BUTTON | TDCBF_NO_BUTTON,
             TD_INFORMATION_ICON,
-            TASKDIALOG_FLAGS(0),
+            0,
             true,
         ),
         Dialog::Warning => (
@@ -483,13 +479,14 @@ fn show_box(dialog: Dialog, title: &str, body: &str) -> windows::core::Result<ME
         pfCallback: if front { Some(bring_to_front) } else { None },
         ..Default::default()
     };
-    config.Anonymous1.pszMainIcon = icon;
+    config.Anonymous.pszMainIcon = icon;
     with_thread_per_monitor(dialog.name(), set_thread_dpi_context, || {
         let mut button = 0i32;
         // SAFETY: `config` が指す `title`／`body` は終端 0 付きでこの呼び出しの間ずっと生存し、
         // `button` はこの呼び出しの間生きている局所の値。他の欄は空か OS の定数。
-        unsafe { TaskDialogIndirect(&config, Some(&mut button as *mut i32), None, None) }
-            .map(|()| MESSAGEBOX_RESULT(button))
+        unsafe { TaskDialogIndirect(&config, &mut button, null_mut(), null_mut()) }
+            .ok()
+            .map(|()| button)
     })
 }
 
@@ -497,24 +494,25 @@ fn show_box(dialog: Dialog, title: &str, body: &str) -> windows::core::Result<ME
 /// 前面にできなかったことは記録しない（OS の前面の決まりでも起きる）。ここでは panic しない。
 unsafe extern "system" fn bring_to_front(
     hwnd: HWND,
-    msg: TASKDIALOG_NOTIFICATIONS,
+    msg: u32,
     _: WPARAM,
     _: LPARAM,
     _: isize,
 ) -> HRESULT {
-    if msg == TDN_CREATED {
+    if msg == TDN_CREATED as u32 {
         // SAFETY: `hwnd` は OS がこの知らせに渡した、いま生きている画面の窓。他の引数は OS の定数。
         let topmost = unsafe {
             SetWindowPos(
                 hwnd,
-                Some(HWND_TOPMOST),
+                HWND_TOPMOST,
                 0,
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE,
+                (SWP_NOMOVE | SWP_NOSIZE) as u32,
             )
-        };
+        }
+        .ok();
         if let Err(e) = topmost {
             tracing::warn!(
                 event = "alert_topmost_failed",

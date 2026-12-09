@@ -747,18 +747,17 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bcall_2cghost_2c_30b4_30fc_30b9_30c8_540d_28_2c--option_3draise-event_29_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.4.74"
-owner = ""
+owner = "ghost-call"
 priority = "D1"
 values = ["交わり"]
 links = [
   { kind = "triggers", to = "ukadoc:list_shiori_event:OnGhostCalling:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、別のゴーストを呼び出せず、相方が現れないまま会話が進む）。
-ログ: 出る（キャリアを開ける受け口がそれぞれ名前で自己選別し、担当外として debug! を残す。compile の catch-all は通らない）。
-[運搬: 名前はキャリアに載って最後まで運ばれるが、名前として登記した表が無い]
+壊れ方: 該当なし。CallSink（crates/areka-runtime/src/call_cue.rs）が名前と第 1 引数の組（call・ghost）で自分を選び、名前を無変形のまま呼び出し要求として UI 側へ運ぶ。UI 側は crates/areka-session/src/ghost_call.rs で目録と突き合わせ、呼ばれる側を 2 体目の席として起こす（--option=raise-event があれば呼ぶ側へ OnGhostCalling を送る）。
+ログ: 出る（名前が無い・知らない option・送出の失敗はそれぞれ CallSink が記録を残す。第 1 引数が ghost でない call は担当外として debug! を残す。呼べなかった呼び出しは ghost_call_progress.rs が理由つきで記録して取りやめる）。
 [群: ゴーストの切り替え]
 [テーマ: 別のゴーストを呼べず、相方が現れないまま会話が進む]
 [頻度: 里々 2 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![call。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
@@ -1826,18 +1825,17 @@ MoveCueSink::emit は名前の完全一致で move だけを選ぶので、こ�
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bnotify_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "sakura-raise-directive"
 priority = "A14"
 values = []
 links = [
   { kind = "same-feature", to = "ukadoc:list_sakura_script:_5c_21_5braise_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、返事を受け取らない形のイベントも起こせず、知らせが SHIORI へ届かない。相手のイベント名は引数で決まるので 1 つに定まらない）。
-ログ: 出る（キャリアを開ける受け口がそれぞれ名前で自己選別し、担当外として debug! を残す。compile の catch-all は通らない）。
-[運搬: 名前はキャリアに載って最後まで運ばれるが、名前として登記した表が無い]
+壊れ方: 該当なし。\\![raise] と同じ受け口（ScriptRaiseCueSink・名前 notify）と同じ判断で、自分の SHIORI へ片道の NOTIFY を送り、返事の台本は使わない。イベント名は書かれたままで、第 3 引数以降を Reference0 から順に載せる。札は SenderType: internal,raise。
+ログ: 出る（\\![raise] の行と同じ。送るときは debug!・送らない場面は記録を残してトークを止めない）。
 [群: イベントを他所へ起こす]
 [テーマ無し: 返事を待たずに自分の SHIORI へ知らせる配管で、利用者に見える差は受け取った側の台本に現れる]
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![notify。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。この前置きは \\![notifyother・\\![notifyplugin の前置きでもあるためさらに過大。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
@@ -2630,16 +2628,18 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5braise_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "sakura-raise-directive"
 priority = "A14"
 values = []
-links = []
+links = [
+  { kind = "same-feature", to = "ukadoc:list_sakura_script:_5c_21_5bnotify_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1" },
+]
 note = """
-壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、自分の SHIORI へイベントを起こせず、その先の台本が始まらない。相手のイベント名は引数で決まるので 1 つに定まらない）。
-ログ: 出る（キャリアを開ける受け口がそれぞれ名前で自己選別し、担当外として debug! を残す。compile の catch-all は通らない）。
-[運搬: 名前はキャリアに載って最後まで運ばれるが、名前として登記した表が無い]
+壊れ方: 該当なし。ScriptRaiseCueSink（crates/areka-ghost/src/script_raise_sink.rs）が名前 raise で自分を選び、台本の出どころの安全度とともに kanade へ運び、kanade（crates/areka-kanade/src/schedule/script_raise.rs）が自分の SHIORI へ GET を 1 回送る。イベント名は書かれたままで、第 3 引数以降を Reference0 から順に載せる（空の引数も 1 つの Reference）。札は SenderType: internal,raise。返った台本はふつうの返事と同じに置き換える。値が空の 200 は 204 と同じに何もしない。外から来た台本の \\![raise] も断らずに送り SecurityLevel: external を付け、返った台本の安全度は上げない。
+ログ: 出る（送るときは debug!・送らない場面は記録を残してトークを止めない。定常でない・終了や切替の途中・起動の前は warn!・イベントを書いた台本がもう別の台本に置き換えられているときは info!・名前か Reference が検査を破る（空・改行・NUL）ときは warn!。空の返事は debug!）。
+\\![notify] の行と同じ受け口・同じ決まりで、片道（NOTIFY）かどうかだけが違う。
 [群: イベントを他所へ起こす]
 [テーマ無し: 自分の SHIORI へ話を渡すための配管で、利用者が見るのは渡した先の台本の中身になる]
 [頻度: 里々 8 / YAYA 2（wiki の作例の文書数＝弱い代理。数えた綴りは \\![raise。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。この前置きは \\![raiseother・\\![raiseplugin の前置きでもあるためさらに過大）]
@@ -5376,17 +5376,15 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5cp_5bID_756a_53f7_5d:1"]
-status = "degraded"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "extra-character-windows"
 priority = "A1"
 values = ["掛け合い"]
 links = []
 note = """
-壊れ方: 見た目の差 — decode_tag の \"p\" の腕が番号を SpeakerScope にし、compile が以降の cue の actor へ転写する。引数が数として読めなければ 0（本体側）になる。番号が 2 以上の話し手は、2026-10-17 から窓を作らない（areka の placement::config::detect_scopes が `charN.` の綴りでキャラクタを立てない。areka-P0-emily-ghost-verification のタスク 3.1・要件 4.7）ので、その話し手の文字は出ず、面の指示は読み捨てられる。会話は止まらずに最後まで進む（同 spec のタスク 3.2）。それまでは実装済みとしていたが、この絞りで縮退へ移した。
-ログ: 番号が 0 と 1 では出ない（正常経路）。番号が 2 以上では、面の指示に error!（areka-emo-present の presenter の「apply(ShowSurface): 未装着ターゲット」など）、文字に warn!（areka-emo-text の actor_present の「actor の装着先（予約スロット）が未解決——状態を蓄積し描画をスキップして次フレームで再試行する」）が出る。えみり（`emily4`）の 2 回目の走行では ERROR 47 件・WARN 1 件（同 spec の検証の記録 verification.md「崩れた所の表」の 2）。
-担当 spec は extra-character-windows（3 人目以降の窓を作る）。宛先の欄は空にした。台帳の非空の宛先は roadmap-draft.md の [[spec]] の名前か、briefing.md の完了済み spec の列挙（[[owner_completed]]）の名前でなければならず（areka-P0-ukadoc-coverage-roadmap 要件 11.1 ⑸ の検査）、extra-character-windows はどちらにも載っていない。表へ足すのは棚卸の仕事である。
-[テーマ: 3 体目以降へ話し手を渡せず、二人より多い掛け合いが組めない]
+壊れ方: 無い。decode_tag の \"p\" の腕が番号を SpeakerScope にし、compile が以降の cue の actor へ転写する。引数が数として読めなければ 0（本体側）になる。番号が 2 以上の話し手は、descript に宣言されたスコープなら起動で作った窓へ、宣言の無いスコープなら、その番号を台本で初めて名指したときに窓を作って（areka-runtime の frame::scope_add）、文字と面の指示を渡す。番号の上限（areka_placement::scope_set::MAX_WINDOW_SCOPE）を越える番号は、窓を作らず warn!（event = scope_over_cap）を 1 件残し、会話はそのまま最後まで進む。窓の作成に失敗したスコープは error!（event = scope_add_failed）を残し、次の名指しで 1 度だけ作り直しを試みる。
+ログ: 番号が 0 と 1 では出ない（正常経路）。番号が 2 以上で窓が作れる間は出ない。上限を越えたときと窓の作成に失敗したときだけ上の記録が残る。
 [頻度: 里々 2 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\p。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
@@ -5495,8 +5493,8 @@ links = [
   { kind = "triggers", to = "ukadoc:list_shiori_event:OnChoiceTimeout:1" },
 ]
 note = """
-壊れ方: 見た目の差 — 選ぶと script: の後ろを新しいトークとして再生し、選択肢を含んでいたトークの残りは再生しない（SHIORI のイベントも翻訳も通さない）。空の script: は新しいトークを始めず、警告を出して選択肢の待ちを閉じるだけで、元のトークが続く。第 3 引数以降は台本に含めずどこへも渡さず、その数を警告に残す（, を含む台本は \"…\" で括って書く）。
-ログ: 出る（始めたときは choice_script_started の info!、空のときは choice_script_empty の warn!、第 3 引数以降があるときは choice_script_unused_args の warn!。どの結末でも続けて選択肢の待ちを閉じる choice_resolved の info! が出て、その outcome は script／script_empty）。
+壊れ方: 見た目の差 — 選ぶと script: の後ろを新しいトークとして再生し、選択肢を含んでいたトークの残りは再生しない（SHIORI のイベントも翻訳も通さない）。空の script: は新しいトークを始めず、警告なしで選択肢の待ちを閉じるだけで、元のトークが続く。第 3 引数以降は台本に含めずどこへも渡さず、記録にも残さない（, を含む台本は \"…\" で括って書く）。
+ログ: 出る（始めたときは choice_script_started の info!、空のときは choice_script_empty の info!。どの結末でも続けて選択肢の待ちを閉じる choice_resolved の info! が出て、その outcome は script／script_empty）。
 [転記元: doc/choice-cascade-compat.md の 7a-i／7a-ii。doc/COMPAT_ARCHITECTURE.md の「選択確定カスケードの正典沈黙分岐一式」の行がこの台帳を指している]
 [根が 2 つ: 根は 4 個に割れた。兄弟の id は ukadoc:list_sakura_script:_5cq_5b_30bf_30a4_30c8_30eb_2cID1_2cID2_2cID3..._5d:1・ukadoc:list_sakura_script:_5cq_5b_30bf_30a4_30c8_30eb_2cID_2cr2_2cr3..._5d:1・ukadoc:list_sakura_script:_5cq_5b_30bf_30a4_30c8_30eb_2cOnID_2cr0_2cr1_2c..._5d:1]
 [テーマ: 選んでも書いた動きが走らず、利用者の返事に対する応えが返らない]

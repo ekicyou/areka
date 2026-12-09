@@ -4,20 +4,19 @@
 
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::RECT;
 use wintf::ecs::*;
 
 /// テスト用の合成 Monitor（実 HMONITOR 不要）。bounds から physical_size/top_left が導出される。
 fn make_test_monitor(handle: isize, left: i32, top: i32, right: i32, bottom: i32) -> Monitor {
     Monitor {
         handle,
-        bounds: RECT {
+        bounds: RectI {
             left,
             top,
             right,
             bottom,
         },
-        work_area: RECT {
+        work_area: RectI {
             left,
             top,
             right,

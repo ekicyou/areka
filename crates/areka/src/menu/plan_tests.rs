@@ -1,6 +1,6 @@
 //! 計画の組み立て（[`build`]）の決定論テスト。
 //!
-//! 確かめること: 12 枠の並び・未登記の枠が出ないこと・区切り線の位置・サブメニューの子の順と
+//! 確かめること: 13 枠の並び・未登記の枠が出ないこと・区切り線の位置・サブメニューの子の順と
 //! チェック位置・無効の写し・識別子の一意性と逆引き・アクセラレータ記法 `&` の 2 系統。
 //!
 //! 期待値はすべて書き下した値で、[`Frame::ORDER`] や [`build`] 自身から導かない
@@ -64,19 +64,26 @@ fn run(plan: &MenuPlan, id: u32) -> (Frame, Vec<&'static str>) {
     let (frame, action) = plan.action(id).expect("選べる項目には動作がある");
     let mut world = World::new();
     world.init_resource::<Trace>();
-    action(&mut world, &MenuContext { scope: 0 });
+    action(
+        &mut world,
+        &MenuContext {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+            scope: 0,
+        },
+    );
     let trace = world.resource::<Trace>().0.clone();
     (frame, trace)
 }
 
-/// 12 枠すべてが登記されているとき、並びは ①〜⑫で、群 {①②③④⑤}{⑥⑦⑧⑨⑩}{⑪}{⑫} の間に
-/// 区切り線が 1 本ずつ入る（置き場の 3 枠はインストールと同じ群・「シェル位置初期化」は
+/// 14 枠すべてが登記されているとき、並びは ①・①'・②〜⑬で、群 {①①'②③④⑤}{⑥⑦⑧⑨⑩}{⑪}{⑫⑬} の間に
+/// 区切り線が 1 本ずつ入る（「他のゴーストを呼ぶ」は「ゴースト」と同じ群・置き場の 3 枠はインストールと同じ群・「シェル位置初期化」は
 /// バルーンと同じ群・「バルーン位置初期化」は「シェル位置初期化」と
-/// 同じ群）。先頭と末尾には入らない。
+/// 同じ群・「すべて終了」は「終了」と同じ群）。先頭と末尾には入らない。
 #[test]
-fn all_twelve_frames_follow_the_declared_order_with_three_separators() {
+fn all_fourteen_frames_follow_the_declared_order_with_three_separators() {
     let snapshot = vec![
         (Frame::Ghost, leaf("ゴースト", "ghost")),
+        (Frame::CallGhost, leaf("他のゴーストを呼ぶ", "call_ghost")),
         (Frame::Shell, leaf("シェル", "shell")),
         (Frame::Balloon, leaf("バルーン", "balloon")),
         (Frame::ResetPosition, leaf("シェル位置初期化", "reset_pos")),
@@ -91,6 +98,7 @@ fn all_twelve_frames_follow_the_declared_order_with_three_separators() {
         (Frame::RootRemove, leaf("置き場を外す", "root_remove")),
         (Frame::Readme, leaf("説明書", "readme")),
         (Frame::Close, leaf("終了", "close")),
+        (Frame::CloseAll, leaf("すべて終了", "close_all")),
     ];
 
     let plan = build(snapshot, &CaptionMap::default());
@@ -99,23 +107,25 @@ fn all_twelve_frames_follow_the_declared_order_with_three_separators() {
         plan.entries,
         vec![
             plain(1, "ゴースト"),
-            plain(2, "シェル"),
-            plain(3, "バルーン"),
-            plain(4, "シェル位置初期化"),
-            plain(5, "バルーン位置初期化"),
+            plain(2, "他のゴーストを呼ぶ"),
+            plain(3, "シェル"),
+            plain(4, "バルーン"),
+            plain(5, "シェル位置初期化"),
+            plain(6, "バルーン位置初期化"),
             PlanEntry::Separator,
-            plain(6, "ネットワーク更新"),
-            plain(7, "インストール…"),
-            plain(8, "置き場を追加…"),
-            plain(9, "置き場を先頭へ"),
-            plain(10, "置き場を外す"),
+            plain(7, "ネットワーク更新"),
+            plain(8, "インストール…"),
+            plain(9, "置き場を追加…"),
+            plain(10, "置き場を先頭へ"),
+            plain(11, "置き場を外す"),
             PlanEntry::Separator,
-            plain(11, "説明書"),
+            plain(12, "説明書"),
             PlanEntry::Separator,
-            plain(12, "終了"),
+            plain(13, "終了"),
+            plain(14, "すべて終了"),
         ]
     );
-    assert_eq!(plan.item_count(), 12);
+    assert_eq!(plan.item_count(), 14);
 }
 
 /// 説明書・終了の 2 枠だけのとき: 説明書・区切り・終了。

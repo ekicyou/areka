@@ -41,6 +41,7 @@ use areka_runtime::spine::*;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
@@ -67,8 +68,9 @@ use sample_ghost_kit::SampleRoot;
 use wintf::ecs::{DPI, Point, WindowPos};
 use wintf::executor::JoinHandle;
 
-use areka_placement::spawn::test_support::{titles, two_scope_placements};
-use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
+use areka_placement::spawn::test_support::{
+    n_scope_placements, n_titles, titles, two_scope_placements,
+};
 use areka_placement::test_support::give_fake_handles;
 
 use areka_runtime::adapter::PresentBridge;
@@ -84,7 +86,7 @@ use areka_runtime::move_cue::{MoveCueSink, PositionCue};
 use areka_runtime::talk_clock::TalkClock;
 use areka_runtime::talk_lifecycle::{BalloonLifecycleSink, TalkLifecycleSignal};
 use areka_runtime::target_map::{balloon_target, shell_target};
-use areka_session::ghost_quit::KanadeNoticeRx;
+use areka_runtime::zorder_cue::{ZOrderCueSink, ZOrderDirective};
 
 /// `GraphicsCore`＋`WucGraphicsResource` を実資源として載せた wintf World（headless GPU）。
 ///
@@ -179,13 +181,17 @@ pub(crate) fn show_gate(scope: &'static str, surface_id: u32) -> (ShowGate, Show
 struct GatedOutput {
     inner: PresentBridge,
     gate: Option<ShowGate>,
+    sent: Arc<AtomicUsize>,
+    /// 偽なら、トークの指令も定常の列へ積む（トークの終わりに容量が返らない）。
+    talk_lane: bool,
 }
 
-impl SurfaceOutput for GatedOutput {
-    fn send(&mut self, command: DisplayCommand) {
+impl GatedOutput {
+    /// 門に当たる Show なら開くまで待ち、出した数を進める。
+    fn pass_gate(&mut self, command: &DisplayCommand) {
         if let DisplayCommand::Show {
             scope, surface_id, ..
-        } = &command
+        } = command
             && let Some(gate) = &self.gate
             && scope.as_str() == gate.scope
             && *surface_id == gate.surface_id
@@ -198,7 +204,23 @@ impl SurfaceOutput for GatedOutput {
             );
             self.gate = None;
         }
+        self.sent.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+impl SurfaceOutput for GatedOutput {
+    fn send(&mut self, command: DisplayCommand) {
+        self.pass_gate(&command);
         self.inner.send(command);
+    }
+
+    fn send_talk(&mut self, command: DisplayCommand) {
+        self.pass_gate(&command);
+        if self.talk_lane {
+            self.inner.send_talk(command);
+        } else {
+            self.inner.send(command);
+        }
     }
 }
 
@@ -228,6 +250,12 @@ pub(crate) struct SpineHarness {
     /// boot が sinks 第 1 要素として値消費するため、この clone をハーネスに保持する。全 clone は単一 seriko
     /// inbox への送信端で配送意味は同一。shutdown 時に drop して inbox 切断→worker 自然終了させる。
     tick_sink: SerikoSink,
+    /// seriko が出した表示の指令の数。
+    sent_by_seriko: Arc<AtomicUsize>,
+    /// 足場が窓と資産を組んだ scope の数（0 から順に）。
+    scope_count: usize,
+    /// 重なり順の受け口（`ZOrderCueSink`）の受信端。取り出しの相はテストが直に回す。
+    zorder_rx: mpsc::Receiver<ZOrderDirective>,
     /// この起動へ配られた検体の使い捨ての複製。値が木の寿命そのものなので、
     /// 起動したものより後に捨てる順（欄の最後・後片付けでも最後）に置いてある。
     ///
@@ -295,9 +323,61 @@ impl SpineHarness {
         driver: LoopDriver,
         gate: Option<ShowGate>,
     ) -> SpineHarness {
-        // ── headless GPU World（実 GPU）＋合成 GhostWindows（scope [0,1]） ──
+        Self::boot_scoped(backend, shiori_handle, driver, gate, 2)
+    }
+
+    /// 標準台本で起動し、`talk_lane` が偽なら seriko のトークの指令を定常の列へ積む（ループは不活性）。
+    fn boot_talk_lane(on_boot: &str, talk_lane: bool) -> SpineHarness {
+        let (backend, shiori_handle) = Self::standard_backend(on_boot);
+        Self::boot_scoped_lane(
+            backend,
+            shiori_handle,
+            LoopDriver::Inert,
+            None,
+            2,
+            talk_lane,
+        )
+    }
+
+    /// scope 0..`scope_count` の窓と emo2 の資産で起動する（3 人以上の構成の口・ループは不活性）。
+    fn boot_scopes(
+        backend: ScriptedShioriBackend,
+        shiori_handle: ScriptedShioriHandle,
+        scope_count: usize,
+    ) -> SpineHarness {
+        Self::boot_scoped(backend, shiori_handle, LoopDriver::Inert, None, scope_count)
+    }
+
+    fn boot_scoped(
+        backend: ScriptedShioriBackend,
+        shiori_handle: ScriptedShioriHandle,
+        driver: LoopDriver,
+        gate: Option<ShowGate>,
+        scope_count: usize,
+    ) -> SpineHarness {
+        Self::boot_scoped_lane(backend, shiori_handle, driver, gate, scope_count, true)
+    }
+
+    fn boot_scoped_lane(
+        backend: ScriptedShioriBackend,
+        shiori_handle: ScriptedShioriHandle,
+        driver: LoopDriver,
+        gate: Option<ShowGate>,
+        scope_count: usize,
+        talk_lane: bool,
+    ) -> SpineHarness {
+        // ── headless GPU World（実 GPU）＋合成 GhostWindows（2 scope は emo2 の形・それ以外は偽の配置） ──
         let (gpu, mut world) = make_world_with_gpu();
-        spawn_ghost_windows(&mut world, &two_scope_placements(), &titles());
+        let (placements, window_titles) = if scope_count == 2 {
+            (two_scope_placements(), titles())
+        } else {
+            (n_scope_placements(scope_count), n_titles(scope_count))
+        };
+        areka_placement::test_support::spawn_first_seat_windows(
+            &mut world,
+            &placements,
+            &window_titles,
+        );
         // 本体の口を据える（本番の `ghost_session::register_systems` と同じ口）。
         areka_session::hooks::install(&mut world);
 
@@ -311,7 +391,7 @@ impl SpineHarness {
             sample
                 .balloon("emo2-kakukaku")
                 .expect("emo2 の同梱バルーン"),
-            &[0, 1],
+            &(0..scope_count as u32).collect::<Vec<_>>(),
             96,
             96,
         )
@@ -331,7 +411,7 @@ impl SpineHarness {
         // ── mpsc＋PresentBridge→spawn_seriko（実 SurfaceOutput 経路）。SurfaceResolver は
         //    非 Clone ゆえ spawn_seriko が値消費し、RuntimeWiring 側は空 alias のプレースホルダで埋める
         //    （attach は resolver を読まない・wire_runtime 手順4 と同型）。 ──
-        let (tx, rx) = mpsc::channel::<PresentCommand>();
+        let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
         let bridge = PresentBridge::new(tx);
         let BootAssets {
             shells,
@@ -344,6 +424,7 @@ impl SpineHarness {
             balloon_author_dpi,
             boxes,
             cursors,
+            shell_source,
         } = assets;
         // SERIKO ループ構成: 実 emo2 表（`BootAssets.loop_tables`＝`EmoWorld` スナップショットから
         // `from_world` で構築）＋固定注入乱数列（`driver`）で `loop_config` を組む。既存 spine テストは
@@ -363,11 +444,14 @@ impl SpineHarness {
                 balloon_tables,
                 rng,
                 pick_rng,
+                wait_rng: areka_seriko::seeded_rng(0),
                 text_routing: boxes.text_routing(),
+                naming_defaults: Default::default(),
             },
         };
         // 実名前解決表（BootAssets.bind_resolver・emo2 fixture の MountModel から構築）＋
         // loop_config を seriko の起動へ値渡しで配線する（production wire_runtime と同型）。
+        let sent_by_seriko = Arc::new(AtomicUsize::new(0));
         let (surface_sink, seriko) = spawn_seriko(
             resolver,
             static_binds.clone(),
@@ -376,6 +460,8 @@ impl SpineHarness {
             GatedOutput {
                 inner: bridge,
                 gate,
+                sent: Arc::clone(&sent_by_seriko),
+                talk_lane,
             },
         );
         // loop tick 直接注入端: SerikoSink を 1 本 clone してハーネスへ保持する（欄 `tick_sink` の説明を参照）。
@@ -397,13 +483,14 @@ impl SpineHarness {
             balloon_author_dpi,
             boxes,
             cursors,
+            shell_source,
         };
 
         // ── move channel＋実 MoveCueSink（wire_runtime 手順4 と同型） ──
         // talk スレッドの MoveCueSink が送出端、UI スレッドの RuntimeWiring が受信端 move_rx（frame 相
         // drain＝run_move_drain_phase）を保持する。送出端は throwaway でなく実 MoveCueSink を
-        // 登録する。本番の sink（`runtime_boot.rs` の `runtime_sinks`）のうち、spine は先頭 4 本（surface・text・
-        // move・lifecycle）だけを同じ順で渡す（Z 順・readme・切替・読み直し・窓の状態などの残りは渡さず、その cue は
+        // 登録する。本番の sink（`runtime_boot.rs` の `runtime_sinks`）のうち、spine は surface・text・
+        // move・lifecycle・Z 順の 5 本だけを同じ順で渡す（名指しの受け口と上限越えの包みは渡さない）（readme・切替・読み直し・窓の状態などの残りは渡さず、その cue は
         // 届け先が無い）。
         let (move_tx, move_rx) = mpsc::channel::<PositionCue>();
         let move_sink = MoveCueSink::new(move_tx);
@@ -414,10 +501,11 @@ impl SpineHarness {
         // throwaway でなく登録する。
         let (lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
         let lifecycle_sink = BalloonLifecycleSink::new(lifecycle_tx, clock.clone());
+        let (zorder_tx, zorder_rx) = mpsc::channel::<ZOrderDirective>();
 
         // ── scripted boot（実 sink 注入・TickerMode::Disabled＝Tick 注入で駆動） ──
         // sinks は broadcast 登録先で surface（seriko）／text（EmoTextSink）／move（MoveCueSink）／
-        // lifecycle（BalloonLifecycleSink）の 4 sink を第 1〜4 要素として渡す（本番の `runtime_sinks` のうち先頭 4 本だけを同じ順で・残りは渡さない）。
+        // lifecycle（BalloonLifecycleSink）／Z 順（ZOrderCueSink）の 5 sink を第 1〜5 要素として渡す（本番の `runtime_sinks` のうちこの 5 本だけを同じ順で・残りは渡さない）。
         // 起動の選択肢は本番の窓の在るゴーストと同じ組み立て（strict の判定・FromSylphya・Ansi）を使う。
         // App スコープ root は不要（None＝App 層不在縮退・ghost/shell スコープは emo2 mount 由来）。
         let options = areka_session::runtime_boot::runtime_boot_options(
@@ -430,12 +518,13 @@ impl SpineHarness {
                 Box::new(emo_text_sink),
                 Box::new(move_sink),
                 Box::new(lifecycle_sink),
+                Box::new(ZOrderCueSink::new(zorder_tx)),
             ],
             None,
             TickerMode::Disabled,
         );
         // 停止通知の channel（本番 `wire_runtime` と同型）: 送出端は kanade へ、受信端は
-        // World の受け口（`KanadeNoticeRx`）へ挿す。終了相を回さないテストでは読まれないだけで無害である。
+        // 席のセッションへ据える。終了相を回さないテストでは読まれないだけで無害である。
         let (kanade_stop_tx, kanade_stop_rx) = mpsc::channel::<KanadeNotice>();
         let ghost = boot_with_kanade_stop(options, Some(kanade_stop_tx))
             .expect("scripted boot は解決可能な emo2 ghost_root で成功する");
@@ -454,7 +543,7 @@ impl SpineHarness {
             clock,
             wiring_assets,
         );
-        world.insert_non_send(KanadeNoticeRx(kanade_stop_rx));
+        areka_session::ghost_seats_test_support::seat_notices_for_test(&mut world, kanade_stop_rx);
 
         SpineHarness {
             world,
@@ -465,6 +554,9 @@ impl SpineHarness {
             shiori_handle,
             text_pump,
             tick_sink,
+            sent_by_seriko,
+            scope_count,
+            zorder_rx,
             sample,
             gpu,
         }
@@ -472,15 +564,25 @@ impl SpineHarness {
 
     /// 装着の相（`run_attach_phase`）を 1 回回し、装着の前提を確かめる（縮退がバグを隠さない檻）。
     ///
-    /// 確かめるのは 3 つ: 装着の相のログを捕まえる・`planned=2 attached=2`（足場が立てる emo2 の
-    /// 2 scope の全部が装着された）・ERROR 0 件（装着失敗・log-first）。
+    /// 確かめるのは 3 つ: 装着の相のログを捕まえる・`planned=N attached=N`（足場が立てる N scope の
+    /// 全部が装着された）・ERROR 0 件（装着失敗・log-first）。
     #[track_caller]
     fn attach_all(&mut self) {
-        let logs = capture_logs(|| run_attach_phase(&mut self.wiring, &mut self.world));
+        let logs = capture_logs(|| {
+            run_attach_phase(
+                &mut self.wiring,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut self.world,
+            )
+        });
+        let (planned, attached) = (
+            format!("planned={} ", self.scope_count),
+            format!("attached={} ", self.scope_count),
+        );
         assert!(
             logs.iter()
-                .any(|l| l.contains("planned=2") && l.contains("attached=2")),
-            "装着の前提（planned=2 attached=2＝足場の 2 scope の全部の装着）が観測できない: {logs:?}"
+                .any(|l| l.contains(&planned) && l.contains(&attached)),
+            "装着の前提（{planned}{attached}＝足場の全 scope の装着）が観測できない: {logs:?}"
         );
         assert_eq!(
             count_level(&logs, "ERROR"),
@@ -502,7 +604,12 @@ impl SpineHarness {
     /// 本番のフレームと同じく、文字の層を進める相と文字の相を同じフレームの時刻で 1 回ずつ回す。
     fn present_text(&mut self, frame_now: dola::TimePoint) {
         self.advance_text(frame_now);
-        run_text_phase(&mut self.wiring, &mut self.world, Some(frame_now));
+        run_text_phase(
+            &mut self.wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut self.world,
+            Some(frame_now),
+        );
     }
 
     /// seriko ループへ tick を 1 発直接注入する（loop ticker 不起動・`SerikoSink::send_tick`）。
@@ -543,6 +650,9 @@ impl SpineHarness {
             shiori_handle,
             text_pump,
             tick_sink,
+            sent_by_seriko: _,
+            scope_count: _,
+            zorder_rx,
             sample,
         } = self;
 
@@ -569,6 +679,7 @@ impl SpineHarness {
         drop(world);
         drop(runtime);
         drop(text_pump);
+        drop(zorder_rx);
         // 検体の複製は最後に捨てる（`SpineHarness::sample` の用心・テストの裏付けは無い）。
         drop(sample);
         drop(gpu);
@@ -578,6 +689,10 @@ impl SpineHarness {
 // テーマ単位のテストモジュール接続宣言。
 // 本ファイルは足場（標準の台本・GPU World・SpineHarness・ログ捕捉）を保持し、
 // 観測ケースはテーマごとの兄弟ファイル `spine_<テーマ>_tests.rs` に置く。
+#[path = "alloc_idle_tests.rs"]
+mod alloc_idle_tests;
+#[path = "alloc_talk_tests.rs"]
+mod alloc_talk_tests;
 #[path = "spine_boot_smoke_tests.rs"]
 mod boot_smoke_tests;
 #[path = "spine_close_wiring_tests.rs"]
@@ -590,6 +705,8 @@ mod conformance_script;
 mod conformance_support;
 #[path = "spine_display_tests.rs"]
 mod display_tests;
+#[path = "spine_many_scope_tests.rs"]
+mod many_scope_tests;
 #[path = "spine_move_cue_tests.rs"]
 mod move_cue_tests;
 #[path = "spine_seriko_loop_tests.rs"]

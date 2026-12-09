@@ -9,8 +9,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::bindings::*;
 use bevy_ecs::prelude::Entity;
-use windows::Win32::Foundation::*;
 
 use crate::ecs::world::EcsWorld;
 
@@ -108,7 +108,7 @@ pub(super) fn WM_MOUSEWHEEL(
     _lparam: LPARAM,
 ) -> HandlerResult {
     // GET_WHEEL_DELTA_WPARAM: HIWORD of wParam (signed)
-    let delta = ((wparam.0 >> 16) & 0xFFFF) as i16;
+    let delta = ((wparam >> 16) & 0xFFFF) as i16;
     crate::ecs::pointer::add_wheel_vertical(entity, delta);
     crate::ecs::cursor::answer::push_cursor_rc(
         world,
@@ -116,7 +116,7 @@ pub(super) fn WM_MOUSEWHEEL(
         crate::ecs::cursor::CursorTrigger::Wheel,
     );
 
-    Some(LRESULT(0))
+    Some(0)
 }
 
 /// WM_MOUSEHWHEEL: 水平ホイール回転
@@ -128,10 +128,10 @@ pub(super) fn WM_MOUSEHWHEEL(
     wparam: WPARAM,
     _lparam: LPARAM,
 ) -> HandlerResult {
-    let delta = ((wparam.0 >> 16) & 0xFFFF) as i16;
+    let delta = ((wparam >> 16) & 0xFFFF) as i16;
     crate::ecs::pointer::add_wheel_horizontal(entity, delta);
 
-    Some(LRESULT(0))
+    Some(0)
 }
 
 #[cfg(test)]

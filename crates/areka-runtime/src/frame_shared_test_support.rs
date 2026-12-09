@@ -2,6 +2,8 @@
 //! 檻の寸の定数・拡大率の変化と鎖の詰め直しの駆動・3 体の鎖の窓の一式）。`frame_test_support.rs` は 1,000 行の上限に近いので
 //! 兄弟のファイルに置く。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
@@ -23,7 +25,7 @@ use areka_placement::chain_finalize::{AdjacencyMark, ChainFinalized, ScopeChainS
 use areka_placement::follow::OffsetBase;
 use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use areka_placement::source::GhostTitles;
-use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
+use areka_placement::spawn::GhostWindows;
 use areka_placement::test_support::give_fake_handles;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -51,7 +53,7 @@ pub fn wiring_with(
 ) -> RuntimeWiring {
     RuntimeWiring::new(
         presenter,
-        mpsc::channel::<PresentCommand>().1,
+        areka_actor::retained_channel::<PresentCommand>().1,
         mpsc::channel::<PositionCue>().1,
         mpsc::channel::<TalkLifecycleSignal>().1,
         mpsc::channel::<ZOrderDirective>().1,
@@ -64,7 +66,7 @@ pub fn wiring_with(
 /// 起動の確定が済んだ定常のハーネス（連鎖の確定は一度きりで、このフレームでは何もしない）。
 pub fn steady_harness() -> FrameHarness {
     let mut harness = FrameHarness::new();
-    harness.world.insert_resource(ChainFinalized);
+    harness.world.put_first_seat_state(ChainFinalized);
     harness.advance_frame();
     harness
 }
@@ -129,7 +131,7 @@ pub fn boot_remembered_at(
     harness.run_placement_phases(source);
     harness.run_chain_finalize(&sizes(s0, s1));
     assert!(
-        harness.world.get_resource::<ChainFinalized>().is_some(),
+        harness.world.first_seat_state::<ChainFinalized>().is_some(),
         "前提が崩れている: 起動の並べ直しが駆動していない"
     );
     assert_eq!(
@@ -140,7 +142,7 @@ pub fn boot_remembered_at(
 
     // 本番の起動が記憶から戻したスコープに行うのと同じ口で、既定の位置を外す。
     let scopes = harness.scopes().to_vec();
-    let mut ghost_windows = harness.world.resource_mut::<GhostWindows>();
+    let mut ghost_windows = harness.world.first_seat_windows_mut();
     for scope in scopes {
         assert!(ghost_windows.clear_default_char_pos(scope));
     }
@@ -193,7 +195,7 @@ pub fn char_x(harness: &FrameHarness, scope: usize) -> i32 {
 pub fn default_x(harness: &FrameHarness, scope: usize) -> Option<i32> {
     harness
         .world
-        .resource::<GhostWindows>()
+        .first_seat_windows()
         .default_char_pos(scope)
         .map(|p| p.x)
 }
@@ -266,13 +268,13 @@ pub fn chain3_world() -> (World, GhostWindows) {
         .map(|(scope, &rect)| chain3_placement(scope, rect))
         .collect();
     let mut world = World::new();
-    let gw = spawn_ghost_windows(
+    let gw = areka_placement::test_support::spawn_first_seat_windows(
         &mut world,
         &placements,
         &GhostTitles::from_scope_titles((0..3).map(|scope| (scope, format!("s{scope}")))),
     );
     give_fake_handles(&mut world, &gw);
-    world.insert_resource(ChainFinalized);
+    world.put_first_seat_state(ChainFinalized);
     (world, gw)
 }
 
@@ -296,7 +298,7 @@ pub fn halve_keeping_bottom_center(world: &mut World, gw: &GhostWindows) {
 
 /// 今の窓の位置と幅から解きの入力を作る（本番の走査と同じ形・既定の位置は無い）。
 pub fn chain3_scan(world: &World) -> (Vec<ScopeChainState>, Vec<(usize, Entity, PointPx)>) {
-    let gw = world.resource::<GhostWindows>();
+    let gw = world.first_seat_windows();
     let mut states = Vec::new();
     let mut targets = Vec::new();
     for scope in gw.scopes() {
@@ -374,7 +376,7 @@ pub fn seat_remembered_pair(
 
 /// 本体の左端 − 相方の右端。
 pub fn pair_gap(world: &World, width_1: u32) -> i32 {
-    let gw = world.resource::<GhostWindows>();
+    let gw = world.first_seat_windows();
     let x = |scope| pos_of(world, gw.char_window(scope).unwrap()).unwrap().x;
     x(0) - (x(1) + width_1 as i32)
 }

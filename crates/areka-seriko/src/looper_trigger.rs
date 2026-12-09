@@ -30,9 +30,10 @@ use areka_sakura::{ActorKey, CueCommand, TalkCue};
 use dola::TimePoint;
 
 use super::top_calls::{StoppedAlways, push_top, run_top_calls, top_clock};
-use super::{Playback, SlotPlayback, put_top_play};
+use super::{Playback, SlotPlayback, TickWork, put_top_play};
 use crate::calls::CallOutcome;
 use crate::origin::CellHistory;
+use crate::pace::Pace;
 use crate::resolve::{SurfaceResolver, SurfaceTarget};
 use crate::state::{ScopeStates, Slot};
 use crate::table::LoopAnimation;
@@ -110,23 +111,39 @@ pub(super) fn fire_top_triggers<'a>(
     anims: impl Iterator<Item = &'a LoopAnimation>,
     now: TimePoint,
     talk: Option<&TalkWindow<'_>>,
-    (stopped, all, pick): (&mut StoppedAlways, &[LoopAnimation], &mut LoopRng),
+    (stopped, all, pick, wait): (
+        &mut StoppedAlways,
+        &'a [LoopAnimation],
+        &mut LoopRng,
+        &mut LoopRng,
+    ),
     history: &mut CellHistory,
+    work: &mut TickWork,
 ) -> (Vec<(&'a LoopAnimation, TimePoint)>, CallOutcome, Vec<u32>) {
     // 開始の時刻の順（同じ時刻は番号の順）に、その時刻までの働きのコマを当ててから決める（呼び出しが
     // 止めた・始めた再生を見て決める・時刻の順を崩さない）。
-    let mut due: Vec<(TimePoint, &LoopAnimation)> = anims
-        .flat_map(|anim| {
-            let starts = state.next_starts(anim, now, talk);
-            starts.into_iter().map(move |at| (at, anim))
-        })
-        .collect();
-    due.sort_by_key(|&(at, anim)| (at, anim.id));
+    let TickWork { due, starts, .. } = work;
+    due.clear();
+    for anim in anims {
+        state.next_starts_into(anim, now, talk, starts);
+        due.extend(starts.iter().map(|&at| (at, anim.id)));
+    }
+    due.sort_unstable();
     let mut fired = Vec::new();
     let (mut outcome, mut called) = (CallOutcome::default(), Vec::new());
-    for (started_at, anim) in due {
+    for &(started_at, id) in due.iter() {
+        let Some(anim) = all.iter().find(|a| a.id == id) else {
+            continue;
+        };
         let (early, started) = run_top_calls(
-            playback, pattern, stopped, key, all, started_at, pick, history,
+            playback,
+            pattern,
+            stopped,
+            key,
+            all,
+            started_at,
+            (&mut *pick, &mut *wait),
+            history,
         );
         outcome = outcome.then(early);
         called.extend(started);
@@ -135,7 +152,11 @@ pub(super) fn fire_top_triggers<'a>(
         let playing = prev.is_some_and(|p| {
             p.started_at != started_at
                 && matches!(
-                    frame_at(&anim.frames, elapsed_since(started_at, p.started_at)),
+                    frame_at(
+                        &anim.frames,
+                        &p.pace,
+                        elapsed_since(started_at, p.started_at)
+                    ),
                     FrameStatus::Pending | FrameStatus::Active(_)
                 )
         });
@@ -144,14 +165,13 @@ pub(super) fn fire_top_triggers<'a>(
         }
         if prev.is_none_or(|p| p.started_at != started_at) {
             if let Some(p) = prev {
-                let ended = p.started_at;
                 put_top_play(
                     pattern,
                     playback,
                     warned_negative,
                     key,
                     anim,
-                    ended,
+                    p,
                     started_at,
                     history,
                 );
@@ -164,6 +184,7 @@ pub(super) fn fire_top_triggers<'a>(
                 Playback {
                     started_at,
                     acts_through: None,
+                    pace: Pace::start(anim, started_at, wait),
                 },
             );
         }

@@ -24,7 +24,7 @@ use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
 ///   投函が `Err` になり、完了条件が段の中で成立する。探りが無ければこの段は必ず有界待ち切れになる。
 /// - **握手が正典どおり 1 度ずつであること**: `OnClose` の照会 1 件・解放 1 件。
 /// - **boot 中に届いた終了指示も必ず果たされること**: 終了指示は kanade が boot に居るあいだに
-///   届いても失われず、起動記録トークの再生完了で握手が始まる。しかも**毎秒の変化通知は 1 件も
+///   届いても失われず、起動挨拶のトークの再生完了で握手が始まる。しかも**毎秒の変化通知は 1 件も
 ///   増えない**（`OnSecondChange` 0 件）——増えていたら保留の消化経路が変わっている。
 ///
 /// ERROR の件数は檻に入れない。kanade は別スレッドで走り、本ハーネスのログ捕捉はスレッドを跨がない
@@ -34,12 +34,9 @@ use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
 ///
 /// # 終了段の待ちが「据え置き時刻の再生側 Tick」でなければならない理由
 ///
-/// **前提（構造で決まっている）**——本ハーネスの起動は**必ず**起動記録トークを起こす。fixture の
-/// 永続状態は起動のたびに消され（`SpineHarness::boot_with` が検体の複製 `SampleRoot` を毎回作る・`crates/areka/src/runtime_tests/spine.rs`）、初回起動と判定
-/// された boot は起動記録の書込 cue を `first_boot_epilogue` へ据える
-/// （`crates/areka-ghost/src/runtime.rs`）。ゆえに `OnBoot` が 204 でも kanade は「空
-/// script＋末尾 SET 1 件」の記録トークを起こし（`crates/areka-kanade/src/schedule/boot.rs`）、
-/// `BootVersion{talk: Some}` を経て `Steady{talk: Some}` へ入る（同ファイル）。
+/// **前提**——本檻の起動は `OnBoot` が起動挨拶を返すので、kanade は挨拶のトークを起こし
+/// （`crates/areka-kanade/src/schedule/boot.rs`）、`BootVersion{talk: Some}` を経て
+/// `Steady{talk: Some}` へ入る（同ファイル）。
 /// この前提は下の (ii-a) で**進行状態の記録から逐語に固定する**（`basewareversion` の
 /// 組み立て済み進行状態が `talking`＝送出時点の phase が `BootVersion{talk: Some}`
 /// ＝`crates/areka-kanade/src/schedule/mod.rs`）。
@@ -47,14 +44,14 @@ use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
 /// **どの交錯順でも握手が 1 度だけ始まる**——終了指示の到着時点で kanade が居られる場所は 3 つ
 /// しかない。
 ///
-/// - **⑴ `Steady{talk: None}`（記録トークが終わっている）**: その場で `OnClose` の照会を発行する
+/// - **⑴ `Steady{talk: None}`（挨拶のトークが終わっている）**: その場で `OnClose` の照会を発行する
 ///   （`crates/areka-kanade/src/schedule/steady.rs`）。再生側 Tick は 1 本も要らない。
-/// - **⑵ `Steady{talk: Some}`（記録トーク再生中）**: 保留に入るだけ。保留を消化
+/// - **⑵ `Steady{talk: Some}`（挨拶のトーク再生中）**: 保留に入るだけ。保留を消化
 ///   するのは**そのトークの再生完了通知**であり（同ファイル）、再生を進める
 ///   のは再生側 Tick だけである。ゆえに何も注入しない待ちでは握手が永久に始まらない。
 /// - **⑶ boot 系列のいずれか**: 保留記録のみで boot は継続する（`schedule/boot.rs`・実体は同ファイル）。
 ///   boot が完了すると `Steady{talk}` へ入るので、以後は ⑵ に合流
-///   する（本ハーネスでは `talk` は必ず `Some` である＝上の前提）。
+///   する（本檻では `talk` は `Some` である＝上の前提）。
 ///
 /// いずれの場合も `OnSecondChange` は 1 件も出ない。再生側 Tick は dispatcher の受信端へ入り
 /// SHIORI 呼出を 1 件も起こさず（[`Injection::DispatcherTick`]）、kanade Tick は 1 本も投函しない
@@ -70,7 +67,7 @@ use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
 /// 持つ）。据え置いた注入時刻は待っている観測を追い越しようがなく、予算も減らない——実測では
 /// 握手の開始までに 1,621 反復を要した（据え置き・静かな機械）。
 ///
-/// **この檻の射程**——記録トークの再生完了通知が kanade の `BootVersion{talk: Some}` 滞在中に
+/// **この檻の射程**——起動挨拶のトークの再生完了通知が kanade の `BootVersion{talk: Some}` 滞在中に
 /// 届いても、`schedule/boot.rs` の `step` のガード腕が受理し、`on_talk_done` がトーク枠を空に
 /// して `BootVersion{talk: None}` に留まる。
 /// ただし本檻はアクターシェル経由であり、この相で通知を受け取る経路に構造上到達しない（`actor.rs`
@@ -82,8 +79,8 @@ fn kanade_probe_raises_no_shiori_call_and_observes_the_close() {
     let (backend, handle) = ScriptedShioriBackend::builder()
         .notify("OnInitialize", Ok(()))
         .get("OnFirstBoot", Ok(None))
-        // 起動挨拶は持たせない（204）。起動で走るのは記録トークだけになる（doc の前提）。
-        .get("OnBoot", Ok(None))
+        // 起動挨拶を持たせる。起動で走るのはこの挨拶のトークだけになる（doc の前提）。
+        .get("OnBoot", Ok(Some(r"\s[0]\e".to_string())))
         .notify("basewareversion", Ok(()))
         // 終了段の応答は実物に合わせて `\-`（ゴースト終了）で終える。運行側は別れの台詞を
         // 末尾に `\-` が在るのと同じ結果として扱うので、`\e` で終えても終了へ進む
@@ -148,17 +145,18 @@ fn kanade_probe_raises_no_shiori_call_and_observes_the_close() {
     //     と明記している。据え置きゆえ注入の予算を 1 本も食わず、注入時刻が観測を追い越さない。
     const CLOSE_HOLD_MS: u64 = 11_000;
 
-    // 待ちの形が寄りかかっている前提を、進行状態の記録から逐語に固定する。5 呼出目
-    // （`basewareversion`）の組み立て済み進行状態が `talking` であることは、送出時点の phase が
-    // `BootVersion{talk: Some}`＝**起動記録トークが走っている**ことを意味する
+    // 待ちの形が寄りかかっている前提を、進行状態の記録から逐語に固定する。`basewareversion`
+    // の組み立て済み進行状態が `talking` であることは、送出時点の phase が
+    // `BootVersion{talk: Some}`＝**起動挨拶のトークが走っている**ことを意味する
     // （`crates/areka-kanade/src/schedule/boot.rs`＋`schedule/mod.rs`）。
     let boot_status = handle.status_calls();
     assert_eq!(
         boot_status
-            .get(4)
+            .iter()
+            .find(|record| record.id == "basewareversion")
             .map(|record| (record.id.as_str(), record.status.as_deref())),
         Some(("basewareversion", Some("talking"))),
-        "起動が記録トークを伴っていない——保留 close を消化する経路（再生完了通知）が変わっている: {boot_status:?}"
+        "起動が挨拶のトークを伴っていない——保留 close を消化する経路（再生完了通知）が変わっている: {boot_status:?}"
     );
 
     harness
@@ -182,7 +180,7 @@ fn kanade_probe_raises_no_shiori_call_and_observes_the_close() {
     harness.shutdown_bounded();
 }
 
-/// boot 系列に居るあいだに届いた終了指示が、起動記録トークの再生完了で**必ず**果たされる。
+/// boot 系列に居るあいだに届いた終了指示が、起動挨拶のトークの再生完了で**必ず**果たされる。
 /// 上の檻が高負荷で稀に踏んでいた交錯順を、眠りも壁時計も使わず
 /// **構造で**再現する決定論の檻である。
 ///
@@ -193,7 +191,7 @@ fn kanade_probe_raises_no_shiori_call_and_observes_the_close() {
 /// テスト側が握っていれば受け口は次の呼出の入口で止まり、**応答が kanade へ帰らない**。起動の前に
 /// 錠を握り、握ったまま終了指示を投函すれば、kanade は必ず boot 系列に居るあいだにそれを受け取る
 /// （保留記録＝`crates/areka-kanade/src/schedule/boot.rs`・実体は同ファイル）。錠を放すと起動が
-/// 進み、`Steady{talk: Some}`（起動記録トーク）へ保留を抱えたまま入る——上の檻が稀に踏んでいた形と
+/// 進み、`Steady{talk: Some}`（起動挨拶のトーク）へ保留を抱えたまま入る——上の檻が稀に踏んでいた形と
 /// 同じ状態である。台本の応答は 1 件も差し替えていない（遅らせているのは**返る時点**だけ）。
 ///
 /// **`calls` の側の錠を握ってはならない。** `get`／`notify` は進行状態を書いた直後に `calls` の
@@ -210,7 +208,7 @@ fn close_request_that_lands_during_boot_is_honored_without_any_second_change() {
     let (backend, handle) = ScriptedShioriBackend::builder()
         .notify("OnInitialize", Ok(()))
         .get("OnFirstBoot", Ok(None))
-        .get("OnBoot", Ok(None))
+        .get("OnBoot", Ok(Some(r"\s[0]\e".to_string())))
         .notify("basewareversion", Ok(()))
         .get("OnClose", Ok(Some(r"\0\s[0]またね。\-".to_string())))
         .unload(Ok(ExitKind::Clean))
@@ -248,7 +246,7 @@ fn close_request_that_lands_during_boot_is_honored_without_any_second_change() {
 }
 
 /// 注入時刻を `at_ms` に据え置いた再生側 Tick を、`OnClose` の照会が記録され、その応答の終了挨拶の
-/// トークが始まる（起動記録トークの次の `TalkStarted` が届く）まで有界に繰り返す
+/// トークが始まる（起動挨拶のトークの次の `TalkStarted` が届く）まで有界に繰り返す
 /// （駆動器を通さない理由は `kanade_probe_raises_no_shiori_call_and_observes_the_close` の doc）。
 /// 再生側 Tick は SHIORI 呼出を 1 件も起こさない。打ち切りは足場の進みの目印で決まる。
 ///

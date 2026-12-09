@@ -9,6 +9,7 @@
 // 表示層の照会は headless の実 `EmoPresenter` を 1 件だけ踏ませ、残りは観測を直接与える。
 // =============================================================================
 
+use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 
@@ -19,7 +20,7 @@ use areka_emo_text::state::TextLayerConfig;
 
 use super::test_support::{binding, obs, obs_box};
 use super::*;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use log_capture_kit::{CapturedEvent, capture};
 // 私有の欄は渡し口から読み書きする。
 use areka_runtime::frame::status_report::test_support::{last_sent, runtime_busy_logged};
@@ -36,10 +37,10 @@ fn world_with_ghost() -> (World, Receiver<KanadeMsg>) {
     let (tx, rx) = mpsc::channel();
     let mut world = World::new();
     areka_session::hooks::install(&mut world);
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        PathBuf::from("ghost/test"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/test")),
+    );
     (world, rx)
 }
 
@@ -93,7 +94,7 @@ fn nothing_visible_from_the_start_sends_nothing() {
 fn empty_slot_skips_with_debug_and_keeps_the_ledger() {
     let mut world = World::new();
     areka_session::hooks::install(&mut world);
-    world.insert_non_send(GhostSlot(None));
+    seat_slot_for_test(&mut world, None);
     let mut ledger = BalloonStatusLedger::default();
 
     let (_, events) = capture(|| {
@@ -108,10 +109,10 @@ fn empty_slot_skips_with_debug_and_keeps_the_ledger() {
     );
 
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        PathBuf::from("ghost/test"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/test")),
+    );
     report_observed(&world, &mut ledger, &[obs(1, Some(true), Some(0))]);
     assert_eq!(sent(&rx), vec![vec![binding(1, 0)]]);
 }
@@ -186,7 +187,14 @@ fn report_balloons_reads_the_presenter_and_drops_unattached_scopes() {
     let mut ledger = BalloonStatusLedger::default();
     *last_sent(&mut ledger) = vec![binding(0, 2)];
     let runtime = TextLayerRuntime::new(TextLayerConfig::default());
-    report_balloons(&presenter, &runtime, &world, &mut ledger, &[0, 1]);
+    report_balloons(
+        &presenter,
+        &runtime,
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut ledger,
+        &[0, 1],
+    );
     assert_eq!(sent(&rx), vec![Vec::new()]);
     assert!(last_sent(&mut ledger).is_empty());
 }
@@ -202,7 +210,7 @@ fn status_report_phase_defers_while_the_runtime_is_busy_and_logs_once_per_outage
     use super::super::test_support::{headless_wiring_with, zero_clock};
 
     let (world, rx) = world_with_ghost();
-    let mut wiring = headless_wiring_with(mpsc::channel().1, zero_clock());
+    let mut wiring = headless_wiring_with(areka_actor::retained_channel().1, zero_clock());
     // 装着済みバルーンの scope 0（表示層には未装着＝見えていない扱い）。前に送った組と違うので、
     // 借りられたフレームでは空の組が届く。
     wiring
@@ -213,8 +221,16 @@ fn status_report_phase_defers_while_the_runtime_is_busy_and_logs_once_per_outage
 
     let (_, events) = capture(|| {
         let held = runtime.borrow_mut();
-        run_status_report_phase(&mut wiring, &world);
-        run_status_report_phase(&mut wiring, &world);
+        run_status_report_phase(
+            &mut wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &world,
+        );
+        run_status_report_phase(
+            &mut wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &world,
+        );
         drop(held);
     });
     let busy = named(&events, "balloon_status_runtime_busy");
@@ -223,13 +239,21 @@ fn status_report_phase_defers_while_the_runtime_is_busy_and_logs_once_per_outage
     assert!(sent(&rx).is_empty(), "借りられないフレームは届けない");
     assert_eq!(*last_sent(&mut wiring.balloon_status), vec![binding(0, 2)]);
 
-    run_status_report_phase(&mut wiring, &world);
+    run_status_report_phase(
+        &mut wiring,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &world,
+    );
     assert_eq!(sent(&rx), vec![Vec::new()], "借りられたフレームで届く");
     assert!(!runtime_busy_logged(&wiring.balloon_status));
 
     let (_, events) = capture(|| {
         let held = runtime.borrow_mut();
-        run_status_report_phase(&mut wiring, &world);
+        run_status_report_phase(
+            &mut wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &world,
+        );
         drop(held);
     });
     assert_eq!(

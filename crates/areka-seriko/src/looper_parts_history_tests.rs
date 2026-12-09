@@ -38,6 +38,7 @@ fn rec(id: u32, prior: Option<CellClock>, at_millis: i64) -> Replaced {
 fn play(started_millis: i64) -> Option<CellClock> {
     Some(CellClock::Play {
         started_at: at_ms(started_millis),
+        pace: crate::pace::Pace::REST,
     })
 }
 
@@ -189,7 +190,7 @@ fn closing_the_window_records_the_dropped_finite_always() {
             open,
             None,
             &mut rng,
-            &mut crate::seeded_rng(0),
+            (&mut crate::seeded_rng(0), &mut crate::seeded_rng(0)),
             &crate::test_support::NO_TOP,
             &mut history,
             &mut PatternState::default(),
@@ -201,7 +202,8 @@ fn closing_the_window_records_the_dropped_finite_always() {
             level: Some(PartKey::Film(ONCE)),
             animation: 0,
             prior: Some(CellClock::Always {
-                started_at: at_ms(0)
+                started_at: at_ms(0),
+                pace: crate::pace::Pace::REST,
             }),
             prior_view: CellView::Rest,
             at: at_ms(100),

@@ -1,6 +1,7 @@
 //! 文字の層を進める相・文字層 k 追従フェーズ・text フェーズ（[`run_text_advance_phase`]・[`run_text_scale_phase`]・[`run_text_phase`] ほか）。
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 use bevy_ecs::world::World;
 use tracing::{debug, error, info, warn};
@@ -8,13 +9,14 @@ use tracing::{debug, error, info, warn};
 use areka_emo_text::actor::{TextLayerRuntime, present_frame};
 use areka_sakura::ActorKey;
 use dola::{TimePoint, TimeSpan};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 use wintf::ecs::{FrameTime, WindowPos};
 
 use areka_placement::diag::{DESPAWNED_SKIP_TAG, PlacementRoute};
 use areka_placement::dpi_sync::{self, HoldSite};
 use areka_placement::script_balloon::reanchor_after_balloon_resize;
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_placement::seat_windows::seat_windows;
 
 use crate::target_map::window_scope;
 
@@ -46,7 +48,7 @@ fn text_layer_free(runtime: &RefCell<TextLayerRuntime>, logged: &mut bool, phase
             "[text-layer] 文字の層がほかの処理に借りられていて、このフレームの仕事を見送る（次の画面の更新で再試行・同じ縮みの間は記録 1 回）"
         );
     }
-    tick_wake::mark(tick_wake::REARM);
+    TickWaker::new().wake();
     false
 }
 
@@ -61,8 +63,8 @@ pub(super) fn wake_deadline(at: TimePoint, frame_now: TimePoint) -> Option<TimeP
 /// `at` に次のフレームを起こす予約を置く（預けられる期限は最も早い 1 つだけなので、相が走るたびに預け直す）。
 fn arm_wake_at(at: TimePoint, frame_now: TimePoint) {
     match wake_deadline(at, frame_now) {
-        Some(deadline) => tick_wake::arm_deadline(deadline),
-        None => tick_wake::mark(tick_wake::REARM),
+        Some(deadline) => TickWaker::new().wake_at(deadline),
+        None => TickWaker::new().wake(),
     }
 }
 
@@ -87,7 +89,7 @@ pub fn run_text_advance_phase(
     frame_now_override: Option<TimePoint>,
 ) {
     let Some(frame_now) = resolve_frame_now(frame_now_override, world) else {
-        tick_wake::mark(tick_wake::REARM);
+        TickWaker::new().wake();
         return;
     };
     if !text_layer_free(
@@ -140,6 +142,7 @@ pub fn run_text_scale_phase(wiring: &mut RuntimeWiring, world: &mut World) -> Ve
         text_scale_warned,
         unconnected_text,
         text_busy_logged,
+        text_scale: buffers,
         ..
     } = wiring;
 
@@ -147,15 +150,23 @@ pub fn run_text_scale_phase(wiring: &mut RuntimeWiring, world: &mut World) -> Ve
     if !text_layer_free(runtime, &mut text_busy_logged.scale, "text-scale") {
         return refreshed;
     }
+    let TextScaleBuffers {
+        scopes,
+        actors,
+        shell_views,
+    } = buffers;
     // BTreeMap ではなく HashMap ゆえ列挙順は不定。観測（戻り値）と warn 順を決定論にするため昇順化する。
-    let mut scopes: Vec<u32> = balloon_models.keys().copied().collect();
+    scopes.clear();
+    scopes.extend(balloon_models.keys().copied());
     scopes.sort_unstable();
 
-    let mut shell_views = Vec::with_capacity(scopes.len());
-    for scope in scopes {
+    for &scope in scopes.iter() {
         let target = balloon_target(scope);
         // attach と同一の写像で組む。別式だと存在しない actor を指し、未登録 skip で静かに何も起きなくなる。
-        let actor = ActorKey::from(scope.to_string());
+        let actor = actors
+            .entry(scope)
+            .or_insert_with(|| ActorKey::from(scope.to_string()))
+            .clone();
         // 箱の同期の材料。バルーンの縮退 skip より前に集める。
         let shell = shell_target(scope);
         let shown = presenter
@@ -193,8 +204,26 @@ pub fn run_text_scale_phase(wiring: &mut RuntimeWiring, world: &mut World) -> Ve
             refreshed.push(scope);
         }
     }
-    runtime.borrow_mut().sync_boxes(world, &shell_views);
+    runtime.borrow_mut().sync_boxes(world, shell_views);
+    shell_views.clear();
     refreshed
+}
+
+/// [`run_text_scale_phase`] がフレームをまたいで使い回す入れ物。
+#[derive(Default)]
+pub(super) struct TextScaleBuffers {
+    /// 装着済みバルーンの scope（昇順）。
+    scopes: Vec<u32>,
+    /// scope ごとの文字層の鍵（scope を初めて観測した時に 1 度だけ作る）。
+    actors: BTreeMap<u32, ActorKey>,
+    /// `scopes` と同じ並びの、シェルの窓がいま表示している絵。
+    shell_views: Vec<(ActorKey, Option<(areka_emo_present::TextSlotView, u32)>)>,
+}
+
+impl TextScaleBuffers {
+    pub(super) fn forget_scope(&mut self, scope: u32) {
+        self.actors.remove(&scope);
+    }
 }
 
 /// 窓寸 reconcile の第 2 経路（状態照合）。
@@ -208,9 +237,13 @@ pub fn run_text_scale_phase(wiring: &mut RuntimeWiring, world: &mut World) -> Ve
 /// # 破棄済み窓の打ち切り
 ///
 /// 登録は在るが指す entity が despawn 済みは終了処理の正常系なので、`debug!`（[`DESPAWNED_SKIP_TAG`]）でその target を打ち切り、他 scope は継続する。「登録が無い」`warn!` とは別事象。
-pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(source: &mut S, world: &mut World) {
+pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(
+    source: &mut S,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
     // GhostWindows は小さな Entity 写像（Clone）。target/窓の解決へ world の不変借用を跨がせない。
-    let Some(ghost_windows) = world.get_resource::<GhostWindows>().cloned() else {
+    let Some(ghost_windows) = seat_windows(world, seat).cloned() else {
         return;
     };
     for scope in ghost_windows.scopes() {
@@ -240,6 +273,8 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(source: &mut S, wor
             };
             let Some(window) = window else {
                 warn!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     ?target,
                     ?new_size,
@@ -250,6 +285,8 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(source: &mut S, wor
             // 登録は在るが窓が despawn 済み（終了処理後のフレーム）は正常系。debug で打ち切り他の target は続ける。上の `None` 腕（登録が無い＝warn）とは別事象。
             if world.get_entity(window).is_err() {
                 debug!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     ?target,
                     entity = ?window,
@@ -271,7 +308,7 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(source: &mut S, wor
             if let (GhostWindowKind::Balloon, Some(before), Some(after)) = (kind, before, after)
                 && before != after
             {
-                reanchor_after_balloon_resize(world, scope32, before, after);
+                reanchor_after_balloon_resize(world, seat, scope32, before, after);
             }
         }
     }
@@ -296,6 +333,7 @@ pub(super) fn next_reveal<'a>(
 /// 予約する。まだ現れていない字が在れば、次に現れる字の時刻に次のフレームを起こす予約を置く。
 pub fn run_text_phase(
     wiring: &mut RuntimeWiring,
+    seat: GhostSeatId,
     world: &mut World,
     frame_now_override: Option<TimePoint>,
 ) {
@@ -305,6 +343,8 @@ pub fn run_text_phase(
     if !text_layer_free(&wiring.runtime, &mut wiring.text_busy_logged.text, "text") {
         return;
     }
+    // 描く文字の actor が作成待ちなら、未解決を warn にしないよう描く前に知っておく。
+    super::scope_add::sync_named_scopes(wiring, seat, world);
     let mut runtime = wiring.runtime.borrow_mut();
     if let Err(e) = present_frame(&mut runtime, world, frame_now) {
         error!(
@@ -312,6 +352,8 @@ pub fn run_text_phase(
             frame_now = %frame_now,
             "runtime text: present_frame が失敗（他 actor 非破壊・次フレーム再試行・R2.3）"
         );
+        // 字が現れ切った後の失敗は次の字の予約が無いので、試し直しを自分で予約する。
+        TickWaker::new().wake();
     }
     if let Some(next) = next_reveal(
         runtime

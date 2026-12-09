@@ -35,8 +35,7 @@ rmcp = { version = "=3.9.0", default-features = false, features = ["client"] }
 tokio = { version = "1", features = ["rt", "time", "macros"] }
 # 引数の JSON の文を Map へ読む。
 serde_json = "1"
-# 偽の子の最上位の窓（CreateWindowExW・GetMessageW）。
-windows = { workspace = true }
+windows-core = { workspace = true }
 tracing = { workspace = true }
 # 偽の子の記録の据え付け（機能はワークスペースの指定のまま・ここに綴らない）。
 tracing-subscriber = { workspace = true }

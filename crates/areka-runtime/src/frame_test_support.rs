@@ -1,12 +1,13 @@
 use crate::assets::{BalloonScopeAssets, BootAssets, LoopTables, ScopeAssets};
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx, S_FALSE, S_OK};
 use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::{BindSet, EmoWorld};
 use areka_emo_text::state::TextLayerConfig;
 use areka_placement::follow::OffsetBase;
 use areka_placement::follow::{MonitorDpiTable, MonitorSnapshot, MonitorSources};
 use areka_placement::resolver::{Anchor, PointPx, RectPx, ScopePlacement, SizePx};
+use areka_placement::seat::GhostSeatId;
 use areka_placement::source::GhostTitles;
-use areka_placement::spawn::spawn_ghost_windows;
 use areka_placement::test_support::give_fake_handles;
 use areka_seriko::{AnimationTable, BindResolver, SurfaceResolver};
 use bevy_ecs::prelude::Entity;
@@ -18,11 +19,9 @@ use log_capture_kit::CapturedEvent;
 use log_capture_kit::{LineFormat, capture_lines};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::mpsc::Receiver;
 use std::time::Instant;
-use windows::Win32::Foundation::{RECT, S_FALSE, S_OK};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use wintf::ecs::DPI;
+use wintf::ecs::RectI;
 use wintf::ecs::layout::{Arrangement, Offset};
 use wintf::ecs::window::monitor::Monitor;
 use wintf::ecs::window::transition_diag::{self, TickStart};
@@ -92,6 +91,7 @@ pub fn synth_assets_with_balloons(shells: &[(u32, u32)], balloon_scopes: &[u32])
         balloon_author_dpi: 96,
         boxes: crate::shell_box_assets::ShellBoxAssets::default(),
         cursors: crate::shell_cursor_assets::ShellCursorAssets::default(),
+        shell_source: None,
     }
 }
 
@@ -119,13 +119,12 @@ pub fn capture_logs<F: FnOnce()>(f: F) -> Vec<String> {
     lines
 }
 
-/// 刻みを起こす共有の旗と締め切りを読むテストが取る、crate で 1 つの錠。
+/// 刻みを起こした跡と締め切りを読むテストが取る錠（wintf の口と同じ 1 つ）。
 ///
-/// 旗を掃く `take(dola::now())` は偽の小さな時刻の締め切りも倒すので、旗を読むテストはどれもこれを取る。
+/// 跡を掃く `testing::clear` は偽の小さな時刻の締め切りも倒すので、跡を読むテストはどれもこれを取る。
 #[cfg(test)]
 pub(crate) fn tick_wake_lock() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    LOCK.lock().unwrap_or_else(|p| p.into_inner())
+    wintf::ecs::world::tick_waker::testing::lock()
 }
 
 /// 窓がどれも最初の面を表示した（拡大率 1）とする表示の読み口。位置の指令の預かり
@@ -147,7 +146,10 @@ pub fn zero_clock() -> TalkClock {
 
 /// headless な `RuntimeWiring`（実 `EmoPresenter`／空 `TextLayerRuntime`／合成 `BootAssets`）を
 /// 注入 `rx`／`clock` で組む（COM/GPU 不要）。
-pub fn headless_wiring_with(rx: Receiver<PresentCommand>, clock: TalkClock) -> RuntimeWiring {
+pub fn headless_wiring_with(
+    rx: areka_actor::RetainedReceiver<PresentCommand>,
+    clock: TalkClock,
+) -> RuntimeWiring {
     let mut wiring = super::shared_test_support::wiring_with(
         synth_assets(&[(0, 0)]),
         Rc::new(RefCell::new(TextLayerRuntime::new(
@@ -239,7 +241,7 @@ pub fn resnap_world() -> (World, GhostWindows) {
 /// （窓を全部閉じたあとの次の窓の一式を、初回と同じ形で作るため）。
 pub fn spawn_resnap_windows(world: &mut World) -> GhostWindows {
     let placements = resnap_placements();
-    let gw = spawn_ghost_windows(
+    let gw = areka_placement::test_support::spawn_first_seat_windows(
         world,
         &placements,
         &GhostTitles::from_scope_titles([(0, "a".to_string()), (1, "b".to_string())]),
@@ -507,7 +509,7 @@ pub fn s2_taskbar_hidden_work_area(dpi: u16) -> RectPx {
 /// ——動くのは作業領域だけである。
 pub fn s2_monitors_with_work_area(dpi: u16, work_area: RectPx) -> Vec<Monitor> {
     let mut monitors = s2_monitors(dpi);
-    monitors[0].work_area = RECT {
+    monitors[0].work_area = RectI {
         left: work_area.left,
         top: work_area.top,
         right: work_area.right,
@@ -523,7 +525,7 @@ pub fn s2_monitors_with_work_area(dpi: u16, work_area: RectPx) -> Vec<Monitor> {
 /// ための構成である（「変化が無ければ再射影そのものを行わない」の窓ごとの側）。
 pub fn s2_monitors_with_neighbor_work_area(dpi: u16, work_area: RectPx) -> Vec<Monitor> {
     let mut monitors = s2_monitors(dpi);
-    monitors[1].work_area = RECT {
+    monitors[1].work_area = RectI {
         left: work_area.left,
         top: work_area.top,
         right: work_area.right,
@@ -612,13 +614,13 @@ pub fn single_threaded_schedule() -> Schedule {
 fn harness_monitor(handle: isize, work_area: RectPx, monitor_bottom: i32, dpi: u32) -> Monitor {
     Monitor {
         handle,
-        bounds: RECT {
+        bounds: RectI {
             left: work_area.left,
             top: work_area.top,
             right: work_area.right,
             bottom: monitor_bottom,
         },
-        work_area: RECT {
+        work_area: RectI {
             left: work_area.left,
             top: work_area.top,
             right: work_area.right,
@@ -810,7 +812,12 @@ impl FrameHarness {
 
     /// DPI 相を 1 回回す（`SystemState` はハーネスが run を跨いで保持する）。
     pub fn run_dpi_phase<S: ScaleReportSource>(&mut self, source: &mut S) {
-        dpi_phase_with(source, &mut self.dpi_state, &mut self.world);
+        dpi_phase_with(
+            source,
+            &mut self.dpi_state,
+            GhostSeatId::FIRST,
+            &mut self.world,
+        );
     }
 
     /// 配置に関わる相を**本番と同じ順**で 1 フレームぶん回す
@@ -828,7 +835,7 @@ impl FrameHarness {
         let change = self.run_work_area_sync();
         self.run_dpi_phase(source);
         if let Some(change) = &change {
-            resnap_for_work_area_change(&mut self.world, change);
+            resnap_for_work_area_change(&mut self.world, GhostSeatId::FIRST, change);
         }
         change
     }
@@ -839,17 +846,17 @@ impl FrameHarness {
     /// 表情差替（`ShowSurface`）が積む窓寸要求は本番ではこの経路で landing するので、待ち中の
     /// 表情差替を組むにはこの駆動口が要る。
     pub fn run_reconcile<S: ScaleReportSource>(&mut self, source: &mut S) {
-        reconcile_reported_sizes(source, &mut self.world);
+        reconcile_reported_sizes(source, GhostSeatId::FIRST, &mut self.world);
     }
 
     /// 再スナップを 1 回回す。
     pub fn run_resnap<S: PhysicalSizeSource + ?Sized>(&mut self, source: &S) {
-        resnap_with(source, &mut self.world);
+        resnap_with(source, GhostSeatId::FIRST, &mut self.world);
     }
 
     /// 連鎖確定を 1 回回す（一度きりの契約は本番同様・`ChainFinalized` で守られる）。
     pub fn run_chain_finalize<S: PhysicalSizeSource + ?Sized>(&mut self, source: &S) {
-        finalize_chain_once_with(source, &mut self.world);
+        finalize_chain_once_with(source, GhostSeatId::FIRST, &mut self.world);
     }
 
     /// 遷移後の連鎖再解決を 1 回回す（本番の連鎖確定の直後の段と同一の関数）。
@@ -857,7 +864,7 @@ impl FrameHarness {
     /// 一度きりの契約（遷移 1 回につき武装→解決の 1 往復）は本番同様
     /// `ChainRealignPending` で守られるので、この口を何度呼んでも 2 度目以降は無操作である。
     pub fn run_chain_realign<S: PhysicalSizeSource + ?Sized>(&mut self, source: &S) {
-        realign_chain_once_with_source(source, &mut self.world);
+        realign_chain_once_with_source(source, GhostSeatId::FIRST, &mut self.world);
     }
 
     /// 積まれた窓書込指令を**実行せずに**取り出す。
@@ -929,7 +936,7 @@ pub fn gpu_attach_world() -> (crate::spine::GpuPermit, World, GhostWindows) {
 /// MTA が無い糸でも動くよう初期化は残し、捨てると本当の失敗が後の装置の失敗に紛れる）。
 pub fn gpu_on(world: &mut World) -> crate::spine::GpuPermit {
     // SAFETY: 引数の無い初期化で、このスレッドの COM の状態だけを変える。
-    let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let hr = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32) };
     assert!(
         hr == S_OK || hr == S_FALSE,
         "CoInitializeEx(MTA) が失敗した: {hr:?}"
@@ -937,7 +944,8 @@ pub fn gpu_on(world: &mut World) -> crate::spine::GpuPermit {
     let gpu = crate::spine::GpuPermit::take();
     let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
     let d2d = core.d2d_device().expect("GraphicsCore::d2d_device が None");
-    let wuc = WucGraphicsResource::new(d2d).expect("WucGraphicsResource::new 失敗");
+    let wuc = WucGraphicsResource::new(d2d.as_interface::<crate::bindings::ID2D1Device>())
+        .expect("WucGraphicsResource::new 失敗");
     world.insert_resource(core);
     world.insert_resource(wuc);
     gpu

@@ -1,18 +1,17 @@
 //! 根の合成の色空間と窓の画面の白の倍率を、木の描画面へ届ける係。
 
 use super::init::format_entity_name;
+use crate::bindings::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
 use crate::com::display_config::{self, MonitorOutput};
 use crate::ecs::App;
 use crate::ecs::graphics::color::{ComposeMode, SurfaceTone, white_scale};
 use crate::ecs::graphics::{SurfaceGraphics, SurfaceGraphicsDirty};
-use crate::ecs::window::WindowHandle;
+use crate::ecs::window::{MonitorHandle, WindowHandle};
 use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use std::collections::HashSet;
 use tracing::{debug, info, warn};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
 
 /// 窓の今の画面（HMONITOR の値）と白の倍率。
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -21,16 +20,19 @@ pub struct OutputMonitor {
     pub white_scale: f32,
 }
 
-type ProbeFn = dyn Fn(HWND) -> (isize, windows::core::Result<MonitorOutput>) + Send + Sync;
+type ProbeFn = dyn Fn(WindowHandle) -> (isize, windows_core::Result<MonitorOutput>) + Send + Sync;
 
 /// 窓の画面とその出口の明るさを読む口（無ければ OS から読む）。
 #[derive(Resource)]
 pub struct OutputProbe(pub Box<ProbeFn>);
 
-fn read_window_output(hwnd: HWND) -> (isize, windows::core::Result<MonitorOutput>) {
+fn read_window_output(handle: WindowHandle) -> (isize, windows_core::Result<MonitorOutput>) {
     // SAFETY: MonitorFromWindow は窓ハンドルを読むだけで、無効なハンドルにも近い画面か NULL を返す。
-    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
-    (monitor.0 as isize, display_config::read(monitor))
+    let monitor = unsafe { MonitorFromWindow(handle.hwnd(), MONITOR_DEFAULTTONEAREST as u32) };
+    (
+        monitor as isize,
+        display_config::read(MonitorHandle::from_raw(monitor as *mut core::ffi::c_void)),
+    )
 }
 
 /// 窓ができたときと出口の明るさを読み直す印が立ったときだけ窓の画面を読み、白の倍率を窓に置く。
@@ -51,8 +53,8 @@ pub fn update_output_white(
             continue;
         }
         let (hmonitor, read) = match &probe {
-            Some(p) => (p.0)(handle.hwnd),
-            None => read_window_output(handle.hwnd),
+            Some(p) => (p.0)(*handle),
+            None => read_window_output(*handle),
         };
         let window = format_entity_name(entity, name);
         let scale = match &read {

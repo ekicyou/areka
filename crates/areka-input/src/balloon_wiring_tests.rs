@@ -2,7 +2,10 @@ use super::test_support::{
     headless_runtime_wiring, runtime_with_active_choice, spawn_balloon_leave_child,
 };
 use super::*;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::balloon_hover::BalloonHover;
+use bevy_ecs::entity::Entity;
+use bevy_ecs::query::With;
 use bevy_ecs::world::World;
 use std::sync::mpsc;
 
@@ -45,8 +48,8 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::{OnPointerMoved, OnPointerPressed, PointerEventHandler};
 
 use crate::attach_char_pointer_handlers;
+use areka_placement::spawn::CharWindowMarker;
 use areka_placement::spawn::test_support::{titles, two_scope_placements};
-use areka_placement::spawn::{CharWindowMarker, spawn_ghost_windows};
 
 fn balloon_window_entities(world: &mut World) -> Vec<Entity> {
     world
@@ -79,9 +82,13 @@ fn has_char_handlers(world: &World, e: Entity) -> bool {
 #[test]
 fn attach_installs_handlers_on_all_balloon_windows_and_leaves_char_unchanged() {
     let mut world = World::new();
-    spawn_ghost_windows(&mut world, &two_scope_placements(), &titles());
+    areka_placement::test_support::spawn_first_seat_windows(
+        &mut world,
+        &two_scope_placements(),
+        &titles(),
+    );
     // キャラ窓へ先にハンドラを装着する（「変わらない」ことの比較元を空でなくする）。
-    attach_char_pointer_handlers(&mut world);
+    attach_char_pointer_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     let balloons = balloon_window_entities(&mut world);
     let chars = char_window_entities(&mut world);
@@ -107,7 +114,7 @@ fn attach_installs_handlers_on_all_balloon_windows_and_leaves_char_unchanged() {
         );
     }
 
-    attach_balloon_pointer_handlers(&mut world);
+    attach_balloon_pointer_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     // 装着後: 全バルーン窓に OnPointerMoved＋OnPointerPressed。
     for &e in &balloons {
@@ -132,31 +139,32 @@ fn wire_inserts_its_non_sends() {
     world.init_resource::<Schedules>();
 
     assert!(
-        world.get_non_send::<BalloonWiring>().is_none(),
+        world.first_seat_map::<BalloonWiring>().is_none(),
         "挿入前は BalloonWiring 不在"
     );
     assert!(
-        world.get_non_send::<ChoiceSelectionInbox>().is_none(),
+        world.first_seat_map::<ChoiceSelectionInbox>().is_none(),
         "挿入前は ChoiceSelectionInbox 不在"
     );
 
     wire_balloon_choice(&mut world);
+    crate::seat_route::bind_pending_input(&mut world, areka_placement::seat::GhostSeatId::FIRST);
 
     assert!(
-        world.get_non_send::<BalloonWiring>().is_some(),
+        world.first_seat_map::<BalloonWiring>().is_some(),
         "wire 後は BalloonWiring が NonSend 挿入されている"
     );
     assert!(
-        world.get_non_send::<ChoiceSelectionInbox>().is_some(),
+        world.first_seat_map::<ChoiceSelectionInbox>().is_some(),
         "wire 後は ChoiceSelectionInbox が NonSend 挿入されている（発行の受け口）"
     );
     assert!(
-        world.get_non_send::<BalloonHover>().is_some(),
+        world.first_seat_map::<BalloonHover>().is_some(),
         "wire 後は BalloonHover が NonSend 挿入されている"
     );
     assert!(
         world
-            .get_non_send::<crate::shell_box::ShellBoxHover>()
+            .first_seat_map::<crate::shell_box::ShellBoxHover>()
             .is_some(),
         "wire 後は ShellBoxHover が NonSend 挿入されている"
     );
@@ -180,7 +188,7 @@ fn register_leave_system_alone_adds_one_system_without_wiring() {
         .map_or(0, |s| s.systems_len());
     assert_eq!(input, 1, "離脱の系の 1 本だけが載る");
     assert!(
-        world.get_non_send::<BalloonWiring>().is_none(),
+        world.first_seat_map::<BalloonWiring>().is_none(),
         "登録は持ち物を置かない"
     );
 }
@@ -195,14 +203,15 @@ fn registered_leave_system_runs_in_input_schedule_and_clears_balloon_hover() {
     // バルーン所有 leave（scope 0）＋表示中 choice の実 runtime。
     spawn_balloon_leave_child(&mut world, 0);
     let runtime = runtime_with_active_choice("0");
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
 
     // wire で持ち物を挿入、続けて leave system 登録。
     wire_balloon_choice(&mut world);
+    crate::seat_route::bind_pending_input(&mut world, areka_placement::seat::GhostSeatId::FIRST);
     register_balloon_leave_system(&mut world);
     // wire が挿入した BalloonWiring に前回注入値 Some(2) を仕込む（解除対象）。
     world
-        .get_non_send_mut::<BalloonWiring>()
+        .first_seat_map_mut::<BalloonWiring>()
         .expect("wire で BalloonWiring 挿入済み")
         .set_hover(0, Some(2));
 
@@ -210,7 +219,7 @@ fn registered_leave_system_runs_in_input_schedule_and_clears_balloon_hover() {
     world.run_schedule(Input);
 
     assert_eq!(
-        world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+        world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
         None,
         "Input 実行で登録済み clear_balloon_hover_on_leave が走り hover を解除する（登録の行動的証明）"
     );

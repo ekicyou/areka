@@ -1,9 +1,20 @@
 //! 画面の SDR の白の明るさと HDR かどうかを OS の表示の構成から読む。
 
-use windows::Win32::Devices::Display::*;
-use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_NOT_FOUND, WIN32_ERROR};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO, MONITORINFOEXW};
-use windows::core::{Error, HRESULT, Result};
+use windows_core::{Error, Result, WIN32_ERROR};
+
+use crate::bindings::{
+    ERROR_INSUFFICIENT_BUFFER, ERROR_NOT_FOUND, GetMonitorInfoW, HMONITOR, MONITORINFO,
+    MONITORINFOEXW,
+};
+use crate::bindings_display_config::{
+    DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
+    DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+    DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_DEVICE_INFO_TYPE,
+    DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
+    DISPLAYCONFIG_SDR_WHITE_LEVEL, DISPLAYCONFIG_SOURCE_DEVICE_NAME, DisplayConfigGetDeviceInfo,
+    GetDisplayConfigBufferSizes, LUID, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
+};
+use crate::ecs::window::MonitorHandle;
 
 /// 画面の出口の明るさの情報。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -12,11 +23,11 @@ pub struct MonitorOutput {
     pub sdr_white_nits: f32,
 }
 
-/// HMONITOR の画面の HDR の状態と SDR の白の明るさ（nit）を読む。
+/// 画面の HDR の状態と SDR の白の明るさ（nit）を読む。
 ///
 /// 画面に合う有効な表示の経路が無いときは `ERROR_NOT_FOUND` の HRESULT を返す。
-pub fn read(monitor: HMONITOR) -> Result<MonitorOutput> {
-    let device = gdi_device_name(monitor)?;
+pub fn read(monitor: MonitorHandle) -> Result<MonitorOutput> {
+    let device = gdi_device_name(monitor.get())?;
     for path in active_paths()? {
         let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
             header: header(
@@ -65,7 +76,7 @@ pub fn read(monitor: HMONITOR) -> Result<MonitorOutput> {
             sdr_white_nits: sdr_white_nits(white.SDRWhiteLevel),
         });
     }
-    Err(Error::from_hresult(HRESULT::from_win32(ERROR_NOT_FOUND.0)))
+    Err(WIN32_ERROR(ERROR_NOT_FOUND as u32).into())
 }
 
 /// `SDRWhiteLevel`（80 nit を 1000 とする値）を nit へ直す。
@@ -88,14 +99,14 @@ fn same_device_name(a: &[u16], b: &[u16]) -> bool {
 
 fn gdi_device_name(monitor: HMONITOR) -> Result<[u16; 32]> {
     let mut info = MONITORINFOEXW {
-        monitorInfo: MONITORINFO {
+        base: MONITORINFO {
             cbSize: size_of::<MONITORINFOEXW>() as u32,
             ..Default::default()
         },
         ..Default::default()
     };
     // SAFETY: cbSize が MONITORINFOEXW を示すので、OS は info の全体へ書いてよい。
-    if unsafe { GetMonitorInfoW(monitor, &mut info.monitorInfo) }.as_bool() {
+    if unsafe { GetMonitorInfoW(monitor, &mut info.base) }.as_bool() {
         Ok(info.szDevice)
     } else {
         Err(Error::from_thread())
@@ -106,26 +117,28 @@ fn active_paths() -> Result<Vec<DISPLAYCONFIG_PATH_INFO>> {
     loop {
         let (mut n_paths, mut n_modes) = (0u32, 0u32);
         // SAFETY: 2 つの出力の引数は生きている u32 を指す。
-        unsafe { GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut n_paths, &mut n_modes) }
-            .ok()?;
+        let sizes = unsafe {
+            GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS as u32, &mut n_paths, &mut n_modes)
+        };
+        check(sizes)?;
         let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); n_paths as usize];
         let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); n_modes as usize];
         // SAFETY: 配列の長さは渡した数と同じで、OS は数を書き戻す。
         let status = unsafe {
             QueryDisplayConfig(
-                QDC_ONLY_ACTIVE_PATHS,
+                QDC_ONLY_ACTIVE_PATHS as u32,
                 &mut n_paths,
                 paths.as_mut_ptr(),
                 &mut n_modes,
                 modes.as_mut_ptr(),
-                None,
+                core::ptr::null_mut(),
             )
         };
         // 大きさを聞いた後に構成が変わると足りなくなる。聞き直す。
         if status == ERROR_INSUFFICIENT_BUFFER {
             continue;
         }
-        status.ok()?;
+        check(status)?;
         paths.truncate(n_paths as usize);
         return Ok(paths);
     }
@@ -134,7 +147,7 @@ fn active_paths() -> Result<Vec<DISPLAYCONFIG_PATH_INFO>> {
 fn header(
     r#type: DISPLAYCONFIG_DEVICE_INFO_TYPE,
     size: usize,
-    adapter_id: windows::Win32::Foundation::LUID,
+    adapter_id: LUID,
     id: u32,
 ) -> DISPLAYCONFIG_DEVICE_INFO_HEADER {
     DISPLAYCONFIG_DEVICE_INFO_HEADER {

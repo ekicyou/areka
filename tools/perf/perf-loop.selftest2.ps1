@@ -32,6 +32,7 @@ $SelfTestRankRunFakes = {
     function New-LoopDir { param($Path) }
     function Write-MeasureSamplingNote { param($RunDir, [bool]$Available, $Reason) Add-SelfTestCall -Name 'note' -Arguments @($Available, $Reason) }
     function Invoke-MeasureRank { param($RunDir) Add-SelfTestCall -Name 'rank' }
+    function Start-Sleep { param($Seconds) }
     function Invoke-PwshChild {
         param([string]$ScriptPath, [string[]]$Arguments, [switch]$Quiet)
         $leaf = Split-Path -Leaf $ScriptPath

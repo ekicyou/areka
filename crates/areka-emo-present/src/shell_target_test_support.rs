@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 
 use areka_emo_atlas::MemoryDecoder;
 use areka_emo_compose::ComposedSurface;
@@ -23,11 +23,13 @@ pub(super) use log_capture_kit::CapturedEvent;
 
 /// COM を初期化して `f` を走らせる（`WicDecoderArm` の前提）。
 pub(crate) fn with_com_initialized<F: FnOnce()>(f: F) {
+    // SAFETY: 予約の引数は null を渡す決まり。このスレッドの COM を初期化するだけ。
     unsafe {
         // 既に初期化済みでも `RPC_E_CHANGED_MODE` を許容して続行する。
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     f();
+    // SAFETY: 上の `CoInitializeEx` と対になる。`f` の中で作った COM の物は `f` を抜けるときに落ちている。
     unsafe {
         CoUninitialize();
     }

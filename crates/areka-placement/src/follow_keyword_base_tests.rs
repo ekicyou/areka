@@ -13,7 +13,7 @@ use super::{
 use crate::config::BalloonXMode;
 use crate::resolver::{Anchor, PointPx, RectPx, ScopePlacement, SizePx};
 use crate::source::GhostTitles;
-use crate::spawn::{BalloonKeywordBase, spawn_ghost_windows};
+use crate::spawn::BalloonKeywordBase;
 use log_capture_kit::{ExpectField, capture, expect_one};
 
 // -------------------------------------------------------------------------
@@ -133,7 +133,8 @@ fn world_with(placement: ScopePlacement) -> (World, Entity, Entity) {
     let mut world = World::new();
     world.insert_resource(snapshot());
     let titles = GhostTitles::from_scope_titles([(0, "むらさき".to_string())]);
-    let ghost_windows = spawn_ghost_windows(&mut world, &[placement], &titles);
+    let ghost_windows =
+        crate::test_support::spawn_first_seat_windows(&mut world, &[placement], &titles);
     let char_window = ghost_windows
         .char_window(0)
         .expect("キャラ窓が spawn される");
@@ -531,7 +532,7 @@ fn side_scopes_carry_no_keyword_base_and_resize_leaves_the_offset_bit_identical(
 /// 同じ腕へ落とす（`guard_balloon_position`／runtime 関門と同型のガード）。
 #[test]
 fn unresolvable_balloon_size_warns_and_leaves_the_offset_untouched() {
-    use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
+    use crate::bindings::CW_USEDEFAULT;
 
     let adjust = PointPx { x: 0, y: 0 };
     let mode = BalloonXMode::CenterTop;

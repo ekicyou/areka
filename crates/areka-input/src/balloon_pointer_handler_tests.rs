@@ -12,6 +12,7 @@
 // （`apply_hover` が実 runtime へ注入し、BalloonWiring.hover の更新と debug marker を固定する）。
 // -------------------------------------------------------------------------
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::rc::Rc;
 use std::sync::mpsc;
 
@@ -26,6 +27,7 @@ use super::test_support::{
 };
 use super::*;
 use areka_placement::spawn::BalloonWindowMarker;
+use bevy_ecs::entity::Entity;
 
 /// BalloonWindowMarker 不在（理論上不到達の構成異常）: **ERROR** で no-op・`false`（silent 禁止）。
 #[test]
@@ -54,19 +56,26 @@ fn moved_missing_marker_errors_and_noop() {
 #[test]
 fn moved_active_choice_transition_injects_and_updates_own_state() {
     let mut world = World::new();
-    let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
 
     let runtime = runtime_with_active_choice("0");
     assert!(
         runtime.borrow().choice_active(&ActorKey::from("0")),
         "前提: choice_active=true（選択肢スパンあり）"
     );
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
 
     // 前回注入値 Some(2) を仕込む（遷移検出のため・現行 hit=None ゆえ Inject(None) へ遷移）。
     let _rx = insert_wiring(&mut world);
     world
-        .get_non_send_mut::<BalloonWiring>()
+        .first_seat_map_mut::<BalloonWiring>()
         .unwrap()
         .set_hover(0, Some(2));
 
@@ -79,7 +88,7 @@ fn moved_active_choice_transition_injects_and_updates_own_state() {
     });
 
     assert_eq!(
-        world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+        world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
         None,
         "Inject(None) 遷移で BalloonWiring.hover[scope] が None へ更新される"
     );
@@ -95,7 +104,14 @@ fn moved_active_choice_transition_injects_and_updates_own_state() {
 #[test]
 fn moved_inactive_with_prior_injection_resets_own_state_without_inject() {
     let mut world = World::new();
-    let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
 
     // 選択肢無しの runtime（choice_active=false）。
     let runtime = empty_runtime();
@@ -103,11 +119,11 @@ fn moved_inactive_with_prior_injection_resets_own_state_without_inject() {
         !runtime.borrow().choice_active(&ActorKey::from("0")),
         "前提: choice_active=false（選択肢スパン無し）"
     );
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
 
     let _rx = insert_wiring(&mut world);
     world
-        .get_non_send_mut::<BalloonWiring>()
+        .first_seat_map_mut::<BalloonWiring>()
         .unwrap()
         .set_hover(0, Some(3));
 
@@ -120,7 +136,7 @@ fn moved_inactive_with_prior_injection_resets_own_state_without_inject() {
     });
 
     assert_eq!(
-        world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+        world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
         None,
         "消滅時は自前状態のみ None 整合（ResetOwnState・Some(3)→None）"
     );
@@ -134,10 +150,17 @@ fn moved_inactive_with_prior_injection_resets_own_state_without_inject() {
 #[test]
 fn moved_inactive_no_prior_injection_is_full_noop() {
     let mut world = World::new();
-    let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
 
     let runtime = empty_runtime();
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
 
     let _rx = insert_wiring(&mut world); // hover 空（未注入）
 
@@ -172,11 +195,18 @@ fn moved_inactive_no_prior_injection_is_full_noop() {
 #[test]
 fn pressed_non_left_button_is_noop_false() {
     let mut world = World::new();
-    let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
 
     // RuntimeWiring/BalloonWiring を present にしても、left_down=false なら手前で false 短絡する。
     let runtime = runtime_with_active_choice("0");
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     let _rx = insert_wiring(&mut world);
 
     // 右ボタン down（left_down=false）——確定ではない。
@@ -225,7 +255,14 @@ fn pressed_missing_marker_errors_and_noop() {
 #[test]
 fn pressed_inactive_choice_rejected_with_reason_inactive() {
     let mut world = World::new();
-    let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
 
     // 選択肢無しの runtime（choice_active=false）。
     let runtime = empty_runtime();
@@ -233,7 +270,7 @@ fn pressed_inactive_choice_rejected_with_reason_inactive() {
         !runtime.borrow().choice_active(&ActorKey::from("0")),
         "前提: choice_active=false（選択肢スパン無し）"
     );
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     let _rx = insert_wiring(&mut world);
 
     let ev = left_press(10, 20);
@@ -257,7 +294,14 @@ fn pressed_inactive_choice_rejected_with_reason_inactive() {
 #[test]
 fn pressed_active_non_hit_rejected_with_reason_no_hit() {
     let mut world = World::new();
-    let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
 
     let runtime = runtime_with_active_choice("0");
     assert!(
@@ -271,7 +315,7 @@ fn pressed_active_non_hit_rejected_with_reason_no_hit() {
             .is_empty(),
         "前提: headless では choice_hit_rows は空（GPU 未実行）＝常に非ヒット"
     );
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     let _rx = insert_wiring(&mut world);
 
     let ev = left_press(10, 20);
@@ -328,11 +372,18 @@ fn moved_tunnel_and_resource_degrade_are_side_effect_free() {
         Degrade::BalloonWiringAbsent,
     ] {
         let mut world = World::new();
-        let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+        let e = world
+            .spawn((
+                BalloonWindowMarker { scope: 0 },
+                areka_placement::spawn::GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+            ))
+            .id();
 
         // RuntimeWiring（active choice runtime）は Tunnel／BalloonWiringAbsent で present。
         if !matches!(scenario, Degrade::RuntimeAbsent) {
-            world.insert_non_send(headless_runtime_wiring(runtime_with_active_choice("0")));
+            world.put_first_seat_map(headless_runtime_wiring(runtime_with_active_choice("0")));
         }
 
         // BalloonWiring（hover=Some(2) 仕込み）は Tunnel／RuntimeAbsent で present。
@@ -340,7 +391,7 @@ fn moved_tunnel_and_resource_degrade_are_side_effect_free() {
         if wired {
             insert_wiring(&mut world);
             world
-                .get_non_send_mut::<BalloonWiring>()
+                .first_seat_map_mut::<BalloonWiring>()
                 .unwrap()
                 .set_hover(0, Some(2));
         }
@@ -380,8 +431,8 @@ fn moved_tunnel_and_resource_degrade_are_side_effect_free() {
             }
             Degrade::BalloonWiringAbsent => assert!(
                 logs.iter()
-                    .any(|l| l.contains("level=ERROR") && l.contains("balloon_wiring_missing")),
-                "BalloonWiring 不在は ERROR の構成異常（balloon_wiring_missing）: {logs:?}"
+                    .any(|l| l.contains("level=WARN") && l.contains("input_seat_unresolved")),
+                "席の BalloonWiring 不在は WARN で記録して捨てる（input_seat_unresolved）: {logs:?}"
             ),
         }
 
@@ -394,7 +445,7 @@ fn moved_tunnel_and_resource_degrade_are_side_effect_free() {
         // ── (3) 副作用ゼロ: BalloonWiring.hover 不変（present の場合）─────────────
         if wired {
             assert_eq!(
-                world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+                world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
                 Some(2),
                 "縮退では BalloonWiring.hover[scope] を動かさない（仕込み Some(2) 不変）"
             );
@@ -413,10 +464,17 @@ fn pressed_tunnel_and_resource_degrade_return_false() {
         Degrade::BalloonWiringAbsent,
     ] {
         let mut world = World::new();
-        let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+        let e = world
+            .spawn((
+                BalloonWindowMarker { scope: 0 },
+                areka_placement::spawn::GhostWindowMarker {
+                    seat: areka_placement::seat::GhostSeatId::FIRST,
+                },
+            ))
+            .id();
 
         if !matches!(scenario, Degrade::RuntimeAbsent) {
-            world.insert_non_send(headless_runtime_wiring(runtime_with_active_choice("0")));
+            world.put_first_seat_map(headless_runtime_wiring(runtime_with_active_choice("0")));
         }
 
         // BalloonWiring は Tunnel／RuntimeAbsent で present。
@@ -459,8 +517,8 @@ fn pressed_tunnel_and_resource_degrade_return_false() {
             }
             Degrade::BalloonWiringAbsent => assert!(
                 logs.iter()
-                    .any(|l| l.contains("level=ERROR") && l.contains("balloon_wiring_missing")),
-                "BalloonWiring 不在は ERROR の構成異常（balloon_wiring_missing）: {logs:?}"
+                    .any(|l| l.contains("level=WARN") && l.contains("input_seat_unresolved")),
+                "席の BalloonWiring 不在は WARN で記録して捨てる（input_seat_unresolved）: {logs:?}"
             ),
         }
     }
@@ -475,12 +533,19 @@ fn pressed_left_double_click_reaches_the_user_break_entry() {
     use wintf::ecs::pointer::DoubleClick;
 
     let mut world = World::new();
-    let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
     let runtime = empty_runtime();
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&runtime)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&runtime)));
     let _selection_rx = insert_wiring(&mut world);
     let (_flag_tx, flag_rx) = mpsc::channel();
-    world.insert_non_send(UserBreakWiring::new(
+    world.put_first_seat_map(UserBreakWiring::new(
         flag_rx,
         mpsc::channel().0,
         mpsc::channel().0,
@@ -518,17 +583,24 @@ fn pressed_left_double_click_reaches_the_user_break_entry() {
 /// アンカーだけの runtime を載せた World（`BalloonWiring` の前回の強調は `last`）。
 fn anchor_only_world(last: Option<usize>) -> (World, Entity) {
     let mut world = World::new();
-    let e = world.spawn(BalloonWindowMarker { scope: 0 }).id();
+    let e = world
+        .spawn((
+            BalloonWindowMarker { scope: 0 },
+            areka_placement::spawn::GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+        ))
+        .id();
     let runtime = super::test_support::runtime_with_active_anchor("0");
     let actor = ActorKey::from("0");
     assert!(
         !runtime.borrow().choice_active(&actor) && runtime.borrow().hit_active(&actor),
         "前提: 選択肢は無く、押せる範囲（アンカー）だけがある"
     );
-    world.insert_non_send(headless_runtime_wiring(runtime));
+    world.put_first_seat_map(headless_runtime_wiring(runtime));
     insert_wiring(&mut world);
     world
-        .get_non_send_mut::<BalloonWiring>()
+        .first_seat_map_mut::<BalloonWiring>()
         .unwrap()
         .set_hover(0, last);
     (world, e)
@@ -542,7 +614,7 @@ fn moved_off_an_anchor_injects_the_highlight_off() {
         on_balloon_pointer_moved(&mut world, e, e, &bubble_move(10, 20));
     });
     assert_eq!(
-        world.get_non_send::<BalloonWiring>().unwrap().hover(0),
+        world.first_seat_map::<BalloonWiring>().unwrap().hover(0),
         None
     );
     assert!(

@@ -57,7 +57,10 @@ fn unmarked_request_in_idle_steady_reaches_at_once() {
     assert!(actions.is_empty(), "印が無ければ SHIORI へ何も送らない");
     assert_eq!(
         take_outcome(&mut s),
-        Some(TalkGap::Reached { marked: None }),
+        Some(TalkGap::Reached {
+            marked: None,
+            script: None,
+        }),
         "Steady{{talk: None}} なら即「達した」"
     );
     assert!(s.talk_gap.is_none(), "取り出したら見張りは終わる");
@@ -80,7 +83,10 @@ fn unmarked_request_while_playing_reaches_at_the_end_of_the_talk() {
     assert!(matches!(s.phase, Phase::Steady { talk: None }));
     assert_eq!(
         take_outcome(&mut s),
-        Some(TalkGap::Reached { marked: None })
+        Some(TalkGap::Reached {
+            marked: None,
+            script: None,
+        })
     );
 }
 
@@ -105,7 +111,10 @@ fn user_break_without_quit_reservation_reaches() {
     assert!(matches!(s.phase, Phase::Steady { talk: None }));
     assert_eq!(
         take_outcome(&mut s),
-        Some(TalkGap::Reached { marked: None }),
+        Some(TalkGap::Reached {
+            marked: None,
+            script: None,
+        }),
         "`\\-` の予約の無い中断の後は「達した」（要件 5.4）"
     );
 }
@@ -250,6 +259,7 @@ fn undecided_watch_outside_steady_is_ghost_change_only_while_changing() {
             change,
             talk_gap: Some(GapWatch {
                 marked: Marked::Talk(TALK),
+                marked_script: None,
                 outcome: None,
             }),
             ..steady_none()
@@ -283,7 +293,7 @@ fn request_outside_steady_or_with_pending_close_is_not_steady() {
         (
             "ClosePending",
             State {
-                phase: Phase::ClosePending,
+                phase: Phase::ClosePending { then: None },
                 ..steady_none()
             },
         ),
@@ -534,7 +544,8 @@ fn marked_talk_played_to_the_end_is_reached_completed() {
     assert_eq!(
         take_outcome(&mut s),
         Some(TalkGap::Reached {
-            marked: Some(MarkedEnd::Completed)
+            marked: Some(MarkedEnd::Completed),
+            script: Some(MARKED_SCRIPT.to_string()),
         })
     );
 
@@ -548,7 +559,8 @@ fn marked_talk_played_to_the_end_is_reached_completed() {
     assert_eq!(
         take_outcome(&mut s),
         Some(TalkGap::Reached {
-            marked: Some(MarkedEnd::Completed)
+            marked: Some(MarkedEnd::Completed),
+            script: Some(MARKED_SCRIPT.to_string()),
         })
     );
 }
@@ -569,7 +581,8 @@ fn marked_talk_replaced_by_another_reply_is_reached_replaced_at_the_end_of_the_r
     assert_eq!(
         take_outcome(&mut s),
         Some(TalkGap::Reached {
-            marked: Some(MarkedEnd::Replaced)
+            marked: Some(MarkedEnd::Replaced),
+            script: Some(MARKED_SCRIPT.to_string()),
         }),
         "置き換えた台詞の終わりで「置き換え」"
     );
@@ -598,6 +611,7 @@ fn replacement_by_a_choice_is_detected_apart_from_the_one_generation_stale_slot(
         }),
         &cfg(),
     );
+    let actions = crate::schedule::translate_test_support::strip_answer(&actions);
     assert_eq!(actions.len(), 1, "選択はカスケードの GET を 1 件送る");
     expect_get_call(&actions[0]);
     let (s, _) = reply(
@@ -624,7 +638,8 @@ fn replacement_by_a_choice_is_detected_apart_from_the_one_generation_stale_slot(
     assert_eq!(
         take_outcome(&mut s),
         Some(TalkGap::Reached {
-            marked: Some(MarkedEnd::Replaced)
+            marked: Some(MarkedEnd::Replaced),
+            script: Some(MARKED_SCRIPT.to_string()),
         })
     );
 }
@@ -649,7 +664,8 @@ fn choice_timeout_release_of_the_marked_talk_is_completed() {
     assert_eq!(
         take_outcome(&mut s),
         Some(TalkGap::Reached {
-            marked: Some(MarkedEnd::Completed)
+            marked: Some(MarkedEnd::Completed),
+            script: Some(MARKED_SCRIPT.to_string()),
         }),
         "時間切れの解除は利用者の中断でないので「最後まで」"
     );
@@ -664,7 +680,8 @@ fn no_content_reply_is_reached_no_talk() {
     assert_eq!(
         take_outcome(&mut s),
         Some(TalkGap::Reached {
-            marked: Some(MarkedEnd::NoTalk)
+            marked: Some(MarkedEnd::NoTalk),
+            script: None,
         })
     );
 
@@ -677,7 +694,8 @@ fn no_content_reply_is_reached_no_talk() {
     assert_eq!(
         take_outcome(&mut s),
         Some(TalkGap::Reached {
-            marked: Some(MarkedEnd::NoTalk)
+            marked: Some(MarkedEnd::NoTalk),
+            script: None,
         })
     );
 }

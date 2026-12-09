@@ -61,7 +61,7 @@ fn move_in_pure_bind_becomes_inert() {
     let anim = table.animations(10).iter().find(|a| a.id == 1).unwrap();
     let f = &anim.frames[1];
     assert_eq!(
-        (&f.act, f.wait, f.x, f.y),
+        (&f.act, f.wait.min(), f.x, f.y),
         (&FrameAct::Inert, TimeSpan::ZERO, 0, 0)
     );
     // 抽選で動く animation の呼び出しはそのまま働く（相手の欠けは実行時にその相手だけ何もしない）。
@@ -103,7 +103,9 @@ fn ticks_add_no_warn() {
             balloon_tables: BTreeMap::new(),
             rng: Box::new(|_| 0),
             pick_rng: crate::seeded_rng(0),
+            wait_rng: crate::seeded_rng(0),
             text_routing: crate::TextRouting::default(),
+            naming_defaults: Default::default(),
         });
         let mut states = ScopeStates::new(crate::DefaultBinds::uniform(BindSet::from_ids([1, 2])));
         let scope = areka_sakura::ActorKey::from("0");

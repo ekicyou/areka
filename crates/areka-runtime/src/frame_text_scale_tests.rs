@@ -1,8 +1,8 @@
 use areka_placement::dpi_sync::DpiSyncHold;
 use areka_placement::follow::{MonitorDpiEntry, MonitorDpiTable};
 use areka_placement::resolver::RectPx;
+use areka_placement::seat::SeatMapForTest as _;
 use bevy_ecs::prelude::With;
-use std::sync::mpsc;
 use wintf::ecs::DPI;
 
 use super::shared_test_support::wiring_with;
@@ -20,7 +20,10 @@ use super::*;
 
 /// 素の結線資源（GPU/資産不要・`run_text_scale_phase` の headless 駆動用）。
 fn headless_wiring() -> RuntimeWiring {
-    headless_wiring_with(mpsc::channel::<PresentCommand>().1, zero_clock())
+    headless_wiring_with(
+        areka_actor::retained_channel::<PresentCommand>().1,
+        zero_clock(),
+    )
 }
 
 /// 捕捉行のうち `level` かつ本文に `needle` を含む件数（他フェーズの警告と混ざらないよう絞る）。
@@ -125,7 +128,7 @@ fn a_balloon_text_left_unconnected_at_attach_connects_on_the_first_frame_its_vie
         )))
     };
     let mut wiring = wiring_with(assets, fresh_runtime(), EmoPresenter::new());
-    run_attach_phase(&mut wiring, &mut world);
+    run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
     assert!(wiring.attached, "前提: 装着が走る");
 
     wiring.runtime = fresh_runtime();
@@ -162,12 +165,12 @@ fn a_balloon_text_left_unconnected_at_attach_connects_on_the_first_frame_its_vie
 #[test]
 fn frame_system_drives_text_scale_phase_every_frame() {
     let (mut world, _gw) = dpi_world();
-    let (_tx, rx) = mpsc::channel::<PresentCommand>();
+    let (_tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     let mut wiring = headless_wiring_with(rx, zero_clock());
     wiring
         .balloon_models
         .insert(0, areka_parsers::balloon::parse_str("", None));
-    world.insert_non_send(wiring);
+    world.put_first_seat_map(wiring);
 
     let first = capture_logs(|| frame_system(&mut world));
     assert_eq!(
@@ -183,7 +186,7 @@ fn frame_system_drives_text_scale_phase_every_frame() {
         "2 フレーム目は同一状態ゆえ鳴らない（エッジガードが system 越しに効く）: {second:?}"
     );
     assert!(
-        world.get_non_send::<RuntimeWiring>().is_some(),
+        world.first_seat_map::<RuntimeWiring>().is_some(),
         "wiring は remove→insert で必ず戻る"
     );
 }
@@ -200,14 +203,14 @@ fn frame_system_drives_text_scale_phase_every_frame() {
 #[test]
 fn run_dpi_phase_persists_system_state_across_frames_in_production_path() {
     let (mut world, gw) = dpi_world();
-    let (_tx, rx) = mpsc::channel::<PresentCommand>();
+    let (_tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     let mut wiring = headless_wiring_with(rx, zero_clock());
     assert!(
         wiring.dpi_state.is_none(),
         "前提: 観測器は初回 run まで未生成（SystemState::new は &mut World を要する）"
     );
 
-    run_dpi_phase(&mut wiring, &mut world);
+    run_dpi_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
     assert!(
         wiring.dpi_state.is_some(),
         "run_dpi_phase は観測器を wiring へ保持しなければならない（毎 run 作り直せば churn）"
@@ -228,7 +231,7 @@ fn run_dpi_phase_persists_system_state_across_frames_in_production_path() {
         }],
     });
     world.entity_mut(changed).insert(DPI::from_dpi(144, 144));
-    run_dpi_phase(&mut wiring, &mut world);
+    run_dpi_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
 
     let held: Vec<Entity> = world
         .query_filtered::<Entity, With<DpiSyncHold>>()
@@ -247,8 +250,8 @@ fn run_dpi_phase_persists_system_state_across_frames_in_production_path() {
 #[test]
 fn frame_system_runs_dpi_phase_without_writes_when_unattached() {
     let (mut world, gw) = dpi_world();
-    let (_tx, rx) = mpsc::channel::<PresentCommand>();
-    world.insert_non_send(headless_wiring_with(rx, zero_clock()));
+    let (_tx, rx) = areka_actor::retained_channel::<PresentCommand>();
+    world.put_first_seat_map(headless_wiring_with(rx, zero_clock()));
 
     world
         .entity_mut(gw.char_window(0).unwrap())
@@ -257,7 +260,7 @@ fn frame_system_runs_dpi_phase_without_writes_when_unattached() {
     frame_system(&mut world);
 
     assert!(
-        world.get_non_send::<RuntimeWiring>().is_some(),
+        world.first_seat_map::<RuntimeWiring>().is_some(),
         "wiring は remove→insert で必ず戻る"
     );
     for scope in [0usize, 1] {

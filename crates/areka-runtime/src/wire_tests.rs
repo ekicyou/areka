@@ -1,13 +1,16 @@
 use super::*;
 use crate::sample_test_support::{emo2_balloon_root, emo2_root};
+use log_capture_kit::{ExpectField, capture, expect_one};
 use temp_path_kit::TempPath;
 
 /// 選びの種は抽選の種と別に引く: `wire_runtime` が使う
-/// 2 つの種が違う（同じ種だと選びと抽選が同じ列を引き、別にした意味が無い）。
+/// 3 つの種が互いに違う（同じ種だと抽選・選び・待ちが同じ列を引き、別にした意味が無い）。
 #[test]
 fn pick_and_draw_seeds_differ() {
-    let (draw, pick) = entropy_seeds();
+    let (draw, pick, wait) = entropy_seeds();
     assert_ne!(draw, pick);
+    assert_ne!(draw, wait);
+    assert_ne!(pick, wait);
 }
 
 /// 取り違え防止の檻: `build_boot_assets` への隣接 `u16` 2 引数
@@ -68,6 +71,7 @@ fn wire_runtime_falls_back_to_unwired_on_missing_ghost_root() {
     let outcome = wire_runtime(
         &mut world,
         inputs,
+        &[0, 1],
         AuthorDpi::DEFAULT,
         None,
         std::sync::mpsc::channel().0,
@@ -88,4 +92,89 @@ fn wire_runtime_falls_back_to_unwired_on_missing_ghost_root() {
         outcome.seriko.is_none(),
         "不成立時は seriko アクターを起こさない（None）"
     );
+}
+
+/// emo2 のバルーンに、スコープ 2 の自分の系列（`balloonp2def0.png`）だけ壊れた絵を足したもの。
+fn balloon_with_broken_scope2(root: &TempPath) -> PathBuf {
+    let dir = root.child("balloon");
+    std::fs::create_dir_all(&dir).expect("バルーンのフォルダ");
+    for entry in std::fs::read_dir(emo2_balloon_root()).expect("検体のバルーン") {
+        let path = entry.expect("一覧").path();
+        if path.is_file() {
+            std::fs::copy(&path, dir.join(path.file_name().unwrap())).expect("複写");
+        }
+    }
+    std::fs::write(dir.join("balloonp2def0.png"), b"not a png").expect("壊れた絵");
+    dir
+}
+
+/// 起動でスコープ 2 のバルーンを作れなければ、そのスコープだけをシェルとバルーンの両方から外し、
+/// error を 1 件残して起動の資産づくりは続ける。
+#[test]
+fn boot_assets_drop_only_the_extra_scope_whose_balloon_fails() {
+    let root = TempPath::under_target("wire-broken-scope2");
+    let balloon = balloon_with_broken_scope2(&root);
+    let (assets, events) = capture(|| {
+        build_boot_assets_for(
+            &emo2_root(),
+            &balloon,
+            &[0, 1, 2, 3],
+            AuthorDpi::DEFAULT,
+            None,
+            &DefaultSurfaces::builtin(),
+            areka_emo_compose::ComposeMode::U8,
+        )
+    });
+    let assets = assets.expect("スコープ 2 の失敗で起動の資産づくりは倒れない");
+
+    let shells: Vec<u32> = assets.shells.iter().map(|s| s.scope).collect();
+    let balloons: Vec<u32> = assets.balloons.iter().map(|b| b.scope).collect();
+    assert_eq!(shells, [0, 1, 3]);
+    assert_eq!(balloons, [0, 1, 3]);
+    assert_eq!(
+        assets
+            .loop_tables
+            .balloon
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        [0, 1, 3]
+    );
+    let ev = expect_one(&events, "このスコープの窓を作らずに続ける");
+    assert_eq!(ev.level, tracing::Level::ERROR, "{ev:?}");
+    assert_eq!(ev.expect_field("scope"), "2");
+}
+
+/// スコープ 0・1 のバルーンを作れない失敗は今と同じく起動の資産づくり全体の失敗。
+#[test]
+fn boot_assets_still_fail_when_scope1_balloon_fails() {
+    let root = TempPath::under_target("wire-broken-scope1");
+    let balloon = balloon_with_broken_scope2(&root);
+    std::fs::write(balloon.join("balloonk0.png"), b"not a png").expect("壊れた絵");
+    let result = build_boot_assets_for(
+        &emo2_root(),
+        &balloon,
+        &[0, 1, 2],
+        AuthorDpi::DEFAULT,
+        None,
+        &DefaultSurfaces::builtin(),
+        areka_emo_compose::ComposeMode::U8,
+    );
+    assert!(matches!(result, Err(BootWiringError::Balloon(_))));
+}
+
+/// 名指しの既定の面の候補は、descript に書かれたスコープの候補と、書かれていないスコープ 2 以降の候補。
+#[test]
+fn naming_defaults_come_from_descript_default_surfaces() {
+    let ghost_kv = areka_parsers::kv::parse_kv(
+        "char2.seriko.defaultsurface,30
+",
+    );
+    let defaults =
+        naming_defaults(&areka_placement::descript_window_keys::read_default_surfaces(&ghost_kv));
+    assert_eq!(
+        defaults.written.get(&ActorKey::from("2".to_string())),
+        Some(&vec![30, 10])
+    );
+    assert_eq!(defaults.others, vec![10]);
 }

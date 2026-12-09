@@ -35,6 +35,7 @@ fn resnap_from_sizes_drives_resize_and_resnap_on_size_change() {
 
     resnap_from_sizes(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         [(0usize, SizePx { w: 434, h: 700 })].into_iter(),
     );
 
@@ -54,6 +55,7 @@ fn resnap_from_sizes_drives_resize_and_resnap_on_size_change() {
     for repeat in 2..=3 {
         resnap_from_sizes(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             [(0usize, SizePx { w: 434, h: 700 })].into_iter(),
         );
         assert_eq!(
@@ -83,7 +85,11 @@ fn resnap_from_sizes_skips_non_positive_sizes() {
         SizePx { w: -5, h: 687 },
         SizePx { w: 434, h: -5 },
     ] {
-        resnap_from_sizes(&mut world, [(0usize, bad)].into_iter());
+        resnap_from_sizes(
+            &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            [(0usize, bad)].into_iter(),
+        );
     }
 
     assert_eq!(
@@ -115,6 +121,7 @@ fn resnap_from_sizes_never_resizes_balloon_window() {
     // char0 を異寸で駆動（balloon の寸へ仮に写せば 500×720 になるはずの値）。
     resnap_from_sizes(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         [(0usize, SizePx { w: 500, h: 720 })].into_iter(),
     );
 
@@ -147,7 +154,7 @@ fn resnap_reads_shell_targets_only_and_ignores_balloon_geometry() {
     // shell=434×700（scope0 の初期寸 434×687 と異なる＝駆動される）／
     // balloon=223×158（fixture の balloon 実寸・変異したらこちらが char へ写る）。
     let fake = FakeSizes::new((434, 700), (223, 158));
-    resnap_with(&fake, &mut world);
+    resnap_with(&fake, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         size_of(&world, char0),
@@ -180,7 +187,7 @@ fn resnap_queries_shell_targets_only() {
     let (mut world, _gw) = resnap_world();
 
     let fake = FakeSizes::new((434, 700), (223, 158));
-    resnap_with(&fake, &mut world);
+    resnap_with(&fake, GhostSeatId::FIRST, &mut world);
 
     let mut queried = fake.queried.borrow().clone();
     queried.sort_unstable();
@@ -209,7 +216,7 @@ fn resnap_shell_targets_is_noop_with_unattached_presenter() {
     let pos_before = pos_of(&world, char0);
 
     let presenter = EmoPresenter::new();
-    resnap_shell_targets(&presenter, &mut world);
+    resnap_shell_targets(&presenter, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         size_of(&world, char0),
         size_before,
@@ -222,7 +229,7 @@ fn resnap_shell_targets_is_noop_with_unattached_presenter() {
     );
 
     let mut empty = World::new();
-    resnap_shell_targets(&presenter, &mut empty);
+    resnap_shell_targets(&presenter, GhostSeatId::FIRST, &mut empty);
 }
 
 // ── 同寸の繰り返しのべき等（回帰檻） ──────────────────────
@@ -240,6 +247,7 @@ fn resnap_from_sizes_same_size_repeats_never_write_a_window() {
         let char0 = gw.char_window(0).unwrap();
         resnap_from_sizes(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             [(0usize, SizePx { w: 434, h: 700 })].into_iter(),
         );
         assert_ne!(
@@ -258,6 +266,7 @@ fn resnap_from_sizes_same_size_repeats_never_write_a_window() {
     for repeat in 1..=3 {
         resnap_from_sizes(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             [(0usize, SizePx { w: 434, h: 687 })].into_iter(),
         );
         assert_eq!(
@@ -317,7 +326,7 @@ fn a_move_in_the_same_frame_as_a_grow_clamp_uses_the_clamped_rect() {
     let sizes = PerTargetSizes::new([(0, Some((434, 900))), (1, Some(SPAWN_SIZE_1))]);
     harness.run_resnap(&sizes);
     // 前提: 窓はどれも最初の面を表示済み（位置の指令を預からない）。
-    run_move_drain_with(&wiring, &all_shown, &mut harness.world);
+    run_move_drain_with(&wiring, &all_shown, GhostSeatId::FIRST, &mut harness.world);
     harness.run_chain_finalize(&sizes);
 
     let clamped = Point {
@@ -337,16 +346,22 @@ fn a_move_in_the_same_frame_as_a_grow_clamp_uses_the_clamped_rect() {
         }),
         "寄せた後の scope0 の左上を基準に置かれる（寄せる前の上辺 757 ではない）"
     );
-    let hwnd = |e| harness.world.get::<WindowHandle>(e).expect("偽 HWND").hwnd;
+    let hwnd = |e| {
+        harness
+            .world
+            .get::<WindowHandle>(e)
+            .expect("偽 HWND")
+            .as_raw()
+    };
     let (h0, h1) = (hwnd(char0), hwnd(char1));
     let writes = harness.drain_writes();
     assert_eq!(
-        writes.iter().filter(|c| c.hwnd == h0).count(),
+        writes.iter().filter(|c| c.hwnd.as_raw() == h0).count(),
         1,
         "scope0 は 1 回で書く"
     );
     assert_eq!(
-        writes.iter().filter(|c| c.hwnd == h1).count(),
+        writes.iter().filter(|c| c.hwnd.as_raw() == h1).count(),
         1,
         "scope1 は位置の指令の 1 回だけ（並べ直しをやり直さない）"
     );

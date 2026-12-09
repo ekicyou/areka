@@ -11,6 +11,9 @@
 
 use areka_actor::reply_channel;
 use areka_nar::InstallKind;
+use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_seats_test_support::seat_slot_for_test;
+use areka_session::ghost_switch::SwitchInFlight;
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 
@@ -163,7 +166,7 @@ fn a_balloon_only_install_rewrites_the_running_ghosts_balloon_memory() {
         Some(&LastInstalledBalloon("Fluffy".to_owned())),
         "バルーンの lastinstalled の控えは目録の綴り"
     );
-    assert!(rig.world.get_non_send::<SwitchInFlight>().is_none());
+    assert!(rig.world.first_seat_map::<SwitchInFlight>().is_none());
     assert_eq!(
         names(&rig),
         Some(LastInstallNames {
@@ -202,7 +205,7 @@ fn a_shell_install_only_records_names() {
         Some(BALLOON)
     );
     assert_eq!(count(&events, "install_balloon_remembered", Level::INFO), 0);
-    assert!(rig.world.get_non_send::<SwitchInFlight>().is_none());
+    assert!(rig.world.first_seat_map::<SwitchInFlight>().is_none());
     assert_eq!(
         names(&rig),
         Some(LastInstallNames {
@@ -335,7 +338,7 @@ fn a_stuck_writer_is_waited_for_only_up_to_the_limit() {
 #[test]
 fn an_empty_slot_leaves_one_warning_instead_of_the_balloon_memory() {
     let mut world = desk_world();
-    world.insert_non_send(areka_session::ghost_session::GhostSlot(None));
+    seat_slot_for_test(&mut world, None);
     let ((), events) = capture(|| remember_balloon(&world, "kaku".to_owned()));
     assert_eq!(
         count(&events, "install_balloon_not_remembered", Level::WARN),

@@ -5,18 +5,22 @@
 
 use core::ffi::c_void;
 
-use windows::Win32::Networking::WinHttp::{
+use windows_core::{Error, PCWSTR, w};
+
+use crate::bindings::{
     URL_COMPONENTS, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE,
-    WINHTTP_INTERNET_SCHEME_HTTP, WINHTTP_INTERNET_SCHEME_HTTPS, WINHTTP_OPEN_REQUEST_FLAGS,
     WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect,
     WinHttpCrackUrl, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable,
     WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
     WinHttpSetTimeouts,
 };
-use windows::core::{Error, PCWSTR, w};
-
 use crate::error::FetchError;
 use crate::fetch::Fetch;
+
+/// `WINHTTP_INTERNET_SCHEME_HTTP`（`winhttp.h` の `INTERNET_SCHEME_HTTP`）。
+const WINHTTP_INTERNET_SCHEME_HTTP: i32 = 1;
+/// `WINHTTP_INTERNET_SCHEME_HTTPS`（`winhttp.h` の `INTERNET_SCHEME_HTTPS`）。
+const WINHTTP_INTERNET_SCHEME_HTTPS: i32 = 2;
 
 /// 1 件の本文の上限。`Content-Length` は信じず、実際に読んだ量で止める。
 pub const MAX_BODY_BYTES: usize = 256 * 1024 * 1024;
@@ -74,7 +78,7 @@ impl WinHttpFetch {
         let raw = unsafe {
             WinHttpOpen(
                 PCWSTR(agent.as_ptr()),
-                WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY as u32,
                 PCWSTR::null(),
                 PCWSTR::null(),
                 0,
@@ -84,6 +88,7 @@ impl WinHttpFetch {
         let (resolve, connect, send, receive) = TIMEOUTS_MS;
         // SAFETY: `session.0` は今開いた生存中のセッションハンドル。
         unsafe { WinHttpSetTimeouts(session.0, resolve, connect, send, receive) }
+            .ok()
             .map_err(|e| from_os(&e))?;
         Ok(WinHttpFetch { session })
     }
@@ -106,7 +111,9 @@ impl Fetch for WinHttpFetch {
         // SAFETY: `url` は空でない（`check_url` 済み）ので、長さ `url.len()` の有効なバッファを
         // 指す（長さ 0 の「NUL 終端まで読む」解釈に落ちない）。`url` は呼出の間生きており、
         // `parts` は大きさを設定した有効な構造体。
-        unsafe { WinHttpCrackUrl(&url, 0, &mut parts) }.map_err(|e| from_os(&e))?;
+        unsafe { WinHttpCrackUrl(PCWSTR(url.as_ptr()), url.len() as u32, 0, &mut parts) }
+            .ok()
+            .map_err(|e| from_os(&e))?;
         let secure = match parts.nScheme {
             WINHTTP_INTERNET_SCHEME_HTTPS => true,
             WINHTTP_INTERNET_SCHEME_HTTP => false,
@@ -141,9 +148,9 @@ impl Fetch for WinHttpFetch {
             WinHttpConnect(self.session.0, PCWSTR(host.as_ptr()), parts.nPort, 0)
         })?;
         let flags = if secure {
-            WINHTTP_FLAG_SECURE
+            WINHTTP_FLAG_SECURE as u32
         } else {
-            WINHTTP_OPEN_REQUEST_FLAGS(0)
+            0
         };
         // SAFETY: `connect` は生存中。`object` は NUL 終端。版・referer・accept は null＝既定。
         let request = Handle::new(unsafe {
@@ -153,16 +160,19 @@ impl Fetch for WinHttpFetch {
                 PCWSTR(object.as_ptr()),
                 PCWSTR::null(),
                 PCWSTR::null(),
-                core::ptr::null(),
+                core::ptr::null_mut(),
                 flags,
             )
         })?;
 
         // 3xx の自動追随・https → http の降格拒否・圧縮の自動伸長なしは WinHTTP の既定のまま変えない。
         // SAFETY: `request` は生存中。追加のヘッダ・本文は無い。
-        unsafe { WinHttpSendRequest(request.0, None, None, 0, 0, 0) }.map_err(|e| from_os(&e))?;
+        unsafe { WinHttpSendRequest(request.0, PCWSTR::null(), 0, core::ptr::null_mut(), 0, 0, 0) }
+            .ok()
+            .map_err(|e| from_os(&e))?;
         // SAFETY: `request` は生存中。第 2 引数は予約で null。
         unsafe { WinHttpReceiveResponse(request.0, core::ptr::null_mut()) }
+            .ok()
             .map_err(|e| from_os(&e))?;
         let mut code: u32 = 0;
         let mut len = size_of::<u32>() as u32;
@@ -170,13 +180,14 @@ impl Fetch for WinHttpFetch {
         unsafe {
             WinHttpQueryHeaders(
                 request.0,
-                WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                (WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER) as u32,
                 PCWSTR::null(),
-                Some((&raw mut code).cast()),
+                (&raw mut code).cast(),
                 &mut len,
                 core::ptr::null_mut(),
             )
         }
+        .ok()
         .map_err(|e| from_os(&e))?;
         status_to_result(code)?;
 
@@ -185,6 +196,7 @@ impl Fetch for WinHttpFetch {
             let mut available: u32 = 0;
             // SAFETY: `request` は生存中。`available` は書き込み先の u32。
             unsafe { WinHttpQueryDataAvailable(request.0, &mut available) }
+                .ok()
                 .map_err(|e| from_os(&e))?;
             if available == 0 {
                 break;
@@ -206,6 +218,7 @@ impl Fetch for WinHttpFetch {
                     &mut read,
                 )
             }
+            .ok()
             .map_err(|e| from_os(&e))?;
             body.truncate(start + read as usize);
             if read == 0 {

@@ -26,9 +26,9 @@
 //! 対照そのものが作れない。親は 0x0 の道具窓（`WS_EX_TOOLWINDOW`）であり、活性化を伴わない
 //! `SW_SHOWNA` で見せるので、画面にもタスクバーにも現れない。
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
-use windows::core::{PCWSTR, w};
+use windows_core::{PCWSTR, w};
 
 use super::{SIBLING_SCAN_LIMIT, measure_window_above, measure_window_below};
 use crate::api::{get_window_above, get_window_below, is_window_visible};

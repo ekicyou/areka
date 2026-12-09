@@ -50,7 +50,7 @@ struct Cage {
     wall: Arc<Mutex<TimePoint>>,
     lifecycle_tx: mpsc::Sender<TalkLifecycleSignal>,
     kanade: mpsc::Receiver<KanadeMsg>,
-    _present_tx: mpsc::Sender<PresentCommand>,
+    _present_tx: areka_actor::RetainedSender<PresentCommand>,
     _gw: areka_placement::spawn::GhostWindows,
     /// GPU の装置の許可。欄は宣言の順に落ちるので、最後に置いて装置の世界より後に返す。
     _gpu: areka_runtime::spine::GpuPermit,
@@ -61,7 +61,7 @@ impl Cage {
     fn boot() -> Self {
         let (gpu, mut world, gw) = gpu_frame_world();
         let kanade = seat_ghost(&mut world);
-        let (present_tx, present_rx) = mpsc::channel::<PresentCommand>();
+        let (present_tx, present_rx) = areka_actor::retained_channel::<PresentCommand>();
         let (lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
         let mut wiring = boot_wiring(present_rx, lifecycle_rx);
         let wall = Arc::new(Mutex::new(TimePoint::ZERO));

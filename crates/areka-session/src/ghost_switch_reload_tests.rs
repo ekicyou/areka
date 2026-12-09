@@ -2,6 +2,9 @@
 //!
 //! 切替の土台（[`SwitchRig`]）の上で、読み直しの窓口・切替・kanade・偽の SHIORI を本物の経路で通す。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
@@ -34,6 +37,7 @@ fn running_a() -> SwitchRig {
 fn reload(rig: &mut SwitchRig, target: ReloadTarget) -> ReloadVerdict {
     request_reload(
         &mut rig.world,
+        GhostSeatId::FIRST,
         ReloadRequest {
             target,
             origin: ReloadOrigin::Script,
@@ -153,7 +157,7 @@ fn a_switch_without_the_mark_boots_with_on_ghost_changed() {
 #[test]
 fn a_foreign_switch_under_a_reload_mark_boots_and_drops_the_mark_as_overtaken() {
     let mut rig = running_a();
-    rig.world.insert_non_send(ReloadInFlight {
+    rig.world.put_first_seat_map(ReloadInFlight {
         target: ReloadTarget::Ghost,
         origin: ReloadOrigin::Script,
         ghost: "A".to_owned(),
@@ -190,11 +194,10 @@ fn a_shiori_script() -> FakeShiori {
     }))
 }
 
-/// 窓を閉じた回数（`close_windows_for_restart` が進める）。
+/// 席の窓を閉じた回数（`close_windows_for_restart` が進める）。
 fn windows_epoch(rig: &SwitchRig) -> Option<u64> {
-    rig.world
-        .get_resource::<crate::app_exit::WindowsEpoch>()
-        .map(|e| e.0)
+    let seat = crate::ghost_seats_test_support::first_seat(&rig.world)?;
+    areka_placement::seat_windows::seat_windows_epoch(&rig.world, seat)
 }
 
 /// 単位を降ろした印（`GhostSession::shutdown` の ① だけが残す・seriko の join と組）。
@@ -207,7 +210,7 @@ fn ticker_closed(events: &[CapturedEvent]) -> usize {
         .count()
 }
 
-/// shiori の読み直し: 窓は閉じられず（`WindowsEpoch` 不変）、単位は降ろされない
+/// shiori の読み直し: 窓は閉じられず（席の閉じた回数は不変）、単位は降ろされない
 /// （seriko・loop ticker は同じもの）。古い SHIORI は `OnDestroy(reload)` の後に unload され、`OnClose`・
 /// `OnGhostChanging` を受けない。新しい SHIORI は `OnInitialize(reload)` で起き、台詞を求める GET は 0。
 /// 終わりの記録は `reload_done` の 1 件。
@@ -286,12 +289,17 @@ fn a_shiori_reload_keeps_the_sticky_ledger_and_anchor_source() {
     };
 
     let mut rig = boot_event_tests::running_a(vec![("A", a_shiori_script())]);
-    seed_sticky_descript(&mut rig.world, None);
+    seed_sticky_descript(&mut rig.world, GhostSeatId::FIRST, None);
     assert!(apply_set_sticky(
         &mut rig.world,
+        GhostSeatId::FIRST,
         &["0".to_owned(), "1".to_owned()]
     ));
-    let ledger = rig.world.resource::<StickyGroupLedger>().clone();
+    let ledger = rig
+        .world
+        .first_seat_state::<StickyGroupLedger>()
+        .unwrap()
+        .clone();
     let source = AnchorSource {
         descript: Anchor::Bottom,
         by_script: true,
@@ -302,7 +310,7 @@ fn a_shiori_reload_keeps_the_sticky_ledger_and_anchor_source() {
         let verdict = reload(&mut rig, ReloadTarget::Shiori);
         (verdict, rig.pump_talking_until(a_rebooted))
     });
-    let ledger_after = rig.world.get_resource::<StickyGroupLedger>().cloned();
+    let ledger_after = rig.world.first_seat_state::<StickyGroupLedger>().cloned();
     let source_after = rig.world.get::<AnchorSource>(window).copied();
     assert!(
         rig.shutdown(),
@@ -353,6 +361,124 @@ fn a_failed_shiori_rebuild_falls_back_to_the_default_ghost() {
     );
 }
 
+/// 呼ばれて起動の台詞を終えていない席の組み直しの失敗: 既定へ戻さず席を降ろし、呼べなかったと 1 本だけ記録する。
+#[test]
+fn a_failed_shiori_rebuild_of_a_called_seat_still_booting_does_not_fall_back() {
+    use crate::boot_resolve::DEFAULT_GHOST_FOLDER;
+    use crate::seat_arrival::ArrivalPending;
+
+    let mut rig = boot_event_tests::running_a(vec![
+        ("A", a_shiori_script()),
+        (
+            DEFAULT_GHOST_FOLDER,
+            FakeShiori::Scripted(Box::new(|| standard_script(r"\0emo2\e"))),
+        ),
+    ]);
+    // 最初の起動の台詞の終わりの知らせに控えを使わせないよう、捨て札の控えが使い切られるまで回す。
+    areka_placement::seat::put_in_seat_map(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        ArrivalPending::Changed {
+            prev: crate::seat_arrival::GhostFace {
+                sakura_name: String::new(),
+                name: String::new(),
+                shell_folder: String::new(),
+            },
+            script: None,
+        },
+    );
+    assert!(rig.pump_talking_until(|rig| {
+        areka_placement::seat::in_seat_map::<ArrivalPending>(&rig.world, GhostSeatId::FIRST)
+            .is_none()
+    }));
+    areka_placement::seat::put_in_seat_map(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        ArrivalPending::Called {
+            caller: GhostSeatId::FIRST,
+            caller_folder: "caller".into(),
+        },
+    );
+    break_boot(&mut rig, "A");
+
+    let (flow, events) = capture(|| {
+        let verdict = reload(&mut rig, ReloadTarget::Shiori);
+        (verdict, rig.pump_talking_until(SwitchRig::exit_requested))
+    });
+    let default_loads = rig.calls(DEFAULT_GHOST_FOLDER).len();
+    assert!(rig.shutdown());
+
+    assert_eq!(flow, (ReloadVerdict::Accepted, true), "{events:?}");
+    assert_eq!(default_loads, 0, "既定を起こさない: {events:?}");
+    assert_eq!(
+        (
+            count_event(&events, "ghost_switch_default_skipped_call_booting"),
+            count_event(&events, "ghost_call_failed"),
+        ),
+        (1, 1),
+        "{events:?}"
+    );
+}
+
+/// 呼ばれて起動の台詞を終えていない既定の席が最後の席で組み直しに失敗: 呼べなかったと記録し、
+/// アプリを終える前に名簿から外す（起動中の印に残らない）。
+#[test]
+fn a_failed_shiori_rebuild_of_the_last_called_default_seat_leaves_the_roster() {
+    use crate::boot_resolve::DEFAULT_GHOST_FOLDER;
+    use crate::seat_arrival::ArrivalPending;
+
+    let mut rig = SwitchRig::new(vec![(DEFAULT_GHOST_FOLDER, a_shiori_script())]);
+    rig.world.insert_resource(WintfTaskPool::with_threads(1));
+    rig.plant_boot_record(DEFAULT_GHOST_FOLDER);
+    rig.boot(DEFAULT_GHOST_FOLDER);
+    assert!(rig.wait_steady(), "既定が定常に着く");
+    // 最初の起動の台詞の終わりの知らせに控えを使わせないよう、捨て札の控えが使い切られるまで回す。
+    areka_placement::seat::put_in_seat_map(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        ArrivalPending::Changed {
+            prev: crate::seat_arrival::GhostFace {
+                sakura_name: String::new(),
+                name: String::new(),
+                shell_folder: String::new(),
+            },
+            script: None,
+        },
+    );
+    assert!(rig.pump_talking_until(|rig| {
+        areka_placement::seat::in_seat_map::<ArrivalPending>(&rig.world, GhostSeatId::FIRST)
+            .is_none()
+    }));
+    areka_placement::seat::put_in_seat_map(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        ArrivalPending::Called {
+            caller: GhostSeatId::FIRST,
+            caller_folder: "caller".into(),
+        },
+    );
+    break_boot(&mut rig, DEFAULT_GHOST_FOLDER);
+    let profile = rig.app_dir();
+
+    let (flow, events) = capture(|| {
+        let verdict = reload(&mut rig, ReloadTarget::Shiori);
+        (verdict, rig.pump_talking_until(SwitchRig::exit_requested))
+    });
+    let mark = crate::boot_resolve::read_session_mark(&profile);
+    assert!(rig.shutdown());
+
+    assert_eq!(flow, (ReloadVerdict::Accepted, true), "{events:?}");
+    assert_eq!(
+        (
+            count_event(&events, "ghost_switch_fatal"),
+            count_event(&events, "ghost_call_failed"),
+        ),
+        (1, 1),
+        "{events:?}"
+    );
+    assert_eq!(mark, None, "起動中の印に残らない: {events:?}");
+}
+
 /// 組み直しの失敗・切替先が既定: 既定のゴーストの新しい SHIORI を起こせなければ、既定へ
 /// 戻す試みをせずに致命で終わる（`ghost_switch_fatal` の 1 件・組み直しの後に起こす試みが無い）。
 ///
@@ -376,8 +502,8 @@ fn a_failed_shiori_rebuild_of_the_default_ghost_is_fatal() {
     });
     let loads = rig.calls(DEFAULT_GHOST_FOLDER).len();
     let in_flight = (
-        rig.world.get_non_send::<SwitchInFlight>().is_some(),
-        rig.world.get_non_send::<ReloadInFlight>().is_some(),
+        rig.world.first_seat_map::<SwitchInFlight>().is_some(),
+        rig.world.first_seat_map::<ReloadInFlight>().is_some(),
     );
     assert!(rig.shutdown());
 
@@ -420,8 +546,8 @@ fn a_shiori_rebuild_that_cannot_write_the_drop_memory_is_fatal() {
     });
     let origin = rig.world.get_resource::<FirstExit>().map(|f| f.0.clone());
     let in_flight = (
-        rig.world.get_non_send::<SwitchInFlight>().is_some(),
-        rig.world.get_non_send::<ReloadInFlight>().is_some(),
+        rig.world.first_seat_map::<SwitchInFlight>().is_some(),
+        rig.world.first_seat_map::<ReloadInFlight>().is_some(),
     );
     assert!(rig.shutdown());
 
@@ -433,7 +559,7 @@ fn a_shiori_rebuild_that_cannot_write_the_drop_memory_is_fatal() {
     assert_eq!(in_flight, (false, false), "予約と印は下りる: {events:?}");
     assert_eq!(
         (
-            count_event(&events, "switch_drop_record_degraded"),
+            count_event(&events, "roster_write_failed"),
             count_event(&events, "windows_closed_for_restart"),
             count_event(&events, "ghost_switch_fatal"),
         ),
@@ -445,7 +571,7 @@ fn a_shiori_rebuild_that_cannot_write_the_drop_memory_is_fatal() {
 /// 新しい結線が読み直しの前の面の控えを持つか（`RuntimeWiring` が無ければ `None`）。
 fn carry_handed_over(rig: &SwitchRig) -> Option<bool> {
     rig.world
-        .get_non_send::<areka_runtime::frame::RuntimeWiring>()
+        .first_seat_map::<areka_runtime::frame::RuntimeWiring>()
         .map(|w| w.shell_carry.is_some())
 }
 
@@ -560,10 +686,8 @@ fn a_ghost_reload_keeps_the_ghost_inner_balloon_through_the_memory() {
         let verdict = reload(&mut rig, ReloadTarget::Ghost);
         (verdict, rig.pump_talking_until(a_rebooted))
     });
-    let balloon = rig
-        .world
-        .resource::<crate::boot_config::BootContext>()
-        .current
+    let balloon = crate::ghost_seats_test_support::current_for_test(&rig.world)
+        .expect("席の決め")
         .balloon
         .clone();
     assert!(rig.shutdown());
@@ -587,7 +711,7 @@ fn a_ghost_reload_keeps_the_ghost_inner_balloon_through_the_memory() {
 
 /// 置き場のゴーストの kanade への送り口。
 fn kanade_of(rig: &SwitchRig) -> std::sync::mpsc::Sender<areka_kanade::KanadeMsg> {
-    crate::hooks::session(&rig.world)
+    crate::hooks::session_of(&rig.world, GhostSeatId::FIRST)
         .and_then(|session| session.kanade())
         .cloned()
         .expect("置き場のゴーストは kanade を持つ")

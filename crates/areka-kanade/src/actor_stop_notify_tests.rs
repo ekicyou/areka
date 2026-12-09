@@ -18,7 +18,8 @@ use std::sync::mpsc;
 
 use tracing::Level;
 
-use super::{Drive, drive, execute_actions, notify_stop, stop_cause_of};
+use super::{Drive, drive, execute_actions, execute_batch, notify_stop};
+use crate::actor_stop::stop_cause_of;
 use crate::change::{
     CancelReason, ChangeHandoff, ChangeOrigin, ChangeRequest, ChangeTarget, KanadeNotice,
 };
@@ -36,6 +37,7 @@ fn stopped(cause: KanadeStopCause) -> KanadeNotice {
     KanadeNotice::Stopped(KanadeStopped {
         cause,
         handoff: None,
+        closing_script: None,
     })
 }
 
@@ -84,7 +86,7 @@ fn a_state_outside_the_termination_sequence_carries_no_cause() {
         Phase::Idle,
         Phase::Steady { talk: None },
         Phase::Stopped,
-        Phase::ClosePending,
+        Phase::ClosePending { then: None },
     ] {
         assert_eq!(
             stop_cause_of(&state_in(phase)),
@@ -99,7 +101,7 @@ fn a_state_outside_the_termination_sequence_carries_no_cause() {
 fn notify_stop_delivers_exactly_one_message_and_logs_nothing() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
 
-    let events = capture(|| notify_stop(Some(&tx), Some(KanadeStopCause::Quit), None));
+    let events = capture(|| notify_stop(Some(&tx), Some(KanadeStopCause::Quit), None, None));
 
     assert_eq!(
         rx.try_recv(),
@@ -117,7 +119,7 @@ fn notify_stop_delivers_exactly_one_message_and_logs_nothing() {
 /// 通知端が無い構成（既存の呼び手）では何も送らず何も記録しない。
 #[test]
 fn notify_stop_without_a_sink_is_a_silent_no_op() {
-    let events = capture(|| notify_stop(None, Some(KanadeStopCause::Forced), None));
+    let events = capture(|| notify_stop(None, Some(KanadeStopCause::Forced), None, None));
     assert!(
         events.is_empty(),
         "通知端が無い構成では記録も発生しない: {events:#?}"
@@ -132,7 +134,14 @@ fn notify_stop_warns_once_when_the_receiver_is_gone_and_does_not_panic() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
     drop(rx);
 
-    let events = capture(|| notify_stop(Some(&tx), Some(KanadeStopCause::DeadlineExceeded), None));
+    let events = capture(|| {
+        notify_stop(
+            Some(&tx),
+            Some(KanadeStopCause::DeadlineExceeded),
+            None,
+            None,
+        )
+    });
 
     let warned = logged_once(&events, Level::WARN, "stop_notify_failed");
     assert_eq!(
@@ -147,7 +156,7 @@ fn notify_stop_warns_once_when_the_receiver_is_gone_and_does_not_panic() {
 fn notify_stop_without_a_cause_sends_an_unknown_fault() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
 
-    let events = capture(|| notify_stop(Some(&tx), None, None));
+    let events = capture(|| notify_stop(Some(&tx), None, None, None));
 
     assert_eq!(
         rx.try_recv(),
@@ -167,7 +176,7 @@ fn run_notice(sink: Option<&mpsc::Sender<KanadeNotice>>, notice: KanadeNotice) -
         &sakura_tx,
         &(Box::new(|_, _| {}) as crate::schedule::resources::ResourceSink),
         sink,
-        (None, None),
+        (None, None, None),
     );
     assert!(
         result.last_reply.is_none(),
@@ -220,6 +229,62 @@ fn notice_without_a_sink_is_recorded_at_debug() {
     assert_not_logged(&events, "notice_send_failed");
 }
 
+/// 起動の記録の指示を、書き手（`boot_record`）と通知の送出端を添えて実行する。
+fn run_record_boot(
+    boot_record: Option<&crate::msg::BootRecordSink>,
+    sink: &mpsc::Sender<KanadeNotice>,
+) {
+    let (shiori_tx, _shiori_rx) = mpsc::channel::<ShioriMsg>();
+    let (sakura_tx, _sakura_rx) = mpsc::channel::<TalkCommand>();
+    let result = execute_batch(
+        vec![Action::RecordBoot, Action::Notice(KanadeNotice::Steady)],
+        &shiori_tx,
+        &sakura_tx,
+        &(Box::new(|_, _| {}) as crate::schedule::resources::ResourceSink),
+        Some(sink),
+        (None, None, None),
+        &crate::translate::TranslateSeams::passthrough(),
+        None,
+        boot_record,
+        "",
+    );
+    assert!(!result.stop);
+    assert!(result.last_reply.is_none());
+}
+
+/// 起動の記録の指示は書き手を 1 回呼ぶだけで、通知の送出端へは何も流さない。
+#[test]
+fn record_boot_calls_the_writer_once_and_sends_no_notice() {
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = std::sync::Arc::clone(&calls);
+    let writer: crate::msg::BootRecordSink = Box::new(move || {
+        counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+    let (tx, rx) = mpsc::channel::<KanadeNotice>();
+
+    let events = capture(|| run_record_boot(Some(&writer), &tx));
+
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(
+        rx.try_recv(),
+        Ok(KanadeNotice::Steady),
+        "後ろの通知だけが届く"
+    );
+    assert!(rx.try_recv().is_err());
+    assert_not_logged(&events, "boot_record_no_sink");
+}
+
+/// 書き手が無ければ `warn!(boot_record_no_sink)` を 1 件残し、残りの指示を続ける。
+#[test]
+fn record_boot_without_a_writer_warns_and_continues() {
+    let (tx, rx) = mpsc::channel::<KanadeNotice>();
+
+    let events = capture(|| run_record_boot(None, &tx));
+
+    logged_once(&events, Level::WARN, "boot_record_no_sink");
+    assert_eq!(rx.try_recv(), Ok(KanadeNotice::Steady), "残りの指示は続く");
+}
+
 /// 切替の帳簿を持ったまま終了系列を終えると、停止通知に切替の中身（台本ごと）が載る。
 ///
 /// 控えは `drive` が停止原因を控えるのと同じ時点（step の直前）で取る。Unload の応答で
@@ -266,8 +331,43 @@ fn stop_notice_carries_the_change_handoff_taken_from_the_state() {
             handoff: Some(ChangeHandoff {
                 script: Some(r"\0またね\e".to_string()),
             }),
+            closing_script: None,
         })),
         "停止通知は原因と切替の中身を運ぶ"
     );
     assert!(rx.try_recv().is_err(), "停止通知は 1 件だけ");
+}
+
+#[test]
+fn stop_notice_carries_the_closing_script_taken_from_the_state() {
+    let (tx, rx) = mpsc::channel::<KanadeNotice>();
+    let (shiori_tx, _shiori_rx) = mpsc::channel::<ShioriMsg>();
+    let (sakura_tx, _sakura_rx) = mpsc::channel::<TalkCommand>();
+    let mut state = state_in(Phase::Unloading {
+        cause: TermCause::Quit,
+    });
+    state.talk_record.closing = Some(r"\0じゃあね\-".to_string());
+
+    let (outcome, _) = drive(
+        &mut state,
+        Input::ShioriReply {
+            outcome: ShioriOutcome::Unloaded,
+            origin: "Unload",
+        },
+        &config(),
+        &shiori_tx,
+        &sakura_tx,
+        &(Box::new(|_, _| {}) as crate::schedule::resources::ResourceSink),
+        Some(&tx),
+    );
+
+    assert!(matches!(outcome, Drive::Stop));
+    assert_eq!(
+        rx.try_recv(),
+        Ok(KanadeNotice::Stopped(KanadeStopped {
+            cause: KanadeStopCause::Quit,
+            handoff: None,
+            closing_script: Some(r"\0じゃあね\-".to_string()),
+        })),
+    );
 }

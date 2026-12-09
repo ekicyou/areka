@@ -7,6 +7,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Mutex, Weak};
 use std::time::Duration;
 
+use areka_actor::RetainedReceiver;
 use bevy_ecs::system::SystemState;
 #[cfg(any(test, feature = "test-support"))]
 use bevy_ecs::world::World;
@@ -26,6 +27,7 @@ use super::super::talk_lifecycle::TalkLifecycleSignal;
 use super::super::window_state_cue::WindowStateDirective;
 use super::super::zorder_cue::ZOrderDirective;
 use super::move_hold::HeldCue;
+use super::scope_add::ScopeAdds;
 use super::status_report::BalloonStatusLedger;
 use super::window_state::StayOnTopState;
 use super::zorder_descript::{apply_descript_base, apply_descript_rebase};
@@ -44,12 +46,18 @@ pub struct RuntimeWiring {
     /// 表示層の指令適用ハブ（UI スレッド専有・`!Send`）。
     pub presenter: EmoPresenter,
     /// worker（seriko 経由 `PresentBridge`）からの表示指令受信端（drain の相が消費）。
-    pub(super) rx: Receiver<PresentCommand>,
+    pub(super) rx: RetainedReceiver<PresentCommand>,
+    /// drain の相が [`Self::rx`] から取り出した指令を集めて畳む入れ物（フレームをまたいで使い回す）。
+    pub(super) present_drain: super::drain_resnap::PresentDrainBuffers,
     /// talk スレッド（`MoveCueSink`）からの窓の位置の指令（`\![move]`・`\![execute,resetwindowpos]`）
     /// 受信端（[`run_move_drain_phase`] が消費）。
     pub(super) move_rx: Receiver<PositionCue>,
     /// 対象か基準の窓が最初の面を表示するまで預かった位置の指令（順のまま・`move_hold.rs`）。
     pub(super) move_held: RefCell<VecDeque<HeldCue>>,
+    /// 位置の指令の相がキャラ窓の大きさを写す入れ物（フレームをまたいで使い回す）。
+    pub(super) landed_sizes: RefCell<super::move_base_wait::WindowSizes>,
+    /// 文字層 k 追従の相の入れ物（フレームをまたいで使い回す）。
+    pub(super) text_scale: super::scale_text::TextScaleBuffers,
     /// トークの終わりの通し番号（バルーン可視性の相が `TalkEnded` を数えて進め、位置の指令の相が読む）。
     pub talk_ends: u64,
     /// 位置の指令の相が前に指令の線を取り出したときの [`Self::talk_ends`]。その後に届いた指令の届いたときの番号。
@@ -138,13 +146,15 @@ pub struct RuntimeWiring {
     /// スコープの倍率と DPI の表（ゴーストの起動ごとに新しい）。
     /// 書き手は毎フレームの相、読み手は実行系の読み口（`rewire_runtime_consumers` が登録する）。
     pub(super) scope_scale: ScopeScaleCells,
+    /// 作成待ちのスコープの表・作れなかったスコープ・組み立ての材料（名指しの相が使う）。
+    pub(super) scope_adds: ScopeAdds,
 }
 
 impl RuntimeWiring {
     /// 結線資源を構築する（`wire_runtime` が呼ぶ）。`assets` は `Some` で保持し、attach フェーズ（[`run_attach_phase`]）が `take` で高々 1 回消費する。`move_rx`／`lifecycle_rx`／`zorder_rx` は各 sink（talk スレッド）と対の受信端。可視性の持ち越し状態と重なりの台帳は外から与えず初期値から始める。
     pub fn new(
         presenter: EmoPresenter,
-        rx: Receiver<PresentCommand>,
+        rx: RetainedReceiver<PresentCommand>,
         move_rx: Receiver<PositionCue>,
         lifecycle_rx: Receiver<TalkLifecycleSignal>,
         zorder_rx: Receiver<ZOrderDirective>,
@@ -156,8 +166,11 @@ impl RuntimeWiring {
         Self {
             presenter,
             rx,
+            present_drain: Default::default(),
             move_rx,
             move_held: RefCell::default(),
+            landed_sizes: RefCell::default(),
+            text_scale: Default::default(),
             talk_ends: 0,
             move_talk_ends_seen: Cell::new(0),
             lifecycle_rx,
@@ -187,6 +200,7 @@ impl RuntimeWiring {
             shell_carry: None,
             static_binds,
             scope_scale: ScopeScaleCells::default(),
+            scope_adds: ScopeAdds::default(),
         }
     }
 
@@ -233,10 +247,11 @@ impl RuntimeWiring {
         self.balloon_visibility.talk_id()
     }
 
-    /// 装着の相（`run_attach_phase`）が済んだか。済む前は表示の層に target が 1 つも無い
-    /// （MCP の `dump_surface`／`dump_balloon` が、済むまで答えを後回しにするのに読む）。
+    /// 起動の装着（`run_attach_phase`）が済み、作成待ちのスコープも無いか。起動の装着が済む前は表示の層に
+    /// target が 1 つも無く、作成待ちのスコープは窓がまだ無い（MCP の `dump_surface`／`dump_balloon` が、
+    /// 済むまで答えを後回しにするのに読む）。
     pub fn attached(&self) -> bool {
-        self.attached
+        self.attached && !self.scope_adds.has_pending()
     }
 
     /// 文字層 runtime への共有ハンドル読み口。
@@ -286,7 +301,7 @@ impl RuntimeWiring {
     /// **値**として取り出す（`PresentCommand` は `reply: Option<ReplySender>` ゆえ非 Clone・move で受ける）。
     #[cfg(any(test, feature = "test-support"))]
     pub fn drain_received(&mut self) -> Vec<PresentCommand> {
-        self.rx.try_iter().collect()
+        std::iter::from_fn(|| self.rx.try_recv().ok()).collect()
     }
 
     /// 1 件の `PresentCommand` を presenter へ適用する（`EmoPresenter::apply` passthrough）。
@@ -329,9 +344,13 @@ impl RuntimeWiring {
 // 本番の可視性は変えない）。
 #[cfg(feature = "test-support")]
 pub mod test_support {
+    use std::collections::BTreeMap;
     use std::time::Duration;
 
+    use areka_emo_compose::BoxName;
+    use areka_emo_present::balloon_marker::MarkerPair;
     use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
+    use areka_sakura::ActorKey;
 
     use super::super::window_state::StayOnTopState;
     use super::RuntimeWiring;
@@ -359,5 +378,22 @@ pub mod test_support {
     /// [`RuntimeWiring`] の直近の drain の所要（`last_drain`）を書く。
     pub fn last_drain_mut(wiring: &mut RuntimeWiring) -> &mut Duration {
         &mut wiring.last_drain
+    }
+
+    /// [`RuntimeWiring`] の装着の相が済んだ印（`attached`）を書く。
+    pub fn attached_mut(wiring: &mut RuntimeWiring) -> &mut bool {
+        &mut wiring.attached
+    }
+
+    /// [`RuntimeWiring`] が持つ箱の矢印の絵の写し（`scope_adds.box_markers`）を読む。
+    pub fn box_markers(
+        wiring: &RuntimeWiring,
+    ) -> &BTreeMap<ActorKey, BTreeMap<BoxName, MarkerPair>> {
+        &wiring.scope_adds.box_markers
+    }
+
+    /// 1 フレームの drain が受信端から取り出す指令の上限。
+    pub fn max_drain_per_frame() -> usize {
+        super::super::drain_resnap::MAX_DRAIN_PER_FRAME
     }
 }

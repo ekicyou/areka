@@ -53,7 +53,7 @@ pub(crate) fn fault_point(
         return Ok(());
     }
     ARMED_DISPLAY_FAULT.with(|armed| armed.set(None));
-    let e = windows::core::Error::from_hresult(windows::core::HRESULT(0x8000_4005u32 as i32));
+    let e = windows_core::Error::from_hresult(windows_core::HRESULT(0x8000_4005u32 as i32));
     Err(device_err(injected_context(at), repeat)(e))
 }
 

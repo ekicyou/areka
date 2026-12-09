@@ -266,67 +266,7 @@ fn shutdown_confirms_persist_flush_via_barrier_before_close() {
     );
 }
 
-// ---- InProc 結線の生成〜駆動〜終了 統合テスト ----
-
 use std::sync::Arc;
-
-/// 実ビルド済み x64 テスト DLL（`shiori4_testdll.dll`）を fixture の `ghost/master/` へ置き、
-/// `ShioriWiring::InProc` で boot する。boot が送る `KanadeMsg::Boot` を起点に、実 DLL の OnBoot 応答
-/// （挨拶 Value）が kanade→start-relay→dispatcher→sakura→`RecordingSink` へ届くまでを Tick 注入のみ
-/// （sleep 不使用・注入時刻のみで前進）で駆動し、`RecordingSink` に `TalkCue` が 1 件以上捕捉されることと、
-/// `shutdown(CloseReason::System)` が `Ok(())` を返すことを有界待機で確認する。
-///
-/// 結線の smoke に留める。OnBoot cue 列の全順序照合は別のテストが受け持つ。
-#[test]
-fn inproc_wiring_boots_drives_and_shuts_down_through_real_test_dll() {
-    let temp = crate::shiori_inproc::tests::dll_ghost("ghost-runtime-inproc-wiring");
-    let root = temp.path().to_path_buf();
-
-    let recording = RecordingSink::new();
-    let records = recording.records();
-
-    let options = GhostBootOptions {
-        shiori: ShioriWiring::InProc,
-        sinks: vec![Box::new(recording.clone()), Box::new(recording.clone())],
-        ..fake_options(root)
-    };
-
-    let runtime = boot(options).expect("boot should succeed through ShioriWiring::InProc");
-
-    // 駆動: dispatcher へ Tick を注入し続け、`RecordingSink` が挨拶 cue を捕捉するまで待つ
-    // （sleep 不使用・単調増加 `now` の注入と `yield_now` のみ）。
-    //
-    // 反復回数でなく壁時計デッドラインで括る: 最初の SHIORI 呼出が shiori アクタースレッド上で
-    // 実 DLL の `LoadLibraryExW`＋`CreateInstance` を初めて走らせ、数十 ms を要するため。
-    // デッドラインは宙吊り防止の上限にすぎず、時刻の前進は注入 Tick のみ。
-    let mut now: i64 = 1;
-    let mut fired = false;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while std::time::Instant::now() < deadline {
-        runtime
-            .dispatcher()
-            .send(DispatcherMsg::Tick { now: at_ms(now) })
-            .expect("dispatcher actor should still be alive while probing for the boot talk");
-        now += 1;
-        if !records.lock().expect("records mutex poisoned").is_empty() {
-            fired = true;
-            break;
-        }
-        std::thread::yield_now();
-    }
-    assert!(
-        fired,
-        "InProc: OnBoot 挨拶 cue が Tick 注入後も sink に届かなかった——実 DLL 境界を横断した \
-         生成〜駆動が成立していない"
-    );
-
-    shutdown_bounded(runtime);
-
-    assert!(
-        !records.lock().expect("records mutex poisoned").is_empty(),
-        "RecordingSink には少なくとも 1 件の TalkCue が捕捉されているべき（挨拶が InProc 境界を越えた）"
-    );
-}
 
 // ---- apply_boot_record_gate 単体 ----
 
@@ -338,6 +278,14 @@ use areka_sylphya::{
 /// Ghost スコープへ `seed` を事前保存した実 sylphya を起動し、`(parts, ghost_asker)` を返す。
 /// `parts.reader` は `resolve_dotted_str` により seed 値を観測できる。seed が空なら記録なしのケース。
 fn spawn_reader_seeded(seed: Vec<(PersistKey, String)>) -> (SylphyaParts, AskerId) {
+    let (parts, asker, _, _) = spawn_reader_seeded_with_store(seed);
+    (parts, asker)
+}
+
+/// [`spawn_reader_seeded`] に、置き場を読み直すための `roots` と共有の backend を添えて返す。
+fn spawn_reader_seeded_with_store(
+    seed: Vec<(PersistKey, String)>,
+) -> (SylphyaParts, AskerId, ScopeRoots, Arc<dyn StoreBackend>) {
     let shared: Arc<dyn StoreBackend> = MemBackend::new();
     let roots = ScopeRoots {
         ghost: Some(PathBuf::from("/gate-ghost")),
@@ -346,56 +294,72 @@ fn spawn_reader_seeded(seed: Vec<(PersistKey, String)>) -> (SylphyaParts, AskerI
     if !seed.is_empty() {
         save_scope(PersistScope::Ghost, &roots, &shared, seed);
     }
-    let parts = spawn_sylphya(SylphyaInit::new(roots, shared));
-    (parts, AskerId::new("ghost/gate-asker"))
+    let parts = spawn_sylphya(SylphyaInit::new(roots.clone(), shared.clone()));
+    (parts, AskerId::new("ghost/gate-asker"), roots, shared)
 }
 
-/// テスト用の素の config（gate が触る 3 フィールドのみが観測対象・他は既定）。
+/// テスト用の素の config（gate が触る欄のみが観測対象・他は既定）。
 fn base_config() -> KanadeConfig {
     KanadeConfig::new("master", "0.0.0-test")
 }
 
-/// step 1＋3（記録なし）: `areka.boot.count` 不在 → `first_boot=true` かつ
-/// `first_boot_epilogue` に `areka.prop.set`/`areka.boot.count`/"1" が 1 件添付される。
-#[test]
-fn gate_absent_boot_record_marks_first_boot_and_injects_set_epilogue() {
-    let (parts, asker) = spawn_reader_seeded(vec![]);
+fn gate(parts: &SylphyaParts, asker: &AskerId) -> KanadeConfig {
+    apply_boot_record_gate(base_config(), &parts.reader, &parts.publisher, asker)
+}
 
-    let gated = apply_boot_record_gate(base_config(), &parts.reader, &asker);
+/// 記録なし: `first_boot=true` で書き手が据わり、呼ぶと Ghost の範囲に `BootCount="1"` が書かれる。
+#[test]
+fn gate_absent_boot_record_marks_first_boot_and_installs_writer() {
+    use crate::test_log_capture::{assert_logged_event, capture};
+
+    let (parts, asker, roots, shared) = spawn_reader_seeded_with_store(vec![]);
+
+    let gated = gate(&parts, &asker);
 
     assert!(
         gated.first_boot,
         "起動記録（areka.boot.count）不在 → 初回起動（first_boot=true）"
     );
+    let writer = gated
+        .boot_record
+        .as_ref()
+        .expect("初回は起動の記録の書き手を据える");
+    assert!(
+        load_scope(PersistScope::Ghost, &roots, &shared).is_empty(),
+        "書き手を呼ぶまでは何も書かない"
+    );
+
+    let events = capture(writer);
+    assert_logged_event(
+        &events,
+        tracing::Level::INFO,
+        "ghost-boot",
+        "boot_record_written",
+    );
+    parts.publisher.barrier().expect("persist_put is reflected");
+
     assert_eq!(
-        gated.first_boot_epilogue,
-        vec![EpilogueCommand {
-            name: PROP_SET_CUE_NAME.to_string(),
-            tokens: vec!["areka.boot.count".to_string(), "1".to_string()],
-        }],
-        "初回は areka.prop.set / areka.boot.count / \"1\" の SET epilogue を 1 件添付する"
+        load_scope(PersistScope::Ghost, &roots, &shared),
+        vec![(PersistKey::BootCount, "1".to_string())],
+        "書き手は Ghost の範囲へ BootCount=\"1\" を書く"
     );
 
     parts.publisher.close();
     parts.handle.join().expect("clean close joins");
 }
 
-/// step 1＋3（記録あり）: `areka.boot.count` 存在 → `first_boot=false` かつ epilogue 非添付
-/// （2 回目以降起動）。
+/// 記録あり: `first_boot=false` で書き手は据えない（2 回目以降起動）。
 #[test]
-fn gate_present_boot_record_marks_returning_and_no_epilogue() {
+fn gate_present_boot_record_marks_returning_and_no_writer() {
     let (parts, asker) = spawn_reader_seeded(vec![(PersistKey::BootCount, "1".into())]);
 
-    let gated = apply_boot_record_gate(base_config(), &parts.reader, &asker);
+    let gated = gate(&parts, &asker);
 
     assert!(
         !gated.first_boot,
         "起動記録あり → 2 回目以降起動（first_boot=false）"
     );
-    assert!(
-        gated.first_boot_epilogue.is_empty(),
-        "非初回は起動記録 epilogue を添付しない"
-    );
+    assert!(gated.boot_record.is_none(), "非初回は書き手を据えない");
 
     parts.publisher.close();
     parts.handle.join().expect("clean close joins");
@@ -407,13 +371,13 @@ fn gate_present_boot_record_marks_returning_and_no_epilogue() {
 fn gate_boot_record_is_existence_not_value() {
     let (parts, asker) = spawn_reader_seeded(vec![(PersistKey::BootCount, "0".into())]);
 
-    let gated = apply_boot_record_gate(base_config(), &parts.reader, &asker);
+    let gated = gate(&parts, &asker);
 
     assert!(
         !gated.first_boot,
         "存在ゲート: boot.count の値（\"0\"）に関わらず、存在すれば非初回"
     );
-    assert!(gated.first_boot_epilogue.is_empty());
+    assert!(gated.boot_record.is_none());
 
     parts.publisher.close();
     parts.handle.join().expect("clean close joins");
@@ -427,7 +391,7 @@ fn gate_vanish_count_present_numeric_is_parsed() {
         (PersistKey::VanishCount, "7".into()),
     ]);
 
-    let gated = apply_boot_record_gate(base_config(), &parts.reader, &asker);
+    let gated = gate(&parts, &asker);
 
     assert_eq!(
         gated.vanish_count, 7,
@@ -443,7 +407,7 @@ fn gate_vanish_count_present_numeric_is_parsed() {
 fn gate_vanish_count_absent_defaults_zero() {
     let (parts, asker) = spawn_reader_seeded(vec![]);
 
-    let gated = apply_boot_record_gate(base_config(), &parts.reader, &asker);
+    let gated = gate(&parts, &asker);
 
     assert_eq!(gated.vanish_count, 0, "vanish.count 不在 → 0 縮退");
 
@@ -460,7 +424,7 @@ fn gate_vanish_count_non_numeric_degrades_zero() {
         (PersistKey::VanishCount, "abc".into()),
     ]);
 
-    let gated = apply_boot_record_gate(base_config(), &parts.reader, &asker);
+    let gated = gate(&parts, &asker);
 
     assert_eq!(
         gated.vanish_count, 0,

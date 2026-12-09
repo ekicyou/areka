@@ -1,6 +1,6 @@
-//! SSP 2.9.05 と同じ 10 本のツールの入口。
+//! SSP 2.9.42 と同じ 10 本のツールの入口。
 //!
-//! 10 本の表（SSP の並び）・areka 独自のツールの表（`OWN_TABLE`・今は `check_script` と `set_property`）・
+//! 10 本の表（SSP の並び）・areka 独自のツールの表（`OWN_TABLE`・今は `check_script`・`set_property`・`wait_user_response`）・
 //! 検査を通った呼び出し・登録表を組む受け口・中継へ渡す定義の列（[`all_specs`]）を置く。
 //! 各ツールの定義と引数の詰め替えはツールごとのファイルに持つ。
 
@@ -21,6 +21,7 @@ pub mod raise_event;
 pub mod reload;
 pub mod sakurascript;
 pub mod set_property;
+pub mod wait_user_response;
 
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -52,6 +53,8 @@ pub enum ToolCall {
     CheckScript(check_script::Args),
     /// areka 独自のツール。
     SetProperty(set_property::Args),
+    /// areka 独自のツール。
+    WaitUserResponse(wait_user_response::Args),
 }
 
 impl ToolCall {
@@ -70,6 +73,7 @@ impl ToolCall {
             ToolCall::DumpBalloon(_) => "dump_balloon",
             ToolCall::CheckScript(_) => "check_script",
             ToolCall::SetProperty(_) => "set_property",
+            ToolCall::WaitUserResponse(_) => "wait_user_response",
         }
     }
 }
@@ -77,7 +81,7 @@ impl ToolCall {
 /// 検査を通った arguments を `ToolCall` へ詰め替える関数。
 pub(crate) type Parse = fn(&Map<String, Value>) -> ToolCall;
 
-/// 10 本の表（定義の文字列, 詰め替え）。並びの正本＝SSP 2.9.05 の `tools/list` の並び。
+/// 10 本の表（定義の文字列, 詰め替え）。並びの正本＝SSP 2.9.42 の `tools/list` の並び。
 pub(crate) const TABLE: [(&str, Parse); 10] = [
     (
         get_active_ghost_list::DEFINITION,
@@ -99,7 +103,7 @@ pub(crate) const TABLE: [(&str, Parse); 10] = [
 
 /// areka 独自のツールの表（定義, 詰め替え, help に載せる日本語の 1 行）。SSP の 10 本の後に登録する
 /// 後続のツールはここへ 1 行足す。
-pub(crate) const OWN_TABLE: [(&str, Parse, &str); 2] = [
+pub(crate) const OWN_TABLE: [(&str, Parse, &str); 3] = [
     (
         check_script::DEFINITION,
         check_script::parse,
@@ -110,7 +114,21 @@ pub(crate) const OWN_TABLE: [(&str, Parse, &str); 2] = [
         set_property::parse,
         set_property::SUMMARY_JA,
     ),
+    (
+        wait_user_response::DEFINITION,
+        wait_user_response::parse,
+        wait_user_response::SUMMARY_JA,
+    ),
 ];
+
+/// 検査を通った arguments の値をツールの名前で調べる（schema に `enum` を書けない値の検査）。
+pub(crate) fn check_values(tool: &str, args: &Map<String, Value>) -> Result<(), String> {
+    match tool {
+        "dump_balloon" => dump_balloon::check_values(args),
+        "wait_user_response" => wait_user_response::check_values(args),
+        _ => Ok(()),
+    }
+}
 
 /// 定義の文字列（MCP のツール定義 1 個ぶん）を `ToolSpec` にする。`name` と `inputSchema`（object）は必須。
 pub(crate) fn spec_from_definition(definition: &str) -> Result<ToolSpec, String> {

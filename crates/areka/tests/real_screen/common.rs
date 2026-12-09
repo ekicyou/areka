@@ -9,16 +9,18 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
-use windows::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
+
+use crate::bindings::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetSystemMetrics, INPUT, INPUT_0, INPUT_MOUSE,
+    MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SendInput,
+    SetThreadDpiAwarenessContext,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_MOUSE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_MOVE,
-    MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, SendInput,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
-};
+
+/// 生の値から Win32 の取っ手を組む（実画面の試験で取っ手を組み直すのはここだけ）。
+pub fn handle_from_raw<T>(raw: *mut std::ffi::c_void) -> *mut T {
+    raw as *mut T
+}
 
 pub fn per_monitor() {
     // SAFETY: 呼ぶスレッドだけの DPI 認識を切り替える。ポインタを渡さず、前の値は使わない。
@@ -28,7 +30,7 @@ pub fn per_monitor() {
 }
 
 /// 仮想画面の絶対座標へカーソルを動かし、`flags` のボタン操作を送る。送れた入力の数を返す。
-pub fn mouse(flags: MOUSE_EVENT_FLAGS, x: i32, y: i32) -> u32 {
+pub fn mouse(flags: i32, x: i32, y: i32) -> u32 {
     per_monitor();
     // SAFETY: 引数も出力のポインタも無い値取得で、いつ呼んでもよい。
     let (vx, vy, vw, vh) = unsafe {
@@ -39,21 +41,22 @@ pub fn mouse(flags: MOUSE_EVENT_FLAGS, x: i32, y: i32) -> u32 {
             GetSystemMetrics(SM_CYVIRTUALSCREEN),
         )
     };
-    let input = INPUT {
-        r#type: INPUT_MOUSE,
+    let mut input = INPUT {
+        r#type: INPUT_MOUSE as u32,
         Anonymous: INPUT_0 {
             mi: MOUSEINPUT {
                 dx: ((x - vx) as i64 * 65535 / (vw - 1) as i64) as i32,
                 dy: ((y - vy) as i64 * 65535 / (vh - 1) as i64) as i32,
                 mouseData: 0,
-                dwFlags: flags | MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+                dwFlags: (flags | MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)
+                    as u32,
                 time: 0,
                 dwExtraInfo: 0,
             },
         },
     };
-    // SAFETY: 初期化済みの INPUT 1 件の配列を渡し、大きさ引数は INPUT 自身の大きさ。
-    unsafe { SendInput(&[input], size_of::<INPUT>() as i32) }
+    // SAFETY: 初期化済みの INPUT 1 件を指し、件数は 1、大きさ引数は INPUT 自身の大きさ。
+    unsafe { SendInput(1, &mut input, size_of::<INPUT>() as i32) }
 }
 
 /// 記録の中の `needle` の行（標準出力＋標準エラー）。

@@ -25,7 +25,6 @@ use crate::change::BootOrigin;
 use crate::online::{self, OnlineCounter};
 use crate::schedule::resources::ResourceOutcome;
 use crate::status::ExecutionStatus;
-use crate::talk::EpilogueCommand;
 use dola::{TimeDelta, TimePoint, TimeSpan};
 
 /// close 指示の理由（ukadoc OnClose Ref0 への写像: User→"user"・System→"system"）。
@@ -34,16 +33,38 @@ use dola::{TimeDelta, TimePoint, TimeSpan};
 /// Ref1／Ref2 へ載る（[`crate::events::on_close`]）。`System` はスコープを持たない。
 #[derive(Debug, Clone, Copy)]
 pub enum CloseReason {
-    User { scope: u32 },
+    User {
+        scope: u32,
+    },
     System,
+    /// 最後の 1 体の「終了」・「すべて終了」（`OnCloseAll`・Ref0＝user を先に送る）。
+    UserAll {
+        scope: u32,
+    },
+    /// OS のセッションの終了（`OnCloseAll`・Ref0＝system の通知を先に送る）。
+    SystemAll,
 }
 
 impl CloseReason {
-    /// ukadoc OnClose Ref0 への写像文字列（`User`→`"user"`・`System`→`"system"`）。
+    /// ukadoc OnClose Ref0 への写像文字列（`User`／`UserAll`→`"user"`・`System`／`SystemAll`→`"system"`）。
     pub fn as_ref_str(self) -> &'static str {
         match self {
-            CloseReason::User { .. } => "user",
-            CloseReason::System => "system",
+            CloseReason::User { .. } | CloseReason::UserAll { .. } => "user",
+            CloseReason::System | CloseReason::SystemAll => "system",
+        }
+    }
+
+    /// 「すべて」の値（`UserAll`・`SystemAll`）か。
+    pub fn is_all(self) -> bool {
+        matches!(self, CloseReason::UserAll { .. } | CloseReason::SystemAll)
+    }
+
+    /// 「すべて」の値を対応する「1 体」の値へ直す（「1 体」の値はそのまま）。
+    pub fn one(self) -> CloseReason {
+        match self {
+            CloseReason::UserAll { scope } => CloseReason::User { scope },
+            CloseReason::SystemAll => CloseReason::System,
+            r => r,
         }
     }
 }
@@ -80,6 +101,8 @@ pub struct KanadeStopped {
     pub cause: KanadeStopCause,
     /// 切替の相を経て止まったときの切替の中身（それ以外の停止は `None`）。
     pub handoff: Option<crate::change::ChangeHandoff>,
+    /// 閉じるきっかけになった台本（`OnClose` の返した台本か `\-` を含む台本。強制・失敗・無ければ `None`）。
+    pub closing_script: Option<String>,
 }
 
 /// マウス入力（UI 配線層 → kanade の境界メッセージ）。
@@ -253,9 +276,11 @@ pub enum KanadeMsg {
     /// 1 回だけ返る。会話できる状態でなければ SHIORI へ送らず全件 `NoContent`。
     ResourceQuery {
         /// 照会するリソース ID の列（許可表の要素・許可外はその id だけ `Failed`）。
-        ids: Vec<&'static str>,
+        ids: Vec<crate::schedule::resource_id::ResourceId>,
         /// 返信端（oneshot・[`ShioriMsg::Request`] と同じ envelope 規約）。
-        reply: areka_actor::ReplySender<Vec<(&'static str, ResourceOutcome)>>,
+        reply: areka_actor::ReplySender<
+            Vec<(crate::schedule::resource_id::ResourceId, ResourceOutcome)>,
+        >,
     },
     /// ゴーストの切替の要求（UI → kanade）。名前の突き合わせは UI 側で済んでいる。
     /// 受理しなかったときは運行の通知で「切替の中止（受理しなかった）」が返る。
@@ -285,10 +310,11 @@ pub enum KanadeMsg {
     /// 外から届いた実行状態の知らせ（UI → kanade）。状態の写しを更新するだけで運行は変えない。
     ExecutionState(crate::status::ExecutionStateUpdate),
     /// 今の実行の状態の問い合わせ（UI → kanade）。additive 増分。状態機械を経ず殻がその場で答える。
-    /// 返るのは、この知らせを処理した時点で SHIORI への要求に載せる `Status` と同じ集合。
+    /// 返るのは、この知らせを処理した時点で SHIORI への要求に載せる `Status` と同じ集合と、
+    /// 台本が忙しいか。
     StatusQuery {
         /// 返信端（1 回だけ・`ResourceQuery` と同じ規約）。
-        reply: areka_actor::ReplySender<crate::status::ExecutionStatus>,
+        reply: areka_actor::ReplySender<crate::status_query::StatusQueryReply>,
     },
     /// 時間切れでバルーンを隠した知らせ（表示の側の可視性の相 → kanade）。additive 増分。
     ///
@@ -323,6 +349,24 @@ pub enum KanadeMsg {
         /// 値の列（欠番は空文字列・詰めない）。
         references: Vec<String>,
     },
+    /// 台本が名前を書いたイベント（台本のスレッド → kanade・返信端なし）。
+    ScriptRaise(ScriptRaise),
+}
+
+/// 台本が名前を書いたイベントの頼み（`\![raise]`・`\![notify]`）。
+///
+/// 送るか（相・保留・置き換え）は運行表が決める。名前と Reference は運行表でも検査し直す。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScriptRaise {
+    /// 逐語のイベント名（`On` で始まらなくてよい）。
+    pub id: String,
+    /// 値の列（空の引数も 1 つ・詰めない）。
+    pub references: Vec<String>,
+    pub method: crate::change::ShioriMethod,
+    /// 台本を流していたトークの番号（置き換えられていたら送らない）。
+    pub talk_id: crate::talk::TalkId,
+    /// 台本の安全度（外からと扱う台本なら `External`）。
+    pub level: areka_talk::SecurityLevel,
 }
 
 /// shiori アクター inbox（real／mock が同一型を受ける＝差し替え面）。
@@ -369,8 +413,12 @@ pub enum EventId {
     Translate(crate::request_origin::RequestOrigin),
     /// `\![get,property]` の返しのイベント（`schedule::events::property_event` だけが作る・逐語）。
     Property(String),
+    /// 台本が名前を書いたイベントと台本の安全度（`schedule::script_raise` だけが作る・逐語）。
+    ScriptRaise(String, areka_talk::SecurityLevel),
     /// post の完了の知らせ（`OnHostComplete`）。`ID` の直後に書く追加のヘッダ（名前と値）を運ぶ。
     HostComplete(Vec<(String, String)>),
+    /// 番号つきの資源名（`schedule::resource_id` の構築関数だけが作る）。
+    NumberedResource(crate::schedule::resource_id::NumberedResource),
 }
 
 impl EventId {
@@ -382,7 +430,9 @@ impl EventId {
             EventId::Sstp(name, _) => name.as_str(),
             EventId::Translate(_) => "OnTranslate",
             EventId::Property(name) => name.as_str(),
+            EventId::ScriptRaise(name, _) => name.as_str(),
             EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
+            EventId::NumberedResource(numbered) => numbered.as_str(),
         }
     }
 
@@ -562,9 +612,6 @@ pub struct KanadeConfig {
     pub first_boot: bool,
     /// OnFirstBoot Reference0 に渡す永続 vanish 回数（既定 0）。
     pub vanish_count: u32,
-    /// 初回挨拶トーク末尾へ添付する汎用 epilogue（既定空＝何も添付しない）。
-    /// kanade は内容を解釈しない（不透明搬送・sylphya 非依存の維持）。
-    pub first_boot_epilogue: Vec<EpilogueCommand>,
     /// 選択肢タイムアウト既定値（既定 30 秒）。
     ///
     /// バリアの `timeout_directive` が `None`（未指定）のときに委譲される単一の既定値。
@@ -585,7 +632,12 @@ pub struct KanadeConfig {
     /// 時刻を送り、刻み役がその時刻に [`KanadeMsg::ChoiceTimeoutDue`] を返す。`None` なら毎秒の
     /// `Tick` が期限を拾う。結線は `areka-ghost` の runtime が刻み役の本物のときだけ入れる。
     pub choice_wake: Option<std::sync::mpsc::Sender<TimePoint>>,
+    /// 起動の記録の書き手（既定 `None`＝書かない）。殻が [`BootRecordSink`] を同期に 1 回呼ぶ。
+    pub boot_record: Option<BootRecordSink>,
 }
+
+/// 起動の記録の書き手（初回起動の挨拶が終わった時点に、殻が kanade の糸で呼ぶ）。
+pub type BootRecordSink = Box<dyn Fn() + Send>;
 
 impl KanadeConfig {
     /// 既定値つき構成を生成する。
@@ -603,13 +655,13 @@ impl KanadeConfig {
             close_talk_deadline: TimeSpan::from_millis(30_000),
             first_boot: true,
             vanish_count: 0,
-            first_boot_epilogue: Vec::new(),
             choice_timeout_default: TimeSpan::from_millis(30_000),
             boot_origin: BootOrigin::Plain,
             online: &online::PROCESS,
             ghost_name: String::new(),
             ghost_place: None,
             choice_wake: None,
+            boot_record: None,
         }
     }
 }

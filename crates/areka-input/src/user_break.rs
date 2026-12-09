@@ -18,6 +18,9 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::{DoubleClick, dispatch_pointer_events};
 
 use super::shell_box::{BoxPressVerdict, fold_talking, judge_box_press};
+use areka_placement::seat::{
+    GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name, seats_in_map,
+};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::talk_clock::TalkClock;
 use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
@@ -46,6 +49,11 @@ pub struct UserBreakWiring {
 }
 
 impl UserBreakWiring {
+    /// 汲んでいない旗の合図を取り出して数える（据え直しで捨てる数の記録に使う）。
+    pub(crate) fn unread_signals(&self) -> usize {
+        self.flag_rx.try_iter().count()
+    }
+
     /// 3 本の線の端と時計から組む（旗は下りた状態・直前の押下の記憶は「確定でない」から始まる）。
     pub fn new(
         flag_rx: Receiver<NoUserBreakSignal>,
@@ -159,9 +167,13 @@ pub(crate) fn fold_no_user_break(flag: bool, signal: NoUserBreakSignal) -> (bool
 /// 送らない）。比べるのは合図が届いた巡だけで、
 /// 送れなかったときは error を記録し、最後に届けた値を変えない＝次に合図が届いた巡で送り直す。
 pub fn drain_no_user_break_signals(world: &mut World) {
-    let Some(mut wiring) = world.get_non_send_mut::<UserBreakWiring>() else {
-        return;
-    };
+    for seat in seats_in_map::<UserBreakWiring>(world) {
+        let wiring = in_seat_map_mut::<UserBreakWiring>(world, seat).expect("表から引いた席");
+        drain_seat(seat, wiring);
+    }
+}
+
+fn drain_seat(seat: GhostSeatId, wiring: &mut UserBreakWiring) {
     let mut drained = false;
     while let Ok(signal) = wiring.flag_rx.try_recv() {
         drained = true;
@@ -172,12 +184,14 @@ pub fn drain_no_user_break_signals(world: &mut World) {
             tracing::debug!(
                 event = "no_user_break_changed",
                 value,
+                seat = %seat,
                 "中断を禁じる旗が変わった"
             );
         }
         if leave_outside {
             tracing::debug!(
                 event = "no_user_break_leave_outside",
+                seat = %seat,
                 "区間外の leave,nouserbreakmode: 旗は下りたまま"
             );
         }
@@ -193,12 +207,13 @@ pub fn drain_no_user_break_signals(world: &mut World) {
         tracing::error!(
             event = "no_user_break_send_failed",
             value,
+            seat = %seat,
             "運行の側へ中断の無効化モードの変化を渡せない（受け手が消えている）"
         );
     }
 }
 
-/// 中断の持ち物を World へ入れる（`fn wire_readme` と同型）。
+/// 中断の持ち物を作り、席を据えるまで預ける（`seat_route::bind_pending_input` が席の表へ移す）。
 /// 旗の取り出しの登録は [`register_user_break_drain`] が行う。
 ///
 /// 呼び手は本体の、実行系が成立した後に受信端を据える側（ゴーストの起動ごとに n 回＝
@@ -210,7 +225,8 @@ pub fn wire_user_break(
     kanade: Sender<KanadeMsg>,
     clock: TalkClock,
 ) {
-    world.insert_non_send(UserBreakWiring::new(flag_rx, lifecycle_tx, kanade, clock));
+    crate::seat_route::pending(world).user_break =
+        Some(UserBreakWiring::new(flag_rx, lifecycle_tx, kanade, clock));
 }
 
 /// 旗の取り出しを毎巡の入力の段へ登録する（登録だけ・持ち物は置かない）。
@@ -236,30 +252,39 @@ pub fn register_user_break_drain(world: &mut World) {
 /// `RuntimeWiring` が無い・表示層に相手が居ないはどちらも「観測できない」で、作らない側へ倒れる。
 pub fn on_left_press(
     world: &mut World,
+    seat: GhostSeatId,
     scope: usize,
     double_click: DoubleClick,
     selected_now: bool,
 ) -> bool {
     // 型合わせのみ（スコープの実値は小さい。隣の `fn to_choice_input`・`choice_drain.rs` と同じ流儀）。
-    let balloon_visible = world
-        .get_non_send::<RuntimeWiring>()
+    let balloon_visible = in_seat_map::<RuntimeWiring>(world, seat)
         .and_then(|w| w.presenter().target_visible(balloon_target(scope as u32)));
-    press_with_visibility(world, scope, double_click, selected_now, balloon_visible)
+    press_with_visibility(
+        world,
+        seat,
+        scope,
+        double_click,
+        selected_now,
+        balloon_visible,
+    )
 }
 
 /// 押下 1 回の本体。照会の結果を引数に取るのは、GPU 無しでは可視のバルーンを作れず、
 /// 受理の経路を照会ごとテストできないためである。受理の送り出しは [`send_break`]。
 fn press_with_visibility(
     world: &mut World,
+    seat: GhostSeatId,
     scope: usize,
     double_click: DoubleClick,
     selected_now: bool,
     balloon_visible: Option<bool>,
 ) -> bool {
-    let talk_id = shown_talk_id(world);
-    let Some(mut wiring) = world.get_non_send_mut::<UserBreakWiring>() else {
+    let talk_id = shown_talk_id(world, seat);
+    let Some(wiring) = in_seat_map_mut::<UserBreakWiring>(world, seat) else {
         tracing::trace!(
             event = "balloon_break_no_wiring",
+            seat = %seat,
             "中断の持ち物が無い（結線前）: 何もしない"
         );
         return false;
@@ -286,6 +311,8 @@ fn press_with_visibility(
         PressVerdict::ConsumedBySelection => {
             tracing::debug!(
                 event = "balloon_break_ignored",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 reason = "selection",
                 "選択の確定の続きの押下: 中断にしない"
@@ -304,6 +331,8 @@ fn press_with_visibility(
         PressVerdict::Disabled => {
             tracing::debug!(
                 event = "balloon_break_rejected",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 reason = "no_user_break",
                 "中断を禁じる区間: 止めず隠さない"
@@ -311,7 +340,7 @@ fn press_with_visibility(
             false
         }
         PressVerdict::Break => {
-            send_break(&wiring, scope, talk_id);
+            send_break(wiring, scope, talk_id);
             true
         }
     }
@@ -319,10 +348,8 @@ fn press_with_visibility(
 
 /// 押されたバルーンに出ている台詞のトークの番号（表示の側の可視の状態が持つ）。
 /// `RuntimeWiring` が無い・番号を知らないは `None`（kanade は今のトークを止める）。
-fn shown_talk_id(world: &World) -> Option<TalkId> {
-    world
-        .get_non_send::<RuntimeWiring>()
-        .and_then(RuntimeWiring::shown_talk_id)
+fn shown_talk_id(world: &World, seat: GhostSeatId) -> Option<TalkId> {
+    in_seat_map::<RuntimeWiring>(world, seat).and_then(RuntimeWiring::shown_talk_id)
 }
 
 /// 中断の送り出し: 「隠せ」→「止めろ」を 1 件ずつ。どちらの失敗も `error!` で記録し、もう一方の
@@ -365,14 +392,16 @@ fn send_break(wiring: &UserBreakWiring, scope: usize, talk_id: Option<TalkId>) {
 /// いることは呼び手が `shown_boxes` で確かめている。持ち物が無い（結線前）は話していない扱い。
 pub(crate) fn on_box_press(
     world: &mut World,
+    seat: GhostSeatId,
     scope: usize,
     double_click: DoubleClick,
     selected_now: bool,
 ) -> BoxPressVerdict {
-    let talk_id = shown_talk_id(world);
-    let Some(mut wiring) = world.get_non_send_mut::<UserBreakWiring>() else {
+    let talk_id = shown_talk_id(world, seat);
+    let Some(wiring) = in_seat_map_mut::<UserBreakWiring>(world, seat) else {
         tracing::trace!(
             event = "box_break_no_wiring",
+            seat = %seat,
             "中断の持ち物が無い（結線前）: 話していない扱い"
         );
         return judge_box_press(double_click, selected_now, false, false, false);
@@ -389,11 +418,13 @@ pub(crate) fn on_box_press(
     match verdict {
         BoxPressVerdict::Disabled => tracing::debug!(
             event = "box_break_rejected",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             reason = "no_user_break",
             "中断を禁じる区間: 箱の左ダブルクリックで止めず隠さない"
         ),
-        BoxPressVerdict::Break => send_break(&wiring, scope, talk_id),
+        BoxPressVerdict::Break => send_break(wiring, scope, talk_id),
         BoxPressVerdict::ShellOp | BoxPressVerdict::ConsumedBySelection => {}
     }
     verdict

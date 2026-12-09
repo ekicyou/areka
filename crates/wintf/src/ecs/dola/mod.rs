@@ -70,32 +70,21 @@ pub struct DolaAnimator {
     runtime: DolaRuntime,
 }
 
-// SAFETY 条件: DolaRuntime は内部に Rc を含む（timeline_manager の ObjectInternPool
-// = HashMap<DynamicValue, Rc<DynamicValue>>）および UpdateResult.changes 経由の
-// EvaluatedValue::Object(Rc<DynamicValue>)。Rc が !Send + !Sync なので DolaRuntime は
-// 自動では Send/Sync にならない。bevy_ecs の Component は Send + Sync を要求するため、
-// この手動 unsafe impl は必須である。
-//
-// 健全性の根拠:
-//   1. Sync: `&self` から中身（runtime）に触る口が無い（tick・last_result・runtime は
-//      `&mut self`、Debug は定数だけを書く）。よって複数スレッドが `&DolaAnimator` を
-//      同時に持っても、中の Rc の参照の数には誰も触れない。`Query<&DolaAnimator>` で
-//      結果を読む係は組み立たない（型の説明の compile_fail の例で固定）。
-//   2. Send: 中身に触るには `&mut DolaAnimator`（`Query<&mut DolaAnimator>` か
-//      `World::get_mut`）が要り、bevy のアクセス競合の排他で、ある DolaAnimator を
-//      同時に触れるのは常に高々 1 スレッド。ECS のスケジュールは既定でマルチスレッド
-//      （ワークスペースは bevy_ecs の "multi_threaded" を有効化）なので、係が回る
-//      スレッドは回ごとに変わり得るが、Rc の参照の数の操作は 1 つの係の中で完結する。
-//      複数の DolaAnimator の間で Rc は共有しない（runtime ごとに別のプール）。
-//
-// 限界: last_result() が返す UpdateResult は EvaluatedValue::Object(Rc<DynamicValue>)
-// を含み得る。この Rc を複製して借りの外へ持ち出してはならない（NonSend の置き場などへ
-// 移すと、別のスレッドで回る次の tick と非アトミックな参照の数を同時に触り得る）。
-// 型ではこれを防げないので、消費者は値を読んで写すだけにする。
-// 同じく with_runtime に渡す DolaRuntime は、包む前に中の Rc を外と共有していては
-// ならない（例: 渡す前に rt.last_result().clone() を手元に残す）。包んだ後に外の複製と
-// 中の Rc が別のスレッドから同時に参照の数を触り得るため。
+// SAFETY: DolaAnimator は `DolaRuntime` を持ち、その中の `Rc`（timeline_manager の ObjectInternPool と、
+// `UpdateResult.changes` の `EvaluatedValue::Object(Rc<DynamicValue>)`）が自動で Send にならない。
+// 作る: World へ入れる使い手のスレッド（ワークスペースの使い手は wintf の試験だけ。UI スレッドが持つ World なら UI スレッド）。
+// 使う: `&mut DolaAnimator`（`Query<&mut DolaAnimator>` か `World::get_mut`）を取る係と関数だけ。推す置き場は Update の
+// `tick_dola_animators` と `.after` で並べた消費者で、`single_threaded_schedules` が Update を含む 13 本を UI スレッドに固定する。
+// 13 本の外に使い手が足したスケジュールは bevy_ecs の `multi_threaded` で回ごとに別の作業スレッドで回り得るが、bevy のアクセスの
+// 排他で 1 つの DolaAnimator に同時に触るのは常に高々 1 スレッドで、`Rc` の参照の数の操作は 1 つの係の中で終わる。
+// 捨てる: World を持つスレッド（実体の despawn か World と一緒に落ちる）。
+// 健全な理由: 中身に触る口（`tick`・`last_result`・`runtime`）はすべて `&mut self` で、複数の DolaAnimator の間で `Rc` を
+// 共有しない（runtime ごとに別のプール）。限界: `last_result()` の値の中の `Rc` を複製して借りの外（NonSend の置き場など）へ
+// 持ち出してはならず、`with_runtime` に渡す `DolaRuntime` は包む前に中の `Rc` を外と共有していてはならない（例: 渡す前に
+// `rt.last_result().clone()` を手元に残す）。どちらも別のスレッドで回る次の tick と非原子の参照の数を同時に触り得る。
+// 型では防げないので、消費者は値を読んで写すだけにする。
 unsafe impl Send for DolaAnimator {}
+// SAFETY: 共有の参照 `&DolaAnimator` をどのスレッドが同時に持っても、`&self` から中身に触る口が無い（Debug は定数だけを書き、`Query<&DolaAnimator>` で結果を読む係は組み立たない＝型の説明の compile_fail の例）ので安全。
 unsafe impl Sync for DolaAnimator {}
 
 impl DolaAnimator {
@@ -264,7 +253,7 @@ mod tests {
     }
 
     /// 0.0 時点で `fade_in` を開始済みの `DolaAnimator` を返すヘルパー。
-    fn started_animator() -> DolaAnimator {
+    pub(super) fn started_animator() -> DolaAnimator {
         let mut rt = loaded_runtime();
         rt.start("fade_in", at_ms(0)).unwrap();
         DolaAnimator::with_runtime(rt)
@@ -570,3 +559,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "anim_wake_tests.rs"]
+mod anim_wake_tests;

@@ -5,6 +5,7 @@
 //! 再生の表は [`CallPlays`] の口だけで見る（一番上は面の段の再生、部品は部品の時計）。
 //! 時刻は丸めない（遅れた刻みでも、呼ばれた側は呼び出しの予定の時刻で始まる）。
 
+use crate::pace::{LapLength, PACE_CATCH_UP_LAPS, Pace};
 use crate::table::{FrameAct, LoopAnimation, LoopTrigger};
 use crate::timeline::{LoopRng, is_stop_frame};
 use dola::{TimePoint, TimeSpan};
@@ -14,14 +15,16 @@ use std::collections::{BTreeSet, HashSet};
 pub(crate) trait CallPlays {
     /// 再生中なら (開始の時刻, 働きのコマを当て終えた時刻)。終わって最後のコマを残したものは数えない。
     fn playing(&self, animation: u32) -> Option<(TimePoint, Option<TimePoint>)>;
-    /// 当て終えた印をこの値にする（戻さない決まりは [`run_calls`] が受け持つ）。
-    fn set_acts_through(&mut self, animation: u32, through: TimePoint);
+    /// 再生中なら、その再生の待ちの選び（錨は持ち主が進めた今のもの）。
+    fn pace(&self, animation: u32) -> Option<Pace>;
+    /// 再生中の全部の当て終えた印を `max(前の印, now)` にする（印を戻さない）。
+    fn raise_acts_through(&mut self, now: TimePoint);
     /// 開始の時刻 `at` で頭から始める（今の再生は置き換え、当て終えた印は無しに戻す）。
     fn start(&mut self, animation: u32, at: TimePoint);
     /// 時刻 `at` で再生と欄を外す（`-1` と同じ）。`always` が真なら止めた `always` の印を付ける。
     fn stop(&mut self, animation: u32, always: bool, at: TimePoint);
-    /// 再生中の animation の番号。
-    fn playing_ids(&self) -> Vec<u32>;
+    /// 再生中の animation の番号を 1 つずつ `f` へ渡す。
+    fn each_playing(&self, f: impl FnMut(u32));
 }
 
 /// 1 回の刻みで当てた働きのコマの結果。
@@ -60,9 +63,8 @@ pub(crate) fn run_calls<'a>(
 ) -> CallOutcome {
     // 再生ごとに次の 1 件だけを入れ、取り出したらその次を入れる（入れる数は当てる数と同じ）。
     let mut queue = BTreeSet::new();
-    for id in plays.playing_ids() {
-        push_next(&mut queue, &*plays, &animation_of, id, None, now);
-    }
+    let shared = &*plays;
+    shared.each_playing(|id| push_next(&mut queue, shared, &animation_of, id, None, now));
     let mut outcome = CallOutcome::default();
     // 1 つの時刻の中で呼び出しが始めた animation（巡回の止め）。
     let mut instant = None;
@@ -119,13 +121,7 @@ pub(crate) fn run_calls<'a>(
             push_next(&mut queue, &*plays, &animation_of, id, Some((at, k)), now);
         }
     }
-    for id in plays.playing_ids() {
-        let through = plays
-            .playing(id)
-            .and_then(|(_, t)| t)
-            .map_or(now, |t| t.max(now));
-        plays.set_acts_through(id, through);
-    }
+    plays.raise_acts_through(now);
     outcome
 }
 
@@ -151,8 +147,9 @@ fn push_next<'a>(
     after: Option<(TimePoint, usize)>,
     now: TimePoint,
 ) {
-    if let (Some((start, through)), Some(anim)) = (plays.playing(id), animation_of(id))
-        && let Some((at, k)) = next_due(anim, start, through, after, now)
+    if let (Some((start, through)), Some(pace), Some(anim)) =
+        (plays.playing(id), plays.pace(id), animation_of(id))
+        && let Some((at, k)) = next_due(anim, (start, pace), through, after, now)
     {
         queue.insert((at, id, k, start));
     }
@@ -161,17 +158,26 @@ fn push_next<'a>(
 /// 1 つの再生の、予定の時刻が (`through`, `now`] に入る働きのコマのうち、(時刻, 位置) が `after` より後で
 /// 一番先のもの（`through` が無ければ開始の時刻を含む）。`always` は周ごとに繰り返し、ほかは描くコマの
 /// 負の番号（`-1` で止まる）の後ろを数えない。周は数え上げず、コマごとに条件を満たす最初の周を割り算で
-/// 出す（長く空いても仕事はコマの数だけ・時刻は丸めない）。
+/// 出す（長く空いても仕事はコマの数だけ・時刻は丸めない）。コマの待ちは選び `pace` から引き、範囲つきの
+/// `always` は [`paced_due`] が錨の周から数える。
 fn next_due(
     anim: &LoopAnimation,
-    start: TimePoint,
+    (start, pace): (TimePoint, Pace),
     through: Option<TimePoint>,
     after: Option<(TimePoint, usize)>,
     now: TimePoint,
 ) -> Option<(TimePoint, usize)> {
+    if let LoopTrigger::Always {
+        lap: LapLength::Paced,
+        ..
+    } = anim.trigger
+        && pace.picks()
+    {
+        return paced_due(anim, (start, pace), through, after, now);
+    }
     let (period, last_lap, repeats) = match anim.trigger {
-        LoopTrigger::Always { period, laps } => (
-            period,
+        LoopTrigger::Always { lap, laps } => (
+            anim.lap_period(lap),
             laps.map_or(u64::MAX, |n| u64::from(n.get()) - 1),
             true,
         ),
@@ -182,7 +188,7 @@ fn next_due(
     let mut best: Option<(TimePoint, usize)> = None;
     let mut cum = TimeSpan::ZERO;
     for (k, f) in anim.frames.iter().enumerate() {
-        cum = cum + f.wait;
+        cum = cum + pace.wait(0, k, f.wait);
         match f.act {
             FrameAct::Draw if is_stop_frame(f) && !repeats => break,
             FrameAct::Draw | FrameAct::Inert => continue,
@@ -205,6 +211,47 @@ fn next_due(
         if due && best.is_none_or(|b| (at, k) < b) {
             best = Some((at, k));
         }
+    }
+    best
+}
+
+/// 範囲つきの `always` の [`next_due`]。`pace` の錨は、持ち主が評価の頭でその評価の時刻を含む周まで進め
+/// 終えたもの（置き直した周の頭はその評価の時刻）で、ここは読むだけ。`through` の次の時刻を含む周の 1 つ前
+/// （周の最後のコマの予定は次の周の頭の時刻に重なる）から、周の頭が `now` を越えるまで 1 周ずつ、その周に
+/// 選んだ待ちの累計でコマの予定を引く。置き直した周より前は数えず、待ちの合計が 0 の周で止める（その次の
+/// 周は、持ち主が後の評価で錨を置き直してから数える）。
+fn paced_due(
+    anim: &LoopAnimation,
+    (start, pace): (TimePoint, Pace),
+    through: Option<TimePoint>,
+    after: Option<(TimePoint, usize)>,
+    now: TimePoint,
+) -> Option<(TimePoint, usize)> {
+    let floor = through.map_or(start, just_after);
+    let here = pace.lap_head(anim, start, floor);
+    let (mut lap, mut head) = pace.lap_before(&anim.frames, here).unwrap_or(here);
+    let mut best: Option<(TimePoint, usize)> = None;
+    for _ in 0..PACE_CATCH_UP_LAPS {
+        if head > now || best.is_some_and(|(b, _)| head > b) {
+            break;
+        }
+        let mut cum = TimeSpan::ZERO;
+        for (k, f) in anim.frames.iter().enumerate() {
+            cum = cum + pace.wait(lap, k, f.wait);
+            if matches!(f.act, FrameAct::Draw | FrameAct::Inert) {
+                continue;
+            }
+            let at = head + cum;
+            let due = at >= floor && at <= now && after.is_none_or(|a| (at, k) > a);
+            if due && best.is_none_or(|b| (at, k) < b) {
+                best = Some((at, k));
+            }
+        }
+        if cum == TimeSpan::ZERO {
+            break;
+        }
+        lap += 1;
+        head = head + cum;
     }
     best
 }

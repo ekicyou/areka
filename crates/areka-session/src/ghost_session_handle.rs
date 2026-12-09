@@ -1,6 +1,7 @@
 //! `GhostSession` の窓口（名前・実行系・送り手の取り出しと降ろす手順）。
 
 use super::*;
+use crate::seat_reaper::SessionRemains;
 
 impl GhostSession {
     /// 告知の場面が使うゴースト名（fallback の起動に失敗して実行系が無ければ `None`）。
@@ -83,9 +84,13 @@ impl GhostSession {
         self.ghost.take()
     }
 
-    /// 新しい実行系を付け、kanade の送出端を写す。付いていた実行系は降ろさずに
+    /// 新しい実行系とその知らせの受信端を付け、kanade の送出端を写す。付いていた実行系は降ろさずに
     /// 落ちるので、先に [`GhostSession::split_runtime`] で外しておくこと（外し忘れは `error!`）。
-    pub fn attach_runtime(&mut self, runtime: areka_ghost::GhostRuntime) {
+    pub fn attach_runtime(
+        &mut self,
+        runtime: areka_ghost::GhostRuntime,
+        notices: Receiver<KanadeNotice>,
+    ) {
         if self.ghost.is_some() {
             tracing::error!(
                 ghost_dir = %self.ghost_dir.display(),
@@ -94,6 +99,7 @@ impl GhostSession {
         }
         self.kanade = Some(runtime.kanade().clone());
         self.ghost = Some(runtime);
+        self.notices = notices;
     }
 
     /// 受け口の送出端の束（結線ありの腕だけ `Some`）。
@@ -137,11 +143,30 @@ impl GhostSession {
             seriko_sink: None,
             sinks: None,
             kanade,
+            notices: mpsc::channel().1,
             ghost_dir,
             logsink_fallback: false,
             compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
             memory_publisher_for_test: None,
+            runtime_wiring: None,
         }
+    }
+
+    /// 起動の結線が組んだ毎フレームの相の結線を取り出す（席を据える所が席の表へ移す）。
+    pub(crate) fn take_runtime_wiring(&mut self) -> Option<areka_runtime::frame::RuntimeWiring> {
+        self.runtime_wiring.take()
+    }
+
+    /// 別のスレッドで降ろすために、毎フレームの相の結線を外して包む（テスト用・結線は呼び手が降ろし終えるまで持つ）。
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn into_sendable_for_test(
+        mut self,
+    ) -> (
+        SendableSessionForTest,
+        Option<areka_runtime::frame::RuntimeWiring>,
+    ) {
+        let wiring = self.runtime_wiring.take();
+        (SendableSessionForTest(self), wiring)
     }
 
     /// 台詞を進める Tick の注入口（テスト用・時計を止めて起こした実行系の dispatcher）。
@@ -149,6 +174,33 @@ impl GhostSession {
     #[cfg(any(test, feature = "test-support"))]
     pub fn dispatcher(&self) -> Option<&Sender<areka_ghost::dispatcher::DispatcherMsg>> {
         self.ghost.as_ref().map(|r| r.dispatcher())
+    }
+
+    /// kanade の知らせの受信端（終わりの相が汲む）。
+    pub fn notices(&self) -> &Receiver<KanadeNotice> {
+        &self.notices
+    }
+
+    /// 知らせの受信端を差し替える（テスト用）。
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn replace_notices_for_test(&mut self, notices: Receiver<KanadeNotice>) {
+        self.notices = notices;
+    }
+
+    /// 降ろす席の受信端に残った知らせを汲み、件数と種類を記録して捨てる。
+    pub(crate) fn drain_notices_on_remove(&self, seat: GhostSeatId) {
+        let kinds: Vec<&'static str> = self.notices.try_iter().map(|n| notice_kind(&n)).collect();
+        if kinds.is_empty() {
+            return;
+        }
+        tracing::warn!(
+            event = "seat_notices_discarded",
+            seat = %seat,
+            ghost = %ghost_seats::seat_names(self).name,
+            count = kinds.len(),
+            kinds = ?kinds,
+            "降ろす席の受信端に残った kanade の知らせを捨てる"
+        );
     }
 
     /// 起こしたゴーストの根（実行系が無くても起動に渡した根を返す）。
@@ -159,7 +211,7 @@ impl GhostSession {
     /// 降ろす: ① loop ticker の停止（seriko の送り手の複製と束も落とす）→ ② ゴースト実行系の
     /// 終了（`reason` を渡す）→ ③ seriko の join。無い段は飛ばし、②③ の失敗は `error!` の上で
     /// `Err` を返して以降を飛ばす。perf の最終報告はプロセスに 1 回なので呼び手が後で行う。
-    pub fn shutdown(self, reason: areka_kanade::CloseReason) -> windows::core::Result<()> {
+    pub fn shutdown(self, reason: areka_kanade::CloseReason) -> windows_core::Result<()> {
         self.shutdown_impl(reason, None).0
     }
 
@@ -170,7 +222,7 @@ impl GhostSession {
         self,
         reason: areka_kanade::CloseReason,
         budget: areka_kanade::WaitBudget,
-    ) -> (windows::core::Result<()>, Option<areka_kanade::ShioriCut>) {
+    ) -> (windows_core::Result<()>, Option<areka_kanade::ShioriCut>) {
         self.shutdown_impl(reason, Some(budget))
     }
 
@@ -179,7 +231,13 @@ impl GhostSession {
         self,
         reason: areka_kanade::CloseReason,
         budget: Option<areka_kanade::WaitBudget>,
-    ) -> (windows::core::Result<()>, Option<areka_kanade::ShioriCut>) {
+    ) -> (windows_core::Result<()>, Option<areka_kanade::ShioriCut>) {
+        self.detach_for_reap().finish(reason, budget)
+    }
+
+    /// 降ろす手順のうち UI スレッドで済ませる段（①）: loop ticker の停止と、seriko の送り手の複製・束を
+    /// 落とす。残り（②③）は戻りの [`SessionRemains::finish`] が降ろす（背景のスレッドへ渡せる）。
+    pub(crate) fn detach_for_reap(self) -> SessionRemains {
         // ① loop ticker Close: ticker の worker スレッドは closure 内に `SerikoSink` の複製（tick_sink）を
         // 握る。先に停止させないと seriko inbox が ticker 経由で生き続け、③ の join が全 Sender の drop を
         // 永遠に待って hang する。呼び手は ticker の JoinHandle を持たず直接 join できないが、③ の join が
@@ -197,55 +255,39 @@ impl GhostSession {
             // 送信の成否に依らず停止端 Sender をここで drop し、確実に制御チャンネルを disconnected にする。
             drop(ticker);
         }
-        // セッションが持つ seriko の送り手の複製（差し替えの口）も ① で落とす。残すと self の残りの欄
-        // として関数の終わりまで生き、③ の join が「全 Sender drop」を待ち続けて hang する。
-        drop(self.seriko_sink);
-        // 受け口の送出端の束も同じ理由で ① で落とす（束の seriko の送り手）。
-        drop(self.sinks);
-
-        // ② 終了握手: boot 済み（`Some`）のときのみ `shutdown` を呼ぶ。終了理由は呼び手が渡す（`fn main` は
-        // `CloseReason::User { scope: 0 }`＝全窓 close funnel はユーザ操作起点）。OnClose 応答の再生完了待ちは
-        // kanade の `ForceQuit` 終了系列内で処理される。失敗は `error!` の上で呼び手へ `Err` を返す
-        // （genuine な失敗を黙って exit 0 にしない）。
-        let mut cut = None;
-        if let Some(runtime) = self.ghost {
-            let result = match budget {
-                Some(budget) => {
-                    let (result, fired) = runtime.shutdown_within(reason, budget);
-                    cut = fired;
-                    result
-                }
-                None => runtime.shutdown(reason),
-            };
-            if let Err(err) = result {
-                tracing::error!(error = %err, "ghost 結線層の終了統括に失敗しました");
-                return (
-                    Err(windows::core::Error::from_hresult(
-                        windows::Win32::Foundation::E_FAIL,
-                    )),
-                    cut,
-                );
-            }
+        // セッションが持つ seriko の送り手の複製（差し替えの口）も ① で落とす。残すと残りの降ろしの
+        // seriko の join が「全 Sender drop」を待ち続けて hang する。受け口の送出端の束（束の seriko の
+        // 送り手）も同じ。毎フレームの相の結線（`Rc` を持つ）もここ＝UI スレッドで落ちる。
+        SessionRemains {
+            ghost: self.ghost,
+            seriko: self.seriko,
+            _kanade: self.kanade,
+            _notices: self.notices,
         }
-
-        // ③ seriko アクターの join。seriko inbox への送信端は 4 本ある: (a) ghost 側の `SerikoSink`（② の
-        // `shutdown` が drop）、(b) loop ticker closure の `tick_sink`（① の Close で drop）、(c) セッションの
-        // 複製（`seriko_sink`・① で drop）、(d) 受け口の送出端の束 `sinks` の送り手（① で drop）。
-        // ①② で全端が drop されて inbox が切断され seriko worker は自然終了するので、この join は
-        // 速やかに戻る（① で ticker を先に Close し複製を落とすのが hang 回避の要）。
-        // join 失敗（worker panic）は握り潰さず `error!`＋`Err` を伝播する。
-        if let Some(seriko) = self.seriko {
-            if let Err(err) = seriko.join() {
-                tracing::error!(error = %err, "seriko アクターの join に失敗しました");
-                return (
-                    Err(windows::core::Error::from_hresult(
-                        windows::Win32::Foundation::E_FAIL,
-                    )),
-                    cut,
-                );
-            }
-        }
-
-        (Ok(()), cut)
     }
 }
+
+fn notice_kind(notice: &KanadeNotice) -> &'static str {
+    match notice {
+        KanadeNotice::Stopped(_) => "Stopped",
+        KanadeNotice::Steady => "Steady",
+        KanadeNotice::ChangeCancelled { .. } => "ChangeCancelled",
+        KanadeNotice::BootTalkEnded { .. } => "BootTalkEnded",
+    }
+}
+
+/// 毎フレームの相の結線を持たないセッション（テストが降ろしを別のスレッドで見張るための包み）。
+#[cfg(any(test, feature = "test-support"))]
+pub struct SendableSessionForTest(GhostSession);
+
+#[cfg(any(test, feature = "test-support"))]
+impl SendableSessionForTest {
+    pub fn into_inner(self) -> GhostSession {
+        self.0
+    }
+}
+
+// SAFETY: `GhostSession` で `Send` でない欄は `runtime_wiring`（`Rc` を持つ結線）だけで、
+// 包むのは `into_sendable_for_test` がその欄を `None` にした後に限る（包みは外から組めない）。
+#[cfg(any(test, feature = "test-support"))]
+unsafe impl Send for SendableSessionForTest {}

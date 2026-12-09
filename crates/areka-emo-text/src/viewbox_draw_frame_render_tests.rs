@@ -1,3 +1,4 @@
+use crate::bindings::IDWriteTextFormat;
 use bevy_ecs::hierarchy::Children;
 
 use super::test_support::{
@@ -176,7 +177,9 @@ fn request_clear_forgets_brushes_and_advances_the_talk() {
     let (mut canvas, window) = build(&glyph_items("あ"), &region, mode, 10.0);
     for r in &mut canvas.residents {
         if let ResidentContent::GlyphRun(run) = &mut r.content {
-            run.glyphs.iter_mut().for_each(|g| g.style = id);
+            std::sync::Arc::make_mut(&mut run.glyphs)
+                .iter_mut()
+                .for_each(|g| g.style = id);
         }
     }
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
@@ -362,6 +365,8 @@ fn bold_or_italic_only_change_rebuilds_the_bound_format() {
 
     let expected =
         create_text_format(&exec.dwrite, &exec.fonts.pick(&font_b), mode).expect("期待値の書式");
+    let expected = expected.as_interface::<IDWriteTextFormat>();
+    // SAFETY: Windows API 境界。生きている書式の値を読むだけ。
     let expected = unsafe { (expected.GetFontWeight(), expected.GetFontStyle()) };
     assert_ne!(first, expected, "弁別の前提: 太字・斜体で書式の値が変わる");
     assert_eq!(

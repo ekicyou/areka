@@ -1,14 +1,14 @@
-//! 正準台帳と `runtime` の 11 の受け口の自己選別の一致の檻。
+//! 正準台帳と `runtime` の 12 の受け口の自己選別の一致の檻。
 //!
-//! 11 の受け口をそれぞれ本物の送信端つきで組み、1 つの `\!` の cue を全員へ配って、どの送信端に
+//! 12 の受け口をそれぞれ本物の送信端つきで組み、1 つの `\!` の cue を全員へ配って、どの送信端に
 //! 指令が届いたかを見る（配送は全員へ同じ cue を配る broadcast なので、本番と同じ形）。
 //!
 //! 1. 表が担当を言う各行（見本つき）→ その担当の受け口だけに届く。担当が `runtime` の外の行は
-//!    11 のどれにも届かない。
+//!    12 のどれにも届かない。
 //! 2. 表に出てくる名前 × 第 1 引数（＋第 1 引数なし＋どこにも無い語）の掛け合わせのうち、
-//!    表に無い組 → 11 のどれにも届かない。引数の列は「第 1 引数＋同じ名前の見本の尾」で組む。
+//!    表に無い組 → 12 のどれにも届かない。引数の列は「第 1 引数＋同じ名前の見本の尾」で組む。
 //!    尾の無い形（第 1 引数だけ）も配り、第 1 引数なしは裸と空の第 1 引数（`""`＋尾）の両方を配る。
-//! 3. `set,position` 系・`reload` の仲間など、表に無い名前も 11 のどれにも届かない。
+//! 3. `set,position` 系・`reload` の仲間など、表に無い名前も 12 のどれにも届かない。
 //!
 //! 見本の組が表の行と一致することの判定は、`areka-runtime` の同じ名前のファイルにある。
 
@@ -29,12 +29,13 @@ use super::test_support::{carrier_cue, ledger_keys, samples};
 use super::{CommandConsumer, ConsumerLedger};
 use crate::install::install_cue::InstallCueSink;
 use crate::update::update_cue::UpdateCueSink;
+use areka_runtime::call_cue::CallCueSink;
 use areka_runtime::switch_cue::SwitchCueSink;
 use areka_session::readme::readme_cue::ReadmeCueSink;
 
 // ---------------------------------------------------------------- 道具立て
 
-/// 表の担当のうち、`runtime` の 11 の受け口のどれか（外の担当は `None`）。
+/// 表の担当のうち、`runtime` の 12 の受け口のどれか（外の担当は `None`）。
 ///
 /// 網羅の `match` にしておく——担当の種類を足した人は、ここで受け口か外かを決めることになる。
 fn runtime_sink_of(consumer: CommandConsumer) -> Option<CommandConsumer> {
@@ -45,6 +46,7 @@ fn runtime_sink_of(consumer: CommandConsumer) -> Option<CommandConsumer> {
         | CommandConsumer::UserBreakSink
         | CommandConsumer::ChangeSink
         | CommandConsumer::SwitchSink
+        | CommandConsumer::CallSink
         | CommandConsumer::InstallSink
         | CommandConsumer::UpdateSink
         | CommandConsumer::LifecycleSink
@@ -55,11 +57,12 @@ fn runtime_sink_of(consumer: CommandConsumer) -> Option<CommandConsumer> {
         | CommandConsumer::ScriptCompile
         | CommandConsumer::PropertyWrite
         | CommandConsumer::PropertyRead
-        | CommandConsumer::PropertySet => None,
+        | CommandConsumer::PropertySet
+        | CommandConsumer::ScriptRaise => None,
     }
 }
 
-/// 11 の受け口を本物の送信端つきで組み、1 つの cue を全員へ配って、指令が届いた受け口を返す。
+/// 12 の受け口を本物の送信端つきで組み、1 つの cue を全員へ配って、指令が届いた受け口を返す。
 ///
 /// 中断の無効化の受け口とバルーンの寿命の受け口は、どの cue でも最初に話の始まり・落とすと話の終わりを
 /// 送るので、前者は出入り（`Enter`／`Leave`）、後者は待ち時間の指定（`BalloonTimeout`）だけを「届いた」と数える。
@@ -71,8 +74,9 @@ fn reached(name: &str, args: &[&str]) -> Vec<CommandConsumer> {
     let (user_break_tx, user_break_rx) = channel();
     let (change_tx, change_rx) = channel();
     let (switch_tx, switch_rx) = channel();
-    let (install_tx, install_rx) = channel();
-    let (update_tx, update_rx) = channel();
+    let (call_tx, call_rx) = channel();
+    let (install_tx, install_rx) = wintf::ecs::world::waking_channel();
+    let (update_tx, update_rx) = wintf::ecs::world::waking_channel();
     let (lifecycle_tx, lifecycle_rx) = channel();
     let (reload_tx, reload_rx) = channel();
     let (window_state_tx, window_state_rx) = channel();
@@ -83,6 +87,7 @@ fn reached(name: &str, args: &[&str]) -> Vec<CommandConsumer> {
         Box::new(NoUserBreakCueSink::new(user_break_tx)),
         Box::new(ChangeCueSink::new(change_tx)),
         Box::new(SwitchCueSink::new(switch_tx)),
+        Box::new(CallCueSink::new(call_tx)),
         Box::new(InstallCueSink::with_readonly(install_tx, false)),
         Box::new(UpdateCueSink::new(update_tx)),
         Box::new(BalloonLifecycleSink::new(
@@ -121,6 +126,7 @@ fn reached(name: &str, args: &[&str]) -> Vec<CommandConsumer> {
             switch_rx.try_iter().count() > 0,
             CommandConsumer::SwitchSink,
         ),
+        (call_rx.try_iter().count() > 0, CommandConsumer::CallSink),
         (
             install_rx.try_iter().count() > 0,
             CommandConsumer::InstallSink,
@@ -149,8 +155,8 @@ fn reached(name: &str, args: &[&str]) -> Vec<CommandConsumer> {
         .collect()
 }
 
-/// ⑴ 表が担当を言う各行の見本は、その担当の受け口だけに届く（外の担当なら 11 のどれにも
-/// 届かない）。11 の受け口のどれもが少なくとも 1 つの見本で届くことも確かめる
+/// ⑴ 表が担当を言う各行の見本は、その担当の受け口だけに届く（外の担当なら 12 のどれにも
+/// 届かない）。12 の受け口のどれもが少なくとも 1 つの見本で届くことも確かめる
 /// （届いたかを見る仕掛けが受け口ごとに生きていること）。
 #[test]
 fn each_ledger_row_reaches_only_its_own_sink() {
@@ -175,13 +181,13 @@ fn each_ledger_row_reaches_only_its_own_sink() {
     }
     assert_eq!(
         seen.len(),
-        11,
-        "11 の受け口のどれにも届く見本がある: {seen:?}"
+        12,
+        "12 の受け口のどれにも届く見本がある: {seen:?}"
     );
 }
 
 /// ⑵ 表に出てくる名前 × 表に出てくる第 1 引数（＋第 1 引数なし＋どこにも無い語）の掛け合わせの
-/// うち、表に担当の無い組は 11 のどれにも届かない。
+/// うち、表に担当の無い組は 12 のどれにも届かない。
 ///
 /// 引数の列は第 1 引数の後ろに同じ名前の見本の尾（第 2 引数から先）を付ける。尾が無いと
 /// 切替先の名前や書庫のパスを要る受け口へ届きえず、選別がゆるんでも赤にならないため。
@@ -233,7 +239,7 @@ fn pairs_without_a_ledger_row_reach_no_sink() {
 }
 
 /// 位置の指定・解除（`\![set,position,…]`・`\![reset,position]`）は SSP 2.9.18 も受けないので、
-/// 表に行が無く、11 のどれにも届かない。
+/// 表に行が無く、12 のどれにも届かない。
 #[test]
 fn set_and_reset_position_reach_no_sink() {
     let ledger = ConsumerLedger::canonical();
@@ -251,7 +257,7 @@ fn set_and_reset_position_reach_no_sink() {
     }
 }
 
-/// reload の受け口が拾わない `\![reload,makoto]`・`\![reload,aigraph]` は表に行が無く、11 の受け口の
+/// reload の受け口が拾わない `\![reload,makoto]`・`\![reload,aigraph]` は表に行が無く、12 の受け口の
 /// どれにも届かない。
 #[test]
 fn reload_makoto_and_aigraph_reach_no_sink() {

@@ -1,8 +1,8 @@
-//! バルーンの上の滞在の集合（`BalloonHover`・UI スレッドの NonSend）。
+//! バルーンの上の滞在の集合（`BalloonHover`・席ごと・UI スレッド）。
 //!
 //! 可視性の相（`balloon_visibility_phase`）が読み、非表示への遷移で掃除し、入力の側（`areka_input::balloon` の移動・離脱）が書く。
 //! `BalloonWiring` ごと下ろすと選択の送り口まで連れて来るため、集合だけを runtime の型にしてある。
-//! 置くのは `BalloonWiring` と同じ所・同じ時（本番は `areka_input::balloon::wire_balloon_choice`）。
+//! 席の表（`GhostSeatMap`）に席ごとに置く。置くのは `BalloonWiring` と同じ時（本番は `areka_input::seat_route::bind_pending_input`）。
 
 use std::collections::HashSet;
 
@@ -35,6 +35,11 @@ impl BalloonHover {
     /// 未記録 scope への呼出は no-op（冪等）。
     pub fn clear_balloon_hover(&mut self, scope: usize) {
         self.0.remove(&scope);
+    }
+
+    /// `keep` が偽を返すスコープの滞在の記録を落とす（窓を外したスコープの掃除）。
+    pub fn retain_scopes(&mut self, keep: impl Fn(usize) -> bool) {
+        self.0.retain(|scope| keep(*scope));
     }
 }
 

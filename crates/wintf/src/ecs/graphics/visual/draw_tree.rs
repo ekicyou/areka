@@ -1,6 +1,6 @@
 use super::draw::command::DrawCommand;
+use crate::bindings::ID2D1Geometry;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::*;
 
 /// 描画面の持ち主のうち、節の木を持つ根の印と、平らにした列の置き場。
 ///
@@ -17,11 +17,16 @@ pub struct DrawTree {
     pub(crate) device_px: bool,
 }
 
-// SAFETY 条件: windows-rs の COM スマートポインタは自動では Send/Sync にならない。
-// 中の COM は 2 種類で、どちらも D2D1_FACTORY_TYPE_MULTI_THREADED の工場（GraphicsCore::new →
-// create_d2d_factory）の系列に属する: `ID2D1Geometry`（unit_rect・切り抜きの図形）は工場の、
-// `ID2D1CommandList`（描く 1 件の複製）はその工場の CreateDevice で作った装置の持ち物。同じ工場の
-// 系列への COM 呼び出しは D2D が内部で直列化するため、跨スレッド移動・参照共有とも安全
-// （ClipShape・VisualDrawContent と同じ根拠）。
+// SAFETY: DrawTree は `ID2D1Geometry`（単位矩形・切り抜きの図形）と `ID2D1CommandList`（描く 1 件の複製）を持つ。
+// 作る: UI スレッド（PreRenderSurface の `update_draw_trees` が入れる。`single_threaded_schedules` が 13 本のスケジュールを
+// UI スレッドに固定する）。使う: 同じ UI スレッドの係だけ（PreRenderSurface の `update_draw_trees`・`mark_dirty_surfaces`・
+// `cleanup_surface_on_commandlist_removed`、RenderSurface の `render_surface`、GraphicsSetup の `invalidate_dependent_components`。
+// 係はどれも `par_iter`／`ComputeTaskPool` へ仕事を出さない。例外の PostLayout の `sync_simple_arrangements`・
+// `propagate_global_arrangements`（`sync_simple_transforms`・`propagate_parent_transforms` の `par_iter_mut`）は COM を持たない
+// `Arrangement` の系だけを触る）。
+// 捨てる: UI スレッド（`update_draw_trees`・`sync_surface_owner_parts` が commands で外すか、UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: 欄は作った UI スレッドの外へ出ない。COM はどちらも MULTI_THREADED の工場（`create_d2d_factory`）の系列で、
+// D2D が工場の中で呼び出しを直列化するので、別のスレッドから触られても安全。
 unsafe impl Send for DrawTree {}
+// SAFETY: 共有の参照 `&DrawTree` を持つのは UI スレッドの係だけ（上と同じスケジュールの固定）で、MULTI_THREADED の工場が直列化するので同時の読みも安全。
 unsafe impl Sync for DrawTree {}

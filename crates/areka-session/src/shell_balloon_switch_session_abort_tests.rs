@@ -6,6 +6,8 @@
 //! 「記憶 0」は、切替の経路の `LastShell` の投函（`last_shell_recorded`）が 0 件で、実 fs の
 //! `LastShell` が起動の成功の書いた `master` のまま、の 2 つで見る。
 
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 use wintf::ecs::pointer::DoubleClick;
@@ -68,7 +70,7 @@ fn outcomes(events: &[CapturedEvent]) -> [usize; 4] {
 /// scope 0 のバルーンの表示。
 fn balloon0_visible(rig: &SwitchRig) -> Option<bool> {
     rig.world
-        .get_non_send::<RuntimeWiring>()
+        .first_seat_map::<RuntimeWiring>()
         .and_then(|w| w.presenter().target_visible(balloon_target(0)))
 }
 
@@ -106,7 +108,13 @@ fn marked_talk_break_cancels_the_shell_switch_without_quitting() {
         got(rig, "OnShellChanging", 1) && scope0_text(rig).contains("着替えます")
     });
     let (cancelled, events) = capture(|| {
-        let accepted = on_left_press(&mut lap.rig.world, 0, DoubleClick::Left, false);
+        let accepted = on_left_press(
+            &mut lap.rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            0,
+            DoubleClick::Left,
+            false,
+        );
         let settled = lap.frames_until(CREEP, |rig| {
             log.record(look_of(rig, &windows));
             idle(rig)
@@ -122,6 +130,7 @@ fn marked_talk_break_cancels_the_shell_switch_without_quitting() {
 
     let verdict = request_skin_switch(
         &mut lap.rig.world,
+        GhostSeatId::FIRST,
         SkinRequest {
             kind: SkinKind::Shell,
             target: SkinSpec::Folder(SECOND.to_owned()),
@@ -254,14 +263,18 @@ fn undecodable_shell_keeps_the_old_mount_and_records_one_error() {
 /// 待ちの間の閉鎖要求: `raise-event` 無しの切替を受理し、命令を運んだ台本の
 /// 終わりを待つ間に、キャラ窓への OS の閉鎖要求（メニューの「終了」と同じ終了要求）が届くと、
 /// 切替は取りやめ（`closing`）で差し替え・イベント・記憶は 0。台本が終わると通常の終了
-/// 経路（`GET OnClose` → kanade の停止 → 全窓を閉じて終了の指示）で終わる。
+/// 経路（`GET OnCloseAll` の 204 → `GET OnClose` → kanade の停止 → 全窓を閉じて終了の指示）で終わる。
 ///
 /// # 非空虚性
 /// 待ちの見張りが終了の保留を見ないと（kanade の見極めの終了の保留の段を外す）、台詞の時計を止めた
 /// 間に取りやめが届かず、取りやめの記録も出ないまま終わって赤。
 #[test]
 fn close_request_while_waiting_drops_the_switch_and_exits_through_on_close() {
-    let mut lap = lap_rig(|| standard_script(BOOT_TO_SECOND_PLAIN).get("OnClose", Ok(None)));
+    let mut lap = lap_rig(|| {
+        standard_script(BOOT_TO_SECOND_PLAIN)
+            .get("OnCloseAll", Ok(None))
+            .get("OnClose", Ok(None))
+    });
     let steady = lap.rig.wait_steady();
     let mut log = LookLog::default();
     let windows = lap.windows.clone();
@@ -318,6 +331,7 @@ fn close_request_while_waiting_drops_the_switch_and_exits_through_on_close() {
                 "GET OnBoot".to_owned(),
                 "GET OnTranslate".to_owned(),
                 "NOTIFY basewareversion".to_owned(),
+                "GET OnCloseAll".to_owned(),
                 "GET OnClose".to_owned(),
                 "UNLOAD".to_owned(),
             ],
@@ -355,7 +369,7 @@ fn rig_ab(a: impl Fn() -> ScriptedShioriBackendBuilder + 'static) -> LapRig {
 
 /// B が切替で起きて迎え入れまで済んだ（ゴースト切替の予約が消えた）か。
 fn welcomed_b(rig: &SwitchRig) -> bool {
-    !rig.calls("B").is_empty() && rig.world.get_non_send::<SwitchInFlight>().is_none()
+    !rig.calls("B").is_empty() && rig.world.first_seat_map::<SwitchInFlight>().is_none()
 }
 
 /// シェル切替の待ちの間に来たゴースト切替: `raise-event` 無しのシェル切替を
@@ -385,6 +399,7 @@ fn ghost_switch_while_waiting_wins_and_leaves_no_shell_switch_behind() {
     let ((verdict, switched), events) = capture(|| {
         let verdict = request_ghost_switch(
             &mut lap.rig.world,
+            GhostSeatId::FIRST,
             SwitchRequest {
                 ghost: GhostSpec::Folder("B".to_owned()),
                 raise_event: false,

@@ -14,7 +14,7 @@ use areka_emo_compose::{BindSet, PatternState};
 use areka_emo_present::{PresentCommand, PresentOutcome, TargetId};
 
 use super::super::test_support::{capture_logs, count_level};
-use super::{MAX_DRAIN_PER_FRAME, drain_present_commands};
+use super::{DrainFold, MAX_DRAIN_PER_FRAME, drain_present_commands};
 use crate::spine::{Progress, wait_recv};
 
 fn show(target: u32, surface_id: u32) -> PresentCommand {
@@ -79,7 +79,7 @@ fn record(cmd: &PresentCommand) -> Applied {
 /// 走者を別スレッドに置き、有限の待ちで「戻らない」を失敗として観測する（テストを固めない）。
 #[test]
 fn drain_returns_while_the_sender_keeps_sending() {
-    let (tx, rx) = mpsc::channel::<PresentCommand>();
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     // 届いている分を作っておく（drain が適用する物がある）。
     for n in 0..8 {
         tx.send(show(0, n)).expect("受信端は生きている");
@@ -106,7 +106,7 @@ fn drain_returns_while_the_sender_keeps_sending() {
         move || {
             let mut applied = 0usize;
             // 適用 1 回を送りの間隔より重くする（デバッグ版の合成と D2D の確保に当たる）。
-            drain_present_commands(&rx, |_cmd| {
+            drain_present_commands(&rx, &mut DrainFold::default(), |_cmd| {
                 applied += 1;
                 assert!(applied <= MAX_DRAIN_PER_FRAME);
                 applied_so_far.fetch_add(1, Ordering::SeqCst);
@@ -132,7 +132,7 @@ fn drain_returns_while_the_sender_keeps_sending() {
 /// `reply` は保つ。ほかの指令（Hide・StageAck ほか）は区切りで、それをまたいで畳まない。
 #[test]
 fn consecutive_shows_to_one_target_collapse_to_the_last_and_keep_other_commands_in_order() {
-    let (tx, rx) = mpsc::channel::<PresentCommand>();
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     let (reply_tx, _reply_rx) = reply_channel::<PresentOutcome>();
     let sends = vec![
         show(0, 1),
@@ -160,7 +160,9 @@ fn consecutive_shows_to_one_target_collapse_to_the_last_and_keep_other_commands_
         tx.send(cmd).expect("受信端は生きている");
     }
     let mut applied = Vec::new();
-    drain_present_commands(&rx, |cmd| applied.push(record(&cmd)));
+    drain_present_commands(&rx, &mut DrainFold::default(), |cmd| {
+        applied.push(record(&cmd))
+    });
     assert_eq!(
         applied,
         vec![
@@ -202,17 +204,23 @@ fn consecutive_shows_to_one_target_collapse_to_the_last_and_keep_other_commands_
 /// 取り出す。上限に当たったことはログに残す（記録の無い道を作らない）。
 #[test]
 fn drain_takes_at_most_the_cap_and_leaves_the_rest_in_order_with_a_warning() {
-    let (tx, rx) = mpsc::channel::<PresentCommand>();
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     let total = MAX_DRAIN_PER_FRAME + 5;
     for t in 0..total as u32 {
         tx.send(hide(t)).expect("受信端は生きている");
     }
     let mut first = Vec::new();
-    let logs = capture_logs(|| drain_present_commands(&rx, |cmd| first.push(record(&cmd))));
+    let logs = capture_logs(|| {
+        drain_present_commands(&rx, &mut DrainFold::default(), |cmd| {
+            first.push(record(&cmd))
+        })
+    });
     assert_eq!(first.len(), MAX_DRAIN_PER_FRAME);
     assert_eq!(count_level(&logs, "WARN"), 1, "{logs:?}");
     let mut second = Vec::new();
-    drain_present_commands(&rx, |cmd| second.push(record(&cmd)));
+    drain_present_commands(&rx, &mut DrainFold::default(), |cmd| {
+        second.push(record(&cmd))
+    });
     let expected: Vec<Applied> = (MAX_DRAIN_PER_FRAME as u32..total as u32)
         .map(|target| Applied::Hide { target })
         .collect();
@@ -223,12 +231,16 @@ fn drain_takes_at_most_the_cap_and_leaves_the_rest_in_order_with_a_warning() {
 /// 上限ちょうどでも `warn!` は 1 行出る（`Receiver` は覗けないので残りの有無は分からない）。
 #[test]
 fn exactly_the_cap_is_applied_in_one_frame_and_the_next_frame_has_nothing() {
-    let (tx, rx) = mpsc::channel::<PresentCommand>();
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
     for t in 0..MAX_DRAIN_PER_FRAME as u32 {
         tx.send(hide(t)).expect("受信端は生きている");
     }
     let mut first = Vec::new();
-    let logs = capture_logs(|| drain_present_commands(&rx, |cmd| first.push(record(&cmd))));
+    let logs = capture_logs(|| {
+        drain_present_commands(&rx, &mut DrainFold::default(), |cmd| {
+            first.push(record(&cmd))
+        })
+    });
     assert_eq!(
         first.len(),
         MAX_DRAIN_PER_FRAME,
@@ -241,7 +253,25 @@ fn exactly_the_cap_is_applied_in_one_frame_and_the_next_frame_has_nothing() {
         "{logs:?}"
     );
     let mut second = Vec::new();
-    let logs = capture_logs(|| drain_present_commands(&rx, |cmd| second.push(record(&cmd))));
+    let logs = capture_logs(|| {
+        drain_present_commands(&rx, &mut DrainFold::default(), |cmd| {
+            second.push(record(&cmd))
+        })
+    });
     assert!(second.is_empty(), "次のフレームは 0 件");
     assert_eq!(count_level(&logs, "WARN"), 0, "{logs:?}");
+}
+
+/// 上限に当たったフレームは、残りを汲むために次のフレームを起こす。
+#[test]
+fn hitting_the_cap_wakes_the_next_frame() {
+    use wintf::ecs::world::tick_waker::testing;
+    let (tx, rx) = areka_actor::retained_channel::<PresentCommand>();
+    for t in 0..MAX_DRAIN_PER_FRAME as u32 + 1 {
+        tx.send(hide(t)).expect("受信端は生きている");
+    }
+    let _guard = testing::lock();
+    testing::clear();
+    drain_present_commands(&rx, &mut DrainFold::default(), |_| {});
+    assert!(testing::woken());
 }

@@ -4,7 +4,6 @@
 //! - `DpiSuggestedRectPolicy`: `WM_DPICHANGED` の OS 提案位置を適用するかの窓ごとの宣言
 
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::{LPARAM, WPARAM};
 
 /// DPI情報を保持するコンポーネント
 ///
@@ -52,9 +51,9 @@ impl DPI {
     /// * `wparam` - WM_DPICHANGEDのWPARAM (LOWORD=X DPI, HIWORD=Y DPI)
     /// * `_lparam` - WM_DPICHANGEDのLPARAM (未使用だが署名の一貫性のため保持)
     #[allow(non_snake_case)]
-    pub fn from_WM_DPICHANGED(wparam: WPARAM, _lparam: LPARAM) -> Self {
-        let x_dpi = (wparam.0 & 0xFFFF) as u16;
-        let y_dpi = ((wparam.0 >> 16) & 0xFFFF) as u16;
+    pub fn from_WM_DPICHANGED(wparam: usize, _lparam: isize) -> Self {
+        let x_dpi = (wparam & 0xFFFF) as u16;
+        let y_dpi = ((wparam >> 16) & 0xFFFF) as u16;
         Self::from_dpi(x_dpi, y_dpi)
     }
 
@@ -192,8 +191,8 @@ mod tests {
     fn test_from_wm_dpichanged_parses_loword_and_hiword() {
         // WM_DPICHANGED の WPARAM は LOWORD=X DPI / HIWORD=Y DPI
         // 0x00C00078 → X=0x0078=120, Y=0x00C0=192
-        let wparam = WPARAM(0x00C0_0078);
-        let dpi = DPI::from_WM_DPICHANGED(wparam, LPARAM(0));
+        let wparam: usize = 0x00C0_0078;
+        let dpi = DPI::from_WM_DPICHANGED(wparam, 0);
         assert_eq!(dpi.dpi_x, 120);
         assert_eq!(dpi.dpi_y, 192);
     }
@@ -202,8 +201,8 @@ mod tests {
     fn test_from_wm_dpichanged_masks_upper_bits() {
         // 上位 32bit や 16bit を超える値はマスクされ下位16bitのみ採用される
         // 下位 = 0x6060_6060 → X=0x6060, Y=0x6060
-        let wparam = WPARAM(0xFFFF_FFFF_6060_6060);
-        let dpi = DPI::from_WM_DPICHANGED(wparam, LPARAM(0));
+        let wparam: usize = 0xFFFF_FFFF_6060_6060;
+        let dpi = DPI::from_WM_DPICHANGED(wparam, 0);
         assert_eq!(dpi.dpi_x, 0x6060);
         assert_eq!(dpi.dpi_y, 0x6060);
     }

@@ -1,0 +1,5 @@
+[conditions]
+companions = ssp
+compose_mode = U8
+rust_log_profile = marks-off
+precheck = ok

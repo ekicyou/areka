@@ -8,7 +8,7 @@
 
 ## 0. 前提（最重要・スコープの土台）
 
-- **emo2 の脳 pasta.dll は PE Machine 0x14C = x86(32bit)**。`descript.txt: shiori,pasta.dll`。x64 areka では in-proc 不可 → **host-32（32bit 別プロセスブリッジ）が必須・耐力壁**。
+- **emo2 の脳 pasta.dll は PE Machine 0x14C = x86(32bit)**。`descript.txt: shiori,pasta.dll`。x64 の areka の本体のプロセスでは読めない → **host-32（32bit 別プロセスブリッジ）が必須・耐力壁**。
 - **SAORI 不使用（確定）**: ゴースト全体で DLL は pasta.dll ただ1個。`saori|x-saori|exec,saori` 等 grep 全ゼロ。→ **host-32 の「SAORI 同居」機能は M1 不要**（旧 host-32 brief から削減）。
 - **areka は脳の中身（`.pasta`/`.lua`/`pasta.toml`/budoux/縦書き設定）を一切解釈しない**。すべて pasta.dll の腹の中。areka の責務は SSP 側のみ＝SHIORI ホスト＋SERIKO 描画＋さくらスクリプト解釈＋バルーン描画。
 - charset は emo2 では UTF-8（この子は楽）。**汎用互換（里々/YAYA）では Shift_JIS も要る**が、それは emo2 適合後の生態系拡張。

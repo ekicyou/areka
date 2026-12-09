@@ -11,6 +11,8 @@
 //! 印の NOTIFY）も持つ。ERROR の記録を捕まえる口は土台に持たず、呼ぶ側のテストが
 //! `log_capture_kit`（`capture`・`count_levels`）を直接使う。
 
+use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::panic::Location;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -36,7 +38,6 @@ use crate::sample_test_support::switch_rig;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::balloon_runtime_test_support::compose_surfaces;
 use areka_runtime::spine::{GpuPermit, Progress, RecordedCall, wait_until};
-use areka_session::ghost_session::GhostSlot;
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::{
     pump_messages, spawn_windows,
 };
@@ -75,7 +76,8 @@ impl GpuRig {
         let gpu = GpuPermit::take();
         let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
         let d2d = core.d2d_device().expect("GraphicsCore::d2d_device が None");
-        let wuc = WucGraphicsResource::new(d2d).expect("WucGraphicsResource::new 失敗");
+        let wuc = WucGraphicsResource::new(d2d.as_interface::<crate::bindings::ID2D1Device>())
+            .expect("WucGraphicsResource::new 失敗");
         rig.world.insert_resource(core);
         rig.world.insert_resource(wuc);
         // 送り手は捨てる（要求は直接 `handle` へ渡す）。置き場は後から答える組を毎フレーム覗かせる。
@@ -149,19 +151,35 @@ impl GpuRig {
             ghost_name: None,
         };
         let (req, pending) = ToolRequest::new(ToolCall::DumpSurface(args.clone()));
-        let ghost = resolve::active(&self.rig.world).expect("A は起動中");
+        let ghost = resolve::active(&self.rig.world)
+            .into_iter()
+            .next()
+            .expect("A は起動中");
         super::handle(&mut self.rig.world, &ghost, args, req.reply);
         pending
     }
 
     /// `dump_balloon` を要求として作り、本番の `handle` へ渡す。
     pub(in crate::mcp) fn dump_balloon(&mut self, scope: Option<i64>) -> Pending {
+        self.dump_balloon_hiding(scope, vec![])
+    }
+
+    /// `hide` を添えた `dump_balloon` を要求として作り、本番の `handle` へ渡す。
+    pub(in crate::mcp) fn dump_balloon_hiding(
+        &mut self,
+        scope: Option<i64>,
+        hide: Vec<dump_balloon::HideItem>,
+    ) -> Pending {
         let args = dump_balloon::Args {
             scope,
             ghost_name: None,
+            hide,
         };
         let (req, pending) = ToolRequest::new(ToolCall::DumpBalloon(args.clone()));
-        let ghost = resolve::active(&self.rig.world).expect("A は起動中");
+        let ghost = resolve::active(&self.rig.world)
+            .into_iter()
+            .next()
+            .expect("A は起動中");
         crate::mcp::dump_balloon::handle(&mut self.rig.world, &ghost, args, req.reply);
         pending
     }
@@ -171,7 +189,7 @@ impl GpuRig {
     pub(in crate::mcp) fn invalidate_cache(&mut self, target: TargetId) -> bool {
         let world = &mut self.rig.world;
         let mut wiring = world
-            .remove_non_send::<RuntimeWiring>()
+            .take_first_seat_map::<RuntimeWiring>()
             .expect("結線状態が在る");
         let (tx, rx) = reply_channel();
         wiring.apply_present(
@@ -181,7 +199,7 @@ impl GpuRig {
                 reply: Some(tx),
             },
         );
-        world.insert_non_send(wiring);
+        world.put_first_seat_map(wiring);
         matches!(rx.try_recv(), Ok(Some(Ok(()))))
     }
 
@@ -232,9 +250,7 @@ impl GpuRig {
                 }
             }
             let (tx, rx) = reply_channel();
-            let sent = world
-                .get_non_send::<GhostSlot>()
-                .and_then(|slot| slot.0.as_ref())
+            let sent = session_for_test(&world)
                 .and_then(|session| session.kanade())
                 .is_some_and(|kanade| {
                     kanade

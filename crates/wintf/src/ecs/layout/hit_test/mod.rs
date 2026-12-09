@@ -321,7 +321,7 @@ pub struct HitTestResult {
     /// ヒットしたエンティティ
     pub entity: Entity,
     /// ヒットした領域名（`NamedRegions` モード時のみ、`None` は無名ヒット）
-    pub region: Option<String>,
+    pub region: Option<std::sync::Arc<str>>,
 }
 
 // ============================================================================
@@ -334,7 +334,7 @@ pub(crate) enum RegionHit {
     /// エンティティにヒットしなかった
     Miss,
     /// エンティティにヒットした（リージョン名は Option）
-    Hit(Option<String>),
+    Hit(Option<std::sync::Arc<str>>),
 }
 
 // ============================================================================
@@ -446,9 +446,7 @@ pub(crate) fn hit_test_entity_ex(world: &World, entity: Entity, point: PointF) -
                         height: bounds_height,
                     });
 
-            let region_name = region_map.hit_test_region(rel_x, rel_y, &entity_size);
-
-            RegionHit::Hit(region_name.map(|s| s.to_string()))
+            RegionHit::Hit(region_map.region_at(rel_x, rel_y, &entity_size).cloned())
         }
     }
 }
@@ -509,18 +507,21 @@ pub fn hit_test_in_window(world: &World, window: Entity, client_point: PointF) -
 /// - `Some(HitTestResult)`: ヒットした最前面エンティティと領域名
 /// - `None`: ヒットなし
 pub fn hit_test_ex(world: &World, root: Entity, screen_point: PointF) -> Option<HitTestResult> {
-    let mut traversal = DepthFirstReversePostOrder::new(root);
-
+    // クリック透過の判定から毎フレーム呼ばれるので、走査の積み場をスレッドごとに使い回す
+    // （入れ子で呼ばれたときは空の積み場を取るだけで、結果は変わらない）。
+    thread_local! {
+        static STACK: std::cell::Cell<Vec<(Entity, bool)>> = const { std::cell::Cell::new(Vec::new()) };
+    }
+    let mut traversal = DepthFirstReversePostOrder::with_stack(root, STACK.take());
+    let mut hit = None;
     while let Some(entity) = traversal.next(world) {
-        match hit_test_entity_ex(world, entity, screen_point) {
-            RegionHit::Hit(region) => {
-                return Some(HitTestResult { entity, region });
-            }
-            RegionHit::Miss => continue,
+        if let RegionHit::Hit(region) = hit_test_entity_ex(world, entity, screen_point) {
+            hit = Some(HitTestResult { entity, region });
+            break;
         }
     }
-
-    None
+    STACK.set(traversal.into_stack());
+    hit
 }
 
 // ============================================================================
@@ -547,7 +548,7 @@ pub fn hit_test_in_window_ex(
 
     // クライアント座標 + ウィンドウ位置 = スクリーン座標。生成時の既定（CW_USEDEFAULT）は
     // 位置が未確定なので足さない（window_proc の `screen_point` と同じ規則）
-    let (dx, dy) = if position.x == windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT {
+    let (dx, dy) = if position.x == crate::bindings::CW_USEDEFAULT {
         (0.0, 0.0)
     } else {
         (position.x as f32, position.y as f32)

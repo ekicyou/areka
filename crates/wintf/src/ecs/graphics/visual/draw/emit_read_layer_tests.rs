@@ -14,12 +14,17 @@ use super::emit::{GroupWork, WorkUse, emit};
 use super::emit_read::reads_destination;
 use super::emit_read_tests::{B1, H, W, all_near, draw, source, under, with};
 use super::emit_test_support::*;
+use crate::bindings::{
+    D2D_RECT_F, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BLEND_MODE_MULTIPLY, D2D1_COLOR_F,
+    D2D1_ELLIPSE, D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND, D2D1_LAYER_OPTIONS1_NONE,
+    D2D1_LAYER_PARAMETERS1, D2D1_PRIMITIVE_BLEND_COPY, D2D1_PRIMITIVE_BLEND_SOURCE_OVER,
+    ID2D1Geometry, ID2D1Layer,
+};
+use crate::com::shared::D2D1Geometry;
 use crate::numerics::Aabb;
 use bevy_ecs::entity::Entity;
 use std::mem::ManuallyDrop;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::{Matrix3x2, Vector2};
 
 const ATOP: MixMode = MixMode::BlendAtop(D2D1_BLEND_MODE_MULTIPLY);
@@ -66,7 +71,7 @@ fn geometry_clips() -> Vec<(&'static str, ClipGeometry)> {
     let (ellipse, square): (ID2D1Geometry, ID2D1Geometry) = unsafe {
         let ellipse = factory
             .CreateEllipseGeometry(&D2D1_ELLIPSE {
-                point: Vector2 { X: 20.0, Y: 10.0 },
+                point: Vector2 { x: 20.0, y: 10.0 },
                 radiusX: 9.0,
                 radiusY: 6.0,
             })
@@ -88,7 +93,7 @@ fn geometry_clips() -> Vec<(&'static str, ClipGeometry)> {
                 entity: Entity::PLACEHOLDER,
                 version: 0,
                 world_mat: Matrix3x2::identity(),
-                geometry: ellipse,
+                geometry: D2D1Geometry::new(ellipse),
                 world_aabb: Aabb::new(11.0, 4.0, 29.0, 16.0),
             },
         ),
@@ -98,7 +103,7 @@ fn geometry_clips() -> Vec<(&'static str, ClipGeometry)> {
                 entity: Entity::PLACEHOLDER,
                 version: 0,
                 world_mat: rotated,
-                geometry: square,
+                geometry: D2D1Geometry::new(square),
                 world_aabb: Aabb::new(-6.0, -6.0, 6.0, 6.0).transform(rotated),
             },
         ),
@@ -139,7 +144,7 @@ fn blend_atop_in_an_opacity_layer_matches_the_content_faded_over_the_under_pixel
             let commands = layered(opacity(o), inner.clone(), DrawCommand::PopOpacity);
             let actual = replay_to_pixels(&commands, W, H, root);
             let expected = over_under(&inner, o, root);
-            all_near(&format!("opacity {o} x{}", root.M11), &actual, &expected);
+            all_near(&format!("opacity {o} x{}", root.m11), &actual, &expected);
         }
     }
 }
@@ -158,7 +163,7 @@ fn blend_atop_in_a_shortcut_group_matches_the_content_over_the_under_pixels() {
 fn coverage(clip: &ClipGeometry, root: Matrix3x2) -> Pixels {
     draw_to_pixels(W, H, Matrix3x2::identity(), |dc| {
         let params = D2D1_LAYER_PARAMETERS1 {
-            geometricMask: ManuallyDrop::new(Some(clip.geometry.clone())),
+            geometricMask: ManuallyDrop::new(Some(clip.geometry.get().clone())),
             maskTransform: clip.world_mat * root,
             ..plain_layer(rect(0.0, 0.0, W as f32, H as f32), 1.0)
         };
@@ -190,7 +195,7 @@ fn blend_atop_in_a_geometry_clip_matches_the_content_drawn_without_the_layer_ins
             root,
         );
         for (shape, clip) in geometry_clips() {
-            let what = format!("{shape} x{}", root.M11);
+            let what = format!("{shape} x{}", root.m11);
             let commands = layered(
                 DrawCommand::PushClipGeometry(clip.clone()),
                 content(Matrix3x2::identity(), ATOP),
@@ -298,7 +303,7 @@ fn assert_today(what: &str, commands: &[DrawCommand], root: Matrix3x2, expected:
 fn layers_without_destination_reads_draw_the_same_bytes_as_today() {
     for root in [Matrix3x2::identity(), Matrix3x2::scale(1.5, 1.5)] {
         let inner = content(Matrix3x2::identity(), MULTIPLY);
-        let s = root.M11;
+        let s = root.m11;
         let bounds = rect(0.0, 0.0, W as f32 * s, H as f32 * s);
         assert_today(
             &format!("opacity x{s}"),
@@ -315,7 +320,7 @@ fn layers_without_destination_reads_draw_the_same_bytes_as_today() {
                     b.right.ceil(),
                     b.bottom.ceil(),
                 ),
-                geometricMask: ManuallyDrop::new(Some(clip.geometry.clone())),
+                geometricMask: ManuallyDrop::new(Some(clip.geometry.get().clone())),
                 maskTransform: clip.world_mat * root,
                 layerOptions: D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND,
                 ..plain_layer(D2D_RECT_F::default(), 1.0)

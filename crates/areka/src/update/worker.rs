@@ -19,9 +19,10 @@ use std::sync::mpsc::Sender;
 use areka_actor::{ActorHandle, reply_channel, run_inbox, spawn_actor};
 use areka_ghost::{BasewareRoots, StoreKind};
 use areka_kanade::online::{OnlineCounter, OnlineGuard};
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, RaiseOutcome, ShioriMethod};
 use areka_update::{Fetch, FetchError, Progress, UpdateRequest, WinHttpFetch};
+use wintf::ecs::world::WakingSender;
 
 use super::procedure::{EngineRun, GhostResources, Raised, UpdatePorts, run_order};
 use super::{TargetKind, TargetSpec, UpdateOrder, UpdateTail, trimmed_homeurl};
@@ -61,7 +62,7 @@ pub(crate) enum DeskAsk {
 /// 依頼 1 件の守り手。倒れて落ちるときだけ、門を手放して窓口へ倒れを知らせる。
 struct OrderGuard {
     gate: Arc<WorkGate>,
-    desk: Sender<DeskAsk>,
+    desk: WakingSender<DeskAsk>,
 }
 
 impl Drop for OrderGuard {
@@ -90,7 +91,7 @@ pub(crate) fn winhttp_fetch() -> NewFetch {
 /// 仕事の送出端が全部落ちたらスレッドは終わる。`online` は標準の手続きの間だけ立てる通信中の数
 /// （本番はプロセスの数）。
 pub(crate) fn spawn_worker(
-    desk: Sender<DeskAsk>,
+    desk: WakingSender<DeskAsk>,
     gate: Arc<WorkGate>,
     new_fetch: NewFetch,
     online: &'static OnlineCounter,
@@ -126,7 +127,7 @@ pub(crate) fn spawn_worker(
 pub(crate) struct KanadePorts {
     kanade: Sender<KanadeMsg>,
     gate: Arc<WorkGate>,
-    desk: Sender<DeskAsk>,
+    desk: WakingSender<DeskAsk>,
     new_fetch: NewFetch,
     /// 通信中の数（本番はプロセスの数）。
     online: &'static OnlineCounter,
@@ -194,7 +195,7 @@ impl UpdatePorts for KanadePorts {
         }
         let (reply, answer) = reply_channel();
         let sent = self.kanade.send(KanadeMsg::ResourceQuery {
-            ids: vec![HOMEURL, USEORIGIN1],
+            ids: vec![ResourceId::Fixed(HOMEURL), ResourceId::Fixed(USEORIGIN1)],
             reply,
         });
         let Some(pairs) = sent.ok().and_then(|()| answer.recv().ok()) else {
@@ -212,14 +213,14 @@ impl UpdatePorts for KanadePorts {
                 ResourceOutcome::Failed(reason) => {
                     tracing::warn!(
                         event = "update_resource_failed",
-                        id,
+                        id = id.as_str(),
                         reason = %reason,
                         "[update] リソースを照会できなかったので、無いとして扱います"
                     );
                     None
                 }
             };
-            if id == HOMEURL {
+            if id.as_str() == HOMEURL {
                 found.homeurl = value.as_deref().and_then(trimmed_homeurl);
             } else {
                 found.useorigin1 = value;
@@ -280,12 +281,11 @@ impl UpdatePorts for KanadePorts {
 
     /// バルーンの対象を写す口へ通して答えのフォルダへ替える。
     /// ゴースト・シェルは起こしたフォルダ（写し）なので通さない。バルーンの更新先は descript の homeurl
-    /// だけなので、それの無いもの（表示だけ・`run_target` が飛ばす）も写さない。
+    /// だけなので、それの無いもの（表示だけ・`run_target` が飛ばす）も写さない。エイリアス由来は断るので写さない。
     fn prepare_targets(&self, targets: &mut [TargetSpec]) {
-        for spec in targets
-            .iter_mut()
-            .filter(|spec| spec.kind == TargetKind::Balloon && spec.descript_homeurl.is_some())
-        {
+        for spec in targets.iter_mut().filter(|spec| {
+            spec.kind == TargetKind::Balloon && spec.descript_homeurl.is_some() && !spec.alias
+        }) {
             spec.dir = areka_session::roots::user_root::copy_for_write(
                 &self.roots,
                 self.exe_dir.as_deref(),
@@ -303,7 +303,7 @@ impl UpdatePorts for KanadePorts {
 }
 
 /// 窓口へ頼む（返事は待たない）。窓口が居なければ `debug!` で落とす。
-fn ask_desk(desk: &Sender<DeskAsk>, ask: DeskAsk) {
+fn ask_desk(desk: &WakingSender<DeskAsk>, ask: DeskAsk) {
     if let Err(err) = desk.send(ask) {
         tracing::debug!(
             event = "update_desk_gone",

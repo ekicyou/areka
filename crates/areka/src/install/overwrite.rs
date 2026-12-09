@@ -18,8 +18,8 @@ use crate::install::worker::OverwriteAnswer;
 use areka_session::app_exit::FirstExit;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_switch::{
-    GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, hold_between, request_ghost_switch,
-    resume_between,
+    GhostSpec, SwitchRequest, SwitchVerdict, hold_between, request_ghost_switch, resume_between,
+    switch_in_flight,
 };
 
 /// 預かった書庫の段。
@@ -73,9 +73,10 @@ pub(super) fn take(
 /// 預かった書庫（「預かった」か「別の切替の最中だった」）について切替を頼む。宛先がもう起動中の
 /// ゴーストでなければ書庫を返す。
 fn request(world: &mut World) {
-    let running = world
-        .get_resource::<BootContext>()
-        .map(|ctx| ctx.current.ghost.folder.clone());
+    let seat = super::order_seat(world);
+    let running = seat
+        .and_then(|seat| areka_session::ghost_session::seat_current(world, seat))
+        .map(|c| c.ghost.folder.clone());
     let Some(pending) = world.non_send_mut::<InstallDesk>().overwrite.take() else {
         return;
     };
@@ -100,15 +101,16 @@ fn request(world: &mut World) {
             }
         },
     };
-    let verdict = request_ghost_switch(
-        world,
-        SwitchRequest {
-            ghost: GhostSpec::Folder(folder),
-            raise_event: false,
-            origin: ChangeOrigin::Automatic,
-            boot_event: None,
-        },
-    );
+    let req = SwitchRequest {
+        ghost: GhostSpec::Folder(folder),
+        raise_event: false,
+        origin: ChangeOrigin::Automatic,
+        boot_event: None,
+    };
+    let verdict = match seat {
+        Some(seat) => request_ghost_switch(world, seat, req),
+        None => SwitchVerdict::NoContext,
+    };
     let stage = match verdict {
         SwitchVerdict::Accepted => {
             tracing::info!(
@@ -120,7 +122,11 @@ fn request(world: &mut World) {
         }
         // 別の切替の最中: 預かったまま、その予約が下りた tick か次の定常到達で頼み直す。
         SwitchVerdict::Busy => Stage::Busy(archive, reply),
-        SwitchVerdict::NotFound | SwitchVerdict::NoContext | SwitchVerdict::Updating => {
+        SwitchVerdict::NotFound
+        | SwitchVerdict::NoContext
+        | SwitchVerdict::Updating
+        | SwitchVerdict::RunningInOtherSeat { .. }
+        | SwitchVerdict::CallBooting => {
             tracing::warn!(
                 event = "install_overwrite_unavailable",
                 verdict = ?verdict,
@@ -138,15 +144,17 @@ fn request(world: &mut World) {
 /// 切替先が預かった宛先と同じ（フォルダ名の 1 つの規則）ときだけ、「降ろした」を背景のスレッドへ
 /// 返して起こすのを待たせる。返せなければ待たせない（`switch_to` がそのまま起こす）。
 pub(super) fn run_between(world: &mut World) {
-    let target = world
-        .get_non_send::<SwitchInFlight>()
+    let seat = super::order_seat(world);
+    let target = seat
+        .and_then(|seat| switch_in_flight(world, seat))
         .map(|f| f.target.folder.clone());
     // 並びと、起動中のゴーストの場所（根の下のゴーストのときだけ）。
-    let roots = world.get_resource::<BootContext>().map(|ctx| {
-        let ghost = &ctx.current.ghost;
-        let running = ghost.folder.as_ref().map(|_| ghost.dir.clone());
-        (ctx.roots.clone(), running)
-    });
+    let running = seat
+        .and_then(|seat| areka_session::ghost_session::seat_current(world, seat))
+        .and_then(|c| c.ghost.folder.as_ref().map(|_| c.ghost.dir.clone()));
+    let roots = world
+        .get_resource::<BootContext>()
+        .map(|ctx| (ctx.roots.clone(), running));
     let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
         return;
     };
@@ -277,17 +285,14 @@ pub(super) fn on_tick(world: &mut World) {
             })
         )
     });
-    if busy
-        && world.get_non_send::<SwitchInFlight>().is_none()
-        && !world.contains_resource::<FirstExit>()
-    {
+    if busy && !order_seat_switching(world) && !world.contains_resource::<FirstExit>() {
         request(world);
     }
 }
 
 /// 「切替を頼んだ」のまま切替の予約が消えていたら（切替が中止された）「預かった」へ戻す。
 fn requeue_if_cancelled(world: &mut World) {
-    if world.get_non_send::<SwitchInFlight>().is_some() {
+    if order_seat_switching(world) {
         return;
     }
     let Some(mut desk) = world.get_non_send_mut::<InstallDesk>() else {
@@ -308,4 +313,8 @@ fn requeue_if_cancelled(world: &mut World) {
         stage => stage,
     };
     desk.overwrite = Some(Pending { stage, ..pending });
+}
+
+fn order_seat_switching(world: &World) -> bool {
+    super::order_seat(world).is_some_and(|seat| switch_in_flight(world, seat).is_some())
 }

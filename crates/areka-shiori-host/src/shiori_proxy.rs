@@ -48,26 +48,19 @@
 
 use std::path::Path;
 
-use windows::Win32::Foundation::{FreeLibrary, GetLastError, GlobalFree, HGLOBAL, HMODULE};
-use windows::Win32::Globalization::{
-    CP_ACP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar, WideCharToMultiByte,
+use windows_core::{HSTRING, PCWSTR, PSTR, PWSTR, s};
+
+use crate::bindings::{
+    CP_ACP, FreeLibrary, GetLastError, GetProcAddress, GlobalAlloc, GlobalFree, GlobalLock,
+    GlobalSize, GlobalUnlock, HGLOBAL, HMODULE, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
+    LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LoadLibraryExW, MultiByteToWideChar, SEM_FAILCRITICALERRORS,
+    SEM_NOOPENFILEERRORBOX, SetThreadErrorMode, WideCharToMultiByte,
 };
-use windows::Win32::System::Diagnostics::Debug::{
-    SEM_FAILCRITICALERRORS, SEM_NOOPENFILEERRORBOX, SetThreadErrorMode, THREAD_ERROR_MODE,
-};
-use windows::Win32::System::LibraryLoader::{
-    GetProcAddress, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR,
-    LoadLibraryExW,
-};
-use windows::Win32::System::Memory::{
-    GLOBAL_ALLOC_FLAGS, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
-};
-use windows::core::{HSTRING, PCSTR, s};
 
 /// `GlobalAlloc` の `GMEM_FIXED`（=0）。pasta と同値で確保する。
-/// `GMEM_FIXED` ではハンドル＝先頭ポインタゆえ `h.0 as *mut u8` で直接書き込める。
+/// `GMEM_FIXED` ではハンドル＝先頭ポインタゆえ `h as *mut u8` で直接書き込める。
 /// 同じ決まりの写し: testdll・loadu の `lib.rs` の `GMEM_FIXED`（決まりを変えるなら 3 か所とも）。
-const GMEM_FIXED: GLOBAL_ALLOC_FLAGS = GLOBAL_ALLOC_FLAGS(0);
+const GMEM_FIXED: u32 = 0;
 
 /// `loadu`／`load` 共通の flat-C cdecl 署名。
 ///
@@ -90,29 +83,35 @@ type RequestFn = unsafe extern "C" fn(req: HGLOBAL, len: *mut usize) -> HGLOBAL;
 /// 既定では、壊れた DLL を読むと OS が利用者の画面に窓を出し、OK が押されるまでこのスレッドを止める。
 /// 失敗は `LoadLibraryFailed` として返るので、窓は要らない。呼ぶ間だけこのスレッドのエラーモードに
 /// `SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX` を立て、終えたら元へ戻す（プロセス全体の
-/// `SetErrorMode` は触らない）。x64 側の `areka-ghost` の `shiori_inproc.rs` と同じ手当て。
-fn load_library_quiet(wide: &HSTRING) -> windows::core::Result<HMODULE> {
-    let mut old = THREAD_ERROR_MODE(0);
+/// `SetErrorMode` は触らない）。
+fn load_library_quiet(wide: &HSTRING) -> windows_core::Result<HMODULE> {
+    let mut old = 0u32;
     // SAFETY: 引数は定数の正しいフラグと、呼出中生きている `old` へのポインタだけ。
     // 定数の正しいフラグでは失敗しない。万一失敗したら `old` は読めていないので、戻す手順も飛ばす。
     let set = unsafe {
         SetThreadErrorMode(
-            SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX,
-            Some(&mut old),
+            (SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX) as u32,
+            &mut old,
         )
     }
-    .is_ok();
-    // SAFETY: `wide` は呼出中生存する有効な NUL 終端 UTF-16。失敗は Err で返る。
-    let result = unsafe {
+    .as_bool();
+    // SAFETY: `wide` は呼出中生存する有効な NUL 終端 UTF-16。失敗は null で返る。
+    let module = unsafe {
         LoadLibraryExW(
-            wide,
-            None,
-            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
+            PCWSTR(wide.as_ptr()),
+            core::ptr::null_mut(),
+            (LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) as u32,
         )
+    };
+    // 戻す呼び出しが最後のエラーを上書きする前に読む。
+    let result = if module.is_null() {
+        Err(windows_core::Error::from_thread())
+    } else {
+        Ok(module)
     };
     if set {
         // SAFETY: 直前に読み出した元のモードを戻すだけ。
-        let _ = unsafe { SetThreadErrorMode(old, None) };
+        let _ = unsafe { SetThreadErrorMode(old, core::ptr::null_mut()) };
     }
     result
 }
@@ -123,7 +122,7 @@ fn load_library_quiet(wide: &HSTRING) -> windows::core::Result<HMODULE> {
 #[derive(Debug)]
 pub enum ProxyError {
     /// `LoadLibraryExW` 失敗（DLL 不在・相対パス・ロード失敗・ビットネス不一致など）。
-    LoadLibraryFailed(windows::core::Error),
+    LoadLibraryFailed(windows_core::Error),
     /// 入口が無い。名札は `"load"`（初期化の入口 `loadu`・`load` が **両方無い**とき）・`"unload"`・
     /// `"request"` の 3 値。
     EntryNotFound(&'static str),
@@ -142,7 +141,7 @@ pub enum ProxyError {
     /// 後始末の `unload` が 0 を返した（[`ShioriByteProxy::close`]）。
     UnloadReturnedFalse,
     /// 後始末の `FreeLibrary` が失敗した（[`ShioriByteProxy::close`]）。
-    FreeLibraryFailed(windows::core::Error),
+    FreeLibraryFailed(windows_core::Error),
 }
 
 /// 選ばれた初期化の入口（`loadu` 優先）。fn ポインタを 1 つだけ持つので、
@@ -301,7 +300,7 @@ impl ShioriByteProxy {
         } else {
             // SAFETY: スレッド局所のエラー値を読むだけ。返った直後、ほかの関数を呼ぶ前に読む
             // （後の呼び出しが上書きするため）。
-            let last_error = unsafe { GetLastError() }.0;
+            let last_error = unsafe { GetLastError() };
             Err(ProxyError::LoadReturnedFalse { last_error })
         }
     }
@@ -331,14 +330,14 @@ impl ShioriByteProxy {
         let hres = unsafe { (self.request)(hreq, &mut len as *mut usize) };
 
         // 入力は callee へ move 済みなので hreq には触れない。
-        if hres.is_invalid() {
+        if hres.is_null() {
             return Err(ProxyError::RequestFailed);
         }
 
         // `GlobalLock` で先頭の場所にし（動くメモリでも正しく読む）、確保の大きさを確かめてから写す。
         // 応答を確保する側の写し: testdll・loadu の `lib.rs` の `request`。
         // SAFETY: `hres` は DLL が `GlobalAlloc` で確保し所有権が caller へ移った有効ハンドル
-        // （上で is_invalid() を確認済み）。失敗は null／0 で返る。
+        // （上で is_null() を確認済み）。失敗は null／0 で返る。
         let (ptr, allocated) = unsafe { (GlobalLock(hres) as *const u8, GlobalSize(hres)) };
         let result = if ptr.is_null() || allocated == 0 || allocated < len {
             // 錠が開かないときも読まずに解放し、種類は同じ Err で返す（呼び手は 500 を返すだけ）。
@@ -367,7 +366,7 @@ impl ShioriByteProxy {
             if !ptr.is_null() {
                 let _ = GlobalUnlock(hres);
             }
-            let _ = GlobalFree(Some(hres));
+            let _ = GlobalFree(hres);
         }
         result
     }
@@ -386,7 +385,7 @@ impl ShioriByteProxy {
         // SAFETY: `unload` は確立時に解決した有効な flat-C エントリ。引数なし cdecl。
         let unloaded = unsafe { (self.unload)() } != 0;
         // SAFETY: `module` は `load` でロードした有効ハンドル。呼ぶのは `close` か Drop の 1 回だけ。
-        if let Err(e) = unsafe { FreeLibrary(self.module) } {
+        if let Err(e) = unsafe { FreeLibrary(self.module) }.ok() {
             // 返せる種類は 1 つなので、unload の偽は行で残す。
             if !unloaded {
                 crate::helper_log("[helper] SHIORI の unload が偽を返した（FreeLibrary も失敗）");
@@ -414,7 +413,7 @@ impl Drop for ShioriByteProxy {
 /// 確立の途中の失敗の後で DLL を放す。放せなければ `[helper]` の行で書く。
 fn free_after_failed_load(module: HMODULE) {
     // SAFETY: `module` は `load` でロードした有効ハンドルで、まだ誰にも move していない。
-    if let Err(e) = unsafe { FreeLibrary(module) } {
+    if let Err(e) = unsafe { FreeLibrary(module) }.ok() {
         crate::helper_log(&format!(
             "[helper] 確立の途中の失敗の後で SHIORI を放せない: {e:?}"
         ));
@@ -428,17 +427,16 @@ fn free_after_failed_load(module: HMODULE) {
 /// テストでの写し: testdll・loadu の `lib.rs` のテストの `alloc_input`。
 fn global_alloc_copy(bytes: &[u8]) -> Result<HGLOBAL, ProxyError> {
     // 0 バイトの確保も有効なので、空でも通す。
-    // SAFETY: GlobalAlloc は失敗時 Err を返す（下で map）。GMEM_FIXED ゆえハンドル＝先頭ポインタ。
-    let h =
-        unsafe { GlobalAlloc(GMEM_FIXED, bytes.len()) }.map_err(|_| ProxyError::EncodingFailed)?;
-    if h.is_invalid() {
+    // SAFETY: GlobalAlloc は失敗時 null を返す（下で見る）。GMEM_FIXED ゆえハンドル＝先頭ポインタ。
+    let h = unsafe { GlobalAlloc(GMEM_FIXED, bytes.len()) };
+    if h.is_null() {
         return Err(ProxyError::EncodingFailed);
     }
     if !bytes.is_empty() {
-        // SAFETY: `h` は `bytes.len()` バイトの確保済み領域。GMEM_FIXED ゆえ `h.0` が先頭ポインタ。
+        // SAFETY: `h` は `bytes.len()` バイトの確保済み領域。GMEM_FIXED ゆえ `h` が先頭ポインタ。
         // src/dst は非重複（別確保）。
         unsafe {
-            let dst = h.0 as *mut u8;
+            let dst = h as *mut u8;
             std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
         }
     }
@@ -471,31 +469,65 @@ fn encode_with_codepage(cp: u32, path: &Path) -> Result<CodepageEncoded, ProxyEr
         });
     }
 
-    // SAFETY: `wide` は有効な UTF-16 スライス。出力 None＝長さ問い合わせモード。既定フラグ(0)。
-    let needed = unsafe { WideCharToMultiByte(cp, 0, &wide, None, PCSTR::null(), None) };
+    let Ok(wide_len) = i32::try_from(wide.len()) else {
+        return Err(ProxyError::EncodingFailed);
+    };
+    // SAFETY: `wide` は有効な UTF-16 スライス。出力 null＝長さ問い合わせモード。既定フラグ(0)。
+    let needed = unsafe {
+        WideCharToMultiByte(
+            cp,
+            0,
+            wide.as_ptr(),
+            wide_len,
+            PSTR::null(),
+            0,
+            core::ptr::null(),
+            core::ptr::null_mut(),
+        )
+    };
     if needed <= 0 {
         return Err(ProxyError::EncodingFailed);
     }
 
     let mut buf = vec![0u8; needed as usize];
-    // SAFETY: `buf` は `needed` バイトの可変領域（i8 として渡す）。`wide` は有効な UTF-16 スライス。
-    // WideCharToMultiByte は `&mut [u8]` を i8 バッファとして受ける（windows 0.62.2 の Some(&mut buf)）。
-    let written = unsafe { WideCharToMultiByte(cp, 0, &wide, Some(&mut buf), PCSTR::null(), None) };
+    // SAFETY: `buf` は `needed` バイトの可変領域。`wide` は有効な UTF-16 スライス。
+    let written = unsafe {
+        WideCharToMultiByte(
+            cp,
+            0,
+            wide.as_ptr(),
+            wide_len,
+            PSTR(buf.as_mut_ptr()),
+            needed,
+            core::ptr::null(),
+            core::ptr::null_mut(),
+        )
+    };
     if written <= 0 {
         return Err(ProxyError::EncodingFailed);
     }
     buf.truncate(written as usize);
 
     // 往復比較: 同じ cp で UTF-16 へ戻し、元と一致しなければ表せない字あり。
-    // SAFETY: `buf` は有効なバイト列。出力 None＝長さ問い合わせモード。既定フラグ(0)。
-    let back_len = unsafe { MultiByteToWideChar(cp, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), &buf, None) };
+    // `written` は `needed` 以下の i32 なので、`buf` の長さも i32 に収まる。
+    let buf_len = written;
+    // SAFETY: `buf` は有効なバイト列。出力 null＝長さ問い合わせモード。既定フラグ(0)。
+    let back_len =
+        unsafe { MultiByteToWideChar(cp, 0, buf.as_ptr().cast(), buf_len, PWSTR::null(), 0) };
     let lossy = if back_len <= 0 {
         true
     } else {
         let mut back = vec![0u16; back_len as usize];
         // SAFETY: `back` は `back_len` 要素の可変領域。`buf` は有効なバイト列。既定フラグ(0)。
         let got = unsafe {
-            MultiByteToWideChar(cp, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), &buf, Some(&mut back))
+            MultiByteToWideChar(
+                cp,
+                0,
+                buf.as_ptr().cast(),
+                buf_len,
+                PWSTR(back.as_mut_ptr()),
+                back_len,
+            )
         };
         got <= 0 || back[..got as usize] != wide[..]
     };
@@ -520,7 +552,7 @@ fn init_bytes(entry: &InitEntry, load_dir: &Path) -> Result<Vec<u8>, ProxyError>
             .map(|s| s.as_bytes().to_vec())
             .ok_or(ProxyError::EncodingFailed),
         InitEntry::Load(_) => {
-            let e = encode_with_codepage(CP_ACP, load_dir)?;
+            let e = encode_with_codepage(CP_ACP as u32, load_dir)?;
             if e.lossy {
                 crate::helper_log(&format!("{LOSSY_PATH_WARN_PREFIX}{}", load_dir.display()));
             }

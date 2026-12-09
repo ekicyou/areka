@@ -1,28 +1,29 @@
-//! 色つきの字形を絵として取り込む受け手の画素（WARP・D2D の直描きとの突き合わせ）。
+//! 色つきの字形を絵として取り込む受け手の画素（WARP・D2D の直描きとの突き合わせ）と、受け手の境界・錠を取れないときの失敗。
 
 use super::*;
 
-use windows::Win32::Graphics::Direct2D::Common::D2D_SIZE_U;
-use windows::Win32::Graphics::Direct2D::{
+use crate::bindings::D2D_SIZE_U;
+use crate::bindings::{
     D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
     D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
     D2D1_MAP_OPTIONS_READ,
 };
-use windows::core::{PCWSTR, w};
-use wintf::com::d2d::{D2D1DeviceContextExt, D2D1DeviceExt};
+use windows_core::{PCWSTR, w};
+use wintf::com::shared::D2D1DeviceContext;
 use wintf::ecs::GraphicsCore;
 use wintf::ecs::color::{
     ComposeMode, brush_color, intermediate_format, pixel_bytes, prepare_dc, rows_to_bgra8,
 };
+use wintf::ecs::types::ColorF;
 
 const SIZE: (u32, u32) = (320, 320);
-const TEXT: D2D1_COLOR_F = D2D1_COLOR_F {
+const TEXT: ColorF = ColorF {
     r: 140.0 / 255.0,
     g: 128.0 / 255.0,
     b: 116.0 / 255.0,
     a: 1.0,
 };
-const EFFECT: D2D1_COLOR_F = D2D1_COLOR_F {
+const EFFECT: ColorF = ColorF {
     r: 0.7,
     g: 0.3,
     b: 0.1,
@@ -36,6 +37,7 @@ enum By {
 }
 
 struct Bench {
+    context: D2D1DeviceContext,
     dc: ID2D1DeviceContext,
     factory: IDWriteFactory2,
 }
@@ -44,11 +46,17 @@ impl Bench {
     fn new() -> Self {
         let core = GraphicsCore::new_warp().expect("WARP の装置");
         let device = core.d2d_device().expect("d2d");
+        let context = device
+            .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
+            .expect("dc");
         Bench {
-            dc: device
-                .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
-                .expect("dc"),
-            factory: core.dwrite_factory().expect("dwrite").clone(),
+            dc: context.as_interface::<ID2D1DeviceContext>().clone(),
+            context,
+            factory: core
+                .dwrite_factory()
+                .expect("dwrite")
+                .as_interface::<IDWriteFactory2>()
+                .clone(),
         }
     }
 
@@ -59,13 +67,13 @@ impl Bench {
             let format = self
                 .factory
                 .CreateTextFormat(
-                    font,
+                    font.as_ptr(),
                     None,
                     DWRITE_FONT_WEIGHT_NORMAL,
                     DWRITE_FONT_STYLE_NORMAL,
                     DWRITE_FONT_STRETCH_NORMAL,
                     24.0,
-                    w!("ja-jp"),
+                    w!("ja-jp").as_ptr(),
                 )
                 .expect("書式");
             let mut size = (400.0, 40.0);
@@ -73,13 +81,15 @@ impl Bench {
                 size = (40.0, 400.0);
                 format
                     .SetReadingDirection(DWRITE_READING_DIRECTION_TOP_TO_BOTTOM)
+                    .ok()
                     .expect("行の中の向き");
                 format
                     .SetFlowDirection(DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT)
+                    .ok()
                     .expect("行送りの向き");
             }
             self.factory
-                .CreateTextLayout(&wide, &format, size.0, size.1)
+                .CreateTextLayout(wide.as_ptr(), wide.len() as u32, &format, size.0, size.1)
                 .expect("行")
         }
     }
@@ -93,15 +103,20 @@ impl Bench {
         let brush = self.brush(EFFECT, mode);
         // SAFETY: 生きている行へ効果と線を付けるだけ。
         unsafe {
-            layout.SetStrikethrough(true, range(0, 2)).expect("線");
-            layout.SetDrawingEffect(&brush, range(1, 2)).expect("効果");
+            layout.SetStrikethrough(true, range(0, 2)).ok().expect("線");
+            layout
+                .SetDrawingEffect(&brush, range(1, 2))
+                .ok()
+                .expect("効果");
         }
     }
 
-    fn brush(&self, color: D2D1_COLOR_F, mode: ComposeMode) -> ID2D1SolidColorBrush {
-        self.dc
-            .create_solid_color_brush(&brush_color(color, mode), None)
+    fn brush(&self, color: ColorF, mode: ComposeMode) -> ID2D1SolidColorBrush {
+        self.context
+            .create_solid_color_brush(&brush_color(color, mode))
             .expect("筆")
+            .as_interface::<ID2D1SolidColorBrush>()
+            .clone()
     }
 
     /// 行を透明な的へ描いた生のバイト（行を詰める）。
@@ -113,7 +128,7 @@ impl Bench {
         world: Matrix3x2,
     ) -> Vec<u8> {
         let brush = self.brush(TEXT, mode);
-        let at = Vector2 { X: 3.3, Y: 2.6 };
+        let at = Vector2 { x: 3.3, y: 2.6 };
         let options = D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT;
         self.raw_target(mode, world, |row| match by {
             // SAFETY: 描いている最中の DC へ、生きている行と筆で描く。
@@ -158,14 +173,17 @@ impl Bench {
             self.dc.Clear(None);
             self.dc.SetTransform(&world);
             draw(&row);
-            self.dc.EndDraw(None, None).expect("EndDraw");
+            self.dc.EndDraw(None, None).ok().expect("EndDraw");
             self.dc.SetTarget(None::<&ID2D1Image>);
             let cpu = self
                 .dc
                 .CreateBitmap(extent, None, 0, &props(cpu_options))
                 .expect("読む絵");
-            cpu.CopyFromBitmap(None, &row, None).expect("写し");
-            let mapped = cpu.Map(D2D1_MAP_OPTIONS_READ).expect("Map");
+            cpu.CopyFromBitmap(None, &row, None).ok().expect("写し");
+            let mut mapped = D2D1_MAPPED_RECT::default();
+            cpu.Map(D2D1_MAP_OPTIONS_READ, &mut mapped)
+                .ok()
+                .expect("Map");
             let (pitch, width) = (
                 mapped.pitch as usize,
                 SIZE.0 as usize * pixel_bytes(mode) as usize,
@@ -177,7 +195,7 @@ impl Bench {
                 .flat_map(|row| &row[..width])
                 .copied()
                 .collect();
-            cpu.Unmap().expect("Unmap");
+            cpu.Unmap().ok().expect("Unmap");
             out
         }
     }
@@ -200,10 +218,10 @@ impl Bench {
 
 fn scaled(k: f32, dx: f32) -> Matrix3x2 {
     Matrix3x2 {
-        M11: k,
-        M22: k,
-        M31: dx,
-        M32: 1.0,
+        m11: k,
+        m22: k,
+        m31: dx,
+        m32: 1.0,
         ..Matrix3x2::identity()
     }
 }
@@ -296,7 +314,9 @@ fn monochrome_cells_of_a_mixed_line_match_the_direct_draw() {
             let mut cell = DWRITE_HIT_TEST_METRICS::default();
             let (mut x, mut y) = (0.0, 0.0);
             // SAFETY: 生きている行の 3 番目の字（色つき）の枠を読むだけ。
-            unsafe { layout.HitTestTextPosition(2, false, &mut x, &mut y, &mut cell) }.expect("枠");
+            unsafe { layout.HitTestTextPosition(2, false, &mut x, &mut y, &mut cell) }
+                .ok()
+                .expect("枠");
             let (from, len, shift) = match vertical {
                 true => (cell.top + 2.6, cell.height, 1.0),
                 false => (cell.left + 3.3, cell.width, -1.0),
@@ -328,7 +348,9 @@ fn overlapping_color_and_monochrome_runs_keep_their_order() {
             length: text.encode_utf16().count() as u32,
         };
         // SAFETY: 生きている行の字間を詰めるだけ。
-        unsafe { spaced.SetCharacterSpacing(0.0, -12.0, 0.0, all) }.expect("字間");
+        unsafe { spaced.SetCharacterSpacing(0.0, -12.0, 0.0, all) }
+            .ok()
+            .expect("字間");
         let draw = |mode, by| b.pixels(&layout, mode, by, scaled(2.0, -1.0));
         let u8_art = draw(ComposeMode::U8, By::D2d);
         let f16 = draw(ComposeMode::F16, By::Renderer);
@@ -366,15 +388,18 @@ fn run_pixels(
     let face = unsafe {
         b.factory
             .GetSystemFontCollection(&mut fonts, false)
+            .ok()
             .expect("書体の集まり");
         let fonts = fonts.expect("書体の集まり");
         fonts
-            .FindFamilyName(font, &mut index, &mut exists)
+            .FindFamilyName(font.as_ptr(), &mut index, &mut exists)
+            .ok()
             .expect("書体の名前");
         let family = fonts.GetFontFamily(index).expect("書体");
         let face = family.GetFont(0).and_then(|f| f.CreateFontFace());
         let face = face.expect("顔");
         face.GetGlyphIndices(&(c as u32), 1, &mut glyph)
+            .ok()
             .expect("字形");
         face
     };
@@ -398,8 +423,8 @@ fn run_pixels(
             row: row.clone(),
             world: Matrix3x2::identity(),
             brush: b.brush(TEXT, ComposeMode::F16),
-            art: RefCell::default(),
-            failure: RefCell::default(),
+            art: Default::default(),
+            failure: Default::default(),
         };
         draw(&painter, &run);
         painter.to_row().expect("閉じる");
@@ -411,7 +436,7 @@ fn run_pixels(
     px.as_chunks::<4>().0.to_vec()
 }
 
-const AT: Vector2 = Vector2 { X: 20.0, Y: 100.0 };
+const AT: Vector2 = Vector2 { x: 20.0, y: 100.0 };
 
 /// 前景色の層（番号 `0xFFFF`）は、絵の中へ字の sRGB の色で入る。
 #[test]
@@ -419,10 +444,10 @@ fn the_foreground_layer_uses_the_srgb_text_color() {
     let b = Bench::new();
     let px = run_pixels(&b, w!("MS Gothic"), '■', |painter, run| {
         let mut part = DWRITE_COLOR_GLYPH_RUN1 {
-            Base: DWRITE_COLOR_GLYPH_RUN {
+            base: DWRITE_COLOR_GLYPH_RUN {
                 glyphRun: run.clone(),
-                baselineOriginX: AT.X,
-                baselineOriginY: AT.Y,
+                baselineOriginX: AT.x,
+                baselineOriginY: AT.y,
                 paletteIndex: 0xFFFF,
                 ..Default::default()
             },
@@ -434,7 +459,7 @@ fn the_foreground_layer_uses_the_srgb_text_color() {
             .color_part(&part, &brush, &Matrix3x2::identity())
             .expect("層");
         // SAFETY: 写した走りの顔を 1 度だけ落とす。
-        unsafe { ManuallyDrop::drop(&mut part.Base.glyphRun.fontFace) };
+        unsafe { ManuallyDrop::drop(&mut part.base.glyphRun.fontFace) };
     });
     let inside = interior(&px);
     assert!(inside.len() > 200, "内側が在る");
@@ -461,10 +486,17 @@ fn color_layers_keep_their_art_color_without_the_paint_tree() {
     let want = b.raw_target(ComposeMode::U8, Matrix3x2::identity(), |_| {
         // SAFETY: 描いている最中の DC へ、次の `MoveNext` まで生きている層を描く。
         unsafe {
-            while layers.MoveNext().expect("次の層").as_bool() {
-                let layer = &(*layers.GetCurrentRun().expect("層")).Base;
+            loop {
+                let mut more = BOOL(0);
+                layers.MoveNext(&mut more).ok().expect("次の層");
+                if !more.as_bool() {
+                    break;
+                }
+                let mut current = std::ptr::null();
+                layers.GetCurrentRun(&mut current).ok().expect("層");
+                let layer = &(*current).base;
                 let c = &layer.runColor;
-                let color = D2D1_COLOR_F {
+                let color = ColorF {
                     r: c.r,
                     g: c.g,
                     b: c.b,
@@ -492,15 +524,16 @@ fn the_transform_and_target_are_restored_after_a_line_ending_with_art() {
     let brush = b.brush(TEXT, ComposeMode::F16);
     let mut after = None;
     b.raw_target(ComposeMode::F16, world, |row| {
-        let at = Vector2 { X: 3.3, Y: 2.6 };
+        let at = Vector2 { x: 3.3, y: 2.6 };
         draw_layout(&b.dc, &b.factory, row, &layout, at, &brush, world).expect("描く");
         let mut now = Matrix3x2::default();
-        // SAFETY: 生きている DC の変換と的を読むだけ。
-        let target = unsafe {
+        let mut target = None;
+        // SAFETY: 生きている DC の変換と的を、生きている局所の値へ読むだけ。
+        unsafe {
             b.dc.GetTransform(&mut now);
-            b.dc.GetTarget()
-        };
-        after = Some((now, target.ok(), row.clone()));
+            b.dc.GetTarget(&mut target);
+        }
+        after = Some((now, target, row.clone()));
     });
     let (now, target, row) = after.expect("描いた");
     assert_eq!(now, world);
@@ -517,17 +550,18 @@ fn a_failed_run_still_restores_the_transform_and_target() {
         let layout = b.layout(w!("MS Gothic"), text, true);
         let mut after = None;
         b.raw_target(ComposeMode::F16, world, |row| {
-            let at = Vector2 { X: 3.3, Y: 2.6 };
+            let at = Vector2 { x: 3.3, y: 2.6 };
             FAIL_RUN.set(true);
             let drawn = draw_layout(&b.dc, &b.factory, row, &layout, at, &brush, world);
             FAIL_RUN.set(false);
             let mut now = Matrix3x2::default();
-            // SAFETY: 生きている DC の変換と的を読むだけ。
-            let target = unsafe {
+            let mut target = None;
+            // SAFETY: 生きている DC の変換と的を、生きている局所の値へ読むだけ。
+            unsafe {
                 b.dc.GetTransform(&mut now);
-                b.dc.GetTarget()
-            };
-            after = Some((drawn, now, target.ok(), row.clone()));
+                b.dc.GetTarget(&mut target);
+            }
+            after = Some((drawn, now, target, row.clone()));
         });
         let (drawn, now, target, row) = after.expect("描いた");
         assert!(drawn.is_err(), "{text}: 失敗が返る");
@@ -552,17 +586,18 @@ fn art_in_a_right_to_left_line_and_under_decorations_matches_the_u8_draw() {
         if rtl {
             // SAFETY: 生きている行の向きを替えるだけ。
             unsafe { layout.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT) }
+                .ok()
                 .expect("向き");
             // SAFETY: 生きている行の幅を替えるだけ（右寄せの行を的に収める）。
-            unsafe { layout.SetMaxWidth(140.0) }.expect("幅");
+            unsafe { layout.SetMaxWidth(140.0) }.ok().expect("幅");
         }
         let draw = |mode, by| {
             if decorated {
                 let brush = b.brush(EFFECT, mode);
                 // SAFETY: 生きている行へ効果と線を付けるだけ。
                 unsafe {
-                    layout.SetDrawingEffect(&brush, struck).expect("効果");
-                    layout.SetStrikethrough(true, struck).expect("線");
+                    layout.SetDrawingEffect(&brush, struck).ok().expect("効果");
+                    layout.SetStrikethrough(true, struck).ok().expect("線");
                 }
             }
             b.pixels(&layout, mode, by, scaled(2.0, -1.0))
@@ -585,4 +620,75 @@ fn art_in_a_right_to_left_line_and_under_decorations_matches_the_u8_draw() {
         let allowed = if decorated { 2 } else { 0 };
         assert!(rows.len() <= allowed, "{what}: 外れた画素の行 {rows:?}");
     }
+}
+
+#[test]
+fn the_receiver_is_send_sync_static() {
+    fn assert_bounds<T: Send + Sync + 'static>() {}
+    assert_bounds::<ArtRenderer>();
+}
+
+fn poison<T>(lock: &std::sync::Mutex<T>) {
+    let poisoned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _guard = lock.lock();
+        panic!("錠を毒にする");
+    }));
+    assert!(poisoned.is_err() && lock.is_poisoned());
+}
+
+/// 単色の字 1 つの行を `paint` で描き、結果と `error!` の件数を返す。
+fn paint_one(
+    paint: impl FnOnce(Arc<Painter>, &IDWriteTextLayout, Vector2) -> Result<()>,
+) -> (Result<()>, usize) {
+    let b = Bench::new();
+    let layout = b.layout(w!("MS Gothic"), "漢", false);
+    let (world, brush) = (scaled(1.0, 0.0), b.brush(TEXT, ComposeMode::F16));
+    let mut out = None;
+    b.raw_target(ComposeMode::F16, world, |row| {
+        let painter = Painter::new(&b.dc, &b.factory, row, &brush, world).expect("描き手");
+        let at = Vector2 { x: 3.3, y: 2.6 };
+        out = Some(log_capture_kit::count_levels(|| {
+            paint(Arc::new(painter), &layout, at)
+        }));
+    });
+    let (result, counts) = out.expect("描いた");
+    (result, counts.error)
+}
+
+#[test]
+fn a_poisoned_art_lock_fails_in_the_receiver_and_the_caller() {
+    let (result, errors) = paint_one(|painter, layout, at| {
+        poison(&painter.art);
+        draw_with(layout, painter, at)
+    });
+    assert!(result.is_err());
+    assert_eq!(errors, 2, "受け手と呼び手が 1 行ずつ");
+}
+
+#[test]
+fn an_art_lock_held_by_the_caller_fails_in_the_receiver_and_the_caller() {
+    let (result, errors) = paint_one(|painter, layout, at| {
+        let held = Arc::clone(&painter);
+        let _held = held.art.try_lock().expect("錠を持つ");
+        draw_with(layout, painter, at)
+    });
+    assert!(result.is_err());
+    assert_eq!(errors, 2, "受け手と呼び手が 1 行ずつ");
+}
+
+#[test]
+fn a_poisoned_failure_lock_fails_in_the_caller() {
+    let (result, errors) = paint_one(|painter, layout, at| {
+        poison(&painter.failure);
+        draw_with(layout, painter, at)
+    });
+    assert!(result.is_err());
+    assert_eq!(errors, 1, "呼び手が 1 行");
+}
+
+#[test]
+fn a_healthy_painter_draws_without_errors() {
+    let (result, errors) = paint_one(|painter, layout, at| draw_with(layout, painter, at));
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(errors, 0);
 }

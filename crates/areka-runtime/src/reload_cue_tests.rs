@@ -141,17 +141,18 @@ fn dropped_receiver_is_logged_and_does_not_panic() {
 
 // ---------------------------------------------------------------- 受信端
 
-/// 結線は受信端を据えるだけ。据えた受信端へ送った要求がそのまま取り出せる。
+/// 結線は受信端を席に据えるだけ。据えた受信端へ送った要求がそのまま取り出せる。
 #[test]
 fn wire_reload_rx_inserts_the_receiver_and_requests_arrive() {
+    use areka_placement::seat::SeatMapForTest as _;
     let mut world = bevy_ecs::world::World::new();
     let (tx, rx) = channel();
 
-    wire_reload_rx(&mut world, rx);
+    wire_reload_rx(&mut world, areka_placement::seat::GhostSeatId::FIRST, rx);
     tx.send(plain(ReloadTarget::Ghost)).unwrap();
 
     let got: Vec<ScriptReload> = world
-        .get_non_send::<ReloadRx>()
+        .first_seat_map::<ReloadRx>()
         .expect("受信端が据わる")
         .try_iter()
         .collect();

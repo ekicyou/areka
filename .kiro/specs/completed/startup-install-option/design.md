@@ -273,7 +273,7 @@ flowchart TB
 | 9.6 | readonly のテスト | Tests | `desk_startup_tests.rs` | — |
 | 9.7 | 根と写しは `target\` の下 | Tests | `TempPath::under_target` | — |
 | 9.8 | 実機 | Tests | `startup_install_real_run.rs` | — |
-| 10.1 | 議題 1 の決めと `ghost-call` への申し送り | StartupInstall・完了の段 | `callghost_request`・`.kiro/specs/ghost-call/brief.md` | — |
+| 10.1 | 議題 1 の決めと `ghost-call` への申し送り | StartupInstall・完了の段 | `callghost_request`・`.kiro/specs/completed/ghost-call/brief.md` | — |
 | 10.2 | 議題 2 の決めと別 spec の起票 | StartupInstall・完了の段 | 定常の後だけ・`/kiro-discovery` | — |
 | 10.3 | 議題 3 の決め | 既存の手続き | 画面を飛ばす印を作らない | — |
 | 10.4 | 議題 4 の決め | StartupInstall | 積むだけ | — |
@@ -607,7 +607,7 @@ pub(crate) enum DeskAsk {
 - `initial_install.nar` は、exe の隣に書ける人（＝areka を置いた人）が置く物として扱う。中身の検査と利用条件の画面は今の手続きのまま（飛ばす印を作らない＝要件 10.3）。
 
 ## 完了の段でやること（要件 10.1・10.2）
-- `.kiro/specs/ghost-call/brief.md` へ「`callghost` を、2 体目として呼ぶ働きが着地したらその形へ移す（今は `install::startup::callghost_request` がメニューと同じ切り替えを頼む）」の申し送りを書く（要件 10.1）。
+- `.kiro/specs/completed/ghost-call/brief.md` へ「`callghost` を、2 体目として呼ぶ働きが着地したらその形へ移す（今は `install::startup::callghost_request` がメニューと同じ切り替えを頼む）」の申し送りを書く（要件 10.1）。
 - ゴーストが 1 体も無いときに、起動の解決の前に入れてから起動を続ける形を、`/kiro-discovery` で別の spec として起票する（要件 10.2）。
 
 ## 設計の討議で決めたこと（2026-10-29・開発者「承認」）

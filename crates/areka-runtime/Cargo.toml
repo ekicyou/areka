@@ -36,14 +36,16 @@ crash-report-kit = { path = "../crash-report-kit", optional = true }
 bevy_ecs = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-windows = { workspace = true }
+windows-core = { workspace = true }
 
 [dev-dependencies]
+wintf = { path = "../wintf", features = ["test-support"] }
 # ログ捕捉テストの硬化機構の唯一の定義元（spec: areka-P0-test-cage-determinism）。
 # ワークスペース内 crate に依存しない leaf・publish = false・テスト専用であり、
 # 出荷クロージャに新規外部依存を持ち込まない（必須依存は tracing のみ＝既出）。
 # 依存方向の規律により [dependencies] へは決して置かない。
 log-capture-kit = { path = "../log-capture-kit" }
+alloc-count-kit = { path = "../alloc-count-kit" }
 # 検体ゴースト／バルーンを名前で引く唯一の窓口（spec: areka-P0-nar-install 要件 1）。
 # テスト・example が検体の在処を自前で綴らないための leaf・テスト専用であり、
 # log-capture-kit と同じく [dependencies] へは決して置かない。

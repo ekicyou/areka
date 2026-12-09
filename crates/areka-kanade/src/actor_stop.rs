@@ -1,6 +1,7 @@
-//! 殻の停止と通知の手（4 関数）。
+//! 殻の停止と通知の手。
 //!
-//! 終了系列の原因の写し（[`stop_cause_of`]）・切替の中身の写し（[`handoff_of`]）・停止通知の投函
+//! 終了系列の原因の写し（[`stop_cause_of`]）・切替の中身の写し（[`handoff_of`]）・その 2 つと
+//! 閉じるきっかけの台本の組（[`stop_term`]）・停止通知の投函
 //! （[`notify_stop`]）・運行の通知の送出（[`send_notice`]）。殻（`actor.rs`）は同じ名前で使う。
 
 use std::sync::mpsc::Sender;
@@ -40,6 +41,25 @@ pub(crate) fn handoff_of(state: &State) -> Option<ChangeHandoff> {
     })
 }
 
+/// 停止通知に載せる（原因, 切替の中身, 閉じるきっかけの台本）。
+pub(crate) type StopTerm = (
+    Option<KanadeStopCause>,
+    Option<ChangeHandoff>,
+    Option<String>,
+);
+
+/// 運行状態から停止通知に載せる組を控える（終了系列でなければ全部 `None`）。
+pub(crate) fn stop_term(state: &State) -> StopTerm {
+    let closing = match state.phase {
+        Phase::Unloading {
+            cause: TermCause::Forced | TermCause::Fault(_),
+        } => None,
+        Phase::Unloading { .. } => state.talk_record.closing.clone(),
+        _ => None,
+    };
+    (stop_cause_of(state), handoff_of(state), closing)
+}
+
 /// 停止通知を投函する。
 ///
 /// `sink` が `None` なら何もしない（通知端を結線していない構成。本番の起動は `Some` を渡す）。
@@ -54,6 +74,7 @@ pub(crate) fn notify_stop(
     sink: Option<&Sender<KanadeNotice>>,
     cause: Option<KanadeStopCause>,
     handoff: Option<ChangeHandoff>,
+    closing_script: Option<String>,
 ) {
     let Some(tx) = sink else {
         return;
@@ -67,7 +88,11 @@ pub(crate) fn notify_stop(
     }
     let cause = cause.unwrap_or_else(|| KanadeStopCause::Fault(ShioriFault::unknown()));
     // 送出に失敗した値は SendError に載って戻るので、記録にはそれを使う（clone しない）。
-    let stopped = KanadeStopped { cause, handoff };
+    let stopped = KanadeStopped {
+        cause,
+        handoff,
+        closing_script,
+    };
     // 戻ってくるのは送った「停止」そのものなので、腕は 1 つで足りる。
     if let Err(std::sync::mpsc::SendError(KanadeNotice::Stopped(unsent))) =
         tx.send(KanadeNotice::Stopped(stopped))
@@ -78,6 +103,8 @@ pub(crate) fn notify_stop(
             cause = ?unsent.cause,
             "停止通知の送出に失敗（受信端＝UI は既に切断）——停止は完走する"
         );
+    } else {
+        areka_actor::delivered();
     }
 }
 
@@ -102,5 +129,11 @@ pub(crate) fn send_notice(sink: Option<&Sender<KanadeNotice>>, notice: KanadeNot
             notice = ?unsent,
             "運行の通知の送出に失敗（受信端＝UI は既に切断）——運行は続ける"
         );
+    } else {
+        areka_actor::delivered();
     }
 }
+
+#[cfg(test)]
+#[path = "actor_stop_delivery_tests.rs"]
+mod delivery_tests;

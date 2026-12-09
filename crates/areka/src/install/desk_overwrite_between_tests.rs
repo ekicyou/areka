@@ -4,17 +4,17 @@
 //! 背景のスレッドの代わりにテストが窓口へ直接頼み、「降ろした」を受けてから自分で展開する（展開の段で
 //! 止めて、窓口と切替の道筋の振る舞いを段ごとに見る）。窓口と切替の道筋は切替の土台の上の本物。
 
-use std::sync::mpsc::Sender;
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::thread;
+use wintf::ecs::world::WakingSender;
 
 use super::*;
 use crate::install::destination::install_into;
 use crate::install::worker::{DeskAsk, OrderGuard};
 use areka_runtime::spine::{SPIN_WAIT, join_thread_bounded};
 use areka_session::exit_wait::begin_close;
-use areka_session::ghost_session::GhostSlot;
 
-fn asks(rig: &SwitchRig) -> Sender<DeskAsk> {
+fn asks(rig: &SwitchRig) -> WakingSender<DeskAsk> {
     rig.world.non_send::<InstallDesk>().asks_tx.clone()
 }
 
@@ -52,9 +52,7 @@ fn extract(answer: Option<OverwriteAnswer>) -> bool {
 
 /// 置き場にゴーストが居ない（降ろしたまま起こしていない）。
 fn ghost_down(rig: &SwitchRig) -> bool {
-    rig.world
-        .get_non_send::<GhostSlot>()
-        .is_none_or(|slot| slot.0.is_none())
+    session_for_test(&rig.world).is_none()
 }
 
 /// 窓口は「降ろした」を返して起こすのを待たせ、窓もゴーストも無い間も取り出しの系を回す。展開し終えた
@@ -70,7 +68,7 @@ fn the_desk_hands_down_resumes_on_extracted_and_answers_on_steady() {
         let down = ask_until_answered(&mut rig, archive);
         let held = (
             ghost_down(&rig),
-            rig.world.get_non_send::<SwitchInFlight>().is_some(),
+            rig.world.first_seat_map::<SwitchInFlight>().is_some(),
             rig.calls("A").len(),
         );
         let (reply, facts) = reply_channel();
@@ -97,7 +95,7 @@ fn the_desk_hands_down_resumes_on_extracted_and_answers_on_steady() {
     });
     let boots = boots_of(&rig, "A").len();
     let current = current_of(&rig);
-    let reserved = rig.world.get_non_send::<SwitchInFlight>().is_some();
+    let reserved = rig.world.first_seat_map::<SwitchInFlight>().is_some();
     let pending = rig.world.non_send::<InstallDesk>().overwrite.is_some();
     let body = std::fs::read(rig.root.ghost_dir("A").join(MARKER)).ok();
     assert!(rig.shutdown());
@@ -225,7 +223,7 @@ fn a_worker_that_panics_while_extracting_lets_the_switch_boot_the_ghost() {
             panic!("展開の最中に倒れる");
         });
         let finished = rig.pump_talking_until(|rig| {
-            rig.calls("A").len() == 2 && rig.world.get_non_send::<SwitchInFlight>().is_none()
+            rig.calls("A").len() == 2 && rig.world.first_seat_map::<SwitchInFlight>().is_none()
         });
         let panicked = join_thread_bounded("倒れる背景のスレッド", None, worker).is_err();
         let down = down_rx.recv_timeout(SPIN_WAIT).unwrap_or(false);

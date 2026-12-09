@@ -7,7 +7,11 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::HANDLE;
+use core::ptr::null_mut;
+
+use windows_core::{PCWSTR, w};
+
+use crate::bindings::{HANDLE, HWND};
 
 use super::HelperTerminator;
 use crate::lifecycle::{HelperLifecycle, HelperStatus};
@@ -146,60 +150,55 @@ fn wide(s: &str) -> Vec<u16> {
 /// `HANDLE` を閉じ忘れないよう `OwnedHandle` へ移す。
 fn owned(handle: HANDLE) -> OwnedHandle {
     // SAFETY: 呼び手は作ったばかりで他に持ち主の居ない有効な取っ手を渡す。
-    unsafe { OwnedHandle::from_raw_handle(handle.0) }
+    unsafe { OwnedHandle::from_raw_handle(handle) }
 }
 
 /// 題 `title` の `STATIC`・`HWND_MESSAGE`（message-only）の窓を今のスレッドに作る。
-fn create_hold_window(title: &str) -> windows::Win32::Foundation::HWND {
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE,
-    };
-    use windows::core::{PCWSTR, w};
+fn create_hold_window(title: &str) -> HWND {
+    use crate::bindings::{CreateWindowExW, HWND_MESSAGE};
 
     let title = wide(title);
     // SAFETY: 題の文字列は呼び出しの間生きている。親は HWND_MESSAGE（message-only）。
-    unsafe {
+    let hwnd = unsafe {
         CreateWindowExW(
-            WINDOW_EX_STYLE(0),
+            0,
             w!("STATIC"),
             PCWSTR(title.as_ptr()),
-            WINDOW_STYLE(0),
             0,
             0,
             0,
             0,
-            Some(HWND_MESSAGE),
-            None,
-            None,
-            None,
+            0,
+            HWND_MESSAGE,
+            null_mut(),
+            null_mut(),
+            null_mut(),
         )
-    }
-    .expect("message-only 窓を作れる")
+    };
+    assert!(!hwnd.is_null(), "message-only 窓を作れる");
+    hwnd
 }
 
 /// 窓へ `WM_GETTEXTLENGTH` を期限 30 秒・応答なし判定なし（`SMTO_NORMAL`）で同期に送り、
 /// `(戻り値, 窓の応答, 最後のエラー)` を返す。窓が応答すれば題の長さ（> 0）が返る。
-fn send_get_text_length(hwnd: isize) -> (isize, usize, windows::Win32::Foundation::WIN32_ERROR) {
-    use windows::Win32::Foundation::{GetLastError, HWND, LPARAM, WPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SMTO_NORMAL, SendMessageTimeoutW, WM_GETTEXTLENGTH,
-    };
+fn send_get_text_length(hwnd: isize) -> (isize, usize, u32) {
+    use crate::bindings::{GetLastError, SMTO_NORMAL, SendMessageTimeoutW, WM_GETTEXTLENGTH};
 
     let mut result = 0usize;
     // SAFETY: ポインタを運ばない問い合わせ。宛先が消えても送り手は安全に戻る。
     let ret = unsafe {
         SendMessageTimeoutW(
-            HWND(hwnd as *mut _),
-            WM_GETTEXTLENGTH,
-            WPARAM(0),
-            LPARAM(0),
-            SMTO_NORMAL,
+            hwnd as HWND,
+            WM_GETTEXTLENGTH as u32,
+            0,
+            0,
+            SMTO_NORMAL as u32,
             30_000,
-            Some(&mut result as *mut usize),
+            &mut result,
         )
     };
     // SAFETY: 同じスレッドの直前の呼び出しの最後のエラーを読むだけ。
-    (ret.0, result, unsafe { GetLastError() })
+    (ret, result, unsafe { GetLastError() })
 }
 
 /// 子の入口。旗が無ければ何もせず緑。旗があれば `STATIC`・`HWND_MESSAGE` の窓を作り、
@@ -208,32 +207,39 @@ fn send_get_text_length(hwnd: isize) -> (isize, usize, windows::Win32::Foundatio
 /// （窓の呼び出しで知らせると、その中で届いた送信を配ってしまうおそれがある）。
 #[test]
 fn hold_child_entry() {
-    use windows::Win32::System::Threading::{EVENT_MODIFY_STATE, OpenEventW, SetEvent};
-    use windows::Win32::UI::WindowsAndMessaging::{GetQueueStatus, QS_SENDMESSAGE};
-    use windows::core::PCWSTR;
+    use crate::bindings::{
+        EVENT_MODIFY_STATE, GetQueueStatus, OpenEventW, QS_SENDMESSAGE, SetEvent,
+    };
 
     let Some(event_name) = std::env::var_os(HOLD_CHILD_ENV) else {
         return;
     };
     let event_name = wide(event_name.to_str().expect("イベントの名前は UTF-8"));
     // SAFETY: 名前の文字列は呼び出しの間生きている。
-    let held = owned(
-        unsafe { OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(event_name.as_ptr())) }
-            .expect("親のイベントを開ける"),
-    );
+    let event = unsafe {
+        OpenEventW(
+            EVENT_MODIFY_STATE as u32,
+            false.into(),
+            PCWSTR(event_name.as_ptr()),
+        )
+    };
+    assert!(!event.is_null(), "親のイベントを開ける");
+    let held = owned(event);
     create_hold_window(&hold_title(std::process::id()));
     // 送信が届くまで覗く（親が来なければ 60 秒で諦めて緑で終わる）。下位語＝前回の GetQueueStatus／GetMessage／PeekMessage の後に加わり今もキューにある種類
     // （上位語が今キューにある種類）。
     let deadline = Instant::now() + Duration::from_secs(60);
     // SAFETY: キューの状態を読むだけで、送られてきたメッセージは配らない。
-    while unsafe { GetQueueStatus(QS_SENDMESSAGE) } & QS_SENDMESSAGE.0 == 0 {
+    while unsafe { GetQueueStatus(QS_SENDMESSAGE as u32) } & QS_SENDMESSAGE as u32 == 0 {
         if Instant::now() >= deadline {
             return;
         }
         std::thread::sleep(Duration::from_millis(5));
     }
     // SAFETY: `held` は開いたばかりの有効なイベントの取っ手。
-    unsafe { SetEvent(HANDLE(held.as_raw_handle())) }.expect("イベントを立てられる");
+    unsafe { SetEvent(held.as_raw_handle()) }
+        .ok()
+        .expect("イベントを立てられる");
     std::thread::sleep(Duration::from_secs(60));
 }
 
@@ -249,22 +255,22 @@ impl Drop for KillOnDrop {
 
 /// 題で子の message-only 窓を有界（30 秒）に探す。子が先に終われば赤。
 fn find_child_window(child: &mut KillOnDrop, title: &str) -> isize {
-    use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, HWND_MESSAGE};
-    use windows::core::{PCWSTR, w};
+    use crate::bindings::{FindWindowExW, HWND_MESSAGE};
 
     let name = wide(title);
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         // SAFETY: 題の文字列は呼び出しの間生きている。
-        if let Ok(hwnd) = unsafe {
+        let hwnd = unsafe {
             FindWindowExW(
-                Some(HWND_MESSAGE),
-                None,
+                HWND_MESSAGE,
+                null_mut(),
                 w!("STATIC"),
                 PCWSTR(name.as_ptr()),
             )
-        } {
-            return hwnd.0 as isize;
+        };
+        if !hwnd.is_null() {
+            return hwnd as isize;
         }
         let exited = child.0.try_wait().expect("子の状態を読める");
         assert!(
@@ -289,14 +295,12 @@ fn find_child_window(child: &mut KillOnDrop, title: &str) -> isize {
 /// 長さが返る＝同じスレッドから送る対照で確かめる）で、子が配ってしまった回と見分ける。
 #[test]
 fn terminate_mid_send_releases_synchronous_send() {
-    use windows::Win32::Foundation::{ERROR_TIMEOUT, WAIT_OBJECT_0};
-    use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
-    use windows::core::PCWSTR;
+    use crate::bindings::{CreateEventW, ERROR_TIMEOUT, WAIT_OBJECT_0, WaitForSingleObject};
 
     // 対照: 同じ形の窓が答えれば、応答は題の長さ（> 0）になる。
     let control_title = format!("{}-control", hold_title(std::process::id()));
     let control = create_hold_window(&control_title);
-    let (ret, result, _) = send_get_text_length(control.0 as isize);
+    let (ret, result, _) = send_get_text_length(control as isize);
     assert_ne!(ret, 0, "対照の送信は成功する");
     assert_eq!(
         result,
@@ -307,10 +311,16 @@ fn terminate_mid_send_releases_synchronous_send() {
     let event_name = format!(r"Local\areka-terminator-held-{}", std::process::id());
     let wide_event = wide(&event_name);
     // SAFETY: 名前の文字列は呼び出しの間生きている。手動リセット・初期は下り。
-    let held = owned(
-        unsafe { CreateEventW(None, true, false, PCWSTR(wide_event.as_ptr())) }
-            .expect("イベントを作れる"),
-    );
+    let event = unsafe {
+        CreateEventW(
+            null_mut(),
+            true.into(),
+            false.into(),
+            PCWSTR(wide_event.as_ptr()),
+        )
+    };
+    assert!(!event.is_null(), "イベントを作れる");
+    let held = owned(event);
 
     let exe = std::env::current_exe().expect("テストの実行体の場所を読める");
     let entry = format!(
@@ -336,8 +346,11 @@ fn terminate_mid_send_releases_synchronous_send() {
 
     // 子が送信の到着を見た＝往復の最中（送信は 30 秒の期限までまだ戻らない）。
     // SAFETY: `held` は作ったばかりの有効なイベントの取っ手。
-    let wait = unsafe { WaitForSingleObject(HANDLE(held.as_raw_handle()), 30_000) };
-    assert_eq!(wait, WAIT_OBJECT_0, "子が 30 秒で送信の到着を知らせない");
+    let wait = unsafe { WaitForSingleObject(held.as_raw_handle(), 30_000) };
+    assert_eq!(
+        wait, WAIT_OBJECT_0.0 as u32,
+        "子が 30 秒で送信の到着を知らせない"
+    );
     HelperTerminator::from_child(&child.0)
         .expect("取っ手を複製できる")
         .terminate()
@@ -345,7 +358,7 @@ fn terminate_mid_send_releases_synchronous_send() {
 
     let (ret, result, last_error) = sender.join().expect("送信のスレッドが panic しない");
     assert!(
-        !(ret == 0 && last_error == ERROR_TIMEOUT),
+        !(ret == 0 && last_error == ERROR_TIMEOUT as u32),
         "送信が期限切れで戻った＝終わらせても同期の送信が解けていない（戻り値 {ret}・{last_error:?}）"
     );
     assert_eq!(

@@ -541,7 +541,7 @@ fn bridged_log_fields_are_dropped_from_the_body() {
 
 #[test]
 fn body_is_cut_after_4096_chars_counting_characters() {
-    let exact = "あ".repeat(BODY_CAP_CHARS);
+    let exact = "あ".repeat(TEXT_CAP_CHARS);
     let got = draft(Level::WARN, "kanade", [msg(&exact)]).unwrap();
     assert_eq!(got.body, exact);
 
@@ -687,7 +687,7 @@ fn module_paths_of_session_types_classify_to_expected_kinds() {
     }
     use crate::{
         alert::AlertScene, app_exit::ExitOrigin, boot_config::ConfigInputs,
-        boot_resolve::GhostDecision, exit_wait::WorkGate, ghost_session::GhostSlot,
+        boot_resolve::GhostDecision, exit_wait::WorkGate, ghost_session::GhostSeats,
         ghost_session::RuntimeRebuild, readme::Opener, readme::ReadmeRequest,
         readonly::ReadOnlyRun, roots::report::ReportOccasion, roots::user_root::CopyPlan,
         session_end::SessionEnded, write_failure::WriteFailureTx,
@@ -704,8 +704,8 @@ fn module_paths_of_session_types_classify_to_expected_kinds() {
             Some(Kind::Status),
         ),
         (
-            module_of::<GhostSlot>(),
-            "areka_session::ghost_session",
+            module_of::<GhostSeats>(),
+            "areka_session::ghost_session::ghost_seats",
             Some(Kind::Status),
         ),
         (

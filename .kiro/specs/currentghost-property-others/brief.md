@@ -96,3 +96,8 @@
 - `currentghost.scope(ID).rect` を v0.1.0 の新しい spec `mcp-scope-rect-property` へ、`currentghost.scope(ID).scaling`・`currentghost.scope(ID).currentmonitor.dpi` を v0.1.0 の新しい spec `shell-scale-linkage` へ移した（`verification.md` 5 節の 20・ぱすたの `dic/tategaki.pasta:53`）。動く値の口の持ち主は `mcp-scope-rect-property` になった。
 
 > **2026-11-19 `/kiro-discovery`**: `currentghost.scope(ID).currentmonitor` の残り 4 葉（`rect`・`work`・`primary`・`bpp`）を新しい spec `scope-currentmonitor-property` へ移した（台本「席替え」が使う・v0.4.0）。
+
+## 申し送り（mcp-ssp-catch-up より）
+
+- kanade の状態の問い合わせ `KanadeMsg::StatusQuery` の返事は、`ExecutionStatus::render` の文字列から `areka_kanade::StatusQueryReply`（SHIORI と同じ状態の語 `status` と、台本が忙しいかの `script_busy`）に替わった。MCP の `get_status` だけが `render()` で `scriptbusy` を末尾に付けて答える。
+- `currentghost.status` は `StatusQueryReply` でなく `ExecutionStatus`（SHIORI の `Status` と同じ値）から作る、と mcp-ssp-catch-up の設計で決めた（`.kiro/specs/completed/mcp-ssp-catch-up/design.md` の Revalidation Triggers）。`scriptbusy` は SSP の MCP の語で、プロパティの値には入れない。上の「`get_status.rs` が `ExecutionStatus::render` の値を返している」は古い。

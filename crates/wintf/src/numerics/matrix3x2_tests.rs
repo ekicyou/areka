@@ -6,12 +6,12 @@ use super::*;
 fn rot(deg: f32) -> Matrix3x2 {
     let (s, c) = deg.to_radians().sin_cos();
     Matrix3x2 {
-        M11: c,
-        M12: s,
-        M21: -s,
-        M22: c,
-        M31: 0.0,
-        M32: 0.0,
+        m11: c,
+        m12: s,
+        m21: -s,
+        m22: c,
+        m31: 0.0,
+        m32: 0.0,
     }
 }
 
@@ -29,12 +29,12 @@ fn quarter_rotations_are_axis_aligned() {
 #[test]
 fn float_residue_within_tolerance_is_axis_aligned() {
     let mut m = Matrix3x2::identity();
-    m.M12 = 1e-5;
-    m.M21 = -1e-5;
+    m.m12 = 1e-5;
+    m.m21 = -1e-5;
     assert!(m.axis_aligned(), "1e-5 の残りは沿う");
     let mut q = rot(90.0);
-    q.M11 = 1e-5;
-    q.M22 = -1e-5;
+    q.m11 = 1e-5;
+    q.m22 = -1e-5;
     assert!(q.axis_aligned(), "90 度に 1e-5 の残りも沿う");
 }
 
@@ -42,7 +42,7 @@ fn float_residue_within_tolerance_is_axis_aligned() {
 fn diagonal_rotation_and_shear_are_not_axis_aligned() {
     assert!(!rot(45.0).axis_aligned(), "45 度は沿わない");
     let mut shear = Matrix3x2::identity();
-    shear.M21 = 0.5;
+    shear.m21 = 0.5;
     assert!(!shear.axis_aligned(), "せん断は沿わない");
 }
 

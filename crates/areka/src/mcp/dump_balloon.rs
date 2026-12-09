@@ -24,6 +24,7 @@ use super::dump_surface::{
     Job, PresenterFacts, Reader, Step, check_size, fail, image, judge, refuse, start,
 };
 use super::resolve::ActiveGhost;
+use areka_placement::seat::GhostSeatId;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::target_map::balloon_target;
 
@@ -34,17 +35,19 @@ const TOOL: &str = "dump_balloon";
 
 /// 今答えられればその場で（成功は別のスレッドから）、装着の相がまだなら `later` に預けて答える。
 pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: ReplyTo) {
-    start(world, TOOL, ghost, reply, move |w| answer(w, &args));
+    let seat = ghost.seat;
+    start(world, TOOL, ghost, reply, move |w| answer(w, seat, &args));
 }
 
 /// 今答えられるなら `Some`。装着の相がまだなら `None`（`later` が次のフレームでもう 1 度呼ぶ）。
-fn answer(world: &World, args: &Args) -> Option<Step> {
-    let Some(wiring) = world.get_non_send::<RuntimeWiring>() else {
+fn answer(world: &World, seat: GhostSeatId, args: &Args) -> Option<Step> {
+    let Some(wiring) = areka_placement::seat::in_seat_map::<RuntimeWiring>(world, seat) else {
         return Some(Step::Now(refuse(TOOL, args.scope, judge::NO_WINDOW)));
     };
     if !wiring.attached() {
         return None;
     }
+    let hidden = !args.hide.is_empty();
     let presenter = wiring.presenter();
     let scope = match judge::judge_balloon(&PresenterFacts(presenter), args.scope) {
         Ok(scope) => scope,
@@ -80,7 +83,7 @@ fn answer(world: &World, args: &Args) -> Option<Step> {
     let Some((view, surface)) = text else {
         return Some(Step::Encode(
             scope,
-            balloon_job(scope, canvas, (width, height), None, None),
+            balloon_job(scope, canvas, (width, height), None, None, hidden),
         ));
     };
     let Some(arrangement) = world.get::<Arrangement>(view.slot()) else {
@@ -118,10 +121,10 @@ fn answer(world: &World, args: &Args) -> Option<Step> {
             scope,
             (pending, surface.size()),
             marker,
-            canvas,
-            (width, height),
+            (canvas, (width, height)),
             view.physical_size(),
             offset,
+            hidden,
         ),
     ))
 }
@@ -132,10 +135,10 @@ fn reader(
     scope: u32,
     text: (PendingReadBack, (u32, u32)),
     marker: Option<(PendingReadBack, (u32, u32))>,
-    canvas: Vec<u8>,
-    size: (u32, u32),
+    (canvas, size): (Vec<u8>, (u32, u32)),
     physical: (u32, u32),
     offset: (f32, f32),
+    hidden: bool,
 ) -> Reader {
     let mut canvas = Some(canvas);
     let mut text_bytes = None;
@@ -161,6 +164,7 @@ fn reader(
             size,
             Some(layer),
             marker_layer,
+            hidden,
         )))
     })
 }
@@ -197,6 +201,7 @@ fn balloon_job(
     size: (u32, u32),
     layer: Option<TextLayer>,
     marker: Option<MarkerLayer>,
+    hidden: bool,
 ) -> Job {
     let (width, height) = size;
     Box::new(move |ui| {
@@ -219,8 +224,17 @@ fn balloon_job(
             encode_us = started.elapsed().as_micros() as u64,
             "[mcp] 絵を返す"
         );
-        outcome::with_image(outcome::ok(&judge::balloon_text(scope)), png)
+        outcome::with_image(outcome::ok(&answer_text(scope, hidden)), png)
     })
+}
+
+/// `hide` が空でなければ「隠した項目なしで描き直した」本文、空なら「最後に描いた」本文。
+fn answer_text(scope: u32, hidden: bool) -> String {
+    if hidden {
+        judge::balloon_redrawn_text(scope)
+    } else {
+        judge::balloon_text(scope)
+    }
 }
 
 #[cfg(test)]

@@ -53,7 +53,7 @@ impl tracing::Subscriber for CaptureSubscriber {
 }
 
 /// 捕捉の窓の受け手だけが答える目印（`areka-actor` の `spawn.rs` に同じ形がある）。
-pub(crate) type CaptureWindowMarker = [(); 0x6172_656B];
+pub type CaptureWindowMarker = [(); 0x6172_656B];
 
 /// `capture` が差す窓専用の受け手。中の `CaptureSubscriber` へそのまま渡し、
 /// 目印に答えるのと記録を渡すのは窓が開いているあいだだけ。

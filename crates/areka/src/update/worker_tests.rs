@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
 
-use areka_kanade::resources::{ResourceOutcome, is_allowed_resource_id};
+use areka_kanade::resources::{ResourceId, ResourceOutcome, is_allowed_resource_id};
 use areka_kanade::{KanadeMsg, RaiseOutcome, ShioriMethod, WaitBudget};
 use areka_runtime::spine::{Progress, SPIN_WAIT, join_bounded, join_thread_bounded, wait_recv};
 use areka_update::{Fetch, FetchError};
@@ -82,7 +82,7 @@ fn ports_counting(
     new_fetch: NewFetch,
     online: &'static OnlineCounter,
 ) -> (KanadePorts, Receiver<DeskAsk>) {
-    let (desk, asks) = mpsc::channel();
+    let (desk, asks) = wintf::ecs::world::waking_channel();
     (
         KanadePorts {
             kanade,
@@ -213,7 +213,14 @@ fn resources_answered(
     let answerer = thread::spawn(move || {
         match recv_within("照会が 1 件届く", &rx) {
             KanadeMsg::ResourceQuery { ids, reply } => {
-                assert_eq!(ids, ["homeurl", "useorigin1"], "2 つを 1 回で照会する");
+                assert_eq!(
+                    ids,
+                    [
+                        ResourceId::Fixed("homeurl"),
+                        ResourceId::Fixed("useorigin1")
+                    ],
+                    "2 つを 1 回で照会する"
+                );
                 let _ = reply.send(ids.into_iter().zip(answers).collect());
             }
             _ => panic!("ResourceQuery のはず"),
@@ -498,6 +505,7 @@ fn reload_and_started_are_asked_to_desk() {
 /// 対象 0 の依頼（ゴースト `emo2`）。
 fn empty_order(reason: UpdateReason) -> UpdateOrder {
     UpdateOrder {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         targets: Vec::new(),
         reason,
         summary: SummaryKind::Result,
@@ -521,7 +529,7 @@ fn run_one(
     mpsc::Sender<UpdateJob>,
     ActorHandle,
 ) {
-    let (desk, asks) = mpsc::channel();
+    let (desk, asks) = wintf::ecs::world::waking_channel();
     let (jobs, handle) = spawn_worker(desk, gate, new_fetch, online);
     let (kanade, rx) = mpsc::channel();
     jobs.send(UpdateJob {
@@ -538,8 +546,8 @@ fn run_one(
 fn take_query(
     rx: &Receiver<KanadeMsg>,
 ) -> (
-    Vec<&'static str>,
-    areka_actor::ReplySender<Vec<(&'static str, ResourceOutcome)>>,
+    Vec<ResourceId>,
+    areka_actor::ReplySender<Vec<(ResourceId, ResourceOutcome)>>,
 ) {
     match recv_within("仕事の送出端へ照会が届く", rx) {
         KanadeMsg::ResourceQuery { ids, reply } => (ids, reply),
@@ -683,6 +691,7 @@ fn balloon_dir_begin_dir(roots: BasewareRoots, exe: &Path, dir: PathBuf) -> Stri
         dir,
         name: "B".to_owned(),
         descript_homeurl: Some(HOMEURL.to_owned()),
+        alias: false,
     });
     let (new_fetch, made) = counting_fetch();
     let (asks, rx, jobs, handle) = run_one(
@@ -753,6 +762,7 @@ fn balloon_without_homeurl_is_skipped_and_not_copied() {
         dir: exe.join("balloon").join("b1"),
         name: "B".to_owned(),
         descript_homeurl: None,
+        alias: false,
     });
     let (new_fetch, made) = counting_fetch();
     let (asks, rx, jobs, handle) = run_one(
@@ -794,6 +804,7 @@ fn abandoned_at_resources_does_not_copy_the_balloon_target() {
         dir: exe.join("balloon").join("b1"),
         name: "B".to_owned(),
         descript_homeurl: Some(HOMEURL.to_owned()),
+        alias: false,
     });
     let (asks, rx, jobs, handle) = run_one(
         order,
@@ -958,3 +969,6 @@ fn winhttp_is_spelled_only_in_two_production_files() {
         "2 つとも綴っている（検査が空振りしていない）"
     );
 }
+
+#[path = "worker_alias_tests.rs"]
+mod worker_alias_tests;

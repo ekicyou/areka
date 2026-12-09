@@ -4,31 +4,33 @@
 
 .DESCRIPTION
   1. sample fetch: URL の行の検体の取り寄せ（tools/sample-fetch.ps1 を別のプロセスで・通信するのはこの段だけ）。
-     失敗したら cargo test を回す段（7・10）を skipped (sample fetch failed) として回さない（ほかの段は回す）
+     失敗したら cargo test を回す段（9・12）を skipped (sample fetch failed) として回さない（ほかの段は回す）
   2. i686 ターゲットの導入（入っていれば何もしない）
   3. i686 の成果物（helper・偽 DLL 2 つ）のビルド＝x64 の areka-shiori-client e2e が spawn／load する
   4. 今の機械の arch の helper を明示のターゲット（x86_64-pc-windows-msvc か aarch64-pc-windows-msvc）で建てる＝x64 の試験の実際の helper はこの出力を直に指し、最後の段がこれを target\debug へ写す
   5. 今の機械の arch の偽 DLL（areka-shiori-testdll）のビルド＝x64 の試験が従来の口だけの DLL を load する（cargo test は cdylib だけのクレートを建てない）
   6. cargo fmt --check（-Format のときは先に cargo fmt --all で整形する）
-  7. x64 のワークスペース全テスト（--no-fail-fast・-j 4＝ページング不足 os error 1455 の回避）
-  8. 機能 toml を有効にした dola のテスト（cargo test -p dola --features toml・検体を使わないので取り寄せが赤でも回す）
-  9. dola non-windows check: Windows でない target（x86_64-unknown-linux-gnu）の導入と、機能 toml を有効にした dola のコンパイル検査（cargo check・時刻の土台が Windows でない所で通ることを示す）
-  10. i686 でしか走らないテスト（host-32 系）
-  11. crates.io 公開前の確認（tools/crates-io.ps1 の包むだけの形・ネットを使わない）
-  12. 道具の文字コードの判定（tools/encoding-check.ps1 を別のプロセスで・ネットを使わない・規則 F でこの台本の Step が見つからない命令の段を赤に記録することも見る）
-  13. リリースノートの道具の自分の検査（tools/release-notes.ps1 -SelfTest を別のプロセスで・ネットを使わない）
-  14. 俯瞰の HTML の道具の自分の検査（.claude/skills/kiro-next/overview/roadmap-overview.ps1 -SelfTest を別のプロセスで・ネットを使わない）
-  15. helper を写す道具の自分の検査（tools/sync-helpers.ps1 -SelfTest を別のプロセスで・ネットを使わない）
-  16. sample fetch check: 取り寄せの段の自分の検査（tools/sample-fetch.ps1 -SelfTest を別のプロセスで・ネットを使わない）
-  17. package check: 梱包の道具の自分の検査（tools/package.ps1 -SelfTest を別のプロセスで・コミット済みの検体を読むだけ・ネットを使わない）
-  18. exe install check: exe を机へ置く道具の自分の検査（tools/exe-install.selftest.ps1 を別のプロセスで・偽の置き場で回す）
-  19. load flake check: 揺れるテストの道具の自分の検査（tools/load-flake.ps1 -SelfTest を別のプロセスで・ネットを使わない）
-  20. mouse input check: マウス入力の道具の自分の検査（tools/mouse-input.ps1 -SelfTest を別のプロセスで・ネットを使わない）
-  21. app icon check: アプリアイコンの道具の自分の検査（tools/app-icon.ps1 -SelfTest を別のプロセスで・ネットを使わない）
-  22. cursor art check: カーソルの絵の道具の自分の検査（tools/cursor-art.ps1 -SelfTest を別のプロセスで・ネットを使わない）
-  23. perf loop selftest: 性能改善ループの道具の自分の検査（tools/perf/perf-loop.ps1 selftest を別のプロセスで・いちばん長いので最後）
-  24. -License のときだけ cargo deny check と cargo about generate（テストと同時に回すと rustc がメモリ不足で落ちるので最後に直列で）
-  25. 最後の段: 明示のターゲットで建てた helper を target\debug\areka-shiori-host.<arch>.exe へ写す（tools/sync-helpers.ps1・x86 と今の機械の arch は必ず・cargo の出力の接尾辞なしの名前には触れない）
+  7. bindings drift check: 束縛の生成物の食い違いの確かめ（cargo run -p tool-bindings -- --check・生成物が今の指示書どおりか）
+  8. bindings api guard: 束縛の公開の宣言の見張り（tools/bindings-api-guard.ps1 を別のプロセスで・ネットを使わない）
+  9. x64 のワークスペース全テスト（--no-fail-fast・-j 4＝ページング不足 os error 1455 の回避）
+  10. 機能 toml を有効にした dola のテスト（cargo test -p dola --features toml・検体を使わないので取り寄せが赤でも回す）
+  11. dola non-windows check: Windows でない target（x86_64-unknown-linux-gnu）の導入と、機能 toml を有効にした dola のコンパイル検査（cargo check・時刻の土台が Windows でない所で通ることを示す）
+  12. i686 でしか走らないテスト（host-32 系）
+  13. crates.io 公開前の確認（tools/crates-io.ps1 の包むだけの形・ネットを使わない）
+  14. 道具の文字コードの判定（tools/encoding-check.ps1 を別のプロセスで・ネットを使わない・規則 F でこの台本の Step が見つからない命令の段を赤に記録することも見る）
+  15. リリースノートの道具の自分の検査（tools/release-notes.ps1 -SelfTest を別のプロセスで・ネットを使わない）
+  16. 俯瞰の HTML の道具の自分の検査（.claude/skills/kiro-next/overview/roadmap-overview.ps1 -SelfTest を別のプロセスで・ネットを使わない）
+  17. helper を写す道具の自分の検査（tools/sync-helpers.ps1 -SelfTest を別のプロセスで・ネットを使わない）
+  18. sample fetch check: 取り寄せの段の自分の検査（tools/sample-fetch.ps1 -SelfTest を別のプロセスで・ネットを使わない）
+  19. package check: 梱包の道具の自分の検査（tools/package.ps1 -SelfTest を別のプロセスで・コミット済みの検体を読むだけ・ネットを使わない）
+  20. exe install check: exe を机へ置く道具の自分の検査（tools/exe-install.selftest.ps1 を別のプロセスで・偽の置き場で回す）
+  21. load flake check: 揺れるテストの道具の自分の検査（tools/load-flake.ps1 -SelfTest を別のプロセスで・ネットを使わない）
+  22. mouse input check: マウス入力の道具の自分の検査（tools/mouse-input.ps1 -SelfTest を別のプロセスで・ネットを使わない）
+  23. app icon check: アプリアイコンの道具の自分の検査（tools/app-icon.ps1 -SelfTest を別のプロセスで・ネットを使わない）
+  24. cursor art check: カーソルの絵の道具の自分の検査（tools/cursor-art.ps1 -SelfTest を別のプロセスで・ネットを使わない）
+  25. perf loop selftest: 性能改善ループの道具の自分の検査（tools/perf/perf-loop.ps1 selftest を別のプロセスで・いちばん長いので最後）
+  26. -License のときだけ cargo deny check と cargo about generate（テストと同時に回すと rustc がメモリ不足で落ちるので最後に直列で）
+  27. 最後の段: 明示のターゲットで建てた helper を target\debug\areka-shiori-host.<arch>.exe へ写す（tools/sync-helpers.ps1・x86 と今の機械の arch は必ず・cargo の出力の接尾辞なしの名前には触れない）
   段が赤でも止めずに最後まで回し、段ごとの合否を一覧にして、1 つでも赤なら終了コード 1 で終わる。
   一覧には検査したコミットと、始めた時点の未コミットの変更の件数も出す（「直近の緑」で再実行を省けるかの証拠）。
 
@@ -78,6 +80,8 @@ Step 'build host-arch helper' { cargo build -p areka-shiori-host --target $hostT
 Step 'build x64 test dll' { cargo build -p areka-shiori-testdll }
 if ($Format) { Step 'cargo fmt (format)' { cargo fmt --all } }
 Step 'fmt --check' { cargo fmt --all -- --check }
+Step 'bindings drift check' { cargo run -p tool-bindings -- --check }
+Step 'bindings api guard' { pwsh -NoProfile -File tools/bindings-api-guard.ps1 }
 TestStep 'x64 workspace tests' { cargo test --workspace --no-fail-fast -j 4 }
 Step 'dola toml feature tests' { cargo test -p dola --features toml --no-fail-fast -j 4 }
 Step 'dola non-windows check' {

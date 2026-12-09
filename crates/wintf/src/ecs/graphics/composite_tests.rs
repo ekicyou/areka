@@ -2,15 +2,15 @@
 //! 写した絵が、offset を変換に入れて直接描いた絵（`render_surface` の今の道）とビットで一致する。
 
 use super::composite::{SurfaceComposite, compose_or_drop};
+use super::visual::Visual;
 use super::visual::emit_test_support::*;
 use super::visual::*;
+use crate::bindings::POINT;
+use crate::bindings::*;
 use crate::ecs::layout::Arrangement;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::POINT;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
 
 /// 写し先の大きさと、入れ物を置く整数の offset（Surface Atlas の中の位置を模す）。
@@ -39,15 +39,18 @@ fn rect(left: f32, top: f32, right: f32, bottom: f32) -> D2D_RECT_F {
 
 fn scale(s: f32) -> Matrix3x2 {
     Matrix3x2 {
-        M11: s,
-        M22: s,
+        m11: s,
+        m22: s,
         ..Matrix3x2::identity()
     }
 }
 
 /// 根の命令の列（緑の (1,1)-(10,10)）。
 fn root_list() -> ID2D1CommandList {
-    solid(rect(1.0, 1.0, 10.0, 10.0), [0, 255, 0, 255]).command_list
+    solid(rect(1.0, 1.0, 10.0, 10.0), [0, 255, 0, 255])
+        .command_list
+        .get()
+        .clone()
 }
 
 /// 16×16 の根の下に赤と、重なる半透明でない青、回転した図形の切り抜きの下の青。
@@ -93,8 +96,8 @@ fn tree(world: &mut World) -> Entity {
 /// 今の道: offset を変換に入れ、根の列を `DrawImage`（`LINEAR`・`SOURCE_OVER`）し、木を再生する。
 fn direct(s: f32, list: Option<&ID2D1CommandList>, commands: &[DrawCommand]) -> Pixels {
     let transform = Matrix3x2 {
-        M31: OFFSET.x as f32,
-        M32: OFFSET.y as f32,
+        m31: OFFSET.x as f32,
+        m32: OFFSET.y as f32,
         ..scale(s)
     };
     draw_to_pixels(DST, DST, transform, |dc| unsafe {
@@ -263,7 +266,9 @@ fn compose_leaves_dc_without_target_and_identity_transform() {
         .unwrap();
     let mut after = Matrix3x2::default();
     unsafe {
-        assert!(dc.GetTarget().is_err(), "合成の後も DC に的が残る");
+        let mut target = None;
+        dc.GetTarget(&mut target);
+        assert!(target.is_none(), "合成の後も DC に的が残る");
         dc.GetTransform(&mut after);
     }
     assert_eq!(after, Matrix3x2::identity());

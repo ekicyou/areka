@@ -4,12 +4,14 @@
 //! `balloon/<名>`）を置き、今の 3 つの `dir`・名前・倒れ先の `homeurl` と、`updateother` の
 //! 名前引き（目録の `name` と完全一致）を判定する。
 
+use areka_placement::seat::GhostSeatId;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 
 use areka_actor::ReplySender;
 use areka_ghost::BasewareRoot;
-use areka_kanade::resources::ResourceOutcome;
+use areka_ghost::catalog_roots::{Aliases, ShellAlias};
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_kanade::{KanadeMsg, KanadeNotice};
 use bevy_ecs::world::World;
 use log_capture_kit::{CapturedEvent, capture};
@@ -89,6 +91,7 @@ fn spec(kind: TargetKind, dir: PathBuf, name: &str, homeurl: Option<&str>) -> Ta
         dir,
         name: name.to_owned(),
         descript_homeurl: homeurl.map(str::to_owned),
+        alias: false,
     }
 }
 
@@ -316,7 +319,13 @@ fn current_balloon_inside_the_ghost_is_the_update_target() {
 fn resolve_targets_reads_the_slot_and_the_boot_context() {
     let root = Root::new("areka-update-resolve-world");
     let (world, _kanade) = slot_world(root.tmp.path(), "emo", "kaku");
-    let (specs, events) = capture(|| resolve_targets(&world, &all_three()));
+    let (specs, events) = capture(|| {
+        resolve_targets(
+            &world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &all_three(),
+        )
+    });
     assert_eq!(
         specs,
         vec![
@@ -343,7 +352,14 @@ fn resolve_targets_reads_the_slot_and_the_boot_context() {
 #[test]
 fn resolve_targets_without_a_context_resolves_nothing() {
     let world = World::new();
-    assert!(resolve_targets(&world, &all_three()).is_empty());
+    assert!(
+        resolve_targets(
+            &world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &all_three()
+        )
+        .is_empty()
+    );
 }
 
 // ---------------------------------------------------------------- homeurl の写しと「選べるか」
@@ -351,7 +367,7 @@ fn resolve_targets_without_a_context_resolves_nothing() {
 const COPY_URL: &str = "https://shiori.example/emo/";
 
 /// kanade に届いた照会（名前の列と返信端）。照会でない送出は無い。
-fn queries(kanade: &Receiver<KanadeMsg>) -> Vec<(Vec<&'static str>, ReplySender<QueryReply>)> {
+fn queries(kanade: &Receiver<KanadeMsg>) -> Vec<(Vec<ResourceId>, ReplySender<QueryReply>)> {
     kanade
         .try_iter()
         .map(|msg| match msg {
@@ -362,7 +378,11 @@ fn queries(kanade: &Receiver<KanadeMsg>) -> Vec<(Vec<&'static str>, ReplySender<
 }
 
 fn copy(world: &World) -> Option<String> {
-    world.non_send::<UpdateDesk>().ghost_homeurl.clone()
+    world
+        .non_send::<UpdateDesk>()
+        .ghost_homeurl
+        .get(&areka_placement::seat::GhostSeatId::FIRST)
+        .cloned()
 }
 
 /// 3 つとも更新先が無ければ選べない（ゴースト `bare`・バルーン `plain`・シェルは解けない）。
@@ -370,7 +390,10 @@ fn copy(world: &World) -> Option<String> {
 fn not_selectable_when_none_of_the_three_has_a_source() {
     let root = Root::new("areka-update-can-none");
     let (world, _kanade) = slot_world(root.tmp.path(), "bare", "plain");
-    assert!(!can_update(&world));
+    assert!(!can_update(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST
+    ));
 }
 
 /// 写しに在れば選べる（`descript.txt` は 3 つとも無い）。
@@ -378,8 +401,14 @@ fn not_selectable_when_none_of_the_three_has_a_source() {
 fn selectable_when_the_copy_has_one() {
     let root = Root::new("areka-update-can-copy");
     let (mut world, _kanade) = slot_world(root.tmp.path(), "bare", "plain");
-    world.non_send_mut::<UpdateDesk>().ghost_homeurl = Some(COPY_URL.to_owned());
-    assert!(can_update(&world));
+    world.non_send_mut::<UpdateDesk>().ghost_homeurl.insert(
+        areka_placement::seat::GhostSeatId::FIRST,
+        COPY_URL.to_owned(),
+    );
+    assert!(can_update(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST
+    ));
 }
 
 /// `descript.txt` の 1 つ（バルーン）に在れば選べる。
@@ -387,7 +416,10 @@ fn selectable_when_the_copy_has_one() {
 fn selectable_when_one_descript_has_one() {
     let root = Root::new("areka-update-can-descript");
     let (world, _kanade) = slot_world(root.tmp.path(), "bare", "kaku");
-    assert!(can_update(&world));
+    assert!(can_update(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST
+    ));
 }
 
 /// 走っている間と答え待ちの間は選べない（段が `Idle` に戻れば選べる）。読み直しの切替の後送りを
@@ -396,21 +428,42 @@ fn selectable_when_one_descript_has_one() {
 fn not_selectable_while_an_update_runs_or_after_exit_or_without_a_desk() {
     let root = Root::new("areka-update-can-running");
     let (mut world, _kanade) = slot_world(root.tmp.path(), "emo", "kaku");
-    assert!(can_update(&world), "対照: 走っていなければ選べる");
+    assert!(
+        can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
+        "対照: 走っていなければ選べる"
+    );
     for stage in [Stage::Running, Stage::AwaitingExec] {
         world.non_send_mut::<UpdateDesk>().stage = stage;
-        assert!(!can_update(&world), "{stage:?}");
+        assert!(
+            !can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
+            "{stage:?}"
+        );
     }
     world.non_send_mut::<UpdateDesk>().stage = Stage::Idle;
-    assert!(can_update(&world), "対照: 段が戻れば選べる");
+    assert!(
+        can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
+        "対照: 段が戻れば選べる"
+    );
     world.non_send_mut::<UpdateDesk>().after_switch = Some((PathBuf::from("emo"), Vec::new()));
-    assert!(!can_update(&world), "読み直しの切替の後送りを持つ間");
+    assert!(
+        !can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
+        "読み直しの切替の後送りを持つ間"
+    );
     world.non_send_mut::<UpdateDesk>().after_switch = None;
-    assert!(can_update(&world), "対照: 後送りを使い切れば選べる");
+    assert!(
+        can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
+        "対照: 後送りを使い切れば選べる"
+    );
     let _ = begin_close(&mut world);
-    assert!(!can_update(&world), "終了が始まった後");
+    assert!(
+        !can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
+        "終了が始まった後"
+    );
     world.remove_non_send::<UpdateDesk>();
-    assert!(!can_update(&world), "窓口が無い");
+    assert!(
+        !can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
+        "窓口が無い"
+    );
 }
 
 /// 定常到達のたびに写しを消して `homeurl` の照会が 1 件飛び、空でない返事だけが前後の空白を落として
@@ -419,26 +472,32 @@ fn not_selectable_while_an_update_runs_or_after_exit_or_without_a_desk() {
 fn reaching_steady_sends_one_query_and_the_reply_lands_in_the_copy() {
     let root = Root::new("areka-update-steady-query");
     let (mut world, kanade) = slot_world(root.tmp.path(), "bare", "plain");
-    world.non_send_mut::<UpdateDesk>().ghost_homeurl = Some("https://old.example/".to_owned());
+    world.non_send_mut::<UpdateDesk>().ghost_homeurl.insert(
+        areka_placement::seat::GhostSeatId::FIRST,
+        "https://old.example/".to_owned(),
+    );
 
     on_steady(&mut world);
     assert_eq!(copy(&world), None, "定常到達で写しは消える");
     let mut sent = queries(&kanade);
     assert_eq!(sent.len(), 1);
     let (ids, reply) = sent.remove(0);
-    assert_eq!(ids, vec!["homeurl"]);
+    assert_eq!(ids, vec![ResourceId::Fixed("homeurl")]);
 
     drain(&mut world);
     assert_eq!(copy(&world), None, "返事の前");
     reply
         .send(vec![(
-            "homeurl",
+            ResourceId::Fixed("homeurl"),
             ResourceOutcome::Value(format!("{COPY_URL} ")),
         )])
         .expect("返事待ちは生きている");
     drain(&mut world);
     assert_eq!(copy(&world).as_deref(), Some(COPY_URL));
-    assert!(can_update(&world));
+    assert!(can_update(
+        &world,
+        areka_placement::seat::GhostSeatId::FIRST
+    ));
 
     // 次の定常到達: 空・空白だけの返事は写しに載らない。
     for blank in ["", " "] {
@@ -447,11 +506,17 @@ fn reaching_steady_sends_one_query_and_the_reply_lands_in_the_copy() {
         assert_eq!(sent.len(), 1);
         let (_, reply) = sent.remove(0);
         reply
-            .send(vec![("homeurl", ResourceOutcome::Value(blank.to_owned()))])
+            .send(vec![(
+                ResourceId::Fixed("homeurl"),
+                ResourceOutcome::Value(blank.to_owned()),
+            )])
             .expect("返事待ちは生きている");
         drain(&mut world);
         assert_eq!(copy(&world), None, "{blank:?}");
-        assert!(!can_update(&world), "{blank:?}");
+        assert!(
+            !can_update(&world, areka_placement::seat::GhostSeatId::FIRST),
+            "{blank:?}"
+        );
     }
 }
 
@@ -471,11 +536,11 @@ fn exit_discards_the_pending_query_reply() {
         1,
         "{events:?}"
     );
-    assert!(world.non_send::<UpdateDesk>().homeurl_query.is_none());
+    assert!(world.non_send::<UpdateDesk>().homeurl_query.is_empty());
     assert!(
         reply
             .send(vec![(
-                "homeurl",
+                ResourceId::Fixed("homeurl"),
                 ResourceOutcome::Value(COPY_URL.to_owned())
             )])
             .is_err(),
@@ -494,7 +559,8 @@ fn update_current_submits_the_current_three_as_manual() {
     let (worker, jobs) = mpsc::channel();
     world.non_send_mut::<UpdateDesk>().worker = Some(worker);
 
-    let ((), events) = capture(|| update_current(&mut world));
+    let ((), events) =
+        capture(|| update_current(&mut world, areka_placement::seat::GhostSeatId::FIRST));
     // シェルも頼んだ（解けずに飛ばされた）ことを記録で確かめる。
     let skipped = events_named(&events, "update_target_skipped");
     assert_eq!(skipped.len(), 1, "{events:?}");
@@ -515,14 +581,14 @@ fn steady_notice_sends_one_homeurl_query_each_time() {
     let root = Root::new("areka-update-steady-notice");
     let (mut world, kanade) = slot_world(root.tmp.path(), "bare", "plain");
     world.insert_resource(crate::BODY_SYSTEMS);
-    on_notice(&mut world, KanadeNotice::Steady);
+    on_notice(&mut world, GhostSeatId::FIRST, KanadeNotice::Steady);
     let first = queries(&kanade);
     assert_eq!(first.len(), 1);
-    assert_eq!(first[0].0, vec!["homeurl"]);
-    on_notice(&mut world, KanadeNotice::Steady);
+    assert_eq!(first[0].0, vec![ResourceId::Fixed("homeurl")]);
+    on_notice(&mut world, GhostSeatId::FIRST, KanadeNotice::Steady);
     let second = queries(&kanade);
     assert_eq!(second.len(), 1, "2 度目の定常到達で 1 件（計 2 件）");
-    assert_eq!(second[0].0, vec!["homeurl"]);
+    assert_eq!(second[0].0, vec![ResourceId::Fixed("homeurl")]);
 }
 
 /// 照会の失敗と返信端の断は、どちらも `warn!(update_homeurl_query_failed)` を 1 件残して写しを空のまま
@@ -538,14 +604,14 @@ fn a_failed_or_dropped_reply_warns_once_and_leaves_the_copy_empty() {
     let (_, reply) = queries(&kanade).remove(0);
     reply
         .send(vec![(
-            "homeurl",
+            ResourceId::Fixed("homeurl"),
             ResourceOutcome::Failed("timeout".to_owned()),
         )])
         .expect("返事待ちは生きている");
     let ((), events) = capture(|| drain(&mut world));
     assert_eq!(failed_warnings(&events), vec![Level::WARN], "{events:?}");
     assert_eq!(copy(&world), None);
-    assert!(world.non_send::<UpdateDesk>().homeurl_query.is_none());
+    assert!(world.non_send::<UpdateDesk>().homeurl_query.is_empty());
 
     on_steady(&mut world);
     let (_, reply) = queries(&kanade).remove(0);
@@ -553,7 +619,7 @@ fn a_failed_or_dropped_reply_warns_once_and_leaves_the_copy_empty() {
     let ((), events) = capture(|| drain(&mut world));
     assert_eq!(failed_warnings(&events), vec![Level::WARN], "{events:?}");
     assert_eq!(copy(&world), None);
-    assert!(world.non_send::<UpdateDesk>().homeurl_query.is_none());
+    assert!(world.non_send::<UpdateDesk>().homeurl_query.is_empty());
 }
 
 /// 終了が始まった後の定常到達は照会を掛け直さない（kanade へ 0 件・返事待ちも持たない）。
@@ -564,5 +630,57 @@ fn steady_after_exit_does_not_query_again() {
     let _ = begin_close(&mut world);
     on_steady(&mut world);
     assert!(queries(&kanade).is_empty());
-    assert!(world.non_send::<UpdateDesk>().homeurl_query.is_none());
+    assert!(world.non_send::<UpdateDesk>().homeurl_query.is_empty());
+}
+
+fn aliased_here(root: &Root) -> Here {
+    write_descript(&root.path("dev/ghost/ghost/master"), "name,AliasGhost");
+    write_descript(&root.path("dev/shell"), "name,AliasShell");
+    write_descript(&root.path("dev/balloon"), "name,AliasBalloon");
+    let here = root.here();
+    Here {
+        roots: here.roots.clone().with_aliases(Aliases {
+            ghosts: vec![root.path("dev/ghost")],
+            balloons: vec![root.path("dev/balloon")],
+            shells: vec![ShellAlias {
+                ghost: "emo".to_owned(),
+                dir: root.path("dev/shell"),
+            }],
+        }),
+        ..here
+    }
+}
+
+#[test]
+fn alias_origin_targets_carry_the_mark() {
+    let root = Root::new("areka-update-resolve-alias-mark");
+    let here = Here {
+        ghost_dir: root.path("dev/ghost"),
+        shell_dir: Some(root.path("dev/shell")),
+        balloon_dir: root.path("dev/balloon"),
+        ..aliased_here(&root)
+    };
+    let specs = resolve(&here, &all_three());
+    assert_eq!(specs.len(), 3, "{specs:?}");
+    assert!(specs.iter().all(|s| s.alias), "{specs:?}");
+}
+
+#[test]
+fn updateother_finds_the_shell_alias_and_marks_it() {
+    let root = Root::new("areka-update-resolve-alias-other");
+    let raw = RawUpdateRequest::Other(vec![
+        (TargetKind::Shell, "AliasShell".to_owned()),
+        (TargetKind::Shell, "MasterShell".to_owned()),
+        (TargetKind::Balloon, "AliasBalloon".to_owned()),
+    ]);
+    let specs = resolve(&aliased_here(&root), &raw);
+    let marks: Vec<_> = specs.iter().map(|s| (s.dir.clone(), s.alias)).collect();
+    assert_eq!(
+        marks,
+        vec![
+            (root.path("dev/shell"), true),
+            (root.path("ghost/emo/shell/master"), false),
+            (root.path("dev/balloon"), true),
+        ]
+    );
 }

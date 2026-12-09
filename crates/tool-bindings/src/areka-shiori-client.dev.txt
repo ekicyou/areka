@@ -1,0 +1,24 @@
+--out crates/areka-shiori-client/tests/support/bindings.rs
+--dead-code
+--filter
+  COPYDATASTRUCT
+  CloseHandle
+  CreateToolhelp32Snapshot
+  GUITHREADINFO
+  GetCurrentProcessId
+  GetGUIThreadInfo
+  GetThreadId
+  GetWindowThreadProcessId
+  HANDLE
+  HWND
+  LPARAM
+  OpenThread
+  SendMessageW
+  TH32CS_SNAPTHREAD
+  THREADENTRY32
+  Thread32First
+  Thread32Next
+  WAIT_OBJECT_0
+  WM_COPYDATA
+  WPARAM
+  WaitForSingleObject

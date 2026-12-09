@@ -39,17 +39,39 @@ fn boot(
     Result<BootResolved, AlertScene>,
     Vec<log_capture_kit::CapturedEvent>,
 ) {
+    boot_as(resolved, profile, startup, &BootRequest::default(), QUIET)
+}
+
+fn boot_as(
+    resolved: Result<areka_session::roots::ResolvedRoots, areka_session::roots::RootError>,
+    profile: &Path,
+    startup: &mut StartupInstall,
+    request: &BootRequest,
+    before: BeforeBootEnv,
+) -> (
+    Result<BootResolved, AlertScene>,
+    Vec<log_capture_kit::CapturedEvent>,
+) {
     log_capture_kit::capture(|| {
         resolve_boot_with_env(
             resolved,
-            &BootRequest::default(),
+            request,
             startup,
-            QUIET,
+            before,
             profile,
             no_pick,
             |_, dir| dir.to_path_buf(),
         )
     })
+}
+
+/// 起動の後に World へ移した、起動の後に呼ぶゴースト。
+fn call_after_boot(startup: StartupInstall) -> Option<String> {
+    let mut world = World::new();
+    install(&mut world, startup);
+    world
+        .remove_resource::<super::super::startup_call::StartupCallGhost>()
+        .map(|call| call.0)
 }
 
 fn args(archives: Vec<PathBuf>, call_ghost: bool) -> InstallArgs {
@@ -86,9 +108,10 @@ fn ghost_installed_into_an_empty_root_is_chosen_as_the_only_one() {
     assert!(started < resolved && started.is_some(), "入れてから選ぶ");
 }
 
-/// callghost で、記憶の前回のゴーストより先に入れたゴーストが選ばれる。
+/// callghost で入れたゴーストは起動の選びに使わず（記憶の前回のゴーストで起動する）、起動の後に呼ぶ
+/// ゴーストとして World へ移る。
 #[test]
-fn callghost_wins_over_the_remembered_ghost() {
+fn callghost_keeps_the_usual_choice_and_is_carried_to_after_boot() {
     let root = root_with("startup-flow-callghost", &["g1"], Some("g1"));
     let dir = TempPath::under_target("startup-flow-nar");
     let mut startup = StartupInstall::new_with(args(vec![ghost_nar(&dir, "g2", &[])], true), None);
@@ -99,9 +122,52 @@ fn callghost_wins_over_the_remembered_ghost() {
     );
     assert_eq!(
         route(got),
-        (GhostRoute::CallGhost, root.child("ghost").join("g2"))
+        (GhostRoute::Memory, root.child("ghost").join("g1"))
     );
     assert_eq!(events_named(&events, "startup_callghost_chosen").len(), 1);
+    assert_eq!(call_after_boot(startup).as_deref(), Some("g2"));
+}
+
+/// `--install` 無し・読み取りだけ・起動の引数でゴースト指定のどれでも、起動の後に呼ぶゴーストは置かれない。
+#[test]
+fn callghost_is_not_carried_without_install_readonly_or_boot_target() {
+    let dir = TempPath::under_target("startup-flow-nar");
+    let readonly = BeforeBootEnv {
+        readonly: true,
+        alert_suppressed: true,
+    };
+    let pointed = BootRequest {
+        ghost: Some("g1".to_owned()),
+        ..Default::default()
+    };
+    let cases: [(&str, Vec<PathBuf>, &BootRequest, BeforeBootEnv); 3] = [
+        ("no_install", Vec::new(), &BootRequest::default(), QUIET),
+        (
+            "readonly",
+            vec![ghost_nar(&dir, "g2", &[])],
+            &BootRequest::default(),
+            readonly,
+        ),
+        (
+            "boot_target",
+            vec![ghost_nar(&dir, "g3", &[])],
+            &pointed,
+            QUIET,
+        ),
+    ];
+    for (label, archives, request, before) in cases {
+        let root = root_with("startup-flow-callghost-not", &["g1"], Some("g1"));
+        let mut startup = StartupInstall::new_with(args(archives, true), None);
+        let (got, _) = boot_as(
+            areka_session::roots::single_env(root.path().to_path_buf()),
+            &root.child("app-profile"),
+            &mut startup,
+            request,
+            before,
+        );
+        assert!(got.is_ok(), "{label}");
+        assert_eq!(call_after_boot(startup), None, "{label}");
+    }
 }
 
 /// ゴーストが `initial_install.nar` だけから入ったら `no_ghost_installed` でいつもの選び方（記憶）になる。
@@ -220,6 +286,7 @@ fn carried_installs_reach_the_desk_receivers_and_the_desk_replaces_them() {
     let mut world = World::new();
     let startup = StartupInstall {
         pending: None,
+        call_after_boot: None,
         carried: vec![
             carried(
                 InstallKind::Ghost,

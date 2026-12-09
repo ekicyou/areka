@@ -6,21 +6,23 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::bindings::HWND;
+use crate::bindings::{
+    DestroyWindow, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetWindowPos, WINDOWPOS,
+    WM_WINDOWPOSCHANGED,
+};
 use bevy_ecs::change_detection::DetectChanges;
 use bevy_ecs::prelude::Entity;
-use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, SET_WINDOW_POS_FLAGS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
-    SetWindowPos, WINDOWPOS, WM_WINDOWPOSCHANGED,
-};
 
 use super::window_pos_transition_tests::{DISPATCH_TARGET, create_test_window};
+use crate::ecs::RectI;
 use crate::ecs::layout::{BoxSize, BoxStyle, Dimension};
 use crate::ecs::window::{
     DPI, DpiChangeContext, SetWindowPosCommand, WindowHandle, WindowPos, drain_window_pos_commands,
     guarded_set_window_pos,
 };
 use crate::ecs::world::{EcsWorld, engage_tick_flush_guard};
+use crate::win_style::SetWindowPosFlags;
 
 /// 錠（`engage_tick_flush_guard`）を取ったまま積んだ指令は、`WM_WINDOWPOSCHANGED` を
 /// 受けても流れない——受け手の流しは錠を取る手順②だけで、錠を取らない流しを持たない。
@@ -34,7 +36,7 @@ fn windowposchanged_does_not_flush_the_queue_while_the_lock_is_held() {
         .borrow_mut()
         .world_mut()
         .spawn((
-            WindowHandle { hwnd },
+            WindowHandle::new(hwnd),
             WindowPos::default(),
             DPI::from_dpi(96, 96),
         ))
@@ -44,28 +46,28 @@ fn windowposchanged_does_not_flush_the_queue_while_the_lock_is_held() {
     let remaining = {
         let _lock = engage_tick_flush_guard().expect("錠が既に取られている");
         SetWindowPosCommand::enqueue(SetWindowPosCommand::new(
-            hwnd,
+            WindowHandle::new(hwnd),
             30,
             40,
             0,
             0,
-            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            SetWindowPosFlags((SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32),
             None,
         ));
         let wp = WINDOWPOS {
             hwnd,
             x: 10,
             y: 10,
-            flags: SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            flags: (SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32,
             ..Default::default()
         };
         // SAFETY: Win32 境界。同じスレッドの自分の窓へ同期で送る（`wp` は呼び出しの間生きている）。
         unsafe {
             SendMessageW(
                 hwnd,
-                WM_WINDOWPOSCHANGED,
-                Some(WPARAM(0)),
-                Some(LPARAM(&wp as *const WINDOWPOS as isize)),
+                WM_WINDOWPOSCHANGED as u32,
+                0,
+                &wp as *const WINDOWPOS as isize,
             );
         }
         drain_window_pos_commands().len()
@@ -115,7 +117,7 @@ fn set_up() -> (Rc<RefCell<EcsWorld>>, Entity, HWND) {
         let w = borrow.world_mut();
         let entity = w
             .spawn((
-                WindowHandle { hwnd },
+                WindowHandle::new(hwnd),
                 WindowPos::default(),
                 BoxStyle {
                     size: initial_box_size(),
@@ -152,7 +154,7 @@ fn tear_down(hwnd: HWND) {
     }
 }
 
-const MOVE_FLAGS: SET_WINDOW_POS_FLAGS = SET_WINDOW_POS_FLAGS(SWP_NOZORDER.0 | SWP_NOACTIVATE.0);
+const MOVE_FLAGS: u32 = (SWP_NOZORDER | SWP_NOACTIVATE) as u32;
 
 /// ⑴ 外からの `SetWindowPos`（照り返しでない・DPI の文脈なし）は `WindowPos` に変更の印を立て、
 /// `BoxStyle.size` を物理 px ÷ 倍率の論理 px で書く。
@@ -160,7 +162,10 @@ const MOVE_FLAGS: SET_WINDOW_POS_FLAGS = SET_WINDOW_POS_FLAGS(SWP_NOZORDER.0 | S
 fn external_move_marks_window_pos_changed_and_writes_logical_box_size() {
     let (world, entity, hwnd) = set_up();
     // SAFETY: Win32 境界。同じスレッドの自分の窓を動かす（受け手へ同期で届く）。
-    unsafe { SetWindowPos(hwnd, None, 30, 40, 200, 100, MOVE_FLAGS) }.expect("SetWindowPos");
+    assert!(
+        unsafe { SetWindowPos(hwnd, std::ptr::null_mut(), 30, 40, 200, 100, MOVE_FLAGS) }.as_bool(),
+        "SetWindowPos"
+    );
     let seen = observe(&world, entity);
     tear_down(hwnd);
 
@@ -185,8 +190,18 @@ fn external_move_marks_window_pos_changed_and_writes_logical_box_size() {
 fn self_echo_writes_window_pos_without_marking_it_changed() {
     let (world, entity, hwnd) = set_up();
     // SAFETY: Win32 境界。同じスレッドの自分の窓を動かす（受け手へ同期で届く）。
-    unsafe { guarded_set_window_pos(hwnd, None, 30, 40, 200, 100, MOVE_FLAGS) }
-        .expect("guarded_set_window_pos");
+    unsafe {
+        guarded_set_window_pos(
+            WindowHandle::new(hwnd),
+            None,
+            30,
+            40,
+            200,
+            100,
+            SetWindowPosFlags(MOVE_FLAGS),
+        )
+    }
+    .expect("guarded_set_window_pos");
     let seen = observe(&world, entity);
     tear_down(hwnd);
 
@@ -212,7 +227,7 @@ fn after_a_dpi_change_window_pos_is_marked_and_box_style_is_left_alone() {
         let (world, entity, hwnd) = set_up();
         DpiChangeContext::set(DpiChangeContext::new(
             DPI::from_dpi(192, 192),
-            RECT {
+            RectI {
                 left: 30,
                 top: 40,
                 right: 230,
@@ -222,15 +237,24 @@ fn after_a_dpi_change_window_pos_is_marked_and_box_style_is_left_alone() {
         // SAFETY: Win32 境界。同じスレッドの自分の窓を動かす（受け手へ同期で届く）。
         let result = unsafe {
             if echo {
-                guarded_set_window_pos(hwnd, None, 30, 40, 200, 100, MOVE_FLAGS)
+                guarded_set_window_pos(
+                    WindowHandle::new(hwnd),
+                    None,
+                    30,
+                    40,
+                    200,
+                    100,
+                    SetWindowPosFlags(MOVE_FLAGS),
+                )
+                .is_ok()
             } else {
-                SetWindowPos(hwnd, None, 30, 40, 200, 100, MOVE_FLAGS)
+                SetWindowPos(hwnd, std::ptr::null_mut(), 30, 40, 200, 100, MOVE_FLAGS).as_bool()
             }
         };
         let seen = observe(&world, entity);
         tear_down(hwnd);
 
-        result.expect("SetWindowPos");
+        assert!(result, "SetWindowPos");
         assert!(
             seen.changed,
             "DPI の直後なのに WindowPos の変更の印が立たない（echo={echo}）"

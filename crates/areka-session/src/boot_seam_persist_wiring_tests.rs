@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 /// 挿入シーム檻: `insert_persist_wiring` で headless World へ実 publisher を
-/// 挿入すると、(a) NonSend `PersistWiring` が存在し、(b) その World 越しの `persist_entries` 投函が
+/// 置くと、(a) 席の `PersistWiring` が存在し、(b) その World 越しの `persist_entries` 投函が
 /// Ghost スコープへ write-through され、barrier 後に別ハンドルの `load_scope` で読み戻せる。
 #[test]
 fn insert_persist_wiring_establishes_world_conduit_reaching_the_store() {
@@ -22,15 +22,23 @@ fn insert_persist_wiring_establishes_world_conduit_reaching_the_store() {
     let parts = spawn_sylphya(SylphyaInit::new(roots.clone(), shared.clone()));
 
     let mut world = World::new();
-    insert_persist_wiring(&mut world, parts.publisher.clone());
+    insert_persist_wiring(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        parts.publisher.clone(),
+    );
 
     assert!(
-        world.get_non_send::<PersistWiring>().is_some(),
+        areka_placement::seat::in_seat_map::<PersistWiring>(
+            &world,
+            areka_placement::seat::GhostSeatId::FIRST
+        )
+        .is_some(),
         "insert_persist_wiring 後、World に PersistWiring が挿入されているべき"
     );
 
     let entries = char_pos_entries(0, PointPx { x: 1486, y: 353 });
-    persist_entries(&world, entries);
+    persist_entries(&world, areka_placement::seat::GhostSeatId::FIRST, entries);
 
     // barrier 復帰＝上記 put の write-through 保存（save_scope）まで完了（同一送信端 FIFO）。
     parts
@@ -67,7 +75,7 @@ fn insert_persist_wiring_establishes_world_conduit_reaching_the_store() {
 
 /// 起動の呼び出しが返った時点の記憶: 経路が切替なら書かず
 /// `debug!(last_used_deferred)` 1 件（定常到達で書く）、それ以外の経路（初回の起動の記憶・既定への
-/// 戻し）は最後のゴースト（App）とシェル（Ghost）を書く。
+/// 戻し）はシェル（Ghost）を書く。どの経路も App の範囲（最後のゴースト・印）は書かない（名簿が書く）。
 #[test]
 fn last_used_is_deferred_only_for_the_switch_route() {
     use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
@@ -104,7 +112,8 @@ fn last_used_is_deferred_only_for_the_switch_route() {
         join_bounded("sylphya", parts.handle).expect("記憶の書き手が panic せずに終わる");
         let deferred = crate::session_end::test_support::levels_of(&events, "last_used_deferred");
         (
-            app.contains(&(PersistKey::LastGhost, "B".to_owned())),
+            app.iter()
+                .any(|(key, _)| matches!(key, PersistKey::LastGhost | PersistKey::LastRunning)),
             ghost_scope.contains(&(PersistKey::LastShell, "master".to_owned())),
             deferred,
         )
@@ -117,9 +126,9 @@ fn last_used_is_deferred_only_for_the_switch_route() {
         ],
         [
             (false, false, vec![tracing::Level::DEBUG]),
-            (true, true, vec![]),
-            (true, true, vec![]),
+            (false, true, vec![]),
+            (false, true, vec![]),
         ],
-        "(最後のゴースト・シェル・先送りの記録) を 切替・記憶・既定 の順に"
+        "(App の範囲の鍵・シェル・先送りの記録) を 切替・記憶・既定 の順に"
     );
 }

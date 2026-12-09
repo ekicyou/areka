@@ -10,17 +10,18 @@ use super::super::{
 use crate::ecs::window::transition_diag::{self, MonitorRecord, Stamp, TickStart, WindowDpiRecord};
 use crate::ecs::world::FrameCount;
 
-use windows::Win32::Graphics::Gdi::HMONITOR;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CW_USEDEFAULT, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
-    SM_YVIRTUALSCREEN,
+use crate::bindings::{
+    CW_USEDEFAULT, GetSystemMetrics, HMONITOR, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
 };
+use crate::ecs::types::RectI;
 
 /// 仮想デスクトップの矩形を取得
 ///
 /// # 戻り値
 /// (x, y, width, height) - 仮想デスクトップの左上座標とサイズ
 pub fn get_virtual_desktop_bounds() -> (i32, i32, i32, i32) {
+    // SAFETY: 引数は整数の番号だけで、ポインタを渡さない。
     unsafe {
         let x = GetSystemMetrics(SM_XVIRTUALSCREEN);
         let y = GetSystemMetrics(SM_YVIRTUALSCREEN);
@@ -168,9 +169,9 @@ fn monitor_box_style(monitor: &crate::ecs::Monitor) -> BoxStyle {
 ///
 /// # 遷移観測の刻印は World 資源から組む
 ///
-/// 本システムは `Update` に登録されており、`Update` は**既定の多スレッド実行器**で回る。
-/// ワーカースレッドからは `transition_diag` のスレッド局所ミラーが見えない（`frame=0` の
-/// 行が出る）ため、刻印は必ず `Res<FrameCount>`＋`Res<TickStart>` から
+/// 本システムは `Update` に登録されている。`Update` は今は UI スレッドで回るが、
+/// 多スレッドの実行器に載ればワーカースレッドからは `transition_diag` のスレッド局所ミラーが
+/// 見えない（`frame=0` の行が出る）ため、刻印は必ず `Res<FrameCount>`＋`Res<TickStart>` から
 /// [`transition_diag::stamp_from_world`] で組む——`transition_diag::stamp()` を呼ぶのは
 /// 退行である。
 #[allow(clippy::too_many_arguments)]
@@ -276,11 +277,12 @@ fn monitors_or_log_failure(
 ///
 /// `new_monitors` が空（0 台の列挙・列挙の失敗を含む）なら表を変えずに `None` を返す
 /// （全部の `Monitor` を消して次の構成の変わり目まで表を空にしないため）。
+/// 読み直しのために次の画面更新を予約する（`REARM`）。
 ///
 /// # `stamp`
 /// 値変化更新の `monitor` レコードと、窓の拡大率再導出の `windpi` レコードに載せる刻印。
-/// **呼出側が World 資源から組んで渡す**——本関数は多スレッド実行器で
-/// ワーカースレッドに載り得るため、自分でスレッド局所ミラーを読んではならない。
+/// **呼出側が World 資源から組んで渡す**——呼ぶシステムが多スレッドの実行器に載れば
+/// 本関数はワーカースレッドで走るため、自分でスレッド局所ミラーを読んではならない。
 pub(crate) fn apply_monitor_snapshot(
     commands: &mut Commands,
     root_entity: Entity,
@@ -290,6 +292,8 @@ pub(crate) fn apply_monitor_snapshot(
     stamp: Stamp,
 ) -> Option<usize> {
     if new_monitors.is_empty() {
+        // 構成の変化の旗は呼出側が下ろさずに残すが、読み直すには次の画面更新が回る必要がある。
+        crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::REARM);
         return None;
     }
 
@@ -439,11 +443,11 @@ pub fn window_center(pos: &crate::ecs::WindowPos) -> Option<(i32, i32)> {
 /// [`monitor_containing`] を型に依らない形で使えるようにするためだけに在る。
 pub trait MonitorBounds {
     /// 境界矩形（画面座標・物理 px）。
-    fn monitor_bounds(&self) -> windows::Win32::Foundation::RECT;
+    fn monitor_bounds(&self) -> RectI;
 }
 
 impl MonitorBounds for crate::ecs::Monitor {
-    fn monitor_bounds(&self) -> windows::Win32::Foundation::RECT {
+    fn monitor_bounds(&self) -> RectI {
         self.bounds
     }
 }

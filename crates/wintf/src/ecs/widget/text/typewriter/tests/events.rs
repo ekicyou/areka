@@ -4,33 +4,33 @@ use super::*;
 
 /// 知らせの係を回す世界。控えの配置は DirectWrite の工場だけで作る（GPU は使わない）。
 fn spawn_firing_typewriter(world: &mut World, target: Entity) -> Entity {
+    use crate::bindings::{
+        DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+        DWRITE_FONT_WEIGHT_NORMAL, IDWriteFontCollection,
+    };
     use crate::com::dwrite::{DWriteFactoryExt, dwrite_create_factory};
-    use windows::Win32::Graphics::DirectWrite::*;
+    use windows_core::HSTRING;
     let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("dwrite factory");
+    let factory = factory.get();
     let format = factory
         .create_text_format(
-            &windows::core::HSTRING::from("メイリオ"),
+            &HSTRING::from("メイリオ"),
             None::<&IDWriteFontCollection>,
             DWRITE_FONT_WEIGHT_NORMAL,
             DWRITE_FONT_STYLE_NORMAL,
             DWRITE_FONT_STRETCH_NORMAL,
             16.0,
-            &windows::core::HSTRING::from("ja-JP"),
+            &HSTRING::from("ja-JP"),
         )
         .expect("text format");
     let layout = factory
-        .create_text_layout(
-            &windows::core::HSTRING::from("おしまい"),
-            &format,
-            200.0,
-            100.0,
-        )
+        .create_text_layout(&HSTRING::from("おしまい"), &format, 200.0, 100.0)
         .expect("text layout");
     // トークを入れたときのフックが控えを外すので、控えはトークの後に入れる。
     let entity = world.spawn(TypewriterTalk::new(vec![], at_ms(0))).id();
     world.flush();
     world.entity_mut(entity).insert(TypewriterLayoutCache::new(
-        layout,
+        crate::com::shared::DWriteTextLayout::new(layout),
         wait_then_fire_timeline(target),
     ));
     entity

@@ -109,6 +109,7 @@ fn bake_as(
         surfaces: &surfaces,
         base_dir: Path::new(BASE),
         alpha_params: params(use_self_alpha),
+        appends: 0..0,
     }];
     bake_with_limits(&sets, dec, cfg, limits)
 }

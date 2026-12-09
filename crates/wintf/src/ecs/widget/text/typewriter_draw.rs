@@ -4,10 +4,15 @@
 //! - draw_typewriters: 描画コマンド生成（Draw スケジュール）
 //! - draw_typewriter_backgrounds: 空トークの背景のみ描画（Draw スケジュール）
 
+use crate::bindings::{
+    D2D_RECT_F, D2D1_COLOR_F, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_TEXT_METRICS, DWRITE_TEXT_RANGE,
+    ID2D1DeviceContext, IDWriteTextLayout,
+};
 use crate::com::d2d::D2D1DeviceContextExt;
 use crate::com::dwrite::DWriteTextLayoutExt;
 use crate::ecs::graphics::{FrameTime, GraphicsCommandList, GraphicsCore};
 use crate::ecs::layout::Arrangement;
+use crate::ecs::types::to_color;
 use crate::ecs::widget::brushes::Brushes;
 use crate::ecs::widget::record::{TRANSPARENT, record_command_list, store_command_list};
 use crate::ecs::widget::text::label::TextDirection;
@@ -17,12 +22,10 @@ use crate::ecs::widget::text::typewriter::{
 use crate::ecs::widget::text::typewriter_ir::{
     TypewriterEvent, TypewriterEventKind, TypewriterToken,
 };
+use crate::ecs::world::tick_wake;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
-use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
-use windows::Win32::Graphics::Direct2D::{D2D1_DRAW_TEXT_OPTIONS_NONE, ID2D1DeviceContext};
-use windows::Win32::Graphics::DirectWrite::*;
 use windows_numerics::Vector2;
 
 /// 見せるクラスタ数から、透明にする範囲（UTF-16 の開始と長さ）を返す。隠す所が無ければ None。
@@ -44,7 +47,7 @@ fn fill_background(
     dc: &ID2D1DeviceContext,
     color: &D2D1_COLOR_F,
     arrangement: &Arrangement,
-) -> windows::core::Result<()> {
+) -> windows_core::Result<()> {
     let brush = dc.create_solid_color_brush(color, None)?;
     dc.fill_rectangle(
         &D2D_RECT_F {
@@ -63,6 +66,7 @@ fn fill_background(
 /// FrameTime リソースから現在フレームの時刻を取得し、TypewriterTalk の状態を更新する。
 /// FireEvent トークンを処理して対象エンティティの TypewriterEvent を設定する。
 /// 見せる数か状態が変わったときだけ変化の印を立てる（止まった表示を描き直させない）。
+/// 再生中は次に時間表が進む時刻を門に預ける。
 pub fn update_typewriters(
     mut commands: Commands,
     frame_time: Option<Res<FrameTime>>,
@@ -87,6 +91,14 @@ pub fn update_typewriters(
         }
 
         deliver_typewriter_events(&mut commands, entity, events);
+
+        if talk.state() == TypewriterState::Playing {
+            // 開始前で時間表が空なら、開始の時刻に起きて完了へ進める。
+            let due = talk
+                .next_due(layout_cache.timeline())
+                .unwrap_or(talk.start_time());
+            tick_wake::arm_deadline(due);
+        }
     }
 }
 
@@ -150,7 +162,7 @@ pub fn draw_typewriters(
         return;
     };
 
-    let Some(dc) = graphics_core.device_context() else {
+    let Some(dc) = graphics_core.device_context().map(|dc| dc.get()) else {
         warn!("DeviceContext not available");
         return;
     };
@@ -158,10 +170,10 @@ pub fn draw_typewriters(
     for (entity, typewriter, talk, layout_cache, arrangement, brushes, cmd_list_opt, name) in
         query.iter()
     {
-        let text_layout = layout_cache.text_layout();
+        let text_layout = layout_cache.text_layout().get();
         let visible_count = talk.visible_cluster_count();
-        let fg_color = brushes.foreground_color();
-        let bg_color_opt = brushes.background.as_color();
+        let fg_color = to_color(brushes.foreground_color());
+        let bg_color_opt = brushes.background.as_color().map(to_color);
 
         #[cfg(debug_assertions)]
         debug!(
@@ -185,10 +197,12 @@ pub fn draw_typewriters(
                     }
                     // 前の描画の効果を全文から消してから、隠す範囲だけを透明の筆にする
                     // （控えに効果が残っても次の描画で直る）
-                    unsafe { text_layout.SetDrawingEffect(None, whole_text) }?;
+                    // SAFETY: text_layout は生きた COM の参照で、効果は null を渡す。
+                    unsafe { text_layout.SetDrawingEffect(None, whole_text) }.ok()?;
                     if let Some(range) = hidden {
                         let transparent = dc.create_solid_color_brush(&TRANSPARENT, None)?;
-                        unsafe { text_layout.SetDrawingEffect(&transparent, range) }?;
+                        // SAFETY: text_layout と transparent は生きた COM の参照。
+                        unsafe { text_layout.SetDrawingEffect(&transparent, range) }.ok()?;
                     }
                     dc.draw_text_layout(origin, text_layout, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
                     Ok(())
@@ -210,7 +224,7 @@ fn text_ranges_and_origin(
     text_layout: &IDWriteTextLayout,
     direction: TextDirection,
     visible_count: u32,
-) -> windows::core::Result<(DWRITE_TEXT_RANGE, Option<DWRITE_TEXT_RANGE>, Vector2)> {
+) -> windows_core::Result<(DWRITE_TEXT_RANGE, Option<DWRITE_TEXT_RANGE>, Vector2)> {
     // visible_count より後ろのクラスタを隠す範囲（UTF-16）
     let cluster_lengths: Vec<u16> = text_layout
         .get_cluster_metrics()?
@@ -230,17 +244,18 @@ fn text_ranges_and_origin(
 
     // テキストメトリクス取得。取れなければ原点 0 のまま描かない
     let mut text_metrics = DWRITE_TEXT_METRICS::default();
-    unsafe { text_layout.GetMetrics(&mut text_metrics) }?;
+    // SAFETY: 出の先は生きている `DWRITE_TEXT_METRICS` 1 つ。
+    unsafe { text_layout.GetMetrics(&mut text_metrics) }.ok()?;
 
     // 描画位置: 横書きは配置のはみ出し（left・top）を戻して左上へ合わせる。
     // 縦書きは原点 (0,0) のまま、1 行目の位置は DirectWrite が行の向き（右から・左から）で決める。
     let origin = match direction {
         TextDirection::VerticalRightToLeft | TextDirection::VerticalLeftToRight => {
-            Vector2 { X: 0.0, Y: 0.0 }
+            Vector2 { x: 0.0, y: 0.0 }
         }
         _ => Vector2 {
-            X: -text_metrics.left,
-            Y: -text_metrics.top,
+            x: -text_metrics.left,
+            y: -text_metrics.top,
         },
     };
     Ok((whole_text, hidden, origin))
@@ -282,7 +297,7 @@ pub fn draw_typewriter_backgrounds(
         return;
     };
 
-    let Some(dc) = graphics_core.device_context() else {
+    let Some(dc) = graphics_core.device_context().map(|dc| dc.get()) else {
         return;
     };
 
@@ -300,7 +315,12 @@ pub fn draw_typewriter_backgrounds(
         const MIN_LAYOUT_SIZE: f32 = 10.0;
         let big_enough =
             arrangement.size.width >= MIN_LAYOUT_SIZE && arrangement.size.height >= MIN_LAYOUT_SIZE;
-        let Some(bg_color) = brushes.background.as_color().filter(|_| big_enough) else {
+        let Some(bg_color) = brushes
+            .background
+            .as_color()
+            .map(to_color)
+            .filter(|_| big_enough)
+        else {
             if let Some(mut cmd_list) = cmd_list_opt {
                 cmd_list.set_if_neq(GraphicsCommandList::empty());
             }

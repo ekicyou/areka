@@ -1,7 +1,7 @@
 //! シェルのカーソルの資源。
 //!
 //! CursorTable の表のファイル名を探して作り、表の報告とファイルの失敗を読み込み 1 回につき 1 度だけ
-//! 記録し、UI スレッドの NonSend の資源として渡す。失敗しない（シェルの読み込みを止めない）。
+//! 記録し、席ごとの資源として渡す。失敗しない（シェルの読み込みを止めない）。
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -10,17 +10,19 @@ use std::path::Path;
 use areka_parsers::shell::CursorBrace;
 use bevy_ecs::prelude::*;
 use tracing::{debug, info, warn};
-use windows::Win32::UI::WindowsAndMessaging::HCURSOR;
 use wintf::ecs::cursor::answer::{clear_last_shown, push_cursor};
 use wintf::ecs::cursor::{CursorTrigger, OwnedCursor, read_cur_directory};
+use wintf::ecs::window::CursorHandle;
 
 use super::shell_cursor_table::{
     CursorIssue, CursorRows, GhostCursorKeys, Shape, candidate_paths, read_cursor_braces,
     read_ghost_cursor_keys,
 };
+use areka_placement::seat::{GhostSeatId, GhostSeatMap, put_in_seat_map, seat_ghost_name};
+use areka_placement::seat_windows::seat_window_entities;
 use areka_placement::spawn::CharWindowMarker;
 
-/// シェル 1 つぶんのカーソル（NonSend の資源そのもの）。既定値は「行も差し替えも無い」。
+/// シェル 1 つぶんのカーソル（席ごとに `GhostSeatMap` へ置く）。既定値は「行も差し替えも無い」。
 #[derive(Default)]
 pub struct ShellCursorAssets {
     pub rows: CursorRows<usize>,
@@ -179,7 +181,7 @@ fn load_file(name: &str, dirs: &[&Path]) -> Option<CursorFile> {
 impl ShellCursorAssets {
     /// ファイルの番号と寸法のカーソル。`.cur` は寸法ごとに初めの 1 度だけ作って控える（作れなければ
     /// 控えに「無し」を置き、呼び手は既定へ落とす）。`.ani` は寸法に関わらず読んだもの。
-    pub fn cursor_for(&self, file: usize, size: u32) -> Option<HCURSOR> {
+    pub fn cursor_for(&self, file: usize, size: u32) -> Option<CursorHandle> {
         let bytes = match self.files.get(file)? {
             CursorFile::Ani(cursor) => return Some(cursor.handle()),
             CursorFile::Cur(bytes) => bytes,
@@ -198,21 +200,32 @@ impl ShellCursorAssets {
             .map(OwnedCursor::handle)
     }
 
-    /// NonSend の資源を入れ替える: 新しい資源を入れ、全部のキャラクターの窓へ出し直し、最後に出した形の
-    /// 控えを消してから前の資源を捨てる（捨てるカーソルを出さない）。
-    pub fn hand_to(self, world: &mut World) {
-        let old = world.remove_non_send::<ShellCursorAssets>();
-        world.insert_non_send(self);
-        let windows: Vec<Entity> = world
-            .query_filtered::<Entity, With<CharWindowMarker>>()
-            .iter(world)
-            .collect();
-        for window in windows {
+    /// 席の資源を入れ替える: 新しい資源を入れ、その席のキャラクターの窓へ出し直し、最後に出した形の
+    /// 控えを消してから前の資源を捨てる（捨てるカーソルを出さない）。席が無ければ記録して捨てる。
+    pub fn hand_to(self, world: &mut World, seat: Option<GhostSeatId>) {
+        let Some(seat) = seat else {
+            warn!(
+                event = "shell_cursors_without_seat",
+                files = self.files.len(),
+                "席が引けないので、シェルのカーソルを入れずに捨てる"
+            );
+            return;
+        };
+        let old = world
+            .get_non_send_mut::<GhostSeatMap<ShellCursorAssets>>()
+            .and_then(|mut map| map.remove(seat));
+        put_in_seat_map(world, seat, self);
+        for window in seat_window_entities::<CharWindowMarker>(world, seat) {
             push_cursor(world, window, CursorTrigger::Refresh);
         }
         clear_last_shown();
         if let Some(old) = old {
-            debug!(files = old.files.len(), "前のシェルのカーソルを捨てる");
+            debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                files = old.files.len(),
+                "前のシェルのカーソルを捨てる"
+            );
             drop(old);
         }
     }

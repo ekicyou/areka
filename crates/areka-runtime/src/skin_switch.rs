@@ -3,6 +3,7 @@
 //! 本体を引かない型と Reference の組み立ての規則（[`skin_ref_name`]・[`skin_ref_path`]）を置く。
 //! 要求の入口（`areka_session::shell_balloon_switch`）が出し直すのは要求と判定の 5 型だけで、ほかはここを直に引く。
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
@@ -15,6 +16,7 @@ use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::source::DescriptSource;
 use areka_sylphya::PersistKey;
 
+use super::scope_build::ShellWorldSource;
 use super::shell_balloon_resolve::SkinCandidate;
 use super::shell_box_assets::ShellBoxAssets;
 use super::shell_cursor_assets::ShellCursorAssets;
@@ -80,7 +82,7 @@ pub enum SkinVerdict {
     NoContext,
 }
 
-/// 切替の進行中の印（World の NonSend・高々 1 つ）。在れば次の切替要求は断る。
+/// 切替の進行中の印（席の表に席ごとに高々 1 つ）。在ればその席の次の切替要求は断る。
 ///
 /// 置くのは受理のときだけ。消すのは差し替えの相（完了・中止・取りやめ・失敗）と終了の片付け
 /// （`areka_session::shell_balloon_switch::discard_for_exit`）。
@@ -110,6 +112,8 @@ pub enum SkinSwitchStage {
         epoch: u64,
         /// scope ごとの置き換えの返信の受け手。
         replies: Vec<(u32, ReplyReceiver<PresentOutcome>)>,
+        /// 荷物に載せたスコープ（後始末はこれに無い今の窓を外す）。
+        kept: BTreeSet<u32>,
         /// 後始末に使う、荷物と seriko の定義に入らなかった残り。
         finish: SwapFinish,
         /// 1 度目の切れ目の返事の印の台詞の終わり方（記録用）。
@@ -122,13 +126,16 @@ pub enum SkinSwitchStage {
 /// 資産のうち、荷物（scope ごとの `EmoWorld`・アトラス）と seriko の定義に入らず、完了の後始末で
 /// 使う残り。
 pub enum SwapFinish {
-    /// シェル: 新しいシェルの配置の値・走っているバルーンの配置の値・位置の記憶・箱の束・カーソル。
+    /// シェル: 新しいシェルの配置の値・走っているバルーンの配置の値・位置の記憶・箱の束・カーソル・
+    /// 新しい descript から導いたスコープの集まり・新しいシェルの面の表の元。
     Shell {
         source: DescriptSource,
         balloon: BalloonPlacementInputs,
         restored: Vec<(PersistKey, String)>,
         boxes: ShellBoxAssets,
         cursors: ShellCursorAssets,
+        declared: BTreeSet<usize>,
+        shell_source: Option<ShellWorldSource>,
     },
     /// バルーン: scope ごとの面ごとの定義の束と背景色・新しいバルーンの作者の DPI（`dpi`）。
     Balloon {

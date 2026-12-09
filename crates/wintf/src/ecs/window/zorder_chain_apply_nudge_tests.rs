@@ -18,6 +18,7 @@
 //!    の 2 本で挟む
 
 use super::*;
+use crate::ecs::window::one_chain_plan;
 
 // ===========================================================================
 // 窓ハンドル待ちの付与が残る巡は印を持ち越す（計画が HWND より先に公開されうる経路）
@@ -33,10 +34,7 @@ fn dirty_now(world: &World) -> bool {
 
 /// **1 つの schedule を使い回して** `passes` 巡ぶん回し、捕捉した記録と呼び出しを返す。
 ///
-/// 使い回すのが要点である——持ち越し中の記録の抑止は system ごとの局所状態
-/// （[`Local`](bevy_ecs::system::Local)）で持つので、巡ごとに新しい schedule を作ると
-/// 状態が毎回初期化され、「2 巡目以降は出さない」を測れない。本番は 1 つの schedule を
-/// アプリの生涯にわたって回すので、こちらが本番に忠実な形である。
+/// 本番は 1 つの schedule をアプリの生涯にわたって回すので、こちらが本番に忠実な形である。
 fn run_passes(world: &mut World, script: Script, passes: usize) -> (String, Script) {
     let mut schedule = chain_schedule();
     run_on(&mut schedule, world, script, |schedule, world| {
@@ -130,8 +128,7 @@ fn publish_with_one_more_handleless_member(
 /// 以後どの待ちも無記録になる——起動直後の 1 回しか記録が出ない、静かな失敗経路である。
 /// 本番は長く走り、スコープは時間差で増減するので、この巡回は必ず踏まれる。
 ///
-/// 3 段を**1 つの schedule を使い回して**踏む（`run_once` では巡ごとに system が作り直され、
-/// 局所状態が初期化されて檻にならない）。記録は 1 つの捕捉窓に積むので**累計**で主張できる。
+/// 3 段を**1 つの schedule を使い回して**踏む。記録は 1 つの捕捉窓に積むので**累計**で主張できる。
 #[test]
 fn a_wait_resolved_by_writing_re_arms_the_record_for_the_next_wait() {
     let mut world = World::new();
@@ -154,12 +151,12 @@ fn a_wait_resolved_by_writing_re_arms_the_record_for_the_next_wait() {
             }
 
             // ⑵ 両端にハンドルが付く（本番では wintf の窓生成が HWND 取得後に付与する）。
-            world.entity_mut(a).insert(WindowHandle {
-                hwnd: fake_hwnd(0x10),
-            });
-            world.entity_mut(b).insert(WindowHandle {
-                hwnd: fake_hwnd(0x20),
-            });
+            world
+                .entity_mut(a)
+                .insert(WindowHandle::new(fake_hwnd(0x10)));
+            world
+                .entity_mut(b)
+                .insert(WindowHandle::new(fake_hwnd(0x20)));
             schedule.run(world);
 
             // ⑶ 新しい窓が宣言され、そのハンドルはまだ無い＝**次の待ちが始まる**。
@@ -222,17 +219,14 @@ fn a_wait_ended_by_a_non_carrying_pass_also_re_arms_the_record() {
         // ⑵ ハンドルは付くが、帳簿の控えと現況が食い違う繋ぎを撤去する巡を作る。
         //    実行環境は 1 度も呼ばれず（`acted` は偽）、ハンドル未取得でもない
         //    （`handle_missing` は偽）＝**持ち越さない巡**である。
-        world.entity_mut(a).insert(WindowHandle {
-            hwnd: fake_hwnd(0x10),
-        });
-        world.entity_mut(b).insert(WindowHandle {
-            hwnd: fake_hwnd(0x20),
-        });
+        world
+            .entity_mut(a)
+            .insert(WindowHandle::new(fake_hwnd(0x10)));
+        world
+            .entity_mut(b)
+            .insert(WindowHandle::new(fake_hwnd(0x20)));
         record_link(world, a, b, fake_hwnd(0x10), fake_hwnd(0x20));
-        world.insert_resource(ZOrderChainPlan {
-            chain: None,
-            dirty: true,
-        });
+        world.insert_resource(one_chain_plan(None, true));
         schedule.run(world);
 
         // ⑶ 再びハンドルの無い窓が宣言される＝**次の待ちが始まる**。
@@ -390,12 +384,12 @@ fn the_carried_mark_is_consumed_as_soon_as_the_handles_appear() {
     assert!(dirty_now(&world), "1 巡目で印が落ちている");
 
     // 窓ハンドルが付く（本番では wintf の窓生成が HWND 取得後に付与する）。
-    world.entity_mut(a).insert(WindowHandle {
-        hwnd: fake_hwnd(0x10),
-    });
-    world.entity_mut(b).insert(WindowHandle {
-        hwnd: fake_hwnd(0x20),
-    });
+    world
+        .entity_mut(a)
+        .insert(WindowHandle::new(fake_hwnd(0x10)));
+    world
+        .entity_mut(b)
+        .insert(WindowHandle::new(fake_hwnd(0x20)));
 
     let (out, used) = run_once(&mut world, Script::default());
 
@@ -438,9 +432,9 @@ fn the_remaining_link_is_made_once_the_late_handle_attaches_and_the_mark_drops()
             // ⑴ a←b を書き、b←c は待つ。⑵ 待つだけの巡（窓口を呼ばない）。
             schedule.run(world);
             schedule.run(world);
-            world.entity_mut(c).insert(WindowHandle {
-                hwnd: fake_hwnd(0x30),
-            });
+            world
+                .entity_mut(c)
+                .insert(WindowHandle::new(fake_hwnd(0x30)));
             // ⑶ ハンドルが付いた巡で b←c を張る。
             schedule.run(world);
         },

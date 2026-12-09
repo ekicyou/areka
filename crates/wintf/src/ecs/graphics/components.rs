@@ -1,10 +1,12 @@
 use std::sync::atomic::AtomicBool;
 
+use crate::bindings::ICompositionTarget;
+use crate::com::shared::{
+    CompositionDrawingSurface, CompositionSurfaceBrush, DesktopWindowTarget, Visual,
+};
 use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::prelude::*;
 use bevy_ecs::world::DeferredWorld;
-use windows::UI::Composition::Desktop::DesktopWindowTarget;
-use windows::UI::Composition::{CompositionDrawingSurface, CompositionSurfaceBrush, Visual};
 
 use super::color::SurfaceTone;
 use super::composite::SurfaceComposite;
@@ -21,27 +23,43 @@ pub struct HasGraphicsResources;
 #[component(storage = "SparseSet")]
 pub struct WindowGraphics {
     inner: Option<DesktopWindowTarget>,
+    composition_target: Option<ICompositionTarget>,
     generation: u32,
 }
 
-// SAFETY 条件: 保持する WinRT ポインタの跨スレッド移動（Send）・参照共有（Sync）は
-// 「同一オブジェクトへの呼び出しが同時に実行されない」ことを前提とする。
-// target（WUC DesktopWindowTarget）は UI スレッドアフィニティを持ち、内部同期は無い。
-// 安全性は ECS スケジュール構成（&mut 排他または同一コンポーネントへ並行アクセスしないシステム配置）が担う。
+// SAFETY: WindowGraphics は `DesktopWindowTarget` と、同じ物の基のインターフェース `ICompositionTarget` を持つ。
+// 2 つの欄は同時に作られ同時に放される。以下はどちらの欄にも当てはまる。
+// 作る: UI スレッド（GraphicsSetup の `init_window_graphics`。`single_threaded_schedules` が 13 本のスケジュールを
+// UI スレッドに固定する）。使う: 同じ UI スレッドの係だけ（GraphicsSetup の `init_window_graphics`・
+// `invalidate_dependent_components`、PreRenderSurface の `window_visual_integration_system`。
+// 係はどれも `par_iter`／`ComputeTaskPool` へ仕事を出さない。例外の PostLayout の `sync_simple_arrangements`・
+// `propagate_global_arrangements`（`sync_simple_transforms`・`propagate_parent_transforms` の `par_iter_mut`）は COM を持たない
+// `Arrangement` の系だけを触る）。
+// 捨てる: UI スレッド（`invalidate_dependent_components` が `invalidate` で放すか、`init_window_graphics` が作り直すか、
+// 窓の実体の despawn か UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: WUC のオブジェクトは UI スレッドに結び付き中で同期しないが、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for WindowGraphics {}
+// SAFETY: 共有の参照 `&WindowGraphics` を持つのは UI スレッドの係だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for WindowGraphics {}
 
 impl WindowGraphics {
+    /// `composition_target` は `target` の基のインターフェース（`SetRoot` はそちらにだけ在る）。
     /// `generation` は作り直しの回数。初回は 0、作り直しでは前の番号 + 1 を渡す。
-    pub fn new(target: DesktopWindowTarget, generation: u32) -> Self {
+    pub(crate) fn new(
+        target: DesktopWindowTarget,
+        composition_target: ICompositionTarget,
+        generation: u32,
+    ) -> Self {
         Self {
             inner: Some(target),
+            composition_target: Some(composition_target),
             generation,
         }
     }
 
     pub fn invalidate(&mut self) {
         self.inner = None;
+        self.composition_target = None;
     }
 
     pub fn is_valid(&self) -> bool {
@@ -54,6 +72,10 @@ impl WindowGraphics {
 
     pub fn get_target(&self) -> Option<&DesktopWindowTarget> {
         self.inner.as_ref()
+    }
+
+    pub(crate) fn composition_target(&self) -> Option<&ICompositionTarget> {
+        self.composition_target.as_ref()
     }
 }
 
@@ -92,21 +114,34 @@ fn on_visual_graphics_remove(world: DeferredWorld, hook: HookContext) {
     if let Some(vg) = world.get::<VisualGraphics>(hook.entity)
         && let (Some(parent), Some(visual)) = (&vg.parent_visual, &vg.inner)
     {
-        use windows::core::Interface;
+        use windows_core::Interface;
         // フックには Err を返す先が無いので記録だけ。親が先に消えた場合があるので debug!
         if let Err(e) = parent
-            .cast::<windows::UI::Composition::ContainerVisual>()
+            .get()
+            .cast::<crate::bindings::ContainerVisual>()
             .and_then(|cv| cv.Children())
-            .and_then(|c| c.Remove(visual))
+            .and_then(|c| c.Remove(visual.get()))
         {
             tracing::debug!(entity = ?hook.entity, error = ?e, "[on_visual_graphics_remove] Remove from parent failed");
         }
     }
 }
 
-// SAFETY 条件: WindowGraphics と同様。WUC Visual への呼び出しが
-// 同時に実行されないことを ECS スケジュール構成が担保する前提（UI スレッドアフィニティ）。
+// SAFETY: VisualGraphics は WUC の `Visual`（自分と親）を持つ。
+// 作る: UI スレッド（hook の `on_visual_add` と PreRenderSurface の `sync_surface_owner_parts` が `insert_graphics_parts` で
+// 空で入れ、PreRenderSurface の `visual_resource_management_system` が `Visual` を作って据える。`single_threaded_schedules` が
+// 13 本のスケジュールを UI スレッドに固定する）。使う: 同じ UI スレッドの係だけ（PreRenderSurface の
+// `window_visual_integration_system`・`deferred_surface_creation_system`・`cleanup_surface_on_commandlist_removed`・
+// `update_draw_trees`、Composition の `visual_hierarchy_sync_system`・`visual_property_sync_system`・`clip_sync_system`、
+// GraphicsSetup の `invalidate_dependent_components`。
+// 係はどれも `par_iter`／`ComputeTaskPool` へ仕事を出さない。例外の PostLayout の `sync_simple_arrangements`・
+// `propagate_global_arrangements`（`sync_simple_transforms`・`propagate_parent_transforms` の `par_iter_mut`）は COM を持たない
+// `Arrangement` の系だけを触る）。
+// 捨てる: UI スレッド（`sync_surface_owner_parts` が commands で外し hook の `on_visual_graphics_remove` が親から外すか、
+// `invalidate_dependent_components` が `invalidate` で放すか、UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: WUC のオブジェクトは UI スレッドに結び付き中で同期しないが、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for VisualGraphics {}
+// SAFETY: 共有の参照 `&VisualGraphics` を持つのは UI スレッドの係だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for VisualGraphics {}
 
 impl std::fmt::Debug for VisualGraphics {
@@ -204,11 +239,22 @@ pub struct SurfaceGraphics {
     tone: SurfaceTone,
 }
 
-// SAFETY 条件: WindowGraphics と同様。CompositionDrawingSurface / CompositionSurfaceBrush への
-// 呼び出しが同時に実行されないことを ECS スケジュール構成が担保する前提（UI スレッドアフィニティ）。
-// 入れ物は D2D1_FACTORY_TYPE_MULTI_THREADED の工場の系列の D2D の資源で、同じ系列への呼び出しは
-// D2D が内部で直列化する。入れ物の 1 画素の写し先と控えは `Mutex` の中にある（`SurfaceComposite`）。
+// SAFETY: SurfaceGraphics は `CompositionDrawingSurface`・`CompositionSurfaceBrush` と入れ物 `SurfaceComposite` を持つ。
+// 作る: UI スレッド（hook の `on_visual_add` と PreRenderSurface の `sync_surface_owner_parts` が `insert_graphics_parts` で
+// 空で入れ、PreRenderSurface の `deferred_surface_creation_system` が描画面と brush を据え、RenderSurface の `render_surface` が
+// 入れ物を作る。`single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。使う: 同じ UI スレッドだけ
+// （PreRenderSurface の `mark_dirty_surfaces`・`cleanup_surface_on_commandlist_removed`・`resolve_surface_tone`・
+// `retry_lost_present`・`update_draw_trees`、RenderSurface の `render_surface`、GraphicsSetup の `invalidate_dependent_components`、
+// UI スレッドで `&World` から読む読み戻しと当たり判定 `surface_alpha_at`・`surface_alpha_hits`・`enqueue_surface_read`。
+// 係はどれも `par_iter`／`ComputeTaskPool` へ仕事を出さない。例外の PostLayout の `sync_simple_arrangements`・
+// `propagate_global_arrangements`（`sync_simple_transforms`・`propagate_parent_transforms` の `par_iter_mut`）は COM を持たない
+// `Arrangement` の系だけを触る）。
+// 捨てる: UI スレッド（`sync_surface_owner_parts` が commands で外すか、`invalidate_dependent_components` が `clear` で欄を放すか、
+// UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: WUC のオブジェクトは UI スレッドに結び付き中で同期しないが、欄は作った UI スレッドの外へ出ず、別のスレッドから
+// 同時に触られない。入れ物は自分の impl の理由で安全で、`&self` から書く印は `AtomicBool`。
 unsafe impl Send for SurfaceGraphics {}
+// SAFETY: 共有の参照 `&SurfaceGraphics` を持つのは UI スレッドの係と読み手だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for SurfaceGraphics {}
 
 impl SurfaceGraphics {

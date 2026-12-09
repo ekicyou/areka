@@ -13,7 +13,9 @@ use tracing::{info, warn};
 use super::reseed::{StandardScope, reinstall_balloon, resolve_standard_scopes};
 use super::reset_pos::DefaultPlacementBasis;
 use super::resolver::OffsetBase;
-use super::spawn::{BalloonLimit, GhostWindows};
+use super::seat::{GhostSeatId, seat_ghost_name};
+use super::seat_windows::{put_seat_state, seat_state, seat_windows};
+use super::spawn::BalloonLimit;
 
 /// 利用者がこのスコープのバルーンを標準の位置から動かした印（キャラ窓の entity に付ける）。
 ///
@@ -49,31 +51,33 @@ pub(crate) fn mark_by_base(world: &mut World, c: Entity, base: OffsetBase) {
 ///   何もしない。変化 1 回につき `info!(event = "balloon_face_windowposition")` を 1 行。
 pub fn apply_face_windowposition(
     world: &mut World,
+    seat: GhostSeatId,
     scope: usize,
     wp: (WindowPosition, WindowPositionRaw),
 ) -> bool {
     let skipped = |reason: &str| {
         warn!(
             event = "balloon_face_windowposition_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope, reason, "面の windowposition を配置へ入れる材料が無いので何もしない"
         );
         false
     };
-    let Some(basis) = world.get_resource::<DefaultPlacementBasis>() else {
+    let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat) else {
         return skipped("no_default_basis");
     };
     if basis.balloon.windowpositions.get(&scope) == Some(&wp) {
         return false;
     }
-    let Some(windows) = world.get_resource::<GhostWindows>().cloned() else {
+    let Some(windows) = seat_windows(world, seat).cloned() else {
         return skipped("no_ghost_windows");
     };
     let mut new = basis.clone();
     new.balloon.windowpositions.insert(scope, wp);
-    world.insert_resource(new);
+    put_seat_state(world, seat, new.clone());
 
-    let basis = world.resource::<DefaultPlacementBasis>();
-    let standard = resolve_standard_scopes(world, &windows, &basis.source, &basis.balloon)
+    let standard = resolve_standard_scopes(world, &windows, &new.source, &new.balloon)
         .into_iter()
         .find(|s| s.running.input.scope == scope);
     let moved = match standard {
@@ -96,6 +100,8 @@ pub fn apply_face_windowposition(
     };
     info!(
         event = "balloon_face_windowposition",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         scope, moved, "面の windowposition を配置の材料へ入れた"
     );
     moved

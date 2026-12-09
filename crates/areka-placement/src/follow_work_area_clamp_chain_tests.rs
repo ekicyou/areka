@@ -481,7 +481,7 @@ fn world_with_empty_snapshot_warns_no_work_area() {
 /// のと同じ `Unresolved`（no-window-height）。
 #[test]
 fn sentinel_height_is_unresolved() {
-    use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
+    use crate::bindings::CW_USEDEFAULT;
     for h in [0, CW_USEDEFAULT] {
         let rects = [HEAD, cr(1000, 900, 1108, h)];
         let decisions = [PairDecision::JoinLeft, PairDecision::JoinLeft];

@@ -7,6 +7,19 @@
 //! 葉ノード隔離（命綱）: コードは本フォルダ配下のみ。production クレートへの
 //! inbound 依存を作らない。
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    reason = "例ごとに使う名が違い、束縛を共有するため"
+)]
+#[path = "../../tests/support/bindings.rs"]
+mod bindings;
+
 #[path = "ipc.rs"]
 mod ipc;
 
@@ -162,9 +175,9 @@ struct HelperSession<'p> {
     /// helper 子プロセスハンドル。`wait_kind` が所有権を消費するので `Option`。
     handle: Option<HelperHandle>,
     /// 親窓 HWND（UNLOAD の from）。
-    parent_hwnd: windows::Win32::Foundation::HWND,
+    parent_hwnd: bindings::HWND,
     /// helper メッセージ窓 HWND（UNLOAD / 追加 REQUEST の宛先）。
-    helper_hwnd: windows::Win32::Foundation::HWND,
+    helper_hwnd: bindings::HWND,
     /// go(1) で受領した OnBoot の Value（親が確認済み）。
     value: String,
     /// go(1) の OnBoot REQUEST→RESPONSE の同期往復に要した実時間。
@@ -401,10 +414,10 @@ fn drive_err_ipc_timeout() -> Result<(), String> {
             (),
             move |_state: Pin<&()>,
                   msg: wintf_winmsg_executor::util::WindowMessage|
-                  -> Option<windows::Win32::Foundation::LRESULT> {
-                if msg.msg == windows::Win32::UI::WindowsAndMessaging::WM_COPYDATA {
+                  -> Option<isize> {
+                if msg.msg == bindings::WM_COPYDATA as u32 {
                     std::thread::sleep(ERR_WEDGE_SLEEP);
-                    return Some(windows::Win32::Foundation::LRESULT(0));
+                    return Some(0);
                 }
                 None
             },
@@ -415,7 +428,7 @@ fn drive_err_ipc_timeout() -> Result<(), String> {
                 return;
             }
         };
-        let hwnd_u32 = ipc::hwnd_to_u32(window.hwnd());
+        let hwnd_u32 = ipc::hwnd_to_u32(ipc::handle_from_raw(window.hwnd()));
         let _ = hwnd_tx.send(hwnd_u32);
 
         // main が stop を立ててから投函する WM_NULL で起き、stop を見て抜ける。
@@ -454,12 +467,11 @@ fn drive_err_ipc_timeout() -> Result<(), String> {
 
     // MessageLoop はメッセージで起きるので、stop を立てた後に wedged 窓へ 1 回 PostMessage で起こす。
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    // SAFETY: wedged 窓は別スレッドの窓で、消えていれば失敗が返るだけ。
     unsafe {
-        let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
-            Some(wedge_hwnd),
-            0, // WM_NULL
-            windows::Win32::Foundation::WPARAM(0),
-            windows::Win32::Foundation::LPARAM(0),
+        let _ = bindings::PostMessageW(
+            wedge_hwnd, 0, // WM_NULL
+            0, 0,
         );
     }
     let _ = wedge.join();

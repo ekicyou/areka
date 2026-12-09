@@ -169,7 +169,7 @@ fn test_physical_size_from_box_style_non_px() {
 // ================================================================
 
 use crate::ecs::window::DpiChangeContext;
-// `RECT` は `use super::*` 経由で可視（本体が import 済み）。
+// `RectI` は `use super::*` 経由で可視（本体が import 済み）。
 
 fn make_box_style_px(w: f32, h: f32) -> BoxStyle {
     BoxStyle {
@@ -182,7 +182,7 @@ fn make_box_style_px(w: f32, h: f32) -> BoxStyle {
 }
 
 fn make_dpi_context(dpi: DPI) -> DpiChangeContext {
-    DpiChangeContext::new(dpi, RECT::default())
+    DpiChangeContext::new(dpi, RectI::default())
 }
 
 #[test]
@@ -422,8 +422,8 @@ fn box_style_not_found_fallback_keeps_its_literal_and_warn_level() {
 // `DpiSuggestedRectPolicy` は `use super::*` 経由で可視（本体が import 済み）。
 
 /// 提案矩形を左上 `(left, top)`・寸 `(w, h)` で組む。
-fn make_suggested_rect(left: i32, top: i32, w: i32, h: i32) -> RECT {
-    RECT {
+fn make_suggested_rect(left: i32, top: i32, w: i32, h: i32) -> RectI {
+    RectI {
         left,
         top,
         right: left + w,

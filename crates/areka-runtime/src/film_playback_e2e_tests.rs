@@ -3,7 +3,7 @@
 //! 検体は `areka-emo-compose/tests/fixtures/animated-playback/`（中身は同じフォルダの README）。
 //! 決め手の画素は写し元 `areka-emo-atlas/src/testdata/animated/README.md` の表が正本:
 //! `rgb.apng`・`rgb.webp` は (7,7) が 0 番は赤・1 番は青（α が無いので左半分の白は使わない）、
-//! `alpha.webp` は 0 番が (2,2) 赤・(7,7) 透明、2 番が (2,2) 青 (0,0,254)・(7,7) 緑 (0,254,0)。
+//! `alpha.webp` は 0 番が (2,2) 赤・(7,7) 透明、2 番が (2,2) 青 (0,0,255)・(7,7) 緑 (0,255,0)。
 //! 1 番（待ち時間 0）は出ない。
 //!
 //! seriko は本物のアクター（時計つきの起動）。合図の時刻は注入の時計、刻みの時刻は注入の値で、
@@ -12,9 +12,9 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
+use areka_actor::RetainedReceiver;
 use areka_emo_atlas::{AtlasTable, UseSelfAlpha, WicDecoderArm};
 use areka_emo_compose::{BindSet, ComposedSurface, EmoWorld, FilmSheet, PatternState};
 use areka_emo_present::balloon::{build_balloon_target_from_faces, resolve_balloon_faces};
@@ -43,9 +43,7 @@ const RED: [u8; 4] = [255, 0, 0, 255];
 const BLUE: [u8; 4] = [0, 0, 255, 255];
 const GRAY: [u8; 4] = [128, 128, 128, 255];
 const CLEAR: [u8; 4] = [0, 0, 0, 0];
-/// `alpha.webp` の重ねるコマの色（`image-webp` の丸めで 255 → 254・README）。
-const BLUE_254: [u8; 4] = [0, 0, 254, 255];
-const GREEN_254: [u8; 4] = [0, 254, 0, 255];
+const GREEN: [u8; 4] = [0, 255, 0, 255];
 
 fn fixture(sub: &str) -> PathBuf {
     crate::source_text_test_support::crate_path(
@@ -121,7 +119,7 @@ fn two_color_frame(p: [u8; 4]) -> u32 {
 fn alpha_frame(p22: [u8; 4], p77: [u8; 4], under: [u8; 4]) -> u32 {
     match (p22, p77) {
         (RED, p) if p == under => 0,
-        (BLUE_254, GREEN_254) => 2,
+        (BLUE, GREEN) => 2,
         other => panic!("alpha.webp の 0 番・2 番のどちらでもない（1 番は出ない）: {other:?}"),
     }
 }
@@ -150,7 +148,9 @@ fn shell_films_play_from_the_real_reader_to_the_composer() {
         balloon_tables: BTreeMap::new(),
         rng: seeded_rng(0),
         pick_rng: seeded_rng(0),
+        wait_rng: seeded_rng(0),
         text_routing: areka_seriko::TextRouting::default(),
+        naming_defaults: Default::default(),
     };
     let cmds = run(config, "0", CueCommand::Emote { key: "0".into() }, 49);
 
@@ -235,7 +235,9 @@ fn balloon_films_play_from_the_real_reader_to_the_composer() {
             )]),
             rng: seeded_rng(0),
             pick_rng: seeded_rng(0),
+            wait_rng: seeded_rng(0),
             text_routing: areka_seriko::TextRouting::default(),
+            naming_defaults: Default::default(),
         };
         let key = face.to_string();
         let cmds = run(config, "0", CueCommand::BalloonSurface { key }, ticks);
@@ -284,7 +286,7 @@ fn balloon_films_play_from_the_real_reader_to_the_composer() {
 // ---------------------------------------------------------------------------
 
 /// 受け口から 1 件受ける（seriko は別スレッド。待ちの上限は失敗を早く知るためだけ）。
-fn recv(rx: &Receiver<PresentCommand>) -> PresentCommand {
+fn recv(rx: &RetainedReceiver<PresentCommand>) -> PresentCommand {
     rx.recv_timeout(Duration::from_secs(10))
         .expect("seriko から指令が届く")
 }
@@ -390,7 +392,8 @@ fn gpu_world() -> (crate::spine::GpuPermit, World) {
     let gpu = crate::spine::GpuPermit::take();
     let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
     let d2d = core.d2d_device().expect("GraphicsCore::d2d_device が None");
-    let wuc = WucGraphicsResource::new(d2d).expect("WucGraphicsResource::new 失敗");
+    let wuc = WucGraphicsResource::new(d2d.as_interface::<crate::bindings::ID2D1Device>())
+        .expect("WucGraphicsResource::new 失敗");
     let mut world = World::new();
     world.insert_resource(core);
     world.insert_resource(wuc);
@@ -424,9 +427,11 @@ fn close_then_show_race_keeps_order_through_the_bridge() {
         )]),
         rng: seeded_rng(0),
         pick_rng: seeded_rng(0),
+        wait_rng: seeded_rng(0),
         text_routing: areka_seriko::TextRouting::default(),
+        naming_defaults: Default::default(),
     };
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = areka_actor::retained_channel();
     let (mut sink, handle) = spawn(config, PresentBridge::new(tx));
     let note = |open: bool, generation: u64| StageNote::Balloon {
         scope: ActorKey::from("0"),
@@ -499,7 +504,7 @@ fn close_then_show_race_keeps_order_through_the_bridge() {
 
     // 残りを着いた順に流し、1 件ごとに表示層の絵を読む。
     let mut seen = Vec::new();
-    for cmd in rx.try_iter() {
+    for cmd in std::iter::from_fn(|| rx.try_recv().ok()) {
         seen.push((race.classify(&cmd), {
             presenter.apply(&mut world, cmd);
             assert_eq!(presenter.target_visible(t), Some(true));

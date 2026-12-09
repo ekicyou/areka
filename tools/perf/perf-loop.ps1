@@ -55,6 +55,13 @@ perf-loop.ps1 — 自走改善ループの 1 入口（10 サブコマンド）
   %LOCALAPPDATA%\areka-diag\perf-loop\<goal>\iter-<n>\{rank,A1,B1,A2,B2,bin-A,bin-B,followup}\
   %LOCALAPPDATA%\areka-diag\perf-loop\<goal>\final-<date>\
   同じ出力先に -Resume を付けると、既にある成果物を作り直さず再利用する（冪等）。
+  目標定義の任意の鍵（どれも無ければ上のとおり）:
+    [goal] out_root            出力先の根（リポジトリの根からの相対。-OutRoot が優先）
+    [levels] verdict_runs = n  measure-baseline／final が 1 つのビルドを n 本（<build>-1 … -n）採る
+    [target] final_criteria    final の合否を選んだ判定式で決め、⑴〜⑶ を BASELINE の 2 本と比べる（vs-baseline-<build>\）
+    [levels] recheck_profile   measure-ab -Recheck の水準（出力は iter-<n>\ab-recheck\）
+    [levels] rank_rust_log_extra／ab_rust_log_extra・[companions] は走行の引数へ渡す
+  rank の後と compare の後に idle-breakdown.py を呼ぶ（失敗は警告の 1 行で続ける）。
 
 1 周の回し方（背景実行 1 本＝1 ターン。要件 1.11＝check-in を跨がせない）:
   周 0   preflight → measure-baseline -Build release → measure-baseline -Build dev
@@ -94,6 +101,12 @@ perf-loop.ps1 — 自走改善ループの 1 入口（10 サブコマンド）
   pwsh -NoProfile -File tools/perf/perf-loop.ps1 preflight -Goal draw-load-parity
   pwsh -NoProfile -File tools/perf/perf-loop.ps1 rank-run -Iter 3
   pwsh -NoProfile -File tools/perf/perf-loop.ps1 measure-ab -Iter 3 -Resume
+  pwsh -NoProfile -File tools/perf/perf-loop.ps1 measure-ab -Iter 3 -Recheck -Goal idle-cpu-load
+
+-OneRun（measure-baseline／measure-ab／final）:
+  新しい走行を 1 本だけ採り、まだ採る走行が残っていれば判定・比べの前に
+  `[perf-loop] one-run: captured 1 run, <n> left …` を出して 0 で返す。走行ごとに机を取り直すときに使い、
+  残りは同じコマンドに -Resume -OneRun を付けて回す。最後の 1 本の後は判定・比べまで進む。
 
 -DryRun（**試験専用**・測定にはならない）:
   areka を起動せず、cargo build・サンプリング・追随チェック・静寂確認も行わずに、
@@ -149,9 +162,16 @@ param(
     # バルーンのルート（絶対パス。省略時は検体の窓口が教える emo2 同梱バルーンの場所）
     [string]$BalloonRoot,
 
+    # measure-ab／compare: 同じ bin-A／bin-B を目標定義の [levels] recheck_profile の水準で iter-<n>\ab-recheck\ へ採り直す
+    [switch]$Recheck,
+
     # **試験専用**。areka を起動せず、配管（出力先・-Resume・RESULT 行）だけを確かめる。
     # 静寂確認・cargo build・サンプリング・追随チェックも行わない（測定にはならない）
     [switch]$DryRun,
+
+    # measure-baseline／measure-ab／final: 新しい走行を 1 本だけ採って 0 で返す（残りは同じコマンドに -Resume -OneRun）。
+    # 走行ごとに机を取り直すため
+    [switch]$OneRun,
 
     # 知らない引数・余った位置引数の受け皿（打ち間違いを 3 と RESULT 行で返すため。使い道はほかに無い）
     [Parameter(ValueFromRemainingArguments = $true)]
@@ -175,7 +195,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 # =============================================================================
 # 較正値・調整値（上部の一覧と対応。変更はここだけ）
 # =============================================================================
-$SCRIPT_VERSION             = '1.1.0'
+$SCRIPT_VERSION             = '1.2.0'
 $CHECKIN_DEFAULT_MINUTES    = 30
 $CHECKIN_WARN_BELOW_MINUTES = 25
 $CHECKIN_ENV_NAME           = 'CLAUDE_CODE_GOAL_CHECKIN_MINUTES'
@@ -199,9 +219,10 @@ $SUBCOMMANDS = $SUBCOMMANDS_ENTRY + $SUBCOMMANDS_MEASURE
 
 # 自己較正を回す道具の一覧（順序も較正値＝この順で回す）。
 #   Task  … その道具を作ったタスク（数字だけは areka-P0-draw-load-parity の tasks.md 5.1〜6.4・
-#           'spec 名 番号' の形はその spec の tasks.md の番号）
+#           'spec 名 番号' の形はその spec の tasks.md の番号・ほかは検査の束の名前。どこからも読まない）
 #   Kind  … py＝python スクリプト／ps＝PowerShell スクリプト
 $SELFTEST_TOOLS = @(
+    [pscustomobject]@{ Task = 'idle-alloc-churn 2.3'; Kind = 'py'; File = 'heap-map.py'; Arguments = @('--selftest') }
     [pscustomobject]@{ Task = '6.1'; Kind = 'py'; File = 'judge-perf.py';             Arguments = @('--selftest') }
     [pscustomobject]@{ Task = '6.2'; Kind = 'py'; File = 'perf-rank.py';              Arguments = @('--selftest') }
     [pscustomobject]@{ Task = '6.3'; Kind = 'py'; File = 'perf-compare.py';           Arguments = @('--selftest') }
@@ -213,6 +234,7 @@ $SELFTEST_TOOLS = @(
     [pscustomobject]@{ Task = 'audit-tools-perf-run 1.4'; Kind = 'ps'; File = 'perf-loop.selftest.ps1'; Arguments = @() }
     [pscustomobject]@{ Task = 'audit-tools-perf-run 6.2'; Kind = 'ps'; File = 'perf-loop.selftest2.ps1'; Arguments = @() }
     [pscustomobject]@{ Task = 'audit-tools-perf-run 2.1'; Kind = 'ps'; File = 'invoke-perf-run.ps1'; Arguments = @('-SelfTest') }
+    [pscustomobject]@{ Task = 'goal-optional-keys'; Kind = 'ps'; File = 'perf-loop.selftest3.ps1'; Arguments = @() }
 )
 
 #: 自己較正の最後に回す自前の検査（道具ではなく文書との一致を見る＝tasks.md (7.1)）。
@@ -590,6 +612,14 @@ $SUBCOMMANDS_RUNDIR = @('measure-baseline', 'rank-run', 'rank', 'final')
 if ($RunDir -and $SUBCOMMANDS_RUNDIR -notcontains $Sub) {
     Stop-Run -Code $EXIT_BAD_ARGS -Message "-RunDir is read only by $($SUBCOMMANDS_RUNDIR -join ', ') (got it with '$Sub')"
 }
+$SUBCOMMANDS_ONERUN = @('measure-baseline', 'measure-ab', 'final')
+if ($OneRun -and $SUBCOMMANDS_ONERUN -notcontains $Sub) {
+    Stop-Run -Code $EXIT_BAD_ARGS -Message "-OneRun is read only by $($SUBCOMMANDS_ONERUN -join ', ') (got it with '$Sub')"
+}
+$SUBCOMMANDS_RECHECK = @('measure-ab', 'compare')
+if ($Recheck -and $SUBCOMMANDS_RECHECK -notcontains $Sub) {
+    Stop-Run -Code $EXIT_BAD_ARGS -Message "-Recheck is read only by $($SUBCOMMANDS_RECHECK -join ', ') (got it with '$Sub')"
+}
 if ($UnknownArgs) {
     Stop-Run -Code $EXIT_BAD_ARGS -Message "unknown arguments: $($UnknownArgs -join ' ')"
 }
@@ -632,11 +662,8 @@ $script:GhostRootArg   = $GhostRoot
 $script:BalloonRootArg = $BalloonRoot
 $script:ResumeMode     = [bool]$Resume
 $script:DryRunMode     = [bool]$DryRun
-
-$script:OutRootPath = Resolve-OutRoot -OutRoot $OutRoot
-if (-not $script:OutRootPath) {
-    Stop-Run -Code $EXIT_BAD_ARGS -Message 'cannot decide the output root (neither %LOCALAPPDATA% nor %TEMP% is set; pass -OutRoot)'
-}
+$script:RecheckMode    = [bool]$Recheck
+$script:OneRunMode     = [bool]$OneRun
 
 # 目標定義。selftest は道具の較正が主目的なので、目標定義ファイルが無くても
 # そこで止めず「goal-text の検査が赤」として 4 で返す（道具の不具合と同じ扱い）。
@@ -653,6 +680,12 @@ if (Test-Path -LiteralPath $goalCandidate -PathType Leaf) {
 } elseif ($Sub -ne $SUB_SELFTEST -or $GoalFile) {
     # selftest でも、明示した -GoalFile が無いのは打ち間違い（既定の目標で緑にして見逃さない）
     Stop-Run -Code $EXIT_BAD_ARGS -Message "goal definition file not found: $goalCandidate (check -Goal or -GoalFile)"
+}
+
+# 出力先の根は目標定義の [goal] out_root も読むので、目標定義の後で決める
+$script:OutRootPath = Resolve-OutRoot -OutRoot $OutRoot -GoalOutRoot (Get-MeasureToml -Section 'goal' -Key 'out_root')
+if (-not $script:OutRootPath) {
+    Stop-Run -Code $EXIT_BAD_ARGS -Message 'cannot decide the output root (neither %LOCALAPPDATA% nor %TEMP% is set; pass -OutRoot)'
 }
 
 # =============================================================================

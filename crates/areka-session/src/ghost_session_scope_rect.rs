@@ -12,6 +12,8 @@ use areka_sylphya::{PropPath, PullShape, PullSource, Selector, SylphyaReader};
 use bevy_ecs::prelude::*;
 use wintf::ecs::{FrameFinalize, WindowHandle};
 
+use areka_placement::seat::{GhostSeat, GhostSeatId, GhostSeatNames};
+use areka_placement::seat_windows::{put_seat_state, seat_windows};
 use areka_placement::spawn::GhostWindows;
 
 /// 窓の印（HWND の生の値）。HWND はスレッドをまたいで送れないので値で持つ。
@@ -71,11 +73,11 @@ impl ScopeWindowTable {
 
 /// 窓の印を値で写す。
 fn window_key(handle: &WindowHandle) -> WindowKey {
-    WindowKey(handle.hwnd.0 as isize)
+    WindowKey(handle.as_raw() as isize)
 }
 
-/// 今の実行系の読み手と共有する置き場（`wire` が実行系ごとに作り直す）。
-#[derive(Resource)]
+/// 今の実行系の読み手と共有する置き場（席の entity に付き、`wire` が実行系ごとに作り直す）。
+#[derive(Component)]
 pub(crate) struct ScopeRectWiring {
     table: Arc<RwLock<ScopeWindowTable>>,
 }
@@ -84,14 +86,14 @@ pub(crate) struct ScopeRectWiring {
 #[derive(Resource, Clone)]
 pub struct ScopeRectReadSeam(pub WindowRectFn);
 
-/// 実行系に読み手を登録し、今の窓の一式から表を組む（`rewire_runtime_consumers` から・同期）。
-pub(crate) fn wire(world: &mut World, runtime: &GhostRuntime) {
-    wire_reader(world, runtime.sylphya_reader());
+/// 実行系に読み手を登録し、席の今の窓の一式から表を組む（席を据えたときと `rewire_runtime_consumers` から・同期）。
+pub(crate) fn wire(world: &mut World, seat: GhostSeatId, runtime: &GhostRuntime) {
+    wire_reader(world, seat, runtime.sylphya_reader());
 }
 
 /// `wire` の中身（テストは sylphya の読み口を直に渡せる）。
-pub(crate) fn wire_reader(world: &mut World, reader: &SylphyaReader) {
-    let table = match world.get_resource::<GhostWindows>() {
+pub(crate) fn wire_reader(world: &mut World, seat: GhostSeatId, reader: &SylphyaReader) {
+    let table = match seat_windows(world, seat) {
         Some(windows) => {
             ScopeWindowTable::build(windows, |e| world.get::<WindowHandle>(e).map(window_key))
         }
@@ -110,38 +112,47 @@ pub(crate) fn wire_reader(world: &mut World, reader: &SylphyaReader) {
         let source = ScopeRectSource::new(target, table.clone(), read_rect.clone());
         reader.register_pull(shape, Arc::new(source));
     }
-    world.insert_resource(ScopeRectWiring { table });
+    put_seat_state(world, seat, ScopeRectWiring { table });
 }
 
 /// 表を出す系（`FrameFinalize`）。窓の一式の入れ直し・窓の印の付け外しの時だけ組む（プッシュ）。
 pub(crate) fn sync_scope_window_table(
-    windows: Option<Res<GhostWindows>>,
+    seats: Query<(
+        &GhostSeat,
+        Option<&GhostSeatNames>,
+        Option<Ref<GhostWindows>>,
+        &ScopeRectWiring,
+    )>,
     handles: Query<&WindowHandle>,
     added: Query<(), Added<WindowHandle>>,
     mut removed: RemovedComponents<WindowHandle>,
-    wiring: Option<Res<ScopeRectWiring>>,
 ) {
     // 外れた印は毎回読み捨てる（置き場が無い間の分を後へ持ち越さない）。
     let any_removed = removed.read().count() > 0;
-    let changed = windows.as_ref().is_some_and(|w| w.is_changed());
-    if !(changed || any_removed || !added.is_empty()) {
-        return;
-    }
-    let Some(wiring) = wiring else {
-        return;
-    };
-    let table = match windows.as_deref() {
-        Some(windows) => ScopeWindowTable::build(windows, |e| handles.get(e).ok().map(window_key)),
-        None => ScopeWindowTable::default(),
-    };
-    let mut current = wiring.table.write().unwrap_or_else(|e| e.into_inner());
-    if *current != table {
-        tracing::debug!(
-            event = "scope_rect_table_updated",
-            scopes = table.0.len(),
-            "スコープ → 窓の印の表を差し替えた"
-        );
-        *current = table;
+    // 外れた印がどの席の窓のものかは引けないので、印の付け外しでは全部の席の表を組み直す。
+    let handles_changed = any_removed || !added.is_empty();
+    for (seat, names, windows, wiring) in &seats {
+        let changed = windows.as_ref().is_some_and(|w| w.is_changed());
+        if !(changed || handles_changed) {
+            continue;
+        }
+        let table = match windows.as_deref() {
+            Some(windows) => {
+                ScopeWindowTable::build(windows, |e| handles.get(e).ok().map(window_key))
+            }
+            None => ScopeWindowTable::default(),
+        };
+        let mut current = wiring.table.write().unwrap_or_else(|e| e.into_inner());
+        if *current != table {
+            tracing::debug!(
+                event = "scope_rect_table_updated",
+                seat = %seat.id,
+                ghost = names.map_or("", |n| n.name.as_str()),
+                scopes = table.0.len(),
+                "スコープ → 窓の印の表を差し替えた"
+            );
+            *current = table;
+        }
     }
 }
 
@@ -246,18 +257,17 @@ pub(crate) fn rect_text(rect: ScreenRect) -> String {
 // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.scope_28ID_29.rect:1
 // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.balloon.scope_28ID_29.rect:1
 pub(crate) fn os_window_rect(key: WindowKey) -> Option<ScreenRect> {
-    use windows::Win32::Foundation::{HWND, RECT};
-    use windows::Win32::UI::HiDpi::{
-        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
+    use crate::bindings::{
+        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetWindowRect, HWND, RECT,
+        SetThreadDpiAwarenessContext,
     };
-    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
     let mut r = RECT::default();
     // SAFETY: Win32 境界。`r` はこの関数の局所変数で書き込み先として有効であり、呼んだスレッドの DPI の扱いは読み終えたら前の値へ戻す。
     let read = unsafe {
         let previous = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let read = GetWindowRect(HWND(key.0 as *mut _), &mut r);
-        if previous.is_invalid() {
+        let read = GetWindowRect(key.0 as HWND, &mut r);
+        if previous.is_null() {
             tracing::debug!(
                 event = "scope_rect_dpi_context_unchanged",
                 "DPI の扱いを変えられなかった（今の扱いのまま読んだ）"
@@ -267,7 +277,7 @@ pub(crate) fn os_window_rect(key: WindowKey) -> Option<ScreenRect> {
         }
         read
     };
-    read.ok().map(|()| ScreenRect {
+    read.as_bool().then_some(ScreenRect {
         left: r.left,
         top: r.top,
         right: r.right,

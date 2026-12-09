@@ -17,7 +17,8 @@ use bevy_ecs::world::World;
 
 use areka_placement::dpi_sync::{self, HoldSite};
 use areka_placement::follow::{apply_balloon_shift, apply_char_shift, shift_is_current};
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::seat_windows;
 
 use super::super::target_map::{balloon_target, shell_target, window_scope};
 
@@ -39,47 +40,61 @@ impl MoveShiftSource for EmoPresenter {
 }
 
 /// ずれの相（本番の入口）。
-pub(super) fn run_move_shift_phase(presenter: &EmoPresenter, world: &mut World) {
-    run_move_shift_with(presenter, world);
+pub(super) fn run_move_shift_phase(presenter: &EmoPresenter, seat: GhostSeatId, world: &mut World) {
+    run_move_shift_with(presenter, seat, world);
 }
 
 /// [`run_move_shift_phase`] の本体（読み口越しの形・本番もここへ委譲する）。
-pub(super) fn run_move_shift_with<S: MoveShiftSource + ?Sized>(source: &S, world: &mut World) {
-    let Some(gw) = world.get_resource::<GhostWindows>() else {
+pub(super) fn run_move_shift_with<S: MoveShiftSource + ?Sized>(
+    source: &S,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
+    let Some(gw) = seat_windows(world, seat).cloned() else {
         return;
     };
-    let mut windows: Vec<(Entity, TargetId, bool)> = Vec::new();
     for scope in gw.scopes() {
         let Some(s) = window_scope(scope) else {
             continue;
         };
-        if let Some(w) = gw.char_window(scope) {
-            windows.push((w, shell_target(s), false));
-        }
-        if let Some(b) = gw.balloon_window(scope) {
-            windows.push((b, balloon_target(s), true));
+        let pair = [
+            (gw.char_window(scope), shell_target(s), false),
+            (gw.balloon_window(scope), balloon_target(s), true),
+        ];
+        for (window, target, is_balloon) in pair {
+            let Some(window) = window else {
+                continue;
+            };
+            shift_one(source, world, window, target, is_balloon);
         }
     }
-    for (window, target, is_balloon) in windows {
-        // 破棄済みの窓（終了処理の途中）は当てる先が無い。正常系ゆえ何も残さない。
-        if world.get_entity(window).is_err() {
-            continue;
-        }
-        let Some(k) = source.applied_ratio(target) else {
-            continue;
-        };
-        let want = source.move_shift(target);
-        if shift_is_current(world, window, want, k)
-            || dpi_sync::defers_window_write(world, window, HoldSite::PatternMove)
-        {
-            continue;
-        }
-        // 材料が無ければ warn!、ドラッグ中の見送りは debug!。どちらも記録を変えない。
-        if is_balloon {
-            apply_balloon_shift(world, window, want, k);
-        } else {
-            apply_char_shift(world, window, want, k);
-        }
+}
+
+fn shift_one<S: MoveShiftSource + ?Sized>(
+    source: &S,
+    world: &mut World,
+    window: Entity,
+    target: TargetId,
+    is_balloon: bool,
+) {
+    // 破棄済みの窓（終了処理の途中）は当てる先が無い。正常系ゆえ何も残さない。
+    if world.get_entity(window).is_err() {
+        return;
+    }
+    let Some(k) = source.applied_ratio(target) else {
+        return;
+    };
+    let want = source.move_shift(target);
+    if shift_is_current(world, window, want, k)
+        || dpi_sync::defers_window_write(world, window, HoldSite::PatternMove)
+    {
+        return;
+    }
+    // 材料が無ければ warn!、ドラッグ中の見送りは debug!。どちらも記録を変えない。
+    if is_balloon {
+        apply_balloon_shift(world, window, want, k);
+    } else {
+        apply_char_shift(world, window, want, k);
     }
 }
 

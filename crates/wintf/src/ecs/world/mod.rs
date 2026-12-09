@@ -5,13 +5,17 @@
 
 mod vsync;
 
+pub mod cost_diag;
+pub mod mem_diag;
 pub mod schedule_labels;
 pub mod thread_registry;
 pub mod tick_diag;
 pub mod tick_gate;
-pub mod tick_wake;
+pub(crate) mod tick_wake;
+pub mod tick_waker;
 
 pub use schedule_labels::*;
+pub use tick_waker::{TickWaker, WakingSender, waking_channel};
 pub use vsync::*;
 
 use bevy_ecs::prelude::*;
@@ -22,8 +26,12 @@ use std::rc::Weak;
 use std::time::Instant;
 use tracing::{error, info};
 
-/// 単一スレッドで回すスケジュール（WUC に触る係と窓を作る係はここに置く）。
+/// 単一スレッドで回すスケジュール（13 本すべてを回る順に並べる）。
 /// `intern()` が const でないため、定数の代わりに固定の配列を返す関数にする。
+///
+/// 理由は 2 つある。WUC に触る 6 本（UISetup・GraphicsSetup・PreRenderSurface・
+/// RenderSurface・Composition・CommitComposition）は UI スレッドに固定しなければならない（下記）。
+/// 残る 7 本は、待機中の tick では係の仕事よりワーカーを起こして待ち合わせる費用のほうが大きい。
 ///
 /// WUC（Windows.UI.Composition）はスレッド親和 API であり、かつ DispatcherQueue は
 /// 「メッセージポンプが回るスレッド」に居ないと合成 commit が永遠に flush されない。
@@ -37,14 +45,21 @@ use tracing::{error, info};
 /// DispatcherQueue がポンプの無い worker に紐づき、エラーを一切出さないまま
 /// 画面へ何も合成されない（ECS 経由の試作: 窓は visible・SetBrush/SetRoot 全成功・
 /// 内容だけ出ない／ECS 非依存でメインスレッド生成の試作: 表示される、で切り分け確定）。
-pub(crate) fn single_threaded_schedules() -> [InternedScheduleLabel; 6] {
+pub(crate) fn single_threaded_schedules() -> [InternedScheduleLabel; 13] {
     [
+        Input.intern(),
+        Update.intern(),
+        PreLayout.intern(),
+        Layout.intern(),
+        PostLayout.intern(),
         UISetup.intern(),
         GraphicsSetup.intern(),
+        Draw.intern(),
         PreRenderSurface.intern(),
         RenderSurface.intern(),
         Composition.intern(),
         CommitComposition.intern(),
+        FrameFinalize.intern(),
     ]
 }
 
@@ -63,16 +78,30 @@ pub(crate) fn single_threaded_schedules() -> [InternedScheduleLabel; 6] {
 /// （ファクトリ生成）/ 旧 `WinThreadMgr` 経路（no-op）を分岐する。
 pub struct EcsWorldSelfRef(pub Weak<RefCell<EcsWorld>>);
 
+/// `ComputeTaskPool` を既定と同じスレッド数で作り、ワーカーを `compute_pool` で名簿に載せる。
+///
+/// bevy の実行器や `tree_system` の `get_or_init(TaskPool::default)` より先に呼ぶ。作り済みなら何もしない。
+fn init_compute_task_pool() {
+    bevy_tasks::ComputeTaskPool::get_or_init(|| {
+        bevy_tasks::TaskPoolBuilder::new()
+            .on_thread_spawn(thread_registry::register_pool_worker(
+                thread_registry::ROLE_COMPUTE_POOL,
+            ))
+            .build()
+    });
+}
+
 /// ECSワールドのラッパー
 /// 初期化ロジックや拡張機能をここに集約
 pub struct EcsWorld {
     world: World,
     /// フレーム駆動の相別観測（既定 OFF・`RUST_LOG` に `wintf::tick=debug` で点く）。
     tick_diag: tick_diag::TickDiag,
+    /// ECS の中の記録の数え上げ（既定 OFF・`RUST_LOG` に `wintf::mem=debug` で点く）。
+    mem_diag: mem_diag::MemDiag,
     /// tick の門が有効か（既定 **無効**＝門を入れる前と同じ挙動）。
     ///
-    /// 既定値は周 1 の A/B（既定 ON 対 既定 OFF）で決める。areka は起動時に
-    /// `AREKA_TICK_GATE=1|0` を読んで [`set_tick_gate`](Self::set_tick_gate) で上書きできる。
+    /// 有効にするかはアプリが組み立て時に [`set_tick_gate`](Self::set_tick_gate) で決める。
     tick_gate_enabled: bool,
     /// 起動からの画面更新の回数（**省略した回も含む**・起動直後かどうかの物差し）。
     frames_since_boot: u32,
@@ -88,6 +117,7 @@ pub struct EcsWorld {
 impl EcsWorld {
     /// 新しいEcsWorldを作成
     pub fn new() -> Self {
+        init_compute_task_pool();
         let mut world = World::new();
 
         world.insert_resource(crate::ecs::app::App::new());
@@ -148,7 +178,7 @@ impl EcsWorld {
             schedules.insert(Schedule::new(CommitComposition));
             schedules.insert(Schedule::new(FrameFinalize));
 
-            // WUC に触る係と窓を作る係は UI スレッドで回す（理由は single_threaded_schedules）。
+            // 13 本とも UI スレッドで回す（理由は single_threaded_schedules）。
             for label in single_threaded_schedules() {
                 match schedules.get_mut(label) {
                     Some(sc) => {
@@ -372,6 +402,7 @@ impl EcsWorld {
         Self {
             world,
             tick_diag: tick_diag::TickDiag::default(),
+            mem_diag: mem_diag::MemDiag::default(),
             tick_gate_enabled: false,
             frames_since_boot: 0,
             frames_since_run: 0,
@@ -435,10 +466,11 @@ impl EcsWorld {
 
     // ────────────────────────────────────── tick の門
 
-    /// tick の門の有効を切り替える（起動時に 1 度・`AREKA_TICK_GATE` の上書き口）。
+    /// tick の門の有効を切り替える（アプリが組み立て時に決める・既定は無効）。
     ///
     /// 無効なら判断そのものを行わず必ず回す（＝門を入れる前と同じ挙動）。切り替えは
-    /// 起動時の 1 回を想定しているので、呼ばれたことを 1 行残す。
+    /// 起動時の 1 回を想定しているので、呼ばれたことを 1 行残す。有効にするアプリは、
+    /// 背景のスレッドの結果を [`TickWaker`]・[`WakingSender`] で知らせる。
     pub fn set_tick_gate(&mut self, enabled: bool) {
         self.tick_gate_enabled = enabled;
         info!("[set_tick_gate] tick gate enabled={enabled}");
@@ -464,7 +496,7 @@ impl EcsWorld {
 
     /// 画面更新 1 回ぶんの判断（旗を読んで倒す → 純関数 → 数を数える）。
     ///
-    /// 旗の読み取りは原子的な swap（[`tick_wake::take`]）で、**失敗しうる経路が無い**
+    /// 旗の読み取りは原子的な swap（`tick_wake::take`）で、**失敗しうる経路が無い**
     /// ——錠を取らず、OS も呼ばず、`Result` も返さない。したがってここに `Err` の腕は
     /// 存在しない。将来ここへ失敗しうる経路（別プロセスからの読み出し・OS 問い合わせ
     /// など）を足すときは、**`error!` を残して「回す」側**
@@ -479,7 +511,7 @@ impl EcsWorld {
     /// 旗を注入できるので、プロセス共有の実体に触れずに決定論テストが書ける。
     /// 判断そのものは純関数 [`tick_gate::should_run`] に閉じており、ここがするのは
     /// 入力を組むことと、答えに応じて 2 つの回数を進めることだけである。
-    pub fn decide_tick_with(
+    pub(crate) fn decide_tick_with(
         &mut self,
         snapshot: tick_wake::WakeSnapshot,
     ) -> tick_gate::TickDecision {
@@ -626,6 +658,12 @@ impl EcsWorld {
             }
         }
 
+        mem_diag::emit_if_enabled(&mut self.mem_diag, &self.world, Instant::now);
+
+        // bevy の除去の記録はこれを呼ぶまで捨てられず、起動からの累計が溜まり続ける。
+        // `[mem]` 行がこの tick の記録まで数えるよう、その後に置く。
+        self.world.clear_trackers();
+
         true
     }
 }
@@ -659,7 +697,7 @@ impl Default for EcsWorld {
 ///
 /// 取るときは毒化に耐えること（`lock().unwrap_or_else(|p| p.into_inner())`）——
 /// 錠を持ったまま 1 本が落ちたときに、無関係な検査まで連鎖して赤くしないため。
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) static TICK_WAKE_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
@@ -669,6 +707,10 @@ mod tick_gate_wiring_tests;
 #[cfg(test)]
 #[path = "world_schedule_tests.rs"]
 mod schedule_tests;
+
+#[cfg(test)]
+#[path = "world_removed_messages_tests.rs"]
+mod removed_messages_tests;
 
 impl std::fmt::Debug for EcsWorld {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

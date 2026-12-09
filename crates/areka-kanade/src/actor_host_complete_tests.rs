@@ -9,7 +9,7 @@ use super::raise_reply_tests::{
 use super::*;
 use crate::change::ShioriMethod;
 use crate::host_post::{HostPost, PostOptions};
-use crate::msg::{CloseReason, KanadeStopped};
+use crate::msg::{CloseReason, KanadeStopCause, KanadeStopped};
 use crate::schedule::Phase;
 use crate::schedule::resources::ResourceSink;
 use crate::schedule::sstp::SstpAsk;

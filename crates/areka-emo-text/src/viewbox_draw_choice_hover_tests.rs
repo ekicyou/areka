@@ -17,7 +17,7 @@ use crate::writing::WritingMode;
 fn as_choice_canvas(canvas: &ContentCanvas) -> ContentCanvas {
     choice_canvas_from(canvas, |run| ChoiceLineContent {
         run: run.clone(),
-        segments: Vec::new(),
+        segments: Vec::new().into(),
         hovered: None,
         highlight: None,
         // 素描画等価の検証ゆえ帯は em ボックス丈（塗りを持たない）・寄せなし。
@@ -130,7 +130,8 @@ fn hover_choice_line_paints_segment_and_resets_on_hover_off() {
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (0.0, 10.0), // 先頭グリフ（resident-local）。
-            }],
+            }]
+            .into(),
             hovered,
             highlight,
             // 帯は em ボックス丈（10）より**大きい** 12（font 10 の行送り
@@ -257,7 +258,8 @@ fn hover_band_offset_shifts_paint_and_leaves_no_residue_on_hover_off() {
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (0.0, 10.0),
-            }],
+            }]
+            .into(),
             hovered,
             highlight,
             band_extent: BAND_EXTENT,
@@ -364,7 +366,8 @@ fn vertical_band_offset_shifts_paint_on_block_axis() {
             segments: vec![ChoiceRowSegment {
                 ordinal: 0,
                 inline_range: (0.0, 10.0),
-            }],
+            }]
+            .into(),
             hovered: Some(0),
             highlight: Some(HighlightPaint {
                 fill: (105, 25, 25),

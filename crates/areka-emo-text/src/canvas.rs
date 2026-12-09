@@ -43,6 +43,8 @@
 //!   **語彙のみ**で受理する（6 値の解釈・状態の保持・戻しへの参加までは行い、表示は
 //!   変えない）。表示手段が見つかるまで予約。
 
+use std::sync::Arc;
+
 use crate::layout::{PositionedGlyph, PositionedLine};
 use crate::region::TextRegion;
 use crate::writing::WritingMode;
@@ -156,7 +158,7 @@ pub struct TextEffects {}
 #[derive(Clone, Debug, PartialEq)]
 pub struct GlyphRunContent {
     /// 行内グリフ列（行ローカル座標・行内軸位置の昇順・空行は空列）。
-    pub glyphs: Vec<PositionedGlyph>,
+    pub glyphs: Arc<[PositionedGlyph]>,
     /// 行ローカル矩形寸 `(幅, 高さ)`（image px。横書き＝(行内長, font 高)・縦書き＝(font 高, 行内長)）。
     pub size: (f32, f32),
 }
@@ -174,7 +176,7 @@ pub struct ChoiceLineContent {
     /// グリフ行本体（描画は GlyphRun と同一経路・行ローカル座標）。
     pub run: GlyphRunContent,
     /// 行内の選択肢セグメント（ordinal ＋ 行内軸ローカル範囲・昇順・空＝選択肢なし行）。
-    pub segments: Vec<ChoiceRowSegment>,
+    pub segments: Arc<[ChoiceRowSegment]>,
     /// hover 中セグメントの ordinal（無ければ `None`）。
     pub hovered: Option<usize>,
     /// 解決済みハイライト塗り（`None`＝描かない＝GlyphRun と同一の素描画）。

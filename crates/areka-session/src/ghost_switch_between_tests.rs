@@ -1,6 +1,8 @@
 //! 切替の「降ろした」と「起こす」の間の待ちと、降ろす失敗の記録の決定論テスト。
 
 use areka_kanade::{ChangeHandoff, ChangeOrigin};
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::spine::{ScriptedShioriBackend, ScriptedShioriBackendBuilder};
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
@@ -43,6 +45,7 @@ fn holding(world: &World) -> bool {
 fn switch_to_b_until_held(rig: &mut SwitchRig) -> (SwitchVerdict, bool, usize) {
     let verdict = request_ghost_switch(
         &mut rig.world,
+        GhostSeatId::FIRST,
         SwitchRequest {
             ghost: GhostSpec::Folder("B".to_owned()),
             raise_event: false,
@@ -62,7 +65,13 @@ fn switch_to_waits_after_closing_windows_when_the_hook_holds() {
     let mut world = switching_world(&root, "B");
     world.insert_resource(HOLDING);
 
-    let ((), events) = capture(|| switch_to(&mut world, ChangeHandoff { script: None }));
+    let ((), events) = capture(|| {
+        switch_to(
+            &mut world,
+            GhostSeatId::FIRST,
+            ChangeHandoff { script: None },
+        )
+    });
 
     assert_eq!(
         (
@@ -70,7 +79,7 @@ fn switch_to_waits_after_closing_windows_when_the_hook_holds() {
             count_event(&events, "windows_closed_for_restart"),
             count_event(&events, "ghost_switch_no_context"),
             count_event(&events, "ghost_switch_booted"),
-            world.get_non_send::<SwitchInFlight>().map(|f| f.stage),
+            world.first_seat_map::<SwitchInFlight>().map(|f| f.stage),
             world.non_send::<AppExit>().is_requested(),
         ),
         (true, 1, 0, 0, Some(SwitchStage::SendOff), false),
@@ -92,7 +101,7 @@ fn resume_between_boots_the_held_target() {
         rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls("B").len() == 1
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         })
     });
     let after = (
@@ -122,7 +131,13 @@ fn switch_to_boots_at_once_without_a_hold_from_the_hook() {
     let mut world = switching_world(&root, "B");
     hold_between(&mut world);
 
-    let ((), events) = capture(|| switch_to(&mut world, ChangeHandoff { script: None }));
+    let ((), events) = capture(|| {
+        switch_to(
+            &mut world,
+            GhostSeatId::FIRST,
+            ChangeHandoff { script: None },
+        )
+    });
     let ((), resumed) = capture(|| resume_between(&mut world));
 
     assert_eq!(
@@ -155,7 +170,7 @@ fn resume_between_falls_back_to_default_when_the_target_fails() {
         rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls(DEFAULT_GHOST_FOLDER).len() == 1
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         })
     });
     let after = (
@@ -194,7 +209,7 @@ fn take_down_reports_down_only_when_shutdown_succeeds() {
         vec![("A", FakeShiori::Scripted(Box::new(script_without_unload)))],
     );
 
-    let ((), events) = capture(|| take_down(&mut rig.world));
+    let ((), events) = capture(|| take_down(&mut rig.world, GhostSeatId::FIRST));
 
     assert_eq!(
         (

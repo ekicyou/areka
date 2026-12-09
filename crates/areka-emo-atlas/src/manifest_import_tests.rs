@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::test_support::{elem, set, surface};
-use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern};
+use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, PatternWait};
 use std::path::Path;
 
 fn import_anim(names: &[&str]) -> Animation {
@@ -21,7 +21,7 @@ fn anim_with_method(method: &str, names: &[&str]) -> Animation {
                 method: DrawMethod::new(method.to_string()),
                 surface_id: 0,
                 target: (*name).to_string(),
-                wait: 0,
+                wait: PatternWait::fixed(0),
                 x: 0,
                 y: 0,
             })

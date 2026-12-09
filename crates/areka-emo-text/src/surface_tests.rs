@@ -48,7 +48,7 @@ fn line_key() -> LineKey {
     let resident = Resident {
         transform: RegionTransform::translation(0.0, 0.0),
         content: ResidentContent::GlyphRun(GlyphRunContent {
-            glyphs: Vec::new(),
+            glyphs: Vec::new().into(),
             size: (0.0, 0.0),
         }),
         effects: TextEffects::default(),

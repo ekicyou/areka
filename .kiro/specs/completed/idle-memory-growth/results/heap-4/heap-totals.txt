@@ -1,0 +1,7 @@
+
+Heap totals for areka.exe (38208)
+  Alloc#,   Alloc KB,     Out#,     Out KB, Realloc#, Extents KB, Out Ext KB, Heap Handle
+
+ 3859707,   641611.8,     4219,     1405.0,   153862,     1276.0,     1276.0, TOTAL
+ 3588127,   599381.9,     4054,     1349.8,   143021,     1276.0,     1276.0, 0x292d0370000
+  271580,    42229.9,      165,       55.2,    10841,        0.0,        0.0, 0x292d1e50000

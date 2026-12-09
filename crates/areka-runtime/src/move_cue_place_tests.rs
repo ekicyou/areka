@@ -4,8 +4,10 @@
 // `MonitorSnapshot` を置いた headless World で `apply_move_directive` を駆動する。
 
 use areka_emo_compose::ScaleRatio;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::RECT;
+use wintf::ecs::RectI;
 use wintf::ecs::window::monitor::Monitor;
 use wintf::ecs::{WindowHandle, WindowPos};
 
@@ -19,7 +21,7 @@ use areka_placement::follow::{
 };
 use areka_placement::resolver::{Anchor, PointPx, SizePx};
 use areka_placement::source::GhostTitles;
-use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
+use areka_placement::spawn::GhostWindows;
 use areka_placement::sticky_group_ledger::{apply_set_sticky, seed_sticky_descript};
 use areka_placement::test_support::give_fake_handles;
 use log_capture_kit::capture;
@@ -35,7 +37,7 @@ const S1: (PointPx, SizePx) = (PointPx { x: 200, y: 500 }, SizePx { w: 300, h: 4
 
 fn monitor(handle: isize, work: (i32, i32, i32, i32), is_primary: bool) -> Monitor {
     let (left, top, right, bottom) = work;
-    let rect = RECT {
+    let rect = RectI {
         left,
         top,
         right,
@@ -53,7 +55,7 @@ fn monitor(handle: isize, work: (i32, i32, i32, i32), is_primary: bool) -> Monit
 /// 2 スコープの窓（scope1 の吸い付きは `anchor1`）・副を先に置いた 2 台のモニタ・その写し。
 fn world_with(anchor1: Anchor) -> (World, GhostWindows) {
     let mut world = World::new();
-    let gw = spawn_ghost_windows(
+    let gw = areka_placement::test_support::spawn_first_seat_windows(
         &mut world,
         &[
             placement(0, S0.0, S0.1, Anchor::Free, false),
@@ -170,7 +172,12 @@ fn every_base_resolves_to_its_frame() {
         let target = gw.char_window(1).unwrap();
         place(&mut world, target, bx, by);
         let (moved, events) = capture(|| {
-            apply_move_directive(&mut world, &directive_for_scope1(script), ScaleRatio::ONE)
+            apply_move_directive(
+                &mut world,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &directive_for_scope1(script),
+                ScaleRatio::ONE,
+            )
         });
         assert!(moved, "{name}: 動く（非スコープの基準でも動く）");
         assert_eq!(pos(&world, target), PointPx { x: ax, y: ay }, "{name}");
@@ -206,7 +213,12 @@ fn substitutions_are_logged_one_by_one() {
     for &(script, want) in cases {
         let (mut world, _gw) = world_with(Anchor::Free);
         let (moved, events) = capture(|| {
-            apply_move_directive(&mut world, &directive_for_scope1(script), ScaleRatio::ONE)
+            apply_move_directive(
+                &mut world,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &directive_for_scope1(script),
+                ScaleRatio::ONE,
+            )
         });
         assert!(moved, "{script:?}");
         let subs = events_named(&events, "move_frame_substituted");
@@ -239,6 +251,7 @@ fn bottom_anchor_ignores_script_y_and_free_keeps_it() {
         let target = gw.char_window(1).unwrap();
         assert!(apply_move_directive(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &directive_for_scope1(EMO2_ADJUST),
             ScaleRatio::ONE
         ));
@@ -260,6 +273,7 @@ fn resize_after_move_keeps_bottom_and_center() {
     let target = gw.char_window(1).unwrap();
     assert!(apply_move_directive(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &directive_for_scope1(EMO2_ADJUST),
         ScaleRatio::ONE
     ));
@@ -296,6 +310,7 @@ fn move_keeps_balloon_offset_and_writes_nothing_else() {
 
         assert!(apply_move_directive(
             world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &directive_for_scope1(&["--base=global", "--X=5000", "--Y=-3000"]),
             ScaleRatio::ONE
         ));
@@ -315,10 +330,7 @@ fn move_keeps_balloon_offset_and_writes_nothing_else() {
         );
         assert_eq!(*world.get::<Anchored>(target).unwrap(), anchored);
         assert_eq!(*world.get::<BalloonFollow>(target).unwrap(), follow);
-        assert_eq!(
-            world.resource::<GhostWindows>().default_char_pos(1),
-            default_pos
-        );
+        assert_eq!(world.first_seat_windows().default_char_pos(1), default_pos);
     });
     assert!(stored.is_empty(), "記憶に何も送られない: {stored:?}");
 }
@@ -332,6 +344,7 @@ fn move_applied_records_base_and_ref_points() {
     let (_, events) = capture(|| {
         apply_move_directive(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &directive_for_scope1(EMO2_ADJUST),
             ScaleRatio::ONE,
         )
@@ -371,18 +384,18 @@ type Strip = fn(&mut World);
 fn missing_material_skips_with_warn() {
     let cases: [(&str, &[&str], Strip); 6] = [
         ("no_ghost_windows", &["--base=0", "--X=1"], |w| {
-            w.remove_resource::<GhostWindows>();
+            w.remove_first_seat_windows();
         }),
         ("no_target_window", &["--base=0", "--X=1"], |w| {
-            let e = w.resource::<GhostWindows>().char_window(1).unwrap();
-            w.resource_mut::<GhostWindows>().remove_entry_of(e);
+            let e = w.first_seat_windows().char_window(1).unwrap();
+            w.first_seat_windows_mut().remove_entry_of(e);
         }),
         ("write_refused", &["--base=0", "--X=1"], |w| {
-            let e = w.resource::<GhostWindows>().char_window(1).unwrap();
+            let e = w.first_seat_windows().char_window(1).unwrap();
             w.entity_mut(e).remove::<WindowHandle>();
         }),
         ("no_target_position", &["--base=0", "--X=1"], |w| {
-            let e = w.resource::<GhostWindows>().char_window(1).unwrap();
+            let e = w.first_seat_windows().char_window(1).unwrap();
             w.entity_mut(e).remove::<WindowPos>();
         }),
         ("no_work_area", &["--X=1"], |w| {
@@ -408,7 +421,12 @@ fn missing_material_skips_with_warn() {
         strip(&mut world);
         let before = world.get::<WindowPos>(target).and_then(|w| w.position);
         let (moved, events) = capture(|| {
-            apply_move_directive(&mut world, &directive_for_scope1(script), ScaleRatio::ONE)
+            apply_move_directive(
+                &mut world,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &directive_for_scope1(script),
+                ScaleRatio::ONE,
+            )
         });
         assert!(!moved, "{reason}: 動かさない");
         let skips = events_named(&events, "move_skipped");
@@ -432,6 +450,7 @@ fn substitution_before_skip_is_still_logged() {
     let (moved, events) = capture(|| {
         apply_move_directive(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &directive_for_scope1(&["--base=5", "--X=1"]),
             ScaleRatio::ONE,
         )
@@ -459,6 +478,7 @@ fn missing_anchored_writes_script_position_with_warn() {
     let (moved, events) = capture(|| {
         apply_move_directive(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &directive_for_scope1(EMO2_ADJUST),
             ScaleRatio::ONE,
         )
@@ -493,6 +513,7 @@ fn absolute_move_rebases_the_pattern_shift_per_axis() {
     // X だけ絶対（screen の左端から 50）・Y は fix。
     assert!(apply_move_directive(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &directive_for_scope1(&["--X=50"]),
         ScaleRatio::ONE
     ));
@@ -514,9 +535,10 @@ fn absolute_move_with_shift_moves_the_partner_by_the_final_amount() {
     let (mut world, gw) = world_with(Anchor::Free);
     let target = gw.char_window(1).unwrap();
     let partner = gw.char_window(0).unwrap();
-    seed_sticky_descript(&mut world, None);
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
     assert!(apply_set_sticky(
         &mut world,
+        GhostSeatId::FIRST,
         &["0".to_string(), "1".to_string()]
     ));
     assert!(apply_char_shift(
@@ -530,6 +552,7 @@ fn absolute_move_with_shift_moves_the_partner_by_the_final_amount() {
     let (moved, events) = capture(|| {
         apply_move_directive(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &directive_for_scope1(&["--X=50"]),
             ScaleRatio::ONE,
         )
@@ -570,6 +593,7 @@ fn relative_move_keeps_the_pattern_shift() {
 
         assert!(apply_move_directive(
             &mut world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &directive_for_scope1(&["--X=5", "--Y=5", base]),
             ScaleRatio::ONE
         ));

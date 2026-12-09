@@ -69,7 +69,7 @@ fn default_state_is_off_without_receiver() {
 fn without_receiver_the_phase_does_nothing() {
     let mut state = StayOnTopState::default();
     let (mut world, all) = world_with_windows();
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
     assert!(!state.on);
     assert!(queue_in(&world).is_none());
     assert!(all.iter().all(|e| !marked(&world, *e)));
@@ -84,14 +84,14 @@ fn holds_while_registry_absent_then_applies_in_arrival_order() {
     tx.send(Raise).unwrap();
     tx.send(OFF).unwrap();
 
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
     assert!(!state.on, "正本が無い間は状態を動かさない");
     assert!(queue_in(&world).is_none(), "正本が無い間は列へ積まない");
 
     // 送り直さずに窓を生やす＝最初に送った 3 件がチャネルに残っていれば当たる。
     let gw = spawn_resnap_windows(&mut world);
     let all = all_windows(&gw);
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
 
     assert!(!state.on);
     assert_eq!(
@@ -114,7 +114,7 @@ fn turning_on_marks_every_ghost_window_and_queues_enter() {
     assert_eq!(all.len(), 4, "2 スコープのキャラとバルーン");
     assert!(queue_in(&world).is_none());
     tx.send(ON).unwrap();
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
 
     assert!(state.on);
     assert!(all.iter().all(|e| marked(&world, *e)));
@@ -130,11 +130,11 @@ fn turning_off_unmarks_every_ghost_window_and_queues_leave() {
     let (mut state, tx) = state_with_channel();
     let (mut world, all) = world_with_windows();
     tx.send(ON).unwrap();
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
     clear_queue(&mut world);
 
     tx.send(OFF).unwrap();
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
 
     assert!(!state.on);
     assert!(all.iter().all(|e| !marked(&world, *e)));
@@ -152,16 +152,16 @@ fn repeated_directives_queue_nothing() {
     clear_queue(&mut world);
 
     tx.send(OFF).unwrap();
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
     assert!(!state.on);
     assert_eq!(queue_in(&world).unwrap(), queue_text(&[]));
     assert!(all.iter().all(|e| !marked(&world, *e)));
 
     tx.send(ON).unwrap();
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
     clear_queue(&mut world);
     tx.send(ON).unwrap();
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
     assert!(state.on);
     assert_eq!(queue_in(&world).unwrap(), queue_text(&[]));
     assert!(all.iter().all(|e| marked(&world, *e)));
@@ -174,7 +174,7 @@ fn raise_keeps_state_and_marks() {
     let (mut world, all) = world_with_windows();
 
     tx.send(Raise).unwrap();
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
     assert!(!state.on);
     assert!(all.iter().all(|e| !marked(&world, *e)));
     assert_eq!(
@@ -183,10 +183,10 @@ fn raise_keeps_state_and_marks() {
     );
 
     tx.send(ON).unwrap();
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
     clear_queue(&mut world);
     tx.send(Raise).unwrap();
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
     assert!(state.on);
     assert!(all.iter().all(|e| marked(&world, *e)));
     assert_eq!(
@@ -202,7 +202,7 @@ fn entities_outside_registry_are_untouched() {
     let (mut world, all) = world_with_windows();
     let outsider = world.spawn_empty().id();
     tx.send(ON).unwrap();
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
 
     assert!(!marked(&world, outsider));
     assert_eq!(
@@ -244,7 +244,7 @@ fn play_to_end(
 ) {
     let (mut player, end) = player_for(script, tx.clone());
     player.tick(end);
-    run_window_state_phase(state, world);
+    run_window_state_phase(state, GhostSeatId::FIRST, world);
 }
 
 /// 台本のオン・`\v`・オフが受け口から線を通って状態を動かす。
@@ -294,7 +294,7 @@ fn script_stopped_before_the_directive_leaves_the_state() {
     player.tick(dola::TimePoint::ZERO);
     // 中断は本番（`drive.rs`）と同じく player を捨てる形。
     drop(player);
-    run_window_state_phase(&mut state, &mut world);
+    run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world);
     assert!(!state.on, "中断した台本で状態が動いた");
     assert!(queue_in(&world).is_none());
     assert!(all.iter().all(|e| !marked(&world, *e)));
@@ -313,7 +313,8 @@ fn log_ghost_falls_back_to_dash_and_raise_reports_normal_band() {
     let (mut state, tx) = state_with_channel();
     let (mut world, _) = world_with_windows();
     tx.send(Raise).unwrap();
-    let ((), events) = capture(|| run_window_state_phase(&mut state, &mut world));
+    let ((), events) =
+        capture(|| run_window_state_phase(&mut state, GhostSeatId::FIRST, &mut world));
     let events: Vec<_> = events
         .iter()
         .filter(|e| e.message().starts_with("[window_state]"))

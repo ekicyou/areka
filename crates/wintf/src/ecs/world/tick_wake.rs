@@ -16,16 +16,14 @@
 //! - [`DRAG`] — ドラッグ中（毎画面更新で回す必要があるので、tick の末尾で自分で立て直す）
 //!   World を借りられない間のドラッグの扱い（`drag/reentry.rs`）は、受けたメッセージを配送表と同じ写像で立てる
 //! - [`WINDOW_CMD`] — 窓書込指令の積み上げ（`command.rs` の enqueue）
-//! - [`ZORDER`] — Z 順の要求（`window/zorder_pair_maintain.rs` の `ReassertZOrder` 維持・
-//!   `areka-runtime` の `zorder_cue.rs`・`window_state_cue.rs` のタグ入口）
-//!   この行は**ファイル名で**書く。決定論テストが「旗を立てているファイルの名前がこの行に
-//!   現れるか」を機械で照合しているので、型名や関数名へ言い換えるとその照合が落ちる
-//!   （wintf 側は `tick_gate_tests.rs`、areka 側は `tick_gate_config_producers_tests.rs`）。
+//! - [`ZORDER`] — Z 順の要求（`window/zorder_pair_maintain.rs` の `ReassertZOrder` 維持）
+//!   この行は**ファイル名で**書く。決定論テスト（`tick_gate_tests.rs`）が「旗を立てている
+//!   ファイルの名前がこの行に現れるか」を機械で照合しているので、型名や関数名へ言い換えると
+//!   その照合が落ちる。
 //! - [`WM_GEOMETRY`] — 幾何・DPI・表示構成・活性化・表示／破棄系メッセージの受理
-//! - [`PRESENT`] — 表示指令の到着（areka 側の `PresentBridge`／`MoveCueSink`／lifecycle 送信端）と、
-//!   文字の層の受け取り（`areka-emo-text` の `actor_held.rs`）
+//! - [`APP`] — アプリが公開の口（`tick_waker.rs` の `TickWaker`・`WakingSender`）で起こした
 //! - [`ANIM`] — dola アニメータに活性がある
-//! - [`REARM`] — 「まだ仕事がある」ので次の画面更新を予約する（talk 進行中の文字層など）
+//! - [`REARM`] — 「まだ仕事がある」ので次の画面更新を予約する（文字送りの控え待ちなど）
 //! - [`GRAPHICS`] — 描画基盤が無効・初期化待ち、作り直しや描画の失敗の試し直し
 //! - [`FORCE`] — 明示の全走要求（起動直後・テスト・素性の分からない入来）
 //!
@@ -63,18 +61,17 @@ use std::time::Duration;
 
 use dola::{TimePoint, TimeSpan};
 
-use windows::Win32::UI::Controls::{WM_MOUSEHOVER, WM_MOUSELEAVE};
-use windows::Win32::UI::WindowsAndMessaging::{
+use crate::bindings::{
     WM_ACTIVATE, WM_ACTIVATEAPP, WM_CANCELMODE, WM_CAPTURECHANGED, WM_CLOSE, WM_DESTROY,
     WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_LBUTTONDBLCLK,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEACTIVATE,
-    WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_MOVE, WM_NCACTIVATE, WM_NCDESTROY,
-    WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMBUTTONDBLCLK,
-    WM_NCMBUTTONDOWN, WM_NCMBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_NCRBUTTONDBLCLK,
-    WM_NCRBUTTONDOWN, WM_NCRBUTTONUP, WM_NCXBUTTONDBLCLK, WM_NCXBUTTONDOWN, WM_NCXBUTTONUP,
-    WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SETTINGCHANGE, WM_SHOWWINDOW,
-    WM_SIZE, WM_STYLECHANGED, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING, WM_XBUTTONDBLCLK,
-    WM_XBUTTONDOWN, WM_XBUTTONUP,
+    WM_MOUSEHOVER, WM_MOUSEHWHEEL, WM_MOUSELEAVE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_MOVE,
+    WM_NCACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
+    WM_NCLBUTTONUP, WM_NCMBUTTONDBLCLK, WM_NCMBUTTONDOWN, WM_NCMBUTTONUP, WM_NCMOUSELEAVE,
+    WM_NCMOUSEMOVE, WM_NCRBUTTONDBLCLK, WM_NCRBUTTONDOWN, WM_NCRBUTTONUP, WM_NCXBUTTONDBLCLK,
+    WM_NCXBUTTONDOWN, WM_NCXBUTTONUP, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR,
+    WM_SETTINGCHANGE, WM_SHOWWINDOW, WM_SIZE, WM_STYLECHANGED, WM_WINDOWPOSCHANGED,
+    WM_WINDOWPOSCHANGING, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
 // ============================================================ 旗のビット集合
@@ -93,6 +90,7 @@ impl WakeBits {
     }
 
     /// `other` の旗をすべて含むか（部分集合の判定）。
+    #[cfg(test)]
     pub const fn contains(self, other: WakeBits) -> bool {
         self.0 & other.0 == other.0
     }
@@ -126,12 +124,12 @@ pub const WINDOW_CMD: WakeBits = WakeBits(1 << 2);
 /// Z 順の要求（スコープ内ペアの維持・タグ入口）。
 ///
 /// 生産者の名前はここに書かない——名簿はモジュール冒頭のただ 1 つとし、写しを増やさない
-/// （[`PRESENT`] と同じ流儀。写しが 2 つあると片方だけが古くなり、しかも静かに古くなる）。
+/// （[`APP`] と同じ流儀。写しが 2 つあると片方だけが古くなり、しかも静かに古くなる）。
 pub const ZORDER: WakeBits = WakeBits(1 << 3);
 /// 幾何・DPI・表示構成・活性化・表示／破棄系メッセージの受理。
 pub const WM_GEOMETRY: WakeBits = WakeBits(1 << 4);
-/// 表示指令の到着（areka 側の送信端）。
-pub const PRESENT: WakeBits = WakeBits(1 << 5);
+/// アプリが公開の口で起こした。
+pub const APP: WakeBits = WakeBits(1 << 5);
 /// dola アニメータに活性がある。
 pub const ANIM: WakeBits = WakeBits(1 << 6);
 /// 次の画面更新の予約（「まだ仕事がある」系）。
@@ -148,7 +146,7 @@ pub const ALL: [(&str, WakeBits); 10] = [
     ("WINDOW_CMD", WINDOW_CMD),
     ("ZORDER", ZORDER),
     ("WM_GEOMETRY", WM_GEOMETRY),
-    ("PRESENT", PRESENT),
+    ("APP", APP),
     ("ANIM", ANIM),
     ("REARM", REARM),
     ("GRAPHICS", GRAPHICS),
@@ -278,61 +276,61 @@ pub fn take(now: TimePoint) -> WakeSnapshot {
 /// ポインタはポインタが動いた／押されたときにだけ届くので `POINTER`。
 pub const KNOWN_MESSAGE_TABLE: &[(u32, WakeBits)] = &[
     // 幾何・DPI・表示構成・活性化・表示／破棄
-    (WM_WINDOWPOSCHANGING, WM_GEOMETRY),
-    (WM_WINDOWPOSCHANGED, WM_GEOMETRY),
-    (WM_SIZE, WM_GEOMETRY),
-    (WM_MOVE, WM_GEOMETRY),
-    (WM_DPICHANGED, WM_GEOMETRY),
-    (WM_DISPLAYCHANGE, WM_GEOMETRY),
-    (WM_SETTINGCHANGE, WM_GEOMETRY),
-    (WM_ACTIVATE, WM_GEOMETRY),
-    (WM_ACTIVATEAPP, WM_GEOMETRY),
-    (WM_NCACTIVATE, WM_GEOMETRY),
-    (WM_SHOWWINDOW, WM_GEOMETRY),
-    (WM_DESTROY, WM_GEOMETRY),
-    (WM_NCDESTROY, WM_GEOMETRY),
-    (WM_CLOSE, WM_GEOMETRY),
-    (WM_STYLECHANGED, WM_GEOMETRY),
-    (WM_ENTERSIZEMOVE, WM_GEOMETRY),
-    (WM_EXITSIZEMOVE, WM_GEOMETRY),
+    (WM_WINDOWPOSCHANGING as u32, WM_GEOMETRY),
+    (WM_WINDOWPOSCHANGED as u32, WM_GEOMETRY),
+    (WM_SIZE as u32, WM_GEOMETRY),
+    (WM_MOVE as u32, WM_GEOMETRY),
+    (WM_DPICHANGED as u32, WM_GEOMETRY),
+    (WM_DISPLAYCHANGE as u32, WM_GEOMETRY),
+    (WM_SETTINGCHANGE as u32, WM_GEOMETRY),
+    (WM_ACTIVATE as u32, WM_GEOMETRY),
+    (WM_ACTIVATEAPP as u32, WM_GEOMETRY),
+    (WM_NCACTIVATE as u32, WM_GEOMETRY),
+    (WM_SHOWWINDOW as u32, WM_GEOMETRY),
+    (WM_DESTROY as u32, WM_GEOMETRY),
+    (WM_NCDESTROY as u32, WM_GEOMETRY),
+    (WM_CLOSE as u32, WM_GEOMETRY),
+    (WM_STYLECHANGED as u32, WM_GEOMETRY),
+    (WM_ENTERSIZEMOVE as u32, WM_GEOMETRY),
+    (WM_EXITSIZEMOVE as u32, WM_GEOMETRY),
     // ポインタ（クライアント領域）
-    (WM_MOUSEMOVE, POINTER),
-    (WM_MOUSELEAVE, POINTER),
-    (WM_MOUSEHOVER, POINTER),
-    (WM_SETCURSOR, POINTER),
-    (WM_NCHITTEST, POINTER),
-    (WM_MOUSEACTIVATE, POINTER),
-    (WM_LBUTTONDOWN, POINTER),
-    (WM_LBUTTONUP, POINTER),
-    (WM_LBUTTONDBLCLK, POINTER),
-    (WM_RBUTTONDOWN, POINTER),
-    (WM_RBUTTONUP, POINTER),
-    (WM_RBUTTONDBLCLK, POINTER),
-    (WM_MBUTTONDOWN, POINTER),
-    (WM_MBUTTONUP, POINTER),
-    (WM_MBUTTONDBLCLK, POINTER),
-    (WM_XBUTTONDOWN, POINTER),
-    (WM_XBUTTONUP, POINTER),
-    (WM_XBUTTONDBLCLK, POINTER),
-    (WM_MOUSEWHEEL, POINTER),
-    (WM_MOUSEHWHEEL, POINTER),
-    (WM_CAPTURECHANGED, POINTER),
-    (WM_CANCELMODE, POINTER),
+    (WM_MOUSEMOVE as u32, POINTER),
+    (WM_MOUSELEAVE as u32, POINTER),
+    (WM_MOUSEHOVER as u32, POINTER),
+    (WM_SETCURSOR as u32, POINTER),
+    (WM_NCHITTEST as u32, POINTER),
+    (WM_MOUSEACTIVATE as u32, POINTER),
+    (WM_LBUTTONDOWN as u32, POINTER),
+    (WM_LBUTTONUP as u32, POINTER),
+    (WM_LBUTTONDBLCLK as u32, POINTER),
+    (WM_RBUTTONDOWN as u32, POINTER),
+    (WM_RBUTTONUP as u32, POINTER),
+    (WM_RBUTTONDBLCLK as u32, POINTER),
+    (WM_MBUTTONDOWN as u32, POINTER),
+    (WM_MBUTTONUP as u32, POINTER),
+    (WM_MBUTTONDBLCLK as u32, POINTER),
+    (WM_XBUTTONDOWN as u32, POINTER),
+    (WM_XBUTTONUP as u32, POINTER),
+    (WM_XBUTTONDBLCLK as u32, POINTER),
+    (WM_MOUSEWHEEL as u32, POINTER),
+    (WM_MOUSEHWHEEL as u32, POINTER),
+    (WM_CAPTURECHANGED as u32, POINTER),
+    (WM_CANCELMODE as u32, POINTER),
     // ポインタ（非クライアント領域）
-    (WM_NCMOUSEMOVE, POINTER),
-    (WM_NCMOUSELEAVE, POINTER),
-    (WM_NCLBUTTONDOWN, POINTER),
-    (WM_NCLBUTTONUP, POINTER),
-    (WM_NCLBUTTONDBLCLK, POINTER),
-    (WM_NCRBUTTONDOWN, POINTER),
-    (WM_NCRBUTTONUP, POINTER),
-    (WM_NCRBUTTONDBLCLK, POINTER),
-    (WM_NCMBUTTONDOWN, POINTER),
-    (WM_NCMBUTTONUP, POINTER),
-    (WM_NCMBUTTONDBLCLK, POINTER),
-    (WM_NCXBUTTONDOWN, POINTER),
-    (WM_NCXBUTTONUP, POINTER),
-    (WM_NCXBUTTONDBLCLK, POINTER),
+    (WM_NCMOUSEMOVE as u32, POINTER),
+    (WM_NCMOUSELEAVE as u32, POINTER),
+    (WM_NCLBUTTONDOWN as u32, POINTER),
+    (WM_NCLBUTTONUP as u32, POINTER),
+    (WM_NCLBUTTONDBLCLK as u32, POINTER),
+    (WM_NCRBUTTONDOWN as u32, POINTER),
+    (WM_NCRBUTTONUP as u32, POINTER),
+    (WM_NCRBUTTONDBLCLK as u32, POINTER),
+    (WM_NCMBUTTONDOWN as u32, POINTER),
+    (WM_NCMBUTTONUP as u32, POINTER),
+    (WM_NCMBUTTONDBLCLK as u32, POINTER),
+    (WM_NCXBUTTONDOWN as u32, POINTER),
+    (WM_NCXBUTTONUP as u32, POINTER),
+    (WM_NCXBUTTONDBLCLK as u32, POINTER),
 ];
 
 /// ウィンドウメッセージを起床の旗へ写す純関数。

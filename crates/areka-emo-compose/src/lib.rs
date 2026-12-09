@@ -98,7 +98,7 @@ use areka_emo_atlas::AtlasTable;
 /// - **同期・値返し**: スレッド生成・async・channel を一切持たず、wintf の
 ///   visual/window/WUC 描画 API には依存しない。
 /// - **結果を保持しない**: 内部フィールドは走査スクラッチ（`ops`／`scratch`・`scratch` は記録済みの印＝
-///   面ごとに 1 度だけ記録するための面の番号の集合も持つ）だけで、計画をキャッシュしない。
+///   面ごとに 1 度だけ記録するための面の番号の集合と、計画の項を作る作業の入れ物も持つ）だけで、計画をキャッシュしない。
 ///   surface→計画のキャッシュ・無効化は下流 `emo-present` の責務である。
 /// - **buffer 再利用**: [`plan_into`] は呼び手の `out` と自身のスクラッチを再利用し、外形は束縛のときの
 ///   表から引く（合成のたびにたどらない）。
@@ -162,7 +162,15 @@ impl Composer {
         out.surface_id = surface_id;
         out.base_surface = self.scratch.root_base.unwrap_or(surface_id);
         out.extent = extent;
-        crate::plan_mix::push_items(&mut out.items, &self.ops, &self.scratch.marks, world, atlas);
+        let scratch = &mut self.scratch;
+        crate::plan_mix::push_items(
+            &mut out.items,
+            &mut scratch.mix,
+            &self.ops,
+            &scratch.marks,
+            world,
+            atlas,
+        );
         Ok(())
     }
 

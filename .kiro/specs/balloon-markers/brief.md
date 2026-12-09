@@ -112,3 +112,7 @@
 - **要件定義のモデル**: Opus のまま。
 - **分割の案**: なし（棚卸㉙で切り出し済み）。
 - **見つけた穴・古くなった記述**: Problem の `arrow*` の行・Constraints の `viewbox.rs`／`layout.rs` の行は範囲の外（棚卸㉙の追記のとおり）。roadmap の spec の一覧（553 行目）は今も `arrow*` と手動スクロールを範囲に書き、依存は `areka-P0-shell-balloon` だけ。554 行目の `balloon-scroll-fade` の依存は `balloon-markers` のまま（正しくは着地済みの `balloon-scroll-arrows`）。927 行目の「印（矢印・オンライン・SSTP）と数字はまだ 1 つも出ない」は、矢印が出るようになったので古い。
+
+## 申し送り（mcp-ssp-catch-up の起票より・2026-12-04）
+
+- MCP の `dump_balloon` の `hide`（`balloonmarker`＝SSTP の印か `\![set,balloonmarker]` の文・`balloonnum`＝`\![set,balloonnum]` の文）は `mcp-ssp-catch-up` が受け口と描き直しの道を作る。この spec で印と数を描くようになったら、`hide` で除いた絵からそれが消えることを確かめるテストを足す。

@@ -42,9 +42,11 @@ use std::cell::Cell;
 use std::time::Instant;
 
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::{HWND, RECT};
 
+use crate::ecs::types::RectI;
 use crate::ecs::world::FrameCount;
+
+use super::window_handle::WindowHandle;
 
 /// 観測チャネルの専用 target（3 crate が同じ文字列で発行する）。
 ///
@@ -406,9 +408,9 @@ pub struct MonitorRecord {
     /// 変化後の DPI。
     pub new_dpi: u32,
     /// 変化前の作業領域。
-    pub old_work_area: RECT,
+    pub old_work_area: RectI,
     /// 変化後の作業領域。
-    pub new_work_area: RECT,
+    pub new_work_area: RectI,
 }
 
 /// **窓**の表示 DPI（`DPI` component）が書き換わった 1 回。
@@ -443,7 +445,7 @@ pub struct WriteRecord {
     /// 一括 flush 内での通し番号（同期書込では 0）。
     pub seq: u32,
     /// 対象ウィンドウハンドル。
-    pub hwnd: HWND,
+    pub hwnd: WindowHandle,
     /// 要求語彙タグ。
     pub tag: WriteTag,
     /// 要求位置 X。
@@ -457,7 +459,7 @@ pub struct WriteRecord {
     /// `SetWindowPos` のフラグ。
     pub flags: u32,
     /// 書込後の物理矩形。読み戻せなかった場合は `None`（4 フィールドとも番兵になる）。
-    pub after: Option<RECT>,
+    pub after: Option<RectI>,
     /// 書込 1 回の所要（µs・参考値）。
     ///
     /// [`in_batch`](Self::in_batch) が真のときは**投入（`DeferWindowPos`）だけの所要**であり、
@@ -500,7 +502,7 @@ pub struct MsgRecord {
     /// メッセージ名（[`MSG_ALL`] のいずれか）。
     pub msg: &'static str,
     /// 対象ウィンドウハンドル。
-    pub hwnd: HWND,
+    pub hwnd: WindowHandle,
     /// `SetWindowPos` 呼出の内側で受理されたか（同期送達の証跡）。
     pub in_swp: bool,
     /// flush 開始からの経過（µs）。flush の外で受理した場合は `None`（番兵）。
@@ -513,7 +515,7 @@ pub struct EnqueueRecord {
     /// 刻印。
     pub stamp: Stamp,
     /// 対象ウィンドウハンドル。
-    pub hwnd: HWND,
+    pub hwnd: WindowHandle,
     /// 要求語彙タグ。
     pub tag: WriteTag,
     /// 先着の指令へ合流した場合、その通し番号。合流しなければ `None`（番兵）。
@@ -528,12 +530,12 @@ pub struct EnqueueRecord {
 ///
 /// `Debug` 表現をそのまま使わないのは、値に空白や記号が混じると `名前=値` の 1 行から
 /// 機械的に切り出せなくなるためである。
-fn hwnd_field(hwnd: HWND) -> String {
-    format!("0x{:X}", hwnd.0 as usize)
+fn hwnd_field(hwnd: WindowHandle) -> String {
+    format!("0x{:X}", hwnd.as_raw() as usize)
 }
 
 /// `RECT` を `left,top,right,bottom` へ（空白を含まない）。
-fn rect_field(rect: RECT) -> String {
+fn rect_field(rect: RectI) -> String {
     format!("{},{},{},{}", rect.left, rect.top, rect.right, rect.bottom)
 }
 
@@ -558,7 +560,7 @@ fn tag_fields(tag: WriteTag) -> String {
 /// 書込後矩形の 4 フィールド（`ax` / `ay` / `aw` / `ah`）。
 ///
 /// 読み戻せなかった場合も**フィールドは 4 つとも残す**（番兵で埋める）。
-fn after_fields(after: Option<RECT>) -> String {
+fn after_fields(after: Option<RectI>) -> String {
     match after {
         Some(r) => format!(
             "{FIELD_AX}={x} {FIELD_AY}={y} {FIELD_AW}={w} {FIELD_AH}={h}",
@@ -737,8 +739,8 @@ pub fn begin_tick(frame: u32, start: Instant) {
 /// 直近 tick のフレーム番号（**World を借りられない観測点専用**）。
 ///
 /// 読んでよいのは一括 flush（World の借用を解放した後に走る）と wndproc の同期経路
-/// だけである。World を借りられる観測点は既定の**多スレッド**実行器でワーカースレッドへ
-/// 載り得て、そこからは UI スレッドの写しが見えない（frame=0 の行が出る）ため、必ず
+/// だけである。World を借りられる観測点は多スレッドの実行器に載ればワーカースレッドで
+/// 走り、そこからは UI スレッドの写しが見えない（frame=0 の行が出る）ため、必ず
 /// [`stamp_from_world`] を使うこと。
 ///
 /// tick 前は `0`。tick の外で読むと「直近 tick の番号」になるため、判定は
@@ -761,7 +763,7 @@ pub fn since_tick_start_us() -> u64 {
 /// スレッド局所の写しから刻印を組む（**World を借りられない観測点専用**）。
 ///
 /// 一括 flush（`command.rs`）と wndproc の同期経路のためのもの。World を借りられる
-/// 観測点がこれを呼ぶのは退行であり、多スレッド実行器のままで刻印を検査する回帰テスト
+/// 観測点がこれを呼ぶのは退行であり、tick を回したのとは別のスレッドで刻印を検査する回帰テスト
 /// （`transition_diag_tests.rs`）が赤にする。
 pub fn stamp() -> Stamp {
     Stamp {
@@ -772,7 +774,7 @@ pub fn stamp() -> Stamp {
 
 /// World 資源から刻印を組む（**World を借りられる観測点はこちら**）。
 ///
-/// 既定の実行器は多スレッドであり、ワーカースレッドからは UI スレッドの写しが見えない。
+/// 多スレッドの実行器に載ったシステムはワーカースレッドで走り、そこからは UI スレッドの写しが見えない。
 /// `Res<FrameCount>`＋`Res<TickStart>` から組めば、どのスレッドに載っても同一 tick の
 /// 全レコードが同じ `frame` を持つ。
 pub fn stamp_from_world(frame: &FrameCount, start: &TickStart) -> Stamp {

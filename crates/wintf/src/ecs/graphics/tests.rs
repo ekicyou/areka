@@ -5,15 +5,15 @@
 
 #[cfg(test)]
 mod graphics_core_tests {
+    use crate::bindings::D2D1_DEVICE_CONTEXT_OPTIONS_NONE;
+    use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
     use crate::ecs::graphics::GraphicsCore;
     use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
-    use windows::Win32::Graphics::Direct2D::D2D1_DEVICE_CONTEXT_OPTIONS_NONE;
-    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
     fn init_mta() {
         // S_FALSE / RPC_E_CHANGED_MODE は無視（既に初期化済みでも可）。
         unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
         }
     }
 
@@ -29,7 +29,7 @@ mod graphics_core_tests {
         let graphics = GraphicsCore::new().expect("GraphicsCore作成失敗");
 
         use crate::com::d2d::D2D1DeviceExt;
-        let d2d = graphics.d2d_device().expect("D2Dデバイスが無効");
+        let d2d = graphics.d2d_device().expect("D2Dデバイスが無効").get();
         let _dc = d2d
             .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
             .expect("DeviceContext作成失敗");
@@ -41,10 +41,10 @@ mod graphics_core_tests {
     fn test_create_visual() {
         init_mta();
         let graphics = GraphicsCore::new().expect("GraphicsCore作成失敗");
-        let d2d = graphics.d2d_device().expect("D2Dデバイスが無効");
+        let d2d = graphics.d2d_device().expect("D2Dデバイスが無効").get();
         let wuc_resource = WucGraphicsResource::new(d2d).expect("WucGraphicsResource作成失敗");
 
-        let compositor = wuc_resource.compositor().expect("Compositorが無効");
+        let compositor = wuc_resource.compositor().expect("Compositorが無効").get();
         let _visual = compositor
             .CreateSpriteVisual()
             .expect("SpriteVisual作成失敗");
@@ -57,7 +57,7 @@ mod graphics_core_tests {
         let graphics = GraphicsCore::new().expect("GraphicsCore作成失敗");
 
         use crate::com::d2d::D2D1DeviceExt;
-        let d2d = graphics.d2d_device().expect("D2Dデバイスが無効");
+        let d2d = graphics.d2d_device().expect("D2Dデバイスが無効").get();
 
         let _dc1 = d2d
             .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
@@ -78,10 +78,10 @@ mod graphics_core_tests {
     fn test_create_multiple_visuals() {
         init_mta();
         let graphics = GraphicsCore::new().expect("GraphicsCore作成失敗");
-        let d2d = graphics.d2d_device().expect("D2Dデバイスが無効");
+        let d2d = graphics.d2d_device().expect("D2Dデバイスが無効").get();
         let wuc_resource = WucGraphicsResource::new(d2d).expect("WucGraphicsResource作成失敗");
 
-        let compositor = wuc_resource.compositor().expect("Compositorが無効");
+        let compositor = wuc_resource.compositor().expect("Compositorが無効").get();
 
         let _v1 = compositor
             .CreateSpriteVisual()
@@ -103,27 +103,28 @@ mod graphics_core_tests {
 // 装置の失い。どちらも `clear` を通る）の後に入れ物が残らない。
 #[cfg(test)]
 mod surface_composite_lifetime_tests {
+    use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
+    use crate::bindings::{DirectXAlphaMode, DirectXPixelFormat};
+    use crate::bindings::{ICompositionSurface, Size};
+    use crate::com::shared::{CompositionDrawingSurface, CompositionSurfaceBrush};
     use crate::ecs::graphics::GraphicsCore;
     use crate::ecs::graphics::SurfaceGraphics;
     use crate::ecs::graphics::composite::SurfaceComposite;
     use crate::ecs::graphics::visual::emit_test_support::warp_dc;
     use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
-    use windows::Foundation::Size;
-    use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
-    use windows::UI::Composition::{CompositionDrawingSurface, CompositionSurfaceBrush};
-    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+    use windows_core::Interface;
 
     fn make_surface(
         resource: &WucGraphicsResource,
         w: u32,
         h: u32,
     ) -> (CompositionDrawingSurface, CompositionSurfaceBrush) {
-        let gd = resource.graphics_device().expect("graphics_device");
+        let gd = resource.graphics_device().expect("graphics_device").get();
         let surface = gd
             .CreateDrawingSurface(
                 Size {
-                    Width: w as f32,
-                    Height: h as f32,
+                    width: w as f32,
+                    height: h as f32,
                 },
                 DirectXPixelFormat::B8G8R8A8UIntNormalized,
                 DirectXAlphaMode::Premultiplied,
@@ -132,9 +133,13 @@ mod surface_composite_lifetime_tests {
         let brush = resource
             .compositor()
             .expect("compositor")
-            .CreateSurfaceBrushWithSurface(&surface)
+            .get()
+            .CreateSurfaceBrushWithSurface(&surface.cast::<ICompositionSurface>().unwrap())
             .expect("CreateSurfaceBrushWithSurface");
-        (surface, brush)
+        (
+            CompositionDrawingSurface::new(surface),
+            CompositionSurfaceBrush::new(brush),
+        )
     }
 
     fn fill_composite(sg: &mut SurfaceGraphics) {
@@ -146,11 +151,11 @@ mod surface_composite_lifetime_tests {
     #[test]
     fn set_surface_and_clear_release_the_composite() {
         unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
         }
         let core = GraphicsCore::new().expect("GraphicsCore作成失敗");
-        let resource =
-            WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WucGraphicsResource");
+        let resource = WucGraphicsResource::new(core.d2d_device().expect("d2d").get())
+            .expect("WucGraphicsResource");
         let (s1, b1) = make_surface(&resource, 16, 16);
         let (s2, b2) = make_surface(&resource, 24, 20);
 
@@ -174,11 +179,11 @@ mod surface_composite_lifetime_tests {
     fn note_composite_created_tells_first_from_recreated() {
         use crate::ecs::graphics::damage::FullReason;
         unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
         }
         let core = GraphicsCore::new().expect("GraphicsCore作成失敗");
-        let resource =
-            WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WucGraphicsResource");
+        let resource = WucGraphicsResource::new(core.d2d_device().expect("d2d").get())
+            .expect("WucGraphicsResource");
         let (s1, b1) = make_surface(&resource, 16, 16);
         let (s2, b2) = make_surface(&resource, 16, 16);
 
@@ -205,11 +210,11 @@ mod surface_composite_lifetime_tests {
         use crate::ecs::graphics::color::{ComposeMode, SurfaceTone};
         // SAFETY: スレッドの COM 初期化だけ。S_FALSE / RPC_E_CHANGED_MODE は無視してよい。
         unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
         }
         let core = GraphicsCore::new().expect("GraphicsCore作成失敗");
-        let resource =
-            WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WucGraphicsResource");
+        let resource = WucGraphicsResource::new(core.d2d_device().expect("d2d").get())
+            .expect("WucGraphicsResource");
         let (s1, b1) = make_surface(&resource, 16, 16);
         let tone = SurfaceTone {
             mode: ComposeMode::F16,

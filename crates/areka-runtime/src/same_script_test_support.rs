@@ -4,6 +4,7 @@
 //! 知らせの効く時刻。前の物より前にはならない）つきで控える。文字の層とバルーンの寿命は実 GPU で
 //! emo2 を装着した [`Frontend`] で受け、seriko は観測の時刻ごとに作り直す [`seriko_at`] で受ける。
 
+use areka_placement::seat::SeatMapForTest;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -160,7 +161,9 @@ fn seriko_config() -> SerikoLoopConfig {
         balloon_tables: BTreeMap::new(),
         rng: seeded_rng(0),
         pick_rng: seeded_rng(0),
+        wait_rng: seeded_rng(0),
         text_routing: areka_seriko::TextRouting::default(),
+        naming_defaults: Default::default(),
     }
 }
 
@@ -219,7 +222,11 @@ impl Frontend {
             .expect("emo2 の資産");
         let mut wiring = wiring_with(assets, Rc::clone(&runtime), EmoPresenter::new());
         wiring.lifecycle_rx = rx;
-        run_attach_phase(&mut wiring, &mut world);
+        run_attach_phase(
+            &mut wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut world,
+        );
         assert_eq!(
             wiring
                 .presenter
@@ -227,7 +234,7 @@ impl Frontend {
             Some(false),
             "前提: バルーンは装着され、見えないまま確立している"
         );
-        world.insert_non_send(BalloonHover::default());
+        world.put_first_seat_map(BalloonHover::default());
         let end_ms = Arc::new(AtomicI64::new(0));
         let clock_ms = Arc::clone(&end_ms);
         let registered = BalloonLifecycleSink::new(
@@ -293,7 +300,11 @@ impl Frontend {
         crate::spine::pump_until_idle();
         self.world.insert_resource(FrameTime(now));
         run_text_advance_phase(&mut self.wiring, &mut self.world, None);
-        run_balloon_visibility_phase(&mut self.wiring, &mut self.world);
+        run_balloon_visibility_phase(
+            &mut self.wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut self.world,
+        );
         let runtime = self.wiring.runtime().borrow();
         let actor = ActorKey::from("0");
         let state = runtime.state();
@@ -319,7 +330,12 @@ impl Frontend {
     /// [`frame`](Self::frame) の後に、文字の拡大率の相と文字の相で描き、バルーンの文字の面を読み戻す。
     pub(crate) fn drawn(&mut self) -> Vec<u8> {
         let _ = run_text_scale_phase(&mut self.wiring, &mut self.world);
-        run_text_phase(&mut self.wiring, &mut self.world, None);
+        run_text_phase(
+            &mut self.wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut self.world,
+            None,
+        );
         crate::frame::balloon_runtime_test_support::compose_surfaces(&mut self.world);
         self.wiring
             .runtime()

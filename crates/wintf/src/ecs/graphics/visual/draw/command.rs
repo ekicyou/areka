@@ -2,9 +2,9 @@
 //! 欄は他のモジュールが読むので公開にする。
 
 use super::super::MixMode;
+use crate::com::shared::{D2D1CommandList, D2D1Geometry};
 use crate::numerics::*;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::*;
 use windows_numerics::*;
 
 /// 描く列の 1 命令。push と pop は必ず対で、入れ子になる。同じ節では外から不透明度の層 → まとめ → 切り抜き。
@@ -44,8 +44,8 @@ pub struct DrawItem {
     /// DIP。
     pub world_aabb: Aabb,
     /// `VisualDrawContent` の命令の列の複製（AddRef だけ）。中身を差し替えても次の組み直しまで生きる。
-    pub command_list: ID2D1CommandList,
-    pub interpolation_mode: D2D1_INTERPOLATION_MODE,
+    pub command_list: D2D1CommandList,
+    pub interpolation_mode: i32,
     pub mix_mode: MixMode,
     /// 節が `DrawRangeIndependent` を持つ。
     pub range_independent: bool,
@@ -71,7 +71,7 @@ pub struct ClipGeometry {
     pub version: u64,
     /// 図形の局所→世界（根からの DIP）の変換。
     pub world_mat: Matrix3x2,
-    pub geometry: ID2D1Geometry,
+    pub geometry: D2D1Geometry,
     /// 図形を `world_mat` で置いた外接矩形（DIP）。
     pub world_aabb: Aabb,
 }

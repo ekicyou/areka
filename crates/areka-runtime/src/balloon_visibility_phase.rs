@@ -21,8 +21,9 @@
 //! する側へ倒さない）、発行が失敗すれば**当該 scope だけ**を見送る（他 scope と会話を巻き込ま
 //! ない）。いずれも記録の無い経路を作らない。
 
-use std::cell::{Ref, RefCell};
+use std::cell::{Cell, Ref, RefCell};
 use std::collections::BTreeMap;
+use std::mem;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
@@ -33,17 +34,19 @@ use areka_emo_text::scroll_marker::StopReason;
 use areka_kanade::KanadeMsg;
 use areka_sakura::held::HeldQueue;
 use areka_sakura::{ActorKey, TalkId};
-use bevy_ecs::prelude::{Entity, With};
+use bevy_ecs::prelude::With;
 use bevy_ecs::world::World;
 use dola::{TimePoint, TimeSpan};
 use tracing::{error, info, warn};
 use wintf::ecs::WindowDragging;
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::common::{CachedQuery, with_cached_query};
+use wintf::ecs::world::TickWaker;
 
 use crate::balloon_hover::BalloonHover;
 use crate::session_hooks::SessionHooks;
 use crate::shell_box_hover::{ShellBoxHover, settle_box_hover};
-use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker};
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
+use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 
 use super::super::frame::{RuntimeWiring, resolve_frame_now};
 use super::super::target_map::{balloon_target, shell_target, window_scope};
@@ -72,7 +75,11 @@ use super::{
 /// `RuntimeWiring` を world から取り出した状態（`frame_system` の内側）で呼ぶ。装着が未了で
 /// `wiring.balloon_models` が空なら対象 scope がゼロ件となり、信号の取り出しだけを行って
 /// 何も発行しない。panic しない。
-pub fn run_balloon_visibility_phase(wiring: &mut RuntimeWiring, world: &mut World) {
+pub fn run_balloon_visibility_phase(
+    wiring: &mut RuntimeWiring,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
     // 文字層ランタイムは `Rc` を複製して受け取り、wiring の分解より前に借用を解く。
     let runtime = Rc::clone(wiring.runtime());
     let RuntimeWiring {
@@ -87,8 +94,8 @@ pub fn run_balloon_visibility_phase(wiring: &mut RuntimeWiring, world: &mut Worl
 
     // 対象 scope の母集合は装着済みバルーン（文字層スケール相と同一）。`HashMap` ゆえ列挙順は
     // 不定なので、観測・発行・ログの並びを決定論にするため昇順へ固定する。
-    let mut scopes: Vec<u32> = balloon_models.keys().copied().collect();
-    scopes.sort_unstable();
+    let mut scopes = mem::take(&mut state.phase_buffers.scopes);
+    refresh_scopes(&mut scopes, balloon_models.keys().copied());
 
     // 進める相・文字の相と同じ関数でフレームの時刻を求める（override 無し＝本番）。
     let frame_now = resolve_frame_now(None, world);
@@ -103,7 +110,7 @@ pub fn run_balloon_visibility_phase(wiring: &mut RuntimeWiring, world: &mut Worl
         .count() as u64;
     let lifecycle = take_due(lifecycle_held, arrived, frame_now);
     let observations = collect_observations(
-        presenter, &runtime, world, &scopes, frame_now, lifecycle, state,
+        presenter, &runtime, world, seat, &scopes, frame_now, lifecycle, state,
     );
 
     // 外因の遷移は `decide` が `prev_visible` を上書きする**前**に読む（モジュール doc の ⑶）。
@@ -116,13 +123,13 @@ pub fn run_balloon_visibility_phase(wiring: &mut RuntimeWiring, world: &mut Worl
     // 待っている限り**本相が走るたびに預け直す**。1 度預けて済ませると、後から預けられた
     // 別の期限に押し出されたときに黙って落ちる。
     match visibility_wake(frame_now, state.deadline, state.prev_suppressed) {
-        VisibilityWake::At(at) => tick_wake::arm_deadline(at),
-        VisibilityWake::Now => tick_wake::mark(tick_wake::REARM),
+        VisibilityWake::At(at) => TickWaker::new().wake_at(at),
+        VisibilityWake::Now => TickWaker::new().wake(),
         VisibilityWake::None => {}
     }
     // 列の頭の知らせが待つ時刻にも同じ枠で預ける（枠は早い方を残す）。
     if let Some(at) = head_deadline(lifecycle_held, frame_now) {
-        tick_wake::arm_deadline(at);
+        TickWaker::new().wake_at(at);
     }
 
     let issued = issue_actions(
@@ -137,8 +144,47 @@ pub fn run_balloon_visibility_phase(wiring: &mut RuntimeWiring, world: &mut Worl
 
     emit_visibility_logs(&decision.logs, &issued.not_shown);
     // 知らせは隠す発行を済ませた後に送る。
-    notify_timeout(world, decision.timeout_notice);
-    clear_hover_residency(world, &hidden);
+    notify_timeout(world, seat, decision.timeout_notice);
+    clear_hover_residency(world, seat, &hidden);
+    state.phase_buffers.scopes = scopes;
+    state.phase_buffers.observed = observations.scopes;
+}
+
+/// フレームをまたいで使い回す入れ物（中身は使うたびに作り直し、判断はその前の中身を読まない）。
+#[derive(Debug, Default)]
+pub(super) struct PhaseBuffers {
+    /// 装着済みバルーンの scope（昇順）。
+    scopes: Vec<u32>,
+    /// scope ごとの文字層の鍵（scope を初めて観測した時に 1 度だけ作る）。
+    actors: BTreeMap<u32, ActorKey>,
+    /// `scopes` と同じ並びの箱の観測。
+    boxes: Vec<(bool, bool)>,
+    /// 箱に文字が出ている scope。
+    box_scopes: Vec<u32>,
+    /// 前フレームの観測の表（同じ scope の欄は上書きするので、表が変わらなければ確保しない）。
+    observed: BTreeMap<u32, ScopeObservation>,
+    /// 時間切れの判定が数える、窓か箱が見えている scope。
+    pub(super) visible: Vec<u32>,
+}
+
+impl PhaseBuffers {
+    pub(super) fn forget_scope(&mut self, scope: u32) {
+        self.actors.remove(&scope);
+    }
+}
+
+/// 装着済みバルーンの scope の昇順の列を、鍵の集まりが変わった時だけ組み直す。
+fn refresh_scopes(scopes: &mut Vec<u32>, attached: impl ExactSizeIterator<Item = u32> + Clone) {
+    if attached.len() == scopes.len()
+        && attached
+            .clone()
+            .all(|scope| scopes.binary_search(&scope).is_ok())
+    {
+        return;
+    }
+    scopes.clear();
+    scopes.extend(attached);
+    scopes.sort_unstable();
 }
 
 // ---------------------------------------------------------------------------
@@ -233,10 +279,12 @@ fn drain_lifecycle(
 ///
 /// 観測が取れない軸は `None` として運ぶ——判断中核がそれを「エッジなし」「抑止なし」へ写す。
 /// ここで既定値へ潰すと、観測できないことが判断の根拠に化ける。
+#[allow(clippy::too_many_arguments)]
 fn collect_observations(
     presenter: &EmoPresenter,
     runtime: &Rc<RefCell<TextLayerRuntime>>,
     world: &mut World,
+    seat: GhostSeatId,
     scopes: &[u32],
     frame_now: Option<TimePoint>,
     lifecycle: Vec<TalkLifecycleSignal>,
@@ -256,24 +304,42 @@ fn collect_observations(
     // 箱の観測（文字が出ているか・その上の滞在）。滞在は観測の直前に毎フレーム整える。
     // ドラッグ中の観測と記録の書き戻しは world の可変借用を要するため、ポインタ配線の共有借用
     // より先に済ませる。
-    let actors: Vec<ActorKey> = scopes
-        .iter()
-        .map(|scope| ActorKey::from(scope.to_string()))
-        .collect();
-    let boxes = observe_boxes(world, runtime.as_deref(), scopes, &actors, state);
-    let box_scopes: Vec<u32> = scopes
-        .iter()
-        .zip(&boxes)
-        .filter(|(_, (showing, _))| *showing)
-        .map(|(&scope, _)| scope)
-        .collect();
-    let dragging = observe_dragging(world) || observe_shell_dragging(world, &box_scopes);
-    let hover_wiring = observe_hover_wiring(world, state);
+    let buffers = &mut state.phase_buffers;
+    for &scope in scopes {
+        buffers
+            .actors
+            .entry(scope)
+            .or_insert_with(|| ActorKey::from(scope.to_string()));
+    }
+    observe_boxes(
+        world,
+        seat,
+        runtime.as_deref(),
+        scopes,
+        &buffers.actors,
+        &mut state.observation_failure_logged.box_hover,
+        &mut buffers.boxes,
+    );
+    buffers.box_scopes.clear();
+    buffers.box_scopes.extend(
+        scopes
+            .iter()
+            .zip(&buffers.boxes)
+            .filter(|(_, (showing, _))| *showing)
+            .map(|(&scope, _)| scope),
+    );
+    let dragging =
+        observe_dragging(world, seat) || observe_shell_dragging(world, seat, &buffers.box_scopes);
+    let hover_wiring = observe_hover_wiring(world, seat, state);
 
-    let mut observed = BTreeMap::new();
-    for ((&scope, &(box_showing, box_hovered)), actor) in scopes.iter().zip(&boxes).zip(&actors) {
+    let mut observed = mem::take(&mut state.phase_buffers.observed);
+    observed.retain(|scope, _| scopes.contains(scope));
+    let buffers = &state.phase_buffers;
+    for (&scope, &(box_showing, box_hovered)) in scopes.iter().zip(&buffers.boxes) {
+        let actor = &buffers.actors[&scope];
         let target = balloon_target(scope);
         let Some(visible) = presenter.target_visible(target) else {
+            observed.remove(&scope);
             // 判断の真実源が引けない scope（表示層に target が無い）。第 2 の帳簿で代用せず、
             // 理由を記録して**当該 scope だけ**を見送る。同じ縮退が続く間の記録は 1 回。
             if state
@@ -282,6 +348,8 @@ fn collect_observations(
                 .insert(scope)
             {
                 error!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     ?target,
                     "[balloon-visibility] 表示層に当該 scope の target が無く可視状態を観測できない → 本 scope の判断を見送る"
@@ -359,12 +427,13 @@ fn borrow_runtime<'r>(
     }
 }
 
-/// ポインタ滞在の照会先（`BalloonHover`）を引く（不在は抑止なし・記録は 1 回）。
+/// 席のポインタ滞在の照会先（`BalloonHover`）を引く（不在は抑止なし・記録は 1 回）。
 fn observe_hover_wiring<'w>(
     world: &'w World,
+    seat: GhostSeatId,
     state: &mut BalloonVisibilityState,
 ) -> Option<&'w BalloonHover> {
-    match world.get_non_send::<BalloonHover>() {
+    match in_seat_map::<BalloonHover>(world, seat) {
         Some(wiring) => {
             state.observation_failure_logged.hover_wiring = false;
             Some(wiring)
@@ -373,6 +442,8 @@ fn observe_hover_wiring<'w>(
             if !state.observation_failure_logged.hover_wiring {
                 state.observation_failure_logged.hover_wiring = true;
                 error!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     "[balloon-visibility] ポインタ配線が world に無くバルーンへの滞在を観測できない → 抑止なしとして扱う"
                 );
             }
@@ -382,34 +453,34 @@ fn observe_hover_wiring<'w>(
 }
 
 /// scope ごとの箱の観測 `(箱に文字が出ているか, 文字の出ている箱の上に滞在しているか)` を
-/// `scopes` と同じ並びで返す。`actors` は `scopes` と同じ並びの鍵。
+/// `scopes` と同じ並びで `boxes` へ書く。`actors` は `scopes` のすべての scope の鍵を持つ。
 ///
 /// 文字層ランタイムを借りられなかったフレームは写しが読めないので、どちらも偽とし、滞在の記録も
 /// 整えない（借用の失敗は [`borrow_runtime`] が記録済み）。この偽は「箱に文字が無い」の意味では
 /// ない——同じフレームは文字の数も観測できず、判断中核はそれを見て時間切れの計測に触れない。
 fn observe_boxes(
     world: &mut World,
+    seat: GhostSeatId,
     runtime: Option<&TextLayerRuntime>,
     scopes: &[u32],
-    actors: &[ActorKey],
-    state: &mut BalloonVisibilityState,
-) -> Vec<(bool, bool)> {
+    actors: &BTreeMap<u32, ActorKey>,
+    missing_logged: &mut bool,
+    boxes: &mut Vec<(bool, bool)>,
+) {
+    boxes.clear();
     let Some(runtime) = runtime else {
-        return vec![(false, false); scopes.len()];
+        boxes.resize(scopes.len(), (false, false));
+        return;
     };
-    let mut hover = world.get_non_send_mut::<ShellBoxHover>();
-    scopes
-        .iter()
-        .zip(actors)
-        .map(|(&scope, actor)| {
-            observe_scope_boxes(
-                runtime.shown_boxes(actor),
-                hover.as_deref_mut(),
-                scope,
-                &mut state.observation_failure_logged.box_hover,
-            )
-        })
-        .collect()
+    let mut hover = in_seat_map_mut::<ShellBoxHover>(world, seat);
+    boxes.extend(scopes.iter().map(|&scope| {
+        observe_scope_boxes(
+            runtime.shown_boxes(&actors[&scope]),
+            hover.as_deref_mut(),
+            scope,
+            missing_logged,
+        )
+    }));
 }
 
 /// 1 scope の箱の観測。滞在の記録は、居る箱の文字が消えていれば無しへ整えて書き戻してから読む
@@ -452,30 +523,47 @@ fn combine_hover(window: Option<bool>, on_box: bool) -> Option<bool> {
     if on_box { Some(true) } else { window }
 }
 
-/// いずれかのバルーン窓がドラッグ中か。
+/// 窓の席が `seat` か（席の印の無い窓はどの席の窓でもない）。
+fn in_seat(owner: Option<&GhostWindowMarker>, seat: GhostSeatId) -> bool {
+    owner.is_some_and(|o| o.seat == seat)
+}
+
+/// 席 `seat` のいずれかのバルーン窓がドラッグ中か。
 ///
 /// `WindowDragging` はドラッグの全期間に載る窓 entity のマーカーで、バルーンではドラッグ対象が
 /// 窓 entity そのものゆえ `BalloonWindowMarker` との連言で判定できる。借用や不在の資源を経由
 /// しないため「観測できない」状態を持たない。
-fn observe_dragging(world: &mut World) -> bool {
-    world
-        .query_filtered::<Entity, (With<BalloonWindowMarker>, With<WindowDragging>)>()
-        .iter(world)
-        .next()
-        .is_some()
+fn observe_dragging(world: &mut World, seat: GhostSeatId) -> bool {
+    thread_local! {
+        static DRAGGING: CachedQuery<
+            Option<&'static GhostWindowMarker>,
+            (With<BalloonWindowMarker>, With<WindowDragging>),
+        > = const { Cell::new(None) };
+    }
+    with_cached_query(&DRAGGING, world, |q, world| {
+        q.iter(world).any(|owner| in_seat(owner, seat))
+    })
 }
 
-/// 箱に文字が出ている scope（`box_scopes`）のシェルの窓のどれかがドラッグ中か。
+/// 席 `seat` の、箱に文字が出ている scope（`box_scopes`）のシェルの窓のどれかがドラッグ中か。
 /// 箱の文字はシェルの窓に描かれるので、その窓のドラッグも
 /// バルーン窓のドラッグと同じく待ちを止める。箱に文字が出ていない scope のシェルの窓は数えない。
 /// 標識は [`observe_dragging`] と同じ `WindowDragging` を、
 /// シェルの窓の `CharWindowMarker` との連言で読む。
-fn observe_shell_dragging(world: &mut World, box_scopes: &[u32]) -> bool {
+fn observe_shell_dragging(world: &mut World, seat: GhostSeatId, box_scopes: &[u32]) -> bool {
+    thread_local! {
+        static SHELL_DRAGGING: CachedQuery<
+            (&'static CharWindowMarker, Option<&'static GhostWindowMarker>),
+            With<WindowDragging>,
+        > = const { Cell::new(None) };
+    }
     !box_scopes.is_empty()
-        && world
-            .query_filtered::<&CharWindowMarker, With<WindowDragging>>()
-            .iter(world)
-            .any(|marker| window_scope(marker.scope).is_some_and(|s| box_scopes.contains(&s)))
+        && with_cached_query(&SHELL_DRAGGING, world, |q, world| {
+            q.iter(world).any(|(marker, owner)| {
+                in_seat(owner, seat)
+                    && window_scope(marker.scope).is_some_and(|s| box_scopes.contains(&s))
+            })
+        })
 }
 
 // ---------------------------------------------------------------------------
@@ -582,11 +670,11 @@ fn issue_actions(
 /// 不可視の間はポインタの離脱通知が届かないため、滞在の記録を残したままにすると抑止が真のまま
 /// 固着して二度と消えないバルーンが生まれる。`BalloonHover` の不在は掃除する相手が無いだけで
 /// あり、観測できなかったことは既に収集時に記録済みなのでここでは黙って戻る。
-fn clear_hover_residency(world: &mut World, scopes: &[u32]) {
+fn clear_hover_residency(world: &mut World, seat: GhostSeatId, scopes: &[u32]) {
     if scopes.is_empty() {
         return;
     }
-    let Some(mut wiring) = world.get_non_send_mut::<BalloonHover>() else {
+    let Some(wiring) = in_seat_map_mut::<BalloonHover>(world, seat) else {
         return;
     };
     for &scope in scopes {
@@ -772,13 +860,15 @@ fn emit_visibility_logs(logs: &[VisibilityLogEvent], not_shown: &[u32]) {
 /// ここが持つ分岐は「送出端があるか」と「送れたか」だけで、送るかどうかは判断と kanade が
 /// 決める。ゴーストの切替は置き場と可視性の状態（ゴーストごとの結線）を一緒に入れ替えるので、
 /// 前のゴーストのトークの番号は新しいゴーストへ届かない。
-fn notify_timeout(world: &World, notice: Option<TalkId>) {
+fn notify_timeout(world: &World, seat: GhostSeatId, notice: Option<TalkId>) {
     let Some(talk_id) = notice else {
         return;
     };
-    let Some(kanade) = (SessionHooks::of(world).kanade)(world) else {
+    let Some(kanade) = (SessionHooks::of(world).kanade)(world, seat) else {
         warn!(
             event = "balloon_timeout_notice_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             reason = "no_ghost",
             talk_id = talk_id.0,
             "[balloon-visibility] 時間切れで隠したが、置き場にゴーストが無いので知らせを送らない"
@@ -788,12 +878,16 @@ fn notify_timeout(world: &World, notice: Option<TalkId>) {
     if kanade.send(KanadeMsg::BalloonTimeout { talk_id }).is_ok() {
         info!(
             event = "balloon_timeout_notified",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             talk_id = talk_id.0,
             "[balloon-visibility] 時間切れで隠したことを運行の側へ知らせた"
         );
     } else {
         error!(
             event = "balloon_timeout_notice_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             reason = "receiver_gone",
             talk_id = talk_id.0,
             "[balloon-visibility] 時間切れの知らせを渡せない（受け手が消えている）"
@@ -809,6 +903,10 @@ pub mod test_support;
 #[cfg(test)]
 #[path = "balloon_visibility_phase_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "balloon_visibility_phase_alloc_tests.rs"]
+mod alloc_tests;
 
 // 隠れたバルーンが次の台詞の最初の文字とともに現れること。
 // 本物の文字の層と本物の観測の収集を通し、場面ごとの各フレームの行動と記録を見る決定論テスト。
@@ -831,6 +929,10 @@ mod zorder_chain_tests;
 #[cfg(test)]
 #[path = "balloon_visibility_phase_box_tests.rs"]
 mod box_tests;
+
+#[cfg(test)]
+#[path = "balloon_visibility_phase_seat_tests.rs"]
+mod seat_tests;
 
 // トークの終わりから計る時間切れの記録（起点の採り方・番号の無い知らせ）の水準と欄。
 #[cfg(test)]

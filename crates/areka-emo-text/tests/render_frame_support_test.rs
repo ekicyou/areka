@@ -5,15 +5,14 @@ mod support;
 
 use bevy_ecs::hierarchy::ChildOf;
 use dola::time::testing::at_ms;
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER,
-};
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1CommandList,
-};
+use wintf::com::shared::D2D1CommandList;
 use wintf::ecs::{GraphicsCore, Visual, VisualDrawContent};
 use wintf::numerics::Aabb;
 
+use support::bindings::{
+    D2D_RECT_F, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1Device,
+};
 use support::{
     damage_row, field, make_ecs_world_with_gpu, read_container, render_frame, set_frame_time,
     spawn_region_owner,
@@ -27,8 +26,11 @@ const FILL: D2D_RECT_F = D2D_RECT_F {
     bottom: 9.0,
 };
 
-fn filled(core: &GraphicsCore) -> ID2D1CommandList {
-    let device = core.d2d_device().expect("d2d device");
+fn filled(core: &GraphicsCore) -> D2D1CommandList {
+    let device = core
+        .d2d_device()
+        .expect("d2d device")
+        .as_interface::<ID2D1Device>();
     // SAFETY: 記録用の DC で命令の列を 1 本記録して閉じる。DC は列より先に落ちるが、塗りだけの列は WARP でも安全。
     unsafe {
         let dc = device
@@ -45,9 +47,9 @@ fn filled(core: &GraphicsCore) -> ID2D1CommandList {
         };
         let brush = dc.CreateSolidColorBrush(&blue, None).expect("筆");
         dc.FillRectangle(&FILL, &brush);
-        dc.EndDraw(None, None).expect("EndDraw");
-        list.Close().expect("Close");
-        list
+        dc.EndDraw(None, None).ok().expect("EndDraw");
+        list.Close().ok().expect("Close");
+        D2D1CommandList::new(list)
     }
 }
 

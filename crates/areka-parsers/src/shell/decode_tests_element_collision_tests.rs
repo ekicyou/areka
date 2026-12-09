@@ -4,6 +4,7 @@ use super::{
     Animation, Collision, CollisionBounds, CollisionName, CollisionShape, DrawMethod, Element,
     ElementOptions, ElementPath, Interval, Pattern, decode, lex,
 };
+use crate::shell::PatternWait;
 
 // collisionex の読みの檻は `decode_collisionex_tests.rs` にある。
 
@@ -187,7 +188,7 @@ animation0.pattern0,overlay,100,0,0,0
                 method: DrawMethod::new("overlay".to_string()),
                 surface_id: 100,
                 target: "100".into(),
-                wait: 0,
+                wait: PatternWait::fixed(0),
                 x: 0,
                 y: 0,
             }],

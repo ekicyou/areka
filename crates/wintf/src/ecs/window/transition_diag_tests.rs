@@ -27,11 +27,7 @@ use std::thread::ThreadId;
 use std::time::Instant;
 
 use bevy_ecs::prelude::*;
-
-/// 本番の `World` 構築の逐語。`Update` が既定の実行器のまま挿入されていることを字面で
-/// 見張るために読む（bevy 0.19 で `Schedule::get_executor_kind` が撤去されたため）。
-const WORLD_CONSTRUCTION_SRC: &str = include_str!("../world/mod.rs");
-use windows::Win32::Foundation::{HWND, RECT};
+use bevy_ecs::schedule::SingleThreadedExecutor;
 
 use super::{
     ENQUEUE_FIELDS, EnqueueRecord, FIELD_ENTITY, FIELD_KIND, FIELD_NEW_DPI, FIELD_OLD_DPI,
@@ -44,6 +40,8 @@ use super::{
     stamp, stamp_from_world, windpi_line, write_line,
 };
 use crate::ecs::test_support::capture_under_filter;
+use crate::ecs::types::RectI;
+use crate::ecs::window::WindowHandle;
 use crate::ecs::world::{EcsWorld, FrameCount, Update};
 
 /// 実機サインオフが用いる `RUST_LOG` 相当のうち、本チャネルを点灯させる directive。
@@ -62,12 +60,12 @@ fn entity(index: u32) -> Entity {
     Entity::from_raw_u32(index).expect("valid test entity index")
 }
 
-fn hwnd(v: usize) -> HWND {
-    HWND(v as *mut _)
+fn hwnd(v: usize) -> WindowHandle {
+    WindowHandle::from_raw(v as *mut _)
 }
 
-fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
-    RECT {
+fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RectI {
+    RectI {
         left,
         top,
         right,
@@ -781,7 +779,7 @@ fn the_mirror_does_not_reach_other_threads_but_the_resource_does() {
 }
 
 // ---------------------------------------------------------------------------
-// 多スレッド実行器のままの検証
+// tick を回したのとは別のスレッドでの検証
 // ---------------------------------------------------------------------------
 
 /// 観測系システムが 1 回の実行で記録する値。
@@ -795,18 +793,12 @@ struct Observation {
     thread: ThreadId,
 }
 
-/// 観測の集積先。共有参照＋内部可変にしてあるので、複数の観測系システムが
-/// **同時に**走れる（`ResMut` にすると実行器が直列化してしまい、多スレッド実行の
-/// 検証にならない）。
+/// 観測の集積先（共有参照＋内部可変。試験側のスレッドから読み出す）。
 #[derive(Resource, Clone, Default)]
 struct ObservedStamps(Arc<Mutex<Vec<Observation>>>);
 
-/// `Update` へ複数本登録する観測系システム（`N` を変えて別の型にする）。
-fn observe_stamp<const N: usize>(
-    frame: Res<FrameCount>,
-    tick_start: Res<TickStart>,
-    out: Res<ObservedStamps>,
-) {
+/// World を借りる観測点と同じ形で刻印を組み、写しと並べて記録する観測系システム。
+fn observe_stamp(frame: Res<FrameCount>, tick_start: Res<TickStart>, out: Res<ObservedStamps>) {
     let observation = Observation {
         from_world: stamp_from_world(&frame, &tick_start).frame,
         from_mirror: current_frame(),
@@ -818,51 +810,51 @@ fn observe_stamp<const N: usize>(
         .push(observation);
 }
 
-/// 既定の多スレッド実行器のまま `Update` を回し、World 資源から組んだ刻印のフレーム番号が
-/// `FrameCount` と一致することを、**ログ捕捉に依らず**（システムが載るスレッドによっては
-/// 捕捉が届かない）レコード純関数へ渡す値そのもので確かめる。
+/// tick を 1 回回した World を、tick を回したのとは別のスレッドで回る Schedule に渡し、
+/// World 資源から組んだ刻印のフレーム番号が `FrameCount` と一致し、そのスレッドからは
+/// 写しが見えない（frame=0）ことを、**ログ捕捉に依らず**（捕捉はスレッド局所）
+/// レコード純関数へ渡す値そのもので確かめる。
+///
+/// 別のスレッドは使い捨ての `std::thread::scope` で起こす。bevy の多スレッドの実行器は
+/// 大域の `ComputeTaskPool` に載り、`TaskPool::scope` を呼ぶ他のテストのスレッド
+/// （そのテストの写しを持つ）がタスクを拾い得るため、写しの値が定まらない。
 #[test]
-fn world_stamps_match_frame_count_under_the_default_multi_threaded_executor() {
+fn world_stamps_match_frame_count_on_a_thread_other_than_the_ticking_one() {
     let mut ecs = EcsWorld::new();
     let sink = ObservedStamps::default();
     ecs.world_mut().insert_resource(sink.clone());
 
-    ecs.add_systems(Update, observe_stamp::<0>);
-    ecs.add_systems(Update, observe_stamp::<1>);
-    ecs.add_systems(Update, observe_stamp::<2>);
-    ecs.add_systems(Update, observe_stamp::<3>);
-
-    // bevy 0.19 には実行器の種類を実行時に読む手段が無い（`Schedule::get_executor_kind` が無い）ので、
-    // 構築側の字面で見張る。`Update` を `set_executor` で単スレッドへ落とせば、この逐語が消えて赤になる。
-    assert!(
-        WORLD_CONSTRUCTION_SRC.contains("schedules.insert(Schedule::new(Update));"),
-        "本番の World 構築が `Update` の実行器を差し替えている。既定の多スレッド実行器を前提とする本テストは空振りする"
-    );
-
-    assert!(
-        ecs.try_tick_world(),
-        "システム登録済みの World は tick する"
-    );
+    assert!(ecs.try_tick_world(), "World は tick する");
     let expected = ecs.world().resource::<FrameCount>().0;
     assert_eq!(expected, 1, "1 周で FrameCount は 1 になる");
 
+    let world = ecs.world_mut();
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let mut schedule = Schedule::default();
+            schedule.set_executor(SingleThreadedExecutor::new());
+            schedule.add_systems(observe_stamp);
+            schedule.run(world);
+        })
+        .join()
+        .expect("別のスレッドの観測が完了する");
+    });
+
     let observations = sink.0.lock().expect("観測バッファの毒化なし").clone();
-    assert_eq!(observations.len(), 4, "4 本の観測系システムが全て走る");
+    assert_eq!(observations.len(), 1, "観測系システムが 1 回走る");
+    let ui_thread = std::thread::current().id();
     for observation in &observations {
+        assert_ne!(
+            observation.thread, ui_thread,
+            "観測は tick を回したのとは別のスレッドで走る: {observation:?}"
+        );
         assert_eq!(
             observation.from_world, expected,
-            "多スレッド実行でも資源から組んだ刻印は FrameCount とずれない: {observation:?}"
+            "別のスレッドでも資源から組んだ刻印は FrameCount とずれない: {observation:?}"
         );
-    }
-
-    // ワーカースレッドに載った観測があれば、そこでは写しが見えない（frame=0）ことを
-    // その場の実測で示す。載らなかった場合の恒久的な証拠は
-    // `the_mirror_does_not_reach_other_threads_but_the_resource_does` が持つ。
-    let ui_thread = std::thread::current().id();
-    for observation in observations.iter().filter(|o| o.thread != ui_thread) {
         assert_eq!(
             observation.from_mirror, 0,
-            "ワーカースレッドからは写しが読めない（World を持つ点が stamp() を呼ぶ退行の検出）: {observation:?}"
+            "別のスレッドからは写しが読めない（World を持つ点が stamp() を呼ぶ退行の検出）: {observation:?}"
         );
     }
 

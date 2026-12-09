@@ -364,8 +364,7 @@ fn ghost_label(master_dir: &Path) -> String {
 /// helper の `load` へ渡すフォルダのパス＝絶対パス・`\` の区切り・末尾に `\` が 1 つ
 ///
 /// 華和梨などはこれにファイル名をそのままつなげて辞書を開くので、区切りの混在や末尾の
-/// 区切りなし（`…\ghost/master`）では読めない。同じプロセス内の道（`inproc_connect`）も
-/// これで整える。
+/// 区切りなし（`…\ghost/master`）では読めない。
 pub(crate) fn helper_load_dir(dir: &Path) -> std::io::Result<PathBuf> {
     // 部品を集め直すと区切りが `\` にそろい、末尾の区切りも落ちる。
     let mut shaped: PathBuf = std::path::absolute(dir)?.components().collect();

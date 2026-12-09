@@ -3,6 +3,8 @@
 //! 切替の土台（[`SwitchRig`]）の上で、切替の入口・kanade・偽の SHIORI を本物の経路で通す。
 
 use areka_kanade::ChangeOrigin;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use log_capture_kit::capture;
 use sample_ghost_kit::SampleRoot;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
@@ -58,6 +60,7 @@ pub(super) fn request_switch_to_a(
 ) -> SwitchVerdict {
     request_ghost_switch(
         &mut rig.world,
+        GhostSeatId::FIRST,
         SwitchRequest {
             ghost: GhostSpec::Folder("A".to_owned()),
             raise_event: false,
@@ -81,16 +84,16 @@ fn switch_to_a(
 pub(super) fn a_rebooted(rig: &SwitchRig) -> bool {
     rig.exit_requested()
         || (rig.calls("A").len() == 2
-            && rig.world.get_non_send::<SwitchInFlight>().is_none()
-            && rig.world.get_non_send::<ReloadInFlight>().is_none())
+            && rig.world.first_seat_map::<SwitchInFlight>().is_none()
+            && rig.world.first_seat_map::<ReloadInFlight>().is_none())
 }
 
 /// 既定のゴーストが 1 回起き、切替の予約と読み直しの印が下りた（定常到達）。
 pub(super) fn default_rebooted(rig: &SwitchRig) -> bool {
     rig.exit_requested()
         || (rig.calls(DEFAULT_GHOST_FOLDER).len() == 1
-            && rig.world.get_non_send::<SwitchInFlight>().is_none()
-            && rig.world.get_non_send::<ReloadInFlight>().is_none())
+            && rig.world.first_seat_map::<SwitchInFlight>().is_none()
+            && rig.world.first_seat_map::<ReloadInFlight>().is_none())
 }
 
 /// 欄付きの切替で起き直した A の最初の知らせは渡したイベントと Reference の GET で、204 でも

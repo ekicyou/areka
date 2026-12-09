@@ -38,32 +38,46 @@ pub fn restore_merged_placements(
     (merged, restored, clamped)
 }
 
-/// `PersistWiring`（NonSend）を、ゴースト窓を保持する同一 World へ挿入するシーム。
+/// 席の `PersistWiring` を置くシーム（席の表 `GhostSeatMap<PersistWiring>` の席の値を入れ替える）。
 ///
-/// wired 経路（実 sink 結線成立）と fallback boot 経路（`LogSink` 1 本と `DiscardSink` 1 本）の**両方**が、生きた ghost
-/// runtime が存在するときにこのヘルパで `runtime.sylphya_publisher().clone()` を World の NonSend
-/// リソースとして挿入する。以降、follow.rs の DragEnd 観測点が
-/// [`areka_placement::persist::persist_entries`] 経由でこの publisher の clone 送信端から保存 entries を
+/// 生きた ghost runtime があるとき、席を据える所（`seat_session`・`reseat_session`）と席の分かっている
+/// 結線のやり直しがこのヘルパで `runtime.sylphya_publisher().clone()` を置く。以降、follow.rs の
+/// DragEnd 観測点が [`areka_placement::persist::persist_entries`] 経由でその席の記憶へだけ
 /// write-through 投函できる。
 ///
-/// 生きた runtime が無い経路（wired の `None` ghost・fallback の `Err`）では挿入しない＝永続結線なし
-/// （`persist_entries` は `PersistWiring` 不在で debug!＋no-op へ縮退）。挿入は純粋な World 変異ゆえ
-/// headless 単体テスト可能。
-pub fn insert_persist_wiring(world: &mut World, publisher: areka_sylphya::SylphyaPublisher) {
-    world.insert_non_send(areka_placement::persist::PersistWiring { publisher });
+/// 生きた runtime が無い経路では置かない＝永続結線なし（`persist_entries` は `PersistWiring` 不在で
+/// debug!＋no-op へ縮退）。挿入は純粋な World 変異ゆえ headless 単体テスト可能。
+pub fn insert_persist_wiring(
+    world: &mut World,
+    seat: areka_placement::seat::GhostSeatId,
+    publisher: areka_sylphya::SylphyaPublisher,
+) {
+    areka_placement::seat::put_in_seat_map(
+        world,
+        seat,
+        areka_placement::persist::PersistWiring { publisher },
+    );
 }
 
 /// boot が `Ok` を返した直後の結線（wired／fallback の両アームが呼ぶ 1 か所）。
 ///
-/// 位置永続の導管を挿入し（[`insert_persist_wiring`]）、続けて起動成功時の記憶を書く
-/// （[`record_last_used_at_boot`]）。
+/// 席が分かるときは位置永続の導管を挿入し（[`insert_persist_wiring`]）、続けて起動成功時の記憶を書く
+/// （[`record_last_used_at_boot`]）。席の分かる起こし直し（shiori の読み直し）は名簿の定常到達も書く。
+/// 席を据える前の起動は、席を据えるとき（`seat_session`）に名簿へ結ぶ。
 pub(crate) fn on_boot_ok(
     world: &mut World,
+    seat: Option<areka_placement::seat::GhostSeatId>,
+    origin: crate::ghost_session::GhostSeatOrigin,
     runtime: &areka_ghost::GhostRuntime,
     ghost: &crate::boot_resolve::GhostDecision,
     balloon: &crate::boot_resolve::BalloonDecision,
 ) {
-    insert_persist_wiring(world, runtime.sylphya_publisher().clone());
+    if let Some(seat) = seat {
+        insert_persist_wiring(world, seat, runtime.sylphya_publisher().clone());
+        if origin.writes_app_scope() && running_at_boot(ghost) {
+            crate::seat_roster::update(world, |roster, dir| roster.running(dir, seat));
+        }
+    }
     record_last_used_at_boot(
         runtime.sylphya_publisher(),
         &runtime.mount().shell.dir,
@@ -72,10 +86,17 @@ pub(crate) fn on_boot_ok(
     );
 }
 
+/// 起動の呼び出しが返った時点で名簿の定常到達を書くか。切替先と、切替の失敗から戻した既定は
+/// 迎え入れの定常到達（`ghost_switch::record_steady_memory`）まで書かない（名簿の記憶は既定のまま）。
+fn running_at_boot(ghost: &crate::boot_resolve::GhostDecision) -> bool {
+    use crate::boot_resolve::GhostRoute;
+    !matches!(ghost.route, GhostRoute::Switched | GhostRoute::Default)
+}
+
 /// 起動の呼び出しが返った時点の記憶（初回の起動・既定への戻しはここで書く）。
 ///
-/// 経路が切替なら書かない: 壊れた切替先の名前を最後のゴーストに一瞬も載せないため、切替先の記憶は
-/// 定常到達で `ghost_switch::record_steady_memory` が同じ [`record_last_used`] で書く。
+/// 経路が切替なら書かない: 切替先の記憶は定常到達で `ghost_switch::record_steady_memory` が同じ
+/// [`record_last_used`] で書く。
 pub(crate) fn record_last_used_at_boot(
     publisher: &areka_sylphya::SylphyaPublisher,
     shell_dir: &std::path::Path,
@@ -94,7 +115,7 @@ pub(crate) fn record_last_used_at_boot(
     record_last_used(publisher, shell_dir, ghost, balloon);
 }
 
-/// 最後に使ったもの（ゴースト・バルーン・シェル）を、動いているゴーストの記憶の書き手へ投函する。
+/// 最後に使ったもの（バルーン・シェル）を、動いているゴーストの記憶の書き手へ投函する。
 /// 書き込みは投函だけで待たない（反映は `shutdown` の barrier に任せる）。シェルのフォルダ名は
 /// `shell_dir`（`mount().shell.dir`）の末尾（非 UTF-8 は `to_string_lossy` で写す）。呼び手は起動の直後と
 /// 切替の定常到達（`ghost_switch::record_steady_memory`）。
@@ -165,7 +186,7 @@ mod restore_seam_tests;
 /// `PersistWiring` 挿入シームの headless 単体テスト。
 ///
 /// wired／fallback 両経路が使う挿入ヘルパ `insert_persist_wiring` を檻に入れる。実 publisher
-/// （`spawn_sylphya`＋共有 fake IO）を headless World へ挿入し、(a) NonSend リソース `PersistWiring` が
+/// （`spawn_sylphya`＋共有 fake IO）を headless World の席へ置き、(a) 席の `PersistWiring` が
 /// 存在すること、(b) その World 越しの `persist_entries` 投函が barrier 後に別ハンドルの `load_scope` で
 /// 読み戻せる（＝World レベルの配線導管が正しく確立されている）ことを証明する。
 #[cfg(test)]

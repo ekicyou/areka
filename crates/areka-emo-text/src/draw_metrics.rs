@@ -16,21 +16,21 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use tracing::warn;
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FONT_METRICS, DWRITE_LINE_METRICS, DWRITE_TEXT_METRICS, IDWriteFactory, IDWriteFactory2,
-    IDWriteFontCollection, IDWriteTextFormat, IDWriteTextLayout,
-};
-use windows::core::{BOOL, HSTRING, Interface};
-use wintf::com::dwrite::DWriteTextLayoutExt;
+use windows_core::{BOOL, HSTRING, Interface};
 
+use super::probe_cache::{CondId, GlyphProbe, ProbeCache, ProbeCond, TalkId};
 use super::{
-    DirectionRecipe, FontCatalog, FontFace, ResolvedFont, create_line_layout, create_text_format,
-    device_err, try_create_format,
+    DirectionRecipe, FontCatalog, FontFace, ResolvedFont, create_line_layout, device_err,
+    text_format, try_create_format,
 };
 use crate::TextLayerError;
+use crate::bindings::{
+    DWRITE_CLUSTER_METRICS, DWRITE_FONT_METRICS, DWRITE_LINE_METRICS, DWRITE_OVERHANG_METRICS,
+    DWRITE_TEXT_METRICS, E_NOT_SUFFICIENT_BUFFER, IDWriteFactory, IDWriteFactory2,
+    IDWriteFontCollection, IDWriteTextFormat, IDWriteTextLayout,
+};
 use crate::layout::{FixedMetrics, GlyphInk, GlyphMetrics, column_centred_em_box_left};
 use crate::look::{FontKey, TextLook};
 use crate::state::TextLayerConfig;
@@ -51,9 +51,9 @@ use crate::writing::WritingMode;
 ///   cluster metrics の width 合計を返す（折返し決定より
 ///   前の計測＝鶏卵なし。DirectWrite が 2 つに整形するクラスタ＝国旗などは合計が行の中で
 ///   占める幅になる）。
-/// - 計測値は「計測鍵 → 文字（クラスタ文字列）」の 2 段でキャッシュする（書式が鍵で定まる＝
-///   同じ組は同じ送り幅の決定論・probe 規約「確定内容の metrics は不変ゆえキャッシュ可」）。
-///   引くときは `&str` のまま引いて割り当てない。
+/// - 計測値は共有の控え（[`ProbeCache`]）に覚える。既定の見た目の 1 スカラーの成功は測りの条件
+///   （[`ProbeCond`]）と字の組で台詞をまたいで残し、それ以外は「計測鍵 → 文字」で台詞のあいだ
+///   だけ覚える（書式が鍵で定まる＝同じ組は同じ送り幅の決定論）。引くときは割り当てない。
 ///
 /// UI スレッド専有（COM 層規律）。`line_pitch` は正典式
 /// `font_height + 行間`（正本 [`TextLayerConfig::line_pitch`]・`FixedMetrics` と同一式）
@@ -76,12 +76,12 @@ pub struct DWriteMetrics {
     /// 横書きの字の箱の上端の比（`(基線 − ascent) ÷ h`・生成時に 1 度だけ実測）。
     /// 縦書きに束縛した物と、測れなかった物は 0（字の箱の上端＝行矩形の上端）。
     horizontal_char_box_top_ratio: f32,
-    /// 「計測鍵 → 文字（クラスタ文字列）→ 送り幅とインク」の 2 段の計測キャッシュ（`None`＝測れなかった・
-    /// `error!` は 1 回で、台詞の切れ目まで試し直さない）。既定の見た目は
-    /// [`default_key`](Self::default_key) の組で入る。内側の鍵を `Arc<str>` にして `&str` で引く
-    /// （引くときに割り当てない）。既定の鍵以外と、既定の鍵の `None`・複数のスカラーの字（クラスタ）は
-    /// 台詞の切れ目で捨てる（[`sync_talk`](Self::sync_talk)）。
-    cache: RefCell<HashMap<FontKey, ProbesByText>>,
+    /// 全部の文字の場所で共有する字の幅の控え（重みの上限は控えが 1 つで持つ）。
+    probes: Rc<ProbeCache>,
+    /// 束縛書式の測りの条件の番号（台詞をまたいで残す字の鍵）。
+    cond: CondId,
+    /// 控えの中の自分の台詞の段の席。
+    talk: TalkId,
     /// 候補列の解決台帳（共有・警告の源を 1 つに保つ）。
     fonts: Rc<FontCatalog>,
     /// 束縛書式の顔（`fonts.pick(font)` の解決）——全滅の計測鍵はこの顔で測る。
@@ -114,17 +114,26 @@ impl DWriteMetrics {
     /// `FontCatalog::new` が `error!` で記録するので記録なしの失敗経路ではない。
     ///
     /// **本番は [`new_shared`](Self::new_shared) を使う**（`actor_decoration.rs::build_actor_render`
-    /// が台帳を 1 つだけ作って描画器と共有する）。本関数の本番の呼び手は 0 で、
+    /// が台帳を 1 つだけ作って描画器と共有し、控えはランタイムの 1 つを渡す）。本関数は自前の
+    /// 控えを作る。本番の呼び手は 0 で、
     /// 自前の台帳で足りる決定論テスト（`src/` の `*_tests.rs` と `tests/` の統合試験）と
     /// example `examples/emo-text-layer/drive.rs` が呼ぶ委譲の入口である。
-    pub fn new(
-        factory: &IDWriteFactory2,
+    pub fn new<T: Interface>(
+        factory: &T,
         font: &ResolvedFont,
         mode: WritingMode,
         config: &TextLayerConfig,
     ) -> Result<DWriteMetrics, TextLayerError> {
+        let factory = factory.as_interface::<IDWriteFactory2>();
         let fonts = Rc::new(FontCatalog::new(factory)?);
-        DWriteMetrics::new_shared(factory, font, mode, config, fonts)
+        DWriteMetrics::new_shared(
+            factory,
+            font,
+            mode,
+            config,
+            fonts,
+            Rc::new(ProbeCache::new()),
+        )
     }
 
     /// 候補列の解決台帳を**共有して**計測用 metrics を生成する。
@@ -132,16 +141,18 @@ impl DWriteMetrics {
     /// 束縛書式は `fonts.pick(font)` の複製——バルーン定義のカンマ区切り候補列も
     /// 「記述順に最初の実在フォント」で解決される。台帳を共有するのは、同じ候補列の
     /// 全滅の記録が計測側と描画側で二重に出ないようにするため（警告の源が 1 つ）。
-    pub fn new_shared(
+    /// 字の幅の控え `probes` は全部の文字の場所で 1 つを共有する（上限が 1 つ）。
+    pub(crate) fn new_shared(
         factory: &IDWriteFactory2,
         font: &ResolvedFont,
         mode: WritingMode,
         config: &TextLayerConfig,
         fonts: Rc<FontCatalog>,
+        probes: Rc<ProbeCache>,
     ) -> Result<DWriteMetrics, TextLayerError> {
         let picked = fonts.pick(font);
         let fonts_epoch = fonts.talk_epoch();
-        let format = create_text_format(factory, &picked, mode)?;
+        let format = text_format(factory, &picked, mode)?;
         // 行ボックス比は **format が実際に束縛したフォント**の face metrics から実測する
         // （format 側から辿るため取り違えが起きない）。取得失敗は
         // warn＋行送りピッチと同丈の比（`line_pitch(h) / h`）へ縮退する（帯はピッチで
@@ -199,6 +210,15 @@ impl DWriteMetrics {
             }),
             _ => 0.0,
         };
+        let default = &picked.looks.default;
+        let cond = probes.enter(ProbeCond::new(
+            &picked.face,
+            default.bold,
+            default.italic,
+            picked.height,
+            mode,
+        ));
+        let talk = probes.join_talk(Rc::clone(&fonts));
         Ok(DWriteMetrics {
             factory: factory.clone(),
             format,
@@ -207,7 +227,9 @@ impl DWriteMetrics {
             line_box_ratio,
             vertical_em_box_left_ratio,
             horizontal_char_box_top_ratio,
-            cache: RefCell::new(HashMap::new()),
+            probes,
+            cond,
+            talk,
             fonts,
             bound_face: picked.face,
             default_key: font.looks.default.font_key(),
@@ -251,23 +273,15 @@ impl DWriteMetrics {
 
     /// 台帳の台詞の番号が進んでいたら、表の寿命を「1 つの台詞のあいだ」に揃える。
     ///
-    /// 試験用書式を全部と、既定の鍵以外の字幅と、既定の鍵の測れなかった字（`None`）と、既定の鍵の
-    /// 複数のスカラーの字（結合文字・ZWJ で繋いだクラスタ）を捨てる（覚えた失敗はここで試し直しに
-    /// なる）。既定の鍵の 1 つのスカラーの成功した字幅は残す（Unicode のスカラーの数が元からある
-    /// 頭打ちで、台詞ごとに測り直すと台詞の頭のフレームが重くなる）。クラスタは組み合わせに
-    /// 頭打ちが無いので台詞をまたいで残さない。台詞のあいだの上限の数は置かない——
-    /// 台詞が使う見た目と字の数が頭打ち。
+    /// 試験用書式と自分の台詞の段（既定でない見た目・クラスタ・覚えた失敗）を捨てる（覚えた失敗は
+    /// ここで試し直しになる）。台詞をまたいで残す段（既定の見た目の 1 スカラーの成功）には触らない。
     fn sync_talk(&self) {
         let epoch = self.fonts.talk_epoch();
         if epoch == self.seen_epoch.get() {
             return;
         }
         self.probe_formats.borrow_mut().clear();
-        let mut cache = self.cache.borrow_mut();
-        cache.retain(|key, _| *key == self.default_key);
-        for by_text in cache.values_mut() {
-            by_text.retain(|text, probe| probe.is_some() && text.chars().nth(1).is_none());
-        }
+        self.probes.reset_talk(self.talk);
         self.seen_epoch.set(epoch);
     }
 
@@ -311,26 +325,44 @@ impl DWriteMetrics {
         self.probe_format_creations.get()
     }
 
-    /// 「計測鍵と文字」の組で記憶しながら、指定の書式で 1 文字（クラスタ 1 つ）を測る。
+    /// 既定の見た目で 1 文字（クラスタ 1 つ）を測る。1 スカラーの成功は台詞をまたいで残す段へ、
+    /// それ以外は台詞の段へ入れる。
+    fn measure_default(&self, text: &str) -> Option<GlyphProbe> {
+        let mut chars = text.chars();
+        let scalar = chars.next().filter(|_| chars.next().is_none());
+        if let Some(kept) = scalar.and_then(|ch| self.probes.kept(self.cond, ch)) {
+            return Some(kept);
+        }
+        let probe = self.measure(text, &self.default_key, &self.format, scalar.is_some())?;
+        if let Some(ch) = scalar {
+            self.probes.keep(self.cond, ch, probe, self.talk);
+        }
+        Some(probe)
+    }
+
+    /// 台詞の段で引きながら、指定の書式で 1 文字（クラスタ 1 つ）を測る。
     ///
-    /// 記憶に無ければ probe layout を作って測り、結果を入れる（失敗は
-    /// [`probe`](Self::probe) 内で `error!` 済みで `None` を覚える——縮退値は
-    /// 呼び手が決め、台詞の切れ目まで試し直さない）。引くときは割り当てず、入れるときだけ鍵を作る。
-    fn measure(&self, text: &str, key: &FontKey, format: &IDWriteTextFormat) -> Option<GlyphProbe> {
-        let cached = self
-            .cache
-            .borrow()
-            .get(key)
-            .and_then(|by_text| by_text.get(text).copied());
-        if let Some(cached) = cached {
+    /// 記憶に無く、この台詞のあいだ測らない見た目でもなければ probe layout を作って測る（失敗は
+    /// [`probe`](Self::probe) 内で `error!` 済みで `None` を覚える——縮退値は呼び手が決め、台詞の
+    /// 切れ目まで試し直さない）。`keep_success` なら成功は台詞の段へ入れず呼び手に任せる。
+    fn measure(
+        &self,
+        text: &str,
+        key: &FontKey,
+        format: &IDWriteTextFormat,
+        keep_success: bool,
+    ) -> Option<GlyphProbe> {
+        if let Some(cached) = self.probes.talk_get(self.talk, key, text) {
             return cached;
         }
+        if self.probes.talk_suppressed(self.talk, key) {
+            return None;
+        }
         let probe = self.probe(text, format).ok();
-        self.cache
-            .borrow_mut()
-            .entry(key.clone())
-            .or_default()
-            .insert(Arc::from(text), probe);
+        self.probes.note_probe();
+        if !(keep_success && probe.is_some()) {
+            self.probes.talk_insert(self.talk, key, text, probe);
+        }
         probe
     }
 
@@ -338,11 +370,10 @@ impl DWriteMetrics {
     /// （[`create_line_layout`]・縦書きは列のレシピ）で生成し、cluster metrics の width 合計と、
     /// 横書きなら同じ layout から読んだインクを返す（計測と行は同じ設定）。行送り軸の箱は書式の大きさ。
     fn probe(&self, text: &str, format: &IDWriteTextFormat) -> Result<GlyphProbe, TextLayerError> {
+        // SAFETY: Windows API 境界。生きている書式の値を読むだけ。
         let block_extent = unsafe { format.GetFontSize() };
         let layout = create_line_layout(&self.factory, text, format, block_extent, self.mode)?;
-        let clusters = layout
-            .get_cluster_metrics()
-            .map_err(device_err("GetClusterMetrics(probe)"))?;
+        let clusters = cluster_metrics(&layout).map_err(device_err("GetClusterMetrics(probe)"))?;
         let ink = match self.mode {
             WritingMode::HorizontalTb => probe_ink(&layout, block_extent)?,
             WritingMode::VerticalRl | WritingMode::VerticalLr => {
@@ -362,12 +393,14 @@ impl DWriteMetrics {
     /// `crate::draw` の子）から見える最小の可視性。crate 外へは出さない。
     #[cfg(test)]
     pub(super) fn cached_probe_count(&self) -> usize {
-        self.cache
-            .borrow()
-            .values()
-            .flat_map(HashMap::values)
-            .filter(|probe| probe.is_some())
-            .count()
+        self.probes.cached_successes(self.cond, self.talk)
+    }
+}
+
+impl Drop for DWriteMetrics {
+    fn drop(&mut self) {
+        self.probes.leave_talk(self.talk);
+        self.probes.leave(self.cond);
     }
 }
 
@@ -390,7 +423,7 @@ impl GlyphMetrics for DWriteMetrics {
         }
         self.sync_talk();
         // 失敗は probe 内で error! 済みで覚えてある（台詞の切れ目まで試し直さない）。
-        self.measure(text, &self.default_key, &self.format)
+        self.measure_default(text)
             .map_or_else(|| degraded_advance(text, self.font_height), |p| p.advance)
     }
 
@@ -408,7 +441,7 @@ impl GlyphMetrics for DWriteMetrics {
         }
         let key = look.font_key();
         self.probe_format_for(&key)
-            .and_then(|format| self.measure(text, &key, &format))
+            .and_then(|format| self.measure(text, &key, &format, false))
             .map_or_else(|| degraded_advance(text, look.height), |p| p.advance)
     }
 
@@ -417,7 +450,7 @@ impl GlyphMetrics for DWriteMetrics {
     /// 縦書きに束縛した物・測れなかった字は既定の実装の答え（インク 0）。下線は計測鍵に入らない。
     fn horizontal_ink(&self, text: &str, font_height: f32) -> GlyphInk {
         self.sync_talk();
-        self.measure(text, &self.default_key, &self.format)
+        self.measure_default(text)
             .map_or_else(|| FixedMetrics.horizontal_ink(text, font_height), |p| p.ink)
     }
 
@@ -429,7 +462,7 @@ impl GlyphMetrics for DWriteMetrics {
         }
         let key = look.font_key();
         self.probe_format_for(&key)
-            .and_then(|format| self.measure(text, &key, &format))
+            .and_then(|format| self.measure(text, &key, &format, false))
             .map_or_else(|| FixedMetrics.horizontal_ink(text, look.height), |p| p.ink)
     }
 
@@ -476,27 +509,17 @@ impl GlyphMetrics for DWriteMetrics {
     }
 }
 
-type ProbesByText = HashMap<Arc<str>, Option<GlyphProbe>>;
-
-/// 字 1 つの probe layout から読んだ値（記憶の 1 件）。
-#[derive(Clone, Copy)]
-struct GlyphProbe {
-    advance: f32,
-    ink: GlyphInk,
-}
-
 /// 横書きの probe layout（行送りの軸の箱＝`box_height`）の 1 行目の基線と、はみ出しから出すインクの上端・下端。
 /// インクの無い字（DirectWrite ははみ出しの上 0・下 −箱の丈＝空の箱を返す）は上端も下端も基線に置く。
 fn probe_ink(layout: &IDWriteTextLayout, box_height: f32) -> Result<GlyphInk, TextLayerError> {
     let mut lines = [DWRITE_LINE_METRICS::default(); 4];
     let mut count = 0;
-    // SAFETY: lines は 4 要素の有効な書き込み先で、DirectWrite は count と Some の長さの内側だけに書く。
-    unsafe { layout.GetLineMetrics(Some(&mut lines), &mut count) }
+    // SAFETY: lines は 4 要素の有効な書き込み先で、DirectWrite は count と渡した長さの内側だけに書く。
+    unsafe { layout.GetLineMetrics(Some(lines.as_mut_ptr()), lines.len() as u32, &mut count) }
+        .ok()
         .map_err(device_err("GetLineMetrics(probe)"))?;
     let baseline = lines[0].baseline;
-    let overhang = layout
-        .get_overhang_metrics()
-        .map_err(device_err("GetOverhangMetrics(probe)"))?;
+    let overhang = overhang_metrics(layout).map_err(device_err("GetOverhangMetrics(probe)"))?;
     let (ink_top, ink_bottom) = (-overhang.top, box_height + overhang.bottom);
     Ok(if ink_bottom > ink_top {
         GlyphInk {
@@ -530,27 +553,41 @@ pub(crate) fn measure_font_metrics(
     format: &IDWriteTextFormat,
 ) -> Option<DWRITE_FONT_METRICS> {
     // family 名（format 焼込値）。
+    // SAFETY: Windows API 境界。生きている書式の値を読むだけ。
     let len = unsafe { format.GetFontFamilyNameLength() } as usize;
     let mut name = vec![0u16; len + 1];
-    unsafe { format.GetFontFamilyName(&mut name) }.ok()?;
+    // SAFETY: Windows API 境界。`name` は `name.len()` 要素の書き込み先で、その長さを渡す。
+    unsafe { format.GetFontFamilyName(name.as_mut_ptr(), name.len() as u32) }
+        .ok()
+        .ok()?;
     let name = HSTRING::from_wide(&name[..len]);
     // フォント コレクション（format が持たなければシステム コレクション）。
+    // SAFETY: Windows API 境界。生きている書式への問い合わせ。
     let collection: IDWriteFontCollection = match unsafe { format.GetFontCollection() } {
         Ok(c) => c,
         Err(_) => {
-            let base: IDWriteFactory = factory.cast().ok()?;
+            let base: &IDWriteFactory = factory;
             let mut system: Option<IDWriteFontCollection> = None;
-            unsafe { base.GetSystemFontCollection(&mut system, false) }.ok()?;
+            // SAFETY: Windows API 境界。出の場所は生きている `Option` 1 つ。
+            unsafe { base.GetSystemFontCollection(&mut system, false) }
+                .ok()
+                .ok()?;
             system?
         }
     };
     let mut index = 0u32;
     let mut exists = BOOL(0);
-    unsafe { collection.FindFamilyName(&name, &mut index, &mut exists) }.ok()?;
+    // SAFETY: Windows API 境界。`name` は呼び出しの間生きている NUL で終わる UTF-16 で、
+    // 出の場所は生きている局所の 2 つ。
+    unsafe { collection.FindFamilyName(name.as_ptr(), &mut index, &mut exists) }
+        .ok()
+        .ok()?;
     if !exists.as_bool() {
         return None;
     }
+    // SAFETY: Windows API 境界。`index` は直前の FindFamilyName が在ると答えた家族の番号。
     let family = unsafe { collection.GetFontFamily(index) }.ok()?;
+    // SAFETY: Windows API 境界。生きている家族と書式への問い合わせ。
     let font = unsafe {
         family.GetFirstMatchingFont(
             format.GetFontWeight(),
@@ -559,8 +596,10 @@ pub(crate) fn measure_font_metrics(
         )
     }
     .ok()?;
+    // SAFETY: Windows API 境界。生きている書体への問い合わせ。
     let face = unsafe { font.CreateFontFace() }.ok()?;
     let mut metrics = DWRITE_FONT_METRICS::default();
+    // SAFETY: Windows API 境界。出の場所は生きている局所の構造体 1 つ。
     unsafe { face.GetMetrics(&mut metrics) };
     if metrics.designUnitsPerEm == 0 {
         return None;
@@ -587,10 +626,16 @@ fn measure_vertical_em_box_left_ratio(
     let layout = create_line_layout(factory, "あ", format, font_height, mode)
         .map_err(|_| "create_line_layout")?;
     let mut text = DWRITE_TEXT_METRICS::default();
-    unsafe { layout.GetMetrics(&mut text) }.map_err(|_| "GetMetrics")?;
+    // SAFETY: Windows API 境界。出の場所は生きている局所の構造体 1 つ。
+    unsafe { layout.GetMetrics(&mut text) }
+        .ok()
+        .map_err(|_| "GetMetrics")?;
     let mut lines = [DWRITE_LINE_METRICS::default(); 4];
     let mut count = 0;
-    unsafe { layout.GetLineMetrics(Some(&mut lines), &mut count) }.map_err(|_| "GetLineMetrics")?;
+    // SAFETY: lines は 4 要素の有効な書き込み先で、DirectWrite は count と渡した長さの内側だけに書く。
+    unsafe { layout.GetLineMetrics(Some(lines.as_mut_ptr()), lines.len() as u32, &mut count) }
+        .ok()
+        .map_err(|_| "GetLineMetrics")?;
     if count == 0 {
         return Err("GetLineMetrics: 行が 0 本");
     }
@@ -627,7 +672,10 @@ fn measure_horizontal_char_box_top_ratio(
     .map_err(|_| "create_line_layout")?;
     let mut lines = [DWRITE_LINE_METRICS::default(); 4];
     let mut count = 0;
-    unsafe { layout.GetLineMetrics(Some(&mut lines), &mut count) }.map_err(|_| "GetLineMetrics")?;
+    // SAFETY: lines は 4 要素の有効な書き込み先で、DirectWrite は count と渡した長さの内側だけに書く。
+    unsafe { layout.GetLineMetrics(Some(lines.as_mut_ptr()), lines.len() as u32, &mut count) }
+        .ok()
+        .map_err(|_| "GetLineMetrics")?;
     if count == 0 {
         return Err("GetLineMetrics: 行が 0 本");
     }
@@ -637,6 +685,49 @@ fn measure_horizontal_char_box_top_ratio(
     } else {
         Err("値が有限でない")
     }
+}
+
+/// レイアウトの全部のクラスタの測り（大きさを聞いてから取る GetClusterMetrics の 2 回呼びの唯一の場所）。
+///
+/// 大きさの問い合わせが「入れ物が足りない」以外で失敗したら `error!` を 1 行残して `Err`。
+pub(crate) fn cluster_metrics(
+    layout: &IDWriteTextLayout,
+) -> windows_core::Result<Vec<DWRITE_CLUSTER_METRICS>> {
+    let mut actual_count = 0u32;
+    // SAFETY: Windows API 境界。入れ物なし・最大 0 で数だけを `actual_count` へ書かせる。
+    match unsafe { layout.GetClusterMetrics(None, 0, &mut actual_count) }.ok() {
+        Ok(()) => return Ok(Vec::new()),
+        Err(e) if e.code() == E_NOT_SUFFICIENT_BUFFER => {}
+        Err(e) => {
+            tracing::error!(error = %e, "GetClusterMetrics の大きさの問い合わせが失敗した");
+            return Err(e);
+        }
+    }
+    if actual_count == 0 {
+        return Ok(Vec::new());
+    }
+    let mut metrics = vec![DWRITE_CLUSTER_METRICS::default(); actual_count as usize];
+    // SAFETY: Windows API 境界。`metrics` は `metrics.len()` 個の要素を持ち、その数を最大として渡す。
+    unsafe {
+        layout.GetClusterMetrics(
+            Some(metrics.as_mut_ptr()),
+            metrics.len() as u32,
+            &mut actual_count,
+        )
+    }
+    .ok()?;
+    metrics.truncate(actual_count as usize);
+    Ok(metrics)
+}
+
+/// レイアウトの箱の各辺からのインクのはみ出し（正＝外へはみ出す量・負＝内側の余り）。
+pub(crate) fn overhang_metrics(
+    layout: &IDWriteTextLayout,
+) -> windows_core::Result<DWRITE_OVERHANG_METRICS> {
+    let mut overhangs = DWRITE_OVERHANG_METRICS::default();
+    // SAFETY: Windows API 境界。出の場所は生きている局所の構造体 1 つ。
+    unsafe { layout.GetOverhangMetrics(&mut overhangs) }.ok()?;
+    Ok(overhangs)
 }
 
 #[cfg(test)]

@@ -36,12 +36,12 @@ impl WorldVisual {
     /// 未計算状態の初期値。DFS 前のプレースホルダとして使う。
     pub const PENDING: WorldVisual = WorldVisual {
         world_mat: Matrix3x2 {
-            M11: 1.0,
-            M12: 0.0,
-            M21: 0.0,
-            M22: 1.0,
-            M31: 0.0,
-            M32: 0.0,
+            m11: 1.0,
+            m12: 0.0,
+            m21: 0.0,
+            m22: 1.0,
+            m31: 0.0,
+            m32: 0.0,
         },
         axis_aligned: true,
         content_world_aabb: Aabb::EMPTY,
@@ -294,11 +294,19 @@ pub(crate) fn fill_world_visuals(
     let mut changed = root_arrangement_changed || root_children_changed;
     let mut bumped: Vec<Entity> = Vec::new();
     // (実体, 深さ, 親の項の添字, 見えない部分木の中か, 祖先の積み重ね)。逆に積んで pop が並び順になるようにする。
-    let mut stack: Vec<(Entity, usize, Option<usize>, bool, AncestorAcc)> = children_of_root
-        .iter()
-        .rev()
-        .map(|&c| (c, 1, None, false, AncestorAcc::ROOT))
-        .collect();
+    // 根ごと・毎フレーム回るので、走査の積み場はスレッドごとに使い回す（走り終えると空で戻る）。
+    type Pending = (Entity, usize, Option<usize>, bool, AncestorAcc);
+    thread_local! {
+        static STACK: std::cell::Cell<Vec<Pending>> = const { std::cell::Cell::new(Vec::new()) };
+    }
+    let mut stack = STACK.take();
+    stack.clear();
+    stack.extend(
+        children_of_root
+            .iter()
+            .rev()
+            .map(|&c| (c, 1, None, false, AncestorAcc::ROOT)),
+    );
     while let Some((e, depth, parent, hidden, acc)) = stack.pop() {
         let Ok((
             group,
@@ -413,6 +421,7 @@ pub(crate) fn fill_world_visuals(
             );
         }
     }
+    STACK.set(stack);
     // 前順では子が親より後ろに在るので、逆にたどれば子の和と部分木の終わりが先に揃う。
     // 外接矩形の和は見える節だけ（手動の持ち主と見えない節は足さない）。
     for i in (0..entries.len()).rev() {

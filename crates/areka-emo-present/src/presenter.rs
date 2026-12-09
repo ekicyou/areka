@@ -95,6 +95,7 @@ pub enum NeverShown {
 pub use self::hit::ClientHit;
 pub use self::hub::EmoPresenter;
 pub use self::read::TextSlotView;
+pub use self::replace::DetachedState;
 pub use self::scale_change::{AppliedScale, ScaleChange};
 use self::target::PresentTarget;
 pub use self::target::VisibilityOwnership;
@@ -218,3 +219,6 @@ mod hit_scale_tests;
 #[cfg(test)]
 #[path = "presenter_hit_picture_tests.rs"]
 mod hit_picture_tests;
+
+#[cfg(test)]
+mod show_alloc_tests;

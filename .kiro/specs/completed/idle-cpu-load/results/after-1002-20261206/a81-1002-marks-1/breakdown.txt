@@ -1,0 +1,20 @@
+IDLE-BREAKDOWN run code=0 out=target\perf\idle-cpu-load\a81-1002-marks-1\breakdown.txt
+u_csv_mean_pct=5.05 cpu_csv_p50_pct=4.66 cpu_csv_p95_pct=7.77 cpu_csv_max_pct=17.09
+cat=tick_fixed cpu_pct=-0.01 rate_per_s=119.89 p50_us=3 p95_us=2797 source=ui*tick_cyc_share-apply-compose-present+vblank
+cat=task_pool cpu_pct=0.03 rate_per_s=839.25 p50_us=- p95_us=- source=compute_pool+decode_pool
+cat=apply cpu_pct=1.77 rate_per_s=14.27 p50_us=1215 p95_us=3008 source=perf_apply_show.t_total_us
+cat=compose cpu_pct=0.29 rate_per_s=14.27 p50_us=194 p95_us=271 source=damage.compose_us
+cat=present cpu_pct=0.33 rate_per_s=14.27 p50_us=219 p95_us=319 source=damage.present_us
+cat=ui_outside_tick cpu_pct=1.00 rate_per_s=- p50_us=- p95_us=- source=ui*(1-tick_cyc_share-clickthrough_cyc_share)
+cat=clickthrough cpu_pct=0.33 rate_per_s=119.53 p50_us=14 p95_us=30 source=ui*clickthrough_cyc_share+cursor_monitor
+cat=seriko cpu_pct=0.63 rate_per_s=62.53 p50_us=38 p95_us=70 source=ticker_loop+actor:seriko*+ticker_dispatcher_kanade
+cat=logging cpu_pct=- rate_per_s=48.06 p50_us=- p95_us=- source=line_rate*marks_cost/line_rate_diff inner=yes
+cat=other cpu_pct=0.53 share_pct=10.83 detail=unregistered_rest:0.47;actor:ghost-dispatcher:0.06;perf_report:0.01;actor:choice-wake-relay:0.00;actor:down-relay:0.00;actor:kanade:0.00;actor:mcp:0.00;actor:prop-write-queue:0.00;actor:sakura-talk-*:0.00;actor:shiori:0.00;actor:start-relay:0.00;actor:sylphya:0.00
+categories_sum_pct=4.37 other_pct=0.53 process_cpu_pct=4.90
+companion=ssp rows=24 cpu_mean_pct=5.18 cpu_p50_pct=4.66 cpu_p95_pct=10.88 cpu_max_pct=10.90 ws_mb=90.88
+ws area=textures est_mb=26.56 measured_mb=193.95 compose_mode=U8
+ws area=image_cache est_mb=17.35
+ws area=other mb=240.18
+ws total_mb=257.52 private_mb=224.70 rows=24
+ws companion=ssp diff_mb=166.64 textures_mb=26.56 image_cache_mb=17.35 other_mb=149.29
+ws slope_mb_per_min=0.097 range_mb=0.44 growing=no

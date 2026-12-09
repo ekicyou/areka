@@ -397,9 +397,9 @@ struct ScopeVisibility {
 struct ObservationFailureLogged {
     /// 文字層ランタイムの借用に失敗した（グリフ数が観測できない）。
     runtime: bool,
-    /// ポインタ滞在の集合（`BalloonHover`）が world に無い（滞在が観測できない）。
+    /// ポインタ滞在の集合（`BalloonHover`）が席の表に無い（滞在が観測できない）。
     hover_wiring: bool,
-    /// 箱の上の滞在の記録（`ShellBoxHover`）が world に無く、文字の出ている箱への滞在が
+    /// 箱の上の滞在の記録（`ShellBoxHover`）が席の表に無く、文字の出ている箱への滞在が
     /// 観測できない。
     box_hover: bool,
     /// 表示層に当該 scope の target が無く、現に可視かが観測できない scope の集合。
@@ -445,6 +445,8 @@ pub struct BalloonVisibilityState {
     ///
     /// 切断は復旧しない片道の状態なので、武装し直しの経路を持たない。
     lifecycle_disconnect_logged: bool,
+    /// 配線層がフレームをまたいで使い回す入れ物（判断中核は読まない）。
+    phase_buffers: phase::PhaseBuffers,
 }
 
 impl BalloonVisibilityState {
@@ -460,6 +462,12 @@ impl BalloonVisibilityState {
         if let Some(previous) = self.per_scope.get_mut(&scope) {
             previous.prev_visible = false;
         }
+    }
+
+    /// 窓を外したスコープの覚えをまるごと消す（次に同じ番号の窓ができたら初めからやり直す）。
+    pub(crate) fn remove_scope(&mut self, scope: u32) {
+        self.per_scope.remove(&scope);
+        self.phase_buffers.forget_scope(scope);
     }
 
     /// いまバルーンに出ている台詞のトークの番号（読み口・利用者の中断が kanade へ運ぶ）。

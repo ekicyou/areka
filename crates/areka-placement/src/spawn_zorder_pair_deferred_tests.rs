@@ -51,14 +51,14 @@
 
 use std::path::Path;
 
-use bevy_ecs::prelude::*;
-use windows::Win32::UI::WindowsAndMessaging::{
+use crate::bindings::{
     WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MAXIMIZEBOX, WS_MINIMIZE, WS_MINIMIZEBOX,
     WS_SYSMENU,
 };
+use bevy_ecs::prelude::*;
 use wintf::ecs::WindowStyle;
+use wintf::{WindowExStyleFlags, WindowStyleFlags};
 
-use super::spawn_ghost_windows;
 use super::test_support::{ghost_window_entities, titles, two_scope_placements};
 use crate::test_support::zorder_pair_deferred::{
     assert_needles_are_detected, assert_roster_covers, assert_vocabulary_absent, code_only,
@@ -135,16 +135,24 @@ fn the_areka_deferred_vocabulary_scan_can_actually_find_what_it_looks_for() {
 
 /// 常時最前面の印。
 fn has_always_on_top(style: &WindowStyle) -> bool {
-    style.ex_style.contains(WS_EX_TOPMOST)
+    style
+        .ex_style
+        .contains(WindowExStyleFlags(WS_EX_TOPMOST as u32))
 }
 
 /// 最小化・タスクバー露出に関わる印（変更しない側）。
 fn has_minimize_or_taskbar_exposure(style: &WindowStyle) -> bool {
-    style.ex_style.contains(WS_EX_APPWINDOW)
-        || style.style.contains(WS_MINIMIZE)
-        || style.style.contains(WS_MINIMIZEBOX)
-        || style.style.contains(WS_MAXIMIZEBOX)
-        || style.style.contains(WS_SYSMENU)
+    style
+        .ex_style
+        .contains(WindowExStyleFlags(WS_EX_APPWINDOW as u32))
+        || style.style.contains(WindowStyleFlags(WS_MINIMIZE as u32))
+        || style
+            .style
+            .contains(WindowStyleFlags(WS_MINIMIZEBOX as u32))
+        || style
+            .style
+            .contains(WindowStyleFlags(WS_MAXIMIZEBOX as u32))
+        || style.style.contains(WindowStyleFlags(WS_SYSMENU as u32))
 }
 
 /// spawn 直後の全ゴースト窓は、常時最前面でも最小化可能でもなく、タスクバーにも出ない。
@@ -159,8 +167,8 @@ fn has_minimize_or_taskbar_exposure(style: &WindowStyle) -> bool {
 fn ghost_windows_carry_no_always_on_top_minimize_or_taskbar_bits() {
     // ① 探針の自己検査: 禁じたビットを持つ窓スタイルなら、両方の判定が真になる。
     let offending = WindowStyle {
-        style: WS_MINIMIZEBOX | WS_SYSMENU,
-        ex_style: WS_EX_TOPMOST | WS_EX_APPWINDOW,
+        style: WindowStyleFlags((WS_MINIMIZEBOX | WS_SYSMENU) as u32),
+        ex_style: WindowExStyleFlags((WS_EX_TOPMOST | WS_EX_APPWINDOW) as u32),
     };
     assert!(
         has_always_on_top(&offending),
@@ -173,7 +181,7 @@ fn ghost_windows_carry_no_always_on_top_minimize_or_taskbar_bits() {
 
     let mut world = World::new();
     let placements = two_scope_placements();
-    spawn_ghost_windows(&mut world, &placements, &titles());
+    crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
 
     let entities = ghost_window_entities(&mut world);
     assert_eq!(entities.len(), 4, "2 スコープ × キャラ/バルーンで 4 窓");
@@ -190,7 +198,9 @@ fn ghost_windows_carry_no_always_on_top_minimize_or_taskbar_bits() {
         );
         // 一覧に出ない側の印は逆に**残っている**（現行の見え方を変えていない）。
         assert!(
-            style.ex_style.contains(WS_EX_TOOLWINDOW),
+            style
+                .ex_style
+                .contains(WindowExStyleFlags(WS_EX_TOOLWINDOW as u32)),
             "タスクバー・アプリ切り替え一覧に出さない印が外れている（要件 8.5）: {:?}",
             style.ex_style
         );

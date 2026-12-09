@@ -76,37 +76,37 @@ impl GlobalArrangement {
     /// 累積変換行列からX方向のスケールを取得
     #[inline]
     pub fn scale_x(&self) -> f32 {
-        self.transform.M11
+        self.transform.m11
     }
 
     /// 累積変換行列からY方向のスケールを取得
     #[inline]
     pub fn scale_y(&self) -> f32 {
-        self.transform.M22
+        self.transform.m22
     }
 
     /// 累積変換行列からスケールを (scale_x, scale_y) として取得
     #[inline]
     pub fn scale(&self) -> (f32, f32) {
-        (self.transform.M11, self.transform.M22)
+        (self.transform.m11, self.transform.m22)
     }
 
     /// 累積変換行列からX方向のオフセット（平行移動）を取得
     #[inline]
     pub fn offset_x(&self) -> f32 {
-        self.transform.M31
+        self.transform.m31
     }
 
     /// 累積変換行列からY方向のオフセット（平行移動）を取得
     #[inline]
     pub fn offset_y(&self) -> f32 {
-        self.transform.M32
+        self.transform.m32
     }
 
     /// 累積変換行列からオフセットを (offset_x, offset_y) として取得
     #[inline]
     pub fn offset(&self) -> (f32, f32) {
-        (self.transform.M31, self.transform.M32)
+        (self.transform.m31, self.transform.m32)
     }
 
     /// boundsの幅を取得
@@ -189,8 +189,8 @@ impl std::ops::Mul<Arrangement> for GlobalArrangement {
     type Output = GlobalArrangement;
 
     fn mul(self, rhs: Arrangement) -> Self::Output {
-        let parent_scale_x = self.transform.M11;
-        let parent_scale_y = self.transform.M22;
+        let parent_scale_x = self.transform.m11;
+        let parent_scale_y = self.transform.m22;
 
         let child_matrix: Matrix3x2 = rhs.into();
         let result_transform = self.transform * child_matrix;
@@ -201,8 +201,8 @@ impl std::ops::Mul<Arrangement> for GlobalArrangement {
             y: rhs.offset.y * parent_scale_y,
         };
 
-        let result_scale_x = result_transform.M11;
-        let result_scale_y = result_transform.M22;
+        let result_scale_x = result_transform.m11;
+        let result_scale_y = result_transform.m22;
 
         let result_bounds = D2DRect {
             left: self.bounds.left + scaled_offset.x,

@@ -1,16 +1,25 @@
-use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
-use windows::Win32::System::Threading::{
-    GetCurrentProcess, GetCurrentThread, GetCurrentThreadId, GetProcessTimes, GetThreadTimes,
-    THREAD_QUERY_LIMITED_INFORMATION, THREAD_SYNCHRONIZE, WaitForSingleObject,
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::ptr::null_mut;
+
+use windows_core::{Error, Result};
+
+use crate::bindings::{
+    DuplicateHandle, E_UNEXPECTED, ERROR_SUCCESS, FILETIME, GW_HWNDNEXT, GW_HWNDPREV, GWL_EXSTYLE,
+    GWLP_HWNDPARENT, GetCurrentProcess, GetCurrentThread, GetCurrentThreadId, GetForegroundWindow,
+    GetProcessTimes, GetThreadTimes, GetWindow, GetWindowLongPtrW, HANDLE, HWND, IsWindowVisible,
+    S_OK, SYNCHRONIZE, SetLastError, SetWindowLongPtrW, THREAD_QUERY_LIMITED_INFORMATION,
+    WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT, WS_EX_TOPMOST, WaitForSingleObject,
 };
-use windows::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
-use windows::core::*;
+
+/// スレッドの待ちの権限（0.101 のメタデータに `THREAD_SYNCHRONIZE` は無い）。
+const THREAD_SYNCHRONIZE: u32 = SYNCHRONIZE as u32;
 
 /// GetWindowLongPtrWのラッパー
 #[inline(always)]
-pub(crate) fn get_window_long_ptr(hwnd: HWND, index: WINDOW_LONG_PTR_INDEX) -> Result<isize> {
+pub(crate) fn get_window_long_ptr(hwnd: HWND, index: i32) -> Result<isize> {
+    // SAFETY: Win32 境界。窓の値を読むだけで、失敗は直後のスレッドのエラーで見分ける。
     unsafe {
-        SetLastError(ERROR_SUCCESS);
+        SetLastError(ERROR_SUCCESS as u32);
         let res = GetWindowLongPtrW(hwnd, index);
         let err = Error::from_thread();
         if err.code() != S_OK {
@@ -22,13 +31,10 @@ pub(crate) fn get_window_long_ptr(hwnd: HWND, index: WINDOW_LONG_PTR_INDEX) -> R
 
 /// SetWindowLongPtrWのラッパー
 #[inline(always)]
-pub(crate) fn set_window_long_ptr(
-    hwnd: HWND,
-    index: WINDOW_LONG_PTR_INDEX,
-    value: isize,
-) -> Result<isize> {
+pub(crate) fn set_window_long_ptr(hwnd: HWND, index: i32, value: isize) -> Result<isize> {
+    // SAFETY: Win32 境界。呼んだ側が渡した窓の値を書き換える。失敗は直後のスレッドのエラーで見分ける。
     unsafe {
-        SetLastError(ERROR_SUCCESS);
+        SetLastError(ERROR_SUCCESS as u32);
         let res = SetWindowLongPtrW(hwnd, index, value);
         if res == 0 {
             let err = Error::from_thread();
@@ -42,18 +48,23 @@ pub(crate) fn set_window_long_ptr(
 
 /// GetWindow で z オーダー上の隣接窓を得る共通実装。
 ///
-/// 隣接窓が無いこと（z オーダーの端に居る）は失敗ではなく `Ok(None)`。`windows` crate の
-/// `GetWindow` は NULL を一律 `Err(Error::from_thread())` にするので、先に
-/// `SetLastError(ERROR_SUCCESS)` で残留エラーを消し、コードが `S_OK` なら不在、それ以外は
-/// 失敗として `Err` を返す。
+/// 隣接窓が無いこと（z オーダーの端に居る）は失敗ではなく `Ok(None)`。`GetWindow` は
+/// 不在でも失敗でも NULL を返すので、先に `SetLastError(ERROR_SUCCESS)` で残留エラーを消し、
+/// NULL のときコードが `S_OK` なら不在、それ以外は失敗として `Err` を返す。
 #[inline(always)]
-fn get_window_relative(hwnd: HWND, ucmd: GET_WINDOW_CMD) -> Result<Option<HWND>> {
+fn get_window_relative(hwnd: HWND, ucmd: i32) -> Result<Option<HWND>> {
+    // SAFETY: Win32 境界。z オーダーの隣を読むだけで、窓の状態は変えない。
     unsafe {
-        SetLastError(ERROR_SUCCESS);
-        match GetWindow(hwnd, ucmd) {
-            Ok(found) => Ok(Some(found)),
-            Err(err) if err.code() == S_OK => Ok(None),
-            Err(err) => Err(err),
+        SetLastError(ERROR_SUCCESS as u32);
+        let found = GetWindow(hwnd, ucmd as u32);
+        if !found.is_null() {
+            return Ok(Some(found));
+        }
+        let err = Error::from_thread();
+        if err.code() == S_OK {
+            Ok(None)
+        } else {
+            Err(err)
         }
     }
 }
@@ -91,7 +102,7 @@ pub(crate) fn get_window_below(hwnd: HWND) -> Result<Option<HWND>> {
 pub(crate) fn get_foreground_window() -> Option<HWND> {
     // SAFETY: Win32 境界。前面窓の識別子を読むだけで、窓の状態は一切変えない。
     let hwnd = unsafe { GetForegroundWindow() };
-    if hwnd.is_invalid() { None } else { Some(hwnd) }
+    if hwnd.is_null() { None } else { Some(hwnd) }
 }
 
 /// 指定窓が可視かを返す（`IsWindowVisible`）。
@@ -122,7 +133,7 @@ pub(crate) fn is_window_visible(hwnd: HWND) -> bool {
 #[inline(always)]
 pub(crate) fn is_window_always_on_top(hwnd: HWND) -> Result<bool> {
     let ex_style = get_window_long_ptr(hwnd, GWL_EXSTYLE)?;
-    Ok((ex_style as u32) & WS_EX_TOPMOST.0 != 0)
+    Ok((ex_style as u32) & WS_EX_TOPMOST as u32 != 0)
 }
 
 /// 指定窓の owner を `owner` に設定する（`SetWindowLongPtrW(GWLP_HWNDPARENT)`）。
@@ -133,7 +144,7 @@ pub(crate) fn is_window_always_on_top(hwnd: HWND) -> Result<bool> {
 /// 失敗は握り潰さず `Err` で返す（記録は呼び出し側）。
 #[inline(always)]
 pub(crate) fn set_window_owner(hwnd: HWND, owner: HWND) -> Result<()> {
-    set_window_long_ptr(hwnd, GWLP_HWNDPARENT, owner.0 as isize).map(|_| ())
+    set_window_long_ptr(hwnd, GWLP_HWNDPARENT, owner as isize).map(|_| ())
 }
 
 /// 指定窓の owner を外す（`GWLP_HWNDPARENT` へ 0 を書く）。
@@ -228,17 +239,18 @@ pub fn duplicate_current_thread_handle() -> Result<OwnedHandle> {
     // 委ね、以後の解放は Drop が行う（複製の成功時のみ from_raw_handle へ渡す）。
     unsafe {
         let process = GetCurrentProcess();
-        let mut duplicated = HANDLE::default();
+        let mut duplicated: HANDLE = null_mut();
         DuplicateHandle(
             process,
             GetCurrentThread(),
             process,
             &mut duplicated,
-            (THREAD_QUERY_LIMITED_INFORMATION | THREAD_SYNCHRONIZE).0,
-            false,
-            DUPLICATE_HANDLE_OPTIONS(0),
-        )?;
-        Ok(OwnedHandle::from_raw_handle(duplicated.0 as RawHandle))
+            THREAD_QUERY_LIMITED_INFORMATION as u32 | THREAD_SYNCHRONIZE,
+            false.into(),
+            0,
+        )
+        .ok()?;
+        Ok(OwnedHandle::from_raw_handle(duplicated))
     }
 }
 
@@ -250,14 +262,14 @@ pub fn duplicate_current_thread_handle() -> Result<OwnedHandle> {
 ///
 /// 失敗は握り潰さず `Err` で返す。
 pub fn get_thread_times(thread: &OwnedHandle) -> Result<CpuTimes> {
-    let handle = HANDLE(thread.as_raw_handle() as _);
+    let handle: HANDLE = thread.as_raw_handle();
     let mut creation = FILETIME::default();
     let mut exit = FILETIME::default();
     let mut kernel = FILETIME::default();
     let mut user = FILETIME::default();
     // SAFETY: Win32 境界。読み取り専用で、4 つの出力先はいずれもスタック上の実体。
     unsafe {
-        GetThreadTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user)?;
+        GetThreadTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user).ok()?;
     }
     Ok(CpuTimes {
         kernel_100ns: filetime_to_100ns(kernel),
@@ -272,11 +284,11 @@ pub fn get_thread_times(thread: &OwnedHandle) -> Result<CpuTimes> {
 ///
 /// `WAIT_FAILED` は OS の失敗、それ以外の戻りは想定外の失敗として `Err` で返す。
 pub fn thread_has_exited(thread: &OwnedHandle) -> Result<bool> {
-    let handle = HANDLE(thread.as_raw_handle() as _);
+    let handle: HANDLE = thread.as_raw_handle();
     // SAFETY: Win32 境界。待ち時間 0 で状態を読むだけ。ハンドルは `thread` が開いて持っている。
     match unsafe { WaitForSingleObject(handle, 0) } {
-        WAIT_OBJECT_0 => Ok(true),
-        WAIT_TIMEOUT => Ok(false),
+        r if r == WAIT_OBJECT_0.0 as u32 => Ok(true),
+        r if r == WAIT_TIMEOUT as u32 => Ok(false),
         WAIT_FAILED => Err(Error::from_thread()),
         _ => Err(E_UNEXPECTED.into()),
     }
@@ -301,7 +313,8 @@ pub fn get_process_times() -> Result<CpuTimes> {
             &mut exit,
             &mut kernel,
             &mut user,
-        )?;
+        )
+        .ok()?;
     }
     Ok(CpuTimes {
         kernel_100ns: filetime_to_100ns(kernel),
@@ -312,46 +325,57 @@ pub fn get_process_times() -> Result<CpuTimes> {
 /// 試験の窓（定義済みの "Static"・0×0）を作る。見えるかは `style` 次第（`WS_VISIBLE` を渡せば見える）。壊すのは呼んだ側。
 #[cfg(test)]
 pub(crate) fn create_test_window(
-    ex: WINDOW_EX_STYLE,
-    style: WINDOW_STYLE,
+    ex: u32,
+    style: u32,
     parent: Option<HWND>,
-    title: PCWSTR,
+    title: windows_core::PCWSTR,
 ) -> HWND {
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use crate::bindings::{CreateWindowExW, GetModuleHandleW};
+    use windows_core::PCWSTR;
     // SAFETY: Win32 境界。定義済 "Static" クラスで 0×0 の窓を生成する（呼び出し側が破棄する）。
     unsafe {
-        let hinstance = GetModuleHandleW(None).expect("GetModuleHandleW");
-        CreateWindowExW(
+        let hinstance = GetModuleHandleW(PCWSTR::null());
+        assert!(
+            !hinstance.is_null(),
+            "GetModuleHandleW: {:?}",
+            Error::from_thread()
+        );
+        let hwnd = CreateWindowExW(
             ex,
-            w!("Static"),
+            windows_core::w!("Static"),
             title,
             style,
             0,
             0,
             0,
             0,
-            parent,
-            None,
-            Some(hinstance.into()),
-            None,
-        )
-        .expect("CreateWindowExW should create a test window")
+            parent.unwrap_or(null_mut()),
+            null_mut(),
+            hinstance,
+            null_mut(),
+        );
+        assert!(
+            !hwnd.is_null(),
+            "CreateWindowExW should create a test window: {:?}",
+            Error::from_thread()
+        );
+        hwnd
     }
 }
 
 /// 試験の窓を作って `f` を回し、panic でも必ず `DestroyWindow` してから panic を投げ直す。
 #[cfg(test)]
 pub(crate) fn with_test_window<R>(
-    ex: WINDOW_EX_STYLE,
-    style: WINDOW_STYLE,
+    ex: u32,
+    style: u32,
     parent: Option<HWND>,
     f: impl FnOnce(HWND) -> R + std::panic::UnwindSafe,
 ) -> R {
-    let hwnd = create_test_window(ex, style, parent, w!("wintf-test-window"));
+    let hwnd = create_test_window(ex, style, parent, windows_core::w!("wintf-test-window"));
     let result = std::panic::catch_unwind(move || f(hwnd));
     // SAFETY: Win32 境界。上で生成した所有ウィンドウを破棄する（テスト後始末）。
     unsafe {
-        let _ = DestroyWindow(hwnd);
+        let _ = crate::bindings::DestroyWindow(hwnd);
     }
     result.unwrap_or_else(|e| std::panic::resume_unwind(e))
 }
@@ -359,20 +383,45 @@ pub(crate) fn with_test_window<R>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bindings::{
+        DestroyWindow, ERROR_ACCESS_DENIED, ERROR_INVALID_WINDOW_HANDLE, GW_OWNER, GWL_STYLE,
+        GetDesktopWindow, IsWindow, SW_SHOWNA, ShowWindow, WS_CHILD, WS_POPUP, WS_VISIBLE,
+    };
+    use windows_core::{HRESULT, PCWSTR, w};
+
+    fn invalid_window_handle() -> HRESULT {
+        // HRESULT_FROM_WIN32 の形（失敗・FACILITY_WIN32 = 7）。
+        HRESULT::from_components(1, 7, ERROR_INVALID_WINDOW_HANDLE as u32)
+    }
+
+    fn owner_of(hwnd: HWND) -> Option<HWND> {
+        // SAFETY: Win32 境界。読み取りのみ。
+        let owner = unsafe { GetWindow(hwnd, GW_OWNER as u32) };
+        (!owner.is_null()).then_some(owner)
+    }
+
+    #[test]
+    fn thread_roster_access_rights_keep_their_win32_values() {
+        assert_eq!(THREAD_SYNCHRONIZE, 0x0010_0000);
+        assert_eq!(
+            THREAD_QUERY_LIMITED_INFORMATION as u32 | THREAD_SYNCHRONIZE,
+            0x0010_0800
+        );
+    }
 
     // get_window_long_ptr の成功経路は窓の生成が要らない GetDesktopWindow() で検証する。
     // null HWND による決定的なエラー経路（SetLastError → Error::from_thread の変換）も固定する。
 
     #[test]
     fn get_window_long_ptr_with_null_hwnd_returns_invalid_window_handle() {
-        let err = get_window_long_ptr(HWND::default(), GWL_STYLE).unwrap_err();
-        assert_eq!(err.code(), ERROR_INVALID_WINDOW_HANDLE.to_hresult());
+        let err = get_window_long_ptr(null_mut(), GWL_STYLE).unwrap_err();
+        assert_eq!(err.code(), invalid_window_handle());
     }
 
     #[test]
     fn set_window_long_ptr_with_null_hwnd_returns_invalid_window_handle() {
-        let err = set_window_long_ptr(HWND::default(), GWL_EXSTYLE, 0).unwrap_err();
-        assert_eq!(err.code(), ERROR_INVALID_WINDOW_HANDLE.to_hresult());
+        let err = set_window_long_ptr(null_mut(), GWL_EXSTYLE, 0).unwrap_err();
+        assert_eq!(err.code(), invalid_window_handle());
     }
 
     #[test]
@@ -391,7 +440,7 @@ mod tests {
         // スレッドへ残留していた無関係なエラーコードが成功判定を汚染しない。
         // （このクリアがなければ残留エラーが Err として誤報告される）
         let hwnd = unsafe { GetDesktopWindow() };
-        unsafe { SetLastError(ERROR_ACCESS_DENIED) };
+        unsafe { SetLastError(ERROR_ACCESS_DENIED as u32) };
         let res = get_window_long_ptr(hwnd, GWL_STYLE);
         assert!(res.is_ok());
     }
@@ -412,17 +461,12 @@ mod tests {
     /// 実所有のテスト HWND（非表示ポップアップ "Static"）を生成する。
     /// `ecs/clickthrough/controller_tests.rs` の生成レシピと同一。呼び出し側が破棄する。
     fn create_test_hwnd(title: PCWSTR) -> HWND {
-        create_test_window(WINDOW_EX_STYLE(0), WINDOW_STYLE(WS_POPUP.0), None, title)
+        create_test_window(0, WS_POPUP, None, title)
     }
 
     /// テスト専用親窓の子として非表示の実窓を生成する（兄弟列を閉じるため）。
     fn create_test_child_hwnd(parent: HWND, title: PCWSTR) -> HWND {
-        create_test_window(
-            WINDOW_EX_STYLE(0),
-            WINDOW_STYLE(WS_CHILD.0),
-            Some(parent),
-            title,
-        )
+        create_test_window(0, WS_CHILD as u32, Some(parent), title)
     }
 
     fn destroy_test_hwnd(hwnd: HWND) {
@@ -502,15 +546,15 @@ mod tests {
     fn with_test_window_destroys_the_window_and_rethrows_on_panic() {
         let seen = std::sync::Mutex::new(None);
         let caught = std::panic::catch_unwind(|| {
-            with_test_window(WINDOW_EX_STYLE(0), WINDOW_STYLE(WS_POPUP.0), None, |hwnd| {
-                *seen.lock().unwrap() = Some(hwnd.0 as isize);
+            with_test_window(0, WS_POPUP, None, |hwnd| {
+                *seen.lock().unwrap() = Some(hwnd as usize);
                 panic!("test body panics");
             })
         });
         assert!(caught.is_err(), "本体の panic は投げ直されるはず");
-        let hwnd = HWND(seen.lock().unwrap().expect("本体が走ったはず") as *mut _);
+        let hwnd = seen.lock().unwrap().expect("本体が走ったはず") as HWND;
         assert!(
-            !unsafe { IsWindow(Some(hwnd)) }.as_bool(),
+            !unsafe { IsWindow(hwnd) }.as_bool(),
             "panic でも窓は壊されているはず"
         );
     }
@@ -528,26 +572,26 @@ mod tests {
 
     #[test]
     fn get_window_above_with_null_hwnd_returns_invalid_window_handle() {
-        let err = get_window_above(HWND::default()).unwrap_err();
-        assert_eq!(err.code(), ERROR_INVALID_WINDOW_HANDLE.to_hresult());
+        let err = get_window_above(null_mut()).unwrap_err();
+        assert_eq!(err.code(), invalid_window_handle());
     }
 
     #[test]
     fn get_window_below_with_null_hwnd_returns_invalid_window_handle() {
-        let err = get_window_below(HWND::default()).unwrap_err();
-        assert_eq!(err.code(), ERROR_INVALID_WINDOW_HANDLE.to_hresult());
+        let err = get_window_below(null_mut()).unwrap_err();
+        assert_eq!(err.code(), invalid_window_handle());
     }
 
     #[test]
     fn set_window_owner_with_null_hwnd_returns_invalid_window_handle() {
-        let err = set_window_owner(HWND::default(), unsafe { GetDesktopWindow() }).unwrap_err();
-        assert_eq!(err.code(), ERROR_INVALID_WINDOW_HANDLE.to_hresult());
+        let err = set_window_owner(null_mut(), unsafe { GetDesktopWindow() }).unwrap_err();
+        assert_eq!(err.code(), invalid_window_handle());
     }
 
     #[test]
     fn clear_window_owner_with_null_hwnd_returns_invalid_window_handle() {
-        let err = clear_window_owner(HWND::default()).unwrap_err();
-        assert_eq!(err.code(), ERROR_INVALID_WINDOW_HANDLE.to_hresult());
+        let err = clear_window_owner(null_mut()).unwrap_err();
+        assert_eq!(err.code(), invalid_window_handle());
     }
 
     #[test]
@@ -560,11 +604,11 @@ mod tests {
             None => {}
             Some(hwnd) => {
                 assert!(
-                    !hwnd.is_invalid(),
+                    !hwnd.is_null(),
                     "不在は None であって NULL ハンドルではない"
                 );
                 assert!(
-                    unsafe { IsWindow(Some(hwnd)) }.as_bool(),
+                    unsafe { IsWindow(hwnd) }.as_bool(),
                     "返るのは実在する窓のはず"
                 );
             }
@@ -578,8 +622,8 @@ mod tests {
         // それぞれ別の答えになることを固定する。
         let parent = create_test_hwnd(w!("wintf-visible-test-parent"));
         let shown = create_test_window(
-            WINDOW_EX_STYLE(0),
-            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0),
+            0,
+            (WS_CHILD | WS_VISIBLE) as u32,
             Some(parent),
             w!("wintf-visible-test-shown"),
         );
@@ -609,7 +653,7 @@ mod tests {
         );
 
         // 無効なハンドルは失敗ではなく「可視ではない」。
-        assert!(!is_window_visible(HWND::default()));
+        assert!(!is_window_visible(null_mut()));
 
         destroy_test_hwnd(hidden);
         destroy_test_hwnd(shown);
@@ -631,11 +675,11 @@ mod tests {
         set_window_owner(owned, owner).expect("set_window_owner must succeed");
         assert_eq!(
             get_window_long_ptr(owned, GWLP_HWNDPARENT).unwrap(),
-            owner.0 as isize,
+            owner as isize,
             "GWLP_HWNDPARENT に owner の HWND が入るはず"
         );
         assert_eq!(
-            unsafe { GetWindow(owned, GW_OWNER) }.ok(),
+            owner_of(owned),
             Some(owner),
             "GetWindow(GW_OWNER) からも owner が読めるはず"
         );
@@ -647,7 +691,7 @@ mod tests {
             "切離し後の GWLP_HWNDPARENT は 0 のはず"
         );
         assert_eq!(
-            unsafe { GetWindow(owned, GW_OWNER) }.ok(),
+            owner_of(owned),
             None,
             "切離し後は GetWindow(GW_OWNER) も不在を返すはず"
         );

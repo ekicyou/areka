@@ -1,9 +1,12 @@
 //! 実行系の側の起動（`boot_runtime`）の決定論テスト。
 //!
-//! 確かめること: 束から sink が `runtime_sinks` の並びで組まれ、最後から 2 本目が読み直しの
+//! 確かめること: 束から sink が `runtime_sinks` の並びで組まれ、先頭が名指しの受け口・最後から 2 本目が読み直しの
 //! 受け口・最後が常に手前の受け口（線へ届く）であること・
 //! 起動に失敗したとき World が変わらないこと・成功したときだけ受信端 5 つが World に据わること。
 
+use crate::ghost_seats_test_support::seat_for_test;
+use crate::ghost_seats_test_support::session_for_test_mut;
+use areka_placement::seat::SeatMapForTest;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -22,7 +25,7 @@ use areka_seriko::{BindResolver, SerikoLoopConfig, SurfaceResolver, spawn_seriko
 use bevy_ecs::world::World;
 
 use super::*;
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::GhostSession;
 use crate::ghost_switch::ChangeRx;
 use crate::ghost_switch_test_support::{TICK_EVERY, TICK_STEP_MS};
 use crate::readme::ReadmeWiring;
@@ -42,12 +45,13 @@ use sample_ghost_kit::SampleRoot;
 /// 窓の側の束の持ち物（seriko と文字の線を生かしておく）。
 struct Rig {
     sources: CueSinkSources,
-    _present_rx: Receiver<PresentCommand>,
+    _present_rx: areka_actor::RetainedReceiver<PresentCommand>,
     _move_rx: Receiver<areka_runtime::move_cue::PositionCue>,
     _lifecycle_rx: Receiver<areka_runtime::talk_lifecycle::TalkLifecycleSignal>,
     _zorder_rx: Receiver<areka_runtime::zorder_cue::ZOrderDirective>,
     /// 常に手前の線の受信端（窓の側が 1 度だけ作る・読み直しで組み直した受け口も同じ線へ送る）。
     window_state_rx: Receiver<areka_runtime::window_state_cue::WindowStateDirective>,
+    scope_rx: Receiver<areka_runtime::scope_cue::ScopeNamed>,
     _text: Box<dyn std::any::Any>,
     _runtime: Rc<RefCell<TextLayerRuntime>>,
 }
@@ -58,7 +62,7 @@ fn rig() -> Rig {
         TextLayerConfig::default(),
     )));
     let (text, text_pump) = spawn_emo_text(Rc::clone(&runtime));
-    let (present_tx, present_rx) = mpsc::channel::<PresentCommand>();
+    let (present_tx, present_rx) = areka_actor::retained_channel::<PresentCommand>();
     let (surface, _seriko) = spawn_seriko(
         SurfaceResolver::new(BTreeMap::new()),
         areka_seriko::DefaultBinds::uniform(areka_emo_compose::BindSet::default()),
@@ -70,6 +74,8 @@ fn rig() -> Rig {
     let (lifecycle_tx, lifecycle_rx) = mpsc::channel();
     let (zorder_tx, zorder_rx) = mpsc::channel();
     let (window_state_tx, window_state_rx) = mpsc::channel();
+    let (scope_tx, scope_rx) = mpsc::channel();
+    let scope_tx = areka_runtime::scope_cue::ScopeNamingTx::new(scope_tx, Arc::default());
     Rig {
         sources: CueSinkSources {
             surface,
@@ -79,12 +85,14 @@ fn rig() -> Rig {
             lifecycle_tx,
             zorder_tx,
             window_state_tx,
+            scope_tx,
         },
         _present_rx: present_rx,
         _move_rx: move_rx,
         _lifecycle_rx: lifecycle_rx,
         _zorder_rx: zorder_rx,
         window_state_rx,
+        scope_rx,
         _text: Box::new(text_pump),
         _runtime: runtime,
     }
@@ -93,50 +101,76 @@ fn rig() -> Rig {
 /// 受信端 5 つ（readme・中断・ghost の切替・shell/balloon の切替・読み直し）のうち World に在る数。
 fn installed(world: &World) -> usize {
     [
-        world.get_non_send::<ReadmeWiring>().is_some(),
-        world.get_non_send::<UserBreakWiring>().is_some(),
-        world.get_non_send::<ChangeRx>().is_some(),
-        world.get_non_send::<SwitchRx>().is_some(),
-        world.get_non_send::<ReloadRx>().is_some(),
+        world.first_seat_map::<ReadmeWiring>().is_some(),
+        world.first_seat_map::<UserBreakWiring>().is_some(),
+        world.first_seat_map::<ChangeRx>().is_some(),
+        world.first_seat_map::<SwitchRx>().is_some(),
+        world.first_seat_map::<ReloadRx>().is_some(),
+        world
+            .first_seat_map::<crate::ghost_call_progress::CallRx>()
+            .is_some(),
     ]
     .into_iter()
     .filter(|b| *b)
     .count()
 }
 
-/// 束から組まれる受け口の列は、最後から 2 本目が読み直しの受け口・最後が常に手前の受け口（どちらも
-/// 受信端へ届く）である。
+/// 受け口の列の先頭は名指しの受け口で、スコープ 2 以降の合図を名指しの線へ送る。
 #[test]
-fn sinks_are_thirteen_with_reload_then_window_state_last() {
+fn first_sink_sends_scope_naming() {
+    let rig = rig();
+    let world = World::new();
+    let (mut sinks, _lines) = runtime_sinks(&world, &rig.sources);
+    sinks[0].emit(
+        areka_runtime::consumer_ledger::test_support::actor_carrier_cue("2", "reload", &["ghost"]),
+    );
+
+    assert_eq!(
+        rig.scope_rx.try_iter().collect::<Vec<_>>(),
+        vec![areka_runtime::scope_cue::ScopeNamed { scope: 2 }]
+    );
+}
+
+/// 束から組まれる受け口の列は、末尾の 3 本が読み直し・常に手前・呼び出しの受け口の順で、どれも
+/// 受信端へ届く。
+#[test]
+fn sinks_are_fifteen_ending_with_reload_window_state_and_call() {
     let rig = rig();
     let world = World::new();
     let (mut sinks, lines) = runtime_sinks(&world, &rig.sources);
     assert_eq!(
         sinks.len(),
-        13,
-        "11 本の並びの後ろに読み直しの受け口、その後ろに常に手前の受け口"
+        15,
+        "名指しの受け口と 11 本の並びの後ろに読み直し・常に手前・呼び出しの受け口"
     );
 
-    sinks[11].emit(carrier_cue("reload", &["ghost"]));
+    sinks[12].emit(carrier_cue("reload", &["ghost"]));
     assert_eq!(
         lines.reload_rx.try_iter().count(),
         1,
-        "最後から 2 本目の受け口は読み直しの受信端へ送る"
+        "13 本目の受け口は読み直しの受信端へ送る"
     );
 
-    sinks
-        .last_mut()
-        .expect("最後の受け口")
-        .emit(carrier_cue("set", &["windowstate", "stayontop"]));
+    sinks[13].emit(carrier_cue("set", &["windowstate", "stayontop"]));
     assert_eq!(
         rig.window_state_rx.try_iter().count(),
         1,
-        "最後の受け口は常に手前の受信端へ送る"
+        "14 本目の受け口は常に手前の受信端へ送る"
     );
     assert_eq!(
         lines.reload_rx.try_iter().count(),
         0,
         "常に手前の指令は読み直しの線へ行かない"
+    );
+
+    sinks
+        .last_mut()
+        .expect("最後の受け口")
+        .emit(carrier_cue("call", &["ghost", "B"]));
+    assert_eq!(
+        lines.call_rx.try_iter().count(),
+        1,
+        "最後の受け口は呼び出しの受信端へ送る"
     );
 }
 
@@ -149,10 +183,10 @@ fn rebuilt_window_state_sink_reaches_the_same_line() {
     let on = || carrier_cue("set", &["windowstate", "stayontop"]);
 
     let (mut first, _) = runtime_sinks(&world, &rig.sources);
-    first.last_mut().expect("最後の受け口").emit(on());
+    first[13].emit(on());
     drop(first);
     let (mut rebuilt, _) = runtime_sinks(&world, &rig.sources);
-    rebuilt.last_mut().expect("最後の受け口").emit(on());
+    rebuilt[13].emit(on());
 
     assert_eq!(
         rig.window_state_rx.try_iter().count(),
@@ -211,7 +245,16 @@ fn successful_boot_installs_receivers() {
 
     let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
-    assert_eq!(installed(&world), 5, "成功で受信端 5 つが据わる");
+    areka_input::seat_route::bind_pending_input(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
+    crate::readme::bind_pending_readme(&mut world, areka_placement::seat::GhostSeatId::FIRST);
+    crate::switch_seat::bind_pending_switch_lines(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
+    assert_eq!(installed(&world), 6, "成功で受信端 6 つが据わる");
 
     shut_down("runtime_boot ghost shutdown", runtime, handle);
     drop(sample);
@@ -239,6 +282,10 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
     };
     let runtime = boot_runtime(&mut world, inputs, &rig.sources, mpsc::channel().0, None)
         .expect("偽の SHIORI と emo2 検体で実行系が起きる");
+    areka_input::seat_route::bind_pending_input(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     let kvs = runtime
         .sylphya_reader()
         .kvs(areka_sylphya::AskerId::new("test"));
@@ -258,8 +305,8 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         &root, "emo2",
     ));
     let mut session = GhostSession::for_test(None, sample.folder().to_path_buf());
-    session.attach_runtime(runtime);
-    world.insert_non_send(GhostSlot(Some(session)));
+    session.attach_runtime(runtime, std::sync::mpsc::channel().1);
+    seat_for_test(&mut world, session);
     crate::hooks::install(&mut world);
     let hooks = *world.resource::<areka_runtime::session_hooks::SessionHooks>();
     let candidate = |dir: &PathBuf| areka_runtime::shell_balloon_resolve::SkinCandidate {
@@ -269,14 +316,21 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         hidden: false,
     };
 
-    assert!((hooks.set_current_balloon)(&mut world, &candidate(&second)));
+    assert!((hooks.set_current_balloon)(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &candidate(&second)
+    ));
     let after_switch = (kvs.get_in(layer, VOLATILE), kvs.get_in(layer, KEPT));
-    assert!((hooks.set_current_balloon)(&mut world, &candidate(&first)));
+    assert!((hooks.set_current_balloon)(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &candidate(&first)
+    ));
     let after_return = (kvs.get_in(layer, VOLATILE), kvs.get_in(layer, KEPT));
     drop(kvs);
-    let runtime = world
-        .get_non_send_mut::<GhostSlot>()
-        .and_then(|mut slot| slot.0.as_mut().and_then(GhostSession::split_runtime))
+    let runtime = session_for_test_mut(&mut world)
+        .and_then(GhostSession::split_runtime)
         .expect("置き場の実行系");
     shut_down("balloon layer ghost shutdown", runtime, handle);
 
@@ -317,7 +371,7 @@ fn shut_down(what: &str, runtime: GhostRuntime, handle: ScriptedShioriHandle) {
 /// （幅と間引きは `SwitchRig` の定数を借りる）。子の通しのテスト 2 本が使う。
 fn signals_until_leave(world: &World, runtime: &GhostRuntime) -> Vec<NoUserBreakSignal> {
     let wiring = world
-        .get_non_send::<UserBreakWiring>()
+        .first_seat_map::<UserBreakWiring>()
         .expect("成功で中断の持ち物が据わる");
     let mut signals = Vec::new();
     let mut clock = dola::TimePoint::ZERO;

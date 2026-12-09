@@ -7,26 +7,34 @@
 //! 面の決め方・控えの組み方・着せ替えの決め方（`decide_binds`）は、`areka-runtime` の同じ名前のファイルにある。
 
 use areka_parsers::package::{BindGroupDefaults, BindGroupName, ScopeBinds};
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_seriko::{
     BindResolver, DisplayCommand, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver,
     spawn_seriko,
 };
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use super::test_support::set;
 use super::*;
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::reload::carries_shell_state;
 
 /// 読み直しの印が無ければ控えない（ふつうの切替・起動は今までどおり）。控えが無ければ渡しもしない。
 #[test]
 fn nothing_is_carried_without_a_ghost_reload() {
     let mut world = World::new();
-    let carry = capture_for_reload(&world, carries_shell_state(&world));
+    let carry = capture_for_reload(
+        &world,
+        areka_session::ghost_seats_test_support::first_seat(&world),
+        carries_shell_state(&world, GhostSeatId::FIRST),
+    );
     assert_eq!(carry, None);
-    hand_over(&mut world, carry);
-    assert!(!world.contains_non_send::<RuntimeWiring>());
+    let seat = areka_session::ghost_seats_test_support::first_seat(&world);
+    hand_over(&mut world, seat, carry);
+    assert!(!world.first_seat_map::<RuntimeWiring>().is_some());
 }
 
 /// 着せ替えごとに `\![bind,…]`、決めた面ごとに `\s[面]` と同じ合図が着せ替えから先に届き、seriko の
@@ -70,13 +78,15 @@ fn replay_shows_the_decided_surfaces_and_binds_through_seriko() {
     );
     let mut world = World::new();
     areka_session::hooks::install(&mut world);
-    world.insert_non_send(GhostSlot(Some(
+    seat_for_test(
+        &mut world,
         GhostSession::for_test(None, PathBuf::from("ghost/A")).with_seriko_sink(sink),
-    )));
+    );
     world.insert_resource(wintf::ecs::FrameTime(dola::time::testing::at_ms(1_000)));
 
     replay(
         &world,
+        areka_placement::seat::GhostSeatId::FIRST,
         &[
             (0, CarriedShow::Carried(1000)),
             (

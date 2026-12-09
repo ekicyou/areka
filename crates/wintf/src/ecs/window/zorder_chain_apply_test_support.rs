@@ -4,8 +4,8 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use windows::Win32::Foundation::HWND;
-use windows::core::HRESULT;
+use crate::bindings::HWND;
+use windows_core::HRESULT;
 
 use super::SetWindowPosCommand;
 
@@ -52,8 +52,8 @@ thread_local! {
 }
 
 /// テスト用の失敗値。
-fn failure() -> windows::core::Error {
-    windows::core::Error::from(HRESULT(0x8007_0578u32 as i32))
+fn failure() -> windows_core::Error {
+    windows_core::Error::from(HRESULT(0x8007_0578u32 as i32))
 }
 
 /// 台本を据えて `body` を走らせ、走行後の台本（呼び出しの記録込み）を返す。
@@ -76,21 +76,21 @@ fn with<R>(f: impl FnOnce(&mut Script) -> R) -> Option<R> {
     SCRIPT.with(|cell| cell.borrow_mut().as_mut().map(f))
 }
 
-pub(super) fn read_owner(hwnd: HWND) -> Option<windows::core::Result<HWND>> {
+pub(super) fn read_owner(hwnd: HWND) -> Option<windows_core::Result<HWND>> {
     with(|s| {
-        let key = hwnd.0 as usize;
+        let key = hwnd as usize;
         s.calls.push(Call::ReadOwner(key));
         if s.read_fails.contains(&key) {
             return Err(failure());
         }
         let owner = s.owner_of.get(&key).copied().unwrap_or(0);
-        Ok(HWND(owner as *mut _))
+        Ok(crate::ecs::window::WindowHandle::from_raw(owner as *mut _).hwnd())
     })
 }
 
-pub(super) fn clear_owner(hwnd: HWND) -> Option<windows::core::Result<()>> {
+pub(super) fn clear_owner(hwnd: HWND) -> Option<windows_core::Result<()>> {
     with(|s| {
-        let key = hwnd.0 as usize;
+        let key = hwnd as usize;
         s.calls.push(Call::ClearOwner(key));
         if s.clear_fails.contains(&key) {
             return Err(failure());
@@ -100,31 +100,33 @@ pub(super) fn clear_owner(hwnd: HWND) -> Option<windows::core::Result<()>> {
     })
 }
 
-pub(super) fn set_owner(owned: HWND, owner: HWND) -> Option<windows::core::Result<()>> {
+pub(super) fn set_owner(owned: HWND, owner: HWND) -> Option<windows_core::Result<()>> {
     with(|s| {
-        let key = owned.0 as usize;
-        s.calls.push(Call::SetOwner(key, owner.0 as usize));
+        let key = owned as usize;
+        s.calls.push(Call::SetOwner(key, owner as usize));
         if s.set_fails.contains(&key) {
             return Err(failure());
         }
-        s.owner_of.insert(key, owner.0 as usize);
+        s.owner_of.insert(key, owner as usize);
         Ok(())
     })
 }
 
 pub(super) fn raw_next(hwnd: HWND) -> Option<Option<HWND>> {
     with(|s| {
-        let key = hwnd.0 as usize;
+        let key = hwnd as usize;
         s.calls.push(Call::RawNext(key));
-        s.next_of.get(&key).map(|next| HWND(*next as *mut _))
+        s.next_of
+            .get(&key)
+            .map(|next| crate::ecs::window::WindowHandle::from_raw(*next as *mut _).hwnd())
     })
 }
 
-pub(super) fn nudge(cmd: &SetWindowPosCommand) -> Option<windows::core::Result<()>> {
+pub(super) fn nudge(cmd: &SetWindowPosCommand) -> Option<windows_core::Result<()>> {
     with(|s| {
         s.calls.push(Call::Nudge(
-            cmd.hwnd.0 as usize,
-            cmd.hwnd_insert_after.map_or(0, |h| h.0 as usize),
+            cmd.hwnd.as_raw() as usize,
+            cmd.hwnd_insert_after.map_or(0, |h| h.as_raw() as usize),
         ));
         if s.nudge_fails {
             return Err(failure());
@@ -135,11 +137,16 @@ pub(super) fn nudge(cmd: &SetWindowPosCommand) -> Option<windows::core::Result<(
 
 pub(super) fn measure_front(hwnd: HWND) -> Option<Vec<HWND>> {
     with(|s| {
-        let key = hwnd.0 as usize;
+        let key = hwnd as usize;
         s.calls.push(Call::MeasureFront(key));
         s.front_of
             .get(&key)
-            .map(|found| found.iter().map(|v| HWND(*v as *mut _)).collect())
+            .map(|found| {
+                found
+                    .iter()
+                    .map(|v| crate::ecs::window::WindowHandle::from_raw(*v as *mut _).hwnd())
+                    .collect()
+            })
             .unwrap_or_default()
     })
 }

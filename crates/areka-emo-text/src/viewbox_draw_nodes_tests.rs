@@ -1,10 +1,9 @@
 use std::cell::RefCell;
+use wintf::com::shared::D2D1CommandList;
 
+use crate::bindings::{D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1DeviceContext};
 use bevy_ecs::change_detection::{ComponentTicks, Tick};
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1CommandList, ID2D1DeviceContext,
-};
 use wintf::ecs::{
     Arrangement, DrawRangeIndependent, GraphicsCore, HitTest, MixMode, Visual, VisualDrawContent,
 };
@@ -30,7 +29,11 @@ struct Fixture {
 impl Fixture {
     fn new() -> Fixture {
         let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
-        let dc = core.device_context().expect("device_context").clone();
+        let dc = core
+            .device_context()
+            .expect("device_context")
+            .as_interface::<ID2D1DeviceContext>()
+            .clone();
         let mut world = World::new();
         let scroll = world
             .spawn((Visual::default(), Arrangement::default()))
@@ -44,15 +47,15 @@ impl Fixture {
         }
     }
 
-    fn list(&self) -> ID2D1CommandList {
+    fn list(&self) -> D2D1CommandList {
         // SAFETY: dc は生きている GraphicsCore の文脈。空の命令の列を作って閉じるだけで、的は呼び出しの中で付け替える。
         unsafe {
             let list = self.dc.CreateCommandList().unwrap();
             self.dc.SetTarget(&list);
             self.dc.BeginDraw();
-            self.dc.EndDraw(None, None).unwrap();
-            list.Close().unwrap();
-            list
+            self.dc.EndDraw(None, None).ok().unwrap();
+            list.Close().ok().unwrap();
+            D2D1CommandList::new(list)
         }
     }
 
@@ -149,7 +152,7 @@ fn resident(text: &str, top: f32) -> Resident {
     let w = glyphs.len() as f32 * 10.0;
     Resident {
         content: ResidentContent::GlyphRun(GlyphRunContent {
-            glyphs,
+            glyphs: glyphs.into(),
             size: (w, LINE_PX as f32),
         }),
         transform: RegionTransform::translation(0.0, top),

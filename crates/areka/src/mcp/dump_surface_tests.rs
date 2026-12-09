@@ -6,6 +6,7 @@
 
 use areka_mcp::ToolContent;
 use areka_mcp::tools::{ToolCall, ToolRequest};
+use areka_placement::seat::SeatMapForTest as _;
 use wintf::ecs::Input;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
@@ -250,7 +251,10 @@ fn rig_answering(on_boot: &'static str, on_changed: Option<&'static str>) -> Swi
 
 /// 起きているゴースト（呼び出しを解決したゴースト）。
 fn active_ghost(rig: &SwitchRig) -> ActiveGhost {
-    resolve::active(&rig.world).expect("A が起きている")
+    resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .expect("A が起きている")
 }
 
 /// 置き場（`McpLater`）に預かっている組の数。
@@ -432,11 +436,14 @@ fn switch_to_another_ghost_answers_not_active_without_mcp_errors() {
         rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (!rig.calls("B").is_empty()
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         })
     });
     let answered = try_outcome(&pending);
-    let now = resolve::active(&rig.world).and_then(|g| g.name);
+    let now = resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .and_then(|g| g.name);
     let mcp_errors = events
         .iter()
         .filter(|e| e.level == tracing::Level::ERROR && e.message().starts_with("[mcp]"))
@@ -518,9 +525,13 @@ fn switch_after_the_copy_still_answers_the_copied_picture() {
     let steady = rig.wait_steady();
     let welcomed = rig.pump_talking_until(|rig| {
         rig.exit_requested()
-            || (!rig.calls("B").is_empty() && rig.world.get_non_send::<SwitchInFlight>().is_none())
+            || (!rig.calls("B").is_empty()
+                && rig.world.first_seat_map::<SwitchInFlight>().is_none())
     });
-    let now = resolve::active(&rig.world).and_then(|g| g.name);
+    let now = resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .and_then(|g| g.name);
     let before_release = (try_outcome(&reading), try_outcome(&encoding));
 
     freed.set(true);
@@ -579,13 +590,13 @@ fn switch_to_the_same_ghost_keeps_waiting_for_attachment() {
 
     let welcomed = rig.pump_talking_until(|rig| {
         rig.exit_requested()
-            || (rig.calls("A").len() >= 2 && rig.world.get_non_send::<SwitchInFlight>().is_none())
+            || (rig.calls("A").len() >= 2 && rig.world.first_seat_map::<SwitchInFlight>().is_none())
     });
     // 起こし直した後の巡でも覗かれている（組が残り、答えはまだ）。
     rig.world.run_schedule(Input);
     let answered = try_outcome(&pending);
     let a_boots = rig.calls("A").len();
-    let same = resolve::active(&rig.world) == Some(ghost);
+    let same = resolve::active(&rig.world).contains(&ghost);
     let held_after = held(&rig);
     let exit_requested = rig.exit_requested();
     let down = rig.shutdown();

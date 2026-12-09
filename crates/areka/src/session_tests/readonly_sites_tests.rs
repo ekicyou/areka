@@ -13,6 +13,8 @@
 
 use areka_ghost::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
 use areka_kanade::{ChangeHandoff, KanadeNotice};
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::consumer_ledger::test_support::carrier_cue;
 use areka_sakura::contract::CueSink;
 use areka_sylphya::persist::withhold::WithholdGuard;
@@ -31,7 +33,7 @@ use areka_session::app_exit::{ExitOrigin, FirstExit};
 use areka_session::boot_config::BootContext;
 use areka_session::boot_resolve::{
     BalloonRoute, DEFAULT_GHOST_FOLDER, GhostRoute, LastUsed, record_last_balloon,
-    record_last_shell, running_name,
+    record_last_shell, running_folder,
 };
 use areka_session::boot_seam::insert_persist_wiring;
 use areka_session::ghost_session::StartupDescriptValues;
@@ -124,18 +126,18 @@ fn every_write_kind_is_withheld_under_the_guard() {
     let send_off = reservation(&rig, SwitchStage::SendOff);
     let world = &mut rig.world;
     let ctx_ghost_folder = |w: &World| {
-        w.resource::<BootContext>()
-            .current
+        areka_session::ghost_seats_test_support::current_for_test(w)
+            .expect("席の決め")
             .ghost
             .folder
             .clone()
             .expect("記憶で決まったゴーストのフォルダ")
     };
     let last_used = |w: &mut World| {
-        let ctx = w.resource::<BootContext>();
+        let ctx = areka_session::ghost_seats_test_support::current_for_test(w).expect("席の決め");
         LastUsed {
-            ghost: &ctx.current.ghost,
-            balloon: &ctx.current.balloon,
+            ghost: &ctx.ghost,
+            balloon: &ctx.balloon,
             shell_folder: "master",
         }
         .record(&publisher);
@@ -154,10 +156,13 @@ fn every_write_kind_is_withheld_under_the_guard() {
         );
     };
 
-    // --- 投函（ゴーストの記憶の書き手を通る）: アプリの記憶 ---
+    // --- 直（名簿が UI スレッドから置き場へ書く）: 定常到達は最後のゴーストと印を 1 回で書く ---
     routes(world, GhostRoute::Memory, BalloonRoute::Argv);
     paint(world, PersistScope::App, PersistKey::LastGhost);
-    let desk = reached_desk(world, Some(&publisher), last_used);
+    world.put_first_seat_map(welcoming);
+    let desk = reached_desk(world, Some(&publisher), |w| {
+        on_notice(w, GhostSeatId::FIRST, KanadeNotice::Steady)
+    });
     let kind = "最後に使ったゴースト";
     judge(
         kind,
@@ -169,18 +174,16 @@ fn every_write_kind_is_withheld_under_the_guard() {
             ctx_ghost_folder(world),
         ),
     );
-
-    routes(world, GhostRoute::Argv, BalloonRoute::Argv);
-    world.insert_non_send(welcoming);
-    let desk = reached_desk(world, Some(&publisher), |w| {
-        on_notice(w, KanadeNotice::Steady)
-    });
-    let running = running_name(&world.resource::<BootContext>().current.ghost);
     let kind = "定常の印";
     judge(
         kind,
         desk,
-        (kind, PersistScope::App, PersistKey::LastRunning, running),
+        (
+            kind,
+            PersistScope::App,
+            PersistKey::LastRunning,
+            ctx_ghost_folder(world),
+        ),
     );
 
     world.resource_mut::<BootContext>().roots_origin = areka_session::roots::RootsOrigin::Default;
@@ -207,9 +210,8 @@ fn every_write_kind_is_withheld_under_the_guard() {
 
     // --- 投函: ゴーストごとの記憶 ---
     routes(world, GhostRoute::Argv, BalloonRoute::Memory);
-    let balloon = world
-        .resource::<BootContext>()
-        .current
+    let balloon = areka_session::ghost_seats_test_support::current_for_test(&world)
+        .expect("席の決め")
         .balloon
         .folder
         .clone()
@@ -283,9 +285,15 @@ fn every_write_kind_is_withheld_under_the_guard() {
         ),
     );
 
-    insert_persist_wiring(world, publisher.clone());
+    let seat = areka_session::ghost_seats_test_support::first_seat(&*world)
+        .expect("1 つの席が据わっている");
+    insert_persist_wiring(world, seat, publisher.clone());
     let desk = reached_desk(world, Some(&publisher), |w| {
-        persist_entries(w, char_pos_entries(0, PointPx { x: 10, y: 20 }));
+        persist_entries(
+            w,
+            areka_placement::seat::GhostSeatId::FIRST,
+            char_pos_entries(0, PointPx { x: 10, y: 20 }),
+        );
     });
     let window_x = PersistKey::WindowPos {
         scope: 0,
@@ -338,9 +346,9 @@ fn every_write_kind_is_withheld_under_the_guard() {
     );
 
     // 降ろした直後: 最後のゴースト＝既定・印＝切替先を書き、切替先 B を起こす。
-    world.insert_non_send(send_off);
+    world.put_first_seat_map(send_off);
     let desk = reached_desk(world, None, |w| {
-        switch_to(w, ChangeHandoff { script: None })
+        switch_to(w, GhostSeatId::FIRST, ChangeHandoff { script: None })
     });
     let kind = "降ろした直後";
     judge(
@@ -359,7 +367,7 @@ fn every_write_kind_is_withheld_under_the_guard() {
     let world = &mut rig.world;
     drain_system(world);
 
-    // 印を消す: 後始末が失敗を返さない（告知を選ぶ口も Ok）。
+    // 印を消す: 本番と同じく World の名簿の終わりの書き込みを通り、後始末が失敗を返さない（告知を選ぶ口も Ok）。
     let (verdict, clear_failed) = settle_session_mark(
         &MarkInputs {
             app_profile_dir: app.clone(),
@@ -367,11 +375,13 @@ fn every_write_kind_is_withheld_under_the_guard() {
             first: Some(ExitOrigin::Escape),
             logsink_fallback: false,
         },
-        Teardown {
+        &Teardown {
             run_ok: true,
-            down_ok: true,
-            shiori_cut: false,
+            unclean: Vec::new(),
         },
+        world
+            .get_resource_mut::<areka_session::seat_roster::SeatRoster>()
+            .as_deref_mut(),
     );
     assert_eq!(verdict, areka_session::session_mark::MarkVerdict::Clear);
     let told = areka_session::write_failure::tell_at_close(None, clear_failed.clone(), None, true);
@@ -389,15 +399,19 @@ fn every_write_kind_is_withheld_under_the_guard() {
 
     // 起動中の印を書く: 起動を止めずにゴーストを起こす。
     let (cfg, ghost_decision, balloon_decision) = {
-        let c = &world.resource::<BootContext>().current;
+        let c =
+            areka_session::ghost_seats_test_support::current_for_test(&world).expect("席の決め");
         (c.cfg.clone(), c.ghost.clone(), c.balloon.clone())
     };
     let descript = StartupDescriptValues {
+        scopes: vec![0, 1],
         author_dpi: AuthorDpi::DEFAULT,
         zorder_raw: None,
         default_surfaces: areka_placement::DefaultSurfaces::builtin(),
     };
-    let mut boot = Ok(());
+    // 新しいプロセスの名簿は空から始まる。
+    world.remove_resource::<areka_session::seat_roster::SeatRoster>();
+    let mut boot = Ok(areka_placement::seat::GhostSeatId::FIRST);
     let desk = reached_desk(world, None, |w| {
         boot = boot_first_ghost(
             w,
@@ -416,7 +430,7 @@ fn every_write_kind_is_withheld_under_the_guard() {
             kind,
             PersistScope::App,
             PersistKey::LastRunning,
-            running_name(&ghost_decision),
+            running_folder(&ghost_decision),
         ),
     );
     assert!(rig.shutdown(), "起こしたゴーストを降ろせる");

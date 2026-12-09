@@ -23,20 +23,25 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock, TryLockError};
 
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HMODULE};
-use windows::Win32::System::Com::CoIncrementMTAUsage;
-use windows::Win32::System::LibraryLoader::{
-    GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-    GetModuleFileNameW, GetModuleHandleExW,
+use windows_core::{BOOL, PCWSTR, PWSTR};
+
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+mod bindings;
+use bindings::{
+    CloseHandle, CoIncrementMTAUsage, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+    GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetCurrentProcessId, GetCurrentThread,
+    GetCurrentThreadId, GetModuleFileNameW, GetModuleHandleExW, GetThreadDescription, HANDLE,
+    HMODULE, OpenThread, THREAD_QUERY_LIMITED_INFORMATION,
 };
-use windows::Win32::System::Threading::{
-    GetCurrentProcessId, GetCurrentThread, GetCurrentThreadId, GetThreadDescription, OpenThread,
-    THREAD_QUERY_LIMITED_INFORMATION,
-};
-use windows::core::PCWSTR;
 
 // ---------------------------------------------------------------------------
-// 今の `windows` の機能（Win32_System_Diagnostics_* が無い）に無い kernel32 の関数と構造体。
+// 束縛に無い kernel32 の関数と構造体。
 // ---------------------------------------------------------------------------
 
 #[repr(C)]
@@ -139,8 +144,9 @@ static WRITING: AtomicBool = AtomicBool::new(false);
 pub extern "C" fn install() {
     // 一時的な MTA の解体の後に放された DLL を呼ぶ落ちを防ぐ: プロセスの寿命の MTA を立てる
     // （クッキーは返さない・プロセスの終わりまで持つ）。
-    // SAFETY: 引数の無い COM の呼び出し。
-    if let Err(e) = unsafe { CoIncrementMTAUsage() } {
+    // SAFETY: 書き先は手元の生きた変数で、得た cookie は返さずプロセスの終わりまで持ち続ける。
+    let mut cookie = core::ptr::null_mut();
+    if let Err(e) = unsafe { CoIncrementMTAUsage(&mut cookie) }.ok() {
         let _ = writeln!(raw_stderr(), "AREKA-MTA-KEEPER failed hr={:?}", e.code());
     }
     // SAFETY: 受け手は `report` と `first_chance` だけで、プロセスの寿命のあいだ生きている。
@@ -287,23 +293,24 @@ unsafe fn write_report(info: *const EXCEPTION_POINTERS) {
     line.emit(out);
 
     let mut path = [0u16; 520];
-    let mut module = HMODULE::default();
+    let mut module: HMODULE = core::ptr::null_mut();
     // SAFETY: FROM_ADDRESS の形では名前の引数を番地として読む。参照の数は変えない。
     let found = unsafe {
         GetModuleHandleExW(
-            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT)
+                as u32,
             PCWSTR(addr as *const u16),
             &mut module,
         )
     }
-    .is_ok();
+    .as_bool();
     let len = if found {
         // SAFETY: 上で得たモジュールと、手元の配列。
-        unsafe { GetModuleFileNameW(Some(module), &mut path) as usize }
+        unsafe { GetModuleFileNameW(module, PWSTR(path.as_mut_ptr()), path.len() as u32) as usize }
     } else {
         0
     };
-    let offset = (addr as usize).wrapping_sub(module.0 as usize);
+    let offset = (addr as usize).wrapping_sub(module as usize);
     let _ = write!(line, "AREKA-CRASH module=");
     write_wide(&mut line, &path[..len.min(path.len())]);
     let _ = write!(line, "+0x{offset:X} thread=\"");
@@ -379,7 +386,7 @@ fn write_live_threads(out: &mut File, line: &mut Line) {
     let pid = unsafe { GetCurrentProcessId() };
     // SAFETY: 全プロセスのスレッドの写し（自分のプロセスの分だけ読む）。
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
-    if snapshot.is_invalid() {
+    if snapshot.is_null() || snapshot as isize == -1 {
         let _ = write!(line, "AREKA-CRASH-THREAD snapshot-failed");
         line.emit(out);
         return;
@@ -403,9 +410,14 @@ fn write_live_threads(out: &mut File, line: &mut Line) {
                 entry.th32ThreadID
             );
             // SAFETY: 名前を読むだけの権限で開き、読んだら閉じる。
-            if let Ok(thread) =
-                unsafe { OpenThread(THREAD_QUERY_LIMITED_INFORMATION, false, entry.th32ThreadID) }
-            {
+            let thread = unsafe {
+                OpenThread(
+                    THREAD_QUERY_LIMITED_INFORMATION as u32,
+                    BOOL(0),
+                    entry.th32ThreadID,
+                )
+            };
+            if !thread.is_null() {
                 write_thread_name(line, thread);
                 // SAFETY: 上で開いたハンドル。
                 let _ = unsafe { CloseHandle(thread) };
@@ -423,9 +435,8 @@ fn write_live_threads(out: &mut File, line: &mut Line) {
 fn write_thread_name(line: &mut Line, thread: HANDLE) {
     // shortcut: 返った文字列を LocalFree しない（落ちていくプロセスの数十バイト）。
     // SAFETY: 名前を読む権限のあるハンドル。
-    if let Ok(name) = unsafe { GetThreadDescription(thread) }
-        && !name.is_null()
-    {
+    let mut name = PWSTR::null();
+    if unsafe { GetThreadDescription(thread, &mut name) }.is_ok() && !name.is_null() {
         // SAFETY: OS が返した 0 終わりの文字列。
         write_wide(line, unsafe { name.as_wide() });
     }

@@ -14,7 +14,9 @@ use areka_ghost::catalog_roots::same_folder_name;
 use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
-use areka_session::ghost_session::GhostSlot;
+use areka_placement::seat::seat_ghost_name;
+use areka_session::boot_config::BootContext;
+use areka_session::ghost_session::GhostSeats;
 use areka_session::shell_balloon_switch::{
     SkinKind, SkinOrigin, SkinRequest, SkinSpec, request_skin_switch,
 };
@@ -25,18 +27,30 @@ pub(crate) fn register(world: &mut World) {
 }
 
 /// 「シェル」枠の項目。置き場のゴーストが無ければ選べない見出しだけ。
-fn shell_frame_item(world: &World, _ctx: &MenuContext) -> MenuItem {
+fn shell_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     let Some(session) = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+        .get_non_send::<GhostSeats>()
+        .and_then(|seats| seats.get(menu.seat))
     else {
         tracing::trace!(
             event = "menu_shell_frame_no_ghost",
+            seat = %menu.seat,
+            ghost = seat_ghost_name(world, menu.seat),
             "[menu] 置き場にゴーストが無いので「シェル」枠は選べない見出しだけを出す"
         );
         return skin_frame(Frame::Shell, SkinKind::Shell, Vec::new(), None);
     };
-    let shells = areka_ghost::catalog::list_shells(session.ghost_dir())
+    let Some(ctx) = world.get_resource::<BootContext>() else {
+        tracing::trace!(
+            event = "menu_shell_frame_no_context",
+            seat = %menu.seat,
+            ghost = seat_ghost_name(world, menu.seat),
+            "[menu] 起動の文脈が無いので「シェル」枠は選べない見出しだけを出す"
+        );
+        return skin_frame(Frame::Shell, SkinKind::Shell, Vec::new(), None);
+    };
+    let shells = areka_ghost::catalog_roots::shells_for(&ctx.roots, session.ghost_dir(), false)
+        .listed
         .into_iter()
         .map(|entry| entry.identity)
         .collect();
@@ -66,9 +80,10 @@ pub(super) fn skin_frame(
                 caption_resource: None,
                 enabled: true,
                 checked: Some(current.is_some_and(|c| same_folder_name(c, &folder))),
-                body: ItemBody::Action(Rc::new(move |world: &mut World, _: &MenuContext| {
+                body: ItemBody::Action(Rc::new(move |world: &mut World, menu: &MenuContext| {
                     let verdict = request_skin_switch(
                         world,
+                        menu.seat,
                         SkinRequest {
                             kind,
                             target: SkinSpec::Folder(folder.clone()),
@@ -77,6 +92,8 @@ pub(super) fn skin_frame(
                     );
                     tracing::debug!(
                         event = "menu_skin_selected",
+                        seat = %menu.seat,
+                        ghost = seat_ghost_name(world, menu.seat),
                         kind = ?kind,
                         folder = %folder,
                         verdict = ?verdict,

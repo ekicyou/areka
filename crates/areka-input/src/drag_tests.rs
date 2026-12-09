@@ -9,6 +9,7 @@
 //! `DraggingState.initial_window_pos` を開始時の窓位置で上書きし（偽の窓では `None` のまま入るため）、
 //! ドラッグの間の窓の移動は窓の位置を直に書いて作る（[`begin_drag`]）。
 
+use areka_placement::seat::SeatMapForTest;
 use std::time::Instant;
 
 use areka_kanade::{MouseButton, MouseEventKind, MouseInput};
@@ -177,7 +178,13 @@ fn drag_bypasses_closed_move_throttle_and_leaves_it_untouched() {
     // 前提: 間引きが閉じている（同じ位置の移動は届かない）。
     on_char_pointer_moved(&mut rig.world, char_w, char_w, &moved);
     assert_eq!(rig.drain(), vec![], "前提: 同じ位置の移動は抑えられる");
-    let throttle = |rig: &Rig| rig.world.non_send::<MouseWiring>().throttle.clone();
+    let throttle = |rig: &Rig| {
+        rig.world
+            .first_seat_map::<MouseWiring>()
+            .expect("最初の席の結線")
+            .throttle
+            .clone()
+    };
     let before = throttle(&rig);
 
     rig.put(started(char_w, press));
@@ -343,7 +350,7 @@ fn wrapper_keeps_window_position_and_saved_pairs_unchanged() {
                 Wrapped::Sends => {}
                 Wrapped::NoWiring => {
                     rig.world
-                        .remove_non_send::<MouseWiring>()
+                        .take_first_seat_map::<MouseWiring>()
                         .expect("前提: MouseWiring がある");
                 }
                 Wrapped::SendFails => rig.drop_receiver(),
@@ -414,21 +421,28 @@ fn call_start_capturing(rig: &mut Rig, entity: Entity, target: Entity) -> Vec<Ca
     capture(|| on_char_drag_start(&mut rig.world, entity, entity, &ev)).1
 }
 
-/// `MouseWiring` なし → `mouse_drag_dropped`（`no_wiring`・debug）1 件。
+/// 窓の席に `MouseWiring` が無い → 席と entity の欄つきの `input_seat_unresolved`（warn）1 件で、送らない。
 #[test]
 fn no_wiring_records_one_drop() {
     let mut rig = Rig::new();
     rig.world
-        .remove_non_send::<MouseWiring>()
+        .take_first_seat_map::<MouseWiring>()
         .expect("前提: MouseWiring がある");
 
     let events = dispatch_start_capturing(&mut rig);
 
-    assert_one_record(
-        &events,
-        "mouse_drag_dropped",
-        Some("no_wiring"),
-        tracing::Level::DEBUG,
+    let unresolved: Vec<&CapturedEvent> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("input_seat_unresolved"))
+        .collect();
+    assert_eq!(unresolved.len(), 1, "{events:?}");
+    assert_eq!(unresolved[0].level, tracing::Level::WARN);
+    assert!(unresolved[0].field("seat").is_some() && unresolved[0].field("entity").is_some());
+    assert!(
+        !events
+            .iter()
+            .any(|e| e.field_str("event") == Some("mouse_drag_dropped")),
+        "{events:?}"
     );
     rig.close();
 }

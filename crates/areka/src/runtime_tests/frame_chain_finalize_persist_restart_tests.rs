@@ -10,6 +10,7 @@
 use super::chain_finalize_persist_test_support::MinimalGhost;
 use super::test_support::pos_of;
 use super::*;
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_runtime::frame::persist_test_support::{
     PersistStore, boot_remembered, persist_world, prep_placements, shown_sizes, spawn_shown,
     work_area_snapshot,
@@ -50,9 +51,13 @@ fn first_run(ghost: &MinimalGhost, drag: bool) -> [Point; 2] {
     let shown = shown_sizes();
     let gw = spawn_shown(&mut world, &placements, &shown);
     let partner_before = pos_of(&world, gw.char_window(1).unwrap()).expect("相方の位置");
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert!(
-        world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "前提: 1 回目を並べ終える"
     );
     let body = gw.char_window(0).unwrap();
@@ -123,10 +128,14 @@ fn second_run(ghost: &MinimalGhost) -> [Point; 2] {
     let saved_before = store.load();
     let _resnap_commands = drain_window_pos_commands();
 
-    finalize_chain_once_with(&shown, &mut world);
+    finalize_chain_once_with(
+        &shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
 
     assert!(
-        world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "前提: 2 回目を並べ終える"
     );
     let moves = drain_window_pos_commands();

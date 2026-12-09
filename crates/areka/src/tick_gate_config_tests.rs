@@ -58,3 +58,24 @@ fn unknown_spellings_are_reported_and_leave_the_default_alone() {
 fn env_name_is_the_registered_one() {
     assert_eq!(TICK_GATE_ENV, "AREKA_TICK_GATE");
 }
+
+/// 指定が無い・読み解けないときは areka の既定で門を入れ、明示の指定はそのまま効かせる。
+#[test]
+fn the_gate_is_on_unless_the_env_turns_it_off() {
+    assert!(TICK_GATE_DEFAULT);
+    assert!(gate_for(TickGateSetting::Unset));
+    assert!(gate_for(TickGateSetting::Unknown));
+    assert!(gate_for(TickGateSetting::Set(true)));
+    assert!(!gate_for(TickGateSetting::Set(false)));
+}
+
+// フックを導入すると、以後この試験の実行体で落ちる返信端がすべて `APP` を立て、ほかの
+// `woken()` の検査を偽の緑にしうるので、導入はせず結ぶ先の関数だけを見る。
+#[test]
+fn the_delivery_hook_wakes_the_next_tick() {
+    use wintf::ecs::world::tick_waker::testing;
+    let _guard = testing::lock();
+    testing::clear();
+    wake_next_tick();
+    assert!(testing::woken());
+}

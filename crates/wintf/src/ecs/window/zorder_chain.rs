@@ -32,14 +32,17 @@
 //! （判定はタグの字面で行う）。2 つの住処が実際に分かれていることは
 //! 兄弟テストが捕捉した行の出力先で固定している。
 
+use std::collections::BTreeMap;
+
+use super::window_handle::WindowHandle;
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
-use tracing::{debug, error};
-use windows::Win32::Foundation::HWND;
+use tracing::{debug, error, warn};
 
 use super::zorder_chain_diag::{
-    ChainSegment, ChainSkipReason, DetachReason, LinkRefusedReason, absent_line, link_failed_line,
-    link_refused_line, linked_line, pair_released_line, pair_restored_line, settled_line,
-    skipped_line, unlink_failed_line, unlinked_line,
+    ChainSegment, ChainSkipReason, DetachReason, LinkRefusedReason, absent_line, contested_line,
+    link_failed_line, link_refused_line, linked_line, pair_released_line, pair_restored_line,
+    settled_line, skipped_line, unlink_failed_line, unlinked_line,
 };
 use super::{SetWindowPosCommand, WindowPos, ZOrder};
 
@@ -77,7 +80,7 @@ pub struct CrossEdge {
 ///
 /// `members` は全窓を手前から並べた列であり、（バルーン, その `KeepDirectlyAbove` の相手）が
 /// 連続する組は組の結び目が受け持つ（`cross_edges` に載らない）。連続しない組（逆転・
-/// 非隣接）は、この計画が有効な間、鎖の適用系が結び目を外す（[`pair_released_by_chain`]）。
+/// 非隣接）は、この計画が有効な間、鎖の適用系が結び目を外す（[`pair_released_by_any_chain`]）。
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct ChainPlan {
     /// 手前から奥へ並べた、実在する窓の Entity 列（射影後）。末尾が鎖の根。
@@ -96,14 +99,62 @@ pub struct ChainPlan {
     pub absent: Vec<(u32, char, u32)>,
 }
 
+/// 鎖を見分ける鍵。wintf にとって意味は無く、鎖の持ち主（areka）が値を決める。
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct ZOrderChainKey(pub u64);
+
+/// 鍵 1 つぶんの鎖の項目。
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct ChainEntry {
+    /// 望む鎖。
+    pub plan: ChainPlan,
+    /// この鍵の内容が変わった（または付与を持ち越している）。
+    pub dirty: bool,
+    /// 窓ハンドル待ちの見送りを既に記録した。同じ待ちが続く間は記録を繰り返さない。
+    pub carry_announced: bool,
+}
+
 /// areka が公開する「望む鎖」。wintf 側の唯一の受け口。
+///
+/// 鎖は鍵ごとに独立に持つ。表が空なら既定状態（指定ゼロ＝1 命令も出さない）。
 #[derive(Resource, Default)]
 pub struct ZOrderChainPlan {
-    /// 望む鎖。`None` は既定状態（指定ゼロ＝1 命令も出さない）。
-    pub chain: Option<ChainPlan>,
+    /// 鍵から鎖への表。
+    pub chains: BTreeMap<ZOrderChainKey, ChainEntry>,
     /// 内容が変わったことを示す。適用系が読んだら false へ戻す。ただし窓ハンドル待ちの付与が
     /// 1 本でも残る巡は、書けた本数に依らず true へ戻す（持ち越し）。
     pub dirty: bool,
+}
+
+impl ZOrderChainPlan {
+    /// 鍵の鎖を出す。`None` はその鍵を外す（ほかの鍵は残す）。
+    pub fn publish(&mut self, key: ZOrderChainKey, plan: Option<ChainPlan>) {
+        match plan {
+            Some(plan) => {
+                let entry = self.chains.entry(key).or_default();
+                entry.plan = plan;
+                entry.dirty = true;
+            }
+            None => {
+                if self.chains.remove(&key).is_none() {
+                    return;
+                }
+            }
+        }
+        self.dirty = true;
+    }
+}
+
+/// 鎖 1 本だけを鍵 0 に載せた受け口（試験の組み立て用）。
+#[cfg(test)]
+pub(crate) fn one_chain_plan(chain: Option<ChainPlan>, dirty: bool) -> ZOrderChainPlan {
+    let mut plan = ZOrderChainPlan::default();
+    plan.publish(ZOrderChainKey(0), chain);
+    for entry in plan.chains.values_mut() {
+        entry.dirty = dirty;
+    }
+    plan.dirty = dirty;
+    plan
 }
 
 /// 鎖が張った横断 edge の帳簿（**被所有側**の Entity に付く）。
@@ -113,14 +164,16 @@ pub struct ZOrderChainPlan {
 /// 値**であり、撤去の前に `GetWindow(GW_OWNER)` の現況と突き合わせるために控える——
 /// 食い違うときに撤去すると、ペア機構が張り替えた繋ぎを誤って外し、バルーン直上
 /// を壊す。
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug)]
 pub struct CrossOwnerLink {
+    /// 張った鎖の鍵。差分はこの鍵の鎖とだけ比べ、鍵が表から消えたら外す。
+    pub key: ZOrderChainKey,
     /// 所有する窓（奥側）の Entity。
     pub owner: Entity,
     /// 所有される窓（手前側）の窓ハンドル。
-    pub owned_hwnd: HWND,
+    pub owned_hwnd: WindowHandle,
     /// 張った時点で書き込んだ owner の窓ハンドル。撤去前の照合に使う。
-    pub owner_hwnd: HWND,
+    pub owner_hwnd: WindowHandle,
     /// 張った時点でこの繋ぎが属していた区間（撤去の記録に載せる）。
     ///
     /// 撤去は「グループが解けた」「窓が去った」といった、区間そのものが既に消えている
@@ -130,13 +183,27 @@ pub struct CrossOwnerLink {
     pub segment: ChainSegment,
 }
 
-// SAFETY: `CrossOwnerLink` は `HWND`（`*mut c_void` の newtype）を 2 つ保持するため、
-// 自動では Send/Sync が導出されず、この手動 impl は `Component`（ECS は Send+Sync を
-// 要求）にするために必須である。健全性: 保持するのは窓の不透明な識別子の**値の写し**で
-// あり、所有権も破棄責務も持たない。この HWND を Win32 へ渡すのは鎖の適用系であり、
-// UI スレッド固定された system である。既存の `OwnerLink`／`ZOrder::InsertAfter(HWND)`
-// と同根の扱いである。
+impl PartialEq for CrossOwnerLink {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+            && self.owner == other.owner
+            && self.owned_hwnd.as_raw() == other.owned_hwnd.as_raw()
+            && self.owner_hwnd.as_raw() == other.owner_hwnd.as_raw()
+            && self.segment == other.segment
+    }
+}
+
+impl Eq for CrossOwnerLink {}
+
+// SAFETY: CrossOwnerLink は `owned_hwnd`・`owner_hwnd` の 2 つの WindowHandle を持つ。
+// 作る: UI スレッド（FrameFinalize の `apply_zorder_chain` の `execute_ops`・`refresh_ledger_segments` が commands で入れる。
+// `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定し、係は `NonSendMarker` も取る）。使う: 同じ係だけ
+// （`detach_cross_owner_links_for_departing`・`detach_one` が Win32 へ渡し、`plan_keyed_chain_ops` が写しを比べる。
+// `par_iter`／`ComputeTaskPool` へ仕事を出さない）。捨てる: UI スレッド（`detach_one` が commands で外すか、窓の実体の despawn か、
+// UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: HWND は所有も破棄の務めも伴わない窓の識別子の値で、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for CrossOwnerLink {}
+// SAFETY: 共有の参照 `&CrossOwnerLink` を持つのは UI スレッドの `apply_zorder_chain` だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
 unsafe impl Sync for CrossOwnerLink {}
 
 // ============================================================================
@@ -237,6 +304,103 @@ pub(crate) fn plan_chain_ops(
     ops
 }
 
+/// 鎖をまたいで同じ窓に触れたために張らない繋ぎ。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct LostEdge {
+    /// 負けた鎖の鍵。
+    pub key: ZOrderChainKey,
+    /// 張らない繋ぎ。
+    pub edge: CrossEdge,
+    /// 取り合った窓。
+    pub window: Entity,
+    /// 窓を取った（小さい）鍵。
+    pub winner: ZOrderChainKey,
+}
+
+/// 鍵つきの望む繋ぎと、鎖をまたいで負けた繋ぎ。
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub(crate) struct KeyedEdges {
+    /// 張る繋ぎ（鍵の昇順・鎖の中は計画の順）。
+    pub kept: Vec<(ZOrderChainKey, CrossEdge)>,
+    /// 張らない繋ぎ。
+    pub lost: Vec<LostEdge>,
+}
+
+/// 全部の鎖の望む繋ぎを集める（純関数）。
+///
+/// 同じ窓が 2 つの鎖の `members` に現れたら、小さい鍵の鎖が窓を取る。大きい鍵の鎖の繋ぎの
+/// うち取られた窓に触れるもの（所有する側でもされる側でも）は張らない——張れば 1 つの窓が
+/// 2 つの持ち主を主張するか、1 つの窓から鎖が枝分かれする。
+pub(crate) fn keyed_edges(plan: &ZOrderChainPlan) -> KeyedEdges {
+    fn taken_by(
+        claimed: &[(Entity, ZOrderChainKey)],
+        window: Entity,
+    ) -> Option<(Entity, ZOrderChainKey)> {
+        claimed.iter().find(|(w, _)| *w == window).copied()
+    }
+    let mut claimed: Vec<(Entity, ZOrderChainKey)> = Vec::new();
+    let mut out = KeyedEdges::default();
+    for (&key, entry) in &plan.chains {
+        for edge in &entry.plan.cross_edges {
+            match taken_by(&claimed, edge.owned).or_else(|| taken_by(&claimed, edge.owner)) {
+                Some((window, winner)) => out.lost.push(LostEdge {
+                    key,
+                    edge: *edge,
+                    window,
+                    winner,
+                }),
+                None => out.kept.push((key, *edge)),
+            }
+        }
+        for &window in &entry.plan.members {
+            if taken_by(&claimed, window).is_none() {
+                claimed.push((window, key));
+            }
+        }
+    }
+    out
+}
+
+/// 鍵ごとの差分を導く（純関数）。
+///
+/// 鍵ごとに、その鍵の望む繋ぎとその鍵の帳簿だけを [`plan_chain_ops`] で比べる。望む繋ぎに
+/// 現れない鍵の帳簿（表から外れた鍵）は全部外す。返り値は鍵をまたいでも
+/// **すべての撤去が先・すべての付与が後**である。
+pub(crate) fn plan_keyed_chain_ops(
+    kept: &[(ZOrderChainKey, CrossEdge)],
+    current: &[(Entity, CrossOwnerLink)],
+) -> Vec<ChainOp> {
+    let mut keys: Vec<ZOrderChainKey> = kept
+        .iter()
+        .map(|(key, _)| *key)
+        .chain(current.iter().map(|(_, link)| link.key))
+        .collect();
+    keys.sort();
+    keys.dedup();
+
+    let (mut detaches, mut attaches) = (Vec::new(), Vec::new());
+    for key in keys {
+        let desired: Vec<CrossEdge> = kept
+            .iter()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, edge)| *edge)
+            .collect();
+        let held: Vec<(Entity, CrossOwnerLink)> = current
+            .iter()
+            .filter(|(_, link)| link.key == key)
+            .copied()
+            .collect();
+        for op in plan_chain_ops(&desired, &held) {
+            match op {
+                ChainOp::Detach { .. } => detaches.push(op),
+                ChainOp::Attach { .. } => attaches.push(op),
+            }
+        }
+    }
+    detaches.extend(attaches);
+    detaches
+}
+
 // ============================================================================
 // 組の結び目の外しと結び直し——望む鎖が組の 2 枚を連続させない間だけ外す
 // ============================================================================
@@ -248,12 +412,10 @@ pub(crate) fn plan_chain_ops(
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PairReleased;
 
-/// 望む鎖がこの組の結び目を外させるか（純関数・判定の唯一の所在）。
+/// 1 本の鎖がこの組の結び目を外させるか（純関数・[`pair_released_by_any_chain`] の 1 本ぶん）。
 ///
 /// 真になるのは、鎖が在り、バルーンとキャラクターの両方が `members` に居て、キャラクターが
-/// バルーンのすぐ奥（次の要素）に居ないときだけ。組の系（確立・維持・沈降の観測）と鎖の
-/// 適用系はすべてこれを呼ぶ——判定を 2 箇所に持つと、片方が外した組を片方が張り直す往復が
-/// 生まれる。
+/// バルーンのすぐ奥（次の要素）に居ないときだけ。
 pub(crate) fn pair_released_by_chain(
     chain: Option<&ChainPlan>,
     balloon: Entity,
@@ -266,6 +428,16 @@ pub(crate) fn pair_released_by_chain(
         return false;
     };
     chain.members.contains(&peer) && chain.members.get(at + 1) != Some(&peer)
+}
+
+/// どれかの鎖がこの組の結び目を外させるか（純関数・判定の唯一の所在）。
+///
+/// 組の系（確立・維持・沈降の観測）と鎖の適用系はすべてこれを呼ぶ——1 本の鎖だけを見る所が
+/// 残ると、ある鎖が外した組を別の所が張り直す往復が生まれる。
+pub fn pair_released_by_any_chain(plan: &ZOrderChainPlan, balloon: Entity, peer: Entity) -> bool {
+    plan.chains
+        .values()
+        .any(|entry| pair_released_by_chain(Some(&entry.plan), balloon, peer))
 }
 
 /// 組 1 つの現況（鎖の適用系が World から集める）。
@@ -291,14 +463,14 @@ pub(crate) enum PairOp {
 /// 組の現況と望む鎖から操作列を導く（純関数）。
 ///
 /// 全部の [`PairOp::Release`] が先・全部の [`PairOp::Restore`] が後で、各群の中はバルーンの
-/// `Entity` の昇順（決定論）。印の有無が望み（[`pair_released_by_chain`]）と一致する組には
-/// 操作を出さない。鎖が `None` なら外す組は 0 で、印の付いた組は全部結び直す。
-pub(crate) fn plan_pair_ops(chain: Option<&ChainPlan>, pairs: &[PairState]) -> Vec<PairOp> {
+/// `Entity` の昇順（決定論）。印の有無が望み（[`pair_released_by_any_chain`]）と一致する組には
+/// 操作を出さない。鎖が 1 本も無ければ外す組は 0 で、印の付いた組は全部結び直す。
+pub(crate) fn plan_pair_ops(plan: &ZOrderChainPlan, pairs: &[PairState]) -> Vec<PairOp> {
     let mut release: Vec<&PairState> = Vec::new();
     let mut restore: Vec<&PairState> = Vec::new();
     for pair in pairs {
         match (
-            pair_released_by_chain(chain, pair.balloon, pair.peer),
+            pair_released_by_any_chain(plan, pair.balloon, pair.peer),
             pair.released,
         ) {
             (true, false) => release.push(pair),
@@ -344,7 +516,7 @@ pub(crate) enum OwnerLoopCheck {
 pub(crate) fn check_owner_loop(
     owned: HWND,
     owner: HWND,
-    read_owner: &mut dyn FnMut(HWND) -> windows::core::Result<HWND>,
+    read_owner: &mut dyn FnMut(HWND) -> windows_core::Result<HWND>,
 ) -> OwnerLoopCheck {
     let mut at = owner;
     for _ in 0..OWNER_WALK_LIMIT {
@@ -353,7 +525,7 @@ pub(crate) fn check_owner_loop(
         }
         match read_owner(at) {
             Err(_) => return OwnerLoopCheck::Unreadable,
-            Ok(next) if next.0.is_null() => return OwnerLoopCheck::Clear,
+            Ok(next) if next.is_null() => return OwnerLoopCheck::Clear,
             Ok(next) => at = next,
         }
     }
@@ -448,14 +620,14 @@ pub(crate) fn nudge_command(
     };
 
     let pos = WindowPos {
-        zorder: ZOrder::InsertAfter(insert_after),
+        zorder: ZOrder::InsertAfter(WindowHandle::new(insert_after)),
         position: None,
         size: None,
         no_activate: true,
         ..WindowPos::new()
     };
     Some(SetWindowPosCommand::new(
-        root,
+        WindowHandle::new(root),
         0,
         0,
         0,
@@ -549,7 +721,7 @@ pub(crate) fn log_chain_link_failed(
     segment: Option<ChainSegment>,
     owned_hwnd: Option<HWND>,
     owner_hwnd: Option<HWND>,
-    error: &windows::core::Error,
+    error: &windows_core::Error,
 ) {
     error!(
         "{}",
@@ -558,7 +730,7 @@ pub(crate) fn log_chain_link_failed(
 }
 
 /// 外し失敗を記録する（error）。
-pub(crate) fn log_chain_unlink_failed(owned_hwnd: Option<HWND>, error: &windows::core::Error) {
+pub(crate) fn log_chain_unlink_failed(owned_hwnd: Option<HWND>, error: &windows_core::Error) {
     error!("{}", unlink_failed_line(owned_hwnd, error));
 }
 
@@ -592,6 +764,16 @@ pub(crate) fn log_chain_pair_restored(
     );
 }
 
+/// 鎖をまたいで同じ窓に触れたため、大きい鍵の繋ぎを張らなかった事実を記録する（warn）。
+pub(crate) fn log_chain_contested(
+    window: Entity,
+    winner: ZOrderChainKey,
+    loser: ZOrderChainKey,
+    edge: &CrossEdge,
+) {
+    warn!("{}", contested_line(window, winner, loser, edge));
+}
+
 /// 持ち主の輪を作る付与を見送った事実を記録する（error）。
 pub(crate) fn log_chain_link_refused(
     owned: Entity,
@@ -613,3 +795,7 @@ mod zorder_chain_tests;
 #[cfg(test)]
 #[path = "zorder_chain_release_tests.rs"]
 mod zorder_chain_release_tests;
+
+#[cfg(test)]
+#[path = "zorder_chain_keyed_tests.rs"]
+mod zorder_chain_keyed_tests;

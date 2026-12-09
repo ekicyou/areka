@@ -8,7 +8,6 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use tracing::Level;
-use windows::Win32::Foundation::LRESULT;
 
 /// 受け手が呼ばれるたびに渡された一覧を積む（テスト専用）。
 /// 資源が挿さっていないこと＝1 度も呼ばれていない。
@@ -71,7 +70,7 @@ fn deliver_calls_receiver_once_with_the_same_list() {
     let (ret, events) =
         log_capture_kit::capture(|| deliver_dropped_files(&world, hooked, fake_paths()));
 
-    assert_eq!(ret, Some(LRESULT(0)));
+    assert_eq!(ret, Some(0));
     assert_eq!(
         received(&world),
         Some(vec![fake_paths()]),
@@ -96,7 +95,7 @@ fn deliver_without_receiver_only_logs_debug() {
     let (ret, events) =
         log_capture_kit::capture(|| deliver_dropped_files(&world, plain, fake_paths()));
 
-    assert_eq!(ret, Some(LRESULT(0)));
+    assert_eq!(ret, Some(0));
     assert_eq!(received(&world), None, "部品の無い窓で受け手が呼ばれた");
     let levels: Vec<Level> = events_named(&events, "files_dropped_no_receiver")
         .iter()
@@ -131,7 +130,7 @@ fn deliver_on_despawned_entity_skips_as_normal_teardown() {
     let (ret, events) =
         log_capture_kit::capture(|| deliver_dropped_files(&world, hooked, fake_paths()));
 
-    assert_eq!(ret, Some(LRESULT(0)));
+    assert_eq!(ret, Some(0));
     assert_eq!(
         received(&world),
         None,
@@ -165,7 +164,7 @@ fn deliver_while_world_borrowed_warns_without_call() {
         log_capture_kit::capture(|| deliver_dropped_files(&world, hooked, fake_paths()));
     drop(held);
 
-    assert_eq!(ret, Some(LRESULT(0)));
+    assert_eq!(ret, Some(0));
     assert_eq!(received(&world), None, "借用中に受け手が呼ばれた");
     let hits = events_named(&events, "files_dropped_world_busy");
     assert_eq!(
@@ -179,25 +178,24 @@ fn deliver_while_world_borrowed_warns_without_call() {
 
 /// 振り分け表に `WM_DROPFILES` の腕が在り、取っ手 0 の投げ込みでは
 /// `files_dropped_read_failed`（`error` が `NullHandle`）の `warn!` がちょうど 1 行・受け手 0 回・
-/// 戻り値は既定処理（`None`）でない `Some(LRESULT(0))`。取っ手が無いので `DragFinish` は呼ばない。
+/// 戻り値は既定処理（`None`）でない `Some(0)`。取っ手が無いので `DragFinish` は呼ばない。
 #[test]
 fn dispatch_null_hdrop_warns_once_without_call() {
+    use crate::bindings::WM_DROPFILES;
+    use crate::ecs::WindowMessage;
     use crate::ecs::window_proc::dispatch_window_message;
-    use crate::executor::util::WindowMessage;
-    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::WM_DROPFILES;
 
     let (world, hooked, _) = drop_world();
     let m = WindowMessage {
-        hwnd: HWND(std::ptr::null_mut()),
-        msg: WM_DROPFILES,
-        wparam: WPARAM(0),
-        lparam: LPARAM(0),
+        hwnd: std::ptr::null_mut(),
+        msg: WM_DROPFILES as u32,
+        wparam: 0,
+        lparam: 0,
     };
 
     let (ret, events) = log_capture_kit::capture(|| dispatch_window_message(&world, hooked, &m));
 
-    assert_eq!(ret, Some(LRESULT(0)), "WM_DROPFILES が既定処理へ流れた");
+    assert_eq!(ret, Some(0), "WM_DROPFILES が既定処理へ流れた");
     assert_eq!(received(&world), None, "取っ手 0 で受け手が呼ばれた");
     let hits = events_named(&events, "files_dropped_read_failed");
     assert_eq!(
@@ -245,18 +243,11 @@ fn read_error_variants_are_distinguishable_in_the_record() {
     assert_ne!(errors[0], errors[1]);
 }
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GlobalAlloc(flags: u32, bytes: usize) -> *mut core::ffi::c_void;
-}
-
-/// `GPTR`（`GMEM_FIXED | GMEM_ZEROINIT`）: 取っ手がそのまま番地になり、0 で埋まる。
-const GPTR: u32 = 0x0040;
-
 /// `HDROP` を組む: `DROPFILES` の頭（20 バイト・`pFiles=20`・
 /// `fWide=1`）の後に NUL で区切った UTF-16 のパスを並べ、終わりにもう 1 つ NUL。
 /// 片付けは受け手の `DragFinish`（`GlobalFree`）が行う。
 fn build_hdrop(paths: &[Vec<u16>]) -> usize {
+    use crate::bindings::{GPTR, GlobalAlloc};
     const HEAD: usize = 20;
     let mut wide: Vec<u16> = Vec::new();
     for p in paths {
@@ -265,9 +256,10 @@ fn build_hdrop(paths: &[Vec<u16>]) -> usize {
     }
     wide.push(0);
     let bytes = HEAD + wide.len() * 2;
-    // SAFETY: 確かめた大きさを確保し、その範囲にだけ書く。
+    // SAFETY: 確かめた大きさを確保し、その範囲にだけ書く。`GPTR` は固定の確保なので
+    // 取っ手がそのまま番地になり、中身は 0 で埋まっている。
     unsafe {
-        let mem = GlobalAlloc(GPTR, bytes) as *mut u8;
+        let mem = GlobalAlloc(GPTR as u32, bytes) as *mut u8;
         assert!(!mem.is_null(), "GlobalAlloc が失敗した");
         (mem as *mut u32).write_unaligned(HEAD as u32); // pFiles
         (mem.add(16) as *mut u32).write_unaligned(1); // fWide（pt と fNC は 0 のまま）
@@ -281,11 +273,10 @@ fn build_hdrop(paths: &[Vec<u16>]) -> usize {
 /// （コンソールの文字コードに依らない）。長さを 1 つ間違えると最後の 1 文字が欠けて赤になる。
 #[test]
 fn dispatch_real_hdrop_delivers_the_same_two_paths() {
+    use crate::bindings::WM_DROPFILES;
+    use crate::ecs::WindowMessage;
     use crate::ecs::window_proc::dispatch_window_message;
-    use crate::executor::util::WindowMessage;
     use std::os::windows::ffi::OsStrExt;
-    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::WM_DROPFILES;
 
     let expected: Vec<Vec<u16>> = [r"C:\投げ込み\ゴースト.nar", r"D:\伺か\シェル フォルダ"]
         .iter()
@@ -293,15 +284,15 @@ fn dispatch_real_hdrop_delivers_the_same_two_paths() {
         .collect();
     let (world, hooked, _) = drop_world();
     let m = WindowMessage {
-        hwnd: HWND(std::ptr::null_mut()),
-        msg: WM_DROPFILES,
-        wparam: WPARAM(build_hdrop(&expected)),
-        lparam: LPARAM(0),
+        hwnd: std::ptr::null_mut(),
+        msg: WM_DROPFILES as u32,
+        wparam: build_hdrop(&expected),
+        lparam: 0,
     };
 
     let (ret, events) = log_capture_kit::capture(|| dispatch_window_message(&world, hooked, &m));
 
-    assert_eq!(ret, Some(LRESULT(0)));
+    assert_eq!(ret, Some(0));
     let got: Vec<Vec<Vec<u16>>> = received(&world)
         .unwrap_or_default()
         .iter()

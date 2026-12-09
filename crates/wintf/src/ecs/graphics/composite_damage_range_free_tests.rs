@@ -2,16 +2,15 @@
 //! 描いた入れ物と、全部合成した入れ物がバイトで一致する。
 
 use super::composite_damage_tests::{Change, GREEN, Want, check_frames, item};
+use super::visual::Visual;
 use super::visual::emit_test_support::*;
 use super::visual::*;
-use crate::com::dwrite::{DWriteFactoryExt, dwrite_create_factory};
+use crate::bindings::*;
+use crate::com::dwrite::{DWriteFactoryExt, DWriteTextLayoutExt, dwrite_create_factory};
 use crate::numerics::{Aabb, Transform2D};
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::DirectWrite::*;
-use windows::core::HSTRING;
+use windows_core::HSTRING;
 use windows_numerics::Vector2;
 
 const ONE: &[f32] = &[1.0];
@@ -34,6 +33,7 @@ fn row(text: &str, family: &str, bgra: [u8; 4]) -> VisualDrawContent {
     };
     let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DirectWrite");
     let format = factory
+        .get()
         .create_text_format(
             &HSTRING::from(family),
             None::<&IDWriteFontCollection>,
@@ -45,12 +45,13 @@ fn row(text: &str, family: &str, bgra: [u8; 4]) -> VisualDrawContent {
         )
         .expect("書式");
     let layout = factory
+        .get()
         .create_text_layout(&HSTRING::from(text), &format, ROW_W, ROW_H)
         .expect("配置");
     let dc = RECORDER.with(Clone::clone);
     // SAFETY: Windows API 境界。DC・命令の列・筆は同じ WARP の装置のもの。
     unsafe {
-        let o = layout.GetOverhangMetrics().expect("墨のはみ出し");
+        let o = layout.get_overhang_metrics().expect("墨のはみ出し");
         let list = dc.CreateCommandList().unwrap();
         dc.SetTarget(&list);
         dc.BeginDraw();
@@ -59,15 +60,15 @@ fn row(text: &str, family: &str, bgra: [u8; 4]) -> VisualDrawContent {
         dc.FillRectangle(&rect(0.0, 1.0, ROW_W, ROW_H - 1.0), &band);
         let ink = dc.CreateSolidColorBrush(&color(bgra, 1.0), None).unwrap();
         dc.DrawTextLayout(
-            Vector2 { X: 0.0, Y: 0.0 },
+            Vector2 { x: 0.0, y: 0.0 },
             &layout,
             &ink,
             D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
         );
         dc.FillRectangle(&rect(1.0, ROW_H - 2.0, ROW_W - 1.0, ROW_H - 1.0), &ink);
-        dc.EndDraw(None, None).unwrap();
+        dc.EndDraw(None, None).ok().unwrap();
         dc.SetTarget(None);
-        list.Close().unwrap();
+        list.Close().ok().unwrap();
         let ink = Aabb::new(-o.left, -o.top, ROW_W + o.right, ROW_H + o.bottom);
         let bounds = Aabb::new(
             ink.left().min(0.0).floor(),
@@ -77,7 +78,7 @@ fn row(text: &str, family: &str, bgra: [u8; 4]) -> VisualDrawContent {
         );
         VisualDrawContent::new_ex(
             bounds,
-            list,
+            crate::com::shared::D2D1CommandList::new(list),
             D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
             D2D1_COMPOSITE_MODE_SOURCE_OVER,
         )
@@ -121,8 +122,8 @@ fn rows_and_item(world: &mut World, root: Entity) -> Vec<Entity> {
 fn rows_item_and_bitmap(world: &mut World, root: Entity) -> Vec<Entity> {
     let mut n = rows(world, root);
     let t = Transform2D {
-        scale: Vector2 { X: 1.25, Y: 1.25 },
-        anchor: Vector2 { X: 4.0, Y: 4.0 },
+        scale: Vector2 { x: 1.25, y: 1.25 },
+        anchor: Vector2 { x: 4.0, y: 4.0 },
         ..Transform2D::identity()
     };
     let parts = (Visual::default(), at(22.5, 14.25, 8.0, 8.0));

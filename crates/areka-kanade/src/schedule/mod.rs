@@ -40,9 +40,12 @@ pub(crate) mod boot;
 pub(crate) mod change;
 pub(crate) mod choice;
 pub(crate) mod close;
+mod close_all;
 /// ukadoc Reference 表の実装正本（純粋関数群）。例外として `pub`。
 /// クレート公開面への露出は [`crate::events`] ファサード経由（`lib.rs` 参照）。
 pub mod events;
+/// `OnCloseAll` の GET と NOTIFY の組み立て。例外として `pub`。
+pub mod events_close_all;
 /// 完了の帳簿（`Tag` 付きの post の結果と `OnHostComplete` の要求）。
 pub(crate) mod host_complete;
 /// テスト専用のログ捕捉ヘルパ（捕捉窓と表明）。
@@ -52,11 +55,15 @@ pub(crate) mod log_capture;
 pub(crate) mod mouse_events;
 /// post の出口の規則（`step` の入口の控えと、出口で通す規則の順）。
 mod post_settle;
+/// SHIORI の資源の名前（固定の名前と番号つきの名前）。
+pub mod resource_id;
 /// SHIORI Resource 照会の許可集合（イベント檻とは別族）。例外として `pub`。
 /// submit ガードはイベント許可 ∨ リソース許可で判定する（`crate::actor` の egress チョークポイント）。
 pub mod resources;
 /// script 種別のログ（表示の語・出口の記録）。クレート公開面へは [`crate::script_log`] ファサード経由。
 pub mod script_log;
+/// 台本が名前を書いたイベント（`\![raise]`・`\![notify]`）を送るかの判断と、その空の返事。
+pub(crate) mod script_raise;
 /// SSTP の入口（外からの台本・外から頼まれたイベント）。
 pub(crate) mod sstp;
 pub(crate) mod steady;
@@ -65,6 +72,7 @@ pub(crate) mod talk_gap;
 mod talk_meta;
 /// SHIORI の応答で始まるトークの出どころ（出口の付与と引き下げの記録）。
 mod talk_origin;
+mod talk_record;
 /// 運行表の翻訳（`OnTranslate`）——帳簿の型・元のイベントの控え・応答の読み。
 pub(crate) mod translate;
 /// 既存テスト用の「翻訳を台詞そのままで通す」補助と、SSTP・切れ目・翻訳の経路のテストの下ごしらえ（テスト専用）。
@@ -191,13 +199,16 @@ fn step_with(
     // この入力で始まるトークの出どころ（script 種別のログの表示の語の素・入力が消費される前に控える）。
     let talk_source = script_log::source_of(&state, &input, &replied);
     let reply_origin = replied.reply_origin();
+    let closing = talk_record::closing_candidate(&state, &input);
     let (mut state, actions) = route(state, input, config);
+    talk_record::note_closing(&mut state, closing);
     let actions = talk_origin::stamp(reply_origin, actions);
     let actions = translate::after(&mut state, replied, actions);
     let (mut actions, queued_source) = settle(&mut state, entry, actions);
     translate::note_last_round_trip(&mut state, &actions);
     talk_meta::stamp_runner(config, &mut actions);
     talk_gap::observe(&mut state, marked_reply);
+    actions.extend(talk_record::observe_boot_talk(&mut state));
     balloon_events::settle(&mut state, &actions);
     script_log::record(config, &actions, queued_source.or(talk_source).as_ref());
     (state, actions)
@@ -230,6 +241,10 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
         Input::ShioriReply { outcome, origin } if state.sstp_notify.is_some() => {
             sstp::on_notify_reply(state, outcome, origin, config)
         }
+        Input::ShioriReply {
+            outcome: ShioriOutcome::Value(script, _),
+            origin: script_raise::SCRIPT_RAISE_ORIGIN,
+        } if !has_script(&script) => script_raise::on_empty_reply(state),
         Input::ShioriReply { outcome, origin } => on_shiori_reply(state, outcome, origin, config),
 
         // Mouse: Steady でのみ受理し steady::on_mouse へ委譲する。他フェーズ
@@ -348,6 +363,7 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
 
         Input::PostInvalid { ticket } => sstp::on_post_invalid(state, ticket),
         Input::PropertyEvent { id, references } => change::on_property_event(state, id, references),
+        Input::ScriptRaise(raise) => script_raise::on_script_raise(state, raise),
 
         // --- 防御アーム・フェーズ固有遷移への委譲 ---
 
@@ -410,7 +426,8 @@ fn phase_label(phase: &Phase) -> &'static str {
         Phase::BootMain => "BootMain",
         Phase::BootVersion { .. } => "BootVersion",
         Phase::Steady { .. } => "Steady",
-        Phase::ClosePending => "ClosePending",
+        Phase::ClosePending { then: None } => "ClosePending",
+        Phase::ClosePending { then: Some(_) } => "CloseAllPending",
         Phase::CloseTalkWait { .. } => "CloseTalkWait",
         Phase::ChangePending => "ChangePending",
         Phase::ChangeTalkWait { .. } => "ChangeTalkWait",
@@ -431,7 +448,7 @@ fn is_live_phase(phase: &Phase) -> bool {
         | Phase::BootMain
         | Phase::BootVersion { .. }
         | Phase::Steady { .. } => true,
-        Phase::ClosePending
+        Phase::ClosePending { .. }
         | Phase::CloseTalkWait { .. }
         | Phase::ChangePending
         | Phase::ChangeTalkWait { .. }
@@ -442,24 +459,23 @@ fn is_live_phase(phase: &Phase) -> bool {
     }
 }
 
-/// ForceQuit の横断遷移: best-effort OnClose NOTIFY を先頭に積み Unloading{Forced} へ。
+/// ForceQuit の横断遷移: best-effort の通知（[`close_all::force_quit_calls`]）を先頭に積み
+/// Unloading{Forced} へ。
 ///
-/// OnClose NOTIFY の構築は events.rs（[`events::on_close_notify`]）へ委譲する——events.rs が
-/// `ShioriCall` 構築の単一列挙点であり、force_quit はもはや inline 構築しない。
-/// スナップショットは Unloading へ遷移**後**の会話なしの作り方（[`State::snapshot_without_talk`]・
-/// online と balloon だけ写しから残す）を渡す。
+/// 通知の列は遷移前の段で決める（`OnClose`／`OnCloseAll` を送り済みかは段で分かる）。
+/// スナップショットは会話なしの作り方（[`State::snapshot_without_talk`]・online と balloon だけ
+/// 写しから残す）。
 fn force_quit(mut state: State, reason: CloseReason) -> (State, Vec<Action>) {
     tracing::warn!(target: "kanade", event = "force_quit", reason = reason.as_ref_str(), "強制終了指示——終了系列（Forced）へ直行");
+    let calls = close_all::force_quit_calls(&state, reason);
     state.phase = Phase::Unloading {
         cause: TermCause::Forced,
     };
     // close 系遷移の掃除点: 現行トークは失われるため選択帳簿を残さない。
     clear_choice_ledger(&mut state, "force_quit");
-    let notify = Action::ShioriRequest(events::on_close_notify(
-        reason,
-        &state.snapshot_without_talk(),
-    ));
-    (state, vec![notify, Action::ShioriUnload])
+    let mut actions: Vec<Action> = calls.into_iter().map(Action::ShioriRequest).collect();
+    actions.push(Action::ShioriUnload);
+    (state, actions)
 }
 
 /// 終了系列（Quit）の共通終端: Unloading{Quit}＋ShioriUnload。
@@ -654,7 +670,9 @@ fn dispatch_phase(state: State, input: Input, config: &KanadeConfig) -> (State, 
         | Phase::BootMain
         | Phase::BootVersion { .. } => boot::step(state, input, config),
         Phase::Steady { .. } => steady::step(state, input),
-        Phase::ClosePending | Phase::CloseTalkWait { .. } => close::step(state, input, config),
+        Phase::ClosePending { .. } | Phase::CloseTalkWait { .. } => {
+            close::step(state, input, config)
+        }
         Phase::ChangePending
         | Phase::ChangeTalkWait { .. }
         | Phase::ChangeClosePending
@@ -684,7 +702,7 @@ fn awaits_reply(phase: &Phase) -> bool {
             | Phase::BootMain
             | Phase::BootVersion { .. }
             | Phase::Steady { .. }
-            | Phase::ClosePending
+            | Phase::ClosePending { .. }
             | Phase::ChangePending
             | Phase::ChangeClosePending
     )
@@ -708,6 +726,8 @@ fn current_talk_id(phase: &Phase) -> Option<TalkId> {
     }
 }
 
+#[cfg(test)]
+mod phase_label_tests;
 #[cfg(test)]
 #[path = "schedule_tests.rs"]
 mod tests;

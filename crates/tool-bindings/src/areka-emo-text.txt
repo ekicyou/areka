@@ -1,0 +1,100 @@
+--out crates/areka-emo-text/src/bindings.rs
+--dead-code
+--implement
+  Windows.Win32.IDWriteTextRenderer1
+  Windows.Win32.IDWriteTextRenderer
+  Windows.Win32.IDWritePixelSnapping
+--filter
+  COINIT_MULTITHREADED
+  CoInitializeEx
+  D2D1_ALPHA_MODE_PREMULTIPLIED
+  D2D1_BITMAP_OPTIONS_CANNOT_DRAW
+  D2D1_BITMAP_OPTIONS_CPU_READ
+  D2D1_BITMAP_OPTIONS_NONE
+  D2D1_BITMAP_OPTIONS_TARGET
+  D2D1_BITMAP_PROPERTIES1
+  D2D1_BUFFER_PRECISION::{D2D1_BUFFER_PRECISION_16BPC_FLOAT, D2D1_BUFFER_PRECISION_UNKNOWN}
+  D2D1_COLOR_BITMAP_GLYPH_SNAP_OPTION_DEFAULT
+  D2D1_COLOR_F
+  D2D1_COMPOSITE_MODE_SOURCE_OVER
+  D2D1_DEVICE_CONTEXT_OPTIONS_NONE
+  D2D1_DRAW_TEXT_OPTIONS::{D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_DRAW_TEXT_OPTIONS_NONE}
+  D2D1_ELLIPSE
+  D2D1_INTERPOLATION_MODE_LINEAR
+  D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR
+  D2D1_MAP_OPTIONS_READ
+  D2D1_PIXEL_FORMAT
+  D2D_RECT_F
+  D2D_SIZE_U
+  DEFAULT_CHARSET
+  DQTAT_COM_ASTA
+  DQTAT_COM_NONE
+  DWRITE_COLOR_GLYPH_RUN1
+  DWRITE_E_NOCOLOR
+  DWRITE_E_NOFONT
+  DWRITE_FACTORY_TYPE_SHARED
+  DWRITE_FLOW_DIRECTION::{DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT, DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT, DWRITE_FLOW_DIRECTION_TOP_TO_BOTTOM}
+  DWRITE_FONT_FEATURE
+  DWRITE_FONT_FEATURE_TAG::{}
+  DWRITE_FONT_METRICS
+  DWRITE_FONT_STRETCH::{DWRITE_FONT_STRETCH_CONDENSED, DWRITE_FONT_STRETCH_NORMAL}
+  DWRITE_FONT_STYLE::{DWRITE_FONT_STYLE_ITALIC, DWRITE_FONT_STYLE_NORMAL}
+  DWRITE_FONT_WEIGHT::{DWRITE_FONT_WEIGHT_BLACK, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_LIGHT, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_NORMAL}
+  DWRITE_GLYPH_IMAGE_FORMATS::{DWRITE_GLYPH_IMAGE_FORMATS_CFF, DWRITE_GLYPH_IMAGE_FORMATS_COLR, DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE, DWRITE_GLYPH_IMAGE_FORMATS_JPEG, DWRITE_GLYPH_IMAGE_FORMATS_PNG, DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8, DWRITE_GLYPH_IMAGE_FORMATS_SVG, DWRITE_GLYPH_IMAGE_FORMATS_TIFF, DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE}
+  DWRITE_GLYPH_ORIENTATION_ANGLE::{DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES, DWRITE_GLYPH_ORIENTATION_ANGLE_90_DEGREES}
+  DWRITE_GLYPH_RUN
+  DWRITE_GLYPH_RUN_DESCRIPTION
+  DWRITE_HIT_TEST_METRICS
+  DWRITE_LINE_METRICS
+  DWRITE_LINE_SPACING_METHOD::{DWRITE_LINE_SPACING_METHOD_DEFAULT, DWRITE_LINE_SPACING_METHOD_UNIFORM}
+  DWRITE_MATRIX
+  DWRITE_MEASURING_MODE::{DWRITE_MEASURING_MODE_NATURAL}
+  DWRITE_PARAGRAPH_ALIGNMENT::{DWRITE_PARAGRAPH_ALIGNMENT_NEAR}
+  DWRITE_READING_DIRECTION::{DWRITE_READING_DIRECTION_LEFT_TO_RIGHT, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_READING_DIRECTION_TOP_TO_BOTTOM}
+  DWRITE_STRIKETHROUGH
+  DWRITE_TEXT_ALIGNMENT::{DWRITE_TEXT_ALIGNMENT_LEADING}
+  DWRITE_TEXT_METRICS
+  DWRITE_TEXT_RANGE
+  DWRITE_UNDERLINE
+  DXGI_FORMAT::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT}
+  E_FAIL
+  E_INVALIDARG
+  E_NOT_SUFFICIENT_BUFFER
+  ID2D1Bitmap::{GetPixelSize, GetPixelFormat, CopyFromBitmap}
+  ID2D1Bitmap1::{Map, Unmap}
+  ID2D1Brush::{}
+  ID2D1ColorContext::{}
+  ID2D1CommandList::{Close}
+  ID2D1Device::{}
+  ID2D1DeviceContext::{CreateBitmap, CreateCommandList, SetTarget, GetTarget, GetRenderingControls, DrawGlyphRun, DrawImage}
+  ID2D1DeviceContext4::{DrawColorBitmapGlyphRun, DrawSvgGlyphRun}
+  ID2D1DeviceContext7::{GetPaintFeatureLevel, DrawPaintGlyphRun}
+  ID2D1Image
+  ID2D1RenderTarget::{CreateSolidColorBrush, FillRectangle, DrawTextLayout, SetTransform, GetTransform, Clear, BeginDraw, EndDraw, GetDpi, GetMaximumBitmapSize}
+  ID2D1SolidColorBrush::{GetColor}
+  ID2D1SvgGlyphStyle::{}
+  IDWriteColorGlyphRunEnumerator::{MoveNext}
+  IDWriteColorGlyphRunEnumerator1
+  IDWriteFactory::{GetSystemFontCollection, CreateTextFormat, CreateTypography, GetGdiInterop, CreateTextLayout, CreateTextAnalyzer}
+  IDWriteFactory2::{}
+  IDWriteFactory4::{TranslateColorGlyphRun}
+  IDWriteFactory8
+  IDWriteFont::{GetFontFamily, GetWeight, GetStretch, GetStyle, GetMetrics, CreateFontFace}
+  IDWriteFontCollection::{GetFontFamily, FindFamilyName}
+  IDWriteFontFace::{GetMetrics, GetGlyphIndices}
+  IDWriteFontFamily::{GetFamilyNames, GetFirstMatchingFont}
+  IDWriteFontList::{GetFont}
+  IDWriteGdiInterop::{CreateFontFromLOGFONT}
+  IDWriteInlineObject::{}
+  IDWriteLocalizedStrings::{GetStringLength, GetString}
+  IDWritePixelSnapping::{}
+  IDWriteTextAnalyzer2::{GetGlyphOrientationTransform}
+  IDWriteTextFormat::{SetTextAlignment, SetParagraphAlignment, SetReadingDirection, SetFlowDirection, SetLineSpacing, GetTextAlignment, GetParagraphAlignment, GetReadingDirection, GetFlowDirection, GetLineSpacing, GetFontCollection, GetFontFamilyNameLength, GetFontFamilyName, GetFontWeight, GetFontStyle, GetFontStretch, GetFontSize}
+  IDWriteTextLayout::{SetMaxWidth, SetMaxHeight, SetFontFamilyName, SetFontWeight, SetFontStyle, SetFontStretch, SetFontSize, SetUnderline, SetStrikethrough, SetDrawingEffect, SetTypography, GetMaxWidth, GetMaxHeight, GetFontFamilyNameLength, GetFontFamilyName, GetFontWeight, GetFontStretch, GetUnderline, GetStrikethrough, GetTypography, Draw, GetLineMetrics, GetMetrics, GetOverhangMetrics, GetClusterMetrics, HitTestTextPosition, HitTestTextRange}
+  IDWriteTextLayout1::{SetCharacterSpacing}
+  IDWriteTextRenderer::{}
+  IDWriteTextRenderer1::{}
+  IDWriteTypography
+  LOGFONTW
+  PostQuitMessage
+  Windows.UI.Composition.Compositor::{CreateInstance}

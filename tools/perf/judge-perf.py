@@ -50,8 +50,8 @@
 任意種のログ（0.4.0・無くても判定は成立する）
 ---------------------------------------------
 `[tick] kind=window`（design.md C15）・`perf(thread)`／`perf(process)`（同 C14）・発話区間の印
-（`event="steady_talk"` ほか）は **任意種** である。いずれも既定 OFF の観測なので、点灯せずに
-採った走行には 1 本も出ない。必要ログ種（`J_REQUIRED_LOG_KINDS`）は 0.3.2 から不変であり、
+（`event="steady_talk"` ほか）は **任意種** である。tick・thread・process は既定 OFF の観測で、
+発話の印は info! で出すので既定の `RUST_LOG` でも出る。ただし採り方次第で 1 本も出ない走行がある。必要ログ種（`J_REQUIRED_LOG_KINDS`）は 0.3.2 から不変であり、
 任意種が無いことを欠落として扱わない。レポート [4] に「有る／無い」を必ず出す。
 
 `--selftest`（自己較正）は `fixtures/` の既知ログを **実運用と同じ入口（`main(argv)`）** で
@@ -158,8 +158,8 @@ from perf_lines import (  # noqa: E402
 
 #: 本スクリプトの版（レポート先頭に出す。較正値を変えたら上げる）。
 SCRIPT_VERSION = (
-    "0.5.0 (行の読みを perf_lines へ寄せ（非有限 CPU・BOM・行番号）、入力の関門・profile の関門・"
-    "catchup_count の `-`・関門の順・想定外の例外の終了コード 3・結果行の ASCII 化・発話区間の語を直した)"
+    "0.6.0 (窓 C に条件 5 を足した: a で同じ scope のアニメが 1 本も走っていない間隔"
+    "（アニメが止まった後の、次の bind の適用までの空白）を判定に使わない)"
 )
 
 #: 終了コード表（バナーが唯一の所在であるため、docstring だけでなくここにも置く）。
@@ -284,11 +284,19 @@ FRAME_INTERVAL_IDLE_MAX_ACTIVE = 1
 #:   4. a で、**その系列に対応する scope の**（＝条件 1 と同じ scope の）推定活性アニメ本数が
 #:      FRAME_INTERVAL_IDLE_MAX_ACTIVE 以下（b の本数は条件 3 により a 以下＝(a, b] には停止しか無い）
 #:      （＝同じ鍵に 2 本のアニメが混ざった区間を落とす。別 scope のアニメは数えない）
+#:   5. a で、条件 4 と同じ推定活性アニメ本数が 1 以上
+#:      （＝a の時点でアニメが既に止まっている間隔を落とす）
 #:
 #: 条件 3 が「まばたきは数秒に 1 回しか起きない」という **正常な空白** を落とし、
 #: 条件 2 が発火と無関係な適用（会話で別の絵に切り替わる等）を落とす。
 #: 条件 4 が「隣り合う差がどちらのアニメの間隔でもない」区間を落とす（上の
-#: FRAME_INTERVAL_IDLE_MAX_ACTIVE の但し書き）。条件 4 が **同じ scope しか数えない** のは、
+#: FRAME_INTERVAL_IDLE_MAX_ACTIVE の但し書き）。条件 5 は、アニメが止まった後の空白を落とす
+#: ——bind がアニメを途中で止めた所や、末尾残留で 1 巡を終えた最後のコマから、トークの bind が
+#: 次にコマを適用するまでの数秒は、条件 2・3 を通ってしまう（発火から 172ms 以内に始まり、
+#: 区間に次の発火が無い）。トークと重なる走りではこの空白が判定窓の 5% を超え、p95 が
+#: 数百 ms に跳ぶ（コマの遅れではない）。終わりのコマ b ではなく
+#: 始めの a で見るので、停止ログが最後のコマの適用より先に出ても最後の間隔は落ちない。
+#: 条件 4 が **同じ scope しか数えない** のは、
 #: 別 scope のアニメは別の系列鍵へコマを出すからである（0.3.2 の是正。全 scope で数えて
 #: いた 0.3.1 は、ケロが動いているだけでキャラの間隔を落としていた）。
 #: **停止ログ（J_SERIKO_STOP_MESSAGES）は窓の終端に使わない**——停止は最後のコマの適用より
@@ -298,8 +306,8 @@ FRAME_INTERVAL_WINDOW = (
     "窓 C（発火起点）: 「loop 抽選発火」時刻 f を起点に、a - f <= "
     "FRAME_INTERVAL_CYCLE_SPAN_MS かつ区間 (a, b] に次の発火を含まず、"
     "さらに a で **同じ scope の** 推定活性アニメ本数が "
-    "FRAME_INTERVAL_IDLE_MAX_ACTIVE 以下の間隔だけを判定に使う"
-    "（別 scope のアニメは数えない）。"
+    "FRAME_INTERVAL_IDLE_MAX_ACTIVE 以下かつ 1 以上の間隔だけを判定に使う"
+    "（別 scope のアニメは数えない。0 本＝アニメが止まった後の空白は落とす）。"
     "停止ログは終端に使わない（最後のコマの適用より先に出るため。活性本数の収支には使う）。"
     "窓 A（起動過渡のみ除外）は参考表示にとどめる"
 )
@@ -429,6 +437,17 @@ VERDICT_MIN_CPU_SAMPLES = 5
 #: みなして **判定不能** にする（短いのに「長時間の性質を確かめた」と読ませないため）。
 LONG_RUN_MIN_SPAN_SEC = 1200.0
 
+#: profile=hour（60 分の走り）の定常の時間幅の下限（秒）。60 分の走りの定常は約 3,540 秒で、
+#: long の下限 1,200 秒と実測 1,438.7 秒の差と同じ約 240 秒の余裕を置く。
+HOUR_RUN_MIN_SPAN_SEC = 3300.0
+
+#: 途中で切れた長時間の走りを判定不能にする水準と、その定常の時間幅の下限（秒）。
+PROFILE_MIN_SPAN_SEC = {"long": LONG_RUN_MIN_SPAN_SEC, "hour": HOUR_RUN_MIN_SPAN_SEC}
+PROFILE_MIN_SPAN_NAME = {"long": "LONG_RUN_MIN_SPAN_SEC", "hour": "HOUR_RUN_MIN_SPAN_SEC"}
+
+#: run-meta.txt の profile が取れる値（これ以外は判定モードが判定不能で拒む）。
+KNOWN_PROFILES = ("short", "long", "hour")
+
 #: CPU 時系列の想定刻み（秒）。`invoke-perf-run.ps1` の CPU_SAMPLE_INTERVAL_SEC と対。
 #: 【重要】ランナーは次回時刻を絶対時刻で積み上げるためドリフトしないが、マシンが詰まって
 #: 刻みを飛ばした場合は印を残さずに欠測する。ゆえに本スクリプトは刻みを均等と仮定せず、
@@ -511,7 +530,7 @@ J_CATCHUP_TARGET_FIELDS = ("lane", "target")
 
 #: 【任意種】以下の 3 種は「有れば読む」行である。**必要ログ種ではない**——
 #: 1 本も無い走行でも判定は成立しなければならない（`J_REQUIRED_LOG_KINDS` は不変）。
-#: 既定 OFF の観測なので、点灯せずに採った走行には 1 本も出ない（design.md C14・C15）。
+#: tick・thread・process は既定 OFF の観測で、発話の印は既定の RUST_LOG でも出る。採り方次第で 1 本も出ない走行がある（design.md C14・C15）。
 
 #: フレーム駆動の 1 秒窓（wintf・target `wintf::tick`・design.md C15）。
 #: 行の時刻は **窓が閉じた時刻** であり、窓が覆う区間は `[時刻 − t_ms, 時刻]` である。
@@ -1260,6 +1279,7 @@ def judge_window_intervals(
       3. 区間 (a, b] に次の発火が無い
       4. a で、**1 と同じ scope の** 推定活性アニメ本数が FRAME_INTERVAL_IDLE_MAX_ACTIVE 以下
          （別 scope は数えない。b の本数は条件 3 により a 以下。b だけで数えると途中で止まる 2 本目を見逃す・P16）
+      5. a で、4 と同じ本数が 1 以上（アニメが止まった後の空白を落とす・P17。遅れた最後のコマは残す・P18）
 
     【なぜこの形か（task 3.2）】この系列の生の差分は性質の違う 4 種類を混ぜている——
     サイクル内のコマ間隔（判定したいのはこれ）／サイクルとサイクルの間の空白（まばたきは
@@ -1312,7 +1332,7 @@ def judge_window_intervals(
             if _has_time_in_half_open(fires, a, b):
                 continue
             # b は見ない: 条件 3 で (a, b] に発火が無いので、b の本数は a 以下である。
-            if active_count_at(timeline, a) > FRAME_INTERVAL_IDLE_MAX_ACTIVE:
+            if not 1 <= active_count_at(timeline, a) <= FRAME_INTERVAL_IDLE_MAX_ACTIVE:
                 continue
             by_series[key].append((b - a).total_seconds() * 1000.0)
     return by_series
@@ -1647,6 +1667,7 @@ def render_calibration(report: Report) -> None:
         ("IDLE_CPU_STATISTIC", IDLE_CPU_STATISTIC, "判定式⑷前半が閾値と比べる量"),
         ("VERDICT_MIN_CPU_SAMPLES", VERDICT_MIN_CPU_SAMPLES, "判定式⑷前半の成立条件・暫定"),
         ("LONG_RUN_MIN_SPAN_SEC", LONG_RUN_MIN_SPAN_SEC, "判定式⑷後半の適用条件（20 分）"),
+        ("HOUR_RUN_MIN_SPAN_SEC", HOUR_RUN_MIN_SPAN_SEC, "profile=hour の走りの定常の下限（55 分）"),
         ("CPU_SAMPLE_INTERVAL_EXPECTED_SEC", CPU_SAMPLE_INTERVAL_EXPECTED_SEC, "欠測報告のみに使用"),
         ("CPU_SAMPLE_GAP_FACTOR", CPU_SAMPLE_GAP_FACTOR, ""),
         ("CONVERGENCE_WINDOW_COUNT", CONVERGENCE_WINDOW_COUNT, "収束判定・要件 5.1/5.3"),
@@ -1718,7 +1739,7 @@ def render_calibration(report: Report) -> None:
         (
             "J_OPTIONAL_LOG_KINDS",
             list(J_OPTIONAL_LOG_KINDS),
-            "有れば読む・無くても欠落ではない（既定 OFF の観測なので点灯しない走行には出ない）",
+            "有れば読む・無くても欠落ではない（採り方次第で 1 本も出ない走行がある）",
         ),
     ]
     for name, value, note in rows:
@@ -2720,6 +2741,7 @@ def judge_idle_cpu(
     )
     calibration_b = (
         "LONG_RUN_MIN_SPAN_SEC",
+        "HOUR_RUN_MIN_SPAN_SEC",
         "CONVERGENCE_WINDOW_COUNT",
         "CONVERGENCE_WINDOW_SPLIT",
         "CONVERGENCE_SLOPE_METHOD",
@@ -2730,8 +2752,9 @@ def judge_idle_cpu(
     empty_a = "定常状態の CPU 採取点が下限に満たなければ判定不能（無観測を合格にしない）。"
     empty_b = (
         "20 分超に満たない走行では適用外（終了コードに寄与しない）。"
-        "ただし profile=long の走行が 20 分に届かない場合は途中で切れた走行として判定不能。"
-        "この分岐は profile に依存するため、判定モードは run-meta.txt の profile が short／long でない入力を"
+        "ただし profile=long の走行が 20 分に届かない場合（profile=hour は 55 分に届かない場合）は"
+        "途中で切れた走行として判定不能。"
+        "この分岐は profile に依存するため、判定モードは run-meta.txt の profile が short／long／hour でない入力を"
         "読み込み時点で判定不能(2) として拒む（適用外へ黙って落とさない）。"
     )
 
@@ -2829,24 +2852,26 @@ def judge_idle_cpu(
         )
 
     # ---- ⑷b 20 分超で単調上昇しない ----
-    long_enough = span >= LONG_RUN_MIN_SPAN_SEC
+    declared_profile = (meta_profile or "").strip().lower()
+    required_span = PROFILE_MIN_SPAN_SEC.get(declared_profile)
+    long_enough = span >= LONG_RUN_MIN_SPAN_SEC and (required_span is None or span >= required_span)
     observations_b = f"定常状態の CPU 採取点 {len(steady)} 点・時間幅 {span:.0f} 秒"
     if not long_enough:
-        declared_long = (meta_profile or "").strip().lower() == "long"
-        if declared_long:
+        if required_span is not None:
+            span_name = PROFILE_MIN_SPAN_NAME[declared_profile]
             second = FormulaResult(
                 tag="⑷b",
                 title="20 分超で単調上昇しない",
                 applies_to="release のみ",
                 status=STATUS_INCONCLUSIVE,
                 measured=f"収束判定={convergence.verdict}",
-                threshold=f"時間幅 >= LONG_RUN_MIN_SPAN_SEC={LONG_RUN_MIN_SPAN_SEC:.0f} 秒",
+                threshold=f"時間幅 >= {span_name}={required_span:.0f} 秒",
                 calibration=calibration_b,
                 observations=observations_b,
                 empty_behavior=empty_b,
                 reasons=[
-                    "run-meta.txt の profile は long ですが、定常状態の CPU 時系列は "
-                    f"{span:.0f} 秒しかありません（必要 {LONG_RUN_MIN_SPAN_SEC:.0f} 秒）。",
+                    f"run-meta.txt の profile は {declared_profile} ですが、定常状態の CPU 時系列は "
+                    f"{span:.0f} 秒しかありません（必要 {required_span:.0f} 秒）。",
                     "途中で切れた長時間走行とみなします。"
                     "短い走行を「長時間の性質を確かめた」と読ませないため判定不能にします。",
                 ],
@@ -3098,18 +3123,19 @@ def load_inputs(args: argparse.Namespace, require_build: bool) -> Inputs:
         )
 
     meta_profile = meta_lookup(sections, "profile")
-    if require_build and (meta_profile or "").strip().lower() not in ("short", "long"):
+    if require_build and (meta_profile or "").strip().lower() not in KNOWN_PROFILES:
         # 【黙って適用外へ落とさない】判定式⑷b は「20 分に届かない走行は適用外。ただし profile=long なら
         # 途中で切れた長時間走行として判定不能」と決めている。profile が無い・空・知らない値だと後者の
         # 枝へ入れず、切れた長時間走行が黙って「適用外・終了コード 0」になる（build だけ突合する非対称）。
         # 終了コードは 2: run-meta.txt が無い場合と同じく「走行条件を書けない＝データ不足」で、引数の誤り(3)ではない。
         raise inconclusive(
-            f"run-meta.txt profile is neither short nor long ({ascii(meta_profile)}): {meta_path}",
+            f"run-meta.txt profile is not one of short, long, hour ({ascii(meta_profile)}): {meta_path}",
             [
                 "verdict mode uses profile for formula 4b: a run shorter than "
-                f"LONG_RUN_MIN_SPAN_SEC={LONG_RUN_MIN_SPAN_SEC:.0f} s with profile=long is inconclusive",
+                f"LONG_RUN_MIN_SPAN_SEC={LONG_RUN_MIN_SPAN_SEC:.0f} s with profile=long "
+                f"(HOUR_RUN_MIN_SPAN_SEC={HOUR_RUN_MIN_SPAN_SEC:.0f} s with profile=hour) is inconclusive",
                 "with any other profile a cut-short long run would silently exit 0 (requirement 5.1, D7)",
-                "invoke-perf-run.ps1 always writes profile; a hand-made run-meta.txt needs profile = short or long",
+                "invoke-perf-run.ps1 always writes profile; a hand-made run-meta.txt needs profile = short, long or hour",
             ],
         )
 
@@ -3166,7 +3192,7 @@ def render_required_check(report: Report, inputs: Inputs) -> None:
     )
 
     report.sub("任意種の有無（0.4.0・無いことは欠落ではない）")
-    report.line("  既定 OFF の観測なので、点灯せずに採った走行には 1 本も出ない。")
+    report.line("  発話の印は既定の RUST_LOG でも出るが、採り方次第で 1 本も出ない走行がある。")
     report.line("  判定式はどれもこれらを読まないので、有無は合否を動かさない。")
     counts = (len(scan.tick_windows), scan.thread_report_lines, scan.process_report_lines, len(scan.talk_events))
     for label, count in zip(J_OPTIONAL_LOG_KINDS, counts, strict=True):
@@ -3279,7 +3305,7 @@ def run_verdict(args: argparse.Namespace) -> int:
     report.line("  モード       : verdict（要件 4.2 の判定式⑴〜⑷・収束判定 要件 5.1）")
     report.line(f"  スクリプト版 : {SCRIPT_VERSION}")
     report.line(f"  ビルド種別   : {build}")
-    report.line(f"  水準         : {inputs.profile}")  # 判定モードは short／long でなければ読み込みで断る
+    report.line(f"  水準         : {inputs.profile}")  # 判定モードは short／long／hour でなければ読み込みで断る
     render_machine_conditions(report, inputs.sections, inputs.scan)
     render_calibration(report)
     render_inputs(report, inputs)

@@ -244,6 +244,13 @@ impl CursorWarnGuard {
         }
         actors.insert(actor.clone())
     }
+
+    /// actor の警告済みの記録を消す。
+    pub(crate) fn forget(&mut self, actor: &ActorKey) {
+        for actors in self.warned.values_mut() {
+            actors.remove(actor);
+        }
+    }
 }
 
 /// 分類済みの縮退（[`resolve_cursor_axis`] が返した `Err`）を受け取り、キャラクターごと・

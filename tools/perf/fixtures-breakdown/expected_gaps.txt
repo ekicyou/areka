@@ -1,0 +1,4 @@
+run=<RUN> count=7 p50_ms=150.000 p95_ms=300.000 max_ms=300.000 limit_ms=172.500
+series=TargetId(0)/1000 start=2026-12-05T00:01:26.000000Z end=2026-12-05T00:01:26.300000Z dur_ms=300.000 excess_ms=150.000 held_by=clickthrough held_us=201000 evidence=clickthrough:200000,tick:1000,apply:120
+series=TargetId(0)/1000 start=2026-12-05T00:01:30.000000Z end=2026-12-05T00:01:30.300000Z dur_ms=300.000 excess_ms=150.000 held_by=none held_us=720 evidence=compose:500,apply:120,present:100
+series=TargetId(0)/1000 start=2026-12-05T00:01:34.000000Z end=2026-12-05T00:01:34.300000Z dur_ms=300.000 excess_ms=150.000 held_by=seriko_tick held_us=80120 evidence=seriko_tick:45000,clickthrough:35000,apply:120

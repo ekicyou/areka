@@ -56,11 +56,11 @@
 //! 追い越すことがある。鎖から抜けたスコープについて固定するのは
 //! **所有関係**（ペア edge が無傷であること）だけで、重なりの位置は測らない。
 
+use crate::bindings::{DestroyWindow, HWND, IsWindow};
+use crate::ecs::window::one_chain_plan;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, IsWindow};
-use windows::core::{PCWSTR, w};
+use windows_core::{PCWSTR, w};
 
 use super::apply_zorder_chain;
 use super::zorder_chain_order_tests::{
@@ -68,8 +68,7 @@ use super::zorder_chain_order_tests::{
     teardown, z_shape,
 };
 use crate::ecs::window::{
-    ChainPlan, ChainSegment, CrossEdge, KeepDirectlyAbove, WindowHandle, ZOrderChainPlan,
-    establish_owner_links,
+    ChainPlan, ChainSegment, CrossEdge, KeepDirectlyAbove, WindowHandle, establish_owner_links,
 };
 
 // ---------------------------------------------------------------------------
@@ -106,14 +105,10 @@ pub(super) fn spawn_scopes(
     for _ in 0..count {
         let balloon_hwnd = create_chain_window(title);
         let character_hwnd = create_chain_window(title);
-        let character = world
-            .spawn(WindowHandle {
-                hwnd: character_hwnd,
-            })
-            .id();
+        let character = world.spawn(WindowHandle::new(character_hwnd)).id();
         let balloon = world
             .spawn((
-                WindowHandle { hwnd: balloon_hwnd },
+                WindowHandle::new(balloon_hwnd),
                 KeepDirectlyAbove { peer: character },
             ))
             .id();
@@ -146,14 +141,14 @@ fn publish_scope_chain(world: &mut World, order: &[Scope]) -> Vec<Entity> {
             segment: ChainSegment::Group(0),
         })
         .collect();
-    world.insert_resource(ZOrderChainPlan {
-        chain: Some(ChainPlan {
+    world.insert_resource(one_chain_plan(
+        Some(ChainPlan {
             members: members.clone(),
             cross_edges,
             absent: Vec::new(),
         }),
-        dirty: true,
-    });
+        true,
+    ));
     members
 }
 
@@ -162,10 +157,7 @@ fn publish_scope_chain(world: &mut World, order: &[Scope]) -> Vec<Entity> {
 /// 望む鎖そのものが無くなる＝**既定状態への復帰**である。適用系は帳簿の全件を撤去し、
 /// 鎖が空なので後押しも出さない（＝並べ替えを起こす経路が無い）。
 fn publish_released(world: &mut World) {
-    world.insert_resource(ZOrderChainPlan {
-        chain: None,
-        dirty: true,
-    });
+    world.insert_resource(one_chain_plan(None, true));
 }
 
 /// 本番と同じ前後で 2 つの system を回す 1 巡（**確立系 → 鎖の適用系**）。
@@ -223,7 +215,7 @@ fn declared(len: usize) -> Vec<usize> {
 /// その窓ハンドルがまだ窓か（破棄されていないか）。
 fn is_window(hwnd: HWND) -> bool {
     // SAFETY: Win32 境界。読み取りのみ。破棄済みのハンドルを渡しても安全に false を返す。
-    unsafe { IsWindow(Some(hwnd)) }.as_bool()
+    unsafe { IsWindow(hwnd) }.as_bool()
 }
 
 // ===========================================================================
@@ -562,7 +554,7 @@ fn destroying_a_departing_scope_leaves_the_other_scopes_alive() {
     // SAFETY: Win32 境界。このテストが生成した窓を破棄する。
     let destroyed_ok = departing
         .iter()
-        .all(|hwnd| unsafe { DestroyWindow(*hwnd) }.is_ok());
+        .all(|hwnd| unsafe { DestroyWindow(*hwnd) }.as_bool());
     let departing_gone = departing.iter().all(|h| !is_window(*h));
 
     let survivors: Vec<HWND> = set[..(SCOPES - 1) * 2].to_vec();

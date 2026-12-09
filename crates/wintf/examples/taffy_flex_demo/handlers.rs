@@ -42,7 +42,7 @@ pub(crate) fn on_red_box_pressed(
                 None => false,
             };
             if is_red {
-                brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(D2D1_COLOR_F {
+                brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(ColorF {
                     r: 1.0,
                     g: 1.0,
                     b: 0.0,
@@ -52,7 +52,7 @@ pub(crate) fn on_red_box_pressed(
                     "[AlphaMask Demo] BACKGROUND clicked (transparent area) - color: RED -> YELLOW"
                 );
             } else {
-                brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(D2D1_COLOR_F {
+                brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(ColorF {
                     r: 1.0,
                     g: 0.0,
                     b: 0.0,
@@ -177,22 +177,20 @@ pub(crate) fn on_green_box_pressed(
                         None => false,
                     };
                     if is_green {
-                        brushes.foreground =
-                            wintf::ecs::widget::brushes::Brush::Solid(D2D1_COLOR_F {
-                                r: 0.5,
-                                g: 1.0,
-                                b: 0.0,
-                                a: 1.0,
-                            });
+                        brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(ColorF {
+                            r: 0.5,
+                            g: 1.0,
+                            b: 0.0,
+                            a: 1.0,
+                        });
                         info!("[Tunnel] GreenBox: Color changed GREEN -> YELLOW-GREEN");
                     } else {
-                        brushes.foreground =
-                            wintf::ecs::widget::brushes::Brush::Solid(D2D1_COLOR_F {
-                                r: 0.0,
-                                g: 1.0,
-                                b: 0.0,
-                                a: 1.0,
-                            });
+                        brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(ColorF {
+                            r: 0.0,
+                            g: 1.0,
+                            b: 0.0,
+                            a: 1.0,
+                        });
                         info!("[Tunnel] GreenBox: Color changed YELLOW-GREEN -> GREEN");
                     }
                 }
@@ -219,7 +217,7 @@ pub(crate) fn on_green_box_pressed(
                 );
 
                 if let Some(mut brushes) = world.get_mut::<Brushes>(entity) {
-                    brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(D2D1_COLOR_F {
+                    brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(ColorF {
                         r: 0.0,
                         g: 0.8,
                         b: 0.8,
@@ -280,7 +278,7 @@ pub(crate) fn on_green_child_pressed(
                 );
 
                 if let Some(mut brushes) = world.get_mut::<Brushes>(entity) {
-                    brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(D2D1_COLOR_F {
+                    brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(ColorF {
                         r: 1.0,
                         g: 0.5,
                         b: 0.0,

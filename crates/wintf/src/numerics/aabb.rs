@@ -1,12 +1,42 @@
 use super::calc_hash::*;
 use super::matrix3x2::{Matrix3x2Ext, transform_point};
+use crate::bindings::D2D_RECT_F;
 use core::hash::*;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows_numerics::*;
+
+/// 浮動小数点の矩形。D2D1 `D2D_RECT_F` と同じ並び。
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RectF {
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+}
+
+#[inline]
+pub(crate) fn to_rect_f(r: RectF) -> D2D_RECT_F {
+    D2D_RECT_F {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+    }
+}
+
+#[inline]
+pub(crate) fn from_rect_f(r: D2D_RECT_F) -> RectF {
+    RectF {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(transparent)]
-pub struct Aabb(pub D2D_RECT_F);
+pub struct Aabb(pub RectF);
 
 impl CalcHash for Aabb {
     #[inline]
@@ -28,7 +58,7 @@ impl Hash for Aabb {
 
 impl Aabb {
     pub const fn new(left: f32, top: f32, right: f32, bottom: f32) -> Self {
-        Self(D2D_RECT_F {
+        Self(RectF {
             left,
             top,
             right,
@@ -36,7 +66,7 @@ impl Aabb {
         })
     }
 
-    pub const fn new_rect(r: D2D_RECT_F) -> Self {
+    pub const fn new_rect(r: RectF) -> Self {
         Self(r)
     }
 
@@ -148,12 +178,6 @@ impl Aabb {
             max_y = max_y.max(y);
         }
         Aabb::new(min_x, min_y, max_x, max_y).or_empty()
-    }
-}
-
-impl From<D2D_RECT_F> for Aabb {
-    fn from(r: D2D_RECT_F) -> Self {
-        Aabb(r)
     }
 }
 

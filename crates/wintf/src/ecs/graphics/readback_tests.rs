@@ -5,9 +5,9 @@ use super::composite::SurfaceComposite;
 use super::readback::*;
 use super::visual::emit_test_support::*;
 use super::{GraphicsCore, SurfaceGraphics};
+use crate::bindings::D2D_RECT_F;
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemState;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows_numerics::Matrix3x2;
 
 const SIZE: (u32, u32) = (12, 10);
@@ -29,7 +29,7 @@ fn composed() -> SurfaceComposite {
         bottom: 6.0,
     };
     let list = solid(rect, GREEN).command_list;
-    comp.compose(&dc, Matrix3x2::identity(), Some(&list), &[])
+    comp.compose(&dc, Matrix3x2::identity(), Some(list.get()), &[])
         .unwrap();
     comp
 }

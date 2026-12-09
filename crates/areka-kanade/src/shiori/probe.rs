@@ -249,8 +249,8 @@ fn try_fire(inner: &ProbeInner, budget: WaitBudget) -> Option<ShioriCut> {
             );
             return None;
         }
-        // 後始末の通知は NOTIFY の OnClose だけ（前から待っていた OnClose の GET は在来の往復）。
-        ShioriBusy::Request { id, notify: true } if id == "OnClose" => {
+        // 後始末の通知は NOTIFY の OnCloseAll・OnClose だけ（前から待っていた GET は在来の往復）。
+        ShioriBusy::Request { id, notify: true } if id == "OnClose" || id == "OnCloseAll" => {
             ("on_close_notify", Some(id))
         }
         ShioriBusy::Request { id, .. } => ("in_flight_request", Some(id)),
@@ -276,7 +276,7 @@ fn try_fire(inner: &ProbeInner, budget: WaitBudget) -> Option<ShioriCut> {
                 target: "shiori-actor",
                 event = "shiori_unblock_unavailable",
                 stage,
-                "外から解く手が無い（接続前か InProc）——待ちはそのまま続く"
+                "外から解く手が無い（接続前か、解く手を持たない backend）——待ちはそのまま続く"
             );
             false
         }

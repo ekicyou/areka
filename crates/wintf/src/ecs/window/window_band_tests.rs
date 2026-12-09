@@ -1,22 +1,22 @@
 //! 帯の働きの純関数の全分岐と、偽の OS で回す確定段の帯の系の分岐。
 
 use super::*;
+use crate::win_style::SetWindowPosFlags;
 use bevy_ecs::schedule::Schedule;
-use windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS;
 
 fn e(index: u32) -> Entity {
     Entity::from_raw_u32(index).expect("有効な entity の番号")
 }
 
 fn h(raw: isize) -> HWND {
-    HWND(raw as *mut core::ffi::c_void)
+    crate::ecs::window::WindowHandle::from_raw(raw as *mut _).hwnd()
 }
 
 /// 順位どおりに奥から手前へ並ぶ（0 が最上なので、順位の大きい窓が先）。
 #[test]
 fn back_to_front_orders_by_rank_from_back_to_front() {
     let windows = [(e(1), h(0x10)), (e(2), h(0x20)), (e(3), h(0x30))];
-    let rank = |w: HWND| match w.0 as isize {
+    let rank = |w: HWND| match w as isize {
         0x10 => Some(1),
         0x20 => Some(0),
         0x30 => Some(5),
@@ -37,7 +37,7 @@ fn back_to_front_puts_unmeasured_windows_at_the_back_in_original_order() {
         (e(3), h(0x30)),
         (e(4), h(0x40)),
     ];
-    let rank = |w: HWND| match w.0 as isize {
+    let rank = |w: HWND| match w as isize {
         0x10 => Some(0),
         0x30 => Some(2),
         _ => None,
@@ -100,9 +100,10 @@ pub(super) mod double {
     use std::cell::RefCell;
     use std::collections::{HashMap, HashSet};
 
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS;
-    use windows::core::HRESULT;
+    use windows_core::HRESULT;
+
+    use crate::bindings::HWND;
+    use crate::win_style::SetWindowPosFlags;
 
     /// 偽の画面と、走行中に書かれた窓の記録。
     #[derive(Default)]
@@ -116,7 +117,7 @@ pub(super) mod double {
         /// 書き込みは通るが帯が変わらない窓。
         pub stuck: HashSet<isize>,
         /// 書いた窓の列（窓, 挿入位置, フラグ）（順序込み）。
-        pub writes: Vec<(isize, isize, SET_WINDOW_POS_FLAGS)>,
+        pub writes: Vec<(isize, isize, SetWindowPosFlags)>,
     }
 
     thread_local! {
@@ -143,7 +144,7 @@ pub(super) mod double {
     }
 
     fn hwnd(raw: isize) -> HWND {
-        HWND(raw as *mut core::ffi::c_void)
+        crate::ecs::window::WindowHandle::from_raw(raw as *mut _).hwnd()
     }
 
     pub(in super::super) fn top() -> Option<Option<HWND>> {
@@ -152,26 +153,26 @@ pub(super) mod double {
 
     pub(in super::super) fn next(of: HWND) -> Option<Option<HWND>> {
         with(|s| {
-            let at = s.z.iter().position(|&w| w == of.0 as isize)?;
+            let at = s.z.iter().position(|&w| w == of as isize)?;
             s.z.get(at + 1).map(|&w| hwnd(w))
         })
     }
 
     pub(in super::super) fn in_band(of: HWND) -> Option<Option<bool>> {
-        with(|s| s.in_band.get(&(of.0 as isize)).copied())
+        with(|s| s.in_band.get(&(of as isize)).copied())
     }
 
     pub(in super::super) fn write(
         of: HWND,
         insert_after: HWND,
-        flags: SET_WINDOW_POS_FLAGS,
-    ) -> Option<windows::core::Result<()>> {
+        flags: SetWindowPosFlags,
+    ) -> Option<windows_core::Result<()>> {
         with(|s| {
-            let key = of.0 as isize;
-            let after = insert_after.0 as isize;
+            let key = of as isize;
+            let after = insert_after as isize;
             s.writes.push((key, after, flags));
             if s.write_fails.contains(&key) {
-                return Err(windows::core::Error::from(HRESULT(0x8007_0578u32 as i32)));
+                return Err(windows_core::Error::from(HRESULT(0x8007_0578u32 as i32)));
             }
             if !s.stuck.contains(&key) {
                 // HWND_TOPMOST = -1 は帯へ・HWND_NOTOPMOST = -2 は帯の外へ・HWND_TOP は帯を変えない。
@@ -194,13 +195,13 @@ use double::{Script, with_script};
 
 // 持ち主の並べ直しを止める（SWP_NOOWNERZORDER）: 持ち主の書き込みは OS の持ち主と持たれ窓の
 // 並べ直しに落とされ、持たれ窓だけが帯へ上がった。
-const FLAGS: SET_WINDOW_POS_FLAGS =
-    SET_WINDOW_POS_FLAGS(SWP_NOMOVE.0 | SWP_NOSIZE.0 | SWP_NOACTIVATE.0 | SWP_NOOWNERZORDER.0);
+const FLAGS: SetWindowPosFlags =
+    SetWindowPosFlags((SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) as u32);
 const TOPMOST: isize = -1;
 const NOTOPMOST: isize = -2;
 
 fn spawn_window(world: &mut World, raw: isize) -> Entity {
-    world.spawn(WindowHandle { hwnd: h(raw) }).id()
+    world.spawn(WindowHandle::new(h(raw))).id()
 }
 
 fn band_schedule() -> Schedule {

@@ -11,10 +11,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use tracing::{debug, info, warn};
-use windows::Win32::Foundation::*;
-use windows::Win32::System::Com::*;
-use windows::Win32::UI::HiDpi::*;
-use windows::core::Result;
+use windows_core::Result;
+
+use crate::bindings::{
+    COINIT_MULTITHREADED, CoInitializeEx, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    RPC_E_CHANGED_MODE, SetProcessDpiAwarenessContext,
+};
 
 use crate::ecs::clickthrough::{
     ClickThroughHandle, ClickThroughRegistry, ClickThroughRegistryHandle, start_click_through,
@@ -93,7 +95,7 @@ pub fn ensure_process_dpi_awareness() {
         // 戻り値は握り潰さず、成否のどちらも 1 行残す。残さないと per-monitor v2 の設定失敗が
         // 観測できず、`WM_DPICHANGED` が来ない原因の切り分けができない。
         unsafe {
-            match SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) {
+            match SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2).ok() {
                 Ok(()) => info!(
                     context = "PER_MONITOR_AWARE_V2",
                     "[SetProcessDpiAwarenessContext] DPI awareness set"
@@ -115,8 +117,8 @@ pub fn ensure_process_dpi_awareness() {
 /// 上で作られる）。ほかの失敗は `Err`。
 fn init_ui_com() -> Result<()> {
     // SAFETY: Win32 境界。CoInitializeEx は呼び出しスレッドの COM を初期化するのみで、
-    // 引数 None・COINIT_MULTITHREADED は定数。
-    let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    // 引数 null・COINIT_MULTITHREADED は定数。
+    let hr = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32) };
     if hr == RPC_E_CHANGED_MODE {
         warn!(
             "[WinApp::new] UI スレッドは別の COM の部屋で初期化済み（MTA にできない・その部屋のまま続ける）"
@@ -243,8 +245,9 @@ impl WinApp {
     ///
     /// # reconcile を `FrameFinalize` に置く理由
     /// `try_tick_world`（`ecs/world/mod.rs`）は 13 本スケジュールを `Input … FrameFinalize`
-    /// の順で回し、本クレートは `clear_trackers`/`clear_all` を **どこでも呼ばない**。bevy の `RemovedComponents<Window>` は `clear_trackers` まで
-    /// バッファに残り、各登録システムは自分の read カーソルで「各除去を一度だけ」観測する。
+    /// の順で回し、回した tick の末尾で `clear_trackers` を 1 度呼ぶ（`clear_all` は呼ばない）。
+    /// bevy の `RemovedComponents<Window>` は書かれた tick と次の tick の 2 回分バッファに残り、
+    /// 毎 tick 走る各登録システムは自分の read カーソルで「各除去を一度だけ」観測する。
     /// よって配置による取りこぼしは構造的に起きないが、WM_CLOSE の despawn が
     /// `UISetup`（create と同じ）等の前段で起きても **同一 tick の最終段**で確実に
     /// reconcile される `FrameFinalize`（13 本目）を選ぶ（破棄→registry drop→空遷移 hook→
@@ -402,10 +405,10 @@ mod tests {
 
     /// 作った窓を確かめる前に隠す（`create_window` は `SW_SHOW` で出し、前面を奪いうる）。
     fn hide_created_window(w: &bevy_ecs::world::World, entity: bevy_ecs::entity::Entity) {
-        use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, ShowWindow};
+        use crate::bindings::{SW_HIDE, ShowWindow};
         if let Some(handle) = w.get::<crate::ecs::window::WindowHandle>(entity) {
             // SAFETY: 作ったばかりの生きた HWND を隠すだけ（戻り値は前の可視の状態）。
-            let _ = unsafe { ShowWindow(handle.hwnd, SW_HIDE) };
+            let _ = unsafe { ShowWindow(handle.hwnd(), SW_HIDE) };
         }
     }
 
@@ -513,11 +516,12 @@ mod tests {
     /// 作った直後に `SW_HIDE` で隠す。メッセージループは回さず reconcile を直接 schedule 実行する。
     #[test]
     fn close_to_reconcile_to_shutdown_chain_wakes_listener() {
+        use crate::bindings::{WS_EX_LAYERED, WS_POPUP};
         use crate::ecs::window::{Window, WindowHandle, WindowStyle};
         use crate::ecs::world::EcsWorldSelfRef;
         use crate::runtime::window_factory::EcsWindowFactory;
+        use crate::{WindowExStyleFlags, WindowStyleFlags};
         use bevy_ecs::schedule::Schedule;
-        use windows::Win32::UI::WindowsAndMessaging::{WS_EX_LAYERED, WS_POPUP};
 
         let app = WinApp::new().expect("WinApp::new should succeed headless");
         app.wire_new_path();
@@ -542,8 +546,8 @@ mod tests {
                         parent: None,
                     },
                     WindowStyle {
-                        style: WS_POPUP,
-                        ex_style: WS_EX_LAYERED,
+                        style: WindowStyleFlags(WS_POPUP),
+                        ex_style: WindowExStyleFlags(WS_EX_LAYERED as u32),
                     },
                 ))
                 .id();
@@ -598,10 +602,11 @@ mod tests {
     /// 両方が緑なら空遷移の仕掛けを差すか否かの分岐が効いている。
     #[test]
     fn explicit_policy_keeps_the_loop_alive_when_the_last_window_closes() {
+        use crate::bindings::{WS_EX_LAYERED, WS_POPUP};
         use crate::ecs::window::{Window, WindowHandle, WindowStyle};
         use crate::runtime::window_factory::EcsWindowFactory;
+        use crate::{WindowExStyleFlags, WindowStyleFlags};
         use bevy_ecs::schedule::Schedule;
-        use windows::Win32::UI::WindowsAndMessaging::{WS_EX_LAYERED, WS_POPUP};
 
         let app = WinApp::with_exit_policy(ExitPolicy::Explicit)
             .expect("WinApp::with_exit_policy should succeed headless");
@@ -630,8 +635,8 @@ mod tests {
                         parent: None,
                     },
                     WindowStyle {
-                        style: WS_POPUP,
-                        ex_style: WS_EX_LAYERED,
+                        style: WindowStyleFlags(WS_POPUP),
+                        ex_style: WindowExStyleFlags(WS_EX_LAYERED as u32),
                     },
                 ))
                 .id();
@@ -711,7 +716,10 @@ mod tests {
                 .expect("wire_click_through は ClickThroughRegistryHandle を World へ挿入すべき");
             assert!(reg_handle.is_empty(), "初期の登録面は空");
 
-            reg_handle.register(e, windows::Win32::Foundation::HWND::default());
+            reg_handle.register(
+                e,
+                crate::ecs::window::WindowHandle::from_raw(std::ptr::null_mut()),
+            );
             assert_eq!(reg_handle.len(), 1, "登録面 register が反映される");
         }
 

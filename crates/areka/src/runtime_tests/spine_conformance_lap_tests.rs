@@ -53,6 +53,7 @@
 //! 本ファイルは駆動と段ごとの完了条件までを持ち、3 つの列（[`LapLedgers`]）の**等値照合**は
 //! 兄弟ファイル `spine_conformance_judge.rs` が持つ（末尾から接続する）。
 
+use areka_placement::seat_windows::SeatWindowsForTest as _;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -68,9 +69,9 @@ use super::conformance_support::{
 };
 use super::test_support::boot_finished;
 use super::{
-    ActorKey, CloseReason, Entity, GhostWindows, LoopDriver, Point, PresentCommand, RecordedCall,
-    RecordedStatus, ScriptedShioriHandle, SpineHarness, TalkLifecycleSignal, WindowPos, World,
-    all_shown, give_fake_handles, run_move_drain_with,
+    ActorKey, CloseReason, Entity, LoopDriver, Point, PresentCommand, RecordedCall, RecordedStatus,
+    ScriptedShioriHandle, SpineHarness, TalkLifecycleSignal, WindowPos, World, all_shown,
+    give_fake_handles, run_move_drain_with,
 };
 use areka_kanade::{ChoiceInput, MouseButton, MouseEventKind, MouseInput};
 
@@ -254,7 +255,12 @@ impl StageSink for LapSink<'_> {
             // 移動指令の受信端を実 frame 相で drain し、対象窓の位置を読み直す。
             // 前提: 表示指令は採取するだけで表示層へ当てないので、窓はどれも最初の面を表示済み
             // （拡大率 1）とする読み口で流す（位置の指令を預からない・`frame/move_hold.rs`）。
-            run_move_drain_with(&self.harness.wiring, &all_shown, &mut self.harness.world);
+            run_move_drain_with(
+                &self.harness.wiring,
+                &all_shown,
+                areka_placement::seat::GhostSeatId::FIRST,
+                &mut self.harness.world,
+            );
             observed.move_target_pos = window_position(&self.harness.world, self.move_target);
         }
         let collected = StageSink::collect(self.harness);
@@ -514,7 +520,7 @@ fn conformance_lap_walks_every_stage_to_its_completion() {
     // 位置調整段の対象窓を決める。
     let windows = harness
         .world
-        .get_resource::<GhostWindows>()
+        .get_first_seat_windows()
         .expect("spine World には GhostWindows が挿入済み")
         .clone();
     give_fake_handles(&mut harness.world, &windows);

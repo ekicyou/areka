@@ -3,6 +3,7 @@
 //! 並べ直したかは [`reset_window_positions`] の記録で見る: 材料の無い World では
 //! `reset_window_pos_skipped` が必ず 1 行出るので、その行の有無が「呼んだか」になる。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -13,7 +14,7 @@ use bevy_ecs::world::World;
 use super::{
     PendingResetRaise, ResetDecision, decide_reset, poll_reset_raise, raise_reset_window_pos,
 };
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use log_capture_kit::{CapturedEvent, capture};
 
 fn count(events: &[CapturedEvent], event: &str) -> usize {
@@ -73,7 +74,8 @@ fn decide_reset_classifies_all_seven_answers() {
 #[test]
 fn raise_without_sender_resets_at_once() {
     let mut world = World::new();
-    let (_, events) = capture(|| raise_reset_window_pos(&mut world));
+    let (_, events) =
+        capture(|| raise_reset_window_pos(&mut world, areka_placement::seat::GhostSeatId::FIRST));
     assert!(world.get_non_send::<PendingResetRaise>().is_none());
     assert_eq!(
         outcome_of(&events),
@@ -90,11 +92,12 @@ fn raise_with_closed_sender_resets_at_once() {
     let (tx, rx) = mpsc::channel();
     drop(rx);
     let mut world = World::new();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        PathBuf::from("ghost/A"),
-    ))));
-    let (_, events) = capture(|| raise_reset_window_pos(&mut world));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/A")),
+    );
+    let (_, events) =
+        capture(|| raise_reset_window_pos(&mut world, areka_placement::seat::GhostSeatId::FIRST));
     assert!(world.get_non_send::<PendingResetRaise>().is_none());
     assert!(
         count(&events, "reset_window_pos_skipped") >= 1,
@@ -106,11 +109,12 @@ fn raise_with_closed_sender_resets_at_once() {
 fn raise_sends_event_and_holds_one_pending_receiver() {
     let (tx, rx) = mpsc::channel();
     let mut world = World::new();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        PathBuf::from("ghost/A"),
-    ))));
-    let (_, events) = capture(|| raise_reset_window_pos(&mut world));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/A")),
+    );
+    let (_, events) =
+        capture(|| raise_reset_window_pos(&mut world, areka_placement::seat::GhostSeatId::FIRST));
     assert_eq!(
         count(&events, "reset_window_pos_skipped"),
         0,
@@ -137,7 +141,10 @@ fn raise_sends_event_and_holds_one_pending_receiver() {
 fn poll_with(answer: Option<RaiseOutcome>, drop_sender: bool) -> (bool, Vec<CapturedEvent>) {
     let (tx, rx) = reply_channel::<RaiseOutcome>();
     let mut world = World::new();
-    world.insert_non_send(PendingResetRaise(rx));
+    world.insert_non_send(PendingResetRaise(vec![(
+        areka_placement::seat::GhostSeatId::FIRST,
+        rx,
+    )]));
     let _alive;
     if let Some(a) = answer {
         tx.send(a).expect("受け手は生きている");
@@ -223,19 +230,19 @@ fn poll_dropped_receiver_warns_without_reset_and_clears_pending() {
 // ---------------------------------------------------------------- 項目の登記
 
 /// メニューを結線し「シェル位置初期化」枠を登記した World（`windows` が真なら窓の組も置く）。
-/// 運行への送り口は `GhostSlot` に置き、その受信端を返す。
+/// 運行への送り口は `GhostSeats` に置き、その受信端を返す。
 fn wired_world(windows: bool) -> (World, mpsc::Receiver<KanadeMsg>) {
     let mut world = World::new();
     world.init_resource::<bevy_ecs::schedule::Schedules>();
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        PathBuf::from("ghost/A"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/A")),
+    );
     crate::menu::wire_menu(&mut world, mpsc::channel().0);
     super::register(&mut world);
     if windows {
-        areka_placement::spawn::spawn_ghost_windows(
+        areka_placement::test_support::spawn_first_seat_windows(
             &mut world,
             &[],
             &areka_placement::source::GhostTitles::from_scope_titles(Vec::<(usize, String)>::new()),
@@ -246,10 +253,15 @@ fn wired_world(windows: bool) -> (World, mpsc::Receiver<KanadeMsg>) {
 
 /// メニューを出したときの「シェル位置初期化」枠の項目（登記が無ければ None）。
 fn reset_item(world: &World) -> Option<crate::menu::MenuItem> {
-    world
-        .non_send::<crate::menu::MenuWiring>()
+    crate::menu::staged_menu(world)
         .registry
-        .snapshot(world, &crate::menu::MenuContext { scope: 0 })
+        .snapshot(
+            world,
+            &crate::menu::MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .find_map(|(frame, item)| (frame == crate::menu::Frame::ResetPosition).then_some(item))
 }
@@ -294,7 +306,13 @@ fn choosing_places_pending_and_greys_the_item_until_answered() {
     else {
         panic!("葉でない");
     };
-    action(&mut world, &crate::menu::MenuContext { scope: 0 });
+    action(
+        &mut world,
+        &crate::menu::MenuContext {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+            scope: 0,
+        },
+    );
     assert!(matches!(
         rx.try_recv(),
         Ok(KanadeMsg::RaiseEvent { ref id, .. }) if id == "OnResetWindowPos"

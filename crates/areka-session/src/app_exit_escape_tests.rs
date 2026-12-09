@@ -21,8 +21,14 @@ fn handler_ctrl_shift_left_double_click_despawns_all_ghost_windows_without_sendi
         stepping_clock(1000, 1000),
     );
     crate::app_exit::install_input_hooks(&mut world);
-    world.spawn(GhostWindowMarker);
-    let w0 = world.spawn(GhostWindowMarker).id();
+    world.spawn(GhostWindowMarker {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
+    });
+    let w0 = world
+        .spawn(GhostWindowMarker {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+        })
+        .id();
     let other = world.spawn_empty().id();
     assert_eq!(ghost_count(&mut world), 2);
 
@@ -54,8 +60,14 @@ fn escape_works_without_mouse_wiring() {
     let mut world = World::new();
     crate::app_exit::install_input_hooks(&mut world);
     world.insert_non_send(wintf::AppExit::new());
-    world.spawn(GhostWindowMarker);
-    let w = world.spawn(GhostWindowMarker).id();
+    world.spawn(GhostWindowMarker {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
+    });
+    let w = world
+        .spawn(GhostWindowMarker {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+        })
+        .id();
     assert_eq!(ghost_count(&mut world), 2);
 
     let ev = bubble_pointer(10, 20, DoubleClick::Left, true);
@@ -83,10 +95,19 @@ fn only_escape_terminates_ghost_windows() {
     );
     crate::app_exit::install_input_hooks(&mut world);
     let w = world
-        .spawn((GhostWindowMarker, CharWindowMarker { scope: 0 }))
+        .spawn((
+            GhostWindowMarker {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+            },
+            CharWindowMarker { scope: 0 },
+        ))
         .id();
-    world.spawn(GhostWindowMarker);
-    world.spawn(GhostWindowMarker);
+    world.spawn(GhostWindowMarker {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
+    });
+    world.spawn(GhostWindowMarker {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
+    });
     assert_eq!(ghost_count(&mut world), 3);
 
     let non_escape = [
@@ -132,19 +153,20 @@ fn register_systems_installs_the_escape_hook() {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     world.insert_non_send(wintf::AppExit::new());
-    let (_kanade_stop, kanade_stop_rx) = std::sync::mpsc::channel::<areka_kanade::KanadeNotice>();
-    crate::ghost_session::register_systems(
-        &mut world,
-        kanade_stop_rx,
-        crate::body_systems::NO_BODY,
-    );
+    crate::ghost_session::register_systems(&mut world, crate::body_systems::NO_BODY);
     assert!(
         world.contains_resource::<areka_input::hooks::InputHooks>(),
         "register_systems が強制退避の口を据える"
     );
 
-    world.spawn(GhostWindowMarker);
-    let w = world.spawn(GhostWindowMarker).id();
+    world.spawn(GhostWindowMarker {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
+    });
+    let w = world
+        .spawn(GhostWindowMarker {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+        })
+        .id();
     assert_eq!(ghost_count(&mut world), 2);
 
     let ev = bubble_pointer(10, 20, DoubleClick::Left, true);

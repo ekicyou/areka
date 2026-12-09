@@ -29,6 +29,7 @@ use tracing::{error, warn};
 
 use super::BootWiringError;
 use super::balloon_background;
+use super::scope_build::ShellWorldSource;
 use super::shell_box_assets::{ShellBoxAssets, box_font_search_dirs, resolve_box_markers};
 use super::shell_cursor_assets::{ShellCursorAssets, build_shell_cursors};
 use areka_placement::DefaultSurfaces;
@@ -163,6 +164,8 @@ pub struct BootAssets {
     pub boxes: ShellBoxAssets,
     /// シェルのカーソル（装着の相が箱の束の隣で NonSend へ入れる）。
     pub cursors: ShellCursorAssets,
+    /// スコープを後から足すときの面の表の元（ファイルを読まない合成の資産では `None`）。
+    pub shell_source: Option<ShellWorldSource>,
 }
 
 /// 構築入力（[`BootAssets`]）を一括組立する。
@@ -190,8 +193,7 @@ pub struct BootAssets {
 ///
 /// # 事前条件
 /// - 呼び出しスレッドは COM 初期化済み（`WicDecoderArm` 前提・本番は MTA UI スレッド）。
-/// - `scopes` は呼び手（`wire_runtime` の `derive_scopes`）が渡す固定の最大の組 `[0, 1]`（ゴーストは読まない・
-///   scope 1 が無いゴーストでは `frame::plan_attachments` が unused に分ける）。
+/// - `scopes` は呼び手（`wire_runtime`）が渡す、配置の準備が descript から導いた窓のスコープの集まり。
 /// - `shell_author_dpi`／`balloon_author_dpi` は縮退梯子適用済みの非ゼロ値（`DescriptSource` の読取器の出力）。
 ///
 /// # 事後条件
@@ -233,7 +235,8 @@ pub fn build_boot_assets(
 /// [`build_shell_assets`] と [`build_balloon_assets`] を続けて呼んで 1 つに束ねるだけである。
 /// 名前は検査しない（`resolve_with_shell` の契約どおり・目録に在る名前だけを渡すのは呼び手の責務）。
 /// `compose_mode` は呼び手がゴーストの descript から 1 度だけ読んだ値で、シェルとバルーンの両方に載せる。
-/// 事前条件・事後条件・失敗は [`build_boot_assets`] と同じ。
+/// 事前条件・事後条件・失敗は [`build_boot_assets`] と同じ。ただしスコープ 2 以降のバルーンを作れないときは
+/// `error!` を残してそのスコープをシェルとバルーンの両方から外して続ける（窓は装着の相が片付ける）。
 #[allow(clippy::too_many_arguments)]
 pub fn build_boot_assets_with_shell(
     ghost_root: &Path,
@@ -247,7 +250,7 @@ pub fn build_boot_assets_with_shell(
 ) -> Result<BootAssets, BootWiringError> {
     // COM 初期化済みスレッドが前提。
     let decoder = WicDecoderArm::new().map_err(BootWiringError::Decoder)?;
-    let shell_assets = build_shell_assets(
+    let mut shell_assets = build_shell_assets(
         ghost_root,
         shell,
         scopes,
@@ -256,13 +259,18 @@ pub fn build_boot_assets_with_shell(
         compose_mode,
         &decoder,
     )?;
-    let balloon_assets = build_balloon_assets(
+    let (balloon_assets, dropped) = build_balloon_scopes(
         balloon_root,
         scopes,
         balloon_author_dpi,
         compose_mode,
         &decoder,
+        AnimationLimits::from_env(),
+        ExtraScopeFailure::Drop,
     )?;
+    shell_assets
+        .shells
+        .retain(|shell| !dropped.contains(&shell.scope));
     Ok(BootAssets {
         shells: shell_assets.shells,
         balloons: balloon_assets.balloons,
@@ -277,6 +285,7 @@ pub fn build_boot_assets_with_shell(
         balloon_author_dpi: balloon_assets.author_dpi,
         boxes: shell_assets.boxes,
         cursors: shell_assets.cursors,
+        shell_source: shell_assets.shell_source,
     })
 }
 
@@ -305,6 +314,8 @@ pub struct ShellAssets {
     pub boxes: ShellBoxAssets,
     /// シェルのカーソル（cursorブレスとゴーストの descript の差し替え・読んだファイル）。
     pub cursors: ShellCursorAssets,
+    /// スコープを後から足すときの面の表の元（ファイルを読まない合成の資産では `None`）。
+    pub shell_source: Option<ShellWorldSource>,
 }
 
 /// バルーンの側だけの資産（[`build_balloon_assets`] の戻り値・[`BootAssets`] のバルーンの欄の一括）。
@@ -459,6 +470,7 @@ pub fn build_shell_assets_with_limits(
         bake_failures,
         boxes,
         cursors,
+        shell_source: Some(ShellWorldSource::new(target, shell_dir)),
     })
 }
 
@@ -509,6 +521,35 @@ pub fn build_balloon_assets_with_limits(
     decoder: &impl ElementDecoder,
     limits: AnimationLimits,
 ) -> Result<BalloonAssets, BootWiringError> {
+    build_balloon_scopes(
+        balloon_root,
+        scopes,
+        author_dpi,
+        compose_mode,
+        decoder,
+        limits,
+        ExtraScopeFailure::Fail,
+    )
+    .map(|(assets, _)| assets)
+}
+
+/// スコープ 2 以降のバルーンを作れないときの扱い。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ExtraScopeFailure {
+    Fail,
+    /// `error!` を残してそのスコープを外し、外した番号を返す（起動）。
+    Drop,
+}
+
+fn build_balloon_scopes(
+    balloon_root: &Path,
+    scopes: &[u32],
+    author_dpi: u16,
+    compose_mode: ComposeMode,
+    decoder: &impl ElementDecoder,
+    limits: AnimationLimits,
+    extra_failure: ExtraScopeFailure,
+) -> Result<(BalloonAssets, BTreeSet<u32>), BootWiringError> {
     // 系列解決（`resolve_balloon_faces`）は scope あたり 1 回だけ呼び、その戻りを構築と定義読込の双方へ
     // 使い回す——公開ラッパ `build_balloon_target` を使うとディレクトリ列挙が scope あたり 2 回走るため、
     // 解決済み面列を受ける版を直接呼ぶ。2 層マージ規則・層別ログレベル・確定値の info! は権威クレート
@@ -526,16 +567,33 @@ pub fn build_balloon_assets_with_limits(
     );
     // 基層の宣言はバルーン 1 つにつき 1 回だけ読む（記録をスコープの数だけ出さない）。
     let declarations = load_balloon_declarations(balloon_root);
+    let mut dropped = BTreeSet::new();
     for &scope in scopes {
-        let faces = resolve_balloon_faces(balloon_root, scope)?;
-        let (emo_world, atlas) = build_balloon_target_from_faces_with_limits(
-            balloon_root,
-            decoder,
-            &faces,
-            declarations,
-            compose_mode,
-            limits,
-        )?;
+        let built = resolve_balloon_faces(balloon_root, scope).and_then(|faces| {
+            build_balloon_target_from_faces_with_limits(
+                balloon_root,
+                decoder,
+                &faces,
+                declarations,
+                compose_mode,
+                limits,
+            )
+            .map(|target| (faces, target))
+        });
+        let (faces, (emo_world, atlas)) = match built {
+            Ok(built) => built,
+            Err(err) if scope >= 2 && extra_failure == ExtraScopeFailure::Drop => {
+                error!(
+                    balloon_root = %balloon_root.display(),
+                    scope,
+                    error = %err,
+                    "assets: スコープ 2 以降のバルーンを作れない——このスコープの窓を作らずに続ける"
+                );
+                dropped.insert(scope);
+                continue;
+            }
+            Err(err) => return Err(err.into()),
+        };
         // 面 0 必在は `resolve_balloon_faces` が施行済みなので先頭は必ず存在する。万一の不在は
         // 権威の契約違反であり、真因を残して構築失敗に畳む（定義なしのバルーンを黙って組まない）。
         let Some(face0) = faces.first() else {
@@ -573,11 +631,14 @@ pub fn build_balloon_assets_with_limits(
         });
     }
 
-    Ok(BalloonAssets {
-        balloons,
-        loop_tables: balloon_tables,
-        author_dpi,
-    })
+    Ok((
+        BalloonAssets {
+            balloons,
+            loop_tables: balloon_tables,
+            author_dpi,
+        },
+        dropped,
+    ))
 }
 
 /// 空の定義の面 0 だけの束（ファイルを読まないテストの支えが組む資産用）。

@@ -1,5 +1,6 @@
 //! `update/` のテストが分け合う小道具（`#[test]` を持たない）。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
@@ -8,7 +9,7 @@ use areka_ghost::BasewareRoot;
 use areka_kanade::{KanadeMsg, ShioriMethod};
 use areka_runtime::spine::RecordedCall;
 use areka_session::exit_wait::{ClosingWaits, WorkGate, begin_close, register_gate};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 use areka_session::reload::test_support::boot_context_named;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
@@ -22,10 +23,10 @@ pub(crate) fn slot_world(root: &Path, ghost: &str, balloon: &str) -> (World, Rec
     crate::update::register(&mut world);
     world.insert_resource(boot_context_named(root, &base, ghost, balloon));
     let (tx, kanade) = mpsc::channel();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(tx),
-        base.ghost_dir(ghost),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), base.ghost_dir(ghost)),
+    );
     (world, kanade)
 }
 

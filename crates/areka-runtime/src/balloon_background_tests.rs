@@ -101,6 +101,7 @@ fn baked_atlas() -> AtlasTable {
 
     let surfaces = vec![surface(0, OPAQUE), surface(1, SEMI), surface(2, TRIMMED)];
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces: &surfaces,
         base_dir: base,
         alpha_params: AlphaParams {
@@ -256,6 +257,7 @@ fn fully_transparent_face_falls_back_to_white_with_one_record() {
     dec.insert(base.join(OPAQUE), 2, 2, 8, vec![0u8; 16], true);
     let surfaces = vec![surface(0, OPAQUE)];
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces: &surfaces,
         base_dir: base,
         alpha_params: AlphaParams {

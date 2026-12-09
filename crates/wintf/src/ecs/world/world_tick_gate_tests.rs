@@ -16,7 +16,7 @@ use crate::ecs::window::transition_diag::TickStart;
 
 use super::tick_diag::SCHEDULE_LABELS;
 use super::tick_gate::{RunReason, TICK_GATE_WARMUP_FRAMES, TICK_HEARTBEAT_FRAMES, TickDecision};
-use super::tick_wake::{PRESENT, WakeSnapshot};
+use super::tick_wake::{APP, WakeSnapshot};
 
 // ------------------------------------------------------------------ 小道具
 
@@ -141,7 +141,7 @@ fn counters_advance_on_every_frame_and_reset_only_on_run() {
 
     assert!(
         ecs.decide_tick_with(WakeSnapshot {
-            bits: PRESENT.bits(),
+            bits: APP.bits(),
             deadline_due: false,
         })
         .is_run()
@@ -214,12 +214,12 @@ fn skip_then_present_flag_makes_the_next_decision_run() {
     assert_eq!(ecs.decide_tick_with(no_wake()), TickDecision::Skip);
 
     let decision = ecs.decide_tick_with(WakeSnapshot {
-        bits: PRESENT.bits(),
+        bits: APP.bits(),
         deadline_due: false,
     });
     assert_eq!(
         decision,
-        TickDecision::Run(RunReason::Wake(PRESENT.bits())),
+        TickDecision::Run(RunReason::Wake(APP.bits())),
         "省略の直後に表示指令の旗が立てば、次の判定は回す（遅れは 1 画面更新まで）"
     );
 }
@@ -240,12 +240,12 @@ fn present_flag_through_the_shared_registry_makes_the_decision_run() {
 
     // 溜まっている旗を一度倒してから、表示指令の旗だけを立てる。
     let _ = tick_wake::take(dola::now());
-    tick_wake::mark(PRESENT);
+    tick_wake::mark(APP);
 
     let decision = ecs.decide_tick(dola::now());
     match decision {
         TickDecision::Run(RunReason::Wake(bits)) => assert!(
-            bits & PRESENT.bits() != 0,
+            bits & APP.bits() != 0,
             "立てた表示指令の旗が判断の理由に含まれるべき（bits={bits:#x}）"
         ),
         other => panic!("表示指令の旗が立っていれば回すべき: {other:?}"),
@@ -358,6 +358,41 @@ fn changes_made_during_skipped_frames_are_seen_by_the_next_run() {
     );
 }
 
+/// 外した記録を捨てる `clear_trackers` は回した tick の末尾でだけ呼ぶ。省略の回にそれを
+/// 呼ぶ所ができると、省略の間に外した部品を次の tick が拾えなくなる。
+#[test]
+fn removals_made_during_skipped_frames_are_seen_by_the_next_run() {
+    let mut ecs = EcsWorld::new();
+    ecs.set_tick_gate(true);
+
+    ecs.world_mut().insert_resource(ChangedSeen::default());
+    let entity = ecs.world_mut().spawn(ChangeProbe(0)).id();
+    ecs.add_systems(
+        Update,
+        |mut seen: ResMut<ChangedSeen>, mut removed: RemovedComponents<ChangeProbe>| {
+            seen.0.extend(removed.read());
+        },
+    );
+
+    fast_forward_warmup(&mut ecs);
+    ecs.try_tick_world();
+
+    ecs.world_mut().entity_mut(entity).remove::<ChangeProbe>();
+    for _ in 0..3 {
+        assert_eq!(ecs.decide_tick_with(no_wake()), TickDecision::Skip);
+        ecs.note_skipped_tick();
+    }
+    assert!(ecs.world().resource::<ChangedSeen>().0.is_empty());
+
+    ecs.try_tick_world();
+    ecs.try_tick_world();
+    assert_eq!(
+        ecs.world().resource::<ChangedSeen>().0,
+        vec![entity],
+        "省略を挟んでも、外した記録は次に回した tick でちょうど 1 度だけ拾えるべき"
+    );
+}
+
 // ------------------------------------------- 省略経路でも 13 本の順序は不変
 
 /// 省略と全走が交互に来ても、回した tick の 13 本は毎回同じ順序で走る。
@@ -372,7 +407,7 @@ fn skipped_frames_do_not_disturb_the_thirteen_schedule_order() {
 
     // 省略 2 回 → 表示指令で全走 → 省略 1 回 → 明示の全走要求、という並び。
     let present = WakeSnapshot {
-        bits: PRESENT.bits(),
+        bits: APP.bits(),
         deadline_due: false,
     };
     let force = WakeSnapshot {

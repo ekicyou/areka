@@ -4,10 +4,13 @@
 //! ヒットテストで特定されたエンティティから親エンティティへイベントを伝播し、
 //! 登録されたハンドラを呼び出す。
 
+use std::cell::Cell;
+
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
 
 use super::PointerState;
+use crate::ecs::common::{CachedQuery, with_cached_query};
 
 // ============================================================================
 // Phase<T> enum
@@ -112,12 +115,19 @@ pub struct OnPointerMoved(pub PointerEventHandler);
 /// 公開APIとして、他のイベントシステム（ドラッグ等）でも利用可能。
 /// Window コンポーネントを持つエンティティに到達したら停止する（Window 自身は含む）。
 pub fn build_bubble_path(world: &World, start: Entity) -> Vec<Entity> {
+    let mut path = Vec::new();
+    fill_bubble_path(world, start, &mut path);
+    path
+}
+
+fn fill_bubble_path(world: &World, start: Entity, path: &mut Vec<Entity>) {
     use crate::ecs::window::Window;
 
-    let mut path = vec![start];
+    path.clear();
+    path.push(start);
 
     if world.get::<Window>(start).is_some() {
-        return path;
+        return;
     }
 
     let mut current = start;
@@ -131,7 +141,6 @@ pub fn build_bubble_path(world: &World, start: Entity) -> Vec<Entity> {
 
         current = parent;
     }
-    path
 }
 
 /// イベント種別を判定してハンドラを呼び出す内部関数（ジェネリック版）
@@ -201,13 +210,20 @@ pub fn dispatch_event_for_handler<T: Clone, H: Component + Copy>(
 ///    d. 各呼び出し前にエンティティ存在チェック（削除済みなら静かに終了）
 ///    e. ハンドラが `true` を返したら伝播停止
 pub fn dispatch_pointer_events(world: &mut World) {
-    let targets: Vec<(Entity, PointerState)> = {
-        let mut query = world.query::<(Entity, &PointerState)>();
-        query.iter(world).map(|(e, s)| (e, s.clone())).collect()
-    };
+    thread_local! {
+        static SENDERS: CachedQuery<(Entity, &'static PointerState)> = const { Cell::new(None) };
+        // 入れ子で呼ばれたときは空の入れ物を取るだけで、配りの結果は変わらない。
+        static TARGETS: Cell<Vec<(Entity, PointerState)>> = const { Cell::new(Vec::new()) };
+        static PATH: Cell<Vec<Entity>> = const { Cell::new(Vec::new()) };
+    }
+    let mut targets = TARGETS.take();
+    let mut path = PATH.take();
+    with_cached_query(&SENDERS, world, |q, world| {
+        targets.extend(q.iter(world).map(|(e, s)| (e, s.clone())));
+    });
 
     for (sender, state) in &targets {
-        let path = build_bubble_path(world, *sender);
+        fill_bubble_path(world, *sender, &mut path);
 
         // OnPointerMoved: 常に発火（位置が変わらない tick でも毎 tick 配る）。
         // 理由: 止まったカーソルの下で出直したバルーンの滞在・選択肢の強調は、この毎 tick の配りで
@@ -263,6 +279,9 @@ pub fn dispatch_pointer_events(world: &mut World) {
             pointer_state.released = super::ButtonReleased::default();
         }
     }
+    targets.clear();
+    TARGETS.set(targets);
+    PATH.set(path);
 }
 
 // ============================================================================

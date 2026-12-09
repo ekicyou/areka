@@ -197,7 +197,7 @@ fn dpi_phase_reconciles_changed_window_to_scaled_extent() {
     let mut source = FakeReports::default();
     source.refresh.insert(shell_target(0).0, scaled);
     let mut state = None;
-    dpi_phase_with(&mut source, &mut state, &mut world);
+    dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         size_of(&world, char0),
@@ -226,7 +226,7 @@ fn drain_reconcile_writes_nothing_when_refresh_already_consumed_the_report() {
     source.pending.insert(shell_target(0).0, (868, 1374));
 
     let mut state = None;
-    dpi_phase_with(&mut source, &mut state, &mut world);
+    dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         size_of(&world, char0),
         Some(SizeI::new(868, 1374)),
@@ -235,7 +235,7 @@ fn drain_reconcile_writes_nothing_when_refresh_already_consumed_the_report() {
 
     // フェーズ境界: witness を戻し、以降（drain 後段の報告回収）の書込だけを観測する。
     reset_write_witness(&mut world, &gw);
-    reconcile_reported_sizes(&mut source, &mut world);
+    reconcile_reported_sizes(&mut source, GhostSeatId::FIRST, &mut world);
 
     assert!(
         source.calls_of("take").contains(&shell_target(0).0),
@@ -262,10 +262,10 @@ fn drain_reconcile_applies_undrained_report_when_refresh_gate_fails() {
     source.pending.insert(balloon_target(0).0, (279, 198));
 
     let mut state = None;
-    dpi_phase_with(&mut source, &mut state, &mut world);
+    dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
     assert_no_write(&world, balloon0, "DPI 相はゲート不成立ゆえ書かない");
 
-    reconcile_reported_sizes(&mut source, &mut world);
+    reconcile_reported_sizes(&mut source, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         size_of(&world, balloon0),
         Some(SizeI::new(279, 198)),
@@ -287,7 +287,7 @@ fn dpi_phase_first_run_matches_all_windows_without_churn() {
     let mut source = FakeReports::default(); // 報告なし＝k 差分なし相当
     let mut state = None;
 
-    dpi_phase_with(&mut source, &mut state, &mut world);
+    dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
 
     // 初回 run は全窓（2 スコープ×char/balloon＝4 target）へマッチする（非空虚性）。
     let mut refreshed = source.calls_of("refresh");
@@ -317,7 +317,7 @@ fn dpi_phase_without_dpi_change_does_no_work() {
     let mut source = FakeReports::default();
     let mut state = None;
 
-    dpi_phase_with(&mut source, &mut state, &mut world);
+    dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
     assert!(
         !source.calls_of("refresh").is_empty(),
         "非空虚性: 1 回目は実際にマッチしている"
@@ -325,7 +325,7 @@ fn dpi_phase_without_dpi_change_does_no_work() {
 
     // 2 回目: DPI を一切触っていない → マッチ 0 件＝refresh 呼出ゼロ・窓書込ゼロ。
     source.calls.clear();
-    dpi_phase_with(&mut source, &mut state, &mut world);
+    dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
     assert!(
         source.calls_of("refresh").is_empty(),
         "Changed<DPI> 無しのフレームは refresh を呼ばない（実質 no-op）: {:?}",
@@ -344,7 +344,7 @@ fn dpi_phase_without_dpi_change_does_no_work() {
     let char1 = gw.char_window(1).expect("char 窓がある");
     world.entity_mut(char1).insert(DPI::from_dpi(144, 144));
     source.calls.clear();
-    dpi_phase_with(&mut source, &mut state, &mut world);
+    dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world);
     assert_eq!(
         source.calls_of("refresh"),
         vec![shell_target(1).0],
@@ -364,7 +364,8 @@ fn a_window_scope_past_i32_max_is_skipped_with_one_warning() {
 
     let mut source = FakeReports::default();
     let mut state = None;
-    let logs = capture_logs(|| dpi_phase_with(&mut source, &mut state, &mut world));
+    let logs =
+        capture_logs(|| dpi_phase_with(&mut source, &mut state, GhostSeatId::FIRST, &mut world));
 
     assert_eq!(count_level(&logs, "WARN"), 1, "{logs:#?}");
     assert!(

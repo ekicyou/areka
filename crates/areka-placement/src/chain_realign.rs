@@ -14,7 +14,7 @@
 //! # 何をするか（一度きりを二段で保つ）
 //!
 //! 起動時の確定標識 [`ChainFinalized`] は**解除しない**——「起動時の確定は一度きり」という
-//! 意味をそのまま残したまま、遷移後の解き直しを別の資源 [`ChainRealignPending`] が担う。
+//! 意味をそのまま残したまま、遷移後の解き直しを別の印 [`ChainRealignPending`] が担う。
 //!
 //! 1. **武装**（[`arm_chain_realign`]）: 拡大率の相で、キャラ窓の再射影が**寸変化を伴って**
 //!    書込を起こしたときに武装する。表情差替（拡大率不変）では寸が変わっても本経路を通らない
@@ -70,11 +70,12 @@
 
 use bevy_ecs::entity::Entity;
 use bevy_ecs::lifecycle::HookContext;
-use bevy_ecs::prelude::Resource;
+use bevy_ecs::prelude::Component;
 use bevy_ecs::world::{DeferredWorld, World};
 use tracing::{debug, info, warn};
 use wintf::ecs::WindowPos;
 use wintf::ecs::drag::DraggingState;
+use wintf::ecs::world::TickWaker;
 
 use super::chain_finalize::{
     Adjacency, ChainDeferReason, ChainFinalizeStall, ChainFinalized, ChainRect, ChainSlot,
@@ -88,19 +89,23 @@ use super::follow::{
     ClampScene, move_window_with_route, place_chain_in_work_area, rejudge_all_balloons,
 };
 use super::resolver::PointPx;
-use super::spawn::GhostWindows;
+use super::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
+use super::seat_windows::{
+    put_seat_state, seat_state, seat_state_mut, seat_state_or_default, seat_windows,
+    take_seat_state,
+};
+use super::spawn::GhostWindowMarker;
 use super::sticky_group_ledger::StickyGroupLedger;
 use super::transition_diag::{
     self, CHAIN_STAGE_ARMED, CHAIN_STAGE_DEFERRED, CHAIN_STAGE_REALIGNED,
 };
 
-/// 遷移後の解き直しが**武装中**であることを表す資源。
+/// 遷移後の解き直しが**武装中**であることを表す席の印。
 ///
 /// 状態は `None`（平時）→ `Some{before, script_moved}`（武装）→ `None`（解決）の
 /// 1 往復だけを取る。起動時の確定が未了（[`ChainFinalized`] 未挿入）なら武装そのものが起きない。
-/// 窓の一式を閉じるとき資源ごと外れるので、控えと記録も一緒に消える
-/// 窓の一式を閉じるとき資源ごと外れるので、控えと記録も一緒に消える。
-#[derive(Resource, Debug, Clone, PartialEq, Eq)]
+/// 窓の一式を閉じるとき印ごと外れるので、控えと記録も一緒に消える。
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct ChainRealignPending {
     /// 武装の時点で控えた、変わる直前のキャラ窓の矩形（スコープ, 矩形）。
     /// 控えられなかったスコープは入らない。
@@ -127,8 +132,8 @@ impl ChainRealignPending {
 /// 入れない（解決のときはその窓に触れる組を動かさず、印を書くときはその組の印を書かず、どちらも
 /// 理由を `warn!` で記録する）。
 /// バルーン窓は詰め直しの組の要素ではないので見ない。台帳が無ければ空を返す。
-pub fn snapshot_char_rects(world: &World) -> Vec<(usize, ChainRect)> {
-    let Some(ghost_windows) = world.get_resource::<GhostWindows>() else {
+pub fn snapshot_char_rects(world: &World, seat: GhostSeatId) -> Vec<(usize, ChainRect)> {
+    let Some(ghost_windows) = seat_windows(world, seat) else {
         return Vec::new();
     };
     ghost_windows
@@ -146,6 +151,8 @@ pub fn snapshot_char_rects(world: &World) -> Vec<(usize, ChainRect)> {
                 });
             if rect.is_none() {
                 debug!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     "chain_realign: キャラ窓の位置か大きさが無く、変わる直前の矩形を控えられなかった"
                 );
@@ -175,27 +182,34 @@ pub type ChainRealignScan = (Vec<ScopeChainState>, Vec<(usize, Entity, PointPx)>
 /// - 既に武装済み: 遷移 1 回につき 1 往復ゆえ、控え `before`・台本の記録は
 ///   **最初の**武装を保つ。同一フレームで複数のキャラ窓が寸変化を起こしても、解決の前に
 ///   2 度目の変化が来ても武装は 1 回である。
-pub fn arm_chain_realign(world: &mut World, before: Vec<(usize, ChainRect)>) {
-    if world.get_resource::<ChainFinalized>().is_none() {
+pub fn arm_chain_realign(world: &mut World, seat: GhostSeatId, before: Vec<(usize, ChainRect)>) {
+    if seat_state::<ChainFinalized>(world, seat).is_none() {
         return;
     }
-    if world.get_resource::<ChainRealignPending>().is_some() {
+    if seat_state::<ChainRealignPending>(world, seat).is_some() {
         return;
     }
     let armed_frame = dpi_sync::current_frame(world);
-    world.insert_resource(ChainRealignPending {
-        before,
-        script_moved: Vec::new(),
-    });
+    put_seat_state(
+        world,
+        seat,
+        ChainRealignPending {
+            before,
+            script_moved: Vec::new(),
+        },
+    );
     // 2 度目以降の遷移でも見送りの警告が一度は出るようにする。
-    world.init_resource::<ChainFinalizeStall>();
-    world.resource_mut::<ChainFinalizeStall>().reset();
+    if let Some(mut stall) = seat_state_or_default::<ChainFinalizeStall>(world, seat) {
+        stall.reset();
+    }
     debug!(
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         armed_frame,
         "chain_realign: 拡大率の遷移で寸が変わったため連鎖の解き直しを武装（要件 6.1）"
     );
     if transition_diag::is_enabled() {
-        let scopes = scope_count(world);
+        let scopes = scope_count(world, seat);
         transition_diag::log_chain(world, CHAIN_STAGE_ARMED, scopes, 0, None);
     }
 }
@@ -203,7 +217,16 @@ pub fn arm_chain_realign(world: &mut World, before: Vec<(usize, ChainRect)>) {
 /// `ScriptPlaced` の差し込みの口（`on_insert`・付け直しでも走る）。武装中なら窓を
 /// `script_moved` に積む。武装していなければ何もしない。
 pub(super) fn note_script_placed_after_arm(mut world: DeferredWorld, hook: HookContext) {
-    if let Some(mut pending) = world.get_resource_mut::<ChainRealignPending>() {
+    let Some(seat) = world.get::<GhostWindowMarker>(hook.entity).map(|m| m.seat) else {
+        return;
+    };
+    let Some(entity) = world
+        .get_resource::<GhostSeatIndex>()
+        .and_then(|index| index.entity(seat))
+    else {
+        return;
+    };
+    if let Some(mut pending) = world.get_mut::<ChainRealignPending>(entity) {
         pending.note(hook.entity);
     }
 }
@@ -211,7 +234,10 @@ pub(super) fn note_script_placed_after_arm(mut world: DeferredWorld, hook: HookC
 /// 台本が印を外して窓を置いたとき（`\![execute,resetwindowpos]`＝`reset_pos.rs`）に呼ぶ受け口。
 /// 武装中なら窓を `script_moved` に積む。武装していなければ何もしない。
 pub fn note_script_moved(world: &mut World, char_window: Entity) {
-    if let Some(mut pending) = world.get_resource_mut::<ChainRealignPending>() {
+    let Some(seat) = world.get::<GhostWindowMarker>(char_window).map(|m| m.seat) else {
+        return;
+    };
+    if let Some(mut pending) = seat_state_mut::<ChainRealignPending>(world, seat) {
         pending.note(char_window);
     }
 }
@@ -231,31 +257,31 @@ pub fn note_script_moved(world: &mut World, char_window: Entity) {
 /// 窓寸が実表示寸に追いつかないのは*結果*でしかない。順序を逆にすると、待ちが原因の見送りが
 /// すべて `resnap-not-landed` として記録され、本当の理由（拡大率と表が未整合）が消える。
 /// 判定そのものは 2 と 3 の論理積ゆえ、順序を変えても解決の可否は 1 bit も変わらない。
-pub fn realign_chain_once_with<F>(world: &mut World, collect: F)
+pub fn realign_chain_once_with<F>(world: &mut World, seat: GhostSeatId, collect: F)
 where
     F: FnOnce(&World) -> Result<ChainRealignScan, ChainDeferReason>,
 {
     // 武装していないフレームは**何も読まない**（定常フレームの無操作）。
-    if world.get_resource::<ChainRealignPending>().is_none() {
+    if seat_state::<ChainRealignPending>(world, seat).is_none() {
         return;
     }
-    if let Some(scope) = held_ghost_window_scope(world) {
-        defer_chain_realign(world, ChainDeferReason::DpiSyncHeld { scope });
+    if let Some(scope) = held_ghost_window_scope(world, seat) {
+        defer_chain_realign(world, seat, ChainDeferReason::DpiSyncHeld { scope });
         return;
     }
     let (states, targets) = match collect(world) {
         Ok(scan) => scan,
         Err(reason) => {
-            defer_chain_realign(world, reason);
+            defer_chain_realign(world, seat, reason);
             return;
         }
     };
 
     // 武装を解く。控えと記録はここで受け取り、以後の台本の差し込みは記録されない。
-    let Some(pending) = world.remove_resource::<ChainRealignPending>() else {
+    let Some(pending) = take_seat_state::<ChainRealignPending>(world, seat) else {
         return;
     };
-    let ledger = world.get_resource::<StickyGroupLedger>();
+    let ledger = seat_state::<StickyGroupLedger>(world, seat);
     let scan_of = |scope: usize| {
         states
             .iter()
@@ -278,10 +304,13 @@ where
         |scope: usize| scan_of(scope).is_some_and(|(_, t)| pending.script_moved.contains(&t.1));
     let rule = ChainRule::of(
         world,
+        seat,
         targets.iter().map(|&(scope, window, _)| (scope, window)),
     );
     if !rule.has_basis() {
         debug!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "chain_realign: 配置の材料（DefaultPlacementBasis）が無いので、組の隣り合いを隙間 0 だけで判じる"
         );
     }
@@ -297,6 +326,8 @@ where
                 scope
             };
             warn!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 prev_scope = prev,
                 scope,
                 missing_scope = missing,
@@ -335,6 +366,8 @@ where
     for (s, t) in states.iter().zip(&targets) {
         if !rule.joins(view, s.scope) {
             debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope = s.scope,
                 "chain_realign: 左右の辺のスコープは詰め直さず、組の基準にもしない"
             );
@@ -357,6 +390,8 @@ where
                 && let Some((edge_state, edge_target)) = scan_of(edge)
             {
                 debug!(
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     edge_scope = edge,
                     scope = s.scope,
                     "chain_realign: 変わる直前に辺のスコープの隣に付いていた窓は、辺のスコープを動かさない基準にして付け直す"
@@ -396,6 +431,8 @@ where
         let to = moves.iter().find(|m| m.scope == slot.scope).map(|m| m.to);
         let to_x = to.map_or(slot.current_x, |p| p.x);
         info!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             prev_scope = slots[i - 1].scope,
             scope = slot.scope,
             decision,
@@ -416,9 +453,11 @@ where
         move_window_with_route(world, entity, x, y, PlacementRoute::ChainRealign);
     }
     // 先に書いたスコープのバルーンは後から書いた窓を知らずに判定したので、全窓を書き終えた今の位置で判定し直す。
-    rejudge_all_balloons(world);
+    rejudge_all_balloons(world, seat);
 
     debug!(
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         scopes,
         moved = moves.len(),
         "chain_realign: 遷移後の連鎖を解き直して武装を解いた（次の遷移まで駆動しない）"
@@ -439,11 +478,11 @@ fn gap_of(adjacency: Adjacency) -> i32 {
 
 /// 整合待ちの札を持つゴースト窓のスコープ（無ければ `None`）。
 ///
-/// 対象は台帳（[`GhostWindows`]）が持つキャラ窓・バルーン窓の**両方**である。バルーンだけが
+/// 対象は台帳（[`GhostWindows`](super::spawn::GhostWindows)）が持つキャラ窓・バルーン窓の**両方**である。バルーンだけが
 /// 待っている状態でも連鎖を解いてはならない——キャラ窓を動かせば随伴でバルーンも動き、
 /// 待ちが解けたフレームにもう一度書き直すことになる（2 段書込）。
-fn held_ghost_window_scope(world: &World) -> Option<usize> {
-    let ghost_windows = world.get_resource::<GhostWindows>()?;
+fn held_ghost_window_scope(world: &World, seat: GhostSeatId) -> Option<usize> {
+    let ghost_windows = seat_windows(world, seat)?;
     ghost_windows.scopes().find(|&scope| {
         [
             ghost_windows.char_window(scope),
@@ -456,19 +495,17 @@ fn held_ghost_window_scope(world: &World) -> Option<usize> {
 }
 
 /// 台帳が持つスコープ数（台帳が無ければ 0）。
-fn scope_count(world: &World) -> usize {
-    world
-        .get_resource::<GhostWindows>()
-        .map_or(0, |ghost_windows| ghost_windows.scopes().count())
+fn scope_count(world: &World, seat: GhostSeatId) -> usize {
+    seat_windows(world, seat).map_or(0, |ghost_windows| ghost_windows.scopes().count())
 }
 
 /// 見送りを 1 フレームぶん記録し、有界の待ちを超えていれば**一度だけ**診断を出す。
 ///
 /// 計数は武装のたびに [`ChainFinalizeStall::reset`] で初期化されるので、2 度目以降の遷移でも
 /// 警告は各回一度ずつ出る（起動時確定の一発フラグを共有しつつ、寿命だけを遷移ごとに切る）。
-fn defer_chain_realign(world: &mut World, reason: ChainDeferReason) {
+fn defer_chain_realign(world: &mut World, seat: GhostSeatId, reason: ChainDeferReason) {
     if transition_diag::is_enabled() {
-        let scopes = scope_count(world);
+        let scopes = scope_count(world, seat);
         transition_diag::log_chain(
             world,
             CHAIN_STAGE_DEFERRED,
@@ -477,13 +514,23 @@ fn defer_chain_realign(world: &mut World, reason: ChainDeferReason) {
             Some(reason.as_str()),
         );
     }
-    world.init_resource::<ChainFinalizeStall>();
-    let mut stall = world.resource_mut::<ChainFinalizeStall>();
-    if !note_chain_deferral(&mut stall) {
+    let ghost = seat_ghost_name(world, seat).to_owned();
+    let Some(mut stall) = seat_state_or_default::<ChainFinalizeStall>(world, seat) else {
+        return;
+    };
+    let report = note_chain_deferral(&mut stall);
+    // 解ける契機（tick の中で作った窓・ほかの席の窓）には旗が無いことがあるので、報告までの
+    // 有界の間だけ毎フレーム見直す。報告の後はほかの旗と心拍に任せる。
+    if !stall.reported {
+        TickWaker::new().wake();
+    }
+    if !report {
         return;
     }
     let deferrals = stall.deferrals;
     warn!(
+        seat = %seat,
+        ghost,
         deferrals,
         // 構造化フィールドの `scope`／`reason` は grep 用（本文の Display は人が読む側）。
         scope = ?reason.scope(),

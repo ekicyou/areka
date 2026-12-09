@@ -11,16 +11,34 @@ mod mouse_dblclick_wheel;
 mod mouse_move;
 mod window_pos;
 
-use crate::executor::util::WindowMessage;
+use crate::bindings::*;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::*;
-use windows::Win32::UI::Controls::{WM_MOUSEHOVER, WM_MOUSELEAVE};
-use windows::Win32::UI::WindowsAndMessaging::*;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::ecs::window::WindowHandle;
 use crate::ecs::world::{EcsWorld, tick_wake};
+
+/// 窓の手続きが受けるメッセージ（executor の生の値を束縛の型へ写したもの）。
+#[derive(Debug, Clone)]
+pub(crate) struct WindowMessage {
+    pub hwnd: HWND,
+    pub msg: u32,
+    pub wparam: WPARAM,
+    pub lparam: LPARAM,
+}
+
+impl WindowMessage {
+    pub(crate) fn from_executor(raw: &crate::executor::util::WindowMessage) -> Self {
+        Self {
+            hwnd: WindowHandle::from_raw(raw.hwnd).hwnd(),
+            msg: raw.msg,
+            wparam: raw.wparam,
+            lparam: raw.lparam,
+        }
+    }
+}
 
 /// Windows メッセージを Entity 配送する純関数。
 ///
@@ -45,7 +63,7 @@ pub(crate) fn dispatch_window_message(
         crate::ecs::tooltip::note_button_press();
     }
 
-    match msg.msg {
+    match msg.msg as i32 {
         WM_ERASEBKGND => lifecycle::WM_ERASEBKGND(world, entity, hwnd, wparam, lparam),
         WM_PAINT => lifecycle::WM_PAINT(world, entity, hwnd, wparam, lparam),
         WM_CLOSE => lifecycle::WM_CLOSE(world, entity, hwnd, wparam, lparam),
@@ -95,7 +113,7 @@ pub(crate) fn dispatch_window_message(
 /// ボタン（左・右・中・拡張）の押下とダブルクリックか（ツールチップの押下の印を立てる種）。
 fn is_button_press(msg: u32) -> bool {
     matches!(
-        msg,
+        msg as i32,
         WM_LBUTTONDOWN
             | WM_RBUTTONDOWN
             | WM_MBUTTONDOWN
@@ -116,14 +134,14 @@ mod tests {
     /// テスト用 `WindowMessage` を組む（hwnd 等は配送に無関係なメッセージ向け）。
     fn msg(message: u32) -> WindowMessage {
         WindowMessage {
-            hwnd: HWND(std::ptr::null_mut()),
+            hwnd: std::ptr::null_mut(),
             msg: message,
-            wparam: WPARAM(0),
-            lparam: LPARAM(0),
+            wparam: 0,
+            lparam: 0,
         }
     }
 
-    /// `dispatch_window_message` は代表メッセージ `WM_ERASEBKGND` を `Some(LRESULT(1))` に
+    /// `dispatch_window_message` は代表メッセージ `WM_ERASEBKGND` を `Some(1)` に
     /// ルーティングする（`lifecycle::WM_ERASEBKGND` の挙動が不変）。
     /// ヘッドレス: 実 HWND / メッセージループ不要。
     #[test]
@@ -131,10 +149,10 @@ mod tests {
         let world = Rc::new(RefCell::new(EcsWorld::new()));
         let entity = world.borrow_mut().world_mut().spawn(()).id();
 
-        let ret = dispatch_window_message(&world, entity, &msg(WM_ERASEBKGND));
+        let ret = dispatch_window_message(&world, entity, &msg(WM_ERASEBKGND as u32));
         assert_eq!(
             ret,
-            Some(LRESULT(1)),
+            Some(1),
             "WM_ERASEBKGND は背景消去抑止の Some(LRESULT(1)) を返すべき"
         );
     }
@@ -146,7 +164,7 @@ mod tests {
         let world = Rc::new(RefCell::new(EcsWorld::new()));
         let entity = world.borrow_mut().world_mut().spawn(()).id();
 
-        let ret = dispatch_window_message(&world, entity, &msg(WM_USER));
+        let ret = dispatch_window_message(&world, entity, &msg(WM_USER as u32));
         assert!(
             ret.is_none(),
             "配送表に無い WM_USER は None（DefWindowProcW 委譲）であるべき"
@@ -174,7 +192,7 @@ mod tests {
             "初期状態は display change 未設定"
         );
 
-        let ret = dispatch_window_message(&world, entity, &msg(WM_DISPLAYCHANGE));
+        let ret = dispatch_window_message(&world, entity, &msg(WM_DISPLAYCHANGE as u32));
 
         assert!(ret.is_none(), "WM_DISPLAYCHANGE は None を返すべき");
 
@@ -191,18 +209,18 @@ mod tests {
     /// 代表メッセージ ① ダブルクリック `WM_LBUTTONDBLCLK`。
     /// `dispatch_window_message` は `mouse_dblclick_wheel::WM_LBUTTONDBLCLK` へ配送する。
     /// ヘッドレス: hit 領域を持たない最小 World（bare entity）では hit_test がターゲット
-    /// 無しを返し、何も挿入せず `Some(LRESULT(0))` を返す。
+    /// 無しを返し、何も挿入せず `Some(0)` を返す。
     #[test]
     fn dispatch_routes_lbuttondblclk_to_some_lresult_0() {
         let world = Rc::new(RefCell::new(EcsWorld::new()));
         let entity = world.borrow_mut().world_mut().spawn(()).id();
 
         // lparam=0（クリック座標 (0,0)）でも hit 領域なし → ターゲット無し → 無操作。
-        let ret = dispatch_window_message(&world, entity, &msg(WM_LBUTTONDBLCLK));
+        let ret = dispatch_window_message(&world, entity, &msg(WM_LBUTTONDBLCLK as u32));
         assert_eq!(
             ret,
-            Some(LRESULT(0)),
-            "WM_LBUTTONDBLCLK はダブルクリック処理後 Some(LRESULT(0)) を返すべき（panic 無し）"
+            Some(0),
+            "WM_LBUTTONDBLCLK はダブルクリック処理後 Some(0) を返すべき（panic 無し）"
         );
     }
 
@@ -219,19 +237,19 @@ mod tests {
         // スタックに実体のある WINDOWPOS を用意し、その生ポインタを lparam に渡す
         // （ハンドラは null 判定後に dereference するため、非 null かつ有効な番地が必要）。
         let windowpos = WINDOWPOS {
-            hwnd: HWND(std::ptr::null_mut()),
-            hwndInsertAfter: HWND(std::ptr::null_mut()),
+            hwnd: std::ptr::null_mut(),
+            hwndInsertAfter: std::ptr::null_mut(),
             x: 100,
             y: 200,
             cx: 640,
             cy: 480,
-            flags: SET_WINDOW_POS_FLAGS(0),
+            flags: 0,
         };
         let m = WindowMessage {
-            hwnd: HWND(std::ptr::null_mut()),
-            msg: WM_WINDOWPOSCHANGED,
-            wparam: WPARAM(0),
-            lparam: LPARAM(&windowpos as *const WINDOWPOS as isize),
+            hwnd: std::ptr::null_mut(),
+            msg: WM_WINDOWPOSCHANGED as u32,
+            wparam: 0,
+            lparam: &windowpos as *const WINDOWPOS as isize,
         };
 
         let ret = dispatch_window_message(&world, entity, &m);
@@ -245,7 +263,7 @@ mod tests {
     /// `dispatch_window_message` は `window_pos::WM_DPICHANGED` へ配送する。
     /// `DPI` コンポーネント不在のため DPI 更新はスキップされ、`guarded_set_window_pos` は
     /// null HWND で `Err`（warn ログのみ・panic 無し）となるが、ハンドラは常に
-    /// `Some(LRESULT(0))` を返す。ヘッドレス: 実 HWND 不要。
+    /// `Some(0)` を返す。ヘッドレス: 実 HWND 不要。
     #[test]
     fn dispatch_routes_dpichanged_to_some_lresult_0() {
         let world = Rc::new(RefCell::new(EcsWorld::new()));
@@ -253,17 +271,17 @@ mod tests {
 
         // wparam HIWORD/LOWORD = 新 DPI（96）, lparam=0 → suggested_rect は default。
         let m = WindowMessage {
-            hwnd: HWND(std::ptr::null_mut()),
-            msg: WM_DPICHANGED,
-            wparam: WPARAM(((96u32) << 16 | 96u32) as usize),
-            lparam: LPARAM(0),
+            hwnd: std::ptr::null_mut(),
+            msg: WM_DPICHANGED as u32,
+            wparam: ((96u32) << 16 | 96u32) as usize,
+            lparam: 0,
         };
 
         let ret = dispatch_window_message(&world, entity, &m);
         assert_eq!(
             ret,
-            Some(LRESULT(0)),
-            "WM_DPICHANGED は処理後 Some(LRESULT(0)) を返すべき（panic 無し）"
+            Some(0),
+            "WM_DPICHANGED は処理後 Some(0) を返すべき（panic 無し）"
         );
     }
 
@@ -287,10 +305,10 @@ mod tests {
         };
 
         let m = WindowMessage {
-            hwnd: HWND(std::ptr::null_mut()),
-            msg: WM_ACTIVATE,
-            wparam: WPARAM(0), // WA_INACTIVE
-            lparam: LPARAM(0),
+            hwnd: std::ptr::null_mut(),
+            msg: WM_ACTIVATE as u32,
+            wparam: 0, // WA_INACTIVE
+            lparam: 0,
         };
         let ret = dispatch_window_message(&world, character, &m);
 
@@ -316,7 +334,7 @@ mod tests {
             (character, balloon)
         };
         let active = WindowMessage {
-            wparam: WPARAM(1), // WA_ACTIVE
+            wparam: 1, // WA_ACTIVE
             ..m
         };
         dispatch_window_message(&stray_world, stray_char, &active);
@@ -338,7 +356,7 @@ mod tests {
         let world = Rc::new(RefCell::new(EcsWorld::new()));
         let entity = world.borrow_mut().world_mut().spawn(()).id();
 
-        let ret = dispatch_window_message(&world, entity, &msg(WM_NCDESTROY));
+        let ret = dispatch_window_message(&world, entity, &msg(WM_NCDESTROY as u32));
         assert!(
             ret.is_none(),
             "WM_NCDESTROY は配送表に無く None（DefWindowProcW 委譲）であるべき（破棄は registry drop 駆動）"
@@ -358,7 +376,7 @@ mod tests {
             WM_MBUTTONDBLCLK,
             WM_XBUTTONDBLCLK,
         ] {
-            assert!(is_button_press(m), "{m:#x}");
+            assert!(is_button_press(m as u32), "{m:#x}");
         }
         for m in [
             WM_LBUTTONUP,
@@ -369,7 +387,7 @@ mod tests {
             WM_MOUSEWHEEL,
             WM_NCLBUTTONDOWN,
         ] {
-            assert!(!is_button_press(m), "{m:#x}");
+            assert!(!is_button_press(m as u32), "{m:#x}");
         }
     }
 }

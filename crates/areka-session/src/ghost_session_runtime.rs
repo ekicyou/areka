@@ -9,43 +9,51 @@ use std::time::Instant;
 
 use areka_ghost::GhostRuntime;
 use areka_kanade::{BootOrigin, CloseReason, ReloadScope};
+use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_sylphya::PersistFailure;
 use bevy_ecs::world::World;
 
-use super::{GhostBootInputsSource, GhostSlot};
+use super::{GhostBootInputsSource, GhostSeatOrigin, GhostSeats, seat_current};
 use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
-use crate::boot_resolve::{BalloonDecision, GhostDecision, write_switch_drop};
+use crate::boot_resolve::{BalloonDecision, GhostDecision};
 use crate::runtime_boot;
 use areka_runtime::frame::RuntimeWiring;
+use areka_runtime::scope_scale::ScopeScaleCells;
 
 /// 実行系に結びつく窓側の結線をやり直す。`wire_balloon_choice`（窓の側）は含めない。
 pub(crate) fn rewire_runtime_consumers(
     world: &mut World,
+    seat: Option<GhostSeatId>,
+    origin: GhostSeatOrigin,
     runtime: &GhostRuntime,
     ghost: &GhostDecision,
     balloon: &BalloonDecision,
+    scope_scale: Option<ScopeScaleCells>,
 ) {
-    // kanade Sender クローンで MouseWiring（NonSend・Presenter）を挿入する。挿入は wire_runtime 成功後＝
-    // RuntimeWiring 挿入済みなので、presenter 経由の region 解決が成立する。
+    // kanade Sender クローンで MouseWiring を作って預ける（`bind_pending_input` が席の表へ移す）。region は押された時に窓の席の
+    // RuntimeWiring（`put_session` が席の表へ据える）の presenter で解く。
     let sender = runtime.kanade().clone();
-    areka_input::wire_mouse_input(world, sender);
+    areka_input::wire_mouse_input(
+        world,
+        sender,
+        &areka_ghost::config::listed_ghost_name(runtime.mount()),
+    );
     // 右クリックメニューの結線・枠の登記 8 本・置換語の載せ直し（本体の `wire_body_after_runtime`）。
     (BodySystems::of(world).after_runtime_wired)(world, runtime);
-    // 位置永続の World 結線: ゴースト窓を保持する同一 World へ sylphya publisher clone を持つ PersistWiring
-    // （NonSend）を差し、DragEnd→persist_entries の write-through 導管を確立する。続けて起動成功時の記憶を書く。
-    crate::boot_seam::on_boot_ok(world, runtime, ghost, balloon);
-    // 選択確定通知の受信結線: 呼び手が続けて `wire_balloon_choice` で挿入する `ChoiceSelectionInbox` を毎フレーム
+    // 席が分かれば、その席の記憶の送り口を新しい実行系へ結び直す。続けて起動成功時の記憶を書く。
+    crate::boot_seam::on_boot_ok(world, seat, origin, runtime, ghost, balloon);
+    // 選択確定通知の受信結線: 呼び手が続けて `wire_balloon_choice` で作る席の `ChoiceSelectionInbox` を毎フレーム
     // drain し、dispatcher の inbox 経由で kanade へ全件転送する系（登録は `register_systems`）の送り口を置く。
     // 送り先が dispatcher なのは、押下の選択を再生の `ChoiceWaiting` と同じ inbox に並べて追い越させないため。
     areka_input::choice_drain::wire_choice_drain(world, runtime.dispatcher().clone());
     // 窓の矩形の読み手を新しい実行系へ登録する。
-    super::ghost_session_scope_rect::wire(world, runtime);
+    // 席を据える前の起動は、席を据えるとき（`seat_session`）に結ぶ。
+    if let Some(seat) = seat {
+        super::ghost_session_scope_rect::wire(world, seat, runtime);
+    }
     // 倍率と DPI の読み手を毎フレームの配線の表で登録する。
-    let table = world
-        .get_non_send::<RuntimeWiring>()
-        .map(RuntimeWiring::scope_scale_table);
-    super::ghost_session_scope_scale::wire(runtime.sylphya_reader(), table);
+    super::ghost_session_scope_scale::wire(runtime.sylphya_reader(), scope_scale);
 }
 
 /// shiori だけの読み直しの答え（呼び手 `switch_to` が段・既定への戻し・致命を選ぶ）。
@@ -60,51 +68,61 @@ pub enum RuntimeRebuild {
 }
 
 /// shiori だけの読み直しの本体: 置き場の単位から実行系だけを外して
-/// 降ろし（窓・seriko・loop ticker・束は残る）、降ろした直後の記憶を `switch_to` と同じ引数で書き、
+/// 降ろし（窓・seriko・loop ticker・束は残る）、降ろした直後の名簿の書き換えを `switch_to` と同じ意味で行い、
 /// 起動時と同じ作り口（[`GhostBootInputsSource`]）で由来 `Reloaded{Shiori}` の実行系を今のシェルで
-/// 起こし、付け直して [`rewire_runtime_consumers`] をやり直す。`target_name` は印に書く切替先の名前。
+/// 起こし、付け直して [`rewire_runtime_consumers`] をやり直す。`target_name` は記録に載せる切替先の名前。
 ///
 /// 外している間も単位は置き場に戻しておく＝失敗して呼び手が既定へ戻す `take_down` は seriko・ticker
 /// を正しく降ろす。起動の失敗の記録は `boot_runtime` が 1 度だけ残す（ここでは記録し直さない）。
-pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> RuntimeRebuild {
+pub fn rebuild_runtime_in_place(
+    world: &mut World,
+    seat: GhostSeatId,
+    target_name: &str,
+) -> RuntimeRebuild {
     let no_context = |reason: &str| {
         tracing::error!(
             event = "reload_runtime_no_context",
             reason,
+            seat = %seat,
+            ghost = %target_name,
             "実行系を組み直す材料が無い（置き場の単位には手を付けていない）"
         );
         RuntimeRebuild::BootFailed
     };
-    let Some(ctx) = world.get_resource::<BootContext>() else {
+    if !world.contains_resource::<BootContext>() {
         return no_context("boot_context");
-    };
-    let (cfg, ghost, balloon) = (
-        ctx.current.cfg.clone(),
-        ctx.current.ghost.clone(),
-        ctx.current.balloon.clone(),
-    );
-    let (app_profile_dir, mark) = (
-        ctx.app_profile_dir.clone(),
-        (!ctx.argv_session).then_some(target_name),
-    );
+    }
     if !world.contains_non_send::<GhostBootInputsSource>() {
         return no_context("inputs_source");
     }
-    let Some(mut slot) = world.get_non_send_mut::<GhostSlot>() else {
+    let Some(current) = seat_current(world, seat) else {
+        return no_context("seat_current");
+    };
+    let (cfg, ghost, balloon) = (
+        current.cfg.clone(),
+        current.ghost.clone(),
+        current.balloon.clone(),
+    );
+    let Some(mut slot) = world.get_non_send_mut::<GhostSeats>() else {
         return no_context("slot");
     };
     // 束が無い単位（LogSink へ倒れた腕など）は組み直せない。単位はそのまま置き場に残す。
     let Some((session, sources)) = slot
-        .0
-        .as_mut()
+        .get_mut(seat)
         .and_then(|s| s.sink_sources().cloned().map(|sources| (s, sources)))
     else {
         drop(slot);
         return no_context("sink_sources");
     };
     let shell = session.current_shell_folder();
+    let ghost_dir = session.ghost_dir().to_path_buf();
     let old = session.split_runtime();
     drop(slot);
+    let shell = crate::boot_resolve::running_shell_field(
+        world.get_resource::<BootContext>().map(|ctx| &ctx.roots),
+        &ghost_dir,
+        shell,
+    );
 
     if let Some(old) = old {
         let started = Instant::now();
@@ -113,14 +131,30 @@ pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> Runtime
         if result.is_err() {
             tracing::error!(
                 event = "ghost_switch_down_failed",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 ms,
                 "実行系を降ろすのに失敗した——戻す先が無いので組み直しを続ける"
             );
         }
-        tracing::info!(event = "ghost_switch_down_ms", ms, "実行系を降ろした");
+        tracing::info!(
+            event = "ghost_switch_down_ms",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            ms,
+            "実行系を降ろした"
+        );
     }
-    // `switch_to` の降ろした直後の記憶と同じ意味・同じ引数で書く。
-    if let Err(failure) = write_switch_drop(&app_profile_dir, mark) {
+    // `switch_to` の降ろした直後の名簿の書き換えと同じ意味で書く。
+    let folder = crate::boot_resolve::running_folder(&ghost);
+    let writes_app = crate::ghost_session::ghost_seats::writes_app_scope(world, Some(seat));
+    if let Err(failure) = crate::seat_roster::try_update(world, |roster, dir| {
+        if writes_app {
+            roster.replace(dir, seat, &folder)
+        } else {
+            Ok(())
+        }
+    }) {
         return RuntimeRebuild::WriteFailed(failure);
     }
     let inputs = (world.non_send::<GhostBootInputsSource>().0)(
@@ -129,30 +163,49 @@ pub fn rebuild_runtime_in_place(world: &mut World, target_name: &str) -> Runtime
             scope: ReloadScope::Shiori,
         },
     );
+    let (kanade_stop, notices) = std::sync::mpsc::channel();
     let Ok(runtime) = runtime_boot::boot_runtime(
         world,
         inputs.wiring,
         &sources,
-        inputs.kanade_stop,
+        kanade_stop,
         shell.as_deref(),
     ) else {
         return RuntimeRebuild::BootFailed;
     };
     drop(sources);
-    rewire_runtime_consumers(world, &runtime, &ghost, &balloon);
-    let mut slot = world.get_non_send_mut::<GhostSlot>();
-    if let Some(session) = slot.as_mut().and_then(|slot| slot.0.as_mut()) {
-        session.attach_runtime(runtime);
+    let scope_scale =
+        in_seat_map::<RuntimeWiring>(world, seat).map(RuntimeWiring::scope_scale_table);
+    let origin = super::ghost_seats::seat_origin(world, seat).unwrap_or(GhostSeatOrigin::Startup);
+    rewire_runtime_consumers(
+        world,
+        Some(seat),
+        origin,
+        &runtime,
+        &ghost,
+        &balloon,
+        scope_scale,
+    );
+    crate::body_systems::bind_seat_wiring(world, seat);
+    crate::switch_seat::bind_pending_switch_lines(world, seat);
+    let mut slot = world.get_non_send_mut::<GhostSeats>();
+    if let Some(session) = slot.as_mut().and_then(|slot| slot.get_mut(seat)) {
+        session.drain_notices_on_remove(seat);
+        session.attach_runtime(runtime, notices);
         return RuntimeRebuild::Rebuilt;
     }
     drop(slot);
     tracing::error!(
         event = "reload_runtime_slot_lost",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         "組み直している間に置き場の単位が消えた——起こした実行系を降ろす"
     );
     if runtime.shutdown(CloseReason::System).is_err() {
         tracing::error!(
             event = "ghost_switch_down_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "起こした実行系を降ろすのに失敗した"
         );
     }

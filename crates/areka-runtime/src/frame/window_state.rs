@@ -24,7 +24,8 @@ use wintf::ecs::window::{BandOp, StayOnTop, WindowBandQueue};
 
 use crate::session_hooks::SessionHooks;
 use crate::window_state_cue::WindowStateDirective;
-use areka_placement::spawn::GhostWindows;
+use areka_placement::seat::{GhostSeatId, in_seat_map};
+use areka_placement::seat_windows::seat_windows;
 
 /// ゴーストごとの常に手前の状態（`RuntimeWiring` の欄・既定＝受信端なし・オフ）。
 ///
@@ -64,12 +65,13 @@ fn decide_transition(on: bool, directive: WindowStateDirective) -> Transition {
 /// Update の相：受信端を到着順に取り出して状態へ当てる。
 ///
 /// 呼び手は `frame.rs` の重なりの取り出しの相の直後。
-pub fn run_window_state_phase(state: &mut StayOnTopState, world: &mut World) {
+/// 当てる窓は `seat` の窓だけ（ほかの席の窓の常に手前は変えない）。
+pub fn run_window_state_phase(state: &mut StayOnTopState, seat: GhostSeatId, world: &mut World) {
     let Some(rx) = state.rx.as_ref() else {
         return;
     };
     // 窓の正本が無い間はチャネルが保留を兼ねる（取り出さない）。
-    let Some(windows) = world.get_resource::<GhostWindows>() else {
+    let Some(windows) = seat_windows(world, seat) else {
         return;
     };
     let directives: Vec<WindowStateDirective> = rx.try_iter().collect();
@@ -87,10 +89,11 @@ pub fn run_window_state_phase(state: &mut StayOnTopState, world: &mut World) {
         .copied()
         .filter(|entity| world.get_entity(*entity).is_ok())
         .collect();
-    let ghost = ghost_name(world);
+    let ghost = ghost_name(world, Some(seat));
     let dropped = registered.len() - targets.len();
     if dropped > 0 {
         debug!(
+            seat = %seat,
             ghost,
             dropped, "[window_state] 正本に載っているが World に居ない窓を飛ばす"
         );
@@ -175,9 +178,8 @@ pub enum DiscardReason {
 /// オンのまま降ろすときだけ `info!` で残す（オフ・結線が無いなら何も書かない・状態は動かさない）。
 ///
 /// 状態そのものは `RuntimeWiring` と一緒に消える。
-pub fn log_stay_on_top_discard(world: &World, reason: DiscardReason) {
-    let on = world
-        .get_non_send::<super::RuntimeWiring>()
+pub fn log_stay_on_top_discard(world: &World, seat: GhostSeatId, reason: DiscardReason) {
+    let on = in_seat_map::<super::RuntimeWiring>(world, seat)
         .is_some_and(|wiring| wiring.window_state.on);
     if !on {
         return;
@@ -188,14 +190,16 @@ pub fn log_stay_on_top_discard(world: &World, reason: DiscardReason) {
         DiscardReason::Reload => "reload",
     };
     info!(
-        ghost = ghost_name(world),
+        seat = %seat,
+        ghost = ghost_name(world, Some(seat)),
         reason, "[window_state] 常に手前のまま降ろした（状態は捨てる）"
     );
 }
 
 /// 記録のゴーストの名（今のゴーストのフォルダの名・無ければ `-`）。
-fn ghost_name(world: &World) -> String {
-    (SessionHooks::of(world).ghost_folder)(world).unwrap_or_else(|| "-".to_owned())
+fn ghost_name(world: &World, seat: Option<GhostSeatId>) -> String {
+    seat.and_then(|seat| (SessionHooks::of(world).ghost_folder)(world, seat))
+        .unwrap_or_else(|| "-".to_owned())
 }
 
 fn directive_text(on: bool) -> &'static str {

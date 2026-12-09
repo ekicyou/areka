@@ -1,6 +1,18 @@
 //! GraphicsCommandList コンポーネントのテスト（対象は `src/ecs/graphics/command_list.rs`）
 
+use wintf::com::shared::D2D1CommandList;
 use wintf::ecs::{GraphicsCommandList, GraphicsCore};
+
+use crate::bindings::ID2D1DeviceContext;
+
+fn new_command_list(graphics: &GraphicsCore) -> D2D1CommandList {
+    let dc: &ID2D1DeviceContext = graphics
+        .device_context()
+        .expect("device context")
+        .as_interface();
+    // SAFETY: `dc` は生きているデバイスコンテキスト。
+    D2D1CommandList::new(unsafe { dc.CreateCommandList() }.expect("command list"))
+}
 
 /// empty() は内部 CommandList を持たない
 #[test]
@@ -13,8 +25,7 @@ fn empty_has_no_command_list() {
 #[test]
 fn new_wraps_real_command_list() {
     let graphics = GraphicsCore::new().expect("GraphicsCore creation");
-    let dc = graphics.device_context().expect("device context");
-    let raw = unsafe { dc.CreateCommandList() }.expect("command list");
+    let raw = new_command_list(&graphics);
 
     let component = GraphicsCommandList::new(raw.clone());
     assert!(component.command_list().is_some());
@@ -25,8 +36,7 @@ fn new_wraps_real_command_list() {
 #[test]
 fn clone_and_partial_eq_semantics() {
     let graphics = GraphicsCore::new().expect("GraphicsCore creation");
-    let dc = graphics.device_context().expect("device context");
-    let raw = unsafe { dc.CreateCommandList() }.expect("command list");
+    let raw = new_command_list(&graphics);
 
     let a = GraphicsCommandList::new(raw);
     let b = a.clone();
@@ -35,7 +45,7 @@ fn clone_and_partial_eq_semantics() {
     assert_eq!(GraphicsCommandList::empty(), GraphicsCommandList::empty());
     assert_ne!(a, GraphicsCommandList::empty());
 
-    let other = unsafe { dc.CreateCommandList() }.expect("second command list");
+    let other = new_command_list(&graphics);
     assert_ne!(a, GraphicsCommandList::new(other));
 }
 

@@ -4,12 +4,13 @@
 //! バルーンは検体の同梱バルーンから写し、写した木は消さない。
 
 use areka_kanade::ChangeOrigin;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 use sample_ghost_kit::SampleRoot;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::{GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch};
-use crate::boot_config::BootContext;
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::boot_resolve::{BalloonDecision, BalloonRoute, DEFAULT_GHOST_FOLDER, read_last_balloon};
 use crate::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
@@ -67,6 +68,7 @@ fn switch_to_b(
     let (flow, events) = capture(|| {
         let verdict = request_ghost_switch(
             &mut rig.world,
+            GhostSeatId::FIRST,
             SwitchRequest {
                 ghost: GhostSpec::Folder("B".to_owned()),
                 raise_event: false,
@@ -77,7 +79,7 @@ fn switch_to_b(
         let done = rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls(settled).len() == 1
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         });
         (verdict, done)
     });
@@ -85,7 +87,10 @@ fn switch_to_b(
     assert!(rig.shutdown(), "降ろせる");
     assert_eq!(flow, (SwitchVerdict::Accepted, true), "{events:?}");
     assert!(!exited, "終了しない: {events:?}");
-    let balloon = rig.world.resource::<BootContext>().current.balloon.clone();
+    let balloon = crate::ghost_seats_test_support::current_for_test(&rig.world)
+        .expect("席の決め")
+        .balloon
+        .clone();
     (balloon, events, rig)
 }
 
@@ -202,7 +207,11 @@ fn a_kept_balloon_folder_that_is_gone_fails_the_balloon_stage_with_the_reason() 
     let (mut rig, _) = running_a_with_inner(scripted(r"\0B\e"));
     // 動いている A の窓が握るファイルは消さず、文脈の場所だけを差し替える。
     let gone = rig.root.dir().join("no-balloon-here");
-    rig.world.resource_mut::<BootContext>().current.balloon.dir = gone.clone();
+    crate::ghost_seats_test_support::current_for_test_mut(&mut rig.world)
+        .expect("席の決め")
+        .0
+        .balloon
+        .dir = gone.clone();
     let companion = rig.add_ghost_balloon_copy(DEFAULT_GHOST_FOLDER, BALLOON, "emo2の同梱");
 
     let (balloon, events, _rig) = switch_to_b(rig, DEFAULT_GHOST_FOLDER);

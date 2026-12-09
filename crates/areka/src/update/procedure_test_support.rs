@@ -145,6 +145,7 @@ pub(super) fn spec(kind: TargetKind, name: &str, homeurl: Option<&str>) -> Targe
         dir: PathBuf::from(format!("root/{name}")),
         name: name.to_owned(),
         descript_homeurl: homeurl.map(str::to_owned),
+        alias: false,
     }
 }
 
@@ -154,6 +155,7 @@ pub(super) fn order(
     summary: SummaryKind,
 ) -> UpdateOrder {
     UpdateOrder {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         targets,
         reason,
         summary,

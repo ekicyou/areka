@@ -7,6 +7,9 @@
 //! 段（`frame_system`）をそのまま回す。台詞は置き場のゴーストの dispatcher へ合成の Tick を
 //! 注入して進める（止めれば台詞の時計は進まない）。判定は集めてから 1 回・降ろすのは有界に行う。
 
+use crate::ghost_seats_test_support::session_for_test;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -17,7 +20,6 @@ use log_capture_kit::{CapturedEvent, capture};
 use sample_ghost_kit::SampleRoot;
 use wintf::ecs::WindowPos;
 
-use super::GhostSlot;
 use super::shell_balloon_switch_session_lap_test_support::*;
 use crate::boot_resolve::read_last_shell;
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
@@ -140,10 +142,7 @@ fn sizes(of: [(i32, i32); 2]) -> Vec<Option<(i32, i32)>> {
 
 /// 置き場のゴーストの記憶の書き手へ柵を掛ける（書き終えた記憶を実 fs から読めるようにする）。
 pub(super) fn fence(rig: &SwitchRig) {
-    let fenced = rig
-        .world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let fenced = session_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .is_some_and(|runtime| runtime.sylphya_publisher().barrier().is_ok());
     assert!(fenced, "記憶の書き手へ柵を掛けられない");
@@ -189,8 +188,8 @@ fn shell_name(rig: &SwitchRig, folder: &str) -> String {
 /// 中断の旗の持ち物が生きた送出端につながっているか（会話の状態の持ち物が作り直されていない）。
 fn user_break_live(rig: &mut SwitchRig) -> bool {
     rig.world
-        .get_non_send_mut::<UserBreakWiring>()
-        .is_some_and(|mut w| w.flag_source_connected())
+        .first_seat_map_mut::<UserBreakWiring>()
+        .is_some_and(|w| w.flag_source_connected())
 }
 
 // ---------------------------------------------------------------- 往復
@@ -318,7 +317,9 @@ fn script_shell_switch_round_trips_with_raise_event() {
 /// 今の見え方（キャラ窓ごとの装着の子・窓寸・シェルの表示）。
 pub(super) fn look_of(rig: &SwitchRig, windows: &GhostWindows) -> Look {
     let world = &rig.world;
-    let presenter = world.get_non_send::<RuntimeWiring>().map(|w| w.presenter());
+    let presenter = world
+        .first_seat_map::<RuntimeWiring>()
+        .map(|w| w.presenter());
     let mut look = Look::default();
     for scope in windows.scopes() {
         let window = windows.char_window(scope).unwrap();
@@ -344,7 +345,7 @@ pub(super) fn look_of(rig: &SwitchRig, windows: &GhostWindows) -> Look {
 /// 段の名前（`None`＝印が無い）。
 fn stage(rig: &SwitchRig) -> Option<&'static str> {
     rig.world
-        .get_non_send::<SkinSwitchInFlight>()
+        .first_seat_map::<SkinSwitchInFlight>()
         .map(|f| match &f.stage {
             SkinSwitchStage::Waiting { built: None, .. } => "waiting",
             SkinSwitchStage::Waiting { built: Some(_), .. } => "built",
@@ -467,6 +468,7 @@ fn menu_switch_to_the_current_shell_rebuilds_and_raises_both_events() {
     });
     let verdict = request_skin_switch(
         &mut lap.rig.world,
+        GhostSeatId::FIRST,
         SkinRequest {
             kind: SkinKind::Shell,
             target: SkinSpec::Folder("master".to_owned()),

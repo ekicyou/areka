@@ -33,9 +33,9 @@
 //! 兄弟ファイルと同じく、**鎖と鎖の外の窓との前後関係は主張しない**（鎖は塊として動き、
 //! 鎖の外の窓を追い越すことがある）。固定するのは ⑴ 鎖の中の相対順 ⑵ 鎖の外どうしの相対順。
 
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{GW_HWNDNEXT, GetWindow};
-use windows::core::w;
+use windows_core::w;
+
+use crate::bindings::{GW_HWNDNEXT, GetWindow, HWND};
 
 use super::api_owner_chain_probe_tests::{
     arrange_z, create_probe_window, destroy_all, ensure_ime_anchor, link_chain, only, place_after,
@@ -55,7 +55,8 @@ const DECLARED: [usize; CHAIN_SIZE] = [0, 1, 2, 3];
 /// その窓の生の 1 つ奥の窓（不可視の窓も含む・`GW_HWNDNEXT`）。
 fn raw_next(hwnd: HWND) -> Option<HWND> {
     // SAFETY: Win32 境界。窓ハンドルに対する読み取り専用の走査。
-    unsafe { GetWindow(hwnd, GW_HWNDNEXT) }.ok()
+    let next = unsafe { GetWindow(hwnd, GW_HWNDNEXT as u32) };
+    (!next.is_null()).then_some(next)
 }
 
 /// 先頭が 2 番目の**生の直後**に居るか（初版の後押しが空振りする引き金）。

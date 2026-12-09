@@ -23,8 +23,8 @@
 //! その和が `src/*.rs` の実ファイル集合と一致することを
 //! `every_source_file_is_either_scanned_or_explicitly_excluded` が突き合わせる。
 //! `PURE_SOURCES` には結線層のうち `windows` を触らないファイルも載る。
-//! 走査が禁じるのは `windows` 系 crate と `wintf::com`（`use wintf::{com::…}` の
-//! まとめた形も字 `com::` で拾う）で、`wintf::ecs` の資源を取り込むのは許す。
+//! 走査が禁じるのは `windows` 系 crate・crate の束縛（字 `bindings::`・`bindings_`）と `wintf::com`
+//! （`use wintf::{com::…}` のまとめた形も字 `com::` で拾う）で、`wintf::ecs` の資源を取り込むのは許す。
 //!
 //! ## 依存方向（強制）
 //!
@@ -41,6 +41,28 @@
 
 pub mod actor;
 pub mod balloon_overrides;
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+mod bindings;
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+#[allow(
+    dead_code,
+    reason = "windows-bindgen は多重定義のメソッドを名で絞れず両方を出す"
+)]
+mod bindings_font_face4;
 pub mod canvas;
 pub mod choice;
 pub mod color;
@@ -57,6 +79,7 @@ pub mod segment;
 pub mod sink;
 pub mod state;
 pub mod surface;
+mod talk_owner;
 mod underline;
 pub mod viewbox;
 pub mod viewbox_draw;
@@ -136,6 +159,10 @@ mod budouy_spike {
 }
 
 #[cfg(test)]
+#[global_allocator]
+static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();
+
+#[cfg(test)]
 mod tests {
     use super::TextLayerError;
 
@@ -171,12 +198,22 @@ mod tests {
     /// [`every_source_file_is_either_scanned_or_explicitly_excluded`] が共有する。
     const PURE_SOURCES: &[(&str, &str)] = &[
         ("actor_attach.rs", include_str!("actor_attach.rs")),
+        ("actor_forget.rs", include_str!("actor_forget.rs")),
         ("actor_present.rs", include_str!("actor_present.rs")),
         ("actor_held.rs", include_str!("actor_held.rs")),
         ("actor_held_tests.rs", include_str!("actor_held_tests.rs")),
         (
             "actor_frame_memo_tests.rs",
             include_str!("actor_frame_memo_tests.rs"),
+        ),
+        (
+            "actor_frame_gate_tests.rs",
+            include_str!("actor_frame_gate_tests.rs"),
+        ),
+        ("actor_frame_whole.rs", include_str!("actor_frame_whole.rs")),
+        (
+            "actor_present_alloc_tests.rs",
+            include_str!("actor_present_alloc_tests.rs"),
         ),
         (
             "actor_surface_limit_tests.rs",
@@ -409,6 +446,7 @@ mod tests {
         ),
         // 手動の送りの公開の口。
         ("actor_scroll.rs", include_str!("actor_scroll.rs")),
+        ("talk_owner.rs", include_str!("talk_owner.rs")),
         (
             "actor_scroll_tests.rs",
             include_str!("actor_scroll_tests.rs"),
@@ -431,6 +469,7 @@ mod tests {
         "actor_decoration.rs",
         "actor_decoration_frame_tests.rs",
         "actor_decoration_tests.rs",
+        "actor_forget_tests.rs",
         "actor_inline_marker_tests.rs",
         "actor_lookahead_shapes_tests.rs",
         "actor_lookahead_tests.rs",
@@ -446,6 +485,8 @@ mod tests {
         "actor_tests.rs",
         "actor_underline_present_tests.rs",
         "actor_writing_warn_tests.rs",
+        "bindings.rs",
+        "bindings_font_face4.rs",
         "draw.rs",
         "draw_catalog.rs",
         "draw_catalog_tests.rs",
@@ -455,6 +496,7 @@ mod tests {
         "draw_probe_invariant_tests.rs",
         "draw_metrics.rs",
         "draw_metrics_styled_tests.rs",
+        "draw_probe_cache.rs",
         "draw_test_support.rs",
         "marker_surface.rs",
         "marker_surface_tests.rs",
@@ -497,7 +539,7 @@ mod tests {
     #[test]
     fn pure_layer_modules_have_no_windows_imports() {
         // 走査面が痩せても述語は緑のままなので、母数を固定して「黙って減る」経路を塞ぐ。
-        assert_eq!(PURE_SOURCES.len(), 89, "走査する純粋層モジュールの母数");
+        assert_eq!(PURE_SOURCES.len(), 94, "走査する純粋層モジュールの母数");
         const FORBIDDEN: &[&str] = &[
             "use windows",
             "windows::",
@@ -507,6 +549,9 @@ mod tests {
             "wintf::com",
             // `use wintf::{com::.., ecs::..};` のまとめた import は `wintf::com` の字にならない。
             "com::",
+            // Windows の名前は crate の束縛（`bindings`・`bindings_<名>`）から入る。
+            "bindings::",
+            "bindings_",
         ];
         for (name, src) in PURE_SOURCES {
             for pat in FORBIDDEN {

@@ -23,6 +23,7 @@
 //! | `basewareversion` | NOTIFY | Ref0=`config.baseware_version`・Ref1=`config.baseware_name`（Ref2 省略） |
 //! | `OnSecondChange` | GET（talk 再生可能時）／NOTIFY（talk 再生不能時） | Ref0=`now の 100ns の数 / 36_000_000_000` の 10 進文字列・Ref1=`"0"`・Ref2=`"0"`・Ref3=`"1"`(GET)/`"0"`(NOTIFY) |
 //! | `OnClose` | GET | Ref0=`reason.as_ref_str()`（"user"/"system"）・"user" のみ Ref1=Ref2=スコープ番号（ForceQuit の NOTIFY は Ref0 のみ） |
+//! | `OnCloseAll` | GET／NOTIFY | `OnClose` と同じ並び（NOTIFY は Ref0 のみ・組み立ては `events_close_all.rs`） |
 //! | `OnDestroy` | NOTIFY（台詞の切れ目の口の印） | Ref0=`reload`（SHIORI だけの読み直し・`areka_session::reload` が渡す列のまま） |
 //! | `OnChoiceSelectEx` | GET | Ref0=ラベル・Ref1=選択肢 ID・Ref2 以降=付随参照列（空なら位置なし） |
 //! | `OnChoiceSelect` | GET | Ref0=選択肢 ID |
@@ -30,6 +31,7 @@
 //! | `OnChoiceTimeout` | GET | Ref0=タイムアウトした選択肢を含むトークの起動スクリプト |
 //! | `OnGhostChanging` | GET | Ref0〜3=切替先の本体側の名前・出どころ・名前・フォルダの絶対パス |
 //! | `OnGhostChanged` | GET | Ref0〜3=直前のゴーストの本体側の名前・切替時の台本・名前・パス・Ref4〜6=空・Ref7=シェルのフォルダ名 |
+//! | `OnGhostCalled` | GET | Ref0〜3=呼んだゴーストの本体側の名前・`OnGhostCalling` の台本・名前・パス・Ref4〜6=空・Ref7=シェルのフォルダ名 |
 //! | 汎用の入口（許可表の名前） | GET／NOTIFY | 渡された列のまま |
 //! | 返しのイベント（`\![get,property]` の逐語の名前） | GET | Ref0 以降=値の列（欠番は空・詰めない） |
 //! | `OnInstallBegin` | GET（汎用の入口） | References なし |
@@ -135,6 +137,8 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     "OnSecondChange",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnClose:1
     "OnClose",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnCloseAll:1
+    "OnCloseAll",
     // shiori の読み直しの 1 語。NOTIFY・Ref0=`reload`。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnDestroy:1
     "OnDestroy",
@@ -152,6 +156,8 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     "OnGhostChanging",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnGhostChanged:1
     "OnGhostChanged",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnGhostCalled:1
+    "OnGhostCalled",
     // インストール系の 8 語。汎用の入口から送る。送り先を他の
     // ゴーストへ移す場面は作らないので `OnInstallReroute` は載せない。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnInstallBegin:1
@@ -278,6 +284,17 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     "OnShellScaling",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnBalloonScaling:1
     "OnBalloonScaling",
+    // 他のゴーストの呼び出しと出入りの 5 語。
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnGhostCalling:1
+    "OnGhostCalling",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnGhostCallComplete:1
+    "OnGhostCallComplete",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnOtherGhostBooted:1
+    "OnOtherGhostBooted",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnOtherGhostClosed:1
+    "OnOtherGhostClosed",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnOtherGhostChanged:1
+    "OnOtherGhostChanged",
 ];
 
 /// `id` が送出許可集合（[`ALLOWED_EVENT_IDS`]）に属するかを判定する。
@@ -395,6 +412,29 @@ pub(crate) fn on_ghost_changed(
 ) -> ShioriCall {
     ShioriCall::Get {
         id: EventId::Static("OnGhostChanged"),
+        references: vec![
+            from.sakura_name.clone(),
+            from.script.clone(),
+            from.name.clone(),
+            from.dir.clone(),
+            String::new(),
+            String::new(),
+            String::new(),
+            shell_folder.to_string(),
+        ],
+        status: ExecutionStatus::derive(snapshot),
+    }
+}
+
+/// `OnGhostCalled`（GET・Ref0〜3＝呼んだゴーストの本体側の名前・`OnGhostCalling` の台本・名前・パス、
+/// Ref4〜6＝空、Ref7＝呼ばれたゴーストのシェルのフォルダ名）。
+pub(crate) fn on_ghost_called(
+    from: &ChangedFrom,
+    shell_folder: &str,
+    snapshot: &ExecutionSnapshot,
+) -> ShioriCall {
+    ShioriCall::Get {
+        id: EventId::Static("OnGhostCalled"),
         references: vec![
             from.sakura_name.clone(),
             from.script.clone(),

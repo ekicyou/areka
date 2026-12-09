@@ -26,6 +26,22 @@ pub fn binding(character_id: u32, balloon_id: u32) -> BalloonBinding {
     }
 }
 
+/// スコープ `scope` を最後の面・知らせた窓の組・警告済みの 3 つに覚えさせる。
+pub fn remember_scope(ledger: &mut BalloonStatusLedger, scope: u32) {
+    ledger.last_surface.insert(scope, 5);
+    ledger.last_stage.insert(scope, (true, 5, 1));
+    ledger.surface_unknown_warned.insert(scope);
+}
+
+/// スコープ `scope` を最後の面・知らせた窓の組・警告済みのそれぞれで覚えているか。
+pub fn remembers_scope(ledger: &BalloonStatusLedger, scope: u32) -> [bool; 3] {
+    [
+        ledger.last_surface.contains_key(&scope),
+        ledger.last_stage.contains_key(&scope),
+        ledger.surface_unknown_warned.contains(&scope),
+    ]
+}
+
 // 本体のテスト（`crates/areka/src/runtime_tests/`）が使う私有の関数（中で記録を出す相の部品）と欄へそのまま渡す口（`test-support` のときだけ・
 // 本番の可視性は変えない）。
 #[cfg(feature = "test-support")]
@@ -33,14 +49,19 @@ use bevy_ecs::world::World;
 #[cfg(feature = "test-support")]
 use std::collections::BTreeMap;
 
-/// [`super::report_observed`] へそのまま渡す。
+/// [`super::report_observed`] へ最初の席の届けとして渡す。
 #[cfg(feature = "test-support")]
 pub fn report_observed(
     world: &World,
     ledger: &mut BalloonStatusLedger,
     observed: &[BalloonObservation],
 ) {
-    super::report_observed(world, ledger, observed)
+    super::report_observed(
+        world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        ledger,
+        observed,
+    )
 }
 
 /// [`BalloonStatusLedger`] の送った組（`last_sent`）。

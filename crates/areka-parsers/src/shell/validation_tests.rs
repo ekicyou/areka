@@ -23,6 +23,7 @@ use super::model::{
     Shell, Surface, SurfaceAlias, SurfaceAppend,
 };
 use super::parse;
+use crate::shell::PatternWait;
 
 /// ukadoc 準拠の自前通し断片（主軸）— surface 定義・element overlay・collision 矩形・
 /// animation（bind / random / bind+random）・負 ID overlay・surface.append（範囲）・
@@ -148,7 +149,7 @@ kero.surface.alias
                         method: DrawMethod::new("overlay".to_string()),
                         surface_id: 20,
                         target: "20".into(),
-                        wait: 100,
+                        wait: PatternWait::fixed(100),
                         x: 0,
                         y: 0,
                     }],
@@ -162,7 +163,7 @@ kero.surface.alias
                             method: DrawMethod::new("overlay".to_string()),
                             surface_id: 21,
                             target: "21".into(),
-                            wait: 50,
+                            wait: PatternWait::fixed(50),
                             x: 0,
                             y: 0,
                         },
@@ -172,7 +173,7 @@ kero.surface.alias
                             method: DrawMethod::new("overlay".to_string()),
                             surface_id: -1,
                             target: "-1".into(),
-                            wait: 80,
+                            wait: PatternWait::fixed(80),
                             x: 0,
                             y: 0,
                         },
@@ -188,7 +189,7 @@ kero.surface.alias
                             method: DrawMethod::new("overlay".to_string()),
                             surface_id: 22,
                             target: "22".into(),
-                            wait: 60,
+                            wait: PatternWait::fixed(60),
                             x: 0,
                             y: 0,
                         },
@@ -197,7 +198,7 @@ kero.surface.alias
                             method: DrawMethod::new("overlay".to_string()),
                             surface_id: 23,
                             target: "23".into(),
-                            wait: 60,
+                            wait: PatternWait::fixed(60),
                             x: 0,
                             y: 0,
                         },
@@ -235,7 +236,7 @@ kero.surface.alias
                     method: DrawMethod::new("overlay".to_string()),
                     surface_id: 2106,
                     target: "2106".into(),
-                    wait: 0,
+                    wait: PatternWait::fixed(0),
                     x: 0,
                     y: 0,
                 }],

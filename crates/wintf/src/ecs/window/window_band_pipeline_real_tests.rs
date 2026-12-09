@@ -11,11 +11,10 @@
 //! 並びは本番の `crates/areka-placement/src/spawn.rs` の `wire_zorder_pair` と同じである
 //! （並びそのものの固定は areka-placement 側のテスト `spawn_window_band_wiring_tests.rs` が持つ）。
 
+use crate::bindings::{HWND, HWND_TOP};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::HWND_TOP;
-use windows::core::w;
+use windows_core::w;
 
 use super::real_tests::{create_ghost_shaped, destroy, in_band, relative_order};
 use super::{BandOp, WindowBandQueue, apply_window_band};
@@ -68,7 +67,7 @@ fn an_on_directive_and_a_pair_fix_in_the_same_pass_leave_the_balloon_in_the_band
     let mut world = World::new();
     world.insert_resource(ZOrderPairStrategy::ExplicitMaintenance);
     world.init_resource::<WindowBandQueue>();
-    let spawn = |world: &mut World, hwnd: HWND| world.spawn(WindowHandle { hwnd }).id();
+    let spawn = |world: &mut World, hwnd: HWND| world.spawn(WindowHandle::new(hwnd)).id();
     let character = spawn(&mut world, character_hwnd);
     let balloon = spawn(&mut world, balloon_hwnd);
     world.entity_mut(balloon).insert((
@@ -131,7 +130,7 @@ fn an_on_directive_and_a_pair_fix_in_the_same_pass_leave_the_balloon_in_the_band
         let raw = usize::from_str_radix(insert_after.trim_start_matches("0x"), 16)
             .expect("挿入位置は top-edge か 16 進の HWND");
         assert!(
-            in_band(HWND(raw as *mut core::ffi::c_void)),
+            in_band(crate::ecs::window::WindowHandle::from_raw(raw as *mut _).hwnd()),
             "是正の挿入位置は帯の窓のはず（帯を当てた後の観測）: {out}"
         );
     }

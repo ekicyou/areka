@@ -451,7 +451,10 @@ fn operation_waiting_for_a_talk_gap_takes_the_gap_before_the_queue() {
 
     assert_eq!(
         take_outcome(&mut s),
-        Some(TalkGap::Reached { marked: None })
+        Some(TalkGap::Reached {
+            marked: None,
+            script: None,
+        })
     );
     let (_, actions) = step(s, nudge(), &cfg);
     assert_eq!(
@@ -469,8 +472,17 @@ fn nobreak_send_during_the_boot_greeting_starts_after_the_greeting() {
     let (s, actions) = step(s, post("\\h挨拶の後\\e", None, true, true), &cfg);
     assert!(actions.is_empty());
     assert_eq!(queued(&s), ["\\h挨拶の後\\e"]);
-    let (s, actions) = end(s, greeting);
-    assert_eq!(actions, [start("\\h挨拶の後\\e")]);
+    let (s, actions) = step(s, done(greeting, TalkEndReason::Ended), &cfg);
+    assert_eq!(shape(&actions[..1]), [start("\\h挨拶の後\\e")]);
+    assert!(
+        matches!(
+            &actions[1..],
+            [Action::Notice(
+                crate::change::KanadeNotice::BootTalkEnded { .. }
+            )]
+        ),
+        "挨拶が次のトークに替わったので起動の台詞の終わりが続く"
+    );
     assert!(s.waits.is_empty());
 }
 

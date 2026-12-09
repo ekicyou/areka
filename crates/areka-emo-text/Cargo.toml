@@ -35,9 +35,7 @@ bevy_ecs = { workspace = true }
 # のみを引く（同じ design.md の `features=["vendored-models"]` を CLI 非取込へ精緻化・`lib.rs` の budouy spike で確認済み）。
 # vendored-models＝既定日本語モデル同梱でネットワーク/ファイル I/O 不要（オフライン CI 整合・同じ spec の 8.1）。
 budouy = { version = "0.2.2", default-features = false, features = ["std", "vendored-models"] }
-windows = { workspace = true }
 # 下線を集める受け手（IDWriteTextRenderer）の `#[implement]`（spec: areka-P0-balloon-text-bugs 要件 3.2）。
-# 版は書かない＝ワークスペースのピン（`windows` と同じ 0.62 の系列）。0.100 系は互換が無いので取らない。
 windows-core = { workspace = true }
 # SpriteVisual::SetSize の Vector2（wintf と同一の workspace ピン）。
 windows-numerics = { workspace = true }
@@ -54,6 +52,7 @@ areka-emo-present = { path = "../areka-emo-present" }
 areka-emo-compose = { path = "../areka-emo-compose" }
 
 [dev-dependencies]
+wintf = { path = "../wintf", features = ["test-support"] }
 # 統合テストと例（tests/ の実 GPU の結線・検体のテストと examples/）: EmoPresenter へ渡す
 # 合成入力（EmoWorld/AtlasTable）を上流公開 API（bake→EmoWorld）で組む
 # （emo-present presenter.rs テストと同技法・テストと例の専用）。
@@ -66,6 +65,7 @@ tracing-subscriber = { workspace = true }
 # 出荷クロージャに新規外部依存を持ち込まない（必須依存は tracing のみ＝既出）。
 # 依存方向の規律により [dependencies] へは決して置かない。
 log-capture-kit = { path = "../log-capture-kit" }
+alloc-count-kit = { path = "../alloc-count-kit" }
 # 検体ゴースト／バルーンを名前で引く唯一の窓口（spec: areka-P0-nar-install 要件 1）。
 # テスト・example が検体の在処を自前で綴らないための leaf・テスト専用であり、
 # log-capture-kit と同じく [dependencies] へは決して置かない。

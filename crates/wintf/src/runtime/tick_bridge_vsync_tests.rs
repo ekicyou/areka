@@ -5,9 +5,9 @@
 //! 終わり方を確かめる。実 DWM は使わない。
 
 use super::*;
+use crate::bindings::E_FAIL;
 use event_listener::Listener;
 use log_capture_kit::count_levels;
-use windows::Win32::Foundation::E_FAIL;
 
 #[test]
 fn compensation_boundaries() {
@@ -28,7 +28,7 @@ fn compensation_boundaries() {
 /// （届いた notify の有無, 眠った長さ, ログの件数）を返す。
 fn run_once(
     waited: Duration,
-    flushed: windows::core::Result<()>,
+    flushed: windows_core::Result<()>,
 ) -> (bool, Option<Duration>, log_capture_kit::LevelCounts) {
     let base = Instant::now();
     let mut reads = [base, base + waited].into_iter();

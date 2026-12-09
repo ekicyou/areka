@@ -35,7 +35,10 @@ fn full_boot_sequence_carries_greeting_talk_into_steady() {
     assert_eq!(actions.len(), 1);
     assert_get(
         &actions[0],
-        &resources::resource_get("username", &ExecutionSnapshot::INACTIVE),
+        &resources::resource_get(
+            &crate::schedule::resource_id::ResourceId::Fixed("username"),
+            &ExecutionSnapshot::INACTIVE,
+        ),
     );
 
     let (s, actions) = step(
@@ -419,7 +422,7 @@ fn boot_greeting_talkdone_correlates_without_unknown_error() {
 
     // 相関の判定は `mod.rs` の横断の腕にある。
     let mut phase_is_none = false;
-    let mut actions_empty = false;
+    let mut only_boot_talk_ended = false;
     let events = capture(|| {
         let (next, actions) = step(
             s,
@@ -431,7 +434,12 @@ fn boot_greeting_talkdone_correlates_without_unknown_error() {
             &cfg,
         );
         phase_is_none = matches!(next.phase, Phase::Steady { talk: None });
-        actions_empty = actions.is_empty();
+        only_boot_talk_ended = matches!(
+            actions.as_slice(),
+            [Action::Notice(crate::change::KanadeNotice::BootTalkEnded {
+                script: Some(_)
+            })]
+        );
     });
 
     // (a) 挨拶 TalkDone{id=1, Ended} は slot と照合され `Steady{talk: None}` へ復帰する（副作用なし）。
@@ -439,7 +447,10 @@ fn boot_greeting_talkdone_correlates_without_unknown_error() {
         phase_is_none,
         "挨拶 TalkDone{{id=1, Ended}} は slot と照合され Steady{{talk: None}} へ復帰するはず"
     );
-    assert!(actions_empty, "定常復帰（挨拶 talk 完了）は副作用なし");
+    assert!(
+        only_boot_talk_ended,
+        "定常復帰（挨拶 talk 完了）は起動の台詞の終わりの知らせだけを返す"
+    );
 
     // (b) `unknown_talk_done` ERROR が発火していない（照合成立＝未知 talk 扱いされていない）。
     assert_not_logged(&events, "unknown_talk_done");
@@ -517,9 +528,12 @@ fn run_boot_version_talkdone_then_close(reason: crate::talk::TalkEndReason) {
     assert!(
         matches!(
             actions.as_slice(),
-            [Action::Notice(crate::change::KanadeNotice::Steady)]
+            [
+                Action::Notice(crate::change::KanadeNotice::Steady),
+                Action::Notice(crate::change::KanadeNotice::BootTalkEnded { script: Some(_) })
+            ]
         ),
-        "boot 完了は定常到達の通知 1 件だけを返す"
+        "boot 完了は定常到達の通知と、起動中に終えた起動の台詞の終わりの知らせを返す"
     );
 
     let (s, actions) = step(
@@ -534,7 +548,7 @@ fn run_boot_version_talkdone_then_close(reason: crate::talk::TalkEndReason) {
         &actions[0],
         &events::on_close(CloseReason::User { scope: 0 }, &ExecutionSnapshot::INACTIVE),
     );
-    assert!(matches!(s.phase, Phase::ClosePending));
+    assert!(matches!(s.phase, Phase::ClosePending { .. }));
 }
 
 #[test]
@@ -583,6 +597,6 @@ fn boot_version_talkdone_keeps_pending_close_until_steady_tick() {
         &actions[0],
         &events::on_close(CloseReason::System, &ExecutionSnapshot::INACTIVE),
     );
-    assert!(matches!(s.phase, Phase::ClosePending));
+    assert!(matches!(s.phase, Phase::ClosePending { .. }));
     assert!(s.pending_close.is_none());
 }

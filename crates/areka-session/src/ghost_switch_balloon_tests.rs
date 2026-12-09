@@ -5,10 +5,11 @@
 //! （残っていると記憶の段が勝ち、場面が成り立たない）。
 
 use areka_kanade::ChangeOrigin;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest as _;
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::{GhostSpec, SwitchInFlight, SwitchRequest, SwitchVerdict, request_ghost_switch};
-use crate::boot_config::BootContext;
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::boot_resolve::{BalloonDecision, BalloonRoute, read_last_balloon};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
@@ -39,6 +40,7 @@ fn switch_to_b(mut rig: SwitchRig) -> (BalloonDecision, Vec<CapturedEvent>, Swit
     let (flow, events) = capture(|| {
         let verdict = request_ghost_switch(
             &mut rig.world,
+            GhostSeatId::FIRST,
             SwitchRequest {
                 ghost: GhostSpec::Folder("B".to_owned()),
                 raise_event: false,
@@ -49,7 +51,7 @@ fn switch_to_b(mut rig: SwitchRig) -> (BalloonDecision, Vec<CapturedEvent>, Swit
         let done = rig.pump_talking_until(|rig| {
             rig.exit_requested()
                 || (rig.calls("B").len() == 1
-                    && rig.world.get_non_send::<SwitchInFlight>().is_none())
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
         });
         (verdict, done)
     });
@@ -57,7 +59,10 @@ fn switch_to_b(mut rig: SwitchRig) -> (BalloonDecision, Vec<CapturedEvent>, Swit
     assert!(rig.shutdown(), "B を降ろせる");
     assert_eq!(flow, (SwitchVerdict::Accepted, true), "{events:?}");
     assert!(!exited, "終了しない: {events:?}");
-    let balloon = rig.world.resource::<BootContext>().current.balloon.clone();
+    let balloon = crate::ghost_seats_test_support::current_for_test(&rig.world)
+        .expect("席の決め")
+        .balloon
+        .clone();
     (balloon, events, rig)
 }
 

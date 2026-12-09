@@ -39,7 +39,7 @@
 ## Scope
 
 - **In**: キーの入力を kanade へ運ぶ道・`OnKeyPress` の GET と Reference0〜4・許可した名前の表の 1 行・入力ボックスなどにキーを取られている間の扱い・網羅台帳の行と `doc/COMPAT_ARCHITECTURE.md` の行・決定論のテスト。
-- **Out**: 舞台の窓（`shell-multi-compose`）でのキーの入口（舞台ができた時に、同じ道へつなぐ）・キーを押している間だけの早送り（pasta の取り決めの「作らないもの」）・コントローラー・IME の入力の途中の字・`OnKeyPress` の兄弟のイベント（在れば、要件の段で ukadoc を引き直して決める）。
+- **Out**: 舞台の窓（`shell-multi-compose`）でのキーの入口（舞台ができた時に、同じ道へつなぐ）・キーを押している間だけ速く進める働き（pasta の取り決めの「作らないもの」）・コントローラー・IME の入力の途中の字・`OnKeyPress` の兄弟のイベント（在れば、要件の段で ukadoc を引き直して決める）。
 
 ## Boundary Candidates
 
@@ -70,3 +70,29 @@
 - 失敗を黙って捨てない。メッセージボックスは出さない。
 
 > **pasta の取り決め（取り決めの版 1）からの依頼 06「正典の拾い残し」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/06-canon-leftovers.md ・食い違えば pasta の `book/src/reference/baseware-contract.md` が正・0.7.0 に要る・フェーズ 1）: キーが押されたら正典の `OnKeyPress` を送る。Alt+Enter も areka が自分で切り替えずに送る。ただし、ウィンドウモードの全画面から窓へ戻るために areka が自分で使うキーを持つなら、そのキーは送る決まりの例外にする（どのキーかは `fullscreen-consent` と合わせて決める）。右クリックのメニューは差し替えず、いつものメニュー（終了・ゴーストの切り替え）のままにする。
+
+## 2026-12-08 申し送り: pasta の用語の読み替え
+
+この brief は、ノベルの働きを pasta の用語表（pasta の `.kiro/steering/novel-terms.md`）の言葉で書く。日付の付いた設計メモ（`doc/ideas/` の下）と `.kiro/steering/roadmap-history.md` は古い言葉のままなので、次の読み替えで読む。
+
+- 早送り → **進める**（読み手が押して、今の 1 本の先へ進めること。`\![play,fastforward]` は「進める命令」。areka がバルーンのクリックで先へ進めるのも同じ働き。キーを押している間の送りは「キーを押している間だけ速く進める働き」と書く）
+- 高速再生 → **既読スキップ**（`\![play,fastmode,1]`・`0` は「既読スキップモードの入切」。「スキップ」は単独で使わず、必ず「既読」を付ける）
+- 並走・待たない印 → **パラレル**（パラレルの流れ・パラレルの区間。綴り `\![parallel]`・`\![parallel,1]`・`\![parallel,0]` は変わらない。spec のセッションを同時に走らせる意味の「並走」は別の語で、そのまま使う）
+- オートの時間 → **クリック待ち時間**（「オート」は単独の名前にせず、クリック待ちモードの値〈オート・クリック〉としてだけ使う）
+- セーブ・ロード → **保存・読込**（DLL や辞書を読むことは「読み込み」と書いて分ける）
+- 物語（演じている中身） → **演劇**（`type,play` の入れ物の「劇」とは別）
+- 名前の種類は 3 つ: モード（「〜モード」で値を渡し、続く）・命令（その場で 1 回）・ト書き（その 1 本に効く）。要件ではこの区別で名付ける。
+- pasta の取り決めの章（`book/src/reference/baseware-contract.md`）の見出しが 2 つ変わる: 「続き・早送り・高速再生」→「続き・進める・既読スキップ」、「並走」→「パラレル」。見出しへ飛ぶリンクを足すときは新しいアンカー（`#続き進める既読スキップ`・`#パラレル`）を使う。
+
+## 2026-12-08 棚卸52の再測定（main 899249f7）
+- 前提の変化: 起票の後で初めての測り直し。`OnKeyPress` は今も kanade に 0 件・網羅台帳は `absent`。キーの押下は wintf が窓に差した `OnKeyDown` の関数へ渡す形がもう在り（`crates/wintf/src/ecs/window_proc/keyboard.rs`・`KeyDown`＝仮想キー・Ctrl／Shift／Alt・繰り返しの有無）、areka はそれを位置初期化の近道（`crates/areka/src/menu/shortcut.rs`・Ctrl＋Shift＋F12／F10）にだけ使う。窓 1 つに受け手は 1 つなので、送る道は近道の受け手の後ろにつなぐ。`sakura-raise-directive`（着地）は台本からの名前つきのイベントの道で、キーの道とは別。
+- 足りないもの: Reference0（キートップの字）は仮想キーから OS の鍵盤の配置で引く必要があり、`KeyDown` に字が無い。Reference2（押しっぱなしの回数）も `KeyDown` は有無だけ（`lParam` の下位 16 ビットを読んでいない）。
+- 触るファイル: `crates/wintf/src/ecs/window_proc/keyboard.rs`（220）と `crates/wintf/src/ecs/window/components.rs`（`KeyDown` に字と回数を足す＝どちらも `windows` を使うファイル）・`crates/areka/src/menu/shortcut.rs`（102・近道に当たらない押下を送る）・kanade の `msg.rs`（675・キーの伝言）・`actor.rs`（伝言を状態機械の入力へ写す腕）・`schedule/mod.rs` と `steady.rs`（受ける段）・`schedule/events.rs`（986・許す名前の 1 行と組み立て＝組み立ては上限の手前なので別のファイルへ）・兄弟のテスト・網羅台帳 `shiori.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 規模: 5〜7 タスク（SSP の測り 1・字と回数 1・送る道 1〜2・kanade 1・台帳とテスト 1〜2）。
+- 先に要るもの: 働きの上では無い（先頭）。areka が自分で使うキー（全画面から窓へ戻すキー）の例外は `fullscreen-consent` と合わせて決める。
+- 優先度の区分: A（開発者が起票を承認・pasta の依頼 06）。
+- 要件定義のモデル: Opus（先例＝マウスのイベントの道）。
+- 分割の案: なし。
+- 同じウェーブに置かない相手: `mouse-hover-event`（`msg.rs`・`events.rs`）・`events.rs` の表を触る起票（`inputbox-user-input` など）・`fullscreen-consent`（キーの例外）。
+- v0.2.0 の間の割り込み: 不可。自然な作りで `windows` を使うファイル（`keyboard.rs`・`components.rs`）を触り、OS の鍵盤の配置を引くので `windows` を新しく使う。さらに kanade の `actor.rs` は `idle-talk-growth` の直しの見込みの場所。`windows-rs-migration` の後に置く。
+- 古くなった記述: Current State の「wintf にキーの入力を受ける所が在る・areka は運んでいない」は今も当たるが、受け手の口（`OnKeyDown`）と areka の近道の受け手が在ることが抜けている（上の前提の変化）。

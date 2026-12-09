@@ -5,18 +5,10 @@ use std::mem::ManuallyDrop;
 
 use bevy_ecs::world::World;
 
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT,
-};
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
-    D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-    ID2D1Bitmap1, ID2D1Image, ID2D1SolidColorBrush,
-};
-use windows::Win32::Graphics::DirectWrite::IDWriteTextFormat;
 use windows_numerics::{Matrix3x2, Vector2};
-use wintf::com::d2d::D2D1DeviceContextExt;
+use wintf::com::shared::{D2D1Bitmap1, D2D1CommandList, D2D1SolidColorBrush};
 use wintf::ecs::color::{ComposeMode, intermediate_format, prepare_dc};
+use wintf::numerics::RectF;
 
 use super::glyphs::draw_layout;
 use super::nodes::{LineNodes, RecordedLine, SyncOutcome};
@@ -24,6 +16,12 @@ use super::render::{LineDraw, MarkerPaint};
 use super::underline::draws_bitmap_glyphs;
 use super::{ViewboxExecutor, device_err, none_err};
 use crate::TextLayerError;
+use crate::bindings::{
+    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
+    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_PIXEL_FORMAT, D2D1_RECT_F, D2D1_SIZE_U,
+    ID2D1Bitmap1, ID2D1DeviceContext, ID2D1Image, ID2D1SolidColorBrush, IDWriteTextFormat,
+};
 use crate::canvas::{ChoiceLineContent, ContentCanvas, ResidentContent};
 use crate::draw::ResolvedFont;
 use crate::layout::VisibleWindow;
@@ -49,6 +47,21 @@ pub(super) struct LineInput<'a> {
 /// 丸の絵の鍵（k・中心の物理ピクセルの端数の位相 x・y・半径・色の 4 成分。どれもビットそのもの）。
 pub(super) type DotKey = (u32, (u32, u32), u32, [u32; 4]);
 
+/// 行の記録の作業の入れ物（焼いた丸の絵と区切りの絵の列）。記録の後は空にして容量だけ残す。
+#[derive(Default)]
+pub struct RecordScratch {
+    dots: Vec<(RectF, ID2D1Bitmap1)>,
+    tiles: Vec<(PxRect, ID2D1Bitmap1)>,
+}
+
+impl RecordScratch {
+    /// 入れ物の容量まで 0 か。
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.dots.capacity() == 0 && self.tiles.capacity() == 0
+    }
+}
+
 impl ViewboxExecutor {
     /// 送りの位置を決め、区画と交わる行を集め、鍵の変わった行だけ記録して送りの節と行の節へ同期する。
     ///
@@ -60,6 +73,7 @@ impl ViewboxExecutor {
         input: &LineInput,
         lines: &mut LineNodes,
         world: &mut World,
+        scratch: &mut RecordScratch,
     ) -> Result<bool, TextLayerError> {
         let same_input = self
             .line_input
@@ -138,7 +152,7 @@ impl ViewboxExecutor {
                     .find(|spec| spec.index == index)
                     .map(|spec| spec.range)
                     .ok_or_else(|| none_err("sync_lines: 記録する行の範囲"))?;
-                self.record_line(&draw, range, k)
+                self.record_line_in(&draw, range, k, scratch)
             },
         )?;
         self.planner.commit_position(target);
@@ -160,14 +174,44 @@ impl ViewboxExecutor {
     ///
     /// 命令の列は、記録に使ったこの実行部の DC より先に捨てる（WARP では色つきの字を記録した列を
     /// DC の後に再生・解放すると d2d1.dll が落ちる）。
+    #[cfg(test)]
     pub(super) fn record_line(
         &mut self,
         draw: &LineDraw,
         range: PxRect,
         k: f32,
     ) -> Result<RecordedLine, TextLayerError> {
-        prepare_dc(&self.dc, self.compose);
-        let mut dots = Vec::new();
+        self.record_line_in(draw, range, k, &mut RecordScratch::default())
+    }
+
+    /// [`Self::record_line`] の本体。焼いた絵の列は `scratch` の入れ物に積み、返す前に空にする。
+    fn record_line_in(
+        &mut self,
+        draw: &LineDraw,
+        range: PxRect,
+        k: f32,
+        scratch: &mut RecordScratch,
+    ) -> Result<RecordedLine, TextLayerError> {
+        let mut dots = std::mem::take(&mut scratch.dots);
+        let mut tiles = std::mem::take(&mut scratch.tiles);
+        let recorded = self.record_line_with(draw, range, k, &mut dots, &mut tiles);
+        dots.clear();
+        tiles.clear();
+        scratch.dots = dots;
+        scratch.tiles = tiles;
+        recorded
+    }
+
+    fn record_line_with(
+        &mut self,
+        draw: &LineDraw,
+        range: PxRect,
+        k: f32,
+        dots: &mut Vec<(RectF, ID2D1Bitmap1)>,
+        tiles: &mut Vec<(PxRect, ID2D1Bitmap1)>,
+    ) -> Result<RecordedLine, TextLayerError> {
+        let dc = self.dc.as_interface::<ID2D1DeviceContext>();
+        prepare_dc(dc, self.compose);
         for marker in &draw.markers {
             if let MarkerPaint::Dot(ellipse, fill) = marker {
                 dots.push(self.dot_bitmap(ellipse, fill, k)?);
@@ -177,28 +221,32 @@ impl ViewboxExecutor {
             .markers
             .iter()
             .any(|m| matches!(m, MarkerPaint::Image(..)));
-        let bitmap_faces = draws_bitmap_glyphs(&draw.layout, k, (draw.origin.X, draw.origin.Y))?;
+        let bitmap_faces = draws_bitmap_glyphs(&draw.layout, k, (draw.origin.x, draw.origin.y))?;
 
         // SAFETY: 生きている DC の値を読むだけ。
-        let max = unsafe { self.dc.GetMaximumBitmapSize() };
-        let mut tiles = Vec::new();
+        let max = unsafe {
+            self.dc
+                .as_interface::<ID2D1DeviceContext>()
+                .GetMaximumBitmapSize()
+        };
         for tile in row_tiles(range, max) {
-            tiles.push((tile, self.bake_tile(draw, &dots, tile, k)?));
+            tiles.push((tile, self.bake_tile(draw, dots, tile, k)?));
         }
 
+        let dc = self.dc.as_interface::<ID2D1DeviceContext>();
         // SAFETY: 生きている DC から命令の列を作るだけ。
-        let list = unsafe { self.dc.CreateCommandList() }
-            .map_err(device_err("CreateCommandList(行の記録)"))?;
+        let list =
+            unsafe { dc.CreateCommandList() }.map_err(device_err("CreateCommandList(行の記録)"))?;
         // SAFETY: 的は直後の EndDraw の後に必ず外す。
         unsafe {
-            self.dc.SetTarget(&list);
-            self.dc.BeginDraw();
+            dc.SetTarget(&list);
+            dc.BeginDraw();
         }
         self.dc.set_transform(&Matrix3x2::identity());
-        for (tile, bitmap) in &tiles {
+        for (tile, bitmap) in tiles.iter() {
             self.dc.draw_bitmap(
-                bitmap,
-                Some(&D2D_RECT_F {
+                D2D1Bitmap1::from_ref(bitmap),
+                Some(&RectF {
                     left: tile.left as f32,
                     top: tile.top as f32,
                     right: tile.right as f32,
@@ -207,16 +255,15 @@ impl ViewboxExecutor {
                 1.0,
                 D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
                 None,
-                None,
             );
         }
         // SAFETY: BeginDraw と対の EndDraw。的は成否によらず外す。
-        let end = unsafe { self.dc.EndDraw(None, None) };
+        let end = unsafe { dc.EndDraw(None, None) }.ok();
         // SAFETY: 的を外すだけ。
-        unsafe { self.dc.SetTarget(None::<&ID2D1Image>) };
+        unsafe { dc.SetTarget(None::<&ID2D1Image>) };
         end.map_err(device_err("EndDraw(行の記録)"))?;
-        // SAFETY: 記録を終えた命令の列を閉じるだけ。
-        unsafe { list.Close() }.map_err(device_err("Close(行の記録)"))?;
+        let list = D2D1CommandList::new(list);
+        list.close().map_err(device_err("Close(行の記録)"))?;
         Ok(RecordedLine {
             list,
             range_independent: !has_image && !bitmap_faces,
@@ -230,33 +277,31 @@ impl ViewboxExecutor {
     fn bake_tile(
         &mut self,
         draw: &LineDraw,
-        dots: &[(D2D_RECT_F, ID2D1Bitmap1)],
+        dots: &[(RectF, ID2D1Bitmap1)],
         tile: PxRect,
         k: f32,
     ) -> Result<ID2D1Bitmap1, TextLayerError> {
-        let size = D2D_SIZE_U {
+        let size = D2D1_SIZE_U {
             width: (tile.right - tile.left) as u32,
             height: (tile.bottom - tile.top) as u32,
         };
+        let dc = self.dc.as_interface::<ID2D1DeviceContext>();
         // SAFETY: 中身を渡さない（null）で作る。性質は呼び出しの間だけ生きる。
-        let row = unsafe {
-            self.dc
-                .CreateBitmap(size, None, 0, &target_props(self.compose))
-        }
-        .map_err(device_err("CreateBitmap(行の絵)"))?;
+        let row = unsafe { dc.CreateBitmap(size, None, 0, &target_props(self.compose)) }
+            .map_err(device_err("CreateBitmap(行の絵)"))?;
         // SAFETY: 的は直後の EndDraw の後に必ず外す。
         unsafe {
-            self.dc.SetTarget(&row);
-            self.dc.BeginDraw();
+            dc.SetTarget(&row);
+            dc.BeginDraw();
         }
         self.dc.clear(None);
         let (left, top) = (-tile.left as f32, -tile.top as f32);
         let shift = Matrix3x2::translation(left, top);
         let scale = Matrix3x2 {
-            M11: k,
-            M22: k,
-            M31: left,
-            M32: top,
+            m11: k,
+            m22: k,
+            m31: left,
+            m32: top,
             ..Matrix3x2::identity()
         };
         self.dc.set_transform(&scale);
@@ -266,19 +311,22 @@ impl ViewboxExecutor {
             }
         }
         let options = self.text_draw_options();
-        let (dc, layout, brush) = (&self.dc, &draw.layout, &draw.text_brush);
+        let layout = &draw.layout;
+        let brush = draw.text_brush.as_interface::<ID2D1SolidColorBrush>();
         let text = match self.compose {
-            ComposeMode::F16 if options.contains(D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT) => {
+            ComposeMode::F16 if options & D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT != 0 => {
                 draw_layout(dc, &self.dwrite, &row, layout, draw.origin, brush, scale)
             }
             _ => {
-                dc.draw_text_layout(draw.origin, layout, brush, options);
+                // SAFETY: 描いている最中の DC へ、生きている行と筆で字を描く。
+                unsafe { dc.DrawTextLayout(draw.origin, layout, brush, options) };
                 Ok(())
             }
         };
         for (rect, stroke) in &draw.strokes {
             match stroke {
-                Some(stroke) => self.dc.fill_rectangle(rect, stroke),
+                // SAFETY: 描いている最中の DC へ、生きている筆で矩形を塗る。矩形は呼び出しの間生きている。
+                Some(stroke) => unsafe { dc.FillRectangle(&to_d2d_rect(rect), stroke) },
                 None => self.dc.fill_rectangle(rect, &draw.text_brush),
             }
         }
@@ -291,29 +339,27 @@ impl ViewboxExecutor {
                     };
                     self.dc.set_transform(&shift);
                     self.dc.draw_bitmap(
-                        bitmap,
+                        D2D1Bitmap1::from_ref(bitmap),
                         Some(rect),
                         1.0,
                         D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-                        None,
                         None,
                     );
                     self.dc.set_transform(&scale);
                 }
                 MarkerPaint::Image(rect, bitmap) => self.dc.draw_bitmap(
-                    bitmap,
+                    D2D1Bitmap1::from_ref(bitmap),
                     Some(rect),
                     1.0,
                     D2D1_INTERPOLATION_MODE_LINEAR,
-                    None,
                     None,
                 ),
             }
         }
         // SAFETY: BeginDraw と対の EndDraw。的は成否によらず外す。
-        let end = unsafe { self.dc.EndDraw(None, None) };
+        let end = unsafe { dc.EndDraw(None, None) }.ok();
         // SAFETY: 的を外すだけ。
-        unsafe { self.dc.SetTarget(None::<&ID2D1Image>) };
+        unsafe { dc.SetTarget(None::<&ID2D1Image>) };
         let text = text.map_err(device_err("字形の走りの描き(行の絵)"));
         let end = end.map_err(device_err("EndDraw(行の絵)"));
         text.and(end)?;
@@ -327,23 +373,23 @@ impl ViewboxExecutor {
     pub(super) fn dot_bitmap(
         &mut self,
         ellipse: &D2D1_ELLIPSE,
-        fill: &ID2D1SolidColorBrush,
+        fill: &D2D1SolidColorBrush,
         k: f32,
-    ) -> Result<(D2D_RECT_F, ID2D1Bitmap1), TextLayerError> {
-        let (cx, cy) = (ellipse.point.X * k, ellipse.point.Y * k);
+    ) -> Result<(RectF, ID2D1Bitmap1), TextLayerError> {
+        let (cx, cy) = (ellipse.point.x * k, ellipse.point.y * k);
         let radius = ellipse.radiusX * k;
         let (ix, iy) = (cx.floor(), cy.floor());
         let (fx, fy) = (cx - ix, cy - iy);
         let margin = radius.ceil() + 1.0;
         let side = 2.0 * margin + 1.0;
-        let rect = D2D_RECT_F {
+        let rect = RectF {
             left: ix - margin,
             top: iy - margin,
             right: ix - margin + side,
             bottom: iy - margin + side,
         };
         // SAFETY: 生きているブラシの色を読むだけ。
-        let color = unsafe { fill.GetColor() };
+        let color = unsafe { fill.as_interface::<ID2D1SolidColorBrush>().GetColor() };
         let key = (
             k.to_bits(),
             (fx.to_bits(), fy.to_bits()),
@@ -353,36 +399,30 @@ impl ViewboxExecutor {
         if let Some(bitmap) = self.dots.get(&key) {
             return Ok((rect, bitmap.clone()));
         }
-        let size = D2D_SIZE_U {
+        let size = D2D1_SIZE_U {
             width: side as u32,
             height: side as u32,
         };
+        let dc = self.dc.as_interface::<ID2D1DeviceContext>();
         // SAFETY: 中身を渡さない（null）で作る。性質は呼び出しの間だけ生きる。
-        let bitmap = unsafe {
-            self.dc
-                .CreateBitmap(size, None, 0, &target_props(self.compose))
-        }
-        .map_err(device_err("CreateBitmap(丸の印の絵)"))?;
+        let bitmap = unsafe { dc.CreateBitmap(size, None, 0, &target_props(self.compose)) }
+            .map_err(device_err("CreateBitmap(丸の印の絵)"))?;
         // SAFETY: 的は直後の EndDraw の後に必ず外す。
         unsafe {
-            self.dc.SetTarget(&bitmap);
-            self.dc.BeginDraw();
+            dc.SetTarget(&bitmap);
+            dc.BeginDraw();
         }
         self.dc.clear(None);
         self.dc.set_transform(&Matrix3x2::identity());
-        let baked = D2D1_ELLIPSE {
-            point: Vector2 {
-                X: margin + fx,
-                Y: margin + fy,
-            },
-            radiusX: radius,
-            radiusY: radius,
+        let center = Vector2 {
+            x: margin + fx,
+            y: margin + fy,
         };
-        self.dc.fill_ellipse(&baked, fill);
+        self.dc.fill_ellipse(center, radius, radius, fill);
         // SAFETY: BeginDraw と対の EndDraw。的は成否によらず外す。
-        let end = unsafe { self.dc.EndDraw(None, None) };
+        let end = unsafe { dc.EndDraw(None, None) }.ok();
         // SAFETY: 的を外すだけ。
-        unsafe { self.dc.SetTarget(None::<&ID2D1Image>) };
+        unsafe { dc.SetTarget(None::<&ID2D1Image>) };
         end.map_err(device_err("EndDraw(丸の印の絵)"))?;
         #[cfg(test)]
         {
@@ -431,5 +471,14 @@ fn target_props(mode: ComposeMode) -> D2D1_BITMAP_PROPERTIES1 {
         dpiY: 96.0,
         bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
         colorContext: ManuallyDrop::new(None),
+    }
+}
+
+fn to_d2d_rect(r: &RectF) -> D2D1_RECT_F {
+    D2D1_RECT_F {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
     }
 }

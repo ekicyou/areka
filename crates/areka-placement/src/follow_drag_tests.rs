@@ -1,4 +1,5 @@
 use crate::follow::OffsetBase;
+use crate::seat::GhostSeatId;
 use bevy_ecs::prelude::*;
 use wintf::ecs::Point;
 use wintf::ecs::drag::{DragConfig, DraggingState};
@@ -343,6 +344,7 @@ fn on_char_drag_balloon_follows_policy_applied_position() {
 fn on_char_drag_with_unknown_origin_moves_nothing_and_logs_once() {
     let mut world = World::new();
     world.insert_resource(single_monitor_snapshot());
+    crate::test_support::ensure_first_seat(&mut world);
     let spawn = |world: &mut World, scope: usize, raw: usize, x: i32| {
         let balloon = world
             .spawn((fake_handle(raw + 1), window_pos_at(x - 400, 381)))
@@ -352,6 +354,9 @@ fn on_char_drag_with_unknown_origin_moves_nothing_and_logs_once() {
                 fake_handle(raw),
                 window_pos_sized(x, 356, 434, 687), // 下端に吸着済み
                 CharWindowMarker { scope },
+                crate::spawn::GhostWindowMarker {
+                    seat: crate::seat::GhostSeatId::FIRST,
+                },
                 Anchored(Anchor::Bottom),
                 DragConfig {
                     move_window: false,
@@ -364,8 +369,12 @@ fn on_char_drag_with_unknown_origin_moves_nothing_and_logs_once() {
     };
     let (window, balloon) = spawn(&mut world, 0, 0x1000, 1207);
     let (partner, _) = spawn(&mut world, 1, 0x1010, 600);
-    seed_sticky_descript(&mut world, None);
-    assert!(apply_set_sticky(&mut world, &["0".into(), "1".into()]));
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
+    assert!(apply_set_sticky(
+        &mut world,
+        GhostSeatId::FIRST,
+        &["0".into(), "1".into()]
+    ));
     begin_char_drag(&mut world, window);
     let start = (1400, 600);
     world.entity_mut(window).insert(DraggingState {
@@ -470,6 +479,9 @@ fn on_char_drag_end_persists_char_pos_for_scope() {
             window_pos_sized(1250, 356, 434, 687),
             Anchored(Anchor::Bottom),
             CharWindowMarker { scope: 1 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
             dragging_state((1207, 356), start),
         ))
         .id();
@@ -548,6 +560,9 @@ fn on_char_drag_end_persists_free_anchor_raw_position_for_scope() {
             window_pos_sized(1250, 356, 434, 687),
             Anchored(Anchor::Free),
             CharWindowMarker { scope: 2 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
             dragging_state((1250, 356), start),
         ))
         .id();
@@ -628,6 +643,9 @@ fn non_dragend_operations_leave_persist_store_byte_invariant() {
             fake_handle(0x2000),
             window_pos_at(701, 383),
             BalloonWindowMarker { scope: 1 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
         ))
         .id();
     let start = (1400, 600);
@@ -637,6 +655,9 @@ fn non_dragend_operations_leave_persist_store_byte_invariant() {
             window_pos_sized(1250, 356, 434, 687),
             Anchored(Anchor::Bottom),
             CharWindowMarker { scope: 1 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
             BalloonFollow::new(balloon, OffsetBase::unpinned(PointPx { x: -549, y: 27 })),
             dragging_state((1207, 356), start),
         ))
@@ -721,6 +742,9 @@ fn drag_handlers_ignore_events_targeting_other_entities() {
             fake_handle(0x2000),
             window_pos_at(701, 383),
             BalloonWindowMarker { scope: 0 },
+            crate::spawn::GhostWindowMarker {
+                seat: crate::seat::GhostSeatId::FIRST,
+            },
         ))
         .id();
     let initial = PointPx { x: 11, y: 22 };

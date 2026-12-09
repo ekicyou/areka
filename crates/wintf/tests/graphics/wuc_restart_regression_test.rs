@@ -23,10 +23,10 @@
 //! いずれも「静かに成功」できない。本番の同一 UI スレッド上での再生成（ゴースト再ロード等）が
 //! 安全であることの回帰保証も兼ねる。
 
-use windows::UI::Composition::Visual as WucVisual;
-use windows::core::Interface;
+use windows_core::Interface;
 use wintf::ecs::{GraphicsCore, WucGraphicsResource};
 
+use crate::bindings::{Compositor, ID2D1Device, Visual as WucVisual};
 use crate::common::on_gpu_owner_thread;
 
 /// フルスタック生成 → 最小合成操作（`CreateSpriteVisual`）→ 解放を 1 サイクル行う。
@@ -35,12 +35,13 @@ use crate::common::on_gpu_owner_thread;
 fn full_stack_cycle() {
     let core = GraphicsCore::new().expect("GraphicsCore::new（フルスタック生成）");
     let d2d = core.d2d_device().expect("d2d_device が None");
-    let wuc =
-        WucGraphicsResource::new(d2d).expect("WucGraphicsResource::new（2 個目でも成功すべき）");
+    let wuc = WucGraphicsResource::new(d2d.as_interface::<ID2D1Device>())
+        .expect("WucGraphicsResource::new（2 個目でも成功すべき）");
 
     let _visual: WucVisual = wuc
         .compositor()
         .expect("compositor")
+        .as_interface::<Compositor>()
         .CreateSpriteVisual()
         .expect("CreateSpriteVisual")
         .cast()

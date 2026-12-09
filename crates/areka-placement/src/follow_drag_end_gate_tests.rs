@@ -91,6 +91,9 @@ impl Rig {
                 fake_handle(0x2000),
                 window_pos_at(BALLOON_START.x, BALLOON_START.y),
                 BalloonWindowMarker { scope: SCOPE },
+                crate::spawn::GhostWindowMarker {
+                    seat: crate::seat::GhostSeatId::FIRST,
+                },
                 // 製品（`spawn.rs`）と同じく動かせるバルーン（wintf の控えの `move_window` が真）。
                 DragConfig::default(),
                 OnDragEnd(on_balloon_drag_end),
@@ -103,6 +106,9 @@ impl Rig {
                 window_pos_sized(CHAR_START.x, CHAR_START.y, CHAR_SIZE.w, CHAR_SIZE.h),
                 Anchored(Anchor::Bottom),
                 CharWindowMarker { scope: SCOPE },
+                crate::spawn::GhostWindowMarker {
+                    seat: crate::seat::GhostSeatId::FIRST,
+                },
                 BalloonFollow::new(
                     balloon,
                     OffsetBase::unpinned(PointPx {

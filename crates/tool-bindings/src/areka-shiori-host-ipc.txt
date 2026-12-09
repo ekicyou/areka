@@ -1,0 +1,28 @@
+--out crates/areka-shiori-host-ipc/src/bindings.rs
+--dead-code
+--filter
+  COPYDATASTRUCT
+  CreateWindowExW
+  DefWindowProcW
+  DispatchMessageW
+  ERROR_SUCCESS
+  ERROR_TIMEOUT
+  GetLastError
+  GetMessageW
+  HWND
+  HWND_MESSAGE
+  LPARAM
+  LRESULT
+  MSG
+  PostMessageW
+  PostQuitMessage
+  RegisterClassW
+  SMTO_ABORTIFHUNG
+  SMTO_NORMAL
+  SendMessageTimeoutW
+  SetLastError
+  WM_CLOSE
+  WM_COPYDATA
+  WM_DESTROY
+  WNDCLASSW
+  WPARAM

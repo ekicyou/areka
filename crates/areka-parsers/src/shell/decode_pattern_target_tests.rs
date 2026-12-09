@@ -6,6 +6,7 @@
 //! 守られるので継ぎ直さない。並びでない語の行の読みは変えない。期待値はリテラル直書き。
 
 use super::{DrawMethod, Pattern, decode};
+use crate::shell::PatternWait;
 use crate::shell::lexer::lex;
 
 /// `animation0.pattern0,<rest>` の 1 行だけを持つ面を読み、その pattern を返す。
@@ -24,7 +25,7 @@ fn expected(method: &str, surface_id: i64, target: &str, wait: u32, x: i64, y: i
         method: DrawMethod::new(method.to_string()),
         surface_id,
         target: target.to_string(),
-        wait,
+        wait: PatternWait::fixed(wait),
         x,
         y,
     }

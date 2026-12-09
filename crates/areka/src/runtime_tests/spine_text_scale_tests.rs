@@ -57,7 +57,11 @@ fn spine_dpi_change_refreshes_balloon_text_scale_on_real_attach() {
 
     // DPI 変化 → dpi 相（refresh_scale で再表示・窓寸 reconcile）。
     let new_dpi = bump_balloon_window_dpi(&mut harness, 0);
-    run_dpi_phase(&mut harness.wiring, &mut harness.world);
+    run_dpi_phase(
+        &mut harness.wiring,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     let k_after = balloon_applied_scale(&harness, 0);
     assert_ne!(
         k_after, k_before,
@@ -118,7 +122,11 @@ fn spine_dpi_change_while_balloon_hidden_lands_on_next_show() {
 
     // (2) 不可視のまま DPI 変化 → dpi 相は再表示せず適用 k も据え置き（＝報告駆動が落ちる条件）。
     let new_dpi = bump_balloon_window_dpi(&mut harness, 0);
-    run_dpi_phase(&mut harness.wiring, &mut harness.world);
+    run_dpi_phase(
+        &mut harness.wiring,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     assert_eq!(
         balloon_applied_scale(&harness, 0),
         k_attached,

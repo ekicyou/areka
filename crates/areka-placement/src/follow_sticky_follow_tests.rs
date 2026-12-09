@@ -1,5 +1,6 @@
 //! 窓の組の連れ動きの純関数とドラッグの書き手。
 
+use crate::seat_windows::SeatStateForTest as _;
 use std::collections::BTreeSet;
 
 use bevy_ecs::prelude::*;
@@ -88,8 +89,10 @@ fn wintf_moves_only_free_ungrouped_window() {
 }
 
 fn spawn_char(world: &mut World, scope: usize, anchor: Anchor, move_window: bool) -> Entity {
+    let seat = crate::test_support::ensure_first_seat(world);
     world
         .spawn((
+            crate::spawn::GhostWindowMarker { seat },
             CharWindowMarker { scope },
             Anchored(anchor),
             DragConfig {
@@ -114,7 +117,7 @@ fn sync_drag_writer_follows_groups_and_anchors() {
 
     let mut ledger = StickyGroupLedger::default();
     ledger.try_add_script_group(BTreeSet::from([0, 1])).unwrap();
-    world.insert_resource(ledger);
+    world.put_first_seat_state(ledger);
     sync_drag_writer(&mut world);
     assert!(!move_window(&world, free));
     assert!(!move_window(&world, bottom));
@@ -123,7 +126,8 @@ fn sync_drag_writer_follows_groups_and_anchors() {
 
     // 組を解くと向きどおりに戻る。
     world
-        .resource_mut::<StickyGroupLedger>()
+        .first_seat_state_mut::<StickyGroupLedger>()
+        .unwrap()
         .reset_to_descript();
     sync_drag_writer(&mut world);
     assert!(move_window(&world, free));

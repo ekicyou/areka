@@ -2,15 +2,18 @@
 //!
 //! 一時フォルダは `temp-path-kit` の `under_target` の下だけに組む。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use temp_path_kit::TempPath;
 
-use super::{BasewareRoots, Hidden, StoreKind, balloons_for, list_balloons, survey};
+use super::{
+    Aliases, BasewareRoots, Hidden, ShellAlias, ShellHidden, StoreKind, balloons_for,
+    list_balloons, shell_alias_dir, shells_for, survey,
+};
 use crate::catalog::test_support::{
     TARGET, catalog_warns, put, put_balloon, put_ghost_in, two_roots,
 };
-use crate::catalog::{BalloonEntry, scan_ghost_balloons};
+use crate::catalog::{BalloonEntry, ShellEntry, scan_ghost_balloons};
 use crate::test_log_capture::capture;
 
 /// `balloon\` の直下の `type` 無し・`type,balloon` は数え、`root` はゴーストのフォルダ・`dir` は
@@ -166,4 +169,212 @@ fn each_ghost_sees_only_its_own_inner_and_deleted_ghost_drops_out() {
     let after = balloons_for(&roots, &g1);
     assert_eq!(dirs(&after.listed), [r_shared]);
     assert!(after.hidden.is_empty());
+}
+
+/// バルーンのエイリアスはゴーストの中の同じ名前を隠し、ゴーストの中は置き場の同じ名前を隠す。
+/// `listed` はゴーストの中が先・エイリアスを含む和が後。
+#[test]
+fn balloon_alias_hides_inner_and_inner_hides_root() {
+    let tmp = TempPath::under_target("ghost-inner-balloon-alias");
+    let (r, roots) = one_root(&tmp, "root");
+    let g = put_ghost_in(tmp.path(), "ghost_a", "name,G");
+    let alias = put_balloon(&tmp.child("work"), "Shared", "Alias");
+    let roots = roots.with_aliases(Aliases {
+        balloons: vec![alias.clone()],
+        ..Aliases::default()
+    });
+    let g_shared = put_balloon(&g, "shared", "Inner");
+    let g_mix = put_balloon(&g, "mix", "InnerMix");
+    put_balloon(&r, "Shared", "Outer");
+    let r_mix = put_balloon(&r, "mix", "OuterMix");
+    let r_alpha = put_balloon(&r, "alpha", "Alpha");
+
+    let got = balloons_for(&roots, &g);
+
+    assert_eq!(dirs(&got.listed), [g_mix.clone(), alias.clone(), r_alpha]);
+    assert_eq!(
+        got.hidden,
+        [
+            Hidden {
+                kind: StoreKind::Balloon,
+                folder: "shared".into(),
+                hidden: g_shared,
+                by: alias,
+            },
+            Hidden {
+                kind: StoreKind::Balloon,
+                folder: "mix".into(),
+                hidden: r_mix,
+                by: g_mix,
+            },
+        ]
+    );
+}
+
+/// `<ghost>\shell\<folder>\descript.txt` に `descript` を置き、シェルのフォルダを返す。
+fn put_shell(base: &Path, folder: &str, descript: &str) -> PathBuf {
+    let dir = base.join("shell").join(folder);
+    put(&dir.join("descript.txt"), descript);
+    dir
+}
+
+fn shell_dirs(entries: &[ShellEntry]) -> Vec<PathBuf> {
+    entries.iter().map(|e| e.dir.clone()).collect()
+}
+
+/// 置き場のゴースト `emo2` と、作業フォルダの同じ名前のゴースト、シェルのエイリアス 4 行
+/// （`EMO2` の `Dev`・`emo2` の `menu,hidden` の `Master`・`emo2` の `extra`・別のゴーストの `x`）。
+struct ShellFixture {
+    _tmp: TempPath,
+    roots: BasewareRoots,
+    ghost: PathBuf,
+    alias_ghost: PathBuf,
+    inner_dev: PathBuf,
+    inner_master: PathBuf,
+    inner_secret: PathBuf,
+    dev: PathBuf,
+    master: PathBuf,
+    extra: PathBuf,
+}
+
+fn shell_fixture(label: &str) -> ShellFixture {
+    let tmp = TempPath::under_target(label);
+    let (r, roots) = one_root(&tmp, "root");
+    let ghost = put_ghost_in(&r.join("ghost"), "emo2", "name,G\r\n");
+    let work = tmp.child("work");
+    let alias_ghost = put_ghost_in(&work, "emo2", "name,G\r\n");
+    let inner_dev = put_shell(&ghost, "dev", "name,InnerDev\r\n");
+    let inner_master = put_shell(&ghost, "master", "name,InnerMaster\r\n");
+    let inner_secret = put_shell(&ghost, "secret", "name,S\r\nmenu,hidden\r\n");
+    let shells = work.join("shells");
+    let dev = put_shell(&shells, "Dev", "name,AliasDev\r\n");
+    let master = put_shell(&shells, "Master", "name,AliasMaster\r\nmenu,hidden\r\n");
+    let extra = put_shell(&shells, "extra", "name,Extra\r\n");
+    let other = put_shell(&shells, "x", "name,X\r\n");
+    let roots = roots.with_aliases(Aliases {
+        ghosts: Vec::new(),
+        balloons: Vec::new(),
+        shells: vec![
+            ShellAlias {
+                ghost: "EMO2".into(),
+                dir: dev.clone(),
+            },
+            ShellAlias {
+                ghost: "emo2".into(),
+                dir: master.clone(),
+            },
+            ShellAlias {
+                ghost: "emo2".into(),
+                dir: extra.clone(),
+            },
+            ShellAlias {
+                ghost: "other".into(),
+                dir: other,
+            },
+        ],
+    });
+    ShellFixture {
+        _tmp: tmp,
+        roots,
+        ghost,
+        alias_ghost,
+        inner_dev,
+        inner_master,
+        inner_secret,
+        dev,
+        master,
+        extra,
+    }
+}
+
+/// 結び付いたゴーストのエイリアスだけがゴーストの下の同じ名前（大小違い）を隠して並ぶ
+/// （フォルダ名のバイト順）。`menu,hidden` は指定で除き、除いたエイリアスも名前は取る。
+/// ゴーストが置き場でもエイリアスでも同じ答え。
+#[test]
+fn shells_for_lists_bound_aliases_first_and_hides_inner_same_name() {
+    let f = shell_fixture("ghost-shells-for");
+
+    for ghost in [&f.ghost, &f.alias_ghost] {
+        let menu = shells_for(&f.roots, ghost, false);
+        assert_eq!(shell_dirs(&menu.listed), [f.dev.clone(), f.extra.clone()]);
+        let all = shells_for(&f.roots, ghost, true);
+        let mut want = vec![f.dev.clone(), f.master.clone(), f.extra.clone()];
+        if ghost == &f.ghost {
+            want.push(f.inner_secret.clone());
+        }
+        assert_eq!(shell_dirs(&all.listed), want);
+        if ghost == &f.ghost {
+            assert_eq!(
+                all.hidden,
+                [
+                    ShellHidden {
+                        ghost: "emo2".into(),
+                        folder: "dev".into(),
+                        hidden: f.inner_dev.clone(),
+                        by: f.dev.clone(),
+                    },
+                    ShellHidden {
+                        ghost: "emo2".into(),
+                        folder: "master".into(),
+                        hidden: f.inner_master.clone(),
+                        by: f.master.clone(),
+                    },
+                ]
+            );
+            assert_eq!(menu.hidden, all.hidden);
+        }
+    }
+    let plain = shells_for(&f.roots.without_aliases(), &f.ghost, true);
+    assert_eq!(
+        shell_dirs(&plain.listed),
+        [
+            f.inner_dev.clone(),
+            f.inner_master.clone(),
+            f.inner_secret.clone()
+        ]
+    );
+    assert!(plain.hidden.is_empty());
+}
+
+/// 名前（大小違い）と既定のシェル名で、そのゴーストのシェルのエイリアスを引く。
+#[test]
+fn shell_alias_dir_by_name_and_default_shell_name() {
+    let f = shell_fixture("ghost-shell-alias-dir");
+
+    assert_eq!(
+        shell_alias_dir(&f.roots, &f.ghost, Some("DEV")),
+        Some(f.dev.clone())
+    );
+    assert_eq!(
+        shell_alias_dir(&f.roots, &f.alias_ghost, Some("extra")),
+        Some(f.extra.clone())
+    );
+    assert_eq!(shell_alias_dir(&f.roots, &f.ghost, Some("x")), None);
+    assert_eq!(shell_alias_dir(&f.roots, &f.ghost, Some("secret")), None);
+    // 既定のシェル名が無い descript は `master`。
+    assert_eq!(
+        shell_alias_dir(&f.roots, &f.ghost, None),
+        Some(f.master.clone())
+    );
+    put(
+        &f.ghost.join(r"ghost\master\descript.txt"),
+        "name,G\r\nseriko.defaultsurfacedirectoryname,extra\r\n",
+    );
+    assert_eq!(
+        shell_alias_dir(&f.roots, &f.ghost, None),
+        Some(f.extra.clone())
+    );
+}
+
+/// まとめての調べはゴーストの下のシェルの隠れを返す。
+#[test]
+fn survey_reports_shell_hidden_by_alias() {
+    let f = shell_fixture("ghost-shells-survey");
+
+    let s = survey(&f.roots);
+
+    let folders: Vec<&str> = s.shell_hidden.iter().map(|h| h.folder.as_str()).collect();
+    assert_eq!(folders, ["dev", "master"]);
+    assert!(s.shell_hidden.iter().all(|h| h.ghost == "emo2"));
+    assert!(survey(&f.roots.without_aliases()).shell_hidden.is_empty());
 }

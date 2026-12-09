@@ -5,11 +5,13 @@
 //! 戻るので、登録を先に 1 度だけ済ませ、状態は後から入れ替えても系は新しい状態を見る。
 //! 各結線（`wire_*`）は状態の挿入だけを行い、系を登録しない。
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use areka_kanade::{BootOrigin, KanadeMsg, KanadeNotice};
 use areka_parsers::package::GhostNames;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use wintf::ecs::FrameFinalize;
@@ -34,25 +36,28 @@ pub use ghost_session_runtime::{RuntimeRebuild, rebuild_runtime_in_place};
 #[path = "ghost_session_handle.rs"]
 mod handle;
 
+#[path = "ghost_seats.rs"]
+pub mod ghost_seats;
+pub use ghost_seats::{
+    GhostSeatCurrent, GhostSeatOrigin, GhostSeats, seat_current, seat_current_mut, seat_running,
+    seat_session, unseat,
+};
+
 /// 系の登録をプロセスに 1 回・1 か所から行う。
 ///
 /// 各系の並び（`before`／`after`・`chain`）は各登録関数が持つ。ここは順に呼ぶだけ。
 ///
-/// `Input` の各系と `Update` の毎フレームの相は LogSink の起動でも登録されるが、どれも状態
-/// （`NonSend`）が無ければ無操作で戻る。バルーンの離脱の系だけは `BalloonWiring` 不在で
-/// `error!(balloon_wiring_missing)` の枝を持つが、LogSink の起動のバルーン窓は
+/// `Input` の各系と `Update` の毎フレームの相は LogSink の起動でも登録されるが、どれも席の
+/// 結線が無ければ無操作で戻る。バルーンの離脱の系だけは窓の席に `BalloonWiring` が無いと
+/// `warn!(input_seat_unresolved)` の枝を持つが、LogSink の起動のバルーン窓は
 /// `HitTest::none()` のままで `PointerLeave` が立たず、そこへは届かない。
-pub fn register_systems(
-    world: &mut World,
-    kanade_stop_rx: Receiver<KanadeNotice>,
-    body: BodySystems,
-) {
+pub fn register_systems(world: &mut World, body: BodySystems) {
     crate::hooks::install(world);
+    ghost_seats::install(world);
     crate::app_exit::install_input_hooks(world);
     world.insert_resource(body);
     areka_runtime::register_frame_system(world);
-    // 受け口 `KanadeNoticeRx` はプロセスに 1 つなので、分割せずそのまま呼ぶ。
-    crate::ghost_quit::wire_kanade_stop(world, kanade_stop_rx);
+    crate::ghost_quit::register_ghost_quit_phase(world);
     // 記憶を書けない失敗の受け口と汲み出し（プロセスに 1 回）。
     crate::write_failure::install(world);
 
@@ -60,6 +65,7 @@ pub fn register_systems(
     crate::ghost_switch::register_change_drain(world);
     crate::shell_balloon_switch::register_switch_drain(world);
     crate::reload::register(world);
+    crate::ghost_call_progress::register(world);
     areka_input::user_break::register_user_break_drain(world);
     (body.menu_poll)(world);
     areka_input::balloon::register_balloon_leave_system(world);
@@ -87,11 +93,13 @@ pub fn register_systems(
 /// 起動窓の準備が descript から**1 度だけ**読み取った値のうち、呼び手（`main`）が下流へ
 /// 配るもの。
 ///
-/// どれも `wire_runtime` へ渡る搬送値で、[`open_ghost_windows`] 自身は解釈しない。1 つの型に
+/// どれも `wire_runtime` へ渡る搬送値で、[`prepare_ghost_windows`] 自身は解釈しない。1 つの型に
 /// まとめるのは、同じ 1 度の読取から来た出所を型で示すため（別々に読み直すと、配置と重なりが
 /// 違う宣言を見うる）。
 #[derive(Clone)]
 pub struct StartupDescriptValues {
+    /// 窓を作るスコープの集まり（昇順・採寸で外したスコープは含まない）。起動の資産も同じ集まりで組む。
+    pub scopes: Vec<u32>,
     /// 採寸 k₀ と attach（`attach_target`）が共有する作者基準 DPI。
     pub author_dpi: areka_placement::AuthorDpi,
     /// shell descript の `seriko.zorder` の生の値（未指定なら `None`）。解釈は台帳の層が行う。
@@ -100,24 +108,30 @@ pub struct StartupDescriptValues {
     pub default_surfaces: areka_placement::DefaultSurfaces,
 }
 
-/// 配置の準備（[`prepare_ghost_windows`]）が決めた起動のシェル。起こす処理の 2 つの入口
-/// （[`boot_ghost`]・[`boot_ghost_strict`]）が取り出して起動の結線（結線ありの腕と LogSink の
-/// 倒れ先の両方）へ渡す。`RuntimeInputs`・[`StartupDescriptValues`]・`GhostBootOptions` に
-/// 欄を足さずに運ぶための置き場。
-#[derive(bevy_ecs::prelude::Resource)]
-pub(crate) struct BootShellChoice {
-    /// 決めたゴーストの根（起こすゴーストと違えば使わない）。
-    pub ghost_root: PathBuf,
-    /// 起動のシェルのフォルダ名（`None` は既定のシェル）。
-    pub shell: Option<String>,
-}
+/// 配置の準備（[`prepare_ghost_windows`]）が決めた起動のシェル（ゴーストの根 → シェルのフォルダ名・
+/// `None` は既定のシェル）。起こす処理の 2 つの入口（[`boot_ghost`]・[`boot_ghost_strict`]）が
+/// 取り出して起動の結線（結線ありの腕と LogSink の倒れ先の両方）へ渡す。`RuntimeInputs`・
+/// [`StartupDescriptValues`]・`GhostBootOptions` に欄を足さずに運ぶための置き場。
+///
+/// 準備は席を据える前に走るので席の entity には置けず、ゴーストの根で引く（同じゴーストの
+/// フォルダの席は 1 つまで）。
+#[derive(bevy_ecs::prelude::Resource, Default)]
+pub(crate) struct BootShellChoices(pub BTreeMap<PathBuf, Option<String>>);
 
-/// 起こすゴーストのシェル: 配置の準備が置いた値を取り出す。無いか根が違えば（準備を経ない
-/// 起動・別のゴーストの残り）ここで決める。
+/// 起こすゴーストのシェル: 配置の準備がそのゴーストの根に置いた値を取り出す。無ければ
+/// （準備を経ない起動）ここで決める。
 fn take_boot_shell(world: &mut World, ghost_root: &Path) -> Option<String> {
-    match world.remove_resource::<BootShellChoice>() {
-        Some(choice) if choice.ghost_root == ghost_root => choice.shell,
-        _ => crate::boot_resolve::decide_boot_shell(ghost_root),
+    match world
+        .get_resource_mut::<BootShellChoices>()
+        .and_then(|mut choices| choices.0.remove(ghost_root))
+    {
+        Some(shell) => shell,
+        None => crate::boot_resolve::decide_boot_shell(
+            world
+                .get_resource::<crate::boot_config::BootContext>()
+                .map(|ctx| &ctx.roots),
+            ghost_root,
+        ),
     }
 }
 
@@ -132,42 +146,16 @@ pub enum OpenWindowsError {
     TaskPoolMissing,
 }
 
-/// 窓を作る側: 準備（[`prepare_ghost_windows`]）と投函（[`commit_ghost_windows`]）を続けて呼ぶ
-/// （初回起動の `main` の入口）。
-///
-/// - 作業プール（[`WintfTaskPool`]）が無ければ配置の準備に入らず `error!(event = "task_pool_missing")`
-///   の上で [`OpenWindowsError::TaskPoolMissing`]（`EcsWorld::spawn` のように黙って何もしない形は
-///   取らない）。
-/// - 成功時: 窓は既存 ECS コマンド経路（作業プールの async タスク → `CommandSender` → Input
-///   スケジュールで World 適用）で組み立てる。smoke の自動終了はここでは仕掛けない（呼び手の
-///   `fn main` が 1 度目の成功の直後に 1 度だけ仕掛ける）。
-/// - 失敗時: [`areka_placement::PlacementError`] を包んで返す。呼び手（`main`）が「起動窓を
-///   開けない」を告知して終了コード 1 で終える（窓を開かずに居座らない）。
-///
-/// 準備は同期実行し、I/O はそこで完結・Send な値のみを ECS コマンドへ運ぶ。呼び出しスレッドは
-/// `WinApp` 構築済みの MTA UI スレッド＝COM 初期化済み（measure の WIC 前提を満たす）。
-///
-/// 戻り値は準備が descript から**1 度だけ**読んだ値の組（[`StartupDescriptValues`]）。作者基準
-/// DPI は採寸の k₀ と、呼び手経由で `wire_runtime`→`attach_target` の双方へ配られ、shell の
-/// `seriko.zorder` は同じ経路で重なりの台帳へ、採寸に使った既定の面は起動の資産の組み立てへ配られる。
-pub fn open_ghost_windows(
-    world: &mut World,
-    cfg: &ConfigInputs,
-) -> Result<StartupDescriptValues, OpenWindowsError> {
-    let prepared = prepare_ghost_windows(world, cfg)?;
-    let descript = prepared.descript.clone();
-    commit_ghost_windows(world, prepared);
-    Ok(descript)
-}
-
 /// 準備を終えた窓: 準備が descript から 1 度だけ読んだ値と、窓を作る閉包（まだ作業プールへ
 /// 渡していない）。投函（[`commit_ghost_windows`]）するまで窓は 1 枚も生えない。
 #[must_use = "準備した窓は投函しないと生えない（commit_ghost_windows へ渡す）"]
 pub struct PreparedWindows {
     /// 準備が descript から 1 度だけ読んだ値（ゴーストごとの結線へ渡す）。
     pub descript: StartupDescriptValues,
-    /// 窓の生成と受け口の装着を行う閉包（`Input` 段で World に適用される）。
-    pub spawn: BoxedCommand,
+    /// 窓を作るゴーストの根（古い閉包の記録の欄）。
+    pub ghost_root: std::path::PathBuf,
+    /// 窓の生成と受け口の装着を行う閉包（投函で席を受け、`Input` 段で World に適用される）。
+    pub spawn: Box<dyn FnOnce(&mut World, GhostSeatId) + Send>,
 }
 
 /// 窓の準備（同期）: 作業プールの有無 → 配置の準備 → 監視の 2 源 → 復元 → 窓を作る閉包を組む。
@@ -191,16 +179,21 @@ pub fn prepare_ghost_windows(
     }
     // 起動のシェルはここで 1 度だけ決め（記憶の先が無ければ `warn!` もここの 1 件）、配置の
     // 情報源へ渡したうえで資源に置く。起こす処理の入口が取り出し、同じ値を資産と実行系へ運ぶ。
-    let shell = crate::boot_resolve::decide_boot_shell(&cfg.ghost_root);
+    let shell = crate::boot_resolve::decide_boot_shell(
+        world
+            .get_resource::<crate::boot_config::BootContext>()
+            .map(|ctx| &ctx.roots),
+        &cfg.ghost_root,
+    );
     let prepared = areka_placement::prepare_ghost_windows_for_shell(
         &cfg.ghost_root,
         &cfg.balloon_root,
         shell.as_deref(),
     )?;
-    world.insert_resource(BootShellChoice {
-        ghost_root: cfg.ghost_root.clone(),
-        shell,
-    });
+    world
+        .get_resource_or_init::<BootShellChoices>()
+        .0
+        .insert(cfg.ghost_root.clone(), shell);
     // モニタ 2 源: 起動時の実モニタから忠実転写した作業領域源とモニタ別拡大率表（物理 px・Send な
     // 純粋データ）。bottom 吸着ドラッグと拡大率の相が消費する。セッション内固定ではなく、毎フレーム
     // 先頭の同期段（`areka_runtime::frame::work_area_sync`）が実行時のモニタ表から作り直す
@@ -217,6 +210,8 @@ pub fn prepare_ghost_windows(
     // `restored_scope_marks` の順で保存位置を反映した placements を得て、titles と一緒に closure へ
     // move する。作者基準 DPI は `prepared` を分解する前に取り出して呼び手へ返す。
     let author_dpi = prepared.author_dpi;
+    // 上限（`MAX_WINDOW_SCOPE`）は配置の導きが掛け済みなので u32 に収まる。
+    let scopes: Vec<u32> = prepared.scopes.iter().map(|&scope| scope as u32).collect();
     // 重なりの基底の生の値も同じ読取から取り出す（解釈は結線の先＝台帳の層が行う）。
     let zorder_raw = prepared.zorder_raw.clone();
     // 窓の組の descript の値も同じ読取から取り出し、窓を作る閉包で帳簿へ据える（解釈は帳簿の層）。
@@ -237,68 +232,35 @@ pub fn prepare_ghost_windows(
         );
     let titles = prepared.titles;
 
-    // 組んだ時点の「窓を閉じた回数」を控え、着いたときに進んでいれば作らない（投函の後に全窓を
-    // 閉じた＝この窓はもう要らない・`app_exit::WindowsEpoch`）。
-    let epoch_of = |world: &World| {
-        world
-            .get_resource::<app_exit::WindowsEpoch>()
-            .map_or(0, |e| e.0)
-    };
-    let epoch = epoch_of(world);
     let ghost_root = cfg.ghost_root.clone();
-    let spawn: BoxedCommand = Box::new(move |world: &mut World| {
-        if epoch_of(world) != epoch {
-            tracing::debug!(
-                event = "ghost_windows_stale",
-                ghost_root = %ghost_root.display(),
-                "投函の後に全窓が閉じられたので、着いた窓の閉包は窓を作らない"
-            );
-            return;
-        }
-        // 2 源は同時に挿す（片方だけ古い運転を作らない）。
-        world.insert_resource(sources.snapshot);
-        world.insert_resource(sources.dpi_table);
-        let windows = areka_placement::spawn::spawn_ghost_windows(world, &placements, &titles);
-        // 寄せた起動の印は窓の一式ごとに上書きで据える（切り替えで古い値を残さない）。
-        world.insert_resource(areka_placement::persist::RestoredPositionsClamped(
-            restored_clamped,
-        ));
-        world.insert_resource(default_basis);
-        // 窓の組の帳簿も窓の束と一緒に据える（窓が在るので据えた後に書き手が付け直す）。
-        areka_placement::sticky_group_ledger::seed_sticky_descript(
-            world,
-            sticky_window_raw.as_deref(),
-        );
-        // 動かせない指定の帳簿も窓を作った後に据える（据える前に作った窓へ書き手が届く）。
-        areka_placement::balloon_lock::seed_balloon_lock(world, &balloon_dontmove);
-        // 記憶から戻したスコープは既定配置ではない。台帳の既定位置を外し覚えた印を据える——起動の
-        // 並べ直しは今の位置でなく印で決める（left/right は今の幅で隣り合わせ、none・印なし・組の窓・
-        // 台本の印は動かさない）。既定位置を残すと利用者のドラッグ位置が隣接位置へ引き戻される。spawn が
-        // Resource として挿した実体を直接標す（戻り値の clone を触っても Resource へは効かない）。
-        if !restored_scopes.is_empty()
-            && let Some(mut gw) = world.get_resource_mut::<areka_placement::spawn::GhostWindows>()
+    let spawn = Box::new(move |world: &mut World, seat: GhostSeatId| {
+        // 2 源は席をまたいで 1 つで、毎フレームの同期が新しくする。準備の時点の写しで上書きしないよう
+        // 無いときだけ、同時に挿す（片方だけ古い運転を作らない）。
+        if !world.contains_resource::<areka_placement::follow::MonitorSnapshot>()
+            || !world.contains_resource::<areka_placement::follow::MonitorDpiTable>()
         {
-            for (&scope, &mark) in &restored_scopes {
-                gw.clear_default_char_pos(scope);
-                gw.set_remembered_adjacency(scope, mark);
-            }
+            world.insert_resource(sources.snapshot);
+            world.insert_resource(sources.dpi_table);
         }
-        // キャラ窓へのポインタハンドラ結線は areka_input 側が担う。spawn 直後の同一クロージャ内で
-        // 同期実行するので、キャラ窓は既に在り async race はない。
-        areka_input::attach_char_pointer_handlers(world);
-        // 右クリックメニューの解放ハンドラ（本体の `menu::attach_release_handlers`）も同じ場所で付ける。
-        // このクロージャが動くのは `app.run()` の中＝`menu::wire_menu` より後で、結線の無い起動では
-        // 解放を無視するだけ。
-        (BodySystems::of(world).after_char_pointer)(world);
-        // バルーン窓へもポインタハンドラを装着する（標的は `BalloonWindowMarker` 窓のみ・キャラ窓配線は
-        // 不変）。タイミング契約はキャラ窓ハンドラ装着と同じ。
-        areka_input::balloon::attach_balloon_pointer_handlers(world);
-        // 投げ込みの受け手（本体の `file_drop::attach_file_drop_receivers`）と位置初期化の近道の受け手
-        // （本体の `menu::shortcut::attach_shortcut_receivers`）をゴースト窓（キャラ窓・バルーン窓）へ差す。
-        // 起こし直しもこの閉包を通るので、回数によらず新しい窓に差さる。
-        (BodySystems::of(world).after_balloon_pointer)(world);
+        let windows =
+            areka_placement::spawn::spawn_ghost_windows(world, seat, &placements, &titles);
+        areka_placement::seat_windows::seed_seat_windows_state(
+            world,
+            seat,
+            areka_placement::seat_windows::SeatWindowsSeed {
+                clamped: restored_clamped,
+                default_basis,
+                sticky_window_raw: sticky_window_raw.as_deref(),
+                balloon_dontmove: &balloon_dontmove,
+                restored_scopes: &restored_scopes,
+            },
+        );
+        // spawn 直後の同一クロージャ内で同期実行するので、窓は既に在り async race はない。
+        attach_window_receivers(world, seat);
         let scopes: Vec<usize> = windows.scopes().collect();
         tracing::info!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             ?scopes,
             "本物のゴースト窓を開きました（placement シーム・スコープごとにキャラ窓＋バルーン窓）"
         );
@@ -306,29 +268,65 @@ pub fn prepare_ghost_windows(
 
     Ok(PreparedWindows {
         descript: StartupDescriptValues {
+            scopes,
             author_dpi,
             zorder_raw,
             default_surfaces,
         },
+        ghost_root,
         spawn,
     })
 }
 
-/// 窓の投函: 準備した閉包を作業プールへ渡す。窓は次の `Input` 段で生える。
+/// 席の窓へ受け手（キャラ窓のポインタ・メニューの解放・バルーン窓のポインタ・投げ込み・位置初期化の
+/// 近道）を付ける。どれも席の今の窓へ付け直すだけなので、既に付いた窓へ重ねて呼んでも害が無い。
+///
+/// メニューの解放の受け手は本体の `menu::attach_release_handlers`、投げ込みと近道は本体の
+/// `file_drop::attach_file_drop_receivers`・`menu::shortcut::attach_shortcut_receivers`。
+/// 起動の閉包は `app.run()` の中＝`menu::wire_menu` より後で動き、結線の無い起動では解放を無視するだけ。
+pub(crate) fn attach_window_receivers(world: &mut World, seat: GhostSeatId) {
+    areka_input::attach_char_pointer_handlers(world, seat);
+    (BodySystems::of(world).after_char_pointer)(world, seat);
+    areka_input::balloon::attach_balloon_pointer_handlers(world, seat);
+    (BodySystems::of(world).after_balloon_pointer)(world, seat);
+}
+
+/// 窓の投函: 準備した閉包を席と一緒に作業プールへ渡す。窓は次の `Input` 段で生え、`seat` の印を持つ。
+///
+/// 閉包は投函したときの席の閉じた回数を控え、着いたときに席の entity が無いか回数が進んでいれば
+/// 窓を作らない（投函の後・着く前にその席の窓を閉じた＝この窓はもう要らない）。ほかの席の閉じには
+/// 影響されない。
 ///
 /// 作業プールが無ければ（準備の後に外された＝配線の誤り）閉包を捨てた上で
 /// `error!(event = "task_pool_missing")` を残す。
-pub fn commit_ghost_windows(world: &mut World, prepared: PreparedWindows) {
+pub fn commit_ghost_windows(world: &mut World, prepared: PreparedWindows, seat: GhostSeatId) {
     let Some(task_pool) = world.get_resource::<WintfTaskPool>() else {
         tracing::error!(
             event = "task_pool_missing",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "[commit_ghost_windows] 作業プールが World に無いので窓を作れません（準備した窓を捨てる）"
         );
         return;
     };
-    let spawn = prepared.spawn;
+    let epoch = areka_placement::seat_windows::seat_windows_epoch(world, seat);
+    let (spawn, ghost_root) = (prepared.spawn, prepared.ghost_root);
+    let command: BoxedCommand = Box::new(move |world: &mut World| {
+        let now = areka_placement::seat_windows::seat_windows_epoch(world, seat);
+        if now.is_none() || now != epoch {
+            tracing::debug!(
+                event = "ghost_windows_stale",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                ghost_root = %ghost_root.display(),
+                "投函の後に席の窓が閉じられたので、着いた窓の閉包は窓を作らない"
+            );
+            return;
+        }
+        spawn(world, seat)
+    });
     task_pool.spawn(|tx: CommandSender| async move {
-        let _ = tx.send(spawn);
+        let _ = tx.send(command);
     });
 }
 
@@ -341,6 +339,8 @@ pub fn reopen_ghost_windows(
     closed: WindowsClosed,
 ) -> Result<PreparedWindows, OpenWindowsError> {
     tracing::debug!(
+        seat = %closed.seat,
+        ghost = seat_ghost_name(world, closed.seat),
         closed = closed.closed(),
         "[reopen_ghost_windows] 閉じた窓の後に窓を作り直す"
     );
@@ -353,8 +353,6 @@ pub struct GhostBootInputs {
     pub wiring: areka_runtime::RuntimeInputs,
     /// fallback（`LogSink`）の起動が使う 32bit SHIORI helper のパス。
     pub helper_dir: PathBuf,
-    /// 停止通知の送出端の写し（結線あり・fallback の両方の起動へ渡る）。
-    pub kanade_stop: Sender<KanadeNotice>,
     /// SHIORI の読み方の指定（結線ありの起動・倒れ先の両方がこの値で SHIORI を決める）。
     pub modules: crate::boot_request::ModulePolicy,
 }
@@ -366,7 +364,6 @@ impl GhostBootInputs {
     pub fn production(
         cfg: &ConfigInputs,
         helper_dir: PathBuf,
-        kanade_stop: Sender<KanadeNotice>,
         boot_origin: BootOrigin,
         app_profile_dir: Option<PathBuf>,
         modules: crate::boot_request::ModulePolicy,
@@ -381,7 +378,6 @@ impl GhostBootInputs {
                 boot_origin,
             },
             helper_dir,
-            kanade_stop,
             modules,
         }
     }
@@ -389,14 +385,10 @@ impl GhostBootInputs {
 
 /// 起動入力の作り口（World の NonSend・プロセスに 1 つ）: 構成入力と起動の由来から
 /// [`GhostBootInputs`] を組む。切替が相手のゴーストを起こすときに使う（`ShioriWiring::Custom` は
-/// 写せず、停止通知の送り口は `main` にしか無いので、作り口ごと World に置く）。本番は
-/// [`GhostBootInputs::production`] を helper のパスと停止通知の送り口の写しで閉じたもの、
+/// 写せないので、作り口ごと World に置く）。本番は
+/// [`GhostBootInputs::production`] を helper のパスで閉じたもの、
 /// テストは根のフォルダごとに偽の SHIORI を返すものを据える。
 pub struct GhostBootInputsSource(pub Box<dyn Fn(&ConfigInputs, BootOrigin) -> GhostBootInputs>);
-
-/// 起こしたゴーストの置き場（World の NonSend・プロセスに 1 つ）。`main` が据え、切替が
-/// 入れ替え、`main` が `run()` の後に取り出して降ろす。
-pub struct GhostSlot(pub Option<GhostSession>);
 
 /// 結線ありの起動が成立しなかった（理由は `wire_runtime` が `warn!`／`error!` で記録済み）。
 #[derive(Debug, thiserror::Error)]
@@ -420,6 +412,8 @@ pub struct GhostSession {
     /// kanade への送出端の写し（実行系が無ければ `None`）。実行系から毎回引かずに持つのは、
     /// テストが実行系を起こさずに送出端だけを差せるようにするため（[`GhostSession::for_test`]）。
     kanade: Option<Sender<KanadeMsg>>,
+    /// 起動ごとの kanade の知らせ（止まった・落ち着いた・切り替えの取り消し）の受信端。
+    notices: Receiver<KanadeNotice>,
     /// 起こしたゴーストの根（`ghost/<フォルダ名>`・起動の結線の入力のもの）。
     ghost_dir: PathBuf,
     /// テスト用の記憶の書き手（実行系を起こさずに差し替えの後始末の記憶を観測する）。
@@ -431,6 +425,8 @@ pub struct GhostSession {
     /// 起動で読んだ合成の色空間（シェル・バルーンの切り替えが使う・`areka.compose` の読み直しは
     /// ゴーストを起こし直すときだけ）。
     compose_mode: areka_runtime::switch_assets::ComposeMode,
+    /// 起動の結線が組んだ毎フレームの相の結線。席を据える所が席の表へ移す（据えた後は `None`）。
+    runtime_wiring: Option<areka_runtime::frame::RuntimeWiring>,
 }
 
 /// ゴーストごとの結線と状態の載せ替え。
@@ -449,7 +445,6 @@ pub fn boot_ghost(
     let GhostBootInputs {
         wiring,
         helper_dir,
-        kanade_stop,
         modules,
     } = inputs;
     // fallback の腕が使う根と App スコープの置き場（結線の入力は `boot_wired` へ move するので先に写す）。
@@ -461,10 +456,11 @@ pub fn boot_ghost(
 
     // 結線が成立しなければ（asset 組立失敗・boot 失敗等）`LogSink` 1 本と `DiscardSink` 1 本の fallback boot へ倒し、非致命の
     // boot 意味論を保つ。
+    let target = BootTarget::STARTUP;
     if let Ok(session) = boot_wired(
         world,
         wiring,
-        &kanade_stop,
+        target,
         descript,
         ghost,
         balloon,
@@ -479,8 +475,8 @@ pub fn boot_ghost(
     // `error!`（分類は `is_benign_boot_error`）。
     let ghost_options =
         ghost_boot_options(ghost_root.clone(), helper_dir, app_profile_dir, modules);
-    // 停止通知の送出端つきで起動する（SHIORI の失敗で kanade が止まったら終了相へ届く）。
     // 倒れ先も起動のシェルでマウントする。
+    let (kanade_stop, notices) = mpsc::channel();
     let runtime = match areka_ghost::boot_with_balloon(
         ghost_options,
         Some(kanade_stop),
@@ -492,24 +488,29 @@ pub fn boot_ghost(
         Ok(runtime) => {
             tracing::info!(
                 event = "fallback_boot_wired_off",
+                seat = target.seat.map(GhostSeatId::get),
+                ghost = target.seat.map_or("", |s| seat_ghost_name(world, s)),
                 "LogSink フォールバックで起動しました（runtime wire 不成立）"
             );
-            // fallback boot でも生きた runtime があれば wired 経路と同型に `PersistWiring`（NonSend）を同一
-            // World へ挿入する（両経路で DragEnd→persist_entries の write-through 導管を確立）。起動成功時の
-            // 記憶の書き込みも wired 経路と同じ 1 か所で行う。
-            crate::boot_seam::on_boot_ok(world, &runtime, ghost, balloon);
+            // 倒れ先は席を知らないので、記憶の送り口は席を据える所が結ぶ。起動成功時の記憶の書き込みは
+            // wired 経路と同じ 1 か所で行う。
+            crate::boot_seam::on_boot_ok(world, None, target.origin, &runtime, ghost, balloon);
             Some(runtime)
         }
         Err(err) => {
             if is_benign_boot_error(&err) {
                 tracing::warn!(
                     event = "fallback_boot_origin_missing",
+                    seat = target.seat.map(GhostSeatId::get),
+                    ghost = target.seat.map_or("", |s| seat_ghost_name(world, s)),
                     error = %err,
                     "ghost 結線層の起動起点が見つかりません（決定のみで継続・骨格起動は阻害しません）"
                 );
             } else {
                 tracing::error!(
                     event = "fallback_boot_failed",
+                    seat = target.seat.map(GhostSeatId::get),
+                    ghost = target.seat.map_or("", |s| seat_ghost_name(world, s)),
                     error = %err,
                     "ghost 結線層の起動に失敗しました（継続・骨格起動は阻害しません）"
                 );
@@ -521,6 +522,7 @@ pub fn boot_ghost(
     // 倒れたことは倒れた先の成否によらず単位に残す（印の判定の材料）。
     GhostSession {
         kanade: runtime.as_ref().map(|r| r.kanade().clone()),
+        notices,
         ghost: runtime,
         seriko: None,
         loop_ticker: None,
@@ -529,16 +531,18 @@ pub fn boot_ghost(
         ghost_dir: ghost_root,
         logsink_fallback: true,
         compose_mode: areka_runtime::switch_assets::ComposeMode::default(),
+        runtime_wiring: None,
         #[cfg(any(test, feature = "test-support"))]
         memory_publisher_for_test: None,
     }
 }
 
-/// 切替用の入口: 結線が成立しなければ fallback の骨格へ倒れず
+/// 切替用の入口（`seat` は切り替える席）: 結線が成立しなければ fallback の骨格へ倒れず
 /// `Err(BootWiringFailed)` を返す（呼び手が既定ゴーストへ戻すか致命で終える）。成立したときの
 /// 状態の載せ替えは [`boot_ghost`] の結線ありの腕と同じ（[`boot_wired`]）。
 pub fn boot_ghost_strict(
     world: &mut World,
+    seat: GhostSeatId,
     inputs: GhostBootInputs,
     descript: &StartupDescriptValues,
     ghost: &GhostDecision,
@@ -548,14 +552,17 @@ pub fn boot_ghost_strict(
     let GhostBootInputs {
         wiring,
         helper_dir: _,
-        kanade_stop,
         modules: _,
     } = inputs;
     let shell = take_boot_shell(world, &wiring.ghost_root);
+    let target = BootTarget {
+        seat: Some(seat),
+        origin: ghost_seats::seat_origin(world, seat).unwrap_or(GhostSeatOrigin::Startup),
+    };
     boot_wired(
         world,
         wiring,
-        &kanade_stop,
+        target,
         descript,
         ghost,
         balloon,
@@ -563,30 +570,70 @@ pub fn boot_ghost_strict(
     )
 }
 
+/// 2 体目以降の厳格な起動: [`boot_ghost_strict`] と同じだが、まだ席の無いゴーストとして起こす
+/// （席の結線と App スコープの記憶は据える所が書く）。
+pub(crate) fn boot_extra_strict(
+    world: &mut World,
+    inputs: GhostBootInputs,
+    descript: &StartupDescriptValues,
+    ghost: &GhostDecision,
+    balloon: &BalloonDecision,
+    origin: GhostSeatOrigin,
+) -> Result<GhostSession, BootWiringFailed> {
+    let shell = take_boot_shell(world, &inputs.wiring.ghost_root);
+    let target = BootTarget { seat: None, origin };
+    boot_wired(
+        world,
+        inputs.wiring,
+        target,
+        descript,
+        ghost,
+        balloon,
+        shell.as_deref(),
+    )
+}
+
+/// 起こすゴーストが入る席（起こす時点で分かっていれば）と、その席の由来。
+#[derive(Clone, Copy)]
+struct BootTarget {
+    seat: Option<GhostSeatId>,
+    origin: GhostSeatOrigin,
+}
+
+impl BootTarget {
+    /// 起動: 席を据える前に起こし、据えるのは呼び手（`seat_session`）。
+    const STARTUP: Self = Self {
+        seat: None,
+        origin: GhostSeatOrigin::Startup,
+    };
+}
+
 /// 結線ありの腕（2 つの入口が共有・私有）: 起動の結線（`wire_runtime`）を試み、成立すれば
-/// 窓ごとの状態（マウス・メニュー・記憶・バルーンの選択・選択肢の送り）を `insert_non_send` で
-/// 新品へ置き換えて [`GhostSession`] を返す。成立しなければ `Err(BootWiringFailed)`
+/// 窓ごとの状態（マウス・メニュー・記憶・バルーンの選択・選択肢の送り）を新品で作って（入力の結線は
+/// `PendingSeatInput` に預け、席を据えるとき `bind_pending_input` が席の表へ移す）[`GhostSession`] を返す。成立しなければ `Err(BootWiringFailed)`
 /// （理由は `wire_runtime` が記録済み）で、World の状態には触れない。`shell` は入口が
 /// 取り出した起動のシェル（[`take_boot_shell`]）で、結線へそのまま渡す。
 fn boot_wired(
     world: &mut World,
     wiring: areka_runtime::RuntimeInputs,
-    kanade_stop: &Sender<KanadeNotice>,
+    target: BootTarget,
     descript: &StartupDescriptValues,
     ghost: &GhostDecision,
     balloon: &BalloonDecision,
     shell: Option<&str>,
 ) -> Result<GhostSession, BootWiringFailed> {
     let ghost_dir = wiring.ghost_root.clone();
+    let (kanade_stop, notices) = mpsc::channel();
 
     // UI 基盤・起動窓の後で、完成済み 5 トラック（seriko／sakura／emo-present／emo-text／actor）を束ねる
     // 実 sink 結線を試みる。`wired=true` なら ghost／seriko ハンドルを終了処理へ運ぶ。
     let outcome = areka_runtime::wire_runtime(
         world,
         wiring,
+        &descript.scopes,
         descript.author_dpi,
         descript.zorder_raw.as_deref(),
-        kanade_stop.clone(),
+        kanade_stop,
         shell,
         &descript.default_surfaces,
         crate::runtime_boot::boot_runtime,
@@ -594,20 +641,37 @@ fn boot_wired(
     if !outcome.wired {
         return Err(BootWiringFailed);
     }
-    tracing::info!("実 sink 結線で起動しました（runtime wire 成立・SERIKO ループ ticker 稼働）");
+    tracing::info!(
+        seat = target.seat.map(GhostSeatId::get),
+        ghost = target.seat.map_or("", |s| seat_ghost_name(world, s)),
+        "実 sink 結線で起動しました（runtime wire 成立・SERIKO ループ ticker 稼働）"
+    );
     // 実行系に結びつく窓側の結線（マウス・メニューと枠の登記・置換語・記憶・選択肢の送り）は
     // [`ghost_session_runtime::rewire_runtime_consumers`] が持つ。
     if let Some(runtime) = outcome.ghost.as_ref() {
-        ghost_session_runtime::rewire_runtime_consumers(world, runtime, ghost, balloon);
+        let scope_scale = outcome
+            .wiring
+            .as_ref()
+            .map(areka_runtime::frame::RuntimeWiring::scope_scale_table);
+        ghost_session_runtime::rewire_runtime_consumers(
+            world,
+            target.seat,
+            target.origin,
+            runtime,
+            ghost,
+            balloon,
+            scope_scale,
+        );
     }
-    // バルーン選択肢対話配線を World へ結線する: mpsc チャネル生成＋`BalloonWiring`／`BalloonHover`／
-    // `ChoiceSelectionInbox`／`ShellBoxHover`（NonSend）挿入。離脱の系の登録は [`register_systems`]、
-    // ハンドラ装着は [`open_ghost_windows`] の spawn 直後（`attach_balloon_pointer_handlers`）が担う。
+    // バルーン選択肢対話配線: mpsc チャネル生成＋`BalloonWiring`／`ChoiceSelectionInbox` を預け、席を据えるとき
+    // `bind_pending_input` が席の表へ移して席の `BalloonHover`／`ShellBoxHover` を空で置く。離脱の系の登録は [`register_systems`]、
+    // ハンドラ装着は [`prepare_ghost_windows`] が組む閉包の spawn 直後（`attach_balloon_pointer_handlers`）が担う。
     // balloon ハンドラは `RuntimeWiring` を self-gate するため wired 経路でのみ意味を持つ
     // （`wire_mouse_input` と同じ gating）。
     areka_input::balloon::wire_balloon_choice(world);
     Ok(GhostSession {
         kanade: outcome.ghost.as_ref().map(|r| r.kanade().clone()),
+        notices,
         ghost: outcome.ghost,
         seriko: outcome.seriko,
         loop_ticker: outcome.loop_ticker,
@@ -616,6 +680,7 @@ fn boot_wired(
         ghost_dir,
         logsink_fallback: false,
         compose_mode: outcome.compose_mode,
+        runtime_wiring: outcome.wiring,
         #[cfg(any(test, feature = "test-support"))]
         memory_publisher_for_test: None,
     })
@@ -624,6 +689,10 @@ fn boot_wired(
 #[cfg(test)]
 #[path = "boot_shell_tests.rs"]
 mod boot_shell_tests;
+
+#[cfg(test)]
+#[path = "boot_scopes_tests.rs"]
+mod boot_scopes_tests;
 
 #[cfg(test)]
 #[path = "shell_balloon_switch_session_lap_tests.rs"]

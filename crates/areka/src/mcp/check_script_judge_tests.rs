@@ -157,6 +157,12 @@ fn row05_property_read_is_known() {
 }
 
 #[test]
+fn row05_call_ghost_is_known() {
+    silent(r"\![call,ghost,B]");
+    silent(r"\![call,ghost,B,--option=raise-event]");
+}
+
+#[test]
 fn row06_raw_surface_id_missing_or_out_of_range() {
     fires(r"\s[99999]", Kind::MissingSurface, MSG_MISSING_SURFACE);
     fires(r"\s[-2]", Kind::MissingSurface, MSG_MISSING_SURFACE);
@@ -546,13 +552,18 @@ fn text_after_end_and_quit_is_still_judged() {
 #[test]
 fn ordinary_script_reports_only_the_raise_nobody_handles() {
     assert_eq!(
-        check(r"\0\s[0]こんにちは。\w9\1\s[10]やあ。\n[half]\![raise,OnX]%username\e")
+        check(r"\0\s[0]こんにちは。\w9\1\s[10]やあ。\n[half]\![raiseother,OnX]%username\e")
             .iter()
             .map(|d| d.kind)
             .collect::<Vec<_>>(),
-        // `\![raise]` は表に担当が無い。
+        // `\![raiseother]` は表に担当が無い。
         [Kind::UnknownCommand]
     );
+}
+
+#[test]
+fn raise_and_notify_are_known_commands() {
+    assert!(check(r"\0\![raise,OnX,a,b]\![notify,OnY]\e").is_empty());
 }
 
 /// strict の 16 の点はどれも、同じ綴りの診断の種類へ写る。

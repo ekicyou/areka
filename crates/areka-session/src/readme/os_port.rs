@@ -8,15 +8,13 @@ use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use windows::Win32::System::Com::{
-    COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx,
-};
-use windows::Win32::UI::Shell::{
+use windows_core::{PCWSTR, PWSTR, w};
+
+use crate::bindings::{
     ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_COMMAND, ASSOCSTR_DELEGATEEXECUTE, AssocQueryStringW,
-    SEE_MASK_FLAG_NO_UI, SHELLEXECUTEINFOW, ShellExecuteExW,
+    COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, SEE_MASK_FLAG_NO_UI,
+    SHELLEXECUTEINFOW, SW_SHOWNORMAL, ShellExecuteExW,
 };
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{PCWSTR, w};
 
 /// OS の既定の動詞（areka 独自の設定値は持たない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,11 +108,11 @@ fn has_verb(ext: &OsStr, verb: Verb) -> bool {
             // SAFETY: 文字列は終端 0 付きで生存し、出力の口は無し（長さだけ受け取る）。
             unsafe {
                 AssocQueryStringW(
-                    ASSOCF_INIT_IGNOREUNKNOWN,
+                    ASSOCF_INIT_IGNOREUNKNOWN as u32,
                     kind,
                     PCWSTR(ext.as_ptr()),
                     verb_w(verb),
-                    None,
+                    PWSTR::null(),
                     &mut len,
                 )
             }
@@ -147,17 +145,19 @@ impl OsPort for WindowsShell {
         let mut info = SHELLEXECUTEINFOW {
             cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
             // OS のエラーの窓も「開く方法を選ぶ」窓も出さない。
-            fMask: SEE_MASK_FLAG_NO_UI,
+            fMask: SEE_MASK_FLAG_NO_UI as u32,
             lpVerb: verb_w(call.verb),
             lpFile: PCWSTR(file.as_ptr()),
             lpParameters: ptr(&params),
             lpDirectory: ptr(&dir),
-            nShow: SW_SHOWNORMAL.0,
+            nShow: SW_SHOWNORMAL,
             // 親の窓は無し（hwnd は既定の null）。
             ..Default::default()
         };
         // SAFETY: 文字列はすべて終端 0 付きで、呼び出しの間ずっと生存する。
-        unsafe { ShellExecuteExW(&mut info) }.map_err(|e| win32_code(e.code().0))
+        unsafe { ShellExecuteExW(&mut info) }
+            .ok()
+            .map_err(|e| win32_code(e.code().0))
     }
 
     fn env_var(&self, name: &str) -> Option<String> {
@@ -170,8 +170,13 @@ impl OsPort for WindowsShell {
 ///
 /// 失敗は `warn!` を残して続ける（`ShellExecuteExW` は COM 無しでも多くの場合は動く）。
 pub fn init_com_for_shell() {
-    // SAFETY: 予約の引数は None。対の CoUninitialize は呼ばない（このスレッドは開く要求を受け終えるまで生き、終わりで COM ごと片づく）。
-    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+    // SAFETY: 予約の引数は null。対の CoUninitialize は呼ばない（このスレッドは開く要求を受け終えるまで生き、終わりで COM ごと片づく）。
+    let hr = unsafe {
+        CoInitializeEx(
+            std::ptr::null_mut(),
+            (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+        )
+    };
     if let Err(err) = hr.ok() {
         tracing::warn!(
             event = "open_external_com_init_failed",

@@ -16,10 +16,13 @@ use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
 use crate::boot_config::BootContext;
 use crate::exit_wait;
 use crate::ghost_quit::run_ghost_quit_phase;
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_seats_shutdown::{shutdown_all_seats, take_seats_for_exit};
+use crate::ghost_session::GhostSession;
 use crate::ghost_switch::SwitchInFlight;
+use crate::seat_roster::SeatRoster;
 use crate::session_mark::{MarkInputs, Teardown, settle_session_mark};
 use crate::write_failure;
+use areka_placement::seat::{seat_ghost_name, seats_in_map, take_from_seat_map};
 
 /// OS のセッションの終了を 1 回処理した印（プロセスに高々 1 つ）。`fn main` の後始末はこれを見て
 /// 告知も印の判定も行わない。
@@ -33,10 +36,11 @@ pub struct SessionEnded;
 ///
 /// 切替の予約を先に下ろすので、後から届く停止通知が切替先を起こさない。未処理の運行の通知は
 /// 予約を外した後に終了の相で捌くので、先に届いていた SHIORI の失敗が最初の出所として勝つ。
-/// ゴーストは `CloseReason::System` で同期に降ろし（kanade の強制終了が `OnClose` を Ref0＝`system` の
-/// NOTIFY で送ってから SHIORI を降ろし、記憶を書き出す）、SHIORI を待つ合計を
+/// 捌く前にアプリの終わりの最中を立てる。全部の席のゴーストを（終わりを起こした席を先に、残りを起きた順に）
+/// `CloseReason::SystemAll` で同期に降ろし（kanade の強制終了が `OnCloseAll` と `OnClose` を Ref0＝`system` の
+/// NOTIFY で送ってから SHIORI を降ろし、記憶を書き出す）、背景で降ろし中の席も待って、SHIORI を待つ合計を
 /// [`SESSION_END_SHIORI_LIMIT`] に収める（上限に達したら見張りが補助プロセスを終わらせて待ちを解く）。
-/// 起動中の印は、きれいな終わりの判定（倒れた旗と打ち切りの有無も材料）で消すか残すか決める。
+/// 起動中の印は、アプリ全体の判定と席ごとの結果（打ち切った・降ろせなかった席だけを残す）で決める。
 ///
 /// # join と同期の送信
 /// 降ろす処理の join は UI スレッド（この関数を呼ぶ窓の手続きのスレッド）を塞ぎ、その間は
@@ -90,6 +94,7 @@ pub fn end_session_from(world: &mut World, budget: WaitBudget) {
     }
     let WaitBudget { started, limit } = budget;
     world.insert_resource(SessionEnded);
+    crate::seat_closing::begin_app_ending(world);
     tracing::info!(
         event = "os_session_end_begin",
         "[session_end] OS のセッションの終了: 窓の手続きの中で後始末を済ませる"
@@ -97,60 +102,60 @@ pub fn end_session_from(world: &mut World, budget: WaitBudget) {
     // 背景の仕事の門を閉じる（待っている依頼を捨て、以後は書き始めない・待つのは印の始末の後）。
     let closing = exit_wait::begin_close(world);
 
-    if world.remove_non_send::<SwitchInFlight>().is_some() {
-        tracing::info!(
-            event = "ghost_switch_cancelled",
-            reason = "session_end",
-            "[session_end] 切替の予約を下ろした（後から届く停止通知で切替先を起こさない）"
-        );
+    for seat in seats_in_map::<SwitchInFlight>(world) {
+        if take_from_seat_map::<SwitchInFlight>(world, seat).is_some() {
+            tracing::info!(
+                event = "ghost_switch_cancelled",
+                reason = "session_end",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                "[session_end] 切替の予約を下ろした（後から届く停止通知で切替先を起こさない）"
+            );
+        }
     }
     run_ghost_quit_phase(world);
     quit_app(world, ExitOrigin::SessionEnd);
 
-    let session = world
-        .get_non_send_mut::<GhostSlot>()
-        .and_then(|mut slot| slot.0.take());
-    // 倒れた旗は単位を消費する前に読む。
-    let logsink_fallback = session.as_ref().is_some_and(GhostSession::logsink_fallback);
-    let (down_ok, shiori_cut) = match session {
-        Some(session) => {
-            let (result, cut) =
-                session.shutdown_within(CloseReason::System, WaitBudget { started, limit });
-            let down_ok = match result {
-                Ok(()) => true,
-                Err(err) => {
-                    tracing::error!(
-                        event = "os_session_end_down_failed",
-                        error = %err,
-                        "[session_end] ゴーストを降ろせなかった——起動中の印を残す（次の起動は Ref6/7 付き）"
-                    );
-                    false
-                }
-            };
-            (down_ok, cut.is_some())
+    // 倒れた旗は全部の席のセッションから、降ろす前に読む。
+    let seats = take_seats_for_exit(world);
+    let logsink_fallback = seats
+        .iter()
+        .any(|s| GhostSession::logsink_fallback(&s.session));
+    let down = shutdown_all_seats(
+        seats,
+        CloseReason::SystemAll,
+        Some(WaitBudget { started, limit }),
+    );
+    let down_ok = match &down.result {
+        Ok(()) => true,
+        Err(err) => {
+            tracing::error!(
+                event = "os_session_end_down_failed",
+                error = %err,
+                "[session_end] ゴーストを降ろせなかった——降ろせなかった席を起動中の印に残す（次の起動は Ref6/7 付き）"
+            );
+            false
         }
-        None => (true, false),
     };
+    let shiori_cut = down.shiori_cut;
+    let reap_failed = crate::seat_closing::wait_reaping(world, budget);
 
     // 降ろした後（実行系が 0）なので UI スレッドが App スコープへ直接書いてよい。
     let first = world.get_resource::<FirstExit>().map(|f| f.0.clone());
-    let clear_failed = match world.get_resource::<BootContext>() {
-        Some(ctx) => {
-            let mark = MarkInputs {
-                app_profile_dir: ctx.app_profile_dir.clone(),
-                argv_session: ctx.argv_session,
-                first,
-                logsink_fallback,
+    let mark = world.get_resource::<BootContext>().map(|ctx| MarkInputs {
+        app_profile_dir: ctx.app_profile_dir.clone(),
+        argv_session: ctx.argv_session,
+        first,
+        logsink_fallback,
+    });
+    let clear_failed = match mark {
+        Some(mark) => {
+            let end = Teardown {
+                run_ok: true,
+                unclean: down.unclean(),
             };
-            settle_session_mark(
-                &mark,
-                Teardown {
-                    run_ok: true,
-                    down_ok,
-                    shiori_cut,
-                },
-            )
-            .1
+            let mut roster = world.get_resource_mut::<SeatRoster>();
+            settle_session_mark(&mark, &end, roster.as_deref_mut()).1
         }
         None => {
             tracing::warn!(
@@ -161,7 +166,7 @@ pub fn end_session_from(world: &mut World, budget: WaitBudget) {
         }
     };
     // 印を消せなかった失敗と降ろす途中の失敗は記録だけ（告知は OS の終了を塞ぐので出さない）。
-    write_failure::log_only(world, clear_failed);
+    write_failure::log_only(world, clear_failed.or(reap_failed));
 
     // 書いている最中の背景の仕事を、降ろす待ちと同じ出発点・同じ上限で待つ（足し算にしない）。印の始末の後なので、待つ間に終わらされても印は済んでいる。
     closing.wait(WaitBudget { started, limit });

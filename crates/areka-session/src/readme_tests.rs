@@ -3,6 +3,7 @@
 //! 開く処理へは差し込んだ送り先（`Opener::from_sender`）で「何を渡したか」だけを見る。
 //! 本物の OS を呼ぶテストは置かない。
 
+use crate::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use log_capture_kit::{LineFormat, capture_lines};
@@ -11,23 +12,28 @@ use temp_path_kit::TempPath;
 use super::destination::Target;
 use super::opener::{OpenJob, Opener};
 use super::*;
-use crate::ghost_session::{GhostSession, GhostSlot};
+use crate::ghost_session::GhostSession;
+use areka_placement::seat::GhostSeatId;
 
 /// 説明書の持ち物を World へ直に入れる（判断分岐だけを見るここでは結線 `wire_readme` を
 /// 通さない）。送出端は要求を送るために返す。
 fn wired(world: &mut World, path: PathBuf) -> Sender<ReadmeRequest> {
     let (tx, rx) = mpsc::channel::<ReadmeRequest>();
-    world.insert_non_send(ReadmeWiring {
-        path,
-        rx,
-        missing_logged: Cell::new(false),
-    });
+    put_in_seat_map(
+        world,
+        GhostSeatId::FIRST,
+        ReadmeWiring {
+            path,
+            rx,
+            missing_logged: Cell::new(false),
+        },
+    );
     tx
 }
 
 /// 置き場にゴーストを据え、開く処理の送り先を差し込む（受信端で「何を渡したか」を見る）。
 fn with_opener(world: &mut World, ghost_dir: PathBuf) -> Receiver<OpenJob> {
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(None, ghost_dir))));
+    seat_for_test(world, GhostSession::for_test(None, ghost_dir));
     let (tx, rx) = mpsc::channel::<OpenJob>();
     world.insert_resource(Opener::from_sender(tx));
     rx
@@ -68,7 +74,7 @@ fn register_readme_drain_alone_adds_one_system_to_the_input_schedule() {
 
     assert_eq!(input_systems_len(&world), 1, "取り出しの 1 本だけが載る");
     assert!(
-        world.get_non_send::<ReadmeWiring>().is_none(),
+        world.get_non_send::<GhostSeatMap<ReadmeWiring>>().is_none(),
         "登録は説明書の持ち物を置かない"
     );
     assert!(
@@ -88,7 +94,7 @@ fn register_readme_drain_keeps_an_existing_opener() {
     let ReadmeRequest::Open { dest, .. } = url_request("https://example.com/") else {
         unreachable!("url_request は Open を返す");
     };
-    opener::submit(&world, dest);
+    opener::submit(&world, GhostSeatId::FIRST, dest);
 
     assert!(
         jobs.try_recv().is_ok(),
@@ -96,9 +102,9 @@ fn register_readme_drain_keeps_an_existing_opener() {
     );
 }
 
-/// 結線は持ち物を置くだけで、系は登録しない（登録は `ghost_session::register_systems`）。
+/// 結線は持ち物を預けるだけで系は登録せず（登録は `ghost_session::register_systems`）、席を据えるとその席の表へ移る。
 #[test]
-fn wire_readme_inserts_the_wiring_without_registering() {
+fn wire_readme_holds_the_wiring_until_the_seat_binds_it() {
     let mut world = World::new();
     world.init_resource::<Schedules>();
     let (_tx, rx) = mpsc::channel::<ReadmeRequest>();
@@ -106,10 +112,46 @@ fn wire_readme_inserts_the_wiring_without_registering() {
     wire_readme(&mut world, PathBuf::from("readme.txt"), rx);
 
     assert_eq!(input_systems_len(&world), 0, "結線は系を登録しない");
-    let wiring = world
-        .get_non_send::<ReadmeWiring>()
-        .expect("結線は持ち物を置く");
+    assert!(
+        world.get_non_send::<GhostSeatMap<ReadmeWiring>>().is_none(),
+        "席を据えるまでは席の表に置かない"
+    );
+    bind_pending_readme(&mut world, GhostSeatId::FIRST);
+    let wiring =
+        in_seat_map::<ReadmeWiring>(&world, GhostSeatId::FIRST).expect("席を据えると席の表へ移る");
     assert_eq!(wiring.path(), Path::new("readme.txt"), "決めた経路を持つ");
+}
+
+/// 汲まれていない要求を持つ席の説明書の持ち物を据え直すと、捨てた数が記録に残る。
+#[test]
+fn rebinding_a_seat_with_unread_requests_logs_what_it_drops() {
+    let mut world = World::new();
+    let (old_tx, old_rx) = mpsc::channel::<ReadmeRequest>();
+    wire_readme(&mut world, PathBuf::from("readme.txt"), old_rx);
+    bind_pending_readme(&mut world, GhostSeatId::FIRST);
+    old_tx
+        .send(ReadmeRequest::Readme)
+        .expect("受信端が生きている");
+    old_tx
+        .send(ReadmeRequest::Readme)
+        .expect("受信端が生きている");
+
+    let (_new_tx, new_rx) = mpsc::channel::<ReadmeRequest>();
+    wire_readme(&mut world, PathBuf::from("readme.txt"), new_rx);
+    let ((), events) =
+        log_capture_kit::capture(|| bind_pending_readme(&mut world, GhostSeatId::FIRST));
+
+    let dropped: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("readme_requests_dropped"))
+        .collect();
+    assert_eq!(dropped.len(), 1, "{events:?}");
+    assert_eq!(dropped[0].level, tracing::Level::WARN);
+    assert_eq!(
+        dropped[0].field("seat"),
+        Some(GhostSeatId::FIRST.to_string().as_str())
+    );
+    assert_eq!(dropped[0].field("requests"), Some("2"));
 }
 
 // -------------------------------------------------------------------------
@@ -151,7 +193,7 @@ fn is_available_is_false_without_wiring() {
     let world = World::new();
 
     assert!(
-        !is_available(&world),
+        !is_available(&world, GhostSeatId::FIRST),
         "ReadmeWiring 不在は無効（灰色）で扱う"
     );
 }
@@ -166,7 +208,10 @@ fn is_available_follows_the_file_and_records_the_absence_only_once() {
 
     let ((), missing) = capture_lines(LineFormat::LevelFields, || {
         for _ in 0..3 {
-            assert!(!is_available(&world), "ファイルが無い間は無効");
+            assert!(
+                !is_available(&world, GhostSeatId::FIRST),
+                "ファイルが無い間は無効"
+            );
         }
     });
     assert_eq!(
@@ -184,7 +229,10 @@ fn is_available_follows_the_file_and_records_the_absence_only_once() {
     std::fs::write(&path, "説明書").expect("一時ディレクトリへ書けるはず");
 
     let ((), after) = capture_lines(LineFormat::LevelFields, || {
-        assert!(is_available(&world), "ファイルを置けば有効に変わる");
+        assert!(
+            is_available(&world, GhostSeatId::FIRST),
+            "ファイルを置けば有効に変わる"
+        );
     });
     assert!(
         lines_of(&after, "readme_missing").is_empty(),
@@ -198,12 +246,16 @@ fn set_path_to_another_missing_file_records_the_absence_again() {
     let dir = TempPath::new("readme-set-path-missing");
     let mut world = World::new();
     let _tx = wired(&mut world, dir.child("a.txt"));
-    let ((), first) = capture_lines(LineFormat::LevelFields, || assert!(!is_available(&world)));
+    let ((), first) = capture_lines(LineFormat::LevelFields, || {
+        assert!(!is_available(&world, GhostSeatId::FIRST))
+    });
     assert_eq!(lines_of(&first, "readme_missing").len(), 1, "{first:?}");
 
-    set_path(&mut world, dir.child("b.txt"));
+    set_path(&mut world, GhostSeatId::FIRST, dir.child("b.txt"));
 
-    let ((), after) = capture_lines(LineFormat::LevelFields, || assert!(!is_available(&world)));
+    let ((), after) = capture_lines(LineFormat::LevelFields, || {
+        assert!(!is_available(&world, GhostSeatId::FIRST))
+    });
     assert_eq!(
         lines_of(&after, "readme_missing").len(),
         1,
@@ -309,7 +361,7 @@ fn open_from_world_warns_without_wiring() {
     let world = World::new();
 
     let ((), lines) = capture_lines(LineFormat::LevelFields, || {
-        open_from_world(&world, MENU_TAG)
+        open_from_world(&world, GhostSeatId::FIRST, MENU_TAG)
     });
 
     let warned = lines_of(&lines, "readme_open_no_wiring");
@@ -334,7 +386,7 @@ fn open_from_world_hands_the_absolute_readme_path_to_the_opener() {
     let _tx = wired(&mut world, readme.clone());
     let jobs = with_opener(&mut world, dir.path().to_path_buf());
 
-    open_from_world(&world, MENU_TAG);
+    open_from_world(&world, GhostSeatId::FIRST, MENU_TAG);
 
     let job = jobs.try_recv().expect("1 件渡す");
     let abs = std::path::absolute(&readme)
@@ -356,7 +408,7 @@ fn open_from_world_skips_a_missing_file_with_a_warning_and_no_submit() {
     let jobs = with_opener(&mut world, dir.path().to_path_buf());
 
     let ((), lines) = capture_lines(LineFormat::LevelFields, || {
-        open_from_world(&world, SCRIPT_README_TAG)
+        open_from_world(&world, GhostSeatId::FIRST, SCRIPT_README_TAG)
     });
 
     assert!(jobs.try_recv().is_err(), "無いファイルは渡さない");
@@ -384,7 +436,7 @@ fn set_path_makes_the_drain_open_the_new_readme() {
     let tx = wired(&mut world, old);
     let jobs = with_opener(&mut world, dir.path().to_path_buf());
 
-    set_path(&mut world, new.clone());
+    set_path(&mut world, GhostSeatId::FIRST, new.clone());
     tx.send(ReadmeRequest::Readme)
         .expect("差し替えの後も同じ受信端が生きている");
     drain_readme_requests(&mut world);
@@ -408,7 +460,7 @@ fn set_path_warns_without_wiring() {
     let mut world = World::new();
 
     let ((), lines) = capture_lines(LineFormat::LevelFields, || {
-        set_path(&mut world, PathBuf::from("readme.txt"))
+        set_path(&mut world, GhostSeatId::FIRST, PathBuf::from("readme.txt"))
     });
 
     let warned = lines_of(&lines, "readme_set_path_no_wiring");
@@ -455,7 +507,7 @@ fn drain_builds_script_context_from_the_runner_and_readme_from_the_displayed_gho
         "説明書は表示中の B"
     );
 
-    world.insert_non_send(GhostSlot(None));
+    seat_slot_for_test(&mut world, None);
     tx.send(script("https://example.com/b"))
         .expect("受信口は生存している");
     drain_readme_requests(&mut world);

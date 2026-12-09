@@ -14,6 +14,8 @@ use super::test_support::{
     resnap_world, settled_sizes, size_of,
 };
 use super::*;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::SeatStateForTest as _;
 
 use crate::move_cue::{apply_move_directive, parse_move_directive};
 use areka_placement::chain_finalize::{
@@ -51,7 +53,7 @@ fn finalize_closes_the_gap_by_moving_the_follower_only() {
     );
     let y1_before = pos_of(&world, char1).map(|p| p.y);
 
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         pos_of(&world, char0).map(|p| p.x),
@@ -78,7 +80,7 @@ fn finalize_closes_the_gap_by_moving_the_follower_only() {
         "確定後は隙間 0（areka-P0-scope-chain-gap 7.1）"
     );
     assert!(
-        world.get_resource::<ChainFinalized>().is_some(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "確定標識が立つ（7.4）"
     );
 }
@@ -89,7 +91,7 @@ fn finalize_does_not_touch_window_sizes() {
     let (mut world, gw) = resnap_world();
     let char1 = gw.char_window(1).unwrap();
 
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         size_of(&world, char1),
@@ -109,22 +111,24 @@ fn finalize_runs_only_once_even_if_sizes_change_again() {
     let (mut world, gw) = resnap_world();
     let char1 = gw.char_window(1).unwrap();
 
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
     let after_first = pos_of(&world, char1);
     assert_eq!(after_first.map(|p| p.x), Some(1205), "一度目は動く");
 
     // 二度目: 同じ入力でも動かない（べき等以前に駆動自体がない）。
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
     assert_eq!(pos_of(&world, char1), after_first, "二度目は駆動しない");
 
     // 確定後に scope0 の窓を別寸へ変えても連鎖は解き直されない。
     resnap_from_sizes(
         &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
         [(0usize, areka_placement::resolver::SizePx { w: 500, h: 687 })].into_iter(),
     );
     let moved_origin_x = pos_of(&world, gw.char_window(0).unwrap()).map(|p| p.x);
     finalize_chain_once_with(
         &PerTargetSizes::new([(0, Some((500, 687))), (1, Some(SPAWN_SIZE_1))]),
+        GhostSeatId::FIRST,
         &mut world,
     );
     assert_eq!(
@@ -152,21 +156,41 @@ fn finalize_defers_while_any_scope_has_not_shown_yet() {
 
     finalize_chain_once_with(
         &PerTargetSizes::new([(0, Some(SPAWN_SIZE_0)), (1, None)]),
+        GhostSeatId::FIRST,
         &mut world,
     );
 
     assert_eq!(pos_of(&world, char1), before, "未表示があれば動かさない");
     assert!(
-        world.get_resource::<ChainFinalized>().is_none(),
+        world.first_seat_state::<ChainFinalized>().is_none(),
         "確定させない（次フレームで再挑戦する）"
     );
 
     // 表示が成立したら確定する。
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
     assert_eq!(
         pos_of(&world, char1).map(|p| p.x),
         Some(1205),
         "全スコープが揃った時点で確定する"
+    );
+}
+
+/// areka 自身の理由で見送る間は、報告までの有界の間だけ次のフレームを起こす。
+#[test]
+fn a_deferred_finalize_wakes_the_next_frame_until_the_report() {
+    use wintf::ecs::world::tick_waker::testing;
+    let _wake = super::test_support::tick_wake_lock();
+    let (mut world, _gw) = resnap_world();
+    let stuck = PerTargetSizes::new([(0, Some((500, 687))), (1, Some(SPAWN_SIZE_1))]);
+    testing::clear();
+    finalize_chain_once_with(&stuck, GhostSeatId::FIRST, &mut world);
+    assert!(testing::woken(), "見送りの間に次のフレームを起こしていない");
+    assert!(
+        !world
+            .first_seat_state::<areka_placement::chain_finalize::ChainFinalizeStall>()
+            .expect("見送りを数える")
+            .reported,
+        "前提: まだ報告していない"
     );
 }
 
@@ -180,12 +204,13 @@ fn finalize_defers_until_resnap_has_landed() {
     // scope0 の実表示寸だけが窓の寸（434x687）と食い違う状態。
     finalize_chain_once_with(
         &PerTargetSizes::new([(0, Some((500, 687))), (1, Some(SPAWN_SIZE_1))]),
+        GhostSeatId::FIRST,
         &mut world,
     );
 
     assert_eq!(pos_of(&world, char1), before, "寸が揃うまで動かさない");
     assert!(
-        world.get_resource::<ChainFinalized>().is_none(),
+        world.first_seat_state::<ChainFinalized>().is_none(),
         "確定させない（古い位置で連鎖を解く取り違えを構造的に避ける）"
     );
 }
@@ -204,7 +229,7 @@ fn finalize_does_not_pull_back_an_explicitly_moved_scope() {
     areka_placement::follow::move_window_to(&mut world, char1, 800, 1087);
     assert_eq!(pos_of(&world, char1), Some(Point { x: 800, y: 1087 }));
 
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         pos_of(&world, char1).map(|p| p.x),
@@ -219,6 +244,7 @@ fn apply_move(world: &mut World, scope: u32, tokens: &[&str]) {
     assert!(
         apply_move_directive(
             world,
+            areka_placement::seat::GhostSeatId::FIRST,
             &parse_move_directive(scope, &tokens).directive,
             ScaleRatio::ONE
         ),
@@ -237,7 +263,7 @@ fn finalize_does_not_pull_back_a_scope_moved_onto_its_default_position() {
     apply_move(&mut world, 1, &["--base=me", "--X=0", "--Y=0"]);
     assert_eq!(pos_of(&world, char1), before, "前提: 既定の位置のまま");
 
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         pos_of(&world, char1),
@@ -252,9 +278,10 @@ fn finalize_does_not_pull_back_a_scope_moved_onto_its_default_position() {
 fn finalize_does_not_pull_back_a_scope_followed_by_a_sticky_move() {
     let (mut world, gw) = resnap_world();
     let (char0, char1) = (gw.char_window(0).unwrap(), gw.char_window(1).unwrap());
-    seed_sticky_descript(&mut world, None);
+    seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
     assert!(apply_set_sticky(
         &mut world,
+        GhostSeatId::FIRST,
         &["0".to_string(), "1".to_string()]
     ));
     // 下端の吸い付きは縦の量を捨てるので、吸い付きなしにして縦にだけ連れ動かす。
@@ -273,7 +300,7 @@ fn finalize_does_not_pull_back_a_scope_followed_by_a_sticky_move() {
         "前提: x は既定のまま縦にだけ連れ動く"
     );
 
-    finalize_chain_once_with(&settled_sizes(), &mut world);
+    finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         pos_of(&world, char1).map(|p| p.x),
@@ -326,7 +353,7 @@ fn never_shown_scope_is_a_ghost_wait_and_is_not_counted() {
 
     let waiting = capture_logs(|| {
         for _ in 0..frames {
-            finalize_chain_once_with(&unshown, &mut world);
+            finalize_chain_once_with(&unshown, GhostSeatId::FIRST, &mut world);
         }
     });
     assert_eq!(
@@ -336,7 +363,7 @@ fn never_shown_scope_is_a_ghost_wait_and_is_not_counted() {
             count_level(&waiting, "DEBUG"),
             count_level(&waiting, "TRACE"),
             world
-                .get_resource::<ChainFinalizeStall>()
+                .first_seat_state::<ChainFinalizeStall>()
                 .map(|s| (s.deferrals, s.reported)),
         ),
         (0, 0, 0, frames as usize, None),
@@ -348,7 +375,7 @@ fn never_shown_scope_is_a_ghost_wait_and_is_not_counted() {
     // 表示が揃った寸で 2 巡回す。確定は 1 回だけで、2 巡目は駆動しない。
     let settled = capture_logs(|| {
         for _ in 0..2 {
-            finalize_chain_once_with(&settled_sizes(), &mut world);
+            finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
         }
     });
     let count = |needle: &str| settled.iter().filter(|l| l.contains(needle)).count();
@@ -356,7 +383,7 @@ fn never_shown_scope_is_a_ghost_wait_and_is_not_counted() {
         (
             count("chain_finalize: 実表示寸で連鎖を再解決"),
             count("chain_finalize: 初期配置を確定"),
-            world.contains_resource::<ChainFinalized>(),
+            world.first_seat_state::<ChainFinalized>().is_some(),
             pos_of(&world, gw.char_window(1).unwrap()).map(|p| p.x),
         ),
         (1, 1, true, Some(1205)),
@@ -381,7 +408,7 @@ fn stalled_finalize_reports_the_reason_exactly_once() {
     // しきい値の手前まで: 無音。
     let quiet = capture_logs(|| {
         for _ in 0..(CHAIN_FINALIZE_STALL_FRAMES - 1) {
-            finalize_chain_once_with(&stuck, &mut world);
+            finalize_chain_once_with(&stuck, GhostSeatId::FIRST, &mut world);
         }
     });
     assert!(
@@ -393,7 +420,7 @@ fn stalled_finalize_reports_the_reason_exactly_once() {
     // しきい値の到達以降を大きく超えて回しても、診断は 1 行だけ。
     let logs = capture_logs(|| {
         for _ in 0..(CHAIN_FINALIZE_STALL_FRAMES * 2) {
-            finalize_chain_once_with(&stuck, &mut world);
+            finalize_chain_once_with(&stuck, GhostSeatId::FIRST, &mut world);
         }
     });
     let warns = lines_of_level(&logs, "WARN");
@@ -413,7 +440,7 @@ fn stalled_finalize_reports_the_reason_exactly_once() {
         "見送りの条件を名指しする: {diag}"
     );
     assert!(
-        world.get_resource::<ChainFinalized>().is_none(),
+        world.first_seat_state::<ChainFinalized>().is_none(),
         "診断は確定させない（条件が揃えば通常どおり確定できる）"
     );
 }
@@ -426,18 +453,18 @@ fn stalled_finalize_reports_the_reason_exactly_once() {
 fn finalize_within_the_bounded_wait_emits_no_diagnostic() {
     let (mut world, gw) = resnap_world();
     // 正常な起動は並べ直しの材料を置いている（無ければ確定が警告を 1 行出す）。
-    world.insert_resource(placement_basis(Default::default(), 2));
+    world.put_first_seat_state(placement_basis(Default::default(), 2));
     let stuck = PerTargetSizes::new([(0, Some((500, 687))), (1, Some(SPAWN_SIZE_1))]);
 
     let logs = capture_logs(|| {
         // しきい値の手前まで待たされてから寸が揃う（＝遅い起動）。
         for _ in 0..(CHAIN_FINALIZE_STALL_FRAMES - 1) {
-            finalize_chain_once_with(&stuck, &mut world);
+            finalize_chain_once_with(&stuck, GhostSeatId::FIRST, &mut world);
         }
-        finalize_chain_once_with(&settled_sizes(), &mut world);
+        finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
         // 確定後は何フレーム回しても駆動しない。停滞の診断へ転じないことの確認。
         for _ in 0..(CHAIN_FINALIZE_STALL_FRAMES * 2) {
-            finalize_chain_once_with(&settled_sizes(), &mut world);
+            finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
         }
     });
 
@@ -448,7 +475,7 @@ fn finalize_within_the_bounded_wait_emits_no_diagnostic() {
         digest(&warns)
     );
     assert!(
-        world.get_resource::<ChainFinalized>().is_some(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "前提: 閾値内に確定している（観測の退化防止）"
     );
     assert_eq!(
@@ -476,11 +503,11 @@ fn partner_flips_to_right_of_body_on_left_edge() {
     assert_eq!(body_before.x, PRIMARY.left, "前提: 本体は主の画面の左端");
 
     let logs = capture_lines(LineFormat::LevelTargetFields, || {
-        finalize_chain_once_with(&shown(), &mut world)
+        finalize_chain_once_with(&shown(), GhostSeatId::FIRST, &mut world)
     })
     .1;
     assert!(
-        world.contains_resource::<ChainFinalized>(),
+        world.first_seat_state::<ChainFinalized>().is_some(),
         "前提: 並べ終えた"
     );
 
@@ -529,7 +556,7 @@ fn save_at_finalize_writes_clamped_partner_position() {
     store.wire(&mut world);
     let gw = spawn_shown(&mut world, &placements(), &shown());
 
-    finalize_chain_once_with(&shown(), &mut world);
+    finalize_chain_once_with(&shown(), GhostSeatId::FIRST, &mut world);
 
     let partner = pos_of(&world, gw.char_window(1).unwrap()).unwrap();
     assert_eq!(

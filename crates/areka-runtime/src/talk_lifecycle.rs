@@ -51,7 +51,7 @@ use areka_sakura::contract::ScriptOrigin;
 use dola::cue::{CueCommand, OriginNotice, TalkCue};
 use dola::{TimePoint, TimeSpan};
 use tracing::{info, warn};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 
 use super::talk_clock::TalkClock;
 
@@ -253,7 +253,7 @@ impl BalloonLifecycleSink {
         }
         // 表示ライフサイクルの信号が UI へ届いた＝次の画面更新に仕事がある。送出の後に立てる理由は
         // `PresentBridge::deliver` と同じ。
-        tick_wake::mark(tick_wake::PRESENT);
+        TickWaker::new().wake();
     }
 }
 

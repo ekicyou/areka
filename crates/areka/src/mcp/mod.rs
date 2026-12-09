@@ -18,6 +18,7 @@ mod raise_event;
 mod reload;
 mod sakurascript;
 mod set_property;
+mod wait_user_response;
 
 use std::sync::mpsc::Receiver;
 
@@ -27,6 +28,7 @@ use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
+use wintf::ecs::world::TickWaker;
 
 use resolve::{ActiveGhost, Omitted};
 
@@ -44,6 +46,7 @@ pub(crate) struct McpLater(Vec<(Poll, ReplyTo)>);
 pub(crate) fn install(world: &mut World, inbox: Receiver<ToolRequest>) {
     world.insert_non_send(McpInbox(inbox));
     world.insert_non_send(McpLater(Vec::new()));
+    wait_user_response::install(world);
 }
 
 /// 汲む系を Input 段（`dispatch_pointer_events` の後）へ登録する（`BODY_SYSTEMS` の `after_input` から）。
@@ -58,6 +61,7 @@ pub(crate) fn register(world: &mut World) {
 pub(crate) fn close(world: &mut World) {
     world.remove_non_send::<McpInbox>();
     world.remove_non_send::<McpLater>();
+    wait_user_response::close(world);
     set_property::close(world);
 }
 
@@ -71,20 +75,24 @@ pub(crate) fn drain(world: &mut World) {
     let requests: Vec<ToolRequest> = inbox.0.try_iter().collect();
     for request in requests {
         // 1 件ごとに読み直す（前の要求の処理がゴーストを替えうる）。
-        let active = resolve::active(world);
-        dispatch(world, active.as_ref(), request);
+        let actives = resolve::active(world);
+        dispatch(world, &actives, request);
     }
     poll_later(world);
+    wait_user_response::poll(world);
 }
 
 /// 1 件を振り分ける（この `match` がツールごとの `ghost_name` の扱いの正本）。
-pub(crate) fn dispatch(world: &mut World, active: Option<&ActiveGhost>, request: ToolRequest) {
+pub(crate) fn dispatch(world: &mut World, actives: &[ActiveGhost], request: ToolRequest) {
     let ToolRequest { call, reply } = request;
     // 失敗は `NG:` で終えて処理を呼ばない。成功はゴーストの名前を記録に添える。
     macro_rules! resolved {
-        ($tool:ident, $args:expr, $omitted:expr) => {{
+        ($tool:ident, $args:expr, $omitted:expr) => {
+            resolved!($tool, $args, $omitted, actives)
+        };
+        ($tool:ident, $args:expr, $omitted:expr, $actives:expr) => {{
             let args = $args;
-            match resolve::resolve(active, args.ghost_name.as_deref(), $omitted) {
+            match resolve::resolve($actives, args.ghost_name.as_deref(), $omitted) {
                 Err(reason) => reply.send(outcome::ng(reason)),
                 Ok(ghost) => {
                     let reply = reply.for_ghost(resolve::listed_value(ghost));
@@ -94,11 +102,15 @@ pub(crate) fn dispatch(world: &mut World, active: Option<&ActiveGhost>, request:
         }};
     }
     match call {
-        ToolCall::GetActiveGhostList => get_active_ghost_list::handle(active, reply),
+        ToolCall::GetActiveGhostList => get_active_ghost_list::handle(actives, reply),
         ToolCall::GetExpressionTable(args) => {
             resolved!(get_expression_table, args, Omitted::Reject)
         }
-        ToolCall::GetStatus(args) => resolved!(get_status, args, Omitted::UseActive),
+        // 読み直しの間は実行系の無い席にも答える。
+        ToolCall::GetStatus(args) => {
+            let reloading = resolve::active_or_reloading(world, actives);
+            resolved!(get_status, args, Omitted::UseActive, &reloading)
+        }
         ToolCall::GetProperty(args) => resolved!(get_property, args, Omitted::UseActive),
         ToolCall::Sakurascript(args) => resolved!(sakurascript, args, Omitted::UseActive),
         ToolCall::RaiseEvent(args) => resolved!(raise_event, args, Omitted::UseActive),
@@ -109,7 +121,9 @@ pub(crate) fn dispatch(world: &mut World, active: Option<&ActiveGhost>, request:
         ToolCall::CheckScript(args) => resolved!(check_script, args, Omitted::UseActive),
         ToolCall::SetProperty(args) => resolved!(set_property, args, Omitted::UseActive),
         // `get_log` は解決しない。
-        ToolCall::GetLog(args) => get_log::handle(active, args, reply),
+        ToolCall::GetLog(args) => get_log::handle(actives, args, reply),
+        // ゴースト名は省略を全ゴーストと読み、解いた名で記録を絞る。
+        ToolCall::WaitUserResponse(args) => wait_user_response::handle(world, actives, args, reply),
     }
 }
 
@@ -147,6 +161,10 @@ fn poll_later(world: &mut World) {
     if let Some(mut pairs) = world.get_non_send_mut::<McpLater>() {
         kept.append(&mut pairs.0);
         pairs.0 = kept;
+        // 待ちには送る側の無いもの（GPU の読み戻し・席の結線）もあるので、残る間は毎フレーム覗く。
+        if !pairs.0.is_empty() {
+            TickWaker::new().wake();
+        }
     }
 }
 
@@ -156,3 +174,7 @@ mod kanade_fake_test_support;
 #[cfg(test)]
 #[path = "mcp_tests.rs"]
 mod mcp_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "named_scope_gpu_tests.rs"]
+mod named_scope_gpu_tests;

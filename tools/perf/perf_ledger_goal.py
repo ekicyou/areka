@@ -27,6 +27,7 @@ import は作らないので循環しない）。**行の文法・語彙・遷�
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import secrets
 
@@ -66,6 +67,47 @@ GOAL_SCHEMA: dict[str, tuple[str, ...]] = {
     "sampling": ("backend",),
 }
 
+#: 判定式の名前（`[target].final_criteria` の値）と、条件文での書き方。
+CRITERIA_LABELS = {"1": "⑴", "2": "⑵", "3": "⑶", "4a": "⑷a", "4b": "⑷b"}
+#: `final_criteria` が無いときの条件文の判定式（判定式の全部）。
+ALL_CRITERIA_LABEL = "⑴〜⑷b"
+#: 水準の名前と走りの分数（条件文の「<分> 分の最終判定」）。
+PROFILE_MINUTES = {"short": 7, "long": 25}
+
+
+def _is_text(value) -> bool:
+    return isinstance(value, str)
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+#: 目標定義の任意の鍵と、その値として受け付ける形。鍵が無ければ今までの振る舞いのまま
+#: （`draw-load-parity` の結果は変わらない）。在るのに形が違えば goal-check／goal-text は exit 3。
+GOAL_OPTIONAL_SCHEMA = {
+    "goal": {"out_root": lambda v: _is_text(v) and v != ""},
+    "target": {
+        "final_criteria": lambda v: isinstance(v, list) and bool(v)
+        and all(_is_text(item) and item in CRITERIA_LABELS for item in v),
+    },
+    "levels": {
+        "verdict_runs": lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1,
+        "rank_rust_log_extra": _is_text,
+        "ab_rust_log_extra": _is_text,
+        "recheck_profile": lambda v: _is_text(v) and v in PROFILE_MINUTES,
+        "recheck_noise_pct": lambda v: _is_number(v) and v >= 0,
+    },
+    "secondary_metrics": {
+        "noise_floor": lambda v: isinstance(v, dict) and all(_is_number(item) and 0 < item < math.inf for item in v.values()),
+    },
+    "companions": {
+        # 空の配列は perf-loop.ps1 の Get-MeasureTomlArray が止めるので、ここでも断る
+        "names": lambda v: isinstance(v, list) and bool(v) and all(_is_text(item) and item != "" for item in v),
+        "ghost": lambda v: _is_text(v) and v != "",
+    },
+}
+
 #: 判定スクリプト（`judge-perf.py`）から**字面で**読む 2 つの値。
 #: import しないのは、判定スクリプトが重く Windows 前提の定数を持つため（自己較正は偽物を読む）。
 #: 版の読みは `perf-loop.common.ps1` の読みと同じ規則（行頭・二重引用符・空白までの全部）。
@@ -78,12 +120,12 @@ TOP_REMAINING_BAD_RE = re.compile(r"[^A-Za-z0-9_.:%+-]")
 
 #: `/goal` へ貼る条件文の雛形（要旨は設計 C1）。**波括弧は書式指定にしか使わない**。
 #: 終端行の字面はどの行も行頭に来ないように書く（この文自体が判定役に終端と誤読されないため）。
-GOAL_TEXT_TEMPLATE = """目標: {goal_name} — areka の release アイドル CPU（1 コア換算・定常平均）を {target_pct}% 未満にし、判定式⑴〜⑷b が 25 分の最終判定で全て合格すること。合否は judge-perf.py {judge_version} の出力だけで決め、人の目視や主観を使わない。
+GOAL_TEXT_TEMPLATE = """目標: {goal_name} — areka の release アイドル CPU（1 コア換算・定常平均）を {target_pct}% 未満にし、判定式{criteria} が {minutes} 分の最終判定{runs}で全て合格すること。合否は judge-perf.py {judge_version} の出力だけで決め、人の目視や主観を使わない。
 
 毎ターンの手順: プロジェクトスキル `{skill}` を引数 `{goal_name}` で 1 回だけ呼び、その最後に出る `{status_prefix}…` の行を一字も変えずに返答の最後の行として書く。スキルは背景コマンド（計測・最終判定）を起動するところまで相を進めてターンを終える（相の境界ごとに台帳を更新し状態行を印字する）。背景コマンドが走っている間は待つ——check-in が届いたターンは出力の末尾を読み、進行中なら「待つ」と答える。
 
 達成の判定: 会話に `{final_prefix}GOAL_MET run={token}` で始まる行が現れたとき。
-不可能の判定: 会話に `{final_prefix}STOPPED run={token} reason=` で始まる行が現れたとき（頭打ち・安全停止・道具の故障・周数上限 {max_iterations} のいずれか）。
+不可能の判定: 会話に `{final_prefix}STOPPED run={token} reason=` で始まる行が現れたとき（頭打ち・安全停止・道具の故障{companion_reason}・周数上限 {max_iterations} のいずれか）。
 注意: 文書・スキル本文・README に載っている書式見本は山括弧つき（例 run=<token>）で、実出力とは一致しない。判定は上の実トークン {token} を含む字面でのみ行う。
 
 制約:
@@ -390,6 +432,47 @@ def _missing_goal_keys(data: dict) -> list[str]:
     return missing
 
 
+def _malformed_optional_keys(data: dict) -> list[str]:
+    malformed: list[str] = []
+    for section, checks in GOAL_OPTIONAL_SCHEMA.items():
+        table = data.get(section)
+        if table is None:
+            continue
+        if not isinstance(table, dict):
+            malformed.append(f"[{section}]")
+            continue
+        malformed.extend(f"{section}.{key}" for key, ok in checks.items() if key in table and not ok(table[key]))
+    return malformed
+
+
+def _check_goal_keys(data: dict, toml_path, hint: str) -> None:
+    """必須キーの欠けと任意の鍵の形の違いを、鍵を挙げて exit 3 にする。"""
+    if missing := _missing_goal_keys(data):
+        raise CORE.bad_input(f"目標定義ファイルに必須キーがありません: {'・'.join(missing)}", [str(toml_path), hint])
+    if malformed := _malformed_optional_keys(data):
+        raise CORE.bad_input(
+            f"目標定義ファイルの任意の鍵の値の形が違います: {'・'.join(malformed)}",
+            [str(toml_path), "受け付ける形は perf_ledger_goal.GOAL_OPTIONAL_SCHEMA です。"],
+        )
+
+
+def _verdict_wording(data: dict, toml_path) -> dict:
+    """条件文の合否の文の 3 つの欄（判定式・水準の分数・判定の走りの本数）。"""
+    criteria = data["target"].get("final_criteria")
+    profile = data["levels"]["long_profile"]
+    if not _is_text(profile) or profile not in PROFILE_MINUTES:
+        raise CORE.bad_input(
+            f"[levels].long_profile の水準が分かりません: {profile!r}",
+            [str(toml_path), f"使える水準は {'・'.join(PROFILE_MINUTES)} です。"],
+        )
+    runs = data["levels"].get("verdict_runs", 1)
+    return {
+        "criteria": "・".join(CRITERIA_LABELS[c] for c in criteria) if criteria else ALL_CRITERIA_LABEL,
+        "minutes": PROFILE_MINUTES[profile],
+        "runs": f" {runs} 本" if runs > 1 else "",
+    }
+
+
 def _read_judge_constants(path) -> tuple[str, float]:
     """判定スクリプトの版と閾値を**字面で**読む（import しない）。"""
     text = CORE.read_judge_text(path)
@@ -408,12 +491,7 @@ def _read_judge_constants(path) -> tuple[str, float]:
 def cmd_goal_check(args) -> int:
     """目標定義を確かめ、周 0 に走行トークンを作って状態ブロックへ書く（設計 C1）。"""
     toml_path, data = _require_goal_file(args)
-    missing = _missing_goal_keys(data)
-    if missing:
-        raise CORE.bad_input(
-            f"目標定義ファイルに必須キーがありません: {'・'.join(missing)}",
-            [str(toml_path), f"必須の全体は perf_ledger_goal.GOAL_SCHEMA（{len(GOAL_SCHEMA)} 節）です。"],
-        )
+    _check_goal_keys(data, toml_path, f"必須の全体は perf_ledger_goal.GOAL_SCHEMA（{len(GOAL_SCHEMA)} 節）です。")
 
     goal_table, target_table = data["goal"], data["target"]
     judge_path = CORE.resolve_judge_script(args, goal_table)
@@ -496,12 +574,7 @@ def _new_run_token(requested: str | None) -> str:
 def cmd_goal_text(args) -> int:
     """走行トークンを埋めた `/goal` 条件文を出す（要件 1.6・4,000 字以内）。"""
     toml_path, data = _require_goal_file(args)
-    missing = _missing_goal_keys(data)
-    if missing:
-        raise CORE.bad_input(
-            f"目標定義ファイルに必須キーがありません: {'・'.join(missing)}",
-            [str(toml_path), "先に `goal-check` を通してください。"],
-        )
+    _check_goal_keys(data, toml_path, "先に `goal-check` を通してください。")
     ledger = CORE.load_ledger(args)
     token = _run_token(ledger)
     stop = data["stop"]
@@ -509,6 +582,7 @@ def cmd_goal_text(args) -> int:
     text = GOAL_TEXT_TEMPLATE.format(
         goal_name=data["goal"]["name"],
         target_pct=data["target"]["idle_cpu_release_max_pct"],
+        **_verdict_wording(data, toml_path),
         judge_version=data["goal"]["judge_version"],
         skill=LOOP_SKILL_NAME,
         status_prefix=CORE.STATUS_PREFIX,
@@ -517,6 +591,7 @@ def cmd_goal_text(args) -> int:
         ledger=data["goal"]["ledger"],
         max_streak=stop["max_no_gain_streak"],
         max_iterations=stop["max_iterations"],
+        companion_reason="・相手のプロセスの不在" if "companions" in data else "",
         checkin_minutes=data["goal_runtime"]["checkin_minutes"],
     )
     check_goal_text(text)
@@ -551,45 +626,72 @@ def check_goal_text(text: str) -> None:
 
 
 def _results_dir(args, ledger):
-    """最終判定の置き場。目標定義があれば `<spec_dir>/<results_dir>`、無ければ台帳の隣の `results`。"""
+    """最終判定の置き場と走りの本数と走りの分数。
+
+    置き場は目標定義があれば `<spec_dir>/<results_dir>`、無ければ台帳の隣の `results`。
+    本数は `[levels].verdict_runs`（無ければ 1）で、目標定義が無ければ None（在る走りを全部読む）。
+    分数は `[levels].long_profile`（最終判定の水準・無ければ long）の分数。
+    """
     toml_path = CORE.goal_toml_path(args)
     if toml_path is None:
-        return ledger.path.parent / "results"
+        return ledger.path.parent / "results", None, PROFILE_MINUTES["long"]
     table = CORE.goal_path_table(toml_path, ("spec_dir", "results_dir"),
                                  "summary は [goal].results_dir の最終判定を読みます。")
-    return CORE.repo_root(args) / table["spec_dir"] / table["results_dir"]
+    levels = CORE.load_goal_toml(toml_path).get("levels")
+    runs = levels.get("verdict_runs", 1) if isinstance(levels, dict) else 1
+    if not GOAL_OPTIONAL_SCHEMA["levels"]["verdict_runs"](runs):
+        runs = None
+    profile = levels.get("long_profile", "long") if isinstance(levels, dict) else "long"
+    minutes = PROFILE_MINUTES.get(profile, PROFILE_MINUTES["long"]) if _is_text(profile) else PROFILE_MINUTES["long"]
+    return CORE.repo_root(args) / table["spec_dir"] / table["results_dir"], runs, minutes
 
 
-def _final_release_idle_text(results_dir):
-    """最新の final-<date>/release/verdict.txt の「定常状態の CPU: … 平均=xx.x%」を読む。
+#: 最終判定の写し先の走りのディレクトリ名（verdict_runs が 1 なら `release`、n なら `release-1` … `release-n`）
+FINAL_RELEASE_RUN_RE = re.compile(r"release(?:-([0-9]+))?")
 
-    最終判定がまだ無ければ None。在るのに拾えない・開けないときも None だが、理由を stderr へ
-    出す（黙って 7 分の値へ倒れると、25 分の不合格が隠れる）。
+
+def _final_release_idle_text(results_dir, runs=None, minutes=PROFILE_MINUTES["long"]):
+    """最新の final-<date>/ の release 走り（`release/` か `release-<n>/`）の verdict.txt の定常平均を読む。
+
+    `runs` が分かっていれば、その本数の走り（1 なら `release`、n なら `release-1` … `release-n`）が全部
+    在るはずとして読む。走りが複数なら走りごとの値を並べる（FINAL は全部の走りの合格で決まるため）。
+    最終判定がまだ無ければ None。在るのに欠ける・拾えない・開けないときも None だが、理由を stderr へ
+    出す（黙って周の 7 分の値へ倒れると、最終判定の不合格が隠れる）。
     """
-    finals = sorted(results_dir.glob("final-*/release/verdict.txt"))
-    if not finals:
+    run_dirs = [d for d in results_dir.glob("final-*/release*") if d.is_dir() and FINAL_RELEASE_RUN_RE.fullmatch(d.name)]
+    if not run_dirs:
         return None
-    try:
-        text = finals[-1].read_text(encoding="utf-8", errors="replace")
-    except OSError as exc:
-        CORE.report(f"cannot open the final verdict (using the last iteration's 7-min value): {finals[-1]}: {exc}")
-        return None
-    m = re.search(r"定常状態の CPU:.*?平均=([0-9.]+)%", text)
-    if not m:
-        CORE.report(f"no steady-state CPU mean in the final verdict (using the last iteration's 7-min value): {finals[-1]}")
-        return None
-    return m.group(1) + "（25 分最終判定・" + finals[-1].parent.parent.name + "）"
+    final_dir = max((d.parent for d in run_dirs), key=lambda d: d.name)
+    if runs is None:
+        names = sorted((d.name for d in run_dirs if d.parent == final_dir),
+                       key=lambda name: int(FINAL_RELEASE_RUN_RE.fullmatch(name).group(1) or 0))
+    else:
+        names = ["release"] if runs == 1 else [f"release-{n}" for n in range(1, runs + 1)]
+    values = []
+    for name in names:
+        verdict = final_dir / name / "verdict.txt"
+        try:
+            text = verdict.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            CORE.report(f"cannot open the final verdict (using the last iteration's 7-min value): {verdict}: {exc}")
+            return None
+        m = re.search(r"定常状態の CPU:.*?平均=([0-9.]+)%", text)
+        if not m:
+            CORE.report(f"no steady-state CPU mean in the final verdict (using the last iteration's 7-min value): {verdict}")
+            return None
+        values.append(m.group(1) if names == ["release"] else f"{name}={m.group(1)}")
+    return "・".join(values) + f"（{minutes} 分最終判定・" + final_dir.name + "）"
 
 
-def build_summary(ledger, goal_name: str, results_dir) -> str:
+def build_summary(ledger, goal_name: str, results_dir, runs=None, minutes=PROFILE_MINUTES["long"]) -> str:
     """まとめの Markdown を組む（台帳と最新の最終判定の verdict.txt だけを読む・時計は読まない）。"""
     baseline = CORE.state_number_text(ledger, "baseline_idle_cpu_pct")
     best = CORE.state_number_text(ledger, "best_idle_cpu_pct")
     latest = _latest_entry(ledger)
-    # 最終列は 25 分の最終判定（<results_dir>/final-*/release/verdict.txt の定常平均）を優先する。
+    # 最終列は最終判定（<results_dir>/final-*/release[-<n>]/verdict.txt の定常平均）を優先する。
     # 無ければ最後の周の 7 分 A/B の値（after_idle_cpu_pct）。2026-08-23 に 7 分値 8.91 が 25 分の
     # 不合格 22.3% を隠して読める形になった穴（要件 5.7「未達が内側から見えない」）の是正。
-    final = _final_release_idle_text(results_dir) or _entry_number(latest, "after_idle_cpu_pct", ledger)
+    final = _final_release_idle_text(results_dir, runs, minutes) or _entry_number(latest, "after_idle_cpu_pct", ledger)
 
     lines = [
         f"# {goal_name} — 改善ループの結果まとめ",
@@ -643,7 +745,7 @@ def build_summary(ledger, goal_name: str, results_dir) -> str:
 def cmd_summary(args) -> int:
     """`<results_dir>/summary.md` を書く（`--out -` なら標準出力へ）。"""
     ledger = CORE.load_ledger(args)
-    text = build_summary(ledger, ledger.state["goal"], _results_dir(args, ledger))
+    text = build_summary(ledger, ledger.state["goal"], *_results_dir(args, ledger))
     if args.out == "-":
         print(text, end="" if text.endswith("\n") else "\n")
         return CORE.EXIT_OK

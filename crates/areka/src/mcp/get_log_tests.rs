@@ -114,7 +114,7 @@ fn ask_with(
             asked.set(Some(kind));
             h.rows(kind).cloned().collect()
         },
-        active,
+        active.cloned().as_slice(),
         args,
     );
     let (body, is_error) = body_and_error(&outcome);
@@ -333,6 +333,7 @@ fn ghost_name_full_path_is_read_as_that_ghost() {
 #[test]
 fn nameless_ghost_matches_records_named_by_its_full_path() {
     let g = ActiveGhost {
+        seat: areka_placement::seat::GhostSeatId::FIRST,
         name: None,
         sakura_name: None,
         root: PathBuf::from(r"C:\ssp\ghost\nameless\"),
@@ -444,7 +445,7 @@ fn handle_now(ghost_name: Option<&str>) -> ToolOutcome {
     let call = full(None, ghost_name, None, None);
     let (request, pending) = ToolRequest::new(ToolCall::GetLog(call.clone()));
     let ToolRequest { reply, .. } = request;
-    handle(None, call, reply);
+    handle(&[], call, reply);
     kanade_fake_test_support::answer(&pending)
 }
 
@@ -460,4 +461,44 @@ fn no_active_ghost_with_ghost_name_answers_cannot_find_at_once() {
     let (body, is_error) = body_and_error(&handle_now(Some("Emily/Phase4.5")));
     assert_eq!(body, "NG:Cannot find active ghost from specified name");
     assert!(is_error);
+}
+
+// ---- 上限で捨てた後の since_id ----
+
+#[test]
+fn since_id_after_byte_cap_drops_reads_only_what_remains() {
+    let big = "𠀀".repeat(4096);
+    let mut h = History::new();
+    let pushed: Vec<u64> = (0..60)
+        .map(|_| {
+            h.push(
+                at(2026, 12, 7, 0, 0),
+                Draft {
+                    kind: Kind::Error,
+                    label: big.clone(),
+                    name: big.clone(),
+                    body: big.clone(),
+                },
+            )
+        })
+        .collect();
+    let error_ids = |since_id: Option<i64>| {
+        let (body, is_error, _) = ask_with(&h, None, &full(Some("error"), None, since_id, None));
+        assert!(!is_error, "{since_id:?}");
+        ids(&body)
+    };
+
+    let all = error_ids(None);
+    let first_kept = pushed.iter().position(|id| *id == all[0]).unwrap();
+    assert!(first_kept > 0, "nothing was dropped");
+    assert_eq!(all, pushed[first_kept..]);
+
+    let dropped = pushed[0] as i64;
+    assert_eq!(error_ids(Some(dropped)), all);
+    assert_eq!(error_ids(Some(0)), all);
+    assert_eq!(error_ids(Some(pushed[first_kept - 1] as i64)), all);
+
+    let mid = first_kept + 3;
+    assert_eq!(error_ids(Some(pushed[mid] as i64)), pushed[mid + 1..]);
+    assert_eq!(error_ids(Some(pushed[59] as i64)), Vec::<u64>::new());
 }

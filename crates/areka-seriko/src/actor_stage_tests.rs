@@ -45,7 +45,9 @@ impl Rig {
             balloon_tables: BTreeMap::from([(scope(), film_table())]),
             rng: always_fire(),
             pick_rng: crate::seeded_rng(0),
+            wait_rng: crate::seeded_rng(0),
             text_routing: crate::TextRouting::default(),
+            naming_defaults: Default::default(),
         })
     }
 }
@@ -161,7 +163,9 @@ fn flows_without_notes_emit_no_stage_ack() {
         balloon_tables: BTreeMap::from([(scope(), film_table())]),
         rng: always_fire(),
         pick_rng: crate::seeded_rng(0),
+        wait_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     rig.tick(at_ms(0));
     rig.hear(cue(
@@ -222,7 +226,9 @@ fn send_stage_carries_the_given_time_and_logs_debug_after_the_actor_is_gone() {
             balloon_tables: BTreeMap::from([(scope(), film_table())]),
             rng: always_fire(),
             pick_rng: crate::seeded_rng(0),
+            wait_rng: crate::seeded_rng(0),
             text_routing: crate::TextRouting::default(),
+            naming_defaults: Default::default(),
         },
         out,
     );
@@ -290,7 +296,9 @@ fn new_stage_without_close_restarts_periodic_at_the_note_time_on_top_and_parts()
         balloon_tables: BTreeMap::from([(scope(), table_of(WORDS))]),
         rng: always_fire(),
         pick_rng: crate::seeded_rng(0),
+        wait_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     assert_eq!(
         words(&rig.send(stage(true, 1, at_ms(1000)))),
@@ -370,7 +378,9 @@ fn rig_on_face1() -> Rig {
         balloon_tables: BTreeMap::from([(scope(), table_of(FACES))]),
         rng: always_fire(),
         pick_rng: crate::seeded_rng(0),
+        wait_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
+        naming_defaults: Default::default(),
     });
     let cmds = rig.send(face_note(1, at_ms(1000)));
     assert_eq!(cmds.first(), Some(&ack(1)), "{cmds:?}");

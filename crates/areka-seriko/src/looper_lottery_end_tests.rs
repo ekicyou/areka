@@ -49,3 +49,11 @@ fn lottery_still_playing_at_crossing_tick_does_not_draw() {
     rt.on_tick(at_ms(2040), &mut states);
     assert_eq!(probe.lock().unwrap().calls, 1);
 }
+
+#[test]
+fn ended_play_keeps_the_emptied_slot_playback() {
+    let (mut rt, mut states, _probe) = after_first_fire(50);
+    rt.on_tick(at_ms(1100), &mut states);
+    let key = (ActorKey::from("0"), Slot::Shell);
+    assert!(rt.playback.get(&key).is_some_and(|pb| pb.is_empty()));
+}

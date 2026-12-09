@@ -45,6 +45,36 @@ pub fn two_scope_placements() -> Vec<ScopePlacement> {
     ]
 }
 
+/// scope 0..n の n スコープぶんの解決済み配置（scope ごとに位置と大きさをずらした合成値）。
+pub fn n_scope_placements(n: usize) -> Vec<ScopePlacement> {
+    (0..n)
+        .map(|i| {
+            let x = 1483 - 217 * i as i32;
+            let offset = PointPx { x: -412, y: -25 };
+            ScopePlacement {
+                scope: i,
+                char_pos: PointPx { x, y: 733 },
+                char_size: SizePx { w: 434, h: 687 },
+                balloon_pos: PointPx {
+                    x: x + offset.x,
+                    y: 733 + offset.y,
+                },
+                balloon_size: SizePx { w: 223, h: 158 },
+                balloon_offset: offset,
+                balloon_offset_base: OffsetBase::unpinned(offset),
+                balloon_limit: true,
+                anchor: Anchor::Bottom,
+                balloon_keyword_base: None,
+            }
+        })
+        .collect()
+}
+
+/// scope 0..n の題（`窓n`）。
+pub fn n_titles(n: usize) -> GhostTitles {
+    GhostTitles::from_scope_titles((0..n).map(|i| (i, format!("窓{i}"))))
+}
+
 pub fn titles() -> GhostTitles {
     GhostTitles::from_scope_titles([(0, "むらさき".to_string()), (1, "エモ".to_string())])
 }
@@ -62,35 +92,40 @@ pub fn ghost_window_entities(world: &mut World) -> Vec<Entity> {
 /// owner 関係はトップレベル窓の間でのみ意味を持つため `WS_POPUP`（親なし）で作る。
 /// 重なり管理の結線テスト（ペア・鎖）の 2 ファイルが共に使う。
 #[cfg(test)]
-pub(super) fn create_test_window(title: windows::core::PCWSTR) -> windows::Win32::Foundation::HWND {
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, WINDOW_EX_STYLE, WINDOW_STYLE, WS_POPUP,
-    };
-    use windows::core::w;
+pub(super) fn create_test_window(title: windows_core::PCWSTR) -> crate::bindings::HWND {
+    use crate::bindings::{CreateWindowExW, GetModuleHandleW, WS_POPUP};
+    use std::ptr::null_mut;
+    use windows_core::{PCWSTR, w};
     // SAFETY: Win32 境界。定義済 "Static" クラスで非表示ウィンドウを生成する。
     unsafe {
-        let hinstance = GetModuleHandleW(None).expect("GetModuleHandleW");
-        CreateWindowExW(
-            WINDOW_EX_STYLE(0),
+        let hinstance = GetModuleHandleW(PCWSTR::null());
+        assert!(!hinstance.is_null(), "GetModuleHandleW");
+        let hwnd = CreateWindowExW(
+            0,
             w!("Static"),
             title,
-            WINDOW_STYLE(WS_POPUP.0),
+            WS_POPUP,
             0,
             0,
             0,
             0,
-            None,
-            None,
-            Some(hinstance.into()),
-            None,
-        )
-        .expect("CreateWindowExW should create a hidden test window")
+            null_mut(),
+            null_mut(),
+            hinstance,
+            null_mut(),
+        );
+        assert!(
+            !hwnd.is_null(),
+            "CreateWindowExW should create a hidden test window"
+        );
+        hwnd
     }
 }
 
 /// ハンドル付きの窓 entity を作る。
 #[cfg(test)]
-pub(super) fn spawn_window(world: &mut World, hwnd: windows::Win32::Foundation::HWND) -> Entity {
-    world.spawn(wintf::ecs::WindowHandle { hwnd }).id()
+pub(super) fn spawn_window(world: &mut World, hwnd: crate::bindings::HWND) -> Entity {
+    world
+        .spawn(crate::zorder_test_support::window_handle(hwnd))
+        .id()
 }

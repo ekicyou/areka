@@ -70,9 +70,11 @@
 //! - **不要な伝播の回避**: `Ref<T>::is_changed()`で更新が必要なノードのみ処理
 
 pub(crate) mod ancestors;
+pub mod cached_query;
 pub mod tree_iter;
 pub mod tree_system;
 
 pub(crate) use ancestors::*;
+pub use cached_query::*;
 pub use tree_iter::*;
 pub use tree_system::*;

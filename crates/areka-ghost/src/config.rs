@@ -55,7 +55,7 @@ fn ghost_root(mount: &MountModel) -> &Path {
 }
 
 /// script 種別のログに出すゴーストの名前（根は [`ghost_root`]）。
-fn listed_ghost_name(mount: &MountModel) -> String {
+pub fn listed_ghost_name(mount: &MountModel) -> String {
     listed_name(mount.names.name.as_deref(), ghost_root(mount))
 }
 

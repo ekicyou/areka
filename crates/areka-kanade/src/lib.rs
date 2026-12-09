@@ -23,6 +23,9 @@
 
 pub mod actor;
 pub mod anchor_input;
+mod answer;
+#[cfg(test)]
+mod answer_test_support;
 pub mod change;
 pub mod host_post;
 // 殻で答える複数件のリソース照会（`KanadeMsg::ResourceQuery`）。`actor.rs` を薄く保つための分室。
@@ -44,11 +47,13 @@ pub mod shiori;
 // SSTP の入口の外向けの型と検査（MCP の側と送出の檻が使う正本・std だけ）。
 pub mod sstp;
 pub mod status;
+pub mod status_query;
 pub mod talk;
 pub mod translate;
 
 pub use actor::{spawn_kanade, spawn_kanade_translating, spawn_kanade_with_stop_sink};
 pub use anchor_input::AnchorInput;
+pub use answer::{AcceptedAnswer, AnswerKind, AnswerOutlet, install_answer_outlet};
 pub use change::{
     BootOrigin, CancelReason, ChangeHandoff, ChangeOrigin, ChangeRequest, ChangeTarget,
     ChangedFrom, GapLeft, GapRaise, KanadeNotice, MarkedEnd, RaiseOutcome, ReloadScope,
@@ -56,8 +61,9 @@ pub use change::{
 };
 pub use msg::{
     ChoiceInput, ClickButton, CloseReason, EventId, HoverEdge, KanadeConfig, KanadeMsg,
-    KanadeStopCause, KanadeStopped, MouseButton, MouseEventKind, MouseInput, ShioriCall,
-    ShioriDownKind, ShioriFailure, ShioriFault, ShioriFaultKind, ShioriMsg, ShioriOutcome,
+    KanadeStopCause, KanadeStopped, MouseButton, MouseEventKind, MouseInput, ScriptRaise,
+    ShioriCall, ShioriDownKind, ShioriFailure, ShioriFault, ShioriFaultKind, ShioriMsg,
+    ShioriOutcome,
 };
 pub use online::OnlineCounter;
 pub use shiori::{
@@ -65,6 +71,7 @@ pub use shiori::{
     spawn_shiori_actor,
 };
 pub use status::{BalloonBinding, ExecutionSnapshot, ExecutionStateUpdate, ExecutionStatus};
+pub use status_query::{SCRIPT_BUSY, StatusQueryReply};
 pub use talk::{StartTalk, TalkCommand, TalkDone, TalkEndReason, TalkId};
 pub use translate::{ScriptExpander, TranslateSeams};
 
@@ -84,6 +91,7 @@ pub mod events {
         on_mouse_drag_end, on_mouse_drag_start, on_mouse_move, on_second_change, on_translate,
         raise,
     };
+    pub use crate::schedule::events_close_all::{on_close_all, on_close_all_notify};
 }
 
 /// SHIORI Resource 照会増分の公開ファサード（[`events`] と同じ露出規律）。
@@ -94,6 +102,7 @@ pub mod events {
 /// （`expected_call(resources::resource_get("username", ..))`）に用いる唯一の経路。
 /// 運行状態機械の内部（Phase／State／Action／step 本体）は `pub(crate)` のまま非公開に保つ。
 pub mod resources {
+    pub use crate::schedule::resource_id::{NumberedResource, ResourceId};
     pub use crate::schedule::resources::{
         ALLOWED_RESOURCE_IDS, ResourceOutcome, ResourceSink, is_allowed_resource_id, resource_get,
     };

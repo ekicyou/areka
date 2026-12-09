@@ -1,12 +1,12 @@
+use crate::bindings::LRESULT;
+use crate::bindings::{WM_ENDSESSION, WM_QUERYENDSESSION};
+use crate::ecs::WindowMessage;
 use crate::ecs::dispatch_window_message;
 use crate::ecs::window::{OnCloseRequest, OnSessionEnd};
 use crate::ecs::world::EcsWorld;
-use crate::executor::util::WindowMessage;
 use bevy_ecs::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{WM_ENDSESSION, WM_QUERYENDSESSION};
 
 /// 閉鎖要求の関数が呼ばれた entity を順に記録する（テスト専用）。
 #[derive(Resource, Default)]
@@ -17,13 +17,7 @@ fn record_close_request(world: &mut World, entity: Entity) {
 }
 
 fn send_wm_close(world: &Rc<RefCell<EcsWorld>>, entity: Entity) -> Option<LRESULT> {
-    super::WM_CLOSE(
-        world,
-        entity,
-        HWND(std::ptr::null_mut()),
-        WPARAM(0),
-        LPARAM(0),
-    )
+    super::WM_CLOSE(world, entity, std::ptr::null_mut(), 0, 0)
 }
 
 /// `OnCloseRequest` を差した窓は `WM_CLOSE` で消えずに関数が 1 回呼ばれ、
@@ -58,8 +52,8 @@ fn wm_close_calls_on_close_request_instead_of_despawning() {
         w.get_entity(plain).is_err(),
         "部品を差さない窓が WM_CLOSE で消えていない（要件 2.11）"
     );
-    assert_eq!(hooked_ret, Some(LRESULT(0)));
-    assert_eq!(plain_ret, Some(LRESULT(0)));
+    assert_eq!(hooked_ret, Some(0));
+    assert_eq!(plain_ret, Some(0));
 }
 
 /// セッションの終了の関数が呼ばれた entity を順に記録する（テスト専用）。
@@ -76,10 +70,10 @@ fn send(world: &Rc<RefCell<EcsWorld>>, entity: Entity, msg: u32, wparam: usize) 
         world,
         entity,
         &WindowMessage {
-            hwnd: HWND(std::ptr::null_mut()),
+            hwnd: std::ptr::null_mut(),
             msg,
-            wparam: WPARAM(wparam),
-            lparam: LPARAM(0),
+            wparam,
+            lparam: 0,
         },
     )
 }
@@ -124,8 +118,8 @@ fn wm_endsession_true_calls_on_session_end_once() {
 
     let (rets, events) = log_capture_kit::capture(|| {
         (
-            send(&world, hooked, WM_ENDSESSION, 1),
-            send(&world, plain, WM_ENDSESSION, 1),
+            send(&world, hooked, WM_ENDSESSION as u32, 1),
+            send(&world, plain, WM_ENDSESSION as u32, 1),
         )
     });
 
@@ -134,7 +128,7 @@ fn wm_endsession_true_calls_on_session_end_once() {
         vec![hooked],
         "部品を差した entity について 1 回だけ呼ばれていない（要件 12.9・12.10）"
     );
-    assert_eq!(rets, (Some(LRESULT(0)), Some(LRESULT(0))));
+    assert_eq!(rets, (Some(0), Some(0)));
     assert_eq!(
         events_named(&events, "os_session_end"),
         vec![tracing::Level::INFO],
@@ -147,13 +141,13 @@ fn wm_endsession_true_calls_on_session_end_once() {
 fn wm_endsession_false_is_cancelled_without_call() {
     let (world, hooked, _) = session_end_world();
 
-    let (ret, events) = log_capture_kit::capture(|| send(&world, hooked, WM_ENDSESSION, 0));
+    let (ret, events) = log_capture_kit::capture(|| send(&world, hooked, WM_ENDSESSION as u32, 0));
 
     assert!(
         session_end_calls(&world).is_empty(),
         "取りやめで関数が呼ばれた"
     );
-    assert_eq!(ret, Some(LRESULT(0)));
+    assert_eq!(ret, Some(0));
     assert_eq!(
         events_named(&events, "os_session_end_cancelled"),
         vec![tracing::Level::DEBUG]
@@ -167,10 +161,10 @@ fn wm_endsession_on_despawned_entity_skips() {
     let (world, hooked, _) = session_end_world();
     assert!(world.borrow_mut().world_mut().despawn(hooked));
 
-    let (ret, events) = log_capture_kit::capture(|| send(&world, hooked, WM_ENDSESSION, 1));
+    let (ret, events) = log_capture_kit::capture(|| send(&world, hooked, WM_ENDSESSION as u32, 1));
 
     assert!(session_end_calls(&world).is_empty());
-    assert_eq!(ret, Some(LRESULT(0)));
+    assert_eq!(ret, Some(0));
     let skips: Vec<_> = events
         .iter()
         .filter(|e| {
@@ -193,14 +187,14 @@ fn wm_endsession_while_world_borrowed_warns_without_call() {
     let (world, hooked, _) = session_end_world();
 
     let held = world.borrow_mut();
-    let (ret, events) = log_capture_kit::capture(|| send(&world, hooked, WM_ENDSESSION, 1));
+    let (ret, events) = log_capture_kit::capture(|| send(&world, hooked, WM_ENDSESSION as u32, 1));
     drop(held);
 
     assert!(
         session_end_calls(&world).is_empty(),
         "借用中に関数が呼ばれた"
     );
-    assert_eq!(ret, Some(LRESULT(0)));
+    assert_eq!(ret, Some(0));
     assert_eq!(
         events_named(&events, "os_session_end_world_busy"),
         vec![tracing::Level::WARN]
@@ -212,7 +206,7 @@ fn wm_endsession_while_world_borrowed_warns_without_call() {
 fn wm_queryendsession_is_left_to_default_procedure() {
     let (world, hooked, _) = session_end_world();
 
-    assert_eq!(send(&world, hooked, WM_QUERYENDSESSION, 0), None);
+    assert_eq!(send(&world, hooked, WM_QUERYENDSESSION as u32, 0), None);
     assert!(session_end_calls(&world).is_empty());
 }
 
@@ -220,10 +214,10 @@ fn output_tone_stale_after(message: u32) -> bool {
     let world = Rc::new(RefCell::new(EcsWorld::new()));
     let entity = world.borrow_mut().world_mut().spawn_empty().id();
     let msg = WindowMessage {
-        hwnd: HWND(std::ptr::null_mut()),
+        hwnd: std::ptr::null_mut(),
         msg: message,
-        wparam: WPARAM(0),
-        lparam: LPARAM(0),
+        wparam: 0,
+        lparam: 0,
     };
     dispatch_window_message(&world, entity, &msg);
     world
@@ -235,15 +229,15 @@ fn output_tone_stale_after(message: u32) -> bool {
 
 #[test]
 fn display_and_setting_changes_mark_output_tone_stale() {
-    use windows::Win32::UI::WindowsAndMessaging::{WM_DISPLAYCHANGE, WM_SETTINGCHANGE};
-    assert!(output_tone_stale_after(WM_DISPLAYCHANGE));
-    assert!(output_tone_stale_after(WM_SETTINGCHANGE));
+    use crate::bindings::{WM_DISPLAYCHANGE, WM_SETTINGCHANGE};
+    assert!(output_tone_stale_after(WM_DISPLAYCHANGE as u32));
+    assert!(output_tone_stale_after(WM_SETTINGCHANGE as u32));
 }
 
 #[test]
 fn unrelated_messages_leave_output_tone_alone() {
-    use windows::Win32::UI::WindowsAndMessaging::{WM_ERASEBKGND, WM_PAINT, WM_USER};
-    for m in [WM_ERASEBKGND, WM_PAINT, WM_USER] {
+    use crate::bindings::{WM_ERASEBKGND, WM_PAINT, WM_USER};
+    for m in [WM_ERASEBKGND as u32, WM_PAINT as u32, WM_USER as u32] {
         assert!(!output_tone_stale_after(m), "{m:#x}");
     }
 }

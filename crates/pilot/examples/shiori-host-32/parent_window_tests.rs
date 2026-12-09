@@ -24,22 +24,22 @@ fn peer_window(reply: Option<&'static [u8]>) -> Window<()> {
     Window::new_checked(
         WindowType::MessageOnly,
         (),
-        move |_s: Pin<&()>, m: WindowMessage| -> Option<LRESULT> {
-            if m.msg != WM_COPYDATA {
+        move |_s: Pin<&()>, m: WindowMessage| -> Option<isize> {
+            if m.msg != WM_COPYDATA as u32 {
                 return None;
             }
             if let Some(body) = reply {
-                let parent = HWND(m.wparam.0 as *mut core::ffi::c_void);
+                let parent = ipc::handle_from_raw(m.wparam as _);
                 ipc::send_copydata(
                     parent,
-                    m.hwnd,
+                    ipc::handle_from_raw(m.hwnd),
                     MsgTag::Response,
                     body,
                     Duration::from_secs(1),
                 )
                 .expect("RESPONSE を送れる");
             }
-            Some(LRESULT(0))
+            Some(0)
         },
     )
     .expect("message-only 窓を作れる")
@@ -50,7 +50,11 @@ fn peer_window(reply: Option<&'static [u8]>) -> Window<()> {
 fn request_delivered_without_response_is_none() {
     let parent = ParentMessageWindow::create().expect("親の窓を作れる");
     let peer = peer_window(None);
-    let got = parent.request(peer.hwnd(), b"GET", Duration::from_secs(1));
+    let got = parent.request(
+        ipc::handle_from_raw(peer.hwnd()),
+        b"GET",
+        Duration::from_secs(1),
+    );
     assert_eq!(got, Ok(None));
 }
 
@@ -65,12 +69,20 @@ fn request_returns_nested_response_and_drops_stale() {
         .response_slot
         .store(b"stale".to_vec());
     let peer = peer_window(Some(b"Value: hi"));
-    let got = parent.request(peer.hwnd(), b"GET", Duration::from_secs(1));
+    let got = parent.request(
+        ipc::handle_from_raw(peer.hwnd()),
+        b"GET",
+        Duration::from_secs(1),
+    );
     assert_eq!(got, Ok(Some(b"Value: hi".to_vec())));
 
     let silent = peer_window(None);
     assert_eq!(
-        parent.request(silent.hwnd(), b"GET", Duration::from_secs(1)),
+        parent.request(
+            ipc::handle_from_raw(silent.hwnd()),
+            b"GET",
+            Duration::from_secs(1)
+        ),
         Ok(None),
         "前の往復の応答が残らない"
     );

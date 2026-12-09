@@ -5,8 +5,8 @@
 
 use super::decoration::{RANGE_CALLS, style_runs};
 use super::test_support::{geo_model, glyph, table_with};
-use crate::draw::ResolvedFont;
 use crate::draw::test_support::require_yu_gothic;
+use crate::draw::{ResolvedFont, cluster_metrics};
 use crate::layout::PositionedGlyph;
 use crate::look::{StyleId, StyleTable, TextLook};
 use crate::writing::WritingMode;
@@ -18,11 +18,11 @@ use areka_sakura::cluster::clusters;
 // TextLayout から読み戻す。家族名・太さ・幅は TextLayout が持つ値をそのまま返すので、機械の
 // フォントの有無に頼らない。
 
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH, DWRITE_FONT_STRETCH_CONDENSED,
-    DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_MEDIUM, IDWriteTextLayout,
+use crate::bindings::{
+    DWRITE_FONT_STRETCH, DWRITE_FONT_STRETCH_CONDENSED, DWRITE_FONT_WEIGHT,
+    DWRITE_FONT_WEIGHT_MEDIUM, IDWriteTextLayout,
 };
-use wintf::com::dwrite::{DWriteFactoryExt, dwrite_create_factory};
+use crate::draw::test_support::shared_factory;
 
 use super::decoration::apply_font_ranges;
 use crate::draw::{DEFAULT_FONT_NAME, FontCatalog, FontFace};
@@ -42,7 +42,7 @@ fn bake_middle_run(
     default: &TextLook,
     look: &TextLook,
 ) -> (IDWriteTextLayout, usize) {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let bound = fonts.face_or_default(&default.name);
     let format = crate::draw::try_create_format(
         &factory,
@@ -52,14 +52,11 @@ fn bake_middle_run(
         default.height,
     )
     .expect("束縛書式");
-    let layout = factory
-        .create_text_layout(
-            &windows::core::HSTRING::from("あいう"),
-            &format,
-            200.0,
-            50.0,
-        )
-        .expect("TextLayout");
+    let text = windows_core::HSTRING::from("あいう");
+    // SAFETY: Windows API 境界。`text` は呼び出しの間生きている UTF-16 の列で、長さはその要素の数。
+    let layout =
+        unsafe { factory.CreateTextLayout(text.as_ptr(), text.len() as u32, &format, 200.0, 50.0) }
+            .expect("TextLayout");
     let (styles, id) = table_with(look, default);
     let runs = style_runs(&[
         glyph("あ", StyleId::DEFAULT),
@@ -76,22 +73,27 @@ fn face_at(
     layout: &IDWriteTextLayout,
     pos: u32,
 ) -> (String, DWRITE_FONT_WEIGHT, DWRITE_FONT_STRETCH) {
+    // SAFETY: Windows API 境界。出の場所はどれも生きている局所の値で、名の入れ物は長さ＋NUL の要素を持つ。
     unsafe {
         let mut len = 0u32;
         layout
             .GetFontFamilyNameLength(pos, &mut len, None)
+            .ok()
             .expect("GetFontFamilyNameLength");
         let mut buf = vec![0u16; len as usize + 1];
         layout
-            .GetFontFamilyName(pos, &mut buf, None)
+            .GetFontFamilyName(pos, buf.as_mut_ptr(), buf.len() as u32, None)
+            .ok()
             .expect("GetFontFamilyName");
-        let mut weight = DWRITE_FONT_WEIGHT(0);
+        let mut weight = 0;
         layout
             .GetFontWeight(pos, &mut weight, None)
+            .ok()
             .expect("GetFontWeight");
-        let mut stretch = DWRITE_FONT_STRETCH(0);
+        let mut stretch = 0;
         layout
             .GetFontStretch(pos, &mut stretch, None)
+            .ok()
             .expect("GetFontStretch");
         (
             String::from_utf16_lossy(&buf[..len as usize]),
@@ -125,11 +127,11 @@ fn a_gdi_named_run_draws_with_the_family_and_weight_of_its_face() {
     let (layout, _) = bake_middle_run(&fonts, &default, &look);
     let (family, weight, _) = face_at(&layout, 1);
     assert_eq!(family, "Yu Gothic", "区間は GDI の名前が指す家族名");
-    assert_eq!(weight.0, 500, "区間は名前の太さ（中太）");
+    assert_eq!(weight, 500, "区間は名前の太さ（中太）");
     for pos in [0, 2] {
         let (family, weight, _) = face_at(&layout, pos);
         assert_eq!(
-            (family.as_str(), weight.0),
+            (family.as_str(), weight),
             (DEFAULT_FONT_NAME, 400),
             "区間の外 {pos} は束縛のまま"
         );
@@ -152,8 +154,8 @@ fn run_weights_follow_the_same_rule_as_the_bound_face() {
         ..bold_default.clone()
     };
     let (layout, _) = bake_middle_run(&fonts, &bold_default, &unbold);
-    assert_eq!(face_at(&layout, 0).1.0, 700, "前提: 束縛は中太＋太字＝700");
-    assert_eq!(face_at(&layout, 1).1.0, 500, "太字を切った区間は名前の太さ");
+    assert_eq!(face_at(&layout, 0).1, 700, "前提: 束縛は中太＋太字＝700");
+    assert_eq!(face_at(&layout, 1).1, 500, "太字を切った区間は名前の太さ");
 
     let medium_default = default_named(&["Yu Gothic Medium"]);
     let regular = TextLook {
@@ -161,11 +163,11 @@ fn run_weights_follow_the_same_rule_as_the_bound_face() {
         ..medium_default.clone()
     };
     let (layout, _) = bake_middle_run(&fonts, &medium_default, &regular);
-    assert_eq!(face_at(&layout, 0).1.0, 500, "前提: 束縛は中太");
+    assert_eq!(face_at(&layout, 0).1, 500, "前提: 束縛は中太");
     let (family, weight, _) = face_at(&layout, 1);
     assert_eq!(family, "Yu Gothic");
     assert_eq!(
-        weight.0, 400,
+        weight, 400,
         "家族名の区間は Regular（束縛の中太を受け継がない）"
     );
 }
@@ -226,9 +228,8 @@ fn assert_line_matches_measurement(
     use crate::draw::DWriteMetrics;
     use crate::layout::GlyphMetrics;
     use crate::state::TextLayerConfig;
-    use wintf::com::dwrite::DWriteTextLayoutExt;
 
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let default = &font.looks.default;
     let metrics = DWriteMetrics::new_shared(
         &factory,
@@ -236,6 +237,7 @@ fn assert_line_matches_measurement(
         WritingMode::HorizontalTb,
         &TextLayerConfig::default(),
         std::rc::Rc::clone(&fonts),
+        std::rc::Rc::new(crate::draw::ProbeCache::new()),
     )
     .expect("DWriteMetrics 生成");
     let format = crate::draw::try_create_format(
@@ -246,9 +248,12 @@ fn assert_line_matches_measurement(
         default.height,
     )
     .expect("束縛書式");
-    let layout = factory
-        .create_text_layout(&windows::core::HSTRING::from(line), &format, 1000.0, 100.0)
-        .expect("TextLayout");
+    let text = windows_core::HSTRING::from(line);
+    // SAFETY: Windows API 境界。`text` は呼び出しの間生きている UTF-16 の列で、長さはその要素の数。
+    let layout = unsafe {
+        factory.CreateTextLayout(text.as_ptr(), text.len() as u32, &format, 1000.0, 100.0)
+    }
+    .expect("TextLayout");
     let mut table = StyleTable::default();
     let glyphs: Vec<PositionedGlyph> = clusters(line)
         .zip(looks)
@@ -258,8 +263,7 @@ fn assert_line_matches_measurement(
     apply_font_ranges(&layout, &style_runs(&glyphs), &table, default, &fonts)
         .expect("apply_font_ranges");
 
-    let widths: Vec<f32> = layout
-        .get_cluster_metrics()
+    let widths: Vec<f32> = cluster_metrics(&layout)
         .expect("cluster metrics")
         .iter()
         .map(|c| c.width)
@@ -285,7 +289,7 @@ fn assert_line_matches_measurement(
 fn f3_gdi_named_run_measures_the_same_latin_advances_as_the_line() {
     use areka_parsers::balloon::parse_str;
 
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let fonts = std::rc::Rc::new(FontCatalog::new(&factory).expect("FontCatalog::new"));
     require_yu_gothic(&fonts);
     let font = ResolvedFont::resolve(&parse_str("font.height,12\r\n", None));
@@ -295,7 +299,7 @@ fn f3_gdi_named_run_measures_the_same_latin_advances_as_the_line() {
         ..default.clone()
     };
     assert_eq!(
-        fonts.face_for(&medium.name).map(|f| f.weight.0),
+        fonts.face_for(&medium.name).map(|f| f.weight),
         Some(500),
         "前提: GDI の名前は中太"
     );
@@ -314,7 +318,7 @@ fn f3_gdi_named_run_measures_the_same_latin_advances_as_the_line() {
 fn f4_all_missing_runs_measure_the_same_advances_as_the_line() {
     use areka_parsers::balloon::parse_str;
 
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     require_yu_gothic(&FontCatalog::new(&factory).expect("FontCatalog::new"));
     let fonts = std::rc::Rc::new(FontCatalog::with_faces(
         &[],

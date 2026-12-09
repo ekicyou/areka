@@ -33,10 +33,10 @@
 //! 確立系・維持系のテストと同じである（既定の多スレッド実行器では
 //! [`capture_under_filter`] が 1 行も拾えず、記録の検査が空虚に緑になる）。
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedule;
-use windows::Win32::Foundation::HWND;
-use windows::core::w;
+use windows_core::w;
 
 use crate::api::{clear_window_owner, set_window_owner};
 use crate::ecs::test_support::capture_under_filter;
@@ -454,7 +454,7 @@ fn failed_detachment_is_recorded_once_and_processing_continues() {
             peer: broken_character,
         },
         OwnerLink {
-            owner_hwnd: HWND::default(),
+            owner_hwnd: WindowHandle::new(std::ptr::null_mut()),
         },
     ));
 
@@ -526,7 +526,7 @@ fn owner_link_without_a_handle_is_skipped_with_a_reason() {
                 peer: handleless_character,
             },
             OwnerLink {
-                owner_hwnd: HWND::default(),
+                owner_hwnd: WindowHandle::new(std::ptr::null_mut()),
             },
         ))
         .id();

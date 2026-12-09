@@ -1,0 +1,106 @@
+{
+  "script_version": "0.1.0",
+  "verdict": "ADOPTED",
+  "exit_code": 0,
+  "reason": "差 -2.37 ≤ −ばらつき 2.14 で、副指標に悪化が無い",
+  "before_idle_cpu_pct": 5.8,
+  "after_idle_cpu_pct": 3.43,
+  "delta_pct": -2.37,
+  "noise_pct": 2.14,
+  "secondary": "p95_ms=161.023/161.174, catchup=0/0, allocs=0/0",
+  "noise_floor_pct": 0.3,
+  "primary_metric": "steady_idle_cpu_mean_pct",
+  "must_not_regress": [
+    "frame_interval_p95_ms",
+    "catchup_count",
+    "alloc_count"
+  ],
+  "worse_secondaries": [],
+  "secondary_detail": [
+    {
+      "name": "frame_interval_p95_ms",
+      "label": "p95_ms",
+      "rule": "ratio",
+      "mean_a": 161.023,
+      "mean_b": 161.17399999999998,
+      "threshold": 171.023,
+      "status": "同等"
+    },
+    {
+      "name": "catchup_count",
+      "label": "catchup",
+      "rule": "count",
+      "mean_a": 0.0,
+      "mean_b": 0.0,
+      "threshold": 0.0,
+      "status": "同等"
+    },
+    {
+      "name": "alloc_count",
+      "label": "allocs",
+      "rule": "count",
+      "mean_a": 0.0,
+      "mean_b": 0.0,
+      "threshold": 0.0,
+      "status": "同等"
+    }
+  ],
+  "undecidable": [],
+  "goal_name": "idle-cpu-load",
+  "goal_file": "C:\\home\\maz\\git\\areka\\.claude\\worktrees\\kiro-start-clip-bake-warn-append-heading-3b4656\\tools\\perf\\goals\\idle-cpu-load.toml",
+  "iteration_build": "release",
+  "judge_script": "C:\\home\\maz\\git\\areka\\.claude\\worktrees\\kiro-start-clip-bake-warn-append-heading-3b4656\\tools\\perf\\judge-perf.py",
+  "judge_version": "0.6.0",
+  "a1": {
+    "dir": "C:\\home\\maz\\git\\areka\\.claude\\worktrees\\kiro-start-clip-bake-warn-append-heading-3b4656\\target\\perf-loop\\idle-cpu-load\\iter-7\\A1",
+    "judge_exit": 0,
+    "judge_stderr": "",
+    "primary": 4.73,
+    "secondaries": {
+      "frame_interval_p95_ms": "161.209",
+      "catchup_count": "0",
+      "alloc_count": "0"
+    },
+    "talk_peak": "34.19",
+    "undecidable_reason": null
+  },
+  "a2": {
+    "dir": "C:\\home\\maz\\git\\areka\\.claude\\worktrees\\kiro-start-clip-bake-warn-append-heading-3b4656\\target\\perf-loop\\idle-cpu-load\\iter-7\\A2",
+    "judge_exit": 0,
+    "judge_stderr": "",
+    "primary": 6.87,
+    "secondaries": {
+      "frame_interval_p95_ms": "160.837",
+      "catchup_count": "0",
+      "alloc_count": "0"
+    },
+    "talk_peak": "29.53",
+    "undecidable_reason": null
+  },
+  "b1": {
+    "dir": "C:\\home\\maz\\git\\areka\\.claude\\worktrees\\kiro-start-clip-bake-warn-append-heading-3b4656\\target\\perf-loop\\idle-cpu-load\\iter-7\\B1",
+    "judge_exit": 0,
+    "judge_stderr": "",
+    "primary": 2.2,
+    "secondaries": {
+      "frame_interval_p95_ms": "161.202",
+      "catchup_count": "0",
+      "alloc_count": "0"
+    },
+    "talk_peak": "34.20",
+    "undecidable_reason": null
+  },
+  "b2": {
+    "dir": "C:\\home\\maz\\git\\areka\\.claude\\worktrees\\kiro-start-clip-bake-warn-append-heading-3b4656\\target\\perf-loop\\idle-cpu-load\\iter-7\\B2",
+    "judge_exit": 0,
+    "judge_stderr": "",
+    "primary": 4.66,
+    "secondaries": {
+      "frame_interval_p95_ms": "161.146",
+      "catchup_count": "0",
+      "alloc_count": "0"
+    },
+    "talk_peak": "35.76",
+    "undecidable_reason": null
+  }
+}

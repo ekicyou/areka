@@ -1,0 +1,8 @@
+# judge-perf.py --selftest の期待値台帳（人も機械もこの 1 ファイルを読む）
+title = hour で 57 分超の平坦な CPU は合格
+mode = verdict
+build = release
+exit = 0
+
+note = profile = hour・CPU 229 点（15 秒おき・3,420 秒・1.50%）。hour の下限の 3,300 秒を越え、
+note = 平均も傾きも基準の内側なので、判定式⑷b まで適用されて合格（0）になる。

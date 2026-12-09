@@ -191,7 +191,7 @@ fn close_after_the_talk_sends_completions_before_on_close() {
         shape(&actions),
         with(completed_t7_dropped_t9(), &["Get(OnClose)"])
     );
-    assert!(matches!(s.phase, Phase::ClosePending));
+    assert!(matches!(s.phase, Phase::ClosePending { .. }));
     assert_emptied_and_later_posts_dropped(s);
 }
 

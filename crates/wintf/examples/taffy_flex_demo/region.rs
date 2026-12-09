@@ -12,31 +12,31 @@ pub(crate) fn resolve_region_name(
         window,
         PointF::new(state.client_point.x as f32, state.client_point.y as f32),
     )?;
-    result.region
+    result.region.map(|s| s.to_string())
 }
 
 /// リージョンに基づく色を返す（視覚フィードバック用）
-pub(crate) fn region_color(region: Option<&str>) -> D2D1_COLOR_F {
+pub(crate) fn region_color(region: Option<&str>) -> ColorF {
     match region {
-        Some("top-left") => D2D1_COLOR_F {
+        Some("top-left") => ColorF {
             r: 1.0,
             g: 0.2,
             b: 0.2,
             a: 1.0,
         }, // 赤
-        Some("top-right") => D2D1_COLOR_F {
+        Some("top-right") => ColorF {
             r: 0.2,
             g: 0.8,
             b: 0.2,
             a: 1.0,
         }, // 緑
-        Some("bottom-left") => D2D1_COLOR_F {
+        Some("bottom-left") => ColorF {
             r: 0.2,
             g: 0.2,
             b: 1.0,
             a: 1.0,
         }, // 青
-        Some("bottom-right") => D2D1_COLOR_F {
+        Some("bottom-right") => ColorF {
             r: 1.0,
             g: 1.0,
             b: 0.2,
@@ -44,14 +44,14 @@ pub(crate) fn region_color(region: Option<&str>) -> D2D1_COLOR_F {
         }, // 黄
         Some(other) => {
             println!("[Region] 不明なリージョン: {}", other);
-            D2D1_COLOR_F {
+            ColorF {
                 r: 0.9,
                 g: 0.9,
                 b: 0.9,
                 a: 1.0,
             }
         }
-        None => D2D1_COLOR_F {
+        None => ColorF {
             r: 0.5,
             g: 0.5,
             b: 0.5,

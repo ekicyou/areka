@@ -6,6 +6,7 @@
 //! OS の「1 回にスクロールする行数」は回転を受けた時だけ読む（設定の変わり目は
 //! OS が知らせないので、受けた時に引く）。
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use areka_emo_text::place::PlaceKey;
@@ -13,13 +14,13 @@ use areka_emo_text::scroll_marker::WheelLines;
 use areka_sakura::ActorKey;
 use bevy_ecs::prelude::*;
 use wintf::ecs::Input;
+use wintf::ecs::common::{CachedQuery, with_cached_query};
 use wintf::ecs::find_owner_window;
 use wintf::ecs::pointer::{PointerState, dispatch_pointer_events};
 
 use areka_placement::spawn::BalloonWindowMarker;
-use areka_runtime::frame::RuntimeWiring;
 
-/// `SPI_GETWHEELSCROLLLINES` が「1 画面ずつ」を表す値（`WHEEL_PAGESCROLL`・windows クレートに無い）。
+/// `SPI_GETWHEELSCROLLLINES` が「1 画面ずつ」を表す値（`WHEEL_PAGESCROLL`）。
 const WHEEL_PAGESCROLL: u32 = u32::MAX;
 
 /// 読めなかったときの行数（OS の既定）。
@@ -40,44 +41,49 @@ pub(crate) fn balloon_wheel(world: &mut World) {
 
 /// 系の中身。`read_lines` はバルーン窓が縦の回転を受け、`RuntimeWiring` がある tick に 1 回だけ呼ぶ
 /// （テストは数えて差し替える）。
-pub(super) fn balloon_wheel_with(world: &mut World, read_lines: impl FnOnce() -> WheelLines) {
+pub(super) fn balloon_wheel_with(world: &mut World, mut read_lines: impl FnMut() -> WheelLines) {
     // 持ち主（1 窓に高々 1 つ）の縦の回転をバルーン窓のスコープへ写す。横は読まない。
-    let owners: Vec<(Entity, i16)> = world
-        .query::<(Entity, &PointerState)>()
-        .iter(world)
-        .filter(|(_, s)| s.wheel.vertical != 0)
-        .map(|(e, s)| (e, s.wheel.vertical))
-        .collect();
-    let rotations: Vec<(usize, i32)> = owners
+    thread_local! {
+        static OWNERS: CachedQuery<(Entity, &'static PointerState)> = const { Cell::new(None) };
+    }
+    let owners: Vec<(Entity, i16)> = with_cached_query(&OWNERS, world, |q, world| {
+        q.iter(world)
+            .filter(|(_, s)| s.wheel.vertical != 0)
+            .map(|(e, s)| (e, s.wheel.vertical))
+            .collect()
+    });
+    let rotations: Vec<(Entity, usize, i32)> = owners
         .into_iter()
         .filter_map(|(owner, vertical)| {
             let window = find_owner_window(world, owner)?;
             let scope = world.get::<BalloonWindowMarker>(window)?.scope;
-            Some((scope, i32::from(vertical)))
+            Some((window, scope, i32::from(vertical)))
         })
         .collect();
     if rotations.is_empty() {
         return;
     }
-    let Some(runtime) = world
-        .get_non_send::<RuntimeWiring>()
-        .map(|w| Rc::clone(w.runtime()))
-    else {
-        tracing::debug!(
-            event = "balloon_wheel_no_runtime",
-            "RuntimeWiring 不在（boot 前／失敗）: バルーンのホイールを no-op 縮退"
-        );
-        return;
-    };
-    let per_notch = read_lines();
-    let Ok(mut runtime) = runtime.try_borrow_mut() else {
-        tracing::error!(
-            event = "balloon_runtime_borrow_failed",
-            "文字層ランタイムを借用できずバルーンのホイールを送れない → 本 tick は見送る"
-        );
-        return;
-    };
-    for (scope, delta) in rotations {
+    let mut per_notch = None;
+    for (window, scope, delta) in rotations {
+        let Some(runtime) =
+            crate::window_runtime_wiring(world, window).map(|w| Rc::clone(w.runtime()))
+        else {
+            tracing::debug!(
+                event = "balloon_wheel_no_runtime",
+                scope,
+                "RuntimeWiring 不在（boot 前／失敗）: バルーンのホイールを no-op 縮退"
+            );
+            continue;
+        };
+        let per_notch = *per_notch.get_or_insert_with(&mut read_lines);
+        let Ok(mut runtime) = runtime.try_borrow_mut() else {
+            tracing::error!(
+                event = "balloon_runtime_borrow_failed",
+                scope,
+                "文字層ランタイムを借用できずバルーンのホイールを送れない → 本 tick は見送る"
+            );
+            continue;
+        };
         let actor = ActorKey::from(scope.to_string());
         runtime.wheel_at(&PlaceKey::balloon(&actor), delta, per_notch);
     }
@@ -85,18 +91,17 @@ pub(super) fn balloon_wheel_with(world: &mut World, read_lines: impl FnOnce() ->
 
 /// OS の「1 回にスクロールする行数」（`WHEEL_PAGESCROLL` は 1 画面ずつ）。
 pub(super) fn os_wheel_lines() -> WheelLines {
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SPI_GETWHEELSCROLLLINES, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
-    };
+    use crate::bindings::{SPI_GETWHEELSCROLLLINES, SystemParametersInfoW};
     let mut lines: u32 = DEFAULT_WHEEL_LINES;
     // SAFETY: SPI_GETWHEELSCROLLLINES は pvparam へ u32 を 1 つ書くだけ。
     let read = unsafe {
         SystemParametersInfoW(
-            SPI_GETWHEELSCROLLLINES,
+            SPI_GETWHEELSCROLLLINES as u32,
             0,
-            Some((&mut lines as *mut u32).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            (&mut lines as *mut u32).cast(),
+            0,
         )
+        .ok()
     };
     if let Err(e) = read {
         tracing::warn!(

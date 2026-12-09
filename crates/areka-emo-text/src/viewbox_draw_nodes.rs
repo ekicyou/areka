@@ -6,19 +6,17 @@
 use std::collections::BTreeMap;
 
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COMPOSITE_MODE_SOURCE_OVER;
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1CommandList,
-};
+use wintf::com::shared::D2D1CommandList;
 use wintf::ecs::{Arrangement, DrawRangeIndependent, HitTest, Offset, Visual, VisualDrawContent};
 use wintf::numerics::Aabb;
 
 use crate::TextLayerError;
+use crate::bindings::{D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR};
 use crate::viewbox::{LineKey, LineSpec, PxRect};
 
 /// 1 行を記録した答え（閉じた命令の列と、描く範囲に依らない宣言の真偽）。
 pub(crate) struct RecordedLine {
-    pub list: ID2D1CommandList,
+    pub list: D2D1CommandList,
     pub range_independent: bool,
 }
 
@@ -36,6 +34,8 @@ pub(crate) struct LineNodes {
     scroll: Entity,
     nodes: BTreeMap<usize, (Entity, Option<LineKey>)>,
     offset: (i32, i32),
+    /// 消える行の番号の作業用の入れ物（回ごとに作らず使い回す）。
+    gone: Vec<usize>,
 }
 
 impl LineNodes {
@@ -45,6 +45,7 @@ impl LineNodes {
             scroll,
             nodes: BTreeMap::new(),
             offset: (0, 0),
+            gone: Vec::new(),
         }
     }
 
@@ -65,18 +66,21 @@ impl LineNodes {
         record: &mut dyn FnMut(usize) -> Result<RecordedLine, TextLayerError>,
     ) -> Result<SyncOutcome, TextLayerError> {
         let mut outcome = SyncOutcome::default();
-        let gone: Vec<usize> = self
-            .nodes
-            .keys()
-            .copied()
-            .filter(|index| !lines.iter().any(|line| line.index == *index))
-            .collect();
-        for index in gone {
-            if let Some((entity, _)) = self.nodes.remove(&index) {
+        let mut gone = std::mem::take(&mut self.gone);
+        gone.clear();
+        gone.extend(
+            self.nodes
+                .keys()
+                .copied()
+                .filter(|index| !lines.iter().any(|line| line.index == *index)),
+        );
+        for index in &gone {
+            if let Some((entity, _)) = self.nodes.remove(index) {
                 world.despawn(entity);
                 outcome.despawned += 1;
             }
         }
+        self.gone = gone;
         for line in lines {
             if let Some((_, Some(key))) = self.nodes.get(&line.index)
                 && *key == line.key

@@ -23,10 +23,10 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 
 use bevy_ecs::prelude::*;
 use tracing::{debug, error};
-use windows::core::Interface;
 
 use super::metrics::Size;
 use crate::com::wic::{
@@ -46,7 +46,7 @@ pub enum HitRegionError {
     /// 矩形のサイズが不正（幅または高さが0以下）
     InvalidRectSize { width: f32, height: f32 },
     /// カラーマップ画像の読込失敗
-    ImageLoadFailed(windows::core::Error),
+    ImageLoadFailed(windows_core::Error),
 }
 
 impl fmt::Display for HitRegionError {
@@ -71,8 +71,8 @@ impl fmt::Display for HitRegionError {
 
 impl std::error::Error for HitRegionError {}
 
-impl From<windows::core::Error> for HitRegionError {
-    fn from(e: windows::core::Error) -> Self {
+impl From<windows_core::Error> for HitRegionError {
+    fn from(e: windows_core::Error) -> Self {
         HitRegionError::ImageLoadFailed(e)
     }
 }
@@ -101,7 +101,7 @@ pub enum Shape {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ShapeRegion {
     /// 領域名
-    pub name: String,
+    pub name: Arc<str>,
     /// 形状定義
     pub shape: Shape,
 }
@@ -120,7 +120,7 @@ pub struct ColorMapData {
     /// index_map[y * width + x] = region_id
     index_map: Vec<u8>,
     /// リージョンID → リージョン名（ID 1 から開始）
-    region_names: Vec<String>,
+    region_names: Vec<Arc<str>>,
     /// 画像幅
     width: u32,
     /// 画像高さ
@@ -138,18 +138,20 @@ impl ColorMapData {
     pub fn from_image(
         image_path: &std::path::Path,
         mapping: &HashMap<(u8, u8, u8), String>,
-    ) -> windows::core::Result<Self> {
-        use windows::Win32::Foundation::GENERIC_READ;
-        use windows::Win32::Graphics::Imaging::*;
-        use windows::core::HSTRING;
+    ) -> windows_core::Result<Self> {
+        use crate::bindings::{
+            E_INVALIDARG, GENERIC_READ, GUID_WICPixelFormat32bppBGRA, IWICBitmapSource,
+            WICBitmapDitherTypeNone, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
+        };
+        use windows_core::HSTRING;
 
         if mapping.len() > u8::MAX as usize {
             error!(
                 colors = mapping.len(),
                 "カラーマップの対応は 255 色までです"
             );
-            return Err(windows::core::Error::new(
-                windows::Win32::Foundation::E_INVALIDARG,
+            return Err(windows_core::Error::new(
+                E_INVALIDARG,
                 "カラーマップの対応は 255 色までです",
             ));
         }
@@ -159,11 +161,12 @@ impl ColorMapData {
 
         for (color, name) in mapping {
             let id = (region_names.len() + 1) as u8; // ID 1 から開始
-            region_names.push(name.clone());
+            region_names.push(Arc::from(name.as_str()));
             color_to_id.insert(*color, id);
         }
 
         let factory = wic_factory()?;
+        let factory = factory.get();
         let decoder = factory.create_decoder_from_filename(
             &HSTRING::from(image_path),
             None,
@@ -175,22 +178,22 @@ impl ColorMapData {
         // α を掛けない BGRA32 に変換（半透明の指定色も元の R,G,B で引くため）
         let converter = factory.create_format_converter()?;
         converter.init(
-            &frame.cast::<IWICBitmapSource>()?,
+            &frame,
             &GUID_WICPixelFormat32bppBGRA,
             WICBitmapDitherTypeNone,
             None,
             0.0,
             WICBitmapPaletteTypeCustom,
         )?;
-        let converted: IWICBitmapSource = converter.cast()?;
+        let converted: &IWICBitmapSource = &converter;
 
         let (width, height) = converted.get_size()?;
         let Some((stride, buffer_size)) =
             crate::ecs::widget::bitmap_source::systems::pbgra32_layout(width, height)
         else {
             error!(width, height, "カラーマップの画像が大きすぎます");
-            return Err(windows::core::Error::new(
-                windows::Win32::Foundation::E_INVALIDARG,
+            return Err(windows_core::Error::new(
+                E_INVALIDARG,
                 "カラーマップの画像が大きすぎます",
             ));
         };
@@ -233,6 +236,10 @@ impl ColorMapData {
 
     /// ピクセル座標から領域名を返す
     pub fn hit_test(&self, pixel_x: u32, pixel_y: u32) -> Option<&str> {
+        self.region_at(pixel_x, pixel_y).map(|s| &**s)
+    }
+
+    fn region_at(&self, pixel_x: u32, pixel_y: u32) -> Option<&Arc<str>> {
         if pixel_x >= self.width || pixel_y >= self.height {
             return None;
         }
@@ -248,9 +255,7 @@ impl ColorMapData {
         if region_id == 0 {
             None
         } else {
-            self.region_names
-                .get((region_id - 1) as usize)
-                .map(|s| s.as_str())
+            self.region_names.get((region_id - 1) as usize)
         }
     }
 
@@ -336,6 +341,11 @@ impl HitRegionMap {
     /// # Returns
     /// 領域内→`Some("name")`、領域外→`None`
     pub fn hit_test_region(&self, rel_x: f32, rel_y: f32, entity_size: &Size) -> Option<&str> {
+        self.region_at(rel_x, rel_y, entity_size).map(|s| &**s)
+    }
+
+    /// [`Self::hit_test_region`] と同じ判定で、表が持つ名前の共有の文字列を返す。
+    pub fn region_at(&self, rel_x: f32, rel_y: f32, entity_size: &Size) -> Option<&Arc<str>> {
         match &self.kind {
             RegionKind::Shapes(regions) => {
                 let local_x = rel_x * entity_size.width;
@@ -366,7 +376,7 @@ impl HitRegionMap {
             RegionKind::ColorMap(data) => {
                 let pixel_x = (rel_x * data.width() as f32) as u32;
                 let pixel_y = (rel_y * data.height() as f32) as u32;
-                data.hit_test(pixel_x, pixel_y)
+                data.region_at(pixel_x, pixel_y)
             }
         }
     }
@@ -392,7 +402,7 @@ impl HitRegionMapBuilder {
     /// 矩形領域を追加
     pub fn rect(mut self, name: &str, x: f32, y: f32, width: f32, height: f32) -> Self {
         self.regions.push(ShapeRegion {
-            name: name.to_string(),
+            name: Arc::from(name),
             shape: Shape::Rect {
                 x,
                 y,
@@ -406,7 +416,7 @@ impl HitRegionMapBuilder {
     /// 多角形領域を追加
     pub fn polygon(mut self, name: &str, vertices: &[(f32, f32)]) -> Self {
         self.regions.push(ShapeRegion {
-            name: name.to_string(),
+            name: Arc::from(name),
             shape: Shape::Polygon {
                 vertices: vertices.to_vec(),
             },

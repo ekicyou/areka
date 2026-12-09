@@ -241,7 +241,7 @@ fn bind_answers(table: &mut ImportTable, surface: u32, animation: &Animation) {
         let mut rest = ImportRest::Nothing;
         'walk: for i in order {
             let pattern = &animation.patterns[i];
-            if pattern.wait > 0 {
+            if pattern.wait.min() > 0 {
                 break;
             }
             if !is_import(pattern) {
@@ -267,7 +267,7 @@ fn bind_answers(table: &mut ImportTable, surface: u32, animation: &Animation) {
                 continue;
             };
             let sheet = &table.sheets[&parent];
-            let rest = (pattern.wait == 0).then(|| {
+            let rest = (pattern.wait.min() == 0).then(|| {
                 let moving = sheet.delays_ms.iter().position(|&d| d > 0).unwrap_or(0);
                 sheet.frames[moving]
             });
@@ -275,7 +275,7 @@ fn bind_answers(table: &mut ImportTable, surface: u32, animation: &Animation) {
                 key,
                 ImportChild {
                     sheet: parent,
-                    wait_ms: pattern.wait,
+                    wait_ms: pattern.wait.min(),
                     rest,
                 },
             );

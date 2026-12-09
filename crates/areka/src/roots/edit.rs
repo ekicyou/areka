@@ -17,7 +17,8 @@ use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots, save_s
 use bevy_ecs::world::World;
 
 use areka_session::boot_config::BootContext;
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_session::GhostSeats;
+use areka_session::ghost_session::ghost_seats::app_scope_writer_seat;
 use areka_session::roots::report::{ReportOccasion, log_hidden, log_roots};
 use areka_session::roots::{ResolvedRoots, RootStatus, RootsOrigin, encode_memory};
 
@@ -99,7 +100,7 @@ pub(crate) fn decide_add(roots: &BasewareRoots, origin: RootsOrigin, picked: &Pa
     let mut list = roots.roots().to_vec();
     list.push(added);
     AddVerdict::Added {
-        roots: BasewareRoots::new(list),
+        roots: roots.with_roots(list),
         empty,
     }
 }
@@ -129,7 +130,7 @@ pub(crate) fn decide_remove(
     let mut list = roots.roots().to_vec();
     let removed = list.remove(index).dir().to_path_buf();
     RemoveVerdict::Removed {
-        roots: BasewareRoots::new(list),
+        roots: roots.with_roots(list),
         removed,
     }
 }
@@ -166,7 +167,7 @@ pub(crate) fn decide_front(
             let picked = list.remove(index);
             list.insert(front, picked);
             FrontVerdict::Moved {
-                roots: BasewareRoots::new(list),
+                roots: roots.with_roots(list),
             }
         }
     }
@@ -275,7 +276,7 @@ pub(crate) fn remove_root(world: &mut World, dir: PathBuf) {
 
 /// 適用: ①起動の文脈の並びと出どころ（記憶）を書き換える（その回に効かせる）
 /// ②記憶へ書く③変更のときの並びと隠れの記録をスレッド `roots-log` へ渡す。
-/// 今のゴースト・バルーン（`BootContext.current`）には触らない。
+/// 起動の決め（`BootContext.startup`）と席の今のゴースト・バルーンには触らない。
 fn apply(world: &mut World, roots: BasewareRoots, exe_dir: Option<PathBuf>) {
     let value = encode_memory(&roots, exe_dir.as_deref());
     let Some(mut ctx) = world.get_resource_mut::<BootContext>() else {
@@ -290,12 +291,11 @@ fn apply(world: &mut World, roots: BasewareRoots, exe_dir: Option<PathBuf>) {
     let app_profile_dir = ctx.app_profile_dir.clone();
 
     let entries = vec![(PersistKey::BasewareRoots, value)];
-    let runtime = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    let runtime = app_scope_writer_seat(world)
+        .and_then(|seat| world.get_non_send::<GhostSeats>()?.get(seat))
         .and_then(|session| session.runtime());
     match runtime {
-        // 動いているゴーストの記憶の書き手を通す（同じファイルを 2 か所から書かない）。
+        // App の範囲を書くのは起動の席の記憶の書き手だけ（同じファイルを 2 か所から書かない）。
         // 書けなければ書き手が致命の机へ送る（下の `None` の腕と同じく終わる）。
         Some(runtime) => runtime
             .sylphya_publisher()

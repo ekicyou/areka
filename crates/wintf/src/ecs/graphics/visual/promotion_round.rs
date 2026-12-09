@@ -46,7 +46,8 @@ pub(crate) struct Segment {
     pub origin: Origin,
 }
 
-/// 描く列の分け方（1 つの手動の持ち主の回ぶん）。
+/// 描く列の分け方（1 つの手動の持ち主の回ぶん）。持ち主の係が持ち、回ごとに入れ物を使い回す。
+#[derive(Default)]
 pub(crate) struct RoundPlan {
     /// 親の描く列に入れる見える節（前順・深さつき）。Active の自動の持ち主の部分を除いたもの。
     pub host_visited: Vec<(Entity, usize)>,
@@ -56,11 +57,28 @@ pub(crate) struct RoundPlan {
     pub autos: Vec<Entity>,
     /// この回に相が移った節が在るか（親の列の分け方が変わるので根を組み直す）。
     pub moved: bool,
+    /// 帰属先ごとの更新（`decide` の作業の列）。
+    updated: Vec<bool>,
+}
+
+/// [`run_round_into`] の答えを新しい入れ物で返す。
+#[cfg(test)]
+pub(crate) fn run_round(
+    ctx: &RoundContext,
+    scan: &TreeScan,
+    states: &mut Query<PromotionData>,
+    commands: &mut Commands,
+    written: &mut HashSet<Entity>,
+    reported: &mut ReportedIssues,
+) -> RoundPlan {
+    let mut plan = RoundPlan::default();
+    run_round_into(ctx, scan, states, commands, written, reported, &mut plan);
+    plan
 }
 
 /// 1 つの手動の持ち主の走査の列 `scan`（同じ回に `fill_world_visuals` が埋めたもの）から、相を進め、
 /// 置き場を値が変わったときだけ書き（書いた実体は `written` に記す・外すのは全部の根を回した後）、
-/// 描く列の分け方を返す。
+/// 描く列の分け方を `plan` へ書く（前の回の中身は捨て、入れ物は使い回す）。
 ///
 /// - 帰属: 更新のあった見える節を、自分か祖先のいちばん近い自動の持ち主（用意中・上げた）へ、
 ///   無ければ自分へ数える。帰属先ごとにこの回 1 回の更新。
@@ -72,14 +90,15 @@ pub(crate) struct RoundPlan {
 ///   持ち主の効かせられない形は `reported` で種類ごとに続く間 1 度 `warn!`。答えはログの水準で変えない。
 /// - 部分の列を描くのは Preparing の 3 部品つき・Active の自動の持ち主（判断の回は親の列にだけ残す）。
 /// - 事後: 上げた持ち主の部分は親の列に無く部分の列に在る。3 部品つきの用意中の部分は両方に在る。
-pub(crate) fn run_round(
+pub(crate) fn run_round_into(
     ctx: &RoundContext,
     scan: &TreeScan,
     states: &mut Query<PromotionData>,
     commands: &mut Commands,
     written: &mut HashSet<Entity>,
     reported: &mut ReportedIssues,
-) -> RoundPlan {
+    plan: &mut RoundPlan,
+) {
     let entries = &scan.entries;
     let input = |idx| ShapeInput {
         scan,
@@ -87,11 +106,20 @@ pub(crate) fn run_round(
         scale: ctx.scale,
         host_px: ctx.host_px,
     };
-    let mut phases: Vec<Phase> = entries.iter().map(phase_of).collect();
+    // 根ごと・毎フレーム回るので、相と原点の作業の列はスレッドごとに使い回す。
+    thread_local! {
+        static PHASES: std::cell::Cell<Vec<Phase>> = const { std::cell::Cell::new(Vec::new()) };
+        static ORIGINS: std::cell::Cell<Vec<Option<Origin>>> = const { std::cell::Cell::new(Vec::new()) };
+    }
+    let mut phases = PHASES.take();
+    phases.clear();
+    phases.extend(entries.iter().map(phase_of));
     let moved = ctx
         .now
-        .is_some_and(|now| decide(ctx, now, scan, &mut phases, states));
-    let mut origins: Vec<Option<Origin>> = vec![None; entries.len()];
+        .is_some_and(|now| decide(ctx, now, scan, &mut phases, &mut plan.updated, states));
+    let mut origins = ORIGINS.take();
+    origins.clear();
+    origins.resize(entries.len(), None);
     for (i, e) in entries.iter().enumerate() {
         let kind = match e.kind {
             ScanKind::Owner { parent_world } if e.parent.is_some() => {
@@ -156,28 +184,41 @@ pub(crate) fn run_round(
         phases[i] == Phase::Active
             || matches!(states.get(entries[i].entity), Ok((_, _, Some(_), _)))
     };
-    RoundPlan {
-        host_visited: drawn(entries, 0, entries.len(), cut),
-        segments: origins
-            .iter()
-            .enumerate()
-            .filter(|&(i, _)| draws(i))
-            .filter_map(|(i, o)| {
-                o.map(|origin| Segment {
-                    owner: entries[i].entity,
-                    visited: drawn(entries, i, entries[i].end, |j| j != i && cut(j)),
-                    origin,
-                })
-            })
-            .collect(),
-        autos: entries
+    drawn(&mut plan.host_visited, entries, 0, entries.len(), cut);
+    let mut n = 0;
+    for (i, o) in origins.iter().enumerate() {
+        let Some(origin) = *o else { continue };
+        if !draws(i) {
+            continue;
+        }
+        let owner = entries[i].entity;
+        if n == plan.segments.len() {
+            plan.segments.push(Segment {
+                owner,
+                visited: Vec::new(),
+                origin,
+            });
+        }
+        let seg = &mut plan.segments[n];
+        seg.owner = owner;
+        seg.origin = origin;
+        drawn(&mut seg.visited, entries, i, entries[i].end, |j| {
+            j != i && cut(j)
+        });
+        n += 1;
+    }
+    plan.segments.truncate(n);
+    plan.autos.clear();
+    plan.autos.extend(
+        entries
             .iter()
             .zip(&phases)
             .filter(|(_, p)| **p != Phase::Node)
-            .map(|(e, _)| e.entity)
-            .collect(),
-        moved,
-    }
+            .map(|(e, _)| e.entity),
+    );
+    plan.moved = moved;
+    PHASES.set(phases);
+    ORIGINS.set(origins);
 }
 
 /// 全部の根を回した後、前の回に控えた自動の持ち主のうち、この回どの走査の列にも現れなかった実体
@@ -211,11 +252,13 @@ fn decide(
     now: TimePoint,
     scan: &TreeScan,
     phases: &mut [Phase],
+    updated: &mut Vec<bool>,
     states: &mut Query<PromotionData>,
 ) -> bool {
     let mut moved = false;
     let entries = &scan.entries;
-    let mut updated = vec![false; entries.len()];
+    updated.clear();
+    updated.resize(entries.len(), false);
     for i in (0..entries.len()).filter(|&i| entries[i].updated) {
         let to = successors(Some(i), |&k| entries[k].parent)
             .find(|&k| phases[k] != Phase::Node)
@@ -367,7 +410,7 @@ pub(super) fn clip_combo(e: &ScanEntry, clip: &PlacementClip) -> bool {
         return false;
     };
     let m = e.world.world_mat;
-    let det = m.M11 * m.M22 - m.M12 * m.M21;
+    let det = m.m11 * m.m22 - m.m12 * m.m21;
     if e.own_clip == ClipClass::None || !det.is_finite() || det.abs() < 1e-12 {
         return false;
     }
@@ -408,14 +451,15 @@ fn ancestor_shaped(entries: &[ScanEntry], i: usize) -> bool {
     })
 }
 
-/// `[from, to)` の見える節（前順・深さつき）。`cut` が真の項の部分木は飛ばす。
+/// `[from, to)` の見える節（前順・深さつき）を `out` へ書き直す。`cut` が真の項の部分木は飛ばす。
 fn drawn(
+    out: &mut Vec<(Entity, usize)>,
     entries: &[ScanEntry],
     from: usize,
     to: usize,
     cut: impl Fn(usize) -> bool,
-) -> Vec<(Entity, usize)> {
-    let mut out = Vec::new();
+) {
+    out.clear();
     let mut j = from;
     while j < to {
         if cut(j) {
@@ -427,5 +471,4 @@ fn drawn(
         }
         j += 1;
     }
-    out
 }

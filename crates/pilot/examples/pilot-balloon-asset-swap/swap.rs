@@ -7,10 +7,10 @@
 //! 最新のフレームの絵と直前の tick の当たり判定・矩形が出発の面に揃うまで待つ。B→A と A2→A0 は出発が
 //! A でないので、戻し先は A でなく観測の出発の面（B0・A2）にする。
 
+use crate::bindings::{LARGE_INTEGER, QueryPerformanceCounter};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use tracing::{debug, error, info};
-use windows::Win32::System::Performance::QueryPerformanceCounter;
 
 use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::{BindSet, EmoWorld, PatternState};
@@ -789,10 +789,11 @@ fn despawn_mounts(world: &mut World, window: Entity) -> usize {
 }
 
 fn qpc() -> i64 {
-    let mut v = 0i64;
+    let mut v = LARGE_INTEGER::default();
     // SAFETY: 出力先はローカル変数。失敗は 0 のまま（ログの参考値）。
     let _ = unsafe { QueryPerformanceCounter(&mut v) };
-    v
+    // SAFETY: `LARGE_INTEGER` はどのメンバーも同じ 8 バイトで、`QuadPart` はその全体の読み。
+    unsafe { v.QuadPart }
 }
 
 /// 登録用: 段を閉じ込めた排他 system。上限時間で終わった後は何もしない。

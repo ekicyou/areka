@@ -50,9 +50,10 @@
 //! 実機側の 0 の持ち主は実機サインオフ（判定器が `Bounds::deterministic` の
 //! `PATH_A_WRITES_MAX` で判定する）である。
 
+use crate::bindings::{SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
 use areka_emo_compose::ScaleRatio;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
+use areka_placement::seat_windows::SeatStateForTest as _;
+use wintf::ecs::window::WindowHandle;
 
 use wintf::ecs::window::transition_diag::{
     FIELD_SCOPE, ORIGIN_DPI_SUGGESTED, STAGE_SYNC, Stamp, WriteRecord, WriteStage, WriteTag,
@@ -162,7 +163,7 @@ fn boot_at_base(harness: &mut FrameHarness, source: &mut FakeReports) {
     settle_at(harness, source, LOW_DPI);
     harness.run_chain_finalize(&settled_sizes());
     assert!(
-        harness.world.get_resource::<ChainFinalized>().is_some(),
+        harness.world.first_seat_state::<ChainFinalized>().is_some(),
         "前提が崩れている: 起動時の連鎖確定が駆動していない（遷移後の解き直しが武装しない）"
     );
     let _priming = harness.drain_writes();
@@ -394,7 +395,7 @@ fn transition_is_atomic_at(dpi: u16) {
     assert!(
         harness
             .world
-            .get_resource::<ChainRealignPending>()
+            .first_seat_state::<ChainRealignPending>()
             .is_none(),
         "dpi={dpi}: 連鎖の解き直しが同一フレームで解決していない（武装が残っている）"
     );
@@ -445,7 +446,7 @@ fn transition_is_atomic_at(dpi: u16) {
             stamp: transition_diag_stamp(origin_frame),
             stage: WriteStage::Sync,
             seq: 0,
-            hwnd: HWND(PATH_A_PROBE_HWND as *mut _),
+            hwnd: WindowHandle::from_raw(PATH_A_PROBE_HWND as *mut _),
             tag: WriteTag {
                 origin: ORIGIN_DPI_SUGGESTED,
                 ..WriteTag::UNTAGGED
@@ -454,7 +455,7 @@ fn transition_is_atomic_at(dpi: u16) {
             y: 0,
             cx: 0,
             cy: 0,
-            flags: (SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE).0,
+            flags: (SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32,
             after: None,
             call_us: 0,
             ok: true,

@@ -10,7 +10,7 @@ use std::ops::ControlFlow;
 use areka_sakura::contract::{TalkCue, TimePoint};
 use areka_sakura::strict::DetectionPoint;
 use dola::cue::{CueProbe, OriginNotice};
-use wintf::ecs::world::tick_wake;
+use wintf::ecs::world::TickWaker;
 
 use crate::sink::{TextMsg, handle_text_msg_with};
 
@@ -67,14 +67,36 @@ impl TextLayerRuntime {
             Held::TalkEnded => {
                 self.settle_all_choices();
                 self.close_choice_wait();
+                self.release_talk();
             }
             Held::Origin(notice) => self.state.apply_origin_notice(&notice),
+        }
+    }
+
+    /// 合図の列の終わり: トークの持ち主の欄を捨て、トークで伸びた文字の作業の入れ物を待機の大きさへ戻す。
+    ///
+    /// 同じフレームの提示が最後の字を描いて入れ物をまた伸ばすので、その提示の終わりにもう 1 度戻す
+    /// （`talk_released`）。
+    pub(super) fn release_talk(&mut self) {
+        self.lookahead.talk.end();
+        if self.held.is_empty() {
+            self.held = Default::default();
+        }
+        self.shrink_talk_work();
+        self.talk_released = true;
+    }
+
+    /// トークで伸びた文字の作業の入れ物を待機の大きさへ戻す。
+    pub(super) fn shrink_talk_work(&mut self) {
+        self.lookahead.talk.record = Default::default();
+        for render in self.surfaces.values_mut() {
+            render.executor.shrink_talk_work();
         }
     }
 }
 
 /// UI のスレッドの受け取りの口（[`super::spawn_emo_text`] の取り出しが呼ぶ）。終了の決まりは
-/// [`handle_text_msg_with`] のまま。足した後（その場で当てた時は当てた後）に `PRESENT` の旗を立てる。
+/// [`handle_text_msg_with`] のまま。足した後（その場で当てた時は当てた後）に次の tick を起こす。
 /// 文字の層が借用中なら `Err` を返し（基盤が `error!`＋継続）、その物は失われる。
 pub(super) fn receive_msg(
     runtime: &RefCell<TextLayerRuntime>,
@@ -119,7 +141,7 @@ fn hold(
     rt.hold(at, item);
     drop(rt);
     // 足した後に立てる（先に立てると、足す前にフレームが回って旗だけが倒れる）。
-    tick_wake::mark(tick_wake::PRESENT);
+    TickWaker::new().wake();
     Ok(())
 }
 

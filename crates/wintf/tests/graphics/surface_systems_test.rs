@@ -8,28 +8,34 @@
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::SingleThreadedExecutor;
 use log_capture_kit::count_levels;
-use windows::Foundation::Size;
-use windows::UI::Composition::Visual;
-use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
-use windows::Win32::Graphics::Direct2D::D2D1_DEVICE_CONTEXT_OPTIONS_NONE;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
-use wintf::com::d2d::{D2D1CommandListExt, D2D1DeviceContextExt, D2D1DeviceExt};
+use wintf::com::shared::{
+    self, CompositionDrawingSurface, CompositionSurfaceBrush, D2D1CommandList,
+};
 use wintf::ecs::color::SURFACE_FORMAT;
 use wintf::ecs::layout::GlobalArrangement;
 use wintf::ecs::world::FrameCount;
 use wintf::ecs::{
-    GraphicsCommandList, GraphicsCore, Rect, SurfaceCreationStats, SurfaceGraphics,
+    ColorF, GraphicsCommandList, GraphicsCore, Rect, SurfaceCreationStats, SurfaceGraphics,
     SurfaceGraphicsDirty, VisualGraphics, WucGraphicsResource,
     cleanup_surface_on_commandlist_removed, deferred_surface_creation_system, mark_dirty_surfaces,
     render_surface,
+};
+use wintf::numerics::RectF;
+
+use crate::bindings::{
+    CompositionGraphicsDevice, Compositor, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, DirectXAlphaMode,
+    DirectXPixelFormat, ICompositionSurface, ID2D1CommandList, ID2D1Device, ID2D1DeviceContext,
+    Size, Visual,
 };
 
 fn setup_world() -> World {
     // WucGraphicsResource::new が求める MTA の初期化は GPU の持ち主のスレッドが済ませている。
     let core = GraphicsCore::new().expect("GraphicsCore 作成失敗");
     let d2d = core.d2d_device().expect("d2d device");
-    let wuc_resource = WucGraphicsResource::new(d2d).expect("WucGraphicsResource 作成失敗");
+    let wuc_resource = WucGraphicsResource::new(d2d.as_interface::<ID2D1Device>())
+        .expect("WucGraphicsResource 作成失敗");
 
     let mut world = World::new();
     world.insert_resource(core);
@@ -64,7 +70,7 @@ fn make_global_arrangement(width: f32, height: f32) -> GlobalArrangement {
 fn spawn_surface_target(world: &mut World, width: f32, height: f32) -> Entity {
     let visual: Visual = {
         let resource = world.resource::<WucGraphicsResource>();
-        let compositor = resource.compositor().expect("compositor");
+        let compositor: &Compositor = resource.compositor().expect("compositor").as_interface();
         compositor
             .CreateSpriteVisual()
             .expect("CreateSpriteVisual")
@@ -73,7 +79,7 @@ fn spawn_surface_target(world: &mut World, width: f32, height: f32) -> Entity {
     };
     world
         .spawn((
-            VisualGraphics::new(visual),
+            VisualGraphics::new(shared::Visual::new(visual)),
             GraphicsCommandList::empty(),
             make_global_arrangement(width, height),
             SurfaceGraphics::default(),
@@ -295,6 +301,7 @@ fn deferred_creation_recreates_surface_for_recreated_visual() {
                 .resource::<WucGraphicsResource>()
                 .compositor()
                 .expect("compositor")
+                .as_interface::<Compositor>()
                 .clone();
             compositor
                 .CreateSpriteVisual()
@@ -302,7 +309,8 @@ fn deferred_creation_recreates_surface_for_recreated_visual() {
                 .cast()
                 .expect("cast to Visual")
         };
-        *world.get_mut::<VisualGraphics>(entity).unwrap() = VisualGraphics::new(visual);
+        *world.get_mut::<VisualGraphics>(entity).unwrap() =
+            VisualGraphics::new(shared::Visual::new(visual));
         schedule.run(&mut world);
 
         assert!(
@@ -322,12 +330,12 @@ fn set_transform(world: &mut World, entity: Entity, scale: f32, offset: f32) {
         .get_mut::<GlobalArrangement>(entity)
         .unwrap()
         .transform = Matrix3x2 {
-        M11: scale,
-        M12: 0.0,
-        M21: 0.0,
-        M22: scale,
-        M31: offset,
-        M32: offset,
+        m11: scale,
+        m12: 0.0,
+        m21: 0.0,
+        m22: scale,
+        m31: offset,
+        m32: offset,
     };
 }
 
@@ -389,24 +397,24 @@ fn make_filled_command_list(core: &GraphicsCore, w: f32, h: f32) -> GraphicsComm
     let dc = device
         .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
         .expect("recording dc");
-    let cl = unsafe { dc.CreateCommandList() }.expect("command list");
+    let raw: &ID2D1DeviceContext = dc.as_interface();
+    // SAFETY: `raw` は生きているデバイスコンテキスト。
+    let cl = D2D1CommandList::new(unsafe { raw.CreateCommandList() }.expect("command list"));
+    // SAFETY: 的は上で作った生きている命令の列。
     unsafe {
-        dc.SetTarget(&cl);
-        dc.BeginDraw();
+        raw.SetTarget(cl.as_interface::<ID2D1CommandList>());
+        raw.BeginDraw();
     }
     let brush = dc
-        .create_solid_color_brush(
-            &D2D1_COLOR_F {
-                r: 1.0,
-                g: 0.0,
-                b: 0.0,
-                a: 1.0,
-            },
-            None,
-        )
+        .create_solid_color_brush(&ColorF {
+            r: 1.0,
+            g: 0.0,
+            b: 0.0,
+            a: 1.0,
+        })
         .expect("brush");
     dc.fill_rectangle(
-        &D2D_RECT_F {
+        &RectF {
             left: 0.0,
             top: 0.0,
             right: w,
@@ -414,9 +422,8 @@ fn make_filled_command_list(core: &GraphicsCore, w: f32, h: f32) -> GraphicsComm
         },
         &brush,
     );
-    unsafe {
-        dc.EndDraw(None, None).expect("EndDraw");
-    }
+    // SAFETY: 上の BeginDraw と対になる。
+    unsafe { raw.EndDraw(None, None) }.ok().expect("EndDraw");
     cl.close().expect("close");
     GraphicsCommandList::new(cl)
 }
@@ -424,22 +431,29 @@ fn make_filled_command_list(core: &GraphicsCore, w: f32, h: f32) -> GraphicsComm
 /// 実 WUC CompositionDrawingSurface + SurfaceBrush を作成する
 fn create_real_surface(world: &World, w: u32, h: u32) -> SurfaceGraphics {
     let resource = world.resource::<WucGraphicsResource>();
-    let compositor = resource.compositor().expect("compositor");
-    let gd = resource.graphics_device().expect("graphics_device");
+    let compositor: &Compositor = resource.compositor().expect("compositor").as_interface();
+    let gd: &CompositionGraphicsDevice = resource
+        .graphics_device()
+        .expect("graphics_device")
+        .as_interface();
     let surface = gd
         .CreateDrawingSurface(
             Size {
-                Width: w as f32,
-                Height: h as f32,
+                width: w as f32,
+                height: h as f32,
             },
-            SURFACE_FORMAT.wuc,
-            SURFACE_FORMAT.alpha,
+            DirectXPixelFormat(SURFACE_FORMAT.wuc),
+            DirectXAlphaMode(SURFACE_FORMAT.alpha),
         )
         .expect("CreateDrawingSurface");
     let brush = compositor
-        .CreateSurfaceBrushWithSurface(&surface)
+        .CreateSurfaceBrushWithSurface(&surface.cast::<ICompositionSurface>().unwrap())
         .expect("CreateSurfaceBrushWithSurface");
-    SurfaceGraphics::new(surface, brush, (w, h))
+    SurfaceGraphics::new(
+        CompositionDrawingSurface::new(surface),
+        CompositionSurfaceBrush::new(brush),
+        (w, h),
+    )
 }
 
 #[test]

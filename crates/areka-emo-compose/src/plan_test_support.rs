@@ -16,8 +16,8 @@ use areka_emo_atlas::{
 };
 use areka_parsers::shell::{
     Animation, AppendTarget, Collision, CollisionBounds, CollisionName, CollisionShape, DefRef,
-    DrawMethod, Element, ElementOptions, ElementPath, Interval, Pattern, Shell, SortOrder, Surface,
-    SurfaceAppend, parse,
+    DrawMethod, Element, ElementOptions, ElementPath, Interval, Pattern, PatternWait, Shell,
+    SortOrder, Surface, SurfaceAppend, parse,
 };
 use bevy_ecs::component::Component;
 use bevy_ecs::world::World;
@@ -90,7 +90,7 @@ pub(crate) fn pattern(index: u32, method: &str, surface_id: i64) -> Pattern {
         method: DrawMethod::new(method.to_string()),
         surface_id,
         target: surface_id.to_string(),
-        wait: 0,
+        wait: PatternWait::fixed(0),
         x: 0,
         y: 0,
     }
@@ -560,6 +560,7 @@ pub(crate) fn bake_decoded<'a>(
 /// 焼けない絵は `errors` に残る。
 pub(crate) fn bake_surfaces(surfaces: &[Surface], base: &Path, dec: &MemoryDecoder) -> BakeResult {
     let set = SurfaceSet {
+        appends: 0..0,
         surfaces,
         base_dir: base,
         alpha_params: AlphaParams {

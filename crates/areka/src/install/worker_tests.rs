@@ -11,9 +11,10 @@
 //!
 //! 実時間の待ちに依らない: 口は返信端の受け取りで、窓口の代わりは受信端の受け取りで揃える。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::Receiver;
 use std::thread;
 
 use areka_kanade::RaiseOutcome;
@@ -50,7 +51,7 @@ fn next_ask(asks: &Receiver<DeskAsk>) -> Result<DeskAsk, WaitFailure> {
 
 /// 本物の口と、窓口の代わりの受信端と、門。
 fn ports() -> (DeskPorts, Receiver<DeskAsk>, Arc<WorkGate>) {
-    let (desk, asks) = mpsc::channel();
+    let (desk, asks) = wintf::ecs::world::waking_channel();
     let gate = Arc::new(WorkGate::default());
     (DeskPorts::new(desk, gate.clone()), asks, gate)
 }
@@ -337,7 +338,7 @@ fn gate_label_names_archive_and_destination() {
 /// スレッドは依頼を 1 件走らせ、窓口へ終わりを知らせる。依頼の送出端が落ちたら終わる。
 #[test]
 fn worker_runs_an_order_and_reports_done() {
-    let (desk, asks) = mpsc::channel();
+    let (desk, asks) = wintf::ecs::world::waking_channel();
     let gate = Arc::new(WorkGate::default());
     let (orders, handle) = spawn_worker(desk, gate.clone());
     let dir = TempPath::new("install-worker-order");
@@ -377,13 +378,14 @@ fn worker_runs_an_order_and_reports_done() {
 /// その後に返信端を落とすと、スレッドは閉じた扱いで抜けて依頼の終わりを知らせる。
 #[test]
 fn worker_names_the_archive_on_the_gate_before_the_first_event() {
-    let (desk, asks) = mpsc::channel();
+    let (desk, asks) = wintf::ecs::world::waking_channel();
     let gate = Arc::new(WorkGate::default());
     let (orders, handle) = spawn_worker(desk, gate.clone());
     let dir = TempPath::new("install-worker-order");
     let path = dir.child("waiting.nar");
     orders
         .send(InstallOrder {
+            seat: None,
             archives: vec![path.clone()],
             origin: InstallOrigin::Script,
         })
@@ -532,7 +534,7 @@ fn install_through_production_path(
     let mut reserved = false;
     let (finished, events) = capture(|| {
         rig.pump_input_until(|rig| {
-            reserved |= rig.world.get_non_send::<SwitchInFlight>().is_some();
+            reserved |= rig.world.first_seat_map::<SwitchInFlight>().is_some();
             let desk = rig.world.non_send::<InstallDesk>();
             reserved || (desk.queue.is_empty() && !desk.busy)
         })
@@ -599,6 +601,7 @@ fn remove_downloaded_removes_only_script_archives_under_the_dir() {
     }
 
     let script = InstallOrder {
+        seat: None,
         archives: vec![fetched.clone(), foreign.clone()],
         origin: InstallOrigin::Script,
     };

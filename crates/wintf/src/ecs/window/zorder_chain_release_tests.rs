@@ -7,19 +7,19 @@
 //! 記録の捕捉はスレッドローカルの差し替えなので、この檻は Schedule を一切使わない
 //! （兄弟の `zorder_chain_tests.rs` と同じ規律）。
 
+use crate::bindings::HWND;
 use crate::ecs::window::zorder_pair_test_support::fake_hwnd;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
-use windows::core::HRESULT;
+use windows_core::HRESULT;
 
 use super::{
-    ChainPlan, OWNER_WALK_LIMIT, OwnerLoopCheck, PairOp, PairReleased, PairState, check_owner_loop,
-    log_chain_link_refused, log_chain_pair_released, log_chain_pair_restored,
-    pair_released_by_chain, plan_pair_ops,
+    ChainPlan, OWNER_WALK_LIMIT, OwnerLoopCheck, PairOp, PairReleased, PairState, ZOrderChainPlan,
+    check_owner_loop, log_chain_link_refused, log_chain_pair_released, log_chain_pair_restored,
+    one_chain_plan, pair_released_by_chain, plan_pair_ops,
 };
 use crate::ecs::test_support::capture_under_filter;
 use crate::ecs::window::zorder_chain_diag::{
-    LinkRefusedReason, chain_record_tags, link_refused_line, pair_handover_tags,
+    LinkRefusedReason, chain_record_tags, link_refused_line, multi_chain_tags, pair_handover_tags,
     pair_released_line, pair_restored_line,
 };
 
@@ -63,17 +63,17 @@ fn pair(balloon: Entity, peer: Entity, released: bool) -> PairState {
     }
 }
 
-fn fake_error() -> windows::core::Error {
-    windows::core::Error::from(HRESULT(0x8007_0005u32 as i32))
+fn fake_error() -> windows_core::Error {
+    windows_core::Error::from(HRESULT(0x8007_0005u32 as i32))
 }
 
 /// 持ち主の表から読む口を作る（表に無い窓は持ち主なし＝null・`fail` に載る窓は読めない）。
 fn reader(
     table: Vec<(usize, usize)>,
     fail: Vec<usize>,
-) -> impl FnMut(HWND) -> windows::core::Result<HWND> {
+) -> impl FnMut(HWND) -> windows_core::Result<HWND> {
     move |hwnd: HWND| {
-        let v = hwnd.0 as usize;
+        let v = hwnd as usize;
         if fail.contains(&v) {
             return Err(fake_error());
         }
@@ -81,7 +81,7 @@ fn reader(
             .iter()
             .find(|(owned, _)| *owned == v)
             .map(|(_, owner)| fake_hwnd(*owner))
-            .unwrap_or(HWND(std::ptr::null_mut())))
+            .unwrap_or(std::ptr::null_mut()))
     }
 }
 
@@ -165,11 +165,14 @@ fn pairs_whose_mark_matches_the_wish_get_no_op() {
     let e = entities(4); // s0, b0, b1, s1
     let (s0, b0, b1, s1) = (e[0], e[1], e[2], e[3]);
     let plan = chain(&[s0, b0, b1, s1]);
-    let ops = plan_pair_ops(Some(&plan), &[pair(b0, s0, true), pair(b1, s1, false)]);
+    let ops = plan_pair_ops(
+        &one_chain_plan(Some(plan), true),
+        &[pair(b0, s0, true), pair(b1, s1, false)],
+    );
     assert!(ops.is_empty(), "一致する組に操作が出ている: {ops:?}");
     // 鎖なし・印なしでも空
-    assert!(plan_pair_ops(None, &[pair(b1, s1, false)]).is_empty());
-    assert!(plan_pair_ops(None, &[]).is_empty());
+    assert!(plan_pair_ops(&ZOrderChainPlan::default(), &[pair(b1, s1, false)]).is_empty());
+    assert!(plan_pair_ops(&ZOrderChainPlan::default(), &[]).is_empty());
 }
 
 /// 外しが全部先・結び直しが全部後、各群はバルーンの実体の昇順。
@@ -187,7 +190,7 @@ fn releases_all_come_first_then_restores_each_in_ascending_balloon_order() {
         pair(b1, s1, true),
         pair(b0, s0, false),
     ];
-    let ops = plan_pair_ops(Some(&plan), &pairs);
+    let ops = plan_pair_ops(&one_chain_plan(Some(plan), true), &pairs);
     assert_eq!(
         ops,
         vec![
@@ -217,7 +220,7 @@ fn when_the_chain_goes_away_every_marked_pair_is_restored() {
     let e = entities(6);
     let (b0, s0, b1, s1, b2, s2) = (e[0], e[1], e[2], e[3], e[4], e[5]);
     let ops = plan_pair_ops(
-        None,
+        &ZOrderChainPlan::default(),
         &[pair(b2, s2, true), pair(b1, s1, false), pair(b0, s0, true)],
     );
     assert_eq!(
@@ -404,7 +407,11 @@ fn the_three_handover_tags_share_the_prefix_and_overlap_nothing() {
     );
     // 既存の 7 語の一覧は変わらない
     assert_eq!(chain_record_tags().len(), 7);
-    let all: Vec<&str> = chain_record_tags().into_iter().chain(new).collect();
+    let all: Vec<&str> = chain_record_tags()
+        .into_iter()
+        .chain(new)
+        .chain(multi_chain_tags())
+        .collect();
     for tag in new {
         assert!(tag.starts_with("[zorder-chain] "), "冠が無い: {tag}");
     }

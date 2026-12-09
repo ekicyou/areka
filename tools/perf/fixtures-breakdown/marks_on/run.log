@@ -1,0 +1,52 @@
+2026-12-05T00:00:00.000000Z DEBUG actor{actor="emo-text"}: areka_emo_present::presenter::timing: perf(apply_show): 段階別計時 target_id=TargetId(0) surface_id=1000 cache_hit=false t_cache_us=0 t_compose_us=0 t_mask_us=0 t_upload_us=0 t_total_us=999999
+2026-12-05T00:00:10.000000Z DEBUG wintf::damage: [render_surface] damage entity=Surface#1 mode="full" reason="first" items_redrawn=1 items=1 area=65536 surface_area=65536 shift_area=0 exposed_area=0 present_area=65536 compose_us=999999 present_us=999999
+2026-12-05T00:00:20.000000Z DEBUG wintf::cost: [cost] kind=window cat=tick t_ms=1000 n=999 sum_us=1 p50_us=9999 p95_us=9999 max_us=9999 cyc=999000000 thread_cyc=999000000
+2026-12-05T00:00:30.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=1 t_s=30 tid=1 name=main role=ui cpu_us=500000 kernel_us=0 user_us=500000
+2026-12-05T00:00:30.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=1 t_s=30 tid=2 name=vblank role=vblank cpu_us=500000 kernel_us=0 user_us=500000
+2026-12-05T00:00:30.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=1 t_s=30 tid=3 name=cursor role=cursor_monitor cpu_us=500000 kernel_us=0 user_us=500000
+2026-12-05T00:00:30.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=1 t_s=30 tid=11 name=cp0 role=compute_pool cpu_us=500000 kernel_us=0 user_us=500000
+2026-12-05T00:00:30.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=1 t_s=30 tid=12 name=cp1 role=compute_pool cpu_us=500000 kernel_us=0 user_us=500000
+2026-12-05T00:00:30.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=1 t_s=30 tid=13 name=dp0 role=decode_pool cpu_us=500000 kernel_us=0 user_us=500000
+2026-12-05T00:00:30.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=1 t_s=30 tid=21 name=loop-ticker role=ticker_loop cpu_us=500000 kernel_us=0 user_us=500000
+2026-12-05T00:00:30.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=1 t_s=30 tid=22 name=ticker role=ticker_dispatcher_kanade cpu_us=500000 kernel_us=0 user_us=500000
+2026-12-05T00:00:30.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=1 t_s=30 tid=23 name=seriko role=actor:seriko cpu_us=500000 kernel_us=0 user_us=500000
+2026-12-05T00:00:30.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=1 t_s=30 tid=24 name=shiori role=actor:shiori cpu_us=500000 kernel_us=0 user_us=500000
+2026-12-05T00:00:30.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=1 t_s=30 tid=25 name=perf role=perf_report cpu_us=500000 kernel_us=0 user_us=500000
+2026-12-05T00:00:30.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=1 t_s=30 tid=0 name=rest role=unregistered_rest cpu_us=500000 kernel_us=0 user_us=500000
+2026-12-05T00:00:30.000000Z INFO areka::perf: perf(process): プロセス CPU snap=1 t_s=30 wall_ms=30000 cpu_us=25000000 kernel_us=0 user_us=25000000 threads=12
+2026-12-05T00:01:00.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=2 t_s=60 tid=1 name=main role=ui cpu_us=1000000 kernel_us=0 user_us=1000000
+2026-12-05T00:01:00.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=2 t_s=60 tid=2 name=vblank role=vblank cpu_us=1000000 kernel_us=0 user_us=1000000
+2026-12-05T00:01:00.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=2 t_s=60 tid=3 name=cursor role=cursor_monitor cpu_us=1000000 kernel_us=0 user_us=1000000
+2026-12-05T00:01:00.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=2 t_s=60 tid=11 name=cp0 role=compute_pool cpu_us=1000000 kernel_us=0 user_us=1000000
+2026-12-05T00:01:00.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=2 t_s=60 tid=12 name=cp1 role=compute_pool cpu_us=1000000 kernel_us=0 user_us=1000000
+2026-12-05T00:01:00.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=2 t_s=60 tid=13 name=dp0 role=decode_pool cpu_us=1000000 kernel_us=0 user_us=1000000
+2026-12-05T00:01:00.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=2 t_s=60 tid=21 name=loop-ticker role=ticker_loop cpu_us=1000000 kernel_us=0 user_us=1000000
+2026-12-05T00:01:00.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=2 t_s=60 tid=22 name=ticker role=ticker_dispatcher_kanade cpu_us=1000000 kernel_us=0 user_us=1000000
+2026-12-05T00:01:00.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=2 t_s=60 tid=23 name=seriko role=actor:seriko cpu_us=1000000 kernel_us=0 user_us=1000000
+2026-12-05T00:01:00.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=2 t_s=60 tid=24 name=shiori role=actor:shiori cpu_us=1000000 kernel_us=0 user_us=1000000
+2026-12-05T00:01:00.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=2 t_s=60 tid=25 name=perf role=perf_report cpu_us=1000000 kernel_us=0 user_us=1000000
+2026-12-05T00:01:00.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=2 t_s=60 tid=0 name=rest role=unregistered_rest cpu_us=1000000 kernel_us=0 user_us=1000000
+2026-12-05T00:01:00.000000Z INFO areka::perf: perf(process): プロセス CPU snap=2 t_s=60 wall_ms=60000 cpu_us=50000000 kernel_us=0 user_us=50000000 threads=12
+2026-12-05T00:01:10.000000Z DEBUG wintf::cost: [cost] kind=window cat=tick t_ms=1000 n=100 sum_us=50000 p50_us=400 p95_us=900 max_us=1500 cyc=200000000 thread_cyc=500000000
+2026-12-05T00:01:20.000000Z DEBUG actor{actor="emo-text"}: areka_emo_present::presenter::timing: perf(apply_show): 段階別計時 target_id=TargetId(0) surface_id=1000 cache_hit=false t_cache_us=0 t_compose_us=0 t_mask_us=0 t_upload_us=0 t_total_us=100000
+2026-12-05T00:01:30.000000Z DEBUG wintf::damage: [render_surface] damage entity=Surface#1 mode="full" reason="first" items_redrawn=1 items=1 area=262144 surface_area=262144 shift_area=0 exposed_area=0 present_area=262144 compose_us=300000 present_us=100000
+2026-12-05T00:01:40.000000Z DEBUG wintf::cost: [cost] kind=window cat=clickthrough t_ms=1000 n=50 sum_us=6000 p50_us=100 p95_us=200 max_us=300 cyc=50000000 thread_cyc=500000000
+2026-12-05T00:01:45.000000Z DEBUG wintf::cost: [cost] kind=slow cat=clickthrough dur_us=17250
+2026-12-05T00:01:50.000000Z DEBUG actor{actor="emo-text"}: areka_emo_present::presenter::timing: perf(apply_show): 段階別計時 target_id=TargetId(0) surface_id=1000 cache_hit=false t_cache_us=0 t_compose_us=0 t_mask_us=0 t_upload_us=0 t_total_us=200000
+2026-12-05T00:02:00.000000Z DEBUG areka_seriko::cost: [cost] kind=window cat=seriko_tick t_ms=1000 n=62 sum_us=3500 p50_us=50 p95_us=80 max_us=120 cyc=1000000 thread_cyc=2000000
+2026-12-05T00:02:10.000000Z DEBUG wintf::damage: [render_surface] damage entity=Surface#2 mode="full" reason="first" items_redrawn=1 items=1 area=131072 surface_area=131072 shift_area=0 exposed_area=0 present_area=131072 compose_us=500000 present_us=100000
+2026-12-05T00:02:20.000000Z DEBUG wintf::cost: [cost] kind=window cat=tick t_ms=1000 n=140 sum_us=84000 p50_us=600 p95_us=1100 max_us=2000 cyc=400000000 thread_cyc=1000000000
+2026-12-05T00:02:30.000000Z DEBUG actor{actor="emo-text"}: areka_emo_present::presenter::timing: perf(apply_show): 段階別計時 target_id=TargetId(0) surface_id=1000 cache_hit=false t_cache_us=0 t_compose_us=0 t_mask_us=0 t_upload_us=0 t_total_us=300000
+2026-12-05T00:02:40.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=3 t_s=160 tid=1 name=main role=ui cpu_us=11000000 kernel_us=0 user_us=11000000
+2026-12-05T00:02:40.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=3 t_s=160 tid=2 name=vblank role=vblank cpu_us=1500000 kernel_us=0 user_us=1500000
+2026-12-05T00:02:40.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=3 t_s=160 tid=3 name=cursor role=cursor_monitor cpu_us=1300000 kernel_us=0 user_us=1300000
+2026-12-05T00:02:40.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=3 t_s=160 tid=11 name=cp0 role=compute_pool cpu_us=1600000 kernel_us=0 user_us=1600000
+2026-12-05T00:02:40.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=3 t_s=160 tid=12 name=cp1 role=compute_pool cpu_us=1400000 kernel_us=0 user_us=1400000
+2026-12-05T00:02:40.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=3 t_s=160 tid=13 name=dp0 role=decode_pool cpu_us=1200000 kernel_us=0 user_us=1200000
+2026-12-05T00:02:40.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=3 t_s=160 tid=21 name=loop-ticker role=ticker_loop cpu_us=1400000 kernel_us=0 user_us=1400000
+2026-12-05T00:02:40.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=3 t_s=160 tid=22 name=ticker role=ticker_dispatcher_kanade cpu_us=1100000 kernel_us=0 user_us=1100000
+2026-12-05T00:02:40.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=3 t_s=160 tid=23 name=seriko role=actor:seriko cpu_us=1500000 kernel_us=0 user_us=1500000
+2026-12-05T00:02:40.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=3 t_s=160 tid=24 name=shiori role=actor:shiori cpu_us=1700000 kernel_us=0 user_us=1700000
+2026-12-05T00:02:40.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=3 t_s=160 tid=25 name=perf role=perf_report cpu_us=1100000 kernel_us=0 user_us=1100000
+2026-12-05T00:02:40.000000Z INFO areka::perf: perf(thread): スレッド別 CPU snap=3 t_s=160 tid=0 name=rest role=unregistered_rest cpu_us=1000001 kernel_us=0 user_us=1000001
+2026-12-05T00:02:40.000000Z INFO areka::perf: perf(process): プロセス CPU snap=3 t_s=160 wall_ms=160000 cpu_us=70000000 kernel_us=0 user_us=70000000 threads=12

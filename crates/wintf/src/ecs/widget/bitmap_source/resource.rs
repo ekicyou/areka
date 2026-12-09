@@ -3,37 +3,31 @@
 //! CPU側（BitmapSourceResource）とGPU側（BitmapSourceGraphics）のリソース。
 
 use super::alpha_mask::AlphaMask;
+use crate::com::shared::{D2D1Bitmap1, WICBitmapSource};
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
-use windows::Win32::Graphics::Imaging::IWICBitmapSource;
 
 /// CPU側画像リソース（WIC BitmapSource + αマスク）
-///
-/// # Thread Safety
-/// IWICBitmapSourceはthread-free marshaling対応のため
-/// Send + Syncを手動実装する。
 #[derive(Component)]
 pub struct BitmapSourceResource {
-    source: IWICBitmapSource,
+    source: WICBitmapSource,
     alpha_mask: Option<AlphaMask>,
 }
 
-// SAFETY 条件: windows-rs 0.62.2 は WIC インターフェイス（`IWICBitmapSource` 等）に
-// 対し Send/Sync を自動生成しない（DirectWrite/Direct2D 型とは異なり、Imaging モジュール
-// には `unsafe impl Send` が一切存在しない）ため、この手動 impl は冗長ではなく必須である。
-// 健全性は WIC オブジェクトのスレッドモデルに依拠する: WIC は free-threaded（thread-free
-// marshaling）であり、本プロセスは MTA（`CoInitializeEx(COINIT_MULTITHREADED)`、
-// `runtime::WinApp::new`）で初期化されるため、`IWICBitmapSource` は跨スレッド移動（Send）・
-// 参照共有（Sync）とも直接アクセス可能。実利用上、本リソースはバックグラウンド
-// （`WintfTaskPool` ワーカー）でデコード生成され mpsc 経由でメインスレッドへ移送（Send）、
-// 以後は `source()` による読み取り専用参照（D2D ビットマップ生成・αマスク生成の
-// `get_size`/`copy_pixels`）でのみ用いられる。`alpha_mask` フィールドはプレーンデータ。
+// SAFETY: BitmapSourceResource は `WICBitmapSource` を持つ。
+// 作る: 例外として `WintfTaskPool` の作業スレッド（`on_bitmap_source_add` が出す解読の仕事）で作り、
+// mpsc で UI スレッドへ移す（作るスレッドと使うスレッドが違う）。使う: UI スレッドの係だけ
+// （`single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定し、Input の
+// `drain_task_pool_commands` で World へ入る。以後は `source()` の読みだけ）。捨てる: UI スレッド
+// （UI スレッドが持つ World と一緒に落ちる）。例外として受け手が無く `tx.send` が失敗したときは作業スレッドで落ちる。
+// 健全な理由: WIC のオブジェクトは free-threaded で、プロセスは MTA（`CoInitializeEx(COINIT_MULTITHREADED)`）
+// なので、作業スレッドから UI スレッドへ渡しても直に呼べ、どちらのスレッドで解放してもよい。移した後に作業スレッドは触らない。
 unsafe impl Send for BitmapSourceResource {}
+// SAFETY: 共有の参照 `&BitmapSourceResource` を持つのは UI スレッドの係だけ（上と同じスケジュールの固定）で、WIC のオブジェクトは free-threaded なので読みが重なっても安全。
 unsafe impl Sync for BitmapSourceResource {}
 
 impl BitmapSourceResource {
     /// WIC BitmapSourceから作成
-    pub fn new(source: IWICBitmapSource) -> Self {
+    pub fn new(source: WICBitmapSource) -> Self {
         Self {
             source,
             alpha_mask: None,
@@ -41,7 +35,7 @@ impl BitmapSourceResource {
     }
 
     /// BitmapSourceへの参照を取得
-    pub fn source(&self) -> &IWICBitmapSource {
+    pub fn source(&self) -> &WICBitmapSource {
         &self.source
     }
 
@@ -67,8 +61,18 @@ impl BitmapSourceResource {
 /// - 次フレームでis_valid() == falseを検出しBitmapを再生成
 #[derive(Component, Default)]
 pub struct BitmapSourceGraphics {
-    bitmap: Option<ID2D1Bitmap1>,
+    bitmap: Option<D2D1Bitmap1>,
 }
+
+// SAFETY: BitmapSourceGraphics は `D2D1Bitmap1` を持つ。
+// 作る: UI スレッド（`on_bitmap_source_add` の hook が空で入れ、Draw の `draw_bitmap_sources` が絵を据える。
+// `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。使う: 同じ UI スレッドの係だけ
+// （触る係は `par_iter`／`ComputeTaskPool` へ仕事を出さず、`WintfTaskPool::spawn` の閉包はこの型を捕まえない）。
+// 捨てる: UI スレッド（装置の失いで外すか、UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: 欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
+unsafe impl Send for BitmapSourceGraphics {}
+// SAFETY: 共有の参照 `&BitmapSourceGraphics` を持つのは UI スレッドの係だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
+unsafe impl Sync for BitmapSourceGraphics {}
 
 impl BitmapSourceGraphics {
     /// 空のBitmapSourceGraphicsを作成
@@ -77,12 +81,12 @@ impl BitmapSourceGraphics {
     }
 
     /// Bitmapへの参照を取得
-    pub fn bitmap(&self) -> Option<&ID2D1Bitmap1> {
+    pub fn bitmap(&self) -> Option<&D2D1Bitmap1> {
         self.bitmap.as_ref()
     }
 
     /// Bitmapを設定
-    pub fn set_bitmap(&mut self, bitmap: ID2D1Bitmap1) {
+    pub fn set_bitmap(&mut self, bitmap: D2D1Bitmap1) {
         self.bitmap = Some(bitmap);
     }
 

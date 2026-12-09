@@ -1,7 +1,7 @@
 //! 最後に使った物の記憶の書き手・直読み・起動中の印・起動のシェルの決定論テスト。
 //!
-//! 確かめること: argv で決まった側は書かない・フォルダ名が無い側とシェルの名が取れない記録は
-//! 書かずに残す・1 つだけ書く書き手は他の鍵に触れない・起動中の印の往復と書けないときの警告・
+//! 確かめること: argv で決まった側は書かない・App の範囲の鍵を書かない・シェルの名が取れない記録は
+//! 書かずに残す・1 つだけ書く書き手は他の鍵に触れない・起動中の印の消去と消せないときの警告・
 //! 記憶のシェルは `shell/<名>/descript.txt` が在るときだけ使う。書き手は fake の置き場か、
 //! ワークツリーの `target\` の下の一時の置き場へ書く。
 
@@ -57,7 +57,7 @@ fn write_and_load(
     };
     if !seed.is_empty() {
         assert_eq!(
-            save_scope(PersistScope::Ghost, &roots, &io, seed),
+            areka_sylphya::save_scope(PersistScope::Ghost, &roots, &io, seed),
             PersistOutcome::Saved,
             "記憶の種を書けない"
         );
@@ -93,14 +93,14 @@ fn entry(key: PersistKey, value: &str) -> (PersistKey, String) {
     (key, value.to_owned())
 }
 
-/// argv 以外: App に ghost、Ghost に balloon と shell。
+/// argv 以外: Ghost に balloon と shell。App の範囲（最後のゴースト・印）には書かない（名簿だけが書く）。
 #[test]
-fn record_non_argv_writes_all_three() {
+fn record_writes_ghost_scope_only_never_app_keys() {
     let root = root();
     let g = ghost_at(&root, GhostRoute::Memory, "emo2");
     let b = balloon_at(&root, BalloonRoute::Companion, "StayseeBalloon");
     let (app, ghost_scope, events) = record_and_load(&g, &b, "master");
-    assert_eq!(app, vec![entry(PersistKey::LastGhost, "emo2")]);
+    assert_eq!(app, vec![], "ゴーストの範囲の書き手が App の範囲に書いた");
     assert_eq!(
         ghost_scope,
         vec![
@@ -112,13 +112,13 @@ fn record_non_argv_writes_all_three() {
     assert_eq!(count_event(&events, "last_used_skipped_argv"), 0);
 }
 
-/// argv のゴースト: App に書かれない・Ghost の balloon と shell は書かれる。
+/// argv のゴースト: Ghost の balloon と shell は書かれる。
 #[test]
-fn record_argv_ghost_skips_app_keeps_shell() {
+fn record_argv_ghost_keeps_balloon_and_shell() {
     let root = root();
     let b = balloon_at(&root, BalloonRoute::Only, "b1");
     let (app, ghost_scope, events) = record_and_load(&ghost_argv(), &b, "alt");
-    assert_eq!(app, vec![], "argv のゴーストは App の記憶を書き換えない");
+    assert_eq!(app, vec![], "App の記憶を書き換えない");
     assert_eq!(
         ghost_scope,
         vec![
@@ -126,7 +126,7 @@ fn record_argv_ghost_skips_app_keeps_shell() {
             entry(PersistKey::LastShell, "alt"),
         ]
     );
-    assert_one_event(&events, "last_used_skipped_argv", tracing::Level::INFO);
+    assert_eq!(count_event(&events, "last_used_skipped_argv"), 0);
     assert_one_event(&events, "last_used_recorded", tracing::Level::INFO);
 }
 
@@ -136,7 +136,7 @@ fn record_argv_balloon_skips_balloon_only() {
     let root = root();
     let g = ghost_at(&root, GhostRoute::Random, "g2");
     let (app, ghost_scope, events) = record_and_load(&g, &balloon_argv(), "master");
-    assert_eq!(app, vec![entry(PersistKey::LastGhost, "g2")]);
+    assert_eq!(app, vec![]);
     assert_eq!(ghost_scope, vec![entry(PersistKey::LastShell, "master")]);
     assert_one_event(&events, "last_used_skipped_argv", tracing::Level::INFO);
 }
@@ -147,30 +147,7 @@ fn record_both_argv_writes_shell_only() {
     let (app, ghost_scope, events) = record_and_load(&ghost_argv(), &balloon_argv(), "master");
     assert_eq!(app, vec![]);
     assert_eq!(ghost_scope, vec![entry(PersistKey::LastShell, "master")]);
-    assert_eq!(count_event(&events, "last_used_skipped_argv"), 2);
-}
-
-/// argv でないのにフォルダ名の無いゴースト: `warn!` 1 件で App には何も書かない（Ghost の 2 つは書く）。
-#[test]
-fn record_without_ghost_folder_warns_and_skips_app() {
-    let root = root();
-    let g = GhostDecision {
-        route: GhostRoute::Memory,
-        dir: root.ghost_dir("lost"),
-        folder: None,
-    };
-    let b = balloon_at(&root, BalloonRoute::Memory, "b1");
-    let (app, ghost_scope, events) = record_and_load(&g, &b, "master");
-    assert_eq!(app, vec![], "フォルダ名の無いゴーストを App に書いた");
-    assert_eq!(
-        ghost_scope,
-        vec![
-            entry(PersistKey::LastBalloon, "b1"),
-            entry(PersistKey::LastShell, "master"),
-        ]
-    );
-    assert_one_event(&events, "last_used_folder_missing", tracing::Level::WARN);
-    assert_eq!(count_event(&events, "last_used_skipped_argv"), 0);
+    assert_eq!(count_event(&events, "last_used_skipped_argv"), 1);
 }
 
 /// シェルの置き場の末尾が取れない（`C:\`）: `error!` 1 件で 3 つとも書かず、書き手は 1 度も commit しない。
@@ -224,31 +201,20 @@ fn read_last_sees_what_record_wrote_on_real_fs() {
     parts.publisher.close();
     join_bounded("sylphya", parts.handle).expect("記憶の書き手が panic せずに終わる");
 
-    assert_eq!(read_last_ghost(&app_dir).as_deref(), Some("a"));
+    assert_eq!(read_last_ghost(&app_dir), None, "App の範囲には書かない");
     assert_eq!(
         read_last_balloon(&ghost_dir).as_deref(),
         Some("StayseeBalloon")
     );
 }
 
-/// 切替で決まったゴーストは記憶を書く経路: App に書かれ argv の skip は出ない。
-#[test]
-fn record_switched_writes_last_ghost() {
-    let root = root();
-    let g = ghost_at(&root, GhostRoute::Switched, "g2");
-    let b = balloon_at(&root, BalloonRoute::Memory, "b1");
-    let (app, _, events) = record_and_load(&g, &b, "master");
-    assert_eq!(app, vec![entry(PersistKey::LastGhost, "g2")]);
-    assert_eq!(count_event(&events, "last_used_skipped_argv"), 0);
-}
-
-/// 最後の段の経路（フォルダ名の有無を問わない）: 前回のバルーンは書かず、シェルとゴーストは書く。
+/// 最後の段の経路（フォルダ名の有無を問わない）: 前回のバルーンは書かず、シェルは書く。
 ///
 /// # 非空虚性
 /// 経路を `Memory` に替えると `LastBalloon` が書かれ、フォルダ名無しでは `last_used_folder_missing` が
 /// 出て赤になる。
 #[test]
-fn record_last_resort_routes_skip_balloon_but_keep_shell_and_ghost() {
+fn record_last_resort_routes_skip_balloon_but_keep_shell() {
     let root = root();
     let g = ghost_at(&root, GhostRoute::Memory, "g2");
     let with_folder = |route| balloon_at(&root, route, "b1");
@@ -271,7 +237,7 @@ fn record_last_resort_routes_skip_balloon_but_keep_shell_and_ghost() {
     ];
     for (label, b) in cases {
         let (app, ghost_scope, events) = record_and_load(&g, &b, "alt");
-        assert_eq!(app, vec![entry(PersistKey::LastGhost, "g2")], "{label}");
+        assert_eq!(app, vec![], "{label}");
         assert_eq!(
             ghost_scope,
             vec![entry(PersistKey::LastShell, "alt")],
@@ -292,66 +258,30 @@ fn record_last_resort_routes_skip_balloon_but_keep_shell_and_ghost() {
     }
 }
 
-/// 起動中の印の往復: 書く → 読む → 消す（空文字＝無し）。最後のゴーストには触れない。
+/// 起動中の印の消去: 前の走りの印を消す（空文字＝無し）。最後のゴーストには触れない。
 #[test]
-fn session_mark_round_trip_and_clear() {
+fn session_mark_clear_removes_planted_mark() {
     let tmp = TempPath::new("boot-resolve-session-mark");
     let app_dir = tmp.child("app-profile");
-    let before = read_session_mark(&app_dir);
-
-    let (_, written) = capture(|| write_session_mark(&app_dir, "動いている子"));
-    let after_write = read_session_mark(&app_dir);
+    seed_session_mark(&app_dir, "動いている子").expect("前の印を植える");
+    let planted = read_session_mark(&app_dir);
     let (_, cleared) = capture(|| clear_session_mark(&app_dir));
 
     assert_eq!(
         (
-            before,
-            after_write,
+            planted,
             read_session_mark(&app_dir),
             read_last_ghost(&app_dir)
         ),
-        (None, Some("動いている子".to_owned()), None, None),
-        "印の往復が崩れた（書く前・書いた後・消した後・最後のゴースト）"
+        (Some("動いている子".to_owned()), None, None),
+        "印の消去が崩れた（植えた後・消した後・最後のゴースト）"
     );
-    assert_one_event(&written, "session_mark_written", tracing::Level::INFO);
     assert_one_event(&cleared, "session_mark_cleared", tracing::Level::INFO);
 }
 
-/// 切替の降ろした直後: 1 回の書き込みで最後のゴースト＝既定・印＝切替先。
-/// 印を渡さない（argv で始まったプロセス）なら最後のゴーストだけで、前から在った印は残る。
+/// 消せないとき（App の置き場の記憶のファイルが使えない）: `warn!` 1 件で戻り、成功の info は出ない。
 #[test]
-fn switch_drop_writes_default_and_mark_at_once() {
-    let tmp = TempPath::new("boot-resolve-switch-drop");
-    let app_dir = tmp.child("app-profile");
-    let argv_dir = tmp.child("app-profile-argv");
-    let _ = write_session_mark(&argv_dir, "前からの印");
-
-    let (_, events) = capture(|| write_switch_drop(&app_dir, Some("切替先")));
-    write_switch_drop(&argv_dir, None).expect("argv の降ろした直後を書く");
-
-    assert_eq!(
-        (
-            read_last_ghost(&app_dir),
-            read_session_mark(&app_dir),
-            read_last_ghost(&argv_dir),
-            read_session_mark(&argv_dir),
-        ),
-        (
-            Some(DEFAULT_GHOST_FOLDER.to_owned()),
-            Some("切替先".to_owned()),
-            Some(DEFAULT_GHOST_FOLDER.to_owned()),
-            Some("前からの印".to_owned()),
-        ),
-        "降ろした直後の記憶が崩れた（最後のゴースト・印／argv の最後のゴースト・印）"
-    );
-    assert_one_event(&events, "switch_drop_recorded", tracing::Level::INFO);
-}
-
-/// 書けないとき（App の置き場の記憶のファイルが使えない）: 3 つの書き手（切替の降ろした直後は印あり・argv の
-/// 印なしの 2 通り）はそれぞれ `warn!` 1 件で戻り、
-/// 成功の info は出ない。
-#[test]
-fn session_mark_writers_warn_once_when_they_cannot_write() {
+fn session_mark_clear_warns_once_when_it_cannot_write() {
     let tmp = TempPath::new("boot-resolve-session-mark-degraded");
     let app_dir = tmp.child("app-profile");
     std::fs::create_dir_all(&app_dir).unwrap();
@@ -362,37 +292,25 @@ fn session_mark_writers_warn_once_when_they_cannot_write() {
     };
     // 前提の確認: この置き場への保存は本当に縮退する。
     assert!(matches!(
-        save_scope(PersistScope::App, &roots, &fs_backend(), vec![]),
+        areka_sylphya::save_scope(PersistScope::App, &roots, &fs_backend(), vec![]),
         PersistOutcome::Degraded(_)
     ));
-    let cases: [(&str, &str, Box<dyn Fn()>); 4] = [
-        (
-            "session_mark_write_degraded",
-            "session_mark_written",
-            Box::new(|| drop(write_session_mark(&app_dir, "動いている子"))),
-        ),
-        (
-            "switch_drop_record_degraded",
-            "switch_drop_recorded",
-            Box::new(|| drop(write_switch_drop(&app_dir, Some("切替先")))),
-        ),
-        (
-            // argv で始まったプロセス（印に触れない）でも最後のゴーストが書けなければ警告する。
-            "switch_drop_record_degraded",
-            "switch_drop_recorded",
-            Box::new(|| drop(write_switch_drop(&app_dir, None))),
-        ),
-        (
-            "session_mark_clear_degraded",
-            "session_mark_cleared",
-            Box::new(|| drop(clear_session_mark(&app_dir))),
-        ),
-    ];
-    for (warn, info, write) in cases {
-        let ((), events) = capture(|| write());
-        assert_one_event(&events, warn, tracing::Level::WARN);
-        assert_eq!(count_event(&events, info), 0, "{info} が出た");
-    }
+    let (_, events) = capture(|| clear_session_mark(&app_dir));
+    assert_one_event(&events, "session_mark_clear_degraded", tracing::Level::WARN);
+    assert_eq!(count_event(&events, "session_mark_cleared"), 0);
+}
+
+/// 印の項目のフォルダ名: 決まりのフォルダ名、argv の決定はフォルダの末尾。
+#[test]
+fn running_folder_is_folder_or_dir_tail() {
+    let root = root();
+    assert_eq!(
+        [
+            running_folder(&ghost_at(&root, GhostRoute::Memory, "named")),
+            running_folder(&ghost_argv()),
+        ],
+        ["named".to_owned(), "ghost".to_owned()]
+    );
 }
 
 /// 印に書く名前: 目録の同じフォルダの descript の `name`、無ければフォルダ名。
@@ -499,19 +417,19 @@ fn decide_boot_shell_follows_memory_only_when_descript_exists() {
     );
     std::fs::create_dir_all(ghost_dir.join("shell").join("nodesc")).unwrap();
 
-    let (none, events) = capture(|| decide_boot_shell(&ghost_dir));
+    let (none, events) = capture(|| decide_boot_shell(None, &ghost_dir));
     assert_eq!((read_last_shell(&ghost_dir), none), (None, None));
     assert_eq!(count_event(&events, "boot_shell_missing"), 0);
 
     remember_shell(&ghost_dir, "second");
-    let (found, events) = capture(|| decide_boot_shell(&ghost_dir));
+    let (found, events) = capture(|| decide_boot_shell(None, &ghost_dir));
     assert_eq!(read_last_shell(&ghost_dir).as_deref(), Some("second"));
     assert_eq!(found.as_deref(), Some("second"));
     assert_eq!(count_event(&events, "boot_shell_missing"), 0);
 
     for gone in ["gone", "nodesc"] {
         remember_shell(&ghost_dir, gone);
-        let (missing, events) = capture(|| decide_boot_shell(&ghost_dir));
+        let (missing, events) = capture(|| decide_boot_shell(None, &ghost_dir));
         assert_eq!(missing, None, "{gone} で既定に戻らない");
         assert_one_event(&events, "boot_shell_missing", tracing::Level::WARN);
     }
@@ -541,8 +459,104 @@ fn decide_boot_shell_rejects_names_outside_shell_dir() {
         ".",
     ] {
         remember_shell(&ghost_dir, bad);
-        let (decided, events) = capture(|| decide_boot_shell(&ghost_dir));
+        let (decided, events) = capture(|| decide_boot_shell(None, &ghost_dir));
         assert_eq!(decided, None, "{bad:?} を受け入れた");
         assert_one_event(&events, "boot_shell_missing", tracing::Level::WARN);
     }
+}
+
+fn shell_aliases(ghost: &str, dirs: &[&Path]) -> areka_ghost::BasewareRoots {
+    areka_ghost::BasewareRoots::new(Vec::new()).with_aliases(areka_ghost::Aliases {
+        shells: dirs
+            .iter()
+            .map(|dir| areka_ghost::ShellAlias {
+                ghost: ghost.to_owned(),
+                dir: dir.to_path_buf(),
+            })
+            .collect(),
+        ..areka_ghost::Aliases::default()
+    })
+}
+
+/// 起動のシェルはエイリアスを先に引く: 記憶の名前が当たれば先の絶対パス（`shell/` の下に同じ名前が
+/// あっても）、当たらなければ今の検査。記憶が無ければ既定のシェル名のエイリアス。別のゴーストに
+/// 結び付いた行は引かない。
+#[test]
+fn decide_boot_shell_prefers_shell_alias() {
+    let tmp = TempPath::new("boot-resolve-boot-shell-alias");
+    let ghost_dir = tmp.child("ghost-a");
+    put_descript(&ghost_dir.join("ghost").join("master"), "charset,UTF-8\n");
+    put_descript(&ghost_dir.join("shell").join("master"), "charset,UTF-8\n");
+    put_descript(&ghost_dir.join("shell").join("dev"), "charset,UTF-8\n");
+    put_descript(&ghost_dir.join("shell").join("local"), "charset,UTF-8\n");
+    let dev = tmp.child("work").join("dev");
+    let default = tmp.child("work").join("master");
+    put_descript(&dev, "charset,UTF-8\n");
+    put_descript(&default, "charset,UTF-8\n");
+    let abs = |p: &Path| Some(p.to_string_lossy().into_owned());
+
+    let roots = shell_aliases("ghost-a", &[&dev, &default]);
+    let (none, events) = capture(|| decide_boot_shell(Some(&roots), &ghost_dir));
+    assert_eq!(none, abs(&default));
+    assert_eq!(count_event(&events, "boot_shell_missing"), 0);
+
+    remember_shell(&ghost_dir, "DEV");
+    assert_eq!(decide_boot_shell(Some(&roots), &ghost_dir), abs(&dev));
+
+    remember_shell(&ghost_dir, "local");
+    assert_eq!(
+        decide_boot_shell(Some(&roots), &ghost_dir).as_deref(),
+        Some("local")
+    );
+
+    let other = shell_aliases("ghost-b", &[&dev, &default]);
+    remember_shell(&ghost_dir, "dev");
+    assert_eq!(
+        decide_boot_shell(Some(&other), &ghost_dir).as_deref(),
+        Some("dev")
+    );
+    assert_eq!(decide_boot_shell(None, &ghost_dir).as_deref(), Some("dev"));
+}
+
+/// 記憶の先が無いときも、既定のシェル名のエイリアスがあればそれで起動する（警告は今どおり 1 件）。
+#[test]
+fn decide_boot_shell_missing_memory_falls_back_to_default_alias() {
+    let tmp = TempPath::new("boot-resolve-boot-shell-alias-missing");
+    let ghost_dir = tmp.child("ghost-a");
+    put_descript(&ghost_dir.join("ghost").join("master"), "charset,UTF-8\n");
+    let default = tmp.child("work").join("master");
+    put_descript(&default, "charset,UTF-8\n");
+    let roots = shell_aliases("ghost-a", &[&default]);
+
+    remember_shell(&ghost_dir, "gone");
+    let (decided, events) = capture(|| decide_boot_shell(Some(&roots), &ghost_dir));
+    assert_eq!(decided, Some(default.to_string_lossy().into_owned()));
+    assert_one_event(&events, "boot_shell_missing", tracing::Level::WARN);
+    assert_eq!(decide_boot_shell(None, &ghost_dir), None);
+}
+
+/// 組み直しと読み直しのシェルの欄: 今のシェルのフォルダ名がエイリアスに当たれば先の絶対パス、
+/// 当たらなければ名前のまま、実行系が無ければ `None`。
+#[test]
+fn running_shell_field_follows_shell_alias() {
+    let tmp = TempPath::new("boot-resolve-running-shell-alias");
+    let ghost_dir = tmp.child("ghost-a");
+    let dev = tmp.child("work").join("dev");
+    put_descript(&dev, "charset,UTF-8\n");
+    let roots = shell_aliases("ghost-a", &[&dev]);
+    let name = |s: &str| Some(s.to_owned());
+
+    assert_eq!(
+        running_shell_field(Some(&roots), &ghost_dir, name("dev")),
+        Some(dev.to_string_lossy().into_owned())
+    );
+    assert_eq!(
+        running_shell_field(Some(&roots), &ghost_dir, name("local")),
+        name("local")
+    );
+    assert_eq!(running_shell_field(Some(&roots), &ghost_dir, None), None);
+    assert_eq!(
+        running_shell_field(None, &ghost_dir, name("dev")),
+        name("dev")
+    );
 }

@@ -15,7 +15,7 @@
 //! `path`／`url` 以外・相対パスと空・形の悪い URL・`nar` 以外の種別・読まない後ろの引数・送出の失敗の
 //! いずれも記録する。受信端が閉じていても台本は殺さない（記録して継続する）。
 
-use std::sync::mpsc::Sender;
+use wintf::ecs::world::WakingSender;
 
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, info, warn};
@@ -30,22 +30,22 @@ const SELECTOR_INSTALL: &str = "install";
 
 /// `\![execute,install,…]` の受け口。
 ///
-/// 配送は台本ごとに受け口を複製するため [`Clone`] が要る（どの複製も窓口の単一の受信端へ届く）。
+/// 配送は台本ごとに受け口を複製するため [`Clone`] が要る（どの複製も受け口を作ったゴーストの席の受け端へ届く）。
 #[derive(Clone)]
 pub(crate) struct InstallCueSink {
-    /// 窓口の生の要求の送出端（`install::desk::raw_sender` から借りる）。
-    tx: Sender<RawInstallRequest>,
+    /// 受け口を作ったゴーストの席の受け端への送出端（`seat_cues::cue_sinks` が作る）。
+    tx: WakingSender<RawInstallRequest>,
     /// 読み取りだけの走りか（`url` の腕を断る）。
     readonly: bool,
 }
 
 impl InstallCueSink {
-    pub(crate) fn new(tx: Sender<RawInstallRequest>) -> Self {
+    pub(crate) fn new(tx: WakingSender<RawInstallRequest>) -> Self {
         Self::with_readonly(tx, areka_session::readonly::is_on())
     }
 
     /// 読み取りだけかを差し替える口（テストが読み取りだけの走りを差す）。
-    pub(crate) fn with_readonly(tx: Sender<RawInstallRequest>, readonly: bool) -> Self {
+    pub(crate) fn with_readonly(tx: WakingSender<RawInstallRequest>, readonly: bool) -> Self {
         Self { tx, readonly }
     }
 }

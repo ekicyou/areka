@@ -4,6 +4,7 @@ use areka_emo_compose::{FilmId, PartKey};
 use dola::TimeSpan;
 
 use super::*;
+use crate::table::LapLength;
 use crate::test_support::{capture_logs, scope};
 
 fn talk() -> LoopTrigger {
@@ -14,7 +15,7 @@ fn talk() -> LoopTrigger {
 
 fn always() -> LoopTrigger {
     LoopTrigger::Always {
-        period: TimeSpan::from_millis(100),
+        lap: LapLength::Fixed(TimeSpan::from_millis(100)),
         laps: None,
     }
 }

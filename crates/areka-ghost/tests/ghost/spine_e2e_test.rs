@@ -16,7 +16,7 @@ use areka_kanade::ShioriBackend;
 use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue};
 use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 
-/// host-32 IPC 有界 e2e の壁時計安全弁（ハング検出器）。兄弟 e2e 規約（inproc/real_pasta/
+/// host-32 IPC 有界 e2e の壁時計安全弁（ハング検出器）。兄弟 e2e 規約（emo2_greeting/real_pasta/
 /// snapshot_capture = 60s）へ整合。意味論 deadline は 合成の時刻で注入されるため
 /// この壁時計値はテスト意味論に影響せず、workspace 並列負荷の飢餓による偽赤のみを防ぐ。
 pub(crate) const BOUND: std::time::Duration = std::time::Duration::from_secs(60);
@@ -27,15 +27,12 @@ pub(crate) const BOUND: std::time::Duration = std::time::Duration::from_secs(60)
 /// # なぜ「待つ間も注入し続ける」必要があるか
 ///
 /// `TickerMode::Disabled` 下では仮想時刻は**注入された Tick でしか進まない**。ゆえに「最初の cue が出たら
-/// Tick を止めて `yield_now` だけで待つ」形は、スレッドスケジューリング次第で**両方向に**壊れる:
+/// Tick を止めて `yield_now` だけで待つ」形は、スレッドスケジューリング次第で壊れる:
 ///
 /// - **注入不足**（引き渡しが速く `now` が talk horizon 未満で止まる）: 挨拶 talk（`\s[0]hello\e`＝`hello` の
 ///   250ms）が完了せず `TalkDone` が出ない。kanade は `Steady{talk: Some(greeting)}` で close を保留し続け、
 ///   以降 Tick が来ないので**永久に握手が始まらない**（S4 の `Unload` 待ち・S5 の `OnClose` 待ちが 60s 安全弁まで
 ///   空転して落ちる）。
-/// - **注入過多**（引き渡しが遅く、dispatcher の**無制限** inbox に Tick が溜まる）: 溜まった分を一気に drain して
-///   仮想時刻が horizon を飛び越え、初回起動 epilogue cue（`areka.prop.set`@250ms）まで発火してしまう（S1 の
-///   cue 列アサートが 3 件期待で落ちる）。
 ///
 /// 本ヘルパは待機条件を `done` で明示的に表明させ、仮想時刻は常に単調前進させる。これにより「何を待っているか」と
 /// 「時計をどれだけ進めたか」が分離され、結果が決定的になる。
@@ -95,6 +92,42 @@ pub(crate) fn join_bounded(
     crate::common::run_bounded(what, BOUND, move || handle.join())
 }
 
+/// 動いているゴーストの読み口に起動の記録（`areka.boot.count`）が在るか。
+pub(crate) fn boot_record_resolved(
+    runtime: &areka_ghost::GhostRuntime,
+    ghost_root: &std::path::Path,
+) -> bool {
+    let ctx = areka_sylphya::AskerContext {
+        asker: areka_ghost::sylphya_wiring::ghost_asker_id(
+            &ghost_root.join("ghost").join("master"),
+        ),
+    };
+    matches!(
+        runtime.sylphya_reader().resolve_dotted_str(
+            &ctx,
+            &areka_sylphya::PersistKey::BootCount.to_canonical_key()
+        ),
+        areka_sylphya::DottedResolution::Value(_)
+    )
+}
+
+/// 降ろした後のゴーストの置き場（`ghost/master/profile/areka`）から起動の記録の値を読む。
+pub(crate) fn boot_record_in_place(ghost_root: &std::path::Path) -> Option<String> {
+    let roots = areka_sylphya::ScopeRoots {
+        ghost: Some(areka_ghost::sylphya_wiring::profile_areka_root(
+            &ghost_root.join("ghost").join("master"),
+        )),
+        ..areka_sylphya::ScopeRoots::default()
+    };
+    areka_sylphya::load_scope(
+        areka_sylphya::PersistScope::Ghost,
+        &roots,
+        &areka_sylphya::store::fs_backend(),
+    )
+    .into_iter()
+    .find_map(|(key, value)| (key == areka_sylphya::PersistKey::BootCount).then_some(value))
+}
+
 /// 一時フォルダ（`TempPath`）の下に解決できる最小のゴースト（`ghost/master` と `shell/master` の
 /// descript.txt）を書いて返す。shell の `name` は `OnBoot` の Ref0（`KanadeConfig::shell_name`）になる。
 pub(crate) fn write_ghost_fixture(ghost_name: &str, shell_name: &str) -> temp_path_kit::TempPath {
@@ -148,26 +181,42 @@ pub(crate) const GREETING: &str = r"\s[0]hello\e";
 /// 初回起動の起動系列（OnInitialize→username の先読み→OnFirstBoot→OnBoot（挨拶）→basewareversion）を
 /// 積んだ台本。username は既定の username の世界を写して 204、OnFirstBoot も 204 で OnBoot へ落ちる。
 pub(crate) fn boot_script() -> ScriptedShioriBackendBuilder {
+    boot_script_with(GREETING)
+}
+
+/// [`boot_script`] の `OnBoot` の挨拶を `greeting` に差し替えた形。
+pub(crate) fn boot_script_with(greeting: &str) -> ScriptedShioriBackendBuilder {
     ScriptedShioriBackend::builder()
         .notify("OnInitialize", Ok(()))
         .get("username", Ok(None))
         .get("OnFirstBoot", Ok(None))
-        .get("OnBoot", Ok(Some(GREETING.to_string())))
+        .get("OnBoot", Ok(Some(greeting.to_string())))
         .notify("basewareversion", Ok(()))
 }
 
 /// [`boot_script`] の起動系列が SHIORI へ届く順の期待（Status を除く）。events 表から導く。
 pub(crate) fn expected_boot_prefix(config: &areka_kanade::KanadeConfig) -> Vec<RecordedCall> {
+    expected_boot_prefix_with(config, GREETING)
+}
+
+/// [`boot_script_with`] の起動系列が SHIORI へ届く順の期待（Status を除く）。
+pub(crate) fn expected_boot_prefix_with(
+    config: &areka_kanade::KanadeConfig,
+    greeting: &str,
+) -> Vec<RecordedCall> {
     use areka_kanade::{events, resources};
     let inactive = &areka_kanade::ExecutionSnapshot::INACTIVE;
     vec![
         expected_from_shiori_call(events::on_initialize(inactive)),
-        expected_from_shiori_call(resources::resource_get("username", inactive)),
+        expected_from_shiori_call(resources::resource_get(
+            &resources::ResourceId::Fixed("username"),
+            inactive,
+        )),
         // 永続ファイルの無い fixture＝vanish 不在ゆえ Ref0="0"。
         expected_from_shiori_call(events::on_first_boot(inactive, 0)),
         expected_from_shiori_call(events::on_boot(config, inactive)),
         // 挨拶の台詞は再生の前に OnTranslate へかける（偽の SHIORI の既定は 204）。
-        expected_translate(GREETING, &events::on_boot(config, inactive)),
+        expected_translate(greeting, &events::on_boot(config, inactive)),
         expected_from_shiori_call(events::baseware_version(config, inactive)),
     ]
 }

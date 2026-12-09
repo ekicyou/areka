@@ -20,12 +20,10 @@ use std::pin::Pin;
 use std::rc::{Rc, Weak};
 
 use bevy_ecs::prelude::Entity;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
-use windows::Win32::UI::WindowsAndMessaging::{
-    SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, WINDOW_EX_STYLE, WM_ACTIVATE, WM_CANCELMODE,
-    WM_CAPTURECHANGED, WM_KEYDOWN, WM_MOUSEMOVE,
+
+use crate::bindings::{
+    ClientToScreen, POINT, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, VK_ESCAPE, WM_ACTIVATE,
+    WM_CANCELMODE, WM_CAPTURECHANGED, WM_KEYDOWN, WM_MOUSEMOVE,
 };
 
 use super::{WndState, make_wndproc};
@@ -46,7 +44,7 @@ pub(super) const PRESS: PhysicalPoint = PhysicalPoint { x: 100, y: 100 };
 pub(super) const MOVED: PhysicalPoint = PhysicalPoint { x: 130, y: 140 };
 
 /// 本番の入口のクロージャ（`make_wndproc` の戻り）。
-type Entrance = Box<dyn Fn(Pin<&WndState>, WindowMessage) -> Option<LRESULT>>;
+type Entrance = Box<dyn Fn(Pin<&WndState>, WindowMessage) -> Option<isize>>;
 
 /// 本番の World・ドラッグの対象・その窓の入口を 1 組にしたもの。
 pub(super) struct Rig {
@@ -56,7 +54,7 @@ pub(super) struct Rig {
     /// ドラッグの対象であり、メッセージを受ける窓の entity（`Window`＋`DragConfig`）。
     pub target: Entity,
     /// メッセージに載せる窓（空の窓か、隠れた実物の窓）。
-    pub hwnd: HWND,
+    pub hwnd: WindowHandle,
     /// クライアント領域の左上の画面の座標（`WindowPos.position` と同じ値）。
     pub origin: PhysicalPoint,
     state: Pin<Box<WndState>>,
@@ -80,7 +78,7 @@ impl Rig {
             window: None,
             world,
             target,
-            hwnd: HWND(std::ptr::null_mut()),
+            hwnd: WindowHandle::from_raw(std::ptr::null_mut()),
             origin: PhysicalPoint::new(0, 0),
             state,
             entrance: Box::new(make_wndproc()),
@@ -108,7 +106,7 @@ impl Rig {
                     }),
                     ..Default::default()
                 },
-                WindowHandle { hwnd: rig.hwnd },
+                rig.hwnd,
             ));
         rig.window = Some(window);
         rig
@@ -120,7 +118,7 @@ impl Rig {
     }
 
     /// 入口へメッセージを渡す（対象の窓として・hwnd は [`Rig::hwnd`]）。
-    pub fn send(&self, msg: u32, wparam: usize, lparam: isize) -> Option<LRESULT> {
+    pub fn send(&self, msg: i32, wparam: usize, lparam: isize) -> Option<isize> {
         self.send_as(self.state.as_ref(), self.hwnd, msg, wparam, lparam)
     }
 
@@ -128,24 +126,24 @@ impl Rig {
     pub fn send_as(
         &self,
         state: Pin<&WndState>,
-        hwnd: HWND,
-        msg: u32,
+        hwnd: WindowHandle,
+        msg: i32,
         wparam: usize,
         lparam: isize,
-    ) -> Option<LRESULT> {
+    ) -> Option<isize> {
         (self.entrance)(
             state,
             WindowMessage {
-                hwnd,
-                msg,
-                wparam: WPARAM(wparam),
-                lparam: LPARAM(lparam),
+                hwnd: hwnd.as_raw(),
+                msg: msg as u32,
+                wparam,
+                lparam,
             },
         )
     }
 
     /// World を可変で借りたまま（＝再入の状態で）入口へ渡し、借用を返す。
-    pub fn send_while_borrowed(&self, msg: u32, wparam: usize, lparam: isize) -> Option<LRESULT> {
+    pub fn send_while_borrowed(&self, msg: i32, wparam: usize, lparam: isize) -> Option<isize> {
         let _held = self.world.borrow_mut();
         self.send(msg, wparam, lparam)
     }
@@ -252,14 +250,14 @@ pub(super) fn client_lparam(p: PhysicalPoint) -> isize {
 #[derive(Clone, Copy)]
 pub(super) struct Cancel {
     pub what: &'static str,
-    pub msg: u32,
+    pub msg: i32,
     pub wparam: usize,
 }
 
 pub(super) const ESC: Cancel = Cancel {
     what: "ESC の押下（WM_KEYDOWN）",
     msg: WM_KEYDOWN,
-    wparam: VK_ESCAPE.0 as usize,
+    wparam: VK_ESCAPE as usize,
 };
 pub(super) const CANCELMODE: Cancel = Cancel {
     what: "メニューやダイアログの割り込み（WM_CANCELMODE）",
@@ -318,26 +316,27 @@ impl RealWindow {
         world: &Rc<RefCell<EcsWorld>>,
         entity: Entity,
         at: PhysicalPoint,
-        wndproc: impl Fn(Pin<&WndState>, WindowMessage) -> Option<LRESULT> + 'static,
+        wndproc: impl Fn(Pin<&WndState>, WindowMessage) -> Option<isize> + 'static,
     ) -> Self {
         let _held = world.borrow_mut();
         let state = WndState {
             world: Rc::downgrade(world),
             entity,
         };
-        let window = LibWindow::new_ex(WindowType::TopLevel, WINDOW_EX_STYLE(0), state, wndproc)
+        let window = LibWindow::new_ex(WindowType::TopLevel, 0, state, wndproc)
             .expect("隠れた実物の窓を作れる");
         // SAFETY: Win32 境界。作ったばかりの自分の窓を、表示も活性化もせずに置くだけ。
         unsafe {
             SetWindowPos(
-                window.hwnd(),
-                None,
+                WindowHandle::from_raw(window.hwnd()).hwnd(),
+                std::ptr::null_mut(),
                 at.x,
                 at.y,
                 REAL_WINDOW_SIZE,
                 REAL_WINDOW_SIZE,
-                SWP_NOZORDER | SWP_NOACTIVATE,
+                (SWP_NOZORDER | SWP_NOACTIVATE) as u32,
             )
+            .ok()
             .expect("窓を決まった位置へ置ける");
         }
         Self {
@@ -346,15 +345,15 @@ impl RealWindow {
         }
     }
 
-    pub fn hwnd(&self) -> HWND {
-        self.window.as_ref().expect("窓は生きている").hwnd()
+    pub fn hwnd(&self) -> WindowHandle {
+        WindowHandle::from_raw(self.window.as_ref().expect("窓は生きている").hwnd())
     }
 
     /// クライアント領域の左上の画面の座標（OS から読む）。
     pub fn client_origin(&self) -> PhysicalPoint {
         let mut p = POINT { x: 0, y: 0 };
         // SAFETY: Win32 境界。生きている自分の窓の座標を読むだけ。
-        let ok = unsafe { ClientToScreen(self.hwnd(), &mut p) };
+        let ok = unsafe { ClientToScreen(self.hwnd().hwnd(), &mut p) };
         assert!(ok.as_bool(), "ClientToScreen が実物の窓で失敗した");
         PhysicalPoint::new(p.x, p.y)
     }

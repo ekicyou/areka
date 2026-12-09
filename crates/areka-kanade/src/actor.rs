@@ -34,18 +34,16 @@ use std::sync::mpsc::Sender;
 use areka_actor::{ActorHandle, ReplySender, reply_channel, run_inbox, spawn_actor};
 
 use crate::actor_sstp::{FirstReply, SstpReply, first_reply_of};
-use crate::actor_stop::{handoff_of, notify_stop, send_notice, stop_cause_of};
-use crate::change::{ChangeHandoff, KanadeNotice, RaiseOutcome, TalkGap};
+use crate::actor_stop::{StopTerm, notify_stop, send_notice, stop_term};
+use crate::change::{KanadeNotice, RaiseOutcome, TalkGap};
 use crate::msg::{
-    EventId, KanadeConfig, KanadeMsg, KanadeStopCause, ShioriCall, ShioriFailure, ShioriMsg,
-    ShioriOutcome,
+    EventId, KanadeConfig, KanadeMsg, ShioriCall, ShioriFailure, ShioriMsg, ShioriOutcome,
 };
 use crate::online::OnlineCounter;
 use crate::schedule::resources::ResourceSink;
 use crate::schedule::translate::TranslateResult;
 use crate::schedule::{Action, Input, State, step};
 use crate::shiori::real::ABSENT_REFERENCE;
-use crate::status::ExecutionStatus;
 use crate::talk::TalkCommand;
 use crate::translate::TranslateSeams;
 
@@ -149,7 +147,7 @@ pub fn spawn_kanade_translating(
                     return Ok(ControlFlow::Continue(()));
                 }
                 KanadeMsg::StatusQuery { reply } => {
-                    answer_status(&state, reply);
+                    crate::status_query::answer(&state, reply);
                     return Ok(ControlFlow::Continue(()));
                 }
                 KanadeMsg::Boot => Input::Boot,
@@ -229,6 +227,7 @@ pub fn spawn_kanade_translating(
                 KanadeMsg::PropertyEvent { id, references } => {
                     Input::PropertyEvent { id, references }
                 }
+                KanadeMsg::ScriptRaise(raise) => Input::ScriptRaise(raise),
             };
             let wants_first = raise_reply.is_some() || sstp_reply.is_some();
             let (flow, first_reply) = drive_translating(
@@ -322,7 +321,7 @@ fn drive_translating(
     // `Phase::Unloading` の先行アームだけ）。その遷移で `Phase` は `Stopped` へ書き換わり原因が
     // 消えるため、**step へ渡す直前**の運行状態から原因を控えておき、StopSelf の実行点で通知へ載せる。
     // 切替の中身（帳簿の `change`）も同じ時点で控える（原因と中身が別の時点の状態を指さない）。
-    let mut term = (stop_cause_of(state), handoff_of(state));
+    let mut term = stop_term(state);
     let (mut st, mut actions) = step(std::mem::replace(state, State::initial()), input, config);
     let mut first_batch = true;
     let mut first_reply = None;
@@ -340,6 +339,8 @@ fn drive_translating(
             term,
             seams,
             config.choice_wake.as_ref(),
+            config.boot_record.as_ref(),
+            &config.ghost_name,
         );
         // `ShioriOutcome` は複製できないので、入れ直す前に参照から写す。
         if std::mem::take(&mut first_batch) && wants_first {
@@ -359,7 +360,7 @@ fn drive_translating(
                 return (Drive::Continue, first_reply);
             }
         };
-        term = (stop_cause_of(&st), handoff_of(&st));
+        term = stop_term(&st);
         let (s, a) = step(st, input, config);
         st = s;
         actions = a;
@@ -372,23 +373,6 @@ fn sync_online(online: &OnlineCounter, state: &mut State) {
     if state.external.online != online {
         tracing::debug!(target: "kanade", event = "online_changed", online, "通信中の写しを更新");
         state.external.online = online;
-    }
-}
-
-/// 今の実行の状態に答える（読むだけ・`KanadeMsg::StatusQuery`）。
-///
-/// SHIORI への要求に載せる `Status` と同じ素（`State::snapshot`）・同じ導き方（`ExecutionStatus::derive`）で
-/// 作り、返信端へ 1 回送る。受け手がもう居ない（上限で待つのをやめた）のは異常ではないので `debug!` だけ。
-fn answer_status(state: &State, reply: ReplySender<ExecutionStatus>) {
-    if reply
-        .send(ExecutionStatus::derive(&state.snapshot()))
-        .is_err()
-    {
-        tracing::debug!(
-            target: "kanade",
-            event = "status_query_reply_dropped",
-            "状態の問い合わせの受け手は既に待ちを諦めている——答えを捨てる"
-        );
     }
 }
 
@@ -469,7 +453,7 @@ struct BatchResult {
 /// # 停止通知
 /// `stop_sink` が `Some` のとき、[`Action::StopSelf`] の実行点で [`KanadeNotice::Stopped`] を
 /// 1 度だけ送る。[`Action::Notice`] はそのままの値で同じ送出端へ流す（[`send_notice`]）。
-/// `term` は呼び手（[`drive_translating`]）が step へ渡す直前の運行状態から控えた（原因, 切替の中身）である。
+/// `term` は呼び手（[`drive_translating`]）が step へ渡す直前の運行状態から控えた（原因, 切替の中身, 閉じるきっかけの台本）である。
 ///
 /// [`Action::Translate`] は `actor_translate::run_translate` で実行し、その結果をこのバッチの
 /// 「入れ直すもの」にする。
@@ -480,9 +464,11 @@ fn execute_batch(
     sakura: &Sender<TalkCommand>,
     resource_sink: &ResourceSink,
     stop_sink: Option<&Sender<KanadeNotice>>,
-    term: (Option<KanadeStopCause>, Option<ChangeHandoff>),
+    term: StopTerm,
     seams: &TranslateSeams,
     choice_wake: Option<&Sender<dola::TimePoint>>,
+    boot_record: Option<&crate::msg::BootRecordSink>,
+    ghost: &str,
 ) -> BatchResult {
     let mut last_reply: Option<(ShioriOutcome, &'static str)> = None;
     let mut translated: Option<TranslateResult> = None;
@@ -517,7 +503,13 @@ fn execute_batch(
                         EventId::Sstp(..) => crate::schedule::sstp::NOTIFY_ORIGIN,
                         EventId::Translate(_) => "OnTranslate",
                         EventId::Property(_) => crate::schedule::events::PROPERTY_EVENT_ORIGIN,
+                        EventId::ScriptRaise(..) => {
+                            crate::schedule::script_raise::SCRIPT_RAISE_ORIGIN
+                        }
                         EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
+                        EventId::NumberedResource(_) => {
+                            crate::schedule::resource_id::NUMBERED_RESOURCE_ORIGIN
+                        }
                     },
                 };
                 last_reply = Some((round_trip_request(shiori, call), origin));
@@ -542,11 +534,18 @@ fn execute_batch(
                 translated = None;
             }
             Action::Notice(notice) => send_notice(stop_sink, notice),
+            Action::RecordBoot => match boot_record {
+                Some(record) => record(),
+                None => {
+                    tracing::warn!(target: "kanade", event = "boot_record_no_sink", "起動の記録の書き手が無い——記録を書かずに続ける");
+                }
+            },
+            Action::Answered(answer) => crate::answer::publish(ghost, answer),
             Action::StopSelf => {
                 let _ = shiori.send(ShioriMsg::Close);
                 // 終了系列の完了を UI へ 1 度だけ知らせる。shiori を畳んだ**後**に置く
                 // ——受け手はこの通知で窓を閉じるので、通知が先に出ると解放より先に窓が消え得る。
-                notify_stop(stop_sink, term.0, term.1);
+                notify_stop(stop_sink, term.0, term.1, term.2);
                 return BatchResult {
                     last_reply,
                     translated,
@@ -570,7 +569,7 @@ fn execute_actions(
     sakura: &Sender<TalkCommand>,
     resource_sink: &ResourceSink,
     stop_sink: Option<&Sender<KanadeNotice>>,
-    term: (Option<KanadeStopCause>, Option<ChangeHandoff>),
+    term: StopTerm,
 ) -> BatchResult {
     let seams = TranslateSeams::passthrough();
     execute_batch(
@@ -582,6 +581,8 @@ fn execute_actions(
         term,
         &seams,
         None,
+        None,
+        "",
     )
 }
 
@@ -714,15 +715,17 @@ fn refuse_unless_allowed(call: &ShioriCall) -> Option<ShioriOutcome> {
                     || crate::schedule::resources::is_allowed_resource_id(s)
             }
             EventId::Choice(name) => crate::schedule::events::is_allowed_choice_event(name),
-            // 外から頼まれた名前（`Sstp`）と `\![get,property]` の返し（`Property`）: 入口・運行表の
+            // 外から頼まれた名前（`Sstp`）・`\![get,property]` の返し（`Property`）・台本が書いた名前（`ScriptRaise`）: 入口・運行表の
             // 腕と同じ検査を満たすかだけで決める。許可の表とスケジューラ起源の恒久禁止は効かせない
             // （呼び手が 1 回ずつ頼むもの＝選択起源と同じ理屈）。
-            EventId::Sstp(name, _) | EventId::Property(name) => {
+            EventId::Sstp(name, _) | EventId::Property(name) | EventId::ScriptRaise(name, _) => {
                 crate::sstp::validate_notify(name, references).is_ok()
             }
             EventId::Translate(_) => crate::schedule::events::is_allowed_event_id("OnTranslate"),
             // 名前は固定なので許可の表を引かない。
             EventId::HostComplete(_) => true,
+            // 綴りは構築関数が決めるので、型が許可の族を示す。
+            EventId::NumberedResource(_) => true,
         };
     if allowed {
         return None;

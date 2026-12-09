@@ -18,6 +18,19 @@
 //! 葉ノード隔離（命綱）: コードは本フォルダ配下のみ。
 
 // 親と同じ ipc.rs を #[path] で共有し、跨ビットネスの WM_COPYDATA 規約を 1 か所に置く。
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    reason = "例ごとに使う名が違い、束縛を共有するため"
+)]
+#[path = "../../tests/support/bindings.rs"]
+mod bindings;
+
 #[path = "ipc.rs"]
 mod ipc;
 

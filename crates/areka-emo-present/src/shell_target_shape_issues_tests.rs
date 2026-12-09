@@ -65,7 +65,8 @@ fn take_world_first_and_second_return_same_surfaces() {
     assert!(extent.w > 0 && extent.h > 0);
 }
 
-/// 読み込みで形の誤りが 1 件 1 行の `warn!` で出て、他の `warn!`／`error!` は 0 行。
+/// 読み込みで形の誤りが 1 件 1 行の `warn!` で出て、他の `warn!`／`error!` は `version` の宣言なしの
+/// 版の食い違いの 1 行だけ。
 /// 循環と描かないメソッドの両方に当たる pattern は描かないメソッドの 1 行だけ。
 #[test]
 fn load_warns_each_shape_issue_once() {
@@ -84,6 +85,7 @@ fn load_warns_each_shape_issue_once() {
         format!("{undrawn}|animation_id=0|method=\"auto\"|pattern=0|surface_id=0"),
         format!("{undrawn}|animation_id=1|method=\"auto\"|pattern=0|surface_id=0"),
         format!("{cycle}|animation_id=0|pattern=0|surface_id=10|target=10"),
+        "shell: surfaces.txt の版の宣言（宣言なし（0 として読む））とブレス `surface0` の `animation0.interval,bind` の書式が食い違うが読んだ".to_string(),
     ];
     want.sort();
     assert_eq!(got, want);

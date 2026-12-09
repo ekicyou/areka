@@ -9,6 +9,7 @@
 //! kanade の受信端はすぐ落とす: 受けた依頼で起きる背景スレッドは最初の送出で「kanade が居ない」として
 //! 依頼をやめる（取得へ進まない＝ネットへ出ない）。受付の判定は UI スレッドの記録で見る。
 
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::sync::mpsc;
 
 use areka_ghost::BasewareRoot;
@@ -18,11 +19,11 @@ use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 
 use super::*;
-use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, MenuWiring, wire_menu};
+use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
 use crate::update::{self, RawUpdateRequest, SubmitVerdict, TargetKind, UpdateReason};
 use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
 use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
-use areka_session::ghost_session::{GhostSession, GhostSlot};
+use areka_session::ghost_session::GhostSession;
 
 const GHOST_URL: &str = "https://ghost.example/emo/";
 
@@ -49,7 +50,7 @@ fn wired_world(label: &str, ghost_homeurl: Option<&str>) -> (World, TempPath) {
         app_profile_dir: tmp.path().join("profile"),
         helper_dir: tmp.path().join("helper"),
         argv_session: false,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: root.ghost_dir("emo"),
                 balloon_root: root.balloon_dir("kaku"),
@@ -67,10 +68,10 @@ fn wired_world(label: &str, ghost_homeurl: Option<&str>) -> (World, TempPath) {
         },
     });
     let (kanade, _) = mpsc::channel();
-    world.insert_non_send(GhostSlot(Some(GhostSession::for_test(
-        Some(kanade),
-        root.ghost_dir("emo"),
-    ))));
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(kanade), root.ghost_dir("emo")),
+    );
     wire_menu(&mut world, mpsc::channel().0);
     register(&mut world);
     (world, tmp)
@@ -78,10 +79,15 @@ fn wired_world(label: &str, ghost_homeurl: Option<&str>) -> (World, TempPath) {
 
 /// メニューを出したときの「ネットワーク更新」枠の項目（登記が無ければ None）。
 fn update_item(world: &World) -> Option<MenuItem> {
-    world
-        .non_send::<MenuWiring>()
+    crate::menu::staged_menu(world)
         .registry
-        .snapshot(world, &MenuContext { scope: 0 })
+        .snapshot(
+            world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .find_map(|(frame, item)| (frame == Frame::Update).then_some(item))
 }
@@ -92,7 +98,13 @@ fn select(world: &mut World) {
     let ItemBody::Action(action) = item.body else {
         panic!("葉のはず");
     };
-    action(world, &MenuContext { scope: 0 });
+    action(
+        world,
+        &MenuContext {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+            scope: 0,
+        },
+    );
 }
 
 fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
@@ -148,6 +160,7 @@ fn item_is_greyed_while_an_update_runs() {
     let (mut script, _tmp_script) = wired_world("areka-update-frame-running", Some(GHOST_URL));
     let verdict = update::submit(
         &mut script,
+        areka_placement::seat::GhostSeatId::FIRST,
         RawUpdateRequest::Current(vec![TargetKind::Ghost]),
         UpdateReason::Script,
     );
@@ -201,7 +214,9 @@ fn rewiring_gives_a_fresh_registration_with_the_update_frame() {
     });
     assert_eq!(
         (
-            world.non_send::<MenuWiring>().registry.registered_frames(),
+            crate::menu::staged_menu(&world)
+                .registry
+                .registered_frames(),
             named(&events, "menu_registration_replaced").len(),
             update_item(&world).map(|i| i.enabled),
         ),

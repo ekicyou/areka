@@ -7,16 +7,13 @@ use super::color::{
 use super::color_effects::present_image;
 use super::damage::{ComposePlan, FullReason, PartialPlan, PlanInput, RegionShift, plan};
 use super::visual::{DamageEntry, DrawCommand, GroupWork, PxRect, emit, emit_within, entries};
+use crate::bindings::*;
 use std::cell::Cell;
 use std::mem::ManuallyDrop;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tracing::error;
-use windows::Win32::Foundation::POINT;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::{Matrix3x2, Vector2};
 
 /// 1 画素の読み戻しの写し先と控え（同じ錠の中に置く）。
@@ -54,11 +51,18 @@ pub(crate) struct SurfaceComposite {
     present_lost: Cell<bool>,
 }
 
-// SAFETY: 入れ物と写し先とまとめの作業用の絵と DC は D2D1_FACTORY_TYPE_MULTI_THREADED の工場の系列（GraphicsCore の装置）の
-// 資源で、同じ工場の系列への COM 呼び出しは D2D が内部で直列化する。写し先と控えは `Mutex` の中に置き、
-// 世代と読んだ回数とまとめの控えは `&mut self` か原子の値でだけ変わる。写しを失った印は UI スレッドの係の
-// 写し（`copy_to`・`copy_rect_to`）と読み（`presented`）でだけ触る。
+// SAFETY: SurfaceComposite は D2D の DC・絵（入れ物・写し先・まとめの作業用）・命令の列と、`Sync` でない `Cell` を持つ。
+// 作る: UI スレッド（RenderSurface の `render_surface` が `SurfaceGraphics` の中に作る。`single_threaded_schedules` が
+// 13 本のスケジュールを UI スレッドに固定する）。例外として `render_tree_offscreen` は呼んだスレッドで関数の中だけに作る。
+// 使う: 作ったスレッドだけ（UI スレッドでは RenderSurface の `render_surface`、PreRenderSurface の `resolve_surface_tone`・
+// `retry_lost_present`、`&World` から読む読み戻し `surface_alpha_at`・`enqueue_surface_read`・`SurfaceReadback`。
+// どれも `par_iter`／`ComputeTaskPool` へ仕事を出さない）。捨てる: 作ったスレッド（UI スレッドでは `SurfaceGraphics` の
+// 入れ替え・`clear`・UI スレッドが持つ World と一緒に落ちる。`render_tree_offscreen` では関数の終わり）。
+// 健全な理由: D2D の資源は MULTI_THREADED の工場の系列（`GraphicsCore` の装置）で、D2D が工場の中で呼び出しを直列化する。
+// 写し先と控えは `Mutex` の中に置き、世代と読んだ回数とまとめの控えは `&mut self` か原子の値でだけ変わる。写しを失った印（`Cell`）は
+// UI スレッドの `render_surface` の写し（`copy_to`・`copy_rect_to`）と読み（`presented`）と `retry_lost_present` の読みでだけ触る。
 unsafe impl Send for SurfaceComposite {}
+// SAFETY: 共有の参照 `&SurfaceComposite` を持つのは作ったスレッドの係と読み手だけ（上と同じ）で、D2D の資源は工場が直列化し、`Cell` は同じスレッドでしか触らない。
 unsafe impl Sync for SurfaceComposite {}
 
 impl std::fmt::Debug for SurfaceComposite {
@@ -75,7 +79,7 @@ pub(crate) fn create_bitmap(
     (width, height): (u32, u32),
     format: DXGI_FORMAT,
     options: D2D1_BITMAP_OPTIONS,
-) -> windows::core::Result<ID2D1Bitmap1> {
+) -> windows_core::Result<ID2D1Bitmap1> {
     let props = D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
             format,
@@ -94,8 +98,8 @@ pub(crate) fn create_bitmap(
 /// 控えごと捨てる（途中まで描いた絵を読ませない＝読みは `Unreadable`。次の回に作り直す）。
 pub(crate) fn compose_or_drop(
     slot: &mut Option<SurfaceComposite>,
-    draw: impl FnOnce(&mut SurfaceComposite) -> windows::core::Result<()>,
-) -> windows::core::Result<()> {
+    draw: impl FnOnce(&mut SurfaceComposite) -> windows_core::Result<()>,
+) -> windows_core::Result<()> {
     let Some(composite) = slot.as_mut() else {
         return Ok(());
     };
@@ -118,8 +122,8 @@ pub(crate) fn compose_planned(
     root_list: Option<&ID2D1CommandList>,
     tree: &[DrawCommand],
     size: (u32, u32),
-) -> windows::core::Result<(ComposePlan, Option<Vec<DamageEntry>>)> {
-    let scale_xy = (scale.M11, scale.M22);
+) -> windows_core::Result<(ComposePlan, Option<Vec<DamageEntry>>)> {
+    let scale_xy = (scale.m11, scale.m22);
     let now = entries(tree, scale_xy, size);
     let Some(composite) = slot.as_ref() else {
         return Ok((ComposePlan::Skip, now));
@@ -158,7 +162,7 @@ pub(crate) fn compose_planned(
 
 impl SurfaceComposite {
     /// `dc` で既定の合成の色空間の入れ物と 1×1 の写し先を作る。
-    pub(crate) fn new(dc: &ID2D1DeviceContext, size: (u32, u32)) -> windows::core::Result<Self> {
+    pub(crate) fn new(dc: &ID2D1DeviceContext, size: (u32, u32)) -> windows_core::Result<Self> {
         let tone = SurfaceTone::default();
         let (bitmap, staging) = Self::storage(dc, size, tone.mode)?;
         Ok(Self {
@@ -186,7 +190,7 @@ impl SurfaceComposite {
         dc: &ID2D1DeviceContext,
         size: (u32, u32),
         mode: ComposeMode,
-    ) -> windows::core::Result<(ID2D1Bitmap1, ID2D1Bitmap1)> {
+    ) -> windows_core::Result<(ID2D1Bitmap1, ID2D1Bitmap1)> {
         let format = intermediate_format(mode);
         let bitmap = create_bitmap(dc, size, format, D2D1_BITMAP_OPTIONS_TARGET)?;
         let staging = create_bitmap(
@@ -259,7 +263,7 @@ impl SurfaceComposite {
 
     /// 合成の色空間が変わるなら入れ物と 1×1 の写し先とまとめの控えをその形式で作り直し、
     /// まだ合成していない入れ物にする（尺度の違う値を混ぜない）。作れなければ `Err` で、呼び手が入れ物を捨てる。
-    pub(crate) fn set_tone(&mut self, tone: SurfaceTone) -> windows::core::Result<()> {
+    pub(crate) fn set_tone(&mut self, tone: SurfaceTone) -> windows_core::Result<()> {
         if tone.mode != self.tone.mode {
             let (bitmap, staging) = Self::storage(&self.dc, self.size, tone.mode)?;
             self.bitmap = bitmap;
@@ -291,7 +295,7 @@ impl SurfaceComposite {
         scale: Matrix3x2,
         root_list: Option<&ID2D1CommandList>,
         tree: &[DrawCommand],
-    ) -> windows::core::Result<()> {
+    ) -> windows_core::Result<()> {
         prepare_dc(dc, self.tone.mode);
         // SAFETY: Windows API 境界。`dc` は UI スレッドの係だけが使う共有の DC（呼び手の約束）。
         let result = unsafe {
@@ -314,9 +318,9 @@ impl SurfaceComposite {
                 let dc6 = dc.cast::<ID2D1DeviceContext6>().ok();
                 emit(dc, dc6.as_ref(), scale, tree, &mut self.group_work);
             }
-            let result = dc.EndDraw(None, None);
+            let result = dc.EndDraw(None, None).ok();
             dc.SetTransform(&Matrix3x2::identity());
-            dc.SetTarget(None);
+            dc.SetTarget(None::<&ID2D1Image>);
             result
         };
         if result.is_ok() {
@@ -337,7 +341,7 @@ impl SurfaceComposite {
         tree: &[DrawCommand],
         entries: &[DamageEntry],
         plan: &PartialPlan,
-    ) -> windows::core::Result<()> {
+    ) -> windows_core::Result<()> {
         // 写しは BeginDraw の前（入れ物が的に付いていない時点）に行う。
         for shift in &plan.shifts {
             self.shift(dc, shift)?;
@@ -389,9 +393,9 @@ impl SurfaceComposite {
                 }
                 dc.PopAxisAlignedClip();
             }
-            let result = dc.EndDraw(None, None);
+            let result = dc.EndDraw(None, None).ok();
             dc.SetTransform(&identity);
-            dc.SetTarget(None);
+            dc.SetTarget(None::<&ID2D1Image>);
             result
         };
         if result.is_ok() {
@@ -402,7 +406,7 @@ impl SurfaceComposite {
 
     /// 入れ物の `shift.src` を `shift.dst` へ写す。作業用の絵（`src` の大きさ・入れ物と同じ形式）は
     /// この呼び出しの中だけ持つ。
-    fn shift(&self, dc: &ID2D1DeviceContext, shift: &RegionShift) -> windows::core::Result<()> {
+    fn shift(&self, dc: &ID2D1DeviceContext, shift: &RegionShift) -> windows_core::Result<()> {
         let src = shift.src;
         // 計画の写しは描画面の中（負でない・空でない）。
         let size = ((src.right - src.left) as u32, (src.bottom - src.top) as u32);
@@ -424,8 +428,9 @@ impl SurfaceComposite {
         };
         // SAFETY: Windows API 境界。元と先はどちらの写しでも別の絵（重ならない）。
         unsafe {
-            work.CopyFromBitmap(None, &self.bitmap, Some(&src_rect))?;
-            self.bitmap.CopyFromBitmap(Some(&dst), &work, None)
+            work.CopyFromBitmap(None, &self.bitmap, Some(&src_rect))
+                .ok()?;
+            self.bitmap.CopyFromBitmap(Some(&dst), &work, None).ok()
         }
     }
 
@@ -452,8 +457,8 @@ impl SurfaceComposite {
                     dst.DrawImage(
                         &image,
                         Some(&Vector2 {
-                            X: offset.x as f32,
-                            Y: offset.y as f32,
+                            x: offset.x as f32,
+                            y: offset.y as f32,
                         }),
                         src.map(|r| r as *const _),
                         D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
@@ -466,7 +471,7 @@ impl SurfaceComposite {
         }
     }
 
-    pub(super) fn lose_present(&self, err: &windows::core::Error) {
+    pub(super) fn lose_present(&self, err: &windows_core::Error) {
         error!(
             size = ?self.size,
             generation = self.generation,
@@ -476,6 +481,8 @@ impl SurfaceComposite {
             "copy to drawing surface failed: cleared to transparent"
         );
         self.present_lost.set(true);
+        // 描き直しを頼む係（`retry_lost_present`）は回った tick でしか見ないので、次の画面更新を起こす。
+        crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::GRAPHICS);
     }
 
     /// [`Self::copy_to`] と同じ置き方で、色を変えずに描く（読み戻し用）。
@@ -487,8 +494,8 @@ impl SurfaceComposite {
             dst.DrawImage(
                 &self.bitmap,
                 Some(&Vector2 {
-                    X: offset.x as f32,
-                    Y: offset.y as f32,
+                    x: offset.x as f32,
+                    y: offset.y as f32,
                 }),
                 None,
                 D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
@@ -537,7 +544,7 @@ impl SurfaceComposite {
     }
 
     #[cfg(test)]
-    pub(crate) fn staging_format(&self) -> windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT {
+    pub(crate) fn staging_format(&self) -> crate::bindings::DXGI_FORMAT {
         let state = self.pixel.lock().unwrap_or_else(|e| e.into_inner());
         // SAFETY: 生きている絵の形式を読むだけ。
         unsafe { state.staging.GetPixelFormat() }.format
@@ -545,7 +552,7 @@ impl SurfaceComposite {
 
     /// 1 画素（座標は呼び手が範囲の内と確かめ済み・世代は 1 以上）。`(x, y, 世代)` が控えと同じなら
     /// GPU から読まない。`Map(READ)` は GPU が合成を終えるまで待つ。
-    pub(crate) fn read_pixel(&self, x: u32, y: u32) -> windows::core::Result<[u8; 4]> {
+    pub(crate) fn read_pixel(&self, x: u32, y: u32) -> windows_core::Result<[u8; 4]> {
         // 錠を持ったまま写し・Map・Unmap・控えの更新を行う（2 つの読みが写し先を取り合わない）。
         let mut state = self.pixel.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((lx, ly, lg, value)) = state.last
@@ -564,11 +571,13 @@ impl SurfaceComposite {
         let value = unsafe {
             state
                 .staging
-                .CopyFromBitmap(None, &self.bitmap, Some(&src))?;
-            let mapped = state.staging.Map(D2D1_MAP_OPTIONS_READ)?;
+                .CopyFromBitmap(None, &self.bitmap, Some(&src))
+                .ok()?;
+            let mut mapped = D2D1_MAPPED_RECT::default();
+            state.staging.Map(D2D1_MAP_OPTIONS_READ, &mut mapped).ok()?;
             let bytes = std::slice::from_raw_parts(mapped.bits, pixel_bytes(mode));
             let pixel = rows_to_bgra8(bytes, mapped.pitch, (1, 1), mode);
-            state.staging.Unmap()?;
+            state.staging.Unmap().ok()?;
             [pixel[0], pixel[1], pixel[2], pixel[3]]
         };
         self.gpu_reads.fetch_add(1, Ordering::Relaxed);
@@ -578,7 +587,7 @@ impl SurfaceComposite {
 
     /// 全体（1 行＝幅×4 バイトに詰めた BGRA のガンマの値）。写し先は `device` の新しい DC で作って捨てる
     /// （共有の DC と 1 画素の写し先に触らないので錠を要らない）。
-    pub(crate) fn read_all(&self, device: &ID2D1Device) -> windows::core::Result<Vec<u8>> {
+    pub(crate) fn read_all(&self, device: &ID2D1Device) -> windows_core::Result<Vec<u8>> {
         let (width, height) = self.size;
         let mode = self.tone.mode;
         // SAFETY: Windows API 境界。`Map(READ)` の `bits` は `pitch` 刻みの `height` 行を指し、
@@ -592,8 +601,9 @@ impl SurfaceComposite {
                 intermediate_format(mode),
                 D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
             )?;
-            staging.CopyFromBitmap(None, &self.bitmap, None)?;
-            let mapped = staging.Map(D2D1_MAP_OPTIONS_READ)?;
+            staging.CopyFromBitmap(None, &self.bitmap, None).ok()?;
+            let mut mapped = D2D1_MAPPED_RECT::default();
+            staging.Map(D2D1_MAP_OPTIONS_READ, &mut mapped).ok()?;
             let rows: &[u8] = match height {
                 0 => &[],
                 h => std::slice::from_raw_parts(
@@ -602,7 +612,7 @@ impl SurfaceComposite {
                 ),
             };
             let bytes = rows_to_bgra8(rows, mapped.pitch, self.size, mode);
-            staging.Unmap()?;
+            staging.Unmap().ok()?;
             Ok(bytes)
         }
     }

@@ -4,6 +4,7 @@
 //! - TypewriterTalk: 1回のトーク論理情報（入れ替えると次のトーク・外すと絵を消す）
 //! - TypewriterLayoutCache: 描画リソース（システムが自動生成）
 
+use crate::com::shared::DWriteTextLayout;
 use crate::ecs::Visual;
 use crate::ecs::graphics::GraphicsCommandList;
 use crate::ecs::widget::text::typewriter_ir::{
@@ -14,7 +15,6 @@ use bevy_ecs::component::Component;
 use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::world::DeferredWorld;
 use dola::{TimeDelta, TimePoint, TimeSpan};
-use windows::Win32::Graphics::DirectWrite::IDWriteTextLayout;
 
 pub use crate::ecs::widget::text::label::TextDirection;
 
@@ -160,6 +160,8 @@ impl TypewriterTalk {
         if self.state == TypewriterState::Paused {
             self.start_time = current_time - self.paused_elapsed;
             self.state = TypewriterState::Playing;
+            // 進める係より後の係から再開されると、この tick では次の期限を誰も預けない。
+            crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::REARM);
         }
     }
 
@@ -177,6 +179,8 @@ impl TypewriterTalk {
             return Vec::new();
         }
         self.state = TypewriterState::Playing;
+        // 描く係より後の係で飛ばされても、全文の描き直しを次の tick で拾わせる。
+        crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::REARM);
         self.advance(timeline.end(), timeline)
     }
 
@@ -210,6 +214,19 @@ impl TypewriterTalk {
     /// 開始時刻を取得
     pub fn start_time(&self) -> TimePoint {
         self.start_time
+    }
+
+    /// 次に時間表が進む時刻（再生中でない・残りが無いなら None）
+    pub fn next_due(&self, timeline: &TypewriterTimeline) -> Option<TimePoint> {
+        if self.state != TypewriterState::Playing {
+            return None;
+        }
+        let offset = match timeline.items.get(self.next_item_index)? {
+            TimelineItem::Glyph { show_at, .. } => *show_at,
+            TimelineItem::Wait { start_at, duration } => *start_at + *duration,
+            TimelineItem::FireEvent { fire_at, .. } => *fire_at,
+        };
+        Some(self.start_time + offset)
     }
 
     // === 内部更新（TypewriterLayoutCache と連携） ===
@@ -294,6 +311,7 @@ impl TypewriterTalk {
 
 /// トークを入れるたびに控えを外し、次の `Draw` で新しいトークの控えを作らせる（初めてなら外す物が無い）。
 fn on_typewriter_talk_insert(mut world: DeferredWorld, hook: HookContext) {
+    crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::REARM);
     world
         .commands()
         .entity(hook.entity)
@@ -319,19 +337,30 @@ fn on_typewriter_talk_remove(mut world: DeferredWorld, hook: HookContext) {
 /// Typewriter 描画リソースキャッシュ
 ///
 /// 控えの無いトークに対して描画システムが自動生成する（トークを入れ直す・外す・`Typewriter` が変わる・外す・`Arrangement` が変わると外れる）。
-/// COMリソース（IDWriteTextLayout）と Stage 2 IR を保持。
+/// COMリソース（DWriteTextLayout）と Stage 2 IR を保持。
 #[derive(Component)]
 #[component(storage = "SparseSet")]
 pub struct TypewriterLayoutCache {
     /// TextLayout（描画に使用）
-    text_layout: IDWriteTextLayout,
+    text_layout: DWriteTextLayout,
     /// Stage 2 IR タイムライン
     timeline: TypewriterTimeline,
 }
 
+// SAFETY: TypewriterLayoutCache は `DWriteTextLayout` を持つ。
+// 作る: UI スレッド（Draw の `init_typewriter_layout`。`single_threaded_schedules` が 13 本のスケジュールを
+// SingleThreadedExecutor で UI スレッドに固定する）。使う: 同じ UI スレッドの係だけ（Draw の `draw_typewriters`
+// と Update の `update_typewriters`。どちらも `par_iter`／`ComputeTaskPool` へ仕事を出さない）。
+// 捨てる: UI スレッド（Draw の `invalidate_typewriter_layout_on_arrangement_change`、`Typewriter`／`TypewriterTalk`
+// の hook `on_typewriter_talk_insert`／`on_typewriter_talk_remove` が commands で外すか、UI スレッドが持つ World と一緒に落ちる）。
+// 健全な理由: 欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
+unsafe impl Send for TypewriterLayoutCache {}
+// SAFETY: 共有の参照 `&TypewriterLayoutCache` を持つのは UI スレッドの係だけ（上と同じスケジュールの固定）で、同時の読みが起きない。
+unsafe impl Sync for TypewriterLayoutCache {}
+
 impl TypewriterLayoutCache {
     /// 新規作成
-    pub fn new(text_layout: IDWriteTextLayout, timeline: TypewriterTimeline) -> Self {
+    pub fn new(text_layout: DWriteTextLayout, timeline: TypewriterTimeline) -> Self {
         Self {
             text_layout,
             timeline,
@@ -339,7 +368,7 @@ impl TypewriterLayoutCache {
     }
 
     /// TextLayout参照
-    pub fn text_layout(&self) -> &IDWriteTextLayout {
+    pub fn text_layout(&self) -> &DWriteTextLayout {
         &self.text_layout
     }
 

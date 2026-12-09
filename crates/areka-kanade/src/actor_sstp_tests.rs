@@ -5,7 +5,7 @@
 use super::raise_reply_tests::{LIMIT, Respond, Rig, boot_to_steady, close, drain, spawn_with};
 use super::*;
 use crate::change::ShioriMethod;
-use crate::msg::KanadeStopped;
+use crate::msg::{KanadeStopCause, KanadeStopped};
 use crate::schedule::Phase;
 use crate::schedule::log_capture::{capture, logged_once};
 use crate::schedule::translate_test_support::config;

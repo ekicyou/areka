@@ -1,6 +1,6 @@
 use super::state::ProbeBoot;
 use super::{
-    Entity, GetCursorPos, POINT, Phase, PointerState, ScreenToClient, WindowHandle, World,
+    Entity, GetCursorPos, POINT, Phase, PointerState, ScreenToClient, WindowHandle, World, hwnd_of,
     resolve_hit_region,
 };
 
@@ -42,11 +42,11 @@ pub(super) fn on_probe_pointer_moved(
     let Some(handle) = world.get::<WindowHandle>(char_window) else {
         return false;
     };
-    let hwnd = handle.hwnd;
+    let hwnd = hwnd_of(*handle);
 
     let mut pt = POINT::default();
     // SAFETY: Win32 境界。GetCursorPos は現在のカーソル位置を pt へ書き込むだけ（副作用なし）。
-    if unsafe { GetCursorPos(&mut pt) }.is_err() {
+    if !unsafe { GetCursorPos(&mut pt) }.as_bool() {
         tracing::warn!("collision-probe: GetCursorPos 失敗 — この行のペア列/解決をスキップ");
         return false;
     }

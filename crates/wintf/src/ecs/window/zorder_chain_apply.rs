@@ -7,7 +7,7 @@
 //!
 //! 1. **去る窓の切離し**——所有側の窓が消えた繋ぎを、破棄に先立って外す。
 //!    ここだけは望む鎖の変化と無関係に走る（下の「なぜ差分の門より前に置くのか」）
-//! 2. [`plan_chain_ops`] で差分を得る（**撤去がすべて先・付与がすべて後**）
+//! 2. [`plan_keyed_chain_ops`] で鍵ごとの差分を得る（鍵をまたいでも**撤去がすべて先・付与がすべて後**）
 //! 3. 各撤去: **外す前に現況の所有者を読み**、帳簿の控えと一致するときだけ外す。
 //!    食い違えば実行環境を呼ばずに帳簿だけ落とす
 //! 3a. 組の外し・組の結び直し（[`plan_pair_ops`]）——望む鎖が
@@ -17,8 +17,9 @@
 //! 4. 各付与: 所有関係を張る。失敗した繋ぎは**その 1 本だけ**飛ばし、残りは張る。
 //!    1・3・3a に外し損ねがあった巡だけ、付与と組の結び直しの直前に持ち主の輪を確かめ、
 //!    輪になる・辿れないならその 1 本だけ張らずに `link-refused` を記録する
-//! 5. 実際に操作が走った巡（鎖か組のどちらかが窓口を呼んだ巡）だけ、鎖全体へ
-//!    **後押しを 1 回**（[`nudge_command`]）。鎖が無くなる解除では結び直した組ごとに 1 回。
+//! 5. 実際に操作が走った巡（鎖か組のどちらかが窓口を呼んだ巡）だけ、**動いた鍵の鎖ごとに**
+//!    **後押しを 1 回**（[`nudge_command`]）。名指すのはその鎖の窓だけである。どの鎖の
+//!    `members` にも居ない結び直した組（鎖を外した鍵の組）は、組ごとに 1 回。
 //!    挿入位置の 2 択のため、指令を組む直前に**現況を 1 度だけ**読む（周期的な観測ではない）
 //! 6. 後押しの**直後に**重なりを実測し、宣言と実測を同じ 1 行へ載せる
 //! 7. 変化の印を落とす。**追加の起床は要求しない**
@@ -79,27 +80,36 @@
 //! ——撤去が起きる局面では望む鎖から区間を引けないためである。
 //! 不在要素も同じ理由でグループ ID を伴って届く（[`ChainPlan::absent`]）。
 
+use std::collections::BTreeSet;
+
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::NonSendMarker;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{GW_HWNDNEXT, GWLP_HWNDPARENT, GetWindow};
-
-use crate::api::{clear_window_owner, get_window_long_ptr, set_window_owner};
 
 use super::WindowHandle;
-use super::command::{SetWindowPosCommand, guarded_set_window_pos};
+#[cfg(test)]
+use super::command::SetWindowPosCommand;
 use super::zorder_chain::{
-    ChainOp, CrossEdge, CrossOwnerLink, OwnerLoopCheck, PairOp, PairReleased, PairState,
-    ZOrderChainPlan, check_owner_loop, log_chain_link_failed, log_chain_link_refused,
-    log_chain_linked, log_chain_pair_released, log_chain_pair_restored, log_chain_settled,
-    log_chain_skipped, log_chain_unlink_failed, log_chain_unlinked, nudge_command, plan_chain_ops,
-    plan_pair_ops,
+    ChainEntry, ChainOp, CrossOwnerLink, OwnerLoopCheck, PairReleased, PairState, ZOrderChainKey,
+    ZOrderChainPlan, check_owner_loop, keyed_edges, log_chain_contested, log_chain_link_refused,
+    log_chain_skipped, plan_keyed_chain_ops, plan_pair_ops,
 };
-use super::zorder_chain_diag::{ChainSegment, ChainSkipReason, DetachReason, LinkRefusedReason};
-use super::zorder_pair::{
-    KeepDirectlyAbove, OwnerLink, PairFixDecision, SkipReason, measure_windows_in_front,
-    record_decision,
-};
+use super::zorder_chain_diag::{ChainSkipReason, LinkRefusedReason};
+use super::zorder_pair::{KeepDirectlyAbove, OwnerLink};
+
+#[path = "zorder_chain_apply_exec.rs"]
+mod exec;
+#[path = "zorder_chain_apply_nudge.rs"]
+mod nudge;
+#[path = "zorder_chain_apply_os.rs"]
+mod os;
+#[path = "zorder_chain_apply_pair.rs"]
+mod pair;
+
+use exec::{detach_cross_owner_links_for_departing, execute_ops, refresh_ledger_segments};
+use nudge::nudge_and_measure;
+use os::os_read_owner;
+use pair::execute_pair_ops;
 
 // ============================================================================
 // クエリの形
@@ -147,13 +157,12 @@ type PairQuery<'w, 's> = Query<
 /// どちらも諦めではない:
 ///
 /// - **印が立っていない巡**——仕事が無い
-/// - **持ち越しを続けている巡**——[`carry_announced`](apply_zorder_chain) の節のとおり、
+/// - **持ち越しを続けている巡**——[`ChainEntry::carry_announced`](super::ChainEntry) のとおり、
 ///   同じ理由で待ち続けている間は最初の 1 回だけ出す
 ///
 /// どちらも「毎巡出すと記録が氾濫し、実機のログ判定が使い物にならなくなる」ことへの配慮で
 /// ある。`zorder_drain.rs` の `report_absent_elements`（**前回と内容が違うときだけ出す**）と
 /// 同じ姿勢である。
-#[doc(alias = "carry_announced")]
 pub fn apply_zorder_chain(
     _ui_thread: NonSendMarker,
     mut commands: Commands,
@@ -161,10 +170,6 @@ pub fn apply_zorder_chain(
     links: CrossLinkQuery,
     pairs: PairQuery,
     handles: HandleQuery,
-    // 直前の巡が「窓ハンドル待ち」で持ち越したか。持ち越しは同じ計画・同じ理由のまま
-    // 何巡も続きうるので、見送りの記録は**待ち始めた 1 回だけ**出す（毎巡出すと実機の
-    // ログ判定が埋まる）。system ごとの局所状態なので Resource を新設しない。
-    mut carry_announced: Local<bool>,
 ) {
     // 去る窓の切離しは印を待たない（module doc「なぜ差分の門より前に置くのか」）。
     let (departed, departing_missed) =
@@ -173,17 +178,21 @@ pub fn apply_zorder_chain(
     let Some(mut plan) = plan else {
         return;
     };
-    // 望む鎖に変化が無ければ何もしない。
-    if !plan.dirty {
+    // 望む鎖に変化が無ければ何もしない。全体の印は鍵ごとの印の論理和（鍵を外した巡は全体の印だけが立つ）。
+    if !plan.dirty && !plan.chains.values().any(|entry| entry.dirty) {
         return;
     }
     plan.dirty = false;
+    for entry in plan.chains.values_mut() {
+        entry.dirty = false;
+    }
 
-    let (members, desired) = match plan.chain.as_ref() {
-        Some(chain) => (chain.members.clone(), chain.cross_edges.clone()),
-        // 既定状態へ戻す公開（解除）——望む繋ぎはゼロであり、帳簿の全件が撤去される。
-        None => (Vec::new(), Vec::new()),
-    };
+    // 表が空なら既定状態へ戻す公開（解除）——望む繋ぎはゼロであり、帳簿の全件が撤去される。
+    let edges = keyed_edges(&plan);
+    for lost in &edges.lost {
+        log_chain_contested(lost.window, lost.winner, lost.key, &lost.edge);
+    }
+    let desired = edges.kept;
 
     // 現況の帳簿。⑴で外した分は差し引く——`Commands` の除去はこの system の終了後に
     // 適用されるため、クエリはまだ古い姿を返す。
@@ -193,7 +202,7 @@ pub fn apply_zorder_chain(
         .map(|(owned, link)| (owned, *link))
         .collect();
 
-    let ops = plan_chain_ops(&desired, &current);
+    let ops = plan_keyed_chain_ops(&desired, &current);
     // 相手が同じまま区間だけが変わった繋ぎは、実行環境を呼ばずに帳簿の控えだけ
     // 差し替える（撤去の記録に載る区間が古いままにならないようにする）。
     refresh_ledger_segments(&mut commands, &desired, &current);
@@ -206,14 +215,16 @@ pub fn apply_zorder_chain(
             released: released.is_some(),
         })
         .collect();
-    let pair_ops = plan_pair_ops(plan.chain.as_ref(), &pair_states);
+    let pair_ops = plan_pair_ops(&plan, &pair_states);
 
     if ops.is_empty() && pair_ops.is_empty() {
         log_chain_skipped(ChainSkipReason::NoChange);
         // ここも待ちの出口である——直前で `dirty` を落としており、持ち越しは終わっている。
         // 武装し直さないと、以降の待ちが無記録になる。待ちの出口は 2 つ（待ちの付与が残らない巡と、
         // この「出す操作が無い」巡）で、2 つとも武装し直す。
-        *carry_announced = false;
+        for entry in plan.chains.values_mut() {
+            entry.carry_announced = false;
+        }
         return;
     }
 
@@ -223,35 +234,35 @@ pub fn apply_zorder_chain(
         .iter()
         .position(|op| matches!(op, ChainOp::Attach { .. }))
         .unwrap_or(ops.len());
-    let record_handle_missing = !*carry_announced;
     let detached = execute_ops(
         &mut commands,
         &ops[..split],
         &desired,
         &current,
-        &members,
+        &plan,
         &handles,
-        record_handle_missing,
         false,
     );
     // 外し損ね（外せない・食い違い・読めない）が 1 本でもあった巡だけ、結び直しと付与の
     // 各 1 本の直前に持ち主の輪を確かめる（正常な巡の窓口の呼び出しは 1 回も増えない）。
     let missed = departing_missed || detached.missed;
-    let (pair, restored) = execute_pair_ops(&mut commands, &pair_ops, &pairs, &handles, missed);
+    let (pair, restored, touched) =
+        execute_pair_ops(&mut commands, &pair_ops, &pairs, &handles, missed);
     let attached = execute_ops(
         &mut commands,
         &ops[split..],
         &desired,
         &current,
-        &members,
+        &plan,
         &handles,
-        record_handle_missing,
         pair.missed,
     );
     // 持ち越しの判断は**鎖の操作の結果だけ**で行う——組の操作の分で持ち越しが解けると、
     // ハンドルが揃っても鎖が永久に書かれない。組の印の付け外しは上で済んでいる。
-    let acted = detached.acted || attached.acted;
-    let handle_missing = detached.handle_missing || attached.handle_missing;
+    let mut acted = detached.acted;
+    acted.extend(attached.acted);
+    let mut handle_missing = detached.handle_missing;
+    handle_missing.extend(attached.handle_missing);
     // 窓ハンドル待ちの付与が 1 本でも残る巡は印を戻す（書けた本数には依らない）。窓ハンドルは
     // entity より遅れて付く（`areka_placement::spawn` の `Added<WindowHandle>`）ので、計画は HWND 生成より
     // 前に公開されうる。ここで印を落とすと、あとからハンドルが現れても計画の内容は変わらず
@@ -259,74 +270,51 @@ pub fn apply_zorder_chain(
     //
     // 重なりを 1 度も読まず、まだ適用していない付与を持ち越すだけなので、毎巡の観測と是正ではない。
     // 書けた分は次の巡には帳簿に載って差分に現れず、待っている間は実行環境を呼ばない。
-    // 待ちの無い巡は記録を武装し直す（次に待ち始めたらまた 1 回出す）。
-    plan.dirty = handle_missing;
-    *carry_announced = handle_missing;
+    // 待ちの無い巡は記録を武装し直す（次に待ち始めたらまた 1 回出す）。印も武装も鍵ごと。
+    for (key, entry) in plan.chains.iter_mut() {
+        let waiting = handle_missing.contains(key);
+        entry.dirty = waiting;
+        entry.carry_announced = waiting;
+    }
+    plan.dirty = plan.chains.values().any(|entry| entry.dirty);
     // 後押しの要否は鎖と組のどちらかが窓口を呼んだかで決める。どちらも呼ばなかった巡
     // （ハンドル未取得・食い違いだけ）は後押しを出す根拠が無い。
-    if acted || pair.acted {
-        nudge_round(plan.chain.is_some(), &members, &restored, &handles);
+    if !acted.is_empty() || pair.acted {
+        nudge_round(&plan, &acted, &touched, &restored, &handles);
     }
 }
 
-/// 後押しの出し分け: 鎖が在れば鎖全体へ 1 回（結び直した組も鎖が並べ直す）。
-/// 鎖が無くなる解除では、結び直した組ごとに `[バルーン, キャラクター]` へ同じ後押しを当てる。
-/// 結び直した組が無ければ今のまま（窓が 2 枚未満の見送り `TooFewPresent` を記録する）。
+/// 後押しの出し分け: 動いた鍵の鎖ごとに 1 回。鍵が動いたとは、その鍵の撤去か付与が窓口を
+/// 呼んだか、窓口を呼んだ組の窓がその鎖に居ることである（動いていない鍵の窓は名指さない）。
+/// どの鎖にも居ない結び直した組は、組ごとに `[バルーン, キャラクター]` へ同じ後押しを当てる
+/// ——ほかの鍵の後押しに任せると取りこぼす。1 回も出せなければ窓が 2 枚未満の見送り
+/// `TooFewPresent` を記録する。
 fn nudge_round(
-    has_chain: bool,
-    members: &[Entity],
+    plan: &ZOrderChainPlan,
+    acted: &BTreeSet<ZOrderChainKey>,
+    touched: &[[Entity; 2]],
     restored: &[[Entity; 2]],
     handles: &HandleQuery,
 ) {
-    if has_chain || restored.is_empty() {
-        return nudge_and_measure(members, handles);
+    fn holds(entry: &ChainEntry, pair: &[Entity; 2]) -> bool {
+        pair.iter().any(|w| entry.plan.members.contains(w))
     }
-    for pair in restored {
-        nudge_and_measure(pair, handles);
-    }
-}
-
-// ============================================================================
-// 組の外しと結び直し（望む鎖が組の 2 枚を連続させない間だけ外す）
-// ============================================================================
-
-/// 組の操作列を順に実行する。窓口へ書いたか（後押しの要否）と外し損ねの有無（`missed` を
-/// 受け継ぐ）と、結び目を張れた組の `[バルーン, キャラクター]` を返す。外しは全部が結び直しより
-/// 先に並ぶので、結び直しの輪の確かめは組の外し損ねまで含めて判断できる。
-fn execute_pair_ops(
-    commands: &mut Commands,
-    ops: &[PairOp],
-    pairs: &PairQuery,
-    handles: &HandleQuery,
-    missed: bool,
-) -> (Unlink, Vec<[Entity; 2]>) {
-    let mut out = Unlink {
-        acted: false,
-        missed,
-    };
-    let mut restored = Vec::new();
-    for op in ops {
-        let (PairOp::Release { balloon, peer } | PairOp::Restore { balloon, peer }) = *op;
-        let link = pairs.get(balloon).ok().and_then(|(_, _, l, _)| l.copied());
-        if matches!(op, PairOp::Release { .. }) {
-            let u = release_pair(commands, balloon, peer, link, handles);
-            out.acted |= u.acted;
-            out.missed |= u.missed;
-        } else {
-            let linked = link.is_some();
-            let check = out.missed;
-            out.acted |= restore_pair(
-                commands,
-                balloon,
-                peer,
-                linked,
-                check,
-                handles,
-                &mut restored,
-            );
+    let mut nudged = false;
+    for (key, entry) in &plan.chains {
+        if acted.contains(key) || touched.iter().any(|pair| holds(entry, pair)) {
+            nudge_and_measure(&entry.plan.members, handles);
+            nudged = true;
         }
     }
-    (out, restored)
+    for pair in restored {
+        if !plan.chains.values().any(|entry| holds(entry, pair)) {
+            nudge_and_measure(pair, handles);
+            nudged = true;
+        }
+    }
+    if !nudged {
+        nudge_and_measure(&[], handles);
+    }
 }
 
 /// 外しの結果（窓口へ書いたか・外し損ね＝外せない／食い違い／読めないがあったか）。
@@ -352,500 +340,19 @@ fn loop_cleared(check: bool, owned: Entity, owner: Entity, owned_h: HWND, owner_
     false
 }
 
-/// 組の結び目を外して印を付ける。外す書込みを窓口へ出したら `acted`（読んだだけは数えない）。
-///
-/// 外すのは、結び目が張られていて、今の持ち主が帳簿（[`OwnerLink`]）と一致したときだけ
-/// ——他が書いた関係は壊さない。読めない・食い違う・外せないときは外さずに印だけ付ける。
-/// どの道でも帳簿は取り下げる（`OwnerLink` と `PairReleased` は同時に付かない）。
-fn release_pair(
-    commands: &mut Commands,
-    balloon: Entity,
-    peer: Entity,
-    link: Option<OwnerLink>,
-    handles: &HandleQuery,
-) -> Unlink {
-    commands
-        .entity(balloon)
-        .remove::<OwnerLink>()
-        .insert(PairReleased);
-    let owned_hwnd = hwnd_of(handles, balloon);
-    let (Some(link), Some(hwnd)) = (link, owned_hwnd) else {
-        // 結び目が張られていない（または読む窓が無い）——印だけ。
-        log_chain_pair_released(balloon, peer, owned_hwnd, link.map(|l| l.owner_hwnd), false);
-        return Unlink::default();
-    };
-    let owner_hwnd = Some(link.owner_hwnd);
-    let (acted, missed) = match os_read_owner(hwnd) {
-        Ok(actual) if actual == link.owner_hwnd => match os_clear_owner(hwnd) {
-            Ok(()) => {
-                log_chain_pair_released(balloon, peer, Some(hwnd), owner_hwnd, true);
-                (true, false)
-            }
-            Err(err) => {
-                log_chain_unlink_failed(Some(hwnd), &err);
-                (true, true)
-            }
-        },
-        Ok(_) => {
-            // 食い違い。**外さない**（読んだだけ・鎖の撤去の `detach_one` と同じく書いていない）。
-            log_chain_pair_released(balloon, peer, Some(hwnd), owner_hwnd, false);
-            (false, true)
-        }
-        Err(err) => {
-            log_chain_unlink_failed(Some(hwnd), &err);
-            log_chain_pair_released(balloon, peer, Some(hwnd), owner_hwnd, false);
-            (false, true)
-        }
-    };
-    Unlink { acted, missed }
-}
-
-/// 印を外して組の結び目を張り直す（5 通り）。窓口へ書いたら `true`。
-///
-/// ⑴ 相手の実体が無い ⑵ どちらかのハンドルが無い（ハンドルが付いた巡に確立系が張る）
-/// ⑶ 同じ巡に確立系が既に張っている——の 3 つは窓口を呼ばず印を外すだけ。
-/// ⑷ 張れた: 帳簿を付けて `pair-restored`。⑸ 張れない: `link-failed segment=-`（残りは続ける）。
-/// `check`（外し損ねの巡）なら張る直前に輪を確かめ、見送った組は結び目なしのまま残す。
-fn restore_pair(
-    commands: &mut Commands,
-    balloon: Entity,
-    peer: Entity,
-    linked: bool,
-    check: bool,
-    handles: &HandleQuery,
-    restored: &mut Vec<[Entity; 2]>,
-) -> bool {
-    commands.entity(balloon).remove::<PairReleased>();
-    let Ok(peer_handle) = handles.get(peer) else {
-        record_decision(
-            balloon,
-            peer,
-            PairFixDecision::Skip(SkipReason::PeerMissing),
-        );
-        return false;
-    };
-    let (Some(owned_hwnd), Some(owner_hwnd)) =
-        (hwnd_of(handles, balloon), peer_handle.map(|h| h.hwnd))
-    else {
-        record_decision(
-            balloon,
-            peer,
-            PairFixDecision::Skip(SkipReason::HandleMissing),
-        );
-        return false;
-    };
-    if linked || !loop_cleared(check, balloon, peer, owned_hwnd, owner_hwnd) {
-        return false;
-    }
-    match os_set_owner(owned_hwnd, owner_hwnd) {
-        Ok(()) => {
-            commands.entity(balloon).insert(OwnerLink { owner_hwnd });
-            log_chain_pair_restored(balloon, peer, Some(owned_hwnd), Some(owner_hwnd));
-            restored.push([balloon, peer]);
-        }
-        Err(err) => log_chain_link_failed(None, Some(owned_hwnd), Some(owner_hwnd), &err),
-    }
-    true
-}
-
-// ============================================================================
-// 去る窓の切離し（破棄に先立って外す）
-// ============================================================================
-
-/// 所有側の窓が去った繋ぎを外し、外した被所有側の Entity と外し損ねの有無を返す。
-///
-/// # なぜ所有側だけを見るのか
-///
-/// OS の破棄カスケードは**所有する窓を壊すと所有される窓も壊す**向きに働く。よって
-/// 巻き込みを断つには、所有側が消える前に被所有側の所有関係を外せばよい。被所有側が
-/// 先に消える場合は、帳簿（[`CrossOwnerLink`]）もその実体と一緒に消えるので、そもそも
-/// ここへ現れない——そして被所有側の破棄は誰も巻き込まない。
-///
-/// # 外し方は通常の撤去と同じ規律
-///
-/// 帳簿にあり、かつ**外す前に読んだ現況が帳簿と一致する**ものだけを外す。
-/// 食い違えば実行環境を呼ばずに帳簿だけ落とす——ペア機構が張り替えた繋ぎを誤って外すと
-/// バルーンがキャラ窓の直上という不変条件を壊すためである。
-fn detach_cross_owner_links_for_departing(
-    commands: &mut Commands,
-    links: &CrossLinkQuery,
-    handles: &HandleQuery,
-) -> (Vec<Entity>, bool) {
-    let mut departed = Vec::new();
-    let mut missed = false;
-    for (owned, link) in links.iter() {
-        let owner_gone = match handles.get(link.owner) {
-            Ok(Some(_)) => false,
-            // 実体は在るがハンドルが外れた／実体ごと消えた。どちらも「窓はもう無い」。
-            Ok(None) | Err(_) => true,
-        };
-        if !owner_gone {
-            continue;
-        }
-        missed |= detach_one(commands, owned, link, DetachReason::Departing).missed;
-        departed.push(owned);
-    }
-    (departed, missed)
-}
-
-/// 相手が同じまま区間だけが変わった繋ぎについて、帳簿の控えを差し替える。
-///
-/// 同じ 2 枚の隣り合わせが、あるときは後方配置の一部であり、あるときはグループの一部で
-/// ある——という付け替えは実際に起こる（未指定だったスコープが、同じ並びのままグループに
-/// 名指しされた場合）。所有関係そのものは変わらないので**実行環境は 1 度も呼ばない**が、
-/// 控えを放っておくと、後で外したときの記録が古い区間を名乗る。
-fn refresh_ledger_segments(
-    commands: &mut Commands,
-    desired: &[CrossEdge],
-    current: &[(Entity, CrossOwnerLink)],
-) {
-    for edge in desired {
-        let Some((_, link)) = current.iter().find(|(owned, _)| *owned == edge.owned) else {
-            continue;
-        };
-        if link.owner != edge.owner || link.segment == edge.segment {
-            continue;
-        }
-        commands.entity(edge.owned).insert(CrossOwnerLink {
-            segment: edge.segment,
-            ..*link
-        });
-    }
-}
-
 // ============================================================================
 // 差分の実行
 // ============================================================================
 
 /// 操作列を実行した結果。
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
 struct ExecOutcome {
-    /// 実行環境を 1 度でも呼んだ（＝後押しの要否そのもの）。
-    acted: bool,
-    /// 窓ハンドルがまだ取れていないために見送った**付与**が 1 つでもあった。
-    handle_missing: bool,
+    /// 実行環境を 1 度でも呼んだ鍵（＝その鍵の後押しの要否）。
+    acted: BTreeSet<ZOrderChainKey>,
+    /// 窓ハンドルがまだ取れていないために見送った**付与**が 1 つでもあった鍵。
+    handle_missing: BTreeSet<ZOrderChainKey>,
     /// 撤去に外し損ね（外せない・食い違い・読めない）が 1 本でもあった。
     missed: bool,
-}
-
-/// 操作列を順に実行する。
-///
-/// [`ExecOutcome::acted`] が後押しの要否そのものである。食い違いによる帳簿の取り下げや
-/// ハンドル未取得の見送りは実行環境を呼ばないので、それだけの巡では後押しも出ない
-/// ——書いていないものを収める必要は無い。
-///
-/// [`ExecOutcome::handle_missing`] は、印を持ち越すかどうかの判断材料である
-/// （書けた本数に依らず、立てば呼び出し元が印を戻す）。
-///
-/// `record_handle_missing` が false の巡は、**窓ハンドル待ちの見送りを記録しない**——
-/// 前の巡と同じ理由で待ち続けているだけだからである（判断そのものは変わらない）。
-/// `check_loops` の巡（外し損ねがあった巡）は各付与の直前に輪を確かめる（[`loop_cleared`]）。
-#[allow(clippy::too_many_arguments)]
-fn execute_ops(
-    commands: &mut Commands,
-    ops: &[ChainOp],
-    desired: &[CrossEdge],
-    current: &[(Entity, CrossOwnerLink)],
-    members: &[Entity],
-    handles: &HandleQuery,
-    record_handle_missing: bool,
-    check_loops: bool,
-) -> ExecOutcome {
-    let total = members.len();
-    let mut acted = false;
-    let mut handle_missing = false;
-    let mut missed = false;
-
-    for op in ops {
-        match *op {
-            ChainOp::Detach { owned, reason } => {
-                let Some((_, link)) = current.iter().find(|(recorded, _)| *recorded == owned)
-                else {
-                    // 帳簿に無いものは外さない（純関数は帳簿からしか撤去を作らないので
-                    // ここへは来ないが、来たら黙って通さず見送りとして記録する）。
-                    // **印の持ち越しには数えない**——帳簿に無い繋ぎは、待っても現れない。
-                    log_chain_skipped(ChainSkipReason::HandleMissing);
-                    continue;
-                };
-                let u = detach_one(commands, owned, link, reason);
-                acted |= u.acted;
-                missed |= u.missed;
-            }
-            ChainOp::Attach { owned, owner } => {
-                // 区間は望む鎖が運んでくる（構造上ここでは復元できない）。
-                let segment = desired
-                    .iter()
-                    .find(|edge| edge.owned == owned && edge.owner == owner)
-                    .map(|edge| edge.segment);
-                let (Some(owned_hwnd), Some(owner_hwnd)) =
-                    (hwnd_of(handles, owned), hwnd_of(handles, owner))
-                else {
-                    // どちらかの窓ハンドルがまだ取れていない。**この 1 本だけ**を
-                    // 理由つきで見送り、残りの繋ぎは張る。
-                    handle_missing = true;
-                    if record_handle_missing {
-                        log_chain_skipped(ChainSkipReason::HandleMissing);
-                    }
-                    continue;
-                };
-                if !loop_cleared(check_loops, owned, owner, owned_hwnd, owner_hwnd) {
-                    continue;
-                }
-                acted = true;
-                match os_set_owner(owned_hwnd, owner_hwnd) {
-                    Ok(()) => {
-                        commands.entity(owned).insert(CrossOwnerLink {
-                            owner,
-                            owned_hwnd,
-                            owner_hwnd,
-                            // `plan_chain_ops` は `desired` に在る繋ぎからしか付与を作らないので、
-                            // 本番では上の検索は必ず当たる。外れるのは差分の純関数が壊れたときだけで、
-                            // そのとき帳簿を空欄にはできないので後方配置へ倒す。
-                            segment: segment.unwrap_or(ChainSegment::Tail),
-                        });
-                        let pos = members
-                            .iter()
-                            .position(|m| *m == owned)
-                            .map_or(0, |i| i + 1);
-                        log_chain_linked(
-                            segment,
-                            owned,
-                            owner,
-                            Some(owned_hwnd),
-                            Some(owner_hwnd),
-                            pos,
-                            total,
-                        );
-                    }
-                    Err(err) => {
-                        // 失敗した繋ぎ 1 本だけを飛ばす。同じ巡で再試行はしない
-                        // （同じハンドルへの再試行は同じ失敗を繰り返すだけ）。
-                        log_chain_link_failed(segment, Some(owned_hwnd), Some(owner_hwnd), &err);
-                    }
-                }
-            }
-        }
-    }
-
-    ExecOutcome {
-        acted,
-        handle_missing,
-        missed,
-    }
-}
-
-/// 繋ぎ 1 本を外す（照合 → 撤去 → 帳簿の取り下げ）。書込みを呼んだか（`acted`）と外し損ねを返す。
-///
-/// **照合は省略できない**——帳簿の控えと現況が食い違うのは、ペア機構が同じ窓の所有関係を
-/// 張り替えた場合である。そこで外すと、バルーンがキャラ窓の直上という既存の不変条件
-/// を壊す。食い違いでは実行環境を呼ばず、帳簿だけを落として理由を記録する。
-fn detach_one(
-    commands: &mut Commands,
-    owned: Entity,
-    link: &CrossOwnerLink,
-    reason: DetachReason,
-) -> Unlink {
-    // 読むのも書くのも**帳簿が控えている窓**である。実体側のハンドルが差し替わって
-    // いれば、それは自分が書いた窓ではない＝食い違いとして現況の照合で落ちる。
-    let hwnd = link.owned_hwnd;
-    let (acted, missed) = match os_read_owner(hwnd) {
-        Ok(actual) if actual == link.owner_hwnd => match os_clear_owner(hwnd) {
-            Ok(()) => {
-                log_chain_unlinked(
-                    Some(link.segment),
-                    owned,
-                    Some(hwnd),
-                    Some(link.owner_hwnd),
-                    reason,
-                );
-                (true, false)
-            }
-            Err(err) => {
-                log_chain_unlink_failed(Some(hwnd), &err);
-                (true, true)
-            }
-        },
-        Ok(_) => {
-            // 現況が帳簿と違う。**実行環境は呼ばない**。
-            log_chain_unlinked(
-                Some(link.segment),
-                owned,
-                Some(hwnd),
-                Some(link.owner_hwnd),
-                DetachReason::Diverged,
-            );
-            (false, true)
-        }
-        Err(err) => {
-            // 現況が読めなければ「帳簿と一致する」と確かめられない。よって外さない。
-            // 読めなかった事実そのものを失敗として残す（黙って諦めない）。
-            log_chain_unlink_failed(Some(hwnd), &err);
-            (false, true)
-        }
-    };
-    commands.entity(owned).remove::<CrossOwnerLink>();
-    Unlink { acted, missed }
-}
-
-// ============================================================================
-// 後押し 1 回と、その直後の実測
-// ============================================================================
-
-/// 鎖全体へ後押しを 1 回出し、**その直後に**重なりを実測して 1 行へ載せる。
-///
-/// 後押しの形は [`nudge_command`] が固定している（**鎖の根を錨＝1 つ手前の窓の直後へ**
-/// 差し直す・参照するのは自分の窓 2 枚だけ。錨の直後が既に根の巡だけ挿入位置を先頭へ
-/// 切り替える）。窓が 2 枚未満なら後押しを出さない
-/// ——張るべき繋ぎも無く、収めるものが無いためである。その場合も理由つきの見送りを
-/// 記録する（黙って諦めない）。
-fn nudge_and_measure(members: &[Entity], handles: &HandleQuery) {
-    let declared: Vec<HWND> = members
-        .iter()
-        .filter_map(|m| hwnd_of(handles, *m))
-        .collect();
-
-    // 挿入位置の 2 択に使う現況——**錨（根の 1 つ手前）の生の 1 つ奥**を、指令を組む
-    // 直前に 1 度だけ読む（[`nudge_command`] の「挿入位置は 2 択」を参照）。窓が
-    // 2 枚未満のときは読まない（後押しそのものが出ない）。
-    let anchor_next = declared
-        .len()
-        .checked_sub(2)
-        .and_then(|at| os_raw_next(declared[at]));
-
-    let Some(cmd) = nudge_command(&declared, anchor_next) else {
-        log_chain_skipped(ChainSkipReason::TooFewPresent);
-        return;
-    };
-
-    let nudge_ok = os_nudge(&cmd).is_ok();
-    // **後押しの直後**に測る。
-    // 間に他の書込を挟むと、測った並びが何の結果なのかが事後に決められなくなる。
-    let measured = measure_chain_order(&declared);
-
-    log_chain_settled(
-        Some(cmd.hwnd),
-        cmd.hwnd_insert_after,
-        &declared,
-        &measured,
-        Some(nudge_ok),
-    );
-}
-
-/// 鎖の窓が実際にどの順に並んでいるかを、手前から奥へ実測する。
-///
-/// 既存の前面走査（[`measure_windows_in_front`]）をそのまま流用する——**実行環境上で
-/// 非表示の窓は列に入らない**ので、既定の IME 窓のような不可視の隣が挟まっても結果が
-/// 動かない。走査は鎖の最も奥の窓を起点に手前へ辿り、出会った窓のうち鎖の要素だけを拾う。
-///
-/// 戻り値は手前から奥の順であり、最後の要素は起点そのものである。走査が失敗ないし
-/// 打切りになった場合は拾えたところまでを返す（走査側が理由を記録する）。
-fn measure_chain_order(declared: &[HWND]) -> Vec<HWND> {
-    let Some(root) = declared.last().copied() else {
-        return Vec::new();
-    };
-    let mut measured: Vec<HWND> = os_measure_front(root)
-        .into_iter()
-        .filter(|found| declared.contains(found))
-        .collect();
-    // 走査は起点から手前へ進むので、拾った順は奥から手前である。宣言と同じ向き
-    // （手前から奥）へ揃えてから起点を末尾へ置く。
-    measured.reverse();
-    measured.push(root);
-    measured
-}
-
-// ============================================================================
-// 道具
-// ============================================================================
-
-/// Entity の窓ハンドルを引く（実体が無い／ハンドル未取得はどちらも `None`）。
-fn hwnd_of(handles: &HandleQuery, entity: Entity) -> Option<HWND> {
-    match handles.get(entity) {
-        Ok(Some(handle)) => Some(handle.hwnd),
-        Ok(None) | Err(_) => None,
-    }
-}
-
-// ============================================================================
-// 実行環境への窓口（6 本だけ・檻はここを替え玉へ差し替える）
-// ============================================================================
-
-/// いまその窓を所有している窓を読む。所有者が無ければ NULL の窓ハンドルが返る。
-///
-/// 読むのは `GWLP_HWNDPARENT` である——トップレベル窓に対するこの欄は親子関係ではなく
-/// **owner** を指し、`set_window_owner`／`clear_window_owner` が書くのと同じ欄である
-/// （`api.rs` の檻が `GetWindow(GW_OWNER)` と同じ値になることを実窓で固定している）。
-/// 書いた欄をそのまま読み戻す形にしてあるので、照合が別の概念を突き合わせることがない。
-fn os_read_owner(hwnd: HWND) -> windows::core::Result<HWND> {
-    #[cfg(test)]
-    if let Some(scripted) = double::read_owner(hwnd) {
-        return scripted;
-    }
-    get_window_long_ptr(hwnd, GWLP_HWNDPARENT).map(|value| HWND(value as *mut _))
-}
-
-/// 所有関係を外す。
-fn os_clear_owner(hwnd: HWND) -> windows::core::Result<()> {
-    #[cfg(test)]
-    if let Some(scripted) = double::clear_owner(hwnd) {
-        return scripted;
-    }
-    clear_window_owner(hwnd)
-}
-
-/// 所有関係を張る（`owned` が `owner` に所有される）。
-fn os_set_owner(owned: HWND, owner: HWND) -> windows::core::Result<()> {
-    #[cfg(test)]
-    if let Some(scripted) = double::set_owner(owned, owner) {
-        return scripted;
-    }
-    set_window_owner(owned, owner)
-}
-
-/// 生の重なりで 1 つ奥に居る窓を読む（不可視の窓も含む・`GW_HWNDNEXT`）。
-///
-/// **これは実測の口ではない**——実測は不可視の窓を読み飛ばす
-/// [`os_measure_front`] が担う。こちらは「これから出す指令が現在位置と同じ位置を
-/// 要求していないか」を確かめるためのものであり、`SetWindowPos` が見るのと同じ
-/// **生の**並びを読まなければ意味を成さない。読むのは書く直前の 1 度だけである。
-fn os_raw_next(hwnd: HWND) -> Option<HWND> {
-    #[cfg(test)]
-    if let Some(scripted) = double::raw_next(hwnd) {
-        return scripted;
-    }
-    // SAFETY: Win32 境界。窓ハンドルに対する読み取り専用の走査。
-    unsafe { GetWindow(hwnd, GW_HWNDNEXT) }.ok()
-}
-
-/// 後押しを 1 回出す（遅延キューを通さず直に書く）。
-fn os_nudge(cmd: &SetWindowPosCommand) -> windows::core::Result<()> {
-    #[cfg(test)]
-    if let Some(scripted) = double::nudge(cmd) {
-        return scripted;
-    }
-    // SAFETY: Win32 境界。渡すのは呼び出し側が保持する `HWND` と整数だけであり、
-    // 所有権も生存参照も持ち出さない。位置・寸法の欄は指令の組み立て方から
-    // `SWP_NOMOVE | SWP_NOSIZE` が立つため読まれない。
-    unsafe {
-        guarded_set_window_pos(
-            cmd.hwnd,
-            cmd.hwnd_insert_after,
-            cmd.x,
-            cmd.y,
-            cmd.width,
-            cmd.height,
-            cmd.flags,
-        )
-    }
-}
-
-/// 指定窓より手前に居る**可視の**窓を、手前へ向かって辿って集める。
-fn os_measure_front(hwnd: HWND) -> Vec<HWND> {
-    #[cfg(test)]
-    if let Some(scripted) = double::measure_front(hwnd) {
-        return scripted;
-    }
-    measure_windows_in_front(hwnd).windows
 }
 
 // ============================================================================
@@ -869,6 +376,11 @@ mod zorder_chain_apply_tests;
 #[cfg(test)]
 #[path = "zorder_chain_apply_release_tests.rs"]
 mod zorder_chain_apply_release_tests;
+
+/// 鍵つきの複数の鎖の巡の檻（鍵ごとの後押しと印を替え玉で固定する）。
+#[cfg(test)]
+#[path = "zorder_chain_apply_keyed_tests.rs"]
+mod zorder_chain_apply_keyed_tests;
 
 /// 実窓での最終形の檻（替え玉を据えないので、上の 6 つの窓口はそのまま Win32 を呼ぶ）。
 #[cfg(test)]

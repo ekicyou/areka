@@ -1,0 +1,8 @@
+--out crates/areka-runtime/tests/support/bindings.rs
+--dead-code
+--filter
+  GetClientRect
+  GetCursorPos
+  POINT
+  RECT
+  ScreenToClient

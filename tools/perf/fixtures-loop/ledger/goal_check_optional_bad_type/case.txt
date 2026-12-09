@@ -1,0 +1,4 @@
+title=任意の鍵の値の形が違えば goal-check も goal-text も鍵を挙げて exit 3
+stderr_substr=levels.verdict_runs
+stderr_substr=target.final_criteria
+stderr_substr=companions.ghost

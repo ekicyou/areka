@@ -5,6 +5,7 @@ use crate::msg::ShioriOutcome;
 use crate::schedule::balloon_events::ShownTalk;
 use crate::schedule::log_capture::{CapturedEvent, assert_not_logged, capture, logged_once};
 use crate::schedule::translate::Translated;
+use crate::schedule::translate_test_support::strip_answer;
 use crate::schedule::{Action, ActiveTalk, ChoicePhase, Input, Phase, step};
 use crate::talk::{ScriptOrigin, TalkId, TalkSender};
 use areka_talk::SecurityLevel;
@@ -30,7 +31,7 @@ fn script_choice_starts_new_talk_with_text_after_prefix() {
     });
     let (next, actions) = result.expect("step を呼んだはず");
 
-    match actions.as_slice() {
+    match strip_answer(&actions) {
         [
             Action::ResolveChoice { talk_id, id },
             Action::StartTalk(start),
@@ -105,7 +106,7 @@ fn nested_script_choice_runs_two_stages() {
     });
     let (s, actions) = result.expect("step を呼んだはず");
     assert_not_logged(&ev, "choice_script_origin_missing");
-    match actions.as_slice() {
+    match strip_answer(&actions) {
         [
             Action::ResolveChoice { talk_id, .. },
             Action::StartTalk(start),
@@ -145,7 +146,7 @@ fn nested_script_choice_runs_two_stages() {
         Input::Choice(choice_input_of("script:その３はない", "その２", &[])),
         &config(),
     );
-    match actions.as_slice() {
+    match strip_answer(&actions) {
         [
             Action::ResolveChoice { talk_id, id },
             Action::StartTalk(start),
@@ -174,7 +175,7 @@ fn empty_script_choice_only_resolves() {
     });
     let (next, actions) = result.expect("step を呼んだはず");
 
-    match actions.as_slice() {
+    match strip_answer(&actions) {
         [Action::ResolveChoice { talk_id, id }] => {
             assert_eq!(*talk_id, TalkId(3));
             assert_eq!(id, "script:");
@@ -191,7 +192,11 @@ fn empty_script_choice_only_resolves() {
         _ => panic!("枠は元のトークのはず"),
     }
 
-    let empty = logged_once(&ev, Level::WARN, "choice_script_empty");
+    let empty = logged_once(&ev, Level::INFO, "choice_script_empty");
+    assert!(
+        !ev.iter().any(|e| e.level == Level::WARN),
+        "空の script: は警告を出さない"
+    );
     assert_eq!(
         empty.fields.get("choice_id").map(String::as_str),
         Some("script:")
@@ -201,9 +206,9 @@ fn empty_script_choice_only_resolves() {
     assert_not_logged(&ev, "choice_script_started");
 }
 
-/// 第 3 引数以降は台本に含めず、数だけを警告に残す。
+/// 第 3 引数以降は台本に含めず、警告も出さない。
 #[test]
-fn script_choice_ignores_extra_arguments_and_warns_count() {
+fn script_choice_ignores_extra_arguments_without_warning() {
     let s = shown_as(
         steady_with_ledger(TalkId(3), 6, &["script:\\![open"], ChoicePhase::Waiting),
         TalkId(3),
@@ -223,7 +228,7 @@ fn script_choice_ignores_extra_arguments_and_warns_count() {
     });
     let (_, actions) = result.expect("step を呼んだはず");
 
-    match actions.as_slice() {
+    match strip_answer(&actions) {
         [Action::ResolveChoice { .. }, Action::StartTalk(start)] => {
             assert_eq!(
                 start.script, "\\![open",
@@ -235,8 +240,11 @@ fn script_choice_ignores_extra_arguments_and_warns_count() {
             actions.len()
         ),
     }
-    let unused = logged_once(&ev, Level::WARN, "choice_script_unused_args");
-    assert_eq!(unused.fields.get("count").map(String::as_str), Some("2"));
+    assert!(
+        !ev.iter().any(|e| e.level == Level::WARN),
+        "引数つきの script: は警告を出さない"
+    );
+    assert_not_logged(&ev, "choice_script_unused_args");
     assert_not_logged(&ev, "choice_script_origin_missing");
 }
 
@@ -254,6 +262,7 @@ fn capitalized_script_prefix_goes_to_choice_select_ex() {
     });
     let (_, actions) = result.expect("step を呼んだはず");
 
+    let actions = strip_answer(&actions);
     assert_eq!(actions.len(), 1, "依頼 1 つだけ（解決も再生開始も無い）");
     let (id, _) = expect_get_call(&actions[0]);
     assert_eq!(id, "OnChoiceSelectEx");
@@ -434,7 +443,7 @@ fn script_choice_without_matching_shown_talk_sends_as_runner() {
         &config(),
     );
     assert!(matches!(
-        actions.as_slice(),
+        strip_answer(&actions),
         [.., Action::StartTalk(start)] if start.meta.sender == TalkSender::Runner
     ));
 }

@@ -120,6 +120,15 @@ fn property_constant_renders_internal_property() {
     assert_eq!(ScriptOrigin::PROPERTY.level, SecurityLevel::Local);
 }
 
+#[test]
+fn raise_constant_renders_internal_raise_and_is_not_external() {
+    assert_eq!(ScriptOrigin::RAISE.sender_type.render(), "internal,raise");
+    assert_eq!(ScriptOrigin::RAISE.sstp, SstpKind::NotSstp);
+    assert_eq!(ScriptOrigin::RAISE.level, SecurityLevel::Local);
+    assert!(!ScriptOrigin::RAISE.is_sstp());
+    assert!(!ScriptOrigin::RAISE.is_external_treated());
+}
+
 // ── is_external_treated／is_sstp の真理表 ──
 
 fn not_owned_sstp() -> ScriptOrigin {

@@ -8,10 +8,10 @@
 //! 強制終了は「後始末（印の始末）を通さずに降ろす」で見立てる（印が残ることは消す経路を
 //! 通らないことと同じ・実物の強制終了は実機サインオフ）。
 
+use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use std::path::PathBuf;
-use std::sync::mpsc;
 
-use areka_kanade::{BootOrigin, KanadeNotice, KanadeStopCause, ShioriFaultKind};
+use areka_kanade::{BootOrigin, KanadeStopCause, ShioriFaultKind};
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
@@ -29,24 +29,21 @@ use areka_session::boot_config::ConfigInputs;
 use areka_session::boot_config::{BootContext, CurrentGhost};
 use areka_session::boot_resolve::{
     BalloonDecision, BalloonRoute, DEFAULT_GHOST_FOLDER, GhostDecision, GhostRoute,
-    read_last_ghost, read_session_mark, write_session_mark,
+    read_last_ghost, read_session_mark, seed_session_mark,
 };
-use areka_session::ghost_session::{
-    GhostBootInputsSource, GhostSession, GhostSlot, StartupDescriptValues,
-};
+use areka_session::ghost_session::{GhostBootInputsSource, GhostSession, StartupDescriptValues};
 use areka_session::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
 use areka_session::session_end::test_support::fault;
 use areka_session::session_mark::{
     MarkVerdict, Teardown, session_mark_verdict, settle_session_mark,
 };
 
-/// 降ろした結果の組（メッセージループの成否・降ろす処理の成否・上限の打ち切りの有無）。
-fn end(run_ok: bool, down_ok: bool, shiori_cut: bool) -> Teardown {
-    Teardown {
-        run_ok,
-        down_ok,
-        shiori_cut,
-    }
+/// 降ろした結果で印を始末する（`fn main` と同じく取り出した名簿へ渡す）。
+fn settle(after: &mut AfterRun, end: &Teardown) -> Option<MarkVerdict> {
+    after
+        .mark
+        .as_ref()
+        .map(|mark| settle_session_mark(mark, end, after.roster.as_mut()).0)
 }
 
 fn decision(route: GhostRoute, folder: Option<&str>) -> GhostDecision {
@@ -73,7 +70,7 @@ fn world_with(
         app_profile_dir: tmp.child("app-profile"),
         helper_dir: tmp.child("helper"),
         argv_session: ghost.route == GhostRoute::Argv,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: ghost.dir.clone(),
                 balloon_root: tmp.child("balloon").join("b"),
@@ -86,7 +83,7 @@ fn world_with(
             },
         },
     });
-    world.insert_non_send(GhostSlot(slot));
+    seat_slot_for_test(&mut world, slot);
     if let Some(first) = first {
         world.insert_resource(FirstExit(first));
     }
@@ -144,13 +141,16 @@ fn first_boot(rig: &mut SwitchRig, ghost: GhostDecision, origin: BootOrigin, arg
         dir: cfg.balloon_root.clone(),
         folder: Some(BALLOON.to_owned()),
     };
+    // 新しいプロセスの名簿は空から始まる。
+    rig.world
+        .remove_resource::<areka_session::seat_roster::SeatRoster>();
     rig.world.insert_resource(BootContext {
         roots: areka_ghost::BasewareRoots::single(rig.root.dir().to_path_buf()),
         roots_origin: areka_session::roots::RootsOrigin::EnvVar,
         app_profile_dir: app_dir(rig),
         helper_dir: PathBuf::from("main_session_mark_tests/使わない/helper"),
         argv_session,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: cfg.clone(),
             ghost: ghost.clone(),
             balloon: balloon.clone(),
@@ -161,6 +161,7 @@ fn first_boot(rig: &mut SwitchRig, ghost: GhostDecision, origin: BootOrigin, arg
         &cfg,
         origin,
         &StartupDescriptValues {
+            scopes: vec![0, 1],
             author_dpi: AuthorDpi::DEFAULT,
             zorder_raw: None,
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),
@@ -185,18 +186,31 @@ fn first_boot_memory(rig: &mut SwitchRig, folder: &str) {
 /// 戻りは（降ろせたか・印の判定）。
 fn after_run_and_settle(rig: &mut SwitchRig) -> (bool, Option<MarkVerdict>) {
     let mut after = after_run(&mut rig.world);
-    let down_ok = down(rig, &mut after);
-    let verdict = after
-        .mark
-        .as_ref()
-        .map(|mark| settle_session_mark(mark, end(true, down_ok, false)).0);
-    (down_ok, verdict)
+    let end = down(rig, &mut after);
+    let verdict = settle(&mut after, &end);
+    (end.unclean.is_empty(), verdict)
 }
 
 /// `run()` の後に取り出した単位を置き場へ戻して有界に降ろす（土台の `shutdown` を使う）。
-fn down(rig: &mut SwitchRig, after: &mut AfterRun) -> bool {
-    rig.world.insert_non_send(GhostSlot(after.session.take()));
-    rig.shutdown()
+/// 降ろせなければその席を席ごとの理由にする。
+fn down(rig: &mut SwitchRig, after: &mut AfterRun) -> Teardown {
+    let taken = after.seats.pop();
+    let taken_seat = taken.as_ref().map(|s| s.seat);
+    seat_slot_for_test(&mut rig.world, taken.map(|s| s.session));
+    let down_ok = rig.shutdown();
+    let down = Teardown {
+        run_ok: true,
+        unclean: taken_seat
+            .filter(|_| !down_ok)
+            .map(|seat| (seat, "down_failed"))
+            .into_iter()
+            .collect(),
+    };
+    // 次の初回の起動は新しいプロセスの起動の席に据えるので、降ろした席は残さない。
+    if let Some(seat) = areka_session::ghost_seats_test_support::first_seat(&rig.world) {
+        areka_placement::seat::forget_seat(&mut rig.world, seat);
+    }
+    down
 }
 
 /// 同じ根で次に起動した結果。
@@ -219,7 +233,7 @@ struct NextBoot {
 /// 同じ根で次に起動する（`fn main` と同じ手順: 起動前の解決 → 文脈 → 初回の起動）。
 fn next_boot(rig: &mut SwitchRig) -> NextBoot {
     let app = app_dir(rig);
-    let (_, ghost, _, found, _) = resolve_boot_from(
+    let (_, ghost, _, found, _, _) = resolve_boot_from(
         areka_session::roots::single_env(rig.root.dir().to_path_buf()),
         &["areka.exe".to_owned()],
         &app,
@@ -249,9 +263,9 @@ fn next_boot(rig: &mut SwitchRig) -> NextBoot {
     }
 }
 
-/// 印が在る次の起動の期待: 既定が選ばれ、落ちた名前が `fallen`、起こすと印が既定の名前になり、
+/// 印が在る次の起動の期待: 既定が選ばれ、落ちた名前が `fallen`、起こすと印が既定のフォルダになり、
 /// 既定の `OnBoot` に Ref6＝halt・Ref7＝`fallen` が載る。
-fn expected_halted_next(rig: &SwitchRig, fallen: &str) -> NextBoot {
+fn expected_halted_next(fallen: &str) -> NextBoot {
     NextBoot {
         route: GhostRoute::Default,
         folder: Some(DEFAULT_GHOST_FOLDER.to_owned()),
@@ -259,7 +273,7 @@ fn expected_halted_next(rig: &SwitchRig, fallen: &str) -> NextBoot {
         origin: BootOrigin::Halted {
             ghost_name: fallen.to_owned(),
         },
-        mark_after_boot: Some(name_of(rig, DEFAULT_GHOST_FOLDER)),
+        mark_after_boot: Some(DEFAULT_GHOST_FOLDER.to_owned()),
         on_boot_tail: Some(vec!["halt".to_owned(), fallen.to_owned()]),
         down: true,
     }
@@ -287,19 +301,17 @@ fn scripted_a() -> FakeShiori {
 // ---------------------------------------------------------------------------
 
 /// 据え付けのあと World に起動の文脈と起動入力の作り口が 1 つずつ在り、作り口は本番の入力
-/// （helper の結線・渡した由来・停止通知の送出端の写し）を組む。
+/// （helper の結線・渡した由来）を組む。
 #[test]
 fn install_puts_context_and_one_production_source() {
     let tmp = TempPath::new("mark-install");
     let mut world = World::new();
-    let (tx, rx) = mpsc::channel::<KanadeNotice>();
     let ctx = world_with(&tmp, decision(GhostRoute::Memory, Some("A")), None, None)
         .remove_resource::<BootContext>()
         .expect("文脈");
     install_boot_context(
         &mut world,
         ctx,
-        tx,
         areka_session::boot_request::ModulePolicy::Load,
     );
 
@@ -321,19 +333,9 @@ fn install_puts_context_and_one_production_source() {
     );
     let origin = inputs.wiring.boot_origin.clone();
     let roots = (inputs.wiring.ghost_root.clone(), inputs.helper_dir.clone());
-    let sent = inputs.kanade_stop.send(KanadeNotice::Steady).is_ok();
-    let received = matches!(rx.try_recv(), Ok(KanadeNotice::Steady));
 
     assert_eq!(
-        (
-            has_context,
-            has_source,
-            helper_wired,
-            origin,
-            roots,
-            sent,
-            received
-        ),
+        (has_context, has_source, helper_wired, origin, roots,),
         (
             true,
             true,
@@ -342,10 +344,8 @@ fn install_puts_context_and_one_production_source() {
                 ghost_name: "A".to_owned()
             },
             (cfg.ghost_root.clone(), tmp.child("helper")),
-            true,
-            true,
         ),
-        "据え付けが本番の作り口にならない（文脈・作り口・helper の結線・由来・根と helper・送出端が受け口へ届く）"
+        "据え付けが本番の作り口にならない（文脈・作り口・helper の結線・由来・根と helper）"
     );
 }
 
@@ -371,7 +371,7 @@ fn first_boot_origin_follows_session_mark() {
 // ---------------------------------------------------------------------------
 
 /// 起動系列の途中で A が落ちる（接続に失敗）→ 印＝A が残る（最後のゴーストは A のままでも読まれない）
-/// → 同じ根の次の起動で既定が選ばれ、落ちた名前が A、起こすと印が既定の名前になり、
+/// → 同じ根の次の起動で既定が選ばれ、落ちた名前が A、起こすと印が既定のフォルダになり、
 /// 既定の `OnBoot` に Ref6＝halt・Ref7＝A が載る。告知と終了コード 1 も出る。
 #[test]
 fn boot_fault_keeps_mark_and_next_boot_is_default_with_halt() {
@@ -388,13 +388,12 @@ fn boot_fault_keeps_mark_and_next_boot_is_default_with_halt() {
         _ => None,
     };
     let fault_flag = after.fault;
-    let down_a = down(&mut rig, &mut after);
-    let verdict = after
-        .mark
-        .as_ref()
-        .map(|mark| settle_session_mark(mark, end(true, down_a, false)).0);
+    let end_a = down(&mut rig, &mut after);
+    let down_a = end_a.unclean.is_empty();
+    let verdict = settle(&mut after, &end_a);
     let mark_kept = read_session_mark(&app);
     save_scope(&app, "A");
+    let last_before_next = read_last_ghost(&app);
     let next = next_boot(&mut rig);
 
     assert_eq!(
@@ -407,7 +406,7 @@ fn boot_fault_keeps_mark_and_next_boot_is_default_with_halt() {
             down_a,
             verdict,
             mark_kept,
-            read_last_ghost(&app)
+            last_before_next
         ),
         (
             None,
@@ -423,7 +422,7 @@ fn boot_fault_keeps_mark_and_next_boot_is_default_with_halt() {
         "起動系列の途中の失敗で印が残らない（起こす前・起こした直後・終了の指示・告知の名前・\
          終了コード 1・降ろせた・判定・残った印・最後のゴースト）"
     );
-    assert_eq!(next, expected_halted_next(&rig, "A"), "次の起動");
+    assert_eq!(next, expected_halted_next("A"), "次の起動");
 }
 
 /// 定常に入ったあとの失敗でも印が残り、次の起動は既定＋Ref6/7（起動系列の途中かどうかは見ない）。
@@ -446,7 +445,7 @@ fn fault_after_steady_keeps_mark() {
         (true, (true, Some(MarkVerdict::Keep("fault")))),
         "定常のあとの失敗で印が残らない（届いた・降ろせた・判定）"
     );
-    assert_eq!(next, expected_halted_next(&rig, "A"), "次の起動");
+    assert_eq!(next, expected_halted_next("A"), "次の起動");
 }
 
 /// 後始末を通さずに捨てた（強制終了の見立て）: 印は書いたまま残り、次の起動は既定＋Ref6/7。
@@ -461,7 +460,48 @@ fn dropped_without_cleanup_keeps_mark() {
     let next = next_boot(&mut rig);
 
     assert_eq!((reached, down_a), (true, true), "届いた・降ろせた");
-    assert_eq!(next, expected_halted_next(&rig, "A"), "次の起動");
+    assert_eq!(next, expected_halted_next("A"), "次の起動");
+}
+
+/// 印はフォルダ名で残り、次の起動はそのフォルダの descript の `name` を `session_mark_found` と
+/// 既定の `OnBoot` の Ref7 に載せる（フォルダ名と名前が違うゴーストで見る）。
+#[test]
+fn mark_folder_turns_into_descript_name_on_next_boot() {
+    const A_NAME: &str = "エー";
+    let mut rig = rig_with(scripted_a());
+    let descript = rig
+        .root
+        .ghost_dir("A")
+        .join("ghost")
+        .join("master")
+        .join("descript.txt");
+    let text = std::fs::read_to_string(&descript).expect("descript.txt は UTF-8");
+    let renamed: Vec<String> = text
+        .lines()
+        .map(|line| {
+            if line.starts_with("name,") {
+                format!("name,{A_NAME}")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    std::fs::write(&descript, renamed.join("\r\n")).expect("descript.txt を書き換える");
+    seed_session_mark(&app_dir(&rig), "A").expect("印を書く");
+
+    let (next, events) = capture(|| next_boot(&mut rig));
+    let found: Vec<Option<String>> =
+        crate::session_tests::events_named(&events, "session_mark_found")
+            .into_iter()
+            .map(|e| e.field("ghost").map(str::to_owned))
+            .collect();
+
+    assert_eq!(
+        found,
+        vec![Some(A_NAME.to_owned())],
+        "session_mark_found の名前"
+    );
+    assert_eq!(next, expected_halted_next(A_NAME), "次の起動");
 }
 
 /// 既定ゴースト自身の失敗: 印＝既定の名前が残り、次も既定で落ちた名前は既定の名前。
@@ -478,7 +518,7 @@ fn default_ghost_fault_keeps_its_own_name() {
     first_boot(&mut rig, ghost, BootOrigin::Plain, false);
     let exited = rig.pump_until(SwitchRig::exit_requested);
     let settled = after_run_and_settle(&mut rig);
-    let (_, next, _, found, _) = resolve_boot_from(
+    let (_, next, _, found, _, _) = resolve_boot_from(
         areka_session::roots::single_env(rig.root.dir().to_path_buf()),
         &["areka.exe".to_owned()],
         &app,
@@ -528,7 +568,7 @@ fn clean_exit_clears_mark_and_next_boot_follows_memory() {
             folder: Some("A".to_owned()),
             found: None,
             origin: BootOrigin::Plain,
-            mark_after_boot: Some(name_of(&rig, "A")),
+            mark_after_boot: Some("A".to_owned()),
             on_boot_tail: None,
             down: true,
         },
@@ -541,7 +581,7 @@ fn clean_exit_clears_mark_and_next_boot_follows_memory() {
 fn argv_session_neither_reads_writes_nor_clears_mark() {
     let mut rig = rig_with(FakeShiori::ConnectFail);
     let app = app_dir(&rig);
-    let _ = write_session_mark(&app, "前の印");
+    let _ = seed_session_mark(&app, "前の印");
     let argv_dir = rig.root.ghost_dir("A");
     let found = resolve_boot_from(
         areka_session::roots::single_env(rig.root.dir().to_path_buf()),
@@ -619,11 +659,11 @@ fn switch_fatal_names_the_default_ghost_and_keeps_mark() {
             mark.first.as_ref(),
             mark.argv_session,
             mark.logsink_fallback,
-            end(true, true, false),
+            true,
         )
     });
     assert_eq!(
-        (after.session.is_none(), scene, verdict, after.fault),
+        (after.seats.is_empty(), scene, verdict, after.fault),
         (
             true,
             Some((Some(DEFAULT_GHOST_FOLDER.to_owned()), expected_root)),
@@ -658,7 +698,7 @@ fn non_fault_exit_keeps_exit_code_zero() {
             .mark
             .map(|m| (m.app_profile_dir, m.argv_session, m.first));
         outcomes.push((
-            after.session.is_some(),
+            !after.seats.is_empty(),
             after.scene.is_none(),
             mark,
             code_zero,

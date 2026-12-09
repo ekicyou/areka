@@ -364,7 +364,7 @@ $SelfTestChecks = @(
     } }
 
     [pscustomobject]@{ Name = 'quiet-after-codes'; Body = {
-        # 走行の後の静かさの確かめ: 3 は 3、4 と回らなかった子（1・-1）は 4 でそのまま止まる（確かめ直さない）。2 は既定の回数だけ確かめて 2
+        # 走行の後の静かさの確かめ: 3 は 3、回らなかった子（1・-1）は 4 でそのまま止まる（確かめ直さない）。2 は既定の回数だけ確かめて 2、4 は既定の回数だけ確かめて 4
         function Write-Problem { param([string]$Message) }
         function Write-Info { param([string]$Message) }
         function Start-Sleep { Add-SelfTestCall -Name 'Start-Sleep' }
@@ -392,7 +392,7 @@ $SelfTestChecks = @(
             Assert-SelfTest ($code -eq 3) "goal config ${bad}: exit $code (want 3 before any build or run)"
         }
         $script:GoalConfig = $null
-        foreach ($case in @(@(3, 3, 1), @(4, 4, 1), @(1, 4, 1), @(-1, 4, 1), @(2, 2, ($MEASURE_QUIET_RETRY_MAX_DEFAULT + 1)))) {
+        foreach ($case in @(@(3, 3, 1), @(4, 4, ($MEASURE_QUIET_RETRY_MAX_DEFAULT + 1)), @(1, 4, 1), @(-1, 4, 1), @(2, 2, ($MEASURE_QUIET_RETRY_MAX_DEFAULT + 1)))) {
             $script:SelfTestCalls.Clear()
             $childCode = $case[0]
             $code = Get-SelfTestExitCode { Invoke-MeasureQuietAfter -RunDir (Join-Path $script:SelfTestRoot 'run') }

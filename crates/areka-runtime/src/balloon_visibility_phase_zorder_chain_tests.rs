@@ -47,9 +47,11 @@ use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
 
 /// 公開されている鎖の計画（受け口が無ければ `None`）。
 fn chain(world: &World) -> Option<ChainPlan> {
-    world
-        .get_resource::<ZOrderChainPlan>()
-        .and_then(|plan| plan.chain.clone())
+    world.get_resource::<ZOrderChainPlan>().and_then(|plan| {
+        plan.chains
+            .get(&areka_placement::seat::GhostSeatId::FIRST.chain_key())
+            .map(|entry| entry.plan.clone())
+    })
 }
 
 /// 受け口の差分の印。Resource が無いときは `None`。
@@ -87,7 +89,12 @@ fn world_with_published_chain() -> (
     spawn_scopes(&mut world, &[0, 1]);
     tx.send(set_directive(&["1", "0"]))
         .expect("受信端は同じ関数が保持している");
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(
+        &rx,
+        &mut ledger,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     (world, ledger, tx, rx)
 }
 
@@ -177,7 +184,12 @@ fn a_simulated_redisplay_does_not_move_the_chain_plan_by_one_bit() {
     );
 
     // 指令の相を回し直しても同じ——中身の見え方は鎖の入力ではない。
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(
+        &rx,
+        &mut ledger,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert_eq!(
         snapshot(&world),
         before,
@@ -191,7 +203,12 @@ fn a_simulated_redisplay_does_not_move_the_chain_plan_by_one_bit() {
 
     // 対照——窓の在庫が動けば計画は確かに変わる（観測点が生きていることの証明）。
     spawn_scopes(&mut world, &[0, 1, 2]);
-    run_zorder_drain_phase(&rx, &mut ledger, &mut world);
+    run_zorder_drain_phase(
+        &rx,
+        &mut ledger,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     assert_ne!(
         snapshot(&world),
         before,
@@ -225,7 +242,7 @@ fn the_visibility_phase_does_not_name_the_zorder_machinery() {
         "表示の発行の字面が本文に無い（檻の前提が崩れている）"
     );
 
-    for needle in ["ZOrderGroups", "ZOrderChainPlan", "tick_wake::ZORDER"] {
+    for needle in ["ZOrderGroups", "ZOrderChainPlan"] {
         assert!(
             !code.contains(needle),
             "重なりの機構の綴り `{needle}` が配線層の本文に在る（この相は重なりへ触れない）"

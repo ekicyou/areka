@@ -4,11 +4,14 @@
 
 use std::sync::mpsc;
 
+use areka_ghost::AliasKind;
 use areka_ghost::sylphya_wiring::ghost_asker_id;
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::set_property::{Args, Layer};
 use areka_mcp::tools::{ReplyTo, outcome};
-use areka_session::ghost_session::GhostSlot;
+use areka_session::ghost_session::GhostSeats;
+use areka_session::roots::alias::{ALIAS_SPECS, AliasSpec, RowRefusal, check_for_write};
+use areka_session::roots::alias_env_set;
 use areka_sylphya::WriteOutcome;
 use areka_sylphya::keytable::{ByName, KEY_TABLE, Refusal, rule_of};
 use areka_sylphya::persist::PersistScope;
@@ -140,13 +143,90 @@ fn answer(
     }
 }
 
+/// App の層で鍵の表がエイリアスの行に当てる名前なら、その組。
+fn alias_spec(layer: Layer, name: &str) -> Option<&'static AliasSpec> {
+    if layer != Layer::App {
+        return None;
+    }
+    let row = rule_of(KEY_TABLE, name);
+    ALIAS_SPECS
+        .iter()
+        .find(|spec| std::ptr::eq(row, rule_of(KEY_TABLE, spec.key)))
+}
+
+fn kind_label(spec: &AliasSpec) -> &'static str {
+    spec.key.rsplit('.').next().unwrap_or(spec.key)
+}
+
+/// エイリアスの表の書きの結果を答えにする。書けた・行を断ったときに info を 1 件残す。
+fn alias_answer(
+    result: Result<(WriteOutcome, usize), Vec<RowRefusal>>,
+    spec: &AliasSpec,
+    ghost: &str,
+    property_name: &str,
+) -> ToolOutcome {
+    let kind = kind_label(spec);
+    match result {
+        Ok((WriteOutcome::Written, rows)) => {
+            tracing::info!(
+                event = "mcp_set_property_alias_written",
+                kind,
+                rows,
+                "[mcp] set_property: エイリアスの表を App の層へ書いた"
+            );
+            outcome::ok("written to the app layer; aliases take effect from the next start")
+        }
+        Ok((other, _)) => answer_reading_the_table(other, Layer::App, ghost, property_name),
+        Err(refusals) => {
+            tracing::info!(
+                event = "mcp_set_property_alias_refused",
+                kind,
+                rows = refusals.len(),
+                "[mcp] set_property: エイリアスの表の行を断ったので書かなかった"
+            );
+            let listed: Vec<String> = refusals
+                .iter()
+                .map(|r| format!("{} ({})", r.row, r.reason))
+                .collect();
+            outcome::ng(format!("alias rows refused: {}", listed.join("; ")))
+        }
+    }
+}
+
+/// その種類の環境変数が効いていれば、書かずに断る答え。
+fn alias_env_lock(spec: &AliasSpec, env_set: fn(AliasKind) -> bool) -> Option<ToolOutcome> {
+    if !env_set(spec.kind) {
+        return None;
+    }
+    tracing::info!(
+        event = "mcp_set_property_alias_env_locked",
+        kind = kind_label(spec),
+        env = spec.env,
+        "[mcp] set_property: エイリアスの表は環境変数が置き換えているので書かなかった"
+    );
+    Some(outcome::ng(format!(
+        "the alias table is overridden by {}; nothing was written",
+        spec.env
+    )))
+}
+
 /// 宛先のゴースト自身の問い手の口で書く仕事を積み、結果は覗く関数で後から 1 回答える。
 ///
 /// UI スレッドでは書きの返事を待たない。名前と値は手直しせずに渡す。
 pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: ReplyTo) {
+    handle_with_env(world, ghost, args, reply, alias_env_set);
+}
+
+fn handle_with_env(
+    world: &mut World,
+    ghost: &ActiveGhost,
+    args: Args,
+    reply: ReplyTo,
+    env_set: fn(AliasKind) -> bool,
+) {
     let kvs = world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+        .get_non_send::<GhostSeats>()
+        .and_then(|seats| seats.get(ghost.seat))
         .and_then(|session| session.runtime())
         .map(|runtime| {
             runtime
@@ -175,6 +255,36 @@ pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: 
         Layer::Shell => PersistScope::Shell,
         Layer::Balloon => PersistScope::Balloon,
     };
+    if let Some(spec) = alias_spec(layer, &property_name) {
+        if let Some(refused) = alias_env_lock(spec, env_set) {
+            reply.send(refused);
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        // フォルダの在否を見る検査は UI スレッドで行わない。
+        let job: Job = Box::new(move || {
+            let result = check_for_write(spec.kind, &value).map(|()| {
+                let rows = if value.is_empty() {
+                    0
+                } else {
+                    value.split('|').count()
+                };
+                (kvs.put(PersistScope::App, &[(spec.key, &value)]), rows)
+            });
+            let _ = tx.send(result);
+        });
+        if push(world, job).is_err() {
+            reply.send(outcome::ng(FAILED));
+            return;
+        }
+        let ghost = ghost.clone();
+        super::later(world, reply, move |w| {
+            peek_with(w, &ghost, &rx, &property_name, |result, label, name| {
+                alias_answer(result, spec, label, name)
+            })
+        });
+        return;
+    }
     let (tx, rx) = mpsc::channel();
     let name = property_name.clone();
     let job: Job = Box::new(move || {
@@ -198,7 +308,19 @@ fn peek(
     layer: Layer,
     property_name: &str,
 ) -> Option<ToolOutcome> {
-    if resolve::active(world).as_ref() != Some(ghost) {
+    peek_with(world, ghost, rx, property_name, |written, label, name| {
+        answer_reading_the_table(written, layer, label, name)
+    })
+}
+
+fn peek_with<T>(
+    world: &World,
+    ghost: &ActiveGhost,
+    rx: &mpsc::Receiver<T>,
+    property_name: &str,
+    answer: impl FnOnce(T, &str, &str) -> ToolOutcome,
+) -> Option<ToolOutcome> {
+    if !resolve::active(world).contains(ghost) {
         tracing::debug!(
             tool = "set_property",
             reason = resolve::NOT_ACTIVE,
@@ -208,12 +330,7 @@ fn peek(
     }
     let label = listed_value(ghost);
     match rx.try_recv() {
-        Ok(written) => Some(answer_reading_the_table(
-            written,
-            layer,
-            &label,
-            property_name,
-        )),
+        Ok(written) => Some(answer(written, &label, property_name)),
         Err(mpsc::TryRecvError::Empty) => None,
         Err(mpsc::TryRecvError::Disconnected) => {
             tracing::error!(
@@ -230,3 +347,7 @@ fn peek(
 #[cfg(test)]
 #[path = "set_property_tests.rs"]
 mod set_property_tests;
+
+#[cfg(test)]
+#[path = "set_property_alias_tests.rs"]
+mod set_property_alias_tests;

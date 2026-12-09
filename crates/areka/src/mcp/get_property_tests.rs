@@ -13,19 +13,18 @@
 use areka_ghost::sylphya_wiring::ghost_asker_id;
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{ToolCall, ToolRequest};
+use areka_placement::seat::GhostSeatId;
 use areka_runtime::spine::SPIN_WAIT;
+use areka_session::ghost_seats_test_support::session_for_test;
 use areka_sylphya::AskerId;
 use log_capture_kit::capture;
 
 use super::*;
 use crate::mcp::kanade_fake_test_support::{ghost, try_outcome};
 use crate::session_tests::events_named;
-use areka_session::ghost_session::GhostSlot;
 
 fn runtime_of(world: &World) -> &areka_ghost::GhostRuntime {
-    world
-        .get_non_send::<GhostSlot>()
-        .and_then(|slot| slot.0.as_ref())
+    session_for_test(&world)
         .and_then(|session| session.runtime())
         .expect("置き場に実行系がある")
 }
@@ -102,7 +101,10 @@ fn reads_values_through_the_ghost_own_asker_on_a_real_runtime() {
         .barrier_within(SPIN_WAIT)
         .expect("載せた値が反映される");
 
-    let ghost = crate::mcp::resolve::active(&rig.world).expect("起動中のゴーストがある");
+    let ghost = crate::mcp::resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .expect("起動中のゴーストがある");
     let names = [
         "baseware.name",
         "test.key",
@@ -139,6 +141,43 @@ fn reads_values_through_the_ghost_own_asker_on_a_real_runtime() {
     );
 }
 
+/// 台本の再生中でも `currentghost.status` は無い名前のまま（`scriptbusy` を答える口ではない）。
+#[test]
+fn currentghost_status_stays_unknown_during_script_playback() {
+    use crate::sample_test_support::switch_rig;
+    use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
+
+    let mut rig = switch_rig(vec![(
+        "A",
+        FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),
+    )]);
+    rig.boot("A");
+    assert!(rig.wait_steady(), "A が定常に着く");
+    let kanade = session_for_test(&rig.world)
+        .and_then(|session| session.kanade())
+        .expect("kanade の送り口がある")
+        .clone();
+    let (reply, rx) = areka_actor::reply_channel();
+    kanade
+        .send(areka_kanade::KanadeMsg::StatusQuery { reply })
+        .expect("kanade に届く");
+    let status = rx
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("状態の返事が届く");
+    assert!(status.script_busy, "起動の台詞の再生中: {status:?}");
+
+    let ghost = crate::mcp::resolve::active(&rig.world)
+        .into_iter()
+        .next()
+        .expect("起動中のゴーストがある");
+    let answer = ask(&mut rig.world, &ghost, "currentghost.status");
+    let down = rig.shutdown();
+    assert_eq!(
+        (answer, down),
+        (Some(outcome::ng("Cannot find such property name.")), true)
+    );
+}
+
 // ---- 窓の矩形 ----
 
 mod scope_rect {
@@ -150,7 +189,6 @@ mod scope_rect {
     use areka_kanade::KanadeMsg;
     use areka_runtime::consumer_ledger::test_support::carrier_cue;
     use areka_sakura::contract::CueSink;
-    use windows::Win32::Foundation::HWND;
     use wintf::ecs::WindowHandle;
 
     use super::*;
@@ -158,7 +196,7 @@ mod scope_rect {
     use areka_placement::follow::OffsetBase;
     use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
     use areka_placement::source::GhostTitles;
-    use areka_placement::spawn::spawn_ghost_windows;
+
     use areka_session::ghost_session::ghost_session_scope_rect::{
         ScopeRectReadSeam, ScreenRect, WindowKey,
     };
@@ -177,9 +215,7 @@ mod scope_rect {
     }
 
     fn fake_handle(raw: usize) -> WindowHandle {
-        WindowHandle {
-            hwnd: HWND(raw as *mut _),
-        }
+        WindowHandle::from_raw(raw as *mut std::ffi::c_void)
     }
 
     fn placement(scope: usize) -> ScopePlacement {
@@ -209,7 +245,7 @@ mod scope_rect {
             .insert_resource(ScopeRectReadSeam(Arc::new(|k: WindowKey| {
                 Some(rect_of(k.0))
             })));
-        let gw = spawn_ghost_windows(
+        let gw = areka_placement::test_support::spawn_first_seat_windows(
             &mut rig.world,
             &[placement(0), placement(1)],
             &GhostTitles::from_scope_titles([(0, "s".to_string()), (1, "k".to_string())]),
@@ -261,7 +297,10 @@ mod scope_rect {
                 .collect();
             sink.emit(carrier_cue("get", &tokens));
         }
-        let ghost = crate::mcp::resolve::active(&rig.world).expect("起動中のゴーストがある");
+        let ghost = crate::mcp::resolve::active(&rig.world)
+            .into_iter()
+            .next()
+            .expect("起動中のゴーストがある");
 
         let mcp: Vec<_> = NAMES
             .iter()
@@ -318,11 +357,14 @@ mod scope_rect {
                 .barrier_within(SPIN_WAIT)
                 .expect("載せた値が反映される");
         }
-        let ghost = crate::mcp::resolve::active(&rig.world).expect("起動中のゴーストがある");
+        let ghost = crate::mcp::resolve::active(&rig.world)
+            .into_iter()
+            .next()
+            .expect("起動中のゴーストがある");
         let ask_both =
             |rig: &mut SwitchRig| [NAMES[0], "test.marker"].map(|n| ask(&mut rig.world, &ghost, n));
         let before = ask_both(&mut rig);
-        let rebuilt = rebuild_runtime_in_place(&mut rig.world, "A");
+        let rebuilt = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
         let after = ask_both(&mut rig);
         let down = rig.shutdown();
 

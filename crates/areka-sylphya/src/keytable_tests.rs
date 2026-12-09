@@ -64,15 +64,34 @@ fn production_table_validates() {
 }
 
 #[test]
-fn production_table_has_12_file_rows_and_4_fast_rows() {
+fn production_table_has_15_file_rows_and_4_fast_rows() {
     let shapes = |home| {
         KEY_TABLE
             .iter()
             .filter(|r| matches!(r.matches, KeyMatch::Shape(_)) && r.home == Some(home))
             .count()
     };
-    assert_eq!(shapes(Home::File), 12);
+    assert_eq!(shapes(Home::File), 15);
     assert_eq!(shapes(Home::Fast), 4);
+}
+
+#[test]
+fn alias_keys_are_file_rows_only_a_fixed_writer_may_write() {
+    for name in [
+        "areka.alias.ghost",
+        "areka.alias.balloon",
+        "areka.alias.shell",
+    ] {
+        let row = rule_of(KEY_TABLE, name);
+        assert!(matches!(row.matches, KeyMatch::Shape(_)), "{name}");
+        assert_eq!(row.home, Some(Home::File), "{name}");
+        assert_eq!(
+            row.by_name,
+            ByName::Refused(Refusal::FixedWriterOnly),
+            "{name}"
+        );
+        assert_eq!(classify_set(name), SetClass::NotSettable, "{name}");
+    }
 }
 
 #[test]

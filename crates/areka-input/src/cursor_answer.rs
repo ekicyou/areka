@@ -8,9 +8,8 @@ use std::collections::HashMap;
 
 use bevy_ecs::prelude::*;
 use tracing::{debug, error};
-use windows::Win32::UI::WindowsAndMessaging::{
-    HCURSOR, IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_HELP, IDC_IBEAM, IDC_NO, IDC_SIZEALL, IDC_WAIT,
-};
+use windows_core::{PCSTR, PCWSTR};
+use wintf::ecs::CursorHandle;
 use wintf::ecs::cursor::{
     CursorAsk, CursorQuery, CursorReply, OwnedCursor, cursor_size_for_dpi, stock_cursor,
 };
@@ -19,7 +18,11 @@ use super::super::hover_region::cursor_pick::{
     Origin, Shown, Spot, WindowCursor, pick_shape, plan_cursor,
 };
 use super::super::{MouseWiring, char_scope, resolve_hit_owned};
-use areka_placement::spawn::CharWindowMarker;
+use crate::bindings::{
+    IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_HELP, IDC_IBEAM, IDC_NO, IDC_SIZEALL, IDC_WAIT,
+};
+use areka_placement::seat::{in_seat_map, seat_ghost_name};
+use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker};
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use areka_runtime::shell_cursor_table::{CursorRows, GhostCursorKeys, Shape, SystemCursor};
 
@@ -48,7 +51,7 @@ type Picked = (Shown, Option<(Shape<usize>, Origin)>);
 pub(crate) struct CharCursors {
     windows: RefCell<HashMap<Entity, (WindowCursor, Picked)>>,
     /// 読めなかった形は `None`（今の振る舞いへ）。
-    stock: Vec<(SystemCursor, Option<HCURSOR>)>,
+    stock: Vec<(SystemCursor, Option<CursorHandle>)>,
     /// (BUNDLED の番号, 寸法) → 作ったカーソル（作れなければ `None`）。
     bundled: RefCell<HashMap<(usize, u32), Option<OwnedCursor>>>,
 }
@@ -72,8 +75,8 @@ pub fn register_char_cursor(world: &mut World) {
     world.insert_resource(CursorQuery(answer_char_cursor));
 }
 
-fn stock_id(s: SystemCursor) -> windows::core::PCWSTR {
-    match s {
+fn stock_id(s: SystemCursor) -> PCWSTR {
+    let id: PCSTR = match s {
         SystemCursor::Arrow => IDC_ARROW,
         SystemCursor::Cross => IDC_CROSS,
         SystemCursor::Finger | SystemCursor::Hand | SystemCursor::Grip => IDC_HAND,
@@ -82,11 +85,13 @@ fn stock_id(s: SystemCursor) -> windows::core::PCWSTR {
         SystemCursor::No => IDC_NO,
         SystemCursor::Text => IDC_IBEAM,
         SystemCursor::Wait => IDC_WAIT,
-    }
+    };
+    // IDC_* は MAKEINTRESOURCE の整数でポインタではない（文字幅に依らない）。
+    PCWSTR(id.0.cast())
 }
 
 impl CharCursors {
-    fn stock(&self, s: SystemCursor) -> Option<HCURSOR> {
+    fn stock(&self, s: SystemCursor) -> Option<CursorHandle> {
         self.stock
             .iter()
             .find(|(k, _)| *k == s)
@@ -94,7 +99,7 @@ impl CharCursors {
     }
 
     /// 同梱の絵を寸法ごとに 1 度だけ作る。作れなければその寸法で 1 度 error を残し、指差しを出す。
-    fn bundled(&self, index: usize, bytes: &[u8], size: u32) -> Option<HCURSOR> {
+    fn bundled(&self, index: usize, bytes: &[u8], size: u32) -> Option<CursorHandle> {
         self.bundled
             .borrow_mut()
             .entry((index, size))
@@ -115,7 +120,7 @@ impl CharCursors {
         shape: &Shape<usize>,
         assets: &ShellCursorAssets,
         size: u32,
-    ) -> Option<HCURSOR> {
+    ) -> Option<CursorHandle> {
         match shape {
             Shape::File(n) => assets.cursor_for(*n, size),
             Shape::System(s) => match BUNDLED.iter().position(|(k, _)| k == s) {
@@ -123,6 +128,16 @@ impl CharCursors {
                 None => self.stock(*s),
             },
         }
+    }
+}
+
+/// 消えたキャラクターの窓の形の状態を消す。
+pub(crate) fn forget_dead_windows(world: &World) {
+    if let Some(cursors) = world.get_non_send::<CharCursors>() {
+        cursors
+            .windows
+            .borrow_mut()
+            .retain(|e, _| world.get::<CharWindowMarker>(*e).is_some());
     }
 }
 
@@ -134,14 +149,12 @@ pub(crate) fn answer_char_cursor(
     ask: &CursorAsk,
 ) -> Option<CursorReply> {
     let scope = char_scope(world, window)?;
-    world.get_non_send::<MouseWiring>()?;
-    let assets = world.get_non_send::<ShellCursorAssets>()?;
+    let seat = world.get::<GhostWindowMarker>(window)?.seat;
+    in_seat_map::<MouseWiring>(world, seat)?;
+    let assets = in_seat_map::<ShellCursorAssets>(world, seat)?;
     let cursors = world.get_non_send::<CharCursors>()?;
     // キャラクターの窓は高々数枚なので、答えるたびに消えた窓を刈る。
-    cursors
-        .windows
-        .borrow_mut()
-        .retain(|e, _| world.get::<CharWindowMarker>(*e).is_some());
+    forget_dead_windows(world);
     let prev = cursors.windows.borrow().get(&window).cloned();
 
     let resolve = || {
@@ -149,7 +162,7 @@ pub(crate) fn answer_char_cursor(
             return Spot::SeeThrough;
         }
         let (x, y) = (i64::from(ask.client.0), i64::from(ask.client.1));
-        match resolve_hit_owned(world, scope, x, y).region {
+        match resolve_hit_owned(world, window, scope, x, y).region {
             Some(r) => Spot::Region(r),
             None => Spot::Plain,
         }
@@ -187,6 +200,8 @@ pub(crate) fn answer_char_cursor(
             other => (format!("{other:?}"), None),
         };
         debug!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             region,
             scene,

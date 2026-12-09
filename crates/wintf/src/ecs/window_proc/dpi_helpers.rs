@@ -5,10 +5,9 @@
 //! - 提案位置の採否: `dpi_suggested_position_decision`
 
 use tracing::{debug, trace, warn};
-use windows::Win32::Foundation::RECT;
 
 use crate::ecs::window::DpiSuggestedRectPolicy;
-use crate::ecs::{Point, SizeI};
+use crate::ecs::{Point, RectI, SizeI};
 
 /// `WM_DPICHANGED` で OS 提案位置を採用するかの純判断。
 ///
@@ -29,7 +28,7 @@ use crate::ecs::{Point, SizeI};
 /// 呼び手は `window_pos.rs` の `WM_DPICHANGED`。
 pub(super) fn dpi_suggested_position_decision(
     policy: Option<&DpiSuggestedRectPolicy>,
-    suggested: &RECT,
+    suggested: &RectI,
 ) -> Option<(i32, i32)> {
     match policy {
         // 未付与 = 既定 = 従来挙動

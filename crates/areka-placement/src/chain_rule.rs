@@ -54,7 +54,8 @@ use super::config::{ScopeConfig, build_placement_config};
 use super::follow::Anchored;
 use super::reset_pos::DefaultPlacementBasis;
 use super::resolver::{Anchor, PointPx};
-use super::spawn::GhostWindows;
+use super::seat::{GhostSeatId, seat_ghost_name};
+use super::seat_windows::{seat_state, seat_windows};
 use super::sticky_group_ledger::StickyGroupLedger;
 
 /// 1 スコープの鎖の見方（規則の入力）。
@@ -115,9 +116,12 @@ impl ChainRule {
     /// World から組む。descript の揃え方と `defaultx` は並べ直しの材料（[`DefaultPlacementBasis`]）
     /// から、今の揃え方は `windows`（スコープ, キャラ窓）の [`Anchored`] から読む。材料が無ければ
     /// 全スコープを下端・`defaultx` 無しと見る（[`ChainRule::has_basis`] が偽。記録は呼び手が残す）。
-    pub(crate) fn of(world: &World, windows: impl IntoIterator<Item = (usize, Entity)>) -> Self {
-        let config = world
-            .get_resource::<DefaultPlacementBasis>()
+    pub(crate) fn of(
+        world: &World,
+        seat: GhostSeatId,
+        windows: impl IntoIterator<Item = (usize, Entity)>,
+    ) -> Self {
+        let config = seat_state::<DefaultPlacementBasis>(world, seat)
             .map(|b| build_placement_config(&b.source.ghost_kv, &b.source.shell_kv));
         let fallback = ScopeConfig::default();
         let scopes = windows
@@ -139,11 +143,12 @@ impl ChainRule {
         Self::sorted(scopes, config.is_some())
     }
 
-    /// 窓の一式（[`GhostWindows`]）の全スコープで組む（無ければ空）。
-    pub(crate) fn of_ghost_windows(world: &World) -> Self {
-        let windows = world.get_resource::<GhostWindows>();
+    /// 席の窓の一式（[`GhostWindows`](super::spawn::GhostWindows)）の全スコープで組む（無ければ空）。
+    pub(crate) fn of_ghost_windows(world: &World, seat: GhostSeatId) -> Self {
+        let windows = seat_windows(world, seat);
         Self::of(
             world,
+            seat,
             windows
                 .into_iter()
                 .flat_map(|gw| gw.scopes().filter_map(|s| Some((s, gw.char_window(s)?)))),
@@ -193,6 +198,15 @@ impl ChainRule {
             .iter()
             .rev()
             .find(|(s, terms)| *s < scope && view.joins(terms))
+            .map(|&(s, _)| s)
+    }
+
+    /// 直前に窓のあるスコープ: `scope` より下の番号で列にある一番近いスコープ（鎖に入るかを問わない）。
+    pub(crate) fn before(&self, scope: usize) -> Option<usize> {
+        self.scopes
+            .iter()
+            .rev()
+            .find(|&&(s, _)| s < scope)
             .map(|&(s, _)| s)
     }
 
@@ -257,25 +271,31 @@ pub struct BootChain {
 /// 残す。材料（[`DefaultPlacementBasis`]）が無ければ `warn!` を 1 行出し、下端・`defaultx` 0 で組む。
 pub fn boot_chain(
     world: &World,
+    seat: GhostSeatId,
     states: &[ScopeChainState],
     targets: &[(usize, Entity, PointPx)],
 ) -> BootChain {
     let rule = ChainRule::of(
         world,
+        seat,
         targets.iter().map(|&(scope, window, _)| (scope, window)),
     );
     if !rule.has_basis() {
         warn!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             "chain_finalize: 配置の材料（DefaultPlacementBasis）が無いので、記憶に位置の無いスコープを下端の揃え方・defaultx 0 として解く"
         );
     }
-    let ledger = world.get_resource::<StickyGroupLedger>();
-    let ghost_windows = world.get_resource::<GhostWindows>();
+    let ledger = seat_state::<StickyGroupLedger>(world, seat);
+    let ghost_windows = seat_windows(world, seat);
     let mut chain = BootChain::default();
     let mut skipped = false;
     for (s, t) in states.iter().zip(targets) {
         if !rule.joins(ChainView::Boot, s.scope) {
             debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope = s.scope,
                 x = s.current_x,
                 "chain_finalize: 左右の辺のスコープは動かさず、横の連なりの基準にもしない（resolver と同じ）"
@@ -303,6 +323,8 @@ pub fn boot_chain(
             )
         {
             debug!(
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 prev_scope = prev.scope,
                 scope = s.scope,
                 "chain_finalize: 覚えた印を、左右の辺のスコープを飛ばした鎖の前の窓との組として読む"

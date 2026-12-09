@@ -5,19 +5,31 @@
 
 pub mod balloon;
 pub mod balloon_wheel;
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+mod bindings;
 pub mod char_watch;
 pub mod choice_drain;
 pub mod click;
 mod drag;
 pub mod hooks;
 mod hover_region;
+pub mod seat_route;
 pub mod shell_box;
 pub mod shell_box_handler;
 pub(crate) mod throttle;
 pub mod user_break;
+pub mod user_response;
 mod wheel;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use areka_emo_present::EmoPresenter;
@@ -26,7 +38,9 @@ use bevy_ecs::prelude::*;
 use wintf::ecs::drag::{OnDragEnd, OnDragStart};
 use wintf::ecs::pointer::{DoubleClick, OnPointerMoved, OnPointerPressed, Phase, PointerState};
 
-use areka_placement::spawn::CharWindowMarker;
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut};
+use areka_placement::seat_windows::seat_window_entities;
+use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::hit_region::{HitRegion, resolve_hit_region};
 use throttle::{MouseMoveThrottle, plan_mouse_move};
@@ -61,6 +75,8 @@ pub struct MouseWiring {
     hover: HashMap<Entity, hover_region::HoverState>,
     /// 窓ごとのホイールの溜め（鍵＝キャラ窓の entity・[`wheel::WheelAccum`]）。
     wheel: HashMap<Entity, wheel::WheelAccum>,
+    /// 応答の履歴に載せるゴースト名（一覧の値を切り詰めたもの・試験の構築子では空）。
+    ghost: Arc<str>,
 }
 
 /// 押下ハンドラが預かる右ダブルクリック 1 件分の材料。
@@ -110,6 +126,7 @@ impl MouseWiring {
             presses: HashMap::new(),
             hover: HashMap::new(),
             wheel: HashMap::new(),
+            ghost: Arc::from(""),
         }
     }
 
@@ -129,6 +146,7 @@ impl MouseWiring {
             presses: HashMap::new(),
             hover: HashMap::new(),
             wheel: HashMap::new(),
+            ghost: Arc::from(""),
         }
     }
 
@@ -281,9 +299,10 @@ impl MouseWiring {
         );
     }
 
-    /// マウスの知らせを 1 件送る。失敗は warn＋何もしない。返り値は送れたか。
+    /// マウスの知らせを 1 件送り、送れたら応答の履歴に積む。失敗は warn＋何もしない。返り値は送れたか。
     fn send_mouse(&self, input: MouseInput, kind_name: &'static str) -> bool {
         let scope = input.scope;
+        let record = input.clone();
         if self.sender.send(KanadeMsg::Mouse(input)).is_err() {
             tracing::warn!(
                 event = "mouse_send_failed",
@@ -293,6 +312,7 @@ impl MouseWiring {
             );
             return false;
         }
+        user_response::push_mouse(&self.ghost, record);
         true
     }
 
@@ -321,15 +341,22 @@ impl MouseWiring {
 
 /// ゴーストの起動に成功するごとに本体が呼ぶ（状態の載せ替え＝n 回・系は登録しない）。
 ///
-/// kanade Sender クローンで `MouseWiring`（NonSend・`RegionSource::Presenter`）を World へ挿入する。
-/// `RuntimeWiring` 挿入（`wire_runtime` の `insert_non_send`）と同型・self-gating＝窓 spawn と挿入の順序に
-/// 依存しない（click-through 登録と同型）。
+/// kanade Sender クローンで `MouseWiring`（`RegionSource::Presenter`）を作り、席を据えるまで預ける
+/// （[`seat_route::bind_pending_input`] が席の表へ移す）。
+/// self-gating＝窓 spawn と挿入の順序に依存しない（click-through 登録と同型）。
 ///
-/// `wire_runtime` 成功時（`wired=true`）に呼ばれる前提で `Presenter` を選ぶ。boot 成功時は
-/// `RuntimeWiring` 挿入済みゆえ presenter 経由の region 解決が成立する（万一 presenter 不在でも
+/// `wire_runtime` 成功時（`wired=true`）に呼ばれる前提で `Presenter` を選ぶ。region は押された時に
+/// 窓の席の `RuntimeWiring`（`put_session` が席の表へ据える）の presenter で解く（席に結線が無ければ
 /// `resolve_region` が region None へ正常縮退する）。
-pub fn wire_mouse_input(world: &mut World, sender: Sender<KanadeMsg>) {
-    world.insert_non_send(MouseWiring::new(sender, RegionSource::Presenter));
+///
+/// `ghost` は応答の履歴に載せるゴースト名（一覧の値）。kanade の答えの外の口もここで設置する（冪等）。
+pub fn wire_mouse_input(world: &mut World, sender: Sender<KanadeMsg>, ghost: &str) {
+    user_response::connect_kanade();
+    let mut name = ghost.to_string();
+    user_response::fit_text(&mut name);
+    let mut wiring = MouseWiring::new(sender, RegionSource::Presenter);
+    wiring.ghost = Arc::from(name);
+    seat_route::pending(world).mouse = Some(wiring);
 }
 
 /// キャラ窓へポインタハンドラ（[`on_char_pointer_moved`]／[`on_char_pointer_pressed`]）を装着する。
@@ -356,13 +383,8 @@ pub fn wire_mouse_input(world: &mut World, sender: Sender<KanadeMsg>) {
 /// 包みが同じ `on_char_drag_end` を先に呼ぶので位置の保存は続く。順を入れ替えない
 /// （`spawn_ghost_windows` の直後に呼ぶ。逆にすると spawn が包みを上書きし、知らせが止まる）。
 /// バルーン窓（`OnDragEnd(on_balloon_drag_end)`）には何も付けない。
-pub fn attach_char_pointer_handlers(world: &mut World) {
-    // `&mut World` を借用中にクエリで別の可変借用を取れないため、まず対象 entity を
-    // 収集してから 1 件ずつ挿入する。
-    let char_windows: Vec<Entity> = world
-        .query_filtered::<Entity, With<CharWindowMarker>>()
-        .iter(world)
-        .collect();
+pub fn attach_char_pointer_handlers(world: &mut World, seat: GhostSeatId) {
+    let char_windows = seat_window_entities::<CharWindowMarker>(world, seat);
     for e in char_windows {
         world.entity_mut(e).insert((
             OnPointerMoved(on_char_pointer_moved),
@@ -381,16 +403,15 @@ pub fn attach_char_pointer_handlers(world: &mut World) {
 // （伝播続行）。キャラ窓への登録は `attach_char_pointer_handlers` で行う。
 // ---------------------------------------------------------------------------
 
-/// キャラ窓 `CharWindowMarker.scope`（usize→u32）を取り出す（実値 {0,1} を `debug_assert`）。
+/// キャラ窓 `CharWindowMarker.scope`（usize→u32）を上限つきの採番で取り出す。
 ///
-/// マーカー不在（本来キャラ窓には常在）は `None` を返し、呼び手は no-op で縮退する（panic しない）。
+/// マーカー不在（本来キャラ窓には常在）と上限越え（`window_scope` が理由を記録する）は `None` を返し、
+/// 呼び手は no-op で縮退する（panic しない）。
 ///
 /// モジュール外から呼べるのは、メニュー側も「右クリックされた窓のスコープ」を同じ規則で
 /// 引くためである。
 pub fn char_scope(world: &World, entity: Entity) -> Option<u32> {
-    let scope = world.get::<CharWindowMarker>(entity)?.scope;
-    debug_assert!(scope <= 1, "scope は {{0,1}} を想定: {scope}");
-    Some(scope as u32)
+    areka_runtime::target_map::window_scope(world.get::<CharWindowMarker>(entity)?.scope)
 }
 
 /// (scope, 窓 client 物理 px) → [`HitRegion`] を owned で解決する。
@@ -403,23 +424,39 @@ pub fn char_scope(world: &World, entity: Entity) -> Option<u32> {
 ///
 /// 返り値には `region` に加えて配信空間の座標 [`HitRegion::surface_point`] が載る。
 /// 呼び手はこれを `MouseInput{x,y}` へ載せ、throttle へは受領した client px を渡す。
-fn resolve_hit_owned(world: &World, scope: u32, x: i64, y: i64) -> HitRegion {
-    let wiring = world
-        .get_non_send::<MouseWiring>()
-        .expect("MouseWiring は呼び手が存在確認済み（self-gating）");
-    // 共有借用同士（&MouseWiring と &RuntimeWiring）ゆえ両立する。presenter は RuntimeWiring 不在で None。
-    let presenter = world
-        .get_non_send::<RuntimeWiring>()
-        .map(RuntimeWiring::presenter);
+fn resolve_hit_owned(world: &World, window: Entity, scope: u32, x: i64, y: i64) -> HitRegion {
+    let wiring = window_mouse_wiring(world, window)
+        .expect("MouseWiring は呼び手が窓の席で存在確認済み（self-gating）");
+    // 共有借用同士（&MouseWiring と &RuntimeWiring）ゆえ両立する。presenter は窓の席の RuntimeWiring 不在で None。
+    let presenter = window_runtime_wiring(world, window).map(RuntimeWiring::presenter);
     wiring.resolve_region(world, presenter, scope, x, y)
+}
+
+/// 窓の席（席の印が無ければ `None`）。
+pub(crate) fn window_seat(world: &World, window: Entity) -> Option<GhostSeatId> {
+    world.get::<GhostWindowMarker>(window).map(|m| m.seat)
+}
+
+/// 窓の席のマウスの結線（記録しない。記録して捨てる口は [`seat_route::seat_wiring`]）。
+pub(crate) fn window_mouse_wiring(world: &World, window: Entity) -> Option<&MouseWiring> {
+    in_seat_map::<MouseWiring>(world, window_seat(world, window)?)
+}
+
+fn mouse_wiring_mut(world: &mut World, seat: GhostSeatId) -> &mut MouseWiring {
+    in_seat_map_mut::<MouseWiring>(world, seat).expect("MouseWiring は呼び手が席で存在確認済み")
+}
+
+/// 窓の席の毎フレームの結線（窓に席の印が無い・席に結線が無ければ `None`）。
+pub(crate) fn window_runtime_wiring(world: &World, window: Entity) -> Option<&RuntimeWiring> {
+    in_seat_map::<RuntimeWiring>(world, window_seat(world, window)?)
 }
 
 /// キャラ窓のポインタ移動ハンドラ（Bubble のみ処理）。
 ///
 /// `CharWindowMarker.scope` と `PointerState.client_point`（窓 client 物理 px・前処理せず resolver へ
 /// 渡す）を取り、当たり判定を解決し `plan_mouse_move` の間引き判定を通して送出条件成立時のみ
-/// `KanadeMsg::Mouse(Move)` を送出する。`MouseWiring` 不在（wiring 前）は self-gating no-op（false・
-/// trace）。Tunnel 相は伝播続行のため常に false。
+/// `KanadeMsg::Mouse(Move)` を送出する。窓の席に `MouseWiring` が無ければ窓ごとに 1 度 `input_seat_unresolved`
+/// を記録して false。Tunnel 相は伝播続行のため常に false。
 ///
 /// 座標: 間引きの位置比較は受領した client px のまま、配信する
 /// `MouseInput{x,y}` は resolver が返した `surface_point`（縮約後サーフェス px）。
@@ -439,11 +476,10 @@ pub fn on_char_pointer_moved(
         return true;
     }
 
-    // self-gating: MouseWiring 不在（wiring 前）は no-op（trace）。
-    if world.get_non_send::<MouseWiring>().is_none() {
-        tracing::trace!(event = "mouse_moved_no_wiring", "MouseWiring 不在: no-op");
+    let Some(seat) = window_mouse_wiring(world, entity).and(window_seat(world, entity)) else {
+        seat_route::warn_unresolved_once::<MouseWiring>(world, entity);
         return false;
-    }
+    };
     let Some(scope) = char_scope(world, entity) else {
         return false;
     };
@@ -451,10 +487,8 @@ pub fn on_char_pointer_moved(
     let y = state.client_point.y as i64;
 
     // presenter 借用を解いて解決結果を owned で取り出してから &mut MouseWiring を取る。
-    let hit = resolve_hit_owned(world, scope, x, y);
-    let mut wiring = world
-        .get_non_send_mut::<MouseWiring>()
-        .expect("MouseWiring は直上で存在確認済み");
+    let hit = resolve_hit_owned(world, entity, scope, x, y);
+    let wiring = mouse_wiring_mut(world, seat);
     // throttle 比較＝client px（縮約前）／配信＝surface_point（縮約後）。
     wiring.plan_and_send_move(scope, (x, y), hit.surface_point, hit.region)
 }
@@ -499,7 +533,7 @@ pub fn on_char_pointer_pressed(
     //
     // 結線済み（`MouseWiring` 在）で Shift 非押下なら Ctrl は無視し、下の左ダブルクリックの経路へ
     // そのまま落とす。終了指示を送るのはメニューの「終了」と OS の窓の閉鎖要求の受け口である。
-    let wired = world.get_non_send::<MouseWiring>().is_some();
+    let wired = window_mouse_wiring(world, entity).is_some();
     if state.ctrl_down && state.double_click == DoubleClick::Left && (!wired || state.shift_down) {
         tracing::info!(
             event = "mouse_escape_close",
@@ -529,21 +563,18 @@ pub fn on_char_pointer_pressed(
         }
     };
 
-    // self-gating: MouseWiring 不在（wiring 前）は no-op（trace）。強制退避は上で処理済み。
-    if !wired {
-        tracing::trace!(event = "mouse_pressed_no_wiring", "MouseWiring 不在: no-op");
+    // 強制退避は上で処理済み。
+    let Some((seat, _, _)) = seat_route::seat_wiring::<MouseWiring>(world, entity) else {
         return false;
-    }
+    };
     let Some(scope) = char_scope(world, entity) else {
         return false;
     };
     let x = state.client_point.x as i64;
     let y = state.client_point.y as i64;
 
-    let hit = resolve_hit_owned(world, scope, x, y);
-    let mut wiring = world
-        .get_non_send_mut::<MouseWiring>()
-        .expect("MouseWiring は直上で存在確認済み");
+    let hit = resolve_hit_owned(world, entity, scope, x, y);
+    let wiring = mouse_wiring_mut(world, seat);
     // 座標は surface_point（縮約後サーフェス px）。クリックは throttle を通らない。
     if right {
         // 右は送らずに預かる。送るかどうかはメニュー側が決める（[`PendingDoubleClick`] の不変条件）。
@@ -574,7 +605,16 @@ mod menu_tests;
 mod char_clamp_tests;
 
 #[cfg(test)]
+mod char_scope_tests;
+
+#[cfg(test)]
 mod spawn_assembly_tests;
 
 #[cfg(test)]
 mod crash_report_tests;
+
+#[cfg(test)]
+mod user_response_tests;
+
+#[cfg(test)]
+mod send_mouse_record_tests;

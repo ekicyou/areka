@@ -34,15 +34,22 @@
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
 use std::cell::{Cell, RefCell};
+use std::ptr::null_mut;
 use std::time::Instant;
 use tracing::{debug, error, trace, warn};
-use windows::Win32::Foundation::*;
-use windows::Win32::UI::WindowsAndMessaging::*;
+
+use crate::bindings::{
+    BeginDeferWindowPos, DeferWindowPos, EndDeferWindowPos, GetWindowRect, HDWP, HWND, RECT,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+};
+use crate::ecs::types::{RectI, from_rect};
+use crate::win_style::SetWindowPosFlags;
 
 use super::components::Window;
 use super::transition_diag::{
     self, EnqueueRecord, FlushRecord, FlushStage, WriteRecord, WriteStage, WriteTag,
 };
+use super::window_handle::WindowHandle;
 
 // ============================================================================
 // SELF_INITIATED_DEPTH - SetWindowPos ネストカウンタ (スレッド局所)
@@ -117,33 +124,51 @@ impl Drop for SetWindowPosGuard {
 /// * `hwnd_insert_after` - Z-order 挿入位置（`None` で変更なし）
 /// * `x`, `y` - ウィンドウ左上座標
 /// * `cx`, `cy` - ウィンドウ幅・高さ
-/// * `flags` - `SET_WINDOW_POS_FLAGS`
+/// * `flags` - `SetWindowPos` のフラグ
 pub unsafe fn guarded_set_window_pos(
-    hwnd: HWND,
-    hwnd_insert_after: Option<HWND>,
+    hwnd: WindowHandle,
+    hwnd_insert_after: Option<WindowHandle>,
     x: i32,
     y: i32,
     cx: i32,
     cy: i32,
-    flags: SET_WINDOW_POS_FLAGS,
-) -> windows::core::Result<()> {
+    flags: SetWindowPosFlags,
+) -> windows_core::Result<()> {
+    let args = WindowPosArgs {
+        hwnd: hwnd.hwnd(),
+        hwnd_insert_after: hwnd_insert_after.map(WindowHandle::hwnd),
+        x,
+        y,
+        cx,
+        cy,
+        flags,
+    };
+    // SAFETY: 渡すのは呼び出し側が持つ取っ手と整数だけ（上の `# Safety`）。
+    unsafe { set_window_pos(&args) }
+}
+
+/// 自発のカウンタを持ち上げて `SetWindowPos` を 1 本呼ぶ。
+///
+/// # Safety
+/// `SetWindowPos` Win32 API の unsafe 呼び出しを内包する。
+unsafe fn set_window_pos(args: &WindowPosArgs) -> windows_core::Result<()> {
     let _guard = SetWindowPosGuard::new(); // Drop でカウンタ -1
 
-    log_window_write(
-        &WindowPosArgs {
-            hwnd,
-            hwnd_insert_after,
-            x,
-            y,
-            cx,
-            cy,
-            flags,
-        },
-        VIA_SET_WINDOW_POS,
-    );
+    log_window_write(args, VIA_SET_WINDOW_POS);
 
-    unsafe { SetWindowPos(hwnd, hwnd_insert_after, x, y, cx, cy, flags) }?;
-    Ok(())
+    // SAFETY: Win32 境界。渡すのは呼び出し側が持つ取っ手と整数だけで、無効な取っ手は失敗で返る。
+    unsafe {
+        SetWindowPos(
+            args.hwnd,
+            args.hwnd_insert_after.unwrap_or(null_mut()),
+            args.x,
+            args.y,
+            args.cx,
+            args.cy,
+            args.flags.0,
+        )
+    }
+    .ok()
 }
 
 /// 窓書込 1 回の実施ログ（**診断手順の固定トークン**）。
@@ -177,7 +202,7 @@ const VIA_DEFER_WINDOW_POS: &str = "DeferWindowPos";
 /// 窓書込 1 回の実施ログを出す（両経路で**同一の字面**）。
 fn log_window_write(args: &WindowPosArgs, via: &'static str) {
     debug!(
-        hwnd = format!("0x{:X}", args.hwnd.0 as usize),
+        hwnd = format!("0x{:X}", args.hwnd as usize),
         x = args.x, y = args.y, cx = args.cx, cy = args.cy,
         flags = ?args.flags,
         via = via,
@@ -195,13 +220,13 @@ fn log_window_write(args: &WindowPosArgs, via: &'static str) {
 /// キューに追加して`tick`後に遅延実行することで、World借用競合を防止する。
 #[derive(Debug, Clone)]
 pub struct SetWindowPosCommand {
-    pub hwnd: HWND,
+    pub hwnd: WindowHandle,
     pub x: i32,
     pub y: i32,
     pub width: i32,
     pub height: i32,
-    pub flags: SET_WINDOW_POS_FLAGS,
-    pub hwnd_insert_after: Option<HWND>,
+    pub flags: SetWindowPosFlags,
+    pub hwnd_insert_after: Option<WindowHandle>,
     /// 要求元の語彙タグ（**観測専用**）。
     ///
     /// 「どの経路が・どのキャラの・どの種別の窓へ書いたか」を書込レコードの 1 行に載せる
@@ -230,12 +255,12 @@ pub(crate) fn record_ui_thread() {
 /// 控えが無い（`WinApp::run` を回していない・テストの実行ファイル）か、控えと同じスレッドなら
 /// true。違うスレッドなら `error!` を 1 行（窓・控えのスレッド・今のスレッド）残して false。
 /// 控えを引数で受けるのは、テストがプロセス全体の控えを立てずに 3 通りを試すため。
-fn admits_enqueue(hwnd: HWND, ui_thread: Option<std::thread::ThreadId>) -> bool {
+fn admits_enqueue(hwnd: WindowHandle, ui_thread: Option<std::thread::ThreadId>) -> bool {
     let current = std::thread::current().id();
     match ui_thread {
         Some(ui) if ui != current => {
             error!(
-                hwnd = ?hwnd,
+                hwnd = ?hwnd.hwnd(),
                 ui_thread = ?ui,
                 current_thread = ?current,
                 "SetWindowPosCommand::enqueue called off the UI thread; command dropped"
@@ -259,10 +284,11 @@ fn admits_enqueue(hwnd: HWND, ui_thread: Option<std::thread::ThreadId>) -> bool 
 /// `GetWindowRect` へ渡すのは呼び出し側が保持する `HWND` と、本関数がスタック上に確保した
 /// `RECT` への排他参照だけであり、いずれも呼出のあいだ生存する。無効なハンドルに対しては
 /// API が安全に失敗を返す（不正なポインタ参照は起きない）ため、偽ハンドルでも健全である。
-pub(crate) fn read_back_window_rect(hwnd: HWND) -> Option<RECT> {
+pub(crate) fn read_back_window_rect(hwnd: HWND) -> Option<RectI> {
     let mut rect = RECT::default();
-    if unsafe { GetWindowRect(hwnd, &mut rect) }.is_ok() {
-        Some(rect)
+    // SAFETY: 上の `# Safety` のとおり、取っ手とスタックの `rect` だけを渡す。
+    if unsafe { GetWindowRect(hwnd, &mut rect) }.as_bool() {
+        Some(from_rect(rect))
     } else {
         None
     }
@@ -293,7 +319,7 @@ pub(crate) struct WindowPosArgs {
     /// 高さ。
     pub cy: i32,
     /// `SetWindowPos` フラグ（per-window に持てるので Z 専用も同居できる）。
-    pub flags: SET_WINDOW_POS_FLAGS,
+    pub flags: SetWindowPosFlags,
 }
 
 /// 指令 1 件を書込引数へ写す（純関数）。
@@ -301,8 +327,8 @@ pub(crate) struct WindowPosArgs {
 /// **7 項目をそのまま運ぶだけ**である。観測専用の `tag` は引数に影響しない。
 pub(crate) fn window_pos_args(cmd: &SetWindowPosCommand) -> WindowPosArgs {
     WindowPosArgs {
-        hwnd: cmd.hwnd,
-        hwnd_insert_after: cmd.hwnd_insert_after,
+        hwnd: cmd.hwnd.hwnd(),
+        hwnd_insert_after: cmd.hwnd_insert_after.map(WindowHandle::hwnd),
         x: cmd.x,
         y: cmd.y,
         cx: cmd.width,
@@ -371,9 +397,9 @@ fn begin_batch(count: usize) -> Option<HDWP> {
     if FORCE_BATCH_BEGIN_FAILURE.with(|cell| *cell.borrow()) {
         return None;
     }
-    // SAFETY: Win32 境界。確保するだけで所有権も生存参照も持ち出さない。失敗は
-    // `Result` で返り、無効ハンドルは windows crate 側で `Err` へ畳まれている。
-    unsafe { BeginDeferWindowPos(i32::try_from(count).unwrap_or(i32::MAX)) }.ok()
+    // SAFETY: Win32 境界。確保するだけで所有権も生存参照も持ち出さない。失敗は null で返る。
+    let batch = unsafe { BeginDeferWindowPos(i32::try_from(count).unwrap_or(i32::MAX)) };
+    (!batch.is_null()).then_some(batch)
 }
 
 /// 指令列を **1 バッチ**で投入して一度に適用する。
@@ -425,13 +451,18 @@ unsafe fn apply_as_batch(
             DeferWindowPos(
                 batch,
                 args.hwnd,
-                args.hwnd_insert_after,
+                args.hwnd_insert_after.unwrap_or(null_mut()),
                 args.x,
                 args.y,
                 args.cx,
                 args.cy,
-                args.flags,
+                args.flags.0,
             )
+        };
+        let next = if next.is_null() {
+            Err(windows_core::Error::from_thread())
+        } else {
+            Ok(next)
         };
         if observe && let Some(slot) = call_us.get_mut(index) {
             *slot = started.map_or(0, transition_diag::elapsed_us);
@@ -454,7 +485,7 @@ unsafe fn apply_as_batch(
     }
 
     // SAFETY: Win32 境界。`batch` はここまでの積み上げが返した有効なハンドルである。
-    if let Err(error) = unsafe { EndDeferWindowPos(batch) } {
+    if let Err(error) = unsafe { EndDeferWindowPos(batch) }.ok() {
         warn!(error = ?error, "EndDeferWindowPos failed");
         return Err(BatchDegrade::EndFailed);
     }
@@ -480,17 +511,7 @@ unsafe fn apply_sequentially(
         let args = window_pos_args(cmd);
         let started = observe.then(Instant::now);
         // SAFETY: Win32 境界。ラッパーが自発カウンタを持ち上げたうえで呼ぶ。
-        let result = unsafe {
-            guarded_set_window_pos(
-                args.hwnd,
-                args.hwnd_insert_after,
-                args.x,
-                args.y,
-                args.cx,
-                args.cy,
-                args.flags,
-            )
-        };
+        let result = unsafe { set_window_pos(&args) };
         if observe && let Some(slot) = call_us.get_mut(index) {
             *slot = started.map_or(0, transition_diag::elapsed_us);
         }
@@ -518,14 +539,14 @@ unsafe fn apply_sequentially(
 /// `SWP_SHOWWINDOW`／`SWP_HIDEWINDOW`／`SWP_FRAMECHANGED` などは**表示状態や非クライアント
 /// 領域を動かす**副作用を持ち、位置・寸の「後勝ち」では合成できない。ゆえに許可集合を
 /// 列挙し、**知らないフラグは畳まない**側へ倒す（新しいフラグが増えても既定で安全）。
-const COALESCIBLE_FLAGS: u32 = SWP_NOZORDER.0 | SWP_NOACTIVATE.0 | SWP_NOMOVE.0 | SWP_NOSIZE.0;
+const COALESCIBLE_FLAGS: u32 = (SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE) as u32;
 
 /// 合流に**必要**なフラグ。
 ///
 /// `SWP_NOZORDER` を欠く指令は Z 順を動かす＝`ghost-window-zorder` の維持系が積む Z 専用
 /// 指令がこれに当たる。`SWP_NOACTIVATE` を欠く指令は活性化という副作用を持つ。
 /// どちらも位置・寸の合成では保存できないので合流の対象にも先にもしない。
-const REQUIRED_FOR_COALESCE: u32 = SWP_NOZORDER.0 | SWP_NOACTIVATE.0;
+const REQUIRED_FOR_COALESCE: u32 = (SWP_NOZORDER | SWP_NOACTIVATE) as u32;
 
 /// 指令が合流に関与してよいか（対象にも先にもなり得るか）。
 ///
@@ -543,10 +564,10 @@ fn is_coalescible(cmd: &SetWindowPosCommand) -> bool {
 /// **仕切り直す**。畳むと当該窓のジオメトリ書込がその指令より前へ移り、Z 指令との相対順が
 /// 変わってしまうためである（最終状態の一致だけでなく順序も保つ）。別の窓の指令は仕切りにならない——`SWP_NOZORDER` 付きの書込は
 /// 他窓の状態に触れないからである。
-fn find_merge_target(queue: &[SetWindowPosCommand], hwnd: HWND) -> Option<usize> {
+fn find_merge_target(queue: &[SetWindowPosCommand], hwnd: WindowHandle) -> Option<usize> {
     let mut first = None;
     for (index, existing) in queue.iter().enumerate() {
-        if existing.hwnd != hwnd {
+        if existing.hwnd.as_raw() != hwnd.as_raw() {
             continue;
         }
         if is_coalescible(existing) {
@@ -565,10 +586,10 @@ fn find_merge_target(queue: &[SetWindowPosCommand], hwnd: HWND) -> Option<usize>
 /// 呼び出し側は両者が [`is_coalescible`] であることを保証すること——本関数は合流後の
 /// フラグを 4 ビットから組み直すので、それ以外のフラグが載っていると黙って落ちる。
 fn merge_into(base: &mut SetWindowPosCommand, later: &SetWindowPosCommand) {
-    let base_nomove = (base.flags.0 & SWP_NOMOVE.0) != 0;
-    let base_nosize = (base.flags.0 & SWP_NOSIZE.0) != 0;
-    let later_nomove = (later.flags.0 & SWP_NOMOVE.0) != 0;
-    let later_nosize = (later.flags.0 & SWP_NOSIZE.0) != 0;
+    let base_nomove = (base.flags.0 & SWP_NOMOVE as u32) != 0;
+    let base_nosize = (base.flags.0 & SWP_NOSIZE as u32) != 0;
+    let later_nomove = (later.flags.0 & SWP_NOMOVE as u32) != 0;
+    let later_nosize = (later.flags.0 & SWP_NOSIZE as u32) != 0;
 
     if !later_nomove {
         base.x = later.x;
@@ -587,7 +608,7 @@ fn merge_into(base: &mut SetWindowPosCommand, later: &SetWindowPosCommand) {
     if base_nosize && later_nosize {
         flags |= SWP_NOSIZE;
     }
-    base.flags = flags;
+    base.flags = SetWindowPosFlags(flags as u32);
 
     // `base.tag` は触らない: 合流後の 1 本の出所は、`merged_into_seq` が指す先着の枠と一致させる。
 }
@@ -633,13 +654,13 @@ impl SetWindowPosCommand {
     /// 要求語彙タグは付かない（[`WriteTag::UNTAGGED`]）。付けるには [`with_tag`](Self::with_tag)
     /// を続ける。
     pub fn new(
-        hwnd: HWND,
+        hwnd: WindowHandle,
         x: i32,
         y: i32,
         width: i32,
         height: i32,
-        flags: SET_WINDOW_POS_FLAGS,
-        hwnd_insert_after: Option<HWND>,
+        flags: SetWindowPosFlags,
+        hwnd_insert_after: Option<WindowHandle>,
     ) -> Self {
         Self {
             hwnd,
@@ -676,7 +697,7 @@ impl SetWindowPosCommand {
         }
         crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::WINDOW_CMD);
         trace!(
-            hwnd = ?cmd.hwnd,
+            hwnd = ?cmd.hwnd.hwnd(),
             x = cmd.x,
             y = cmd.y,
             width = cmd.width,
@@ -803,7 +824,7 @@ pub fn flush_window_pos_commands() {
                     cx: cmd.width,
                     cy: cmd.height,
                     flags: cmd.flags.0,
-                    after: read_back_window_rect(cmd.hwnd),
+                    after: read_back_window_rect(cmd.hwnd.hwnd()),
                     call_us: call_us.get(index).copied().unwrap_or(0),
                     ok: ok.get(index).copied().unwrap_or(false),
                     in_batch,
@@ -900,30 +921,34 @@ mod tests {
 
     #[test]
     fn test_set_window_pos_command_new_stores_all_fields() {
-        let hwnd = HWND(0x1000 as *mut _);
-        let after = HWND(0x2000 as *mut _);
-        let cmd = SetWindowPosCommand::new(hwnd, 10, 20, 300, 400, SWP_NOACTIVATE, Some(after));
-        assert_eq!(cmd.hwnd, hwnd);
+        let hwnd = WindowHandle::from_raw(0x1000 as *mut _);
+        let after = WindowHandle::from_raw(0x2000 as *mut _);
+        let flags = SetWindowPosFlags(SWP_NOACTIVATE as u32);
+        let cmd = SetWindowPosCommand::new(hwnd, 10, 20, 300, 400, flags, Some(after));
+        assert_eq!(cmd.hwnd.as_raw(), hwnd.as_raw());
         assert_eq!(cmd.x, 10);
         assert_eq!(cmd.y, 20);
         assert_eq!(cmd.width, 300);
         assert_eq!(cmd.height, 400);
-        assert_eq!(cmd.flags, SWP_NOACTIVATE);
-        assert_eq!(cmd.hwnd_insert_after, Some(after));
+        assert_eq!(cmd.flags, flags);
+        assert_eq!(
+            cmd.hwnd_insert_after.map(WindowHandle::as_raw),
+            Some(after.as_raw())
+        );
     }
 
     #[test]
     fn test_set_window_pos_command_new_allows_none_insert_after() {
         let cmd = SetWindowPosCommand::new(
-            HWND(0x1 as *mut _),
+            WindowHandle::from_raw(0x1 as *mut _),
             0,
             0,
             0,
             0,
-            SET_WINDOW_POS_FLAGS(0),
+            SetWindowPosFlags(0),
             None,
         );
-        assert_eq!(cmd.hwnd_insert_after, None);
+        assert!(cmd.hwnd_insert_after.is_none());
     }
 
     #[test]

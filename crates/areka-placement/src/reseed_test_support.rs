@@ -11,7 +11,7 @@ use crate::config::BalloonXMode;
 use crate::follow::{MonitorSnapshot, OffsetBase};
 use crate::resolver::{Anchor, PointPx, RectPx, ScopePlacement, SizePx};
 use crate::source::{DescriptSource, GhostTitles};
-use crate::spawn::{GhostWindows, spawn_ghost_windows};
+use crate::spawn::GhostWindows;
 use crate::test_support::{give_fake_handles, kv};
 
 pub(crate) const CHAR0: SizePx = SizePx { w: 434, h: 687 };
@@ -72,7 +72,7 @@ pub(crate) fn world_from(placements: &[ScopePlacement], dpi: u16) -> (World, Gho
         }],
     });
     let titles = GhostTitles::from_scope_titles([(0, "s".to_string()), (1, "k".to_string())]);
-    let windows = spawn_ghost_windows(&mut world, placements, &titles);
+    let windows = crate::test_support::spawn_first_seat_windows(&mut world, placements, &titles);
     give_fake_handles(&mut world, &windows);
     // `WindowHandle` の付与の hook が偽 HWND の DPI（取れず 96）を遅延で書くので、流してから置く。
     world.flush();

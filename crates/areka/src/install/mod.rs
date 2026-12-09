@@ -7,11 +7,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use bevy_ecs::schedule::common_conditions::resource_exists;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
+use areka_placement::seat::{GhostSeatForgetters, GhostSeatId};
 use areka_session::exit_wait::{self, WorkGate};
 
 mod before_boot_ports;
@@ -24,9 +26,12 @@ pub(crate) mod fetch_url_test_support;
 pub(crate) mod install_cue;
 pub(crate) mod judge;
 pub(crate) mod names;
+pub(crate) mod order_seat;
 pub(crate) mod pick;
 mod procedure;
+mod seat_gone;
 pub(crate) mod startup;
+pub(crate) mod startup_call;
 mod terms;
 mod worker;
 
@@ -35,6 +40,8 @@ mod worker;
 pub(crate) struct InstallOrder {
     pub archives: Vec<PathBuf>,
     pub origin: InstallOrigin,
+    /// 操作を起こしたゴーストの席（`None` は起動の席へ当てる）。
+    pub seat: Option<GhostSeatId>,
 }
 
 /// 依頼の出どころ（記録の語彙・手続きは分岐しない）。
@@ -80,7 +87,7 @@ pub(crate) enum RawInstallRequest {
 /// 読み取りだけの走りなら積む前に断り、`info!(readonly_refused)` だけを 1 件残す。
 pub(crate) fn submit(world: &mut World, order: InstallOrder) -> SubmitVerdict {
     let count = order.archives.len();
-    let origin = order.origin;
+    let (origin, seat) = (order.origin, order.seat);
     if areka_session::readonly::of(world) {
         record_readonly_refused(origin, count);
         return SubmitVerdict::ReadOnly;
@@ -98,6 +105,7 @@ pub(crate) fn submit(world: &mut World, order: InstallOrder) -> SubmitVerdict {
         tracing::info!(
             event = "install_order_queued",
             origin = ?origin,
+            seat = ?seat,
             count,
             "[install] 依頼を受けました"
         );
@@ -106,6 +114,7 @@ pub(crate) fn submit(world: &mut World, order: InstallOrder) -> SubmitVerdict {
             event = "install_order_refused",
             verdict = ?verdict,
             origin = ?origin,
+            seat = ?seat,
             count,
             "[install] 依頼を受けられません（書庫が無い・窓口が無い・終了が始まっている）"
         );
@@ -133,7 +142,7 @@ pub(crate) fn queued_orders(world: &World) -> Vec<InstallOrder> {
 }
 
 /// 窓口を据え、取り出しの系を Input の段（`dispatch_pointer_events` の後）へ登録し、門 2 つ（依頼と
-/// 取得）を終了の待ちへ登記する（プロセスに 1 回・呼び手は `BODY_SYSTEMS` の `after_input`）。窓口はゴーストを
+/// 取得）を終了の待ちへ登記し、席の消し方を登録する（プロセスに 1 回・呼び手は `BODY_SYSTEMS` の `after_input`）。窓口はゴーストを
 /// 起こし直しても作り直さない。
 pub(crate) fn register(world: &mut World) {
     let gate = Arc::new(WorkGate::default());
@@ -142,8 +151,15 @@ pub(crate) fn register(world: &mut World) {
     world
         .resource_mut::<Schedules>()
         .add_systems(Input, desk::drain.after(dispatch_pointer_events));
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        startup_call::run.run_if(resource_exists::<startup_call::StartupCallGhost>),
+    );
     exit_wait::register_gate(world, "install", gate, desk::discard_for_exit);
     exit_wait::register_gate(world, "install-fetch", fetch_gate, |_| {});
+    world
+        .get_resource_or_init::<GhostSeatForgetters>()
+        .register(seat_gone::forget_install_seat);
 }
 
 #[cfg(test)]

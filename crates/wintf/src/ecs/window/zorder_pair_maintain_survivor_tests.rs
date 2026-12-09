@@ -33,12 +33,9 @@
 //! シングルスレッド実行器を明示する理由は他の維持系テストと同じである（既定の多スレッド
 //! 実行器では [`capture_under_filter`] が 1 行も拾えず、記録の検査が空虚に緑になる）。
 
+use crate::bindings::{GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, GetWindowRect, HWND, RECT};
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, GetWindowRect,
-};
-use windows::core::w;
+use windows_core::w;
 
 use crate::api::{get_window_above, get_window_below, is_window_visible};
 use crate::ecs::test_support::capture_under_filter;

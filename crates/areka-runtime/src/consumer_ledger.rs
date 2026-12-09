@@ -113,6 +113,12 @@ pub enum CommandConsumer {
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bchange_2cshell_2c_30b7_30a7_30eb_540d_28_2c--option_3draise-event_29_5d:1
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bchange_2cballoon_2c_30d0_30eb_30fc_30f3_540d_5d:1
     SwitchSink,
+    /// ゴーストの呼び出しのタグの担当消費者
+    /// （[`CallCueSink`](super::call_cue::CallCueSink)）。名前だけでは決まらず、
+    /// 第 1 引数が `ghost` の出現だけを担当する。
+    ///
+    /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bcall_2cghost_2c_30b4_30fc_30b9_30c8_540d_28_2c--option_3draise-event_29_5d:1
+    CallSink,
     /// 書庫を入れるタグの担当消費者
     /// （本体の `install::install_cue::InstallCueSink`）。名前だけでは決まらず、
     /// 第 1 引数が `install` の出現だけを担当する（`execute` の別の第 1 引数は担当外）。
@@ -146,6 +152,12 @@ pub enum CommandConsumer {
     /// プロパティの書き込み `\![set,property,名前,値]` の担当（runtime の外の担当で、名前 `set` と
     /// 第 1 引数 `property` で選別する）。
     PropertySet,
+    /// 台本から SHIORI へイベントを起こす `\![raise,…]`・`\![notify,…]` の担当（runtime の外の担当で、
+    /// 名前だけで選別する）。
+    ///
+    /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5braise_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1
+    /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bnotify_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1
+    ScriptRaise,
     /// バルーンの寿命の受け口の担当消費者
     /// （[`BalloonLifecycleSink`](super::talk_lifecycle::BalloonLifecycleSink)）。名前だけでは
     /// 決まらず、第 1 引数が `balloontimeout` の `set` の出現だけを担当する（時間切れまでの待ち時間の
@@ -341,9 +353,11 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         ("enter", Some("nouserbreakmode"), UserBreakSink),
         ("leave", Some("nouserbreakmode"), UserBreakSink),
         (areka_sakura::contract::FONT_TAG_CARRIER, None, TextLayer),
+        (areka_sakura::contract::SCOPE_TAG_CARRIER, None, Seriko),
         ("change", Some("ghost"), ChangeSink),
         ("change", Some("shell"), SwitchSink),
         ("change", Some("balloon"), SwitchSink),
+        ("call", Some("ghost"), CallSink),
         ("execute", Some("install"), InstallSink),
         ("execute", Some("resetwindowpos"), MoveSink),
         ("updatebymyself", None, UpdateSink),
@@ -386,6 +400,8 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         // プロパティの読み書き。受け口は runtime の外（areka_ghost）。
         ("get", Some("property"), PropertyRead),
         ("set", Some("property"), PropertySet),
+        ("raise", None, ScriptRaise),
+        ("notify", None, ScriptRaise),
     ]
 };
 

@@ -12,21 +12,21 @@ use super::test_support::{
     FILL_BGRA, R_CHOICES, R_FONTS, R_LATIN, Rig, bgra_x_span, bgra_y_span, block_axis_ink_span,
     glyph_items, live_diff_model_font,
 };
+use crate::bindings::{
+    DWRITE_LINE_METRICS, DWRITE_TEXT_METRICS, IDWriteFactory2, IDWriteTextFormat,
+};
 use crate::canvas::ContentCanvas;
 use crate::choice::{
     ResolvedChoiceStyle, annotate_lines, decorate_canvas, derive_hit_rows, line_bands,
     to_window_physical,
 };
+use crate::draw::test_support::shared_factory;
 use crate::draw::{DWriteMetrics, FontCatalog, PROBE_MAX_EXTENT, ResolvedFont, create_text_format};
 use crate::layout::{GlyphMetrics, LayoutEngine, WrapPlan};
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::{ChoiceSpan, SpanKind, TextItem, TextLayerConfig};
 use crate::writing::WritingMode;
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_LINE_METRICS, DWRITE_TEXT_METRICS, IDWriteFactory2,
-};
-use windows::core::HSTRING;
-use wintf::com::dwrite::{DWriteFactoryExt, dwrite_create_factory};
+use windows_core::HSTRING;
 
 /// 1 つの組（書体 × 大きさ × 向き × 拡大率）を本番と同じ道（配置 → 帯の決め → 塗りの住人へ
 /// 焼く → 描く）で読み戻し、赤になった確かめを返す。測った数は標準出力へ出す。
@@ -138,15 +138,31 @@ fn vertical_band_case(
     );
     // 記録だけ: 行の TextLayout（本番と同じ書式・幅 em）の位置と幅、行の高さとベースライン。
     let format = create_text_format(factory, &picked, mode).expect("TextFormat 生成");
+    let format = format.as_interface::<IDWriteTextFormat>();
     for word in &words {
-        let layout = factory
-            .create_text_layout(&HSTRING::from(*word), &format, em, PROBE_MAX_EXTENT)
-            .expect("CreateTextLayout");
+        let text = HSTRING::from(*word);
+        // SAFETY: Windows API 境界。`text` は呼び出しの間生きている UTF-16 の列で、長さはその要素の数。
+        let layout = unsafe {
+            factory.CreateTextLayout(
+                text.as_ptr(),
+                text.len() as u32,
+                format,
+                em,
+                PROBE_MAX_EXTENT,
+            )
+        }
+        .expect("CreateTextLayout");
         let mut tm = DWRITE_TEXT_METRICS::default();
-        unsafe { layout.GetMetrics(&mut tm) }.expect("GetMetrics");
+        // SAFETY: Windows API 境界。出力先は呼び出しの間生きている局所の変数で、配列なら長さはその要素の数。
+        unsafe { layout.GetMetrics(&mut tm) }
+            .ok()
+            .expect("GetMetrics");
         let mut lm = [DWRITE_LINE_METRICS::default(); 4];
         let mut count = 0;
-        unsafe { layout.GetLineMetrics(Some(&mut lm), &mut count) }.expect("GetLineMetrics");
+        // SAFETY: Windows API 境界。出力先は呼び出しの間生きている局所の変数で、配列なら長さはその要素の数。
+        unsafe { layout.GetLineMetrics(Some(lm.as_mut_ptr()), lm.len() as u32, &mut count) }
+            .ok()
+            .expect("GetLineMetrics");
         println!(
             "{tag} TextLayout {word}: left {:.2}・width {:.2}・行の高さ {:.2}・baseline {:.2}",
             tm.left, tm.width, lm[0].height, lm[0].baseline
@@ -308,7 +324,7 @@ fn vertical_band_case(
 /// 測った数は標準出力へ出る（`--nocapture`。赤のときは失敗の出力にも載る）。
 #[test]
 fn vertical_band_covers_column_ink_readback() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let mut rig = Rig::new();
     // 書体の台帳は 1 つを全部の組と描き手で使い回す（描くたびに作り直さない）。
     let fonts = Rc::new(FontCatalog::new(&factory).expect("FontCatalog 生成"));

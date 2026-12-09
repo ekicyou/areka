@@ -28,7 +28,13 @@ fn fixed(label: &'static str) -> Supplier {
 /// 写しを「枠と既定名」の列へ縮める（`MenuItem` は閉包を持つので比較できない）。
 fn labels(registry: &MenuRegistry) -> Vec<(Frame, String)> {
     registry
-        .snapshot(&World::new(), &MenuContext { scope: 0 })
+        .snapshot(
+            &World::new(),
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .map(|(frame, item)| (frame, item.label))
         .collect()
@@ -42,13 +48,14 @@ fn replaced_lines(lines: &[String]) -> Vec<&String> {
         .collect()
 }
 
-/// 並びを決める定数と登記の添字が食い違わない: 枠は 12 個、①〜⑫の順、判別値が添字に一致する。
+/// 並びを決める定数と登記の添字が食い違わない: 枠は 14 個、①・①'・②〜⑬の順、判別値が添字に一致する。
 #[test]
-fn frame_order_is_the_twelve_frames_and_matches_slot_indices() {
+fn frame_order_is_the_fourteen_frames_and_matches_slot_indices() {
     assert_eq!(
         Frame::ORDER,
         [
             Frame::Ghost,
+            Frame::CallGhost,
             Frame::Shell,
             Frame::Balloon,
             Frame::ResetPosition,
@@ -60,8 +67,9 @@ fn frame_order_is_the_twelve_frames_and_matches_slot_indices() {
             Frame::RootRemove,
             Frame::Readme,
             Frame::Close,
+            Frame::CloseAll,
         ],
-        "並びは ①ゴースト ②シェル ③バルーン ④シェル位置初期化 ⑤バルーン位置初期化 ⑥ネットワーク更新 ⑦インストール ⑧置き場を追加 ⑨置き場を先頭へ ⑩置き場を外す ⑪説明書 ⑫終了"
+        "並びは ①ゴースト ①'他のゴーストを呼ぶ ②シェル ③バルーン ④シェル位置初期化 ⑤バルーン位置初期化 ⑥ネットワーク更新 ⑦インストール ⑧置き場を追加 ⑨置き場を先頭へ ⑩置き場を外す ⑪説明書 ⑫終了 ⑬すべて終了"
     );
     assert_eq!(
         MenuRegistry::default().slots.len(),
@@ -116,8 +124,20 @@ fn snapshot_invokes_supplier_every_time_with_the_given_context() {
     assert_eq!(calls.get(), 0, "登記しただけでは供給関数を呼ばない");
 
     let world = World::new();
-    let first = registry.snapshot(&world, &MenuContext { scope: 0 });
-    let second = registry.snapshot(&world, &MenuContext { scope: 1 });
+    let first = registry.snapshot(
+        &world,
+        &MenuContext {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+            scope: 0,
+        },
+    );
+    let second = registry.snapshot(
+        &world,
+        &MenuContext {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+            scope: 1,
+        },
+    );
 
     assert_eq!(calls.get(), 2, "写しを取るたびに 1 回ずつ呼ぶ");
     assert_eq!(first.len(), 1);

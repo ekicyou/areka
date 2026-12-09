@@ -5,6 +5,7 @@ use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::hierarchy::Children;
 use bevy_ecs::prelude::World;
 use tracing::{debug, error, info, warn};
+use wintf::ecs::world::TickWaker;
 use wintf::ecs::{GraphicsCore, WucGraphicsResource};
 
 use crate::TextLayerError;
@@ -71,6 +72,25 @@ pub fn present_frame(
     world: &mut World,
     frame_now: dola::TimePoint,
 ) -> Result<(), TextLayerError> {
+    let result = present_places(runtime, world, frame_now);
+    if std::mem::take(&mut runtime.talk_released) {
+        runtime.shrink_talk_work();
+    }
+    result
+}
+
+fn present_places(
+    runtime: &mut TextLayerRuntime,
+    world: &mut World,
+    frame_now: dola::TimePoint,
+) -> Result<(), TextLayerError> {
+    if whole::unchanged(runtime, world, frame_now) {
+        #[cfg(test)]
+        {
+            runtime.frame_gate_hits += 1;
+        }
+        return Ok(());
+    }
     // 再追従が捨てた描き手を差し込み口から外す（World はここで初めて持つ）。
     for render in std::mem::take(&mut runtime.retired_renders) {
         render.discard(world);
@@ -86,18 +106,16 @@ pub fn present_frame(
     //
     // 箱の場所は、毎フレームの箱の同期（`sync_boxes`）が登録した場所だけを走査する（文字を持ち、
     // 今のサーフェスに置かれ、隠されていない箱。登録を外すと面も片付くので、面だけが残る箱は無い）。
-    let mut places: Vec<PlaceKey> = runtime
-        .state
-        .actors()
-        .map(|(key, state)| (PlaceKey::balloon(key), state))
-        .filter(|(place, state)| !state.items().is_empty() || runtime.surfaces.contains_key(place))
-        .map(|(place, _)| place)
-        .collect();
-    let mut boxes: Vec<PlaceKey> = runtime.box_sites.keys().cloned().collect();
-    boxes.sort();
-    places.extend(boxes);
+    let mut places = std::mem::take(&mut runtime.present_scratch.places);
+    places.clear();
+    places.extend(whole::balloon_places(runtime));
+    let boxes = places.len();
+    places.extend(runtime.box_sites.keys().cloned());
+    places[boxes..].sort();
     let mut first_err: Option<TextLayerError> = None;
-    let mut presented: Vec<PlaceKey> = Vec::new();
+    let mut unresolved = false;
+    let mut presented = std::mem::take(&mut runtime.present_scratch.presented);
+    presented.clear();
     for place in &places {
         let actor = &place.actor;
         // 印の面の失敗はその場所の矢印だけを出さない（文字・箱の写し・当たりの写しは成功と同じ）。
@@ -112,7 +130,17 @@ pub fn present_frame(
             Ok(false) => {}
             // 未解決 actor: 蓄積継続・描画スキップ・次フレーム再試行（正常経路・Err にしない）。
             Err(TextLayerError::SlotNotAttached { .. }) => {
-                if runtime.unresolved_warned.insert(place.clone()) {
+                unresolved = true;
+                if runtime.expected.contains(actor) {
+                    debug!(
+                        actor = %actor,
+                        %frame_now,
+                        "actor の窓を作っている途中——蓄積継続・描画スキップ・次フレーム再試行"
+                    );
+                    // 窓は tick の中で作られるので、できたことの旗は届かない。作り終えるか、
+                    // 作れずに忘れる（印が消える）まで毎フレーム見直す。
+                    TickWaker::new().wake();
+                } else if runtime.unresolved_warned.insert(place.clone()) {
                     warn!(
                         actor = %actor,
                         %frame_now,
@@ -136,6 +164,10 @@ pub fn present_frame(
     }
     // 文字の出ている箱の四角の写しを、このフレームの提示の結果で作り直す。
     runtime.refresh_shown_boxes(&presented, frame_now);
+    let settled = first_err.is_none() && !unresolved;
+    whole::record(runtime, world, &places, frame_now, settled);
+    runtime.present_scratch.places = places;
+    runtime.present_scratch.presented = presented;
     match first_err {
         Some(e) => Err(e),
         None => Ok(()),
@@ -342,6 +374,7 @@ fn present_actor(
         }
         // GraphicsCore は一時取り外し——attach の &mut World と資源借用の衝突を構造回避する。
         let config = runtime.config;
+        let probes = std::rc::Rc::clone(&runtime.probe_cache);
         let mut attach_failed = false;
         let render = with_graphics_core(
             world,
@@ -369,6 +402,7 @@ fn present_actor(
                     &resolved.font,
                     resolved.mode,
                     &config,
+                    probes,
                     actor,
                 )
             },
@@ -391,6 +425,7 @@ fn present_actor(
     }
 
     // ── リビール進行（純粋）→ レイアウト決定（純粋）→ 行の節の同期 ──
+    let key = frame_key(runtime, place, frame_now);
     let Some(render) = runtime.surfaces.get_mut(place) else {
         // 直前の insert 直後に到達するため構造上起こらない——防御（panic 禁止・log-first）。
         error!(actor = %actor, "present_frame: 装着済み描画資源の引き当てに失敗（構造不変の破れ）");
@@ -399,29 +434,12 @@ fn present_actor(
             context: "ActorRender missing after attach",
         });
     };
-    let Some(actor_state) = runtime.state.place_state(place) else {
+    let (Some(actor_state), Some(key)) = (runtime.state.place_state(place), key) else {
         // present_frame は state 由来の場所だけを渡す——防御的に空フレーム扱い。
         return Ok(true);
     };
-    let visible = actor_state.reveal().visible(frame_now);
+    let FrameKey { visible, hover, .. } = key;
     let spans = actor_state.choices();
-    // hover 印は per-actor 保持値（未注入＝None＝ハイライト無し）。済んだ選択肢を指す強調は
-    // 装飾へ渡さない（注釈は全部の範囲のまま＝字・色・印は変わらない）。
-    let hover = runtime
-        .choice_hover
-        .get(place)
-        .copied()
-        .flatten()
-        .filter(|&ordinal| !is_settled_ordinal(actor_state, ordinal));
-    let key = FrameKey {
-        visible,
-        items: actor_state.items().len(),
-        choices: spans.len(),
-        settled: actor_state.settled(),
-        clears: runtime.state.clears_at(place),
-        hover,
-        lookahead_rev: runtime.lookahead_rev,
-    };
     // 鍵が前のフレームと同じなら、覚えた行・区切り・帯・キャンバスで描き手を回す。
     let mut memo = match render.frame_memo.take() {
         Some(memo) if memo.matches(&key, resolved) => memo,
@@ -502,7 +520,9 @@ fn present_actor(
     if let Some(reason) = reached {
         scroll::record(place, ScrollChange::Stopped(reason), "提示");
     }
-    let shown = scroll::placed_markers(
+    let mut shown = std::mem::take(&mut runtime.present_scratch.shown);
+    scroll::placed_markers_into(
+        &mut shown,
         &runtime.balloon_markers,
         &runtime.box_markers,
         place,
@@ -511,7 +531,7 @@ fn present_actor(
     );
 
     render.executor.set_compose_mode(render.surface.compose());
-    let changed = render.executor.render_styled(
+    let changed = render.executor.render_styled_in(
         &memo.canvas,
         &window,
         &resolved.font,
@@ -520,6 +540,7 @@ fn present_actor(
         &mut render.surface,
         world,
         actor_state.styles(),
+        &mut runtime.lookahead.talk.record,
     )?;
     // 何も書かなかったフレームは当たりの写しも提示も省く。
     if changed {
@@ -574,6 +595,7 @@ fn present_actor(
     }
     render.frame_memo = Some(memo);
     *marker_err = present_markers(runtime, world, place, &binding, origin, &shown).err();
+    runtime.present_scratch.shown = shown;
     Ok(true)
 }
 
@@ -744,6 +766,44 @@ pub(super) fn arrange_lines(
 /// 届いた字の区切りの覚え（定義は `segment.rs`・後ろだけ区切り直す）。
 pub(super) use crate::segment::BreakMemo;
 
+#[path = "actor_frame_whole.rs"]
+mod whole;
+
+pub(super) use whole::FrameWholeKey;
+
+/// 当たらないフレームの作業の入れ物（持ち主は [`TextLayerRuntime`]・`clear` して使い回す）。
+#[derive(Default)]
+pub(super) struct PresentScratch {
+    places: Vec<PlaceKey>,
+    presented: Vec<PlaceKey>,
+    shown: Vec<PlacedMarker>,
+}
+
+/// 場所の配置の覚えの鍵（状態が無ければ `None`）。強調は済んだ選択肢を指すなら外す
+/// （注釈は全部の範囲のまま＝字・色・印は変わらない）。
+fn frame_key(
+    runtime: &TextLayerRuntime,
+    place: &PlaceKey,
+    frame_now: dola::TimePoint,
+) -> Option<FrameKey> {
+    let state = runtime.state.place_state(place)?;
+    let hover = runtime
+        .choice_hover
+        .get(place)
+        .copied()
+        .flatten()
+        .filter(|&ordinal| !is_settled_ordinal(state, ordinal));
+    Some(FrameKey {
+        visible: state.reveal().visible(frame_now),
+        items: state.items().len(),
+        choices: state.choices().len(),
+        settled: state.settled(),
+        clears: runtime.state.clears_at(place),
+        hover,
+        lookahead_rev: runtime.lookahead_rev,
+    })
+}
+
 /// 配置の覚えの鍵のうち数で比べる欄（配置の入力は [`FrameMemo`] が値で持って比べる）。
 #[derive(Clone, Copy, PartialEq)]
 struct FrameKey {
@@ -776,7 +836,8 @@ struct FrameKey {
 /// ときに番号へ焼かれる（字が届けば項目の数が進む）。全文の先読みは入れ直す 3 か所で `lookahead_rev` が進む。場所ごとの区間の番号は
 /// 鍵にしない——描き手を持つ場所は全消しのとき必ず消した回数が進み、箱の回数・区間・描き手は
 /// `set_box_layout` の中で一緒に捨てられるので、`clears_at` と `lookahead_rev` で足りる。
-/// スクロール・原点・`\_l` の手動の位置は飛ばす所より後で読むので鍵に入れない。
+/// スクロール・原点・`\_l` の手動の位置は飛ばす所より後で読むので鍵に入れない（フレームの全体の
+/// 鍵 [`FrameWholeKey`] が持つ）。
 pub(super) struct FrameMemo {
     key: FrameKey,
     /// 配置の入力の複製（外れたときだけ複製し直す）。

@@ -8,20 +8,19 @@
 //! `DRAG_STATE` は `thread_local!` なので、各テストは休む状態へ戻してから始める。
 //! 捕捉の窓は空の `hwnd`（`SetCapture`／`ReleaseCapture` は実質何もしない）。
 
-use bevy_ecs::prelude::Entity;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_SPACE};
-use windows::Win32::UI::WindowsAndMessaging::{
-    WA_ACTIVE, WM_ACTIVATE, WM_CANCELMODE, WM_CAPTURECHANGED, WM_KEYDOWN, WM_LBUTTONUP,
-    WM_MOUSEMOVE,
+use crate::bindings::{
+    VK_ESCAPE, VK_SPACE, WA_ACTIVE, WM_ACTIVATE, WM_CANCELMODE, WM_CAPTURECHANGED, WM_KEYDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOVE, WM_SHOWWINDOW, WM_SIZE,
 };
+use crate::ecs::window::WindowHandle;
+use bevy_ecs::prelude::Entity;
 
 use super::handle_message_while_world_busy;
+use crate::ecs::WindowMessage;
 use crate::ecs::drag::{DragState, snapshot_drag_state, update_drag_state};
 use crate::ecs::drag::{start_dragging, start_preparing};
 use crate::ecs::pointer::PhysicalPoint;
 use crate::ecs::world::tick_wake;
-use crate::executor::util::WindowMessage;
 
 const PRESS: PhysicalPoint = PhysicalPoint { x: 10, y: 20 };
 const MOVED: PhysicalPoint = PhysicalPoint { x: 40, y: 70 };
@@ -42,7 +41,11 @@ fn force_idle() {
 /// 押した（閾値前）。
 fn prepare() {
     force_idle();
-    start_preparing(target(), PRESS, HWND::default());
+    start_preparing(
+        target(),
+        PRESS,
+        WindowHandle::from_raw(core::ptr::null_mut()),
+    );
 }
 
 /// 押して閾値を越えた（開始済み）。
@@ -51,19 +54,19 @@ fn start() {
     start_dragging(MOVED);
 }
 
-fn message(msg: u32, wparam: usize, lparam: isize) -> WindowMessage {
+fn message(msg: i32, wparam: usize, lparam: isize) -> WindowMessage {
     WindowMessage {
-        hwnd: HWND::default(),
-        msg,
-        wparam: WPARAM(wparam),
-        lparam: LPARAM(lparam),
+        hwnd: core::ptr::null_mut(),
+        msg: msg as u32,
+        wparam,
+        lparam,
     }
 }
 
 /// 取り消し 3 種＋捕捉の喪失（どれも押した位置・取り消しの印つきで休ませる）。
 fn cancel_kinds() -> [(&'static str, WindowMessage); 4] {
     [
-        ("esc", message(WM_KEYDOWN, VK_ESCAPE.0 as usize, 0)),
+        ("esc", message(WM_KEYDOWN, VK_ESCAPE as usize, 0)),
         ("cancelmode", message(WM_CANCELMODE, 0, 0)),
         ("deactivate", message(WM_ACTIVATE, 0, 0)), // WA_INACTIVE
         ("capture_lost", message(WM_CAPTURECHANGED, 0, 0)),
@@ -73,7 +76,7 @@ fn cancel_kinds() -> [(&'static str, WindowMessage); 4] {
 /// 5 種でないもの（ESC でない押下・活性化・動き）。
 fn not_kinds() -> [(&'static str, WindowMessage); 3] {
     [
-        ("space", message(WM_KEYDOWN, VK_SPACE.0 as usize, 0)),
+        ("space", message(WM_KEYDOWN, VK_SPACE as usize, 0)),
         ("activate", message(WM_ACTIVATE, WA_ACTIVE as usize, 0)),
         ("mousemove", message(WM_MOUSEMOVE, 0, 0)),
     ]
@@ -240,4 +243,25 @@ fn handled_messages_raise_the_same_wake_bits_as_the_dispatch_table() {
         assert_eq!(woke & expected, expected, "{case}: 起床の旗: {woke:#x}");
     }
     force_idle();
+}
+
+/// 5 種の外のメッセージも、World を借りられない間に届いたら旗を立てる。tick の中で作った
+/// 窓の寸と位置の知らせ（`WM_SIZE`・`WM_MOVE`）が旗を立てないと、次の画面更新が省かれる。
+#[test]
+fn messages_outside_the_five_kinds_still_raise_the_wake_bits() {
+    let _guard = crate::ecs::world::TICK_WAKE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    force_idle();
+    for msg in [WM_SIZE, WM_MOVE, WM_SHOWWINDOW] {
+        let _ = tick_wake::take(dola::now());
+        assert!(!handle_message_while_world_busy(
+            window(),
+            &message(msg, 0, 0)
+        ));
+        let woke = tick_wake::take(dola::now()).bits;
+        let expected = tick_wake::wake_bits_for_message(msg as u32).bits();
+        assert_ne!(expected, 0);
+        assert_eq!(woke & expected, expected, "{msg:#x}: 起床の旗: {woke:#x}");
+    }
 }

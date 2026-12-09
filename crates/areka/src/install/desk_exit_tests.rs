@@ -14,7 +14,6 @@ use wintf::AppExit;
 use super::*;
 use crate::session_tests::position_of;
 use areka_session::exit_wait::EXIT_WAIT_LIMIT;
-use areka_session::ghost_quit::KanadeNoticeRx;
 use areka_session::session_end::end_session_from;
 
 /// 待っている依頼（2 本の依頼と 1 本の依頼）は始めずに捨て、`warn!(install_pending_discarded)` を
@@ -25,6 +24,7 @@ fn exit_discards_waiting_orders_with_archive_count_and_paths() {
     let mut rig = Rig::new();
     rig.world.non_send_mut::<InstallDesk>().busy = true;
     let two = InstallOrder {
+        seat: None,
         archives: vec![PathBuf::from("C:/a.nar"), PathBuf::from("C:/b.nar")],
         origin: InstallOrigin::Script,
     };
@@ -57,7 +57,8 @@ fn asks_after_exit_reach_kanade_zero_times() {
     let tmp = TempPath::new("desk-exit-asks");
     let mut rig = Rig::new();
     let kanade = rig.put_ghost(tmp.path().to_path_buf());
-    rig.world.insert_non_send(reservation(SwitchStage::SendOff));
+    rig.world
+        .put_first_seat_map(reservation(SwitchStage::SendOff));
     let before = rig.ask_raise("OnInstallBegin", false);
     rig.drain();
     assert!(
@@ -81,7 +82,7 @@ fn asks_after_exit_reach_kanade_zero_times() {
     rig.asks
         .send(DeskAsk::Facts { reply: facts_reply })
         .unwrap();
-    rig.world.remove_non_send::<SwitchInFlight>();
+    rig.world.take_first_seat_map::<SwitchInFlight>();
     rig.drain();
     rig.drain();
 
@@ -193,7 +194,6 @@ fn exit_after_the_overwrite_was_extracted_drops_the_reply_without_abandoning() {
 fn os_session_end_waits_within_the_shared_budget() {
     let mut rig = Rig::new();
     rig.world.insert_non_send(AppExit::new());
-    rig.world.insert_non_send(KanadeNoticeRx(mpsc::channel().1));
     let gate = rig.world.non_send::<InstallDesk>().gate.clone();
     assert!(gate.begin("C:/A.nar → 根".to_owned()));
     assert!(gate.enter_write());

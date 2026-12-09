@@ -6,7 +6,7 @@
 
 - **利用者**: 1 字ずつの表示を待たずに読み終えたいとき、クリックで先へ進める手段が無い。今あるのはダブルクリックでの中断だけ（台本を止めてバルーンを消す）。
 - **作者**: クリック待ち `\x`／`\x[noclear]` が使えない（転記層で素通し）。あふれた台詞を区切る正典の手段が `\x` と `\c` なので、シェル内バルーンの小さな箱では特に要る。クリック待ちの印 `clickwaitmarker.*` も無い。
-- 正典に「話している最中のクリックで早送り」は無い（ukadoc で「早送り」「スキップ」0 件・SSP 本体の利用者設定の側と見られる）。
+- 正典に「話している最中のクリックで進める」働きは無い（ukadoc で「早送り」「スキップ」0 件・SSP 本体の利用者設定の側と見られる）。
 
 ## Current State
 
@@ -17,21 +17,21 @@
 
 ## Desired Outcome（2026-10-01 開発者確定）
 
-- **早送り**: 話している途中にバルーン（普通のバルーンもシェル内バルーンも）を 1 回クリックすると、**次のクリック待ち（`\x`）か台詞の終わりまで一気に進む**。文字の表示も `\w` の待ちも飛ばす。途中のサーフェスの切り替え（`\s`）などは飛ばさず順番どおり一瞬で適用する。仕組みは「台詞の時計を `\x` の地点まで早回しする」（台詞は絶対時刻の台本＝dola で動くので、早回しで壊れない）。
-- **シェル内バルーンの箱のクリック**: 話している最中なら早送りだけを行い、シェルの当たり判定へのクリックのイベント（`OnMouseClick` など）は送らない。話していなければ従来どおりシェルのクリック。
+- **進める**: 話している途中にバルーン（普通のバルーンもシェル内バルーンも）を 1 回クリックすると、**次のクリック待ち（`\x`）か台詞の終わりまで一気に進む**。文字の表示も `\w` の待ちも飛ばす。途中のサーフェスの切り替え（`\s`）などは飛ばさず順番どおり一瞬で適用する。仕組みは「台詞の時計を `\x` の地点まで早回しする」（台詞は絶対時刻の台本＝dola で動くので、早回しで壊れない）。
+- **シェル内バルーンの箱のクリック**: 話している最中なら進めることだけを行い、シェルの当たり判定へのクリックのイベント（`OnMouseClick` など）は送らない。話していなければ従来どおりシェルのクリック。
 - ダブルクリックでの中断は今のまま。
 - **`\x`／`\x[noclear]`**: 正典どおり（`\x` はクリック後にスコープを `\0` へ戻し `\f` 系を解除・`\x[noclear]` は内容とスコープと `\f` 系を保つ）。クリック待ちの間は `clickwaitmarker.*` の印（`clickwait*.png`）を出す。
 - **原則（開発者裁定）**: クリック待ちは台本に明示した `\x` だけ。areka が自動でクリックを求める仕組み（自動の改ページなど）は作らない——デスクトップマスコットは利用者の状況にお構いなしに喋るもの。
 
 ## Approach
 
-- 早送りは表示の側の特別扱いではなく、台詞の時計（talk clock）の早回しで実現する（文字の層・SERIKO・音などが同じ時計を見ているので一貫する）。
+- 進める働きは表示の側の特別扱いではなく、台詞の時計（talk clock）の早回しで実現する（文字の層・SERIKO・音などが同じ時計を見ているので一貫する）。
 - `\x` は台詞の時計を止める点として台本に置き、クリックで再開する。
 
 ## Scope
 
-- **In**: 早送り（普通のバルーン・シェル内バルーン）、箱のクリックの振り分け、`\x`／`\x[noclear]`、`clickwaitmarker.*`（印の位置のキーと画像の系列の `clickwait*`）、網羅台帳の更新、決定論テスト。
-- **Out**: `\_q`・`\![quicksection]`・`\![set,balloonwait]`（`sakura-time-directives` の担当のまま。早送りは利用者の操作、`\_q` は台本の指示で別物）・`OnBalloonClose` 等のイベント（`balloon-lifecycle-events`）・あふれのフェード（`balloon-scroll-fade`）。
+- **In**: 進める（普通のバルーン・シェル内バルーン）、箱のクリックの振り分け、`\x`／`\x[noclear]`、`clickwaitmarker.*`（印の位置のキーと画像の系列の `clickwait*`）、網羅台帳の更新、決定論テスト。
+- **Out**: `\_q`・`\![quicksection]`・`\![set,balloonwait]`（`sakura-time-directives` の担当のまま。進めるのは利用者の操作、`\_q` は台本の指示で別物）・`OnBalloonClose` 等のイベント（`balloon-lifecycle-events`）・あふれのフェード（`balloon-scroll-fade`）。
 
 ## Boundary Candidates
 
@@ -62,7 +62,7 @@
 
 - **実機で見たこと（2026-10-10）**: 台本の `\x` は、待ちもせず消しもしない（`まつ。\xあと。` は、間を置かずに続けて出た）。上の Problem・Current State に書いてあるとおりの今の姿で、新しい事実は無い。同 spec の Implementation Notes はこの件の引受先を `balloon-canon-residue` と書いたが、`\x`／`\x[noclear]` は本 spec が引き取っている（上の Existing Spec Touchpoints）。
 - **口パクが、文字の現れる時刻の式を写して持つようになった**: `seriko-trigger-intervals` で、seriko は interval `talk,数値` のために「i 文字目が現れる時刻」を自分でも計算する（`crates/areka-seriko/src/talk.rs` の `TalkFeed`＝文字の層の `RevealSchedule::extend_chunk` と同じ式・`TalkEpoch`＝`TalkClock::observe_cue` と同じ式）。**共有ではなく写し**で、文字の層の式を変えても赤になるテストは無い。
-- **本 spec がすること**: 早送り（残りの字を一気に出す）や `\x`（時計を止めて、クリックで再開する）で、文字が現れる時刻・起点・cue の届き方を変えるなら、`talk.rs` の写しも同じに変える。変えないと、口だけが元の時刻で動く（早送りで字が全部出た後に、口が遅れて動き続ける形になりうる）。要件の段で、早送りの間の口の動かし方（区切りを 1 回の刻みで何個も越えたときは、最新の 1 つだけ鳴る決まりが今ある）を 1 行確かめる。
+- **本 spec がすること**: 進めること（残りの字を一気に出す）や `\x`（時計を止めて、クリックで再開する）で、文字が現れる時刻・起点・cue の届き方を変えるなら、`talk.rs` の写しも同じに変える。変えないと、口だけが元の時刻で動く（進めて字が全部出た後に、口が遅れて動き続ける形になりうる）。要件の段で、進めている間の口の動かし方（区切りを 1 回の刻みで何個も越えたときは、最新の 1 つだけ鳴る決まりが今ある）を 1 行確かめる。
 - **見張りの持ち主**: 写しと文字の層の式の一致を見張る仕組みは、新しい spec `seriko-talk-clock-fidelity` が持つ。そちらが先に着地していれば、本 spec の変更で見張りが赤になる。本 spec が先なら、`talk.rs` を手で合わせ、同 spec の brief に合わせた所を 1 行残す。
 
 ## 2026-10-23 棚卸㉙の追記
@@ -73,26 +73,40 @@
 
 ## 2026-10-31 棚卸㉛の追記（完了 `balloon-scroll-arrows` の残り物）
 
-- **件 A（区分 B・小さい）**: 矢印の押下が中断の判定の「前の押下で選択したか」を上書きしない。`crates/areka/src/input_events/user_break.rs` の `prev_press_selected` は、バルーンの押下の道（269〜270 行目・371〜372 行目）でだけ書き替わり、矢印が押下を使い切ったときは書き替わらない。このため「選択肢をクリック → 矢印をクリック → 矢印の外をダブルクリック」で、ダブルクリックの 1 打目が前の選択の続きと読まれ、中断を取らない（完了 `balloon-scroll-arrows` の `tasks.md` の 6.2 の記録）。早送りも同じ押下の道を触るので、この spec の要件の段で一緒に直すか、決まりとして記録して閉じるかを決める。規模は 1 タスク（直しと端の場合のテスト）。
+- **件 A（区分 B・小さい）**: 矢印の押下が中断の判定の「前の押下で選択したか」を上書きしない。`crates/areka/src/input_events/user_break.rs` の `prev_press_selected` は、バルーンの押下の道（269〜270 行目・371〜372 行目）でだけ書き替わり、矢印が押下を使い切ったときは書き替わらない。このため「選択肢をクリック → 矢印をクリック → 矢印の外をダブルクリック」で、ダブルクリックの 1 打目が前の選択の続きと読まれ、中断を取らない（完了 `balloon-scroll-arrows` の `tasks.md` の 6.2 の記録）。進める働きも同じ押下の道を触るので、この spec の要件の段で一緒に直すか、決まりとして記録して閉じるかを決める。規模は 1 タスク（直しと端の場合のテスト）。
 
-> **2026-11-20 開発者との議論の決め**（全文は `doc/ideas/novel-decisions-2026-11-20.md`）: ⑴ 「高速再生基盤」を 1 つ作り、`\_q`（`sakura-time-directives`）・吹き出しのクリックの早送り・早送りの命令・高速再生の入切・出し直しの印を、その上の道具にする（開発者「高速再生と\_qで、基盤はおなじ」）。brief の切り方は、この向きで見直す。⑵ 置き場は dola の直し（v0.2.0）の後（開発者「dolaの直しは最優先事項」）。⑶ 早送りは中身を見ない（開発者「早送りは早送り。再生内容に依存せず即時に次に移るべき」）。音だけ鳴らさない、という特別扱いは作らない。⑷ 絵のクリックで areka が自分で早送りする形は取らない。クリックは今までどおりイベントを投げ、SHIORI が「再生を早送りする命令」を持つ台本を並走の 1 本として返す。⑸ ノベルの 1 本の末尾は、`\x` ではなく「続きを示すキューコマンド」になった（`\x` の意味は変えない）。⑹ 同じ命令を複数の受け口が拾ってよい。
+> **2026-11-20 開発者との議論の決め**（全文は `doc/ideas/novel-decisions-2026-11-20.md`）: ⑴ 「既読スキップ基盤」を 1 つ作り、`\_q`（`sakura-time-directives`）・吹き出しのクリックで進める働き・進める命令・既読スキップモードの入切・出し直しの印を、その上の道具にする（開発者「高速再生と\_qで、基盤はおなじ」）。brief の切り方は、この向きで見直す。⑵ 置き場は dola の直し（v0.2.0）の後（開発者「dolaの直しは最優先事項」）。⑶ 進める働きは中身を見ない（開発者「早送りは早送り。再生内容に依存せず即時に次に移るべき」）。音だけ鳴らさない、という特別扱いは作らない。⑷ 絵のクリックで areka が自分で進める形は取らない。クリックは今までどおりイベントを投げ、SHIORI が「再生を進める命令」を持つ台本をパラレルの 1 本として返す。⑸ ノベルの 1 本の末尾は、`\x` ではなく「続きを示すキューコマンド」になった（`\x` の意味は変えない）。⑹ 同じ命令を複数の受け口が拾ってよい。
 
-> **2026-11-20 作り直しの後の決め**（全文は `doc/ideas/novel-decisions-2026-11-20.md` の末尾・骨組みは `doc/ideas/novel-redesign-2026-11-20/00-architecture.md`）: ⑴ 吹き出しを押したら早送り、は、正典に無い動きだが、命令なしで足す（開発者の承認）。⑵ シェルの中の箱・舞台の箱のクリックは、今のまま SHIORI へ送る。areka が自分で使うのは、選択肢とアンカーの行だけ。⑶ クリック待ちの間に、終了やゴーストの切り替えを選んだら、待ちを打ち切る。⑷ 高速再生基盤は、時刻の土台（✅ `dola-interrupt-ticks`）に 5 つの約束を求めた。その要件に入って着地した。
+> **2026-11-20 作り直しの後の決め**（全文は `doc/ideas/novel-decisions-2026-11-20.md` の末尾・骨組みは `doc/ideas/novel-redesign-2026-11-20/00-architecture.md`）: ⑴ 吹き出しを押したら進める、は、正典に無い動きだが、命令なしで足す（開発者の承認）。⑵ シェルの中の箱・舞台の箱のクリックは、今のまま SHIORI へ送る。areka が自分で使うのは、選択肢とアンカーの行だけ。⑶ クリック待ちの間に、終了やゴーストの切り替えを選んだら、待ちを打ち切る。⑷ 既読スキップ基盤は、時刻の土台（✅ `dola-interrupt-ticks`）に 5 つの約束を求めた。その要件に入って着地した。
 
 > **pasta の取り決め（取り決めの版 1）からの依頼 01「再生の制御」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/01-playback-control.md ・食い違えば pasta のマニュアルの章「ベースウェアとの取り決め」`book/src/reference/baseware-contract.md` が正・0.7.0 に要る・フェーズ 3 の前半）: この束は再生の制御の束として切り直してよい（骨組み `doc/ideas/novel-redesign-2026-11-20/00-architecture.md` の 11 章の ①〜③）。
-> - 足すこと: 1 本の形（並び順・出し直しの印 `\![play,again]` は 1 本の先頭＝最初の字と待ちより前でだけ効かせ、先頭に無ければ効かせずに記録・続きの命令は末尾で受け、選択肢の在る 1 本には置かない・同じ時刻の命令を全部当ててから最初の絵を出す・`\![play,fastmode,0]` が最初の字より後ろなら前の字は一度に出る）。続きの命令 `\![play,next,ミリ秒,イベント名,r0,r1,…]`（止まって待つ・押されるかミリ秒が過ぎたらイベントを GET・r0 から Reference0 へ・ミリ秒が 0 以下か読めなければ時間では進めない・返事までバルーンを消さず字を残し talking のまま・続きが届いたら前の字を消して空の箱のまま再生・返事が無ければ話を終える）。早送り `\![play,fastforward]`（並走で届いたら今の行を替えずに早送り・中身を見ない）。高速再生 `\![play,fastmode,1／0]`（入っている間は次々に早送りし選択肢で止まる・入切は当てるだけでしまわない・ゴーストを降ろす時・SHIORI だけを読み直す時・ウィンドウモードを出る時に 0・出し直しでは戻さない・遊ぶ人の中断では切らない）。早送りと高速再生は字・待ち・絵と窓の値に効き、音は時間で進む。出し直しの 1 本は字を一度に出し `\w`・`\_w` を飛ばす。待っている 1 本は SHIORI が返した 1 本で置き換え、残る `\![raise]` と続きの命令を実行しない。箱が押されたら今のまま `OnMouseClick`（選択肢とアンカーの行を除く）。どこを押したら早送りかを areka は決めない。
+> - 足すこと: 1 本の形（並び順・出し直しの印 `\![play,again]` は 1 本の先頭＝最初の字と待ちより前でだけ効かせ、先頭に無ければ効かせずに記録・続きの命令は末尾で受け、選択肢の在る 1 本には置かない・同じ時刻の命令を全部当ててから最初の絵を出す・`\![play,fastmode,0]` が最初の字より後ろなら前の字は一度に出る）。続きの命令 `\![play,next,ミリ秒,イベント名,r0,r1,…]`（止まって待つ・押されるかミリ秒が過ぎたらイベントを GET・r0 から Reference0 へ・ミリ秒が 0 以下か読めなければ時間では進めない・返事までバルーンを消さず字を残し talking のまま・続きが届いたら前の字を消して空の箱のまま再生・返事が無ければ話を終える）。進める命令 `\![play,fastforward]`（パラレルで届いたら今の行を替えずに進める・中身を見ない）。既読スキップモード `\![play,fastmode,1／0]`（入っている間は次々に進め選択肢で止まる・入切は当てるだけでしまわない・ゴーストを降ろす時・SHIORI だけを読み直す時・ウィンドウモードを出る時に 0・出し直しでは戻さない・遊ぶ人の中断では切らない）。進めることと既読スキップは字・待ち・絵と窓の値に効き、音は時間で進む。出し直しの 1 本は字を一度に出し `\w`・`\_w` を飛ばす。待っている 1 本は SHIORI が返した 1 本で置き換え、残る `\![raise]` と続きの命令を実行しない。箱が押されたら今のまま `OnMouseClick`（選択肢とアンカーの行を除く）。どこを押したら進めるかを areka は決めない。
 > - 取りやめること: `\![play,xtimeout]`（暫定設計の仮の名前。自動で進む時間は `next` の引数）。
-
-## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
-- **前提の変化**（棚卸㉜の後）: 上の 11-20 の決めと pasta の依頼 01（#527 で追記）で、この spec は「高速再生基盤」の上の道具の束（早送り・`\![play,fastforward]`・`\![play,fastmode]`・`\![play,next,…]`・出し直しの印）に広がり、順は「dola の直し（v0.2.0）→ 基盤 → 道具」（roadmap の「高速再生基盤と道具」）。本体の分割で入力は `crates/areka-input/src/{balloon_pressed 195, user_break 404, shell_box 149, shell_box_handler 384}.rs`（箱の前段 `on_box_pointer_pressed` は 205 行目）、台詞の時計は `crates/areka-runtime/src/talk_clock.rs`（63）へ移った。✅ `seriko-talk-clock-fidelity` が着地した＝口パクの写し `areka-seriko/src/talk.rs`（207）の一致は見張りが赤で知らせる。`\x` の腕・`clickwaitmarker.*` は今も無い（`clickwait` の系列は `areka-emo-present/src/balloon_marker.rs` 27 行目）。
-- **触るファイル**: 前半＝`areka-input` の上の 4 本・kanade の `msg.rs`（610）・`schedule/steady.rs`（926＝上限の近く・足す分は新しいファイルへ）・`areka-ghost/src/dispatcher.rs`（446）・`areka-sakura/src/drive.rs`（620）・`areka-runtime/src/talk_clock.rs`・`areka-seriko/src/talk.rs`。後半＝`areka-parsers/src/sakura/{decode 490, model 185}.rs`・`areka-sakura/src/compile.rs`（588）・dola の `cue/{schedule,runtime}.rs`・emo-text の `state.rs`・`state_decoration.rs`（745）・`actor.rs`（840）＋新しいファイル（emo-text の席）・`areka-parsers/src/balloon/{model,parse}.rs`・`balloon_marker.rs`・`\x` を「知らないタグ」の見本に使う検査 3 本（`check_script_judge_tests.rs`・`check_script_tests.rs`・`parse_noted_tests.rs`・棚卸㉜で約 20 か所）・台帳 `ledger/{sakura-script,assets}.toml`。play の命令の分は基盤の設計で決まる。
-- **規模**: 19〜24（棚卸㉜）に play の命令 4 つが乗る＝20 を超える。
-- **先に要るもの**: 働きの上で、v0.2.0 の dola の直し（`instant-to-interrupt-ticks` ほか）と「高速再生基盤」の後＝今は先頭でない。v0.2.0 の未完了と重なる＝`multi-ghost-runtime`（kanade の `msg.rs`・`areka-input`）・`balloon-webp-names`（`balloon_marker.rs`）・`bottom-row-text-clip`（`shell_box_handler.rs`・`actor.rs`）・`shiori4-host-requests`（kanade の `msg.rs`・`steady.rs`）・`instant-to-interrupt-ticks`（dola・`areka-input`）・`windows-rs-migration`。
-- **議題**（棚卸㉜から持ち越し）: ⑴ `\x` の後ろの時刻を dola の `TimedSchedule` で付け替えるか、compile が台本を分けるか ⑵ ダブルクリックの 1 打目が早送りとして食われる順序 ⑶ 印を文字の面の中で描くか emo-present で重ねるか ⑷ 箱の上で押して動かしたとき早送りとドラッグの開始を両方起こすか。到達の判定は「開始＋相対」の形を保つ（`crates/dola/tests/cue/schedule_test.rs`）。
-- **優先度の区分**: A（roadmap「シェル内バルーン」節の開発者の確定 6「早送り」・pasta の依頼 01）。
-- **要件定義のモデル**: Fable のまま（時刻の新しい約束＝区切りの後ろの時刻の付け替えと、UI から ghost のスレッドへ渡したクリックとダブルクリックの判定の順。前例が無い）。
-- **分割の案**: 棚卸㉜の前半（早送り＋件 A）／後半（`click-wait-tag`（仮）・`\x` と `clickwaitmarker.*`）の線は、基盤の向きで切り直す（上の 11-20 の決め⑴）。切り方は基盤の要件の段で決める。
-- **見つけた穴・古くなった記述**: 本文 Current State の `crates/areka/src/emo2_boot/talk_clock.rs`・`input_events/` のパスと、上の件 A の `crates/areka/src/input_events/user_break.rs` は古い（今は `crates/areka-input/src/user_break.rs`・`prev_press_selected` は 268 行目あたり）。本文の「箱のクリックで `OnMouseClick` を送らない」は 11-20 の決め⑵（箱のクリックは今のまま SHIORI へ送る）と食い違う＝決めが正。
 
 ## 2026-12-03 `shiori4-host-requests` の要件討議からの申し送り
 - `\x` で待っているトークは「まだ終わっていない」として扱う。`shiori4-host-requests` の待ちの列は、トークの終わり（`TalkDone`）で先頭を出し、`Tag` 付きの post の完了（`OnHostComplete` の `completed`）も同じ時に出すので、`\x` の待ちの間は `TalkDone` を出さないこと（受け皿は dola の `BarrierKind::WaitForInput`）。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+- **前提の変化**（棚卸㊼の後）: v0.2.0 の dola の直し（`dola-interrupt-ticks`・`instant-to-interrupt-ticks`）と、重なっていた `multi-ghost-runtime`・`balloon-webp-names`・`bottom-row-text-clip`・`shiori4-host-requests` は全部着地した＝働きの上で待つ相手は無い。「既読スキップ基盤」を持つ spec はまだ決まっていない（roadmap の「既読スキップ基盤と道具」）。`parallel-visual-script`（v0.4.0）がこの基盤を待つ。`\x` の待ちの受け皿 dola の `BarrierKind::WaitForInput` は `crates/dola/src/cue/{command,runtime}.rs` に在る。`\!` の名前の表は `crates/areka-runtime/src/consumer_ledger.rs`（411）・兄弟の `consumer_ledger_agreement_tests.rs`・`crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` へ移った。
+- **触るファイル**: 前半＝`crates/areka-input/src/{balloon_pressed 193, user_break 435, shell_box 149, shell_box_handler 402}.rs`（箱の前段 `on_box_pointer_pressed` は 213 行目・件 A の `prev_press_selected` は 293 行目）・kanade の `msg.rs`（653）・`schedule/steady.rs`（910）・`areka-ghost/src/dispatcher.rs`（446）・`areka-sakura/src/drive.rs`（620）・`areka-runtime/src/talk_clock.rs`（63）・`areka-seriko/src/talk.rs`（207）。後半＝`areka-parsers/src/sakura/{decode 490, model 185}.rs`・`areka-sakura/src/compile.rs`（623）・dola の `cue/{runtime,schedule}.rs`・emo-text の `state.rs`（725）・`state_decoration.rs`（745）・`actor.rs`（850）＋新しいファイル（`lib.rs` の席）・`areka-parsers/src/balloon/{model 794, parse 251}.rs`・`areka-emo-present/src/balloon_marker.rs`（400）・印の面 `areka-emo-text/src/marker_surface.rs`（見込み）・名前の表の 3 本・`\x` を見本に使う検査 3 本・台帳 `ledger/{sakura-script,assets}.toml`。
+- **規模**: 24〜32（基盤・吹き出しのクリックで進める働き・play の命令 4 つ・`\x` と印・件 A）＝30 を超えうる。
+- **先に要るもの**: 働きの上では無い。列の上では先頭でない＝文字とバルーンの列で `range-choice-tag` → `link-context-copy` → `balloon-link-hover` → `balloon-font-file` → `text-typesetting` の後、台本のコンパイルの列で `range-choice-tag` の後。ぶら下がる未完了＝働きで 2 本（`parallel-visual-script`・`sakura-time-directives`〔`\_q` を基盤の道具にする〕）、列の順で約 10 本。
+- **優先度の区分**: A のまま（roadmap「シェル内バルーン」節の開発者の確定 6「進める」・pasta の依頼 01）。
+- **要件定義のモデル**: Fable のまま（時刻と順序の約束を新しく作る＝止まる点の後ろの時刻の付け替えと、UI から ghost のスレッドへ渡すクリックとダブルクリックの順。前例が無い）。
+- **分割の案**: 30 を超えるなら要件の段で 2 本に切る。前半 `talk-fast-forward`（既読スキップ基盤・吹き出しのクリックで進める働き・`\![play,fastforward]`・`\![play,fastmode]`・`\![play,again]`・件 A＝`areka-input`・kanade・`dispatcher.rs`・`drive.rs`・`talk_clock.rs`・`seriko/talk.rs`・emo-text の `state.rs`）／後半 `click-wait-tag`（仮・止まって待つ側＝`\x`・`\x[noclear]`・`clickwaitmarker.*`・`\![play,next]`＝`decode.rs`・`compile.rs`・dola・`balloon/{model,parse}.rs`・`balloon_marker.rs`・`marker_surface.rs`・emo-text の新しいファイル）。
+- **議題**（持ち越し）: ⑴ `\x` の後ろの時刻を dola の `TimedSchedule` で付け替えるか、compile が台本を分けるか ⑵ ダブルクリックの 1 打目が進める操作として食われる順序 ⑶ 印を文字の面の中で描くか emo-present で重ねるか ⑷ 箱の上で押して動かしたとき進めることとドラッグの開始を両方起こすか。到達の判定は「開始＋相対」の形を保つ（`crates/dola/tests/cue/schedule_test.rs`）。
+- **見つけた穴・古くなった記述**: 本文 Current State の `crates/areka/src/emo2_boot/talk_clock.rs`・`input_events/` と件 A の `crates/areka/src/input_events/user_break.rs` は古い（上のパス）。本文の「箱のクリックで `OnMouseClick` を送らない」は 11-20 の決め⑵（箱のクリックは今のまま SHIORI へ送る）と食い違う＝決めが正。
+- **v0.2.0 の間の割り込み**: 不可（emo-text の `lib.rs`・印を描く `marker_surface.rs` が windows-rs-migration の触る一覧に在り、印の描画は windows の呼び出しを要る。kanade の `msg.rs`・名前の表が同じウェーブの `sakura-raise-directive` と重なる。列の先頭でもない）。
+
+## 2026-12-08 申し送り: pasta の用語の読み替え
+
+この brief は、ノベルの働きを pasta の用語表（pasta の `.kiro/steering/novel-terms.md`）の言葉で書く。日付の付いた設計メモ（`doc/ideas/` の下）と `.kiro/steering/roadmap-history.md` は古い言葉のままなので、次の読み替えで読む。
+
+- 早送り → **進める**（読み手が押して、今の 1 本の先へ進めること。`\![play,fastforward]` は「進める命令」。areka がバルーンのクリックで先へ進めるのも同じ働き。キーを押している間の送りは「キーを押している間だけ速く進める働き」と書く）
+- 高速再生 → **既読スキップ**（`\![play,fastmode,1]`・`0` は「既読スキップモードの入切」。「スキップ」は単独で使わず、必ず「既読」を付ける）
+- 並走・待たない印 → **パラレル**（パラレルの流れ・パラレルの区間。綴り `\![parallel]`・`\![parallel,1]`・`\![parallel,0]` は変わらない。spec のセッションを同時に走らせる意味の「並走」は別の語で、そのまま使う）
+- オートの時間 → **クリック待ち時間**（「オート」は単独の名前にせず、クリック待ちモードの値〈オート・クリック〉としてだけ使う）
+- セーブ・ロード → **保存・読込**（DLL や辞書を読むことは「読み込み」と書いて分ける）
+- 物語（演じている中身） → **演劇**（`type,play` の入れ物の「劇」とは別）
+- 名前の種類は 3 つ: モード（「〜モード」で値を渡し、続く）・命令（その場で 1 回）・ト書き（その 1 本に効く）。要件ではこの区別で名付ける。
+- pasta の取り決めの章（`book/src/reference/baseware-contract.md`）の見出しが 2 つ変わる: 「続き・早送り・高速再生」→「続き・進める・既読スキップ」、「並走」→「パラレル」。見出しへ飛ぶリンクを足すときは新しいアンカー（`#続き進める既読スキップ`・`#パラレル`）を使う。

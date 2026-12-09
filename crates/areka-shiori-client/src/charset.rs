@@ -1,4 +1,4 @@
-//! 通信に使う文字コード（純粋・決定的・`windows` 非依存）。
+//! 通信に使う文字コード（純粋・決定的・Win32 非依存）。
 //!
 //! 「任意の文字コード」を列挙せずに表す [`Charset`] を提供する。対応する集合は
 //! ファイル層（`areka-parsers` の `charset`）と同一で、どちらも `encoding_rs`
@@ -141,7 +141,7 @@ macro_rules! warn_then_debug {
 pub enum CharsetPolicy {
     /// 応答の `Charset` ヘッダが解決できればそれで復号し、できなければ中の文字コードで復号する。
     Negotiate(Charset),
-    /// 応答の `Charset` ヘッダを見ずに中の文字コードで復号する（強制・in-proc）。
+    /// 応答の `Charset` ヘッダを見ずに中の文字コードで復号する（強制）。
     Force(Charset),
 }
 

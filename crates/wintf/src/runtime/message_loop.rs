@@ -133,9 +133,7 @@ mod tests {
 
     impl LoopWatchdog {
         fn arm(timeout: std::time::Duration) -> Self {
-            use windows::Win32::Foundation::{LPARAM, WPARAM};
-            use windows::Win32::System::Threading::GetCurrentThreadId;
-            use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
+            use crate::bindings::{GetCurrentThreadId, PostThreadMessageW, WM_QUIT};
 
             // SAFETY: 呼び出しスレッドの ID を読むだけ。
             let tid = unsafe { GetCurrentThreadId() };
@@ -146,7 +144,7 @@ mod tests {
                     cancelled.recv_timeout(timeout)
                 {
                     // SAFETY: スレッド宛ての WM_QUIT を投げるだけ（引数は定数）。
-                    let _ = unsafe { PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0)) };
+                    let _ = unsafe { PostThreadMessageW(tid, WM_QUIT as u32, 0, 0) };
                 }
             });
             Self { _cancel: cancel }

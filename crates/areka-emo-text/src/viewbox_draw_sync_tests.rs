@@ -1,5 +1,6 @@
 //! 文字の区画の 1 フレーム（行の範囲と集まり → 鍵の変わった行だけ記録 → 送りの節と行の節の同期）の檻。
 
+use crate::bindings::IDWriteFactory2;
 use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::{Entity, World};
@@ -279,8 +280,13 @@ fn scrolled_underlined_region_matches_a_fresh_full_draw() {
         .dwrite_factory()
         .expect("dwrite")
         .clone();
-    let metrics = DWriteMetrics::new(&factory, &font, mode, &TextLayerConfig::default())
-        .expect("DWriteMetrics");
+    let metrics = DWriteMetrics::new(
+        factory.as_interface::<IDWriteFactory2>(),
+        &font,
+        mode,
+        &TextLayerConfig::default(),
+    )
+    .expect("DWriteMetrics");
     let items = glyph_items("あいうえおかきくけこさしすせそたちつ");
     let frame_at = |visible: usize| {
         let (lines, canvas, window) = layout_frame(

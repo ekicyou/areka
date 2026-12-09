@@ -44,9 +44,8 @@ fn a_try_wait_failure_is_logged() {
 /// job を持たない `HelperHandle` でも、捨てれば子が終わっている（Drop が終わらせて待つ）。
 #[test]
 fn dropping_a_handle_without_job_ends_the_child() {
+    use crate::bindings::{WAIT_OBJECT_0, WaitForSingleObject};
     use std::os::windows::io::{AsHandle, AsRawHandle};
-    use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
-    use windows::Win32::System::Threading::WaitForSingleObject;
 
     let child = Command::new("ping.exe")
         .args(["-n", "60", "127.0.0.1"])
@@ -64,8 +63,8 @@ fn dropping_a_handle_without_job_ends_the_child() {
         stderr_reader: None,
     });
     // SAFETY: `process` は生きているプロセスの取っ手の複製。待ちは 0 ミリ秒（問い合わせだけ）。
-    let state = unsafe { WaitForSingleObject(HANDLE(process.as_raw_handle()), 0) };
-    assert_eq!(state, WAIT_OBJECT_0, "Drop の後も子が動いている");
+    let state = unsafe { WaitForSingleObject(process.as_raw_handle(), 0) };
+    assert_eq!(state, WAIT_OBJECT_0.0 as u32, "Drop の後も子が動いている");
 }
 
 // --- ExitKind::classify 純関数---

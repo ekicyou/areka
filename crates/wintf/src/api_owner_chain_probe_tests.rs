@@ -63,15 +63,16 @@
 //! 保証するのは ⑴ 鎖の中の相対順と ⑵ **鎖の外どうし**の相対順であって、その 2 群の
 //! 間ではない。檻もそこまでしか固定しない。
 
-use windows::Win32::Foundation::{HWND, LPARAM};
-use windows::Win32::System::Threading::GetCurrentThreadId;
-use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, EnumThreadWindows, GW_HWNDNEXT, GW_OWNER, GetTopWindow, GetWindow, HWND_BOTTOM,
-    HWND_TOP, IsIconic, IsWindow, SW_HIDE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WS_EX_TOOLWINDOW, WS_POPUP,
+use std::ptr::null_mut;
+
+use windows_core::{BOOL, PCWSTR, w};
+
+use crate::bindings::{
+    DestroyWindow, EnumThreadWindows, GW_HWNDNEXT, GW_OWNER, GetCurrentThreadId, GetTopWindow,
+    GetWindow, HWND, HWND_BOTTOM, HWND_TOP, IsIconic, IsWindow, LPARAM, SW_HIDE, SW_MINIMIZE,
+    SW_RESTORE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+    ShowWindow, WS_EX_TOOLWINDOW, WS_POPUP,
 };
-use windows::core::{BOOL, PCWSTR, w};
 
 use super::{clear_window_owner, is_window_visible as is_visible, set_window_owner};
 
@@ -80,12 +81,7 @@ use super::{clear_window_owner, is_window_visible as is_visible, set_window_owne
 // ---------------------------------------------------------------------------
 
 pub(super) fn create_probe_window(title: PCWSTR) -> HWND {
-    let hwnd = crate::api::create_test_window(
-        WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0),
-        WINDOW_STYLE(WS_POPUP.0),
-        None,
-        title,
-    );
+    let hwnd = crate::api::create_test_window(WS_EX_TOOLWINDOW as u32, WS_POPUP, None, title);
     // SAFETY: Win32 境界。自プロセス所有の 0x0 トップレベル窓を、活性化を奪わずに表示状態へ移す。
     unsafe {
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -130,10 +126,8 @@ fn owns_any_thread_window(hwnd: HWND) -> bool {
     unsafe extern "system" fn visit(candidate: HWND, lparam: LPARAM) -> BOOL {
         // SAFETY: `lparam` には直下の `EnumThreadWindows` 呼び出しが `&mut Probe` を
         // 渡している。列挙はその呼び出しの中で完結するので、参照は生存している。
-        let probe = unsafe { &mut *(lparam.0 as *mut Probe) };
-        // SAFETY: Win32 境界。読み取りのみ。
-        let owner = unsafe { GetWindow(candidate, GW_OWNER) }.ok();
-        if owner == Some(probe.target) {
+        let probe = unsafe { &mut *(lparam as *mut Probe) };
+        if owner_of(candidate) == Some(probe.target) {
             probe.found = true;
             return BOOL(0);
         }
@@ -146,11 +140,7 @@ fn owns_any_thread_window(hwnd: HWND) -> bool {
     };
     // SAFETY: Win32 境界。自スレッドの窓を列挙し、各窓の所有者を読むだけである。
     unsafe {
-        let _ = EnumThreadWindows(
-            GetCurrentThreadId(),
-            Some(visit),
-            LPARAM(&raw mut probe as isize),
-        );
+        let _ = EnumThreadWindows(GetCurrentThreadId(), Some(visit), &raw mut probe as LPARAM);
     }
     probe.found
 }
@@ -176,7 +166,7 @@ pub(super) fn destroy_all(windows: &[HWND]) {
 
 fn is_alive(hwnd: HWND) -> bool {
     // SAFETY: Win32 境界。読み取りのみ。
-    unsafe { IsWindow(Some(hwnd)) }.as_bool()
+    unsafe { IsWindow(hwnd) }.as_bool()
 }
 
 fn is_minimized(hwnd: HWND) -> bool {
@@ -186,7 +176,8 @@ fn is_minimized(hwnd: HWND) -> bool {
 
 pub(super) fn owner_of(hwnd: HWND) -> Option<HWND> {
     // SAFETY: Win32 境界。読み取りのみ。
-    unsafe { GetWindow(hwnd, GW_OWNER) }.ok()
+    let owner = unsafe { GetWindow(hwnd, GW_OWNER as u32) };
+    (!owner.is_null()).then_some(owner)
 }
 
 // ---------------------------------------------------------------------------
@@ -201,7 +192,7 @@ const Z_SCAN_ATTEMPTS: usize = 8;
 /// # なぜ 1 度の走査では足りないのか
 ///
 /// 走査はデスクトップ全体の**生きた**連結リストを 1 歩ずつ辿る。歩いている最中に手前の
-/// 他プロセスの窓が破棄されると `GetWindow(GW_HWNDNEXT)` が `Err` を返して走査がそこで
+/// 他プロセスの窓が破棄されると `GetWindow(GW_HWNDNEXT)` が NULL を返して走査がそこで
 /// 打ち切られ、集合の窓へ辿り着く前に切れれば結果は**空**になる（並走走行で
 /// `owner_chain_probe_splice_in_and_out` がこの形で赤くなった・`left: []`）。よって全部
 /// 拾えるまで有界回数だけやり直す。使い切ったときはいちばん多く拾えた回を返し、主張は
@@ -224,10 +215,10 @@ fn relative_z_order(windows: &[HWND]) -> Vec<HWND> {
 fn scan_z_once(windows: &[HWND]) -> Vec<HWND> {
     let mut result = Vec::new();
     // SAFETY: Win32 境界。デスクトップ配下の最前面窓を得る読み取り専用 API。
-    let mut cursor = unsafe { GetTopWindow(None) }.ok();
+    let mut cursor = Some(unsafe { GetTopWindow(null_mut()) });
     let mut steps = 0usize;
     while let Some(hwnd) = cursor {
-        if hwnd.is_invalid() {
+        if hwnd.is_null() {
             break;
         }
         if windows.contains(&hwnd) && !result.contains(&hwnd) {
@@ -241,7 +232,7 @@ fn scan_z_once(windows: &[HWND]) -> Vec<HWND> {
             break;
         }
         // SAFETY: Win32 境界。窓ハンドルに対する読み取り専用の走査。
-        cursor = unsafe { GetWindow(hwnd, GW_HWNDNEXT) }.ok();
+        cursor = Some(unsafe { GetWindow(hwnd, GW_HWNDNEXT as u32) });
     }
     result
 }
@@ -267,12 +258,12 @@ pub(super) fn place_after(hwnd: HWND, after: HWND) {
     unsafe {
         let _ = SetWindowPos(
             hwnd,
-            Some(after),
+            after,
             0,
             0,
             0,
             0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
         );
     }
 }
@@ -786,17 +777,17 @@ fn owner_chain_probe_minimal_nudge_variants() {
 
 /// 位置・寸法・Z のいずれも指定しない後押し（純粋な「触るだけ」）。
 fn touch_only(hwnd: HWND) {
-    use windows::Win32::UI::WindowsAndMessaging::SWP_NOZORDER;
+    use crate::bindings::SWP_NOZORDER;
     // SAFETY: Win32 境界。位置・寸法・Z のいずれも変更しない指令。
     unsafe {
         let _ = SetWindowPos(
             hwnd,
-            None,
+            null_mut(),
             0,
             0,
             0,
             0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER,
+            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER) as u32,
         );
     }
 }

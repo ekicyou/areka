@@ -1,5 +1,6 @@
 //! 実 GPU で提示した当たりの行へ、本番の移動と押下のハンドラを通す。
 
+use areka_placement::seat::SeatMapForTest as _;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -56,7 +57,7 @@ fn handlers_hit_rows_presented_at_scale_two_without_dividing_the_point() {
         "前提: 行の中心を 2 で割った点はどの行にも当たらない: {rows:?}"
     );
 
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&rt)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&rt)));
     let rx = insert_wiring(&mut world);
 
     assert!(!on_balloon_pointer_moved(
@@ -66,7 +67,10 @@ fn handlers_hit_rows_presented_at_scale_two_without_dividing_the_point() {
         &bubble_move(x, y)
     ));
     assert_eq!(
-        world.non_send::<BalloonWiring>().hover(0),
+        world
+            .first_seat_map::<BalloonWiring>()
+            .expect("最初の席の結線")
+            .hover(0),
         Some(row.ordinal),
         "移動は行の ordinal を強調する"
     );
@@ -111,12 +115,15 @@ fn hover_on_a_row_after_a_wrapped_choice_highlights_its_ordinal() {
         "前提: 行の中心はその行に当たる"
     );
 
-    world.insert_non_send(headless_runtime_wiring(Rc::clone(&rt)));
+    world.put_first_seat_map(headless_runtime_wiring(Rc::clone(&rt)));
     let _rx = insert_wiring(&mut world);
 
     on_balloon_pointer_moved(&mut world, window, window, &bubble_move(x, y));
     assert_eq!(
-        world.non_send::<BalloonWiring>().hover(0),
+        world
+            .first_seat_map::<BalloonWiring>()
+            .expect("最初の席の結線")
+            .hover(0),
         Some(row.ordinal),
         "強調は行の index（{index}）でなく ordinal"
     );

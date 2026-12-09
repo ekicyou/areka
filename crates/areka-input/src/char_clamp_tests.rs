@@ -1,7 +1,6 @@
-//! えみりの形の固定入力から組んだ配置の全 scope の窓で、マウスを動かしても panic しない。
+//! えみりの形の固定入力から組んだ配置の全 scope の窓で、マウスを動かすとその scope が届く。
 //!
-//! 窓の scope は手で書かず、配置の設定が返した scope の全部で作る。scope 2 以上の窓が
-//! 作られると `char_scope` の `debug_assert!(scope <= 1)` で落ちる。
+//! 窓の scope は手で書かず、配置の設定が返した scope の全部で作る。
 
 use wintf::ecs::Point;
 
@@ -18,11 +17,15 @@ fn no_region(scope: u32, x: i64, y: i64) -> HitRegion {
 }
 
 #[test]
-fn pointer_moves_over_every_emily_shaped_window_do_not_panic() {
+fn pointer_moves_over_every_emily_shaped_window_report_its_scope() {
     let (mut world, rx) = super::pointer_test_support::world_with_wiring(no_region, Box::new(|| 0));
     let windows: Vec<Entity> = emily_shaped_scopes()
         .into_iter()
-        .map(|scope| world.spawn(CharWindowMarker { scope }).id())
+        .map(|scope| {
+            world
+                .spawn(crate::pointer_test_support::first_seat_char(scope))
+                .id()
+        })
         .collect();
 
     let ev = Phase::Bubble(PointerState {
@@ -36,7 +39,7 @@ fn pointer_moves_over_every_emily_shaped_window_do_not_panic() {
     let scopes: Vec<u32> = drain_mouse(&rx).iter().map(|m| m.scope).collect();
     assert_eq!(
         scopes,
-        vec![0, 1],
-        "窓ごとに 1 件ずつ・scope は 0 と 1 だけ"
+        vec![0, 1, 2, 3, 4],
+        "窓ごとに 1 件ずつ・その窓の scope"
     );
 }

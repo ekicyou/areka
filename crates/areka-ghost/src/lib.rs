@@ -18,7 +18,7 @@
 //! - [`prop_set_script_sink`] — `\![set,property,名前,値]` の受け口（書きの列へ積む）。
 //! - [`prop_write_queue`] — `\![set,property]` の書きを届いた順に書く書きの列。
 //! - [`relay`] — 相互依存の循環を解く汎用転送コンポーネント。
-//! - [`shiori_inproc`] — x64 SHIORI DLL を同じプロセスに読む接続。
+//! - [`script_raise_sink`] — `\![raise]`・`\![notify]` の受け口（台本が名前を書いたイベントを kanade へ頼む）。
 //! - [`shiori_wiring`] — 本番の SHIORI 接続手続き（i686 helper 経由）。
 //! - [`sink`] — 本番既定の記録先コンポーネント（`LogSink`）。
 //! - [`sylphya_wiring`] — 統一プロパティシステム sylphya の起動と結線。
@@ -41,7 +41,7 @@ pub mod prop_sink;
 pub mod prop_write_queue;
 pub mod relay;
 pub mod runtime;
-pub mod shiori_inproc;
+pub mod script_raise_sink;
 pub mod shiori_wiring;
 pub mod sink;
 pub mod sylphya_wiring;
@@ -67,8 +67,6 @@ pub use catalog::{
 };
 // 根の並びと、フォルダ名・根の比べ方。
 pub use catalog_roots::{
-    BasewareRoots, GhostBalloons, Hidden, InstallRoot, StoreKind, Survey, fold_key,
-    same_folder_name, same_root,
+    AliasKind, AliasUnusable, Aliases, BasewareRoots, GhostBalloons, Hidden, InstallRoot,
+    ShellAlias, StoreKind, Survey, fold_key, same_folder_name, same_root,
 };
-// InProc 結線の connect closure 構成関数。
-pub use shiori_inproc::inproc_connect;

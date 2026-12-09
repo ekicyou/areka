@@ -16,6 +16,8 @@ use crate::reseed::{
 };
 use crate::reset_pos::DefaultPlacementBasis;
 use crate::resolver::{OffsetBase, PointPx};
+use crate::seat::{GhostSeatId, seat_ghost_name};
+use crate::seat_windows::{seat_state, seat_windows};
 use crate::spawn::GhostWindows;
 
 /// 台本のずらしの 1 軸。
@@ -207,8 +209,8 @@ pub(crate) enum ScriptShare {
 }
 
 /// そのスコープの台本の値の分を、今の窓の大きさと DPI で解く。
-pub(crate) fn script_share(world: &World, scope: usize) -> ScriptShare {
-    let Some(windows) = world.get_resource::<GhostWindows>() else {
+pub(crate) fn script_share(world: &World, seat: GhostSeatId, scope: usize) -> ScriptShare {
+    let Some(windows) = seat_windows(world, seat) else {
         return ScriptShare::Unresolved("no_ghost_windows");
     };
     let Some(char_window) = windows.char_window(scope) else {
@@ -217,7 +219,7 @@ pub(crate) fn script_share(world: &World, scope: usize) -> ScriptShare {
     if !is_script_placed(world, char_window) {
         return ScriptShare::NotPlaced;
     }
-    let Some(basis) = world.get_resource::<DefaultPlacementBasis>() else {
+    let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat) else {
         return ScriptShare::Unresolved("no_default_basis");
     };
     let offset_of = |solved: Vec<StandardScope>| {
@@ -252,11 +254,12 @@ pub(crate) fn script_share(world: &World, scope: usize) -> ScriptShare {
 /// `landed` はそのスコープのキャラ窓の表示が実表示寸へ着地したか（runtime の move drain が答える）。
 pub fn apply_script_balloon_offset(
     world: &mut World,
+    seat: GhostSeatId,
     scope: u32,
     offset: ScriptOffset,
     landed: bool,
 ) -> bool {
-    apply_script_balloon(world, scope, Command::Offset(offset), landed)
+    apply_script_balloon(world, seat, scope, Command::Offset(offset), landed)
 }
 
 /// 向きの命令を `scope` に当て、出ているバルーンを新しい標準の位置（利用者が動かしていればそのずらしを保った位置）へ据え直す。値を持ったら真。
@@ -264,11 +267,12 @@ pub fn apply_script_balloon_offset(
 /// `landed` はそのスコープのキャラ窓の表示が実表示寸へ着地したか（runtime の move drain が答える）。
 pub fn apply_script_balloon_align(
     world: &mut World,
+    seat: GhostSeatId,
     scope: u32,
     align: ScriptAlign,
     landed: bool,
 ) -> bool {
-    apply_script_balloon(world, scope, Command::Align(align), landed)
+    apply_script_balloon(world, seat, scope, Command::Align(align), landed)
 }
 
 enum Command {
@@ -292,11 +296,20 @@ fn axis_parts(axis: OffsetAxis) -> (&'static str, i32) {
     }
 }
 
-fn apply_script_balloon(world: &mut World, scope: u32, command: Command, landed: bool) -> bool {
+fn apply_script_balloon(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: u32,
+    command: Command,
+    landed: bool,
+) -> bool {
     let name = command.name();
+    let ghost = seat_ghost_name(world, seat).to_owned();
     let skipped = |reason: &str| {
         warn!(
             event = "script_balloon_skipped",
+            seat = %seat,
+            ghost = ghost.as_str(),
             scope,
             command = name,
             reason,
@@ -304,7 +317,7 @@ fn apply_script_balloon(world: &mut World, scope: u32, command: Command, landed:
         );
         false
     };
-    let Some(windows) = world.get_resource::<GhostWindows>().cloned() else {
+    let Some(windows) = seat_windows(world, seat).cloned() else {
         return skipped("no_ghost_windows");
     };
     let index = scope as usize;
@@ -322,7 +335,7 @@ fn apply_script_balloon(world: &mut World, scope: u32, command: Command, landed:
         });
     let user_moved = world.entity(char_window).contains::<BalloonUserMoved>();
     let prev_standard = user_moved
-        .then(|| world.get_resource::<DefaultPlacementBasis>())
+        .then(|| seat_state::<DefaultPlacementBasis>(world, seat))
         .flatten()
         .and_then(|basis| {
             resolve_standard_scopes(world, &windows, &basis.source, &basis.balloon)
@@ -337,6 +350,8 @@ fn apply_script_balloon(world: &mut World, scope: u32, command: Command, landed:
             let (y_kind, y) = axis_parts(offset.y);
             info!(
                 event = "script_balloon_offset_set",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 command = name,
                 x_kind,
@@ -353,6 +368,8 @@ fn apply_script_balloon(world: &mut World, scope: u32, command: Command, landed:
                 ScriptAlign::Unknown(raw) => {
                     warn!(
                         event = "script_balloon_align_unknown",
+                        seat = %seat,
+                        ghost = seat_ghost_name(world, seat),
                         scope,
                         raw = raw.as_str(),
                         "台本のバルーンの向きが 6 語のどれでもないので none として当てる"
@@ -363,6 +380,8 @@ fn apply_script_balloon(world: &mut World, scope: u32, command: Command, landed:
             };
             info!(
                 event = "script_balloon_align_set",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 command = name,
                 align = ?align,
@@ -381,15 +400,20 @@ fn apply_script_balloon(world: &mut World, scope: u32, command: Command, landed:
     {
         info!(
             event = "script_balloon_reanchor_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             reason = "balloon_dragging",
             "ドラッグ中のバルーンは値だけを取り替えて置き直さない"
         );
         return true;
     }
+    let ghost = seat_ghost_name(world, seat).to_owned();
     let deferred = |reason: &str| {
         warn!(
             event = "script_balloon_place_deferred",
+            seat = %seat,
+            ghost = ghost.as_str(),
             scope,
             command = name,
             reason,
@@ -397,7 +421,7 @@ fn apply_script_balloon(world: &mut World, scope: u32, command: Command, landed:
         );
         true
     };
-    let Some(basis) = world.get_resource::<DefaultPlacementBasis>().cloned() else {
+    let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() else {
         return deferred("no_default_basis");
     };
     let Some(solved) = solve_script_scope(world, &windows, &basis, index, None) else {
@@ -477,8 +501,12 @@ fn reseat(world: &mut World, solved: StandardScope, prev: Option<PointPx>) -> bo
 /// 着地前の印のあるスコープのうち `landed` が真と答えたものの印を外し、着地した大きさで解き直す。
 ///
 /// 利用者が動かしていれば、仮の大きさの標準からの差を追従の値に足してそのずらしを残す。
-pub fn resettle_script_balloons(world: &mut World, landed: &dyn Fn(u32) -> bool) {
-    let Some(windows) = world.get_resource::<GhostWindows>().cloned() else {
+pub fn resettle_script_balloons(
+    world: &mut World,
+    seat: GhostSeatId,
+    landed: &dyn Fn(u32) -> bool,
+) {
+    let Some(windows) = seat_windows(world, seat).cloned() else {
         return;
     };
     for scope in windows.scopes() {
@@ -495,13 +523,16 @@ pub fn resettle_script_balloons(world: &mut World, landed: &dyn Fn(u32) -> bool)
             .entity_mut(char_window)
             .remove::<ScriptBalloonUnsettled>();
         let user_moved = world.entity(char_window).contains::<BalloonUserMoved>();
+        let ghost = seat_ghost_name(world, seat).to_owned();
         let skipped = |reason: &str| {
             warn!(
                 event = "script_balloon_resettle_skipped",
+                seat = %seat,
+                ghost = ghost.as_str(),
                 scope, reason, "着地した大きさで台本のバルーン位置を解き直せない"
             );
         };
-        let Some(basis) = world.get_resource::<DefaultPlacementBasis>().cloned() else {
+        let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() else {
             skipped("no_default_basis");
             continue;
         };
@@ -515,6 +546,8 @@ pub fn resettle_script_balloons(world: &mut World, landed: &dyn Fn(u32) -> bool)
         }
         info!(
             event = "script_balloon_resettled",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope, user_moved, "着地した大きさで台本のバルーン位置を解き直した"
         );
     }
@@ -523,14 +556,23 @@ pub fn resettle_script_balloons(world: &mut World, landed: &dyn Fn(u32) -> bool)
 /// バルーン窓の寸が `before` から `after` へ変わった直後に呼び、台本の値のあるスコープだけ寸の前後の標準の差を追従の値に足して据え直す。
 ///
 /// 台本の値の無いスコープは何もしない。
-pub fn reanchor_after_balloon_resize(world: &mut World, scope: u32, before: SizeI, after: SizeI) {
+pub fn reanchor_after_balloon_resize(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: u32,
+    before: SizeI,
+    after: SizeI,
+) {
+    let ghost = seat_ghost_name(world, seat).to_owned();
     let skipped = |reason: &str| {
         warn!(
             event = "script_balloon_reanchor_skipped",
+            seat = %seat,
+            ghost = ghost.as_str(),
             scope, reason, "バルーン窓の寸の変化で台本のバルーン位置を据え直せない"
         );
     };
-    let Some(windows) = world.get_resource::<GhostWindows>().cloned() else {
+    let Some(windows) = seat_windows(world, seat).cloned() else {
         return skipped("no_ghost_windows");
     };
     let index = scope as usize;
@@ -546,13 +588,15 @@ pub fn reanchor_after_balloon_resize(world: &mut World, scope: u32, before: Size
     {
         info!(
             event = "script_balloon_reanchor_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             reason = "balloon_dragging",
             "ドラッグ中のバルーンは寸の変化で置き直さない"
         );
         return;
     }
-    let Some(basis) = world.get_resource::<DefaultPlacementBasis>().cloned() else {
+    let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() else {
         return skipped("no_default_basis");
     };
     let (Some(prev), Some(solved)) = (
@@ -575,6 +619,8 @@ pub fn reanchor_after_balloon_resize(world: &mut World, scope: u32, before: Size
     }
     info!(
         event = "script_balloon_reanchored",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         scope,
         before_w = before.width,
         before_h = before.height,

@@ -1,24 +1,24 @@
 //! 1 行の命令の列の記録と、既定の丸の印の焼いた絵（実 GPU の D2D の的へ再生して読み戻す）。
 
+use crate::bindings::IDWriteFactory2;
 use std::sync::Arc;
 
-use areka_emo_present::balloon_marker::MarkerImage;
-use areka_parsers::balloon::BalloonModel;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COMPOSITE_MODE_SOURCE_OVER;
-use windows::Win32::Graphics::Direct2D::{
+use crate::bindings::D2D1_COMPOSITE_MODE_SOURCE_OVER;
+use crate::bindings::{
     D2D1_BUFFER_PRECISION, D2D1_BUFFER_PRECISION_16BPC_FLOAT, D2D1_BUFFER_PRECISION_UNKNOWN,
-    D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1CommandList,
+    D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_RENDERING_CONTROLS,
+    ID2D1CommandList, ID2D1DeviceContext,
 };
-use windows::Win32::Graphics::DirectWrite::{
+use crate::bindings::{
     DWRITE_GLYPH_IMAGE_FORMATS, DWRITE_GLYPH_IMAGE_FORMATS_COLR,
     DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE, DWRITE_GLYPH_IMAGE_FORMATS_PNG,
     DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8, DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE,
 };
-use windows::Win32::Graphics::Dxgi::Common::{
-    DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT,
-};
+use crate::bindings::{DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT};
+use areka_emo_present::balloon_marker::MarkerImage;
+use areka_parsers::balloon::BalloonModel;
 use windows_numerics::{Matrix3x2, Vector2};
-use wintf::com::d2d::D2D1DeviceContextExt;
+use wintf::com::shared::D2D1CommandList;
 use wintf::ecs::color::ComposeMode;
 
 use super::ViewboxExecutor;
@@ -92,8 +92,13 @@ fn line_canvas(rig: &mut Rig, font: &ResolvedFont, mode: WritingMode, text: &str
         .dwrite_factory()
         .expect("GraphicsCore::dwrite_factory 失敗")
         .clone();
-    let metrics = DWriteMetrics::new(&factory, font, mode, &TextLayerConfig::default())
-        .expect("DWriteMetrics::new 失敗");
+    let metrics = DWriteMetrics::new(
+        factory.as_interface::<IDWriteFactory2>(),
+        font,
+        mode,
+        &TextLayerConfig::default(),
+    )
+    .expect("DWriteMetrics::new 失敗");
     let items = glyph_items(text);
     let (_, canvas, _) = layout_frame(
         &items,
@@ -137,7 +142,7 @@ fn lines_of(
 fn replay(
     exec: &mut ViewboxExecutor,
     size: (u32, u32),
-    list: &ID2D1CommandList,
+    list: &D2D1CommandList,
     offset: (i32, i32),
 ) -> Vec<u8> {
     replay_in(exec, size, ComposeMode::U8, list, offset)
@@ -148,16 +153,17 @@ fn replay_in(
     exec: &mut ViewboxExecutor,
     size: (u32, u32),
     mode: ComposeMode,
-    list: &ID2D1CommandList,
+    list: &D2D1CommandList,
     offset: (i32, i32),
 ) -> Vec<u8> {
-    let dc = exec.dc.clone();
-    draw_offscreen_in(&dc, size, mode, || {
-        dc.set_transform(&Matrix3x2::translation(offset.0 as f32, offset.1 as f32));
+    let wrapped = exec.dc.clone();
+    let dc = wrapped.as_interface::<ID2D1DeviceContext>();
+    draw_offscreen_in(dc, size, mode, || {
+        wrapped.set_transform(&Matrix3x2::translation(offset.0 as f32, offset.1 as f32));
         // SAFETY: 同じ DC で記録して閉じた命令の列を、BeginDraw の中で描く。
         unsafe {
             dc.DrawImage(
-                list,
+                list.as_interface::<ID2D1CommandList>(),
                 None,
                 None,
                 D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
@@ -266,7 +272,7 @@ fn dot_bitmap_is_baked_once_per_key_and_placed_on_whole_pixels() {
 
     let brush = draw.text_brush.clone();
     let dot = |x: f32, y: f32, r: f32| D2D1_ELLIPSE {
-        point: Vector2 { X: x, Y: y },
+        point: Vector2 { x, y },
         radiusX: r,
         radiusY: r,
     };
@@ -381,9 +387,7 @@ fn text_line_pixels_match_byte_for_byte_at_shifted_scroll_positions() {
 /// 絵の形の字形を持つ顔だけが宣言を妨げる（輪郭・層の形の色つきの字は妨げない）。
 #[test]
 fn only_bitmap_glyph_formats_block_the_declaration() {
-    let formats = |bits: &[DWRITE_GLYPH_IMAGE_FORMATS]| {
-        DWRITE_GLYPH_IMAGE_FORMATS(bits.iter().fold(0, |acc, f| acc | f.0))
-    };
+    let formats = |bits: &[DWRITE_GLYPH_IMAGE_FORMATS]| bits.iter().fold(0, |acc, f| acc | f);
     assert!(!has_bitmap_formats(formats(&[
         DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE
     ])));
@@ -496,7 +500,7 @@ fn bake_follows_the_compose_mode() {
     );
     let size = physical(CANVAS, k);
     let ellipse = D2D1_ELLIPSE {
-        point: Vector2 { X: 10.3, Y: 7.7 },
+        point: Vector2 { x: 10.3, y: 7.7 },
         radiusX: 5.0,
         radiusY: 5.0,
     };
@@ -509,8 +513,13 @@ fn bake_follows_the_compose_mode() {
             before + 1,
             "{mode:?}: 替えた色空間で丸の絵を焼き直す"
         );
-        // SAFETY: 生きている DC の設定を読むだけ。
-        let controls = unsafe { exec.dc.GetRenderingControls() };
+        let mut controls = D2D1_RENDERING_CONTROLS::default();
+        // SAFETY: 生きている DC の設定を、生きている局所の構造体へ読むだけ。
+        unsafe {
+            exec.dc
+                .as_interface::<ID2D1DeviceContext>()
+                .GetRenderingControls(&mut controls)
+        };
         assert_eq!(controls.bufferPrecision, precision, "{mode:?}: DC の精度");
         let (_, dot) = exec
             .dot_bitmap(&ellipse, &draw.text_brush, k)
@@ -561,7 +570,7 @@ fn numeric_colors_read_back_as_their_srgb_value_in_both_modes() {
     let mut hovered = (0.0, 0.0);
     for r in &mut canvas.residents {
         if let ResidentContent::GlyphRun(run) = &mut r.content {
-            run.glyphs[1].style = dark;
+            Arc::make_mut(&mut run.glyphs)[1].style = dark;
             let g = &run.glyphs[2];
             hovered = (g.inline_pos, g.inline_pos + g.advance);
         }
@@ -571,7 +580,8 @@ fn numeric_colors_read_back_as_their_srgb_value_in_both_modes() {
         segments: vec![ChoiceRowSegment {
             ordinal: 0,
             inline_range: hovered,
-        }],
+        }]
+        .into(),
         hovered: Some(0),
         highlight: Some(HighlightPaint {
             fill: GRAY,

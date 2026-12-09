@@ -343,13 +343,13 @@ impl ActorTextState {
     /// 番号列（グリフ序数の写し）と装飾の表（その内容が使っていた見た目の入れ物）は内容と同じ寿命で、
     /// 同時に空にする。消えないのは `decor`（現在の見た目・所有外キーの保持・記録済みの値）だけ。
     pub(super) fn clear_content(&mut self) {
-        self.items.clear();
+        self.items = Default::default();
         self.reveal = super::RevealSchedule::default();
-        self.choices.clear();
+        self.choices = Default::default();
         self.anchor_open = None;
         self.settled = 0;
-        self.glyph_styles.clear();
-        self.styles.clear();
+        self.glyph_styles = Default::default();
+        self.styles = Default::default();
     }
 
     /// いま効いている見た目を表に登録し、追記する文字数だけ番号を並べる。

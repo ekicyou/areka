@@ -136,6 +136,9 @@ pub(super) struct WalkScratch {
     /// 最後の走査で `edges_from` を呼んだ回数。
     #[cfg(test)]
     pub(super) edge_calls: usize,
+    /// 走査の答えと突き合わせる見える部品。
+    #[cfg(test)]
+    expected: Vec<u32>,
 }
 
 /// `target` と、その element定義の子を推移的に起点 `origin` で「見えると分かった」に入れる（一番上と
@@ -203,8 +206,9 @@ pub(super) fn rebuild(
     pattern.clear_parts();
     let nest = table.nest_table();
     let has_triggers = table.has_triggers();
-    scratch.known.clear();
-    scratch.pending.clear();
+    // `clear` は根の葉を捨て、次の刻みで確保し直す。1 つずつ抜けば根の葉は残る（11 件を超えて伸びる時は確保する）。
+    scratch.known.retain(|_| false);
+    scratch.pending.retain(|_, _| false);
     #[cfg(test)]
     {
         scratch.edge_calls = 0;
@@ -278,10 +282,10 @@ pub(super) fn rebuild(
     visible.extend(known.iter().copied());
     #[cfg(test)]
     {
-        let mut expected = Vec::new();
-        nest.visible_parts(surface_id, binds, pattern, &mut expected);
+        let expected = &mut scratch.expected;
+        nest.visible_parts(surface_id, binds, pattern, expected);
         assert_eq!(
-            *visible, expected,
+            visible, expected,
             "走査で見えると分かった部品と、終えた欄の見える部品が食い違う"
         );
     }

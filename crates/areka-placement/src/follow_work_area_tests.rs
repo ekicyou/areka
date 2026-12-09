@@ -186,7 +186,7 @@ fn with_origin_empty_snapshot_is_none() {
 // -------------------------------------------------------------------------
 
 use super::{MonitorDpiEntry, MonitorDpiTable, MonitorSources, same_monitors};
-use windows::Win32::Foundation::RECT;
+use wintf::ecs::RectI;
 use wintf::ecs::layout::systems::monitor_systems::monitor_containing;
 use wintf::ecs::window::monitor::Monitor;
 
@@ -199,13 +199,13 @@ fn monitor(
 ) -> Monitor {
     Monitor {
         handle,
-        bounds: RECT {
+        bounds: RectI {
             left: bounds.0,
             top: bounds.1,
             right: bounds.2,
             bottom: bounds.3,
         },
-        work_area: RECT {
+        work_area: RectI {
             left: work_area.0,
             top: work_area.1,
             right: work_area.2,

@@ -102,7 +102,7 @@ pub(super) fn on_raise_event(
 
 /// 通知の依頼を送らずに捨てる理由（`None` は送ってよい）。保留中に送ると答えの台詞が今の台詞を
 /// 置き換え、終了・切替がその台詞の終わりまで遅れる（マウス・外からの台本・台詞の切れ目と同じ決まり）。
-fn drop_reason(state: &State) -> Option<&'static str> {
+pub(super) fn drop_reason(state: &State) -> Option<&'static str> {
     if !matches!(state.phase, Phase::Steady { .. }) {
         Some("not_steady")
     } else if state.pending_close.is_some() {
@@ -379,7 +379,7 @@ fn yield_to_close(mut state: State, reason: CloseReason) -> (State, Vec<Action>)
                 }),
             }
         }
-        Phase::ChangeClosePending => Phase::ClosePending,
+        Phase::ChangeClosePending => Phase::ClosePending { then: None },
         Phase::ChangeCloseTalkWait { talk_id, deadline } => {
             Phase::CloseTalkWait { talk_id, deadline }
         }

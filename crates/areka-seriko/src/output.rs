@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex};
 ///
 /// - [`DisplayCommand::Show`]: あるスコープの surface 状態が表示 surface へ確定した。
 ///   解決済み `surface_id` と現在の bind 集合 `binds` を伴う。
-/// - [`DisplayCommand::Hide`]: あるスコープの状態が非表示へ遷移した。
-/// - [`DisplayCommand::ShowBalloon`]: あるバルーンスコープの面が表示面へ確定した。
+/// - [`DisplayCommand::Hide`]：あるスコープの状態が非表示へ遷移した。
+/// - [`DisplayCommand::ShowBalloon`]：あるバルーンスコープの面が表示面へ確定した。
 ///   シェルの [`DisplayCommand::Show`] と異なり `binds` を持たない（バルーンに着せ替えは
 ///   無い＝adapter 側で `PresentCommand::ShowSurface{binds: BindSet::default()}` を組む）。
 /// - [`DisplayCommand::HideBalloon`]: あるバルーンスコープが非表示へ遷移した（`\b[-1]` 相当）。
@@ -98,6 +98,13 @@ pub struct RebasedShow {
 pub trait SurfaceOutput {
     /// 1 表示指令を発行先へ届ける（到着順＝FIFO を保つ）。
     fn send(&mut self, command: DisplayCommand);
+
+    /// トークの合図から出た 1 表示指令を届ける（届く順は [`Self::send`] の指令と合わせて出した順）。
+    ///
+    /// トークの山を別の列に積む発行先だけが上書きする。既定は [`Self::send`] と同じ。
+    fn send_talk(&mut self, command: DisplayCommand) {
+        self.send(command);
+    }
 }
 
 /// 観測用 mock 出力先（`MockSink` 流儀）。

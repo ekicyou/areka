@@ -3,6 +3,7 @@ use super::test_support::{
     Rig, apply_fixture_script, diff_rows, fresh_pixels, geo_model, glyph_items, layout_frame,
     opaque_count, state_frame,
 };
+use crate::bindings::IDWriteFactory2;
 use crate::canvas::ContentCanvas;
 use crate::draw::{DWriteMetrics, ResolvedFont};
 use crate::layout::{VisibleWindow, WrapPlan};
@@ -92,8 +93,13 @@ fn forward_and_backward_frames_match_a_fresh_draw() {
         .dwrite_factory()
         .expect("dwrite_factory")
         .clone();
-    let metrics = DWriteMetrics::new(&factory, &font, mode, &TextLayerConfig::default())
-        .expect("DWriteMetrics");
+    let metrics = DWriteMetrics::new(
+        factory.as_interface::<IDWriteFactory2>(),
+        &font,
+        mode,
+        &TextLayerConfig::default(),
+    )
+    .expect("DWriteMetrics");
 
     let actor = ActorKey::from("0");
     let mut state = TextLayerState::default();
@@ -166,8 +172,13 @@ fn within_line_shrink_stays_equal_to_a_fresh_draw() {
         .dwrite_factory()
         .expect("dwrite_factory")
         .clone();
-    let metrics = DWriteMetrics::new(&factory, &font, mode, &TextLayerConfig::default())
-        .expect("DWriteMetrics");
+    let metrics = DWriteMetrics::new(
+        factory.as_interface::<IDWriteFactory2>(),
+        &font,
+        mode,
+        &TextLayerConfig::default(),
+    )
+    .expect("DWriteMetrics");
     let items = glyph_items("おっはよー！");
     let mut inks = Vec::new();
     for &visible in &[6usize, 2usize] {

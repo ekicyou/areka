@@ -10,6 +10,7 @@
 use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::{EmoWorld, ScaleRatio};
 use areka_emo_present::{EmoPresenter, NeverShown};
+use areka_placement::seat_windows::SeatStateForTest as _;
 use wintf::ecs::Point;
 
 use crate::move_cue::{MoveDirective, PositionCue, parse_move_directive};
@@ -61,19 +62,28 @@ fn shown_only(scopes: &'static [u32]) -> impl Fn(u32) -> Option<ScaleRatio> {
 #[test]
 fn a_move_before_attach_is_held_and_applies_after_the_show() {
     let mut harness = steady_harness();
-    let (tx, wiring) = wiring();
+    let (tx, mut wiring) = wiring();
     let target = harness.char_window(1);
     let before = pos_of(&harness.world, target);
     tx.send(to_global(1, 10)).expect("送出は成功する");
 
-    run_move_drain_phase(&wiring, &mut harness.world);
+    run_move_drain_phase(
+        &mut wiring,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     assert_eq!(pos_of(&harness.world, target), before, "装着の前に当たった");
     assert!(
         wiring.drain_move_directives().is_empty(),
         "線から取り出して預かる"
     );
 
-    run_move_drain_with(&wiring, &all_shown, &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &all_shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     assert_eq!(x_of(&harness, 1), Some(10));
 }
 
@@ -98,7 +108,13 @@ fn a_move_after_attach_before_the_first_surface_is_held() {
     let before = pos_of(&harness.world, target);
     tx.send(beside_scope0()).expect("送出は成功する");
 
-    let logs = capture_logs(|| run_move_drain_phase(&wiring, &mut harness.world));
+    let logs = capture_logs(|| {
+        run_move_drain_phase(
+            &mut wiring,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut harness.world,
+        )
+    });
 
     assert_eq!(pos_of(&harness.world, target), before, "表示の前に当たった");
     assert!(
@@ -118,7 +134,12 @@ fn a_move_waits_for_both_the_target_and_the_base() {
         let before = pos_of(&harness.world, target);
         tx.send(beside_scope0()).expect("送出は成功する");
 
-        run_move_drain_with(&wiring, &shown_only(shown), &mut harness.world);
+        run_move_drain_with(
+            &wiring,
+            &shown_only(shown),
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut harness.world,
+        );
 
         assert_eq!(
             pos_of(&harness.world, target),
@@ -138,13 +159,23 @@ fn a_held_move_applies_in_the_showing_frame_after_the_resnap() {
     tx.send(beside_scope0()).expect("送出は成功する");
 
     // 1 巡目: 相方だけ表示・本体はまだ（表示の前の大きさのまま）。
-    run_move_drain_with(&wiring, &shown_only(&[1]), &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &shown_only(&[1]),
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
 
     // 2 巡目: 本体が表示し、再スナップが表示の後の大きさを書いた後に当たる。
     harness.advance_frame();
     let sizes = PerTargetSizes::new([(0, Some((300, 500))), (1, Some(SPAWN_SIZE_1))]);
     harness.run_resnap(&sizes);
-    run_move_drain_with(&wiring, &all_shown, &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &all_shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
 
     let base_pos = pos_of(&harness.world, base).expect("本体の位置");
     let base_size = size_of(&harness.world, base).expect("本体の大きさ");
@@ -173,14 +204,24 @@ fn a_later_move_to_a_held_window_does_not_overtake() {
     tx.send(to_global(1, 10)).expect("送出は成功する");
 
     // 相方は表示済み（後の指令だけなら当たる）・基準の本体はまだ。
-    run_move_drain_with(&wiring, &shown_only(&[1]), &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &shown_only(&[1]),
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     assert_eq!(
         pos_of(&harness.world, target),
         before,
         "後の指令が追い越した"
     );
 
-    run_move_drain_with(&wiring, &all_shown, &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &all_shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     assert_eq!(
         x_of(&harness, 1),
         Some(10),
@@ -198,7 +239,12 @@ fn a_move_to_an_unrelated_window_goes_first() {
     tx.send(to_global(1, 10)).expect("送出は成功する");
     tx.send(to_global(0, 30)).expect("送出は成功する");
 
-    run_move_drain_with(&wiring, &shown_only(&[0]), &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &shown_only(&[0]),
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
 
     assert_eq!(
         pos_of(&harness.world, scope1),
@@ -222,7 +268,8 @@ fn set_sticky(scopes: &[&str]) -> PositionCue {
 fn groups_of(harness: &FrameHarness) -> Vec<Vec<u32>> {
     harness
         .world
-        .resource::<StickyGroupLedger>()
+        .first_seat_state::<StickyGroupLedger>()
+        .unwrap()
         .groups()
         .iter()
         .map(|g| g.members.iter().copied().collect())
@@ -244,7 +291,12 @@ fn a_move_to_a_hidden_window_before_a_reset_is_placed_and_holds_nothing() {
         .unshown(1, NeverShown::Hidden);
 
     let logs = capture_logs(|| {
-        run_move_drain_with(&wiring, &partner_hidden, &mut harness.world);
+        run_move_drain_with(
+            &wiring,
+            &partner_hidden,
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut harness.world,
+        );
     });
 
     assert!(
@@ -266,13 +318,20 @@ fn a_move_to_a_hidden_window_before_a_reset_is_placed_and_holds_nothing() {
 #[test]
 fn a_sticky_group_unrelated_to_a_never_shown_window_goes_first() {
     let mut harness = steady_harness();
-    harness.world.insert_resource(StickyGroupLedger::default());
+    harness
+        .world
+        .put_first_seat_state(StickyGroupLedger::default());
     let (tx, wiring) = wiring();
     tx.send(to_global(1, 10)).expect("送出は成功する");
     tx.send(set_sticky(&["0", "2"])).expect("送出は成功する");
     tx.send(to_global(0, 30)).expect("送出は成功する");
 
-    run_move_drain_with(&wiring, &shown_only(&[0]), &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &shown_only(&[0]),
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
 
     assert_eq!(
         groups_of(&harness),
@@ -287,18 +346,30 @@ fn a_sticky_group_unrelated_to_a_never_shown_window_goes_first() {
 #[test]
 fn a_sticky_group_with_a_held_window_waits_and_keeps_the_order() {
     let mut harness = steady_harness();
-    harness.world.insert_resource(StickyGroupLedger::default());
+    harness
+        .world
+        .put_first_seat_state(StickyGroupLedger::default());
     let (tx, wiring) = wiring();
     let x0 = x_of(&harness, 0).expect("本体の位置");
     tx.send(to_global(1, 10)).expect("送出は成功する");
     tx.send(set_sticky(&["0", "1"])).expect("送出は成功する");
     tx.send(to_global(0, 30)).expect("送出は成功する");
 
-    run_move_drain_with(&wiring, &shown_only(&[0]), &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &shown_only(&[0]),
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     assert!(groups_of(&harness).is_empty(), "組の作成が追い越した");
     assert_eq!(x_of(&harness, 0), Some(x0), "本体の指令が追い越した");
 
-    run_move_drain_with(&wiring, &all_shown, &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &all_shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     assert_eq!(groups_of(&harness), vec![vec![0, 1]]);
     assert_eq!(x_of(&harness, 0), Some(30));
     assert_eq!(
@@ -323,7 +394,12 @@ fn a_balloon_reset_after_a_move_to_a_never_shown_window_goes_first() {
     tx.send(to_global(0, 30)).expect("送出は成功する");
 
     let logs = capture_logs(|| {
-        run_move_drain_with(&wiring, &shown_only(&[0]), &mut harness.world);
+        run_move_drain_with(
+            &wiring,
+            &shown_only(&[0]),
+            areka_placement::seat::GhostSeatId::FIRST,
+            &mut harness.world,
+        );
     });
 
     assert!(
@@ -337,7 +413,12 @@ fn a_balloon_reset_after_a_move_to_a_never_shown_window_goes_first() {
         "表示の前の相方に当たった"
     );
 
-    run_move_drain_with(&wiring, &all_shown, &mut harness.world);
+    run_move_drain_with(
+        &wiring,
+        &all_shown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut harness.world,
+    );
     assert_eq!(
         x_of(&harness, 1),
         Some(10),

@@ -14,9 +14,13 @@
 | 画面の拡大率が 1 でないときのバルーンの字 | 絵は原寸で返り、背景と字の位置はずれない。ただし字は、拡大した文字の面を原寸へ縮めて（面積で重み付けした平均）背景へ重ねるので、輪郭が少しにじむ（200% ではほぼ劣化しない・125%・150% は少しにじむ） | SSP の拡大の設定を変えて測っていない | 未実測 |
 | 負のスコープ（`scope: -1` など） | 2 本とも `NG:No such scope in this ghost`・`isError: true`（ツールの結果として返る） | JSON-RPC のエラー `Invalid params`（`NG:` のツールの結果ではない） | 実測 |
 | シェルの絵の中の箱（`\b[名前]`）に書いた文字 | `dump_surface` に写らない（画面では箱に字が見えていても、返る絵は字の無いキャラクターの絵）。`dump_balloon` にも含めない（普通のバルーンの文字の面だけを読む） | 箱は areka の拡張で、SSP に同じ仕組みが無い | 対応物なし |
-| バルーンの窓の印（上へ送る矢印・SSTP の送り主の印） | areka が描いているものだけが写る。今の areka はバルーンの背景を組むときにスクロールの矢印（`arrow*`）とマーカー（`marker*`）の絵を読まず、送り主の印も描いていないので、どちらも写らない（背景と字だけ） | 背景・字のほかに、上へ送る矢印と送り主の印（例 `from MCP (local)`）が写る | 実測 |
+| バルーンの窓の印（上へ送る矢印・SSTP の送り主の印） | 上へ送る矢印は、台詞があふれて矢印が出ているとき、文字の上に重ねて写る（印の面を読み戻して重ねる）。SSTP の送り主の印（`balloonmarker`）と `\![set,balloonnum]` の文字は描いておらず、写らない | 背景・字のほかに、上へ送る矢印と送り主の印（例 `from MCP (local)`）が写る | 実測 |
+| `hide`（`balloonmarker`・`balloonnum`）を付けたときの絵 | `hide` が空でなければ答えの 1 行目を `OK:balloon of scope N redrawn from its current state without the hidden items (before scaling and transparency)` にする（2.9.42 と同じ文）。areka は上の 2 つの印を描いていないので、除くものが無く、`hide` 無しと同じ絵になる。画面の表示は変えない。大小文字は問わず、重複は 1 つにまとめ、空の配列は `hide` 無しと同じ | 同じ文で、隠した項目なしで描き直した絵を返す（大小文字を問わず・重複は 1 回と同じ・空の配列は `hide` 無しと同じ文）。印の絵が写っているときの見た目の差は測っていない | 実測（文）・未実測（絵の中身） |
+| `hide` に知らない値（`bogus` など） | JSON-RPC の `-32602`。`message` は `argument hide items must be one of balloonmarker, balloonnum`（`data` は無い） | JSON-RPC の `-32602`。`message`・`data` とも `Invalid params` | 実測（2.9.42。code は同じ・文言は違う） |
+| `hide` が配列でない値（`"balloonmarker"`）・文字列でない要素（`[1]`） | JSON-RPC の `-32602`。`message` は `argument hide must be array` ／ `argument hide must be array of string`（`data` は無い） | JSON-RPC の `-32602`。`message`・`data` とも `Invalid params` | 実測（2.9.42。code は同じ・文言は違う） |
+| 隠しているバルーンへの `hide` | `hide` 無しと同じく、最後に表示した背景に文字と矢印の今の状態を重ねて返す（描き直しの文は同じ） | 測っていない | 未実測 |
 
 ## 補足
 
-- areka のバルーンの背景が `arrow*`・`marker*` を読まないことは、バルーンの絵を組む処理（`crates/areka-emo-present/src/balloon.rs` の冒頭の説明）に書いてある。印を描くようになれば、`dump_balloon` は手を入れずにそれも写す。
+- バルーンの背景の絵（`balloonp*`・`balloons`・`balloonk`）は `arrow*`・`marker*` を含まない（`crates/areka-emo-present/src/balloon.rs` の冒頭の説明）。矢印は背景と別の印の面に描かれ、`dump_balloon` がその面を読み戻して重ねる（`crates/areka/src/mcp/dump_balloon.rs`）。送り主の印と `balloonnum` の層を足すときは、`Args::hide`（`crates/areka-mcp/src/tools/dump_balloon.rs`）を読んでその層を外す。
 - 文言は `dump_surface_judge.rs` の決定論テスト（`dump_surface_judge_tests.rs`）が固定している。文言を変えたら、この表も直す。

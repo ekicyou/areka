@@ -13,25 +13,22 @@
 //! このファイルに閉じ、`alert.rs` には置かない。
 
 use std::cell::{Cell, RefCell};
+use std::ptr::null_mut;
 
 use log_capture_kit::capture;
-use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, WPARAM};
-use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
-use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentThreadId};
-use windows::Win32::UI::Controls::{TD_ERROR_ICON, TDCBF_OK_BUTTON, TDM_CLICK_BUTTON, TaskDialog};
-use windows::Win32::UI::HiDpi::{
+use windows_core::{BOOL, HSTRING, PCWSTR, PWSTR};
+
+use crate::bindings::{
     AreDpiAwarenessContextsEqual, DPI_AWARENESS_CONTEXT,
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, DPI_AWARENESS_CONTEXT_SYSTEM_AWARE,
-    DPI_AWARENESS_CONTEXT_UNAWARE, GetAwarenessFromDpiAwarenessContext,
+    DPI_AWARENESS_CONTEXT_UNAWARE, E_FAIL, EnumThreadWindows, GWL_EXSTYLE,
+    GetAwarenessFromDpiAwarenessContext, GetClassNameW, GetCurrentProcess, GetCurrentThreadId,
     GetDpiAwarenessContextForProcess, GetDpiForMonitor, GetDpiForSystem, GetDpiForWindow,
-    GetThreadDpiAwarenessContext, GetWindowDpiAwarenessContext, MDT_EFFECTIVE_DPI,
+    GetForegroundWindow, GetThreadDpiAwarenessContext, GetWindowDpiAwarenessContext,
+    GetWindowLongPtrW, GetWindowTextW, HWND, IDCANCEL, IDNO, IDOK, IDYES, KillTimer, LPARAM,
+    MDT_EFFECTIVE_DPI, MONITOR_DEFAULTTONEAREST, MonitorFromWindow, PostMessageW, PostQuitMessage,
+    SetTimer, TD_ERROR_ICON, TDCBF_OK_BUTTON, TDM_CLICK_BUTTON, TaskDialog, WS_EX_TOPMOST,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    EnumThreadWindows, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW,
-    GetWindowTextW, IDCANCEL, IDNO, IDOK, IDYES, KillTimer, MESSAGEBOX_RESULT, PostMessageW,
-    PostQuitMessage, SetTimer, WS_EX_TOPMOST,
-};
-use windows::core::{BOOL, HSTRING, PCWSTR};
 
 // ---------------------------------------------------------------- 決定論のテスト（画面なし）
 
@@ -83,7 +80,7 @@ fn wraps_and_restores_previous_context_in_order() {
 /// 替えられなかったら戻さずに今の扱いのまま 1 回出し、warn を欄 `dialog` 付きで 1 件残す。
 #[test]
 fn unchanged_context_shows_once_without_restore_and_warns() {
-    let (out, steps, events) = wrap_with_fake(DPI_AWARENESS_CONTEXT::default(), || 7);
+    let (out, steps, events) = wrap_with_fake(null_mut(), || 7);
     assert_eq!(out, 7);
     assert_eq!(
         steps,
@@ -103,7 +100,7 @@ fn unchanged_context_shows_once_without_restore_and_warns() {
 #[test]
 fn restores_context_even_when_show_fails() {
     let (out, steps, events) = wrap_with_fake(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE, || {
-        windows::core::Result::<MESSAGEBOX_RESULT>::Err(E_FAIL.into())
+        windows_core::Result::<i32>::Err(E_FAIL.into())
     });
     assert_eq!(out.map_err(|e| e.code()), Err(E_FAIL));
     assert_eq!(
@@ -127,9 +124,9 @@ fn thread_is(context: DPI_AWARENESS_CONTEXT) -> bool {
 /// 処理の中は v2・戻った後は `start`・記録は 0 件であることを確かめる。
 fn real_switch_wraps_and_restores(start: DPI_AWARENESS_CONTEXT) {
     // 扱いの値は窓のハンドルと同じくスレッドをまたいで送れないので、整数にして渡す。
-    let start = start.0 as isize;
+    let start = start as isize;
     std::thread::spawn(move || {
-        let start = DPI_AWARENESS_CONTEXT(start as *mut _);
+        let start = start as DPI_AWARENESS_CONTEXT;
         super::set_thread_dpi_context(start);
         assert!(thread_is(start), "前提: スレッドを始めの扱いにできた");
         let (during, events) = capture(|| {
@@ -211,7 +208,7 @@ thread_local! {
     /// 窓を探す鍵の題名。場合ごとに [`probe_case`] が置く。
     static KEY: RefCell<String> = const { RefCell::new(String::new()) };
     /// 閉じるときに押すボタン。場合ごとに [`probe_case`] が置く。
-    static BUTTON: Cell<MESSAGEBOX_RESULT> = const { Cell::new(IDOK) };
+    static BUTTON: Cell<i32> = const { Cell::new(IDOK) };
     /// 見つけてから閉じるまで残す回数。場合ごとに [`probe_case`] が置く。
     static HOLD: Cell<u32> = const { Cell::new(0) };
     /// 見つけてから数えた回数。
@@ -221,7 +218,7 @@ thread_local! {
 /// 扱いの値を 0＝非対応・1＝system・2＝モニタごとの数にする（無効なら -1）。
 fn awareness(context: DPI_AWARENESS_CONTEXT) -> i32 {
     // SAFETY: 値を読むだけの関数。無効な値には DPI_AWARENESS_INVALID（-1）が返る。
-    unsafe { GetAwarenessFromDpiAwarenessContext(context) }.0
+    unsafe { GetAwarenessFromDpiAwarenessContext(context) }
 }
 
 /// 呼んだスレッドの今の扱い。
@@ -236,15 +233,15 @@ unsafe extern "system" fn find_probe(hwnd: HWND, lparam: LPARAM) -> BOOL {
     // SAFETY: `hwnd` は OS が列挙で渡した窓、バッファはこの関数の中で生きている。
     let (class_len, title_len) = unsafe {
         (
-            GetClassNameW(hwnd, &mut class),
-            GetWindowTextW(hwnd, &mut title),
+            GetClassNameW(hwnd, PWSTR(class.as_mut_ptr()), class.len() as i32),
+            GetWindowTextW(hwnd, PWSTR(title.as_mut_ptr()), title.len() as i32),
         )
     };
     let class = String::from_utf16_lossy(&class[..class_len.max(0) as usize]);
     let title = String::from_utf16_lossy(&title[..title_len.max(0) as usize]);
     if class == "#32770" && KEY.with_borrow(|key| title == *key) {
         // SAFETY: `lparam` は `on_tick` の局所の `HWND` を指し、列挙の間ずっと生きている。
-        unsafe { *(lparam.0 as *mut HWND) = hwnd };
+        unsafe { *(lparam as *mut HWND) = hwnd };
         return BOOL(0);
     }
     BOOL(1)
@@ -253,17 +250,17 @@ unsafe extern "system" fn find_probe(hwnd: HWND, lparam: LPARAM) -> BOOL {
 /// タイマーの呼び戻し（モーダルの間も同じスレッドで配られる）。見つけてから [`HOLD`] 回残した後に
 /// 読んで [`BUTTON`] で閉じ、[`MAX_TICKS`] 回で見つからなければモーダルを抜けさせる。
 unsafe extern "system" fn on_tick(_: HWND, _: u32, timer: usize, _: u32) {
-    let mut hwnd = HWND::default();
+    let mut hwnd: HWND = null_mut();
     // SAFETY: 呼び戻しは上の `find_probe`、`lparam` は呼び出しの間生きている局所の `hwnd` を指す。
     // 呼び戻しが列挙を止めると FALSE が返るので戻り値は見ない。
     let _ = unsafe {
         EnumThreadWindows(
             GetCurrentThreadId(),
             Some(find_probe),
-            LPARAM(&mut hwnd as *mut HWND as isize),
+            &mut hwnd as *mut HWND as LPARAM,
         )
     };
-    if !hwnd.is_invalid() {
+    if !hwnd.is_null() {
         let held = HELD.get();
         if held < HOLD.get() {
             HELD.set(held + 1);
@@ -274,7 +271,7 @@ unsafe extern "system" fn on_tick(_: HWND, _: u32, timer: usize, _: u32) {
         // この関数の中で生きている出力先だけを渡す。
         let read = unsafe {
             let context = GetWindowDpiAwarenessContext(hwnd);
-            let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST as u32);
             let _ = GetDpiForMonitor(
                 monitor,
                 MDT_EFFECTIVE_DPI,
@@ -292,7 +289,7 @@ unsafe extern "system" fn on_tick(_: HWND, _: u32, timer: usize, _: u32) {
                 window_dpi: GetDpiForWindow(hwnd),
                 monitor_dpi: monitor_dpi.0,
                 system_dpi: GetDpiForSystem(),
-                topmost: GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0,
+                topmost: GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST as u32 != 0,
                 foreground: GetForegroundWindow() == hwnd,
             }
         };
@@ -300,9 +297,9 @@ unsafe extern "system" fn on_tick(_: HWND, _: u32, timer: usize, _: u32) {
         // 閉じる知らせではタスクダイアログは閉じないので、場合ごとのボタンを押す。
         // SAFETY: 窓は生きている画面の窓、`timer` は OS が渡したこのスレッドのタイマー。
         unsafe {
-            let button = WPARAM(BUTTON.get().0 as usize);
-            let _ = PostMessageW(Some(hwnd), TDM_CLICK_BUTTON.0 as u32, button, LPARAM(0));
-            let _ = KillTimer(None, timer);
+            let button = BUTTON.get() as usize;
+            let _ = PostMessageW(hwnd, TDM_CLICK_BUTTON as u32, button, 0);
+            let _ = KillTimer(null_mut(), timer);
         }
         return;
     }
@@ -312,7 +309,7 @@ unsafe extern "system" fn on_tick(_: HWND, _: u32, timer: usize, _: u32) {
         // SAFETY: このスレッドのタイマーを止め、モーダルを抜けさせる。残る WM_QUIT は
         // 場合ごとの新しいスレッドが終わるときに一緒に消える。
         unsafe {
-            let _ = KillTimer(None, timer);
+            let _ = KillTimer(null_mut(), timer);
             PostQuitMessage(0);
         }
     }
@@ -323,7 +320,7 @@ unsafe extern "system" fn on_tick(_: HWND, _: u32, timer: usize, _: u32) {
 fn probe_case<R: std::fmt::Debug + Send + 'static>(
     case: &'static str,
     title: &str,
-    button: MESSAGEBOX_RESULT,
+    button: i32,
     hold: u32,
     setup: fn(),
     show: fn() -> R,
@@ -339,7 +336,7 @@ fn probe_case<R: std::fmt::Debug + Send + 'static>(
             awareness(unsafe { GetDpiAwarenessContextForProcess(GetCurrentProcess()) });
         let thread_before = thread_awareness();
         // SAFETY: 窓なしのタイマー。呼び戻しは上の `on_tick`。
-        let timer = unsafe { SetTimer(None, 0, TICK_MS, Some(on_tick)) };
+        let timer = unsafe { SetTimer(null_mut(), 0, TICK_MS, Some(on_tick)) };
         assert_ne!(timer, 0, "測りのタイマーを立てられない（case={case}）");
         let result = show();
         let read = FOUND.get();
@@ -383,19 +380,21 @@ fn thread_v2() {
 fn task_dialog() -> i32 {
     let (title, body) = (HSTRING::from(PROBE_TITLE), HSTRING::from(PROBE_BODY));
     // SAFETY: `title`／`body` は終端 0 付きで呼び出しの間ずっと生存し、絵は OS の定数、
-    // 主の指示は空、持ち主・インスタンス・押されたボタンの出力先は None。
+    // 主の指示は空、持ち主・インスタンス・押されたボタンの出力先は null。
     match unsafe {
         TaskDialog(
-            None,
-            None,
-            &title,
+            null_mut(),
+            null_mut(),
+            PCWSTR(title.as_ptr()),
             PCWSTR::null(),
-            &body,
+            PCWSTR(body.as_ptr()),
             TDCBF_OK_BUTTON,
             TD_ERROR_ICON,
-            None,
+            null_mut(),
         )
-    } {
+    }
+    .ok()
+    {
         Ok(()) => 0,
         Err(e) => e.code().0,
     }

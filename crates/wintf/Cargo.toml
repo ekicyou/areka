@@ -13,6 +13,10 @@ categories = ["gui", "graphics", "rendering", "os::windows-apis"]
 
 [features]
 serde = ["dep:serde"]
+# アプリのテストが、公開の口で次の tick を起こしたかを確かめる口（`tick_waker::testing`）。
+test-support = []
+# bevy の debug が無いと部品の名前が伏せ字になり、`[mem]` 行が部品を名指せない。製品の版と常のメモリを変えないよう既定 OFF。
+mem-names = ["bevy_ecs/debug"]
 
 [dependencies]
 event-listener = { workspace = true }
@@ -22,21 +26,20 @@ bevy_tasks = { workspace = true }
 bevy_utils = { workspace = true }
 bitflags = { workspace = true }
 dola = { workspace = true }
-serde = { version = "1", optional = true, features = ["derive"] }
+serde = { version = "1", optional = true, features = ["derive", "rc"] }
 taffy = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-# 装置の失いの知らせに使う CreateEventW は引数に SECURITY_ATTRIBUTES を持つため Win32_Security が要る。
-windows = { workspace = true, features = ["Win32_Security"] }
 windows-core = { workspace = true }
 windows-numerics = { workspace = true }
 
 [dev-dependencies]
+# テストが WinRT の集まりの型（IIterable）へ cast する。
+windows-collections = { workspace = true }
 # テストが時刻の組み立て（at_ms など）を dola の test-support から引く。
 dola = { workspace = true, features = ["test-support"] }
 # テストの実行ファイルの落ちの報告の本体。テスト専用の leaf で、[dependencies] へは置かない。
 crash-report-kit = { path = "../crash-report-kit" }
-human-panic = { workspace = true }
 async-io = { workspace = true }
 tracing-subscriber = { workspace = true }
 # default-features を無効化し必要なフォーマットのみ有効化。
@@ -50,3 +53,4 @@ image = { version = "0.25.9", default-features = false, features = ["png", "webp
 # 有効にするのは消費する crate のうち wintf のみ。
 # 依存方向の規律により [dependencies] へは決して置かない。
 log-capture-kit = { path = "../log-capture-kit", features = ["env-filter"] }
+alloc-count-kit = { path = "../alloc-count-kit" }

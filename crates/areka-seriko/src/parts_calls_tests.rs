@@ -298,7 +298,8 @@ fn part_trigger_starts_and_calls_in_a_late_tick_run_in_time_order() {
         part_clock(&rt, Slot::Shell, 100, 0),
         Some(PartAnim::Playing {
             started_at: at_ms(3000),
-            acts_through: Some(at_ms(3100))
+            acts_through: Some(at_ms(3100)),
+            pace: crate::pace::Pace::REST,
         }),
         "3000 に始め、3100 まで当てた"
     );
@@ -325,7 +326,8 @@ fn part_periodic_stopped_by_a_call_before_its_boundary_restarts_at_the_boundary(
         part_clock(&rt, Slot::Shell, 100, 0),
         Some(PartAnim::Playing {
             started_at: at_ms(2000),
-            acts_through: Some(at_ms(2100))
+            acts_through: Some(at_ms(2100)),
+            pace: crate::pace::Pace::REST,
         }),
         "2000 に始め、2100 まで当てた"
     );

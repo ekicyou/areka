@@ -24,16 +24,20 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
 use super::ghost_switch::{
-    GhostSpec, SwitchEnd, SwitchInFlight, SwitchRequest, SwitchTarget, SwitchVerdict,
-    WelcomeAttempt, accept_switch,
+    GhostSpec, SwitchEnd, SwitchRequest, SwitchTarget, SwitchVerdict, WelcomeAttempt,
+    accept_switch, switch_in_flight,
 };
-use super::hooks;
+use super::hooks::session_of;
 use super::shell_balloon_switch::{SwitchContext, accept_skin};
 use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
 use crate::exit_wait::{self, WorkGate};
-use crate::ghost_session::GhostSlot;
+use crate::ghost_session::{GhostSeats, seat_current};
 use crate::log_history::TARGET_ERROR;
+use areka_placement::seat::{
+    GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seats_in_map, take_from_seat_map,
+};
+use areka_placement::seat_windows::seat_windows;
 use areka_runtime::reload_args::{DescriptNotes, DescriptParts, ReloadTarget, ScriptReload};
 use areka_runtime::reload_cue::ReloadRx;
 use areka_runtime::shell_balloon_resolve::SkinCandidate;
@@ -89,7 +93,7 @@ impl RefusedReason {
     }
 }
 
-/// 進行中の印（World の NonSend・高々 1 つ）。在れば次の読み直しは断る。
+/// 進行中の印（席の表に席ごとに高々 1 つ）。在ればその席の次の読み直しは断る。
 ///
 /// 消すのは対象ごとの終わり（ゴーストの切替の [`on_switch_end`]・SHIORI の切れ目の [`poll_destroy`]・
 /// shell／balloon の列の [`skin_phase_ended`]／[`advance_skins`]）と終了の片付け [`discard_for_exit`]。
@@ -142,52 +146,59 @@ pub fn register(world: &mut World) {
     exit_wait::register_gate(world, "reload", gate, discard_for_exit);
 }
 
-/// 溜まった台本の読み直しの要求を全件取り出し、1 件ごとに窓口へ「台本」の出どころで渡してから、
-/// shiori の切れ目の返事を覗く（[`poll_destroy`]・Input の系）。
-///
-/// 受信端が無ければ取り出しは無操作（LogSink の起動・結線の前）。受信端の借用を切ってから窓口を呼ぶ。
+/// 席を起きた順に回し、溜まった台本の読み直しの要求を全件取り出して 1 件ごとにその席の要求として窓口へ
+/// 「台本」の出どころで渡してから、席ごとに shiori の切れ目の返事を覗く（[`poll_destroy`]・Input の系）。
 pub fn drain(world: &mut World) {
-    let pending: Vec<ScriptReload> = match world.get_non_send::<ReloadRx>() {
-        Some(rx) => rx.try_iter().collect(),
-        None => {
-            tracing::trace!(
-                event = "reload_drain_no_wiring",
-                "台本の読み直しの要求の受信端が無い——取り出しは無操作"
-            );
-            Vec::new()
-        }
-    };
-    for raw in pending {
-        request_reload(
-            world,
-            ReloadRequest {
-                target: raw.target,
-                origin: ReloadOrigin::Script,
-                notes: raw.notes,
-            },
+    accept_script_requests(world);
+    for seat in seats_in_map::<ReloadInFlight>(world) {
+        poll_destroy(world, seat);
+    }
+}
+
+/// 席を起きた順に回し、溜まった台本の読み直しの要求を全件取り出して 1 件ごとにその席の要求として窓口へ「台本」の出どころで渡す。
+///
+/// 受信端がどの席にも無ければ無操作（LogSink の起動・結線の前）。受信端の借用を切ってから窓口を呼ぶ。
+pub fn accept_script_requests(world: &mut World) {
+    let seats = seats_in_map::<ReloadRx>(world);
+    if seats.is_empty() {
+        tracing::trace!(
+            event = "reload_drain_no_wiring",
+            "台本の読み直しの要求の受信端が無い——取り出しは無操作"
         );
     }
-    poll_destroy(world);
+    for seat in seats {
+        let pending: Vec<ScriptReload> = in_seat_map::<ReloadRx>(world, seat)
+            .map(|rx| rx.try_iter().collect())
+            .unwrap_or_default();
+        for raw in pending {
+            request_reload(
+                world,
+                seat,
+                ReloadRequest {
+                    target: raw.target,
+                    origin: ReloadOrigin::Script,
+                    notes: raw.notes,
+                },
+            );
+        }
+    }
 }
 
 /// 印が `AwaitingDestroy` なら切れ目の返事を覗く。まだなら何もしない。`Reached` なら
 /// 印を下ろして [`start_switch`] へ（予約が立てば `Switching` の印に替わる）。それ以外は始めずに
 /// 印を下ろし、`reload_failed`（`gap_cancelled`／`gap_left`／`gap_not_sent`／`kanade_gone`）を 1 件残す（台詞の切れ目に達しなかった＝利用者の取りやめと
 /// `TalkGap::Left`（理由は left 欄）は `warn!`、許可表の漏れと kanade の脱落は `error!`）。
-fn poll_destroy(world: &mut World) {
-    let Some(reply) = world
-        .get_non_send::<ReloadInFlight>()
-        .and_then(|f| match &f.stage {
-            ReloadStage::AwaitingDestroy { gap } => Some(gap.try_recv()),
-            _ => None,
-        })
-    else {
+fn poll_destroy(world: &mut World, seat: GhostSeatId) {
+    let Some(reply) = in_seat_map::<ReloadInFlight>(world, seat).and_then(|f| match &f.stage {
+        ReloadStage::AwaitingDestroy { gap } => Some(gap.try_recv()),
+        _ => None,
+    }) else {
         return;
     };
     if matches!(reply, Ok(None)) {
         return;
     }
-    let Some(flight) = world.remove_non_send::<ReloadInFlight>() else {
+    let Some(flight) = take_from_seat_map::<ReloadInFlight>(world, seat) else {
         return;
     };
     let ReloadInFlight {
@@ -198,20 +209,21 @@ fn poll_destroy(world: &mut World) {
     } = flight;
     let (reason, left) = match reply {
         Ok(Some(TalkGap::Reached { .. })) => {
-            start_switch(world, target, origin, ghost);
+            start_switch(world, seat, target, origin, ghost);
             return;
         }
         Ok(Some(TalkGap::CancelledByUser)) => ("gap_cancelled", None),
         Ok(Some(TalkGap::Left { reason })) => ("gap_left", Some(reason)),
         Ok(Some(TalkGap::NotSent { .. })) => {
-            return failed(&ghost, &target, origin, "gap_not_sent");
+            return failed(seat, &ghost, &target, origin, "gap_not_sent");
         }
-        Ok(None) | Err(_) => return failed(&ghost, &target, origin, "kanade_gone"),
+        Ok(None) | Err(_) => return failed(seat, &ghost, &target, origin, "kanade_gone"),
     };
     tracing::warn!(
         target: TARGET_ERROR,
         ghost = %ghost,
         event = "reload_failed",
+        seat = %seat,
         reason = reason,
         left = ?left,
         target = ?target,
@@ -220,15 +232,16 @@ fn poll_destroy(world: &mut World) {
     );
 }
 
-/// 唯一の入口。判定 → 語の記録 → 始めの記録 → 対象ごとの始め方。
-pub fn request_reload(world: &mut World, req: ReloadRequest) -> ReloadVerdict {
-    let ghost = ghost_name(world);
+/// 唯一の入口（`seat` は読み直す席）。判定 → 語の記録 → 始めの記録 → 対象ごとの始め方。
+pub fn request_reload(world: &mut World, seat: GhostSeatId, req: ReloadRequest) -> ReloadVerdict {
+    let ghost = ghost_name(world, seat);
     if world
         .get_resource::<ReloadGate>()
         .is_some_and(|gate| gate.0.is_closing())
     {
         tracing::debug!(
             event = "reload_refused",
+            seat = %seat,
             reason = "closing",
             target = ?req.target,
             origin = ?req.origin,
@@ -237,11 +250,12 @@ pub fn request_reload(world: &mut World, req: ReloadRequest) -> ReloadVerdict {
         );
         return ReloadVerdict::Closing;
     }
-    if let Some(reason) = overlap_or_context(world, req.origin) {
+    if let Some(reason) = overlap_or_context(world, seat, req.origin) {
         tracing::warn!(
             target: TARGET_ERROR,
             ghost = %ghost,
             event = "reload_refused",
+            seat = %seat,
             reason = reason.as_ref_str(),
             target = ?req.target,
             origin = ?req.origin,
@@ -254,6 +268,7 @@ pub fn request_reload(world: &mut World, req: ReloadRequest) -> ReloadVerdict {
             target: TARGET_ERROR,
             ghost = %ghost,
             event = "reload_descript_unsupported",
+            seat = %seat,
             word = %word,
             "areka には無い種類の descript は読み直さずに飛ばす"
         );
@@ -263,6 +278,7 @@ pub fn request_reload(world: &mut World, req: ReloadRequest) -> ReloadVerdict {
             target: TARGET_ERROR,
             ghost = %ghost,
             event = "reload_descript_unknown",
+            seat = %seat,
             word = %word,
             "descript の読み直しの知らない語を飛ばす"
         );
@@ -278,6 +294,7 @@ pub fn request_reload(world: &mut World, req: ReloadRequest) -> ReloadVerdict {
             target: TARGET_ERROR,
             ghost = %ghost,
             event = "reload_descript_no_words",
+            seat = %seat,
             origin = ?req.origin,
             "descript の読み直しに読み直せる語が 1 つも無い——読み直さない"
         );
@@ -289,24 +306,30 @@ pub fn request_reload(world: &mut World, req: ReloadRequest) -> ReloadVerdict {
         target = ?req.target,
         origin = ?req.origin,
         ghost = %ghost,
-        dir = %ghost_dir(world),
+        seat = %seat,
+        dir = %ghost_dir(world, seat),
         "読み直しを始める"
     );
-    start(world, req.target, req.origin, ghost);
+    start(world, seat, req.target, req.origin, ghost);
     ReloadVerdict::Accepted
 }
 
-/// 重なりと文脈の判定。判定の順はここの並びのとおり。更新中・インストール中は MCP からの要求だけを断り、
+/// 重なりと文脈の判定。判定の順はここの並びのとおり。読み直し・切替の重なりは求めた席の印だけを見る。
+/// 更新中・インストール中は MCP からの要求だけを断り、
 /// ゴーストの台本からの要求は止めない（インストール完了の応えの台本の読み直しを時刻の偶然で止めない）。
-fn overlap_or_context(world: &World, origin: ReloadOrigin) -> Option<RefusedReason> {
+fn overlap_or_context(
+    world: &World,
+    seat: GhostSeatId,
+    origin: ReloadOrigin,
+) -> Option<RefusedReason> {
     let body = BodySystems::of(world);
-    if world.get_non_send::<ReloadInFlight>().is_some() {
+    if in_seat_map::<ReloadInFlight>(world, seat).is_some() {
         return Some(RefusedReason::ReloadInFlight);
     }
-    if world.get_non_send::<SwitchInFlight>().is_some() {
+    if switch_in_flight(world, seat).is_some() {
         return Some(RefusedReason::GhostSwitching);
     }
-    if world.get_non_send::<SkinSwitchInFlight>().is_some() {
+    if in_seat_map::<SkinSwitchInFlight>(world, seat).is_some() {
         return Some(RefusedReason::SkinSwitching);
     }
     if origin == ReloadOrigin::Mcp {
@@ -317,44 +340,57 @@ fn overlap_or_context(world: &World, origin: ReloadOrigin) -> Option<RefusedReas
             return Some(RefusedReason::Installing);
         }
     }
-    let has_kanade = hooks::session(world).is_some_and(|session| session.kanade().is_some());
+    let has_kanade = session_of(world, seat).is_some_and(|session| session.kanade().is_some());
     if !has_kanade || world.get_resource::<BootContext>().is_none() {
         return Some(RefusedReason::NoContext);
     }
     None
 }
 
-/// 対象ごとの始め方の継ぎ目（始めたら印 [`ReloadInFlight`] を置く）。
-fn start(world: &mut World, target: ReloadTarget, origin: ReloadOrigin, ghost: String) {
+/// 対象ごとの始め方の継ぎ目（始めたら席に印 [`ReloadInFlight`] を置く）。
+fn start(
+    world: &mut World,
+    seat: GhostSeatId,
+    target: ReloadTarget,
+    origin: ReloadOrigin,
+    ghost: String,
+) {
     match &target {
-        ReloadTarget::Ghost => start_switch(world, target, origin, ghost),
-        ReloadTarget::Shiori => start_shiori(world, target, origin, ghost),
+        ReloadTarget::Ghost => start_switch(world, seat, target, origin, ghost),
+        ReloadTarget::Shiori => start_shiori(world, seat, target, origin, ghost),
         ReloadTarget::Shell | ReloadTarget::Balloon | ReloadTarget::Descript(_) => {
             let queue = skin_steps(&target);
-            world.insert_non_send(ReloadInFlight {
-                target,
-                origin,
-                ghost,
-                stage: ReloadStage::Skins {
-                    queue,
-                    applied: false,
-                    reserved: None,
+            put_in_seat_map(
+                world,
+                seat,
+                ReloadInFlight {
+                    target,
+                    origin,
+                    ghost,
+                    stage: ReloadStage::Skins {
+                        queue,
+                        applied: false,
+                        reserved: None,
+                    },
                 },
-            });
-            advance_skins(world);
+            );
+            advance_skins(world, seat);
         }
     }
 }
 
-/// ghost の読み直し: 目録を引かず今のゴースト（`BootContext.current.ghost`）から切替先を組み、
+/// ghost の読み直し: 目録を引かず席の今のゴーストから切替先を組み、
 /// `raise_event: false` で [`accept_switch`] を呼ぶ。受理されたら立った予約の鍵を印に控えて置く。
 /// 受理されなければ印を置かずに `reload_failed(not_accepted)`（`accept_switch` が理由を記録済み）。
-fn start_switch(world: &mut World, target: ReloadTarget, origin: ReloadOrigin, ghost: String) {
-    let Some(current) = world
-        .get_resource::<BootContext>()
-        .map(|ctx| ctx.current.ghost.clone())
-    else {
-        failed(&ghost, &target, origin, "no_context");
+fn start_switch(
+    world: &mut World,
+    seat: GhostSeatId,
+    target: ReloadTarget,
+    origin: ReloadOrigin,
+    ghost: String,
+) {
+    let Some(current) = seat_current(world, seat).map(|c| c.ghost.clone()) else {
+        failed(seat, &ghost, &target, origin, "no_context");
         return;
     };
     // 起動の引数で直に指したゴースト（`folder` が無い）はフォルダの末尾を名乗る。
@@ -377,22 +413,31 @@ fn start_switch(world: &mut World, target: ReloadTarget, origin: ReloadOrigin, g
         origin: ChangeOrigin::Automatic,
         boot_event: None,
     };
-    match accept_switch(world, to, req) {
+    match accept_switch(world, seat, to, req) {
         SwitchVerdict::Accepted => {
-            let reserved = world
-                .get_non_send::<SwitchInFlight>()
+            let reserved = switch_in_flight(world, seat)
                 .map(|f| f.target.dir.clone())
                 .unwrap_or(current.dir);
-            world.insert_non_send(ReloadInFlight {
-                target,
-                origin,
-                ghost,
-                stage: ReloadStage::Switching { reserved },
-            });
+            put_in_seat_map(
+                world,
+                seat,
+                ReloadInFlight {
+                    target,
+                    origin,
+                    ghost,
+                    stage: ReloadStage::Switching { reserved },
+                },
+            );
         }
         verdict => {
-            tracing::debug!(event = "reload_switch_verdict", verdict = ?verdict, "切替の受理の判定");
-            failed(&ghost, &target, origin, "not_accepted");
+            tracing::debug!(
+                event = "reload_switch_verdict",
+                seat = %seat,
+                ghost = %ghost,
+                verdict = ?verdict,
+                "切替の受理の判定"
+            );
+            failed(seat, &ghost, &target, origin, "not_accepted");
         }
     }
 }
@@ -400,34 +445,51 @@ fn start_switch(world: &mut World, target: ReloadTarget, origin: ReloadOrigin, g
 /// shiori の読み直し: 台詞の切れ目の待ちに `OnDestroy`（Reference0＝`reload`・NOTIFY）
 /// の印を載せて kanade へ送り、返事の受け手を `AwaitingDestroy` の印に置く（返事は [`drain`] が覗く）。
 /// 送れなければ印を置かずに `reload_failed(kanade_gone)`。
-fn start_shiori(world: &mut World, target: ReloadTarget, origin: ReloadOrigin, ghost: String) {
+fn start_shiori(
+    world: &mut World,
+    seat: GhostSeatId,
+    target: ReloadTarget,
+    origin: ReloadOrigin,
+    ghost: String,
+) {
     let (reply, gap) = reply_channel();
     let raise = Some(GapRaise {
         id: "OnDestroy".to_owned(),
         references: vec!["reload".to_owned()],
         method: ShioriMethod::Notify,
     });
-    let sent = hooks::session(world)
+    let sent = session_of(world, seat)
         .and_then(|session| session.kanade())
         .is_some_and(|k| k.send(KanadeMsg::AwaitTalkGap { raise, reply }).is_ok());
     if !sent {
-        failed(&ghost, &target, origin, "kanade_gone");
+        failed(seat, &ghost, &target, origin, "kanade_gone");
         return;
     }
-    world.insert_non_send(ReloadInFlight {
-        target,
-        origin,
-        ghost,
-        stage: ReloadStage::AwaitingDestroy { gap },
-    });
+    put_in_seat_map(
+        world,
+        seat,
+        ReloadInFlight {
+            target,
+            origin,
+            ghost,
+            stage: ReloadStage::AwaitingDestroy { gap },
+        },
+    );
 }
 
 /// 失敗の終わりの記録（`TARGET_ERROR`＋`ghost`）。
-fn failed(ghost: &str, target: &ReloadTarget, origin: ReloadOrigin, reason: &str) {
+fn failed(
+    seat: GhostSeatId,
+    ghost: &str,
+    target: &ReloadTarget,
+    origin: ReloadOrigin,
+    reason: &str,
+) {
     tracing::error!(
         target: TARGET_ERROR,
         ghost = %ghost,
         event = "reload_failed",
+        seat = %seat,
         reason = reason,
         target = ?target,
         origin = ?origin,
@@ -435,28 +497,28 @@ fn failed(ghost: &str, target: &ReloadTarget, origin: ReloadOrigin, reason: &str
     );
 }
 
-/// 進行中の予約が窓口自身の予約か（印が `Switching { reserved }` で `reserved == SwitchInFlight.target.dir`）。
-fn own_switch(world: &World) -> Option<&ReloadInFlight> {
-    let flight = world.get_non_send::<ReloadInFlight>()?;
+/// 席の進行中の予約が窓口自身の予約か（席の印が `Switching { reserved }` で `reserved == SwitchInFlight.target.dir`）。
+fn own_switch(world: &World, seat: GhostSeatId) -> Option<&ReloadInFlight> {
+    let flight = in_seat_map::<ReloadInFlight>(world, seat)?;
     let ReloadStage::Switching { reserved } = &flight.stage else {
         return None;
     };
-    let switch = world.get_non_send::<SwitchInFlight>()?;
+    let switch = switch_in_flight(world, seat)?;
     (switch.target.dir == *reserved).then_some(flight)
 }
 
-/// ゴースト切替の予約が下りる全部の出口から（呼び手 `ghost_switch::end_switch`・**予約を下ろす前**に呼ぶ）。
-/// 印が `Switching` なら終わりの記録を 1 件残して印を下ろす。予約が窓口自身の
+/// 席のゴースト切替の予約が下りる全部の出口から（呼び手 `ghost_switch::end_switch`・**予約を下ろす前**に呼ぶ）。
+/// 同じ席の印が `Switching` なら終わりの記録を 1 件残して印を下ろす。予約が窓口自身の
 /// ものでなければ `reload_failed(overtaken)`。印が無い・別の段なら何もしない。
-pub fn on_switch_end(world: &mut World, end: SwitchEnd) {
+pub fn on_switch_end(world: &mut World, seat: GhostSeatId, end: SwitchEnd) {
     if !matches!(
-        world.get_non_send::<ReloadInFlight>().map(|f| &f.stage),
+        in_seat_map::<ReloadInFlight>(world, seat).map(|f| &f.stage),
         Some(ReloadStage::Switching { .. })
     ) {
         return;
     }
-    let own = own_switch(world).is_some();
-    let Some(flight) = world.remove_non_send::<ReloadInFlight>() else {
+    let own = own_switch(world, seat).is_some();
+    let Some(flight) = take_from_seat_map::<ReloadInFlight>(world, seat) else {
         return;
     };
     let reason = match end {
@@ -466,6 +528,7 @@ pub fn on_switch_end(world: &mut World, end: SwitchEnd) {
         } => {
             tracing::info!(
                 event = "reload_done",
+                seat = %seat,
                 target = ?flight.target,
                 origin = ?flight.origin,
                 ghost = %flight.ghost,
@@ -479,15 +542,16 @@ pub fn on_switch_end(world: &mut World, end: SwitchEnd) {
         SwitchEnd::Cancelled => "cancelled",
         SwitchEnd::NotAccepted => "not_accepted",
         SwitchEnd::TargetQuit => "target_quit",
+        SwitchEnd::Closing => "closing",
         SwitchEnd::DefaultFault | SwitchEnd::Fatal | SwitchEnd::WriteFailure => "fatal",
     };
-    failed(&flight.ghost, &flight.target, flight.origin, reason);
+    failed(seat, &flight.ghost, &flight.target, flight.origin, reason);
 }
 
-/// `switch_to` が由来を決めるとき: 印が ghost／shiori の読み直しで、進行中の予約が
+/// `switch_to` が由来を決めるとき: 席の印が ghost／shiori の読み直しで、席の進行中の予約が
 /// 窓口自身のものなら `Some(Reloaded{scope})`。他人の予約なら `None`（既存の由来のまま）。
-pub fn boot_origin_override(world: &World) -> Option<BootOrigin> {
-    let scope = match own_switch(world)?.target {
+pub fn boot_origin_override(world: &World, seat: GhostSeatId) -> Option<BootOrigin> {
+    let scope = match own_switch(world, seat)?.target {
         ReloadTarget::Ghost => ReloadScope::Ghost,
         ReloadTarget::Shiori => ReloadScope::Shiori,
         _ => return None,
@@ -497,14 +561,14 @@ pub fn boot_origin_override(world: &World) -> Option<BootOrigin> {
 
 /// `switch_to` の分かれ目: 印が shiori の読み直しで、進行中の予約が窓口自身のものなら真（窓を閉じずに
 /// 実行系だけ組み直す）。
-pub fn wants_runtime_only(world: &World) -> bool {
-    own_switch(world).is_some_and(|f| f.target == ReloadTarget::Shiori)
+pub fn wants_runtime_only(world: &World, seat: GhostSeatId) -> bool {
+    own_switch(world, seat).is_some_and(|f| f.target == ReloadTarget::Shiori)
 }
 
 /// `switch_to` の分かれ目: 印が ghost の読み直しで、進行中の予約が窓口自身のものなら真（窓を作り直す
 /// 前に表示中の面を控え、作り直した窓へ出し直す）。
-pub fn carries_shell_state(world: &World) -> bool {
-    own_switch(world).is_some_and(|f| f.target == ReloadTarget::Ghost)
+pub fn carries_shell_state(world: &World, seat: GhostSeatId) -> bool {
+    own_switch(world, seat).is_some_and(|f| f.target == ReloadTarget::Ghost)
 }
 
 /// 対象から段の列を組む: `shell`（`reloadsurface` も）→ `[Shell]`、
@@ -530,11 +594,10 @@ fn skin_steps(target: &ReloadTarget) -> VecDeque<SkinStep> {
 /// 列を進める。`Shell`／`Balloon` は `accept_skin(raise: None)` で予約の鍵を印に控えて戻り、終わりは
 /// 差し替えの相の [`skin_phase_ended`] が告げる。列が空なら `reload_done`、始められなければ
 /// `reload_failed` を残して印を下ろす。
-fn advance_skins(world: &mut World) {
+fn advance_skins(world: &mut World, seat: GhostSeatId) {
     loop {
-        let Some(step) = world
-            .get_non_send_mut::<ReloadInFlight>()
-            .and_then(|mut f| match &mut f.stage {
+        let Some(step) =
+            in_seat_map_mut::<ReloadInFlight>(world, seat).and_then(|f| match &mut f.stage {
                 ReloadStage::Skins { queue, .. } => Some(queue.pop_front()),
                 _ => None,
             })
@@ -543,9 +606,10 @@ fn advance_skins(world: &mut World) {
         };
         let kind = match step {
             None => {
-                if let Some(done) = world.remove_non_send::<ReloadInFlight>() {
+                if let Some(done) = take_from_seat_map::<ReloadInFlight>(world, seat) {
                     tracing::info!(
                         event = "reload_done",
+                        seat = %seat,
                         target = ?done.target,
                         origin = ?done.origin,
                         ghost = %done.ghost,
@@ -555,31 +619,36 @@ fn advance_skins(world: &mut World) {
                 return;
             }
             Some(SkinStep::Names) => {
-                if !reload_names(world) {
-                    return end_skins(world, "names_failed");
+                if !reload_names(world, seat) {
+                    return end_skins(world, seat, "names_failed");
                 }
                 continue;
             }
             Some(SkinStep::Shell) => SkinKind::Shell,
             Some(SkinStep::Balloon) => SkinKind::Balloon,
         };
-        // 段の間に通った他人の切替の予約を上書きしない（印は他人の切替に追い越された）。
-        if world.get_non_send::<SkinSwitchInFlight>().is_some()
-            || world.get_non_send::<SwitchInFlight>().is_some()
+        // 段の間に通った同じ席の他人の切替の予約を上書きしない（印は他人の切替に追い越された）。
+        if in_seat_map::<SkinSwitchInFlight>(world, seat).is_some()
+            || switch_in_flight(world, seat).is_some()
         {
-            return end_skins(world, "overtaken");
+            return end_skins(world, seat, "overtaken");
         }
-        let Some(ctx) = SwitchContext::read(world) else {
-            return end_skins(world, "no_context");
+        let Some(ctx) = SwitchContext::read(world, seat) else {
+            return end_skins(world, seat, "no_context");
         };
-        let Some(to) = current_skin(world, &ctx, kind) else {
-            return end_skins(world, "no_context");
+        let Some(to) = current_skin(world, seat, &ctx, kind) else {
+            return end_skins(world, seat, "no_context");
         };
         let dir = to.dir.clone();
-        if accept_skin(world, &ctx, kind, to, None) != SkinVerdict::Accepted {
-            return end_skins(world, "kanade_gone");
+        match accept_skin(world, seat, &ctx, kind, to, None) {
+            SkinVerdict::Accepted => {}
+            // 窓の表の無い席と kanade の止まりは同じ断りで返る（どちらも warn／error が先に理由を残す）。
+            SkinVerdict::NoContext if seat_windows(world, seat).is_none() => {
+                return end_skins(world, seat, "no_context");
+            }
+            _ => return end_skins(world, seat, "kanade_gone"),
         }
-        if let Some(mut flight) = world.get_non_send_mut::<ReloadInFlight>()
+        if let Some(flight) = in_seat_map_mut::<ReloadInFlight>(world, seat)
             && let ReloadStage::Skins {
                 applied, reserved, ..
             } = &mut flight.stage
@@ -591,12 +660,17 @@ fn advance_skins(world: &mut World) {
     }
 }
 
-/// 今のシェル（実行系のマウントの `shell.dir`）／今のバルーン（`BootContext.current.balloon.dir`）を
+/// 今のシェル（実行系のマウントの `shell.dir`）／今のバルーン（席の決めの `balloon.dir`）を
 /// 目録を引かずに切替先として組む。実行系が無くシェルが分からなければ `None`。
-fn current_skin(world: &World, ctx: &SwitchContext, kind: SkinKind) -> Option<SkinCandidate> {
+fn current_skin(
+    world: &World,
+    seat: GhostSeatId,
+    ctx: &SwitchContext,
+    kind: SkinKind,
+) -> Option<SkinCandidate> {
     let (dir, folder) = match kind {
         SkinKind::Shell => {
-            let dir = hooks::session(world)
+            let dir = session_of(world, seat)
                 .and_then(|session| session.runtime())
                 .map(|runtime| runtime.mount().shell.dir.clone())?;
             (dir, ctx.current_shell.clone()?)
@@ -620,19 +694,25 @@ fn current_skin(world: &World, ctx: &SwitchContext, kind: SkinKind) -> Option<Sk
 }
 
 /// `Names` の段: ゴーストの descript.txt を
-/// 今のシェルの名前つきで読み直し、名前（`set_names`＝sylphya の静的構成も）と readme の置き場を替える。
+/// 今のシェルの名前つきで読み直し、名前（`set_names`＝sylphya の静的構成も・席の名前も）と readme の置き場を替える。
 /// 読めなければ今の値を保って `reload_descript_read_failed` を残し、真を返して列を続ける。実行系が無く
 /// 名前を替えられなければ偽。sylphya への投函の barrier は待たない（読み手は次に問い合わせるとき見る）。
-fn reload_names(world: &mut World) -> bool {
-    let ghost = world
-        .get_non_send::<ReloadInFlight>()
+fn reload_names(world: &mut World, seat: GhostSeatId) -> bool {
+    let ghost = in_seat_map::<ReloadInFlight>(world, seat)
         .map(|f| f.ghost.clone())
         .unwrap_or_default();
     let Some((root, shell)) =
-        hooks::session(world).map(|s| (s.ghost_dir().to_path_buf(), s.current_shell_folder()))
+        session_of(world, seat).map(|s| (s.ghost_dir().to_path_buf(), s.current_shell_folder()))
     else {
         return false;
     };
+    let shell = crate::boot_resolve::running_shell_field(
+        world
+            .get_resource::<crate::boot_config::BootContext>()
+            .map(|ctx| &ctx.roots),
+        &root,
+        shell,
+    );
     let model = match resolve_with_shell(&root, DefaultEncoding::Ansi, shell.as_deref()) {
         Ok(model) => model,
         Err(err) => {
@@ -640,6 +720,7 @@ fn reload_names(world: &mut World) -> bool {
                 target: TARGET_ERROR,
                 ghost = %ghost,
                 event = "reload_descript_read_failed",
+                seat = %seat,
                 file = %root.join("ghost").join("master").join("descript.txt").display(),
                 reason = ?err,
                 "ゴーストの descript.txt を読めなかった——今の名前と readme の置き場を保つ"
@@ -648,37 +729,39 @@ fn reload_names(world: &mut World) -> bool {
         }
     };
     let replaced = world
-        .get_non_send_mut::<GhostSlot>()
-        .and_then(|mut slot| slot.0.as_mut().map(|s| s.set_names(model.names)))
+        .get_non_send_mut::<GhostSeats>()
+        .and_then(|mut seats| seats.get_mut(seat).map(|s| s.set_names(model.names)))
         .unwrap_or(false);
     if replaced {
+        crate::ghost_session::ghost_seats::rewrite_seat_names(world, seat);
         crate::readme::set_path(
             world,
+            seat,
             crate::readme::resolve_path(&root, model.readme.as_deref()),
         );
     }
     replaced
 }
 
-fn end_skins(world: &mut World, reason: &str) {
-    if let Some(flight) = world.remove_non_send::<ReloadInFlight>() {
-        failed(&flight.ghost, &flight.target, flight.origin, reason);
+fn end_skins(world: &mut World, seat: GhostSeatId, reason: &str) {
+    if let Some(flight) = take_from_seat_map::<ReloadInFlight>(world, seat) {
+        failed(seat, &flight.ghost, &flight.target, flight.origin, reason);
     }
 }
 
 /// 差し替えの相の分かれ目（呼び手は `areka-runtime` の `frame/switch.rs` の `finish_shell`／`finish_balloon`
-/// で、口の束（`hooks.rs`）を通って届く）: 印が `Skins` で、終えようとしている相の `kind`・`dir`
+/// で、口の束（`hooks.rs`）を通って届く）: 席の印が `Skins` で、終えようとしている相の `kind`・`dir`
 /// （`SkinSwitchInFlight.target.dir`）が窓口の控えた予約の鍵と一致するときだけ真。印があっても他人の予約（利用者の `\![change,shell,…]` など）なら偽。相は印を
 /// World から外して進むので、鍵は呼び手が渡す。
-pub(crate) fn skin_is_reload(world: &World, kind: SkinKind, dir: &Path) -> bool {
-    world.get_non_send::<ReloadInFlight>().is_some_and(|f| {
+pub(crate) fn skin_is_reload(world: &World, seat: GhostSeatId, kind: SkinKind, dir: &Path) -> bool {
+    in_seat_map::<ReloadInFlight>(world, seat).is_some_and(|f| {
         matches!(&f.stage, ReloadStage::Skins { reserved: Some((k, d)), .. } if *k == kind && d == dir)
     })
 }
 
 /// 読み直しの差し替えが済んだ（[`skin_is_reload`] が真のときの `finish_*` から）。
-pub(crate) fn skin_applied(world: &mut World) {
-    if let Some(mut flight) = world.get_non_send_mut::<ReloadInFlight>()
+pub(crate) fn skin_applied(world: &mut World, seat: GhostSeatId) {
+    if let Some(flight) = in_seat_map_mut::<ReloadInFlight>(world, seat)
         && let ReloadStage::Skins { applied, .. } = &mut flight.stage
     {
         *applied = true;
@@ -688,21 +771,18 @@ pub(crate) fn skin_applied(world: &mut World) {
 /// 差し替えの相が終わった（`run_switch_phase` が印を残さなかったとき・鍵は終えた相の `kind`・`dir`）。
 /// 印が `Skins` でなければ何もしない。窓口自身の予約で `applied` なら次の段へ、`applied` 無しは
 /// `reload_failed(skin_failed)`（理由は相の側の記録が残す）、他人の予約は `reload_failed(overtaken)`。
-pub(crate) fn skin_phase_ended(world: &mut World, kind: SkinKind, dir: &Path) {
-    let Some(applied) = world
-        .get_non_send::<ReloadInFlight>()
-        .and_then(|f| match &f.stage {
-            ReloadStage::Skins { applied, .. } => Some(*applied),
-            _ => None,
-        })
-    else {
+pub(crate) fn skin_phase_ended(world: &mut World, seat: GhostSeatId, kind: SkinKind, dir: &Path) {
+    let Some(applied) = in_seat_map::<ReloadInFlight>(world, seat).and_then(|f| match &f.stage {
+        ReloadStage::Skins { applied, .. } => Some(*applied),
+        _ => None,
+    }) else {
         return;
     };
-    match (skin_is_reload(world, kind, dir), applied) {
-        (false, _) => end_skins(world, "overtaken"),
-        (true, false) => end_skins(world, "skin_failed"),
+    match (skin_is_reload(world, seat, kind, dir), applied) {
+        (false, _) => end_skins(world, seat, "overtaken"),
+        (true, false) => end_skins(world, seat, "skin_failed"),
         (true, true) => {
-            if let Some(mut flight) = world.get_non_send_mut::<ReloadInFlight>()
+            if let Some(flight) = in_seat_map_mut::<ReloadInFlight>(world, seat)
                 && let ReloadStage::Skins {
                     applied, reserved, ..
                 } = &mut flight.stage
@@ -710,30 +790,33 @@ pub(crate) fn skin_phase_ended(world: &mut World, kind: SkinKind, dir: &Path) {
                 *applied = false;
                 *reserved = None;
             }
-            advance_skins(world);
+            advance_skins(world, seat);
         }
     }
 }
 
-/// 終了が始まった（`exit_wait::begin_close` が呼ぶ）: 印があれば `info!(reload_dropped, reason=exit)` を
-/// 残して下ろす。
+/// 終了が始まった（`exit_wait::begin_close` が呼ぶ）: 全部の席の印を、印ごとに
+/// `info!(reload_dropped, reason=exit)` を残して下ろす。
 fn discard_for_exit(world: &mut World) {
-    if let Some(dropped) = world.remove_non_send::<ReloadInFlight>() {
-        tracing::info!(
-            event = "reload_dropped",
-            reason = "exit",
-            target = ?dropped.target,
-            origin = ?dropped.origin,
-            ghost = %dropped.ghost,
-            "終了が始まったので読み直しを取りやめた"
-        );
+    for seat in seats_in_map::<ReloadInFlight>(world) {
+        if let Some(dropped) = take_from_seat_map::<ReloadInFlight>(world, seat) {
+            tracing::info!(
+                event = "reload_dropped",
+                reason = "exit",
+                seat = %seat,
+                target = ?dropped.target,
+                origin = ?dropped.origin,
+                ghost = %dropped.ghost,
+                "終了が始まったので読み直しを取りやめた"
+            );
+        }
     }
 }
 
-/// 置き場のゴーストの名前（`get_active_ghost_list` と同じ綴り＝descript の `name`、無ければルート
-/// フォルダの絶対パス・末尾の区切りなし）。置き場が空なら空文字列。
-fn ghost_name(world: &World) -> String {
-    let Some(session) = hooks::session(world) else {
+/// 席のゴーストの名前（`get_active_ghost_list` と同じ綴り＝descript の `name`、無ければルート
+/// フォルダの絶対パス・末尾の区切りなし）。席が空なら空文字列。
+fn ghost_name(world: &World, seat: GhostSeatId) -> String {
+    let Some(session) = session_of(world, seat) else {
         return String::new();
     };
     areka_ghost::config::listed_name(
@@ -743,8 +826,8 @@ fn ghost_name(world: &World) -> String {
 }
 
 /// 読むゴーストのフォルダ（同梱の根から起こすと 2 回目からは写しを読むので、どこを読んだかを記録に残す）。
-fn ghost_dir(world: &World) -> String {
-    hooks::session(world)
+fn ghost_dir(world: &World, seat: GhostSeatId) -> String {
+    session_of(world, seat)
         .map(|session| session.ghost_dir().display().to_string())
         .unwrap_or_default()
 }

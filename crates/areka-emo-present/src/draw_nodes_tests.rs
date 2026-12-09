@@ -2,6 +2,7 @@ use super::*;
 
 use areka_emo_compose::plan::Extent;
 use bevy_ecs::hierarchy::Children;
+use wintf::com::shared::D2D1CommandList;
 
 use crate::gpu_atlas::tests::{another_warp, two_picture_atlas, warp};
 
@@ -43,7 +44,7 @@ fn rule_order_indices_equal_d2d_values_and_cover_each_once() {
     let composite: Vec<i32> = CompositeRule::ALL
         .iter()
         .map(|&c| match mix_mode_of(Mix::Composite(c)) {
-            MixMode::Composite(m) => m.0,
+            MixMode::Composite(m) => m,
             other => panic!("{c:?}: {other:?}"),
         })
         .collect();
@@ -51,7 +52,7 @@ fn rule_order_indices_equal_d2d_values_and_cover_each_once() {
     let blend: Vec<i32> = BlendKind::ALL
         .iter()
         .map(|&k| match mix_mode_of(Mix::Blend(BlendMode::new(k))) {
-            MixMode::Blend(m) => m.0,
+            MixMode::Blend(m) => m,
             other => panic!("{k:?}: {other:?}"),
         })
         .collect();
@@ -441,8 +442,19 @@ fn a_range_appearing_rebuilds_the_item() {
     assert_eq!(after.len(), before.len() + 1);
 }
 
+impl Bed {
+    fn visible(&self, e: Entity) -> bool {
+        self.world.get::<Visual>(e).expect("Visual").is_visible
+    }
+
+    fn leaf(&self, e: Entity) -> D2D1CommandList {
+        let content = self.world.get::<VisualDrawContent>(e).expect("描く中身");
+        content.command_list.clone()
+    }
+}
+
 #[test]
-fn shorter_plan_removes_the_left_over_nodes() {
+fn shorter_plan_hides_the_left_over_nodes_and_keeps_them() {
     let mut bed = Bed::new();
     bed.sync(mixed_items());
     let before = bed.order();
@@ -450,12 +462,128 @@ fn shorter_plan_removes_the_left_over_nodes() {
 
     bed.sync(mixed_items()[..3].to_vec());
 
-    assert_eq!(bed.order(), before[..4].to_vec());
-    assert_eq!(bed.touched_nodes(), Vec::<Entity>::new());
-    for e in &before[4..] {
-        assert!(bed.world.get_entity(*e).is_err(), "{e:?}");
+    assert_eq!(bed.order(), before, "実体も Children の順も変えない");
+    assert_eq!(bed.nodes.entities(), before[..4].to_vec());
+    assert_eq!(bed.nodes.items(), mixed_items()[..3].to_vec());
+    // 外側の実体（切り抜きの節が在ればそれ）だけを隠す。
+    let hidden = [before[4], before[6], before[7], before[8]];
+    assert_eq!(bed.touched_nodes(), hidden);
+    for &e in &before {
+        assert_eq!(bed.visible(e), !hidden.contains(&e), "{e:?}");
     }
 
+    bed.world.clear_trackers();
     bed.sync(Vec::new());
-    assert!(bed.order().is_empty(), "空の計画は節を全部消す");
+    assert_eq!(bed.order(), before);
+    assert!(bed.nodes.entities().is_empty());
+    let hidden_now = [before[0], before[1], before[3]];
+    assert_eq!(bed.touched_nodes(), hidden_now);
+    assert!(hidden_now.iter().all(|&e| !bed.visible(e)));
+}
+
+#[test]
+fn growing_back_reuses_the_hidden_nodes() {
+    let five: Vec<PlanItem> = (0..5).map(|i| image(0, i, 0, Mix::SOURCE_OVER)).collect();
+    let mut seven = five.clone();
+    seven.extend([
+        image(1, 5, 0, Mix::SOURCE_OVER),
+        image(1, 6, 0, Mix::SOURCE_OVER),
+    ]);
+    let mut bed = Bed::new();
+    bed.sync(seven.clone());
+    let before = bed.order();
+    let count = bed.world.entities().len();
+
+    for _ in 0..2 {
+        bed.world.clear_trackers();
+        let rebuilt = bed
+            .nodes
+            .sync(
+                &mut bed.world,
+                &mut bed.gpu,
+                &plan(five.clone()),
+                LeafTone::AsIs,
+            )
+            .expect("写し");
+        assert_eq!(rebuilt, 0);
+        assert_eq!(bed.order(), before);
+        assert_eq!(bed.touched_nodes(), before[5..].to_vec());
+        assert!(before[5..].iter().all(|&e| !bed.visible(e)));
+
+        bed.world.clear_trackers();
+        let rebuilt = bed
+            .nodes
+            .sync(
+                &mut bed.world,
+                &mut bed.gpu,
+                &plan(seven.clone()),
+                LeafTone::AsIs,
+            )
+            .expect("写し");
+        assert_eq!(rebuilt, 2, "見えるように戻した項の数");
+        assert_eq!(bed.order(), before, "後ろの 2 項は同じ実体のまま戻る");
+        assert_eq!(bed.nodes.entities(), before);
+        assert_eq!(bed.touched_nodes(), before[5..].to_vec());
+        assert!(before.iter().all(|&e| bed.visible(e)));
+    }
+    assert_eq!(bed.world.entities().len(), count, "実体を作り足さない");
+}
+
+#[test]
+fn a_hidden_node_takes_the_new_item_and_device_when_shown_again() {
+    let mut bed = Bed::new();
+    bed.sync(vec![
+        image(0, 0, 0, Mix::SOURCE_OVER),
+        image(0, 1, 0, Mix::SOURCE_OVER),
+    ]);
+    let before = bed.order();
+    bed.sync(vec![image(0, 0, 0, Mix::SOURCE_OVER)]);
+    bed.gpu = GpuAtlas::new(&another_warp(), &two_picture_atlas()).expect("GpuAtlas");
+    bed.sync(vec![image(0, 0, 0, Mix::SOURCE_OVER)]);
+
+    bed.sync(vec![
+        image(0, 0, 0, Mix::SOURCE_OVER),
+        image(0, 1, 0, Mix::SOURCE_OVER),
+    ]);
+
+    assert_eq!(bed.order(), before);
+    let expected = bed.gpu.leaf(ElementId(0)).expect("葉").clone();
+    assert_eq!(
+        bed.leaf(before[1]),
+        expected,
+        "預けていた節の葉も新しい装置のもの"
+    );
+
+    bed.sync(vec![image(0, 0, 0, Mix::SOURCE_OVER)]);
+    bed.sync(vec![
+        image(0, 0, 0, Mix::SOURCE_OVER),
+        image(1, 7, 8, Mix::Composite(CompositeRule::SourceAtop)),
+    ]);
+    assert_eq!(bed.order(), before);
+    assert_eq!(bed.offset(before[1]), (7.0, 8.0));
+    assert_eq!(
+        bed.mix(before[1]),
+        composite(D2D1_COMPOSITE_MODE_SOURCE_ATOP)
+    );
+    assert_eq!(
+        bed.leaf(before[1]),
+        bed.gpu.leaf(ElementId(1)).expect("葉").clone()
+    );
+}
+
+#[test]
+fn a_shape_change_removes_the_hidden_nodes_behind_it() {
+    let mut bed = Bed::new();
+    bed.sync(mixed_items());
+    let before = bed.order();
+    bed.sync(mixed_items()[..3].to_vec());
+
+    bed.sync(vec![mixed_items()[0].clone(), fill(0, 0, 1, 1)]);
+
+    let after = bed.order();
+    assert_eq!(after.len(), 2);
+    assert_eq!(after[0], before[0]);
+    for e in &before[1..] {
+        assert!(bed.world.get_entity(*e).is_err(), "{e:?}");
+    }
 }

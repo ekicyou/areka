@@ -15,7 +15,9 @@
 // 反復回数のみによる有界化は 1 つも用いない。
 // =============================================================================
 
+use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::balloon_hover::BalloonHover;
+use areka_session::ghost_seats_test_support::seat_for_test;
 use std::sync::mpsc;
 
 use areka_emo_text::state::TextLayerConfig;
@@ -56,14 +58,14 @@ fn gpu_frame_world() -> (
     let (mut world, gw) = dpi_world();
     areka_session::hooks::install(&mut world);
     let gpu = gpu_on(&mut world);
-    world.insert_non_send(BalloonWiring::new(mpsc::channel().0));
-    world.insert_non_send(BalloonHover::default());
+    world.put_first_seat_map(BalloonWiring::new(mpsc::channel().0));
+    world.put_first_seat_map(BalloonHover::default());
     (gpu, world, gw)
 }
 
 /// 実 emo2 資産で結線資源を組む（本番 `wire_runtime` 手順 6 と同じ構築点）。
 fn boot_wiring(
-    rx: Receiver<PresentCommand>,
+    rx: areka_actor::RetainedReceiver<PresentCommand>,
     lifecycle_rx: Receiver<TalkLifecycleSignal>,
 ) -> RuntimeWiring {
     let assets = build_boot_assets(&emo2_root(), &emo2_balloon_root(), &[0, 1], 96, 96)
@@ -87,10 +89,10 @@ fn boot_wiring(
 /// 相を個別に呼ばないのが要点である——相順の性質を見たい檻が相を自分で並べたら、檻は自分の
 /// 並べ方を検査するだけになる。
 fn advance_frame(world: &mut World, wiring: RuntimeWiring) -> RuntimeWiring {
-    world.insert_non_send(wiring);
+    world.put_first_seat_map(wiring);
     frame_system(world);
     world
-        .remove_non_send::<RuntimeWiring>()
+        .take_first_seat_map::<RuntimeWiring>()
         .expect("frame_system は取り出した結線資源を必ず戻す")
 }
 
@@ -180,7 +182,7 @@ fn assert_established_but_invisible(world: &World, wiring: &RuntimeWiring, scope
 #[test]
 fn visibility_phase_judges_the_state_left_by_this_frames_display_commands() {
     let (_gpu, mut world, _gw) = gpu_frame_world();
-    let (present_tx, present_rx) = mpsc::channel::<PresentCommand>();
+    let (present_tx, present_rx) = areka_actor::retained_channel::<PresentCommand>();
     // 送出端は檻が保持し続ける（drop すると受信端が切断され、相が誤りレベルで 1 行鳴らす）。
     let (_lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
     let mut wiring = boot_wiring(present_rx, lifecycle_rx);
@@ -256,7 +258,7 @@ fn visibility_phase_judges_the_state_left_by_this_frames_display_commands() {
 #[test]
 fn show_transition_lands_the_new_window_size_within_the_same_frame() {
     let (_gpu, mut world, gw) = gpu_frame_world();
-    let (_present_tx, present_rx) = mpsc::channel::<PresentCommand>();
+    let (_present_tx, present_rx) = areka_actor::retained_channel::<PresentCommand>();
     let (_lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
     let mut wiring = boot_wiring(present_rx, lifecycle_rx);
     let target = balloon_target(0);
@@ -337,7 +339,7 @@ fn show_transition_lands_the_new_window_size_within_the_same_frame() {
 #[test]
 fn every_frame_from_boot_to_the_first_visible_content_keeps_balloons_invisible() {
     let (_gpu, mut world, _gw) = gpu_frame_world();
-    let (_present_tx, present_rx) = mpsc::channel::<PresentCommand>();
+    let (_present_tx, present_rx) = areka_actor::retained_channel::<PresentCommand>();
     let (_lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
     let mut wiring = boot_wiring(present_rx, lifecycle_rx);
 
@@ -394,7 +396,7 @@ fn every_frame_from_boot_to_the_first_visible_content_keeps_balloons_invisible()
 #[test]
 fn text_slot_stays_invisible_after_the_text_layer_attaches_its_surface() {
     let (_gpu, mut world, _gw) = gpu_frame_world();
-    let (_present_tx, present_rx) = mpsc::channel::<PresentCommand>();
+    let (_present_tx, present_rx) = areka_actor::retained_channel::<PresentCommand>();
     let (_lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
     let mut wiring = boot_wiring(present_rx, lifecycle_rx);
     let target = balloon_target(1);
@@ -453,12 +455,13 @@ fn text_slot_stays_invisible_after_the_text_layer_attaches_its_surface() {
 /// 置き場に kanade の送出端だけを持つゴーストを据え、その受信端を返す（切替は据え直しで表す）。
 fn seat_ghost(world: &mut World) -> mpsc::Receiver<areka_kanade::KanadeMsg> {
     let (tx, rx) = mpsc::channel();
-    world.insert_non_send(areka_session::ghost_session::GhostSlot(Some(
+    seat_for_test(
+        world,
         areka_session::ghost_session::GhostSession::for_test(
             Some(tx),
             std::path::PathBuf::from("ghost/test"),
         ),
-    )));
+    );
     rx
 }
 
@@ -483,7 +486,7 @@ fn balloon_reports(rx: &mpsc::Receiver<areka_kanade::KanadeMsg>) -> Vec<Vec<(u32
 fn visible_balloon_is_reported_once_and_its_disappearance_as_an_empty_set() {
     let (_gpu, mut world, _gw) = gpu_frame_world();
     let reports = seat_ghost(&mut world);
-    let (present_tx, present_rx) = mpsc::channel::<PresentCommand>();
+    let (present_tx, present_rx) = areka_actor::retained_channel::<PresentCommand>();
     let (_lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
     let mut wiring = boot_wiring(present_rx, lifecycle_rx);
     world.insert_resource(FrameTime(dola::time::testing::at_ms(500)));
@@ -539,7 +542,7 @@ fn new_ghost_holdings_start_with_a_fresh_ledger_after_a_switch() {
 
     // 前のゴースト: scope 0 が見えて組が届いた状態で降りる。
     let old_reports = seat_ghost(&mut world);
-    let (_old_present_tx, old_present_rx) = mpsc::channel::<PresentCommand>();
+    let (_old_present_tx, old_present_rx) = areka_actor::retained_channel::<PresentCommand>();
     let (_old_lifecycle_tx, old_lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
     let mut old_wiring = boot_wiring(old_present_rx, old_lifecycle_rx);
     world.insert_resource(FrameTime(dola::time::testing::at_ms(1000)));
@@ -553,7 +556,10 @@ fn new_ghost_holdings_start_with_a_fresh_ledger_after_a_switch() {
     );
     drop(old_wiring);
 
-    let _ = areka_session::app_exit::close_windows_for_restart(&mut world);
+    let _ = areka_session::app_exit::close_windows_for_restart(
+        &mut world,
+        areka_placement::seat::GhostSeatId::FIRST,
+    );
     let gw = spawn_resnap_windows(&mut world);
     dress_dpi_windows(&mut world, &gw);
     let old_balloon = old_gw.balloon_window(0).expect("balloon 窓がある");
@@ -564,7 +570,7 @@ fn new_ghost_holdings_start_with_a_fresh_ledger_after_a_switch() {
 
     // 新しいゴースト: 新しい置き場と新しい結線状態（本番の切替と同じく `RuntimeWiring::new`）。
     let reports = seat_ghost(&mut world);
-    let (_present_tx, present_rx) = mpsc::channel::<PresentCommand>();
+    let (_present_tx, present_rx) = areka_actor::retained_channel::<PresentCommand>();
     let (_lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
     let mut wiring = boot_wiring(present_rx, lifecycle_rx);
 

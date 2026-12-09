@@ -14,7 +14,7 @@ use bevy_ecs::world::World;
 use temp_path_kit::TempPath;
 
 use super::*;
-use crate::menu::{MenuWiring, wire_menu};
+use crate::menu::wire_menu;
 use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
 use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use areka_session::roots::RootsOrigin;
@@ -38,7 +38,7 @@ pub(super) fn wired_world_roots(roots: Vec<BasewareRoot>, origin: RootsOrigin) -
         app_profile_dir: a.join("profile"),
         helper_dir: a.join("helper"),
         argv_session: false,
-        current: CurrentGhost {
+        startup: CurrentGhost {
             cfg: ConfigInputs {
                 ghost_root: a.join(r"ghost\ga"),
                 balloon_root: a.join(r"balloon\B"),
@@ -63,10 +63,15 @@ pub(super) fn wired_world_roots(roots: Vec<BasewareRoot>, origin: RootsOrigin) -
 
 /// メニューを出したときの枠 `frame` の項目。
 pub(super) fn item(world: &World, frame: Frame) -> MenuItem {
-    world
-        .non_send::<MenuWiring>()
+    crate::menu::staged_menu(world)
         .registry
-        .snapshot(world, &MenuContext { scope: 0 })
+        .snapshot(
+            world,
+            &MenuContext {
+                seat: areka_placement::seat::GhostSeatId::FIRST,
+                scope: 0,
+            },
+        )
         .into_iter()
         .find_map(|(f, item)| (f == frame).then_some(item))
         .expect("枠が登記されている")

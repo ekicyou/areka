@@ -70,7 +70,7 @@
 ## Existing Spec Touchpoints
 
 - **Extends**: なし（完了済みの `areka-P0-move-canon` の「時間の部分」の残りを引き取る）。
-- **Adjacent**: `sakura-time-directives`（台本の時刻のほかの指令・同じ `compile.rs`）・`element-animation-easing`・`shell-balloon-scale-setting`・`parallel-visual-script`（並走の側に `\![move]` を書けるかは同 brief の議題）・`talk-fast-forward`（早送りのときの時間つきの指令の扱い）・`scope-currentmonitor-property`（席替えの台本が一緒に使う）。
+- **Adjacent**: `sakura-time-directives`（台本の時刻のほかの指令・同じ `compile.rs`）・`element-animation-easing`・`shell-balloon-scale-setting`・`parallel-visual-script`（パラレルの側に `\![move]` を書けるかは同 brief の議題）・`talk-fast-forward`（進める時の時間つきの指令の扱い）・`scope-currentmonitor-property`（席替えの台本が一緒に使う）。
 
 ## Constraints
 
@@ -85,9 +85,34 @@
 
 1. **負の倍率（反転）**: 正典は「-100 でその軸方向に反転」。絵の裏返しと当たり判定の逆算が要る。この spec に入れるか、追跡の spec に分けるか。
 2. **透明度と当たり判定**: 窓を薄くしたとき、クリックの当たり（今は絵の α ≥ 0.5）に透明度を掛けるか。SSP で測る。
-3. **待つ `\![move]` の途中のクリック**（早送り・中断）で、移動を最終位置へ飛ばすか、続けるか。
+3. **待つ `\![move]` の途中のクリック**（進める・中断）で、移動を最終位置へ飛ばすか、続けるか。
 4. **バルーン**: 倍率と透明度をバルーンにも掛けるか（SSP で測る。倍率は `shell-balloon-scale-setting` の「バルーンも連携する」と合わせる）。
 5. **途中の値**: 変化の途中に `currentghost.scope(ID).scaling` を読んだら、途中の値か終わりの値か。`OnShellScaling` を途中で送るか。
 6. **ゴーストの切り替え・終了・`\![reset]`** のときの、動いている途中の指令と、残っている倍率・透明度の扱い。
 
 > **2026-11-20 開発者との議論の決め**（全文は `doc/ideas/novel-decisions-2026-11-20.md`）: 値を時間で変える仕組みは、dola が持つ（開発者「イージングはdolaの仕事」）。この spec の Approach の「途中の値は、始まりの時刻と長さから毎フレーム計算する」は、areka の中に手書きする意味ではなく、dola の口を使う形で読む。
+
+## 2026-12-07 棚卸51の再測定（main 92e740f6）
+- 前提の変化: 起票の後で初めての測り直し。本文の現状は今も当たる（`crates/areka-runtime/src/move_cue_args.rs:75`・`189` の `TimedMoveImmediate`・`\![set,alpha]`・`\![set,scaling]`・`\![moveasync]` の受け口は無い）。2026-11-20 の作り直し（`doc/ideas/novel-redesign-2026-11-20/07-timed-values.md`）で、この spec は「dola の口を呼ぶだけ」になり、先に dola の口 4 つと `DolaAnimator` の結線が要る。その単位は「v0.2.0 の末尾」の案だったが起票されず、持ち主が居ない（main に口は 0 件）。
+- 触るファイル: `crates/areka-sakura/src/compile.rs`（623）・`crates/areka-runtime/src/{move_cue,move_cue_args,move_cue_place,frame,scope_scale,consumer_ledger}.rs`・`crates/areka-runtime/src/lib.rs`（線 `move_tx` の 175・529 行・新しいファイルの `mod`）・`crates/areka-emo-present/src/scale.rs`（`app_scale` の席）・`crates/areka-session/src/ghost_session_scope_scale.rs`・`crates/areka-placement/` の窓を動かす所・網羅台帳・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 規模: 11〜15 タスク（07 の 13 章）。dola の口と結線を引き取るなら 18〜25。
+- 先に要るもの: dola の口と結線（持ち主なし）。引き取らなければ今は先頭でない。
+- 優先度の区分: A（11-19 開発者「areka 環境に実装の起票投げておいてね」）。
+- 要件定義のモデル: Opus（時刻は dola の区間の評価に乗る・口を足すのも dola の今ある公開の口への追加）。
+- 分割の案: なし。持ち主の無い口は、この spec が引き取るか、`element-animation-easing` を dola の側に切り直して先に置くか（同 brief の棚卸51の節）。
+- 見つけた穴・古くなった記述: Boundary Candidates の `crates/areka/src/ghost_session_scope_scale.rs` は今 `crates/areka-session/src/ghost_session_scope_scale.rs`。
+- 同じウェーブに置かない相手: `shell-balloon-scale-setting`（`app_scale` の席・倍率の知らせ）・`parallel-visual-script` と `sakura-time-directives`（`compile.rs`）・`element-animation-easing`（`move_cue_args.rs`・`consumer_ledger.rs`）。
+- v0.2.0 の間の割り込み: 不可（先頭でない。`crates/areka-runtime/src/lib.rs` と `crates/areka-placement/` の窓を動かす所〔`follow/window_move.rs` ほか〕は `windows` を使うファイル）。
+
+## 2026-12-08 申し送り: pasta の用語の読み替え
+
+この brief は、ノベルの働きを pasta の用語表（pasta の `.kiro/steering/novel-terms.md`）の言葉で書く。日付の付いた設計メモ（`doc/ideas/` の下）と `.kiro/steering/roadmap-history.md` は古い言葉のままなので、次の読み替えで読む。
+
+- 早送り → **進める**（読み手が押して、今の 1 本の先へ進めること。`\![play,fastforward]` は「進める命令」。areka がバルーンのクリックで先へ進めるのも同じ働き。キーを押している間の送りは「キーを押している間だけ速く進める働き」と書く）
+- 高速再生 → **既読スキップ**（`\![play,fastmode,1]`・`0` は「既読スキップモードの入切」。「スキップ」は単独で使わず、必ず「既読」を付ける）
+- 並走・待たない印 → **パラレル**（パラレルの流れ・パラレルの区間。綴り `\![parallel]`・`\![parallel,1]`・`\![parallel,0]` は変わらない。spec のセッションを同時に走らせる意味の「並走」は別の語で、そのまま使う）
+- オートの時間 → **クリック待ち時間**（「オート」は単独の名前にせず、クリック待ちモードの値〈オート・クリック〉としてだけ使う）
+- セーブ・ロード → **保存・読込**（DLL や辞書を読むことは「読み込み」と書いて分ける）
+- 物語（演じている中身） → **演劇**（`type,play` の入れ物の「劇」とは別）
+- 名前の種類は 3 つ: モード（「〜モード」で値を渡し、続く）・命令（その場で 1 回）・ト書き（その 1 本に効く）。要件ではこの区別で名付ける。
+- pasta の取り決めの章（`book/src/reference/baseware-contract.md`）の見出しが 2 つ変わる: 「続き・早送り・高速再生」→「続き・進める・既読スキップ」、「並走」→「パラレル」。見出しへ飛ぶリンクを足すときは新しいアンカー（`#続き進める既読スキップ`・`#パラレル`）を使う。

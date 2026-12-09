@@ -150,3 +150,13 @@ lint ごとに clippy の提案どおりの機械的な直しを当てる（`col
 - **要件定義のモデル**: Opus のまま。
 - **分割の案**: 切らない（v0.2.0 の後に丸ごと 1 本で取る）。棚卸㉝の段 1 は audit が済ませたので消えた。
 - **見つけた穴・古くなった記述**: 本文 Current State の dola・`areka-shiori-client`・`shiori-abi`・emo-compose の行は済み（`shiori-abi` は `shiori4-com-retire` が消す）。本文の「`areka` 約 19」は古い（実数は数倍の見込み）。議題（`tools/test-all.ps1` に clippy の段を足すか）は持ち越し。
+
+## 申し送り（shiori4-com-retire より）
+
+- `crates/shiori-abi/` は消えた。Current State の `shiori-abi`: `ergonomic.rs` の行は対象が無い。
+
+## 申し送り（idle-alloc-churn より）
+
+- rustc 1.100.1 の `cargo clippy --all-targets -- -D warnings` が、`idle-alloc-churn` が触っていない既存の行で赤のまま残っている。数は wintf 64 件・`areka-emo-text` 27 件ほか（2026-12-08 の実装中の数え）。
+- `idle-alloc-churn` が触ったファイルの中にも、変えていない行の指摘が残る: `areka-emo-text` の `draw_line_store.rs:124`・`actor_runtime_frame_tests.rs:240`・`lookahead_tests.rs:368`/`436`。
+- `idle-alloc-churn` は `areka-seriko` の `actor.rs`・`looper.rs` を 1,000 行の目安に収めるため、`actor_shell_arm.rs`・`looper_play.rs` へ関数を逐語で移した。上の 10-06 の記録の `actor.rs` の `large_enum_variant`・`looper.rs` の `collapsible_if` を数え直すときは、移した先のファイルも見る。

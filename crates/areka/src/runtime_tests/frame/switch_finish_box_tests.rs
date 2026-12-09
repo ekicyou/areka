@@ -95,6 +95,8 @@ fn shell_switch_hands_the_new_box_bundle_to_the_text_layer() {
         restored,
         boxes: box_bundle(NEW_SHELL),
         cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
     };
     let mut rig = rig_on(World::new(), SkinKind::Shell, false, finish);
     // 起動の装着の相が渡した前のシェルの束と、面 10 の箱 `old` に出ている文字。
@@ -164,6 +166,8 @@ fn shell_switch_falls_the_text_layer_back_to_the_bundle_candidates() {
         restored,
         boxes,
         cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
     };
     let mut rig = rig_on(World::new(), SkinKind::Shell, false, finish);
     box_bundle(OLD_SHELL_WITH_20).hand_to(&mut rig.wiring.runtime().borrow_mut(), &mut rig.world);
@@ -196,5 +200,57 @@ fn shell_switch_falls_the_text_layer_back_to_the_bundle_candidates() {
         (before, after, texts(&rig.wiring, &actor), stage(&rig.world)),
         (Some(20), Some(10), vec![("new".to_owned(), 3)], None),
         r"(切替の前の面, 切替の後の面, `\s` を書かない次の台詞, 印)"
+    );
+}
+
+/// シェルの切替は、後からスコープを足すときに合わせて渡し直す箱の矢印の絵の写しも、新しいシェルの
+/// 表へ替える（前のシェルの箱の絵を足したスコープと一緒に渡し直さない）。
+#[test]
+fn shell_switch_replaces_the_kept_copy_of_the_box_markers() {
+    let SwapFinish::Shell {
+        source,
+        balloon,
+        restored,
+        ..
+    } = shell_finish()
+    else {
+        unreachable!("shell_finish はシェルの残り")
+    };
+    let mut boxes = box_bundle(NEW_SHELL);
+    let name = boxes.layout.placements(10)[0].name.clone();
+    let markers = BTreeMap::from([(
+        ActorKey::from("0"),
+        BTreeMap::from([(
+            name,
+            areka_emo_present::balloon_marker::MarkerPair::default(),
+        )]),
+    )]);
+    boxes.markers = markers.clone();
+    let finish = SwapFinish::Shell {
+        source,
+        balloon,
+        restored,
+        boxes,
+        cursors: ShellCursorAssets::default(),
+        declared: [0, 1].into(),
+        shell_source: None,
+    };
+    let mut rig = rig_on(World::new(), SkinKind::Shell, false, finish);
+    assert!(
+        areka_runtime::frame::wiring::test_support::box_markers(&rig.wiring).is_empty(),
+        "前提: 切替の前の写しは空"
+    );
+
+    answer(&mut rig, 0, Ok(()));
+    answer(&mut rig, 1, Ok(()));
+    frame(&mut rig);
+
+    assert_eq!(
+        (
+            areka_runtime::frame::wiring::test_support::box_markers(&rig.wiring),
+            stage(&rig.world)
+        ),
+        (&markers, None),
+        "(切替の後の写し, 印)"
     );
 }

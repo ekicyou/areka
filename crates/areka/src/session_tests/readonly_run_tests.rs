@@ -12,6 +12,7 @@
 //!
 //! プロセスに 1 つの旗は立てない（取っ手と印だけで立てる・構造の試験が固める）。
 
+use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use std::ffi::OsString;
 
 use areka_ghost::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
@@ -36,7 +37,6 @@ use areka_runtime::spine::RecordedCall;
 use areka_session::app_exit::{ExitOrigin, FirstExit, quit_app};
 use areka_session::boot_config::BootContext;
 use areka_session::boot_seam::insert_persist_wiring;
-use areka_session::ghost_session::GhostSlot;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_session::readonly::ReadOnlyRun;
 use areka_session::roots::user_root::copy_unless_readonly;
@@ -127,8 +127,14 @@ fn readonly_run_leaves_the_tree_as_it_was() {
         check(welcomed && !rig.exit_requested(), "B への切替が済まない");
 
         let publisher = publisher_of(&rig.world);
-        insert_persist_wiring(&mut rig.world, publisher.clone());
-        persist_entries(&rig.world, char_pos_entries(0, PointPx { x: 10, y: 20 }));
+        let seat = areka_session::ghost_seats_test_support::first_seat(&rig.world)
+            .expect("1 つの席が据わっている");
+        insert_persist_wiring(&mut rig.world, seat, publisher.clone());
+        persist_entries(
+            &rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
+            char_pos_entries(0, PointPx { x: 10, y: 20 }),
+        );
         PropSetCueSink::new(publisher.clone()).emit(carrier_cue(
             PROP_SET_CUE_NAME,
             &[&PersistKey::BootCount.to_canonical_key(), "7"],
@@ -163,6 +169,7 @@ fn readonly_run_leaves_the_tree_as_it_was() {
         let install = crate::install::submit(
             &mut rig.world,
             InstallOrder {
+                seat: None,
                 archives: vec![root.join("drop.nar")],
                 origin: InstallOrigin::WindowDrop,
             },
@@ -173,6 +180,7 @@ fn readonly_run_leaves_the_tree_as_it_was() {
         );
         let update = crate::update::submit(
             &mut rig.world,
+            areka_placement::seat::GhostSeatId::FIRST,
             RawUpdateRequest::Current(vec![TargetKind::Ghost]),
             UpdateReason::Manual,
         );
@@ -191,17 +199,17 @@ fn readonly_run_leaves_the_tree_as_it_was() {
             ExitOrigin::KanadeStopped(KanadeStopCause::Quit),
         );
         let mut after = after_run(&mut rig.world);
-        rig.world.insert_non_send(GhostSlot(after.session.take()));
+        seat_slot_for_test(&mut rig.world, after.seats.pop().map(|s| s.session));
         let down_ok = rig.shutdown();
         check(down_ok, "降ろせない");
         let verdict = after.mark.as_ref().map(|mark| {
             settle_session_mark(
                 mark,
-                Teardown {
+                &Teardown {
                     run_ok: true,
-                    down_ok,
-                    shiori_cut: false,
+                    unclean: Vec::new(),
                 },
+                after.roster.as_mut(),
             )
         });
         check(
@@ -242,6 +250,8 @@ fn readonly_run_leaves_the_tree_as_it_was() {
         ("readonly_refused", 2),
         ("user_data_copied", 0),
         ("user_data_copy_withheld", 0),
+        ("session_mark_clear_withheld", 1),
+        ("session_mark_kept", 0),
     ] {
         check(
             count(name) == want,

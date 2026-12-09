@@ -7,6 +7,8 @@
 //!
 //! 最後は本物のシェルを装着したゴースト（実 GPU・x64 だけ）で、無い surface に診断が出ること。
 
+use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_seats_test_support::session_for_test;
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_seriko::SkinFacts;
@@ -89,7 +91,7 @@ fn dispatch_and_wait(
     Option<(String, areka_mcp::ToolOutcome)>,
 ) {
     let (request, pending) = ToolRequest::new(call(r"\0\s[0]こんにちは\e", ghost_name));
-    crate::mcp::dispatch(&mut World::new(), active, request);
+    crate::mcp::dispatch(&mut World::new(), active.cloned().as_slice(), request);
     let at_once = try_outcome(&pending);
     let waited = match &at_once {
         Some(_) => None,
@@ -149,17 +151,13 @@ fn omitted_or_matching_name_answers_with_the_running_ghost() {
 // ---- 何もさせない（偽の SHIORI で起こした本物の単位） ----
 
 use crate::sample_test_support::switch_rig;
-use areka_session::ghost_session::GhostSlot;
 use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 
 /// kanade に今の実行の状態を問い、台詞の再生中かを答える。問いは受信の順に処理されるので、先に送られた
 /// 依頼が済むまで待つ口にもなる（状態の問い合わせは SHIORI を呼ばない・呼出の記録からも除かれる）。
 fn talking(world: &World) -> bool {
-    let kanade = world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    let kanade = session_for_test(&world)
         .and_then(|session| session.kanade())
         .expect("起動したゴーストには kanade の送り口がある")
         .clone();
@@ -169,6 +167,7 @@ fn talking(world: &World) -> bool {
         .expect("kanade に届く");
     rx.recv_timeout(std::time::Duration::from_secs(20))
         .expect("状態の返事が届く")
+        .status
         .render()
         .is_some_and(|states| states.split(',').any(|s| s == "talking"))
 }
@@ -203,7 +202,7 @@ fn real_unit_answers_two_scripts_without_running_them() {
     rig.boot("A");
     // 窓を作らない土台では装着が起きず、預けた答えが届かない。表示の結線を外して窓の無いゴーストとして
     // 答えさせる（`shell_balloon_switch_tests.rs` と同じ外し方・判断の事実は前半のテストが固定する）。
-    let unwired = rig.world.remove_non_send::<RuntimeWiring>().is_some();
+    let unwired = rig.world.take_first_seat_map::<RuntimeWiring>().is_some();
     let (tx, rx) = mpsc::channel();
     crate::mcp::install(&mut rig.world, rx);
     let steady = rig.wait_steady();
@@ -227,8 +226,11 @@ fn real_unit_answers_two_scripts_without_running_them() {
     rig.world.run_schedule(wintf::ecs::Input);
     let still = (
         talking(&rig.world),
-        crate::mcp::resolve::active(&rig.world).and_then(|g| g.name),
-        rig.world.get_non_send::<SwitchInFlight>().is_none(),
+        crate::mcp::resolve::active(&rig.world)
+            .into_iter()
+            .next()
+            .and_then(|g| g.name),
+        rig.world.first_seat_map::<SwitchInFlight>().is_none(),
         rig.exit_requested(),
         rig.calls("B").len(),
     );
@@ -268,7 +270,7 @@ fn attached_shell_reports_one_missing_surface() {
     let mut gpu = GpuRig::new(r"\0\s[0]\e", 96);
     let attached = gpu.frames_until(100, |world| {
         world
-            .get_non_send::<RuntimeWiring>()
+            .first_seat_map::<RuntimeWiring>()
             .is_some_and(RuntimeWiring::attached)
     });
     let args = Args {
@@ -276,7 +278,10 @@ fn attached_shell_reports_one_missing_surface() {
         ghost_name: None,
     };
     let (request, pending) = ToolRequest::new(ToolCall::CheckScript(args.clone()));
-    let ghost = crate::mcp::resolve::active(&gpu.rig.world).expect("A は起動中");
+    let ghost = crate::mcp::resolve::active(&gpu.rig.world)
+        .into_iter()
+        .next()
+        .expect("A は起動中");
     handle(&mut gpu.rig.world, &ghost, args, request.reply);
     let answer = gpu.answer_of(&pending).map(|a| a.outcome);
     let down = gpu.shutdown();

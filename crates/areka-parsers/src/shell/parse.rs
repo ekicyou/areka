@@ -68,6 +68,7 @@ pub fn parse_all(input: &str) -> ShellText {
             Token::Stray { line } => reading.issues.push(ShellIssue::StrayBrace { line: *line }),
         }
     }
+    reading.finish();
     ShellText {
         shell,
         boxes,

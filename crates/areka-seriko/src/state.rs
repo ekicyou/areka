@@ -31,8 +31,8 @@ pub(crate) enum ScopeState {
 
 /// `apply` の適用結果（状態変化の有無を発行層へ伝える冪等ガード用）。
 ///
-/// - [`ApplyOutcome::Changed`]: 状態が実際に変化した。同梱の [`DisplayCommand`] を発行すべき。
-/// - [`ApplyOutcome::Unchanged`]: 状態不変＝再発行不要。
+/// - [`ApplyOutcome::Changed`]: 今の面が替わった。同梱の [`DisplayCommand`] を発行すべき。
+/// - [`ApplyOutcome::Unchanged`]：状態不変＝再発行不要。
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApplyOutcome {
     /// 発行すべき指令（状態が変化した）。
@@ -164,6 +164,8 @@ pub struct ScopeStates {
     balloon_windows: HashMap<ActorKey, BalloonWindow>,
     /// スコープごとの、文字の層の規則での最後の `\s` の答え（`Unresolved` は控えない）。
     text_surfaces: HashMap<ActorKey, SurfaceKeyOutcome>,
+    /// 舞台の答え（面・バルーンの面・窓）の世代（[`StageView`] が古さを見る）。
+    stage_revision: u64,
 }
 
 impl ScopeStates {
@@ -182,7 +184,19 @@ impl ScopeStates {
             pattern_states: HashMap::new(),
             balloon_windows: HashMap::new(),
             text_surfaces: HashMap::new(),
+            stage_revision: 0,
         }
+    }
+
+    /// 舞台の答えの材料（`scopes`・`balloon`・`balloon_windows`）を書き換えたら必ず通す。
+    fn touch_stage(&mut self) {
+        self.stage_revision += 1;
+    }
+
+    /// 舞台の答えの世代。
+    #[cfg(test)]
+    pub(crate) fn stage_revision(&self) -> u64 {
+        self.stage_revision
     }
 
     /// 文字の層向けの `\s` の答えを控える。`Unresolved` は控えを変えない。
@@ -223,6 +237,7 @@ impl ScopeStates {
                     return ApplyOutcome::Unchanged;
                 }
                 self.scopes.insert(scope.clone(), ScopeState::Shown(id));
+                self.touch_stage();
                 // surface 切替で当該シェル slot の格納 pattern を空へリセットする。新 surface のコマは
                 // 未生成ゆえ空 pattern で発行し、次の commit_pattern の baseline を空にする。
                 self.pattern_states.remove(&(scope.clone(), Slot::Shell));
@@ -239,6 +254,7 @@ impl ScopeStates {
                     return ApplyOutcome::Unchanged;
                 }
                 self.scopes.insert(scope.clone(), ScopeState::Hidden);
+                self.touch_stage();
                 ApplyOutcome::Changed(DisplayCommand::Hide {
                     scope: scope.clone(),
                 })
@@ -251,14 +267,15 @@ impl ScopeStates {
     /// 1 つの解決済みバルーン面指令を対象スコープへ適用する（[`apply`](Self::apply) の鏡映）。
     ///
     /// シェル面 `scopes` とは独立した `balloon` map のみを触り、`scopes`・`static_binds` には
-    /// 干渉しない。状態が実際に変化したときだけ発行すべき [`DisplayCommand`] を
+    /// 干渉しない。今の面が替わったときだけ発行すべき [`DisplayCommand`] を
     /// [`ApplyOutcome::Changed`] で返す。
     ///
     /// 発行する指令は [`DisplayCommand::ShowBalloon`]／[`DisplayCommand::HideBalloon`] で、シェル面
     /// [`DisplayCommand::Show`] と異なり **bind を同梱しない**（バルーンに着せ替えは無い）。
     ///
     /// - [`SurfaceTarget::Show`]`(id)`:
-    ///   - 現状が既に `Shown(id)` → [`ApplyOutcome::Unchanged`]。
+    ///   - 今の面（`\b` の記録が無ければ窓の知らせの面）が既に `id` → `\b` の記録だけ入れて
+    ///     [`ApplyOutcome::Unchanged`]（格納 pattern は消さない）。
     ///   - それ以外（未知 scope・`Hidden`・別 id を表示中）→ 状態を `Shown(id)` に設定し
     ///     [`ApplyOutcome::Changed`]`(DisplayCommand::ShowBalloon { scope, surface_id: id })` を返す。
     /// - [`SurfaceTarget::Hide`]:
@@ -270,10 +287,14 @@ impl ScopeStates {
     pub fn apply_balloon(&mut self, scope: &ActorKey, target: SurfaceTarget) -> ApplyOutcome {
         match target {
             SurfaceTarget::Show(id) => {
-                if self.balloon.get(scope) == Some(&ScopeState::Shown(id)) {
+                if self.balloon_face(scope) == Some(id) {
+                    // 後続の窓の知らせが、この scope は `\b` を受けたものとして扱えるようにする。
+                    self.balloon.insert(scope.clone(), ScopeState::Shown(id));
+                    self.touch_stage();
                     return ApplyOutcome::Unchanged;
                 }
                 self.balloon.insert(scope.clone(), ScopeState::Shown(id));
+                self.touch_stage();
                 // surface 切替でバルーン slot の格納 pattern を空へリセットする。
                 self.pattern_states.remove(&(scope.clone(), Slot::Balloon));
                 ApplyOutcome::Changed(DisplayCommand::ShowBalloon {
@@ -288,6 +309,7 @@ impl ScopeStates {
                     return ApplyOutcome::Unchanged;
                 }
                 self.balloon.insert(scope.clone(), ScopeState::Hidden);
+                self.touch_stage();
                 ApplyOutcome::Changed(DisplayCommand::HideBalloon {
                     scope: scope.clone(),
                 })
@@ -338,7 +360,7 @@ impl ScopeStates {
                 .map(Vec::as_slice)
                 .unwrap_or_default();
             match decide(missing, candidates, &fallback.surface_ids) {
-                SurfaceKeep::Keep => {}
+                SurfaceKeep::Keep => continue,
                 SurfaceKeep::FallBack(to) => {
                     self.scopes.insert(scope.clone(), ScopeState::Shown(to));
                     outcomes.push(ShellFallbackOutcome::FellBack { scope, missing, to });
@@ -352,6 +374,7 @@ impl ScopeStates {
                     });
                 }
             }
+            self.touch_stage();
         }
         outcomes
     }
@@ -644,23 +667,51 @@ impl ScopeStates {
         }
     }
 
+    /// `keep` に無いスコープの面・着せ替え・pattern・窓・`\s` の控えを捨て、捨てたスコープ（昇順）を返す。
+    pub(crate) fn retain_scopes(&mut self, keep: &BTreeSet<ActorKey>) -> BTreeSet<ActorKey> {
+        let forgotten: BTreeSet<ActorKey> = (self.scopes.keys())
+            .chain(self.balloon.keys())
+            .filter(|scope| !keep.contains(*scope))
+            .cloned()
+            .collect();
+        self.scopes.retain(|scope, _| keep.contains(scope));
+        self.balloon.retain(|scope, _| keep.contains(scope));
+        self.dynamic_binds.retain(|scope, _| keep.contains(scope));
+        self.pattern_states
+            .retain(|(scope, _), _| keep.contains(scope));
+        self.balloon_windows.retain(|scope, _| keep.contains(scope));
+        self.text_surfaces.retain(|scope, _| keep.contains(scope));
+        self.touch_stage();
+        forgotten
+    }
+
+    /// `scope` のシェルの面が表示とも非表示とも決まっているか（面の指令を 1 度でも受けたか）。
+    pub(crate) fn shell_decided(&self, scope: &ActorKey) -> bool {
+        self.scopes.contains_key(scope)
+    }
+
     /// 表示中（`Shown`）の全 (scope, slot, surface_id) を列挙する読み取り専用アクセサ
     /// （`LoopRuntime` の抽選の対象の列挙・進行の対象は [`ScopeStates::stage_slots`]）。
     ///
     /// `Hidden`／未知は除外する。並びは乱数を引く固定順（scope 昇順→Shell→Balloon）で、
     /// [`ScopeStates::stage_slots`] と同じ。
-    pub fn shown_slots(&self) -> Vec<(ActorKey, Slot, u32)> {
-        let scopes: BTreeSet<&ActorKey> = self.scopes.keys().chain(self.balloon.keys()).collect();
+    pub fn shown_slots(&self) -> Vec<ShownSlot> {
         let mut out = Vec::new();
-        for scope in scopes {
-            if let Some(ScopeState::Shown(sid)) = self.scopes.get(scope) {
-                out.push((scope.clone(), Slot::Shell, *sid));
-            }
-            if let Some(ScopeState::Shown(sid)) = self.balloon.get(scope) {
-                out.push((scope.clone(), Slot::Balloon, *sid));
-            }
-        }
+        self.fill_shown_slots(&mut out);
         out
+    }
+
+    fn fill_shown_slots(&self, out: &mut Vec<ShownSlot>) {
+        out.clear();
+        let shown = |(scope, st): (&ActorKey, &ScopeState)| match st {
+            ScopeState::Shown(sid) => Some((scope.clone(), *sid)),
+            ScopeState::Hidden => None,
+        };
+        let shell = self.scopes.iter().filter_map(shown);
+        out.extend(shell.map(|(scope, sid)| (scope, Slot::Shell, sid)));
+        let balloon = self.balloon.iter().filter_map(shown);
+        out.extend(balloon.map(|(scope, sid)| (scope, Slot::Balloon, sid)));
+        out.sort_unstable_by(|a, b| slot_order(&a.0, a.1).cmp(&slot_order(&b.0, b.1)));
     }
 
     /// 窓の知らせを覚え、面の番号の動きを返す。窓の開け閉めは
@@ -683,6 +734,7 @@ impl ScopeStates {
                 generation,
             },
         );
+        self.touch_stage();
         if self.balloon.contains_key(scope) {
             return StageFace::Explicit;
         }
@@ -716,24 +768,69 @@ impl ScopeStates {
     /// シェルは [`ScopeStates::shown_slots`] と同じ（見えている＝真）。バルーンは面の番号が分かる
     /// スコープの全部で、見えているかは知らせの窓（知らせが 1 度も無ければ、`\b` で
     /// 表示中の面を開いた窓とみなす）。並びはスコープの昇順 → シェル → バルーン。
-    pub fn stage_slots(&self) -> Vec<(ActorKey, Slot, u32, bool)> {
-        let scopes: BTreeSet<&ActorKey> = self
-            .scopes
-            .keys()
-            .chain(self.balloon.keys())
-            .chain(self.balloon_windows.keys())
-            .collect();
+    pub fn stage_slots(&self) -> Vec<StageSlot> {
         let mut out = Vec::new();
-        for scope in scopes {
-            if let Some(ScopeState::Shown(sid)) = self.scopes.get(scope) {
+        self.fill_stage_slots(&mut out);
+        out
+    }
+
+    fn fill_stage_slots(&self, out: &mut Vec<StageSlot>) {
+        out.clear();
+        for (scope, st) in &self.scopes {
+            if let ScopeState::Shown(sid) = st {
                 out.push((scope.clone(), Slot::Shell, *sid, true));
             }
+        }
+        let noted =
+            (self.balloon_windows.keys()).filter(|scope| !self.balloon.contains_key(*scope));
+        for scope in self.balloon.keys().chain(noted) {
             if let Some(face) = self.balloon_face(scope) {
                 let open = self.balloon_windows.get(scope).is_none_or(|w| w.open);
                 out.push((scope.clone(), Slot::Balloon, face, open));
             }
         }
-        out
+        out.sort_unstable_by(|a, b| slot_order(&a.0, a.1).cmp(&slot_order(&b.0, b.1)));
+    }
+}
+
+/// 進行の対象の面 1 つ（[`ScopeStates::stage_slots`]）。
+pub type StageSlot = (ActorKey, Slot, u32, bool);
+
+/// 表示中の面 1 つ（[`ScopeStates::shown_slots`]）。
+pub type ShownSlot = (ActorKey, Slot, u32);
+
+/// 乱数を引く固定順の鍵（スコープの昇順 → シェル → バルーン）。
+fn slot_order(scope: &ActorKey, slot: Slot) -> (&ActorKey, bool) {
+    (scope, slot == Slot::Balloon)
+}
+
+/// 刻みが借りて読む舞台の答え。[`ScopeStates`] の世代が変わった時だけ、入れ物を使い回して作り直す。
+#[derive(Default)]
+pub(crate) struct StageView {
+    revision: Option<u64>,
+    stage: Vec<StageSlot>,
+    shown: Vec<ShownSlot>,
+}
+
+impl StageView {
+    /// `states` の世代が前に読んだ時と違えば答えを作り直す。
+    pub(crate) fn sync(&mut self, states: &ScopeStates) {
+        if self.revision == Some(states.stage_revision) {
+            return;
+        }
+        states.fill_stage_slots(&mut self.stage);
+        states.fill_shown_slots(&mut self.shown);
+        self.revision = Some(states.stage_revision);
+    }
+
+    /// 進行の対象の面（[`ScopeStates::stage_slots`] と同じ）。
+    pub(crate) fn stage(&self) -> &[StageSlot] {
+        &self.stage
+    }
+
+    /// 表示中の面（[`ScopeStates::shown_slots`] と同じ）。
+    pub(crate) fn shown(&self) -> &[ShownSlot] {
+        &self.shown
     }
 }
 
@@ -754,6 +851,9 @@ mod rebase_tests;
 #[cfg(test)]
 #[path = "state_stage_tests.rs"]
 mod stage_tests;
+#[cfg(test)]
+#[path = "state_stage_view_tests.rs"]
+mod stage_view_tests;
 #[cfg(test)]
 #[path = "state_surface_tests.rs"]
 mod surface_tests;

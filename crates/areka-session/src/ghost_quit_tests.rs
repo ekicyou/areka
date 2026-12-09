@@ -2,18 +2,18 @@
 //!
 //! kanade の終了系列が完了したことを知らせる停止通知を受けたら、UI は全ゴースト窓を
 //! **ちょうど 1 度**閉じる。ここで固定するのはその判断だけで、GPU も実窓も要らない
-//! （素の `World` に `GhostWindowMarker` と受け口 `KanadeNoticeRx` を並べて相を直に叩く）。
+//! （素の `World` に `GhostWindowMarker` と席の知らせの受信端を並べて相を直に叩く）。
 //!
 //! 6 本の構成:
 //!
 //! 1. 通知 1 件 → 窓 0・`info!(event="ghost_quit")` 1 行。
-//! 2. 2 件目は `debug!` で打ち切る（窓を 2 度閉じない）。
-//! 3. 通知なし・受け口なしのフレームは無操作（定常フレームで窓が消えない）。
+//! 2. 2 件目も判定へ渡るが窓を 2 度閉じず、最初の出所が残る。
+//! 3. 通知なし・席なしのフレームは無操作（定常フレームで窓が消えない）。
 //! 4. 窓が既に無ければ `debug!` で打ち切る（失敗にしない）。
 //! 5. 原因が Fault でも同じ 1 本道で終わり、記録と最初の出所に種類と理由が載る。
 //! 6. 停止以外の運行の通知（定常到達・切替の中止）は切替の振り分けへ渡り、終了の判断に関わらない。
 
-use std::sync::mpsc;
+use std::sync::mpsc::{self, Receiver};
 
 use areka_kanade::{
     CancelReason, KanadeNotice, KanadeStopCause, KanadeStopped, ShioriFault, ShioriFaultKind,
@@ -29,15 +29,17 @@ use areka_placement::spawn::GhostWindowMarker;
 /// `GhostWindowMarker` 窓を `count` 枚並べた素の World を組む（無関係 entity を 1 つ混ぜる）。
 ///
 /// 終了の受け口（`wintf::AppExit`）も挿す——本番では `WinApp` が必ず挿すので、無ければ
-/// 統合操作は配線の誤りとして `error!` を残す。停止通知の受け口は `rx` が `Some` のときだけ挿す。
+/// 統合操作は配線の誤りとして `error!` を残す。席と知らせの受信端は `rx` が `Some` のときだけ据える。
 fn world_with_ghost_windows(count: usize, rx: Option<Receiver<KanadeNotice>>) -> World {
     let mut world = World::new();
     world.insert_non_send(wintf::AppExit::new());
     if let Some(rx) = rx {
-        world.insert_non_send(KanadeNoticeRx(rx));
+        crate::ghost_seats_test_support::seat_notices_for_test(&mut world, rx);
     }
     for _ in 0..count {
-        world.spawn(GhostWindowMarker);
+        world.spawn(GhostWindowMarker {
+            seat: areka_placement::seat::GhostSeatId::FIRST,
+        });
     }
     world.spawn_empty();
     world
@@ -47,6 +49,7 @@ fn stopped(cause: KanadeStopCause) -> KanadeNotice {
     KanadeNotice::Stopped(KanadeStopped {
         cause,
         handoff: None,
+        closing_script: None,
     })
 }
 
@@ -100,12 +103,12 @@ fn one_notification_closes_every_ghost_window_and_logs_once() {
     );
 }
 
-/// 2 件目以降の通知は `debug!` で打ち切られ、窓を 2 度閉じにいかない。
+/// 2 件目の通知も判定へ渡るが、窓を 2 度閉じにいかず、最初の終了の出所が残る。
 ///
 /// # 非空虚性
-/// 全件 drain せずに 1 件ずつ処理していれば、2 件目の記録（`ghost_quit_extra`）が出ない。
+/// 全件 drain せずに 1 件ずつ処理していれば、2 件目の「閉じる窓が無い」記録が出ない。
 #[test]
-fn a_second_notification_is_cut_off_with_a_debug_line() {
+fn a_second_notification_does_not_close_twice_and_keeps_the_first_origin() {
     let (tx, rx) = mpsc::channel::<KanadeNotice>();
     let mut world = world_with_ghost_windows(2, Some(rx));
     for cause in [KanadeStopCause::Quit, KanadeStopCause::Forced] {
@@ -119,16 +122,16 @@ fn a_second_notification_is_cut_off_with_a_debug_line() {
     assert!(consumed);
     assert_eq!(ghost_count(&mut world), 0);
     assert_eq!(
-        logs.iter()
-            .filter(|l| l.contains("ghost_quit_extra"))
-            .count(),
+        event_lines(&logs, "ghost_quit_no_windows").len(),
         1,
-        "2 件目は打ち切りとして 1 行だけ記録される: {logs:?}"
+        "2 件目は閉じる窓が無いとして 1 行だけ記録される: {logs:?}"
     );
-    assert_eq!(
-        event_lines(&logs, "ghost_quit").len(),
-        1,
-        "窓を閉じる記録は 1 行だけ（2 度閉じない）: {logs:?}"
+    assert!(
+        matches!(
+            world.get_resource::<FirstExit>().map(|f| &f.0),
+            Some(ExitOrigin::KanadeStopped(KanadeStopCause::Quit))
+        ),
+        "最初の出所は 1 件目の原因のまま"
     );
 
     let (consumed_again, logs_again) = capture_lines(LineFormat::LevelTargetFields, || {
@@ -141,13 +144,13 @@ fn a_second_notification_is_cut_off_with_a_debug_line() {
     );
 }
 
-/// 通知が無いフレーム・受け口を持たない World は、いずれも完全な無操作である（定常フレーム）。
+/// 通知が無いフレーム・席を持たない World は、いずれも完全な無操作である（定常フレーム）。
 ///
 /// # 非空虚性
 /// 相が窓に触れば件数が減り、記録を書けば行が残る。
 #[test]
 fn no_notification_and_no_receiver_are_both_complete_no_ops() {
-    // 受け口は在るが通知が来ていない。
+    // 席の受信端は在るが通知が来ていない。
     let (_tx, rx) = mpsc::channel::<KanadeNotice>();
     let mut world = world_with_ghost_windows(2, Some(rx));
     let (consumed, logs) = capture_lines(LineFormat::LevelTargetFields, || {
@@ -157,7 +160,7 @@ fn no_notification_and_no_receiver_are_both_complete_no_ops() {
     assert_eq!(ghost_count(&mut world), 2, "通知が無ければ窓は残る");
     assert!(logs.is_empty(), "無操作のフレームは記録しない: {logs:?}");
 
-    // 受け口を持たない World（結線していない構成）。
+    // 席を持たない World（結線していない構成）。
     let mut world = world_with_ghost_windows(2, None);
     let (consumed, logs) = capture_lines(LineFormat::LevelTargetFields, || {
         run_ghost_quit_phase(&mut world)

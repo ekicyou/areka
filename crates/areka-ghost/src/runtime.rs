@@ -22,16 +22,16 @@ use areka_sylphya::{
     AskerContext, AskerId, DottedResolution, PersistKey, PersistScope, SylphyaPublisher,
     SylphyaReader,
 };
-use areka_talk::EpilogueCommand;
 
 use crate::config::resolve_kanade_config;
 use crate::dispatcher::{DispatcherMsg, spawn_dispatcher};
 use crate::host_request_sink::GhostHostSink;
 use crate::prop_get_sink::PropGetCueSink;
 use crate::prop_set_script_sink::ScriptPropSetCueSink;
-use crate::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
+use crate::prop_sink::PropSetCueSink;
 use crate::prop_write_queue::{ghost_layer_port, settled_source, spawn_prop_write_queue};
 use crate::relay::spawn_relay;
+use crate::script_raise_sink::ScriptRaiseCueSink;
 use crate::sink::BootCueSink;
 use crate::ticker::{TickerConfig, TickerMsg, spawn_ticker};
 
@@ -63,12 +63,6 @@ pub enum ShioriWiring {
     /// 任意 backend の注入（scripted fake）。connect closure は shiori アクタースレッド上で
     /// 一度だけ実行される。
     Custom(Box<dyn FnOnce() -> Result<Box<dyn ShioriBackend>, String> + Send>),
-    /// 同じプロセスに x64 SHIORI4 DLL を読む結線。
-    ///
-    /// `mount.shiori.dir.join(file)` で解決した DLL をロードし、SHIORI4 生成入口
-    /// （`shiori_factory`）→ `IShiori` → `ShioriBackend` へ
-    /// [`crate::shiori_inproc::inproc_connect`] が写す。DLL パスはマウント解決結果から導く。
-    InProc,
 }
 
 /// per-talk に呼ばれ、システム変数の凍結スナップショットを返す供給シーム。
@@ -514,18 +508,18 @@ impl GhostRuntime {
 /// 起動記録ゲート。
 ///
 /// sylphya 読み口（`reader`）と ghost 自身の `ghost_asker` から記憶を引き、[`KanadeConfig`] の
-/// 初回起動系フィールドを解決して返す。読むだけで、panic しない。
+/// 初回起動系フィールドを解決して返す。panic しない。
 ///
 /// 1. `areka.boot.count`（正準文字列は [`PersistKey::BootCount`]）が記憶に在れば
 ///    `first_boot=false`、なければ `true`。値は数値として読まず、存在だけを見る。
 /// 2. `areka.vanish.count` を u32 として読んで `config.vanish_count` へ。不在は 0、非数値は
 ///    warn して 0（起動は止めない）。
-/// 3. `first_boot` のとき、初回挨拶トークの完走時に起動記録を書く汎用プロパティ SET キュー 1 件
-///    （`[PROP_SET_CUE_NAME, [BootCount 正準 key, "1"]]`）を `config.first_boot_epilogue` へ据える。
-///    kanade は正準 key をそのまま運ぶだけで、sylphya に依存しない。
+/// 3. `first_boot` のとき、起動の記録の書き手を `config.boot_record` へ据える。kanade が挨拶の
+///    終わりに呼ぶと、Ghost の範囲へ `BootCount="1"` を待たずに書く。kanade は sylphya を知らない。
 fn apply_boot_record_gate(
     mut config: KanadeConfig,
     reader: &SylphyaReader,
+    publisher: &SylphyaPublisher,
     ghost_asker: &AskerId,
 ) -> KanadeConfig {
     let ctx = AskerContext {
@@ -553,10 +547,20 @@ fn apply_boot_record_gate(
     };
 
     if config.first_boot {
-        config.first_boot_epilogue = vec![EpilogueCommand {
-            name: PROP_SET_CUE_NAME.to_string(),
-            tokens: vec![boot_count_key, "1".to_string()],
-        }];
+        let publisher = publisher.clone();
+        config.boot_record = Some(Box::new(move || {
+            publisher.persist_put(
+                PersistScope::Ghost,
+                vec![(PersistKey::BootCount, "1".to_string())],
+            );
+            tracing::info!(
+                target: "ghost-boot",
+                event = "boot_record_written",
+                key = %boot_count_key,
+                value = "1",
+                "起動の記録を書く頼みを出した"
+            );
+        }));
     }
 
     config
@@ -676,7 +680,8 @@ pub fn boot_with_balloon(
     // ghost 自身の AskerId（`mount.shiori.dir` 由来・provider／prefetch sink が共有）。
     let ghost_asker = crate::sylphya_wiring::ghost_asker_id(&mount.shiori.dir);
 
-    let mut config = apply_boot_record_gate(config, &sylphya_reader, &ghost_asker);
+    let mut config =
+        apply_boot_record_gate(config, &sylphya_reader, &sylphya_publisher, &ghost_asker);
 
     // 選択待ちの起こしの線。刻み役が本物のときだけ作る（`Disabled` は毎秒の Tick を外から
     // 注入するテストなので `None` のまま）。
@@ -727,9 +732,6 @@ pub fn boot_with_balloon(
                 ))
             }
             ShioriWiring::Custom(connect) => connect,
-            ShioriWiring::InProc => {
-                Box::new(crate::shiori_inproc::inproc_connect(mount.shiori.clone()))
-            }
         };
 
     // 見張り部品は実行系に持たせる（`shutdown_within` が張る）。
@@ -790,6 +792,9 @@ pub fn boot_with_balloon(
         kanade_tx.clone(),
         prop_writes.clone(),
     )));
+    options
+        .sinks
+        .push(Box::new(ScriptRaiseCueSink::new(kanade_tx.clone())));
     options
         .sinks
         .push(Box::new(ScriptPropSetCueSink::new(prop_writes)));

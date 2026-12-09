@@ -23,6 +23,7 @@ pub(super) fn handle(world: &mut World, ghost: &ActiveGhost, args: Args, reply: 
     let request = |target| {
         request_reload(
             world,
+            ghost.seat,
             ReloadRequest {
                 target,
                 origin: ReloadOrigin::Mcp,

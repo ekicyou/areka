@@ -20,11 +20,12 @@
 //! 「無い」は恒真になる。よって⑴同じ針が**実際に促している既存経路**では当たること、
 //! ⑵**呼ぶ側の実装へ差し替えた本文**では当たること、の 2 つを併置する。
 
+use crate::ecs::window::{ZOrderChainKey, one_chain_plan};
 use std::collections::{HashMap, HashSet};
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
-use windows::Win32::Foundation::HWND;
 
 use super::apply_zorder_chain;
 use super::double::{self, Call, Script, with_script};
@@ -94,23 +95,24 @@ fn record_link_in(
     segment: ChainSegment,
 ) {
     world.entity_mut(owned).insert(CrossOwnerLink {
+        key: ZOrderChainKey(0),
         owner,
-        owned_hwnd,
-        owner_hwnd,
+        owned_hwnd: WindowHandle::new(owned_hwnd),
+        owner_hwnd: WindowHandle::new(owner_hwnd),
         segment,
     });
 }
 
 /// 望む鎖を公開する（`dirty` を立てる＝内容が変わった巡）。
 fn publish(world: &mut World, members: Vec<Entity>, cross_edges: Vec<CrossEdge>) {
-    world.insert_resource(ZOrderChainPlan {
-        chain: Some(ChainPlan {
+    world.insert_resource(one_chain_plan(
+        Some(ChainPlan {
             members,
             cross_edges,
             absent: Vec::new(),
         }),
-        dirty: true,
-    });
+        true,
+    ));
 }
 
 /// 台本つきで 1 巡回し、捕捉した記録と実行環境の呼び出しの記録を返す。
@@ -162,14 +164,14 @@ fn an_unchanged_plan_issues_nothing_at_all() {
     let front = spawn_window(&mut world, fake_hwnd(0x10));
     let back = spawn_window(&mut world, fake_hwnd(0x20));
     record_link(&mut world, front, back, fake_hwnd(0x10), fake_hwnd(0x20));
-    world.insert_resource(ZOrderChainPlan {
-        chain: Some(ChainPlan {
+    world.insert_resource(one_chain_plan(
+        Some(ChainPlan {
             members: vec![front, back],
             cross_edges: vec![edge(front, back, ChainSegment::Group(0))],
             absent: Vec::new(),
         }),
-        dirty: false,
-    });
+        false,
+    ));
 
     let mut schedule = chain_schedule();
     let (out, used) = with_script(Script::default(), || {
@@ -296,10 +298,7 @@ fn a_diverged_ledger_entry_is_dropped_without_calling_the_runtime() {
     let a = spawn_window(&mut world, fake_hwnd(0x10));
     let b = spawn_window(&mut world, fake_hwnd(0x20));
     record_link(&mut world, a, b, fake_hwnd(0x10), fake_hwnd(0x20));
-    world.insert_resource(ZOrderChainPlan {
-        chain: None,
-        dirty: true,
-    });
+    world.insert_resource(one_chain_plan(None, true));
 
     let mut script = Script::default();
     // 現況の所有者は帳簿の控え（0x20）と違う——他機構が張り替えた姿。
@@ -443,15 +442,14 @@ fn a_link_whose_owner_is_leaving_is_detached_before_the_window_is_destroyed() {
     let owned = spawn_window(&mut world, fake_hwnd(0x10));
     let owner = spawn_window(&mut world, fake_hwnd(0x20));
     record_link(&mut world, owned, owner, fake_hwnd(0x10), fake_hwnd(0x20));
-    world.insert_resource(ZOrderChainPlan {
-        chain: Some(ChainPlan {
+    world.insert_resource(one_chain_plan(
+        Some(ChainPlan {
             members: vec![owned, owner],
             cross_edges: vec![edge(owned, owner, ChainSegment::Group(0))],
             absent: Vec::new(),
-        }),
-        // 印は立っていない——それでも去る窓の切離しは走る。
-        dirty: false,
-    });
+        }), // 印は立っていない——それでも去る窓の切離しは走る。
+        false,
+    ));
     world.despawn(owner);
 
     let mut script = Script::default();
@@ -484,10 +482,7 @@ fn a_link_whose_owner_is_alive_is_left_untouched() {
     let owned = spawn_window(&mut world, fake_hwnd(0x10));
     let owner = spawn_window(&mut world, fake_hwnd(0x20));
     record_link(&mut world, owned, owner, fake_hwnd(0x10), fake_hwnd(0x20));
-    world.insert_resource(ZOrderChainPlan {
-        chain: None,
-        dirty: false,
-    });
+    world.insert_resource(one_chain_plan(None, false));
 
     let (_out, used) = run_once(&mut world, Script::default());
 
@@ -605,10 +600,7 @@ fn the_unlinked_line_names_the_segment_the_ledger_recorded_when_it_was_linked() 
         fake_hwnd(0x40),
         ChainSegment::Tail,
     );
-    world.insert_resource(ZOrderChainPlan {
-        chain: None,
-        dirty: true,
-    });
+    world.insert_resource(one_chain_plan(None, true));
 
     let mut script = Script::default();
     script.owner_of.insert(0x10, 0x20);
@@ -684,7 +676,15 @@ fn a_reattributed_edge_updates_the_ledger_without_calling_the_runtime() {
 /// 当たること、⑵**呼ぶ側の実装へ差し替えた本文**では当たること、の 2 つを併置する。
 #[test]
 fn the_apply_system_never_asks_the_runtime_to_keep_ticking() {
-    let here = code_only(include_str!("zorder_chain_apply.rs"));
+    let os_source = code_only(include_str!("zorder_chain_apply_os.rs"));
+    let here = [
+        code_only(include_str!("zorder_chain_apply.rs")),
+        code_only(include_str!("zorder_chain_apply_exec.rs")),
+        code_only(include_str!("zorder_chain_apply_nudge.rs")),
+        code_only(include_str!("zorder_chain_apply_pair.rs")),
+        os_source.clone(),
+    ]
+    .concat();
 
     assert!(
         !here.contains("tick_wake"),
@@ -706,11 +706,11 @@ fn the_apply_system_never_asks_the_runtime_to_keep_ticking() {
     );
 
     // 対照⑵: 呼ぶ側の実装へ差し替えると、同じ走査が確かに赤へ倒れる。
-    let swapped = here.replace(
+    let swapped = os_source.replace(
         "unsafe {\n        guarded_set_window_pos(",
         "SetWindowPosCommand::enqueue(cmd.clone());\n    unsafe {\n        guarded_set_window_pos(",
     );
-    assert_ne!(swapped, here, "差し替えの当て先が本文から消えている");
+    assert_ne!(swapped, os_source, "差し替えの当て先が本文から消えている");
     assert!(
         swapped.contains("SetWindowPosCommand::enqueue"),
         "呼ぶ側の実装へ差し替えても走査が当たらない（この検査は空虚に緑である）"

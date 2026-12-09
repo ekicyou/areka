@@ -2,12 +2,13 @@
 
 use areka_emo_compose::{BindSet, BlendKind, Composer, CompositeRule, Mix, PatternState, PlanItem};
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D1_COMPOSITE_MODE, D2D1_COMPOSITE_MODE_BOUNDED_SOURCE_COPY, D2D1_COMPOSITE_MODE_SOURCE_COPY,
-};
 use windows_numerics::Matrix3x2;
 use wintf::ecs::{MixMode, Visual, VisualDrawContent, render_tree_offscreen, warp_d2d_device};
 
+use crate::bindings::{
+    D2D1_COMPOSITE_MODE, D2D1_COMPOSITE_MODE_BOUNDED_SOURCE_COPY, D2D1_COMPOSITE_MODE_SOURCE_COPY,
+    ID2D1Device,
+};
 use crate::draw_nodes::blend_warp_tests::{
     B1, B2_ALPHA, B2_PREMUL, F, F_HALF, Point, XS, basic, columns, f2, points, premul,
 };
@@ -47,9 +48,15 @@ fn draw_with(
         }
     }
     let size = ((w as f32 * s).ceil() as u32, (h as f32 * s).ceil() as u32);
-    render_tree_offscreen(gpu.device(), &mut world, root, size, Matrix3x2::scale(s, s))
-        .expect("画面の外へ描く")
-        .bytes
+    render_tree_offscreen(
+        gpu.device().as_interface::<ID2D1Device>(),
+        &mut world,
+        root,
+        size,
+        Matrix3x2::scale(s, s),
+    )
+    .expect("画面の外へ描く")
+    .bytes
 }
 
 #[test]

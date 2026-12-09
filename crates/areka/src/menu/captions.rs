@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use areka_actor::{ReplyReceiver, reply_channel};
 use areka_kanade::KanadeMsg;
-use areka_kanade::resources::ResourceOutcome;
+use areka_kanade::resources::{ResourceId, ResourceOutcome};
 
 use super::{Frame, ItemBody, MenuItem};
 
@@ -25,12 +25,17 @@ use super::{Frame, ItemBody, MenuItem};
 ///
 /// 並びは [`Frame::ORDER`] と同じで、判別値がそのまま添字になる（[`resource_for`]・
 /// [`default_label`] はその前提で引く。並びが崩れたら兄弟テストが赤になる）。
-/// 既定名は正典が定めていないので areka の裁定である。置き場の 3 枠は
+/// 既定名は正典が定めていないので areka の裁定である。置き場の 3 枠と「すべて終了」は
 /// SSP に当たる SHIORI のリソース名が無いので `None` で、いつも既定名で出る。
 ///
 /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html
 pub(crate) const FRAME_CAPTIONS: &[(Option<&str>, Frame, &str)] = &[
     (Some("ghostrootbutton.caption"), Frame::Ghost, "ゴースト"),
+    (
+        Some("callghostrootbutton.caption"),
+        Frame::CallGhost,
+        "他のゴーストを呼ぶ",
+    ),
     (Some("shellrootbutton.caption"), Frame::Shell, "シェル"),
     (
         Some("balloonrootbutton.caption"),
@@ -62,21 +67,11 @@ pub(crate) const FRAME_CAPTIONS: &[(Option<&str>, Frame, &str)] = &[
     (None, Frame::RootRemove, "置き場を外す"),
     (Some("readmebutton.caption"), Frame::Readme, "説明書"),
     (Some("closebutton.caption"), Frame::Close, "終了"),
+    (None, Frame::CloseAll, "すべて終了"),
 ];
-
-/// 本体側（スコープ 0）の窓でメニューを出してよいかを尋ねる名前。
-///
-/// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#sakura.popupmenu.visible:1
-pub(crate) const SAKURA_POPUPMENU_VISIBLE: &str = "sakura.popupmenu.visible";
-
-/// 相方側（スコープ 1）の窓でメニューを出してよいかを尋ねる名前。
-///
-/// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#kero.popupmenu.visible:1
-pub(crate) const KERO_POPUPMENU_VISIBLE: &str = "kero.popupmenu.visible";
 
 /// 正典にはあるが areka が**問い合わせない**名前。
 ///
-/// `char*.popupmenu.visible` は 3 人目以降の窓が無いので尋ね先が無い。
 /// `*.popupmenu.type` の 3 名は、値 `1`（省略メニュー）の中身を正典が定めていないので作り分けず、
 /// どの値でも同じメニューを出す。
 ///
@@ -85,10 +80,8 @@ pub(crate) const KERO_POPUPMENU_VISIBLE: &str = "kero.popupmenu.visible";
 ///
 /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html
 // 「問い合わせない」ことの記録なので、本番に読み手は無い。読むのは上の兄弟テストだけである。
-// TODO: 3 人目以降の窓ができたら `char*.popupmenu.visible` を尋ねる側へ移す。
 #[allow(dead_code)]
 pub(crate) const UNQUERIED_POPUPMENU_RESOURCES: &[&str] = &[
-    "char*.popupmenu.visible",
     "sakura.popupmenu.type",
     "kero.popupmenu.type",
     "char*.popupmenu.type",
@@ -122,17 +115,8 @@ fn row(frame: Frame) -> &'static (Option<&'static str>, Frame, &'static str) {
 }
 
 /// スコープ n の窓が使う表示可否のリソース名。
-///
-/// α のキャラクター窓はスコープ 0 と 1 だけ（`char_scope` と同じ前提）なので n≧2 は来ない。
-/// 万一 release ビルドで n≧2 が来たら相方側の名前を返す（新しい問い合わせ先は作らない）。
-/// 多キャラクターの窓を作るときは、`char*.popupmenu.visible` の扱いと合わせてここを見直すこと。
-pub(crate) fn visible_resource_for(scope: u32) -> &'static str {
-    debug_assert!(scope <= 1, "α のキャラクター窓はスコープ 0 と 1 だけ");
-    if scope == 0 {
-        SAKURA_POPUPMENU_VISIBLE
-    } else {
-        KERO_POPUPMENU_VISIBLE
-    }
+pub(crate) fn visible_resource_for(scope: u32) -> ResourceId {
+    ResourceId::popupmenu_visible(scope)
 }
 
 /// 1 回の表示で問い合わせる名前を並べる。
@@ -140,7 +124,7 @@ pub(crate) fn visible_resource_for(scope: u32) -> &'static str {
 /// 先頭が表示可否の名前、続いて写しに現れた `caption_resource` を出た順に並べる
 /// （サブメニューの子も辿る）。同じ名前は 1 つに潰す——往復を無駄に増やさないためで、
 /// 返り値は名前で引くので 1 件あれば足りる。
-pub(crate) fn query_ids(snapshot: &[(Frame, MenuItem)], scope: u32) -> Vec<&'static str> {
+pub(crate) fn query_ids(snapshot: &[(Frame, MenuItem)], scope: u32) -> Vec<ResourceId> {
     let mut ids = vec![visible_resource_for(scope)];
     for (_, item) in snapshot {
         collect_caption_resources(item, &mut ids);
@@ -150,13 +134,14 @@ pub(crate) fn query_ids(snapshot: &[(Frame, MenuItem)], scope: u32) -> Vec<&'sta
 
 /// 項目とその子が使うリソース名を `ids` へ足す（既にあるものは足さない）。
 /// 古い名前を持つ名前は、先に古い名前を足す（SSP と同じく新しい名前の直前に問う）。
-fn collect_caption_resources(item: &MenuItem, ids: &mut Vec<&'static str>) {
+fn collect_caption_resources(item: &MenuItem, ids: &mut Vec<ResourceId>) {
     if let Some(id) = item.caption_resource {
         let legacy = LEGACY_CAPTION_RESOURCES
             .iter()
             .find(|(new, _)| *new == id)
             .map(|(_, legacy)| *legacy);
         for id in legacy.into_iter().chain([id]) {
+            let id = ResourceId::Fixed(id);
             if !ids.contains(&id) {
                 ids.push(id);
             }
@@ -228,7 +213,7 @@ impl QueryFailure {
 }
 
 /// 照会の返り値（問い合わせた名前と、その結果の組）。
-pub(crate) type QueryReply = Vec<(&'static str, ResourceOutcome)>;
+pub(crate) type QueryReply = Vec<(ResourceId, ResourceOutcome)>;
 
 /// 運行（kanade）へ照会を送る。**送るだけで返事は待たない**。
 ///
@@ -239,7 +224,7 @@ pub(crate) type QueryReply = Vec<(&'static str, ResourceOutcome)>;
 /// そこで「全件既定名」の警告 1 行にまとまる。
 pub(crate) fn send_query(
     kanade: &Sender<KanadeMsg>,
-    ids: Vec<&'static str>,
+    ids: Vec<ResourceId>,
 ) -> Result<ReplyReceiver<QueryReply>, QueryFailure> {
     let (reply, receiver) = reply_channel::<QueryReply>();
     kanade
@@ -261,7 +246,7 @@ pub(crate) fn send_query(
 /// すべて「出す」。この名前は項目名ではないので文言の表には入れない。
 pub(crate) fn interpret(
     result: Result<QueryReply, QueryFailure>,
-    visible_id: &'static str,
+    visible_id: ResourceId,
     scope: u32,
 ) -> Interpreted {
     let reply = match result {
@@ -283,8 +268,8 @@ pub(crate) fn interpret(
     let mut captions = CaptionMap::default();
     let mut visibility = Visibility::Show;
     // 記録は表示 1 回につき 1 行ずつなので、名前をここへ貯めてから最後にまとめて出す。
-    let mut empty: Vec<&'static str> = Vec::new();
-    let mut failed: Vec<(&'static str, String)> = Vec::new();
+    let mut empty: Vec<String> = Vec::new();
+    let mut failed: Vec<(String, String)> = Vec::new();
 
     for (id, outcome) in reply {
         if id == visible_id {
@@ -295,19 +280,28 @@ pub(crate) fn interpret(
                 tracing::info!(
                     event = "menu_suppressed_by_visible",
                     scope = scope,
-                    id = id,
+                    id = id.as_str(),
                     "[menu] suppressed by popupmenu.visible"
                 );
             }
             if let ResourceOutcome::Failed(reason) = outcome {
-                failed.push((id, reason));
+                failed.push((id.as_str().to_owned(), reason));
             }
             continue;
         }
+        let ResourceId::Fixed(id) = id else {
+            tracing::warn!(
+                event = "menu_resource_unexpected_id",
+                scope = scope,
+                id = id.as_str(),
+                "[menu] resource answered for an id that was not asked: ignored"
+            );
+            continue;
+        };
         match outcome {
             ResourceOutcome::Value(value) if !value.is_empty() => captions.insert(id, value),
-            ResourceOutcome::Value(_) | ResourceOutcome::NoContent => empty.push(id),
-            ResourceOutcome::Failed(reason) => failed.push((id, reason)),
+            ResourceOutcome::Value(_) | ResourceOutcome::NoContent => empty.push(id.to_owned()),
+            ResourceOutcome::Failed(reason) => failed.push((id.to_owned(), reason)),
         }
     }
 

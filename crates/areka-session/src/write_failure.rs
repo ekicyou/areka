@@ -93,18 +93,18 @@ pub fn drain_system(world: &mut World) {
 }
 
 /// `main` が返す失敗（終了コード 1）。
-fn e_fail() -> windows::core::Error {
-    windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL)
+fn e_fail() -> windows_core::Error {
+    windows_core::Error::from_hresult(crate::bindings::E_FAIL)
 }
 
 /// 起動を止める: `memory_write_failed` を記録し、`MemoryWrite { moment: Boot }` を告げ、
 /// `main` が返す `E_FAIL` を返す。`AREKA_NO_ALERT` を読む薄い口。
-pub fn stop_boot(failure: PersistFailure) -> windows::core::Error {
+pub fn stop_boot(failure: PersistFailure) -> windows_core::Error {
     stop_boot_with(failure, alert::suppressed())
 }
 
 /// [`stop_boot`] の中身。抑止でも失敗を返す（画面だけを抑える）。
-pub fn stop_boot_with(failure: PersistFailure, suppressed: bool) -> windows::core::Error {
+pub fn stop_boot_with(failure: PersistFailure, suppressed: bool) -> windows_core::Error {
     log_failure(&failure, WriteMoment::Boot);
     alert::raise(
         &AlertScene::MemoryWrite {
@@ -208,7 +208,7 @@ pub fn tell_at_close(
     clear_failed: Option<PersistFailure>,
     late: Option<Receiver<PersistFailure>>,
     suppressed: bool,
-) -> windows::core::Result<()> {
+) -> windows_core::Result<()> {
     let late: Vec<PersistFailure> = late.map(|rx| rx.try_iter().collect()).unwrap_or_default();
     for failure in clear_failed.iter().chain(&late) {
         log_failure(failure, WriteMoment::Running);

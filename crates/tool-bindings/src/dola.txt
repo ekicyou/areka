@@ -1,0 +1,4 @@
+--out crates/dola/src/bindings.rs
+--dead-code
+--filter
+  QueryUnbiasedInterruptTimePrecise

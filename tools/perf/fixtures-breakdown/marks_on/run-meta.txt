@@ -1,0 +1,8 @@
+[実行]
+build = release
+profile = short
+[conditions]
+companions = ssp
+compose_mode = U8
+rust_log_profile = marks-on
+precheck = ok

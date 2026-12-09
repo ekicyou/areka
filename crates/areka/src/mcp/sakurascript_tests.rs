@@ -240,7 +240,7 @@ fn error_log_ids_since(since_id: u64) -> Vec<u64> {
         max_count: None,
     };
     let (req, pending) = ToolRequest::new(ToolCall::GetLog(args.clone()));
-    crate::mcp::get_log::handle(None, args, req.reply);
+    crate::mcp::get_log::handle(&[], args, req.reply);
     let outcome = answer(&pending);
     assert!(!outcome.is_error);
     ids(body(&outcome))

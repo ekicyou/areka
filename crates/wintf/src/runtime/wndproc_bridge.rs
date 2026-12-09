@@ -15,6 +15,7 @@
 //! `WM_CANCELMODE`・非活性化の `WM_ACTIVATE`・`WM_CAPTURECHANGED`・`WM_LBUTTONUP`）だけは捨てずに、
 //! World を使わないドラッグの扱い（`crate::ecs::drag::handle_message_while_world_busy`）へ渡してから
 //! `None` を返す。画面更新の途中の非活性化などでドラッグの状態が休まず残るのを防ぐため。
+//! 5 種に限らず、再入のときに届いたメッセージはどれも起床の旗を立てる（同じ扱いの中で）。
 //! World の破棄中は例外なく飛ばす。
 //!
 //! `try_borrow` 失敗（再入）のときに届いた `WM_CLOSE` は、閉じる要求が捨てられたことを
@@ -25,15 +26,13 @@ use std::cell::RefCell;
 use std::pin::Pin;
 use std::rc::Weak;
 
-use crate::executor::util::WindowMessage;
+use crate::bindings::{WM_CLOSE, WM_ENDSESSION};
 use bevy_ecs::prelude::Entity;
 use tracing::warn;
-use windows::Win32::Foundation::LRESULT;
-use windows::Win32::UI::WindowsAndMessaging::{WM_CLOSE, WM_ENDSESSION};
 
-use crate::ecs::dispatch_window_message;
 use crate::ecs::drag::handle_message_while_world_busy;
 use crate::ecs::world::EcsWorld;
+use crate::ecs::{WindowMessage, dispatch_window_message};
 
 /// wndproc クロージャが生成時に capture する共有状態。
 ///
@@ -51,8 +50,10 @@ pub(crate) struct WndState {
 /// ライブラリの `new_ex`（wndproc 再入可）へ渡す。再入を阻止する `new_checked_ex` を使わない
 /// 理由は `window_factory` の `create_window` にある。`try_borrow` 失敗時は `WM_ENDSESSION`
 /// （wParam 真）を `warn!(os_session_end_world_busy)` に残してから飛ばす。
-pub(crate) fn make_wndproc() -> impl Fn(Pin<&WndState>, WindowMessage) -> Option<LRESULT> {
-    move |state: Pin<&WndState>, msg: WindowMessage| -> Option<LRESULT> {
+pub(crate) fn make_wndproc()
+-> impl Fn(Pin<&WndState>, crate::executor::util::WindowMessage) -> Option<isize> {
+    move |state: Pin<&WndState>, raw: crate::executor::util::WindowMessage| -> Option<isize> {
+        let msg = WindowMessage::from_executor(&raw);
         let entity = state.entity;
 
         let world = state.world.upgrade()?;
@@ -61,7 +62,7 @@ pub(crate) fn make_wndproc() -> impl Fn(Pin<&WndState>, WindowMessage) -> Option
         // ここでは借用可能かだけを試して即座に解放する。
         if world.try_borrow().is_err() {
             // OS のセッションの終了（wParam 真）だけは、受け手を呼べないことを黙って流さない。
-            if msg.msg == WM_ENDSESSION && msg.wparam.0 != 0 {
+            if msg.msg == WM_ENDSESSION as u32 && msg.wparam != 0 {
                 warn!(
                     event = "os_session_end_world_busy",
                     entity = ?entity,
@@ -70,7 +71,7 @@ pub(crate) fn make_wndproc() -> impl Fn(Pin<&WndState>, WindowMessage) -> Option
                 );
             }
             // 閉じる要求はここで捨てられる（ライブラリは WM_CLOSE を既定の手続きへ渡さない）ので黙って流さない。
-            if msg.msg == WM_CLOSE {
+            if msg.msg == WM_CLOSE as u32 {
                 warn!(
                     event = "wm_close_world_busy",
                     entity = ?entity,
@@ -101,9 +102,9 @@ mod wndproc_bridge_drag_release_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bindings::{WM_ERASEBKGND, WM_USER};
+    use crate::executor::util::WindowMessage;
     use std::rc::Rc;
-    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{WM_ERASEBKGND, WM_USER};
 
     fn make_state(world: &Rc<RefCell<EcsWorld>>) -> WndState {
         let entity = world.borrow_mut().world_mut().spawn(()).id();
@@ -114,12 +115,12 @@ mod tests {
     }
 
     /// hwnd 等は配送に無関係。
-    fn msg(message: u32) -> WindowMessage {
+    fn msg(message: i32) -> WindowMessage {
         WindowMessage {
-            hwnd: HWND(std::ptr::null_mut()),
-            msg: message,
-            wparam: WPARAM(0),
-            lparam: LPARAM(0),
+            hwnd: std::ptr::null_mut(),
+            msg: message as u32,
+            wparam: 0,
+            lparam: 0,
         }
     }
 
@@ -180,7 +181,7 @@ mod tests {
 
         let _held = world.borrow_mut();
         let session_end = WindowMessage {
-            wparam: WPARAM(1),
+            wparam: 1,
             ..msg(WM_ENDSESSION)
         };
         assert_eq!(busy_warns(session_end), (None, 1));
@@ -237,8 +238,8 @@ mod tests {
         let handled = wndproc(boxed.as_ref(), msg(WM_ERASEBKGND));
         assert_eq!(
             handled,
-            Some(LRESULT(1)),
-            "代表メッセージ WM_ERASEBKGND は Some(LRESULT(1)) を返すべき"
+            Some(1),
+            "代表メッセージ WM_ERASEBKGND は Some(1) を返すべき"
         );
 
         let unhandled = wndproc(boxed.as_ref(), msg(WM_USER));

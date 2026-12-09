@@ -14,7 +14,7 @@
 //!
 //! 箱の外（`shown_boxes` の四角の外）は何もしない＝箱が無いときと同じ通知。
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use areka_emo_compose::BoxName;
@@ -26,6 +26,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::query::With;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
+use wintf::ecs::common::{CachedQuery, with_cached_query};
 use wintf::ecs::pointer::{PointerLeave, PointerState, dispatch_pointer_events};
 use wintf::ecs::{Input, find_owner_window};
 
@@ -38,6 +39,7 @@ use super::shell_box::{
     next_box_hover,
 };
 use super::user_break::on_box_press;
+use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
 
@@ -60,11 +62,9 @@ pub(super) fn box_place(scope: usize, name: &BoxName) -> PlaceKey {
     }
 }
 
-/// 文字の層の `Rc` を複製する（`RuntimeWiring` 不在＝結線前は `None`・箱は無い）。
-fn runtime_of(world: &World) -> Option<Rc<RefCell<TextLayerRuntime>>> {
-    world
-        .get_non_send::<RuntimeWiring>()
-        .map(|w| Rc::clone(w.runtime()))
+/// 席の文字の層の `Rc` を複製する（席の `RuntimeWiring` 不在＝結線前は `None`・箱は無い）。
+fn runtime_of(world: &World, seat: GhostSeatId) -> Option<Rc<RefCell<TextLayerRuntime>>> {
+    in_seat_map::<RuntimeWiring>(world, seat).map(|w| Rc::clone(w.runtime()))
 }
 
 /// 文字の層の不変借用で写しを取る。借りられなければ記録して `None`（呼び手は既存の道へ）。
@@ -94,18 +94,19 @@ fn read_point(
     })
 }
 
-/// 窓のスコープと、座標の写しを取る（シェルの窓・RuntimeWiring・文字の層が揃うときだけ）。
+/// 窓の席とスコープと、座標の写しを取る（シェルの窓・席の RuntimeWiring・文字の層が揃うときだけ）。
 fn locate(
     world: &World,
     entity: Entity,
     state: &PointerState,
-) -> Option<(usize, Rc<RefCell<TextLayerRuntime>>, BoxPoint)> {
+) -> Option<(GhostSeatId, usize, Rc<RefCell<TextLayerRuntime>>, BoxPoint)> {
     let scope = super::char_scope(world, entity)? as usize;
-    let runtime = runtime_of(world)?;
+    let seat = super::window_seat(world, entity)?;
+    let runtime = runtime_of(world, seat)?;
     let x = state.client_point.x as f32;
     let y = state.client_point.y as f32;
     let point = read_point(&runtime, scope, x, y)?;
-    Some((scope, runtime, point))
+    Some((seat, scope, runtime, point))
 }
 
 /// 移動の前段。`true` なら選択肢の行の上で、シェルへは送らない。
@@ -114,28 +115,31 @@ pub(super) fn on_box_pointer_moved(
     entity: Entity,
     state: &PointerState,
 ) -> bool {
-    let Some((scope, runtime, point)) = locate(world, entity, state) else {
+    let Some((seat, scope, runtime, point)) = locate(world, entity, state) else {
         return false;
     };
     let x = state.client_point.x as f32;
     let y = state.client_point.y as f32;
-    move_with_point(world, &runtime, scope, point, x, y)
+    move_with_point(world, &runtime, seat, scope, point, x, y)
 }
 
 /// 移動 1 回の本体（写しを引数に取るのは、箱の四角と当たり行が提示（GPU）でしか埋まらないため）。
 pub(super) fn move_with_point(
     world: &mut World,
     runtime: &Rc<RefCell<TextLayerRuntime>>,
+    seat: GhostSeatId,
     scope: usize,
     point: BoxPoint,
     x: f32,
     y: f32,
 ) -> bool {
     let mv = judge_box_move(point.hit.as_ref(), &point.rows, x, y);
-    let Some(hover) = world.get_non_send::<ShellBoxHover>() else {
+    let Some(hover) = in_seat_map::<ShellBoxHover>(world, seat) else {
         if mv != BoxMove::Outside {
             tracing::error!(
                 event = "shell_box_hover_missing",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
                 scope,
                 "箱の上の滞在の記録が無い（結線漏れ）: 箱の前段を素通り"
             );
@@ -148,6 +152,8 @@ pub(super) fn move_with_point(
     if next != prev {
         tracing::debug!(
             event = "box_hover_changed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
             scope,
             from = prev.as_ref().map(BoxName::as_str),
             to = next.as_ref().map(BoxName::as_str),
@@ -161,14 +167,14 @@ pub(super) fn move_with_point(
         apply_highlight(
             world,
             runtime,
+            seat,
             scope,
             &old,
             hover_action(point.active, None, last),
         );
     }
-    let mut hover = world
-        .get_non_send_mut::<ShellBoxHover>()
-        .expect("ShellBoxHover は直上で存在確認済み");
+    let hover =
+        in_seat_map_mut::<ShellBoxHover>(world, seat).expect("ShellBoxHover は直上で存在確認済み");
     hover.set(scope, next);
     let last = hover.injected(scope);
     match mv {
@@ -176,6 +182,7 @@ pub(super) fn move_with_point(
             apply_highlight(
                 world,
                 runtime,
+                seat,
                 scope,
                 &name,
                 hover_action(point.active, Some(ordinal), last),
@@ -189,6 +196,7 @@ pub(super) fn move_with_point(
 fn apply_highlight(
     world: &mut World,
     runtime: &Rc<RefCell<TextLayerRuntime>>,
+    seat: GhostSeatId,
     scope: usize,
     name: &BoxName,
     action: HoverAction,
@@ -196,7 +204,7 @@ fn apply_highlight(
     let Some(value) = apply_hover(runtime, &box_place(scope, name), scope, action) else {
         return;
     };
-    if let Some(mut hover) = world.get_non_send_mut::<ShellBoxHover>() {
+    if let Some(hover) = in_seat_map_mut::<ShellBoxHover>(world, seat) {
         hover.set_injected(scope, value);
     }
 }
@@ -207,19 +215,19 @@ pub(super) fn on_box_pointer_pressed(
     entity: Entity,
     state: &PointerState,
 ) -> bool {
-    let Some((scope, runtime, point)) = locate(world, entity, state) else {
+    let Some((seat, scope, runtime, point)) = locate(world, entity, state) else {
         return false;
     };
     // 矢印: 話し終えた後の左押下が押された箱の矢印に当たれば、
     // 送りだけをして消費する（中断・選択・`OnMouseClick` へ流さない）。矢印かどうかは送り手でなく点で決める。
     let at = (state.client_point.x as f32, state.client_point.y as f32);
     if state.left_down
-        && finished_talking(world)
+        && finished_talking(world, seat)
         && press_box_arrow(world, &runtime, scope, point.hit.as_ref(), at)
     {
         return true;
     }
-    press_with_point(world, scope, state, point)
+    press_with_point(world, seat, scope, state, point)
 }
 
 /// 点（シェルの窓のクライアント物理 px）が押された箱の矢印に当たれば、その向きへ
@@ -262,6 +270,7 @@ fn press_box_arrow(
 /// 窓と共有しているため・左ダブルクリックに限らない）。
 pub(super) fn press_with_point(
     world: &mut World,
+    seat: GhostSeatId,
     scope: usize,
     state: &PointerState,
     point: BoxPoint,
@@ -276,10 +285,12 @@ pub(super) fn press_with_point(
     } else {
         None
     };
-    let selected_now = selection.is_some_and(|sel| send_selection(world, hit, sel));
-    let verdict = on_box_press(world, scope, state.double_click, selected_now);
+    let selected_now = selection.is_some_and(|sel| send_selection(world, seat, hit, sel));
+    let verdict = on_box_press(world, seat, scope, state.double_click, selected_now);
     tracing::debug!(
         event = "box_press",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
         scope,
         r#box = hit.name.as_str(),
         x,
@@ -293,19 +304,20 @@ pub(super) fn press_with_point(
 }
 
 /// 選択の確定を送る。`BalloonWiring` が無ければ記録して `false`。
-fn send_selection(world: &World, hit: &ShownBox, sel: ChoiceSelection) -> bool {
+fn send_selection(world: &World, seat: GhostSeatId, hit: &ShownBox, sel: ChoiceSelection) -> bool {
     let scope = sel.scope;
-    let Some(wiring) = world.get_non_send::<BalloonWiring>() else {
+    let Some(wiring) = in_seat_map::<BalloonWiring>(world, seat) else {
         tracing::error!(
             event = "balloon_wiring_missing",
             scope,
+            seat = %seat,
             "BalloonWiring 不在（結線漏れ）: 箱の選択の確定を no-op 縮退"
         );
         return false;
     };
     dispatch_selection(
         wiring,
-        runtime_of(world).as_ref(),
+        runtime_of(world, seat).as_ref(),
         &box_place(scope, &hit.name),
         sel,
     )
@@ -316,55 +328,61 @@ fn send_selection(world: &World, hit: &ShownBox, sel: ChoiceSelection) -> bool {
 /// `PointerLeave` を持つ entity のうち、所有窓がシェルの窓（`CharWindowMarker`）のスコープの
 /// 滞在を無しにし、強調していれば外す。滞在の記録が無い（結線前・LogSink の起動）は何もしない。
 pub(crate) fn clear_box_hover_on_leave(world: &mut World) {
-    let leaving: Vec<Entity> = world
-        .query_filtered::<Entity, With<PointerLeave>>()
-        .iter(world)
-        .collect();
-    let mut scopes: Vec<usize> = Vec::new();
+    thread_local! {
+        static LEAVING: CachedQuery<Entity, With<PointerLeave>> = const { Cell::new(None) };
+    }
+    let leaving: Vec<Entity> =
+        with_cached_query(&LEAVING, world, |q, world| q.iter(world).collect());
+    let mut targets: Vec<(GhostSeatId, usize)> = Vec::new();
     for e in leaving {
-        let scope = find_owner_window(world, e)
-            .and_then(|win| world.get::<CharWindowMarker>(win))
-            .map(|m| m.scope);
-        if let Some(scope) = scope.filter(|s| !scopes.contains(s)) {
-            scopes.push(scope);
+        let Some(window) = find_owner_window(world, e) else {
+            continue;
+        };
+        let scope = world.get::<CharWindowMarker>(window).map(|m| m.scope);
+        let seat = super::window_seat(world, window);
+        if let Some(target) = seat.zip(scope).filter(|t| !targets.contains(t)) {
+            targets.push(target);
         }
     }
-    if scopes.is_empty() {
-        return;
-    }
-    let Some(hover) = world.get_non_send::<ShellBoxHover>() else {
-        tracing::trace!(
-            event = "shell_box_leave_no_wiring",
-            "箱の上の滞在の記録が無い（結線前）: 何もしない"
-        );
-        return;
-    };
-    let entries: Vec<(usize, BoxName, Option<usize>)> = scopes
+    let entries: Vec<(GhostSeatId, usize, BoxName, Option<usize>)> = targets
         .into_iter()
-        .filter_map(|s| hover.get(s).map(|n| (s, n.clone(), hover.injected(s))))
+        .filter_map(|(seat, s)| {
+            let Some(hover) = in_seat_map::<ShellBoxHover>(world, seat) else {
+                tracing::trace!(
+                    event = "shell_box_leave_no_wiring",
+                    ?seat,
+                    "箱の上の滞在の記録が無い（結線前）: 何もしない"
+                );
+                return None;
+            };
+            hover
+                .get(s)
+                .map(|n| (seat, s, n.clone(), hover.injected(s)))
+        })
         .collect();
-    let runtime = runtime_of(world);
-    for (scope, name, last) in entries {
-        if let Some(runtime) = &runtime {
+    for (seat, scope, name, last) in entries {
+        if let Some(runtime) = &runtime_of(world, seat) {
             let actor = ActorKey::from(scope.to_string());
             // 押せる範囲（選択肢かアンカー）があるか——箱のアンカーの強調もここで外す。
             match runtime.try_borrow().map(|rt| rt.hit_active(&actor)) {
                 Ok(active) => apply_highlight(
                     world,
                     runtime,
+                    seat,
                     scope,
                     &name,
                     hover_action(active, None, last),
                 ),
                 Err(_) => tracing::error!(
                     event = "balloon_runtime_borrow_failed",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
                     scope,
                     "runtime try_borrow 失敗（シェルの窓の離脱）: 強調は外さず滞在だけ消す"
                 ),
             }
         }
-        world
-            .get_non_send_mut::<ShellBoxHover>()
+        in_seat_map_mut::<ShellBoxHover>(world, seat)
             .expect("ShellBoxHover は直上で存在確認済み")
             .set(scope, None);
     }

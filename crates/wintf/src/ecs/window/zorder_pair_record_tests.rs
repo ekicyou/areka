@@ -23,8 +23,9 @@
 //! よって出ないことを見る各テストには、**同じ捕捉窓の中で確かに拾える記録**を
 //! 併置してある（捕捉が生きている証拠を毎回同じ出力から取る）。
 
+use crate::bindings::{E_INVALIDARG, HWND};
+use crate::ecs::window::WindowHandle;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::{E_INVALIDARG, HWND};
 
 use super::{
     ExpectedOrder, InsertSpec, PairFixDecision, SkipReason, fix_line, log_owner_established,
@@ -73,14 +74,14 @@ fn pair_entities() -> (Entity, Entity) {
 /// 期待隣接（バルーンがキャラのすぐ手前）。
 fn expected_order() -> ExpectedOrder {
     ExpectedOrder {
-        above: balloon(),
-        below: character(),
+        above: WindowHandle::new(balloon()),
+        below: WindowHandle::new(character()),
     }
 }
 
 /// 適用に失敗した Win32 呼出を模した誤り値。
-fn sample_error() -> windows::core::Error {
-    windows::core::Error::from(E_INVALIDARG)
+fn sample_error() -> windows_core::Error {
+    windows_core::Error::from(E_INVALIDARG)
 }
 
 /// 6 種の記録をすべて 1 回ずつ出す（水準・出力先の確認用）。

@@ -167,12 +167,14 @@ fn probe_for(consumer: CommandConsumer) -> Probe {
         | CommandConsumer::TextLayer
         | CommandConsumer::ChangeSink
         | CommandConsumer::SwitchSink
+        | CommandConsumer::CallSink
         | CommandConsumer::InstallSink
         | CommandConsumer::UpdateSink
         | CommandConsumer::ScriptCompile
         | CommandConsumer::PropertyWrite
         | CommandConsumer::PropertyRead
         | CommandConsumer::PropertySet
+        | CommandConsumer::ScriptRaise
         | CommandConsumer::LifecycleSink
         | CommandConsumer::ReloadSink
         | CommandConsumer::WindowStateSink => {

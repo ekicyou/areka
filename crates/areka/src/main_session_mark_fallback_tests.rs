@@ -4,6 +4,7 @@
 //! 補助（`first_boot`・`next_boot`・`expected_halted_next` など）は親のものを使う。
 
 use super::*;
+use areka_session::ghost_seats_test_support::session_for_test;
 
 /// 初回の起動が LogSink へ倒れた: argv でなければ帰結を書いた
 /// `warn!(session_mark_pinned_by_fallback)` が 1 件残り、置き場の単位の旗と `run()` の後に組む
@@ -25,18 +26,13 @@ fn first_boot_falling_back_pins_mark_with_one_warn() {
     fn boot_and_read(rig: &mut SwitchRig, ghost: GhostDecision, argv: bool) -> Row {
         let ((), events) = capture(|| first_boot(rig, ghost, BootOrigin::Plain, argv));
         let pinned = levels_of(&events, "session_mark_pinned_by_fallback");
-        let slot_flag = rig
-            .world
-            .non_send::<GhostSlot>()
-            .0
-            .as_ref()
-            .map(GhostSession::logsink_fallback);
+        let slot_flag = session_for_test(&rig.world).map(GhostSession::logsink_fallback);
         let mut after = after_run(&mut rig.world);
         let mark = after
             .mark
             .as_ref()
             .map(|m| (m.argv_session, m.logsink_fallback));
-        let down_ok = down(rig, &mut after);
+        let down_ok = down(rig, &mut after).unclean.is_empty();
         (pinned, slot_flag, mark, down_ok)
     }
 
@@ -107,11 +103,7 @@ struct FallenLap {
 fn fallen_lap(fake: FakeShiori) -> (FallenLap, NextBoot, NextBoot) {
     let mut rig = rig_with(fake);
     let ((), boot_events) = capture(|| first_boot_memory(&mut rig, "A"));
-    let (runtime, flag) = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
+    let (runtime, flag) = session_for_test(&rig.world)
         .map(|s| (s.runtime().is_some(), s.logsink_fallback()))
         .expect("置き場に単位が在る");
     quit_app(&mut rig.world, ExitOrigin::OsClose);
@@ -134,7 +126,7 @@ fn fallen_lap(fake: FakeShiori) -> (FallenLap, NextBoot, NextBoot) {
     // 最後に使ったゴーストの記憶が A でも、印が在る次の起動はそれを読まない。
     save_scope(&app, "A");
     let next = next_boot(&mut rig);
-    let expected = expected_halted_next(&rig, "A");
+    let expected = expected_halted_next("A");
     (lap, next, expected)
 }
 
@@ -224,7 +216,7 @@ fn logsink_fallback_ended_by_os_session_end_keeps_mark() {
 fn argv_session_falling_back_neither_reads_writes_nor_clears_mark() {
     let mut rig = rig_with(FakeShiori::BalloonMissing);
     let app = app_dir(&rig);
-    let _ = write_session_mark(&app, "前の印");
+    let _ = seed_session_mark(&app, "前の印");
     let argv_dir = rig.root.ghost_dir("A");
     let found = resolve_boot_from(
         areka_session::roots::single_env(rig.root.dir().to_path_buf()),
@@ -241,12 +233,7 @@ fn argv_session_falling_back_neither_reads_writes_nor_clears_mark() {
         folder: None,
     };
     let ((), boot_events) = capture(|| first_boot(&mut rig, ghost, BootOrigin::Plain, true));
-    let flag = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
-        .map(GhostSession::logsink_fallback);
+    let flag = session_for_test(&rig.world).map(GhostSession::logsink_fallback);
     let mark_at_boot = read_session_mark(&app);
     quit_app(&mut rig.world, ExitOrigin::OsClose);
     let (settled, settle_events) = capture(|| after_run_and_settle(&mut rig));

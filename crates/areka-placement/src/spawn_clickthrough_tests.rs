@@ -1,7 +1,6 @@
 use bevy_ecs::prelude::*;
 use wintf::ecs::Window;
 
-use super::spawn_ghost_windows;
 use super::test_support::{titles, two_scope_placements};
 use crate::test_support::fake_handle;
 
@@ -16,7 +15,7 @@ use crate::test_support::fake_handle;
 // -------------------------------------------------------------------------
 
 use std::cell::RefCell;
-use windows::Win32::Foundation::HWND;
+use wintf::ecs::WindowHandle;
 
 use super::{
     ClickThroughRegistrar, register_ghost_windows_click_through, register_ghost_windows_via,
@@ -29,8 +28,10 @@ struct FakeRegistrar {
 }
 
 impl ClickThroughRegistrar for FakeRegistrar {
-    fn register_window(&self, window: Entity, hwnd: HWND) {
-        self.calls.borrow_mut().push((window, hwnd.0 as isize));
+    fn register_window(&self, window: Entity, hwnd: WindowHandle) {
+        self.calls
+            .borrow_mut()
+            .push((window, hwnd.as_raw() as isize));
     }
 }
 
@@ -51,7 +52,7 @@ fn register_schedule() -> Schedule {
 fn register_system_registers_ghost_windows_on_added_window_handle_once() {
     let mut world = World::new();
     let placements = two_scope_placements();
-    let gw = spawn_ghost_windows(&mut world, &placements, &titles());
+    let gw = crate::test_support::spawn_first_seat_windows(&mut world, &placements, &titles());
     world.insert_non_send(FakeRegistrar::default());
     let mut schedule = register_schedule();
 
@@ -99,7 +100,11 @@ fn register_system_ignores_non_ghost_windows() {
 #[test]
 fn missing_registrar_warns_once_for_a_new_window() {
     let mut world = World::new();
-    let gw = spawn_ghost_windows(&mut world, &two_scope_placements(), &titles());
+    let gw = crate::test_support::spawn_first_seat_windows(
+        &mut world,
+        &two_scope_placements(),
+        &titles(),
+    );
     let char0 = gw.char_window(0).unwrap();
     world.entity_mut(char0).insert(fake_handle(0x50));
 

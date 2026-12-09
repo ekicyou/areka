@@ -32,15 +32,13 @@ use std::collections::BTreeMap;
 use std::collections::{BTreeSet, HashMap};
 
 use tracing::{debug, warn};
-use windows::Win32::Foundation::DWRITE_E_NOFONT;
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FONT_STRETCH, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE, DWRITE_FONT_STYLE_ITALIC,
-    DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_BOLD,
-    DWRITE_FONT_WEIGHT_NORMAL, IDWriteFactory, IDWriteFactory2, IDWriteFont, IDWriteFontCollection,
-    IDWriteGdiInterop,
+use windows_core::{BOOL, HSTRING, Interface};
+
+use crate::bindings::{
+    DEFAULT_CHARSET, DWRITE_E_NOFONT, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_ITALIC,
+    DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_NORMAL, IDWriteFactory,
+    IDWriteFactory2, IDWriteFont, IDWriteFontCollection, IDWriteGdiInterop, LOGFONTW,
 };
-use windows::Win32::Graphics::Gdi::{DEFAULT_CHARSET, LOGFONTW};
-use windows::core::{BOOL, HSTRING, Interface};
 
 use super::{DEFAULT_FONT_NAME, ResolvedFont, device_err};
 use crate::TextLayerError;
@@ -56,9 +54,9 @@ const GDI_FACE_NAME_MAX_UNITS: usize = 31;
 pub struct FontFace {
     /// DirectWrite の家族名（`CreateTextFormat`／`SetFontFamilyName` へそのまま渡せる名前）。
     pub family: String,
-    pub weight: DWRITE_FONT_WEIGHT,
-    pub stretch: DWRITE_FONT_STRETCH,
-    pub style: DWRITE_FONT_STYLE,
+    pub weight: i32,
+    pub stretch: i32,
+    pub style: i32,
 }
 
 impl FontFace {
@@ -73,17 +71,17 @@ impl FontFace {
     }
 
     /// 太字の指定を重ねた太さ。真なら名前の太さと BOLD の大きい方、偽なら名前の太さ。
-    pub fn weight_with(&self, bold: bool) -> DWRITE_FONT_WEIGHT {
+    pub fn weight_with(&self, bold: bool) -> i32 {
         if bold {
             // 太字が名前の太さより軽くならないよう大きい方（Black＋太字は 900 のまま）。
-            DWRITE_FONT_WEIGHT(self.weight.0.max(DWRITE_FONT_WEIGHT_BOLD.0))
+            self.weight.max(DWRITE_FONT_WEIGHT_BOLD)
         } else {
             self.weight
         }
     }
 
     /// 斜体の指定を重ねた斜体。真なら ITALIC、偽なら名前の斜体。
-    pub fn style_with(&self, italic: bool) -> DWRITE_FONT_STYLE {
+    pub fn style_with(&self, italic: bool) -> i32 {
         if italic {
             DWRITE_FONT_STYLE_ITALIC
         } else {
@@ -135,12 +133,13 @@ pub struct FontCatalog {
 
 impl FontCatalog {
     /// システムのフォント集合と GDI 互換の口を 1 度だけ取得して台帳を作る（失敗は `error!`＋`Err`）。
-    pub fn new(factory: &IDWriteFactory2) -> Result<FontCatalog, TextLayerError> {
-        let base: IDWriteFactory = factory
-            .cast()
-            .map_err(device_err("QueryInterface(IDWriteFactory)"))?;
+    pub fn new<T: Interface>(factory: &T) -> Result<FontCatalog, TextLayerError> {
+        let factory = factory.as_interface::<IDWriteFactory2>();
+        let base: &IDWriteFactory = factory;
         let mut system: Option<IDWriteFontCollection> = None;
+        // SAFETY: Windows API 境界。出の場所は生きている `Option` 1 つ。
         unsafe { base.GetSystemFontCollection(&mut system, false) }
+            .ok()
             .map_err(device_err("GetSystemFontCollection"))?;
         let collection = system.ok_or_else(|| {
             tracing::error!("GetSystemFontCollection が成功しながら集合を返さなかった");
@@ -149,6 +148,7 @@ impl FontCatalog {
                 context: "GetSystemFontCollection",
             }
         })?;
+        // SAFETY: Windows API 境界。生きている工場への問い合わせ。
         let gdi = unsafe { base.GetGdiInterop() }.map_err(device_err("GetGdiInterop"))?;
         Ok(FontCatalog::with_source(FamilySource::System {
             collection,
@@ -288,9 +288,12 @@ impl FontCatalog {
             FamilySource::System { collection, .. } => {
                 let mut index = 0u32;
                 let mut exists = BOOL(0);
-                match unsafe {
-                    collection.FindFamilyName(&HSTRING::from(name), &mut index, &mut exists)
-                } {
+                let name = HSTRING::from(name);
+                // SAFETY: Windows API 境界。`name` は呼び出しの間生きている NUL で終わる UTF-16 で、
+                // 出の場所は生きている局所の 2 つ。
+                match unsafe { collection.FindFamilyName(name.as_ptr(), &mut index, &mut exists) }
+                    .ok()
+                {
                     Ok(()) => exists.as_bool(),
                     Err(e) => {
                         // log-first: 失敗は記録して「無い」扱いにする（次の候補へ進む）。
@@ -316,10 +319,11 @@ impl FontCatalog {
             FamilySource::System { gdi, .. } => {
                 let mut logfont = LOGFONTW {
                     lfWeight: 400,
-                    lfCharSet: DEFAULT_CHARSET,
+                    lfCharSet: DEFAULT_CHARSET as u8,
                     ..Default::default()
                 };
                 logfont.lfFaceName[..units.len()].copy_from_slice(&units);
+                // SAFETY: Windows API 境界。`logfont` は呼び出しの間生きている局所の値。
                 match unsafe { gdi.CreateFontFromLOGFONT(&logfont) } {
                     Ok(font) => face_of(&font),
                     // 見つからない名前は失敗で返る（置き換えは起きない）——失敗ではなく「無い」。
@@ -339,23 +343,31 @@ impl FontCatalog {
 
 /// GDI で引いた書体の顔（家族名は `GetFamilyNames` の先頭）。失敗は `error!` を残して `None`。
 fn face_of(font: &IDWriteFont) -> Option<FontFace> {
+    // SAFETY: Windows API 境界。生きている書体からの問い合わせで、出の場所と入れ物は生きている局所の値。
     let family = unsafe {
         font.GetFontFamily()
             .and_then(|family| family.GetFamilyNames())
             .and_then(|names| {
-                let mut buffer = vec![0u16; names.GetStringLength(0)? as usize + 1];
-                names.GetString(0, &mut buffer)?;
+                let mut length = 0u32;
+                names.GetStringLength(0, &mut length).ok()?;
+                let mut buffer = vec![0u16; length as usize + 1];
+                names
+                    .GetString(0, buffer.as_mut_ptr(), buffer.len() as u32)
+                    .ok()?;
                 let len = buffer.iter().position(|&u| u == 0).unwrap_or(buffer.len());
                 Ok(String::from_utf16_lossy(&buffer[..len]))
             })
     }
     .map_err(device_err("GetFamilyNames"))
     .ok()?;
+    // SAFETY: Windows API 境界。生きている書体の値を読むだけ。
+    let (weight, stretch, style) =
+        unsafe { (font.GetWeight(), font.GetStretch(), font.GetStyle()) };
     Some(FontFace {
         family,
-        weight: unsafe { font.GetWeight() },
-        stretch: unsafe { font.GetStretch() },
-        style: unsafe { font.GetStyle() },
+        weight,
+        stretch,
+        style,
     })
 }
 

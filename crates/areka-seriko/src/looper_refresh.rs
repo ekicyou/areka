@@ -6,8 +6,8 @@ use dola::TimePoint;
 
 use super::top_calls::{push_top, put_visible, run_top_calls, start_top_always, top_clock};
 use super::{
-    LoopRuntime, SerikoLoopConfig, advance_top_plays, arm_slot, fire_top_triggers, glyph_wall,
-    note_binds, revealed_at, slot_binds, talk_window, top_kinds,
+    LoopRuntime, SerikoLoopConfig, advance_top_anchors, advance_top_plays, arm_slot,
+    fire_top_triggers, glyph_wall, note_binds, revealed_at, slot_binds, talk_window, top_kinds,
 };
 use crate::origin::CellClock;
 use crate::output::DisplayCommand;
@@ -56,6 +56,7 @@ impl LoopRuntime {
             histories,
             entered_faces,
             binds_on,
+            work,
             ..
         } = self;
         let entered = entered_faces.remove(&(scope.clone(), slot));
@@ -65,6 +66,7 @@ impl LoopRuntime {
             shell_table,
             balloon_tables,
             pick_rng,
+            wait_rng,
             ..
         } = config;
         let table = match slot {
@@ -98,6 +100,8 @@ impl LoopRuntime {
             .zip(revealed);
         let wall = |glyph| glyph_wall(feeds.get(scope), glyph, at);
         let window = talk_window(bounds, &wall);
+        // 置くのは `now` の絵なので、周の錨も `now` まで進めてから読む。
+        advance_top_anchors(playback, &key, table.animations(sid), now);
         // 頭のコマを置く `always` 以外の再生（鳴らした引き金と呼び出しで始まったもの）。
         let mut heads = Vec::new();
         // 3 語を刻みと同じく出来事の時刻まで判定し、頭のコマをこの評価の絵に載せる（待ちの在る頭は
@@ -114,8 +118,9 @@ impl LoopRuntime {
                 anims,
                 at,
                 window.as_ref(),
-                (stopped_always, all, pick_rng),
+                (stopped_always, all, pick_rng, wait_rng),
                 history,
+                work,
             );
             heads.extend(fired.iter().map(|(anim, _)| anim.id).chain(called));
             shift = early;
@@ -129,7 +134,7 @@ impl LoopRuntime {
             &key,
             table.animations(sid),
             at,
-            pick_rng,
+            (pick_rng, wait_rng),
             history,
         );
         shift = shift.then(top);
@@ -143,6 +148,7 @@ impl LoopRuntime {
                 slot,
                 sid,
                 at,
+                wait_rng,
                 history,
             );
             // 置くのは `now` の絵なので、働きのコマも `now` まで当てる（遅れて処理した合図）。
@@ -153,7 +159,7 @@ impl LoopRuntime {
                 &key,
                 table.animations(sid),
                 now,
-                pick_rng,
+                (pick_rng, wait_rng),
                 history,
             );
             shift = shift.then(top);
@@ -174,14 +180,19 @@ impl LoopRuntime {
                 continue;
             };
             // 刻みの進行と同じく、先頭の待ちの前と止まった頭は前の再生の残りのコマを外す。
-            match frame_at(&anim.frames, elapsed_since(now, p.started_at)) {
+            match frame_at(&anim.frames, &p.pace, elapsed_since(now, p.started_at)) {
                 FrameStatus::Active(i) | FrameStatus::FinishedResidual(i) => {
                     put_visible(&mut pattern, anim, i);
                 }
                 FrameStatus::Pending | FrameStatus::Stopped => {
                     pattern.remove(anim.id);
-                    let started_at = p.started_at;
-                    push_top(history, anim.id, Some(CellClock::Play { started_at }), now);
+                    let (started_at, pace) = (p.started_at, p.pace);
+                    push_top(
+                        history,
+                        anim.id,
+                        Some(CellClock::Play { started_at, pace }),
+                        now,
+                    );
                 }
             }
         }
@@ -195,6 +206,7 @@ impl LoopRuntime {
             &heads,
             now,
             history,
+            &mut work.ids,
         );
         // 部品は面の種類を問わない（バルーンの面の着せ替えの集合は空）。
         if table.has_animated_parts() {
@@ -221,7 +233,7 @@ impl LoopRuntime {
                 (at, now),
                 open,
                 window.as_ref(),
-                pick_rng,
+                (pick_rng, wait_rng),
                 &top,
                 entered,
                 history,

@@ -1,3 +1,14 @@
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    reason = "テストごとに使う名が違い、束縛を共有するため"
+)]
+#[path = "support/bindings.rs"]
+mod bindings;
 #[path = "graphics/brushes_system_test.rs"]
 mod brushes_system_test;
 #[path = "graphics/clip_sync_system_test.rs"]
@@ -20,6 +31,10 @@ mod core_test;
 mod dcomp_integration_test;
 #[path = "graphics/device_lost_recovery_test.rs"]
 mod device_lost_recovery_test;
+#[path = "support/diag_channels_off.rs"]
+mod diag_channels_off;
+#[path = "graphics/draw_tree_alloc_test.rs"]
+mod draw_tree_alloc_test;
 #[path = "graphics/draw_tree_systems_test.rs"]
 mod draw_tree_systems_test;
 #[path = "graphics/id_target_test.rs"]
@@ -38,3 +53,6 @@ mod surface_systems_test;
 mod window_pos_systems_test;
 #[path = "graphics/wuc_restart_regression_test.rs"]
 mod wuc_restart_regression_test;
+
+#[global_allocator]
+static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();

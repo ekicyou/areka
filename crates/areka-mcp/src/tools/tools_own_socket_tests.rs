@@ -1,4 +1,4 @@
-//! 本番の 12 本の登録（[`all_entrances`]）の実ソケットのテスト（一覧・引数の検査・指示文・型つきの
+//! 本番の 13 本の登録（[`all_entrances`]）の実ソケットのテスト（一覧・引数の検査・指示文・型つきの
 //! 呼び出しの往復・待ちの間の `ping`）。
 //!
 //! `127.0.0.1` の空きポートだけを使い、ネットへは出ない。受け手はテストのスレッドの偽物。旧式（ヘッダも
@@ -11,27 +11,30 @@ use serde_json::{Value, json};
 use super::{
     ToolCall, all_entrances, check_script, dump_balloon, dump_surface, get_expression_table,
     get_log, get_property, get_status, outcome, raise_event, reload, sakurascript, set_property,
+    wait_user_response,
 };
 use crate::testkit::{
     LONG_WAIT, RECV_WAIT, Response, assert_invalid_params, assert_no_request, call_params,
     initialize_params, post_both, post_legacy, post_stateless, saved_list, serve,
 };
 
-/// `tools/list` は 12 本。先頭 10 本は保存した SSP の定義と配列ごと一致
-/// （並び・欄の過不足を 1 度に見る）、11 本目は `check_script`・12 本目は `set_property` の定義そのもので、
+/// `tools/list` は 13 本。先頭 10 本は保存した SSP の定義と配列ごと一致
+/// （並び・欄の過不足を 1 度に見る）、11 本目は `check_script`・12 本目は `set_property`・13 本目は `wait_user_response` の定義そのもので、
 /// 欄は 4 つだけ。
 #[test]
 fn tools_list_is_ssp_ten_then_check_script_then_set_property() {
     let saved = saved_list();
     let own: Value = serde_json::from_str(check_script::DEFINITION).expect("定義が JSON");
     let twelfth: Value = serde_json::from_str(set_property::DEFINITION).expect("定義が JSON");
+    let thirteenth: Value =
+        serde_json::from_str(wait_user_response::DEFINITION).expect("定義が JSON");
     let (registry, _rx) = all_entrances(LONG_WAIT);
     let (_server, addr) = serve(registry);
 
     for (path, response) in post_both(addr, "tools/list", None) {
         let result = response.result();
         let tools = result["tools"].as_array().expect("tools が配列");
-        assert_eq!(tools.len(), 12, "{path}: {result}");
+        assert_eq!(tools.len(), 13, "{path}: {result}");
         assert_eq!(json!(tools[..10]), saved["tools"], "{path}");
         assert_eq!(tools[10], own, "{path}");
         let mut keys: Vec<&str> = tools[10]
@@ -49,6 +52,8 @@ fn tools_list_is_ssp_ten_then_check_script_then_set_property() {
         assert_eq!(tools[10]["name"], "check_script", "{path}");
         assert_eq!(tools[11], twelfth, "{path}");
         assert_eq!(tools[11]["name"], "set_property", "{path}");
+        assert_eq!(tools[12], thirteenth, "{path}");
+        assert_eq!(tools[12]["name"], "wait_user_response", "{path}");
     }
 }
 
@@ -195,9 +200,63 @@ fn sakurascript_missing_script_and_string_strict_are_invalid_params() {
     );
 }
 
-/// 12 本のどれでもない名前は `-32602`・受け手へ届かない。
+/// `dump_balloon` の `hide` の項目でない値・配列でない値・文字列でない要素は `-32602`・受け手へ届かない。
 #[test]
-fn name_outside_twelve_is_invalid_params() {
+fn dump_balloon_bad_hide_is_invalid_params() {
+    assert_invalid_params(
+        all_entrances(LONG_WAIT),
+        "dump_balloon",
+        json!({ "hide": ["bogus"] }),
+        "argument hide items must be one of balloonmarker, balloonnum",
+    );
+    assert_invalid_params(
+        all_entrances(LONG_WAIT),
+        "dump_balloon",
+        json!({ "hide": "balloonmarker" }),
+        "argument hide must be array",
+    );
+    assert_invalid_params(
+        all_entrances(LONG_WAIT),
+        "dump_balloon",
+        json!({ "hide": [1] }),
+        "argument hide must be array of string",
+    );
+}
+
+/// 大小文字の違う `hide` の値は通り、型の付いた `hide` として受け手へ届く。
+#[test]
+fn dump_balloon_hide_in_other_case_reaches_the_receiver() {
+    let (registry, rx) = all_entrances(LONG_WAIT);
+    let (_server, addr) = serve(registry);
+    let receiver = thread::spawn(move || {
+        let request = rx.recv_timeout(RECV_WAIT).expect("受け手へ届いた");
+        let call = request.call.clone();
+        request.reply.send(outcome::ng("not implemented yet"));
+        call
+    });
+    let result = Response::result(&post_legacy(
+        addr,
+        "tools/call",
+        1,
+        Some(call_params(
+            "dump_balloon",
+            json!({ "hide": ["BalloonNum"] }),
+        )),
+    ));
+    assert_eq!(result["isError"], true, "{result}");
+    assert_eq!(
+        receiver.join().expect("偽の受け手が panic しなかった"),
+        ToolCall::DumpBalloon(dump_balloon::Args {
+            scope: None,
+            ghost_name: None,
+            hide: vec![dump_balloon::HideItem::BalloonNum],
+        })
+    );
+}
+
+/// 13 本のどれでもない名前は `-32602`・受け手へ届かない。
+#[test]
+fn name_outside_thirteen_is_invalid_params() {
     assert_invalid_params(
         all_entrances(LONG_WAIT),
         "no_such_tool",
@@ -206,11 +265,11 @@ fn name_outside_twelve_is_invalid_params() {
     );
 }
 
-/// 指示文（定数を写さず、4 文を字のまま書く）。
-const FOUR_SENTENCES: &str = "This server controls areka, a desktop mascot (Ukagaka-compatible baseware) running on this machine. It exposes the same tools as the MCP server of SSP; call get_active_ghost_list first to get the ghost name for the ghost_name parameter. check_script is an areka-only tool that SSP does not have: it checks SakuraScript without playing it (the ghost does nothing), so use it before sakurascript. set_property is another areka-only tool that SSP does not have: it writes a property value by name; areka decides which names can be written, and get_property reads the value back.";
+/// 指示文（定数を写さず、5 文を字のまま書く）。
+const FIVE_SENTENCES: &str = "This server controls areka, a desktop mascot (Ukagaka-compatible baseware) running on this machine. It exposes the same tools as the MCP server of SSP; call get_active_ghost_list first to get the ghost name for the ghost_name parameter. check_script is an areka-only tool that SSP does not have: it checks SakuraScript without playing it (the ghost does nothing), so use it before sakurascript. set_property is another areka-only tool that SSP does not have: it writes a property value by name; areka decides which names can be written, and get_property reads the value back. wait_user_response is another areka-only tool that SSP does not have: it returns the user's choice and anchor answers and the mouse operations on the ghost from since_id onward, and can wait up to 8 seconds.";
 
 /// 指示文（旧式は `initialize`・無状態版は
-/// `server/discover`）は、`check_script` の案内と先に `get_active_ghost_list` の案内を含む 4 文と字のまま
+/// `server/discover`）は、`check_script` の案内と先に `get_active_ghost_list` の案内を含む 5 文と字のまま
 /// 一致する。
 #[test]
 fn instructions_name_check_script_and_keep_existing_guidance() {
@@ -220,7 +279,7 @@ fn instructions_name_check_script_and_keep_existing_guidance() {
     let discover = post_stateless(addr, "server/discover", 2, json!({}));
     for (path, response) in [("旧式", initialize), ("無状態版", discover)] {
         let result = response.result();
-        assert_eq!(result["instructions"], FOUR_SENTENCES, "{path}");
+        assert_eq!(result["instructions"], FIVE_SENTENCES, "{path}");
     }
 }
 
@@ -301,6 +360,7 @@ fn each_of_nine_reaches_the_receiver_with_typed_args() {
             ToolCall::DumpBalloon(dump_balloon::Args {
                 scope: Some(0),
                 ghost_name: emo(),
+                hide: vec![],
             }),
         ),
     ];
@@ -363,7 +423,7 @@ fn ping_answers_while_a_call_waits() {
         json!({})
     );
     let list = Response::result(&post_legacy(addr, "tools/list", 3, None));
-    assert_eq!(list["tools"].as_array().map(Vec::len), Some(12), "{list}");
+    assert_eq!(list["tools"].as_array().map(Vec::len), Some(13), "{list}");
     assert!(!caller.is_finished(), "返事を放す前に呼び出しが終わった");
 
     request.reply.send(outcome::ng("not implemented yet"));

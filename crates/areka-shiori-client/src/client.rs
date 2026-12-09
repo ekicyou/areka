@@ -24,7 +24,7 @@
 //!
 //! # スレッド前提
 //! 本 client は [`ParentMessageWindow`] を `&'a` で借用する。`ParentMessageWindow`（内部に
-//! `windows` の窓ハンドルを持つ）は `!Send` ゆえ client 自身も `!Send` だが、これは意図通りで
+//! Win32 の窓ハンドルを持つ）は `!Send` ゆえ client 自身も `!Send` だが、これは意図通りで
 //! ある: client は窓を所有する専用スレッド上で駆動する。一方、出口 API の**引数・戻り値**は
 //! すべて `Send` な所有データ（`&str`／`&[String]` in、`Option<String>`／`RequestError` out）で
 //! あり、下流 `kanade` が channel で結果を別スレッドへ渡せる。同期ブロッキングは
@@ -394,9 +394,6 @@ fn map_get_result(parsed: ParsedResponse) -> Result<Option<String>, RequestError
 }
 
 /// [`map_get_result`] の値に、応答の `SecurityLevel` の生の値を添える（判定の順は変えない）。
-///
-/// 同じプロセス内の SHIORI の道（`areka-ghost` の `shiori_inproc`）も応答の読みにこれを使い、
-/// 2 つの道で答えの扱いを 1 つにする。
 pub fn map_get_reply(parsed: ParsedResponse) -> Result<Option<ValueReply>, RequestError> {
     let security_level = parsed.security_level.clone();
     Ok(map_get_result(parsed)?.map(|value| ValueReply {

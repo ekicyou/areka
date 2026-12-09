@@ -6,10 +6,11 @@ use areka_emo_compose::{
     EmoWorld, PatternState,
 };
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::ID2D1Device;
 use windows_numerics::Matrix3x2;
+use wintf::com::shared::D2D1Device;
 use wintf::ecs::{GraphicsCore, Visual, render_tree_offscreen, warp_d2d_device};
 
+use crate::bindings::ID2D1Device;
 use crate::command::{PresentError, device_err};
 use crate::compose_mode::root_compose_mode;
 use crate::draw_nodes::{DrawNodes, place};
@@ -17,7 +18,7 @@ use crate::gpu_atlas::{GpuAtlas, LeafTone};
 
 /// 画面の外の描き手。`--offline-dump`・WARP のテスト・書き出しの共通の入口。
 pub struct OffscreenRenderer {
-    device: ID2D1Device,
+    device: D2D1Device,
     composer: Composer,
     gpu: Option<GpuAtlas>,
 }
@@ -34,7 +35,7 @@ impl OffscreenRenderer {
         Ok(Self::on(device))
     }
 
-    fn on(device: ID2D1Device) -> Self {
+    fn on(device: D2D1Device) -> Self {
         Self {
             device,
             composer: Composer::new(),
@@ -78,12 +79,17 @@ impl OffscreenRenderer {
             ))
             .id();
         DrawNodes::new(root).sync(&mut world, gpu, plan, LeafTone::of(asset, compose))?;
-        let device = gpu.device().clone();
-        let image = render_tree_offscreen(&device, &mut world, root, (w, h), Matrix3x2::identity())
-            .map_err(|e| ComposeError::Render {
-                surface: plan.surface_id,
-                reason: e.to_string(),
-            })?;
+        let image = render_tree_offscreen(
+            gpu.device().as_interface::<ID2D1Device>(),
+            &mut world,
+            root,
+            (w, h),
+            Matrix3x2::identity(),
+        )
+        .map_err(|e| ComposeError::Render {
+            surface: plan.surface_id,
+            reason: e.to_string(),
+        })?;
         Ok(ComposedSurface::from_bytes(
             image.width,
             image.height,
@@ -93,7 +99,7 @@ impl OffscreenRenderer {
 }
 
 /// 画面と同じ hardware の装置を新しく作る。
-pub(crate) fn hardware_device() -> Result<ID2D1Device, PresentError> {
+pub(crate) fn hardware_device() -> Result<D2D1Device, PresentError> {
     let core = GraphicsCore::new().map_err(device_err("GraphicsCore::new(offscreen)", None))?;
     Ok(core
         .d2d_device()

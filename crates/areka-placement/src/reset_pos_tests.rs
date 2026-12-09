@@ -4,12 +4,15 @@
 //! [`Store`]（実物のアクターと偽の保存先）に置いて `barrier` の後に読み戻す。主モニタは偽の
 //! `Monitor` entity で置く。
 
+use crate::seat::GhostSeatId;
+use crate::seat_windows::SeatStateForTest as _;
+use crate::seat_windows::SeatWindowsForTest as _;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::RECT;
+use wintf::ecs::RectI;
 use wintf::ecs::WindowPos;
 use wintf::ecs::window::drain_window_pos_commands;
 use wintf::ecs::window::monitor::Monitor;
@@ -28,7 +31,7 @@ use crate::resolver::{
 use crate::sample_test_support::{balloon_root, emo2_root};
 use crate::shared_test_support::placement_sized;
 use crate::source::{DescriptSource, GhostTitles};
-use crate::spawn::{GhostWindows, spawn_ghost_windows};
+use crate::spawn::GhostWindows;
 use crate::test_support::{WA, give_fake_handles, with_com_initialized};
 use log_capture_kit::{CapturedEvent, capture};
 
@@ -82,7 +85,7 @@ impl Rig {
                 )
             })
             .collect();
-        let gw = spawn_ghost_windows(
+        let gw = crate::test_support::spawn_first_seat_windows(
             &mut world,
             &placements,
             &GhostTitles::from_scope_titles(SCOPES.iter().map(|&(s, _, _)| (s, format!("s{s}")))),
@@ -92,7 +95,7 @@ impl Rig {
         world.spawn(monitor(2, (-1280, 0, 0, 984), false));
         world.spawn(monitor(1, WORK, true));
         store.wire(&mut world);
-        world.insert_resource(DefaultPlacementBasis {
+        world.put_first_seat_state(DefaultPlacementBasis {
             source: DescriptSource {
                 ghost_kv: Default::default(),
                 shell_kv: Default::default(),
@@ -108,7 +111,7 @@ impl Rig {
     }
 
     fn gw(&self) -> &GhostWindows {
-        self.world.resource::<GhostWindows>()
+        self.world.first_seat_windows()
     }
 
     fn pos(&self, entity: Entity) -> PointPx {
@@ -141,7 +144,7 @@ impl Rig {
 
 fn monitor(handle: isize, work: (i32, i32, i32, i32), is_primary: bool) -> Monitor {
     let (left, top, right, bottom) = work;
-    let rect = RECT {
+    let rect = RectI {
         left,
         top,
         right,
@@ -171,11 +174,7 @@ fn reset_events(events: &[CapturedEvent], name: &str) -> Vec<CapturedEvent> {
 fn shifted_windows_return_to_default_and_are_persisted() {
     let mut rig = Rig::new();
     // スコープ 1 は記憶から戻した窓（既定の位置が無い）。
-    assert!(
-        rig.world
-            .resource_mut::<GhostWindows>()
-            .clear_default_char_pos(1)
-    );
+    assert!(rig.world.first_seat_windows_mut().clear_default_char_pos(1));
     let chars: Vec<Entity> = (0..2).map(|s| rig.gw().char_window(s).unwrap()).collect();
     let anchored_before: Vec<Anchored> = chars
         .iter()
@@ -186,7 +185,8 @@ fn shifted_windows_return_to_default_and_are_persisted() {
         .map(|&e| *rig.world.get::<BalloonFollow>(e).unwrap())
         .collect();
 
-    let (moved, events) = capture(|| reset_window_positions(&mut rig.world));
+    let (moved, events) =
+        capture(|| reset_window_positions(&mut rig.world, crate::seat::GhostSeatId::FIRST));
     assert!(moved, "並べ直した窓がある");
 
     for scope in 0..2 {
@@ -274,7 +274,10 @@ fn reset_rebases_the_pattern_shift() {
     ));
     assert_eq!(rig.char_pos(1).x, SCOPES[1].1.x + 10);
 
-    assert!(reset_window_positions(&mut rig.world));
+    assert!(reset_window_positions(
+        &mut rig.world,
+        crate::seat::GhostSeatId::FIRST
+    ));
     assert_eq!(rig.char_pos(1), EXPECTED[1]);
     let store = rig.load();
     assert_eq!(
@@ -315,7 +318,7 @@ type Strip = fn(&mut World);
 fn missing_material_only_warns() {
     let cases: [(&str, Strip); 3] = [
         ("no_default_basis", |w| {
-            w.remove_resource::<DefaultPlacementBasis>();
+            w.take_first_seat_state::<DefaultPlacementBasis>();
         }),
         ("no_primary_monitor", |w| {
             let ms: Vec<Entity> = w
@@ -327,14 +330,15 @@ fn missing_material_only_warns() {
             }
         }),
         ("no_ghost_windows", |w| {
-            w.remove_resource::<GhostWindows>();
+            w.remove_first_seat_windows();
         }),
     ];
     for (reason, strip) in cases {
         let mut rig = Rig::new();
         let chars: Vec<Entity> = (0..2).map(|s| rig.gw().char_window(s).unwrap()).collect();
         strip(&mut rig.world);
-        let (moved, events) = capture(|| reset_window_positions(&mut rig.world));
+        let (moved, events) =
+            capture(|| reset_window_positions(&mut rig.world, crate::seat::GhostSeatId::FIRST));
         assert!(!moved, "{reason}: 何もしない");
         let skips = reset_events(&events, "reset_window_pos_skipped");
         assert_eq!(skips.len(), 1, "{reason}: warn が 1 行: {events:?}");
@@ -359,14 +363,29 @@ fn scope_without_size_is_left_out_and_rest_is_solved() {
     let mut rig = Rig::new();
     let balloon0 = rig.gw().balloon_window(0).unwrap();
     rig.world.get_mut::<WindowPos>(balloon0).unwrap().size = None;
+    let seat_entity = rig
+        .world
+        .resource::<crate::seat::GhostSeatIndex>()
+        .entity(crate::seat::GhostSeatId::FIRST)
+        .unwrap();
+    rig.world
+        .get_mut::<crate::seat::GhostSeatNames>(seat_entity)
+        .unwrap()
+        .name = "emo2".to_owned();
 
-    let (moved, events) = capture(|| reset_window_positions(&mut rig.world));
+    let (moved, events) =
+        capture(|| reset_window_positions(&mut rig.world, crate::seat::GhostSeatId::FIRST));
     assert!(moved);
     let skips = reset_events(&events, "reset_window_pos_skipped");
     assert_eq!(skips.len(), 1, "{events:?}");
     assert_eq!(skips[0].level, tracing::Level::WARN);
     assert_eq!(skips[0].field("scope"), Some("0"));
     assert_eq!(skips[0].field_str("reason"), Some("no_window_size"));
+    assert_eq!(
+        skips[0].field("seat"),
+        Some(crate::seat::GhostSeatId::FIRST.to_string().as_str())
+    );
+    assert_eq!(skips[0].field_str("ghost"), Some("emo2"));
     assert_eq!(rig.char_pos(0), SCOPES[0].1, "外したスコープは動かない");
     // 残ったスコープ 1 だけで解くので右端から並ぶ。
     assert_eq!(
@@ -424,19 +443,26 @@ fn boot_prepare_carries_the_default_placement_basis() {
 fn grouped_windows_each_return_to_their_own_default_and_the_group_stays() {
     use crate::sticky_group_ledger::{StickyGroupLedger, apply_set_sticky, seed_sticky_descript};
     let mut rig = Rig::new();
-    seed_sticky_descript(&mut rig.world, None);
+    seed_sticky_descript(&mut rig.world, GhostSeatId::FIRST, None);
     assert!(apply_set_sticky(
         &mut rig.world,
+        GhostSeatId::FIRST,
         &["0".to_string(), "1".to_string()]
     ));
 
-    assert!(reset_window_positions(&mut rig.world));
+    assert!(reset_window_positions(
+        &mut rig.world,
+        crate::seat::GhostSeatId::FIRST
+    ));
 
     for (scope, want) in EXPECTED.iter().enumerate() {
         assert_eq!(rig.char_pos(scope), *want, "scope {scope} の位置");
     }
     assert_eq!(
-        rig.world.resource::<StickyGroupLedger>().partners_of(0),
+        rig.world
+            .first_seat_state::<StickyGroupLedger>()
+            .unwrap()
+            .partners_of(0),
         vec![1],
         "組は解かない"
     );
@@ -452,7 +478,10 @@ fn reset_clears_script_placed_mark_and_persists() {
     let char0 = rig.gw().char_window(0).unwrap();
     rig.world.entity_mut(char0).insert(ScriptPlaced);
 
-    assert!(reset_window_positions(&mut rig.world));
+    assert!(reset_window_positions(
+        &mut rig.world,
+        crate::seat::GhostSeatId::FIRST
+    ));
 
     assert!(
         rig.world.get::<ScriptPlaced>(char0).is_none(),
@@ -478,7 +507,7 @@ fn reset_while_armed_records_each_returned_window_as_script_moved() {
     use crate::chain_finalize::ScriptPlaced;
     use crate::chain_realign::ChainRealignPending;
     let mut rig = Rig::new();
-    rig.world.insert_resource(ChainRealignPending {
+    rig.world.put_first_seat_state(ChainRealignPending {
         before: Vec::new(),
         script_moved: Vec::new(),
     });
@@ -488,9 +517,12 @@ fn reset_while_armed_records_each_returned_window_as_script_moved() {
         .filter_map(|s| rig.gw().char_window(s))
         .collect();
 
-    assert!(reset_window_positions(&mut rig.world));
+    assert!(reset_window_positions(
+        &mut rig.world,
+        crate::seat::GhostSeatId::FIRST
+    ));
 
-    let pending = rig.world.resource::<ChainRealignPending>();
+    let pending = rig.world.first_seat_state::<ChainRealignPending>().unwrap();
     assert_eq!(pending.script_moved, chars);
     assert!(
         chars
@@ -519,7 +551,10 @@ fn reset_keeps_the_balloon_at_the_push_position_after_relayout() {
         rig.world.spawn((Visual::default(), ChildOf(char_window)));
     }
 
-    assert!(reset_window_positions(&mut rig.world));
+    assert!(reset_window_positions(
+        &mut rig.world,
+        crate::seat::GhostSeatId::FIRST
+    ));
 
     assert_eq!(rig.char_pos(1), EXPECTED[1], "相方は元の位置へ戻る");
     assert_eq!(

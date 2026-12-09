@@ -1,10 +1,12 @@
 //! 厳格な起動の入口と起動入力の作り口の決定論テスト。
 
 use areka_kanade::{BootOrigin, ChangedFrom};
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::SeatMapForTest;
+use areka_session::ghost_seats_test_support::{seat_for_test, session_for_test};
 
 use crate::menu::MenuWiring;
 use areka_input::MouseWiring;
-use areka_kanade::KanadeNotice;
 use areka_session::boot_config::ConfigInputs;
 use areka_session::boot_resolve::BalloonDecision;
 use areka_session::boot_resolve::GhostDecision;
@@ -13,13 +15,11 @@ use areka_session::ghost_session::*;
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use std::path::PathBuf;
-use std::sync::mpsc;
 
 /// 結線が成立しない入力（ゴーストの根もバルーンの根も実在しない）。`wire_runtime` は資産の
 /// 組立で失敗し World に触れない。fallback の腕へ倒れれば LogSink の起動が試みられ、その起点
 /// 不在が `warn!` で残る。
 fn unwirable_inputs() -> GhostBootInputs {
-    let (kanade_stop, _rx) = mpsc::channel::<KanadeNotice>();
     GhostBootInputs {
         wiring: areka_runtime::RuntimeInputs {
             ghost_root: PathBuf::from("ghost_session_strict_tests/無い/ghost"),
@@ -32,7 +32,6 @@ fn unwirable_inputs() -> GhostBootInputs {
             boot_origin: BootOrigin::Plain,
         },
         helper_dir: PathBuf::from("ghost_session_strict_tests/使わない/helper"),
-        kanade_stop,
         modules: areka_session::boot_request::ModulePolicy::Load,
     }
 }
@@ -40,6 +39,7 @@ fn unwirable_inputs() -> GhostBootInputs {
 fn decisions() -> (StartupDescriptValues, GhostDecision, BalloonDecision) {
     (
         StartupDescriptValues {
+            scopes: vec![0, 1],
             author_dpi: areka_placement::AuthorDpi::DEFAULT,
             zorder_raw: None,
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),
@@ -87,6 +87,7 @@ fn strict_boot_returns_err_without_falling_back() {
     let (strict, strict_events) = capture(|| {
         boot_ghost_strict(
             &mut strict_world,
+            GhostSeatId::FIRST,
             unwirable_inputs(),
             &descript,
             &ghost,
@@ -95,8 +96,9 @@ fn strict_boot_returns_err_without_falling_back() {
     });
     let strict_is_err = matches!(strict, Err(BootWiringFailed));
     let strict_state = (
-        strict_world.get_non_send::<MouseWiring>().is_some(),
-        strict_world.get_non_send::<MenuWiring>().is_some(),
+        strict_world.first_seat_map::<MouseWiring>().is_some(),
+        strict_world.contains_non_send::<crate::menu::PendingSeatMenu>()
+            || strict_world.first_seat_map::<MenuWiring>().is_some(),
     );
 
     let mut lenient_world = World::new();
@@ -111,12 +113,8 @@ fn strict_boot_returns_err_without_falling_back() {
     });
     let lenient_has_runtime = lenient.kanade().is_some();
     // 置き場（NonSend）へ置いて読み返す。実行系が無くても起動に渡した根は読める。
-    lenient_world.insert_non_send(GhostSlot(Some(lenient)));
-    let slot_dir = lenient_world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
-        .map(|s| s.ghost_dir().to_path_buf());
+    seat_for_test(&mut lenient_world, lenient);
+    let slot_dir = session_for_test(&lenient_world).map(|s| s.ghost_dir().to_path_buf());
 
     assert_eq!(
         (
@@ -146,14 +144,12 @@ fn strict_boot_returns_err_without_falling_back() {
 /// 3 つの由来をそれぞれ通す。
 #[test]
 fn origin_given_to_source_reaches_wiring_inputs() {
-    let (kanade_stop, _rx) = mpsc::channel::<KanadeNotice>();
     let helper_dir = PathBuf::from("ghost_session_strict_tests/使わない/helper");
     let source = GhostBootInputsSource(Box::new(move |cfg, origin| {
         // 置き場は `None`（本物の環境で置き場を決めない）。
         GhostBootInputs::production(
             cfg,
             helper_dir.clone(),
-            kanade_stop.clone(),
             origin,
             None,
             areka_session::boot_request::ModulePolicy::Load,
@@ -189,13 +185,13 @@ fn origin_given_to_source_reaches_wiring_inputs() {
 ///
 /// 倒れた先が成功する形は、ゴーストの根は本物・バルーンの根だけが無い入力で作る（結線は資産の
 /// 組立で失敗し、LogSink の起動は mount が通るので成功する。SHIORI は使わない helper の経路で
-/// 接続に失敗し、kanade は非同期に止まる）。このとき LogSink の腕の App スコープの置き場は結線の
-/// 入力のもの＝起動の直後の「最後に使ったゴースト」はその置き場へ書かれる（実行体の隣の既定の
-/// 置き場へは書かない）。書き込みは降ろすときに反映されるので、降ろした後に読む。
+/// 接続に失敗し、kanade は非同期に止まる）。このとき LogSink の腕の実行系の記憶の書き手は、結線の
+/// 入力の App スコープの置き場へ「最後に使ったゴースト」を書かない（App の範囲は席の名簿が書く）。
+/// 書き込みは降ろすときに反映されるので、降ろした後に読む。
 ///
 /// # 非空虚性
-/// fallback の腕で旗を立てないと 1・2 番目が偽で赤。App スコープの置き場を結線の入力から写さないと
-/// 既定の置き場（`default_app_profile_dir`）へ書かれ、読み返しが `None` で赤。
+/// fallback の腕で旗を立てないと 1・2 番目が偽で赤。起動の直後の記憶が App の範囲を書くと、結線の
+/// 入力の置き場の読み返しが `Some` で赤。
 #[test]
 fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
     use crate::sample_test_support::switch_rig;
@@ -228,7 +224,6 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
         dir: rig.root.dir().join("balloon").join("無い"),
         folder: Some(BALLOON.to_owned()),
     };
-    let (kanade_stop, _stop_rx) = mpsc::channel::<KanadeNotice>();
     let inputs = GhostBootInputs {
         wiring: areka_runtime::RuntimeInputs {
             ghost_root: ghost_a.dir.clone(),
@@ -241,7 +236,6 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
             boot_origin: BootOrigin::Plain,
         },
         helper_dir: PathBuf::from("ghost_session_strict_tests/使わない/helper"),
-        kanade_stop,
         modules: areka_session::boot_request::ModulePolicy::Load,
     };
     let fallen = boot_ghost(
@@ -252,17 +246,12 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
         &balloon_missing,
     );
     let fallen_flag = (fallen.logsink_fallback(), fallen.runtime().is_some());
-    rig.world.insert_non_send(GhostSlot(Some(fallen)));
+    seat_for_test(&mut rig.world, fallen);
     let down = rig.shutdown();
 
     // 結線ありの腕（切替と同じ経路・同じ土台で起こし直す）とテスト用の組み立て。
     rig.boot("A");
-    let wired_flag = rig
-        .world
-        .non_send::<GhostSlot>()
-        .0
-        .as_ref()
-        .map(GhostSession::logsink_fallback);
+    let wired_flag = session_for_test(&rig.world).map(GhostSession::logsink_fallback);
     let wired_down = rig.shutdown();
     let for_test = GhostSession::for_test(None, PathBuf::from("ghost_session_strict_tests/ghost"))
         .logsink_fallback();
@@ -281,7 +270,7 @@ fn logsink_arm_sets_fallback_flag_and_uses_wiring_app_dir() {
             (true, false),
             (true, true),
             true,
-            Some("A".to_owned()),
+            None,
             Some(false),
             true,
             false,

@@ -16,10 +16,8 @@ areka-emo-compose = { path = "../areka-emo-compose" }
 areka-actor = { path = "../areka-actor" }
 wintf = { path = "../wintf" }
 bevy_ecs = { workspace = true }
-# display.rs（D2D の型と DXGI_FORMAT_B8G8R8A8_UNORM・workspace 既定の features で有効）と command.rs
-# （`windows::core::Error`）が使う。swap chain 本体型（`Win32_Graphics_Dxgi`）は不要（自前供給面は撤去済み）。
-windows = { workspace = true }
-# display.rs の set_transform(&Matrix3x2) が要する。wintf と同一の workspace ピン（0.3.1）を用いる。
+windows-core = { workspace = true }
+# display.rs の set_transform(&Matrix3x2) が要する。wintf と同一の workspace ピンを用いる。
 windows-numerics = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
@@ -32,6 +30,7 @@ dola = { workspace = true }
 # 出荷クロージャに新規外部依存を持ち込まない（必須依存は tracing のみ＝既出）。
 # 依存方向の規律により [dependencies] へは決して置かない。
 log-capture-kit = { path = "../log-capture-kit" }
+alloc-count-kit = { path = "../alloc-count-kit" }
 # 検体ゴースト／バルーンを名前で引く唯一の窓口（spec: areka-P0-nar-install 要件 1）。
 # テスト・example が検体の在処を自前で綴らないための leaf・テスト専用であり、
 # log-capture-kit と同じく [dependencies] へは決して置かない。

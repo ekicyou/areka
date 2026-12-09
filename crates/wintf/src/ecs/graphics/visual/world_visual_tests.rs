@@ -3,6 +3,7 @@
 use super::draw_content_test_support::solid_rect_content;
 use super::promotion::Phase;
 use super::*;
+use crate::bindings::D2D_RECT_F;
 use crate::ecs::common::MAX_ANCESTOR_DEPTH;
 use crate::ecs::graphics::ClipShape;
 use crate::ecs::graphics::VisualGraphics;
@@ -11,7 +12,6 @@ use crate::ecs::test_support::capture_under_filter;
 use crate::numerics::*;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::system::SystemState;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows_numerics::{Matrix3x2, Vector2};
 
 const DEPTH_TEXT: &str = "木の深さが上限を越えた";
@@ -34,14 +34,14 @@ fn arranged(x: f32, y: f32) -> Arrangement {
 
 fn moved(x: f32, y: f32) -> VisualTransform {
     VisualTransform(Transform2D {
-        offset: Vector2 { X: x, Y: y },
+        offset: Vector2 { x, y },
         ..Transform2D::identity()
     })
 }
 
 fn scaled(x: f32, y: f32) -> VisualTransform {
     VisualTransform(Transform2D {
-        scale: Vector2 { X: x, Y: y },
+        scale: Vector2 { x, y },
         ..Transform2D::identity()
     })
 }
@@ -168,12 +168,12 @@ fn two_levels_multiply_transform_then_offset() {
     assert_eq!(wv(&world, a).world_mat, Matrix3x2::translation(11.0, 22.0));
     // 局所 = 拡大 × 平行移動(offset)（offset は拡大されない）× 親。
     let want = Matrix3x2 {
-        M11: 2.0,
-        M12: 0.0,
-        M21: 0.0,
-        M22: 2.0,
-        M31: 14.0,
-        M32: 22.0,
+        m11: 2.0,
+        m12: 0.0,
+        m21: 0.0,
+        m22: 2.0,
+        m31: 14.0,
+        m32: 22.0,
     };
     assert_eq!(wv(&world, b).world_mat, want);
     assert!(wv(&world, b).axis_aligned);

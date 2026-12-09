@@ -2,6 +2,7 @@
 //!
 //! 作業領域は 2 つの画面（本体の居る画面と、その右隣の画面）。本体の拡大率は変えない。
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use std::collections::BTreeMap;
 
 use areka_placement::diag::WindowKind;
@@ -38,8 +39,12 @@ fn script_harness() -> FrameHarness {
     harness.set_work_area_source_for_dpi(96);
     harness
         .world
-        .insert_resource(placement_basis(BTreeMap::new(), 2));
-    reset_balloon_positions(&mut harness.world, BalloonResetTrigger::Script);
+        .put_first_seat_state(placement_basis(BTreeMap::new(), 2));
+    reset_balloon_positions(
+        &mut harness.world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        BalloonResetTrigger::Script,
+    );
     // 初回の全窓の一致を先に済ませ、以後は拡大率を変えた窓だけが DPI の相に入る。
     harness.run_dpi_phase(&mut FakeReports::default());
     let _ = harness.drain_writes();
@@ -49,6 +54,7 @@ fn script_harness() -> FrameHarness {
 fn align(harness: &mut FrameHarness, align: ScriptAlign) {
     assert!(apply_script_balloon_align(
         &mut harness.world,
+        areka_placement::seat::GhostSeatId::FIRST,
         0,
         align,
         true
@@ -181,6 +187,7 @@ fn a_pushed_in_balloon_keeps_its_monitor_when_applied_again() {
     align(&mut harness, ScriptAlign::Right);
     assert!(apply_script_balloon_offset(
         &mut harness.world,
+        areka_placement::seat::GhostSeatId::FIRST,
         0,
         away,
         true
@@ -216,6 +223,7 @@ fn a_pushed_in_balloon_keeps_its_monitor_when_applied_again() {
 
     assert!(apply_script_balloon_offset(
         &mut harness.world,
+        areka_placement::seat::GhostSeatId::FIRST,
         0,
         away,
         true
@@ -261,6 +269,7 @@ fn a_dpi_resize_on_the_other_monitor_writes_the_balloon_once() {
     align(&mut harness, ScriptAlign::Center);
     assert!(apply_script_balloon_offset(
         &mut harness.world,
+        areka_placement::seat::GhostSeatId::FIRST,
         0,
         ScriptOffset {
             x: OffsetAxis::Absolute(1500),

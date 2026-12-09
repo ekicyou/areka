@@ -1,9 +1,10 @@
+use crate::bindings::Compositor;
+use crate::com::shared::Visual as WucVisual;
 use crate::ecs::graphics::{GraphicsCore, Visual, VisualGraphics, WindowGraphics};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use tracing::{debug, error, trace};
-use windows::UI::Composition::Compositor;
-use windows::core::Interface;
+use windows_core::Interface;
 
 use super::format_entity_name;
 use super::wuc_resource::WucGraphicsResource;
@@ -19,10 +20,10 @@ fn create_visual_only(entity: Entity, vg: &mut VisualGraphics, compositor: &Comp
     // 全 Visual を SpriteVisual で統一する。基底 WUC `Visual` へ格納する。
     let visual_res = compositor
         .CreateSpriteVisual()
-        .and_then(|sprite| sprite.cast::<windows::UI::Composition::Visual>());
+        .and_then(|sprite| sprite.cast::<crate::bindings::Visual>());
     match visual_res {
         Ok(v) => {
-            *vg = VisualGraphics::new(v.clone());
+            *vg = VisualGraphics::new(WucVisual::new(v));
 
             debug!(
                 entity = ?entity,
@@ -67,7 +68,7 @@ pub fn visual_resource_management_system(
                 entity = %entity_name,
                 "VisualGraphics initialization starting (Changed + !is_valid)"
             );
-            create_visual_only(entity, &mut vg, compositor);
+            create_visual_only(entity, &mut vg, compositor.get());
             trace!(
                 frame = frame_count.0,
                 entity = %entity_name,
@@ -89,9 +90,10 @@ pub fn window_visual_integration_system(
     frame_count: Res<crate::ecs::world::FrameCount>,
 ) {
     for (entity, window_graphics, visual_graphics, name) in query.iter() {
-        if let (Some(target), Some(visual)) =
-            (window_graphics.get_target(), visual_graphics.visual())
-        {
+        if let (Some(target), Some(visual)) = (
+            window_graphics.composition_target(),
+            visual_graphics.visual(),
+        ) {
             let entity_name = format_entity_name(entity, name);
             trace!(
                 frame = frame_count.0,
@@ -99,7 +101,7 @@ pub fn window_visual_integration_system(
                 "SetRoot executing"
             );
             // 係には Err を返す先が無いので記録だけ（立ち直りは装置の失いの係が担う）。
-            if let Err(e) = target.SetRoot(visual) {
+            if let Err(e) = target.SetRoot(visual.get()) {
                 error!(entity = %entity_name, error = ?e, "SetRoot failed");
             }
         }
