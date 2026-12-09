@@ -206,3 +206,44 @@
 - Free でスコープ 1 以上の Y の連なり（`ChainSeed` に前の Y）。
 - SHIORI リソースの層の入れ方（`build_placement_config` の 3 層化か、材料の写像への上書きか）と、`DefaultPlacementBasis` に SHIORI の値を持たせるか（鎖の規則・並べ直し・スコープの追加が毎回材料から組み直すので、持たせないと道ごとに違う値を見る）。
 - roadmap の ③ の列の外で触る見込みのファイル（`lib.rs`・`reset_pos.rs`・`scope_add.rs`・`reseed.rs`・`source.rs`・`test_support.rs`・`crates/areka-runtime/src/frame/switch.rs`・`crates/areka/examples/emo-present/balloon.rs`・SHIORI の段なら `crates/areka-kanade/src/schedule/{boot.rs,resources.rs,resource_id.rs}`・`crates/areka-ghost/src/{runtime.rs,sylphya_wiring.rs}`）。どれも C39 の兄弟の持ち物ではない（兄弟の持ち物の `ghost_session.rs`・`crates/areka-session/src/lib.rs`・`main.rs`・`thread_roles.rs`・`crates/areka-sylphya/src/vocab/dotted.rs` には触れない）。
+
+---
+
+## 設計の段（2026-12-09・kiro-spec-design・発見は light＝今ある配置の決まりの拡張）
+
+### 使った規則と資料
+
+- スキル `kiro-spec-design` の `rules/design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`、テンプレート `.kiro/settings/templates/specs/design.md`。
+- 下調べ 2 本（読むだけ）: ⑴ SHIORI リソースの起動の道（kanade の先読み・通知の線・最初の表示の順）⑵ モニタの帰属・網羅台帳・`COMPAT_ARCHITECTURE.md` の行・行数。結果は下の各節。
+
+### 調べた事実（設計を決めたもの）
+
+1. **先読みの GET を足す形**（`crates/areka-kanade/src/schedule/boot.rs`・`actor.rs`）: 純粋な段は 1 回の答えで 1 つの要求しか戻せない（`drive_translating` は束の最後の答えだけを段へ戻す）。殻は行動を順に同期で実行する（`execute_batch`）。⇒ 段は `Action::BootDefaultPositions` を 1 つ足すだけにし、往復は殻が `actor_resources` の 1 件ぶんの関数で持つ。通知は OnBoot の要求より前に出る。
+2. **kanade はスコープの数を知らない**: `KanadeConfig`・`MountModel` に descript の写像もスコープの列も無い。配置の側は kanade より前に決まり、`RuntimeInputs`（構築は `ghost_session.rs`）・`BootRuntimeFn`（呼び手 `ghost_session_runtime.rs`）・`GhostBootOptions`（構築 39 か所）のどれかを通さないと渡せない。前 2 つは C39 の兄弟 `currentghost-property-tree` の持ち物。⇒ 起動では `sakura.`・`kero.`・`char0.`・`char1.` の 16 語だけを聞く（OPEN QUESTION 2）。
+3. **UI への道**: `KanadeNotice` の線は毎フレーム `frame_system` の前に取り出され、値つきの通知の前例（`BootTalkEnded`）がある。受け口 `ghost_switch_notice.rs`・`ghost_session_handle.rs` は兄弟の列に無い。⇒ `KanadeNotice::DefaultPositions` で運ぶ。
+4. **最初の表示の時点**: 窓は準備の resolve の位置に空で作られ、最初の `\s`（OnBoot の答えの後）で初めて絵が出る。通知の取り出しと同じフレームの取り出しの相の間に OnBoot の往復が全部済む隙は理屈の上だけ残るが、そのときも「絵が出た窓は動かさない」で跳ばない（8.3 と同じ帰結）。
+5. **材料**: 鎖の確定・詰め直し・初期化・会話の途中のスコープは毎回 `DefaultPlacementBasis` から設定を組み直す。⇒ 材料に `shiori_kv` を持たせれば全部の道が同じ値を見る。SHIORI の写像を descript の写像へ混ぜると `declared_scopes` がスコープを増やす＝別の欄にする。
+6. **初期化の照会**: `KanadeMsg::ResourceQuery` は `Steady` でだけ SHIORI へ往復し、送って毎 tick 覗く形（メニューの見出し・`OnResetWindowPos`）。台本の並べ直しは `release_ready` の預かりの列を通り、並べ直しは全部の窓に関わるので後の指令は追い越さない。⇒ 預かりの理由に「照会の答え待ち」を足す。
+7. **モニタ**: `follow::work_area_for_window` は窓の中心で作業領域を引き、無ければ最近傍（作業領域で判じる）。半開区間なので `defaultx,-0` の中心は主の右端の境に乗る。⇒ 距離の形の軸だけ中心を主の内側へ寄せる。
+8. **台帳**: `assets.toml` の 24 件は `absent`、`shiori.toml` の 12 件は `vocabulary-only`。`implemented` にするには目録の URL の `// ukadoc:` の行・報告の作り直し・briefing の数と文の直しが要る（整合のテストが見る）。
+9. **記録の語**: `free-position`・`left-offset` を字面で読む道具は `tools/` に無い。
+
+### 合成（design-synthesis）
+
+- **一般化**: 鎖の ⑵ の決め直しは、今の Free の x あり（`Keep(FreePosition)`・位置で置いて鎖に残す）を「X の既定位置が効く全スコープ」へ広げる形。隙間の仕組み（`chain_gap`・`JoinLeftOffset`・`offset`・`gap`）は全部消える。X と Y の解きは表記 × 値の形の 1 つの式（`resolve_axis`）に揃う。
+- **作るか使うか**: 収める先は `work_area_for_window` を使い回す（新しい帰属の決まりを作らない）。SHIORI の運びは今ある先読み・照会・通知の線に乗せ、新しい線・スレッド・依存を作らない。
+- **簡素化**: `resolve_placement`／`resolve_placement_from` は 1 枚の作業領域の薄い入口として残し、試験の 57 か所の呼び手を変えない。`build_placement_config` も空の SHIORI 層の入口として残す。最初に見せる前の置き直しは「どの窓も絵が出ていない」ときの全部か無しにし、窓ごとの部分的な置き直しを持たない。初期化の照会に期限を置かない。
+
+### 決めたこと（design.md の決めの理由）
+
+- **値の型**: `DefaultPos { mark: BasePoint|Edge, coord: Screen(i32)|FromFarEdge(i32) }` を `ScopeConfig` の欄に持たせる（案 A の型の替え＋案 B の純粋なモジュール）。`-0` と `0` の区別と表記の区別を型で運ぶ。
+- **候補の選び**: 層が外・接頭辞が中・表記が内の順に 1 つずつ読み、読めなければ `warn!` して次へ（決め G・H）。
+- **鎖**: `ChainTerms.positioned: bool`。`boot_default_decision` は `positioned` なら `Keep(DefaultPosition)`。覚えた `left` は `JoinLeft`。印の判定は `judge_adjacency`。
+- **SHIORI**: 起動は先読みの 16 語 → 通知 → 席に預かる → 取り出しの相の前に合流し、絵の出ていない既定の窓を置き直す。初期化はその時点の照会の答えで材料を置き換えてから並べ直す。
+- **置き換えた要件と裁定**: `areka-P0-window-placement` 要件 2.10・`areka-P0-scope-chain-gap` 要件 2.8・`audit-placement-core` の裁定 485・494 ⑵⑶・513・514（決め C で承認済み）。
+
+### 危うさ
+
+- 起動の順の檻（12 ファイルほど）の期待の列が変わる → 共有の定数から組む。
+- 主の幅を越える鎖は、左にモニタがあるとそちらへ並ぶ（OPEN QUESTION 1）。
+- emo2 の 2 行が残ったまま着地すると 2 体が左端に重なる → 「emo2開発」の版を確かめてから着地。
