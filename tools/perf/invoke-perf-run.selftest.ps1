@@ -440,12 +440,29 @@ $PerfRunSelfTestChecks = @(
         }
     } }
 
+    [pscustomobject]@{ Name = 'rig-profile-dryrun'; Body = {
+        $bin = Join-Path $script:SelfTestRoot 'rbin'
+        $ghost = Join-Path $script:SelfTestRoot 'rghost'
+        $null = New-Item -ItemType Directory -Path (Join-Path $ghost 'ghost\master'), $bin
+        $null = New-Item -ItemType File -Path (Join-Path $ghost 'ghost\master\descript.txt'), (Join-Path $bin 'areka.exe')
+        $out = Join-Path $script:SelfTestRoot 'rig-out'
+        $r = Invoke-PwshChild -ScriptPath (Join-Path $PSScriptRoot 'invoke-perf-run.ps1') -Quiet -Arguments @('-DryRun', '-OutDir', $out,
+            '-Profile', 'rig', '-Build', 'dev', '-BinDir', $bin, '-GhostRoot', $ghost, '-BalloonRoot', $bin)
+        Assert-SelfTest ($r.Code -eq 0) "rig dry run: exit code $($r.Code) (want 0): $(ConvertTo-SelfTestAscii $r.LastLine)"
+        $text = Get-Content -LiteralPath (Join-Path $out 'run-meta.txt') -Raw
+        foreach ($want in @('profile = rig', 'env_smoke_exit_ms = 780000', 'SMOKE_EXIT_MS_HOUR = 3600000', 'quiet_mode = not_required')) {
+            Assert-SelfTest ($text -match ('(?m)^' + [regex]::Escape($want) + '\r?$')) "rig dry run: run-meta has no '$want'"
+        }
+    } }
+
     [pscustomobject]@{ Name = 'hour-profile-quiet-gate'; Body = {
         $script_ = Join-Path $PSScriptRoot 'invoke-perf-run.ps1'
         $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'hour', '-Build', 'bogus')
         Assert-SelfTest ($r.Code -eq 3) "hour without quiet args: exit code $($r.Code) (want 3)"
         $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'probe', '-Build', 'bogus')
         Assert-SelfTest ($r.Code -eq 3) "probe without quiet args: exit code $($r.Code) (want 3)"
+        $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'rig', '-Build', 'bogus')
+        Assert-SelfTest ($r.Code -eq 3) "rig without quiet args: exit code $($r.Code) (want 3)"
         $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'short', '-Build', 'bogus')
         Assert-SelfTest ($r.Code -eq 2) "short without quiet args: exit code $($r.Code) (want 2)"
     } }
