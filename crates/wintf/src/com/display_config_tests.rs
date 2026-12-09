@@ -1,5 +1,7 @@
 use super::*;
-use crate::bindings::{E_FAIL, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, POINT};
+use crate::bindings::{
+    E_FAIL, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, OSVERSIONINFOW, POINT, RtlGetVersion,
+};
 use crate::bindings_display_config::{
     DISPLAYCONFIG_ADVANCED_COLOR_MODE_HDR, DISPLAYCONFIG_ADVANCED_COLOR_MODE_SDR,
     DISPLAYCONFIG_ADVANCED_COLOR_MODE_WCG,
@@ -153,6 +155,31 @@ fn primary_monitor_reads_positive_white() {
     let out = read(MonitorHandle::from_raw(monitor as *mut core::ffi::c_void))
         .expect("primary monitor output");
     assert!(out.sdr_white_nits.is_finite() && out.sdr_white_nits > 0.0);
+}
+
+#[test]
+fn primary_monitor_answers_color_info_2() {
+    let mut v = OSVERSIONINFOW {
+        dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: dwOSVersionInfoSize が v の大きさを示し、v は呼び出しの間生きている。
+    assert_eq!(unsafe { RtlGetVersion(&mut v) }.0, 0);
+    let expected = if v.dwBuildNumber >= 26100 { "v2" } else { "v1" };
+
+    // SAFETY: MonitorFromPoint は引数を読むだけで、主画面の HMONITOR を返す。
+    let monitor =
+        unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY as u32) };
+    let (out, events) =
+        capture(|| read(MonitorHandle::from_raw(monitor as *mut core::ffi::c_void)));
+    out.expect("primary monitor output");
+    let decided = expect_one(&events, "hdr decided");
+    assert_eq!(
+        decided.field_str("color_info"),
+        Some(expected),
+        "build {} {events:?}",
+        v.dwBuildNumber
+    );
 }
 
 #[test]
