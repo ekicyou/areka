@@ -61,7 +61,7 @@
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.9, 1.12, 7.1, 7.2_
 
 - [ ] 3. 檻
-- [ ] 3.1 (P) トークの檻の共有の支えと、記録を残さない偽の SHIORI の境界を作る
+- [x] 3.1 (P) トークの檻の共有の支えと、記録を残さない偽の SHIORI の境界を作る
   - 既存のトークの檻の支え（区間の門・受け手の包み・温め・数える区間）を兄弟の支えのファイルへ移し、既存の 4 本の数と主張を変えずに緑のまま
   - 起動の間は今の台本の偽へ渡し、腕を入れた後は id ごとの決まった応答から答えて呼び出しを数だけで残す偽の境界を作る。答えるたびに要求の符号化と応答の読みを通し、表に無い id は panic
   - 起動口を、接続の工場を取る形へ移し（今の口はそれを呼ぶだけ）、席を kanade の送り口つきで据える選びと、試験の中で組んだ箱つきのシェルを足場へ渡す選びを足す
@@ -169,3 +169,9 @@
   - _Depends: 5.2, 6.2, 7.2_
   - _Dispatch: mechanical — 記録の節を設計の形で埋める_
   - _Requirements: 6.3, 6.7, 6.8, 6.9, 6.10, 7.4, 7.8_
+
+## Implementation Notes
+- areka は bin だけのクレート。檻は `cargo test -p areka --bin areka alloc_`（区間の錠で直列・1 回 5〜6 分）。
+- `cargo clippy -p areka --all-targets -- -D warnings` は、触っていない binding のクレート（crash-report-kit・wintf-winmsg-executor・areka-shiori-host-ipc）の既存の dead_code で赤。変えたファイルは `-D` なしの clippy で警告 0 を確かめる。（範囲外・棚卸で起票）
+- 檻の区間の終わりは「SHIORI の呼び出しが来た → kanade を `StatusQuery` で落ち着かせる → 台本の数を読む → その数のトークの終わり → dispatcher と kanade を落ち着かせる」の順。台本の数を先に読むと呼び出しの途中を見て抜け、2 回目の区間の live_delta が負になる。
+- `alloc_talk_test_support.rs` は 974 行。足すなら兄弟の支えへ分ける。

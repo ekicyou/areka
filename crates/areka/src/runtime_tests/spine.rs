@@ -83,6 +83,7 @@ use areka_runtime::frame::{
     run_text_advance_phase, run_text_phase, run_text_scale_phase,
 };
 use areka_runtime::move_cue::{MoveCueSink, PositionCue};
+use areka_runtime::shell_box_assets::ShellBoxAssets;
 use areka_runtime::talk_clock::TalkClock;
 use areka_runtime::talk_lifecycle::{BalloonLifecycleSink, TalkLifecycleSignal};
 use areka_runtime::target_map::{balloon_target, shell_target};
@@ -124,6 +125,18 @@ fn capture_logs<F: FnOnce()>(f: F) -> Vec<String> {
 // ===========================================================================
 // SpineHarness（再利用可能な結線ハーネス・兄弟のテストがこの上に構築する）
 // ===========================================================================
+
+/// 起動口が `ShioriWiring::Custom` へ渡す SHIORI の接続の工場。
+type ShioriConnect = Box<dyn FnOnce() -> Result<Box<dyn ShioriBackend>, String> + Send>;
+
+/// 起動の席の選び。既定は kanade の送り口の無い席と、検体のシェルの箱。
+#[derive(Default)]
+struct SeatChoices {
+    /// 席を kanade の送り口つきで据える（バルーンの時間切れを kanade へ届ける）。
+    seat_with_kanade: bool,
+    /// 検体のシェルの箱の代わりに据える箱の束。
+    boxes: Option<ShellBoxAssets>,
+}
 
 /// spine ハーネスの SERIKO ループ駆動モード。
 ///
@@ -326,19 +339,6 @@ impl SpineHarness {
         Self::boot_scoped(backend, shiori_handle, driver, gate, 2)
     }
 
-    /// 標準台本で起動し、`talk_lane` が偽なら seriko のトークの指令を定常の列へ積む（ループは不活性）。
-    fn boot_talk_lane(on_boot: &str, talk_lane: bool) -> SpineHarness {
-        let (backend, shiori_handle) = Self::standard_backend(on_boot);
-        Self::boot_scoped_lane(
-            backend,
-            shiori_handle,
-            LoopDriver::Inert,
-            None,
-            2,
-            talk_lane,
-        )
-    }
-
     /// scope 0..`scope_count` の窓と emo2 の資産で起動する（3 人以上の構成の口・ループは不活性）。
     fn boot_scopes(
         backend: ScriptedShioriBackend,
@@ -365,6 +365,27 @@ impl SpineHarness {
         gate: Option<ShowGate>,
         scope_count: usize,
         talk_lane: bool,
+    ) -> SpineHarness {
+        Self::boot_scoped_lane_with(
+            Box::new(move || Ok(Box::new(backend) as Box<dyn ShioriBackend>)),
+            shiori_handle,
+            driver,
+            gate,
+            scope_count,
+            talk_lane,
+            SeatChoices::default(),
+        )
+    }
+
+    /// SHIORI の接続の工場と席の選びを取って起動する（`talk_lane` が偽なら seriko のトークの指令を定常の列へ積む）。
+    fn boot_scoped_lane_with(
+        connect: ShioriConnect,
+        shiori_handle: ScriptedShioriHandle,
+        driver: LoopDriver,
+        gate: Option<ShowGate>,
+        scope_count: usize,
+        talk_lane: bool,
+        choices: SeatChoices,
     ) -> SpineHarness {
         // ── headless GPU World（実 GPU）＋合成 GhostWindows（2 scope は emo2 の形・それ以外は偽の配置） ──
         let (gpu, mut world) = make_world_with_gpu();
@@ -426,6 +447,7 @@ impl SpineHarness {
             cursors,
             shell_source,
         } = assets;
+        let boxes = choices.boxes.unwrap_or(boxes);
         // SERIKO ループ構成: 実 emo2 表（`BootAssets.loop_tables`＝`EmoWorld` スナップショットから
         // `from_world` で構築）＋固定注入乱数列（`driver`）で `loop_config` を組む。既存 spine テストは
         // Inert（空表・ダミー乱数）でループ完全不活性。実表＋固定 rng で駆動するのは `boot_live` の
@@ -510,9 +532,7 @@ impl SpineHarness {
         // App スコープ root は不要（None＝App 層不在縮退・ghost/shell スコープは emo2 mount 由来）。
         let options = areka_session::runtime_boot::runtime_boot_options(
             sample.folder().to_path_buf(),
-            ShioriWiring::Custom(Box::new(move || {
-                Ok(Box::new(backend) as Box<dyn ShioriBackend>)
-            })),
+            ShioriWiring::Custom(connect),
             vec![
                 Box::new(surface_sink),
                 Box::new(emo_text_sink),
@@ -543,6 +563,15 @@ impl SpineHarness {
             clock,
             wiring_assets,
         );
+        if choices.seat_with_kanade {
+            areka_session::ghost_seats_test_support::seat_for_test(
+                &mut world,
+                areka_session::ghost_session::GhostSession::for_test(
+                    Some(ghost.kanade().clone()),
+                    std::path::PathBuf::new(),
+                ),
+            );
+        }
         areka_session::ghost_seats_test_support::seat_notices_for_test(&mut world, kanade_stop_rx);
 
         SpineHarness {
@@ -691,6 +720,8 @@ impl SpineHarness {
 // 観測ケースはテーマごとの兄弟ファイル `spine_<テーマ>_tests.rs` に置く。
 #[path = "alloc_idle_tests.rs"]
 mod alloc_idle_tests;
+#[path = "alloc_talk_test_support.rs"]
+mod alloc_talk_test_support;
 #[path = "alloc_talk_tests.rs"]
 mod alloc_talk_tests;
 #[path = "spine_boot_smoke_tests.rs"]
