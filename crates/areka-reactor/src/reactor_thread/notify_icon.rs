@@ -174,6 +174,18 @@ impl OsTray {
     }
 }
 
+fn hidden_registration(owner: HWND) -> NOTIFYICONDATAW {
+    NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: owner,
+        uID: 1,
+        uFlags: NIF_STATE as u32,
+        dwState: NIS_HIDDEN as u32,
+        dwStateMask: NIS_HIDDEN as u32,
+        ..Default::default()
+    }
+}
+
 impl TrayPort for OsTray {
     fn area_exists(&mut self) -> bool {
         // SAFETY: both arguments are a static NUL-terminated string or null.
@@ -181,15 +193,7 @@ impl TrayPort for OsTray {
     }
 
     fn try_register_hidden(&mut self) -> Result<bool, String> {
-        let mut data = NOTIFYICONDATAW {
-            cbSize: size_of::<NOTIFYICONDATAW>() as u32,
-            hWnd: self.owner()?,
-            uID: 1,
-            uFlags: NIF_STATE as u32,
-            dwState: NIS_HIDDEN as u32,
-            dwStateMask: NIS_HIDDEN as u32,
-            ..Default::default()
-        };
+        let mut data = hidden_registration(self.owner()?);
         // SAFETY: `data` is a fully initialised NOTIFYICONDATAW with the right cbSize and
         // a live owner window; the shell only reads it during each call.
         let added = unsafe { Shell_NotifyIconW(NIM_ADD as u32, &mut data) }.as_bool();

@@ -15,6 +15,7 @@ const INSTRUCTIONS: &[&str] = &[
     "areka-input",
     "areka-placement",
     "areka-reactor",
+    "areka-reactor.dev",
     "areka-runtime",
     "areka-runtime.dev",
     "areka-session",

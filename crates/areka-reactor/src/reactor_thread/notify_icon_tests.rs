@@ -6,6 +6,22 @@ use temp_path_kit::TempPath;
 
 use super::*;
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    reason = "生成した束縛をそのまま読むため"
+)]
+#[path = "../../tests/support/bindings.rs"]
+mod dev_bindings;
+
+use dev_bindings::{
+    IDI_APPLICATION, LoadIconW, NIF_ICON, NOTIFYICONIDENTIFIER, RECT, Shell_NotifyIconGetRect,
+};
+
+const REAL_RUN_ENV: &str = "AREKA_REACTOR_REAL_RUN";
 const TRAY_ICO: &[u8] = include_bytes!("../../../areka/icon/tray.ico");
 
 fn source(path: PathBuf) -> NotifyIconSource {
@@ -181,4 +197,89 @@ fn discard_of_a_file_that_cannot_be_removed_only_logs() {
     let ((), events) = capture(|| discard(&source(path.clone())));
     assert!(path.exists());
     assert!(events.iter().any(|e| e.level == tracing::Level::WARN));
+}
+
+fn real_run_gate_closed() -> bool {
+    let closed = std::env::var(REAL_RUN_ENV)
+        .map(|v| v.trim().is_empty())
+        .unwrap_or(true);
+    if closed {
+        eprintln!("skip: {REAL_RUN_ENV} が無いので実機の確かめを飛ばす");
+    }
+    closed
+}
+
+/// 通知領域への登録を持ち続け、落とすときに取り消す。
+struct Held(NOTIFYICONDATAW);
+
+impl Held {
+    fn add(mut data: NOTIFYICONDATAW, label: &str) -> Held {
+        // SAFETY: `data` is a fully initialised NOTIFYICONDATAW with the right cbSize and a
+        // live owner window; the shell only reads it during the call.
+        let added = unsafe { Shell_NotifyIconW(NIM_ADD as u32, &mut data) }.as_bool();
+        assert!(added, "{label}: NIM_ADD was refused");
+        Held(data)
+    }
+
+    fn rect(&self) -> (windows_core::HRESULT, RECT) {
+        let id = NOTIFYICONIDENTIFIER {
+            cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
+            hWnd: self.0.hWnd.cast(),
+            uID: self.0.uID,
+            ..Default::default()
+        };
+        let mut rect = RECT::default();
+        // SAFETY: `id` and `rect` are live, initialised locals the shell reads and writes
+        // only during the call.
+        let hr = unsafe { Shell_NotifyIconGetRect(&id, &mut rect) };
+        (hr, rect)
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        // SAFETY: same data as the accepted NIM_ADD, so this removes that registration.
+        if !unsafe { Shell_NotifyIconW(NIM_DELETE as u32, &mut self.0) }.as_bool() {
+            eprintln!("NIM_DELETE failed: an icon may be left in the notification area");
+        }
+    }
+}
+
+#[test]
+fn hidden_registration_has_no_place_in_the_notification_area() {
+    if real_run_gate_closed() {
+        return;
+    }
+    let mut tray = OsTray { owner: null_mut() };
+    let owner = tray.owner().expect("owner window");
+    // SAFETY: a null module with a predefined icon id returns a shared system icon that is
+    // never destroyed.
+    let icon = unsafe { LoadIconW(null_mut(), PCWSTR(IDI_APPLICATION.0.cast())) };
+    assert!(!icon.is_null(), "LoadIconW(IDI_APPLICATION) failed");
+    let mut visible = hidden_registration(owner);
+    visible.uID = 2;
+    visible.uFlags |= NIF_ICON as u32;
+    visible.dwState = 0;
+    visible.hIcon = icon.cast();
+
+    let hidden = Held::add(hidden_registration(owner), "hidden");
+    let control = Held::add(visible, "control");
+    let (control_hr, control_rect) = control.rect();
+    let (hidden_hr, hidden_rect) = hidden.rect();
+    println!("control (visible, icon): hr={control_hr:?} rect={control_rect:?}");
+    println!("hidden (NIS_HIDDEN, no icon): hr={hidden_hr:?} rect={hidden_rect:?}");
+
+    assert!(
+        has_place(control_hr, control_rect),
+        "control: a visible registration got no rect, so the hidden result proves nothing"
+    );
+    assert!(
+        !has_place(hidden_hr, hidden_rect),
+        "hidden registration has a place in the notification area"
+    );
+}
+
+/// S_FALSE with an empty rect is the shell's "no place" too, so only S_OK counts.
+fn has_place(hr: windows_core::HRESULT, rect: RECT) -> bool {
+    hr == windows_core::HRESULT(0) && rect.right > rect.left && rect.bottom > rect.top
 }
