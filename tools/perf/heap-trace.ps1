@@ -11,8 +11,8 @@ heap-trace.ps1 — 待機の areka のヒープの記録（xperf）を 1 コマ�
      xperf のヒープの記録（その pid だけ・HeapAlloc と HeapRealloc の呼出スタック）を始める
   4. -TraceMinutes（既定 20）分たったら、次の steady_talk_done の 30 秒後（トーク直後の段が戻った後）に止めて heap.etl にまとめる
      （印が 120 秒来なければそのまま止める）。まとめた時点で HEAP-TRACE TRACE-DONE の行を出し、heap-trace.txt にも足す（走りはそのまま続く）
-  5. 走りの終わり（areka の起動から 36 分の自動終了）を待ち、pid と記録の始めと終わりの時刻を heap-trace.txt に書く
-     全部で約 37 分（窓の長さで変わる。止めは自動終了より前でなければ始めない）
+  5. 走りの終わり（areka の起動から 36 分、-Profile rig なら 13 分の自動終了）を待ち、pid と記録の始めと終わりの時刻を heap-trace.txt に書く
+     全部で約 37 分（rig は約 14 分。窓の長さで変わる。止めは自動終了より前でなければ始めない）
   判定に使う走りではない（記録は確保の振る舞いを変えうる）。記号を解くのは後で別に行う（README §20）。
 
 置き場: 出力はすべて作業場の target\ の下。既定は target\perf\idle-memory-growth\heap-1\
@@ -32,7 +32,9 @@ heap-trace.ps1 — 待機の areka のヒープの記録（xperf）を 1 コマ�
   pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1
   pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker   （昇格なし。heap-trace-broker-install.ps1 で登録した仲介役が xperf を起こす）
   pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -TraceMinutes 6 -OutDir <worktree>\target\perf\<spec>\<run>
-  pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -SelfTest   （昇格も areka も要らない）
+  pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -Profile rig -BinDir <dir> -DelayMinutes 2 -TraceMinutes 6 -NoStack -OutDir <dir>
+    （-Profile rig は 13 分の走り・-BinDir は areka.exe・areka.pdb・SHIORI ヘルパの組のフォルダ・-NoStack は呼出スタックを取らない）
+  pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -SelfTest  （昇格も areka も要らない）
 ================================================================================
 #>
 [CmdletBinding()]
@@ -41,6 +43,10 @@ param(
     [string]$BalloonRoot,
     [string]$OutDir,
     [switch]$Broker,
+    [ValidateSet('probe', 'rig')]
+    [string]$Profile = 'probe',
+    [string]$BinDir,
+    [switch]$NoStack,
     [int]$DelayMinutes = 10,
     [int]$TraceMinutes = 20,
     [switch]$SelfTest
@@ -64,10 +70,11 @@ $AFTER_TALK_DONE_SEC  = 30
 $TALK_DONE_WAIT_SEC   = 120
 $PID_WAIT_SEC         = 120
 $TALK_DONE_PATTERN    = 'event="steady_talk_done"'
-# invoke-perf-run.ps1 の SMOKE_EXIT_MS_PROBE（秒）。最も遅い止めより後に areka が終わるよう自己試験で確かめる
+# invoke-perf-run.ps1 の SMOKE_EXIT_MS_PROBE・SMOKE_EXIT_MS_RIG（秒）。最も遅い止めより後に areka が終わるよう自己試験で確かめる
 $PROBE_RUN_SEC        = 2160
+$RUN_SEC              = @{ probe = $PROBE_RUN_SEC; rig = 780 }
 $STOP_FLUSH_SEC       = 60
-$RUN_END_WAIT_SEC     = $PROBE_RUN_SEC + 600
+$RUN_END_WAIT_SEC     = $RUN_SEC[$Profile] + 600
 
 $BROKER_TASK          = 'areka-heap-trace'
 $BROKER_IO            = Join-Path $env:LOCALAPPDATA 'areka-heap-trace'
@@ -80,13 +87,14 @@ $ROOT   = $PERF_TOOL_REPO_ROOT
 $TARGET = Join-Path $ROOT 'target'
 
 function Get-HeapStartArguments {
-    param([int]$ArekaPid, [string]$KernelEtl, [string]$HeapEtl)
+    param([int]$ArekaPid, [string]$KernelEtl, [string]$HeapEtl, [switch]$NoStack)
+    $stack = if ($NoStack) { @() } else { @('-stackwalk', $HEAP_STACKWALK) }
     return @(
         '-on', $KERNEL_FLAGS,
         '-BufferSize', "$BUFFER_SIZE_KB", '-MinBuffers', "$MIN_BUFFERS", '-MaxBuffers', "$MAX_BUFFERS",
         '-f', $KernelEtl,
-        '-start', $SESSION_NAME, '-heap', '-Pids', "$ArekaPid",
-        '-stackwalk', $HEAP_STACKWALK,
+        '-start', $SESSION_NAME, '-heap', '-Pids', "$ArekaPid"
+    ) + $stack + @(
         '-BufferSize', "$BUFFER_SIZE_KB", '-MinBuffers', "$MIN_BUFFERS", '-MaxBuffers', "$MAX_BUFFERS",
         '-f', $HeapEtl
     )
@@ -110,11 +118,25 @@ function Get-LatestStopSec {
 
 # 窓の引数の不正の語（空なら良い）。正の整数で、止めが走りの自動終了より前
 function Get-WindowArgsReason {
-    param([int]$DelayMin, [int]$TraceMin)
+    param([int]$DelayMin, [int]$TraceMin, [string]$RunProfile = 'probe')
     if ($DelayMin -lt 1) { return "bad_delay_minutes:$DelayMin" }
     if ($TraceMin -lt 1) { return "bad_trace_minutes:$TraceMin" }
-    if ((Get-LatestStopSec $DelayMin $TraceMin) + $STOP_FLUSH_SEC -gt $PROBE_RUN_SEC) { return 'window_past_probe_end' }
+    if ((Get-LatestStopSec $DelayMin $TraceMin) + $STOP_FLUSH_SEC -gt $RUN_SEC[$RunProfile]) { return "window_past_$($RunProfile)_end" }
     return ''
+}
+
+function Get-ArekaExePath {
+    param([string]$Bin)
+    if (-not $Bin) { return Join-Path $TARGET 'release\areka.exe' }
+    return Join-Path ([System.IO.Path]::GetFullPath($Bin).TrimEnd('\')) 'areka.exe'
+}
+
+function Get-RunnerArguments {
+    param([string]$Runner, [string]$RunProfile, [string]$Bin, [string]$Ghost, [string]$Balloon, [string]$Out)
+    $a = @('-NoProfile', '-File', $Runner, '-Profile', $RunProfile, '-Build', 'release',
+        '-GhostRoot', $Ghost, '-BalloonRoot', $Balloon, '-OutDir', $Out)
+    if ($Bin) { $a += @('-BinDir', $Bin) }
+    return $a
 }
 
 function Format-TraceDoneLine {
@@ -206,6 +228,19 @@ function Invoke-SelfTest {
     Check 'trace_done_line' ((Format-TraceDoneLine 'T' 'M.etl') -ceq 'HEAP-TRACE TRACE-DONE trace_stop=T etl=M.etl')
     $runnerText = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'invoke-perf-run.ps1'))
     Check 'probe_run_sec_matches_runner' ($runnerText -match ('(?m)^\$SMOKE_EXIT_MS_PROBE\s*=\s*' + ($PROBE_RUN_SEC * 1000) + '\s*$'))
+    Check 'rig_run_sec_matches_runner' ($runnerText -match ('(?m)^\$SMOKE_EXIT_MS_RIG\s*=\s*' + ($RUN_SEC.rig * 1000) + '\s*$'))
+    Check 'window_args_rig_ok' ((Get-WindowArgsReason 2 6 'rig') -ceq '')
+    Check 'window_args_rig_too_long' ((Get-WindowArgsReason 10 20 'rig') -ceq 'window_past_rig_end')
+    Check 'window_args_probe_explicit' ((Get-WindowArgsReason 10 20 'probe') -ceq '')
+    $noStack = (Get-HeapStartArguments -ArekaPid 4242 -KernelEtl 'K.etl' -HeapEtl 'H.etl' -NoStack) -join ' '
+    Check 'start_args_no_stack' ($noStack -ceq '-on PROC_THREAD+LOADER -BufferSize 1024 -MinBuffers 128 -MaxBuffers 1024 -f K.etl -start AreKaHeap -heap -Pids 4242 -BufferSize 1024 -MinBuffers 128 -MaxBuffers 1024 -f H.etl')
+    Check 'broker_request_start_no_stack' ((Format-BrokerRequest 'i1' 'start' 42 'C:\o' -NoStack) -ceq '{"id":"i1","action":"start","out_dir":"C:\\o","pid":42,"stack":false}')
+    Check 'broker_request_stop_no_stack' ((Format-BrokerRequest 'i1' 'stop' 0 'C:\o' -NoStack) -ceq '{"id":"i1","action":"stop","out_dir":"C:\\o"}')
+    $bin = Join-Path $TARGET 'perf\x\bin'
+    Check 'exe_in_bin_dir' ((Get-ArekaExePath $bin) -ceq (Join-Path $bin 'areka.exe'))
+    Check 'exe_default_release' ((Get-ArekaExePath '') -ceq (Join-Path $TARGET 'release\areka.exe'))
+    Check 'runner_args_default_no_bin_dir' (((Get-RunnerArguments 'r.ps1' 'probe' '' 'G' 'B' 'O') -join ' ') -ceq '-NoProfile -File r.ps1 -Profile probe -Build release -GhostRoot G -BalloonRoot B -OutDir O')
+    Check 'runner_args_rig_bin_dir' (((Get-RunnerArguments 'r.ps1' 'rig' 'D' 'G' 'B' 'O') -join ' ') -ceq '-NoProfile -File r.ps1 -Profile rig -Build release -GhostRoot G -BalloonRoot B -OutDir O -BinDir D')
 
     $inside = Join-Path $TARGET 'perf\x'
     Check 'under_target_yes' (Test-UnderTarget $inside)
@@ -250,9 +285,9 @@ function Invoke-SelfTest {
 }
 
 function Format-BrokerRequest {
-    param([string]$Id, [string]$Action, [int]$ArekaPid, [string]$Dir)
+    param([string]$Id, [string]$Action, [int]$ArekaPid, [string]$Dir, [switch]$NoStack)
     $r = [ordered]@{ id = $Id; action = $Action; out_dir = $Dir }
-    if ($Action -ceq 'start') { $r.pid = $ArekaPid }
+    if ($Action -ceq 'start') { $r.pid = $ArekaPid; if ($NoStack) { $r.stack = $false } }
     return ($r | ConvertTo-Json -Compress)
 }
 
@@ -268,7 +303,7 @@ function Invoke-Broker {
     param([string]$Action, [int]$ArekaPid)
     $id = [guid]::NewGuid().ToString()
     $null = New-Item -ItemType Directory -Force -Path $BROKER_IO
-    [System.IO.File]::WriteAllText((Join-Path $BROKER_IO 'request.json'), (Format-BrokerRequest $id $Action $ArekaPid $OutDir))
+    [System.IO.File]::WriteAllText((Join-Path $BROKER_IO 'request.json'), (Format-BrokerRequest $id $Action $ArekaPid $OutDir -NoStack:$NoStack))
     $o = & schtasks.exe /run /tn $BROKER_TASK 2>&1
     if ($LASTEXITCODE -ne 0) { throw "schtasks /run $BROKER_TASK failed (code=$LASTEXITCODE): $($o -join ' ')" }
     $resultFile = Join-Path $BROKER_IO 'result.txt'
@@ -297,14 +332,15 @@ if (-not $GhostRoot)   { $GhostRoot = $sample }
 if (-not $BalloonRoot) { $BalloonRoot = Join-Path $sample 'balloon\emo2-kakukaku' }
 if (-not $OutDir)      { $OutDir = Join-Path $TARGET 'perf\idle-memory-growth\heap-1' }
 $OutDir   = [System.IO.Path]::GetFullPath($OutDir).TrimEnd('\')
-$exe      = Join-Path $TARGET 'release\areka.exe'
-$helper   = Join-Path $TARGET 'release\areka-shiori-host.x86.exe'
+$exe      = Get-ArekaExePath $BinDir
+$binFull  = Split-Path -Parent $exe
+$helper   = Join-Path $binFull 'areka-shiori-host.x86.exe'
 $runner   = Join-Path $PSScriptRoot 'invoke-perf-run.ps1'
 $xperf    = Get-XperfPath
 
-$reason = Get-WindowArgsReason $DelayMinutes $TraceMinutes
+$reason = Get-WindowArgsReason $DelayMinutes $TraceMinutes $Profile
 if (-not $reason) { $reason = Get-RefusalReason -Elevated ($Broker -or (Test-Elevated)) -Xperf $xperf `
-    -MustExist @($GhostRoot, $BalloonRoot, $exe, $helper, (Join-Path $TARGET 'release\areka.pdb')) `
+    -MustExist @($GhostRoot, $BalloonRoot, $exe, $helper, (Join-Path $binFull 'areka.pdb')) `
     -MustBeUnderTarget @($GhostRoot, $BalloonRoot, $OutDir) -Out $OutDir }
 if ($reason) {
     $code = if ($reason -in 'not_elevated', 'xperf_missing') { $EXIT_UNAVAILABLE } else { $EXIT_BAD_ARGS }
@@ -337,8 +373,7 @@ function Assert-RunnerAlive {
 
 try {
     $scriptStart = Get-Date
-    $runnerArgs = @('-NoProfile', '-File', $runner, '-Profile', 'probe', '-Build', 'release',
-        '-GhostRoot', $GhostRoot, '-BalloonRoot', $BalloonRoot, '-OutDir', $OutDir)
+    $runnerArgs = Get-RunnerArguments $runner $Profile $(if ($BinDir) { $binFull } else { '' }) $GhostRoot $BalloonRoot $OutDir
     $proc = Start-Process -FilePath (Get-PwshPath) -ArgumentList $runnerArgs -NoNewWindow -PassThru `
         -RedirectStandardOutput $runnerOut -RedirectStandardError "$runnerOut.err"
     # Start-Process の ExitCode は握り（Handle）を先に取っておかないと空になる
@@ -359,7 +394,7 @@ try {
     while ((Get-Date) -lt $traceAt) { Assert-RunnerAlive; Start-Sleep -Seconds 5 }
 
     if ($Broker) { Invoke-Broker 'start' $areka.Id } else {
-        $out = & $xperf @(Get-HeapStartArguments -ArekaPid $areka.Id -KernelEtl $kernelEtl -HeapEtl $heapRaw) 2>&1
+        $out = & $xperf @(Get-HeapStartArguments -ArekaPid $areka.Id -KernelEtl $kernelEtl -HeapEtl $heapRaw -NoStack:$NoStack) 2>&1
         if ($LASTEXITCODE -ne 0) { throw "xperf start failed (code=$LASTEXITCODE): $($out -join ' ')" }
     }
     $traceOn = $true
