@@ -7,7 +7,7 @@ areka はバイナリ配布時に、以下の第三者パッケージのライ�
 areka 自身のライセンスは MIT です（ルートの `LICENSE-MIT` を参照）。
 
 使用ライセンス一覧:
-- MIT License (260 crate)
+- MIT License (261 crate)
 - Apache License 2.0 (4 crate)
 - BSD 3-Clause "New" or "Revised" License (2 crate)
 - zlib License (2 crate)
@@ -524,7 +524,7 @@ limitations under the License.
 ## BSD 3-Clause "New" or "Revised" License
 
 対象 crate:
-- encoding_rs 0.8.42
+- encoding_rs 0.8.44
 
 ```
 // Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
@@ -588,7 +588,7 @@ pub(crate) static GB18030_2022_OVERRIDE_BYTES: [[u8; 2]; 18] = [
 ## BSD 3-Clause "New" or "Revised" License
 
 対象 crate:
-- encoding_rs 0.8.42
+- encoding_rs 0.8.44
 
 ```
 Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
@@ -646,7 +646,7 @@ THIS SOFTWARE.
 ## MIT License
 
 対象 crate:
-- schemars 1.2.2
+- schemars 1.2.3
 
 ```
 #![allow(clippy::all)]
@@ -711,7 +711,7 @@ fn is_meta_character(c: char) -> bool {
 
 対象 crate:
 - atomic-waker 1.1.2
-- futures-lite 2.6.1
+- futures-lite 2.7.0
 
 ```
 ===============================================================================
@@ -735,41 +735,6 @@ limitations under the License.
 
 Copyright (c) 2016 Alex Crichton
 Copyright (c) 2017 The Tokio Authors
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-
----
-## MIT License
-
-対象 crate:
-- lazy_static 1.5.0
-
-```
-Copyright (c) 2010 The Rust Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -836,16 +801,16 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- cc 1.5.1
+- cc 1.13.0
 - cfg-if 1.0.5
-- find-msvc-tools 0.1.14
-- js-sys 0.3.106
+- find-msvc-tools 0.1.17
+- js-sys 0.3.107
 - pkg-config 0.3.34
 - socket2 0.6.5
-- wasm-bindgen-macro-support 0.2.129
-- wasm-bindgen-macro 0.2.129
-- wasm-bindgen-shared 0.2.129
-- wasm-bindgen 0.2.129
+- wasm-bindgen-macro-support 0.2.130
+- wasm-bindgen-macro 0.2.130
+- wasm-bindgen-shared 0.2.130
+- wasm-bindgen 0.2.130
 
 ```
 Copyright (c) 2014 Alex Crichton
@@ -916,7 +881,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- mio 1.2.3
+- mio 1.2.5
 
 ```
 Copyright (c) 2014 Carl Lerche and other MIO contributors
@@ -945,7 +910,7 @@ THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- errno 0.3.14
+- errno 0.3.15
 
 ```
 Copyright (c) 2014 Chris Wong
@@ -981,10 +946,10 @@ DEALINGS IN THE SOFTWARE.
 
 対象 crate:
 - bitflags 2.13.2
-- log 0.4.34
+- log 0.4.35
 - num-traits 0.2.19
-- regex-automata 0.4.18
-- regex-syntax 0.8.11
+- regex-automata 0.4.19
+- regex-syntax 0.8.12
 
 ```
 Copyright (c) 2014 The Rust Project Developers
@@ -1019,7 +984,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- uuid 1.26.1
+- uuid 1.29.3
 
 ```
 Copyright (c) 2014 The Rust Project Developers
@@ -1085,7 +1050,7 @@ THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- flate2 1.1.10
+- flate2 1.1.11
 
 ```
 Copyright (c) 2014-2026 Alex Crichton
@@ -1120,7 +1085,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- hyper 1.11.1
+- hyper 1.13.1
 
 ```
 Copyright (c) 2014-2026 Sean McArthur
@@ -1149,7 +1114,7 @@ THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- unicode-segmentation 1.13.3
+- unicode-segmentation 1.14.0
 - unicode-xid 0.2.6
 
 ```
@@ -1278,7 +1243,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- fixedbitset 0.5.7
+- fixedbitset 0.5.9
 
 ```
 Copyright (c) 2015-2017
@@ -1388,7 +1353,7 @@ DEALINGS IN THE SOFTWARE.
 
 対象 crate:
 - hashbrown 0.16.1
-- hashbrown 0.17.1
+- hashbrown 0.17.2
 
 ```
 Copyright (c) 2016 Amanieu d'Antras
@@ -1552,7 +1517,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- equivalent 1.0.2
+- equivalent 1.0.3
 
 ```
 Copyright (c) 2016--2023
@@ -1622,7 +1587,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- sha2 0.11.1
+- sha2 0.11.3
 
 ```
 Copyright (c) 2016-2026 The RustCrypto Project Developers
@@ -1696,7 +1661,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- heapless 0.9.3
+- heapless 0.9.4
 
 ```
 Copyright (c) 2017 Jorge Aparicio
@@ -1765,7 +1730,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- http 1.5.0
+- http 1.6.0
 
 ```
 Copyright (c) 2017 http-rs authors
@@ -1871,7 +1836,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- bytes 1.12.1
+- bytes 1.12.2
 
 ```
 Copyright (c) 2018 Carl Lerche
@@ -1976,7 +1941,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- smallvec 1.16.2
+- smallvec 1.16.6
 
 ```
 Copyright (c) 2018 The Servo Project Developers
@@ -2011,7 +1976,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- block-buffer 0.12.1
+- block-buffer 0.12.2
 
 ```
 Copyright (c) 2018-2025 The RustCrypto Project Developers
@@ -2081,7 +2046,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- getrandom 0.4.3
+- getrandom 0.4.4
 
 ```
 Copyright (c) 2018-2026 The rust-random Project Developers
@@ -2210,7 +2175,7 @@ SOFTWARE.
 ## MIT License
 
 対象 crate:
-- bumpalo 3.20.3
+- bumpalo 3.20.4
 
 ```
 Copyright (c) 2019 Nick Fitzgerald
@@ -2659,12 +2624,12 @@ THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- serde_spanned 1.1.1
-- toml 1.1.6+spec-1.1.0
-- toml_datetime 1.1.1+spec-1.1.0
-- toml_edit 0.25.15+spec-1.1.0
-- toml_parser 1.1.3+spec-1.1.0
-- toml_writer 1.1.2+spec-1.1.0
+- serde_spanned 1.1.3
+- toml 1.2.3+spec-1.1.0
+- toml_datetime 1.1.3+spec-1.1.0
+- toml_edit 0.25.21+spec-1.1.0
+- toml_parser 1.1.7+spec-1.1.0
+- toml_writer 1.2.0+spec-1.1.0
 
 ```
 Copyright (c) Individual contributors
@@ -2693,7 +2658,7 @@ SOFTWARE.
 ## MIT License
 
 対象 crate:
-- libc 0.2.189
+- libc 0.2.191
 
 ```
 Copyright (c) The Rust Project Developers
@@ -2728,7 +2693,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- arrayvec 0.7.8
+- arrayvec 0.7.9
 
 ```
 Copyright (c) Ulrik Sverdrup "bluss" 2015-2023
@@ -2763,7 +2728,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- rand 0.10.3
+- rand 0.10.5
 
 ```
 Copyright 2018 Developers of the Rand project
@@ -2799,7 +2764,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- encoding_rs 0.8.42
+- encoding_rs 0.8.44
 - multiversion_no_op 1.0.0
 
 ```
@@ -2835,7 +2800,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- crc32fast 1.5.2
+- crc32fast 1.5.6
 
 ```
 MIT License
@@ -2885,8 +2850,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ## MIT License
 
 対象 crate:
-- schemars 1.2.2
-- schemars_derive 1.2.2
+- schemars 1.2.3
+- schemars_derive 1.2.3
 
 ```
 MIT License
@@ -3116,7 +3081,7 @@ SOFTWARE.
 - ukadoc-survey 0.1.0
 - wintf 0.1.0
 - chrono 0.4.45
-- r-efi 6.0.0
+- r-efi 7.2.0
 - taffy 0.13.0
 - windows-bindgen 0.101.0
 - windows-core 0.101.0
@@ -3134,6 +3099,7 @@ SOFTWARE.
 - windows-result 0.4.1
 - windows-strings 0.101.0
 - windows-strings 0.5.1
+- windows-sys 0.101.0
 - windows-sys 0.61.2
 
 ```
@@ -3195,7 +3161,7 @@ SOFTWARE.
 
 対象 crate:
 - tokio-stream 0.1.19
-- tokio-util 0.7.19
+- tokio-util 0.7.20
 - tokio 1.54.1
 
 ```
@@ -3464,46 +3430,47 @@ SOFTWARE.
 対象 crate:
 - adler2 2.0.1
 - async-channel 2.5.0
-- async-executor 1.14.0
+- async-executor 1.14.1
 - async-io 2.6.0
-- async-task 4.7.1
+- async-task 4.8.0
 - async-trait 0.1.92
 - atomic-waker 1.1.2
 - concurrent-queue 2.5.0
 - dyn-clone 1.0.20
-- erased-serde 0.4.10
+- erased-serde 0.4.11
 - event-listener-strategy 0.5.4
 - event-listener 5.4.2
 - fastrand 2.5.0
-- futures-lite 2.6.1
+- futures-lite 2.7.0
 - hermit-abi 0.5.3
-- itoa 1.0.18
+- itoa 1.0.19
+- lazy_static 1.5.1
 - linux-raw-sys 0.12.1
 - once_cell 1.21.4
 - parking 2.2.1
 - pastey 0.2.3
-- pin-project-lite 0.2.17
-- polling 3.11.0
+- pin-project-lite 0.2.19
+- polling 3.12.0
 - portable-atomic-util 0.2.8
 - portable-atomic 1.15.0
 - proc-macro2 1.0.107
 - quote 1.0.47
 - ref-cast-impl 1.0.27
 - ref-cast 1.0.27
-- rustix 1.1.5
+- rustix 1.1.6
 - rustversion 1.0.23
 - semver 1.0.28
-- serde 1.0.229
-- serde_core 1.0.229
-- serde_derive 1.0.229
+- serde 1.0.230
+- serde_core 1.0.230
+- serde_derive 1.0.230
 - serde_derive_internals 0.30.0
 - serde_json 1.0.157
 - syn 2.0.119
-- syn 3.0.6
+- syn 3.0.10
 - thiserror-impl 2.0.21
 - thiserror 2.0.21
 - typeid 1.0.3
-- unicode-ident 1.0.26
+- unicode-ident 1.0.27
 - wasi 0.11.1+wasi-snapshot-preview1
 - zmij 1.0.23
 
@@ -3538,7 +3505,7 @@ DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- winnow 1.0.4
+- winnow 1.0.5
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining
@@ -3566,7 +3533,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- android_system_properties 0.1.6
+- android_system_properties 0.1.7
 
 ```
 The MIT License (MIT)
@@ -3689,8 +3656,8 @@ SOFTWARE.
 
 対象 crate:
 - byteorder-lite 0.1.0
-- byteorder 1.5.0
-- memchr 2.8.3
+- byteorder 1.5.1
+- memchr 2.8.4
 
 ```
 The MIT License (MIT)
@@ -3946,7 +3913,7 @@ SOFTWARE.
 ## MIT License
 
 対象 crate:
-- hashlink 0.12.2
+- hashlink 0.12.3
 
 ```
 This work is derived in part from the `linked-hash-map` crate, Copyright (c)
@@ -3981,7 +3948,7 @@ DEALINGS IN THE SOFTWARE.
 ## Unicode License v3
 
 対象 crate:
-- unicode-ident 1.0.26
+- unicode-ident 1.0.27
 
 ```
 UNICODE LICENSE V3
