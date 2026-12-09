@@ -92,3 +92,14 @@ SHIORI を通す形には、トークの最中に動かせないという穴が�
 - **規模**: M（12〜16 タスク）。20 を超えるなら bindgroup の側を切り出す。
 - **優先度の区分**: A（開発者が起票を頼んだ）・段＝その他。
 - **要件定義のモデル**: Fable（ukadoc に無い書き方をシェルの作者へ新しく約束する＝先例の無い公開の契約を引く）。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+- **前提の変化**: 上流の `mouse-click-wheel-events`・`collisionex-regions`・`dola-interrupt-ticks`・`shell-mouse-cursor` は着地した。窓ごとの今の当たり判定の追跡は `crates/areka-input/src/hover_region.rs`（120 行・`plan_hover`）と毎 tick の見張り `char_watch.rs`（326 行）に在る。見張りはカーソルが動いたときだけ当たり判定を解く＝止まったまま面が替わったときの出入り（議題 2）は今も起きない。`areka-input` は `areka-seriko` に依存しない（seriko へ知らせを送る前例 `SerikoSink::send_stage` は `areka-runtime` の `frame/status_report.rs` から呼ぶ）。
+- **古くなった位置**: `crates/areka/src/input_events/` は `crates/areka-input/src/`、`emo2_boot/hit_region.rs` は `crates/areka-runtime/src/hit_region.rs`、`emo2_boot/consumer_ledger.rs` は `crates/areka-runtime/src/consumer_ledger.rs`。ぱすたのシェル `project/pasta-in-windows/…` はこのリポジトリに無い（ghost_dev の持ち物）。
+- **触るファイル**: 入力＝`crates/areka-input/src/{char_watch.rs, hover_region.rs}`・seriko へ渡す道（`areka-runtime` の結線を使うか、`areka-input` の `Cargo.toml` に `areka-seriko` を足すか＝足すなら `Cargo.lock` の席を取る）。読み手＝`crates/areka-parsers/src/shell/{decode.rs（861）, model.rs（638）}`・bindgroup の鍵は `crates/areka-parsers/src/package/`（`resolve_bind.rs` ほか）。seriko＝`table.rs`（646）・`looper.rs`（921）・`looper_trigger.rs`・`trigger.rs`・`parts_trigger.rs`・`actor.rs`（948）・`state.rs`（865）。`doc/COMPAT_ARCHITECTURE.md` §8。
+- **規模**: M（12〜16）のまま。
+- **先に要るもの**: 版に縛らない列の `seriko-interval-combinations`（1 回だけの書き分けに使う `+` のつなぎ方）と `seriko-script-triggers`（seriko の同じファイル）が未着地で、roadmap の表はこの 2 本を前提に挙げる。`+` の形を待つなら働きの依存＝版の決まりでは 2 本を v0.4.0 へ入れる。ファイルの順だけなら列の中の順を入れ替える。どちらかを棚卸で決める。
+- **重なり**: v0.3.0 の 6 本と `idle-talk-growth` とはファイルが重ならない（`doc/COMPAT_ARCHITECTURE.md` を除く）。`mouse-hover-event`（`char_watch.rs`・`hover_region.rs`）と `seriko-animation-options`（`decode.rs`・`model.rs`・seriko の `table.rs`・`looper.rs`・`actor.rs`）とは同じウェーブに置けない。
+- **静かな机・全体テストの比べ・長い走り**: 要らない。実機の確かめはカーソルを動かす画面の操作＝排他テストの机で順を取る。SSP の測り（議題 5）は SSP の MCP。
+- **優先度の区分**: A（開発者の要望「マウスホバーが発生した時だけ発動させたい」）。**要件定義のモデル**: Opus に改める。areka 独自のシェルの書き方には前例がある（`doc/COMPAT_ARCHITECTURE.md` §8 の `balloon.*`ブレス・描画メソッド `balloon`・`\b[名前]`）。入力から seriko への知らせも `send_stage` の前例に乗る。
+- **分割の案**: 無し（20 を超えたら bindgroup の側を切る案は残す）。**まとめ**: 無し。

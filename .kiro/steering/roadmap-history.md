@@ -5787,3 +5787,72 @@ Wave C38（見込み）リリース（v0.2.0 の spec は 0 本）
 
 11. **決まったこと（棚卸の後・開発者）**: `idle-talk-growth` を v0.2.0 から外し、版に縛らない列（空きがあれば取る枠・リリースを遅らせる時には取らない）へ移した（v0.2.0 は 1 本・版に縛らない列は 34 本）。C37 を `windows-rs-migration`＋割り込み 3 本（`seriko-legacy-pattern-format`・`mouse-hover-event`・`backlog-canon-store`）に組み直し、`/update` → `/release 0.2.0` は C38 へ（v0.2.0 の着地は約 1 ウェーブ＋リリース）。`backlog-canon-store` は `idle-talk-growth` の測りを汚すことだけが理由で外していたので、割り込みに入れた（貯め場は上限と使い回しを持つ＝約束 ⑷）。`idle-talk-growth` は `windows` 系を使うファイル（emo-text の描画・`areka-shiori-client`）に触れうるので、移行の横の割り込みにはしない。上の 4〜6・10 はこの決めの前の形。席を取れなかった割り込みの候補は 5 のうち、`range-choice-tag`（`sakura/decode.rs`・`compile.rs` を ④ と分け合う）・`mcp-shiori-query`（kanade の `msg.rs` を ③ と分け合う）に理由が替わった。
 12. **決まったこと（棚卸の後・開発者・その 2）**: 移行の横に割り込める spec を、ファイルの重なりに加えてクレートの依存でも見直した。`windows-rs-migration` は全部の `Cargo.toml` と `windows` 系を使う全部の .rs を PR 1 本で書き換え、全体テストと画素の比べを排他テストの机で取る。そのため、`windows` に直に依存するクレート（`areka-input`・`areka-runtime` ほか）を触る割り込みは、ファイルが重ならなくても、先に main へ入るたびに移行の PR の取り込み直しと試験のやり直しを生み、型の扱いが変われば組み立ても壊れうる。C37 は `windows-rs-migration`＋`seriko-legacy-pattern-format`（`areka-parsers`・`areka-seriko` は `windows` に直に依存しない）の 2 本にした。`mouse-hover-event`（`areka-input`）・`backlog-canon-store`（`areka-runtime`）は v0.2.0 のリリースの後の棚卸で取る。上の 11 の C37 はこの決めの前の形。
+
+## 2026-12-09 棚卸54退避（`roadmap.md` から逐語で移した・main `57d06c26`）
+
+> 棚卸54で書き替えた節の、書き替える前の全文。直列の列・版の段・生きている決まりは書き替えた行だけを移した。
+
+### 旧「ウェーブ編成」（棚卸53）
+
+## ウェーブ編成（着手順の正本・2026-12-09 棚卸53）
+
+> 各ウェーブは**フルライフサイクル**（要件 → 設計 → タスク → 実装 → `/kiro-complete`＝PR の squash マージ）を完走してから次へ。1 spec ＝ 1 worktree ＝ 1 PR。**同じウェーブに入れるのは、棚卸㉞までの実測で触るソースファイルの重なりが 0 の組だけ**。許す重なりは 5 つだけ＝表の末尾への追記（`doc/COMPAT_ARCHITECTURE.md` §8）・生成物（`THIRD-PARTY-NOTICES.md`・`doc/ukadoc-coverage/report/`＝手で直さず作り直す）・steering・網羅台帳 `doc/ukadoc-coverage/ledger/*.toml` の**別々の行**・説明書 `dist/README.txt` の**別々の行**。文書だけの段は置かない。
+> **並び順の決まり（2026-10-07 開発者・10-05 の 3 段を改めた）**: 依存の木（働きの依存＋同じソースファイルを触る spec＋直列の列の順）の**先頭**だけを候補にし、**① ぶら下がる未完了の spec が多い ② 区分が高い（A ＞ B ＞ C ＞ D）③ 起票が古い**の順に並べ、上から互いに触るファイルが重ならないものを**最大 8 本**取る。据え置き・保留・取り下げ予定は木に入れない。**測ることが本体の spec はウェーブに並べない**（ほかの仕事を汚し、汚される）。区分 A でぶら下がる数が同じものは、開発者が「高」「早めに」と言ったものを先にした（棚卸㉓の読み＝違えば直す）。
+> **版の段が最上位の物差し（2026-10-15 開発者・2026-12-07 改め）**: 今の版（まだ公開していない最も若い版）の先頭を先に全部取る。空いた席には、今の版の着地（ウェーブ数）とリリースを遅らせない spec を**割り込み**として入れてよい（2026-12-07 開発者「0.2.0のゴールを妨げない範囲で、0.3.0、0.4.0以降から順番に、並行可能スペックを降ろしていってよい。仕事をさせたい」＝10-16 の「後の版の spec はウェーブに入れない」を解いた）。取る順は、次の版 → その次の版 → … → 版に縛らない列（どの版の中も上の並び順の決まり）。割り込みの条件＝先頭で、今の版の残りの spec（このウェーブと後のウェーブの全部）と触るファイルが重ならず、今の版が作り直す物（例: 移行で入れ替えるクレート）を新しく使わず（新しいファイルでも）、今の版が使う 1 本だけの席を取らず、静かな机も、前後の全体テストの比べも、長い負荷の走りも要らないもの。割り込み同士も重なり 0。「いつか」（その行の解禁まで）・「windows-reactor 待ち」・据え置き・保留・取り下げ予定は入れない。後の版の割り込みは版の段の行を動かさない（早く着地して、その版の残りが減る）。並走の約束のために設計を遠回りの形へ曲げる割り込みは取らない。判定の正本は `/kiro-next` のスキルの「Version gate」。迷ったら席は空けておく。
+> **1 ウェーブに 1 本だけの席**: ⑴ 依存を足す・外す spec と版上げ（`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`tech.md`）＝C38 は `/update` と `/release 0.2.0`（版上げがこの席を持つので割り込みは入れない）。⑵ emo-text に新しいソースファイルを足す spec（`lib.rs` の純粋な一覧の数の行）＝C38 は使わない。
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C38**（リリース・v0.2.0 の spec は 0 本） | ① `/update`（依存のクレートの更新・開発者が打ち、その PR を squash で統合する）② `/release 0.2.0`（版上げ → タグ・開発者が打つ） | 下の塊 | 触るファイル＝① `Cargo.toml`・`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`tech.md` ② 版上げの `Cargo.toml`・`Cargo.lock` とリリースノート `doc/release-notes/v0.2.0.md`。**約束**: 版上げの PR を出すとき、`Cargo.toml`・`Cargo.lock`・`THIRD-PARTY-NOTICES.md` を触る開いた PR は 0 本（「版上げと winget の決まり」）。リリースの門のウェーブには割り込みを入れない（版上げが `Cargo.lock` の席を持つ・次の版の割り込みはタグの後の棚卸で選ぶ） |
+| **次のウェーブの候補**（次の棚卸で組む） | **今の版は v0.2.0**（spec 0 本・まだ公開していない）。タグ `v0.2.0` を打った後の棚卸で v0.2.0 の行を外し、**v0.3.0 が今の版**になる（6 本＝`text-reveal-fade`・`balloon-scroll-fade`・`currentghost-property-tree`・`defaultx-canon`・`hdr-active-color-mode`・`panic-report-log-reentry`）。移行が着地したので、移行の横で取れなかった割り込みの候補（`windows` 系を使うファイルや `windows` に直に依存するクレートを触るもの・版に縛らない列の `idle-talk-growth`）も、その棚卸で測り直す | — | — |
+| **ウェーブの外** | 測ることが本体（静かな机で 1 本ずつ）＝`present-emit-tail-latency`・`install-live-target-hazards`・`real-run-input-guard-observations`・`helper-first-load-refusal`・`tick-gate-adoption`（保留）／外の待ち＝`winget-release-automation`（winget-pkgs の手提出 PR 450070〔v0.0.2〕が取り込まれたら席の空きに挟む） | — | 机の空きを開発者が決めたときに 1 本ずつ挟む。重い走行は赤が出たテストに絞り、全体の負荷の走行は最後の 1 回だけ（1 回 約 50 分） |
+| **保留** | `tick-gate-adoption`（版に縛らない） | — | 刻みを省く門は `idle-cpu-load` が既定で入れた。残りは測る側の直し（副指標の数の決まり＝`tools/perf/perf-compare.py` の `count` の規則・段③〔関数別〕の実採取・`draw-load-parity` の未計測の項目）＝範囲として残すか閉じるかは開発者の決め（「棚卸52の裁定」の 9）。計測を汚すので他と並べない |
+
+**C38 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む＝リリースの塊からは何も起こさない・`/update` と `/release` は開発者が打つ）:
+
+```
+Wave C38 リリース（v0.2.0 の spec は 0 本）
+【本来の次の版 v0.2.0】
+/update
+/release 0.2.0
+```
+
+
+### 旧「版の段」の頭書きの「並べ方」・版に縛らない列の行・割り込みの注意（棚卸53）
+
+> **並べ方**: 若い版から取る。**今の版（まだ公開していない最も若い版）の先頭を先に取り、空いた席には今の版の着地（ウェーブ数）とリリースを遅らせない spec を割り込みとして、次の版 → その次の版 → … → 「版に縛らない」列の順で入れてよい**（2026-12-07 開発者）＝先頭で、今の版の残りの spec の全部と触るファイルが重ならず、今の版が作り直す物を新しく使わず、今の版が使う 1 本だけの席を取らず、静かな机も、前後の全体テストの比べも、長い負荷の走りも要らないもの（判定の正本は `/kiro-next` のスキルの「Version gate」）。後の版の割り込みも版の行は動かさない。迷ったら席は空けておく。同じ版の中は「ウェーブ編成」の並び順の決まり（ぶら下がる数 → 区分 → 古さ・触るファイルの重なり 0）。**版の中身は、やってみて重ければ前後してよい**。
+| **版に縛らない（道具と手入れ・測ること）** | 席が空いたときに後の版の割り込みの後で挟む（v0.2.0 の間は、その大規模改造の影響を受けず、改造の後にやるべきでないものだけ） | 道具と手入れ＝`clippy-199-lints`・`temp-path-exceptions-to-target`（見張りの例外表のファイルの一時の根を `target\test-roots` の下へ・`clippy-199-lints` の着地の後）・`areka-test-wait-wording`（テストの文言の無い待ち 31 か所を目印つきの待ちの部品へ・区分 B）・`wintf-gpu-test-load-flakes`（全体テストの負荷の下でだけ赤になる wintf の GPU の描画の試験 10 本・区分 B）・`areka-test-parallel-flakes`（並べて回したときだけ赤になる置き場の並びの読み返しと、同じゴーストを 2 つ同時に起こす実機の `--install` のテスト・区分 B・`areka-test-wait-wording` と同じウェーブに置かない）・`ukadoc-catalog-refresh`（`coverage-roadmap-refresh` の前に＝写しを新しくしてから数え直す方が安い）・`coverage-roadmap-refresh`・`balloon-dpi-switch-redraw`（モニタを移した後のバルーン・区分 B）・`config-parse-diagnostics`・`audit-app-leftovers`（本体の見直し 3 本の取り残し・同じファイルを触る v0.2.0 の spec の後）／測ることが本体（静かな机で 1 本ずつ）＝`present-emit-tail-latency`・`install-live-target-hazards`・`real-run-input-guard-observations`（再現が本体）・`helper-first-load-refusal`（再現が本体）・`tick-gate-adoption`（保留・刻みを省く門は既定で入っている・残りは測る側の直し（副指標の数の決まり・段③〔関数別〕の実採取・`draw-load-parity` の未計測の項目））／着手済みのテーマの後続のシェル内バルーン＝`balloon-font-file`・`text-typesetting` → `text-ruby`・`talk-fast-forward`・`balloon-markers`・`balloon-element-order`／バルーンのリンクと OS の連携＝`range-choice-tag` → `link-context-copy`／同梱バルーンの正典＝`shell-companion-balloon`／MCP の areka 独自ツール＝`mcp-shiori-query`・`script-impact-tiers`／SERIKO の引き金＝`seriko-script-triggers`・`seriko-interval-combinations`／持ち越し＝`balloon-break-position`・`anchor-style-canon`（途中で止めても困らないもの）／着せ替えのイベント＝`dressup-change-events`（ぱすたは受け手を持たず SSP にも 204 を返す・kanade の `schedule/events.rs` を `balloon-communicatebox` と分け合う）／文書の改名＝`doc-compat-architecture-rename`（区分 C・S・`doc/COMPAT_ARCHITECTURE.md` を `doc/compat-architecture.md` へ・本体の crate 分けと、この文書を名指す見直しが全部着地した後の 1 ウェーブで取る＝同じウェーブに置かない）／外の待ち＝`winget-release-automation`（配布と公開の列・v0.0.2 を出した手提出の PR 450070 が winget-pkgs に取り込まれてから始める）／待機のメモリ＝`idle-talk-growth`（トークごとに残る物を取り除き 1 時間の走りで `settled`・区分 B・リリースを遅らせる時には取らない＝今の版の着地とリリースを遅らせない席の空きでだけ取る・`windows` 系を使うファイルに触れうる＝`windows-rs-migration` の着地の後）＝**34 本** |
+- **後の版と版に縛らない列を v0.2.0 の間に割り込ませるときの注意**: v0.2.0 は wintf・dola の基幹（D2D の合成の決まり・描画メソッド・当たり判定・合成の精度・dola の割り込みの刻み・時刻の土台）を作り直す。v0.2.0 の着手から着地までの間に後の版や版に縛らない列から割り込みで取るのは、**その改造が触る場所（触るファイル・合成と描画の道・dola の時刻と割り込み・当たり判定）に触れず、改造の後に作り直しにならないもの**だけ。触れるもの・改造の後の形に乗るべきものは、v0.2.0 の着地まで待たせる。挟む前に、取る spec の brief（設計があれば設計）の触る場所を v0.2.0 の残りの spec と突き合わせ、重なりが 0 と示してから並べる。迷ったら挟まない。 残りの `windows-rs-migration` は `windows` クレートを使う全部のファイルと `Cargo.toml` を書き換えるので、その横の割り込みは、それらのファイルに触らず `windows` を新しく使わないものだけ。さらに、`windows` に直に依存するクレート（`areka-input`・`areka-runtime` ほか）を触る割り込みは、ファイルが重ならなくても取らない（約束の正本は「ウェーブ編成」の C37 の行）。
+
+### 旧「直列の列」のうち書き替えた行（プロパティの動く値）
+
+| **プロパティの動く値** | `crates/areka-sylphya/src/{actor,mirror,key,reader,vocab/dotted}.rs`・`persist/`・`areka-ghost/src/sylphya_wiring.rs` | ✅ `property-name-case-fold`（10-23 着地・`classify_set` の大小の迂回をふさぐ＝`property-query-channels` が書く道を開く前に着地させる）→ `currentghost-property-tree`（動く値を出す口の持ち主・読む道は `mcp-get-property` が作った）→ `currentghost-property-others` ∥ `system-property-values` → `property-catalog-lists` → `zorder-property`。`scope-currentmonitor-property`（2026-11-19 起票・読み手を足すだけ・この列の spec と同時に走らせない） |
+
+### 旧「直接修正候補」の頭書き（棚卸53）
+
+> **2026-12-09 棚卸53で直した**: ⑴ 版の段の数と着地の印（v0.2.0 は spec 0 本・v0.4.0 は `seriko-legacy-pattern-format` の印を外して `seriko-animation-options` を足した・数の行の合計 108）と、台帳の見出し（108 本）と区分の数（A 46・B 10・C 45・D 7） ⑵ 「次のリリースへの申し送り」に `windows-rs-boundary-prep`・`windows-rs-migration` の公開の口と依存の変化を 1 項目で足した ⑶ 台帳に `seriko-animation-options` の行を足し、シェルの element の列へ置いた。
+>
+> **直さずに各 spec へ渡したもの**: なし（着地した 2 本の残りは、完了の棚卸でその場で直したか、`seriko-animation-options` へ渡し済み）。
+>
+> **2026-12-08 棚卸52で直したもの・渡したもの**の全文は history「2026-12-09 棚卸53退避」の旧「直接修正候補」の頭書き。それより前は、そこから辿る。
+
+### 旧「生きている決まり」の 1（棚卸53）
+
+1. **着手の優先度は 4 区分＝A 開発者が起票を頼んだもの ＞ B バグ ＞ C ukadoc の拾い残し・バグでない持ち越し ＞ D 夢・据え置き・保留**（2026-10-07 開発者・10-05 の 3 段「① バグ ② リリース ③ MCP・バルーン・アニメーション」を改めた）。ウェーブは、依存の木（働きの依存＋同じソースファイルを触る spec＋直列の列の順）の先頭だけを「ぶら下がる未完了の spec の数 → 区分 → 起票の古さ」で並べ、上から互いに触るファイルが重ならない最大 8 本を取る（手順の正本は `/kiro-next` のスキル）。据え置き・保留・取り下げ予定は木に入れない。**測ることが本体の spec（遅れ・性能・負荷の再現）はウェーブに並べない**。バグかどうかは実測で分ける（利用者から見える実害／潜在／テストの穴／正典の追加）。
+
+### 旧「棚卸53の裁定」
+
+## 棚卸53の裁定（2026-12-09・main `31ef6414`・開発者指示＝`/kiro-next` の定めどおり）
+
+> 棚卸52（12-08・main `899249f7`）の後、C37 の 2 本（`seriko-legacy-pattern-format` PR#576・`windows-rs-migration` PR#577）が全部着地し、v0.2.0 の spec が 0 本になった。`seriko-legacy-pattern-format` の要件の討議で `seriko-animation-options` が起票された（台帳の行と版の段はこの棚卸で置いた）。
+
+1. **測り直した範囲**: 0 本。速い道を使った（前の棚卸の見込みの C38＝リリースをそのまま進める）。リリースの門のウェーブには割り込みを入れないので、割り込みの候補も測り直していない。
+2. **残り物の仕分け**: 道具（`leftovers.py`）の出力 69 行を進行役が読んだ。着地した 2 本の残りは、完了の棚卸でその場で直した（揺れた確保の檻 2 本・基のインターフェースへの読み替え 10 か所・旧書式の呼び出しの試験）か、設計の討議で `seriko-animation-options` へ渡し済み。持ち主のいない新しい残りは 0。古い spec の道の参照も 0。
+3. **すぐ直したもの**: 「直接修正候補」の頭書きのとおり（版の段と台帳の数・リリースへの申し送り 1 項目・新しい spec の台帳の行と列）。
+4. **ウェーブ C38＝リリース**: v0.2.0 の行の spec は全部着地した。版の行が書く最後の手順は、開発者が打つ `/update` とその PR の squash の統合、その後の `/release 0.2.0`。ほかに版の門として書いた確かめ（実機の手順など）は無い。`/kiro-wave` はリリースの塊からは何も起こさない。
+5. **割り込み**: 入れない（版上げが `Cargo.lock` の 1 本だけの席を持つ・スキルの「Release gate」）。後の版の spec は、タグの後の棚卸で v0.3.0 を今の版として選ぶ。移行の横で取れなかった候補（`windows` 系を使うファイルや `windows` に直に依存するクレートを触るもの・`idle-talk-growth`）は、その棚卸で測り直す。
+6. **新しい spec の置き場**: `seriko-animation-options`（区分 C・M の見込み・Opus）を、上流の `seriko-legacy-pattern-format` と同じ v0.4.0 の行（最低限のアニメーション）と、シェルの element の列（読み手の `shell/{decode,model}.rs`）に置いた。
+7. **Fable/Opus**: このウェーブに spec は無い。`seriko-animation-options` は Opus（先例の無い境界も並行の保証も新しく引かない＝再生の門と重ね順は今の持ち場に足す）。
+8. **見つけた穴**: v0.1.0 の後の `windows-rs-boundary-prep`・`windows-rs-migration` の公開の口と依存の変化が「次のリリースへの申し送り」に無かった＝足した（`/release` の段 1 が読む）。
+9. **決めを仰ぐもの（ウェーブを止めない）**: ⑴ `seriko-animation-options` の版（v0.4.0 に置いた・ukadoc の拾い残しとして「いつか」へ下げてもよい） ⑵ 棚卸52からの持ち越し＝`element-animation-easing` を dola の側だけに組み直すか（推奨）・`tick-gate-adoption` の残りを範囲として残すか（推奨 残す）。
+

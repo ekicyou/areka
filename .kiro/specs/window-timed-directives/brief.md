@@ -92,18 +92,6 @@
 
 > **2026-11-20 開発者との議論の決め**（全文は `doc/ideas/novel-decisions-2026-11-20.md`）: 値を時間で変える仕組みは、dola が持つ（開発者「イージングはdolaの仕事」）。この spec の Approach の「途中の値は、始まりの時刻と長さから毎フレーム計算する」は、areka の中に手書きする意味ではなく、dola の口を使う形で読む。
 
-## 2026-12-07 棚卸51の再測定（main 92e740f6）
-- 前提の変化: 起票の後で初めての測り直し。本文の現状は今も当たる（`crates/areka-runtime/src/move_cue_args.rs:75`・`189` の `TimedMoveImmediate`・`\![set,alpha]`・`\![set,scaling]`・`\![moveasync]` の受け口は無い）。2026-11-20 の作り直し（`doc/ideas/novel-redesign-2026-11-20/07-timed-values.md`）で、この spec は「dola の口を呼ぶだけ」になり、先に dola の口 4 つと `DolaAnimator` の結線が要る。その単位は「v0.2.0 の末尾」の案だったが起票されず、持ち主が居ない（main に口は 0 件）。
-- 触るファイル: `crates/areka-sakura/src/compile.rs`（623）・`crates/areka-runtime/src/{move_cue,move_cue_args,move_cue_place,frame,scope_scale,consumer_ledger}.rs`・`crates/areka-runtime/src/lib.rs`（線 `move_tx` の 175・529 行・新しいファイルの `mod`）・`crates/areka-emo-present/src/scale.rs`（`app_scale` の席）・`crates/areka-session/src/ghost_session_scope_scale.rs`・`crates/areka-placement/` の窓を動かす所・網羅台帳・`doc/COMPAT_ARCHITECTURE.md` §8。
-- 規模: 11〜15 タスク（07 の 13 章）。dola の口と結線を引き取るなら 18〜25。
-- 先に要るもの: dola の口と結線（持ち主なし）。引き取らなければ今は先頭でない。
-- 優先度の区分: A（11-19 開発者「areka 環境に実装の起票投げておいてね」）。
-- 要件定義のモデル: Opus（時刻は dola の区間の評価に乗る・口を足すのも dola の今ある公開の口への追加）。
-- 分割の案: なし。持ち主の無い口は、この spec が引き取るか、`element-animation-easing` を dola の側に切り直して先に置くか（同 brief の棚卸51の節）。
-- 見つけた穴・古くなった記述: Boundary Candidates の `crates/areka/src/ghost_session_scope_scale.rs` は今 `crates/areka-session/src/ghost_session_scope_scale.rs`。
-- 同じウェーブに置かない相手: `shell-balloon-scale-setting`（`app_scale` の席・倍率の知らせ）・`parallel-visual-script` と `sakura-time-directives`（`compile.rs`）・`element-animation-easing`（`move_cue_args.rs`・`consumer_ledger.rs`）。
-- v0.2.0 の間の割り込み: 不可（先頭でない。`crates/areka-runtime/src/lib.rs` と `crates/areka-placement/` の窓を動かす所〔`follow/window_move.rs` ほか〕は `windows` を使うファイル）。
-
 ## 2026-12-08 申し送り: pasta の用語の読み替え
 
 この brief は、ノベルの働きを pasta の用語表（pasta の `.kiro/steering/novel-terms.md`）の言葉で書く。日付の付いた設計メモ（`doc/ideas/` の下）と `.kiro/steering/roadmap-history.md` は古い言葉のままなので、次の読み替えで読む。
@@ -116,3 +104,16 @@
 - 物語（演じている中身） → **演劇**（`type,play` の入れ物の「劇」とは別）
 - 名前の種類は 3 つ: モード（「〜モード」で値を渡し、続く）・命令（その場で 1 回）・ト書き（その 1 本に効く）。要件ではこの区別で名付ける。
 - pasta の取り決めの章（`book/src/reference/baseware-contract.md`）の見出しが 2 つ変わる: 「続き・早送り・高速再生」→「続き・進める・既読スキップ」、「並走」→「パラレル」。見出しへ飛ぶリンクを足すときは新しいアンカー（`#続き進める既読スキップ`・`#パラレル`）を使う。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+- 前提の変化: v0.2.0 は出す段になり、今の版は v0.3.0。この spec は次の版（v0.4.0）の割り込みの候補として測った。棚卸51の後に同じファイルへ入ったのは `sakura-raise-directive`（`compile.rs`・`consumer_ledger.rs`）と `windows-rs-migration` だけで、本文の事実は変わらない。`\![move]` の時間は今も `crates/areka-runtime/src/move_cue_args.rs:75`・`189` の `TimedMoveImmediate` で最終位置へすぐ置く。`\![set,alpha]`・`\![set,scaling]`・`\![moveasync]` の受け口は無い。
+- 先に要るもの: dola の口 4 つ（始める・印で終える・止める・値を読む）と wintf の `DolaAnimator` の本番の結線は、今も持ち主が居ない（`crates/dola/src` に口は 0 件・`DolaAnimator` の使い手は wintf の中の再公開とテストだけ）＝持ち主が決まるまで先頭でない。持ち主の案は、`element-animation-easing` を dola の側に組み直すこと（同 brief・棚卸53の決めを仰ぐもの ⑵）。
+- 触るファイル（行数は今）: `crates/areka-sakura/src/compile.rs`（589）・`crates/areka-runtime/src/{move_cue.rs(426),move_cue_args.rs(256),move_cue_place.rs(247),frame.rs(519),scope_scale.rs(129),consumer_ledger.rs(419),lib.rs(759)}`・`crates/areka-emo-present/src/scale.rs`（209・`app_scale` の席）・`crates/areka-session/src/ghost_session_scope_scale.rs`（122）・`crates/areka-placement/src/follow/window_move.rs`（919＝1,000 行の手前・足す分は新しいファイルへ）ほか窓を動かす所・網羅台帳・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 規模: 11〜15 タスク。台本の `--easing`（4〜6）を引き取るなら 15〜21、dola の口と結線（7〜10）まで引き取るなら 18〜25。
+- 優先度の区分: A（11-19 開発者「areka 環境に実装の起票投げておいてね」）。
+- 要件定義のモデル: Opus（dola の口を呼ぶだけ・台本の時刻の表は今の走査に長さを足すだけ）。
+- 分割の案: なし。
+- v0.3.0 の 6 本と `idle-talk-growth` と重なるファイル: `text-reveal-fade`（`consumer_ledger.rs` の受け取り手の表と一致の検査）。`defaultx-canon` とは窓の位置の所が近いが、触るファイルは分かれる（こちらは `move_cue*.rs`・`frame.rs`・`follow/window_move.rs`、あちらは `config.rs`・`resolver.rs`・`chain_*.rs`・`persist*.rs`・`follow/work_area_clamp.rs`・`frame/drain_resnap.rs`）。
+- 同じウェーブに置かない相手: 上の `text-reveal-fade`・`shell-balloon-scale-setting`（`app_scale` の席）・`parallel-visual-script` と `sakura-time-directives`（`compile.rs`）・`element-animation-easing` を今の形のまま取る場合（`move_cue_args.rs`・`consumer_ledger.rs`）。
+- 依存のクレートの足し外し: 無し。静かな机・全体テストの前後の比べ・長い走り: 要らない。
+- 見つけた穴・古くなった記述: Boundary Candidates の `crates/areka/src/ghost_session_scope_scale.rs` は今 `crates/areka-session/src/ghost_session_scope_scale.rs`（棚卸51から持ち越し）。
