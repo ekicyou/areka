@@ -196,7 +196,7 @@ pub fn read(monitor: MonitorHandle) -> windows_core::Result<MonitorOutput>; // �
 **Responsibilities & Constraints**
 - `Ok(mode)`: `mode == DISPLAYCONFIG_ADVANCED_COLOR_MODE_HDR` だけを「HDR である」とする。WCG・SDR・知らない値は「HDR でない」。閉包は呼ばない。
 - `Err(status)`: `fallback_noted.call_once` の中で倒しの `info!` を出し、閉包で第 1 版のビット欄を読み、`advanced_color_enabled`（ビット 1 だけ）で決める。閉包の `Err` はそのまま返す。
-- どちらの道でも、決めた後に判定の `debug!` を 1 行出す。
+- どちらの道でも、決めた後に判定の `debug!` を 1 行出す。tracing は呼び所ごとに欄の組が決まるので、呼び所は第 2 版の枝と第 1 版の枝の 2 つに分ける（第 2 版の枝は `color_info = "v2"`・`active_color_mode`〔生の数のまま〕・`hdr`、第 1 版の枝は `color_info = "v1"`・`hdr`）。`Option` で 1 つの呼び所にまとめると `Some(0)` と出て手順の字面 `active_color_mode=0` と合わない。
 
 **Contracts**: Service [x]
 
@@ -219,7 +219,7 @@ fn decide_hdr(
 | 段 | いつ | 文言の頭（試験と手順が引く） | 欄 |
 |----|------|------------------------------|----|
 | `info!` | プロセスで初めて第 1 版へ倒したとき 1 回 | `[display_config] advanced color info 2 refused` | `status`（第 2 版の返り値の番号） |
-| `debug!` | 判定のたび（窓ができたとき・読み直しのたび。毎フレームではない） | `[display_config] hdr decided` | `color_info`（`"v2"`／`"v1"`）・`active_color_mode`（`"v2"` のときだけ・数）・`hdr` |
+| `debug!` | 判定のたび（窓ができたとき・読み直しのたび。毎フレームではない）。呼び所は第 2 版の枝と第 1 版の枝の 2 つ | `[display_config] hdr decided` | 第 2 版の枝: `color_info = "v2"`・`active_color_mode`（生の数）・`hdr`／第 1 版の枝: `color_info = "v1"`・`hdr` |
 
 - 倒しを `warn!` にしないのは、古い OS では倒すのがふつうの道で読み直しのたびに起きるため（`display_info.rs` の前例と同じ `info!` 1 回）。
 - 判定の `debug!` は、ACM の画面の実機の確かめで「その画面が本当に WCG と答えたか」を見分けるために置く（`surface_tone.rs` の `output white re-read` は「HDR か」と倍率しか出さないので、ACM が入らず SDR と答えた場合と区別できない）。
