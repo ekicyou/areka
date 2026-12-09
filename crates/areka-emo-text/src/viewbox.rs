@@ -162,7 +162,7 @@ pub(crate) use diff::{LineKey, LineSpec, PxRect, collect_lines, line_range};
 mod axis_tests;
 #[path = "viewbox_fade.rs"]
 mod fade;
-pub(crate) use fade::LineGlyphFade;
+pub(crate) use fade::{LineFade, LineGlyphFade, glyph_text_range};
 #[cfg(test)]
 #[path = "viewbox_fade_tests.rs"]
 mod fade_tests;

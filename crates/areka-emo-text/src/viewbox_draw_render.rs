@@ -94,6 +94,26 @@ impl ViewboxExecutor {
         styles: &StyleTable,
         scratch: &mut RecordScratch,
     ) -> Result<bool, TextLayerError> {
+        let result = self.render_frame(
+            canvas, window, font, mode, contract, surface, world, styles, scratch,
+        );
+        self.line_fades.clear();
+        result
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_frame(
+        &mut self,
+        canvas: &ContentCanvas,
+        window: &VisibleWindow,
+        font: &ResolvedFont,
+        mode: WritingMode,
+        contract: &ScaleContract,
+        surface: &mut TextSurface,
+        world: &mut World,
+        styles: &StyleTable,
+        scratch: &mut RecordScratch,
+    ) -> Result<bool, TextLayerError> {
         let size = surface.size();
         let format = self.ensure_format(font, mode)?;
 
@@ -286,6 +306,16 @@ impl ViewboxExecutor {
             None
         };
 
+        let marks = self
+            .mark_fading(index, &layout, resident, font, styles)
+            .inspect_err(|_| self.line_store.forget(index))?;
+        // 見分けの筆を差した後の失敗では行を捨てる（既定だけの行は次の描きが効果を解除しない）。
+        let forget_marked = |exec: &mut Self| {
+            if !marks.is_empty() {
+                exec.line_store.forget(index);
+            }
+        };
+
         // 下線: 色と重ね表示の効果を焼いた後に、下線の区間がある行だけ集める
         // （効果はブラシとして線の色になる）。原点は字を描く原点と同じ（DirectWrite の
         // 画素への寄せが字と同じベースラインを返す）。行の箱が丸ごと範囲の外の行の線は
@@ -324,9 +354,12 @@ impl ViewboxExecutor {
 
         // 印: 目印の字ごとに 1 字分の枠を選択肢の帯と同じ式
         // （帯の太さは行の太さ・ずれ 0）で求め、丸か絵の塗りを組む。
-        let markers =
-            self.marker_paints(run, line.extent, font, styles, (dx, dy), block_offset, mode)?;
-        let text_brush = self.solid_brush(color_f(font.color), "CreateSolidColorBrush")?;
+        let markers = self
+            .marker_paints(run, line.extent, font, styles, (dx, dy), block_offset, mode)
+            .inspect_err(|_| forget_marked(self))?;
+        let text_brush = self
+            .solid_brush(color_f(font.color), "CreateSolidColorBrush")
+            .inspect_err(|_| forget_marked(self))?;
 
         self.line_styles = line;
         Ok(Some(LineDraw {
@@ -336,6 +369,7 @@ impl ViewboxExecutor {
             hover,
             strokes,
             markers,
+            marks,
         }))
     }
 
@@ -548,6 +582,12 @@ pub(super) struct LineDraw {
     pub(super) strokes: Vec<(RectF, Option<ID2D1Brush>)>,
     /// 塗る印（目印の字ごと・印の無い行は空）。
     pub(super) markers: Vec<MarkerPaint>,
+    /// 薄れている途中の字に差した見分けの筆（その字の無い行は空）。
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "薄れている途中の字を焼き分けるまで本番は読まない")
+    )]
+    pub(super) marks: Vec<super::fade::FadeMark>,
 }
 
 /// 印 1 つの塗り（画像の画素・合成スケール k の変換の下で塗る）。
@@ -648,7 +688,7 @@ pub(super) fn expand_overhang_for_band(
 /// **連続**グリフ subrange を採り、その手前までの累積を `startPosition`・subrange の累積長を
 /// `length` とする（境界がグリフ境界に一致するため中心判定が浮動小数誤差に頑健）。交差グリフ
 /// なしは `None`（効果を適用しない）。
-fn segment_text_range(
+pub(super) fn segment_text_range(
     glyphs: &[PositionedGlyph],
     inline_range: (f32, f32),
 ) -> Option<DWRITE_TEXT_RANGE> {

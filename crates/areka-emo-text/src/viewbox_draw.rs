@@ -133,6 +133,8 @@ pub struct ViewboxExecutor {
     forget_lines: bool,
     /// 文字を焼く絵の形式と DC の精度を決める合成の色空間。
     compose: ComposeMode,
+    /// このフレームの行ごとの薄れている途中の字（渡されなかったフレームは空）。
+    line_fades: Vec<crate::viewbox::LineGlyphFade>,
     /// テスト観測用: 塗りブラシを実際に作った回数。
     #[cfg(test)]
     created: usize,
@@ -202,6 +204,7 @@ impl ViewboxExecutor {
             line_styles: Default::default(),
             forget_lines: false,
             compose: ComposeMode::U8,
+            line_fades: Vec::new(),
             #[cfg(test)]
             created: 0,
             #[cfg(test)]
