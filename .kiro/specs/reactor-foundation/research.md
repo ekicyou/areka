@@ -429,7 +429,7 @@ crates.io の版は `0.0.0`（2026-04-27）・`0.100.0`（2026-09-03）・`0.101
 ソースを読んで確かめたこと:
 
 - 【確認済み】`windows-bindgen` 0.103.1 の `expand_input`: フォルダを入力にすると、その直下の拡張子 `winmd` のファイルだけを読む（ほかのファイルは無視）。
-- 【確認済み】上流の `NotifyIconBuilder::build`（`src/native/notifyicon/mod.rs`）: `LoadImageW(NULL, 道, IMAGE_ICON, SM_CXSMICON, SM_CYSMICON, LR_LOADFROMFILE)` → 受け口の窓（クラス名 `windows-notifyicon`・見えない）→ `Shell_NotifyIconW(NIM_ADD)` → `NIM_SETVERSION`。どれかが失敗すると `Err`。呼び手（`src/native/app/application.rs`）は `builder.build().unwrap()`。Explorer の起こし直し（`TaskbarCreated`）の出し直しも `recover().unwrap()`。
+- 【確認済み】上流の `NotifyIconBuilder::build`（`src/native/notifyicon/mod.rs`）: `LoadImageW(NULL, 道, IMAGE_ICON, SM_CXSMICON, SM_CYSMICON, LR_LOADFROMFILE)` → 受け口の窓（題 `windows-notifyicon`・クラス名 `windows-window.Window.0.101.0`・見えない）→ `Shell_NotifyIconW(NIM_ADD)` → `NIM_SETVERSION`。どれかが失敗すると `Err`。呼び手（`src/native/app/application.rs`）は `builder.build().unwrap()`。Explorer の起こし直し（`TaskbarCreated`）の出し直しも `recover().unwrap()`。
 - 【確認済み】上流は絵を、宣言を初めて当てたときと、宣言の道が変わったときにだけ読む。同じ道の宣言を返し続ける限り読み直さない。
 - 【確認済み】上流の `eprintln!` は、絵・文言の差し替えを Shell が断ったときの 2 か所と、`windows_cast_diagnostics` の cfg の下だけ。
 - 【確認済み】`crates/wintf/src/runtime/mod.rs`: `WinApp` の初期化が `SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)` を呼ぶ（上流と同じ値）。

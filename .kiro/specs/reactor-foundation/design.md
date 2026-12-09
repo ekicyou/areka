@@ -875,7 +875,7 @@ pub(crate) fn discard(source: &NotifyIconSource);
 | `Shell_NotifyIconW(NIM_ADD)` が断ると panic する。Explorer の起こし直しの出し直しの失敗でも panic する | 先の確かめ（`Shell_TrayWnd` と見えない状態の登録の試し）・落ちの報告（`panic_report`）。確かめの後の隙と、Explorer の起こし直しの出し直しの失敗は残る（受け入れる） |
 | 呼び戻しの中の panic は巻き戻らず、プロセスごと止まる | 落ちの報告（検知の対象外） |
 | 止まるとき通知領域のアイコンが消える（`Drop` の `NIM_DELETE`） | 実機（止めた後に受け口の窓が 0） |
-| 通知領域のアイコンの受け口の窓のクラス名 `windows-notifyicon` | 実機の確かめの窓の列挙 |
+| 通知領域のアイコンの受け口の窓の題 `windows-notifyicon`（クラス名は `windows-window.Window.0.101.0`） | 実機の確かめの窓の列挙 |
 | 起動のときのプロセス全体の操作: `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)`（戻り値は捨てる）・呼んだスレッドの `CoInitializeEx(STA)`・`AddPackageDependency` がプロセスのパッケージの並び（DLL の探し先）に Windows App Runtime を足す（areka の門の呼び出しも同じ） | areka は `WinApp` の初期化で同じ値を先に決めている（確認済み）ので上流の呼び出しは何も変えない。reactor のスレッドは `spawn_actor` の新しいスレッドで、先に COM を初期化する物が無い（確認済み）。実機 `cycle` の出た矩形と `reactor_ready` |
 | XAML の `Application` はプロセスに 1 つ | `foundation_tests`（2 回目の `start` を断る） |
 | 一部の失敗を `eprintln!` で出す（絵・文言の差し替えの失敗の 2 か所） | 絵も文言も変えないので通らない（確かめ無し） |
