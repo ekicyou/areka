@@ -204,7 +204,7 @@
   - _Dispatch: mechanical — 文の中身を設計が決めている_
   - _Requirements: 1.3, 1.4, 1.10, 3.8, 7.5, 7.6, 8.12_
 
-- [ ] 6.2 (P) 利用者向けの説明書とテストの手引きを直す
+- [x] 6.2 (P) 利用者向けの説明書とテストの手引きを直す
   - `README.md` と `dist/README.txt` の対応する OS を Windows 11 以降にし、Windows App Runtime（要る版以上）が入っていれば通知領域に areka のアイコンが出ること、入っていなくても今の機能が動くことを書く。確かめの走りの環境変数は載せない
   - `doc/testing.md` に実機の確かめ（`AREKA_REACTOR_REAL_RUN`・排他テストの机・`target\` の下）の回し方を書く
   - 3 つの文書に上の文が在り、`dist/README.txt` の文字コードと改行が今のまま
