@@ -589,7 +589,7 @@ impl BalloonPropsTable {
 
 ##### State Management
 
-- **State model**: 「System Flows」の表の状態の移りのとおり。`install` の選び直しは 1 つの決まり（`requested` → 前の `selected` → 0 のうち新しい `faces` に在る最初のもの。装着では前の `selected` が無い）。
+- **State model**: 「System Flows」の表の状態の移りのとおり。`install` の選び直しは 1 つの決まり（`requested` → 前の `selected` → 0 のうち新しい `faces` に在る最初のもの。装着では前の `selected` が無い。どれも無い束〔面 0 の計画が作れず外れた束〕は束の最初の面を採り、不変条件を保つ）。
 - **文字への直し**: 整数は `to_string`（1.5）。`BackgroundColor` は `R,G,B`（空白なし）。`Vertical` は `1`／`0`。`Num` は `selected`、`Count` は `image_count`。
 - **Concurrency**: `RwLock` 1 つ。書き手は鍵の外で導出と測りを済ませ、鍵を持つのは写しを入れ替える間だけ。読み手は値を文字にして写したら鍵を外す。毒（前の持ち主の panic）は中身で続ける（`ScopeWindowTable` と同じ）。鍵の中でほかの鍵・チャネル・OS を触らない。
 - **持ち主**: `wire_runtime` が 1 つ作り、`RuntimeWiring`（UI の書き手用）と `CueSinkSources`（台本のスレッドの受け口用）へ複製を渡す。**`RuntimeWiring::new` の引数は変えない**（呼ぶ所が 7 か所あり、うち `crates/areka/src/runtime_tests/spine.rs` は idle-talk-growth の持ち場）。`RuntimeWiring::new` は空の表と既定の行送りの設定値で始め、`wire_runtime` が `new` の後に 1 つの設定口（`RuntimeWiring::set_balloon_props(table, config)`・`seriko.zorder` の土台の設定口と同じ形）で本物を渡す。`areka-session` は `RuntimeWiring::property_tables()` から複製を受けて読み手に持たせる。SHIORI だけの読み直しは `RuntimeWiring` と `CueSinkSources` を保つので、表も面もそのまま引き継ぐ。

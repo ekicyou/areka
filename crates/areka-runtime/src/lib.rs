@@ -12,6 +12,8 @@ pub mod assets;
 mod balloon_background;
 /// バルーンの上の滞在の集合（可視性の相が読み、入力の側が書く）。
 pub mod balloon_hover;
+pub mod balloon_props;
+pub(crate) mod balloon_props_derive;
 pub mod balloon_visibility;
 #[allow(
     non_snake_case,
