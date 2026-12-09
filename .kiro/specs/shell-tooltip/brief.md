@@ -70,18 +70,13 @@
 - **実機の確かめに 1 項目足す: 主画面より上に置いた画面でツールチップを出す**。完了 `wintf-tooltip` は、ツールチップの位置を OS へ渡すときに 2 つの座標を 16 ビットずつに詰める（`crates/wintf/src/ecs/tooltip/os.rs` の `make_lparam`・負の座標は 2 の補数のまま）。OS が符号付きで読むかは実機でしか決まらない。同 spec の `tasks.md` の Implementation Notes は、3.1 で「負の座標の画面で出す確かめを入れる」と書き、6.1 で「y が負の画面が無いので負の y の詰め方は未確認」と残した。
 - areka からこの口を最初に使う spec（本 spec か `balloon-link-hover`）の実機の確かめで、主画面の上に画面を置き、そこでツールチップの位置が合うかを見る。ずれたら wintf の側の不具合として起票する（本 spec の中では直さない）。
 
-## 2026-11-01 棚卸㉝の再測定（main 13b80ab1）
-- **前提の変化**: 追跡を作る 2 本が着地した（✅ `mouse-click-wheel-events` 10-24・✅ `shell-mouse-cursor` 10-30）。窓ごとの「今どの当たり判定の上に居るか」は `crates/areka/src/input_events/hover_region.rs`（105・`HoverState`・置き場は `MouseWiring.hover`）に在り、説明に「後の `shell-tooltip` は `HoverState` を読む口を足して使う」と書いてある＝この spec は読むだけ。wintf のツールチップの口を areka で使うコードは今も 0。tooltipブレスは今も記録なしに捨てられる。✅ `popup-menu-extra-resources`（11-01）が SHIORI のリソースの許可の表（`crates/areka-kanade/src/schedule/resources.rs` の `ALLOWED_RESOURCE_IDS`・名前を固定したテストつき）を 15 名にした＝`tooltip` を足すと 16 名。照会の組み立て `resource_get`（110 行目）と kanade の `KanadeMsg::ResourceQuery`（`msg.rs` 252 行目・欄は `ids` と返信端だけ）は今も Reference を付けない形だけ＝付ける形を 1 つ足す。
-- **触るファイル**（行数・プロパティを外した形）: `crates/areka-parsers/src/shell/` の新しい転記のファイルと `shell/mod.rs`（80）／`crates/areka-emo-present/src/shell_target.rs`（**951＝上限の近く**・✅ `shell-scale-linkage` が 757 から増やした＝足す前に中のテストか処理を兄弟へ出す）／`crates/areka/src/input_events/` の新しいファイルと `input_events/mod.rs`（612）・`hover_region.rs`（105）・`crates/areka/src/emo2_boot/hit_region.rs`（167）／`crates/areka-kanade/src/schedule/resources.rs`（407）・`actor_resources.rs`（107）・`msg.rs`（586）／台帳 `assets.toml`・`shiori.toml` の行。`emo2_boot/mod.rs`（828）は配線を `input_events/` に置けば触らない。依存の追加・emo-text の新しいファイルは無い。
-- **規模**: 8〜12 タスク（`shell_target.rs` を先に分ける 1 つを含め、追跡を使う分で下の方）。プロパティまで持つと 13〜16。
-- **先に要るもの**: 働きの上では無し（入力の列の最後で、先頭）。プロパティの部分だけ `currentghost-property-tree`（未着手）＝外す。ファイルの上では `balloon-link-hover`（同じ wintf の口・`resources.rs`）・`shell-hover-animation`（`input_events/` の追跡）・`collisionex-regions`（当たり判定）・kanade の `msg.rs` を触る spec と同じウェーブに置かない。
-- **`balloon-communicatebox` との重なり**: 配線を `input_events/` に置けば、あちらの一覧（バルーンの読み手・`consumer_ledger*.rs`・`emo2_boot/{mod,runtime_boot}.rs`・`schedule/events.rs`・`status.rs`・`menu/mod.rs`）と共有のファイルは無い。ただし、あちらが入力欄の文字を「マウスとキーの知らせの今の道」で返す形にすると `input_events/mod.rs` で重なり得る＝並べるなら設計の前に照らす。
-- **人の手・机**: **人の手の実機の確かめが要る**（棚卸㉓の申し送りの「主画面より上に置いた画面での位置」は画面の並べ替えが要る）＝席の空きに挟む候補にならない（棚卸㉖のまま）。マウスを当たり判定に止めて出るかの確かめは排他テストの机で SendInput。静かな机・前後の全体テストの比べは要らない。
-- **優先度の区分**: A のまま（開発者 10-05「キャラクター窓のツールチップも起票する」）。段は「その他」・版に縛らない（ぱすたはツールチップを使わない）。
-- **要件定義のモデル**: Opus のまま（wintf の口・当たり判定の追跡・リソースの照会のどれも先例がある）。
-- **分割の案**: 無し（プロパティは `currentghost-property-tree` 側へ）。
-- **見つけた穴・古くなった記述**: 正典は「シェル側設定がある場合はそちらが優先される」＝tooltipブレスが SHIORI の `tooltip` より先で、プロパティの差し替えとの順だけが議題に残る（棚卸㉓のまま）。台帳 `property.toml` の `currentghost.seriko.tooltip.*` の 5 行（1007〜1063 行目）の持ち主は `currentghost-property-tree`＝本 spec は文字の表と差し替えの口まで。本文 Constraints の「シェルの element の列（`shell/{model,decode}.rs`）に掛かる見込み」は 2 つ目の転記にすれば掛からない。本文 Out の「マウスカーソルの差し替え」の持ち主は ✅ `shell-mouse-cursor`（着地済み）。
-
 ## 2026-11-01 棚卸㉝の後の開発者の決め
 
 2026-11-01 開発者の承認（棚卸㉝の後・ツールチップは「境界領域です。リアクター描画にした方が良い可能性がある。WinUIで描画できる要素ですからね」）＝版に縛らない列から windows-reactor 待ちの段へ移した。中身の大半はツールチップを出すことで、読み取り（surfaces.txt の tooltipブレス・SHIORI の `tooltip`）は小さいので、描き方が決まってから一緒に作る。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+- **前提の変化**: ツールチップは windows-reactor で描く決め（棚卸54）＝wintf のツールチップの口（`crates/wintf/src/ecs/tooltip/`）でなく、`areka-reactor` に集めるフライアウトで出す。Approach の「`wintf-tooltip` の口を使う」と Upstream の `wintf-tooltip` は、`reactor-foundation` に置き換わる。ツールチップの種類（`Flyout`・`ToolTip`・`Popup`）は `reactor-popup-menu` の議題 6 の答えを受ける。
+- **先に要るもの**: `reactor-foundation`（と、種類の答えのために `reactor-popup-menu` の実機の確かめ）。
+- **前の再測定から引き継ぐこと**（場所は測り直した）: 当たり判定の上に居るかの追跡は `crates/areka-input/src/hover_region.rs`（120・`HoverState`）に在り、この spec は読むだけ。SHIORI のリソースの許可の表は `crates/areka-kanade/src/schedule/resources.rs`（299）＝`tooltip` を 1 名足す。`crates/areka-emo-present/src/shell_target.rs` は 986 行で上限の近く＝足す前に中身を兄弟へ出す。プロパティ `currentghost.seriko.tooltip.*` は `currentghost-property-tree` の持ち物。
+- **人の手・机**: 人の手の実機の確かめが要る（主画面より上に置いた画面での位置＝棚卸㉓の申し送り。reactor で描けば wintf の座標の詰め方の件は外れるが、位置の確かめは残す）。
+- **規模**: 8〜12 のまま（wintf の口の代わりに `areka-reactor` のフライアウトの口を使う）。**優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま。

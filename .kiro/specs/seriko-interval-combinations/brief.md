@@ -121,11 +121,10 @@
 - 後から見えた部品の 3 語の起点は `origin.rs`（区間の頭）と `parts_walk.rs` の `edge_origin` が求める。② の辺は着せ替えが有効になった時刻（`LoopRuntime.binds_on`）を区間の頭の下限に取る。組み合わせの語で新しい辺の種類を足すなら、辺ごとの述語と起点の求め方も決める必要がある。
 - 参照: `.kiro/specs/completed/seriko-trigger-lottery-gaps/design.md` の D1〜D5・「部品と口」。
 
-## 2026-12-08 棚卸52の再測定（main 899249f7）
-- **前提の変化**: `idle-alloc-churn` が seriko を組み替えた。一番上の再生の進め方 `advance_top_plays` は新しい `crates/areka-seriko/src/looper_play.rs`（181 行・99 行目）へ出て、`looper.rs` は 908 行に減った。着せ替えの番人（`BindRandom`）は `looper.rs` 609 行目・`looper_play.rs` 144〜154 行目・`parts.rs` 214 行目。`normalize_interval` は `shell/decode.rs` 543 行目、`is_bind_interval` は `plan.rs` 835 行目、`is_always_interval` は `nesting.rs` 66 行目。v0.2.0 の残り 2 本は合成（emo-compose）と seriko に触らないので、前の「v0.2.0 の間は挟まない」は外れた。
-- **触るファイル**: 合成の `plan.rs`（891）・`nesting.rs`（489）・`nesting_step.rs`（81）・`plan_always.rs`（173）・`plan_extent.rs`（268）・`bind_steps.rs`（209）と兄弟のテスト、seriko の `table.rs`（611）・`parts.rs`（974）・`looper.rs`（908）・`looper_play.rs`（181）・`parts_walk.rs`（318）・`origin.rs`（254）と兄弟のテスト。数値つきの組み合わせを採るなら `shell/decode.rs`（800）。台帳 `assets.toml` の `always:1` の行・`doc/COMPAT_ARCHITECTURE.md` §8。**`parts.rs` 974 行は上限の近く**＝足すなら最初のタスクで外へ出す。どれも `windows` クレートを使わず、`idle-talk-growth` の直しの候補とも重ならない。依存の追加は無い。
-- **規模**: 6〜9 のまま（議題 1 で `always` を含まない組み合わせまで入れるなら +1〜2）。
-- **先に要るもの**: 働きの依存は無い（先頭）。同じウェーブに置けない相手: seriko の列の `seriko-script-triggers`、`seriko-legacy-pattern-format`（`looper.rs`・数値つきの組み合わせを採るなら `shell/decode.rs`）、`shell/decode.rs` を触る `config-parse-diagnostics`（数値つきの組み合わせを採るときだけ）。「再生していないあいだ pattern0 を描くか」を SSP で測って決めることと、実機の確かめが残る。静かな机は要らない。
-- **優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま（組める語の決めは今の `Interval` と `+` の読みの延長で、骨組みの分かれ道ではない）。**分割の案**: なし。
-- **見つけた穴・古くなった記述**: 台帳 `assets.toml` 6092 行目（`always:1` の備考）の末尾「組み合わせは areka-P0-seriko-trigger-intervals が引き受ける（担当欄）。」は今も付け替えの前のまま。`endtalk`・`starttalk`・`yen-e` の行の備考（7080・7716・7954 行目）の「駆動する 3 つの語」「2 語だけ」も残る。
-- **v0.2.0 の間の割り込み**: 可（触るファイルは `windows` を使わず、`Cargo.toml` に触れず、`idle-talk-growth` の候補とも重ならない）。
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+- **版**: v0.4.0 に入れた（棚卸54の決め）。`shell-hover-animation`（v0.4.0）が「1 回だけ」の書き分けに `+` のつなぎ方を使う＝働きの前提なので、版の spec が待つ相手はその版へ入れる決まりに従い、`shell-hover-animation` より先に着地させる。
+- **先に要るもの**: 無し（先頭）。ファイルの順で挙げていた `extent-element-offset`・`animated-image-import`・`draw-methods-canon`・`seriko-legacy-pattern-format`（#576）は着地済み（`.kiro/specs/completed/`）。`is_always_interval`（`nesting.rs:66`）・`is_bind_interval`（`plan.rs:835`）・`always_rest_target`（`plan_always.rs:129`）・`normalize_interval`（`shell/decode.rs:599`）・`advance_top_plays`（`looper_play.rs:127`）・着せ替えの番人 `BindRandom`（`looper.rs:617`・`looper_play.rs:187`・`parts.rs:223`）を main で確かめた。外形は今 `plan_extent.rs` の `compute_extent`。
+- **触るファイル**（行数）: 合成の `plan.rs`（891）・`nesting.rs`（489）・`nesting_step.rs`（81）・`plan_always.rs`（173）・`plan_extent.rs`（268）・`bind_steps.rs`（209）、seriko の `table.rs`（646）・`parts.rs`（965＝足すなら最初のタスクで外へ出す）・`looper.rs`（921）・`looper_play.rs`（222）・`parts_walk.rs`（318）・`origin.rs`（319）と兄弟のテスト。数値つきの組み合わせを採るときだけ `shell/decode.rs`（861）。台帳 `assets.toml` の `always:1`（6093 行目の備考の末尾は付け替えの前のまま）・`doc/COMPAT_ARCHITECTURE.md` §8。依存の追加は無い。
+- **規模**: 6〜9（議題 1 で `always` を含まない組み合わせまで入れるなら +1〜2）。**優先度の区分**: A。**要件定義のモデル**: Opus。**分割の案**: なし。
+- **重なり**: ウェーブ C39 の `text-reveal-fade`・`currentghost-property-tree`・`defaultx-canon`・`hdr-active-color-mode`・`idle-talk-growth` とはファイルが重ならない。`seriko-animation-options`（seriko の `table.rs`・`parts.rs`・`looper.rs`・`looper_play.rs`、合成の `plan.rs`、数値つきなら `shell/decode.rs`）と `seriko-script-triggers`（seriko の `table.rs`・`looper.rs`）と `shell-hover-animation` とは同じウェーブに置けない。
+- **残り**: 「再生していないあいだ pattern0 を描くか」を SSP で測って決めることと、実機の確かめ。静かな机は要らない。

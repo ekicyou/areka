@@ -70,14 +70,13 @@
 - **採るのに要るもの**: カーソルをキャラ窓の上に置いた A/B の走り。`tools/perf` の A/B と最終判定はカーソルを窓の外（(8,8)）に置いて走るので、この差を見られない。カーソルを置く場所を選ぶ口（例 `-CursorAt client:<x>,<y>`）は今の道具に無い。
 - **この spec との関わり**: 静止の判定は、止まっている間も「今どの当たり判定の上か」を要る。この直しを採るなら、止まっている間は最初に解いた結果（間引きが覚えている当たり）を読み、毎 tick 解き直さない形で組める。
 
-## 2026-12-08 棚卸52の再測定（main 899249f7）
-- 前提の変化: `mouse-click-wheel-events` は着地した。出入りの見張りは `crates/areka-input/src/char_watch.rs`（326・毎 tick の系・ホイールの待ちに `TickWaker::wake_after` を使う先例あり）と `hover_region.rs`（120）に在る。kanade は `msg.rs` の `HoverEdge`（4 値）を `schedule/mouse_events.rs:120` で名前に替え、`events::mouse_get` で送る。`OnMouseHover` は `HoverEdge` に 1 値足し、腕を 1 つ足すだけで送れる（組み立ての関数は増えない）。`mcp-user-response` が足した `MouseEventKind` の照合（`areka-input/src/user_response.rs`・`areka/src/mcp/wait_user_response.rs`）は `Hover(_)` でまとめて受けるので直さずに済む。
-- 触るファイル: `crates/areka-input/src/{char_watch,hover_region}.rs`（静止の時計・待ちの起床）・`crates/areka-kanade/src/msg.rs`（675）・`schedule/mouse_events.rs`（252）・`schedule/events.rs`（986・許す名前の表に 1 行＝上限の手前なので行は増やさない）・兄弟のテスト（新しいファイル）・網羅台帳 `shiori.toml` の行・`doc/COMPAT_ARCHITECTURE.md` §8。止まっている間の当たり判定の解き直しを省く直し（`deferred-hit-test.patch`・今の main にそのまま当たる）を採るなら `crates/areka-input/src/{lib,throttle}.rs` も。どれも `windows` を使うファイルの一覧に無い。
-- 規模: 5〜7 タスク（SSP の測り 1・静止の判定 1〜2・kanade 1・台帳と記録とテスト 1〜2・直しを採るなら +1）。
-- 先に要るもの: 無し（先頭）。SSP の測りは開発者の機械の SSP で、カーソルを当たり判定の上に置く画面の操作が要る（排他テストの机で順を取る）。
-- 優先度の区分: A（開発者が起票を頼んだ）。
-- 要件定義のモデル: Opus（先例＝出入りの見張りとホイールの待ち）。
-- 分割の案: なし。
-- 同じウェーブに置かない相手: `hover_region.rs` を触る `shell-hover-animation`・`shell-tooltip`、`events.rs` の表を触る起票（`inputbox-user-input`・`dressup-change-events` など）、`key-press-event`（`msg.rs`・`events.rs`）。
-- v0.2.0 の間の割り込み: 不可（`windows-rs-migration` の着地の後）。触るファイルは `windows` を使わないが、`areka-input` は `windows` と wintf に直に依存し、移行がその `Cargo.toml` と隣のファイルを書き換える。`idle-talk-growth` の直しの見込みの場所（kanade の `shiori/real.rs`・`actor.rs`・`schedule/choice.rs`・`schedule/balloon_events.rs` ほか）とも重ならない。画面の操作でカーソルを動かすのは、`idle-talk-growth` の 1 時間の走りの窓の上を避ける。
-- 古くなった記述: Current State の「`crates/areka/src/input_events/`（案 `hover_region.rs`）・作業中」は着地して `crates/areka-input/src/{hover_region,char_watch}.rs`。`on_char_pointer_moved` は `crates/areka-input/src/lib.rs:454`、`throttle.rs` は `crates/areka-input/src/throttle.rs`、Out of Boundary の `emo2_boot/hit_region.rs` は `crates/areka-runtime/src/hit_region.rs`。
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+- **前提の変化**: `windows-rs-migration` が着地した（`areka-input` も束縛 `bindings.rs` へ移り、`lib.rs` に 9 行足された）。「移行の着地の後」の待ちは消えた。触るファイルの中身は変わっていない。`on_char_pointer_moved` は `crates/areka-input/src/lib.rs:463`（前は 454）。`deferred-hit-test.patch` は今の main にそのまま当たる（`lib.rs` は 24 行ずれ）。
+- **触るファイル**: `crates/areka-input/src/{char_watch.rs（326）, hover_region.rs（120）}`（静止の時計・待ちの起床）・`crates/areka-kanade/src/msg.rs`（675・`HoverEdge` に 1 値・`schedule/mouse_events.rs` に腕 1 つ＝組み立ての関数は増えない・`MouseEventKind` の照合〔`areka-input/src/user_response.rs`・`areka/src/mcp/wait_user_response.rs`〕は `Hover(_)` でまとめて受けるので直さない）・`schedule/mouse_events.rs`（252）・`schedule/events.rs`（986・許す名前の表 `ALLOWED_EVENT_IDS` に 1 語＝行は増やさない）・兄弟のテスト（新しいファイル）・網羅台帳 `shiori.toml` の行・`doc/COMPAT_ARCHITECTURE.md` §8。直し（`deferred-hit-test.patch`）を採るなら `crates/areka-input/src/{lib,throttle}.rs`・`char_pointer_tests.rs` も。クレートの依存は増えない。
+- **規模**: 5〜7 タスク（直しを採るなら +1）。
+- **先に要るもの**: 働きは無し。SSP の測りは開発者の機械の SSP で、カーソルを当たり判定の上に置く画面の操作が要る（排他テストの机で順を取る・`idle-talk-growth` の 1 時間の走りの窓の上を避ける）。
+- **静かな机・全体テストの比べ・長い走り**: 本体は要らない。直しの採否をアイドルの CPU で決めるなら、カーソルを窓の上に置いた A/B の走り（静かな机）が要る＝この spec では、振る舞いが同じことをテストで示して CPU の比べなしで採るか、採らずに残すかを要件で決める。
+- **重なり**: v0.3.0 の 6 本と、`idle-talk-growth` の直しの見込みの場所（kanade の `shiori/real.rs`・`actor.rs`・`schedule/choice.rs`・`schedule/balloon_events.rs` ほか）とは重ならない。同じウェーブに置かない相手: `char_watch.rs`・`hover_region.rs` を触る `shell-hover-animation`・`shell-tooltip`、`events.rs` の表を触る起票（`inputbox-user-input`・`dressup-change-events` など）、`key-press-event`（`msg.rs`・`events.rs`）。
+- **優先度の区分**: A（開発者が起票を頼んだ）。**要件定義のモデル**: Opus（先例＝出入りの見張りとホイールの待ち）。
+- **分割の案**: 無し。**まとめ**: 無し。
+- **古くなった記述**: Current State の `crates/areka/src/input_events/`（作業中）は着地して `crates/areka-input/src/{hover_region,char_watch}.rs`。Out of Boundary の `emo2_boot/hit_region.rs` は `crates/areka-runtime/src/hit_region.rs`。網羅台帳 `shiori.toml` の `OnMouseHover` の項目（3910 行目）は持ち主が空＝この spec の名を書く。

@@ -108,18 +108,6 @@
 > - 足すこと: 1 本まるごとの印は引数なしの `\![parallel]` で、1 本の最初の文字から書く（前に `\0` も空白も置かない）。区間は `\![parallel,1]`〜`\![parallel,0]`（閉じる印が無ければ 1 本の終わりまで・入れ子は効かせずに記録・閉じる印でスコープを開く前の値へ戻す）。パラレルに書ける物＝見た目（サーフェス・着せ替え・アニメーション・`\i[ID]`）・位置・重ね順・大きさ・透明度・切り抜き・音・待ち・進める命令・既読スキップモードの入切。読み捨てて記録する物＝字・選択肢・`\x`・`\_q`・`\__v`・`\![set,choicetimeout]`・`\![set,balloontimeout]`・`nouserbreakmode`・続きの命令・目印・出し直しの印・話者の名前・ウィンドウモードの命令・並び・字を受ける印・転換（どの種類も）。届いた順にそのまま当てる（勝ち負けなし）。パラレルの流れは自分の末尾まで走り、クリックで進める働きは効かない。出し直しの頭とウィンドウモードを出る時に止める。続きの命令の返事がパラレルの 1 本なら話はそこで終わる。選ばれるのを待つ間も走る。既読スキップの間は主の 1 本の中の区間も待ちを飛ばして一度に配り、先頭に印の在る 1 本は速く進めない。
 > - 取りやめること: 前の暫定設計（`provisional-design.md` の 5 章の 1）の「引数なしの `\![parallel]` を効かせない」前提。
 
-## 2026-12-07 棚卸51の再測定（main 92e740f6）
-- 前提の変化: 起票の後で初めての測り直し。上流の `dola-interrupt-ticks`・`talk-thread-count-growth`・`mouse-click-wheel-events` は着地した。作り直し（`doc/ideas/novel-redesign-2026-11-20/02-parallel.md`）の作る順は「dola の直し → 再生の制御の基盤（区切りの後の付け替え・`next_due`）→ 並走」。基盤（roadmap の「既読スキップ基盤と道具」・`talk-fast-forward`／`sakura-time-directives` の切り直し待ち）は手つかず＝今は先頭でない。dola に `next_due` は無く、`pending_payloads` は `pub(crate)`（`crates/dola/src/cue/schedule.rs:212`）。
-- 本文の古い所: `value_replaces_active_talk`（`crates/areka-kanade/src/schedule/events.rs:323`）は `OnSecondChange` のほか `OnShellScaling`・`OnBalloonScaling` の返事も捨てる。`emo2_boot/{mod,talk_lifecycle}.rs` は今 `crates/areka-runtime/src/talk_lifecycle.rs`（355）と `crates/areka-session/src/runtime_boot.rs`（受け口の並び）。
-- 触るファイル: kanade の `schedule/{events(986),steady(910),types(425),mod(751)}.rs`・`crates/areka-talk/src/lib.rs`・`crates/areka-ghost/src/{dispatcher(446),sink(282)}.rs`・`crates/areka-sakura/src/{drive(620),compile(623)}.rs`・dola の `cue/{schedule,runtime}.rs`・seriko の `looper.rs`（997）・`actor.rs`（991）・`crates/areka-runtime/src/{talk_lifecycle,consumer_ledger,frame/move_hold}.rs`・`crates/areka-session/src/runtime_boot.rs`・`doc/COMPAT_ARCHITECTURE.md` §8。`events.rs` と seriko の 2 本は 1,000 行の手前＝足す分は新しいファイルへ（areka-runtime に足すと `windows` を使う `lib.rs` に触る）。
-- 規模: 18〜24 タスク（02 の 11 章・起票の 12〜16 から増えた）。
-- 先に要るもの: 再生の制御の基盤（上）。v0.4.0 の spec が版に縛らない列の物を待つ形なので、基盤をどの spec が持ち、どの版に入れるかを棚卸で決める。
-- 優先度の区分: A（10-21 開発者の依頼）。
-- 要件定義のモデル: Fable（パラレルの流れを 1 本のスレッドで時刻の順に配る、という順の約束を新しく決める＝並行と順の保証の新設・`02-parallel.md` の 6.5）。
-- 分割の案: なし（30 の内）。
-- 同じウェーブに置かない相手: `window-timed-directives`（`compile.rs`）・`talk-fast-forward`（`dispatcher.rs`・`drive.rs`・`steady.rs`）・`sakura-time-critical`（`steady.rs`）・`seriko-script-triggers`（seriko の `actor.rs`・`looper.rs`）・`seriko-legacy-pattern-format`（ウェイトの範囲を `looper.rs`・`actor.rs` で選ぶ場合）。
-- v0.2.0 の間の割り込み: 不可（先頭でない）。今の見立てでは `windows` を使うファイルには触らない。
-
 ## 2026-12-08 申し送り: pasta の用語の読み替え
 
 この brief は、ノベルの働きを pasta の用語表（pasta の `.kiro/steering/novel-terms.md`）の言葉で書く。日付の付いた設計メモ（`doc/ideas/` の下）と `.kiro/steering/roadmap-history.md` は古い言葉のままなので、次の読み替えで読む。
@@ -132,3 +120,16 @@
 - 物語（演じている中身） → **演劇**（`type,play` の入れ物の「劇」とは別）
 - 名前の種類は 3 つ: モード（「〜モード」で値を渡し、続く）・命令（その場で 1 回）・ト書き（その 1 本に効く）。要件ではこの区別で名付ける。
 - pasta の取り決めの章（`book/src/reference/baseware-contract.md`）の見出しが 2 つ変わる: 「続き・早送り・高速再生」→「続き・進める・既読スキップ」、「並走」→「パラレル」。見出しへ飛ぶリンクを足すときは新しいアンカー（`#続き進める既読スキップ`・`#パラレル`）を使う。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+- 前提の変化: 今の版は v0.3.0。この spec は v0.4.0 の割り込みの候補として測った。棚卸51の後に、`sakura-raise-directive`（`compile.rs`・`drive.rs`・kanade の `schedule/{types,mod}.rs`・`crates/areka-talk/src/lib.rs`・`consumer_ledger.rs`）・`mcp-user-response`（`steady.rs`・`types.rs`）・`idle-alloc-churn`（`drive.rs`・`dispatcher.rs`・seriko の `looper.rs`・`actor.rs`）・`seriko-legacy-pattern-format`（`looper.rs`）が同じファイルに入った。中身の前提（単一の枠・置き換え・`crates/areka-kanade/src/schedule/events.rs:323` の `value_replaces_active_talk` が `OnSecondChange`・`OnShellScaling`・`OnBalloonScaling` の返事を捨てる）は変わらない。
+- 先に要るもの: 再生の制御の基盤（区切りの後の付け替え・dola の `next_due`）は今も手つかずで、持ち主の spec が無い（`talk-fast-forward`・`sakura-time-directives` の切り直し待ち）。dola に `next_due` は無く、`pending_payloads` は `pub(crate)` のまま（`crates/dola/src/cue/schedule.rs:212`）＝今は先頭でない。基盤をどの spec が持ち、どの版に入れるかは棚卸で決める（棚卸51から持ち越し）。
+- 触るファイル（行数は今）: kanade の `schedule/{events(986),steady(924),types(431),mod(758)}.rs`・`crates/areka-talk/src/lib.rs`（125）・`crates/areka-ghost/src/{dispatcher(456),sink(282)}.rs`・`crates/areka-sakura/src/{drive(638),compile(589)}.rs`・dola の `cue/{schedule(253),runtime(353)}.rs`・seriko の `looper.rs`（921）・`actor.rs`（948）・`crates/areka-runtime/src/{talk_lifecycle.rs(355),consumer_ledger.rs(419),frame/move_hold.rs}`・`crates/areka-session/src/runtime_boot.rs`（223）・`doc/COMPAT_ARCHITECTURE.md` §8。`events.rs`・`steady.rs` と seriko の 2 本は 1,000 行の手前＝足す分は新しいファイルへ。
+- 規模: 18〜24 タスク。
+- 優先度の区分: A（10-21 開発者の依頼）。
+- 要件定義のモデル: Fable（パラレルの流れを 1 本のスレッドで時刻の順に配る、という順の約束を新しく決める・kanade と dispatcher の単一の枠の前提を崩す）。
+- 分割の案: なし（30 の内）。
+- v0.3.0 の 6 本と `idle-talk-growth` と重なるファイル: `text-reveal-fade`（`consumer_ledger.rs`）・`idle-talk-growth`（`drive.rs`・`dispatcher.rs`）。
+- 同じウェーブに置かない相手: 上の 2 本・`window-timed-directives`（`compile.rs`）・`talk-fast-forward`（`dispatcher.rs`・`drive.rs`・`steady.rs`）・`sakura-time-critical`（`steady.rs`）・`seriko-script-triggers` と `seriko-animation-options`（seriko の `actor.rs`・`looper.rs`）。
+- 依存のクレートの足し外し: 無し。emo-text にファイルを足さない。静かな机・全体テストの前後の比べ・長い走りは要らない。
+- 見つけた穴・古くなった記述（棚卸51から持ち越し）: Current State の `emo2_boot/{mod,talk_lifecycle}.rs` は今 `crates/areka-runtime/src/talk_lifecycle.rs` と `crates/areka-session/src/runtime_boot.rs`（受け口の並び）。

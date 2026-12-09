@@ -74,3 +74,16 @@ ukadoc（2.9.13 の版）の書き方:
 - **規模の見立て**: M〜L（12〜20 タスク）。読みの変化が鎖の道の全部に及ぶので、要件の討議で 20 を越えそうなら、読み取りと既定の並びを 1 本目、鎖の道の決め直しを 2 本目に切ってよい。
 - **要件定義のモデル**: Opus（今ある配置の決まりの決め直しで、新しい境界や公開の契約は引かない）。
 - **優先度の区分**: B（ukadoc と食い違うバグ）。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+
+- **前提の変化**: 先に要る 2 本（`audit-placement-core`・`audit-placement-follow-residue`）は着地済みで、今の版（v0.3.0）の spec。配置の crate は分け直され（`areka-placement`・`areka-runtime`）、`multi-ghost-runtime`・`extra-character-windows`（`char*`）なども入ったが、`defaultx` の読みは起票のときのまま: `crates/areka-placement/src/config.rs` の 210〜218 行が `defaultx`＞`defaultleft`（Y も同じ）を同じ枠へ受け、`resolver.rs` の `chain_gap`（557 行）が下端・上端の隙間として使う。
+- **新しく分かったこと**: ⑴ 値の読み `config.rs` の `parse_i32`（276 行）は `-0` を 0 と区別できず、`--100` は読めずに `warn!` して None にする＝ukadoc の書き方を受けるには値の形から作り直す。⑵ SHIORI リソースの `sakura.defaultx` などは語の一覧（`crates/areka-sylphya/src/vocab/shiori_resource.rs` の 48〜58 行）に載るだけで、配置は読んでいない（リソースを聞く道はメニューの見出しの `crates/areka/src/menu/captions.rs` に在る）。⑶ Free の `defaultx` の原点は作業領域の左上（`resolver.rs` の P3・228 行）で、ukadoc の「プライマリモニタの左上を原点とする画面の座標」と違う＝Free の x あり（T4）を手本にするなら、そこも読み直す。
+- **触るファイル**: `crates/areka-placement/src/{config.rs（694 行）, resolver.rs（593）, chain_rule.rs（362）, chain_finalize.rs（684）, persist_save.rs（480）, chain_realign.rs（545）, persist.rs（679）, follow/work_area_clamp.rs（528）}`・`crates/areka-runtime/src/frame/drain_resnap.rs`（890 行・1,000 行の番人に近い）・兄弟のテスト（`chain_rule_tests.rs`・`crates/areka-runtime/src/frame_chain_rule_tests.rs` ほか）・`doc/COMPAT_ARCHITECTURE.md`（174 行の鎖の決まりの行）。SHIORI リソースを読むなら、起動の配置へ値を運ぶ所も。
+- **規模**: M〜L（14〜22）。値の形の作り直しと SHIORI リソースの分だけ起票の見立てより増える。30 は越えない。
+- **先に要るもの**: 働きは無し。ファイルの重なり: v0.3.0 のほかの 5 本と `idle-talk-growth` とは重ならない。ほかの列とは重なる＝`balloon-directional-offset-keys`・`balloon-canon-residue`（`config.rs`・`resolver.rs`）、`window-snap`（`chain_realign.rs`・`resolver.rs`）、`shell-balloon-scale-setting`（`chain_realign.rs`・`persist.rs`）、`clippy-199-lints`（`persist.rs`・`chain_rule_tests.rs`）、`audit-app-leftovers`（`drain_resnap.rs`）。依存のクレートの足し外しも emo-text の新しいファイルも無い。
+- **優先度の区分**: B（ukadoc と食い違うバグ）。
+- **要件定義のモデル**: Opus（今ある配置の決まりの決め直し。SHIORI リソースは今あるリソースを聞く道に乗せる）。
+- **分割の案**: なし（20 を越えそうなら Constraints のとおり、読み取りと既定の並びを 1 本目に切ってよい）。
+- **走り**: 静かな机も長い負荷の走りも要らない。emo2 の実走で位置を確かめる 1 本（机を取る）と、SSP の測り（参考）。
+- **見つけた穴・古くなった記述**: 起票の行の番号は古い＝`config.rs:227-229` は今 210〜218、`shiori_resource.rs:57-65` は 48〜58、`runtime/frame/drain_resnap.rs` は `crates/areka-runtime/src/frame/drain_resnap.rs`。
