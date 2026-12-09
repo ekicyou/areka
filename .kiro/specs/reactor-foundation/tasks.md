@@ -129,7 +129,7 @@
   - _Requirements: 6.5, 7.2, 7.3, 7.5, 7.7_
 
 - [ ] 4. 本体のつなぎと最小の消費者
-- [ ] 4.1 確かめの走りの環境変数を読む
+- [x] 4.1 確かめの走りの環境変数を読む
   - `crates/areka/src/reactor/` を置き（子の宣言を含む）、`main.rs` に `mod reactor;` を足す（宣言だけで、何も起こさない）。`AREKA_REACTOR_RUNTIME`（`absent`）と `AREKA_REACTOR_TRIAL`（`<筋書き>:<x>,<y>`・筋書きは `cycle`・`block`・`pick`）を環境に触れない純粋な関数で読む。未設定・空は指定なし、読めない値は `warn!` 1 件で指定なし、効いた値は `info!` 1 件
   - `cargo test -p areka reactor::env` が緑（未設定・空・読めない値・3 つの筋書き）
   - _Dispatch: mechanical — 既存の環境変数の読みの作法に倣う_
@@ -248,3 +248,4 @@
 - 3.4 の `app.rs`: `Entry { icon_path, tooltip, waker, build_host: fn(), on_wake: fn() }`・`run(entry) -> windows_core::Result<()>`・`request_exit()`（すべて `pub(super)`）。文言は設定の `NotifyIconSource.tooltip` から取る（呼び手が `areka` を渡す）。`create` の失敗で app.rs が `error!` を出したうえで `run` が同じ Err を返すので、3.5 が入口の Err で `reactor_start_failed` を出すときは app.rs の行を外して 1 本に寄せる。
 - 3.5: 本体は `drive(Ports, …)`（偽の口で試験）。予期しない終わり（入口が自分から戻った）では `XamlHost` を落とすのが入口の戻った後になる（実機の 5 で見る）。起動の上限の `reactor_start_failed` の後に入口が Err で戻ると `reactor_start_failed` がもう 1 件出うる（5.1 の記録の数え方で念頭に置く）。
 - 3.7: 3.6 までの実装で束縛の名前は全部使われており、指示書を絞る名前は無かった（`cargo check -p areka-reactor` の未使用の警告 0）。以後 areka-reactor の clippy は `-A dead_code` なしで見る。
+- `cargo clippy -p areka -- -D warnings` はこの spec の前から赤（各 crate の `bindings.rs` と既存の試験）。areka の確かめは `crates/areka/src/reactor/` を指す警告が無いことで見る。

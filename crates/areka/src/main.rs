@@ -56,8 +56,11 @@ mod tick_gate_config;
 
 mod mcp;
 mod menu;
+
 /// 乗算済み BGRA → 透過 PNG（MCP とオフラインの書き出しが共有）。
 mod png_image;
+/// WinUI3 の部品の土台（`areka-reactor`）を本体につなぐ窓口。
+mod reactor;
 
 /// アクタースレッドの役割名の宣言。
 /// `areka-actor` のスレッド開始フックを導入し、生成されるアクタースレッド 1 本ごとに
