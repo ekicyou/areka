@@ -4,9 +4,9 @@
 //! と、どれか 1 つでも失敗があれば `Err`（終了コード 1）になることを固定する。
 
 use super::finish_after_run;
+use crate::bindings::E_FAIL;
 use std::cell::Cell;
-use windows::Win32::Foundation::E_FAIL;
-use windows::core::{Error, Result};
+use windows_core::{Error, Result};
 
 fn fail() -> Result<()> {
     Err(Error::from_hresult(E_FAIL))

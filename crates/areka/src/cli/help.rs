@@ -45,7 +45,7 @@ pub(crate) fn open_readme(
 ///
 /// 開けたら info（`help_opened`）で `Ok(())`、だめなら error（`help_open_failed`）で
 /// `Err(E_FAIL)`（0 でない終了）。
-pub(crate) fn run() -> windows::core::Result<()> {
+pub(crate) fn run() -> windows_core::Result<()> {
     areka_session::readme::os_port::init_com_for_shell();
     let exe_dir = areka_session::boot_config::exe_location().and_then(Path::parent);
     match open_readme(exe_dir, &mut areka_session::readme::os_port::WindowsShell) {
@@ -63,9 +63,7 @@ pub(crate) fn run() -> windows::core::Result<()> {
                 reason = ?error,
                 "[cli] --help: 説明書を開けなかった"
             );
-            Err(windows::core::Error::from_hresult(
-                windows::Win32::Foundation::E_FAIL,
-            ))
+            Err(windows_core::Error::from_hresult(crate::bindings::E_FAIL))
         }
     }
 }

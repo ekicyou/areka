@@ -29,7 +29,7 @@ pub(super) fn register_click_through_windows(
         return;
     };
     for (entity, wh) in new_windows.iter() {
-        handle.register(entity, wh.hwnd);
+        handle.register(entity, *wh);
         tracing::debug!(?entity, "emo-present: クリック透過機構へ窓を登録");
     }
 }

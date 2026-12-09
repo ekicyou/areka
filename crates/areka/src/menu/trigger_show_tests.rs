@@ -10,10 +10,10 @@ use areka_placement::seat::SeatMapForTest;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
+use crate::bindings::E_ACCESSDENIED;
 use areka_kanade::KanadeMsg;
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use log_capture_kit::{LineFormat, capture_lines};
-use windows::Win32::Foundation::E_ACCESSDENIED;
 
 use super::*;
 use crate::menu::ItemBody;
@@ -49,7 +49,9 @@ fn fixture() -> Fixture {
     let mut ecs = EcsWorld::new();
     let world = ecs.world_mut();
     world.put_first_seat_map(MouseWiring::new(tx, RegionSource::Mock(no_region)));
-    let window = world.spawn(WindowHandle { hwnd: fake_hwnd() }).id();
+    let window = world
+        .spawn(WindowHandle::from_raw(fake_hwnd() as *mut std::ffi::c_void))
+        .id();
     Fixture {
         outer: Rc::new(RefCell::new(ecs)),
         kanade,
@@ -61,7 +63,7 @@ fn fixture() -> Fixture {
 
 /// 偽の窓ハンドル（OS へは渡らない）。
 fn fake_hwnd() -> HWND {
-    HWND(0x1234 as *mut _)
+    crate::handle_from_raw(0x1234 as *mut std::ffi::c_void)
 }
 
 impl Fixture {
@@ -152,14 +154,14 @@ impl Fixture {
 }
 
 fn access_denied() -> ShowResult {
-    Err(win32::ShowError::Track(windows::core::Error::from_hresult(
+    Err(win32::ShowError::Track(windows_core::Error::from_hresult(
         E_ACCESSDENIED,
     )))
 }
 
 /// メニューを組み立てられなかった（`CreatePopupMenu`／`AppendMenuW` の失敗）。
 fn build_denied() -> ShowResult {
-    Err(win32::ShowError::Build(windows::core::Error::from_hresult(
+    Err(win32::ShowError::Build(windows_core::Error::from_hresult(
         E_ACCESSDENIED,
     )))
 }
@@ -500,7 +502,9 @@ fn a_ready_plan_without_the_outer_world_reference_is_dropped_with_one_warning() 
     let (tx, _kanade) = channel::<KanadeMsg>();
     let mut world = World::new();
     world.put_first_seat_map(MouseWiring::new(tx.clone(), RegionSource::Mock(no_region)));
-    let window = world.spawn(WindowHandle { hwnd: fake_hwnd() }).id();
+    let window = world
+        .spawn(WindowHandle::from_raw(fake_hwnd() as *mut std::ffi::c_void))
+        .id();
     let (reply, rx) = areka_actor::reply_channel::<QueryReply>();
     reply
         .send(vec![(

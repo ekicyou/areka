@@ -1,7 +1,7 @@
 use super::{
     BalloonWindowMarker, Entity, HitTest, Name, OnPointerPressed, Point, ShellWindowMarker, SizeI,
-    WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE, Window, WindowPos,
-    WindowStyle, World, on_shell_pressed,
+    WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE, Window,
+    WindowExStyleFlags, WindowPos, WindowStyle, WindowStyleFlags, World, on_shell_pressed,
 };
 
 // ---------------------------------------------------------------------------
@@ -26,8 +26,10 @@ pub(super) fn create_shell_window(world: &mut World, x: i32, y: i32, w: u32, h: 
                 ..Default::default()
             },
             WindowStyle {
-                style: WS_POPUP | WS_VISIBLE,
-                ex_style: WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+                style: WindowStyleFlags(WS_POPUP | WS_VISIBLE as u32),
+                ex_style: WindowExStyleFlags(
+                    (WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) as u32,
+                ),
             },
             WindowPos {
                 position: Some(Point { x, y }),
@@ -55,8 +57,10 @@ pub(super) fn create_balloon_window(world: &mut World, x: i32, y: i32, w: u32, h
                 ..Default::default()
             },
             WindowStyle {
-                style: WS_POPUP | WS_VISIBLE,
-                ex_style: WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+                style: WindowStyleFlags(WS_POPUP | WS_VISIBLE as u32),
+                ex_style: WindowExStyleFlags(
+                    (WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) as u32,
+                ),
             },
             WindowPos {
                 position: Some(Point { x, y }),

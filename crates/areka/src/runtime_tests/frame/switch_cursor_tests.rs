@@ -32,8 +32,9 @@ fn all_head(scope: u32, x: i64, y: i64) -> areka_runtime::hit_region::HitRegion 
 /// 後始末がカーソルを `hand_to` しないと、前の表の help が返って赤。
 #[test]
 fn shell_switch_hands_the_new_cursor_table_to_the_char_window_answer() {
+    use crate::bindings::{IDC_CROSS, IDC_HELP};
     use areka_runtime::shell_cursor_table::SystemCursor;
-    use windows::Win32::UI::WindowsAndMessaging::{IDC_CROSS, IDC_HELP};
+    use windows_core::PCWSTR;
     use wintf::ecs::cursor::{CursorAsk, CursorQuery, CursorReply, CursorTrigger, stock_cursor};
 
     let mut world = World::new();
@@ -95,8 +96,8 @@ fn shell_switch_hands_the_new_cursor_table_to_the_char_window_answer() {
     assert_eq!(
         (before, shown(&rig.world), stage(&rig.world)),
         (
-            stock_cursor(IDC_HELP).unwrap(),
-            stock_cursor(IDC_CROSS).unwrap(),
+            stock_cursor(PCWSTR(IDC_HELP.0.cast())).unwrap(),
+            stock_cursor(PCWSTR(IDC_CROSS.0.cast())).unwrap(),
             None
         ),
         "(切替の前, 切替の後, 印)"

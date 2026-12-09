@@ -102,9 +102,7 @@ fn spawn_char_window(world: &mut World) -> Entity {
             areka_placement::spawn::GhostWindowMarker {
                 seat: areka_placement::seat::GhostSeatId::FIRST,
             },
-            WindowHandle {
-                hwnd: HWND(0x1234 as *mut _),
-            },
+            WindowHandle::from_raw(0x1234 as *mut std::ffi::c_void),
         ))
         .id()
 }

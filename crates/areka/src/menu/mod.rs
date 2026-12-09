@@ -40,10 +40,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
+use crate::bindings::HWND;
 use areka_kanade::KanadeMsg;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
-use windows::Win32::Foundation::HWND;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::{OnPointerReleased, dispatch_pointer_events};
 

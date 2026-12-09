@@ -5,9 +5,9 @@ use areka_placement::seat_windows::SeatStateForTest as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use areka_kanade::CloseReason;
 use sample_ghost_kit::SampleRoot;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use wintf::AppExit;
 use wintf::ecs::Input;
 
@@ -138,7 +138,7 @@ struct SentinelArrived;
 fn prepare_spawns_no_window_until_commit() {
     // SAFETY: 資産の採寸（WIC）に要る COM 初期化（既初期化の S_FALSE 等は無視）。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let sample = acquire_emo2();
     let cfg = ConfigInputs {
@@ -186,7 +186,7 @@ fn prepare_spawns_no_window_until_commit() {
 fn close_before_commit_arrives_spawns_no_window() {
     // SAFETY: 資産の採寸（WIC）に要る COM 初期化（既初期化の S_FALSE 等は無視）。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let sample = acquire_emo2();
     let cfg = ConfigInputs {
@@ -224,7 +224,7 @@ fn the_window_closure_keeps_the_monitor_tables_already_in_the_world() {
     use areka_placement::resolver::RectPx;
     // SAFETY: 資産の採寸（WIC）に要る COM 初期化（既初期化の S_FALSE 等は無視）。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let sample = acquire_emo2();
     let cfg = ConfigInputs {
@@ -269,7 +269,7 @@ fn the_window_closure_keeps_the_monitor_tables_already_in_the_world() {
 fn boot_windows_with_descript_line(line: &str) -> (World, Vec<log_capture_kit::CapturedEvent>) {
     // SAFETY: 資産の採寸（WIC）に要る COM 初期化（既初期化の S_FALSE 等は無視）。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let sample = acquire_emo2();
     let descript = sample.folder().join("shell/master/descript.txt");
@@ -454,7 +454,7 @@ pub(super) fn shutdown_bounded(what: &str, session: GhostSession, shiori: &Scrip
 fn boots_twice_in_one_process_without_double_registration() {
     // SAFETY: 資産の焼き込み（WIC）に要る COM 初期化（既初期化の S_FALSE 等は無視）。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let mut world = World::new();
     world.init_resource::<Schedules>();

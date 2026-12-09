@@ -2,7 +2,6 @@
 --dead-code
 --filter
   CreateWindowExW
-  D2D1_COLOR_F
   DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
   DefWindowProcW
   DispatchMessageW

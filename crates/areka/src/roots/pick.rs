@@ -9,16 +9,14 @@
 
 use std::path::PathBuf;
 
-use windows::Win32::Foundation::ERROR_CANCELLED;
-use windows::Win32::System::Com::{
+use windows_core::{HSTRING, Interface, PCWSTR, PWSTR, WIN32_ERROR};
+
+use crate::bindings::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
-    CoTaskMemFree, CoUninitialize,
+    CoTaskMemFree, CoUninitialize, ERROR_CANCELLED, FILEOPENDIALOGOPTIONS, FOS_DONTADDTORECENT,
+    FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog,
+    SIGDN_FILESYSPATH,
 };
-use windows::Win32::UI::Shell::{
-    FILEOPENDIALOGOPTIONS, FOS_DONTADDTORECENT, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST,
-    FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH,
-};
-use windows::core::{HSTRING, PCWSTR};
 
 use crate::install::pick::PickError;
 
@@ -27,8 +25,8 @@ const TITLE: &str = "置き場にするフォルダを選んでください";
 
 /// フォルダを選ぶ画面を出して、選ばれたフォルダを返す（取り消しは None）。呼んだスレッドを塞ぐ。
 pub(crate) fn pick_folder() -> Result<Option<PathBuf>, PickError> {
-    // SAFETY: 引数は None と定数。初期化に成功したときだけ、同じスレッドで対にして解放する。
-    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    // SAFETY: 引数は null と定数。初期化に成功したときだけ、同じスレッドで対にして解放する。
+    let hr = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_APARTMENTTHREADED as u32) };
     if hr.is_err() {
         return Err(PickError::Com(hr));
     }
@@ -41,39 +39,61 @@ pub(crate) fn pick_folder() -> Result<Option<PathBuf>, PickError> {
 
 /// 画面を作って出し、選ばれたフォルダを読む。COM の口はこの関数の中だけで生きる。
 fn show_dialog() -> Result<Option<PathBuf>, PickError> {
+    let mut dialog: Option<IFileOpenDialog> = None;
     // SAFETY: このスレッドの COM は呼び手が初期化済み。クラスと口の組は OS の定義どおり。
-    let dialog: IFileOpenDialog =
-        unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) }
-            .map_err(|e| PickError::Com(e.code()))?;
-    let title = HSTRING::from(TITLE);
-    // SAFETY: `dialog` は生きている口。`title` は呼び出しの間ずっと生存する。
+    // 出の場所は `Option<IFileOpenDialog>` で、渡す IID はその型の IID。成功時に COM が書いた
+    // 所有権つきのポインタを `Option` が受けて解放を引き受ける。
     unsafe {
-        let options = dialog.GetOptions().map_err(|e| PickError::Com(e.code()))?;
+        CoCreateInstance(
+            &FileOpenDialog,
+            std::ptr::null_mut(),
+            CLSCTX_INPROC_SERVER as u32,
+            &IFileOpenDialog::IID,
+            (&mut dialog as *mut Option<IFileOpenDialog>).cast(),
+        )
+    }
+    .ok()
+    .map_err(|e| PickError::Com(e.code()))?;
+    let dialog = dialog.ok_or(PickError::Com(crate::bindings::E_FAIL))?;
+    let title = HSTRING::from(TITLE);
+    // SAFETY: `dialog` は生きている口。`options` と `title` は呼び出しの間ずっと生存する。
+    unsafe {
+        let mut options: FILEOPENDIALOGOPTIONS = 0;
+        dialog
+            .GetOptions(&mut options)
+            .ok()
+            .map_err(|e| PickError::Com(e.code()))?;
         dialog
             .SetOptions(dialog_options(
-                options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST,
+                options
+                    | (FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST)
+                        as FILEOPENDIALOGOPTIONS,
                 areka_session::readonly::is_on(),
             ))
+            .ok()
             .map_err(|e| PickError::Com(e.code()))?;
         dialog
             .SetTitle(PCWSTR(title.as_ptr()))
+            .ok()
             .map_err(|e| PickError::Com(e.code()))?;
     }
     // SAFETY: 持ち主の窓は渡さない（None）。戻るまでこのスレッドを塞ぐ。
-    if let Err(e) = unsafe { dialog.Show(None) } {
-        if e.code() == ERROR_CANCELLED.to_hresult() {
+    let shown = unsafe { dialog.Show(None) };
+    if shown.is_err() {
+        if shown == WIN32_ERROR(ERROR_CANCELLED as u32).to_hresult() {
             return Ok(None);
         }
-        return Err(PickError::Com(e.code()));
+        return Err(PickError::Com(shown));
     }
     // SAFETY: `Show` が成功した後の結果の項目を読む。返された文字列は読み終えてから CoTaskMemFree で返す。
     unsafe {
         let item = dialog.GetResult().map_err(|e| PickError::Com(e.code()))?;
-        let name = item
-            .GetDisplayName(SIGDN_FILESYSPATH)
+        let mut name = PWSTR::null();
+        item.GetDisplayName(SIGDN_FILESYSPATH, &mut name)
+            .ok()
             .map_err(|e| PickError::Com(e.code()))?;
         let path = name.to_hstring().to_os_string();
-        CoTaskMemFree(Some(name.0 as *const _));
+        CoTaskMemFree(name.0.cast());
         Ok(Some(PathBuf::from(path)))
     }
 }
@@ -81,7 +101,7 @@ fn show_dialog() -> Result<Option<PathBuf>, PickError> {
 /// 今の指定に、読み取りだけなら `FOS_DONTADDTORECENT` を足す。
 fn dialog_options(base: FILEOPENDIALOGOPTIONS, readonly: bool) -> FILEOPENDIALOGOPTIONS {
     if readonly {
-        base | FOS_DONTADDTORECENT
+        base | FOS_DONTADDTORECENT as FILEOPENDIALOGOPTIONS
     } else {
         base
     }

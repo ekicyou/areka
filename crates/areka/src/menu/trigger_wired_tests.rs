@@ -64,9 +64,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
             areka_placement::spawn::GhostWindowMarker {
                 seat: areka_placement::seat::GhostSeatId::FIRST,
             },
-            WindowHandle {
-                hwnd: HWND(0x1234 as *mut _),
-            },
+            WindowHandle::from_raw(0x1234 as *mut std::ffi::c_void),
         ))
         .id();
     crate::menu::attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
@@ -192,9 +190,7 @@ fn a_right_click_on_every_emily_shaped_window_builds_its_scope_menu() {
                     areka_placement::spawn::GhostWindowMarker {
                         seat: areka_placement::seat::GhostSeatId::FIRST,
                     },
-                    WindowHandle {
-                        hwnd: HWND((0x1000 + scope) as *mut _),
-                    },
+                    WindowHandle::from_raw((0x1000 + scope) as *mut std::ffi::c_void),
                 ))
                 .id()
         })
@@ -264,9 +260,7 @@ fn right_click_on_scope_two(reply: Option<ResourceOutcome>) -> (Vec<ResourceId>,
             areka_placement::spawn::GhostWindowMarker {
                 seat: areka_placement::seat::GhostSeatId::FIRST,
             },
-            WindowHandle {
-                hwnd: HWND(0x1002 as *mut _),
-            },
+            WindowHandle::from_raw(0x1002 as *mut std::ffi::c_void),
         ))
         .id();
     crate::menu::attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);

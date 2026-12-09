@@ -15,6 +15,16 @@
 //! 根・記憶の置き場・記録はすべて `target\gc-signoff\` の下。判定は `judgments.txt`、手順は `steps.txt`、
 //! 走りの記録は `run.log`。
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+#[path = "support/bindings.rs"]
+mod bindings;
 #[path = "real_screen/common.rs"]
 mod common;
 
@@ -24,19 +34,17 @@ use sample_ghost_kit::SampleRoot;
 use std::path::Path;
 use std::thread::sleep;
 use std::time::Duration;
-use windows::Win32::Foundation::{HWND, LPARAM, POINT};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
-    MOUSE_EVENT_FLAGS, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, SendInput, VK_ESCAPE,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
+use windows_core::{BOOL, PCWSTR, PWSTR, w};
+
+use bindings::{
     EnumWindows, FindWindowW, GW_OWNER, GetForegroundWindow, GetMenuItemCount, GetMenuState,
     GetMenuStringW, GetSubMenu, GetWindow, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
-    HMENU, IsWindowVisible, MF_BYPOSITION, MF_CHECKED, MF_DISABLED, MF_GRAYED, MN_GETHMENU,
-    SPI_GETSCREENSAVERRUNNING, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW,
-    SystemParametersInfoW, WindowFromPoint,
+    HMENU, HWND, INPUT, INPUT_0, INPUT_KEYBOARD, IsWindowVisible, KEYBDINPUT, KEYEVENTF_KEYUP,
+    LPARAM, MF_BYPOSITION, MF_CHECKED, MF_DISABLED, MF_GRAYED, MN_GETHMENU, MOUSEEVENTF_RIGHTDOWN,
+    MOUSEEVENTF_RIGHTUP, POINT, RECT, SPI_GETSCREENSAVERRUNNING, SendInput, SendMessageW,
+    SystemParametersInfoW, VK_ESCAPE, WindowFromPoint,
 };
-use windows::core::{BOOL, w};
+use common::handle_from_raw;
 
 const REAL_RUN_ENV: &str = "AREKA_GHOST_CALL_REAL_RUN";
 /// 呼び出しの判定の分岐（受け付け・断り・起動・知らせ・受け口）と SHIORI へ送る要求を開ける。
@@ -79,19 +87,19 @@ fn screen_unavailable() -> Option<String> {
     // SAFETY: running は呼び出しのあいだ生きる BOOL で、SPI_GETSCREENSAVERRUNNING はそれへ書く。
     let r = unsafe {
         SystemParametersInfoW(
-            SPI_GETSCREENSAVERRUNNING,
+            SPI_GETSCREENSAVERRUNNING as u32,
             0,
-            Some((&raw mut running).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            (&raw mut running).cast(),
+            0,
         )
     };
-    if r.is_err() || running.as_bool() {
+    if !r.as_bool() || running.as_bool() {
         return Some(format!(
             "スクリーンセーバーが動いている（読みの返り {r:?}）"
         ));
     }
     // SAFETY: 引数もポインタも無い照会。
-    if unsafe { GetForegroundWindow() }.0.is_null() {
+    if unsafe { GetForegroundWindow() }.is_null() {
         return Some("入力先の窓が無い（画面のロックなど）".into());
     }
     None
@@ -189,23 +197,23 @@ fn windows_of(pid: u32, title: &str) -> Vec<(HWND, [i32; 4])> {
     }
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
         // SAFETY: l は windows_of の中で生きる Ctx を指し、EnumWindows の間だけ使う。
-        let ctx = unsafe { &mut *(l.0 as *mut Ctx) };
+        let ctx = unsafe { &mut *(l as *mut Ctx) };
         let mut pid = 0u32;
         // SAFETY: pid はローカルの u32 で、そこへ書くだけ。
-        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+        unsafe { GetWindowThreadProcessId(h, &mut pid) };
         let mut buf = [0u16; 256];
         // SAFETY: buf はローカルの配列で、長さはスライスから渡る。
-        let n = unsafe { GetWindowTextW(h, &mut buf) } as usize;
+        let n =
+            unsafe { GetWindowTextW(h, PWSTR(buf.as_mut_ptr()), buf.len() as i32) }.max(0) as usize;
         // SAFETY: 値だけを返す照会。
         let visible = unsafe { IsWindowVisible(h) }.as_bool();
         // バルーンの窓も同じ題を持つが、キャラクターの窓に持たれるので持ち主の有無で外す。
-        // SAFETY: 値だけを返す照会。持ち主が無ければ Err を返すだけ。
-        let owned = unsafe { GetWindow(h, GW_OWNER) }.is_ok_and(|o| !o.is_invalid());
+        // SAFETY: 値だけを返す照会。持ち主が無ければ null を返すだけ。
+        let owned = !unsafe { GetWindow(h, GW_OWNER as u32) }.is_null();
         if pid == ctx.pid && visible && !owned && String::from_utf16_lossy(&buf[..n]) == ctx.title {
-            let mut r = Default::default();
+            let mut r = RECT::default();
             // SAFETY: r はローカルの RECT で、そこへ書くだけ。
             let _ = unsafe { GetWindowRect(h, &mut r) };
-            let r: windows::Win32::Foundation::RECT = r;
             ctx.out.push((h, [r.left, r.top, r.right, r.bottom]));
         }
         BOOL(1)
@@ -217,7 +225,7 @@ fn windows_of(pid: u32, title: &str) -> Vec<(HWND, [i32; 4])> {
         out: Vec::new(),
     };
     // SAFETY: ctx は EnumWindows が戻るまで生きる。コールバックはそれを &mut で読む。
-    let _ = unsafe { EnumWindows(Some(each), LPARAM(&raw mut ctx as isize)) };
+    let _ = unsafe { EnumWindows(Some(each), &raw mut ctx as LPARAM) };
     ctx.out
 }
 
@@ -230,7 +238,7 @@ fn hit_point(h: HWND, rect: [i32; 4]) -> Option<(i32, i32)> {
     let (cx, cy) = (rect[0] + w / 2, rect[1] + ht / 2);
     pts.sort_by_key(|(x, y)| (x - cx).pow(2) + (y - cy).pow(2));
     pts.into_iter().find(|(x, y)| {
-        mouse(MOUSE_EVENT_FLAGS(0), *x, *y);
+        mouse(0, *x, *y);
         sleep(Duration::from_millis(300));
         // SAFETY: POINT を値で渡す照会。
         let under = unsafe { WindowFromPoint(POINT { x: *x, y: *y }) };
@@ -238,18 +246,14 @@ fn hit_point(h: HWND, rect: [i32; 4]) -> Option<(i32, i32)> {
     })
 }
 
-fn key(vk: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY, up: bool) -> INPUT {
+fn key(vk: i32, up: bool) -> INPUT {
     INPUT {
-        r#type: INPUT_KEYBOARD,
+        r#type: INPUT_KEYBOARD as u32,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
-                wVk: vk,
+                wVk: vk as u16,
                 wScan: 0,
-                dwFlags: if up {
-                    KEYEVENTF_KEYUP
-                } else {
-                    KEYBD_EVENT_FLAGS(0)
-                },
+                dwFlags: if up { KEYEVENTF_KEYUP as u32 } else { 0 },
                 time: 0,
                 dwExtraInfo: 0,
             },
@@ -268,21 +272,30 @@ struct Item {
 
 fn read_menu(menu: HMENU, depth: u32) -> Vec<Item> {
     // SAFETY: 値だけを返す照会。他プロセスの HMENU も同じ desktop の USER の物として読める。
-    let count = unsafe { GetMenuItemCount(Some(menu)) }.max(0) as u32;
+    let count = unsafe { GetMenuItemCount(menu) }.max(0) as u32;
     (0..count)
         .map(|i| {
             let mut buf = [0u16; 256];
             // SAFETY: buf はローカルの配列で、長さはスライスから渡る。
-            let n = unsafe { GetMenuStringW(menu, i, Some(&mut buf), MF_BYPOSITION) }.max(0);
+            let n = unsafe {
+                GetMenuStringW(
+                    menu,
+                    i,
+                    PWSTR(buf.as_mut_ptr()),
+                    buf.len() as i32,
+                    MF_BYPOSITION as u32,
+                )
+            }
+            .max(0);
             // SAFETY: 値だけを返す照会。
-            let state = unsafe { GetMenuState(menu, i, MF_BYPOSITION) };
-            // SAFETY: 値だけを返す照会。子が無ければ空の HMENU を返す。
+            let state = unsafe { GetMenuState(menu, i, MF_BYPOSITION as u32) };
+            // SAFETY: 値だけを返す照会。子が無ければ null の HMENU を返す。
             let sub = unsafe { GetSubMenu(menu, i as i32) };
             Item {
                 label: String::from_utf16_lossy(&buf[..n as usize]),
-                checked: state & MF_CHECKED.0 != 0,
-                grayed: state & (MF_GRAYED.0 | MF_DISABLED.0) != 0,
-                children: if sub.is_invalid() || depth > 0 {
+                checked: state & MF_CHECKED as u32 != 0,
+                grayed: state & (MF_GRAYED | MF_DISABLED) as u32 != 0,
+                children: if sub.is_null() || depth > 0 {
                     Vec::new()
                 } else {
                     read_menu(sub, depth + 1)
@@ -295,10 +308,13 @@ fn read_menu(menu: HMENU, depth: u32) -> Vec<Item> {
 /// 出ている popup のメニュー（クラス `#32768`）を読む。
 fn shown_menu() -> Option<Vec<Item>> {
     // SAFETY: 定数のクラス名で探す照会。
-    let popup = unsafe { FindWindowW(w!("#32768"), None) }.ok()?;
+    let popup = unsafe { FindWindowW(w!("#32768"), PCWSTR::null()) };
+    if popup.is_null() {
+        return None;
+    }
     // SAFETY: popup の窓へ HMENU を問う。引数は使わない。
-    let menu = unsafe { SendMessageW(popup, MN_GETHMENU, None, None) };
-    (menu.0 != 0).then(|| read_menu(HMENU(menu.0 as *mut _), 0))
+    let menu = unsafe { SendMessageW(popup, MN_GETHMENU as u32, 0, 0) };
+    (menu != 0).then(|| read_menu(handle_from_raw(menu as *mut std::ffi::c_void), 0))
 }
 
 #[test]
@@ -388,8 +404,10 @@ fn ghost_call_from_script_and_menu_marks_on_emo2() {
         let dismissed0 = lines_with(&run, "event=\"menu_dismissed\"").len();
         // SAFETY: 初期化済みの INPUT の配列と INPUT の大きさを渡す。
         unsafe {
+            let mut keys = [key(VK_ESCAPE, false), key(VK_ESCAPE, true)];
             SendInput(
-                &[key(VK_ESCAPE, false), key(VK_ESCAPE, true)],
+                keys.len() as u32,
+                keys.as_mut_ptr(),
                 size_of::<INPUT>() as i32,
             )
         };

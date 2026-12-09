@@ -4,6 +4,7 @@
 //! 画面と同じ入力（同じ面・同じ着せ替え・`settle_surface` の同じ状態）で hardware の
 //! `OffscreenRenderer` が描いた絵を、試験の側で 1 画素ずつ `(-left, -top)` に置いて作る。
 
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use areka_emo_atlas::WicDecoderArm;
 use areka_emo_compose::{BindSet, EmoWorld, shell_bounds};
 use areka_emo_present::{OffscreenRenderer, ShellTarget, load_shell_target};
@@ -11,7 +12,6 @@ use areka_seriko::{AnimationTable, settle_surface, settle_time};
 use dola::TimeSpan;
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 use super::super::offline_dump_test_support as fixture;
 use std::path::{Path, PathBuf};
@@ -32,7 +32,7 @@ struct Loaded {
 fn load(label: &str) -> Loaded {
     // SAFETY: テストスレッドごとの COM 初期化。結果は既初期化でも続けてよいので捨てる。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let root = fixture::build_ghost(
         label,

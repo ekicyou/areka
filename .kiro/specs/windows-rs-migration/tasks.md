@@ -270,7 +270,7 @@
   - _Dispatch: standard — 取っ手の 1 か所と公開の口の書き換え_
   - _Requirements: 3.1, 3.2, 4.9, 6.2, 6.3, 11.5_
 
-- [ ] 5.4 (P) 本体 `crates/areka` を書き換える
+- [x] 5.4 (P) 本体 `crates/areka` を書き換える
   - 本番・試験・例を、lib の束縛と試験の側の束縛で書き換える
   - 自分のファイルに `windows::` の道が 0（組み立てと緑は 5.5）
   - _Boundary: areka_

@@ -12,6 +12,7 @@
   CoUninitialize
   CommDlgExtendedError
   CreatePopupMenu
+  DestroyMenu
   ERROR_CANCELLED
   E_ACCESSDENIED
   E_FAIL
@@ -32,10 +33,19 @@
   GetSubMenu
   HMENU
   HWND
+  ID2D1Device::{}
   IDC_CROSS
   IDC_HELP
-  IFileOpenDialog
-  IWICBitmapSource
+  IFileDialog::{GetOptions, GetResult, SetOptions, SetTitle}
+  IFileOpenDialog::{}
+  IModalWindow::{Show}
+  IShellItem::{GetDisplayName}
+  IWICBitmapDecoder::{GetFrame}
+  IWICBitmapFrameDecode::{}
+  IWICBitmapSource::{CopyPixels, GetSize}
+  IWICFormatConverter::{Initialize}
+  IWICImagingFactory::{CreateDecoderFromFilename, CreateFormatConverter}
+  IWICImagingFactory2::{}
   LPARAM
   MF_BYPOSITION
   MF_CHECKED
@@ -53,7 +63,6 @@
   OPENFILENAMEW
   POINT
   PostMessageW
-  RECT
   SIGDN_FILESYSPATH
   SetForegroundWindow
   SetLastError

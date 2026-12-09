@@ -17,6 +17,16 @@
 //! （名 `copy`）と、ゴーストの写し `ghost\emo2b`（名 `emo2b`・切り替えの先）を足して作る。
 //! 判定は `judgments.txt`、手順と重なりの控えは `steps.txt`、走りの記録は `run.log`。
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+#[path = "support/bindings.rs"]
+mod bindings;
 #[path = "real_screen/common.rs"]
 mod common;
 
@@ -29,21 +39,18 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
+use windows_core::{BOOL, PCWSTR, PWSTR, w};
+
+use bindings::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GW_HWNDNEXT, GW_OWNER, GWL_EXSTYLE,
-    GetForegroundWindow, GetMessageW, GetTopWindow, GetWindow, GetWindowLongPtrW, GetWindowRect,
-    GetWindowTextW, GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST,
-    IsWindowVisible, MSG, RegisterClassW, SPI_GETSCREENSAVERRUNNING, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowPos, SystemParametersInfoW,
-    TranslateMessage, WINDOW_EX_STYLE, WNDCLASSW, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
-    WindowFromPoint,
+    GetForegroundWindow, GetMessageW, GetModuleHandleW, GetTopWindow, GetWindow, GetWindowLongPtrW,
+    GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HWND, HWND_NOTOPMOST, HWND_TOP,
+    HWND_TOPMOST, IsWindowVisible, LPARAM, LRESULT, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MSG,
+    POINT, RECT, RegisterClassW, SPI_GETSCREENSAVERRUNNING, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SetWindowPos, SystemParametersInfoW, TranslateMessage, WNDCLASSW, WPARAM, WS_EX_TOPMOST,
+    WS_OVERLAPPEDWINDOW, WS_VISIBLE, WindowFromPoint,
 };
-use windows::core::{BOOL, w};
+use common::handle_from_raw;
 
 const REAL_RUN_ENV: &str = "AREKA_STAY_ON_TOP_REAL_RUN";
 /// 判定の分岐（受け口・状態・帯・組・鎖・シェルの切り替えの組の保ち）を debug まで開ける。
@@ -154,25 +161,24 @@ fn same_relative_order(a: &[isize], b: &[isize]) -> bool {
 fn zinfo(h: HWND, rank: usize) -> Z {
     let mut pid = 0u32;
     // SAFETY: pid は呼び出しのあいだ生きるローカルの u32 で、そこへ書くだけ。無効な HWND では 0 を返すだけ。
-    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    unsafe { GetWindowThreadProcessId(h, &mut pid) };
     // SAFETY: 値だけを返す照会でポインタを渡さない。無効な HWND では 0 を返すだけ。
     let ex = unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) } as u32;
     let mut buf = [0u16; 256];
     // SAFETY: buf は呼び出しのあいだ生きるローカルの配列で、長さはスライスから渡る。
-    let n = unsafe { GetWindowTextW(h, &mut buf) } as usize;
-    let mut r = Default::default();
+    let n = unsafe { GetWindowTextW(h, PWSTR(buf.as_mut_ptr()), buf.len() as i32) }.max(0) as usize;
+    let mut r = RECT::default();
     // SAFETY: r は呼び出しのあいだ生きるローカルの RECT で、そこへ書くだけ。
     let _ = unsafe { GetWindowRect(h, &mut r) };
-    let r: windows::Win32::Foundation::RECT = r;
     Z {
-        hwnd: h.0 as isize,
+        hwnd: h as isize,
         rank,
         pid,
         // SAFETY: 値だけを返す照会でポインタを渡さない。
         visible: unsafe { IsWindowVisible(h) }.as_bool(),
-        topmost: ex & WS_EX_TOPMOST.0 != 0,
-        // SAFETY: 値だけを返す照会でポインタを渡さない。持ち主が無ければ Err を返すだけ。
-        owner: unsafe { GetWindow(h, GW_OWNER) }.map_or(0, |o| o.0 as isize),
+        topmost: ex & WS_EX_TOPMOST as u32 != 0,
+        // SAFETY: 値だけを返す照会でポインタを渡さない。持ち主が無ければ null を返すだけ。
+        owner: unsafe { GetWindow(h, GW_OWNER as u32) } as isize,
         title: String::from_utf16_lossy(&buf[..n]),
         rect: [r.left, r.top, r.right, r.bottom],
     }
@@ -183,14 +189,15 @@ fn zorder() -> Vec<Z> {
     per_monitor();
     let mut out = Vec::new();
     // SAFETY: 引数もポインタも無い照会。
-    let mut h = unsafe { GetTopWindow(None) }.ok();
-    while let Some(cur) = h.filter(|h| !h.is_invalid()) {
+    let mut h = unsafe { GetTopWindow(std::ptr::null_mut()) };
+    while !h.is_null() {
+        let cur = h;
         out.push(zinfo(cur, out.len()));
         if out.len() >= 4096 {
             break;
         }
-        // SAFETY: 値だけを返す照会でポインタを渡さない。次が無ければ Err を返すだけ。
-        h = unsafe { GetWindow(cur, GW_HWNDNEXT) }.ok();
+        // SAFETY: 値だけを返す照会でポインタを渡さない。次が無ければ null を返すだけ。
+        h = unsafe { GetWindow(cur, GW_HWNDNEXT as u32) };
     }
     out
 }
@@ -315,10 +322,11 @@ fn spawn_other_window(rect: [i32; 4]) -> isize {
             unsafe { DefWindowProcW(h, m, w, l) }
         }
         // SAFETY: 自分のモジュールを引くだけで、ポインタを渡さない。
-        let inst = unsafe { GetModuleHandleW(None) }.unwrap();
+        let inst = unsafe { GetModuleHandleW(PCWSTR::null()) };
+        assert!(!inst.is_null(), "{}", windows_core::Error::from_thread());
         let class = WNDCLASSW {
             lpfnWndProc: Some(proc_),
-            hInstance: inst.into(),
+            hInstance: inst,
             lpszClassName: w!("areka_sot_other_app"),
             ..Default::default()
         };
@@ -327,25 +335,25 @@ fn spawn_other_window(rect: [i32; 4]) -> isize {
         // SAFETY: クラス名・題は 'static の w! 文字列で、親・メニュー・作成引数は渡さない。この窓はこのスレッドが持ち、下のループで回す。
         let h = unsafe {
             CreateWindowExW(
-                WINDOW_EX_STYLE(0),
+                0,
                 w!("areka_sot_other_app"),
                 w!("stay-on-top other app"),
-                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
                 rect[0],
                 rect[1],
                 rect[2] - rect[0],
                 rect[3] - rect[1],
-                None,
-                None,
-                Some(inst.into()),
-                None,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                inst,
+                std::ptr::null_mut(),
             )
-        }
-        .unwrap();
-        tx.send(h.0 as isize).unwrap();
+        };
+        assert!(!h.is_null(), "{}", windows_core::Error::from_thread());
+        tx.send(h as isize).unwrap();
         let mut msg = MSG::default();
         // SAFETY: msg は呼び出しのあいだ生きる自分のローカル変数。
-        while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
+        while unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) }.as_bool() {
             // SAFETY: msg は GetMessageW が埋めた値で、呼び出しのあいだ生きる。
             unsafe {
                 let _ = TranslateMessage(&msg);
@@ -361,15 +369,16 @@ fn place(h: isize, after: HWND) -> Result<(), String> {
     // SAFETY: 窓の重ね順だけを動かす。HWND が無効でも失敗を返すだけで、ポインタを渡さない。
     unsafe {
         SetWindowPos(
-            HWND(h as _),
-            Some(after),
+            handle_from_raw(h as *mut std::ffi::c_void),
+            after,
             0,
             0,
             0,
             0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
         )
     }
+    .ok()
     .map_err(|e| format!("{e:?}"))
 }
 
@@ -384,10 +393,10 @@ fn hit_point(c: &Z) -> Option<(i32, i32)> {
     let (cx, cy) = (c.rect[0] + w / 2, c.rect[1] + h / 2);
     pts.sort_by_key(|(x, y)| (x - cx).pow(2) + (y - cy).pow(2));
     pts.into_iter().find(|(x, y)| {
-        mouse(MOUSE_EVENT_FLAGS(0), *x, *y);
+        mouse(0, *x, *y);
         sleep(Duration::from_millis(300));
         // SAFETY: POINT を値で渡す照会でポインタを渡さない。
-        unsafe { WindowFromPoint(POINT { x: *x, y: *y }) }.0 as isize == c.hwnd
+        (unsafe { WindowFromPoint(POINT { x: *x, y: *y }) }) as isize == c.hwnd
     })
 }
 
@@ -444,19 +453,19 @@ fn screen_unavailable() -> Option<String> {
     // SAFETY: running は呼び出しのあいだ生きる BOOL で、SPI_GETSCREENSAVERRUNNING はそれへ書く。
     let r = unsafe {
         SystemParametersInfoW(
-            SPI_GETSCREENSAVERRUNNING,
+            SPI_GETSCREENSAVERRUNNING as u32,
             0,
-            Some((&raw mut running).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            (&raw mut running).cast(),
+            0,
         )
     };
-    if r.is_err() || running.as_bool() {
+    if !r.as_bool() || running.as_bool() {
         return Some(format!(
             "スクリーンセーバーが動いている（読みの返り {r:?}）"
         ));
     }
     // SAFETY: 引数もポインタも無い照会。
-    if unsafe { GetForegroundWindow() }.0.is_null() {
+    if unsafe { GetForegroundWindow() }.is_null() {
         return Some("入力先の窓が無い（画面のロック中など）".into());
     }
     None
@@ -465,7 +474,7 @@ fn screen_unavailable() -> Option<String> {
 fn foreground_pid() -> u32 {
     let mut pid = 0u32;
     // SAFETY: pid は呼び出しのあいだ生きるローカルの u32 で、そこへ書くだけ。入力先が無くても 0 を返すだけ。
-    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut pid) };
     pid
 }
 
@@ -566,7 +575,7 @@ fn stay_on_top_directives_on_emo2() {
         per_monitor();
         let (x, y) = click_at;
         // SAFETY: POINT を値で渡す照会でポインタを渡さない。
-        let hit = unsafe { WindowFromPoint(POINT { x, y }) }.0 as isize;
+        let hit = unsafe { WindowFromPoint(POINT { x, y }) } as isize;
         if hit == other {
             mouse(MOUSEEVENTF_LEFTDOWN, x, y);
             mouse(MOUSEEVENTF_LEFTUP, x, y);
@@ -788,12 +797,12 @@ fn stay_on_top_directives_on_emo2() {
         Some((x, y)) => {
             n.note(format!("drag from {x},{y}"));
             let ended = lines_with(&run, "char DragEnd 保存").len();
-            mouse(MOUSE_EVENT_FLAGS(0), x, y);
+            mouse(0, x, y);
             sleep(Duration::from_millis(300));
             mouse(MOUSEEVENTF_LEFTDOWN, x, y);
             sleep(Duration::from_millis(150));
             for i in 1..=15 {
-                mouse(MOUSE_EVENT_FLAGS(0), x + 8 * i, y - 4 * i);
+                mouse(0, x + 8 * i, y - 4 * i);
                 sleep(Duration::from_millis(40));
             }
             sleep(Duration::from_millis(300));

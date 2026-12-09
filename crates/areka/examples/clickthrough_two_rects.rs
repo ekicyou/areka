@@ -32,9 +32,7 @@
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use tracing_subscriber::EnvFilter;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::Result;
+use windows_core::Result;
 use wintf::ecs::clickthrough::ClickThroughRegistryHandle;
 use wintf::ecs::drag::DragConfig;
 use wintf::ecs::layout::{
@@ -44,8 +42,23 @@ use wintf::ecs::pointer::{DoubleClick, OnPointerPressed, Phase, PointerState};
 use wintf::ecs::widget::bitmap_source::{BitmapSource, CommandSender};
 use wintf::ecs::widget::brushes::Brushes;
 use wintf::ecs::widget::shapes::Rectangle;
-use wintf::ecs::{ChildOf, FrameFinalize, Point, Window, WindowHandle, WindowPos, WindowStyle};
+use wintf::ecs::{
+    ChildOf, ColorF, FrameFinalize, Point, Window, WindowHandle, WindowPos, WindowStyle,
+};
 use wintf::*;
+
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+#[path = "../tests/support/bindings.rs"]
+mod bindings;
+
+use bindings::{WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE};
 
 /// 検証窓を識別するマーカー。
 #[derive(Debug, Clone, Copy, Component, PartialEq, Hash)]
@@ -103,7 +116,7 @@ fn register_click_through_windows(
         return;
     };
     for (entity, wh) in new_windows.iter() {
-        handle.register(entity, wh.hwnd);
+        handle.register(entity, *wh);
         tracing::debug!(?entity, "クリック透過機構へ検証窓を登録しました");
     }
 }
@@ -126,8 +139,10 @@ fn create_test_window(world: &mut World) -> Entity {
                 ..Default::default()
             },
             WindowStyle {
-                style: WS_POPUP | WS_VISIBLE,
-                ex_style: WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+                style: WindowStyleFlags(WS_POPUP | WS_VISIBLE as u32),
+                ex_style: WindowExStyleFlags(
+                    (WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) as u32,
+                ),
             },
             WindowPos {
                 position: Some(Point { x: WIN_X, y: WIN_Y }),
@@ -156,7 +171,7 @@ fn create_test_window(world: &mut World) -> Entity {
         20.0,
         120.0,
         120.0,
-        D2D1_COLOR_F {
+        ColorF {
             r: 0.90,
             g: 0.20,
             b: 0.20,
@@ -172,7 +187,7 @@ fn create_test_window(world: &mut World) -> Entity {
         260.0,
         120.0,
         120.0,
-        D2D1_COLOR_F {
+        ColorF {
             r: 0.20,
             g: 0.35,
             b: 0.90,
@@ -219,7 +234,7 @@ fn spawn_rect(
     top: f32,
     w: f32,
     h: f32,
-    color: D2D1_COLOR_F,
+    color: ColorF,
 ) {
     world.spawn((
         Name::new(name),

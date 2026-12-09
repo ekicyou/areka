@@ -16,7 +16,6 @@ use std::time::Instant;
 
 use areka_actor::ReplyReceiver;
 use bevy_ecs::prelude::{Entity, World};
-use windows::Win32::Foundation::HWND;
 use wintf::ecs::WindowHandle;
 use wintf::ecs::drag::snapshot_drag_state;
 use wintf::ecs::pointer::{Phase, PointerState};
@@ -25,6 +24,8 @@ use wintf::ecs::world::{EcsWorld, EcsWorldSelfRef, TickWaker};
 use areka_input::seat_route::seat_wiring;
 use areka_input::{MouseWiring, PendingDoubleClick, char_scope};
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_scope};
+
+use crate::bindings::HWND;
 
 use super::captions::{self, QUERY_TIMEOUT, QueryFailure, QueryReply, Visibility};
 use super::plan::{self, MenuPlan};
@@ -223,7 +224,10 @@ fn handle_release(world: &mut World, entity: Entity, state: &PointerState, now: 
     if char_scope(world, entity).is_none() || seat.is_none() {
         return ignore_release(world, entity, "not a character window");
     }
-    let Some(hwnd) = world.get::<WindowHandle>(entity).map(|handle| handle.hwnd) else {
+    let Some(hwnd) = world
+        .get::<WindowHandle>(entity)
+        .map(|handle| crate::handle_from_raw(handle.as_raw()))
+    else {
         return ignore_release(world, entity, "no window handle");
     };
     // ここから先の読み取りはどれも共有借用で足りる。供給関数は `&World` を受け取り、自分でも

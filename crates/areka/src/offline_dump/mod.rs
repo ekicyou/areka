@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use areka_emo_atlas::WicDecoderArm;
 use areka_emo_compose::{EmoWorld, shell_bounds};
 use areka_emo_present::{OffscreenRenderer, ShellTarget, load_shell_target};
@@ -17,7 +18,6 @@ use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::{BindGroupDefaults, read_ghost_names, resolve_with_shell};
 use areka_sakura::ActorKey;
 use areka_seriko::{AnimationTable, BindResolver, DefaultBinds, ScopeStates};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 use crate::cli::OfflineDumpRequest;
 use areka_runtime::shell_balloon_resolve::{find_by_name_or_folder, shell_candidates};
@@ -176,7 +176,7 @@ fn load_shell(root: &Path, want: Option<&str>) -> Option<LoadedShell> {
         .ok()?;
     // SAFETY: このスレッドの COM 初期化（MTA・WIC のデコーダの前提）。既に MTA なら S_FALSE で続ける。
     // プロセスはすぐ終わるので対の解除は呼ばない。
-    let decoder = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
+    let decoder = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32) }
         .ok()
         .and_then(|()| WicDecoderArm::new())
         .inspect_err(|e| {

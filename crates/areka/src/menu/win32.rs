@@ -7,16 +7,14 @@
 //! 描画・キーボード操作・メニュー外クリックでの閉じ方は OS に任せ、自前の窓は作らない（持ち主はキャラクター窓そのもの）。記録は呼び手が知りえないことだけを
 //! ここで出し、表示・選択・未選択・失敗の記録は呼び手（`trigger`）が戻り値から出す。
 
-use windows::Win32::Foundation::{
-    GetLastError, HWND, LPARAM, POINT, SetLastError, WIN32_ERROR, WPARAM,
+use windows_core::{Error, HSTRING, PCWSTR, Result, WIN32_ERROR};
+
+use crate::bindings::{
+    AppendMenuW, ClientToScreen, CreatePopupMenu, DestroyMenu, GetLastError, HMENU, HWND,
+    MF_CHECKED, MF_ENABLED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, POINT,
+    PostMessageW, SetForegroundWindow, SetLastError, TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+    TPM_TOPALIGN, TrackPopupMenuEx, WM_NULL,
 };
-use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, HMENU, MENU_ITEM_FLAGS, MF_CHECKED, MF_ENABLED, MF_GRAYED,
-    MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, PostMessageW, SetForegroundWindow,
-    TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_TOPALIGN, TrackPopupMenuEx, WM_NULL,
-};
-use windows::core::{Error, HSTRING, Owned, Result};
 
 use super::plan::{MenuPlan, PlanEntry};
 
@@ -41,7 +39,7 @@ pub(crate) fn show(
     plan: &MenuPlan,
 ) -> std::result::Result<Option<u32>, ShowError> {
     let menu = build(&plan.entries).map_err(ShowError::Build)?;
-    let flags = TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_LEFTALIGN | TPM_TOPALIGN;
+    let flags = (TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_LEFTALIGN | TPM_TOPALIGN) as u32;
 
     // 持ち主を前面にしてから出す。そうしないとメニューの外をクリックしても閉じない
     // （Microsoft KB Q135788 の作法）。前面にできなくても表示は試みる。
@@ -57,16 +55,23 @@ pub(crate) fn show(
     // 0 にしておき、0 が返ったときの最終エラーで見分ける。読むのは戻った直後（間に別の
     // API を挟むと値が変わる）。
     // SAFETY: `menu` はこの関数が持つ有効なメニューで、呼び出しの間ずっと生存する。
-    // 窓ハンドルは値で渡すだけで、無効なら API が失敗を返す。残りは値と None。
+    // 窓ハンドルは値で渡すだけで、無効なら API が失敗を返す。残りは値と null。
     let (selected, error) = unsafe {
-        SetLastError(WIN32_ERROR(0));
-        let selected = TrackPopupMenuEx(*menu, flags.0, screen_pos.0, screen_pos.1, owner, None);
+        SetLastError(0);
+        let selected = TrackPopupMenuEx(
+            *menu,
+            flags,
+            screen_pos.0,
+            screen_pos.1,
+            owner,
+            std::ptr::null_mut(),
+        );
         (selected.0 as u32, GetLastError())
     };
 
     // 同じ作法の後半: 閉じた後に持ち主へ無害なメッセージを 1 通送る。送れなくても結果は返す。
     // SAFETY: 窓ハンドルと値を渡すだけで、無効なハンドルには API が失敗を返す。
-    if let Err(err) = unsafe { PostMessageW(Some(owner), WM_NULL, WPARAM(0), LPARAM(0)) } {
+    if let Err(err) = unsafe { PostMessageW(owner, WM_NULL as u32, 0, 0) }.ok() {
         tracing::debug!(
             event = "menu_null_post_failed",
             error = %err,
@@ -75,8 +80,8 @@ pub(crate) fn show(
     }
 
     match (selected, error) {
-        (0, WIN32_ERROR(0)) => Ok(None),
-        (0, error) => Err(ShowError::Track(Error::from(error))),
+        (0, 0) => Ok(None),
+        (0, error) => Err(ShowError::Track(Error::from(WIN32_ERROR(error)))),
         (id, _) => Ok(Some(id)),
     }
 }
@@ -93,12 +98,16 @@ pub(crate) fn client_to_screen(hwnd: HWND, x: i32, y: i32) -> Option<(i32, i32)>
 
 /// 計画の要素を順にメニューへ足す。途中で失敗したら作りかけは残さず `Err` を返す。
 ///
-/// 戻り値の [`Owned`] は手放すときに `DestroyMenu` を呼ぶ。子メニューは親へ足せた時点で
-/// 親のものになり、親を壊すと一緒に壊れる。だから子の [`Owned`] は足せた後にだけ手放し
-/// （二重に壊さない）、足す前に失敗した子は自分の [`Owned`] が壊す（漏らさない）。
-fn build(entries: &[PlanEntry]) -> Result<Owned<HMENU>> {
-    // SAFETY: 作ったばかりのメニューは他の誰も持っておらず、ここが唯一の持ち主になる。
-    let menu = unsafe { Owned::new(CreatePopupMenu()?) };
+/// 戻り値の [`OwnedMenu`] は手放すときに `DestroyMenu` を呼ぶ。子メニューは親へ足せた時点で
+/// 親のものになり、親を壊すと一緒に壊れる。だから子の [`OwnedMenu`] は足せた後にだけ手放し
+/// （二重に壊さない）、足す前に失敗した子は自分の [`OwnedMenu`] が壊す（漏らさない）。
+fn build(entries: &[PlanEntry]) -> Result<OwnedMenu> {
+    // SAFETY: 引数なし。失敗は null で返り、理由はこのスレッドの最終エラーに残る。
+    let raw = unsafe { CreatePopupMenu() };
+    if raw.is_null() {
+        return Err(Error::from_thread());
+    }
+    let menu = OwnedMenu(raw);
     for entry in entries {
         match entry {
             PlanEntry::Item {
@@ -108,7 +117,7 @@ fn build(entries: &[PlanEntry]) -> Result<Owned<HMENU>> {
                 checked,
             } => {
                 let checked = if *checked { MF_CHECKED } else { MF_UNCHECKED };
-                let flags = MF_STRING | grayed(*enabled) | checked;
+                let flags = (MF_STRING | checked) as u32 | grayed(*enabled);
                 append(*menu, flags, *id as usize, label)?;
             }
             PlanEntry::Submenu {
@@ -120,29 +129,48 @@ fn build(entries: &[PlanEntry]) -> Result<Owned<HMENU>> {
                 // `MF_POPUP` のときは識別子の場所に子メニューのハンドルを渡す。
                 append(
                     *menu,
-                    MF_POPUP | grayed(*enabled),
-                    (*child).0 as usize,
+                    MF_POPUP as u32 | grayed(*enabled),
+                    *child as usize,
                     label,
                 )?;
                 std::mem::forget(child);
             }
             // 区切り線では識別子も文字列も無視される。
-            PlanEntry::Separator => append(*menu, MF_SEPARATOR, 0, "")?,
+            PlanEntry::Separator => append(*menu, MF_SEPARATOR as u32, 0, "")?,
         }
     }
     Ok(menu)
 }
 
-/// 選べない項目は灰色にする。
-fn grayed(enabled: bool) -> MENU_ITEM_FLAGS {
-    if enabled { MF_ENABLED } else { MF_GRAYED }
+/// 作ったメニューの唯一の持ち主。落ちるときに `DestroyMenu` を呼ぶ。
+struct OwnedMenu(HMENU);
+
+impl std::ops::Deref for OwnedMenu {
+    type Target = HMENU;
+
+    fn deref(&self) -> &HMENU {
+        &self.0
+    }
 }
 
-fn append(menu: HMENU, flags: MENU_ITEM_FLAGS, id: usize, label: &str) -> Result<()> {
+impl Drop for OwnedMenu {
+    fn drop(&mut self) {
+        // SAFETY: `self.0` は `CreatePopupMenu` が返した有効なメニューで、持ち主はこの値だけ
+        // （親へ足せた子は `std::mem::forget` で手放してあり、ここへ来ない）。
+        unsafe { DestroyMenu(self.0) };
+    }
+}
+
+/// 選べない項目は灰色にする。
+fn grayed(enabled: bool) -> u32 {
+    (if enabled { MF_ENABLED } else { MF_GRAYED }) as u32
+}
+
+fn append(menu: HMENU, flags: u32, id: usize, label: &str) -> Result<()> {
     // 終端 0 付きの UTF-16。OS は呼び出しの中で写しを取る。
     let label = HSTRING::from(label);
     // SAFETY: `menu` は呼び手が持つ有効なメニューで、`label` は呼び出しの間ずっと生存する。
-    unsafe { AppendMenuW(menu, flags, id, &label) }
+    unsafe { AppendMenuW(menu, flags, id, PCWSTR(label.as_ptr())) }.ok()
 }
 
 #[cfg(test)]

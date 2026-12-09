@@ -6,6 +6,7 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
+use crate::bindings::HWND;
 use areka_input::{MouseWiring, RegionSource};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
@@ -16,7 +17,6 @@ use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
 use areka_runtime::frame::run_zorder_drain_phase;
 use bevy_ecs::schedule::Schedules;
 use temp_path_kit::TempPath;
-use windows::Win32::Foundation::HWND;
 use wintf::ecs::pointer::{ButtonReleased, OnPointerReleased, Phase, PointerState};
 
 use super::test_support::{boot_finished, opaque_count};
