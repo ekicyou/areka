@@ -363,3 +363,36 @@ crates.io の版は `0.0.0`（2026-04-27）・`0.100.0`（2026-09-03）・`0.101
 - https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/framework-packages/use-the-dynamic-dependency-api
 - https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/ （Windows 10 1809 からの対応）
 - https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.6.4 ・ https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI ・ https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/2.6.4/License
+
+## 12. 要件討議の結果（2026-12-09）
+
+上の 1〜11 章は討議の前の要件に対する分析で、要件の番号と文は討議の前のもの。討議で確定した決めは `requirements.md` の末尾「要件討議で確定した決め」が正本。ここには、討議で追加に調べた事実と、設計へ渡す項目だけを書く。
+
+### 12.1 `windows-reactor` は WinUI3 とどう結んでいるか【確認済み: crates.io の 0.101.0 のソース・上流のコミット `ac9f713f` の木】
+
+- **束縛だけで結んでいる**。クレートの依存は `windows-core`・`windows-collections`・`windows-future`・`windows-reference`・`windows-threading`・`windows-time`・`windows-window` の 7 つで、WinUI のクレートも WinUI の DLL の取り込みも無い。`build.rs` も無い。
+- WinUI3 の型は、クレートの中の生成済みの束縛 `src/native/bindings.rs`（31,554 行・非公開の `mod native` の下）に在る。WinRT の型の投影（クラスの名を持つ `RuntimeName` の impl が 239 個）で、実行時に `windows-core` の `RoGetActivationFactory`（`src/imp/factory_cache.rs`）でクラスの名から起こす。束縛の中の `link!`（28 個）は OS の DLL（`user32`・`kernel32`・`ole32`・`shell32`・`advapi32`・`shlwapi`・API セット 2 つ）だけ。
+- WinUI の DLL がプロセスから見えるのは、起動のときの `AddPackageDependency` が Windows App Runtime のパッケージをプロセスのパッケージの並びへ足すから（3.2 章）。リンクの時点で WinUI に結ぶものは無い。
+- 束縛は非公開なので、areka からは使えない。areka は自分の束縛を持つ（要件 7 の 1）。
+
+### 12.2 上流は winmd をどう扱っているか【確認済み: 上流の `crates/tools/reactor-metadata/src/main.rs`・`crates/tools/reactor/src/main.rs`・木の一覧】
+
+- winmd は**リポジトリに置いてある**: `crates/tools/reactor-metadata/winmd/` に 27 ファイル・合計 2,511,016 バイト（`Microsoft.UI.Xaml.winmd` 1,634,616・`Microsoft.UI.winmd` 294,720・`Microsoft.Web.WebView2.Core.winmd` 143,200 ほか）。リポジトリの根のライセンスは MIT と Apache-2.0 で、このフォルダに別のライセンスの表示は無い。同じリポジトリは Windows の winmd（`crates/libs/default/Windows.winmd`・`Windows.Win32.winmd`）も置き、`windows-default` として `MIT OR Apache-2.0` で crates.io へ出している。
+- winmd を取り直すのは道具 `tool-reactor-metadata` を手で回したときだけ（NuGet の `microsoft.windowsappsdk` 2.6.4 から写す。版の定数が `windows-reactor` の `RUNTIME_VERSION` と食い違えば止まる）。ビルドとテストは通信しない。
+- 束縛は道具 `tool-reactor` が `windows_bindgen::builder().input(<winmd の置き場>).input_default()…filter_file(…)` で作り、クレートの中へコミットする。crates.io へ出るのは束縛だけ。
+
+### 12.3 決め（議題 4）
+
+上流と同じ形を取る: 固定した `windows-reactor` の版に対応する上流のコミットから winmd を写してリポジトリに置き、今の `tool-bindings` の指示書に入力として書く。取り寄せの段・ハッシュの照合・通信は足さない。段 `bindings drift check` は今のまま回る。5.4 章の表では 1 行目（リポジトリにコミット）に当たり、出どころを NuGet でなく上流のリポジトリにする。
+
+### 12.4 設計へ渡す項目
+
+- 在否の確かめ方（4.2 章の ㋐・㋑・㋒）と、Windows App Runtime の入った机で「無い」を再現する入口。
+- 橋の戻り道（2.3 章の 2 本）。要件 4 の 3 は「見回りに依らない・持ち越さない」で、どちらの道も候補に残る。
+- reactor のスレッドを止める位置と取っ手の持ち主（終了の道は 2 本・2.1 章）。Windows の終了の道では SHIORI の待ちと同じ 3 秒の予算を分け合う。
+- 通知領域のアイコンの絵の渡し方。上流は `.ico` のファイルの道を求め、読めないと panic する（3.4 章）。絵は `areka.exe` に埋めてある物と同じにする（要件 2 の 11）。配布 zip にファイルを足す形は開発者の承認が要る（要件 8 の 11）。
+- `windows-reactor` の型が `areka-reactor` の公開の口に出ないことの見張り方（今の `bindings api guard` は束縛の型だけを見る）。
+- 上流が起動のときに行うプロセス全体の操作（`SetProcessDpiAwarenessContext`・STA・`eprintln!`）と、areka が決めている値との突き合わせ。
+- `windows-bindgen` 0.103 が WinUI の winmd を `--in` で読み、`--full`・`--modules` なしで要る型を作れるか。写す winmd はどれだけ要るか（27 ファイルの全部か、使う型から届く分だけか）。
+- arm64 の組み立て（`tools/package.ps1 -Arch arm64`）。
+- 11 章の残りの調べ（Windows 10 の 2 項は、対応する OS を Windows 11 以降へ上げたので要らない）。

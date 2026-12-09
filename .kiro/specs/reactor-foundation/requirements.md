@@ -153,10 +153,12 @@ areka は、WinUI3（windows-reactor）で描ける部品＝右クリックメ�
 1. The `areka-reactor` shall WinUI3 の型の束縛を、WinUI の winmd から `windows-bindgen` で作り、自分だけの非公開の束縛として持つ（`windows-reactor` の中の束縛に依らず、他のクレートと束縛を共有しない）。
 2. The areka ワークスペース shall WinUI3 の束縛を、束縛を作る道具（`tool-bindings`）と指示書の 1 つの手順で作り直せるようにし、作った束縛をコミットする（ビルドの中で作らない）。
 3. When 全体テストが回るとき, the 全体テスト shall 段 `bindings drift check` で WinUI3 の束縛が指示書どおりかを確かめ、食い違えば赤にする。
-4. The areka ワークスペース shall WinUI の winmd の出どころ（取り寄せ先・版・ライセンス）を記録し、winmd と束縛の置き方をそのライセンスに反しない形にする。
-5. Where WinUI3 の束縛が今の束縛の決まり（`--full`・`--modules` を書かない・使う名前だけに絞る・生成器が引く既定のメタデータだけを使う・使っていない名前の警告 0）から外れる形を要るとき, the areka ワークスペース shall 外れる点と理由を `tech.md` の「Windows の API の束縛」に `areka-reactor` の例外として書く。
+4. The areka ワークスペース shall 束縛の元になる WinUI の winmd を、固定した `windows-reactor` の版に対応する上流のリポジトリ（`microsoft/windows-rs`・`MIT OR Apache-2.0`）のコミットから写してリポジトリに置き、出どころ（リポジトリ・コミット・元の Windows App SDK の版）とライセンスを winmd の隣に記録する。
+5. The areka ワークスペース shall WinUI3 の束縛の指示書が今の束縛の決まりから外れる点を「生成器が引く既定のメタデータに加えて、リポジトリに置いた WinUI の winmd を入力に取る」の 1 点に限り（`--full`・`--sys`・`--modules` を書かず、使う名前だけに絞り、使っていない名前の警告 0 を保つ）、その点と理由を `tech.md` の「Windows の API の束縛」に `areka-reactor` の例外として書く。
 6. The areka ワークスペース shall WinUI3 の束縛を作る `windows-bindgen` の版と、本線の束縛を作る版との関係（同じ版で作るか、別の版を要るか）を `tech.md` に書く。
 7. The WinUI3 の束縛 shall x64 と arm64 の両方で組める。
+8. The areka ワークスペース shall winmd を束縛を作る道具だけに読ませ、ビルド・テスト・束縛の確かめの段のどれにも通信と取り寄せの段を足さず、配布 zip に winmd を含めない。
+9. When `windows-reactor` の版を上げるとき, the areka ワークスペース shall その版に対応する上流のコミットから winmd を写し直し、束縛を作り直す。
 
 ### Requirement 8: Windows App Runtime の在否と、無いときの道
 **Objective:** As a Windows App Runtime を入れていない利用者, I want areka が今までどおりに起動し、起動を妨げる窓に出会わないこと, so that WinUI3 の部品が無くても今の機能を使い続けられ、使えない理由と要る版が記録と説明書から分かる
@@ -224,3 +226,4 @@ areka は、WinUI3（windows-reactor）で描ける部品＝右クリックメ�
 9. **arm64**: 組めることまでを確かめ、実機の動きを確かめていないことを記録する。
 10. **重さ**: 測って記録する。合否の線は置かない。
 11. **利用者向けの説明書**: 対応する OS と、Windows App Runtime が入っていると通知領域にアイコンが出ることを書く。
+12. **WinUI の winmd**: 上流（`microsoft/windows-rs`）と同じ形を取る。上流は winmd をリポジトリに置き、そこから作った束縛をクレートに入れている。areka も、固定した `windows-reactor` の版に対応する上流のコミットから winmd を写してリポジトリに置き、今の束縛を作る道具でそのまま読む。取り寄せの段・ハッシュの照合・通信は足さない。
