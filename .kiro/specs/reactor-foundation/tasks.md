@@ -152,7 +152,7 @@
   - _Dispatch: standard — 筋書きの状態機械と系を組む_
   - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.6_
 
-- [ ] 4.4 子として起こす areka を既定で「使えない」の土台で走らせる
+- [x] 4.4 子として起こす areka を既定で「使えない」の土台で走らせる
   - `real-run-kit` の子の起こし方が、子の既定の環境に `AREKA_REACTOR_RUNTIME=absent` と、回の置き場（`target\` の下）へ向けた `TEMP`／`TMP` を足す。既定を外す口を 1 つ持つ
   - `real-run-kit` を通さずに `areka.exe` を子として起こしている試験（`smoke_boot_loop_exit.rs`・`embedded_icon_test.rs` ほか）に同じ値を渡すか、`real-run-kit` を通す形へ直す
   - `cargo test -p real-run-kit` が緑で、`areka.exe` を子として起こす試験の全部が既定を受けることを grep で示せる
@@ -251,3 +251,4 @@
 - `cargo clippy -p areka -- -D warnings` はこの spec の前から赤（各 crate の `bindings.rs` と既存の試験）。areka の確かめは `crates/areka/src/reactor/` を指す警告が無いことで見る。
 - 4.2 の `reactor::desk`: `install(world, runtime_check)`・`register(world)`・`stop(world, WaitBudget)`（`BodySystems::stop_reactor` の型）・`ReactorDesk::stop(budget)`・`foundation()`。4.5 は `reactor::env::read()` を 1 回だけ呼び、`runtime_check` を `install` へ、`trial` を最小の消費者へ渡す（`RuntimeCheck::Os` を決め打ちしない）。4.6 の `fn main` の後始末は `world.remove_non_send_resource::<ReactorDesk>()` で取り出して止める。
 - 4.3 の `reactor::trial`: `install(world, trial: Option<TrialSpec>)` は筋書きが無ければ何も足さない。記録は `reactor_trial_outcome`（`info!`・`outcome`）・`reactor_trial_block_begin`／`_end`。全部の筋書きが「起動中」を待ってから開く。
+- 4.4: 子の既定（`AREKA_REACTOR_RUNTIME=absent`・`<回>\temp` の `TEMP`／`TMP`）は `real-run-kit` の `child_command` が積む。外す口は `RealRun::real_reactor_runtime()` だけ（受け継いだ値も外す）。`tools/package.ps1 -Check` と `tools/perf` の計測は試験でない道として既定を渡さない。

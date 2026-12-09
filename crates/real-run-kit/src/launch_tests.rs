@@ -31,7 +31,7 @@ fn set(e: &HashMap<String, Option<String>>, key: &str) -> String {
 
 fn plain(exe: &str) -> Command {
     let p = |s: &str| std::path::absolute(s).unwrap();
-    RealRun::new(exe).child_command(&[], &p("r"), &p("p"), 4321)
+    RealRun::new(exe).child_command(&[], &p("r"), &p("p"), &p("t"), 4321)
 }
 
 #[test]
@@ -60,6 +60,24 @@ fn removes_the_user_root_and_sets_the_kit_defaults() {
 }
 
 #[test]
+fn child_runs_the_foundation_as_absent_with_temp_in_the_run_dir() {
+    let e = envs(&plain("areka.exe"));
+    assert_eq!(set(&e, "AREKA_REACTOR_RUNTIME"), "absent");
+    let temp = abs(Path::new("t")).display().to_string();
+    assert_eq!(set(&e, "TEMP"), temp);
+    assert_eq!(set(&e, "TMP"), temp);
+}
+
+/// 本物の土台を起こす走りは、開発者の環境に残った指定も受け継がない。
+#[test]
+fn real_reactor_runtime_removes_the_absent_default() {
+    let cmd = RealRun::new("areka.exe")
+        .real_reactor_runtime()
+        .child_command(&[], Path::new("r"), Path::new("p"), Path::new("t"), 1);
+    assert_eq!(envs(&cmd).get("AREKA_REACTOR_RUNTIME"), Some(&None));
+}
+
+#[test]
 fn logical_settings_then_caller_env_wins_last() {
     let run = RealRun::new("areka.exe")
         .rust_log("warn")
@@ -68,7 +86,7 @@ fn logical_settings_then_caller_env_wins_last() {
         .env("AREKA_USER_ROOT", "u")
         .env("AREKA_MCP_PORT", "9")
         .env("EXTRA", "x");
-    let cmd = run.child_command(&[], Path::new("r"), Path::new("p"), 4321);
+    let cmd = run.child_command(&[], Path::new("r"), Path::new("p"), Path::new("t"), 4321);
     let e = envs(&cmd);
     assert_eq!(set(&e, "AREKA_APP_SMOKE_EXIT_MS"), "1500");
     assert_eq!(
@@ -97,7 +115,7 @@ fn positional_args_come_first_then_caller_args() {
     let run = RealRun::new("areka.exe").arg("--x").arg("y");
     let g = abs(Path::new("g"));
     let b = abs(Path::new("b"));
-    let cmd = run.child_command(&[&g, &b], Path::new("r"), Path::new("p"), 1);
+    let cmd = run.child_command(&[&g, &b], Path::new("r"), Path::new("p"), Path::new("t"), 1);
     let want = [g.display().to_string(), b.display().to_string()];
     assert_eq!(
         args(&cmd),
@@ -111,6 +129,7 @@ fn relative_paths_become_absolute_without_verbatim_prefix() {
         &[Path::new(r"rel\ghost")],
         Path::new(r"rel\root"),
         Path::new(r"rel\..\profile"),
+        Path::new(r"rel\temp"),
         1,
     );
     let e = envs(&cmd);
@@ -118,6 +137,8 @@ fn relative_paths_become_absolute_without_verbatim_prefix() {
         cmd.get_program().to_string_lossy().into_owned(),
         set(&e, "AREKA_ROOT"),
         set(&e, "AREKA_PROFILE_DIR"),
+        set(&e, "TEMP"),
+        set(&e, "TMP"),
     ];
     paths.extend(args(&cmd));
     for p in paths {
