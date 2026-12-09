@@ -185,6 +185,82 @@ fn test_taffy_tree_sync_and_layout_computation() {
     }
 }
 
+/// 左に負の原点のモニタがあっても、モニタと窓の `GlobalArrangement` はスクリーン座標そのもの
+/// （根の位置が二重に足されると、当たり判定が窓の位置からずれて全面が透過になる）。
+#[test]
+fn test_negative_virtual_desktop_origin_keeps_screen_coordinates() {
+    let mut world = World::new();
+    world.insert_resource(TaffyLayoutResource::default());
+    world.insert_resource(wintf::ecs::world::FrameCount(0));
+
+    let left = make_test_monitor(1, -2560, 0, 0, 1440);
+    let primary = make_test_monitor(2, 0, 0, 3840, 2160);
+    let root = spawn_layout_root(&mut world, (6400, 2160), vec![left, primary]);
+
+    let window = world
+        .spawn((
+            Window::default(),
+            WindowPos {
+                position: Some(Point { x: 1684, y: 754 }),
+                size: Some(SizeI {
+                    width: 576,
+                    height: 406,
+                }),
+                ..Default::default()
+            },
+            BoxStyle {
+                size: Some(BoxSize {
+                    width: Some(Dimension::Px(576.0)),
+                    height: Some(Dimension::Px(406.0)),
+                }),
+                ..Default::default()
+            },
+            Arrangement::default(),
+            GlobalArrangement::default(),
+            ChildOf(root),
+        ))
+        .id();
+
+    let mut schedule = Schedule::default();
+    schedule.add_systems(
+        (
+            build_taffy_styles_system,
+            sync_taffy_tree_system,
+            compute_taffy_layout_system,
+            update_arrangements_system,
+            sync_window_arrangement_from_window_pos,
+            sync_simple_arrangements,
+            mark_dirty_arrangement_trees,
+            propagate_global_arrangements,
+        )
+            .chain(),
+    );
+    schedule.run(&mut world);
+
+    let root_bounds = world.get::<GlobalArrangement>(root).unwrap().bounds;
+    assert_eq!(
+        (root_bounds.left, root_bounds.top),
+        (0.0, 0.0),
+        "根はスクリーンの原点"
+    );
+
+    for (monitor, global) in world.query::<(&Monitor, &GlobalArrangement)>().iter(&world) {
+        assert_eq!(
+            (global.bounds.left, global.bounds.top),
+            (monitor.bounds.left as f32, monitor.bounds.top as f32),
+            "モニタ {} の矩形はスクリーン座標のまま",
+            monitor.handle
+        );
+    }
+
+    let window_bounds = world.get::<GlobalArrangement>(window).unwrap().bounds;
+    assert_eq!(
+        (window_bounds.left, window_bounds.top),
+        (1684.0, 754.0),
+        "窓の矩形は WindowPos のスクリーン座標のまま"
+    );
+}
+
 // ===== DisplayConfigurationChangedフラグテスト =====
 
 #[test]
