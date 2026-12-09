@@ -23,6 +23,7 @@ use super::ghost_switch::ChangeRequestRaw;
 use crate::body_systems::BodySystems;
 use crate::readme::readme_cue::ReadmeCueSink;
 use areka_runtime::RuntimeInputs;
+use areka_runtime::balloon_face_cue::BalloonFaceCueSink;
 use areka_runtime::call_cue::{CallCueSink, CallRequestRaw};
 use areka_runtime::change_cue::ChangeCueSink;
 use areka_runtime::move_cue::MoveCueSink;
@@ -57,7 +58,7 @@ struct RuntimeLines {
 /// 1. surface（seriko）2. 文字（1・2 は上限を越えるスコープの合図を落とす包みの中）3. `\![move]`
 /// 4. 表示ライフサイクル（文字より**後**——起床旗 PRESENT が文字 cue より先に倒れないため）5. 重なり
 /// 6. 開く系（readme）7. 中断を禁じる旗 8. ゴーストの切替 9. インストール 10. 更新
-/// 11. シェル／バルーンの切替 12. 読み直し 13. 常に手前 14. ゴーストの呼び出し。重なりから後ろはどれも
+/// 11. シェル／バルーンの切替 12. 読み直し 13. 常に手前 14. ゴーストの呼び出し 15. バルーンの面。重なりから後ろはどれも
 /// 「名前＋第 1 引数」で自分宛だけを拾い、文字 cue に依存しないため末尾に足して構わない。
 /// インストールと更新の受け口は本体の `seat_cues::cue_sinks` から受ける（送り口はゴーストごとに作り、受け端は席を据えるまで本体が預かる）。
 fn runtime_sinks(
@@ -68,7 +69,7 @@ fn runtime_sinks(
         surface,
         text,
         clock,
-        balloon_props: _,
+        balloon_props,
         move_tx,
         lifecycle_tx,
         zorder_tx,
@@ -99,6 +100,7 @@ fn runtime_sinks(
         Box::new(ReloadCueSink::new(reload_tx)),
         Box::new(WindowStateCueSink::new(window_state_tx)),
         Box::new(CallCueSink::new(call_tx)),
+        Box::new(BalloonFaceCueSink::new(balloon_props)),
     ];
     let lines = RuntimeLines {
         readme_rx,
