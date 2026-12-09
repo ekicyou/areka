@@ -213,3 +213,53 @@ brief の「触るファイル」に、今回の読みで足した物を合わ�
 4. **檻だけでは areka-called の残りに届かない**（要件 3 と 6.1 のつながり）。`alloc-count-kit` は OS のヒープを直に呼ぶ確保を数えない。前の記録の段の足しと長命の留め具の多くは D2D・DWrite・ドライバの中の確保だった。要件 3 の檻を緑にしても、それらの直しの効きは測りの仕掛けかヒープの記録でしか確かめられない。要件 3 の目的（直した道が戻ったら気付ける）を、areka-called の道では「作る回数を数える」などの別の固定（例: D2D の絵を作る回数）で補うかを検討したい。
 5. **道具に触る範囲**（Boundary の「`tools/perf/` の道具は、読みを足す時だけ触る」・要件 7.7）。10 分の走りには、読みのほかに走りの長さ（`invoke-perf-run.ps1` の長さか、新しい起こし方）と、`heap-trace.ps1` の走りの長さの口が要る。`heap-trace.ps1` はウェーブの表の触るファイルにあるが、`invoke-perf-run.ps1` は無い（ほかの 5 本も触らない）。Boundary の文言を「起こし方と読みを足す時だけ」に広げるか、新しいファイルだけで組むと書くかを決めたい。
 6. **新しい檻の置き場所の縛り**（要件 3.6 と 7.5）。kanade・ghost・sakura・session・shiori-client は `alloc-count-kit` を持たず、足すと `Cargo.lock` が変わる。emo-text に新しいファイルも足せない（① の 1 本だけの席）。檻は `crates/areka/src/runtime_tests/` の中だけに置くことになる。要件に書くかは任意だが、設計の前提として明示したい。
+
+---
+
+## 9. 設計の段の調べと決め（2026-12-09）
+
+> 発見の種類: light（既存の檻・足場・道具の拡張）。外の情報は引いていない。読んだスキル: `kiro-spec-design`（design-principles・design-discovery-light・design-synthesis・design-review-gate）。
+
+### 9.1 足した事実
+
+- 仲介役 `heap-trace-broker.ps1` は自分の決めた引数でしか xperf を起こさない（ヒープは `-stackwalk HeapAlloc+HeapRealloc`、kernel は `PROC_THREAD+LOADER+VIRT_ALLOC`・`-stackwalk VirtualAlloc`）。経路なしの記録には依頼の形を変えて入れ直す（管理者）必要がある。
+- `heap-map.py` は `Stack` を要る種類かつ 0 でない種類に持ち、経路なしの記録は終了コード 4（`missing=Stack`）。
+- `heap-trace.ps1` は長さ（probe 2160 秒）・実行体（`target\release\areka.exe`）・経路の取り方が固定で、実行体の所在で pid を探す。窓の検証は「起動 60＋遅れ＋窓＋120＋30＋60 秒が走りの長さを越えない」。
+- `invoke-perf-run.ps1` の長さは short・long・hour・probe の 4 つで、任意の長さは無い。`hour`・`probe` だけが静寂の確かめを求めない。`-BinDir` で実行体を選べ、`profile` は実行体の隣。`procs.csv` は 15 秒ごと。
+- `idle_memory.py` は定常 1,200 秒未満を `short_run` にする。1 分ごとの底（2 点以上）・回帰の傾きの関数は読むだけで使える。
+- 上流の判定の走りでは、`heap-14c` のヒープの記録が `hour-merged` の areka（pid 35368）に付いていた。`heap-trace.ps1` の頭書きは「記録は確保の振る舞いを変えうる」とする。
+- 檻: `alloc_talk_tests.rs` の支えは全部が非公開。`spine.rs` の `#[path]` の子なので、支えを `alloc_talk_test_support.rs` へ移せば兄弟から使える。`ShioriWiring::Custom` は `Send` の工場を取り、`ShioriBackend` 自体は `Send` を持たない。
+- `run_shiori_loop` は要求ごとに状態の `String` を作って戻す（差し引き 0）。`OnSecondChange` は `KanadeMsg::Tick` で通り、トークが無ければ GET。
+- 足場の席は kanade の送り口を持たない（`GhostSession::for_test(None, …)`）ので、時間切れの知らせは kanade へ届かない。
+- emo2 のシェルに箱は無い。箱の試験は試験の中で組んだシェルを `ShellBoxAssets` で渡す前例がある。
+- D2D の絵の作る回数の数え口は無い。DWrite の行の配置だけ `DrawLineStore::creations` がある。
+- 多重起動を止める仕組みは見当たらない（areka 本体に mutex の名は無い）。
+
+### 9.2 7.1 の議題の決め（設計の前提・討議で確かめる）
+
+| 議題 | 決め | 理由 |
+|---|---|---|
+| 1 測りの仕掛けの形 | M-A（private の底・トークあり／なし）＋M-B（経路なしの短い記録で段の数）を 1 コマンドに。経路つきの記録は帰属だけ。M-C は檻の中の場所取り（`window_with_sites`）として使う。M-D は取らない | 要件 1.2 が経路なしの段の数を求める。M-D は管理者の手順が増え、取れるかも未確認 |
+| 2 残る量の物差し | 主は private の底（1 時間の走りと同じ量）、添えに Extents の 1 回あたり | 1.7 の比べの相手が private の底 |
+| 3 毎秒の往復とトークの分け方 | 両方: トークあり・なしの 2 本（1.12）と、毎秒の往復の檻（3.1） | 要件どおり |
+| 4 偽の境界に受け手の層を据えるか | 据えない。記録の履歴は上限のある控えとしてリークの判定表で扱う | 上限のある控えは直さない（4.7） |
+| 5 選択肢の待ちの解き方 | `KanadeMsg::Choice`（本番の選び方・SHIORI へ `OnChoiceSelectEx` を通す） | 時間切れは 7 つの道に無い |
+| 6 箱の文字の検体 | 試験の中で組んだ箱つきのシェルを `ShellBoxAssets` で足場へ渡す | emo2 に箱が無い。前例がある |
+| 7 `TalkRig` の置き場所 | `alloc_talk_test_support.rs` へ移す | steering の `<stem>_test_support.rs`・1,000 行の目安 |
+| 8 短い走りの長さ | `invoke-perf-run.ps1` に `rig`（13 分・静寂の確かめなし）を足し、新しい起こし役 `talk-rig.ps1` が束ねる | 走りの記録と `procs.csv` の採りを写さずに済む。ほかの spec と重なりなし |
+| 9 SHIORI の往復の範囲 | S-C（偽の境界の中で符号化と応答の読みを通す）。WM_COPYDATA と i686 の helper は檻の外 | 常時の試験で x86 を避ける決まり |
+| 10 ① のファイル | 直さず申し送り。閉じる時より後なら継続の spec へ | 7.6 |
+| 11 檻に映らない道の固定 | 直したファイルの既存の数の型に作る回数を足す。emo-text に新しいファイルを足さない。数えられない所だけ測りの仕掛け | 3.10・ウェーブの約束 |
+| 12 検体の写し | `talk-rig.ps1` が持つ（写し・`pasta.toml` の書き換えと読み返し・`save\` を消す） | 手順書より間違えにくい |
+
+### 9.3 合成（synthesis）
+
+- **一般化**: 7 つの道の檻は「drive を入れて、区切りから区切りまでを数える」1 つの形（`counted_via_shiori` と `Drive`）にまとめ、道の違いは入れ方と台本だけにした。既存の直の送りも `Drive::Start` で同じ形に乗るが、既存の 4 本は移すだけで書き換えない。
+- **作るか使うか**: 走りの起こし方・採り・底の計算・段の読みは既存の道具を使い、口を足すだけ。新しく作るのは束ねる起こし役と、2 本の差を取る読みだけ。偽の境界の符号化は `areka-shiori-client` の公開の関数を使う。
+- **簡素化**: 最後の判定でヒープの記録と 1 時間の走りを 1 本の走りに合わせる口（`heap-trace.ps1 -Profile hour`）は作らない。2 本の別の写しを同時に起こせば時間は同じで、記録が確保を変える心配も判定へ持ち込まない。`talk_rig.py` を `perf-loop.ps1` の自己較正の一覧に足すのはやめた（触るファイルを増やさない）。
+
+### 9.4 危うさ
+
+- 10 分の窓は 1 時間の走りの前半（傾きが後半の約 4 倍）の中にあるので、1.7 の ±30% に入らない恐れがある。合わなければ 1.8 のとおり温めと窓を直す。
+- 仲介役の入れ直しが遅れると、測りの仕掛けの段の数は経路つきの記録になり、15 分を超える。
+- 帰属が ① のファイル（字の行の絵・DWrite の山）を指すと、ウェーブの中では直せず、`areka_steps=0` に届かない。
