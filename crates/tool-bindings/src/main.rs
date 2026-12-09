@@ -11,6 +11,7 @@ const INSTRUCTIONS: &[&str] = &[
     "areka-emo-present",
     "areka-emo-text",
     "areka-emo-text.dev",
+    "areka-emo-text.font_face4",
     "areka-input",
     "areka-placement",
     "areka-runtime",

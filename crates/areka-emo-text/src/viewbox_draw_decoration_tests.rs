@@ -587,7 +587,7 @@ fn color_reset_is_issued_once_and_not_duplicated_on_choice_lines() {
 // ────────────────────────── 下線を焼かず区間とはみ出しを用意する
 
 /// 区間を `(startPosition, length)` の組へ落とす（比較用）。
-fn spans(ranges: &[windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_RANGE]) -> Vec<(u32, u32)> {
+fn spans(ranges: &[crate::bindings::DWRITE_TEXT_RANGE]) -> Vec<(u32, u32)> {
     ranges.iter().map(|r| (r.startPosition, r.length)).collect()
 }
 
@@ -714,7 +714,7 @@ fn cached_line_layout(
     font: &ResolvedFont,
     mode: WritingMode,
     styles: &StyleTable,
-) -> windows::Win32::Graphics::DirectWrite::IDWriteTextLayout {
+) -> crate::bindings::IDWriteTextLayout {
     let format = exec
         .format
         .as_ref()
@@ -791,14 +791,16 @@ fn underline_is_not_baked_into_the_line_layout_but_strikethrough_still_is() {
 
     let run = first_run(&canvas);
     let layout = cached_line_layout(&mut exec, &run, &font, mode, &styles);
-    let mut underline = windows::core::BOOL(1);
-    let mut strikethrough = windows::core::BOOL(0);
+    let mut underline = windows_core::BOOL(1);
+    let mut strikethrough = windows_core::BOOL(0);
     unsafe {
         layout
             .GetUnderline(0, &mut underline, None)
+            .ok()
             .expect("GetUnderline");
         layout
             .GetStrikethrough(1, &mut strikethrough, None)
+            .ok()
             .expect("GetStrikethrough");
     }
     assert!(

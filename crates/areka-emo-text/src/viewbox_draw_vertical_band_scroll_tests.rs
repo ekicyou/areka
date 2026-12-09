@@ -12,13 +12,12 @@ use crate::choice::{
     ResolvedChoiceStyle, annotate_lines, decorate_canvas, derive_hit_rows, line_bands,
     to_window_physical,
 };
+use crate::draw::test_support::shared_factory;
 use crate::draw::{DWriteMetrics, ResolvedFont};
 use crate::layout::{GlyphMetrics, LayoutEngine, WrapPlan};
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::{ChoiceSpan, SpanKind, TextItem, TextLayerConfig};
 use crate::writing::WritingMode;
-use windows::Win32::Graphics::DirectWrite::DWRITE_FACTORY_TYPE_SHARED;
-use wintf::com::dwrite::dwrite_create_factory;
 
 /// 列ごとの選択肢（8 列＝可視窓に収まらずスクロールする数・見えるのは列 4〜7）。
 ///
@@ -55,7 +54,7 @@ fn fill_pixels(bytes: &[u8], w: u32, h: u32) -> Vec<(u32, u32)> {
 fn scroll_case(rig: &mut Rig, mode: WritingMode, k: f32) -> Vec<String> {
     let tag = format!("[Yu Gothic UI {EM} {mode:?} k={k}]");
     let mut red = Vec::new();
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let em = EM as f32;
     let model = live_diff_model_font(Some("Yu Gothic UI"), Some(EM));
     let font = ResolvedFont::resolve(&model);

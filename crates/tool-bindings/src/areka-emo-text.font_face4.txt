@@ -1,0 +1,4 @@
+--out crates/areka-emo-text/src/bindings_font_face4.rs
+--dead-code
+--filter
+  IDWriteFontFace4::{GetGlyphImageFormats}

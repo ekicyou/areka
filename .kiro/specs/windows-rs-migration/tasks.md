@@ -208,7 +208,7 @@
   - _Dispatch: standard — 設計が場合を決めた実物の COM の試験_
   - _Requirements: 4.6, 4.7_
 
-- [ ] 4. L3: 文字と描画の crate の書き換え
+- [x] 4. L3: 文字と描画の crate の書き換え
 - [x] 4.1 `areka-emo-present` を書き換える
   - 長く持つ COM は包む構造体で受け、描く間だけ借りる COM は借りの受け口で受ける。D2D の拡張の trait の呼び出しを包む構造体の安全なメソッドへ替え、生のメソッドの呼び出しは自分の束縛で生のまま書く
   - 確保の檻（描画の節の確保の試験）を含めて締めの共通の確かめが緑
@@ -241,7 +241,7 @@
   - _Dispatch: mechanical — 例の道の書き換え_
   - _Requirements: 1.1, 8.1, 11.5_
 
-- [ ] 4.5 `areka-emo-text` の試験と例を書き換え、締める
+- [x] 4.5 `areka-emo-text` の試験と例を書き換え、締める
   - 統合の試験と例（1.1 の画素の試験を含む）を試験の側の束縛へ書き換える
   - 締めの共通の確かめが緑（今の下線・字の位置・実 GPU の読み戻しの試験を含む）
   - _Depends: 4.2_
@@ -345,3 +345,4 @@
 - 5.3: 本番の取っ手の作り直しは `os_window_rect` の `key.0 as HWND` の 1 か所。`DPI_AWARENESS_CONTEXT` の無効の判定は 0.62 の `is_invalid()`（null か -1）から `is_null()` へ（`SetThreadDpiAwarenessContext` の失敗は NULL だけなので動きは同じ・6.2 の数えに入れる）。`MESSAGEBOX_RESULT` は i32。`GetLocalTime` は非公開の `local_time()` 1 つ。試験の支えの機能（`test-support`）だけが使う `PeekMessageW`・`MSG`・`ID2D1Device`・`TranslateMessage`・`DispatchMessageW`・`PM_REMOVE`・`COINIT_MULTITHREADED` は lib の束縛に置く（lib だけの組み立てでだけ警告になる試験だけの名）
 - 4.2: `IDWriteFactory2`→`IDWriteFactory` と `ID2D1Bitmap1`→`ID2D1Image` の読み替えは `.cast()` から Deref の借りへ替えた（基のインターフェースへの QueryInterface は失敗しないので `device_err("QueryInterface(IDWriteFactory)")` の道は通らない道だった・6.2 で「失敗しない基への読み替えに替えた」と数える）。`GetClusterMetrics` の 2 回呼びは非公開の `cluster_metrics` 1 つ。下線の塗りは描画の効果の `ID2D1Brush` なので生の `FillRectangle`。lib だけの束縛の警告 328 と指示書の絞り（`DWRITE_E_TEXTRENDERERINCOMPATIBLE` を含む）は 4.5 で行う
 - 4.4: pilot の例は、バイナリごとに非公開の `handle_from_raw<T>` を 1 つ置き、生の値から取っ手への作り直し（`msg.hwnd`・`wparam as HDROP`・`hwnd_from_u32` ほか）は全部そこを通す（shiori-host-32 と helper は `#[path]` で両方が読む `ipc.rs` の 1 つ）。`PROCESS_SYNCHRONIZE` はメタデータで引けないので同じ値の `SYNCHRONIZE`。pilot の Cargo.toml に lib の的の「使っていない依存」の警告（`event-listener`・`windows-numerics`・`wintf-winmsg-executor`）が出る（6.1 で見る）
+- 4.5: lib の指示書は列挙の兄弟を `Type::{Variant}`・インターフェースを `I::{メソッド}` に絞り、`DWRITE_E_TEXTRENDERERINCOMPATIBLE` と `Windows.System.DispatcherQueueController`（試験は wintf の包みを使う）を落とし、`IDWriteTextLayout1::{SetCharacterSpacing}`・`ID2D1Device::{}` を足した。`IDWriteFontFace4::{GetGlyphImageFormats}` は別の指示書 `areka-emo-text.font_face4.txt` から非公開の `mod bindings_font_face4;`（理由つきの `dead_code` の allow）へ分けた（`filter` はメタデータの名で多重定義の両方を出し、本番が使う引数なしの `GetGlyphImageFormats2` は Rust の名なので書けない・design の「指示書と束縛」に 1 項足した・指示書は 30）。`mod bindings` は `--lib --tests` の束縛の警告 0。試験と例の指示書 `areka-emo-text.dev.txt` もインターフェースを `I::{メソッド}`・WinRT の類を `Class::{}`（`SpriteVisual::{get_Brush}`）・`D2D1_BITMAP_OPTIONS` を `Type::{Variant}` に絞った（生成物 6,238 行→1,123 行・試験と例の全部で使わない名 0）。純粋層の走査の禁じる字に `bindings::` を足した。試験だけの名（lib だけの組み立ての警告 35・名は 53）: 定数と型 22 = `COINIT`・`COINIT_MULTITHREADED`・`D2D1_BITMAP_OPTIONS_{CANNOT_DRAW, CPU_READ}`・`D2D1_BUFFER_PRECISION_{16BPC_FLOAT, UNKNOWN}`・`D2D1_DRAW_TEXT_OPTIONS_NONE`・`D2D1_MAP_OPTIONS_READ`・`DISPATCHERQUEUE_THREAD_APARTMENTTYPE`・`DQTAT_COM_{ASTA, NONE}`・`DWORD`・`DWRITE_FACTORY_TYPE`・`DWRITE_FACTORY_TYPE_SHARED`・`DWRITE_FONT_STRETCH_CONDENSED`・`DWRITE_FONT_WEIGHT_{BLACK, LIGHT, MEDIUM}`・`DWRITE_LINE_SPACING_METHOD_DEFAULT`・`DWRITE_MEASURING_MODE_NATURAL`・`DXGI_FORMAT_R16G16B16A16_FLOAT`・`LPVOID`、メソッド 31 = `Compositor::{new, IActivationFactory}`・`ID2D1Bitmap::{GetPixelFormat, CopyFromBitmap}`・`ID2D1Bitmap1::{Map, Unmap}`・`ID2D1CommandList::Close`・`ID2D1DeviceContext::{GetTarget, GetRenderingControls}`・`ID2D1RenderTarget::GetTransform`・`IDWriteFont::GetMetrics`・`IDWriteFontFace::GetGlyphIndices`・`IDWriteFontList::GetFont`・`IDWriteTextFormat::{GetTextAlignment, GetParagraphAlignment, GetReadingDirection, GetFlowDirection, GetLineSpacing}`・`IDWriteTextLayout::{GetMaxWidth, GetMaxHeight, GetFontFamilyNameLength, GetFontFamilyName, GetFontWeight, GetFontStretch, GetStrikethrough, GetTypography, HitTestTextPosition, HitTestTextRange}`・`IDWriteTextLayout1::SetCharacterSpacing`・`IDWriteTypography::{GetFontFeatureCount, GetFontFeature}`。試験は工場を `shared_factory()`（束縛の `IDWriteFactory2`）で作り、包みは `as_interface` で借りる。クラスタの寸法は `#[cfg(test)]` で見せた非公開の `cluster_metrics`。構造の檻は `create_text_format` の本文が `text_format` へ移ったので `pub(crate) fn text_format(` を切り出し、純粋層の走査の外の一覧に `bindings.rs` を足した

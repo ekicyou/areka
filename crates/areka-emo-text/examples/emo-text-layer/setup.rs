@@ -2,8 +2,8 @@ use super::{
     AtlasTable, BalloonModel, BindSet, Composer, Duration, EmoPresenter, EmoWorld, Entity,
     GraphicsCore, HitTest, Name, Point, PresentCommand, PresentOutcome, SizeI, TargetId,
     WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE, WicDecoderArm, Window,
-    WindowPos, WindowStyle, World, WucGraphicsResource, build_balloon_target, error,
-    load_balloon_model, reply_channel, shared_balloon_dir,
+    WindowExStyleFlags, WindowPos, WindowStyle, WindowStyleFlags, World, WucGraphicsResource,
+    build_balloon_target, error, load_balloon_model, reply_channel, shared_balloon_dir,
 };
 
 // ---------------------------------------------------------------------------
@@ -89,8 +89,10 @@ pub(super) fn create_balloon_window(
                 ..Default::default()
             },
             WindowStyle {
-                style: WS_POPUP | WS_VISIBLE,
-                ex_style: WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+                style: WindowStyleFlags(WS_POPUP | WS_VISIBLE as u32),
+                ex_style: WindowExStyleFlags(
+                    (WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) as u32,
+                ),
             },
             WindowPos {
                 position: Some(Point { x, y }),

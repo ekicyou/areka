@@ -83,19 +83,29 @@ use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
-use windows::Win32::Foundation::POINT;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+#[path = "../tests/support/bindings.rs"]
+mod bindings;
+
+use bindings::{
+    GetAsyncKeyState, GetCursorPos, IDWriteFactory2, POINT, VK_LBUTTON, WS_EX_LAYERED,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
 };
 
-use wintf::WinApp;
 use wintf::ecs::layout::HitTest;
 use wintf::ecs::world::{PostLayout, PreRenderSurface, RenderSurface};
 use wintf::ecs::{
     FrameFinalize, FrameTime, GraphicsCore, Point, SizeI, Window, WindowHandle, WindowPos,
     WindowStyle, WucGraphicsResource,
 };
+use wintf::{WinApp, WindowExStyleFlags, WindowStyleFlags};
 
 use areka_actor::reply_channel;
 use areka_emo_atlas::{AtlasTable, WicDecoderArm};
@@ -150,7 +160,7 @@ use self::verdict::{
 // エントリポイント
 // ---------------------------------------------------------------------------
 
-fn main() -> windows::core::Result<()> {
+fn main() -> windows_core::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),

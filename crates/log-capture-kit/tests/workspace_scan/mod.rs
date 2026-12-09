@@ -53,7 +53,7 @@ pub const LINE_LIMIT: usize = 1000;
 const BINDING_INSTRUCTIONS_DIR: &str = "crates/tool-bindings/src";
 
 /// [`generated_bindings_paths`] の数（逐語）。指示書を足したらここも直す。
-pub const GENERATED_BINDINGS_COUNT: usize = 28;
+pub const GENERATED_BINDINGS_COUNT: usize = 29;
 
 /// 指示書（`*.txt`）の `--out` の行が指す生成物のうち、`crates/` の下にあるものの道（区切りは `/`）。
 ///

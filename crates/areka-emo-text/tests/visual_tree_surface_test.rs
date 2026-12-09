@@ -29,22 +29,18 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
 use dola::time::testing::ms;
 use log_capture_kit::count_levels;
+use support::bindings::{
+    CompositionDrawingSurface, CompositionSurfaceBrush, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED,
+    D2D1_BITMAP_OPTIONS, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
+    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+    D2D1_MAP_OPTIONS_READ, D2D1_MAPPED_RECT, D2D1_PIXEL_FORMAT, ICompositionDrawingSurfaceInterop2,
+    ID2D1Bitmap1, ID2D1Device, ID2D1DeviceContext, IDXGISurface, SpriteVisual, Visual,
+};
 use support::{
     build_assets, cue, geometry_model, make_world_with_gpu, opaque_count, present_at,
     read_container, render_frame, show_surface, spawn_reserved_slot,
 };
-use windows::UI::Composition::SpriteVisual;
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT,
-};
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
-    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
-    D2D1_MAP_OPTIONS_READ, ID2D1Bitmap1, ID2D1DeviceContext,
-};
-use windows::Win32::Graphics::Dxgi::IDXGISurface;
-use windows::Win32::System::WinRT::Composition::ICompositionDrawingSurfaceInterop2;
-use windows::core::Interface;
+use windows_core::{IUnknown, Interface};
 use wintf::ecs::color::{ComposeMode, SURFACE_FORMAT, rows_to_bgra8};
 use wintf::ecs::world::Composition;
 use wintf::ecs::{DPI, GraphicsCore, SurfaceGraphics, VisualGraphics};
@@ -81,18 +77,28 @@ fn read_wuc_surface(world: &World, owner: Entity) -> Vec<u8> {
     let surface = graphics
         .surface()
         .expect("WUC の描画面")
+        .as_interface::<CompositionDrawingSurface>()
         .cast::<ICompositionDrawingSurfaceInterop2>()
         .expect("ICompositionDrawingSurfaceInterop2");
     let size = graphics.size;
-    let device = world.resource::<GraphicsCore>().d2d_device().expect("d2d");
+    let device = world
+        .resource::<GraphicsCore>()
+        .d2d_device()
+        .expect("d2d")
+        .as_interface::<ID2D1Device>();
     // SAFETY: Windows API 境界。`Map(READ)` の `bits` は `pitch` 刻みの高さの行を指し、最後の行は少なくとも幅×8 バイト。
     unsafe {
         let dc = device
             .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
             .expect("dc");
         let target = bitmap(&dc, size, D2D1_BITMAP_OPTIONS_TARGET);
-        let dxgi: IDXGISurface = target.GetSurface().expect("IDXGISurface");
-        surface.CopySurface(&dxgi, 0, 0, None).expect("CopySurface");
+        let mut dxgi: Option<IDXGISurface> = None;
+        target.GetSurface(&mut dxgi).ok().expect("IDXGISurface");
+        let dxgi = dxgi.expect("IDXGISurface");
+        surface
+            .CopySurface(&dxgi, 0, 0, None)
+            .ok()
+            .expect("CopySurface");
         let staging = bitmap(
             &dc,
             size,
@@ -100,12 +106,17 @@ fn read_wuc_surface(world: &World, owner: Entity) -> Vec<u8> {
         );
         staging
             .CopyFromBitmap(None, &target, None)
+            .ok()
             .expect("CopyFromBitmap");
-        let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).expect("Map");
+        let mut mapped = D2D1_MAPPED_RECT::default();
+        staging
+            .Map(D2D1_MAP_OPTIONS_READ, &mut mapped)
+            .ok()
+            .expect("Map");
         let len = (size.1 as usize).saturating_sub(1) * mapped.pitch as usize + size.0 as usize * 8;
         let rows = std::slice::from_raw_parts(mapped.bits, len);
         let bytes = rows_to_bgra8(rows, mapped.pitch, size, ComposeMode::F16);
-        staging.Unmap().expect("Unmap");
+        staging.Unmap().ok().expect("Unmap");
         bytes
     }
 }
@@ -140,13 +151,17 @@ fn assert_on_wuc_tree(world: &World, window: Entity, owner: Entity, what: &str) 
     assert!(surface.is_valid(), "{what}: 描画面が無効");
     let brush = surface.brush().expect("描画面の刷毛");
     let shown = visual
+        .as_interface::<Visual>()
         .cast::<SpriteVisual>()
         .expect("SpriteVisual")
         .Brush()
         .expect("見た目の刷毛");
     assert_eq!(
-        shown.cast::<windows::core::IUnknown>().unwrap(),
-        brush.cast::<windows::core::IUnknown>().unwrap(),
+        shown.cast::<IUnknown>().unwrap(),
+        brush
+            .as_interface::<CompositionSurfaceBrush>()
+            .cast::<IUnknown>()
+            .unwrap(),
         "{what}: 見た目の刷毛が描画面の刷毛でない"
     );
 

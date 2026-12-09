@@ -19,15 +19,15 @@
 //! | §8 | GDI の名前での引き直し（偽の台帳・檻 U1〜U6） |
 //! | §9 | 実際の書体の集まりでの中太（檻 R1）・空の候補は次へ |
 
+use crate::bindings::{
+    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE, DWRITE_FONT_STYLE_ITALIC,
+    DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_BLACK,
+    DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_LIGHT, DWRITE_FONT_WEIGHT_MEDIUM,
+    DWRITE_FONT_WEIGHT_NORMAL,
+};
+use crate::draw::test_support::shared_factory;
 use areka_parsers::balloon::{Font, FontColor};
 use log_capture_kit::{CapturedEvent, capture};
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE,
-    DWRITE_FONT_STYLE_ITALIC, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
-    DWRITE_FONT_WEIGHT_BLACK, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_LIGHT,
-    DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_NORMAL,
-};
-use wintf::com::dwrite::dwrite_create_factory;
 
 use super::super::test_support::{model_with_font, require_yu_gothic};
 use super::super::{DEFAULT_FONT_NAME, ResolvedFont};
@@ -262,8 +262,7 @@ fn the_balloon_candidate_chain_follows_the_same_rule() {
 /// 本番経路（システムのフォント集合）が偽物になっていないことの対照。
 #[test]
 fn the_system_font_collection_is_the_real_source_in_production() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED)
-        .expect("DWriteCreateFactory（デバイス非依存・headless 可）");
+    let factory = shared_factory().expect("DWriteCreateFactory（デバイス非依存・headless 可）");
     let cat = FontCatalog::new(&factory).expect("システムのフォント集合を取得できる");
 
     assert_eq!(
@@ -361,7 +360,7 @@ fn bold_takes_the_heavier_of_the_named_weight_and_bold() {
             face(named, DWRITE_FONT_STYLE_NORMAL).weight_with(bold),
             expected,
             "名前の太さ {} ＋ 太字 {bold}",
-            named.0
+            named
         );
     }
 }
@@ -380,7 +379,7 @@ fn italic_overrides_and_absence_keeps_the_named_style() {
             face(DWRITE_FONT_WEIGHT_NORMAL, named).style_with(italic),
             expected,
             "名前の斜体 {} ＋ 斜体 {italic}",
-            named.0
+            named
         );
     }
 }
@@ -422,7 +421,7 @@ fn u2_a_gdi_name_hit_is_the_face_the_name_points_to() {
         face.family, "Yu Gothic",
         "家族名は GDI の名前ではなく家族の名前"
     );
-    assert_eq!(face.weight.0, 500);
+    assert_eq!(face.weight, 500);
     assert_eq!(
         cat.family_for(&v(&["Yu Gothic Medium"])),
         Some("Yu Gothic".to_owned()),
@@ -553,7 +552,7 @@ fn u8_pick_puts_the_resolved_face_on_the_bound_font() {
     let picked = cat.pick(&font);
     assert_eq!(picked.name, "Yu Gothic");
     assert_eq!(picked.face, medium());
-    assert_eq!(picked.face.weight.0, 500);
+    assert_eq!(picked.face.weight, 500);
 }
 
 // ---- §9 実際の書体の集まりでの中太（檻 R1） ----
@@ -562,15 +561,14 @@ fn u8_pick_puts_the_resolved_face_on_the_bound_font() {
 /// その家族名は家族名として引き直せる。ぱすたの候補列も 500・無い名前だけの列は None。
 #[test]
 fn r1_real_collection_resolves_gdi_names_to_the_medium_face() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED)
-        .expect("DWriteCreateFactory（デバイス非依存・headless 可）");
+    let factory = shared_factory().expect("DWriteCreateFactory（デバイス非依存・headless 可）");
     let cat = FontCatalog::new(&factory).expect("システムのフォント集合を取得できる");
     require_yu_gothic(&cat);
 
     let (_, events) = capture(|| {
         for name in ["Yu Gothic Medium", "游ゴシック Medium", "yu gothic medium"] {
             let face = cat.face_for(&v(&[name])).expect(name);
-            assert_eq!(face.weight.0, 500, "{name} は中太");
+            assert_eq!(face.weight, 500, "{name} は中太");
             assert_eq!(
                 cat.face_for(std::slice::from_ref(&face.family)),
                 Some(FontFace::regular(&face.family)),
@@ -587,7 +585,7 @@ fn r1_real_collection_resolves_gdi_names_to_the_medium_face() {
             "メイリオ",
         ]);
         assert_eq!(
-            cat.face_for(&pasta).expect("ぱすたの候補列").weight.0,
+            cat.face_for(&pasta).expect("ぱすたの候補列").weight,
             500,
             "ぱすたの候補列は中太"
         );
@@ -608,8 +606,7 @@ fn r1_real_collection_resolves_gdi_names_to_the_medium_face() {
 /// 次の候補が採られる（DirectWrite が空の名前に既定の書体を返して空の候補が勝つ、にならない）。
 #[test]
 fn an_empty_candidate_on_the_real_collection_falls_through_to_the_next() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED)
-        .expect("DWriteCreateFactory（デバイス非依存・headless 可）");
+    let factory = shared_factory().expect("DWriteCreateFactory（デバイス非依存・headless 可）");
     let cat = FontCatalog::new(&factory).expect("システムのフォント集合を取得できる");
     require_yu_gothic(&cat);
     let names = |list: &[&str]| list.iter().map(|n| n.to_string()).collect::<Vec<_>>();

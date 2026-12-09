@@ -5,6 +5,12 @@ use crate::actor::test_support::{
     ecs_world, make_dispatcher_and_compositor, physical, render_frame, spawn_region_owner,
     spawn_reserved_slot,
 };
+use crate::bindings::{
+    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+    D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
+    D2D1_COLOR_F, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_MAP_OPTIONS_READ, D2D1_MAPPED_RECT,
+    D2D1_PIXEL_FORMAT, ID2D1DeviceContext, ID2D1Image,
+};
 use crate::canvas::{ChoiceLineContent, ContentCanvas, GlyphRunContent, Resident, ResidentContent};
 use crate::draw::test_support::PASTA_FONT_NAMES;
 use crate::draw::{FontCatalog, ResolvedFont};
@@ -24,14 +30,7 @@ use areka_parsers::balloon::{
 use areka_sakura::cluster::{cluster_count, clusters};
 use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint, TimeSpan};
 use bevy_ecs::prelude::{Entity, World};
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
-};
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_TARGET,
-    D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_MAP_OPTIONS_READ,
-    ID2D1CommandList, ID2D1DeviceContext, ID2D1Image,
-};
+use wintf::com::shared::{D2D1CommandList, DispatcherQueueController};
 use wintf::ecs::GraphicsCore;
 use wintf::ecs::color::{ComposeMode, intermediate_format, pixel_bytes, rows_to_bgra8};
 use wintf::ecs::world::EcsWorld;
@@ -45,7 +44,7 @@ pub(crate) struct Rig {
     tree: Option<EcsWorld>,
     // 木の世界の命令の列を記録した実行部（記録の DC）は木の世界より後に落とす。
     kept: Vec<ViewboxExecutor>,
-    pub(crate) _dq: windows::System::DispatcherQueueController,
+    pub(crate) _dq: DispatcherQueueController,
 }
 
 /// 区画の持ち主と、その送りの節の下の行の節の同期の部品。
@@ -373,7 +372,7 @@ pub(crate) fn draw_offscreen_in(
     // SAFETY: 直前の BeginDraw と対の EndDraw と、的の解除。
     let end = unsafe { dc.EndDraw(None, None) };
     unsafe { dc.SetTarget(None::<&ID2D1Image>) };
-    end.expect("EndDraw");
+    end.ok().expect("EndDraw");
 
     // SAFETY: CPU 読み出し用の bitmap へ的を写し、`Map` が返す行の並び（pitch 以上の幅・最後の行は
     // 幅ぶんだけ）を読んで `Unmap` する。写像は `Unmap` まで有効。
@@ -387,13 +386,17 @@ pub(crate) fn draw_offscreen_in(
             )
             .expect("cpu bitmap");
         cpu.CopyFromBitmap(None, &target, None)
+            .ok()
             .expect("CopyFromBitmap");
-        let mapped = cpu.Map(D2D1_MAP_OPTIONS_READ).expect("Map");
+        let mut mapped = D2D1_MAPPED_RECT::default();
+        cpu.Map(D2D1_MAP_OPTIONS_READ, &mut mapped)
+            .ok()
+            .expect("Map");
         let bpp = pixel_bytes(mode);
         let len = mapped.pitch as usize * (h as usize).saturating_sub(1) + w as usize * bpp;
         let rows = std::slice::from_raw_parts(mapped.bits, len);
         let dense = rows_to_bgra8(rows, mapped.pitch, size, mode);
-        cpu.Unmap().expect("Unmap");
+        cpu.Unmap().ok().expect("Unmap");
         dense
     }
 }
@@ -565,13 +568,15 @@ pub(super) fn default_and_decorated_strokes(stroke: fn(&mut TextLook)) -> [Vec<u
 }
 
 /// `area` を不透明の赤で塗る命令の列。
-pub(crate) fn filled(core: &GraphicsCore, area: PxRect) -> ID2D1CommandList {
-    let device = core.d2d_device().expect("d2d device");
+pub(crate) fn filled(core: &GraphicsCore, area: PxRect) -> D2D1CommandList {
+    let recording = core
+        .d2d_device()
+        .expect("d2d device")
+        .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
+        .expect("記録の DC");
+    let dc = recording.as_interface::<ID2D1DeviceContext>();
     // SAFETY: 記録用の DC で命令の列を 1 本記録して閉じる。DC は列より先に落ちるが、塗りだけの列は WARP でも安全。
     unsafe {
-        let dc = device
-            .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
-            .expect("記録の DC");
         let list = dc.CreateCommandList().expect("命令の列");
         dc.SetTarget(&list);
         dc.BeginDraw();
@@ -589,8 +594,8 @@ pub(crate) fn filled(core: &GraphicsCore, area: PxRect) -> ID2D1CommandList {
             bottom: area.bottom as f32,
         };
         dc.FillRectangle(&rect, &brush);
-        dc.EndDraw(None, None).expect("EndDraw");
-        list.Close().expect("Close");
-        list
+        dc.EndDraw(None, None).ok().expect("EndDraw");
+        list.Close().ok().expect("Close");
+        D2D1CommandList::new(list)
     }
 }

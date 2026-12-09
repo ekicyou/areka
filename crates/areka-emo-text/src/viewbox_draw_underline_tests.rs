@@ -13,17 +13,18 @@
 //! | §9 | 右から左の横書き（右から左の段落のアラビア文字・左から右の段落の中のアラビア文字の区間）の areka の塗り方を `offset` だけ下げると、D2D 自身の下線と覆う画素の範囲が同じ・各成分の差 4/255 以下で一致する（実 GPU） |
 //! | §10 | 受け手は `Send + Sync + 'static`。記録の錠が毒か再入で取れないと、受け手と呼び手が `error!` を残し、集めは `Err` |
 
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-use windows::Win32::Graphics::Direct2D::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1Brush};
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_METRICS, DWRITE_FONT_STRETCH_NORMAL,
-    DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_HIT_TEST_METRICS,
-    DWRITE_LINE_METRICS, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_RANGE,
-    IDWriteFactory2, IDWriteTextFormat, IDWriteTextLayout,
+use crate::bindings::{
+    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1Brush, ID2D1DeviceContext, ID2D1SolidColorBrush,
 };
-use windows::core::{BOOL, HSTRING, IUnknown, Interface};
-use wintf::com::d2d::{D2D1DeviceContextExt, D2D1DeviceExt};
-use wintf::com::dwrite::{DWriteFactoryExt, dwrite_create_factory};
+use crate::bindings::{
+    DWRITE_FONT_METRICS, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_HIT_TEST_METRICS, DWRITE_LINE_METRICS,
+    DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_RANGE, IDWriteFactory2, IDWriteTextFormat,
+    IDWriteTextLayout,
+};
+use crate::draw::test_support::shared_factory;
+use windows_core::{BOOL, HSTRING, IUnknown, Interface};
+use wintf::ecs::types::ColorF;
 
 use super::super::test_support::{
     Rig, default_and_decorated_strokes, draw_offscreen, live_diff_model_font,
@@ -47,7 +48,7 @@ const FONTS: &[(&str, u32, &str)] = &[
 const EPS: f32 = 1e-3;
 
 fn factory() -> IDWriteFactory2 {
-    dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory が作れる")
+    shared_factory().expect("DWrite factory が作れる")
 }
 
 /// 本番と同じ生成経路（`create_text_format`）の横書きの format と行の TextLayout。
@@ -60,9 +61,13 @@ fn layout(
     let font = ResolvedFont::resolve(&live_diff_model_font(Some(name), Some(height)));
     let format =
         create_text_format(factory, &font, WritingMode::HorizontalTb).expect("TextFormat が作れる");
-    let layout = factory
-        .create_text_layout(&HSTRING::from(text), &format, 4096.0, 4096.0)
-        .expect("行の TextLayout が作れる");
+    let format = format.as_interface::<IDWriteTextFormat>().clone();
+    let text = HSTRING::from(text);
+    // SAFETY: Windows API 境界。`text` は呼び出しの間生きている UTF-16 の列で、長さはその要素の数。
+    let layout = unsafe {
+        factory.CreateTextLayout(text.as_ptr(), text.len() as u32, &format, 4096.0, 4096.0)
+    }
+    .expect("行の TextLayout が作れる");
     (format, layout)
 }
 
@@ -72,12 +77,14 @@ fn font_metrics(factory: &IDWriteFactory2, family: &str) -> DWRITE_FONT_METRICS 
         let mut collection = None;
         factory
             .GetSystemFontCollection(&mut collection, false)
+            .ok()
             .expect("システムのフォント集");
         let collection = collection.expect("フォント集がある");
         let mut index = 0;
         let mut exists = BOOL(0);
         collection
-            .FindFamilyName(&HSTRING::from(family), &mut index, &mut exists)
+            .FindFamilyName(HSTRING::from(family).as_ptr(), &mut index, &mut exists)
+            .ok()
             .expect("FindFamilyName");
         assert!(exists.as_bool(), "{family} がこの機械に入っている");
         let font = collection
@@ -99,7 +106,10 @@ fn font_metrics(factory: &IDWriteFactory2, family: &str) -> DWRITE_FONT_METRICS 
 fn first_baseline(layout: &IDWriteTextLayout) -> f32 {
     let mut lines = [DWRITE_LINE_METRICS::default(); 4];
     let mut count = 0;
-    unsafe { layout.GetLineMetrics(Some(&mut lines), &mut count) }.expect("GetLineMetrics");
+    // SAFETY: Windows API 境界。出力先は呼び出しの間生きている局所の変数で、配列なら長さはその要素の数。
+    unsafe { layout.GetLineMetrics(Some(lines.as_mut_ptr()), lines.len() as u32, &mut count) }
+        .ok()
+        .expect("GetLineMetrics");
     assert_eq!(count, 1, "1 行に収まる");
     lines[0].baseline
 }
@@ -107,7 +117,10 @@ fn first_baseline(layout: &IDWriteTextLayout) -> f32 {
 /// 位置ごとの下線の有無。
 fn underline_at(layout: &IDWriteTextLayout, position: u32) -> bool {
     let mut has = BOOL(0);
-    unsafe { layout.GetUnderline(position, &mut has, None) }.expect("GetUnderline");
+    // SAFETY: Windows API 境界。出力先は呼び出しの間生きている局所の変数で、配列なら長さはその要素の数。
+    unsafe { layout.GetUnderline(position, &mut has, None) }
+        .ok()
+        .expect("GetUnderline");
     has.as_bool()
 }
 
@@ -166,12 +179,27 @@ fn right_to_left_stroke_spans_the_hit_test_range_of_the_text() {
     let factory = factory();
     let text = "\u{633}\u{644}\u{627}\u{645}";
     let (_format, layout) = layout(&factory, "Segoe UI", 16, text);
-    unsafe { layout.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT) }.expect("向き");
+    // SAFETY: Windows API 境界。生きている行の属性を変えるだけ。
+    unsafe { layout.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT) }
+        .ok()
+        .expect("向き");
     let length = text.encode_utf16().count() as u32;
     let mut hit = [DWRITE_HIT_TEST_METRICS::default(); 4];
     let mut count = 0;
-    unsafe { layout.HitTestTextRange(0, length, 0.0, 0.0, Some(&mut hit), &mut count) }
-        .expect("HitTestTextRange");
+    // SAFETY: Windows API 境界。出力先は呼び出しの間生きている局所の変数で、配列なら長さはその要素の数。
+    unsafe {
+        layout.HitTestTextRange(
+            0,
+            length,
+            0.0,
+            0.0,
+            Some(hit.as_mut_ptr()),
+            hit.len() as u32,
+            &mut count,
+        )
+    }
+    .ok()
+    .expect("HitTestTextRange");
     assert_eq!(count, 1, "1 つの範囲");
     let (left, right) = (hit[0].left, hit[0].left + hit[0].width);
 
@@ -196,7 +224,10 @@ fn right_to_left_stroke_spans_the_hit_test_range_of_the_text() {
 fn collecting_restores_the_underline_state_of_each_range() {
     let factory = factory();
     let (_format, layout) = layout(&factory, "ＭＳ ゴシック", 12, "あいうえお");
-    unsafe { layout.SetUnderline(true, range(1, 1)) }.expect("元からの下線");
+    // SAFETY: Windows API 境界。生きている行の属性を変えるだけ。
+    unsafe { layout.SetUnderline(true, range(1, 1)) }
+        .ok()
+        .expect("元からの下線");
     let before: Vec<bool> = (0..5).map(|p| underline_at(&layout, p)).collect();
     assert_eq!(before, [false, true, false, false, false]);
 
@@ -244,13 +275,17 @@ fn drawing_effect_becomes_a_brush_or_the_default_color_marker() {
         .expect("D2D デバイス")
         .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
         .expect("D2D DC");
-    let red = D2D1_COLOR_F {
+    let red = ColorF {
         r: 1.0,
         g: 0.0,
         b: 0.0,
         a: 1.0,
     };
-    let brush = dc.create_solid_color_brush(&red, None).expect("ブラシ");
+    let brush = dc
+        .create_solid_color_brush(&red)
+        .expect("ブラシ")
+        .as_interface::<ID2D1SolidColorBrush>()
+        .clone();
 
     let factory = factory();
     let (format, layout) = layout(&factory, "ＭＳ ゴシック", 12, "あいう");
@@ -258,9 +293,11 @@ fn drawing_effect_becomes_a_brush_or_the_default_color_marker() {
     unsafe {
         layout
             .SetDrawingEffect(&brush, range(0, 1))
+            .ok()
             .expect("ブラシの効果");
         layout
             .SetDrawingEffect(&not_a_brush, range(2, 1))
+            .ok()
             .expect("ブラシでない効果");
     }
 
@@ -432,37 +469,35 @@ fn shoot_d2d(
     rig: &mut Rig,
     image: (u32, u32),
     k: f32,
-    draw: impl FnOnce(
-        &windows::Win32::Graphics::Direct2D::ID2D1DeviceContext,
-        &windows::Win32::Graphics::Direct2D::ID2D1SolidColorBrush,
-    ),
+    draw: impl FnOnce(&ID2D1DeviceContext, &ID2D1SolidColorBrush),
 ) -> Vec<u8> {
     use windows_numerics::Matrix3x2;
 
     let (w, h) = crate::actor::test_support::physical(image, k);
-    let dc = rig
+    let context = rig
         .core()
         .d2d_device()
         .expect("D2D デバイス")
         .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
         .expect("D2D DC");
-    let black = D2D1_COLOR_F {
+    let black = ColorF {
         r: 0.0,
         g: 0.0,
         b: 0.0,
         a: 1.0,
     };
-    let brush = dc.create_solid_color_brush(&black, None).expect("ブラシ");
-    draw_offscreen(&dc, (w, h), || {
-        dc.set_transform(&Matrix3x2 {
-            M11: k,
-            M12: 0.0,
-            M21: 0.0,
-            M22: k,
-            M31: 0.0,
-            M32: 0.0,
+    let brush = context.create_solid_color_brush(&black).expect("ブラシ");
+    let dc = context.as_interface::<ID2D1DeviceContext>();
+    draw_offscreen(dc, (w, h), || {
+        context.set_transform(&Matrix3x2 {
+            m11: k,
+            m12: 0.0,
+            m21: 0.0,
+            m22: k,
+            m31: 0.0,
+            m32: 0.0,
         });
-        draw(&dc, &brush);
+        draw(dc, brush.as_interface::<ID2D1SolidColorBrush>());
     })
 }
 
@@ -476,14 +511,18 @@ fn vertical_layout(
 ) -> IDWriteTextLayout {
     let font = ResolvedFont::resolve(&live_diff_model_font(Some(name), Some(height)));
     let format = create_text_format(factory, &font, mode).expect("TextFormat が作れる");
-    factory
-        .create_text_layout(
-            &HSTRING::from(text),
-            &format,
+    let text = HSTRING::from(text);
+    // SAFETY: Windows API 境界。`text` は呼び出しの間生きている UTF-16 の列で、長さはその要素の数。
+    unsafe {
+        factory.CreateTextLayout(
+            text.as_ptr(),
+            text.len() as u32,
+            format.as_interface::<IDWriteTextFormat>(),
             height as f32,
             crate::draw::PROBE_MAX_EXTENT,
         )
-        .expect("行の TextLayout が作れる")
+    }
+    .expect("行の TextLayout が作れる")
 }
 
 /// 端でない列の縦書きの下線は、areka の塗り方（`collect_underlines` → `stroke_rect` →
@@ -494,7 +533,7 @@ fn vertical_layout(
 /// offset の側）を取り違えると線が列の反対側か字の中に出て、覆う範囲が違って赤になる。
 #[test]
 fn vertical_strokes_match_d2d_own_underline_drawing() {
-    use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
+    use crate::bindings::D2D_RECT_F;
     use windows_numerics::Vector2;
 
     let factory = factory();
@@ -509,15 +548,16 @@ fn vertical_strokes_match_d2d_own_underline_drawing() {
                     let reference = shoot_d2d(&mut rig, image, k, |dc, brush| {
                         let layout = vertical_layout(&factory, name, height, text, mode);
                         unsafe { layout.SetUnderline(true, range(0, length)) }
+                            .ok()
                             .expect("SetUnderline");
-                        dc.draw_text_layout(
+                        draw_text(
+                            dc,
                             Vector2 {
-                                X: origin.0,
-                                Y: origin.1,
+                                x: origin.0,
+                                y: origin.1,
                             },
                             &layout,
                             brush,
-                            crate::draw::TEXT_DRAW_OPTIONS,
                         );
                     });
                     let painted = shoot_d2d(&mut rig, image, k, |dc, brush| {
@@ -525,14 +565,14 @@ fn vertical_strokes_match_d2d_own_underline_drawing() {
                         let recorded = collect_underlines(&layout, &[range(0, length)], k, origin)
                             .expect("集められる");
                         assert!(!recorded.is_empty(), "{what}: 線が集まる");
-                        dc.draw_text_layout(
+                        draw_text(
+                            dc,
                             Vector2 {
-                                X: origin.0,
-                                Y: origin.1,
+                                x: origin.0,
+                                y: origin.1,
                             },
                             &layout,
                             brush,
-                            crate::draw::TEXT_DRAW_OPTIONS,
                         );
                         for r in &recorded {
                             assert_eq!(r.raw.reading, ReadingAxis::TopToBottom, "{what}");
@@ -543,20 +583,21 @@ fn vertical_strokes_match_d2d_own_underline_drawing() {
                                 right: s.right,
                                 bottom: s.bottom,
                             };
-                            dc.fill_rectangle(&rect, brush);
+                            // SAFETY: 描いている最中の DC へ、生きている筆で塗る。
+                            unsafe { dc.FillRectangle(&rect, brush) };
                         }
                     });
                     // 較正: D2D の下線は字だけの面にインクを足している（比べる線がある）。
                     let glyphs_only = shoot_d2d(&mut rig, image, k, |dc, brush| {
                         let layout = vertical_layout(&factory, name, height, text, mode);
-                        dc.draw_text_layout(
+                        draw_text(
+                            dc,
                             Vector2 {
-                                X: origin.0,
-                                Y: origin.1,
+                                x: origin.0,
+                                y: origin.1,
                             },
                             &layout,
                             brush,
-                            crate::draw::TEXT_DRAW_OPTIONS,
                         );
                     });
                     assert_ne!(reference, glyphs_only, "{what}: D2D が下線を描いた（前提）");
@@ -717,14 +758,26 @@ fn bidi_layout(
 ) -> IDWriteTextLayout {
     let (_format, layout) = layout(factory, name, height, text);
     unsafe {
-        layout.SetMaxWidth(width).expect("SetMaxWidth");
+        layout.SetMaxWidth(width).ok().expect("SetMaxWidth");
         if rtl {
             layout
                 .SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)
+                .ok()
                 .expect("向き");
         }
     }
     layout
+}
+
+/// 行を本番と同じ描き方の指定で DC へ描く。
+fn draw_text(
+    dc: &ID2D1DeviceContext,
+    at: windows_numerics::Vector2,
+    layout: &IDWriteTextLayout,
+    brush: &ID2D1SolidColorBrush,
+) {
+    // SAFETY: 描いている最中の DC へ、生きている行と筆で描く。
+    unsafe { dc.DrawTextLayout(at, layout, brush, crate::draw::TEXT_DRAW_OPTIONS) };
 }
 
 /// 線のインクの外接の範囲（x 範囲, y 範囲・装置画素）。
@@ -751,7 +804,7 @@ fn rtl_strokes_match_d2d(
     under: DWRITE_TEXT_RANGE,
     rtl: bool,
 ) -> Vec<ReadingAxis> {
-    use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
+    use crate::bindings::D2D_RECT_F;
     use windows_numerics::Vector2;
 
     let factory = factory();
@@ -762,21 +815,24 @@ fn rtl_strokes_match_d2d(
             for origin in [(10.0f32, 10.0f32), (10.3, 10.7)] {
                 let what = format!("{name} {height} k={k} 原点 {origin:?} 右から左の段落 {rtl}");
                 let at = Vector2 {
-                    X: origin.0,
-                    Y: origin.1,
+                    x: origin.0,
+                    y: origin.1,
                 };
                 let make = || bidi_layout(&factory, name, height, text, 200.0, rtl);
                 let reference = shoot_d2d(rig, image, k, |dc, brush| {
                     let layout = make();
-                    unsafe { layout.SetUnderline(true, under) }.expect("SetUnderline");
-                    dc.draw_text_layout(at, &layout, brush, crate::draw::TEXT_DRAW_OPTIONS);
+                    // SAFETY: Windows API 境界。生きている行の属性を変えるだけ。
+                    unsafe { layout.SetUnderline(true, under) }
+                        .ok()
+                        .expect("SetUnderline");
+                    draw_text(dc, at, &layout, brush);
                 });
                 let painted = shoot_d2d(rig, image, k, |dc, brush| {
                     let layout = make();
                     let recorded =
                         collect_underlines(&layout, &[under], k, origin).expect("集められる");
                     assert!(!recorded.is_empty(), "{what}: 線が集まる");
-                    dc.draw_text_layout(at, &layout, brush, crate::draw::TEXT_DRAW_OPTIONS);
+                    draw_text(dc, at, &layout, brush);
                     for r in &recorded {
                         readings.push(r.raw.reading);
                         let s = stroke_rect(&r.raw);
@@ -786,11 +842,12 @@ fn rtl_strokes_match_d2d(
                             right: s.right,
                             bottom: s.bottom + r.raw.offset,
                         };
-                        dc.fill_rectangle(&rect, brush);
+                        // SAFETY: 描いている最中の DC へ、生きている筆で塗る。
+                        unsafe { dc.FillRectangle(&rect, brush) };
                     }
                 });
                 let glyphs_only = shoot_d2d(rig, image, k, |dc, brush| {
-                    dc.draw_text_layout(at, &make(), brush, crate::draw::TEXT_DRAW_OPTIONS);
+                    draw_text(dc, at, &make(), brush);
                 });
                 assert_ne!(reference, glyphs_only, "{what}: D2D が下線を描いた（前提）");
 
@@ -886,7 +943,10 @@ fn poison<T>(lock: &std::sync::Mutex<T>) {
 fn draw_underlined(recorder: UnderlineRecorder) -> (Result<usize, TextLayerError>, usize) {
     let factory = factory();
     let (_format, layout) = layout(&factory, "ＭＳ ゴシック", 12, "あいう");
-    unsafe { layout.SetUnderline(true, range(0, 3)) }.expect("下線を立てる");
+    // SAFETY: Windows API 境界。生きている行の属性を変えるだけ。
+    unsafe { layout.SetUnderline(true, range(0, 3)) }
+        .ok()
+        .expect("下線を立てる");
     let (result, counts) = log_capture_kit::count_levels(|| {
         draw_recording(&layout, recorder, (0.0, 0.0)).map(|lines| lines.len())
     });

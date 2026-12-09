@@ -23,8 +23,8 @@
 //! その和が `src/*.rs` の実ファイル集合と一致することを
 //! `every_source_file_is_either_scanned_or_explicitly_excluded` が突き合わせる。
 //! `PURE_SOURCES` には結線層のうち `windows` を触らないファイルも載る。
-//! 走査が禁じるのは `windows` 系 crate と `wintf::com`（`use wintf::{com::…}` の
-//! まとめた形も字 `com::` で拾う）で、`wintf::ecs` の資源を取り込むのは許す。
+//! 走査が禁じるのは `windows` 系 crate・crate の束縛（字 `bindings::`・`bindings_`）と `wintf::com`
+//! （`use wintf::{com::…}` のまとめた形も字 `com::` で拾う）で、`wintf::ecs` の資源を取り込むのは許す。
 //!
 //! ## 依存方向（強制）
 //!
@@ -50,6 +50,19 @@ pub mod balloon_overrides;
     clippy::type_complexity
 )]
 mod bindings;
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+#[allow(
+    dead_code,
+    reason = "windows-bindgen は多重定義のメソッドを名で絞れず両方を出す"
+)]
+mod bindings_font_face4;
 pub mod canvas;
 pub mod choice;
 pub mod color;
@@ -472,6 +485,8 @@ mod tests {
         "actor_tests.rs",
         "actor_underline_present_tests.rs",
         "actor_writing_warn_tests.rs",
+        "bindings.rs",
+        "bindings_font_face4.rs",
         "draw.rs",
         "draw_catalog.rs",
         "draw_catalog_tests.rs",
@@ -534,6 +549,9 @@ mod tests {
             "wintf::com",
             // `use wintf::{com::.., ecs::..};` のまとめた import は `wintf::com` の字にならない。
             "com::",
+            // Windows の名前は crate の束縛（`bindings`・`bindings_<名>`）から入る。
+            "bindings::",
+            "bindings_",
         ];
         for (name, src) in PURE_SOURCES {
             for pat in FORBIDDEN {

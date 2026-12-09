@@ -28,9 +28,10 @@ use crate::bindings::{
     DWRITE_MATRIX, DWRITE_MEASURING_MODE, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT,
     DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_READING_DIRECTION_TOP_TO_BOTTOM,
     DWRITE_STRIKETHROUGH, DWRITE_TEXT_RANGE, DWRITE_UNDERLINE, E_FAIL, E_INVALIDARG, ID2D1Brush,
-    IDWriteFontFace4, IDWriteInlineObject, IDWritePixelSnapping_Impl, IDWriteTextLayout,
-    IDWriteTextRenderer_Impl, IDWriteTextRenderer1, IDWriteTextRenderer1_Impl,
+    IDWriteInlineObject, IDWritePixelSnapping_Impl, IDWriteTextLayout, IDWriteTextRenderer_Impl,
+    IDWriteTextRenderer1, IDWriteTextRenderer1_Impl,
 };
+use crate::bindings_font_face4::IDWriteFontFace4;
 use crate::underline::{ReadingAxis, UnderlineRaw};
 
 /// 1 本の線の材料（幾何と、その区間の描画効果のブラシ。`None` は既定の文字色で塗る）。

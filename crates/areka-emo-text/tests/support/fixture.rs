@@ -19,9 +19,12 @@ use areka_sakura::compile;
 use areka_sakura::contract::{ActorKey, CuePayload, SystemVarSnapshot, TalkCue, TimePoint};
 use log_capture_kit::{CapturedEvent, LineFormat, capture, format_line};
 use sample_ghost_kit::SampleRoot;
-use windows::Win32::Graphics::DirectWrite::{DWRITE_FACTORY_TYPE_SHARED, IDWriteFactory2};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use wintf::com::dwrite::dwrite_create_factory;
+use wintf::com::shared::DWriteFactory2;
+
+use super::bindings::{
+    COINIT_MULTITHREADED, CoInitializeEx, DWRITE_FACTORY_TYPE_SHARED, IDWriteFactory2,
+};
 
 // ══ 検体の置き場 ═══════════════════════════════════════════════════════════════════════
 
@@ -176,7 +179,7 @@ pub fn png_native_size(path: &Path) -> (u32, u32) {
 }
 
 /// DirectWrite の factory（文字の寸法を測るのに要るのはこれだけ——実 GPU も実窓も要らない）。
-fn dwrite_factory() -> IDWriteFactory2 {
+fn dwrite_factory() -> DWriteFactory2 {
     dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED)
         .expect("DirectWrite factory を生成できる（文字の寸法の観測はこれが前提）")
 }
@@ -187,7 +190,8 @@ pub const REAL_FONT: &str = "Yu Gothic UI";
 /// 当該のフォント名がこの機械にインストールされているか——**本番の判断関数**
 /// `FontCatalog::family_for` で判定する。
 pub fn font_is_installed(name: &str) -> bool {
-    let catalog = FontCatalog::new(&dwrite_factory()).expect("FontCatalog::new");
+    let catalog = FontCatalog::new(dwrite_factory().as_interface::<IDWriteFactory2>())
+        .expect("FontCatalog::new");
     catalog.family_for(&[name.to_owned()]).is_some()
 }
 
@@ -203,7 +207,7 @@ pub fn assert_real_font_present() {
 /// バルーンを解いた書体で実測の文字の寸法を組む（正典の行間・GPU 不要）。
 pub fn balloon_metrics(resolved: &ResolvedBalloonText) -> DWriteMetrics {
     DWriteMetrics::new(
-        &dwrite_factory(),
+        dwrite_factory().as_interface::<IDWriteFactory2>(),
         &resolved.font,
         resolved.mode,
         &TextLayerConfig::default(),
@@ -223,7 +227,7 @@ pub const SCOPE_FACE0_FILES: [(u32, &str); 2] = [(0, "balloons0.png"), (1, "ball
 pub fn init_com_for_this_thread() {
     // SAFETY: COM の MTA 初期化。戻り値は上記のとおり無視してよい。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
 }
 

@@ -30,27 +30,25 @@ use bevy_ecs::prelude::World;
 use dola::time::testing::ms;
 use log_capture_kit::count_levels;
 use sample_ghost_kit::SampleRoot;
+use support::bindings::{
+    CompositionDrawingSurface, D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED,
+    D2D1_BITMAP_OPTIONS, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
+    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_BLEND_MODE_MULTIPLY, D2D1_COLOR_F,
+    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE_LINEAR, D2D1_MAP_OPTIONS_READ,
+    D2D1_MAPPED_RECT, D2D1_PIXEL_FORMAT, ICompositionDrawingSurfaceInterop2, ID2D1Bitmap1,
+    ID2D1Device, ID2D1DeviceContext, IDXGISurface,
+};
 use support::fixture::{png_native_size, read_balloon_file};
 use support::{cue, make_world_with_gpu, present_at, render_frame, spawn_reserved_slot};
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BLEND_MODE_MULTIPLY, D2D1_COLOR_F,
-    D2D1_PIXEL_FORMAT,
-};
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
-    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
-    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_MAP_OPTIONS_READ, ID2D1Bitmap1, ID2D1DeviceContext,
-};
-use windows::Win32::Graphics::Dxgi::IDXGISurface;
-use windows::Win32::System::WinRT::Composition::ICompositionDrawingSurfaceInterop2;
-use windows::core::Interface;
+use windows_core::Interface;
+use wintf::com::shared::D2D1CommandList;
 use wintf::ecs::color::{ComposeMode, SURFACE_FORMAT};
 use wintf::ecs::layout::{Arrangement, Size as LayoutSize};
 use wintf::ecs::world::Composition;
 use wintf::ecs::{
     DPI, GraphicsCore, HitTest, OwnSurface, SurfaceGraphics, Visual, VisualDrawContent, Window,
 };
-use wintf::numerics::Aabb;
+use wintf::numerics::{Aabb, RectF};
 
 const SCENES: [&str; 4] = ["ghost", "horizontal", "vertical", "overlap"];
 const ENV: &str = "WRM_PIXEL_OUT";
@@ -154,11 +152,16 @@ fn read_f16(world: &World, owner: Entity) -> Image {
     let surface = graphics
         .surface()
         .expect("WUC の描画面")
+        .as_interface::<CompositionDrawingSurface>()
         .cast::<ICompositionDrawingSurfaceInterop2>()
         .expect("ICompositionDrawingSurfaceInterop2");
     let (width, height) = graphics.size;
     assert!(width > 0 && height > 0, "描画面の大きさが 0");
-    let device = world.resource::<GraphicsCore>().d2d_device().expect("d2d");
+    let device = world
+        .resource::<GraphicsCore>()
+        .d2d_device()
+        .expect("d2d")
+        .as_interface::<ID2D1Device>();
     let row = width as usize * PIXEL_BYTES;
     let mut bytes = Vec::with_capacity(row * height as usize);
     // SAFETY: Windows API 境界。`Map(READ)` の `bits` は `pitch` 刻みの `height` 行を指し、各行は少なくとも幅×8 バイト。
@@ -167,8 +170,13 @@ fn read_f16(world: &World, owner: Entity) -> Image {
             .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
             .expect("dc");
         let target = bitmap(&dc, (width, height), D2D1_BITMAP_OPTIONS_TARGET);
-        let dxgi: IDXGISurface = target.GetSurface().expect("IDXGISurface");
-        surface.CopySurface(&dxgi, 0, 0, None).expect("CopySurface");
+        let mut dxgi: Option<IDXGISurface> = None;
+        target.GetSurface(&mut dxgi).ok().expect("IDXGISurface");
+        let dxgi = dxgi.expect("IDXGISurface");
+        surface
+            .CopySurface(&dxgi, 0, 0, None)
+            .ok()
+            .expect("CopySurface");
         let staging = bitmap(
             &dc,
             (width, height),
@@ -176,13 +184,18 @@ fn read_f16(world: &World, owner: Entity) -> Image {
         );
         staging
             .CopyFromBitmap(None, &target, None)
+            .ok()
             .expect("CopyFromBitmap");
-        let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).expect("Map");
+        let mut mapped = D2D1_MAPPED_RECT::default();
+        staging
+            .Map(D2D1_MAP_OPTIONS_READ, &mut mapped)
+            .ok()
+            .expect("Map");
         for y in 0..height as usize {
             let start = mapped.bits.add(y * mapped.pitch as usize);
             bytes.extend_from_slice(std::slice::from_raw_parts(start, row));
         }
-        staging.Unmap().expect("Unmap");
+        staging.Unmap().ok().expect("Unmap");
     }
     Image {
         width,
@@ -302,13 +315,17 @@ fn vertical_scene() -> Image {
     )
 }
 
-fn filled(
-    core: &GraphicsCore,
-    area: D2D_RECT_F,
-    color: D2D1_COLOR_F,
-    blend: bool,
-) -> VisualDrawContent {
-    let device = core.d2d_device().expect("d2d");
+fn filled(core: &GraphicsCore, area: RectF, color: D2D1_COLOR_F, blend: bool) -> VisualDrawContent {
+    let device = core
+        .d2d_device()
+        .expect("d2d")
+        .as_interface::<ID2D1Device>();
+    let fill = D2D_RECT_F {
+        left: area.left,
+        top: area.top,
+        right: area.right,
+        bottom: area.bottom,
+    };
     // SAFETY: Windows API 境界。記録用の DC で命令の列を 1 本記録して閉じる。
     let list = unsafe {
         let dc = device
@@ -318,10 +335,10 @@ fn filled(
         dc.SetTarget(&list);
         dc.BeginDraw();
         let brush = dc.CreateSolidColorBrush(&color, None).expect("brush");
-        dc.FillRectangle(&area, &brush);
-        dc.EndDraw(None, None).expect("EndDraw");
-        list.Close().expect("Close");
-        list
+        dc.FillRectangle(&fill, &brush);
+        dc.EndDraw(None, None).ok().expect("EndDraw");
+        list.Close().ok().expect("Close");
+        D2D1CommandList::new(list)
     };
     if blend {
         VisualDrawContent::new_blend(
@@ -335,8 +352,8 @@ fn filled(
     }
 }
 
-fn rect(left: f32, top: f32, right: f32, bottom: f32) -> D2D_RECT_F {
-    D2D_RECT_F {
+fn rect(left: f32, top: f32, right: f32, bottom: f32) -> RectF {
+    RectF {
         left,
         top,
         right,
