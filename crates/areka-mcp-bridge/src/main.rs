@@ -85,8 +85,8 @@ fn main() -> io::Result<()> {
 }
 
 /// 標準入力が閉じるまで中継を回す。閉じると rmcp が書きかけの応答を 5 秒まで書いてから戻る。
-/// 相手が標準入力だけ閉じて標準出力を読まないと、詰まった書きを待って rmcp が
-/// 戻らないので、閉じてから [`EXIT_WAIT`] で見切る。
+/// 相手が標準入力だけ閉じて標準出力を読まないとき、rmcp 3.9 は詰まった書きを待って戻らなかった
+/// （3.12 は戻る）。rmcp が戻らなくても終われるよう、閉じてから [`EXIT_WAIT`] で見切る。
 async fn serve(config: Config) {
     let ended = Arc::new(Notify::new());
     let stdin = Stdin {

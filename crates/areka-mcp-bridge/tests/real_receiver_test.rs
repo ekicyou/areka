@@ -170,8 +170,8 @@ async fn compare(version: &str) {
         {"id": 7, "method": "tools/call", "params": {"name": "no_such_tool", "arguments": {}},
             "at": "/error/code", "is": -32602},
         {"id": 8, "method": "tools/call", "params": {"name": 7}, "at": "/error/code", "is": -32602},
-        // `params` がオブジェクトでない要求: 受け口は rmcp の
-        // 415 の後に、中継は受け口へ送らずに、同じ `request_shape_error` で `id` 付きの答えを返す。
+        // `params` がオブジェクトでない要求: 受け口は rmcp に
+        // 断られた後に、中継は受け口へ送らずに、同じ `request_shape_error` で `id` 付きの答えを返す。
         // 数・文字列・真偽値は `-32600`、配列は `-32602`（知らない名前のメソッドでも同じ）。
         {"id": 9, "method": "tools/list", "params": 7, "at": "/error/code", "is": -32600},
         {"id": "s10", "method": "nope/unknown", "params": "x", "at": "/error/code", "is": -32600},

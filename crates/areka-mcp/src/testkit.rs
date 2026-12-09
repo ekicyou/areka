@@ -203,7 +203,7 @@ pub(crate) fn assert_invalid_params(
     let (registry, rx) = entrances;
     let (_server, addr) = serve(registry);
     let params = call_params(name, arguments);
-    // 旧式の経路も無状態版の経路も 200（rmcp 3.9.0 で測った値。3.5.0 の無状態版は 400 だった＝差の一覧へ）。
+    // 旧式の経路も無状態版の経路も 200（rmcp 3.12.1 で測った値。3.5.0 の無状態版は 400 だった＝差の一覧へ）。
     for (path, response) in post_both(addr, "tools/call", Some(params)) {
         assert_eq!(response.status, 200, "{path}: {response:?}");
         let value = response.json();

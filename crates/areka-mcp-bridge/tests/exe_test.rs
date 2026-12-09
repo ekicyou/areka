@@ -463,8 +463,8 @@ fn two_bridges_at_once_keep_their_answers_apart_and_the_cache_readable() {
 }
 
 /// 相手が標準入力だけ閉じて標準出力を読まないと、詰まった応答の書きは終わらない。
-/// 中継は rmcp の 5 秒を待ってから 6 秒で見切り、理由を標準エラーに残して終了コード 0 で終わる
-/// （このテストは約 6 秒かかる。待つだけで、計算はしない）。
+/// 中継は rmcp の 5 秒の後に、rmcp が自分で戻るか中継の 6 秒の見切りで、どちらかの記録を
+/// 標準エラーに残して終了コード 0 で終わる（このテストは約 6 秒かかる。待つだけで、計算はしない）。
 #[test]
 fn stdin_closed_while_stdout_is_never_read_exits_with_code_0_by_the_bound() {
     let profile = TempPath::under_target("bridge-exe");
@@ -477,8 +477,11 @@ fn stdin_closed_while_stdout_is_never_read_exits_with_code_0_by_the_bound() {
 
     let stderr = &done.stderr;
     assert_eq!(done.code, Some(0), "stderr: {stderr}");
-    let quit = record(stderr, "[bridge] stdout is still not read");
-    assert!(quit.contains("quitting"), "{quit}");
+    assert!(
+        stderr.contains("[bridge] finished")
+            || stderr.contains("[bridge] stdout is still not read"),
+        "neither rmcp nor the bridge's own bound ended the bridge: {stderr}"
+    );
     let waited = done.waited;
     assert!(
         (Duration::from_secs(5)..Duration::from_secs(15)).contains(&waited),

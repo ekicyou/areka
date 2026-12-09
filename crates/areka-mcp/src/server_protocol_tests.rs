@@ -2,7 +2,7 @@
 //! `params` の欠かせないメソッドの答え。
 //!
 //! 差の一覧（`doc/ssp-mcp/transport-diff-areka.md`）に写す値は、各テストの assert に
-//! 具体の値で固定する（別の記録は作らない）。測った版は rmcp 3.9.0。
+//! 具体の値で固定する（別の記録は作らない）。測った版は rmcp 3.12.1。
 
 use serde_json::{Value, json};
 
@@ -90,20 +90,20 @@ fn initialized_notification_is_202_without_body() {
     assert!(response.body.is_empty(), "{response:?}");
 }
 
-/// バッチ（JSON の配列）は rmcp のまま 415・平文（1 件の形として読めない。
-/// JSON-RPC のエラーではない＝差の一覧へ。SSP は 400・`-32600`）。
+/// バッチ（JSON の配列）は rmcp のまま 400・`-32600`（1 件の形として読めない。SSP と同じ番号）。
 #[test]
-fn batch_array_body_is_415() {
+fn batch_array_body_is_400_invalid_request() {
     let (_server, addr) = serve(ToolRegistry::default());
     let response = post_rpc(
         addr,
         &[],
         r#"[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"ping"}]"#,
     );
-    assert_eq!(response.status, 415, "{response:?}");
+    assert_eq!(response.status, 400, "{response:?}");
     assert_eq!(
-        String::from_utf8_lossy(&response.body),
-        "fail to deserialize request body unrecognized JSON-RPC message"
+        response.json(),
+        serde_json::json!({ "jsonrpc": "2.0", "error": {
+            "code": -32600, "message": "Invalid request: unrecognized JSON-RPC message" } })
     );
 }
 
@@ -332,7 +332,7 @@ fn post_blank_body(len: usize) -> Response {
 }
 
 /// 上限（4 MiB）を 1 バイト超えた本文は自前の 413（差の一覧へ）。
-/// rmcp 3.9.0 の 413 は本文 `Payload Too Large: request body exceeds 4194304 bytes`・`Content-Type` なし
+/// rmcp 3.12.1 の 413 は本文 `Payload Too Large: request body exceeds 4194304 bytes`・`Content-Type` なし
 /// なので、本文と `Content-Type` で rmcp へ渡す前に断ったことを見分ける。
 #[test]
 fn body_over_limit_is_413() {
@@ -376,7 +376,7 @@ pub(super) fn speak(
 
 /// `params` の欠かせない 3 つのメソッドに形の合わない `params` を送ると、
 /// 5 つの版のどれでも `{"code":-32602,"message":"invalid params for <m>"}`（`data`・`result` なし）。
-/// HTTP の状態は未登録の名前の `tools/call` と同じ（どの版も 200。rmcp 3.9.0 は `_meta` の揃った `-32602` を 200 で返す）。
+/// HTTP の状態は未登録の名前の `tools/call` と同じ（どの版も 200。rmcp 3.12.1 は `_meta` の揃った `-32602` を 200 で返す）。
 /// `params` なしは旧式の 4 版だけ（`2026-07-28` は `_meta` を `params` に入れるので送れない）。
 #[test]
 fn malformed_params_of_params_required_methods_are_invalid_params_in_every_version() {

@@ -150,8 +150,12 @@ async fn forward(
         .clone()
         .call(Request::from_parts(parts, Full::new(bytes.clone())))
         .await;
-    // rmcp が読めた要求は rmcp の答えのまま。415 のときだけ本文を読み直す。
-    if !json_body || response.status() != StatusCode::UNSUPPORTED_MEDIA_TYPE {
+    // rmcp が読めた要求は rmcp の答えのまま。読めずに断ったとき（415 か 400）だけ本文を読み直す。
+    let refused = matches!(
+        response.status(),
+        StatusCode::UNSUPPORTED_MEDIA_TYPE | StatusCode::BAD_REQUEST
+    );
+    if !json_body || !refused {
         return (response, Some(rpc));
     }
     let shape_error = serde_json::from_slice(&bytes)
@@ -168,7 +172,7 @@ async fn forward(
     )
 }
 
-/// rmcp が 415 で断る本文のうち、理由が `params` の形だけのものへの答え（中継も使う）。
+/// rmcp が読めずに断る本文のうち、理由が `params` の形だけのものへの答え（中継も使う）。
 ///
 /// JSON-RPC 2.0 の要求（`jsonrpc` が `"2.0"`・`method` が文字列・`id` が数か文字列）で、
 /// `params` が在り `null` でもオブジェクトでもないときだけ `Some`。数・文字列・真偽値は
@@ -194,7 +198,7 @@ pub fn request_shape_error(raw: &serde_json::Value) -> Option<JsonRpcError> {
 
 /// rmcp の `jsonrpc_http_status`（非公開）の写しのうち、`request_shape_error` の 2 つの番号の分。
 /// `2026-07-28` 以降（rmcp と同じ文字列の比較）の `-32602` だけ 400、ほかは 200（旧式の版は rmcp も 200）。
-/// rmcp 3.9.0 の `-32602` の 400 は `_meta` が欠けたときだけだが、`params` がオブジェクトでない要求は
+/// rmcp 3.12.1 の `-32602` の 400 は `_meta` が欠けたときだけだが、`params` がオブジェクトでない要求は
 /// `_meta` を持てないので、ここの `-32602` はいつも 400 の側に当たる。
 /// rmcp の版を上げたら、rmcp 自身の `-32602` の状態と突き合わせるテストで確かめる。
 fn shape_error_status(protocol_version: Option<&str>, code: ErrorCode) -> StatusCode {
