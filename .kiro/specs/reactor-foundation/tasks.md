@@ -90,7 +90,7 @@
   - _Dispatch: standard, effort high — WinUI3 の土台の窓を束縛の上に組む_
   - _Requirements: 2.8, 5.1, 5.2, 5.3, 5.8_
 
-- [ ] 3.3 メニューの形の部品を作る
+- [x] 3.3 メニューの形の部品を作る
   - 記述から項目ごとのメニューを組み、基準の要素に出す。押された項目の id を控え、閉じたときに 1 回だけ「選ばれた id」か「何も選ばれなかった」を決める。閉じる仕事は隠すだけで、結果は同じ閉じる道を通る
   - 開いている部品が在るときに次の開く仕事が来たら、先の部品を「何も選ばれなかった」で確定して閉じてから開く。呼び出しの失敗と項目 0 個は「失敗」と `error!`（状態は変えない）
   - 記録 `reactor_part_opened`（指定の座標・出た矩形・開くまでの時間・前面の窓が同じか）と `reactor_part_closed`（結果・閉じた後の前面の窓が同じか）を `debug!` で出す
@@ -244,3 +244,4 @@
 - 本番の `Foundation::start` はプロセスで 1 回の静的な旗を持つ。crate の試験で本番の起こしを呼ぶのは 1 件だけに保つ（2 件目は旗を取り合って揺れる）。ほかは `start_with` に本体を渡す。
 - 3.1 が置いた継ぎ目: 本番の `start` は `reactor_thread::run(config, link) -> EndCause` を呼ぶ。本体は `Ended` を自分で送らない（包む守りが送る）。`reactor_ended_unexpectedly`（巻き戻り）と起動の上限の `reactor_start_failed` は Foundation の側が出す。
 - 3.2 の `XamlHost::create(on_ready: fn())`: `Ready` を送る口は何も抱えない `fn()` で、3.5 がスレッド固有の置き場から送り手と起動の時刻を引いて `Event::Ready { startup }` を送る。`anchor()`／`hwnd()` は 3.3 が使う。
+- 3.3 の `MenuPart::new(report: fn(Ticket, PartEnd))`: 3.5 はスレッド固有の置き場の `EventSender` で `Event::PartOutcome` を送る `fn` を渡す。`MenuPart` は `XamlHost` より先に落とす。部品の仕事の失敗の `reactor_job_failed`（`error!`）は menu.rs が 1 回出すので、3.5 は `PartEnd::Failed` について出し直さない。
