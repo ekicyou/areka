@@ -395,6 +395,8 @@ pub(crate) enum Action {
         id: &'static str,
         outcome: resources::ResourceOutcome,
     },
+    /// 起動の既定位置の語の先読み（シェルが 16 語を 1 件ずつ往復し、値を通知に載せる）。
+    BootDefaultPositions,
     /// 終了系列完了（シェルは shiori へ Close を送り自身も Break する）。
     StopSelf,
     /// 選択待ちバリアの解決指示（→ [`TalkCommand::ResolveChoice`](crate::talk::TalkCommand)）。

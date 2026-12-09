@@ -525,6 +525,7 @@ fn execute_batch(
                 // last_reply は変えない（SHIORI 往復ではないため再投入対象にならない）。
                 resource_sink(id, outcome);
             }
+            Action::BootDefaultPositions => {}
             Action::ShioriUnload => {
                 // unload には出所イベントが無いため "Unload" を転記する（Unloading 応答は
                 // origin を参照しないが、契約上必ず値を持たせる）。

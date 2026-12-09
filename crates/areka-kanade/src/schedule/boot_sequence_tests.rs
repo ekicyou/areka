@@ -50,13 +50,17 @@ fn full_boot_sequence_carries_greeting_talk_into_steady() {
         &cfg,
     );
     assert!(matches!(s.phase, Phase::BootType));
-    assert_eq!(actions.len(), 2, "sink 呼出指示＋OnFirstBoot GET の 2 件");
+    assert_eq!(
+        actions.len(),
+        3,
+        "sink 呼出指示・既定位置・OnFirstBoot GET の 3 件"
+    );
     assert!(
         matches!(actions[0], Action::ResourceOutcome { .. }),
         "sink 先行"
     );
     assert_get(
-        &actions[1],
+        &actions[2],
         &events::on_first_boot(&ExecutionSnapshot::INACTIVE, 0),
     );
 

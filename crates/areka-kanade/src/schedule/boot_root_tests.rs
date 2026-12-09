@@ -115,9 +115,9 @@ fn first_boot_wins_over_changed_from_and_sends_no_on_ghost_changed() {
     let c = cfg(true, BootOrigin::ChangedFrom(from()));
     let (s, actions) = drive_past_prefetch(&c);
     assert!(matches!(s.phase, Phase::BootType));
-    assert_eq!(actions.len(), 2, "[sink, OnFirstBoot] の 2 件");
+    assert_eq!(actions.len(), 3, "[sink, 既定位置, OnFirstBoot] の 3 件");
     assert_get(
-        &actions[1],
+        &actions[2],
         &events::on_first_boot(&ExecutionSnapshot::INACTIVE, 0),
     );
     // OnFirstBoot 204 → OnBoot（既存の腕）。どこにも OnGhostChanged は出ない。
@@ -139,9 +139,9 @@ fn changed_from_sends_on_ghost_changed_then_204_falls_through_to_on_boot() {
     let c = cfg(false, BootOrigin::ChangedFrom(from()));
     let (s, actions) = drive_past_prefetch(&c);
     assert!(matches!(s.phase, Phase::BootType));
-    assert_eq!(actions.len(), 2, "[sink, OnGhostChanged] の 2 件");
+    assert_eq!(actions.len(), 3, "[sink, 既定位置, OnGhostChanged] の 3 件");
     assert_get(
-        &actions[1],
+        &actions[2],
         &events::on_ghost_changed(&from(), &c.shell_folder, &ExecutionSnapshot::INACTIVE),
     );
     // 204 → OnBoot（Ref0 だけ）。
@@ -254,8 +254,8 @@ fn halted_sends_on_boot_with_ref6_halt_and_ref7_name_directly() {
     );
     let (s, actions) = drive_past_prefetch(&c);
     assert!(matches!(s.phase, Phase::BootMain));
-    assert_eq!(actions.len(), 2, "[sink, OnBoot] の 2 件");
-    match &actions[1] {
+    assert_eq!(actions.len(), 3, "[sink, 既定位置, OnBoot] の 3 件");
+    match &actions[2] {
         Action::ShioriRequest(ShioriCall::Get { id, references, .. }) => {
             assert_eq!(id.as_str(), "OnBoot");
             assert_eq!(
@@ -274,8 +274,8 @@ fn plain_sends_on_boot_with_ref0_only() {
     let c = cfg(false, BootOrigin::Plain);
     let (s, actions) = drive_past_prefetch(&c);
     assert!(matches!(s.phase, Phase::BootMain));
-    assert_eq!(actions.len(), 2, "[sink, OnBoot] の 2 件");
-    match &actions[1] {
+    assert_eq!(actions.len(), 3, "[sink, 既定位置, OnBoot] の 3 件");
+    match &actions[2] {
         Action::ShioriRequest(ShioriCall::Get { id, references, .. }) => {
             assert_eq!(id.as_str(), "OnBoot");
             assert_eq!(references, &vec!["master".to_string()]);
@@ -329,9 +329,9 @@ fn updated_sends_given_event_as_root_and_logs_boot_update_root() {
     let events = capture(|| out = Some(drive_past_prefetch(&c)));
     let (s, actions) = out.unwrap();
     assert!(matches!(s.phase, Phase::BootType), "根の応答待ち");
-    assert_eq!(actions.len(), 2, "[sink, 起動の知らせ] の 2 件");
+    assert_eq!(actions.len(), 3, "[sink, 既定位置, 起動の知らせ] の 3 件");
     assert_get(
-        &actions[1],
+        &actions[2],
         &events::raise(
             "OnUpdateComplete",
             update_refs(),
@@ -411,9 +411,9 @@ fn updated_with_script_plays_it_and_skips_on_boot() {
 fn first_boot_wins_over_updated_and_204_still_falls_through_to_on_boot() {
     let c = cfg(true, updated());
     let (s, actions) = drive_past_prefetch(&c);
-    assert_eq!(actions.len(), 2, "[sink, OnFirstBoot] の 2 件");
+    assert_eq!(actions.len(), 3, "[sink, 既定位置, OnFirstBoot] の 3 件");
     assert_get(
-        &actions[1],
+        &actions[2],
         &events::on_first_boot(&ExecutionSnapshot::INACTIVE, 0),
     );
     // 根が OnFirstBoot なら 204 の腕は OnBoot へ。
