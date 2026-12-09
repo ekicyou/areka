@@ -221,7 +221,7 @@
 
 ### 11.5 設計討議の結論（2026-12-09・推奨どおり一括承認）
 
-- 議題 1（実機の試験の build の前提）: 試験の中だけで `crate::bindings::RtlGetVersion` で build を読み、26100 以上なら `color_info=v2`、未満なら `v1` を確かめる。飛ばさない。本番の `read` は build で分けない（要件 2.1 のまま）。
+- 議題 1（実機の試験の build の前提）: 試験の中だけで `crate::bindings::RtlGetVersion` で build を読み、26100 以上なら `color_info="v2"`、未満なら `v1` を確かめる。飛ばさない。本番の `read` は build で分けない（要件 2.1 のまま）。
 - 議題 2（記録の文言）: 英語の短い頭のまま（`[display_config] advanced color info 2 refused`・`[display_config] hdr decided`）。同じ流れの兄弟の行（`surface_tone.rs` の `output white re-read`）にそろえる。`logging.md` に言葉の決まりは無い。
 - 自明な直し: 判定の `debug!` の呼び所を第 2 版の枝と第 1 版の枝の 2 つに分け、`active_color_mode` は生の数のまま出す（tracing は呼び所ごとに欄の組が決まる・`Option` だと `Some(0)` と出て手順の字面と合わない）。
 
@@ -251,11 +251,11 @@
 
 | 状態 | `hdr decided` | `output white re-read` | 見え方 |
 | --- | --- | --- | --- |
-| ACM 切り | `color_info=v2`・`active_color_mode=0`（SDR）・`hdr=false` | `hdr=false`・`white_scale=1.0` | 基準 |
-| ACM 入り | `color_info=v2`・`active_color_mode=1`（WCG）・`hdr=false` | `hdr=false`・`white_scale=1.0` | ゴーストの白の明るさが ACM 切りと同じ |
+| ACM 切り | `color_info="v2"`・`active_color_mode=0`（SDR）・`hdr=false` | `hdr=false`・`white_scale=1.0` | 基準 |
+| ACM 入り | `color_info="v2"`・`active_color_mode=1`（WCG）・`hdr=false` | `hdr=false`・`white_scale=1.0` | ゴーストの白の明るさが ACM 切りと同じ |
 
 - ACM を入れても `active_color_mode=0` のままなら、その画面では ACM が効いていない（手順の前提が崩れている）。結果は「確かめられず」として残す。
-- `color_info=v1` が出たら第 2 版の問いが断られている（24H2 より前の OS か、配線の誤り）。`advanced color info 2 refused` の `info!` の `status` を書き添えて残す。
+- `color_info="v1"` が出たら第 2 版の問いが断られている（24H2 より前の OS か、配線の誤り）。`advanced color info 2 refused` の `info!` の `status` を書き添えて残す。
 
 ### 12.5 任意の段: HDR の入り切りできる画面
 

@@ -50,3 +50,4 @@
 
 ## Implementation Notes
 - 判定の試験 7 本は 2.1 で、実機の試験 `primary_monitor_answers_color_info_2` は 2.2 で先に入り、それぞれのレビューで設計の試験の節どおりと確かめたので、3.1・3.2 は試験の走り（13 本緑）を根拠に済みとした。
+- 完了時にその場で解決: research.md §12 の `color_info=v2`・`color_info=v1` を、記録の文字列の実際の形（文字列の値は引用符付き）に合わせて `color_info="v2"`・`color_info="v1"` に直した。
