@@ -2,7 +2,7 @@
 
 areka のリリース 1 回分の手順。段・コマンド・判定・表はこの文書が正本で、`SKILL.md` は約束と段の要約だけを持つ。もとは繰り返し spec `areka-P0-release-cycle` の設計とタスクで、2026-10-11 にここへ移した（同 spec は `.kiro/specs/completed/` の記録で、実行には使わない）。
 
-使う道具は main に在る物だけ（`tools/test-all.ps1`・`tools/package.ps1`・`tools/crates-io.ps1`・`tools/release-notes.ps1`・`gh`・`git`・`cargo`）。この手順はスクリプトを足さず、判定は主文脈がコマンドの出力を読んで表に当てはめる。
+使う道具は main に在る物だけ（`tools/test-all.ps1`・`tools/package.ps1`・`tools/crates-io.ps1`・`tools/release-notes.ps1`・`gh`・`git`・`cargo`・`curl.exe`）。この手順はスクリプトを足さず、判定は主文脈がコマンドの出力を読んで表に当てはめる。
 
 ## 読み方
 
@@ -98,7 +98,7 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 - `{旧版}` がその版より新しい項目は、前の回で済んだ物として読み飛ばし、最後の報告に「消してよい申し送り」として挙げる（この手順は roadmap を書き換えない）。
 - 残った項目を 2 つに分ける。
   - **版の決め方・見どころの材料**: 1.5 の版と 2.3 の見どころで使う。使う人が直さなければならない変更は、2.3 で必ず見どころにする。
-  - **版上げの 5 つのファイルの外を触る仕事**: この手順では行わない（版上げの PR に版上げ以外を混ぜない）。1 つでも残っていたら、項目を示して止まり、先に別の PR で片づけるか、次の回へ送るかを開発者に聞く。
+  - **版上げの 5 つのファイル（と 2.4 の emo2 の 2 つ）の外を触る仕事**: この手順では行わない（版上げの PR に版上げ以外を混ぜない）。1 つでも残っていたら、項目を示して止まり、先に別の PR で片づけるか、次の回へ送るかを開発者に聞く。
 - 判定: 残った項目が 0 件、または全部が「材料」で、使う段を決めた。
 
 ### 1.5 次の版を決め、そのタグが無いことを確かめる
@@ -133,6 +133,16 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 - 書いたら、同書の「必ず載せるもの」を読み直し、一覧と 1.4 の材料に当たる変更が全部載っているかを自分で確かめる（口調と「必ず載せるもの」は機械では見ない。開発者は最後の報告で全文を読む）。
 - その場で `pwsh -NoProfile -File tools/release-notes.ps1 -Check -Version {版}` を回し、欠けが出たら直してから段 3 へ進む（3.1 の全体テストも同じファイルの形を見るので、欠けたまま進むと、長い全体テストが終わりの近くで赤になる）。直すのは 3 回まで。3 回直しても欠けが残れば、作業木をそのまま残して止まり、欠けの名前を報告する（「取り返しのつく所で止まる」）。
 - 判定: `doc/release-notes/v{版}.md` が在り、その場の `-Check` が終了コード 0。PR を出す前の判定は 3.5 が持つ。
+
+### 2.4 同梱ゴーストを最新にする
+
+配布物のゴーストは、既定ゴーストの emo2（書庫をリポジトリの `vendors/sample_ghost/emo2.nar` に置く）と、`tools/package.ps1` の `BUNDLE_PASTA` が `$true` のときの窓際のぱすたさん（URL の行の検体 `pasta-in-windows`。リポジトリに置かず、`tools/package.ps1` と `tools/test-all.ps1` が組み立てのたびに公開の最新を取り寄せる。発表の 2026-12-25 より前の版では `$false`）。どちらも開発者が ghost_dev の GitHub Pages で書庫と隣の `.sha256` を公開している。
+
+- **emo2**: `curl.exe --fail --silent --show-error --proto =https --output target/ghost-refresh/emo2.nar.sha256 --create-dirs https://ekicyou.github.io/ghost_dev/emo2/emo2.nar.sha256` で公開のハッシュ（1 行目の先頭の 64 桁）を取り、`(Get-FileHash -Algorithm SHA256 vendors/sample_ghost/emo2.nar).Hash.ToLowerInvariant()` と比べる。
+  - 同じなら何もしない。
+  - 違えば `curl.exe --fail --silent --show-error --proto =https --output target/ghost-refresh/emo2.nar https://ekicyou.github.io/ghost_dev/emo2/emo2.nar` で書庫を取り、そのハッシュが公開のハッシュと同じことを確かめてから `vendors/sample_ghost/emo2.nar` へ写す（違えば写さずに 1 回だけ取り直し、それでも違えば止まる）。続けて `vendors/sample_ghost/README.md` の「`emo2.nar` の出どころ」の節の取得日と sha256、上の表の `emo2.nar` の行の 2 つの数（中のファイル数・大きさ）を書き直す。
+- **窓際のぱすたさん**: ここでは何もしない（`BUNDLE_PASTA` の切り替えは版上げの PR に混ぜず、別の PR で行う）。`$true` なら 3.3（`package.ps1` の段「検体の取り寄せと展開」）が公開の最新を取り寄せて確かめ、Release の走りも組み立てのたびに取り寄せる。
+- 判定: `vendors/sample_ghost/emo2.nar` のハッシュが公開のハッシュと同じ。差し替えたかどうかと sha256（`BUNDLE_PASTA` が `$true` の回は、ぱすたの 3.1 の後の `target/nar-samples/fetched/pasta-in-windows.nar.sha256` も）を覚え、最後の報告に書く。
 
 ## 机の段
 
@@ -261,12 +271,13 @@ else echo "desk: id=$ID repo=$R"; fi
 
 | 見る物 | コマンド | 当たりの条件 |
 |---|---|---|
-| 動いたファイルの集まり | `git diff --numstat HEAD` | `Cargo.toml`・`Cargo.lock`・`THIRD-PARTY-NOTICES.md` の 3 つが在り、ほかに在ってよいのは `dist/README.txt` だけ。その版の見どころのファイルは、まだ git に入っていない新しいファイルなので、ここには出ず、次の行に出る |
+| 動いたファイルの集まり | `git diff --numstat HEAD` | `Cargo.toml`・`Cargo.lock`・`THIRD-PARTY-NOTICES.md` の 3 つが在り、ほかに在ってよいのは `dist/README.txt` と、2.4 で emo2 を差し替えた回の `vendors/sample_ghost/emo2.nar`・`vendors/sample_ghost/README.md` だけ。その版の見どころのファイルは、まだ git に入っていない新しいファイルなので、ここには出ず、次の行に出る |
 | 新しいファイル | `git status --porcelain` の `??` の行 | `doc/release-notes/v{版}.md` の 1 行だけ（ほかの物は 1 行も無い） |
 | `Cargo.toml` | `git diff -U0 HEAD -- Cargo.toml` | 足した行 3・消した行 3。`[workspace.package]` の `version` の行と `wintf-winmsg-executor` の行と `dola` の行で、どれも `{旧版}` が `{版}` になっただけ |
 | `Cargo.lock` | `git diff -U0 HEAD -- Cargo.lock` | 消した行は全部 `version = "{旧版}"`、足した行は全部 `version = "{版}"` で、どちらも `N` 行。それ以外の行（外部のクレートの行を含む）は 0 行 |
 | `THIRD-PARTY-NOTICES.md` | `git diff -U0 HEAD -- THIRD-PARTY-NOTICES.md` | 消した行は全部「`- {ワークスペースのクレートの名前} {旧版}`」、足した行は全部同じ名前の「`{版}`」で、数が同じ。それ以外の行は 0 行 |
 | `dist/README.txt` | `git diff -U0 HEAD -- dist/README.txt` | 足した行 1・消した行 1 で、「時点」の行の日付だけ（同じ日に 2 回目の版上げなら 0 行でよい） |
+| `vendors/sample_ghost/README.md` | `git diff -U0 HEAD -- vendors/sample_ghost/README.md` | emo2 を差し替えた回だけ。`emo2.nar` の表の行と「`emo2.nar` の出どころ」の節の取得日・sha256 の行だけ |
 
 - 判定: 表の全部の行が当たる。1 つでも当たらなければ、その変更を取り込まずに止まり、当たらなかった行を開発者へ示す。
 
@@ -292,9 +303,9 @@ else echo "desk: id=$ID repo=$R"; fi
 
 ### 4.1 版上げをコミットし、PR を出して中身を読み直す
 
-- `git add Cargo.toml Cargo.lock THIRD-PARTY-NOTICES.md dist/README.txt doc/release-notes/v{版}.md` と名前を挙げて足す。題 `chore(release): v{版}` でコミットする。
-- `git push --quiet {remote} HEAD` の後、`gh pr create --base main --title "chore(release): v{版}"`。本文に版・5 ファイル（同じ日に 2 回目の版上げなら、`dist/README.txt` を除く 4 つ）の `--numstat`・3.1〜3.5 の結果・見どころのファイルの所在（`doc/release-notes/v{版}.md`）を書く。
-- `gh pr view {番号} --json files` で PR のファイルを読み直す。上の 5 ファイル（同じ日に 2 回目の版上げなら 4 つ）だけであること。違えば止まる。
+- `git add Cargo.toml Cargo.lock THIRD-PARTY-NOTICES.md dist/README.txt doc/release-notes/v{版}.md` と名前を挙げて足す。2.4 で emo2 を差し替えた回は `git add vendors/sample_ghost/emo2.nar vendors/sample_ghost/README.md` も足す。題 `chore(release): v{版}` でコミットする。
+- `git push --quiet {remote} HEAD` の後、`gh pr create --base main --title "chore(release): v{版}"`。本文に版・5 ファイル（同じ日に 2 回目の版上げなら、`dist/README.txt` を除く 4 つ。emo2 を差し替えた回は 2 つ足す）の `--numstat`・2.4 の sha256・3.1〜3.5 の結果・見どころのファイルの所在（`doc/release-notes/v{版}.md`）を書く。
+- `gh pr view {番号} --json files` で PR のファイルを読み直す。上の 5 ファイル（同じ日に 2 回目の版上げなら 4 つ。emo2 を差し替えた回は 2 つ足す）だけであること。違えば止まる。
 - 判定: PR が開いていて、ファイルの集まりが上の条件に当たる。
 
 ### 4.2 main が動いていたら取り込んで確かめ直す
@@ -402,6 +413,7 @@ else echo "desk: id=$ID repo=$R"; fi
 - 版・タグのコミット `{sha}`・GitHub Release の URL。
 - Release の走りと公開の走りの結果（在れば winget の PR の URL・赤で起票した spec の名前）。
 - 版上げのやり方（いつものやり方か代わりのやり方）。
+- 同梱ゴースト（2.4）: emo2 を差し替えたかどうかと sha256。`BUNDLE_PASTA` が `$true` の回は窓際のぱすたさんの sha256 も（Release の走りは組み立てのときに公開の最新のぱすたを取るので、3.1 の後にぱすたが公開し直していれば配布物のぱすたはそれになる）。
 - 途中で main を取り込んだ回は、取り込んだ題名と、見どころに足したかどうか。
 - 使った申し送りと、「消してよい申し送り」（1.4）。
 - 途中で気付いた事（範囲の外の問題は、開発者の判断を得て `/kiro-discovery` で起票する）。
@@ -428,7 +440,7 @@ else echo "desk: id=$ID repo=$R"; fi
 
 | 見えた事実 | 始める位置 |
 |---|---|
-| この枝の版上げの PR が無く、作業木の変更が版上げの 5 つのファイルの内側だけで、根の `Cargo.toml` の 3 行が同じ版 | PR を出す前に切れた回。`{版}` は作業木の `Cargo.toml` の版、`{旧版}` は `git show HEAD:Cargo.toml` の版。「確かめた main」は `git merge-base {remote}/main HEAD`（枝が取り込んである main）。1.2 と、1.3・1.5 のタグの確かめ（`v{旧版}` が在り、`v{版}` が無い）を回してから、2.2 から続ける（見どころのファイルが在れば書き直さず、2.3 の読み直しと `-Check` から。段 3 が全部を判定し直す） |
+| この枝の版上げの PR が無く、作業木の変更が版上げの 5 つのファイルと 2.4 の emo2 の 2 つの内側だけで、根の `Cargo.toml` の 3 行が同じ版 | PR を出す前に切れた回。`{版}` は作業木の `Cargo.toml` の版、`{旧版}` は `git show HEAD:Cargo.toml` の版。「確かめた main」は `git merge-base {remote}/main HEAD`（枝が取り込んである main）。1.2 と、1.3・1.5 のタグの確かめ（`v{旧版}` が在り、`v{版}` が無い）を回してから、2.2 から続ける（見どころのファイルが在れば書き直さず、2.3 の読み直しと `-Check` から。段 3 が全部を判定し直す） |
 | この枝の版上げの PR が無く、作業木がきれいで、先頭のコミットの題（`git log -1 --format=%s`）が `chore(release): v` で始まる | コミットの後・PR の前に切れた回。`{版}` は `git show HEAD:Cargo.toml` の版。4.1 の push から。「確かめた main」は覚えていない物として扱う |
 | この枝の版上げの PR が無く、上の 2 行に当たらず、`git status --porcelain` が 0 行 | 段 1 から（新しい回） |
 | この枝の版上げの PR が開いている | `git status --porcelain` が 0 行でなければ止まる。`{旧版}` は `git show {remote}/main:Cargo.toml` の版。「確かめた main」は覚えていない物として、4.2 から（4.2 の 2〜6 を必ず 1 回行う。3.1 を回していない main との組み合わせをマージしない） |

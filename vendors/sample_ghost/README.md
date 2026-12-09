@@ -13,7 +13,7 @@
 
 | ファイル | 種別 | 中のファイル数 | 大きさ |
 |---|---|---|---|
-| `emo2.nar` | ゴースト（同梱バルーン `emo2-kakukaku`） | 119 | 4,899,203 バイト |
+| `emo2.nar` | ゴースト（同梱バルーン `emo2-kakukaku`） | 119 | 4,902,989 バイト |
 | `R_POST_and_KOMAINU.nar` | ゴースト（里々・「Ｒポストと狛犬 with 里々Unicode版」・UTF-8・**配布物そのまま**＝下の節） | 42 | 823,413 バイト |
 | `emo2-kakukaku-offsetdpi.nar` | バルーン | 20 | 35,788 バイト |
 | `emo2-kakukaku-wplimit.nar` | バルーン | 20 | 33,906 バイト |
@@ -75,9 +75,9 @@ URL の行の検体:
 
 ### `emo2.nar` の出どころ
 
-- 出どころ: 開発者のゴースト開発リポジトリ ghost_dev の `release/emo2/emo2.nar`（コミット `bcfb27b`・2026-12-04・pasta v0.6.6）。隣の `emo2.nar.sha256` と同じハッシュ。公開の写しは https://ekicyou.github.io/ghost_dev/emo2/emo2.nar（隣に `.sha256`）。pasta v0.5.0 からデバッグの待受（127.0.0.1:9276）を開かない。
-  sha256 `54ba08c5aa3a9e59c5bbc5cd68cefd9d42ceb834d6d0c989af2b7d8ff5bc6c99`
-- 差し替えるとき: ghost_dev の新しい `release/emo2/emo2.nar` をそのまま置き、この節のコミット・ハッシュと上の表の 2 つの数を書き直す。
+- 出どころ: 開発者のゴースト開発リポジトリ ghost_dev が GitHub Pages で公開する https://ekicyou.github.io/ghost_dev/emo2/emo2.nar（隣に `.sha256`）。2026-12-09 に取得（ghost_dev のコミット `4058220`・pasta v0.6.6）。pasta v0.5.0 からデバッグの待受（127.0.0.1:9276）を開かない。
+  sha256 `06a66da1ca77a3d64e414ebbe1194d9ea0e8d3a325e4e0cc323589f17861558d`
+- 差し替えるとき: `/release` の段 2.4（`.claude/skills/release/procedure.md`）が公開の最新をそのまま置き、この節の取得日・sha256 と上の表の 2 つの数を書き直す。ghost_dev のコミットは分かるときだけ書く。
 
 ### `R_POST_and_KOMAINU.nar` の出どころとライセンス
 
@@ -131,7 +131,8 @@ URL の行の検体:
 - 出どころ: 開発者のゴースト開発リポジトリ ghost_dev が GitHub Pages で公開する <https://ekicyou.github.io/ghost_dev/pasta-in-windows/pasta-in-windows.nar>（ゴースト「窓際のぱすたさん」）。隣に sha256sum の形のハッシュのファイル <https://ekicyou.github.io/ghost_dev/pasta-in-windows/pasta-in-windows.nar.sha256>（1 行 `<小文字 16 進 64 桁>  pasta-in-windows.nar` と LF）が公開され、ぱすたのリリースのたびに書庫と一緒に書き直される。
 - ghost_dev のリポジトリ自体は非公開なので、`raw.githubusercontent.com` などの raw の URL はログインなしでは 404 になる。取れるのは上の GitHub Pages の URL だけである。
 - **いつも最新の版を取る。** 中身はぱすたのリリースのたびに同じ URL のまま差し替わる（版ごとの固定の URL は無い）。登記は URL だけを持ち、版を固定しない。取り寄せの段は回すたびに公開のハッシュを見て、手元の書庫が合わなければ新しい版を取り寄せる。開発者の方針（2026-10-18）「ゴースト検体は常に最新をチェックしたい」——新しい版で壊れたことに気付けるので、固定に意味はあまりない。だから版ごとのハッシュと大きさはここにも上の表にも書かない（書けば次のリリースで古びる）。
-- **書庫をこのリポジトリに入れない理由**: シェルの絵が寄贈されたもので、それをこのリポジトリへ置き直してよいかが分からない。`vendors/` にも配布物にも、ほかのどの追跡ファイルとしても持たない。
+- **書庫をこのリポジトリに入れない**: 上のとおり版を固定せず、いつも公開の最新を取る。`vendors/` にも、ほかのどの追跡ファイルとしても持たない。シェルの絵は TH 様の寄贈で、areka の配布物に同梱してよいことは作者が確かめてある。
+- **配布物への同梱**（既定ゴーストではない。既定は emo2 のまま）: `tools/package.ps1` の調整値 `BUNDLE_PASTA` が `$true` のとき、段「検体の取り寄せと展開」が組み立てのたびに公開の最新を取り寄せて確かめ、zip の `ghost/pasta-in-windows/` に入れる（縦書きのバルーン `pasta_tategaki` はゴーストの中）。発表（2026-12-25）より前の版には入れないので、今は `$false`。入れる版では `$true` にし、`dist/README.txt` の「■ 起動」に同梱のゴーストの 1 行を足す。
 
 ## 取り出し方
 
