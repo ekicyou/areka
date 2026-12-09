@@ -165,7 +165,7 @@ graph TB
 | 値の置き場 | `areka-sylphya` の `SylphyaReader::register_pull`（今のまま） | 17 項目の読み手の登録先 | `keytable.rs` は変えない |
 | 表 | `std::sync::{Arc, RwLock}`＋`BTreeMap` | `BalloonPropsTable` | 前例 `ScopeWindowTable` と同じ道具 |
 | 純粋な解決 | `areka-emo-text` の公開の口（今のまま） | 書ける範囲・書字方向・フォント・行送り | emo-text の変更はコメント 1 か所だけ |
-| フォントの測り | `areka_emo_text::draw::DWriteMetrics::new`（今ある公開の口） | `char_width` | UI スレッド専有。新しい束縛は足さない |
+| フォントの測り | `areka_emo_text::draw::DWriteMetrics::new`（今ある公開の口） | `char_width` | UI スレッド専有。`DWriteMetrics::new` が要る IID のために `areka-runtime` の束縛へメソッド無しの `IDWriteFactory2::{}` を 1 行足す（`ID2D1Device::{}` と同じ形） |
 | 画像の解析 | `areka-emo-atlas` の頁のバイト（CPU 側に在る） | `background.color` | 読み込みの時に 1 回 |
 
 新しい依存は無い。
@@ -606,11 +606,13 @@ impl BalloonPropsTable {
 ```rust
 /// 表へ入れて、表が採った面を返す（入れなかったら None）。
 pub(super) fn install_scope_props(
-    wiring: &mut RuntimeWiring,
+    wiring: &RuntimeWiring,
     world: &World,
     seat: GhostSeatId,
     scope: u32,
     source: &BalloonPropsSource,
+    cause: FaceCause,          // 記録の cause の欄
+    tools: &MeasureTools, // 1 回の装着・切り替えの全スコープで使い回す測りの控え
 ) -> Option<u32>;
 ```
 
@@ -619,7 +621,7 @@ pub(super) fn install_scope_props(
   - `finish_balloon`: scope ごとに `balloon_definitions.insert` → `install_scope_props` → **その戻りの面で** `select_balloon_face(…, BalloonSwitch)`（戻りが `None` のときだけ今の決まり＝古い `balloon_faces` の番号か 0）。`reload_skin_applied`／`set_current_balloon`／`OnBalloonChange` の前。読み直しも `finish_balloon` を通る。
 - **起動の最初の台本（8.8）**: 起動のスコープの面の定義と面の事実は `wire_runtime` の時点で在る。実装の最初に、起動の最初の台本の合図が流れる時点で表に行が在るかを確かめる試験を書く。装着が先に終わっていればそのまま。間に合っていなければ、`wire_runtime` が起動のスコープぶんを先に表へ入れる（`char_width` は DirectWrite が要るので装着の時に足し、それまでは値なし）。どちらになったかを `research.md` に記録する。
 - **中身**: `source.facts.faces` の面ごとに `wiring.balloon_definitions[scope].for_face(face).model` と `FaceFact` から `derive_face_props` を呼び、`table.install` と `table.set_names` を呼ぶ。
-- **測り**: `world` の `GraphicsCore::dwrite_factory()` から `DWriteMetrics::new(factory, font, WritingMode::HorizontalTb, config)` を作り、`GlyphMetrics::advance` で `A`〜`Z` を測る。同じフォント（候補の列と高さ）の面は 1 回の測りを使い回す（面の数だけ測りの道具を作らない）。
+- **測り**: `world` の `GraphicsCore::dwrite_factory()` から `DWriteMetrics::new(factory, font, WritingMode::HorizontalTb, config)` を作り、`GlyphMetrics::advance` で `A`〜`Z` を測る。同じフォント（候補の列と高さ）の面とスコープは 1 回の測りを使い回す（控えは座の装着・切り替えの 1 回の走りで 1 つ作り、各スコープへ渡す。測りの道具を作るのはフォントの種類の数だけ）。
 - **行送りの設定値**: `wire_runtime` が `TextLayerConfig` を 1 か所で作り、文字の層（`TextLayerRuntime::new`）と `RuntimeWiring`（上の設定口）の両方へ同じ値を渡す（同じ既定値を 2 か所で作らない。`TextLayerRuntime` から読み出す口は `actor.rs` に要るので足さない）。
 - **忘れる所**: `RuntimeWiring::remove_scope` と `fail_scope` が `table.forget(scope)` を呼ぶ（`scope_scale.forget` の隣）。
 - `select_balloon_face` は変えない（面の切り替えの契機では表を入れ直さない＝面ごとの値は装着と切り替えで全部できている）。

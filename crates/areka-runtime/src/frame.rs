@@ -32,6 +32,7 @@
 mod attach;
 mod balloon_face;
 mod balloon_offset_follow;
+mod balloon_props_install;
 mod dpi;
 // 下の `test-support` の組は、外へはテストのビルドでだけ開く。crate の中は今の道のまま。
 #[cfg(feature = "test-support")]
@@ -109,6 +110,8 @@ use super::hover_inject;
 use super::move_cue::{PositionCue, apply_move_directive};
 use super::talk_clock::TalkClock;
 use super::target_map::{balloon_target, shell_target};
+
+pub(crate) use self::balloon_props_install::prefill_boot_props;
 
 pub use self::attach::{AttachPlan, PlannedAttach, plan_attachments, run_attach_phase};
 pub use self::dpi::run_dpi_phase;

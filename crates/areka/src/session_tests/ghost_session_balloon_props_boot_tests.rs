@@ -74,7 +74,7 @@ fn wiring_and_sink_sources_share_one_table_across_shiori_reload() {
     );
 }
 
-/// B へ替えた（配線の作り直し）後の表は、A の表に書いた値を持たない。
+/// B へ替えた（配線の作り直し）後の表は、A の表に書いた値を持たず、B のバルーンの名前を持つ。
 #[test]
 fn switching_to_another_ghost_starts_a_new_table() {
     let mut rig = booted_rig(ghost_a(A_TO_B, None));
@@ -85,7 +85,14 @@ fn switching_to_another_ghost_starts_a_new_table() {
 
     assert_eq!(
         (welcomed, switched, down),
-        (true, (None, None), true),
+        (
+            true,
+            (
+                Some("kakukaku for emo-gs".to_owned()),
+                Some("kakukaku for emo-gs".to_owned())
+            ),
+            true
+        ),
         "（B の定常・B へ替えた後の配線と束の名前・降ろせた）"
     );
 }
