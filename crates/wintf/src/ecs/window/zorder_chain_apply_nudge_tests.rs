@@ -151,12 +151,12 @@ fn a_wait_resolved_by_writing_re_arms_the_record_for_the_next_wait() {
             }
 
             // ⑵ 両端にハンドルが付く（本番では wintf の窓生成が HWND 取得後に付与する）。
-            world.entity_mut(a).insert(WindowHandle {
-                hwnd: fake_hwnd(0x10),
-            });
-            world.entity_mut(b).insert(WindowHandle {
-                hwnd: fake_hwnd(0x20),
-            });
+            world
+                .entity_mut(a)
+                .insert(WindowHandle::new(fake_hwnd(0x10)));
+            world
+                .entity_mut(b)
+                .insert(WindowHandle::new(fake_hwnd(0x20)));
             schedule.run(world);
 
             // ⑶ 新しい窓が宣言され、そのハンドルはまだ無い＝**次の待ちが始まる**。
@@ -219,12 +219,12 @@ fn a_wait_ended_by_a_non_carrying_pass_also_re_arms_the_record() {
         // ⑵ ハンドルは付くが、帳簿の控えと現況が食い違う繋ぎを撤去する巡を作る。
         //    実行環境は 1 度も呼ばれず（`acted` は偽）、ハンドル未取得でもない
         //    （`handle_missing` は偽）＝**持ち越さない巡**である。
-        world.entity_mut(a).insert(WindowHandle {
-            hwnd: fake_hwnd(0x10),
-        });
-        world.entity_mut(b).insert(WindowHandle {
-            hwnd: fake_hwnd(0x20),
-        });
+        world
+            .entity_mut(a)
+            .insert(WindowHandle::new(fake_hwnd(0x10)));
+        world
+            .entity_mut(b)
+            .insert(WindowHandle::new(fake_hwnd(0x20)));
         record_link(world, a, b, fake_hwnd(0x10), fake_hwnd(0x20));
         world.insert_resource(one_chain_plan(None, true));
         schedule.run(world);
@@ -384,12 +384,12 @@ fn the_carried_mark_is_consumed_as_soon_as_the_handles_appear() {
     assert!(dirty_now(&world), "1 巡目で印が落ちている");
 
     // 窓ハンドルが付く（本番では wintf の窓生成が HWND 取得後に付与する）。
-    world.entity_mut(a).insert(WindowHandle {
-        hwnd: fake_hwnd(0x10),
-    });
-    world.entity_mut(b).insert(WindowHandle {
-        hwnd: fake_hwnd(0x20),
-    });
+    world
+        .entity_mut(a)
+        .insert(WindowHandle::new(fake_hwnd(0x10)));
+    world
+        .entity_mut(b)
+        .insert(WindowHandle::new(fake_hwnd(0x20)));
 
     let (out, used) = run_once(&mut world, Script::default());
 
@@ -432,9 +432,9 @@ fn the_remaining_link_is_made_once_the_late_handle_attaches_and_the_mark_drops()
             // ⑴ a←b を書き、b←c は待つ。⑵ 待つだけの巡（窓口を呼ばない）。
             schedule.run(world);
             schedule.run(world);
-            world.entity_mut(c).insert(WindowHandle {
-                hwnd: fake_hwnd(0x30),
-            });
+            world
+                .entity_mut(c)
+                .insert(WindowHandle::new(fake_hwnd(0x30)));
             // ⑶ ハンドルが付いた巡で b←c を張る。
             schedule.run(world);
         },

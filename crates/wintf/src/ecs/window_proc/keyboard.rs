@@ -8,10 +8,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::bindings::*;
+use crate::bindings::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
 use bevy_ecs::prelude::Entity;
 use tracing::{debug, warn};
-use windows::Win32::Foundation::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
 
 use super::lifecycle::DESPAWNED_SKIP_TAG;
 use crate::ecs::window::{KeyDown, OnKeyDown};
@@ -29,9 +29,9 @@ pub(super) fn WM_KEYDOWN(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> HandlerResult {
-    use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+    use crate::bindings::VK_ESCAPE;
 
-    if wparam.0 == VK_ESCAPE.0 as usize {
+    if wparam == VK_ESCAPE as usize {
         // 開始済みなら cancel_dragging が終了の種も積む（ここで積むと二重になる）。
         crate::ecs::drag::cancel_dragging();
 
@@ -67,7 +67,11 @@ pub(super) fn WM_SYSKEYDOWN(
 fn read_modifiers() -> (bool, bool, bool) {
     // 上位ビットが立っていれば押されている（戻り値が負）
     let down = |vk: u16| unsafe { GetKeyState(vk as i32) } < 0;
-    (down(VK_CONTROL.0), down(VK_SHIFT.0), down(VK_MENU.0))
+    (
+        down(VK_CONTROL as u16),
+        down(VK_SHIFT as u16),
+        down(VK_MENU as u16),
+    )
 }
 
 /// メッセージの引数と修飾キーから [`KeyDown`] を作る（OS を読まない）。
@@ -77,11 +81,11 @@ pub(super) fn key_down_from(
     (ctrl, shift, alt): (bool, bool, bool),
 ) -> KeyDown {
     KeyDown {
-        vk: wparam.0 as u16,
+        vk: wparam as u16,
         ctrl,
         shift,
         alt,
-        repeat: (lparam.0 >> 30) & 1 != 0,
+        repeat: (lparam >> 30) & 1 != 0,
     }
 }
 
@@ -89,7 +93,7 @@ pub(super) fn key_down_from(
 ///
 /// 分かれ道は `deliver_dropped_files` と同じ 4 つ: World が借用中 → `key_down_dropped` の
 /// `warn!` で渡さない／entity が破棄済み → [`DESPAWNED_SKIP_TAG`] の `debug!`／部品なし →
-/// 渡さない／在れば呼び、真なら消費して `Some(LRESULT(0))`。消費しないときは `None`
+/// 渡さない／在れば呼び、真なら消費して `Some(0)`。消費しないときは `None`
 /// （DefWindowProcW に委譲）。
 pub(super) fn deliver_key_down(
     world: &Rc<RefCell<EcsWorld>>,
@@ -115,7 +119,7 @@ pub(super) fn deliver_key_down(
         return None;
     }
     let cb = w.world().get::<OnKeyDown>(entity).copied()?;
-    (cb.0)(w.world_mut(), entity, key).then_some(LRESULT(0))
+    (cb.0)(w.world_mut(), entity, key).then_some(0)
 }
 
 /// WM_CANCELMODE: システムキャンセル
@@ -152,7 +156,7 @@ pub(super) fn WM_ACTIVATE(
     wparam: WPARAM,
     _lparam: LPARAM,
 ) -> HandlerResult {
-    let activation_state = (wparam.0 & 0xFFFF) as u32;
+    let activation_state = (wparam & 0xFFFF) as u32;
 
     // 非アクティブ化時のみ処理 (WA_INACTIVE = 0)
     if activation_state != 0 {

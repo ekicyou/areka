@@ -14,8 +14,8 @@ impl Matrix3x2Ext for Matrix3x2 {
     #[inline]
     fn axis_aligned(&self) -> bool {
         const EPS: f32 = 1e-4;
-        let no_skew = self.M12.abs() < EPS && self.M21.abs() < EPS;
-        let quarter = self.M11.abs() < EPS && self.M22.abs() < EPS;
+        let no_skew = self.m12.abs() < EPS && self.m21.abs() < EPS;
+        let quarter = self.m11.abs() < EPS && self.m22.abs() < EPS;
         no_skew || quarter
     }
 
@@ -37,7 +37,7 @@ impl Matrix3x2Ext for Matrix3x2 {
 }
 
 pub(super) fn transform_point(x: f32, y: f32, m: &Matrix3x2) -> (f32, f32) {
-    (x * m.M11 + y * m.M21 + m.M31, x * m.M12 + y * m.M22 + m.M32)
+    (x * m.m11 + y * m.m21 + m.m31, x * m.m12 + y * m.m22 + m.m32)
 }
 
 #[cfg(test)]

@@ -17,26 +17,43 @@ mod observe;
 mod signature;
 mod swap;
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    reason = "例ごとに使う名が違い、束縛を共有するため"
+)]
+#[path = "../../tests/support/bindings.rs"]
+mod bindings;
+
+/// 生の値から Win32 の取っ手を組む（この例で取っ手を組み直すのはここだけ）。
+fn handle_from_raw<T>(raw: *mut std::ffi::c_void) -> *mut T {
+    raw as *mut T
+}
+
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
-use tracing_subscriber::EnvFilter;
-use windows::Win32::Foundation::RECT;
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowRect, IsWindowVisible, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
-    WS_VISIBLE,
+use bindings::{
+    GetWindowRect, HWND, IsWindowVisible, RECT, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_POPUP, WS_VISIBLE,
 };
+use tracing_subscriber::EnvFilter;
 
-use wintf::WinApp;
 use wintf::ecs::clickthrough::ClickThroughRegistryHandle;
 use wintf::ecs::layout::HitTest;
 use wintf::ecs::{
     FrameCount, FrameFinalize, Point, SizeI, UISetup, Update, Window, WindowHandle, WindowPos,
     WindowStyle, apply_window_pos_changes,
 };
+use wintf::{WinApp, WindowExStyleFlags, WindowStyleFlags};
 
 use areka_emo_atlas::{AtlasTable, WicDecoderArm};
 use areka_emo_compose::{BindSet, ComposedSurface, EmoWorld, PatternState};
@@ -200,8 +217,8 @@ fn register_click_through(
         return;
     };
     for (entity, wh) in new_windows.iter() {
-        handle.register(entity, wh.hwnd);
-        tracing::debug!(?entity, hwnd = ?wh.hwnd, "クリック透過機構へ窓を登録");
+        handle.register(entity, *wh);
+        tracing::debug!(?entity, hwnd = ?wh.as_raw(), "クリック透過機構へ窓を登録");
     }
 }
 
@@ -227,10 +244,12 @@ fn deadline_system(
         if let Some(wh) = wh {
             // 窓が最後まで画面に出ていたことの控え。
             let mut rect = RECT::default();
+            let hwnd: HWND = handle_from_raw(wh.as_raw());
             // SAFETY: 生きている窓の HWND（despawn はこの後）。
-            let visible = unsafe { IsWindowVisible(wh.hwnd) }.as_bool();
-            let got = unsafe { GetWindowRect(wh.hwnd, &mut rect) }.is_ok();
-            tracing::debug!(hwnd = ?wh.hwnd, visible, got, ?rect, "消す直前の窓");
+            let visible = unsafe { IsWindowVisible(hwnd) }.as_bool();
+            // SAFETY: 同上。
+            let got = unsafe { GetWindowRect(hwnd, &mut rect) }.as_bool();
+            tracing::debug!(hwnd = ?wh.as_raw(), visible, got, ?rect, "消す直前の窓");
         }
         commands.entity(e).despawn();
     }
@@ -321,8 +340,10 @@ fn boot_and_run() -> Result<ExitReason, String> {
                     ..Default::default()
                 },
                 WindowStyle {
-                    style: WS_POPUP | WS_VISIBLE,
-                    ex_style: WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+                    style: WindowStyleFlags(WS_POPUP | WS_VISIBLE as u32),
+                    ex_style: WindowExStyleFlags(
+                        (WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) as u32,
+                    ),
                 },
                 WindowPos {
                     position: Some(WINDOW_POS),

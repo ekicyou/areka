@@ -14,7 +14,7 @@ use areka_mcp::tools::{ToolCall, ToolRequest, outcome, sakurascript};
 use areka_sakura::ActorKey;
 use bevy_ecs::world::World;
 use tracing::Level;
-use windows::Win32::Foundation::RECT;
+use wintf::ecs::RectI;
 use wintf::ecs::window::monitor::Monitor;
 
 use crate::mcp::dump_surface::gpu_test_support::{GpuRig, read_picture};
@@ -45,7 +45,7 @@ fn seat_placement_materials(gpu: &mut GpuRig) {
     .expect("A の配置の準備");
     let world = &mut gpu.rig.world;
     world.put_first_seat_state(prepared.default_basis);
-    let rect = RECT {
+    let rect = RectI {
         left: work.left,
         top: work.top,
         right: work.right,

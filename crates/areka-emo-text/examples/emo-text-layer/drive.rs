@@ -1,11 +1,11 @@
 use super::{
     ActorKey, CueSink, DWriteMetrics, Demo, DrawStats, FrameTime, GATE_KERO, GATE_SAKURA,
-    GetAsyncKeyState, GetCursorPos, GlyphMetrics, GraphicsCore, LayoutEngine, POINT, PostLayout,
-    PreRenderSurface, Rc, RenderSurface, ResolvedBalloonText, T_CHECK, TargetId, TextLayerConfig,
-    TextSlotBinding, TimePoint, TimeSpan, VK_LBUTTON, Verdict, WATCHDOG, WindowHandle, WindowPos,
-    World, WrapPlan, WritingMode, actor0, actor1, band_ink, block_extent, error, gpu_ready, info,
-    inline_extent_first_band, opaque_count, present_frame, setup_abort, show_balloon,
-    spawn_emo_text, stage_cues, warn,
+    GetAsyncKeyState, GetCursorPos, GlyphMetrics, GraphicsCore, IDWriteFactory2, LayoutEngine,
+    POINT, PostLayout, PreRenderSurface, Rc, RenderSurface, ResolvedBalloonText, T_CHECK, TargetId,
+    TextLayerConfig, TextSlotBinding, TimePoint, TimeSpan, VK_LBUTTON, Verdict, WATCHDOG,
+    WindowHandle, WindowPos, World, WrapPlan, WritingMode, actor0, actor1, band_ink, block_extent,
+    error, gpu_ready, info, inline_extent_first_band, opaque_count, present_frame, setup_abort,
+    show_balloon, spawn_emo_text, stage_cues, warn,
 };
 
 // ---------------------------------------------------------------------------
@@ -24,7 +24,7 @@ fn poll_double_click_quit(demo: &mut Demo, world: &World) -> bool {
         .map(|ft| ft.0)
         .unwrap_or(TimePoint::ZERO);
     // SAFETY: GetAsyncKeyState は現在のボタン状態（high bit＝押下中）を読むだけ（副作用なし）。
-    let down = ((unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) }) as u16 & 0x8000) != 0;
+    let down = ((unsafe { GetAsyncKeyState(VK_LBUTTON) }) as u16 & 0x8000) != 0;
     let rising = down && !demo.prev_lbutton;
     demo.prev_lbutton = down;
     if !rising {
@@ -46,7 +46,7 @@ fn poll_double_click_quit(demo: &mut Demo, world: &World) -> bool {
 fn cursor_over_demo_window(demo: &Demo, world: &World) -> bool {
     let mut p = POINT::default();
     // SAFETY: GetCursorPos は現在のカーソル位置を `p` へ書き込むだけ。
-    if unsafe { GetCursorPos(&mut p) }.is_err() {
+    if unsafe { GetCursorPos(&mut p) }.ok().is_err() {
         return false;
     }
     for win in [demo.win0, demo.win1] {
@@ -156,7 +156,7 @@ fn try_attach(demo: &mut Demo, world: &mut World) {
             setup_abort("dwrite_factory 不在（metrics を構築できない）");
         };
         match DWriteMetrics::new(
-            &factory,
+            factory.as_interface::<IDWriteFactory2>(),
             &resolved.font,
             resolved.mode,
             &TextLayerConfig::default(),

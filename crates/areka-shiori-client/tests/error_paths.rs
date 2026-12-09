@@ -52,9 +52,18 @@ use std::time::Duration;
 use areka_shiori_client::{ParentMessageWindow, SendError};
 use areka_shiori_host_ipc::{IpcError, MsgTag, hwnd_from_u32, send_copydata};
 
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::System::DataExchange::COPYDATASTRUCT;
-use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_COPYDATA};
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    reason = "テストごとに使う名が違い、束縛を共有するため"
+)]
+#[path = "support/bindings.rs"]
+mod bindings;
+use bindings::{COPYDATASTRUCT, HWND, SendMessageW, WM_COPYDATA};
 
 mod common;
 use common::HANDSHAKE_TIMEOUT;
@@ -88,10 +97,10 @@ unsafe fn send_raw_frame_with_tag(target_hwnd: u32, dw_data: usize, data: &[u8])
     // from_raw_parts(lpData, cbData) は実バッファ内に収まる。SendMessageW は同期配送。
     unsafe {
         let _ = SendMessageW(
-            HWND(target),
-            WM_COPYDATA,
-            Some(WPARAM(target as usize)),
-            Some(LPARAM(&cds as *const COPYDATASTRUCT as isize)),
+            target as HWND,
+            WM_COPYDATA as u32,
+            target as usize,
+            &cds as *const COPYDATASTRUCT as isize,
         );
     }
 }

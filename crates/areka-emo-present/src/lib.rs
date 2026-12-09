@@ -37,6 +37,15 @@ pub mod balloon;
 pub mod balloon_definitions;
 /// 印の族（スクロールの矢印・クリック待ち）の表と名前の連鎖、番号ごとの絵の選び（`balloon_marker`）。
 pub mod balloon_marker;
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+mod bindings;
 pub(crate) mod cache;
 pub mod command;
 /// 合成の色空間の宣言の読み（`read_compose_mode`）。ゴーストの descript.txt の本文から `areka.compose` を読む。

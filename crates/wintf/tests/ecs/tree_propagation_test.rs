@@ -77,8 +77,8 @@ fn sync_simple_updates_orphan_root_from_local() {
 
     // From<Arrangement>: translation*scale。scale=1 なので bounds = local_bounds + offset。
     let g = global(&world, e);
-    assert_eq!(g.transform.M31, 10.0);
-    assert_eq!(g.transform.M32, 20.0);
+    assert_eq!(g.transform.m31, 10.0);
+    assert_eq!(g.transform.m32, 20.0);
     assert_eq!(g.bounds.left, 10.0);
     assert_eq!(g.bounds.top, 20.0);
     assert_eq!(g.bounds.right, 110.0);
@@ -86,7 +86,7 @@ fn sync_simple_updates_orphan_root_from_local() {
 }
 
 /// スケール付きルートでも `sync_simple_transforms` が `From` 代数どおりに G を設定する
-/// （offset はスケール適用後 M31 = offset.x * scale.x）。
+/// （offset はスケール適用後 m31 = offset.x * scale.x）。
 #[test]
 fn sync_simple_applies_scale_to_root_global() {
     let mut world = World::new();
@@ -99,10 +99,10 @@ fn sync_simple_applies_scale_to_root_global() {
     s.run(&mut world);
 
     let g = global(&world, e);
-    assert_eq!(g.transform.M11, 2.0);
-    assert_eq!(g.transform.M22, 3.0);
-    assert_eq!(g.transform.M31, 20.0); // 10 * 2
-    assert_eq!(g.transform.M32, 60.0); // 20 * 3
+    assert_eq!(g.transform.m11, 2.0);
+    assert_eq!(g.transform.m22, 3.0);
+    assert_eq!(g.transform.m31, 20.0); // 10 * 2
+    assert_eq!(g.transform.m32, 60.0); // 20 * 3
     // bounds は恒等の親の下の子と同じ決まり: ずらしは自分の倍率で伸ばさず、大きさは伸ばす
     assert_eq!(g.bounds.left, 10.0);
     assert_eq!(g.bounds.top, 20.0);

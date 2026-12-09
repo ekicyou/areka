@@ -1,3 +1,4 @@
+use crate::bindings::IDWriteTextFormat;
 use bevy_ecs::hierarchy::Children;
 
 use super::test_support::{
@@ -364,6 +365,8 @@ fn bold_or_italic_only_change_rebuilds_the_bound_format() {
 
     let expected =
         create_text_format(&exec.dwrite, &exec.fonts.pick(&font_b), mode).expect("期待値の書式");
+    let expected = expected.as_interface::<IDWriteTextFormat>();
+    // SAFETY: Windows API 境界。生きている書式の値を読むだけ。
     let expected = unsafe { (expected.GetFontWeight(), expected.GetFontStyle()) };
     assert_ne!(first, expected, "弁別の前提: 太字・斜体で書式の値が変わる");
     assert_eq!(

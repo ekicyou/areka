@@ -14,7 +14,6 @@
 
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::NonSendMarker;
-use windows::Win32::Foundation::HWND;
 
 use super::zorder_chain::pair_released_by_any_chain;
 use super::zorder_pair::{
@@ -43,15 +42,24 @@ use crate::api::set_window_owner;
 ///
 /// 公開到達性を持つのは、確立系（`pub` な system）の引数に現れるためだけである。
 /// 他クレートから付けることは想定していない（付ける・外すのは本モジュールの手順）。
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Copy)]
 pub struct OwnerEstablishFailed {
     /// owner を張ろうとした側（バルーン窓）のハンドル
-    pub owned_hwnd: HWND,
+    pub owned_hwnd: WindowHandle,
     /// owner にしようとした側（キャラ窓）のハンドル
-    pub owner_hwnd: HWND,
+    pub owner_hwnd: WindowHandle,
 }
 
-// SAFETY: OwnerEstablishFailed は `owned_hwnd`・`owner_hwnd` の 2 つの HWND を持つ。
+impl PartialEq for OwnerEstablishFailed {
+    fn eq(&self, other: &Self) -> bool {
+        self.owned_hwnd.as_raw() == other.owned_hwnd.as_raw()
+            && self.owner_hwnd.as_raw() == other.owner_hwnd.as_raw()
+    }
+}
+
+impl Eq for OwnerEstablishFailed {}
+
+// SAFETY: OwnerEstablishFailed は `owned_hwnd`・`owner_hwnd` の 2 つの WindowHandle を持つ。
 // 作る: UI スレッド（FrameFinalize の `establish_owner_links` が確立に失敗したとき commands で入れる。`single_threaded_schedules` が
 // 13 本のスケジュールを UI スレッドに固定し、係は `NonSendMarker` も取る）。使う: 同じ係だけ（次の巡に今のハンドルの組と比べるだけで、
 // Win32 へは渡さない。`par_iter`／`ComputeTaskPool` へ仕事を出さない）。捨てる: UI スレッド（同じ係が別の組で入れ直すか、
@@ -188,15 +196,16 @@ pub fn establish_owner_links(
             );
             continue;
         };
-        let (owned_hwnd, owner_hwnd) = (owned.hwnd, owner.hwnd);
+        let (owned, owner) = (*owned, *owner);
+        let (owned_hwnd, owner_hwnd) = (owned.hwnd(), owner.hwnd());
 
         // 同じハンドルの組で既に失敗している場合は、もう試さない。記録も足さない——
         // error 水準の失敗記録は同じ entity に対して既に出ており、ここで見送りを重ねると
         // ログの二重化を避けた意味が消える。
         if failed
             == Some(&OwnerEstablishFailed {
-                owned_hwnd,
-                owner_hwnd,
+                owned_hwnd: owned,
+                owner_hwnd: owner,
             })
         {
             continue;
@@ -208,7 +217,7 @@ pub fn establish_owner_links(
                 // 確立の証跡。実測できなくても確立は成立する。
                 let measured_prev = measure_window_above(owner_hwnd);
                 commands.entity(entity).insert((
-                    OwnerLink { owner_hwnd },
+                    OwnerLink { owner_hwnd: owner },
                     // 初期隣接の確定（維持系が消費する一回限りの要求）。確立は窓の
                     // 生成直後・ペアにつき 1 度きりであり、外から挿す口（再表示・
                     // 今は挿す側が無い）もこれより後にしか動かない——ゆえにここでの挿入が
@@ -220,8 +229,8 @@ pub fn establish_owner_links(
             Err(err) => {
                 log_owner_establish_failed(entity, &err);
                 commands.entity(entity).insert(OwnerEstablishFailed {
-                    owned_hwnd,
-                    owner_hwnd,
+                    owned_hwnd: owned,
+                    owner_hwnd: owner,
                 });
             }
         }

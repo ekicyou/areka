@@ -5,12 +5,12 @@
 //! 対象: crates/wintf/src/ecs/graphics/systems/visual_sync.rs (visual_property_sync_system)
 
 use bevy_ecs::prelude::*;
-use windows::core::Result;
+use windows_core::Result;
 use windows_numerics::Vector3;
 use wintf::ecs::layout::{Arrangement, Offset};
 use wintf::ecs::{Visual, VisualGraphics, Window, visual_property_sync_system};
 
-use super::common::WucVisualFactory;
+use super::common::{VisualExt, WucVisualFactory};
 use wintf::ecs::GraphicsCore;
 
 fn run_sync(world: &mut World) {
@@ -57,13 +57,13 @@ fn syncs_offset_and_opacity_for_non_window_entity() -> Result<()> {
         world.flush();
 
         run_sync(&mut world);
-        assert_eq!(visual.Opacity()?, 0.5);
+        assert_eq!(visual.wuc().Opacity()?, 0.5);
         assert_eq!(
-            visual.Offset()?,
+            visual.wuc().Offset()?,
             Vector3 {
-                X: 10.0,
-                Y: 20.0,
-                Z: 0.0
+                x: 10.0,
+                y: 20.0,
+                z: 0.0
             }
         );
         Ok(())
@@ -104,9 +104,9 @@ fn window_entity_skips_offset_branch() -> Result<()> {
         world.flush();
 
         run_sync(&mut world);
-        assert_eq!(visual.Opacity()?, 0.5);
+        assert_eq!(visual.wuc().Opacity()?, 0.5);
         // 窓の位置は Win32 が持つので、WUC の Offset は既定の 0 のまま
-        assert_eq!(visual.Offset()?, Vector3::default());
+        assert_eq!(visual.wuc().Offset()?, Vector3::default());
         Ok(())
     })
 }
@@ -129,7 +129,7 @@ fn invisible_visual_takes_zero_opacity_branch() -> Result<()> {
         world.flush();
 
         run_sync(&mut world);
-        assert_eq!(visual.Opacity()?, 0.0);
+        assert_eq!(visual.wuc().Opacity()?, 0.0);
         Ok(())
     })
 }
@@ -141,7 +141,7 @@ fn out_of_range_opacity_is_clamped_before_set() -> Result<()> {
         let (mut world, factory) = setup()?;
         let visual = factory.create_visual()?;
         // 既定の 1.0 と見分けるため、同期の前の値をずらしておく
-        visual.SetOpacity(0.25)?;
+        visual.wuc().SetOpacity(0.25)?;
 
         world.spawn((
             Visual {
@@ -153,7 +153,7 @@ fn out_of_range_opacity_is_clamped_before_set() -> Result<()> {
         world.flush();
 
         run_sync(&mut world);
-        assert_eq!(visual.Opacity()?, 1.0);
+        assert_eq!(visual.wuc().Opacity()?, 1.0);
         Ok(())
     })
 }

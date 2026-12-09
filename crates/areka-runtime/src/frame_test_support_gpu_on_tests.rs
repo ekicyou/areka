@@ -2,8 +2,8 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use crate::bindings::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize, S_OK};
 use bevy_ecs::world::World;
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use wintf::ecs::GraphicsCore;
 
 use super::gpu_on;
@@ -14,12 +14,8 @@ use super::gpu_on;
 fn gpu_on_stops_when_com_cannot_enter_the_mta() {
     std::thread::spawn(|| {
         // SAFETY: このスレッドの COM を STA で初期化するだけ。下の `CoUninitialize` と対になる。
-        let sta = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        assert_eq!(
-            sta,
-            windows::Win32::Foundation::S_OK,
-            "前提: 新しい糸は STA に入れる"
-        );
+        let sta = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_APARTMENTTHREADED as u32) };
+        assert_eq!(sta, S_OK, "前提: 新しい糸は STA に入れる");
         let mut world = World::new();
         let outcome = catch_unwind(AssertUnwindSafe(|| gpu_on(&mut world)));
         // SAFETY: 上の STA の初期化と対になる後始末。

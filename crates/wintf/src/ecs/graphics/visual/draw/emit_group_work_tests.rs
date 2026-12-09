@@ -2,11 +2,12 @@
 
 use super::super::*;
 use super::emit_test_support::*;
+use crate::bindings::{
+    D2D1_BITMAP_OPTIONS_TARGET, D2D1_COMPOSITE_MODE, D2D1_COMPOSITE_MODE_SOURCE_OVER,
+};
 use crate::ecs::graphics::color::{ComposeMode, intermediate_format, prepare_dc};
 use bevy_ecs::hierarchy::ChildOf;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
 
 fn group(mix: D2D1_COMPOSITE_MODE) -> VisualGroup {
@@ -153,7 +154,7 @@ fn work_bitmap_is_remade_on_device_change() {
             dc.SetTarget(None);
             ended
         };
-        ended.expect("前の装置の絵を描かない");
+        ended.ok().expect("前の装置の絵を描かない");
     }
     // 別の装置の DC は呼ぶたびに別の装置（3 回とも違う）。
     assert_eq!(work.created(), 3);
@@ -186,7 +187,7 @@ fn work_bitmap_takes_the_format_of_the_compose_mode() {
             dc.SetTarget(None);
             ended
         };
-        ended.expect("描ける");
+        ended.ok().expect("描ける");
         assert_eq!(work.formats(), vec![intermediate_format(mode)], "{mode:?}");
     }
 }

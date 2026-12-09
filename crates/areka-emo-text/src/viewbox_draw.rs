@@ -25,17 +25,16 @@ use std::sync::Arc;
 
 use areka_emo_present::balloon_marker::MarkerImage;
 
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS, ID2D1Bitmap1, ID2D1DeviceContext,
-    ID2D1SolidColorBrush,
-};
-use windows::Win32::Graphics::DirectWrite::{IDWriteFactory2, IDWriteTextFormat};
-use wintf::com::d2d::D2D1DeviceExt;
+use wintf::com::shared::{D2D1DeviceContext, D2D1SolidColorBrush};
 use wintf::ecs::GraphicsCore;
 use wintf::ecs::color::ComposeMode;
+use wintf::ecs::types::ColorF;
 
 use crate::TextLayerError;
+use crate::bindings::{
+    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS, ID2D1Bitmap1, ID2D1DeviceContext,
+    IDWriteFactory2, IDWriteTextFormat,
+};
 use crate::draw::{FontCatalog, LineLayoutStore, TEXT_DRAW_OPTIONS};
 use crate::look::TextLook;
 use crate::surface::{device_err, none_err};
@@ -103,7 +102,7 @@ pub struct ViewboxExecutor {
     /// 行 TextLayout 生成用 factory（format 組み直しに使い続けるため本体にも保持）。
     dwrite: IDWriteFactory2,
     /// 専用 D2D DC（`D2D1_DEVICE_CONTEXT_OPTIONS_NONE`・wintf の共有 DC の描画状態を汚さない）。
-    dc: ID2D1DeviceContext,
+    dc: D2D1DeviceContext,
     /// 描画/計測共用 format（[`create_text_format`] 経路・`FormatKey` 不変なら再利用）。
     format: Option<(FormatKey, IDWriteTextFormat)>,
     /// フォント候補列の解決台帳（計測器と共有できる）。`ensure_format` はこの台帳が
@@ -117,7 +116,7 @@ pub struct ViewboxExecutor {
     /// 既定の文字色・選択肢の帯と字の色・印の丸の塗りブラシ（色の 4 成分のビットが鍵・毎フレーム
     /// 作り直さない）。[`BrushCache`] と別の欄なのは、それを通すと範囲の呼び出しの勘定に
     /// 入り、既定だけの行で 0 件の檻が鳴るため。台詞の切れ目で空になる。
-    solid_brushes: HashMap<[u32; 4], ID2D1SolidColorBrush>,
+    solid_brushes: HashMap<[u32; 4], D2D1SolidColorBrush>,
     /// 既定の丸の印の焼いた絵（k・中心の物理ピクセルの端数の位相・半径・色が鍵・台詞の切れ目で空になる）。
     dots: HashMap<record::DotKey, ID2D1Bitmap1>,
     /// 文字の区画の行を記録した、行の鍵の外の入力（書体の解決と方向）。違えば覚えた鍵を忘れる。
@@ -159,9 +158,8 @@ impl ViewboxExecutor {
     pub fn new(core: &GraphicsCore) -> Result<ViewboxExecutor, TextLayerError> {
         let dwrite = core
             .dwrite_factory()
-            .ok_or_else(|| none_err("GraphicsCore::dwrite_factory"))?
-            .clone();
-        let fonts = Rc::new(FontCatalog::new(&dwrite)?);
+            .ok_or_else(|| none_err("GraphicsCore::dwrite_factory"))?;
+        let fonts = Rc::new(FontCatalog::new(dwrite.as_interface::<IDWriteFactory2>())?);
         ViewboxExecutor::new_shared(core, fonts)
     }
 
@@ -176,6 +174,7 @@ impl ViewboxExecutor {
         let dwrite = core
             .dwrite_factory()
             .ok_or_else(|| none_err("GraphicsCore::dwrite_factory"))?
+            .as_interface::<IDWriteFactory2>()
             .clone();
         let d2d = core
             .d2d_device()
@@ -252,7 +251,7 @@ impl ViewboxExecutor {
 
     /// 行と印の命令の列を記録する実行部の DC（印の面が借りる）。
     pub(crate) fn dc(&self) -> &ID2D1DeviceContext {
-        &self.dc
+        self.dc.as_interface()
     }
 
     /// スクロール量子化状態の読み口（内部 [`ScrollPlanner`] へ委譲）。
@@ -340,10 +339,10 @@ impl ViewboxExecutor {
     }
 }
 
-/// RGB を不透明（α=1.0）の [`D2D1_COLOR_F`] へ写す（0..255→0.0..1.0）。
-fn color_f(rgb: (u8, u8, u8)) -> D2D1_COLOR_F {
+/// RGB を不透明（α=1.0）の [`ColorF`] へ写す（0..255→0.0..1.0）。
+fn color_f(rgb: (u8, u8, u8)) -> ColorF {
     let (r, g, b) = rgb;
-    D2D1_COLOR_F {
+    ColorF {
         r: r as f32 / 255.0,
         g: g as f32 / 255.0,
         b: b as f32 / 255.0,

@@ -8,9 +8,18 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::System::Threading::GetCurrentThreadId;
-use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_NULL};
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    reason = "テストごとに使う名が違い、束縛を共有するため"
+)]
+#[path = "../support/bindings.rs"]
+mod bindings;
+use bindings::{GetCurrentThreadId, PostThreadMessageW, WM_NULL};
 
 use wintf_winmsg_executor::{FilterResult, MessageLoop};
 
@@ -36,7 +45,7 @@ pub fn run_pump_until(done: &AtomicBool, deadline: Duration) {
                     // SAFETY: WM_NULL は無害な起こし用のスレッドメッセージ。宛先はポンプを回して
                     // いる最中のスレッド。キューがまだ無い一瞬の送り損ねは無害なので捨てる。
                     unsafe {
-                        let _ = PostThreadMessageW(pump_thread_id, WM_NULL, WPARAM(0), LPARAM(0));
+                        let _ = PostThreadMessageW(pump_thread_id, WM_NULL as u32, 0, 0);
                     }
                     std::thread::sleep(HEARTBEAT_INTERVAL);
                 }

@@ -1,8 +1,8 @@
 //! ドラッグ＋バルーン追従（[`BalloonFollow`]・[`on_char_drag`]・[`follow_balloon`] ほか。バルーン単独のドラッグは `balloon_drag`）。
 
+use crate::bindings::CW_USEDEFAULT;
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
-use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
 use wintf::ecs::drag::{DragEndEvent, DragEvent, DraggingState};
 use wintf::ecs::pointer::Phase;
 use wintf::ecs::{Point, WindowPos};

@@ -8,6 +8,7 @@
 //! `crates/**/*.rs`（`src/`・`tests/`・`examples/`・本番の隣に置いた兄弟テストファイルを含む）
 //! を列挙して行数を測り、上限を超え例外表 [`OVER_LIMIT_ALLOWED`] に無いファイルがあれば赤にする。
 //! 列挙と計測と判定は走査器（`workspace_scan`）が持ち、本ファイルは**判定に使う表**だけを持つ。
+//! 指示書から生成した束縛（`generated_bindings_paths`）は手で分けられないので測らない。
 //!
 //! # 例外表は「今そこにある超過」だけを表す
 //!
@@ -47,8 +48,8 @@ mod workspace_scan;
 use std::collections::BTreeSet;
 
 use workspace_scan::{
-    FileLines, LINE_LIMIT, allowed_paths, allowed_paths_without, measure_workspace_sources,
-    over_limit, render,
+    FileLines, LINE_LIMIT, allowed_paths, allowed_paths_without, is_generated_binding,
+    measure_workspace_sources, over_limit, render,
 };
 
 // ---------------------------------------------------------------------------
@@ -67,6 +68,13 @@ const OVER_LIMIT_ALLOWED: &[(&str, &str)] = &[(
 /// [`OVER_LIMIT_ALLOWED`] の件数（逐語）。表を増やすときはここも編集する。
 const OVER_LIMIT_ALLOWED_COUNT: usize = 1;
 
+fn measured() -> Vec<FileLines> {
+    measure_workspace_sources()
+        .into_iter()
+        .filter(|f| !is_generated_binding(&f.path))
+        .collect()
+}
+
 /// 列挙と計測が空振りしていないことの目安（純関数）。いちばん長いファイルが上限の半分を越えるか。
 ///
 /// 上限越えのファイルが 1 件も無くなっても（表が空になっても）真になる形にしてある。
@@ -80,7 +88,7 @@ fn measurement_is_plausible(files: &[FileLines]) -> bool {
 
 #[test]
 fn no_source_file_exceeds_the_line_limit_outside_the_allow_table() {
-    let measured = measure_workspace_sources();
+    let measured = measured();
     let violations = over_limit(&measured, &allowed_paths(OVER_LIMIT_ALLOWED));
     assert!(
         violations.is_empty(),
@@ -134,7 +142,7 @@ fn every_over_limit_exception_is_still_over_the_limit() {
     // 要求すると、列挙や計測が空振りしていれば必ず赤になる（＝主検査の非空虚性の担保）。
     // あわせて、分割で 1,000 行以下になった項目を表に置き去りにできなくする
     //（例外が減る方向だけが自然になる）。
-    let measured = measure_workspace_sources();
+    let measured = measured();
     let mut stale = Vec::new();
     for (path, _) in OVER_LIMIT_ALLOWED {
         match measured.iter().find(|f| f.path == *path) {
@@ -165,7 +173,7 @@ fn dropping_a_known_exception_turns_the_guard_red() {
         return;
     };
 
-    let measured = measure_workspace_sources();
+    let measured = measured();
     let violations = over_limit(
         &measured,
         &allowed_paths_without(OVER_LIMIT_ALLOWED, dropped),
@@ -187,7 +195,7 @@ fn dropping_a_known_exception_turns_the_guard_red() {
 fn the_measurement_is_not_vacuous() {
     // 陽性側の相棒。列挙が現実的な規模で、いちばん長いファイルが上限の半分を越えること。
     // 上限を越えるファイルがあることは要求しない（要求すると最後の 1 件を割った側が赤になる）。
-    let measured = measure_workspace_sources();
+    let measured = measured();
     assert!(
         measured.len() > 500,
         "列挙が極端に少ない＝走査が空振りしている疑い: {} 件",

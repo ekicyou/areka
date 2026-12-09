@@ -8,13 +8,19 @@ use super::command::*;
 use super::emit::{GroupWork, emit};
 use super::emit_read::read_area;
 use super::emit_test_support::*;
+use crate::bindings::{
+    D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+    D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
+    D2D1_BLEND_MODE, D2D1_BLEND_MODE_MULTIPLY, D2D1_BLEND_MODE_SCREEN,
+    D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE,
+    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+    D2D1_MAP_OPTIONS_READ, D2D1_MAPPED_RECT, D2D1_PIXEL_FORMAT, DXGI_FORMAT_R8G8B8A8_UNORM,
+    ID2D1Bitmap1, ID2D1CommandList, ID2D1DeviceContext6,
+};
 use crate::numerics::Aabb;
 use bevy_ecs::entity::Entity;
 use std::mem::ManuallyDrop;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Dxgi::Common::*;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
 
 pub(super) const F: [u8; 4] = [204, 102, 51, 255];
@@ -80,7 +86,9 @@ fn reference(
         emit(dc, dc6.as_ref(), root, under, &mut GroupWork::default());
         // SAFETY: Windows API 境界。`BeginDraw` の中。作業用の DC は自分の対の中で描く。
         unsafe {
-            let target: ID2D1Bitmap1 = dc.GetTarget().unwrap().cast().unwrap();
+            let mut target = None;
+            dc.GetTarget(&mut target);
+            let target: ID2D1Bitmap1 = target.unwrap().cast().unwrap();
             let copy = crate::ecs::graphics::composite::create_bitmap(
                 dc,
                 (W, H),
@@ -175,14 +183,14 @@ fn blend_atop_item_matches_copy_blend_and_source_atop_composed_directly() {
             let expected = reference(
                 root,
                 &under(),
-                &content.command_list,
+                content.command_list.get(),
                 to_px,
                 content.interpolation_mode,
                 blend,
             );
             all_near(&what, &actual, &expected);
             let exact = content.local_aabb.transform(to_px);
-            let linear = [to_px.M11, to_px.M12, to_px.M21, to_px.M22];
+            let linear = [to_px.m11, to_px.m12, to_px.m21, to_px.m22];
             let area = read_area(exact, linear, content.interpolation_mode, size);
             assert!(!area.is_empty(), "{what}");
             outside_unchanged(&what, &actual, &before, area);
@@ -258,7 +266,7 @@ fn blend_atop_group_matches_copy_blend_and_source_atop_composed_directly() {
         let expected = reference(
             id,
             &under(),
-            &content.command_list,
+            content.command_list.get(),
             world_mat,
             D2D1_INTERPOLATION_MODE_LINEAR,
             blend,
@@ -420,7 +428,8 @@ fn replay_rgba(commands: &[DrawCommand]) -> Vec<u8> {
         dc.EndDraw(None, None).unwrap();
         dc.SetTarget(None);
         staging.CopyFromBitmap(None, &target, None).unwrap();
-        let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).unwrap();
+        let mut mapped = D2D1_MAPPED_RECT::default();
+        staging.Map(D2D1_MAP_OPTIONS_READ, &mut mapped).unwrap();
         for y in 0..H as usize {
             std::ptr::copy_nonoverlapping(
                 mapped.bits.add(y * mapped.pitch as usize),

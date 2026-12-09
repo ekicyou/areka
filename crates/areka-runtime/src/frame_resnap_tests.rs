@@ -346,16 +346,22 @@ fn a_move_in_the_same_frame_as_a_grow_clamp_uses_the_clamped_rect() {
         }),
         "寄せた後の scope0 の左上を基準に置かれる（寄せる前の上辺 757 ではない）"
     );
-    let hwnd = |e| harness.world.get::<WindowHandle>(e).expect("偽 HWND").hwnd;
+    let hwnd = |e| {
+        harness
+            .world
+            .get::<WindowHandle>(e)
+            .expect("偽 HWND")
+            .as_raw()
+    };
     let (h0, h1) = (hwnd(char0), hwnd(char1));
     let writes = harness.drain_writes();
     assert_eq!(
-        writes.iter().filter(|c| c.hwnd == h0).count(),
+        writes.iter().filter(|c| c.hwnd.as_raw() == h0).count(),
         1,
         "scope0 は 1 回で書く"
     );
     assert_eq!(
-        writes.iter().filter(|c| c.hwnd == h1).count(),
+        writes.iter().filter(|c| c.hwnd.as_raw() == h1).count(),
         1,
         "scope1 は位置の指令の 1 回だけ（並べ直しをやり直さない）"
     );

@@ -115,7 +115,7 @@ fn stop_boot_with_suppressed_still_returns_the_error() {
     let f = failure(PersistKey::LastRunning, "denied");
     let (err, events) = capture(|| stop_boot_with(f, true));
 
-    assert_eq!(err.code(), windows::Win32::Foundation::E_FAIL);
+    assert_eq!(err.code(), crate::bindings::E_FAIL);
     let a = alerts(&events);
     assert_eq!(a.len(), 1, "{events:?}");
     assert_eq!(a[0].field("suppressed"), Some("true"));
@@ -198,10 +198,7 @@ fn tell_at_close_tells_the_clear_failure_as_running() {
         )
     });
 
-    assert_eq!(
-        result.unwrap_err().code(),
-        windows::Win32::Foundation::E_FAIL
-    );
+    assert_eq!(result.unwrap_err().code(), crate::bindings::E_FAIL);
     let a = alerts(&events);
     assert_eq!(a.len(), 1, "{events:?}");
     let scene = a[0].field("scene").unwrap_or_default();

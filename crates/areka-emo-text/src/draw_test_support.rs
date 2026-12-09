@@ -5,9 +5,12 @@ use areka_parsers::balloon::{
 use log_capture_kit::count_levels;
 
 use super::{DWriteMetrics, FontCatalog, ResolvedFont};
+use crate::bindings::{
+    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STYLE, IDWriteFactory2, IDWriteTextFormat,
+};
 use crate::state::TextLayerConfig;
 use crate::writing::WritingMode;
-use windows::Win32::Graphics::DirectWrite::{DWRITE_FONT_STYLE, IDWriteTextFormat};
+use wintf::com::dwrite::dwrite_create_factory;
 
 /// テスト用 BalloonModel 生成ヘルパ（font 以外は全成分未指定）。
 pub(super) fn model_with_font(font: Font) -> BalloonModel {
@@ -35,11 +38,14 @@ pub(super) fn with_log_cage<T>(f: impl FnOnce() -> T) -> (T, usize, usize) {
     (out, counts.warn, counts.error)
 }
 
+/// 共有の DirectWrite の工場を crate の束縛の型で作る。
+pub(crate) fn shared_factory() -> windows_core::Result<IDWriteFactory2> {
+    dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED)
+        .map(|factory| factory.as_interface::<IDWriteFactory2>().clone())
+}
+
 /// 既定フォント（ＭＳ ゴシック 12）の DWriteMetrics を組む。
-pub(super) fn default_metrics(
-    factory: &windows::Win32::Graphics::DirectWrite::IDWriteFactory2,
-    mode: WritingMode,
-) -> DWriteMetrics {
+pub(super) fn default_metrics(factory: &IDWriteFactory2, mode: WritingMode) -> DWriteMetrics {
     let resolved = ResolvedFont::resolve(&model_with_font(empty_font()));
     DWriteMetrics::new(factory, &resolved, mode, &TextLayerConfig::default())
         .expect("既定フォントで DWriteMetrics 生成が成立する")
@@ -60,11 +66,13 @@ pub(crate) fn require_yu_gothic(fonts: &FontCatalog) {
 
 /// TextFormat の家族名を読み戻す。
 pub(crate) fn family_name(format: &IDWriteTextFormat) -> String {
+    // SAFETY: Windows API 境界。入れ物は名の長さ＋終わりの NUL の要素を持ち、その数を大きさとして渡す。
     unsafe {
         let len = format.GetFontFamilyNameLength() as usize;
         let mut buf = vec![0u16; len + 1];
         format
-            .GetFontFamilyName(&mut buf)
+            .GetFontFamilyName(buf.as_mut_ptr(), buf.len() as u32)
+            .ok()
             .expect("GetFontFamilyName");
         String::from_utf16_lossy(&buf[..len])
     }
@@ -72,10 +80,11 @@ pub(crate) fn family_name(format: &IDWriteTextFormat) -> String {
 
 /// 書式の家族名・太さ・斜体。
 pub(crate) fn face_of(format: &IDWriteTextFormat) -> (String, u32, DWRITE_FONT_STYLE) {
+    // SAFETY: Windows API 境界。生きている書式の値を読むだけ。
     unsafe {
         (
             family_name(format),
-            format.GetFontWeight().0 as u32,
+            format.GetFontWeight() as u32,
             format.GetFontStyle(),
         )
     }

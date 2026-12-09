@@ -10,9 +10,8 @@ use areka_parsers::shell::{
     Animation, AppendTarget, DrawMethod, Element, ElementOptions, ElementPath, Interval, Pattern,
     PatternWait, Surface,
 };
-use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize, RPC_E_CHANGED_MODE};
 use crate::decode::{AnimationInfo, DecodedImage, MemoryDecoder};
 use crate::{AlphaParams, AtlasTable, ElementId, SurfaceSet, UseSelfAlpha, WicDecoderArm};
 
@@ -23,7 +22,8 @@ use crate::{AlphaParams, AtlasTable, ElementId, SurfaceSet, UseSelfAlpha, WicDec
 /// 初期化に失敗したら落とす。別の型の apartment に入っているスレッド（`RPC_E_CHANGED_MODE`）は
 /// そのまま使い、入っていない apartment を `CoUninitialize` で壊さない。
 pub(crate) fn with_com<F: FnOnce()>(f: F) {
-    let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    // SAFETY: 第 1 引数は予約で null、旗は MTA。呼び出しスレッドでの初期化だけを行う。
+    let hr = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32) };
     let entered = hr.is_ok();
     assert!(
         entered || hr == RPC_E_CHANGED_MODE,
@@ -31,6 +31,7 @@ pub(crate) fn with_com<F: FnOnce()>(f: F) {
     );
     f();
     if entered {
+        // SAFETY: この呼び出しの `CoInitializeEx` が成功したときだけ対にして呼ぶ。
         unsafe { CoUninitialize() };
     }
 }

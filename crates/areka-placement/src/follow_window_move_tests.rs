@@ -230,7 +230,8 @@ fn on_char_drag_syncs_arrangement_offset_of_char_and_balloon() {
 // -------------------------------------------------------------------------
 
 use super::enqueue_window_set_pos;
-use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
+use crate::bindings::{SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
+use wintf::SetWindowPosFlags;
 use wintf::ecs::window::drain_window_pos_commands;
 
 /// `None`（移動専用）: position のみ更新し size は触らない（SWP_NOSIZE）。
@@ -252,7 +253,10 @@ fn enqueue_window_set_pos_none_updates_position_leaves_size() {
     assert_eq!(cmds.len(), 1, "移動だけの書込は 1 件");
     let cmd = &cmds[0];
     assert_eq!((cmd.x, cmd.y), (1531, 883));
-    assert_eq!(cmd.flags, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    assert_eq!(
+        cmd.flags,
+        SetWindowPosFlags((SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32)
+    );
     assert_eq!((cmd.width, cmd.height), (0, 0));
 }
 
@@ -280,7 +284,10 @@ fn enqueue_window_set_pos_some_updates_position_and_size() {
     assert_eq!(cmds.len(), 1, "寸つきの書込は 1 件");
     let cmd = &cmds[0];
     assert_eq!((cmd.x, cmd.y), (907, 1201));
-    assert_eq!(cmd.flags, SWP_NOZORDER | SWP_NOACTIVATE);
+    assert_eq!(
+        cmd.flags,
+        SetWindowPosFlags((SWP_NOZORDER | SWP_NOACTIVATE) as u32)
+    );
     assert_eq!((cmd.width, cmd.height), (517, 823));
 }
 
@@ -379,7 +386,7 @@ fn move_cue_move_leaves_offscreen_balloon_in_place() {
 #[test]
 fn resize_keep_position_on_sentinel_position_writes_nothing() {
     use super::resize_window_keep_position;
-    use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
+    use crate::bindings::CW_USEDEFAULT;
 
     let mut world = World::new();
     let balloon = world

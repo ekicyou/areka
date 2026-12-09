@@ -7,15 +7,12 @@ use super::color::{
 use super::color_effects::{degamma_image, present_image, regamma_image};
 use super::composite::create_bitmap;
 use super::visual::emit_test_support::warp_dc;
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER,
-};
-use windows::Win32::Graphics::Direct2D::*;
-use windows::core::Interface;
+use crate::bindings::*;
+use crate::bindings::{D2D_RECT_F, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER};
+use windows_core::Interface;
 
 const W: u32 = 256;
-const F16_FORMAT: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT =
-    intermediate_format(ComposeMode::F16);
+const F16_FORMAT: crate::bindings::DXGI_FORMAT = intermediate_format(ComposeMode::F16);
 
 fn f16_ulp(v: f32) -> f32 {
     let v = v.abs();
@@ -64,8 +61,8 @@ fn value_strip(
             };
             dc.FillRectangle(&r, &brush);
         }
-        dc.EndDraw(None, None).unwrap();
-        dc.SetTarget(None);
+        dc.EndDraw(None, None).ok().unwrap();
+        dc.SetTarget(None::<&ID2D1Image>);
     }
     let image: ID2D1Image = strip.cast().unwrap();
     let values = draw_and_read(dc, &image).iter().map(|p| p[0]).collect();
@@ -94,10 +91,14 @@ fn draw_and_read(dc: &ID2D1DeviceContext, image: &ID2D1Image) -> Vec<[f32; 4]> {
             D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
             D2D1_COMPOSITE_MODE_SOURCE_OVER,
         );
-        dc.EndDraw(None, None).unwrap();
-        dc.SetTarget(None);
-        staging.CopyFromBitmap(None, &target, None).unwrap();
-        let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).unwrap();
+        dc.EndDraw(None, None).ok().unwrap();
+        dc.SetTarget(None::<&ID2D1Image>);
+        staging.CopyFromBitmap(None, &target, None).ok().unwrap();
+        let mut mapped = D2D1_MAPPED_RECT::default();
+        staging
+            .Map(D2D1_MAP_OPTIONS_READ, &mut mapped)
+            .ok()
+            .unwrap();
         let row = std::slice::from_raw_parts(mapped.bits, W as usize * 8);
         let px = row
             .as_chunks::<8>()
@@ -105,7 +106,7 @@ fn draw_and_read(dc: &ID2D1DeviceContext, image: &ID2D1Image) -> Vec<[f32; 4]> {
             .iter()
             .map(|p| [0, 2, 4, 6].map(|i| f16_to_f32(u16::from_le_bytes([p[i], p[i + 1]]))))
             .collect();
-        staging.Unmap().unwrap();
+        staging.Unmap().ok().unwrap();
         px
     }
 }
@@ -192,7 +193,7 @@ fn degamma_strip(alpha: f32) -> (Vec<f32>, Vec<[f32; 4]>) {
     let (strip, input) = gamma_strip(&dc, alpha);
     let image: ID2D1Image = strip.cast().unwrap();
     let out = degamma_image(&dc, &image).expect("ガンマを外す列");
-    (input, draw_and_read(&dc, &out))
+    (input, draw_and_read(&dc, out.get()))
 }
 
 #[test]
@@ -228,7 +229,7 @@ fn regamma_strip(alpha: f32) -> (Vec<f32>, Vec<[f32; 4]>) {
     let (strip, input) = value_strip(&dc, alpha, |x| srgb_to_linear(x as f32 / 255.0));
     let image: ID2D1Image = strip.cast().unwrap();
     let out = regamma_image(&dc, &image).expect("ガンマをかける列");
-    (input, draw_and_read(&dc, &out))
+    (input, draw_and_read(&dc, out.get()))
 }
 
 #[test]

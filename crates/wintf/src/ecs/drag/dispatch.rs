@@ -82,7 +82,7 @@ pub fn dispatch_drag_events(world: &mut World) {
                 let window_entity = crate::ecs::find_owner_window(world, entity);
                 let hwnd = window_entity
                     .and_then(|w| world.get::<crate::ecs::window::WindowHandle>(w))
-                    .map(|wh| wh.hwnd);
+                    .copied();
                 let origin = match window_entity
                     .ok_or_else(|| "持ち主の窓が無い".to_string())
                     .and_then(|window| drag_origin(world, window))

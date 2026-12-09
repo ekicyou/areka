@@ -7,20 +7,31 @@ use super::command::*;
 use super::diff::{EntryKind, Parent, item_entry};
 use super::emit::{DrawMethod, draw_method, report_once};
 use super::emit_test_support::*;
+use crate::bindings::{
+    D2D_RECT_F, D2D1_BLEND_MODE, D2D1_BLEND_MODE_COLOR, D2D1_BLEND_MODE_COLOR_BURN,
+    D2D1_BLEND_MODE_COLOR_DODGE, D2D1_BLEND_MODE_DARKEN, D2D1_BLEND_MODE_DARKER_COLOR,
+    D2D1_BLEND_MODE_DIFFERENCE, D2D1_BLEND_MODE_DISSOLVE, D2D1_BLEND_MODE_DIVISION,
+    D2D1_BLEND_MODE_EXCLUSION, D2D1_BLEND_MODE_HARD_LIGHT, D2D1_BLEND_MODE_HARD_MIX,
+    D2D1_BLEND_MODE_HUE, D2D1_BLEND_MODE_LIGHTEN, D2D1_BLEND_MODE_LIGHTER_COLOR,
+    D2D1_BLEND_MODE_LINEAR_BURN, D2D1_BLEND_MODE_LINEAR_DODGE, D2D1_BLEND_MODE_LINEAR_LIGHT,
+    D2D1_BLEND_MODE_LUMINOSITY, D2D1_BLEND_MODE_MULTIPLY, D2D1_BLEND_MODE_OVERLAY,
+    D2D1_BLEND_MODE_PIN_LIGHT, D2D1_BLEND_MODE_SATURATION, D2D1_BLEND_MODE_SCREEN,
+    D2D1_BLEND_MODE_SOFT_LIGHT, D2D1_BLEND_MODE_SUBTRACT, D2D1_BLEND_MODE_VIVID_LIGHT,
+    D2D1_COMPOSITE_MODE_DESTINATION_OVER, D2D1_COMPOSITE_MODE_SOURCE_ATOP,
+    D2D1_COMPOSITE_MODE_SOURCE_OVER,
+};
+use crate::bindings::{D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_LINEAR, ID2D1Geometry};
+use crate::com::shared::D2D1Geometry;
 use crate::numerics::Aabb;
 use bevy_ecs::entity::Entity;
 use std::sync::atomic::AtomicBool;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_LINEAR, ID2D1Geometry,
-};
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::{Matrix3x2, Vector2};
 
 #[test]
 fn composite_in_range_draws_image_regardless_of_blend() {
     for c in [0, 12] {
-        let mode = D2D1_COMPOSITE_MODE(c);
+        let mode = c;
         for available in [true, false] {
             assert_eq!(
                 draw_method(MixMode::Composite(mode), available),
@@ -35,7 +46,7 @@ fn composite_out_of_range() {
     for c in [-1, 13] {
         for available in [true, false] {
             assert_eq!(
-                draw_method(MixMode::Composite(D2D1_COMPOSITE_MODE(c)), available),
+                draw_method(MixMode::Composite(c), available),
                 DrawMethod::OutOfRange
             );
         }
@@ -45,7 +56,7 @@ fn composite_out_of_range() {
 #[test]
 fn blend_in_range_draws_blend_when_available() {
     for b in [0, 25] {
-        let mode = D2D1_BLEND_MODE(b);
+        let mode = b;
         assert_eq!(
             draw_method(MixMode::Blend(mode), true),
             DrawMethod::Blend(mode)
@@ -60,7 +71,7 @@ fn blend_in_range_draws_blend_when_available() {
 #[test]
 fn blend_atop_in_range_falls_back_to_source_atop_without_blend() {
     for b in [0, 25] {
-        let mode = D2D1_BLEND_MODE(b);
+        let mode = b;
         assert_eq!(
             draw_method(MixMode::BlendAtop(mode), true),
             DrawMethod::BlendAtop(mode)
@@ -77,7 +88,7 @@ fn blend_atop_out_of_range_is_checked_before_availability() {
     for b in [-1, 26] {
         for available in [true, false] {
             assert_eq!(
-                draw_method(MixMode::BlendAtop(D2D1_BLEND_MODE(b)), available),
+                draw_method(MixMode::BlendAtop(b), available),
                 DrawMethod::OutOfRange
             );
         }
@@ -90,9 +101,9 @@ fn mix_kinds_with_the_same_value_have_distinct_keys() {
     let e = bevy_ecs::world::World::new().spawn_empty().id();
     let m = Matrix3x2::identity();
     let kinds = [
-        MixMode::Composite(D2D1_COMPOSITE_MODE(0)),
-        MixMode::Blend(D2D1_BLEND_MODE(0)),
-        MixMode::BlendAtop(D2D1_BLEND_MODE(0)),
+        MixMode::Composite(0),
+        MixMode::Blend(0),
+        MixMode::BlendAtop(0),
     ];
     let draws = kinds.map(|mix| hash_draw(e, 1, D2D1_INTERPOLATION_MODE_LINEAR, mix, &m));
     let shapes = kinds.map(|mix| {
@@ -158,7 +169,7 @@ fn blend_out_of_range_is_checked_before_availability() {
     for b in [-1, 26] {
         for available in [true, false] {
             assert_eq!(
-                draw_method(MixMode::Blend(D2D1_BLEND_MODE(b)), available),
+                draw_method(MixMode::Blend(b), available),
                 DrawMethod::OutOfRange
             );
         }
@@ -301,7 +312,7 @@ fn under_pixels_are_as_assumed() {
 #[test]
 fn all_26_blends_match_the_formulas_and_keep_outside() {
     // 26 種が 0〜25 を 1 度ずつ埋める。
-    let mut values: Vec<i32> = BLENDS.iter().map(|(m, _, _)| m.0).collect();
+    let mut values: Vec<i32> = BLENDS.iter().map(|(m, _, _)| *m).collect();
     values.sort();
     assert_eq!(values, (0..26).collect::<Vec<_>>());
 
@@ -348,9 +359,9 @@ fn blend_without_dc6_or_out_of_range_draws_source_over() {
     pixel_near(&px, B1, 1, 1);
     // 範囲の外の値は D2D へ渡さず SOURCE_OVER。
     for mix in [
-        MixMode::Blend(D2D1_BLEND_MODE(26)),
-        MixMode::Blend(D2D1_BLEND_MODE(-1)),
-        MixMode::Composite(D2D1_COMPOSITE_MODE(13)),
+        MixMode::Blend(26),
+        MixMode::Blend(-1),
+        MixMode::Composite(13),
     ] {
         let px = replay_to_pixels(&over_under(mix), 40, 20, id);
         pixel_near(&px, F, 10, 10);
@@ -424,7 +435,7 @@ fn blend_under_rectangle_clip() {
 fn push_ellipse_clip() -> DrawCommand {
     let ellipse: ID2D1Geometry = unsafe {
         warp_factory().CreateEllipseGeometry(&D2D1_ELLIPSE {
-            point: Vector2 { X: 20.0, Y: 10.0 },
+            point: Vector2 { x: 20.0, y: 10.0 },
             radiusX: 12.0,
             radiusY: 7.0,
         })
@@ -436,7 +447,7 @@ fn push_ellipse_clip() -> DrawCommand {
         entity: Entity::PLACEHOLDER,
         version: 0,
         world_mat: Matrix3x2::identity(),
-        geometry: ellipse,
+        geometry: D2D1Geometry::new(ellipse),
         world_aabb: Aabb::new(8.0, 3.0, 32.0, 17.0),
     })
 }

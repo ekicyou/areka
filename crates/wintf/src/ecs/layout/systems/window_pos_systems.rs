@@ -137,7 +137,7 @@ pub fn sync_window_arrangement_from_window_pos(
         };
 
         // CW_USEDEFAULT の場合はスキップ（ウィンドウ作成時の初期値）
-        if position.x == windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT {
+        if position.x == crate::bindings::CW_USEDEFAULT {
             continue;
         }
 

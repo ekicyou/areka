@@ -312,7 +312,7 @@ impl ThreadProbe for FakeProbe {
         self.cpu
             .get(&entry.tid)
             .copied()
-            .ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::E_FAIL))
+            .ok_or_else(|| windows_core::Error::from(crate::bindings::E_FAIL))
     }
 }
 

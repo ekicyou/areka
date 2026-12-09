@@ -1,6 +1,6 @@
+use crate::bindings::CW_USEDEFAULT;
 use crate::follow::OffsetBase;
 use bevy_ecs::prelude::*;
-use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
 use wintf::ecs::pointer::Phase;
 use wintf::ecs::{SizeI, WindowPos};
 

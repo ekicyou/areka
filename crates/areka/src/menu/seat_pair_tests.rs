@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver};
 
+use crate::bindings::HWND;
 use areka_actor::ReplySender;
 use areka_ghost::BasewareRoot;
 use areka_kanade::{CloseReason, KanadeMsg, KanadeNotice, RaiseOutcome};
@@ -13,7 +14,6 @@ use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_tes
 use areka_session::ghost_session::seat_current_mut;
 use bevy_ecs::prelude::{Entity, World};
 use temp_path_kit::TempPath;
-use windows::Win32::Foundation::HWND;
 use wintf::ecs::pointer::{ButtonReleased, Phase, PointerState};
 use wintf::ecs::{Point, WindowHandle};
 
@@ -99,9 +99,9 @@ fn char_window(world: &mut World, seat: GhostSeatId) -> Entity {
         .expect("席に窓の正本がある")
         .char_window(0)
         .expect("スコープ 0 のキャラ窓");
-    world.entity_mut(window).insert(WindowHandle {
-        hwnd: HWND(0x1234 as *mut _),
-    });
+    world
+        .entity_mut(window)
+        .insert(WindowHandle::from_raw(0x1234 as *mut std::ffi::c_void));
     window
 }
 

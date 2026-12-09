@@ -5,10 +5,10 @@
 //! 書くのは位置だけで、窓の寸は変えない。補わずに一度で当てる。
 //! 呼び手は毎フレームのずれの相（`areka_runtime::frame::move_shift`）。
 
+use crate::bindings::CW_USEDEFAULT;
 use areka_emo_compose::ScaleRatio;
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
-use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
 use wintf::ecs::drag::DraggingState;
 use wintf::ecs::world::TickWaker;
 use wintf::ecs::{WindowHandle, WindowPos};

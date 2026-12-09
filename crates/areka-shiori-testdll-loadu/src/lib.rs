@@ -17,12 +17,19 @@
 
 use std::io::Write;
 
-use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, GlobalFree, HGLOBAL, SetLastError};
-use windows::Win32::System::Memory::{GLOBAL_ALLOC_FLAGS, GlobalAlloc};
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+mod bindings;
+use bindings::{ERROR_ACCESS_DENIED, GlobalAlloc, GlobalFree, HGLOBAL, SetLastError};
 
-/// `GlobalAlloc` の `GMEM_FIXED`（=0）。ハンドル＝先頭ポインタゆえ `h.0 as *mut u8` で直接書ける。
+/// `GlobalAlloc` の `GMEM_FIXED`（=0）。ハンドル＝先頭ポインタゆえ `h as *mut u8` で直接書ける。
 /// 同じ決まりの写し: helper `shiori_proxy.rs` の `GMEM_FIXED`・testdll `lib.rs` の `GMEM_FIXED`。
-const GMEM_FIXED: GLOBAL_ALLOC_FLAGS = GLOBAL_ALLOC_FLAGS(0);
+const GMEM_FIXED: u32 = 0;
 
 /// 記録ファイルのパスを指す env（テスト専用）。
 const ENV_RECORD: &str = "AREKA_SHIORI_TESTDLL_LOADU_RECORD";
@@ -38,16 +45,16 @@ const RESP_400: &[u8] = b"SHIORI/3.0 400 Bad Request\r\n\r\n";
 /// `hdir` は呼出側が `GlobalAlloc(GMEM_FIXED)` した `len` バイト以上の有効ハンドル
 /// （または null）。所有権は本関数へ移転する。
 unsafe fn take_and_record(entry: &str, hdir: HGLOBAL, len: usize) {
-    let received: Vec<u8> = if hdir.0.is_null() || len == 0 {
+    let received: Vec<u8> = if hdir.is_null() || len == 0 {
         Vec::new()
     } else {
-        // SAFETY: 呼出側契約により hdir は len バイトの有効領域（GMEM_FIXED ゆえ hdir.0 が先頭）。
-        unsafe { std::slice::from_raw_parts(hdir.0 as *const u8, len).to_vec() }
+        // SAFETY: 呼出側契約により hdir は len バイトの有効領域（GMEM_FIXED ゆえ hdir が先頭）。
+        unsafe { std::slice::from_raw_parts(hdir as *const u8, len).to_vec() }
     };
-    if !hdir.0.is_null() {
+    if !hdir.is_null() {
         // SAFETY: コピー後に callee 解放（所有権は本関数へ移転済み）。best-effort。
         unsafe {
-            let _ = GlobalFree(Some(hdir));
+            GlobalFree(hdir);
         }
     }
     let Ok(path) = std::env::var(ENV_RECORD) else {
@@ -74,7 +81,7 @@ pub unsafe extern "C" fn loadu(hdir: HGLOBAL, len: usize) -> i32 {
     unsafe { take_and_record("loadu", hdir, len) };
     if std::env::var(ENV_FAIL).as_deref() == Ok("1") {
         // SAFETY: 呼んだスレッドの最後のエラーを置くだけ。env の読みで上書きされないよう 0 を返す直前に置く。
-        unsafe { SetLastError(ERROR_ACCESS_DENIED) };
+        unsafe { SetLastError(ERROR_ACCESS_DENIED as u32) };
         0
     } else {
         1
@@ -107,27 +114,25 @@ pub unsafe extern "C" fn unload() -> i32 {
 /// `req` は callee 解放規約の有効ハンドル（または null）。`len` は有効な in/out ポインタ（null 防御あり）。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn request(req: HGLOBAL, len: *mut usize) -> HGLOBAL {
-    if !req.0.is_null() {
+    if !req.is_null() {
         // SAFETY: 所有権は callee へ移転済み。best-effort で解放する。
         unsafe {
-            let _ = GlobalFree(Some(req));
+            GlobalFree(req);
         }
     }
     // 読む側: helper `shiori_proxy.rs` の `request`。同じ確保の写し: testdll `lib.rs` の `request`。
-    // SAFETY: GlobalAlloc は失敗時 Err を返す（下で防御）。
-    let hresp = match unsafe { GlobalAlloc(GMEM_FIXED, RESP_400.len() + 1) } {
-        Ok(h) if !h.0.is_null() => h,
-        _ => {
-            if !len.is_null() {
-                // SAFETY: len 非 null を確認済み。
-                unsafe { *len = 0 };
-            }
-            return HGLOBAL(std::ptr::null_mut());
+    // SAFETY: GlobalAlloc は失敗時 null を返す（下で防御）。
+    let hresp = unsafe { GlobalAlloc(GMEM_FIXED, RESP_400.len() + 1) };
+    if hresp.is_null() {
+        if !len.is_null() {
+            // SAFETY: len 非 null を確認済み。
+            unsafe { *len = 0 };
         }
-    };
-    // SAFETY: hresp は RESP_400.len()+1 バイトの確保済み領域（GMEM_FIXED ゆえ h.0 が先頭）。
+        return std::ptr::null_mut();
+    }
+    // SAFETY: hresp は RESP_400.len()+1 バイトの確保済み領域（GMEM_FIXED ゆえ hresp が先頭）。
     unsafe {
-        let dst = hresp.0 as *mut u8;
+        let dst = hresp as *mut u8;
         std::ptr::copy_nonoverlapping(RESP_400.as_ptr(), dst, RESP_400.len());
         *dst.add(RESP_400.len()) = 0;
     }
@@ -150,11 +155,11 @@ mod tests {
 
     /// `bytes` を `GlobalAlloc(GMEM_FIXED)` へコピーして返す（helper の入力 alloc を模す。写しの元: helper `shiori_proxy.rs` の `global_alloc_copy`）。
     fn alloc_input(bytes: &[u8]) -> HGLOBAL {
-        // SAFETY: Err／null は expect／assert で顕在化させる（テスト）。
-        let h = unsafe { GlobalAlloc(GMEM_FIXED, bytes.len()) }.expect("GlobalAlloc failed");
-        assert!(!h.0.is_null(), "GlobalAlloc returned null");
-        // SAFETY: h は bytes.len() バイトの確保済み領域（GMEM_FIXED ゆえ h.0 が先頭）。
-        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), h.0 as *mut u8, bytes.len()) };
+        // SAFETY: GlobalAlloc の null は assert で顕在化させる（テスト）。
+        let h = unsafe { GlobalAlloc(GMEM_FIXED, bytes.len()) };
+        assert!(!h.is_null(), "GlobalAlloc returned null");
+        // SAFETY: h は bytes.len() バイトの確保済み領域（GMEM_FIXED ゆえ h が先頭）。
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), h as *mut u8, bytes.len()) };
         h
     }
 

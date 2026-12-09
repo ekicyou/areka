@@ -31,7 +31,7 @@ fn request() -> MenuRequest {
         seat: areka_placement::seat::GhostSeatId::FIRST,
         scope: 0,
         entity: Entity::from_raw_u32(1).expect("テスト用 entity 索引は有効"),
-        hwnd: HWND(0x1234 as *mut _),
+        hwnd: crate::handle_from_raw(0x1234 as *mut std::ffi::c_void),
         screen_pos: (100, 200),
     }
 }

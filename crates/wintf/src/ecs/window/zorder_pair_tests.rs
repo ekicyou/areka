@@ -9,8 +9,9 @@
 //!
 //! 適用系（`SetWindowPos` 発行・検証・ログ）は維持系のテスト（`zorder_pair_maintain_tests.rs` ほか）が持つ。
 
+use crate::bindings::HWND;
+use crate::ecs::window::WindowHandle;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
 
 use super::{
     ExpectedOrder, InsertSpec, KeepDirectlyAbove, OwnerLink, PairFixDecision, PairObservation,
@@ -99,8 +100,8 @@ fn reassert_zorder_default_is_not_yet_applied_and_applied_stage_round_trips() {
     );
 
     let expected = ExpectedOrder {
-        above: fake_hwnd(0x1234),
-        below: fake_hwnd(0x5678),
+        above: WindowHandle::new(fake_hwnd(0x1234)),
+        below: WindowHandle::new(fake_hwnd(0x5678)),
     };
     let applied = ReassertZOrder {
         pending_verify: Some(expected),
@@ -116,13 +117,13 @@ fn reassert_zorder_default_is_not_yet_applied_and_applied_stage_round_trips() {
     );
 
     // 期待隣接は「above が below のすぐ手前」の 2 窓であり、順序は入れ替わらない
-    assert_eq!(expected.above, fake_hwnd(0x1234));
-    assert_eq!(expected.below, fake_hwnd(0x5678));
+    assert_eq!(expected.above.hwnd(), fake_hwnd(0x1234));
+    assert_eq!(expected.below.hwnd(), fake_hwnd(0x5678));
     assert_ne!(
         expected,
         ExpectedOrder {
-            above: fake_hwnd(0x5678),
-            below: fake_hwnd(0x1234),
+            above: WindowHandle::new(fake_hwnd(0x5678)),
+            below: WindowHandle::new(fake_hwnd(0x1234)),
         },
         "上下を入れ替えた期待値は別物として区別される"
     );
@@ -194,8 +195,8 @@ fn reassert_zorder_round_trips_on_bare_world() {
 
     // ② 適用済み・検証待ちへ進める
     let expected = ExpectedOrder {
-        above: fake_hwnd(0xAAAA),
-        below: fake_hwnd(0xBBBB),
+        above: WindowHandle::new(fake_hwnd(0xAAAA)),
+        below: WindowHandle::new(fake_hwnd(0xBBBB)),
     };
     world
         .entity_mut(balloon_window)
@@ -232,15 +233,16 @@ fn owner_link_round_trips_on_bare_world() {
     let balloon_window = world.spawn_empty().id();
     let owner_hwnd = fake_hwnd(0xC0DE);
 
-    world
-        .entity_mut(balloon_window)
-        .insert(OwnerLink { owner_hwnd });
+    world.entity_mut(balloon_window).insert(OwnerLink {
+        owner_hwnd: WindowHandle::new(owner_hwnd),
+    });
     assert_eq!(
         world
             .entity(balloon_window)
             .get::<OwnerLink>()
             .expect("確立記録が読める")
-            .owner_hwnd,
+            .owner_hwnd
+            .hwnd(),
         owner_hwnd,
         "切離しに使う owner の HWND がそのまま残る"
     );

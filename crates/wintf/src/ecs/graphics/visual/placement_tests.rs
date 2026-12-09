@@ -3,9 +3,11 @@
 
 use std::collections::HashMap;
 
+use crate::bindings::D2D_RECT_F;
+use crate::bindings::ID2D1Geometry;
+use crate::com::shared::D2D1Geometry;
+use crate::ecs::graphics::core::create_d2d_factory;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
-use windows::Win32::Graphics::Direct2D::*;
 use windows_numerics::{Matrix3x2, Vector3};
 
 use super::placement::*;
@@ -233,9 +235,9 @@ fn translation_only_becomes_an_offset_with_dpi() {
     assert_eq!(
         got,
         WucTransform::Offset(Vector3 {
-            X: 15.0,
-            Y: 30.0,
-            Z: 0.0
+            x: 15.0,
+            y: 30.0,
+            z: 0.0
         })
     );
 }
@@ -247,11 +249,11 @@ fn rotation_becomes_a_matrix_with_scaled_translation() {
         panic!("回転は行列になる");
     };
     assert_eq!(
-        (got.M11, got.M12, got.M21, got.M22),
-        (m.M11, m.M12, m.M21, m.M22)
+        (got.m11, got.m12, got.m21, got.m22),
+        (m.m11, m.m12, m.m21, m.m22)
     );
-    assert_eq!((got.M41, got.M42, got.M43, got.M44), (20.0, 40.0, 0.0, 1.0));
-    assert_eq!((got.M33, got.M13, got.M31), (1.0, 0.0, 0.0));
+    assert_eq!((got.m41, got.m42, got.m43, got.m44), (20.0, 40.0, 0.0, 1.0));
+    assert_eq!((got.m33, got.m13, got.m31), (1.0, 0.0, 0.0));
 }
 
 #[test]
@@ -260,8 +262,8 @@ fn scale_becomes_a_matrix_and_dpi_scales_only_the_translation() {
     let WucTransform::Matrix(got) = wuc_transform(m, 1.25) else {
         panic!("拡大は行列になる");
     };
-    assert_eq!((got.M11, got.M22, got.M12, got.M21), (2.0, 3.0, 0.0, 0.0));
-    assert_eq!((got.M41, got.M42), (5.0, 6.25));
+    assert_eq!((got.m11, got.m22, got.m12, got.m21), (2.0, 3.0, 0.0, 0.0));
+    assert_eq!((got.m41, got.m42), (5.0, 6.25));
 }
 
 // --- 持ち主へ写す値（owner_props） ---
@@ -282,9 +284,9 @@ fn an_owner_without_placement_keeps_the_offset_when_only_translated() {
         got,
         OwnerProps {
             transform: WucTransform::Offset(Vector3 {
-                X: 15.0,
-                Y: 30.0,
-                Z: 0.0
+                x: 15.0,
+                y: 30.0,
+                z: 0.0
             }),
             opacity: 0.5,
             size_px: None,
@@ -307,9 +309,9 @@ fn an_owner_under_a_node_multiplies_the_parent_world_and_the_ancestor_opacity() 
     assert_eq!(
         got.transform,
         WucTransform::Offset(Vector3 {
-            X: 22.5,
-            Y: 37.5,
-            Z: 0.0
+            x: 22.5,
+            y: 37.5,
+            z: 0.0
         })
     );
     assert!((got.opacity - 0.2).abs() < 1e-6, "{}", got.opacity);
@@ -340,9 +342,9 @@ fn an_auto_owner_maps_only_its_integer_origin_and_size() {
         got,
         OwnerProps {
             transform: WucTransform::Offset(Vector3 {
-                X: 13.0,
-                Y: -4.0,
-                Z: 0.0
+                x: 13.0,
+                y: -4.0,
+                z: 0.0
             }),
             opacity: 1.0,
             size_px: Some((40, 30)),
@@ -428,8 +430,7 @@ fn an_owner_without_its_own_clip_keeps_a_containing_placement_clip_for_its_child
 #[test]
 fn a_geometry_own_clip_never_drops_the_placement_clip() {
     // 図形は持ち主の範囲に収まるとは限らないので、含む置き場の切り抜きでも合わせられない
-    let factory: ID2D1Factory1 =
-        unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_MULTI_THREADED, None) }.unwrap();
+    let factory = create_d2d_factory().unwrap();
     let rect = D2D_RECT_F {
         left: 0.0,
         top: 0.0,
@@ -437,7 +438,7 @@ fn a_geometry_own_clip_never_drops_the_placement_clip() {
         bottom: 10.0,
     };
     let g = unsafe { factory.CreateRectangleGeometry(&rect) }.unwrap();
-    let own = ClipShape::Geometry(g.into());
+    let own = ClipShape::Geometry(D2D1Geometry::new(ID2D1Geometry::from(g)));
     let to = Matrix3x2::translation(10.0, 10.0);
     for host in [
         Aabb::new(0.0, 0.0, 200.0, 200.0),
@@ -494,12 +495,12 @@ fn a_rotated_owner_gets_the_host_rect_with_the_inverse_matrix() {
     assert_eq!(host_rect, host);
     let id = to * inverse;
     for (got, want) in [
-        (id.M11, 1.0),
-        (id.M12, 0.0),
-        (id.M21, 0.0),
-        (id.M22, 1.0),
-        (id.M31, 0.0),
-        (id.M32, 0.0),
+        (id.m11, 1.0),
+        (id.m12, 0.0),
+        (id.m21, 0.0),
+        (id.m22, 1.0),
+        (id.m31, 0.0),
+        (id.m32, 0.0),
     ] {
         assert!((got - want).abs() < 1e-4, "{id:?}");
     }

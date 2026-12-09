@@ -31,13 +31,13 @@
 //! 3 番目は**保持庫の要素数**では捕まらない（同じ鍵で作り直しても要素数は増えない）。
 //! §3 が数えるのは実際の生成回数。
 
-use areka_sakura::cluster::clusters;
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STYLE_ITALIC, DWRITE_FONT_WEIGHT_BOLD,
-    DWRITE_TEXT_RANGE, IDWriteTextLayout,
+use crate::bindings::{
+    DWRITE_FONT_STYLE_ITALIC, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_RANGE, IDWriteTextFormat,
+    IDWriteTextLayout,
 };
-use windows::core::HSTRING;
-use wintf::com::dwrite::{DWriteTextLayoutExt, dwrite_create_factory};
+use crate::draw::test_support::shared_factory;
+use areka_sakura::cluster::clusters;
+use windows_core::HSTRING;
 
 use std::rc::Rc;
 
@@ -46,7 +46,7 @@ use super::super::test_support::{
     PASTA_FONT_NAMES, default_metrics, empty_font, face_of, model_with_font, require_yu_gothic,
     with_log_cage,
 };
-use super::super::{LineLayoutStore, ResolvedFont, create_text_format};
+use super::super::{LineLayoutStore, ResolvedFont, cluster_metrics, create_text_format};
 use super::DWriteMetrics;
 use crate::layout::GlyphMetrics;
 use crate::look::{StyleId, TextLook};
@@ -78,7 +78,7 @@ fn look_with(f: impl FnOnce(&mut TextLook)) -> TextLook {
 
 /// 既定フォントの計測器（本番と同じ生成口）。
 fn metrics() -> DWriteMetrics {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     default_metrics(&factory, WritingMode::HorizontalTb)
 }
 
@@ -269,7 +269,7 @@ const STYLED_RANGE: DWRITE_TEXT_RANGE = DWRITE_TEXT_RANGE {
 fn styled_measurements_match_the_cluster_advances_of_a_decorated_line() {
     const LINE: &str = "あいうかきく";
 
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let plain = default_look();
     let styled = look_with(|l| {
         l.height = 24.0;
@@ -280,6 +280,7 @@ fn styled_measurements_match_the_cluster_advances_of_a_decorated_line() {
     let resolved = ResolvedFont::resolve(&model_with_font(empty_font()));
     let format = create_text_format(&factory, &resolved, WritingMode::HorizontalTb)
         .expect("既定フォントの TextFormat");
+    let format = format.as_interface::<IDWriteTextFormat>();
 
     let mut store = LineLayoutStore::new(&factory);
     let ids = [
@@ -294,32 +295,30 @@ fn styled_measurements_match_the_cluster_advances_of_a_decorated_line() {
         .line_layout_decorated(
             0,
             LINE,
-            &format,
+            format,
             styled.height,
             WritingMode::HorizontalTb,
             &ids,
             |layout| {
+                let name = HSTRING::from(styled.name[0].as_str());
+                // SAFETY: 作ったばかりの行の区間へ書体を付けるだけ。名は呼び出しの間生きている。
                 unsafe {
-                    layout
-                        .SetFontFamilyName(&HSTRING::from(styled.name[0].as_str()), STYLED_RANGE)
-                        .expect("SetFontFamilyName");
-                    layout
-                        .SetFontSize(styled.height, STYLED_RANGE)
-                        .expect("SetFontSize");
-                    layout
-                        .SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, STYLED_RANGE)
-                        .expect("SetFontWeight");
-                    layout
-                        .SetFontStyle(DWRITE_FONT_STYLE_ITALIC, STYLED_RANGE)
-                        .expect("SetFontStyle");
+                    let r = STYLED_RANGE;
+                    for hr in [
+                        layout.SetFontFamilyName(name.as_ptr(), r),
+                        layout.SetFontSize(styled.height, r),
+                        layout.SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, r),
+                        layout.SetFontStyle(DWRITE_FONT_STYLE_ITALIC, r),
+                    ] {
+                        hr.ok().expect("区間の書体の設定");
+                    }
                 }
                 Ok(())
             },
         )
         .expect("装飾入りの行が組める");
 
-    let widths: Vec<f32> = layout
-        .get_cluster_metrics()
+    let widths: Vec<f32> = cluster_metrics(&layout)
         .expect("cluster metrics")
         .iter()
         .map(|c| c.width)
@@ -355,7 +354,7 @@ fn styled_measurements_match_the_cluster_advances_of_a_decorated_line() {
 fn the_shared_catalog_constructor_measures_the_same_as_the_owning_one() {
     use super::super::FontCatalog;
 
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let resolved = ResolvedFont::resolve(&model_with_font(empty_font()));
     let shared = Rc::new(FontCatalog::new(&factory).expect("FontCatalog::new"));
     let m = DWriteMetrics::new_shared(
@@ -400,7 +399,7 @@ fn vertical_em_box_left_is_measured_from_the_column_baseline() {
     use crate::layout::column_centred_em_box_left;
 
     const PASTA: &str = PASTA_FONT_NAMES;
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let bound = |name: &str, size: u32, mode: WritingMode| {
         let font = ResolvedFont::resolve(&model_with_font(Font::new(
             Some(name.to_owned()),
@@ -461,10 +460,10 @@ fn vertical_em_box_left_is_measured_from_the_column_baseline() {
 /// 較正: 書式の太さ・斜体を NORMAL 決め打ちに戻すと 500／700／ITALIC のすべてで赤。
 #[test]
 fn f1_bound_format_carries_the_resolved_weight_and_the_default_bold_italic() {
+    use crate::bindings::DWRITE_FONT_STYLE_NORMAL;
     use areka_parsers::balloon::parse_str;
-    use windows::Win32::Graphics::DirectWrite::DWRITE_FONT_STYLE_NORMAL;
 
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let bound = |extra: &str| {
         let font = ResolvedFont::resolve(&parse_str(
             &format!("font.name,{PASTA_FONT_NAMES}\r\n{extra}"),
@@ -480,8 +479,9 @@ fn f1_bound_format_carries_the_resolved_weight_and_the_default_bold_italic() {
     };
     let plain = bound("");
     require_yu_gothic(plain.fonts());
+    // SAFETY: 生きている書式の値を読むだけ。
     let weight_style =
-        |m: &DWriteMetrics| unsafe { (m.format.GetFontWeight().0, m.format.GetFontStyle()) };
+        |m: &DWriteMetrics| unsafe { (m.format.GetFontWeight(), m.format.GetFontStyle()) };
 
     assert_eq!(
         weight_style(&plain),
@@ -508,7 +508,7 @@ fn f1_bound_format_carries_the_resolved_weight_and_the_default_bold_italic() {
 /// 較正: 試験用書式の太さを鍵の太字だけで決める（顔の太さを捨てる）と 500 で赤。
 #[test]
 fn f2_probe_format_carries_the_weight_of_the_gdi_named_face() {
-    use windows::Win32::Graphics::DirectWrite::DWRITE_FONT_STYLE_NORMAL;
+    use crate::bindings::DWRITE_FONT_STYLE_NORMAL;
 
     let m = metrics();
     require_yu_gothic(m.fonts());
@@ -547,14 +547,12 @@ fn f2_probe_format_carries_the_weight_of_the_gdi_named_face() {
 /// `apply_font_ranges` を通すため `viewbox_draw_decoration_face_tests.rs` に置く。
 #[test]
 fn f4_all_failed_key_is_measured_with_the_bound_face() {
+    use crate::bindings::{DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_MEDIUM};
     use areka_parsers::balloon::parse_str;
-    use windows::Win32::Graphics::DirectWrite::{
-        DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_MEDIUM,
-    };
 
     use super::super::{FontCatalog, FontFace};
 
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     require_yu_gothic(metrics().fonts());
     let fonts = Rc::new(FontCatalog::with_faces(
         &[],
@@ -606,7 +604,7 @@ fn horizontal_char_box_top_is_measured_from_the_line_baseline() {
     use areka_parsers::balloon::{Font, FontColor};
 
     const PASTA: &str = PASTA_FONT_NAMES;
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let bound = |name: &str, size: u32, mode: WritingMode| {
         let font = ResolvedFont::resolve(&model_with_font(Font::new(
             Some(name.to_owned()),
@@ -861,7 +859,7 @@ fn talk_boundary_logs_the_cumulative_cache_once_per_new_probes() {
 /// 控えを共有する計測器（ＭＳ ゴシック・大きさ `height`・台帳は場所ごと）と、その既定の見た目。
 fn shared(cache: &Rc<ProbeCache>, height: u32, mode: WritingMode) -> (DWriteMetrics, TextLook) {
     use areka_parsers::balloon::{Font, FontColor};
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let font = Font::new(None, Some(height), FontColor::new(None, None, None));
     let resolved = ResolvedFont::resolve(&model_with_font(font));
     let fonts = Rc::new(super::super::FontCatalog::new(&factory).expect("FontCatalog::new"));

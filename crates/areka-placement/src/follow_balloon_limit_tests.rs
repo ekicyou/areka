@@ -1,6 +1,7 @@
+use crate::bindings::WS_VISIBLE;
 use crate::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
-use windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE;
+use wintf::WindowStyleFlags;
 use wintf::ecs::{Point, SizeI, WindowPos, WindowStyle};
 
 use super::test_support::{
@@ -376,10 +377,10 @@ fn runtime_gate_result_is_identical_for_hidden_and_visible_balloons() {
                     .get::<WindowStyle>(balloon)
                     .expect("spawn が WindowStyle を付ける");
                 assert!(
-                    (style.style & WS_VISIBLE) == WS_VISIBLE,
+                    style.style.contains(WindowStyleFlags(WS_VISIBLE as u32)),
                     "探針: 既定の spawn が WS_VISIBLE を持たない（変種が対照になっていない）"
                 );
-                style.style = style.style & !WS_VISIBLE;
+                style.style = WindowStyleFlags(style.style.0 & !(WS_VISIBLE as u32));
                 world.entity_mut(balloon).insert(style);
             }
             "no-style" => {
@@ -547,7 +548,7 @@ fn unresolvable_reference_warns_and_lets_the_write_through() {
 /// 同じ World で `Some(寸)` を渡すと補正が復活することも併せて固定する。
 #[test]
 fn undetermined_balloon_size_warns_but_an_explicit_size_still_clamps() {
-    use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
+    use crate::bindings::CW_USEDEFAULT;
 
     for (label, size) in [
         ("現寸不明", None),

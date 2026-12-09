@@ -1,19 +1,19 @@
 use super::*;
 use crate::ecs::Monitor;
 use crate::ecs::test_support::capture_under_filter;
-use windows::Win32::Foundation::RECT;
+use crate::ecs::types::RectI;
 
 /// 実モニタ列挙に依存しない合成 `Monitor`（work area はタスクバー分だけ bounds より小さい）。
 fn synthetic_monitor() -> Monitor {
     Monitor {
         handle: 0x1234_5678,
-        bounds: RECT {
+        bounds: RectI {
             left: -1920,
             top: 0,
             right: 0,
             bottom: 1200,
         },
-        work_area: RECT {
+        work_area: RectI {
             left: -1920,
             top: 0,
             right: 0,
@@ -138,13 +138,13 @@ fn redrive_count(world: &World) -> Option<usize> {
 pub(super) fn probe_monitor_before() -> Monitor {
     Monitor {
         handle: 0x0000_ABCD,
-        bounds: RECT {
+        bounds: RectI {
             left: 0,
             top: 0,
             right: 3840,
             bottom: 2160,
         },
-        work_area: RECT {
+        work_area: RectI {
             left: 0,
             top: 0,
             right: 3840,
@@ -157,7 +157,7 @@ pub(super) fn probe_monitor_before() -> Monitor {
 
 pub(super) fn probe_monitor_after() -> Monitor {
     Monitor {
-        work_area: RECT {
+        work_area: RectI {
             left: 0,
             top: 0,
             right: 3840,
@@ -611,8 +611,8 @@ fn monitor_info_failures_are_logged_once_per_streak() {
     use crate::ecs::window::monitor::MonitorError;
     let failures = || {
         vec![
-            (HMONITOR(1 as _), MonitorError::GetMonitorInfoFailed),
-            (HMONITOR(2 as _), MonitorError::GetDpiFailed),
+            (1usize as HMONITOR, MonitorError::GetMonitorInfoFailed),
+            (2usize as HMONITOR, MonitorError::GetDpiFailed),
         ]
     };
     let out = capture_under_filter("info,wintf::ecs::layout=debug", || {

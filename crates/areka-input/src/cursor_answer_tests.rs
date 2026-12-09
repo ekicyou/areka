@@ -7,7 +7,7 @@ use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
-use windows::Win32::UI::WindowsAndMessaging::{HCURSOR, IDC_ARROW, IDC_HAND, IDC_HELP};
+use wintf::ecs::CursorHandle;
 use wintf::ecs::cursor::{
     CursorAsk, CursorQuery, CursorReply, CursorTrigger, OwnedCursor, cursor_size_for_dpi,
     read_cur_directory, stock_cursor,
@@ -19,6 +19,7 @@ use super::super::super::MouseWiring;
 use super::super::super::pointer_test_support::world_with_wiring;
 use super::super::char_watch;
 use super::{BUNDLED, CharCursors, register_char_cursor};
+use crate::bindings::{IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_HELP};
 use crate::hover_region::cursor_pick::Spot;
 use areka_placement::seat::{GhostSeatId, in_seat_map, put_in_seat_map};
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
@@ -26,6 +27,10 @@ use areka_placement::test_support::ensure_first_seat;
 use areka_runtime::hit_region::HitRegion;
 use areka_runtime::shell_cursor_assets::ShellCursorAssets;
 use areka_runtime::shell_cursor_table::{CursorScene, Shape, SystemCursor};
+
+fn idc(id: windows_core::PCSTR) -> windows_core::PCWSTR {
+    windows_core::PCWSTR(id.0.cast())
+}
 
 const TARGET: &str = "areka_input::char_watch::cursor_answer";
 
@@ -82,7 +87,7 @@ fn answer(world: &World, window: Entity, ask: &CursorAsk) -> Option<CursorReply>
     (world.resource::<CursorQuery>().0)(world, window, ask)
 }
 
-fn show(world: &World, window: Entity, x: i32) -> HCURSOR {
+fn show(world: &World, window: Entity, x: i32) -> CursorHandle {
     match answer(world, window, &ask(CursorTrigger::Move, x)) {
         Some(CursorReply::Show(h)) => h,
         other => panic!("Show でない: {other:?}"),
@@ -107,10 +112,10 @@ fn char_window_gets_the_expected_shapes() {
     let mut world = wired_world(Some(assets));
     let w0 = char_window(&mut world, 0);
     let w1 = char_window(&mut world, 1);
-    let finger = stock_cursor(IDC_HAND).unwrap();
+    let finger = stock_cursor(idc(IDC_HAND)).unwrap();
 
     assert_eq!(show(&world, w0, 60), finger, "Head の既定は指差し");
-    assert_eq!(show(&world, w0, 200), stock_cursor(IDC_ARROW).unwrap());
+    assert_eq!(show(&world, w0, 200), stock_cursor(idc(IDC_ARROW)).unwrap());
     let hand = show(&world, w0, 10);
     let bundled_hand = world
         .get_non_send::<CharCursors>()
@@ -119,7 +124,7 @@ fn char_window_gets_the_expected_shapes() {
     assert_eq!(Some(hand), bundled_hand, "Bust は同梱の手を開いた形");
     // 当たり判定から当たり判定へ直に移ったその場で替わる。
     assert_eq!(show(&world, w0, 60), finger);
-    assert_eq!(show(&world, w1, 60), stock_cursor(IDC_HELP).unwrap());
+    assert_eq!(show(&world, w1, 60), stock_cursor(idc(IDC_HELP)).unwrap());
     assert_eq!(show(&world, w0, 61), finger, "別の窓の形に引きずられない");
 }
 
@@ -241,7 +246,7 @@ fn bundled_art_that_cannot_be_made_falls_back_to_finger_once_per_size() {
             cursors.bundled(0, b"broken", 64),
         )
     });
-    let finger = Some(stock_cursor(IDC_HAND).unwrap());
+    let finger = Some(stock_cursor(idc(IDC_HAND)).unwrap());
     assert_eq!(got, (finger, finger, finger));
     let errors: Vec<_> = events
         .iter()
@@ -281,7 +286,7 @@ fn shell_file_that_cannot_be_made_falls_back_to_the_scene_default() {
         .insert((0, "Head".into(), CursorScene::Up), Shape::File(0));
     let mut world = wired_world(Some(assets));
     let w = char_window(&mut world, 0);
-    assert_eq!(show(&world, w, 60), stock_cursor(IDC_HAND).unwrap());
+    assert_eq!(show(&world, w, 60), stock_cursor(idc(IDC_HAND)).unwrap());
 }
 
 /// ブレスのファイルが作れず descript の指差しのファイルが作れるなら、その場面は descript の
@@ -341,8 +346,8 @@ fn each_seats_window_takes_its_own_seats_cursor_table() {
     assert_eq!(
         (show(&world, w_a, 60), show(&world, w_b, 60)),
         (
-            stock_cursor(IDC_HELP).unwrap(),
-            stock_cursor(windows::Win32::UI::WindowsAndMessaging::IDC_CROSS).unwrap()
+            stock_cursor(idc(IDC_HELP)).unwrap(),
+            stock_cursor(idc(IDC_CROSS)).unwrap()
         ),
         "(席 A の窓, 席 B の窓)"
     );

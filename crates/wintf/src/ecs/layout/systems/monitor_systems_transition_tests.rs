@@ -24,7 +24,7 @@
 use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
 
-use windows::Win32::Foundation::RECT;
+use crate::ecs::types::RectI;
 
 use super::tests::{
     InjectedMonitors, probe_monitor_after, probe_monitor_before, probe_world, run_apply,
@@ -82,7 +82,7 @@ fn lines_of_kind<'a>(captured: &'a str, kind: &str) -> Vec<&'a str> {
 /// 「捕捉は生きているのに `kind=windpi` だけが 0 行」を非空虚に見られる。
 fn monitor_after_work_area_only() -> Monitor {
     Monitor {
-        work_area: RECT {
+        work_area: RectI {
             left: 0,
             top: 0,
             right: 3840,

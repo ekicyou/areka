@@ -1,6 +1,8 @@
 use super::super::*;
 use super::clip_geometry;
 use super::command::*;
+use crate::bindings::{D2D_RECT_F, D2D1_INTERPOLATION_MODE, ID2D1Factory, ID2D1Geometry};
+use crate::com::shared::D2D1Geometry;
 use crate::ecs::graphics::clip::ClipShape;
 use crate::ecs::graphics::systems::format_entity_name;
 use crate::ecs::graphics::visual::placement::invert;
@@ -8,7 +10,6 @@ use crate::ecs::layout::Arrangement;
 use crate::numerics::*;
 use std::hash::{Hash, Hasher};
 use tracing::error;
-use windows::Win32::Graphics::Direct2D::*;
 use windows_numerics::*;
 
 /// 平らにする係が 1 つの節から読む部品（`fill_world_visuals` が埋めた後の値）。
@@ -294,20 +295,20 @@ fn plan_clip(
     unit_rect: &ID2D1Geometry,
     world: &WorldVisual,
     eff: Aabb,
-) -> windows::core::Result<ClipKind> {
+) -> windows_core::Result<ClipKind> {
     let Some(clip) = clip else {
         return Ok(ClipKind::NoClip);
     };
     let clip_rect = Aabb::new(0.0, 0.0, size.width, size.height);
     let geometry_push = |geometry: ID2D1Geometry, world_mat: Matrix3x2| {
         let world_aabb = geometry_bounds(&geometry, &world_mat)?;
-        windows::core::Result::Ok((
+        windows_core::Result::Ok((
             DrawCommand::PushClipGeometry(ClipGeometry {
                 entity,
                 version,
                 world_mat,
                 world_aabb,
-                geometry,
+                geometry: D2D1Geometry::new(geometry),
             }),
             DrawCommand::PopClipGeometry,
             world_aabb,
@@ -344,7 +345,7 @@ fn plan_clip(
                 )?
             }
         }
-        ClipShape::Geometry(g) => geometry_push(g.clone(), world.world_mat)?,
+        ClipShape::Geometry(g) => geometry_push(g.get().clone(), world.world_mat)?,
     };
     let new_eff = eff.intersect(world_aabb);
     if new_eff.is_empty() {
@@ -354,8 +355,11 @@ fn plan_clip(
 }
 
 /// 図形を `m` で置いた世界の外接矩形。
-fn geometry_bounds(g: &ID2D1Geometry, m: &Matrix3x2) -> windows::core::Result<Aabb> {
-    Ok(Aabb::new_rect(unsafe { g.GetBounds(Some(m as *const _)) }?))
+fn geometry_bounds(g: &ID2D1Geometry, m: &Matrix3x2) -> windows_core::Result<Aabb> {
+    let mut bounds = D2D_RECT_F::default();
+    // SAFETY: Windows API 境界。生きている図形の外接矩形を読むだけ。
+    unsafe { g.GetBounds(Some(m as *const _), &mut bounds) }.ok()?;
+    Ok(Aabb::new_rect(from_rect_f(bounds)))
 }
 
 /// 描く 1 件の同一性。実体・見た目の版・補間・混ぜ方（種類と値）・世界の行列から取り、COM の番地は使わない。
@@ -370,12 +374,12 @@ pub(crate) fn hash_draw(
     let mut state = std::collections::hash_map::DefaultHasher::new();
     entity.hash(&mut state);
     version.hash(&mut state);
-    interpolation.0.hash(&mut state);
+    interpolation.hash(&mut state);
     // 種類を先に混ぜる（重ね方とブレンドは同じ数値を持ち得る）。
     match mix {
-        MixMode::Composite(c) => (0u8, c.0).hash(&mut state),
-        MixMode::Blend(b) => (1u8, b.0).hash(&mut state),
-        MixMode::BlendAtop(b) => (2u8, b.0).hash(&mut state),
+        MixMode::Composite(c) => (0u8, c).hash(&mut state),
+        MixMode::Blend(b) => (1u8, b).hash(&mut state),
+        MixMode::BlendAtop(b) => (2u8, b).hash(&mut state),
     }
     world.calc_hash(&mut state);
     state.finish()
@@ -384,11 +388,11 @@ pub(crate) fn hash_draw(
 /// 単位矩形 (0,0)-(1,1) を局所の矩形 `r` へ写す変換。
 pub(crate) fn unit_to_rect(r: &Aabb) -> Matrix3x2 {
     Matrix3x2 {
-        M11: r.width(),
-        M12: 0.0,
-        M21: 0.0,
-        M22: r.height(),
-        M31: r.left(),
-        M32: r.top(),
+        m11: r.width(),
+        m12: 0.0,
+        m21: 0.0,
+        m22: r.height(),
+        m31: r.left(),
+        m32: r.top(),
     }
 }

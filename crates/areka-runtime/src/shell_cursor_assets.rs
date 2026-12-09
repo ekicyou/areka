@@ -10,9 +10,9 @@ use std::path::Path;
 use areka_parsers::shell::CursorBrace;
 use bevy_ecs::prelude::*;
 use tracing::{debug, info, warn};
-use windows::Win32::UI::WindowsAndMessaging::HCURSOR;
 use wintf::ecs::cursor::answer::{clear_last_shown, push_cursor};
 use wintf::ecs::cursor::{CursorTrigger, OwnedCursor, read_cur_directory};
+use wintf::ecs::window::CursorHandle;
 
 use super::shell_cursor_table::{
     CursorIssue, CursorRows, GhostCursorKeys, Shape, candidate_paths, read_cursor_braces,
@@ -181,7 +181,7 @@ fn load_file(name: &str, dirs: &[&Path]) -> Option<CursorFile> {
 impl ShellCursorAssets {
     /// ファイルの番号と寸法のカーソル。`.cur` は寸法ごとに初めの 1 度だけ作って控える（作れなければ
     /// 控えに「無し」を置き、呼び手は既定へ落とす）。`.ani` は寸法に関わらず読んだもの。
-    pub fn cursor_for(&self, file: usize, size: u32) -> Option<HCURSOR> {
+    pub fn cursor_for(&self, file: usize, size: u32) -> Option<CursorHandle> {
         let bytes = match self.files.get(file)? {
             CursorFile::Ani(cursor) => return Some(cursor.handle()),
             CursorFile::Cur(bytes) => bytes,

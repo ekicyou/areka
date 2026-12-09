@@ -6,6 +6,17 @@
 // テストの実行ファイルごとに使う部品が違い、使わない部品が dead_code になるため。
 #![allow(dead_code)]
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    reason = "テストごとに使う名が違い、束縛を共有するため"
+)]
+#[path = "bindings.rs"]
+pub(crate) mod bindings;
 pub mod fixture;
 
 use std::path::Path;
@@ -31,7 +42,6 @@ use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
 use log_capture_kit::{CapturedEvent, capture};
-use windows::Win32::UI::WindowsAndMessaging::PostQuitMessage;
 use wintf::ecs::layout::Size as LayoutSize;
 use wintf::ecs::world::{EcsWorld, PostLayout, PreRenderSurface, RenderSurface};
 use wintf::ecs::{
@@ -39,6 +49,8 @@ use wintf::ecs::{
     WucGraphicsResource, enqueue_surface_read,
 };
 use wintf_winmsg_executor::{FilterResult, MessageLoop};
+
+use bindings::PostQuitMessage;
 
 // ══ 実 GPU の World と予約スロット ═══════════════════════════════════════════════════════
 
@@ -60,13 +72,17 @@ pub fn make_world_with_warp() -> World {
     std::mem::take(make_ecs_world_with(GraphicsCore::new_warp()).world_mut())
 }
 
-fn make_ecs_world_with(core: windows::core::Result<GraphicsCore>) -> EcsWorld {
+fn make_ecs_world_with(core: windows_core::Result<GraphicsCore>) -> EcsWorld {
     fixture::init_com_for_this_thread();
     let mut ecs = EcsWorld::new();
     let world = ecs.world_mut();
     let core = core.expect("GraphicsCore の生成に失敗");
-    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d_device"))
-        .expect("WucGraphicsResource::new 失敗");
+    let wuc = WucGraphicsResource::new(
+        core.d2d_device()
+            .expect("d2d_device")
+            .as_interface::<bindings::ID2D1Device>(),
+    )
+    .expect("WucGraphicsResource::new 失敗");
     world.insert_resource(core);
     world.insert_resource(wuc);
     ecs

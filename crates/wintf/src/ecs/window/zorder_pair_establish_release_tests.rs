@@ -6,10 +6,10 @@
 //! 記録し、スコープ 1 の組（連続する）は今と同じに張る——を同じ捕捉窓で固定する。
 //! 張られたかは OS 側の事実（`GetWindow(GW_OWNER)`）で確かめる。
 
+use crate::bindings::HWND;
 use crate::ecs::window::one_chain_plan;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
-use windows::core::w;
+use windows_core::w;
 
 use super::OwnerEstablishFailed;
 use crate::ecs::test_support::capture_under_filter;

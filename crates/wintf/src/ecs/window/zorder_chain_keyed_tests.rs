@@ -1,5 +1,6 @@
 //! 鍵つきの複数の鎖の純判断——決定論的テスト
 
+use crate::ecs::window::WindowHandle;
 use crate::ecs::window::zorder_pair_test_support::fake_hwnd;
 use bevy_ecs::prelude::*;
 
@@ -45,8 +46,8 @@ fn ledger_of(key: ZOrderChainKey, plan: &ChainPlan) -> Vec<(Entity, CrossOwnerLi
                 CrossOwnerLink {
                     key,
                     owner: edge.owner,
-                    owned_hwnd: fake_hwnd(0x1000 + i),
-                    owner_hwnd: fake_hwnd(0x2000 + i),
+                    owned_hwnd: WindowHandle::new(fake_hwnd(0x1000 + i)),
+                    owner_hwnd: WindowHandle::new(fake_hwnd(0x2000 + i)),
                     segment: edge.segment,
                 },
             )

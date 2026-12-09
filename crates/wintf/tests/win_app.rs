@@ -8,11 +8,20 @@
 //! 伴わないためヘッドレスで実行可能。COM 初期化が別スレッドモデルで既に行われている
 //! 場合（S_FALSE / RPC_E_CHANGED_MODE）はレガシー同様に成功扱いとする。
 
-use windows::Win32::System::Com::{
-    APTTYPE, APTTYPE_MTA, APTTYPEQUALIFIER, APTTYPEQUALIFIER_IMPLICIT_MTA, CoGetApartmentType,
-};
-use windows::Win32::UI::HiDpi::{
-    AreDpiAwarenessContextsEqual, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    reason = "テストごとに使う名が違い、束縛を共有するため"
+)]
+#[path = "support/bindings.rs"]
+mod bindings;
+use bindings::{
+    APTTYPE, APTTYPE_MTA, APTTYPEQUALIFIER, APTTYPEQUALIFIER_IMPLICIT_MTA,
+    AreDpiAwarenessContextsEqual, CoGetApartmentType, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
     GetThreadDpiAwarenessContext,
 };
 use wintf::WinApp;
@@ -23,10 +32,12 @@ fn new_initializes_com_dpi_and_returns_usable_world() {
 
     // 呼んだスレッドの COM が MTA で初期化されている。テストのプロセスはプロセスの寿命の MTA を
     // 持ちうる（初期化しないスレッドでも MTA と答える）ので、暗黙の MTA でないことまで見る。
-    let mut kind = APTTYPE::default();
-    let mut qualifier = APTTYPEQUALIFIER::default();
+    let mut kind: APTTYPE = 0;
+    let mut qualifier: APTTYPEQUALIFIER = 0;
     // SAFETY: 出力先は生きている局所変数。
-    unsafe { CoGetApartmentType(&mut kind, &mut qualifier) }.expect("CoGetApartmentType");
+    unsafe { CoGetApartmentType(&mut kind, &mut qualifier) }
+        .ok()
+        .expect("CoGetApartmentType");
     assert_eq!(
         kind, APTTYPE_MTA,
         "WinApp::new は呼んだスレッドを MTA にするはず"

@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::RECT;
+use wintf::ecs::RectI;
 use wintf::ecs::WindowPos;
 use wintf::ecs::window::drain_window_pos_commands;
 use wintf::ecs::window::monitor::Monitor;
@@ -144,7 +144,7 @@ impl Rig {
 
 fn monitor(handle: isize, work: (i32, i32, i32, i32), is_primary: bool) -> Monitor {
     let (left, top, right, bottom) = work;
-    let rect = RECT {
+    let rect = RectI {
         left,
         top,
         right,

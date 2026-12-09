@@ -63,10 +63,15 @@ fn offset_moves_all_edges() {
 
 use super::super::MixMode;
 use super::command::*;
+use crate::bindings::{
+    D2D1_BLEND_MODE_DISSOLVE, D2D1_BLEND_MODE_MULTIPLY, D2D1_COMPOSITE_MODE_SOURCE_COPY,
+    D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_ANISOTROPIC,
+    D2D1_INTERPOLATION_MODE_CUBIC, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR,
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+};
 use crate::numerics::Aabb;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
 use windows_numerics::Matrix3x2;
 
 const LINEAR: D2D1_INTERPOLATION_MODE = D2D1_INTERPOLATION_MODE_LINEAR;
@@ -223,7 +228,7 @@ fn non_source_over_item_spreads_to_rect_clip_or_whole_surface() {
         }
     );
     assert_eq!(bl.bounds, r(5, 5, 15, 15));
-    let oor = MixMode::Composite(D2D1_COMPOSITE_MODE(99));
+    let oor = MixMode::Composite(99);
     let o = item(1, mat, NEAREST, oor, &root(), (1.0, 1.0)).unwrap();
     assert_eq!(
         o.kind,
@@ -260,10 +265,10 @@ fn downscaling_high_quality_cubic_spreads_like_non_source_over() {
     // 拡大と、拡大 1 の回転（f32 の誤差で特異値が 1 をわずかに下回る）は縮めない
     let (sin, cos) = 0.5f32.sin_cos();
     let turn = Matrix3x2 {
-        M11: cos,
-        M12: sin,
-        M21: -sin,
-        M22: cos,
+        m11: cos,
+        m12: sin,
+        m21: -sin,
+        m22: cos,
         ..mat
     };
     for (m, s) in [
@@ -324,7 +329,7 @@ fn margin_per_interpolation_and_nearest_is_zero() {
     // 縮小（s < 1）でも s = 1 として 2
     let half = item(1, Matrix3x2::identity(), LINEAR, OVER, &root(), (0.5, 0.5)).unwrap();
     assert_eq!(half.bounds, r(-2, -2, 7, 7));
-    // 回転とせん断は列の長さの大きい方: 列 (M11, M21) = (0, 3) で s = 3、余白 6
+    // 回転とせん断は列の長さの大きい方: 列 (m11, m21) = (0, 3) で s = 3、余白 6
     let shear = [0.0, 1.0, 3.0, 0.0];
     assert_eq!(
         item_bounds(
@@ -411,7 +416,7 @@ fn layer_physical_values_and_bounds() {
 #[test]
 fn non_finite_or_out_of_i32_is_undecidable() {
     let nan = Matrix3x2 {
-        M31: f32::NAN,
+        m31: f32::NAN,
         ..Matrix3x2::identity()
     };
     assert!(item(1, nan, LINEAR, OVER, &root(), (1.0, 1.0)).is_none());
@@ -699,7 +704,7 @@ fn range_free_needs_declaration_one_to_one_and_source_over() {
     assert!(!declared(at, NEAREST, copy, one));
     let multiply = MixMode::Blend(D2D1_BLEND_MODE_MULTIPLY);
     assert!(!declared(at, NEAREST, multiply, one));
-    let out_of_range = MixMode::Composite(D2D1_COMPOSITE_MODE(99));
+    let out_of_range = MixMode::Composite(99);
     assert!(!declared(at, NEAREST, out_of_range, one));
     assert!(!declared(at, hqc, OVER, (0.5, 0.5)));
 }

@@ -10,10 +10,9 @@ use areka_kanade::{ClickButton, KanadeMsg, MouseButton, MouseEventKind, MouseInp
 use areka_placement::seat::SeatMapForTest;
 use bevy_ecs::prelude::*;
 use std::sync::mpsc;
-use windows::Win32::Foundation::HWND;
 use wintf::ecs::drag::{end_dragging_on_release, start_dragging, start_preparing};
 use wintf::ecs::pointer::{ButtonReleased, DoubleClick, Phase, PointerState};
-use wintf::ecs::{PhysicalPoint, SizeI, WindowPos};
+use wintf::ecs::{PhysicalPoint, SizeI, WindowHandle, WindowPos};
 
 /// 結線済みの World・キャラ窓 1 つ・受信端。
 fn wired() -> (World, Entity, mpsc::Receiver<KanadeMsg>) {
@@ -343,11 +342,19 @@ fn left_release_after_a_drag_is_not_a_click_but_right_is() {
             ..Default::default()
         },
     );
-    start_preparing(entity, PhysicalPoint::new(1, 1), HWND::default());
+    start_preparing(
+        entity,
+        PhysicalPoint::new(1, 1),
+        WindowHandle::from_raw(core::ptr::null_mut()),
+    );
     start_dragging(PhysicalPoint::new(30, 1));
-    end_dragging_on_release(HWND::default(), None);
+    end_dragging_on_release(WindowHandle::from_raw(core::ptr::null_mut()), None);
     // ドラッグの解放と次の左の押下が同じ tick に入っても印は残る（今の状態は見ない）。
-    start_preparing(entity, PhysicalPoint::new(2, 2), HWND::default());
+    start_preparing(
+        entity,
+        PhysicalPoint::new(2, 2),
+        WindowHandle::from_raw(core::ptr::null_mut()),
+    );
     let released = ButtonReleased {
         left: true,
         right: true,

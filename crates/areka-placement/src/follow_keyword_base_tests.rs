@@ -532,7 +532,7 @@ fn side_scopes_carry_no_keyword_base_and_resize_leaves_the_offset_bit_identical(
 /// 同じ腕へ落とす（`guard_balloon_position`／runtime 関門と同型のガード）。
 #[test]
 fn unresolvable_balloon_size_warns_and_leaves_the_offset_untouched() {
-    use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
+    use crate::bindings::CW_USEDEFAULT;
 
     let adjust = PointPx { x: 0, y: 0 };
     let mode = BalloonXMode::CenterTop;

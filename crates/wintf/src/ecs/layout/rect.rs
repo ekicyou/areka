@@ -182,11 +182,11 @@ impl D2DRectExt for Rect {
 /// ```
 pub fn transform_rect_axis_aligned(rect: &Rect, matrix: &Matrix3x2) -> Rect {
     // Matrix3x2での点変換: x' = M11*x + M21*y + M31, y' = M12*x + M22*y + M32
-    let top_left_x = matrix.M11 * rect.left + matrix.M21 * rect.top + matrix.M31;
-    let top_left_y = matrix.M12 * rect.left + matrix.M22 * rect.top + matrix.M32;
+    let top_left_x = matrix.m11 * rect.left + matrix.m21 * rect.top + matrix.m31;
+    let top_left_y = matrix.m12 * rect.left + matrix.m22 * rect.top + matrix.m32;
 
-    let bottom_right_x = matrix.M11 * rect.right + matrix.M21 * rect.bottom + matrix.M31;
-    let bottom_right_y = matrix.M12 * rect.right + matrix.M22 * rect.bottom + matrix.M32;
+    let bottom_right_x = matrix.m11 * rect.right + matrix.m21 * rect.bottom + matrix.m31;
+    let bottom_right_y = matrix.m12 * rect.right + matrix.m22 * rect.bottom + matrix.m32;
 
     Rect {
         left: top_left_x.min(bottom_right_x),

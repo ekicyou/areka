@@ -34,9 +34,10 @@
 
 use std::collections::BTreeMap;
 
+use super::window_handle::WindowHandle;
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
 use tracing::{debug, error, warn};
-use windows::Win32::Foundation::HWND;
 
 use super::zorder_chain_diag::{
     ChainSegment, ChainSkipReason, DetachReason, LinkRefusedReason, absent_line, contested_line,
@@ -163,16 +164,16 @@ pub(crate) fn one_chain_plan(chain: Option<ChainPlan>, dirty: bool) -> ZOrderCha
 /// 値**であり、撤去の前に `GetWindow(GW_OWNER)` の現況と突き合わせるために控える——
 /// 食い違うときに撤去すると、ペア機構が張り替えた繋ぎを誤って外し、バルーン直上
 /// を壊す。
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug)]
 pub struct CrossOwnerLink {
     /// 張った鎖の鍵。差分はこの鍵の鎖とだけ比べ、鍵が表から消えたら外す。
     pub key: ZOrderChainKey,
     /// 所有する窓（奥側）の Entity。
     pub owner: Entity,
     /// 所有される窓（手前側）の窓ハンドル。
-    pub owned_hwnd: HWND,
+    pub owned_hwnd: WindowHandle,
     /// 張った時点で書き込んだ owner の窓ハンドル。撤去前の照合に使う。
-    pub owner_hwnd: HWND,
+    pub owner_hwnd: WindowHandle,
     /// 張った時点でこの繋ぎが属していた区間（撤去の記録に載せる）。
     ///
     /// 撤去は「グループが解けた」「窓が去った」といった、区間そのものが既に消えている
@@ -182,7 +183,19 @@ pub struct CrossOwnerLink {
     pub segment: ChainSegment,
 }
 
-// SAFETY: CrossOwnerLink は `owned_hwnd`・`owner_hwnd` の 2 つの HWND を持つ。
+impl PartialEq for CrossOwnerLink {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+            && self.owner == other.owner
+            && self.owned_hwnd.as_raw() == other.owned_hwnd.as_raw()
+            && self.owner_hwnd.as_raw() == other.owner_hwnd.as_raw()
+            && self.segment == other.segment
+    }
+}
+
+impl Eq for CrossOwnerLink {}
+
+// SAFETY: CrossOwnerLink は `owned_hwnd`・`owner_hwnd` の 2 つの WindowHandle を持つ。
 // 作る: UI スレッド（FrameFinalize の `apply_zorder_chain` の `execute_ops`・`refresh_ledger_segments` が commands で入れる。
 // `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定し、係は `NonSendMarker` も取る）。使う: 同じ係だけ
 // （`detach_cross_owner_links_for_departing`・`detach_one` が Win32 へ渡し、`plan_keyed_chain_ops` が写しを比べる。
@@ -503,7 +516,7 @@ pub(crate) enum OwnerLoopCheck {
 pub(crate) fn check_owner_loop(
     owned: HWND,
     owner: HWND,
-    read_owner: &mut dyn FnMut(HWND) -> windows::core::Result<HWND>,
+    read_owner: &mut dyn FnMut(HWND) -> windows_core::Result<HWND>,
 ) -> OwnerLoopCheck {
     let mut at = owner;
     for _ in 0..OWNER_WALK_LIMIT {
@@ -512,7 +525,7 @@ pub(crate) fn check_owner_loop(
         }
         match read_owner(at) {
             Err(_) => return OwnerLoopCheck::Unreadable,
-            Ok(next) if next.0.is_null() => return OwnerLoopCheck::Clear,
+            Ok(next) if next.is_null() => return OwnerLoopCheck::Clear,
             Ok(next) => at = next,
         }
     }
@@ -607,14 +620,14 @@ pub(crate) fn nudge_command(
     };
 
     let pos = WindowPos {
-        zorder: ZOrder::InsertAfter(insert_after),
+        zorder: ZOrder::InsertAfter(WindowHandle::new(insert_after)),
         position: None,
         size: None,
         no_activate: true,
         ..WindowPos::new()
     };
     Some(SetWindowPosCommand::new(
-        root,
+        WindowHandle::new(root),
         0,
         0,
         0,
@@ -708,7 +721,7 @@ pub(crate) fn log_chain_link_failed(
     segment: Option<ChainSegment>,
     owned_hwnd: Option<HWND>,
     owner_hwnd: Option<HWND>,
-    error: &windows::core::Error,
+    error: &windows_core::Error,
 ) {
     error!(
         "{}",
@@ -717,7 +730,7 @@ pub(crate) fn log_chain_link_failed(
 }
 
 /// 外し失敗を記録する（error）。
-pub(crate) fn log_chain_unlink_failed(owned_hwnd: Option<HWND>, error: &windows::core::Error) {
+pub(crate) fn log_chain_unlink_failed(owned_hwnd: Option<HWND>, error: &windows_core::Error) {
     error!("{}", unlink_failed_line(owned_hwnd, error));
 }
 

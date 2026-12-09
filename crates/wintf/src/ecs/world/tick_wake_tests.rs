@@ -27,10 +27,9 @@ use dola::time::testing::{at_ms, ms};
 
 use crate::ecs::world::TICK_WAKE_TEST_LOCK as GLOBAL_TEST_LOCK;
 
-use windows::Win32::UI::Controls::{WM_MOUSEHOVER, WM_MOUSELEAVE};
-use windows::Win32::UI::WindowsAndMessaging::{
-    WM_DPICHANGED, WM_ERASEBKGND, WM_KEYDOWN, WM_MOUSEMOVE, WM_NCMOUSELEAVE, WM_PAINT, WM_TIMER,
-    WM_USER, WM_WINDOWPOSCHANGED,
+use crate::bindings::{
+    WM_DPICHANGED, WM_ERASEBKGND, WM_KEYDOWN, WM_MOUSEHOVER, WM_MOUSELEAVE, WM_MOUSEMOVE,
+    WM_NCMOUSELEAVE, WM_PAINT, WM_TIMER, WM_USER, WM_WINDOWPOSCHANGED,
 };
 
 /// 合成時刻の基点。実時刻を読まないので、端の近くへ寄ることもない。
@@ -386,7 +385,7 @@ fn every_message_gets_its_table_bits_or_force() {
 
 #[test]
 fn geometry_messages_map_to_wm_geometry() {
-    for msg in [WM_DPICHANGED, WM_WINDOWPOSCHANGED] {
+    for msg in [WM_DPICHANGED as u32, WM_WINDOWPOSCHANGED as u32] {
         assert_eq!(
             wake_bits_for_message(msg),
             WM_GEOMETRY,
@@ -397,7 +396,11 @@ fn geometry_messages_map_to_wm_geometry() {
 
 #[test]
 fn pointer_messages_map_to_pointer() {
-    for msg in [WM_MOUSEMOVE, WM_MOUSELEAVE, WM_NCMOUSELEAVE] {
+    for msg in [
+        WM_MOUSEMOVE as u32,
+        WM_MOUSELEAVE as u32,
+        WM_NCMOUSELEAVE as u32,
+    ] {
         assert_eq!(
             wake_bits_for_message(msg),
             POINTER,
@@ -409,18 +412,18 @@ fn pointer_messages_map_to_pointer() {
 /// 止まった通知（`WM_MOUSEHOVER`）はカーソルの出し直しの合図なので、全走でなくポインタの旗。
 #[test]
 fn mouse_hover_maps_to_pointer() {
-    assert_eq!(wake_bits_for_message(WM_MOUSEHOVER), POINTER);
+    assert_eq!(wake_bits_for_message(WM_MOUSEHOVER as u32), POINTER);
 }
 
 #[test]
 fn unknown_messages_map_to_force() {
     for msg in [
         0u32,
-        WM_PAINT,
-        WM_ERASEBKGND,
-        WM_KEYDOWN,
-        WM_TIMER,
-        WM_USER + 7,
+        WM_PAINT as u32,
+        WM_ERASEBKGND as u32,
+        WM_KEYDOWN as u32,
+        WM_TIMER as u32,
+        WM_USER as u32 + 7,
         0xFFFF,
     ] {
         assert_eq!(

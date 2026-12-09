@@ -4,7 +4,7 @@
 //! 対象: crates/wintf/src/ecs/graphics/visual_manager.rs
 
 use bevy_ecs::prelude::*;
-use windows::core::Result;
+use windows_core::Result;
 use wintf::ecs::world::FrameCount;
 use wintf::ecs::{Visual, VisualGraphics, WucGraphicsResource, visual_resource_management_system};
 

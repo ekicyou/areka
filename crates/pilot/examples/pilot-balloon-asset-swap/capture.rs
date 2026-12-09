@@ -10,23 +10,16 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use tracing::{debug, error, info, trace};
-use windows::Win32::Foundation::{HMODULE, RECT};
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
-use windows::Win32::Graphics::Direct3D11::{
-    D3D11_BOX, D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_FLAG, D3D11_MAP_READ,
-    D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING,
-    D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D,
-};
-use windows::Win32::Graphics::Dxgi::Common::{
-    DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_MODE_ROTATION_IDENTITY, DXGI_MODE_ROTATION_UNSPECIFIED,
-    DXGI_SAMPLE_DESC,
-};
-use windows::Win32::Graphics::Dxgi::{
-    DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_FRAME_INFO, IDXGIDevice, IDXGIOutput1,
-    IDXGIOutputDuplication, IDXGIResource,
-};
 use windows_core::Interface;
 
+use crate::bindings::{
+    D3D_DRIVER_TYPE_HARDWARE, D3D11_BOX, D3D11_CPU_ACCESS_READ, D3D11_MAP_READ,
+    D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING,
+    D3D11CreateDevice, DXGI_ERROR_WAIT_TIMEOUT, DXGI_FORMAT_B8G8R8A8_UNORM,
+    DXGI_MODE_ROTATION_IDENTITY, DXGI_MODE_ROTATION_UNSPECIFIED, DXGI_OUTDUPL_DESC,
+    DXGI_OUTDUPL_FRAME_INFO, DXGI_OUTPUT_DESC, DXGI_SAMPLE_DESC, ID3D11Device, ID3D11DeviceContext,
+    ID3D11Texture2D, IDXGIDevice, IDXGIOutput1, IDXGIOutputDuplication, IDXGIResource, RECT,
+};
 use crate::observe::{
     Class, FrameRecord, PictureClass, Shared, Signature, TickRecord, Why, classify_picture,
 };
@@ -105,24 +98,34 @@ struct Dup {
 
 impl Dup {
     fn new() -> Result<Dup, String> {
-        let (mut device, mut context) = (None, None);
+        let mut device_raw: *mut core::ffi::c_void = core::ptr::null_mut();
+        let mut context_raw: *mut core::ffi::c_void = core::ptr::null_mut();
         // SAFETY: 出力先はこの関数のローカル変数。
         unsafe {
             D3D11CreateDevice(
-                None,
+                core::ptr::null_mut(),
                 D3D_DRIVER_TYPE_HARDWARE,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_FLAG(0),
-                None,
-                D3D11_SDK_VERSION,
-                Some(&mut device),
-                None,
-                Some(&mut context),
+                core::ptr::null_mut(),
+                0,
+                core::ptr::null(),
+                0,
+                D3D11_SDK_VERSION as u32,
+                &mut device_raw,
+                core::ptr::null_mut(),
+                &mut context_raw,
             )
         }
+        .ok()
         .map_err(|e| format!("D3D11CreateDevice: {e}"))?;
-        let (Some(device), Some(context)) = (device, context) else {
+        if device_raw.is_null() || context_raw.is_null() {
             return Err("D3D11CreateDevice が device／context を返さない".into());
+        }
+        // SAFETY: 成功した `D3D11CreateDevice` が返した所有つきのポインタ（null でないことを確かめた）。
+        let (device, context) = unsafe {
+            (
+                ID3D11Device::from_raw(device_raw),
+                ID3D11DeviceContext::from_raw(context_raw),
+            )
         };
         // SAFETY: 生きている device からの COM の辿り。
         let output: IDXGIOutput1 = unsafe {
@@ -134,7 +137,11 @@ impl Dup {
         }
         .map_err(|e| format!("IDXGIDevice → IDXGIAdapter → EnumOutputs(0) → IDXGIOutput1: {e}"))?;
         // SAFETY: 同上。
-        let desc = unsafe { output.GetDesc() }.map_err(|e| format!("出力の GetDesc: {e}"))?;
+        let mut desc = DXGI_OUTPUT_DESC::default();
+        // SAFETY: 同上。
+        unsafe { output.GetDesc(&mut desc) }
+            .ok()
+            .map_err(|e| format!("出力の GetDesc: {e}"))?;
         let desktop = desc.DesktopCoordinates;
         let dupl = duplicate(&output, &device)?;
         info!(?desktop, "画面取り込みを開始（出力 0）");
@@ -151,7 +158,7 @@ impl Dup {
     /// 取得中のフレームから窓の矩形を切り出して絵を判別する。失敗は `Err`（理由）。
     fn classify(
         &mut self,
-        res: Option<IDXGIResource>,
+        res: IDXGIResource,
         sig: &Signature,
         rect: &RECT,
         b: &D3D11_BOX,
@@ -162,7 +169,6 @@ impl Dup {
             return Ok(classify_picture(sig, rect, &[], 0));
         }
         let tex: ID3D11Texture2D = res
-            .ok_or("AcquireNextFrame が画面の資源を返さない")?
             .cast()
             .map_err(|e| format!("画面の資源 → ID3D11Texture2D: {e}"))?;
         if self.staging.as_ref().is_none_or(|s| (s.1, s.2) != (w, h)) {
@@ -178,12 +184,13 @@ impl Dup {
                 },
                 Usage: D3D11_USAGE_STAGING,
                 BindFlags: 0,
-                CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+                CPUAccessFlags: D3D11_CPU_ACCESS_READ as u32,
                 MiscFlags: 0,
             };
             let mut t = None;
             // SAFETY: desc と出力先はローカル変数。
             unsafe { self.device.CreateTexture2D(&desc, None, Some(&mut t)) }
+                .ok()
                 .map_err(|e| format!("staging（{w}x{h}）の CreateTexture2D: {e}"))?;
             let t = t.ok_or("CreateTexture2D が staging を返さない")?;
             debug!(w, h, "staging を作り直した");
@@ -197,6 +204,7 @@ impl Dup {
                 .CopySubresourceRegion(staging, 0, 0, 0, 0, &tex, 0, Some(b));
             self.context
                 .Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut m))
+                .ok()
                 .map_err(|e| format!("staging の Map: {e}"))?;
         }
         let pitch = m.RowPitch as usize;
@@ -223,7 +231,9 @@ fn duplicate(
     let dupl =
         unsafe { output.DuplicateOutput(device) }.map_err(|e| format!("DuplicateOutput: {e}"))?;
     // SAFETY: 同上。
-    let d = unsafe { dupl.GetDesc() };
+    let mut d = DXGI_OUTDUPL_DESC::default();
+    // SAFETY: 同上。
+    unsafe { dupl.GetDesc(&mut d) };
     if d.ModeDesc.Format != DXGI_FORMAT_B8G8R8A8_UNORM {
         return Err(format!(
             "画面の形式が BGRA8 でない: {:?}",
@@ -285,10 +295,9 @@ fn capture_loop(mut d: Dup, shared: &Mutex<Shared>, sigs: &[Signature; 2], stop:
             continue;
         };
         let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
-        let mut res = None;
         // SAFETY: 出力先はローカル変数。成功したら必ず ReleaseFrame する。
-        match unsafe { dupl.AcquireNextFrame(ACQUIRE_TIMEOUT_MS, &mut info, &mut res) } {
-            Ok(()) => {}
+        let res = match unsafe { dupl.AcquireNextFrame(ACQUIRE_TIMEOUT_MS, &mut info) } {
+            Ok(r) => r,
             Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => continue,
             Err(e) => {
                 // DXGI_ERROR_ACCESS_LOST（モード変更・セキュアデスクトップ等）とその他の失敗。
@@ -297,10 +306,10 @@ fn capture_loop(mut d: Dup, shared: &Mutex<Shared>, sigs: &[Signature; 2], stop:
                 d.dupl = None;
                 continue;
             }
-        }
+        };
         let frame = on_frame(&mut d, res, &info, shared, sigs, &mut lost);
         // SAFETY: 直上の AcquireNextFrame が成功している。
-        if let Err(e) = unsafe { dupl.ReleaseFrame() } {
+        if let Err(e) = unsafe { dupl.ReleaseFrame() }.ok() {
             error!(error = %e, "ReleaseFrame が失敗");
         }
         let Some(frame) = frame else { continue };
@@ -332,13 +341,14 @@ fn capture_loop(mut d: Dup, shared: &Mutex<Shared>, sigs: &[Signature; 2], stop:
 /// 取得中の 1 フレームを記録にする。記録しない（マウスだけ・突き合わせる tick が無い）なら `None`。
 fn on_frame(
     d: &mut Dup,
-    res: Option<IDXGIResource>,
+    res: IDXGIResource,
     info: &DXGI_OUTDUPL_FRAME_INFO,
     shared: &Mutex<Shared>,
     sigs: &[Signature; 2],
     lost: &mut bool,
 ) -> Option<FrameRecord> {
-    let present = info.LastPresentTime;
+    // SAFETY: `LARGE_INTEGER` はどのメンバーも同じ 8 バイトで、`QuadPart` はその全体の読み。
+    let present = unsafe { info.LastPresentTime.QuadPart };
     if present == 0 {
         trace!("絵の更新が無い（マウスだけ）— 飛ばす");
         return None;

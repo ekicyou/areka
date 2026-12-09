@@ -4,9 +4,8 @@
 //! 中（`--nocapture`）で OS の取っ手を読み口の閉じた管へ差し替えて確かめる。
 
 use super::helper_log;
+use crate::bindings::{GetStdHandle, STD_ERROR_HANDLE, SetStdHandle};
 use std::os::windows::io::AsRawHandle;
-use windows::Win32::Foundation::HANDLE;
-use windows::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, SetStdHandle};
 
 const CHILD_ENV: &str = "AREKA_SHIORI_HOST_LOG_CHILD";
 
@@ -16,11 +15,15 @@ fn helper_log_does_not_panic_when_stderr_reader_is_gone() {
         let (reader, writer) = std::io::pipe().expect("管を作れない");
         drop(reader); // 読み口を閉じる＝host の読み手が終わった姿
         // SAFETY: Win32 境界。自分の標準エラーの取っ手を取り、差し替え、最後に戻すだけ。
-        let original = unsafe { GetStdHandle(STD_ERROR_HANDLE) }.expect("標準エラーの取っ手");
-        unsafe { SetStdHandle(STD_ERROR_HANDLE, HANDLE(writer.as_raw_handle())) }
+        let original = unsafe { GetStdHandle(STD_ERROR_HANDLE) };
+        assert_ne!(original as isize, -1, "標準エラーの取っ手");
+        unsafe { SetStdHandle(STD_ERROR_HANDLE, writer.as_raw_handle()) }
+            .ok()
             .expect("標準エラーを差し替えられない");
         let result = std::panic::catch_unwind(|| helper_log("[helper] 読み手の居ない標準エラー"));
-        unsafe { SetStdHandle(STD_ERROR_HANDLE, original) }.expect("標準エラーを戻せない");
+        unsafe { SetStdHandle(STD_ERROR_HANDLE, original) }
+            .ok()
+            .expect("標準エラーを戻せない");
         drop(writer);
         assert!(result.is_ok(), "helper_log が panic した");
         return;

@@ -7,14 +7,14 @@ use areka_emo_compose::{
 use bevy_ecs::component::{Component, Mutable};
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::{D2D1_INTERPOLATION_MODE_LINEAR, ID2D1Device};
+use wintf::com::shared::D2D1Device;
 use wintf::ecs::{
     Arrangement, ClipShape, HitTest, LayoutScale, MixMode, Offset, Size, Visual, VisualDrawContent,
     VisualGroup, VisualTransform,
 };
 use wintf::numerics::Aabb;
 
+use crate::bindings::*;
 use crate::command::PresentError;
 use crate::gpu_atlas::{GpuAtlas, LeafTone};
 
@@ -90,7 +90,7 @@ pub(crate) struct DrawNodes {
     live: usize,
     parents: Vec<Entity>,
     /// 節の葉を記録した装置（替われば残す節の葉も差し替える）。
-    device: Option<ID2D1Device>,
+    device: Option<D2D1Device>,
     /// 節の葉の直し方（替われば残す節の葉も差し替える）。
     tone: LeafTone,
 }

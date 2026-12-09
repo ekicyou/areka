@@ -1,7 +1,6 @@
 use std::time::Instant;
 
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
 use wintf::ecs::SizeI;
 use wintf::ecs::drag::{DragEndEvent, DragEvent, DraggingState};
 use wintf::ecs::layout::{Arrangement, Offset};
@@ -23,9 +22,7 @@ use log_capture_kit::CapturedEvent;
 
 /// 偽 HWND の WindowHandle（実窓なし・headless 決定論シーム）。
 pub(super) fn fake_handle(raw: usize) -> WindowHandle {
-    WindowHandle {
-        hwnd: HWND(raw as *mut _),
-    }
+    WindowHandle::from_raw(raw as *mut _)
 }
 
 /// position 初期値付きの WindowPos（寸は `WindowPos::default` の `CW_USEDEFAULT` の印のまま）。
@@ -337,8 +334,8 @@ use areka_sylphya::{
     PersistKey, PersistScope, ScopeRoots, SylphyaInit, SylphyaParts, load_scope, spawn_sylphya,
 };
 use temp_path_kit::TempPath;
-use windows::Win32::Foundation::RECT;
 use wintf::ecs::DPI;
+use wintf::ecs::RectI;
 use wintf::ecs::window::monitor::Monitor;
 
 use super::super::persist::PersistWiring;
@@ -457,13 +454,13 @@ pub(super) fn gap_bound_char_world(dpi: i32) -> (World, Entity, PointPx) {
 pub(crate) fn monitor_with_work_area_bottom(bottom: i32) -> Monitor {
     Monitor {
         handle: 1,
-        bounds: RECT {
+        bounds: RectI {
             left: 0,
             top: 0,
             right: 3200,
             bottom: 1800,
         },
-        work_area: RECT {
+        work_area: RectI {
             left: 0,
             top: 0,
             right: 3200,

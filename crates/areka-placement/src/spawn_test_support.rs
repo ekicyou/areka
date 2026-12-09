@@ -92,35 +92,40 @@ pub fn ghost_window_entities(world: &mut World) -> Vec<Entity> {
 /// owner 関係はトップレベル窓の間でのみ意味を持つため `WS_POPUP`（親なし）で作る。
 /// 重なり管理の結線テスト（ペア・鎖）の 2 ファイルが共に使う。
 #[cfg(test)]
-pub(super) fn create_test_window(title: windows::core::PCWSTR) -> windows::Win32::Foundation::HWND {
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, WINDOW_EX_STYLE, WINDOW_STYLE, WS_POPUP,
-    };
-    use windows::core::w;
+pub(super) fn create_test_window(title: windows_core::PCWSTR) -> crate::bindings::HWND {
+    use crate::bindings::{CreateWindowExW, GetModuleHandleW, WS_POPUP};
+    use std::ptr::null_mut;
+    use windows_core::{PCWSTR, w};
     // SAFETY: Win32 境界。定義済 "Static" クラスで非表示ウィンドウを生成する。
     unsafe {
-        let hinstance = GetModuleHandleW(None).expect("GetModuleHandleW");
-        CreateWindowExW(
-            WINDOW_EX_STYLE(0),
+        let hinstance = GetModuleHandleW(PCWSTR::null());
+        assert!(!hinstance.is_null(), "GetModuleHandleW");
+        let hwnd = CreateWindowExW(
+            0,
             w!("Static"),
             title,
-            WINDOW_STYLE(WS_POPUP.0),
+            WS_POPUP,
             0,
             0,
             0,
             0,
-            None,
-            None,
-            Some(hinstance.into()),
-            None,
-        )
-        .expect("CreateWindowExW should create a hidden test window")
+            null_mut(),
+            null_mut(),
+            hinstance,
+            null_mut(),
+        );
+        assert!(
+            !hwnd.is_null(),
+            "CreateWindowExW should create a hidden test window"
+        );
+        hwnd
     }
 }
 
 /// ハンドル付きの窓 entity を作る。
 #[cfg(test)]
-pub(super) fn spawn_window(world: &mut World, hwnd: windows::Win32::Foundation::HWND) -> Entity {
-    world.spawn(wintf::ecs::WindowHandle { hwnd }).id()
+pub(super) fn spawn_window(world: &mut World, hwnd: crate::bindings::HWND) -> Entity {
+    world
+        .spawn(crate::zorder_test_support::window_handle(hwnd))
+        .id()
 }

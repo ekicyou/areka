@@ -6,7 +6,7 @@ use super::MixMode;
 use super::draw::diff::{Parent, PxRect, item_bounds};
 use super::promotion::Phase;
 use super::world_visual::{ScanEntry, ScanKind, TreeScan};
-use windows::Win32::Graphics::Direct2D::D2D1_INTERPOLATION_MODE_LINEAR;
+use crate::bindings::D2D1_INTERPOLATION_MODE_LINEAR;
 use windows_numerics::Matrix3x2;
 
 /// 節を自動で上げない（上げた持ち主を戻す）理由。語は記録の行に添える。
@@ -135,7 +135,7 @@ pub(crate) fn owner_later_overlap(input: &ShapeInput) -> bool {
 /// 候補の世界の位置（物理）に端数が在るか（整数の位置だけを上げる形へ落とす条件）。
 pub(crate) fn fractional_origin(entry: &ScanEntry, scale: f32) -> bool {
     let m = entry.world.world_mat;
-    (m.M31 * scale).fract() != 0.0 || (m.M32 * scale).fract() != 0.0
+    (m.m31 * scale).fract() != 0.0 || (m.m32 * scale).fract() != 0.0
 }
 
 fn visible_node(e: &ScanEntry) -> bool {
@@ -164,7 +164,7 @@ fn content_px(e: &ScanEntry, input: &ShapeInput) -> Option<PxRect> {
     // 中の命令の補間は走査の列に無い（D2D は中の命令の補間で描く）ので、最近傍でない余白をいつも足す。
     item_bounds(
         [b.left, b.top, b.right, b.bottom],
-        [m.M11, m.M12, m.M21, m.M22],
+        [m.m11, m.m12, m.m21, m.m22],
         D2D1_INTERPOLATION_MODE_LINEAR,
         MixMode::default(),
         &Parent::default(),

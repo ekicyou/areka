@@ -141,10 +141,7 @@ use std::path::{Path, PathBuf};
 
 use bevy_ecs::prelude::*;
 use tracing_subscriber::EnvFilter;
-use windows::Win32::Foundation::{POINT, RECT};
-use windows::Win32::Graphics::Gdi::ScreenToClient;
-use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetCursorPos};
-use windows::core::Result;
+use windows_core::Result;
 
 use wintf::ecs::pointer::{OnPointerMoved, Phase, PointerState};
 use wintf::ecs::widget::bitmap_source::CommandSender;
@@ -160,6 +157,21 @@ use areka_placement::spawn::{
 };
 use areka_runtime::hit_region::resolve_hit_region;
 use areka_runtime::target_map;
+
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms
+)]
+#[path = "../tests/support/bindings.rs"]
+mod bindings;
+use bindings::{GetClientRect, GetCursorPos, HWND, POINT, RECT, ScreenToClient};
+
+/// 窓の取っ手を Win32 の `HWND` に写す（この例で取っ手を生の値から作り直すのはここだけ）。
+fn hwnd_of(handle: WindowHandle) -> HWND {
+    handle.as_raw() as HWND
+}
 
 // `mod foo;` は `examples/foo.rs` を探して新しい example ターゲットを生むので、子の接続は
 // `#[path]` が必須。子ディレクトリに `main.rs` は置かない（Cargo が重複ターゲット名で落ちる）。

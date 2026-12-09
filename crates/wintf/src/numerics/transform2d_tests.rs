@@ -4,7 +4,7 @@ use super::*;
 
 /// 行ベクトル規約（`p' = p * M`）で点を写す。
 fn apply(m: &Matrix3x2, x: f32, y: f32) -> (f32, f32) {
-    (x * m.M11 + y * m.M21 + m.M31, x * m.M12 + y * m.M22 + m.M32)
+    (x * m.m11 + y * m.m21 + m.m31, x * m.m12 + y * m.m22 + m.m32)
 }
 
 fn assert_pt(m: &Matrix3x2, from: (f32, f32), want: (f32, f32)) {
@@ -16,7 +16,7 @@ fn assert_pt(m: &Matrix3x2, from: (f32, f32), want: (f32, f32)) {
 }
 
 fn v(x: f32, y: f32) -> Vector2 {
-    Vector2 { X: x, Y: y }
+    Vector2 { x, y }
 }
 
 #[test]
@@ -94,5 +94,5 @@ fn negative_scale_flips_around_the_anchor() {
 #[test]
 fn identity_is_axis_parallel_fast_path() {
     let m = Transform2D::identity().to_affine();
-    assert_eq!((m.M12, m.M21), (0.0, 0.0));
+    assert_eq!((m.m12, m.m21), (0.0, 0.0));
 }

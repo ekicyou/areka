@@ -31,9 +31,9 @@
 //! 外す・結び直す・輪になる付与を見送る記録である。名簿は既存の 7 語の一覧と分けて持つ
 //! （`pair_handover_tags`・試験用）。
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
-use windows::Win32::Foundation::HWND;
 
 use super::zorder_chain::{CrossEdge, ZOrderChainKey};
 use super::zorder_pair_diag::{UNKNOWN, hwnd_field, tristate_field};
@@ -321,7 +321,7 @@ pub(crate) fn link_failed_line(
     segment: Option<ChainSegment>,
     owned_hwnd: Option<HWND>,
     owner_hwnd: Option<HWND>,
-    error: &windows::core::Error,
+    error: &windows_core::Error,
 ) -> String {
     format!(
         "{LINK_FAILED_TAG} segment={segment} owned_hwnd={owned_h} owner_hwnd={owner_h} \
@@ -339,7 +339,7 @@ pub(crate) fn link_failed_line(
 /// 外し（`release_pair`・区間を持たない）の両方が出すためで、両方で同じ形にしてある。
 /// 所有側の窓ハンドルも載せない——`clear_window_owner` は被所有側だけを引数に取るので、
 /// 失敗の主語はそちらである。
-pub(crate) fn unlink_failed_line(owned_hwnd: Option<HWND>, error: &windows::core::Error) -> String {
+pub(crate) fn unlink_failed_line(owned_hwnd: Option<HWND>, error: &windows_core::Error) -> String {
     format!(
         "{UNLINK_FAILED_TAG} owned_hwnd={owned_h} error={code:?}",
         owned_h = hwnd_field(owned_hwnd),

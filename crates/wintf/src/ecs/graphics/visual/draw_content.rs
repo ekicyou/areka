@@ -1,18 +1,18 @@
+use crate::bindings::{D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_INTERPOLATION_MODE_LINEAR};
+use crate::com::shared::D2D1CommandList;
 use crate::numerics::*;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
 
 /// 描く中身 1 つの混ぜ方。重ね方とブレンドを同時には持てない。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MixMode {
     /// `DrawImage` の重ね方（13 種）。既定は `SOURCE_OVER`。
-    Composite(D2D1_COMPOSITE_MODE),
+    Composite(i32),
     /// `ID2D1DeviceContext6::BlendImage` のブレンド（26 種・`MULTIPLY`〜`DIVISION`）。
-    Blend(D2D1_BLEND_MODE),
+    Blend(i32),
     /// 下の画素とこのブレンドで混ぜた答えを、下の画素へ `SOURCE_ATOP` で閉じる。
     /// 合成の後の α は下の画素のまま。描く時点の下の画素（同じ層の中で先に描いた画素）を読む。
-    BlendAtop(D2D1_BLEND_MODE),
+    BlendAtop(i32),
 }
 
 impl Default for MixMode {
@@ -36,8 +36,8 @@ impl Default for MixMode {
 #[require(super::WorldVisual, super::VisualVersion)]
 pub struct VisualDrawContent {
     pub local_aabb: Aabb,
-    pub command_list: ID2D1CommandList,
-    pub interpolation_mode: D2D1_INTERPOLATION_MODE,
+    pub command_list: D2D1CommandList,
+    pub interpolation_mode: i32,
     pub mix_mode: MixMode,
 }
 
@@ -63,7 +63,7 @@ impl VisualDrawContent {
     ///   入れると、モニタ跨ぎや DPI 変更時に内在プロパティとしての不変性が
     ///   崩れるため注意。`local_aabb` の外へはみ出す中身は、間引きと差分の描き直しで欠ける。
     /// - `command_list`: このコンテンツの描画コマンド列。呼び出し側で
-    ///   [`ID2D1CommandList::Close`] 済みであることを想定する。
+    ///   `D2D1CommandList::close` 済みであることを想定する。
     /// - `interpolation_mode`: 描画時の補間モード。D2D は命令の列を描くときこの値を使わず中の命令の補間が
     ///   効く（WARP で測った・2026-11-14）。wintf はにじみの余白と、外の変形（物理の行列）で縮める
     ///   `HIGH_QUALITY_CUBIC` の規則にだけ使う。中身の中で縮める絵はこの値を見ずに描く矩形を件ごと
@@ -72,9 +72,9 @@ impl VisualDrawContent {
     #[inline]
     pub fn new_ex(
         local_aabb: Aabb,
-        command_list: ID2D1CommandList,
-        interpolation_mode: D2D1_INTERPOLATION_MODE,
-        composite_mode: D2D1_COMPOSITE_MODE,
+        command_list: D2D1CommandList,
+        interpolation_mode: i32,
+        composite_mode: i32,
     ) -> Self {
         Self {
             local_aabb,
@@ -88,9 +88,9 @@ impl VisualDrawContent {
     #[inline]
     pub fn new_blend(
         local_aabb: Aabb,
-        command_list: ID2D1CommandList,
-        interpolation_mode: D2D1_INTERPOLATION_MODE,
-        blend_mode: D2D1_BLEND_MODE,
+        command_list: D2D1CommandList,
+        interpolation_mode: i32,
+        blend_mode: i32,
     ) -> Self {
         Self {
             local_aabb,
@@ -101,7 +101,7 @@ impl VisualDrawContent {
     }
 
     #[inline]
-    pub fn new(local_aabb: Aabb, command_list: ID2D1CommandList) -> Self {
+    pub fn new(local_aabb: Aabb, command_list: D2D1CommandList) -> Self {
         Self::new_ex(
             local_aabb,
             command_list,

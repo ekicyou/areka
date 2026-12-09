@@ -6,9 +6,11 @@
 //!
 //! 期待値はすべて書き下した値で、[`build`] 自身から導かない。
 
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetMenuItemCount, GetMenuItemID, GetMenuState, GetMenuStringW, GetSubMenu, HMENU,
-    MF_BYPOSITION, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR,
+use windows_core::PWSTR;
+
+use crate::bindings::{
+    GetMenuItemCount, GetMenuItemID, GetMenuState, GetMenuStringW, GetSubMenu, MF_BYPOSITION,
+    MF_SEPARATOR,
 };
 
 use super::*;
@@ -26,11 +28,11 @@ fn item(id: u32, label: &str, enabled: bool, checked: bool) -> PlanEntry {
 fn state(menu: HMENU, pos: u32) -> u32 {
     // SAFETY: `menu` はこのテストが組み立てて保持している有効なメニューで、範囲外の位置には
     // API が `u32::MAX` を返すだけである。
-    unsafe { GetMenuState(menu, pos, MF_BYPOSITION) }
+    unsafe { GetMenuState(menu, pos, MF_BYPOSITION as u32) }
 }
 
-fn has(state: u32, flag: MENU_ITEM_FLAGS) -> bool {
-    state & flag.0 != 0
+fn has(state: u32, flag: i32) -> bool {
+    state & flag as u32 != 0
 }
 
 fn id_at(menu: HMENU, pos: i32) -> u32 {
@@ -40,13 +42,21 @@ fn id_at(menu: HMENU, pos: i32) -> u32 {
 
 fn count(menu: HMENU) -> i32 {
     // SAFETY: `state` と同じ（有効なメニュー）。
-    unsafe { GetMenuItemCount(Some(menu)) }
+    unsafe { GetMenuItemCount(menu) }
 }
 
 fn label_at(menu: HMENU, pos: u32) -> String {
     let mut buffer = [0u16; 64];
     // SAFETY: `buffer` は呼び出しの間だけ貸す書き込み先で、長さは API へ一緒に渡る。
-    let len = unsafe { GetMenuStringW(menu, pos, Some(&mut buffer), MF_BYPOSITION) };
+    let len = unsafe {
+        GetMenuStringW(
+            menu,
+            pos,
+            PWSTR(buffer.as_mut_ptr()),
+            buffer.len() as i32,
+            MF_BYPOSITION as u32,
+        )
+    };
     String::from_utf16_lossy(&buffer[..len as usize])
 }
 
@@ -99,7 +109,7 @@ fn build_copies_order_ids_flags_and_labels_into_the_hmenu() {
     assert_eq!(heading >> 8, 2, "the high byte carries the child count");
     // SAFETY: `state` と同じ（有効なメニュー・子メニューが無い位置には無効なハンドルが返る）。
     let child = unsafe { GetSubMenu(*menu, 4) };
-    assert!(!child.is_invalid());
+    assert!(!child.is_null());
     assert_eq!(count(child), 2);
     assert_eq!(id_at(child, 0), 4);
     assert_eq!(id_at(child, 1), 5);

@@ -1,7 +1,7 @@
 //! オフラインの書き出しが読むシェルの世界に、ゴーストの `areka.compose` が載るテスト。
 
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use areka_emo_compose::ComposeMode;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 use super::load_shell;
 use super::offline_dump_test_support as fixture;
@@ -9,7 +9,7 @@ use super::offline_dump_test_support as fixture;
 fn loaded_modes(label: &str, ghost_descript: &[&str]) -> (ComposeMode, ComposeMode) {
     // SAFETY: テストスレッドごとの COM 初期化。結果は既初期化でも続けてよいので捨てる。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let root = fixture::build_ghost(
         label,

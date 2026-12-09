@@ -2,8 +2,8 @@
 
 use super::draw_content_test_support::solid_rect_content;
 use super::*;
-use crate::numerics::Aabb;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
+use crate::bindings::D2D_RECT_F;
+use crate::numerics::{Aabb, from_rect_f};
 
 #[test]
 fn solid_rect_content_node_sits_in_world() {
@@ -19,5 +19,5 @@ fn solid_rect_content_node_sits_in_world() {
         .id();
     let content = world.get::<VisualDrawContent>(node).unwrap();
     // 閉じた命令の列の外接矩形が描いた矩形そのもの（GetImageLocalBounds は閉じていないと失敗する）。
-    assert_eq!(content.local_aabb, Aabb(rect));
+    assert_eq!(content.local_aabb, Aabb(from_rect_f(rect)));
 }

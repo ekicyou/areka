@@ -4,10 +4,10 @@
 //! `zorder_chain_apply_tests.rs` と同じく単一スレッドの実行器を明示する——記録の捕捉も
 //! 台本もスレッドローカルであり、多スレッドの実行器では検査が空虚に緑になる。
 
+use crate::bindings::HWND;
 use crate::ecs::window::{ZOrderChainKey, one_chain_plan};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
-use windows::Win32::Foundation::HWND;
 
 use super::apply_zorder_chain;
 use super::double::{Call, Script, with_script};
@@ -27,11 +27,11 @@ const LINK_FAILED: &str = "[zorder-chain] link-failed";
 const PAIR_SKIP: &str = "[zorder-pair] skip";
 
 fn h(v: usize) -> HWND {
-    HWND(v as *mut _)
+    crate::ecs::window::WindowHandle::from_raw(v as *mut _).hwnd()
 }
 
 fn handle(v: usize) -> WindowHandle {
-    WindowHandle { hwnd: h(v) }
+    WindowHandle::new(h(v))
 }
 
 /// 1 巡回し、捕捉した記録と窓口の呼び出しの記録を返す。
@@ -76,7 +76,7 @@ fn linked_pair(world: &mut World, balloon_hwnd: usize, peer_hwnd: usize) -> (Ent
             handle(balloon_hwnd),
             KeepDirectlyAbove { peer },
             OwnerLink {
-                owner_hwnd: h(peer_hwnd),
+                owner_hwnd: WindowHandle::new(h(peer_hwnd)),
             },
         ))
         .id();
@@ -98,8 +98,8 @@ fn pair_to_inversion_releases_between_detach_and_attach() {
     world.entity_mut(s0).insert(CrossOwnerLink {
         key: ZOrderChainKey(0),
         owner: b1,
-        owned_hwnd: h(11),
-        owner_hwnd: h(20),
+        owned_hwnd: WindowHandle::new(h(11)),
+        owner_hwnd: WindowHandle::new(h(20)),
         segment: ChainSegment::Group(0),
     });
     publish(
@@ -214,7 +214,9 @@ fn restore_after_same_round_establishment_only_drops_the_mark() {
     let mut world = World::new();
     let s0 = world.spawn(handle(11)).id();
     let b0 = released_pair(&mut world, 10, s0);
-    world.entity_mut(b0).insert(OwnerLink { owner_hwnd: h(11) });
+    world.entity_mut(b0).insert(OwnerLink {
+        owner_hwnd: WindowHandle::new(h(11)),
+    });
     publish(&mut world, None);
 
     let (out, used) = run_once(&mut world, Script::default());
@@ -224,7 +226,9 @@ fn restore_after_same_round_establishment_only_drops_the_mark() {
     assert!(world.get::<PairReleased>(b0).is_none());
     assert_eq!(
         world.get::<OwnerLink>(b0),
-        Some(&OwnerLink { owner_hwnd: h(11) })
+        Some(&OwnerLink {
+            owner_hwnd: WindowHandle::new(h(11))
+        })
     );
 }
 
@@ -250,7 +254,9 @@ fn restore_links_the_pair_and_records_it() {
     assert!(world.get::<PairReleased>(b0).is_none());
     assert_eq!(
         world.get::<OwnerLink>(b0),
-        Some(&OwnerLink { owner_hwnd: h(11) })
+        Some(&OwnerLink {
+            owner_hwnd: WindowHandle::new(h(11))
+        })
     );
     let restored = lines(&out, PAIR_RESTORED);
     assert_eq!(restored.len(), 1, "{out}");
@@ -313,7 +319,9 @@ fn handle_wait_carries_over_even_when_the_pair_release_called_the_os() {
         .spawn((
             handle(10),
             KeepDirectlyAbove { peer: s0 },
-            OwnerLink { owner_hwnd: h(11) },
+            OwnerLink {
+                owner_hwnd: WindowHandle::new(h(11)),
+            },
         ))
         .id();
     publish(&mut world, chain(vec![s0, b0], vec![edge(s0, b0)]));
@@ -377,8 +385,8 @@ fn reset_to_none_nudges_each_restored_pair() {
         world.entity_mut(owned).insert(CrossOwnerLink {
             key: ZOrderChainKey(0),
             owner,
-            owned_hwnd: h(owned_hwnd),
-            owner_hwnd: h(owner_hwnd),
+            owned_hwnd: WindowHandle::new(h(owned_hwnd)),
+            owner_hwnd: WindowHandle::new(h(owner_hwnd)),
             segment: ChainSegment::Group(0),
         });
     }
@@ -427,8 +435,8 @@ fn inversion_back_to_base(fail_restore: bool) -> (String, Script) {
         world.entity_mut(owned).insert(CrossOwnerLink {
             key: ZOrderChainKey(0),
             owner,
-            owned_hwnd: h(owned_hwnd),
-            owner_hwnd: h(owner_hwnd),
+            owned_hwnd: WindowHandle::new(h(owned_hwnd)),
+            owner_hwnd: WindowHandle::new(h(owner_hwnd)),
             segment: ChainSegment::Group(0),
         });
     }
@@ -530,8 +538,8 @@ fn reset_after_inversion(stuck: bool) -> (String, Script, World, [Entity; 2]) {
     world.entity_mut(s0).insert(CrossOwnerLink {
         key: ZOrderChainKey(0),
         owner: b0,
-        owned_hwnd: h(11),
-        owner_hwnd: h(10),
+        owned_hwnd: WindowHandle::new(h(11)),
+        owner_hwnd: WindowHandle::new(h(10)),
         segment: ChainSegment::Group(0),
     });
     publish(&mut world, None);
@@ -596,8 +604,8 @@ fn relink_chain(diverged: bool) -> (String, Script) {
     world.entity_mut(a).insert(CrossOwnerLink {
         key: ZOrderChainKey(0),
         owner: c,
-        owned_hwnd: h(1),
-        owner_hwnd: h(3),
+        owned_hwnd: WindowHandle::new(h(1)),
+        owner_hwnd: WindowHandle::new(h(3)),
         segment: ChainSegment::Group(0),
     });
     publish(
@@ -661,8 +669,8 @@ fn a_failed_departing_detach_alone_checks_the_attach() {
         CrossOwnerLink {
             key: ZOrderChainKey(0),
             owner: gone,
-            owned_hwnd: h(5),
-            owner_hwnd: h(6),
+            owned_hwnd: WindowHandle::new(h(5)),
+            owner_hwnd: WindowHandle::new(h(6)),
             segment: ChainSegment::Group(0),
         },
     ));

@@ -10,17 +10,18 @@ use super::super::{
 use crate::ecs::window::transition_diag::{self, MonitorRecord, Stamp, TickStart, WindowDpiRecord};
 use crate::ecs::world::FrameCount;
 
-use windows::Win32::Graphics::Gdi::HMONITOR;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CW_USEDEFAULT, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
-    SM_YVIRTUALSCREEN,
+use crate::bindings::{
+    CW_USEDEFAULT, GetSystemMetrics, HMONITOR, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
 };
+use crate::ecs::types::RectI;
 
 /// 仮想デスクトップの矩形を取得
 ///
 /// # 戻り値
 /// (x, y, width, height) - 仮想デスクトップの左上座標とサイズ
 pub fn get_virtual_desktop_bounds() -> (i32, i32, i32, i32) {
+    // SAFETY: 引数は整数の番号だけで、ポインタを渡さない。
     unsafe {
         let x = GetSystemMetrics(SM_XVIRTUALSCREEN);
         let y = GetSystemMetrics(SM_YVIRTUALSCREEN);
@@ -442,11 +443,11 @@ pub fn window_center(pos: &crate::ecs::WindowPos) -> Option<(i32, i32)> {
 /// [`monitor_containing`] を型に依らない形で使えるようにするためだけに在る。
 pub trait MonitorBounds {
     /// 境界矩形（画面座標・物理 px）。
-    fn monitor_bounds(&self) -> windows::Win32::Foundation::RECT;
+    fn monitor_bounds(&self) -> RectI;
 }
 
 impl MonitorBounds for crate::ecs::Monitor {
-    fn monitor_bounds(&self) -> windows::Win32::Foundation::RECT {
+    fn monitor_bounds(&self) -> RectI {
         self.bounds
     }
 }

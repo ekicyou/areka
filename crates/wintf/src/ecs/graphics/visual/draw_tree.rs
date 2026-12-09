@@ -1,6 +1,6 @@
 use super::draw::command::DrawCommand;
+use crate::bindings::ID2D1Geometry;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::*;
 
 /// 描画面の持ち主のうち、節の木を持つ根の印と、平らにした列の置き場。
 ///

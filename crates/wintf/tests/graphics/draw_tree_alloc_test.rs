@@ -4,23 +4,27 @@
 
 use alloc_count_kit::{AllocSession, AllocTally};
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
+use wintf::com::shared::D2D1CommandList;
 use wintf::ecs::layout::{Arrangement, Size as LayoutSize};
 use wintf::ecs::world::EcsWorld;
 use wintf::ecs::{DrawTree, GraphicsCore, Visual, VisualDrawContent, Window, WucGraphicsResource};
-use wintf::numerics::Aabb;
+use wintf::numerics::{Aabb, RectF};
+
+use crate::bindings::{ID2D1Device, ID2D1DeviceContext};
 
 const WARM_UP: usize = 8;
 const COUNTED: usize = 16;
 
 fn content(core: &GraphicsCore) -> VisualDrawContent {
-    let dc = core.device_context().expect("device context");
+    let dc: &ID2D1DeviceContext = core
+        .device_context()
+        .expect("device context")
+        .as_interface();
     // SAFETY: COM 境界。`dc` はこのテストが持つ生きた D2D の装置の文脈で、`CreateCommandList` はポインタを取らず新しいリストを返すだけ。
-    let list = unsafe { dc.CreateCommandList() }.expect("command list");
-    // SAFETY: COM 境界。`list` は今作ったばかりで、まだ閉じても描いてもいない生きたコマンドリスト。
-    unsafe { list.Close() }.expect("close");
+    let list = D2D1CommandList::new(unsafe { dc.CreateCommandList() }.expect("command list"));
+    list.close().expect("close");
     VisualDrawContent::new(
-        Aabb(D2D_RECT_F {
+        Aabb(RectF {
             left: 0.0,
             top: 0.0,
             right: 4.0,
@@ -34,7 +38,12 @@ fn stage() -> (EcsWorld, Entity) {
     let mut ecs = EcsWorld::new();
     let world = ecs.world_mut();
     let core = GraphicsCore::new().expect("GraphicsCore");
-    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WUC");
+    let wuc = WucGraphicsResource::new(
+        core.d2d_device()
+            .expect("d2d")
+            .as_interface::<ID2D1Device>(),
+    )
+    .expect("WUC");
     let nodes = [content(&core), content(&core)];
     world.insert_resource(core);
     world.insert_resource(wuc);

@@ -24,27 +24,23 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COMPOSITE_MODE_SOURCE_OVER,
-    D2D1_PIXEL_FORMAT,
-};
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
-    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1Bitmap1,
-    ID2D1ColorContext, ID2D1CommandList, ID2D1DeviceContext, ID2D1Image,
-};
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
-use wintf::com::d2d::D2D1DeviceContextExt;
+use wintf::com::shared::{D2D1Bitmap1, D2D1CommandList, D2D1DeviceContext};
 use wintf::ecs::color::{ComposeMode, intermediate_format, prepare_dc};
 use wintf::ecs::{
     AlphaRead, Arrangement, HitTest, OwnSurface, Visual, VisualDrawContent, surface_alpha_at,
 };
-use wintf::numerics::Aabb;
+use wintf::numerics::{Aabb, RectF};
 
 use super::present::{MAX_SURFACE_AREA, MAX_SURFACE_SIDE, over_surface_limit};
 use crate::TextLayerError;
+use crate::bindings::{
+    D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_NONE,
+    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_COMPOSITE_MODE_SOURCE_OVER,
+    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_PIXEL_FORMAT,
+    DXGI_FORMAT_B8G8R8A8_UNORM, ID2D1Bitmap1, ID2D1ColorContext, ID2D1DeviceContext, ID2D1Image,
+};
 use crate::region::ScaleContract;
 use crate::scroll_marker::MarkerKind;
 use crate::surface::{
@@ -128,13 +124,14 @@ impl MarkerSurface {
     /// 失敗は `error!` を残して `Err`（節と当たりは前のまま）。
     /// 文字の面と同じ上限（一辺・面積）を越える絵（入力で決まる失敗）は `error!` を残して描かず当たりにも入れず、
     /// 描けたことにする（同じ `shown` では描き直さない＝記録は 1 回）。
-    pub fn draw(
+    pub fn draw<T: Interface>(
         &mut self,
         world: &mut World,
-        dc: &ID2D1DeviceContext,
+        dc: &T,
         shown: &[PlacedMarker],
         scale: &ScaleContract,
     ) -> Result<(), TextLayerError> {
+        let dc = dc.as_interface::<ID2D1DeviceContext>();
         for m in shown.iter().filter(|m| !image_fits(m)) {
             tracing::error!(
                 kind = ?m.kind,
@@ -275,8 +272,8 @@ impl MarkerSurface {
 fn record_arrow(
     dc: &ID2D1DeviceContext,
     bitmap: &ID2D1Bitmap1,
-    dest: &D2D_RECT_F,
-) -> Result<ID2D1CommandList, TextLayerError> {
+    dest: &RectF,
+) -> Result<D2D1CommandList, TextLayerError> {
     // SAFETY: 生きている DC から命令の列を作るだけ。
     let list = unsafe { dc.CreateCommandList() }.map_err(device_err("CreateCommandList(矢印)"))?;
     // SAFETY: 的は直後の EndDraw の後に必ず外す。
@@ -284,22 +281,22 @@ fn record_arrow(
         dc.SetTarget(&list);
         dc.BeginDraw();
     }
-    dc.set_transform(&Matrix3x2::identity());
-    dc.draw_bitmap(
-        bitmap,
+    let shared = D2D1DeviceContext::from_ref(dc);
+    shared.set_transform(&Matrix3x2::identity());
+    shared.draw_bitmap(
+        D2D1Bitmap1::from_ref(bitmap),
         Some(dest),
         1.0,
         D2D1_INTERPOLATION_MODE_LINEAR,
         None,
-        None,
     );
     // SAFETY: BeginDraw と対の EndDraw。的は成否によらず外す。
-    let end = unsafe { dc.EndDraw(None, None) };
+    let end = unsafe { dc.EndDraw(None, None) }.ok();
     // SAFETY: 的を外すだけ。
     unsafe { dc.SetTarget(None::<&ID2D1Image>) };
     end.map_err(device_err("EndDraw(矢印)"))?;
-    // SAFETY: 記録を終えた命令の列を閉じるだけ。
-    unsafe { list.Close() }.map_err(device_err("Close(矢印)"))?;
+    let list = D2D1CommandList::new(list);
+    list.close().map_err(device_err("Close(矢印)"))?;
     Ok(list)
 }
 
@@ -320,11 +317,11 @@ fn marker_span(at: i64, len: u32, k: f32) -> (f32, f32) {
 }
 
 /// 矢印を描く矩形（物理 px）。
-fn marker_draw_rect(m: &PlacedMarker, scale: &ScaleContract) -> D2D_RECT_F {
+fn marker_draw_rect(m: &PlacedMarker, scale: &ScaleContract) -> RectF {
     let k = scale.scale;
     let (left, right) = marker_span(m.at.0, m.image.width, k);
     let (top, bottom) = marker_span(m.at.1, m.image.height, k);
-    D2D_RECT_F {
+    RectF {
         left,
         top,
         right,
@@ -353,6 +350,7 @@ pub(crate) fn marker_bitmap(
         });
     }
     let (mut dpi_x, mut dpi_y) = (0.0f32, 0.0f32);
+    // SAFETY: Windows API 境界。出の場所は生きている局所の 2 つ。
     unsafe { dc.GetDpi(&mut dpi_x, &mut dpi_y) };
     let props = D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
@@ -394,29 +392,29 @@ fn toned_bitmap(
 ) -> Result<ID2D1Bitmap1, TextLayerError> {
     props.pixelFormat.format = intermediate_format(mode);
     props.bitmapOptions = D2D1_BITMAP_OPTIONS_TARGET;
-    let image: ID2D1Image = source.cast().map_err(device_err("ID2D1Image(marker)"))?;
+    let image: &ID2D1Image = source;
     let toned = tone
-        .image(dc, &image)
+        .image(dc, image)
         .map_err(device_err("LeafTone::image(marker)"))?;
     // SAFETY: 中身を渡さない（null）で作る。性質は呼び出しの間だけ生きる。
     let target = unsafe { dc.CreateBitmap(D2D_SIZE_U { width, height }, None, 0, &props) }
         .map_err(device_err("CreateBitmap(marker toned)"))?;
     // 8 ビットの的へも、効果の途中は f16 の精度で計算する。
     prepare_dc(dc, ComposeMode::F16);
-    dc.set_transform(&Matrix3x2::identity());
+    D2D1DeviceContext::from_ref(dc).set_transform(&Matrix3x2::identity());
     // SAFETY: 的は EndDraw の後に成否によらず外す。効果の出力は生きている。
     let end = unsafe {
         dc.SetTarget(&target);
         dc.BeginDraw();
         dc.Clear(None);
         dc.DrawImage(
-            &toned,
+            toned.as_interface::<ID2D1Image>(),
             None,
             None,
             D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
             D2D1_COMPOSITE_MODE_SOURCE_OVER,
         );
-        let end = dc.EndDraw(None, None);
+        let end = dc.EndDraw(None, None).ok();
         dc.SetTarget(None::<&ID2D1Image>);
         end
     };

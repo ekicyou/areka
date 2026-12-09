@@ -13,10 +13,10 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use crate::bindings::{DragFinish, DragQueryFileW, HDROP};
+use crate::bindings::{HWND, LPARAM, LRESULT, WPARAM};
 use bevy_ecs::prelude::Entity;
 use tracing::{debug, info, warn};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::UI::Shell::{DragFinish, DragQueryFileW, HDROP};
 
 use super::lifecycle::DESPAWNED_SKIP_TAG;
 use crate::ecs::window::OnFilesDropped;
@@ -48,7 +48,7 @@ impl Drop for FinishOnDrop {
 
 /// 振り分け表から呼ばれる腕。取っ手 0 → 返す資源が無いので `DragFinish` を呼ばず `warn!` 1 件。
 /// それ以外は最初に [`FinishOnDrop`] を握り、読めなければ `warn!` 1 件で受け手を呼ばない。
-/// 読めれば（0 件でも）[`deliver_dropped_files`] へ渡す。戻り値はどの腕も `Some(LRESULT(0))`。
+/// 読めれば（0 件でも）[`deliver_dropped_files`] へ渡す。戻り値はどの腕も `Some(0)`。
 #[inline]
 pub(super) fn WM_DROPFILES(
     world: &Rc<RefCell<EcsWorld>>,
@@ -57,17 +57,17 @@ pub(super) fn WM_DROPFILES(
     wparam: WPARAM,
     _lparam: LPARAM,
 ) -> HandlerResult {
-    if wparam.0 == 0 {
+    if wparam == 0 {
         warn_read_failed(entity, &DropReadError::NullHandle);
-        return Some(LRESULT(0));
+        return Some(0);
     }
-    let hdrop = HDROP(wparam.0 as _);
+    let hdrop = wparam as HDROP;
     let _finish = FinishOnDrop(hdrop);
     match read_dropped_paths(hdrop) {
         Ok(paths) => deliver_dropped_files(world, entity, paths),
         Err(e) => {
             warn_read_failed(entity, &e);
-            Some(LRESULT(0))
+            Some(0)
         }
     }
 }
@@ -86,18 +86,25 @@ fn warn_read_failed(entity: Entity, error: &DropReadError) {
 /// `OsString::from_wide` で非可逆変換を挟まない。0 件は `Ok(vec![])`。`DragFinish` は呼ばない。
 fn read_dropped_paths(hdrop: HDROP) -> Result<Vec<PathBuf>, DropReadError> {
     // SAFETY: 呼び手が WM_DROPFILES で受けた null でない HDROP（DragFinish 前）を渡す。
-    let total = unsafe { DragQueryFileW(hdrop, u32::MAX, None) };
+    let total = unsafe { DragQueryFileW(hdrop, u32::MAX, windows_core::PWSTR::null(), 0) };
     (0..total)
         .map(|index| {
             let err = DropReadError::Query { index, total };
             // SAFETY: 同上。バッファ無しの問いは終端を除く長さを返す。
-            let len = unsafe { DragQueryFileW(hdrop, index, None) };
+            let len = unsafe { DragQueryFileW(hdrop, index, windows_core::PWSTR::null(), 0) };
             if len == 0 {
                 return Err(err);
             }
             let mut buf = vec![0u16; len as usize + 1];
             // SAFETY: 同上。buf は終端込みの長さを持つ。
-            let got = unsafe { DragQueryFileW(hdrop, index, Some(&mut buf)) } as usize;
+            let got = unsafe {
+                DragQueryFileW(
+                    hdrop,
+                    index,
+                    windows_core::PWSTR(buf.as_mut_ptr()),
+                    buf.len() as u32,
+                )
+            } as usize;
             if got == 0 {
                 return Err(err);
             }
@@ -112,7 +119,7 @@ fn read_dropped_paths(hdrop: HDROP) -> Result<Vec<PathBuf>, DropReadError> {
 ///
 /// `WM_ENDSESSION` の受け手と同じ 4 つの分かれ道: World が借用中 → `warn!`（呼べない）／
 /// entity が破棄済み（終了の直後に届いた）→ [`DESPAWNED_SKIP_TAG`] の `debug!`／
-/// 部品なし → `debug!`／在れば `info!` の上で 1 回呼ぶ。戻り値はどの腕も `Some(LRESULT(0))`
+/// 部品なし → `debug!`／在れば `info!` の上で 1 回呼ぶ。戻り値はどの腕も `Some(0)`
 /// （`WM_DROPFILES` を処理したら 0 を返す）。
 pub(super) fn deliver_dropped_files(
     world: &Rc<RefCell<EcsWorld>>,
@@ -127,7 +134,7 @@ pub(super) fn deliver_dropped_files(
             count,
             "[WM_DROPFILES] World が借用中で投げ込みの受け手を呼べない → この投げ込みは捨てる"
         );
-        return Some(LRESULT(0));
+        return Some(0);
     };
     if w.world().get_entity(entity).is_err() {
         debug!(
@@ -152,7 +159,7 @@ pub(super) fn deliver_dropped_files(
             "[WM_DROPFILES] 投げ込みの関数を持たない窓 → 何もしない"
         );
     }
-    Some(LRESULT(0))
+    Some(0)
 }
 
 #[cfg(test)]

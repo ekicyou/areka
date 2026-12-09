@@ -169,7 +169,7 @@ pub enum PresentError {
 pub(crate) fn device_err(
     context: &'static str,
     repeat: Option<(&'static str, i32)>,
-) -> impl FnOnce(windows::core::Error) -> PresentError {
+) -> impl FnOnce(windows_core::Error) -> PresentError {
     move |e| {
         let hresult = e.code().0;
         if repeat == Some((context, hresult)) {

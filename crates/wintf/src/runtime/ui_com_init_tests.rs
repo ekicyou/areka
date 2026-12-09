@@ -3,13 +3,14 @@
 //! どちらのテストも新しいスレッドで回す（テストのスレッドの COM の状態に左右されない）。
 
 use super::*;
+use crate::bindings::{COINIT_APARTMENTTHREADED, CoUninitialize};
 use log_capture_kit::count_levels;
 
 #[test]
 fn already_sta_thread_is_ok_with_one_warn() {
     std::thread::spawn(|| {
         // SAFETY: このスレッドの COM を STA で初期化し、最後に対で閉じる。
-        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
+        unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_APARTMENTTHREADED as u32) }
             .ok()
             .expect("STA で初期化できるはず");
         let (result, counts) = count_levels(init_ui_com);

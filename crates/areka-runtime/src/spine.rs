@@ -331,7 +331,7 @@ pub use self::wait::{
 /// 窓なしで進める定石。受け手が生きている間は何度でも呼べる。
 pub fn pump_until_idle() {
     // SAFETY: PostQuitMessage は現スレッドの message queue へ quit 要求を積むだけ。
-    unsafe { windows::Win32::UI::WindowsAndMessaging::PostQuitMessage(0) };
+    unsafe { crate::bindings::PostQuitMessage(0) };
     wintf::executor::MessageLoop::run(|_, _| wintf::executor::FilterResult::Forward);
 }
 

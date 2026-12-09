@@ -11,9 +11,11 @@ use windows_core::Interface;
 // 初期化に失敗したら落とす。別の型の apartment に入っているスレッド（`RPC_E_CHANGED_MODE`）は
 // そのまま使い、入っていない apartment を `CoUninitialize` で壊さない。
 fn with_com_initialized<F: FnOnce()>(f: F) {
-    use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
-    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
-    let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    use crate::bindings::{
+        COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize, RPC_E_CHANGED_MODE,
+    };
+    // SAFETY: 予約の引数は null で、このスレッドの COM を初期化するだけ。
+    let hr = unsafe { CoInitializeEx(core::ptr::null_mut(), COINIT_MULTITHREADED as u32) };
     let entered = hr.is_ok();
     assert!(
         entered || hr == RPC_E_CHANGED_MODE,
@@ -21,6 +23,7 @@ fn with_com_initialized<F: FnOnce()>(f: F) {
     );
     f();
     if entered {
+        // SAFETY: 上の CoInitializeEx が成功したスレッドで、対になる解放を 1 回だけ呼ぶ。
         unsafe { CoUninitialize() };
     }
 }
@@ -74,7 +77,7 @@ fn test_resolve_path_relative_is_joined_under_exe_dir() {
 #[test]
 fn load_decoded_bitmap_returns_in_memory_bitmap() {
     use super::systems::load_decoded_bitmap;
-    use windows::Win32::Graphics::Imaging::IWICBitmap;
+    use crate::bindings::IWICBitmap;
 
     with_com_initialized(|| {
         let wic_core = WicCore::new().expect("WicCore creation failed");
@@ -83,7 +86,7 @@ fn load_decoded_bitmap_returns_in_memory_bitmap() {
         let source = load_decoded_bitmap(wic_core.factory(), &path).expect("load_decoded_bitmap");
         // 変換器は IWICBitmap を持たない。メモリの画像だけが cast できる
         assert!(
-            source.cast::<IWICBitmap>().is_ok(),
+            source.get().cast::<IWICBitmap>().is_ok(),
             "decoded source must be an in-memory IWICBitmap, not the format converter"
         );
     });
@@ -113,10 +116,10 @@ fn arrive(world: &mut World, entity: Entity, wic: &WicCore, name: &str) {
     );
 }
 
-fn d2d_bitmap(world: &World, entity: Entity) -> windows::Win32::Graphics::Direct2D::ID2D1Bitmap1 {
+fn d2d_bitmap(world: &World, entity: Entity) -> crate::bindings::ID2D1Bitmap1 {
     world
         .get::<BitmapSourceGraphics>(entity)
-        .and_then(|g| g.bitmap().cloned())
+        .and_then(|g| g.bitmap().map(|b| b.get().clone()))
         .expect("D2D bitmap")
 }
 
@@ -224,6 +227,7 @@ fn alpha_mask_for_previous_image_is_dropped() {
             .get::<BitmapSourceResource>(e)
             .unwrap()
             .source()
+            .get()
             .as_raw() as usize;
         let mask = || AlphaMask::from_pbgra32(&[0xff; 4], 1, 1, 4);
 
@@ -263,20 +267,28 @@ fn alpha_mask_for_previous_image_is_dropped() {
 
 #[test]
 fn oversize_image_gets_empty_list_and_is_not_retried() {
+    use crate::bindings::{GUID_WICPixelFormat32bppPBGRA, IWICBitmapSource, WICBitmapCacheOnLoad};
+    use crate::com::shared::WICBitmapSource;
     use crate::ecs::Size;
     use crate::ecs::graphics::{GraphicsCommandList, GraphicsCore};
     use crate::ecs::layout::Arrangement;
-    use windows::Win32::Graphics::Imaging::{GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad};
 
     with_com_initialized(|| {
         let wic = WicCore::new().expect("WicCore");
         let mut world = World::new();
         let core = GraphicsCore::new().expect("GraphicsCore");
         // 装置の上限を 1 越える幅の画像は、CreateBitmapFromWicBitmap が必ず断る
-        let max = unsafe { core.device_context().expect("dc").GetMaximumBitmapSize() };
+        // SAFETY: 描く文脈は生きた COM の参照で、引数を取らない。
+        let max = unsafe {
+            core.device_context()
+                .expect("dc")
+                .get()
+                .GetMaximumBitmapSize()
+        };
         world.insert_resource(core);
+        // SAFETY: 工場は生きた COM の参照で、形式の GUID は呼び出しの間生きている。
         let source = unsafe {
-            wic.factory().CreateBitmap(
+            wic.factory().get().CreateBitmap(
                 max + 1,
                 1,
                 &GUID_WICPixelFormat32bppPBGRA,
@@ -284,7 +296,8 @@ fn oversize_image_gets_empty_list_and_is_not_retried() {
             )
         }
         .expect("CreateBitmap")
-        .cast()
+        .cast::<IWICBitmapSource>()
+        .map(WICBitmapSource::new)
         .expect("cast");
         let e = world
             .spawn((
@@ -315,16 +328,23 @@ fn oversize_image_gets_empty_list_and_is_not_retried() {
 /// 前の画像を持つ部品へ D2D で作れない画像が着いたら、前の画像を捨てる（次に描くとき古い絵へ戻らない）
 #[test]
 fn failed_bitmap_for_new_image_drops_previous_bitmap() {
+    use crate::bindings::{GUID_WICPixelFormat32bppPBGRA, IWICBitmapSource, WICBitmapCacheOnLoad};
+    use crate::com::shared::WICBitmapSource;
     use crate::ecs::Size;
     use crate::ecs::graphics::GraphicsCore;
     use crate::ecs::layout::Arrangement;
-    use windows::Win32::Graphics::Imaging::{GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad};
 
     with_com_initialized(|| {
         let wic = WicCore::new().expect("WicCore");
         let mut world = World::new();
         let core = GraphicsCore::new().expect("GraphicsCore");
-        let max = unsafe { core.device_context().expect("dc").GetMaximumBitmapSize() };
+        // SAFETY: 描く文脈は生きた COM の参照で、引数を取らない。
+        let max = unsafe {
+            core.device_context()
+                .expect("dc")
+                .get()
+                .GetMaximumBitmapSize()
+        };
         world.insert_resource(core);
         world.insert_resource(WintfTaskPool::with_threads(1));
         let path = asset("test_8x8_rgba.png");
@@ -347,8 +367,9 @@ fn failed_bitmap_for_new_image_drops_previous_bitmap() {
         assert!(world.get::<BitmapSourceGraphics>(e).unwrap().is_valid());
 
         // 装置の上限を越える画像に入れ替わる
+        // SAFETY: 工場は生きた COM の参照で、形式の GUID は呼び出しの間生きている。
         let source = unsafe {
-            wic.factory().CreateBitmap(
+            wic.factory().get().CreateBitmap(
                 max + 1,
                 1,
                 &GUID_WICPixelFormat32bppPBGRA,
@@ -356,7 +377,8 @@ fn failed_bitmap_for_new_image_drops_previous_bitmap() {
             )
         }
         .expect("CreateBitmap")
-        .cast()
+        .cast::<IWICBitmapSource>()
+        .map(WICBitmapSource::new)
         .expect("cast");
         world
             .entity_mut(e)

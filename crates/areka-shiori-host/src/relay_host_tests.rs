@@ -4,17 +4,17 @@ use std::cell::RefCell;
 use std::sync::Once;
 
 use areka_shiori_host_ipc::read_copydata;
+use core::ptr::null_mut;
 use shiori4_host::{Host, SHIORI_500_INTERNAL_SERVER_ERROR};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_MESSAGE, MSG, PM_REMOVE, PeekMessageW,
-    RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COPYDATA, WM_NULL, WNDCLASSW,
-};
-use windows::core::w;
+use windows_core::{PCWSTR, w};
 
+use crate::bindings::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, HWND, HWND_MESSAGE, MSG, PM_REMOVE,
+    PeekMessageW, RegisterClassW, WM_COPYDATA, WM_NULL, WNDCLASSW,
+};
 use crate::log::take_helper_log;
 
-const CLASS: windows::core::PCWSTR = w!("areka-shiori-host-relay-host-tests");
+const CLASS: PCWSTR = w!("areka-shiori-host-relay-host-tests");
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 受信窓の役の答え方: 届いた番号に `seq_offset` を足した番号で答える（`None` は答えない）。
@@ -31,16 +31,16 @@ std::thread_local! {
 unsafe extern "system" fn inbox_wnd_proc(
     hwnd: HWND,
     msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
-    if msg != WM_COPYDATA {
+    wparam: usize,
+    lparam: isize,
+) -> isize {
+    if msg != WM_COPYDATA as u32 {
         // SAFETY: Win32 境界。既定の手続きへ委譲する。
         return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
     }
     // SAFETY: WM_COPYDATA の配送中に OS が渡した lparam をその中で読む。
-    let Some((dw_data, _, payload)) = (unsafe { read_copydata(lparam.0) }) else {
-        return LRESULT(0);
+    let Some((dw_data, _, payload)) = (unsafe { read_copydata(lparam) }) else {
+        return 0;
     };
     assert_eq!(dw_data, MsgTag::HostRequest.as_u32() as usize);
     let (seq, deadline, text) = frames::decode_host_query(&payload).expect("HostRequest の枠");
@@ -53,7 +53,7 @@ unsafe extern "system" fn inbox_wnd_proc(
                 .deliver(seq.wrapping_add(offset), 200, "Value: answered\r\n");
         }
     });
-    LRESULT(1)
+    1
 }
 
 /// 同じスレッドの message-only 窓（送りは手続きの直接の呼び出しになり、時間の揺れが無い）。
@@ -69,32 +69,33 @@ fn create_window() -> HWND {
         assert_ne!(unsafe { RegisterClassW(&wc) }, 0, "RegisterClassW");
     });
     // SAFETY: Win32 境界。登録済みのクラスで message-only 窓を作る。
-    unsafe {
+    let hwnd = unsafe {
         CreateWindowExW(
-            WINDOW_EX_STYLE(0),
+            0,
             CLASS,
             w!(""),
-            WINDOW_STYLE(0),
             0,
             0,
             0,
             0,
-            Some(HWND_MESSAGE),
-            None,
-            None,
-            None,
+            0,
+            HWND_MESSAGE,
+            null_mut(),
+            null_mut(),
+            null_mut(),
         )
-    }
-    .expect("CreateWindowExW")
+    };
+    assert!(!hwnd.is_null(), "CreateWindowExW");
+    hwnd
 }
 
 fn destroy(hwnd: HWND) {
     // SAFETY: Win32 境界。このスレッドで作った窓を壊す。
-    unsafe { DestroyWindow(hwnd) }.expect("DestroyWindow");
+    unsafe { DestroyWindow(hwnd) }.ok().expect("DestroyWindow");
 }
 
 fn u32_of(hwnd: HWND) -> u32 {
-    hwnd.0 as usize as u32
+    hwnd as usize as u32
 }
 
 fn install(slot: &Arc<QuerySlot>, seq_offset: Option<u32>) {
@@ -241,8 +242,16 @@ fn wake_posts_null_message_to_own_window() {
     relay.wake();
     let mut msg = MSG::default();
     // SAFETY: Win32 境界。自スレッドの窓宛ての WM_NULL を取り出すだけ。
-    let got = unsafe { PeekMessageW(&mut msg, Some(me), WM_NULL, WM_NULL, PM_REMOVE) };
+    let got = unsafe {
+        PeekMessageW(
+            &mut msg,
+            me,
+            WM_NULL as u32,
+            WM_NULL as u32,
+            PM_REMOVE as u32,
+        )
+    };
     assert!(got.as_bool());
-    assert_eq!(msg.message, WM_NULL);
+    assert_eq!(msg.message, WM_NULL as u32);
     destroy(me);
 }

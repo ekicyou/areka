@@ -1,12 +1,12 @@
 use super::loopback_tests::stand_in_parent;
 use super::*;
+use crate::bindings::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
 use crate::proxy_test_support::{TestRoot, v4_copy};
 use areka_shiori_host_ipc::frames::{
     LoadAck, QUERY_TIMEOUT, V4Method, decode_v4_reply, encode_host_reply, encode_v4_call,
     encode_v4_reply,
 };
 use std::rc::Rc;
-use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
 
 /// 試験用の v4 DLL を読んだ helper の窓（受信窓なし）と、親に届いた全部の返事。
 /// 落ちる順は helper → 親 → 根。
@@ -151,7 +151,9 @@ fn a_post_from_another_thread_is_pumped_on_wm_null() {
     for _ in 0..500 {
         let mut msg = MSG::default();
         // SAFETY: Win32 境界。このスレッドの窓に届いたメッセージを取り出して配るだけ。
-        while unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
+        while unsafe { PeekMessageW(&mut msg, core::ptr::null_mut(), 0, 0, PM_REMOVE as u32) }
+            .as_bool()
+        {
             // SAFETY: 直前に取り出したメッセージを配るだけ。
             unsafe { DispatchMessageW(&msg) };
         }

@@ -20,16 +20,16 @@
 //! 正規 UNLOAD 終了経路と両立する（先に UNLOAD で正常終了していれば job には対象が残らず無害）。
 //!
 //! Job Object の呼び出しはこのモジュールにまとめる（[`process_host`](crate::process_host) も
-//! 起こし方・待ち方・標準エラーの読みで `windows` を使う）。
+//! 起こし方・待ち方・標準エラーの読みで Win32 の束縛を使う）。
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::process::Child;
 
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
-use windows::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JobObjectExtendedLimitInformation, SetInformationJobObject,
+use crate::bindings::{
+    AssignProcessToJobObject, CloseHandle, CreateJobObjectW, HANDLE,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+    SetInformationJobObject,
 };
 
 /// spawn 済み `child`（helper）を `KILL_ON_JOB_CLOSE` 付き Job Object へ割り当て、その
@@ -48,30 +48,31 @@ pub(crate) fn attach_kill_on_close_job(child: &Child) -> Option<OwnedHandle> {
     // 明示 CloseHandle で確実に解放する（二重クローズなし）。
     unsafe {
         // 非継承ハンドルの無名 job（子は job ハンドルを継承しない）。
-        let job: HANDLE = match CreateJobObjectW(None, None) {
-            Ok(h) => h,
-            Err(e) => {
-                tracing::error!(
-                    target: crate::process_host::LOG_TARGET,
-                    error = %e,
-                    "helper 孤児化防止: CreateJobObject 失敗（縮退）"
-                );
-                return None;
-            }
-        };
+        let job: HANDLE = CreateJobObjectW(core::ptr::null_mut(), windows_core::PCWSTR::null());
+        if job.is_null() {
+            let e = windows_core::Error::from_thread();
+            tracing::error!(
+                target: crate::process_host::LOG_TARGET,
+                error = %e,
+                "helper 孤児化防止: CreateJobObject 失敗（縮退）"
+            );
+            return None;
+        }
 
         // KILL_ON_JOB_CLOSE（job の最後のハンドルが閉じたら所属プロセスを全 kill）と
         //    SILENT_BREAKAWAY_OK（helper が起こしたプロセス＝SHIORI の子は job に入らず、ゴーストを
         //    閉じても残る＝SSP と同じ向き）を設定する。helper 自身は job に残る。
         let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         info.BasicLimitInformation.LimitFlags =
-            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
+            (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK) as u32;
         if let Err(e) = SetInformationJobObject(
             job,
             JobObjectExtendedLimitInformation,
-            core::ptr::addr_of!(info) as *const core::ffi::c_void,
+            core::ptr::addr_of_mut!(info).cast(),
             core::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-        ) {
+        )
+        .ok()
+        {
             tracing::error!(
                 target: crate::process_host::LOG_TARGET,
                 error = %e,
@@ -81,8 +82,7 @@ pub(crate) fn attach_kill_on_close_job(child: &Child) -> Option<OwnedHandle> {
             return None;
         }
 
-        let child_handle = HANDLE(child.as_raw_handle());
-        if let Err(e) = AssignProcessToJobObject(job, child_handle) {
+        if let Err(e) = AssignProcessToJobObject(job, child.as_raw_handle()).ok() {
             tracing::error!(
                 target: crate::process_host::LOG_TARGET,
                 error = %e,
@@ -92,18 +92,16 @@ pub(crate) fn attach_kill_on_close_job(child: &Child) -> Option<OwnedHandle> {
             return None;
         }
 
-        Some(OwnedHandle::from_raw_handle(job.0))
+        Some(OwnedHandle::from_raw_handle(job))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bindings::QueryInformationJobObject;
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
-    use windows::Win32::System::JobObjects::{
-        JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, QueryInformationJobObject,
-    };
 
     /// 約 60 秒生きる子（`ping` をじかに起こす。`cmd /c` を挟むと孫が残る＝`terminator_tests.rs` と同じ）。
     fn long_lived() -> std::process::Child {
@@ -125,24 +123,27 @@ mod tests {
         // SAFETY: `job` は生きている job の取っ手。`info` は渡す長さの書き込み先。
         unsafe {
             QueryInformationJobObject(
-                Some(HANDLE(job.as_raw_handle())),
+                job.as_raw_handle(),
                 JobObjectExtendedLimitInformation,
                 core::ptr::addr_of_mut!(info).cast(),
                 core::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-                None,
+                core::ptr::null_mut(),
             )
         }
+        .ok()
         .expect("job の旗を読み戻せる");
         let flags = info.BasicLimitInformation.LimitFlags;
         let _ = child.kill();
         let _ = child.wait();
-        assert!(
-            flags.contains(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE),
-            "{flags:?}"
+        assert_ne!(
+            flags & JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE as u32,
+            0,
+            "{flags:#x}"
         );
-        assert!(
-            flags.contains(JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK),
-            "{flags:?}"
+        assert_ne!(
+            flags & JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK as u32,
+            0,
+            "{flags:#x}"
         );
     }
 

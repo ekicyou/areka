@@ -82,9 +82,9 @@
 
 use std::collections::BTreeSet;
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::NonSendMarker;
-use windows::Win32::Foundation::HWND;
 
 use super::WindowHandle;
 #[cfg(test)]

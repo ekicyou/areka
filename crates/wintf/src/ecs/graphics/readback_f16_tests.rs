@@ -1,12 +1,14 @@
 //! 両方の合成の色空間の入れ物の 3 つの読み（1 画素・全体・待たない全体）の一致・控え・白の倍率への無関係（WARP）。
 
 use super::*;
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
+use crate::bindings::{
+    D2D_RECT_F, D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_COLOR_F, D2D1_MAP_OPTIONS_READ, D2D1_MAPPED_RECT,
+};
+use crate::bindings::{DirectXAlphaMode, DirectXPixelFormat};
+use crate::bindings::{ICompositionSurface, Size};
 use crate::ecs::graphics::WucGraphicsResource;
 use crate::ecs::graphics::color::SurfaceTone;
-use windows::Foundation::Size;
-use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
-use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows_numerics::Matrix3x2;
 
 const SIZE: (u32, u32) = (8, 8);
@@ -24,10 +26,10 @@ fn rect(left: f32, top: f32, right: f32, bottom: f32) -> D2D_RECT_F {
 fn scene(mode: ComposeMode) -> (World, Entity) {
     // SAFETY: 呼ぶスレッドの COM を MTA で初期化するだけ（既に初期化済みでも害は無い）。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let core = GraphicsCore::new_warp().expect("GraphicsCore");
-    let d2d = core.d2d_device().expect("d2d");
+    let d2d = core.d2d_device().expect("d2d").get();
     let resource = WucGraphicsResource::new(d2d).expect("WUC");
     // SAFETY: Windows API 境界。有効な装置から DC を作り、命令の列を 1 本記録して閉じる。
     let (dc, list) = unsafe {
@@ -60,18 +62,19 @@ fn scene(mode: ComposeMode) -> (World, Entity) {
             let brush = dc.CreateSolidColorBrush(&color, None).unwrap();
             dc.FillRectangle(&area, &brush);
         }
-        dc.EndDraw(None, None).unwrap();
-        dc.SetTarget(None);
-        list.Close().unwrap();
+        dc.EndDraw(None, None).ok().unwrap();
+        dc.SetTarget(None::<&ID2D1Image>);
+        list.Close().ok().unwrap();
         (dc, list)
     };
     let drawing = resource
         .graphics_device()
         .expect("graphics_device")
+        .get()
         .CreateDrawingSurface(
             Size {
-                Width: SIZE.0 as f32,
-                Height: SIZE.1 as f32,
+                width: SIZE.0 as f32,
+                height: SIZE.1 as f32,
             },
             DirectXPixelFormat::B8G8R8A8UIntNormalized,
             DirectXAlphaMode::Premultiplied,
@@ -80,9 +83,14 @@ fn scene(mode: ComposeMode) -> (World, Entity) {
     let brush = resource
         .compositor()
         .expect("compositor")
-        .CreateSurfaceBrushWithSurface(&drawing)
+        .get()
+        .CreateSurfaceBrushWithSurface(&drawing.cast::<ICompositionSurface>().unwrap())
         .expect("brush");
-    let mut sg = SurfaceGraphics::new(drawing, brush, SIZE);
+    let mut sg = SurfaceGraphics::new(
+        crate::com::shared::CompositionDrawingSurface::new(drawing),
+        crate::com::shared::CompositionSurfaceBrush::new(brush),
+        SIZE,
+    );
     let mut comp = SurfaceComposite::new(&dc, SIZE).expect("入れ物");
     comp.set_tone(SurfaceTone {
         mode,
@@ -121,7 +129,7 @@ fn set_tone(world: &mut World, owner: Entity, tone: SurfaceTone) {
 fn three_reads(world: &World, owner: Entity) -> Vec<u8> {
     let comp = comp(world, owner);
     let core = world.resource::<GraphicsCore>();
-    let all = comp.read_all(core.d2d_device().unwrap()).unwrap();
+    let all = comp.read_all(core.d2d_device().unwrap().get()).unwrap();
     let pending = enqueue_surface_read(world, owner)
         .expect("enqueue")
         .expect("積めない")
@@ -166,7 +174,7 @@ fn second_read_of_same_pixel_and_generation_skips_the_gpu() {
 fn u8_reads_return_the_container_bytes_as_is() {
     let (world, owner) = scene(ComposeMode::U8);
     let comp = comp(&world, owner);
-    let device = world.resource::<GraphicsCore>().d2d_device().unwrap();
+    let device = world.resource::<GraphicsCore>().d2d_device().unwrap().get();
     let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
     // SAFETY: Windows API 境界。新しい DC の写し先へ入れ物を写して読むだけ。`bits` は `pitch` 刻みの `h` 行。
     let raw = unsafe {
@@ -180,14 +188,21 @@ fn u8_reads_return_the_container_bytes_as_is() {
             D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
         )
         .unwrap();
-        staging.CopyFromBitmap(None, comp.bitmap(), None).unwrap();
-        let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).unwrap();
+        staging
+            .CopyFromBitmap(None, comp.bitmap(), None)
+            .ok()
+            .unwrap();
+        let mut mapped = D2D1_MAPPED_RECT::default();
+        staging
+            .Map(D2D1_MAP_OPTIONS_READ, &mut mapped)
+            .ok()
+            .unwrap();
         let pitch = mapped.pitch as usize;
         let rows = std::slice::from_raw_parts(mapped.bits, (h - 1) * pitch + w * 4);
         let raw: Vec<u8> = (0..h)
             .flat_map(|y| rows[y * pitch..y * pitch + w * 4].iter().copied())
             .collect();
-        staging.Unmap().unwrap();
+        staging.Unmap().ok().unwrap();
         raw
     };
     assert!(raw.chunks(4).any(|p| p[3] != 0 && p[3] != 255));

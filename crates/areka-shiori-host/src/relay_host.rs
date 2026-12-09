@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use areka_shiori_host_ipc::{IpcError, MsgTag, frames, hwnd_from_u32};
 use shiori4_host::{Host, Post, ShioriResponse};
-use windows::Win32::System::SystemInformation::GetTickCount64;
 
+use crate::bindings::GetTickCount64;
 use crate::log::helper_log;
 use crate::uplink::{Outbound, UplinkSender};
 use crate::window::wake_self;

@@ -1,0 +1,8 @@
+--out crates/areka-shiori-testdll-loadu/src/bindings.rs
+--dead-code
+--filter
+  ERROR_ACCESS_DENIED
+  GlobalAlloc
+  GlobalFree
+  HGLOBAL
+  SetLastError

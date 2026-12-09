@@ -1,4 +1,6 @@
 use super::init::format_entity_name;
+use crate::SetWindowPosFlags;
+use crate::bindings::SWP_NOMOVE;
 use crate::ecs::drag::WindowDragging;
 use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
 use crate::ecs::graphics::{
@@ -11,7 +13,6 @@ use crate::ecs::window::{SetWindowPosCommand, Window, WindowHandle, WindowPos};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use tracing::{debug, trace, warn};
-use windows::Win32::UI::WindowsAndMessaging::SWP_NOMOVE;
 
 /// WindowPos変更時にSetWindowPosコマンドをキューに追加
 ///
@@ -42,8 +43,8 @@ pub fn apply_window_pos_changes(
         let size = window_pos.size.unwrap_or_default();
 
         // CW_USEDEFAULT は窓作成時の初期値: 座標変換せず初期配置を優先する
-        if position.x == windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT
-            || size.width == windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT
+        if position.x == crate::bindings::CW_USEDEFAULT
+            || size.width == crate::bindings::CW_USEDEFAULT
         {
             trace!(
                 entity = %entity_name(),
@@ -73,7 +74,7 @@ pub fn apply_window_pos_changes(
         let hwnd_insert_after = window_pos.get_hwnd_insert_after();
 
         if is_dragging {
-            flags |= SWP_NOMOVE;
+            flags |= SetWindowPosFlags(SWP_NOMOVE as u32);
         }
 
         debug!(
@@ -87,7 +88,7 @@ pub fn apply_window_pos_changes(
         );
 
         let cmd = SetWindowPosCommand::new(
-            window_handle.hwnd,
+            *window_handle,
             x,
             y,
             width,

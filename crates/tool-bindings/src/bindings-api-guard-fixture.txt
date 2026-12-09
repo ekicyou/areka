@@ -1,0 +1,8 @@
+--out tools/bindings-api-guard-fixture/src/bindings.rs
+--dead-code
+--filter
+  HWND
+  IPersist
+  POINT
+  RECT
+  WM_CLOSE

@@ -575,8 +575,7 @@ fn real_font_cursor_model() -> areka_parsers::balloon::BalloonModel {
 /// 同一に配られること（読み戻した塗りの上端がヒット矩形の上端に一致）も固定する。
 #[test]
 fn hover_move_and_release_leave_no_residue_with_band_offset_readback() {
-    use windows::Win32::Graphics::DirectWrite::DWRITE_FACTORY_TYPE_SHARED;
-    use wintf::com::dwrite::dwrite_create_factory;
+    use crate::draw::test_support::shared_factory;
 
     use crate::choice::{highlight_band_extent, highlight_band_offset};
     use crate::draw::{DWriteMetrics, ResolvedFont};
@@ -588,7 +587,7 @@ fn hover_move_and_release_leave_no_residue_with_band_offset_readback() {
 
     // 実フォントが在ることを先に確かめる（代替フォントへ縮退すると寄せが 0 になり、
     // 「寄せが効いていない」のか「フォントが無い」のかが区別できないまま赤くなる）。
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let metrics = DWriteMetrics::new(
         &factory,
         &ResolvedFont::resolve(&model),

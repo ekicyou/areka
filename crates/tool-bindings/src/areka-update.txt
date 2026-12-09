@@ -1,0 +1,25 @@
+--out crates/areka-update/src/bindings.rs
+--dead-code
+--filter
+  BCRYPT_MD5_ALG_HANDLE
+  BCryptHash
+  FreeLibrary
+  HMODULE
+  LOAD_LIBRARY_AS_IMAGE_RESOURCE
+  LoadLibraryExW
+  URL_COMPONENTS
+  WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
+  WINHTTP_FLAG_SECURE
+  WINHTTP_QUERY_FLAG_NUMBER
+  WINHTTP_QUERY_STATUS_CODE
+  WinHttpCloseHandle
+  WinHttpConnect
+  WinHttpCrackUrl
+  WinHttpOpen
+  WinHttpOpenRequest
+  WinHttpQueryDataAvailable
+  WinHttpQueryHeaders
+  WinHttpReadData
+  WinHttpReceiveResponse
+  WinHttpSendRequest
+  WinHttpSetTimeouts

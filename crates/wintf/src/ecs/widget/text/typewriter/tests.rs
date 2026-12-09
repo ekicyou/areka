@@ -1,4 +1,5 @@
 use super::*;
+use crate::com::shared::D2D1CommandList;
 use crate::ecs::graphics::{GraphicsCommandList, GraphicsCore};
 use crate::ecs::layout::Arrangement;
 use crate::ecs::layout::metrics::Size;
@@ -6,7 +7,6 @@ use crate::ecs::widget::text::typewriter_layout::init_typewriter_layout;
 use bevy_ecs::prelude::*;
 use dola::TimeSpan;
 use dola::time::testing::{at_ms, ms};
-use windows::Win32::Graphics::Direct2D::ID2D1CommandList;
 
 mod cache;
 mod draw;
@@ -69,7 +69,7 @@ fn sized(width: f32, height: f32) -> Arrangement {
     }
 }
 
-fn list_of(world: &World, entity: Entity) -> Option<Option<ID2D1CommandList>> {
+fn list_of(world: &World, entity: Entity) -> Option<Option<D2D1CommandList>> {
     world
         .get::<GraphicsCommandList>(entity)
         .map(|l| l.command_list().cloned())

@@ -1,10 +1,12 @@
 use std::sync::atomic::AtomicBool;
 
+use crate::bindings::ICompositionTarget;
+use crate::com::shared::{
+    CompositionDrawingSurface, CompositionSurfaceBrush, DesktopWindowTarget, Visual,
+};
 use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::prelude::*;
 use bevy_ecs::world::DeferredWorld;
-use windows::UI::Composition::Desktop::DesktopWindowTarget;
-use windows::UI::Composition::{CompositionDrawingSurface, CompositionSurfaceBrush, Visual};
 
 use super::color::SurfaceTone;
 use super::composite::SurfaceComposite;
@@ -21,10 +23,12 @@ pub struct HasGraphicsResources;
 #[component(storage = "SparseSet")]
 pub struct WindowGraphics {
     inner: Option<DesktopWindowTarget>,
+    composition_target: Option<ICompositionTarget>,
     generation: u32,
 }
 
-// SAFETY: WindowGraphics は `DesktopWindowTarget` を持つ。
+// SAFETY: WindowGraphics は `DesktopWindowTarget` と、同じ物の基のインターフェース `ICompositionTarget` を持つ。
+// 2 つの欄は同時に作られ同時に放される。以下はどちらの欄にも当てはまる。
 // 作る: UI スレッド（GraphicsSetup の `init_window_graphics`。`single_threaded_schedules` が 13 本のスケジュールを
 // UI スレッドに固定する）。使う: 同じ UI スレッドの係だけ（GraphicsSetup の `init_window_graphics`・
 // `invalidate_dependent_components`、PreRenderSurface の `window_visual_integration_system`。
@@ -39,16 +43,23 @@ unsafe impl Send for WindowGraphics {}
 unsafe impl Sync for WindowGraphics {}
 
 impl WindowGraphics {
+    /// `composition_target` は `target` の基のインターフェース（`SetRoot` はそちらにだけ在る）。
     /// `generation` は作り直しの回数。初回は 0、作り直しでは前の番号 + 1 を渡す。
-    pub fn new(target: DesktopWindowTarget, generation: u32) -> Self {
+    pub(crate) fn new(
+        target: DesktopWindowTarget,
+        composition_target: ICompositionTarget,
+        generation: u32,
+    ) -> Self {
         Self {
             inner: Some(target),
+            composition_target: Some(composition_target),
             generation,
         }
     }
 
     pub fn invalidate(&mut self) {
         self.inner = None;
+        self.composition_target = None;
     }
 
     pub fn is_valid(&self) -> bool {
@@ -61,6 +72,10 @@ impl WindowGraphics {
 
     pub fn get_target(&self) -> Option<&DesktopWindowTarget> {
         self.inner.as_ref()
+    }
+
+    pub(crate) fn composition_target(&self) -> Option<&ICompositionTarget> {
+        self.composition_target.as_ref()
     }
 }
 
@@ -99,12 +114,13 @@ fn on_visual_graphics_remove(world: DeferredWorld, hook: HookContext) {
     if let Some(vg) = world.get::<VisualGraphics>(hook.entity)
         && let (Some(parent), Some(visual)) = (&vg.parent_visual, &vg.inner)
     {
-        use windows::core::Interface;
+        use windows_core::Interface;
         // フックには Err を返す先が無いので記録だけ。親が先に消えた場合があるので debug!
         if let Err(e) = parent
-            .cast::<windows::UI::Composition::ContainerVisual>()
+            .get()
+            .cast::<crate::bindings::ContainerVisual>()
             .and_then(|cv| cv.Children())
-            .and_then(|c| c.Remove(visual))
+            .and_then(|c| c.Remove(visual.get()))
         {
             tracing::debug!(entity = ?hook.entity, error = ?e, "[on_visual_graphics_remove] Remove from parent failed");
         }

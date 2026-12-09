@@ -1,27 +1,25 @@
+use crate::bindings::*;
 use crate::com::d2d::*;
 use crate::com::d3d11::*;
 use crate::com::dwrite::*;
-use bevy_ecs::prelude::*;
-use tracing::{debug, error, info, warn};
-use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Direct3D::*;
-use windows::Win32::Graphics::Direct3D11::*;
-use windows::Win32::Graphics::DirectWrite::*;
-use windows::Win32::Graphics::Dxgi::*;
-use windows::Win32::System::Threading::{
-    CreateEventW, INFINITE, RegisterWaitForSingleObject, UnregisterWaitEx, WT_EXECUTEDEFAULT,
+use crate::com::shared::{
+    D2D1Device, D2D1DeviceContext, D2D1Factory, D3D11Device, DWriteFactory2, DXGIDevice4,
 };
-use windows::core::{HRESULT, Interface, Result};
+use crate::ecs::window::ModuleHandle;
+use bevy_ecs::prelude::*;
+use core::ffi::c_void;
+use core::ptr::null_mut;
+use tracing::{debug, error, info, warn};
+use windows_core::{Error, HRESULT, Interface, PCWSTR, Result};
 
 #[derive(Debug)]
 struct GraphicsCoreInner {
-    pub d3d: ID3D11Device,
+    pub d3d: D3D11Device,
     pub dxgi: IDXGIDevice4,
     pub d2d_factory: ID2D1Factory1,
     pub d2d: ID2D1Device,
     pub d2d_device_context: ID2D1DeviceContext, // グローバル共有DeviceContext
-    pub dwrite_factory: IDWriteFactory2,
+    pub dwrite_factory: DWriteFactory2,
     /// 装置の失いの OS の知らせ（持つだけで捨てるときに後始末する・登録に失敗したら None・描画の失敗で気づく道だけで動く）。
     _lost_watch: Option<DeviceLostWatch>,
 }
@@ -42,54 +40,63 @@ impl DeviceLostWatch {
     fn register(d3d: &ID3D11Device, on_lost: fn()) -> Result<Self> {
         let device: ID3D11Device4 = d3d.cast()?;
         // 自動で戻るイベント: 1 回鳴るごとに待ちの係が 1 回だけ呼ばれる。
-        let event = unsafe { CreateEventW(None, false, false, None)? };
-        let cookie = match unsafe { device.RegisterDeviceRemovedEvent(event) } {
-            Ok(cookie) => cookie,
-            Err(e) => {
-                if let Err(close) = unsafe { CloseHandle(event) } {
-                    error!(error = ?close, "[GraphicsCore] CloseHandle of device-removed event failed");
-                }
-                return Err(e);
+        // SAFETY: Windows API 境界。属性も名前も渡さない。
+        let event = unsafe { CreateEventW(null_mut(), false.into(), false.into(), PCWSTR::null()) };
+        if event.is_null() {
+            return Err(Error::from_thread());
+        }
+        let mut cookie = 0;
+        // SAFETY: Windows API 境界。event は今作った生きたイベントで、出の先は生きている u32 1 つ。
+        if let Err(e) = unsafe { device.RegisterDeviceRemovedEvent(event, &mut cookie) }.ok() {
+            // SAFETY: 今作って誰にも渡していないイベントを閉じる。
+            if let Err(close) = unsafe { CloseHandle(event) }.ok() {
+                error!(error = ?close, "[GraphicsCore] CloseHandle of device-removed event failed");
             }
-        };
+            return Err(e);
+        }
         // 待ちの登録に失敗したら、ここで捨てて Drop に札とイベントを片づけさせる。
         let mut watch = Self {
             device,
             cookie,
             event,
-            wait: HANDLE::default(),
+            wait: null_mut(),
         };
+        // SAFETY: Windows API 境界。出の先は生きている HANDLE 1 つで、context は `fn()` のポインタ（'static）。
         unsafe {
             RegisterWaitForSingleObject(
                 &mut watch.wait,
                 event,
                 Some(on_device_lost_signal),
-                Some(on_lost as *const core::ffi::c_void),
+                on_lost as *mut c_void,
                 INFINITE,
-                WT_EXECUTEDEFAULT,
-            )?
-        };
+                WT_EXECUTEDEFAULT as u32,
+            )
+        }
+        .ok()?;
         Ok(watch)
     }
 }
 
 impl Drop for DeviceLostWatch {
     fn drop(&mut self) {
-        if !self.wait.is_invalid() {
+        if !self.wait.is_null() {
             // INVALID_HANDLE_VALUE＝走っている係が終わるまで待ってから外す。
-            if let Err(e) = unsafe { UnregisterWaitEx(self.wait, Some(INVALID_HANDLE_VALUE)) } {
+            // SAFETY: wait は登録が書いた待ちの handle で、ここで 1 度だけ外す。
+            if let Err(e) = unsafe { UnregisterWaitEx(self.wait, INVALID_HANDLE_VALUE) }.ok() {
                 error!(error = ?e, "[GraphicsCore] UnregisterWaitEx of device-removed wait failed");
             }
         }
+        // SAFETY: cookie は同じ装置の登録が返した札で、ここで 1 度だけ外す。
         unsafe { self.device.UnregisterDeviceRemoved(self.cookie) };
-        if let Err(e) = unsafe { CloseHandle(self.event) } {
+        // SAFETY: event は登録で作ったイベントで、待ちと知らせを外した後に 1 度だけ閉じる。
+        if let Err(e) = unsafe { CloseHandle(self.event) }.ok() {
             error!(error = ?e, "[GraphicsCore] CloseHandle of device-removed event failed");
         }
     }
 }
 
 /// スレッドプールの待ちの係。旗を立てる関数を呼ぶだけで、WUC にも D3D にも触らない。
-unsafe extern "system" fn on_device_lost_signal(context: *mut core::ffi::c_void, _timed_out: bool) {
+unsafe extern "system" fn on_device_lost_signal(context: *mut c_void, _timed_out: BOOLEAN) {
     // SAFETY: context は `DeviceLostWatch::register` が渡した `fn()` のポインタ。
     let on_lost: fn() = unsafe { std::mem::transmute(context) };
     on_lost();
@@ -107,7 +114,11 @@ pub fn check_device_removed(gc: Option<ResMut<GraphicsCore>>) {
     let Some(mut gc) = gc else {
         return;
     };
-    let Some(Err(e)) = gc.d3d().map(|d3d| unsafe { d3d.GetDeviceRemovedReason() }) else {
+    // SAFETY: Windows API 境界。生きた装置に失いの理由を問うだけ。
+    let Some(Err(e)) = gc
+        .d3d()
+        .map(|d3d| unsafe { d3d.get().GetDeviceRemovedReason() }.ok())
+    else {
         return;
     };
     error!(
@@ -162,9 +173,10 @@ impl GraphicsCore {
         info!(?driver, "[GraphicsCore] Initialization started");
 
         let d3d = create_device_3d(driver)?;
-        let dxgi = d3d.cast()?;
+        let dxgi: IDXGIDevice4 = d3d.get().cast()?;
         let d2d_factory = create_d2d_factory()?;
         // 公開する工場から装置を作る（D2D1CreateDevice は別の工場を新しく作ってしまう）。
+        // SAFETY: Windows API 境界。dxgi は今作った生きた装置。
         let d2d = unsafe { d2d_factory.CreateDevice(&dxgi)? };
 
         let d2d_device_context = d2d.create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
@@ -172,7 +184,7 @@ impl GraphicsCore {
 
         let dwrite_factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED)?;
 
-        let _lost_watch = DeviceLostWatch::register(&d3d, on_lost)
+        let _lost_watch = DeviceLostWatch::register(d3d.get(), on_lost)
             .inspect_err(|e| {
                 error!(
                     error = ?e,
@@ -203,7 +215,7 @@ impl GraphicsCore {
     /// 描画の失敗を受け、装置が失われていれば自分を無効にして true を返す。
     ///
     /// 既に無効なら false（2 度目の記録を出さない）。失いでない失敗の記録は呼び出し元が残す。
-    pub(crate) fn note_draw_failure(&mut self, error: &windows::core::Error) -> bool {
+    pub(crate) fn note_draw_failure(&mut self, error: &Error) -> bool {
         let Some(removed_reason) = self.lost_reason(error) else {
             return false;
         };
@@ -218,14 +230,15 @@ impl GraphicsCore {
     }
 
     /// 描画の失敗が装置の失いかだけを判じる（記録も無効化もしない・読み戻しが使う）。無効なら false。
-    pub(crate) fn is_lost_failure(&self, error: &windows::core::Error) -> bool {
+    pub(crate) fn is_lost_failure(&self, error: &Error) -> bool {
         self.lost_reason(error).is_some()
     }
 
     /// 装置の失いなら `GetDeviceRemovedReason()` の値。失いでないか既に無効なら `None`。
-    fn lost_reason(&self, error: &windows::core::Error) -> Option<HRESULT> {
+    fn lost_reason(&self, error: &Error) -> Option<HRESULT> {
         let inner = self.inner.as_ref()?;
-        let removed_reason = match unsafe { inner.d3d.GetDeviceRemovedReason() } {
+        // SAFETY: Windows API 境界。生きた装置に失いの理由を問うだけ。
+        let removed_reason = match unsafe { inner.d3d.get().GetDeviceRemovedReason() }.ok() {
             Ok(()) => S_OK,
             Err(e) => e.code(),
         };
@@ -236,29 +249,33 @@ impl GraphicsCore {
         self.inner.is_some()
     }
 
-    pub fn d2d_factory(&self) -> Option<&ID2D1Factory> {
-        self.inner.as_ref().map(|i| &*i.d2d_factory)
+    pub fn d2d_factory(&self) -> Option<&D2D1Factory> {
+        self.inner
+            .as_ref()
+            .map(|i| D2D1Factory::from_ref::<ID2D1Factory>(&i.d2d_factory))
     }
 
-    pub fn d2d_device(&self) -> Option<&ID2D1Device> {
-        self.inner.as_ref().map(|i| &i.d2d)
+    pub fn d2d_device(&self) -> Option<&D2D1Device> {
+        self.inner.as_ref().map(|i| D2D1Device::from_ref(&i.d2d))
     }
 
-    pub fn dwrite_factory(&self) -> Option<&IDWriteFactory2> {
+    pub fn dwrite_factory(&self) -> Option<&DWriteFactory2> {
         self.inner.as_ref().map(|i| &i.dwrite_factory)
     }
 
     /// グローバル共有DeviceContextへの参照を取得
-    pub fn device_context(&self) -> Option<&ID2D1DeviceContext> {
-        self.inner.as_ref().map(|i| &i.d2d_device_context)
+    pub fn device_context(&self) -> Option<&D2D1DeviceContext> {
+        self.inner
+            .as_ref()
+            .map(|i| D2D1DeviceContext::from_ref(&i.d2d_device_context))
     }
 
-    pub fn d3d(&self) -> Option<&ID3D11Device> {
+    pub fn d3d(&self) -> Option<&D3D11Device> {
         self.inner.as_ref().map(|i| &i.d3d)
     }
 
-    pub fn dxgi(&self) -> Option<&IDXGIDevice4> {
-        self.inner.as_ref().map(|i| &i.dxgi)
+    pub fn dxgi(&self) -> Option<&DXGIDevice4> {
+        self.inner.as_ref().map(|i| DXGIDevice4::from_ref(&i.dxgi))
     }
 }
 
@@ -275,11 +292,23 @@ pub(crate) fn is_device_lost(draw_error: HRESULT, removed_reason: HRESULT) -> bo
 }
 
 /// D2DFactoryを作成（マルチスレッド対応）
-fn create_d2d_factory() -> Result<ID2D1Factory1> {
-    unsafe { D2D1CreateFactory::<ID2D1Factory1>(D2D1_FACTORY_TYPE_MULTI_THREADED, None) }
+pub(super) fn create_d2d_factory() -> Result<ID2D1Factory1> {
+    let mut factory: Option<ID2D1Factory1> = None;
+    // SAFETY: 出の場所は `Option<ID2D1Factory1>`（null の COM のポインタと同じ表現）で、成功なら D2D が
+    // 参照 1 つを書き、`Option` が解放を引き受ける。工場の設定は渡さない。
+    unsafe {
+        D2D1CreateFactory(
+            D2D1_FACTORY_TYPE_MULTI_THREADED,
+            &ID2D1Factory1::IID,
+            core::ptr::null(),
+            (&mut factory as *mut Option<ID2D1Factory1>).cast::<*mut c_void>(),
+        )
+        .ok()?;
+    }
+    factory.ok_or_else(|| Error::from_hresult(E_POINTER))
 }
 
-fn create_device_3d(driver: D3D_DRIVER_TYPE) -> Result<ID3D11Device> {
+fn create_device_3d(driver: D3D_DRIVER_TYPE) -> Result<D3D11Device> {
     #[cfg(debug_assertions)]
     let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_DEBUG;
 
@@ -288,12 +317,11 @@ fn create_device_3d(driver: D3D_DRIVER_TYPE) -> Result<ID3D11Device> {
 
     create_device_3d_with(flags, |flags| {
         d3d11_create_device(
-            None,
             driver,
-            HMODULE::default(),
+            ModuleHandle::from_raw(null_mut()),
             flags,
             None,
-            D3D11_SDK_VERSION,
+            D3D11_SDK_VERSION as u32,
             None,
             None,
         )
@@ -307,15 +335,13 @@ fn create_device_3d_with<T>(
 ) -> Result<T> {
     match create(flags) {
         Err(e)
-            if flags.contains(D3D11_CREATE_DEVICE_DEBUG)
+            if flags & D3D11_CREATE_DEVICE_DEBUG != 0
                 && e.code() == DXGI_ERROR_SDK_COMPONENT_MISSING =>
         {
             warn!(
                 "[GraphicsCore] D3D11 debug layer unavailable (Graphics Tools not installed); creating device without it"
             );
-            create(D3D11_CREATE_DEVICE_FLAG(
-                flags.0 & !D3D11_CREATE_DEVICE_DEBUG.0,
-            ))
+            create(flags & !D3D11_CREATE_DEVICE_DEBUG)
         }
         made => made,
     }

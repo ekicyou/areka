@@ -12,10 +12,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::bindings::{HTCLIENT, HTTRANSPARENT, HWND, LRESULT, POINT, ScreenToClient};
 use tracing::trace;
-use windows::Win32::Foundation::{HWND, LRESULT, POINT};
-use windows::Win32::Graphics::Gdi::ScreenToClient;
-use windows::Win32::UI::WindowsAndMessaging::{HTCLIENT, HTTRANSPARENT};
 
 use crate::ecs::world::EcsWorld;
 use crate::ecs::{PointF, hit_test_in_window};
@@ -25,9 +23,9 @@ use crate::ecs::{PointF, hit_test_in_window};
 /// 左ボタンを押している間は、透明領域でも HTCLIENT を返す（ドラッグ操作の継続性のため）。
 fn answer(hit: bool, held: bool) -> LRESULT {
     if hit || held {
-        LRESULT(HTCLIENT as isize)
+        HTCLIENT as LRESULT
     } else {
-        LRESULT(HTTRANSPARENT as isize)
+        HTTRANSPARENT as LRESULT
     }
 }
 
@@ -61,7 +59,7 @@ thread_local! {
 fn lookup(hwnd: HWND, screen_point: (i32, i32)) -> Option<LRESULT> {
     NCHITTEST_CACHE.with(|cache| {
         let cache = cache.borrow();
-        if let Some(entry) = cache.get(&(hwnd.0 as isize)) {
+        if let Some(entry) = cache.get(&(hwnd as isize)) {
             if entry.screen_point == screen_point {
                 return Some(entry.lresult);
             }
@@ -75,7 +73,7 @@ fn insert(hwnd: HWND, screen_point: (i32, i32), lresult: LRESULT) {
     NCHITTEST_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         cache.insert(
-            hwnd.0 as isize,
+            hwnd as isize,
             NchittestCacheEntry {
                 screen_point,
                 lresult,
@@ -110,7 +108,7 @@ pub fn cached_nchittest(
             hwnd = ?hwnd,
             x = screen_point.0,
             y = screen_point.1,
-            lresult = lresult.0,
+            lresult = lresult,
             "NCHITTEST cache hit"
         );
         return Some(lresult);
@@ -147,7 +145,7 @@ pub fn cached_nchittest(
         hwnd = ?hwnd,
         x = screen_point.0,
         y = screen_point.1,
-        lresult = lresult.0,
+        lresult = lresult,
         hit_entity = ?hit_result,
         "NCHITTEST cache miss"
     );
@@ -172,14 +170,19 @@ pub fn clear_nchittest_cache() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ecs::window::WindowHandle;
+
+    fn test_hwnd(v: usize) -> HWND {
+        WindowHandle::from_raw(v as *mut std::ffi::c_void).hwnd()
+    }
 
     /// キャッシュルックアップとインサートの基本動作
     #[test]
     fn test_cache_lookup_insert() {
         // テスト用のダミー HWND
-        let hwnd = HWND(12345 as *mut std::ffi::c_void);
+        let hwnd = test_hwnd(12345);
         let screen_point = (100, 200);
-        let lresult = LRESULT(1);
+        let lresult = 1;
 
         assert!(lookup(hwnd, screen_point).is_none());
 
@@ -195,11 +198,11 @@ mod tests {
     /// 異なる HWND で独立したキャッシュ
     #[test]
     fn test_cache_multiple_hwnds() {
-        let hwnd1 = HWND(111 as *mut std::ffi::c_void);
-        let hwnd2 = HWND(222 as *mut std::ffi::c_void);
+        let hwnd1 = test_hwnd(111);
+        let hwnd2 = test_hwnd(222);
         let screen_point = (50, 50);
-        let lresult1 = LRESULT(1);
-        let lresult2 = LRESULT(-1);
+        let lresult1 = 1;
+        let lresult2 = -1;
 
         insert(hwnd1, screen_point, lresult1);
         insert(hwnd2, screen_point, lresult2);
@@ -213,9 +216,9 @@ mod tests {
     /// キャッシュクリアの動作確認
     #[test]
     fn test_cache_clear() {
-        let hwnd = HWND(999 as *mut std::ffi::c_void);
+        let hwnd = test_hwnd(999);
         let screen_point = (10, 20);
-        let lresult = LRESULT(1);
+        let lresult = 1;
 
         insert(hwnd, screen_point, lresult);
         assert!(lookup(hwnd, screen_point).is_some());
@@ -227,11 +230,11 @@ mod tests {
     /// キャッシュ更新の動作確認
     #[test]
     fn test_cache_update() {
-        let hwnd = HWND(777 as *mut std::ffi::c_void);
+        let hwnd = test_hwnd(777);
         let point1 = (100, 100);
         let point2 = (200, 200);
-        let lresult1 = LRESULT(1);
-        let lresult2 = LRESULT(-1);
+        let lresult1 = 1;
+        let lresult2 = -1;
 
         insert(hwnd, point1, lresult1);
         assert_eq!(lookup(hwnd, point1), Some(lresult1));
@@ -248,8 +251,8 @@ mod tests {
     /// 透過になるのは「当たりなし」かつ「左を押していない」ときだけ
     #[test]
     fn test_answer_four_combinations() {
-        let client = LRESULT(HTCLIENT as isize);
-        let transparent = LRESULT(HTTRANSPARENT as isize);
+        let client = HTCLIENT as LRESULT;
+        let transparent = HTTRANSPARENT as LRESULT;
         assert_eq!(answer(false, false), transparent);
         assert_eq!(answer(true, false), client);
         assert_eq!(answer(false, true), client);

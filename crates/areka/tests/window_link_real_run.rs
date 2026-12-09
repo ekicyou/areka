@@ -16,6 +16,17 @@
 //!
 //! 判定は 1 行ずつ `target\wl-signoff\judgments.txt` に書き、走りの記録は `run1.log`・`run2.log` へ写す。
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    reason = "テストごとに使う名が違い、束縛を共有するため"
+)]
+#[path = "support/bindings.rs"]
+mod bindings;
 #[path = "real_screen/common.rs"]
 mod common;
 
@@ -26,23 +37,18 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
-use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint,
-};
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
-    MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, SendInput, VIRTUAL_KEY,
-    VK_CONTROL, VK_F10, VK_F12, VK_SHIFT,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GA_ROOT, GW_HWNDPREV, GWL_EXSTYLE, GetAncestor, GetCursorPos, GetForegroundWindow,
-    GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
-    HWND_TOP, IsWindowVisible, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+use windows_core::{BOOL, PWSTR};
+
+use bindings::{
+    EnumWindows, GA_ROOT, GW_HWNDPREV, GWL_EXSTYLE, GetAncestor, GetCursorPos, GetDpiForWindow,
+    GetForegroundWindow, GetMonitorInfoW, GetWindow, GetWindowLongPtrW, GetWindowRect,
+    GetWindowTextW, GetWindowThreadProcessId, HWND, HWND_TOP, INPUT, INPUT_0, INPUT_KEYBOARD,
+    IsWindowVisible, KEYBDINPUT, KEYEVENTF_KEYUP, LPARAM, MONITOR_DEFAULTTONULL, MONITORINFO,
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MonitorFromPoint, POINT, RECT, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SendInput, SetWindowPos, VK_CONTROL, VK_F10, VK_F12, VK_SHIFT,
     WS_EX_TRANSPARENT, WindowFromPoint,
 };
-use windows::core::BOOL;
+use common::handle_from_raw;
 
 const REAL_RUN_ENV: &str = "AREKA_WINDOW_LINK_REAL_RUN";
 const RUST_LOG: &str = "info,kanade=debug,areka_placement=debug,areka_input=debug,\
@@ -65,21 +71,22 @@ fn windows_of(pid: u32) -> Vec<Win> {
     per_monitor();
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
         // SAFETY: l は下の EnumWindows が渡した &mut state を同じ型 (u32, Vec<Win>) へ戻したもので、state は同期の列挙が返るまで生き、ほかからは触られない。
-        let state: &mut (u32, Vec<Win>) = unsafe { &mut *(l.0 as *mut (u32, Vec<Win>)) };
+        let state: &mut (u32, Vec<Win>) = unsafe { &mut *(l as *mut (u32, Vec<Win>)) };
         let (pid, out) = (state.0, &mut state.1);
         let mut p = 0u32;
         // SAFETY: p は呼び出しのあいだ生きるローカルの u32 で、そこへ書くだけ。
-        unsafe { GetWindowThreadProcessId(h, Some(&mut p)) };
+        unsafe { GetWindowThreadProcessId(h, &mut p) };
         // SAFETY: 値だけを返す照会でポインタを渡さない。
         if p == pid && unsafe { IsWindowVisible(h) }.as_bool() {
             let mut buf = [0u16; 256];
             // SAFETY: buf は呼び出しのあいだ生きるローカルの配列で、長さはスライスから渡る。
-            let n = unsafe { GetWindowTextW(h, &mut buf) } as usize;
+            let n = unsafe { GetWindowTextW(h, PWSTR(buf.as_mut_ptr()), buf.len() as i32) }.max(0)
+                as usize;
             let mut r = RECT::default();
             // SAFETY: r は呼び出しのあいだ生きるローカルの RECT で、そこへ書くだけ。
             let _ = unsafe { GetWindowRect(h, &mut r) };
             out.push(Win {
-                hwnd: h.0 as isize,
+                hwnd: h as isize,
                 title: String::from_utf16_lossy(&buf[..n]),
                 rect: [r.left, r.top, r.right, r.bottom],
                 // SAFETY: 値だけを返す照会でポインタを渡さない。
@@ -90,7 +97,7 @@ fn windows_of(pid: u32) -> Vec<Win> {
     }
     let mut state: (u32, Vec<Win>) = (pid, Vec::new());
     // SAFETY: state は同期の列挙が返るまで生き、each は LPARAM を同じ型 (u32, Vec<Win>) へ戻して使う。
-    let _ = unsafe { EnumWindows(Some(each), LPARAM(&mut state as *mut _ as isize)) };
+    let _ = unsafe { EnumWindows(Some(each), &mut state as *mut _ as LPARAM) };
     // 画面の外に退避している窓（-32000 など）は数えない。
     state
         .1
@@ -129,18 +136,14 @@ fn area(w: &Win) -> i64 {
     (w.rect[2] - w.rect[0]) as i64 * (w.rect[3] - w.rect[1]) as i64
 }
 
-fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
+fn key(vk: i32, up: bool) -> INPUT {
     INPUT {
-        r#type: INPUT_KEYBOARD,
+        r#type: INPUT_KEYBOARD as u32,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
-                wVk: vk,
+                wVk: vk as u16,
                 wScan: 0,
-                dwFlags: if up {
-                    KEYEVENTF_KEYUP
-                } else {
-                    KEYBD_EVENT_FLAGS(0)
-                },
+                dwFlags: if up { KEYEVENTF_KEYUP as u32 } else { 0 },
                 time: 0,
                 dwExtraInfo: 0,
             },
@@ -149,8 +152,8 @@ fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
 }
 
 /// Ctrl＋Shift＋`vk` を押して離す。
-fn chord(vk: VIRTUAL_KEY) -> u32 {
-    let seq = [
+fn chord(vk: i32) -> u32 {
+    let mut seq = [
         key(VK_CONTROL, false),
         key(VK_SHIFT, false),
         key(vk, false),
@@ -158,8 +161,14 @@ fn chord(vk: VIRTUAL_KEY) -> u32 {
         key(VK_SHIFT, true),
         key(VK_CONTROL, true),
     ];
-    // SAFETY: 初期化済みの INPUT の配列と INPUT の大きさを渡す。
-    unsafe { SendInput(&seq, size_of::<INPUT>() as i32) }
+    // SAFETY: 初期化済みの INPUT の配列と、その件数と INPUT の大きさを渡す。
+    unsafe {
+        SendInput(
+            seq.len() as u32,
+            seq.as_mut_ptr(),
+            size_of::<INPUT>() as i32,
+        )
+    }
 }
 
 impl Notes {
@@ -218,15 +227,15 @@ fn hit_at(x: i32, y: i32) -> (isize, Option<[i32; 4]>) {
     per_monitor();
     let pt = POINT { x, y };
     // SAFETY: POINT を値で渡す照会でポインタを渡さない。
-    let hwnd = unsafe { WindowFromPoint(pt) }.0 as isize;
+    let hwnd = unsafe { WindowFromPoint(pt) } as isize;
     // SAFETY: 値だけを渡す照会でポインタを渡さない。
-    let monitor = unsafe { MonitorFromPoint(pt, MONITOR_DEFAULTTONULL) };
+    let monitor = unsafe { MonitorFromPoint(pt, MONITOR_DEFAULTTONULL as u32) };
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
     // SAFETY: info は呼び出しのあいだ生きるローカルで、cbSize を設定済み。monitor は無効でないことを先に確かめている。
-    let work = (!monitor.is_invalid() && unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool())
+    let work = (!monitor.is_null() && unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool())
         .then(|| {
             let r = info.rcWork;
             [r.left, r.top, r.right, r.bottom]
@@ -237,13 +246,18 @@ fn hit_at(x: i32, y: i32) -> (isize, Option<[i32; 4]>) {
 /// 点の下の窓の根（`GetAncestor(.., GA_ROOT)`）。
 fn root_of(hwnd: isize) -> isize {
     // SAFETY: 値だけを返す照会でポインタを渡さない。無効な HWND では null を返すだけ。
-    unsafe { GetAncestor(HWND(hwnd as _), GA_ROOT) }.0 as isize
+    (unsafe {
+        GetAncestor(
+            handle_from_raw(hwnd as *mut std::ffi::c_void),
+            GA_ROOT as u32,
+        )
+    }) as isize
 }
 
 fn pid_of(hwnd: isize) -> u32 {
     let mut pid = 0u32;
     // SAFETY: pid は呼び出しのあいだ生きるローカルの u32 で、そこへ書くだけ。無効な HWND では 0 を返すだけ。
-    unsafe { GetWindowThreadProcessId(HWND(hwnd as _), Some(&mut pid)) };
+    unsafe { GetWindowThreadProcessId(handle_from_raw(hwnd as *mut std::ffi::c_void), &mut pid) };
     pid
 }
 
@@ -253,13 +267,14 @@ fn covered_by(sakura: isize, hit: isize) -> bool {
     if target == 0 || target == sakura {
         return false;
     }
-    let mut h = HWND(sakura as _);
-    // SAFETY: 値だけを返す照会でポインタを渡さない。前が無ければ Err を返すだけ。
-    while let Ok(prev) = unsafe { GetWindow(h, GW_HWNDPREV) } {
-        if prev.is_invalid() {
+    let mut h: HWND = handle_from_raw(sakura as *mut std::ffi::c_void);
+    loop {
+        // SAFETY: 値だけを返す照会でポインタを渡さない。前が無ければ null を返すだけ。
+        let prev = unsafe { GetWindow(h, GW_HWNDPREV as u32) };
+        if prev.is_null() {
             break;
         }
-        if prev.0 as isize == target {
+        if prev as isize == target {
             return true;
         }
         h = prev;
@@ -282,20 +297,22 @@ fn verified_body_point(s: &Win, n: &mut Notes) -> Result<(i32, i32), String> {
     // SAFETY: 窓の重ね順だけを動かす。HWND が無効でも失敗を返すだけで、ポインタを渡さない。
     if let Err(e) = unsafe {
         SetWindowPos(
-            HWND(s.hwnd as _),
-            Some(HWND_TOP),
+            handle_from_raw(s.hwnd as *mut std::ffi::c_void),
+            HWND_TOP,
             0,
             0,
             0,
             0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
         )
-    } {
+    }
+    .ok()
+    {
         n.note(format!("raise {:#x} failed: {e:?}", s.hwnd));
     }
     let until = Instant::now() + Duration::from_secs(5);
     loop {
-        mouse(MOUSE_EVENT_FLAGS(0), x, y);
+        mouse(0, x, y);
         sleep(Duration::from_millis(300));
         let (hit, work) = hit_at(x, y);
         let inside = work.is_some_and(|w| x >= w[0] && x < w[2] && y >= w[1] && y < w[3]);
@@ -305,15 +322,22 @@ fn verified_body_point(s: &Win, n: &mut Notes) -> Result<(i32, i32), String> {
         if Instant::now() >= until {
             let mut cursor = POINT::default();
             // SAFETY: cursor は呼び出しのあいだ生きるローカルの POINT で、そこへ書くだけ。
-            let cursor = unsafe { GetCursorPos(&mut cursor) }.map(|_| (cursor.x, cursor.y));
+            let cursor = unsafe { GetCursorPos(&mut cursor) }
+                .ok()
+                .map(|_| (cursor.x, cursor.y));
             // SAFETY: 値だけを返す照会でポインタを渡さない。無効な HWND では 0 を返すだけ。
-            let ex = unsafe { GetWindowLongPtrW(HWND(s.hwnd as _), GWL_EXSTYLE) };
+            let ex = unsafe {
+                GetWindowLongPtrW(
+                    handle_from_raw(s.hwnd as *mut std::ffi::c_void),
+                    GWL_EXSTYLE,
+                )
+            };
             return Err(format!(
                 "点 {x},{y}: 下の窓={hit:#x} pid={}（ぱすた={:#x}）作業領域={work:?} cursor={cursor:?} \
                  ex_style={ex:#x} transparent={} covered_after_raise={}",
                 pid_of(hit),
                 s.hwnd,
-                ex & WS_EX_TRANSPARENT.0 as isize != 0,
+                ex & WS_EX_TRANSPARENT as isize != 0,
                 covered_by(s.hwnd, hit)
             ));
         }
@@ -474,7 +498,7 @@ fn window_link_directives_on_pasta_in_windows() {
             let (sx, sy) = (12, -6); // 1 歩の量（合計 +240,-120）
             let mut mid = Vec::new();
             for i in 1..=20 {
-                mouse(MOUSE_EVENT_FLAGS(0), x + sx * i, y + sy * i);
+                mouse(0, x + sx * i, y + sy * i);
                 sleep(Duration::from_millis(40));
                 if i == 10 {
                     sleep(Duration::from_millis(200));
@@ -660,7 +684,7 @@ fn window_link_directives_on_pasta_in_windows() {
         let fg = unsafe { GetForegroundWindow() };
         let mut fg_pid = 0u32;
         // SAFETY: fg_pid は呼び出しのあいだ生きるローカルの u32 で、そこへ書くだけ。入力先が無くても 0 を返すだけ。
-        unsafe { GetWindowThreadProcessId(fg, Some(&mut fg_pid)) };
+        unsafe { GetWindowThreadProcessId(fg, &mut fg_pid) };
         if clicked.is_err() || fg_pid == run.pid() || Instant::now() >= end {
             break (fg, fg_pid);
         }
@@ -668,7 +692,7 @@ fn window_link_directives_on_pasta_in_windows() {
     };
     n.note(format!(
         "click={clicked:?} foreground hwnd={:#x} pid={fg_pid} (areka pid={})",
-        fg.0 as isize,
+        fg as isize,
         run.pid()
     ));
     if fg_pid != run.pid() {

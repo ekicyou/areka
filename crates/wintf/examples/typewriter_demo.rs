@@ -13,8 +13,7 @@ use bevy_ecs::prelude::*;
 use std::time::Duration;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-use windows::core::Result;
+use windows_core::Result;
 use wintf::ecs::layout::{
     BoxMargin, BoxPosition, BoxSize, BoxStyle, Dimension, LengthPercentageAuto,
 };
@@ -25,7 +24,7 @@ use wintf::ecs::widget::text::{
     TextDirection, Typewriter, TypewriterEvent, TypewriterEventKind, TypewriterLayoutCache,
     TypewriterTalk, TypewriterToken, deliver_typewriter_events,
 };
-use wintf::ecs::{FrameTime, Point, Update, Window, WindowPos};
+use wintf::ecs::{ColorF, FrameTime, Point, Update, Window, WindowPos};
 use wintf::*;
 
 #[derive(Debug, Clone, Copy, Component, PartialEq, Hash)]
@@ -138,7 +137,7 @@ fn create_typewriter_demo_window(world: &mut World) {
         .spawn((
             Name::new("Background"),
             Rectangle::new(),
-            Brushes::with_foreground(D2D1_COLOR_F {
+            Brushes::with_foreground(ColorF {
                 r: 0.95,
                 g: 0.95,
                 b: 0.95,
@@ -165,7 +164,7 @@ fn create_typewriter_demo_window(world: &mut World) {
         .spawn((
             Name::new("HorizontalBox"),
             Rectangle::new(),
-            Brushes::with_foreground(D2D1_COLOR_F {
+            Brushes::with_foreground(ColorF {
                 r: 0.0,
                 g: 0.0,
                 b: 0.0,
@@ -201,13 +200,13 @@ fn create_typewriter_demo_window(world: &mut World) {
             ..Default::default()
         },
         Brushes::with_colors(
-            D2D1_COLOR_F {
+            ColorF {
                 r: 0.1,
                 g: 0.1,
                 b: 0.1,
                 a: 1.0,
             },
-            D2D1_COLOR_F {
+            ColorF {
                 r: 0.9,
                 g: 0.9,
                 b: 1.0,
@@ -233,7 +232,7 @@ fn create_typewriter_demo_window(world: &mut World) {
         .spawn((
             Name::new("VerticalBox"),
             Rectangle::new(),
-            Brushes::with_foreground(D2D1_COLOR_F {
+            Brushes::with_foreground(ColorF {
                 r: 0.0,
                 g: 0.0,
                 b: 0.0,
@@ -272,13 +271,13 @@ fn create_typewriter_demo_window(world: &mut World) {
             ..Default::default()
         },
         Brushes::with_colors(
-            D2D1_COLOR_F {
+            ColorF {
                 r: 0.1,
                 g: 0.1,
                 b: 0.5,
                 a: 1.0,
             },
-            D2D1_COLOR_F {
+            ColorF {
                 r: 1.0,
                 g: 1.0,
                 b: 0.9,

@@ -7,12 +7,12 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use crate::bindings::E_FAIL;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use tracing::Level;
-use windows::Win32::Foundation::E_FAIL;
 
 use super::*;
 use crate::roots::roots_test_support::{root_with_ghost, roots_of, world};

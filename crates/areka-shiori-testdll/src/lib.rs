@@ -13,15 +13,20 @@
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use windows::Win32::Foundation::{GlobalFree, HGLOBAL, HWND, LPARAM, WPARAM};
-use windows::Win32::System::DataExchange::COPYDATASTRUCT;
-use windows::Win32::System::Memory::{GLOBAL_ALLOC_FLAGS, GlobalAlloc};
-use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_COPYDATA};
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+mod bindings;
+use bindings::{COPYDATASTRUCT, GlobalAlloc, GlobalFree, HGLOBAL, HWND, SendMessageW, WM_COPYDATA};
 
 /// `GlobalAlloc` の `GMEM_FIXED`（=0）。pasta／helper と同値で確保する。
-/// `GMEM_FIXED` ではハンドル＝先頭ポインタゆえ `h.0 as *mut u8` で直接書き込める。
+/// `GMEM_FIXED` ではハンドル＝先頭ポインタゆえ `h as *mut u8` で直接書き込める。
 /// 同じ決まりの写し: helper `shiori_proxy.rs` の `GMEM_FIXED`・loadu `lib.rs` の `GMEM_FIXED`。
-const GMEM_FIXED: GLOBAL_ALLOC_FLAGS = GLOBAL_ALLOC_FLAGS(0);
+const GMEM_FIXED: u32 = 0;
 
 /// テスト用 GET request の `ID`。**host 側 E2E の契約値**。
 ///
@@ -86,9 +91,9 @@ static UNLOAD_RETURNS_FALSE: AtomicBool = AtomicBool::new(false);
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn load(hdir: HGLOBAL, _len: usize) -> bool {
     // SAFETY: 呼出側が GlobalAlloc(GMEM_FIXED) した有効ハンドルを渡す契約。
-    // 所有権は callee へ移転済み。GlobalFree の Result は best-effort で無視する。
+    // 所有権は callee へ移転済み。GlobalFree の戻り値は best-effort で無視する。
     unsafe {
-        let _ = GlobalFree(Some(hdir));
+        GlobalFree(hdir);
     }
     std::env::var("AREKA_SHIORI_TESTDLL_LOAD_FAIL").as_deref() != Ok("1")
 }
@@ -150,27 +155,29 @@ fn write_unload_marker() {
 /// 参照数を変えない旗で得たモジュールは `FreeLibrary` へ渡さない（unload は呼出側の
 /// `FreeLibrary` の前に呼ばれるので、判定の間この DLL は読まれたまま）。
 fn own_module_dir() -> Option<std::path::PathBuf> {
-    use std::os::windows::ffi::OsStringExt;
-    use windows::Win32::Foundation::HMODULE;
-    use windows::Win32::System::LibraryLoader::{
+    use crate::bindings::{
         GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-        GetModuleFileNameW, GetModuleHandleExW,
+        GetModuleFileNameW, GetModuleHandleExW, HMODULE,
     };
-    use windows::core::PCWSTR;
+    use std::os::windows::ffi::OsStringExt;
+    use windows_core::{PCWSTR, PWSTR};
 
-    let mut module = HMODULE::default();
+    let mut module: HMODULE = std::ptr::null_mut();
     // SAFETY: アドレスはこの DLL の中の関数。module は有効な出力先。
     unsafe {
         GetModuleHandleExW(
-            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT)
+                as u32,
             PCWSTR(unload as *const u16),
             &mut module,
         )
     }
-    .ok()?;
+    .as_bool()
+    .then_some(())?;
     let mut buf = vec![0u16; 32_768];
     // SAFETY: module は上で得た読まれたままのモジュール。buf は書き込み可能な置き場。
-    let n = unsafe { GetModuleFileNameW(Some(module), &mut buf) } as usize;
+    let n =
+        unsafe { GetModuleFileNameW(module, PWSTR(buf.as_mut_ptr()), buf.len() as u32) } as usize;
     // 0 は失敗、置き場の長さと同じは切り詰め。どちらも引けない扱い。
     if n == 0 || n >= buf.len() {
         return None;
@@ -225,10 +232,10 @@ fn send_reenter(headers: &[(String, String)]) -> bool {
     // 戻り値は問わない（試すのは送った後の helper の振る舞い）。
     unsafe {
         SendMessageW(
-            HWND(hwnd as *mut core::ffi::c_void),
-            WM_COPYDATA,
-            Some(WPARAM(0)),
-            Some(LPARAM(&cds as *const COPYDATASTRUCT as isize)),
+            hwnd as HWND,
+            WM_COPYDATA as u32,
+            0,
+            &cds as *const COPYDATASTRUCT as isize,
         );
     }
     true
@@ -269,16 +276,16 @@ pub unsafe extern "C" fn request(req: HGLOBAL, len: *mut usize) -> HGLOBAL {
         unsafe { *len }
     };
 
-    let received: Vec<u8> = if req.0.is_null() || in_len == 0 {
+    let received: Vec<u8> = if req.is_null() || in_len == 0 {
         Vec::new()
     } else {
-        // SAFETY: req は in_len バイトの有効領域（helper が GlobalAlloc(GMEM_FIXED) 済みゆえ req.0 が先頭）。
-        unsafe { std::slice::from_raw_parts(req.0 as *const u8, in_len).to_vec() }
+        // SAFETY: req は in_len バイトの有効領域（helper が GlobalAlloc(GMEM_FIXED) 済みゆえ req が先頭）。
+        unsafe { std::slice::from_raw_parts(req as *const u8, in_len).to_vec() }
     };
 
     // SAFETY: 所有権は callee へ移転済み。best-effort で解放する。
     unsafe {
-        let _ = GlobalFree(Some(req));
+        GlobalFree(req);
     }
 
     let (request_line, headers) = parse_request(&received);
@@ -289,7 +296,7 @@ pub unsafe extern "C" fn request(req: HGLOBAL, len: *mut usize) -> HGLOBAL {
                 // SAFETY: len 非 null を確認済み。
                 unsafe { *len = 0 };
             }
-            return HGLOBAL(std::ptr::null_mut());
+            return std::ptr::null_mut();
         }
         TEST_LEN_OVERFLOW_ID => RESP_NOTIFY_204.into(),
         TEST_REENTER_ID if send_reenter(&headers) => RESP_NOTIFY_204.into(),
@@ -309,24 +316,21 @@ pub unsafe extern "C" fn request(req: HGLOBAL, len: *mut usize) -> HGLOBAL {
 
     // len+1 でゼロ終端付きに確保する（host は len 厳守だが安全側）。
     // 読む側: helper `shiori_proxy.rs` の `request`。同じ確保の写し: loadu `lib.rs` の `request`。
-    // SAFETY: GlobalAlloc は失敗時 Err を返す（下で防御）。
-    let alloc = unsafe { GlobalAlloc(GMEM_FIXED, resp.len() + 1) };
-    let hresp = match alloc {
-        Ok(h) if !h.0.is_null() => h,
-        _ => {
-            if !len.is_null() {
-                // SAFETY: len 非 null を確認済み。
-                unsafe {
-                    *len = 0;
-                }
+    // SAFETY: GlobalAlloc は失敗時 null を返す（下で防御）。
+    let hresp = unsafe { GlobalAlloc(GMEM_FIXED, resp.len() + 1) };
+    if hresp.is_null() {
+        if !len.is_null() {
+            // SAFETY: len 非 null を確認済み。
+            unsafe {
+                *len = 0;
             }
-            return HGLOBAL(std::ptr::null_mut());
         }
-    };
+        return std::ptr::null_mut();
+    }
 
-    // SAFETY: hresp は resp.len()+1 バイトの確保済み領域（GMEM_FIXED ゆえ h.0 が先頭）。
+    // SAFETY: hresp は resp.len()+1 バイトの確保済み領域（GMEM_FIXED ゆえ hresp が先頭）。
     unsafe {
-        let dst = hresp.0 as *mut u8;
+        let dst = hresp as *mut u8;
         std::ptr::copy_nonoverlapping(resp.as_ptr(), dst, resp.len());
         *dst.add(resp.len()) = 0;
     }
@@ -354,12 +358,12 @@ mod tests {
     /// テスト用: `bytes` を `GlobalAlloc(GMEM_FIXED)` へコピーして HGLOBAL を返す
     /// （helper の入力 alloc を模す。写しの元: helper `shiori_proxy.rs` の `global_alloc_copy`）。
     fn alloc_input(bytes: &[u8]) -> HGLOBAL {
-        // SAFETY: GlobalAlloc の Err／null は unwrap／assert で顕在化させる（テスト）。
-        let h = unsafe { GlobalAlloc(GMEM_FIXED, bytes.len()) }.expect("GlobalAlloc failed");
-        assert!(!h.0.is_null(), "GlobalAlloc returned null");
-        // SAFETY: h は bytes.len() バイトの確保済み領域（GMEM_FIXED ゆえ h.0 が先頭）。
+        // SAFETY: GlobalAlloc の null は assert で顕在化させる（テスト）。
+        let h = unsafe { GlobalAlloc(GMEM_FIXED, bytes.len()) };
+        assert!(!h.is_null(), "GlobalAlloc returned null");
+        // SAFETY: h は bytes.len() バイトの確保済み領域（GMEM_FIXED ゆえ h が先頭）。
         unsafe {
-            std::ptr::copy_nonoverlapping(bytes.as_ptr(), h.0 as *mut u8, bytes.len());
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), h as *mut u8, bytes.len());
         }
         h
     }
@@ -367,12 +371,12 @@ mod tests {
     /// テスト用: 応答 HGLOBAL から `len` バイトを読み取り caller-free する
     /// （host の caller-free を模す・二重解放が起きれば GlobalFree が失敗検出）。
     fn read_and_free(hresp: HGLOBAL, len: usize) -> Vec<u8> {
-        assert!(!hresp.0.is_null(), "response HGLOBAL was null");
+        assert!(!hresp.is_null(), "response HGLOBAL was null");
         // SAFETY: hresp は host が返した len バイトの有効領域（GMEM_FIXED）。
-        let bytes = unsafe { std::slice::from_raw_parts(hresp.0 as *const u8, len).to_vec() };
+        let bytes = unsafe { std::slice::from_raw_parts(hresp as *const u8, len).to_vec() };
         // SAFETY: hresp は callee(DLL) が alloc し所有権は caller へ移転済み。
         unsafe {
-            let _ = GlobalFree(Some(hresp));
+            GlobalFree(hresp);
         }
         bytes
     }
@@ -495,21 +499,21 @@ mod tests {
     #[test]
     fn on_test_null_returns_a_null_hglobal() {
         let (hresp, len) = call_raw(b"GET SHIORI/3.0\r\nID: OnTestNull\r\n\r\n");
-        assert!(hresp.0.is_null(), "OnTestNull must return a null HGLOBAL");
+        assert!(hresp.is_null(), "OnTestNull must return a null HGLOBAL");
         assert_eq!(len, 0);
     }
 
     #[test]
     fn on_test_len_overflow_declares_more_than_allocated() {
-        use windows::Win32::System::Memory::GlobalSize;
+        use crate::bindings::GlobalSize;
         let (hresp, len) = call_raw(b"GET SHIORI/3.0\r\nID: OnTestLenOverflow\r\n\r\n");
-        assert!(!hresp.0.is_null());
+        assert!(!hresp.is_null());
         // SAFETY: hresp は request が確保した有効な HGLOBAL。
         let allocated = unsafe { GlobalSize(hresp) };
         assert!(allocated > 0 && len > allocated, "len {len} vs {allocated}");
         // SAFETY: 所有は呼び手（ここ）に移っている。
         unsafe {
-            let _ = GlobalFree(Some(hresp));
+            GlobalFree(hresp);
         }
     }
 

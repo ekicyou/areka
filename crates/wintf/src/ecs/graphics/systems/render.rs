@@ -1,4 +1,6 @@
 use super::init::format_entity_name;
+use crate::bindings::ICompositionDrawingSurfaceInterop;
+use crate::bindings::RECT;
 use crate::com::wuc::DrawingSurfaceInteropExt;
 use crate::ecs::graphics::composite::{SurfaceComposite, compose_planned};
 use crate::ecs::graphics::damage::{ComposePlan, DAMAGE_TARGET};
@@ -13,9 +15,7 @@ use std::collections::HashMap;
 use std::fmt::Display;
 use std::time::Instant;
 use tracing::{Level, debug, error};
-use windows::Win32::Foundation::RECT;
-use windows::Win32::System::WinRT::Composition::ICompositionDrawingSurfaceInterop;
-use windows::core::{HRESULT, Interface};
+use windows_core::{HRESULT, Interface};
 
 // ========== 描画システム ==========
 
@@ -39,12 +39,12 @@ pub(crate) fn replay_transform(
         return windows_numerics::Matrix3x2::identity();
     }
     windows_numerics::Matrix3x2 {
-        M11: global_arrangement.scale_x(),
-        M12: 0.0,
-        M21: 0.0,
-        M22: global_arrangement.scale_y(),
-        M31: 0.0,
-        M32: 0.0,
+        m11: global_arrangement.scale_x(),
+        m12: 0.0,
+        m21: 0.0,
+        m22: global_arrangement.scale_y(),
+        m31: 0.0,
+        m32: 0.0,
     }
 }
 
@@ -93,7 +93,7 @@ fn on_stage_failure(
     log: &mut FailureLog,
     (entity, name): (Entity, Option<&Name>),
     stage: &'static str,
-    err: &windows::core::Error,
+    err: &windows_core::Error,
 ) -> bool {
     // 失いの記録と無効化は note_draw_failure が残す。変化の印は失いのときだけ立てる。
     if graphics_core
@@ -231,7 +231,7 @@ pub fn render_surface(
         return;
     };
     // 共有の DC を複製して持つ（失いの記録で GraphicsCore を可変で借りるため）。無効なら None。
-    let Some(shared_dc) = graphics_core.device_context().cloned() else {
+    let Some(shared_dc) = graphics_core.device_context().map(|dc| dc.get().clone()) else {
         return;
     };
     // 記録の水準は係の頭で 1 度だけ見る。開いているときだけ所要を測る（計画と答えは変えない）。
@@ -243,7 +243,10 @@ pub fn render_surface(
             continue;
         };
 
-        let surface_interop = match surface_ref.cast::<ICompositionDrawingSurfaceInterop>() {
+        let surface_interop = match surface_ref
+            .get()
+            .cast::<ICompositionDrawingSurfaceInterop>()
+        {
             Ok(si) => si,
             Err(err) => {
                 error!(
@@ -286,7 +289,7 @@ pub fn render_surface(
             }
         }
         let scale = replay_transform(global_arrangement, tree);
-        let root_list = cmd_list_opt.and_then(|c| c.command_list());
+        let root_list = cmd_list_opt.and_then(|c| c.command_list()).map(|l| l.get());
         let tree_commands = tree.map_or(&[][..], |t| &t.commands[..]);
         let slot = surface.composite_slot();
         // 合成の前に読む（合成した回は remember が偽に戻す）。

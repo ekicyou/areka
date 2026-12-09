@@ -1,10 +1,15 @@
+use crate::bindings::{
+    DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT, DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT,
+    DWRITE_FLOW_DIRECTION_TOP_TO_BOTTOM, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT,
+    DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_READING_DIRECTION_TOP_TO_BOTTOM,
+    IDWriteTextFormat,
+};
 use crate::ecs::Visual;
 use crate::ecs::graphics::GraphicsCommandList;
 use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::component::Component;
 use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::world::DeferredWorld;
-use windows::Win32::Graphics::DirectWrite::*;
 
 /// テキストの方向
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -82,7 +87,7 @@ fn on_label_remove(mut world: DeferredWorld, hook: HookContext) {
 pub(crate) fn apply_direction(
     format: &IDWriteTextFormat,
     direction: TextDirection,
-) -> windows::core::Result<()> {
+) -> windows_core::Result<()> {
     let (reading, flow) = match direction {
         TextDirection::HorizontalLeftToRight => (
             DWRITE_READING_DIRECTION_LEFT_TO_RIGHT,
@@ -101,9 +106,10 @@ pub(crate) fn apply_direction(
             DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT,
         ),
     };
+    // SAFETY: format は生きた COM の参照で、値の引数だけを渡す。
     unsafe {
-        format.SetReadingDirection(reading)?;
-        format.SetFlowDirection(flow)
+        format.SetReadingDirection(reading).ok()?;
+        format.SetFlowDirection(flow).ok()
     }
 }
 

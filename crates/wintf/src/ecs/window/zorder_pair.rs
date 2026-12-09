@@ -23,14 +23,15 @@
 
 use bevy_ecs::prelude::*;
 use tracing::{debug, error, info, warn};
-use windows::Win32::Foundation::HWND;
 
+use super::window_handle::WindowHandle;
 use super::zorder_pair_diag::{
     fix_line, hwnd_field, owner_detach_failed_line, owner_detached_line,
     owner_establish_failed_line, owner_established_line, sink_observed_line, skip_line,
     verify_failed_line,
 };
 use crate::api::{get_window_above, get_window_below, is_window_always_on_top, is_window_visible};
+use crate::bindings::HWND;
 
 // ============================================================================
 // KeepDirectlyAbove - ペア関係の永続宣言
@@ -66,15 +67,23 @@ pub struct KeepDirectlyAbove {
 /// この値、`measured` が実測値である。
 ///
 /// 座標・寸法のフィールドは**持たない**——是正は表示順のみを動かす。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub struct ExpectedOrder {
     /// 手前側に居るべき窓（通常はバルーン窓）
-    pub above: HWND,
+    pub above: WindowHandle,
     /// 背後側に居るべき窓（通常はキャラ窓）
-    pub below: HWND,
+    pub below: WindowHandle,
 }
 
-// SAFETY: ExpectedOrder は `above`・`below` の 2 つの HWND を持つ（[`ReassertZOrder`] の欄として Component に入る）。
+impl PartialEq for ExpectedOrder {
+    fn eq(&self, other: &Self) -> bool {
+        self.above.as_raw() == other.above.as_raw() && self.below.as_raw() == other.below.as_raw()
+    }
+}
+
+impl Eq for ExpectedOrder {}
+
+// SAFETY: ExpectedOrder は `above`・`below` の 2 つの WindowHandle を持つ（[`ReassertZOrder`] の欄として Component に入る）。
 // 作る: UI スレッド（FrameFinalize の `apply_zorder_pair_maintenance` の `plan_pair_fix` が作り `pending_verify` へ置く。
 // `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定し、係は `NonSendMarker` も取る）。使う: 同じ係だけ
 // （次の巡に `record_verification`・`log_unbacked_verification_dropped` が読む。`par_iter`／`ComputeTaskPool` へ仕事を出さない）。
@@ -136,12 +145,20 @@ pub struct ReassertZOrder {
 /// `set_window_owner` が成功した事実そのものであり、再確立の抑止（冪等性）と、
 /// 破棄経路での `clear_window_owner` 呼出に使う。owner を張れなかった
 /// ペアにはこの記録が付かない——「張った」と「張っていない」がここで区別される。
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Copy)]
 pub struct OwnerLink {
-    pub owner_hwnd: HWND,
+    pub owner_hwnd: WindowHandle,
 }
 
-// SAFETY: OwnerLink は `owner_hwnd: HWND` を持つ。
+impl PartialEq for OwnerLink {
+    fn eq(&self, other: &Self) -> bool {
+        self.owner_hwnd.as_raw() == other.owner_hwnd.as_raw()
+    }
+}
+
+impl Eq for OwnerLink {}
+
+// SAFETY: OwnerLink は `owner_hwnd: WindowHandle` を持つ。
 // 作る: UI スレッド（FrameFinalize の `establish_owner_links` と `apply_zorder_chain` の `restore_pair` が commands で入れる。
 // `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定し、どちらの係も `NonSendMarker` を取る）。
 // 使う: 同じ UI スレッドの係だけ（FrameFinalize の `apply_zorder_chain` の `release_pair` と `apply_zorder_pair_maintenance` の
@@ -499,7 +516,7 @@ enum NeighborSide {
 
 impl NeighborSide {
     /// 隣へ 1 歩進む（可視・不可視は問わない生の隣）。
-    fn step(self, hwnd: HWND) -> windows::core::Result<Option<HWND>> {
+    fn step(self, hwnd: HWND) -> windows_core::Result<Option<HWND>> {
         match self {
             NeighborSide::Above => get_window_above(hwnd),
             NeighborSide::Below => get_window_below(hwnd),
@@ -728,7 +745,7 @@ pub(crate) fn log_owner_established(
 /// 記録するだけで再試行はしない——同じハンドルでの再試行は同じ失敗を繰り返し、
 /// 記録を二重化するだけである。再試行を抑える印は
 /// 呼び出し側（確立系）が付ける（[`OwnerEstablishFailed`](super::OwnerEstablishFailed)）。
-pub(crate) fn log_owner_establish_failed(entity: Entity, error: &windows::core::Error) {
+pub(crate) fn log_owner_establish_failed(entity: Entity, error: &windows_core::Error) {
     error!("{}", owner_establish_failed_line(entity, error));
 }
 
@@ -763,7 +780,7 @@ pub(crate) fn log_owner_detach_failed(
     peer: Entity,
     owned_hwnd: HWND,
     owner_hwnd: HWND,
-    error: &windows::core::Error,
+    error: &windows_core::Error,
 ) {
     error!(
         "{}",
@@ -881,8 +898,8 @@ pub(crate) fn log_unbacked_verification_dropped(entity: Entity, expected: Expect
     warn!(
         "検証待ちの要求に、出した指令の持ち越しがありません（検証を行わず落とします） \
          entity={entity:?} expected_above={above} expected_below={below}",
-        above = hwnd_field(Some(expected.above)),
-        below = hwnd_field(Some(expected.below)),
+        above = hwnd_field(Some(expected.above.hwnd())),
+        below = hwnd_field(Some(expected.below.hwnd())),
     );
 }
 
@@ -900,7 +917,7 @@ pub(crate) fn record_verification(
     expected: ExpectedOrder,
     measured_below_of_above: Option<HWND>,
 ) -> bool {
-    if measured_below_of_above == Some(expected.below) {
+    if measured_below_of_above == Some(expected.below.hwnd()) {
         debug!(
             "{}",
             fix_line(entity, peer, insert_after, measured_below_of_above)

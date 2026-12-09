@@ -189,7 +189,6 @@ mod scope_rect {
     use areka_kanade::KanadeMsg;
     use areka_runtime::consumer_ledger::test_support::carrier_cue;
     use areka_sakura::contract::CueSink;
-    use windows::Win32::Foundation::HWND;
     use wintf::ecs::WindowHandle;
 
     use super::*;
@@ -216,9 +215,7 @@ mod scope_rect {
     }
 
     fn fake_handle(raw: usize) -> WindowHandle {
-        WindowHandle {
-            hwnd: HWND(raw as *mut _),
-        }
+        WindowHandle::from_raw(raw as *mut std::ffi::c_void)
     }
 
     fn placement(scope: usize) -> ScopePlacement {

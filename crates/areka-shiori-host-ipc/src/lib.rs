@@ -18,13 +18,23 @@ use core::cell::RefCell;
 use core::ffi::c_void;
 use core::time::Duration;
 
-use windows::Win32::Foundation::{
-    ERROR_SUCCESS, ERROR_TIMEOUT, GetLastError, HWND, LPARAM, LRESULT, SetLastError, WPARAM,
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+mod bindings;
+use bindings::{
+    COPYDATASTRUCT, ERROR_SUCCESS, ERROR_TIMEOUT, GetLastError, HWND, SMTO_ABORTIFHUNG,
+    SMTO_NORMAL, SendMessageTimeoutW, SetLastError, WM_COPYDATA,
 };
-use windows::Win32::System::DataExchange::COPYDATASTRUCT;
-use windows::Win32::UI::WindowsAndMessaging::{
-    SEND_MESSAGE_TIMEOUT_FLAGS, SMTO_ABORTIFHUNG, SMTO_NORMAL, SendMessageTimeoutW, WM_COPYDATA,
-};
+
+/// ワイヤの生の取っ手から束縛の窓の取っ手を作り直す、この crate で唯一の所。
+fn hwnd(raw: *mut c_void) -> HWND {
+    raw as HWND
+}
 
 /// WM_COPYDATA メッセージ種別タグ（`dwData` の低 32bit に載る）。
 ///
@@ -295,10 +305,10 @@ pub enum SendFlavor {
 ///   誤検知にしかならない。
 #[inline]
 #[must_use]
-pub(crate) const fn send_flags(flavor: SendFlavor) -> SEND_MESSAGE_TIMEOUT_FLAGS {
+pub(crate) const fn send_flags(flavor: SendFlavor) -> u32 {
     match flavor {
-        SendFlavor::Request => SMTO_ABORTIFHUNG,
-        SendFlavor::Response => SMTO_NORMAL,
+        SendFlavor::Request => SMTO_ABORTIFHUNG as u32,
+        SendFlavor::Response => SMTO_NORMAL as u32,
     }
 }
 
@@ -398,25 +408,25 @@ fn send_cds(
     let mut result: usize = 0;
     // 戻り 0 のとき SendMessageTimeoutW は last error を必ずしも設定しないので、前の値を消しておく。
     // SAFETY: スレッド局所のエラー値を書くだけ。
-    unsafe { SetLastError(ERROR_SUCCESS) };
+    unsafe { SetLastError(ERROR_SUCCESS as u32) };
     // SAFETY: target は有効 HWND 前提。cds は本呼び出し中生存し、その lpData が指す
     // payload も同期送信中生存する。timeout_ms により無期限ブロックしない。
-    let ret: LRESULT = unsafe {
+    let ret = unsafe {
         SendMessageTimeoutW(
-            HWND(target),
-            WM_COPYDATA,
-            WPARAM(self_hwnd as usize),
-            LPARAM(cds as *const COPYDATASTRUCT as isize),
+            hwnd(target),
+            WM_COPYDATA as u32,
+            self_hwnd as usize,
+            cds as *const COPYDATASTRUCT as isize,
             send_flags(flavor),
             timeout_ms,
-            Some(&mut result as *mut usize),
+            &mut result,
         )
     };
 
     // hung peer の中断は last error 0 のまま返るので SendFailed に落ちる。
-    if ret.0 == 0 {
+    if ret == 0 {
         // SAFETY: 直前の SendMessageTimeoutW が残したスレッド局所のエラー値を読むだけ。
-        if unsafe { GetLastError() } == ERROR_TIMEOUT {
+        if unsafe { GetLastError() } == ERROR_TIMEOUT as u32 {
             return Err(IpcError::Timeout);
         }
         return Err(IpcError::SendFailed);
@@ -608,7 +618,7 @@ mod send_flavor_tests {
     fn response_flavor_has_no_abort_if_hung() {
         let flags = send_flags(SendFlavor::Response);
         assert_eq!(
-            flags.0 & SMTO_ABORTIFHUNG.0,
+            flags & SMTO_ABORTIFHUNG as u32,
             0,
             "応答方向は SMTO_ABORTIFHUNG を付けない（要件 16.1）: {flags:?}"
         );
@@ -618,7 +628,7 @@ mod send_flavor_tests {
     fn request_flavor_keeps_abort_if_hung() {
         let flags = send_flags(SendFlavor::Request);
         assert_ne!(
-            flags.0 & SMTO_ABORTIFHUNG.0,
+            flags & SMTO_ABORTIFHUNG as u32,
             0,
             "要求方向は SMTO_ABORTIFHUNG を保つ（要件 16.1 後段）: {flags:?}"
         );
@@ -628,14 +638,14 @@ mod send_flavor_tests {
     #[test]
     fn the_two_flavors_do_not_share_the_same_flags() {
         assert_ne!(
-            send_flags(SendFlavor::Request).0,
-            send_flags(SendFlavor::Response).0,
+            send_flags(SendFlavor::Request),
+            send_flags(SendFlavor::Response),
             "向きの区別は旗の実差に対応する（要件 16.2）"
         );
     }
 
     #[test]
     fn response_flavor_is_plain_normal() {
-        assert_eq!(send_flags(SendFlavor::Response).0, SMTO_NORMAL.0);
+        assert_eq!(send_flags(SendFlavor::Response), SMTO_NORMAL as u32);
     }
 }

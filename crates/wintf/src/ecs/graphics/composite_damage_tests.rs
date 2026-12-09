@@ -4,14 +4,14 @@
 use super::color::{ComposeMode, SurfaceTone};
 use super::composite::{SurfaceComposite, compose_or_drop, compose_planned};
 use super::damage::{ComposePlan, FullReason, PartialPlan, RegionShift};
+use super::visual::Visual;
 use super::visual::emit_test_support::*;
 use super::visual::*;
+use crate::bindings::*;
 use crate::ecs::ClipShape;
 use crate::numerics::Transform2D;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
 use windows_numerics::Matrix3x2;
 
 fn scale(s: f32) -> Matrix3x2 {
@@ -20,7 +20,10 @@ fn scale(s: f32) -> Matrix3x2 {
 
 /// 根の命令の列（緑の (1,1)-(10,10)）。
 fn root_list() -> ID2D1CommandList {
-    solid(rect(1.0, 1.0, 10.0, 10.0), [0, 255, 0, 255]).command_list
+    solid(rect(1.0, 1.0, 10.0, 10.0), [0, 255, 0, 255])
+        .command_list
+        .get()
+        .clone()
 }
 
 /// 32×32 の根（にじみの余白で全面にならない大きさ）の下に赤（動かす節）と青。動かす節を返す。
@@ -171,7 +174,9 @@ fn shift_copies_previous_pixels_through_work_bitmap() {
     assert!(moved, "較正: ずらすと画素が変わる");
     let mut after = Matrix3x2::default();
     unsafe {
-        assert!(dc.GetTarget().is_err(), "合成の後も DC に的が残る");
+        let mut target = None;
+        dc.GetTarget(&mut target);
+        assert!(target.is_none(), "合成の後も DC に的が残る");
         dc.GetTransform(&mut after);
     }
     assert_eq!(after, Matrix3x2::identity());
@@ -378,7 +383,7 @@ fn content_with(
 pub(super) fn rotated(rad: f32) -> VisualTransform {
     VisualTransform(Transform2D {
         rotation: rad,
-        anchor: windows_numerics::Vector2 { X: 4.0, Y: 4.0 },
+        anchor: windows_numerics::Vector2 { x: 4.0, y: 4.0 },
         ..Transform2D::identity()
     })
 }
@@ -626,7 +631,7 @@ fn geometry_clip_added_reshaped_removed_matches_full_bytes() {
                 |w, n| {
                     let ellipse: ID2D1Geometry = unsafe {
                         warp_factory().CreateEllipseGeometry(&D2D1_ELLIPSE {
-                            point: windows_numerics::Vector2 { X: 6.0, Y: 6.0 },
+                            point: windows_numerics::Vector2 { x: 6.0, y: 6.0 },
                             radiusX: 6.5,
                             radiusY: 4.5,
                         })
@@ -634,7 +639,9 @@ fn geometry_clip_added_reshaped_removed_matches_full_bytes() {
                     .unwrap()
                     .into();
                     w.entity_mut(n[1])
-                        .insert(with_clip(Some(ClipShape::Geometry(ellipse))));
+                        .insert(with_clip(Some(ClipShape::Geometry(
+                            crate::com::shared::D2D1Geometry::new(ellipse),
+                        ))));
                 },
             ),
             ("図形の切り抜きを外す", Want::Partial, |w, n| {
@@ -901,7 +908,7 @@ fn planned_full_reasons_match_full_bytes() {
             &second,
             |w, n| {
                 w.entity_mut(n[1]).insert(VisualTransform(Transform2D {
-                    scale: windows_numerics::Vector2 { X: 1e10, Y: 1e10 },
+                    scale: windows_numerics::Vector2 { x: 1e10, y: 1e10 },
                     ..Transform2D::identity()
                 }));
             },

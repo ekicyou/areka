@@ -29,15 +29,16 @@
 
 use std::path::Path;
 
-use windows::Win32::Foundation::{FreeLibrary, GlobalFree, HGLOBAL};
-use windows::Win32::Globalization::{CP_ACP, WC_COMPOSITECHECK, WideCharToMultiByte};
-use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
-use windows::Win32::System::Memory::{GLOBAL_ALLOC_FLAGS, GlobalAlloc};
-use windows::core::{HSTRING, PCSTR};
+use windows_core::{HSTRING, PCSTR, PCWSTR, PSTR};
+
+use crate::bindings::{
+    CP_ACP, FreeLibrary, GetProcAddress, GlobalAlloc, GlobalFree, HGLOBAL, HMODULE, LoadLibraryW,
+    WC_COMPOSITECHECK, WideCharToMultiByte,
+};
 
 /// `GlobalAlloc` の `GMEM_FIXED`（=0）。pasta も同値で確保する。
 /// `GMEM_FIXED` ではハンドル＝先頭ポインタゆえ `h as *mut u8` で直接読み書きできる。
-const GMEM_FIXED: GLOBAL_ALLOC_FLAGS = GLOBAL_ALLOC_FLAGS(0);
+const GMEM_FIXED: u32 = 0;
 
 // flat-C cdecl シグネチャ（pasta windows.rs で確定）。
 type LoadFn = unsafe extern "C" fn(hdir: HGLOBAL, len: usize) -> bool;
@@ -63,7 +64,7 @@ pub enum ProxyError {
 
 /// 解決済みエントリ＋ロード元モジュールハンドル。`Drop` 時に `FreeLibrary` する。
 pub struct ShioriEntries {
-    module: windows::Win32::Foundation::HMODULE,
+    module: HMODULE,
     load: LoadFn,
     unload: UnloadFn,
     request: RequestFn,
@@ -78,7 +79,10 @@ impl ShioriByteProxy {
     pub fn load_dll(dll_path: &Path) -> Result<ShioriEntries, ProxyError> {
         let wide = HSTRING::from(dll_path.as_os_str());
         // SAFETY: `wide` は呼び出し中生存する有効な NUL 終端 UTF-16。
-        let module = unsafe { LoadLibraryW(&wide) }.map_err(|_| ProxyError::LoadLibraryFailed)?;
+        let module = unsafe { LoadLibraryW(PCWSTR(wide.as_ptr())) };
+        if module.is_null() {
+            return Err(ProxyError::LoadLibraryFailed);
+        }
 
         // SAFETY: `module` は直前にロードした有効ハンドル。各シンボルは pasta が
         // `#[unsafe(no_mangle)] pub extern "C"` で公開＝装飾なし C 名。
@@ -131,18 +135,18 @@ impl ShioriByteProxy {
         // SAFETY: `hreq` は `req.len()` バイトの有効 HGLOBAL。pasta は capture して Drop で解放
         // ＝ホストは入力を解放しない。応答 HGLOBAL の所有権はホストへ移る。
         let hres = unsafe { (e.request)(hreq, &mut len as *mut usize) };
-        if hres.is_invalid() {
+        if hres.is_null() {
             return Err(ProxyError::RequestFailed);
         }
         // SAFETY: `hres` は pasta が `clone_from_slice_impl`(GMEM_FIXED) で確保した有効領域
         // （ポインタ＝ハンドル）、`len` はその実バイト長（pasta が書き戻す）。
         let out = unsafe {
-            let p = hres.0 as *const u8;
+            let p = hres as *const u8;
             std::slice::from_raw_parts(p, len).to_vec()
         };
         // SAFETY: 応答 HGLOBAL の所有権はホスト＝ここで一度だけ解放する。
         unsafe {
-            let _ = GlobalFree(Some(hres));
+            let _ = GlobalFree(hres);
         }
         Ok(out)
     }
@@ -167,14 +171,13 @@ impl Drop for ShioriEntries {
 /// `bytes` を `GlobalAlloc(GMEM_FIXED)` で確保した HGLOBAL へコピーして返す（pasta と同方式）。
 fn global_alloc_copy(bytes: &[u8]) -> Result<HGLOBAL, ProxyError> {
     // SAFETY: GlobalAlloc は失敗時 null（HGLOBAL(null)）を返す＝下で検査する。
-    let h = unsafe { GlobalAlloc(GMEM_FIXED, bytes.len()) }
-        .map_err(|_| ProxyError::GlobalAllocFailed)?;
-    if h.is_invalid() {
+    let h = unsafe { GlobalAlloc(GMEM_FIXED, bytes.len()) };
+    if h.is_null() {
         return Err(ProxyError::GlobalAllocFailed);
     }
-    // SAFETY: `h` は `bytes.len()` バイトの確保済み領域。GMEM_FIXED ゆえ `h.0` が先頭ポインタ。
+    // SAFETY: `h` は `bytes.len()` バイトの確保済み領域。GMEM_FIXED ゆえ `h` が先頭ポインタ。
     unsafe {
-        let dst = h.0 as *mut u8;
+        let dst = h as *mut u8;
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
     }
     Ok(h)
@@ -190,8 +193,18 @@ fn ansi_encode(path: &Path) -> Result<Vec<u8>, ProxyError> {
         return Ok(Vec::new());
     }
     // SAFETY: `wide` は有効な UTF-16 スライス。出力 null＝長さ問い合わせ。
-    let needed =
-        unsafe { WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK, &wide, None, PCSTR::null(), None) };
+    let needed = unsafe {
+        WideCharToMultiByte(
+            CP_ACP as u32,
+            WC_COMPOSITECHECK as u32,
+            wide.as_ptr(),
+            wide.len() as i32,
+            PSTR::null(),
+            0,
+            core::ptr::null(),
+            core::ptr::null_mut(),
+        )
+    };
     if needed <= 0 {
         return Err(ProxyError::EncodeAnsiFailed);
     }
@@ -199,12 +212,14 @@ fn ansi_encode(path: &Path) -> Result<Vec<u8>, ProxyError> {
     // SAFETY: `buf` は `needed` バイトの可変領域。`wide` は有効。
     let written = unsafe {
         WideCharToMultiByte(
-            CP_ACP,
-            WC_COMPOSITECHECK,
-            &wide,
-            Some(&mut buf),
-            PCSTR::null(),
-            None,
+            CP_ACP as u32,
+            WC_COMPOSITECHECK as u32,
+            wide.as_ptr(),
+            wide.len() as i32,
+            PSTR(buf.as_mut_ptr()),
+            buf.len() as i32,
+            core::ptr::null(),
+            core::ptr::null_mut(),
         )
     };
     if written <= 0 {
@@ -251,10 +266,10 @@ mod tests {
     /// テストの exe は読まない。前後で `GetModuleHandleW` が無いことで解放を確かめる。
     #[test]
     fn load_dll_frees_the_dll_when_an_entry_is_missing() {
-        use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+        use crate::bindings::GetModuleHandleW;
         let name = HSTRING::from("msimg32.dll");
         // SAFETY: `name` は呼び出し中生存する NUL 終端 UTF-16。
-        let loaded = || unsafe { GetModuleHandleW(&name) }.is_ok();
+        let loaded = || !unsafe { GetModuleHandleW(PCWSTR(name.as_ptr())) }.is_null();
         assert!(!loaded(), "msimg32.dll must not be loaded before the test");
         let got = ShioriByteProxy::load_dll(Path::new("msimg32.dll"));
         assert_eq!(got.err(), Some(ProxyError::EntryNotFound("load")));

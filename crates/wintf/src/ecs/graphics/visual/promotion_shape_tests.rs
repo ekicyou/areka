@@ -274,12 +274,12 @@ fn rotation_scale_and_own_clip_are_not_skip_reasons() {
     let k = std::f32::consts::FRAC_1_SQRT_2 * 1.5;
     e.world = WorldVisual {
         world_mat: Matrix3x2 {
-            M11: k,
-            M12: k,
-            M21: -k,
-            M22: k,
-            M31: 40.0,
-            M32: 30.0,
+            m11: k,
+            m12: k,
+            m21: -k,
+            m22: k,
+            m31: 40.0,
+            m32: 30.0,
         },
         axis_aligned: false,
         ..e.world

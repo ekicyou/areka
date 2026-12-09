@@ -5,7 +5,7 @@ use areka_placement::diag::{
 };
 use areka_placement::follow::MonitorSources;
 use log_capture_kit::capture;
-use windows::Win32::Foundation::RECT;
+use wintf::ecs::RectI;
 use wintf::ecs::window::monitor::Monitor;
 
 /// 実機の消失事象と同域の合成構成（混在 DPI 96/120/192・非対称 work area・
@@ -14,13 +14,13 @@ fn synthetic_monitors() -> Vec<Monitor> {
     vec![
         Monitor {
             handle: 65537,
-            bounds: RECT {
+            bounds: RectI {
                 left: 0,
                 top: 0,
                 right: 1920,
                 bottom: 1080,
             },
-            work_area: RECT {
+            work_area: RectI {
                 left: 0,
                 top: 0,
                 right: 1920,
@@ -31,13 +31,13 @@ fn synthetic_monitors() -> Vec<Monitor> {
         },
         Monitor {
             handle: -3,
-            bounds: RECT {
+            bounds: RectI {
                 left: -1920,
                 top: -40,
                 right: 0,
                 bottom: 1040,
             },
-            work_area: RECT {
+            work_area: RectI {
                 left: -1840,
                 top: -40,
                 right: 0,
@@ -48,13 +48,13 @@ fn synthetic_monitors() -> Vec<Monitor> {
         },
         Monitor {
             handle: 65539,
-            bounds: RECT {
+            bounds: RectI {
                 left: 1920,
                 top: -200,
                 right: 5120,
                 bottom: 1600,
             },
-            work_area: RECT {
+            work_area: RectI {
                 left: 1920,
                 top: -200,
                 right: 5120,

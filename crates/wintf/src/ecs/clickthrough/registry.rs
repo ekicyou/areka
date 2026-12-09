@@ -7,8 +7,8 @@
 //! UI スレッド単独所有（`&World` と同居）を前提とし、ワーカスレッドとは共有しない。
 //! したがってロック・アトミックを持たない（単一スレッド更新・参照）。
 
+use crate::bindings::HWND;
 use bevy_ecs::entity::Entity;
-use windows::Win32::Foundation::HWND;
 
 /// クリック透過の適用済み／適用予定状態。
 ///
@@ -141,11 +141,12 @@ impl ClickThroughRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bindings::HWND;
+    use crate::ecs::window::WindowHandle;
     use bevy_ecs::world::World;
-    use windows::Win32::Foundation::HWND;
 
     fn hwnd(v: isize) -> HWND {
-        HWND(v as *mut core::ffi::c_void)
+        WindowHandle::from_raw(v as *mut core::ffi::c_void).hwnd()
     }
 
     #[test]

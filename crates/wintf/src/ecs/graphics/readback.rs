@@ -6,19 +6,21 @@ use super::composite::{SurfaceComposite, create_bitmap};
 use super::core::is_device_lost;
 use super::systems::format_entity_name;
 use super::{AutoPromotion, GraphicsCore, Phase, PlacementKind, SurfaceGraphics, SurfacePlacement};
+use crate::bindings::{
+    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_TARGET,
+    D2D1_BITMAP_PROPERTIES1, D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_PIXEL_FORMAT, D3D11_BIND_RENDER_TARGET,
+    D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, D3D11_MAP_READ,
+    D3D11_MAPPED_SUBRESOURCE, D3D11_TEXTURE2D_DESC, D3D11_USAGE, D3D11_USAGE_DEFAULT,
+    D3D11_USAGE_STAGING, DXGI_ERROR_WAS_STILL_DRAWING, DXGI_FORMAT, DXGI_SAMPLE_DESC, E_UNEXPECTED,
+    ID2D1Device, ID2D1Image, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D, IDXGISurface,
+    POINT,
+};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemParam;
 use tracing::error;
-use windows::Win32::Foundation::{E_UNEXPECTED, POINT};
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_PIXEL_FORMAT,
-};
-use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Direct3D11::*;
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_SAMPLE_DESC};
-use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_WAS_STILL_DRAWING, IDXGISurface};
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::Vector2;
 
 #[cfg(test)]
@@ -182,7 +184,7 @@ impl SurfaceReadback<'_, '_> {
         let Some(device) = core.d2d_device() else {
             return SurfaceImage::Unreadable;
         };
-        image_in(surface.size, surface.composite(), device).unwrap_or_else(|err| {
+        image_in(surface.size, surface.composite(), device.get()).unwrap_or_else(|err| {
             report(core, surface_owner, name, &err);
             SurfaceImage::Unreadable
         })
@@ -207,7 +209,7 @@ pub(crate) fn pixel_in(
     composite: Option<&SurfaceComposite>,
     x: u32,
     y: u32,
-) -> windows::core::Result<PixelRead> {
+) -> windows_core::Result<PixelRead> {
     if x >= size.0 || y >= size.1 {
         return Ok(PixelRead::Outside);
     }
@@ -222,7 +224,7 @@ pub(crate) fn image_in(
     size: (u32, u32),
     composite: Option<&SurfaceComposite>,
     device: &ID2D1Device,
-) -> windows::core::Result<SurfaceImage> {
+) -> windows_core::Result<SurfaceImage> {
     let Some(c) = composed(size, composite) else {
         return Ok(SurfaceImage::Unreadable);
     };
@@ -234,7 +236,7 @@ pub(crate) fn image_in(
 }
 
 /// GPU の失敗の記録（装置の失いは記録しない）。
-fn report(core: &GraphicsCore, entity: Entity, name: Option<&Name>, err: &windows::core::Error) {
+fn report(core: &GraphicsCore, entity: Entity, name: Option<&Name>, err: &windows_core::Error) {
     if core.is_lost_failure(err) {
         return;
     }
@@ -266,7 +268,7 @@ pub struct PendingSurfaceRead {
 pub fn enqueue_surface_read(
     world: &World,
     owner: Entity,
-) -> windows::core::Result<Option<PendingSurfaceRead>> {
+) -> windows_core::Result<Option<PendingSurfaceRead>> {
     let Some(core) = world
         .get_resource::<GraphicsCore>()
         .filter(|c| c.is_valid())
@@ -287,9 +289,17 @@ pub fn enqueue_surface_read(
         return Ok(None);
     }
     let name = world.get::<Name>(owner);
-    enqueue_in(d3d, d2d, surface.size, base, &layers, owner, name)
-        .inspect_err(|err| report(core, owner, name, err))
-        .map(Some)
+    enqueue_in(
+        d3d.get(),
+        d2d.get(),
+        surface.size,
+        base,
+        &layers,
+        owner,
+        name,
+    )
+    .inspect_err(|err| report(core, owner, name, err))
+    .map(Some)
 }
 
 /// `entity` の下の上げた形の相の自動の持ち主の入れ物を、持ち主の原点からの位置と共に前順で集める。
@@ -344,7 +354,7 @@ fn enqueue_in(
     layers: &[(&SurfaceComposite, (i32, i32))],
     owner: Entity,
     name: Option<&Name>,
-) -> windows::core::Result<PendingSurfaceRead> {
+) -> windows_core::Result<PendingSurfaceRead> {
     let mode = base.tone().mode;
     let format = intermediate_format(mode);
     let target_tex = texture(
@@ -352,7 +362,7 @@ fn enqueue_in(
         format,
         size,
         D3D11_USAGE_DEFAULT,
-        (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
+        (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE) as u32,
         0,
     )?;
     let staging = texture(
@@ -361,7 +371,7 @@ fn enqueue_in(
         size,
         D3D11_USAGE_STAGING,
         0,
-        D3D11_CPU_ACCESS_READ.0 as u32,
+        D3D11_CPU_ACCESS_READ as u32,
     )?;
     // SAFETY: Windows API 境界。新しい DC と写し先だけを使い、入れ物は読むだけ。
     unsafe {
@@ -386,7 +396,7 @@ fn enqueue_in(
             dc.SetTarget(&temp);
             dc.BeginDraw();
             comp.draw_intermediate(&dc, POINT::default());
-            dc.EndDraw(None, None)?;
+            dc.EndDraw(None, None).ok()?;
             temps.push((temp, *at));
         }
         dc.SetTarget(&target);
@@ -396,17 +406,19 @@ fn enqueue_in(
             dc.DrawImage(
                 temp,
                 Some(&Vector2 {
-                    X: *x as f32,
-                    Y: *y as f32,
+                    x: *x as f32,
+                    y: *y as f32,
                 }),
                 None,
                 D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
                 D2D1_COMPOSITE_MODE_SOURCE_OVER,
             );
         }
-        dc.EndDraw(None, None)?;
-        dc.SetTarget(None);
-        let context = d3d.GetImmediateContext()?;
+        dc.EndDraw(None, None).ok()?;
+        dc.SetTarget(None::<&ID2D1Image>);
+        let mut context = None;
+        d3d.GetImmediateContext(&mut context);
+        let context = context.ok_or_else(|| windows_core::Error::from_hresult(E_UNEXPECTED))?;
         context.CopyResource(&staging, &target_tex);
         context.Flush();
         Ok(PendingSurfaceRead {
@@ -427,7 +439,7 @@ fn texture(
     usage: D3D11_USAGE,
     bind: u32,
     cpu: u32,
-) -> windows::core::Result<ID3D11Texture2D> {
+) -> windows_core::Result<ID3D11Texture2D> {
     let desc = D3D11_TEXTURE2D_DESC {
         Width: width,
         Height: height,
@@ -445,7 +457,7 @@ fn texture(
     };
     let mut tex = None;
     // SAFETY: Windows API 境界。初期の画素は渡さない。
-    unsafe { d3d.CreateTexture2D(&desc, None, Some(&mut tex))? };
+    unsafe { d3d.CreateTexture2D(&desc, None, Some(&mut tex)).ok()? };
     tex.ok_or_else(|| E_UNEXPECTED.into())
 }
 
@@ -457,24 +469,25 @@ impl PendingSurfaceRead {
 
     /// 待たずに覗く（`Map(READ, DO_NOT_WAIT)`）。GPU がまだ写していなければ `Ok(None)`。
     /// 読めたら 1 行＝幅×4 バイトに詰めた α 掛け済みの BGRA。
-    pub fn try_finish(&self) -> windows::core::Result<Option<Vec<u8>>> {
-        match self.map(D3D11_MAP_FLAG_DO_NOT_WAIT.0 as u32) {
+    pub fn try_finish(&self) -> windows_core::Result<Option<Vec<u8>>> {
+        match self.map(D3D11_MAP_FLAG_DO_NOT_WAIT as u32) {
             Err(err) if err.code() == DXGI_ERROR_WAS_STILL_DRAWING => Ok(None),
             other => other.map(Some),
         }
     }
 
     /// 待って読む（`Map(READ)`）。
-    pub fn finish(&self) -> windows::core::Result<Vec<u8>> {
+    pub fn finish(&self) -> windows_core::Result<Vec<u8>> {
         self.map(0)
     }
 
-    fn map(&self, flags: u32) -> windows::core::Result<Vec<u8>> {
+    fn map(&self, flags: u32) -> windows_core::Result<Vec<u8>> {
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
         // SAFETY: Windows API 境界。写し先は積んだときに作った STAGING の面。
         let opened = unsafe {
             self.context
                 .Map(&self.staging, 0, D3D11_MAP_READ, flags, Some(&mut mapped))
+                .ok()
         };
         if let Err(err) = opened {
             if err.code() != DXGI_ERROR_WAS_STILL_DRAWING {
@@ -497,16 +510,16 @@ impl PendingSurfaceRead {
         // SAFETY: 直前の Map が成功した写し先を閉じる。
         unsafe { self.context.Unmap(&self.staging, 0) };
         bytes.ok_or_else(|| {
-            let err = windows::core::Error::from(E_UNEXPECTED);
+            let err = windows_core::Error::from(E_UNEXPECTED);
             self.report(&err);
             err
         })
     }
 
-    fn report(&self, err: &windows::core::Error) {
+    fn report(&self, err: &windows_core::Error) {
         // SAFETY: Windows API 境界。
-        let removed = match unsafe { self.device.GetDeviceRemovedReason() } {
-            Ok(()) => windows::core::HRESULT(0),
+        let removed = match unsafe { self.device.GetDeviceRemovedReason() }.ok() {
+            Ok(()) => windows_core::HRESULT(0),
             Err(e) => e.code(),
         };
         if is_device_lost(err.code(), removed) {

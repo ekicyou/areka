@@ -8,8 +8,9 @@ use std::{
     sync::Once,
 };
 
-use windows::core::w;
-use windows::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
+use windows_core::{w, PCWSTR};
+
+use crate::bindings::*;
 
 /// Returns the raw `HINSTANCE` of the module that contains the calling code.
 ///
@@ -17,7 +18,7 @@ use windows::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
 // Taken from:
 // https://github.com/rust-windowing/winit/blob/v0.30.0/src/platform_impl/windows/util.rs#L140
 pub fn get_instance_handle() -> *mut c_void {
-    image_base().0
+    image_base().cast()
 }
 
 fn image_base() -> HINSTANCE {
@@ -29,7 +30,7 @@ fn image_base() -> HINSTANCE {
     }
     // SAFETY: `__ImageBase` is provided by the MSVC linker for every image and is only
     // read for its address.
-    HINSTANCE(ptr::from_ref(unsafe { &__ImageBase }) as _)
+    ptr::from_ref(unsafe { &__ImageBase }) as _
 }
 
 struct SubClassInformation {
@@ -133,10 +134,10 @@ impl<S> Window<S> {
         static CLASS_REGISTRATION: Once = Once::new();
         CLASS_REGISTRATION.call_once(|| {
             let mut wnd_class: WNDCLASSW = unsafe { std::mem::zeroed() };
-            wnd_class.style = CS_DBLCLKS;
+            wnd_class.style = CS_DBLCLKS as u32;
             wnd_class.lpfnWndProc = Some(wndproc_setup);
             wnd_class.hInstance = image_base();
-            wnd_class.hCursor = unsafe { LoadCursorW(None, IDC_ARROW) }.unwrap_or_default();
+            wnd_class.hCursor = unsafe { LoadCursorW(ptr::null_mut(), PCWSTR(IDC_ARROW.0.cast())) };
             wnd_class.lpszClassName = class_name;
             unsafe { RegisterClassW(&wnd_class) };
         });
@@ -148,27 +149,29 @@ impl<S> Window<S> {
 
         let hwnd = unsafe {
             CreateWindowExW(
-                WINDOW_EX_STYLE(ex_style),
+                ex_style,
                 class_name,
-                None,
-                WINDOW_STYLE(0),
+                PCWSTR::null(),
+                0,
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
                 match window_type {
-                    WindowType::TopLevel => None,
-                    WindowType::MessageOnly => Some(HWND_MESSAGE),
+                    WindowType::TopLevel => ptr::null_mut(),
+                    WindowType::MessageOnly => HWND_MESSAGE,
                 },
-                None,
-                Some(image_base()),
+                ptr::null_mut(),
+                image_base(),
                 // The subclass info can be passed as a pointer to the
                 // stack-allocated variable because it will only be accessed
                 // during the `CreateWindowExW()` call and not afterwards.
-                Some(ptr::from_ref(&subclassinfo).cast()),
+                ptr::from_ref(&subclassinfo).cast_mut().cast(),
             )
+        };
+        if hwnd.is_null() {
+            return Err(WindowCreationError);
         }
-        .map_err(|_| WindowCreationError)?;
 
         Ok(Self {
             hwnd,
@@ -221,7 +224,7 @@ impl<S> Window<S> {
 
     /// Returns this window's raw window handle.
     pub fn hwnd(&self) -> *mut c_void {
-        self.hwnd.0
+        self.hwnd.cast()
     }
 
     /// Returns a reference to the state shared with the `wndproc` closure.
@@ -236,8 +239,8 @@ unsafe extern "system" fn wndproc_setup(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    if msg == WM_NCCREATE {
-        let create_params = lparam.0 as *const CREATESTRUCTW;
+    if msg == WM_NCCREATE as u32 {
+        let create_params = lparam as *const CREATESTRUCTW;
         let subclassinfo = &*((*create_params).lpCreateParams as *const SubClassInformation);
 
         SetWindowLongPtrW(hwnd, GWLP_WNDPROC, subclassinfo.wndproc as usize as _);
@@ -247,7 +250,7 @@ unsafe extern "system" fn wndproc_setup(
         // https://devblogs.microsoft.com/oldnewthing/20191014-00/?p=102992
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, subclassinfo.user_data as _);
 
-        SendMessageW(hwnd, msg, Some(wparam), Some(lparam))
+        SendMessageW(hwnd, msg, wparam, lparam)
     } else {
         // This code path is only reached for messages before `WM_NCCREATE`.
         // On Windows 10/11 `WM_GETMINMAXINFO` is the first and only message
@@ -275,28 +278,28 @@ where
     let ret = (user_data.wndproc)(
         Pin::new_unchecked(&user_data.state),
         WindowMessage {
-            hwnd: hwnd.0,
+            hwnd: hwnd.cast(),
             msg,
-            wparam: wparam.0,
-            lparam: lparam.0,
+            wparam,
+            lparam,
         },
     );
 
-    if msg == WM_CLOSE {
+    if msg == WM_CLOSE as u32 {
         // We manage the window lifetime ourselves. Prevent the default
         // handler from calling `DestroyWindow()` to keep the state
         // allocated until the window wrapper struct is dropped.
-        return LRESULT(0);
+        return 0;
     }
 
-    if msg == WM_NCDESTROY {
+    if msg == WM_NCDESTROY as u32 {
         // This is the very last message received by this function before
         // the window is destroyed. Deallocate the window user data.
         drop(Box::from_raw(user_data_ptr.as_ptr()));
-        return LRESULT(0);
+        return 0;
     }
 
-    ret.map_or_else(|| DefWindowProcW(hwnd, msg, wparam, lparam), LRESULT)
+    ret.unwrap_or_else(|| DefWindowProcW(hwnd, msg, wparam, lparam))
 }
 
 #[cfg(test)]
@@ -311,7 +314,13 @@ mod test {
 
     #[test]
     fn create_destroy_messages() {
-        let mut expected_messages = [WM_NCCREATE, WM_CREATE, WM_DESTROY, WM_NCDESTROY].into_iter();
+        let mut expected_messages = [
+            WM_NCCREATE as u32,
+            WM_CREATE as u32,
+            WM_DESTROY as u32,
+            WM_NCDESTROY as u32,
+        ]
+        .into_iter();
         let mut expected_message = expected_messages.next();
 
         // Cannot be passed as state because we need to investigate it after drop.
@@ -348,9 +357,7 @@ mod test {
                     // here we would get the second mutable alias
                     if w.state().try_borrow_mut().is_err() {
                         *state = true;
-                        let _ = unsafe {
-                            PostMessageW(Some(HWND(w.hwnd())), WM_USER, WPARAM(0), LPARAM(0))
-                        };
+                        let _ = unsafe { PostMessageW(w.hwnd().cast(), WM_USER as u32, 0, 0) };
                     }
                 }
                 None
@@ -359,7 +366,7 @@ mod test {
         });
 
         // Emulate a message from a user clicking on the window somewhere.
-        let _ = unsafe { PostMessageW(Some(HWND(w.hwnd())), WM_USER, WPARAM(0), LPARAM(0)) };
+        let _ = unsafe { PostMessageW(w.hwnd().cast(), WM_USER as u32, 0, 0) };
         MessageLoop::run(|msg_loop, _| {
             if *w.state().borrow() {
                 msg_loop.quit();

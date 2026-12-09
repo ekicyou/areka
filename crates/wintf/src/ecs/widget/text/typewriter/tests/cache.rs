@@ -53,12 +53,12 @@ fn replacing_talk_rebuilds_cache_with_new_text_and_removing_clears_list() {
     // 外すと命令の列が空になり、控えも外れる。
     let list = {
         let core = world.resource::<GraphicsCore>();
-        let dc = core.device_context().expect("device context");
+        let dc = core.device_context().expect("device context").get();
         crate::ecs::widget::record::record_command_list(dc, |_| Ok(())).expect("record")
     };
     world
         .entity_mut(entity)
-        .insert(GraphicsCommandList::new(list));
+        .insert(GraphicsCommandList::new(D2D1CommandList::new(list)));
     world.entity_mut(entity).remove::<TypewriterTalk>();
     world.flush();
     assert!(
@@ -108,12 +108,12 @@ fn removing_typewriter_clears_list_and_cache() {
     assert!(world.get::<TypewriterLayoutCache>(entity).is_some());
     let list = {
         let core = world.resource::<GraphicsCore>();
-        let dc = core.device_context().expect("device context");
+        let dc = core.device_context().expect("device context").get();
         crate::ecs::widget::record::record_command_list(dc, |_| Ok(())).expect("record")
     };
     world
         .entity_mut(entity)
-        .insert(GraphicsCommandList::new(list));
+        .insert(GraphicsCommandList::new(D2D1CommandList::new(list)));
 
     world.entity_mut(entity).remove::<Typewriter>();
     world.flush();
@@ -187,13 +187,16 @@ fn changing_typewriter_rebuilds_cache() {
 /// 控えの配置の文字の大きさ。
 fn font_size_of(world: &World, entity: Entity) -> f32 {
     let mut size = 0.0;
+    // SAFETY: 配置は生きた COM の参照で、出の先は生きている f32 1 つ。
     unsafe {
         world
             .get::<TypewriterLayoutCache>(entity)
             .expect("cache")
             .text_layout()
+            .get()
             .GetFontSize(0, &mut size, None)
     }
+    .ok()
     .expect("font size");
     size
 }

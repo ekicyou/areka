@@ -6,9 +6,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use windows::Win32::UI::WindowsAndMessaging::{
-    WM_ACTIVATE, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-};
+use crate::bindings::{WM_ACTIVATE, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE};
 
 use super::wndproc_bridge_drag_test_support::{
     CANCELMODE, CANCELS, CAPTURE_LOST, Cancel, DEACTIVATE, ESC, MOVED, PRESS, Rig, client_lparam,
@@ -201,7 +199,7 @@ fn t07_reentrant_end_is_dispatched_on_the_first_dispatch_like_the_ordinary_path(
         (1, 0),
         "再入の終了の知らせは借用を返した後の 1 回目の配る段で 1 件・2 回目は 0 件"
     );
-    let expected = tick_wake::wake_bits_for_message(CANCELMODE.msg);
+    let expected = tick_wake::wake_bits_for_message(CANCELMODE.msg as u32);
     assert!(
         woke.bits & expected.bits() == expected.bits(),
         "再入の扱いの後、配送表の入口と同じ起床の旗が立っている: {:?}",
@@ -292,7 +290,7 @@ fn t07b_deactivate_inside_a_real_tick_ends_on_the_next_tick() {
         "1 回目の終わりで状態は取り消しの印つきで休んでいる: {:?}",
         snapshot_drag_state()
     );
-    let expected = tick_wake::wake_bits_for_message(DEACTIVATE.msg);
+    let expected = tick_wake::wake_bits_for_message(DEACTIVATE.msg as u32);
     assert!(
         woke.bits & expected.bits() == expected.bits(),
         "1 回目の終わりで再入の扱いの起床の旗が立っている: {:?}",
@@ -322,7 +320,7 @@ fn t07b_deactivate_inside_a_real_tick_ends_on_the_next_tick() {
 // ============================================================================
 
 /// 5 種に入らないメッセージ（押す・動かす・ESC でないキー・活性化）。
-const NOT_DRAG_MESSAGES: [(&str, u32, usize); 4] = [
+const NOT_DRAG_MESSAGES: [(&str, i32, usize); 4] = [
     ("WM_MOUSEMOVE", WM_MOUSEMOVE, 0),
     ("WM_LBUTTONDOWN", WM_LBUTTONDOWN, 0),
     ("ESC でない WM_KEYDOWN（A）", WM_KEYDOWN, 0x41),

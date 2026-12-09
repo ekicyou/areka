@@ -6,13 +6,15 @@
 //! 所有を読む・助走）を置く。テストのときだけ組み込む。
 
 use bevy_ecs::entity::Entity;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, GW_HWNDNEXT, GW_OWNER, GetTopWindow, GetWindow, IsWindow,
+use std::ptr::null_mut;
+
+use crate::bindings::{
+    CreateWindowExW, DestroyWindow, GW_HWNDNEXT, GW_OWNER, GetTopWindow, GetWindow, HWND, IsWindow,
     IsWindowVisible, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
-    ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WS_EX_TOOLWINDOW, WS_POPUP,
+    ShowWindow, WS_EX_TOOLWINDOW, WS_POPUP,
 };
-use windows::core::{PCWSTR, w};
+use windows_core::{PCWSTR, w};
+use wintf::ecs::WindowHandle;
 use wintf::ecs::window::{ChainSegment, CrossEdge};
 
 use crate::zorder_group_ledger::{
@@ -154,29 +156,38 @@ thread_local! {
     static IME_ANCHOR_MADE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// 試験の窓の取っ手を wintf の取っ手の包み型へ写す。
+pub(crate) fn window_handle(hwnd: HWND) -> WindowHandle {
+    WindowHandle::from_raw(hwnd.cast())
+}
+
 /// 本番のゴースト窓と同じ作りの 0x0 窓を作り、活性化を奪わずに表示状態へ移す
 /// （受け皿の面倒を見ない生の版）。
 fn create_raw_window(title: PCWSTR) -> HWND {
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use crate::bindings::GetModuleHandleW;
     // SAFETY: Win32 境界。自プロセス所有の 0x0 トップレベル窓を生成し、活性化を奪わずに
     // 表示状態へ移す。
     unsafe {
-        let hinstance = GetModuleHandleW(None).expect("GetModuleHandleW");
+        let hinstance = GetModuleHandleW(PCWSTR::null());
+        assert!(!hinstance.is_null(), "GetModuleHandleW");
         let hwnd = CreateWindowExW(
-            WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0),
+            WS_EX_TOOLWINDOW as u32,
             w!("Static"),
             title,
-            WINDOW_STYLE(WS_POPUP.0),
+            WS_POPUP,
             10,
             10,
             0,
             0,
-            None,
-            None,
-            Some(hinstance.into()),
-            None,
-        )
-        .expect("CreateWindowExW should create a test window");
+            null_mut(),
+            null_mut(),
+            hinstance,
+            null_mut(),
+        );
+        assert!(
+            !hwnd.is_null(),
+            "CreateWindowExW should create a test window"
+        );
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         hwnd
     }
@@ -197,7 +208,7 @@ pub(crate) fn create_window(title: PCWSTR) -> HWND {
 /// 窓がまだ生きているか。
 pub(crate) fn is_window(hwnd: HWND) -> bool {
     // SAFETY: Win32 境界。読み取りのみ。
-    unsafe { IsWindow(Some(hwnd)) }.as_bool()
+    unsafe { IsWindow(hwnd) }.as_bool()
 }
 
 /// Windows から見て可視か（`WS_VISIBLE` の意味での可視）。
@@ -233,7 +244,7 @@ fn scan_z_once<H: Copy + Into<Option<HWND>>>(set: &[H]) -> Vec<usize> {
     let wanted = live_count(set);
     let mut seen = Vec::new();
     // SAFETY: Win32 境界。デスクトップ配下の最前面窓を得る読み取り専用 API。
-    let mut cursor = unsafe { GetTopWindow(None) }.ok();
+    let mut cursor = Some(unsafe { GetTopWindow(null_mut()) }).filter(|h| !h.is_null());
     let mut steps = 0usize;
     while let Some(hwnd) = cursor {
         if let Some(i) = set.iter().position(|h| (*h).into() == Some(hwnd))
@@ -249,7 +260,7 @@ fn scan_z_once<H: Copy + Into<Option<HWND>>>(set: &[H]) -> Vec<usize> {
             break;
         }
         // SAFETY: Win32 境界。窓ハンドルに対する読み取り専用の走査。
-        cursor = unsafe { GetWindow(hwnd, GW_HWNDNEXT) }.ok();
+        cursor = Some(unsafe { GetWindow(hwnd, GW_HWNDNEXT as u32) }).filter(|h| !h.is_null());
     }
     seen
 }
@@ -280,9 +291,9 @@ pub(crate) fn owner_shape<H: Copy + Into<Option<HWND>>>(set: &[H]) -> Vec<Option
     set.iter()
         .map(|h| {
             // SAFETY: Win32 境界。読み取りのみ。
-            let owner = (*h)
-                .into()
-                .and_then(|h| unsafe { GetWindow(h, GW_OWNER) }.ok())?;
+            let owner = (*h).into().and_then(|h| {
+                Some(unsafe { GetWindow(h, GW_OWNER as u32) }).filter(|o| !o.is_null())
+            })?;
             set.iter().position(|w| (*w).into() == Some(owner))
         })
         .collect()
@@ -295,12 +306,12 @@ fn place_after(hwnd: HWND, after: HWND) {
     unsafe {
         let _ = SetWindowPos(
             hwnd,
-            Some(after),
+            after,
             0,
             0,
             0,
             0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
         );
     }
 }

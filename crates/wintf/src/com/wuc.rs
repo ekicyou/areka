@@ -5,25 +5,23 @@
 //! IID＋void** out-param を伴う `unsafe` メソッドを露出する。本モジュールは
 //! それらを安全な Rust wrapper（`#[inline(always)]`・`Result` 返却・`unsafe` の局所化）へ包む。
 
-use windows::System::DispatcherQueueController;
-use windows::UI::Composition::CompositionGraphicsDevice;
-use windows::UI::Composition::Desktop::DesktopWindowTarget;
-use windows::Win32::Foundation::{HWND, POINT, RECT};
-use windows::Win32::Graphics::Direct2D::{ID2D1Device, ID2D1DeviceContext, ID2D1DeviceContext3};
-use windows::Win32::System::WinRT::Composition::{
-    ICompositionDrawingSurfaceInterop, ICompositorDesktopInterop, ICompositorInterop,
+use core::ffi::c_void;
+
+use windows_core::{Error, Interface, Result};
+
+use crate::bindings::{
+    CompositionGraphicsDevice, CreateDispatcherQueueController, DQTYPE_THREAD_CURRENT,
+    DesktopWindowTarget, DispatcherQueueOptions, E_POINTER, HWND,
+    ICompositionDrawingSurfaceInterop, ICompositorDesktopInterop, ICompositorInterop, ID2D1Device,
+    ID2D1DeviceContext, ID2D1DeviceContext3, POINT, RECT,
 };
-use windows::Win32::System::WinRT::{
-    CreateDispatcherQueueController, DISPATCHERQUEUE_THREAD_APARTMENTTYPE, DQTYPE_THREAD_CURRENT,
-    DispatcherQueueOptions,
-};
-use windows::core::{Interface, Result};
+use crate::com::shared::DispatcherQueueController;
 
 /// `ICompositorInterop` の interop メソッドを安全 wrapper 化する Ext trait。
 ///
 /// 既存の D2D デバイスから `CompositionGraphicsDevice` を生成する
 /// `CreateGraphicsDevice` を包む。
-pub trait CompositorInteropExt {
+pub(crate) trait CompositorInteropExt {
     /// CreateGraphicsDevice — 既存 D2D デバイスから合成グラフィックスデバイスを生成。
     fn create_graphics_device(&self, d2d_device: &ID2D1Device)
     -> Result<CompositionGraphicsDevice>;
@@ -35,7 +33,9 @@ impl CompositorInteropExt for ICompositorInterop {
         &self,
         d2d_device: &ID2D1Device,
     ) -> Result<CompositionGraphicsDevice> {
-        unsafe { self.CreateGraphicsDevice(d2d_device) }
+        // SAFETY: d2d_device は呼び出しの間生きている COM の参照で、作った装置は戻りの Result が持つ。
+        let device = unsafe { self.CreateGraphicsDevice(d2d_device)? };
+        Ok(device.as_interface::<CompositionGraphicsDevice>().clone())
     }
 }
 
@@ -43,7 +43,7 @@ impl CompositorInteropExt for ICompositorInterop {
 ///
 /// HWND に束縛した `DesktopWindowTarget` を生成する
 /// `CreateDesktopWindowTarget` を包む。
-pub trait CompositorDesktopInteropExt {
+pub(crate) trait CompositorDesktopInteropExt {
     /// CreateDesktopWindowTarget — HWND への合成出力先ターゲットを生成。
     fn create_desktop_window_target(
         &self,
@@ -59,14 +59,16 @@ impl CompositorDesktopInteropExt for ICompositorDesktopInterop {
         hwnd: HWND,
         topmost: bool,
     ) -> Result<DesktopWindowTarget> {
-        unsafe { self.CreateDesktopWindowTarget(hwnd, topmost) }
+        // SAFETY: hwnd は値で渡す窓の取っ手で、作った出力先は戻りの Result が持つ。
+        let target = unsafe { self.CreateDesktopWindowTarget(hwnd, topmost)? };
+        Ok(target.as_interface::<DesktopWindowTarget>().clone())
     }
 }
 
 /// `ICompositionDrawingSurfaceInterop` の interop メソッドを安全 wrapper 化する Ext trait。
 ///
 /// D2D 直描き経路（`BeginDraw`→D2D DC 描画→`EndDraw`）を包む。
-pub trait DrawingSurfaceInteropExt {
+pub(crate) trait DrawingSurfaceInteropExt {
     /// BeginDraw — 更新矩形を渡し、`ID2D1DeviceContext3` へ cast した D2D デバイスコンテキストと
     /// atlas offset（描く位置の平行移動）を返す。
     fn begin_draw(&self, update_rect: Option<&RECT>) -> Result<(ID2D1DeviceContext3, POINT)>;
@@ -79,13 +81,15 @@ impl DrawingSurfaceInteropExt for ICompositionDrawingSurfaceInterop {
     fn begin_draw(&self, update_rect: Option<&RECT>) -> Result<(ID2D1DeviceContext3, POINT)> {
         let update_rect = update_rect.map(|r| r as *const _);
         let mut update_offset = POINT::default();
+        // SAFETY: 更新矩形は None か呼び出しの間生きている値を指し、出の先は生きている POINT 1 つ。
         let dc: ID2D1DeviceContext = unsafe { self.BeginDraw(update_rect, &mut update_offset)? };
         Ok((dc.cast()?, update_offset))
     }
 
     #[inline(always)]
     fn end_draw(&self) -> Result<()> {
-        unsafe { self.EndDraw() }
+        // SAFETY: self は生きた描画面の interop で、引数を取らない。
+        unsafe { self.EndDraw() }.ok()
     }
 }
 
@@ -95,83 +99,32 @@ impl DrawingSurfaceInteropExt for ICompositionDrawingSurfaceInterop {
 /// `apartment` は呼び出し側の COM 状態に応じて選ぶ（COM 初期化済みなら `DQTAT_COM_NONE`、
 /// 未初期化なら `DQTAT_COM_ASTA`）。
 #[inline(always)]
-pub fn create_dispatcher_queue_controller(
-    apartment: DISPATCHERQUEUE_THREAD_APARTMENTTYPE,
-) -> Result<DispatcherQueueController> {
+pub fn create_dispatcher_queue_controller(apartment: i32) -> Result<DispatcherQueueController> {
     let options = DispatcherQueueOptions {
         dwSize: core::mem::size_of::<DispatcherQueueOptions>() as u32,
         threadType: DQTYPE_THREAD_CURRENT,
         apartmentType: apartment,
     };
-    unsafe { CreateDispatcherQueueController(options) }
+    create_controller(options).map(DispatcherQueueController::new)
+}
+
+fn create_controller(
+    options: DispatcherQueueOptions,
+) -> Result<crate::bindings::DispatcherQueueController> {
+    let mut controller: Option<crate::bindings::DispatcherQueueController> = None;
+    // SAFETY: 出の場所は `Option<DispatcherQueueController>`（null の COM のポインタと同じ表現）で、
+    // 成功なら OS が参照 1 つを書き、`Option` が解放を引き受ける。
+    unsafe {
+        CreateDispatcherQueueController(
+            options,
+            (&mut controller as *mut Option<crate::bindings::DispatcherQueueController>)
+                .cast::<*mut c_void>(),
+        )
+        .ok()?;
+    }
+    controller.ok_or_else(|| Error::from_hresult(E_POINTER))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ecs::GraphicsCore;
-    use windows::Foundation::Size;
-    use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
-    use windows::UI::Composition::{CompositionDrawingSurface, Compositor};
-    use windows::Win32::System::WinRT::{DQTAT_COM_ASTA, DQTAT_COM_NONE};
-
-    /// BeginDraw wrapper の往復単体テスト（atlas offset 非ゼロケース含む）。
-    ///
-    /// 実グラフィックスデバイス（D3D11 HARDWARE）と WUC ランタイムを要する。
-    #[test]
-    fn begin_draw_roundtrip() {
-        // cargo test の各テストスレッドは COM を自分で初期化していない（落ちの報告の初期化子が
-        // プロセスの寿命の MTA を立てるので暗黙の MTA に居る）。よって ASTA を第一候補とし、
-        // 失敗したら NONE を試す。
-        let dq = create_dispatcher_queue_controller(DQTAT_COM_ASTA)
-            .or_else(|e_asta| {
-                create_dispatcher_queue_controller(DQTAT_COM_NONE).map_err(|_| e_asta)
-            })
-            .expect("DispatcherQueueController 生成失敗（ASTA/NONE いずれも不可）");
-        // controller は Compositor より長寿命でなければならないので、テスト末尾まで保持する。
-        let _dq = dq;
-
-        let compositor = Compositor::new().expect("Compositor::new 失敗");
-
-        let core = GraphicsCore::new().expect("GraphicsCore::new 失敗（HARDWARE デバイス生成）");
-        let d2d_device = core.d2d_device().expect("d2d_device が None");
-
-        let interop = compositor
-            .cast::<ICompositorInterop>()
-            .expect("ICompositorInterop へ cast 失敗");
-        let graphics_device = interop
-            .create_graphics_device(d2d_device)
-            .expect("create_graphics_device 失敗");
-
-        // atlas offset 非ゼロを引き出しやすいよう、やや大きめにする。
-        let size = Size {
-            Width: 256.0,
-            Height: 256.0,
-        };
-        let surface: CompositionDrawingSurface = graphics_device
-            .CreateDrawingSurface(
-                size,
-                DirectXPixelFormat::B8G8R8A8UIntNormalized,
-                DirectXAlphaMode::Premultiplied,
-            )
-            .expect("CreateDrawingSurface 失敗");
-
-        let surface_interop = surface
-            .cast::<ICompositionDrawingSurfaceInterop>()
-            .expect("ICompositionDrawingSurfaceInterop へ cast 失敗");
-
-        // WUC の BeginDraw に Some(部分矩形) を渡すと、作りたての描画面では
-        // E_INVALIDARG (0x80070057) で断られ、全面を 1 度描いた後は通る。ここは作りたての
-        // 描画面なので None（全面）で渡す。
-        // atlas offset は WUC の配置しだいで値を主張できないので、観測としてテスト出力へ残すに留める。
-        let (_dc, offset) = surface_interop
-            .begin_draw(None)
-            .expect("begin_draw(None) 失敗");
-        eprintln!(
-            "[begin_draw_roundtrip] atlas updateoffset = ({}, {})",
-            offset.x, offset.y
-        );
-
-        surface_interop.end_draw().expect("end_draw 失敗");
-    }
-}
+#[path = "wuc_tests.rs"]
+mod tests;

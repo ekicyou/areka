@@ -2,14 +2,15 @@
 
 use super::super::*;
 use super::emit_test_support::*;
+use crate::bindings::{D2D_RECT_F, D2D1_COMPOSITE_MODE_DESTINATION_OVER};
+use crate::bindings::{D2D1_ELLIPSE, ID2D1Geometry};
+use crate::com::shared::D2D1Geometry;
 use crate::ecs::graphics::ClipShape;
 use crate::ecs::layout::Arrangement;
 use crate::numerics::{Aabb, Transform2D};
 use bevy_ecs::hierarchy::ChildOf;
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::{D2D1_ELLIPSE, ID2D1Geometry};
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
 use windows_numerics::Vector2;
 
@@ -100,8 +101,8 @@ fn same_tree_twice_is_bit_identical() {
         ChildOf(g),
     ));
     let scale = Matrix3x2 {
-        M11: 1.5,
-        M22: 1.5,
+        m11: 1.5,
+        m22: 1.5,
         ..Matrix3x2::identity()
     };
     let a = render_tree_to_pixels(&mut world, root, 24, 24, scale);
@@ -159,7 +160,7 @@ fn scale_2_fills_beyond_the_original_rect() {
         Visual::default(),
         at(2.0, 2.0, 4.0, 4.0),
         VisualTransform(Transform2D {
-            scale: Vector2 { X: 2.0, Y: 2.0 },
+            scale: Vector2 { x: 2.0, y: 2.0 },
             ..Transform2D::identity()
         }),
         solid(rect(0.0, 0.0, 4.0, 4.0), RED),
@@ -181,7 +182,7 @@ fn negative_scale_swaps_left_and_right() {
             Visual::default(),
             at(16.0, 4.0, 16.0, 8.0),
             VisualTransform(Transform2D {
-                scale: Vector2 { X: -1.0, Y: 1.0 },
+                scale: Vector2 { x: -1.0, y: 1.0 },
                 ..Transform2D::identity()
             }),
             ChildOf(root),
@@ -219,14 +220,14 @@ fn single_node_matches_surface_without_tree() {
     ));
     // DPI の拡大＋BeginDraw の offset の形。
     let root_transform = Matrix3x2 {
-        M11: 1.5,
-        M22: 1.5,
-        M31: 1.0,
-        M32: 2.0,
+        m11: 1.5,
+        m22: 1.5,
+        m31: 1.0,
+        m32: 2.0,
         ..Matrix3x2::identity()
     };
     let tree = render_tree_to_pixels(&mut world, root, 26, 26, root_transform);
-    let plain = render_list_to_pixels(&list, 26, 26, root_transform);
+    let plain = render_list_to_pixels(list.get(), 26, 26, root_transform);
     assert!(plain.bytes.chunks(4).any(|p| p[3] == 255));
     assert!(tree.bytes == plain.bytes, "節 1 つの絵が木なしの絵と違う");
 }
@@ -376,7 +377,7 @@ fn ellipse_geometry_clip() {
     // 中心 (8,8)・半径 8×4 の楕円。(8,2) は矩形の中・楕円の外。
     let ellipse: ID2D1Geometry = unsafe {
         warp_factory().CreateEllipseGeometry(&D2D1_ELLIPSE {
-            point: windows_numerics::Vector2 { X: 8.0, Y: 8.0 },
+            point: windows_numerics::Vector2 { x: 8.0, y: 8.0 },
             radiusX: 8.0,
             radiusY: 4.0,
         })
@@ -387,7 +388,7 @@ fn ellipse_geometry_clip() {
     clipped(
         &mut world,
         root,
-        ClipShape::Geometry(ellipse),
+        ClipShape::Geometry(D2D1Geometry::new(ellipse)),
         at(0.0, 0.0, 16.0, 16.0),
         rect(0.0, 0.0, 16.0, 16.0),
     );

@@ -9,20 +9,26 @@ use std::{
     mem::{ManuallyDrop, MaybeUninit},
     panic::{self, AssertUnwindSafe},
     pin::{pin, Pin},
-    ptr::NonNull,
+    ptr::{self, NonNull},
     task::{Context, Poll, Waker},
 };
 
 use async_task::Runnable;
 use util::{Window, WindowMessage, WindowType};
-use windows::Win32::{
-    Foundation::{LPARAM, WPARAM},
-    UI::WindowsAndMessaging::*,
-};
 
 use crate::util::MsgFilterHook;
 
-const MSG_ID_WAKE: u32 = WM_USER;
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+mod bindings;
+use bindings::*;
+
+const MSG_ID_WAKE: u32 = WM_USER as u32;
 
 thread_local! {
     static PANIC_PAYLOAD: Cell<Option<Box<dyn Any + Send + 'static>>> = const { Cell::new(None) };
@@ -74,12 +80,7 @@ unsafe fn spawn_unchecked_lifetime<T>(future: impl Future<Output = T>) -> JoinHa
     // on the original thread.
     let (runnable, task) = unsafe {
         async_task::spawn_unchecked(future, move |runnable: Runnable| {
-            let _ = PostMessageW(
-                Some(hwnd),
-                MSG_ID_WAKE,
-                WPARAM(0),
-                LPARAM(runnable.into_raw().as_ptr() as _),
-            );
+            let _ = PostMessageW(hwnd, MSG_ID_WAKE, 0, runnable.into_raw().as_ptr() as _);
         })
     };
 
@@ -182,7 +183,7 @@ impl MessageLoop {
         while !self.quit.get() {
             unsafe {
                 let mut msg = MaybeUninit::uninit();
-                if GetMessageW(msg.as_mut_ptr(), None, 0, 0).0 == 0 {
+                if GetMessageW(msg.as_mut_ptr(), ptr::null_mut(), 0, 0).0 == 0 {
                     return;
                 }
                 let msg = msg.assume_init();
@@ -238,7 +239,7 @@ impl MessageLoop {
                     // are running in a modal loop. Post a quit message to exit
                     // the modal message loop to store the panic payload.
                     if msg_loop.quit.get() {
-                        let _ = PostMessageW(Some(msg.hwnd), WM_QUIT, WPARAM(0), LPARAM(0));
+                        let _ = PostMessageW(msg.hwnd, WM_QUIT as u32, 0, 0);
                     }
                     filter_result == FilterResult::Drop
                 }))
@@ -247,7 +248,7 @@ impl MessageLoop {
                         panic_payload.set(Some(payload));
                     });
                     // Also exit the modal loop ASAP when a panic occurs.
-                    let _ = PostMessageW(Some(msg.hwnd), WM_QUIT, WPARAM(0), LPARAM(0));
+                    let _ = PostMessageW(msg.hwnd, WM_QUIT as u32, 0, 0);
                     false
                 })
             })
@@ -268,10 +269,10 @@ impl MessageLoop {
 
 fn to_window_message(msg: &MSG) -> WindowMessage {
     WindowMessage {
-        hwnd: msg.hwnd.0,
+        hwnd: msg.hwnd.cast(),
         msg: msg.message,
-        wparam: msg.wParam.0,
-        lparam: msg.lParam.0,
+        wparam: msg.wParam,
+        lparam: msg.lParam,
     }
 }
 
@@ -279,31 +280,30 @@ fn to_window_message(msg: &MSG) -> WindowMessage {
 mod test {
     use std::future::poll_fn;
 
-    use windows::core::{w, PCWSTR};
-    use windows::Win32::Foundation::HWND;
+    use windows_core::{w, PCWSTR};
 
     use super::*;
 
     fn post_thread_message(msg: u32) {
-        let _ = unsafe { PostMessageW(None, msg, WPARAM(0), LPARAM(0)) };
+        let _ = unsafe { PostMessageW(ptr::null_mut(), msg, 0, 0) };
     }
 
     #[test]
     #[should_panic]
     fn panic_in_dispatcher() {
-        post_thread_message(WM_USER);
+        post_thread_message(WM_USER as u32);
         MessageLoop::run(|_, _| panic!());
     }
 
     #[test]
     fn message_loop_quit() {
         for i in 0..10 {
-            post_thread_message(WM_USER + i);
+            post_thread_message(WM_USER as u32 + i);
         }
         MessageLoop::run(|msg_loop, msg| {
             // This is the only message we observe because we quit the
             // loop right after it is received.
-            assert_eq!(msg.msg, WM_USER);
+            assert_eq!(msg.msg, WM_USER as u32);
             msg_loop.quit();
             FilterResult::Drop
         });
@@ -312,11 +312,11 @@ mod test {
     #[test]
     fn message_loop_quit_when_idle() {
         for i in 0..10 {
-            post_thread_message(WM_USER + i);
+            post_thread_message(WM_USER as u32 + i);
         }
         let expected_msg = Cell::new(0);
         MessageLoop::run(|msg_loop, msg| {
-            assert_eq!(msg.msg, WM_USER + expected_msg.get());
+            assert_eq!(msg.msg, WM_USER as u32 + expected_msg.get());
             expected_msg.set(expected_msg.get() + 1);
             msg_loop.quit_when_idle();
             FilterResult::Drop
@@ -347,7 +347,7 @@ mod test {
     #[test]
     #[should_panic]
     fn nested_message_loop() {
-        post_thread_message(WM_USER);
+        post_thread_message(WM_USER as u32);
         MessageLoop::run(|_, _| {
             MessageLoop::run(|_, _| FilterResult::Drop);
             FilterResult::Drop
@@ -372,7 +372,7 @@ mod test {
     fn nested_message_loop_block_on() {
         let inner_executed = Cell::new(false);
 
-        post_thread_message(WM_USER);
+        post_thread_message(WM_USER as u32);
         MessageLoop::run(|msg_loop, _| {
             block_on(async {
                 inner_executed.set(true);
@@ -386,7 +386,7 @@ mod test {
 
     #[test]
     fn nested_message_loop_block_on_quit() {
-        post_thread_message(WM_USER);
+        post_thread_message(WM_USER as u32);
         MessageLoop::run(|msg_loop, _| {
             block_on(async {
                 msg_loop.quit();
@@ -396,7 +396,7 @@ mod test {
     }
 
     fn window_by_name(name: PCWSTR) -> HWND {
-        unsafe { FindWindowW(None, name) }.unwrap_or_default()
+        unsafe { FindWindowW(PCWSTR::null(), name) }
     }
 
     #[test]
@@ -406,7 +406,7 @@ mod test {
         let window_name = w!("running_spawned_with_modal_dialog");
 
         let task = spawn_local(async move {
-            while window_by_name(window_name).0.is_null() {
+            while window_by_name(window_name).is_null() {
                 yield_now().await;
             }
 
@@ -416,18 +416,13 @@ mod test {
             }
 
             unsafe {
-                SendMessageW(
-                    window_by_name(window_name),
-                    WM_CLOSE,
-                    Some(WPARAM(0)),
-                    Some(LPARAM(0)),
-                );
+                SendMessageW(window_by_name(window_name), WM_CLOSE as u32, 0, 0);
             }
         });
 
         block_on(async {
             unsafe {
-                MessageBoxW(None, PCWSTR::null(), window_name, MESSAGEBOX_STYLE(0));
+                MessageBoxW(ptr::null_mut(), PCWSTR::null(), window_name, 0);
             }
             task.await;
         });
@@ -443,7 +438,7 @@ mod test {
         // in parallel and we do not want to close the window of another test.
         let window_name = w!("reenter_filter_closure");
 
-        post_thread_message(WM_USER);
+        post_thread_message(WM_USER as u32);
 
         let running_filter_closure = Cell::new(false);
         MessageLoop::run(|_, msg| {
@@ -452,9 +447,9 @@ mod test {
                 "Filter closure reentered"
             );
 
-            if msg.hwnd.is_null() && msg.msg == WM_USER {
+            if msg.hwnd.is_null() && msg.msg == WM_USER as u32 {
                 unsafe {
-                    MessageBoxW(None, PCWSTR::null(), window_name, MESSAGEBOX_STYLE(0));
+                    MessageBoxW(ptr::null_mut(), PCWSTR::null(), window_name, 0);
                 }
             }
 
@@ -469,7 +464,7 @@ mod test {
         // in parallel and we do not want to close the window of another test.
         let window_name = w!("reenter_filter_closure");
 
-        post_thread_message(WM_USER);
+        post_thread_message(WM_USER as u32);
 
         let running_filter_closure = Cell::new(false);
         MessageLoop::run(|msg_loop, msg| {
@@ -477,9 +472,9 @@ mod test {
                 msg_loop.quit();
             }
 
-            if msg.hwnd.is_null() && msg.msg == WM_USER {
+            if msg.hwnd.is_null() && msg.msg == WM_USER as u32 {
                 unsafe {
-                    MessageBoxW(None, PCWSTR::null(), window_name, MESSAGEBOX_STYLE(0));
+                    MessageBoxW(ptr::null_mut(), PCWSTR::null(), window_name, 0);
                 }
             }
 
@@ -496,32 +491,25 @@ mod test {
 
         spawn_local(async move {
             unsafe {
-                MessageBoxW(None, PCWSTR::null(), window_name, MESSAGEBOX_STYLE(0));
+                MessageBoxW(ptr::null_mut(), PCWSTR::null(), window_name, 0);
             }
         });
 
         spawn_local(async move {
-            assert!(!window_by_name(window_name).0.is_null());
+            assert!(!window_by_name(window_name).is_null());
 
             for i in 0..10 {
-                post_thread_message(WM_USER + i);
+                post_thread_message(WM_USER as u32 + i);
                 yield_now().await;
             }
 
-            unsafe {
-                SendMessageW(
-                    window_by_name(window_name),
-                    WM_CLOSE,
-                    Some(WPARAM(0)),
-                    Some(LPARAM(0)),
-                )
-            };
+            unsafe { SendMessageW(window_by_name(window_name), WM_CLOSE as u32, 0, 0) };
         });
 
         let expected_msg = Cell::new(0);
         MessageLoop::run(|msg_loop, msg| {
-            if msg.hwnd.is_null() && msg.msg >= WM_USER {
-                assert_eq!(msg.msg, WM_USER + expected_msg.get());
+            if msg.hwnd.is_null() && msg.msg >= WM_USER as u32 {
+                assert_eq!(msg.msg, WM_USER as u32 + expected_msg.get());
                 expected_msg.set(expected_msg.get() + 1);
                 msg_loop.quit_when_idle();
                 FilterResult::Drop
@@ -538,7 +526,7 @@ mod test {
         // in parallel and we do not want to close the window of another test.
         let window_name = w!("reenter_filter_closure");
 
-        post_thread_message(WM_USER);
+        post_thread_message(WM_USER as u32);
 
         let running_filter_closure = Cell::new(false);
         MessageLoop::run(|msg_loop, msg| {
@@ -546,9 +534,9 @@ mod test {
                 msg_loop.quit_when_idle();
             }
 
-            if msg.hwnd.is_null() && msg.msg == WM_USER {
+            if msg.hwnd.is_null() && msg.msg == WM_USER as u32 {
                 unsafe {
-                    MessageBoxW(None, PCWSTR::null(), window_name, MESSAGEBOX_STYLE(0));
+                    MessageBoxW(ptr::null_mut(), PCWSTR::null(), window_name, 0);
                 }
             }
 
@@ -569,12 +557,7 @@ mod test {
         })
         .unwrap();
         unsafe {
-            let _ = PostMessageW(
-                Some(HWND(custom_wnd.hwnd())),
-                MSG_ID_WAKE,
-                WPARAM(0),
-                LPARAM(0),
-            );
+            let _ = PostMessageW(custom_wnd.hwnd().cast(), MSG_ID_WAKE, 0, 0);
         }
 
         // Spawn a task to ensure that the executor window also has a wake message,

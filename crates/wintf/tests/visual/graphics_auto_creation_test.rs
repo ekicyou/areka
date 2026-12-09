@@ -7,8 +7,11 @@
 //! テスト内で明示的に VisualGraphics::default() を挿入する。
 
 use bevy_ecs::prelude::*;
-use windows::core::{Interface, Result};
+use windows_core::Result;
 use wintf::ecs::world::FrameCount;
+
+use super::common::VisualRaw;
+use crate::bindings::ID2D1Device;
 use wintf::ecs::{
     GraphicsCore, SurfaceGraphics, Visual, VisualGraphics, WucGraphicsResource,
     visual_resource_management_system,
@@ -18,7 +21,7 @@ use wintf::ecs::{
 fn setup_world_with_graphics() -> Result<World> {
     let graphics = GraphicsCore::new()?;
     let d2d = graphics.d2d_device().expect("D2Dデバイスが無効");
-    let wuc_resource = WucGraphicsResource::new(d2d)?;
+    let wuc_resource = WucGraphicsResource::new(d2d.as_interface::<ID2D1Device>())?;
     let mut world = World::new();
     world.insert_resource(graphics);
     world.insert_resource(wuc_resource);

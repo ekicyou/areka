@@ -18,12 +18,8 @@ use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
 use dola::time::testing::ms;
 use log_capture_kit::{CapturedEvent, capture};
-use windows::System::DispatcherQueueController;
-use windows::UI::Composition::Compositor;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
-use windows::Win32::System::WinRT::{DQTAT_COM_ASTA, DQTAT_COM_NONE};
-use windows::Win32::UI::WindowsAndMessaging::PostQuitMessage;
 use windows_numerics::Matrix3x2;
+use wintf::com::shared::DispatcherQueueController;
 use wintf::com::wuc::create_dispatcher_queue_controller;
 use wintf::ecs::layout::Size as LayoutSize;
 use wintf::ecs::widget::bitmap_source::AlphaMask;
@@ -36,6 +32,10 @@ use wintf::ecs::{
 use wintf_winmsg_executor::{FilterResult, MessageLoop};
 
 use super::{ChoiceHitRow, SurfaceKeyOutcome, SurfaceKeyResolver, SurfaceRef, TextLayerRuntime};
+use crate::bindings::{
+    COINIT_MULTITHREADED, CoInitializeEx, Compositor, DQTAT_COM_ASTA, DQTAT_COM_NONE, ID2D1Device,
+    PostQuitMessage,
+};
 use crate::place::{PlaceKey, TextPlace};
 use crate::sink::{EmoTextSink, TextMsg, handle_text_msg_with};
 use crate::state::TextItem;
@@ -261,7 +261,8 @@ pub(crate) fn com_world() -> (World, Entity, Entity) {
 /// 新しい GraphicsCore と WucGraphicsResource を作って World へ入れる（既にあれば差し替える）。
 pub(crate) fn insert_gpu(world: &mut World) {
     let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
-    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d_device"))
+    let device = core.d2d_device().expect("d2d_device");
+    let wuc = WucGraphicsResource::new(device.as_interface::<ID2D1Device>())
         .expect("WucGraphicsResource::new 失敗");
     world.insert_resource(core);
     world.insert_resource(wuc);
@@ -298,7 +299,7 @@ pub(crate) fn read_back(rt: &TextLayerRuntime, world: &mut World, actor: &ActorK
 pub(crate) fn ecs_world() -> EcsWorld {
     // SAFETY: COM の MTA 初期化。既に初期化済みのスレッドでは失敗を返すだけ。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(core::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let mut ecs = EcsWorld::new();
     insert_gpu(ecs.world_mut());

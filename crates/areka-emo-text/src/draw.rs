@@ -58,22 +58,19 @@
 
 use areka_parsers::balloon::BalloonModel;
 use tracing::warn;
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_DRAW_TEXT_OPTIONS, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
-};
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FLOW_DIRECTION, DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT,
-    DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT, DWRITE_FLOW_DIRECTION_TOP_TO_BOTTOM, DWRITE_FONT_FEATURE,
-    DWRITE_FONT_FEATURE_TAG, DWRITE_LINE_SPACING_METHOD_UNIFORM, DWRITE_PARAGRAPH_ALIGNMENT,
-    DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_READING_DIRECTION,
-    DWRITE_READING_DIRECTION_LEFT_TO_RIGHT, DWRITE_READING_DIRECTION_TOP_TO_BOTTOM,
-    DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_RANGE, IDWriteFactory2,
-    IDWriteFontCollection, IDWriteTextFormat, IDWriteTextLayout,
-};
-use windows::core::HSTRING;
-use wintf::com::dwrite::DWriteFactoryExt;
+use windows_core::{HSTRING, Interface};
+use wintf::com::shared::DWriteTextFormat;
 
 use crate::TextLayerError;
+use crate::bindings::{
+    D2D1_DRAW_TEXT_OPTIONS, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
+    DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT, DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT,
+    DWRITE_FLOW_DIRECTION_TOP_TO_BOTTOM, DWRITE_FONT_FEATURE, DWRITE_FONT_FEATURE_TAG,
+    DWRITE_LINE_SPACING_METHOD_UNIFORM, DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
+    DWRITE_READING_DIRECTION_LEFT_TO_RIGHT, DWRITE_READING_DIRECTION_TOP_TO_BOTTOM,
+    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_RANGE, IDWriteFactory2, IDWriteFontCollection,
+    IDWriteTextFormat, IDWriteTextLayout,
+};
 use crate::canvas::TextEffects;
 use crate::choice::ResolvedChoiceStyle;
 use crate::inline_marker::InlineMarkerLook;
@@ -101,7 +98,7 @@ pub use catalog::{FontCatalog, FontFace};
 pub(crate) use line_store::LineLayoutStore;
 pub use metrics::DWriteMetrics;
 #[cfg(test)]
-pub(crate) use metrics::measure_font_metrics;
+pub(crate) use metrics::{cluster_metrics, measure_font_metrics};
 pub(crate) use probe_cache::ProbeCache;
 
 /// SSP 既定フォント名（**全角表記** ＭＳ ゴシック・ukadoc 既定）。見た目の側の正典の別名（1 か所に書く）。
@@ -281,13 +278,13 @@ impl ResolvedFont {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DirectionRecipe {
     /// `SetReadingDirection` へ渡す行内方向。
-    pub reading: DWRITE_READING_DIRECTION,
+    pub reading: i32,
     /// `SetFlowDirection` へ渡す行送り方向。
-    pub flow: DWRITE_FLOW_DIRECTION,
+    pub flow: i32,
     /// `SetTextAlignment` へ渡す行内寄せ（全方向 LEADING）。
-    pub text_alignment: DWRITE_TEXT_ALIGNMENT,
+    pub text_alignment: i32,
     /// `SetParagraphAlignment` へ渡す行送り寄せ（全方向 NEAR）。
-    pub paragraph_alignment: DWRITE_PARAGRAPH_ALIGNMENT,
+    pub paragraph_alignment: i32,
 }
 
 impl DirectionRecipe {
@@ -316,19 +313,25 @@ impl DirectionRecipe {
     }
 
     /// レシピを `IDWriteTextFormat` へ焼き込む（失敗は log-first: `error!`＋`Device` Err）。
-    pub fn apply(&self, format: &IDWriteTextFormat) -> Result<(), TextLayerError> {
+    pub fn apply<T: Interface>(&self, format: &T) -> Result<(), TextLayerError> {
+        let format = format.as_interface::<IDWriteTextFormat>();
+        // SAFETY: Windows API 境界。生きている書式へ列挙の値を渡すだけ。
         unsafe {
             format
                 .SetReadingDirection(self.reading)
+                .ok()
                 .map_err(device_err("SetReadingDirection"))?;
             format
                 .SetFlowDirection(self.flow)
+                .ok()
                 .map_err(device_err("SetFlowDirection"))?;
             format
                 .SetTextAlignment(self.text_alignment)
+                .ok()
                 .map_err(device_err("SetTextAlignment"))?;
             format
                 .SetParagraphAlignment(self.paragraph_alignment)
+                .ok()
                 .map_err(device_err("SetParagraphAlignment"))?;
         }
         Ok(())
@@ -344,7 +347,16 @@ impl DirectionRecipe {
 /// 既定の書体での作り直しはしない）。
 /// 計測専用 probe layout（[`DWriteMetrics`]）も**同一のこの format 生成経路**を用いる前提
 /// （probe 規約: 描画と同一 TextFormat）。
-pub fn create_text_format(
+pub fn create_text_format<T: Interface>(
+    factory: &T,
+    font: &ResolvedFont,
+    mode: WritingMode,
+) -> Result<DWriteTextFormat, TextLayerError> {
+    text_format(factory.as_interface(), font, mode).map(DWriteTextFormat::new)
+}
+
+/// [`create_text_format`] の中身（crate の中の呼び手は束縛の型のまま受け取る）。
+pub(crate) fn text_format(
     factory: &IDWriteFactory2,
     font: &ResolvedFont,
     mode: WritingMode,
@@ -378,16 +390,22 @@ pub(super) fn try_create_format(
     bold: bool,
     italic: bool,
     font_size: f32,
-) -> windows::core::Result<IDWriteTextFormat> {
-    factory.create_text_format(
-        &HSTRING::from(face.family.as_str()),
-        None::<&IDWriteFontCollection>,
-        face.weight_with(bold),
-        face.style_with(italic),
-        face.stretch,
-        font_size,
-        &HSTRING::from(LOCALE_JA_JP),
-    )
+) -> windows_core::Result<IDWriteTextFormat> {
+    let family = HSTRING::from(face.family.as_str());
+    let locale = HSTRING::from(LOCALE_JA_JP);
+    // SAFETY: Windows API 境界。2 つの文字列は NUL で終わる UTF-16 で、`family`・`locale` が呼び出しの
+    // 間生かす。作った書式は戻りの Result が持つ。
+    unsafe {
+        factory.CreateTextFormat(
+            family.as_ptr(),
+            None::<&IDWriteFontCollection>,
+            face.weight_with(bold),
+            face.style_with(italic),
+            face.stretch,
+            font_size,
+            locale.as_ptr(),
+        )
+    }
 }
 
 /// 縦書きの TextLayout に明示する機能の組（DirectWrite の既定の組から `vpal` 相当を外したもの・
@@ -409,7 +427,7 @@ const VERTICAL_FEATURES: [DWRITE_FONT_FEATURE_TAG; 10] = [
 
 /// OpenType の 4 文字の機能名を DirectWrite の機能の札へ写す（札は名前の 4 バイトの little-endian）。
 const fn feature_tag(name: &[u8; 4]) -> DWRITE_FONT_FEATURE_TAG {
-    DWRITE_FONT_FEATURE_TAG(u32::from_le_bytes(*name))
+    i32::from_le_bytes(*name)
 }
 
 /// TextLayout を作る唯一の口（縦書きは列のレシピを当てる）。失敗は `error!`＋[`TextLayerError::Device`]。
@@ -436,12 +454,23 @@ pub(crate) fn create_line_layout(
         WritingMode::HorizontalTb => (PROBE_MAX_EXTENT, block_extent),
         WritingMode::VerticalRl | WritingMode::VerticalLr => (block_extent, PROBE_MAX_EXTENT),
     };
-    let layout = factory
-        .create_text_layout(&HSTRING::from(text), format, max_width, max_height)
-        .map_err(device_err("CreateTextLayout(line)"))?;
+    let text = HSTRING::from(text);
+    // SAFETY: Windows API 境界。`text` は呼び出しの間生きている UTF-16 の列で、長さはその要素の数。
+    // 書式は生きている引数で、作ったレイアウトは戻りの Result が持つ。
+    let layout = unsafe {
+        factory.CreateTextLayout(
+            text.as_ptr(),
+            text.len() as u32,
+            format,
+            max_width,
+            max_height,
+        )
+    }
+    .map_err(device_err("CreateTextLayout(line)"))?;
     if mode == WritingMode::HorizontalTb {
         return Ok(layout);
     }
+    // SAFETY: Windows API 境界。作ったばかりのレイアウトと組版の設定。値は呼び出しの間だけ借りる。
     unsafe {
         layout
             .SetLineSpacing(
@@ -449,6 +478,7 @@ pub(crate) fn create_line_layout(
                 block_extent,
                 block_extent / 2.0,
             )
+            .ok()
             .map_err(device_err("SetLineSpacing(column)"))?;
         let typography = factory
             .CreateTypography()
@@ -459,6 +489,7 @@ pub(crate) fn create_line_layout(
                     nameTag: tag,
                     parameter: 1,
                 })
+                .ok()
                 .map_err(device_err("AddFontFeature(column)"))?;
         }
         // 全文字範囲（長さ u32::MAX は DirectWrite が文字列の終わりで切る）。
@@ -468,6 +499,7 @@ pub(crate) fn create_line_layout(
         };
         layout
             .SetTypography(&typography, all)
+            .ok()
             .map_err(device_err("SetTypography(column)"))?;
     }
     Ok(layout)

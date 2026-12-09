@@ -3,26 +3,30 @@
 //! 画素を読み戻す WARP の足場（`draw/emit_test_support.rs`）とは別。
 
 use super::VisualDrawContent;
-use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Imaging::*;
-use windows::Win32::System::Com::*;
-use windows::core::Interface;
+use crate::bindings::RPC_E_CHANGED_MODE;
+use crate::bindings::{
+    COINIT_APARTMENTTHREADED, CoInitializeEx, D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED,
+    D2D1_COLOR_F, D2D1_PIXEL_FORMAT, D2D1_RENDER_TARGET_PROPERTIES, GUID_WICPixelFormat32bppPBGRA,
+    ID2D1DeviceContext, WICBitmapCacheOnDemand,
+};
+use crate::com::shared::D2D1CommandList;
+use crate::ecs::graphics::core::create_d2d_factory;
+use crate::numerics::{Aabb, from_rect_f};
+use windows_core::Interface;
 
 /// 単色の矩形 `rect` を 1 つ描いて閉じた命令の列を持つ描く中身を作る。
 /// `local_aabb` は塗った `rect` そのもの。
 pub(crate) fn solid_rect_content(rect: D2D_RECT_F) -> VisualDrawContent {
     // テストはスレッドごとに走るので呼ぶたびに初期化する（同じスレッドの 2 度目は S_FALSE）。
     // 既に MTA でも WIC はどちらでも動く。解かないのは返す COM の物がこの後も生きるため。
-    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let hr = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_APARTMENTTHREADED as u32) };
     assert!(
         hr.is_ok() || hr == RPC_E_CHANGED_MODE,
         "CoInitializeEx: {hr:?}"
     );
     let wic = crate::com::wic::wic_factory().unwrap();
     let bitmap = unsafe {
-        wic.CreateBitmap(
+        wic.get().CreateBitmap(
             16,
             16,
             &GUID_WICPixelFormat32bppPBGRA,
@@ -30,11 +34,10 @@ pub(crate) fn solid_rect_content(rect: D2D_RECT_F) -> VisualDrawContent {
         )
     }
     .unwrap();
-    let factory: ID2D1Factory1 =
-        unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None) }.unwrap();
+    let factory = create_d2d_factory().unwrap();
     let props = D2D1_RENDER_TARGET_PROPERTIES {
         pixelFormat: D2D1_PIXEL_FORMAT {
-            format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM,
+            format: crate::bindings::DXGI_FORMAT_B8G8R8A8_UNORM,
             alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
         },
         dpiX: 96.0,
@@ -65,5 +68,8 @@ pub(crate) fn solid_rect_content(rect: D2D_RECT_F) -> VisualDrawContent {
         dc.SetTarget(None);
         list.Close().unwrap();
     }
-    VisualDrawContent::new(rect.into(), list)
+    VisualDrawContent::new(
+        Aabb::new_rect(from_rect_f(rect)),
+        D2D1CommandList::new(list),
+    )
 }

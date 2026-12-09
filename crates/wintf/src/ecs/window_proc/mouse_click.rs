@@ -7,10 +7,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::bindings::*;
 use bevy_ecs::prelude::Entity;
 use tracing::{debug, trace};
-use windows::Win32::Foundation::*;
 
+use crate::ecs::window::WindowHandle;
 use crate::ecs::world::EcsWorld;
 
 /// メッセージハンドラの戻り値型
@@ -37,8 +38,8 @@ pub(super) fn handle_button_message(
     use crate::ecs::pointer::{PhysicalPoint, PointerState};
     use crate::ecs::{PointF as HitTestPoint, hit_test_in_window};
 
-    let x = (lparam.0 & 0xFFFF) as i16 as i32;
-    let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+    let x = (lparam & 0xFFFF) as i16 as i32;
+    let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
 
     tracing::debug!(
         "[WM_BUTTON] button={:?}, is_down={}, x={}, y={}",
@@ -48,7 +49,7 @@ pub(super) fn handle_button_message(
         y
     );
 
-    let wparam_val = wparam.0 as u32;
+    let wparam_val = wparam as u32;
     let shift = (wparam_val & 0x04) != 0;
     let ctrl = (wparam_val & 0x08) != 0;
 
@@ -149,7 +150,7 @@ pub(super) fn handle_button_message(
                                 crate::ecs::drag::start_preparing(
                                     entity_with_config,
                                     PhysicalPoint::new(screen_x, screen_y),
-                                    hwnd,
+                                    WindowHandle::new(hwnd),
                                 );
                             }
                         }
@@ -162,18 +163,18 @@ pub(super) fn handle_button_message(
                     // 旧状態の CaptureGuard が Drop され ReleaseCapture が自動呼び出し
                     if button == crate::ecs::pointer::PointerButton::Left
                         && crate::ecs::drag::end_dragging_on_release(
-                            hwnd,
+                            WindowHandle::new(hwnd),
                             Some(PhysicalPoint::new(screen_x, screen_y)),
                         ) == crate::ecs::drag::DragClose::OtherWindow
                     {
                         trace!(
-                            hwnd = format!("0x{:X}", hwnd.0 as usize),
+                            hwnd = format!("0x{:X}", hwnd as usize),
                             "[handle_button_message] Drag end skipped: HWND mismatch"
                         );
                     }
                 }
 
-                return Some(LRESULT(0));
+                return Some(0);
             }
         }
     }
@@ -186,18 +187,18 @@ pub(super) fn handle_button_message(
         // 当たり判定の枝と同じく、捕捉を取った窓と同じ窓の離しだけを休ませる。
         if button == crate::ecs::pointer::PointerButton::Left
             && crate::ecs::drag::end_dragging_on_release(
-                hwnd,
+                WindowHandle::new(hwnd),
                 Some(PhysicalPoint::new(screen_x, screen_y)),
             ) == crate::ecs::drag::DragClose::OtherWindow
         {
             trace!(
-                hwnd = format!("0x{:X}", hwnd.0 as usize),
+                hwnd = format!("0x{:X}", hwnd as usize),
                 "[handle_button_message] Fallback drag end skipped: HWND mismatch"
             );
         }
     }
 
-    Some(LRESULT(0))
+    Some(0)
 }
 
 /// ダブルクリックの種類をボタンから決める（Left → DoubleClick::Left ほか）。
@@ -224,7 +225,7 @@ pub(super) fn screen_point(
     match world
         .get::<crate::ecs::window::WindowPos>(window_entity)
         .and_then(|wp| wp.position)
-        .filter(|p| p.x != windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT)
+        .filter(|p| p.x != crate::bindings::CW_USEDEFAULT)
     {
         Some(pos) => (x + pos.x, y + pos.y),
         None => (x, y),
@@ -233,7 +234,7 @@ pub(super) fn screen_point(
 
 /// X ボタンの番号（`GET_XBUTTON_WPARAM`＝wParam の上の語）をボタンの種類に直す。1 なら XButton1、ほかは XButton2。
 pub(super) fn xbutton_of(wparam: WPARAM) -> crate::ecs::pointer::PointerButton {
-    if ((wparam.0 >> 16) & 0xFFFF) as u16 == 1 {
+    if ((wparam >> 16) & 0xFFFF) as u16 == 1 {
         crate::ecs::pointer::PointerButton::XButton1
     } else {
         crate::ecs::pointer::PointerButton::XButton2
@@ -550,13 +551,9 @@ mod tests {
     fn test_xbutton_of_reads_hiword_of_wparam() {
         use super::xbutton_of;
         use crate::ecs::pointer::PointerButton;
-        use windows::Win32::Foundation::WPARAM;
         // 下の語（修飾キー）は読み分けに効かない
-        assert_eq!(
-            xbutton_of(WPARAM((1 << 16) | 0x04)),
-            PointerButton::XButton1
-        );
-        assert_eq!(xbutton_of(WPARAM(2 << 16)), PointerButton::XButton2);
+        assert_eq!(xbutton_of((1 << 16) | 0x04), PointerButton::XButton1);
+        assert_eq!(xbutton_of(2 << 16), PointerButton::XButton2);
     }
 }
 

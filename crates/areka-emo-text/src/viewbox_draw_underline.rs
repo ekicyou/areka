@@ -16,23 +16,22 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG};
-use windows::Win32::Graphics::Direct2D::ID2D1Brush;
-use windows::Win32::Graphics::DirectWrite::{
+use windows_core::{BOOL, HRESULT, IUnknown, Interface, Ref, implement};
+
+use super::device_err;
+use crate::TextLayerError;
+use crate::bindings::{
     DWRITE_GLYPH_IMAGE_FORMATS, DWRITE_GLYPH_IMAGE_FORMATS_JPEG, DWRITE_GLYPH_IMAGE_FORMATS_PNG,
     DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8, DWRITE_GLYPH_IMAGE_FORMATS_TIFF,
     DWRITE_GLYPH_ORIENTATION_ANGLE, DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES,
     DWRITE_GLYPH_ORIENTATION_ANGLE_90_DEGREES, DWRITE_GLYPH_RUN, DWRITE_GLYPH_RUN_DESCRIPTION,
     DWRITE_MATRIX, DWRITE_MEASURING_MODE, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT,
     DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_READING_DIRECTION_TOP_TO_BOTTOM,
-    DWRITE_STRIKETHROUGH, DWRITE_TEXT_RANGE, DWRITE_UNDERLINE, IDWriteFontFace4,
+    DWRITE_STRIKETHROUGH, DWRITE_TEXT_RANGE, DWRITE_UNDERLINE, E_FAIL, E_INVALIDARG, ID2D1Brush,
     IDWriteInlineObject, IDWritePixelSnapping_Impl, IDWriteTextLayout, IDWriteTextRenderer_Impl,
     IDWriteTextRenderer1, IDWriteTextRenderer1_Impl,
 };
-use windows_core::{BOOL, HRESULT, IUnknown, Interface, Ref, implement};
-
-use super::device_err;
-use crate::TextLayerError;
+use crate::bindings_font_face4::IDWriteFontFace4;
 use crate::underline::{ReadingAxis, UnderlineRaw};
 
 /// 1 本の線の材料（幾何と、その区間の描画効果のブラシ。`None` は既定の文字色で塗る）。
@@ -99,17 +98,18 @@ pub(crate) fn draws_bitmap_glyphs(
     .into();
     // SAFETY: 生きている行と受け手。受け手は呼び出しの間だけ使われる。
     unsafe { layout.Draw(None, &renderer, origin.0, origin.1) }
+        .ok()
         .map_err(device_err("IDWriteTextLayout::Draw(字形の顔の形を見る)"))?;
     Ok(bitmap_faces.load(Ordering::Relaxed))
 }
 
 /// 絵の形（PNG・JPEG・TIFF・α 掛けの BGRA）の字形を含む形の組か。
 pub(crate) fn has_bitmap_formats(formats: DWRITE_GLYPH_IMAGE_FORMATS) -> bool {
-    let bitmaps = DWRITE_GLYPH_IMAGE_FORMATS_PNG.0
-        | DWRITE_GLYPH_IMAGE_FORMATS_JPEG.0
-        | DWRITE_GLYPH_IMAGE_FORMATS_TIFF.0
-        | DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8.0;
-    formats.0 & bitmaps != 0
+    let bitmaps = DWRITE_GLYPH_IMAGE_FORMATS_PNG
+        | DWRITE_GLYPH_IMAGE_FORMATS_JPEG
+        | DWRITE_GLYPH_IMAGE_FORMATS_TIFF
+        | DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8;
+    formats & bitmaps != 0
 }
 
 /// 区間の中の下線の有無を、切れ目ごとの `(有無, 区間)` として `out` へ足す。
@@ -123,7 +123,9 @@ fn underline_runs(
     while pos < end {
         let mut has = BOOL(0);
         let mut run = DWRITE_TEXT_RANGE::default();
+        // SAFETY: Windows API 境界。出の場所は生きている局所の 2 つ。
         unsafe { layout.GetUnderline(pos, &mut has, Some(&mut run)) }
+            .ok()
             .map_err(device_err("GetUnderline(下線を集める前の写し)"))?;
         // 文字列の終わりの先は長さが果てまで続く区間で返るので、区間の終わりで切る。
         let run_end = run
@@ -150,7 +152,9 @@ fn set_and_draw(
     origin: (f32, f32),
 ) -> Result<Vec<RecordedUnderline>, TextLayerError> {
     for &range in ranges {
+        // SAFETY: Windows API 境界。生きている行の区間の設定。
         unsafe { layout.SetUnderline(true, range) }
+            .ok()
             .map_err(device_err("SetUnderline(下線を集める区間)"))?;
     }
     let recorder = UnderlineRecorder {
@@ -171,7 +175,9 @@ fn draw_recording(
     let recorded = Arc::clone(&recorder.recorded);
     let failure = Arc::clone(&recorder.failure);
     let renderer: IDWriteTextRenderer1 = recorder.into();
+    // SAFETY: 生きている行と受け手。受け手は呼び出しの間だけ使われる。
     unsafe { layout.Draw(None, &renderer, origin.0, origin.1) }
+        .ok()
         .map_err(device_err("IDWriteTextLayout::Draw(下線を集める)"))?;
     // DirectWrite は `DrawUnderline` の失敗を `Draw` の戻り値へ伝えないので、受け手の側で見張る。
     let failure = failure.try_lock().map(|failure| *failure).map_err(|_| {
@@ -194,13 +200,13 @@ fn restore(
 ) -> Result<(), TextLayerError> {
     #[cfg(test)]
     if FAIL_RESTORE.get() {
-        return Err(device_err("SetUnderline(下線を戻す)")(
-            windows::Win32::Foundation::E_FAIL.into(),
-        ));
+        return Err(device_err("SetUnderline(下線を戻す)")(E_FAIL.into()));
     }
     let mut first = Ok(());
     for &(has, range) in saved {
+        // SAFETY: Windows API 境界。生きている行の区間の設定。
         let result = unsafe { layout.SetUnderline(has, range) }
+            .ok()
             .map_err(device_err("SetUnderline(下線を戻す)"));
         if first.is_ok() {
             first = result;
@@ -247,7 +253,7 @@ impl UnderlineRecorder {
     ) -> Result<RecordedUnderline, HRESULT> {
         #[cfg(test)]
         if FAIL_RECORDING.get() {
-            return Err(windows::Win32::Foundation::E_FAIL);
+            return Err(E_FAIL);
         }
         // SAFETY: DirectWrite が `Draw` の間だけ渡す下線の値（null は弾く）。
         let Some(u) = (unsafe { underline.as_ref() }) else {
@@ -260,7 +266,7 @@ impl UnderlineRecorder {
             other => {
                 // areka の書き方（DirectionRecipe）は下から上を使わない。
                 tracing::error!(
-                    reading_direction = other.0,
+                    reading_direction = other,
                     "下線の読みの向きが areka の書き方に無い"
                 );
                 return Err(E_INVALIDARG);
@@ -276,7 +282,7 @@ impl UnderlineRecorder {
         };
         if angle != expected {
             tracing::error!(
-                orientation_angle = angle.0,
+                orientation_angle = angle,
                 ?reading,
                 "下線の向きの角度が写し方の前提と違う"
             );
@@ -306,18 +312,24 @@ impl IDWritePixelSnapping_Impl for UnderlineRecorder_Impl {
     fn IsPixelSnappingDisabled(
         &self,
         _context: *const core::ffi::c_void,
-    ) -> windows_core::Result<BOOL> {
+        disabled: *mut BOOL,
+    ) -> HRESULT {
+        if disabled.is_null() {
+            return E_INVALIDARG;
+        }
         // D2D の描画は NO_SNAP を使わない＝寄せは有効。
-        Ok(BOOL(0))
+        // SAFETY: DirectWrite が渡す書き込み先（null は上で弾いた）。
+        unsafe { disabled.write(BOOL(0)) };
+        HRESULT(0)
     }
 
     fn GetCurrentTransform(
         &self,
         _context: *const core::ffi::c_void,
         transform: *mut DWRITE_MATRIX,
-    ) -> windows_core::Result<()> {
+    ) -> HRESULT {
         if transform.is_null() {
-            return Err(E_INVALIDARG.into());
+            return E_INVALIDARG;
         }
         // SAFETY: DirectWrite が渡す書き込み先（null は上で弾いた）。
         unsafe {
@@ -330,12 +342,17 @@ impl IDWritePixelSnapping_Impl for UnderlineRecorder_Impl {
                 dy: 0.0,
             })
         };
-        Ok(())
+        HRESULT(0)
     }
 
-    fn GetPixelsPerDip(&self, _context: *const core::ffi::c_void) -> windows_core::Result<f32> {
+    fn GetPixelsPerDip(&self, _context: *const core::ffi::c_void, dip: *mut f32) -> HRESULT {
+        if dip.is_null() {
+            return E_INVALIDARG;
+        }
         // 1 DIP＝1 画像画素（拡大率は変換の側で答える）。
-        Ok(1.0)
+        // SAFETY: DirectWrite が渡す書き込み先（null は上で弾いた）。
+        unsafe { dip.write(1.0) };
+        HRESULT(0)
     }
 }
 
@@ -349,9 +366,9 @@ impl IDWriteTextRenderer_Impl for UnderlineRecorder_Impl {
         run: *const DWRITE_GLYPH_RUN,
         _description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         _effect: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
+    ) -> HRESULT {
         self.note_face(run);
-        Ok(())
+        HRESULT(0)
     }
 
     fn DrawUnderline(
@@ -361,7 +378,7 @@ impl IDWriteTextRenderer_Impl for UnderlineRecorder_Impl {
         y: f32,
         underline: *const DWRITE_UNDERLINE,
         effect: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
+    ) -> HRESULT {
         // `IDWriteTextRenderer1` を持つ受け手には DirectWrite は角度つきの口を呼ぶ。
         IDWriteTextRenderer1_Impl::DrawUnderline(
             self,
@@ -381,8 +398,8 @@ impl IDWriteTextRenderer_Impl for UnderlineRecorder_Impl {
         _y: f32,
         _strikethrough: *const DWRITE_STRIKETHROUGH,
         _effect: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> HRESULT {
+        HRESULT(0)
     }
 
     fn DrawInlineObject(
@@ -394,8 +411,8 @@ impl IDWriteTextRenderer_Impl for UnderlineRecorder_Impl {
         _sideways: BOOL,
         _right_to_left: BOOL,
         _effect: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> HRESULT {
+        HRESULT(0)
     }
 }
 
@@ -410,9 +427,9 @@ impl IDWriteTextRenderer1_Impl for UnderlineRecorder_Impl {
         run: *const DWRITE_GLYPH_RUN,
         _description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         _effect: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
+    ) -> HRESULT {
         self.note_face(run);
-        Ok(())
+        HRESULT(0)
     }
 
     fn DrawUnderline(
@@ -423,7 +440,7 @@ impl IDWriteTextRenderer1_Impl for UnderlineRecorder_Impl {
         angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
         underline: *const DWRITE_UNDERLINE,
         effect: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
+    ) -> HRESULT {
         let stored = self
             .record(x, y, angle, underline, effect)
             .and_then(|line| match self.recorded.try_lock() {
@@ -436,14 +453,17 @@ impl IDWriteTextRenderer1_Impl for UnderlineRecorder_Impl {
                     Err(E_FAIL)
                 }
             });
-        stored.map_err(|hresult| {
-            match self.failure.try_lock() {
-                Ok(mut failure) => *failure = Some(hresult),
-                // 呼び手も同じ錠を取れずに `error!`＋`Err` を返す。
-                Err(_) => tracing::error!("下線の記録の失敗を残す錠を取れない(毒か再入)"),
+        match stored {
+            Ok(()) => HRESULT(0),
+            Err(hresult) => {
+                match self.failure.try_lock() {
+                    Ok(mut failure) => *failure = Some(hresult),
+                    // 呼び手も同じ錠を取れずに `error!`＋`Err` を返す。
+                    Err(_) => tracing::error!("下線の記録の失敗を残す錠を取れない(毒か再入)"),
+                }
+                hresult
             }
-            hresult.into()
-        })
+        }
     }
 
     fn DrawStrikethrough(
@@ -454,8 +474,8 @@ impl IDWriteTextRenderer1_Impl for UnderlineRecorder_Impl {
         _angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
         _strikethrough: *const DWRITE_STRIKETHROUGH,
         _effect: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> HRESULT {
+        HRESULT(0)
     }
 
     fn DrawInlineObject(
@@ -468,8 +488,8 @@ impl IDWriteTextRenderer1_Impl for UnderlineRecorder_Impl {
         _sideways: BOOL,
         _right_to_left: BOOL,
         _effect: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> HRESULT {
+        HRESULT(0)
     }
 }
 

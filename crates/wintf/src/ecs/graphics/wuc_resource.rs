@@ -4,13 +4,13 @@
 //! （`Compositor` / `CompositionGraphicsDevice` / `DispatcherQueueController`）を
 //! 管理する。WUC モードのウィンドウが初めて必要になった時点で初期化（遅延初期化）。
 
+use crate::bindings::{
+    DQTAT_COM_NONE, DispatcherQueue, ICompositor5, ICompositor6, ICompositorInterop, ID2D1Device,
+};
+use crate::com::shared::{CompositionGraphicsDevice, Compositor, DispatcherQueueController};
 use bevy_ecs::prelude::*;
 use tracing::{debug, info};
-use windows::System::{DispatcherQueue, DispatcherQueueController};
-use windows::UI::Composition::{CompositionGraphicsDevice, Compositor};
-use windows::Win32::Graphics::Direct2D::ID2D1Device;
-use windows::Win32::System::WinRT::DQTAT_COM_NONE;
-use windows::core::Result;
+use windows_core::{Interface, Result};
 
 use crate::com::wuc::{CompositorInteropExt, create_dispatcher_queue_controller};
 
@@ -22,6 +22,9 @@ use crate::com::wuc::{CompositorInteropExt, create_dispatcher_queue_controller};
 /// 成立する。
 struct WucGraphicsResourceInner {
     compositor: Compositor,
+    /// 切り抜きの図形と切り抜きを作る口（`Compositor` の別の面・作るときに 1 度だけ取る）。
+    compositor5: ICompositor5,
+    compositor6: ICompositor6,
     graphics_device: CompositionGraphicsDevice,
     // dq_controller は読み出さず、Compositor より後に drop させるためだけに保持する
     // （終了時ドレインの前提）。ゆえに dead_code を許可する。
@@ -46,7 +49,7 @@ pub struct WucGraphicsResource {
     inner: Option<WucGraphicsResourceInner>,
 }
 
-// SAFETY: WucGraphicsResource は `Compositor`・`CompositionGraphicsDevice`・`DispatcherQueueController` を持つ。
+// SAFETY: WucGraphicsResource は `Compositor`（とその面 `ICompositor5`・`ICompositor6`）・`CompositionGraphicsDevice`・`DispatcherQueueController` を持つ。
 // 作る: UI スレッド（GraphicsSetup の `init_wuc_resource`。controller は `DQTYPE_THREAD_CURRENT` で UI スレッドに結び付く。
 // `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。使う: 同じ UI スレッドの係だけ（GraphicsSetup の
 // `init_window_graphics`・`invalidate_dependent_components`、PreRenderSurface の `visual_resource_management_system`・
@@ -86,7 +89,8 @@ impl WucGraphicsResource {
     ///
     /// # Errors
     /// COM/WinRT デバイス初期化に失敗した場合
-    pub fn new(d2d_device: &ID2D1Device) -> Result<Self> {
+    pub fn new<T: Interface>(d2d_device: &T) -> Result<Self> {
+        let d2d_device: &ID2D1Device = d2d_device.as_interface();
         info!("[WucGraphicsResource] Initialization started");
 
         // (1) DispatcherQueue の確保（Compositor 生成前・apartment は NONE）。
@@ -99,18 +103,22 @@ impl WucGraphicsResource {
             Err(_) => Some(create_dispatcher_queue_controller(DQTAT_COM_NONE)?),
         };
 
-        let compositor = Compositor::new()?;
+        let compositor = crate::bindings::Compositor::new()?;
+        let compositor5: ICompositor5 = compositor.cast()?;
+        let compositor6: ICompositor6 = compositor.cast()?;
 
-        let interop: windows::Win32::System::WinRT::Composition::ICompositorInterop =
-            windows::core::Interface::cast(&compositor)?;
-        let graphics_device = interop.create_graphics_device(d2d_device)?;
+        let interop: ICompositorInterop = compositor.cast()?;
+        let graphics_device =
+            CompositionGraphicsDevice::new(interop.create_graphics_device(d2d_device)?);
 
         info!("[WucGraphicsResource] Initialization completed");
 
         // controller 最後の順で構築（宣言順 drop 保証）。
         Ok(Self {
             inner: Some(WucGraphicsResourceInner {
-                compositor,
+                compositor: Compositor::new(compositor),
+                compositor5,
+                compositor6,
                 graphics_device,
                 dq_controller,
             }),
@@ -145,6 +153,13 @@ impl WucGraphicsResource {
         self.inner.as_ref().map(|i| &i.compositor)
     }
 
+    /// 切り抜きを作る `Compositor` の口への Option アクセサ
+    pub(crate) fn clip_compositor(&self) -> Option<(&ICompositor5, &ICompositor6)> {
+        self.inner
+            .as_ref()
+            .map(|i| (&i.compositor5, &i.compositor6))
+    }
+
     /// CompositionGraphicsDevice への Option アクセサ
     pub fn graphics_device(&self) -> Option<&CompositionGraphicsDevice> {
         self.inner.as_ref().map(|i| &i.graphics_device)
@@ -153,9 +168,10 @@ impl WucGraphicsResource {
 
 #[cfg(test)]
 mod tests {
+    use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
     use crate::ecs::graphics::GraphicsCore;
     use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
-    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+    use std::ptr::null_mut;
 
     /// WucGraphicsResource の遅延ライフサイクル統合テスト。
     ///
@@ -166,13 +182,13 @@ mod tests {
     fn wuc_graphics_resource_lifecycle() {
         // 本番の UI スレッド（MTA）を再現。S_FALSE / RPC_E_CHANGED_MODE は無視。
         unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let _ = CoInitializeEx(null_mut(), COINIT_MULTITHREADED as u32);
         }
 
         let core = GraphicsCore::new().expect("GraphicsCore::new 失敗（HARDWARE デバイス生成）");
         let d2d = core.d2d_device().expect("d2d_device が None");
 
-        let resource = WucGraphicsResource::new(d2d).expect("WucGraphicsResource::new 失敗");
+        let resource = WucGraphicsResource::new(d2d.get()).expect("WucGraphicsResource::new 失敗");
 
         assert!(resource.is_valid(), "new 後は is_valid が true");
         assert!(resource.compositor().is_some(), "compositor() が Some");
@@ -198,7 +214,7 @@ mod tests {
 
         // ドレイン/drop 順の健全性: 生きた Resource を drop してもクラッシュしないこと
         // （controller 最後 drop の健全性）。スコープ終了で drop される。
-        let live = WucGraphicsResource::new(d2d).expect("再生成失敗");
+        let live = WucGraphicsResource::new(d2d.get()).expect("再生成失敗");
         assert!(live.is_valid());
         drop(live); // controller が compositor より後に drop される（宣言順）— panic しないこと。
 

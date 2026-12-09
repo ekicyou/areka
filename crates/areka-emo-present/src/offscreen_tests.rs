@@ -1,7 +1,7 @@
 use super::*;
 
+use crate::bindings::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1DeviceContext};
 use areka_emo_compose::plan::Extent;
-use windows::Win32::Graphics::Direct2D::D2D1_DEVICE_CONTEXT_OPTIONS_NONE;
 
 use areka_emo_compose::{AssetColorSpace, ComposeMode};
 
@@ -138,11 +138,12 @@ fn the_same_atlas_is_uploaded_once_across_renders() {
 #[test]
 fn a_plan_that_cannot_be_drawn_is_a_render_error_of_its_surface() {
     let mut gpu = GpuAtlas::new(&warp(), &two_picture_atlas()).expect("GpuAtlas");
-    // SAFETY: Windows API 境界。生きている装置から DC を作り、上限を読むだけ。
+    let dc = warp()
+        .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
+        .expect("DC");
+    // SAFETY: Windows API 境界。生きている DC の上限を読むだけ。
     let max = unsafe {
-        warp()
-            .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
-            .expect("DC")
+        dc.as_interface::<ID2D1DeviceContext>()
             .GetMaximumBitmapSize()
     };
     let plan = DrawPlan {

@@ -8,19 +8,23 @@
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::SingleThreadedExecutor;
 use log_capture_kit::count_levels;
-use windows::UI::Composition::Visual as WucVisual;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
+use wintf::com::shared;
 use wintf::ecs::layout::{Arrangement, GlobalArrangement};
 use wintf::ecs::{
     ClipShape, GraphicsCore, Size, Visual, VisualGraphics, WucGraphicsResource, clip_sync_system,
 };
 
+use super::common::VisualExt;
+use crate::bindings::{Compositor, ID2D1Device, Visual as WucVisual};
+
 fn setup_world() -> World {
     // WucGraphicsResource::new が求める MTA の初期化は GPU の持ち主のスレッドが済ませている。
     let core = GraphicsCore::new().expect("GraphicsCore 作成失敗");
     let d2d = core.d2d_device().expect("d2d device");
-    let wuc_resource = WucGraphicsResource::new(d2d).expect("WucGraphicsResource 作成失敗");
+    let wuc_resource = WucGraphicsResource::new(d2d.as_interface::<ID2D1Device>())
+        .expect("WucGraphicsResource 作成失敗");
 
     let mut world = World::new();
     world.insert_resource(core);
@@ -39,8 +43,9 @@ fn run_without_error(schedule: &mut Schedule, world: &mut World) {
 fn has_clip(world: &World, entity: Entity) -> bool {
     world
         .get::<VisualGraphics>(entity)
-        .and_then(|vg| vg.visual().cloned())
+        .and_then(|vg| vg.visual())
         .expect("見た目が無い")
+        .wuc()
         .Clip()
         .is_ok()
 }
@@ -56,7 +61,7 @@ fn clip_schedule() -> Schedule {
 fn spawn_clip_entity(world: &mut World, visual: Visual, width: f32, height: f32) -> Entity {
     let wuc_visual: WucVisual = {
         let resource = world.resource::<WucGraphicsResource>();
-        let compositor = resource.compositor().expect("compositor");
+        let compositor: &Compositor = resource.compositor().expect("compositor").as_interface();
         compositor
             .CreateSpriteVisual()
             .expect("CreateSpriteVisual")
@@ -71,7 +76,7 @@ fn spawn_clip_entity(world: &mut World, visual: Visual, width: f32, height: f32)
     world.get_mut::<Arrangement>(entity).unwrap().size = Size { width, height };
     world
         .entity_mut(entity)
-        .insert(VisualGraphics::new(wuc_visual));
+        .insert(VisualGraphics::new(shared::Visual::new(wuc_visual)));
     entity
 }
 
@@ -198,6 +203,7 @@ fn clip_sync_keeps_clip_on_move_and_reapplies_to_recreated_visual() {
                 .unwrap()
                 .visual()
                 .unwrap()
+                .wuc()
                 .clone()
         };
         let vg_changed = |world: &World| {
@@ -214,12 +220,12 @@ fn clip_sync_keeps_clip_on_move_and_reapplies_to_recreated_visual() {
             .get_mut::<GlobalArrangement>(entity)
             .unwrap()
             .transform = Matrix3x2 {
-            M11: 1.0,
-            M12: 0.0,
-            M21: 0.0,
-            M22: 1.0,
-            M31: 30.0,
-            M32: 30.0,
+            m11: 1.0,
+            m12: 0.0,
+            m21: 0.0,
+            m22: 1.0,
+            m31: 30.0,
+            m32: 30.0,
         };
         schedule.run(&mut world);
         assert_eq!(
@@ -249,10 +255,11 @@ fn clip_sync_keeps_clip_on_move_and_reapplies_to_recreated_visual() {
         // 見た目を作り直す（本番の visual_manager と同じく中身を差し替える）
         let second: WucVisual = {
             let resource = world.resource::<WucGraphicsResource>();
-            let compositor = resource.compositor().expect("compositor");
+            let compositor: &Compositor = resource.compositor().expect("compositor").as_interface();
             compositor.CreateSpriteVisual().unwrap().cast().unwrap()
         };
-        *world.get_mut::<VisualGraphics>(entity).unwrap() = VisualGraphics::new(second.clone());
+        *world.get_mut::<VisualGraphics>(entity).unwrap() =
+            VisualGraphics::new(shared::Visual::new(second.clone()));
         schedule.run(&mut world);
         assert!(
             second.Clip().is_ok(),

@@ -16,6 +16,5 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 shiori4 = { workspace = true }
 
-[dependencies.windows]
+[dependencies.windows-core]
 workspace = true
-features = ["Win32_Foundation", "Win32_System_LibraryLoader"]

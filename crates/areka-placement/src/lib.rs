@@ -33,6 +33,15 @@ pub mod balloon_limit;
 /// バルーンの動かせない指定の帳簿と、バルーンの窓の `DragConfig.move_window` の書き手。
 pub mod balloon_lock;
 pub mod balloon_syncscale;
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+mod bindings;
 pub mod chain_finalize;
 /// DPI／拡大率の遷移後に連鎖を一度だけ解き直す機構。
 pub mod chain_realign;

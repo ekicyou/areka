@@ -4,8 +4,8 @@
 //! 矩形クリップ（角張り・全角統一角丸・各角個別角丸）の3バリアントと、
 //! 任意の図形（局所の DIP）のバリアントを提供する。
 
+use crate::com::shared::D2D1Geometry;
 use tracing::warn;
-use windows::Win32::Graphics::Direct2D::ID2D1Geometry;
 
 /// クリップ形状を表現する enum
 ///
@@ -39,7 +39,7 @@ pub enum ClipShape {
     },
     /// 任意の図形の切り抜き（局所の DIP）。`GraphicsCore::d2d_factory()` の工場で作ること。
     /// `PartialEq` は COM の番地比べ（同じ図形か）。
-    Geometry(ID2D1Geometry),
+    Geometry(D2D1Geometry),
 }
 
 // SAFETY: ClipShape は `ID2D1Geometry`（`Geometry` の枝）を持つ。

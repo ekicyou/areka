@@ -2,11 +2,11 @@
 
 use super::*;
 use crate::ecs::graphics::FrameTime;
+use crate::ecs::types::ColorF;
 use crate::ecs::widget::brushes::Brushes;
 use crate::ecs::widget::text::typewriter_draw::{
     draw_typewriter_backgrounds, draw_typewriters, update_typewriters,
 };
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
 
 /// 控えを作る → 進める → 文を描く → 背景を描く、を 1 回で回す世界（本番の Update → Draw の順）。
 fn new_draw_world() -> (World, Schedule) {
@@ -26,7 +26,7 @@ fn new_draw_world() -> (World, Schedule) {
     (world, schedule)
 }
 
-const BG: D2D1_COLOR_F = D2D1_COLOR_F {
+const BG: ColorF = ColorF {
     r: 0.2,
     g: 0.4,
     b: 0.6,
@@ -116,8 +116,8 @@ fn stopped_display_is_not_redrawn_on_second_update() {
 
 #[test]
 fn leftover_transparent_effect_is_cleared_on_next_draw() {
+    use crate::bindings::DWRITE_TEXT_RANGE;
     use crate::com::d2d::D2D1DeviceContextExt;
-    use windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_RANGE;
     let (mut world, mut schedule) = new_draw_world();
     let entity = world
         .spawn((
@@ -135,13 +135,15 @@ fn leftover_transparent_effect_is_cleared_on_next_draw() {
         .get::<TypewriterLayoutCache>(entity)
         .unwrap()
         .text_layout()
+        .get()
         .clone();
     let brush = {
         let core = world.resource::<GraphicsCore>();
-        let dc = core.device_context().expect("device context");
+        let dc = core.device_context().expect("device context").get();
         dc.create_solid_color_brush(&crate::ecs::widget::record::TRANSPARENT, None)
             .expect("brush")
     };
+    // SAFETY: layout と brush は生きた COM の参照。
     unsafe {
         layout
             .SetDrawingEffect(
@@ -151,6 +153,7 @@ fn leftover_transparent_effect_is_cleared_on_next_draw() {
                     length: 2,
                 },
             )
+            .ok()
             .expect("set effect");
     }
 
@@ -158,7 +161,10 @@ fn leftover_transparent_effect_is_cleared_on_next_draw() {
     world.entity_mut(entity).insert(sized(200.0, 100.0));
     schedule.run(&mut world);
     let mut effect = None;
-    unsafe { layout.GetDrawingEffect(1, &mut effect, None) }.expect("get effect");
+    // SAFETY: layout は生きた COM の参照で、出の先は生きている `Option<IUnknown>` 1 つ。
+    unsafe { layout.GetDrawingEffect(1, &mut effect, None) }
+        .ok()
+        .expect("get effect");
     assert!(effect.is_none(), "前の描画の透明の効果を残さない");
 }
 

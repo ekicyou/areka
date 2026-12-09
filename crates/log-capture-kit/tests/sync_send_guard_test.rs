@@ -3,7 +3,7 @@
 //! OS のセッションの終了の後始末は UI スレッドで降ろす処理を join で待ち、その間は送られてきた
 //! メッセージを配らない。areka の中から UI スレッドの窓へ同期に送ると輪になるので、本番ソース
 //! （`crates/<x>/src/` の下・`_tests.rs`／`_test_support.rs` でない・`tests`／`examples` の
-//! ディレクトリの下でない）の同期の送信は [`ALLOWED_SYNC_SENDS`] に載った所と回数だけにする。
+//! ディレクトリの下でない・指示書から生成した束縛でない）の同期の送信は [`ALLOWED_SYNC_SENDS`] に載った所と回数だけにする。
 //! join と送信の重なりの再現は `areka-session` の `session_end_sync_send_tests.rs` が持つ。
 //!
 //! 走査語は本ファイルの字面に逐語で現れないよう `concat!` で 2 片から組む
@@ -14,8 +14,8 @@ mod workspace_scan;
 use std::collections::BTreeMap;
 
 use workspace_scan::{
-    Hit, files_that_must_not_spell_the_tokens, raw_scan_sources, read_source, render, scan_sources,
-    scan_tokens, walk_workspace_sources,
+    Hit, files_that_must_not_spell_the_tokens, is_generated_binding, raw_scan_sources, read_source,
+    render, scan_sources, scan_tokens, walk_workspace_sources,
 };
 
 const SEND_W: &str = concat!("SendMessage", "W(");
@@ -101,7 +101,7 @@ fn is_production_source(path: &str) -> bool {
 fn production_sources() -> Vec<String> {
     walk_workspace_sources()
         .into_iter()
-        .filter(|p| is_production_source(p))
+        .filter(|p| is_production_source(p) && !is_generated_binding(p))
         .collect()
 }
 

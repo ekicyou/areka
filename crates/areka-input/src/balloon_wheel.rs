@@ -20,7 +20,7 @@ use wintf::ecs::pointer::{PointerState, dispatch_pointer_events};
 
 use areka_placement::spawn::BalloonWindowMarker;
 
-/// `SPI_GETWHEELSCROLLLINES` が「1 画面ずつ」を表す値（`WHEEL_PAGESCROLL`・windows クレートに無い）。
+/// `SPI_GETWHEELSCROLLLINES` が「1 画面ずつ」を表す値（`WHEEL_PAGESCROLL`）。
 const WHEEL_PAGESCROLL: u32 = u32::MAX;
 
 /// 読めなかったときの行数（OS の既定）。
@@ -91,18 +91,17 @@ pub(super) fn balloon_wheel_with(world: &mut World, mut read_lines: impl FnMut()
 
 /// OS の「1 回にスクロールする行数」（`WHEEL_PAGESCROLL` は 1 画面ずつ）。
 pub(super) fn os_wheel_lines() -> WheelLines {
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SPI_GETWHEELSCROLLLINES, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
-    };
+    use crate::bindings::{SPI_GETWHEELSCROLLLINES, SystemParametersInfoW};
     let mut lines: u32 = DEFAULT_WHEEL_LINES;
     // SAFETY: SPI_GETWHEELSCROLLLINES は pvparam へ u32 を 1 つ書くだけ。
     let read = unsafe {
         SystemParametersInfoW(
-            SPI_GETWHEELSCROLLLINES,
+            SPI_GETWHEELSCROLLLINES as u32,
             0,
-            Some((&mut lines as *mut u32).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            (&mut lines as *mut u32).cast(),
+            0,
         )
+        .ok()
     };
     if let Err(e) = read {
         tracing::warn!(

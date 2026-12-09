@@ -17,38 +17,41 @@ use std::thread;
 use std::time::Duration;
 
 use event_listener::Event;
-use windows::Win32::Foundation::{HMODULE, HWND, POINT, RECT};
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_ELLIPSE, D2D1CreateDevice, ID2D1Device, ID2D1DeviceContext,
-};
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
-use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
-};
-use windows::Win32::Graphics::DirectComposition::{
-    DCompositionCreateDevice3, IDCompositionDesktopDevice, IDCompositionDevice2,
-    IDCompositionSurface, IDCompositionTarget, IDCompositionVisual2,
-};
-use windows::Win32::Graphics::Dxgi::Common::{
-    DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM,
-};
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
-use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
-};
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetCursorPos, GetWindowLongPtrW, GetWindowRect,
-    IDC_CROSS, LoadCursorW, SW_SHOW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SetCursor, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_CAPTURECHANGED,
-    WM_CLOSE, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_SETCURSOR,
-    WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
-};
-use windows::core::{Interface, Result};
+use windows_core::{Interface, Result};
 use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
 use wintf_winmsg_executor::{block_on, spawn_local};
+
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    reason = "例ごとに使う名が違い、束縛を共有するため"
+)]
+#[path = "../../tests/support/bindings.rs"]
+mod bindings;
+use bindings::{
+    ClientToScreen, D2D1_COLOR_F, D2D1_ELLIPSE, D2D1CreateDevice, D3D_DRIVER_TYPE_HARDWARE,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice,
+    DCompositionCreateDevice3, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM, GWL_EXSTYLE, GWL_STYLE,
+    GetClientRect, GetCursorPos, GetWindowLongPtrW, GetWindowRect, HWND, ID2D1Device,
+    ID2D1DeviceContext, ID3D11Device, IDC_CROSS, IDCompositionDesktopDevice, IDCompositionDevice2,
+    IDCompositionSurface, IDCompositionTarget, IDCompositionVisual2, IDXGIDevice, LoadCursorW,
+    POINT, RECT, ReleaseCapture, SW_SHOW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SetCapture, SetCursor, SetProcessDpiAwarenessContext, SetWindowLongPtrW,
+    SetWindowPos, ShowWindow, WM_CAPTURECHANGED, WM_CLOSE, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_SETCURSOR, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+};
+
+/// 生の値から Win32 の取っ手を組む（この例で取っ手を組み直すのはここだけ）。
+fn handle_from_raw<T>(raw: *mut std::ffi::c_void) -> *mut T {
+    raw as *mut T
+}
 
 /// 不透明円の半径（物理ピクセル）。
 ///
@@ -84,7 +87,7 @@ fn init_dpi_awareness() {
     // DPI awareness をスレッドセーフに設定する。プロセス起動直後・他スレッド／
     // DPI 依存処理の前に一度だけ呼ぶ（main 冒頭）。
     let result =
-        unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+        unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) }.ok();
     match result {
         Ok(()) => println!("[dpi] SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2): Ok"),
         Err(e) => {
@@ -205,7 +208,7 @@ impl AppState {
 /// 窓の実破棄は `Window` の `Drop`（`block_on` 復帰後の drop）が担う。
 fn make_window(state: Rc<AppState>) -> Window<Rc<AppState>> {
     let ex_style =
-        WS_EX_NOREDIRECTIONBITMAP.0 | WS_EX_TOPMOST.0 | WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0;
+        (WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TRANSPARENT) as u32;
 
     Window::new_ex(
         WindowType::TopLevel,
@@ -213,14 +216,22 @@ fn make_window(state: Rc<AppState>) -> Window<Rc<AppState>> {
         state,
         move |state: Pin<&Rc<AppState>>, msg: WindowMessage| -> Option<isize> {
             let s: &AppState = state.get_ref();
-            match msg.msg {
+            match msg.msg as i32 {
                 WM_SETCURSOR => {
                     // 診断用: 十字カーソルにする。この窓は透過 OFF のときだけ WM_SETCURSOR を
                     // 受け取るので、十字が出ている範囲＝反応する領域が一目で分かる。
                     // 返り値 TRUE(=1) で DefWindowProc に既定カーソルへ戻させない。
-                    if let Ok(cross) = unsafe { LoadCursorW(None, IDC_CROSS) } {
+                    // SAFETY: 既定のシステムカーソルを名前で読み、UI スレッドから設定するだけ。
+                    let cross = unsafe {
+                        LoadCursorW(
+                            core::ptr::null_mut(),
+                            windows_core::PCWSTR(IDC_CROSS.0.cast()),
+                        )
+                    };
+                    if !cross.is_null() {
+                        // SAFETY: `cross` は直前に読んだ有効なカーソル。
                         unsafe {
-                            let _ = SetCursor(Some(cross));
+                            SetCursor(cross);
                         }
                     }
                     Some(1)
@@ -236,8 +247,8 @@ fn make_window(state: Rc<AppState>) -> Window<Rc<AppState>> {
                     let click_x = (lp & 0xFFFF) as i16 as i32;
                     let click_y = ((lp >> 16) & 0xFFFF) as i16 as i32;
                     let mut cr = RECT::default();
-                    // SAFETY: read-only。HWND(msg.hwnd) は有効窓。
-                    let _ = unsafe { GetClientRect(HWND(msg.hwnd), &mut cr) };
+                    // SAFETY: read-only。msg.hwnd は有効窓。
+                    let _ = unsafe { GetClientRect(handle_from_raw(msg.hwnd), &mut cr) };
                     // cr は左上 0 のクライアント矩形ゆえ中心は (right/2, bottom/2)＝判定と同じ。
                     let (ccx, ccy) = (cr.right / 2, cr.bottom / 2);
                     let inside = alpha_is_opaque(POINT { x: click_x, y: click_y }, cr);
@@ -268,15 +279,15 @@ fn make_window(state: Rc<AppState>) -> Window<Rc<AppState>> {
                     // 崩壊する）。
                     let mut cur = POINT::default();
                     let mut win = RECT::default();
-                    // SAFETY: read-only。HWND(msg.hwnd) は有効窓。
+                    // SAFETY: read-only。msg.hwnd は有効窓。
                     let anchored = unsafe {
-                        GetCursorPos(&mut cur).is_ok() && GetWindowRect(HWND(msg.hwnd), &mut win).is_ok()
+                        GetCursorPos(&mut cur).as_bool() && GetWindowRect(handle_from_raw(msg.hwnd), &mut win).as_bool()
                     };
                     if anchored {
                         s.drag_anchor.set((cur.x - win.left, cur.y - win.top));
                         // SAFETY: 窓所有スレッド（UI）から自窓へキャプチャ。
                         unsafe {
-                            let _ = SetCapture(HWND(msg.hwnd));
+                            let _ = SetCapture(handle_from_raw(msg.hwnd));
                         }
                         s.dragging.store(true, Ordering::Release);
                         println!(
@@ -290,19 +301,19 @@ fn make_window(state: Rc<AppState>) -> Window<Rc<AppState>> {
                     if s.dragging.load(Ordering::Acquire) {
                         let mut cur = POINT::default();
                         // SAFETY: read-only。
-                        if unsafe { GetCursorPos(&mut cur) }.is_ok() {
+                        if unsafe { GetCursorPos(&mut cur) }.as_bool() {
                             let (ax, ay) = s.drag_anchor.get();
                             // SAFETY: 窓所有スレッド（UI）から自窓を移動。サイズ/Z順/
                             // アクティブ化は変えない。
                             unsafe {
                                 let _ = SetWindowPos(
-                                    HWND(msg.hwnd),
-                                    None,
+                                    handle_from_raw(msg.hwnd),
+                                    core::ptr::null_mut(),
                                     cur.x - ax,
                                     cur.y - ay,
                                     0,
                                     0,
-                                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                                    (SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32,
                                 );
                             }
                         }
@@ -321,7 +332,7 @@ fn make_window(state: Rc<AppState>) -> Window<Rc<AppState>> {
                             let _ = ReleaseCapture();
                         }
                         s.state_changed.notify(usize::MAX);
-                        let why = if msg.msg == WM_LBUTTONUP {
+                        let why = if msg.msg as i32 == WM_LBUTTONUP {
                             "ボタンを離した"
                         } else {
                             "捕まえを失った"
@@ -357,37 +368,53 @@ fn build_pipeline(hwnd: HWND) -> Result<DCompPipeline> {
     // SAFETY: `hwnd` は直前に生成した有効窓。out 引数 `rect` は書き込み専用。
     // DComp の CreateTargetForHwnd はウィンドウ原点から合成する。窓は WS_POPUP で client==window
     // にしてあるので、surface を client サイズにすれば見える円と判定円が一致する。
-    unsafe { GetClientRect(hwnd, &mut rect)? };
+    unsafe { GetClientRect(hwnd, &mut rect) }.ok()?;
     let width = (rect.right - rect.left).max(1) as u32;
     let height = (rect.bottom - rect.top).max(1) as u32;
 
     // BGRA 対応フラグは D2D 相互運用に必須。
-    let mut d3d: Option<ID3D11Device> = None;
-    // SAFETY: out 引数 `ppDevice`(Some(&mut d3d)) を非 null で渡すため
-    // HRESULT 成功時に必ず書き込まれる（`?` が失敗経路を先行リターン）。他 out は None。
+    let mut d3d_raw: *mut core::ffi::c_void = core::ptr::null_mut();
+    // SAFETY: out 引数 `ppdevice` は有効な書き込み先で、HRESULT 成功時に必ず書き込まれる
+    // （`ok()?` が失敗経路を先行リターン）。他の out は null。
     unsafe {
         D3D11CreateDevice(
-            None, // 既定アダプタ。
+            core::ptr::null_mut(), // 既定アダプタ。
             D3D_DRIVER_TYPE_HARDWARE,
-            HMODULE::default(),
-            D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-            None, // 既定のフィーチャレベル列。
-            D3D11_SDK_VERSION,
-            Some(&mut d3d),
-            None, // 取得したフィーチャレベルは不要。
-            None, // immediate context は不要（D2D 経由で描く）。
-        )?;
+            core::ptr::null_mut(),
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT as u32,
+            core::ptr::null(), // 既定のフィーチャレベル列。
+            0,
+            D3D11_SDK_VERSION as u32,
+            &mut d3d_raw,
+            core::ptr::null_mut(), // 取得したフィーチャレベルは不要。
+            core::ptr::null_mut(), // immediate context は不要（D2D 経由で描く）。
+        )
+        .ok()?;
     }
-    let d3d = d3d.expect("D3D11CreateDevice 成功時は ppDevice が書き込まれる");
+    // SAFETY: 成功した `D3D11CreateDevice` が返した所有つきの `ID3D11Device` のポインタ。
+    let d3d = unsafe { ID3D11Device::from_raw(d3d_raw) };
 
     let dxgi: IDXGIDevice = d3d.cast()?;
 
-    // SAFETY: `dxgi` は有効。第2引数 None で既定プロパティ。
-    let d2d_device: ID2D1Device = unsafe { D2D1CreateDevice(&dxgi, None)? };
+    let mut d2d_raw: *mut core::ffi::c_void = core::ptr::null_mut();
+    // SAFETY: `dxgi` は有効。既定プロパティ（null）で、out は成功時に書き込まれる。
+    unsafe { D2D1CreateDevice(dxgi.as_raw(), core::ptr::null(), &mut d2d_raw) }.ok()?;
+    // SAFETY: 成功した `D2D1CreateDevice` が返した所有つきの `ID2D1Device` のポインタ。
+    let d2d_device = unsafe { ID2D1Device::from_raw(d2d_raw) };
 
     // rendering device に D2D デバイスを渡す（repo 準拠）。
-    // SAFETY: `d2d_device` は有効・IUnknown として渡る。
-    let desktop: IDCompositionDesktopDevice = unsafe { DCompositionCreateDevice3(&d2d_device)? };
+    let mut desktop_raw: *mut core::ffi::c_void = core::ptr::null_mut();
+    // SAFETY: `d2d_device` は有効・IUnknown として渡る。out は成功時に書き込まれる。
+    unsafe {
+        DCompositionCreateDevice3(
+            d2d_device.as_raw(),
+            &IDCompositionDesktopDevice::IID,
+            &mut desktop_raw,
+        )
+    }
+    .ok()?;
+    // SAFETY: 成功した `DCompositionCreateDevice3` が返した所有つきのポインタ。
+    let desktop = unsafe { IDCompositionDesktopDevice::from_raw(desktop_raw) };
     // CreateVisual/CreateSurface/Commit を持つ基底デバイス（DesktopDevice は Device2 を継承）。
     let device: IDCompositionDevice2 = desktop.cast()?;
 
@@ -404,12 +431,12 @@ fn build_pipeline(hwnd: HWND) -> Result<DCompPipeline> {
     // SAFETY: `device`/`surface` は有効。
     let visual: IDCompositionVisual2 = unsafe { device.CreateVisual()? };
     // SAFETY: `surface` は IUnknown として content に設定可能。
-    unsafe { visual.SetContent(&surface)? };
+    unsafe { visual.SetContent(&surface) }.ok()?;
 
     // SAFETY: `hwnd` は有効窓。topmost で最前面合成。
     let target: IDCompositionTarget = unsafe { desktop.CreateTargetForHwnd(hwnd, true)? };
     // SAFETY: `visual` は IDCompositionVisual。
-    unsafe { target.SetRoot(&visual)? };
+    unsafe { target.SetRoot(&visual) }.ok()?;
 
     Ok(DCompPipeline {
         _d3d: d3d,
@@ -432,9 +459,17 @@ fn build_pipeline(hwnd: HWND) -> Result<DCompPipeline> {
 fn draw_circle(pipeline: &DCompPipeline, color: D2D1_COLOR_F) -> Result<()> {
     // BeginDraw は描画状態の DC を返す（明示の BeginDraw/EndDraw は surface 側が括る）。
     let mut offset = POINT::default();
+    let mut dc_raw: *mut core::ffi::c_void = core::ptr::null_mut();
     // SAFETY: `updaterect=None` で全面更新。`offset` は out。返る DC は
     // この surface を対象とする描画用コンテキスト。
-    let dc: ID2D1DeviceContext = unsafe { pipeline.surface.BeginDraw(None, &mut offset)? };
+    unsafe {
+        pipeline
+            .surface
+            .BeginDraw(None, &ID2D1DeviceContext::IID, &mut dc_raw, &mut offset)
+    }
+    .ok()?;
+    // SAFETY: 成功した `BeginDraw` が返した所有つきの `ID2D1DeviceContext` のポインタ。
+    let dc = unsafe { ID2D1DeviceContext::from_raw(dc_raw) };
 
     // PMv2 ＝物理ピクセル基準で描くため DPI を 96（1 DIP = 1px）に固定。
     // SAFETY: `dc` は有効。
@@ -454,19 +489,18 @@ fn draw_circle(pipeline: &DCompPipeline, color: D2D1_COLOR_F) -> Result<()> {
 
     let cx = offset.x as f32 + (pipeline.width as f32) / 2.0;
     let cy = offset.y as f32 + (pipeline.height as f32) / 2.0;
-    // windows-numerics を名指しせず構築するため Default + フィールド代入。
     let mut ellipse = D2D1_ELLIPSE::default();
-    ellipse.point.X = cx;
-    ellipse.point.Y = cy;
+    ellipse.point.x = cx;
+    ellipse.point.y = cy;
     ellipse.radiusX = RADIUS as f32;
     ellipse.radiusY = RADIUS as f32;
     // SAFETY: `ellipse` は値ポインタ・`brush` は ID2D1Brush。
     unsafe { dc.FillEllipse(&ellipse, &brush) };
 
     // SAFETY: BeginDraw と対。
-    unsafe { pipeline.surface.EndDraw()? };
+    unsafe { pipeline.surface.EndDraw() }.ok()?;
     // SAFETY: 視覚ツリーの変更を DWM へコミット。
-    unsafe { pipeline.device.Commit()? };
+    unsafe { pipeline.device.Commit() }.ok()?;
 
     Ok(())
 }
@@ -486,22 +520,23 @@ fn spawn_cursor_worker(
     state_changed: Arc<Event>,
     done: Arc<AtomicBool>,
 ) -> thread::JoinHandle<()> {
-    let raw_hwnd: isize = hwnd.0 as isize;
+    let raw_hwnd: isize = hwnd as isize;
 
     thread::spawn(move || {
         // 初回は None 扱いで必ず publish + notify する。
         let mut last: Option<bool> = None;
 
         while !done.load(Ordering::Acquire) {
-            let hwnd = HWND(raw_hwnd as *mut _);
+            let hwnd = handle_from_raw(raw_hwnd as _);
 
             let mut pt = POINT::default();
             let mut cr = RECT::default();
             // SAFETY: `GetCursorPos`/`GetClientRect` はともに read-only で
             // out 引数へ書き込むのみ。`hwnd` は main が生かし続ける有効窓
             // （done+join で本ワーカ停止後に Window が drop される）。スタイル変更はしない。
-            let read_ok =
-                unsafe { GetCursorPos(&mut pt).is_ok() && GetClientRect(hwnd, &mut cr).is_ok() };
+            let read_ok = unsafe {
+                GetCursorPos(&mut pt).as_bool() && GetClientRect(hwnd, &mut cr).as_bool()
+            };
 
             if read_ok {
                 // DComp はウィンドウ原点から合成するが、窓は WS_POPUP で client==window にしてあるので、
@@ -579,7 +614,7 @@ fn spawn_state_applier(
     state_changed: Arc<Event>,
     dragging: Arc<AtomicBool>,
 ) {
-    let raw_hwnd: isize = hwnd.0 as isize;
+    let raw_hwnd: isize = hwnd as isize;
 
     spawn_local(async move {
         let mut applied: bool = true;
@@ -592,12 +627,12 @@ fn spawn_state_applier(
             // SetCapture が切れドラッグが崩壊する）。終了時に WM_LBUTTONUP／WM_CAPTURECHANGED が
             // state_changed を notify して本ループを起こし、改めて再収束させる。
             if desired != applied && !dragging.load(Ordering::Acquire) {
-                let hwnd = HWND(raw_hwnd as *mut _);
+                let hwnd = handle_from_raw(raw_hwnd as _);
 
                 // SAFETY: `hwnd` は main が生かす有効窓。`GetWindowLongPtrW` は
                 // read-only。ポインタ幅（32/64bit）は windows クレートの isize で吸収。
                 let cur = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
-                let transparent_bit = WS_EX_TRANSPARENT.0 as isize;
+                let transparent_bit = WS_EX_TRANSPARENT as isize;
                 let new_ex = if desired {
                     cur | transparent_bit
                 } else {
@@ -610,13 +645,16 @@ fn spawn_state_applier(
                     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_ex);
                     if let Err(e) = SetWindowPos(
                         hwnd,
-                        None,
+                        core::ptr::null_mut(),
                         0,
                         0,
                         0,
                         0,
-                        SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-                    ) {
+                        (SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+                            as u32,
+                    )
+                    .ok()
+                    {
                         eprintln!("[applier][warn] SetWindowPos(SWP_FRAMECHANGED) 失敗: {e}");
                     }
                 }
@@ -656,15 +694,19 @@ fn main() {
     // SAFETY: 窓所有スレッド（UI）から自窓へ。GWL_STYLE/GWL_EXSTYLE は独立で LAYERED/
     // TRANSPARENT 等 ex_style には触れない。SWP_FRAMECHANGED で非クライアント再計算を反映。
     unsafe {
-        let _ = SetWindowLongPtrW(HWND(_window.hwnd()), GWL_STYLE, WS_POPUP.0 as isize);
+        let _ = SetWindowLongPtrW(
+            handle_from_raw(_window.hwnd()),
+            GWL_STYLE,
+            WS_POPUP as isize,
+        );
         let _ = SetWindowPos(
-            HWND(_window.hwnd()),
-            None,
+            handle_from_raw(_window.hwnd()),
+            core::ptr::null_mut(),
             0,
             0,
             0,
             0,
-            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            (SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32,
         );
     }
     println!("[window] WS_POPUP 化（枠なし＝client==window でタイトルバー由来の縦ズレを解消）");
@@ -673,11 +715,11 @@ fn main() {
     // DComp 描画が済んでいても画面に何も出ない。
     // SAFETY: 窓所有スレッド（UI）から自窓の HWND に対して呼ぶ。
     unsafe {
-        let _ = ShowWindow(HWND(_window.hwnd()), SW_SHOW);
+        let _ = ShowWindow(handle_from_raw(_window.hwnd()), SW_SHOW);
     }
     println!("[window] ShowWindow(SW_SHOW) で可視化");
 
-    match build_pipeline(HWND(_window.hwnd())) {
+    match build_pipeline(handle_from_raw(_window.hwnd())) {
         Ok(pipeline) => {
             let color = state.current_color();
             if let Err(e) = draw_circle(&pipeline, color) {
@@ -698,7 +740,7 @@ fn main() {
     let desired_passthrough = Arc::new(AtomicBool::new(true));
     let worker_done = Arc::new(AtomicBool::new(false));
     let worker = spawn_cursor_worker(
-        HWND(_window.hwnd()),
+        handle_from_raw(_window.hwnd()),
         desired_passthrough.clone(),
         state_changed.clone(),
         worker_done.clone(),
@@ -710,7 +752,7 @@ fn main() {
     // spawn 順（worker → applier）には依らない: applier は listener-first poll-then-await なので、
     // worker の初回 notify が applier の最初の listen より先に発火しても取りこぼさない。
     spawn_state_applier(
-        HWND(_window.hwnd()),
+        handle_from_raw(_window.hwnd()),
         desired_passthrough.clone(),
         state_changed.clone(),
         dragging.clone(),

@@ -9,25 +9,28 @@ use crate::ecs::world::EcsWorldSelfRef;
 use bevy_ecs::system::RunSystemOnce;
 use log_capture_kit::count_levels;
 use std::rc::Rc;
-use windows::Win32::Foundation::RECT;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, GetWindowRect, SW_HIDE, WINDOW_EX_STYLE, WS_POPUP,
-};
-use windows::core::w;
+use windows_core::w;
+
+use crate::bindings::{CreateWindowExW, DestroyWindow, GetWindowRect, RECT, SW_HIDE, WS_POPUP};
+use crate::{WindowExStyleFlags, WindowStyleFlags};
 
 fn shared_world() -> Rc<RefCell<EcsWorld>> {
     Rc::new(RefCell::new(EcsWorld::new()))
 }
 
-fn popup(title: &str, parent: Option<HWND>, pos: WindowPos) -> (Window, WindowStyle, WindowPos) {
+fn popup(
+    title: &str,
+    parent: Option<WindowHandle>,
+    pos: WindowPos,
+) -> (Window, WindowStyle, WindowPos) {
     (
         Window {
             title: title.to_string(),
             parent,
         },
         WindowStyle {
-            style: WS_POPUP,
-            ex_style: WS_EX_LAYERED,
+            style: WindowStyleFlags(WS_POPUP),
+            ex_style: WindowExStyleFlags(WS_EX_LAYERED as u32),
         },
         pos,
     )
@@ -37,7 +40,8 @@ fn hide(world: &World, entity: Entity) -> HWND {
     let hwnd = world
         .get::<WindowHandle>(entity)
         .expect("WindowHandle が付くべき")
-        .hwnd;
+        .hwnd();
+    // SAFETY: このスレッドで作ったばかりの生きた窓を隠すだけ（戻り値は前の可視の状態）。
     let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
     hwnd
 }
@@ -74,7 +78,10 @@ fn position_only_window_is_created_at_the_given_position() {
     let hwnd = hide(&world, entity);
 
     let mut rect = RECT::default();
-    unsafe { GetWindowRect(hwnd, &mut rect) }.expect("GetWindowRect");
+    // SAFETY: 生きた自分の窓の矩形を、スタックの RECT へ書かせるだけ。
+    unsafe { GetWindowRect(hwnd, &mut rect) }
+        .ok()
+        .expect("GetWindowRect");
     assert_eq!((rect.left, rect.top), (123, 77));
 }
 
@@ -119,7 +126,7 @@ fn broken_parent_logs_error_and_still_creates_the_window() {
     // SAFETY: Win32 境界。作ってすぐ壊した窓の HWND を「壊れた親」として使う。
     let dead = unsafe {
         CreateWindowExW(
-            WINDOW_EX_STYLE(0),
+            0,
             w!("STATIC"),
             w!("dead-parent"),
             WS_POPUP,
@@ -127,20 +134,30 @@ fn broken_parent_logs_error_and_still_creates_the_window() {
             0,
             1,
             1,
-            None,
-            None,
-            None,
-            None,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
         )
+    };
+    if dead.is_null() {
+        panic!(
+            "STATIC の窓を作る: {:?}",
+            windows_core::Error::from_thread()
+        );
     }
-    .expect("STATIC の窓を作る");
-    unsafe { DestroyWindow(dead) }.expect("DestroyWindow");
+    // SAFETY: 同じスレッドで直前に作った生きた窓を、一度だけ壊す。
+    unsafe { DestroyWindow(dead) }.ok().expect("DestroyWindow");
 
     let shared = shared_world();
     let mut world = World::new();
     world.insert_non_send(WindowRegistry::<LibWindow<WndState>>::new());
     let entity = world
-        .spawn(popup("BrokenParent", Some(dead), WindowPos::default()))
+        .spawn(popup(
+            "BrokenParent",
+            Some(WindowHandle::new(dead)),
+            WindowPos::default(),
+        ))
         .id();
 
     let ((), counts) = count_levels(|| {

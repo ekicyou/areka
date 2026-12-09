@@ -42,7 +42,7 @@ use std::os::windows::io::OwnedHandle;
 use std::sync::{Arc, Mutex};
 
 use tracing::{debug, error, warn};
-use windows::core::Result;
+use windows_core::Result;
 
 pub use crate::api::{CpuTimes, get_current_thread_id, get_process_times};
 
@@ -174,13 +174,13 @@ enum SweepNote {
     ExitUnknown {
         tid: u32,
         role: String,
-        error: windows::core::Error,
+        error: windows_core::Error,
     },
     FinalCpuUnreadable {
         tid: u32,
         role: String,
         family: String,
-        error: windows::core::Error,
+        error: windows_core::Error,
     },
 }
 

@@ -7,10 +7,10 @@
 //! 記録の捕捉はスレッドローカルの差し替えなので、この檻は Schedule を一切使わない
 //! （兄弟の `zorder_chain_tests.rs` と同じ規律）。
 
+use crate::bindings::HWND;
 use crate::ecs::window::zorder_pair_test_support::fake_hwnd;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
-use windows::core::HRESULT;
+use windows_core::HRESULT;
 
 use super::{
     ChainPlan, OWNER_WALK_LIMIT, OwnerLoopCheck, PairOp, PairReleased, PairState, ZOrderChainPlan,
@@ -63,17 +63,17 @@ fn pair(balloon: Entity, peer: Entity, released: bool) -> PairState {
     }
 }
 
-fn fake_error() -> windows::core::Error {
-    windows::core::Error::from(HRESULT(0x8007_0005u32 as i32))
+fn fake_error() -> windows_core::Error {
+    windows_core::Error::from(HRESULT(0x8007_0005u32 as i32))
 }
 
 /// 持ち主の表から読む口を作る（表に無い窓は持ち主なし＝null・`fail` に載る窓は読めない）。
 fn reader(
     table: Vec<(usize, usize)>,
     fail: Vec<usize>,
-) -> impl FnMut(HWND) -> windows::core::Result<HWND> {
+) -> impl FnMut(HWND) -> windows_core::Result<HWND> {
     move |hwnd: HWND| {
-        let v = hwnd.0 as usize;
+        let v = hwnd as usize;
         if fail.contains(&v) {
             return Err(fake_error());
         }
@@ -81,7 +81,7 @@ fn reader(
             .iter()
             .find(|(owned, _)| *owned == v)
             .map(|(_, owner)| fake_hwnd(*owner))
-            .unwrap_or(HWND(std::ptr::null_mut())))
+            .unwrap_or(std::ptr::null_mut()))
     }
 }
 

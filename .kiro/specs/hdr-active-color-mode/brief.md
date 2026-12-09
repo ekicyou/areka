@@ -47,3 +47,8 @@ f16 の合成（`areka.compose,f16`）を選んだゴーストの利用者。自
 - その場で直さなかった訳: 新しい OS の口の定義の取り込みと、ACM の SDR の画面での実機の確かめが要る（このブランチの数時間では確かめきれない）。
 - 優先度の区分: B（バグの疑い）。版の段: v0.3.0（新しく見つかった致命的でないバグは次の版）。
 - 規模: S（3〜5 タスク）。要件定義のモデル: Opus。
+
+## 申し送り（windows-rs-migration より）
+- `windows` 0.62 は撤去済み。wintf は `windows-core` 0.101 と非公開の束縛（指示書 `crates/tool-bindings/src/wintf.txt`）で Windows を呼ぶ。表示の構成の API は別の束縛 `mod bindings_display_config;`（指示書 `wintf.display_config.txt`・ビットフィールドの読み手を `--filter` で外せないので理由つきの `dead_code` を許す）にある。
+- 「足りない定義は自分の側に置く」は、指示書へ名を足して `cargo run -p tool-bindings -- wintf.display_config` で作り直す形に替わる（手書きの `link!`・extern は置かない）。Downstream の「束縛の物へ替える」は済んだので、この spec が直に束縛を使う。
+- 参照: `.kiro/specs/completed/windows-rs-migration/design.md` の「指示書と束縛」。

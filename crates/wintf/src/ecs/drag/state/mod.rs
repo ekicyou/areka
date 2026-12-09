@@ -9,10 +9,10 @@ use crate::ecs::Point;
 use crate::ecs::drag::DragConstraint;
 use crate::ecs::drag::capture_guard::CaptureGuard;
 use crate::ecs::pointer::PhysicalPoint;
+use crate::ecs::window::WindowHandle;
 use bevy_ecs::entity::Entity;
 use std::cell::RefCell;
 use std::time::Instant;
-use windows::Win32::Foundation::HWND;
 
 /// ドラッグ状態（thread_local!で管理）
 ///
@@ -79,7 +79,7 @@ pub enum DragState {
         start_time: Instant,
         // --- WndProc レベルドラッグ用 ---
         /// Window の Win32 ハンドル
-        hwnd: HWND,
+        hwnd: WindowHandle,
         /// ドラッグ開始時のウィンドウ位置（ウィンドウ枠を含むスクリーン座標）
         initial_window_pos: Point,
         /// DragConfig.move_window のキャッシュ
@@ -171,7 +171,7 @@ pub fn snapshot_drag_state() -> DragState {
 /// `ReleaseCapture`・`SetCapture` は `WM_CAPTURECHANGED` を同期で送り、その手続きが
 /// ドラッグの状態と守りの枠を借りに来るため。
 #[inline]
-pub fn start_preparing(entity: Entity, pos: PhysicalPoint, hwnd: HWND) {
+pub fn start_preparing(entity: Entity, pos: PhysicalPoint, hwnd: WindowHandle) {
     // 既に押している間は無視（複数ボタン同時ドラッグ禁止）
     // JustEndedは許可（前回のドラッグが終了した後の新しいドラッグ）
     if read_drag_state(DragState::is_button_held) {
@@ -195,7 +195,7 @@ pub fn start_preparing(entity: Entity, pos: PhysicalPoint, hwnd: HWND) {
         entity = ?entity,
         x = pos.x,
         y = pos.y,
-        hwnd = format!("0x{:X}", hwnd.0 as usize),
+        hwnd = format!("0x{:X}", hwnd.as_raw() as usize),
         "[start_preparing] DragState -> Preparing (with capture)"
     );
 }
@@ -254,20 +254,26 @@ pub fn update_dragging(
                     .and_then(|ctx_res| ctx_res.get())
                 {
                     Some(ctx) => (
-                        ctx.hwnd.unwrap_or_default(),
+                        ctx.hwnd
+                            .unwrap_or(WindowHandle::from_raw(core::ptr::null_mut())),
                         ctx.initial_window_pos.unwrap_or(Point { x: 0, y: 0 }),
                         ctx.move_window && ctx.initial_window_pos.is_some(),
                         ctx.constraint,
                     ),
                     None => {
                         tracing::warn!(?entity, "[update_dragging] 窓の控えが無い: 窓は動かさない");
-                        (HWND::default(), Point { x: 0, y: 0 }, false, None)
+                        (
+                            WindowHandle::from_raw(core::ptr::null_mut()),
+                            Point { x: 0, y: 0 },
+                            false,
+                            None,
+                        )
                     }
                 };
 
                 tracing::debug!(
                     entity = ?entity,
-                    hwnd = format!("0x{:X}", hwnd.0 as usize),
+                    hwnd = format!("0x{:X}", hwnd.as_raw() as usize),
                     initial_x = initial_window_pos.x,
                     initial_y = initial_window_pos.y,
                     move_window = move_window,
@@ -437,10 +443,12 @@ pub fn cancel_dragging_on_capture_lost() -> DragClose {
 /// （`JustStarted`／`Dragging` は current_pos、`Preparing` は start_pos）を使う。
 /// 呼ぶだけで終了の種が積まれる（呼び出し側でも積むと二重になる）。
 #[inline]
-pub fn end_dragging_on_release(hwnd: HWND, position: Option<PhysicalPoint>) -> DragClose {
+pub fn end_dragging_on_release(hwnd: WindowHandle, position: Option<PhysicalPoint>) -> DragClose {
     close_drag(|state| {
         let (_, last_pos) = held_parts(state).ok_or(DragClose::NotActive)?;
-        if CAPTURE_GUARD.with_borrow(|guard| guard.as_ref().map(CaptureGuard::hwnd)) != Some(hwnd) {
+        if CAPTURE_GUARD.with_borrow(|guard| guard.as_ref().map(CaptureGuard::hwnd))
+            != Some(hwnd.hwnd())
+        {
             return Err(DragClose::OtherWindow);
         }
         Ok((position.unwrap_or(last_pos), false))

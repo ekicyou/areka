@@ -1,40 +1,70 @@
-use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Direct3D::*;
-use windows::Win32::Graphics::Direct3D11::*;
-use windows::Win32::Graphics::Dxgi::*;
-use windows::core::*;
+use core::ffi::c_void;
+use core::ptr::{null, null_mut};
 
-/// D3D11CreateDevice
-pub fn d3d11_create_device<P0>(
-    padapter: P0,
-    drivertype: D3D_DRIVER_TYPE,
-    software: HMODULE,
-    flags: D3D11_CREATE_DEVICE_FLAG,
-    pfeaturelevels: Option<&[D3D_FEATURE_LEVEL]>,
+use windows_core::{Error, Result};
+
+use crate::bindings::{D3D11CreateDevice, E_POINTER, ID3D11Device, ID3D11DeviceContext};
+use crate::com::shared::{D3D11Device, D3D11DeviceContext};
+use crate::ecs::window::ModuleHandle;
+
+/// D3D11CreateDevice（既定のアダプター）
+pub fn d3d11_create_device(
+    drivertype: i32,
+    software: ModuleHandle,
+    flags: i32,
+    pfeaturelevels: Option<&[i32]>,
     sdkversion: u32,
-    featurelevel: Option<&mut D3D_FEATURE_LEVEL>,
+    featurelevel: Option<&mut i32>,
+    immediatecontext: Option<&mut Option<D3D11DeviceContext>>,
+) -> Result<D3D11Device> {
+    let mut context: Option<ID3D11DeviceContext> = None;
+    let device = create_device(
+        drivertype,
+        software,
+        flags,
+        pfeaturelevels.unwrap_or(&[]),
+        sdkversion,
+        featurelevel,
+        immediatecontext.is_some().then_some(&mut context),
+    )?;
+    if let Some(out) = immediatecontext {
+        *out = context.map(D3D11DeviceContext::new);
+    }
+    Ok(D3D11Device::new(device))
+}
+
+fn create_device(
+    drivertype: i32,
+    software: ModuleHandle,
+    flags: i32,
+    featurelevels: &[i32],
+    sdkversion: u32,
+    featurelevel: Option<&mut i32>,
     immediatecontext: Option<&mut Option<ID3D11DeviceContext>>,
-) -> Result<ID3D11Device>
-where
-    P0: Param<IDXGIAdapter>,
-{
-    let featurelevel = featurelevel.map(|v| v as *mut _);
-    let immediatecontext = immediatecontext.map(|v| v as *mut _);
-    let mut device = None;
+) -> Result<ID3D11Device> {
+    let mut device: Option<ID3D11Device> = None;
+    // SAFETY: 出の場所はどれも `Option<I>`（null の COM のポインタと同じ表現）か生きている整数で、
+    // 成功なら COM が参照 1 つずつを書き、`Option` が解放を引き受ける。機能の水準の配列は呼び出しの間生きている。
     unsafe {
         D3D11CreateDevice(
-            padapter,
+            null_mut(),
             drivertype,
-            software,
-            flags,
-            pfeaturelevels,
+            software.get(),
+            flags as u32,
+            if featurelevels.is_empty() {
+                null()
+            } else {
+                featurelevels.as_ptr()
+            },
+            featurelevels.len() as u32,
             sdkversion,
-            Some(&mut device),
-            featurelevel,
-            immediatecontext,
+            (&mut device as *mut Option<ID3D11Device>).cast::<*mut c_void>(),
+            featurelevel.map_or(null_mut(), |v| v as *mut i32),
+            immediatecontext.map_or(null_mut(), |v| {
+                (v as *mut Option<ID3D11DeviceContext>).cast::<*mut c_void>()
+            }),
         )
-        // ppDevice を非 null で渡しているので、D3D11CreateDevice の契約上 HRESULT 成功時には
-        // out パラメータが必ず書き込まれている。
-        .map(|()| device.unwrap())
+        .ok()?;
     }
+    device.ok_or_else(|| Error::from_hresult(E_POINTER))
 }

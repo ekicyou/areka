@@ -2,19 +2,14 @@
 
 use super::GraphicsCore;
 use super::composite::create_bitmap;
+use crate::bindings::*;
 use std::collections::HashMap;
 use std::mem::ManuallyDrop;
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tracing::error;
-use windows::Win32::Foundation::{
-    D2DERR_RECREATE_TARGET, D2DERR_WRONG_RESOURCE_DOMAIN, E_INVALIDARG,
-};
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_A8_UNORM;
-use windows::core::{Error, IUnknown, Interface, Result};
+use windows_core::{Error, IUnknown, Interface, Result};
 use windows_numerics::{Matrix3x2, Vector2};
 
 /// ID の上限（24 ビット）。0 は「ID なし」。
@@ -199,8 +194,13 @@ impl IdMaskPictures {
 
     /// 列のマスクのうち、まだ載せていないものを `dc` の装置へ載せる。
     fn prepare(&mut self, dc: &ID2D1DeviceContext, shapes: &[IdShape]) -> Result<()> {
-        // SAFETY: Windows API 境界。
-        let device: IUnknown = unsafe { dc.GetDevice()? }.cast()?;
+        let mut device = None;
+        // SAFETY: Windows API 境界。出の先は生きている `Option<ID2D1Device>` 1 つ。
+        unsafe { dc.GetDevice(&mut device) };
+        // 同じ装置かを比べるので、Deref でなく QueryInterface(IUnknown) で COM の同一性の参照を取る。
+        let device: IUnknown = device
+            .ok_or_else(|| Error::from_hresult(E_POINTER))?
+            .cast()?;
         match &self.device {
             Some(held) if *held != device => {
                 return Err(Error::new(
@@ -262,7 +262,7 @@ impl IdTarget {
     /// 一辺 1〜16,384 の描き先を `core` の装置で作る。装置が無ければ `D2DERR_RECREATE_TARGET`。
     pub fn new(core: &GraphicsCore, size: (u32, u32)) -> Result<Self> {
         let dc = core.device_context().ok_or_else(no_device)?;
-        Self::with_dc(dc, size).inspect_err(|err| report(core, "create", err))
+        Self::with_dc(dc.get(), size).inspect_err(|err| report(core, "create", err))
     }
 
     pub(crate) fn with_dc(dc: &ID2D1DeviceContext, size: (u32, u32)) -> Result<Self> {
@@ -317,7 +317,7 @@ impl IdTarget {
             self.generation = 0;
             return Err(no_device());
         };
-        self.paint_with(dc, shapes, pictures)
+        self.paint_with(dc.get(), shapes, pictures)
             .inspect_err(|err| report(core, "paint", err))
     }
 
@@ -355,7 +355,9 @@ impl IdTarget {
         pictures.prepare(dc, shapes)?;
         // SAFETY: Windows API 境界。`dc` は UI スレッドだけが使う共有の DC（呼び手の約束）。
         unsafe {
-            let factory = dc.GetFactory()?;
+            let mut factory = None;
+            dc.GetFactory(&mut factory);
+            let factory = factory.ok_or_else(|| Error::from_hresult(E_POINTER))?;
             let antialias = dc.GetAntialiasMode();
             dc.SetTarget(&self.bitmap);
             dc.SetDpi(96.0, 96.0);
@@ -365,10 +367,10 @@ impl IdTarget {
             dc.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
             dc.Clear(Some(&D2D1_COLOR_F::default()));
             let filled = fill_all(dc, &factory, shapes, pictures);
-            let ended = dc.EndDraw(None, None);
+            let ended = dc.EndDraw(None, None).ok();
             dc.SetAntialiasMode(antialias);
             dc.SetTransform(&Matrix3x2::identity());
-            dc.SetTarget(None);
+            dc.SetTarget(None::<&ID2D1Image>);
             filled.and(ended)
         }
     }
@@ -442,10 +444,11 @@ fn read_pixel(staging: &ID2D1Bitmap1, bitmap: &ID2D1Bitmap1, x: u32, y: u32) -> 
     };
     // SAFETY: Windows API 境界。`Map(READ)` の `bits` は少なくとも 4 バイトを指す。
     unsafe {
-        staging.CopyFromBitmap(None, bitmap, Some(&src))?;
-        let mapped = staging.Map(D2D1_MAP_OPTIONS_READ)?;
+        staging.CopyFromBitmap(None, bitmap, Some(&src)).ok()?;
+        let mut mapped = D2D1_MAPPED_RECT::default();
+        staging.Map(D2D1_MAP_OPTIONS_READ, &mut mapped).ok()?;
         let pixel = *(mapped.bits as *const [u8; 4]);
-        staging.Unmap()?;
+        staging.Unmap().ok()?;
         Ok(pixel)
     }
 }
@@ -495,7 +498,7 @@ fn fill_all(
                     radius: (rx, ry),
                 } => dc.FillEllipse(
                     &D2D1_ELLIPSE {
-                        point: Vector2 { X: x, Y: y },
+                        point: Vector2 { x, y },
                         radiusX: rx,
                         radiusY: ry,
                     },
@@ -503,7 +506,7 @@ fn fill_all(
                 ),
                 IdForm::Polygon(points) => {
                     if let Some(path) = polygon(factory, points)? {
-                        dc.FillGeometry(&path, &brush, None);
+                        dc.FillGeometry(&path, &brush, None::<&ID2D1Brush>);
                     }
                 }
                 IdForm::Mask { mask, left, top } => {
@@ -531,7 +534,7 @@ fn fill_all(
 
 /// 巻き数で塗る閉じた path geometry（頂点が無ければ `None`）。
 fn polygon(factory: &ID2D1Factory, points: &[(f32, f32)]) -> Result<Option<ID2D1PathGeometry>> {
-    let mut points = points.iter().map(|&(x, y)| Vector2 { X: x, Y: y });
+    let mut points = points.iter().map(|&(x, y)| Vector2 { x, y });
     let Some(first) = points.next() else {
         return Ok(None);
     };
@@ -542,9 +545,9 @@ fn polygon(factory: &ID2D1Factory, points: &[(f32, f32)]) -> Result<Option<ID2D1
         let sink = path.Open()?;
         sink.SetFillMode(D2D1_FILL_MODE_WINDING);
         sink.BeginFigure(first, D2D1_FIGURE_BEGIN_FILLED);
-        sink.AddLines(&rest);
+        sink.AddLines(rest.as_ptr(), rest.len() as u32);
         sink.EndFigure(D2D1_FIGURE_END_CLOSED);
-        sink.Close()?;
+        sink.Close().ok()?;
         Ok(Some(path))
     }
 }

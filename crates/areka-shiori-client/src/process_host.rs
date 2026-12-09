@@ -3,7 +3,7 @@
 //!
 //! 判定の純ロジック（`ExitKind::classify`・`resolve_request_timeout` 等）は
 //! `std::process` の上だけで組み、実プロセスなしで単体テストできる。親ウィンドウのハンドルは
-//! `HWND` 型を引きずらず u32 ワイヤ値として子へ渡す。`windows` を使うのは起こし方と待ち方の所
+//! `HWND` 型を引きずらず u32 ワイヤ値として子へ渡す。Win32 の束縛を使うのは起こし方と待ち方の所
 //! （`CREATE_NO_WINDOW`・終わりの待ち `WaitForSingleObject`・標準エラーの ANSI 読み
 //! `MultiByteToWideChar`）と、[`spawn_command`] が helper の**孤児化防止**として割り当てる
 //! KILL_ON_JOB_CLOSE 付き Job Object（[`crate::job`] にまとめ、割り当て失敗時は縮退＝現行挙動）。
@@ -30,7 +30,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+use crate::bindings::CREATE_NO_WINDOW;
 
 use crate::error::SpawnError;
 
@@ -214,14 +214,13 @@ const DROP_READER_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// 取っ手（プロセス・スレッド）がシグナル状態になるまで `timeout` まで待ち、なったら `true`。
 fn wait_handle(handle: std::os::windows::io::RawHandle, timeout: Duration) -> bool {
-    use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
-    use windows::Win32::System::Threading::WaitForSingleObject;
+    use crate::bindings::{WAIT_OBJECT_0, WaitForSingleObject};
     let millis = timeout
         .as_nanos()
         .div_ceil(1_000_000)
         .min(u128::from(u32::MAX - 1)) as u32;
     // SAFETY: `handle` は呼び手が持つ生きた取っ手（`Child`／`JoinHandle` が借り元）。借りるだけ。
-    unsafe { WaitForSingleObject(HANDLE(handle), millis) == WAIT_OBJECT_0 }
+    unsafe { WaitForSingleObject(handle, millis) == WAIT_OBJECT_0.0 as u32 }
 }
 
 /// 包む前に捨てられた helper も、job を持たない helper も残さない。
@@ -355,7 +354,7 @@ pub(crate) fn spawn_command_with(
     mut command: Command,
     mut sink: impl FnMut(u32, &str) + Send + 'static,
 ) -> Result<HelperHandle, SpawnError> {
-    let mut child = command.creation_flags(CREATE_NO_WINDOW.0).spawn()?;
+    let mut child = command.creation_flags(CREATE_NO_WINDOW as u32).spawn()?;
     // 孤児化防止: spawn 直後に KILL_ON_JOB_CLOSE 付き job へ割り当てる（失敗は縮退＝None）。
     // shortcut: 起こしてから job に入れるまでのあいだに areka が落ちると helper が残る。閉じるには CREATE_SUSPENDED か PROC_THREAD_ATTRIBUTE_JOB_LIST（std の Command の外）が要る。残った helper が実際に見つかったら上げる
     let job = crate::job::attach_kill_on_close_job(&child);
@@ -421,20 +420,32 @@ fn forward_helper_stderr(
 
 /// ANSI コードページ（`CP_ACP`）のバイト列を読む。読めなければ置き換えの字で読む（行は落とさない）。
 fn decode_ansi(bytes: &[u8]) -> String {
-    use windows::Win32::Globalization::{
-        CP_ACP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar,
+    use crate::bindings::{CP_ACP, MultiByteToWideChar};
+    let Ok(n) = i32::try_from(bytes.len()) else {
+        return String::from_utf8_lossy(bytes).into_owned();
     };
-    // SAFETY: `bytes` は有効なバイト列。出力 None＝長さの問い合わせ。既定のフラグ(0)。
-    let len = unsafe { MultiByteToWideChar(CP_ACP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, None) };
+    // SAFETY: `bytes` は有効なバイト列。出力 null＝長さの問い合わせ。既定のフラグ(0)。
+    let len = unsafe {
+        MultiByteToWideChar(
+            CP_ACP as u32,
+            0,
+            bytes.as_ptr().cast(),
+            n,
+            windows_core::PWSTR::null(),
+            0,
+        )
+    };
     if len > 0 {
         let mut wide = vec![0u16; len as usize];
         // SAFETY: `wide` は `len` 要素の可変領域。`bytes` は有効なバイト列。既定のフラグ(0)。
         let got = unsafe {
             MultiByteToWideChar(
-                CP_ACP,
-                MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0),
-                bytes,
-                Some(&mut wide),
+                CP_ACP as u32,
+                0,
+                bytes.as_ptr().cast(),
+                n,
+                windows_core::PWSTR(wide.as_mut_ptr()),
+                len,
             )
         };
         if got > 0 {

@@ -32,14 +32,22 @@ use std::time::Duration;
 
 use areka_mcp::{McpServer, ToolContent, ToolOutcome, ToolRegistry, ToolSpec};
 use tracing_subscriber::EnvFilter;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, MSG,
-    PostQuitMessage, RegisterClassW, SetTimer, WINDOW_EX_STYLE, WM_CLOSE, WM_TIMER, WNDCLASSW,
-    WS_OVERLAPPEDWINDOW,
+use windows_core::w;
+
+#[path = "../bindings.rs"]
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+mod bindings;
+use bindings::{
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, GetModuleHandleW, HWND,
+    KillTimer, LPARAM, LRESULT, MSG, PostQuitMessage, RegisterClassW, SetTimer, WM_CLOSE, WM_TIMER,
+    WNDCLASSW, WPARAM, WS_OVERLAPPEDWINDOW,
 };
-use windows::core::w;
 
 /// `env` の手順で書き出す環境変数（窓口が子へ渡す名前）。
 const ENV_NAMES: [&str; 9] = [
@@ -233,11 +241,12 @@ fn window(deaf: bool, linger_ms: u64) {
     LINGER_MS.store(linger_ms, Ordering::SeqCst);
     // SAFETY: この関数のスレッドだけが窓を作って回す。引数はすべてこの場で作った有効な値。
     unsafe {
-        let instance = GetModuleHandleW(None).expect("自分のモジュールの取っ手");
+        let instance = GetModuleHandleW(windows_core::PCWSTR::null());
+        assert!(!instance.is_null(), "自分のモジュールの取っ手");
         let class = w!("RealRunFakeAreka");
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wnd_proc),
-            hInstance: instance.into(),
+            hInstance: instance,
             lpszClassName: class,
             ..Default::default()
         };
@@ -245,23 +254,23 @@ fn window(deaf: bool, linger_ms: u64) {
             panic!("窓の種類を登録できなかった");
         }
         // ShowWindow を呼ばないので表示されない。
-        CreateWindowExW(
-            WINDOW_EX_STYLE::default(),
+        let created = CreateWindowExW(
+            0,
             class,
             w!("real-run-fake-areka"),
-            WS_OVERLAPPEDWINDOW,
+            WS_OVERLAPPEDWINDOW as u32,
             0,
             0,
             100,
             100,
-            None,
-            None,
-            Some(instance.into()),
-            None,
-        )
-        .expect("窓を作れなかった");
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            instance,
+            core::ptr::null_mut(),
+        );
+        assert!(!created.is_null(), "窓を作れなかった");
         let mut msg = MSG::default();
-        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+        while GetMessageW(&mut msg, core::ptr::null_mut(), 0, 0).as_bool() {
             DispatchMessageW(&msg);
         }
     }
@@ -269,9 +278,9 @@ fn window(deaf: bool, linger_ms: u64) {
 }
 
 extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if msg == WM_CLOSE {
+    if msg == WM_CLOSE as u32 {
         if DEAF.load(Ordering::SeqCst) {
-            return LRESULT(0);
+            return 0;
         }
         tracing::info!(
             target: EXIT_TARGET,
@@ -287,15 +296,15 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
             // 最初の知らせでだけタイマーを掛ける（残る間の知らせは上の受け取りの行だけ）。
             let ms = u32::try_from(linger).unwrap_or(u32::MAX);
             // SAFETY: 窓を回しているスレッドの中から、その窓へ掛ける。
-            unsafe { SetTimer(Some(hwnd), LINGER_TIMER, ms, None) };
+            unsafe { SetTimer(hwnd, LINGER_TIMER, ms, None) };
         }
-        return LRESULT(0);
+        return 0;
     }
-    if msg == WM_TIMER && wparam.0 == LINGER_TIMER {
+    if msg == WM_TIMER as u32 && wparam == LINGER_TIMER {
         // SAFETY: 窓を回しているスレッドの中から、掛けたタイマーを外す。
-        let _ = unsafe { KillTimer(Some(hwnd), LINGER_TIMER) };
+        let _ = unsafe { KillTimer(hwnd, LINGER_TIMER) };
         exit_window();
-        return LRESULT(0);
+        return 0;
     }
     // SAFETY: 受けた引数をそのまま既定の手続きへ渡す。
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }

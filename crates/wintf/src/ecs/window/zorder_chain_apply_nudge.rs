@@ -1,7 +1,7 @@
 //! 後押し 1 回と、その直後の重なりの実測を担う子モジュール。
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
 
 use super::super::zorder_chain::{log_chain_settled, log_chain_skipped, nudge_command};
 use super::super::zorder_chain_diag::ChainSkipReason;
@@ -40,8 +40,8 @@ pub(super) fn nudge_and_measure(members: &[Entity], handles: &HandleQuery) {
     let measured = measure_chain_order(&declared);
 
     log_chain_settled(
-        Some(cmd.hwnd),
-        cmd.hwnd_insert_after,
+        Some(cmd.hwnd.hwnd()),
+        cmd.hwnd_insert_after.map(super::WindowHandle::hwnd),
         &declared,
         &measured,
         Some(nudge_ok),

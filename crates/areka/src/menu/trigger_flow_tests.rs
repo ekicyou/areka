@@ -81,7 +81,7 @@ fn fixture_with(hwnd: HWND, to_screen: crate::menu::ToScreen) -> Fixture {
     let window = world
         .spawn((
             areka_input::pointer_test_support::first_seat_char(0),
-            WindowHandle { hwnd },
+            WindowHandle::from_raw(hwnd as *mut std::ffi::c_void),
         ))
         .id();
     Fixture {
@@ -93,7 +93,7 @@ fn fixture_with(hwnd: HWND, to_screen: crate::menu::ToScreen) -> Fixture {
 
 /// 偽の窓ハンドル（OS へは渡らない。要求へそのまま載ることを確かめるための値）。
 fn fake_hwnd() -> HWND {
-    HWND(0x1234 as *mut _)
+    crate::handle_from_raw(0x1234 as *mut std::ffi::c_void)
 }
 
 fn fixture() -> Fixture {
@@ -362,7 +362,11 @@ impl Drop for ResetDragState {
 fn a_release_after_a_finished_left_click_still_opens_the_menu() {
     let mut f = fixture();
     let _reset = ResetDragState;
-    start_preparing(f.window, Point { x: 0, y: 0 }, HWND::default());
+    start_preparing(
+        f.window,
+        Point { x: 0, y: 0 },
+        WindowHandle::from_raw(std::ptr::null_mut()),
+    );
     end_dragging(Point { x: 0, y: 0 }, false);
 
     assert!(handle_release(
@@ -380,7 +384,11 @@ fn a_release_while_dragging_is_ignored_and_drops_the_deferred_double_click() {
     let mut f = fixture();
     defer_double_click(&mut f.world);
     let _reset = ResetDragState;
-    start_preparing(f.window, Point { x: 0, y: 0 }, HWND::default());
+    start_preparing(
+        f.window,
+        Point { x: 0, y: 0 },
+        WindowHandle::from_raw(std::ptr::null_mut()),
+    );
 
     let (handled, lines) = capture_lines(LineFormat::LevelFields, || {
         handle_release(&mut f.world, f.window, &right_released(), Instant::now())
@@ -831,7 +839,7 @@ fn a_window_that_disappeared_while_waiting_drops_the_request() {
     // この窓は途中で消す。ハンドルが外れても wintf は窓へ何も投函しない（OS の窓の破棄は
     // 登録簿の掃除 `reconcile_window_registry` が行う）。実在の窓は要らないので、空の
     // ハンドルにしておく。
-    let mut f = fixture_with(HWND(std::ptr::null_mut()), shifted_to_screen);
+    let mut f = fixture_with(std::ptr::null_mut(), shifted_to_screen);
     let now = Instant::now();
     assert!(handle_release(
         &mut f.world,

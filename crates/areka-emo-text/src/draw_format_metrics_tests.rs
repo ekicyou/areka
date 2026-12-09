@@ -1,18 +1,18 @@
-use areka_parsers::balloon::{Font, FontColor};
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT,
-    DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT, DWRITE_FLOW_DIRECTION_TOP_TO_BOTTOM,
-    DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT,
-    DWRITE_READING_DIRECTION_TOP_TO_BOTTOM, DWRITE_TEXT_ALIGNMENT_LEADING,
+use crate::bindings::{
+    DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT, DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT,
+    DWRITE_FLOW_DIRECTION_TOP_TO_BOTTOM, DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
+    DWRITE_READING_DIRECTION_LEFT_TO_RIGHT, DWRITE_READING_DIRECTION_TOP_TO_BOTTOM,
+    DWRITE_TEXT_ALIGNMENT_LEADING, IDWriteFactory2, IDWriteTextFormat,
 };
-use wintf::com::dwrite::dwrite_create_factory;
+use crate::draw::test_support::shared_factory;
+use areka_parsers::balloon::{Font, FontColor};
 
 use super::test_support::{
     default_metrics, empty_font, family_name, model_with_font, with_log_cage,
 };
 use super::{
     DEFAULT_BALLOON_BACKGROUND, DEFAULT_FONT_HEIGHT, DEFAULT_FONT_NAME, DWriteMetrics,
-    DirectionRecipe, ResolvedFont, create_line_layout, create_text_format,
+    DirectionRecipe, ResolvedFont, cluster_metrics, create_line_layout, create_text_format,
 };
 use crate::TextLayerError;
 use crate::canvas::TextEffects;
@@ -244,8 +244,7 @@ fn disable_layer_is_materialized_and_row_effects_stay_reserved() {
 /// 生成でき、3 方向それぞれでレシピどおりの設定が焼き込まれている。
 #[test]
 fn text_format_from_missing_definition_carries_defaults_and_recipe() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED)
-        .expect("DWriteCreateFactory（デバイス非依存・headless 可）");
+    let factory = shared_factory().expect("DWriteCreateFactory（デバイス非依存・headless 可）");
     let resolved = ResolvedFont::resolve(&model_with_font(empty_font()));
     for mode in [
         WritingMode::HorizontalTb,
@@ -255,7 +254,9 @@ fn text_format_from_missing_definition_carries_defaults_and_recipe() {
         let recipe = DirectionRecipe::for_mode(mode);
         let format = create_text_format(&factory, &resolved, mode)
             .expect("既定値一式で TextFormat 生成が成立する");
-        assert_eq!(family_name(&format), "ＭＳ ゴシック");
+        let format = format.as_interface::<IDWriteTextFormat>();
+        assert_eq!(family_name(format), "ＭＳ ゴシック");
+        // SAFETY: Windows API 境界。生きている書式の値を読むだけ。
         unsafe {
             assert_eq!(format.GetFontSize(), 12.0);
             assert_eq!(format.GetReadingDirection(), recipe.reading, "{mode:?}");
@@ -269,7 +270,7 @@ fn text_format_from_missing_definition_carries_defaults_and_recipe() {
 /// 明示定義（名前・高さ）はそのまま TextFormat へ写る（fontsize＝font.height 素通し）。
 #[test]
 fn text_format_honors_explicit_name_and_height() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     let font = Font::new(
         Some("ＭＳ Ｐゴシック".to_owned()),
         Some(20),
@@ -278,7 +279,9 @@ fn text_format_honors_explicit_name_and_height() {
     let resolved = ResolvedFont::resolve(&model_with_font(font));
     let format = create_text_format(&factory, &resolved, WritingMode::HorizontalTb)
         .expect("明示定義で TextFormat 生成が成立する");
-    assert_eq!(family_name(&format), "ＭＳ Ｐゴシック");
+    let format = format.as_interface::<IDWriteTextFormat>();
+    assert_eq!(family_name(format), "ＭＳ Ｐゴシック");
+    // SAFETY: Windows API 境界。生きている書式の値を読むだけ。
     unsafe {
         assert_eq!(format.GetFontSize(), 20.0);
     }
@@ -288,7 +291,7 @@ fn text_format_honors_explicit_name_and_height() {
 /// （panic しない）。大きさ 0 は DirectWrite が決定論的に断る（書体の在る無しは確かめない）。
 #[test]
 fn unusable_format_surfaces_one_device_error_without_retry() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     // resolve は正値を保証するため、失敗経路は手組みの縮退値で叩く（crate 内テスト特権）。
     let mut resolved = ResolvedFont::resolve(&model_with_font(empty_font()));
     resolved.height = 0.0;
@@ -310,22 +313,25 @@ fn unusable_format_surfaces_one_device_error_without_retry() {
 // writing_mode 写像設定込み）で折返し決定の前に生成し、cluster metrics から
 // advance を得る（鶏卵の構造的切断）。probe はキャッシュ可（確定内容の metrics 不変）。
 
-use wintf::com::dwrite::DWriteTextLayoutExt;
-
 /// テスト側の参照値: 描く行と同じ規則（書式は [`create_text_format`]・行は描く行と同じ生成口
 /// [`create_line_layout`]＝縦書きは列の組み立て込み・行送り軸の箱は書式の大きさ）で
 /// 1 文字の行を組み、cluster metrics の width を足す。計測器の probe の写しは持たない。
 fn manual_probe_advance(
-    factory: &windows::Win32::Graphics::DirectWrite::IDWriteFactory2,
+    factory: &IDWriteFactory2,
     font: &ResolvedFont,
     mode: WritingMode,
     text: &str,
 ) -> f32 {
     let format = create_text_format(factory, font, mode).expect("参照 format");
-    let layout =
-        create_line_layout(factory, text, &format, font.height, mode).expect("参照の行の layout");
-    layout
-        .get_cluster_metrics()
+    let layout = create_line_layout(
+        factory,
+        text,
+        format.as_interface::<IDWriteTextFormat>(),
+        font.height,
+        mode,
+    )
+    .expect("参照の行の layout");
+    cluster_metrics(&layout)
         .expect("参照 cluster metrics")
         .iter()
         .map(|c| c.width)
@@ -336,7 +342,7 @@ fn manual_probe_advance(
 /// 生成した未折返し probe layout の cluster metrics と一致する。
 #[test]
 fn dwrite_metrics_advance_matches_manual_probe_layout() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     let resolved = ResolvedFont::resolve(&model_with_font(empty_font()));
     let metrics = default_metrics(&factory, WritingMode::HorizontalTb);
     for ch in ["あ", "a", "漢", "W", "。"] {
@@ -355,7 +361,7 @@ fn dwrite_metrics_advance_matches_manual_probe_layout() {
 /// の値ではない）。
 #[test]
 fn dwrite_metrics_probe_carries_writing_mode_recipe() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     let resolved = ResolvedFont::resolve(&model_with_font(empty_font()));
     for mode in [
         WritingMode::HorizontalTb,
@@ -378,7 +384,7 @@ fn dwrite_metrics_probe_carries_writing_mode_recipe() {
 /// 仮想値では出ない差が実測で得られることの檻。
 #[test]
 fn dwrite_metrics_measures_fixed_pitch_and_proportional_distinctly() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     // 等幅: 既定 ＭＳ ゴシック——全角は半角のちょうど 2 倍。
     let gothic = default_metrics(&factory, WritingMode::HorizontalTb);
     let full = gothic.advance("あ", DEFAULT_FONT_HEIGHT);
@@ -412,7 +418,7 @@ fn dwrite_metrics_measures_fixed_pitch_and_proportional_distinctly() {
 /// 記憶の経路は `dwrite_metrics_caches_probed_advances` が見る）。
 #[test]
 fn dwrite_metrics_is_deterministic_across_calls_and_instances() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     let first = default_metrics(&factory, WritingMode::VerticalRl);
     let second = default_metrics(&factory, WritingMode::VerticalRl);
     for ch in ["あ", "x", "！"] {
@@ -426,7 +432,7 @@ fn dwrite_metrics_is_deterministic_across_calls_and_instances() {
 /// 返る（値は同一・probe 規約「確定内容の metrics は不変ゆえキャッシュ可」）。
 #[test]
 fn dwrite_metrics_caches_probed_advances() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     let metrics = default_metrics(&factory, WritingMode::HorizontalTb);
     assert_eq!(metrics.cached_probe_count(), 0);
     let first = metrics.advance("あ", DEFAULT_FONT_HEIGHT);
@@ -459,7 +465,7 @@ fn dwrite_metrics_caches_probed_advances() {
 /// ——FixedMetrics と同じ正本（trait doc）に従う。
 #[test]
 fn dwrite_metrics_line_pitch_follows_config_canon() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     let metrics = default_metrics(&factory, WritingMode::HorizontalTb);
     assert_eq!(metrics.line_pitch(12.0), 14.0, "12 + 2 = 14");
     assert_eq!(metrics.line_pitch(10.0), 12.0, "10 + 2 = 12");
@@ -485,7 +491,7 @@ fn dwrite_metrics_line_pitch_follows_config_canon() {
 /// 既定フォントだけを見ていると観測できない（既定フォント盲点）。
 #[test]
 fn dwrite_metrics_line_box_height_comes_from_real_font_face_metrics() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     // ＭＳ ゴシック（既定・upem 256／ascent 220／descent 36）＝ちょうど 1.0em。
     let gothic = default_metrics(&factory, WritingMode::HorizontalTb);
     let box_12 = gothic.line_box_height(12.0);
@@ -523,7 +529,7 @@ fn dwrite_metrics_line_box_height_comes_from_real_font_face_metrics() {
 /// 値は束縛 format の実測のまま——probe は描画と同一 format が正準ゆえ）。
 #[test]
 fn dwrite_metrics_warns_on_font_height_mismatch() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     let metrics = default_metrics(&factory, WritingMode::HorizontalTb);
     let bound = metrics.advance("あ", DEFAULT_FONT_HEIGHT);
     let (mismatched, warns, errors) = with_log_cage(|| metrics.advance("あ", 99.0));
@@ -760,7 +766,7 @@ fn font_family_reaches_directwrite_only_as_the_author_name() {
         2,
         "try_create_format の出現が 1 定義＋1 呼出から動いた——family 名の入口が増減した疑い"
     );
-    let body = top_level_fn_source(&src, "pub fn create_text_format(");
+    let body = top_level_fn_source(&src, "pub(crate) fn text_format(");
     // 切り出しが本物であることの確認（範囲取得が壊れていたらここで落ちる）。
     assert!(
         body.contains("DirectionRecipe::for_mode"),
@@ -833,7 +839,7 @@ fn font_family_reaches_directwrite_only_as_the_author_name() {
 #[test]
 fn writing_mode_selects_only_the_direction_recipe_not_the_font_name() {
     let src = draw_rs();
-    let body = top_level_fn_source(&src, "pub fn create_text_format(");
+    let body = top_level_fn_source(&src, "pub(crate) fn text_format(");
     let mode_lines: Vec<&str> = body.lines().filter(|line| line.contains("mode")).collect();
     assert_eq!(
         mode_lines.len(),
@@ -869,7 +875,7 @@ fn writing_mode_selects_only_the_direction_recipe_not_the_font_name() {
 /// 方向レシピの工場の呼び手の内訳が「`draw.rs` に定義 1＋`create_text_format` の中の呼出 1、
 /// `draw_metrics.rs` に `probe_format_for` の中の呼出 1」のときだけ真。
 fn direction_recipe_sites_are_the_two_format_makers(draw: &str, metrics: &str) -> bool {
-    let create = top_level_fn_source(draw, "pub fn create_text_format(");
+    let create = top_level_fn_source(draw, "pub(crate) fn text_format(");
     let probe = &metrics[metrics
         .find("fn probe_format_for(")
         .expect("probe_format_for が無い——改名したなら本檻も更新すること")..];
@@ -917,7 +923,7 @@ fn direction_recipe_factory_is_called_only_by_the_two_format_makers() {
 /// 字面檻がリファクタで空振りしても、この実 DirectWrite 読み戻しは挙動を捕まえる。
 #[test]
 fn explicit_font_name_is_carried_into_vertical_modes_unchanged() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("factory");
+    let factory = shared_factory().expect("factory");
     let font = Font::new(
         Some("ＭＳ Ｐゴシック".to_owned()),
         Some(16),
@@ -931,7 +937,7 @@ fn explicit_font_name_is_carried_into_vertical_modes_unchanged() {
     ] {
         let format =
             create_text_format(&factory, &resolved, mode).expect("明示定義で TextFormat 生成");
-        let family = family_name(&format);
+        let family = family_name(format.as_interface::<IDWriteTextFormat>());
         assert_eq!(
             family, "ＭＳ Ｐゴシック",
             "{mode:?}: 作者指定のフォント名が差し替わっている"

@@ -11,12 +11,10 @@ use areka_shiori_host_ipc::frames::{self, FrameError};
 use areka_shiori_host_ipc::{
     FramingError, IpcError, MsgTag, copydata_payload, encode_hwnd_le, hwnd_from_u32, read_copydata,
 };
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::System::SystemInformation::GetTickCount64;
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_COPYDATA, WM_NULL};
 use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
 use wintf_winmsg_executor::{FilterResult, MessageLoop};
 
+use crate::bindings::{GetTickCount64, PostMessageW, WM_COPYDATA, WM_NULL};
 use crate::host_sink::{HostAnswer, HostRequestSink};
 use crate::parent_window::{WindowCreationError, win32_hwnd};
 
@@ -97,7 +95,7 @@ fn now_tick() -> u64 {
 }
 
 fn handle_message(s: &InboxState, msg: &WindowMessage) -> Option<isize> {
-    if msg.msg != WM_COPYDATA {
+    if msg.msg != WM_COPYDATA as u32 {
         return None;
     }
     // SAFETY: WM_COPYDATA を配っている窓の手続きの中で、OS が渡した lparam を読む。
@@ -336,14 +334,7 @@ impl Drop for HostInbox {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::SeqCst);
         // SAFETY: 自窓への WM_NULL は無害な起こし。窓が既に無ければ失敗するだけ。
-        let _ = unsafe {
-            PostMessageW(
-                Some(win32_hwnd(hwnd_from_u32(self.hwnd))),
-                WM_NULL,
-                WPARAM(0),
-                LPARAM(0),
-            )
-        };
+        let _ = unsafe { PostMessageW(win32_hwnd(hwnd_from_u32(self.hwnd)), WM_NULL as u32, 0, 0) };
         match self.done.recv_timeout(self.stop_timeout) {
             Err(mpsc::RecvTimeoutError::Timeout) => tracing::error!(
                 target: "areka-shiori-host",

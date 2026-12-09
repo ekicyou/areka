@@ -1,21 +1,52 @@
-//! `src/com/wic.rs` の WIC ラッパーのヘッドレステスト。
+//! WIC の拡張の trait のヘッドレステスト。
 //!
 //! WIC は CPU のみで動作するため GPU デバイス不要。widget のテストは上位 API
 //! （load_bitmap_source）経由なので、ここでは com::wic の各 Ext トレイトを直接検証する。
 
-use windows::Win32::Foundation::GENERIC_READ;
-use windows::Win32::Graphics::Imaging::D2D::IWICImagingFactory2;
-use windows::Win32::Graphics::Imaging::*;
-use windows::core::*;
-use wintf::com::wic::*;
+use std::path::PathBuf;
 
-use super::common::{test_asset_path, with_com_initialized};
+use super::*;
+use crate::bindings::{
+    COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize, RPC_E_CHANGED_MODE,
+    WICBitmapPaletteTypeCustom,
+};
 
-fn decode_first_frame(filename: &str) -> (IWICImagingFactory2, IWICBitmapFrameDecode) {
+/// テストアセットディレクトリのパスを取得
+fn test_asset_path(filename: &str) -> PathBuf {
+    let manifest_dir = env!("CARGO_MANIFEST_DIR");
+    PathBuf::from(manifest_dir)
+        .join("tests")
+        .join("assets")
+        .join(filename)
+}
+
+/// COM をスレッド単位で初期化して `f` を実行する。
+/// MTA は作らない。同じバイナリの com::wuc の ASTA の Compositor のテストと並ぶと落ちるため、
+/// このスレッドだけの STA で WIC を使う（WIC はインプロセスでどのアパートメントでも動く）。
+/// 初期化に失敗したら落とす。別の型の apartment に入っているスレッド（`RPC_E_CHANGED_MODE`）は
+/// そのまま使い、入っていない apartment を `CoUninitialize` で壊さない。
+fn with_com_initialized<T, F: FnOnce() -> T>(f: F) -> T {
+    // SAFETY: このテストのスレッドを STA に入れるだけで、入れたときだけ同じスレッドで CoUninitialize する。
+    let hr = unsafe { CoInitializeEx(core::ptr::null_mut(), COINIT_APARTMENTTHREADED as u32) };
+    let entered = hr.is_ok();
+    assert!(
+        entered || hr == RPC_E_CHANGED_MODE,
+        "CoInitializeEx が失敗した: {hr:?}"
+    );
+    let result = f();
+    if entered {
+        // SAFETY: 上の CoInitializeEx と対になる。`f` の中の COM の物は `f` を抜けるときに落ちている。
+        unsafe { CoUninitialize() };
+    }
+    result
+}
+
+fn decode_first_frame(filename: &str) -> (WICImagingFactory2, IWICBitmapFrameDecode) {
     let factory = wic_factory().expect("wic_factory");
     let path = test_asset_path(filename);
     let path_h = HSTRING::from(path.as_os_str());
     let decoder = factory
+        .get()
         .create_decoder_from_filename(&path_h, None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)
         .expect("create_decoder_from_filename");
     let frame = decoder.frame(0).expect("frame(0)");
@@ -41,7 +72,7 @@ fn create_decoder_from_nonexistent_file_fails() {
     with_com_initialized(|| {
         let factory = wic_factory().expect("wic_factory");
         let path_h = HSTRING::from(test_asset_path("does_not_exist.png").as_os_str());
-        let result = factory.create_decoder_from_filename(
+        let result = factory.get().create_decoder_from_filename(
             &path_h,
             None,
             GENERIC_READ,
@@ -56,7 +87,7 @@ fn create_decoder_from_invalid_content_fails() {
     with_com_initialized(|| {
         let factory = wic_factory().expect("wic_factory");
         let path_h = HSTRING::from(test_asset_path("invalid.bin").as_os_str());
-        let result = factory.create_decoder_from_filename(
+        let result = factory.get().create_decoder_from_filename(
             &path_h,
             None,
             GENERIC_READ,
@@ -76,7 +107,7 @@ fn format_converter_init_to_pbgra32_succeeds() {
         let (factory, frame) = decode_first_frame("test_8x8_rgba.png");
         let source: IWICBitmapSource = frame.cast().expect("cast");
 
-        let converter = factory.create_format_converter().expect("converter");
+        let converter = factory.get().create_format_converter().expect("converter");
         converter
             .init(
                 &source,
@@ -98,9 +129,9 @@ fn format_converter_init_to_pbgra32_succeeds() {
 // ============================================================
 
 /// 8x8 の検体を PBGRA32 に変えて全体を写す（stride = 8*4 = 32、計 256 バイト）。
-fn copy_whole_pbgra(factory: &IWICImagingFactory2, frame: &IWICBitmapFrameDecode) -> Vec<u8> {
+fn copy_whole_pbgra(factory: &WICImagingFactory2, frame: &IWICBitmapFrameDecode) -> Vec<u8> {
     let source: IWICBitmapSource = frame.cast().expect("cast");
-    let converter = factory.create_format_converter().expect("converter");
+    let converter = factory.get().create_format_converter().expect("converter");
     converter
         .init(
             &source,
@@ -140,7 +171,7 @@ fn copy_pixels_with_subrect_matches_whole_copy() {
         let whole = copy_whole_pbgra(&factory, &frame);
 
         let source: IWICBitmapSource = frame.cast().expect("cast");
-        let converter = factory.create_format_converter().expect("converter");
+        let converter = factory.get().create_format_converter().expect("converter");
         converter
             .init(
                 &source,
@@ -186,7 +217,7 @@ fn copy_pixels_with_undersized_buffer_fails() {
     with_com_initialized(|| {
         let (factory, frame) = decode_first_frame("test_8x8_rgba.png");
         let source: IWICBitmapSource = frame.cast().expect("cast");
-        let converter = factory.create_format_converter().expect("converter");
+        let converter = factory.get().create_format_converter().expect("converter");
         converter
             .init(
                 &source,
@@ -218,7 +249,8 @@ fn palette_has_alpha_of(filename: &str) -> bool {
         .join(filename);
     with_com_initialized(|| {
         let factory = wic_factory().expect("wic_factory");
-        let (_source, has_alpha) = load_bitmap_source(&factory, &path).expect("load_bitmap_source");
+        let (_source, has_alpha) =
+            load_bitmap_source(factory.get(), &path).expect("load_bitmap_source");
         has_alpha
     })
 }

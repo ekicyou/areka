@@ -23,9 +23,9 @@
 use crate::ecs::window::{ZOrderChainKey, one_chain_plan};
 use std::collections::{HashMap, HashSet};
 
+use crate::bindings::HWND;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
-use windows::Win32::Foundation::HWND;
 
 use super::apply_zorder_chain;
 use super::double::{self, Call, Script, with_script};
@@ -97,8 +97,8 @@ fn record_link_in(
     world.entity_mut(owned).insert(CrossOwnerLink {
         key: ZOrderChainKey(0),
         owner,
-        owned_hwnd,
-        owner_hwnd,
+        owned_hwnd: WindowHandle::new(owned_hwnd),
+        owner_hwnd: WindowHandle::new(owner_hwnd),
         segment,
     });
 }

@@ -36,7 +36,7 @@ impl SessionRemains {
         self,
         reason: CloseReason,
         budget: Option<WaitBudget>,
-    ) -> (windows::core::Result<()>, Option<ShioriCut>) {
+    ) -> (windows_core::Result<()>, Option<ShioriCut>) {
         // 終了握手: OnClose 応答の再生完了待ちは kanade の `ForceQuit` 終了系列内で処理される。
         let mut cut = None;
         if let Some(runtime) = self.ghost {
@@ -51,9 +51,7 @@ impl SessionRemains {
             if let Err(err) = result {
                 tracing::error!(error = %err, "ghost 結線層の終了統括に失敗しました");
                 return (
-                    Err(windows::core::Error::from_hresult(
-                        windows::Win32::Foundation::E_FAIL,
-                    )),
+                    Err(windows_core::Error::from_hresult(crate::bindings::E_FAIL)),
                     cut,
                 );
             }
@@ -68,9 +66,7 @@ impl SessionRemains {
         {
             tracing::error!(error = %err, "seriko アクターの join に失敗しました");
             return (
-                Err(windows::core::Error::from_hresult(
-                    windows::Win32::Foundation::E_FAIL,
-                )),
+                Err(windows_core::Error::from_hresult(crate::bindings::E_FAIL)),
                 cut,
             );
         }
@@ -137,7 +133,7 @@ impl SeatReaper {
         &mut self,
         seat: GhostSeatId,
         ghost: String,
-        teardown: impl FnOnce() -> windows::core::Result<()> + Send + 'static,
+        teardown: impl FnOnce() -> windows_core::Result<()> + Send + 'static,
     ) {
         let done = self.done_tx.clone();
         let name = ghost.clone();

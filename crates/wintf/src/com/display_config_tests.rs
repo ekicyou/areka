@@ -1,6 +1,5 @@
 use super::*;
-use windows::Win32::Foundation::POINT;
-use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint};
+use crate::bindings::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, POINT};
 
 #[test]
 fn sdr_white_level_1000_is_80_nits() {
@@ -29,12 +28,14 @@ fn device_names_compare_up_to_nul() {
 #[test]
 fn primary_monitor_reads_positive_white() {
     // SAFETY: MonitorFromPoint は引数を読むだけで、主画面の HMONITOR を返す。
-    let monitor = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
-    let out = read(monitor).expect("primary monitor output");
+    let monitor =
+        unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY as u32) };
+    let out = read(MonitorHandle::from_raw(monitor as *mut core::ffi::c_void))
+        .expect("primary monitor output");
     assert!(out.sdr_white_nits.is_finite() && out.sdr_white_nits > 0.0);
 }
 
 #[test]
 fn invalid_monitor_is_err() {
-    assert!(read(HMONITOR(std::ptr::null_mut())).is_err());
+    assert!(read(MonitorHandle::from_raw(std::ptr::null_mut())).is_err());
 }

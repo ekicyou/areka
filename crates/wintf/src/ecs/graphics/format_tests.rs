@@ -7,14 +7,12 @@ use super::composite::SurfaceComposite;
 use super::core::GraphicsCore;
 use super::id_target::IdTarget;
 use super::wuc_resource::WucGraphicsResource;
-use std::path::{Path, PathBuf};
-use windows::Foundation::Size;
-use windows::Graphics::DirectX::DirectXPixelFormat;
-use windows::Win32::Graphics::Direct2D::D2D1_DEVICE_CONTEXT_OPTIONS_NONE;
-use windows::Win32::Graphics::Dxgi::Common::{
-    DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT,
+use crate::bindings::{
+    COINIT_MULTITHREADED, CoInitializeEx, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+    DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT, DirectXAlphaMode,
+    DirectXPixelFormat, Size,
 };
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+use std::path::{Path, PathBuf};
 
 const MODES: [ComposeMode; 2] = [ComposeMode::U8, ComposeMode::F16];
 
@@ -23,6 +21,7 @@ fn composite(core: &GraphicsCore, mode: ComposeMode) -> SurfaceComposite {
     let dc = unsafe {
         core.d2d_device()
             .expect("d2d")
+            .get()
             .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
     }
     .expect("DC");
@@ -53,6 +52,7 @@ fn assert_core_formats(core: &GraphicsCore) {
     let dc = unsafe {
         core.d2d_device()
             .expect("d2d")
+            .get()
             .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
     }
     .expect("DC");
@@ -75,7 +75,7 @@ fn container_and_one_pixel_staging_follow_the_compose_mode_and_id_target_is_8bit
     );
     // SAFETY: 呼ぶスレッドの COM を MTA で初期化するだけ（既に初期化済みでも害は無い）。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     assert_core_formats(&GraphicsCore::new_warp().expect("GraphicsCore"));
 }
@@ -84,7 +84,7 @@ fn container_and_one_pixel_staging_follow_the_compose_mode_and_id_target_is_8bit
 fn formats_stay_the_same_after_the_graphics_core_is_rebuilt() {
     // SAFETY: 呼ぶスレッドの COM を MTA で初期化するだけ（既に初期化済みでも害は無い）。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let mut core = GraphicsCore::new_warp().expect("GraphicsCore");
     assert_core_formats(&core);
@@ -96,35 +96,37 @@ fn formats_stay_the_same_after_the_graphics_core_is_rebuilt() {
 #[test]
 fn drawing_surface_is_f16_premultiplied_scrgb() {
     assert_eq!(SURFACE_FORMAT.dxgi, intermediate_format(ComposeMode::F16));
-    assert_eq!(SURFACE_FORMAT.wuc, DirectXPixelFormat::R16G16B16A16Float);
+    assert_eq!(SURFACE_FORMAT.wuc, DirectXPixelFormat::R16G16B16A16Float.0);
     // SAFETY: 呼ぶスレッドの COM を MTA で初期化するだけ（既に初期化済みでも害は無い）。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let core = GraphicsCore::new_warp().expect("GraphicsCore");
-    let resource = WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WUC");
+    let resource = WucGraphicsResource::new(core.d2d_device().expect("d2d").get()).expect("WUC");
     let surface = resource
         .graphics_device()
         .expect("graphics_device")
+        .get()
         .CreateDrawingSurface(
             Size {
-                Width: 16.0,
-                Height: 16.0,
+                width: 16.0,
+                height: 16.0,
             },
-            SURFACE_FORMAT.wuc,
-            SURFACE_FORMAT.alpha,
+            DirectXPixelFormat(SURFACE_FORMAT.wuc),
+            DirectXAlphaMode(SURFACE_FORMAT.alpha),
         )
         .expect("CreateDrawingSurface");
     assert_eq!(
         surface.PixelFormat().expect("形式"),
         DirectXPixelFormat::R16G16B16A16Float
     );
-    assert_eq!(surface.AlphaMode().expect("α"), SURFACE_FORMAT.alpha);
+    assert_eq!(surface.AlphaMode().expect("α").0, SURFACE_FORMAT.alpha);
     let creation =
         std::fs::read_to_string(src_root().join("wintf/src/ecs/graphics/systems/surface.rs"))
             .expect("surface.rs");
     assert!(
-        creation.contains("SURFACE_FORMAT.wuc,") && creation.contains("SURFACE_FORMAT.alpha,"),
+        creation.contains("DirectXPixelFormat(SURFACE_FORMAT.wuc)")
+            && creation.contains("DirectXAlphaMode(SURFACE_FORMAT.alpha)"),
         "描画面を作る所は SURFACE_FORMAT から引く"
     );
 }
@@ -141,7 +143,10 @@ fn production_sources(dir: &Path, out: &mut Vec<PathBuf>) {
             continue;
         }
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        let test_file = name.ends_with("_tests.rs")
+        // 生成した束縛は形式の定数の定義を並べるだけで、書いた値ではない。
+        let generated = name == "bindings.rs";
+        let test_file = generated
+            || name.ends_with("_tests.rs")
             || name == "tests.rs"
             || name.ends_with("_test_support.rs")
             || name == "test_support.rs";

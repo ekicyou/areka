@@ -79,14 +79,14 @@ fn tree(world: &mut World, case: Case, manual: bool) -> (Entity, Entity) {
 
 fn affine(t: WucTransform) -> Matrix3x2 {
     match t {
-        WucTransform::Offset(o) => Matrix3x2::translation(o.X, o.Y),
+        WucTransform::Offset(o) => Matrix3x2::translation(o.x, o.y),
         WucTransform::Matrix(m) => Matrix3x2 {
-            M11: m.M11,
-            M12: m.M12,
-            M21: m.M21,
-            M22: m.M22,
-            M31: m.M41,
-            M32: m.M42,
+            m11: m.m11,
+            m12: m.m12,
+            m21: m.m21,
+            m22: m.m22,
+            m31: m.m41,
+            m32: m.m42,
         },
     }
 }
@@ -135,7 +135,7 @@ fn owner_form(world: &mut World, root: Entity, m: Entity, s: f32) -> Pixels {
         .map(|placed| {
             let (o, sz, mat) = placed_clip_px(&placed, s);
             (
-                rect(o.X, o.Y, o.X + sz.X, o.Y + sz.Y),
+                rect(o.x, o.y, o.x + sz.x, o.y + sz.y),
                 mat.unwrap_or(Matrix3x2::identity()),
             )
         });
@@ -283,8 +283,8 @@ fn assert_owner_matches(name: &str, case: Case, margin: i32) {
 fn rotated() -> Transform2D {
     Transform2D {
         rotation: 0.3,
-        anchor: windows_numerics::Vector2 { X: 8.0, Y: 7.0 },
-        offset: windows_numerics::Vector2 { X: 1.5, Y: -2.0 },
+        anchor: windows_numerics::Vector2 { x: 8.0, y: 7.0 },
+        offset: windows_numerics::Vector2 { x: 1.5, y: -2.0 },
         ..Transform2D::identity()
     }
 }
@@ -305,7 +305,7 @@ fn owner_under_node_matches_with_ancestor_opacity_and_rect_clip() {
 fn owner_with_translated_visual_transform_matches() {
     // 位置 (12, 8) は拡大 1.25 でも整数の物理ピクセル（小数の位置の持ち主の線形の写しは縁がにじむ）。
     let t = Transform2D {
-        offset: windows_numerics::Vector2 { X: 4.0, Y: 1.0 },
+        offset: windows_numerics::Vector2 { x: 4.0, y: 1.0 },
         ..Transform2D::identity()
     };
     let case = Case {

@@ -7,9 +7,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
 
+use crate::bindings::WM_LBUTTONUP;
 use bevy_ecs::prelude::Entity;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::WM_LBUTTONUP;
 
 use crate::ecs::WindowMessage;
 use crate::ecs::drag::seen_test_support::{take, watch};
@@ -18,7 +17,7 @@ use crate::ecs::drag::{
     cancel_dragging, dispatch_drag_events, snapshot_drag_state, start_dragging, start_preparing,
 };
 use crate::ecs::pointer::PhysicalPoint;
-use crate::ecs::window::Window;
+use crate::ecs::window::{Window, WindowHandle};
 use crate::ecs::world::EcsWorld;
 
 /// 窓の印（`Window`）を持つ entity を 1 つ作り、World の累積器の複製と一緒に返す。
@@ -48,10 +47,10 @@ fn setup() -> (Rc<RefCell<EcsWorld>>, Entity, DragAccumulatorResource) {
 /// 左解放をクライアント座標 (x, y) で wndproc の経路へ配る。
 fn release_left(world: &Rc<RefCell<EcsWorld>>, entity: Entity, x: i32, y: i32) {
     let message = WindowMessage {
-        hwnd: HWND(std::ptr::null_mut()),
-        msg: WM_LBUTTONUP,
-        wparam: WPARAM(0),
-        lparam: LPARAM((x as isize) | ((y as isize) << 16)),
+        hwnd: std::ptr::null_mut(),
+        msg: WM_LBUTTONUP as u32,
+        wparam: 0,
+        lparam: (x as isize) | ((y as isize) << 16),
     };
     crate::ecs::dispatch_window_message(world, entity, &message);
 }
@@ -70,7 +69,11 @@ fn dispatch_once(world: &Rc<RefCell<EcsWorld>>) -> (Vec<DragStartEvent>, Vec<Dra
 fn release_before_threshold_dispatches_no_drag_end() {
     let (world, entity, _accumulator) = setup();
 
-    start_preparing(entity, PhysicalPoint::new(10, 20), HWND::default());
+    start_preparing(
+        entity,
+        PhysicalPoint::new(10, 20),
+        WindowHandle::from_raw(std::ptr::null_mut()),
+    );
     release_left(&world, entity, 10, 20);
 
     assert!(
@@ -105,7 +108,11 @@ fn release_after_threshold_dispatches_start_and_end_once_each() {
     let (world, entity, accumulator) = setup();
 
     let start_pos = PhysicalPoint::new(10, 20);
-    start_preparing(entity, start_pos, HWND::default());
+    start_preparing(
+        entity,
+        start_pos,
+        WindowHandle::from_raw(std::ptr::null_mut()),
+    );
     start_dragging(PhysicalPoint::new(40, 50));
     // mouse_move.rs が閾値越えで積む開始の種の代わりに、手で積む。
     accumulator.set_transition(DragTransition::Started {

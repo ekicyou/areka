@@ -6,8 +6,7 @@
 use core::ffi::c_void;
 use core::time::Duration;
 
-use windows::Win32::System::DataExchange::COPYDATASTRUCT;
-
+use crate::bindings::COPYDATASTRUCT;
 use crate::{IpcError, MsgTag, SendFlavor, send_cds};
 
 /// 枠の読みの失敗（呼び手が記録して捨てる）。

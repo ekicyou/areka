@@ -20,19 +20,19 @@ impl CalcHash for f32 {
 impl CalcHash for Vector2 {
     #[inline]
     fn calc_hash<H: Hasher>(&self, state: &mut H) {
-        self.X.calc_hash(state);
-        self.Y.calc_hash(state);
+        self.x.calc_hash(state);
+        self.y.calc_hash(state);
     }
 }
 
 impl CalcHash for Matrix3x2 {
     #[inline]
     fn calc_hash<H: Hasher>(&self, state: &mut H) {
-        self.M11.calc_hash(state);
-        self.M12.calc_hash(state);
-        self.M21.calc_hash(state);
-        self.M22.calc_hash(state);
-        self.M31.calc_hash(state);
-        self.M32.calc_hash(state);
+        self.m11.calc_hash(state);
+        self.m12.calc_hash(state);
+        self.m21.calc_hash(state);
+        self.m22.calc_hash(state);
+        self.m31.calc_hash(state);
+        self.m32.calc_hash(state);
     }
 }

@@ -1,14 +1,13 @@
+use crate::bindings::{WS_EX_ACCEPTFILES, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE};
 use crate::seat_windows::SeatWindowsForTest as _;
 use bevy_ecs::prelude::*;
 use tracing::Level;
-use windows::Win32::UI::WindowsAndMessaging::{
-    WS_EX_ACCEPTFILES, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
-};
 use wintf::ecs::drag::{DragConfig, DragConstraint, OnDrag, OnDragEnd};
 use wintf::ecs::layout::{BoxStyle, HitTest};
 use wintf::ecs::{
     DpiSuggestedRectPolicy, KeepDirectlyAbove, Point, SizeI, Window, WindowPos, WindowStyle,
 };
+use wintf::{WindowExStyleFlags, WindowStyleFlags};
 
 use super::test_support::{ghost_window_entities, titles, two_scope_placements};
 use super::{BalloonLimit, BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
@@ -332,9 +331,12 @@ fn no_window_has_ws_ex_topmost() {
         // 等値ゆえ `WS_EX_TOPMOST` が無いことと `WS_EX_ACCEPTFILES` が在ることを共に押さえる。
         assert_eq!(
             style.ex_style,
-            WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES
+            WindowExStyleFlags((WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES) as u32)
         );
-        assert_eq!(style.style, WS_POPUP | WS_VISIBLE);
+        assert_eq!(
+            style.style,
+            WindowStyleFlags((WS_POPUP as i32 | WS_VISIBLE) as u32)
+        );
     }
 }
 

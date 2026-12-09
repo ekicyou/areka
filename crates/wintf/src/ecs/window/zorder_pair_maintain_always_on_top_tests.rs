@@ -44,14 +44,13 @@
 //! - `the_top_of_normal_band_fix_keeps_a_real_owned_pair_adjacent_and_out_of_the_band`
 //! - `a_pair_inside_the_band_is_fixed_directly_above_the_character_within_the_band`
 
-use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, HWND_BOTTOM, HWND_NOTOPMOST, SW_SHOWNA, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WS_EX_LAYERED,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+use crate::bindings::{
+    GWL_EXSTYLE, GetWindowLongPtrW, HWND, HWND_BOTTOM, HWND_NOTOPMOST, SW_SHOWNA, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_POPUP,
 };
-use windows::core::{PCWSTR, w};
+use bevy_ecs::prelude::*;
+use windows_core::{PCWSTR, w};
 
 use crate::api::{clear_window_owner, get_window_above, get_window_below, set_window_owner};
 use crate::ecs::test_support::capture_under_filter;
@@ -81,8 +80,8 @@ use crate::ecs::window::zorder_pair_test_support::{
 fn create_ghost_shaped_toplevel(title: PCWSTR) -> HWND {
     create_window(
         title,
-        WINDOW_EX_STYLE(WS_EX_LAYERED.0 | WS_EX_TOOLWINDOW.0),
-        WINDOW_STYLE(WS_POPUP.0),
+        (WS_EX_LAYERED | WS_EX_TOOLWINDOW) as u32,
+        WS_POPUP,
         None,
     )
 }
@@ -91,8 +90,8 @@ fn create_ghost_shaped_toplevel(title: PCWSTR) -> HWND {
 fn create_always_on_top_toplevel(title: PCWSTR) -> HWND {
     create_window(
         title,
-        WINDOW_EX_STYLE(WS_EX_LAYERED.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0),
-        WINDOW_STYLE(WS_POPUP.0),
+        (WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) as u32,
+        WS_POPUP,
         None,
     )
 }
@@ -104,7 +103,7 @@ fn ex_style_of(hwnd: HWND) -> isize {
 
 /// 常時最前面の印が付いているか（OS から読み戻す）。
 fn is_always_on_top(hwnd: HWND) -> bool {
-    (ex_style_of(hwnd) as u32) & WS_EX_TOPMOST.0 != 0
+    (ex_style_of(hwnd) as u32) & WS_EX_TOPMOST as u32 != 0
 }
 
 /// 活性化を伴わずに窓を見せる（実測層は可視の窓だけを隣と数えるため、隣接を測る窓は
@@ -122,13 +121,14 @@ fn sink_to_bottom(hwnd: HWND) {
     unsafe {
         SetWindowPos(
             hwnd,
-            Some(HWND_BOTTOM),
+            HWND_BOTTOM,
             0,
             0,
             0,
             0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
         )
+        .ok()
         .expect("SetWindowPos should sink a self-owned test window");
     }
 }
@@ -303,13 +303,14 @@ fn pair_fix_commands_keep_a_pair_inside_the_band_it_already_shares() {
     unsafe {
         SetWindowPos(
             control,
-            Some(HWND_NOTOPMOST),
+            HWND_NOTOPMOST,
             0,
             0,
             0,
             0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
         )
+        .ok()
         .expect("SetWindowPos should move a self-owned window out of the band");
     }
     assert!(

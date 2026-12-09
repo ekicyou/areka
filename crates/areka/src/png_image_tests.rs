@@ -4,16 +4,13 @@
 use std::path::Path;
 
 use temp_path_kit::TempPath;
-use windows::Win32::Foundation::GENERIC_READ;
-use windows::Win32::Graphics::Imaging::{
-    GUID_WICPixelFormat32bppRGBA, IWICBitmapSource, WICBitmapDitherTypeNone,
-    WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
-};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
-use windows::core::{HSTRING, Interface};
-use wintf::com::wic::{
-    WICBitmapDecoderExt, WICBitmapSourceExt, WICFormatConverterExt, WICImagingFactoryExt,
-    wic_factory,
+use windows_core::{HSTRING, PCWSTR};
+use wintf::com::wic::wic_factory;
+
+use crate::bindings::{
+    COINIT_MULTITHREADED, CoInitializeEx, GENERIC_READ, GUID_WICPixelFormat32bppRGBA,
+    IWICImagingFactory2, IWICPalette, WICBitmapDitherTypeNone, WICBitmapPaletteTypeCustom,
+    WICDecodeMetadataCacheOnDemand,
 };
 
 use super::*;
@@ -146,32 +143,46 @@ fn png_of_flat_256x256_is_compressed() {
 
 /// WIC で復号し、乗算していない 32 ビット RGBA へ変換した（幅, 高さ, 画素）を返す。
 pub(crate) fn wic_decode_rgba(path: &Path) -> (u32, u32, Vec<u8>) {
-    let factory = wic_factory().expect("WIC の工場");
-    let decoder = factory
-        .create_decoder_from_filename(
-            &HSTRING::from(path.as_os_str()),
+    let owner = wic_factory().expect("WIC の工場");
+    let factory = owner.as_interface::<IWICImagingFactory2>();
+    let name = HSTRING::from(path.as_os_str());
+    // SAFETY: `factory` は生きている WIC の工場で、`name` は呼び出しの間ずっと生存する終端 0 つきの UTF-16。
+    // 得た COM の口は戻りの `Result` が持ち主として受ける。
+    let decoder = unsafe {
+        factory.CreateDecoderFromFilename(
+            PCWSTR(name.as_ptr()),
             None,
             GENERIC_READ,
             WICDecodeMetadataCacheOnDemand,
         )
-        .expect("WIC が PNG を開ける");
-    let frame = decoder.frame(0).expect("先頭のフレーム");
-    let converter = factory.create_format_converter().expect("変換器");
-    converter
-        .init(
-            &frame.cast::<IWICBitmapSource>().expect("フレームは絵の源"),
+    }
+    .expect("WIC が PNG を開ける");
+    // SAFETY: `decoder` は上で開けた生きている復号器。
+    let frame = unsafe { decoder.GetFrame(0) }.expect("先頭のフレーム");
+    // SAFETY: `factory` は生きている WIC の工場。
+    let converter = unsafe { factory.CreateFormatConverter() }.expect("変換器");
+    // SAFETY: `converter` と `frame` は生きている口で、形式の GUID は呼び出しの間ずっと生存する定数。
+    unsafe {
+        converter.Initialize(
+            &*frame,
             &GUID_WICPixelFormat32bppRGBA,
             WICBitmapDitherTypeNone,
-            None,
+            None::<&IWICPalette>,
             0.0,
             WICBitmapPaletteTypeCustom,
         )
-        .expect("乗算していない RGBA へ変換できる");
-    let source: IWICBitmapSource = converter.cast().expect("変換器は絵の源");
-    let (w, h) = source.get_size().expect("大きさ");
+    }
+    .ok()
+    .expect("乗算していない RGBA へ変換できる");
+    let (mut w, mut h) = (0u32, 0u32);
+    // SAFETY: `converter` は初期化済みの絵の源で、書き込み先は呼び出しの間だけ貸す。
+    unsafe { converter.GetSize(&mut w, &mut h) }
+        .ok()
+        .expect("大きさ");
     let mut pixels = vec![0u8; (w * h * 4) as usize];
-    source
-        .copy_pixels(None, w * 4, &mut pixels)
+    // SAFETY: `pixels` の長さは `w * h * 4` で、渡す長さと一致し、呼び出しの間ずっと生存する。
+    unsafe { converter.CopyPixels(None, w * 4, pixels.len() as u32, pixels.as_mut_ptr()) }
+        .ok()
         .expect("画素を写せる");
     (w, h, pixels)
 }
@@ -180,7 +191,7 @@ pub(crate) fn wic_decode_rgba(path: &Path) -> (u32, u32, Vec<u8>) {
 fn png_reads_back_through_wic_with_same_size_and_pixels() {
     // SAFETY: このテストのスレッドで WIC に要る COM を MTA で初期化する（既初期化の S_FALSE は無視）。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     // 幅 3・高さ 2（縦横の取り違えが分かるよう正方形にしない）。透明・半透明・不透明を混ぜる。
     let premultiplied: Vec<u8> = [

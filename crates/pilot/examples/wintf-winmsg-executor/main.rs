@@ -30,21 +30,35 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use event_listener::Event;
-use windows::Win32::Foundation::{COLORREF, HWND, RECT};
-use windows::Win32::Graphics::Dwm::DwmFlush;
-use windows::Win32::Graphics::Gdi::{
-    BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, HGDIOBJ, InvalidateRect,
-    PAINTSTRUCT,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, HWND_TOPMOST, SW_SHOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-    SendMessageW, SetWindowPos, ShowWindow, WM_APP, WM_ERASEBKGND, WM_PAINT, WM_WINDOWPOSCHANGED,
-};
 use wintf_winmsg_executor::util::{Window, WindowMessage, WindowType};
 use wintf_winmsg_executor::{block_on, spawn_local};
 
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    reason = "例ごとに使う名が違い、束縛を共有するため"
+)]
+#[path = "../../tests/support/bindings.rs"]
+mod bindings;
+use bindings::{
+    BeginPaint, CreateSolidBrush, DeleteObject, DwmFlush, EndPaint, FillRect, GetClientRect, HWND,
+    HWND_TOPMOST, InvalidateRect, PAINTSTRUCT, RECT, SW_SHOW, SWP_NOACTIVATE, SWP_NOSIZE,
+    SWP_NOZORDER, SWP_SHOWWINDOW, SendMessageW, SetWindowPos, ShowWindow, WM_APP, WM_ERASEBKGND,
+    WM_PAINT, WM_WINDOWPOSCHANGED,
+};
+
+/// 生の値から Win32 の取っ手を組む（この例で取っ手を組み直すのはここだけ）。
+fn handle_from_raw<T>(raw: *mut std::ffi::c_void) -> *mut T {
+    raw as *mut T
+}
+
 /// tick 中に自ウィンドウへ撃ち込む再入プローブメッセージ。
-const WM_REENTRY_PROBE: u32 = WM_APP + 1;
+const WM_REENTRY_PROBE: u32 = WM_APP as u32 + 1;
 
 /// 可視確認のため数秒回す（vblank cadence に依らず wall-clock で計る）。
 const RUN_SECS: u64 = 8;
@@ -130,17 +144,18 @@ fn frame(s: &Shared, hwnd: HWND) {
         2 * period - phase
     };
     let y = BASE_Y + s.idx as i32 * (WIN_H + GAP);
+    // SAFETY: `hwnd` は UI スレッドが持つ有効な窓。位置の変更と再描画の依頼だけ。
     unsafe {
         let _ = SetWindowPos(
             hwnd,
-            None,
+            std::ptr::null_mut(),
             BASE_X + off,
             y,
             0,
             0,
-            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            (SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32,
         );
-        let _ = InvalidateRect(Some(hwnd), None, false);
+        let _ = InvalidateRect(hwnd, std::ptr::null(), false.into());
     }
 
     s.in_tick.set(false);
@@ -155,7 +170,7 @@ fn make_window(shared: Rc<Shared>) -> Window<Rc<Shared>> {
         move |state: Pin<&Rc<Shared>>, msg: WindowMessage| -> Option<isize> {
             let s: &Shared = state.get_ref();
             match msg.msg {
-                WM_WINDOWPOSCHANGED => {
+                m if m == WM_WINDOWPOSCHANGED as u32 => {
                     s.wpos_total.set(s.wpos_total.get() + 1);
                     if s.in_tick.get() {
                         s.wpos_during_tick.set(s.wpos_during_tick.get() + 1);
@@ -163,8 +178,9 @@ fn make_window(shared: Rc<Shared>) -> Window<Rc<Shared>> {
                     // 一度だけ自窓へ同期メッセージを撃って wndproc 再入を誘発。
                     // RefCell が借用中ゆえ再入は DefWindowProc へフォワードされ body は走らないはず。
                     if !s.reentry_probe_sent.replace(true) {
+                        // SAFETY: 窓の手続きの中から自窓へ同期で送る。
                         unsafe {
-                            SendMessageW(HWND(msg.hwnd), WM_REENTRY_PROBE, None, None);
+                            SendMessageW(handle_from_raw(msg.hwnd), WM_REENTRY_PROBE, 0, 0);
                         }
                     }
                     Some(0)
@@ -173,13 +189,14 @@ fn make_window(shared: Rc<Shared>) -> Window<Rc<Shared>> {
                     s.reentry_body_ran.set(true); // 走ったら RefCell が阻止できていない（NG）
                     Some(0)
                 }
-                WM_ERASEBKGND => Some(1),
-                WM_PAINT => {
+                m if m == WM_ERASEBKGND as u32 => Some(1),
+                m if m == WM_PAINT as u32 => {
+                    // SAFETY: WM_PAINT の中で自窓に Begin/EndPaint を対で呼ぶ。
                     unsafe {
                         let mut ps = PAINTSTRUCT::default();
-                        let hdc = BeginPaint(HWND(msg.hwnd), &mut ps);
+                        let hdc = BeginPaint(handle_from_raw(msg.hwnd), &mut ps);
                         let mut rc = RECT::default();
-                        let _ = GetClientRect(HWND(msg.hwnd), &mut rc);
+                        let _ = GetClientRect(handle_from_raw(msg.hwnd), &mut rc);
                         let prof = &PROFILES[s.idx];
                         let pulse = (s.frames.get().wrapping_mul(prof.pulse_k) % 256) as u32;
                         let (mut r, mut g, mut b) = (40u32, 40u32, 40u32);
@@ -188,10 +205,10 @@ fn make_window(shared: Rc<Shared>) -> Window<Rc<Shared>> {
                             1 => g = pulse,
                             _ => b = pulse,
                         }
-                        let brush = CreateSolidBrush(COLORREF(r | (g << 8) | (b << 16)));
+                        let brush = CreateSolidBrush(r | (g << 8) | (b << 16));
                         FillRect(hdc, &rc, brush);
-                        let _ = DeleteObject(HGDIOBJ(brush.0));
-                        let _ = EndPaint(HWND(msg.hwnd), &ps);
+                        let _ = DeleteObject(handle_from_raw(brush as _));
+                        let _ = EndPaint(handle_from_raw(msg.hwnd), &ps);
                     }
                     Some(0)
                 }
@@ -203,17 +220,18 @@ fn make_window(shared: Rc<Shared>) -> Window<Rc<Shared>> {
 
     let idx = win.state().idx;
     let y = BASE_Y + idx as i32 * (WIN_H + GAP);
+    // SAFETY: 窓所有スレッド（UI）から自窓へ呼ぶ。
     unsafe {
         let _ = SetWindowPos(
-            HWND(win.hwnd()),
-            Some(HWND_TOPMOST),
+            handle_from_raw(win.hwnd()),
+            HWND_TOPMOST,
             BASE_X,
             y,
             WIN_W,
             WIN_H,
-            SWP_SHOWWINDOW,
+            SWP_SHOWWINDOW as u32,
         );
-        let _ = ShowWindow(HWND(win.hwnd()), SW_SHOW);
+        let _ = ShowWindow(handle_from_raw(win.hwnd()), SW_SHOW);
     }
     win
 }
@@ -242,6 +260,7 @@ fn main() {
         thread::spawn(move || {
             let start = Instant::now();
             while start.elapsed() < Duration::from_secs(RUN_SECS) {
+                // SAFETY: 引数なしの Win32 呼び出し。
                 let ok = unsafe { DwmFlush() }.is_ok();
                 if !ok {
                     thread::sleep(Duration::from_millis(15));
@@ -264,7 +283,7 @@ fn main() {
             let event = event.clone();
             let done = done.clone();
             let shared = s.clone();
-            let hwnd = HWND(_wins[shared.idx].hwnd());
+            let hwnd: HWND = handle_from_raw(_wins[shared.idx].hwnd());
             spawn_local(async move {
                 loop {
                     let listener = event.listen();

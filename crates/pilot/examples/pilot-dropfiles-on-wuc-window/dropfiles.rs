@@ -7,19 +7,14 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Weak;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use crate::bindings::{
+    DefSubclassProc, DragAcceptFiles, DragFinish, DragQueryFileW, DragQueryPoint, GWL_EXSTYLE,
+    GetLastError, GetWindowLongPtrW, HDROP, HWND, IsUserAnAdmin, LPARAM, LRESULT, POINT,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetLastError,
+    SetWindowLongPtrW, SetWindowPos, SetWindowSubclass, WM_DROPFILES, WPARAM, WS_EX_ACCEPTFILES,
+    WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
+};
 use bevy_ecs::prelude::{Entity, Resource};
-use windows::Win32::Foundation::{
-    GetLastError, HWND, LPARAM, LRESULT, POINT, SetLastError, WIN32_ERROR, WPARAM,
-};
-use windows::Win32::UI::Shell::{
-    DefSubclassProc, DragAcceptFiles, DragFinish, DragQueryFileW, DragQueryPoint, HDROP,
-    IsUserAnAdmin, SetWindowSubclass,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WM_DROPFILES, WS_EX_ACCEPTFILES, WS_EX_LAYERED,
-    WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
-};
 use wintf::ecs::PointF;
 use wintf::ecs::hit_test_in_window;
 use wintf::ecs::world::EcsWorld;
@@ -42,10 +37,10 @@ impl ExStyleBits {
     pub fn from_raw(raw: isize) -> Self {
         let has = |bit: u32| raw & bit as isize != 0;
         Self {
-            accept_files: has(WS_EX_ACCEPTFILES.0),
-            transparent: has(WS_EX_TRANSPARENT.0),
-            layered: has(WS_EX_LAYERED.0),
-            noredirect: has(WS_EX_NOREDIRECTIONBITMAP.0),
+            accept_files: has(WS_EX_ACCEPTFILES as u32),
+            transparent: has(WS_EX_TRANSPARENT as u32),
+            layered: has(WS_EX_LAYERED as u32),
+            noredirect: has(WS_EX_NOREDIRECTIONBITMAP as u32),
             raw,
         }
     }
@@ -78,7 +73,7 @@ pub enum Fix {
     None,
     /// 生成後に `GWL_EXSTYLE` へ `WS_EX_ACCEPTFILES` を付け直して `SWP_FRAMECHANGED`。
     Reapply,
-    /// `DragAcceptFiles(hwnd, true)`。
+    /// `DragAcceptFiles(hwnd, true.into())`。
     DragAccept,
 }
 
@@ -111,7 +106,7 @@ pub fn apply_fix(hwnd: HWND, fix: Fix) -> Result<(), String> {
         Fix::None => return Ok(()),
         Fix::Reapply => reapply_accept_files(hwnd)?,
         // SAFETY: 戻り値なし（失敗は読み戻しの行で見る）。
-        Fix::DragAccept => unsafe { DragAcceptFiles(hwnd, true) },
+        Fix::DragAccept => unsafe { DragAcceptFiles(hwnd, true.into()) },
     }
     log_ex_style(hwnd, "fix");
     Ok(())
@@ -122,27 +117,28 @@ fn reapply_accept_files(hwnd: HWND) -> Result<(), String> {
     // SAFETY: SetLastError(0) で残留エラーを消してから呼び、
     // 「戻り値 0 かつ GetLastError が非 0」だけを失敗と読む（前の値が 0 でも成功はありうる）。
     unsafe {
-        SetLastError(WIN32_ERROR(0));
+        SetLastError(0);
         let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let err = GetLastError();
-        if current == 0 && err.0 != 0 {
+        if current == 0 && err != 0 {
             return Err(format!("GetWindowLongPtrW(GWL_EXSTYLE) が失敗: {err:?}"));
         }
-        SetLastError(WIN32_ERROR(0));
-        let prev = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, current | WS_EX_ACCEPTFILES.0 as isize);
+        SetLastError(0);
+        let prev = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, current | WS_EX_ACCEPTFILES as isize);
         let err = GetLastError();
-        if prev == 0 && err.0 != 0 {
+        if prev == 0 && err != 0 {
             return Err(format!("SetWindowLongPtrW(GWL_EXSTYLE) が失敗: {err:?}"));
         }
         SetWindowPos(
             hwnd,
-            None,
+            core::ptr::null_mut(),
             0,
             0,
             0,
             0,
-            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            (SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32,
         )
+        .ok()
         .map_err(|e| format!("SetWindowPos(SWP_FRAMECHANGED) が失敗: {e}"))
     }
 }
@@ -188,17 +184,17 @@ unsafe extern "system" fn subclass_proc(
     _id: usize,
     refdata: usize,
 ) -> LRESULT {
-    if msg != WM_DROPFILES {
+    if msg != WM_DROPFILES as u32 {
         // SAFETY: 受けた引数をそのまま連鎖の次へ渡す。
         return unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
     }
     // SAFETY: refdata は install が Box::into_raw した Context で、解放されない。
     let ctx = unsafe { &*(refdata as *const Context) };
-    let hdrop = HDROP(wparam.0 as _);
+    let hdrop = crate::handle_from_raw(wparam as _);
     if catch_unwind(AssertUnwindSafe(|| handle_drop(ctx, hwnd, hdrop))).is_err() {
         tracing::error!("[dropfiles] 受け口の中で panic — 片付けて続行");
     }
-    LRESULT(0)
+    0
 }
 
 /// 途中で失敗（panic を含む）しても `DragFinish` を必ず呼ぶ。
@@ -221,7 +217,7 @@ fn handle_drop(ctx: &Context, hwnd: HWND, hdrop: HDROP) {
     let opaque = opaque_label(hit_opaque(ctx, pt));
     let bits = log_ex_style(hwnd, "drop");
     // SAFETY: 0xFFFF_FFFF で本数を問う。
-    let n = unsafe { DragQueryFileW(hdrop, u32::MAX, None) };
+    let n = unsafe { DragQueryFileW(hdrop, u32::MAX, windows_core::PWSTR::null(), 0) };
     tracing::info!(
         seq,
         x = pt.x,
@@ -266,13 +262,20 @@ fn opaque_label(hit: Option<bool>) -> &'static str {
 /// `i` 番目のパス。長さを問うてから取り出す。どちらかが 0 なら `None`。
 fn query_path(hdrop: HDROP, i: u32) -> Option<String> {
     // SAFETY: None で必要な長さ（終端を除く）を問う。
-    let len = unsafe { DragQueryFileW(hdrop, i, None) };
+    let len = unsafe { DragQueryFileW(hdrop, i, windows_core::PWSTR::null(), 0) };
     if len == 0 {
         return None;
     }
     let mut buf = vec![0u16; len as usize + 1];
     // SAFETY: buf は長さ＋終端ぶん確保済み。
-    let got = unsafe { DragQueryFileW(hdrop, i, Some(&mut buf)) };
+    let got = unsafe {
+        DragQueryFileW(
+            hdrop,
+            i,
+            windows_core::PWSTR(buf.as_mut_ptr()),
+            buf.len() as u32,
+        )
+    };
     (got != 0).then(|| String::from_utf16_lossy(&buf[..got as usize]))
 }
 

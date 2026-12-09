@@ -50,7 +50,7 @@ unsafe extern "C" fn dummy_load(_hdir: HGLOBAL, _len: usize) -> u8 {
 fn load_gets_the_path_in_the_ansi_code_page() {
     let p = Path::new(r"C:\ゴースト\master");
     let got = init_bytes(&InitEntry::Load(dummy_load), p);
-    let want = encode_with_codepage(CP_ACP, p).map(|e| e.bytes);
+    let want = encode_with_codepage(CP_ACP as u32, p).map(|e| e.bytes);
     match (got, want) {
         (Ok(got), Ok(want)) => assert_eq!(got, want, "load の枝が CP_ACP のバイト列でない"),
         (Err(ProxyError::EncodingFailed), Err(ProxyError::EncodingFailed)) => {}

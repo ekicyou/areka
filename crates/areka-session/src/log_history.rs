@@ -21,7 +21,8 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::layer::{Context, Filter, Layer, SubscriberExt};
 use tracing_subscriber::util::SubscriberInitExt;
-use windows::Win32::System::SystemInformation::GetLocalTime;
+
+use crate::bindings::{GetLocalTime, SYSTEMTIME};
 
 /// 種別（SSP の 5 語）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -377,10 +378,17 @@ pub fn snapshot(kind: Kind) -> Vec<Record> {
     shared.iter().map(|r| Record::clone(r)).collect()
 }
 
+/// 現地時刻（`GetLocalTime`）。
+fn local_time() -> SYSTEMTIME {
+    let mut t = SYSTEMTIME::default();
+    // SAFETY: `t` はこの関数の局所の値で書き込み先として有効。GetLocalTime に前提も失敗の道も無い。
+    unsafe { GetLocalTime(&mut t) };
+    t
+}
+
 /// 現地時刻（`GetLocalTime`・分まで）。
 fn local_now() -> Stamp {
-    // SAFETY: GetLocalTime は出力先を自前で用意して埋めるだけで、前提も失敗の道も無い。
-    let t = unsafe { GetLocalTime() };
+    let t = local_time();
     // 月・日・時・分は Windows の定義で u8 に収まる範囲（1〜12・1〜31・0〜23・0〜59）。
     Stamp {
         year: t.wYear,
@@ -575,8 +583,7 @@ impl<S: Subscriber> Layer<S> for CaptureLayer {
 
 /// 現地時刻（`GetLocalTime`・秒まで）。
 fn local_hms() -> Hms {
-    // SAFETY: GetLocalTime は出力先を自前で用意して埋めるだけで、前提も失敗の道も無い。
-    let t = unsafe { GetLocalTime() };
+    let t = local_time();
     // 時・分・秒は Windows の定義で u8 に収まる範囲（0〜23・0〜59・0〜59）。
     Hms {
         hour: t.wHour as u8,

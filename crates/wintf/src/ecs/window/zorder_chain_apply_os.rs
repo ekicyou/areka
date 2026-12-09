@@ -1,10 +1,8 @@
 //! 窓の手掛かり `hwnd_of` と、実行環境（OS）への窓口 6 本を持つ子モジュール。
 
-use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{GW_HWNDNEXT, GWLP_HWNDPARENT, GetWindow};
-
 use crate::api::{clear_window_owner, get_window_long_ptr, set_window_owner};
+use crate::bindings::{GW_HWNDNEXT, GWLP_HWNDPARENT, GetWindow, HWND};
+use bevy_ecs::prelude::*;
 
 use super::super::command::{SetWindowPosCommand, guarded_set_window_pos};
 use super::super::zorder_pair::measure_windows_in_front;
@@ -15,7 +13,7 @@ use super::double;
 /// Entity の窓ハンドルを引く（実体が無い／ハンドル未取得はどちらも `None`）。
 pub(super) fn hwnd_of(handles: &HandleQuery, entity: Entity) -> Option<HWND> {
     match handles.get(entity) {
-        Ok(Some(handle)) => Some(handle.hwnd),
+        Ok(Some(handle)) => Some(handle.hwnd()),
         Ok(None) | Err(_) => None,
     }
 }
@@ -30,17 +28,17 @@ pub(super) fn hwnd_of(handles: &HandleQuery, entity: Entity) -> Option<HWND> {
 /// **owner** を指し、`set_window_owner`／`clear_window_owner` が書くのと同じ欄である
 /// （`api.rs` の檻が `GetWindow(GW_OWNER)` と同じ値になることを実窓で固定している）。
 /// 書いた欄をそのまま読み戻す形にしてあるので、照合が別の概念を突き合わせることがない。
-pub(super) fn os_read_owner(hwnd: HWND) -> windows::core::Result<HWND> {
+pub(super) fn os_read_owner(hwnd: HWND) -> windows_core::Result<HWND> {
     #[cfg(test)]
     if let Some(scripted) = double::read_owner(hwnd) {
         return scripted;
     }
     get_window_long_ptr(hwnd, GWLP_HWNDPARENT)
-        .map(|value| super::WindowHandle::from_raw(value as *mut _).hwnd)
+        .map(|value| super::WindowHandle::from_raw(value as *mut _).hwnd())
 }
 
 /// 所有関係を外す。
-pub(super) fn os_clear_owner(hwnd: HWND) -> windows::core::Result<()> {
+pub(super) fn os_clear_owner(hwnd: HWND) -> windows_core::Result<()> {
     #[cfg(test)]
     if let Some(scripted) = double::clear_owner(hwnd) {
         return scripted;
@@ -49,7 +47,7 @@ pub(super) fn os_clear_owner(hwnd: HWND) -> windows::core::Result<()> {
 }
 
 /// 所有関係を張る（`owned` が `owner` に所有される）。
-pub(super) fn os_set_owner(owned: HWND, owner: HWND) -> windows::core::Result<()> {
+pub(super) fn os_set_owner(owned: HWND, owner: HWND) -> windows_core::Result<()> {
     #[cfg(test)]
     if let Some(scripted) = double::set_owner(owned, owner) {
         return scripted;
@@ -69,11 +67,12 @@ pub(super) fn os_raw_next(hwnd: HWND) -> Option<HWND> {
         return scripted;
     }
     // SAFETY: Win32 境界。窓ハンドルに対する読み取り専用の走査。
-    unsafe { GetWindow(hwnd, GW_HWNDNEXT) }.ok()
+    let next = unsafe { GetWindow(hwnd, GW_HWNDNEXT as u32) };
+    (!next.is_null()).then_some(next)
 }
 
 /// 後押しを 1 回出す（遅延キューを通さず直に書く）。
-pub(super) fn os_nudge(cmd: &SetWindowPosCommand) -> windows::core::Result<()> {
+pub(super) fn os_nudge(cmd: &SetWindowPosCommand) -> windows_core::Result<()> {
     #[cfg(test)]
     if let Some(scripted) = double::nudge(cmd) {
         return scripted;

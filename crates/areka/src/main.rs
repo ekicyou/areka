@@ -16,7 +16,7 @@
 //!   → 書いている最中の背景の仕事を待つ → 告知 → CPU 報告の最後の 1 枚。終了コードは最後に決める
 
 use bevy_ecs::prelude::*;
-use windows::core::Result;
+use windows_core::Result;
 use wintf::*;
 
 #[cfg(test)]
@@ -35,6 +35,21 @@ mod sample_test_support;
 /// 集めた層は本体を使えないので、本体の部品も使う session のテストはここに置く。
 #[cfg(test)]
 mod session_tests;
+
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+mod bindings;
+
+/// 生の値から Win32 の取っ手を組む（この crate で取っ手を組み直すのはここだけ）。
+fn handle_from_raw<T>(raw: *mut std::ffi::c_void) -> *mut T {
+    raw as *mut T
+}
 
 /// tick の門を起動時に入れる口と、それを上書きする読み口（`AREKA_TICK_GATE=1|0`）。
 mod tick_gate_config;
@@ -140,9 +155,7 @@ fn main() -> Result<()> {
             Ok(resolved) => resolved,
             Err(scene) => {
                 alert::raise(&scene, alert::suppressed());
-                return Err(windows::core::Error::from_hresult(
-                    windows::Win32::Foundation::E_FAIL,
-                ));
+                return Err(windows_core::Error::from_hresult(bindings::E_FAIL));
             }
         };
     // 書けるかの確かめ（argv の起動も同じ道・写しの後の置き場を見る）。
@@ -218,9 +231,7 @@ fn main() -> Result<()> {
                 },
                 alert::suppressed(),
             );
-            return Err(windows::core::Error::from_hresult(
-                windows::Win32::Foundation::E_FAIL,
-            ));
+            return Err(windows_core::Error::from_hresult(bindings::E_FAIL));
         }
     };
 
@@ -422,9 +433,7 @@ fn finish_after_run(
     run?;
     cleaned?;
     if fault {
-        return Err(windows::core::Error::from_hresult(
-            windows::Win32::Foundation::E_FAIL,
-        ));
+        return Err(windows_core::Error::from_hresult(bindings::E_FAIL));
     }
     Ok(())
 }

@@ -1,10 +1,10 @@
 //! 描く骨組み: 失敗の後の空の列・立ち直りの後の描き直し（実 GPU）
 
 use super::*;
+use crate::bindings::{D2D_RECT_F, E_FAIL};
 use crate::com::d2d::D2D1DeviceContextExt;
 use crate::ecs::graphics::{GraphicsCore, invalidate_dependent_components};
 use bevy_ecs::system::RunSystemOnce;
-use windows::Win32::Foundation::E_FAIL;
 
 /// 骨組みを試す部品。`fail` が真なら描く所が必ず失敗する。
 #[derive(Component)]
@@ -27,7 +27,10 @@ fn draw_probes(
     graphics_core: Res<GraphicsCore>,
     mut attempts: ResMut<Attempts>,
 ) {
-    let dc = graphics_core.device_context().expect("device context");
+    let dc = graphics_core
+        .device_context()
+        .expect("device context")
+        .get();
     for (entity, probe, list, name) in query.iter() {
         attempts.0.push(entity);
         let recorded = record_command_list(dc, |dc| {
@@ -36,7 +39,7 @@ fn draw_probes(
             }
             let brush = dc.create_solid_color_brush(&TRANSPARENT, None)?;
             dc.fill_rectangle(
-                &windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F {
+                &D2D_RECT_F {
                     left: 0.0,
                     top: 0.0,
                     right: 4.0,
@@ -66,7 +69,7 @@ fn new_world() -> (World, Schedule) {
     (world, schedule)
 }
 
-fn list_of(world: &World, entity: Entity) -> Option<Option<ID2D1CommandList>> {
+fn list_of(world: &World, entity: Entity) -> Option<Option<D2D1CommandList>> {
     world
         .get::<GraphicsCommandList>(entity)
         .map(|l| l.command_list().cloned())
@@ -147,7 +150,7 @@ fn empty_list_entity_is_redrawn_after_recovery() {
 #[test]
 fn failed_draw_still_ends_so_next_record_succeeds() {
     let core = GraphicsCore::new().expect("GraphicsCore");
-    let dc = core.device_context().expect("device context");
+    let dc = core.device_context().expect("device context").get();
     let failed = record_command_list(dc, |_| Err(E_FAIL.into()));
     assert_eq!(failed.unwrap_err().code(), E_FAIL, "描く所の失敗を先に返す");
     record_command_list(dc, |_| Ok(())).expect("次の記録は通る");

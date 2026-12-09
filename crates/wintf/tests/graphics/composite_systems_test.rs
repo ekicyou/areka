@@ -9,32 +9,32 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::system::RunSystemOnce;
 use log_capture_kit::{CapturedEvent, capture, count_levels};
 use std::mem::ManuallyDrop;
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BLEND_MODE_MULTIPLY, D2D1_COLOR_F,
-    D2D1_PIXEL_FORMAT,
-};
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_OPTIONS, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
-    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
-    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_MAP_OPTIONS_READ, ID2D1Bitmap1, ID2D1DeviceContext,
-};
-use windows::Win32::Graphics::Dxgi::IDXGISurface;
-use windows::Win32::System::WinRT::Composition::ICompositionDrawingSurfaceInterop2;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
+use wintf::com::shared::D2D1CommandList;
 use wintf::ecs::color::{ComposeMode, SURFACE_FORMAT, rows_to_bgra8};
 use wintf::ecs::layout::{Arrangement, GlobalArrangement, Offset, Size as LayoutSize};
 use wintf::ecs::world::{EcsWorld, PreRenderSurface, RenderSurface};
 use wintf::ecs::{
-    ClipShape, GraphicsCore, PixelRead, Rect, SurfaceGraphics, SurfaceGraphicsDirty, SurfaceImage,
-    SurfaceReadback, Visual, VisualDrawContent, VisualTransform, Window, WucGraphicsResource,
+    ClipShape, ColorF, GraphicsCore, PixelRead, Rect, SurfaceGraphics, SurfaceGraphicsDirty,
+    SurfaceImage, SurfaceReadback, Visual, VisualDrawContent, VisualTransform, Window,
+    WucGraphicsResource,
 };
-use wintf::numerics::Aabb;
+use wintf::numerics::{Aabb, RectF};
+
+use crate::bindings::{
+    CompositionDrawingSurface, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS,
+    D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_TARGET,
+    D2D1_BITMAP_PROPERTIES1, D2D1_BLEND_MODE_MULTIPLY, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_MAP_OPTIONS_READ, D2D1_MAPPED_RECT, D2D1_PIXEL_FORMAT,
+    ICompositionDrawingSurfaceInterop2, ID2D1Bitmap1, ID2D1Device, ID2D1DeviceContext,
+    IDXGISurface,
+};
 
 const SIZE: u32 = 32;
 
-fn rect(l: f32, t: f32, r: f32, b: f32) -> D2D_RECT_F {
-    D2D_RECT_F {
+fn rect(l: f32, t: f32, r: f32, b: f32) -> RectF {
+    RectF {
         left: l,
         top: t,
         right: r,
@@ -43,27 +43,24 @@ fn rect(l: f32, t: f32, r: f32, b: f32) -> D2D_RECT_F {
 }
 
 /// `area` を `color` で塗る中身。`blend` なら混ぜ方は MULTIPLY、そうでなければ SOURCE_OVER。
-fn filled(
-    core: &GraphicsCore,
-    area: D2D_RECT_F,
-    color: D2D1_COLOR_F,
-    blend: bool,
-) -> VisualDrawContent {
+fn filled(core: &GraphicsCore, area: RectF, color: ColorF, blend: bool) -> VisualDrawContent {
     let device = core.d2d_device().expect("d2d device");
+    let dc = device
+        .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
+        .expect("recording dc");
+    let raw: &ID2D1DeviceContext = dc.as_interface();
     // SAFETY: Windows API 境界。記録用の DC で命令の列を 1 本記録して閉じる。
-    let list = unsafe {
-        let dc = device
-            .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
-            .expect("recording dc");
-        let list = dc.CreateCommandList().expect("command list");
-        dc.SetTarget(&list);
-        dc.BeginDraw();
-        let brush = dc.CreateSolidColorBrush(&color, None).expect("brush");
-        dc.FillRectangle(&area, &brush);
-        dc.EndDraw(None, None).expect("EndDraw");
-        list.Close().expect("close");
-        list
-    };
+    let list = D2D1CommandList::new(unsafe { raw.CreateCommandList() }.expect("command list"));
+    // SAFETY: 的は上で作った生きている命令の列。
+    unsafe {
+        raw.SetTarget(list.as_interface::<crate::bindings::ID2D1CommandList>());
+        raw.BeginDraw();
+    }
+    let brush = dc.create_solid_color_brush(&color).expect("brush");
+    dc.fill_rectangle(&area, &brush);
+    // SAFETY: 上の BeginDraw と対になる。
+    unsafe { raw.EndDraw(None, None) }.ok().expect("EndDraw");
+    list.close().expect("close");
     if blend {
         VisualDrawContent::new_blend(
             Aabb(area),
@@ -76,8 +73,8 @@ fn filled(
     }
 }
 
-fn color(r: f32, g: f32, b: f32) -> D2D1_COLOR_F {
-    D2D1_COLOR_F { r, g, b, a: 1.0 }
+fn color(r: f32, g: f32, b: f32) -> ColorF {
+    ColorF { r, g, b, a: 1.0 }
 }
 
 /// 実の装置と WUC の資源を入れ、HWND の無い窓の下に 32x32 の持ち主と 3 つの節を置く。
@@ -86,7 +83,12 @@ fn setup() -> (EcsWorld, Entity) {
     let mut ecs = EcsWorld::new();
     let world = ecs.world_mut();
     let core = GraphicsCore::new().expect("GraphicsCore");
-    let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WUC");
+    let wuc = WucGraphicsResource::new(
+        core.d2d_device()
+            .expect("d2d")
+            .as_interface::<ID2D1Device>(),
+    )
+    .expect("WUC");
     let red = filled(
         &core,
         rect(0.0, 0.0, 32.0, 32.0),
@@ -168,18 +170,28 @@ pub(crate) fn read_wuc_surface(world: &World, owner: Entity) -> Vec<u8> {
         .unwrap()
         .surface()
         .expect("WUC surface")
+        .as_interface::<CompositionDrawingSurface>()
         .cast::<ICompositionDrawingSurfaceInterop2>()
         .expect("ICompositionDrawingSurfaceInterop2");
     let size = world.get::<SurfaceGraphics>(owner).unwrap().size;
-    let device = world.resource::<GraphicsCore>().d2d_device().expect("d2d");
+    let device: &ID2D1Device = world
+        .resource::<GraphicsCore>()
+        .d2d_device()
+        .expect("d2d")
+        .as_interface();
     // SAFETY: Windows API 境界。`Map(READ)` の `bits` は `pitch` 刻みの高さの行を指し、最後の行は少なくとも幅×8 バイト。
     unsafe {
         let dc = device
             .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
             .expect("dc");
         let target = bitmap(&dc, size, D2D1_BITMAP_OPTIONS_TARGET);
-        let dxgi: IDXGISurface = target.GetSurface().expect("IDXGISurface");
-        surface.CopySurface(&dxgi, 0, 0, None).expect("CopySurface");
+        let mut dxgi: Option<IDXGISurface> = None;
+        target.GetSurface(&mut dxgi).ok().expect("GetSurface");
+        let dxgi = dxgi.expect("IDXGISurface");
+        surface
+            .CopySurface(&dxgi, 0, 0, None)
+            .ok()
+            .expect("CopySurface");
         let staging = bitmap(
             &dc,
             size,
@@ -187,12 +199,20 @@ pub(crate) fn read_wuc_surface(world: &World, owner: Entity) -> Vec<u8> {
         );
         staging
             .CopyFromBitmap(None, &target, None)
+            .ok()
             .expect("CopyFromBitmap");
-        let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).expect("Map");
+        let mut mapped = D2D1_MAPPED_RECT {
+            pitch: 0,
+            bits: core::ptr::null_mut(),
+        };
+        staging
+            .Map(D2D1_MAP_OPTIONS_READ, &mut mapped)
+            .ok()
+            .expect("Map");
         let len = (size.1 as usize).saturating_sub(1) * mapped.pitch as usize + size.0 as usize * 8;
         let rows = std::slice::from_raw_parts(mapped.bits, len);
         let bytes = rows_to_bgra8(rows, mapped.pitch, size, ComposeMode::F16);
-        staging.Unmap().expect("Unmap");
+        staging.Unmap().ok().expect("Unmap");
         bytes
     }
 }
@@ -238,9 +258,10 @@ fn composite_reaches_wuc_surface_on_real_gpu() {
             .get::<SurfaceGraphics>(owner)
             .unwrap()
             .surface()
-            .expect("WUC surface");
-        assert_eq!(drawing.PixelFormat().unwrap(), SURFACE_FORMAT.wuc);
-        assert_eq!(drawing.AlphaMode().unwrap(), SURFACE_FORMAT.alpha);
+            .expect("WUC surface")
+            .as_interface::<CompositionDrawingSurface>();
+        assert_eq!(drawing.PixelFormat().unwrap().0, SURFACE_FORMAT.wuc);
+        assert_eq!(drawing.AlphaMode().unwrap().0, SURFACE_FORMAT.alpha);
         let wuc = read_wuc_surface(world, owner);
         let (image, outer, half, blended) = world
             .run_system_once(move |readback: SurfaceReadback| {
@@ -328,7 +349,7 @@ fn at(x: f32, y: f32, width: f32, height: f32) -> Arrangement {
 }
 
 /// `parent` の下に `(x, y)` の 8×8 の単色の件（混ぜ方 SOURCE_OVER・補間 LINEAR）。
-fn item(world: &mut World, parent: Entity, x: f32, y: f32, c: D2D1_COLOR_F) -> Entity {
+fn item(world: &mut World, parent: Entity, x: f32, y: f32, c: ColorF) -> Entity {
     let content = filled(
         world.resource::<GraphicsCore>(),
         rect(0.0, 0.0, 8.0, 8.0),
@@ -374,12 +395,12 @@ fn owner(world: &mut World, name: &'static str, s: f32, build: Build) -> (Entity
     // レイアウトは回さないので、描画面の大きさと拡大は配置の結果で与える
     *world.get_mut::<GlobalArrangement>(owner).unwrap() = GlobalArrangement {
         transform: Matrix3x2 {
-            M11: s,
-            M12: 0.0,
-            M21: 0.0,
-            M22: s,
-            M31: 0.0,
-            M32: 0.0,
+            m11: s,
+            m12: 0.0,
+            m21: 0.0,
+            m22: s,
+            m31: 0.0,
+            m32: 0.0,
         },
         bounds: Rect {
             left: 0.0,
@@ -483,7 +504,12 @@ fn check_partial_matches_full(s: f32, build: Build, change: Change, want_shift: 
         let mut ecs = EcsWorld::new();
         let world = ecs.world_mut();
         let core = GraphicsCore::new().expect("GraphicsCore");
-        let wuc = WucGraphicsResource::new(core.d2d_device().expect("d2d")).expect("WUC");
+        let wuc = WucGraphicsResource::new(
+            core.d2d_device()
+                .expect("d2d")
+                .as_interface::<ID2D1Device>(),
+        )
+        .expect("WUC");
         world.insert_resource(core);
         world.insert_resource(wuc);
 

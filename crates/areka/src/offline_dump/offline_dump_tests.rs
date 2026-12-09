@@ -4,11 +4,11 @@
 //! 部品で組んだゴーストを、書き出しの走りが使うのと同じシェルの読み込み
 //! （`load_shell_target`）で、窓を出さずに読む。
 
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use areka_emo_atlas::WicDecoderArm;
 use areka_emo_compose::{BindSet, ComposeError, Composer, PatternState};
 use areka_emo_present::load_shell_target;
 use log_capture_kit::{CapturedEvent, capture};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 use super::offline_dump_test_support::{self as fixture, ShellSpec};
 use super::{read_scope, run};
@@ -19,7 +19,7 @@ use areka_session::log_history::hold;
 fn com_init() {
     // SAFETY: テストスレッドごとの COM 初期化。結果は既初期化でも続けてよいので捨てる。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
 }
 

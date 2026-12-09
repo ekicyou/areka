@@ -12,10 +12,5 @@ repository.workspace = true
 [dependencies]
 thiserror = { workspace = true }
 
-[dependencies.windows]
+[dependencies.windows-core]
 workspace = true
-features = [
-    "Win32_System_DataExchange",
-    "Win32_UI_WindowsAndMessaging",
-    "Win32_Foundation",
-]

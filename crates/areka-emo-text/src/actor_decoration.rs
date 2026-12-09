@@ -24,6 +24,7 @@ use wintf::ecs::GraphicsCore;
 
 use super::{ActorRender, ResolvedBalloonText, TextLayerRuntime};
 use crate::TextLayerError;
+use crate::bindings::IDWriteFactory2;
 use crate::choice::{CursorFallback, ResolvedChoiceStyle};
 use crate::draw::{
     DEFAULT_BALLOON_BACKGROUND, DWriteMetrics, FontCatalog, ProbeCache, ResolvedFont,
@@ -64,6 +65,7 @@ pub(super) fn build_actor_render(
             context: "GraphicsCore::dwrite_factory",
         });
     };
+    let factory = factory.as_interface::<IDWriteFactory2>();
     let fonts = Rc::new(FontCatalog::new(factory)?);
     let executor = ViewboxExecutor::new_shared(core, Rc::clone(&fonts))?;
     let metrics = DWriteMetrics::new_shared(factory, font, mode, config, fonts, probes)?;

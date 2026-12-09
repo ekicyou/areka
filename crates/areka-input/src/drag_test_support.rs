@@ -20,7 +20,6 @@ use areka_sylphya::{
     PersistKey, PersistScope, ScopeRoots, SylphyaInit, SylphyaParts, load_scope, spawn_sylphya,
 };
 use bevy_ecs::prelude::*;
-use windows::Win32::Foundation::HWND;
 use wintf::ecs::drag::{
     DragAccumulatorResource, DragTransition, DraggingState, WindowDragContextResource,
     dispatch_drag_events,
@@ -97,9 +96,7 @@ fn placements() -> Vec<ScopePlacement> {
 
 /// 偽の HWND を持つ `WindowHandle`。
 fn fake_handle(raw: usize) -> WindowHandle {
-    WindowHandle {
-        hwnd: HWND(raw as *mut _),
-    }
+    WindowHandle::from_raw(raw as *mut core::ffi::c_void)
 }
 
 /// 本番の順で組んだ 2 スコープのゴースト窓と、マウスの知らせの受け口。

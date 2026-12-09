@@ -211,7 +211,7 @@ impl GhostSession {
     /// 降ろす: ① loop ticker の停止（seriko の送り手の複製と束も落とす）→ ② ゴースト実行系の
     /// 終了（`reason` を渡す）→ ③ seriko の join。無い段は飛ばし、②③ の失敗は `error!` の上で
     /// `Err` を返して以降を飛ばす。perf の最終報告はプロセスに 1 回なので呼び手が後で行う。
-    pub fn shutdown(self, reason: areka_kanade::CloseReason) -> windows::core::Result<()> {
+    pub fn shutdown(self, reason: areka_kanade::CloseReason) -> windows_core::Result<()> {
         self.shutdown_impl(reason, None).0
     }
 
@@ -222,7 +222,7 @@ impl GhostSession {
         self,
         reason: areka_kanade::CloseReason,
         budget: areka_kanade::WaitBudget,
-    ) -> (windows::core::Result<()>, Option<areka_kanade::ShioriCut>) {
+    ) -> (windows_core::Result<()>, Option<areka_kanade::ShioriCut>) {
         self.shutdown_impl(reason, Some(budget))
     }
 
@@ -231,7 +231,7 @@ impl GhostSession {
         self,
         reason: areka_kanade::CloseReason,
         budget: Option<areka_kanade::WaitBudget>,
-    ) -> (windows::core::Result<()>, Option<areka_kanade::ShioriCut>) {
+    ) -> (windows_core::Result<()>, Option<areka_kanade::ShioriCut>) {
         self.detach_for_reap().finish(reason, budget)
     }
 

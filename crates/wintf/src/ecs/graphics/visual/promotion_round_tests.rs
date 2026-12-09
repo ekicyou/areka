@@ -5,13 +5,14 @@
 
 use std::collections::HashSet;
 
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
+use crate::bindings::{DirectXAlphaMode, DirectXPixelFormat};
+use crate::bindings::{ICompositionSurface, Size};
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemState;
 use dola::TimePoint;
 use dola::time::testing::at_ms;
-use windows::Foundation::Size;
-use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+use windows_core::Interface;
 use windows_numerics::Matrix3x2;
 
 use super::emit_test_support::warp_device;
@@ -22,6 +23,7 @@ use super::promotion_shape::Ineligible;
 use super::promotion_shape_tests::{node, owner, phased, scan};
 use super::world_visual::{ClipClass, ReportedIssues, ScanEntry, ScanKind, TreeScan};
 use super::{OwnSurface, VisualTransform};
+use crate::com::shared::{CompositionDrawingSurface, CompositionSurfaceBrush};
 use crate::ecs::graphics::GraphicsCommandList;
 use crate::ecs::graphics::components::SurfaceGraphics;
 use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
@@ -165,16 +167,17 @@ fn segs(plan: &RoundPlan) -> Vec<(Entity, Vec<(Entity, usize)>)> {
 /// WARP の D2D の装置の上の、できた（有効な）描画面。資源は描画面より長く持つ。
 pub(super) fn ready_surface() -> (WucGraphicsResource, SurfaceGraphics) {
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let resource = WucGraphicsResource::new(warp_device()).expect("WUC の資源");
     let surface = resource
         .graphics_device()
         .expect("graphics_device")
+        .get()
         .CreateDrawingSurface(
             Size {
-                Width: 4.0,
-                Height: 4.0,
+                width: 4.0,
+                height: 4.0,
             },
             DirectXPixelFormat::B8G8R8A8UIntNormalized,
             DirectXAlphaMode::Premultiplied,
@@ -183,9 +186,17 @@ pub(super) fn ready_surface() -> (WucGraphicsResource, SurfaceGraphics) {
     let brush = resource
         .compositor()
         .expect("compositor")
-        .CreateSurfaceBrushWithSurface(&surface)
+        .get()
+        .CreateSurfaceBrushWithSurface(&surface.cast::<ICompositionSurface>().unwrap())
         .expect("CreateSurfaceBrushWithSurface");
-    (resource, SurfaceGraphics::new(surface, brush, (4, 4)))
+    (
+        resource,
+        SurfaceGraphics::new(
+            CompositionDrawingSurface::new(surface),
+            CompositionSurfaceBrush::new(brush),
+            (4, 4),
+        ),
+    )
 }
 
 // ---- 帰属と判断の対象 ----

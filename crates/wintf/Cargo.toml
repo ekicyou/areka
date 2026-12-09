@@ -30,12 +30,12 @@ serde = { version = "1", optional = true, features = ["derive", "rc"] }
 taffy = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-# 装置の失いの知らせに使う CreateEventW は引数に SECURITY_ATTRIBUTES を持つため Win32_Security が要る。
-windows = { workspace = true, features = ["Win32_Security"] }
 windows-core = { workspace = true }
 windows-numerics = { workspace = true }
 
 [dev-dependencies]
+# テストが WinRT の集まりの型（IIterable）へ cast する。
+windows-collections = { workspace = true }
 # テストが時刻の組み立て（at_ms など）を dola の test-support から引く。
 dola = { workspace = true, features = ["test-support"] }
 # テストの実行ファイルの落ちの報告の本体。テスト専用の leaf で、[dependencies] へは置かない。

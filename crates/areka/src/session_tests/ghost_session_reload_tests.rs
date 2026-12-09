@@ -1,6 +1,6 @@
 //! 名前の差し替えの口の決定論テスト（本体の系を登記した World で起こす）。
 
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use wintf::AppExit;
 
 use super::ghost_session_restart_tests::{boot_round, shutdown_bounded};
@@ -23,7 +23,7 @@ fn set_names_delegates_to_runtime_or_returns_false() {
 
     // SAFETY: 資産の焼き込み（WIC）に要る COM 初期化（既初期化の S_FALSE 等は無視）。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let mut world = World::new();
     world.init_resource::<Schedules>();

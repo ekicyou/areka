@@ -35,7 +35,7 @@ pub(crate) fn on_container_pressed(
                 );
 
                 if let Some(mut brushes) = world.get_mut::<Brushes>(entity) {
-                    brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(D2D1_COLOR_F {
+                    brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(ColorF {
                         r: 1.0,
                         g: 0.4,
                         b: 0.8,
@@ -66,7 +66,7 @@ pub(crate) fn on_container_pressed(
                 );
 
                 if let Some(mut brushes) = world.get_mut::<Brushes>(entity) {
-                    brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(D2D1_COLOR_F {
+                    brushes.foreground = wintf::ecs::widget::brushes::Brush::Solid(ColorF {
                         r: 1.0,
                         g: 0.7,
                         b: 0.8,

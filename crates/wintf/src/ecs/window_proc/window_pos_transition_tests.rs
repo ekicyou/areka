@@ -48,14 +48,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use bevy_ecs::prelude::Entity;
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassExW, SET_WINDOW_POS_FLAGS,
-    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, WINDOW_EX_STYLE, WINDOWPOS, WM_DISPLAYCHANGE,
-    WM_DPICHANGED, WM_WINDOWPOSCHANGED, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
+use crate::bindings::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassExW, SWP_NOACTIVATE, SWP_NOSIZE,
+    SWP_NOZORDER, WINDOWPOS, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_WINDOWPOSCHANGED, WNDCLASSEXW,
+    WS_EX_TOOLWINDOW, WS_POPUP,
 };
-use windows::core::{PCWSTR, w};
+use crate::bindings::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use bevy_ecs::prelude::Entity;
+use windows_core::{PCWSTR, w};
 
 use crate::ecs::App;
 use crate::ecs::WindowMessage;
@@ -66,6 +66,7 @@ use crate::ecs::window::transition_diag::{
 };
 use crate::ecs::window::{DPI, DpiSuggestedRectPolicy, SetWindowPosCommand, WindowHandle};
 use crate::ecs::world::EcsWorld;
+use crate::win_style::SetWindowPosFlags;
 
 /// 実機サインオフが用いる directive のうち、本チャネルを点灯させるもの。
 const SIGNOFF_DIRECTIVES: &str = "info,wintf::transition=debug";
@@ -107,7 +108,7 @@ fn lines_of_kind<'a>(captured: &'a str, kind: &str) -> Vec<&'a str> {
 
 /// 行に載るハンドル表現（`transition_diag` の `hwnd_field` と同じ書式）。
 fn hwnd_field(hwnd: HWND) -> String {
-    format!("hwnd=0x{:X}", hwnd.0 as usize)
+    format!("hwnd=0x{:X}", hwnd as usize)
 }
 
 // ---------------------------------------------------------------------------
@@ -118,9 +119,9 @@ fn hwnd_field(hwnd: HWND) -> String {
 fn dpichanged_message(hwnd: HWND, new_dpi: u16, suggested: &RECT) -> WindowMessage {
     WindowMessage {
         hwnd,
-        msg: WM_DPICHANGED,
-        wparam: WPARAM(((new_dpi as usize) << 16) | new_dpi as usize),
-        lparam: LPARAM(suggested as *const RECT as isize),
+        msg: WM_DPICHANGED as u32,
+        wparam: ((new_dpi as usize) << 16) | new_dpi as usize,
+        lparam: suggested as *const RECT as isize,
     }
 }
 
@@ -143,7 +144,7 @@ fn capture_dpichanged(directives: &str, policy: Option<DpiSuggestedRectPolicy>) 
         right: 3810,
         bottom: 620,
     };
-    let m = dpichanged_message(HWND(std::ptr::null_mut()), 192, &suggested);
+    let m = dpichanged_message(std::ptr::null_mut(), 192, &suggested);
     let out = capture_under_filter(directives, || {
         emit_control();
         let _ = crate::ecs::dispatch_window_message(&world, entity, &m);
@@ -175,7 +176,7 @@ fn capture_dpichanged_with_entity(directives: &str, with_dpi: bool) -> (String, 
         right: 3810,
         bottom: 620,
     };
-    let m = dpichanged_message(HWND(std::ptr::null_mut()), 192, &suggested);
+    let m = dpichanged_message(std::ptr::null_mut(), 192, &suggested);
     let out = capture_under_filter(directives, || {
         emit_control();
         let _ = crate::ecs::dispatch_window_message(&world, entity, &m);
@@ -191,19 +192,19 @@ fn capture_windowposchanged(directives: &str) -> String {
     let entity = world.borrow_mut().world_mut().spawn(()).id();
 
     let windowpos = WINDOWPOS {
-        hwnd: HWND(std::ptr::null_mut()),
-        hwndInsertAfter: HWND(std::ptr::null_mut()),
+        hwnd: std::ptr::null_mut(),
+        hwndInsertAfter: std::ptr::null_mut(),
         x: 100,
         y: 200,
         cx: 640,
         cy: 480,
-        flags: SET_WINDOW_POS_FLAGS(0),
+        flags: 0,
     };
     let m = WindowMessage {
-        hwnd: HWND(std::ptr::null_mut()),
-        msg: WM_WINDOWPOSCHANGED,
-        wparam: WPARAM(0),
-        lparam: LPARAM(&windowpos as *const WINDOWPOS as isize),
+        hwnd: std::ptr::null_mut(),
+        msg: WM_WINDOWPOSCHANGED as u32,
+        wparam: 0,
+        lparam: &windowpos as *const WINDOWPOS as isize,
     };
     let out = capture_under_filter(directives, || {
         emit_control();
@@ -233,7 +234,7 @@ fn dpichanged_receipt_is_recorded_with_handle_and_flush_context() {
         "メッセージ名が載る: {line}"
     );
     assert!(
-        line.contains(&hwnd_field(HWND(std::ptr::null_mut()))),
+        line.contains(&hwnd_field(std::ptr::null_mut())),
         "対象ハンドルが載る: {line}"
     );
     assert!(
@@ -279,12 +280,12 @@ fn displaychange_receipt_is_recorded_and_still_delegates_to_defwindowproc() {
     };
 
     let m = WindowMessage {
-        hwnd: HWND(0x4321 as *mut _),
-        msg: WM_DISPLAYCHANGE,
-        wparam: WPARAM(0),
-        lparam: LPARAM(0),
+        hwnd: 0x4321 as HWND,
+        msg: WM_DISPLAYCHANGE as u32,
+        wparam: 0,
+        lparam: 0,
     };
-    let mut ret: Option<LRESULT> = Some(LRESULT(1));
+    let mut ret: Option<LRESULT> = Some(1);
     let captured = capture_under_filter(SIGNOFF_DIRECTIVES, || {
         emit_control();
         ret = crate::ecs::dispatch_window_message(&world, entity, &m);
@@ -310,7 +311,7 @@ fn displaychange_receipt_is_recorded_and_still_delegates_to_defwindowproc() {
     assert_eq!(msgs.len(), 1, "受理 1 回につき 1 行: {captured}");
     assert!(
         msgs[0].contains(&format!("msg={MSG_DISPLAYCHANGE} "))
-            && msgs[0].contains(&hwnd_field(HWND(0x4321 as *mut _))),
+            && msgs[0].contains(&hwnd_field(0x4321 as HWND)),
         "メッセージ名と対象ハンドルが載る: {}",
         msgs[0]
     );
@@ -532,13 +533,14 @@ pub(super) const TEST_CLASS: PCWSTR = w!("wintf-transition-msg-test");
 
 /// テスト窓クラスを 1 度だけ登録する。
 pub(super) fn register_test_class() {
+    use crate::bindings::GetModuleHandleW;
     use std::sync::Once;
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         // SAFETY: Win32 境界。自プロセスに固有名のクラスを 1 度だけ登録する。
         unsafe {
-            let hinstance: HINSTANCE = GetModuleHandleW(None).expect("GetModuleHandleW").into();
+            let hinstance: HINSTANCE = GetModuleHandleW(windows_core::PCWSTR::null());
+            assert!(!hinstance.is_null(), "GetModuleHandleW");
             let class = WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 lpfnWndProc: Some(test_wndproc),
@@ -558,13 +560,14 @@ pub(super) fn register_test_class() {
 /// 0x0 の不可視の道具窓を作る（`SetWindowPos` は不可視窓にも
 /// `WM_WINDOWPOSCHANGED` を**同期送達**するので表示は要らない）。
 pub(in crate::ecs::window_proc) fn create_test_window() -> HWND {
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use crate::bindings::GetModuleHandleW;
     register_test_class();
     // SAFETY: Win32 境界。自プロセス所有の 0x0 窓を生成する。
     unsafe {
-        let hinstance: HINSTANCE = GetModuleHandleW(None).expect("GetModuleHandleW").into();
-        CreateWindowExW(
-            WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0),
+        let hinstance: HINSTANCE = GetModuleHandleW(windows_core::PCWSTR::null());
+        assert!(!hinstance.is_null(), "GetModuleHandleW");
+        let hwnd = CreateWindowExW(
+            WS_EX_TOOLWINDOW as u32,
             TEST_CLASS,
             w!("transition-msg"),
             WS_POPUP,
@@ -572,12 +575,16 @@ pub(in crate::ecs::window_proc) fn create_test_window() -> HWND {
             10,
             0,
             0,
-            None,
-            None,
-            Some(hinstance),
-            None,
-        )
-        .expect("CreateWindowExW should create a test window")
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            hinstance,
+            std::ptr::null_mut(),
+        );
+        assert!(
+            !hwnd.is_null(),
+            "CreateWindowExW should create a test window"
+        );
+        hwnd
     }
 }
 
@@ -602,7 +609,7 @@ fn windowposchanged_received_inside_a_window_write_carries_in_swp_and_flush_elap
         .borrow_mut()
         .world_mut()
         .spawn((
-            WindowHandle { hwnd },
+            WindowHandle::new(hwnd),
             crate::ecs::window::WindowPos::default(),
             DPI::from_dpi(96, 96),
         ))
@@ -612,12 +619,12 @@ fn windowposchanged_received_inside_a_window_write_carries_in_swp_and_flush_elap
     let captured = capture_under_filter(SIGNOFF_DIRECTIVES, || {
         emit_control();
         SetWindowPosCommand::enqueue(SetWindowPosCommand::new(
-            hwnd,
+            WindowHandle::new(hwnd),
             30,
             40,
             0,
             0,
-            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            SetWindowPosFlags((SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32),
             None,
         ));
         crate::ecs::window::flush_window_pos_commands();

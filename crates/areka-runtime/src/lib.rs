@@ -13,6 +13,15 @@ mod balloon_background;
 /// バルーンの上の滞在の集合（可視性の相が読み、入力の側が書く）。
 pub mod balloon_hover;
 pub mod balloon_visibility;
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+mod bindings;
 /// `\![call,ghost,…]` の受け口。
 pub mod call_cue;
 /// `\![change,ghost,…]` の受け口。
@@ -225,7 +234,7 @@ pub enum BootWiringError {
 
     /// WIC デコーダ（COM）の生成失敗。呼び出しスレッドの COM 未初期化が主因。
     #[error("WIC デコーダの生成に失敗（COM 未初期化？）")]
-    Decoder(#[source] windows::core::Error),
+    Decoder(#[source] windows_core::Error),
 
     /// shell の読み取り失敗（I/O）。`surfaces.txt`／`descript.txt` のほか、シェルの
     /// フォルダそのものの一覧に失敗した場合もここへ畳む（`path` はそのフォルダになる・

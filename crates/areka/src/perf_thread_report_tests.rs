@@ -423,7 +423,7 @@ fn cpu(kernel_100ns: u64, user_100ns: u64) -> CpuTimes {
     }
 }
 
-fn live(tid: u32, role: &str, cpu: windows::core::Result<CpuTimes>) -> LiveReading {
+fn live(tid: u32, role: &str, cpu: windows_core::Result<CpuTimes>) -> LiveReading {
     LiveReading {
         role: role.to_owned(),
         name: None,
@@ -440,9 +440,7 @@ fn compose_snapshot_orders_lines_counts_live_items_and_returns_unreadable_tids()
             live(
                 20,
                 "actor:sakura-talk-2",
-                Err(windows::core::Error::from(
-                    windows::Win32::Foundation::E_FAIL,
-                )),
+                Err(windows_core::Error::from(crate::bindings::E_FAIL)),
             ),
             live(10, "watchdog", Ok(cpu(10, 20))),
         ],

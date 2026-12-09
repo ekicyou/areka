@@ -7,14 +7,13 @@
 use dola::TimePoint;
 use std::sync::Arc;
 
+use crate::bindings::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1DeviceContext};
 use areka_emo_present::balloon_marker::MarkerImage;
 use areka_sakura::contract::ActorKey;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
-use windows::Win32::Graphics::Direct2D::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1DeviceContext};
-use wintf::com::d2d::D2D1DeviceExt;
 use wintf::ecs::pointer::build_bubble_path;
 use wintf::ecs::{GraphicsCore, HitTest, OwnSurface, PointF, SurfaceGraphics, hit_test_in_window};
 
@@ -58,6 +57,8 @@ fn record_dc(world: &World) -> ID2D1DeviceContext {
         .expect("d2d_device")
         .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
         .expect("CreateDeviceContext")
+        .as_interface::<ID2D1DeviceContext>()
+        .clone()
 }
 
 fn attach(

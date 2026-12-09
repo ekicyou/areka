@@ -29,8 +29,6 @@ use std::time::Instant;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::SingleThreadedExecutor;
 
-use windows::Win32::Foundation::{HWND, RECT};
-
 use super::{
     ENQUEUE_FIELDS, EnqueueRecord, FIELD_ENTITY, FIELD_KIND, FIELD_NEW_DPI, FIELD_OLD_DPI,
     FIELD_OLD_WA, FLUSH_FIELDS, FlushRecord, FlushStage, KIND_ALL, KIND_ENQUEUE, KIND_FLUSH,
@@ -42,6 +40,8 @@ use super::{
     stamp, stamp_from_world, windpi_line, write_line,
 };
 use crate::ecs::test_support::capture_under_filter;
+use crate::ecs::types::RectI;
+use crate::ecs::window::WindowHandle;
 use crate::ecs::world::{EcsWorld, FrameCount, Update};
 
 /// 実機サインオフが用いる `RUST_LOG` 相当のうち、本チャネルを点灯させる directive。
@@ -60,12 +60,12 @@ fn entity(index: u32) -> Entity {
     Entity::from_raw_u32(index).expect("valid test entity index")
 }
 
-fn hwnd(v: usize) -> HWND {
-    HWND(v as *mut _)
+fn hwnd(v: usize) -> WindowHandle {
+    WindowHandle::from_raw(v as *mut _)
 }
 
-fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
-    RECT {
+fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RectI {
+    RectI {
         left,
         top,
         right,

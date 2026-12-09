@@ -671,8 +671,8 @@ fn char_drag_end_persists_in_descript_form_not_current_anchor() {
 /// 記憶の x は左上の 100 のまま。
 #[test]
 fn char_drag_end_with_sentinel_size_persists_top_left_x() {
+    use crate::bindings::CW_USEDEFAULT;
     use areka_sylphya::{Axis, PersistKey};
-    use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
 
     use crate::spawn::CharWindowMarker;
 

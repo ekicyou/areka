@@ -17,22 +17,23 @@
 
 use std::{cell::Cell, sync::Mutex};
 
-use windows::Win32::Foundation::E_INVALIDARG;
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_GLYPH_ORIENTATION_ANGLE, DWRITE_GLYPH_RUN,
+use crate::bindings::E_INVALIDARG;
+use crate::bindings::{
+    DWRITE_FONT_FEATURE, DWRITE_GLYPH_ORIENTATION_ANGLE, DWRITE_GLYPH_RUN,
     DWRITE_GLYPH_RUN_DESCRIPTION, DWRITE_LINE_SPACING_METHOD, DWRITE_LINE_SPACING_METHOD_DEFAULT,
-    DWRITE_LINE_SPACING_METHOD_UNIFORM, DWRITE_MATRIX, DWRITE_MEASURING_MODE, DWRITE_STRIKETHROUGH,
-    DWRITE_TEXT_RANGE, DWRITE_UNDERLINE, IDWriteFactory2, IDWriteInlineObject,
-    IDWritePixelSnapping_Impl, IDWriteTextFormat, IDWriteTextLayout, IDWriteTextRenderer_Impl,
-    IDWriteTextRenderer1, IDWriteTextRenderer1_Impl,
+    DWRITE_LINE_SPACING_METHOD_UNIFORM, DWRITE_MATRIX, DWRITE_MEASURING_MODE,
+    DWRITE_OVERHANG_METRICS, DWRITE_STRIKETHROUGH, DWRITE_TEXT_RANGE, DWRITE_UNDERLINE,
+    IDWriteFactory2, IDWriteInlineObject, IDWritePixelSnapping_Impl, IDWriteTextFormat,
+    IDWriteTextLayout, IDWriteTextRenderer_Impl, IDWriteTextRenderer1, IDWriteTextRenderer1_Impl,
 };
-use windows::core::HSTRING;
+use crate::draw::test_support::shared_factory;
+use windows_core::HSTRING;
 use windows_core::{AsImpl, BOOL, IUnknown, Ref, implement};
-use wintf::com::dwrite::{DWriteFactoryExt, DWriteTextLayoutExt, dwrite_create_factory};
 
 use super::super::test_support::{empty_font, model_with_font};
 use super::super::{
-    PROBE_MAX_EXTENT, ResolvedFont, VERTICAL_FEATURES, create_line_layout, create_text_format,
+    PROBE_MAX_EXTENT, ResolvedFont, VERTICAL_FEATURES, cluster_metrics, create_line_layout,
+    create_text_format,
 };
 use super::LineLayoutStore;
 use crate::look::StyleId;
@@ -50,18 +51,17 @@ fn factory_and_format() -> (IDWriteFactory2, IDWriteTextFormat) {
 
 /// 既定フォント（ＭＳ ゴシック 12）の factory ＋ 書字方向 `mode` の format を組む。
 fn factory_and_format_for(mode: WritingMode) -> (IDWriteFactory2, IDWriteTextFormat) {
-    let factory =
-        dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory が作れる");
+    let factory = shared_factory().expect("DWrite factory が作れる");
     let resolved = ResolvedFont::resolve(&model_with_font(empty_font()));
     let format =
         create_text_format(&factory, &resolved, mode).expect("既定フォントの TextFormat が作れる");
+    let format = format.as_interface::<IDWriteTextFormat>().clone();
     (factory, format)
 }
 
 /// 行のクラスタ送り幅の列（生成物の同一性を字義で突き合わせるための観測量）。
-fn advances(layout: &windows::Win32::Graphics::DirectWrite::IDWriteTextLayout) -> Vec<f32> {
-    layout
-        .get_cluster_metrics()
+fn advances(layout: &crate::bindings::IDWriteTextLayout) -> Vec<f32> {
+    cluster_metrics(layout)
         .expect("cluster metrics が取れる")
         .iter()
         .map(|c| c.width)
@@ -432,6 +432,7 @@ const DECORATED_IDS: [StyleId; 3] = [StyleId::DEFAULT, StyleId(1), StyleId::DEFA
 fn line_spacing(layout: &IDWriteTextLayout) -> (DWRITE_LINE_SPACING_METHOD, f32, f32) {
     let (mut method, mut spacing, mut baseline) = (DWRITE_LINE_SPACING_METHOD_DEFAULT, 0.0, 0.0);
     unsafe { layout.GetLineSpacing(&mut method, &mut spacing, &mut baseline) }
+        .ok()
         .expect("行間が読める");
     (method, spacing, baseline)
 }
@@ -439,12 +440,19 @@ fn line_spacing(layout: &IDWriteTextLayout) -> (DWRITE_LINE_SPACING_METHOD, f32,
 /// 先頭の字に当たる typography の機能の組（札・値）。typography 無しは `None`。
 fn features_at_start(layout: &IDWriteTextLayout) -> Option<Vec<(u32, u32)>> {
     let mut typography = None;
-    unsafe { layout.GetTypography(0, &mut typography, None) }.expect("typography が読める");
+    // SAFETY: Windows API 境界。出力先は呼び出しの間生きている局所の変数で、配列なら長さはその要素の数。
+    unsafe { layout.GetTypography(0, &mut typography, None) }
+        .ok()
+        .expect("typography が読める");
     typography.map(|t| {
         (0..unsafe { t.GetFontFeatureCount() })
             .map(|i| {
-                let f = unsafe { t.GetFontFeature(i) }.expect("機能が読める");
-                (f.nameTag.0, f.parameter)
+                let mut f = DWRITE_FONT_FEATURE::default();
+                // SAFETY: Windows API 境界。出力先は呼び出しの間生きている局所の変数で、配列なら長さはその要素の数。
+                unsafe { t.GetFontFeature(i, &mut f) }
+                    .ok()
+                    .expect("機能が読める");
+                (f.nameTag as u32, f.parameter)
             })
             .collect()
     })
@@ -470,6 +478,7 @@ fn decorated_line(
                     length: 1,
                 };
                 unsafe { layout.SetFontSize(DECORATED_EXTENT, range) }
+                    .ok()
                     .map_err(super::super::device_err("SetFontSize(test)"))
             },
         )
@@ -488,7 +497,7 @@ fn only_vertical_lines_carry_the_column_recipe() {
     assert!(
         VERTICAL_FEATURES
             .iter()
-            .all(|tag| !excluded.contains(&tag.0)),
+            .all(|tag| !excluded.contains(&(*tag as u32))),
         "機能の組は vpal・vert・vkrn を含まない"
     );
 
@@ -557,17 +566,26 @@ impl GlyphRecorder {
 }
 
 impl IDWritePixelSnapping_Impl for GlyphRecorder_Impl {
-    fn IsPixelSnappingDisabled(&self, _c: *const core::ffi::c_void) -> windows_core::Result<BOOL> {
-        Ok(BOOL(1))
+    fn IsPixelSnappingDisabled(
+        &self,
+        _c: *const core::ffi::c_void,
+        disabled: *mut BOOL,
+    ) -> windows_core::HRESULT {
+        if disabled.is_null() {
+            return E_INVALIDARG;
+        }
+        // SAFETY: DirectWrite が渡す書き込み先（null は上で弾いた）。
+        unsafe { disabled.write(BOOL(1)) };
+        windows_core::HRESULT(0)
     }
 
     fn GetCurrentTransform(
         &self,
         _c: *const core::ffi::c_void,
         transform: *mut DWRITE_MATRIX,
-    ) -> windows_core::Result<()> {
+    ) -> windows_core::HRESULT {
         if transform.is_null() {
-            return Err(E_INVALIDARG.into());
+            return E_INVALIDARG;
         }
         // SAFETY: DirectWrite が渡す書き込み先（null は上で弾いた）。
         unsafe {
@@ -577,11 +595,20 @@ impl IDWritePixelSnapping_Impl for GlyphRecorder_Impl {
                 ..Default::default()
             })
         };
-        Ok(())
+        windows_core::HRESULT(0)
     }
 
-    fn GetPixelsPerDip(&self, _c: *const core::ffi::c_void) -> windows_core::Result<f32> {
-        Ok(1.0)
+    fn GetPixelsPerDip(
+        &self,
+        _c: *const core::ffi::c_void,
+        dip: *mut f32,
+    ) -> windows_core::HRESULT {
+        if dip.is_null() {
+            return E_INVALIDARG;
+        }
+        // SAFETY: DirectWrite が渡す書き込み先（null は上で弾いた）。
+        unsafe { dip.write(1.0) };
+        windows_core::HRESULT(0)
     }
 }
 
@@ -595,9 +622,9 @@ impl IDWriteTextRenderer_Impl for GlyphRecorder_Impl {
         run: *const DWRITE_GLYPH_RUN,
         _d: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
+    ) -> windows_core::HRESULT {
         self.record(run);
-        Ok(())
+        windows_core::HRESULT(0)
     }
 
     fn DrawUnderline(
@@ -607,8 +634,8 @@ impl IDWriteTextRenderer_Impl for GlyphRecorder_Impl {
         _y: f32,
         _u: *const DWRITE_UNDERLINE,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> windows_core::HRESULT {
+        windows_core::HRESULT(0)
     }
 
     fn DrawStrikethrough(
@@ -618,8 +645,8 @@ impl IDWriteTextRenderer_Impl for GlyphRecorder_Impl {
         _y: f32,
         _s: *const DWRITE_STRIKETHROUGH,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> windows_core::HRESULT {
+        windows_core::HRESULT(0)
     }
 
     fn DrawInlineObject(
@@ -631,8 +658,8 @@ impl IDWriteTextRenderer_Impl for GlyphRecorder_Impl {
         _sideways: BOOL,
         _rtl: BOOL,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> windows_core::HRESULT {
+        windows_core::HRESULT(0)
     }
 }
 
@@ -647,9 +674,9 @@ impl IDWriteTextRenderer1_Impl for GlyphRecorder_Impl {
         run: *const DWRITE_GLYPH_RUN,
         _d: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
+    ) -> windows_core::HRESULT {
         self.record(run);
-        Ok(())
+        windows_core::HRESULT(0)
     }
 
     fn DrawUnderline(
@@ -660,8 +687,8 @@ impl IDWriteTextRenderer1_Impl for GlyphRecorder_Impl {
         _angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
         _u: *const DWRITE_UNDERLINE,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> windows_core::HRESULT {
+        windows_core::HRESULT(0)
     }
 
     fn DrawStrikethrough(
@@ -672,8 +699,8 @@ impl IDWriteTextRenderer1_Impl for GlyphRecorder_Impl {
         _angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
         _s: *const DWRITE_STRIKETHROUGH,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> windows_core::HRESULT {
+        windows_core::HRESULT(0)
     }
 
     fn DrawInlineObject(
@@ -686,8 +713,8 @@ impl IDWriteTextRenderer1_Impl for GlyphRecorder_Impl {
         _sideways: BOOL,
         _rtl: BOOL,
         _e: Ref<IUnknown>,
-    ) -> windows_core::Result<()> {
-        Ok(())
+    ) -> windows_core::HRESULT {
+        windows_core::HRESULT(0)
     }
 }
 
@@ -697,7 +724,10 @@ fn glyph_runs(layout: &IDWriteTextLayout) -> Vec<(Vec<u16>, Vec<f32>)> {
         runs: Mutex::new(Vec::new()),
     }
     .into();
-    unsafe { layout.Draw(None, &recorder, 0.0, 0.0) }.expect("行が描ける");
+    // SAFETY: Windows API 境界。行と描き手は呼び出しの間生きている。
+    unsafe { layout.Draw(None, &recorder, 0.0, 0.0) }
+        .ok()
+        .expect("行が描ける");
     // SAFETY: 上で作った受け手そのもの（GlyphRecorder の実装）。
     let recorded: &GlyphRecorder = unsafe { recorder.as_impl() };
     recorded.runs.lock().unwrap().clone()
@@ -716,14 +746,18 @@ fn the_column_recipe_keeps_composed_emoji_glyphs() {
             features_at_start(&recipe).is_some(),
             "{mode:?}: 比べる側に列のレシピが当たっている（恒真の突き合わせにしない）"
         );
-        let bare = factory
-            .create_text_layout(
-                &HSTRING::from(EMOJI),
+        let emoji = HSTRING::from(EMOJI);
+        // SAFETY: Windows API 境界。`emoji` は呼び出しの間生きている UTF-16 の列で、長さはその要素の数。
+        let bare = unsafe {
+            factory.CreateTextLayout(
+                emoji.as_ptr(),
+                emoji.len() as u32,
                 &format,
                 BLOCK_EXTENT,
                 PROBE_MAX_EXTENT,
             )
-            .expect("typography 無しの行が組める");
+        }
+        .expect("typography 無しの行が組める");
         let expected = glyph_runs(&bare);
         // 合成の度合い（字形の数）は OS の代替フォント次第なので固定せず、既定と同じことだけを見る
         // （実測 2026-10-29: 縦横とも 3＋2 字形）。
@@ -821,8 +855,7 @@ fn per_character_measurements_match_the_vertical_line_clusters() {
 
     const TEXT: &str = "…「繋がってる」";
     const EM: f32 = 20.0;
-    let factory =
-        dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory が作れる");
+    let factory = shared_factory().expect("DWrite factory が作れる");
     let resolved = ResolvedFont::resolve(&model_with_font(Font::new(
         Some("游ゴシック".to_owned()),
         Some(EM as u32),
@@ -839,7 +872,8 @@ fn per_character_measurements_match_the_vertical_line_clusters() {
             "実フォント 游ゴシック がこの機械に無い（代替フォントで緑にしない）"
         );
         let format = create_text_format(&factory, &resolved, mode).expect("TextFormat が作れる");
-        let line = create_line_layout(&factory, TEXT, &format, EM, mode).expect("行が組める");
+        let format = format.as_interface::<IDWriteTextFormat>();
+        let line = create_line_layout(&factory, TEXT, format, EM, mode).expect("行が組める");
         let measured: Vec<f32> = TEXT
             .chars()
             .map(|c| metrics.advance(c.encode_utf8(&mut [0; 4]), EM))
@@ -858,10 +892,10 @@ fn per_character_measurements_match_the_vertical_line_clusters() {
 /// 行の長さの箱から測られ、行の範囲に入る。
 #[test]
 fn ink_past_the_end_of_the_row_is_measured_and_inside_the_row_range() {
+    use crate::bindings::DWRITE_FONT_STYLE_ITALIC;
     use crate::canvas::{GlyphRunContent, RegionTransform, Resident, ResidentContent, TextEffects};
     use crate::layout::PositionedGlyph;
     use crate::viewbox::line_range;
-    use windows::Win32::Graphics::DirectWrite::DWRITE_FONT_STYLE_ITALIC;
 
     const TEXT: &str = "あf";
     for mode in [WritingMode::HorizontalTb, WritingMode::VerticalRl] {
@@ -874,6 +908,7 @@ fn ink_past_the_end_of_the_row_is_measured_and_inside_the_row_range() {
             };
             // SAFETY: 作ったばかりの行の 1 字の範囲へ書体の形を付けるだけ。
             unsafe { layout.SetFontStyle(DWRITE_FONT_STYLE_ITALIC, range) }
+                .ok()
                 .map_err(super::super::device_err("SetFontStyle(test)"))
         };
         let layout = store
@@ -904,8 +939,11 @@ fn ink_past_the_end_of_the_row_is_measured_and_inside_the_row_range() {
                 WritingMode::HorizontalTb => reference.SetMaxWidth(len),
                 _ => reference.SetMaxHeight(len),
             }
+            .ok()
             .unwrap();
-            reference.GetOverhangMetrics().unwrap()
+            let mut o = DWRITE_OVERHANG_METRICS::default();
+            reference.GetOverhangMetrics(&mut o).ok().unwrap();
+            o
         };
         let ink_end = len
             + match mode {

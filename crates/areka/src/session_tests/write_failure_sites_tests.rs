@@ -335,8 +335,7 @@ fn every_write_kind_reaches_the_desk() {
     );
     let slot_empty = session_for_test(&world).is_none();
     let got = boot.err().filter(|failure| {
-        stop_boot_with(failure.clone(), true).code() == windows::Win32::Foundation::E_FAIL
-            && slot_empty
+        stop_boot_with(failure.clone(), true).code() == crate::bindings::E_FAIL && slot_empty
     });
     judged.push((
         "起動中の印を書く",

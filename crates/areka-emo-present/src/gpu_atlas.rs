@@ -5,22 +5,22 @@ use std::mem::ManuallyDrop;
 use areka_emo_atlas::{AtlasTable, ElementId};
 use areka_emo_compose::{AssetColorSpace, ComposeMode, DrawPlan, IRect, PlanItem};
 
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BORDER_MODE_SOFT, D2D1_COLOR_F,
-    D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_PIXEL_FORMAT,
-};
-use windows::Win32::Graphics::Direct2D::{
-    CLSID_D2D1Crop, D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_PROPERTIES1, D2D1_CROP_PROP_BORDER_MODE,
-    D2D1_CROP_PROP_RECT, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE_LINEAR,
-    D2D1_PROPERTY_TYPE_ENUM, D2D1_PROPERTY_TYPE_VECTOR4, ID2D1Bitmap1, ID2D1ColorContext,
-    ID2D1CommandList, ID2D1Device, ID2D1DeviceContext, ID2D1Image,
-};
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::{Matrix3x2, Vector2};
 
-use wintf::com::d2d::{D2D1CommandListExt, D2D1DeviceContextExt, D2D1DeviceExt};
+use wintf::com::shared::{D2D1Bitmap1, D2D1CommandList, D2D1Device, D2D1DeviceContext, D2D1Image};
 use wintf::ecs::color_effects::{degamma_image, regamma_image};
+use wintf::ecs::types::ColorF;
+use wintf::numerics::RectF;
+
+use crate::bindings::{
+    CLSID_D2D1Crop, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_NONE,
+    D2D1_BITMAP_PROPERTIES1, D2D1_BORDER_MODE_SOFT, D2D1_COMPOSITE_MODE_SOURCE_OVER,
+    D2D1_CROP_PROP_BORDER_MODE, D2D1_CROP_PROP_RECT, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_PIXEL_FORMAT, D2D1_PROPERTY_TYPE_ENUM,
+    D2D1_PROPERTY_TYPE_VECTOR4, DXGI_FORMAT_B8G8R8A8_UNORM, E_INVALIDARG, E_POINTER, ID2D1Bitmap1,
+    ID2D1ColorContext, ID2D1CommandList, ID2D1DeviceContext, ID2D1Image,
+};
 
 use crate::command::{PresentError, device_err};
 use crate::display::{DisplayFault, fault_point};
@@ -51,13 +51,13 @@ impl LeafTone {
     }
 
     /// `image` をこの直し方の効果に通した絵（`AsIs` は同じ絵）。
-    pub fn image(
+    pub fn image<T: Interface, U: Interface>(
         self,
-        dc: &ID2D1DeviceContext,
-        image: &ID2D1Image,
-    ) -> windows::core::Result<ID2D1Image> {
+        dc: &T,
+        image: &U,
+    ) -> windows_core::Result<D2D1Image> {
         match self {
-            Self::AsIs => Ok(image.clone()),
+            Self::AsIs => Ok(D2D1Image::from_ref(image).clone()),
             Self::Degamma => degamma_image(dc, image),
             Self::Regamma => regamma_image(dc, image),
         }
@@ -79,14 +79,14 @@ impl LeafTone {
 /// 頁は作るときに 1 度だけ上げ、葉は初めて引かれたときに 1 度だけ記録する。直した葉は、その直し方で
 /// 初めて引かれたときだけ記録する（頁は 8 ビットのまま）。装置が替わったら捨てて作り直す。
 pub(crate) struct GpuAtlas {
-    device: ID2D1Device,
-    dc: ID2D1DeviceContext,
+    device: D2D1Device,
+    dc: D2D1DeviceContext,
     atlas: AtlasTable,
     pages: Vec<ID2D1Bitmap1>,
-    leaves: Vec<Option<ID2D1CommandList>>,
-    fills: Vec<((u32, u32), ID2D1CommandList)>,
+    leaves: Vec<Option<D2D1CommandList>>,
+    fills: Vec<((u32, u32), D2D1CommandList)>,
     /// `[Degamma, Regamma]` の葉。
-    toned: Vec<[Option<ID2D1CommandList>; 2]>,
+    toned: Vec<[Option<D2D1CommandList>; 2]>,
     #[cfg(test)]
     uploads: u32,
     #[cfg(test)]
@@ -95,13 +95,13 @@ pub(crate) struct GpuAtlas {
 
 impl GpuAtlas {
     /// `device` の上に `atlas` の頁を全部上げる。失敗は `error!` を残して `Err`。
-    pub(crate) fn new(device: &ID2D1Device, atlas: &AtlasTable) -> Result<Self, PresentError> {
+    pub(crate) fn new(device: &D2D1Device, atlas: &AtlasTable) -> Result<Self, PresentError> {
         Self::new_with(device, atlas, None)
     }
 
     /// [`Self::new`] の、同じ原因の続きなら失敗の行を `debug!` にする形。
     pub(crate) fn new_with(
-        device: &ID2D1Device,
+        device: &D2D1Device,
         atlas: &AtlasTable,
         repeat: Repeat,
     ) -> Result<Self, PresentError> {
@@ -110,11 +110,11 @@ impl GpuAtlas {
             .map_err(device_err("CreateDeviceContext(atlas)", repeat))?;
         // 頁の絵と葉の座標を画素のまま扱うため、DC も頁も 96 にそろえる。
         // SAFETY: Windows API 境界。作ったばかりの専有の DC の設定。
-        unsafe { dc.SetDpi(96.0, 96.0) };
+        unsafe { dc.as_interface::<ID2D1DeviceContext>().SetDpi(96.0, 96.0) };
         let pages = atlas
             .pages()
             .iter()
-            .map(|page| upload_page(&dc, page, repeat))
+            .map(|page| upload_page(dc.as_interface(), page, repeat))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             device: device.clone(),
@@ -133,7 +133,7 @@ impl GpuAtlas {
 
     /// 絵 `element` を、頁の絵の区画から縁の位置・原寸へ描く閉じた命令の列。
     #[cfg(test)]
-    pub(crate) fn leaf(&mut self, element: ElementId) -> Result<&ID2D1CommandList, PresentError> {
+    pub(crate) fn leaf(&mut self, element: ElementId) -> Result<&D2D1CommandList, PresentError> {
         self.leaf_with(element, None)
     }
 
@@ -142,7 +142,7 @@ impl GpuAtlas {
         &mut self,
         element: ElementId,
         tone: LeafTone,
-    ) -> Result<&ID2D1CommandList, PresentError> {
+    ) -> Result<&D2D1CommandList, PresentError> {
         self.toned_leaf_with(element, tone, None)
     }
 
@@ -168,7 +168,7 @@ impl GpuAtlas {
     }
 
     /// 原点から `size` の矩形を黒の不透明で塗る葉（大きさごとに 1 度だけ記録する）。
-    pub(crate) fn fill(&mut self, size: (u32, u32)) -> Result<&ID2D1CommandList, PresentError> {
+    pub(crate) fn fill(&mut self, size: (u32, u32)) -> Result<&D2D1CommandList, PresentError> {
         self.fill_with(size, None)
     }
 
@@ -177,7 +177,7 @@ impl GpuAtlas {
         element: ElementId,
         tone: LeafTone,
         repeat: Repeat,
-    ) -> Result<&ID2D1CommandList, PresentError> {
+    ) -> Result<&D2D1CommandList, PresentError> {
         let k = match tone {
             LeafTone::AsIs => return self.leaf_with(element, repeat),
             LeafTone::Degamma => 0,
@@ -195,23 +195,23 @@ impl GpuAtlas {
     /// `list` を `tone` の効果に通して等倍で記録した列。
     fn retone(
         &self,
-        list: &ID2D1CommandList,
+        list: &D2D1CommandList,
         tone: LeafTone,
         repeat: Repeat,
-    ) -> Result<ID2D1CommandList, PresentError> {
+    ) -> Result<D2D1CommandList, PresentError> {
         let context = match tone {
             LeafTone::Regamma => "regamma_image(atlas)",
             _ => "degamma_image(atlas)",
         };
-        let image: ID2D1Image = list.cast().map_err(device_err(context, repeat))?;
+        let image: &ID2D1Image = list.as_interface::<ID2D1CommandList>();
         let toned = tone
-            .image(&self.dc, &image)
+            .image(self.dc.as_interface::<ID2D1DeviceContext>(), image)
             .map_err(device_err(context, repeat))?;
         self.record(repeat, |dc| {
             // SAFETY: Windows API 境界。`record` の `BeginDraw` の中で、生きている効果の出力を描く。
             unsafe {
-                dc.DrawImage(
-                    &toned,
+                dc.as_interface::<ID2D1DeviceContext>().DrawImage(
+                    toned.as_interface::<ID2D1Image>(),
                     None,
                     None,
                     D2D1_INTERPOLATION_MODE_LINEAR,
@@ -226,7 +226,7 @@ impl GpuAtlas {
         &mut self,
         size: (u32, u32),
         repeat: Repeat,
-    ) -> Result<&ID2D1CommandList, PresentError> {
+    ) -> Result<&D2D1CommandList, PresentError> {
         let i = match self.fills.iter().position(|(s, _)| *s == size) {
             Some(i) => i,
             None => {
@@ -248,7 +248,7 @@ impl GpuAtlas {
         &mut self,
         element: ElementId,
         repeat: Repeat,
-    ) -> Result<&ID2D1CommandList, PresentError> {
+    ) -> Result<&D2D1CommandList, PresentError> {
         let slot = element.0 as usize;
         if self.leaves[slot].is_none() {
             let placement = self
@@ -263,7 +263,7 @@ impl GpuAtlas {
                     return Ok(());
                 };
                 let uv = p.uv_rect;
-                let src = D2D_RECT_F {
+                let src = RectF {
                     left: uv.x as f32,
                     top: uv.y as f32,
                     right: (uv.x + uv.w) as f32,
@@ -276,12 +276,12 @@ impl GpuAtlas {
                     let image =
                         crop(dc, page, &src).map_err(device_err("CreateEffect(crop)", repeat))?;
                     let at = Vector2 {
-                        X: x - src.left,
-                        Y: y - src.top,
+                        x: x - src.left,
+                        y: y - src.top,
                     };
                     // SAFETY: Windows API 境界。`record` の `BeginDraw` の中で、生きている効果の出力を描く。
                     unsafe {
-                        dc.DrawImage(
+                        dc.as_interface::<ID2D1DeviceContext>().DrawImage(
                             &image,
                             Some(&at),
                             None,
@@ -291,19 +291,18 @@ impl GpuAtlas {
                     }
                     return Ok(());
                 }
-                let dest = D2D_RECT_F {
+                let dest = RectF {
                     left: x,
                     top: y,
                     right: x + uv.w as f32,
                     bottom: y + uv.h as f32,
                 };
                 dc.draw_bitmap(
-                    page,
+                    D2D1Bitmap1::from_ref(page),
                     Some(&dest),
                     1.0,
                     D2D1_INTERPOLATION_MODE_LINEAR,
                     Some(&src),
-                    None,
                 );
                 Ok(())
             })?;
@@ -318,7 +317,7 @@ impl GpuAtlas {
 
     /// `rect` を黒の不透明で塗る閉じた命令の列。
     #[cfg(test)]
-    pub(crate) fn black_fill(&mut self, rect: IRect) -> Result<ID2D1CommandList, PresentError> {
+    pub(crate) fn black_fill(&mut self, rect: IRect) -> Result<D2D1CommandList, PresentError> {
         self.black_fill_with(rect, None)
     }
 
@@ -326,22 +325,19 @@ impl GpuAtlas {
         &mut self,
         rect: IRect,
         repeat: Repeat,
-    ) -> Result<ID2D1CommandList, PresentError> {
+    ) -> Result<D2D1CommandList, PresentError> {
         self.record(repeat, |dc| {
             let brush = dc
-                .create_solid_color_brush(
-                    &D2D1_COLOR_F {
-                        r: 0.0,
-                        g: 0.0,
-                        b: 0.0,
-                        a: 1.0,
-                    },
-                    None,
-                )
+                .create_solid_color_brush(&ColorF {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 1.0,
+                })
                 .map_err(device_err("CreateSolidColorBrush(black fill)", repeat))?;
             let (x, y) = (rect.x as f32, rect.y as f32);
             dc.fill_rectangle(
-                &D2D_RECT_F {
+                &RectF {
                     left: x,
                     top: y,
                     right: x + rect.w as f32,
@@ -364,7 +360,7 @@ impl GpuAtlas {
     }
 
     /// 頁と葉を作った装置。
-    pub(crate) fn device(&self) -> &ID2D1Device {
+    pub(crate) fn device(&self) -> &D2D1Device {
         &self.device
     }
 
@@ -406,26 +402,28 @@ impl GpuAtlas {
     fn record(
         &self,
         repeat: Repeat,
-        draw: impl FnOnce(&ID2D1DeviceContext) -> Result<(), PresentError>,
-    ) -> Result<ID2D1CommandList, PresentError> {
+        draw: impl FnOnce(&D2D1DeviceContext) -> Result<(), PresentError>,
+    ) -> Result<D2D1CommandList, PresentError> {
         let dc = &self.dc;
+        let raw = dc.as_interface::<ID2D1DeviceContext>();
         fault_point(DisplayFault::CreateCommandList, repeat)?;
         // SAFETY: Windows API 境界。専有の DC への COM 呼び出し。
-        let list = unsafe { dc.CreateCommandList() }
+        let list = unsafe { raw.CreateCommandList() }
             .map_err(device_err("CreateCommandList(atlas)", repeat))?;
         // SAFETY: Windows API 境界。的の差し替えと記録。`BeginDraw`／`EndDraw` は本関数の中で対になる。
         unsafe {
-            dc.SetTarget(&list);
-            dc.BeginDraw();
+            raw.SetTarget(&list);
+            raw.BeginDraw();
         }
         dc.set_transform(&Matrix3x2::identity());
         let drawn = draw(dc);
         // SAFETY: Windows API 境界。直前の `BeginDraw` を閉じ、的を外す。
         let ended = unsafe {
-            let ended = dc.EndDraw(None, None);
-            dc.SetTarget(None);
+            let ended = raw.EndDraw(None, None).ok();
+            raw.SetTarget(None);
             ended
         };
+        let list = D2D1CommandList::new(list);
         drawn?;
         ended.map_err(device_err("EndDraw(atlas)", repeat))?;
         // 注入点は実呼び出しの後（前に置くと DC が `BeginDraw` のまま残る）。
@@ -439,30 +437,40 @@ impl GpuAtlas {
 
 /// 頁の絵 `page` の `rect` の外を透明とした Crop 効果の出力（座標は頁のまま）。
 fn crop(
-    dc: &ID2D1DeviceContext,
+    dc: &D2D1DeviceContext,
     page: &ID2D1Bitmap1,
-    rect: &D2D_RECT_F,
-) -> windows::core::Result<ID2D1Image> {
+    rect: &RectF,
+) -> windows_core::Result<ID2D1Image> {
+    let dc = dc.as_interface::<ID2D1DeviceContext>();
     let rect: Vec<u8> = [rect.left, rect.top, rect.right, rect.bottom]
         .iter()
         .flat_map(|v| v.to_ne_bytes())
         .collect();
-    // SAFETY: Windows API 境界。dc と page は生きていて、値は呼び出しの間だけ借りる。
+    let border = (D2D1_BORDER_MODE_SOFT as u32).to_ne_bytes();
+    let mut output = None;
+    // SAFETY: Windows API 境界。dc と page は生きていて、値は呼び出しの間だけ借りる。出の場所は生きている `Option` 1 つ。
     unsafe {
         let effect = dc.CreateEffect(&CLSID_D2D1Crop)?;
         effect.SetInput(0, page, false);
-        effect.SetValue(
-            D2D1_CROP_PROP_RECT.0 as u32,
-            D2D1_PROPERTY_TYPE_VECTOR4,
-            &rect,
-        )?;
-        effect.SetValue(
-            D2D1_CROP_PROP_BORDER_MODE.0 as u32,
-            D2D1_PROPERTY_TYPE_ENUM,
-            &(D2D1_BORDER_MODE_SOFT.0 as u32).to_ne_bytes(),
-        )?;
-        effect.GetOutput()
+        effect
+            .SetValue(
+                D2D1_CROP_PROP_RECT as u32,
+                D2D1_PROPERTY_TYPE_VECTOR4,
+                rect.as_ptr(),
+                rect.len() as u32,
+            )
+            .ok()?;
+        effect
+            .SetValue(
+                D2D1_CROP_PROP_BORDER_MODE as u32,
+                D2D1_PROPERTY_TYPE_ENUM,
+                border.as_ptr(),
+                border.len() as u32,
+            )
+            .ok()?;
+        effect.GetOutput(&mut output);
     }
+    output.ok_or_else(|| windows_core::Error::from_hresult(E_POINTER))
 }
 
 fn upload_page(
@@ -483,7 +491,7 @@ fn upload_page(
     let short = (page.stride as usize) < page.width as usize * 4
         || page.bytes.len() < page.stride as usize * page.height as usize;
     if short {
-        let e = windows::core::Error::from(windows::Win32::Foundation::E_INVALIDARG);
+        let e = windows_core::Error::from(E_INVALIDARG);
         return Err(device_err("CreateBitmap(atlas page: short bytes)", repeat)(
             e,
         ));

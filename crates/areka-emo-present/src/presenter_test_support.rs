@@ -24,8 +24,9 @@ use areka_parsers::shell::{
 };
 
 use bevy_ecs::schedule::ScheduleLabel;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use wintf::ecs::{Arrangement, GlobalArrangement, GraphicsCore, WucGraphicsResource};
+
+use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx, ID2D1Device};
 
 // ── GPU/WUC フィクスチャ（wintf の wuc_resource.rs のテストと同一方針）────────────────────
 // 本番 UI スレッドは MTA（メモリ「areka WUC は MTA スレッドで動く」）。WucGraphicsResource::new は
@@ -39,12 +40,14 @@ use wintf::ecs::{Arrangement, GlobalArrangement, GraphicsCore, WucGraphicsResour
 /// `Compositor` を要さない）。`WucGraphicsResource` は本番同様に載せたままにする。
 pub(super) fn make_world_with_gpu() -> World {
     // 各テストは専用スレッドで走る。MTA を初期化（S_FALSE/RPC_E_CHANGED_MODE は無視）。
+    // SAFETY: 予約の引数は null を渡す決まり。このスレッドの COM を初期化するだけで、既に初期化済みの結果は捨ててよい。
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
     let core = GraphicsCore::new().expect("GraphicsCore::new 失敗（HARDWARE デバイス生成）");
     let d2d = core.d2d_device().expect("GraphicsCore::d2d_device が None");
-    let wuc = WucGraphicsResource::new(d2d).expect("WucGraphicsResource::new 失敗");
+    let wuc = WucGraphicsResource::new(d2d.as_interface::<ID2D1Device>())
+        .expect("WucGraphicsResource::new 失敗");
 
     // 画面の描き手の係と、係が読む資源（描画面の生成の数えほか）ごと借りる。
     let mut world = std::mem::take(wintf::ecs::world::EcsWorld::new().world_mut());

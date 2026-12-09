@@ -41,8 +41,7 @@ tracing = { workspace = true }
 # MCP の画像の写しで PNG の IDAT を圧縮する（png_image.rs）。
 miniz_oxide = { workspace = true }
 bevy_ecs = { workspace = true }
-# ファイルを選ぶ画面（GetOpenFileNameW）の機能を本クレートで上乗せする。
-windows = { workspace = true, features = ["Win32_UI_Controls_Dialogs"] }
+windows-core = { workspace = true }
 # surface 画像の素材の表（書き出し・examples/emo-present.rs）。
 areka-emo-atlas = { path = "../areka-emo-atlas" }
 # surface の合成（MCP の dump_surface・書き出し・examples/emo-present.rs）。

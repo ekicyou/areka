@@ -15,8 +15,8 @@ fn force_idle() {
     update_drag_state(|state| *state = DragState::Idle);
 }
 
-fn null_hwnd() -> HWND {
-    HWND::default()
+fn null_hwnd() -> WindowHandle {
+    WindowHandle::from_raw(core::ptr::null_mut())
 }
 
 fn entity(idx: u32) -> Entity {
@@ -554,7 +554,7 @@ const CLOSERS: [(&str, fn() -> DragClose); 4] = [
     }),
     ("cancel_dragging", cancel_dragging),
     ("capture_lost", cancel_dragging_on_capture_lost),
-    ("release", || end_dragging_on_release(HWND::default(), None)),
+    ("release", || end_dragging_on_release(null_hwnd(), None)),
 ];
 
 /// 開始済み（JustStarted・Dragging）からの `end_dragging` は、休ませて終了の種をちょうど 1 件積む。
@@ -654,7 +654,7 @@ fn test_closing_when_not_held_returns_not_active() {
 /// 捕捉を取った窓と違う窓の離しは何もしない（OtherWindow・状態はそのまま）。同じ窓なら休ませる。
 #[test]
 fn test_release_on_other_window_returns_other_window_and_keeps_state() {
-    let other = HWND(0x1 as *mut _);
+    let other = WindowHandle::from_raw(0x1 as *mut _);
     for dragging in [false, true] {
         force_idle();
         let acc = install_handle();

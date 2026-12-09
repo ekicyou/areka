@@ -3,6 +3,10 @@ use super::test_support::{
     FILL_BGRA, Rig, build, choice_canvas_from, colored_count, count_in_x_band, glyph_items,
     layout_frame, opaque_count, require_segoe_ui_emoji,
 };
+use crate::bindings::IDWriteFactory2;
+use crate::bindings::{
+    D2D1_DRAW_TEXT_OPTIONS, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_DRAW_TEXT_OPTIONS_NONE,
+};
 use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, HighlightPaint, ResidentContent};
 use crate::draw::{DWriteMetrics, FontCatalog, ResolvedFont};
 use crate::layout::WrapPlan;
@@ -11,9 +15,6 @@ use crate::state::TextLayerConfig;
 use crate::writing::WritingMode;
 use areka_parsers::balloon::{
     BalloonModel, Font, FontColor, Origin, ValidRect, WindowPosition, WordWrapPoint,
-};
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_DRAW_TEXT_OPTIONS, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_DRAW_TEXT_OPTIONS_NONE,
 };
 
 // ════ 色つきの絵文字の読み戻し ════
@@ -55,7 +56,8 @@ fn rig_with_emoji_font() -> Rig {
         .core()
         .dwrite_factory()
         .expect("GraphicsCore::dwrite_factory 失敗");
-    let fonts = FontCatalog::new(factory).expect("FontCatalog::new 失敗");
+    let fonts =
+        FontCatalog::new(factory.as_interface::<IDWriteFactory2>()).expect("FontCatalog::new 失敗");
     require_segoe_ui_emoji(&fonts);
     rig
 }
@@ -221,8 +223,13 @@ fn hovered_choice_keeps_emoji_own_colors() {
         .dwrite_factory()
         .expect("GraphicsCore::dwrite_factory 失敗")
         .clone();
-    let metrics = DWriteMetrics::new(&factory, &font, mode, &TextLayerConfig::default())
-        .expect("DWriteMetrics::new 失敗");
+    let metrics = DWriteMetrics::new(
+        factory.as_interface::<IDWriteFactory2>(),
+        &font,
+        mode,
+        &TextLayerConfig::default(),
+    )
+    .expect("DWriteMetrics::new 失敗");
     let items = glyph_items("あ😀い");
     let (_, base, window) = layout_frame(
         &items,

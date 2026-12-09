@@ -7,20 +7,21 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::bindings::*;
 use bevy_ecs::prelude::Entity;
 use tracing::{debug, error, trace};
-use windows::Win32::Foundation::*;
-use windows::Win32::UI::WindowsAndMessaging::*;
 
 use super::lifecycle::DESPAWNED_SKIP_TAG;
+use crate::ecs::window::WindowHandle;
 use crate::ecs::world::EcsWorld;
+use crate::win_style::SetWindowPosFlags;
 
 /// メッセージハンドラの戻り値型
 type HandlerResult = Option<LRESULT>;
 
 /// WM_SETCURSOR: 診断用の十字カーソル（環境変数 `WINTF_CROSSHAIR=1` のときのみ有効）。
 ///
-/// クライアント領域（`HTCLIENT`）上でカーソルを `IDC_CROSS` に差し替え、`Some(LRESULT(1))` を
+/// クライアント領域（`HTCLIENT`）上でカーソルを `IDC_CROSS` に差し替え、`Some(1)` を
 /// 返して既定処理を止める。クリック透過中（`WS_EX_TRANSPARENT`）の窓は WM_SETCURSOR を受け取ら
 /// ない（入力は背面プロセスへ抜ける）ため、**十字が出る領域＝この窓が反応する（不透過）領域**＝
 /// クリック透過の当たり判定域の可視化になる（表示と判定のズレ確認に使う）。
@@ -39,19 +40,28 @@ pub(super) fn WM_SETCURSOR(
     use std::sync::OnceLock;
     static ENABLED: OnceLock<bool> = OnceLock::new();
     // LOWORD(lparam) = ヒットテスト結果。HTCLIENT 上のみ十字化（枠・スクロールバー等は既定）。
-    let hit_test = (lparam.0 & 0xFFFF) as i32;
+    let hit_test = (lparam & 0xFFFF) as i32;
     if !*ENABLED.get_or_init(|| std::env::var_os("WINTF_CROSSHAIR").is_some())
-        || hit_test != HTCLIENT as i32
+        || hit_test != HTCLIENT
     {
-        return crate::ecs::cursor::answer::on_set_cursor(world, entity, hwnd, lparam);
+        return crate::ecs::cursor::answer::on_set_cursor(
+            world,
+            entity,
+            WindowHandle::new(hwnd),
+            lparam,
+        );
     }
     // SAFETY: Win32 境界。LoadCursorW(IDC_CROSS)→SetCursor。所有権・寿命に影響しない。
     unsafe {
-        if let Ok(cursor) = LoadCursorW(None, IDC_CROSS) {
-            let _ = SetCursor(Some(cursor));
+        let cursor = LoadCursorW(
+            std::ptr::null_mut(),
+            windows_core::PCWSTR(IDC_CROSS.0.cast()),
+        );
+        if !cursor.is_null() {
+            SetCursor(cursor);
         }
     }
-    Some(LRESULT(1))
+    Some(1)
 }
 
 /// WM_NCHITTEST: 非クライアント領域ヒットテスト
@@ -66,20 +76,20 @@ pub(super) fn WM_NCHITTEST(
     _wparam: WPARAM,
     lparam: LPARAM,
 ) -> HandlerResult {
-    use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
+    use crate::bindings::GetClientRect;
 
-    let x = (lparam.0 & 0xFFFF) as i16 as i32;
-    let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+    let x = (lparam & 0xFFFF) as i16 as i32;
+    let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
 
     unsafe {
-        use windows::Win32::Graphics::Gdi::ScreenToClient;
+        use crate::bindings::ScreenToClient;
         let mut pt = POINT { x, y };
         if !ScreenToClient(hwnd, &mut pt).as_bool() {
             return None;
         }
 
         let mut rect = RECT::default();
-        if GetClientRect(hwnd, &mut rect).is_err() {
+        if !GetClientRect(hwnd, &mut rect).as_bool() {
             return None;
         }
         if pt.x < rect.left || pt.x >= rect.right || pt.y < rect.top || pt.y >= rect.bottom {
@@ -134,20 +144,20 @@ fn leave_pointer(world: &mut bevy_ecs::world::World, window_entity: Entity, keep
 
 /// 離脱の見張り（`TME_LEAVE`）を掛ける。`WM_MOUSEMOVE` のたびに呼ぶ（状態を持たない）。
 fn track_mouse_leave(hwnd: HWND) {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{
-        TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-    };
+    use crate::bindings::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
     let mut tme = TRACKMOUSEEVENT {
         cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
-        dwFlags: TME_LEAVE,
+        dwFlags: TME_LEAVE as u32,
         hwndTrack: hwnd,
         dwHoverTime: 0,
     };
     // 失敗は debug!: 返す相手が無く、次の移動でまた呼ぶので立ち直り、warn! だと移動のたびに溢れる（`cursor/answer.rs` と同じ）。
     // SAFETY: 有効な TRACKMOUSEEVENT。
-    match unsafe { TrackMouseEvent(&mut tme) } {
-        Ok(()) => trace!(?hwnd, "TrackMouseEvent(TME_LEAVE) set"),
-        Err(e) => debug!(?hwnd, error = %e, "TrackMouseEvent(TME_LEAVE) failed"),
+    if unsafe { TrackMouseEvent(&mut tme) }.as_bool() {
+        trace!(?hwnd, "TrackMouseEvent(TME_LEAVE) set");
+    } else {
+        let e = windows_core::Error::from_thread();
+        debug!(?hwnd, error = %e, "TrackMouseEvent(TME_LEAVE) failed");
     }
 }
 
@@ -169,17 +179,17 @@ pub(super) fn WM_MOUSEMOVE(
 
     track_mouse_leave(hwnd);
 
-    let x = (lparam.0 & 0xFFFF) as i16 as i32;
-    let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+    let x = (lparam & 0xFFFF) as i16 as i32;
+    let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
 
     tracing::trace!("[WM_MOUSEMOVE] Received: x={}, y={}", x, y);
 
-    let wparam_val = wparam.0 as u32;
+    let wparam_val = wparam as u32;
     let shift = (wparam_val & 0x04) != 0; // MK_SHIFT
     let ctrl = (wparam_val & 0x08) != 0; // MK_CONTROL
 
     // ドラッグ中のSetWindowPosはWorld借用外で実行する（WM_WINDOWPOSCHANGED同期発火対策）
-    let mut deferred_set_window_pos: Option<(HWND, i32, i32)> = None;
+    let mut deferred_set_window_pos: Option<(WindowHandle, i32, i32)> = None;
 
     {
         if let Ok(mut world_borrow) = world.try_borrow_mut() {
@@ -355,12 +365,12 @@ pub(super) fn WM_MOUSEMOVE(
                 new_y,
                 0,
                 0,
-                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                SetWindowPosFlags((SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32),
             )
         } {
             error!(
                 event = "drag_move_window_failed",
-                hwnd = ?drag_hwnd,
+                hwnd = ?drag_hwnd.hwnd(),
                 x = new_x,
                 y = new_y,
                 error = %e,
@@ -369,7 +379,7 @@ pub(super) fn WM_MOUSEMOVE(
         }
     }
 
-    Some(LRESULT(0))
+    Some(0)
 }
 
 /// ドラッグの式の始めの値を選ぶ。live（ドラッグ対象の DraggingState）があれば
@@ -411,7 +421,7 @@ pub(super) fn WM_MOUSELEAVE(
         leave_pointer(world_borrow.world_mut(), window_entity, None);
     }
 
-    Some(LRESULT(0))
+    Some(0)
 }
 
 #[cfg(test)]

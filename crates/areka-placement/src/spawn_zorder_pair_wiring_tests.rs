@@ -26,12 +26,12 @@
 //! 逆順に載せた対照を同じファイルに置き、そちらでは要求が未消費のまま残ることを固定する
 //! （＝主張が実際に赤になりうることの較正）。
 
+use crate::bindings::HWND;
+use crate::bindings::{GW_OWNER, GetWindow};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use tracing::Level;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
-use windows::core::w;
+use windows_core::w;
 use wintf::ecs::{
     FrameFinalize, KeepDirectlyAbove, ReassertZOrder, ZOrderPairStrategy,
     apply_zorder_pair_maintenance, establish_owner_links,
@@ -50,7 +50,7 @@ use log_capture_kit::capture;
 /// OS 側が持つ owner を読み戻す（`GetWindow(GW_OWNER)`）。owner 無しは `None`。
 fn owner_of(hwnd: HWND) -> Option<HWND> {
     // SAFETY: Win32 境界。読み取りのみ。
-    unsafe { GetWindow(hwnd, GW_OWNER) }.ok()
+    Some(unsafe { GetWindow(hwnd, GW_OWNER as u32) }).filter(|h| !h.is_null())
 }
 
 /// 実窓 2 枚とペア宣言済みの World を組む。返すのは（World, バルーン entity, 両ハンドル）。

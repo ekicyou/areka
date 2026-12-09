@@ -12,12 +12,14 @@ use super::test_support::{
     FILL_BGRA, R_FONTS, Rig, bgra_x_span, bgra_y_span, block_axis_ink_span, glyph_items,
     live_diff_model_font,
 };
+use crate::bindings::{DWRITE_LINE_METRICS, IDWriteFactory2, IDWriteTextFormat};
 use crate::canvas::{ContentCanvas, ResidentContent};
 use crate::choice::{
     ResolvedChoiceStyle, annotate_lines, decorate_canvas, derive_hit_rows, highlight_band_offset,
     line_bands, to_window_physical,
 };
 use crate::cursor_tag::CursorWarnGuard;
+use crate::draw::test_support::shared_factory;
 use crate::draw::{
     DWriteMetrics, FontCatalog, ResolvedFont, create_line_layout, create_text_format,
     measure_font_metrics,
@@ -30,10 +32,6 @@ use crate::region::{ScaleContract, TextRegion};
 use crate::state::{ChoiceSpan, SpanKind, TextItem, TextLayerConfig};
 use crate::writing::WritingMode;
 use areka_sakura::contract::ActorKey;
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_LINE_METRICS, IDWriteFactory2,
-};
-use wintf::com::dwrite::dwrite_create_factory;
 
 /// 測る書体（本番と同じ `FontCatalog::pick` に通す）。先頭が書体の行間を持つ書体。
 const GAP_FONTS: [&str; 3] = ["游ゴシック", "Yu Gothic UI", "ＭＳ ゴシック"];
@@ -45,12 +43,16 @@ const GAP_WORDS: [&str; 2] = ["あいうえお", "漢字選択肢"];
 fn char_box(factory: &IDWriteFactory2, picked: &ResolvedFont, em: f32, tag: &str) -> (f32, f32) {
     let mode = WritingMode::HorizontalTb;
     let format = create_text_format(factory, picked, mode).expect("TextFormat 生成");
-    let layout = create_line_layout(factory, "あ", &format, em, mode).expect("create_line_layout");
+    let format = format.as_interface::<IDWriteTextFormat>();
+    let layout = create_line_layout(factory, "あ", format, em, mode).expect("create_line_layout");
     let mut lm = [DWRITE_LINE_METRICS::default(); 4];
     let mut count = 0;
-    unsafe { layout.GetLineMetrics(Some(&mut lm), &mut count) }.expect("GetLineMetrics");
+    // SAFETY: Windows API 境界。出力先は呼び出しの間生きている局所の変数で、配列なら長さはその要素の数。
+    unsafe { layout.GetLineMetrics(Some(lm.as_mut_ptr()), lm.len() as u32, &mut count) }
+        .ok()
+        .expect("GetLineMetrics");
     assert!(count > 0, "{tag} 行が 0 本");
-    let fm = measure_font_metrics(factory, &format).expect("書体の寸法");
+    let fm = measure_font_metrics(factory, format).expect("書体の寸法");
     let upem = f32::from(fm.designUnitsPerEm);
     let (ascent, descent) = (
         f32::from(fm.ascent) / upem * em,
@@ -443,7 +445,7 @@ fn readback_case(
 /// 赤の確かめは組ごとに集めて最後に 1 度だけ落とす。測った数は標準出力へ出る（`--nocapture`）。
 #[test]
 fn line_gap_band_covers_char_box_readback() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let mut rig = Rig::new();
     let (yu_gothic, expect) = R_FONTS[1];
     let fonts = [
@@ -533,7 +535,7 @@ fn line_gap_metrics_band_follows_the_big_glyph_of_the_line() {
 /// 基線・下線の有無で答えが変わらない（既定の見た目と、試験用書式を通る太字の見た目の両方）。
 #[test]
 fn real_metrics_read_glyph_ink_from_the_probe_layout() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let em = 28.0;
     let model = live_diff_model_font(Some("Yu Gothic UI"), Some(28));
     let font = ResolvedFont::resolve(&model);
@@ -649,7 +651,7 @@ fn ink_pixels_below(px: &[u8], w: u32, h: u32, y_from: u32, skip: &[u32]) -> usi
 /// 見える窓は変わらず、面の寸は文字の領域のまま。
 #[test]
 fn bottom_row_ink_is_drawn_inside_the_text_area() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let mut rig = Rig::new();
     let mode = WritingMode::HorizontalTb;
     let model = live_diff_model_font(Some("Yu Gothic UI"), Some(CLIP_EM as u32));
@@ -803,7 +805,7 @@ fn bottom_row_ink_is_drawn_inside_the_text_area() {
 /// 最下行の越えは、どちらの面でも最上行の余地の内に収まる（全体を上へ寄せて 1 行も送らずに済む）。
 #[test]
 fn bottom_row_overshoot_fits_in_the_top_row_room_with_real_metrics() {
-    let factory = dwrite_create_factory(DWRITE_FACTORY_TYPE_SHARED).expect("DWrite factory");
+    let factory = shared_factory().expect("DWrite factory");
     let mode = WritingMode::HorizontalTb;
     let model = live_diff_model_font(Some("Yu Gothic UI"), Some(CLIP_EM as u32));
     let font = ResolvedFont::resolve(&model);

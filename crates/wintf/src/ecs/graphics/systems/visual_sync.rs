@@ -1,4 +1,6 @@
 use super::init::format_entity_name;
+use crate::bindings::ContainerVisual;
+use crate::com::shared::Visual as WucVisual;
 use crate::ecs::common::ancestors;
 use crate::ecs::graphics::{
     AutoPromotion, ChildClass, GraphicsCommandList, HostAnswer, OwnSurface, OwnerProps, Phase,
@@ -11,8 +13,7 @@ use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use tracing::{debug, error, warn};
-use windows::UI::Composition::{ContainerVisual, Visual as WucVisual};
-use windows::core::Interface;
+use windows_core::Interface;
 use windows_numerics::{Matrix3x2, Matrix4x4, Vector2, Vector3};
 
 /// 木の同期の係が子として書き換える部品（ChildOf + VisualGraphics を持つ全 Entity）
@@ -58,7 +59,7 @@ type PropertySyncFilter = Or<(
 
 /// 同じ WUC の見た目か（控えは `VisualGraphics::visual()` の複製なので同じポインタになる）。
 fn same_visual(a: Option<&WucVisual>, b: &WucVisual) -> bool {
-    a.is_some_and(|a| a.as_raw() == b.as_raw())
+    a.is_some_and(|a| a.get().as_raw() == b.get().as_raw())
 }
 
 /// 子の種類の決めに読む部品（3 部品・節・手動の目印・上げ下げの相）。
@@ -178,9 +179,10 @@ pub fn visual_hierarchy_sync_system(
     // 付け替えた子を古い親の子から外す（親が先に消えた場合があるので debug!）
     for (old_parent, child) in &detach {
         if let Err(e) = old_parent
+            .get()
             .cast::<ContainerVisual>()
             .and_then(|cv| cv.Children())
-            .and_then(|c| c.Remove(child))
+            .and_then(|c| c.Remove(child.get()))
         {
             debug!(error = ?e, "[visual_hierarchy_sync] Remove from old parent failed");
         }
@@ -241,6 +243,7 @@ pub fn visual_hierarchy_sync_system(
         // 親の VisualCollection を取得（基底 Visual は Children を持たないため
         // ContainerVisual へ cast する）。
         let parent_children = match parent_visual
+            .get()
             .cast::<ContainerVisual>()
             .and_then(|cv| cv.Children())
         {
@@ -281,7 +284,7 @@ pub fn visual_hierarchy_sync_system(
             let child_fallback = format!("Entity({:?})", child_entity);
             let child_display = child_name_str.as_deref().unwrap_or(&child_fallback);
 
-            if let Err(e) = parent_children.InsertAtBottom(&child_visual) {
+            if let Err(e) = parent_children.InsertAtBottom(child_visual.get()) {
                 error!(
                     child = %child_display,
                     depth = parent_depth + 1,
@@ -343,7 +346,7 @@ pub fn visual_property_sync_system(
         placement,
     ) in owners.iter_many(targets)
     {
-        let Some(visual_com) = vg.visual() else {
+        let Some(visual_com) = vg.visual().map(|v| v.get()) else {
             continue;
         };
 
@@ -400,8 +403,8 @@ pub fn visual_property_sync_system(
             }
             if let Some((w, h)) = size_px
                 && let Err(e) = visual_com.SetSize(Vector2 {
-                    X: w as f32,
-                    Y: h as f32,
+                    x: w as f32,
+                    y: h as f32,
                 })
             {
                 error!(

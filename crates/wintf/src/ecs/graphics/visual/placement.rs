@@ -67,35 +67,35 @@ pub(crate) fn wuc_transform(to_parent_dip: Matrix3x2, scale: f32) -> WucTransfor
     const EPS: f32 = 1e-6;
     let m = to_parent_dip;
     // 局所の内容も親の Visual も物理ピクセルなので、一様な拡大では線形の部分はそのまま・平行移動だけ拡大する
-    let (tx, ty) = (m.M31 * scale, m.M32 * scale);
-    let translation_only = (m.M11 - 1.0).abs() < EPS
-        && (m.M22 - 1.0).abs() < EPS
-        && m.M12.abs() < EPS
-        && m.M21.abs() < EPS;
+    let (tx, ty) = (m.m31 * scale, m.m32 * scale);
+    let translation_only = (m.m11 - 1.0).abs() < EPS
+        && (m.m22 - 1.0).abs() < EPS
+        && m.m12.abs() < EPS
+        && m.m21.abs() < EPS;
     if translation_only {
         return WucTransform::Offset(Vector3 {
-            X: tx,
-            Y: ty,
-            Z: 0.0,
+            x: tx,
+            y: ty,
+            z: 0.0,
         });
     }
     WucTransform::Matrix(Matrix4x4 {
-        M11: m.M11,
-        M12: m.M12,
-        M13: 0.0,
-        M14: 0.0,
-        M21: m.M21,
-        M22: m.M22,
-        M23: 0.0,
-        M24: 0.0,
-        M31: 0.0,
-        M32: 0.0,
-        M33: 1.0,
-        M34: 0.0,
-        M41: tx,
-        M42: ty,
-        M43: 0.0,
-        M44: 1.0,
+        m11: m.m11,
+        m12: m.m12,
+        m13: 0.0,
+        m14: 0.0,
+        m21: m.m21,
+        m22: m.m22,
+        m23: 0.0,
+        m24: 0.0,
+        m31: 0.0,
+        m32: 0.0,
+        m33: 1.0,
+        m34: 0.0,
+        m41: tx,
+        m42: ty,
+        m43: 0.0,
+        m44: 1.0,
     })
 }
 
@@ -139,9 +139,9 @@ pub(crate) fn owner_props(
         },
         Some(PlacementKind::Auto { origin_px, size_px }) => OwnerProps {
             transform: WucTransform::Offset(Vector3 {
-                X: origin_px.0 as f32,
-                Y: origin_px.1 as f32,
-                Z: 0.0,
+                x: origin_px.0 as f32,
+                y: origin_px.1 as f32,
+                z: 0.0,
             }),
             opacity: 1.0,
             size_px: Some(*size_px),
@@ -218,17 +218,17 @@ pub(crate) fn merged_clip(
 
 /// 行が点の 3x2 行列の逆。潰れた行列は無し。
 pub(crate) fn invert(m: Matrix3x2) -> Option<Matrix3x2> {
-    let det = m.M11 * m.M22 - m.M12 * m.M21;
+    let det = m.m11 * m.m22 - m.m12 * m.m21;
     if !det.is_finite() || det.abs() < 1e-12 {
         return None;
     }
     Some(Matrix3x2 {
-        M11: m.M22 / det,
-        M12: -m.M12 / det,
-        M21: -m.M21 / det,
-        M22: m.M11 / det,
-        M31: (m.M21 * m.M32 - m.M22 * m.M31) / det,
-        M32: (m.M12 * m.M31 - m.M11 * m.M32) / det,
+        m11: m.m22 / det,
+        m12: -m.m12 / det,
+        m21: -m.m21 / det,
+        m22: m.m11 / det,
+        m31: (m.m21 * m.m32 - m.m22 * m.m31) / det,
+        m32: (m.m12 * m.m31 - m.m11 * m.m32) / det,
     })
 }
 

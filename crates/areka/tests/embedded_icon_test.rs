@@ -15,13 +15,24 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use windows::Win32::Foundation::{FreeLibrary, HMODULE};
-use windows::Win32::System::LibraryLoader::{
-    FindResourceW, LOAD_LIBRARY_AS_DATAFILE, LoadLibraryExW, LoadResource, LockResource,
-    SizeofResource,
+use windows_core::{HSTRING, PCSTR, PCWSTR};
+
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    reason = "テストごとに使う名が違い、束縛を共有するため"
+)]
+#[path = "support/bindings.rs"]
+mod bindings;
+
+use bindings::{
+    FindResourceW, FreeLibrary, HMODULE, LOAD_LIBRARY_AS_DATAFILE, LoadLibraryExW, LoadResource,
+    LockResource, RT_GROUP_ICON, RT_ICON, RT_MANIFEST, SizeofResource,
 };
-use windows::Win32::UI::WindowsAndMessaging::{RT_GROUP_ICON, RT_ICON, RT_MANIFEST};
-use windows::core::{HSTRING, PCWSTR};
 
 /// 組の番号（資源の番号の表）。下流は自分の定数を持つ。テストの中だけの値。
 const APP_GROUP: u16 = 1;
@@ -45,16 +56,23 @@ impl Drop for DataModule {
 
 impl DataModule {
     /// 種別 `kind` の番号 `id` の資源のバイト。無ければ `None`。
-    fn resource(&self, kind: PCWSTR, id: u16) -> Option<&[u8]> {
-        // SAFETY: 番号の資源名（MAKEINTRESOURCE）を渡し、得たポインタは self が生きる間だけ有効な
-        // 読み取り専用の領域として、SizeofResource の大きさの分だけ借りる。
+    fn resource(&self, kind: PCSTR, id: u16) -> Option<&[u8]> {
+        // SAFETY: 番号の資源名と種別（どちらも MAKEINTRESOURCE）を渡し、得たポインタは self が生きる間だけ
+        // 有効な読み取り専用の領域として、SizeofResource の大きさの分だけ借りる。
         unsafe {
-            let info = FindResourceW(Some(self.0), PCWSTR(id as usize as *const u16), kind);
-            if info.is_invalid() {
+            let info = FindResourceW(
+                self.0,
+                PCWSTR(id as usize as *const u16),
+                PCWSTR(kind.0.cast()),
+            );
+            if info.is_null() {
                 return None;
             }
-            let size = SizeofResource(Some(self.0), info) as usize;
-            let data = LoadResource(Some(self.0), info).ok()?;
+            let size = SizeofResource(self.0, info) as usize;
+            let data = LoadResource(self.0, info);
+            if data.is_null() {
+                return None;
+            }
             let ptr = LockResource(data) as *const u8;
             if ptr.is_null() {
                 return None;
@@ -145,10 +163,18 @@ fn ico_images(path: &Path, defects: &mut Vec<String>) -> BTreeMap<u32, Vec<u8>> 
 fn defects_of(exe: &Path) -> Vec<String> {
     let name = HSTRING::from(exe);
     // SAFETY: データとして写すだけでコードは動かさない。得たハンドルは DataModule が閉じる。
-    let module = match unsafe { LoadLibraryExW(&name, None, LOAD_LIBRARY_AS_DATAFILE) } {
-        Ok(h) => DataModule(h),
-        Err(e) => return vec![format!("{} を開けません: {e}", exe.display())],
+    let raw = unsafe {
+        LoadLibraryExW(
+            PCWSTR(name.as_ptr()),
+            std::ptr::null_mut(),
+            LOAD_LIBRARY_AS_DATAFILE as u32,
+        )
     };
+    if raw.is_null() {
+        let e = windows_core::Error::from_thread();
+        return vec![format!("{} を開けません: {e}", exe.display())];
+    }
+    let module = DataModule(raw);
     let icon_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("icon");
     let mut defects = Vec::new();
 

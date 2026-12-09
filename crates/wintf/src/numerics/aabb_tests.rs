@@ -71,12 +71,12 @@ fn transform_axis_aligned_and_flip_orders_corners() {
     let m = Matrix3x2::translation(10.0, 20.0);
     assert_rect(a.transform(m), r(11.0, 22.0, 13.0, 25.0));
     let flip = Matrix3x2 {
-        M11: -1.0,
-        M12: 0.0,
-        M21: 0.0,
-        M22: -2.0,
-        M31: 0.0,
-        M32: 0.0,
+        m11: -1.0,
+        m12: 0.0,
+        m21: 0.0,
+        m22: -2.0,
+        m31: 0.0,
+        m32: 0.0,
     };
     assert_rect(a.transform(flip), r(-3.0, -10.0, -1.0, -4.0));
 }
@@ -86,22 +86,22 @@ fn transform_rotation_gives_bounding_box() {
     let a = r(0.0, 0.0, 4.0, 2.0);
     // 90 度: (x, y) -> (-y, x)
     let rot90 = Matrix3x2 {
-        M11: 0.0,
-        M12: 1.0,
-        M21: -1.0,
-        M22: 0.0,
-        M31: 0.0,
-        M32: 0.0,
+        m11: 0.0,
+        m12: 1.0,
+        m21: -1.0,
+        m22: 0.0,
+        m31: 0.0,
+        m32: 0.0,
     };
     assert_rect(a.transform(rot90), r(-2.0, 0.0, 0.0, 4.0));
     let (s, c) = 45f32.to_radians().sin_cos();
     let rot45 = Matrix3x2 {
-        M11: c,
-        M12: s,
-        M21: -s,
-        M22: c,
-        M31: 0.0,
-        M32: 0.0,
+        m11: c,
+        m12: s,
+        m21: -s,
+        m22: c,
+        m31: 0.0,
+        m32: 0.0,
     };
     let h = 2f32.sqrt();
     assert_rect(
@@ -122,9 +122,30 @@ fn transform_empty_or_nan_stays_empty() {
     );
     let a = r(0.0, 0.0, 1.0, 1.0);
     let mut nan_m = m;
-    nan_m.M31 = NAN;
+    nan_m.m31 = NAN;
     assert_eq!(a.transform(nan_m), Aabb::EMPTY, "NaN の行列（軸に沿う）");
     let mut nan_skew = nan_m;
-    nan_skew.M12 = 0.5;
+    nan_skew.m12 = 0.5;
     assert_eq!(a.transform(nan_skew), Aabb::EMPTY, "NaN の行列（一般）");
+}
+
+#[test]
+fn rect_f_has_the_layout_of_d2d_rect_f_and_round_trips() {
+    use core::mem::{align_of, size_of};
+    assert_eq!(size_of::<RectF>(), size_of::<D2D_RECT_F>());
+    assert_eq!(align_of::<RectF>(), align_of::<D2D_RECT_F>());
+    assert_eq!(size_of::<Aabb>(), size_of::<D2D_RECT_F>());
+
+    let original = RectF {
+        left: -1.5,
+        top: 2.0,
+        right: 30.25,
+        bottom: 40.0,
+    };
+    let d2d = to_rect_f(original);
+    assert_eq!(
+        (d2d.left, d2d.top, d2d.right, d2d.bottom),
+        (-1.5, 2.0, 30.25, 40.0)
+    );
+    assert_eq!(from_rect_f(d2d), original);
 }

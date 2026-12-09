@@ -92,8 +92,7 @@ use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use std::path::PathBuf;
 use tracing_subscriber::EnvFilter;
-use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::Result;
+use windows_core::Result;
 
 use wintf::ecs::clickthrough::ClickThroughRegistryHandle;
 use wintf::ecs::layout::HitTest;
@@ -104,6 +103,20 @@ use wintf::ecs::{
     WindowStyle, WucGraphicsResource,
 };
 use wintf::*;
+
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    reason = "例ごとに使う名が違い、束縛を共有するため"
+)]
+#[path = "../tests/support/bindings.rs"]
+mod bindings;
+
+use bindings::{WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE};
 
 use areka_emo_atlas::{AtlasTable, WicDecoderArm};
 use areka_emo_compose::{BindSet, ComposedSurface, Composer, EmoWorld, PatternState, ScaleRatio};

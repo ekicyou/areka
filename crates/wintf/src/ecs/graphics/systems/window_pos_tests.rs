@@ -1,7 +1,7 @@
 //! 装置の失いで描画の木の単位矩形（古い工場の図形）が空になること（外のテストからは見えない欄）。
 
 use super::*;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
+use crate::bindings::D2D_RECT_F;
 
 #[test]
 fn invalidate_clears_draw_tree_unit_rect() {
@@ -10,6 +10,7 @@ fn invalidate_clears_draw_tree_unit_rect() {
         graphics
             .d2d_factory()
             .expect("factory")
+            .get()
             .CreateRectangleGeometry(&D2D_RECT_F {
                 left: 0.0,
                 top: 0.0,

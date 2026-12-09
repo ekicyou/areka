@@ -639,7 +639,7 @@ fn drag_end_clears_the_awaiting_reapply_mark() {
 /// `warn!` する。持ち主のキャラ窓の位置が印のバルーンも同じ（記録を書かない）。
 #[test]
 fn a_sentinel_position_is_not_shifted() {
-    use windows::Win32::UI::WindowsAndMessaging::CW_USEDEFAULT;
+    use crate::bindings::CW_USEDEFAULT;
 
     let (mut world, window) = char_world(Anchor::Free, CW_USEDEFAULT, CW_USEDEFAULT);
     let _residue = drain_window_pos_commands();

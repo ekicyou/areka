@@ -1,15 +1,14 @@
 //! 合成の色空間から引く途中の入れ物の形式と精度・描画面の形式・色の変換。
 
 use bevy_ecs::prelude::Component;
-use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_BUFFER_PRECISION_16BPC_FLOAT, D2D1_BUFFER_PRECISION_UNKNOWN, ID2D1DeviceContext,
+use windows_core::Interface;
+
+use crate::bindings::{
+    D2D1_BUFFER_PRECISION_16BPC_FLOAT, D2D1_BUFFER_PRECISION_UNKNOWN, D2D1_RENDERING_CONTROLS,
+    DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709, DXGI_FORMAT_B8G8R8A8_UNORM,
+    DXGI_FORMAT_R16G16B16A16_FLOAT, DirectXAlphaMode, DirectXPixelFormat, ID2D1DeviceContext,
 };
-use windows::Win32::Graphics::Dxgi::Common::{
-    DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709, DXGI_COLOR_SPACE_TYPE, DXGI_FORMAT,
-    DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT,
-};
+use crate::ecs::types::ColorF;
 
 /// 合成の色空間（描画面の木の根に付ける）。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Component)]
@@ -22,7 +21,7 @@ pub enum ComposeMode {
 }
 
 /// 合成の色空間の途中の入れ物の形式。
-pub const fn intermediate_format(mode: ComposeMode) -> DXGI_FORMAT {
+pub const fn intermediate_format(mode: ComposeMode) -> i32 {
     match mode {
         ComposeMode::U8 => DXGI_FORMAT_B8G8R8A8_UNORM,
         ComposeMode::F16 => DXGI_FORMAT_R16G16B16A16_FLOAT,
@@ -38,22 +37,22 @@ pub const fn pixel_bytes(mode: ComposeMode) -> usize {
 }
 
 /// 当たりの ID の描き先の形式（8 ビット）。
-pub const ID_FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
+pub const ID_FORMAT: i32 = DXGI_FORMAT_B8G8R8A8_UNORM;
 
 /// 描画面の形式と色の空間。
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct SurfaceFormat {
-    pub dxgi: DXGI_FORMAT,
-    pub wuc: DirectXPixelFormat,
-    pub alpha: DirectXAlphaMode,
-    pub color_space: DXGI_COLOR_SPACE_TYPE,
+    pub dxgi: i32,
+    pub wuc: i32,
+    pub alpha: i32,
+    pub color_space: i32,
 }
 
 /// 描画面の形式（f16・α 掛け済み・scRGB）。
 pub const SURFACE_FORMAT: SurfaceFormat = SurfaceFormat {
     dxgi: DXGI_FORMAT_R16G16B16A16_FLOAT,
-    wuc: DirectXPixelFormat::R16G16B16A16Float,
-    alpha: DirectXAlphaMode::Premultiplied,
+    wuc: DirectXPixelFormat::R16G16B16A16Float.0,
+    alpha: DirectXAlphaMode::Premultiplied.0,
     color_space: DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709,
 };
 
@@ -150,10 +149,10 @@ pub fn rows_to_bgra8(mapped: &[u8], pitch: u32, size: (u32, u32), mode: ComposeM
 }
 
 /// 数で与える色（sRGB）を合成の色空間の筆の色にする（`F16` は r・g・b を線形へ・α はそのまま）。
-pub fn brush_color(srgb: D2D1_COLOR_F, mode: ComposeMode) -> D2D1_COLOR_F {
+pub fn brush_color(srgb: ColorF, mode: ComposeMode) -> ColorF {
     match mode {
         ComposeMode::U8 => srgb,
-        ComposeMode::F16 => D2D1_COLOR_F {
+        ComposeMode::F16 => ColorF {
             r: srgb_to_linear(srgb.r),
             g: srgb_to_linear(srgb.g),
             b: srgb_to_linear(srgb.b),
@@ -163,7 +162,8 @@ pub fn brush_color(srgb: D2D1_COLOR_F, mode: ComposeMode) -> D2D1_COLOR_F {
 }
 
 /// 描く回の始めに D2D の途中の精度を合成の色空間に合わせる（タイルの大きさは今のまま）。
-pub fn prepare_dc(dc: &ID2D1DeviceContext, mode: ComposeMode) {
+pub fn prepare_dc<T: Interface>(dc: &T, mode: ComposeMode) {
+    let dc: &ID2D1DeviceContext = dc.as_interface();
     // DC は前の回の設定を持ち越すので、U8 でも既定へ書き戻す。
     let precision = match mode {
         ComposeMode::U8 => D2D1_BUFFER_PRECISION_UNKNOWN,
@@ -171,7 +171,8 @@ pub fn prepare_dc(dc: &ID2D1DeviceContext, mode: ComposeMode) {
     };
     // SAFETY: dc は生きた device context で、controls は呼び出しの間だけ借りる。
     unsafe {
-        let mut controls = dc.GetRenderingControls();
+        let mut controls = D2D1_RENDERING_CONTROLS::default();
+        dc.GetRenderingControls(&mut controls);
         controls.bufferPrecision = precision;
         dc.SetRenderingControls(&controls);
     }

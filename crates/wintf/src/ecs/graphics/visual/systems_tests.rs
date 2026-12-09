@@ -5,11 +5,11 @@ use super::draw_content_test_support::solid_rect_content;
 use super::promotion::{Phase, SurfaceReadiness};
 use super::promotion_shape::Ineligible;
 use super::*;
+use crate::bindings::D2D_RECT_F;
 use crate::ecs::world::{EcsWorld, PreRenderSurface};
 use crate::ecs::{GraphicsCommandList, Window};
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::system::RunSystemOnce;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 
 fn rect() -> D2D_RECT_F {
     D2D_RECT_F {
@@ -252,7 +252,7 @@ fn tree_edits_catch_group_removal() {
 #[test]
 fn unit_rect_recreated_after_device_loss_recovery() {
     use crate::ecs::graphics::{GraphicsCore, invalidate_dependent_components};
-    use windows::core::Interface;
+    use windows_core::Interface;
 
     let mut ecs = EcsWorld::new();
     let world = ecs.world_mut();
@@ -378,7 +378,7 @@ fn unchanged_round_neither_rebuilds_nor_marks() {
 /// 描く中身の混ぜ方を変えた回に列が組み直され、新しい混ぜ方と同一性で描き直しの印が立つ。
 #[test]
 fn mix_mode_change_rebuilds_and_marks_dirty() {
-    use windows::Win32::Graphics::Direct2D::Common::D2D1_BLEND_MODE_MULTIPLY;
+    use crate::bindings::D2D1_BLEND_MODE_MULTIPLY;
     let mut ecs = EcsWorld::new();
     let (owner, node) = built_owner_and_node(&mut ecs);
     let world = ecs.world_mut();

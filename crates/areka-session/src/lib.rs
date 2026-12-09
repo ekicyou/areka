@@ -1,5 +1,15 @@
 //! 本体に頼る切替・読み直し・起動・終わる相の層。モジュールの宣言だけ。
 
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+mod bindings;
+
 /// 本体の口の束の中身と据え付け（`areka_runtime::session_hooks::SessionHooks`）。
 pub mod hooks;
 

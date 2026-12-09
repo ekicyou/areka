@@ -35,7 +35,6 @@ use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
 #[cfg(test)]
 use sample_ghost_kit::SampleRoot;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use wintf::AppExit;
 use wintf::ecs::Input;
 
@@ -285,7 +284,10 @@ impl SwitchRig {
     fn assemble(sample: RigSample, body: BodySystems, scripts: Vec<(&str, FakeShiori)>) -> Self {
         // SAFETY: 引数は有効な定数で、S_FALSE（既初期化）も RPC_E_CHANGED_MODE も戻り値ごと捨てる。呼んだスレッドの COM の状態以外に触れない。
         unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let _ = crate::bindings::CoInitializeEx(
+                std::ptr::null_mut(),
+                crate::bindings::COINIT_MULTITHREADED as u32,
+            );
         }
         let root = BasewareRoot::new(sample.root.clone());
         let inner = sample.ghost.join("balloon");

@@ -3,9 +3,9 @@
 use super::composite::create_bitmap;
 use super::id_target::*;
 use super::visual::emit_test_support::*;
+use crate::bindings::*;
 use std::num::NonZeroU32;
 use std::sync::Arc;
-use windows::Win32::Graphics::Direct2D::*;
 use windows_numerics::Matrix3x2;
 
 const SIZE: (u32, u32) = (320, 300);
@@ -39,15 +39,22 @@ fn pixels(dc: &ID2D1DeviceContext, target: &IdTarget) -> Vec<[u8; 4]> {
     let mut out = Vec::with_capacity((w * h) as usize);
     // SAFETY: Windows API 境界。`Map(READ)` の `bits` は少なくとも `pitch * h` バイトを指す。
     unsafe {
-        staging.CopyFromBitmap(None, target.bitmap(), None).unwrap();
-        let mapped = staging.Map(D2D1_MAP_OPTIONS_READ).unwrap();
+        staging
+            .CopyFromBitmap(None, target.bitmap(), None)
+            .ok()
+            .unwrap();
+        let mut mapped = D2D1_MAPPED_RECT::default();
+        staging
+            .Map(D2D1_MAP_OPTIONS_READ, &mut mapped)
+            .ok()
+            .unwrap();
         for y in 0..h as usize {
             let row = mapped.bits.add(y * mapped.pitch as usize);
             for x in 0..w as usize {
                 out.push(*(row.add(x * 4) as *const [u8; 4]));
             }
         }
-        staging.Unmap().unwrap();
+        staging.Unmap().ok().unwrap();
     }
     out
 }
@@ -154,7 +161,9 @@ fn paint_restores_shared_dc_and_counts_generations() {
     assert_eq!(target.generation(), 2);
     // SAFETY: Windows API 境界。
     unsafe {
-        assert!(dc.GetTarget().is_err());
+        let mut target = None;
+        dc.GetTarget(&mut target);
+        assert!(target.is_none());
         let mut m = Matrix3x2::default();
         dc.GetTransform(&mut m);
         assert_eq!(m, Matrix3x2::identity());
@@ -303,8 +312,10 @@ fn pictures_of_another_device_fail_the_paint() {
     let refused = target.paint_with(&other, &[mask_shape(3, &mask, 0, 0)], &mut pictures);
     assert!(refused.is_err());
     assert_eq!(target.generation(), 0);
+    let mut dc_target = None;
     // SAFETY: Windows API 境界。
-    assert!(unsafe { other.GetTarget() }.is_err());
+    unsafe { other.GetTarget(&mut dc_target) };
+    assert!(dc_target.is_none());
 }
 
 #[test]
@@ -421,16 +432,14 @@ fn a_pixel_neither_clear_nor_opaque_is_logged_and_unreadable() {
     unsafe {
         dc.SetTarget(target.bitmap());
         dc.BeginDraw();
-        dc.Clear(Some(
-            &windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F {
-                r: 0.25,
-                g: 0.25,
-                b: 0.25,
-                a: 0.5,
-            },
-        ));
-        dc.EndDraw(None, None).unwrap();
-        dc.SetTarget(None);
+        dc.Clear(Some(&crate::bindings::D2D1_COLOR_F {
+            r: 0.25,
+            g: 0.25,
+            b: 0.25,
+            a: 0.5,
+        }));
+        dc.EndDraw(None, None).ok().unwrap();
+        dc.SetTarget(None::<&ID2D1Image>);
     }
     let mut answer = IdRead::Empty;
     let log = crate::ecs::test_support::capture_under_filter("error", || {
