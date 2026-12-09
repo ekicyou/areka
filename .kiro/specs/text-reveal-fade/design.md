@@ -196,7 +196,7 @@ crates/areka-runtime/src/
 
 - `crates/areka-parsers/src/balloon/model.rs` — 欄 `text_reveal_raw: Option<String>`・`with_text_reveal_raw`・読み口 `text_reveal_raw()`（`vertical_raw` と同じ形。`BalloonModel::new` の引数は変えない）。
 - `crates/areka-parsers/src/balloon/parse.rs` — `get_raw(merged, "text_reveal")` を `with_text_reveal_raw` で重ねる 2 行。`mod.rs` にテストの宣言。
-- `crates/areka-emo-text/src/lib.rs` — `pub mod reveal_fade;` の宣言。
+- `crates/areka-emo-text/src/lib.rs` — `pub mod reveal_fade;` の宣言。層の検査の 2 つの一覧（`PURE_SOURCES`・`SOURCES_OUTSIDE_THE_PURE_SCAN`）へ新しいソースとテストのファイルを全部載せ（windows 系のクレートと `wintf::com` に触れないファイルは `PURE_SOURCES`、COM 層の `viewbox_draw_fade.rs` とそのテストは `SOURCES_OUTSIDE_THE_PURE_SCAN`）、`PURE_SOURCES` の母数の数（今 94）を載せた数だけ増やす。この一覧と数の行は、ソースファイルを足す spec が必ず直す台帳で（ウェーブ C39 でこの席を持つのはこの spec だけ）、要件 1.4 の「書き換えない」の外に置く。
 - `crates/areka-emo-text/src/state.rs` — `RevealSchedule` に欄 `fades`、`extend_chunk` に現れ方の引数、`TextLayerState` に台本の指示と入切の 2 欄、`apply_cue` の `Custom` の腕に `\![text,reveal,…]` の 1 腕、`ClearAll` の腕で 2 欄を戻す、子の宣言（合わせて 20 行ほど）。
 - `crates/areka-emo-text/src/actor.rs` — `ResolvedBalloonText` に欄 `reveal: RevealMode`（2 行）。
 - `crates/areka-emo-text/src/actor_decoration.rs` — `resolve_with_background` で `RevealMode::resolve(model)` を入れる 1 行。
@@ -207,6 +207,7 @@ crates/areka-runtime/src/
 - `crates/areka-emo-text/src/viewbox_draw.rs` — 子の宣言、`ViewboxExecutor` に欄 `fade_rows`・`line_fades`、`request_clear`・`set_compose_mode` で覚えを空にする各 1 行。
 - `crates/areka-emo-text/src/viewbox_draw_record.rs` — `sync_lines` に、鍵へ切り分けを入れる 1 呼び出し・記録の閉包の分岐・同期の後の覚えの片付けの 1 呼び出し。`bake_tile`・`target_props` を兄弟のファイルから呼べる見え方にする。**`record_line_with` と `bake_tile` の本体は変えない**。
 - `crates/areka-runtime/src/frame/scale_text.rs` — `run_text_phase` に起こしの口を読む 3 行。
+- `crates/areka-runtime/src/frame.rs` — `frame_text_fade_wake_tests.rs` の宣言（`frame_receiver_wake_tests.rs` の宣言の隣）。
 - `crates/areka-runtime/src/consumer_ledger.rs`・`consumer_ledger_test_support.rs` — 行と見本を 1 つずつ。
 - `crates/areka/src/mcp/check_script_judge_tests.rs` — `\![text,reveal,…]` を「知らない命令」と答えないテストを 1 件足す（既存のテストは変えない）。
 - `doc/COMPAT_ARCHITECTURE.md` — §8 に 1 行。
@@ -214,6 +215,8 @@ crates/areka-runtime/src/
 `.kiro/steering/structure.md` の `areka-emo-text` の主要ファイルの節へ新しい 5 ファイルを足すのは、完了の段（`/kiro-complete` の文書の同期）で行う。
 
 `actor_box.rs`・`layout*.rs`・`canvas.rs`・`viewbox_draw_nodes.rs`・`viewbox_draw_render.rs`・wintf・dola・`Cargo.toml`・`Cargo.lock` は変えない。同じウェーブの `idle-talk-growth` と重なりうるのは `viewbox_draw.rs` と `viewbox_draw_record.rs` の数行だけである。
+
+`roadmap.md` のウェーブ C39 の一覧（この spec の触るファイル）に無く、この設計で触ることになったファイルは `crates/areka-emo-text/src/actor_decoration.rs`（1 行）・`crates/areka-emo-text/src/viewbox.rs`（子の宣言）・`crates/areka-parsers/src/balloon/mod.rs`（テストの宣言）・`crates/areka-runtime/src/frame.rs`（テストの宣言）・`crates/areka/src/mcp/check_script_judge_tests.rs`（テスト 1 件）である。同じウェーブのほかの spec の触るファイルとは重ならない。`idle-talk-growth` へは、emo-text の 2 つ（`actor_decoration.rs`・`viewbox.rs`）も「この spec の着地の後に回す」ファイルに入ることを申し送る。
 
 ## System Flows
 
@@ -553,7 +556,7 @@ impl LineKey {
 
 - `line_fades`: `RevealSchedule::fading` の序数を、配置の覚えの行（`FrameMemo` の `lines`）の字の数の累計で（行の番号, 行の中の番号）へ直す。配置は見えている字を項目の順に置き、行を閉じた順に出すので、序数は行の字を行の順に並べた位置に等しい。薄れている途中の字が無ければ確保せずに空を返す。
 - `gate_time`: その場所の差し込み口が見えていて、薄れている途中の字があれば `Some(frame_now)`、それ以外は `None`。配置の覚えの鍵（`FrameKey`）には入れない（配置を毎フレームやり直さない）。
-- `wants_next_frame`: 見えている差し込み口を持つ場所のどれかに薄れている途中の字があれば真。**時間で変わる見た目を足す後の spec は、この関数に自分の条件を足す**（`run_text_phase` は変えない）。
+- `wants_next_frame`: 見えている差し込み口を持つ場所のどれかに薄れている途中の字があれば真。場所の集まりと判定は `gate_time` と同じ関数から導く（提示されない場所〔潰れた場所・描画面を作れなかった場所〕のために起こしだけが続くことを作りで防ぐ）。**時間で変わる見た目を足す後の spec は、この関数に自分の条件を足す**（`run_text_phase` は変えない）。
 - 場所の既定は `layout_input` の `ResolvedBalloonText::reveal` から引く。解けていない場所は薄れている字が無いものとして扱う（提示もされない）。
 
 **Dependencies**
@@ -703,7 +706,7 @@ impl ViewboxExecutor {
 
 1. `fade_opacity`: 現れる時刻で 0・長さの半分で 0.5・長さが経てば 1・現れる前は `None`・`Instant` は現れた時刻から 1（較正: 経過を 1 フレームぶん引くと、現れる時刻のフレームが `None` になり赤）。4.1, 4.3, 4.4, 4.5, 4.8
 2. `parse_reveal` の表: `fade`→150ms・`fade,150`・`fade,0`→`Instant`・`none`・`Fade`・`fade,-1`・`fade,abc`・`fade,150ms`・`fade,150,x`・空・`fade,4294967296`（較正: 大小文字を無視する比べにすると `Fade` の行が赤）。2.1, 2.2, 2.3, 2.7, 2.8, 2.9
-3. `RevealMode::resolve`: キー無しは記録 0 行で `Instant`、読めない値は `warn!` 1 行で `Instant`（`log-capture-kit`）。parsers 側は `text_reveal,fade,150` が生文字列 `fade,150` で転記され、`balloon.*`ブレスの本体でも同じに読めること。1.1, 2.4, 2.6
+3. `RevealMode::resolve`: キー無しは記録 0 行で `Instant`、読めない値は `warn!` 1 行で `Instant`（`log-capture-kit`）。parsers 側は `text_reveal,fade,150` が生文字列 `fade,150` で転記され、`balloon.*`ブレスの本体でも同じに読めること。普通のバルーンが `fade`・箱が `none` の定義で、同じ台本の字が場所ごとに別の現れ方になること（較正: 読めない値で `warn!` を出さないと記録が 0 行で赤。既定を場所ごとでなく文字の層に 1 つ持つと箱の字もフェードして赤）。1.1, 2.4, 2.5, 2.6
 4. 台本の指示: 指示の後に足した字だけがフェード・足した後で指示を変えても前の字は変わらない・別のスコープと箱の場所の字にも効く・`ClearAll` で既定へ戻る・誤った引数は今の指示を保ち `warn!` 1 行・空回しの写しでは 0 行（較正: `ClearAll` で戻すのをやめると次の台詞の字がフェードして赤）。3.1–3.7
 5. 薄れている字の列: 間隔 50ms・長さ 150ms で `fading` が 2〜3 字を違う不透明度で返す・選択肢と印の字も同じ列に乗る・置き直し（`apply_origin_notice`）の後はずれた時刻から決まる・`Clear`／`ClearAll` の後は空（較正: 不透明度を `visible` と別の時刻で求めると数が合わず赤）。4.2, 4.6, 5.1, 8.1, 8.4, 8.5
 6. 口 2 つ: `finish_fades` の後は薄れている字が 0・その後に置き直しで時刻をずらしても 0 のまま・`finish_fades` の後に届いた字はフェードする／`set_instant_section(true)` の間に足した字は現れる時刻から 1・下ろした後の字はフェードする（較正: 不透明の境目を見ないと、置き直しの後に不透明度が下がって赤）。6.1–6.4, 5.5（`opacity_of` が同じ値を返す）
@@ -714,7 +717,7 @@ impl ViewboxExecutor {
 8. 序数と行の対応: `\_l`・選択肢・印・文節の折り返しを含む台本で、`line_fades` の指す字がその序数の字と同じ文字である（較正: 累計を 1 行ずらすと別の字を指して赤）。4.5, 5.1
 9. 門: 薄れている間は `unchanged` が偽、薄れ切ったフレームを 1 回提示した次のフレームは真。隠れた差し込み口の場所は `gate_time` が `None`（較正: `PlaceFrame` の欄を外すと、薄れている間に `unchanged` が真になり赤）。8.2, 10.1, 10.3
 10. 既定の道: キーも指示も無い台本で、行の記録の回数（`DrawStats::line_records`）と配置の作り直しの回数が、字が足されたフレームの数と同じ（較正: 切り分けの欄にいつも値を入れると記録の回数が増えて赤）。1.2, 1.3, 10.4
-11. 見えている字の数と当たり: 同じ台本・同じ時刻で、フェードありとなしの `visible_glyphs`・箱の見えている字の数・選択肢の当たりの写しが同じ。薄れている途中の選択肢の行が当たりの写しにある。7.1, 7.2
+11. 見えている字の数と当たり: 同じ台本・同じ時刻で、フェードありとなしの `visible_glyphs`・箱の見えている字の数・選択肢の当たりの写しが同じ。薄れている途中の選択肢の行が当たりの写しにある（較正: 見えている字を不透明度 1 の字だけで数えると、薄れている途中の時刻で数が合わず赤）。7.1, 7.2
 12. 起こし（runtime）: 薄れている間は `run_text_phase` が次の画面の更新を予約し、薄れ切ったフレームの後は予約しない。既定では今のテスト（`frame_receiver_wake_tests.rs`）と同じ予約だけ。台本の指示の有無でトークの終わりの時刻が同じ（較正: 起こしの分岐を外すと、薄れている間の予約が無く赤）。1.3, 7.3, 7.4, 8.2, 10.2, 10.3
 13. 受け取り手の表: `\![text,reveal,fade,150]` を文字の層の担当と答え、runtime の 12 の受け口のどれにも届かない（`samples` に足した見本を今の一致の檻が回す）。`check_script` は知らない命令と答えない（`crates/areka/src/mcp/check_script_judge_tests.rs`。較正: 表の行を外すと知らない命令の診断が出て赤）。3.8, 12.2
 
