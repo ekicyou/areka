@@ -156,7 +156,7 @@
   - _Requirements: 8.8, 10.10_
 
 - [ ] 7. 文書と網羅台帳
-- [ ] 7.1 (P) 網羅台帳の行の状態と持ち主を直す
+- [x] 7.1 (P) 網羅台帳の行の状態と持ち主を直す
   - 本 spec の 17 行を実装済みにし、読み手と書き手の定義の名前とファイル・テストの在り処・正典の URL を証拠に書き、`転記元` の 8 節の行の位置を今の位置へ直す
   - 持ち主が古い 34 行と `currentghost.balloon.mousecursor.*` の 4 行を `currentghost-property-others` へ、`currentmonitor` の 4 行を `scope-currentmonitor-property` へ付け替える。行の数は tomllib で数えて確かめる（手で数えない）
   - `currentghost-property-others` の brief の「`balloon` 以外の 41 行」を今の数（同 spec の分 38 行・`currentmonitor` の 4 行は別の spec）へ直す
