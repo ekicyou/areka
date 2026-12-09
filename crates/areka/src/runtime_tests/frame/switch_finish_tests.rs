@@ -846,6 +846,8 @@ mod box_tests;
 mod cursor_tests;
 #[path = "switch_finish_face_tests.rs"]
 mod face_tests;
+#[path = "switch_finish_props_tests.rs"]
+mod props_tests;
 #[path = "switch_reload_tests.rs"]
 mod reload_tests;
 #[path = "switch_stay_on_top_tests.rs"]

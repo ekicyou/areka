@@ -29,6 +29,7 @@ use dola::TimePoint;
 use tracing::{debug, error, info, warn};
 
 use super::balloon_face::{FaceCause, select_balloon_face};
+use super::balloon_props_install::{MeasureTools, install_scope_props};
 use super::scope_add;
 use super::{RuntimeWiring, reconcile_reported_sizes, resolve_frame_now};
 use crate::assets::actor_keyed_balloon_tables;
@@ -776,7 +777,8 @@ fn finish_balloon(
         basis.balloon.author_dpi = author_dpi;
         basis.balloon.windowpositions.clear();
     }
-    for (scope, definitions, background, _props) in scopes {
+    let tools = MeasureTools::default();
+    for (scope, definitions, background, props) in scopes {
         // 文字の層は同じフレームの再追従が新しいスロットへ結び直す（そのとき背景色も焼き直り、
         // 警告の名前の欄も新しいバルーンのフォルダ名になる）。
         let actor = ActorKey::from(scope.to_string());
@@ -785,9 +787,18 @@ fn finish_balloon(
             runtime.set_balloon_label(&actor, target.folder.clone());
             runtime.set_balloon_background(actor, background);
         }
-        // 新しい束の、今の面と同じ番号の定義を今の定義にする（windowposition も新しいバルーンの値）。
+        // 表が選んだ面（頼まれた面 → 前の面 → 0）で定義を選び、seriko が出し直す絵の面と揃える。
         wiring.balloon_definitions.insert(scope, definitions);
-        let face = wiring.balloon_faces.get(&scope).copied().unwrap_or(0);
+        let face = install_scope_props(
+            wiring,
+            world,
+            seat,
+            scope,
+            &props,
+            FaceCause::BalloonSwitch,
+            &tools,
+        )
+        .unwrap_or_else(|| wiring.balloon_faces.get(&scope).copied().unwrap_or(0));
         select_balloon_face(wiring, seat, world, scope, face, FaceCause::BalloonSwitch);
         wiring.balloon_visibility.forget_scope(scope);
     }
