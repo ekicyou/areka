@@ -192,6 +192,8 @@ crates/areka/tests/reactor_real_run.rs    # 実機の確かめ（AREKA_REACTOR_R
 - `crates/areka-session/src/session_end.rs` — 背景の書き込みの待ちの後で `stop_reactor` を呼ぶ・頭書きと「join と同期の送信」の節に reactor のスレッドの段を足す。
 - `crates/tool-bindings/src/main.rs` — `INSTRUCTIONS` に `"areka-reactor"`。
 - `crates/areka/src/thread_roles_tests.rs` — `reactor` が `actor:reactor` になることの 1 件。
+- `crates/real-run-kit/src/launch.rs` — 子の既定の環境に `AREKA_REACTOR_RUNTIME=absent` と、回の置き場へ向けた `TEMP`／`TMP` を足す。既定を外す口を 1 つ持つ。
+- `crates/areka/tests/` のうち `areka.exe` を子として起こすテスト（`smoke_boot_loop_exit.rs`・`embedded_icon_test.rs` と `*_real_run.rs`）— `real-run-kit` を通さずに起こしている所に同じ既定を渡す。
 - `.kiro/steering/tech.md` — `windows-reactor` の項（版・用途・版を上げるときの確かめ）・`windows-future`／`windows-collections` の文の直し・「Windows の API の束縛」の `areka-reactor` の例外・束縛を作る版の関係・対応する OS・環境変数 2 つ。
 - `.kiro/steering/structure.md` — `areka-reactor` の節（置き場・目的・依存・使う側・境界・終了の位置と上限）・本体の `reactor/`・`tool-bindings` の `winmd/`。
 - `README.md`・`dist/README.txt` — 対応する OS（Windows 11 以降）と通知領域のアイコンの文。
@@ -229,7 +231,7 @@ sequenceDiagram
 ```
 
 - 「reactor のスレッドを起こす」は、上流の入口 `App::run_application` を呼ぶことを指す。準備（在否の確かめ・絵の用意）が通らなければ入口を呼ばずにスレッドを終える（要件 2.13・8.2）。
-- 主スレッドが `Ready` を受ける前に起動の上限（10 秒）が来たら、帳簿が「使えない（起こせなかった）」にする。上限の時刻で刻みが 1 回回るように、起こすときに `TickWaker::wake_after` を預ける。
+- 主スレッドが `Ready` を受ける前に起動の上限（10 秒）が来たら、帳簿が「使えない（起こせなかった）」にする。上限の時刻で刻みが回るように、起こすときに `TickWaker::wake_after` を預け、「起動中」のあいだ `pump` が預け直す。
 
 ### 部品を開いて結果を受ける
 
@@ -354,7 +356,7 @@ stateDiagram-v2
 | 4.9 | 「使えない」「止まった」のときその場で返す | `Ledger` | `Admission::Answered` | — |
 | 4.10 | 仕事の失敗は「失敗」・状態は保つ | `MenuPart`・`Ledger` | `PartEnd::Failed` | — |
 | 4.11 | 受け取りをやめた結果を捨てて記録 | `Foundation` | `PendingOutcome` | — |
-| 4.12 | スレッドをまたぐ値の限り | `api`・`Foundation` | `Job`・`Event` | — |
+| 4.12 | スレッドをまたぐ値の限り | `api`・`bridge`・`Foundation`（線に載る型は `Send` の所有の値だけ＝型で守る。主スレッドが握る WinUI3 の物は起こしの口 `DispatcherQueue` だけ） | `Job`・`Event` | — |
 | 5.1 | 土台の窓を 1 つ | `XamlHost` | — | — |
 | 5.2 | 見えない・入力を受けない | `XamlHost` | — | — |
 | 5.3 | 前面の窓を変えない | `XamlHost`・`MenuPart` | — | — |
@@ -406,7 +408,7 @@ stateDiagram-v2
 | 10.4 | 自前とフォークの見積もり | spec の記録 `upstream.md` | — | — |
 | 10.5 | 上流へ返す事実 | spec の記録 `upstream.md` | — | — |
 | 11.1 | 判断の分岐を決定論テストで | `ledger_tests`・`foundation_tests`・`runtime_check_tests` | — | — |
-| 11.2 | ランタイムの無い机でも緑・窓を出さない | テストの作り（本物の入口を呼ばない） | — | — |
+| 11.2 | ランタイムの無い机でも緑・窓を出さない | テストの作り（本物の入口を呼ばない・子の areka は土台を「使えない」で走らせる）・`real-run-kit` | `AREKA_REACTOR_RUNTIME=absent` | — |
 | 11.3 | 環境変数で入口を開ける | 実機の確かめ | `AREKA_REACTOR_REAL_RUN` | — |
 | 11.4 | 排他テストの机・`target\` の下 | 実機の確かめ | — | — |
 | 11.5 | 在る机での確かめ | 実機の確かめ・`reactor::trial` | 筋書き `cycle`・`pick` | — |
@@ -449,10 +451,10 @@ stateDiagram-v2
 | Requirements | 2.5, 4.12, 6.1, 6.2, 6.7, 6.8, 8.6 |
 
 ```rust
-/// 土台の状態（要件 2.5）。
+/// 土台の状態。
 pub enum FoundationState { Starting, Usable, Unavailable(UnavailableReason), Stopped }
 
-/// 「使えない」の理由（要件 8.6）。
+/// 「使えない」の理由。
 pub enum UnavailableReason {
     RuntimeMissing,                               // Windows App Runtime が無い
     RuntimeTooOld { found: RuntimeVersion },      // 版が足りない（要る版は REQUIRED_RUNTIME）
@@ -472,15 +474,15 @@ pub const REQUIRED_RUNTIME: RuntimeVersion = RuntimeVersion([2, 6, 4, 0]);
 
 /// 画面の座標（物理ピクセル）。
 pub struct ScreenPoint { pub x: i32, pub y: i32 }
-/// 呼び手が決める項目の id。土台は意味を解釈しない（要件 6.2）。
+/// 呼び手が決める項目の id。土台は意味を解釈しない。
 pub struct ItemId(pub u32);
 
-/// 記述（要件 6.8: 最小の消費者に要る分だけ）。
+/// 記述（最小の消費者に要る分だけ）。
 pub enum PartDescription { Menu(MenuDescription) }
 pub struct MenuDescription { pub items: Vec<MenuItemDescription> }
 pub struct MenuItemDescription { pub id: ItemId, pub label: String }
 
-/// 結果（要件 6.1）。
+/// 結果。
 pub enum Outcome {
     Selected(ItemId),
     Dismissed,                         // 何も選ばれなかった
@@ -516,7 +518,7 @@ pub enum RuntimeCheck { Os, PretendAbsent }   // PretendAbsent は確かめの�
 **Responsibilities & Constraints**
 - 主スレッドだけが持つ（`!Send`）。どの口も主スレッドを待たせない（例外は `stop` の上限つきの待ちだけ）。
 - スレッドは `areka_actor::spawn_actor("reactor", …)` で起こす（役割名 `actor:reactor`）。本番の `start` はプロセスで 1 回だけ通り、2 回目は `Unavailable(StartFailed(AlreadyStarted))` の取っ手を返して `error!` を残す。
-- 仕事の線は `spawn_actor` の受け口（`mpsc`・送った順）。「使える」になった後の送りは、控えた `DispatcherQueue` の `TryEnqueue` で reactor のスレッドを起こす（控えは `Arc<OnceLock<…>>`・束縛の型は非公開の欄）。
+- 仕事の線は `spawn_actor` の受け口（`mpsc`・送った順）。「使える」になった後の送りは、控えた `DispatcherQueue` の `TryEnqueue` で reactor のスレッドを起こす（控えは `Arc<OnceLock<…>>`・束縛の型は非公開の欄）。`DispatcherQueue` はどのスレッドから `TryEnqueue` を呼んでもよい物で（生成した束縛の型が `Send + Sync`・確認済み）、主スレッドが握る WinUI3 の物はこの起こしの口だけ。表示の物（窓・部品・`XamlRoot`）は reactor のスレッドの外へ出さない。
 - 知らせの線は `mpsc`。汲むのは `pump` だけ。
 
 **Dependencies**
@@ -551,7 +553,7 @@ impl PendingOutcome {
 pub enum StopReport {
     NothingToStop,                                  // スレッドは既に終わっている
     Stopped { waited: std::time::Duration },
-    TimedOut { waited: std::time::Duration },       // 上限までに終わらなかった
+    TimedOut { waited: std::time::Duration, limit: std::time::Duration },   // 上限までに終わらなかった（limit が 0 なら待つ予算が残っていなかった）
 }
 ```
 - Preconditions: どの口も `start` を呼んだスレッド（主スレッド）から呼ぶ。
@@ -606,7 +608,7 @@ impl Ledger {
 | `Event::Ended(それ以外)` | Starting | Unavailable(StartFailed(EntryFailed))・表の全部に同じ理由 |
 | `Event::Ended(_)` | Usable | Unavailable(EndedWhileRunning)・表の全部に `Failed` |
 | `Event::Ended(_)` | Stopped・Unavailable | 何もしない |
-| `on_time(now ≥ 上限)` | Starting | Unavailable(StartFailed(TimedOut))・表の全部に同じ理由 |
+| `on_time(now ≥ 上限)` | Starting | Unavailable(StartFailed(TimedOut))・表の全部に同じ理由。`Foundation` はこの答えを見て、止める旗を立てて仕事 `Stop` を送る（遅れて仕事を受けられるようになった reactor のスレッドと通知領域のアイコンを残さない） |
 | `request_stop` | どれでも | Stopped・表の全部に `Stopped` |
 
 - 記録は帳簿を包む `Foundation` が、帳簿の答えを見て出す（帳簿は記録を出さない）。
@@ -621,7 +623,7 @@ impl Ledger {
 | Requirements | 2.2, 2.3, 2.4, 3.3, 3.7, 4.1, 4.3, 4.6, 4.7, 8.2, 8.4 |
 
 **Responsibilities & Constraints**
-- 並び: ⑴ 止める旗を見る → ⑵ 在否の確かめ → ⑶ 通知領域の在りかと絵の確かめ → ⑷ 上流の入口 → ⑸ 持ち物を落とす → ⑹ `Ended` を送る。⑵⑶ が通らなければ ⑷ を呼ばない。
+- 並び: ⑴ 在否の確かめ → ⑵ 通知領域の確かめと絵の用意 → ⑶ 上流の入口 → ⑷ 持ち物を落とす（絵の一時ファイルを含む）→ ⑸ `Ended` を送る。⑴⑵ が通らなければ ⑶ を呼ばない。止める旗は ⑴ の前・⑴ の後・⑵ の後の 3 か所で見て、立っていれば ⑶ を呼ばずに ⑷ へ進む。
 - スレッドの本体が持つ守り（`Drop` で働く値）が、どの出口でも `Ended` をちょうど 1 回送り、`delivered()` を呼ぶ。入口の外の panic でスレッドが巻き戻るときも送る。
 - 仕事は、土台の窓が出来た後に、線から送られた順に取り出して実行する。止める旗が立っていれば、残りの仕事を実行せずに停止へ進む。
 - 知らせを送るたびに `areka_actor::delivered()` を呼ぶ。主スレッドの答えは待たない。
@@ -668,7 +670,7 @@ pub(crate) enum EndCause {
 - 門が通ったら、`AddPackageDependency` が返す正式名から見つけた版を読む（純粋な関数 `parse_full_name`）。
 - それ以外の失敗は `StartFailed(RuntimeCheckFailed)`。入口は呼ばない。
 - 族の名と要る版は上流の非公開の定数と同じ値を自分で持つ（`lib_tests` が上流のソースと突き合わせる）。
-- `RuntimeCheck::PretendAbsent` のときは OS を呼ばずに「無い」を答える。記録と結果の道は本物の「無い」と同じ。
+- `RuntimeCheck::PretendAbsent` のときは OS を呼ばずに「無い」を答える。記録と結果の道は本物の「無い」と同じ。差し替えは OS を呼ばないので、門の本物の「解決できない」の答えは実機の確かめでは通らない（読み分けは `classify` の決定論テストで固定する）。Windows App Runtime の入っていない機械での走りを行っていないことは `measurements.md` に明記する。
 
 **Contracts**: Service [x]
 
@@ -697,7 +699,7 @@ pub(crate) fn parse_full_name(full_name: &str) -> Option<(RuntimeVersion, Arch)>
 
 - 通知領域の在りか: `FindWindowW("Shell_TrayWnd", NULL)` が無ければ `StartFailed(NotificationAreaMissing)`。上流は `Shell_NotifyIconW(NIM_ADD)` が断ると呼び戻しの中で panic する（確認済み: `notifyicon/mod.rs` の `build` と `app/application.rs` の `unwrap`）。
 - 絵: `ico_bytes` を `ico_path` へ書き（同じフォルダの一時の名で書いてから改名）、上流と同じ `LoadImageW(NULL, 道, IMAGE_ICON, SM_CXSMICON, SM_CYSMICON, LR_LOADFROMFILE)` で読めることを確かめて `DestroyIcon` する。書けない・読めないときは `StartFailed(NotifyIconUnavailable)` と `error!`。
-- 上流が絵を読むのは宣言を当てた 1 回だけ（道が変わらない限り読み直さない・確認済み）。`Ready` の後にファイルを消す（消せなくても記録だけ）。
+- 上流が絵を読むのは宣言を当てた 1 回だけ（道が変わらない限り読み直さない・確認済み）。ファイルは `Ready` の後に消し、準備の失敗・入口の失敗・巻き戻りの道でもスレッドの本体の守り（`Drop`）が消す（消せなくても記録だけ）。
 
 ```rust
 pub(crate) fn prepare(source: &NotifyIconSource) -> Result<(), StartFailure>;
@@ -799,11 +801,11 @@ pub(crate) fn discard(source: &NotifyIconSource);
 | Requirements | 2.1, 2.6, 2.9, 2.11, 3.1, 4.2, 4.3, 8.7 |
 
 - `ReactorDesk` は World の `NonSend` の資源（プロセスに 1 つ・席にもゴーストにも結ばない＝切替・読み直し・席の増減で触らない）。
-- `install(world)`: `fn main` が `app.run()` の直前（最初のゴーストの起動と追加の席の起動の後）に呼ぶ。`FoundationConfig` を組んで `Foundation::start` し、資源に置き、`TickWaker::wake_after(START_LIMIT)` を預ける。
-  - 絵: `include_bytes!("../../icon/tray.ico")`。書き出す先は OS の一時フォルダの `areka-notify-icon-<プロセスの番号>.ico`。文言は `"areka"`。
+- `install(world)`: `fn main` が `app.run()` の直前（最初のゴーストの起動と追加の席の起動の後）に呼ぶ。`FoundationConfig` を組んで `Foundation::start` し、資源に置き、起動の上限の時刻で刻みが回るように `TickWaker::wake_after` を預ける。`TickWaker` が預かるのは最も早い 1 つだけなので、`pump` は状態が「起動中」のあいだ、上限までの残りの長さで毎回預け直す（`mcp/wait_user_response.rs` と同じ作法）。
+  - 絵: `include_bytes!("../../icon/tray.ico")`。書き出す先は OS の一時フォルダの下の `areka\notify-icon-<プロセスの番号>.ico`（本番の一時の物の今の置き方＝`temp_dir()` の下の `areka` フォルダに揃える）。文言は `"areka"`。
   - 在否の指定: `reactor::env` が読んだ値（既定は `RuntimeCheck::Os`）。
-- `register(world)`: 汲む系 `pump` を `Input` 段へ足す（`BODY_SYSTEMS.after_input` から・MCP の汲む系と同じ段）。`pump` は資源が在るときだけ `Foundation::pump(Instant::now())` を呼ぶ。結果を読む系は `pump` の後に並べる。
-- `stop(world, budget)`: 資源が在れば `Foundation::stop(予算の残り)` を呼び、答えを記録する — `Stopped` は `info!`（`reactor_stop`・待った長さ）、`TimedOut` は `error!`（`reactor_stop_timeout`）、`NothingToStop` は `debug!`。終了コードにも起動中の印にも触れない。
+- `register(world)`: 汲む系 `pump` を `Input` 段へ足す（`BODY_SYSTEMS.after_input` から・MCP の汲む系と同じ段）。`pump` は資源が在るときだけ `Foundation::pump(Instant::now())` を呼ぶ。`pump` は系の組（`SystemSet`）`ReactorPumped` に入れ、結果を読む系は `.after(ReactorPumped)` で並べる（後に続く spec の系も同じ名で並べる＝並びを名前で保証する）。
+- `stop(world, budget)`: 資源が在れば `Foundation::stop(予算の残り)` を呼び、答えを記録する — `Stopped` は `info!`（`reactor_stop`・待った長さ）、`TimedOut` は `error!`（`reactor_stop_timeout`・待った長さと上限。上限 0 は「待つ予算が残っていなかった」と読める）、`NothingToStop` は `debug!`。終了コードにも起動中の印にも触れない。
 - 定数: `START_LIMIT` = 10 秒・`STOP_LIMIT` = 3 秒（通常の道だけ。OS のセッションの終了の道は渡された予算の残り）。
 - 土台が使えないことは記録だけに残す（台詞も告知も出さない）。
 
@@ -816,7 +818,7 @@ pub(crate) fn discard(source: &NotifyIconSource);
 
 | 環境変数 | 値 | 働き |
 | --- | --- | --- |
-| `AREKA_REACTOR_RUNTIME` | `absent` | 在否の確かめを「無い」に差し替える（`RuntimeCheck::PretendAbsent`） |
+| `AREKA_REACTOR_RUNTIME` | `absent` | 在否の確かめを「無い」に差し替える（`RuntimeCheck::PretendAbsent`）。`areka.exe` を子として起こすテストは、`reactor_real_run.rs` の在る机の走りを除いて、既定でこれを渡す |
 | `AREKA_REACTOR_TRIAL` | `<筋書き>:<x>,<y>`（筋書き＝最小の消費者が行う手順の種別。`cycle`・`block`・`pick`） | 最小の消費者を起こす |
 
 - 未設定・空は「指定なし」。読み解けない値は `warn!` を 1 件残して「指定なし」。効いた値は `info!` で 1 件残す（`tick_gate_config` と同じ作法）。
@@ -850,7 +852,7 @@ pub(crate) fn discard(source: &NotifyIconSource);
 
 - `areka_session::body_systems::BodySystems` に `stop_reactor: fn(&mut World, WaitBudget)` を足す。本体の `BODY_SYSTEMS` は `reactor::stop` を据える。
 - `session_end::end_session_from`: `closing.wait(…)` の直後に `(BodySystems::of(world).stop_reactor)(world, budget)`。予算は入った時点からの 3 秒の残りで、残りが 0 なら待たずに 1 回だけ確かめる。
-- `fn main` の後始末の閉包: `closing.wait(exit_budget)` の直後・`write_failure::tell_at_close` の前に `reactor::stop(world, WaitBudget { started: 今, limit: STOP_LIMIT })`。`down?` より前なので、降ろす失敗があっても通る。
+- `fn main` の後始末の閉包: `closing.wait(exit_budget)` の直後・`write_failure::tell_at_close` の前に `reactor::stop(world, WaitBudget { started: 今, limit: STOP_LIMIT })`。`down?` より前なので、降ろす失敗があっても通る。後始末の閉包は World を握っていないので、`ReactorDesk` は席と同じく閉包の前に World から取り出して閉包へ渡し、閉包の中では取り出した値に対して止める（`BodySystems::stop_reactor` と同じ中身の関数を通す）。OS のセッションの終了の道で先に止めてあれば、取り出した値の状態は「止まった」で、何もしない。
 - 止める呼び出しの戻りは終了コードの判定に入れない（`finish_after_run` の `cleanup` の `Result` に混ぜない）。
 - 文書: `main.rs` と `session_end.rs` の頭書きの終了の並び・`structure.md` の `areka-reactor` の節に、位置と上限を書く。
 
@@ -868,9 +870,20 @@ pub(crate) fn discard(source: &NotifyIconSource);
 | 呼び戻しの中の panic は巻き戻らず、プロセスごと止まる | 落ちの報告（検知の対象外） |
 | 止まるとき通知領域のアイコンが消える（`Drop` の `NIM_DELETE`） | 実機（止めた後に受け口の窓が 0） |
 | 通知領域のアイコンの受け口の窓のクラス名 `windows-notifyicon` | 実機の確かめの窓の列挙 |
-| 起動のときのプロセス全体の操作: `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)`（戻り値は捨てる）・呼んだスレッドの `CoInitializeEx(STA)` | areka は `WinApp` の初期化で同じ値を先に決めている（確認済み）ので上流の呼び出しは何も変えない。reactor のスレッドは `spawn_actor` の新しいスレッドで、先に COM を初期化する物が無い（確認済み）。実機 `cycle` の出た矩形と `reactor_ready` |
+| 起動のときのプロセス全体の操作: `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)`（戻り値は捨てる）・呼んだスレッドの `CoInitializeEx(STA)`・`AddPackageDependency` がプロセスのパッケージの並び（DLL の探し先）に Windows App Runtime を足す（areka の門の呼び出しも同じ） | areka は `WinApp` の初期化で同じ値を先に決めている（確認済み）ので上流の呼び出しは何も変えない。reactor のスレッドは `spawn_actor` の新しいスレッドで、先に COM を初期化する物が無い（確認済み）。実機 `cycle` の出た矩形と `reactor_ready` |
 | XAML の `Application` はプロセスに 1 つ | `foundation_tests`（2 回目の `start` を断る） |
 | 一部の失敗を `eprintln!` で出す（絵・文言の差し替えの失敗の 2 か所） | 絵も文言も変えないので通らない（確かめ無し） |
+
+## 先に確かめる前提
+
+次の 4 つは、崩れると部品の約束か準備の形が変わる。設計の段では窓を出す試しをしていない（生成と `cargo check` まで）。タスクは、reactor のスレッドの中身（準備・入口・土台の窓・メニューの形の部品）と最小の消費者を先に通し、この 4 つを実機（排他テストの机）で確かめてから、残り（終了の口の仕上げ・文書・測り）へ進む順に並べる。
+
+| 前提 | 確かめ方 | 通ったと言える条件 | 崩れたときに戻る先 |
+| --- | --- | --- | --- |
+| 前面を取らない土台の窓の上で、メニューの形の部品の項目のクリックが届き、前面の窓が変わらない | 筋書き `pick` | `reactor_trial_outcome` が `Selected` と id を持つ・開く前後と閉じた後の前面の窓が同じ | 設計へ戻る: 土台の窓の旗の組（`WS_EX_TRANSPARENT`・不透明度 0・`WS_EX_NOACTIVATE`）を見直す。どう組んでも前面を取らないと届かないなら、要件 5 の 3（前面の窓を変えない）を開発者と見直す |
+| areka の門と上流が `AddPackageDependency` を 1 回ずつ呼んでよい | 筋書き `cycle` の起動 | `reactor_runtime_check` が在るで、`reactor_ready` が出る | 設計へ戻る: 門を `TryCreatePackageDependency` だけにする（要件は変わらない） |
+| `tray.ico` が `LoadImageW(LR_LOADFROMFILE, SM_CXSMICON)` で読める | 筋書き `cycle` の起動 | `reactor_notify_icon_unavailable` が出ず、受け口の窓 `windows-notifyicon` が 1 つ | 設計へ戻る: 絵の作り（`tools/app-icon.ps1` が作る `tray.ico` の寸法の持ち方）を見直す（要件は変わらない） |
+| 今の `areka.exe` のマニフェストのままで `DesktopWindowXamlSource` が動く | 筋書き `cycle` | `reactor_ready` が出て部品が 20 回開く | 設計へ戻る: マニフェストに要る申告を足す（足す中身は開発者へ示す） |
 
 ## Error Handling
 
@@ -918,7 +931,7 @@ pub(crate) fn discard(source: &NotifyIconSource);
 
 ### 全体テスト（`tools/test-all.ps1`）
 - 段は足さない。新しい crate は段 `x64 workspace tests` に、指示書は段 `bindings drift check`・`bindings api guard` に自動で入る。`-License` の段が足した 6 クレートを通す。
-- 本物の入口（`App::run_application`）を呼ぶテストを常時テストに置かない。Windows App Runtime の無い機械でも緑で、窓も部品も出ない（要件 11.2）。
+- 本物の入口（`App::run_application`）を常時テストから呼ばない。`areka.exe` を子として起こすテスト（環境変数の入口を持たない常時テスト `crates/areka/tests/smoke_boot_loop_exit.rs`・`embedded_icon_test.rs` と、今の実機の試験の全部）は、子に `AREKA_REACTOR_RUNTIME=absent` を渡して土台を「使えない」で走らせる。`real-run-kit` の子の起こし方（`crates/real-run-kit/src/launch.rs` の `child_command`）がこれを既定にし、あわせて子の `TEMP`／`TMP` を回の置き場（`target\` の下）へ向ける。`real-run-kit` を通さずに子を起こしている所は、同じ値を渡すか `real-run-kit` を通す形へ直す。本物の土台を起こすのは `reactor_real_run.rs` の在る机の走りだけで、そこだけが既定を外す。Windows App Runtime の無い機械でも緑で、窓も部品も通知領域のアイコンも出ない（要件 11.2・11.4・11.9）。
 
 ## Performance & Scalability
 
