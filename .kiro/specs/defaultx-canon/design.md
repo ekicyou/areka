@@ -162,7 +162,7 @@ crates/areka-runtime/src/frame/
 - `crates/areka-runtime/src/frame/move_hold.rs` — `release_ready` に `&mut ResetGate` を足し、並べ直しの預かりの理由に「SHIORI の照会の答え待ち」を足す（判定は `ResetGate::ready` を呼ぶだけ）。
 - `crates/areka-runtime/src/frame/switch.rs` — シェルを切り替えた材料へ前の材料の `shiori_kv` を引き継ぐ。
 - `crates/areka-kanade/src/schedule/boot.rs` — 先読みの答えの後の行動に `Action::BootDefaultPositions` を足す（OnBoot／根の要求より前・`Reloaded` も同じ）。
-- `crates/areka-kanade/src/types.rs` — `Action::BootDefaultPositions`。
+- `crates/areka-kanade/src/schedule/types.rs` — `Action::BootDefaultPositions`。
 - `crates/areka-kanade/src/actor.rs`・`actor_resources.rs` — 行動の実行（16 件を 1 件ずつ往復して通知を送る）。1 件の往復は `actor_resources` の 1 件ぶんの本体を関数に切り出して共有する。
 - `crates/areka-kanade/src/schedule/resources.rs` — 許可表に `sakura.`／`kero.` × 4 語の 8 名（16 → 24・檻のテストの名も直す）。`// ukadoc:` の行。
 - `crates/areka-kanade/src/schedule/resource_id.rs` — `ResourceId::char_default_position(scope, word)`。記録の由来の語を作り手ごとに持つ。
@@ -170,6 +170,7 @@ crates/areka-runtime/src/frame/
 - `crates/areka-session/src/ghost_switch_notice.rs`・`ghost_session_handle.rs` — 通知の腕（`shiori_defaults::stash` を呼ぶ・記録の語 `DefaultPositions`）。
 - `crates/areka/src/menu/reset_pos_frame.rs`・`menu/shortcut.rs` — 並べ直しを決めた後は `default_pos_query::request_reset` を呼ぶ（直に `reset_window_positions` を呼ばない）。
 - 起動の順の檻（kanade の `boot_test_support.rs`・`translate_test_support.rs`・`log_capture.rs`・`actor_tests.rs`・`tests/kanade/{prefetch,full_run,translate}_test.rs`・`areka-ghost/tests/ghost/spine_e2e_test.rs`・`emo2_greeting_e2e_test.rs`・`crates/areka/src/runtime_tests/spine_boot_smoke_tests.rs`・`spine_conformance_script.rs`）— 期待の列に既定位置の 16 件を足す（共有の定数 `BOOT_DEFAULT_POSITION_IDS` から組む）。
+- 偽 SHIORI の 2 つ（`crates/areka-runtime/src/spine.rs` の `ScriptedShioriBackend`・`crates/areka-ghost/tests/ghost/spine_e2e_test.rs` の偽 SHIORI）— 台本に無い GET で panic するので、`build()` で既定位置の 16 件を `username` と同じく `NoContent` で補う。これを組む 33 か所（`areka-session` の試験・`idle-talk-growth` の持ち物の `crates/areka/src/runtime_tests/spine.rs` を含む）には手を伸ばさない。
 - 配置の試験（`chain_rule_tests.rs`・`chain_finalize_adjacency_tests.rs`・`chain_finalize_resolve_tests.rs`・`persist_finalize_save_tests.rs`・`persist_adjacency_tests.rs`・`resolver_resolve_tests.rs`・`resolver_resolve_free_tests.rs`・`resolver_chain_seed_tests.rs`・`follow_work_area_clamp_chain_tests.rs`・`crates/areka-runtime/src/frame_chain_rule_tests.rs`・`frame_chain_finalize_align_tests.rs`・`frame_test_support.rs`・`script_balloon_test_support.rs` ほか `default_x` を書く試験）— 新しい型と新しい読みへ（Testing Strategy）。
 - `doc/COMPAT_ARCHITECTURE.md` — §8 の 174・434・435 行（12.2）。
 - `doc/ukadoc-coverage/ledger/assets.toml`（24 件）・`ledger/shiori.toml`（12 件）・`briefing-assets.md`・`briefing-shiori.md`・`linkage.md`・`report/`（再生成）— 12.4。
@@ -613,7 +614,7 @@ pub fn poll(world: &mut World, seat: GhostSeatId);
 ```
 - `gate`／`ResetGate::ready`／`after_release`（預かりの判定の口）: `gate` はその席の答えが材料へ入った印を取り出す。`release_ready` は並べ直しに当たったとき `ready()` を呼び、印があれば真（印を消費する）、無ければ `wanted` を立てて偽（並べ直しとその後の指令を預かる）。`after_release` は `wanted` で照会が飛んでいなければ送る。送れない・受け手が切れたら `warn!(event = "default_pos_query_failed")` を 1 行出し、答えが入ったのと同じ印を立てる（次の巡で材料の今の値で並べ直す）。
 - `request_reset`（メニューとショートカット）: 照会を送り `reset_after = true`。送れなければ `warn!` して直ちに `reset_window_positions`。
-- `poll`（毎フレーム・席ごと・`ShioriDefaultsPhase` と同じ所から呼ぶ）: 答えが来たら `ResourceOutcome::Ok` の空でない値だけを `shiori_defaults::replace` へ渡し、`reset_after` なら並べ直す。
+- `poll`（毎フレーム・席ごと・`ShioriDefaultsPhase` と同じ所から呼ぶ）: 答えが来たら `ResourceOutcome::Value` の空でない値だけを `shiori_defaults::replace` へ渡し、`reset_after` なら並べ直す。
 - 照会の語は `shiori_defaults::query_keys(窓のある全スコープ)` から、`sakura.`／`kero.` は `ResourceId::Fixed`、`char{n}.` は `ResourceId::char_default_position(n, word)` で作る。
 - 送り口は `SessionHooks.kanade`。答えを UI スレッドで待たない（送って毎フレーム覗く）。期限は置かない（kanade は受け取った照会に必ず答えるか、受け手を落とす）。
 
@@ -631,7 +632,7 @@ pub fn poll(world: &mut World, seat: GhostSeatId);
 ##### Event Contract
 - 行動: 先読みの答え（`on_prefetch_reply`）が返す列を `[ResourceOutcome(username), BootDefaultPositions, 根か OnBoot の要求 …]` にする（`Reloaded` も同じ位置）。純粋な段は行動を 1 つ足すだけで、往復は殻が持つ。
 - 殻: `BOOT_DEFAULT_POSITION_IDS`（`sakura.`・`kero.` の 4 語＝固定 8 件と、`char0.`・`char1.` の 4 語＝番号つき 8 件）を順に 1 件ずつ往復する（任意の時点の照会と同じ 1 件ぶんの関数・許可の門を通る）。
-- Published event: `KanadeNotice::DefaultPositions { values: Vec<(String, String)> }`。`Ok` で空でない値だけを入れる（`NoContent`・`Failed`・空は入れない＝8.4）。値が 0 件でも送る。
+- Published event: `KanadeNotice::DefaultPositions { values: Vec<(String, String)> }`。`Value` で空でない値だけを入れる（`NoContent`・`Failed`・空は入れない＝8.4）。値が 0 件でも送る。
 - Ordering: 通知は OnBoot（根）の要求を送る前に停止通知の線へ出る。
 - 記録: `info!(event = "boot_default_positions", asked = 16, answered)` を 1 行。`Failed` は今の照会と同じ記録を残す。
 
@@ -659,6 +660,7 @@ pub fn poll(world: &mut World, seat: GhostSeatId);
 | 窓際のぱすたさん | `free`・`sakura.defaultx,0` | `x = L`・`y = B − h` | `x = −w/2` → `L` へ収める・`y = B − h`＝今と同じ（主のタスクバーが左でも同じ） | — |
 | claudia・konnoyayame・emily4 | キーなし | — | 今と同じ | — |
 
+- emo2 の側は 2 行を外して Pages に公開済み（2026-12-09・`ghost_dev` の `42c3fd0`・`a321175`・https://ekicyou.github.io/ghost_dev/emo2/emo2.nar の sha256 `88677737966722f6198650d4de8459236c00042225d3657ff03c359c6619298e`・`seriko.alignmenttodesktop,bottom` は残る）。実装で `vendors/sample_ghost/emo2.nar` をこの版へ差し替え、sha256 を確かめる。
 - 実装は emo2 の 2 行の削除と組で着地させる（決め A）。`main` へ入れる前に「emo2開発」セッションへ依頼し、外した emo2 で実走して上の右端の列と同じことを確かめて記録する（10.3・10.4・排他テストの机を短く取る・実機の根は `target` の下）。
 
 ## Error Handling
@@ -729,7 +731,7 @@ pub fn poll(world: &mut World, seat: GhostSeatId);
 4. **実表示の幅が採寸と違うときの位置で置いた窓（research 5 の 4）**: 仮定＝起動の確定は今の Free の x あり（T4）と同じく左上を保つ（基準点や右端からの距離を保つ置き直しはしない）。
 5. **判断の語の改名**: 仮定＝`KeepReason::FreePosition`／`free-position` を `DefaultPosition`／`default-position` へ改める（中身が Free だけでなくなるため）。
 6. **初期化の照会の待ち方（8.5）**: 仮定＝台本の並べ直しとその後の指令を答えまで預かり、期限は置かない。kanade が `Steady` でないときの照会は全部 `NoContent` で返るので、そのときは SHIORI の値を空と読む。
-7. **規模**: 見立て 22〜26 タスク（読みと解き 6・鎖 4・SHIORI 8・テストの引き直し 4・文書と台帳と実走 3）。30 の内。
+- 規模: 見立て 22〜26 タスク（読みと解き 6・鎖 4・SHIORI 8・テストの引き直し 4・文書と台帳と実走 3）。30 の内。
 
 - Risk: 起動の順の檻（12 ファイルほど）の期待の列が変わる。共有の定数から組んで数の手書きを避ける。`crates/areka/src/runtime_tests/` の 2 ファイル（`spine_boot_smoke_tests.rs`・`spine_conformance_script.rs`）は `idle-talk-growth` の `spine.rs` と別のファイルだが同じ並びにある＝触るのは期待の列だけにする。
 - Risk: emo2 の 2 行が残ったまま着地すると、2 体が左端に重なる。着地の前に「emo2開発」の版を確かめる。
