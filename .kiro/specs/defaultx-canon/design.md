@@ -365,7 +365,7 @@ pub struct Layers<'a> {
 
 pub fn cascade(layers: &Layers<'_>, scope: usize, axis: Axis) -> Option<DefaultPos>;
 
-pub fn resolve_axis(pos: DefaultPos, size: i32, far_edge: i32) -> i32;
+pub fn resolve_axis(axis: Axis, pos: DefaultPos, size: i32, far_edge: i32) -> i32;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopAreas {
@@ -449,8 +449,8 @@ impl ScopeConfig {
 ```
 - `resolve_placement`／`resolve_placement_from` は `DesktopAreas::single(work_area)` で `resolve_placement_in` を呼ぶ薄い入口（試験の 57 か所の呼び手は変えない）。
 - 1 スコープの解き（`P` は主の作業領域）:
-  1. X の候補: `x_effective`（下端・上端・Free・知らない Seam）かつ `default_x` があれば `resolve_axis(default_x, w, P.right)`。無ければ、左右の辺は今の P1'（辺の X）、ほかは鎖（`prev_x − w`、鎖の頭は `P.right − w`）。隙間は無い（3.6・3.7・6.1）。
-  2. Y の候補: `y_effective`（Free・左右の辺）かつ `default_y` があれば `resolve_axis(default_y, h, P.bottom)`（4.2・4.3・4.6）。無ければ、下端は `P.bottom − h`、上端は `P.top`、左右の辺は今の辺ごとの縦の積み（6.7）、Free はスコープ 0 なら `P.bottom − h`（4.4）・1 以上は `prev_bottom − h`（前に置いたキャラクターの下端にそろえる・4.5）。
+  1. X の候補: `x_effective`（下端・上端・Free・知らない Seam）かつ `default_x` があれば `resolve_axis(Axis::X, default_x, w, P.right)`。無ければ、左右の辺は今の P1'（辺の X）、ほかは鎖（`prev_x − w`、鎖の頭は `P.right − w`）。隙間は無い（3.6・3.7・6.1）。
+  2. Y の候補: `y_effective`（Free・左右の辺）かつ `default_y` があれば `resolve_axis(Axis::Y, default_y, h, P.bottom)`（4.2・4.3・4.6）。無ければ、下端は `P.bottom − h`、上端は `P.top`、左右の辺は今の辺ごとの縦の積み（6.7）、Free はスコープ 0 なら `P.bottom − h`（4.4）・1 以上は `prev_bottom − h`（前に置いたキャラクターの下端にそろえる・4.5）。
   3. 収める先: このスコープか鎖の前の窓が既定位置で置かれていれば `areas.area_for(候補の矩形, (X が FromFarEdge, Y が FromFarEdge))`、そうでなければ主の作業領域（鎖の前の窓が主以外へ収まっていれば、その作業領域）。`ChainSeed` は前の窓の収める先を持つ。収める先が主でなく、Y が辺（下端・上端）で決まるなら、Y をその作業領域の下端／上端で取り直す。
   4. P4: 収める先の中へクランプ（5.1）。`seed.advance` はクランプ後の位置と窓の高さで進める（5.4）。左右の辺は横の連なりを進めない（今のまま）。`prev_bottom` はどの揃え方の窓でも進める。
 - `ScopeConfig::positioned(anchor)` ＝ `x_effective(anchor) && default_x.is_some()`。鎖の決まり（6.2）と resolver が同じ判定を使う。

@@ -51,6 +51,7 @@ pub mod config;
 /// descript の既定の面（`*.seriko.defaultsurface`）の読みと戻り先の候補の並び。
 pub mod descript_window_keys;
 pub use self::descript_window_keys::DefaultSurfaces;
+pub mod default_pos;
 pub mod diag;
 mod error;
 pub use self::error::PlacementError;
