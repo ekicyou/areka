@@ -6,7 +6,7 @@ use bevy_ecs::hierarchy::Children;
 use bevy_ecs::prelude::World;
 use tracing::{debug, error, info, warn};
 use wintf::ecs::world::TickWaker;
-use wintf::ecs::{GraphicsCore, WucGraphicsResource};
+use wintf::ecs::{GraphicsCore, Visual, WucGraphicsResource};
 
 use crate::TextLayerError;
 use crate::canvas::ContentCanvas;
@@ -611,6 +611,16 @@ fn present_markers(
     origin: (f32, f32),
     shown: &[PlacedMarker],
 ) -> Result<(), TextLayerError> {
+    // 印の面は差し込み口の外（窓の直接の子）に在り、表示層が隠すのは絵と差し込み口だけなので、
+    // 差し込み口が見えない間は矢印を出さない（窓の中で見えず当たらない形）。
+    let shown = if world
+        .get::<Visual>(binding.slot)
+        .is_some_and(|v| v.is_visible)
+    {
+        shown
+    } else {
+        &[]
+    };
     let contract = ScaleContract::new(binding.scale, None);
     let Some(render) = runtime.surfaces.get(place) else {
         return Ok(());

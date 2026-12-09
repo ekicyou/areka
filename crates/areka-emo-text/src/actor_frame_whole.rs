@@ -12,7 +12,7 @@ use std::sync::Arc;
 use areka_emo_present::balloon_marker::MarkerImage;
 use bevy_ecs::change_detection::Tick;
 use bevy_ecs::prelude::World;
-use wintf::ecs::{Arrangement, GraphicsCore, WucGraphicsResource};
+use wintf::ecs::{Arrangement, GraphicsCore, Visual, WucGraphicsResource};
 
 use crate::place::{PlaceKey, TextPlace};
 use crate::scroll_marker::PlaceScroll;
@@ -45,6 +45,8 @@ struct Globals {
 struct PlaceFrame<'a> {
     place: Cow<'a, PlaceKey>,
     binding: Option<TextSlotBinding>,
+    /// 差し込み口が見えるか（隠れている間は矢印を出さない）。
+    slot_visible: Option<bool>,
     input: Option<Cow<'a, ResolvedBalloonText>>,
     origin: (f32, f32),
     limit: Option<(f32, f32)>,
@@ -80,6 +82,7 @@ impl PlaceFrame<'_> {
         PlaceFrame {
             place: Cow::Owned(self.place.into_owned()),
             binding: self.binding,
+            slot_visible: self.slot_visible,
             input: self.input.map(|i| Cow::Owned(i.into_owned())),
             origin: self.origin,
             limit: self.limit,
@@ -148,6 +151,7 @@ fn place_frame<'a>(
     Some(PlaceFrame {
         place: Cow::Borrowed(place),
         binding,
+        slot_visible: binding.and_then(|b| world.get::<Visual>(b.slot).map(|v| v.is_visible)),
         input: runtime.layout_input.get(place).map(Cow::Borrowed),
         origin: runtime.box_origin(place),
         limit: binding.map(|b| runtime.image_limit(place, &b)),

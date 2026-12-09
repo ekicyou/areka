@@ -14,7 +14,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
 use dola::TimePoint;
 use dola::time::testing::{at_ms, ms};
-use wintf::ecs::{Arrangement, GraphicsCore};
+use wintf::ecs::{Arrangement, GraphicsCore, Visual};
 
 use super::box_sync_tests::{SHELL_IMAGE, layout};
 use super::present_frame;
@@ -243,6 +243,21 @@ fn nudge_surface(rig: &mut Rig) {
     arrangement.offset.x += 3.0;
 }
 
+fn set_slot_visible(rig: &mut Rig, visible: bool) {
+    rig.world
+        .get_mut::<Visual>(rig.slot)
+        .expect("差し込み口")
+        .is_visible = visible;
+}
+
+fn hide_slot(rig: &mut Rig) {
+    set_slot_visible(rig, false);
+}
+
+fn show_slot(rig: &mut Rig) {
+    set_slot_visible(rig, true);
+}
+
 fn clear(rig: &mut Rig) {
     rig.rt.apply_cue(&instant("0", CueCommand::Clear));
 }
@@ -255,6 +270,8 @@ fn gated_balloon_frames_answer_the_same_as_full_frames() {
         ("字が全部見える", LATE, noop),
         ("行があふれる", LATE, overflow),
         ("手動で古い側へ", LATE, older),
+        ("差し込み口を隠す", LATE, hide_slot),
+        ("差し込み口を出す", LATE, show_slot),
         ("矢印の絵の差し替え", LATE, other_arrows),
         ("自動へ戻る", LATE, newer),
         ("選択肢", LATE, add_choice),
