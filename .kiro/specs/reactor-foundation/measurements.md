@@ -4,7 +4,7 @@
 
 ### 1.1 走りの条件
 
-走りは 2 回ある。1 回目で `pick` が止まり、土台の窓の不具合が見つかった。2 回目はその直しの後に、`pick` を除いて回した（1.5）。
+走りは 5 回ある。1 回目で `pick` が止まり、土台の窓の不具合が見つかった。2 回目はその直しの後に、`pick` を除いて回した（1.5）。3 回目は画面が使える時刻に `pick` だけを回した（2 の「`pick` の再走の結果」）。4 回目と 5 回目は、見えない状態の登録が通知領域に場所を持たないことを、`areka-reactor` の crate の試験で確かめた（2 の「見えない状態の登録で通知領域に何も見えないこと」）。
 
 - 日時（1 回目）: 2026-12-09 21:55〜22:00（UTC）。排他テストの机を取って 1 回だけ回した
 - コミット: `6edb75c60`（作業木 `claude/kiro-start-reactor-foundation-9520e9`）。ビルドは dev（unoptimized + debuginfo）
@@ -27,14 +27,14 @@
 
 ### 1.3 4 つの走りの結果
 
-| 走り | 1 回目（`6edb75c60`） | 2 回目（`0ff11124a`） | 要点 |
-| --- | --- | --- | --- |
-| 無い道（`absent`＋`cycle`） | 緑 | 緑 | 在否が「無い」（`pretended=true`）・`reactor_ready` 無し・ダイアログ 0・受け口の窓 0・`Unavailable` が 1 件・終了コード 0 |
-| `block` | 緑 | 緑 | 開く・閉じるが塞ぎの始まりと終わりのあいだにあり、結果は塞ぎの終わりの後 |
-| `cycle` | 緑 | 緑（外からの `WM_CLOSE` に土台の窓が残る確かめを足した形） | `reactor_ready`・開くが 20 件で矩形は点の近く・`foreground_kept=true`・受け口の窓は走り中 1・止めた後 0・終了コード 0 |
-| `pick` | 赤（前提の確かめで止まった） | 回していない（`--skip present_pick`） | 1 回目は部品が開いた後、試験が前面の窓を読んだときに `GetForegroundWindow()` が 0 を返して止まった。クリックは送られていない |
+| 走り | 1 回目（`6edb75c60`） | 2 回目（`0ff11124a`） | 3 回目（`0ff11124a`） | 要点 |
+| --- | --- | --- | --- | --- |
+| 無い道（`absent`＋`cycle`） | 緑 | 緑 | 回していない | 在否が「無い」（`pretended=true`）・`reactor_ready` 無し・ダイアログ 0・受け口の窓 0・`Unavailable` が 1 件・終了コード 0 |
+| `block` | 緑 | 緑 | 回していない | 開く・閉じるが塞ぎの始まりと終わりのあいだにあり、結果は塞ぎの終わりの後 |
+| `cycle` | 緑 | 緑（外からの `WM_CLOSE` に土台の窓が残る確かめを足した形） | 回していない | `reactor_ready`・開くが 20 件で矩形は点の近く・`foreground_kept=true`・受け口の窓は走り中 1・止めた後 0・終了コード 0 |
+| `pick` | 赤（前提の確かめで止まった） | 回していない（`--skip present_pick`） | 緑（子を立てる前に前面の窓を確かめる形） | 1 回目は部品が開いた後、試験が前面の窓を読んだときに `GetForegroundWindow()` が 0 を返して止まった。クリックは送られていない。3 回目は項目のクリックで `Selected` と id 1 が返り、前面の窓は変わらなかった |
 
-全体の答え: 1 回目は `test result: FAILED. 4 passed; 1 failed`、2 回目は `test result: ok. 4 passed; 0 failed; ... 1 filtered out`。どちらも 1 本は記録の読み取り器の常時の試験。
+全体の答え: 1 回目は `test result: FAILED. 4 passed; 1 failed`、2 回目は `test result: ok. 4 passed; 0 failed; ... 1 filtered out`、3 回目は `test result: ok. 1 passed; 0 failed; ... 4 filtered out`。1 回目と 2 回目の 1 本は記録の読み取り器の常時の試験。4 つの走りは、どれも最後に回した回で緑。4 回目と 5 回目は、この表の 4 つの走りとは別の crate の試験の走り（4 回目は判定の書き方の誤りで赤・5 回目は緑）。
 
 以下の抜粋は 1 回目のもの。2 回目の抜粋は 1.5 に置く。
 
@@ -144,17 +144,64 @@ assertion `left != right` failed: 前面の窓が無い（画面が使えない�
 
 | 前提 | 答え | 根拠 |
 | --- | --- | --- |
-| 前面を取らない土台の窓の上で、メニューの形の部品の項目のクリックが届き、前面の窓が変わらない | 未確認（画面が使えない時刻の走りで、`pick` が前提の確かめで止まった。クリックは送られていない） | 1.3 の `pick`。部品が開いて矩形が点の近くにあることと `foreground_kept=true` は記録にあるが、項目のクリックが届いて `Selected` と id が返ることはまだ見ていない |
-| areka の門と上流が `AddPackageDependency` を 1 回ずつ呼んでよい | 通った | 1 回目の `cycle`・`block`・`pick` と 2 回目の `cycle`・`block` の 5 回とも、`reactor_runtime_check outcome="present" found=2.7.2.0` の後に `reactor_ready` が出た。`reactor_start_failed` は出ていない |
+| 前面を取らない土台の窓の上で、メニューの形の部品の項目のクリックが届き、前面の窓が変わらない | 通った | 3 回目の `pick`（下の「`pick` の再走の結果」）。矩形の中のクリックで `reactor_trial_outcome outcome="selected" id=1` が返り、前面の窓はクリックの前後で同じ（`0x1250ed2`）、開く・閉じるとも `foreground_kept=true`。1 回目の `pick` は画面が使えない時刻で、クリックを送る前に止まっていた |
+| areka の門と上流が `AddPackageDependency` を 1 回ずつ呼んでよい | 通った | 1 回目の `cycle`・`block`・`pick`、2 回目の `cycle`・`block`、3 回目の `pick` の 6 回とも、`reactor_runtime_check outcome="present" found=2.7.2.0` の後に `reactor_ready` が出た。`reactor_start_failed` は出ていない |
 | `tray.ico` が `LoadImageW(LR_LOADFROMFILE, SM_CXSMICON)` で読める | 通った | `reactor_notify_icon_unavailable` が出ず、2 回の走りの `cycle` とも、受け口の窓 `windows-notifyicon` が走り中 1（`receivers running=1`）・止めた後 0（`after_stop=0`） |
 | 今の `areka.exe` のマニフェストのままで `DesktopWindowXamlSource` が動く | 通った | `cycle` で `reactor_ready` が出て、部品が 20 回開いた（1 回目の走り: `startup_ms=652`・1 回目 `open_ms=141`・20 回目 `open_ms=18`。2 回目の走り: `startup_ms=372`・`open_ms=108`／`12`） |
 
 ### `pick` の再走の結果
 
-（画面が使える時刻に排他テストの机を取り、`present_pick` だけを回し直した結果をここへ書く）
+- 日時: 2026-12-09 22:24〜22:26（UTC）。排他テストの机を取って 1 回だけ回した
+- 画面が使えること: 試験そのものが、子を立てる前に前面の窓が在る（`GetForegroundWindow()` が 0 でない）ことを確かめ、無ければその場で止まる。この走りはその確かめを通った
+- コード: コミット `0ff11124a`（土台の窓の `WM_CLOSE` の直しと、子を立てる前に前面の窓を確かめる形を含む）
+- コマンド: `AREKA_REACTOR_REAL_RUN=1 cargo test -p areka --test reactor_real_run present_pick -- --test-threads=1 --nocapture`
+- 結果: `test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 63.98s`
+- 失敗の記録（`reactor_start_failed` ほか）と `[host::HostWindow]` の行は 0 件。試験は子の記録の全体でこれを確かめてから緑を返した
+
+```
+[start] 22:24:37.302776Z ... event="reactor_runtime_check" outcome="present" found=2.7.2.0 required=2.6.4.0 pretended=false
+[start] 22:24:38.129560Z ... event="reactor_ready" startup_ms=847 check_ms=20 prepare_ms=56 entry_ms=769
+[pick] 22:24:38.522510Z ... event="reactor_part_opened" ticket=0 x=960 y=568 rect=Some([940, 564, 1289, 694]) windows=1 open_ms=337 foreground_kept=true
+[pick] 22:24:39.538397Z ... event="reactor_part_closed" ticket=0 outcome=Selected(ItemId(1)) foreground_kept=true
+[pick] 22:24:39.547722Z ... event="reactor_trial_outcome" outcome="selected" id=1
+[pick] clicked=(1114,629) foreground before=0x1250ed2 after=0x1250ed2
+[pick] 22:25:37.672499Z ... event="reactor_stop" waited_ms=253
+```
+
+クリックの点 `(1114, 629)` は出た矩形 `[940, 564, 1289, 694]` の中心。
 
 ### 見えない状態の登録で通知領域に何も見えないこと
 
-- 記録で言えること: 準備の、見えない状態（`NIS_HIDDEN`）の登録の試しは、在る机の 5 回（1 回目の走りの 3 回と 2 回目の走りの 2 回）とも通った。その試しが断られたときに出る `reactor_notify_icon_unavailable` と通知領域の拒否の `error!` は出ておらず、5 回とも `reactor_ready` まで進んだ。試しが通ったときは記録を出さない作り（`notify_icon.rs` の `try_register_hidden`）なので、登録と取り下げそのものの行は無い
-- 見ていないこと: 走りのあいだ、通知領域を目で見た人も画面を撮った物も無い（画面が使えない時刻だった）。試しの登録のあいだに通知領域へ何も見えなかったかは、この走りでは確かめていない
-- 答え: 通った（記録の上では試しが通り、受け口の窓の数は期待どおり）。目で見た確かめは未確認で、`pick` の再走のときに通知領域を見て足す
+設計の準備の ⑵（見えない窓を持ち主にした `NIS_HIDDEN` の登録の試し）が通知領域に何も出さないかを、機械の確かめで答えた。
+
+**確かめの作り**: `areka-reactor` の crate の試験 `reactor_thread::notify_icon::tests::hidden_registration_has_no_place_in_the_notification_area`（`AREKA_REACTOR_REAL_RUN` が無ければ飛ばす。本体は `notify_icon_tests.rs`）。
+
+- 本番と同じ見えない持ち主の窓に、試しと同じ中身（`hidden_registration(owner)`。`OsTray::try_register_hidden` と共有する: `uID` 1・`NIF_STATE`・`NIS_HIDDEN`）を登録して持ち続ける
+- 比べのために、見える登録（`uID` 2・`NIF_ICON` で `IDI_APPLICATION`・見える状態）も足す
+- 両方に `Shell_NotifyIconGetRect` を問い、同じ規則で判じる: 「場所が在る」＝ `S_OK` かつ空でない矩形
+- 両方とも、試験が panic しても守りの `Drop` が `NIM_DELETE` で取り消す
+
+**走り**（排他テストの机・Windows 11 build 26300）
+
+- コマンド（4 回目・5 回目とも）: `AREKA_REACTOR_REAL_RUN=1 cargo test -p areka-reactor hidden_registration_has_no_place_in_the_notification_area -- --nocapture`
+- 日時: 試験は時刻を出さないので、出力のファイルを書き終えた時刻で示す（4 回目 2026-12-09 22:43:43 UTC・5 回目 2026-12-09 22:50:58 UTC）
+- コード: 4 回目は判定を `is_err()` で書いていた直す前の形（コミットしていない）。5 回目はコミット `81240a785`
+- 4 回目（`desk52d.log`）: 赤。最初の判定が `is_err()` で書かれていて、成功の符号の `S_FALSE` を「場所が在る」側に数えたため（`notify_icon_tests.rs:279` の `hidden registration has a place in the notification area`）。問いの答えの値は 5 回目と同じ
+- 5 回目（`desk52e.log`）: 緑。`test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 91 filtered out; finished in 0.16s`
+
+```
+control (visible, icon): hr=HRESULT(0x00000000) rect=RECT { left: 2210, top: 1704, right: 2274, bottom: 1800 }
+hidden (NIS_HIDDEN, no icon): hr=HRESULT(0x00000001) rect=RECT { left: 0, top: 0, right: 0, bottom: 0 }
+test reactor_thread::notify_icon::tests::hidden_registration_has_no_place_in_the_notification_area ... ok
+```
+
+**読み**
+
+- 見える登録は `S_OK` で、タスクバーの通知領域の中の矩形 `{2210, 1704, 2274, 1800}` を得た。問いと判定の規則が場所の在る登録を「在る」と答えることは、この比べで確かめられている
+- 見えない登録は `S_FALSE`（`0x00000001`）で矩形は空。シェルは見えない登録に通知領域の場所を与えていない
+- 見えない登録への答えが `S_FALSE` と空の矩形になることは、この機械で観測したもので、Microsoft の文書に書かれた振る舞いではない
+- 目で通知領域を見た確かめは、どの走りでもしていない。答えはこの機械の確かめで出した
+
+**答え**: 通った。設計の ⑵ を保つ（⑴ だけへ戻す必要は無い）。
+
+あわせて、1〜3 回目の在る机の 6 回の走りとも、準備の試しは断られなかった（`reactor_notify_icon_unavailable` と通知領域の拒否の `error!` は 0 件で、6 回とも `reactor_ready` まで進んだ）。

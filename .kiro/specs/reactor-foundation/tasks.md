@@ -178,7 +178,7 @@
   - _Dispatch: standard — 2 本の終了の道と予算の分け合いへ差し込む統合_
   - _Requirements: 3.1, 3.2, 3.4, 3.5, 3.6, 3.8_
 
-- [ ] 5. 実機で前提を確かめる
+- [x] 5. 実機で前提を確かめる
 - [x] 5.1 実機の確かめの試験を書く
   - `crates/areka/tests/reactor_real_run.rs` を置き、`AREKA_REACTOR_REAL_RUN` が無ければ飛ばす。子は `real-run-kit` で立て、有界の自動終了で終える。在る机の走りだけが既定の「使えない」を外す
   - 走りは設計の 4 つ: 在る机の `cycle`（在否・`Ready`・通知領域の受け口の窓が 1 つ・開くが 20 件で出た矩形が座標の近く・前面の窓が同じ・結果 20 件・上限の内に止まる・止めた後に受け口の窓が 0・終了コード 0）／`pick`（出た矩形の中を SendInput で押し、選ばれた id と前面の窓が同じ）／`block`（開く・閉じるが塞ぎの記録のあいだ・結果が塞ぎの後）／無い道（`absent`＋`cycle`: 在否が「無い」・`Ready` 無し・ダイアログの窓も受け口の窓も無い・「使えない」と理由が 1 件・終了コード 0）
@@ -186,7 +186,7 @@
   - _Dispatch: standard, effort high — 実機の記録と窓の列挙を読む試験を組む_
   - _Requirements: 11.3, 11.4, 11.5, 11.6, 11.7_
 
-- [ ] 5.2 先に確かめる前提を実機で確かめて記録する
+- [x] 5.2 先に確かめる前提を実機で確かめて記録する
   - 排他テストの机を取り、入口を開けて 5.1 の 4 つの走りを回す。設計の「先に確かめる前提」の 4 件（前面を取らない窓の上でクリックが届く・門と上流が依存の追加を 1 回ずつ呼んでよい・`tray.ico` が読める・今のマニフェストで XAML の源が動く）と、見えない状態の登録で通知領域に何も見えないことの答えを `.kiro/specs/reactor-foundation/measurements.md` に記録の抜粋つきで書く
   - どれかが崩れたら、そこで止めて設計へ戻す答え（崩れた前提・記録・設計の「戻る先」）を返す（直しに進まない）
   - 4 件と見えない登録の答えが全部「通った」で記録され、4 つの走りが緑
@@ -254,3 +254,4 @@
 - 4.4: 子の既定（`AREKA_REACTOR_RUNTIME=absent`・`<回>\temp` の `TEMP`／`TMP`）は `real-run-kit` の `child_command` が積む。外す口は `RealRun::real_reactor_runtime()` だけ（受け継いだ値も外す）。`tools/package.ps1 -Check` と `tools/perf` の計測は試験でない道として既定を渡さない。
 - 4.6: 終了の 2 本の道は `ReactorDesk::stop`（戻りは `()`）で止める。OS のセッションの終了で先に止めてあれば `fn main` の 2 回目は `NothingToStop` で待たず `debug!(reactor_stop)` を 1 行出す（5.1 の記録の数え方で念頭に置く）。bevy の取り出しは `remove_non_send`。`areka-session` の `ghost_quit_switch_tests::stop_with_handoff_under_reservation_switches_without_exit` は単独で回すと HEAD でも決まって赤（試験の順に左右される既存の作り・この spec と無関係）。
 - 5.1: 実機の確かめは `crates/areka/tests/reactor_real_run.rs`（門 `AREKA_REACTOR_REAL_RUN`）。点は主モニタの作業域の 3 分の 1・「近く」は矩形を 64 px 広げて点を含み、かつ矩形の幅と高さが作業域の半分以下。安全の終了 60 秒・待ちの上限 120 秒で 1 本およそ 1 分。止めは `waited_ms` つきの `reactor_stop` だけを数える。受け口の窓は題 `windows-notifyicon` で見る（クラス名でない）。
+- 5.2: 実機の前提は 4 件と見えない登録の答えが全部「通った」（measurements.md）。走りの中で見つけた 2 件: 土台の窓が外からの `WM_CLOSE`（`taskkill` の /F なし）で島ごと壊れていた → 自前の窓手続きで `WM_CLOSE` を捨てる（`0ff11124a`）／見えない登録の確かめは `Shell_NotifyIconGetRect` が見えない登録に `S_FALSE` と 0 の矩形を返す（`is_err()` では判じられない・`S_OK` かつ空でない矩形を「場所が在る」とする）。`pick` は前面の窓の在る画面でしか回せない（無い時刻は子を立てる前に落ちる）。上流の通知領域の受け口の窓も外からの `WM_CLOSE` で壊れうる（ソースの読みだけ・upstream.md）。
