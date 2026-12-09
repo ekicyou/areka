@@ -362,7 +362,11 @@ impl Drop for ResetDragState {
 fn a_release_after_a_finished_left_click_still_opens_the_menu() {
     let mut f = fixture();
     let _reset = ResetDragState;
-    start_preparing(f.window, Point { x: 0, y: 0 }, std::ptr::null_mut());
+    start_preparing(
+        f.window,
+        Point { x: 0, y: 0 },
+        WindowHandle::from_raw(std::ptr::null_mut()),
+    );
     end_dragging(Point { x: 0, y: 0 }, false);
 
     assert!(handle_release(
@@ -380,7 +384,11 @@ fn a_release_while_dragging_is_ignored_and_drops_the_deferred_double_click() {
     let mut f = fixture();
     defer_double_click(&mut f.world);
     let _reset = ResetDragState;
-    start_preparing(f.window, Point { x: 0, y: 0 }, std::ptr::null_mut());
+    start_preparing(
+        f.window,
+        Point { x: 0, y: 0 },
+        WindowHandle::from_raw(std::ptr::null_mut()),
+    );
 
     let (handled, lines) = capture_lines(LineFormat::LevelFields, || {
         handle_release(&mut f.world, f.window, &right_released(), Instant::now())

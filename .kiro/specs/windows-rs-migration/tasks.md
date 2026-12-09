@@ -248,7 +248,7 @@
   - _Dispatch: standard — 試験の側の束縛と画素の試験の書き換え_
   - _Requirements: 5.5, 8.3, 8.5, 11.5_
 
-- [ ] 5. L4: 本体と残りの crate
+- [x] 5. L4: 本体と残りの crate
 - [x] 5.1 (P) `areka-runtime` を書き換える
   - カーソルは `CursorHandle::from_raw` で作り、公開の口に束縛の型を出さない
   - 自分のファイルに `windows::` の道が 0（組み立てと緑は 5.5）
@@ -277,7 +277,7 @@
   - _Dispatch: standard — 本体の書き換え_
   - _Requirements: 3.1, 3.2, 5.1, 5.2, 11.5_
 
-- [ ] 5.5 本体と残りを依存の順に組み立てて締める
+- [x] 5.5 本体と残りを依存の順に組み立てて締める
   - `areka-runtime` → `areka-input` → `areka-session` → `areka` の順に締めの共通の確かめを回し、誤りを直す。本体の確保の檻も緑
   - 4 crate の組み立てと試験が緑で、各指示書の使っていない名前の警告が 0
   - _Depends: 5.1, 5.2, 5.3, 5.4_
@@ -351,3 +351,4 @@
 - 5.5 areka-session: 直し無しで組めた。試験だけの名（lib だけの組み立ての警告 34・名 34、`test-support` を付けた lib では 28）: `COINIT_MULTITHREADED`・`DPI_AWARENESS`・`DPI_AWARENESS_CONTEXT_{SYSTEM_AWARE, UNAWARE}`・`GWL_EXSTYLE`・`HMENU`・`HMENU__`・`HMODULE`・`HMONITOR`・`HMONITOR__`・`HWND_MESSAGE`・`IDCANCEL`・`IDOK`・`LPMSG`・`LRESULT`・`MDT_EFFECTIVE_DPI`・`MONITOR_DEFAULTTONEAREST`・`MONITOR_DPI_TYPE`・`MSG`・`PM_{NOREMOVE, REMOVE}`・`POINT`・`QS_SENDMESSAGE`・`SWP_{NOACTIVATE, NOZORDER}`・`TASKDIALOG_MESSAGES`・`TDM_CLICK_BUTTON`・`TIMERPROC`・`UINT_PTR`・`WM_NULL`・`WNDENUMPROC`・`WS_EX_TOPMOST`・`WS_POPUP`・`WS_VISIBLE`（`test-support` で使われるのは `COINIT_MULTITHREADED`・`LPMSG`・`LRESULT`・`MSG`・`PM_REMOVE`・`POINT` の 6）。`--lib --tests` の束縛の警告 0
 - 5.5 areka: 試験の `start_preparing` の取っ手を `WindowHandle::from_raw(null_mut())` へ、`OwnedMenu` の Drop の `DestroyMenu` は 0.101 で生の BOOL を返すので 0.62 の `Owned<HMENU>` と同じく結果を捨てる（`let _ =`）。`roots/pick.rs` の `CoCreateInstance` が成功して出の場所が空のときの誤りを `E_FAIL` から `E_POINTER` へ（2.6 の決まりにそろえた・0.62 から変わった所）。開く関数の綴りの構造の試験は、生成した `bindings.rs` が `ShellExecuteExW` を宣言して数えに入ったので、名が `bindings.rs` のファイルを走査から外した（宣言だけで呼ばない）。指示書から `LPARAM`・`WPARAM` を落とした（生成物は同じ）。試験だけの名（bin だけの組み立ての警告 13・名 15）: 定数 9 = `E_ACCESSDENIED`・`GENERIC_READ`・`GUID_WICPixelFormat32bppRGBA`・`IDC_{CROSS, HELP}`・`MF_BYPOSITION`・`WICBitmapDitherTypeNone`・`WICBitmapPaletteTypeCustom`・`WICDecodeMetadataCacheOnDemand`、メソッド 6 = `IWICBitmapDecoder::GetFrame`・`IWICBitmapSource::{GetSize, CopyPixels}`・`IWICFormatConverter::Initialize`・`IWICImagingFactory::{CreateDecoderFromFilename, CreateFormatConverter}`。`--bins --tests` の束縛の警告 0
 - 6.1: ルートの `[workspace.dependencies.windows]`（0.62）を撤去。使われなくなった `windows-future` を wintf・areka-emo-text・ワークスペースの表から外した（grep で参照 0）。`windows-core` 0.62 は iana-time-zone 経由だけで残り、`cargo tree -p areka` / `-p areka-shiori-host` の `-i windows` は該当なし。areka-emo-text の `windows-collections` も参照 0 なので外した。試験と例だけが使う wintf の `windows-collections`（IIterable への cast）と pilot の `windows-core`・`windows-numerics`・`event-listener`・`wintf-winmsg-executor`（lib は空）は `[dev-dependencies]` へ移し、使わない依存の警告は 0。
+- 5.5: 確保の檻 `a_long_talk_leaves_nothing_beyond_a_short_one` の 5 回に 1 回の赤は移行と無関係の、檻が入ったときからある競合（`hold_fence` が答えを受けてすぐ受け口を捨て、std mpsc の通り道 512＋96 B が kanade のスレッドで区間の外に解放される）。返信端が落ちるのを上限つきで待ってから区間を閉じる形に直した（閾値・再試行・ignore は変えない）。区間の中で相手のスレッドと共有した物を手放して終わる檻は、相手が手放したのを見届けてから閉じる

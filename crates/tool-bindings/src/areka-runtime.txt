@@ -8,6 +8,7 @@
   CoGetApartmentType
   CoInitializeEx
   CoUninitialize
+  ID2D1Device::{}
   PostQuitMessage
   RPC_E_CHANGED_MODE
   SWP_NOACTIVATE

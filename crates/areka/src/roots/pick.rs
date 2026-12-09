@@ -54,7 +54,7 @@ fn show_dialog() -> Result<Option<PathBuf>, PickError> {
     }
     .ok()
     .map_err(|e| PickError::Com(e.code()))?;
-    let dialog = dialog.ok_or(PickError::Com(crate::bindings::E_FAIL))?;
+    let dialog = dialog.ok_or(PickError::Com(crate::bindings::E_POINTER))?;
     let title = HSTRING::from(TITLE);
     // SAFETY: `dialog` は生きている口。`options` と `title` は呼び出しの間ずっと生存する。
     unsafe {

@@ -509,7 +509,23 @@ impl TalkRig {
             .kanade()
             .send(KanadeMsg::StatusQuery { reply })
             .expect("kanade は生きている");
-        drop(answer.recv_timeout(WAIT).expect("kanade の状態の答え"));
+        // kanade が返信端を落とすまで受け口を持つ。先に受け口を捨てると、受け口の通り道は kanade の
+        // スレッドで返信端と共に解放され、それが区間の閉じた後か次の区間に入るかで数が揺れる。
+        let mut answered = false;
+        wait_until_paced(
+            "kanade の状態の答えと返信端の解放",
+            Progress::Unknown,
+            || match answer.try_recv() {
+                Ok(Some(_)) => {
+                    answered = true;
+                    false
+                }
+                Ok(None) => false,
+                Err(_) => true,
+            },
+        )
+        .unwrap_or_else(|failure| panic!("{failure}"));
+        assert!(answered, "kanade の状態の答え");
     }
 
     fn release_fence(&mut self) {

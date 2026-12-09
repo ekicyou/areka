@@ -28,6 +28,7 @@ pub type DWORD = u32;
 pub const ERROR_CANCELLED: i32 = 1223;
 pub const E_ACCESSDENIED: windows_core::HRESULT = windows_core::HRESULT(0x80070005_u32 as _);
 pub const E_FAIL: windows_core::HRESULT = windows_core::HRESULT(0x80004005_u32 as _);
+pub const E_POINTER: windows_core::HRESULT = windows_core::HRESULT(0x80004003_u32 as _);
 pub type FILEOPENDIALOGOPTIONS = u32;
 pub const FOS_DONTADDTORECENT: _FILEOPENDIALOGOPTIONS = 33554432;
 pub const FOS_FORCEFILESYSTEM: _FILEOPENDIALOGOPTIONS = 64;

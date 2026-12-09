@@ -16,6 +16,7 @@
   ERROR_CANCELLED
   E_ACCESSDENIED
   E_FAIL
+  E_POINTER
   FILEOPENDIALOGOPTIONS
   FOS_DONTADDTORECENT
   FOS_FORCEFILESYSTEM
@@ -46,7 +47,6 @@
   IWICFormatConverter::{Initialize}
   IWICImagingFactory::{CreateDecoderFromFilename, CreateFormatConverter}
   IWICImagingFactory2::{}
-  LPARAM
   MF_BYPOSITION
   MF_CHECKED
   MF_ENABLED
@@ -75,4 +75,3 @@
   WICBitmapPaletteTypeCustom
   WICDecodeMetadataCacheOnDemand
   WM_NULL
-  WPARAM

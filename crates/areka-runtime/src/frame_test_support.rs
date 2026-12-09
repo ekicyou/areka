@@ -944,7 +944,8 @@ pub fn gpu_on(world: &mut World) -> crate::spine::GpuPermit {
     let gpu = crate::spine::GpuPermit::take();
     let core = GraphicsCore::new().expect("GraphicsCore::new 失敗");
     let d2d = core.d2d_device().expect("GraphicsCore::d2d_device が None");
-    let wuc = WucGraphicsResource::new(d2d).expect("WucGraphicsResource::new 失敗");
+    let wuc = WucGraphicsResource::new(d2d.as_interface::<crate::bindings::ID2D1Device>())
+        .expect("WucGraphicsResource::new 失敗");
     world.insert_resource(core);
     world.insert_resource(wuc);
     gpu

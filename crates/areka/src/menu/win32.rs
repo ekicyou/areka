@@ -157,7 +157,7 @@ impl Drop for OwnedMenu {
     fn drop(&mut self) {
         // SAFETY: `self.0` は `CreatePopupMenu` が返した有効なメニューで、持ち主はこの値だけ
         // （親へ足せた子は `std::mem::forget` で手放してあり、ここへ来ない）。
-        unsafe { DestroyMenu(self.0) };
+        let _ = unsafe { DestroyMenu(self.0) };
     }
 }
 
