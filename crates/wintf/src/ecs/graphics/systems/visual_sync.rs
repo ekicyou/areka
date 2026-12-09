@@ -344,7 +344,7 @@ pub fn visual_property_sync_system(
         is_window,
         transform,
         placement,
-    ) in owners.iter_many(targets)
+    ) in owners.iter_many(targets).matched()
     {
         let Some(visual_com) = vg.visual().map(|v| v.get()) else {
             continue;

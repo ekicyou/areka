@@ -7,7 +7,7 @@ areka はバイナリ配布時に、以下の第三者パッケージのライ�
 areka 自身のライセンスは MIT です（ルートの `LICENSE-MIT` を参照）。
 
 使用ライセンス一覧:
-- MIT License (257 crate)
+- MIT License (259 crate)
 - Apache License 2.0 (5 crate)
 - BSD 3-Clause "New" or "Revised" License (2 crate)
 - Unicode License v3 (2 crate)
@@ -3256,6 +3256,7 @@ SOFTWARE.
 - tool-bindings 0.1.0
 - ukadoc-survey 0.1.0
 - wintf 0.1.0
+- mutants 0.0.3
 - r-efi 7.2.0
 - taffy 0.16.1
 - windows-bindgen 0.103.1
@@ -3530,16 +3531,17 @@ SOFTWARE.
 ## MIT License
 
 対象 crate:
-- bevy_ecs 0.19.1
-- bevy_ecs_macro_logic 0.19.1
-- bevy_ecs_macros 0.19.1
-- bevy_macro_utils 0.19.1
-- bevy_platform 0.19.1
-- bevy_ptr 0.19.1
-- bevy_reflect 0.19.1
-- bevy_reflect_derive 0.19.1
-- bevy_tasks 0.19.1
-- bevy_utils 0.19.1
+- bevy_ecs 0.20.1
+- bevy_ecs_macro_logic 0.20.1
+- bevy_ecs_macros 0.20.1
+- bevy_macro_utils 0.20.1
+- bevy_platform 0.20.1
+- bevy_ptr 0.20.1
+- bevy_reflect 0.20.1
+- bevy_reflect_derive 0.20.1
+- bevy_tasks 0.20.1
+- bevy_utils 0.20.1
+- variadics_please 2.0.0
 
 ```
 MIT License
@@ -3569,7 +3571,6 @@ SOFTWARE.
 
 対象 crate:
 - disqualified 1.1.0
-- variadics_please 1.1.0
 
 ```
 MIT License
@@ -3673,6 +3674,7 @@ DEALINGS IN THE SOFTWARE.
 - thiserror 2.0.21
 - typeid 1.0.3
 - unicode-ident 1.0.27
+- unsynn 0.3.0
 - wasi 0.11.1+wasi-snapshot-preview1
 - zmij 1.0.23
 
@@ -3750,7 +3752,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ## MIT License
 
 対象 crate:
-- spin 0.10.1
+- spin 0.12.3
 
 ```
 The MIT License (MIT)

@@ -22,8 +22,8 @@ windows-bindgen = "0.103"
 shiori4 = "0.1.1"
 shiori4_host = "0.1.1"
 taffy = "0.16"
-bevy_tasks = "0.19"
-bevy_utils = "0.19"
+bevy_tasks = "0.20"
+bevy_utils = "0.20"
 thiserror = "2"
 tracing = "0.1"
 toml = "1"
@@ -40,7 +40,7 @@ async-io = { version = "2.6", default-features = false }
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 
 [workspace.dependencies.bevy_ecs]
-version = "0.19"
+version = "0.20"
 features = [
     "async_executor",
     "backtrace",

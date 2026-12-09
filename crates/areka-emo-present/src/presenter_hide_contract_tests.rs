@@ -162,7 +162,7 @@ fn external_construction_through_the_command_funnel_never_inserts_a_visible_visu
         .set_visibility_ownership(TargetId(0), VisibilityOwnership::External)
         .expect("装着済み target への所有権設定は Ok");
 
-    world.add_observer(move |on: On<Insert, Visual>, q: Query<&Visual>| {
+    world.add_observer(move |on: On<Insert<Visual>>, q: Query<&Visual>| {
         let entity = on.entity;
         if let Ok(v) = q.get(entity) {
             sink.lock()

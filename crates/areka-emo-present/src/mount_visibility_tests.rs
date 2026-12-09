@@ -157,7 +157,7 @@ fn invisible_construction_never_inserts_a_visible_visual() {
 
     let (world, _window, mount) =
         attach_fixture_with_visibility(4, 4, false, move |world: &mut World| {
-            world.add_observer(move |on: On<Insert, Visual>, q: Query<&Visual>| {
+            world.add_observer(move |on: On<Insert<Visual>>, q: Query<&Visual>| {
                 let entity = on.entity;
                 if let Ok(v) = q.get(entity) {
                     sink.lock()

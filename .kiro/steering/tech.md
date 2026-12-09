@@ -19,7 +19,7 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 
 ## Key Libraries
 
-- **bevy_ecs** (0.19): ECSアーキテクチャの実装基盤。**2026-08-19 に 0.18→0.19 へ更新（spec 外直接コミット `bf2d7950`）**——`ExecutorKind` API が撤去され実行器が改稿された（檻の追随は `dpi-transition-atomicity` マージ時に実施済み・**更新前の性能実測は傾向も持ち越せない**＝roadmap 追記(80)）
+- **bevy_ecs** (0.20): ECSアーキテクチャの実装基盤。**2026-12-09 に 0.19→0.20 へ更新（`/update`）**——排他システム（`&mut World`）が普通のシステムと同じ道で走るようになり、排他かどうかは走るときに決まる。`iter_many` 系は `Result` を返す（`wintf` は `.matched()` で今までどおり外れた実体を飛ばす）。**0.20 より前の性能実測は持ち越せない**。**2026-08-19 に 0.18→0.19 へ更新（spec 外直接コミット `bf2d7950`）**——`ExecutorKind` API が撤去され実行器が改稿された（檻の追随は `dpi-transition-atomicity` マージ時に実施済み・**更新前の性能実測は傾向も持ち越せない**＝roadmap 追記(80)）
 - **thiserror** (2): エラー型定義（全クレート共通）
 - **windows-core** (0.101): COM の土台と共通の型（`Result`・`Error`・`HRESULT`・`GUID`・`Interface`・`BOOL`・`HSTRING`）。アンブレラの `windows` クレートは使わない（ワークスペースの依存にも無い）。`windows-future` はどの crate も引かない。`windows-collections` 0.101 は `wintf` の `[dev-dependencies]` だけ（試験が WinRT の集まり `IIterable` へ cast する）
 - **windows-bindgen** (0.103): Windows の API の束縛を作る生成器。引くのは `crates/tool-bindings` だけ。束縛は crate ごとに非公開で持ち、下の「Windows の API の束縛」に従う
@@ -27,7 +27,7 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 - **wintf-winmsg-executor** (ワークスペースの版・木の中の `crates/wintf-winmsg-executor/`): Windows メッセージループ・ウィンドウ生成・UI スレッド async の基盤クレ（`winmsg-executor` フォーク・2026-11-14 の spec `wintf-winmsg-executor-import` で元のリポジトリから写した）。根の `[workspace.dependencies]` は `dola` と同じ「版＋path」の依存。ライセンスは `MIT OR Apache-2.0`（ワークスペースの `MIT` を受け継がない）で、crates.io へ出す。Windows の API は `windows-core` と自分の非公開の束縛（指示書 `wintf-winmsg-executor.txt`）で呼ぶ。共有ウィンドウクラスに `CS_DBLCLKS` ＋既定カーソルを内蔵
 - **event-listener** (5): スレッド跨ぎの起床通知（VSync スレッド→UI スレッド async tick）。tokio 非依存
 - ~~**async-executor**~~: 撤去済み（spec `wintf-winmsg-executor` 完了時）。UI スレッド async は `wintf-winmsg-executor` の `spawn_local` へ移行。背景プール `WintfTaskPool` は `bevy_tasks` ベースで async-executor 非依存。根の `[workspace.dependencies]` に宣言だけが残っている（2026-10-23 時点でどのクレートも使っていない・`Cargo.lock` の版は `bevy_tasks` 経由の推移的依存）
-- **bevy_tasks** (0.19): 背景ワーカープール `WintfTaskPool` の実行基盤（`world.spawn` 経路・UI スレッドとは別レイヤ）
+- **bevy_tasks** (0.20): 背景ワーカープール `WintfTaskPool` の実行基盤（`world.spawn` 経路・UI スレッドとは別レイヤ）
 - **tracing / tracing-subscriber**: 構造化ロギング
 - **rusqlite** (0.43.0・`default-features = false`・`bundled`・`cache`): sylphya の記憶の置き場（SQLite）の読み書き。`areka-sylphya` の `store/` だけが綴る。SQLite 3.54.1 を同梱して静的に結ぶ（libsqlite3-sys 0.40.0・ライセンスは MIT と Zlib）。根の `[workspace.dependencies]` に置く（2026-11-27 `sylphya-sqlite-kvs`）
 - **toml** (1): 古い `sylphya.toml` を sqlite へ取り込むときの読みだけ（`areka-sylphya`・2026-07-24 `areka-P0-sylphya` で追加・2026-08-19 の bevy 0.19 更新と同時に 0.8→1 へ）。`dola` の任意の機能 `toml` も同じ 1 を使う
@@ -40,7 +40,7 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 - **hyper** (1・`server`・`http1`)＋**hyper-util** (0.1・`tokio`)＋**http-body-util** (0.1)＋**tower-service** (0.3): `areka-mcp` の HTTP/1.1 の受付（`127.0.0.1` の 1 ポート・接続ごとの `serve_connection`）と、rmcp の `StreamableHttpService` を `Service::call` で呼ぶための土台。axum・HTTP/2 は入れない。これら MCP まわりの依存は `crates/areka-mcp/Cargo.toml`（rmcp と tokio は中継の `crates/areka-mcp-bridge/Cargo.toml` とテスト専用の `crates/real-run-kit/Cargo.toml` にも）にだけ書き、根の `[workspace.dependencies]` は変えていない
 - **async-channel** (2): アクターのチャンネル（`areka-actor`）
 - **async-io** (2.6・`default-features = false`): 非同期のタイマー（`areka-session` の `smoke_exit.rs` の有界の自動終了・`wintf`・`areka-runtime`・`areka-placement` は開発専用の依存として持つ）
-- **bevy_utils** (0.19)・**bitflags** (2): `wintf` の補助
+- **bevy_utils** (0.20)・**bitflags** (2): `wintf` の補助
 - **budouy** (0.2.2・`std`＋`vendored-models`): 文節の切れ目の推定（`areka-emo-text` の折り返し）
 - **rectangle-pack** (=0.4.2): アトラスへの画像の詰め込み（`areka-emo-atlas`）
 - **image** (0.25.10・`default-features = false`＋`png`・`webp`): 動く絵（APNG・動く WebP）の重ね済みのコマ・待ち時間・繰り返し回数を読む（`areka-emo-atlas` だけが使い、本番のソースで綴るのは `decode/image_arm.rs` の 1 ファイル・意図的依存追加＝2026-10-04 `areka-P0-animated-image-decode` の要件討議で承認済）。静止画は今までどおり WIC で読む。機能 `gif` は足さない（動く GIF は扱わない＝開発者裁定）。既定の機能は `exr`／`avif` 経由で `paste`（RUSTSEC-2024-0436）を引くので切る。推移的依存の `png` 0.18 が `flate2` 1.1（`miniz_oxide` 0.9）と `miniz_oxide` 0.8 を本番の木へ入れる（`cargo tree -e normal -p areka-emo-atlas -i flate2` で確かめられる）。`wintf` は前から開発専用の依存として持っている

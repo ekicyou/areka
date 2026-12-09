@@ -41,7 +41,7 @@ pub fn sync_simple_transforms<L, G, M>(
             });
     }
     let mut query = query.p1();
-    let mut iter = query.iter_many_mut(orphaned.read());
+    let mut iter = query.iter_many_mut(orphaned.read()).matched();
     while let Some((transform, mut global_transform)) = iter.fetch_next() {
         if !transform.is_changed() && !global_transform.is_added() {
             *global_transform = (*transform).into();
@@ -258,7 +258,8 @@ unsafe fn propagate_descendants_unchecked<L, G, M>(
         #[expect(unsafe_code, reason = "Mutating disjoint entities in parallel")]
         let children_iter = unsafe {
             nodes.iter_many_unique_unsafe(UniqueEntityIter::from_iter_unchecked(p_children.iter()))
-        };
+        }
+        .matched();
 
         let mut last_child = None;
         let new_children = children_iter.filter_map(
