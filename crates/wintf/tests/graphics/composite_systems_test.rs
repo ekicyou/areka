@@ -303,6 +303,40 @@ fn composite_reaches_wuc_surface_on_real_gpu() {
     });
 }
 
+/// 描画面を広げて戻して広げる回ごとに、WUC の描画面と入れ物の読み戻しが今の大きさで 1 段以内で一致し、
+/// 広げた所は透明、戻した回は初めの回とバイトで同じ
+#[test]
+fn resized_surface_shows_only_its_current_size_on_real_gpu() {
+    crate::common::on_gpu_owner_thread(move || {
+        let (mut ecs, owner) = setup();
+        let world = ecs.world_mut();
+        frame(world);
+        let first = composite_bytes(world, owner);
+        const WIDE: (u32, u32) = (48, 40);
+        for (w, h) in [WIDE, (SIZE, SIZE), WIDE] {
+            world.get_mut::<GlobalArrangement>(owner).unwrap().bounds = Rect {
+                left: 0.0,
+                top: 0.0,
+                right: w as f32,
+                bottom: h as f32,
+            };
+            frame(world);
+            assert_eq!(world.get::<SurfaceGraphics>(owner).unwrap().size, (w, h));
+            let wuc = read_wuc_surface(world, owner);
+            let bytes = composite_bytes(world, owner);
+            assert_near_all(&wuc, &bytes, w, "WUC の描画面と入れ物");
+            let alpha = |x: u32, y: u32| bytes[(y * w + x) as usize * 4 + 3];
+            if (w, h) == WIDE {
+                assert_eq!(alpha(4, 4), 255, "赤の所");
+                assert_eq!(alpha(40, 36), 0, "広げた所");
+            } else {
+                assert_same(&bytes, &first, w, "戻した回と初めの回");
+            }
+        }
+        world.clear_entities();
+    });
+}
+
 /// `F16` の入れ物を写した WUC の描画面を 8 ビットへ戻すと入れ物の読み戻しと 1 段以内で、
 /// 赤に青 0.5 の画素は線形で混ぜた値になる
 #[test]
