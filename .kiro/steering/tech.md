@@ -23,7 +23,7 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 - **thiserror** (2): エラー型定義（全クレート共通）
 - **windows-core** (0.101): COM の土台と共通の型（`Result`・`Error`・`HRESULT`・`GUID`・`Interface`・`BOOL`・`HSTRING`）。アンブレラの `windows` クレートは使わない（ワークスペースの依存にも無い）。`windows-future` はどの crate も引かない。`windows-collections` 0.101 は `wintf` の `[dev-dependencies]` だけ（試験が WinRT の集まり `IIterable` へ cast する）
 - **windows-bindgen** (0.103): Windows の API の束縛を作る生成器。引くのは `crates/tool-bindings` だけ。束縛は crate ごとに非公開で持ち、下の「Windows の API の束縛」に従う
-- **taffy** (0.13): レイアウトエンジン（bevy 0.19 更新と同時に 0.9→0.13 へ）
+- **taffy** (0.16): レイアウトエンジン（0.15 から `position` の既定が `Static`。`wintf` は位置の指定が無い `BoxStyle` を `Relative` へ写す）
 - **wintf-winmsg-executor** (ワークスペースの版・木の中の `crates/wintf-winmsg-executor/`): Windows メッセージループ・ウィンドウ生成・UI スレッド async の基盤クレ（`winmsg-executor` フォーク・2026-11-14 の spec `wintf-winmsg-executor-import` で元のリポジトリから写した）。根の `[workspace.dependencies]` は `dola` と同じ「版＋path」の依存。ライセンスは `MIT OR Apache-2.0`（ワークスペースの `MIT` を受け継がない）で、crates.io へ出す。Windows の API は `windows-core` と自分の非公開の束縛（指示書 `wintf-winmsg-executor.txt`）で呼ぶ。共有ウィンドウクラスに `CS_DBLCLKS` ＋既定カーソルを内蔵
 - **event-listener** (5): スレッド跨ぎの起床通知（VSync スレッド→UI スレッド async tick）。tokio 非依存
 - ~~**async-executor**~~: 撤去済み（spec `wintf-winmsg-executor` 完了時）。UI スレッド async は `wintf-winmsg-executor` の `spawn_local` へ移行。背景プール `WintfTaskPool` は `bevy_tasks` ベースで async-executor 非依存。根の `[workspace.dependencies]` に宣言だけが残っている（2026-10-23 時点でどのクレートも使っていない・`Cargo.lock` の版は `bevy_tasks` 経由の推移的依存）
