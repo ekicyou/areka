@@ -16,7 +16,7 @@
 
   段は名前つきで直列に回す:
     前提の確認 → ターゲット導入 → ビルド（3 つの arch の補助 exe・CPU 種別ごとの本体と中継）→ 静的リンクの確認
-    → ライセンス検査 → 謝辞の生成 → 検体の取り寄せと展開（窓際のぱすたさんを公開の置き場から取る・通信するのはここだけ）
+    → ライセンス検査 → 謝辞の生成 → 検体の取り寄せと展開（BUNDLE_PASTA のときだけ窓際のぱすたさんを公開の置き場から取る・通信するのはここだけ）
     → CPU 種別ごとに「組み立て → 圧縮 → 中身の判定 → SHA256」
     → （-Check のとき）短いパスへ展開 → 起動 → 番犬 → 記録の判定 → 後片付け
     → git status 不変の確認 → 完成
@@ -55,7 +55,8 @@
     ARM64_VS_COMPONENT              arm64 のリンクに要る VS の部品名（vswhere -requires に渡す）
     VSWHERE_PATH                    vswhere.exe の固定の置き場（無ければ PATH の vswhere を試す）
     DLL_DENY_PREFIXES               取り込み表に在ってはならない DLL 名の前方一致（大文字小文字を区別しない）
-    PASTA_DLLS                      同梱ゴースト 2 体の pasta.dll（x86）の項目名
+    BUNDLE_PASTA         = $false   窓際のぱすたさん（ghost/pasta-in-windows）を同梱するか（発表 2026-12-25 の後の版で $true）
+    PASTA_DLLS                      同梱ゴーストの pasta.dll（x86）の項目名
     ALLOWED_EXECUTABLES             zip に入れてよい .exe／.dll の項目名
     LOG_MARKER_*                    -Check の記録の判定に使う目印の文言
     OUTPUT_TAIL_LINES    = 40       段の失敗のときに印字する外部コマンドの出力の末尾の行数
@@ -150,7 +151,8 @@ $EXPAND_DIR_MAX_CHARS = 160
 $ARM64_VS_COMPONENT   = 'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
 $VSWHERE_PATH         = "$([Environment]::GetFolderPath('ProgramFilesX86'))\Microsoft Visual Studio\Installer\vswhere.exe"
 $DLL_DENY_PREFIXES    = @('vcruntime', 'msvcp', 'msvcr', 'api-ms-win-crt-', 'ucrtbase', 'concrt')
-$PASTA_DLLS           = @('ghost/emo2/ghost/master/pasta.dll', 'ghost/pasta-in-windows/ghost/master/pasta.dll')   # どちらも x86
+$BUNDLE_PASTA         = $false   # 窓際のぱすたさんは発表（2026-12-25）より前の版に入れない
+$PASTA_DLLS           = @('ghost/emo2/ghost/master/pasta.dll') + @(if ($BUNDLE_PASTA) { 'ghost/pasta-in-windows/ghost/master/pasta.dll' })   # どれも x86
 $ALLOWED_EXECUTABLES  = @('areka.exe', 'areka-mcp-bridge.exe') + $HELPER_NAMES + $PASTA_DLLS
 $LOG_MARKER_SMOKE_GATE     = 'smoke 自動 close ゲート有効'          # crates/areka-session/src/smoke_exit.rs の SMOKE_EXIT_ENV の info!
 $LOG_MARKER_WINDOWS        = '本物のゴースト窓を開きました'          # crates/areka-session/src/ghost_session.rs
@@ -364,15 +366,15 @@ function Test-ZipContent([string]$ZipPath, [string]$Arch) {
 
         # 1. 必須の項目
         foreach ($r in @('areka.exe', 'areka-mcp-bridge.exe') + $HELPER_NAMES + @('ghost/emo2/ghost/master/descript.txt', 'ghost/emo2/install.txt',
-                'ghost/pasta-in-windows/ghost/master/descript.txt', 'ghost/pasta-in-windows/install.txt',
                 'balloon/emo2-kakukaku/descript.txt', 'balloon/StayseeBalloon/descript.txt', 'balloon/areka-balloon/descript.txt',
-                'README.txt', 'LICENSE-MIT', 'THIRD-PARTY-NOTICES.md', 'BUILD-INFO.txt')) {
+                'README.txt', 'LICENSE-MIT', 'THIRD-PARTY-NOTICES.md', 'BUILD-INFO.txt') +
+                @(if ($BUNDLE_PASTA) { 'ghost/pasta-in-windows/ghost/master/descript.txt', 'ghost/pasta-in-windows/install.txt' })) {
             if (-not $map.ContainsKey($r)) { $bad.Add("1 required entry missing: $r") }
         }
         # 2. 最上位・ghost/ 直下・balloon/ 直下の許可表
         $allowed = @{
             ''         = @('areka.exe', 'areka-mcp-bridge.exe') + $HELPER_NAMES + @('ghost', 'balloon', 'README.txt', 'LICENSE-MIT', 'THIRD-PARTY-NOTICES.md', 'BUILD-INFO.txt')
-            'ghost/'   = @('emo2', 'pasta-in-windows')
+            'ghost/'   = @('emo2') + @(if ($BUNDLE_PASTA) { 'pasta-in-windows' })
             'balloon/' = @('emo2-kakukaku', 'StayseeBalloon', 'areka-balloon')
         }
         foreach ($prefix in $allowed.Keys) {
@@ -383,7 +385,7 @@ function Test-ZipContent([string]$ZipPath, [string]$Arch) {
         # 3. 起動記録
         $prof = @($names | Where-Object { $_ -match '(^|/)profile/' })
         if ($prof.Count) { $bad.Add("3 $($prof.Count) entries contain profile/ (first: $($prof[0]))") }
-        # 4. 実行ファイルと DLL は許可表の 7 本だけ
+        # 4. 実行ファイルと DLL は許可表の物だけ
         $execs = @($names | Where-Object { $_ -match '\.(exe|dll)$' })
         $execs | Where-Object { $ALLOWED_EXECUTABLES -cnotcontains $_ } | ForEach-Object { $bad.Add("4 executable not in the allow list: $_") }
         $ALLOWED_EXECUTABLES | Where-Object { $execs -cnotcontains $_ } | ForEach-Object { $bad.Add("4 executable missing: $_") }
@@ -623,14 +625,16 @@ Step 'generate third-party notices' {
 
 Step 'extract samples' {
     # 同梱の窓際のぱすたさんは URL の行の検体なので、公開の最新を取り寄せてから開く（通信するのはこの段だけ）
-    Invoke-Utf8Step pwsh @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'sample-fetch.ps1'))
-    if ($LASTEXITCODE) { return }
+    if ($BUNDLE_PASTA) {
+        Invoke-Utf8Step pwsh @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'sample-fetch.ps1'))
+        if ($LASTEXITCODE) { return }
+        $script:PastaDir = (Read-SamplePaths 'pasta-in-windows' @('folder'))['folder']
+    }
     $emo2 = Read-SamplePaths 'emo2' @('folder', 'balloon.emo2-kakukaku')
     $script:GhostDir = $emo2['folder']
     $script:KakukakuDir = $emo2['balloon.emo2-kakukaku']
     $script:StayseeDir = (Read-SamplePaths 'StayseeBalloon' @('folder'))['folder']
     $script:ArekaBalloonDir = (Read-SamplePaths 'areka-balloon' @('folder'))['folder']
-    $script:PastaDir = (Read-SamplePaths 'pasta-in-windows' @('folder'))['folder']
 }
 
 foreach ($a in $script:BuildArchs) {
@@ -638,12 +642,12 @@ foreach ($a in $script:BuildArchs) {
     Step "$a assemble" {
         if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
         $null = New-Item -ItemType Directory -Path "$stage/ghost", "$stage/balloon"
-        # 配布物の 12 項目だけ（完了 alpha-package の設計「zip の中身」に以後の spec が足した分を含む。写す元が無ければ Copy-Item が throw）。areka.exe と areka-mcp-bridge.exe だけ CPU 種別ごと
+        # 配布物の 11 項目（BUNDLE_PASTA なら 12）だけ（完了 alpha-package の設計「zip の中身」に以後の spec が足した分を含む。写す元が無ければ Copy-Item が throw）。areka.exe と areka-mcp-bridge.exe だけ CPU 種別ごと
         Copy-Item -LiteralPath "$OUT_DIR/$($ARCHS[$a].Target)/release/areka.exe" -Destination $stage
         Copy-Item -LiteralPath "$OUT_DIR/$($ARCHS[$a].Target)/release/areka-mcp-bridge.exe" -Destination $stage
         foreach ($h in $HELPERS.Keys) { Copy-Item -LiteralPath $script:HelperExes[$h] -Destination "$stage/$($HELPERS[$h].Name)" }
         Copy-Item -LiteralPath $script:GhostDir -Destination "$stage/ghost/emo2" -Recurse
-        Copy-Item -LiteralPath $script:PastaDir -Destination "$stage/ghost/pasta-in-windows" -Recurse   # 縦書きのバルーンはゴーストの中
+        if ($BUNDLE_PASTA) { Copy-Item -LiteralPath $script:PastaDir -Destination "$stage/ghost/pasta-in-windows" -Recurse }   # 縦書きのバルーンはゴーストの中
         Copy-Item -LiteralPath $script:KakukakuDir -Destination "$stage/balloon/emo2-kakukaku" -Recurse
         Copy-Item -LiteralPath $script:StayseeDir -Destination "$stage/balloon/StayseeBalloon" -Recurse
         Copy-Item -LiteralPath $script:ArekaBalloonDir -Destination "$stage/balloon/areka-balloon" -Recurse

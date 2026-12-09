@@ -136,13 +136,13 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 
 ### 2.4 同梱ゴーストを最新にする
 
-配布物には 2 体のゴーストが入る。既定ゴーストの emo2（書庫をリポジトリの `vendors/sample_ghost/emo2.nar` に置く）と、窓際のぱすたさん（URL の行の検体 `pasta-in-windows`。リポジトリに置かず、`tools/package.ps1` と `tools/test-all.ps1` が組み立てのたびに公開の最新を取り寄せる）。どちらも開発者が ghost_dev の GitHub Pages で書庫と隣の `.sha256` を公開している。
+配布物のゴーストは、既定ゴーストの emo2（書庫をリポジトリの `vendors/sample_ghost/emo2.nar` に置く）と、`tools/package.ps1` の `BUNDLE_PASTA` が `$true` のときの窓際のぱすたさん（URL の行の検体 `pasta-in-windows`。リポジトリに置かず、`tools/package.ps1` と `tools/test-all.ps1` が組み立てのたびに公開の最新を取り寄せる。発表の 2026-12-25 より前の版では `$false`）。どちらも開発者が ghost_dev の GitHub Pages で書庫と隣の `.sha256` を公開している。
 
 - **emo2**: `curl.exe --fail --silent --show-error --proto =https --output target/ghost-refresh/emo2.nar.sha256 --create-dirs https://ekicyou.github.io/ghost_dev/emo2/emo2.nar.sha256` で公開のハッシュ（1 行目の先頭の 64 桁）を取り、`(Get-FileHash -Algorithm SHA256 vendors/sample_ghost/emo2.nar).Hash.ToLowerInvariant()` と比べる。
   - 同じなら何もしない。
   - 違えば `curl.exe --fail --silent --show-error --proto =https --output target/ghost-refresh/emo2.nar https://ekicyou.github.io/ghost_dev/emo2/emo2.nar` で書庫を取り、そのハッシュが公開のハッシュと同じことを確かめてから `vendors/sample_ghost/emo2.nar` へ写す（違えば写さずに 1 回だけ取り直し、それでも違えば止まる）。続けて `vendors/sample_ghost/README.md` の「`emo2.nar` の出どころ」の節の取得日と sha256、上の表の `emo2.nar` の行の 2 つの数（中のファイル数・大きさ）を書き直す。
-- **窓際のぱすたさん**: ここでは何もしない。3.1（`test-all.ps1` の最初の段）と 3.3（`package.ps1` の段「検体の取り寄せと展開」）が公開の最新を取り寄せて確かめ、Release の走りも組み立てのたびに取り寄せる。
-- 判定: `vendors/sample_ghost/emo2.nar` のハッシュが公開のハッシュと同じ。差し替えたかどうかと、2 体の sha256（ぱすたは 3.1 の後の `target/nar-samples/fetched/pasta-in-windows.nar.sha256`）を覚え、最後の報告に書く。
+- **窓際のぱすたさん**: ここでは何もしない（`BUNDLE_PASTA` の切り替えは版上げの PR に混ぜず、別の PR で行う）。`$true` なら 3.3（`package.ps1` の段「検体の取り寄せと展開」）が公開の最新を取り寄せて確かめ、Release の走りも組み立てのたびに取り寄せる。
+- 判定: `vendors/sample_ghost/emo2.nar` のハッシュが公開のハッシュと同じ。差し替えたかどうかと sha256（`BUNDLE_PASTA` が `$true` の回は、ぱすたの 3.1 の後の `target/nar-samples/fetched/pasta-in-windows.nar.sha256` も）を覚え、最後の報告に書く。
 
 ## 机の段
 
@@ -304,7 +304,7 @@ else echo "desk: id=$ID repo=$R"; fi
 ### 4.1 版上げをコミットし、PR を出して中身を読み直す
 
 - `git add Cargo.toml Cargo.lock THIRD-PARTY-NOTICES.md dist/README.txt doc/release-notes/v{版}.md` と名前を挙げて足す。2.4 で emo2 を差し替えた回は `git add vendors/sample_ghost/emo2.nar vendors/sample_ghost/README.md` も足す。題 `chore(release): v{版}` でコミットする。
-- `git push --quiet {remote} HEAD` の後、`gh pr create --base main --title "chore(release): v{版}"`。本文に版・5 ファイル（同じ日に 2 回目の版上げなら、`dist/README.txt` を除く 4 つ。emo2 を差し替えた回は 2 つ足す）の `--numstat`・2.4 の 2 体の sha256・3.1〜3.5 の結果・見どころのファイルの所在（`doc/release-notes/v{版}.md`）を書く。
+- `git push --quiet {remote} HEAD` の後、`gh pr create --base main --title "chore(release): v{版}"`。本文に版・5 ファイル（同じ日に 2 回目の版上げなら、`dist/README.txt` を除く 4 つ。emo2 を差し替えた回は 2 つ足す）の `--numstat`・2.4 の sha256・3.1〜3.5 の結果・見どころのファイルの所在（`doc/release-notes/v{版}.md`）を書く。
 - `gh pr view {番号} --json files` で PR のファイルを読み直す。上の 5 ファイル（同じ日に 2 回目の版上げなら 4 つ。emo2 を差し替えた回は 2 つ足す）だけであること。違えば止まる。
 - 判定: PR が開いていて、ファイルの集まりが上の条件に当たる。
 
@@ -413,7 +413,7 @@ else echo "desk: id=$ID repo=$R"; fi
 - 版・タグのコミット `{sha}`・GitHub Release の URL。
 - Release の走りと公開の走りの結果（在れば winget の PR の URL・赤で起票した spec の名前）。
 - 版上げのやり方（いつものやり方か代わりのやり方）。
-- 同梱ゴースト（2.4）: emo2 を差し替えたかどうかと sha256、窓際のぱすたさんの sha256。Release の走りは組み立てのときに公開の最新のぱすたを取るので、3.1 の後にぱすたが公開し直していれば配布物のぱすたはそれになる。
+- 同梱ゴースト（2.4）: emo2 を差し替えたかどうかと sha256。`BUNDLE_PASTA` が `$true` の回は窓際のぱすたさんの sha256 も（Release の走りは組み立てのときに公開の最新のぱすたを取るので、3.1 の後にぱすたが公開し直していれば配布物のぱすたはそれになる）。
 - 途中で main を取り込んだ回は、取り込んだ題名と、見どころに足したかどうか。
 - 使った申し送りと、「消してよい申し送り」（1.4）。
 - 途中で気付いた事（範囲の外の問題は、開発者の判断を得て `/kiro-discovery` で起票する）。
