@@ -159,7 +159,7 @@
   - _Dispatch: standard — 子の起こし方の既定を全部の呼び手へ揃える_
   - _Requirements: 11.2, 11.4, 11.9_
 
-- [ ] 4.5 起動の道へ配線する
+- [x] 4.5 起動の道へ配線する
   - `main.rs` の `app.run()` の直前（最初のゴーストと追加の席の起動の後）で窓口の起こす口を呼ぶ。窓を作らない走り（`--offline-dump`・`--help`）では呼ばない
   - `BODY_SYSTEMS` の入力の後の登録から汲む系と最小の消費者の系を足す
   - `thread_roles_tests.rs` に `reactor` が `actor:reactor` になる試験を 1 件足す

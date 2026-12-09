@@ -11,6 +11,7 @@
 //! - 起動窓シーム（`ghost_session::prepare_ghost_windows`・`commit_ghost_windows`）と最初のゴーストの起動（`ghost_session::boot_ghost`）。
 //!   窓を開けない・起動中の印を書けないときは告知して終了コード 1。実 sink の結線が成立しなければ
 //!   `LogSink` へ倒れて続ける
+//! - WinUI3 の部品の土台（`reactor::install`）を起こす。待たずに次へ進み、使えなくても記録だけで続ける
 //! - `main` 自身が所有するメッセージループ（`app.run()`）。戻るのは `app_exit::quit_app` の終了の指示のとき
 //! - `run()` 復帰後の後始末（`finish_after_run`）: 降ろす（loop ticker → 終了統括 → seriko join）→ 起動中の印の始末
 //!   → 書いている最中の背景の仕事を待つ → 告知 → CPU 報告の最後の 1 枚。終了コードは最後に決める
@@ -256,6 +257,8 @@ fn main() -> Result<()> {
     ghost_session::commit_ghost_windows(app.world().borrow_mut().world_mut(), prepared, seat);
     seat_extra_boot::boot_restored(app.world().borrow_mut().world_mut(), &restore);
     seat_extra_boot::boot_extras(app.world().borrow_mut().world_mut(), &opts.extra_ghosts);
+    // 起こすのを待たずにループへ進む（起動の上限は汲む系が見る）。
+    reactor::install(app.world().borrow_mut().world_mut());
 
     // `main` 所有のブロッキングメッセージループ。窓が 0 になっても戻らず、`app_exit::quit_app` の
     // 終了の指示で `run()` が戻る。失敗でも後始末は通すので `?` で抜けない。
@@ -374,6 +377,7 @@ fn register_body_after_input(world: &mut World) {
     install::register(world);
     update::register(world);
     mcp::register(world);
+    reactor::register(world);
 }
 
 fn bind_body_seat(world: &mut World, seat: areka_placement::seat::GhostSeatId) {
