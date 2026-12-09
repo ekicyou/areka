@@ -369,10 +369,14 @@ function Get-ProcessCpuPercent1Core {
     )
 
     $paths = @(($IdCounterTemplate -f $InstanceFilter), ($CpuCounterTemplate -f $InstanceFilter)) + $script:ProcsCounterPaths
-    $set = Get-Counter -Counter $paths -MaxSamples 1 -ErrorAction Stop
+    # 別の areka*（並走の areka・SHIORI の助け手・cargo のテスト）の出入りで一部の標本が無効になっても
+    # Get-Counter は結果の組を返すので、-ErrorAction Stop にせず無効な標本だけを捨てる
+    $set = Get-Counter -Counter $paths -MaxSamples 1 -ErrorAction SilentlyContinue -ErrorVariable counterErr
+    if (-not $set) { throw $(if ($counterErr) { $counterErr[0].Exception.Message } else { 'Get-Counter returned no sample set.' }) }
+    $samples = Select-ValidCounterSamples -Samples $set.CounterSamples
     # procs.csv は同じ呼び出しの結果から書く
-    $script:LastCounterSamples = $set.CounterSamples
-    return Select-ProcessCpuValue -Samples $set.CounterSamples -TargetProcessId $TargetProcessId
+    $script:LastCounterSamples = $samples
+    return Select-ProcessCpuValue -Samples $samples -TargetProcessId $TargetProcessId
 }
 
 # カウンタの結果（Path と CookedValue を持つ CounterSample の並び）から、ID Process が

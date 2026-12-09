@@ -106,6 +106,30 @@ $PerfRunSelfTestChecks = @(
         Assert-SelfTest ($null -eq $v) "pid 200 without cpu sample: expected null, got $v"
     } }
 
+    [pscustomobject]@{ Name = 'counter-invalid-status'; Body = {
+        # 0xC0000BB9 = PDH_CSTATUS_NO_INSTANCE: 標本を採る間に出入りした別の areka* の枝番
+        $bad = [uint32]3221228473
+        $other = New-FakeCounterSample 'areka#2' '% processor time' 99
+        $other | Add-Member Status $bad
+        $target = New-FakeCounterSample 'areka#1' '% processor time' 22.5
+        $target | Add-Member Status ([uint32]0)
+        $samples = @(
+            (New-FakeCounterSample 'areka#1' 'id process' 200)
+            $target
+            (New-FakeCounterSample 'areka#2' 'id process' 300)
+            $other
+        )
+        $valid = Select-ValidCounterSamples -Samples $samples
+        Assert-SelfTest (@($valid).Count -eq 3) "invalid sample dropped: expected 3 samples, got $(@($valid).Count)"
+        $v = Select-ProcessCpuValue -Samples $valid -TargetProcessId 200
+        Assert-SelfTest ($v -eq 22.5) "target valid: expected 22.5, got $v"
+        $parsed = Read-ProcsSamples -Samples $valid
+        Assert-SelfTest (-not $parsed.Proc['\\host\process(areka#2)'].ContainsKey('% processor time')) 'procs: invalid sample of another instance must be skipped'
+        $target.Status = $bad
+        $v = Select-ProcessCpuValue -Samples (Select-ValidCounterSamples -Samples $samples) -TargetProcessId 200
+        Assert-SelfTest ($null -eq $v) "target invalid: expected null, got $v"
+    } }
+
     [pscustomobject]@{ Name = 'quiet-retry-settings'; Body = {
         $text = @(
             '[other]', 'retry_max = 99', 'retry_wait_sec = 98',
@@ -368,14 +392,23 @@ $PerfRunSelfTestChecks = @(
         # 途中で相手が消えたら欄を空にし、最初の時刻だけ残す（戻っても同じ pid でなければ空のまま）
         $csv = Join-Path $script:SelfTestRoot 'procs.csv'
         $state = New-ProcsState -CsvPath $csv -Precheck ([pscustomobject]@{ Pids = [ordered]@{ 'ssp' = 500 } }) -SurfaceNum $null
-        Add-ProcsRows -State $state -Samples $samples -ArekaPid 100 -Stamp 'T1'
+        Add-ProcsRows -State $state -Samples $samples -ArekaPid 100 -Stamp 'T1' -IsAlive { $false }
         $gone = @($samples | Where-Object { $_.Path -notlike '*process(ssp)*' })
-        Add-ProcsRows -State $state -Samples $gone -ArekaPid 100 -Stamp 'T2'
-        Add-ProcsRows -State $state -Samples $gone -ArekaPid 100 -Stamp 'T3'
-        Add-ProcsRows -State $state -Samples $samples -ArekaPid 100 -Stamp 'T4'
+        Add-ProcsRows -State $state -Samples $gone -ArekaPid 100 -Stamp 'T2' -IsAlive { $false }
+        Add-ProcsRows -State $state -Samples $gone -ArekaPid 100 -Stamp 'T3' -IsAlive { $false }
+        Add-ProcsRows -State $state -Samples $samples -ArekaPid 100 -Stamp 'T4' -IsAlive { $false }
         $ssp = @(Get-Content -LiteralPath $csv | Where-Object { $_ -match '^T\d,ssp,' })
         Assert-SelfTest (($ssp -join '|') -eq 'T1,ssp,500,1.50,115011584,76447744,0,0,|T2,ssp,,,,,,,|T3,ssp,,,,,,,|T4,ssp,,,,,,,') "lost rows: '$($ssp -join '|')'"
         Assert-SelfTest ($state.LostAt -eq 'T2' -and $state.MachineCpu.Count -eq 4) "lost at '$($state.LostAt)', machine cpu count $($state.MachineCpu.Count)"
+
+        # 1 回の採取で相手の行が抜けても、まだ生きていれば消えた扱いにしない（その回は空の行・次の回は埋まる）
+        $csv2 = Join-Path $script:SelfTestRoot 'procs-blip.csv'
+        $state = New-ProcsState -CsvPath $csv2 -Precheck ([pscustomobject]@{ Pids = [ordered]@{ 'ssp' = 500 } }) -SurfaceNum $null
+        Add-ProcsRows -State $state -Samples $gone -ArekaPid 100 -Stamp 'T1' -IsAlive { $true }
+        Add-ProcsRows -State $state -Samples $samples -ArekaPid 100 -Stamp 'T2' -IsAlive { $true }
+        $ssp = @(Get-Content -LiteralPath $csv2 | Where-Object { $_ -match '^T\d,ssp,' })
+        Assert-SelfTest (($ssp -join '|') -eq 'T1,ssp,,,,,,,|T2,ssp,500,1.50,115011584,76447744,0,0,') "blip rows: '$($ssp -join '|')'"
+        Assert-SelfTest ($state.LostAt -eq '' -and $state.Pids['ssp'] -eq 500) "blip lost at '$($state.LostAt)', pid $($state.Pids['ssp'])"
     } }
 
     [pscustomobject]@{ Name = 'companion-precheck-wiring'; Body = {
