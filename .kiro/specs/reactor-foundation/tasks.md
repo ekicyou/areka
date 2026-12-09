@@ -122,7 +122,7 @@
   - _Dispatch: standard — 字面の検査を設計の表どおりに組む_
   - _Requirements: 1.2, 1.7, 6.3, 6.4, 6.6, 10.3_
 
-- [ ] 3.7 束縛の指示書を使う名前だけに絞る
+- [x] 3.7 束縛の指示書を使う名前だけに絞る
   - `dead_code` の警告に出た名前を指示書から外して作り直す
   - `cargo check -p areka-reactor` の使っていない名前の警告が 0、段 `bindings drift check` と `tools/bindings-api-guard.ps1 -Package areka-reactor` が緑、arm64 の `cargo check` が通る
   - _Dispatch: mechanical — 警告の名前を外して作り直すだけ_
@@ -247,3 +247,4 @@
 - 3.3 の `MenuPart::new(report: fn(Ticket, PartEnd))`: 3.5 はスレッド固有の置き場の `EventSender` で `Event::PartOutcome` を送る `fn` を渡す。`MenuPart` は `XamlHost` より先に落とす。部品の仕事の失敗の `reactor_job_failed`（`error!`）は menu.rs が 1 回出すので、3.5 は `PartEnd::Failed` について出し直さない。
 - 3.4 の `app.rs`: `Entry { icon_path, tooltip, waker, build_host: fn(), on_wake: fn() }`・`run(entry) -> windows_core::Result<()>`・`request_exit()`（すべて `pub(super)`）。文言は設定の `NotifyIconSource.tooltip` から取る（呼び手が `areka` を渡す）。`create` の失敗で app.rs が `error!` を出したうえで `run` が同じ Err を返すので、3.5 が入口の Err で `reactor_start_failed` を出すときは app.rs の行を外して 1 本に寄せる。
 - 3.5: 本体は `drive(Ports, …)`（偽の口で試験）。予期しない終わり（入口が自分から戻った）では `XamlHost` を落とすのが入口の戻った後になる（実機の 5 で見る）。起動の上限の `reactor_start_failed` の後に入口が Err で戻ると `reactor_start_failed` がもう 1 件出うる（5.1 の記録の数え方で念頭に置く）。
+- 3.7: 3.6 までの実装で束縛の名前は全部使われており、指示書を絞る名前は無かった（`cargo check -p areka-reactor` の未使用の警告 0）。以後 areka-reactor の clippy は `-A dead_code` なしで見る。
