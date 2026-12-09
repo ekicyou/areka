@@ -6,10 +6,11 @@ task "areka-heap-trace" (highest privileges). A non-elevated caller writes reque
 %LOCALAPPDATA%\areka-heap-trace\ and runs `schtasks /run /tn areka-heap-trace`; the broker appends one
 line "BROKER RESULT id=<id> action=<a> code=<n> detail=<text>" to result.txt in the same folder.
 
-request.json: {"id":"<[A-Za-z0-9-]{1,64}>","action":"start|stop","pid":<int, start only>,"out_dir":"<abs path>"}
+request.json: {"id":"<[A-Za-z0-9-]{1,64}>","action":"start|stop","pid":<int, start only>,"out_dir":"<abs path>","stack":<bool, optional, default true>}
   - pid must be a running process named areka
   - out_dir must be an existing folder under C:\home\maz\git\areka\ that contains \target\perf\
   - start: kernel PROC_THREAD+LOADER+VIRT_ALLOC (stack: VirtualAlloc) and heap of that pid (stack: HeapAlloc+HeapRealloc)
+  - start with "stack": false: kernel PROC_THREAD+LOADER and heap of that pid, no stackwalk (step counts only, short to read)
   - stop : stops both and merges into out_dir\heap.etl (must not exist yet)
 
 Kept ASCII-only and PowerShell 5.1 compatible: the task runs Windows PowerShell, not the Store pwsh alias.
@@ -45,7 +46,15 @@ function Get-RequestError($req, [scriptblock]$ProcessName) {
         $name = & $ProcessName ([int]$pidText)
         if ($name -cne 'areka') { return "pid_not_areka:$name" }
     }
+    if ($null -ne $req.PSObject.Properties['stack'] -and $req.stack -isnot [bool]) { return 'bad_stack' }
     return ''
+}
+
+function Get-StartArgs([string]$out, [int]$TargetPid, [bool]$Stack) {
+    $kernel = if ($Stack) { @('-on', 'PROC_THREAD+LOADER+VIRT_ALLOC', '-stackwalk', 'VirtualAlloc') } else { @('-on', 'PROC_THREAD+LOADER') }
+    $heap = @('-start', $SESSION, '-heap', '-Pids', ([string]$TargetPid))
+    if ($Stack) { $heap += @('-stackwalk', 'HeapAlloc+HeapRealloc') }
+    return $kernel + $BUF + @('-f', (Join-Path $out 'kernel.etl')) + $heap + $BUF + @('-f', (Join-Path $out 'heap-raw.etl'))
 }
 
 if ($SelfTest) {
@@ -54,6 +63,7 @@ if ($SelfTest) {
     $areka = { param($p) if ($p -eq 42) { 'areka' } else { 'notepad' } }
     $good = 'C:\home\maz\git\areka\.claude\worktrees\w\target\perf\idle-memory-growth\heap-2'
     function New-Req($id, $a, $p, $o) { [pscustomobject]@{ id = $id; action = $a; pid = $p; out_dir = $o } }
+    function New-StackReq($s) { $r = New-Req 'a1' 'start' 42 $good; $r | Add-Member -NotePropertyName stack -NotePropertyValue $s; $r }
     Check 'start_ok' ((Get-RequestError (New-Req 'a1' 'start' 42 $good) $areka) -ceq '')
     Check 'stop_ok' ((Get-RequestError (New-Req 'a1' 'stop' $null $good) $areka) -ceq '')
     Check 'no_request' ((Get-RequestError $null $areka) -ceq 'no_request')
@@ -66,6 +76,14 @@ if ($SelfTest) {
     Check 'not_target_perf' ((Get-RequestError (New-Req 'a1' 'stop' $null 'C:\home\maz\git\areka\src') $areka) -ceq 'out_dir_not_target_perf')
     Check 'relative' ((Get-RequestError (New-Req 'a1' 'stop' $null 'target\perf\x') $areka) -ceq 'out_dir_not_absolute')
     Check 'quote' ((Get-RequestError (New-Req 'a1' 'stop' $null ($good + '" -x')) $areka) -ceq 'out_dir_bad_chars')
+    Check 'stack_true_ok' ((Get-RequestError (New-StackReq $true) $areka) -ceq '')
+    Check 'stack_false_ok' ((Get-RequestError (New-StackReq $false) $areka) -ceq '')
+    Check 'stack_string' ((Get-RequestError (New-StackReq 'false') $areka) -ceq 'bad_stack')
+    Check 'stack_number' ((Get-RequestError (New-StackReq 0) $areka) -ceq 'bad_stack')
+    $withStack = (Get-StartArgs $good 42 $true) -join ' '
+    $noStack = (Get-StartArgs $good 42 $false) -join ' '
+    Check 'args_stack' ($withStack -clike '*-on PROC_THREAD+LOADER+VIRT_ALLOC -stackwalk VirtualAlloc *-heap -Pids 42 -stackwalk HeapAlloc+HeapRealloc *heap-raw.etl')
+    Check 'args_no_stack' ($noStack -cnotlike '*stackwalk*' -and $noStack -clike '*-on PROC_THREAD+LOADER -BufferSize*-heap -Pids 42 -BufferSize*heap-raw.etl')
     Write-Output "HEAP-TRACE-BROKER RESULT selftest ok=$ok ng=$ng"
     if ($ng -gt 0) { exit 1 } else { exit 0 }
 }
@@ -88,8 +106,8 @@ $out = [System.IO.Path]::GetFullPath([string]$req.out_dir)
 if (-not (Test-Path -LiteralPath $out -PathType Container)) { Write-Result $id $req.action 2 'out_dir_not_found'; exit 2 }
 try {
     if ($req.action -ceq 'start') {
-        $a = @('-on', 'PROC_THREAD+LOADER+VIRT_ALLOC', '-stackwalk', 'VirtualAlloc') + $BUF + @('-f', (Join-Path $out 'kernel.etl'),
-            '-start', $SESSION, '-heap', '-Pids', ([string][int]$req.pid), '-stackwalk', 'HeapAlloc+HeapRealloc') + $BUF + @('-f', (Join-Path $out 'heap-raw.etl'))
+        $stack = ($null -eq $req.PSObject.Properties['stack']) -or $req.stack
+        $a = Get-StartArgs $out ([int]$req.pid) $stack
     } else {
         $merged = Join-Path $out 'heap.etl'
         if (Test-Path -LiteralPath $merged) { Write-Result $id 'stop' 2 'heap_etl_exists'; exit 2 }
