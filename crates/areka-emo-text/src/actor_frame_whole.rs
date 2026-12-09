@@ -12,13 +12,13 @@ use std::sync::Arc;
 use areka_emo_present::balloon_marker::MarkerImage;
 use bevy_ecs::change_detection::Tick;
 use bevy_ecs::prelude::World;
-use wintf::ecs::{Arrangement, GraphicsCore, Visual, WucGraphicsResource};
+use wintf::ecs::{Arrangement, GraphicsCore, WucGraphicsResource};
 
 use crate::place::{PlaceKey, TextPlace};
 use crate::scroll_marker::PlaceScroll;
 
 use super::super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding, scroll};
-use super::{FrameKey, frame_key};
+use super::{FrameKey, fade, frame_key};
 
 /// フレームの全体の鍵（[`TextLayerRuntime`] の欄に上書きして持つ）。
 #[derive(Default)]
@@ -56,6 +56,8 @@ struct PlaceFrame<'a> {
     markers: [Option<Cow<'a, Arc<MarkerImage>>>; 2],
     render: Option<RenderFrame>,
     boxed: Option<BoxFrame>,
+    /// 薄れている途中の字があればそのフレームの時刻（薄れている間は毎フレーム提示する）。
+    fade: Option<dola::TimePoint>,
 }
 
 /// 描き手の状態のうち、提示の外で替わりうるもの。
@@ -91,6 +93,7 @@ impl PlaceFrame<'_> {
             markers: self.markers.map(|m| m.map(|m| Cow::Owned(m.into_owned()))),
             render: self.render,
             boxed: self.boxed,
+            fade: self.fade,
         }
     }
 }
@@ -148,10 +151,11 @@ fn place_frame<'a>(
             size: runtime.box_layout.def(name).map(|def| def.size),
         }),
     };
+    let slot_visible = fade::slot_visible(runtime, world, place);
     Some(PlaceFrame {
         place: Cow::Borrowed(place),
         binding,
-        slot_visible: binding.and_then(|b| world.get::<Visual>(b.slot).map(|v| v.is_visible)),
+        slot_visible,
         input: runtime.layout_input.get(place).map(Cow::Borrowed),
         origin: runtime.box_origin(place),
         limit: binding.map(|b| runtime.image_limit(place, &b)),
@@ -161,6 +165,7 @@ fn place_frame<'a>(
             .map(|m| m.map(Cow::Borrowed)),
         render,
         boxed,
+        fade: fade::gate_time(runtime, place, slot_visible, frame_now),
     })
 }
 

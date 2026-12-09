@@ -3,16 +3,25 @@
 use std::sync::Arc;
 
 use areka_sakura::contract::{ActorKey, CueCommand};
+use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
+use dola::TimePoint;
 use dola::time::testing::{at_ms, ms};
+use wintf::ecs::Visual;
 
 use super::super::box_sync_tests::Fixture;
 use super::super::lookahead_tests::{ANCHOR, Delivery, NINE_WIDE, Rig, budoux_model};
+use super::super::region_collapse_tests::{COLLAPSED_BALLOON, IMAGE, model};
 use super::super::test_support::{
-    box_layout, cue, fake_resolver, geo_model, items_at, spawn_reserved_slot,
+    balloon, box_layout, box_name, choice_cue, com_world, cue, emote, fake_resolver, geo_model,
+    instant, items_at, spawn_reserved_slot,
 };
-use super::super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding};
-use super::fade::line_fades;
+use super::super::{
+    ChoiceHitRow, ResolvedBalloonText, ShownBox, TextLayerRuntime, TextSlotBinding,
+};
+use super::fade::{gate_time, line_fades, slot_visible};
+use super::present_frame;
+use crate::draw::DEFAULT_BALLOON_BACKGROUND;
 use crate::layout::{FixedMetrics, PositionedLine};
 use crate::place::{PlaceKey, TextPlace};
 use crate::state::{TextItem, TextLayerConfig};
@@ -177,4 +186,198 @@ fn each_place_follows_its_own_definition() {
         "普通のバルーンは fade"
     );
     assert_eq!(fading_glyphs(&mut f.rt, &boxed), 0, "箱は none");
+}
+
+/// その場所の門の鍵の時刻（提示と同じ差し込み口の見えを渡す）。
+fn gate_at(
+    rt: &TextLayerRuntime,
+    world: &World,
+    place: &PlaceKey,
+    now: TimePoint,
+) -> Option<TimePoint> {
+    gate_time(rt, place, slot_visible(rt, world, place), now)
+}
+
+/// 普通のバルーンに 3 字を一度に出し、長さ 100ms で薄れさせる実行時（実 GPU）。返り値の 3 つ目は差し込み口。
+fn fading_balloon() -> (World, TextLayerRuntime, Entity) {
+    let (world, window, slot) = com_world();
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    rt.register_actor(
+        ActorKey::from("0"),
+        TextSlotBinding::new(slot, window, 1.0, (120, 60), (120, 60)),
+        ResolvedBalloonText::resolve(
+            &geo_model().with_text_reveal_raw(Some("fade,100".into())),
+            (120, 60),
+        ),
+    );
+    rt.apply_cue(&instant("0", CueCommand::Text("あいう".into())));
+    (world, rt, slot)
+}
+
+/// 薄れている間は毎フレーム提示し、薄れ切ったフレームを 1 回提示した次のフレームから門で抜ける。
+#[test]
+fn the_gate_stays_open_while_glyphs_fade_and_closes_after_one_settled_frame() {
+    let (mut world, mut rt, _) = fading_balloon();
+    let place = balloon("0");
+    for (t, fading, hits) in [
+        (10, true, 0),
+        (20, true, 0),
+        (60, true, 0),
+        (100, false, 0),
+        (110, false, 1),
+        (120, false, 2),
+    ] {
+        let now = at_ms(t);
+        present_frame(&mut rt, &mut world, now).expect("提示");
+        assert_eq!(rt.frame_gate_hits, hits, "{t}ms で門で抜けた数");
+        assert_eq!(
+            gate_at(&rt, &world, &place, now),
+            fading.then_some(now),
+            "{t}ms の門の時刻"
+        );
+        assert_eq!(rt.wants_next_frame(&world, now), fading, "{t}ms の起こし");
+    }
+}
+
+/// 隠れた差し込み口の場所は、字が薄れている途中でも数えない。
+#[test]
+fn a_hidden_slot_is_not_counted_while_glyphs_fade() {
+    let (mut world, mut rt, slot) = fading_balloon();
+    let place = balloon("0");
+    present_frame(&mut rt, &mut world, at_ms(10)).expect("提示");
+    assert!(
+        rt.wants_next_frame(&world, at_ms(20)),
+        "前提: 見えている間は起こす"
+    );
+
+    world
+        .get_mut::<Visual>(slot)
+        .expect("差し込み口")
+        .is_visible = false;
+    present_frame(&mut rt, &mut world, at_ms(20)).expect("隠した後の提示");
+    assert_eq!(gate_at(&rt, &world, &place, at_ms(30)), None);
+    assert!(!rt.wants_next_frame(&world, at_ms(30)));
+}
+
+/// 描画範囲の潰れた場所（描き手を持たない）は、差し込み口が見えていて字が薄れている途中でも数えない。
+#[test]
+fn a_place_without_a_renderer_is_not_counted_while_glyphs_fade() {
+    let (mut world, window, slot) = com_world();
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    rt.apply_cue(&instant("0", CueCommand::Text("あいう".into())));
+    rt.register_actor_binding(
+        ActorKey::from("0"),
+        TextSlotBinding::new(slot, window, 1.0, IMAGE, IMAGE),
+        &model(&format!("{COLLAPSED_BALLOON}text_reveal,fade,100\n")),
+    );
+    present_frame(&mut rt, &mut world, at_ms(10)).expect("潰れた場所があっても提示は Ok");
+    let place = balloon("0");
+    let now = at_ms(20);
+    assert!(!rt.surfaces.contains_key(&place), "前提: 描き手を持たない");
+    assert_eq!(
+        slot_visible(&rt, &world, &place),
+        Some(true),
+        "前提: 差し込み口は見えている"
+    );
+    let default = rt.layout_input[&place].reveal;
+    assert!(
+        rt.state()
+            .place_state(&place)
+            .expect("届いた場所")
+            .reveal()
+            .has_fading(now, default),
+        "前提: 字は薄れている途中"
+    );
+    assert_eq!(gate_at(&rt, &world, &place, now), None);
+    assert!(!rt.wants_next_frame(&world, now));
+}
+
+/// 箱 a（サーフェス 0・(10,20)・100×50）の定義に現れ方の行 `reveal` を足した束。
+fn shell(reveal: &str) -> String {
+    format!(
+        "balloon.a\n{{\nsize,100,50\n{reveal}\n}}\nsurface0\n{{\nelement1,balloon,a,10,20\n}}\n"
+    )
+}
+
+/// スコープ 0 は箱 a へ、スコープ 1 は同じ定義を普通のバルーンとして、同じ台本（地の文と選択肢）を出す。
+fn twin(reveal: &str) -> (World, TextLayerRuntime, PlaceKey) {
+    let (mut world, window, slot) = com_world();
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    let layout = box_layout(&shell(reveal));
+    rt.set_box_layout(&mut world, layout.clone(), fake_resolver(), vec![]);
+    rt.apply_cue(&emote("0", "0"));
+    for scope in ["0", "1"] {
+        rt.apply_cue(&cue(scope, ms(0), CueCommand::Text("あいう".into())));
+        rt.apply_cue(&choice_cue(scope, ms(300), "OnYes", "はい", &["r0"]));
+    }
+    let shell_size = (200u32, 300u32);
+    let shell = TextSlotBinding::new(slot, window, 1.0, shell_size, shell_size);
+    rt.sync_box_bindings(&mut world, &[(ActorKey::from("0"), Some((shell, 0)))]);
+    let name = box_name(&layout, 0, "a");
+    let def = layout.def(&name).expect("a の定義");
+    rt.register_actor(
+        ActorKey::from("1"),
+        TextSlotBinding::new(slot, window, 1.0, def.size, def.size),
+        ResolvedBalloonText::resolve_with_background(
+            &def.model,
+            def.size,
+            DEFAULT_BALLOON_BACKGROUND,
+        ),
+    );
+    let boxed = PlaceKey {
+        actor: ActorKey::from("0"),
+        place: TextPlace::Box(name),
+    };
+    (world, rt, boxed)
+}
+
+/// 1 フレームの数え: 見えている字の数・箱の見えている字の数・当たりの写し（普通のバルーン・箱）・箱の写し。
+type Counts = (
+    usize,
+    usize,
+    Vec<ChoiceHitRow>,
+    Vec<ChoiceHitRow>,
+    Vec<ShownBox>,
+);
+
+fn counts(rt: &TextLayerRuntime, boxed: &PlaceKey, now: TimePoint) -> Counts {
+    let balloon = balloon("1");
+    (
+        rt.state().visible_glyphs(&ActorKey::from("1"), now),
+        rt.state()
+            .place_state(boxed)
+            .map_or(0, |s| s.reveal().visible(now)),
+        rt.choice_hit_rows_at(&balloon).to_vec(),
+        rt.choice_hit_rows_at(boxed).to_vec(),
+        rt.shown_boxes(&ActorKey::from("0")).to_vec(),
+    )
+}
+
+/// 同じ台本・同じ時刻で、フェードの有無によらず見えている字の数・箱の見えている字の数・当たりの写しが同じ。
+/// 薄れている途中の選択肢の行も当たりの写しにある。
+#[test]
+fn fading_does_not_change_visible_counts_or_choice_hits() {
+    let (mut fade_world, mut faded, fade_box) = twin("text_reveal,fade,400");
+    let (mut plain_world, mut plain, plain_box) = twin("text_reveal,none");
+    let balloon = balloon("1");
+    let mut fading_choice_hit = false;
+    for t in (0..=1000).step_by(50) {
+        let now = at_ms(t);
+        present_frame(&mut faded, &mut fade_world, now).expect("フェードありの提示");
+        present_frame(&mut plain, &mut plain_world, now).expect("フェードなしの提示");
+        let answer = counts(&faded, &fade_box, now);
+        assert_eq!(answer, counts(&plain, &plain_box, now), "{t}ms");
+        let state = faded.state().place_state(&balloon).expect("届いた場所");
+        let default = faded.layout_input[&balloon].reveal;
+        // 地の文の 3 字の後の序数が選択肢の字。
+        let choice_fading = state
+            .reveal()
+            .fading(now, default)
+            .any(|(ordinal, _)| ordinal >= 3);
+        fading_choice_hit |= choice_fading && !answer.2.is_empty();
+    }
+    assert!(
+        fading_choice_hit,
+        "薄れている途中の選択肢の行が当たりの写しにある"
+    );
 }
