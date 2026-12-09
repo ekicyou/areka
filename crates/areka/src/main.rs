@@ -14,7 +14,8 @@
 //! - WinUI3 の部品の土台（`reactor::install`）を起こす。待たずに次へ進み、使えなくても記録だけで続ける
 //! - `main` 自身が所有するメッセージループ（`app.run()`）。戻るのは `app_exit::quit_app` の終了の指示のとき
 //! - `run()` 復帰後の後始末（`finish_after_run`）: 降ろす（loop ticker → 終了統括 → seriko join）→ 起動中の印の始末
-//!   → 書いている最中の背景の仕事を待つ → 告知 → CPU 報告の最後の 1 枚。終了コードは最後に決める
+//!   → 書いている最中の背景の仕事を待つ → WinUI3 の部品の土台（reactor のスレッド）を止める（上限 3 秒・
+//!   答えは終了コードに混ぜない）→ 告知 → CPU 報告の最後の 1 枚。終了コードは最後に決める
 
 use bevy_ecs::prelude::*;
 use windows_core::Result;
@@ -291,8 +292,14 @@ fn main() -> Result<()> {
     } = after_run(app.world().borrow_mut().world_mut());
     // 降ろす途中の書き込みの失敗の受け手（OS のセッションの終了で処理済みなら `None`）。
     let late = write_failure::take_receiver(app.world().borrow_mut().world_mut());
+    // 閉包は World を握らないので、席と同じく先に取り出す（OS のセッションの終了で止めてあれば止める相手は無い）。
+    let reactor_desk = app
+        .world()
+        .borrow_mut()
+        .world_mut()
+        .remove_non_send::<reactor::ReactorDesk>();
 
-    // 後始末（降ろす → 印の始末 → 書いている最中の仕事を待つ → 告知 → 降ろした結果 → ④）を成否によらず 1 回通し、終了コードは最後に
+    // 後始末（降ろす → 印の始末 → 書いている最中の仕事を待つ → 土台を止める → 告知 → 降ろした結果 → ④）を成否によらず 1 回通し、終了コードは最後に
     // 決める。告知は降ろした後。① で loop ticker は止まっており、降ろす結果は告知の後で返すので ②③ が
     // 失敗しても告知は出る。利用者が閉じたらそのまま進む。
     finish_after_run(run, fault, move || {
@@ -334,6 +341,13 @@ fn main() -> Result<()> {
         // 書いている最中の背景の仕事を待つ（印の始末の後＝待つ間に終わらされても印は済んでいる）。
         closing.wait(exit_budget);
 
+        if let Some(mut desk) = reactor_desk {
+            desk.stop(areka_kanade::WaitBudget {
+                started: std::time::Instant::now(),
+                limit: reactor::STOP_LIMIT,
+            });
+        }
+
         // 告知を 1 つだけ選ぶ（出所の場面 → 印を消せない → 降ろす途中の失敗・抑止なら記録だけ）。
         let told = write_failure::tell_at_close(
             scene,
@@ -370,6 +384,7 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
         update_busy: update::desk::is_busy,
         install_busy: install::desk::is_busy,
         cue_sinks: seat_cues::cue_sinks,
+        stop_reactor: reactor::stop,
     };
 
 fn register_body_after_input(world: &mut World) {

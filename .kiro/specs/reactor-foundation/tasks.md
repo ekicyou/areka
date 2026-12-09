@@ -168,7 +168,7 @@
   - _Dispatch: standard — 本体の起動の並びへ差し込む統合_
   - _Requirements: 2.1, 2.2, 2.7, 2.9, 8.5, 9.2, 9.7_
 
-- [ ] 4.6 終了の 2 本の道へ止める位置を置く
+- [x] 4.6 終了の 2 本の道へ止める位置を置く
   - `areka-session` の `BodySystems` に `stop_reactor` を足し（何もしない既定を含む）、`session_end` の背景の書き込みの待ちの直後に同じ予算で 1 回呼ぶ。本体の `BODY_SYSTEMS` は窓口の止める口を据える
   - `fn main` の後始末の閉包で、背景の書き込みの待ちの直後・告知の前に、閉包の前に取り出した窓口に対して止める（上限 3 秒）。止める答えを終了コードの判定に混ぜない。OS のセッションの終了の道で先に止めてあれば何もしない
   - `main.rs` と `session_end.rs` の頭書きの終了の並びに、止める位置と上限を書く
@@ -252,3 +252,4 @@
 - 4.2 の `reactor::desk`: `install(world, runtime_check)`・`register(world)`・`stop(world, WaitBudget)`（`BodySystems::stop_reactor` の型）・`ReactorDesk::stop(budget)`・`foundation()`。4.5 は `reactor::env::read()` を 1 回だけ呼び、`runtime_check` を `install` へ、`trial` を最小の消費者へ渡す（`RuntimeCheck::Os` を決め打ちしない）。4.6 の `fn main` の後始末は `world.remove_non_send_resource::<ReactorDesk>()` で取り出して止める。
 - 4.3 の `reactor::trial`: `install(world, trial: Option<TrialSpec>)` は筋書きが無ければ何も足さない。記録は `reactor_trial_outcome`（`info!`・`outcome`）・`reactor_trial_block_begin`／`_end`。全部の筋書きが「起動中」を待ってから開く。
 - 4.4: 子の既定（`AREKA_REACTOR_RUNTIME=absent`・`<回>\temp` の `TEMP`／`TMP`）は `real-run-kit` の `child_command` が積む。外す口は `RealRun::real_reactor_runtime()` だけ（受け継いだ値も外す）。`tools/package.ps1 -Check` と `tools/perf` の計測は試験でない道として既定を渡さない。
+- 4.6: 終了の 2 本の道は `ReactorDesk::stop`（戻りは `()`）で止める。OS のセッションの終了で先に止めてあれば `fn main` の 2 回目は `NothingToStop` で待たず `debug!(reactor_stop)` を 1 行出す（5.1 の記録の数え方で念頭に置く）。bevy の取り出しは `remove_non_send`。`areka-session` の `ghost_quit_switch_tests::stop_with_handoff_under_reservation_switches_without_exit` は単独で回すと HEAD でも決まって赤（試験の順に左右される既存の作り・この spec と無関係）。

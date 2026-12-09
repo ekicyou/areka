@@ -64,3 +64,24 @@ fn config_writes_the_tray_icon_under_the_areka_temp_folder() {
             .join(format!("notify-icon-{}.ico", std::process::id()))
     );
 }
+
+#[test]
+fn no_stop_answer_changes_the_exit_code() {
+    let waited = Duration::from_millis(12);
+    for report in [
+        StopReport::Stopped { waited },
+        StopReport::TimedOut {
+            waited,
+            limit: STOP_LIMIT,
+        },
+        StopReport::NothingToStop,
+    ] {
+        let (out, _) = capture(|| {
+            crate::finish_after_run(Ok(()), false, || {
+                record_stop(report);
+                Ok(())
+            })
+        });
+        assert!(out.is_ok(), "{report:?}");
+    }
+}

@@ -4,7 +4,8 @@
 //! 後始末に頼らず、窓の手続きの中（wintf の `OnSessionEnd` に差した [`on_os_session_end`]）で
 //! 同期に済ませる: 予約を下ろす → 未処理の運行の通知を捌く → 終了を指示する →
 //! ゴーストを「システム」の理由で降ろす → きれいな終わりなら起動中の印を消す → 書いている最中の
-//! 背景の仕事を同じ予算の残りで待つ。告知（メッセージボックス）は出さない（OS の終了を塞がない・
+//! 背景の仕事を同じ予算の残りで待つ → WinUI3 の部品の土台（reactor のスレッド）を同じ予算の残りで
+//! 止める（全体で 3 秒）。告知（メッセージボックス）は出さない（OS の終了を塞がない・
 //! 失敗は記録に残る）。
 
 use std::time::{Duration, Instant};
@@ -13,6 +14,7 @@ use areka_kanade::{CloseReason, WaitBudget};
 use bevy_ecs::prelude::*;
 
 use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
+use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
 use crate::exit_wait;
 use crate::ghost_quit::run_ghost_quit_phase;
@@ -60,6 +62,8 @@ pub struct SessionEnded;
 ///   areka の窓へ同期に送る形（UI スレッドの join → kanade → shiori のスレッドの往復 → 補助
 ///   プロセスの中の送信 → UI スレッド）。この輪は [`SESSION_END_SHIORI_LIMIT`] に達した時点で
 ///   見張りが補助プロセスを終わらせて切る。
+/// - reactor のスレッドから主スレッドへの知らせも `mpsc` の送信と起床の旗で、主スレッドの窓へ
+///   同期に送らない。止める待ちは知らせの線の `recv_timeout` で、同じ予算の残りで切れる。
 ///
 /// 所要は `os_session_end_done` の `ms` で実機サインオフで測る。
 pub fn on_os_session_end(world: &mut World, _entity: Entity) {
@@ -170,6 +174,7 @@ pub fn end_session_from(world: &mut World, budget: WaitBudget) {
 
     // 書いている最中の背景の仕事を、降ろす待ちと同じ出発点・同じ上限で待つ（足し算にしない）。印の始末の後なので、待つ間に終わらされても印は済んでいる。
     closing.wait(WaitBudget { started, limit });
+    (BodySystems::of(world).stop_reactor)(world, budget);
 
     tracing::info!(
         event = "os_session_end_done",
