@@ -1,6 +1,6 @@
 ---
 inclusion: always
-updated_at: 2026-10-23
+updated_at: 2026-12-10
 ---
 
 # Technology Stack
@@ -21,8 +21,17 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 
 - **bevy_ecs** (0.20): ECSアーキテクチャの実装基盤。**2026-12-09 に 0.19→0.20 へ更新（`/update`）**——排他システム（`&mut World`）が普通のシステムと同じ道で走るようになり、排他かどうかは走るときに決まる。`iter_many` 系は `Result` を返す（`wintf` は `.matched()` で今までどおり外れた実体を飛ばす）。**0.20 より前の性能実測は持ち越せない**。**2026-08-19 に 0.18→0.19 へ更新（spec 外直接コミット `bf2d7950`）**——`ExecutorKind` API が撤去され実行器が改稿された（檻の追随は `dpi-transition-atomicity` マージ時に実施済み・**更新前の性能実測は傾向も持ち越せない**＝roadmap 追記(80)）
 - **thiserror** (2): エラー型定義（全クレート共通）
-- **windows-core** (0.101): COM の土台と共通の型（`Result`・`Error`・`HRESULT`・`GUID`・`Interface`・`BOOL`・`HSTRING`）。アンブレラの `windows` クレートは使わない（ワークスペースの依存にも無い）。`windows-future` はどの crate も引かない。`windows-collections` 0.101 は `wintf` の `[dev-dependencies]` だけ（試験が WinRT の集まり `IIterable` へ cast する）
-- **windows-bindgen** (0.103): Windows の API の束縛を作る生成器。引くのは `crates/tool-bindings` だけ。束縛は crate ごとに非公開で持ち、下の「Windows の API の束縛」に従う
+- **windows-core** (0.101): COM の土台と共通の型（`Result`・`Error`・`HRESULT`・`GUID`・`Interface`・`BOOL`・`HSTRING`）。アンブレラの `windows` クレートは使わない（ワークスペースの依存にも無い）。`windows-future` はどの crate も直には書かず、`windows-reactor` が引く推移の依存として木に入る（下の `windows-reactor` の項）。`windows-collections` 0.101 は `wintf` の `[dev-dependencies]`（試験が WinRT の集まり `IIterable` へ cast する）と `areka-reactor` の `[dependencies]`（WinUI3 の束縛が使う `IVector`）
+- **windows-bindgen** (0.103): Windows の API の束縛を作る生成器。引くのは `crates/tool-bindings` だけ。束縛は crate ごとに非公開で持ち、下の「Windows の API の束縛」に従う。**WinUI3 の束縛（`areka-reactor`）も本線と同じ版（0.103・`Cargo.lock` は 0.103.1）で作る**——WinUI の winmd を読め、`--full`・`--modules` なしで要る型を作り、`windows-core` 0.101 の下で x64 と arm64 の `cargo check` が通る。別の版は要らず、版を上げるときは本線の束縛と WinUI3 の束縛を同じ回で作り直して `cargo run -p tool-bindings -- --check` を通す
+- **windows-reactor** (`=0.101.0`・crates.io の公開版・プレビュー・`MIT OR Apache-2.0`): WinUI3（XAML の `Application`・メッセージループ・通知領域のアイコン）を Rust から使う上流のクレート。**引くのは `crates/areka-reactor/Cargo.toml` だけ**（根の `[workspace.dependencies]` には書かず、補助の exe〔`areka-shiori-host`〕と中継〔`areka-mcp-bridge`〕の木に入れない）。フォークも `[patch]` も使わない。プレビューなので `=` で固定し、`windows_reactor` の名前を綴るのは `crates/areka-reactor/src/reactor_thread/app.rs` の 1 ファイルだけ（`lib_tests` が字面で見張る）。`windows-core` は 0.101.0 の 1 つに解決する。`areka-reactor` は crates.io へ出さない（`publish = false`）。足した依存は次の 6 つで、どれも `MIT OR Apache-2.0`（`deny.toml` の許可の一覧を広げない）:
+  - `windows-reactor` 0.101.0（上の項・用途: 土台の入口）
+  - `windows-future`・`windows-reference`・`windows-threading`・`windows-time`・`windows-window`（どれも 0.101.0・`windows-reactor` が引く推移の依存・areka は直には書かない。`windows-window` は通知領域のアイコンの受け口の窓、`windows-future` は WinRT の非同期の型）
+  - 直に足したのは `areka-reactor` の `windows-reactor` と、既にワークスペースに在る `windows-collections` の 2 行だけ（新しい外部クレートの直接の依存は `windows-reactor` の 1 つ）
+  - **版を上げるときに通す確かめ**（`windows-reactor` の版を動かすたびに全部・順に）:
+    1. 上流の対応するコミットから winmd を写し直し（`crates/tool-bindings/winmd/README.md` の手順・木のハッシュが上流と同じになること）、`cargo run -p tool-bindings` で束縛を作り直して差分を読む。要る Windows App Runtime の版（`RUNTIME_VERSION`）と族の名（`FRAMEWORK_FAMILY`）を `areka-reactor` の定数と同じ値に保つ（`lib_tests`「上流の定数」が上流のソースの字面と突き合わせる）
+    2. 「上流に頼る所」（`windows-reactor` の公開の約束に無い作り）を新しい版のソースで読み直す。入口 `Application::create` が reactor のスレッドで XAML の `Application` を作った後に呼ばれ `DispatcherQueue::GetForCurrentThread` が取れること／別のスレッドからの入口が自分の束縛の `DispatcherQueue::TryEnqueue` で足りること／通知領域のアイコンが在るあいだ自分から終わらず `context.exit()` で `Ok` で戻ること／在否の確かめが上流と同じ 2 つの呼び出し（`TryCreatePackageDependency` → `AddPackageDependency`）で、解決できないときに `MessageBoxW` を出すこと／アイコンの絵がファイルの道で `LoadImageW(LR_LOADFROMFILE)` で読まれ読めないと panic すること／`Shell_NotifyIconW(NIM_ADD)` が断ると panic すること／呼び戻しの中の panic はプロセスごと止まること／止まるとき通知領域のアイコンが消えること／受け口の窓の題 `windows-notifyicon`／起動のときのプロセス全体の操作（`SetProcessDpiAwarenessContext`・`CoInitializeEx(STA)`・`AddPackageDependency`）／XAML の `Application` がプロセスに 1 つであること
+    3. 決定論テスト（`cargo test -p areka-reactor`・`cargo test -p areka`・全体テスト `tools/test-all.ps1 -License`）と、`cargo deny check`・`cargo about generate`（`THIRD-PARTY-NOTICES.md` を作り直す）。足した依存のライセンスが `deny.toml` の許可の一覧に無いときは一覧を広げず、名と持ち主のクレートを開発者へ示して承認を得る
+    4. **実機の確かめ**: 排他テストの机を取って `AREKA_REACTOR_REAL_RUN` を立て `cargo test -p areka --test reactor_real_run -- --ignored`（子の areka と一時の置き場は `target\` の下）。筋書き `cycle`（`reactor_ready`・部品が 20 回開く・止めた後に受け口の窓が 0・終了コード 0）・`pick`（項目の id が届き前面の窓が変わらない）・`block`（主スレッドを塞いでも開閉できる）・無い道（`AREKA_REACTOR_RUNTIME=absent`・ダイアログも通知領域の窓も出ない）。崩れたものは上の項目と照らして落ちた確かめを読む
 - **taffy** (0.16): レイアウトエンジン（0.15 から `position` の既定が `Static`。`wintf` は位置の指定が無い `BoxStyle` を `Relative` へ写す）
 - **wintf-winmsg-executor** (ワークスペースの版・木の中の `crates/wintf-winmsg-executor/`): Windows メッセージループ・ウィンドウ生成・UI スレッド async の基盤クレ（`winmsg-executor` フォーク・2026-11-14 の spec `wintf-winmsg-executor-import` で元のリポジトリから写した）。根の `[workspace.dependencies]` は `dola` と同じ「版＋path」の依存。ライセンスは `MIT OR Apache-2.0`（ワークスペースの `MIT` を受け継がない）で、crates.io へ出す。Windows の API は `windows-core` と自分の非公開の束縛（指示書 `wintf-winmsg-executor.txt`）で呼ぶ。共有ウィンドウクラスに `CS_DBLCLKS` ＋既定カーソルを内蔵
 - **event-listener** (5): スレッド跨ぎの起床通知（VSync スレッド→UI スレッド async tick）。tokio 非依存
@@ -64,6 +73,7 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 
 - **束縛は crate ごとに非公開**: Windows の名前（Win32 の関数・構造体・取っ手・列挙と旗・COM のインターフェース・WinRT の型）を使う crate は、自分だけの `src/bindings.rs`（非公開の `mod bindings;`）を持つ。束縛の型は crate の外へ出さない。`windows_core` と `windows_numerics` の型（`Result`・`Error`・`HRESULT`・`GUID`・`Interface`・`Matrix3x2` など）は共通の型で、束縛に含めない。生成物は `build.rs` で作らずコミットする
 - **指示書**: 束縛 1 つにつき 1 枚、`crates/tool-bindings/src/<package>.txt`（lib の束縛・出力先 `crates/<package>/src/bindings.rs`）。統合の試験と例だけが使う名前は `<package>.dev.txt`（出力先 `crates/<package>/tests/support/bindings.rs`・非公開で読む）。中身は `--out`・`--dead-code`・`--filter`（使う名前だけを短い名で書く。メソッドを使うインターフェースは `I::{A, B}`・列挙は使う変種だけ `Type::{Variant}`）・自前で実装する COM の `--implement`。`--full`・`--sys`・`--modules` は書かない。名前は生成器が引くメタデータ（`windows-default` 0.102）にあるものだけで、無い定数（`THREAD_SYNCHRONIZE`・`PROCESS_SYNCHRONIZE` ほか）は crate の中の定数として同じ値で持つ
+- **`areka-reactor` の例外（WinUI3 の束縛）**: 指示書 `areka-reactor.txt` だけが、決まりから 1 点外れる——生成器が引く既定のメタデータ（`--in default`）に加えて、リポジトリに置いた WinUI の winmd（`--in crates/tool-bindings/winmd/winui`・上流 `microsoft/windows-rs` のコミットから写した 27 ファイル・出どころと写し直しの手順は `crates/tool-bindings/winmd/README.md`）を入力に取る。そこから出る書き方が 1 つ在る: **WinUI の名前は名前空間つき（`Microsoft.UI.…`）で書く**。既定のメタデータに同じ短い名の型（`Windows.System.DispatcherQueue`・`Windows.UI.Xaml.Controls.MenuFlyout` ほか）が在り、短い名で書くと両方が同じファイルに作られて組めないため。Win32 の名前は今までどおり短い名で書く。ほかの決まり（`--full`・`--sys`・`--modules` を書かない・使う名前だけに絞る・使っていない名前の警告 0）は変えない。winmd を読むのは `tool-bindings` だけで、ビルド・テスト・束縛の確かめの段は読まず、通信も取り寄せの段も足さない（配布 zip にも入れない）。WinUI の winmd を入力に取る指示書は `areka-reactor.txt` 以外に置かない（`areka-reactor` の `lib_tests` が見張る）
 - **束縛の作り方**: `cargo run -p tool-bindings`（全部を作り直す）／`cargo run -p tool-bindings -- <名> [<名>…]`（名指した指示書だけ）／`cargo run -p tool-bindings -- --check`（作業木の束縛が指示書どおりかをバイトで比べ、食い違えば `drift: <名> -> <道>` の行と終了コード 1・作業木は書き換えない）。`--check` は全体テストの段 `bindings drift check`
 - **使っていない名前の数え**（指示書に使わない名前を残さない）:
   - lib の束縛（`mod bindings;`・`dead_code` の allow を付けない）は、`cargo check -p <crate> --lib --tests` で使っていない名前の警告 0（x64 と、i686 を組む crate は i686 も）
@@ -136,7 +146,7 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 
 ### Required Tools
 - Rust 2024 Edition
-- Windows 10 1903 以降／Windows 11（Windows.UI.Composition 対応・ブレンドの口 `ID2D1DeviceContext6::BlendImage` が要る。1903 より前では、`-source-atop` の語は `SOURCE_ATOP` で、それ以外のブレンドは `SOURCE_OVER` で描かれる）
+- **対応する OS は Windows 11 以降**（WinUI3 の土台 `areka-reactor` が Windows App Runtime の 2.6.4 以上を使うため。Windows 10 で動かすための手当ては入れない）。コードの下限としては Windows.UI.Composition 対応・ブレンドの口 `ID2D1DeviceContext6::BlendImage` が要る（Windows 10 1903 より前では、`-source-atop` の語は `SOURCE_ATOP` で、それ以外のブレンドは `SOURCE_OVER` で描かれる）
 - Visual Studio Build Tools（Windows SDKが必要）
 - `cargo-deny`・`cargo-about`（全体テストの `-License` の段）
 - Python 3.11 以上（全体テストの段 `perf loop selftest`）
@@ -151,7 +161,10 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 ### 環境変数と開発者の机の道具
 - **本番の環境変数は `AREKA_` の名前空間でドメインの語で名付ける**（例: 根の `AREKA_ROOT`・`AREKA_USER_ROOT`・`AREKA_PROFILE_DIR`、MCP の待受の `AREKA_MCP_PORT`、有界の自動終了の `AREKA_APP_SMOKE_EXIT_MS`、利用者向けのメッセージボックスの告知を抑える `AREKA_NO_ALERT`（自動テストでモーダルが止まらないように。終わりの告知は `AREKA_APP_SMOKE_EXIT_MS` が立つ走行でも抑え、記録 `event="alert"` を残して即座に終了コード 1 で終える））。意味の正本は読む側のコードで、ここには並べ尽くさない
 - **開発者の机に置く exe は環境変数の置き場所へ道具で置き直す**: 中継 `areka-mcp-bridge.exe` は `AREKA_MCP_HOME`（`tools/mcp-bridge-install.ps1`・上の rmcp の項）、机の貸し出しの `areka-impl-watch.exe` は `AREKA_IMPL_WATCH_HOME`（`tools/impl-watch-install.ps1`・手順は `doc/impl-watch.md`）。どちらも release で組み、走っているものは止めずに入れ替える
-- 実物・実機の試験の入口（`AREKA_EMO2_REAL_RUN`・`AREKA_WINDOW_LINK_REAL_RUN`・`AREKA_SHIORI_PASTA_DLL` など）は、無ければ飛ばす（Testing 節）
+- **WinUI3 の土台（`areka-reactor`）の確かめの走りの入口 2 つ**（`crates/areka/src/reactor/env.rs` が読む・利用者向けの説明書と `--help` には載せず、外からの入力〔台本・MCP・SHIORI〕からは届かない。未設定・空は指定なし、読めない値は `warn!` を 1 件残して指定なし。効いた値は `info!` で 1 件残す）:
+  - `AREKA_REACTOR_RUNTIME=absent`: Windows App Runtime の在否の確かめを「無い」に差し替える（土台は「使えない」で areka は今までどおり動く）。`areka.exe` を子として起こす試験は、`reactor_real_run.rs` の在る机の走りを除き、`real-run-kit` の `child_command` がこれと、子の `TEMP`／`TMP`（`target\` の下）を既定で渡す
+  - `AREKA_REACTOR_TRIAL=<筋書き>:<x>,<y>`（筋書きは `cycle`・`block`・`pick`）: 最小の消費者（項目 1 つのメニューの形の部品を橋を通して開き、閉じ、結果を記録する）を起こす。確かめの走りでだけ使い、ふだんの操作からは起きない
+- 実物・実機の試験の入口（`AREKA_EMO2_REAL_RUN`・`AREKA_WINDOW_LINK_REAL_RUN`・`AREKA_REACTOR_REAL_RUN`〔`crates/areka/tests/reactor_real_run.rs`・排他テストの机で回す〕・`AREKA_SHIORI_PASTA_DLL` など）は、無ければ飛ばす（Testing 節）
 - アイコンを描き直したら `tools/app-icon.ps1` で寸法ごとの PNG 16 枚から `crates/areka/icon/` の `app.ico`・`tray.ico`・`icons.res` を作り直す（2026-10-16 `areka-P0-app-icon`）
 
 ### Common Commands

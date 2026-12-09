@@ -195,7 +195,7 @@
   - _Requirements: 2.3, 2.8, 2.10, 2.12, 2.14, 3.3, 4.7, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 8.3, 11.5, 11.6, 11.7_
 
 - [ ] 6. 文書と測り
-- [ ] 6.1 (P) steering の文書を直す
+- [x] 6.1 (P) steering の文書を直す
   - `tech.md`: `windows-reactor` の項（版の固定・用途・版を上げるときの確かめ＝上流に頼る所の一覧と実機の確かめ）・足したクレートの名と版と用途・`windows-future`／`windows-collections` の文の直し・「Windows の API の束縛」の `areka-reactor` の例外（winmd の入力と名前空間つきの書き方・理由）・束縛を作る `windows-bindgen` の版の関係・対応する OS（Windows 11 以降）・環境変数 2 つ
   - `structure.md`: `areka-reactor` の節（置き場・目的・依存・使う側・境界・終了の位置と上限）・本体の `reactor/`・`tool-bindings` の `winmd/`
   - 2 つの文書に上の項が全部在る
