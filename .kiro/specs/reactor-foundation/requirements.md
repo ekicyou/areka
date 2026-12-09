@@ -11,7 +11,7 @@ areka は、WinUI3（windows-reactor）で描ける部品＝右クリックメ�
 この文書で使う語:
 - **土台**: `areka-reactor` が持つ、reactor のスレッド・橋・XAML の土台の窓・WinUI3 の束縛の全体。
 - **主スレッド**: areka の UI スレッド。`WinApp` のメッセージループと ECS の刻みが回り、Windows.UI.Composition の描画を持つ。
-- **reactor のスレッド**: `windows-reactor` のアプリケーションが走る、主スレッドとは別の UI スレッド。WinUI3 の物はこのスレッドでだけ触る。
+- **reactor のスレッド**: `windows-reactor` のアプリケーションが走る、主スレッドとは別の UI スレッド。WinUI3 の物はこのスレッドでだけ触る。「reactor のスレッドを起こす」は、このスレッドで `windows-reactor` のアプリケーションを走らせることを指す。Windows App Runtime の在否の確かめと通知領域のアイコンの用意は、同じスレッドの上で、その前に行う。
 - **橋**: 主スレッドから reactor のスレッドへ仕事を送り、結果を主スレッドへ返す道。
 - **XAML の土台の窓**: 土台が 1 つだけ持つ、WinUI3 の部品を載せるための利用者に見えない窓。
 - **部品**: WinUI3 で描く、メニューの形・フライアウトの形の表示物。
@@ -89,6 +89,7 @@ areka は、WinUI3（windows-reactor）で描ける部品＝右クリックメ�
 11. The 通知領域のアイコン shall `areka.exe` に埋めてある通知領域用の絵と同じ絵と、固定の文言「areka」を持ち、クリック・右クリック・ダブルクリックに対して何もしない。
 12. When reactor のスレッドが止まるとき, the 土台 shall 通知領域のアイコンを消す。
 13. If 通知領域のアイコンの絵を用意できないとき, the areka 本体 shall reactor のスレッドを起こさず、土台の状態を「使えない」にして、理由を含む記録（`error!`）を残す。
+14. If 通知領域が無いとき、または通知領域がアイコンの登録を起動の上限まで受け付けないとき, the areka 本体 shall reactor のスレッドを起こさず、土台の状態を「使えない」にして、理由を含む記録（`error!`）を残す。
 
 ### Requirement 3: reactor のスレッドの停止と終了経路
 **Objective:** As an areka の利用者, I want areka を終えるときに WinUI3 の土台が決まった順で止まり、終了が引っ掛からないこと, so that 終了が今までどおりに終わり、次の起動が「きれいに終わらなかった」扱いにならない
@@ -154,7 +155,7 @@ areka は、WinUI3（windows-reactor）で描ける部品＝右クリックメ�
 2. The areka ワークスペース shall WinUI3 の束縛を、束縛を作る道具（`tool-bindings`）と指示書の 1 つの手順で作り直せるようにし、作った束縛をコミットする（ビルドの中で作らない）。
 3. When 全体テストが回るとき, the 全体テスト shall 段 `bindings drift check` で WinUI3 の束縛が指示書どおりかを確かめ、食い違えば赤にする。
 4. The areka ワークスペース shall 束縛の元になる WinUI の winmd を、固定した `windows-reactor` の版に対応する上流のリポジトリ（`microsoft/windows-rs`・`MIT OR Apache-2.0`）のコミットから写してリポジトリに置き、出どころ（リポジトリ・コミット・元の Windows App SDK の版）とライセンスを winmd の隣に記録する。
-5. The areka ワークスペース shall WinUI3 の束縛の指示書が今の束縛の決まりから外れる点を「生成器が引く既定のメタデータに加えて、リポジトリに置いた WinUI の winmd を入力に取る」の 1 点に限り（`--full`・`--sys`・`--modules` を書かず、使う名前だけに絞り、使っていない名前の警告 0 を保つ）、その点と理由を `tech.md` の「Windows の API の束縛」に `areka-reactor` の例外として書く。
+5. The areka ワークスペース shall WinUI3 の束縛の指示書が今の束縛の決まりから外れる点を「生成器が引く既定のメタデータに加えて、リポジトリに置いた WinUI の winmd を入力に取る」ことと、そこから出る「WinUI の名前を名前空間つきで書く」（既定のメタデータに同じ短い名の型が在るため）ことに限り（`--full`・`--sys`・`--modules` を書かず、使う名前だけに絞り、使っていない名前の警告 0 を保つ）、その点と理由を `tech.md` の「Windows の API の束縛」に `areka-reactor` の例外として書く。
 6. The areka ワークスペース shall WinUI3 の束縛を作る `windows-bindgen` の版と、本線の束縛を作る版との関係（同じ版で作るか、別の版を要るか）を `tech.md` に書く。
 7. The WinUI3 の束縛 shall x64 と arm64 の両方で組める。
 8. The areka ワークスペース shall winmd を束縛を作る道具だけに読ませ、ビルド・テスト・束縛の確かめの段のどれにも通信と取り寄せの段を足さず、配布 zip に winmd を含めない。
@@ -196,7 +197,7 @@ areka は、WinUI3（windows-reactor）で描ける部品＝右クリックメ�
 #### Acceptance Criteria
 1. The areka ワークスペース shall 土台の重さを実機で測り、spec の記録に数値で残す: reactor のスレッドの起動に掛かる時間・最初のゴーストの起動の台詞が出るまでの時間の差（土台あり／なし）・待機中の常駐のメモリの差（土台あり／なし）・待機中の reactor のスレッドの CPU 時間・部品が開くまでの時間（最初の 1 回と 2 回目以降）・areka.exe と配布 zip の大きさの差。
 2. The areka ワークスペース shall 測りの手順（机・ビルドの種別・回数・値の読み方）を spec の記録に残し、後で同じ手順で測り直して比べられるようにする。
-3. The areka ワークスペース shall `windows-reactor` の公開の約束に無い作りに頼る所（アプリケーションの入口が reactor のスレッドで呼ばれること・XAML のアプリケーションが先に作られていること・areka が同じ値で持つ Windows App Runtime の要る版とパッケージの族の名・起動のときに行うプロセス全体の操作・呼び戻しの中の panic でプロセスが止まること・ほか）を一覧にし、項目ごとに、それが崩れたときに落ちる確かめ（テストまたは実機の確かめ）を名指す。
+3. The areka ワークスペース shall `windows-reactor` の公開の約束に無い作りに頼る所（アプリケーションの入口が reactor のスレッドで呼ばれること・XAML のアプリケーションが先に作られていること・areka が同じ値で持つ Windows App Runtime の要る版とパッケージの族の名・起動のときに行うプロセス全体の操作・呼び戻しの中の panic でプロセスが止まること（通知領域のアイコンの登録と出し直しの失敗を含む）・ほか）を一覧にし、項目ごとに、それが崩れたときに落ちる確かめ（テストまたは実機の確かめ）を名指す。
 4. The areka ワークスペース shall `windows-reactor` を使わずに XAML の土台を自前で立てる形と、フォークで同じことをする形について、足す行と持ち続ける手間の見積もりを spec の記録に残す（どちらも実装しない）。
 5. The areka ワークスペース shall 上流の issue（座標を指定して出す公開の口の件）に書ける実アプリでの事実を spec の記録にまとめ、上流への書き込みを開発者の承認の後に限る。
 

@@ -337,6 +337,7 @@ stateDiagram-v2
 | 2.11 | 同じ絵・固定の文言・何もしない | `reactor::desk`・`ReactorApp` | `NotifyIconSource` | — |
 | 2.12 | 止まるときアイコンを消す | `ReactorApp`（上流の `Drop`） | — | 停止 |
 | 2.13 | 絵を用意できないとき起こさない | `notify_icon` | `prepare` | 起動 |
+| 2.14 | 通知領域が登録を受け付けないとき起こさない | `notify_icon` | `prepare` | 起動 |
 | 3.1 | 決まった 1 つの位置で止める | 終了の口・`reactor::desk` | `reactor::stop` | 終了の順 |
 | 3.2 | 2 本の道で同じ位置 | 終了の口 | `BodySystems::stop_reactor` | 終了の順 |
 | 3.3 | 閉じる・「止まった」を返す・状態 | `Ledger`・`reactor_thread` | `Ledger::request_stop` | 停止 |
@@ -428,7 +429,7 @@ stateDiagram-v2
 | `runtime_check` | areka-reactor | 在否の確かめ | 8.1〜8.4, 8.8, 11.7 | 束縛 (P0) | Service |
 | `reactor_thread` | areka-reactor・reactor のスレッド | 準備 → 入口 → 終わりの知らせ | 2.2〜2.4, 3.3, 3.7, 4.1, 4.3, 4.6, 4.7, 8.2, 8.4 | `runtime_check`・`notify_icon`・`ReactorApp` (P0) | Event |
 | `ReactorApp` | areka-reactor・reactor のスレッド | `windows-reactor` の入口の実装 | 2.10〜2.12 | `windows-reactor` (P0) | — |
-| `notify_icon` | areka-reactor | 絵の書き出しと先の確かめ | 2.13, 8.10 | 束縛 (P0) | Service |
+| `notify_icon` | areka-reactor | 絵の書き出しと先の確かめ | 2.13, 2.14, 8.10 | 束縛 (P0) | Service |
 | `XamlHost` | areka-reactor・reactor のスレッド | XAML の土台の窓 | 2.8, 5.1〜5.3, 5.8 | 束縛 (P0) | — |
 | `MenuPart` | areka-reactor・reactor のスレッド | メニューの形の部品 | 4.10, 5.3〜5.7, 6.2 | `XamlHost` (P0) | — |
 | WinUI3 の束縛 | areka-reactor・tool-bindings | 指示書・winmd・生成物 | 6.5, 7.1〜7.9 | `windows-bindgen` (P0) | — |
@@ -463,7 +464,7 @@ pub enum UnavailableReason {
 }
 pub enum StartFailure {
     RuntimeCheckFailed,        // 在否の確かめそのものの失敗
-    NotificationAreaMissing,   // 通知領域が無い
+    NotificationAreaMissing,   // 通知領域が無い・登録を受け付けない
     NotifyIconUnavailable,     // 絵を用意できない
     EntryFailed,               // 上流の入口が失敗を返した・「使える」になる前に戻った
     TimedOut,                  // 起動の上限
@@ -694,15 +695,20 @@ pub(crate) fn parse_full_name(full_name: &str) -> Option<(RuntimeVersion, Arch)>
 
 | Field | Detail |
 | --- | --- |
-| Intent | 上流が panic する条件（絵が読めない・通知領域が無い）を、宣言の前に断る |
-| Requirements | 2.13, 8.10 |
+| Intent | 上流が panic する条件（絵が読めない・通知領域が登録を受け付けない）を、宣言の前に断る |
+| Requirements | 2.13, 2.14, 8.10 |
 
-- 通知領域の在りか: `FindWindowW("Shell_TrayWnd", NULL)` が無ければ `StartFailed(NotificationAreaMissing)`。上流は `Shell_NotifyIconW(NIM_ADD)` が断ると呼び戻しの中で panic する（確認済み: `notifyicon/mod.rs` の `build` と `app/application.rs` の `unwrap`）。
+- 通知領域の確かめ: 上流は `Shell_NotifyIconW(NIM_ADD)` が断ると呼び戻しの中で panic する（確認済み: `notifyicon/mod.rs` の `build` と `app/application.rs` の `builder.build().unwrap()`）ので、登録が通ることを先に確かめてから入口を呼ぶ。
+  - ⑴ `FindWindowW("Shell_TrayWnd", NULL)` が無ければ `StartFailed(NotificationAreaMissing)`。
+  - ⑵ 在れば、自分の見えない窓を持ち主にして、見えない状態の登録（`Shell_NotifyIconW(NIM_ADD)`・`NIF_STATE`・`NIS_HIDDEN`）を試し、通ったらすぐ取り消す（`NIM_DELETE`）。断られたら短い間を置いて試し直し、起動の上限に届くか止める旗が立ったらやめる。上限まで通らなければ `StartFailed(NotificationAreaMissing)` と `error!`。
+  - 見えない状態の登録が実際に通ること・通知領域に何も見えないことは未確認（実機の最初の走りで確かめる。見えてしまうなら ⑵ を外して ⑴ だけに戻し、開発者へ知らせる）。
+- 残る道（areka の側に止める口が無い・受け入れる）: 確かめてから上流が登録するまでのあいだに通知領域が登録を断るようになった場合と、Explorer が起こし直されたときの上流の出し直しの失敗（`recover().unwrap()`）。どちらもプロセスごと止まり、落ちの報告に残る。上流へ返す事実（`upstream.md`）に、この `unwrap` の 2 か所を載せる。
 - 絵: `ico_bytes` を `ico_path` へ書き（同じフォルダの一時の名で書いてから改名）、上流と同じ `LoadImageW(NULL, 道, IMAGE_ICON, SM_CXSMICON, SM_CYSMICON, LR_LOADFROMFILE)` で読めることを確かめて `DestroyIcon` する。書けない・読めないときは `StartFailed(NotifyIconUnavailable)` と `error!`。
 - 上流が絵を読むのは宣言を当てた 1 回だけ（道が変わらない限り読み直さない・確認済み）。ファイルは `Ready` の後に消し、準備の失敗・入口の失敗・巻き戻りの道でもスレッドの本体の守り（`Drop`）が消す（消せなくても記録だけ）。
 
 ```rust
-pub(crate) fn prepare(source: &NotifyIconSource) -> Result<(), StartFailure>;
+/// `give_up` は「起動の上限に届いた・止める旗が立った」を答える（登録の試し直しをやめる合図）。
+pub(crate) fn prepare(source: &NotifyIconSource, give_up: &dyn Fn() -> bool) -> Result<(), StartFailure>;
 pub(crate) fn discard(source: &NotifyIconSource);
 ```
 
@@ -866,7 +872,7 @@ pub(crate) fn discard(source: &NotifyIconSource);
 | 要る版 `2.6.4` と族の名 `Microsoft.WindowsAppRuntime.2_8wekyb3d8bbwe`（非公開の定数） | `lib_tests`「上流の定数」 |
 | 在否の呼び出しの形（2 つの関数・引数）と、解決できないときに `MessageBoxW` を出すこと | `lib_tests`「上流の定数」と同じファイルの目視（版を上げる手順）・実機「無い道」は入口を呼ばないので変わらない |
 | 通知領域のアイコンの絵がファイルの道で、`LoadImageW(LR_LOADFROMFILE, SM_CXSMICON)` で読まれ、読めないと panic する | `notify_icon` の先の確かめ・実機（受け口の窓が 1 つ） |
-| `Shell_NotifyIconW(NIM_ADD)` が断ると panic する。Explorer の起こし直しの出し直しの失敗でも panic する | 先の確かめ `Shell_TrayWnd`・落ちの報告（`panic_report`） |
+| `Shell_NotifyIconW(NIM_ADD)` が断ると panic する。Explorer の起こし直しの出し直しの失敗でも panic する | 先の確かめ（`Shell_TrayWnd` と見えない状態の登録の試し）・落ちの報告（`panic_report`）。確かめの後の隙と、Explorer の起こし直しの出し直しの失敗は残る（受け入れる） |
 | 呼び戻しの中の panic は巻き戻らず、プロセスごと止まる | 落ちの報告（検知の対象外） |
 | 止まるとき通知領域のアイコンが消える（`Drop` の `NIM_DELETE`） | 実機（止めた後に受け口の窓が 0） |
 | 通知領域のアイコンの受け口の窓のクラス名 `windows-notifyicon` | 実機の確かめの窓の列挙 |
@@ -914,7 +920,7 @@ pub(crate) fn discard(source: &NotifyIconSource);
 - `ledger_tests.rs`: 状態の表の全部の行（上の State Management の表）。「起動中」に 3 件預かって `Ready` → 状態だけ変わり結果は出ない／`Ended(準備の失敗)` → 3 件とも同じ理由／同じ番号の知らせ 2 回 → 2 回目は捨てる／起動の上限の前後／`request_stop` の後の知らせは捨てる（要件 2.4・2.5・3.3・3.7・4.4・4.8・4.9・4.10）。
 - `foundation_tests.rs`（偽のスレッドの本体）: 送った順に仕事が届く／受け口を落とした結果は捨てて記録 1 件／本体が `Ended` を送らずに巻き戻る → `Drop` の守りが送って「使えない」と `Failed`／本体が止める旗を見ない → `stop` が上限で `TimedOut` を返し、上限の 2 倍までに戻る／終わっているスレッドへの `stop` は `NothingToStop`／`stop` の 2 回目は待たない／本番の `start` の 2 回目は `AlreadyStarted` で断る（要件 2.6・3.4〜3.6・4.1・4.11）。
 - `runtime_check_tests.rs`: 正式名の読み（版・CPU の種別・形の崩れた名）／`classify`（族が空 → 無い・別の CPU の種別だけ → 無い・古い版だけ → 版が足りない〔最大の版〕・要る版以上が在る → 確かめの失敗）／`PretendAbsent` は OS を呼ばずに「無い」（要件 8.2・8.4・8.8・11.7）。
-- `notify_icon_tests.rs`: 書き出しの先が作れない道 → `NotifyIconUnavailable`／中身の違う古いファイルが在っても置き換わる（置き場は `target\` の下・`temp-path-kit`）（要件 2.13）。
+- `notify_icon_tests.rs`: 書き出しの先が作れない道 → `NotifyIconUnavailable`／中身の違う古いファイルが在っても置き換わる（置き場は `target\` の下・`temp-path-kit`）／登録の試しの進め方（偽の登録の口: 断られ続けて上限でやめる・何回目かで通る・止める旗でやめる）（要件 2.13・2.14）。
 - `lib_tests.rs`: 上の 4 つの検査。
 - `env_tests.rs`・`trial_tests.rs`: 値の読み解き（未設定・空・読めない値・3 つの筋書き）／筋書きごとの出力の列（`cycle` が 20 回で終わる・`Unavailable` を受けたら 1 回で終わる・`block` の塞ぎの順）（要件 9.3〜9.6）。
 - `desk_tests.rs`: 資源が無いときの `stop` は何もしない／`stop` の答えごとの記録の重さ（`log-capture-kit`）。
@@ -953,7 +959,7 @@ pub(crate) fn discard(source: &NotifyIconSource);
 
 ## Open Questions / Risks
 
-設計討議で決める問い。どれも草案は【仮定】のとおりに書いてある。
+設計討議で、次の 10 件を【仮定】のとおりに確定した（7 は、見えない状態の登録の試しを足した形で確定した）。
 
 1. **「reactor のスレッドを起こさず」の読み**。【仮定】在否の確かめと絵の用意は、`spawn_actor("reactor", …)` のスレッドの上で、上流の入口を呼ぶ前に行う。「起こす」は入口 `App::run_application` を呼ぶことを指し、準備が通らなければ入口を呼ばずにスレッドを終える。別の形: 準備だけを行う短命のスレッドを先に起こし、通ったときだけ reactor のスレッドを起こす。
 2. **結果を主スレッドへ届ける道**。【仮定】`mpsc`＋`areka_actor::delivered()`＋刻みの系（次の画面更新で汲む・遅れは最大で画面更新 1 周期）。別の形: `areka_actor::spawn_ui`（メッセージが配られた時点で届くが、World を借りられないあいだの預かりを別に組む）。
@@ -961,7 +967,7 @@ pub(crate) fn discard(source: &NotifyIconSource);
 4. **絵の置き場と持ち方**。【仮定】本体が `tray.ico` を `include_bytes!` で持ち（exe が約 18 KB 増える）、OS の一時フォルダへプロセスの番号つきの名で書き出し、「使える」になったら消す。配布 zip にはファイルを足さない。別の形: 書ける根の下に置く（読み取りだけの走りで書けない）・zip に `.ico` を足す（承認が要る）。
 5. **写す winmd の範囲**。【仮定】上流のフォルダの 27 ファイルをそのまま（2.5 MB）。土台に要るのは 2 ファイル（1.9 MB）で、2 つだけでも同じ束縛が出る。
 6. **指示書の WinUI の名前の書き方**。【仮定】名前空間つきで書き、要件 7.5 の「1 点」から出る書き方として `tech.md` の例外の文に書く。
-7. **通知領域が無いときの守り**。【仮定】`Shell_TrayWnd` が無ければ入口を呼ばず「使えない（起こせなかった）」にする（要件には無い。上流が panic でプロセスごと止まるのを避けるため）。
+7. **通知領域が登録を受け付けないときの守り**。`Shell_TrayWnd` が無いとき、または見えない状態の登録の試しが起動の上限まで通らないときは、入口を呼ばず「使えない（起こせなかった）」にする（要件 2.14）。確かめの後の隙と、Explorer の起こし直しの出し直しの失敗は残り、受け入れる。
 8. **開いている部品が在るときの次の開く仕事**。【仮定】先の部品を「何も選ばれなかった」で確定して閉じ、新しい部品を開く。別の形: 新しい仕事を `Failed` で断る。
 9. **確かめの走りの入口**。【仮定】`AREKA_REACTOR_TRIAL`（筋書き 3 つ）と `AREKA_REACTOR_RUNTIME=absent` の 2 つの環境変数。
 10. **`windows-reactor` の型の見張り**。【仮定】crate の中の字面の検査で持ち、`tools/bindings_api_guard.py` は広げない。

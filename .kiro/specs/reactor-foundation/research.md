@@ -497,3 +497,13 @@ crates.io の版は `0.0.0`（2026-04-27）・`0.100.0`（2026-09-03）・`0.101
 - `windows-bindgen` 0.103.1 の公開ソース: `src/lib.rs`（`expand_input`・`dead_code`）・`src/cli.rs`
 - この作業木: `crates/areka/src/main.rs`・`crates/areka-session/src/session_end.rs`・`body_systems.rs`・`smoke_exit.rs`・`crates/areka-actor/src/{lib,ui,spawn,delivery}.rs`・`crates/wintf/src/ecs/world/{tick_wake,tick_waker}.rs`・`crates/wintf/src/runtime/mod.rs`・`crates/tool-bindings/src/main.rs`・`tools/bindings_api_guard.py`・`tools/package.ps1`・`tools/test-all.ps1`・`crates/areka/icon/README.md`
 - この机の cargo の git の置き場の `windows-rs` の写し（`crates/tools/reactor-metadata/winmd`・木のハッシュ `6e34c794…`）
+
+## 14. 設計討議の結果（2026-12-10）
+
+設計の検証（`design-validation.md`）は条件つきの GO。重大な指摘 3 件と、議論なしで直せる指摘 10 件は design.md に反映した。討議で確定した決めは design.md が正本で、ここには根拠だけを書く。
+
+- **通知領域のアイコンの登録が断られたとき**: 上流は登録の失敗（`app/application.rs` の `builder.build().unwrap()`）と Explorer の起こし直しの出し直しの失敗（`recover().unwrap()`）で panic し、呼び戻しの中なのでプロセスごと止まる。準備の段で、通知領域の窓の有無に加えて、見えない状態の登録を試して通ることを確かめ、断られたら起動の上限の内で試し直す。一度の時間切れで落ちることも、その回ずっと「使えない」になることも避けるため。確かめの後の隙と出し直しの失敗は areka の側に止める口が無く、受け入れて「上流に頼る所の一覧」と上流へ返す事実に載せる。要件 2 の 14 を足した。
+- **結果を主スレッドへ届ける道**: 知らせで刻みを起こし、起きた刻みの中で汲む（今の kanade・MCP と同じ道）。結果を受ける呼び手は World を要り、World を安全に持てるのは刻みの中だけ。World が借りられているあいだは刻みが見送られ、空いた最初の刻みで出た順に届く（要件 4 の 7 の形）。見回りはせず、届いた結果を後の刻みへ回さない。
+- **今あるテストと本物の土台**: `areka.exe` を子として起こすテスト（常時テストと今の実機の試験）は、既定で在否の確かめを「無い」に差し替えて走らせる。全体テストが WinUI3 の窓も通知領域のアイコンも出さないため（要件 11 の 2）。本物の土台を起こすのは専用の実機の試験だけ。
+- **先に確かめる前提**: 窓を出す動き（前面を取らない土台の窓の上でクリックが届くか・今のマニフェストで動くか・絵が読めるか・在否の呼び出しの重ね）は設計の段で試していない。実装の最初に実機で確かめ、崩れたときの戻る先を design.md の「先に確かめる前提」に書いた。
+- そのほか（止める位置と上限・絵の渡し方・winmd の 27 ファイル・指示書の名前空間つきの書き方・開いている部品が在るときの次の開く仕事・確かめの走りの入口・上流の型の見張り）は design.md の草案のとおり。指示書の書き方に合わせて要件 7 の 5 の文を直した。
