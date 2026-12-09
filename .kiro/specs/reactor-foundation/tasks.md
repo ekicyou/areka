@@ -73,7 +73,7 @@
   - _Requirements: 2.13, 2.14, 8.10, 11.1_
 
 - [ ] 3. reactor のスレッドと主スレッドの取っ手
-- [ ] 3.1 主スレッドの側の取っ手 `Foundation` を作り、偽のスレッドの本体で回す
+- [x] 3.1 主スレッドの側の取っ手 `Foundation` を作り、偽のスレッドの本体で回す
   - 起こす・状態を返す・開く・閉じる・汲む・止める・結果の受け口の口を設計の署名で置く。スレッドは `spawn_actor("reactor", …)` で起こし、本番の起こしはプロセスで 1 回だけ（2 回目は「起こせなかった（2 回目）」と `error!`）
   - 「使える」の後の送りは控えた起こしの口で reactor のスレッドを起こす。起動の上限で帳簿が「使えない」と答えたら、止める旗を立てて止める仕事を送る。受け口を落とした結果は捨てて `info!` を 1 件
   - スレッドの本体を包む守りが、どの出口（巻き戻りを含む）でも終わりの知らせをちょうど 1 回送って配送の知らせを呼ぶ。止めるは知らせの線を残りの上限で待ち、終わったスレッドだけを `join` し、上限を越えたら手放す
@@ -241,3 +241,5 @@
 - clippy は `--no-deps` を付けて回す（付けないと既存の `wintf-winmsg-executor` の未使用の定数で `-D warnings` が落ちる）。子の試験のファイル（`*_tests.rs`）の宣言は、試験を持つタスクが親のモジュールに 1 行足す。
 - 3.7 で束縛の名前を絞るまで areka-reactor の clippy は `-A dead_code` を付けて見る（未使用の束縛の警告が出るため。全体テストに clippy の段は無い）。
 - `reactor_notify_icon_unavailable`（`error!`）と通知領域の拒否の `error!` は `notify_icon` の中で 1 回出している。3.5 の本体は準備の失敗（`NotifyIconUnavailable`／`NotificationAreaMissing`）について同じ記録を出し直さない。
+- 本番の `Foundation::start` はプロセスで 1 回の静的な旗を持つ。crate の試験で本番の起こしを呼ぶのは 1 件だけに保つ（2 件目は旗を取り合って揺れる）。ほかは `start_with` に本体を渡す。
+- 3.1 が置いた継ぎ目: 本番の `start` は `reactor_thread::run(config, link) -> EndCause` を呼ぶ。本体は `Ended` を自分で送らない（包む守りが送る）。`reactor_ended_unexpectedly`（巻き戻り）と起動の上限の `reactor_start_failed` は Foundation の側が出す。

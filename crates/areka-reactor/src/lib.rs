@@ -21,6 +21,7 @@ pub use api::{
     NotifyIconSource, Outcome, PartDescription, REQUIRED_RUNTIME, RuntimeCheck, RuntimeVersion,
     ScreenPoint, StartFailure, UnavailableReason,
 };
+pub use foundation::{Foundation, PendingOutcome, StopReport};
 
 #[cfg(test)]
 mod lib_tests;
