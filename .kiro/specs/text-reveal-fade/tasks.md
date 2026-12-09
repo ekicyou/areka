@@ -74,7 +74,7 @@
   - _Requirements: 1.3, 6.3, 7.1, 7.2, 8.2, 10.1, 10.3, 10.5_
 
 - [ ] 4. 行の字の受け手の足し
-- [ ] 4.1 (P) 色つきの字形を的へ直に描く形と単色で描く形を受け手に足す
+- [x] 4.1 (P) 色つきの字形を的へ直に描く形と単色で描く形を受け手に足す
   - 受け手に色つきの字形の描き方を 3 つ（今の絵に取り込む形・的へ直に描く形・単色の走りとして描く形）持たせ、今の的を指す所を「今の的」へ向ける。今の描きの引数と `F16` の画素は変えず、今の受け手のテストを書き換えずに通す
   - 設計の試験 12（直に描く形が `U8` の `DrawTextLayout`〔色つきの字のオプションあり〕と、単色の形がオプションなしの `DrawTextLayout` と、和文〔埋め込みの絵の字形を含む〕・カーニングのある欧文・斜体・太字・効果の色＋打ち消し線・絵文字・ZWJ の続き・縦書き、拡大率 1.0 と 1.25・端数の原点でバイトで一致。覆う書体が在れば必ず比べる）が実 GPU で較正を赤にしてから緑
   - _Boundary: viewbox_draw_glyphs_
@@ -188,3 +188,5 @@
 ## Implementation Notes
 - `viewbox_fade.rs` の `#![cfg_attr(not(test), expect(dead_code, …))]` と `LineGlyphFade` の `#[cfg_attr(test, expect(dead_code))]` は、まだ呼ばれない間の仮置き。行の鍵の欄を使い始めるタスク（3.1・5.1・5.3）で使われたら必ず外す（外さないと `unfulfilled_lint_expectations` の警告が出る）。
 - `actor_fade.rs` の `line_fades` に付けた `#[cfg_attr(not(test), expect(dead_code, …))]` は、本番で最初に呼ぶ 6.1 で外す。`viewbox_fade.rs` の模様全体の `expect(dead_code)` も、本番で使われたタスクで外す。
+- `viewbox_draw_glyphs.rs` の `ColorPath::Direct`・`ColorPath::Mono` に付けた `#[cfg_attr(not(test), expect(dead_code, …))]` は、本番で使い始めるタスク（5.2）で外す。
+- 実 GPU の画素のテストは `#[ignore = "real GPU"]` で置き、`cargo test -p areka-emo-text --lib -- --ignored <filter>` で排他の机を持って回す。較正は較正を入れた別のビルドを `target\` の下に作って回し、終わったら消す。

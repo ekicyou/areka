@@ -1,7 +1,7 @@
-//! 行の字を `F16` の的へ描く受け手（単色の字は的へ直に・色つきの字形は sRGB の絵として取り込む）。
+//! 行の字を今の的へ描く受け手（単色の字は直に・色つきの字形は描き方 [`ColorPath`] に従う）。
 //!
-//! 色つきの字形（COLR・SVG・絵の形）の色は書体の持つ sRGB の値なので、続きごとに 8 ビットの透明な絵へ描き、
-//! ガンマを外して的へ重ねる。重ねる順は DirectWrite が字形の走りを渡す順のまま。
+//! `F16` の的では、色つきの字形（COLR・SVG・絵の形）の色は書体の持つ sRGB の値なので、続きごとに 8 ビットの
+//! 透明な絵へ描き、ガンマを外して的へ重ねる。重ねる順は DirectWrite が字形の走りを渡す順のまま。
 
 use std::mem::ManuallyDrop;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -28,7 +28,36 @@ const DESIRED_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS_T
     | DWRITE_GLYPH_IMAGE_FORMATS_SVG
     | BITMAP_FORMATS;
 
-/// 行の的と、開いている色つきの字形の続きの絵（`None` なら的へ直に描いている）。
+/// 色つきの字形の描き方。
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "`U8` の行を受け手で焼くまで本番は `Art` だけを使う"
+    )
+)]
+pub(super) enum ColorPath {
+    /// 的へ直に描く（`U8`。`DrawTextLayout` の色つきの字のオプションありと同じ画素）。
+    Direct,
+    /// sRGB の絵に取り込み、ガンマを外して重ねる（`F16`）。
+    #[default]
+    Art,
+    /// 色つきの字形に分けず、単色の走りとして描く（色つきの字のオプションが無いとき）。
+    Mono,
+}
+
+/// 描いている最中に替わるもの。
+#[derive(Default)]
+struct Canvas {
+    /// 今の的（`None` なら行の絵）。
+    now: Option<ID2D1Bitmap1>,
+    /// 開いている色つきの字形の続きの絵（`None` なら今の的へ直に描いている）。
+    art: Option<ID2D1Bitmap1>,
+    color: ColorPath,
+}
+
+/// 行の的と、描いている最中の [`Canvas`]。
 struct Painter {
     dc: ID2D1DeviceContext4,
     factory: IDWriteFactory4,
@@ -38,7 +67,7 @@ struct Painter {
     row: ID2D1Bitmap1,
     world: Matrix3x2,
     brush: ID2D1SolidColorBrush,
-    art: Mutex<Option<ID2D1Bitmap1>>,
+    art: Mutex<Canvas>,
     /// 最初の失敗（DirectWrite は受け手の失敗を `Draw` の戻り値へ伝えないことがある）。
     failure: Mutex<Option<windows_core::Error>>,
 }
@@ -52,7 +81,7 @@ unsafe impl Send for Painter {}
 // SAFETY: 共有の参照 `&Painter` を持つのは `draw_layout` を呼んだスレッドだけ（`Draw` は同期に受け手を呼ぶ）。同時の読みは起きない。
 unsafe impl Sync for Painter {}
 
-/// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に描く。
+/// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に描く（色つきの字形は [`ColorPath::Art`]）。
 pub(super) fn draw_layout(
     dc: &ID2D1DeviceContext,
     factory: &IDWriteFactory2,
@@ -62,7 +91,37 @@ pub(super) fn draw_layout(
     brush: &ID2D1SolidColorBrush,
     world: Matrix3x2,
 ) -> Result<()> {
-    let painter = Painter::new(dc, factory, row, brush, world)?;
+    draw_layout_as(
+        dc,
+        factory,
+        row,
+        layout,
+        origin,
+        brush,
+        world,
+        ColorPath::Art,
+    )
+}
+
+/// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に、色つきの字形を `color` で描く。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_layout_as(
+    dc: &ID2D1DeviceContext,
+    factory: &IDWriteFactory2,
+    row: &ID2D1Bitmap1,
+    layout: &IDWriteTextLayout,
+    origin: Vector2,
+    brush: &ID2D1SolidColorBrush,
+    world: Matrix3x2,
+    color: ColorPath,
+) -> Result<()> {
+    let painter = Painter {
+        art: Mutex::new(Canvas {
+            color,
+            ..Canvas::default()
+        }),
+        ..Painter::new(dc, factory, row, brush, world)?
+    };
     draw_with(layout, Arc::new(painter), origin)
 }
 
@@ -124,22 +183,26 @@ impl Painter {
         result
     }
 
-    /// 続きの絵の錠（取れなければ `error!`＋`Err`）。
-    fn art(&self) -> Result<MutexGuard<'_, Option<ID2D1Bitmap1>>> {
+    /// 的の錠（取れなければ `error!`＋`Err`）。
+    fn canvas(&self) -> Result<MutexGuard<'_, Canvas>> {
         self.art.try_lock().map_err(|_| {
-            tracing::error!("字の描き手の続きの絵の錠を取れない(毒か再入)");
+            tracing::error!("字の描き手の的の錠を取れない(毒か再入)");
             E_FAIL.into()
         })
     }
 
-    /// 開いている続きの絵を、ガンマを外して的へ重ねて閉じる。
+    /// 開いている続きの絵を、ガンマを外して今の的へ重ねて閉じる。
     fn to_row(&self) -> Result<()> {
-        let Some(art) = self.art()?.take() else {
+        let (art, now) = {
+            let mut canvas = self.canvas()?;
+            (canvas.art.take(), canvas.now.clone())
+        };
+        let Some(art) = art else {
             return Ok(());
         };
         // SAFETY: 描いている最中の DC の的と変換を替える。
         unsafe {
-            self.dc.SetTarget(&self.row);
+            self.dc.SetTarget(now.as_ref().unwrap_or(&self.row));
             self.dc.SetTransform(&Matrix3x2::identity());
         }
         let dc: &ID2D1DeviceContext = &self.dc;
@@ -164,7 +227,7 @@ impl Painter {
 
     /// 的を色つきの字形の続きの絵へ替える（開いていればそのまま続ける）。
     fn to_art(&self) -> Result<()> {
-        if self.art()?.is_some() {
+        if self.canvas()?.art.is_some() {
             return Ok(());
         }
         let props = D2D1_BITMAP_PROPERTIES1 {
@@ -183,7 +246,7 @@ impl Painter {
             let art = self.dc.CreateBitmap(size, None, 0, &props)?;
             self.dc.SetTarget(&art);
             self.dc.Clear(None);
-            *self.art()? = Some(art);
+            self.canvas()?.art = Some(art);
         }
         Ok(())
     }
@@ -291,9 +354,19 @@ impl Painter {
         let sideways = unsafe { run.as_ref() }.ok_or(E_INVALIDARG)?.isSideways;
         let turned = self.turned(origin, angle, sideways.as_bool())?;
         let description = (!description.is_null()).then_some(description);
-        let colors = self.translate(origin, run, description, mode);
+        let color = self.canvas()?.color;
+        let colors = match color {
+            ColorPath::Mono => None,
+            ColorPath::Direct | ColorPath::Art => {
+                match self.translate(origin, run, description, mode) {
+                    Err(e) if e.code() == DWRITE_E_NOCOLOR => None,
+                    Err(e) => return Err(e),
+                    Ok(runs) => Some(runs),
+                }
+            }
+        };
         match colors {
-            Err(e) if e.code() == DWRITE_E_NOCOLOR => {
+            None => {
                 self.to_row()?;
                 // SAFETY: 描いている最中の DC と、生きている走りと筆。
                 unsafe {
@@ -301,8 +374,7 @@ impl Painter {
                     self.dc.DrawGlyphRun(origin, run, description, brush, mode);
                 }
             }
-            Err(e) => return Err(e),
-            Ok(runs) => {
+            Some(runs) => {
                 loop {
                     let mut more = BOOL(0);
                     // SAFETY: 列挙を進めるだけ。出の場所は生きている局所の値。
@@ -330,7 +402,7 @@ impl Painter {
         Ok(())
     }
 
-    /// 色つきの字形の 1 部分を絵へ描く（書体の中の単色の字は的へ直に描く）。
+    /// 色つきの字形の 1 部分を描く（`Art` の色つきの部分だけを絵へ、ほかは今の的へ直に描く）。
     fn color_part(
         &self,
         part: &DWRITE_COLOR_GLYPH_RUN1,
@@ -344,7 +416,8 @@ impl Painter {
             y: base.baselineOriginY,
         };
         let has = |formats: DWRITE_GLYPH_IMAGE_FORMATS| format & formats != 0;
-        let brush = if has(COLOR_FORMATS) {
+        let art = has(COLOR_FORMATS) && self.canvas()?.color == ColorPath::Art;
+        let brush = if art {
             self.to_art()?;
             self.srgb_brush(brush)?
         } else {
