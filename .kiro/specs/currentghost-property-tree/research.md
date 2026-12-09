@@ -345,3 +345,22 @@
 - `.kiro/specs/completed/sylphya-sqlite-kvs/design.md`（速い住み場所と KVS の口）
 - `doc/COMPAT_ARCHITECTURE.md` 8 節（`.vertical`・`validwidth`／`validheight`／`lines`・会話中の書字方向切替・最下行の字の下の部分の行）
 - `.kiro/steering/roadmap.md` の C39 の行
+
+## 13. 設計ディスカッションの決めと根拠（2026-12-10・推奨案で一括承認）
+
+検証（`design-validation.md`）はコードの読みで次を確かめた: 合図は 1 つずつ全部の受け口へ同期で配られる（`CuePlayer::step`・`StrictTap::emit`）・`PropGetCueSink` は台本のスレッドでその場で読む・使う口はどれも公開済みで新しい依存は要らない・ほかの 5 本が名指ししたファイルとの重なりは 0。
+
+| # | 決め | 根拠 |
+|---|---|---|
+| 1 | バルーンの切り替えで `finish_balloon` が表の選んだ面で定義を選ぶ | 今の `finish_balloon` は古い `balloon_faces` の番号で定義を選び、seriko の出し直し（`ReplaceTarget { show }`）は頼まれた番号で絵を出すので、絵と定義が割れる場面がある。表を切り替えの時の面の権威にすれば、絵・定義・プロパティが揃う。触るのは `frame/switch.rs` だけ |
+| 2 | `lines` は書き始めの点から数える（`lines.initial` と同じ） | 表示のスクロールの起点は書き始めの点（`LayoutEngine::block_origin`）。全体の長さで数えると、書き始めが端から 1 行ぶん以上離れた定義で表示より多く答え、要件 5.4 に反する |
+| 3 | 触るファイルは設計の表の広さで進める | 面ごとの値の元は UI スレッドの実行系（`areka-runtime`）にしか無い。一覧は共有のメモのフォルダに置く |
+| 4 | 起動の最初の台本から値が返る | 装着（最初の数フレーム）と起動の台本の順は未確認。実装の最初に試験で確かめ、足りなければ `wire_runtime` で先に入れる |
+| 5 | `background.color` は α 255 が無い面だけ透明でない画素で数える | α つきの画像が原則の areka で、半透明のバルーンだけ答えが出ないのを避ける |
+| 6 | `balloon.count` は飛び番でも窓を持つスコープの数 | 正典の「バルーンの数」の字面。番号の最大＋1 は数でなくなる |
+| 7 | `char_width` の等幅は `A`〜`Z` の幅が全部同じか | 今ある公開の測りだけで済む。`IsMonospacedFont` は emo-text の新しい公開の口が要る |
+| 8 | 縦書きの `validwidth.initial` は `basepos.x − 左端` | areka では 1 列目の右端が書き始めの点そのもの。SSP の ＋1 は端の画素を含めた数えと読める |
+
+範囲の外に見つけたこと（完了の時に `/kiro-discovery` で起票する）: バルーンの切り替えの後、頼まれた面が新しいバルーンに無いと絵が出ない（`apply_replace` の show の失敗）。
+
+実装の段で確かめること: 起動の順（決め 4）・読み込みで色を数える所要と装着のフォントの測りの所要・`Composer::plan` の外形が `TextSlotView::surface_size` と一致すること。

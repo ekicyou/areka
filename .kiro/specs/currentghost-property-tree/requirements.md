@@ -125,11 +125,12 @@
 
 #### Acceptance Criteria
 
-1. When 横書きのスコープの `lines` が読まれたとき, the areka shall `validheight` に収まる行の数（そのスコープの今の文字の大きさと行の間隔で丸ごと入る行の数）を返す。
-2. When 縦書きのスコープの `lines` が読まれたとき, the areka shall `validwidth` に収まる列の数（今の文字の大きさと列の間隔で丸ごと入る列の数）を返す。
-3. When `lines.initial` が読まれたとき, the areka shall 同じ数え方を書き始めの点から測った長さ（横書きは `validheight.initial`・縦書きは `validwidth.initial`）に当てた数を返す。
+1. When 横書きのスコープの `lines` が読まれたとき, the areka shall 書き始めの点から測った長さ（`validheight.initial`）に収まる行の数（そのスコープの今の文字の大きさと行の間隔で丸ごと入る行の数）を返す。areka の表示はスクロールの後も 1 行目を書き始めの点に合わせるので、これが正典の「スクロールの後に見える行数」に当たる。
+2. When 縦書きのスコープの `lines` が読まれたとき, the areka shall 書き始めの点から測った幅（`validwidth.initial`）に収まる列の数（今の文字の大きさと列の間隔で丸ごと入る列の数）を返す。
+3. When `lines.initial` が読まれたとき, the areka shall `lines` と同じ数を返す（areka の表示ではスクロールの前と後で見える行の数が同じ）。
 4. The areka shall 収まる数を、実際の表示が改行（縦書きでは改列）する位置と食い違わない数え方で求める（表示では 3 行入るのに `lines` が 2 を返す、またはその逆を起こさない）。
-5. When `char_width` が読まれたとき, the areka shall そのスコープの今の面の標準のフォントで、等幅のフォントなら字の高さの半分、プロポーショナルのフォントなら半角の `A`〜`Z` の幅の平均を、四捨五入した整数で返す。
+5. When `char_width` が読まれたとき, the areka shall そのスコープの今の面の標準のフォントで、等幅のフォントなら字の高さの半分、プロポーショナルのフォントなら半角の `A`〜`Z` の幅の平均を、四捨五入した整数で返す。等幅かどうかは `A`〜`Z` の 26 字の幅が全部同じかで決める。
+6. The areka shall `lines` が正典の「basepos に関係なく」から離れること（書き始めの点から数える）と、字のインクのはみ出しで表示が 1 行先へ送る分を `lines` に入れないことを、`doc/COMPAT_ARCHITECTURE.md` 8 節に登記する。
 
 ### Requirement 6: 書字方向 `vertical`
 
@@ -153,8 +154,8 @@
 1. When `currentghost.balloon.scope(ID).num` が読まれたとき, the areka shall そのスコープについて areka が今持っている面の ID（台本の `\b[ID]` で選ぶ番号と同じ数え方）を返す。起動のときに面 0 を当てるので、`\b` が一度も出ていなければ `0` を返す。`\b[-1]` で隠しても面の ID は変えない。
 2. The areka shall まだ出ていないバルーンの `num` に SSP の答え（-1 を符号なしで出した `4294967295`）を写さず、その違いを `doc/COMPAT_ARCHITECTURE.md` 8 節に登記する。
 3. When `currentghost.balloon.scope(ID).count` が読まれたとき, the areka shall 今のバルーンがそのスコープで `\b[ID]` によって選べる面の画像の数を返す。
-4. When `currentghost.balloon.scope(ID).background.color` が読まれたとき, the areka shall そのスコープの今の面の画像で、透けていない画素のうち最も多い色を `R,G,B`（各 0〜255 の 10 進・`,` でつなぎ空白なし）で返す（正典の「最も多い色」と SSP 2.7.81 の書き方に沿う・面の画像を読み込むときに 1 回数える）。
-5. When `currentghost.balloon.count` が読まれたとき, the areka shall 今のゴーストでバルーンの窓を持つスコープの数を返す（台本が `scope(0)`〜`scope(count-1)` を順に回せる数）。SSP は値なしで答える（実装していない）ので、この決めを `doc/COMPAT_ARCHITECTURE.md` 8 節に登記する。
+4. When `currentghost.balloon.scope(ID).background.color` が読まれたとき, the areka shall そのスコープの今の面の画像で、透けていない画素（α が 255）のうち最も多い色を `R,G,B`（各 0〜255 の 10 進・`,` でつなぎ空白なし）で返す。α が 255 の画素が 1 つも無い面（全体が半透明のバルーン）では、透明でない画素（α が 0 より大きい）を元の色に戻して数える。同数のときは `(R,G,B)` の小さい方を採る（正典の「最も多い色」と SSP 2.7.81 の書き方に沿う・面の画像を読み込むときに 1 回数える）。
+5. When `currentghost.balloon.count` が読まれたとき, the areka shall 今のゴーストでバルーンの窓を持つスコープの数を返す（スコープの番号が飛んでいるとき——例 `\p[5]` だけを足した 0・1・5——は 3 を返し、番号の最大ではない）。SSP は値なしで答える（実装していない）ので、この決めを `doc/COMPAT_ARCHITECTURE.md` 8 節に登記する。
 6. When `currentghost.balloon.` の後に `name`・`path`・`craftman`・`craftmanw`・`craftmanurl`・`homeurl` のいずれかが付いた名前が読まれたとき, the areka shall 今のゴーストが使っているバルーンについて、その値を今のバルーンの descript などの一次情報源から返す。
 7. The areka shall `currentghost.balloon.path` を、バルーンのフォルダの絶対パスに末尾の `\` を付けた形で返す（SSP の答えと同じ・台本が後ろにファイル名を続けて使える）。
 8. If 6 の名前の値が今のバルーンの descript に書かれていないとき, the areka shall 空の文字列を返す（値なしにしない・SSP は descript に無い `homeurl` に空の文字列を答えた）。
@@ -173,6 +174,8 @@
 5. When スコープが台本で後から足された、または外されたとき, the areka shall その後の読みでそのスコープの有無を反映する。
 6. The areka shall 本 spec の 17 項目の読みを、描画のスレッドの処理の終わりを待たずに答える（プロパティの値の置き場の今の約束＝読みの道でほかのスレッドへ問い合わせて待たない、を守る）。
 7. When 画面の拡大率だけが変わったとき, the areka shall `x`・`y` を除く本 spec の項目の値を変えない（Requirement 4.6 の単位のため）。
+8. When 起動の最初の台本（`OnBoot` ほか）が、起動のときから在るスコープの本 spec の項目を読んだとき, the areka shall 値を返す（バルーンを窓に着ける処理を待って値なしにしない）。
+9. When バルーンが切り替わったとき, the areka shall 絵・文字の範囲の定義・本 spec の項目を同じ面（台本が最後に頼んだ面が新しいバルーンに在ればその面、無ければ前の面、それも無ければ面 0）に揃える。
 
 ### Requirement 9: 記録と網羅台帳
 
@@ -203,6 +206,8 @@
 7. The areka ワークスペース shall 面ごとに違う書字方向を書いたバルーンで、面の切り替えの後の `vertical` が表示に効いている向きと一致することを確かめる。
 8. The areka ワークスペース shall 同じ台本の中で `\b[ID]` の直後に読んだ値が新しい面の値であることを確かめる。
 9. The areka ワークスペース shall `background.color` が透けていない画素のうち最も多い色であることと、`balloon.path` の形・descript に無い名前の空の文字列を、数を決めた素材で確かめる。
+10. The areka ワークスペース shall 起動の最初の台本の読みが値を返すこと（8.8）と、バルーンの切り替えの後に絵・定義・本 spec の項目が同じ面に揃うこと（8.9）を確かめる。
+11. The areka ワークスペース shall 書き始めの点が範囲の端から 1 行ぶん以上離れたバルーン定義で、`lines` が表示に実際に見える行の数と一致することを確かめる。
 
 ## 要件ディスカッションの決め（2026-12-09・推奨案で一括承認）
 
@@ -218,6 +223,15 @@
 8. 同じ台本の中で `\b[ID]` の直後に読んでも新しい面の値（8.2・10.8）。
 9. 台帳の古い持ち主 38 行と `balloon.mousecursor.*` の 4 行は本 spec で今付け替える・相手の brief の数も直す（9.2・9.3）。
 10. `GENERIC_PROP_NAMES` に足さない（9.6）。
+
+## 設計ディスカッションで要件へ戻した決め（2026-12-10・推奨案で一括承認）
+
+1. `lines` は書き始めの点から数え、`lines.initial` と同じ数（5.1〜5.3・5.6・10.11）。
+2. 起動の最初の台本から値が返る（8.8・10.10）。
+3. バルーンの切り替えで絵・定義・プロパティを同じ面に揃える（8.9・10.10）。
+4. `background.color` は α 255 の画素が無い面だけ透明でない画素で数える・同数は小さい方（7.4）。
+5. `balloon.count` は飛び番でも窓を持つスコープの数（7.5）。
+6. `char_width` の等幅は `A`〜`Z` の幅が全部同じかで決める（5.5）。
 
 設計に回したこと（`research.md` 8 節）: 面ごとの値の表の持ち主と置き場と口の形・値を定義から解き直すか文字の層から読むか・`lines` の式・`char_width` の測り場所・面の数の取り方・同じ台本の中での新しさの作り方・C39 の触るファイルの一覧に `areka-runtime` の面の書き手のファイルを足すことの照らし直し。
 

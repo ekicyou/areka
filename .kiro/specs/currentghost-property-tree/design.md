@@ -2,7 +2,7 @@
 
 > 実物の確認は **2026-12-09・本ブランチ**（main `b0c2b6df6` の上の `44bc27081`）。コードは定義の名前とファイルで指す（行番号は使わない）。
 > 背景の調べと比べた案は `research.md`（12 節が設計の段の追記）。本書だけで決めと契約が読めるように、結論はここに書き直してある。
-> 設計の段で答えを出せなかった点は、下書きの仮定を明示して末尾の「未決の論点」に集めた（設計ディスカッションで決める）。
+> 設計の段で答えを出せなかった点は、設計ディスカッション（2026-12-10）で決めた。決めは末尾の「設計ディスカッションの決め」に集めた。
 
 ## Overview
 
@@ -42,7 +42,7 @@
 
 ### Out of Boundary
 
-- **表示の今の面**（`RuntimeWiring::balloon_faces`・書き手は `select_balloon_face` だけ）。本 spec は読まず、書かない。
+- **表示の今の面**（`RuntimeWiring::balloon_faces`・書き手は `select_balloon_face` だけ）。本 spec は読まず、書き手も変えない。ただしバルーンの切り替えの後始末（`finish_balloon`）でだけ、書き手へ渡す面の番号を、古い `balloon_faces` の値から表が選んだ面へ替える（8.9・絵と定義とプロパティを同じ面に揃える）。
 - seriko の面の状態（`ScopeStates`）と、`\b[ID]` の鍵の読み方そのもの（`resolve_balloon_key`。本 spec は公開して使うだけで、規則は変えない）。
 - 書字方向の決め方（`WritingDirectionDecision`）・書ける範囲の解決（`TextRegion::resolve`）・フォントの解決（`ResolvedFont`）・行送りの式（`TextLayerConfig::line_pitch`）。本 spec は呼ぶだけ。
 - 文字の層の actor（`actor.rs`・`actor_box.rs`・`actor_present.rs` ほか text-reveal-fade の持ち場）。
@@ -59,7 +59,7 @@
 
 - `select_balloon_face` の契機（装着・面の切り替え・バルーンの切り替え）が増える、または面の番号の決め方が変わる。
 - `\b[ID]` の鍵の読み方（`resolve_balloon_key`）や、表示が面を受け入れる条件（表示の層に在る面だけ出す）が変わる。
-- `TextRegion`・`WritingMode`・`TextLayerConfig::line_pitch`・あふれの判定（`LayoutEngine::visible_window_scaled`）の式が変わる。`lines` の檻（表示の側の数との突き合わせ）が赤になる。
+- `TextRegion`・`WritingMode`・`TextLayerConfig::line_pitch`・あふれの判定（`LayoutEngine::visible_window_scaled`）の式、または表示のスクロールの起点（`LayoutEngine::block_origin`）が変わる。`lines` の檻（表示の側の数との突き合わせ）が赤になる。
 - 受け口の並び（`runtime_sinks`）から `BalloonFaceCueSink` が外れる、または合図の配り方（1 つの合図を全部の受け口へ配り終えてから次の合図へ進む）が変わる。
 - `BalloonScopeAssets`・`SwapFinish::Balloon` の形が変わる（面の事実の運び道）。
 - `currentghost-property-others` が `currentghost.balloon.*` の形へ読み手を登録する（形の重なりの確かめ）。
@@ -231,7 +231,7 @@ doc/
 | 4 | `crates/areka-session/src/ghost_session_scope_rect.rs`（＋兄弟のテスト） | 変更 | 中 | 無し |
 | 5 | `crates/areka-session/src/ghost_session_balloon_props.rs`（＋兄弟のテスト） | 新規 | 中（「新しい読み手のファイル」） | 無し |
 | 6 | `crates/areka/src/mcp/get_property_tests.rs` | 変更 | 中 | 無し |
-| 7 | `crates/areka-session/src/runtime_boot.rs`・`runtime_boot_tests.rs` | 変更 | **外** | ①③④⑤は無し。⑥は `areka-session` に台詞を足すファイルを名指ししていない＝行の字面では重なりを否定しきれない（未決の論点 8） |
+| 7 | `crates/areka-session/src/runtime_boot.rs`・`runtime_boot_tests.rs` | 変更 | **外** | ①③④⑤は無し。⑥は `areka-session` に台詞を足すファイルを名指ししていない＝行の字面では重なりを否定しきれない（足すのは並びの末尾の 1 行だけ・決め 3） |
 | 8 | `crates/areka-runtime/src/balloon_face_facts.rs`（＋テスト） | 新規 | **外** | 無し |
 | 9 | `crates/areka-runtime/src/balloon_props.rs`（＋テスト 2 本） | 新規 | **外** | 無し |
 | 10 | `crates/areka-runtime/src/balloon_props_derive.rs`（＋テスト） | 新規 | **外** | 無し |
@@ -298,12 +298,13 @@ sequenceDiagram
 | `\b[ID]` の合図（数の ID・`resolve_balloon_key` が `Show(id)`） | 台本 | `requested := id`。装着済みで `id` が `faces` に在れば `selected := id`。無ければ `selected` はそのまま |
 | `\b[-1]`・名前の形・不正な数 | 台本 | 何も変えない（7.1 の「隠しても面の ID は変えない」） |
 | 装着（起動・後から足したスコープ） | UI | `faces` を入れる。`selected :=`「`requested` → 0」のうち `faces` に在る最初のもの |
-| バルーンの切り替え・読み直しの後始末 | UI | `faces` を新しいバルーンのものへ入れ替える。`selected :=`「`requested` → 前の `selected` → 0」のうち新しい `faces` に在る最初のもの |
+| バルーンの切り替え・読み直しの後始末 | UI | `faces` を新しいバルーンのものへ入れ替える。`selected :=`「`requested` → 前の `selected` → 0」のうち新しい `faces` に在る最初のもの。**`finish_balloon` はこの `selected` を `select_balloon_face` へ渡す**（表示の定義も同じ面になる） |
 | スコープを外す・足すのに失敗 | UI | そのスコープの `requested` も `faces` も消す |
 | ゴーストの切り替え・全部の読み直し | UI | `RuntimeWiring` ごと新しい表になる（前の表は読み手の登録の置き換えで読まれなくなる） |
 
 - `requested` を装着の前から覚えるのは、表示の側が装着の前に届いた指令を控えて装着の後に当てるのに揃えるため（`\p[2]\b[1]` で足したスコープは、装着の後に面 1 で出る）。
 - 入れ替えの時に `requested` をもう一度当てるのは、切り替えの途中に出た `\b[ID]`（古いバルーンに無く新しいバルーンに在る面）を、seriko が差し替えの後に出し直すのに揃えるため。
+- **切り替えの後始末の面の揃え（8.9）**: seriko の出し直しは絵だけを頼まれた番号で出す（`Rebased` → `PresentCommand::ReplaceTarget { show }`）。今の `finish_balloon` は定義を古い `balloon_faces` の番号で選ぶので、「面 4 の無いバルーンで `\b[4]` → 面 4 の在るバルーンへ切り替え」で絵は面 4・定義は面 0 に割れる（drain は `ReplaceTarget` を `after_drain` へ渡さないので後から揃わない）。`finish_balloon` が表の選んだ面で定義を選べば、絵・定義・プロパティが同じ面になる。頼まれた面が新しいバルーンにも無いときに絵が出ない今の振る舞い（`apply_replace` の show の失敗）は本 spec の範囲の外（完了の時に起票する）。
 - 面 0 は読み込みが必ず在ることを保証している（`resolve_balloon_faces` の面 0 必在）。`faces` が空の束は入れない（下の「Error Handling」）。
 
 ## Requirements Traceability
@@ -340,6 +341,10 @@ sequenceDiagram
 | 8.5 | スコープの足し外し | `attach_scope`・`remove_scope`・`fail_scope` | `install`・`forget` | 表の状態の移り |
 | 8.6 | 描画のスレッドを待たない | 読み手は表の読みだけ | `PullSource` | — |
 | 8.7 | 拡大率だけ変わっても値を変えない | 値は画像の画素（`TextRegion`） | — | — |
+| 8.8 | 起動の最初の台本から値が返る | `install_scope_props`（装着）・足りなければ `wire_runtime` の先入れ | `install` | — |
+| 8.9 | 切り替えで絵・定義・プロパティを同じ面に | `finish_balloon` が表の選んだ面で `select_balloon_face` を呼ぶ | `install` の戻り | 表の状態の移り |
+| 5.6 | `lines` の離れとインクの寄せの登記 | 文書（8 節） | — | — |
+| 10.10, 10.11 | 起動の読み・切り替えの面の揃え・書き始めが端から離れた `lines` | Testing Strategy | — | — |
 | 9.1, 9.2, 9.3 | 台帳の行と持ち主 | 文書（`property.toml`・others の brief） | — | — |
 | 9.4, 9.7 | 8 節の書き直しと登記 | 文書 | — | — |
 | 9.5 | 古い説明と TODO | `dotted.rs`・`writing.rs` のコメント | — | — |
@@ -400,7 +405,7 @@ pub fn balloon_descript_names(balloon_dir: &Path) -> BalloonDescriptNames;
 
 - 面の集まりは `EmoWorld::surface_ids()`（seriko の判定の事実 `SkinFacts` と表示の層が使うのと同じ集まり）。面ごとに:
   - **原寸**: `Composer::plan(world, atlas, id, 空の着せ替え, 空のパターン)` の `extent`。表示の層が文字の層へ渡す原寸（`TextSlotView::surface_size`）と同じ権威。計画が `Err`（全透明の退化ほか）の面は事実に入れない（表示もその面を出さない）。
-  - **最も多い色**: その面の画像（`ResolvedFace::file_name` をアトラスで引いた配置）の頁のバイトを 1 回なめ、α が 255 の画素の色ごとの数を数えて最も多い色を採る。同数のときは `(R,G,B)` の小さい方。α が 255 の画素が 1 つも無い面は `None`。
+  - **最も多い色**: その面の画像（`ResolvedFace::file_name` をアトラスで引いた配置）の頁のバイトを 1 回なめ、α が 255 の画素の色ごとの数を数えて最も多い色を採る。同数のときは `(R,G,B)` の小さい方。α が 255 の画素が 1 つも無い面（全体が半透明のバルーン）は、α が 0 より大きい画素を元の色へ戻して（頁のバイトは α を掛けた値なので α で割り戻して四捨五入）同じ決まりで数える。透明でない画素が 1 つも無い面だけ `None`。
 - **画像の数** `image_count`＝事実に入った面の数（`faces` の数）。`resolve_balloon_faces` の戻りのうち計画が作れず表示が出さない面は数えない（7.3 の「選べる面の画像の数」）。
 - **CPU で数える理由**: アトラスの頁のバイトは焼くために既に CPU 側に在り、読み込みの時に 1 回だけ数える（7.4 の決め）。描画でも当たり判定でもなく、フレームの仕事を増やさない。GPU で数えるには読み戻しが要り、切り替えの資産づくり（背景のスレッド）からは使えない。
 - 置き場は `build_balloon_scopes`（起動・切り替えの背景の資産づくり・後から足すスコープの組み立てが通る 1 か所）。UI スレッドで画素をなめない。
@@ -410,7 +415,7 @@ pub fn balloon_descript_names(balloon_dir: &Path) -> BalloonDescriptNames;
 pub struct FaceFact {
     /// 面の原寸（幅, 高さ・画像の画素）。
     pub extent: (u32, u32),
-    /// α が 255 の画素で最も多い色。無ければ None。
+    /// α が 255 の画素で最も多い色（無ければ透明でない画素で数える）。透明でない画素が無ければ None。
     pub dominant_color: Option<(u8, u8, u8)>,
 }
 
@@ -467,8 +472,8 @@ pub(crate) fn collect_face_facts(
 | `validwidth.initial` | `far − start.x` | `start.x − left` | `right − start.x` |
 | `validheight.initial` | `bottom − start.y` | `far − start.y` | `far − start.y` |
 | `basepos.x`・`.y` | `start.x`・`start.y` | 同左 | 同左 |
-| `lines` | `fit_count(validheight)` | `fit_count(validwidth)` | 同左 |
-| `lines.initial` | `fit_count(validheight.initial)` | `fit_count(validwidth.initial)` | 同左 |
+| `lines` | `fit_count(validheight.initial)` | `fit_count(validwidth.initial)` | 同左 |
+| `lines.initial` | `lines` と同じ | `lines` と同じ | 同左 |
 
 - `left`・`top`・`right`・`bottom`・`start`・`wrap_threshold` は `TextRegion` の公開の取り出し口。`start` は `origin` の宣言が範囲の外なら書き始めの角へ落とした後の点（4.5）。
 - 長さは 0 より小さくしない（`origin` が折り返しの位置より先に在る定義で `.initial` が負になるのを 0 で止める）。全体と `.initial` は同じ `far` を使うので `.initial` は全体を超えない（4.7）。
@@ -485,7 +490,8 @@ pub(crate) fn fit_count(extent: f32, font_height: f32, pitch: f32) -> u32;
 
 - `font_height`＝`ResolvedFont::height`（その面の標準の字の大きさ）、`pitch`＝`TextLayerConfig::line_pitch(font_height)`（式の正本へ委ねる）。
 - 根拠: 表示は i 番目の行を「書き始め＋i×`pitch`」に置き、行の矩形の丈はその行の字の em の最大（標準の字なら `font_height`）。あふれは「最新の行の遠い端 > 境」で、ちょうどは超えていない。縦書きも列の送りの向きに読み替えるだけで同じ式（5.4）。
-- 数に入れないもの: 横書きの最下行の字の下へ出る部分による寄せ（`slide_ink_inside`）。寄せは実際に書いた字のインクに依り、台本の前に決まらない（未決の論点 4）。
+- **書き始めの点から数える理由（5.1〜5.3）**: areka の表示はスクロールの後も 1 行目を書き始めの点に合わせる（`LayoutEngine::block_origin` が `region.start()` を返す）。見える行の数はスクロールの前も後も「書き始めの点から数えた数」で、全体の長さで数えると表示より多く答える（例: 高さ 200・書き始め y＝50・字 20・行送り 22 で全体なら 9・表示は 6）。正典の「basepos に関係なく」から離れる点は 8 節に登記する（5.6）。表示のスクロールの起点が変わったら数え方を見直す（Revalidation Triggers）。
+- 数に入れないもの: 横書きの最下行の字の下へ出る部分による寄せ（`slide_ink_inside`）。寄せは実際に書いた字のインクに依り、台本の前に決まらない（8 節に登記・5.6）。
 
 **`char_width_of`**:
 
@@ -497,7 +503,7 @@ pub(crate) type MeasureAdvance<'a> = &'a dyn Fn(&ResolvedFont, &str) -> Option<f
 pub(crate) fn char_width_of(font: &ResolvedFont, measure: MeasureAdvance<'_>) -> Option<u32>;
 ```
 
-- 正典の「等幅なら字の高さの半分、プロポーショナルなら半角の `A`〜`Z` の幅の平均」をそのまま書く。等幅かどうかは `A`〜`Z` の 26 字の送り幅が全部同じかで決める（未決の論点 6）。
+- 正典の「等幅なら字の高さの半分、プロポーショナルなら半角の `A`〜`Z` の幅の平均」をそのまま書く。等幅かどうかは `A`〜`Z` の 26 字の送り幅が全部同じかで決める（5.5。DirectWrite の `IsMonospacedFont` は emo-text に新しい公開の口が要るので使わない）。
 - 測りは横書きの書式で行う（半角の字の幅はフォントの値で、バルーンの書字方向に依らない）。
 - 本番の測り（`GlyphMetrics::advance`）は失敗を返さない（測れない字は字の高さの半分へ縮退した値を返す）。`None` になるのは測りの道具が作れないとき（`dwrite_factory` が無い足場）だけ。
 
@@ -598,16 +604,20 @@ impl BalloonPropsTable {
 | Requirements | 5.5, 8.3, 8.5 |
 
 ```rust
+/// 表へ入れて、表が採った面を返す（入れなかったら None）。
 pub(super) fn install_scope_props(
     wiring: &mut RuntimeWiring,
     world: &World,
     seat: GhostSeatId,
     scope: u32,
     source: &BalloonPropsSource,
-);
+) -> Option<u32>;
 ```
 
-- **呼ぶ所（2 か所）**: `attach_scope`（`balloon_definitions.insert` と `select_balloon_face(…, 0, Attach)` の後）と `finish_balloon`（scope ごとの `balloon_definitions.insert` と `select_balloon_face(…, BalloonSwitch)` の後・`reload_skin_applied`／`set_current_balloon`／`OnBalloonChange` の前）。読み直しも `finish_balloon` を通る。
+- **呼ぶ所（2 か所）**:
+  - `attach_scope`: `balloon_definitions.insert` と `select_balloon_face(…, 0, Attach)` の後。装着の前に控えた `\b[ID]` は表示の側が装着の後に当てるので、表示は後から表と同じ面に着く。
+  - `finish_balloon`: scope ごとに `balloon_definitions.insert` → `install_scope_props` → **その戻りの面で** `select_balloon_face(…, BalloonSwitch)`（戻りが `None` のときだけ今の決まり＝古い `balloon_faces` の番号か 0）。`reload_skin_applied`／`set_current_balloon`／`OnBalloonChange` の前。読み直しも `finish_balloon` を通る。
+- **起動の最初の台本（8.8）**: 起動のスコープの面の定義と面の事実は `wire_runtime` の時点で在る。実装の最初に、起動の最初の台本の合図が流れる時点で表に行が在るかを確かめる試験を書く。装着が先に終わっていればそのまま。間に合っていなければ、`wire_runtime` が起動のスコープぶんを先に表へ入れる（`char_width` は DirectWrite が要るので装着の時に足し、それまでは値なし）。どちらになったかを `research.md` に記録する。
 - **中身**: `source.facts.faces` の面ごとに `wiring.balloon_definitions[scope].for_face(face).model` と `FaceFact` から `derive_face_props` を呼び、`table.install` と `table.set_names` を呼ぶ。
 - **測り**: `world` の `GraphicsCore::dwrite_factory()` から `DWriteMetrics::new(factory, font, WritingMode::HorizontalTb, config)` を作り、`GlyphMetrics::advance` で `A`〜`Z` を測る。同じフォント（候補の列と高さ）の面は 1 回の測りを使い回す（面の数だけ測りの道具を作らない）。
 - **行送りの設定値**: `wire_runtime` が `TextLayerConfig` を 1 か所で作り、文字の層（`TextLayerRuntime::new`）と `RuntimeWiring`（上の設定口）の両方へ同じ値を渡す（同じ既定値を 2 か所で作らない。`TextLayerRuntime` から読み出す口は `actor.rs` に要るので足さない）。
@@ -678,7 +688,7 @@ pub(crate) fn wire(reader: &SylphyaReader, table: Option<BalloonPropsTable>);
 
 - `ScopeRectSource` に答える部分 `RectPart { Whole, Left, Top }` を足す。`Whole` は今の `rect`（答えを 1 文字も変えない・1.6）。`Left`・`Top` は同じ表・同じ `read_rect` の 1 回の読みから 1 つ目・2 つ目の数だけを返す（3.3）。バルーンの窓が無い・OS から読めないは `None`（3.4・2.2）。
 - 登録する形: `currentghost.balloon.scope(*).x`・`.y`（キャラクターの側の `x`・`y` は `currentghost-property-others` の分なので登録しない）。
-- `BalloonCountSource` は表のうちバルーンの窓の印を持つスコープの数を 10 進で返す（7.5）。形は `currentghost.balloon.count`。
+- `BalloonCountSource` は表のうちバルーンの窓の印を持つスコープの数を 10 進で返す（7.5）。形は `currentghost.balloon.count`。スコープの番号が飛んでいても（0・1・5）数は 3 で、番号の最大ではない。
 - 登録は今の `wire_reader`（席を据えたときと `rewire_runtime_consumers` から）に足す。表の組み直しは今の系 `sync_scope_window_table` のまま。
 
 ## Data Models
@@ -712,7 +722,8 @@ graph LR
 | 選択子が負・数でない・空 | 値なし（2.3） | 無し（既存の読みと同じ） |
 | `\b[ID]` の面がそのスコープのバルーンに無い | 今の面を変えない | `debug!`（受け口）。作者向けの知らせは seriko の既存の判定が出す |
 | 面の計画が作れない（全透明ほか） | その面を事実に入れない | `debug!`（読み込み） |
-| 面に α が 255 の画素が無い | `background.color` は値なし | `debug!`（読み込み） |
+| 面に α が 255 の画素が無い | 透明でない画素で数えた色を答える | `debug!`（読み込み） |
+| 面に透明でない画素が 1 つも無い | `background.color` は値なし | `debug!`（読み込み） |
 | `dwrite_factory` が無い・測りの道具が作れない・字が測れない | `char_width` は値なし、ほかの量は入れる | `warn!` を装着 1 回につき 1 件 |
 | 面の事実が空（面 0 も計画できない） | 行を入れない＝そのスコープは値なし | `error!`（読み込みの契約の外） |
 | 面の定義の束が無いスコープへの `install_scope_props` | 入れない | `error!`（`select_balloon_face` の同じ場面と揃える） |
@@ -731,9 +742,10 @@ graph LR
 ### Unit Tests（純粋）
 
 - `derive_face_props`（`balloon_props_derive_tests.rs`）: 数を決めたバルーン定義で横書き・`vertical_rl`・`vertical_lr` の 3 通り。`validrect` 0,0,436,450・`wordwrappoint.y` 404・`origin` 431,4・`font.height` 20 の縦書きで `validwidth` 436・`validheight` 404・`validwidth.initial` 431・`validheight.initial` 400・`lines` 19・`lines.initial` 19・`basepos` 431,4・`vertical` 1（4.1〜4.9・5.1〜5.3・6.1・6.2・10.3）。`origin` が範囲の外の定義で `basepos` が書き始めの角（4.5）。小数の四捨五入（4.8）。`.initial ≤` 全体（4.7）。
+- 書き始めの点が端から離れた定義（高さ 200・書き始め y＝50・字 20・行送り 22）で `lines` と `lines.initial` がどちらも 6（全体で数えた 9 でない）であること（5.1〜5.3・10.11）。
 - `fit_count` と表示の側の数（`balloon_props_lines_tests.rs`）: 同じ字の大きさと範囲で、`LayoutEngine::layout`＋`visible_window`（`FixedMetrics`）へ行を 1 つずつ足し、あふれが初めて起きる直前の行の数と `fit_count` が、横書き・縦書きの両方で、境ちょうど・1 画素足りない・1 画素余るの 3 点で一致する（5.4・10.6）。
 - `char_width_of`: 全部同じ送り幅 → 高さの半分、ばらつく送り幅 → 平均の四捨五入、測れない字が 1 つ → `None`（5.5）。
-- `collect_face_facts`（`balloon_face_facts_tests.rs`）: 数を決めた画像（不透明の 2 色と半透明・全透明を混ぜる）で最も多い色・同数のときの決まり・不透明が無い面の `None`・`image_count`（7.3・7.4・10.9）。emo2 のバルーンの検体で `faces` の鍵が `surface_ids` と一致すること。
+- `collect_face_facts`（`balloon_face_facts_tests.rs`）: 数を決めた画像（不透明の 2 色と半透明・全透明を混ぜる）で最も多い色・同数のときの決まり・不透明が無い面は半透明の画素を元の色へ戻して数えること・透明でない画素が無い面の `None`・`image_count`（7.3・7.4・10.9）。emo2 のバルーンの検体で `faces` の鍵が `surface_ids` と一致すること。
 - `BalloonPropsTable`（`balloon_props_tests.rs`）: 状態の移りの表の全部の行（装着の前の合図・無い面・`\b` 無しの `num` 0・入れ替えの選び直し・忘れる）、不変条件、文字への直し（10 進・`R,G,B`・`1`／`0`）、行が無いときの `None`（2.6・7.1・8.1・8.3・8.5・1.5）。
 - `balloon_descript_names`: 5 つの鍵・無い鍵は `None`・鍵の大小・読めないファイル（7.6・7.8）。
 
@@ -743,6 +755,8 @@ graph LR
 - `x`・`y`・`balloon.count`（`ghost_session_scope_rect_tests.rs` へ追記）: 偽の OS の読み（`ScopeRectReadSeam`）で `x`・`y` が同じ時点の `rect` の 1・2 番目と一致、読めない窓は値なし、窓の一式の入れ直しで `balloon.count` が変わる（3.1〜3.4・7.5・8.5）。
 - 受け口（`balloon_face_cue_tests.rs`）: 合図の列を配り、`\b[2]`・`\b[-1]`・名前の形・不正な数・上限越えのスコープ・数でない話し手の全部の腕（7.1・8.1）。`runtime_boot_tests.rs` の並びの確かめに受け口が載ることを足す。
 - 書き手（`frame/balloon_props_install_tests.rs`・実 GPU の装着の足場）: スコープ 2 つ（本体と相方）で片方が縦書き・片方が横書きのバルーンを装着し、`Vertical` が `WritingDirectionDecision` の確定結果と一致（10.2）。面ごとに違う `vertical` を書いたバルーンで、`\b[2]` を受け口へ配った直後に `Vertical` が面 2 の値になり、フレームを回した後の `balloon_models[scope]` の書字方向（文字の層が再追従に使うモデル）とも一致（6.5・10.7）。バルーンの切り替えの後始末の後に前のバルーンの値が残らない・スコープを外すと値なし（8.3・8.5・10.5）。`char_width` が実測の整数で入る。
+- **切り替えの面の揃え**（同じ足場）: 面 4 の無いバルーンで `\b[4]` を配り、面 4 の在るバルーンへ切り替えた後、`balloon_faces[scope]`・`balloon_models[scope]` の定義・表の `Num` がどれも面 4 であること。頼まれた面が新しいバルーンにも無いときは前の面、それも無ければ面 0 に揃うこと（8.9・10.10）。
+- **起動の最初の台本**（`crates/areka/src/mcp/get_property_tests.rs` の足場か実行系の起動の足場）: 起動の最初の台本の合図が流れる時点で、起動のスコープの `validwidth`・`num`・`vertical` が値を返すこと（8.8・10.10）。
 - **表示との一致の檻**（同じ足場）: 「表の状態の移り」の表の行ごと（装着・`\b[ID]`・無い面の `\b[ID]`・バルーンの切り替え・切り替えの途中の `\b[ID]`・後から足したスコープ）に、合図を配ってフレームを流し切った後、表が答える `Num`・`Vertical`・書ける範囲が、表示の側の今の定義（`balloon_models[scope]` と `balloon_faces[scope]`）から解いた値と一致することを確かめる（6.5・8.3・10.5・10.7）。
 - 資産の運び（`assets` と `switch` の既存のテストへ追記）: `build_balloon_scopes` が `props` を埋めること・`split` が `SwapFinish::Balloon` へ運ぶこと。
 
@@ -760,19 +774,19 @@ graph LR
 
 - **網羅台帳** `doc/ukadoc-coverage/ledger/property.toml`: 本 spec の 17 行を `implemented` にし、`note` に「実装:」（読み手と書き手の定義の名前とファイル）と「テスト:」を書く。`転記元` の 8 節の行の位置を今の位置へ直す（9.1）。持ち主が本 spec のままの 34 行を `currentghost-property-others` へ、`currentmonitor` の 4 行を `scope-currentmonitor-property` へ、`currentghost.balloon.mousecursor.*` の 4 行を `currentghost-property-others` へ付け替える（9.2・9.3）。行の数は tomllib で数えて確かめる（手で数えない）。
 - **`currentghost-property-others` の brief**: 「`balloon` 以外の 41 行」を今の数（同 spec の分は 34 行＋`balloon.mousecursor.*` の 4 行＝38 行。`currentmonitor` の 4 行は `scope-currentmonitor-property` の分）に直す（9.2・9.3）。
-- **`doc/COMPAT_ARCHITECTURE.md` 8 節**: ⑴ `.vertical` の行と `validwidth`／`validheight`／`lines` の行を実装の状態へ（9.4）。⑵ 「会話中の書字方向切替」の行を「面の切り替えでその面の設定ファイルを重ねた定義から書字方向を解き直す」事実へ（6.6）。⑶ 登記する補い: 値の単位と丸め・書ける範囲に折り返しの位置を入れることと SSP の `.initial` の逆転を写さないこと（4.9）・値の無い場面・`background.color` の決め方（α が 255 の画素・同数の決まり）・`balloon.count` の数え方〔SSP は値なし〕（7.5）・まだ出ていないバルーンの `num`（7.2）・`balloon.path` の形と descript に無い名前の空の文字・同じ台本の中での新しさ（台本の順の今の面。`\![get,property]` の読みに当たり、台本を流す前に置き換わる `%property[…]` には当たらない）・`lines` に字のインクの寄せを入れないこと・`char_width` の等幅の決め方（9.4）。⑷ シェルの絵の中の箱は `balloon.scope(ID)` の scope でないこと（9.7）。
+- **`doc/COMPAT_ARCHITECTURE.md` 8 節**: ⑴ `.vertical` の行と `validwidth`／`validheight`／`lines` の行を実装の状態へ（9.4）。⑵ 「会話中の書字方向切替」の行を「面の切り替えでその面の設定ファイルを重ねた定義から書字方向を解き直す」事実へ（6.6）。⑶ 登記する補い: 値の単位と丸め・書ける範囲に折り返しの位置を入れることと SSP の `.initial` の逆転を写さないこと（4.9）・値の無い場面・`background.color` の決め方（α が 255 の画素・無ければ透明でない画素・同数の決まり）・`balloon.count` の数え方〔SSP は値なし〕（7.5）・まだ出ていないバルーンの `num`（7.2）・`balloon.path` の形と descript に無い名前の空の文字・同じ台本の中での新しさ（台本の順の今の面。`\![get,property]` の読みに当たり、台本を流す前に置き換わる `%property[…]` には当たらない）・`lines` を書き始めの点から数えること（正典の「basepos に関係なく」から離れる）と字のインクの寄せを入れないこと（5.6）・`char_width` の等幅の決め方・縦書きの `validwidth.initial` の SSP との 1 の差・バルーンの切り替えで絵と定義とプロパティを同じ面に揃えること（9.4）。⑷ シェルの絵の中の箱は `balloon.scope(ID)` の scope でないこと（9.7）。
 - **コメント**: `dotted.rs` の `DOTTED_ROOTS` の文書のコメントの「M1 実導出は `baseware` のみ」を今の状態へ。`writing.rs` の `vertical_property_value` の TODO を外し、型の説明の「消費者が居ない」の文を直す（9.5）。`GENERIC_PROP_NAMES` は触らない（9.6）。
 
-## 未決の論点（設計ディスカッションで決める）
+## 設計ディスカッションの決め（2026-12-10・推奨案で一括承認）
 
-どれも下書きの仮定で設計を書いてある。答えで作業が変わるものだけを挙げる。
+検証（`design-validation.md`・条件つきの GO）の指摘と下書きの仮定を、次のとおり決めた。根拠は `research.md` 13 節。
 
-1. **面の番号の二本立て**: プロパティが見る面を「台本の順の今の面」（台本のスレッドが書く）とし、表示の今の面（`balloon_faces`）と分けた。**仮定**: 受け入れの条件を「そのスコープの今の（着いた）バルーンに在る面」とし、装着と切り替えの時に頼まれた面を当て直す。合図が UI まで流れ切れば表示と一致する。別の案（seriko の受け口の事実の鍵の中で書く）は `research.md` 12 節。
-2. **バルーンの切り替えの途中の読み**: 表の入れ替えは後始末（`finish_balloon`）で行う。**仮定**: 頼んでから着くまでの間の読みは古いバルーンの値。その間に出た `\b[ID]` は古いバルーンの面で判定し、着いた時に頼まれた面を新しいバルーンで当て直す。
-3. **`lines` と表示のスクロールの起点**: areka の表示はスクロールの後も先頭の行を書き始めの点（`origin`）に合わせるので、スクロールの後に見える行の数は `lines.initial` と同じになり得る。**仮定**: 要件 5.1 の字面どおり `lines` は `validheight`（縦書きは `validwidth`）の全体に数え方を当てる（`origin` が端から 1 行ぶん以上離れた定義では、表示で見える数より多く答える）。
-4. **字のインクによる寄せ**: 横書きの最下行の字の下へ出る部分で 1 行送ることがある。**仮定**: 字に依るので `lines` に入れず、8 節に登記する。
-5. **`background.color` の「透けていない」**: **仮定**: α が 255 の画素だけを数え、同数は `(R,G,B)` の小さい方、1 つも無ければ値なし。半透明のバルーン（全部の画素が α 255 未満）は値なしになる。
-6. **`char_width` の等幅の決め方と測る向き**: **仮定**: `A`〜`Z` の送り幅が全部同じなら等幅（字の高さの半分）、違えば平均。測りは横書きの書式。DirectWrite の `IsMonospacedFont` は使わない（emo-text に新しい公開の口が要るため）。
-7. **縦書きの `validwidth.initial` と SSP の 1 の差**: SSP は `basepos.x`＋1（432）を答えたが、**仮定**: 要件 4.4 の字面どおり `basepos.x − 左端`（431）を答え、差を 8 節に登記する。`vertical_lr`（areka 拡張）は鏡像で `右端 − basepos.x` とした。
-8. **C39 の触るファイル**: `areka-runtime` の 13 ファイル・`areka-seriko` の 2・`areka-ghost` の 1・`areka-emo-text` の `writing.rs`（コメント）・`areka-session` の `runtime_boot.rs`・試験の支え 7 ファイルが②の一覧の外。行の字面ではほかの 5 本と重ならないが、⑥ reactor-foundation が `areka-session` に台詞を足すファイルは名指しが無い。**仮定**: 重なり無しとして進め、roadmap の C39 の行の②の一覧の書き足しは開発者の判断で（`/kiro-next` の持ち物）。
-9. **`resolve_balloon_key` の公開**: 受け口が seriko と同じ鍵の読みを使うために `areka-seriko` の 2 つの名前を `pub` にする。**仮定**: 読み方の権威を 1 つに保つために公開する（受け口の中に同じ読みをもう 1 つ書かない）。
+1. **バルーンの切り替えの面**: `finish_balloon` が、表の選んだ面（頼まれた面 → 前の面 → 0 のうち新しいバルーンに在る最初）で表示の定義を選ぶ。絵・定義・プロパティが同じ面に揃う（8.9）。頼まれた面が新しいバルーンにも無いときに絵が出ない今の振る舞いは範囲の外で、完了の時に起票する。プロパティが見る面は「台本の順の今の面」で、表示の今の面と分ける。切り替えを頼んでから着くまでの読みは古いバルーンの値を答える。
+2. **`lines`**: 書き始めの点から数え、`lines.initial` と同じ数にする。正典の「basepos に関係なく」から離れる点と、字のインクの寄せを数に入れない点を 8 節に登記する（5.1〜5.3・5.6）。
+3. **触るファイル**: 「触るファイルの全部と C39 の照らし合わせ」の表の広さで進める（ほかの 5 本が名指ししたファイルとの重なりは 0）。一覧は共有のメモのフォルダに書き置く。roadmap の C39 の行は `/kiro-next` の持ち物なので本 spec では直さない。`runtime_boot.rs` は並びの末尾への 1 行だけにする。
+4. **起動の最初の台本**: 値が返ることを要件にし（8.8）、実装の最初に順を確かめる試験を書く。間に合っていなければ `wire_runtime` で先に表へ入れる。
+5. **`background.color`**: α が 255 の画素で数え、1 つも無い面だけ透明でない画素を元の色へ戻して数える。同数は `(R,G,B)` の小さい方（7.4）。
+6. **`balloon.count`**: スコープの番号が飛んでいても、窓を持つスコープの数（7.5）。
+7. **`char_width`**: `A`〜`Z` の送り幅が全部同じなら等幅（字の高さの半分）、違えば平均。測りは横書きの書式。`IsMonospacedFont` は使わない（5.5）。
+8. **縦書きの `validwidth.initial`**: `basepos.x − 左端`（SSP の測りの例で 431）を答え、SSP の 432 との 1 の差を 8 節に登記する。`vertical_lr` は鏡像で `右端 − basepos.x`（4.4）。
+9. **`resolve_balloon_key` の公開**: `\b` の鍵の読み方の権威を 1 つに保つため、`areka-seriko` の `resolve_balloon_key` と `BalloonResolve` を `pub` にして受け口から使う。
