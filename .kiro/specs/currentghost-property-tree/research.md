@@ -220,3 +220,128 @@
 
 - 要件ディスカッション（`/kiro-requirements-discussion currentghost-property-tree`）で 8 節の決めの 1〜13 と 9 節の疑問を扱う。SSP で決まる点は議題の前に SSP の MCP で測る。
 - その後 `/kiro-design currentghost-property-tree`。
+
+## 12. 設計の段の調べと決め（2026-12-09・`/kiro-design`）
+
+> 実物の確認は本ブランチ（main `b0c2b6df6` の上の `44bc27081`）。調べの型は「拡張」（軽い調べ＝今ある口・今ある前例に載せる）。外のクレートも新しい依存も無い。使ったスキルは `kiro-spec-design` とその決まり（`design-principles`・`design-discovery-light`・`design-synthesis`・`design-review-gate`）だけ。
+
+### 12.1 要約
+
+- **Feature**: `currentghost-property-tree`
+- **Discovery Scope**: Extension
+- **Key Findings**:
+  - 合図は台本のスレッド 1 本が、届いた 1 つを登録順に全部の受け口へ同期で配ってから次へ進む（`CuePlayer::step`・`crates/dola/src/cue/runtime.rs`）。`\![get,property]` の受け口（`PropGetCueSink`）も同じスレッドで読む。したがって、`\b[ID]` の合図を台本のスレッドの受け口で見て「今の面」を書けば、次の合図の読みは必ず新しい面を見る。
+  - 書ける範囲・書字方向・フォントは、面の定義と面の原寸から、文字の層と同じ一点の解決口 `ResolvedBalloonText::resolve`（公開・純粋）で解ける。面ごとの値は読み込みと装着の時に全部作っておける＝面の切り替えの時に作る必要が無い。
+  - 表示は「在る面だけ出す・無い面の指令は表示を変えない」。seriko は頼まれた番号を覚え、バルーンの差し替えの後に出し直す（`actor_shell_arm.rs` の `rebased`）。装着の前に届いた指令は控えて装着の後に当てる（`scope_add.rs` の `route`）。台本の順の今の面の決まりは、この 3 つに揃える。
+  - `BootAssets` に欄を足すと `crates/areka/src/runtime_tests/spine.rs`（idle-talk-growth の持ち場）の組み立てが変わる。面の事実は `BalloonScopeAssets` の欄で運ぶ。
+  - `char_width` は emo-text に新しい公開の口を足さなくても測れる（`draw::DWriteMetrics::new` と `GlyphMetrics::advance` が公開済み）。
+
+### 12.2 調べの記録
+
+#### 同じ台本の中の順（要件 8.2）
+
+- **Context**: `\b[ID]` は seriko → 表示の指令 → UI の drain → `select_balloon_face` と 1 フレーム後に効く。`\![get,property]` は台本のスレッドで合図が流れた時に読む。
+- **Sources Consulted**: `crates/dola/src/cue/{sink,runtime}.rs`・`crates/areka-session/src/runtime_boot.rs`（`runtime_sinks`）・`crates/areka-ghost/src/{runtime,prop_get_sink}.rs`・`crates/areka-seriko/src/{actor,resolve,skin_facts,state,actor_shell_arm}.rs`・`crates/areka-runtime/src/{scope_cue,skin_facts_copy}.rs`・`crates/areka-runtime/src/frame/{balloon_face,switch,scope_add}.rs`・`crates/areka-emo-present/src/presenter/show.rs`。
+- **Findings**:
+  - `runtime_sinks` の受け口（名指し・seriko・文字・ほか）の後ろに、`areka-ghost` の起動が `PropSetCueSink`・`PropGetCueSink` ほかを足す。どの受け口も台本のスレッドで `emit` が呼ばれる。
+  - seriko の受け口は「今のシェルとバルーンの事実」（`SkinFacts`・スコープ → 面 ID の集まり）を `Arc<RwLock>` で持ち、UI が装着と差し替えで書き、台本のスレッドが読む。「UI が静的な事実を写し、台本のスレッドが合図の時に読む」形の前例。
+  - 表示の層は無い面の `ShowSurface` を `error!` で断り、表示と `current_surface_id` を変えない。全透明の面は隠す縮退で `current_surface_id` が `None` になる。
+  - バルーンの切り替えは「頼む（seriko へ差し替えの依頼・事実の入れ替え）→ 置き換えの返信 → 後始末 `finish_balloon`」の段で進み、後始末は面の番号を保つ（`balloon_faces` の値で `select_balloon_face`）。
+  - `resolve_balloon_key`（`\b` の鍵の読み）は `areka-seriko` の中だけの公開。文字の受け口は名前の形の判定に `areka_emo_compose::TextRoute::is_box_key` を使う。
+- **Implications**: 今の面を「UI が書く値」から「台本のスレッドが書く番号＋先に作った面ごとの値」へ割れば 0 フレームで解ける。受け入れの条件（在る面だけ）は表の面の集まりで判定でき、切り替えと装着の時に頼まれた面を当て直せば表示と揃う。
+
+#### 面ごとの値の元
+
+- **Context**: 面を切り替える前に、全部の面の値を作れるか。
+- **Sources Consulted**: `crates/areka-emo-text/src/{region,writing,layout,draw,draw_metrics,actor,actor_decoration,state}.rs`・`crates/areka-emo-present/src/{balloon,balloon_definitions}.rs`・`crates/areka-emo-compose/src/{lib,world}.rs`・`crates/areka-emo-atlas/src/table.rs`・`crates/areka-runtime/src/{assets,balloon_background}.rs`。
+- **Findings**:
+  - `TextRegion` は `left`・`top`・`right`・`bottom`・`start`・`wrap_threshold`・`inline_limit` を公開の取り出し口で返す（画像の画素・`f32`）。折り返しは `wrap_threshold` と `inline_limit` のどちらかを超えそうなら起きる。
+  - `WritingMode::resolve` は `WritingDirectionDecision::resolve(model).mode()` を返すだけ＝`vertical_property_value` と文字の層の向きは同じ決定から出る。
+  - 行送りは `TextLayerConfig::line_pitch`（`font_height + line_gap`・既定 2）。設定値は `wire_runtime` が `TextLayerConfig::default()` で作って文字の層へ渡しており、取り出し口は無い（`actor.rs` は text-reveal-fade の持ち場）。
+  - あふれは「最新の行の遠い端 > 境」（ちょうどは超えていない）。スクロールの後の先頭の行は書き始めの点（`block_origin`＝`start`）に合わせる。横書きは最下行の字のインクの下がりで窓を寄せ、寄せきれなければ 1 行送る（`slide_ink_inside`）。
+  - 面の原寸は表示の層が合成の計画の外形から取る。`EmoWorld::extent` は crate の中だけの公開だが、`Composer::plan` は公開で同じ外形を返す。
+  - アトラスの頁は premultiplied BGRA のバイトを CPU 側に持つ。面の画像の配置は `AtlasTable::resolve(SetId(0), file_name)`。
+  - `build_balloon_scopes` は起動・切り替えの背景の資産づくり・後から足すスコープの 3 つが通る 1 か所で、`faces`（`resolve_balloon_faces` の戻り）・`emo_world`・`atlas`・基層の宣言の読みがそろっている。
+- **Implications**: 読み込みで数える事実（原寸・最も多い色・画像の数）を `build_balloon_scopes` で作り、UI の装着で定義と合わせて値の束にする。`char_width` だけが UI スレッドの DirectWrite を要る。
+
+#### C39 の並走
+
+- **Context**: ②の一覧に無いファイルへ触る。ほかの 5 本と重ならないか。
+- **Sources Consulted**: `.kiro/steering/roadmap.md` の C39 の行・型の組み立ての所の検索（`BootAssets {`・`BalloonScopeAssets {`・`CueSinkSources {`・`SwapFinish::Balloon`）。
+- **Findings**: `BootAssets {` は `crates/areka/src/runtime_tests/spine.rs`（⑤）に在る。`BalloonScopeAssets {` は `areka-input` の試験の支えと `areka-runtime`・`areka` の試験 5 ファイル、`CueSinkSources {` は `runtime_boot.rs`・`runtime_boot_tests.rs`・`runtime_tests/frame/switch_tests.rs`、`SwapFinish::Balloon` は `frame/scope_delta_tests.rs`。⑥ reactor-foundation は `areka-session` に台詞を足すファイルを名指ししていない。
+- **Implications**: `BootAssets` は変えない。触るファイルの全部と重なりは `design.md` の「触るファイルの全部と C39 の照らし合わせ」。
+
+### 12.3 比べた形
+
+| 形 | 中身 | 強み | 弱み | 結論 |
+|---|---|---|---|---|
+| A: UI が「今の面の値」を表へ書く（8 節の案 B／C-1） | `select_balloon_face` が値を押す | 書き手 1 つ・前例どおり | `\b[ID]` の直後の読みが古い面を見る（8.2 を満たせない） | 採らない |
+| B: 文字の層が解いた値を読む（8 節の C-2） | 文字の相の後に写す | 表示に最も忠実 | 1 フレーム遅れる・emo-text の actor 系（①の持ち場）に口が要る | 採らない |
+| C: 面ごとの値を先に作り、台本のスレッドが今の面を書く（`areka-runtime` の 1 つの表） | 受け口 `BalloonFaceCueSink`＋`BalloonPropsTable` | 0 フレーム・読みは待たない・表と鍵が 1 つ | 面の番号が「表示」と「台本の順」の二本立てになる（決まりで揃える） | **採る** |
+| D: seriko の受け口が今の面を持つ | `SerikoSink::emit` が事実の鍵の中で書く | 面が在るかの判定が seriko の本体と厳密に同じ順になる | 面の番号（seriko）と面ごとの値（runtime）が 2 つの表・`actor.rs` が 948 行・スコープを外した後の後始末を UI が seriko の表へ書くことになる | 採らない（未決の論点 1 に残す） |
+| E: 読みの前に seriko と UI の済みを待つ | `settle` の形 | 表示と必ず同じ | 読みがほかのスレッドを待つ（8.6 に反する） | 採らない |
+
+### 12.4 設計の決め
+
+#### 決め: 今の面を「台本の順」と「表示」に分ける
+
+- **Context**: 要件 8.2（直後の読みは新しい面）と 8.6（描画のスレッドを待たない）。
+- **Alternatives Considered**: 12.3 の A・B・D・E。
+- **Selected Approach**: 12.3 の C。`requested`（頼まれた面）と `selected`（採った面）をスコープごとに持ち、合図で `requested := id`・在れば `selected := id`、表の入れ替えで「`requested` → 前の `selected` → 0」のうち在る最初のものを採る。
+- **Rationale**: 表示の側の 3 つの事実（在る面だけ出す・差し替えの後に頼まれた番号を出し直す・装着の前の指令を控える）に揃う最小の状態。UI は表示の面を写さないので、遅れて着いた古い表示の値が新しい台本の順の値を上書きしない。
+- **Trade-offs**: 合図が UI まで流れ切るまで、プロパティは表示より先に進む（要件の求める向き）。切り替えの途中に出た `\b[ID]` は古いバルーンの面で判定し、着いた時に当て直す。
+- **Follow-up**: 状態の移りの全部の行を純粋なテストで固定する。面が全透明で表示が隠れる縮退（`current_surface_id` が `None`）は事実から外すので、その面は採らない。
+
+#### 決め: 口は 17 項目とも `register_pull`
+
+- **Context**: 8 節の 2（速い住み場所かプルか）。
+- **Selected Approach**: 全部 `register_pull`。値は変わる時点（装着・切り替え・合図）で表へ押し、読みは表を引く。
+- **Rationale**: 面の番号と面ごとの値を同じ時点の組として読む必要がある・速い住み場所は層の付け替えで `clear` され、毎フレームの書き手が居ないと戻らない・鍵の表に 19 行を足さずに済む。
+
+#### 決め: 面ごとの値は定義から解き直す（8 節の C-1）
+
+- **Selected Approach**: `ResolvedBalloonText::resolve(model, 面の原寸)` を面ごとに呼ぶ。原寸は `Composer::plan` の外形。
+- **Rationale**: 文字の層と同じ解決口・同じ入力なので、表示に効く値と構造の上で一致する。文字の層が繋がっていない間も値を答えられる（定義は装着で決まっている）。
+
+#### 決め: 書ける範囲と `lines` の式
+
+- **Selected Approach**: 行の中の軸の遠い端は `min(wrap_threshold, validrect の遠い辺)`。`lines`＝`floor((長さ − 字の高さ) / 行送り) + 1`（長さが字の高さより短ければ 0）。
+- **Rationale**: 表示のあふれの判定（最新の行の遠い端 ≤ 境）と同じ数え方。SSP の測り（`validwidth` 436・字 20）で areka の行送り 22 を当てると 19 で、SSP の `lines` 19 と合う。
+- **Follow-up**: 表示の側（`LayoutEngine`）と突き合わせるテストを境の前後 3 点で置く。字のインクの寄せは数に入れない（未決の論点 4）。
+
+#### 決め: `background.color` は読み込みで CPU で数える
+
+- **Selected Approach**: `build_balloon_scopes` で、面の画像の頁のバイトから α が 255 の画素の色を数える。
+- **Rationale**: バイトは焼くために既に CPU 側に在る・読み込みで 1 回（要件 7.4 の決め）・切り替えは背景のスレッド。描画でも当たり判定でもない。無効表示の混色の相手（面 0 の原点の画素）は変えない。
+
+#### 決め: `char_width` は今ある公開の口で測る
+
+- **Selected Approach**: UI の装着で `DWriteMetrics::new`（横書きの書式）を作り `A`〜`Z` の送り幅を測る。全部同じなら字の高さの半分、違えば平均。
+- **Rationale**: emo-text に新しい公開の口もファイルも足さない（①の席と約束を守る）。
+- **Trade-offs**: 等幅の判定は DirectWrite の旗でなく測った値で行う（未決の論点 6）。
+
+#### 決め: 名前の値は読み込みで読み、後始末で押す
+
+- **Selected Approach**: `build_balloon_scopes` が `areka_ghost::catalog::balloon_descript_names` を 1 回呼び、`BalloonScopeAssets` の欄で運び、`install_scope_props` が表へ入れる。
+- **Rationale**: 読み手の中でファイルを読まない・UI スレッドでも読まない・起動も切り替えも読み直しも同じ 1 本の道。`areka-session` の `hooks.rs`・`shell_balloon_switch.rs` に触らずに済む。
+
+### 12.5 統合の見直し（一般化・作るか使うか・削る）
+
+- **一般化**: 面に依る 13 項目は「面 ID → 値の束」の 1 つの問題として 1 つの表・1 つの読み手の型（量の列挙）にまとめた。`x`・`y` は `rect` の読み取りの部分として既存の読み手に載せた。
+- **作るか使うか**: 書ける範囲・書字方向・フォント・行送り・字の測り・鍵の読み・descript の読み・読み手の口は、どれも今ある実装を呼ぶ。新しく書く計算は `far` の切り方・`.initial`・`fit_count`・`char_width` の分岐・最も多い色の数えだけ。
+- **削ったもの**: 速い住み場所の表（19 個）・`keytable.rs` の行・emo-text の新しい公開の口・`BootAssets` と `BalloonAssets` の欄・`areka-session` の切り替えの口（`hooks.rs`）への手入れ・面の切り替えのたびの表の入れ直し。
+
+### 12.6 危険と手当て
+
+- 台本の順の今の面と表示の今の面が、切り替えや装着の境で食い違う — 表の入れ替えで頼まれた面を当て直す決まりと、状態の移りの全部の行のテスト。
+- `lines` が表示と食い違う — 表示の側の数と突き合わせるテスト。インクの寄せは 8 節に登記。
+- 読み込みの数えで起動が延びる — 実装の段で 1 回測る。面の画像を 1 回なめるだけに保つ。
+- ②の一覧の外のファイルが多い — 触るファイルの全部を `design.md` の表に挙げ、重なりを行ごとに書いた。`BootAssets` は変えない。
+- 型に欄を足すことで試験の支え 7 ファイルが追随する — 欄 1 つを足すだけに留める（既定値を持つ型にする）。
+
+### 12.7 参照
+
+- ukadoc（ライブ・2.8.83）: `https://ukatech.shillest.net/ukadoc-spec/list_propertysystem.html`
+- `.kiro/specs/completed/sylphya-sqlite-kvs/design.md`（速い住み場所と KVS の口）
+- `doc/COMPAT_ARCHITECTURE.md` 8 節（`.vertical`・`validwidth`／`validheight`／`lines`・会話中の書字方向切替・最下行の字の下の部分の行）
+- `.kiro/steering/roadmap.md` の C39 の行
