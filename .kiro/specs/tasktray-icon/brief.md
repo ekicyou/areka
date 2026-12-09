@@ -106,3 +106,9 @@ areka は通知領域（タスクトレイ）にアイコンを出さない。�
 - **触るファイル**（測り直した）: `crates/areka-reactor/` のトレイ（新しいファイル）・`crates/areka/src/menu/trigger.rs`（602）・`menu/mod.rs`（444）・`main.rs`（678・据えると取り消すの順だけ）。前の「新しい `crates/areka/src/tray/` と wintf の新しい部品」は外れる。
 - **ファイルの重なり**: `reactor-popup-menu`・`reactor-settings-window`・`menu-thumbnail-preview`（`menu/`）と同じウェーブに置かない。前の相手（`baseware-root-list`・`user-data-root`・`write-failure-notice`・`popup-menu-residue`）は着地して解けた。
 - **規模**: 10〜14 のまま（土台を `reactor-foundation` が持つので下振れの見込み）。**優先度の区分**: A のまま。**要件定義のモデル**: Fable を勧めていた理由（自前の窓の手続きと World の貸し借りの順）のうち窓の手続きは `areka-reactor` へ移る＝要件の段で Opus に下げられるかを見直す。
+
+## `reactor-foundation` の要件で決まったこと（申し送り）
+- 通知領域のアイコンそのものは `reactor-foundation` が出す（reactor のスレッドを生かし続けるための 1 つ。絵は `areka.exe` に埋めてある通知領域用の絵・文言は固定の「areka」・クリックと右クリックとダブルクリックには何もしない・reactor のスレッドが止まるときに消える）。Desired Outcome の 1 行目「動いている間、アイコンが 1 つ出ている・切替をまたいでも消えない」は土台の側で満たされる。
+- この spec が足すのは、その上の働き: マウスを重ねたときの文言の差し替え（「areka/[起動中のゴースト名]」）・右クリックのメニュー・左クリックとダブルクリックの受け口・エクスプローラーが立ち上げ直されたときの出し直し（上流の通知アイコンが自分で出し直すかは確かめていない）。
+- 上流（`windows-reactor` 0.101.0）の通知アイコンの口で分かっていること: 絵は `.ico` のファイルの道で渡す（読めないと panic）。メニューは上流の `Menu` の型だけを受け、出すときに前面の窓を取る。隠した状態で出す口は無い。
+- Windows App Runtime が無い機械では reactor のスレッドが起きないので、アイコンも出ない。
