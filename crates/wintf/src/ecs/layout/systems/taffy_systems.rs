@@ -42,7 +42,7 @@ pub fn build_taffy_styles_system(
         };
         if is_root {
             if let Some(mut taffy_style) = taffy_style {
-                taffy_style.0 = taffy::Style::default();
+                taffy_style.0 = (&BoxStyle::default()).into();
             }
         } else {
             // 子の節は taffy の木から切れ、この節が BoxStyle を持ち直すまでその子は配置されない
@@ -61,7 +61,7 @@ pub fn build_taffy_styles_system(
     }
 
     for (entity, box_style) in without_style.iter() {
-        let taffy_style: taffy::Style = box_style.map(|s| s.into()).unwrap_or_default();
+        let taffy_style: taffy::Style = box_style.unwrap_or(&BoxStyle::default()).into();
         commands.entity(entity).insert((
             TaffyStyle(taffy_style),
             TaffyComputedLayout::default(),

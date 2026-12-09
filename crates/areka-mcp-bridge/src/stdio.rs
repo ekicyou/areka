@@ -136,7 +136,7 @@ fn parse(line: &[u8], first: bool) -> Option<Result<ClientJsonRpcMessage, Value>
             errors::parse_error()
         }
         Category::Data | Category::Io => {
-            // 受け口が rmcp の 415 の後に返すのと同じ答え（同じ `areka-mcp` の関数）。
+            // 受け口が rmcp に断られた後に返すのと同じ答え（同じ `areka-mcp` の関数）。
             let shape = serde_json::from_slice(line)
                 .ok()
                 .and_then(|raw| areka_mcp::request_shape_error(&raw))

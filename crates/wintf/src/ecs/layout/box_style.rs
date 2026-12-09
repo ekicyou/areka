@@ -140,7 +140,7 @@ impl BoxStyle {
 }
 
 /// BoxSizeの指定軸のみをtaffyのサイズへ反映する（未指定軸はtaffyデフォルトを維持）
-fn apply_box_size(target: &mut taffy::Size<taffy::Dimension>, src: &BoxSize) {
+fn apply_box_size<T: From<Dimension>>(target: &mut taffy::Size<T>, src: &BoxSize) {
     if let Some(w) = src.width {
         target.width = w.into();
     }
@@ -169,12 +169,11 @@ impl From<&BoxStyle> for taffy::Style {
         if let Some(padding) = &style.padding {
             taffy_style.padding = padding.0.into();
         }
-        if let Some(position) = &style.position {
-            taffy_style.position = match position {
-                BoxPosition::Relative => taffy::Position::Relative,
-                BoxPosition::Absolute => taffy::Position::Absolute,
-            };
-        }
+        // taffy の既定は Static（0.15 から）。wintf は位置の指定が無ければ Relative のまま。
+        taffy_style.position = match style.position {
+            None | Some(BoxPosition::Relative) => taffy::Position::Relative,
+            Some(BoxPosition::Absolute) => taffy::Position::Absolute,
+        };
         if let Some(inset) = &style.inset {
             taffy_style.inset = inset.0.into();
         }
@@ -184,10 +183,10 @@ impl From<&BoxStyle> for taffy::Style {
             taffy_style.flex_direction = dir;
         }
         if let Some(jc) = style.justify_content {
-            taffy_style.justify_content = Some(jc);
+            taffy_style.justify_content = jc;
         }
         if let Some(ai) = style.align_items {
-            taffy_style.align_items = Some(ai);
+            taffy_style.align_items = ai;
         }
 
         if let Some(grow) = style.flex_grow {

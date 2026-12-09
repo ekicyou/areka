@@ -169,7 +169,7 @@ fn box_style_removed_from_root_resets_to_default_style() {
     let style = world
         .get::<TaffyStyle>(root)
         .expect("根の TaffyStyle は残る");
-    assert_eq!(style.0, taffy::Style::default());
+    assert_eq!(style.0, taffy::Style::from(&BoxStyle::default()));
 }
 
 /// 横に 3 つ並べた真ん中を消すと、その回のうちに 3 つ目が詰まる。

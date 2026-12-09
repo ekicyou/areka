@@ -99,7 +99,7 @@ pub(super) fn dragging_state(initial_window: (i32, i32), drag_start: (i32, i32))
 /// 挿入の場で書くので、開始と終了を同じ配りで流す速いドラッグにも効く。
 pub(crate) fn drag_origin_at_window(world: &mut World) {
     world.add_observer(
-        |on: On<Insert, DraggingState>, mut q: Query<(&mut DraggingState, &WindowPos)>| {
+        |on: On<Insert<DraggingState>>, mut q: Query<(&mut DraggingState, &WindowPos)>| {
             if let Ok((mut ds, wp)) = q.get_mut(on.entity)
                 && let Some(p) = wp.position
             {

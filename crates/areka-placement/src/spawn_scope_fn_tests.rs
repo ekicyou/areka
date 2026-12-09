@@ -10,7 +10,7 @@ fn component_names(world: &World, e: Entity) -> Vec<String> {
     let mut names: Vec<String> = world
         .inspect_entity(e)
         .expect("entity")
-        .map(|c| c.name().to_string())
+        .map(|(_, c)| c.name().to_string())
         .collect();
     names.sort();
     names

@@ -3,7 +3,7 @@
 //! 5 つの版の話し方で送る。旧式の 4 版は `MCP-Protocol-Version` を付け、`2026-07-28` は
 //! `Mcp-Method` も付ける（`params` がオブジェクトでないので `_meta` は入れられない）。
 //! 差の一覧（`doc/ssp-mcp/transport-diff-areka.md`）に写す値は各 assert に具体の値で固定する。
-//! 測った版は rmcp 3.9.0。
+//! 測った版は rmcp 3.12.1。
 
 use std::net::SocketAddr;
 
@@ -13,8 +13,8 @@ use super::server_protocol_tests::{SUPPORTED_VERSIONS, speak};
 use crate::ToolRegistry;
 use crate::testkit::{MCP_V1, RPC_ACCEPT, Response, STATELESS, post_rpc, serve};
 
-/// rmcp が読めない本文に返す 415 の平文（JSON として読めた 1 件の形でないとき）。
-const RMCP_415_SHAPE: &str = "fail to deserialize request body unrecognized JSON-RPC message";
+/// rmcp が読めない本文（JSON として読めた 1 件の形でないとき）に返す `-32600` の文。
+const RMCP_UNRECOGNIZED: &str = "Invalid request: unrecognized JSON-RPC message";
 const SCALAR_MESSAGE: &str = "Invalid Request: params must be an array or an object";
 const ARRAY_MESSAGE: &str = "Invalid params: params must be an object";
 
@@ -104,43 +104,51 @@ fn a_charset_in_the_content_type_keeps_the_shape_answer() {
     );
 }
 
-/// 当たらないものは今のまま: 通知・`id` が `null` の要求・JSON でない本文は rmcp の
-/// 415 の平文、`params` が `null` の要求は rmcp の答え（旧式は成功・`2026-07-28` は `_meta` の欠落の
-/// 400・`-32602`）。
+/// 当たらないものは rmcp の答えのまま: 通知・`id` が `null` の要求・JSON でない本文は rmcp の
+/// `id` の無い 400 の JSON-RPC のエラー、`params` が `null` の要求は rmcp の答え（旧式は成功・
+/// `2026-07-28` は `_meta` の欠落の 400・`-32602`）。
 #[test]
 fn requests_outside_the_shape_keep_current_answers_in_every_version() {
     let (_server, addr) = serve(ToolRegistry::default());
     for version in SUPPORTED_VERSIONS {
-        let plain_415 = [
+        let refused = [
             (
                 "tools/list",
                 json!({ "jsonrpc": "2.0", "method": "tools/list", "params": 7 }).to_string(),
-                RMCP_415_SHAPE,
+                -32600,
+                RMCP_UNRECOGNIZED,
             ),
             (
                 "notifications/initialized",
                 json!({ "jsonrpc": "2.0", "method": "notifications/initialized", "params": [1] })
                     .to_string(),
-                RMCP_415_SHAPE,
+                -32600,
+                RMCP_UNRECOGNIZED,
             ),
             (
                 "tools/list",
                 request(&Value::Null, "tools/list", &json!(7)),
-                RMCP_415_SHAPE,
+                -32600,
+                RMCP_UNRECOGNIZED,
             ),
             (
                 "ping",
                 "{".to_owned(),
-                "fail to deserialize request body EOF while parsing an object at line 1 column 1",
+                -32700,
+                "Parse error: EOF while parsing an object at line 1 column 1",
             ),
         ];
-        for (method, body, text) in plain_415 {
+        for (method, body, code, message) in refused {
             let response = send(addr, version, method, &body);
-            assert_eq!(response.status, 415, "{version} {body}: {response:?}");
-            assert_eq!(response.header("content-type"), None, "{version} {body}");
+            assert_eq!(response.status, 400, "{version} {body}: {response:?}");
             assert_eq!(
-                String::from_utf8_lossy(&response.body),
-                text,
+                response.header("content-type"),
+                Some("application/json"),
+                "{version} {body}"
+            );
+            assert_eq!(
+                response.json(),
+                json!({ "jsonrpc": "2.0", "error": { "code": code, "message": message } }),
                 "{version} {body}"
             );
         }

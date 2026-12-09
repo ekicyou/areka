@@ -133,10 +133,22 @@ fn test_box_style_to_taffy_style_min_max_size() {
 
     let taffy_style: taffy::Style = (&box_style).into();
 
-    assert_eq!(taffy_style.min_size.width, taffy::Dimension::length(50.0));
-    assert_eq!(taffy_style.min_size.height, taffy::Dimension::length(30.0));
-    assert_eq!(taffy_style.max_size.width, taffy::Dimension::length(500.0));
-    assert_eq!(taffy_style.max_size.height, taffy::Dimension::length(300.0));
+    assert_eq!(
+        taffy_style.min_size.width,
+        taffy::LengthPercentageAuto::length(50.0)
+    );
+    assert_eq!(
+        taffy_style.min_size.height,
+        taffy::LengthPercentageAuto::length(30.0)
+    );
+    assert_eq!(
+        taffy_style.max_size.width,
+        taffy::LengthPercentageAuto::length(500.0)
+    );
+    assert_eq!(
+        taffy_style.max_size.height,
+        taffy::LengthPercentageAuto::length(300.0)
+    );
     // size 未指定部分は taffy デフォルト（auto）のまま
     assert_eq!(taffy_style.size.width, taffy::Dimension::auto());
 }
@@ -160,11 +172,23 @@ fn test_box_style_to_taffy_style_partial_min_max_size() {
 
     let taffy_style: taffy::Style = (&box_style).into();
 
-    assert_eq!(taffy_style.min_size.width, taffy::Dimension::length(50.0));
-    assert_eq!(taffy_style.min_size.height, taffy::Dimension::auto());
-    assert_eq!(taffy_style.max_size.width, taffy::Dimension::auto());
+    assert_eq!(
+        taffy_style.min_size.width,
+        taffy::LengthPercentageAuto::length(50.0)
+    );
+    assert_eq!(
+        taffy_style.min_size.height,
+        taffy::LengthPercentageAuto::auto()
+    );
+    assert_eq!(
+        taffy_style.max_size.width,
+        taffy::LengthPercentageAuto::auto()
+    );
     // Dimension::Percent は ÷100 正規化される
-    assert_eq!(taffy_style.max_size.height, taffy::Dimension::percent(0.8));
+    assert_eq!(
+        taffy_style.max_size.height,
+        taffy::LengthPercentageAuto::percent(0.8)
+    );
 }
 
 /// size の Percent 指定は Dimension 変換を経由して ÷100 正規化される

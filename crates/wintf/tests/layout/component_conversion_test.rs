@@ -144,8 +144,8 @@ fn test_flex_container_to_taffy_style() {
     let taffy_style = world.get::<TaffyStyle>(entity).unwrap();
     let style = taffy_style.style();
     assert_eq!(style.flex_direction, FlexDirection::Column);
-    assert_eq!(style.justify_content, Some(JustifyContent::CENTER));
-    assert_eq!(style.align_items, Some(AlignItems::FLEX_END));
+    assert_eq!(style.justify_content, JustifyContent::CENTER);
+    assert_eq!(style.align_items, AlignItems::FLEX_END);
 }
 
 #[test]
@@ -234,7 +234,7 @@ fn test_multiple_components_combined() {
 
 // ===== ギャップテスト: build_taffy_styles_system の未カバー分岐 =====
 
-/// BoxStyle を持たない LayoutRoot 単独エンティティにはデフォルトの TaffyStyle と
+/// BoxStyle を持たない LayoutRoot 単独エンティティには BoxStyle の既定の TaffyStyle と
 /// TaffyComputedLayout / ArrangementTreeChanged が自動挿入される
 #[test]
 fn test_layout_root_only_gets_default_taffy_style() {
@@ -250,8 +250,8 @@ fn test_layout_root_only_gets_default_taffy_style() {
         .expect("LayoutRoot のみのエンティティにも TaffyStyle が挿入されるべき");
     assert_eq!(
         *taffy_style.style(),
-        ::taffy::Style::default(),
-        "BoxStyle がない場合は taffy デフォルトスタイルが適用されるべき"
+        ::taffy::Style::from(&BoxStyle::default()),
+        "BoxStyle がない場合は BoxStyle の既定と同じスタイルが適用されるべき"
     );
     assert!(
         world.get::<TaffyComputedLayout>(entity).is_some(),

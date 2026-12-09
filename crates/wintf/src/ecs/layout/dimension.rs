@@ -104,6 +104,16 @@ impl From<Dimension> for taffy::Dimension {
     }
 }
 
+impl From<Dimension> for taffy::LengthPercentageAuto {
+    fn from(val: Dimension) -> Self {
+        match val {
+            Dimension::Auto => taffy::LengthPercentageAuto::auto(),
+            Dimension::Px(v) => taffy::LengthPercentageAuto::length(v),
+            Dimension::Percent(v) => taffy::LengthPercentageAuto::percent(v / 100.0),
+        }
+    }
+}
+
 // ===== LengthPercentageAuto型: Auto, Length, Percentをサポート =====
 
 /// 長さ/パーセント/自動を表す型（マージンなどで使用）
