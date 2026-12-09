@@ -68,7 +68,7 @@
 
 ### Existing Architecture Analysis
 
-- **読む道**: MCP の `get_property` も `\![get,property]`（`PropGetCueSink`）も `SylphyaReader::resolve_dotted_str` を通る。`currentghost.*` は鍵の表で根の行（メモリーの住み場所・名前での書きは断る）に当たり、番人に値が無ければ登録された読み手（`PullSource`）へ届く。名前の大小は `parse_dotted` が畳み、`scope(00)` は数だけの選択子なので `ByIndex(0)` になる。
+- **読む道**: MCP の `get_property` も `\![get,property]`（`PropGetCueSink`）も `SylphyaReader::resolve_dotted_str` を通る。`currentghost.*` は鍵の表で根の行（メモリーの住み場所・名前での書きは断る）に当たり、番人に値が無ければ登録された読み手（`PullSource`）へ届く。名前の大小は `parse_dotted` が畳み、`scope(00)` は数だけの選択子なので `ByIndex(0)` になる。SHIORI の `GetProperty`（`host_request_sink.rs`）と台本の中の `%property[…]` も同じ読み口を通るので、同じ時点なら同じ値になる。ただし `%property[…]` は台本を流す前にまとめて値へ置き換わる（`fill_property_vars`・`areka-ghost/src/sylphya_wiring.rs`）ので、同じ台本の中の `\b[ID]` より前の値を見る（読む道の側の今の作りで、本 spec は変えない・8 節に登記する）。
 - **前例**: `rect` は `register_pull`＋窓の印の表（`ScopeWindowTable`）＋OS への 1 回の読み。`scaling` は `register_fast`＋毎フレームの相が書く `ScopeScaleCells`。
 - **面の切り替えの今の道**: 台本のスレッドが合図 `BalloonSurface{key}` を全部の受け口へ配る → seriko の受け口が inbox へ積む → seriko のスレッドが状態を替えて表示の指令を出す → UI の drain → `after_drain` → `select_balloon_face`。`\![get,property]` は台本のスレッドで合図が流れた時に読む。**UI が書く「今の面の値」を読む形では、同じ台本の直後の読みは必ず古い面を見る。**
 - **合図の配り方**: `CuePlayer::step` は届いた合図 1 つを、登録順に全部の受け口へ同期で配ってから次へ進む（台本のスレッド 1 本）。したがって `\b[2]` の合図を見た受け口の書きは、次の合図（`\![get,property]`）の読みより必ず前に終わっている。
@@ -214,7 +214,7 @@ doc/
 .kiro/specs/currentghost-property-others/brief.md   # 変更: 行の数の書き方
 ```
 
-- **1,000 行の目安**: 変える既存のファイルの今の行数は `frame/switch.rs` 873・`lib.rs`（areka-runtime）759・`assets.rs` 674・`frame/scope_add.rs` 618・`frame/attach.rs` 564・`catalog.rs` 538・`frame/wiring.rs` 399・`ghost_session_scope_rect.rs` 294。足すのはどれも呼び出しと欄で 10〜60 行の見込み。導出・表・受け口・書き手の本体は新しいファイルに置く。`frame/switch.rs` が 950 行を超えそうなら、足す分を `frame/balloon_props_install.rs` の側へ寄せる。
+- **1,000 行の目安**: 変える既存のファイルの今の行数は `frame/switch.rs` 873・`lib.rs`（areka-runtime）759・`assets.rs` 674・`frame/scope_add.rs` 618・`frame/attach.rs` 564・`catalog.rs` 538・`frame/wiring.rs` 399・`ghost_session_scope_rect.rs` 294。足すのはどれも呼び出しと欄で 10〜60 行の見込み。導出・表・受け口・書き手の本体は新しいファイルに置く。試験の支えの追随で上限に近いのは `crates/areka-runtime/src/frame_test_support.rs`（956）と `crates/areka/src/runtime_tests/frame/switch_tests.rs`（926）で、どちらも欄 1 つぶんの追随だけにする（試験を足すなら兄弟のファイル）。`frame/switch.rs` が 950 行を超えそうなら、足す分を `frame/balloon_props_install.rs` の側へ寄せる。
 - **型の置き場**: `BalloonNames`・`FaceProps`・`BalloonQuantity`・`BalloonNameKey`・`FaceRequest` は `balloon_props.rs`、`FaceFact`・`BalloonFaceFacts`・`BalloonPropsSource` は `balloon_face_facts.rs`、`PropertyTables`（`{ scope_scale, balloon_props }`）は `frame/wiring.rs`、`RectPart`・`BalloonCountSource` は `ghost_session_scope_rect.rs`、`BalloonDescriptNames` は `catalog.rs`。
 
 兄弟のテストファイル（新規）: `balloon_face_facts_tests.rs`・`balloon_props_tests.rs`・`balloon_props_derive_tests.rs`・`balloon_props_lines_tests.rs`（表示の側の数との突き合わせ）・`balloon_face_cue_tests.rs`・`frame/balloon_props_install_tests.rs`（以上 `areka-runtime`）、`ghost_session_balloon_props_tests.rs`（`areka-session`）。既存の兄弟のテストへの追記: `ghost_session_scope_rect_tests.rs`・`runtime_boot_tests.rs`（並びの確かめ）・`catalog` の兄弟のテスト・`resolve` のテストはそのまま。
@@ -401,7 +401,7 @@ pub fn balloon_descript_names(balloon_dir: &Path) -> BalloonDescriptNames;
 - 面の集まりは `EmoWorld::surface_ids()`（seriko の判定の事実 `SkinFacts` と表示の層が使うのと同じ集まり）。面ごとに:
   - **原寸**: `Composer::plan(world, atlas, id, 空の着せ替え, 空のパターン)` の `extent`。表示の層が文字の層へ渡す原寸（`TextSlotView::surface_size`）と同じ権威。計画が `Err`（全透明の退化ほか）の面は事実に入れない（表示もその面を出さない）。
   - **最も多い色**: その面の画像（`ResolvedFace::file_name` をアトラスで引いた配置）の頁のバイトを 1 回なめ、α が 255 の画素の色ごとの数を数えて最も多い色を採る。同数のときは `(R,G,B)` の小さい方。α が 255 の画素が 1 つも無い面は `None`。
-- **画像の数** `image_count`＝`resolve_balloon_faces` の戻りの長さ（7.3）。
+- **画像の数** `image_count`＝事実に入った面の数（`faces` の数）。`resolve_balloon_faces` の戻りのうち計画が作れず表示が出さない面は数えない（7.3 の「選べる面の画像の数」）。
 - **CPU で数える理由**: アトラスの頁のバイトは焼くために既に CPU 側に在り、読み込みの時に 1 回だけ数える（7.4 の決め）。描画でも当たり判定でもなく、フレームの仕事を増やさない。GPU で数えるには読み戻しが要り、切り替えの資産づくり（背景のスレッド）からは使えない。
 - 置き場は `build_balloon_scopes`（起動・切り替えの背景の資産づくり・後から足すスコープの組み立てが通る 1 か所）。UI スレッドで画素をなめない。
 
@@ -493,12 +493,13 @@ pub(crate) fn fit_count(extent: f32, font_height: f32, pitch: f32) -> u32;
 /// 半角 1 字の測りの口（UI スレッドの DirectWrite か、テストの決まった値）。
 pub(crate) type MeasureAdvance<'a> = &'a dyn Fn(&ResolvedFont, &str) -> Option<f32>;
 
-/// A〜Z の送り幅が全部同じなら字の高さの半分、違えば平均（四捨五入）。1 字でも測れなければ None。
+/// A〜Z の送り幅が全部同じなら字の高さの半分、違えば平均（四捨五入）。測りの口が None を返したら None。
 pub(crate) fn char_width_of(font: &ResolvedFont, measure: MeasureAdvance<'_>) -> Option<u32>;
 ```
 
 - 正典の「等幅なら字の高さの半分、プロポーショナルなら半角の `A`〜`Z` の幅の平均」をそのまま書く。等幅かどうかは `A`〜`Z` の 26 字の送り幅が全部同じかで決める（未決の論点 6）。
 - 測りは横書きの書式で行う（半角の字の幅はフォントの値で、バルーンの書字方向に依らない）。
+- 本番の測り（`GlyphMetrics::advance`）は失敗を返さない（測れない字は字の高さの半分へ縮退した値を返す）。`None` になるのは測りの道具が作れないとき（`dwrite_factory` が無い足場）だけ。
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -585,7 +586,7 @@ impl BalloonPropsTable {
 - **State model**: 「System Flows」の表の状態の移りのとおり。`install` の選び直しは 1 つの決まり（`requested` → 前の `selected` → 0 のうち新しい `faces` に在る最初のもの。装着では前の `selected` が無い）。
 - **文字への直し**: 整数は `to_string`（1.5）。`BackgroundColor` は `R,G,B`（空白なし）。`Vertical` は `1`／`0`。`Num` は `selected`、`Count` は `image_count`。
 - **Concurrency**: `RwLock` 1 つ。書き手は鍵の外で導出と測りを済ませ、鍵を持つのは写しを入れ替える間だけ。読み手は値を文字にして写したら鍵を外す。毒（前の持ち主の panic）は中身で続ける（`ScopeWindowTable` と同じ）。鍵の中でほかの鍵・チャネル・OS を触らない。
-- **持ち主**: `wire_runtime` が 1 つ作り、`RuntimeWiring`（UI の書き手用）と `CueSinkSources`（台本のスレッドの受け口用）へ複製を渡す。`areka-session` は `RuntimeWiring::property_tables()` から複製を受けて読み手に持たせる。SHIORI だけの読み直しは `RuntimeWiring` と `CueSinkSources` を保つので、表も面もそのまま引き継ぐ。
+- **持ち主**: `wire_runtime` が 1 つ作り、`RuntimeWiring`（UI の書き手用）と `CueSinkSources`（台本のスレッドの受け口用）へ複製を渡す。**`RuntimeWiring::new` の引数は変えない**（呼ぶ所が 7 か所あり、うち `crates/areka/src/runtime_tests/spine.rs` は idle-talk-growth の持ち場）。`RuntimeWiring::new` は空の表と既定の行送りの設定値で始め、`wire_runtime` が `new` の後に 1 つの設定口（`RuntimeWiring::set_balloon_props(table, config)`・`seriko.zorder` の土台の設定口と同じ形）で本物を渡す。`areka-session` は `RuntimeWiring::property_tables()` から複製を受けて読み手に持たせる。SHIORI だけの読み直しは `RuntimeWiring` と `CueSinkSources` を保つので、表も面もそのまま引き継ぐ。
 
 ### UI の相（areka-runtime）
 
@@ -609,7 +610,7 @@ pub(super) fn install_scope_props(
 - **呼ぶ所（2 か所）**: `attach_scope`（`balloon_definitions.insert` と `select_balloon_face(…, 0, Attach)` の後）と `finish_balloon`（scope ごとの `balloon_definitions.insert` と `select_balloon_face(…, BalloonSwitch)` の後・`reload_skin_applied`／`set_current_balloon`／`OnBalloonChange` の前）。読み直しも `finish_balloon` を通る。
 - **中身**: `source.facts.faces` の面ごとに `wiring.balloon_definitions[scope].for_face(face).model` と `FaceFact` から `derive_face_props` を呼び、`table.install` と `table.set_names` を呼ぶ。
 - **測り**: `world` の `GraphicsCore::dwrite_factory()` から `DWriteMetrics::new(factory, font, WritingMode::HorizontalTb, config)` を作り、`GlyphMetrics::advance` で `A`〜`Z` を測る。同じフォント（候補の列と高さ）の面は 1 回の測りを使い回す（面の数だけ測りの道具を作らない）。
-- **行送りの設定値**: `wire_runtime` が `TextLayerConfig` を 1 か所で作り、文字の層（`TextLayerRuntime::new`）と `RuntimeWiring` の両方へ同じ値を渡す（同じ既定値を 2 か所で作らない）。
+- **行送りの設定値**: `wire_runtime` が `TextLayerConfig` を 1 か所で作り、文字の層（`TextLayerRuntime::new`）と `RuntimeWiring`（上の設定口）の両方へ同じ値を渡す（同じ既定値を 2 か所で作らない。`TextLayerRuntime` から読み出す口は `actor.rs` に要るので足さない）。
 - **忘れる所**: `RuntimeWiring::remove_scope` と `fail_scope` が `table.forget(scope)` を呼ぶ（`scope_scale.forget` の隣）。
 - `select_balloon_face` は変えない（面の切り替えの契機では表を入れ直さない＝面ごとの値は装着と切り替えで全部できている）。
 
@@ -634,14 +635,15 @@ pub(super) fn install_scope_props(
 - **選別**: スコープは `classify_actor(&cue.actor)` が `Fits(scope)` のものだけ（上限越え・数でない話し手は読み飛ばす＝seriko と文字の受け口を包む `ScopeGate` と同じ答え）。面は `areka_seriko::resolve_balloon_key(key)` が `Show(id)` のものだけ（`Hide`・`NameForm`・`Invalid` は読み飛ばす。知らせと警告は seriko と文字の層が既に出すので、ここでは `debug!` だけ）。
 - **動き**: `table.note_requested(scope, id)` を呼び、結果を `debug!`（`event = "balloon_face_requested"`・`scope`・`face`・結果）で残す。送り先の無い表（毎フレームの配線が無い起動）は無い——受け口は表の取っ手を必ず持つ。
 - **Ordering**: `emit` は台本のスレッドで同期に終わる。次の合図はその後にしか配られない。
-- **登録**: `CueSinkSources` に欄 `balloon_props: BalloonPropsTable` を足し、`runtime_sinks` の末尾で `BalloonFaceCueSink::new(balloon_props)` を載せる。`BootCueSink` の `clone_box` は取っ手を複製するだけ（台本ごとの状態を持たない）。
+- **登録**: `CueSinkSources` に欄 `balloon_props: BalloonPropsTable` を足し、`runtime_sinks` の末尾で `BalloonFaceCueSink::new(balloon_props)` を載せる。受け口は `Clone` を導出する（`BootCueSink` は `Clone` な受け口への一括の実装が `areka-ghost/src/sink.rs` に在るので、手で実装すると重なる）。複製は取っ手を複製するだけで、台本ごとの状態を持たない。
 - 消費者台帳（`consumer_ledger.rs`）は `\!` の名前つきの命令の表なので、`BalloonSurface` を拾う本受け口は行を足さない。
 
 ```rust
+#[derive(Clone)]
 pub struct BalloonFaceCueSink { /* table: BalloonPropsTable */ }
 impl BalloonFaceCueSink { pub fn new(table: BalloonPropsTable) -> Self; }
 impl CueSink for BalloonFaceCueSink { fn emit(&mut self, cue: TalkCue); }
-impl BootCueSink for BalloonFaceCueSink { /* clone_box・begin_talk は何もしない */ }
+// BootCueSink は Clone な受け口への一括の実装で付く。
 ```
 
 ### 読み手（areka-session）
@@ -741,6 +743,7 @@ graph LR
 - `x`・`y`・`balloon.count`（`ghost_session_scope_rect_tests.rs` へ追記）: 偽の OS の読み（`ScopeRectReadSeam`）で `x`・`y` が同じ時点の `rect` の 1・2 番目と一致、読めない窓は値なし、窓の一式の入れ直しで `balloon.count` が変わる（3.1〜3.4・7.5・8.5）。
 - 受け口（`balloon_face_cue_tests.rs`）: 合図の列を配り、`\b[2]`・`\b[-1]`・名前の形・不正な数・上限越えのスコープ・数でない話し手の全部の腕（7.1・8.1）。`runtime_boot_tests.rs` の並びの確かめに受け口が載ることを足す。
 - 書き手（`frame/balloon_props_install_tests.rs`・実 GPU の装着の足場）: スコープ 2 つ（本体と相方）で片方が縦書き・片方が横書きのバルーンを装着し、`Vertical` が `WritingDirectionDecision` の確定結果と一致（10.2）。面ごとに違う `vertical` を書いたバルーンで、`\b[2]` を受け口へ配った直後に `Vertical` が面 2 の値になり、フレームを回した後の `balloon_models[scope]` の書字方向（文字の層が再追従に使うモデル）とも一致（6.5・10.7）。バルーンの切り替えの後始末の後に前のバルーンの値が残らない・スコープを外すと値なし（8.3・8.5・10.5）。`char_width` が実測の整数で入る。
+- **表示との一致の檻**（同じ足場）: 「表の状態の移り」の表の行ごと（装着・`\b[ID]`・無い面の `\b[ID]`・バルーンの切り替え・切り替えの途中の `\b[ID]`・後から足したスコープ）に、合図を配ってフレームを流し切った後、表が答える `Num`・`Vertical`・書ける範囲が、表示の側の今の定義（`balloon_models[scope]` と `balloon_faces[scope]`）から解いた値と一致することを確かめる（6.5・8.3・10.5・10.7）。
 - 資産の運び（`assets` と `switch` の既存のテストへ追記）: `build_balloon_scopes` が `props` を埋めること・`split` が `SwapFinish::Balloon` へ運ぶこと。
 
 ### E2E（MCP と台本の道）
@@ -750,13 +753,14 @@ graph LR
 ### Performance
 
 - 読み込みの数え（`collect_face_facts`）の所要を emo2 と「窓際のぱすたさん」のバルーンで 1 回測り、起動の記録に残る所要と比べる（走りは短く 1 回）。目安は 1 バルーンあたり数十ミリ秒以下。超えるなら数えを面の画像の復号の直後へ寄せる（同じ読み込みの中での置き場の調整で、設計は変わらない）。
+- 装着と切り替えの後始末で UI スレッドが払う `DWriteMetrics::new`（呼ぶたびにフォントの一覧を作る）と `A`〜`Z` の測りの所要も同じ走りで測る。フォントが同じ面とスコープでは測りを使い回し、1 回の装着・切り替えで道具を作るのはフォントの種類の数だけにする。
 - 読みは表の読み 1 回と文字 1 つの確保。毎フレームの仕事は 0（書くのは装着・切り替え・`\b[ID]` の時だけ）。
 
 ## 文書と台帳（Requirement 9）
 
 - **網羅台帳** `doc/ukadoc-coverage/ledger/property.toml`: 本 spec の 17 行を `implemented` にし、`note` に「実装:」（読み手と書き手の定義の名前とファイル）と「テスト:」を書く。`転記元` の 8 節の行の位置を今の位置へ直す（9.1）。持ち主が本 spec のままの 34 行を `currentghost-property-others` へ、`currentmonitor` の 4 行を `scope-currentmonitor-property` へ、`currentghost.balloon.mousecursor.*` の 4 行を `currentghost-property-others` へ付け替える（9.2・9.3）。行の数は tomllib で数えて確かめる（手で数えない）。
 - **`currentghost-property-others` の brief**: 「`balloon` 以外の 41 行」を今の数（同 spec の分は 34 行＋`balloon.mousecursor.*` の 4 行＝38 行。`currentmonitor` の 4 行は `scope-currentmonitor-property` の分）に直す（9.2・9.3）。
-- **`doc/COMPAT_ARCHITECTURE.md` 8 節**: ⑴ `.vertical` の行と `validwidth`／`validheight`／`lines` の行を実装の状態へ（9.4）。⑵ 「会話中の書字方向切替」の行を「面の切り替えでその面の設定ファイルを重ねた定義から書字方向を解き直す」事実へ（6.6）。⑶ 登記する補い: 値の単位と丸め・書ける範囲に折り返しの位置を入れることと SSP の `.initial` の逆転を写さないこと（4.9）・値の無い場面・`background.color` の決め方（α が 255 の画素・同数の決まり）・`balloon.count` の数え方〔SSP は値なし〕（7.5）・まだ出ていないバルーンの `num`（7.2）・`balloon.path` の形と descript に無い名前の空の文字・同じ台本の中での新しさ（台本の順の今の面）・`lines` に字のインクの寄せを入れないこと・`char_width` の等幅の決め方（9.4）。⑷ シェルの絵の中の箱は `balloon.scope(ID)` の scope でないこと（9.7）。
+- **`doc/COMPAT_ARCHITECTURE.md` 8 節**: ⑴ `.vertical` の行と `validwidth`／`validheight`／`lines` の行を実装の状態へ（9.4）。⑵ 「会話中の書字方向切替」の行を「面の切り替えでその面の設定ファイルを重ねた定義から書字方向を解き直す」事実へ（6.6）。⑶ 登記する補い: 値の単位と丸め・書ける範囲に折り返しの位置を入れることと SSP の `.initial` の逆転を写さないこと（4.9）・値の無い場面・`background.color` の決め方（α が 255 の画素・同数の決まり）・`balloon.count` の数え方〔SSP は値なし〕（7.5）・まだ出ていないバルーンの `num`（7.2）・`balloon.path` の形と descript に無い名前の空の文字・同じ台本の中での新しさ（台本の順の今の面。`\![get,property]` の読みに当たり、台本を流す前に置き換わる `%property[…]` には当たらない）・`lines` に字のインクの寄せを入れないこと・`char_width` の等幅の決め方（9.4）。⑷ シェルの絵の中の箱は `balloon.scope(ID)` の scope でないこと（9.7）。
 - **コメント**: `dotted.rs` の `DOTTED_ROOTS` の文書のコメントの「M1 実導出は `baseware` のみ」を今の状態へ。`writing.rs` の `vertical_property_value` の TODO を外し、型の説明の「消費者が居ない」の文を直す（9.5）。`GENERIC_PROP_NAMES` は触らない（9.6）。
 
 ## 未決の論点（設計ディスカッションで決める）
