@@ -396,3 +396,104 @@ crates.io の版は `0.0.0`（2026-04-27）・`0.100.0`（2026-09-03）・`0.101
 - `windows-bindgen` 0.103 が WinUI の winmd を `--in` で読み、`--full`・`--modules` なしで要る型を作れるか。写す winmd はどれだけ要るか（27 ファイルの全部か、使う型から届く分だけか）。
 - arm64 の組み立て（`tools/package.ps1 -Arch arm64`）。
 - 11 章の残りの調べ（Windows 10 の 2 項は、対応する OS を Windows 11 以降へ上げたので要らない）。
+
+## 13. 設計の段の調べと決め（2026-12-10）
+
+設計（`design.md`）を書く段で調べた事実と、決めの理由を置く。決めの正本は `design.md`。
+
+### 13.1 要約
+
+- **Feature**: `reactor-foundation`
+- **Discovery Scope**: Complex Integration（新しいクレート＋プレビューの外部クレート＋ 2 本目の UI スレッド）。調べは full。
+- **Key Findings**:
+  - `windows-bindgen` 0.103.1（本線と同じ版）が WinUI の winmd を `--in` で読み、`--full`・`--modules` なしで要る型を作れる。ただし WinUI の名前は名前空間つきで書く必要がある（短い名だと既定のメタデータの同名の型も作られて組めない）。
+  - 上流の winmd のフォルダ（27 ファイル）のうち、土台の名前が届くのは `Microsoft.UI.Xaml.winmd` と `Microsoft.UI.winmd` の 2 つだけ。
+  - 上流は通知領域のアイコンを Shell が断ると（`NIM_ADD` の失敗）呼び戻しの中で panic する。絵が読めないときと同じく、先に断る必要がある。
+  - プロセスの DPI は wintf の `WinApp` が上流と同じ値で先に決めているので、上流の `SetProcessDpiAwarenessContext` は何も変えない。
+  - 起動の失敗で `app.run()` より前に戻る道が `fn main` に 2 つ在る。reactor のスレッドを `app.run()` の直前で起こせば、起こした後の出口は終了の 2 本の道だけになる。
+
+### 13.2 試し（`target\design-probe\`・組み立てと生成だけ・窓は出していない）
+
+外からの取り寄せは無い。winmd は、この机の cargo の git の置き場（`windows-rs` の写し）から写した。そのフォルダの git の木のハッシュ `6e34c79412d7c464dae7e911e87fc1ce68b4bea1` は、gap 分析の段で取った上流のコミット `ac9f713f` の木の一覧（`target\gap-reactor-foundation\upstream\tree.json`）の同じフォルダのハッシュと一致し、27 ファイルの blob のハッシュも 1 つずつ一致した（合計 2,511,016 バイト）。
+
+| 試し | 置き場 | 結果 |
+| --- | --- | --- |
+| 短い名の指示書（`--in winmd --in default`・`DispatcherQueue`・`MenuFlyout` ほか） | `target\design-probe\short.txt` → `out\short.rs` | 【確認済み】作れるが、`Control`・`DispatcherQueue`・`DependencyObject` ほかが `Windows.*` と `Microsoft.*` の両方で 2 回ずつ出る（同じファイルに同名の型）。使えない |
+| 名前空間つきの指示書（WinUI 22 行＋Win32 9 個） | `full.txt` → `use\src\bindings.rs` | 【確認済み】1,746 行の 1 ファイル。`--full`・`--modules`・`--compose`・`--implement` なし。束縛が外へ求めるのは `windows_core` と `windows_collections`（`IVector`・6 か所）だけ |
+| 組み立て（`windows-reactor = "=0.101.0"`・`windows-core` 0.101・`windows-collections` 0.101・上の束縛） | `target\design-probe\use\` | 【確認済み】x64 の `cargo check` が通る。`aarch64-pc-windows-msvc` の `cargo check` も通る（リンクは未確認）。`cargo tree` で `windows-core` は 0.101.0 の 1 つ |
+| 上流の `Application` の実装（通知領域のアイコンを宣言・`create` で自分の束縛の `DispatcherQueue::GetForCurrentThread`） | 同上（`src\lib.rs`） | 【確認済み】型が合って組める |
+| スレッドをまたぐ値 | 同上 | 【確認済み】束縛の `DispatcherQueue` は `Send + Sync`。`DispatcherQueueHandler::new` とイベントの受け手（`Click`・`Closed`・`Loaded`）は `Fn + Send + Sync + 'static` の閉包を直に受け、イベントは `EventRevoker` を返す |
+| 使っていない名前の警告 | 同上（`dead_code` の allow を外して数えた） | 【確認済み】30 件。全部が試しのコードが呼ばなかった名前の分（Win32 の関数の引数の型・使わなかったメソッド）。生成器が勝手に足す物の警告は 0＝全部の名前を使えば警告 0 を保てる |
+| winmd を減らす | `sub_two`（2 ファイル）・`sub_one`（1 ファイル） | 【確認済み】`Microsoft.UI.Xaml.winmd`＋`Microsoft.UI.winmd` の 2 つだけで、27 ファイルのときとバイトで同じ束縛が出る。`Microsoft.UI.Xaml.winmd` だけでは生成器が panic する（型が足りない） |
+
+ソースを読んで確かめたこと:
+
+- 【確認済み】`windows-bindgen` 0.103.1 の `expand_input`: フォルダを入力にすると、その直下の拡張子 `winmd` のファイルだけを読む（ほかのファイルは無視）。
+- 【確認済み】上流の `NotifyIconBuilder::build`（`src/native/notifyicon/mod.rs`）: `LoadImageW(NULL, 道, IMAGE_ICON, SM_CXSMICON, SM_CYSMICON, LR_LOADFROMFILE)` → 受け口の窓（クラス名 `windows-notifyicon`・見えない）→ `Shell_NotifyIconW(NIM_ADD)` → `NIM_SETVERSION`。どれかが失敗すると `Err`。呼び手（`src/native/app/application.rs`）は `builder.build().unwrap()`。Explorer の起こし直し（`TaskbarCreated`）の出し直しも `recover().unwrap()`。
+- 【確認済み】上流は絵を、宣言を初めて当てたときと、宣言の道が変わったときにだけ読む。同じ道の宣言を返し続ける限り読み直さない。
+- 【確認済み】上流の `eprintln!` は、絵・文言の差し替えを Shell が断ったときの 2 か所と、`windows_cast_diagnostics` の cfg の下だけ。
+- 【確認済み】`crates/wintf/src/runtime/mod.rs`: `WinApp` の初期化が `SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)` を呼ぶ（上流と同じ値）。
+- 【確認済み】`crates/areka/src/thread_roles.rs`: スレッドの開始のフックは名簿への登録だけで、COM を初期化しない。`reactor` は `actor:reactor` になる。
+- 【確認済み】`tools/bindings_api_guard.py`: 見張りの対象は指示書の出力先から自動で決まる。`tools/package.ps1` の取り込み表の拒否は CRT の DLL の前方一致だけで、`api-ms-win-appmodel-runtime-` には当たらない。zip の最上位は許可表。`tools/test-all.ps1` の `x64 workspace tests` は `cargo test --workspace`。
+- 【確認済み】`crates/areka/icon/tray.ico` は 17,773 バイト（8 寸法・中身は PNG）。`icons.res` と同じ道具（`tools/app-icon.ps1`）が同じ PNG から作る。
+- 【確認済み】上流の道具 `tool-reactor-metadata` の `WINDOWS_APP_SDK_VERSION` は `"2.6.4"`。
+
+### 13.3 形の比べ
+
+| 件 | 案 | 合う点 | 合わない点 |
+| --- | --- | --- | --- |
+| 主スレッドへ届ける道 | ㋐ `mpsc`＋`delivered()`＋刻みの系 | World を持つ所で届く。World が借りられているあいだ（OS のメニュー・ドラッグ）は刻みが見送られ、空いた刻みで出た順に届く。今の kanade・sylphya・MCP と同じ | 届くのは次の画面更新（最大で 1 周期の遅れ） |
+| | ㋑ `spawn_ui`（`PostMessageW`） | メッセージが配られた時点で届く | handler は World を持たない。借りられないあいだの預かり・起こし直し・再入の守りを別に組むことになり、結局 ㋐ の仕組みをなぞる |
+| 止める位置 | ㋐ 背景の書き込みの待ちの後に 1 回（依頼＋待ち） | 位置が 1 つ。印と利用者のデータが先に済む | OS のセッションの終了で SHIORI が予算を使い切ると、待たずに打ち切りの記録になる |
+| | ㋑ 依頼を後始末の先頭で送り、待ちを ㋐ の位置に置く | 席を降ろすあいだに並んで止まるので、予算の残りが 0 でも止まり切る見込みが上がる。開いている部品が先に消える | 呼ぶ所が道ごとに 2 か所になる |
+| | ㋒ 席を降ろす前に止める | — | reactor が止まらないと予算を食い、SHIORI の打ち切りと起動中の印に響く（要件 3.5 に反する） |
+| 絵の渡し方 | ㋐ 本体が `include_bytes!`・一時フォルダへ書き出す | zip にファイルを足さない。読み取りだけの走りでも書ける場所 | exe が約 18 KB 増える。一時フォルダに短いあいだファイルが在る |
+| | ㋑ exe の資源（組 2）から `.ico` を組み直して書き出す | exe が増えない | `RT_GROUP_ICON` から `.ico` の形へ直すコードと束縛が増える |
+| | ㋒ zip に `tray.ico` を足す | 書き出しが要らない | 開発者の承認と配布の検査の変更が要る（要件 8.10・8.11） |
+| 在否の確かめ | ㋒（4.2 章）＝上流と同じ 2 つの呼び出しを門に・「無い／足りない」の見分けだけ `GetPackagesByPackageFamily` | 上流と同じ答え。記録に見つけた版を出せる | `AddPackageDependency` を areka と上流が 1 回ずつ呼ぶ（困らないことは未確認） |
+| 上流の型の見張り | ㋐ crate の中の字面の検査（綴りを 1 ファイルに限る） | 道具を変えない。`areka-nar` の `lib_tests.rs` と同じ型 | 型の検査ではない（綴りの在りかで守る） |
+| | ㋑ `bindings_api_guard.py` を広げる | rustdoc の JSON で型として見る | 判定・較正の検体・自分の検査を変える |
+
+### 13.4 決め
+
+`design.md` の「主な決め」の表が正本。ここには選ばなかった形の理由だけを足す。
+
+- **準備を reactor のスレッドの上で行う**: 在否の確かめと絵の用意は主スレッドで待てない（要件 2.2）。別のスレッドを立てる形と比べて、同じスレッドで順に行う形はスレッドが 1 本で済み、準備の時間が起動の時間の記録にそのまま入る。「reactor のスレッドを起こさず」（要件 2.13・8.2）は「上流の入口を呼ばない」と読んだ（設計討議の問い 1）。
+- **帳簿を主スレッドの側に置く**: 受け口の表を主スレッドだけが持てば、reactor のスレッドがどこで終わっても（準備の失敗・入口の失敗・巻き戻り）「残っている受け口」が 1 か所で分かり、ちょうど 1 回を錠なしで保てる。reactor のスレッドの側に表を置く形は、スレッドが死んだときに表ごと失われる。
+- **起こす位置を `app.run()` の直前にする**: `WinApp` の直後に起こす形は、その後の起動の失敗の戻り（窓を開けない・起動中の印を書けない）で reactor のスレッドを残したまま `fn main` が戻る。直前に起こせば、止める位置は終了の 2 本の道だけで足りる。
+- **Win32 の窓は自分の束縛で作る**: 上流は `windows-window` で土台の窓を作るが、areka は束縛を crate ごとに持つ決まりなので、`windows-window` を直の依存に足さない。
+- **winmd は 27 ファイルの全部**: 2 ファイルで足りるが、上流のフォルダをそのまま写せば、版を上げるときはフォルダごとの差し替えで済み、git の木のハッシュで上流と同じことが分かる。差は約 0.6 MB。
+
+### 13.5 まとめ直し（synthesis）
+
+- **一般化**: 「起動中の預かり」「使えないときの即答」「異常な終わりの後始末」「停止の後始末」は、どれも「残っている受け口に 1 回ずつ結果を置く」の言い換えなので、帳簿の 1 つの表と 1 つの操作にまとめた。部品の種類は `PartDescription` の列挙で受け、今は `Menu` だけを持つ（フライアウトは最初に要る spec が足す）。
+- **作るか使うか**: スレッドは `areka-actor`、主スレッドの起こしは `delivered()`、役割名は今のフック、束縛は今の道具、実機の走りは `real-run-kit`、見張りは今の段。新しく作るのは帳簿・在否の読み分け・絵の用意・土台の窓・メニューの形の部品だけ。
+- **削ったもの**: 見張りの道具の広げ・取り寄せの段・ハッシュの照合・新しい全体テストの段・`windows-window` の直の依存・フライアウトの形・土台を切る利用者向けの設定・起こし直し。
+
+### 13.6 危うい所（実装の段で最初に確かめる・未確認）
+
+- 前面を取らない土台の窓（`WS_EX_NOACTIVATE`）の上で、項目のクリックが届き、押しても前面の窓が変わらないこと。先進坑は「出て隠せた」までで、押していない。
+- 外を押す・Esc で閉じる作法。この spec は「閉じたら何も選ばれなかった」を返すだけで、閉じ方は決めない。
+- `AddPackageDependency` を 2 回呼ぶ形。困るなら門を `TryCreatePackageDependency` だけにする。
+- `tray.ico`（PNG の中身）が `LoadImageW` で小さい寸法として読めること。読めなければ準備が断る。
+- areka.exe のマニフェスト（comctl32 の申告だけ）のままで `DesktopWindowXamlSource` が動くこと。
+- arm64 の最終のリンクと実機。
+- OS のセッションの終了のとき、reactor のスレッドの窓が受ける `WM_ENDSESSION` と停止の順。待ちは上限つき。
+- 版が足りないときの `TryCreatePackageDependency` の戻り値（「無い」と同じ値と見ている）。
+- 日付つきの nightly で `windows-reactor` を含む rustdoc の JSON が作れること（段 `bindings api guard`）。
+
+### 13.7 設計討議へ上げる問い
+
+`design.md` の「Open Questions / Risks」の 1〜10 が正本。
+
+### 13.8 参照した手引き
+
+- スキル `kiro-spec-design` の `rules/`（`design-principles.md`・`design-discovery-full.md`・`design-synthesis.md`・`design-review-gate.md`）と、ひな形 `.kiro/settings/templates/specs/design.md`・`research.md`。
+- steering: `tech.md`（「Windows の API の束縛」・フルテスト・環境変数）・`structure.md`（`areka-mcp`・`areka-actor`・本体・`tool-bindings`・`real-run-kit` の節）・`logging.md`。
+
+### 13.9 出典（この章で足した分）
+
+- `windows-reactor` 0.101.0 の公開ソース: `src/application.rs`・`src/native/app/mod.rs`（`run`・`initialize_ui_thread`・`queue_exit`）・`src/native/app/application.rs`・`src/native/notifyicon/mod.rs`・`src/native/transient_menu.rs`・`src/native/bootstrap.rs`
+- `windows-bindgen` 0.103.1 の公開ソース: `src/lib.rs`（`expand_input`・`dead_code`）・`src/cli.rs`
+- この作業木: `crates/areka/src/main.rs`・`crates/areka-session/src/session_end.rs`・`body_systems.rs`・`smoke_exit.rs`・`crates/areka-actor/src/{lib,ui,spawn,delivery}.rs`・`crates/wintf/src/ecs/world/{tick_wake,tick_waker}.rs`・`crates/wintf/src/runtime/mod.rs`・`crates/tool-bindings/src/main.rs`・`tools/bindings_api_guard.py`・`tools/package.ps1`・`tools/test-all.ps1`・`crates/areka/icon/README.md`
+- この机の cargo の git の置き場の `windows-rs` の写し（`crates/tools/reactor-metadata/winmd`・木のハッシュ `6e34c794…`）
