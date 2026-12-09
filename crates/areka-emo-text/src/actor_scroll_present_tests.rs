@@ -14,6 +14,7 @@ use areka_parsers::balloon::{ArrowKeys, BalloonModel, MarkerCoord, MarkerPoint};
 use areka_sakura::contract::{ActorKey, CueCommand};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
+use wintf::ecs::Visual;
 
 use super::box_sync_tests::{layout, select};
 use super::region_collapse_tests::model as parse_model;
@@ -160,6 +161,37 @@ fn arrows_follow_the_pushed_out_lines_on_the_next_present() {
 
     rt.scroll_manual_at(&place, ScrollDir::Newer, 2);
     present_frame(&mut rt, &mut world, DONE).expect("自動へ帰る提示");
+    assert_eq!(shown(&rt, &mut world, &place), (true, false));
+}
+
+/// 差し込み口が見えない（バルーンを隠した）間は矢印も出さず当たらない。見えるようにすると次の提示で戻る。
+#[test]
+fn arrows_hide_with_the_text_slot_and_return_when_it_is_shown() {
+    let (mut world, window, slot) = com_world();
+    let (mut rt, actor) = runtime(slot, window, 8);
+    let place = PlaceKey::balloon(&actor);
+    present_frame(&mut rt, &mut world, DONE).expect("あふれの提示");
+    assert_eq!(shown(&rt, &mut world, &place), (true, false));
+
+    world
+        .get_mut::<Visual>(slot)
+        .expect("差し込み口")
+        .is_visible = false;
+    present_frame(&mut rt, &mut world, DONE).expect("隠した後の提示");
+    assert_eq!(shown(&rt, &mut world, &place), (false, false));
+    assert!(
+        rt.marker_surface(&actor)
+            .expect("印の面")
+            .nodes()
+            .is_empty(),
+        "隠した間は矢印の節を持たない"
+    );
+
+    world
+        .get_mut::<Visual>(slot)
+        .expect("差し込み口")
+        .is_visible = true;
+    present_frame(&mut rt, &mut world, DONE).expect("出し直した後の提示");
     assert_eq!(shown(&rt, &mut world, &place), (true, false));
 }
 
