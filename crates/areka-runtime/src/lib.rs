@@ -10,6 +10,7 @@ pub mod adapter;
 pub mod assets;
 /// バルーン面 0 の原点画素から背景色を導く（無効表示の混色の相手）。
 mod balloon_background;
+pub mod balloon_face_cue;
 pub mod balloon_face_facts;
 /// バルーンの上の滞在の集合（可視性の相が読み、入力の側が書く）。
 pub mod balloon_hover;
