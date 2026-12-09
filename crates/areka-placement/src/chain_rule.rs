@@ -27,7 +27,7 @@
 //! | 道 | 鎖の見方 | すること |
 //! |---|---|---|
 //! | 既定の並び（`resolver::resolve_placement`） | descript | X の既定位置か、鎖の前の窓の左隣 |
-//! | 起動の確定（[`boot_chain`]） | descript かつ今 | 記憶に位置の無い既定のままの窓は resolver と同じ決め（`DefaultPosition` か `JoinLeft`）、記憶の窓は覚えた印（[`boot_chain_decision`]） |
+//! | 起動の確定（[`boot_chain`]） | descript かつ今 | 記憶に位置の無い既定のままの窓は resolver と同じ決め（`DefaultPosition` か `JoinLeft`・`DefaultPosition` は出ている大きさで既定位置を解き直す）、記憶の窓は覚えた印（[`boot_chain_decision`]） |
 //! | 隣り合いの印の保存（`persist::persist_entries`） | descript | 画面の並びから ⑶ の印を書く |
 //! | 拡大率の後の詰め直し（`chain_realign`） | 今 | 変わる直前に隙間 0 で隣り合っていた組を付け直す。⑷ |
 //! | シェルの切り替え（`reseed`） | — | 鎖は解き直さない。descript の値（材料）と窓の揃え方を入れ替えるだけ |
@@ -43,15 +43,19 @@
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use tracing::{debug, warn};
+use wintf::ecs::WindowPos;
+use wintf::ecs::window::monitor::Monitor;
 
 use super::chain_finalize::{
-    Adjacency, AdjacencyMark, ChainRect, ChainSlot, PairDecision, ScopeChainState, ScriptPlaced,
-    boot_default_decision, boot_pair_decision, joins_chain, judge_adjacency,
+    Adjacency, AdjacencyMark, ChainRect, ChainSlot, KeepReason, PairDecision, ScopeChainState,
+    ScriptPlaced, boot_default_decision, boot_pair_decision, joins_chain, judge_adjacency,
+    resolve_default_position,
 };
-use super::config::{ScopeConfig, build_placement_config};
-use super::follow::Anchored;
+use super::config::{PlacementConfig, ScopeConfig, build_placement_config};
+use super::default_pos::DesktopAreas;
+use super::follow::{Anchored, ChainClampOutcome, ChainPlacement};
 use super::reset_pos::DefaultPlacementBasis;
-use super::resolver::{Anchor, PointPx};
+use super::resolver::{Anchor, PointPx, SizePx};
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{seat_state, seat_windows};
 use super::sticky_group_ledger::StickyGroupLedger;
@@ -112,8 +116,7 @@ impl ChainRule {
         seat: GhostSeatId,
         windows: impl IntoIterator<Item = (usize, Entity)>,
     ) -> Self {
-        let config = seat_state::<DefaultPlacementBasis>(world, seat)
-            .map(|b| build_placement_config(&b.source.ghost_kv, &b.source.shell_kv));
+        let config = basis_config(world, seat);
         let fallback = ScopeConfig::default();
         let scopes = windows
             .into_iter()
@@ -222,6 +225,12 @@ impl ChainRule {
     }
 }
 
+/// 並べ直しの材料（descript の 2 層）から組んだ配置の設定。
+fn basis_config(world: &World, seat: GhostSeatId) -> Option<PlacementConfig> {
+    seat_state::<DefaultPlacementBasis>(world, seat)
+        .map(|b| build_placement_config(&b.source.ghost_kv, &b.source.shell_kv))
+}
+
 /// 起動の確定で組（鎖の前の窓, n）に当てる決め。[`boot_pair_decision`] の結果のうち、記憶に位置の
 /// 無い既定のままのスコープは resolver と同じ揃え方の決め（[`boot_default_decision`]）に改める。
 /// 覚えた印 `left` は隙間 0 で付け直す（規則 ⑶）。
@@ -247,18 +256,25 @@ pub struct BootChain {
     pub slots: Vec<ChainSlot>,
     /// `slots` と同じ順の状態。
     pub states: Vec<ScopeChainState>,
-    /// `slots` と同じ順の (スコープ, キャラ窓, 今の位置)。
+    /// `slots` と同じ順の (スコープ, キャラ窓, 今の位置)。既定位置を解き直した窓は解き直した位置。
     pub targets: Vec<(usize, Entity, PointPx)>,
+    /// 既定位置を出ている大きさで解き直して動かす窓（`from` は解き直す前の位置）。
+    pub resolved: Vec<ChainPlacement>,
 }
 
 /// 起動の確定の走査（`states` と `targets` は同じ順・スコープ昇順）から、鎖に入るスコープの解きの
 /// 列を組む。鎖に入らないスコープ（descript か今の揃え方が左右の辺）は列から外し、`debug!` を 1 行
 /// 残す。材料（[`DefaultPlacementBasis`]）が無ければ `warn!` を 1 行出し、下端・位置で置かないで組む。
+///
+/// 位置のままにした窓（`Keep(DefaultPosition)`）のうち番号が `resolve_from` 以上のものは、出ている
+/// 大きさで既定位置を解き直して収め直し（[`resolve_default_position`]）、その位置を次のスコープの基準に
+/// する。大きさが採寸のままなら解いた位置は今の位置と同じで、動かさない。Y は窓が既定の Y のまま（縦に動かされていない）ときだけ解き直す。
 pub fn boot_chain(
     world: &World,
     seat: GhostSeatId,
     states: &[ScopeChainState],
     targets: &[(usize, Entity, PointPx)],
+    resolve_from: usize,
 ) -> BootChain {
     let rule = ChainRule::of(
         world,
@@ -320,7 +336,89 @@ pub fn boot_chain(
         chain.states.push(*s);
         chain.targets.push(*t);
     }
+    resolve_default_positions(world, seat, resolve_from, &mut chain);
     chain
+}
+
+/// `chain` の番号が `resolve_from` 以上の `Keep(DefaultPosition)` の窓を出ている大きさで解き直し、
+/// 動く窓を `resolved` へ積む。
+fn resolve_default_positions(
+    world: &World,
+    seat: GhostSeatId,
+    resolve_from: usize,
+    chain: &mut BootChain,
+) {
+    let keeps_default = |slot: &ChainSlot| {
+        slot.scope >= resolve_from
+            && slot.decision == PairDecision::Keep(KeepReason::DefaultPosition)
+    };
+    if !chain.slots.iter().any(keeps_default) {
+        return;
+    }
+    let config = basis_config(world, seat);
+    let ghost_windows = seat_windows(world, seat);
+    let monitors: Vec<Monitor> = world
+        .try_query::<&Monitor>()
+        .map(|mut q| q.iter(world).cloned().collect())
+        .unwrap_or_default();
+    let Some(areas) = DesktopAreas::from_monitors(&monitors) else {
+        warn!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            reason = "no_monitor",
+            "chain_finalize: モニタが無いので、既定位置で置いた窓を出ている大きさで解き直さない"
+        );
+        return;
+    };
+    for (slot, target) in chain.slots.iter_mut().zip(&mut chain.targets) {
+        if !keeps_default(slot) {
+            continue;
+        }
+        let sc = config.as_ref().and_then(|c| c.scopes.get(&slot.scope));
+        let anchor = sc.map_or(Anchor::Bottom, |sc| Anchor::from_alignment(&sc.alignment));
+        let Some(default_x) = sc.and_then(|sc| sc.default_x) else {
+            continue;
+        };
+        let Some(h) = world
+            .get::<WindowPos>(target.1)
+            .and_then(|wp| wp.size)
+            .map(|s| s.height)
+        else {
+            continue;
+        };
+        let size = SizePx { w: slot.width, h };
+        let from = target.2;
+        let default_y = sc
+            .and_then(|sc| sc.default_y)
+            .filter(|_| ScopeConfig::y_effective(anchor))
+            .filter(|_| {
+                ghost_windows
+                    .and_then(|gw| gw.default_char_pos(slot.scope))
+                    .map(|p| p.y)
+                    == Some(from.y)
+            });
+        let to = resolve_default_position(default_x, default_y, from, size, &areas);
+        if to == from {
+            continue;
+        }
+        debug!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            scope = slot.scope,
+            from = ?from,
+            to = ?to,
+            "chain_finalize: 既定位置で置いた窓を出ている大きさで解き直した"
+        );
+        slot.current_x = to.x;
+        target.2 = to;
+        chain.resolved.push(ChainPlacement {
+            scope: slot.scope,
+            from,
+            joined: to,
+            to,
+            outcome: ChainClampOutcome::Fits,
+        });
+    }
 }
 
 /// 詰め直しで、鎖の前の窓と隣り合っていなかった窓 `cur` の、辺のスコープの相手を選ぶ。`edges` は

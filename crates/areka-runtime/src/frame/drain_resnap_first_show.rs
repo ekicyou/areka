@@ -129,7 +129,8 @@ fn repack_from(world: &mut World, seat: GhostSeatId, first: usize) {
         mut slots,
         states,
         targets,
-    } = boot_chain(world, seat, &states, &targets);
+        resolved,
+    } = boot_chain(world, seat, &states, &targets, first);
     let start = slots.iter().rposition(|s| s.scope < first).unwrap_or(0);
     let (slots, states, targets) = (&mut slots[start..], &states[start..], &targets[start..]);
     let Some(base) = slots.first().map(|s| s.scope) else {
@@ -141,11 +142,12 @@ fn repack_from(world: &mut World, seat: GhostSeatId, first: usize) {
         }
     }
     mark_non_positive_widths(slots);
-    let moves: Vec<ChainPlacement> =
-        place_chain_in_work_area(world, slots, targets, |_| ClampScene::BootRepack)
-            .into_iter()
-            .filter(|p| p.to != p.from)
-            .collect();
+    let placed = place_chain_in_work_area(world, slots, targets, |_| ClampScene::BootRepack);
+    let moves: Vec<ChainPlacement> = resolved
+        .into_iter()
+        .chain(placed)
+        .filter(|p| p.to != p.from)
+        .collect();
     info!(
         seat = %seat,
         ghost = seat_ghost_name(world, seat),

@@ -21,6 +21,8 @@
 //!
 //! - **先頭スコープは動かさない**（連鎖の起点・接地点は不変）。
 //! - **Y は扱わない**（下端吸着は各窓の再アンカーが既に保っている）。
+//! - 例外は既定位置で置いた窓（`Keep(DefaultPosition)`・先頭を含む）で、出ている大きさで既定位置を
+//!   解き直す（[`resolve_default_position`]・Y の既定位置が効けば Y も）。
 //! - **明示的に再配置されたスコープは対象外**。起動時の確定の判定は「現在位置が既定位置と
 //!   一致するか」で行う——利用者のドラッグで動いた窓は一致しなくなるため除外できる。ゴースト台本の
 //!   `\![move]` が置いた窓（連れ動いた組の相手を含む）は、x が既定のまま（縦にだけ動いた・
@@ -49,7 +51,9 @@ use std::fmt;
 
 use bevy_ecs::prelude::Component;
 
-use super::resolver::Anchor;
+use super::default_pos::{Axis, DefaultCoord, DefaultPos, DesktopAreas, resolve_axis};
+use super::follow::rect_at;
+use super::resolver::{Anchor, PointPx, SizePx, clamp_axis};
 // 鎖に入る揃え方の決まりは resolver の P2 と 1 つ。
 pub use super::resolver::joins_chain;
 
@@ -155,6 +159,42 @@ pub fn boot_default_decision(anchor: Anchor, positioned: bool) -> PairDecision {
         Anchor::Left | Anchor::Right => PairDecision::Keep(KeepReason::DesktopEdge),
         _ if positioned => PairDecision::Keep(KeepReason::DefaultPosition),
         Anchor::Bottom | Anchor::Top | Anchor::Free => PairDecision::JoinLeft,
+    }
+}
+
+/// 既定位置で置いた窓（`Keep(DefaultPosition)`）の左上を、出ている大きさ `size` で解き直して収める。
+///
+/// 式と収める先は resolver と同じ: X は [`resolve_axis`]（原点と遠い端は主の作業領域）、Y は
+/// `default_y`（Y の既定位置が効くときだけ呼び手が渡す）があれば同じく解き、無ければ `current.y`。
+/// 収める先は [`DesktopAreas::area_for`] で選び、窓をその作業領域の中へ寄せる。
+pub fn resolve_default_position(
+    default_x: DefaultPos,
+    default_y: Option<DefaultPos>,
+    current: PointPx,
+    size: SizePx,
+    areas: &DesktopAreas,
+) -> PointPx {
+    let primary = areas.primary;
+    let x = resolve_axis(Axis::X, default_x, size.w, primary.right);
+    let y = default_y.map_or(current.y, |pos| {
+        resolve_axis(Axis::Y, pos, size.h, primary.bottom)
+    });
+    let far = |pos: Option<DefaultPos>| {
+        matches!(
+            pos,
+            Some(DefaultPos {
+                coord: DefaultCoord::FromFarEdge(_),
+                ..
+            })
+        )
+    };
+    let area = areas.area_for(
+        rect_at(PointPx { x, y }, size),
+        (far(Some(default_x)), far(default_y)),
+    );
+    PointPx {
+        x: clamp_axis(x, area.left, area.right.saturating_sub(size.w)),
+        y: clamp_axis(y, area.top, area.bottom.saturating_sub(size.h)),
     }
 }
 
@@ -643,3 +683,7 @@ mod chain_finalize_adjacency_tests;
 #[cfg(test)]
 #[path = "chain_finalize_resolve_tests.rs"]
 mod chain_finalize_resolve_tests;
+
+#[cfg(test)]
+#[path = "chain_finalize_default_pos_tests.rs"]
+mod chain_finalize_default_pos_tests;
