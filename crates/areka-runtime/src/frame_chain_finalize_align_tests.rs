@@ -3,7 +3,7 @@
 //! 窓は本番と同じく resolver（`resolve_placement`）の出力で生やし、並べ直しの材料
 //! （`DefaultPlacementBasis`）も起動の準備と同じ形で置く。並べ直しは resolver の決めを崩さず、
 //! 出ている絵の幅が準備と違うときだけ、その幅で resolver の式を当て直す: 下端・上端と x の無い
-//! Free は「前の窓の x − 自分の幅 − `defaultx`」、左右の辺のスコープは動かさず横の連なりの基準にも
+//! Free は「前の窓の x − 自分の幅」（隙間 0）、`defaultx` のあるスコープは位置のまま、左右の辺のスコープは動かさず横の連なりの基準にも
 //! しない、x を書いた Free は動かさない。
 
 use areka_placement::seat_windows::SeatStateForTest as _;
@@ -101,24 +101,20 @@ pub(super) fn x_of(world: &World, scope: usize) -> i32 {
         .x
 }
 
-/// ⑴ `kero.defaultx,36` の隙間は並べ直しの後も残る。
+/// ⑴ `defaultx` のスコープは起動の確定で位置のまま、次のスコープはその左に隙間 0 で付く。
 #[test]
-fn boot_finalize_keeps_the_defaultx_gap() {
-    let shown = sizes(&SPAWN[..2]);
-    let mut world = spawn_resolved(&[("kero.defaultx", "36")], &shown, 2);
+fn boot_finalize_keeps_a_defaultx_scope_in_place_and_chains_the_next_at_gap_zero() {
+    let shown = sizes(&[SPAWN[0], (330, 357), SPAWN[2]]);
+    let mut world = spawn_resolved(&[("kero.defaultx", "1500")], &shown, 3);
     let before = x_of(&world, 1);
-    assert_eq!(
-        before,
-        2446 - 278 - 36,
-        "前提: resolver は 36 の隙間を空ける"
-    );
 
     finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
 
+    assert_eq!(x_of(&world, 1), before, "defaultx のスコープは位置のまま");
     assert_eq!(
-        x_of(&world, 1),
-        before,
-        "幅が変わらなければ resolver の位置のまま（36 の隙間を消さない）"
+        x_of(&world, 2),
+        x_of(&world, 1) - 300,
+        "次のスコープは隙間 0"
     );
 }
 
@@ -225,20 +221,16 @@ fn boot_finalize_skips_a_side_edge_scope_for_a_remembered_next_scope() {
     );
 }
 
-/// ⑸ 幅が本当に変わったときは、その幅で resolver の式（`defaultx` 込み）を当て直す。
+/// ⑸ 幅が本当に変わったときは、その幅で隙間 0 の位置へ当て直す。
 #[test]
-fn boot_finalize_corrects_a_real_width_change_with_the_gap() {
+fn boot_finalize_corrects_a_real_width_change_at_gap_zero() {
     let shown = sizes(&[(500, 687), (300, 357)]);
-    let mut world = spawn_resolved(&[("kero.defaultx", "36")], &shown, 2);
+    let mut world = spawn_resolved(&[], &shown, 2);
     let x1_before = x_of(&world, 1);
 
     finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
 
     let x0 = x_of(&world, 0);
-    assert_eq!(
-        x_of(&world, 1),
-        x0 - 300 - 36,
-        "今の幅で x0 − w1 − defaultx"
-    );
+    assert_eq!(x_of(&world, 1), x0 - 300, "今の幅で x0 − w1");
     assert_ne!(x_of(&world, 1), x1_before, "前提: 幅が変わったので動いた");
 }
