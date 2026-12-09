@@ -77,32 +77,37 @@ pub fn initialize_layout_root(world: &mut World) {
         "[initialize_layout_root] Virtual desktop bounds"
     );
 
+    let monitors = crate::ecs::window::monitor::enumerate_monitors();
+    debug!(
+        count = monitors.len(),
+        "[initialize_layout_root] Enumerated monitors"
+    );
+
+    spawn_layout_root(world, (vw, vh), monitors);
+}
+
+/// 仮想デスクトップの大きさの LayoutRoot と、その子の Monitor を作る。根の実体を返す。
+pub fn spawn_layout_root(
+    world: &mut World,
+    (width, height): (i32, i32),
+    monitors: Vec<crate::ecs::Monitor>,
+) -> Entity {
+    // 根に inset を付けない: 子の Monitor・Window は絶対のスクリーン座標を offset に持つので、
+    // 根は原点に居なければならない（taffy 0.16 は根の inset も位置に効かせる）。
     // Note: Arrangement/GlobalArrangementはLayoutRoot::on_addフックで自動挿入される
     let layout_root = world
         .spawn((
             LayoutRoot,
             BoxStyle {
                 size: Some(BoxSize {
-                    width: Some(Dimension::Px(vw as f32)),
-                    height: Some(Dimension::Px(vh as f32)),
+                    width: Some(Dimension::Px(width as f32)),
+                    height: Some(Dimension::Px(height as f32)),
                 }),
                 position: Some(BoxPosition::Absolute),
-                inset: Some(BoxInset(Rect {
-                    left: LengthPercentageAuto::Px(vx as f32),
-                    top: LengthPercentageAuto::Px(vy as f32),
-                    right: LengthPercentageAuto::Auto,
-                    bottom: LengthPercentageAuto::Auto,
-                })),
                 ..Default::default()
             },
         ))
         .id();
-
-    let monitors = crate::ecs::window::monitor::enumerate_monitors();
-    debug!(
-        count = monitors.len(),
-        "[initialize_layout_root] Enumerated monitors"
-    );
 
     for monitor in monitors {
         log_enumerated_monitor(&monitor);
@@ -111,6 +116,7 @@ pub fn initialize_layout_root(world: &mut World) {
         let box_style = monitor_box_style(&monitor);
         world.spawn((monitor, ChildOf(layout_root), box_style));
     }
+    layout_root
 }
 
 /// Monitorの情報が変更された際に、レイアウトコンポーネントを更新

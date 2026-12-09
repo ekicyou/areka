@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "alloc-count-kit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log-capture-kit",
  "tracing",
@@ -27,7 +27,7 @@ dependencies = [
 
 [[package]]
 name = "areka"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alloc-count-kit",
  "areka-actor",
@@ -67,7 +67,7 @@ dependencies = [
 
 [[package]]
 name = "areka-actor"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alloc-count-kit",
  "async-channel",
@@ -80,7 +80,7 @@ dependencies = [
 
 [[package]]
 name = "areka-emo-atlas"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-parsers",
  "image",
@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "areka-emo-compose"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-emo-atlas",
  "areka-parsers",
@@ -106,7 +106,7 @@ dependencies = [
 
 [[package]]
 name = "areka-emo-present"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alloc-count-kit",
  "areka-actor",
@@ -127,7 +127,7 @@ dependencies = [
 
 [[package]]
 name = "areka-emo-text"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alloc-count-kit",
  "areka-actor",
@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "areka-ghost"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-actor",
  "areka-kanade",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "areka-impl-watch"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "areka-input"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-actor",
  "areka-emo-atlas",
@@ -210,7 +210,7 @@ dependencies = [
 
 [[package]]
 name = "areka-kanade"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-actor",
  "areka-shiori-client",
@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "areka-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-actor",
  "http-body-util",
@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "areka-mcp-bridge"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-mcp",
  "areka-user-data",
@@ -261,7 +261,7 @@ dependencies = [
 
 [[package]]
 name = "areka-nar"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-parsers",
  "encoding_rs",
@@ -274,7 +274,7 @@ dependencies = [
 
 [[package]]
 name = "areka-parsers"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "encoding_rs",
  "log-capture-kit",
@@ -285,7 +285,7 @@ dependencies = [
 
 [[package]]
 name = "areka-placement"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-emo-atlas",
  "areka-emo-compose",
@@ -308,7 +308,7 @@ dependencies = [
 
 [[package]]
 name = "areka-runtime"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alloc-count-kit",
  "areka-actor",
@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "areka-sakura"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-actor",
  "areka-parsers",
@@ -354,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "areka-seriko"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alloc-count-kit",
  "areka-actor",
@@ -369,7 +369,7 @@ dependencies = [
 
 [[package]]
 name = "areka-session"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-actor",
  "areka-emo-compose",
@@ -402,7 +402,7 @@ dependencies = [
 
 [[package]]
 name = "areka-shiori-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-shiori-host",
  "areka-shiori-host-ipc",
@@ -418,7 +418,7 @@ dependencies = [
 
 [[package]]
 name = "areka-shiori-host"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-shiori-host-ipc",
  "areka-shiori-testdll-v4",
@@ -429,7 +429,7 @@ dependencies = [
 
 [[package]]
 name = "areka-shiori-host-ipc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "thiserror",
  "windows-core",
@@ -437,21 +437,21 @@ dependencies = [
 
 [[package]]
 name = "areka-shiori-testdll"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "windows-core",
 ]
 
 [[package]]
 name = "areka-shiori-testdll-loadu"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "windows-core",
 ]
 
 [[package]]
 name = "areka-shiori-testdll-v4"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "shiori4",
  "windows-core",
@@ -459,7 +459,7 @@ dependencies = [
 
 [[package]]
 name = "areka-sylphya"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-actor",
  "log-capture-kit",
@@ -472,14 +472,14 @@ dependencies = [
 
 [[package]]
 name = "areka-talk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dola",
 ]
 
 [[package]]
 name = "areka-update"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "encoding_rs",
  "log-capture-kit",
@@ -491,7 +491,7 @@ dependencies = [
 
 [[package]]
 name = "areka-user-data"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log-capture-kit",
  "temp-path-kit",
@@ -908,7 +908,7 @@ dependencies = [
 
 [[package]]
 name = "crash-report-kit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "windows-core",
 ]
@@ -994,7 +994,7 @@ checksum = "e90a5dd66beeca277ae954f8055b02a712792b6b6b43f2bc2f92b0b7d8291614"
 
 [[package]]
 name = "dola"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "interpolation",
  "rand",
@@ -1539,7 +1539,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "log-capture-kit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "sample-ghost-kit",
  "tracing",
@@ -1677,7 +1677,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pilot"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-emo-atlas",
  "areka-emo-compose",
@@ -1808,7 +1808,7 @@ checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
 name = "real-run-kit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-mcp",
  "areka-mcp-bridge",
@@ -1958,7 +1958,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "sample-ghost-kit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "areka-nar",
  "miniz_oxide 0.9.1",
@@ -2204,7 +2204,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "surface-compare"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "image",
  "temp-path-kit",
@@ -2246,7 +2246,7 @@ dependencies = [
 
 [[package]]
 name = "temp-path-kit"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "thiserror"
@@ -2387,7 +2387,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tool-bindings"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "windows-bindgen",
 ]
@@ -2473,7 +2473,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ukadoc-survey"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "thiserror",
@@ -2800,7 +2800,7 @@ dependencies = [
 
 [[package]]
 name = "wintf"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alloc-count-kit",
  "async-io",
@@ -2826,7 +2826,7 @@ dependencies = [
 
 [[package]]
 name = "wintf-winmsg-executor"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-task",
  "windows-core",
