@@ -225,7 +225,11 @@ fn sporadic_value_starts_unique_talk() {
             continue;
         }
         assert!(
-            events::is_allowed_event_id(&call.id) || resources::is_allowed_resource_id(&call.id),
+            events::is_allowed_event_id(&call.id)
+                || resources::is_allowed_resource_id(&call.id)
+                || resources::BOOT_DEFAULT_POSITION_IDS
+                    .iter()
+                    .any(|id| id.as_str() == call.id),
             "記録された SHIORI id={} がイベント許可 {:?} にもリソース許可 {:?} にも属さない: {:?}",
             call.id,
             events::ALLOWED_EVENT_IDS,

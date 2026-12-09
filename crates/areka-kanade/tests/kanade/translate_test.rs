@@ -424,19 +424,24 @@ fn one_on_translate_per_script_and_none_for_no_content_or_empty() {
             _ => None,
         })
         .collect();
+    let mut expected: Vec<&str> = vec!["username"];
+    expected.extend(
+        areka_kanade::resources::BOOT_DEFAULT_POSITION_IDS
+            .iter()
+            .map(|id| id.as_str()),
+    );
+    expected.extend([
+        "OnFirstBoot",
+        "OnBoot",
+        "OnSecondChange",
+        "OnMouseMove",
+        "OnMouseDoubleClick",
+        "OnTranslate",
+        "OnMouseDoubleClick",
+        "OnTranslate",
+    ]);
     assert_eq!(
-        gets,
-        [
-            "username",
-            "OnFirstBoot",
-            "OnBoot",
-            "OnSecondChange",
-            "OnMouseMove",
-            "OnMouseDoubleClick",
-            "OnTranslate",
-            "OnMouseDoubleClick",
-            "OnTranslate",
-        ],
+        gets, expected,
         "OnTranslate は台詞を返した GET の直後に 1 回ずつだけ: {:#?}",
         log.seen
     );
