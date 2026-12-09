@@ -7,7 +7,7 @@
 - crate の書き換えのタスクは、lib／main に非公開の `mod bindings;` を置き、書き換えで 1,000 行を超えたファイルは分ける。締めは共通: `cargo test -p <crate> --no-run` → `cargo test -p <crate>`（i686 を組む crate は `--target i686-pc-windows-msvc` でも）→ 自分の指示書を `dead_code` の警告に出た名で絞って作り直す（`cargo run -p tool-bindings -- <名>`）→ lib の的を持つ crate は `tools/bindings-api-guard.ps1 -Package <crate> -TargetDir target\bindings-api-guard-<席の番号>` が緑。0.62 から名前・引数の形・定数の値が変わった所はタスクの記録に書き、6.2 が集める。
 - どのタスクも、ログの文言を変えず、試験を消さず無効にせず、`areka-parsers`・`areka-seriko` のファイルと `Cargo.toml` に触らない。触らないと組めないと分かったら止めて知らせる。
 
-- [ ] 1. L0: 土台（前の画素・道具・指示書・見張り）
+- [x] 1. L0: 土台（前の画素・道具・指示書・見張り）
 - [x] 1.1 書き換えの前の画素を書き出す仕掛けを作り、前の画素を 1 回取る
   - `areka-emo-text` に `#[ignore]` の試験 2 本（書き出しと比べ）を、書き換えの前のコード（0.62）で書く。場面はゴーストのサーフェス・横書きのバルーンの文字・縦書きのバルーンの文字（下線と色の絵文字を含む）・合成の重なりの 4 つで、f16 の生のバイトを読み戻す
   - 書き出しの置き場は環境変数で `target\wrm-pixels\before` か `after` を選び、比べは場面ごとの違う画素の数を出して 1 つでも違えば赤（許容の幅なし）
@@ -111,7 +111,7 @@
   - _Dispatch: standard — 3 crate と試験の側の束縛・i686 の組み立てをまたぐ_
   - _Requirements: 1.1, 3.1, 6.2, 6.3, 7.1, 8.1, 11.1_
 
-- [ ] 3. L2: `wintf` の書き換え
+- [x] 3. L2: `wintf` の書き換え
 - [x] 3.1 `wintf` の土台の型（取っ手・値・旗・定数）を入れる
   - 非公開の束縛を読み、取っ手の包み型 5 種（`WindowHandle` を `#[repr(transparent)]` にし、窓でない 4 種を足す）、値の型 4 種、窓の旗の型 3 種を設計の形で置く。公開の `From` と束縛の名の `pub use` を消す
   - スレッド名簿の権限の定数を同じ値で持ち、複製と待たない調べを書き換える
