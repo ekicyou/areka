@@ -325,7 +325,7 @@ sequenceDiagram
 - 書式の読みは 1 か所（`parse_default_coord`）。`--N` → `Screen(-N)`、`-N`（`-0` を含む）→ `FromFarEdge(N)`、`N`（先頭の `+` は今の `str::parse` と同じく受ける）→ `Screen(N)`。数字以外・`---N`・空・`i32` に収まらない値は読めない。
 - 候補の順は「層（SHIORI → シェル → ゴースト）が外・接頭辞（正典 → 別名）が中・表記（基準点 → 窓の端）が内」。読めない候補ごとに `warn!` を 1 行（`scope`・`key`・`value`・`layer`）出し、次の候補へ進む（1.5・決め H）。
 - 軸の解きは DPI を受けない（1.6）。整数は飽和演算。幅÷2 は 0 方向の切り捨て。
-- 収める先は `follow::work_area_for_window` の決まり（窓の中心を含む作業領域、無ければいちばん近い作業領域）を、解いた直後の窓（収める前）に当てる。軸が `FromFarEdge` のときは、その軸の中心を主の作業領域の内側（`[left, right − 1]`／`[top, bottom − 1]`）へ寄せてから引く（`-0` の基準点がちょうど主の右端の境に乗り、右隣のモニタへ取られるのを防ぐ）。
+- 収める先は `follow::work_area_for_window` の決まり（窓の中心を含む作業領域、無ければいちばん近い作業領域）を、解いた直後の窓（収める前）に当てる。当てるのは X か Y の既定位置で置いた窓と、その後ろに続く鎖の窓だけ。鎖の頭から既定位置のキーが 1 つも無い並びは、今のとおり主の作業領域へ収める（キーの無いゴーストの見え方を変えない・設計の討議の議題 1）。軸が `FromFarEdge` のときは、その軸の中心を主の作業領域の内側（`[left, right − 1]`／`[top, bottom − 1]`）へ寄せてから引く（`-0` の基準点がちょうど主の右端の境に乗り、右隣のモニタへ取られるのを防ぐ）。
 
 **Contracts**: Service [x]
 
@@ -395,7 +395,7 @@ impl DesktopAreas {
 **Implementation Notes**
 - Integration: `config.rs` の `scope_prefixes` と `scoped_value` の順をそのまま使う（`pub(super)` を `default_pos` から呼べるようにする）。`MonitorSnapshot` は `follow::work_area` の型を使い回す。
 - Validation: `default_pos_tests.rs` に書式の表・候補の順の表・式の表・収める先の表（主の左・右・上・どこにも無い・`-0` の境）。
-- Risks: `area_for` の決まりは「窓の中心」で、要件 5.2 の字面（基準点・窓の端）と、窓が 2 枚のモニタにまたがるときだけ違う（OPEN QUESTION 1）。
+- `area_for` の決まりは「窓の中心」で、要件 5.2 の字面（基準点・窓の端）と違うのは窓が 2 枚のモニタにまたがるときだけ（設計の討議の議題 1 で承認）。
 
 #### Config
 
@@ -451,14 +451,14 @@ impl ScopeConfig {
 - 1 スコープの解き（`P` は主の作業領域）:
   1. X の候補: `x_effective`（下端・上端・Free・知らない Seam）かつ `default_x` があれば `resolve_axis(default_x, w, P.right)`。無ければ、左右の辺は今の P1'（辺の X）、ほかは鎖（`prev_x − w`、鎖の頭は `P.right − w`）。隙間は無い（3.6・3.7・6.1）。
   2. Y の候補: `y_effective`（Free・左右の辺）かつ `default_y` があれば `resolve_axis(default_y, h, P.bottom)`（4.2・4.3・4.6）。無ければ、下端は `P.bottom − h`、上端は `P.top`、左右の辺は今の辺ごとの縦の積み（6.7）、Free はスコープ 0 なら `P.bottom − h`（4.4）・1 以上は `prev_bottom − h`（前に置いたキャラクターの下端にそろえる・4.5）。
-  3. 収める先: `areas.area_for(候補の矩形, (X が FromFarEdge, Y が FromFarEdge))`。収める先が主でなく、Y が辺（下端・上端）で決まるなら、Y をその作業領域の下端／上端で取り直す。
+  3. 収める先: このスコープか鎖の前の窓が既定位置で置かれていれば `areas.area_for(候補の矩形, (X が FromFarEdge, Y が FromFarEdge))`、そうでなければ主の作業領域（鎖の前の窓が主以外へ収まっていれば、その作業領域）。`ChainSeed` は前の窓の収める先を持つ。収める先が主でなく、Y が辺（下端・上端）で決まるなら、Y をその作業領域の下端／上端で取り直す。
   4. P4: 収める先の中へクランプ（5.1）。`seed.advance` はクランプ後の位置と窓の高さで進める（5.4）。左右の辺は横の連なりを進めない（今のまま）。`prev_bottom` はどの揃え方の窓でも進める。
 - `ScopeConfig::positioned(anchor)` ＝ `x_effective(anchor) && default_x.is_some()`。鎖の決まり（6.2）と resolver が同じ判定を使う。
 - 主モニタだけの画面では、収める先はいつも主の作業領域で、キーの無いゴーストの位置は今と同じ（Free の原点の読み直しで変わるのはキーを書いたスコープだけ）。
 
 **Implementation Notes**
 - Integration: 本番の呼び手は `lib.rs`（準備）・`reset_pos.rs`・`scope_add.rs`・`shiori_defaults.rs` の 4 か所が `resolve_placement_in`。`reseed.rs` はキャラ窓の位置を捨てるので今の入口のまま。
-- Risks: 主の幅を越える長い鎖は、主の左にモニタがあると、主の左端に重ねて収める今の形から、左のモニタへ並ぶ形へ変わる（決め B の字面の帰結・OPEN QUESTION 1）。
+- キーの無い並びは主の作業領域へ収めるので、主の幅を越える長い鎖は今のとおり主の左端に重なる（設計の討議の議題 1）。
 
 ### placement（鎖の決まり）
 
@@ -498,6 +498,7 @@ pub fn adjacency_decision(adjacency: Adjacency) -> PairDecision;
 - `adjacency_decision`: `Left` → `JoinLeft`・`Right` → `JoinRight`・`Apart`／`Overlapped` → `Keep`。
 - 消すもの: `chain_gap`・`join_left`・`PairDecision::JoinLeftOffset`（記録の語 `left-offset`）・`judge_chain_adjacency`（呼び手は `judge_adjacency`）・`ChainTerms::gap`・`ChainRule::gap`。
 - `ChainRule::of` は材料の `placement_config()` から `positioned` を組む（SHIORI の層を含む＝起動の確定が既定の並びと同じ位置を出す・6.3）。
+- 起動の確定で、既定位置で置いた窓（`Keep(DefaultPosition)`）の実表示の大きさが採寸と違うときは、実表示の大きさで `default_pos::resolve_axis` から解き直して収め直す（基準点・右端／下端からの距離を保つ・設計の討議の議題 5）。今の Free の x あり（左上を保つ）もこの形に揃える。
 
 **頭の説明の新しい ⑵⑶（12.1・要旨）**
 - ⑵ 隙間と隣り合い: 組（鎖の前の窓, n）の隙間はいつも 0。n に X の既定位置が効く（`defaultx` か `defaultleft` があり、左右の辺でない）なら、n は位置で置き、組の隙間として扱わない（鎖には残り、次の指定の無いスコープの基準になる）。組が隣り合うのは向かい合う端の隙間が 0（±2px）のときだけ。
@@ -614,7 +615,7 @@ pub fn poll(world: &mut World, seat: GhostSeatId);
 ```
 - `gate`／`ResetGate::ready`／`after_release`（預かりの判定の口）: `gate` はその席の答えが材料へ入った印を取り出す。`release_ready` は並べ直しに当たったとき `ready()` を呼び、印があれば真（印を消費する）、無ければ `wanted` を立てて偽（並べ直しとその後の指令を預かる）。`after_release` は `wanted` で照会が飛んでいなければ送る。送れない・受け手が切れたら `warn!(event = "default_pos_query_failed")` を 1 行出し、答えが入ったのと同じ印を立てる（次の巡で材料の今の値で並べ直す）。
 - `request_reset`（メニューとショートカット）: 照会を送り `reset_after = true`。送れなければ `warn!` して直ちに `reset_window_positions`。
-- `poll`（毎フレーム・席ごと・`ShioriDefaultsPhase` と同じ所から呼ぶ）: 答えが来たら `ResourceOutcome::Value` の空でない値だけを `shiori_defaults::replace` へ渡し、`reset_after` なら並べ直す。
+- `poll`（毎フレーム・席ごと・`ShioriDefaultsPhase` と同じ所から呼ぶ）: 答えが来たら `ResourceOutcome::Value` の空でない値だけを `shiori_defaults::replace` へ渡し、`reset_after` なら並べ直す。答えが全部 `NoContent` のときは置き換えず、材料に今ある値で並べ直す（kanade が `Steady` でない間＝OnBoot の台本の中など＝は SHIORI へ聞かずに全部 `NoContent` を返すので、起動の先読みの値を消さないため・設計の討議の議題 2）。
 - 照会の語は `shiori_defaults::query_keys(窓のある全スコープ)` から、`sakura.`／`kero.` は `ResourceId::Fixed`、`char{n}.` は `ResourceId::char_default_position(n, word)` で作る。
 - 送り口は `SessionHooks.kanade`。答えを UI スレッドで待たない（送って毎フレーム覗く）。期限は置かない（kanade は受け取った照会に必ず答えるか、受け手を落とす）。
 
@@ -700,7 +701,7 @@ pub fn poll(world: &mut World, seat: GhostSeatId);
 - 消す試験: `the_gap_is_the_descript_defaultx_of_bottom_and_top`・`chain_adjacency_accepts_the_defaultx_gap_on_the_left_only`・`a_negative_defaultx_gap_past_the_centre_is_still_left`・`a_small_defaultx_gap_is_kept_not_rounded_to_zero`（新しい読みで意味が無い）。
 
 ### 結合（`crates/areka-runtime/src/` の兄弟の試験）
-- `frame_chain_finalize_align_tests.rs`: `boot_finalize_keeps_the_defaultx_gap` → 「`defaultx` のスコープは起動の確定で位置のまま・次は隙間 0」へ（6.3）。`boot_finalize_leaves_a_free_scope_with_x_in_place` は下端の `defaultx` にも広げる。`boot_finalize_corrects_a_real_width_change_with_the_gap` → 隙間 0 の付け直しへ。
+- `frame_chain_finalize_align_tests.rs`: `boot_finalize_keeps_the_defaultx_gap` → 「`defaultx` のスコープは起動の確定で位置のまま・次は隙間 0」へ（6.3）。`boot_finalize_leaves_a_free_scope_with_x_in_place` は「実表示の幅が採寸と違っても基準点（`defaultx`）・右端からの距離（`defaultleft,-N`）を保つ」へ直し、下端の `defaultx` にも広げる。`boot_finalize_corrects_a_real_width_change_with_the_gap` → 隙間 0 の付け直しへ。
 - `frame_chain_rule_tests.rs`: 3 本（494⑵⑶）→ 「隙間 0 の組だけ `left` で保存され 100→200 で付け直る」「`defaultx` で離れた組は `none`」「今までの `left` は隙間 0 で付け直す」（7.3・7.4）。
 - `frame_default_pos_query_tests.rs`（新）: 台本の並べ直しが照会の答えまで預かられ、後の `\![move]` が追い越さない・答えの値で並べ直す・送れないと `warn!` して今の値で並べ直す（8.5）。
 - `shiori_defaults_tests.rs`（新）: 窓の前に来た預かりは窓ができたフレームで合流・絵の出ていない既定の窓だけ動く・記憶の窓は動かない・1 つでも絵が出ていれば動かさず材料だけ変わる・シェルの切り替えで `shiori_kv` が残る（8.2・8.3・7.1・9.2）。
@@ -721,17 +722,15 @@ pub fn poll(world: &mut World, seat: GhostSeatId);
 - 記憶の形は変えないので移し替えは無い。今までの `left` は起動の確定で隙間 0 で付け直る（`defaultx` が 0 以外だったゴーストの、利用者が触っていない組だけ、隙間の分だけ詰まる＝決め D で承認済み）。
 - 網羅台帳（12.4）: `assets.toml` の 24 件と `shiori.toml` の 12 件を `implemented`・`owner = "defaultx-canon"` へ、`note` を新しい読みへ。各 id の目録の URL を `// ukadoc:` の行で実装の隣に置く（assets は `default_pos.rs`、SHIORI は `resources.rs` と `resource_id.rs`）。`cargo run -p ukadoc-survey -- report`・`report-summary` で報告を作り直し、`briefing-assets.md`（238・639〜641・836〜840 行）・`briefing-shiori.md`（902〜905 行）の文と数、`linkage.md` の束「窓の配置と重なり」の壊れ方の文を、整合のテストが緑になる形に直す。
 
-## Open Questions / Risks
+## 設計の討議で決めたこと（2026-12-10・全議題を推奨案で承認）
 
-設計の討議で決める（下書きは各項の「仮定」で書いた）。
-
-1. **収める先の選び（5.2・5.3）**: 仮定＝解いた直後の窓の中心で `work_area_for_window` の決まり（含む作業領域、無ければ最近傍）を引き、`FromFarEdge` の軸だけ中心を主の内側へ寄せる。要件の字面（基準点・窓の端）と違うのは窓が 2 枚のモニタにまたがるときだけ。キーの無い長い鎖も同じ決まりで収めるので、主の左にモニタがあると、主の左端に重ねる今の形から左のモニタへ並ぶ形に変わる。
-2. **`char{n}`（n≥2）の SHIORI の値の起動の時点**: 仮定＝起動の先読みは `sakura.`・`kero.`・`char0.`・`char1.` の 16 語だけを聞く。kanade は窓のあるスコープの数を知らず、渡す道（`GhostBootOptions` の欄＝構築 39 か所、または兄弟の持ち物の `ghost_session.rs`・`ghost_session_runtime.rs`）が要るため。`char{n}`（n≥2）の値は表示位置の初期化の照会から効き、会話の途中で初めて出るスコープは材料に今ある値で解く（決め E の「次の場面から」の扱い）。
-3. **「前のキャラクターと同じ高さ」（4.5）**: 仮定＝前に置いた窓（番号が 1 つ前の窓のある スコープ・揃え方を問わない）の下端（基準点の Y）にそろえる。左右の辺のスコープで `defaulty` が無いときは、今の辺ごとの縦の積みのまま（6.7 を 4.5 より先に読む）。
-4. **実表示の幅が採寸と違うときの位置で置いた窓（research 5 の 4）**: 仮定＝起動の確定は今の Free の x あり（T4）と同じく左上を保つ（基準点や右端からの距離を保つ置き直しはしない）。
-5. **判断の語の改名**: 仮定＝`KeepReason::FreePosition`／`free-position` を `DefaultPosition`／`default-position` へ改める（中身が Free だけでなくなるため）。
-6. **初期化の照会の待ち方（8.5）**: 仮定＝台本の並べ直しとその後の指令を答えまで預かり、期限は置かない。kanade が `Steady` でないときの照会は全部 `NoContent` で返るので、そのときは SHIORI の値を空と読む。
-- 規模: 見立て 22〜26 タスク（読みと解き 6・鎖 4・SHIORI 8・テストの引き直し 4・文書と台帳と実走 3）。30 の内。
+1. **収める先**: `work_area_for_window` の決まり（窓の中心を含む作業領域、無ければ最近傍）を、既定位置で置いた窓とその後ろに続く鎖の窓だけに当てる。`FromFarEdge` の軸は中心を主の内側へ寄せてから引く。キーの無い並びは今のとおり主の作業領域へ収める。
+2. **初期化の照会の答えが全部 `NoContent`**: `shiori_kv` を置き換えず、今ある値で並べ直す。
+3. **`char{n}`（n≥2）の SHIORI の値**: 起動の先読みは `sakura.`・`kero.`・`char0.`・`char1.` の 16 語だけ。`char{n}`（n≥2）は表示位置の初期化の照会から効く。
+4. **「前のキャラクターと同じ高さ」（4.5）**: 前に置いた窓（揃え方を問わない）の下端にそろえる。左右の辺のスコープで `defaulty` が無いときは今の辺ごとの縦の積み。
+5. **実表示の幅が採寸と違う**: 既定位置で置いた窓は、起動の確定で実表示の大きさから解き直す（基準点・右端／下端からの距離を保つ）。
+6. **判断の語**: `KeepReason::FreePosition`／`free-position` を `DefaultPosition`／`default-position` へ改める。
+7. **初期化の照会の待ち方**: 台本の並べ直しとその後の指令を答えまで預かり、期限は置かない（kanade は必ず答えるか受け手を落とす。落ちたら `warn!` して今ある値で並べ直す）。
 
 - Risk: 起動の順の檻（12 ファイルほど）の期待の列が変わる。共有の定数から組んで数の手書きを避ける。`crates/areka/src/runtime_tests/` の 2 ファイル（`spine_boot_smoke_tests.rs`・`spine_conformance_script.rs`）は `idle-talk-growth` の `spine.rs` と別のファイルだが同じ並びにある＝触るのは期待の列だけにする。
 - Risk: emo2 の 2 行が残ったまま着地すると、2 体が左端に重なる。着地の前に「emo2開発」の版を確かめる。
