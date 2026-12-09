@@ -144,7 +144,7 @@
   - _Dispatch: standard — 主スレッドの刻みと起床の預けへつなぐ_
   - _Requirements: 2.1, 2.6, 2.11, 3.1, 4.2, 4.3, 8.7_
 
-- [ ] 4.3 最小の消費者を作る
+- [x] 4.3 最小の消費者を作る
   - 筋書きの進め方を純粋な状態機械にし（入力: 土台の状態・受けた結果・時刻／出力: 開く・閉じる・主スレッドを塞ぐ・次に起きる時刻）、系がそれを実行する。系は `ReactorPumped` の後に並び、待ちは `TickWaker::wake_after` で預ける
   - 筋書きは設計の 3 つ（`cycle` 20 回・`block` の塞ぎの順・`pick` 30 秒で閉じる）。記述は項目 1 つ（固定の id と名）。受けた結果は `reactor_trial_outcome` で 1 件ずつ残し、「使えない」「止まった」で終える。塞ぎの前後に始まりと終わりの記録
   - 環境変数が無ければ資源も系も足さない口にする（足すのは 4.5 の配線）
@@ -250,3 +250,4 @@
 - 3.7: 3.6 までの実装で束縛の名前は全部使われており、指示書を絞る名前は無かった（`cargo check -p areka-reactor` の未使用の警告 0）。以後 areka-reactor の clippy は `-A dead_code` なしで見る。
 - `cargo clippy -p areka -- -D warnings` はこの spec の前から赤（各 crate の `bindings.rs` と既存の試験）。areka の確かめは `crates/areka/src/reactor/` を指す警告が無いことで見る。
 - 4.2 の `reactor::desk`: `install(world, runtime_check)`・`register(world)`・`stop(world, WaitBudget)`（`BodySystems::stop_reactor` の型）・`ReactorDesk::stop(budget)`・`foundation()`。4.5 は `reactor::env::read()` を 1 回だけ呼び、`runtime_check` を `install` へ、`trial` を最小の消費者へ渡す（`RuntimeCheck::Os` を決め打ちしない）。4.6 の `fn main` の後始末は `world.remove_non_send_resource::<ReactorDesk>()` で取り出して止める。
+- 4.3 の `reactor::trial`: `install(world, trial: Option<TrialSpec>)` は筋書きが無ければ何も足さない。記録は `reactor_trial_outcome`（`info!`・`outcome`）・`reactor_trial_block_begin`／`_end`。全部の筋書きが「起動中」を待ってから開く。
