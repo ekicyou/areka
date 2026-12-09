@@ -3,6 +3,10 @@
 use std::collections::BTreeMap;
 
 use tracing::warn;
+use wintf::ecs::window::monitor::Monitor;
+
+use crate::follow::{MonitorSnapshot, work_area_for_window};
+use crate::resolver::RectPx;
 
 /// 既定位置の値の形。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,6 +124,56 @@ pub fn resolve_axis(axis: Axis, pos: DefaultPos, size: i32, far_edge: i32) -> i3
     }
 }
 
+/// 収める先の候補になる作業領域（主と全モニタ・物理 px）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DesktopAreas {
+    pub primary: RectPx,
+    pub monitors: MonitorSnapshot,
+}
+
+impl DesktopAreas {
+    /// 作業領域 1 枚だけの構成。
+    pub fn single(work_area: RectPx) -> Self {
+        Self {
+            primary: work_area,
+            monitors: MonitorSnapshot {
+                work_areas: vec![work_area],
+            },
+        }
+    }
+
+    /// モニタの一覧から組む。モニタが 0 枚なら `None`。
+    pub fn from_monitors(monitors: &[Monitor]) -> Option<Self> {
+        let primary = crate::work_area_px(crate::primary_monitor(monitors)?);
+        Some(Self {
+            primary,
+            monitors: MonitorSnapshot::from_monitors(monitors),
+        })
+    }
+
+    /// 窓の収める先の作業領域。`far_edge_axes` は (X, Y) が遠い端からの距離で決まったか。
+    pub fn area_for(&self, window: RectPx, far_edge_axes: (bool, bool)) -> RectPx {
+        let centre = |lo: i32, hi: i32| ((lo as i64 + hi as i64) / 2) as i32;
+        // `-0` puts the centre exactly on the primary's far edge, which the half-open rule would hand to the next monitor.
+        let inside = |c: i32, lo: i32, hi: i32| c.min(hi.saturating_sub(1)).max(lo);
+        let mut cx = centre(window.left, window.right);
+        let mut cy = centre(window.top, window.bottom);
+        if far_edge_axes.0 {
+            cx = inside(cx, self.primary.left, self.primary.right);
+        }
+        if far_edge_axes.1 {
+            cy = inside(cy, self.primary.top, self.primary.bottom);
+        }
+        let point = RectPx {
+            left: cx,
+            top: cy,
+            right: cx,
+            bottom: cy,
+        };
+        work_area_for_window(&self.monitors, point).unwrap_or(self.primary)
+    }
+}
+
 #[cfg(test)]
 #[path = "default_pos_tests.rs"]
 mod tests;
@@ -127,3 +181,7 @@ mod tests;
 #[cfg(test)]
 #[path = "default_pos_cascade_tests.rs"]
 mod cascade_tests;
+
+#[cfg(test)]
+#[path = "default_pos_areas_tests.rs"]
+mod areas_tests;

@@ -50,7 +50,16 @@ fn edge(v: i32) -> Option<DefaultPos> {
 #[test]
 fn candidate_order_table() {
     type Kv<'a> = &'a [(&'a str, &'a str)];
-    let cases: &[(&str, Kv, Kv, Kv, usize, Axis, Option<DefaultPos>)] = &[
+    type Case<'a> = (
+        &'a str,
+        Kv<'a>,
+        Kv<'a>,
+        Kv<'a>,
+        usize,
+        Axis,
+        Option<DefaultPos>,
+    );
+    let cases: &[Case] = &[
         (
             "shiori beats shell and ghost",
             &[("sakura.defaultx", "1")],
