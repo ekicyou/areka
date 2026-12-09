@@ -18,6 +18,18 @@ mod lexer_tests;
 
 mod decode;
 
+// 旧 SERIKO 1.x の書式の見分けと写し・新旧の行と版の宣言の控え。
+mod legacy;
+
+#[cfg(test)]
+mod legacy_tests;
+
+// pattern定義のウェイトの欄の読み（新しい書式はミリ秒・旧書式は 10 ミリ秒単位）。
+mod pattern_wait;
+
+#[cfg(test)]
+mod pattern_wait_tests;
+
 // alias.txt の読み手: 別名のブレスだけを `decode::decode_token` へ渡す。
 mod alias_file;
 
@@ -88,9 +100,9 @@ pub use element_method_words::{BLEND_ELEMENT_WORDS, D2D_ELEMENT_WORDS};
 pub use element_options::ElementClip;
 pub use model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
-    CollisionName, CollisionRegion, CollisionShape, DefRef, DrawMethod, Element,
-    ElementOptionFault, ElementOptions, ElementPath, Interval, Pattern, Shell, ShellIssue,
-    SortOrder, Surface, SurfaceAlias, SurfaceAppend,
+    CollisionName, CollisionRegion, CollisionShape, DeclaredVersion, DefRef, DrawMethod, Element,
+    ElementOptionFault, ElementOptions, ElementPath, Interval, Pattern, PatternWait, Shell,
+    ShellIssue, SortOrder, SourceLine, Surface, SurfaceAlias, SurfaceAppend,
 };
 pub use parse::{ShellText, parse, parse_all};
 pub use pattern_word::{PatternWord, canonical_method_name, pattern_word, same_canonical};

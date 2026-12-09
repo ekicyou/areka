@@ -19,7 +19,8 @@ use areka_emo_compose::{
 };
 use areka_parsers::shell::{
     Animation, AppendTarget, Collision, CollisionBounds, CollisionName, CollisionShape, DefRef,
-    DrawMethod, Element, ElementOptions, ElementPath, Interval, Pattern, Shell, Surface,
+    DrawMethod, Element, ElementOptions, ElementPath, Interval, Pattern, PatternWait, Shell,
+    Surface,
 };
 
 use bevy_ecs::schedule::ScheduleLabel;
@@ -525,7 +526,7 @@ pub(super) fn bind_overlay_surface(x: i64, y: i64) -> Surface {
                 method: DrawMethod::new("overlay".to_string()),
                 surface_id: 5000,
                 target: "5000".into(),
-                wait: 0,
+                wait: PatternWait::fixed(0),
                 x,
                 y,
             }],

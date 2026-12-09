@@ -42,7 +42,7 @@ use std::sync::{Arc, Mutex};
 
 use areka_emo_compose::{BindSet, ComposeMethod, EmoWorld, PatternFrame, PatternState};
 use areka_parsers::shell::{
-    Animation, AppendTarget, DefRef, DrawMethod, Interval, Pattern, Shell, Surface,
+    Animation, AppendTarget, DefRef, DrawMethod, Interval, Pattern, PatternWait, Shell, Surface,
 };
 use areka_sakura::{ActorKey, CueSink, TalkCue};
 use areka_seriko::{AnimationTable, DisplayCommand, LoopRng, SerikoLoopConfig, SurfaceResolver};
@@ -135,7 +135,7 @@ fn pat(index: u32, surface_id: i64, wait: u32) -> Pattern {
         method: DrawMethod::new("overlay".to_string()),
         surface_id,
         target: surface_id.to_string(),
-        wait,
+        wait: PatternWait::fixed(wait),
         x: 0,
         y: 0,
     }
@@ -199,6 +199,7 @@ fn cfg(shell_table: AnimationTable, rng: LoopRng) -> SerikoLoopConfig {
         balloon_tables: BTreeMap::new(),
         rng,
         pick_rng: areka_seriko::seeded_rng(0),
+        wait_rng: areka_seriko::seeded_rng(0),
         text_routing: areka_seriko::TextRouting::default(),
         naming_defaults: Default::default(),
     }

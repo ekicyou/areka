@@ -28,6 +28,7 @@ fn same_surface_reshow_restarts_a_stopped_always_at_the_event_time() {
         balloon_tables: BTreeMap::new(),
         rng,
         pick_rng: crate::seeded_rng(0),
+        wait_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
         naming_defaults: Default::default(),
     });
@@ -70,6 +71,7 @@ fn surface_cue_emits_the_shift_after_the_show_and_reshow_resets_it() {
         balloon_tables: BTreeMap::new(),
         rng,
         pick_rng: crate::seeded_rng(0),
+        wait_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
         naming_defaults: Default::default(),
     });

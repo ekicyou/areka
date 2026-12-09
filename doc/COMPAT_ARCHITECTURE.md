@@ -708,6 +708,21 @@ ukadoc は pattern定義の描画メソッドに、ほかのアニメーショ�
 
 - 出典 spec: `seriko-pattern-calls`（開発者裁定 2026-10-30・要件 3〜8・10.2・11）。
 
+### 旧書式（SERIKO/1.x）の pattern定義（正典は新旧の混在・欄の読み分け・ウェイトの範囲の細部に沈黙）
+
+ukadoc は、SERIKO の定義行を `animation` の語から始める新しい書式と、数字で始まる旧書式（`Ninterval`・`NpatternM`・`Noption`）を書き分け、新旧の違いとして欄の順・ウェイトの単位（旧は 10 ミリ秒・新は 1 ミリ秒）・`alternativestart` の括弧（`[]` から `()`）・descript の `version,1` を挙げ、「新旧定義を混在させるとエラーとなる」と書く（https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#caption_seriko-redefine ）。ウェイトの `最小-最大` は新しい書式にだけ書かれている。次は SSP の測り（2026-12-08・SSP の MCP・emo2 の上で試しのシェルを切り替えて `get_log`・`dump_surface` で見た）を踏まえた areka の読みである。
+
+- **行の形で読み分け、`version` の宣言では読み分けない**。キーが数字で始まり `interval`・`pattern<数字>`・`option` が続く行を旧書式、`animation` で始まる行を新しい書式と読む。宣言が `version,0`・`version,1`・無しのどれでも、同じ行は同じ値になる。SSP も宣言によらず、どちらの書式の行も動かした。
+- **新旧の混在は止めず両方読む**（ukadoc の「エラー」と違い、今の SSP と同じ）。同じ番号の animation に新旧の行が混ざっても 1 つの animation に束ねて読む。混在を見つけたシェルにつき `warn!` を 1 件だけ残す（旧書式の行と新しい書式の行の 1 行目の原文を添える）。
+- **宣言と書式が食い違うときは警告し、読みは変えない**。旧書式の行だけのシェルが `version,1` を宣言したとき、新しい書式の行だけのシェルが `version,0` を宣言したとき、そして**宣言なしで新しい書式の行を書いたとき**。宣言なしは ukadoc の既定の 0 として扱う（SSP も同じ警告を出した）。旧書式だけで宣言なしのシェルは警告しない（SSP も記録を出さなかった）。`version` の値が 0・1 でないときは 0 として読み、原文を添えて警告する。
+- **旧書式の欄の読み**: `NpatternM,サーフェスID,ウェイト,描画メソッド,X,Y` を、新しい書式の同じ中身（描画メソッドが先頭の並び）と区別できない値へ写す。呼び出しの 7 語（`start`・`stop`・`alternativestart` など）の相手は、描画メソッドの次の欄（X の位置）から読み、旧書式の `[ID1,ID2...]` も新しい書式の `(ID1,ID2...)` と同じに読む。相手を欄 2 に書いた行は SSP が「存在していません」と断るのに合わせ、相手とは読まない。
+- **旧書式のウェイトは 10 倍してミリ秒にする**（ukadoc の「10ミリ秒から1ミリ秒に変更された」による）。SSP では撮った時刻が分からず、旧書式のウェイトの単位は測れなかった。10 倍が `u32` を越えたら上限に留め、行につき 1 件 `warn!` を残す。
+- **ウェイトの範囲 `最小-最大`**: 新旧どちらの書式でも書け、旧書式は両端をそれぞれ 10 倍する。SSP は旧書式の範囲も記録なしで受け入れた。範囲は再生ごとに 1 ミリ秒刻みで最小以上最大以下から選ぶ（旧書式の `5-10` は 50〜100 ミリ秒の 1 ミリ秒刻み）。**両端の大小が逆**（`200-100`）は並べ直して読み、記録は残さない（SSP も記録なしで受け入れた）。
+- **範囲の崩れと数でない待ちは 0 にして警告する**。片側が数でない範囲（`100-abc`・`100-`）・単独の数でない待ち（`abc`）、それに新しい書式で `u32` に入らない数は、待ちを 0 にして欄の原文を添えた `warn!` を 1 件残す。旧書式で `u32` に入らない数（`4294967296`）は 0 にせず、10 倍と同じく上限に留めて行につき 1 件 `warn!`（`WaitClamped`）を残す。SSP は同じ書き方に Warning「wait 定義ミスです。」を出したが、値は測れなかった（areka が 0 にするのは areka の読みである）。
+- **`option` の行は旧書式・新しい書式とも働かせず、行ごとに `warn!` を 1 回残す**（`exclusive`・`background`・`shared-index` を含む。見え方は変わらない）。数字で始まるが `interval`・`pattern<数字>`・`option` のどれでもないキーの行は、警告して飛ばす。
+- 判定は `crates/areka-parsers/src/shell/legacy_tests.rs`・`crates/areka-parsers/src/shell/decode_legacy_format_tests.rs`・`crates/areka-parsers/src/shell/model_format_issue_tests.rs` と、範囲の選びを固定する `crates/areka-seriko/src/pace_tests.rs`が固定する。SSP の測りの結果は `.kiro/specs/completed/seriko-legacy-pattern-format/research.md` §8。
+- 出典 spec: `seriko-legacy-pattern-format`（要件 1〜8・9.3・9.4）。
+
 ### SHIORI/2.x のゴーストとの話し方（ukadoc に無い）
 
 ukadoc は SHIORI/3.0 の要求と応答だけを書き、SHIORI/2.x の要求の形・版の確かめ方・3.0 の要求との対応を書いていない（2.x の項目は ukadoc に無い）。areka は SSP 2.9.23 が華和梨 7.4 のゴースト「．さくら」へ送った記録（2026-10-23・ゴーストの `ghost\master\ssp_shiori_log.txt`）を出どころとして、次のとおり決めた。下の各行の出どころは、`shiori2-protocol` の研究記録 `research.md` の 10 節に置いた記録の抜き書きである（記録そのものは機械の情報を含むのでリポジトリに写していない）。網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` には 2.x の要求の行を作らず、ここにだけ置く。

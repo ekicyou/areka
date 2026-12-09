@@ -553,6 +553,7 @@ fn call_only_part_keeps_and_advances_an_existing_clock_without_starting_itself()
             PartAnim::Playing {
                 started_at: at_ms(1000),
                 acts_through: None,
+                pace: crate::pace::Pace::REST,
             },
         );
 

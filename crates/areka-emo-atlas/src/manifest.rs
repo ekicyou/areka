@@ -161,7 +161,7 @@ mod tests {
     use super::*;
     use crate::table::{AtlasKey, SetId};
     use crate::test_support::{elem, set, surface};
-    use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, Surface};
+    use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, PatternWait, Surface};
     use std::path::Path;
 
     // ---- 合成モデルビルダ（emo2 相当構造・実 fixture は `emo2_e2e.rs`）----
@@ -176,7 +176,7 @@ mod tests {
                 method: DrawMethod::new("overlay".to_string()),
                 surface_id: ref_surface_id,
                 target: ref_surface_id.to_string(),
-                wait: 0,
+                wait: PatternWait::fixed(0),
                 x: 0,
                 y: 0,
             }],

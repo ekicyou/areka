@@ -37,6 +37,7 @@ use dola::cue::OriginNotice;
 use crate::calls::CallOutcome;
 use crate::origin::CellHistory;
 use crate::output::DisplayCommand;
+use crate::pace::Pace;
 use crate::parts::{PartClocks, TopOrigin};
 use crate::pattern_intern::PatternInterner;
 use crate::resolve::SurfaceResolver;
@@ -75,7 +76,7 @@ mod refresh;
 // 一番上の再生の進行（刻みと作り直しが通る）。
 #[path = "looper_play.rs"]
 mod play;
-use play::{advance_top_plays, put_top_play};
+use play::{advance_top_anchors, advance_top_plays, put_top_play};
 
 // 面を離れる・新しい出番・表の差し替え。
 #[path = "looper_stage.rs"]
@@ -106,6 +107,8 @@ pub struct SerikoLoopConfig {
     /// 呼び出しの選び（`alternative*`）の乱数注入シーム。抽選の `rng` とは別にし、選びが抽選の
     /// 乱数を引かないようにする。
     pub pick_rng: LoopRng,
+    /// 待ちの範囲から待ちを選ぶ乱数。範囲を持つ再生の開始時にだけ引く。
+    pub wait_rng: LoopRng,
     /// 文字の層と同じ箱の材料（箱の無いシェルでは空）。
     pub text_routing: TextRouting,
     /// 名指しで出す既定の面の候補（空なら名指しで面を出さない）。
@@ -123,6 +126,7 @@ impl SerikoLoopConfig {
             balloon_tables: BTreeMap::new(),
             rng: seeded_rng(0),
             pick_rng: seeded_rng(0),
+            wait_rng: seeded_rng(0),
             text_routing: TextRouting::default(),
             naming_defaults: crate::NamingDefaults::default(),
         }
@@ -136,6 +140,8 @@ struct Playback {
     started_at: TimePoint,
     /// 働きのコマを当て終えた時刻（まだなら `None`）。
     acts_through: Option<TimePoint>,
+    /// この再生の待ちの選び（範囲つきの `always` は周の錨も）。
+    pace: Pace,
 }
 
 /// per-slot の再生中アニメ表（animation id → [`Playback`]）。`frame_at` が `Pending`/`Active` のエントリが
@@ -490,6 +496,7 @@ impl LoopRuntime {
             balloon_tables,
             rng,
             pick_rng,
+            wait_rng,
             text_routing: _,
             naming_defaults: _,
         } = config;
@@ -554,6 +561,7 @@ impl LoopRuntime {
                 staged.push((false, CallOutcome::default(), bounds));
                 continue;
             }
+            advance_top_anchors(playback, &key, table.animations(*sid), now);
             // 残留（非再生アニメのコマ）を保つため現 PatternState から開始し、再生中アニメのみを更新する。
             draft.copy_from(states.current_pattern(scope, *slot));
             let history = histories.entry(key.clone()).or_default();
@@ -574,7 +582,7 @@ impl LoopRuntime {
                     anims,
                     now,
                     window.as_ref(),
-                    (stopped_always, all, pick_rng),
+                    (stopped_always, all, pick_rng, wait_rng),
                     history,
                     work,
                 );
@@ -586,7 +594,7 @@ impl LoopRuntime {
                 &key,
                 table.animations(*sid),
                 now,
-                pick_rng,
+                (pick_rng, wait_rng),
                 history,
             );
             staged.push((true, early.then(calls), bounds));
@@ -630,7 +638,7 @@ impl LoopRuntime {
                         .and_then(|pb| pb.get(&anim.id))
                         .is_some_and(|p| {
                             matches!(
-                                frame_at(&anim.frames, elapsed_since(now, p.started_at)),
+                                frame_at(&anim.frames, &p.pace, elapsed_since(now, p.started_at)),
                                 FrameStatus::Pending | FrameStatus::Active(_)
                             )
                         });
@@ -658,6 +666,7 @@ impl LoopRuntime {
                             Playback {
                                 started_at: now,
                                 acts_through: None,
+                                pace: Pace::start(anim, now, wait_rng),
                             },
                         );
                         tracing::info!(
@@ -716,6 +725,7 @@ impl LoopRuntime {
                     *slot,
                     *sid,
                     now,
+                    wait_rng,
                     history,
                 );
             }
@@ -736,7 +746,7 @@ impl LoopRuntime {
                 &key,
                 table.animations(*sid),
                 now,
-                pick_rng,
+                (pick_rng, wait_rng),
                 history,
             );
             let mut shift = early.then(calls);
@@ -781,7 +791,7 @@ impl LoopRuntime {
                     *open,
                     window.as_ref(),
                     rng,
-                    pick_rng,
+                    (pick_rng, wait_rng),
                     &top,
                     history,
                     draft,
@@ -864,6 +874,9 @@ mod order_tests;
 #[cfg(test)]
 #[path = "looper_origin_tests.rs"]
 mod origin_tests;
+#[cfg(test)]
+#[path = "looper_pace_tests.rs"]
+mod pace_tests;
 #[cfg(test)]
 #[path = "looper_parts_emo2_tests.rs"]
 pub(crate) mod parts_emo2_tests;

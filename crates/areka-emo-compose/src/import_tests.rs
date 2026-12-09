@@ -9,7 +9,7 @@ use areka_emo_atlas::{
     AlphaParams, Animation as Film, AnimationLimits, AtlasEntry, AtlasKey, LoopCount,
     MemoryDecoder, PackConfig, PictureKind, Size, SurfaceSet, UseSelfAlpha, bake_with_limits,
 };
-use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, Surface};
+use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, PatternWait, Surface};
 
 use super::*;
 use crate::pattern::ImportFrame;
@@ -30,7 +30,7 @@ fn import_row(index: u32, target: &str) -> Pattern {
         method: DrawMethod::new("import".to_string()),
         surface_id: 0,
         target: target.to_string(),
-        wait: 100,
+        wait: PatternWait::fixed(100),
         x: 3,
         y: 4,
     }
@@ -42,7 +42,7 @@ fn overlay_row(index: u32, surface_id: i64) -> Pattern {
         method: DrawMethod::new("overlay".to_string()),
         surface_id,
         target: surface_id.to_string(),
-        wait: 50,
+        wait: PatternWait::fixed(50),
         x: 0,
         y: 0,
     }
@@ -409,14 +409,14 @@ fn shell_without_import_has_an_empty_table() {
 
 fn import_waiting(index: u32, target: &str, wait: u32) -> Pattern {
     Pattern {
-        wait,
+        wait: PatternWait::fixed(wait),
         ..import_row(index, target)
     }
 }
 
 fn overlay_waiting(index: u32, surface_id: i64, wait: u32) -> Pattern {
     Pattern {
-        wait,
+        wait: PatternWait::fixed(wait),
         ..overlay_row(index, surface_id)
     }
 }
@@ -646,4 +646,52 @@ fn children_cover_only_sheet_rows_of_pure_bind_animations() {
     let (world, _) = bind(face(anims), &film_decoder(&[100]));
     let keys: Vec<_> = world.import_table().children().map(|(k, _)| k).collect();
     assert_eq!(keys, [key(0, 1, 2)]);
+}
+
+fn import_ranged(index: u32, target: &str, min: u32, max: u32) -> Pattern {
+    Pattern {
+        wait: PatternWait::range(min, max),
+        ..import_row(index, target)
+    }
+}
+
+#[test]
+fn rest_with_a_zero_to_positive_range_is_the_first_frame() {
+    let (rest, world, parent) = rest_of(
+        &film_decoder(&[100, 70]),
+        vec![import_ranged(0, "anim.png", 0, 100)],
+    );
+    assert_eq!(rest, Some(picture(world.import_table(), parent, 0)));
+}
+
+#[test]
+fn rest_with_a_positive_minimum_range_is_nothing() {
+    let (rest, ..) = rest_of(
+        &film_decoder(&[100, 70]),
+        vec![import_ranged(0, "anim.png", 10, 100)],
+    );
+    assert_eq!(rest, Some(ImportRest::Nothing));
+}
+
+#[test]
+fn child_waits_the_range_minimum_without_choosing_from_the_range() {
+    let (world, parent) = children_of(
+        &film_decoder(&[0, 100]),
+        vec![import_ranged(0, "anim.png", 30, 100)],
+    );
+    assert_eq!(
+        world.import_table().child(key(0, 1, 0)),
+        Some(ImportChild {
+            sheet: parent,
+            wait_ms: 30,
+            rest: None,
+        })
+    );
+    let (world, _) = children_of(
+        &film_decoder(&[0, 100]),
+        vec![import_ranged(0, "anim.png", 0, 100)],
+    );
+    let child = world.import_table().child(key(0, 1, 0)).unwrap();
+    assert_eq!(child.wait_ms, 0);
+    assert!(child.rest.is_some());
 }

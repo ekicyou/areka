@@ -6,7 +6,7 @@ use areka_emo_atlas::{
     AlphaParams, AnimationLimits, AtlasTable, MemoryDecoder, PackConfig, SurfaceSet, UseSelfAlpha,
     bake_with_limits,
 };
-use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, Surface};
+use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, PatternWait, Surface};
 
 use super::compute_extent;
 use crate::plan::Extent;
@@ -24,7 +24,7 @@ fn row(index: u32, method: &str, target: &str, x: i64) -> Pattern {
         method: DrawMethod::new(method.to_string()),
         surface_id: 0,
         target: target.to_string(),
-        wait: 100,
+        wait: PatternWait::fixed(100),
         x,
         y: 0,
     }

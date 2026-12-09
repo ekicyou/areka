@@ -185,6 +185,7 @@ fn counted_second_lap(extra_at: Option<usize>) -> (AllocTally, Vec<AllocSite>, u
         balloon_tables: BTreeMap::new(),
         rng: seeded_rng(SEED),
         pick_rng: seeded_rng(0),
+        wait_rng: seeded_rng(0),
         text_routing: areka_seriko::TextRouting::default(),
         naming_defaults: Default::default(),
     };

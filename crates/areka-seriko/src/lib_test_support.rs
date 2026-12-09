@@ -10,7 +10,7 @@ use dola::{TimePoint, TimeSpan};
 use log_capture_kit::{LineFormat, capture_lines};
 
 use crate::parts::PartAnim;
-use crate::table::{AnimationTable, FrameAct, LoopFrame};
+use crate::table::{AnimationTable, FrameAct, FrameWait, LoopFrame};
 
 /// `check_calls` の 6 種の記録の目印。
 pub(crate) const KINDS: [&str; 6] = [
@@ -159,6 +159,7 @@ pub(crate) fn part_playing(at: TimePoint) -> Option<PartAnim> {
     Some(PartAnim::Playing {
         started_at: at,
         acts_through: None,
+        pace: crate::pace::Pace::REST,
     })
 }
 
@@ -179,6 +180,10 @@ pub(crate) fn one_frame_pattern(anim_id: u32, surface_id: u32) -> PatternState {
     p
 }
 
+fn fixed(wait: TimeSpan) -> FrameWait {
+    FrameWait::fixed(u32::try_from(wait.to_std().as_millis()).expect("ミリ秒が u32 に収まる"))
+}
+
 /// 面 `surface_id` を描く 1 コマ（絵なし・`Overlay`・オフセットなし）。
 pub(crate) fn draw_frame(surface_id: i64, wait: TimeSpan) -> LoopFrame {
     LoopFrame {
@@ -186,7 +191,7 @@ pub(crate) fn draw_frame(surface_id: i64, wait: TimeSpan) -> LoopFrame {
         picture: None,
         method: ComposeMethod::Overlay,
         act: FrameAct::Draw,
-        wait,
+        wait: fixed(wait),
         x: 0,
         y: 0,
     }
@@ -216,8 +221,41 @@ pub(crate) fn picture_frame(picture: u32, wait: TimeSpan, x: i64, y: i64) -> Loo
         picture: Some(picture),
         method: ComposeMethod::Overlay,
         act: FrameAct::Draw,
-        wait,
+        wait: fixed(wait),
         x,
         y,
+    }
+}
+
+/// 時刻の純関数を、静止の選び（全部のコマを最小）と経過で引く口（範囲の無い表の試験が使う）。
+pub(crate) mod at_rest {
+    use std::num::NonZeroU32;
+
+    use dola::TimeSpan;
+
+    use crate::pace::Pace;
+    use crate::table::LoopFrame;
+    use crate::timeline::{self, AlwaysView, FrameStatus, lap_of};
+
+    pub(crate) fn frame_at(frames: &[LoopFrame], elapsed: TimeSpan) -> FrameStatus {
+        timeline::frame_at(frames, &Pace::REST, elapsed)
+    }
+
+    pub(crate) fn always_at(
+        frames: &[LoopFrame],
+        period: TimeSpan,
+        laps: Option<NonZeroU32>,
+        elapsed: TimeSpan,
+    ) -> AlwaysView {
+        timeline::always_at(frames, &Pace::REST, laps, lap_of(elapsed, period))
+    }
+
+    pub(crate) fn always_visible(
+        frames: &[LoopFrame],
+        period: TimeSpan,
+        laps: Option<NonZeroU32>,
+        elapsed: TimeSpan,
+    ) -> Option<AlwaysView> {
+        timeline::always_visible(frames, &Pace::REST, laps, lap_of(elapsed, period))
     }
 }

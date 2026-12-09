@@ -263,6 +263,7 @@ fn closed_balloon_window_counts_nothing_and_recounts_on_open() {
         balloon_tables: BTreeMap::from([(scope(), table_of(MOUTH))]),
         rng,
         pick_rng: crate::seeded_rng(0),
+        wait_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
         naming_defaults: Default::default(),
     });

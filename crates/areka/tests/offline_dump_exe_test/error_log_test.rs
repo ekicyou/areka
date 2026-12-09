@@ -6,7 +6,8 @@
 use crate::common::{BASE, RED, Row, build_ghost, parse_row, run_areka};
 
 /// 形の誤り 3 つ（知らない `animation-sort`・描かない method の pattern（面 0）・入れ子の循環
-/// （面 10））と、絵の欠け（面 5・土台は描けるので合成は失敗しない）を持つ。
+/// （面 10））と、絵の欠け（面 5・土台は描けるので合成は失敗しない）と、`version` の宣言なしの
+/// 新しい書式（版の食い違い）を持つ。
 const SURFACES: &[&str] = &[
     "animation-sort,sideways",
     "surface0",
@@ -70,8 +71,8 @@ fn warning_and_error_dump_writes_one_csv_line_per_record_and_exits_two() {
     );
     let rows: Vec<Row> = text.split_terminator("\r\n").map(parse_row).collect();
 
-    // 形の誤り 3・絵の欠け 1・無い単独の番号 1。
-    assert_eq!(rows.len(), 5, "1 誤り 1 行: {text}");
+    // 形の誤り 3・絵の欠け 1・無い単独の番号 1・版の食い違い 1。
+    assert_eq!(rows.len(), 6, "1 誤り 1 行: {text}");
     for row in &rows {
         let t = row.time.as_bytes();
         assert!(
@@ -96,13 +97,14 @@ fn warning_and_error_dump_writes_one_csv_line_per_record_and_exits_two() {
     assert!(errors[0].body.contains("nofile.png"), "{}", errors[0].body);
     assert_eq!(
         rows.iter().filter(|r| r.level == "Warning").count(),
-        4,
+        5,
         "ほかは Warning: {text}"
     );
     for want in [
         "animation-sort",
         "描けない描画メソッド",
         "循環",
+        "書式が食い違う",
         "--dump-surface-list で指した面がシェルに無い",
     ] {
         assert_eq!(

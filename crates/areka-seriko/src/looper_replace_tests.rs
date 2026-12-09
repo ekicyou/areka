@@ -49,6 +49,7 @@ fn replace_balloon_tables_keeps_shell_loop() {
         balloon_tables: BTreeMap::from([(scope.clone(), balloon)]),
         rng: always_fire(),
         pick_rng: crate::seeded_rng(0),
+        wait_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
         naming_defaults: Default::default(),
     });

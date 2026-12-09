@@ -12,7 +12,7 @@ use dola::TimeSpan;
 use dola::time::testing::ms;
 use log_capture_kit::{LineFormat, capture_lines};
 
-use super::{AnimationTable, LoopTrigger};
+use super::{AnimationTable, LapLength, LoopTrigger};
 use crate::test_support::{film_sheet, film_world, warns};
 
 use crate::test_support::ANIMATED_PLAYBACK_SHELL as FIXTURE;
@@ -66,12 +66,15 @@ fn film_rows_carry_period_laps_and_picture_frames() {
     assert_eq!(
         rgb[0].trigger,
         LoopTrigger::Always {
-            period: ms(200),
+            lap: LapLength::Fixed(ms(200)),
             laps: None
         }
     );
-    let frames: Vec<(Option<u32>, TimeSpan)> =
-        rgb[0].frames.iter().map(|f| (f.picture, f.wait)).collect();
+    let frames: Vec<(Option<u32>, TimeSpan)> = rgb[0]
+        .frames
+        .iter()
+        .map(|f| (f.picture, f.wait.min()))
+        .collect();
     assert_eq!(frames, vec![(Some(3), ms(0)), (Some(4), ms(100))]);
 
     let alpha = table.part_animations(PartKey::Film(FilmId(ALPHA_WEBP)));
@@ -79,14 +82,14 @@ fn film_rows_carry_period_laps_and_picture_frames() {
     assert_eq!(
         alpha[0].trigger,
         LoopTrigger::Always {
-            period: ms(170),
+            lap: LapLength::Fixed(ms(170)),
             laps: NonZeroU32::new(3)
         }
     );
     let frames: Vec<(Option<u32>, TimeSpan)> = alpha[0]
         .frames
         .iter()
-        .map(|f| (f.picture, f.wait))
+        .map(|f| (f.picture, f.wait.min()))
         .collect();
     assert_eq!(
         frames,

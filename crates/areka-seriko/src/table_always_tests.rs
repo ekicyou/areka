@@ -6,7 +6,7 @@ use areka_emo_compose::{EmoWorld, PartKey};
 use dola::TimeSpan;
 use dola::time::testing::ms;
 
-use super::{AnimationTable, LoopTrigger};
+use super::{AnimationTable, LapLength, LoopTrigger};
 use crate::test_support::{table_and_logs, warns};
 
 use crate::test_support::ANIMATED_PLAYBACK_SHELL as FIXTURE;
@@ -32,14 +32,14 @@ fn exact_always_is_adopted_with_period_and_no_laps() {
     assert_eq!(
         anims[0].trigger,
         LoopTrigger::Always {
-            period: ms(80),
+            lap: LapLength::Fixed(ms(80)),
             laps: None
         }
     );
     let frames: Vec<(i64, TimeSpan, Option<u32>)> = anims[0]
         .frames
         .iter()
-        .map(|f| (f.surface_id, f.wait, f.picture))
+        .map(|f| (f.surface_id, f.wait.min(), f.picture))
         .collect();
     assert_eq!(
         frames,
@@ -130,7 +130,7 @@ fn fixture_table_carries_hand_written_always() {
             .collect()
     };
     let endless = |total| LoopTrigger::Always {
-        period: ms(total),
+        lap: LapLength::Fixed(ms(total)),
         laps: None,
     };
     assert_eq!(always_of(0), vec![(0, endless(200), vec![30, 31])]);
@@ -170,4 +170,25 @@ fn emo2_table_is_continuous_through_animated_parts() {
             "emo2 の面 {id} に always は無い"
         );
     }
+}
+
+/// 範囲を持つ `always` は周ごとに選ぶ周で採る。最小の合計が 0 でも最大の合計が 0 より長ければ採る。
+#[test]
+fn ranged_always_is_adopted_as_paced_when_longest_lap_is_positive() {
+    let text = "surface0\n{\n\
+        animation3.interval,always\n\
+        animation3.pattern0,overlay,10,0-50,0,0\n\
+        animation3.pattern1,overlay,11,0,0,0\n}\n";
+    let (table, logs) = table_and_logs(text);
+    let anims = table.animations(0);
+    assert_eq!(anims.len(), 1, "{logs:?}");
+    assert_eq!(
+        anims[0].trigger,
+        LoopTrigger::Always {
+            lap: LapLength::Paced,
+            laps: None
+        }
+    );
+    assert!(anims[0].has_range());
+    assert!(warns(&logs).is_empty(), "{logs:?}");
 }

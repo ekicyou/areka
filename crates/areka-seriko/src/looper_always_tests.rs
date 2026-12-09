@@ -4,7 +4,8 @@
 //! `refresh`）で踏む。刻みは `on_tick(now)`、乱数は注入列で、どちらも決定論。面の切り替えの出来事の
 //! 時刻は、多くの檻で直前の刻みの時刻。
 
-use dola::time::testing::at_ms;
+use dola::TimeSpan;
+use dola::time::testing::{at_ms, ms};
 use std::collections::BTreeMap;
 
 use areka_emo_compose::{BindSet, Cell, PatternState};
@@ -172,7 +173,8 @@ fn finite_film_restarts_from_head_after_away_and_back_within_one_tick() {
         once(&rt),
         Some(PartAnim::Playing {
             started_at: at_ms(0),
-            acts_through: None
+            acts_through: None,
+            pace: crate::pace::Pace::REST,
         }),
         "見えた出来事の時刻（直前の刻み 0）で生まれる"
     );
@@ -190,7 +192,8 @@ fn finite_film_restarts_from_head_after_away_and_back_within_one_tick() {
         once(&rt),
         Some(PartAnim::Playing {
             started_at: at_ms(150),
-            acts_through: None
+            acts_through: None,
+            pace: crate::pace::Pace::REST,
         })
     );
 
@@ -221,7 +224,8 @@ fn hiding_top_drops_finite_shell_clocks_only() {
         clock(&rt, ENDLESS),
         Some(PartAnim::Playing {
             started_at: at_ms(0),
-            acts_through: None
+            acts_through: None,
+            pace: crate::pace::Pace::REST,
         }),
         "終わりなしは残す"
     );
@@ -238,6 +242,7 @@ fn table_replacement_drops_clocks_of_that_face_kind_only() {
         balloon_tables: BTreeMap::from([(scope(), film_table())]),
         rng: loop_rng,
         pick_rng: crate::seeded_rng(0),
+        wait_rng: crate::seeded_rng(0),
         text_routing: crate::TextRouting::default(),
         naming_defaults: Default::default(),
     });
@@ -257,7 +262,7 @@ fn table_replacement_drops_clocks_of_that_face_kind_only() {
         true,
         None,
         &mut rng,
-        &mut crate::seeded_rng(0),
+        (&mut crate::seeded_rng(0), &mut crate::seeded_rng(0)),
         &crate::test_support::NO_TOP,
         &mut crate::origin::CellHistory::default(),
         &mut PatternState::default(),
@@ -440,5 +445,41 @@ surface103
             at_ms(0),
             "{now}: 始め直さない"
         );
+    }
+}
+
+/// 待ちの最小の合計が 0 で最大の合計が 0 より長い `always` は、周 0 の最初の待ちを過ぎると何度刻んでも
+/// 経過 0 の絵（最後のコマ）のまま欄に載らず、周の長さは 0 にならない（選んだ待ちが 0 の周でも止まらない）。
+#[test]
+fn ranged_always_with_zero_minimum_lap_holds_its_last_frame() {
+    let text = "surface0\n{\nanimation0.interval,always\n\
+        animation0.pattern0,overlay,10,0-50,0,0\n\
+        animation0.pattern1,overlay,11,0,0,0\n}\n\
+        surface10\n{\n}\nsurface11\n{\n}\n";
+    let table = table_of(text);
+    let anim = &table.animations(0)[0];
+    let LoopTrigger::Always { lap, laps } = anim.trigger else {
+        panic!("always で採る: {:?}", anim.trigger);
+    };
+    let period = anim.lap_period(lap);
+    assert!(period > TimeSpan::ZERO, "周の長さ {period:?}");
+    for e in [0, 1, 49, 50, 51, 1000] {
+        assert_eq!(
+            crate::test_support::at_rest::always_visible(&anim.frames, period, laps, ms(e)),
+            Some(crate::timeline::AlwaysView::Frame(1)),
+            "経過 {e}"
+        );
+    }
+
+    let (rng, _) = counting_rng(&[]);
+    let mut rt = LoopRuntime::new(cfg(table, rng));
+    let mut states = empty_states();
+    rt.on_tick(at_ms(0), &mut states);
+    switch(&mut rt, &mut states, SurfaceTarget::Show(0), at_ms(0)).expect("切り替えの Show");
+    // 周 0 は選んだ最初の待ち（0〜50）の間、何も出さないことがある。
+    rt.on_tick(at_ms(50), &mut states);
+    for now in [50, 100, 1000, 1016] {
+        assert!(rt.on_tick(at_ms(now), &mut states).is_empty(), "刻み {now}");
+        assert_eq!(cell(&states, Slot::Shell, 0), None, "刻み {now}");
     }
 }

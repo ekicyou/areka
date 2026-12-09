@@ -10,13 +10,14 @@ use areka_emo_compose::{PartKey, PatternState};
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
-use super::part_calls::run_part_calls;
+use super::part_calls::{Draws, run_part_calls};
 use super::{ClockKey, Label, PartAnim, progress, push_part, unwrite};
 use crate::calls::CallOutcome;
 use crate::origin::CellHistory;
+use crate::pace::Pace;
 use crate::state::Slot;
 use crate::table::LoopAnimation;
-use crate::timeline::{FrameStatus, LoopRng, elapsed_since, frame_at};
+use crate::timeline::{FrameStatus, elapsed_since, frame_at};
 use crate::trigger::{Armed, TalkWindow, log_fired};
 
 /// `runonce`・`periodic`・`talk` を持つ部品なら引き金の状態を返す（無ければ `at` を見え始めの時刻と
@@ -72,7 +73,7 @@ pub(super) fn fire_part_triggers<'a>(
     (scope, slot, part): (&ActorKey, Slot, PartKey),
     at: TimePoint,
     talk: Option<&TalkWindow<'_>>,
-    pick: &mut LoopRng,
+    draws: &mut Draws<'_>,
     history: &mut CellHistory,
     fired: &mut BTreeSet<ClockKey>,
 ) -> (Vec<&'a LoopAnimation>, CallOutcome, Vec<u32>) {
@@ -85,26 +86,28 @@ pub(super) fn fire_part_triggers<'a>(
     let (mut started, mut outcome, mut called) = (Vec::new(), CallOutcome::default(), Vec::new());
     for (started_at, anim) in due {
         let (early, by_call) = run_part_calls(
-            clocks, stopped, pattern, scope, slot, part, anims, started_at, pick, history,
+            clocks, stopped, pattern, scope, slot, part, anims, started_at, draws, history,
         );
         outcome = outcome.then(early);
         called.extend(by_call);
         let key = (part, anim.id);
         let prev = match clocks.get(&key) {
-            Some(&PartAnim::Playing { started_at, .. }) => Some(started_at),
+            Some(&PartAnim::Playing {
+                started_at, pace, ..
+            }) => Some((started_at, pace)),
             _ => None,
         };
-        let playing = prev.is_some_and(|p| {
+        let playing = prev.is_some_and(|(p, pace)| {
             p != started_at
                 && matches!(
-                    frame_at(&anim.frames, elapsed_since(started_at, p)),
+                    frame_at(&anim.frames, &pace, elapsed_since(started_at, p)),
                     FrameStatus::Pending | FrameStatus::Active(_)
                 )
         });
         if !state.commit(anim, started_at, playing) {
             continue;
         }
-        if prev != Some(started_at) {
+        if prev.map(|(p, _)| p) != Some(started_at) {
             if prev.is_some() {
                 progress(
                     clocks,
@@ -126,6 +129,7 @@ pub(super) fn fire_part_triggers<'a>(
                 PartAnim::Playing {
                     started_at,
                     acts_through: None,
+                    pace: Pace::start(anim, started_at, draws.wait),
                 },
             );
         }
@@ -150,7 +154,7 @@ pub(super) fn judge_part<'a>(
     (scope, slot, part): (&ActorKey, Slot, PartKey),
     (origin, at, open): (TimePoint, TimePoint, bool),
     talk: Option<&TalkWindow<'_>>,
-    pick: &mut LoopRng,
+    draws: &mut Draws<'_>,
     history: &mut CellHistory,
     fired: &mut BTreeSet<ClockKey>,
 ) -> Option<(Vec<&'a LoopAnimation>, CallOutcome)> {
@@ -166,7 +170,7 @@ pub(super) fn judge_part<'a>(
         who,
         at,
         talk,
-        pick,
+        draws,
         history,
         fired,
     );
@@ -174,7 +178,7 @@ pub(super) fn judge_part<'a>(
         return None;
     }
     let (late, by_call) = run_part_calls(
-        clocks, stopped, pattern, scope, slot, part, anims, at, pick, history,
+        clocks, stopped, pattern, scope, slot, part, anims, at, draws, history,
     );
     called.extend(by_call);
     heads.extend(anims.iter().filter(|a| called.contains(&a.id)));
