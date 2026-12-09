@@ -16,5 +16,11 @@ mod ledger;
 mod reactor_thread;
 mod runtime_check;
 
+pub use api::{
+    FoundationConfig, FoundationState, ItemId, MenuDescription, MenuItemDescription,
+    NotifyIconSource, Outcome, PartDescription, REQUIRED_RUNTIME, RuntimeCheck, RuntimeVersion,
+    ScreenPoint, StartFailure, UnavailableReason,
+};
+
 #[cfg(test)]
 mod lib_tests;

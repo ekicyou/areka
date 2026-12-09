@@ -1,1 +1,51 @@
 //! 主スレッドと reactor のスレッドの間の線を渡る型。
+
+use std::time::Duration;
+
+use crate::api::{ItemId, PartDescription, ScreenPoint, UnavailableReason};
+
+/// 結果の受け口を引く番号。
+pub(crate) type Ticket = u64;
+
+/// 主スレッド → reactor のスレッド（送った順）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Job {
+    Open {
+        ticket: Ticket,
+        at: ScreenPoint,
+        part: PartDescription,
+    },
+    Close {
+        ticket: Ticket,
+    },
+    Stop,
+}
+
+/// reactor のスレッド → 主スレッド（出た順）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Event {
+    Ready { startup: Duration },
+    PartOutcome { ticket: Ticket, end: PartEnd },
+    Ended(EndCause),
+}
+
+/// 部品の終わり。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PartEnd {
+    Selected(ItemId),
+    Dismissed,
+    Failed { detail: String },
+}
+
+/// スレッドの終わりの理由。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum EndCause {
+    /// 準備が通らず入口を呼ばなかった。
+    Prep(UnavailableReason),
+    /// 入口が Err を返した。
+    EntryFailed,
+    /// 入口が Ok で戻った。
+    Returned,
+    /// 入口の外で panic した。
+    Unwound,
+}
