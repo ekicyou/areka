@@ -10,6 +10,8 @@
 
 行の番号は brief の「2026-12-09 棚卸54の再測定」（`main` `57d06c26`）のもので、設計の段で `main` で測り直す。
 
+この spec は 1 本で進める（ギャップ分析の見立ては 18〜24 タスクで、30 タスクの上限の内。SHIORI リソースの段も含める）。
+
 ### 根拠（ukadoc と SSP の更新履歴）
 
 要件の段の最初の確かめ（brief の Approach）の結果。SSP の振る舞いは参考で、正しいとは限らない（brief の Constraints）。
@@ -69,8 +71,8 @@ brief で決まらない所は、下の仮定で要件を書いた。どれも�
 - **仮定 D（未決 4）**: 記憶の印 `left`／`right`／`none` の語と保存の形は変えない。印は新しい読み（隙間 0 だけが隣り合い）で読み替える。
 - **仮定 E（未決 5）**: SHIORI リソースの値は、最初に窓を見せる前の既定位置に効かせる（見せた後に動かし直さない）。答えが無い・空・読めないときは descript の値へ落とす。
 - **仮定 F（未決 6）**: 左端／右端に沿う設定のスコープでは、`defaulty`・`defaulttop` を使う（ukadoc が無効と書くのは上端／下端に沿う設定のときだけ）。
-- **仮定 G（未決 7）**: 層をまたぐときは層が先（シェルの `defaultleft` はゴーストの `defaultx` に勝つ）。今の areka の決め（`layer_beats_notation`）のまま。
-- **仮定 H（未決 8）**: 読めない値は `warn!` して、その層には書いていないものとして下の層へ落とす。
+- **決め G**: 層をまたぐときは層が先（シェルの `defaultleft` はゴーストの `defaultx` に勝つ）。ukadoc の「`defaultx` が優先」は同じ descript の中の決まり（K5）で、層の順（SHIORI リソース＞シェル＞ゴースト）とは別に書かれている。今の areka の決め（`cascade2` が層ごとに全表記を見る）のままで、コードの直しは要らない。
+- **仮定 H（未決 7）**: 読めない値は `warn!` して、その層には書いていないものとして下の層へ落とす。
 
 ## Requirements
 
@@ -95,7 +97,7 @@ brief で決まらない所は、下の仮定で要件を書いた。どれも�
 
 1. The 窓配置機構 shall 同じスコープの同じ軸の既定位置を、SHIORI リソース＞シェルの descript.txt＞ゴーストの descript.txt の順で、最初に値の在る層から取る。
 2. When 同じ層に同じ軸の 2 つの表記（`defaultx` と `defaultleft`、または `defaulty` と `defaulttop`）があるとき, the 窓配置機構 shall `defaultx`（`defaulty`）を採り、もう一方を使わない。
-3. When 上の層に `defaultleft`（`defaulttop`）だけがあり、下の層に `defaultx`（`defaulty`）があるとき, the 窓配置機構 shall 上の層の `defaultleft`（`defaulttop`）を採る（仮定 G）。
+3. When 上の層に `defaultleft`（`defaulttop`）だけがあり、下の層に `defaultx`（`defaulty`）があるとき, the 窓配置機構 shall 上の層の `defaultleft`（`defaulttop`）を採る（決め G）。
 4. When スコープ 0・1 に `sakura.`／`kero.` の値が無く `char0.`／`char1.` の値があるとき, the 窓配置機構 shall `char0.`／`char1.` の値を使い、両方あれば `sakura.`／`kero.` を採る。
 5. Where スコープの番号が 2 以上, the 窓配置機構 shall `char{番号}.` の値だけを使う。
 
@@ -212,6 +214,7 @@ brief で決まらない所は、下の仮定で要件を書いた。どれも�
 1. When 鎖の決まりを決め直したとき, the defaultx-canon の作業 shall `chain_rule.rs` の説明の ⑵ と ⑶ と道の表を新しい決まりに書き直す。
 2. When 読みを変えたとき, the defaultx-canon の作業 shall `doc/COMPAT_ARCHITECTURE.md` §8 の鎖の決まりの行（174 行）と、それに立つ行（434・435 行）を新しい読みに書き直し、ukadoc との違いが残るならその行に書く。
 3. The defaultx-canon の作業 shall 置き換えた完了した spec の要件（`areka-P0-window-placement` 2.10・`areka-P0-scope-chain-gap` 2.8）と裁定（485・494 ⑵⑶・513・514）を、この spec の文書で名指しする。
+4. When 読みを変えたとき, the defaultx-canon の作業 shall ukadoc の網羅台帳（`doc/ukadoc-coverage/` の既定位置の 4 語の行と SHIORI リソースの同じ語の行）を、この spec で直した状態に書き換え、台帳の整合のテストを緑に保つ。
 
 ### Requirement 13: 決定論のテストと品質の門
 
@@ -220,7 +223,7 @@ brief で決まらない所は、下の仮定で要件を書いた。どれも�
 #### Acceptance Criteria
 
 1. The defaultx-canon の作業 shall 要件 1〜9 の振る舞いの 1 つずつに、それが壊れたら落ちる決定論のテストを置く（値の書式・優先の順・基準点と窓の端・負の値と `-0`・`--`・辺に沿う設定での無効・原点・収める先・鎖の隙間 0・印・SHIORI リソースの層）。
-2. The defaultx-canon の作業 shall 18.10 の表の T4・T9〜T13・T15・T41 の形の行を新しい読みで引き直し、今の読みを固めているテスト（brief とコードの下見が挙げた `chain_rule_tests.rs`・`chain_finalize_*_tests.rs`・`persist_*_tests.rs`・`follow_work_area_clamp_chain_tests.rs`・`crates/areka-runtime/src/frame_chain_*_tests.rs` ほか）を、新しい読みに直すか、意味が無くなったものを外す。
+2. The defaultx-canon の作業 shall 18.10 の表の T4・T9〜T13・T15・T41 の形の行を新しい読みで引き直し、今の読みを固めているテスト（`research.md` 1.8 の一覧。T の番号はテストの名前に付いていないので、振る舞いで対応させる）を、新しい読みに直すか、意味が無くなったものを外す。
 3. When 実装を終えたとき, the defaultx-canon の作業 shall 全体テスト（`pwsh -NoProfile -File tools/test-all.ps1`）を緑にする。
 4. The defaultx-canon の作業 shall 1 ファイル 1,000 行の番人を越えない（`crates/areka-runtime/src/frame/drain_resnap.rs` は 890 行＝足すなら兄弟のファイルへ）。
 5. The defaultx-canon の作業 shall 同じウェーブ C39 の兄弟（`text-reveal-fade`・`currentghost-property-tree`・`hdr-active-color-mode`・`idle-talk-growth`・`reactor-foundation`）の触るファイルに触らず、`Cargo.toml`・`Cargo.lock` を触らず、`doc/COMPAT_ARCHITECTURE.md` では自分の行だけを書き換える。
@@ -234,6 +237,4 @@ brief で決まらない所は、下の仮定で要件を書いた。どれも�
 4. **今までの記憶の印**（要件 7・仮定 D）: 保存の形を変えず、`defaultx≠0` の組に付いた `left` を次の起動から隙間 0 で付け直す（`|defaultx|` ピクセルだけ動く窓がありうる）。案＝隙間 0 で付け直す（推奨）／その組の印を `none` と読む。
 5. **SHIORI リソースを聞く時点**（要件 8・仮定 E）: 今のリソースの道は起動の途中は答えない。仮定＝最初に見せる前に聞き、効かせる。案＝見せる前に待つ（初めの表示がわずかに遅れうる）／descript で見せて答えが来たら 1 回だけ置き直す（窓が跳ぶ）／次に既定位置を使う場面からだけ効かせる。どの時点に聞くかは設計で決めるが、見え方（遅れか跳びか）は討議で選ぶ。
 6. **左端／右端に沿うスコープの `defaulty`**（要件 4.6・仮定 F）: ukadoc は上下に沿う設定のときだけ無効と書く。今の areka は辺のスコープの Y を辺ごとに下から積む。仮定＝`defaulty` を使う。案＝使う／今の積み方のまま（範囲の外に置く）。
-7. **層をまたぐ 2 表記の優先**（要件 2.3・仮定 G）: ukadoc の「同じ軸に…も指定されている場合は defaultx が優先」が層をまたぐかは読み切れない。仮定＝層が先（今の決め）。
-8. **読めない値の落ち先**（要件 1.5・仮定 H）: 仮定＝下の層へ落とす。案＝そのスコープは指定なしにする。
-9. **規模と切り方**: 見立ては 14〜22 タスク。20 を越えるなら、brief の Constraints のとおり「読み取りと既定の並び（要件 1〜5・8・9）」を 1 本目、「鎖の道の決め直し（要件 6・7）」を 2 本目に切ってよい。仮定＝1 本で進める。
+7. **読めない値の落ち先**（要件 1.5・仮定 H）: 仮定＝下の層へ落とす。案＝そのスコープは指定なしにする。
