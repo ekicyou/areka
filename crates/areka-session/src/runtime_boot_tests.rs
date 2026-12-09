@@ -81,6 +81,7 @@ fn rig() -> Rig {
             surface,
             text,
             clock: TalkClock::new(Arc::new(dola::now)),
+            balloon_props: Default::default(),
             move_tx,
             lifecycle_tx,
             zorder_tx,

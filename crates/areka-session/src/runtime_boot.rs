@@ -68,6 +68,7 @@ fn runtime_sinks(
         surface,
         text,
         clock,
+        balloon_props: _,
         move_tx,
         lifecycle_tx,
         zorder_tx,
