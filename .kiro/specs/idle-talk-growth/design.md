@@ -334,7 +334,9 @@ class RigResult:
     talks_on: int
     talks_off: int
     per_talk_kb: float      # (growth_on - growth_off) * 1024 / (talks_on - talks_off)
+    on_per_talk_kb: float   # growth_on * 1024 / talks_on（1 時間の走りの per_talk_kb と同じ作りの数＝比べの相手）
     off_per_min_kb: float   # growth_off * 1024 / 窓の分
+    predicted_slope_mb_min: float  # (per_talk_kb * 後半のトーク／分 + off_per_min_kb) / 1024（後半のトーク／分は引数）
     steps: int              # 経路なしの heap-map の steps
     extents_per_talk_kb: float
     lost_buffers: int
@@ -343,7 +345,7 @@ class RigResult:
 
 def read_run(run_dir: Path, window: RigWindow) -> RunGrowth: ...
 def combine(on: RunGrowth, off: RunGrowth, heap_summary: Path | None) -> RigResult: ...
-def match_hour(result: RigResult, hour_per_talk_kb: float) -> tuple[float, bool]: ...  # (比, ±30% の内か)
+def match_hour(result: RigResult, hour_per_talk_kb: float) -> tuple[float, bool]: ...  # (on_per_talk_kb / hour_per_talk_kb, ±30% の内か)
 ```
 
 - 前提: `procs.csv` と `run.log` が在る。窓の中の private の底が 4 点以上。`talks_on - talks_off >= 1`。
@@ -356,7 +358,8 @@ def match_hour(result: RigResult, hour_per_talk_kb: float) -> tuple[float, bool]
 - 端末へ ASCII の 3 行:
   - `TALK-RIG SPLIT talks_on=<n> talks_off=<n> window_min=<x> growth_on_mb=<x> growth_off_mb=<x>`
   - `TALK-RIG HEAP steps=<n> extents_per_talk_kb=<x> lost_buffers=<n> lost_events=<n>`
-  - `TALK-RIG RESULT code=<n> per_talk_kb=<x> off_per_min_kb=<x> steps=<n> match=<yes|no|-> ratio=<x|-> missing=<…|none> out=<file>`
+  - `TALK-RIG RESULT code=<n> per_talk_kb=<x> on_per_talk_kb=<x> off_per_min_kb=<x> predicted_slope=<x> steps=<n> match=<yes|no|-> ratio=<x|-> missing=<…|none> out=<file>`
+- 比べ（1.7）は要件の字面どおり `on_per_talk_kb`（トークありの走りの増え÷トークの回数）を 1 時間の走りの `per_talk_kb` と比べる。差し引きの `per_talk_kb` は直しの採否に使い、`predicted_slope` は 1 時間の走りの後半の傾きの見込みとして添える。
 - 詳しい一覧（`talk-rig-detail.txt`）: 1 分ごとの底（あり・なし）・窓の中のトークの時刻・`heap-map` の段の一覧の写し。
 
 #### TalkRigSelfTest（`tools/perf/talk_rig_selftest.py`）
@@ -365,13 +368,13 @@ def match_hour(result: RigResult, hour_per_talk_kb: float) -> tuple[float, bool]
 
 #### RigRunProfile（`tools/perf/invoke-perf-run.ps1`）
 
-- 長さ `rig` を足す: 780,000 ms（13 分）。`hour`・`probe` と同じく静寂の確かめを求めない。`-Profile` の説明文に 1 行足す。ほかの長さ・既定・出力は変えない。
+- 長さ `rig` を足す: 780,000 ms（13 分）。`hour`・`probe` と同じく静寂の確かめを求めない。`-Profile` の説明文に 1 行足す。ほかの長さ・既定・出力は変えない。今 984 行で上限 1,000 行に近いので、足すのは長さの表・静寂の免除・`ValidateSet` の 3 か所と説明の数行に留める。
 
 #### HeapTracePorts（`tools/perf/heap-trace.ps1`）
 
 - 足す引数: `-Profile probe|rig`（既定 `probe`。窓の検証の上限を選んだ長さで計る）・`-BinDir`（既定は今の `target\release`。`invoke-perf-run.ps1` へそのまま渡し、pid は `<BinDir>\areka.exe` の所在で探す）・`-NoStack`（直に起こすときは `-stackwalk` を付けない。`-Broker` のときは依頼に `"stack": false` を書く）。
 - 窓の検証の式は今のまま（起動 60 秒＋遅れ＋窓＋120＋30＋60 が長さを越えない）。`rig` では `-DelayMinutes 2 -TraceMinutes 6` が通る。
-- 既定の引数での振る舞いは変えない。自己較正に `rig` の窓の検証と `-NoStack` の引数の組み立てを足す。
+- 既定の引数での振る舞いは変えない。自己較正に `rig` の窓の検証と `-NoStack` の引数の組み立てを足し、probe の長さを走り手の字面で照合している項と同じ照合を `rig` の長さにも足す。
 
 #### BrokerStackOption（`tools/perf/heap-trace-broker.ps1`）
 
@@ -564,7 +567,7 @@ pub(super) struct CageWiring {
 
 ## Performance & Scalability
 
-- 測りの仕掛けの 15 分の内訳（目安・最初の走りで実測）: 起動から定常 1 分・温め 2 分・窓 10 分（記録は 3〜9 分目の 6 分）・読み 1 分以内。トークありは約 6 回／分で、窓の中に約 60 回。トーク 1 回あたり 6.8 KB なら窓で約 0.4 MB。
+- 測りの仕掛けの 15 分の内訳（目安・最初の走りで実測）: 起動から定常 1 分・温め 2 分・窓 10 分（記録は 3〜9 分目の 6 分）・読み 1 分以内。トークありは約 4〜6 回／分（pasta の間隔がトークの終わりから数えるなら 1 本 約 6 秒の分だけ少ない）で、窓の中に約 40〜60 回。トーク 1 回あたり 6.8 KB なら窓で約 0.3〜0.4 MB。
 - 経路なしの記録の行の数は、経路つき（トーク 1 回あたり約 500 万行の見立て）の数分の 1 の見込み。読みが 1 分を超えたら窓を詰める。
 - 檻は 1 本あたり数秒〜数十秒（今の 4 本と同じ形）。
 
