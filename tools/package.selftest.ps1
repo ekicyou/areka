@@ -113,6 +113,7 @@ $checks = [ordered]@{
             'areka.exe' = $gui; 'areka-mcp-bridge.exe' = $gui
             'areka-shiori-host.x86.exe' = $x86; 'areka-shiori-host.x64.exe' = $gui; 'areka-shiori-host.arm64.exe' = $a64
             'ghost/emo2/ghost/master/pasta.dll' = $x86; 'ghost/emo2/ghost/master/descript.txt' = $txt; 'ghost/emo2/install.txt' = $txt
+            'ghost/pasta-in-windows/ghost/master/pasta.dll' = $x86; 'ghost/pasta-in-windows/ghost/master/descript.txt' = $txt; 'ghost/pasta-in-windows/install.txt' = $txt
             'ghost/emo2/readme.txt' = (Read-NarEntry 'readme.txt'); 'ghost/emo2/shell/master/readme.txt' = (Read-NarEntry 'shell/master/readme.txt')
             'balloon/emo2-kakukaku/descript.txt' = $txt; 'balloon/StayseeBalloon/descript.txt' = $txt; 'balloon/areka-balloon/descript.txt' = $txt
             'README.txt' = [IO.File]::ReadAllBytes((Join-Path $root 'dist/README.txt'))
