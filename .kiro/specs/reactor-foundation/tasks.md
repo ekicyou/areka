@@ -7,7 +7,7 @@
 - 本物の入口（`App::run_application`）を呼ぶのは 5 の実機の確かめの在る机の走りだけ。常時のテストからは呼ばない。
 
 - [ ] 1. 土台: crate・依存・WinUI3 の束縛
-- [ ] 1.1 `areka-reactor` の crate を置き、依存を足す
+- [x] 1.1 `areka-reactor` の crate を置き、依存を足す
   - `crates/areka-reactor/` を作り、`publish = false` を理由と同じ行に書く。依存は設計の「Allowed Dependencies」のとおり（`windows-reactor` は `=0.101.0`・根の `[workspace.dependencies]` には足さない）。本体の `Cargo.toml` に `areka-reactor` を 1 行足す
   - `lib.rs` に設計の File Structure Plan の全部のモジュール（`api`・`bridge`・`ledger`・`foundation`・`runtime_check`・`reactor_thread` とその子・`bindings`）を宣言し、中身の無いファイルを置く（後のタスクが `lib.rs` を書き合わない）
   - `cargo tree -d` で `windows-core` が 0.101 の 1 つに解決すること、`areka-shiori-host` と `areka-mcp-bridge` の通常の木に `windows-reactor` が無いことを確かめる
@@ -236,3 +236,6 @@
   - _Depends: 6.1, 6.2, 6.3, 6.4_
   - _Dispatch: standard — 全体の確かめを回して赤を読む_
   - _Requirements: 1.8, 8.5, 8.9, 8.10, 8.11, 9.7, 11.2, 11.9_
+
+## Implementation Notes
+- clippy は `--no-deps` を付けて回す（付けないと既存の `wintf-winmsg-executor` の未使用の定数で `-D warnings` が落ちる）。子の試験のファイル（`*_tests.rs`）の宣言は、試験を持つタスクが親のモジュールに 1 行足す。
