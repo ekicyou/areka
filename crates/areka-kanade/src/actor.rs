@@ -331,6 +331,7 @@ fn drive_translating(
             translated,
             stop,
         } = execute_batch(
+            &st,
             actions,
             shiori,
             sakura,
@@ -459,6 +460,7 @@ struct BatchResult {
 /// 「入れ直すもの」にする。
 #[allow(clippy::too_many_arguments)]
 fn execute_batch(
+    state: &State,
     actions: Vec<Action>,
     shiori: &Sender<ShioriMsg>,
     sakura: &Sender<TalkCommand>,
@@ -525,7 +527,13 @@ fn execute_batch(
                 // last_reply は変えない（SHIORI 往復ではないため再投入対象にならない）。
                 resource_sink(id, outcome);
             }
-            Action::BootDefaultPositions => {}
+            Action::BootDefaultPositions => {
+                let values = crate::actor_resources::boot_default_positions(
+                    shiori,
+                    &state.snapshot_without_talk(),
+                );
+                send_notice(stop_sink, KanadeNotice::DefaultPositions { values });
+            }
             Action::ShioriUnload => {
                 // unload には出所イベントが無いため "Unload" を転記する（Unloading 応答は
                 // origin を参照しないが、契約上必ず値を持たせる）。
@@ -572,6 +580,7 @@ fn execute_actions(
 ) -> BatchResult {
     let seams = TranslateSeams::passthrough();
     execute_batch(
+        &State::initial(),
         actions,
         shiori,
         sakura,

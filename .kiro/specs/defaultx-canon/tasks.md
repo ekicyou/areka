@@ -124,7 +124,7 @@
   - _Dispatch: mechanical — 行動の変種を 1 つ足し列へ差し込む_
   - _Requirements: 8.2, 13.1_
 
-- [ ] 5.3 殻で 16 語を 1 件ずつ往復し、値を通知に載せ、セッションで受ける
+- [x] 5.3 殻で 16 語を 1 件ずつ往復し、値を通知に載せ、セッションで受ける
   - 起動の既定位置の語の共有の定数（`sakura.`・`kero.` の固定 8 件と `char0.`・`char1.` の番号つき 8 件）を公開する
   - 任意の時点の照会の 1 件ぶんの本体を関数に切り出し、5.2 の仮の腕を本体に替えて起動の先読みと共有する（許可の門を通る）。本体は `actor_resources.rs` に置き、`actor.rs`（888 行）は 1,000 行を越えない
   - 通知に既定位置の値の組の変種を足し、`Value` で空でない値だけを入れる（`NoContent`・`Failed`・空は入れない・0 件でも送る）。通知は OnBoot の要求の前に出る。`info!(event = "boot_default_positions", asked = 16, answered)` を 1 行
@@ -241,3 +241,4 @@
 - 3.4: 解き直しは「大きさが採寸と違うとき」を比べず、`Keep(DefaultPosition)` の窓に毎回かける（採寸の大きさは位置の初期化で古くなるため持たない）。横に動かした窓は `Keep` の判定で、縦に動かした窓は既定の Y との比べで外れ、大きさが同じなら解いた位置が今と同じで何も動かない。`boot_chain(…, resolve_from)` で、初めての表示の詰め直しは `first` より前を解き直さない。
 - 4.2: `query_keys` は `Vec<QueryKey>`（`Fixed` は `sakura.`／`kero.` の名・`Numbered(n, word)` は `char{n}.`）を返す。`Fixed` は `ResourceId::Fixed`、`Numbered` は `ResourceId::char_default_position(n, word)` へそのまま写す。窓を解く処理は `reset_pos::solve_seat_placements` で並べ直しと共有。
 - 5.1: `ResourceId::char_default_position(n, word)` は `Option<ResourceId>` を返す（4 語だけ `Some`・ほかは `None`＝許可の門を守る）。呼び手（5.3 の起動の定数・6.2 の照会）は `None` を扱う。
+- 5.3: 起動で 16 件を聞くので、5.4 の時点で kanade の lib 1 本・tests/kanade 7 本（GET の順の檻 3・`common/common_harness.rs` の `single_stop_cause` が `DefaultPositions` の通知を許さない 3・`steady_test.rs` の掃きの許可に `char0.` の語が無い 1）、5.5 の時点で偽 SHIORI の 16 件の不足による areka-session の lib 147 本・areka の bins 168 本が赤。`execute_batch` は `&State` を最初に受ける。

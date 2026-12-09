@@ -845,6 +845,7 @@ fn answered_reaches_the_outlet_with_the_ghost_name_and_keeps_last_reply() {
     let seams = TranslateSeams::passthrough();
 
     let result = execute_batch(
+        &State::initial(),
         vec![Action::ShioriUnload, Action::Answered(answer.clone())],
         &shiori_tx,
         &sakura_tx,

@@ -71,6 +71,8 @@ pub enum KanadeNotice {
     Stopped(KanadeStopped),
     /// 起動の台詞を終えた（起動ごとに 1 回・定常に入った後）。`script` は起動の台本（無ければ `None`）。
     BootTalkEnded { script: Option<String> },
+    /// 起動の先読みで SHIORI が答えた既定位置の値（空でない `Value` だけ・`(語, 値)`・0 件でも送る）。
+    DefaultPositions { values: Vec<(String, String)> },
 }
 
 /// 起動の由来（`KanadeConfig::boot_origin`）。起動の根を選ぶ表の入力。

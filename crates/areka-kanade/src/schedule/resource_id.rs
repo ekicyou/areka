@@ -1,6 +1,29 @@
 //! SHIORI の資源の名前（固定の名前と番号つきの名前）。
 
+use std::sync::LazyLock;
+
 use crate::msg::EventId;
+
+/// 起動の先読みで聞く既定位置の語（`sakura.`・`kero.`・`char0.`・`char1.` × 4 語の 16 件・聞く順）。
+pub static BOOT_DEFAULT_POSITION_IDS: LazyLock<Vec<ResourceId>> = LazyLock::new(|| {
+    let fixed = [
+        "sakura.defaultx",
+        "sakura.defaulty",
+        "sakura.defaultleft",
+        "sakura.defaulttop",
+        "kero.defaultx",
+        "kero.defaulty",
+        "kero.defaultleft",
+        "kero.defaulttop",
+    ]
+    .map(ResourceId::Fixed);
+    let numbered = (0..2).flat_map(|scope| {
+        ["defaultx", "defaulty", "defaultleft", "defaulttop"].map(|word| {
+            ResourceId::char_default_position(scope, word).expect("既定位置の 4 語は作れる")
+        })
+    });
+    fixed.into_iter().chain(numbered).collect()
+});
 
 /// SHIORI の資源の名前。固定の名前は許可表で、番号つきの名前は型で許可の族を示す。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
