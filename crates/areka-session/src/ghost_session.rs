@@ -24,6 +24,8 @@ use crate::boot_resolve::{BalloonDecision, GhostDecision};
 use crate::readme;
 use crate::runtime_boot::CueSinkSources;
 
+#[path = "ghost_session_balloon_props.rs"]
+mod ghost_session_balloon_props;
 #[path = "ghost_session_scope_rect.rs"]
 pub mod ghost_session_scope_rect;
 #[path = "ghost_session_scope_scale.rs"]
@@ -649,10 +651,10 @@ fn boot_wired(
     // 実行系に結びつく窓側の結線（マウス・メニューと枠の登記・置換語・記憶・選択肢の送り）は
     // [`ghost_session_runtime::rewire_runtime_consumers`] が持つ。
     if let Some(runtime) = outcome.ghost.as_ref() {
-        let scope_scale = outcome
+        let tables = outcome
             .wiring
             .as_ref()
-            .map(areka_runtime::frame::RuntimeWiring::scope_scale_table);
+            .map(areka_runtime::frame::RuntimeWiring::property_tables);
         ghost_session_runtime::rewire_runtime_consumers(
             world,
             target.seat,
@@ -660,7 +662,7 @@ fn boot_wired(
             runtime,
             ghost,
             balloon,
-            scope_scale,
+            tables,
         );
     }
     // バルーン選択肢対話配線: mpsc チャネル生成＋`BalloonWiring`／`ChoiceSelectionInbox` を預け、席を据えるとき
