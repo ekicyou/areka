@@ -153,9 +153,7 @@ dependencies = [
  "thiserror",
  "tracing",
  "tracing-subscriber",
- "windows-collections",
  "windows-core 0.101.0",
- "windows-future",
  "windows-numerics",
  "wintf",
  "wintf-winmsg-executor",
@@ -2659,17 +2657,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "086d04809212e8084a3736b19de1c1a9bcd30fbf834eb71375e1f1417201a8ea"
 
 [[package]]
-name = "windows-future"
-version = "0.101.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c1de418ec955682054a08c9a2925719c76af9408397fd89fc7c2418bd3b2551"
-dependencies = [
- "windows-core 0.101.0",
- "windows-link 0.101.0",
- "windows-threading",
-]
-
-[[package]]
 name = "windows-implement"
 version = "0.60.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2786,15 +2773,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "windows-threading"
-version = "0.101.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4e1e41d72a0564ebe2cbb9487ed918acfc71d541683b84816a424dc3c7939592"
-dependencies = [
- "windows-link 0.101.0",
-]
-
-[[package]]
 name = "winnow"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2825,7 +2803,6 @@ dependencies = [
  "tracing-subscriber",
  "windows-collections",
  "windows-core 0.101.0",
- "windows-future",
  "windows-numerics",
  "wintf-winmsg-executor",
 ]

@@ -39,9 +39,6 @@ budouy = { version = "0.2.2", default-features = false, features = ["std", "vend
 windows-core = { workspace = true }
 # SpriteVisual::SetSize の Vector2（wintf と同一の workspace ピン）。
 windows-numerics = { workspace = true }
-# 束縛が名指す WinRT の非同期・集まりの型。
-windows-collections = { workspace = true }
-windows-future = { workspace = true }
 # 結線 API `spawn_emo_text` の戻り値型（JoinHandle——design.md「TextLayerActor」契約）と、
 # 結線層テストの実走 pump（MessageLoop——spawn_ui の drain タスクを実際に駆動して
 # 終了規律 3 ケースを実 channel で再現する。actor-foundation toy(b) の系譜）。
