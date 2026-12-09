@@ -30,7 +30,8 @@ use shiori4_host::shiori4::SHIORI_E_PANIC;
     non_camel_case_types,
     non_upper_case_globals,
     clippy::upper_case_acronyms,
-    clippy::too_many_arguments
+    clippy::too_many_arguments,
+    reason = "テストごとに使う名が違い、束縛を共有するため"
 )]
 #[path = "support/bindings.rs"]
 mod bindings;

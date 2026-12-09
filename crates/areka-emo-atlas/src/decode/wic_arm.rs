@@ -102,7 +102,7 @@ impl WicDecoderArm {
         unsafe {
             converter
                 .Initialize(
-                    &frame.cast::<IWICBitmapSource>()?,
+                    &*frame,
                     target,
                     WICBitmapDitherTypeNone,
                     None::<&IWICPalette>,
@@ -111,7 +111,7 @@ impl WicDecoderArm {
                 )
                 .ok()?;
         }
-        Ok((converter.cast()?, has_alpha))
+        Ok(((*converter).clone(), has_alpha))
     }
 
     /// `decode` と `decode_unmultiplied` の共通の道（変換先の形式だけが違う）。

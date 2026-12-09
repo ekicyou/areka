@@ -5,7 +5,7 @@ use crate::bindings::{
     D2D_SIZE_F, D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_SMALL, D2D1_FIGURE_BEGIN_FILLED,
     D2D1_FIGURE_END_CLOSED, D2D1_SWEEP_DIRECTION_CLOCKWISE, ID2D1Factory, ID2D1Geometry,
 };
-use windows_core::{Interface, Result};
+use windows_core::Result;
 use windows_numerics::Vector2;
 
 /// (0,0)-(width,height) の角丸矩形の path geometry（局所の DIP）。均一も個別も同じ 1 本の道。
@@ -49,6 +49,6 @@ pub(crate) fn rounded_rect(
         corner(pt(tl.0, 0.0), tl);
         sink.EndFigure(D2D1_FIGURE_END_CLOSED);
         sink.Close().ok()?;
-        path.cast()
+        Ok((*path).clone())
     }
 }

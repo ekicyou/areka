@@ -63,7 +63,7 @@ pub(crate) fn load_decoded_bitmap(
     let (converter, _has_alpha) = load_bitmap_source(factory, path)?;
     // SAFETY: factory と converter は生きた COM の参照で、作った画像は戻りの Result が持つ。
     let bitmap = unsafe { factory.CreateBitmapFromSource(converter.get(), WICBitmapCacheOnLoad)? };
-    Ok(WICBitmapSource::new(bitmap.cast::<IWICBitmapSource>()?))
+    Ok(WICBitmapSource::new((*bitmap).clone()))
 }
 
 // ============================================================

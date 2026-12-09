@@ -27,7 +27,6 @@ use std::sync::Arc;
 
 use bevy_ecs::prelude::*;
 use tracing::{debug, error};
-use windows_core::Interface;
 
 use super::metrics::Size;
 use crate::com::wic::{
@@ -179,14 +178,14 @@ impl ColorMapData {
         // α を掛けない BGRA32 に変換（半透明の指定色も元の R,G,B で引くため）
         let converter = factory.create_format_converter()?;
         converter.init(
-            &frame.cast::<IWICBitmapSource>()?,
+            &frame,
             &GUID_WICPixelFormat32bppBGRA,
             WICBitmapDitherTypeNone,
             None,
             0.0,
             WICBitmapPaletteTypeCustom,
         )?;
-        let converted: IWICBitmapSource = converter.cast()?;
+        let converted: &IWICBitmapSource = &converter;
 
         let (width, height) = converted.get_size()?;
         let Some((stride, buffer_size)) =

@@ -21,15 +21,15 @@ pub(crate) fn present_image(
     source: &ID2D1Bitmap1,
     tone: SurfaceTone,
 ) -> Result<ID2D1Image> {
-    let source: ID2D1Image = source.cast()?;
+    let source: &ID2D1Image = source;
     let linear = match tone.mode {
         ComposeMode::U8 => color_managed(
             dc,
-            &source,
+            source,
             DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709,
             DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709,
         )?,
-        ComposeMode::F16 => source,
+        ComposeMode::F16 => source.clone(),
     };
     // SAFETY: Windows API 境界。dc と linear は生きている。
     unsafe {

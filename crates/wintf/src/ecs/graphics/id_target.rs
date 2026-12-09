@@ -197,6 +197,7 @@ impl IdMaskPictures {
         let mut device = None;
         // SAFETY: Windows API 境界。出の先は生きている `Option<ID2D1Device>` 1 つ。
         unsafe { dc.GetDevice(&mut device) };
+        // 同じ装置かを比べるので、Deref でなく QueryInterface(IUnknown) で COM の同一性の参照を取る。
         let device: IUnknown = device
             .ok_or_else(|| Error::from_hresult(E_POINTER))?
             .cast()?;

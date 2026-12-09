@@ -976,7 +976,7 @@ if __name__ == "__main__":
     main()
 ```
 
-### 12.3 出力（2026-12-09・133 秒）
+### 12.3 出力（2026-12-09・681 秒）
 
 ```text
 instructions=30 generated outputs=30
@@ -1194,8 +1194,6 @@ crates/wintf-winmsg-executor/src/util/window.rs:281 [handle .cast()] hwnd: hwnd.
 totals: as H*=8 def handle_from_raw=3 handle .cast()=4
 
 == 6.4 all production .cast() ==
-crates/areka-emo-atlas/src/decode/wic_arm.rs:105 com-qi IWICBitmapSource
-crates/areka-emo-atlas/src/decode/wic_arm.rs:114 com-qi ?
 crates/areka-emo-atlas/src/decode/wic_arm.rs:266 com-qi IWICPixelFormatInfo2
 crates/areka-emo-text/src/viewbox_draw_glyphs.rs:100 com-qi ?
 crates/areka-emo-text/src/viewbox_draw_glyphs.rs:101 com-qi ?
@@ -1207,19 +1205,15 @@ crates/areka-emo-text/src/viewbox_draw_glyphs.rs:201 com-qi ID2D1SolidColorBrush
 crates/areka-emo-text/src/viewbox_draw_underline.rs:237 com-qi IDWriteFontFace4
 crates/areka-emo-text/src/viewbox_draw_underline.rs:291 com-qi ID2D1Brush
 crates/wintf/src/com/display_info.rs:85 com-qi IDisplayInformation5
-crates/wintf/src/com/wic.rs:74 com-qi ?
-crates/wintf/src/com/wic.rs:81 com-qi IWICBitmapSource
-crates/wintf/src/com/wic.rs:90 com-qi IWICBitmapSource
-crates/wintf/src/com/wic.rs:122 com-qi IWICPixelFormatInfo2
+crates/wintf/src/com/wic.rs:119 com-qi IWICPixelFormatInfo2
 crates/wintf/src/com/wuc.rs:86 com-qi ?
-crates/wintf/src/ecs/graphics/color_effects.rs:24 com-qi ID2D1Image
 crates/wintf/src/ecs/graphics/color_effects.rs:83 com-qi ID2D1DeviceContext5
 crates/wintf/src/ecs/graphics/components.rs:121 com-qi crate::bindings::ContainerVisual
 crates/wintf/src/ecs/graphics/composite.rs:318 com-qi ID2D1DeviceContext6
 crates/wintf/src/ecs/graphics/composite.rs:360 com-qi ID2D1DeviceContext6
 crates/wintf/src/ecs/graphics/core.rs:41 com-qi ID3D11Device4
 crates/wintf/src/ecs/graphics/core.rs:176 com-qi IDXGIDevice4
-crates/wintf/src/ecs/graphics/id_target.rs:202 com-qi IUnknown
+crates/wintf/src/ecs/graphics/id_target.rs:203 com-qi IUnknown
 crates/wintf/src/ecs/graphics/offscreen.rs:30 com-qi IDXGIDevice
 crates/wintf/src/ecs/graphics/readback.rs:391 com-qi IDXGISurface
 crates/wintf/src/ecs/graphics/visual_manager.rs:23 com-qi crate::bindings::Visual
@@ -1237,22 +1231,18 @@ crates/wintf/src/ecs/graphics/systems/surface.rs:223 com-qi SpriteVisual
 crates/wintf/src/ecs/graphics/systems/surface.rs:341 com-qi SpriteVisual
 crates/wintf/src/ecs/graphics/systems/visual_sync.rs:183 com-qi ContainerVisual
 crates/wintf/src/ecs/graphics/systems/visual_sync.rs:247 com-qi ContainerVisual
-crates/wintf/src/ecs/graphics/visual/draw/clip_geometry.rs:52 com-qi ?
 crates/wintf/src/ecs/graphics/visual/draw/emit.rs:564 com-qi ?
 crates/wintf/src/ecs/graphics/visual/draw/emit_read.rs:106 com-qi ID2D1DeviceContext6
 crates/wintf/src/ecs/graphics/visual/draw/emit_read.rs:205 com-qi ?
 crates/wintf/src/ecs/graphics/visual/draw/emit_read.rs:372 com-qi ?
-crates/wintf/src/ecs/layout/hit_region/mod.rs:182 com-qi IWICBitmapSource
-crates/wintf/src/ecs/layout/hit_region/mod.rs:189 com-qi IWICBitmapSource
-crates/wintf/src/ecs/widget/bitmap_source/systems.rs:66 com-qi IWICBitmapSource
 crates/wintf-winmsg-executor/src/lib.rs:272 handle->raw ?
 crates/wintf-winmsg-executor/src/util/window.rs:21 handle->raw ?
 crates/wintf-winmsg-executor/src/util/window.rs:227 handle->raw ?
 crates/wintf-winmsg-executor/src/util/window.rs:281 handle->raw ?
-totals: com-qi=51 handle->raw=4 ptr=28
+totals: com-qi=41 handle->raw=4 ptr=28
 
 == 8.9 aarch64 check ==
-cargo check -p areka -p areka-shiori-host --target aarch64-pc-windows-msvc: exit=0 last=Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.40s
+cargo check -p areka -p areka-shiori-host --target aarch64-pc-windows-msvc: exit=0 last=Finished `dev` profile [unoptimized + debuginfo] target(s) in 58.83s
 ```
 
 ### 12.4 結果と読み
@@ -1327,7 +1317,7 @@ lib の単体の試験の組み立て（`unit-test`）は、21 crate のすべ�
 - `wintf` のほかの `as H…` の 4 件は生の値からの作り直しではなく、同じ束縛の取っ手の種の読み替え: `ecs/cursor/image.rs:81` の `icon as HCURSOR`（`CreateIconFromResourceEx` の `HICON` をカーソルとして持つ・0.62 の `HCURSOR(icon.0)`）と、`ecs/tooltip/os.rs:359`・`:374`・`:497` の `font as HGDIOBJ`（`HFONT` を GDI の物の取っ手として渡す・0.62 の `.into()`）。
 - `wintf-winmsg-executor` の `.cast()` 4 件（`lib.rs:272`・`util/window.rs:21`・`:227`・`:281`）は、自分の束縛の `HWND`／`HINSTANCE` を公開の口の生の値 `*mut c_void` へ出す向きの、生のポインタの `cast`（`std` のポインタのメソッド）。違う束縛の取っ手をつなぐものでも、生の値から作り直すものでもない。
 - **取っ手の `.cast()`（違う束縛の取っ手をつなぐもの・`.cast::<H…>()`）: 0**（要件 6.3）。試験の DLL 3 つは試験の部品として数えない（前の spec の数えと同じ）。
-- 本番の `.cast()` は 83: 生のポインタの型の読み替え 28（工場の出の場所の `(&mut x as *mut Option<I>).cast()`・`addr_of_mut!`・`.as_ptr()`・`PCWSTR(id.0.cast())`・`from_ref` の `(inner as *const $inner).cast::<Self>()` ほか）・取っ手から生の値へ 4（上）・COM の QueryInterface 51。QueryInterface はどれも crate の中で使う所の読み替えで、crate をまたぐ受け渡しには使っていない（要件 4.6）。用途ごと:
+- 本番の `.cast()` は 73: 生のポインタの型の読み替え 28（工場の出の場所の `(&mut x as *mut Option<I>).cast()`・`addr_of_mut!`・`.as_ptr()`・`PCWSTR(id.0.cast())`・`from_ref` の `(inner as *const $inner).cast::<Self>()` ほか）・取っ手から生の値へ 4（上）・COM の QueryInterface 41。QueryInterface はどれも crate の中で使う所の読み替えで、crate をまたぐ受け渡しには使っていない（要件 4.6）。用途ごと:
 
 | 用途 | 場所（本番） | 数 |
 |---|---|---|
@@ -1336,10 +1326,10 @@ lib の単体の試験の組み立て（`unit-test`）は、21 crate のすべ�
 | D2D の新しい版の DC と工場を取る（無ければ縮退する所を含む） | `wintf` `com/wuc.rs:86`（`BeginDraw` の DC を `ID2D1DeviceContext3` へ）・`ecs/graphics/color_effects.rs:83`（`5`）・`ecs/graphics/composite.rs:318`・`:360`・`visual/draw/emit.rs:564`・`visual/draw/emit_read.rs:106`・`:372`（`6`）、`areka-emo-text` `viewbox_draw_glyphs.rs:100`・`:101`・`:103`・`:104`×2（`ID2D1DeviceContext4`・`IDWriteFactory4`・`IDWriteTextAnalyzer2`・`IDWriteFactory8`＋`ID2D1DeviceContext7`） | 12 |
 | D3D11／DXGI の装置の別の顔を取る | `wintf` `ecs/graphics/core.rs:41`（`ID3D11Device4`）・`:176`（`IDXGIDevice4`）・`ecs/graphics/offscreen.rs:30`（`IDXGIDevice`）・`ecs/graphics/readback.rs:391`（`IDXGISurface`） | 4 |
 | 描画の効果の物を塗りとして見る | `areka-emo-text` `viewbox_draw_glyphs.rs:193`・`viewbox_draw_underline.rs:291`（`ID2D1Brush`）・`viewbox_draw_glyphs.rs:201`（`ID2D1SolidColorBrush`）・`viewbox_draw_underline.rs:237`（`IDWriteFontFace4`） | 4 |
-| 基のインターフェースへの読み替え（QueryInterface で取っている） | `wintf` `com/wic.rs:74`・`:81`・`:90`・`ecs/layout/hit_region/mod.rs:182`・`:189`・`ecs/widget/bitmap_source/systems.rs:66`（`IWICBitmapSource`）・`ecs/graphics/color_effects.rs:24`（`ID2D1Image`）・`visual/draw/clip_geometry.rs:52`（`ID2D1Geometry`）・`ecs/graphics/id_target.rs:202`（同一性を比べる `IUnknown`）・`visual/draw/emit_read.rs:205`（的の `ID2D1Image` を `ID2D1Bitmap1` へ・派生への読み替え）、`areka-emo-atlas` `decode/wic_arm.rs:105`・`:114`（`IWICBitmapSource`） | 12 |
-| WIC の部品の情報の別の顔 | `wintf` `com/wic.rs:122`・`areka-emo-atlas` `decode/wic_arm.rs:266`（`IWICPixelFormatInfo2`） | 2 |
+| 同一性の比べと派生への読み替え（QueryInterface が要る） | `wintf` `ecs/graphics/id_target.rs:203`（装置が同じかを比べる `IUnknown`・COM の同一性は `QueryInterface(IID_IUnknown)` の参照でだけ決まり、Deref の `IUnknown` はその参照と限らない）・`visual/draw/emit_read.rs:205`（的の `ID2D1Image` を `ID2D1Bitmap1` へ・派生への読み替え） | 2 |
+| WIC の部品の情報の別の顔 | `wintf` `com/wic.rs:119`・`areka-emo-atlas` `decode/wic_arm.rs:266`（`IWICPixelFormatInfo2`） | 2 |
 
-- 4.2 は `areka-emo-text` の基への読み替え 2 つ（`IDWriteFactory2`→`IDWriteFactory`・`ID2D1Bitmap1`→`ID2D1Image`）を `.cast()` から Deref の借りへ替えた。上の「基のインターフェースへの読み替え」の行の 11 か所（`emit_read.rs:205` を除く）も同じ形で Deref の借りにできるが、0.62 から同じ QueryInterface で動きは変わらず、この spec の書き換えの範囲（動きを変えない置き換え）の外として残した。
+- 4.2 は `areka-emo-text` の基への読み替え 2 つ（`IDWriteFactory2`→`IDWriteFactory`・`ID2D1Bitmap1`→`ID2D1Image`）を `.cast()` から Deref の借りへ替えた。完了の前に、基のインターフェースへの読み替えの残り 10 か所（`wintf` `com/wic.rs` 3・`ecs/layout/hit_region/mod.rs` 2・`ecs/widget/bitmap_source/systems.rs` 1（`IWICBitmapSource`）・`ecs/graphics/color_effects.rs` 1（`ID2D1Image`）・`visual/draw/clip_geometry.rs` 1（`ID2D1Geometry`）、`areka-emo-atlas` `decode/wic_arm.rs` 2（`IWICBitmapSource`））も同じ形へ替えた（借りで足りる所は `&x`、持つ値が要る所は `(*x).clone()`＝AddRef だけ）。どれも束縛の Deref の鎖（`IWICBitmapFrameDecode`・`IWICFormatConverter`・`IWICBitmap`→`IWICBitmapSource`、`ID2D1Bitmap1`→`ID2D1Bitmap`→`ID2D1Image`、`ID2D1PathGeometry`→`ID2D1Geometry`）が在り、指示書は広げていない。失敗しない読み替えなので、消えたのは通らない誤りの道だけ。上の表の 2 か所は QueryInterface が要るので残した。
 
 **7.4 0.62 から 0.101 で名前・引数の形・定数の値が変わった所**（各タスクの記録から集めた・同じ値で保った定数を含む）
 
@@ -1369,7 +1359,7 @@ lib の単体の試験の組み立て（`unit-test`）は、21 crate のすべ�
 | 手書きの公開の宣言 | `ecs::world::cost_diag::QueryThreadCycleTime`（公開の `link!`） | 束縛の非公開の名へ移した（公開の `ThreadHandle` は使う所が無い） | 3.11 |
 | `WindowHandle` | 公開の欄 `hwnd` で作る | 欄は非公開。`WindowHandle::from_raw`／`as_raw` を公開（外の crate の試験の支えが偽の取っ手を作るため） | 3.1 |
 | カーソル | `ShellCursorAssets::cursor_for -> HCURSOR` | `Option<CursorHandle>` | 5.1 |
-| 基への読み替え | `IDWriteFactory2`→`IDWriteFactory`・`ID2D1Bitmap1`→`ID2D1Image` を `.cast()`（QueryInterface） | Deref の借り（失敗しないので、0.62 の `device_err("QueryInterface(IDWriteFactory)")` の道は通らない道だった） | 4.2 |
+| 基への読み替え | `IDWriteFactory2`→`IDWriteFactory`・`ID2D1Bitmap1`→`ID2D1Image` を `.cast()`（QueryInterface） | Deref の借り（失敗しないので、0.62 の `device_err("QueryInterface(IDWriteFactory)")` の道は通らない道だった）。`wintf`・`areka-emo-atlas` の基への読み替え 10 か所も完了の前に同じ形へ（WIC の `IWICBitmapSource`・`ID2D1Image`・`ID2D1Geometry`） | 4.2・完了時 |
 | 生成の絞り | — | 表示の構成の bitfield の読み書きの関数は `--filter` で絞れず、別の指示書 `wintf.display_config.txt` と非公開の `mod bindings_display_config;` へ分けた。`IDWriteFontFace4` の引数なしの `GetGlyphImageFormats` は Rust の名 `GetGlyphImageFormats2` で `filter` に書けず、別の指示書 `areka-emo-text.font_face4.txt` へ分けた | 3.11・4.5 |
 | 依存 | `windows` 0.62 の機能の表 | `windows-core`・`windows-numerics`・`windows-collections`（`wintf` の試験と例だけ）0.101。`windows-future` は束縛が名指さなくなったので外した | 1.2・1.3・6.1 |
 

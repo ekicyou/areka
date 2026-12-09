@@ -71,14 +71,14 @@ pub fn load_bitmap_source<F: Interface>(
     unsafe { frame.GetPixelFormat(&mut pre_format) }.ok()?;
     // 番号つきの形式は形式の GUID に α が出ないので、パレットの透明度で決める。
     let has_alpha = if INDEXED_FORMATS.contains(&pre_format) {
-        palette_has_alpha(factory, &frame.cast()?)?
+        palette_has_alpha(factory, &frame)?
     } else {
         pixel_format_has_alpha(factory, &pre_format)?
     };
 
     let converter = factory.create_format_converter()?;
     converter.init(
-        &frame.cast::<IWICBitmapSource>()?,
+        &frame,
         &GUID_WICPixelFormat32bppPBGRA,
         WICBitmapDitherTypeNone,
         None,
@@ -86,10 +86,7 @@ pub fn load_bitmap_source<F: Interface>(
         WICBitmapPaletteTypeMedianCut,
     )?;
 
-    Ok((
-        WICBitmapSource::new(converter.cast::<IWICBitmapSource>()?),
-        has_alpha,
-    ))
+    Ok((WICBitmapSource::new((*converter).clone()), has_alpha))
 }
 
 /// 番号つきの形式（1・2・4・8 ビット）。この集合に入る形式だけパレットを読む。

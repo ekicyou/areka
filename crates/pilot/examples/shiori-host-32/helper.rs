@@ -25,7 +25,8 @@
     non_upper_case_globals,
     clippy::upper_case_acronyms,
     clippy::too_many_arguments,
-    clippy::type_complexity
+    clippy::type_complexity,
+    reason = "例ごとに使う名が違い、束縛を共有するため"
 )]
 #[path = "../../tests/support/bindings.rs"]
 mod bindings;
