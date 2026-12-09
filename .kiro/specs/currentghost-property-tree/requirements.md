@@ -1,0 +1,213 @@
+# Requirements Document
+
+> 本文の実物の確認は **2026-12-09・本ブランチ**（main `b0c2b6df6`）のもの。コードは「何の定義か」（関数名・型名＋ファイルパス）で指し、行番号では指さない。
+> 正典はライブの ukadoc（`https://ukatech.shillest.net/ukadoc-spec/list_propertysystem.html`・2026-12-09 に引き直した・2.8.83 の改訂の後の意味）。ukadoc-mcp の写しのプロパティ節は 2.8.80 の意味（`validwidth` と `validheight` が逆）なので裏取りに使わない。
+> 正典が黙っている所と、brief が決めていない所は「仮定」と書き、末尾の「要件ディスカッションで確かめること」に集めた。
+
+## Project Description (Input)
+
+- **誰が困っているか**: ゴーストの台本（とその作者）。台本は自分のバルーンの状態——文字を書ける幅と高さ・収まる行数・書き始めの点・縦書きかどうか・今の面の番号・窓の位置——をプロパティ `currentghost.balloon.*` で聞き、字数の計算や台本の組み方を変える。MCP の `get_property` で状態を確かめる開発者と自動試験の道具も同じ名前を読む。
+- **今どうなっているか**: areka のプロパティの値の置き場（sylphya）には `currentghost.balloon.scope(ID).*` のうち `rect`・`scaling`（と areka 独自の `currentmonitor.dpi`）しか値が無く、残りを聞くと「値なし」になる。`balloon-vertical-canon` が `.vertical` の導出規則と 2.8.83 の `validwidth`／`validheight`／`lines` の意味を語彙として登記し、値を出すのを本 spec に送っている。値を出す口（聞かれた時に読み手を呼ぶ口と、速い住み場所）は main に着地済み。
+- **何を変えるか**: `currentghost.balloon.scope(ID).*` の 15 項目と `currentghost.balloon.count`・`currentghost.balloon.汎用プロパティ名` の計 17 項目を、実際のゴーストとバルーンの状態から導いて、プロパティを読む既存の道で読めるようにする。値の無い所は値なしのまま（捏造しない）。詳細は `brief.md`。
+
+## Introduction
+
+### 正典（ukadoc・2026-12-09 に引き直した）
+
+| 名前 | 正典の意味（要約） | 入った版 |
+|---|---|---|
+| `currentghost.balloon.汎用プロパティ名` | 今のゴーストのバルーンの情報を汎用プロパティ名で取る | — |
+| `currentghost.balloon.count` | 「現在のゴーストのバルーンの数。」 | — |
+| `currentghost.balloon.scope(ID).count` | 「現在のバルーンのバルーン画像数。」 | — |
+| `currentghost.balloon.scope(ID).num` | 「現在のバルーンのID。」 | — |
+| `currentghost.balloon.scope(ID).x`／`.y` | 今のバルーンの X／Y 座標 | 2.8.39 |
+| `currentghost.balloon.scope(ID).validwidth` | 文字を書ける幅（basepos に関係なく書ける範囲の全体・スクロールの後と同じ）。縦書きでは列が並ぶ方向（右から左）の幅 | — |
+| `currentghost.balloon.scope(ID).validwidth.initial` | 同じ幅を文字の書き始めの点（`basepos.x`）から測ったもの。縦書きでは 1 列目の書き始めから | 2.3.72 |
+| `currentghost.balloon.scope(ID).validheight` | 文字を書ける高さ（basepos に関係なく・スクロールの後と同じ）。縦書きでは 1 列の長さ（スクロールしても変わらない） | — |
+| `currentghost.balloon.scope(ID).validheight.initial` | 同じ高さを `basepos.y` から測ったもの（スクロールの前と同じ）。縦書きでは字送りの書き始めから測った列の長さ | 2.3.72 |
+| `currentghost.balloon.scope(ID).lines` | 収まる最大の行数（basepos に関係なく・スクロールの後に見える行数）。縦書きでは列の数 | — |
+| `currentghost.balloon.scope(ID).lines.initial` | 書き始めの点を考えた行数（スクロールの前に見える行数）。縦書きでは列の数 | 2.3.72 |
+| `currentghost.balloon.scope(ID).basepos.x`／`.y` | 文字を書き始める点。バルーンの画像の左上が原点。書ける範囲の端とは限らない。縦書きでは `x` が 1 列目の右端、`y` が字送りの書き始め | 2.3.72 |
+| `currentghost.balloon.scope(ID).char_width` | バルーンの標準のフォントで半角 1 字の幅。等幅なら字の高さの半分、プロポーショナルなら半角の `A`〜`Z` の幅の平均 | — |
+| `currentghost.balloon.scope(ID).background.color` | バルーンの背景の色を `R,G,B` で。最も多い色か平均の色で、SSP 2.7.81 は最も多い色 | 2.7.81 |
+| `currentghost.balloon.scope(ID).vertical` | 縦書きなら `1`、横書きなら `0`。1 行に入る字数は縦書きなら `validheight`、横書きなら `validwidth` で求める | 2.8.80（2.8.83 で改訂） |
+
+- 正典は、スコープが無いとき・バルーンが出ていないときに何を返すかを書いていない。値の単位（画像の画素か、画面の拡大率をかけた画素か）も書いていない。
+- `validwidth`／`validheight`／`lines` は **2.8.83 の改訂の後の意味（画面の上の向きが基準）** を採る（`balloon-vertical-canon` の要件 8・疑義 SC3／SC4／SC13・`doc/COMPAT_ARCHITECTURE.md` 8 節の該当行が正本）。
+
+### 実物で確かめた点（2026-12-09）
+
+1. **値を出す口は在る。** 聞かれた時に登録された読み手を呼ぶ口（`SylphyaReader::register_pull`・`crates/areka-sylphya/src/pull.rs`）と、番人を通らずに読める速い住み場所（`SylphyaReader::register_fast`・`crates/areka-sylphya/src/fast.rs`）。前例は `currentghost.balloon.scope(ID).rect`（`crates/areka-session/src/ghost_session_scope_rect.rs`・聞かれた時に OS へ聞く）と `scaling`（`crates/areka-session/src/ghost_session_scope_scale.rs`・毎フレームの最後に表を書く）。読み手が値を返さなければ「値なし」で答える。
+2. **値の元は散っている。** 書き始めの点と書ける範囲は emo-text の文字の領域（`TextRegion`）、今の面の番号は実行時の結線（`RuntimeWiring` の面の表）、背景の色はバルーンの素材（`BalloonScopeAssets` の背景色＝今は面 0 の画像の原点の画素）、書字方向は emo-text の決定（`WritingDirectionDecision::vertical_property_value` が唯一の記述点・まだどこからも呼ばれていない）、バルーンの名前と作者はゴーストの席の今のバルーン（`GhostSeatCurrent`）と descript の読み（`areka_ghost::catalog::Identity`）。収まる行数と半角 1 字の幅は今どこでも数えていない。
+3. **会話中にバルーンの大きさは変わらない。** 書ける範囲が変わるのは面の切り替え（`\b[ID]`）・バルーンの切り替え・ゴーストの切り替えと読み直しだけ。画面の拡大率が変わっても画像の画素の値は変わらない。
+4. **書字方向は起動時に 1 回決まる**（`balloon-vertical-canon` の要件 9・裁定 5「会話中の書字方向の切り替えは実装しない」）。
+5. **シェルの絵の中の箱**（`balloon.名前` ブレス・`\b[名前]`）はシェルの窓の子として描かれ、バルーンの窓を持たない＝`balloon.scope(ID)` の scope ではない。
+6. **網羅台帳**（`doc/ukadoc-coverage/ledger/property.toml`）で持ち主が本 spec の行は 59。本 spec の 17 項目の行は 17、`currentghost.balloon.mousecursor.*` が 4、残り 38 は他の spec の分（`currentghost-property-others` の 34・`scope-currentmonitor-property` の 4）で持ち主が古い。
+
+## Boundary Context
+
+- **In scope**:
+  - 次の 17 項目の値を導いて読めるようにすること——`currentghost.balloon.scope(ID).` の `background.color`・`basepos.x`・`basepos.y`・`char_width`・`count`・`lines`・`lines.initial`・`num`・`validheight`・`validheight.initial`・`validwidth`・`validwidth.initial`・`vertical`・`x`・`y`（15）、`currentghost.balloon.count`、`currentghost.balloon.汎用プロパティ名`。
+  - スコープの数え方と、値の無い場面の答え方（捏造しない）。
+  - 網羅台帳の本 spec の行の状態と、持ち主が古い行の付け替え・`doc/COMPAT_ARCHITECTURE.md` 8 節の該当行の書き直し。
+- **Out of scope**:
+  - `currentghost.balloon.scope(ID).rect`（`mcp-scope-rect-property` が着地済み）・`.scaling` と areka 独自の `.currentmonitor.dpi`（`shell-scale-linkage` が着地済み）。
+  - `currentghost.balloon.mousecursor.*` の 4 項目（仮定: `currentghost-property-others` へ渡す・Requirement 9）。
+  - `currentghost.scope(ID).*`・`currentghost.mousecursor.*`・`currentghost.seriko.*`・`currentghost.shelllist.*`・`currentghost.status`・`currentghost.汎用プロパティ名`（`currentghost-property-others`）、`currentghost.scope(ID).currentmonitor` の残り（`scope-currentmonitor-property`）、`currentghost.seriko.zorder`（`zorder-property`）。
+  - プロパティを読む道そのもの（MCP の `get_property`・ゴーストの `\![get,property,…]`・SHIORI の `GetProperty` ほか。完了 spec `property-query-channels` ほかが持つ）。
+  - プロパティへの書き込みの効果（本 spec の 17 項目は正典に書き込みの定めが無い）。
+  - 書字方向の決め方そのもの・バルーン定義の読み（`balloon-vertical-canon` ほか完了 spec）・窓の配置（placement 系）。
+  - シェルの絵の中の箱（`balloon.名前` ブレス・`\b[名前]`）の寸法や状態。
+- **Adjacent expectations**:
+  - 書字方向の確定結果は `balloon-vertical-canon` の決めに従う（`vertical_lr` も縦書き・起動時に 1 回決まる）。書き始めの点は `areka-P0-balloon-origin-outside-validrect` の決め（宣言が書ける範囲の外なら書き始めの角へ落とす）に従う。
+  - C39 の並走の約束を設計の制約として引き継ぐ: emo-text の actor（`actor_box.rs`・`actor_present.rs`）のファイルを直に書き換えない・`areka-session` にクレートの依存を足さない（文字の側の値は今ある `areka-runtime` の道を通す）。
+
+## Requirements
+
+### Requirement 1: 読める名前と読む道
+
+**Objective:** ゴーストの台本の作者として、自分のバルーンの状態を正典の名前で聞いたときに今の状態の値が返ることを求める。SSP 向けに書いた台本の字数の計算や組み方を areka でもそのまま使えるようにするため。
+
+#### Acceptance Criteria
+
+1. When ゴーストの台本または外の道具が本 spec の 17 項目のいずれかを読んだとき, the areka shall そのゴーストの今の状態から導いた値を返す（導けない場面は Requirement 2 に従う）。
+2. The areka shall 同じ名前を、プロパティを読む既存のすべての道（MCP の `get_property`・ゴーストの `\![get,property,…]`・SHIORI の `GetProperty`）で同じ時点に読んだとき同じ値を返す。
+3. The areka shall 名前の大文字と小文字の違いを、プロパティの既存の名前の読みと同じく区別しない。
+4. If ゴーストの台本が本 spec の 17 項目へ書き込もうとしたとき, the areka shall 現行の「書き込めない正典の名前」の扱い（受け取って記録に警告を残し、値を変えない）を変えない。
+5. The areka shall 数の値を前ゼロも空白も無い 10 進の整数の文字で返す（負の数はそのまま `-` を付ける）。
+6. The areka shall 本 spec の 17 項目の外の名前（`rect`・`scaling`・`currentmonitor.dpi` ほか）の今の答えを 1 つも変えない。
+
+### Requirement 2: スコープの数え方と値の無い場面
+
+**Objective:** ゴーストの台本の作者として、どのスコープが値を持ち、値が無いときにどう答えるかが決まっていることを求める。無いスコープに作り物の値が返って字数の計算を誤らないようにするため。
+
+#### Acceptance Criteria
+
+1. The areka shall `scope(ID)` の ID を、そのゴーストの中でバルーンの窓を持つスコープ（本体 0・相方 1・3 人目以降 2〜・台本で後から足したスコープを含む）の番号として読む。
+2. If 聞かれた ID のスコープがバルーンの窓を持たないとき, the areka shall `currentghost.balloon.scope(ID).*` の 15 項目すべてを値なしで答える（`currentghost.balloon.scope(ID).rect` の今の答え方と揃える）。
+3. If ID が負の数・数でない・空のとき, the areka shall 値なしで答える。
+4. When ID に前ゼロが付いているとき（例 `scope(00)`）, the areka shall 前ゼロを外した番号と同じ値を返す。
+5. While スコープのバルーンの窓は在るが画面に出ていないとき, the areka shall 出ているときと同じ値を返す（仮定: `rect` の前例と SSP の測り「出ていないバルーンでも窓の矩形を答える」に揃える）。
+6. If 項目の値の元がまだ決まっていないとき（例: バルーンの定義がまだそのスコープへ当たっていない・書字方向が決まっていない）, the areka shall その項目を値なしで答え、値を推し量って作らない。
+7. The areka shall 値なしの答えを、プロパティの既存の「値なし」と同じ形で返す（MCP は `NG:Cannot find such property name.`・ゴーストの道は既存のプロパティが無いときの失敗）。
+
+### Requirement 3: バルーンの窓の位置 `x`・`y`
+
+**Objective:** ゴーストの台本の作者と自動試験の道具として、バルーンの窓が画面のどこに在るかを 1 つずつの数で読めることを求める。
+
+#### Acceptance Criteria
+
+1. When `currentghost.balloon.scope(ID).x`／`.y` が読まれたとき, the areka shall そのスコープのバルーンの窓の今の左端／上端を返す。
+2. The areka shall `x`・`y` の座標の系を `currentghost.balloon.scope(ID).rect` と同じ（主の画面の左上を原点とする、物理の画素の仮想画面の座標）にする。
+3. The areka shall 同じ時点に読んだ `x`・`y` を、`rect` の 1 つ目と 2 つ目の数と一致させる。
+4. If OS から窓の位置が読めなかったとき, the areka shall `x`・`y` を値なしで答える（`rect` の今の答え方と揃える）。
+
+### Requirement 4: 文字を書ける範囲と書き始めの点
+
+**Objective:** ゴーストの台本の作者として、バルーンの中で文字を書ける幅・高さと書き始めの点を、2.8.83 の正典の意味で読めることを求める。縦書きと横書きで字数の計算を切り替えられるようにするため。
+
+#### Acceptance Criteria
+
+1. The areka shall `validwidth`・`validheight`・`lines` とその `.initial` を **画面の上の向き** を基準に答える（2.8.83 の意味・横書きでも縦書きでも `validwidth` は画面の横の長さ、`validheight` は画面の縦の長さ）。
+2. When `validwidth`／`validheight` が読まれたとき, the areka shall そのスコープの今の面のバルーン定義が決める文字を書ける範囲の、書き始めの点に関係のない全体の幅／高さを返す。
+3. When 横書きのスコープの `validwidth.initial`／`validheight.initial` が読まれたとき, the areka shall 書き始めの点（`basepos.x`／`basepos.y`）から書ける範囲の右端／下端までの長さを返す。
+4. When 縦書きのスコープの `validwidth.initial`／`validheight.initial` が読まれたとき, the areka shall 1 列目の書き始め（`basepos.x`＝1 列目の右端）から書ける範囲の左端までの幅／字送りの書き始め（`basepos.y`）から書ける範囲の下端までの長さを返す。
+5. When `basepos.x`／`basepos.y` が読まれたとき, the areka shall そのスコープで実際に使っている文字の書き始めの点（`origin` の宣言が書ける範囲の外にあるときは書き始めの角へ落とした後の点）を、バルーンの画像の左上を原点として返す。
+6. The areka shall 本要件と Requirement 5 の長さと点を、同じ単位で返す（仮定: バルーンの画像の画素＝作者がバルーン定義に書いた数の単位で、画面の拡大率をかけない）。
+7. The areka shall `validwidth.initial` が `validwidth` を、`validheight.initial` が `validheight` を超えない値を返す（書き始めの点が書ける範囲の中に在るので）。
+
+### Requirement 5: 収まる行数と半角 1 字の幅
+
+**Objective:** ゴーストの台本の作者として、バルーンに収まる行数（縦書きでは列の数）と、標準のフォントでの半角 1 字の幅を読めることを求める。1 行の字数と行数を見積もって台本を組めるようにするため。
+
+#### Acceptance Criteria
+
+1. When 横書きのスコープの `lines` が読まれたとき, the areka shall `validheight` に収まる行の数（そのスコープの今の文字の大きさと行の間隔で丸ごと入る行の数）を返す。
+2. When 縦書きのスコープの `lines` が読まれたとき, the areka shall `validwidth` に収まる列の数（今の文字の大きさと列の間隔で丸ごと入る列の数）を返す。
+3. When `lines.initial` が読まれたとき, the areka shall 同じ数え方を書き始めの点から測った長さ（横書きは `validheight.initial`・縦書きは `validwidth.initial`）に当てた数を返す。
+4. The areka shall 収まる数を、実際の表示が改行（縦書きでは改列）する位置と食い違わない数え方で求める（表示では 3 行入るのに `lines` が 2 を返す、またはその逆を起こさない）。
+5. When `char_width` が読まれたとき, the areka shall そのスコープの今の面の標準のフォントで、等幅のフォントなら字の高さの半分、プロポーショナルのフォントなら半角の `A`〜`Z` の幅の平均を、整数に丸めて返す。
+
+### Requirement 6: 書字方向 `vertical`
+
+**Objective:** ゴーストの台本の作者として、自分のバルーンが縦書きかどうかを読めることを求める。`balloon-vertical-canon` の「ゴーストが縦書きを判定して字数の計算を変える」使い方を成り立たせるため。
+
+#### Acceptance Criteria
+
+1. When `currentghost.balloon.scope(ID).vertical` が読まれたとき, the areka shall そのスコープに実際に適用されている書字方向が縦書きなら `1`、横書きなら `0` を返す。
+2. The areka shall areka 拡張の `vertical_lr`（縦書き・列送りが左向き）を縦書きとして `1` で返す。
+3. The areka shall `vertical` の値を `balloon-vertical-canon` が確定した導出規則（唯一の記述点）と一致させ、別の規則を新しく作らない。
+4. If そのスコープの書字方向が決まっていないとき, the areka shall `vertical` を値なしで答える。
+5. While 同じゴーストが起動している間, the areka shall 書字方向が起動時に 1 回決まる今の決めに従い、会話中の面の切り替えで `vertical` を変えない。
+
+### Requirement 7: 面とバルーンの情報
+
+**Objective:** ゴーストの台本の作者として、今の面の番号・面の数・背景の色・バルーンの名前を読めることを求める。台本からバルーンに合わせた文字の色や語りを選べるようにするため。
+
+#### Acceptance Criteria
+
+1. When `currentghost.balloon.scope(ID).num` が読まれたとき, the areka shall そのスコープの今の面の ID（台本の `\b[ID]` で選ぶ番号と同じ数え方）を返す（仮定: 起動直後で `\b` が一度も出ていなければ既定の面の ID）。
+2. When `currentghost.balloon.scope(ID).count` が読まれたとき, the areka shall 今のバルーンがそのスコープに用意している面の画像の数を返す（仮定: そのスコープで `\b[ID]` によって選べる面の画像の数）。
+3. When `currentghost.balloon.scope(ID).background.color` が読まれたとき, the areka shall そのスコープの今の面の背景の色を `R,G,B`（各 0〜255 の 10 進・`,` でつなぎ空白なし）で返す（仮定: 色の決め方は Requirement 10 の議題）。
+4. When `currentghost.balloon.count` が読まれたとき, the areka shall 今のゴーストのバルーンの数を返す（仮定: バルーンの窓を持つスコープの数）。
+5. When `currentghost.balloon.` の後に汎用プロパティ名が付いた名前が読まれたとき, the areka shall 今のゴーストが使っているバルーンについて、その名前の値を今のバルーンの descript などの一次情報源から返す（例 `name`＝バルーンの名前・`path`＝バルーンのフォルダ・`craftmanw`・`craftmanurl`・`homeurl`）。
+6. If 汎用プロパティ名の値の元が今のバルーンに無いとき（descript に書かれていない・areka がその名前の値の元を持たない）, the areka shall その名前を値なしで答える。
+7. If 汎用プロパティ名がバルーンには当てはまらない名前のとき（`sakuraname`・`keroname`・`menu`・`*.bind.menu`・`shiori.変数名` など）, the areka shall 値なしで答える。
+
+### Requirement 8: 値の新しさと読みの速さ
+
+**Objective:** ゴーストの台本の作者として、面やバルーンやゴーストが変わった後に読んだ値が新しい状態を表すことを求める。また台本の読みが描画を待って詰まらないことを求める。
+
+#### Acceptance Criteria
+
+1. When 台本の `\b[ID]` で面が切り替わり表示へ反映されたとき, the areka shall その後に読まれた `num` と、面ごとに決まる項目（`validwidth`・`validheight`・`lines`・各 `.initial`・`basepos.*`・`char_width`・`background.color`）を新しい面の値で返す。
+2. When バルーンが切り替わったとき（バルーンの切り替えの指示・ゴーストの切り替え・読み直し）, the areka shall その後に読まれた本 spec の 17 項目を新しいバルーンの値で返し、前のバルーンの値を残さない。
+3. When ゴーストが切り替わったか読み直されたとき, the areka shall 前のゴーストのスコープの値を新しいゴーストの答えに混ぜない。
+4. When スコープが台本で後から足された、または外されたとき, the areka shall その後の読みでそのスコープの有無を反映する。
+5. The areka shall 本 spec の 17 項目の読みを、描画のスレッドの処理の終わりを待たずに答える（プロパティの値の置き場の今の約束＝読みの道でほかのスレッドへ問い合わせて待たない、を守る）。
+6. When 画面の拡大率だけが変わったとき, the areka shall `x`・`y` を除く本 spec の項目の値を変えない（Requirement 4.6 の仮定の単位のため）。
+
+### Requirement 9: 記録と網羅台帳
+
+**Objective:** 開発者として、どの項目が実装され、どこが正典から離れ、誰が持ち主かが文書と台帳から読めることを求める。
+
+#### Acceptance Criteria
+
+1. The areka ワークスペース shall 網羅台帳の本 spec の 17 項目の行を、実装した状態と読み手の在り処・テストの在り処・正典の URL の証拠つきで更新する。
+2. The areka ワークスペース shall 網羅台帳で持ち主が本 spec のまま古くなっている行を正しい持ち主へ付け替える（`currentghost.scope.*`・`mousecursor.*`・`seriko.*`・`shelllist.*`・`status`・`currentghost.汎用プロパティ名` の 34 行は `currentghost-property-others`、`currentmonitor` の `rect`・`work`・`primary`・`bpp` の 4 行は `scope-currentmonitor-property`）。
+3. The areka ワークスペース shall `currentghost.balloon.mousecursor.*` の 4 行の持ち主を決めて台帳に書く（仮定: `currentghost-property-others`——同 spec の brief の範囲「`balloon.scope(ID).*`・`balloon.汎用`・`balloon.count` 以外」に入り、`currentghost.mousecursor.*` と同じ書き込みの性質を持つため）。
+4. The areka ワークスペース shall `doc/COMPAT_ARCHITECTURE.md` 8 節の `.vertical` の行と `validwidth`／`validheight`／`lines` の行を「未実装（語彙記録）」から実装の状態へ書き直し、本 spec で決めた正典の沈黙の補い（値の単位・値の無い場面・背景の色の決め方・`balloon.count` と `scope(ID).count` の数え方）を同じ節に登記する。
+5. The areka ワークスペース shall 「実導出は `baseware.*` だけ」と書いたままの説明（例 `crates/areka-sylphya/src/vocab/dotted.rs` の `DOTTED_ROOTS` の文書のコメント）を今の状態に直す。
+6. The areka ワークスペース shall `vertical` などの葉の名前を汎用プロパティ名の表（`GENERIC_PROP_NAMES`）へ足さない（仮定: 正典の汎用プロパティ名ではなく `balloon.scope(ID)` の下の葉であり、語彙は網羅台帳の行と読み手で第一級に持つ——`balloon-vertical-canon` の research 6 節の項目 9 の裁定）。
+7. The areka ワークスペース shall シェルの絵の中の箱（`balloon.名前` ブレス・`\b[名前]`）が `balloon.scope(ID)` の scope ではなく本 spec の 17 項目の対象でないことを、同じ 8 節に登記する。
+
+### Requirement 10: 決定論の確かめ
+
+**Objective:** 開発者として、本 spec の値が実機を待たずに決定論のテストで確かめられることを求める。
+
+#### Acceptance Criteria
+
+1. The areka ワークスペース shall 本 spec の 17 項目それぞれについて、値を返す場面と値なしの場面を決定論のテストで確かめる。
+2. The areka ワークスペース shall スコープ 2 つ（本体と相方）のゴーストで、縦書きのスコープと横書きのスコープの両方について `vertical` が書字方向の確定結果と一致することを確かめる。
+3. The areka ワークスペース shall 縦書きと横書きの両方で、`validwidth`・`validheight`・`lines` とその `.initial`・`basepos.*` が 2.8.83 の画面の上の向きの意味に従うことを、数を決めたバルーン定義で確かめる。
+4. The areka ワークスペース shall MCP の `get_property` とゴーストの読みの道が同じ値を返すことを確かめる（前例 `crates/areka/src/mcp/get_property_tests.rs`）。
+5. The areka ワークスペース shall 面の切り替え・バルーンの切り替え・ゴーストの切り替え（または読み直し）の後に、前の値が残らず新しい値が返ることを確かめる。
+6. The areka ワークスペース shall `lines` が表示の改行（縦書きでは改列）の位置と食い違わないことを、同じ文字の大きさと範囲で表示の側の数と比べて確かめる。
+
+## 要件ディスカッションで確かめること
+
+以下は brief と正典で決まらず、仮定を置いて書いた所。要件ディスカッションで決める。SSP の答えで決まるものは、議題の前に SSP の MCP で測る（記憶「意味論は ukadoc から・読めない点は SSP の MCP で測る」）。
+
+1. **値の単位**（Requirement 4.6・8.6）: 仮定＝バルーンの画像の画素（作者の書いた数の単位・拡大率をかけない）。代わり＝画面の拡大率をかけた物理の画素（`x`・`y`・`rect` と揃う）。SSP の拡大率 150% での答えを測ると決まる。
+2. **`background.color` の決め方**（Requirement 7.3）: 正典は「最も多い色か平均の色」・SSP 2.7.81 は最も多い色。areka が今バルーンの背景に使う色は面 0 の画像の原点の画素。仮定＝正典と SSP に揃えて今の面の画像の最も多い色。代わり＝今の背景の色（原点の画素）をそのまま返す（正典から離れるので 8 節に登記）。
+3. **`currentghost.balloon.count` の意味**（Requirement 7.4）: 正典は「現在のゴーストのバルーンの数」とだけ書く。仮定＝バルーンの窓を持つスコープの数。代わり＝インストールされたバルーンの数・ゴーストが持つバルーンの面の数。SSP で測ると決まる。
+4. **`scope(ID).count` と `num` の数え方**（Requirement 7.1・7.2）: SSP の面の ID はスコープで偶数・奇数に分かれる古い数え方（`balloons0`・`balloonk1` ほか）がある。仮定＝`\b[ID]` で台本が書く番号と、そのスコープで選べる面の画像の数。SSP で測ると決まる。
+5. **出ていないバルーン・まだ定義が当たっていないスコープ**（Requirement 2.5・2.6）: 仮定＝窓が在れば出ていなくても答える（`rect` に揃える）、定義が当たる前は定義に依る項目を値なし。
+6. **同じ台本の中での新しさ**（Requirement 8.1）: `\b[2]\![get,property,…num]` のように同じ台本で切り替えの直後に読んだとき、新しい値が見えるべきか。仮定＝表示へ反映された後の読みから新しい値（同じ台本の直後の読みで見えるかは設計で決め、見えないなら 8 節に登記）。
+7. **`lines` の数え方の細部**（Requirement 5.1〜5.4）: 最後の行に行の間隔ぶんの余りが要るか・文字の大きさと行の間隔は今の面の定義のものか。仮定＝表示の改行の位置と食い違わない数え方。SSP の答えと areka の表示の両方と比べて決める。
+8. **`char_width` の丸め**（Requirement 5.5）: 仮定＝整数に丸める（四捨五入）。SSP の答えが整数か小数かを測ると決まる。
+9. **`currentghost.balloon.汎用プロパティ名` で答える名前の範囲と `path` の形**（Requirement 7.5〜7.7）: 仮定＝`name`・`path`・`craftmanw`・`craftmanurl`・`homeurl` と descript に在るもの。`path` の形（末尾の `\` の有無・絶対パス）は他の `path` の前例が areka に無いので SSP を測って決める。
+10. **`currentghost.balloon.mousecursor.*` の 4 行の持ち主**（Requirement 9.3）: 仮定＝`currentghost-property-others`。代わり＝本 spec（読みだけ・書き込みの効果は範囲の外）。
+11. **台帳の古い持ち主の付け替えを本 spec でするか**（Requirement 9.2）: `currentghost-property-others` の brief は「着地時に持ち主を本 spec へ直す」と書く。仮定＝本 spec で今付け替える（持ち主の食い違いを残さない）。代わり＝各 spec の着地に任せる。
+12. **`GENERIC_PROP_NAMES` に `vertical` などを足さない裁定**（Requirement 9.6）: 仮定＝足さない。足すなら件数の檻（`generic_prop_names_match_exactly` ほか）の更新を伴う。
+13. **書字方向が面ごとに違うバルーン**（Requirement 6.5）: 面の切り替えでバルーンの定義が差し替わるので、面ごとに `vertical` が違う定義を書いたバルーンでの表示と `vertical` の関係。仮定＝`balloon-vertical-canon` の決め（起動時に 1 回・面で変えない）に従い、`vertical` は表示に実際に適用されている向きと常に一致する。
