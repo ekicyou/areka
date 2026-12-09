@@ -51,64 +51,6 @@
 
 > **📌 2026-10-01 `/kiro-discovery`（文字の現れ方）からの注記**——新 spec `text-reveal-fade`（字が透明から不透明へ変わる現れ方）が、本 spec と同じ「字の透明度を時間で変える仕組み」と「薄れている途中の字だけを毎コマ描き直す口」を要る。**2 本は同時に走らせず、先に着地した方が作り、後の方が使う**（roadmap「文字の現れ方」節）。
 
-
----
-
-## 2026-10-02 棚卸⑳の再測定（main `03e8d7d6`・α 完成宣言の後）
-
-- 文字まわりの直列の列（`balloon-markers` の後）。透明度を時間で変える仕組みは `text-reveal-fade` と共用＝先に着地した方が作る。棚卸⑳では個別の再測定をしていない。
-
-
----
-
-## 2026-10-04 棚卸㉑の再測定（main `634032f6`・C2 の着地の後）
-
-- 規模: S〜M（6〜9 タスク）。切らない。透明度を時間で変える仕組みを `text-reveal-fade` が先に作る（列で前）なら S。
-- 前提の状態: `balloon-markers`（同じスクロールの部分・手動スクロール）が未着手＝未。`text-reveal-fade` も未（列で前・仕組みを共用）。
-- 崩れた前提／古くなった位置:
-  - 分割での移り先: 見える範囲は `layout.rs` の `LayoutEngine::visible_window`、押し出しの計画は `viewbox.rs`（`ScrollPlanner` の前半・型）と `viewbox_diff.rs`（描き直す範囲の導出）、描画は `viewbox_draw_render.rs`、1 コマの流れは `actor_present.rs`。
-  - **シェル内バルーンの箱が本来の使い手**（参考ゴーストの 2 列の欄）。箱は同じ見える範囲・計画・描画を通る。キーはバルーン定義ごとの値（`ResolvedBalloonText` の側）に載せれば `balloon.名前`ブレスにも書ける（箱の定義も `balloon::parse` を通る）。
-  - 箱だけの論点: 箱の面は表示されている字の矩形でポインタを受ける（`actor_present.rs` の `glyph_cells` → `set_hit_cells`）。薄れている途中の押し出された行を当たりに入れるか。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-emo-text/src/{layout.rs, viewbox.rs, viewbox_diff.rs, viewbox_draw_render.rs, viewbox_draw_plan.rs, actor_present.rs, actor.rs}`＋透明度の仕組み（`text-reveal-fade` が作る新しいファイル）
-  - `crates/areka-parsers/src/balloon/{model.rs, parse.rs}`（areka 独自のキー）
-  - `doc/COMPAT_ARCHITECTURE.md` §8
-- 議題（答えで作業が変わるものだけ）: 箱の当たりの矩形に薄れていく行を入れるか（`text-reveal-fade` と同じ答えにする）。
-- 見つけた穴: なし。
-
-
----
-
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: S〜M（6〜9 タスク）のまま。切らない。
-- 前提の状態: `balloon-markers`（手動スクロール・同じスクロールの部分）と `text-reveal-fade`（透明度の仕組み）は今も未着手＝未。
-- 崩れた前提／古くなった位置:
-  - 見える範囲・押し出しの計画・描画の各ファイル（`layout.rs` の `LayoutEngine::visible_window`・`viewbox.rs`・`viewbox_diff.rs`・`viewbox_draw_render.rs`・`actor_present.rs`）は C3 で無変更＝棚卸㉑の位置がそのまま当たる。`viewbox.rs` の変更は注記の言い換え（「M2」→「α 後」）だけ。
-  - 箱の置き場所は `shell-balloon-frame-align` で「いま表示している絵の番号」から決まるようになった。替わった絵で箱の置き場所が変わる（または箱が無くなる・絵が隠れる）と、次の同期が箱の登録を外して面を片付け、作り直す（`actor_box.rs` の `sync_box_bindings` → `unregister_box`）＝押し出された行が薄れている途中にそうなれば、薄れる層ごと消える。その扱い（消えてよい、で足りる見込み）を要件で一言決める。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-emo-text/src/{layout.rs, viewbox.rs, viewbox_diff.rs, viewbox_draw_render.rs, viewbox_draw_plan.rs, actor_present.rs, actor.rs}`＋`text-reveal-fade` が作る透明度の新しいファイル
-  - `crates/areka-parsers/src/balloon/{model.rs, parse.rs}`・`doc/COMPAT_ARCHITECTURE.md` §8
-- 議題: 棚卸㉑のまま（箱の当たりに薄れていく行を入れるか・`text-reveal-fade` と同じ答え）。
-- 見つけた穴: なし。
-
-
----
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化:
-  - 見える範囲・押し出しの計画・描画（`crates/areka-emo-text/src/layout.rs` の `LayoutEngine::visible_window`・`viewbox.rs`・`viewbox_diff.rs`・`viewbox_draw_render.rs`）は C4 で判定が変わっていない（`layout.rs` は説明の書き直しだけ）。`actor_present.rs` は `budoux-reveal-reflow`（10-06 着地）で「区切り → 配置」が `arrange_lines` へ切り出されたが、押し出しを見つける所（配置の後ろ）は同じ。
-  - 追い風: 文節の折り返しでは、出した字の行の割り当てが途中で変わらなくなった＝「押し出された行」が後から別の行になることが無く、薄れる層の対象が落ち着いた。
-- 触るファイル: 棚卸㉒のまま。透明度の仕組みのファイルは `text-reveal-fade` が作る。本 spec は検査の兄弟のファイルを足す見込み＝**emo-text にファイルを足す**（`lib.rs` の席を使う）。
-- 規模: 6〜9 タスクのまま。
-- 分割の案: 切らない。
-- 先に要るもの: `balloon-markers`（手動スクロール。向こうを 2 本に切るなら前半だけ）と `text-reveal-fade`（透明度の仕組み）＝どちらも未着手。
-- 優先度の区分: A（roadmap「シェル内バルーン」節・開発者「正典にはない項目ですし、独立 spec かも」）。
-- 要件定義のモデル: Opus（仕組みは `text-reveal-fade` に乗る・議題は向こうと同じ答えにする）。
-- 議題: 棚卸㉑のまま。
-- 見つけた穴・古くなった記述: なし。
-
 ## 2026-10-23 `pasta-in-windows-verification` からの申し送り（タスク 5.3・開発者 「0.1.0までに解決しない場合、独立して起票せよ」「原則として、すべての申し送りが0.1.0に解決するのであれば承認する。申し送り漏れはダメですよ。」）
 
 - 矢印と手動スクロールは v0.1.0 の新しい spec `balloon-scroll-arrows` へ切り出した（`balloon-markers` の前半）。本 spec の上流は同 spec になった（`balloon-markers` の後半は待たない）。
@@ -120,3 +62,16 @@
 - `PositionedLine` に `ink_overhang`（インクの下端が行の矩形の下端より外にある量）と `ink_top_inset`（行の矩形の上端から字のインクの上端までの量）が増えた。どちらも横書きだけで、縦書きは 0。
 - 参照: `.kiro/specs/completed/bottom-row-text-clip/design.md` の「設計の討議で決めたこと」8 と「純粋層 > LineInkCount」。
 - 見直しが要る論点: 送りの動きを寄せた窓へ向けて補間するときの終点（寄せた位置）。また、寄せない窓でも拡大率が半端なとき送りの位置の端数が描く段の `round` で最大 0.5 装置の画素だけ下へ戻る。最下行のインクが境界のすぐ内側（0.5 装置の画素未満）にあるときに薄い縁が欠けうる（直しの前からの普通の送りの丸め）。直すなら要件の段で扱う。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+
+- 前提の変化: 上流の `balloon-scroll-arrows` は着地した（手動の送りは `crates/areka-emo-text/src/actor_scroll.rs`・`scroll_marker.rs`）＝待つものは透明度の仕組み（`text-reveal-fade`）だけ。文字の層は wintf の描画の木へ移り（`balloon-text-visual-tree`）、送りは送りの節の位置を動かす写しになった。面から外れた行は `viewbox_diff.rs` の `collect_lines` に入らず、`viewbox_draw_nodes.rs` の同期が行の節を消す＝押し出された行を薄れさせるには、その節を消さずに残して節の不透明度（wintf の `Visual::set_opacity`）を下げる形が近い。押し出しの計画の `viewbox_draw_plan.rs` は消えた。
+- 前提の変化（続き）: 待機の門（`idle-cpu-load`）で、文字の層は前と同じフレームを描かず（`actor_frame_whole.rs`）、次のフレームは次に現れる字の時刻にだけ起こす（`crates/areka-runtime/src/frame/scale_text.rs` の `next_reveal`）。字が出切った後の押し出しの薄れには、終わるまで毎フレーム起こす口が要る（`text-reveal-fade` が作る口に乗せる）。見える窓は `layout.rs` の `visible_window_scaled`（寄せつき・申し送りの節のとおり）。
+- 触るファイル: `crates/areka-emo-text/src/{viewbox_diff.rs, viewbox_draw.rs, viewbox_draw_nodes.rs, actor_present.rs, actor_frame_whole.rs, actor_scroll.rs（手動の送りとの合わせ）, actor.rs, layout.rs（読むだけで済めば触らない）, lib.rs}`＋検査の新しいファイル（**emo-text にファイルを足す**）・`crates/areka-runtime/src/frame/scale_text.rs`（`text-reveal-fade` の口で足りれば触らない）・`crates/areka-parsers/src/balloon/{model.rs, parse.rs}`・`doc/COMPAT_ARCHITECTURE.md` §8。依存のクレートは足さない。
+- 規模: 7〜10 タスク（棚卸㉓は 6〜9・行の節を残す分を足した）。分割の案: 切らない。
+- 先に要るもの: `text-reveal-fade`（透明度の仕組みと毎フレーム起こす口・触るファイルも重なる＝同じウェーブに並べず後に取る）。`idle-talk-growth` の直しの候補（`viewbox_draw.rs`）とも重なりうる。
+- 優先度の区分: A（roadmap「シェル内バルーン」節・開発者「正典にはない項目ですし、独立 spec かも」）。
+- 要件定義のモデル: Opus（仕組みは `text-reveal-fade` に乗る）。
+- 決めの持ち越し: キーはバルーン定義ごとの値（`actor.rs` の `ResolvedBalloonText` の側）に載せる＝箱の定義（`balloon.名前`ブレス）にも書ける。本来の使い手はシェル内バルーンの箱（参考ゴーストの 2 列の欄）。
+- 議題: 箱の当たりの矩形に薄れていく行を入れるか（`text-reveal-fade` と同じ答え）。押し出された行が薄れている途中に箱の登録が外れたら（`actor_box.rs` の `sync_box_bindings` → `unregister_box`）薄れる層ごと消えてよいか（消えてよい、で足りる見込み）。
+- 見つけた穴・古くなった記述: Upstream の `balloon-markers` は `balloon-scroll-arrows`（着地済み）に替わった。Current State の「`viewbox.rs` の整数 px のずらし描き」は古い（送りの節を動かす写し）。

@@ -93,18 +93,6 @@
   5. 外から来た台本（MCP の `sakurascript`）が入力欄を開いてよいか。`script-security-level` が着地するまでの扱い。
 - **ukadoc の照合**: ukadoc「さくらスクリプト」の `\![open,inputbox,ID,表示時間,テキスト,オプション,...]`・`\![close,inputbox,ID]`・`\![open,passwordinput,…]`・`\![open,dateinput,…]`・`\![open,timeinput,…]`・`\![open,sliderinput,…]`・`\![open,ipinput,…]`・`\![open,teachbox]`、「SHIORI Event」の `OnUserInput`・`OnUserInputCancel`・`inputbox.autocomplete` を ukadoc MCP で確かめた。`--option=` に書ける語の一覧は確かめていない（例の `noclose` だけ）。
 
-## 2026-10-11 棚卸㉔の再測定（main `7c5469f3`）
-
-- 前提の変化:
-  - `anchor-tag-canon`（10-10）が着地した。行数: kanade の `schedule/events.rs` 845・`msg.rs` 930・`schedule/mod.rs` 969。`emo2_boot/mod.rs` 911・`consumer_ledger.rs` 943（変わらず）。
-  - 議題 3 の手本が増えた: アンカーは「`On` で始まる ID はその名前のイベントを 1 本だけ・それ以外は 2 段」を、帳簿を持たず段の記憶だけで扱う（kanade の `schedule/anchor.rs`）。`On` で始まる ID を通す決まりは選択肢と同じ関数（`is_allowed_choice_event`）で、イベント名の型の任意の名前の側（`msg.rs` の `EventId`）は「作者が ID に書いた名前」として選択肢とアンカーが共用している＝入力欄の ID も同じ道に乗せられる。
-  - 入力の種類を新しいファイルに置く前例もできた（kanade の `src/anchor_input.rs`）。それでも `msg.rs`（知らせの 1 行と名前）・`schedule/mod.rs`（入力の種類・状態の欄・振り分けの腕）・`lib.rs` には数行ずつ足している。
-- 触るファイル: 棚卸㉓のとおり。kanade は新しいファイルと `schedule/events.rs` のほかに、上の 3 つ（`msg.rs`・`schedule/mod.rs`・`lib.rs`）に数行ずつ。
-- 規模: 棚卸㉓のまま（OS 標準の部品なら 12〜16 タスク）。
-- 先に要るもの: 働きの上では無い。同じウェーブに置けない相手: `mcp-kanade-tools`・`mouse-click-wheel-events`・`script-security-level`（kanade の `schedule/events.rs`・`schedule/mod.rs`・`msg.rs`）・`mcp-reload`・`sakura-time-critical`・`sakura-time-directives`（`consumer_ledger.rs`）。`mcp-kanade-tools` が `msg.rs` と `schedule/mod.rs` を分けた後に着手するのが安い。重なり 0: `mcp-receiver-bugs`・`mcp-stdio-bridge-residue`・`check-script-arg-checks`（`doc/ssp-mcp/areka-tools.md` の受け取り手の数の 1 行を向こうに預ければ）。
-- 優先度の区分: C のまま。要件定義のモデル: Fable のまま。
-- 見つけた穴・古くなった記述: 棚卸㉓の測定は、入力の種類を足すと触ることになる kanade の `msg.rs`・`schedule/mod.rs`・`lib.rs` を挙げていなかった。Adjacent の `anchor-tag-canon` は着地済み。
-
 ## 2026-10-23 `pasta-in-windows-verification` からの申し送り（タスク 5.3・開発者 「0.1.0までに解決しない場合、独立して起票せよ」「原則として、すべての申し送りが0.1.0に解決するのであれば承認する。申し送り漏れはダメですよ。」）
 
 - `communicatebox`（`\![open,communicatebox]`・`\![close,communicatebox]`・`OnCommunicate`・`OnCommunicateInputCancel`・バルーンの `communicatebox.*`）は v0.1.0 の新しい spec `balloon-communicatebox` が持つ（ぱすたの縦書きのバルーンが鍵を持つ・`verification.md` 10 節）。areka で初めての文字の入力欄の部品は同 spec が先に作る＝本 spec は同 spec の後に置き、その部品を使う。
@@ -112,3 +100,9 @@
 ## 2026-11-01 棚卸㉝の後の開発者の決め
 
 2026-11-01 開発者の承認（棚卸㉝の後・ツールチップは「境界領域です。リアクター描画にした方が良い可能性がある。WinUIで描画できる要素ですからね」）＝v0.3.0 から windows-reactor 待ちの段へ移した。入力欄は WinUI3 で描ける部品で、`balloon-communicatebox` と同じ扱い。windows-reactor のアプリ化の仕様が下りてきたら測り直す。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+- **前提の変化**: 入力欄は windows-reactor で描く決め（棚卸54）＝フライアウトは `areka-reactor` に集める。棚卸㉓の議題 1（OS 標準の部品か、バルーンに合わせた箱か）は「`areka-reactor` の WinUI3 の入力の部品」の向きに答えが寄った（決めは要件の段）。部品は先に `balloon-communicatebox` が作り、本 spec はそれを使う（2026-10-23 の申し送りのまま）。
+- **先に要るもの**: `reactor-foundation`・`balloon-communicatebox`。
+- **前の再測定から引き継ぐこと**: `On` で始まる ID は選択肢・アンカーと同じ道（`is_allowed_choice_event`・`msg.rs` の `EventId`）に乗せられる。入力の種類は新しいファイルに置き、kanade の `msg.rs`（675）・`schedule/mod.rs`（758）・`lib.rs` に数行ずつ・`schedule/events.rs`（986・上限の近く）に数行。受け手の表は `crates/areka-runtime/src/consumer_ledger.rs`（419）へ移っている（棚卸㉓の `emo2_boot/consumer_ledger.rs` は古い）。
+- **規模**: 12〜16 のまま（入力の部品を `balloon-communicatebox` が作るので下振れの見込み）。**優先度の区分**: C のまま。**要件定義のモデル**: Fable のまま。

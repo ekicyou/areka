@@ -1,0 +1,65 @@
+# Brief: reactor-settings-window
+
+> 起票: 2026-12-09（棚卸54・開発者の決め「暫定でGO」「メニューから行く設定画面から始める」）。windows-reactor の 3 本の 3 本目。予約「設定画面と設定ファイル」の最初の 1 本。区分 A。
+
+## Problem
+areka には設定画面が無い。利用者が変えたい値は、記憶のファイルを手で書くか、MCP の `set_property` か、環境変数でしか変えられない。設定画面を待っている spec が複数ある（下の Downstream）。予約「設定画面と設定ファイル」は、少なくとも次を引き取ると決まっている: `shell-balloon-scale-setting` のゴーストごとの表示倍率と「バルーンも連携する」の入口（2026-10-17 開発者「設定画面を待つ」）・動く絵の 3 つの上限（今は環境変数）。
+
+## Current State
+- 右クリックメニューの枠は `crates/areka/src/menu/mod.rs` の `Frame`（14 種・並びは `Frame::ORDER`）。項目名は `menu/captions.rs` の表（SHIORI のリソース `*.caption` と既定の文）。項目を足すには枠を 1 つ足し、動作を `menu/*_frame.rs` に置く（前例: `readme`＝説明書）。
+- 正典（ukadoc MCP で確かめた）: SHIORI のリソース `configurationbutton.caption`（「設定の名称」・オーナードローメニュー項目名）。さくらスクリプト `\![open,configurationdialog,ダイアログID]`（本体設定のダイアログを開く・ID で初めの画面を選ぶ）と、イベント `OnConfigurationDialogHelp`（ヘルプのボタン）。SSP の画面の区分（setup・ghost・display・talk ほか）は Reference0 の一覧に在る。
+- 表示倍率: `shell-balloon-scale-setting`（v0.4.0・未着手）が、値を sylphya の `Ghost` scope の鍵として覚える形で作る（`crates/areka-sylphya/`・各層の `profile\areka\` の下）。値を書く入口はそれまで MCP の `set_property`。値が途中で変わったときに走り直す道をどちらの spec で作るかは、向こうの要件の段の議題。
+- 動く絵の上限: `crates/areka-emo-atlas/src/limits.rs` の `AnimationLimits` が環境変数 `AREKA_ANIMATED_IMAGE_MAX_FRAMES`・`AREKA_ANIMATED_IMAGE_MAX_PIXELS`・`AREKA_ANIMATED_IMAGE_MAX_TOTAL_PIXELS` をプロセスで 1 回だけ読む（`from_env`）。使う所は `areka-emo-atlas` の `bake`・`areka-emo-present` の `balloon.rs`・`shell_target.rs`。値は `bake_with_limits` へ渡す `AnimationLimits` をそのまま使える（完了 `animated-image-decode` の要件 6.9〜6.12）。
+- 書ける根（利用者ごとの置き場）は `crates/areka-user-data/` が決める（`app_profile_dir`）。ゴーストに属さない areka 全体の設定のファイルは、まだ無い。
+
+## Desired Outcome
+- 右クリックメニューの「設定…」から、WinUI3 の設定画面が開く（`areka-reactor` で描く）。
+- 最初の項目: ⑴ 今のゴーストの表示倍率と「バルーンも連携する」 ⑵ 動く絵の 3 つの上限。変えた値は覚えられ、次の起動でも効く。
+- 画面は値を描いて受け取るだけで、値の持ち主はそれぞれの場所（表示倍率は sylphya・areka 全体の設定は新しい設定のファイル）のまま。
+
+## Approach
+- メニューに枠を 1 つ足す（`Frame` と `captions.rs` に「設定…」・リソースは `configurationbutton.caption`）。押した後の動作は新しい `menu/settings_frame.rs` に置き、`areka-reactor` の設定画面を開く。
+- 設定画面は `areka-reactor` が持つ。呼び手は項目の記述と今の値を渡し、変わった値を受け取る。ゴースト・sylphya は知らない（`reactor-foundation` の境界のまま）。
+- areka 全体の設定のファイルを利用者の置き場（`areka-user-data` の決める根）に置き、動く絵の上限をそこから読む。環境変数との関係（どちらが勝つか）は要件で決める。
+
+## Scope
+- **In**: メニューの「設定…」・設定画面の窓（`areka-reactor`）・表示倍率と「バルーンも連携する」の項目（値の読み書きは sylphya の鍵）・動く絵の 3 つの上限の項目・areka 全体の設定のファイル（置き場・形・読み書き・壊れたときの扱い）・環境変数との関係・値が変わったときの反映・決定論テストと実機の確かめ。
+- **Out**: 表示倍率そのものの働き（`shell-balloon-scale-setting`）・`\![open,configurationdialog]` と `OnConfigurationDialogHelp`（要件で入れるか決める・入れないなら台帳に残す）・同意の項目（`areka-usage-stats`・`fullscreen-consent`・`script-impact-tiers` は後で項目を足す）・インストーラー版。
+
+## Boundary Candidates
+- メニューの枠と動作（`menu/`）。
+- 設定画面の窓と項目の記述（`areka-reactor`）。
+- areka 全体の設定のファイル（置き場・読み書き）と、動く絵の上限の読み口（`areka-emo-atlas` の `limits.rs`）。
+- 表示倍率の鍵との受け渡し（sylphya）。
+
+## Out of Boundary
+- reactor のスレッド・橋・土台の窓（`reactor-foundation`）・メニューの表示（`reactor-popup-menu`）。
+- 表示倍率を描く倍率に掛ける働き（`shell-balloon-scale-setting`）。
+
+## Upstream / Downstream
+- **Upstream**: `reactor-foundation`・`reactor-popup-menu`（メニューの項目を reactor のメニューに出す）。表示倍率の項目は `shell-balloon-scale-setting` の鍵を使う＝向こうが先に着地すればそのまま使い、後なら鍵の名前と置き場を要件の段で合わせる。
+- **Downstream**（設定画面を待つと brief に書いている spec）: `shell-balloon-scale-setting`（入口の設定画面）・`areka-usage-stats`（同意を画面からも変える）・`fullscreen-consent`（確認のダイアログと設定の画面）・`script-impact-tiers`（同意の窓）・`menu-thumbnail-preview`（表示を切る設定の入口）。
+
+## Existing Spec Touchpoints
+- **Extends**: 完了 `popup-menu-minimal`（メニューの枠）・完了 `animated-image-decode`（上限の口）。
+- **Adjacent**: `shell-balloon-scale-setting`・`readme-viewer`（reactor の窓の持ち方をそろえる）・`backlog-viewer`。
+
+## Constraints
+- SSP の外部アプリ設定は写さず、OS の既定の働きを使う（決めごと）。SSP の設定画面の項目を丸ごと写すことはしない。
+- 失敗は黙らない・メッセージボックスは使わない（設定のファイルが読めない・書けないときは記録と emo2 の台詞）。
+- 生成物・検体は `target\` の下だけ。画面の操作の確かめは排他テストの机。
+- 名前は「表示倍率」（Windows の表示スケールを指す「拡大率」と混ぜない＝`shell-balloon-scale-setting` の決め）。
+
+## 2026-12-09 棚卸54の起票の見積もり
+- **触るファイル**: `crates/areka/src/menu/mod.rs`（444・枠を 1 つ）・`menu/captions.rs`（346・1 行）・新しい `menu/settings_frame.rs` と兄弟のテスト・`menu/mod_registry_tests.rs` ほか枠の数を固定したテスト・`crates/areka-reactor/` の設定画面（新しいファイル）・`crates/areka-emo-atlas/src/limits.rs`（読み口）と `lib.rs`・`crates/areka-emo-present/src/{balloon.rs,shell_target.rs}`（上限の渡し方を変えるときだけ・`shell_target.rs` は 986 行で上限の近く）・設定のファイルの置き場（`crates/areka-user-data/` の隣か新しいモジュール）・sylphya の表示倍率の鍵の読み書き（`crates/areka-sylphya/`・鍵は `shell-balloon-scale-setting` の持ち物）・網羅台帳 `shiori.toml` の `configurationbutton.caption` の行（と、入れるなら `sakura-script.toml` の `\![open,configurationdialog]`）。
+- **規模**: 14〜20 タスク。
+- **先に要るもの**: `reactor-foundation`・`reactor-popup-menu`。
+- **優先度の区分**: A（開発者の決め「メニューから行く設定画面から始める」・2026-10-17 の「設定画面を待つ」）。
+- **要件定義のモデル**: Opus（基準＝窓の土台と境界は `reactor-foundation` が決め、値の持ち主も決まっている。設定のファイルの置き場は `areka-user-data` の先例に乗る）。
+- **議題**:
+  1. areka 全体の設定のファイルの置き場と形（利用者の置き場の根の下・名前・TOML か sylphya の areka 全体の scope か）・壊れたときの扱い。
+  2. 動く絵の上限の環境変数との関係（環境変数が勝つ〔測りと検査の道に残す〕か・設定のファイルだけにして環境変数を外すか）。今の `from_env` はプロセスで 1 回だけ読む＝変えたら次に絵を読むときから効くか・再起動の後か。
+  3. 表示倍率の変化の反映（`shell-balloon-scale-setting` の「途中で変わる道」をどちらの spec で作るか・向こうの要件の答えに合わせる）。
+  4. 画面の単位: 「今のゴースト」の項目と areka 全体の項目を 1 つの窓に並べるか（SSP は「ゴーストごとの設定」と「本体設定」を分ける）。複数のゴーストが居るとき、どのゴーストの表示倍率を出すか（メニューを開いたキャラクターのゴースト）。
+  5. 正典の `configurationbutton.caption`・`\![open,configurationdialog,ID]`・`OnConfigurationDialogHelp` をどこまで入れるか（ID の一覧は SSP の画面の区分＝areka の画面と合わない）。
+  6. 値をすぐ反映するか、「適用」で反映するか。

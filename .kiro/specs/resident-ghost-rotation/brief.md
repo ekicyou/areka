@@ -103,3 +103,15 @@
 4. 起動のイベント（推し: 読み込みと `OnBoot` は全員へ送り、`OnBoot` の台本も同じ順番に並ぶ）と、終了（推し: モードの終了は全員へ `OnClose`）。
 5. 表示中のゴーストの扱い（推し: 普通のモードと同じに全部のイベントを受け、自分のトークも行列に並ぶ）。
 6. ゴーストが `\![change,ghost]` を出したとき、このモードでは何をするか（推し: 表示の席をそのゴーストへ渡すだけで、SHIORI は降ろさない）。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+- 前提の変化: 起票の後で初めての測り直し。今の版は v0.3.0 で、この spec は v0.4.0 の割り込みの候補として測った。上流の `multi-ghost-runtime`・`ghost-call`・`multi-ghost-closing` と v0.2.0 の wintf・dola の整備は全部着地した＝働きの上の待ちは無く、先頭。ゴーストの箱は 1 つきりの `GhostSlot` から席の集まり（`crates/areka-session/src/ghost_seats.rs` の `GhostSeats`・表示中を指す `GhostSeatCurrent`）に替わった。
+- 本文の古い所（場所が移った・中身はおおむね今も当たる）: `crates/areka/src/emo2_boot/` は `crates/areka-session`・`crates/areka-runtime` へ分かれた。`boot_with_origin` は `crates/areka-ghost/src/runtime.rs:610`、kanade の `on_tick` は `schedule/steady.rs:694`、`AwaitTalkGap` は `crates/areka-kanade/src/msg.rs:304`、ゴーストの切り替えは `crates/areka-session/src/ghost_switch*.rs`、着替えは `crates/areka-session/src/shell_balloon_switch.rs`・`crates/areka-runtime/src/switch_assets.rs`、窓の切り替えの待ちは `crates/areka-runtime/src/frame/switch.rs:343`、窓なしの出口の前例は `crates/areka-session/src/boot_config.rs`（`LogSink`・`DiscardSink`）。
+- 新しい穴: `ghost-call` が入れた「ほかのゴーストの起動・終了・切り替え」の知らせ（`crates/areka-session/src/other_ghost_notice.rs`）を裏の席へ送るか（「時刻だけ」の例外にするか）を、要件の段で決める。
+- 触るファイル（行数は今）: `crates/areka-session/src/{ghost_seats.rs(314), ghost_session.rs(715), ghost_switch*.rs, shell_balloon_switch.rs(458), seat_roster.rs(426), boot_config.rs(806), other_ghost_notice.rs}`・`crates/areka-runtime/src/{switch_assets.rs(307), frame/switch.rs(873)}`・`crates/areka-ghost/src/runtime.rs`（885・出口）・kanade の `schedule/steady.rs`（924・裏の席の扱い）・`crates/areka/src/mcp/resolve.rs` ほか宛先を引く送り手・新しいファイル（待ち行列と表示の受け渡し）・`dist/README.txt`・`doc/COMPAT_ARCHITECTURE.md` §8。`steady.rs`・`frame/switch.rs`・`runtime.rs` は 1,000 行の手前＝足す分は新しいファイルへ。
+- 規模: 16〜22 タスク（起票の 14〜20 に、ほかのゴーストの知らせの扱いを足した）。
+- 優先度の区分: A（10-21 開発者の依頼）。
+- 要件定義のモデル: Fable（何体ものゴーストの台本を UI スレッドの 1 本の行列に届いた順に並べ、表示中のゴーストの話し終わりで次を出す、という体をまたぐ順の約束を新しく作る＝`AwaitTalkGap` は 1 体の中の切れ目の待ちで、体をまたぐ先例が無い）。
+- 分割の案: なし（30 の内）。
+- v0.3.0 の 6 本と `idle-talk-growth` と重なるファイル: `currentghost-property-tree`（`crates/areka-session/src/ghost_session.rs`・`shell_balloon_switch.rs`）＝同じウェーブに置かない。`idle-talk-growth` とは、kanade に新しい知らせを足して `actor.rs` に触る設計になったときだけ重なる。
+- 依存のクレートの足し外し: 無し。emo-text にファイルを足さない。静かな机・全体テストの前後の比べ・長い走りは要らない。

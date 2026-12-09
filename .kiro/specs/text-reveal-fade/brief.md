@@ -55,70 +55,6 @@
 
 - 既定で今の出力と同じ（既存テストが無改変で緑）。1 フレーム遅らせる解は取らない。1 ファイル 1,000 行（`areka-emo-text` の大きいファイルは新しいファイルで足す）。決定論テスト網羅は必達。
 
-
----
-
-## 2026-10-02 棚卸⑳の再測定（main `03e8d7d6`・α 完成宣言の後）
-
-- 規模 M（8〜12 タスク）。文字まわりの直列の列。
-- **brief の誤り**: 「一度描いた字は描き直さない」の実体は `surface.rs` ではない。判断は見える範囲の計画（`ScrollPlanner`・`DirtyRect`）と `viewbox_draw` 系の `render_styled` が持ち、`actor` 系の `present_actor` から動く。触るのは `state.rs`・`actor` 系・`viewbox_draw` 系・`viewbox_draw_plan.rs`・場合により `viewbox` 系。
-- **`\_q` は実装が無い**（パーサにも compile にも腕が無い・担当は `sakura-time-directives`）＝「`\_q` の中は即座」はつなぐ先が無い。口だけ用意し、後から着地する側がつなぐ。
-
-
----
-
-## 2026-10-04 棚卸㉑の再測定（main `634032f6`・C2 の着地の後）
-
-- 規模: M（9〜12 タスク）。切らない。
-- 前提の状態: 機能の前提は無く、満たす（`emo-text-file-split`・`shell-balloon` 着地済み）。列の上では `text-ruby` の後・`balloon-scroll-fade` の前。進める働き（`talk-fast-forward`）は列で先に着地する予定なので、その口を使う側になる見込み。`\_q` は今もパーサ・compile に腕が無い（担当 `sakura-time-directives`・据え置き）＝口だけ用意する、は棚卸⑳のまま。
-- 崩れた前提／古くなった位置:
-  - 分割での移り先: 1 コマの流れ `present_actor` は `actor_present.rs`、描き直す範囲の導出（`derive_dirty`・`derive_dirty_with_overhangs`）は `viewbox_diff.rs`、描画（`render_styled`）は `viewbox_draw_render.rs`、統計と描画の設定は `viewbox_draw.rs`。現れる時刻の列は `state.rs` の `TextLayerState::visible`（`partition_point`）のまま。
-  - **シェル内バルーンの箱にも効く**: 箱は同じ `present_actor` と描画を通る（`actor_present.rs` の `TextPlace::Box` の腕は面の挿し場所が違うだけ）。キー `text_reveal` は箱の定義（`balloon.名前`ブレス）も `areka-emo-compose/src/boxes.rs` で同じ `balloon::parse` を通るので書ける＝バルーン定義ごとの値（`ResolvedBalloonText` の側）に載せること。
-  - 箱だけの論点: 箱の面は「表示されている字の矩形」でポインタを受ける（`actor_present.rs` の末尾で `glyph_cells` → `set_hit_cells`）。薄れている途中の字を当たりに入れるか（今の規則のままなら、現れる時刻を過ぎた字は透明度に関わらず当たる）を決める。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-emo-text/src/{state.rs（透明度の純関数・`CueCommand::Custom` の腕で `\![text,reveal,…]`）, actor.rs（ResolvedBalloonText）, actor_present.rs, viewbox_diff.rs, viewbox_draw_render.rs, viewbox_draw.rs, viewbox_draw_plan.rs}`＋新規（透明度の仕組み・`balloon-scroll-fade` と共用）＋`lib.rs`
-  - `crates/areka-parsers/src/balloon/{model.rs, parse.rs}`（`text_reveal`）
-  - `doc/COMPAT_ARCHITECTURE.md` §8
-- 議題（答えで作業が変わるものだけ）: 箱の当たりの矩形に、薄れている途中の字を入れるか。
-- 見つけた穴: なし。
-
-
----
-
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: M（9〜12 タスク）のまま。切らない。
-- 前提の状態: 機能の前提は満たす。列の上では `text-ruby` の後・`balloon-scroll-fade` の前。進める働き（`talk-fast-forward`）・`\_q`（`sakura-time-directives`）は今も未着手＝口だけ用意する形は棚卸⑳・㉑のまま。
-- 崩れた前提／古くなった位置:
-  - C3 で動いたのは `actor_box.rs`・`actor.rs`（`shell-balloon-frame-align`）だけ。`state.rs` の `TextLayerState::visible`（`partition_point`）・`actor_present.rs`（`present_actor`・末尾の `glyph_cells` → `set_hit_cells`）・`viewbox_diff.rs`・`viewbox_draw_render.rs`・`viewbox_draw.rs` は無変更＝棚卸㉑の位置がそのまま当たる。
-  - **「見えている字の数」を読む所が 2 つ増えて見えた**: 箱の写し（`actor_box.rs` の `refresh_shown_boxes`＝文字が 1 字以上見えている箱だけを並べる）と、普通のバルーンの窓を出すかの数（`actor_box.rs` の `balloon_shown_glyphs`・frame-align で引数に「いま表示している絵の番号」が足された・呼び手は `areka/src/emo2_boot/balloon_visibility_phase.rs`）。どちらも `visible(talk_time)` で数える＝透明度 0 に近い出始めの字も「見えている」に入る。当たりの議題と同じ答えに揃える（入れるなら今のまま・入れないなら両方を透明度で数え直す）。
-  - **`budoux-reveal-reflow`（バグ・列で先）が同じ `actor_present.rs`（折り返しの計画）と `state.rs` を触る**。あちらが「出した字の行を固定する」記憶を文字の層の状態に足すので、着手の前にその置き場所を読み直す。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-emo-text/src/{state.rs, actor.rs, actor_box.rs（見えている数の数え方を替えるときだけ）, actor_present.rs, viewbox_diff.rs, viewbox_draw_render.rs, viewbox_draw.rs, viewbox_draw_plan.rs, lib.rs}`＋新規（透明度の仕組み）
-  - `crates/areka-parsers/src/balloon/{model.rs, parse.rs}`・`doc/COMPAT_ARCHITECTURE.md` §8
-- 議題: 箱の当たりの矩形と「見えている字の数」に、薄れている途中の字を入れるか（棚卸㉑の議題を、数の 2 か所まで広げた）。
-- 見つけた穴: なし。
-
-
----
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化:
-  - `budoux-reveal-reflow`（10-06 着地）で `actor_present.rs` の「見える数 → 区切り → 配置」が `arrange_lines` へ切り出された。見える数は今も届いた内容の現れる時刻から出す（`state.rs` の `visible`）＝透明度の純関数が読む時刻の列は変わらない。全文で配置するときも、行に入るのは見えている字だけ。
-  - 「見えている字の数」を読む所は棚卸㉒の 2 か所（`actor_box.rs` の `refresh_shown_boxes`・`balloon_shown_glyphs`）のまま。`balloon-lifecycle-events`（10-08 着地）で、バルーンの時間切れは「トークの終わりの時刻」から数える形になった（`crates/areka/src/emo2_boot/talk_lifecycle.rs`・`balloon_visibility_wait.rs`）。最後の字が薄れ切るのはその最大 150ms 後＝数え始めはずらさない、で足りる見込み（要件で一言決める）。
-  - `mcp-dump-images-residue`（10-06 着地）で、MCP の `dump_balloon` は文字の面を待たずに読み戻す＝薄れている途中の絵がそのまま写る（それで正しい）。emo-text の `surface.rs` は 995 行＝足さない。
-  - `mcp-author-tools`（10-08 着地）で、台本の検査が `\!` の受け取り手の表に無い名前を「知らない命令」と答える。`\![text,reveal,…]` は表（`crates/areka/src/emo2_boot/consumer_ledger.rs`・943 行）に 1 行と、一致の検査（`consumer_ledger_agreement_tests.rs`）に見本が要る。
-  - 進める働き（`talk-fast-forward`）と `\_q`（`sakura-time-directives`）は今も未着手＝口だけ用意する形は変わらない。
-- 触るファイル: 棚卸㉒の一覧に、受け取り手の表の 2 本を足す。透明度の仕組みは新しいファイル＝**emo-text にファイルを足す**（`lib.rs` の席を使う）。
-- 規模: 10〜13 タスク（棚卸㉒は 9〜12）。
-- 分割の案: 切らない。
-- 先に要るもの: 働きの前提は無い。列の順は `text-ruby` の後・`balloon-scroll-fade` の前。
-- 優先度の区分: A（開発者指示「フェードインしながら文字を表示するモードが欲しい」）。
-- 要件定義のモデル: Fable（時間で動く描き直しを文字の層に初めて作る・「見えている」の数え方を 3 か所で揃える分かれ目）。
-- 議題: 棚卸㉒のまま（箱の当たりの矩形と「見えている字の数」に、薄れている途中の字を入れるか）。
-- 見つけた穴・古くなった記述: なし（`actor_present.rs` の冒頭の「足す予定の spec」に本 spec の名があり、当たっている）。
-
 ## 申し送り（balloon-text-visual-tree より）
 
 - 文字の区画・印・箱の文字は wintf の描画の木で描く。区画は送りの節 1 つの下に行ごとの節（行の節）を持ち、行の中身が変わった行だけを記録し直して、送りは wintf の写しで済ませる（`crates/areka-emo-text/src/viewbox_draw_nodes.rs`・`viewbox_draw_record.rs`）。
@@ -142,3 +78,18 @@
 - 物語（演じている中身） → **演劇**（`type,play` の入れ物の「劇」とは別）
 - 名前の種類は 3 つ: モード（「〜モード」で値を渡し、続く）・命令（その場で 1 回）・ト書き（その 1 本に効く）。要件ではこの区別で名付ける。
 - pasta の取り決めの章（`book/src/reference/baseware-contract.md`）の見出しが 2 つ変わる: 「続き・早送り・高速再生」→「続き・進める・既読スキップ」、「並走」→「パラレル」。見出しへ飛ぶリンクを足すときは新しいアンカー（`#続き進める既読スキップ`・`#パラレル`）を使う。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+
+- 前提の変化: 文字の層が wintf の描画の木へ移った（`balloon-text-visual-tree`・行ごとの節と行の絵・送りは写し）。描き直す範囲の計画の `viewbox_draw_plan.rs` は消え、`viewbox_diff.rs` は行の鍵（`LineKey`）と行の集まりを出す所になった。wintf の `Visual` は節ごとの不透明度（`set_opacity`）を持つ＝申し送りの「途中の字を自分の節へ分け、節の不透明度で薄れさせる」案の口は在る。
+- 前提の変化（続き）: 待機の門が入った（`idle-cpu-load`）。文字の層は前と同じフレームを描かず（`actor_frame_whole.rs` の `unchanged`）、次のフレームは次に現れる字の時刻にだけ起こす（`crates/areka-runtime/src/frame/scale_text.rs` の `next_reveal`）。薄れている途中は、最後の字の現れる時刻＋長さまで毎フレーム起こし、門を閉じない形が要る。
+- 移った場所: `\!` の受け取り手の表は `crates/areka-runtime/src/consumer_ledger.rs`（`CANONICAL_ROWS`）へ、見本は `consumer_ledger_test_support.rs`、配って確かめる檻は `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`。`\![text,…]` の行はまだ無い＝本 spec が最初の行を足す。トークの終わりの時刻の数えは `crates/areka-runtime/src/talk_lifecycle.rs`・`balloon_visibility_wait.rs` へ移った。
+- 変わらないもの: 現れる時刻の列（`state.rs` の `visible`＝`partition_point`）・箱の当たり（`actor_present.rs` の `glyph_cells` → `set_hit_cells`）・見えている字の数の 2 か所（`actor_box.rs` の `refresh_shown_boxes`・`balloon_shown_glyphs`＝呼び手は `crates/areka-runtime/src/balloon_visibility_phase.rs`）。`\_q` は今も字句の名前だけで働きが無く、進める働き（`talk-fast-forward`）も未着手＝口だけ用意する形のまま。
+- 触るファイル: `crates/areka-emo-text/src/{state.rs, actor.rs, actor_box.rs（数え方を替えるときだけ）, actor_present.rs, actor_frame_whole.rs, viewbox_diff.rs, viewbox_draw.rs, viewbox_draw_nodes.rs, viewbox_draw_record.rs, lib.rs}`＋透明度の仕組みの新しいファイル（**emo-text にファイルを足す**）・`crates/areka-runtime/src/frame/scale_text.rs`・`crates/areka-runtime/src/{consumer_ledger.rs, consumer_ledger_test_support.rs}`・`crates/areka-parsers/src/balloon/{model.rs, parse.rs}`・`doc/COMPAT_ARCHITECTURE.md` §8。依存のクレートは足さない。`actor_present.rs`（915 行）・`actor.rs`（883 行）は上限に近い＝足す分は新しいファイルへ。
+- 規模: 12〜15 タスク（棚卸㉓は 10〜13・門と起こしの分を足した）。分割の案: 切らない。
+- 先に要るもの: 働きの前提は無い。`balloon-scroll-fade` と触るファイルが重なり、どちらも emo-text にファイルを足す＝同じウェーブに並べず本 spec が先。`idle-talk-growth` の直しの候補（`viewbox_draw.rs`・`viewbox_draw_record.rs`・`actor_box.rs`）とも重なりうる。
+- 優先度の区分: A（開発者指示「フェードインしながら文字を表示するモードが欲しい」）。
+- 要件定義のモデル: Fable（描画の木の上で時間で変わる字の透明度をどう持つか＝行の絵を焼き直すか、途中の字を節に分けて節の不透明度で薄れさせるか、の骨組みの分かれ目を先例が決めていない。`balloon-scroll-fade`・`text-reveal-dance` がこの形に乗る）。
+- 議題: 箱の当たりの矩形と「見えている字の数」（2 か所）に、薄れている途中の字を入れるか。
+- 決めの持ち越し: キー `text_reveal` はバルーン定義ごとの値（`actor.rs` の `ResolvedBalloonText` の側）に載せる＝箱の定義（`balloon.名前`ブレス）にも書ける。バルーンの時間切れはトークの終わりの時刻から数え、最後の字が薄れ切るのはその最大 150ms 後＝数え始めはずらさない、で足りる見込み（要件で一言決める）。
+- 見つけた穴・古くなった記述: Current State と Boundary Candidates の「`surface.rs`／`draw.rs` で描く」は古い（描画の木の行の節）。設計メモ `doc/ideas/novel-redesign-2026-11-20/07-timed-values.md` の 9 章の表は、本 spec が dola の `apply_easing`（今は `pub(super)`）を公開すると見込む＝緩急を使うなら `crates/dola/src/runtime/interpolator/mod.rs` に触れ、v0.4.0 の `element-animation-easing` と重なる。線形の薄れなら触らない。

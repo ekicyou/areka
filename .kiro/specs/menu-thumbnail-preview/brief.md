@@ -74,3 +74,9 @@
 ## 2026-11-01 棚卸㉝の後の開発者の決め
 
 2026-11-01 開発者の承認（棚卸㉝の後・ツールチップは「境界領域です。リアクター描画にした方が良い可能性がある。WinUIで描画できる要素ですからね」）＝v0.4.0 から windows-reactor 待ちの段へ移した。メニューに凝ったことをする仕事で、リアクターが来ればメニューは作り直す（2026-10-31 開発者「メニュー関係はreactor解放されたら大改造する」）。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+- **前提の変化**: 右クリックメニューは `reactor-popup-menu` が windows-reactor の `MenuFlyout` で出し直す（棚卸54）。サムネイルはその上に `areka-reactor` で描く＝本文の Constraints「メニューは Win32 標準のまま」と、触るファイルの `menu/win32.rs`・wintf の `window_proc/mod.rs` は、作り直しの後に測り直す。
+- **先に要るもの**: `reactor-popup-menu`（その前に `reactor-foundation`）を足す。
+- **ファイルの重なり**: `reactor-popup-menu`・`reactor-settings-window`・`popup-menu-shell-look`・`tasktray-icon`（`menu/`）と同じウェーブに置かない。
+- **優先度の区分**: A のまま。
