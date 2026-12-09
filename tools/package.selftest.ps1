@@ -120,6 +120,7 @@ $checks = [ordered]@{
             'THIRD-PARTY-NOTICES.md' = [IO.File]::ReadAllBytes($notices)
             'BUILD-INFO.txt' = [Text.Encoding]::UTF8.GetBytes("version=9.9.9`narch=x64`ncommit=abc1234`ndirty=0`n")
         }
+        if ($BUNDLE_PASTA) { $e += [ordered]@{ 'ghost/pasta-in-windows/ghost/master/pasta.dll' = $x86; 'ghost/pasta-in-windows/ghost/master/descript.txt' = $txt; 'ghost/pasta-in-windows/install.txt' = $txt } }
         $judge = {
             param($Name, $Entries)
             $p = Join-Path $base "$Name.zip"

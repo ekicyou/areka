@@ -66,7 +66,7 @@
 - 窓ができるまでの間、`.md` の関連付けが無い PC で開けるようにする手当て【決まり】（Current State のまま）。
 
 ## Upstream / Downstream
-- **Upstream**: `windows-rs-migration`（reactor を本線で使うための移行）。`pilot-reactor-popup`（座標指定のメニューは使わないが、reactor のスレッド・起動と終了・重さ・ランタイムの配布の判定を受け取る）。
+- **Upstream**: `reactor-foundation`（reactor のスレッド・起動と終了・重さ・ランタイムの配布の判定を受け取る。座標指定のメニューは使わない）。✅ `windows-rs-migration` は着地済み。
 - **Downstream**: 利用条件の窓・設定画面など、文章を出す reactor の窓。ghost_dev のゴースト（えも？？・窓際のぱすたさん）の `readme.md`。
 
 ## Existing Spec Touchpoints
@@ -96,3 +96,8 @@
 - **触るファイル**（今の形）: `crates/areka-session/src/readme.rs`（236 行）と `readme/`・`reload.rs`・`runtime_boot.rs`、`crates/areka-ghost/src/catalog.rs`（499 行）、`crates/areka-parsers/src/package/{model.rs, resolve_shell.rs}`、`crates/areka/src/menu/mod.rs`、兄弟のテスト、`Cargo.toml`・`Cargo.lock`。窓と描く部品は新しいファイル（置き場の crate は設計で決める）。
 - 規模の見立て: M（8〜12 タスク・reactor の形しだい）。Opus。
 - 置く波は棚卸で決める。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+- **前提の変化**: 先進坑 `pilot-reactor-popup` は取り下げ、`reactor-foundation`（reactor のスレッド・起動と終了・重さ・ランタイムの配布）と `reactor-popup-menu` へ畳んだ（棚卸54）。✅ `windows-rs-migration` は着地済み。説明書の窓は `areka-reactor` の上に作る。
+- **先に要るもの**: `reactor-foundation`（Upstream の行を直した）。
+- **優先度の区分**: C のまま。

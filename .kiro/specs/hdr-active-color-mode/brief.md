@@ -52,3 +52,15 @@ f16 の合成（`areka.compose,f16`）を選んだゴーストの利用者。自
 - `windows` 0.62 は撤去済み。wintf は `windows-core` 0.101 と非公開の束縛（指示書 `crates/tool-bindings/src/wintf.txt`）で Windows を呼ぶ。表示の構成の API は別の束縛 `mod bindings_display_config;`（指示書 `wintf.display_config.txt`・ビットフィールドの読み手を `--filter` で外せないので理由つきの `dead_code` を許す）にある。
 - 「足りない定義は自分の側に置く」は、指示書へ名を足して `cargo run -p tool-bindings -- wintf.display_config` で作り直す形に替わる（手書きの `link!`・extern は置かない）。Downstream の「束縛の物へ替える」は済んだので、この spec が直に束縛を使う。
 - 参照: `.kiro/specs/completed/windows-rs-migration/design.md` の「指示書と束縛」。
+
+## 2026-12-09 棚卸54の再測定（main 57d06c26）
+
+- 前提の変化: `windows-rs-migration` が着地し、表示の構成の API は wintf の非公開の束縛 `crates/wintf/src/bindings_display_config.rs`（指示書 `crates/tool-bindings/src/wintf.display_config.txt`）から呼ぶ。束縛の元の型の情報（`windows-default` 0.101.0 の `Windows.Win32.winmd`）には `DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2`・`DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2`・`DISPLAYCONFIG_ADVANCED_COLOR_MODE`（`activeColorMode`）が在る＝指示書に名を足して作り直すだけで使え、自分の側の定義は要らない。
+- 今の読み: `crates/wintf/src/com/display_config.rs`（167 行）の `read` が `advanced_color_enabled(bits)`（ビット 1）を `MonitorOutput.hdr` にする。白の倍率の `crates/wintf/src/ecs/graphics/color.rs` の `white_scale` と、その呼び手 `systems/surface_tone.rs` の `read_window_output` は変えない。
+- 触るファイル: `crates/tool-bindings/src/wintf.display_config.txt`・`crates/wintf/src/bindings_display_config.rs`（作り直す生成物）・`crates/wintf/src/com/display_config.rs`・`crates/wintf/src/com/display_config_tests.rs`。新しいファイル・依存のクレートの増減は無い。
+- 規模: S（3〜5 タスク）のまま。分割の案: 切らない。
+- 先に要るもの: 働きの前提は無い（`compose-f16-precision`・`windows-rs-migration` は着地済み）。ほかの未完了の spec と触るファイルの重なりは無い（v0.3.0 のほかの 5 本・`idle-talk-growth`・`wintf-gpu-test-load-flakes` とも 0）。
+- 優先度の区分: B（バグの疑い・`compose-f16-precision` の完了の棚卸で見つけた）。
+- 要件定義のモデル: Opus。
+- 測りの机: 静かな机・前後の全体テストの比べ・長い走りは要らない。ACM の入った SDR の画面の実機の確かめが要る（開発の機械に無い＝借りるか開発者に頼む）。
+- 見つけた穴・古くなった記述: Current State の「`windows` 0.62.2 にはこの構造体と型の番号が無い」・Approach の「自分の側に定義し」・Constraints の「足りない定義は自分の側に置く」・Out of Boundary の「`windows` クレートの版上げ」・Adjacent の `windows-rs-migration` は古い（移行は着地済み・型は束縛に在る）。
