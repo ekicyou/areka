@@ -364,3 +364,9 @@
 範囲の外に見つけたこと（完了の時に `/kiro-discovery` で起票する）: バルーンの切り替えの後、頼まれた面が新しいバルーンに無いと絵が出ない（`apply_replace` の show の失敗）。
 
 実装の段で確かめること: 起動の順（決め 4）・読み込みで色を数える所要と装着のフォントの測りの所要・`Composer::plan` の外形が `TextSlotView::surface_size` と一致すること。
+## 14. 起動の最初の台本と装着の順（2026-12-10・実装の最初の確かめ）
+
+- **試験**: `crates/areka/src/mcp/get_property_tests.rs` の `mod balloon_boot`（`first_boot_cue_flows_before_the_boot_scopes_are_installed`）。偽の SHIORI の足場（`switch_rig`）で A を起こし、UI のフレーム（`Update`）を 1 つも回さずに台詞の Tick だけを注入する。最初の合図で `BalloonLifecycleSink` が送る `TalkStarted` を席の `RuntimeWiring::lifecycle_rx` で受け、その時点の `balloon_definitions` の鍵を見る。
+- **観測**: 席を据えた時も、最初の合図が流れた時も、起動のスコープ（0・1）の定義の束は入っていない（`[]`）。逆の順（`[0, 1]`）を書いた版は赤になった。
+- **なぜそうなるか**: `wire_runtime` は手順 5 で実行系を起こし（`boot_runtime`・kanade と台本のスレッドがここで動き出す）、`RuntimeWiring` を組むのはその後の手順 6。装着（`run_attach_phase`→`balloon_definitions.insert`）は次の `Update` のフレームの相で、台本の側にそれを待つ門は無い。本番では台本は実の ticker で進むので、`OnBoot` の応答と最初のフレームのどちらが先かは競争で、装着が先に終わる保証は無い。
+- **結論**: 装着は間に合わない（保証が無い）。3.3 は「`wire_runtime` が起動のスコープぶんを先に表へ入れる」道を取る。面の定義と事実は手順 1 の資産（`BalloonScopeAssets`）に在るので、実行系を起こす前に表へ入れられる。`char_width` は DirectWrite の測りが要るので装着の時に足し、それまでは値なし。

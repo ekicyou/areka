@@ -1,4 +1,4 @@
-//! `get_property` の決定論テスト（4 本）。
+//! `get_property` の決定論テスト（6 本）。
 //!
 //! - 実行系が無い（空の World）: `NG:Property system is not available`（isError: true）で答え、
 //!   `event = "mcp_get_property_unavailable"` の `warn!` をちょうど 1 件残す。
@@ -6,6 +6,8 @@
 //!   8 つの名前を聞く（値・空の値・無い名前・問い手の選び方・名前を手直ししない）。
 //! - `mod scope_rect` の 2 本: 窓の矩形を MCP とゴーストの道が同じに答えること・`reload` の後も
 //!   新しい読み口で答えること。
+//! - `mod balloon_boot`: 起動の最初の台本の合図が受け口へ流れる時点と、起動のスコープのバルーンの
+//!   定義の束の装着の前後。
 //!
 //! どれも `handle` を直に呼び、答えは返った直後に `try_answer` で取り出す（その場で答える）。
 //! `ghost_name` はすべて省略。英字の大小違いの名前は `BASEWARE.NAME` の 1 つだけ（大小を畳んで `areka`）。前に空白のある ` baseware.name` は空白を削らず「無い名前」のまま。
@@ -378,6 +380,61 @@ mod scope_rect {
                 true
             ),
             "（作り直す前の答え・作り直した後の答え・降ろせた）"
+        );
+    }
+}
+
+// ---- 起動のスコープのバルーン ----
+
+mod balloon_boot {
+    use areka_placement::seat::in_seat_map;
+    use areka_runtime::frame::RuntimeWiring;
+    use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
+    use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
+
+    use super::*;
+    use crate::sample_test_support::switch_rig;
+
+    fn wiring(world: &World) -> &RuntimeWiring {
+        in_seat_map::<RuntimeWiring>(world, GhostSeatId::FIRST).expect("席に結線がある")
+    }
+
+    fn installed_scopes(world: &World) -> Vec<u32> {
+        let mut scopes: Vec<u32> = wiring(world).balloon_definitions.keys().copied().collect();
+        scopes.sort_unstable();
+        scopes
+    }
+
+    /// 起動の最初の台本の合図（受け口 `BalloonLifecycleSink` が最初の合図で送る `TalkStarted`）は、
+    /// UI のフレームを 1 つも回さずに受け口へ流れる。そのとき起動のスコープの定義の束はまだ
+    /// 装着されていない（装着は `Update` のフレームの相で、台本の側にそれを待つ門が無い）。
+    ///
+    /// # 非空虚性
+    /// 台本の合図が装着を待つ形になると、フレームを回さない足場では合図が流れず待ちが打ち切りで赤。
+    #[test]
+    fn first_boot_cue_flows_before_the_boot_scopes_are_installed() {
+        let mut rig = switch_rig(vec![(
+            "A",
+            FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),
+        )]);
+        rig.plant_boot_record("A");
+        rig.boot("A");
+        let at_seat = installed_scopes(&rig.world);
+        let mut started = false;
+        let flowed = rig.pump_talking_until(|rig| {
+            started |= wiring(&rig.world)
+                .lifecycle_rx
+                .try_iter()
+                .any(|s| matches!(s, TalkLifecycleSignal::TalkStarted { .. }));
+            started
+        });
+        let at_first_cue = installed_scopes(&rig.world);
+        let down = rig.shutdown();
+
+        assert_eq!(
+            (at_seat, flowed, at_first_cue, down),
+            (vec![], true, vec![], true),
+            "（席を据えた時の装着済みのスコープ・最初の合図が流れた・その時の装着済みのスコープ・降ろせた）"
         );
     }
 }
