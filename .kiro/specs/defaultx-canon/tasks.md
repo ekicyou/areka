@@ -11,7 +11,7 @@
   - _Dispatch: mechanical — design が型と式の表と期待値を与える_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.6, 3.1, 3.2, 3.3, 3.4, 4.2, 4.3, 13.1_
 
-- [ ] 1.2 層と接頭辞と表記をまたいで既定位置を 1 つ選ぶ
+- [x] 1.2 層と接頭辞と表記をまたいで既定位置を 1 つ選ぶ
   - 候補の順は「層（SHIORI → シェル → ゴースト）が外・接頭辞（`sakura.`／`kero.` → `char0.`／`char1.`、2 以上は `char{n}.` だけ）が中・表記（`defaultx` → `defaultleft`）が内」。接頭辞の並びは設定の読みの今の関数を使い回す
   - 読めない候補ごとに `scope`・`key`・`value`・`layer` を添えた `warn!` を 1 行出し、書いていないものとして次の候補へ進む。SHIORI の層の空の値は `warn!` なしで書いていないものとし、descript の空の値は読めない値として `warn!` する
   - 兄弟の試験に候補の順の表（SHIORI＞シェル＞ゴースト・同じ層で `defaultx` が勝つ・上の層の `defaultleft` が下の層の `defaultx` に勝つ・`sakura.` が `char0.` に勝つ・2 以上は `char{n}.` だけ・シェルの読めない `defaultx` は同じ層の `defaultleft`、無ければゴーストへ落ちて `warn!` が 1 行・SHIORI の空は `warn!` なし）が緑
