@@ -1,9 +1,11 @@
 //! 字ごとの現れ方の列・台本の指示・フェードさせない入切・薄れている字の列。
 
-use areka_sakura::contract::{ActorKey, CueCommand};
+use std::ops::Range;
+
+use areka_sakura::contract::{ActorKey, CueCommand, TimePoint, TimeSpan};
 
 use super::{RevealSchedule, TextLayerState};
-use crate::reveal_fade::{REVEAL_ARG, RevealMode, TEXT_COMMAND, parse_reveal};
+use crate::reveal_fade::{REVEAL_ARG, RevealMode, TEXT_COMMAND, fade_opacity, parse_reveal};
 
 /// 字ごとの現れ方（足された時点の台本の指示）の列と不透明の境目（`RevealSchedule` と同じ寿命）。
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -30,11 +32,63 @@ impl GlyphFades {
 
 impl RevealSchedule {
     /// 字 `ordinal` の現れ方。台本の指示の無い字は `default`（その場所の既定）に従う。
-    pub fn mode_of(&self, ordinal: usize, default: RevealMode) -> RevealMode {
+    pub(crate) fn mode_of(&self, ordinal: usize, default: RevealMode) -> RevealMode {
         if ordinal < self.fades.opaque_until {
             return RevealMode::Instant;
         }
         self.fades.directive_at(ordinal).unwrap_or(default)
+    }
+
+    /// 薄れている途中の字（序数, 不透明度）を序数の昇順で返す。`default` はその場所の既定。
+    pub fn fading(
+        &self,
+        frame_now: TimePoint,
+        default: RevealMode,
+    ) -> impl Iterator<Item = (usize, f32)> + '_ {
+        // どの字もいきなりなら時刻の列を読まずに空を返す。
+        let window = match self.longest_fade(default) {
+            Some(longest) => self.fade_window(longest, frame_now),
+            None => 0..0,
+        };
+        window.filter_map(move |i| {
+            self.opacity_of(i, frame_now, default)
+                .filter(|&opacity| opacity < 1.0)
+                .map(|opacity| (i, opacity))
+        })
+    }
+
+    /// 場所の既定と台本の指示のうち、いちばん長いフェードの長さ（どれもいきなりなら `None`）。
+    fn longest_fade(&self, default: RevealMode) -> Option<TimeSpan> {
+        std::iter::once(default)
+            .chain(self.fades.runs.iter().map(|&(_, d)| d.unwrap_or(default)))
+            .filter_map(|mode| match mode {
+                RevealMode::Fade(length) => Some(length),
+                RevealMode::Instant => None,
+            })
+            .max()
+    }
+
+    /// 薄れている途中でありうる序数の範囲（見えている字の末尾から、いちばん長いフェードの長さだけ前まで）。
+    fn fade_window(&self, longest: TimeSpan, frame_now: TimePoint) -> Range<usize> {
+        let visible = self.visible(frame_now);
+        let settled = self.times[..visible].partition_point(|&r| r + longest <= frame_now);
+        settled.max(self.fades.opaque_until)..visible
+    }
+
+    /// 薄れている途中の字が 1 つでもあるか。
+    pub fn has_fading(&self, frame_now: TimePoint, default: RevealMode) -> bool {
+        self.fading(frame_now, default).next().is_some()
+    }
+
+    /// 字 `ordinal` の不透明度（まだ現れていなければ `None`）。ルビなど、親の字に従う描きが読む。
+    pub fn opacity_of(
+        &self,
+        ordinal: usize,
+        frame_now: TimePoint,
+        default: RevealMode,
+    ) -> Option<f32> {
+        let reveal_at = *self.times.get(ordinal)?;
+        fade_opacity(frame_now, reveal_at, self.mode_of(ordinal, default))
     }
 
     /// 足す字の時刻と同じ序数から、その字の指示を積む。
@@ -89,6 +143,18 @@ impl TextLayerState {
             }
             Err(_) => {}
         }
+    }
+
+    /// 今までに届いた全部の場所の字を、現れた時点で完全に不透明にする（進める働きの口）。
+    pub fn finish_fades(&mut self) {
+        for state in self.actors.values_mut() {
+            state.reveal.fades.opaque_until = state.reveal.times.len();
+        }
+    }
+
+    /// 立っている間に足す字をフェードさせない（`\_q` の区間の口）。`ClearAll` で下りる。
+    pub fn set_instant_section(&mut self, on: bool) {
+        self.instant_section = on;
     }
 
     /// 台本の先頭の戻し（台本の指示とフェードさせない入切）。
