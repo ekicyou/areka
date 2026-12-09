@@ -24,7 +24,7 @@
   - _Dispatch: mechanical — 写す物と記録の中身を設計が決めている_
   - _Requirements: 7.4, 7.8, 7.9_
 
-- [ ] 1.3 WinUI3 の束縛の指示書を書き、束縛を作る
+- [x] 1.3 WinUI3 の束縛の指示書を書き、束縛を作る
   - `crates/tool-bindings/src/areka-reactor.txt` を設計の形（`--in` に winmd の置き場と `default`・出力先 `crates/areka-reactor/src/bindings.rs`・`--dead-code`・`--filter`）で書く。WinUI の名前は名前空間つき、Win32 の名前は短い名。`--full`・`--sys`・`--modules`・`--compose`・`--implement` は書かない
   - 名前は設計の部品（`runtime_check`・`notify_icon`・`XamlHost`・`MenuPart`・`ReactorApp`・`Foundation`）が使うものを並べる。使わなかった名前は 3.7 で絞る
   - `crates/tool-bindings/src/main.rs` の `INSTRUCTIONS` に `"areka-reactor"` を足す
@@ -239,3 +239,4 @@
 
 ## Implementation Notes
 - clippy は `--no-deps` を付けて回す（付けないと既存の `wintf-winmsg-executor` の未使用の定数で `-D warnings` が落ちる）。子の試験のファイル（`*_tests.rs`）の宣言は、試験を持つタスクが親のモジュールに 1 行足す。
+- 3.7 で束縛の名前を絞るまで areka-reactor の clippy は `-A dead_code` を付けて見る（未使用の束縛の警告が出るため。全体テストに clippy の段は無い）。
