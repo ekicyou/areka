@@ -75,7 +75,7 @@
 |-------|------------------|-----------------|-------|
 | 束縛の生成 | `windows-bindgen` 0.103.1・型の情報 `windows-default` 0.102.1 | 第 2 版の構造体・型の番号 15・色の出し方の型と 3 値を生成する | `crates/tool-bindings` だけが引く。新しい依存は無い |
 | Windows の呼び出し | `windows-core` 0.101・`DisplayConfigGetDeviceInfo`（今の束縛の名） | 第 2 版・第 1 版・SDR の白の明るさを問う | 関数の束縛は今のまま |
-| 記録 | `tracing`（ワークスペースの版） | 倒しの `info!`・判定の `debug!` | 新しい依存は無い |
+| 記録 | `tracing`（ワークスペースの版） | 倒しの `info!`・判定の `debug!`。文言は英語の短い頭で、同じ流れの兄弟の行（`surface_tone.rs` の `output white re-read` ほか）にそろえる | 新しい依存は無い |
 | 試験 | `log-capture-kit`（dev-dependency・既存） | 倒しの記録の数と欄を固定する | `surface_tone_tests.rs` と同じ使い方 |
 
 ## File Structure Plan
@@ -260,7 +260,7 @@ fn decide_hdr(
 ### 実機の試験（`display_config_tests.rs`・この機械の画面を読む）
 
 - 今ある `primary_monitor_reads_positive_white`・`invalid_monitor_is_err` を残す。5.3, 3.3
-- `primary_monitor_answers_color_info_2` — `capture` の中で主画面を `read` し、`hdr decided` の `debug!` の `color_info` が `v2` であることを確かめる（第 2 版の問いの配線が正しいことの赤）。試験を回す機械が Windows 11 24H2（26100）以降であることを前提にする（開発の機械は 26300）。
+- `primary_monitor_answers_color_info_2` — `capture` の中で主画面を `read` し、`hdr decided` の `debug!` の `color_info` を確かめる（第 2 版の問いの配線が正しいことの赤）。期待は試験の中で `crate::bindings::RtlGetVersion` で読んだ build で決める: 26100（24H2）以上なら `v2`、それより下なら `v1`。古い build でも飛ばさず、何かを確かめて緑か赤を出す。build を読むのは試験の中だけで、本番の `read` は build で分けない（`display_info::os_build` は非公開で境界の外なので使わない）。
 
 ### 束縛と全体
 

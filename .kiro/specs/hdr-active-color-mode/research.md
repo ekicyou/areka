@@ -216,8 +216,14 @@
 
 ### 11.4 危うさと手当て
 
-- 第 2 版の問いの型の番号と構造体の大きさを取り違えると、24H2 以降でも毎回 87 で倒れ、判定の試験は緑のまま直しが効かない。手当て: 実機の試験 `primary_monitor_answers_color_info_2`（主画面の判定の `debug!` が `color_info = v2`）。この試験は試験を回す機械が 24H2（26100）以降であることを前提にする（設計の議論で確かめる）。
+- 第 2 版の問いの型の番号と構造体の大きさを取り違えると、24H2 以降でも毎回 87 で倒れ、判定の試験は緑のまま直しが効かない。手当て: 実機の試験 `primary_monitor_answers_color_info_2`（主画面の判定の `debug!` が `color_info = v2`）。期待は試験の中で `RtlGetVersion` で読んだ build で決める（26100 以上なら `v2`、未満なら `v1`・設計の議論で確定）。
 - 24H2 より前の OS が型 15 に返す番号は確かめていない（§9）。どの番号でも倒すので、振る舞いは番号に頼らない。
+
+### 11.5 設計討議の結論（2026-12-09・推奨どおり一括承認）
+
+- 議題 1（実機の試験の build の前提）: 試験の中だけで `crate::bindings::RtlGetVersion` で build を読み、26100 以上なら `color_info=v2`、未満なら `v1` を確かめる。飛ばさない。本番の `read` は build で分けない（要件 2.1 のまま）。
+- 議題 2（記録の文言）: 英語の短い頭のまま（`[display_config] advanced color info 2 refused`・`[display_config] hdr decided`）。同じ流れの兄弟の行（`surface_tone.rs` の `output white re-read`）にそろえる。`logging.md` に言葉の決まりは無い。
+- 自明な直し: 判定の `debug!` の呼び所を第 2 版の枝と第 1 版の枝の 2 つに分け、`active_color_mode` は生の数のまま出す（tracing は呼び所ごとに欄の組が決まる・`Option` だと `Some(0)` と出て手順の字面と合わない）。
 
 ## 12. ACM の入った SDR の画面の実機の確かめの手順
 
