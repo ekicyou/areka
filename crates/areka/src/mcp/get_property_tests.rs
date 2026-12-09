@@ -6,8 +6,8 @@
 //!   8 つの名前を聞く（値・空の値・無い名前・問い手の選び方・名前を手直ししない）。
 //! - `mod scope_rect` の 2 本: 窓の矩形を MCP とゴーストの道が同じに答えること・`reload` の後も
 //!   新しい読み口で答えること。
-//! - `mod balloon_boot`: 起動の最初の台本の合図が受け口へ流れる時点と、起動のスコープのバルーンの
-//!   定義の束の装着の前後。
+//! - `mod balloon_boot`: 起動の最初の台本の合図が受け口へ流れる時点に、装着の前でも起動のスコープの
+//!   バルーンの値を台本の読みが返すこと。
 //! - `mod balloon_props` の 3 本: バルーンの値を MCP と台本の道が同じに答えること・同じ台本の中で
 //!   `\b[2]` の直後の読みが面 2 の値になること・`reload` の後も新しい読み口で答えること。
 //!
@@ -469,7 +469,7 @@ mod balloon_props {
 
     /// 本番の面の受け口と読みの受け口の列へ、`cues` に続けて `\![get,property,OnProbe,names…]` を
     /// 1 つずつ全部の受け口へ配り、kanade へ頼まれた返しの値を取り出す。フレームは回さない。
-    fn script_reads(world: &World, cues: Vec<TalkCue>, names: &[&str]) -> Vec<String> {
+    pub(super) fn script_reads(world: &World, cues: Vec<TalkCue>, names: &[&str]) -> Vec<String> {
         let runtime = runtime_of(world);
         let reader = runtime.sylphya_reader();
         let asker = ghost_asker_id(&runtime.mount().shiori.dir);
@@ -606,6 +606,7 @@ mod balloon_boot {
     use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
     use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 
+    use super::balloon_props::script_reads;
     use super::*;
     use crate::sample_test_support::switch_rig;
 
@@ -619,14 +620,25 @@ mod balloon_boot {
         scopes
     }
 
+    const NAMES: [&str; 6] = [
+        "currentghost.balloon.scope(0).validwidth",
+        "currentghost.balloon.scope(0).num",
+        "currentghost.balloon.scope(0).vertical",
+        "currentghost.balloon.scope(1).validwidth",
+        "currentghost.balloon.scope(1).num",
+        "currentghost.balloon.scope(1).vertical",
+    ];
+
     /// 起動の最初の台本の合図（受け口 `BalloonLifecycleSink` が最初の合図で送る `TalkStarted`）は、
-    /// UI のフレームを 1 つも回さずに受け口へ流れる。そのとき起動のスコープの定義の束はまだ
-    /// 装着されていない（装着は `Update` のフレームの相で、台本の側にそれを待つ門が無い）。
+    /// UI のフレームを 1 つも回さずに受け口へ流れ、そのとき起動のスコープの定義の束はまだ装着されて
+    /// いない（装着は `Update` のフレームの相で、台本の側にそれを待つ門が無い）。それでも台本の読みは
+    /// 起動のスコープの幅・面の ID・書字方向の値を返す。
     ///
     /// # 非空虚性
     /// 台本の合図が装着を待つ形になると、フレームを回さない足場では合図が流れず待ちが打ち切りで赤。
+    /// 装着より前に起動のスコープの値を表へ入れないと、読みが空の文字列で赤。
     #[test]
-    fn first_boot_cue_flows_before_the_boot_scopes_are_installed() {
+    fn first_boot_cue_reads_the_boot_scope_values_before_they_are_installed() {
         let mut rig = switch_rig(vec![(
             "A",
             FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),
@@ -643,12 +655,21 @@ mod balloon_boot {
             started
         });
         let at_first_cue = installed_scopes(&rig.world);
+        let reads = script_reads(&rig.world, vec![], &NAMES);
         let down = rig.shutdown();
 
         assert_eq!(
-            (at_seat, flowed, at_first_cue, down),
-            (vec![], true, vec![], true),
-            "（席を据えた時の装着済みのスコープ・最初の合図が流れた・その時の装着済みのスコープ・降ろせた）"
+            (at_seat, flowed, at_first_cue, reads, down),
+            (
+                vec![],
+                true,
+                vec![],
+                ["315", "0", "0", "216", "0", "0"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                true
+            ),
+            "（席を据えた時の装着済みのスコープ・最初の合図が流れた・その時の装着済みのスコープ・{NAMES:?} の台本の読み・降ろせた）"
         );
     }
 }
