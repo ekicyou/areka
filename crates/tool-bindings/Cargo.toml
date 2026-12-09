@@ -6,7 +6,7 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
-publish = false
+publish = false # 束縛を作るためだけの開発の道具
 repository.workspace = true
 
 [dependencies]

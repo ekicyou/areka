@@ -3,7 +3,6 @@ windows_core::link!("ole32.dll" "system" fn CoGetApartmentType(papttype : *mut A
 windows_core::link!("ole32.dll" "system" fn CoInitializeEx(pvreserved : LPVOID, dwcoinit : DWORD) -> windows_core::HRESULT);
 windows_core::link!("ole32.dll" "system" fn CoUninitialize());
 windows_core::link!("user32.dll" "system" fn CreateWindowExW(dwexstyle : DWORD, lpclassname : windows_core::PCWSTR, lpwindowname : windows_core::PCWSTR, dwstyle : DWORD, x : i32, y : i32, nwidth : i32, nheight : i32, hwndparent : HWND, hmenu : HMENU, hinstance : HINSTANCE, lpparam : LPVOID) -> HWND);
-windows_core::link!("dwrite.dll" "system" fn DWriteCreateFactory(factorytype : DWRITE_FACTORY_TYPE, iid : *const IID, factory : *mut *mut core::ffi::c_void) -> windows_core::HRESULT);
 windows_core::link!("user32.dll" "system" fn DefWindowProcW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
 windows_core::link!("user32.dll" "system" fn DestroyWindow(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn EnumDisplayMonitors(hdc : HDC, lprcclip : LPCRECT, lpfnenum : MONITORENUMPROC, dwdata : LPARAM) -> windows_core::BOOL);
@@ -1838,148 +1837,6 @@ pub struct ID2D1SolidColorBrush_Vtbl {
     GetColor: usize,
 }
 windows_core::imp::define_interface!(
-    ID3D11DeviceChild,
-    ID3D11DeviceChild_Vtbl,
-    0x1841e5c8_16b0_489b_bcc8_44cfb0d5deae
-);
-windows_core::imp::interface_hierarchy!(ID3D11DeviceChild, windows_core::IUnknown);
-#[repr(C)]
-pub struct ID3D11DeviceChild_Vtbl {
-    pub base__: windows_core::IUnknown_Vtbl,
-    GetDevice: usize,
-    GetPrivateData: usize,
-    SetPrivateData: usize,
-    SetPrivateDataInterface: usize,
-}
-windows_core::imp::define_interface!(
-    ID3D11DeviceContext,
-    ID3D11DeviceContext_Vtbl,
-    0xc0bfa96c_e089_44fb_8eaf_26f8796190da
-);
-impl core::ops::Deref for ID3D11DeviceContext {
-    type Target = ID3D11DeviceChild;
-    fn deref(&self) -> &Self::Target {
-        unsafe { core::mem::transmute(self) }
-    }
-}
-windows_core::imp::interface_hierarchy!(
-    ID3D11DeviceContext,
-    windows_core::IUnknown,
-    ID3D11DeviceChild
-);
-#[repr(C)]
-pub struct ID3D11DeviceContext_Vtbl {
-    pub base__: ID3D11DeviceChild_Vtbl,
-    VSSetConstantBuffers: usize,
-    PSSetShaderResources: usize,
-    PSSetShader: usize,
-    PSSetSamplers: usize,
-    VSSetShader: usize,
-    DrawIndexed: usize,
-    Draw: usize,
-    Map: usize,
-    Unmap: usize,
-    PSSetConstantBuffers: usize,
-    IASetInputLayout: usize,
-    IASetVertexBuffers: usize,
-    IASetIndexBuffer: usize,
-    DrawIndexedInstanced: usize,
-    DrawInstanced: usize,
-    GSSetConstantBuffers: usize,
-    GSSetShader: usize,
-    IASetPrimitiveTopology: usize,
-    VSSetShaderResources: usize,
-    VSSetSamplers: usize,
-    Begin: usize,
-    End: usize,
-    GetData: usize,
-    SetPredication: usize,
-    GSSetShaderResources: usize,
-    GSSetSamplers: usize,
-    OMSetRenderTargets: usize,
-    OMSetRenderTargetsAndUnorderedAccessViews: usize,
-    OMSetBlendState: usize,
-    OMSetDepthStencilState: usize,
-    SOSetTargets: usize,
-    DrawAuto: usize,
-    DrawIndexedInstancedIndirect: usize,
-    DrawInstancedIndirect: usize,
-    Dispatch: usize,
-    DispatchIndirect: usize,
-    RSSetState: usize,
-    RSSetViewports: usize,
-    RSSetScissorRects: usize,
-    CopySubresourceRegion: usize,
-    CopyResource: usize,
-    UpdateSubresource: usize,
-    CopyStructureCount: usize,
-    ClearRenderTargetView: usize,
-    ClearUnorderedAccessViewUint: usize,
-    ClearUnorderedAccessViewFloat: usize,
-    ClearDepthStencilView: usize,
-    GenerateMips: usize,
-    SetResourceMinLOD: usize,
-    GetResourceMinLOD: usize,
-    ResolveSubresource: usize,
-    ExecuteCommandList: usize,
-    HSSetShaderResources: usize,
-    HSSetShader: usize,
-    HSSetSamplers: usize,
-    HSSetConstantBuffers: usize,
-    DSSetShaderResources: usize,
-    DSSetShader: usize,
-    DSSetSamplers: usize,
-    DSSetConstantBuffers: usize,
-    CSSetShaderResources: usize,
-    CSSetUnorderedAccessViews: usize,
-    CSSetShader: usize,
-    CSSetSamplers: usize,
-    CSSetConstantBuffers: usize,
-    VSGetConstantBuffers: usize,
-    PSGetShaderResources: usize,
-    PSGetShader: usize,
-    PSGetSamplers: usize,
-    VSGetShader: usize,
-    PSGetConstantBuffers: usize,
-    IAGetInputLayout: usize,
-    IAGetVertexBuffers: usize,
-    IAGetIndexBuffer: usize,
-    GSGetConstantBuffers: usize,
-    GSGetShader: usize,
-    IAGetPrimitiveTopology: usize,
-    VSGetShaderResources: usize,
-    VSGetSamplers: usize,
-    GetPredication: usize,
-    GSGetShaderResources: usize,
-    GSGetSamplers: usize,
-    OMGetRenderTargets: usize,
-    OMGetRenderTargetsAndUnorderedAccessViews: usize,
-    OMGetBlendState: usize,
-    OMGetDepthStencilState: usize,
-    SOGetTargets: usize,
-    RSGetState: usize,
-    RSGetViewports: usize,
-    RSGetScissorRects: usize,
-    HSGetShaderResources: usize,
-    HSGetShader: usize,
-    HSGetSamplers: usize,
-    HSGetConstantBuffers: usize,
-    DSGetShaderResources: usize,
-    DSGetShader: usize,
-    DSGetSamplers: usize,
-    DSGetConstantBuffers: usize,
-    CSGetShaderResources: usize,
-    CSGetUnorderedAccessViews: usize,
-    CSGetShader: usize,
-    CSGetSamplers: usize,
-    CSGetConstantBuffers: usize,
-    ClearState: usize,
-    Flush: usize,
-    GetType: usize,
-    GetContextFlags: usize,
-    FinishCommandList: usize,
-}
-windows_core::imp::define_interface!(
     IDWriteFactory,
     IDWriteFactory_Vtbl,
     0xb859ee5a_d838_4b5b_a2e8_1adc7d93db48
@@ -2300,7 +2157,6 @@ pub struct IDXGISurface_Vtbl {
     Map: usize,
     Unmap: usize,
 }
-pub type IID = windows_core::GUID;
 windows_core::imp::define_winrt_interface!(
     ISpriteVisual,
     ISpriteVisual_Vtbl,

@@ -46,7 +46,6 @@
   DWRITE_FONT_STYLE_NORMAL
   DWRITE_FONT_WEIGHT_NORMAL
   DWRITE_MEASURING_MODE_NATURAL
-  DWriteCreateFactory
   DXGI_FORMAT_B8G8R8A8_UNORM
   DefWindowProcW
   DestroyWindow
@@ -72,7 +71,6 @@
   ID2D1RenderTarget::{BeginDraw, DrawText, DrawTextLayout, EndDraw, FillGeometry}
   ID2D1Resource
   ID2D1SolidColorBrush::{}
-  ID3D11DeviceContext::{}
   IDWriteFactory2::{}
   IDWriteFactory::{CreateTextFormat, CreateTextLayout}
   IDWriteTextFormat::{}

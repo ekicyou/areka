@@ -15,7 +15,7 @@
     clippy::too_many_arguments
 )]
 #[path = "bindings.rs"]
-pub mod bindings;
+pub(crate) mod bindings;
 pub mod fixture;
 
 use std::path::Path;

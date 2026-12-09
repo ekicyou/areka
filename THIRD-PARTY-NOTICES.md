@@ -7,7 +7,7 @@ areka はバイナリ配布時に、以下の第三者パッケージのライ�
 areka 自身のライセンスは MIT です（ルートの `LICENSE-MIT` を参照）。
 
 使用ライセンス一覧:
-- MIT License (254 crate)
+- MIT License (260 crate)
 - Apache License 2.0 (4 crate)
 - BSD 3-Clause "New" or "Revised" License (2 crate)
 - zlib License (2 crate)
@@ -3112,23 +3112,29 @@ SOFTWARE.
 - sample-ghost-kit 0.1.0
 - surface-compare 0.1.0
 - temp-path-kit 0.1.0
+- tool-bindings 0.1.0
 - ukadoc-survey 0.1.0
 - wintf 0.1.0
 - chrono 0.4.45
 - r-efi 6.0.0
 - taffy 0.13.0
-- windows-collections 0.3.2
+- windows-bindgen 0.101.0
+- windows-core 0.101.0
 - windows-core 0.62.2
-- windows-future 0.3.2
+- windows-default 0.101.0
+- windows-implement 0.101.0
 - windows-implement 0.60.2
+- windows-interface 0.101.0
 - windows-interface 0.59.3
+- windows-link 0.101.0
 - windows-link 0.2.1
-- windows-numerics 0.3.1
+- windows-metadata 0.101.1
+- windows-numerics 0.101.0
+- windows-result 0.101.0
 - windows-result 0.4.1
+- windows-strings 0.101.0
 - windows-strings 0.5.1
 - windows-sys 0.61.2
-- windows-threading 0.2.1
-- windows 0.62.2
 
 ```
 MIT License

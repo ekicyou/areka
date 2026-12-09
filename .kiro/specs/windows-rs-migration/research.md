@@ -354,7 +354,8 @@ x64 だけの数え（i686 の helper の組み立ては見ていない）。wor
 | wintf | `IDWriteFactory2` | 閉じる（拡張の trait） | 1 | `impl DWriteFactoryExt for IDWriteFactory2` |
 | wintf | `IDWriteFactory2` | 包む構造体 DWriteFactory2 | 2 | `com::dwrite::dwrite_create_factory`・`ecs::GraphicsCore::dwrite_factory` |
 | wintf | `DesktopWindowTarget` | 閉じる（拡張の trait） | 1 | `com::wuc::CompositorDesktopInteropExt::create_desktop_window_target` |
-| wintf | `DesktopWindowTarget` | 包む構造体 DesktopWindowTarget | 2 | `ecs::WindowGraphics::get_target`・`ecs::WindowGraphics::new` |
+| wintf | `DesktopWindowTarget` | 包む構造体 DesktopWindowTarget | 1 | `ecs::WindowGraphics::get_target` |
+| wintf | `DesktopWindowTarget` | 閉じる（`pub(crate)`・着地で付け替え） | 1 | `ecs::WindowGraphics::new`（基の `ICompositionTarget` を並べて受ける形になり crate の中だけが呼ぶ） |
 | wintf | `CompositionDrawingSurface` | 包む構造体 CompositionDrawingSurface | 3 | `ecs::SurfaceGraphics::new`・`ecs::SurfaceGraphics::set_surface`・`ecs::SurfaceGraphics::surface` |
 | wintf | `CompositionSurfaceBrush` | 包む構造体 CompositionSurfaceBrush | 3 | `ecs::SurfaceGraphics::brush`・`ecs::SurfaceGraphics::new`・`ecs::SurfaceGraphics::set_surface` |
 | wintf | `ID3D11Device` | 包む構造体 D3D11Device | 2 | `com::d3d11::d3d11_create_device`・`ecs::GraphicsCore::d3d` |
@@ -369,7 +370,7 @@ x64 だけの数え（i686 の helper の組み立ては見ていない）。wor
 | wintf | `ID2D1SolidColorBrush` | 閉じる（拡張の trait） | 1 | `com::d2d::D2D1DeviceContextExt::create_solid_color_brush` |
 | wintf | `ID2D1Bitmap` | 閉じる（拡張の trait） | 1 | `com::d2d::D2D1DeviceContextExt::draw_bitmap` |
 | wintf | `ID3D11DeviceContext` | 包む構造体 D3D11DeviceContext | 1 | `com::d3d11::d3d11_create_device` |
-| wintf | `IDXGIAdapter` | 借りの受け口 | 1 | `com::d3d11::d3d11_create_device` |
+| wintf | `IDXGIAdapter` | 引数を落とした（呼び手はみな `None`・着地で付け替え） | 1 | `com::d3d11::d3d11_create_device` |
 | wintf | `IDWriteFontCollection` | 閉じる（拡張の trait） | 1 | `com::dwrite::DWriteFactoryExt::create_text_format` |
 | wintf | `IWICBitmapFrameDecode` | 閉じる（拡張の trait） | 1 | `com::wic::WICBitmapDecoderExt::frame` |
 | wintf | `IWICPalette` | 閉じる（拡張の trait） | 1 | `com::wic::WICFormatConverterExt::init` |
@@ -381,12 +382,14 @@ x64 だけの数え（i686 の helper の組み立ては見ていない）。wor
 | wintf | `Compositor` | 包む構造体 Compositor | 1 | `ecs::WucGraphicsResource::compositor` |
 | wintf | `ID2D1Factory` | 包む構造体 D2D1Factory | 1 | `ecs::GraphicsCore::d2d_factory` |
 | wintf | `IDXGIDevice4` | 包む構造体 DXGIDevice4 | 1 | `ecs::GraphicsCore::dxgi` |
-| wintf | `HWND` | 取っ手の包み型 WindowHandle | 32 | `apply_click_through`・`apply_layered_companion`・`com::display_info::watch_advanced_color`・`ecs::OutputProbe.0`・`ecs::clickthrough::ClickThroughRegistryHandle::register`・`ecs::cursor::answer::forget_last_shown`・`ecs::cursor::answer::last_shown`・`ecs::cursor::answer::on_set_cursor`・`ecs::cursor::answer::push_allowed`・`ecs::drag::DragState::Dragging.hwnd`・`ecs::drag::WindowDragContext.hwnd`・`ecs::drag::end_dragging_on_release`・`ecs::drag::start_preparing`・`ecs::window::CrossOwnerLink.owned_hwnd`・`ecs::window::CrossOwnerLink.owner_hwnd`・`ecs::window::ExpectedOrder.above`・`ecs::window::ExpectedOrder.below`・`ecs::window::OwnerEstablishFailed.owned_hwnd`・`ecs::window::OwnerEstablishFailed.owner_hwnd`・`ecs::window::OwnerLink.owner_hwnd`・`ecs::window::SetWindowPosCommand.hwnd`・`ecs::window::SetWindowPosCommand.hwnd_insert_after`・`ecs::window::SetWindowPosCommand::new`・`ecs::window::Window.parent`・`ecs::window::WindowHandle.hwnd`・`ecs::window::WindowPos::get_hwnd_insert_after`・`ecs::window::WindowPos::zorder_insert_after`・`ecs::window::ZOrder::InsertAfter.0`・`ecs::window::guarded_set_window_pos`・`ecs::window::transition_diag::EnqueueRecord.hwnd`・`ecs::window::transition_diag::MsgRecord.hwnd`・`ecs::window::transition_diag::WriteRecord.hwnd` |
+| wintf | `HWND` | 閉じる（`pub(crate)`・着地で付け替え） | 2 | `apply_click_through`・`apply_layered_companion` |
+| wintf | `HWND` | 取っ手の包み型 WindowHandle | 30 | `com::display_info::watch_advanced_color`・`ecs::OutputProbe.0`・`ecs::clickthrough::ClickThroughRegistryHandle::register`・`ecs::cursor::answer::forget_last_shown`・`ecs::cursor::answer::last_shown`・`ecs::cursor::answer::on_set_cursor`・`ecs::cursor::answer::push_allowed`・`ecs::drag::DragState::Dragging.hwnd`・`ecs::drag::WindowDragContext.hwnd`・`ecs::drag::end_dragging_on_release`・`ecs::drag::start_preparing`・`ecs::window::CrossOwnerLink.owned_hwnd`・`ecs::window::CrossOwnerLink.owner_hwnd`・`ecs::window::ExpectedOrder.above`・`ecs::window::ExpectedOrder.below`・`ecs::window::OwnerEstablishFailed.owned_hwnd`・`ecs::window::OwnerEstablishFailed.owner_hwnd`・`ecs::window::OwnerLink.owner_hwnd`・`ecs::window::SetWindowPosCommand.hwnd`・`ecs::window::SetWindowPosCommand.hwnd_insert_after`・`ecs::window::SetWindowPosCommand::new`・`ecs::window::Window.parent`・`ecs::window::WindowHandle.hwnd`・`ecs::window::WindowPos::get_hwnd_insert_after`・`ecs::window::WindowPos::zorder_insert_after`・`ecs::window::ZOrder::InsertAfter.0`・`ecs::window::guarded_set_window_pos`・`ecs::window::transition_diag::EnqueueRecord.hwnd`・`ecs::window::transition_diag::MsgRecord.hwnd`・`ecs::window::transition_diag::WriteRecord.hwnd` |
 | wintf | `HWND` | 閉じる（拡張の trait） | 1 | `com::wuc::CompositorDesktopInteropExt::create_desktop_window_target` |
 | wintf | `HCURSOR` | 取っ手の包み型 CursorHandle | 6 | `ecs::cursor::CursorReply::Show.0`・`ecs::cursor::OwnedCursor::handle`・`ecs::cursor::answer::SetCursorPlan.set`・`ecs::cursor::answer::last_shown`・`ecs::cursor::answer::plan_unborrowed`・`ecs::cursor::stock_cursor` |
-| wintf | `HMONITOR` | 取っ手の包み型 MonitorHandle | 2 | `com::display_config::read`・`ecs::window::monitor::Monitor::from_hmonitor` |
+| wintf | `HMONITOR` | 取っ手の包み型 MonitorHandle | 1 | `com::display_config::read` |
+| wintf | `HMONITOR` | 閉じる（`pub(crate)`・着地で付け替え） | 1 | `ecs::window::monitor::Monitor::from_hmonitor` |
 | wintf | `HMODULE` | 取っ手の包み型 ModuleHandle | 1 | `com::d3d11::d3d11_create_device` |
-| wintf | `HANDLE` | 取っ手の包み型 ThreadHandle | 1 | `ecs::world::cost_diag::QueryThreadCycleTime` |
+| wintf | `HANDLE` | 閉じる（手書きの公開の `link!` を束縛の非公開の名へ移した・着地で付け替え） | 1 | `ecs::world::cost_diag::QueryThreadCycleTime` |
 | wintf | `RECT` | 閉じる（拡張の trait） | 1 | `com::wuc::DrawingSurfaceInteropExt::begin_draw` |
 | wintf | `RECT` | 自前の型 RectI | 10 | `ecs::layout::systems::monitor_systems::MonitorBounds::monitor_bounds`・`ecs::window::DpiChangeContext.suggested_rect`・`ecs::window::DpiChangeContext::new`・`ecs::window::WindowHandle::client_to_window_rect`・`ecs::window::WindowHandle::window_to_client_rect`・`ecs::window::monitor::Monitor.bounds`・`ecs::window::monitor::Monitor.work_area`・`ecs::window::transition_diag::MonitorRecord.new_work_area`・`ecs::window::transition_diag::MonitorRecord.old_work_area`・`ecs::window::transition_diag::WriteRecord.after` |
 | wintf | `D2D1_COLOR_F` | 閉じる（拡張の trait） | 2 | `com::d2d::D2D1DeviceContextExt::clear`・`com::d2d::D2D1DeviceContextExt::create_solid_color_brush` |
@@ -449,6 +452,7 @@ x64 だけの数え（i686 の helper の組み立ては見ていない）。wor
 - 行き先の名（`D2D1CommandList` ほか）は設計 5.3 の包む構造体の名。`ecs::color_effects::degamma_image` のように借りて受けて包んで返す項は、受ける側を借りの受け口、返す側を包む構造体で渡す（表では包む構造体の行に置いた）。
 - 「閉じる（拡張の trait）」54 項のうち、D2D の 3 つの trait の 16 項は包む構造体の安全なメソッドへ移る（11.9）: `impl D2D1CommandListExt for ID2D1CommandList`・`impl D2D1DeviceContextExt for ID2D1DeviceContext`・`impl D2D1DeviceExt for ID2D1Device`・`D2D1DeviceExt::create_device_context`（`ID2D1DeviceContext` と `D2D1_DEVICE_CONTEXT_OPTIONS`＝整数）・`D2D1DeviceContextExt` の `clear`（`D2D1_COLOR_F`＝`ColorF`）・`create_solid_color_brush`（`ID2D1SolidColorBrush`＝`D2D1SolidColorBrush`・`D2D1_COLOR_F`＝`ColorF`・`D2D1_BRUSH_PROPERTIES`＝引数を落とす）・`draw_bitmap`（`ID2D1Bitmap`＝`D2D1Bitmap1`・`D2D_RECT_F`＝`RectF`・`D2D1_INTERPOLATION_MODE`＝整数）・`fill_rectangle`（`ID2D1Brush`＝`D2D1SolidColorBrush`・`D2D_RECT_F`＝`RectF`）・`fill_ellipse`（`ID2D1Brush`＝`D2D1SolidColorBrush`・`D2D1_ELLIPSE`＝中心の `Vector2` と半径 2 つ）。行き先ごとの数はこれで、閉じる（拡張の trait）38・包む構造体（のメソッドを含む）64 になる。`draw_text_layout` の 3 項（`IDWriteTextLayout`・`ID2D1Brush`・`D2D1_DRAW_TEXT_OPTIONS`）は文字の側なので閉じるのまま。
 - 着地のときは同じ走査（全体テストの見張り）で 0 件になることを示し、この表は着地の数えの記録（要件 9.4）から指す。
+- 着地での付け替え（節「着地の数え」の 4.10）: 「着地で付け替え」と書いた 5 行 6 項は、書き換えのタスクが表の行き先と違う形で閉じた所。`apply_click_through`・`apply_layered_companion`・`WindowGraphics::new`・`Monitor::from_hmonitor` は外で使われていない偶然の `pub` として `pub(crate)` に閉じ、`QueryThreadCycleTime` は手書きの公開の `link!` を束縛の非公開の名へ移し（公開の `ThreadHandle` は残るが使う所が無い）、`d3d11_create_device` の `padapter` は呼び手がみな `None` なので落とした。付け替えの後の行き先ごとの数: 閉じる（公開をやめた）5・引数を落とした 1・取っ手の包み型 39（43 から 4 減）・包む構造体 47（48 から 1 減）・借りの受け口 12（13 から 1 減）、ほかは上と同じ（合計 233 のまま）。
 
 ### 11.6 総合（一般化・採るか作るか・削る）
 
@@ -514,3 +518,864 @@ x64 だけの数え（i686 の helper の組み立ては見ていない）。wor
 - 費用と檻: `from_ref` は参照の読み替え、安全なメソッドは `#[inline]` で拡張の trait の impl へ渡すだけで、確保も AddRef も足さない。確保の檻（`idle-alloc-churn`）はそのまま緑に保つ。参照の数の試験に `from_ref` の場合（実 GPU の DC を借りて見て `set_transform` を呼ぶ前後・`ID2D1Bitmap1` を `draw_bitmap` へ借りて渡す前後）を足す。
 - 試験の行き先: D2D の拡張の trait を外から試す `wintf/tests/com/d2d_ext_test.rs`・`tests/graphics/surface_systems_test.rs` は包む構造体のメソッドを試す統合の試験として残る。単体の試験へ移すのは DirectWrite と WIC の trait の試験だけ。
 - 要件との合い: 要件 4.4 は出口の決まりで、`from_ref` は入口なので当たらない。要件 4.5 の「受け手は自分の束縛の型へ借りたまま読み替える」は、借りの受け口の中で `from_ref` で包む構造体として見る形を含まないので、文言を「自分の束縛の型か `wintf` の包む構造体へ」と広げることを討議で諮る（設計の未決の問い 11）。
+
+## 12. 着地の数え（要件 1.8・2.10・4.10・5.4・6.4・7.4・8.9・9.4）
+
+ブランチ `claude/kiro-start-windows-rs-migration-c82d20` の作業木で、2026-12-09 に数えた。数えは 5.5 をコミットした `a75d2022e`（タスク 1〜5・6.1・6.3 の後）で成り立つ（レビューで同じスクリプトを回し直し、所要の時間のほかは同じ出力を得た）。
+
+回し方はワークツリーの根の PowerShell で次の 1 行（標準ライブラリだけ・端末へ出すのは ASCII だけ・ソースは読むだけで、cargo が置き場へ書くだけ）。全部で 133 秒（置き場が暖かいとき。冷えた置き場からは 699 秒）。
+
+```powershell
+$env:CARGO_TARGET_DIR='target\wrm-lane-4'; python -I <このスクリプト> .
+```
+
+`--no-cargo` を足すと cargo と見張りを回さない節（A・C・2.10 の試験の側・5.4・6.4）だけを数える。
+
+### 12.1 数えの範囲と数え方
+
+- **1.8 A**: `crates/` の下（凍った `crates/pilot/examples/pilot-windows-rs-next/` を除く）の `Cargo.toml` の `windows =` の行と `[…dependencies.windows]` の表、根の `Cargo.toml` の同じ字面。`.rs` は全部（試験・例・生成物を含む）を、注と文字列を空白へ替えた字面で `(?<![\w:])windows::`（`std::os::windows::`・`seat_windows::` を外す）を数える。注と文字列の中の字面は別に数えて場所を出す。
+- **1.8 B**: `cargo tree -p areka -e normal -i windows --offline` と `-p areka-shiori-host` の同じ問い。`windows` がどの依存の木にも無いと cargo は「`windows` に当たる package が無い」と終了コード 101 で返し、木の行は 0。
+- **1.8 C**: `Cargo.lock` の `name = "windows"` の数と、`windows` で始まる package の版と、それを引く package（`Cargo.lock` の `dependencies` の字面）。
+- **2.10 lib の束縛**: 指示書の `--out` が `crates/<crate>/src/bindings*.rs` を指す 21 crate について、`cargo check --message-format=json` の警告のうち主の場所がその crate の lib の束縛のファイルにあるものを数え、警告の文の `` ` `` の中の名を集める。組み立ての形:
+  - `unit-test`: `--lib --profile test`（lib が無い `areka` は `--bins --profile test`）。lib の単体の試験の組み立てで、要件 2.10 の「lib の試験の組み立て」はこの形。lib と bin の両方を名指すと、bin の試験の組み立てが普通の lib も組むので、この形は 1 つの的だけを名指す（`areka-shiori-host` で確かめた: `--lib --bins --profile test` は 24・`--lib --profile test` は 0）。
+  - `with-tests`: `--lib --tests`（bin は `--bins`）。統合の試験が普通の lib に依存するので、普通の lib の警告（試験だけの名）がこの形にも出る。数は `prod` と同じになる。
+  - `prod`: `--lib`／`--bins`（`areka-shiori-host` は `--lib --bins`）。ここに出る名が「試験だけの名」（要件 2.10 が束縛の中で許す警告）。
+  - `prod+test-support`: `Cargo.toml` に `test-support` の機能を持つ crate だけ、`prod` に `--features test-support` を足した形。
+  - i686: SHIORI の側（`areka-shiori-host`・`-host-ipc`・`-testdll`・`-loadu`・`-v4`）と、それが引く `wintf-winmsg-executor` は `--target i686-pc-windows-msvc` で `unit-test` と `prod` も回す。
+  - 警告の数は場所と文の組で数える（`multiple methods are never used` は 1 件に複数の名が入る）。名の数は綴りの重なりを除いた数（`IVisual::Size` と `ICompositionRoundedRectangleGeometry::Size` は 1 つ）。
+- **2.10 試験の側の束縛**: 指示書の `--out` が `crates/<crate>/tests/support/bindings.rs` を指す 7 枚について、`--filter` の項ごとに Rust の名へ直した綴り（`Type::{A, B}` は `A`・`B`、`Class::{}` は `Class`、WinRT の `get_X`／`put_X` は `X`／`SetX`、点つきの名は最後の段）が、その crate の試験と例のファイル（`tests/`・`examples/`・`*_test(s).rs`・`*test_support*`・生成物を除く）の注と文字列を除いた字面に語として現れるかを見る。
+- **4.10**: `pwsh -NoProfile -File tools/bindings-api-guard.ps1 -TargetDir target\bindings-api-guard-4`（`-Package` なし＝束縛を持つ 19 crate のすべて）の較正・歩いた項の数・`leak:`／`c_void:` の行の数・終了コード。
+- **5.4**: 生成物を除く手書きの `.rs` の `unsafe impl Send|Sync for <型>` を、今の作業木と `git merge-base main HEAD`（`579fce3da`・この spec の前の `main`）の `crates/`（凍った先進坑を除く）で集めて比べる。前の spec の 11 の型（`windows-rs-boundary-prep` の research 9.2 (5)）は前に持っていた impl がそのまま在るかを見る。
+- **6.4**: 本番のファイル（試験のファイル・`#[cfg(test)]`／`#[cfg(any(test, …))]` の項目と、そう宣言された `mod` のファイルとディレクトリ・試験用の DLL 3 つ・例・`crates/pilot/`・生成物を除く）の注と文字列を除いた字面で、生の値から取っ手を作り直す形（`fn handle_from_raw` の定義・`as H…`／`as bindings::H…`・`.cast::<H…>()`・取っ手の名を受け手にした `.cast()`）を 1 件ずつ出す。続けて本番の `.cast()` をすべて拾い、生のポインタの型の読み替え（`ptr`・`(&mut x as *mut Option<I>).cast()`・`addr_of_mut!(…).cast()`・`.as_ptr().cast()`・`PCWSTR(id.0.cast())` ほか）・取っ手から生の値へ（`handle->raw`）・COM の QueryInterface（`com-qi`）に分け、`ptr` 以外を場所と読み替え先の型（turbofish か `let x: T =` から取れたとき・取れないときは `?`）とともに出す。
+- **8.9**: `cargo check --offline -p areka -p areka-shiori-host --target aarch64-pc-windows-msvc` の終了コード（`aarch64-pc-windows-msvc` の的は入っていた）。
+- スクリプトの頭の `assert` は、`windows::` と取っ手の形の正規表現、注と文字列の除去、ポインタの `.cast()` の見分け、指示書の項の読み替えの自己確かめ。
+
+### 12.2 スクリプトの全文
+
+```python
+r"""windows-rs-migration landing count.
+
+Usage (PowerShell, worktree root):
+  $env:CARGO_TARGET_DIR='target\wrm-lane-4'; python -I wrm_landing_count.py . [--no-cargo]
+Reads only (cargo writes its target dir). Prints ASCII only.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+FROZEN = "crates/pilot/examples/pilot-windows-rs-next/"
+I686 = ["areka-shiori-host", "areka-shiori-host-ipc", "areka-shiori-testdll",
+        "areka-shiori-testdll-loadu", "areka-shiori-testdll-v4", "wintf-winmsg-executor"]
+# The 11 types windows-rs-boundary-prep gave explicit impls (its research 9.2 (5)) and what they had.
+PREP_11 = {"Painter": {"Send", "Sync"}, "RecordedUnderline": {"Send"},
+           "BitmapSourceGraphics": {"Send", "Sync"}, "BitmapSourceResource": {"Send", "Sync"},
+           "DrawTree": {"Send", "Sync"}, "GraphicsCommandList": {"Send", "Sync"},
+           "GraphicsCore": {"Send", "Sync"}, "TypewriterLayoutCache": {"Send", "Sync"},
+           "VisualDrawContent": {"Send", "Sync"}, "WarpDevice": {"Send", "Sync"},
+           "WicCore": {"Send", "Sync"}}
+WIN_PATH_RE = re.compile(r"(?<![\w:])windows::")
+AS_HANDLE_RE = re.compile(r"\bas\s+(?:\*mut\s+)?(?:(?:crate::)?bindings::)?H[A-Z0-9]+_*\b")
+CAST_TO_HANDLE_RE = re.compile(r"\.cast::<\s*(?:\w+::)*H[A-Z0-9]+_*\s*>")
+HANDLE_RECV_CAST_RE = re.compile(r"(?i)\b\w*(?:hwnd|handle|hinst\w*|hmodule|hmonitor|hcursor|image_base)\w*(?:\(\))?(?:\.0)?\.cast\b")
+CAST_RE = re.compile(r"\.cast\b(?:::<([^>]*)>)?\(\)")
+PTR_CAST_RE = re.compile(r"as\s+\*(?:mut|const)\s[^;]*\)\s*\.cast\b|addr_of(?:_mut)?!\([^)]*\)\s*\.cast\b|\.as_(?:mut_)?ptr\(\)\s*\.cast\b"
+                         r"|&raw\s+(?:mut|const)\s+\w+\)\s*\.cast\b|\.0\.cast\(|into_raw\(.*\)\s*\.cast\(|cast_mut\(\)\s*\.cast\("
+                         r"|\.cast::<\s*(?:\*mut\s+c_void|\(\)|Self)\s*>")
+
+
+def out(s=""):
+    sys.stdout.write(str(s).encode("ascii", "backslashreplace").decode("ascii") + "\n")
+
+
+def strip(src):
+    """Blank comments and string/char literal contents, keeping newlines and offsets."""
+    o, i, n = [], 0, len(src)
+    while i < n:
+        c = src[i]
+        if src.startswith("//", i):
+            j = src.find("\n", i)
+            j = n if j < 0 else j
+            o.append(" " * (j - i)); i = j
+        elif src.startswith("/*", i):
+            d, j = 1, i + 2
+            while j < n and d:
+                if src.startswith("/*", j): d += 1; j += 2
+                elif src.startswith("*/", j): d -= 1; j += 2
+                else: j += 1
+            o.append(re.sub(r"[^\n]", " ", src[i:j])); i = j
+        elif re.match(r"b?r#*\"", src[i:i + 40]) and not (i and (src[i - 1].isalnum() or src[i - 1] == "_")):
+            m = re.match(r"b?r(#*)\"", src[i:])
+            end = src.find('"' + m.group(1), i + m.end())
+            end = n if end < 0 else end + 1 + len(m.group(1))
+            o.append(re.sub(r"[^\n]", " ", src[i:end])); i = end
+        elif c == '"':
+            j = i + 1
+            while j < n and src[j] != '"':
+                j += 2 if src[j] == "\\" else 1
+            o.append('"' + re.sub(r"[^\n]", " ", src[i + 1:j]) + '"'); i = j + 1
+        elif c == "'":
+            m = re.match(r"'(?:\\u\{[0-9a-fA-F]+\}|\\x[0-9a-fA-F]{2}|\\.|[^\\'\n])'", src[i:])
+            if m:
+                o.append("' '" + " " * (m.end() - 3)); i += m.end()
+            else:
+                o.append(c); i += 1
+        else:
+            o.append(c); i += 1
+    return "".join(o)
+
+
+def match_brace(t, i):
+    d = 0
+    for j in range(i, len(t)):
+        if t[j] == "{": d += 1
+        elif t[j] == "}":
+            d -= 1
+            if d == 0: return j + 1
+    return len(t)
+
+
+def drop_cfg_test(s):
+    """Blank every item carrying #[cfg(test)] (mods, fns, impls, uses)."""
+    t = list(s)
+    for m in reversed(list(re.finditer(r"#\[cfg\(test\)\]", s))):
+        j = m.end()
+        while True:
+            k = j
+            while k < len(s) and s[k].isspace(): k += 1
+            if s.startswith("#[", k):
+                d = 0
+                for q in range(k, len(s)):
+                    if s[q] == "[": d += 1
+                    elif s[q] == "]":
+                        d -= 1
+                        if d == 0: j = q + 1; break
+                continue
+            break
+        a, b = s.find("{", j), s.find(";", j)
+        end = b + 1 if b >= 0 and (a < 0 or b < a) else match_brace(s, a)
+        for q in range(m.start(), end):
+            if t[q] != "\n": t[q] = " "
+        s = "".join(t)
+    return s
+
+
+def is_test_path(rel):
+    parts = rel.split("/")
+    name = parts[-1]
+    return ("tests" in parts or "examples" in parts or "benches" in parts or name == "tests.rs"
+            or name.endswith("_tests.rs") or name.endswith("_test.rs") or "test_support" in name)
+
+
+def line_of(t, pos):
+    return t.count("\n", 0, pos) + 1
+
+
+def read(p):
+    return open(p, encoding="utf-8").read()
+
+
+def rs_files(root):
+    for dp, dn, fn in os.walk(os.path.join(root, "crates")):
+        dn[:] = sorted(x for x in dn if x != "target")
+        for f in sorted(fn):
+            if f.endswith(".rs"):
+                rel = os.path.relpath(os.path.join(dp, f), root).replace("\\", "/")
+                if not rel.startswith(FROZEN):
+                    yield rel
+
+
+def instructions(root):
+    """name -> (out path, filter names)"""
+    d = os.path.join(root, "crates", "tool-bindings", "src")
+    res = {}
+    for f in sorted(os.listdir(d)):
+        if not f.endswith(".txt"): continue
+        text = read(os.path.join(d, f))
+        m = re.search(r"(?m)^--out\s+(\S+)", text)
+        fm = re.search(r"(?ms)^--filter\s*\n(.*?)(?=^--|\Z)", text)
+        names = [x.strip() for x in fm.group(1).splitlines() if x.strip()] if fm else []
+        res[f[:-4]] = (m.group(1), names)
+    return res
+
+
+def run(cmd, root):
+    p = subprocess.run(cmd, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return p.returncode, p.stdout, p.stderr
+
+
+def cargo_warnings(root, args, files):
+    """cargo check ... --message-format=json -> (exit, {file: set((line, msg))}, first error)."""
+    code, so, _ = run(["cargo", "check", "--offline", "--message-format=json"] + args, root)
+    hits, err = {}, ""
+    for ln in so.splitlines():
+        try: m = json.loads(ln)
+        except ValueError: continue
+        if m.get("reason") != "compiler-message": continue
+        msg = m["message"]
+        if msg["level"] == "error" and not err:
+            err = msg["message"]
+        if msg["level"] != "warning": continue
+        for sp in msg["spans"]:
+            if not sp["is_primary"]: continue
+            f = sp["file_name"].replace("\\", "/")
+            f = os.path.relpath(f, root).replace("\\", "/") if os.path.isabs(f) else f
+            if f in files:
+                hits.setdefault(f, set()).add((sp["line_start"], msg["message"]))
+    return code, hits, err
+
+
+def names_of(ws):
+    return sorted({n for _, msg in ws for n in re.findall(r"`([^`]+)`", msg)})
+
+
+def section_a(root):
+    out("== 1.8 A: windows crate deps / windows:: paths (crates/, frozen pilot excluded) ==")
+    tomls = []
+    for dp, dn, fn in os.walk(os.path.join(root, "crates")):
+        dn[:] = [x for x in dn if x != "target"]
+        rel = os.path.relpath(dp, root).replace("\\", "/") + "/"
+        if rel.startswith(FROZEN): continue
+        if "Cargo.toml" in fn:
+            t = read(os.path.join(dp, "Cargo.toml"))
+            for m in re.finditer(r"(?m)^\s*windows\s*=|^\s*\[[^\]]*dependencies\.windows\]", t):
+                tomls.append("%sCargo.toml:%d" % (rel, line_of(t, m.start())))
+    root_toml = read(os.path.join(root, "Cargo.toml"))
+    root_hits = len(re.findall(r"(?m)^\s*windows\s*=|^\s*\[[^\]]*dependencies\.windows\]", root_toml))
+    out("Cargo.toml naming the windows crate: crates/=%d root=%d" % (len(tomls), root_hits))
+    for x in tomls: out("  " + x)
+    code_hits, text_hits, files = [], [], 0
+    for rel in rs_files(root):
+        files += 1
+        raw = read(os.path.join(root, rel))
+        s = strip(raw)
+        for m in WIN_PATH_RE.finditer(s):
+            code_hits.append("%s:%d" % (rel, line_of(s, m.start())))
+        text_hits += ["%s:%d" % (rel, line_of(raw, m.start())) for m in WIN_PATH_RE.finditer(raw)]
+    out("rs files scanned: %d / windows:: in code: %d / in text incl. comments and strings: %d"
+        % (files, len(code_hits), len(text_hits)))
+    for x in code_hits: out("  code " + x)
+    for x in sorted(set(text_hits) - set(code_hits)): out("  text " + x)
+
+
+def section_bc(root, cargo):
+    out("\n== 1.8 B: cargo tree -e normal -i windows ==")
+    if cargo:
+        for pkg in ("areka", "areka-shiori-host"):
+            code, so, se = run(["cargo", "tree", "-p", pkg, "-e", "normal", "-i", "windows", "--offline"], root)
+            first = (se.strip().splitlines() or [""])[0]
+            out("%s: exit=%d stdout_lines=%d stderr=%s" % (pkg, code, len(so.strip().splitlines()), first))
+    else:
+        out("skipped (--no-cargo)")
+    out("\n== 1.8 C: Cargo.lock windows* packages ==")
+    lock = read(os.path.join(root, "Cargo.lock"))
+    pkgs = re.findall(r'(?ms)^\[\[package\]\]\nname = "([^"]+)"\nversion = "([^"]+)"(.*?)(?=^\[\[package\]\]|\Z)', lock)
+    win = sorted((n, v) for n, v, _ in pkgs if n == "windows" or n.startswith("windows-"))
+    out("name = \"windows\" entries: %d" % sum(1 for n, _ in win if n == "windows"))
+    for n, v in win:
+        users = sorted(pn for pn, pv, body in pkgs
+                       if re.search(r'"%s(?: %s)?(?: \([^)]*\))?"' % (re.escape(n), re.escape(v)), body)
+                       and (len([1 for a, _ in win if a == n]) == 1 or '"%s %s' % (n, v) in body))
+        out("  %s %s <- %s" % (n, v, ", ".join(users) if users else "-"))
+
+
+def section_unused(root, cargo, inst):
+    out("\n== 2.10 unused-name warnings in lib bindings (per build form) ==")
+    lib = {}
+    for name, (o, _) in inst.items():
+        m = re.match(r"crates/([^/]+)/src/(bindings\w*\.rs)$", o)
+        if m: lib.setdefault(m.group(1), []).append(o)
+    if not cargo:
+        out("skipped (--no-cargo)"); return
+    for c in sorted(lib):
+        cd = os.path.join(root, "crates", c)
+        sel = (["--lib"] if os.path.exists(os.path.join(cd, "src", "lib.rs")) else []) + \
+              (["--bins"] if os.path.exists(os.path.join(cd, "src", "main.rs")) else [])
+        toml = read(os.path.join(cd, "Cargo.toml"))
+        # The unit-test form takes one target: a bin's test build also compiles the plain lib.
+        unit = sel[:1] + ["--profile", "test"]
+        forms = [("x64 unit-test(--profile test)", unit),
+                 ("x64 with-tests(--tests)", sel + ["--tests"]),
+                 ("x64 prod", sel)]
+        if re.search(r"(?m)^test-support\s*=", toml):
+            forms.append(("x64 prod+test-support", sel + ["--features", "test-support"]))
+        if c in I686:
+            forms += [("i686 unit-test(--profile test)", unit + ["--target", "i686-pc-windows-msvc"]),
+                      ("i686 prod", sel + ["--target", "i686-pc-windows-msvc"])]
+        for label, args in forms:
+            code, hits, err = cargo_warnings(root, ["-p", c] + args, set(lib[c]))
+            ws = set().union(*hits.values()) if hits else set()
+            names = names_of(ws)
+            out("%s | %s | exit=%d warnings=%d names=%d%s" % (c, label, code, len(ws), len(names),
+                                                             (" ERROR " + err) if code else ""))
+            if names: out("    " + " ".join(names))
+
+
+def filter_idents(entry):
+    """Instruction filter entry -> identifiers expected in Rust source."""
+    e = entry.split(".")[-1] if "." in entry.split("::")[0] else entry
+    m = re.match(r"([\w.]+)::\{(.*)\}$", e)
+    if not m:
+        return [e.split("::")[-1]]
+    inner = [x.strip() for x in m.group(2).split(",") if x.strip()]
+    if not inner:
+        return [m.group(1).split(".")[-1]]
+    res = []
+    for x in inner:
+        for pre, rep in (("get_", ""), ("put_", "Set"), ("add_", ""), ("remove_", "Remove")):
+            if x.startswith(pre): x = rep + x[len(pre):]; break
+        res.append(x)
+    return res
+
+
+def section_dev(root, inst):
+    out("\n== 2.10 test/example-side bindings: filter names absent from every test/example file ==")
+    for name, (o, filt) in sorted(inst.items()):
+        m = re.match(r"crates/([^/]+)/tests/support/bindings\.rs$", o)
+        if not m: continue
+        c = m.group(1)
+        texts = []
+        for rel in rs_files(root):
+            if rel.startswith("crates/%s/" % c) and is_test_path(rel[len("crates/%s/" % c):]) and rel != o:
+                texts.append(strip(read(os.path.join(root, rel))))
+        blob = "\n".join(texts)
+        miss = [e for e in filt if not any(re.search(r"\b%s\b" % re.escape(i), blob) for i in filter_idents(e))]
+        out("%s: filter entries=%d files=%d absent=%d%s" % (name, len(filt), len(texts), len(miss),
+                                                        (" -> " + " ".join(miss)) if miss else ""))
+
+
+def section_guard(root, cargo):
+    out("\n== 4.10 public API guard (all crates) ==")
+    if not cargo:
+        out("skipped (--no-cargo)"); return
+    code, so, se = run(["pwsh", "-NoProfile", "-File", "tools/bindings-api-guard.ps1",
+                        "-TargetDir", r"target\bindings-api-guard-4"], root)
+    lines = (so + se).splitlines()
+    keep = [l for l in lines if re.match(r"(calibration|walked|leak|c_void|bindings api guard|missing)", l)]
+    for l in keep: out(l)
+    out("exit=%d leak_lines=%d c_void_lines=%d" % (code, sum(l.startswith("leak:") for l in lines),
+                                                  sum(l.startswith("c_void:") for l in lines)))
+
+
+def test_mod_files(root):
+    """Files and dirs of modules declared under #[cfg(test)] / #[cfg(any(test, ..))]."""
+    marks = set()
+    rx = re.compile(r"#\[cfg\((?:any\()?\btest\b[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
+    for rel in rs_files(root):
+        base = os.path.dirname(rel) if os.path.basename(rel) in ("lib.rs", "mod.rs", "main.rs") else rel[:-3]
+        for m in rx.finditer(strip(read(os.path.join(root, rel)))):
+            marks |= {"%s/%s.rs" % (base, m.group(1)), "%s/%s/" % (base, m.group(1))}
+    return marks
+
+
+def prod_files(root, generated):
+    marks = test_mod_files(root)
+    for rel in rs_files(root):
+        c = rel.split("/")[1]
+        if rel in generated or c.startswith("areka-shiori-testdll") or c == "pilot": continue
+        if is_test_path(rel[len("crates/%s/" % c):]): continue
+        if rel in marks or any(rel.startswith(d) for d in marks if d.endswith("/")): continue
+        yield c, rel, drop_cfg_test(strip(read(os.path.join(root, rel))))
+
+
+def section_send(root, generated):
+    out("\n== 5.4 explicit unsafe impl Send/Sync (hand-written code, generated bindings excluded) ==")
+    rx = re.compile(r"\bunsafe\s+impl\b[^{;]*?\b(Send|Sync)\s+for\s+(\w+)")
+    now = {}
+    for rel in rs_files(root):
+        if rel in generated: continue
+        for m in rx.finditer(strip(read(os.path.join(root, rel)))):
+            now.setdefault(m.group(2), set()).add(m.group(1))
+    base = run(["git", "merge-base", "main", "HEAD"], root)[1].strip()
+    _, so, _ = run(["git", "grep", "-h", "-E", r"unsafe\s+impl\b.*\b(Send|Sync)\s+for", base, "--", "crates",
+                    ":(exclude)" + FROZEN], root)
+    old = {}
+    for m in rx.finditer(so):
+        old.setdefault(m.group(2), set()).add(m.group(1))
+    for n, want in sorted(PREP_11.items()):
+        out("prep-11 %-22s want=%s now=%s %s" % (n, "+".join(sorted(want)), "+".join(sorted(now.get(n, ()))) or "-",
+                                                "ok" if want <= now.get(n, set()) else "MISSING"))
+    out("types with impls: base(%s)=%d now=%d" % (base[:9], len(old), len(now)))
+    for n in sorted(set(now) - set(old)): out("  added   %s %s" % (n, "+".join(sorted(now[n]))))
+    for n in sorted(set(old) - set(now)): out("  removed %s %s" % (n, "+".join(sorted(old[n]))))
+
+
+def section_handles(root, generated):
+    out("\n== 6.4 handle rebuild sites (production; tests, test DLLs, examples, generated bindings excluded) ==")
+    total = {}
+    for c, rel, t in prod_files(root, generated):
+        for rx, kind in ((re.compile(r"\bfn\s+handle_from_raw\b"), "def handle_from_raw"),
+                         (AS_HANDLE_RE, "as H*"), (CAST_TO_HANDLE_RE, ".cast::<H*>"),
+                         (HANDLE_RECV_CAST_RE, "handle .cast()")):
+            for m in rx.finditer(t):
+                ln = line_of(t, m.start())
+                src = read(os.path.join(root, rel)).splitlines()[ln - 1].strip()
+                out("%s:%d [%s] %s" % (rel, ln, kind, src))
+                total[kind] = total.get(kind, 0) + 1
+    out("totals: " + " ".join("%s=%d" % kv for kv in sorted(total.items())))
+    out("\n== 6.4 all production .cast() ==")
+    counts = {}
+    for c, rel, t in prod_files(root, generated):
+        lines = t.splitlines()
+        for m in CAST_RE.finditer(t):
+            ln = line_of(t, m.start())
+            ctx = lines[ln - 1]
+            prev = "\n".join(lines[max(0, ln - 3):ln])
+            pos = len(prev) - len(ctx) + (m.start() - t.rfind("\n", 0, m.start()) - 1)
+            upto = prev[:pos + len(m.group(0))]
+            if any(x.end() > pos for x in PTR_CAST_RE.finditer(upto)):
+                kind = "ptr"
+            elif HANDLE_RECV_CAST_RE.search(ctx):
+                kind = "handle->raw"
+            else:
+                kind = "com-qi"
+            lets = [x for x in re.finditer(r"let\s+\w+\s*:\s*([\w:]+)\s*=", prev) if ";" not in prev[x.end():pos]]
+            tgt = m.group(1) or (lets[-1].group(1) if lets else "?")
+            counts[kind] = counts.get(kind, 0) + 1
+            if kind != "ptr":
+                out("%s:%d %s %s" % (rel, ln, kind, tgt))
+    out("totals: " + " ".join("%s=%d" % kv for kv in sorted(counts.items())))
+
+
+def section_aarch64(root, cargo):
+    out("\n== 8.9 aarch64 check ==")
+    if not cargo:
+        out("skipped (--no-cargo)"); return
+    code, _, se = run(["cargo", "check", "--offline", "-p", "areka", "-p", "areka-shiori-host",
+                       "--target", "aarch64-pc-windows-msvc"], root)
+    last = [l for l in se.splitlines() if l.strip()][-1:] or [""]
+    out("cargo check -p areka -p areka-shiori-host --target aarch64-pc-windows-msvc: exit=%d last=%s" % (code, last[0].strip()))
+
+
+def main():
+    root = sys.argv[1] if len(sys.argv) > 1 else "."
+    cargo = "--no-cargo" not in sys.argv
+    assert WIN_PATH_RE.search("use windows::Win32") and not WIN_PATH_RE.search("std::os::windows::io")
+    assert not WIN_PATH_RE.search("seat_windows::x") and not WIN_PATH_RE.search(strip('// windows::x\n'))
+    assert AS_HANDLE_RE.search("raw as HWND") and AS_HANDLE_RE.search("v as bindings::HMODULE")
+    assert not AS_HANDLE_RE.search("x as HashMap")
+    assert HANDLE_RECV_CAST_RE.search("msg.hwnd.cast()") and not HANDLE_RECV_CAST_RE.search("factory.cast()")
+    assert PTR_CAST_RE.search("(&mut d as *mut Option<I>).cast()") and not PTR_CAST_RE.search("dc.cast()?")
+    assert filter_idents("SpriteVisual::{get_Brush}") == ["Brush"] and filter_idents("A::{}") == ["A"]
+    assert filter_idents("Windows.Win32.Foo.IBar") == ["IBar"]
+    inst = instructions(root)
+    generated = {o for o, _ in inst.values()}
+    out("instructions=%d generated outputs=%d" % (len(inst), len(generated)))
+    section_a(root)
+    section_bc(root, cargo)
+    section_unused(root, cargo, inst)
+    section_dev(root, inst)
+    section_guard(root, cargo)
+    section_send(root, generated)
+    section_handles(root, generated)
+    section_aarch64(root, cargo)
+
+
+if __name__ == "__main__":
+    main()
+```
+
+### 12.3 出力（2026-12-09・133 秒）
+
+```text
+instructions=30 generated outputs=30
+== 1.8 A: windows crate deps / windows:: paths (crates/, frozen pilot excluded) ==
+Cargo.toml naming the windows crate: crates/=0 root=0
+rs files scanned: 3216 / windows:: in code: 0 / in text incl. comments and strings: 3
+  text crates/areka-emo-text/src/lib.rs:545
+  text crates/areka-update/src/lib_tests.rs:193
+  text crates/areka-update/src/lib_tests.rs:243
+
+== 1.8 B: cargo tree -e normal -i windows ==
+areka: exit=101 stdout_lines=0 stderr=error: package ID specification `windows` did not match any packages
+areka-shiori-host: exit=101 stdout_lines=0 stderr=error: package ID specification `windows` did not match any packages
+
+== 1.8 C: Cargo.lock windows* packages ==
+name = "windows" entries: 0
+  windows-bindgen 0.101.0 <- tool-bindings
+  windows-collections 0.101.0 <- wintf
+  windows-core 0.101.0 <- areka, areka-actor, areka-emo-atlas, areka-emo-present, areka-emo-text, areka-input, areka-placement, areka-runtime, areka-session, areka-shiori-client, areka-shiori-host, areka-shiori-host-ipc, areka-shiori-testdll, areka-shiori-testdll-loadu, areka-shiori-testdll-v4, areka-update, crash-report-kit, dola, pilot, real-run-kit, windows-collections, windows-numerics, wintf, wintf-winmsg-executor
+  windows-core 0.62.2 <- iana-time-zone
+  windows-default 0.101.0 <- windows-bindgen
+  windows-implement 0.101.0 <- windows-core
+  windows-implement 0.60.2 <- windows-core
+  windows-interface 0.101.0 <- windows-core
+  windows-interface 0.59.3 <- windows-core
+  windows-link 0.101.0 <- windows-core, windows-result, windows-strings
+  windows-link 0.2.1 <- chrono, libloading, windows-core, windows-result, windows-strings, windows-sys
+  windows-metadata 0.101.1 <- windows-bindgen
+  windows-numerics 0.101.0 <- areka-emo-present, areka-emo-text, pilot, wintf
+  windows-result 0.101.0 <- windows-core
+  windows-result 0.4.1 <- windows-core
+  windows-strings 0.101.0 <- windows-core
+  windows-strings 0.5.1 <- windows-core
+  windows-sys 0.61.2 <- async-io, bevy_platform, errno, mio, nu-ansi-term, polling, rustix, socket2, tokio
+
+== 2.10 unused-name warnings in lib bindings (per build form) ==
+areka | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka | x64 with-tests(--tests) | exit=0 warnings=15 names=15
+    CopyPixels CreateDecoderFromFilename CreateFormatConverter E_ACCESSDENIED GENERIC_READ GUID_WICPixelFormat32bppRGBA GetFrame GetSize IDC_CROSS IDC_HELP Initialize MF_BYPOSITION WICBitmapDitherTypeNone WICBitmapPaletteTypeCustom WICDecodeMetadataCacheOnDemand
+areka | x64 prod | exit=0 warnings=15 names=15
+    CopyPixels CreateDecoderFromFilename CreateFormatConverter E_ACCESSDENIED GENERIC_READ GUID_WICPixelFormat32bppRGBA GetFrame GetSize IDC_CROSS IDC_HELP Initialize MF_BYPOSITION WICBitmapDitherTypeNone WICBitmapPaletteTypeCustom WICDecodeMetadataCacheOnDemand
+areka-emo-atlas | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-emo-atlas | x64 with-tests(--tests) | exit=0 warnings=24 names=24
+    COINIT COINIT_MULTITHREADED GUID_WICPixelFormat128bppPRGBAFloat GUID_WICPixelFormat128bppRGBAFloat GUID_WICPixelFormat16bppBGRA5551 GUID_WICPixelFormat24bppBGR GUID_WICPixelFormat32bppBGR GUID_WICPixelFormat32bppPRGBA GUID_WICPixelFormat32bppRGBA GUID_WICPixelFormat32bppRGBA1010102 GUID_WICPixelFormat32bppRGBA1010102XR GUID_WICPixelFormat40bppCMYKAlpha GUID_WICPixelFormat48bppRGB GUID_WICPixelFormat64bppBGRA GUID_WICPixelFormat64bppPBGRA GUID_WICPixelFormat64bppPRGBA GUID_WICPixelFormat64bppRGBA GUID_WICPixelFormat64bppRGBAHalf GUID_WICPixelFormat8bppGray GetEnumerator GetMetadataQueryReader Next RPC_E_CHANGED_MODE WINCODEC_ERR_PALETTEUNAVAILABLE
+areka-emo-atlas | x64 prod | exit=0 warnings=24 names=24
+    COINIT COINIT_MULTITHREADED GUID_WICPixelFormat128bppPRGBAFloat GUID_WICPixelFormat128bppRGBAFloat GUID_WICPixelFormat16bppBGRA5551 GUID_WICPixelFormat24bppBGR GUID_WICPixelFormat32bppBGR GUID_WICPixelFormat32bppPRGBA GUID_WICPixelFormat32bppRGBA GUID_WICPixelFormat32bppRGBA1010102 GUID_WICPixelFormat32bppRGBA1010102XR GUID_WICPixelFormat40bppCMYKAlpha GUID_WICPixelFormat48bppRGB GUID_WICPixelFormat64bppBGRA GUID_WICPixelFormat64bppPBGRA GUID_WICPixelFormat64bppPRGBA GUID_WICPixelFormat64bppRGBA GUID_WICPixelFormat64bppRGBAHalf GUID_WICPixelFormat8bppGray GetEnumerator GetMetadataQueryReader Next RPC_E_CHANGED_MODE WINCODEC_ERR_PALETTEUNAVAILABLE
+areka-emo-present | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-emo-present | x64 with-tests(--tests) | exit=0 warnings=26 names=26
+    COINIT COINIT_MULTITHREADED Clear CopyFromBitmap CopyFromMemory CreateDevice D2D1_BITMAP_OPTIONS_CANNOT_DRAW D2D1_BITMAP_OPTIONS_CPU_READ D2D1_BITMAP_OPTIONS_TARGET D2D1_DEBUG_LEVEL D2D1_FACTORY_OPTIONS D2D1_FACTORY_TYPE D2D1_FACTORY_TYPE_MULTI_THREADED D2D1_MAP_OPTIONS_READ D3D11_CREATE_DEVICE_BGRA_SUPPORT D3D11_CREATE_DEVICE_FLAG D3D11_SDK_VERSION D3D_DRIVER_TYPE D3D_DRIVER_TYPE_WARP DWORD GetMaximumBitmapSize GetPixelFormat LPVOID Map SetTransform Unmap
+areka-emo-present | x64 prod | exit=0 warnings=26 names=26
+    COINIT COINIT_MULTITHREADED Clear CopyFromBitmap CopyFromMemory CreateDevice D2D1_BITMAP_OPTIONS_CANNOT_DRAW D2D1_BITMAP_OPTIONS_CPU_READ D2D1_BITMAP_OPTIONS_TARGET D2D1_DEBUG_LEVEL D2D1_FACTORY_OPTIONS D2D1_FACTORY_TYPE D2D1_FACTORY_TYPE_MULTI_THREADED D2D1_MAP_OPTIONS_READ D3D11_CREATE_DEVICE_BGRA_SUPPORT D3D11_CREATE_DEVICE_FLAG D3D11_SDK_VERSION D3D_DRIVER_TYPE D3D_DRIVER_TYPE_WARP DWORD GetMaximumBitmapSize GetPixelFormat LPVOID Map SetTransform Unmap
+areka-emo-text | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-emo-text | x64 with-tests(--tests) | exit=0 warnings=53 names=43
+    COINIT COINIT_MULTITHREADED Close CopyFromBitmap D2D1_BITMAP_OPTIONS_CANNOT_DRAW D2D1_BITMAP_OPTIONS_CPU_READ D2D1_BUFFER_PRECISION_16BPC_FLOAT D2D1_BUFFER_PRECISION_UNKNOWN D2D1_DRAW_TEXT_OPTIONS_NONE D2D1_MAP_OPTIONS_READ DISPATCHERQUEUE_THREAD_APARTMENTTYPE DQTAT_COM_ASTA DQTAT_COM_NONE DWORD DWRITE_FACTORY_TYPE DWRITE_FACTORY_TYPE_SHARED DWRITE_FONT_STRETCH_CONDENSED DWRITE_FONT_WEIGHT_BLACK DWRITE_FONT_WEIGHT_LIGHT DWRITE_FONT_WEIGHT_MEDIUM DWRITE_LINE_SPACING_METHOD_DEFAULT DWRITE_MEASURING_MODE_NATURAL DXGI_FORMAT_R16G16B16A16_FLOAT GetFlowDirection GetFont GetFontFeature GetFontFeatureCount GetGlyphIndices GetLineSpacing GetMetrics GetParagraphAlignment GetPixelFormat GetReadingDirection GetRenderingControls GetTarget GetTextAlignment GetTransform IActivationFactory LPVOID Map SetCharacterSpacing Unmap new
+areka-emo-text | x64 prod | exit=0 warnings=53 names=43
+    COINIT COINIT_MULTITHREADED Close CopyFromBitmap D2D1_BITMAP_OPTIONS_CANNOT_DRAW D2D1_BITMAP_OPTIONS_CPU_READ D2D1_BUFFER_PRECISION_16BPC_FLOAT D2D1_BUFFER_PRECISION_UNKNOWN D2D1_DRAW_TEXT_OPTIONS_NONE D2D1_MAP_OPTIONS_READ DISPATCHERQUEUE_THREAD_APARTMENTTYPE DQTAT_COM_ASTA DQTAT_COM_NONE DWORD DWRITE_FACTORY_TYPE DWRITE_FACTORY_TYPE_SHARED DWRITE_FONT_STRETCH_CONDENSED DWRITE_FONT_WEIGHT_BLACK DWRITE_FONT_WEIGHT_LIGHT DWRITE_FONT_WEIGHT_MEDIUM DWRITE_LINE_SPACING_METHOD_DEFAULT DWRITE_MEASURING_MODE_NATURAL DXGI_FORMAT_R16G16B16A16_FLOAT GetFlowDirection GetFont GetFontFeature GetFontFeatureCount GetGlyphIndices GetLineSpacing GetMetrics GetParagraphAlignment GetPixelFormat GetReadingDirection GetRenderingControls GetTarget GetTextAlignment GetTransform IActivationFactory LPVOID Map SetCharacterSpacing Unmap new
+areka-input | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-input | x64 with-tests(--tests) | exit=0 warnings=0 names=0
+areka-input | x64 prod | exit=0 warnings=0 names=0
+areka-input | x64 prod+test-support | exit=0 warnings=0 names=0
+areka-placement | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-placement | x64 with-tests(--tests) | exit=0 warnings=25 names=25
+    COINIT COINIT_APARTMENTTHREADED COINIT_MULTITHREADED DWORD GW_HWNDNEXT GW_OWNER HINSTANCE HINSTANCE__ HMENU HMENU__ HMODULE HWND HWND__ LPVOID SWP_NOMOVE SW_SHOWNOACTIVATE S_FALSE S_OK UINT WS_EX_APPWINDOW WS_EX_TOPMOST WS_MAXIMIZEBOX WS_MINIMIZE WS_MINIMIZEBOX WS_SYSMENU
+areka-placement | x64 prod | exit=0 warnings=25 names=25
+    COINIT COINIT_APARTMENTTHREADED COINIT_MULTITHREADED DWORD GW_HWNDNEXT GW_OWNER HINSTANCE HINSTANCE__ HMENU HMENU__ HMODULE HWND HWND__ LPVOID SWP_NOMOVE SW_SHOWNOACTIVATE S_FALSE S_OK UINT WS_EX_APPWINDOW WS_EX_TOPMOST WS_MAXIMIZEBOX WS_MINIMIZE WS_MINIMIZEBOX WS_SYSMENU
+areka-placement | x64 prod+test-support | exit=0 warnings=21 names=21
+    COINIT_APARTMENTTHREADED GW_HWNDNEXT GW_OWNER HINSTANCE HINSTANCE__ HMENU HMENU__ HMODULE HWND HWND__ SWP_NOMOVE SW_SHOWNOACTIVATE S_FALSE S_OK UINT WS_EX_APPWINDOW WS_EX_TOPMOST WS_MAXIMIZEBOX WS_MINIMIZE WS_MINIMIZEBOX WS_SYSMENU
+areka-runtime | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-runtime | x64 with-tests(--tests) | exit=0 warnings=11 names=11
+    APTTYPE APTTYPEQUALIFIER APTTYPEQUALIFIER_NONE APTTYPE_MTA COINIT_APARTMENTTHREADED RPC_E_CHANGED_MODE SWP_NOACTIVATE SWP_NOSIZE SWP_NOZORDER S_FALSE S_OK
+areka-runtime | x64 prod | exit=0 warnings=11 names=11
+    APTTYPE APTTYPEQUALIFIER APTTYPEQUALIFIER_NONE APTTYPE_MTA COINIT_APARTMENTTHREADED RPC_E_CHANGED_MODE SWP_NOACTIVATE SWP_NOSIZE SWP_NOZORDER S_FALSE S_OK
+areka-runtime | x64 prod+test-support | exit=0 warnings=9 names=9
+    APTTYPE APTTYPEQUALIFIER APTTYPEQUALIFIER_NONE APTTYPE_MTA COINIT_APARTMENTTHREADED RPC_E_CHANGED_MODE SWP_NOACTIVATE SWP_NOSIZE SWP_NOZORDER
+areka-session | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-session | x64 with-tests(--tests) | exit=0 warnings=34 names=34
+    COINIT_MULTITHREADED DPI_AWARENESS DPI_AWARENESS_CONTEXT_SYSTEM_AWARE DPI_AWARENESS_CONTEXT_UNAWARE GWL_EXSTYLE HMENU HMENU__ HMODULE HMONITOR HMONITOR__ HWND_MESSAGE IDCANCEL IDOK LPMSG LRESULT MDT_EFFECTIVE_DPI MONITOR_DEFAULTTONEAREST MONITOR_DPI_TYPE MSG PM_NOREMOVE PM_REMOVE POINT QS_SENDMESSAGE SWP_NOACTIVATE SWP_NOZORDER TASKDIALOG_MESSAGES TDM_CLICK_BUTTON TIMERPROC UINT_PTR WM_NULL WNDENUMPROC WS_EX_TOPMOST WS_POPUP WS_VISIBLE
+areka-session | x64 prod | exit=0 warnings=34 names=34
+    COINIT_MULTITHREADED DPI_AWARENESS DPI_AWARENESS_CONTEXT_SYSTEM_AWARE DPI_AWARENESS_CONTEXT_UNAWARE GWL_EXSTYLE HMENU HMENU__ HMODULE HMONITOR HMONITOR__ HWND_MESSAGE IDCANCEL IDOK LPMSG LRESULT MDT_EFFECTIVE_DPI MONITOR_DEFAULTTONEAREST MONITOR_DPI_TYPE MSG PM_NOREMOVE PM_REMOVE POINT QS_SENDMESSAGE SWP_NOACTIVATE SWP_NOZORDER TASKDIALOG_MESSAGES TDM_CLICK_BUTTON TIMERPROC UINT_PTR WM_NULL WNDENUMPROC WS_EX_TOPMOST WS_POPUP WS_VISIBLE
+areka-session | x64 prod+test-support | exit=0 warnings=28 names=28
+    DPI_AWARENESS DPI_AWARENESS_CONTEXT_SYSTEM_AWARE DPI_AWARENESS_CONTEXT_UNAWARE GWL_EXSTYLE HMENU HMENU__ HMODULE HMONITOR HMONITOR__ HWND_MESSAGE IDCANCEL IDOK MDT_EFFECTIVE_DPI MONITOR_DEFAULTTONEAREST MONITOR_DPI_TYPE PM_NOREMOVE QS_SENDMESSAGE SWP_NOACTIVATE SWP_NOZORDER TASKDIALOG_MESSAGES TDM_CLICK_BUTTON TIMERPROC UINT_PTR WM_NULL WNDENUMPROC WS_EX_TOPMOST WS_POPUP WS_VISIBLE
+areka-shiori-client | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-shiori-client | x64 with-tests(--tests) | exit=0 warnings=13 names=13
+    COPYDATASTRUCT ERROR_TIMEOUT EVENT_MODIFY_STATE HINSTANCE HINSTANCE__ HMENU HMENU__ HWND_MESSAGE PDWORD_PTR PVOID QS_SENDMESSAGE SMTO_NORMAL WM_GETTEXTLENGTH
+areka-shiori-client | x64 prod | exit=0 warnings=13 names=13
+    COPYDATASTRUCT ERROR_TIMEOUT EVENT_MODIFY_STATE HINSTANCE HINSTANCE__ HMENU HMENU__ HWND_MESSAGE PDWORD_PTR PVOID QS_SENDMESSAGE SMTO_NORMAL WM_GETTEXTLENGTH
+areka-shiori-host | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-shiori-host | x64 with-tests(--tests) | exit=0 warnings=24 names=24
+    ATOM COPYDATASTRUCT HBRUSH HBRUSH__ HCURSOR HICON HICON__ HINSTANCE HMENU HMENU__ HWND_MESSAGE LONG LPMSG LRESULT MSG PM_REMOVE POINT PVOID ULONG_PTR WM_APP WM_CLOSE WM_DESTROY WNDCLASSW WNDPROC
+areka-shiori-host | x64 prod | exit=0 warnings=24 names=24
+    ATOM COPYDATASTRUCT HBRUSH HBRUSH__ HCURSOR HICON HICON__ HINSTANCE HMENU HMENU__ HWND_MESSAGE LONG LPMSG LRESULT MSG PM_REMOVE POINT PVOID ULONG_PTR WM_APP WM_CLOSE WM_DESTROY WNDCLASSW WNDPROC
+areka-shiori-host | i686 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-shiori-host | i686 prod | exit=0 warnings=24 names=24
+    ATOM COPYDATASTRUCT HBRUSH HBRUSH__ HCURSOR HICON HICON__ HINSTANCE HMENU HMENU__ HWND_MESSAGE LONG LPMSG LRESULT MSG PM_REMOVE POINT PVOID ULONG_PTR WM_APP WM_CLOSE WM_DESTROY WNDCLASSW WNDPROC
+areka-shiori-host-ipc | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-shiori-host-ipc | x64 with-tests(--tests) | exit=0 warnings=20 names=20
+    ATOM HBRUSH HBRUSH__ HCURSOR HICON HICON__ HINSTANCE HINSTANCE__ HMENU HMENU__ HWND_MESSAGE LONG LPMSG LPVOID MSG POINT WM_CLOSE WM_DESTROY WNDCLASSW WNDPROC
+areka-shiori-host-ipc | x64 prod | exit=0 warnings=20 names=20
+    ATOM HBRUSH HBRUSH__ HCURSOR HICON HICON__ HINSTANCE HINSTANCE__ HMENU HMENU__ HWND_MESSAGE LONG LPMSG LPVOID MSG POINT WM_CLOSE WM_DESTROY WNDCLASSW WNDPROC
+areka-shiori-host-ipc | i686 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-shiori-host-ipc | i686 prod | exit=0 warnings=20 names=20
+    ATOM HBRUSH HBRUSH__ HCURSOR HICON HICON__ HINSTANCE HINSTANCE__ HMENU HMENU__ HWND_MESSAGE LONG LPMSG LPVOID MSG POINT WM_CLOSE WM_DESTROY WNDCLASSW WNDPROC
+areka-shiori-testdll | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-shiori-testdll | x64 with-tests(--tests) | exit=0 warnings=0 names=0
+areka-shiori-testdll | x64 prod | exit=0 warnings=0 names=0
+areka-shiori-testdll | i686 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-shiori-testdll | i686 prod | exit=0 warnings=0 names=0
+areka-shiori-testdll-loadu | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-shiori-testdll-loadu | x64 with-tests(--tests) | exit=0 warnings=0 names=0
+areka-shiori-testdll-loadu | x64 prod | exit=0 warnings=0 names=0
+areka-shiori-testdll-loadu | i686 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-shiori-testdll-loadu | i686 prod | exit=0 warnings=0 names=0
+areka-shiori-testdll-v4 | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-shiori-testdll-v4 | x64 with-tests(--tests) | exit=0 warnings=0 names=0
+areka-shiori-testdll-v4 | x64 prod | exit=0 warnings=0 names=0
+areka-shiori-testdll-v4 | i686 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-shiori-testdll-v4 | i686 prod | exit=0 warnings=0 names=0
+areka-update | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+areka-update | x64 with-tests(--tests) | exit=0 warnings=4 names=4
+    HANDLE HINSTANCE__ HMODULE LOAD_LIBRARY_AS_IMAGE_RESOURCE
+areka-update | x64 prod | exit=0 warnings=4 names=4
+    HANDLE HINSTANCE__ HMODULE LOAD_LIBRARY_AS_IMAGE_RESOURCE
+crash-report-kit | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+crash-report-kit | x64 with-tests(--tests) | exit=0 warnings=4 names=4
+    APTTYPE APTTYPEQUALIFIER APTTYPEQUALIFIER_IMPLICIT_MTA APTTYPE_MTA
+crash-report-kit | x64 prod | exit=0 warnings=4 names=4
+    APTTYPE APTTYPEQUALIFIER APTTYPEQUALIFIER_IMPLICIT_MTA APTTYPE_MTA
+dola | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+dola | x64 with-tests(--tests) | exit=0 warnings=0 names=0
+dola | x64 prod | exit=0 warnings=0 names=0
+dola | x64 prod+test-support | exit=0 warnings=0 names=0
+real-run-kit | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+real-run-kit | x64 with-tests(--tests) | exit=0 warnings=0 names=0
+real-run-kit | x64 prod | exit=0 warnings=0 names=0
+wintf | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+wintf | x64 with-tests(--tests) | exit=0 warnings=140 names=138
+    ACTCTXW ATOM AlphaMode COINIT_APARTMENTTHREADED Clip CreateBitmap CreateEllipseGeometry CreateRoundedRectangleGeometry CreateWicBitmapRenderTarget D2D1_BLEND_MODE_COLOR D2D1_BLEND_MODE_COLOR_BURN D2D1_BLEND_MODE_COLOR_DODGE D2D1_BLEND_MODE_DARKEN D2D1_BLEND_MODE_DARKER_COLOR D2D1_BLEND_MODE_DIFFERENCE D2D1_BLEND_MODE_DIVISION D2D1_BLEND_MODE_EXCLUSION D2D1_BLEND_MODE_HARD_LIGHT D2D1_BLEND_MODE_HARD_MIX D2D1_BLEND_MODE_HUE D2D1_BLEND_MODE_LIGHTEN D2D1_BLEND_MODE_LIGHTER_COLOR D2D1_BLEND_MODE_LINEAR_BURN D2D1_BLEND_MODE_LINEAR_DODGE D2D1_BLEND_MODE_LINEAR_LIGHT D2D1_BLEND_MODE_LUMINOSITY D2D1_BLEND_MODE_MULTIPLY D2D1_BLEND_MODE_OVERLAY D2D1_BLEND_MODE_PIN_LIGHT D2D1_BLEND_MODE_SATURATION D2D1_BLEND_MODE_SCREEN D2D1_BLEND_MODE_SOFT_LIGHT D2D1_BLEND_MODE_SUBTRACT D2D1_BLEND_MODE_VIVID_LIGHT D2D1_COMPOSITE_MODE_DESTINATION_IN D2D1_COMPOSITE_MODE_DESTINATION_OUT D2D1_COMPOSITE_MODE_DESTINATION_OVER D2D1_COMPOSITE_MODE_SOURCE_IN D2D1_DEFAULT_FLATTENING_TOLERANCE D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT D2D1_INTERPOLATION_MODE_ANISOTROPIC D2D1_INTERPOLATION_MODE_CUBIC D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE DLLGETVERSIONPROC DLLVERSIONINFO DQTAT_COM_ASTA DUPLICATE_SAME_ACCESS DXGI_FORMAT_R8G8B8A8_UNORM ERROR_ACCESS_DENIED ERROR_INVALID_WINDOW_HANDLE FARPROC FillContainsPoint GA_ROOT GCLP_HMODULE GPTR GUID_WICPixelFormat128bppPRGBAFloat GUID_WICPixelFormat128bppRGBAFloat GUID_WICPixelFormat16bppBGRA5551 GUID_WICPixelFormat24bppBGR GUID_WICPixelFormat32bppBGR GUID_WICPixelFormat32bppPRGBA GUID_WICPixelFormat32bppRGBA GUID_WICPixelFormat32bppRGBA1010102 GUID_WICPixelFormat32bppRGBA1010102XR GUID_WICPixelFormat40bppCMYKAlpha GUID_WICPixelFormat48bppRGB GUID_WICPixelFormat64bppBGRA GUID_WICPixelFormat64bppPBGRA GUID_WICPixelFormat64bppPRGBA GUID_WICPixelFormat64bppRGBA GUID_WICPixelFormat64bppRGBAHalf GUID_WICPixelFormat8bppGray GUITHREADINFO GW_OWNER Geometry GetDrawingEffect GetFlowDirection GetFontSize GetMaximumBitmapSize GetOverhangMetrics GetPixelFormat GetReadingDirection HARDWAREINPUT HBRUSH HBRUSH__ HGLOBAL HTCAPTION INPUT INPUT_0 INPUT_MOUSE INT_PTR KEYBDINPUT LANGID LPDWORD LPINPUT LPMSG MONITOR_DEFAULTTOPRIMARY MOUSEEVENTF_LEFTDOWN MOUSEEVENTF_LEFTUP MOUSEINPUT MSG Offset Opacity PCACTCTXW PGUITHREADINFO PM_REMOVE PixelFormat SIZE_T SW_HIDE SW_MINIMIZE SW_RESTORE SW_SHOWNA SW_SHOWNOACTIVATE SetTextAntialiasMode Size TTM_GETTEXTW TransformMatrix ULONG_PTR USHORT VK_F10 VK_SPACE WA_ACTIVE WICBitmapCacheOnDemand WINCODEC_ERR_PALETTEUNAVAILABLE WM_QUERYENDSESSION WM_QUIT WM_TIMER WM_USER WNDCLASSEXW WNDENUMPROC WNDPROC WORD WS_BORDER WS_CAPTION WS_CHILD WS_EX_ACCEPTFILES WS_OVERLAPPEDWINDOW
+wintf | x64 prod | exit=0 warnings=140 names=138
+    ACTCTXW ATOM AlphaMode COINIT_APARTMENTTHREADED Clip CreateBitmap CreateEllipseGeometry CreateRoundedRectangleGeometry CreateWicBitmapRenderTarget D2D1_BLEND_MODE_COLOR D2D1_BLEND_MODE_COLOR_BURN D2D1_BLEND_MODE_COLOR_DODGE D2D1_BLEND_MODE_DARKEN D2D1_BLEND_MODE_DARKER_COLOR D2D1_BLEND_MODE_DIFFERENCE D2D1_BLEND_MODE_DIVISION D2D1_BLEND_MODE_EXCLUSION D2D1_BLEND_MODE_HARD_LIGHT D2D1_BLEND_MODE_HARD_MIX D2D1_BLEND_MODE_HUE D2D1_BLEND_MODE_LIGHTEN D2D1_BLEND_MODE_LIGHTER_COLOR D2D1_BLEND_MODE_LINEAR_BURN D2D1_BLEND_MODE_LINEAR_DODGE D2D1_BLEND_MODE_LINEAR_LIGHT D2D1_BLEND_MODE_LUMINOSITY D2D1_BLEND_MODE_MULTIPLY D2D1_BLEND_MODE_OVERLAY D2D1_BLEND_MODE_PIN_LIGHT D2D1_BLEND_MODE_SATURATION D2D1_BLEND_MODE_SCREEN D2D1_BLEND_MODE_SOFT_LIGHT D2D1_BLEND_MODE_SUBTRACT D2D1_BLEND_MODE_VIVID_LIGHT D2D1_COMPOSITE_MODE_DESTINATION_IN D2D1_COMPOSITE_MODE_DESTINATION_OUT D2D1_COMPOSITE_MODE_DESTINATION_OVER D2D1_COMPOSITE_MODE_SOURCE_IN D2D1_DEFAULT_FLATTENING_TOLERANCE D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT D2D1_INTERPOLATION_MODE_ANISOTROPIC D2D1_INTERPOLATION_MODE_CUBIC D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE DLLGETVERSIONPROC DLLVERSIONINFO DQTAT_COM_ASTA DUPLICATE_SAME_ACCESS DXGI_FORMAT_R8G8B8A8_UNORM ERROR_ACCESS_DENIED ERROR_INVALID_WINDOW_HANDLE FARPROC FillContainsPoint GA_ROOT GCLP_HMODULE GPTR GUID_WICPixelFormat128bppPRGBAFloat GUID_WICPixelFormat128bppRGBAFloat GUID_WICPixelFormat16bppBGRA5551 GUID_WICPixelFormat24bppBGR GUID_WICPixelFormat32bppBGR GUID_WICPixelFormat32bppPRGBA GUID_WICPixelFormat32bppRGBA GUID_WICPixelFormat32bppRGBA1010102 GUID_WICPixelFormat32bppRGBA1010102XR GUID_WICPixelFormat40bppCMYKAlpha GUID_WICPixelFormat48bppRGB GUID_WICPixelFormat64bppBGRA GUID_WICPixelFormat64bppPBGRA GUID_WICPixelFormat64bppPRGBA GUID_WICPixelFormat64bppRGBA GUID_WICPixelFormat64bppRGBAHalf GUID_WICPixelFormat8bppGray GUITHREADINFO GW_OWNER Geometry GetDrawingEffect GetFlowDirection GetFontSize GetMaximumBitmapSize GetOverhangMetrics GetPixelFormat GetReadingDirection HARDWAREINPUT HBRUSH HBRUSH__ HGLOBAL HTCAPTION INPUT INPUT_0 INPUT_MOUSE INT_PTR KEYBDINPUT LANGID LPDWORD LPINPUT LPMSG MONITOR_DEFAULTTOPRIMARY MOUSEEVENTF_LEFTDOWN MOUSEEVENTF_LEFTUP MOUSEINPUT MSG Offset Opacity PCACTCTXW PGUITHREADINFO PM_REMOVE PixelFormat SIZE_T SW_HIDE SW_MINIMIZE SW_RESTORE SW_SHOWNA SW_SHOWNOACTIVATE SetTextAntialiasMode Size TTM_GETTEXTW TransformMatrix ULONG_PTR USHORT VK_F10 VK_SPACE WA_ACTIVE WICBitmapCacheOnDemand WINCODEC_ERR_PALETTEUNAVAILABLE WM_QUERYENDSESSION WM_QUIT WM_TIMER WM_USER WNDCLASSEXW WNDENUMPROC WNDPROC WORD WS_BORDER WS_CAPTION WS_CHILD WS_EX_ACCEPTFILES WS_OVERLAPPEDWINDOW
+wintf | x64 prod+test-support | exit=0 warnings=140 names=138
+    ACTCTXW ATOM AlphaMode COINIT_APARTMENTTHREADED Clip CreateBitmap CreateEllipseGeometry CreateRoundedRectangleGeometry CreateWicBitmapRenderTarget D2D1_BLEND_MODE_COLOR D2D1_BLEND_MODE_COLOR_BURN D2D1_BLEND_MODE_COLOR_DODGE D2D1_BLEND_MODE_DARKEN D2D1_BLEND_MODE_DARKER_COLOR D2D1_BLEND_MODE_DIFFERENCE D2D1_BLEND_MODE_DIVISION D2D1_BLEND_MODE_EXCLUSION D2D1_BLEND_MODE_HARD_LIGHT D2D1_BLEND_MODE_HARD_MIX D2D1_BLEND_MODE_HUE D2D1_BLEND_MODE_LIGHTEN D2D1_BLEND_MODE_LIGHTER_COLOR D2D1_BLEND_MODE_LINEAR_BURN D2D1_BLEND_MODE_LINEAR_DODGE D2D1_BLEND_MODE_LINEAR_LIGHT D2D1_BLEND_MODE_LUMINOSITY D2D1_BLEND_MODE_MULTIPLY D2D1_BLEND_MODE_OVERLAY D2D1_BLEND_MODE_PIN_LIGHT D2D1_BLEND_MODE_SATURATION D2D1_BLEND_MODE_SCREEN D2D1_BLEND_MODE_SOFT_LIGHT D2D1_BLEND_MODE_SUBTRACT D2D1_BLEND_MODE_VIVID_LIGHT D2D1_COMPOSITE_MODE_DESTINATION_IN D2D1_COMPOSITE_MODE_DESTINATION_OUT D2D1_COMPOSITE_MODE_DESTINATION_OVER D2D1_COMPOSITE_MODE_SOURCE_IN D2D1_DEFAULT_FLATTENING_TOLERANCE D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT D2D1_INTERPOLATION_MODE_ANISOTROPIC D2D1_INTERPOLATION_MODE_CUBIC D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE DLLGETVERSIONPROC DLLVERSIONINFO DQTAT_COM_ASTA DUPLICATE_SAME_ACCESS DXGI_FORMAT_R8G8B8A8_UNORM ERROR_ACCESS_DENIED ERROR_INVALID_WINDOW_HANDLE FARPROC FillContainsPoint GA_ROOT GCLP_HMODULE GPTR GUID_WICPixelFormat128bppPRGBAFloat GUID_WICPixelFormat128bppRGBAFloat GUID_WICPixelFormat16bppBGRA5551 GUID_WICPixelFormat24bppBGR GUID_WICPixelFormat32bppBGR GUID_WICPixelFormat32bppPRGBA GUID_WICPixelFormat32bppRGBA GUID_WICPixelFormat32bppRGBA1010102 GUID_WICPixelFormat32bppRGBA1010102XR GUID_WICPixelFormat40bppCMYKAlpha GUID_WICPixelFormat48bppRGB GUID_WICPixelFormat64bppBGRA GUID_WICPixelFormat64bppPBGRA GUID_WICPixelFormat64bppPRGBA GUID_WICPixelFormat64bppRGBA GUID_WICPixelFormat64bppRGBAHalf GUID_WICPixelFormat8bppGray GUITHREADINFO GW_OWNER Geometry GetDrawingEffect GetFlowDirection GetFontSize GetMaximumBitmapSize GetOverhangMetrics GetPixelFormat GetReadingDirection HARDWAREINPUT HBRUSH HBRUSH__ HGLOBAL HTCAPTION INPUT INPUT_0 INPUT_MOUSE INT_PTR KEYBDINPUT LANGID LPDWORD LPINPUT LPMSG MONITOR_DEFAULTTOPRIMARY MOUSEEVENTF_LEFTDOWN MOUSEEVENTF_LEFTUP MOUSEINPUT MSG Offset Opacity PCACTCTXW PGUITHREADINFO PM_REMOVE PixelFormat SIZE_T SW_HIDE SW_MINIMIZE SW_RESTORE SW_SHOWNA SW_SHOWNOACTIVATE SetTextAntialiasMode Size TTM_GETTEXTW TransformMatrix ULONG_PTR USHORT VK_F10 VK_SPACE WA_ACTIVE WICBitmapCacheOnDemand WINCODEC_ERR_PALETTEUNAVAILABLE WM_QUERYENDSESSION WM_QUIT WM_TIMER WM_USER WNDCLASSEXW WNDENUMPROC WNDPROC WORD WS_BORDER WS_CAPTION WS_CHILD WS_EX_ACCEPTFILES WS_OVERLAPPEDWINDOW
+wintf-winmsg-executor | x64 unit-test(--profile test) | exit=0 warnings=0 names=0
+wintf-winmsg-executor | x64 with-tests(--tests) | exit=0 warnings=2 names=2
+    WM_CREATE WM_DESTROY
+wintf-winmsg-executor | x64 prod | exit=0 warnings=2 names=2
+    WM_CREATE WM_DESTROY
+wintf-winmsg-executor | i686 unit-test(--profile test) | exit=0 warnings=0 names=0
+wintf-winmsg-executor | i686 prod | exit=0 warnings=2 names=2
+    WM_CREATE WM_DESTROY
+
+== 2.10 test/example-side bindings: filter names absent from every test/example file ==
+areka-actor.dev: filter entries=5 files=9 absent=2 -> LPARAM WPARAM
+areka-emo-text.dev: filter entries=40 files=166 absent=0
+areka-runtime.dev: filter entries=5 files=187 absent=0
+areka-shiori-client.dev: filter entries=21 files=24 absent=2 -> LPARAM WPARAM
+areka.dev: filter entries=102 files=249 absent=0
+pilot.dev: filter entries=144 files=24 absent=0
+wintf.dev: filter entries=123 files=273 absent=2 -> HMODULE ID2D1Resource
+
+== 4.10 public API guard (all crates) ==
+calibration: ok (6 leaks, 3 non-leaks seen, 24 allowlist entries of other crates not checked)
+walked: areka-emo-atlas 367 items
+walked: areka-emo-present 474 items
+walked: areka-emo-text 1549 items
+walked: areka-input 192 items
+walked: areka-placement 1962 items
+walked: areka-runtime 1415 items
+walked: areka-session 1398 items
+walked: areka-shiori-client 540 items
+walked: areka-shiori-host 9 items
+walked: areka-shiori-host-ipc 146 items
+walked: areka-shiori-testdll 11 items
+walked: areka-shiori-testdll-loadu 5 items
+walked: areka-shiori-testdll-v4 31 items
+walked: areka-update 260 items
+walked: crash-report-kit 6 items
+walked: dola 1210 items
+walked: real-run-kit 126 items
+walked: wintf 4977 items
+walked: wintf-winmsg-executor 65 items
+bindings api guard: green (19 crates)
+exit=0 leak_lines=0 c_void_lines=0
+
+== 5.4 explicit unsafe impl Send/Sync (hand-written code, generated bindings excluded) ==
+prep-11 BitmapSourceGraphics   want=Send+Sync now=Send+Sync ok
+prep-11 BitmapSourceResource   want=Send+Sync now=Send+Sync ok
+prep-11 DrawTree               want=Send+Sync now=Send+Sync ok
+prep-11 GraphicsCommandList    want=Send+Sync now=Send+Sync ok
+prep-11 GraphicsCore           want=Send+Sync now=Send+Sync ok
+prep-11 Painter                want=Send+Sync now=Send+Sync ok
+prep-11 RecordedUnderline      want=Send now=Send ok
+prep-11 TypewriterLayoutCache  want=Send+Sync now=Send+Sync ok
+prep-11 VisualDrawContent      want=Send+Sync now=Send+Sync ok
+prep-11 WarpDevice             want=Send+Sync now=Send+Sync ok
+prep-11 WicCore                want=Send+Sync now=Send+Sync ok
+types with impls: base(579fce3da)=34 now=35
+  added   AdvancedColorWatch Send+Sync
+
+== 6.4 handle rebuild sites (production; tests, test DLLs, examples, generated bindings excluded) ==
+crates/areka/src/main.rs:50 [def handle_from_raw] fn handle_from_raw<T>(raw: *mut std::ffi::c_void) -> *mut T {
+crates/areka-session/src/ghost_session_scope_rect.rs:269 [as H*] let read = GetWindowRect(key.0 as HWND, &mut r);
+crates/areka-shiori-client/src/parent_window.rs:119 [as H*] raw as HWND
+crates/areka-shiori-host/src/lib.rs:139 [def handle_from_raw] fn handle_from_raw<T>(raw: *mut std::ffi::c_void) -> *mut T {
+crates/areka-shiori-host-ipc/src/lib.rs:36 [as H*] raw as HWND
+crates/wintf/src/ecs/cursor/image.rs:81 [as H*] Ok(Self(icon as HCURSOR))
+crates/wintf/src/ecs/tooltip/os.rs:359 [as H*] let _ = DeleteObject(old as HGDIOBJ);
+crates/wintf/src/ecs/tooltip/os.rs:374 [as H*] let _ = DeleteObject(font as HGDIOBJ);
+crates/wintf/src/ecs/tooltip/os.rs:497 [as H*] let old = unsafe { SelectObject(hdc, font as HGDIOBJ) };
+crates/wintf/src/ecs/window/window_handle.rs:21 [def handle_from_raw] fn handle_from_raw<T>(raw: *mut c_void) -> *mut T {
+crates/wintf/src/ecs/window_proc/drop_files.rs:64 [as H*] let hdrop = wparam as HDROP;
+crates/wintf-winmsg-executor/src/lib.rs:272 [handle .cast()] hwnd: msg.hwnd.cast(),
+crates/wintf-winmsg-executor/src/util/window.rs:21 [handle .cast()] image_base().cast()
+crates/wintf-winmsg-executor/src/util/window.rs:227 [handle .cast()] self.hwnd.cast()
+crates/wintf-winmsg-executor/src/util/window.rs:281 [handle .cast()] hwnd: hwnd.cast(),
+totals: as H*=8 def handle_from_raw=3 handle .cast()=4
+
+== 6.4 all production .cast() ==
+crates/areka-emo-atlas/src/decode/wic_arm.rs:105 com-qi IWICBitmapSource
+crates/areka-emo-atlas/src/decode/wic_arm.rs:114 com-qi ?
+crates/areka-emo-atlas/src/decode/wic_arm.rs:266 com-qi IWICPixelFormatInfo2
+crates/areka-emo-text/src/viewbox_draw_glyphs.rs:100 com-qi ?
+crates/areka-emo-text/src/viewbox_draw_glyphs.rs:101 com-qi ?
+crates/areka-emo-text/src/viewbox_draw_glyphs.rs:103 com-qi ?
+crates/areka-emo-text/src/viewbox_draw_glyphs.rs:104 com-qi ?
+crates/areka-emo-text/src/viewbox_draw_glyphs.rs:104 com-qi ?
+crates/areka-emo-text/src/viewbox_draw_glyphs.rs:193 com-qi ID2D1Brush
+crates/areka-emo-text/src/viewbox_draw_glyphs.rs:201 com-qi ID2D1SolidColorBrush
+crates/areka-emo-text/src/viewbox_draw_underline.rs:237 com-qi IDWriteFontFace4
+crates/areka-emo-text/src/viewbox_draw_underline.rs:291 com-qi ID2D1Brush
+crates/wintf/src/com/display_info.rs:85 com-qi IDisplayInformation5
+crates/wintf/src/com/wic.rs:74 com-qi ?
+crates/wintf/src/com/wic.rs:81 com-qi IWICBitmapSource
+crates/wintf/src/com/wic.rs:90 com-qi IWICBitmapSource
+crates/wintf/src/com/wic.rs:122 com-qi IWICPixelFormatInfo2
+crates/wintf/src/com/wuc.rs:86 com-qi ?
+crates/wintf/src/ecs/graphics/color_effects.rs:24 com-qi ID2D1Image
+crates/wintf/src/ecs/graphics/color_effects.rs:83 com-qi ID2D1DeviceContext5
+crates/wintf/src/ecs/graphics/components.rs:121 com-qi crate::bindings::ContainerVisual
+crates/wintf/src/ecs/graphics/composite.rs:318 com-qi ID2D1DeviceContext6
+crates/wintf/src/ecs/graphics/composite.rs:360 com-qi ID2D1DeviceContext6
+crates/wintf/src/ecs/graphics/core.rs:41 com-qi ID3D11Device4
+crates/wintf/src/ecs/graphics/core.rs:176 com-qi IDXGIDevice4
+crates/wintf/src/ecs/graphics/id_target.rs:202 com-qi IUnknown
+crates/wintf/src/ecs/graphics/offscreen.rs:30 com-qi IDXGIDevice
+crates/wintf/src/ecs/graphics/readback.rs:391 com-qi IDXGISurface
+crates/wintf/src/ecs/graphics/visual_manager.rs:23 com-qi crate::bindings::Visual
+crates/wintf/src/ecs/graphics/wuc_resource.rs:107 com-qi ICompositor5
+crates/wintf/src/ecs/graphics/wuc_resource.rs:108 com-qi ICompositor6
+crates/wintf/src/ecs/graphics/wuc_resource.rs:110 com-qi ICompositorInterop
+crates/wintf/src/ecs/graphics/systems/clip_sync.rs:337 com-qi ICompositionClip2
+crates/wintf/src/ecs/graphics/systems/clip_sync.rs:339 com-qi CompositionClip
+crates/wintf/src/ecs/graphics/systems/clip_sync.rs:426 com-qi CompositionClip
+crates/wintf/src/ecs/graphics/systems/init.rs:69 com-qi ICompositorDesktopInterop
+crates/wintf/src/ecs/graphics/systems/init.rs:71 com-qi ICompositionTarget
+crates/wintf/src/ecs/graphics/systems/render.rs:248 com-qi ICompositionDrawingSurfaceInterop
+crates/wintf/src/ecs/graphics/systems/surface.rs:204 com-qi ICompositionSurface
+crates/wintf/src/ecs/graphics/systems/surface.rs:223 com-qi SpriteVisual
+crates/wintf/src/ecs/graphics/systems/surface.rs:341 com-qi SpriteVisual
+crates/wintf/src/ecs/graphics/systems/visual_sync.rs:183 com-qi ContainerVisual
+crates/wintf/src/ecs/graphics/systems/visual_sync.rs:247 com-qi ContainerVisual
+crates/wintf/src/ecs/graphics/visual/draw/clip_geometry.rs:52 com-qi ?
+crates/wintf/src/ecs/graphics/visual/draw/emit.rs:564 com-qi ?
+crates/wintf/src/ecs/graphics/visual/draw/emit_read.rs:106 com-qi ID2D1DeviceContext6
+crates/wintf/src/ecs/graphics/visual/draw/emit_read.rs:205 com-qi ?
+crates/wintf/src/ecs/graphics/visual/draw/emit_read.rs:372 com-qi ?
+crates/wintf/src/ecs/layout/hit_region/mod.rs:182 com-qi IWICBitmapSource
+crates/wintf/src/ecs/layout/hit_region/mod.rs:189 com-qi IWICBitmapSource
+crates/wintf/src/ecs/widget/bitmap_source/systems.rs:66 com-qi IWICBitmapSource
+crates/wintf-winmsg-executor/src/lib.rs:272 handle->raw ?
+crates/wintf-winmsg-executor/src/util/window.rs:21 handle->raw ?
+crates/wintf-winmsg-executor/src/util/window.rs:227 handle->raw ?
+crates/wintf-winmsg-executor/src/util/window.rs:281 handle->raw ?
+totals: com-qi=51 handle->raw=4 ptr=28
+
+== 8.9 aarch64 check ==
+cargo check -p areka -p areka-shiori-host --target aarch64-pc-windows-msvc: exit=0 last=Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.40s
+```
+
+### 12.4 結果と読み
+
+**1.8 完了の条件 A・B・C（すべて満たす）**
+
+| 条件 | 手順 | 結果 |
+|---|---|---|
+| A | `Cargo.toml` の `windows` の依存と `.rs` の `windows::` の道を数える | `crates/` の `Cargo.toml` 0・根の `Cargo.toml` 0。`.rs` 3,216 ファイルのコードの字面 0。注と文字列の中の字面 3（`areka-emo-text/src/lib.rs:545` は純粋層の走査が禁じる字の表の文字列 `"windows::"`、`areka-update/src/lib_tests.rs:193`・`:243` は走査の試験の入力の文字列で、どれも道ではない） |
+| B | `cargo tree -p areka -e normal -i windows --offline` と `-p areka-shiori-host` | どちらも木の行 0（終了コード 101・「`windows` に当たる package が無い」）＝出荷する 2 つの exe の通常の依存の木に `windows` は無い |
+| C | `Cargo.lock` の `name = "windows"` | 0。`windows-core` 0.62.2 を引くのは `iana-time-zone` だけ、`windows-sys` 0.61.2・`windows-link` 0.2.1 はほかの crate が引く分（要件 1.3 が残してよいとした物）。0.101 の系列は `windows-core`・`windows-numerics`・`windows-collections`（`wintf`）・`windows-bindgen`（`tool-bindings` だけ）がそろう（要件 1.4） |
+
+**2.10 lib の束縛の使っていない名前の警告**
+
+lib の単体の試験の組み立て（`unit-test`）は、21 crate のすべてで x64 も i686 も 0。`prod` に出る名は、単体の試験の組み立てで使われる試験だけの名（要件 2.10 が束縛の中に限って許す警告）。
+
+| crate | x64 unit-test | i686 unit-test | prod（lib だけ・`areka` は bin だけ）の警告／名 | `prod+test-support` | 記録との照合 |
+|---|---|---|---|---|---|
+| `wintf` | 0 | — | 140／138 | 140／138 | 名はすべて 3.11 の記録の試験だけの名に在る（記録の 128 と 139 は数え方の違い・12.1） |
+| `areka-emo-text` | 0 | — | 53／43 | — | 名はすべて 4.5 の記録に在る（記録の 35 と 53 は数え方の違い） |
+| `areka-emo-present` | 0 | — | 26／26 | — | 記録なし（4.1）。`COINIT*`・D2D と D3D11 の工場と的の定数と型・`Clear`・`CopyFromBitmap`・`CopyFromMemory`・`CreateDevice`・`Map`・`Unmap`・`SetTransform`・`GetPixelFormat`・`GetMaximumBitmapSize` ほか |
+| `areka-emo-atlas` | 0 | — | 24／24 | — | 2.6 の記録の 24 と同じ |
+| `areka-placement` | 0 | — | 25／25 | 21／21 | 記録なし（4.3）。窓の取っ手の型・`GW_*`・`SW_SHOWNOACTIVATE`・`WS_*` ほか |
+| `areka-runtime` | 0 | — | 11／11 | 9／9 | 5.5 の記録の 11 と同じ |
+| `areka-input` | 0 | — | 0 | 0 | 5.5 の記録の 0 と同じ |
+| `areka-session` | 0 | — | 34／34 | 28／28 | 5.5 の記録の 34・28 と同じ |
+| `areka`（bin） | 0 | — | 15／15 | — | 5.5 の記録の 15 の名と同じ（記録の警告 13 は数え方の違い） |
+| `areka-shiori-host` | 0 | 0 | 24／24（i686 も 24） | — | 2.7 の記録の 24 と同じ |
+| `areka-shiori-client` | 0 | — | 13／13 | — | 2.7 の記録の 13 と同じ |
+| `areka-shiori-host-ipc` | 0 | 0 | 20／20（i686 も 20） | — | 記録なし（2.3）。窓の類の登録と取り出しの型・`WM_CLOSE`・`WM_DESTROY` ほか |
+| `areka-update` | 0 | — | 4／4 | — | 記録なし（2.4）。`HANDLE`・`HINSTANCE__`・`HMODULE`・`LOAD_LIBRARY_AS_IMAGE_RESOURCE` |
+| `crash-report-kit` | 0 | — | 4／4 | — | 記録なし（2.5）。`APTTYPE` の 4 つ |
+| `wintf-winmsg-executor` | 0 | 0 | 2／2（i686 も 2） | — | 記録なし（2.1）。`WM_CREATE`・`WM_DESTROY` |
+| `dola`・`real-run-kit`・`areka-shiori-testdll`・`-loadu`・`-v4` | 0 | 0（testdll 3 つ） | 0 | 0（`dola`） | — |
+
+- `cargo check -p <crate> --lib --tests` は、`--lib` が普通の lib を選び、統合の試験もそれに依存するので、普通の lib を組む。そのため本番の組み立ての警告（試験だけの名）をそのまま出し、統合の試験を持つ crate では 0 にならない（`with-tests` の数は全 crate で `prod` と同じ）。
+- 要件 2.10 の「lib の試験の組み立て」は cfg(test) の lib だけの組み立てで、`--lib --profile test`（`areka` は `--bins --profile test`）で測り、全 crate で x64 も i686 も 0。tasks.md の 3.11 の「試験の組み立てで使っていない名前の警告 0」は、この単体の試験の組み立ての数を指す（4.5・5.5 の記録はこの形で書いてある）。5.5 の areka-input の記述は、本番の組み立ての数も 0 なので字面のとおり正しい。
+- 試験だけが呼ぶ関数（`GlobalAlloc`・`SendInput`・`CoGetApartmentType`・`PostQuitMessage` ほか）は `link!` の宣言なので警告に出ず、この数に入らない。
+
+**2.10 試験の側の束縛（7 枚）**: 指示書の項が試験と例のどこにも現れないもの。
+
+| 指示書 | 項 | 現れない項 | 読み |
+|---|---|---|---|
+| `areka-emo-text.dev`・`areka-runtime.dev`・`areka.dev`・`pilot.dev` | 40・5・102・144 | 0 | — |
+| `areka-actor.dev` | 5 | `LPARAM`・`WPARAM` | 束縛の中の `PostThreadMessageW` の引数の型。名指さなくても依存として出る名で、使われている |
+| `areka-shiori-client.dev` | 21 | `LPARAM`・`WPARAM` | 同上（`SendMessageTimeoutW` ほかの引数の型） |
+| `wintf.dev` | 123 | `HMODULE`・`ID2D1Resource` | `HMODULE` は `GetModuleHandleW` の戻り、`ID2D1Resource` は D2D のインターフェースの基で、束縛の中で使われる。試験と例のどこからも使われなかった `DWriteCreateFactory`（`link!`）と `ID3D11DeviceContext::{}` は指示書から落として束縛を作り直した（`link!` と、メソッドの無いインターフェースの宣言は `dead_code` の警告に出ないので、3.11 の絞りで落ちなかった）。作り直しの後に `--no-cargo` で回し直し、この行と 12.3 の `wintf.dev` の行を差し替えた |
+
+**4.10 公開の口**: 一覧は 11.5（着地で付け替えた 5 行 6 項と付け替えの後の数は 11.5 の末尾）。見張りは `-Package` なしで 19 crate を歩き、較正は 6 つの漏れと 3 つの漏れでない物をちょうど見分け、`leak:` 0 行・`c_void:` 0 行・終了コード 0（`bindings api guard: green (19 crates)`・歩いた項は `wintf` 4,977 ほか 12.3 のとおり）。
+
+**5.4 `Send`／`Sync`**: 前の spec の 11 の型（`Painter`・`RecordedUnderline`〔`Send` だけ〕・`BitmapSourceGraphics`・`BitmapSourceResource`・`DrawTree`・`GraphicsCommandList`・`GraphicsCore`・`TypewriterLayoutCache`・`VisualDrawContent`・`WarpDevice`・`WicCore`）は、前と同じ impl のまま通った。手書きの `unsafe impl` を持つ型は 34 → 35 で、足した型は 1 つ:
+
+| crate | 型 | 足した impl | 理由 |
+|---|---|---|---|
+| `wintf` | `AdvancedColorWatch`（`com/display_info.rs`） | `Send`＋`Sync` | 表示の情報（`IDisplayInformation5`）と事件の token を持ち、Drop で `RemoveAdvancedColorInfoChanged` を呼ぶ型（3.2）。0.62 では欄の WinRT の型に `Send`／`Sync` が付いていて自動で通ったが、0.101 の束縛の `IDisplayInformation5`（インターフェース）には付かないので明示の impl が要った |
+
+- 消えた impl は 0。WinRT の合成の型（`Compositor`・`Visual` ほか 19 種）は 0.101 の束縛の生成物が agile の型に `Send`／`Sync` を付けており、手書きの impl ではないので数えない（生成物は数えから外す）。包む構造体 23 種と束縛の型には手書きの impl を付けていない（要件 5.3）。
+- 3.4 の「0.101 で `Send`／`Sync` を要するようになった Component・Resource に型ごとの `unsafe impl`」は、COM を持つ Component・Resource が前の spec の 11 の型ですでに明示の impl を持っていたため、足す型は出なかった（コンパイルで新しく見つかった型は `AdvancedColorWatch` の 1 つ）。
+
+**6.4 取っ手の作り直しと `.cast()`**
+
+| crate | 生の値から取っ手を作り直す本番の所 | 数 |
+|---|---|---|
+| `wintf` | `ecs/window/window_handle.rs:21` の非公開の `handle_from_raw<T>`（5 種の `from_raw` がここを通る）と、窓の手続きの中の `ecs/window_proc/drop_files.rs:64` の `wparam as HDROP` | 取っ手の型と窓の手続きの中だけ（要件 6.1） |
+| `areka` | `src/main.rs:50` の `handle_from_raw<T>`（`menu/trigger.rs:229` が呼ぶ） | 1 |
+| `areka-session` | `ghost_session_scope_rect.rs:269` の `key.0 as HWND`（申し送りの 1 か所） | 1 |
+| `areka-shiori-client` | `parent_window.rs:119` の `win32_hwnd` の `raw as HWND` | 1 |
+| `areka-shiori-host` | `src/lib.rs:139` の `handle_from_raw<T>`（`engine.rs:40`・`window.rs:70` が呼ぶ） | 1 |
+| `areka-shiori-host-ipc` | `src/lib.rs:36` の `hwnd` の `raw as HWND` | 1 |
+| ほかの crate | — | 0 |
+
+- `wintf` のほかの `as H…` の 4 件は生の値からの作り直しではなく、同じ束縛の取っ手の種の読み替え: `ecs/cursor/image.rs:81` の `icon as HCURSOR`（`CreateIconFromResourceEx` の `HICON` をカーソルとして持つ・0.62 の `HCURSOR(icon.0)`）と、`ecs/tooltip/os.rs:359`・`:374`・`:497` の `font as HGDIOBJ`（`HFONT` を GDI の物の取っ手として渡す・0.62 の `.into()`）。
+- `wintf-winmsg-executor` の `.cast()` 4 件（`lib.rs:272`・`util/window.rs:21`・`:227`・`:281`）は、自分の束縛の `HWND`／`HINSTANCE` を公開の口の生の値 `*mut c_void` へ出す向きの、生のポインタの `cast`（`std` のポインタのメソッド）。違う束縛の取っ手をつなぐものでも、生の値から作り直すものでもない。
+- **取っ手の `.cast()`（違う束縛の取っ手をつなぐもの・`.cast::<H…>()`）: 0**（要件 6.3）。試験の DLL 3 つは試験の部品として数えない（前の spec の数えと同じ）。
+- 本番の `.cast()` は 83: 生のポインタの型の読み替え 28（工場の出の場所の `(&mut x as *mut Option<I>).cast()`・`addr_of_mut!`・`.as_ptr()`・`PCWSTR(id.0.cast())`・`from_ref` の `(inner as *const $inner).cast::<Self>()` ほか）・取っ手から生の値へ 4（上）・COM の QueryInterface 51。QueryInterface はどれも crate の中で使う所の読み替えで、crate をまたぐ受け渡しには使っていない（要件 4.6）。用途ごと:
+
+| 用途 | 場所（本番） | 数 |
+|---|---|---|
+| WinRT の基のインターフェースを作るときに 1 回取る（設計 D-2） | `wintf` `ecs/graphics/systems/init.rs:71`（`ICompositionTarget`・`WindowGraphics` が並べて持つ）・`ecs/graphics/components.rs:121`（`ContainerVisual`）・`ecs/graphics/visual_manager.rs:23`（`Visual`） | 3 |
+| WinRT の派生・相互運用のインターフェースを取る | `wintf` `ecs/graphics/wuc_resource.rs:107`・`:108`・`:110`（`ICompositor5`・`ICompositor6`・`ICompositorInterop`）・`systems/init.rs:69`（`ICompositorDesktopInterop`）・`systems/render.rs:248`（`ICompositionDrawingSurfaceInterop`）・`systems/surface.rs:204`（`ICompositionSurface`）・`:223`・`:341`（`SpriteVisual`）・`systems/visual_sync.rs:183`・`:247`（`ContainerVisual`）・`systems/clip_sync.rs:337`（`ICompositionClip2`）・`:339`・`:426`（`CompositionClip`）・`com/display_info.rs:85`（`IDisplayInformation5`・`AdvancedColorInfoChanged` はそこにだけ在る） | 14 |
+| D2D の新しい版の DC と工場を取る（無ければ縮退する所を含む） | `wintf` `com/wuc.rs:86`（`BeginDraw` の DC を `ID2D1DeviceContext3` へ）・`ecs/graphics/color_effects.rs:83`（`5`）・`ecs/graphics/composite.rs:318`・`:360`・`visual/draw/emit.rs:564`・`visual/draw/emit_read.rs:106`・`:372`（`6`）、`areka-emo-text` `viewbox_draw_glyphs.rs:100`・`:101`・`:103`・`:104`×2（`ID2D1DeviceContext4`・`IDWriteFactory4`・`IDWriteTextAnalyzer2`・`IDWriteFactory8`＋`ID2D1DeviceContext7`） | 12 |
+| D3D11／DXGI の装置の別の顔を取る | `wintf` `ecs/graphics/core.rs:41`（`ID3D11Device4`）・`:176`（`IDXGIDevice4`）・`ecs/graphics/offscreen.rs:30`（`IDXGIDevice`）・`ecs/graphics/readback.rs:391`（`IDXGISurface`） | 4 |
+| 描画の効果の物を塗りとして見る | `areka-emo-text` `viewbox_draw_glyphs.rs:193`・`viewbox_draw_underline.rs:291`（`ID2D1Brush`）・`viewbox_draw_glyphs.rs:201`（`ID2D1SolidColorBrush`）・`viewbox_draw_underline.rs:237`（`IDWriteFontFace4`） | 4 |
+| 基のインターフェースへの読み替え（QueryInterface で取っている） | `wintf` `com/wic.rs:74`・`:81`・`:90`・`ecs/layout/hit_region/mod.rs:182`・`:189`・`ecs/widget/bitmap_source/systems.rs:66`（`IWICBitmapSource`）・`ecs/graphics/color_effects.rs:24`（`ID2D1Image`）・`visual/draw/clip_geometry.rs:52`（`ID2D1Geometry`）・`ecs/graphics/id_target.rs:202`（同一性を比べる `IUnknown`）・`visual/draw/emit_read.rs:205`（的の `ID2D1Image` を `ID2D1Bitmap1` へ・派生への読み替え）、`areka-emo-atlas` `decode/wic_arm.rs:105`・`:114`（`IWICBitmapSource`） | 12 |
+| WIC の部品の情報の別の顔 | `wintf` `com/wic.rs:122`・`areka-emo-atlas` `decode/wic_arm.rs:266`（`IWICPixelFormatInfo2`） | 2 |
+
+- 4.2 は `areka-emo-text` の基への読み替え 2 つ（`IDWriteFactory2`→`IDWriteFactory`・`ID2D1Bitmap1`→`ID2D1Image`）を `.cast()` から Deref の借りへ替えた。上の「基のインターフェースへの読み替え」の行の 11 か所（`emit_read.rs:205` を除く）も同じ形で Deref の借りにできるが、0.62 から同じ QueryInterface で動きは変わらず、この spec の書き換えの範囲（動きを変えない置き換え）の外として残した。
+
+**7.4 0.62 から 0.101 で名前・引数の形・定数の値が変わった所**（各タスクの記録から集めた・同じ値で保った定数を含む）
+
+| 区分 | 0.62 | 0.101 での書き方 | 確かめたタスク |
+|---|---|---|---|
+| 旗の newtype | 0.62 独自の旗の包み型 21 種（`WINDOW_STYLE`・`WINDOW_EX_STYLE`・`SET_WINDOW_POS_FLAGS`・`WINDOW_LONG_PTR_INDEX`・`GET_WINDOW_CMD`・`SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS`・`MOUSE_EVENT_FLAGS`・`KEYBD_EVENT_FLAGS`・`VIRTUAL_KEY`・`DUPLICATE_HANDLE_OPTIONS`・`GENERIC_ACCESS_RIGHTS`・`WIN32_ERROR`・`MENU_ITEM_FLAGS`・`MESSAGEBOX_RESULT`・`MESSAGEBOX_STYLE`・`MULTI_BYTE_TO_WIDE_CHAR_FLAGS`・`HANDLE_FLAGS`・`THREAD_ERROR_MODE`・`GLOBAL_ALLOC_FLAGS`・`SEND_MESSAGE_TIMEOUT_FLAGS`・`WINHTTP_OPEN_REQUEST_FLAGS`） | 整数の別名と定数。`wintf` の公開の 3 種だけ自前の `WindowStyleFlags`・`WindowExStyleFlags`・`SetWindowPosFlags`（組み合わせの値は単体の試験で 0.62 と同じ） | 1.3・3.1 |
+| 定数の型 | 旗と列挙の定数は newtype | `i32` の定数が多く、`u32` を取る API へは `as u32`（`WS_POPUP` は `u32`・`SWP_NOMOVE` は `i32` と揃わない・`COINIT_MULTITHREADED`・`MESSAGEBOX_RESULT` は `i32`） | 1.3・2.6・3.1・5.3 |
+| メタデータに無い定数 | `THREAD_SYNCHRONIZE`・`PROCESS_SYNCHRONIZE` | crate の中に `0x0010_0000` を手で持つ（`pilot` は同じ値の `SYNCHRONIZE`）・単体の試験で値を固定 | 2.7・3.1・4.4 |
+| メタデータに無い定数 | `WINHTTP_INTERNET_SCHEME_HTTP`・`_HTTPS` | crate の中に 1・2 で持つ・単体の試験で値を固定 | 2.4 |
+| 取っ手 | `HWND(pub *mut c_void)` ほかの newtype（`is_invalid`・`Debug` は `HWND(0x…)`） | `*mut HWND__` ほかの生のポインタの別名。`is_invalid()` は無く `is_null()`。`Debug` の出力は `0x…`（ログの `?hwnd` の欄の字面が変わる） | 1.3・2.7・3.2 |
+| DPI の文脈の無効 | `DPI_AWARENESS_CONTEXT::is_invalid()`（null か -1） | `is_null()`（`SetThreadDpiAwarenessContext` の失敗は NULL だけなので動きは同じ） | 5.3 |
+| 窓のメッセージの値 | `WPARAM`・`LPARAM`・`LRESULT` の newtype | `usize`・`isize`・`isize` の別名。公開の口でも整数で渡す（`WPARAM`・`LPARAM` は指示書から落としても生成物は同じ） | 3.6・5.5 |
+| `Option<HWND>` の引数 | `None`／`Some(h)` | `null_mut()`／`h` | 2.1〜5.4 |
+| 失敗を返す関数 | `windows::core::Result` を返す | 生の `BOOL`・`HANDLE`・`HRESULT`・ポインタを返す。`.ok()`・`is_null()`＋`Error::from_thread()`・`== -1`。`GetLastError` は呼んだ直後に読む。`DestroyMenu` は生の `BOOL` で、0.62 の `Owned<HMENU>` の Drop と同じく結果を捨てる | 2.7・5.5 |
+| 待ちの結果 | `WAIT_OBJECT_0` は `WAIT_EVENT` | `NTSTATUS(0)` で `.0 as u32` と比べる | 2.7 |
+| Win32 の誤りの番号 | `ERROR_ACCESS_DENIED` を `WIN32_ERROR` で比べる | `io::Error::last_os_error().raw_os_error()` と比べる | 2.7 |
+| `HRESULT` の作り方 | `HRESULT::from_win32`・`.to_hresult()` | 無い。`HRESULT::from_components(1, 7, code)` か `io::Error::last_os_error()` | 3.1 |
+| 文字列と配列の引数 | `MultiByteToWideChar` ほかは slice | ポインタと長さ | 2.7 |
+| WIC の取り出し | `GetPixelFormat`・`GetSize`・`HasAlpha`・`SupportsTransparency` は値を返す・`CopyPixels` は slice | `HRESULT` と出の引数・`CopyPixels` はポインタと長さ | 2.6 |
+| 工場の生成 | `CoCreateInstance::<_, I>(…)` ほか型の引数で返す | `Option<I>` の出の場所と `&I::IID` を渡して `.ok()`。成功して出の場所が空のときは `E_POINTER`（`areka` の `roots/pick.rs` は 0.62 の `E_FAIL` から `E_POINTER` へ） | 2.6・5.5 |
+| 時刻 | `QueryUnbiasedInterruptTimePrecise() -> u64` | `QueryUnbiasedInterruptTimePrecise(*mut u64)` | 2.2 |
+| 数の型の欄 | `Matrix3x2.M11`・`Vector2.X` | `m11`・`x`（`windows-numerics` 0.101 が欄の名を小文字にした） | 3.1 |
+| WinRT の事件 | `AdvancedColorInfoChanged` の add と remove（token） | 事件の名 1 つで add_／remove_ の両方が出て戻りは `windows_core::EventRevoker`。`wintf` は失敗を黙って捨てる revoker を使わず、token を持って Drop で `RemoveAdvancedColorInfoChanged` を呼ぶ（`AdvancedColorWatch`）。事件は `IDisplayInformation5` に在り、クラスの Deref は `IDisplayInformation` までなので cast が要る | 1.3・3.2 |
+| `watch_advanced_color` の署名 | `(HWND, impl Fn() + Send + 'static) -> Option<AdvancedColorWatch>` | `(WindowHandle, impl Fn() + Send + Sync + 'static) -> Option<AdvancedColorWatch>`（受ける閉包に `Sync` が増えた） | 3.2 |
+| `d3d11_create_device` の署名 | `padapter: Option<&IDXGIAdapter>` を持つ | 引数を落とした（呼び手はみな `None`） | 3.2 |
+| 公開をやめた口 | `apply_click_through`・`apply_layered_companion`・`WindowGraphics::new`・`Monitor::from_hmonitor` は `pub` | `pub(crate)`（`WindowGraphics::new` は基の `ICompositionTarget` も受ける） | 3.1・3.3〜3.8 |
+| 手書きの公開の宣言 | `ecs::world::cost_diag::QueryThreadCycleTime`（公開の `link!`） | 束縛の非公開の名へ移した（公開の `ThreadHandle` は使う所が無い） | 3.11 |
+| `WindowHandle` | 公開の欄 `hwnd` で作る | 欄は非公開。`WindowHandle::from_raw`／`as_raw` を公開（外の crate の試験の支えが偽の取っ手を作るため） | 3.1 |
+| カーソル | `ShellCursorAssets::cursor_for -> HCURSOR` | `Option<CursorHandle>` | 5.1 |
+| 基への読み替え | `IDWriteFactory2`→`IDWriteFactory`・`ID2D1Bitmap1`→`ID2D1Image` を `.cast()`（QueryInterface） | Deref の借り（失敗しないので、0.62 の `device_err("QueryInterface(IDWriteFactory)")` の道は通らない道だった） | 4.2 |
+| 生成の絞り | — | 表示の構成の bitfield の読み書きの関数は `--filter` で絞れず、別の指示書 `wintf.display_config.txt` と非公開の `mod bindings_display_config;` へ分けた。`IDWriteFontFace4` の引数なしの `GetGlyphImageFormats` は Rust の名 `GetGlyphImageFormats2` で `filter` に書けず、別の指示書 `areka-emo-text.font_face4.txt` へ分けた | 3.11・4.5 |
+| 依存 | `windows` 0.62 の機能の表 | `windows-core`・`windows-numerics`・`windows-collections`（`wintf` の試験と例だけ）0.101。`windows-future` は束縛が名指さなくなったので外した | 1.2・1.3・6.1 |
+
+**8.9 aarch64**: `cargo check --offline -p areka -p areka-shiori-host --target aarch64-pc-windows-msvc` が終了コード 0 で通った（冷えた置き場から 1 分 2 秒・`a75d2022e` の 5.5 の直しと同じ作業木の状態）。全体テストには段を足していない。
+
+### 12.5 残るもの
+
+- 試験の側の指示書に、試験と例が使わず束縛の中でも名指されない名は残らない（12.4 の表の 6 項は依存として束縛の中で使われる名）。
+- lib の束縛の試験だけの名で、各タスクの記録に名が無かった crate（`areka-emo-present` 26・`areka-placement` 25・`areka-shiori-host-ipc` 20・`areka-update` 4・`crash-report-kit` 4・`wintf-winmsg-executor` 2）の名は 12.3 の出力が正本。

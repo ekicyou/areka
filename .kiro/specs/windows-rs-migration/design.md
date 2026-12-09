@@ -519,7 +519,7 @@ impl D2D1Device {
 - 数えのスクリプト（python・標準ライブラリ・`python -I <スクリプト> <根>`）の全文を節に載せる（`windows-rs-boundary-prep` の 9.1 の形）。
 - 中身:
   - **1.8**: A＝`crates/` の `Cargo.toml` の `windows` の依存（`windows =`・`[…dependencies.windows]`）と `.rs` の `(?<![\w:])windows::`（`std::os::windows::`・`seat_windows::` を除く）が 0。`crates/pilot/examples/pilot-windows-rs-next/` は数えない。B＝`cargo tree -p areka -e normal -i windows --offline` と `-p areka-shiori-host` が空。C＝`Cargo.lock` に `name = "windows"` の 0.62 が無い。
-  - **2.10**: lib の束縛の使っていない名前の警告を、lib の試験の組み立て（`cargo check -p <crate> --lib --tests`）で x64 と（i686 を組む crate は）i686 ごとに数えて 0。lib だけの組み立ての警告は試験だけの名前として数と名を記録する。試験と例の側の束縛は、指示書の名がどの試験・例のファイルにも現れないものが 0 であることを字面で数える。
+  - **2.10**: lib の束縛の使っていない名前の警告を、lib の試験の組み立て（cfg(test) の lib だけ・`cargo check -p <crate> --lib --profile test`、bin だけの crate は `--bins --profile test`）で x64 と（i686 を組む crate は）i686 ごとに数えて 0。lib だけの組み立ての警告は試験だけの名前として数と名を記録する。試験と例の側の束縛は、指示書の名がどの試験・例のファイルにも現れないものが 0 であることを字面で数える。
   - **4.10**: `research.md` 11.5 の一覧を指し、全体テストの見張りが 0 件で通ったことを記録する。
   - **5.4**: 11 の型がそのまま通ったことと、足した型の一覧。
   - **6.4**: 生の値から取っ手を作り直す本番の所（`wintf` は `window_handle.rs` と `window_proc/` の中だけ・ほかの crate は 1 か所ずつ）と、取っ手の `.cast()` が 0（試験を数えない）。正規表現は minimal の形（`as HWND`・`as bindings::H…`・`.cast::<H…__>()`）へ合わせ直す。
