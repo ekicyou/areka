@@ -83,7 +83,7 @@
   - _Dispatch: standard, effort high — 設計が形を決めた停止の待ち・巻き戻りの守り・起こしの口を組む_
   - _Requirements: 2.1, 2.2, 2.6, 2.7, 3.4, 3.5, 3.6, 4.1, 4.2, 4.3, 4.4, 4.5, 4.11, 11.1_
 
-- [ ] 3.2 XAML の土台の窓を作る
+- [x] 3.2 XAML の土台の窓を作る
   - 2×2 px の見えない窓（設計の旗の組・持ち主も親も無し）の上に XAML の源と根と基準の要素を置き、基準の要素が読み込まれたら「仕事を受けられる」として `Ready` を送る
   - 部品を開くたびに窓を前面を取らない動かし方で座標へ動かすだけで、作り直さない。前面を取る呼び出しを使わない。落とす順は XAML の源 → 窓
   - `cargo check -p areka-reactor` が x64 と arm64 で通る（実機の働きは 5 で確かめる。`Ready` の送り先は 3.5 がつなぐ）
@@ -243,3 +243,4 @@
 - `reactor_notify_icon_unavailable`（`error!`）と通知領域の拒否の `error!` は `notify_icon` の中で 1 回出している。3.5 の本体は準備の失敗（`NotifyIconUnavailable`／`NotificationAreaMissing`）について同じ記録を出し直さない。
 - 本番の `Foundation::start` はプロセスで 1 回の静的な旗を持つ。crate の試験で本番の起こしを呼ぶのは 1 件だけに保つ（2 件目は旗を取り合って揺れる）。ほかは `start_with` に本体を渡す。
 - 3.1 が置いた継ぎ目: 本番の `start` は `reactor_thread::run(config, link) -> EndCause` を呼ぶ。本体は `Ended` を自分で送らない（包む守りが送る）。`reactor_ended_unexpectedly`（巻き戻り）と起動の上限の `reactor_start_failed` は Foundation の側が出す。
+- 3.2 の `XamlHost::create(on_ready: fn())`: `Ready` を送る口は何も抱えない `fn()` で、3.5 がスレッド固有の置き場から送り手と起動の時刻を引いて `Event::Ready { startup }` を送る。`anchor()`／`hwnd()` は 3.3 が使う。
