@@ -1,5 +1,8 @@
 //! 画面の SDR の白の明るさと HDR かどうかを OS の表示の構成から読む。
 
+use std::sync::Once;
+
+use tracing::{debug, info};
 use windows_core::{Error, Result, WIN32_ERROR};
 
 use crate::bindings::{
@@ -7,6 +10,7 @@ use crate::bindings::{
     MONITORINFOEXW,
 };
 use crate::bindings_display_config::{
+    DISPLAYCONFIG_ADVANCED_COLOR_MODE, DISPLAYCONFIG_ADVANCED_COLOR_MODE_HDR,
     DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
     DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
     DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_DEVICE_INFO_TYPE,
@@ -77,6 +81,33 @@ pub fn read(monitor: MonitorHandle) -> Result<MonitorOutput> {
         });
     }
     Err(WIN32_ERROR(ERROR_NOT_FOUND as u32).into())
+}
+
+/// 第 2 版の色の出し方、断られたら第 1 版のビット欄から HDR かを決める。
+fn decide_hdr(
+    color_mode: core::result::Result<DISPLAYCONFIG_ADVANCED_COLOR_MODE, i32>,
+    read_enabled_bits: impl FnOnce() -> Result<u32>,
+    fallback_noted: &Once,
+) -> Result<bool> {
+    match color_mode {
+        Ok(mode) => {
+            let hdr = mode == DISPLAYCONFIG_ADVANCED_COLOR_MODE_HDR;
+            debug!(
+                color_info = "v2",
+                active_color_mode = mode,
+                hdr,
+                "[display_config] hdr decided"
+            );
+            Ok(hdr)
+        }
+        Err(status) => {
+            fallback_noted
+                .call_once(|| info!(status, "[display_config] advanced color info 2 refused"));
+            let hdr = advanced_color_enabled(read_enabled_bits()?);
+            debug!(color_info = "v1", hdr, "[display_config] hdr decided");
+            Ok(hdr)
+        }
+    }
 }
 
 /// `SDRWhiteLevel`（80 nit を 1000 とする値）を nit へ直す。

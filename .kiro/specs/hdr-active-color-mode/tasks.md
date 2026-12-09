@@ -9,7 +9,7 @@
   - _Requirements: 4.1, 4.2, 4.3_
 
 - [ ] 2. 「HDR か」を第 2 版の色の出し方で決める
-- [ ] 2.1 判定を純な関数に切り出し、記録を出す
+- [x] 2.1 判定を純な関数に切り出し、記録を出す
   - 第 2 版が答えたら色の出し方が HDR のときだけ「HDR である」とし、WCG・SDR・知らない値は「HDR でない」として第 1 版の読みを呼ばない
   - 第 2 版を断られたら（返り値の種類を問わず）、渡された `Once` で初めての倒しのときだけ `[display_config] advanced color info 2 refused` の `info!` を返り値の番号の欄 `status` つきで出し、第 1 版のビット欄のビット 1 だけで決める。第 1 版の読みの失敗はそのまま返す
   - 判定のたびに `[display_config] hdr decided` の `debug!` を、第 2 版の枝（`color_info = "v2"`・生の数の `active_color_mode`・`hdr`）と第 1 版の枝（`color_info = "v1"`・`hdr`）の 2 つの呼び所で出す
