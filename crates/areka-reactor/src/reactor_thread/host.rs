@@ -10,10 +10,11 @@ use crate::api::ScreenPoint;
 use crate::bindings::{
     ContentSizePolicy, CreateWindowExW, DefWindowProcW, DesktopWindowXamlSource, DestroyWindow,
     GetModuleHandleW, Grid, HINSTANCE, HWND, HWND_TOPMOST, HorizontalAlignment,
-    IDesktopWindowXamlSource2, IFrameworkElement, IPanel, LWA_ALPHA, RegisterClassExW,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SetLayeredWindowAttributes, SetWindowPos,
-    ShowWindow, UnregisterClassW, VerticalAlignment, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, WindowId,
+    IDesktopWindowXamlSource2, IFrameworkElement, IPanel, LPARAM, LRESULT, LWA_ALPHA,
+    RegisterClassExW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SetLayeredWindowAttributes,
+    SetWindowPos, ShowWindow, UINT, UnregisterClassW, VerticalAlignment, WM_CLOSE, WNDCLASSEXW,
+    WPARAM, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    WS_POPUP, WindowId,
 };
 
 const CLASS_NAME: PCWSTR = w!("areka-reactor-host");
@@ -110,7 +111,7 @@ impl HostWindow {
         let instance = unsafe { GetModuleHandleW(PCWSTR::null()) };
         let class = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
-            lpfnWndProc: Some(DefWindowProcW),
+            lpfnWndProc: Some(host_window_proc),
             hInstance: instance,
             lpszClassName: CLASS_NAME,
             ..Default::default()
@@ -151,6 +152,21 @@ impl HostWindow {
         let _ = unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
         Ok(window)
     }
+}
+
+// An outside WM_CLOSE (taskkill without /F, Restart Manager) must not destroy the XAML island
+// under a running reactor: only the reactor's stop decides this window's lifetime.
+unsafe extern "system" fn host_window_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if msg == WM_CLOSE as UINT {
+        return 0;
+    }
+    // SAFETY: the arguments are the ones the system passed to this window procedure.
+    unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
 impl Drop for HostWindow {

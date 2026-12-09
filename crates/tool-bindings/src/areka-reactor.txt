@@ -70,6 +70,7 @@
   ShowWindow
   TryCreatePackageDependency
   UnregisterClassW
+  WM_CLOSE
   WNDCLASSEXW
   WS_EX_LAYERED
   WS_EX_NOACTIVATE

@@ -30,7 +30,7 @@ use std::time::Duration;
 use bindings::{
     EnumWindows, GetClassNameW, GetForegroundWindow, GetMonitorInfoW, GetWindowTextW,
     GetWindowThreadProcessId, HWND, IsWindowVisible, LPARAM, MONITOR_DEFAULTTONULL, MONITORINFO,
-    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MonitorFromPoint, POINT,
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MonitorFromPoint, POINT, PostMessageW, WM_CLOSE,
 };
 use common::{lines_with, mouse, per_monitor, wait_new};
 use real_run_kit::{Ended, EndedBy, Launch, RealRun, Run};
@@ -53,16 +53,19 @@ const BLOCK_BEGIN: &str = "event=\"reactor_trial_block_begin\"";
 const BLOCK_END: &str = "event=\"reactor_trial_block_end\"";
 const STOP: &str = "event=\"reactor_stop\"";
 /// 在る机の走りで出てはならない記録。
-const FAILURES: [&str; 5] = [
+const FAILURES: [&str; 6] = [
     "event=\"reactor_start_failed\"",
     "event=\"reactor_ended_unexpectedly\"",
     "event=\"reactor_job_failed\"",
     "event=\"reactor_notify_icon_unavailable\"",
     "event=\"reactor_stop_timeout\"",
+    "[host::HostWindow]",
 ];
 
 /// 通知領域のアイコンの受け口の窓の題（`windows-reactor` 0.101.0 が `windows-window` の窓に付ける名）。
 const NOTIFY_ICON_TITLE: &str = "windows-notifyicon";
+/// XAML の土台の窓のクラス（`areka-reactor` の `CLASS_NAME`）。
+const HOST_CLASS: &str = "areka-reactor-host";
 /// `MessageBoxW` のダイアログの窓のクラス。
 const DIALOG_CLASS: &str = "#32770";
 const TRIAL_ITEM_ID: &str = "id=1";
@@ -124,11 +127,11 @@ fn spawn(scenario: &str, point: (i32, i32), real_runtime: bool) -> Run {
     spec.spawn()
 }
 
-/// 子のプロセスの最上位の窓（隠れた窓も含む）の題・クラス・見えているか。
-fn windows_of(pid: u32) -> Vec<(String, String, bool)> {
+/// 子のプロセスの最上位の窓（隠れた窓も含む）のハンドル・題・クラス・見えているか。
+fn windows_of(pid: u32) -> Vec<(HWND, String, String, bool)> {
     struct Ctx {
         pid: u32,
-        out: Vec<(String, String, bool)>,
+        out: Vec<(HWND, String, String, bool)>,
     }
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
         // SAFETY: l は windows_of の中で生きる Ctx を指し、EnumWindows の間だけ使う。
@@ -150,6 +153,7 @@ fn windows_of(pid: u32) -> Vec<(String, String, bool)> {
         // SAFETY: 値だけを返す照会。
         let visible = unsafe { IsWindowVisible(h) }.as_bool();
         ctx.out.push((
+            h,
             String::from_utf16_lossy(&title[..n]),
             String::from_utf16_lossy(&class[..c]),
             visible,
@@ -168,15 +172,45 @@ fn windows_of(pid: u32) -> Vec<(String, String, bool)> {
 fn notify_icon_windows(pid: u32) -> usize {
     windows_of(pid)
         .iter()
-        .filter(|(title, _, _)| title == NOTIFY_ICON_TITLE)
+        .filter(|(_, title, _, _)| title == NOTIFY_ICON_TITLE)
         .count()
 }
 
 fn visible_dialogs(pid: u32) -> usize {
     windows_of(pid)
         .iter()
-        .filter(|(_, class, visible)| *visible && class == DIALOG_CLASS)
+        .filter(|(_, _, class, visible)| *visible && class == DIALOG_CLASS)
         .count()
+}
+
+fn host_windows(pid: u32) -> Vec<HWND> {
+    windows_of(pid)
+        .into_iter()
+        .filter(|(_, _, class, _)| class == HOST_CLASS)
+        .map(|(h, ..)| h)
+        .collect()
+}
+
+/// 走っている土台の窓へ外から `WM_CLOSE` を送り、窓が残ることを見る。
+fn assert_host_survives_outside_close(run: &Run) {
+    let pid = run.pid();
+    let hosts = host_windows(pid);
+    assert_eq!(
+        hosts.len(),
+        1,
+        "走っているあいだ土台の窓（{HOST_CLASS}）が 1 つのはず。\n{}",
+        run.output()
+    );
+    // SAFETY: hosts[0] は列挙で得た子の窓のハンドルで、送るだけで中身は読まない。
+    let posted = unsafe { PostMessageW(hosts[0], WM_CLOSE as u32, 0, 0) }.as_bool();
+    assert!(posted, "土台の窓へ WM_CLOSE を送れません");
+    sleep(Duration::from_millis(500));
+    assert_eq!(
+        host_windows(pid),
+        hosts,
+        "外からの WM_CLOSE で土台の窓が消えた。\n{}",
+        run.output()
+    );
 }
 
 fn foreground() -> isize {
@@ -304,6 +338,7 @@ fn present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly() {
         "走っているあいだ通知領域のアイコンの受け口の窓が 1 つのはず。\n{}",
         run.output()
     );
+    assert_host_survives_outside_close(&run);
 
     let opened = lines_with(&run, OPENED);
     assert_eq!(
@@ -372,6 +407,7 @@ fn present_pick_click_inside_the_shown_rect_selects_the_item_without_taking_fore
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
+    assert_ne!(foreground(), 0, "前面の窓が無い（画面が使えない）");
     let (point, work) = trial_point();
     let mut run = spawn("pick", point, true);
     assert_started_present(&run);

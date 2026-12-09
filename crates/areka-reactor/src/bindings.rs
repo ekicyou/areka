@@ -1898,6 +1898,7 @@ impl windows_core::RuntimeType for VerticalAlignment {
         windows_core::imp::ConstBuffer::from_slice(b"Microsoft.UI.Xaml.VerticalAlignment");
 }
 pub type WCHAR = u16;
+pub const WM_CLOSE: i32 = 16;
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct WNDCLASSEXW {
