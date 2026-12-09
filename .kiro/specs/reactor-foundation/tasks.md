@@ -135,7 +135,7 @@
   - _Dispatch: mechanical — 既存の環境変数の読みの作法に倣う_
   - _Requirements: 9.3, 11.7_
 
-- [ ] 4.2 主スレッドの窓口を作る
+- [x] 4.2 主スレッドの窓口を作る
   - World の `NonSend` の資源として `Foundation` を持つ窓口を置き、起こす口（絵は `tray.ico` のバイト・書き出す先は OS の一時フォルダの下の `areka\notify-icon-<プロセスの番号>.ico`・文言 `areka`・在否の指定は環境変数の読み）・汲む系・止める口を作る
   - 汲む系は系の組 `ReactorPumped` に入れ、「起動中」のあいだ起動の上限までの残りで `TickWaker::wake_after` を預け直す
   - 止める口は答えごとに記録する（止まった＝`info!`・打ち切り＝`error!`・止める相手が無い＝`debug!`）。終了コードにも起動中の印にも触れない。使えないことは記録だけに残す
@@ -249,3 +249,4 @@
 - 3.5: 本体は `drive(Ports, …)`（偽の口で試験）。予期しない終わり（入口が自分から戻った）では `XamlHost` を落とすのが入口の戻った後になる（実機の 5 で見る）。起動の上限の `reactor_start_failed` の後に入口が Err で戻ると `reactor_start_failed` がもう 1 件出うる（5.1 の記録の数え方で念頭に置く）。
 - 3.7: 3.6 までの実装で束縛の名前は全部使われており、指示書を絞る名前は無かった（`cargo check -p areka-reactor` の未使用の警告 0）。以後 areka-reactor の clippy は `-A dead_code` なしで見る。
 - `cargo clippy -p areka -- -D warnings` はこの spec の前から赤（各 crate の `bindings.rs` と既存の試験）。areka の確かめは `crates/areka/src/reactor/` を指す警告が無いことで見る。
+- 4.2 の `reactor::desk`: `install(world, runtime_check)`・`register(world)`・`stop(world, WaitBudget)`（`BodySystems::stop_reactor` の型）・`ReactorDesk::stop(budget)`・`foundation()`。4.5 は `reactor::env::read()` を 1 回だけ呼び、`runtime_check` を `install` へ、`trial` を最小の消費者へ渡す（`RuntimeCheck::Os` を決め打ちしない）。4.6 の `fn main` の後始末は `world.remove_non_send_resource::<ReactorDesk>()` で取り出して止める。
