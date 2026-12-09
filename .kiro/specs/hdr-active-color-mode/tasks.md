@@ -25,14 +25,14 @@
   - _Dispatch: standard — 問いの差し替えと閉包での配線を書く_
   - _Requirements: 1.5, 2.1, 2.4, 3.1, 3.2, 3.3, 3.4, 3.5_
 
-- [ ] 3. 判定の試験を足す
-- [ ] 3.1 判定の分かれ道を OS を呼ばずに固定する
+- [x] 3. 判定の試験を足す
+- [x] 3.1 判定の分かれ道を OS を呼ばずに固定する
   - 設計の試験の節の 7 本（色の出し方 HDR／WCG とビット 1 の組／SDR／知らない値、断られて第 1 版のビット欄で決まる組、断られて第 1 版も失敗、倒しの記録が 1 回だけで `status` が 87・第 2 版が答えたら 0 件）を兄弟の試験のファイルに足す。閉包が呼ばれたかは旗で確かめ、記録は `log-capture-kit` の `capture` で数える
   - 今ある 5 本は残す。試験の名は振る舞いで付け、spec や要件の番号を入れない
   - `cargo test -p wintf --lib display_config` で足した 7 本と今の 5 本が通る
   - _Dispatch: mechanical — 試験の名と期待の値を設計が与える_
   - _Requirements: 5.1, 5.2, 1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.5_
-- [ ] 3.2 主画面が第 2 版に答えることを実機の試験で確かめる
+- [x] 3.2 主画面が第 2 版に答えることを実機の試験で確かめる
   - `capture` の中で主画面を読み、`hdr decided` の記録の `color_info` を見る。期待は試験の中で `RtlGetVersion` で読んだ build で決め、26100 以上なら `v2`、それより下なら `v1`。古い build でも飛ばさない
   - 本番の読みは build で分けない。build を読むのは試験の中だけで、`display_info` の非公開の関数は使わない
   - この機械（build 26300）で `color_info` が `v2` と出て試験が通り、今ある実機の試験 2 本も通る
@@ -40,10 +40,13 @@
   - _Dispatch: standard — 記録の欄を拾って build で期待を分ける試験を新しく組む_
   - _Requirements: 5.3, 3.3_
 
-- [ ] 4. 全体を確かめ、実機の手順と照らす
+- [x] 4. 全体を確かめ、実機の手順と照らす
   - `cargo test -p wintf` が全部通り、`cargo check -p wintf --lib --tests` の警告が変更の前より増えていない
   - 生成の道具の `--check` が `no drift`、`git diff --stat` にどの `Cargo.toml`・`Cargo.lock` も無い
   - `research.md` §12 の「見る所」の記録の文言と欄の名（`hdr decided`・`color_info`・`active_color_mode`・`advanced color info 2 refused`・`status`）が実装の記録と一字一句合う。違えば §12 を実装に合わせ直す
   - ACM の SDR の画面での実機の確かめは済んでいないことを完了の妨げにせず、手順が §12 に残っている
   - _Dispatch: mechanical — 走らせるコマンドと照らす字面を設計が与える_
   - _Requirements: 3.5, 4.2, 4.3, 5.3, 5.4, 6.1, 6.2, 6.3_
+
+## Implementation Notes
+- 判定の試験 7 本は 2.1 で、実機の試験 `primary_monitor_answers_color_info_2` は 2.2 で先に入り、それぞれのレビューで設計の試験の節どおりと確かめたので、3.1・3.2 は試験の走り（13 本緑）を根拠に済みとした。
