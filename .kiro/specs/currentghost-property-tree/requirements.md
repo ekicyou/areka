@@ -40,9 +40,10 @@
 1. **値を出す口は在る。** 聞かれた時に登録された読み手を呼ぶ口（`SylphyaReader::register_pull`・`crates/areka-sylphya/src/pull.rs`）と、番人を通らずに読める速い住み場所（`SylphyaReader::register_fast`・`crates/areka-sylphya/src/fast.rs`）。前例は `currentghost.balloon.scope(ID).rect`（`crates/areka-session/src/ghost_session_scope_rect.rs`・聞かれた時に OS へ聞く）と `scaling`（`crates/areka-session/src/ghost_session_scope_scale.rs`・毎フレームの最後に表を書く）。読み手が値を返さなければ「値なし」で答える。
 2. **値の元は散っている。** 書き始めの点と書ける範囲は emo-text の文字の領域（`TextRegion`）、今の面の番号は実行時の結線（`RuntimeWiring` の面の表）、背景の色はバルーンの素材（`BalloonScopeAssets` の背景色＝今は面 0 の画像の原点の画素）、書字方向は emo-text の決定（`WritingDirectionDecision::vertical_property_value` が唯一の記述点・まだどこからも呼ばれていない）、バルーンの名前と作者はゴーストの席の今のバルーン（`GhostSeatCurrent`）と descript の読み（`areka_ghost::catalog::Identity`）。収まる行数と半角 1 字の幅は今どこでも数えていない。
 3. **会話中にバルーンの大きさは変わらない。** 書ける範囲が変わるのは面の切り替え（`\b[ID]`）・バルーンの切り替え・ゴーストの切り替えと読み直しだけ。画面の拡大率が変わっても画像の画素の値は変わらない。
-4. **書字方向は起動時に 1 回決まる**（`balloon-vertical-canon` の要件 9・裁定 5「会話中の書字方向の切り替えは実装しない」）。
+4. **書字方向**: `balloon-vertical-canon` は「起動時に 1 回決まる」（要件 9・裁定 5「会話中の書字方向の切り替えは実装しない」）を前提にしたが、今のコードは面の切り替え（`\b[ID]`）でその面の設定ファイルを重ねた定義へ差し替え、文字の層がその定義から書字方向を解き直す＝面ごとに違う `vertical` を書いたバルーンでは表示の向きが会話中に変わる道がある（`research.md` 4 節の食い違い 1・決定論のテストは無い）。
 5. **シェルの絵の中の箱**（`balloon.名前` ブレス・`\b[名前]`）はシェルの窓の子として描かれ、バルーンの窓を持たない＝`balloon.scope(ID)` の scope ではない。
 6. **網羅台帳**（`doc/ukadoc-coverage/ledger/property.toml`）で持ち主が本 spec の行は 59。本 spec の 17 項目の行は 17、`currentghost.balloon.mousecursor.*` が 4、残り 38 は他の spec の分（`currentghost-property-others` の 34・`scope-currentmonitor-property` の 4）で持ち主が古い。
+7. **SSP の答え**（2026-12-09・SSP の MCP・縦書きのバルーン・拡大率 150%）は `research.md` 11 節。長さは画像の画素で拡大率をかけない・無いスコープは値なし・`scope(00)` は `scope(0)` と同じ・`balloon.count` は値なし（SSP は実装していない）。
 
 ## Boundary Context
 
@@ -173,11 +174,11 @@
 
 #### Acceptance Criteria
 
-1. The areka ワークスペース shall 網羅台帳の本 spec の 17 項目の行を、実装した状態と読み手の在り処・テストの在り処・正典の URL の証拠つきで更新する。
+1. The areka ワークスペース shall 網羅台帳の本 spec の 17 項目の行を、実装した状態と読み手の在り処・テストの在り処・正典の URL の証拠つきで更新し、行の `転記元` の 8 節の行の位置を今の位置へ直す。
 2. The areka ワークスペース shall 網羅台帳で持ち主が本 spec のまま古くなっている行を正しい持ち主へ付け替える（`currentghost.scope.*`・`mousecursor.*`・`seriko.*`・`shelllist.*`・`status`・`currentghost.汎用プロパティ名` の 34 行は `currentghost-property-others`、`currentmonitor` の `rect`・`work`・`primary`・`bpp` の 4 行は `scope-currentmonitor-property`）。
 3. The areka ワークスペース shall `currentghost.balloon.mousecursor.*` の 4 行の持ち主を決めて台帳に書く（仮定: `currentghost-property-others`——同 spec の brief の範囲「`balloon.scope(ID).*`・`balloon.汎用`・`balloon.count` 以外」に入り、`currentghost.mousecursor.*` と同じ書き込みの性質を持つため）。
 4. The areka ワークスペース shall `doc/COMPAT_ARCHITECTURE.md` 8 節の `.vertical` の行と `validwidth`／`validheight`／`lines` の行を「未実装（語彙記録）」から実装の状態へ書き直し、本 spec で決めた正典の沈黙の補い（値の単位・値の無い場面・背景の色の決め方・`balloon.count` と `scope(ID).count` の数え方）を同じ節に登記する。
-5. The areka ワークスペース shall 「実導出は `baseware.*` だけ」と書いたままの説明（例 `crates/areka-sylphya/src/vocab/dotted.rs` の `DOTTED_ROOTS` の文書のコメント）を今の状態に直す。
+5. The areka ワークスペース shall 「実導出は `baseware.*` だけ」と書いたままの説明（例 `crates/areka-sylphya/src/vocab/dotted.rs` の `DOTTED_ROOTS` の文書のコメント）を今の状態に直し、`WritingDirectionDecision::vertical_property_value` の「照会できるようにする」の TODO のコメントを外す。
 6. The areka ワークスペース shall `vertical` などの葉の名前を汎用プロパティ名の表（`GENERIC_PROP_NAMES`）へ足さない（仮定: 正典の汎用プロパティ名ではなく `balloon.scope(ID)` の下の葉であり、語彙は網羅台帳の行と読み手で第一級に持つ——`balloon-vertical-canon` の research 6 節の項目 9 の裁定）。
 7. The areka ワークスペース shall シェルの絵の中の箱（`balloon.名前` ブレス・`\b[名前]`）が `balloon.scope(ID)` の scope ではなく本 spec の 17 項目の対象でないことを、同じ 8 節に登記する。
 
