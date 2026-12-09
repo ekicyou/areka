@@ -2,28 +2,31 @@
 
 use crate::msg::EventId;
 
-/// 番号つきの資源名を運ぶ要求の記録の名札。
-pub(crate) const NUMBERED_RESOURCE_ORIGIN: &str = "char*.popupmenu.visible";
-
 /// SHIORI の資源の名前。固定の名前は許可表で、番号つきの名前は型で許可の族を示す。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ResourceId {
     /// 許可表（`ALLOWED_RESOURCE_IDS`）で判定する固定の名前。
     Fixed(&'static str),
-    /// `char{n}.<名前>` の族の名前（[`ResourceId::popupmenu_visible`] だけが作る）。
+    /// `char{n}.<名前>` の族の名前（[`ResourceId::popupmenu_visible`] と [`ResourceId::char_default_position`] だけが作る）。
     Numbered(NumberedResource),
 }
 
-/// `char{n}.<名前>` の族の名前（今は `popupmenu.visible` だけ）。欄は外から組めない。
+/// `char{n}.<名前>` の族の名前。欄は外から組めない。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NumberedResource {
     wire: String,
+    origin: &'static str,
 }
 
 impl NumberedResource {
     /// SHIORI へ渡る綴り。
     pub fn as_str(&self) -> &str {
         &self.wire
+    }
+
+    /// 要求の記録の名札（作り手ごとに違う）。
+    pub fn origin(&self) -> &'static str {
+        self.origin
     }
 }
 
@@ -38,8 +41,24 @@ impl ResourceId {
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#char_2a.popupmenu.visible:1
             n => ResourceId::Numbered(NumberedResource {
                 wire: format!("char{n}.popupmenu.visible"),
+                origin: "char*.popupmenu.visible",
             }),
         }
+    }
+
+    /// `char{n}` の既定位置の語（`defaultx`・`defaulty`・`defaultleft`・`defaulttop`）の資源名。4 語以外は `None`。
+    pub fn char_default_position(scope: u32, word: &'static str) -> Option<ResourceId> {
+        let origin = match word {
+            "defaultx" => "char*.defaultx",
+            "defaulty" => "char*.defaulty",
+            "defaultleft" => "char*.defaultleft",
+            "defaulttop" => "char*.defaulttop",
+            _ => return None,
+        };
+        Some(ResourceId::Numbered(NumberedResource {
+            wire: format!("char{scope}.{word}"),
+            origin,
+        }))
     }
 
     /// SHIORI へ渡る綴り。

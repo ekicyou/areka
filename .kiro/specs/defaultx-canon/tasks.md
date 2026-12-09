@@ -109,7 +109,7 @@
   - _Requirements: 7.1, 8.1, 8.2, 8.3, 8.4, 13.1_
 
 - [ ] 5. kanade: 起動の先読みで既定位置の 16 語を聞いて通知する
-- [ ] 5.1 (P) 既定位置の語を照会の許可表と番号つきの語に足す
+- [x] 5.1 (P) 既定位置の語を照会の許可表と番号つきの語に足す
   - 許可表に `sakura.`／`kero.` × 4 語の 8 名を足し（16 → 24）、許可表の檻の名の列を直す
   - 番号つきの語に `char{n}.` × 既定位置の語の作り手を足し、記録の由来の語を作り手ごとに持たせる
   - 許可表の 24 名の檻と `char{n}` の既定位置の語の許可の試験が緑
@@ -240,3 +240,4 @@
 - 3.3: 本体の入口は `resolve_placement_in(cfg, &DesktopAreas, scopes, dpi, seed)`。`ChainSeed::before` は `&DesktopAreas` を受け、前の窓の今の位置から収める先を出す（design.md の署名も合わせた）。キーの無いゴーストで、開発者が前の窓を別のモニタへ動かした後に会話の途中でスコープが出ると、その窓の隣（そのモニタ）に収まる（今までは主の端）。見え方の変わる点として完了の棚卸で開発者へ申し送る。
 - 3.4: 解き直しは「大きさが採寸と違うとき」を比べず、`Keep(DefaultPosition)` の窓に毎回かける（採寸の大きさは位置の初期化で古くなるため持たない）。横に動かした窓は `Keep` の判定で、縦に動かした窓は既定の Y との比べで外れ、大きさが同じなら解いた位置が今と同じで何も動かない。`boot_chain(…, resolve_from)` で、初めての表示の詰め直しは `first` より前を解き直さない。
 - 4.2: `query_keys` は `Vec<QueryKey>`（`Fixed` は `sakura.`／`kero.` の名・`Numbered(n, word)` は `char{n}.`）を返す。`Fixed` は `ResourceId::Fixed`、`Numbered` は `ResourceId::char_default_position(n, word)` へそのまま写す。窓を解く処理は `reset_pos::solve_seat_placements` で並べ直しと共有。
+- 5.1: `ResourceId::char_default_position(n, word)` は `Option<ResourceId>` を返す（4 語だけ `Some`・ほかは `None`＝許可の門を守る）。呼び手（5.3 の起動の定数・6.2 の照会）は `None` を扱う。

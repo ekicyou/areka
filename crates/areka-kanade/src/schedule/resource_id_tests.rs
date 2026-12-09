@@ -89,3 +89,50 @@ fn numbered_visible_reaches_shiori_as_get_and_zero_comes_back() {
         "char2.popupmenu.visible"
     );
 }
+
+#[test]
+fn char_default_position_names_by_scope_and_word() {
+    for word in ["defaultx", "defaulty", "defaultleft", "defaulttop"] {
+        let id = ResourceId::char_default_position(2, word).unwrap();
+        assert!(matches!(id, ResourceId::Numbered(_)), "{id:?}");
+        assert_eq!(id.as_str(), format!("char2.{word}"));
+        assert!(id.is_allowed());
+        assert_eq!(
+            ResourceId::char_default_position(17, word)
+                .unwrap()
+                .as_str(),
+            format!("char17.{word}")
+        );
+    }
+}
+
+#[test]
+fn numbered_origins_differ_by_constructor() {
+    let ResourceId::Numbered(visible) = ResourceId::popupmenu_visible(2) else {
+        panic!("numbered")
+    };
+    assert_eq!(visible.origin(), "char*.popupmenu.visible");
+    for word in ["defaultx", "defaulty", "defaultleft", "defaulttop"] {
+        let ResourceId::Numbered(n) = ResourceId::char_default_position(3, word).unwrap() else {
+            panic!("numbered")
+        };
+        assert_eq!(n.origin(), format!("char*.{word}"));
+    }
+}
+
+#[test]
+fn default_position_fixed_names_are_allowed() {
+    for scope in ["sakura", "kero"] {
+        for word in ["defaultx", "defaulty", "defaultleft", "defaulttop"] {
+            let name: &'static str = Box::leak(format!("{scope}.{word}").into_boxed_str());
+            assert!(ResourceId::Fixed(name).is_allowed(), "{name}");
+        }
+    }
+}
+
+#[test]
+fn char_default_position_rejects_unknown_words() {
+    for word in ["popupmenu.type", "defaultz", "", "default"] {
+        assert_eq!(ResourceId::char_default_position(2, word), None, "{word}");
+    }
+}

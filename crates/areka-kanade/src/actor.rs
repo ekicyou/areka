@@ -507,9 +507,7 @@ fn execute_batch(
                             crate::schedule::script_raise::SCRIPT_RAISE_ORIGIN
                         }
                         EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
-                        EventId::NumberedResource(_) => {
-                            crate::schedule::resource_id::NUMBERED_RESOURCE_ORIGIN
-                        }
+                        EventId::NumberedResource(numbered) => numbered.origin(),
                     },
                 };
                 last_reply = Some((round_trip_request(shiori, call), origin));
