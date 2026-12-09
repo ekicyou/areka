@@ -16,7 +16,7 @@
   - _Dispatch: standard — 依存の監査とライセンスの判定を伴う crate の新設_
   - _Requirements: 1.1, 1.2, 1.5, 1.6, 1.7, 1.8, 1.9_
 
-- [ ] 1.2 (P) 上流の WinUI の winmd を写し、出どころを記録する
+- [x] 1.2 (P) 上流の WinUI の winmd を写し、出どころを記録する
   - 上流 `microsoft/windows-rs` のコミット `ac9f713f12ba61f08ad93636c7b5d602988b8320` の `crates/tools/reactor-metadata/winmd` の 27 ファイルを `crates/tool-bindings/winmd/winui/` へそのまま写す（フォルダに他のファイルを置かない）。`crates/tool-bindings/winmd/.gitattributes` に `*.winmd -text`
   - `crates/tool-bindings/winmd/README.md` に、リポジトリ・コミット・フォルダ・木のハッシュ・元の Windows App SDK の版（2.6.4）・ライセンス（`MIT OR Apache-2.0`）・対応する `windows-reactor` の版・版を上げるときの写し直しの手順を書く
   - `git add` の後の `git ls-tree` で `winui` の木のハッシュが `6e34c79412d7c464dae7e911e87fc1ce68b4bea1` と同じで、合計が 2,511,016 バイト
