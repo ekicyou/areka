@@ -16,6 +16,22 @@ use crate::sample_test_support::{
     BALLOON0_H, BALLOON0_W, BALLOON1_H, BALLOON1_W, SCOPE0_H, SCOPE0_W, SCOPE1_H, SCOPE1_W,
 };
 
+/// 同梱の emo2 のシェルの descript が `defaultx` を持つか。持てば本体・相方とも基準点 0 の位置で置かれ
+/// （作業領域の左端へ収まる）、持たなければ下端の鎖（本体が右端・相方がその左隣）になる。
+fn emo2_places_by_default_x() -> bool {
+    let bytes = fs::read(emo2_root().join("shell/master/descript.txt")).expect("emo2 の descript");
+    bytes.windows(8).any(|w| w == b"defaultx")
+}
+
+/// emo2 の 2 スコープの X（本体・相方）。幅は呼び手が渡す。
+fn emo2_char_xs(w0: i32, w1: i32) -> (i32, i32) {
+    if emo2_places_by_default_x() {
+        (WA.left, WA.left)
+    } else {
+        (WA.right - w0, WA.right - w0 - w1)
+    }
+}
+
 // ------------------------------------------------------------------
 // 観測可能な完了状態: emo2 fixture 相当のパスで 2 スコープぶんの
 // ScopePlacement を含む PreparedPlacement が返る
@@ -59,9 +75,10 @@ fn prepare_emo2_returns_two_scope_placements() {
 
         assert_eq!(p.placements.len(), 2, "emo2 は 2 スコープ（DD6）");
 
+        let (x0, x1) = emo2_char_xs(SCOPE0_W, SCOPE1_W);
         let s0 = &p.placements[0];
         assert_eq!(s0.scope, 0);
-        assert_eq!(s0.char_pos, PointPx { x: 1486, y: 353 });
+        assert_eq!(s0.char_pos, PointPx { x: x0, y: 353 });
         assert_eq!(
             s0.char_size,
             SizePx {
@@ -71,7 +88,10 @@ fn prepare_emo2_returns_two_scope_placements() {
         );
         assert_eq!(
             s0.balloon_pos,
-            PointPx { x: 1352, y: 224 },
+            PointPx {
+                x: x0 - BALLOON0_W + 266,
+                y: 224
+            },
             "本体側は balloons0s.txt の windowposition 266,-129 を反映（要件 3.2）"
         );
         assert_eq!(
@@ -85,7 +105,7 @@ fn prepare_emo2_returns_two_scope_placements() {
 
         let s1 = &p.placements[1];
         assert_eq!(s1.scope, 1);
-        assert_eq!(s1.char_pos, PointPx { x: 1150, y: 640 });
+        assert_eq!(s1.char_pos, PointPx { x: x1, y: 640 });
         assert_eq!(
             s1.char_size,
             SizePx {
@@ -95,7 +115,10 @@ fn prepare_emo2_returns_two_scope_placements() {
         );
         assert_eq!(
             s1.balloon_pos,
-            PointPx { x: 1296, y: 565 },
+            PointPx {
+                x: x1 + SCOPE1_W - 190,
+                y: 565
+            },
             "相方側は balloonk0s.txt の windowposition -190,-75 を反映（本体側の値ではない）"
         );
         assert_eq!(
@@ -147,22 +170,19 @@ fn prepare_emo2_at_dpi_120_places_scopes_adjacent() {
             "scope1 キャラ窓は実機観測 420×500（336×400 の 5/4 倍）"
         );
 
-        // 隣接（本丸）: scope1 の右端＝scope0 の左端。
+        let (x0, x1) = emo2_char_xs(543, 420);
+        if !emo2_places_by_default_x() {
+            assert_eq!(
+                s1.char_pos.x + s1.char_size.w,
+                s0.char_pos.x,
+                "実機同条件（DPI 120）で scope1 右端＝scope0 左端（隣接・gap 0）"
+            );
+        }
         assert_eq!(
-            s1.char_pos.x + s1.char_size.w,
-            s0.char_pos.x,
-            "実機同条件（DPI 120）で scope1 右端＝scope0 左端（隣接・gap 0（areka-P0-scope-chain-gap 2.1/2.2））"
+            s0.char_pos.x, x0,
+            "scope0（下端の鎖の頭は右端 1920−543＝1377）"
         );
-
-        // 連鎖の絶対値も固定する（WA 右端 1920 基準: 1920−543=1377・1377−420=957）。
-        assert_eq!(
-            s0.char_pos.x, 1377,
-            "scope0 は work area 右端密着（1920−543）"
-        );
-        assert_eq!(
-            s1.char_pos.x, 957,
-            "scope1 は scope0 左端から**自スコープ幅**ぶん左（1377−420）"
-        );
+        assert_eq!(s1.char_pos.x, x1, "scope1（鎖なら 1377−420＝957）");
     });
 }
 

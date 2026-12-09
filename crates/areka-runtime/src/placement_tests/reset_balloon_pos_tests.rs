@@ -250,7 +250,7 @@ fn dragged_balloons_return_to_standard_and_forget_the_offsets() {
             let c = rig.char_window(p.scope);
             assert_eq!(
                 rig.balloon_pos(p.scope),
-                Point::new(p.balloon_pos.x, p.balloon_pos.y),
+                Point::new(p.balloon_pos.x.max(WA.left), p.balloon_pos.y),
                 "{case}: 標準の位置へ戻る"
             );
             assert_eq!(
@@ -287,7 +287,7 @@ fn dragged_balloons_return_to_standard_and_forget_the_offsets() {
                 .unwrap_or_else(|| panic!("{case}: 記録が無い: {events:?}"));
             assert_eq!(log.level, tracing::Level::INFO);
             for (key, want) in [
-                ("to_x", p.balloon_pos.x),
+                ("to_x", p.balloon_pos.x.max(WA.left)),
                 ("to_y", p.balloon_pos.y),
                 ("offset_x", off.x),
                 ("offset_y", off.y),
@@ -430,7 +430,7 @@ fn boot_basis_and_switch_basis_give_the_same_positions() {
         let want: Vec<Point> = rig
             .placements
             .iter()
-            .map(|p| Point::new(p.balloon_pos.x, p.balloon_pos.y))
+            .map(|p| Point::new(p.balloon_pos.x.max(WA.left), p.balloon_pos.y))
             .collect();
         assert_eq!(got, want, "標準の位置へ戻る");
         rig.finish();

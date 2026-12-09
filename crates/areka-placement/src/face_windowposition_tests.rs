@@ -182,8 +182,11 @@ fn standard_balloon_moves_to_the_new_face_position() {
         let char_pos = want.running.char_pos;
         assert_eq!(
             balloon_pos(&world, &windows, 0),
-            Point::new(char_pos.x + base.offset.x, char_pos.y + base.offset.y),
-            "バルーンが新しい面の標準の位置へ動く"
+            Point::new(
+                (char_pos.x + base.offset.x).max(WA.left),
+                char_pos.y + base.offset.y
+            ),
+            "バルーンが新しい面の標準の位置へ動く（画面の左へはみ出す分は作業領域の左端へ収まる）"
         );
         assert_eq!(
             (

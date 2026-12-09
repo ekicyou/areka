@@ -795,8 +795,9 @@ fn one_finalize_save_warns_once_for_an_unreadable_defaultx() {
         .iter()
         .filter(|e| {
             e.level == tracing::Level::WARN
-                && e.message().contains("配置キーの数値化に失敗")
-                && e.field_str("key") == Some("defaultx/defaultleft")
+                && e.message().contains("既定位置の値を読めない")
+                && e.field_str("key") == Some("kero.defaultx")
+                && e.field_str("layer") == Some("shell")
         })
         .count();
     assert_eq!(warns, 1, "{events:?}");

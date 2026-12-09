@@ -37,10 +37,7 @@ fn balloon_left_places_left_of_char() {
         let (w, h) = (px(400, dpi), px(600, dpi));
         let inp = input(0, w, h);
         let bw = inp.balloon_size.w;
-        let cfg = cfg_of(vec![(
-            0,
-            scope_cfg_balloon(Some(px(40, dpi)), BalloonSide::Left, None),
-        )]);
+        let cfg = cfg_of(vec![(0, scope_cfg_balloon(None, BalloonSide::Left, None))]);
 
         let out = resolve_placement(&cfg, wa, &[inp], MEASURE_DPI);
 
@@ -65,10 +62,7 @@ fn balloon_right_places_right_of_char_without_clamp() {
     for dpi in DPIS {
         let wa = work_area(dpi);
         let (w, h) = (px(400, dpi), px(600, dpi));
-        let cfg = cfg_of(vec![(
-            0,
-            scope_cfg_balloon(Some(0), BalloonSide::Right, None),
-        )]);
+        let cfg = cfg_of(vec![(0, scope_cfg_balloon(None, BalloonSide::Right, None))]);
 
         let out = resolve_placement(&cfg, wa, &[input(0, w, h)], MEASURE_DPI);
 
@@ -96,7 +90,7 @@ fn balloon_offsetx_offsety_added() {
         let (ox, oy) = (px(24, dpi), -px(32, dpi));
         let cfg = cfg_of(vec![(
             0,
-            scope_cfg_balloon(Some(px(40, dpi)), BalloonSide::Left, Some((ox, oy))),
+            scope_cfg_balloon(None, BalloonSide::Left, Some((ox, oy))),
         )]);
 
         let out = resolve_placement(&cfg, wa, &[inp], MEASURE_DPI);
@@ -163,8 +157,8 @@ fn balloon_none_picks_the_side_facing_the_area_center() {
         // (揃え方, default_x, キャラが中央より左に居るか)。下端の右端密着と、free で左端へ
         // クランプされる大きな負の値。
         for (alignment, default_x, char_is_left) in [
-            (Alignment::Bottom, 0, false),
-            (Alignment::Free, px(-40000, dpi), true),
+            (Alignment::Bottom, None, false),
+            (Alignment::Free, Some(px(-40000, dpi)), true),
         ] {
             let inp = input(0, w, h);
             let bw = inp.balloon_size.w;
@@ -172,7 +166,7 @@ fn balloon_none_picks_the_side_facing_the_area_center() {
                 0,
                 ScopeConfig {
                     alignment,
-                    ..scope_cfg_balloon(Some(default_x), BalloonSide::Auto, None)
+                    ..scope_cfg_balloon(default_x, BalloonSide::Auto, None)
                 },
             )]);
 
@@ -182,7 +176,7 @@ fn balloon_none_picks_the_side_facing_the_area_center() {
             assert_eq!(
                 cp.x + w / 2 < area_center_x,
                 char_is_left,
-                "dpi={dpi} default_x={default_x}: 前提（キャラの左右）が崩れている"
+                "dpi={dpi} default_x={default_x:?}: 前提（キャラの左右）が崩れている"
             );
             let expected_x = if char_is_left { cp.x + w } else { cp.x - bw };
             assert_eq!(
@@ -191,7 +185,7 @@ fn balloon_none_picks_the_side_facing_the_area_center() {
                     x: expected_x,
                     y: cp.y
                 },
-                "dpi={dpi} default_x={default_x}: none は中央を向く側に置く"
+                "dpi={dpi} default_x={default_x:?}: none は中央を向く側に置く"
             );
         }
     }
@@ -243,7 +237,7 @@ fn balloon_none_at_exact_center_goes_left() {
 fn cfg_descript(side: BalloonSide, total_x: i32, descript_x: i32) -> ScopeConfig {
     ScopeConfig {
         balloon_offset_descript_x: descript_x,
-        ..scope_cfg_balloon(Some(0), side, Some((total_x, 0)))
+        ..scope_cfg_balloon(None, side, Some((total_x, 0)))
     }
 }
 

@@ -39,6 +39,14 @@ pub(crate) fn screen_edge(v: i32) -> DefaultPos {
     }
 }
 
+/// 窓の基準点（X は幅の中央・Y は下端）を画面の座標 `v` に置く既定位置。
+pub(crate) fn base_point(v: i32) -> DefaultPos {
+    DefaultPos {
+        mark: Mark::BasePoint,
+        coord: DefaultCoord::Screen(v),
+    }
+}
+
 /// バルーンの関門の檻が使う placement（`balloon_pos` は `char_pos + balloon_offset`・寸法は呼び手が渡す）。
 pub(super) fn placement_sized(
     scope: usize,

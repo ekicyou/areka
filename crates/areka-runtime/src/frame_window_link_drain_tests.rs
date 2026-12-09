@@ -182,7 +182,7 @@ fn execute_resetballoonpos_returns_the_balloon() {
 
         assert_eq!(
             pos_of(&world, b),
-            Some(Point::new(standard.x, standard.y)),
+            Some(Point::new(standard.x.max(WA.left), standard.y)),
             "バルーンが標準の位置へ戻っていない"
         );
         drop(world);

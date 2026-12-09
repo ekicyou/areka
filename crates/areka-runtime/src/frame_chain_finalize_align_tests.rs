@@ -147,20 +147,16 @@ fn boot_finalize_leaves_a_free_scope_with_x_in_place() {
     let mut world = spawn_resolved(
         &[
             ("kero.seriko.alignmenttodesktop", "free"),
-            ("kero.defaultx", "100"),
+            ("kero.defaultleft", "100"),
         ],
         &shown,
         2,
     );
-    assert_eq!(
-        x_of(&world, 1),
-        WA.left + 100,
-        "前提: resolver は左上から 100"
-    );
+    assert_eq!(x_of(&world, 1), 100, "前提: resolver は画面の座標 100");
 
     finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
 
-    assert_eq!(x_of(&world, 1), WA.left + 100, "x を書いた Free は動かない");
+    assert_eq!(x_of(&world, 1), 100, "x を書いた Free は動かない");
 }
 
 /// ⑷ 辺のスコープの次のスコープは、resolver と同じく辺のスコープの前の窓を基準にする。

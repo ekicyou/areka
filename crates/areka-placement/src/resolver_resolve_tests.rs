@@ -5,23 +5,24 @@
 use super::resolve_test_support::{cfg_of, input, offset_work_area, scope_cfg};
 use super::test_support::{DPIS, px, work_area};
 use super::*;
-use crate::config::{Alignment, PlacementConfig};
+use crate::config::{Alignment, PlacementConfig, ScopeConfig};
+use crate::default_pos::{DefaultCoord, DefaultPos, Mark};
 use crate::follow::{MonitorSnapshot, project_anchor};
-use crate::shared_test_support::MEASURE_DPI;
+use crate::shared_test_support::{MEASURE_DPI, base_point};
 use log_capture_kit::capture;
 
 // ------------------------------------------------------------------
 // bottom 右下基準（P1＋P2 の scope0 項）
 // ------------------------------------------------------------------
 
-/// `char_y = bottom − h`・`char_x(0) = right − w0`（`defaultx` は隙間にしない）。
+/// `char_y = bottom − h`・`char_x(0) = right − w0`（既定位置が無い下端の鎖の頭）。
 /// dpi 全 4 水準で成立する（純物理式・隠れたスケールなし）。
 #[test]
 fn bottom_anchors_bottom_right() {
     for dpi in DPIS {
         let wa = work_area(dpi);
-        let (w, h, dx) = (px(400, dpi), px(600, dpi), px(40, dpi));
-        let cfg = cfg_of(vec![(0, scope_cfg(Alignment::Bottom, Some(dx), None))]);
+        let (w, h) = (px(400, dpi), px(600, dpi));
+        let cfg = cfg_of(vec![(0, scope_cfg(Alignment::Bottom, None, None))]);
 
         let out = resolve_placement(&cfg, wa, &[input(0, w, h)], MEASURE_DPI);
 
@@ -46,7 +47,7 @@ fn bottom_holds_on_offset_work_area() {
     for dpi in DPIS {
         let wa = offset_work_area(dpi);
         let (w, h) = (px(400, dpi), px(600, dpi));
-        let cfg = cfg_of(vec![(0, scope_cfg(Alignment::Bottom, Some(0), None))]);
+        let cfg = cfg_of(vec![(0, scope_cfg(Alignment::Bottom, None, None))]);
 
         let out = resolve_placement(&cfg, wa, &[input(0, w, h)], MEASURE_DPI);
 
@@ -61,9 +62,9 @@ fn bottom_holds_on_offset_work_area() {
     }
 }
 
-/// `defaultx` 未指定（None）は 0 扱い＝右端密着。
-/// `cfg.scopes` 未収載スコープも `ScopeConfig::default()`（Bottom・オフセット
-/// なし）で同一に配置される（doc 記載の決定の檻）。
+/// `defaultx` 未指定の鎖の頭は右端密着。
+/// `cfg.scopes` 未収載スコープも `ScopeConfig::default()`（Bottom・既定位置なし）で
+/// 同一に配置される（doc 記載の決定の檻）。
 #[test]
 fn missing_scope_config_defaults_to_bottom_flush() {
     for dpi in DPIS {
@@ -79,7 +80,7 @@ fn missing_scope_config_defaults_to_bottom_flush() {
                 x: wa.right - w,
                 y: wa.bottom - h
             },
-            "dpi={dpi}: 既定＝bottom・defaultx なし＝右端密着"
+            "dpi={dpi}: 既定＝bottom・既定位置なし＝右端密着"
         );
     }
 }
@@ -89,19 +90,18 @@ fn missing_scope_config_defaults_to_bottom_flush() {
 // ------------------------------------------------------------------
 
 /// `base_x(n≥1) = char_x(n−1) − w(n)`（隣接・gap 0）。
-/// `kero.defaultx=0` は基準密着であって右端に戻らない。
 /// 3 スコープで一般連鎖と、隣接ペアの隙間が 0 であることを固定する。
 #[test]
-fn scope_chain_defaultx_zero_stays_adjacent() {
+fn scope_chain_without_default_stays_adjacent() {
     for dpi in DPIS {
         let wa = work_area(dpi);
         let (w0, h0) = (px(400, dpi), px(600, dpi));
         let (w1, h1) = (px(320, dpi), px(480, dpi));
         let (w2, h2) = (px(200, dpi), px(400, dpi));
         let cfg = cfg_of(vec![
-            (0, scope_cfg(Alignment::Bottom, Some(0), None)),
-            (1, scope_cfg(Alignment::Bottom, Some(0), None)),
-            (2, scope_cfg(Alignment::Bottom, Some(0), None)),
+            (0, scope_cfg(Alignment::Bottom, None, None)),
+            (1, scope_cfg(Alignment::Bottom, None, None)),
+            (2, scope_cfg(Alignment::Bottom, None, None)),
         ]);
 
         let out = resolve_placement(
@@ -117,12 +117,12 @@ fn scope_chain_defaultx_zero_stays_adjacent() {
         assert_eq!(
             out[1].char_pos.x,
             x0 - w1,
-            "dpi={dpi}: base_x(1)=char_x(0)−w1・defaultx=0＝隣接・gap 0（areka-P0-scope-chain-gap 2.1/2.2）"
+            "dpi={dpi}: base_x(1)=char_x(0)−w1・隣接・gap 0"
         );
         assert_eq!(
             out[2].char_pos.x,
             (x0 - w1) - w2,
-            "dpi={dpi}: base_x(2)=char_x(1)−w2（一般連鎖・areka-P0-scope-chain-gap 2.1/2.2）"
+            "dpi={dpi}: base_x(2)=char_x(1)−w2（一般連鎖）"
         );
         // Y は各スコープの h で独立に bottom 基準
         assert_eq!(out[1].char_pos.y, wa.bottom - h1, "dpi={dpi}");
@@ -149,7 +149,7 @@ fn unequal_widths_leave_no_gap() {
         let wa = work_area(dpi);
         let cfg = cfg_of(
             (0..widths.len())
-                .map(|s| (s, scope_cfg(Alignment::Bottom, Some(0), None)))
+                .map(|s| (s, scope_cfg(Alignment::Bottom, None, None)))
                 .collect(),
         );
         let inputs: Vec<ScopeInput> = widths
@@ -171,7 +171,7 @@ fn unequal_widths_leave_no_gap() {
             expected_x -= w;
             assert_eq!(
                 out[n].char_pos.x, expected_x,
-                "dpi={dpi} [{label}]: scope{n} は char_x(n)=char_x(n−1)−w(n)（隣接・gap 0（areka-P0-scope-chain-gap 2.1/2.2））"
+                "dpi={dpi} [{label}]: scope{n} は char_x(n)=char_x(n−1)−w(n)（隣接・gap 0）"
             );
         }
     }
@@ -189,25 +189,68 @@ fn unequal_widths_leave_no_gap() {
     }
 }
 
-/// 後続スコープは `defaultx` があっても前スコープの左隣に隙間 0 で並ぶ（`char_x(n−1) − w(n)`）。
+/// 下端の `defaultx,N` は基準点 N（`x = N − w/2`）で置かれ、指定の無い後続スコープは
+/// その左隣に隙間 0 で並ぶ。
 #[test]
-fn chain_attaches_left_with_no_gap_despite_defaultx() {
+fn bottom_defaultx_places_by_base_point_and_next_scope_chains_at_gap_zero() {
     for dpi in DPIS {
         let wa = work_area(dpi);
         let (w0, h0) = (px(400, dpi), px(600, dpi));
         let (w1, h1) = (px(320, dpi), px(480, dpi));
-        let (dx0, dx1) = (px(16, dpi), px(48, dpi));
+        let base = px(960, dpi);
         let cfg = cfg_of(vec![
-            (0, scope_cfg(Alignment::Bottom, Some(dx0), None)),
-            (1, scope_cfg(Alignment::Bottom, Some(dx1), None)),
+            (
+                0,
+                ScopeConfig {
+                    default_x: Some(base_point(base)),
+                    ..scope_cfg(Alignment::Bottom, None, None)
+                },
+            ),
+            (1, scope_cfg(Alignment::Bottom, None, None)),
         ]);
 
         let out = resolve_placement(&cfg, wa, &[input(0, w0, h0), input(1, w1, h1)], MEASURE_DPI);
 
-        let x0 = wa.right - w0;
-        assert_eq!(out[0].char_pos.x, x0, "dpi={dpi}");
-        assert_eq!(out[1].char_pos.x, x0 - w1, "dpi={dpi}: 左隣・隙間 0");
+        let x0 = base - w0 / 2;
+        assert_eq!(
+            out[0].char_pos,
+            PointPx {
+                x: x0,
+                y: wa.bottom - h0
+            },
+            "dpi={dpi}: 基準点に置く"
+        );
+        assert_eq!(
+            out[1].char_pos,
+            PointPx {
+                x: x0 - w1,
+                y: wa.bottom - h1
+            },
+            "dpi={dpi}: 指定の無い次は左隣・隙間 0"
+        );
     }
+}
+
+/// 下端のスコープ 1 の `defaultx` も位置で置く（鎖の左隣にはならない）。
+#[test]
+fn bottom_defaultx_on_a_later_scope_ignores_the_chain() {
+    let wa = work_area(96);
+    let (w, h) = (400, 600);
+    let cfg = cfg_of(vec![
+        (0, scope_cfg(Alignment::Bottom, None, None)),
+        (
+            1,
+            ScopeConfig {
+                default_x: Some(base_point(500)),
+                ..scope_cfg(Alignment::Bottom, None, None)
+            },
+        ),
+    ]);
+
+    let out = resolve_placement(&cfg, wa, &[input(0, w, h), input(1, w, h)], MEASURE_DPI);
+
+    assert_eq!(out[0].char_pos.x, wa.right - w);
+    assert_eq!(out[1].char_pos.x, 500 - w / 2);
 }
 
 // ------------------------------------------------------------------
@@ -242,24 +285,21 @@ fn default_y_ignored_under_bottom() {
 // 上・左・右の辺で最初の位置を解く・知らない値は bottom
 // ------------------------------------------------------------------
 
-/// 辺ごとのテストが共有する 2 スコープ（スコープ 0 だけ `defaultx`・`defaulty` を持つ。左右の辺はどちらも使わず、
-/// 上の辺は `defaulty` を使わないので、位置に出れば暴ける）を 1 つの値で組む。
-fn seam_cfg(value: &str, dx: i32) -> PlacementConfig {
+/// 辺ごとのテストが共有する 2 スコープ（スコープ 0 だけ `defaultx`・`defaulty` を値 `v` で持つ。
+/// 左右の辺は X のキーを、上の辺は Y のキーを使わないので、位置に出れば暴ける）を 1 つの値で組む。
+fn seam_cfg(value: &str, v: i32) -> PlacementConfig {
     cfg_of(vec![
         (
             0,
-            scope_cfg(Alignment::Seam(value.to_owned()), Some(dx), Some(dx)),
+            scope_cfg(Alignment::Seam(value.to_owned()), Some(v), Some(v)),
         ),
-        (
-            1,
-            scope_cfg(Alignment::Seam(value.to_owned()), Some(0), None),
-        ),
+        (1, scope_cfg(Alignment::Seam(value.to_owned()), None, None)),
     ])
 }
 
-/// `top` は y が作業領域の上端・x は Bottom と同じ連なり、`left` は x が左端・
-/// `right` は x が右端 − w で、左右の辺は下から上へ連ねる（スコープ 1 の y＝スコープ 0
-/// の y − h1・`defaultx` は使わない）。どの辺も `anchor` は同じ辺で、解いた位置は
+/// `top` は y が作業領域の上端（Y のキーは使わない）・x は X のキーで置いてスコープ 1 はその左隣、
+/// `left` は x が左端・`right` は x が右端 − w（X のキーは使わない）で、y は `defaulty` で置き、
+/// スコープ 1 はその上へ連ねる（スコープ 0 の y − h1）。どの辺も `anchor` は同じ辺で、解いた位置は
 /// `project_anchor` を通しても動かない（並べ直し・起動・記憶の戻し・ドラッグで同じ位置）。
 /// 左上が原点でない作業領域で `left`／`top` への依存を暴く。
 #[test]
@@ -271,18 +311,9 @@ fn top_left_right_resolve_on_their_own_edge() {
         };
         let (w0, h0) = (px(400, dpi), px(600, dpi));
         let (w1, h1) = (px(320, dpi), px(400, dpi));
-        let dx = px(40, dpi);
+        let dx = px(500, dpi);
         let inputs = [input(0, w0, h0), input(1, w1, h1)];
-        let bottom = resolve_placement(
-            &cfg_of(vec![
-                (0, scope_cfg(Alignment::Bottom, Some(dx), None)),
-                (1, scope_cfg(Alignment::Bottom, Some(0), None)),
-            ]),
-            wa,
-            &inputs,
-            MEASURE_DPI,
-        );
-        let y0 = wa.bottom - h0;
+        let y0 = dx;
         let y1 = y0 - h1;
 
         for (value, anchor, expected) in [
@@ -290,12 +321,9 @@ fn top_left_right_resolve_on_their_own_edge() {
                 "top",
                 Anchor::Top,
                 [
+                    PointPx { x: dx, y: wa.top },
                     PointPx {
-                        x: bottom[0].char_pos.x,
-                        y: wa.top,
-                    },
-                    PointPx {
-                        x: bottom[1].char_pos.x,
+                        x: dx - w1,
                         y: wa.top,
                     },
                 ],
@@ -407,8 +435,8 @@ fn unknown_seam_value_resolves_like_bottom() {
             input(1, px(320, dpi), px(480, dpi)),
         ];
         let bottom = cfg_of(vec![
-            (0, scope_cfg(Alignment::Bottom, Some(dx), None)),
-            (1, scope_cfg(Alignment::Bottom, Some(0), None)),
+            (0, scope_cfg(Alignment::Bottom, Some(dx), Some(dx))),
+            (1, scope_cfg(Alignment::Bottom, None, None)),
         ]);
         let expected = resolve_placement(&bottom, wa, &inputs, MEASURE_DPI);
         // 空 Vec 同士の空虚一致を封じる
@@ -461,9 +489,9 @@ fn warns_once_per_call_only_for_unknown_value() {
 // クランプ（P4）
 // ------------------------------------------------------------------
 
-/// 過大 `defaultx` でも下端の鎖の頭は右端に置かれ、Y は下端のまま。
+/// 過大な `defaultx` は右端 − w に止まり、Y は下端のまま。
 #[test]
-fn oversized_defaultx_keeps_the_chain_head_at_the_right_edge() {
+fn oversized_defaultx_clamps_to_the_right_edge() {
     for dpi in DPIS {
         let wa = offset_work_area(dpi);
         let (w, h) = (px(400, dpi), px(600, dpi));
@@ -474,25 +502,37 @@ fn oversized_defaultx_keeps_the_chain_head_at_the_right_edge() {
 
         let out = resolve_placement(&cfg, wa, &[input(0, w, h)], MEASURE_DPI);
 
-        assert_eq!(out[0].char_pos.x, wa.right - w, "dpi={dpi}: 鎖の頭は右端");
+        assert_eq!(out[0].char_pos.x, wa.right - w, "dpi={dpi}: 右端で停止");
         assert_eq!(out[0].char_pos.y, wa.bottom - h, "dpi={dpi}: Y は不干渉");
     }
 }
 
-/// 負の過大 `defaultx`（右方向へのはみ出し）は `right − w` に止まる。
+/// 画面の座標が作業領域の左へはみ出す `defaultx`（`--N`）は左端へ、遠い端からの距離が負の
+/// `defaultx`（`--N` でない `-N` の逆向き）は右端 − w へ止まる。
 #[test]
-fn negative_defaultx_clamps_to_right_edge() {
+fn out_of_range_defaultx_clamps_to_the_work_area() {
     for dpi in DPIS {
         let wa = offset_work_area(dpi);
         let (w, h) = (px(400, dpi), px(600, dpi));
-        let cfg = cfg_of(vec![(
-            0,
-            scope_cfg(Alignment::Bottom, Some(-px(4000, dpi)), None),
-        )]);
+        let far = DefaultPos {
+            mark: Mark::Edge,
+            coord: DefaultCoord::FromFarEdge(-px(4000, dpi)),
+        };
+        let cfg = cfg_of(vec![
+            (0, scope_cfg(Alignment::Bottom, Some(-px(4000, dpi)), None)),
+            (
+                1,
+                ScopeConfig {
+                    default_x: Some(far),
+                    ..scope_cfg(Alignment::Bottom, None, None)
+                },
+            ),
+        ]);
 
-        let out = resolve_placement(&cfg, wa, &[input(0, w, h)], MEASURE_DPI);
+        let out = resolve_placement(&cfg, wa, &[input(0, w, h), input(1, w, h)], MEASURE_DPI);
 
-        assert_eq!(out[0].char_pos.x, wa.right - w, "dpi={dpi}: 右端で停止");
+        assert_eq!(out[0].char_pos.x, wa.left, "dpi={dpi}: 左端で停止");
+        assert_eq!(out[1].char_pos.x, wa.right - w, "dpi={dpi}: 右端で停止");
     }
 }
 
@@ -504,7 +544,7 @@ fn oversized_surface_pins_to_top_left() {
         let wa = offset_work_area(dpi);
         // 幅・高さとも work area を超過
         let (w, h) = (px(2400, dpi), px(1600, dpi));
-        let cfg = cfg_of(vec![(0, scope_cfg(Alignment::Bottom, Some(0), None))]);
+        let cfg = cfg_of(vec![(0, scope_cfg(Alignment::Bottom, None, None))]);
 
         let out = resolve_placement(&cfg, wa, &[input(0, w, h)], MEASURE_DPI);
 
@@ -552,7 +592,7 @@ fn chain_uses_clamped_previous_position() {
                 0,
                 scope_cfg(Alignment::Free, Some(px(2000, dpi)), Some(px(80, dpi))),
             ),
-            (1, scope_cfg(Alignment::Bottom, Some(0), None)),
+            (1, scope_cfg(Alignment::Bottom, None, None)),
         ]);
 
         let out = resolve_placement(&cfg, wa, &[input(0, w0, h0), input(1, w1, h1)], MEASURE_DPI);
@@ -565,7 +605,7 @@ fn chain_uses_clamped_previous_position() {
         assert_eq!(
             out[1].char_pos.x,
             clamped_x0 - w1,
-            "dpi={dpi}: base_x(1)=クランプ後 char_x(0)−w1（2.7・areka-P0-scope-chain-gap 2.1/2.2）。\
+            "dpi={dpi}: base_x(1)=クランプ後 char_x(0)−w1。\
              クランプ前の位置（wa.left+2000）を連鎖基準にすると右端クランプ（right−w1）へ落ちる"
         );
     }

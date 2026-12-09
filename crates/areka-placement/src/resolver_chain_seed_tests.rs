@@ -112,3 +112,19 @@ fn default_seed_matches_boot_placement() {
         ChainSeed::default()
     );
 }
+
+/// 出発点は前に置いた窓（揃え方を問わず・番号の大きい方）の下端を持ち、Free で Y の無いスコープが
+/// その下端にそろう。
+#[test]
+fn seed_holds_the_previous_window_bottom_and_free_aligns_to_it() {
+    let windows = [
+        (0, Anchor::Bottom, at(2240, 864), SIZE),
+        (1, Anchor::Right, at(2580, 500), SIZE),
+    ];
+    let seed = ChainSeed::before(2, windows);
+    assert_eq!(seed.prev_bottom, Some(500 + SIZE.h));
+
+    let free = cfg_of(vec![(2, scope_cfg(Alignment::Free, None, None))]);
+    let out = resolve_placement_from(&free, WA, &[input(2, 300, 250)], MEASURE_DPI, seed);
+    assert_eq!(out[0].char_pos.y, 500 + SIZE.h - 250);
+}
