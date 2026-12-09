@@ -3,7 +3,7 @@
 > 共通の約束（全タスク）: emo-text の actor 系のファイル（`actor.rs`・`actor_box.rs`・`actor_present.rs` ほか）に触らない。`areka-session` にクレートの依存を足さない。どの `Cargo.toml`・`Cargo.lock` も変えない。`BootAssets`・`BalloonAssets` に欄を足さず、`crates/areka/src/runtime_tests/spine.rs` に触らない。テストは実装と同じディレクトリの兄弟のファイルに置き、コードとテストの名前・コメントに spec の名前・要件の番号・タスクの番号を書かない。1 ファイル 1,000 行を超えない（`frame/switch.rs` が 950 行を超えそうなら足す分を UI の書き手のファイルへ寄せる）。
 
 - [ ] 1. 土台: 共有する口の公開と、起動の順の確かめ
-- [ ] 1.1 (P) `\b` の鍵の読み方を seriko の外から使えるようにする
+- [x] 1.1 (P) `\b` の鍵の読み方を seriko の外から使えるようにする
   - seriko の `\b[ID]` の鍵の読み（数の ID・`-1`・名前の形・不正な数の 4 通りの判定）とその結果の型を公開し、クレートの根から再輸出する。規則そのものは変えない
   - 完了: seriko の外のクレートから鍵の読みを呼べ、seriko の既存のテストが緑のまま
   - _Boundary: areka-seriko_
