@@ -27,6 +27,7 @@ use crate::draw::{DEFAULT_BALLOON_BACKGROUND, DWriteMetrics, ProbeCache, Resolve
 use crate::lookahead::{TalkLookahead, advance_state};
 use crate::place::PlaceKey;
 use crate::region::{ScaleContract, TextRegion};
+use crate::reveal_fade::RevealMode;
 use crate::scroll_marker::{PlaceScroll, ResolvedMarkerPlacement, StopReason};
 use crate::sink::{EmoTextSink, TextMsg};
 use crate::state::{SpanKind, SurfaceKeyOutcome, TextLayerConfig, TextLayerState};
@@ -130,6 +131,8 @@ pub struct ResolvedBalloonText {
     /// スクロールの矢印の置き場（`arrow0`／`arrow1` の左上・image px）。モデルの矢印の鍵を
     /// 広がり（普通のバルーン＝面の画像・箱＝箱の大きさ）で解いた値。
     pub markers: ResolvedMarkerPlacement,
+    /// 字の現れ方の場所の既定（キー `text_reveal`・台本の指示の無い字が描く時点で従う）。
+    pub reveal: RevealMode,
 }
 
 impl ResolvedBalloonText {

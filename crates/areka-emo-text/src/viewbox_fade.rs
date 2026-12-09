@@ -8,7 +8,6 @@ use super::LineKey;
 use crate::layout::PositionedGlyph;
 
 /// 1 行の薄れている途中の字（行の番号と、行の中の字の番号・不透明度）。
-#[cfg_attr(test, expect(dead_code, reason = "結線層がまだ作らない"))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LineGlyphFade {
     pub line: usize,
