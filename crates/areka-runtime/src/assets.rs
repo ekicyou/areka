@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 
 use areka_emo_atlas::{AlphaParams, AnimationLimits, AtlasTable, ElementDecoder, WicDecoderArm};
 use areka_emo_compose::{ComposeMode, EmoWorld, SurfaceKeys};
@@ -32,6 +33,8 @@ use super::balloon_background;
 use super::scope_build::ShellWorldSource;
 use super::shell_box_assets::{ShellBoxAssets, box_font_search_dirs, resolve_box_markers};
 use super::shell_cursor_assets::{ShellCursorAssets, build_shell_cursors};
+use crate::balloon_face_facts::{BalloonPropsSource, collect_face_facts};
+use crate::balloon_props::BalloonNames;
 use areka_placement::DefaultSurfaces;
 use areka_placement::source::read_kv_lenient;
 
@@ -85,6 +88,8 @@ pub struct BalloonScopeAssets {
     pub background_color: (u8, u8, u8),
     /// 普通のバルーンの名前（バルーンのフォルダ名・警告の名前の欄に出す）。
     pub name: String,
+    /// バルーンのプロパティの材料（面ごとの事実と、スコープどうしで分け合う名前の値）。
+    pub props: BalloonPropsSource,
 }
 
 /// SERIKO ループ表の一括（シェル面 1 表＋バルーン面の scope 別表）。
@@ -567,6 +572,7 @@ fn build_balloon_scopes(
     );
     // 基層の宣言はバルーン 1 つにつき 1 回だけ読む（記録をスコープの数だけ出さない）。
     let declarations = load_balloon_declarations(balloon_root);
+    let names = balloon_names(balloon_root);
     let mut dropped = BTreeSet::new();
     for &scope in scopes {
         let built = resolve_balloon_faces(balloon_root, scope).and_then(|faces| {
@@ -621,6 +627,10 @@ fn build_balloon_scopes(
         let background_color = balloon_background::face_origin_color(&atlas, &face0.file_name);
         // World を資産へ move する前に導出する。
         balloon_tables.insert(scope, AnimationTable::from_world(&emo_world));
+        let props = BalloonPropsSource {
+            facts: collect_face_facts(&emo_world, &atlas, &faces),
+            names: Arc::clone(&names),
+        };
         balloons.push(BalloonScopeAssets {
             scope,
             emo_world,
@@ -628,6 +638,7 @@ fn build_balloon_scopes(
             definitions,
             background_color,
             name: name.clone(),
+            props,
         });
     }
 
@@ -639,6 +650,23 @@ fn build_balloon_scopes(
         },
         dropped,
     ))
+}
+
+/// バルーンの名前の値（descript の 5 つ＋`path`＝絶対パスと末尾の区切り 1 つ・無い値は空の文字）。
+fn balloon_names(balloon_root: &Path) -> Arc<BalloonNames> {
+    let descript = areka_ghost::catalog::balloon_descript_names(balloon_root);
+    let mut path = crate::skin_switch::skin_ref_path(balloon_root);
+    if !path.ends_with(['\\', '/']) {
+        path.push('\\');
+    }
+    Arc::new(BalloonNames {
+        name: descript.name.unwrap_or_default(),
+        path,
+        craftman: descript.craftman.unwrap_or_default(),
+        craftmanw: descript.craftmanw.unwrap_or_default(),
+        craftmanurl: descript.craftmanurl.unwrap_or_default(),
+        homeurl: descript.homeurl.unwrap_or_default(),
+    })
 }
 
 /// 空の定義の面 0 だけの束（ファイルを読まないテストの支えが組む資産用）。
