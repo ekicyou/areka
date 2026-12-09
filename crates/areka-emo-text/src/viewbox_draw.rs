@@ -50,6 +50,8 @@ use crate::{
 
 #[path = "viewbox_draw_decoration.rs"]
 mod decoration;
+#[path = "viewbox_draw_fade.rs"]
+mod fade;
 #[path = "viewbox_draw_glyphs.rs"]
 mod glyphs;
 #[path = "viewbox_draw_nodes.rs"]
@@ -369,6 +371,9 @@ mod frame_render_tests;
 #[path = "viewbox_draw_incremental_tests.rs"]
 mod incremental_tests;
 
+#[cfg(test)]
+#[path = "viewbox_draw_fade_tests.rs"]
+mod fade_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_inline_marker_tests.rs"]
 mod inline_marker_tests;

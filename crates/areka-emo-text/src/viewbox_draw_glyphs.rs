@@ -596,3 +596,7 @@ thread_local! {
 #[cfg(test)]
 #[path = "viewbox_draw_glyphs_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "viewbox_draw_glyphs_split_tests.rs"]
+mod split_tests;

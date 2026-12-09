@@ -681,6 +681,9 @@ mod decoration;
 #[path = "state_route.rs"]
 mod route;
 
+#[path = "state_reveal_fade.rs"]
+mod fades;
+
 #[path = "state_anchor.rs"]
 mod anchor;
 
@@ -723,3 +726,7 @@ mod anchor_tests;
 #[cfg(test)]
 #[path = "state_marker_tests.rs"]
 mod marker_tests;
+
+#[cfg(test)]
+#[path = "state_reveal_fade_tests.rs"]
+mod fade_tests;

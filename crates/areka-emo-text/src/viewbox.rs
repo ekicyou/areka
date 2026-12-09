@@ -160,6 +160,11 @@ pub(crate) use diff::{LineKey, LineSpec, PxRect, collect_lines, line_range};
 #[cfg(test)]
 #[path = "viewbox_axis_tests.rs"]
 mod axis_tests;
+#[path = "viewbox_fade.rs"]
+mod fade;
+#[cfg(test)]
+#[path = "viewbox_fade_tests.rs"]
+mod fade_tests;
 #[cfg(test)]
 #[path = "viewbox_line_range_tests.rs"]
 mod line_range_tests;

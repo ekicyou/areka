@@ -779,6 +779,9 @@ pub(super) use crate::segment::BreakMemo;
 #[path = "actor_frame_whole.rs"]
 mod whole;
 
+#[path = "actor_fade.rs"]
+mod fade;
+
 pub(super) use whole::FrameWholeKey;
 
 /// 当たらないフレームの作業の入れ物（持ち主は [`TextLayerRuntime`]・`clear` して使い回す）。
@@ -923,3 +926,7 @@ impl ChoiceRanges<'_> {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "actor_fade_tests.rs"]
+mod fade_tests;

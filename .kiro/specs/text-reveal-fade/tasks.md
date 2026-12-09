@@ -9,7 +9,7 @@
 - コードとテストの名前に spec の名前・要件の番号・タスクの番号を書かない（`CLAUDE.md` の Comments）。
 
 - [ ] 1. 土台（新しいファイルの骨・バルーンのキーの転記）
-- [ ] 1.1 新しいファイルの骨を置き、層の検査の台帳に載せる
+- [x] 1.1 新しいファイルの骨を置き、層の検査の台帳に載せる
   - 設計の File Structure Plan の新しいソース 5 つ（純粋層 3・結線層 1・COM 層 1）とそのテストのファイル、行の字の受け手の足しのテストのファイルを、`//!` の 1 行の見出しだけの骨として置き、親（`lib.rs`・`state.rs`・`actor_present.rs`・`viewbox.rs`・`viewbox_draw.rs`、受け手の足しのテストは今の受け手のテストと同じく `viewbox_draw_glyphs.rs`〔宣言の行だけ〕）に子とテストの宣言を足す
   - 純粋層と結線層のファイルとテストを `PURE_SOURCES`、COM 層のファイルとそのテスト・受け手の足しのテストを `SOURCES_OUTSIDE_THE_PURE_SCAN` に載せ、`PURE_SOURCES` の母数の数を載せた数だけ増やす
   - `cargo test -p areka-emo-text` が緑で、層の検査が新しいファイルを数えている
