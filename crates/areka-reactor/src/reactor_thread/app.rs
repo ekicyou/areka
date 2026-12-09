@@ -1,1 +1,112 @@
 //! windows-reactor の Application の実装。
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
+
+use tracing::{error, warn};
+use windows_reactor::{
+    App, Application, ApplicationContext, ApplicationView, ApplicationViewContext, LocalSender,
+    NotifyIcon,
+};
+
+use super::Waker;
+use crate::bindings::{DispatcherQueue, DispatcherQueueHandler};
+
+const ICON_KEY: &str = "areka";
+const E_ILLEGAL_METHOD_CALL: windows_core::HRESULT = windows_core::HRESULT(0x8000_000E_u32 as i32);
+
+/// 上流の入口へ渡すもの。
+pub(super) struct Entry {
+    pub(super) icon_path: PathBuf,
+    pub(super) tooltip: String,
+    /// 作るときに起こしの口を置く控え。
+    pub(super) waker: Arc<OnceLock<Waker>>,
+    /// 作るときに予約する、土台の窓を作る仕事。
+    pub(super) build_host: fn(),
+    /// 起こされるたびに reactor のスレッドで呼ぶ仕事。
+    pub(super) on_wake: fn(),
+}
+
+#[derive(Default)]
+struct Slot {
+    sender: Option<LocalSender<Message>>,
+    create_failure: Option<windows_core::Error>,
+}
+
+thread_local! {
+    static SLOT: RefCell<Slot> = RefCell::new(Slot::default());
+}
+
+/// 上流の入口を走らせ、終了のメッセージを受けて戻るまで返らない。
+pub(super) fn run(entry: Entry) -> windows_core::Result<()> {
+    let result = App::run_application::<ReactorApp>(entry);
+    let slot = SLOT.take();
+    result?;
+    slot.create_failure.map_or(Ok(()), Err)
+}
+
+/// 走っている入口に終了を頼む。入口の外では何もしない。
+pub(super) fn request_exit() {
+    let sent = SLOT.with_borrow(|slot| slot.sender.as_ref().map(|s| s.send(Message::Exit)));
+    if sent == Some(false) {
+        warn!("[app::request_exit] the application no longer accepts messages");
+    }
+}
+
+enum Message {
+    Exit,
+}
+
+struct ReactorApp;
+
+impl Application for ReactorApp {
+    type Input = Entry;
+    type Message = Message;
+
+    fn create(entry: &Entry, context: &ApplicationContext<Self>) -> Self {
+        SLOT.with_borrow_mut(|slot| slot.sender = Some(context.sender()));
+        if let Err(e) = arm(entry) {
+            error!(error = %e, "[app::ReactorApp] create failed");
+            SLOT.with_borrow_mut(|slot| slot.create_failure = Some(e));
+            context.exit();
+        }
+        Self
+    }
+
+    fn update(&mut self, message: Message, context: &ApplicationContext<Self>) {
+        match message {
+            Message::Exit => context.exit(),
+        }
+    }
+
+    fn view(&self, entry: &Entry, _: &ApplicationViewContext<Self>) -> ApplicationView {
+        ApplicationView::new().notify_icon(
+            ICON_KEY,
+            NotifyIcon::new(entry.icon_path.clone()).tooltip(entry.tooltip.clone()),
+        )
+    }
+}
+
+fn arm(entry: &Entry) -> windows_core::Result<()> {
+    let queue = DispatcherQueue::GetForCurrentThread()?;
+    if !queue.TryEnqueue(&DispatcherQueueHandler::new(entry.build_host))? {
+        return Err(windows_core::Error::new(
+            E_ILLEGAL_METHOD_CALL,
+            "DispatcherQueue refused the host job",
+        ));
+    }
+    let on_wake = entry.on_wake;
+    let wake: Waker =
+        Box::new(
+            move || match queue.TryEnqueue(&DispatcherQueueHandler::new(on_wake)) {
+                Ok(true) => {}
+                Ok(false) => warn!("[app::wake] DispatcherQueue is shutting down"),
+                Err(e) => error!(error = %e, "[app::wake] TryEnqueue failed"),
+            },
+        );
+    if entry.waker.set(wake).is_err() {
+        warn!("[app::ReactorApp] waker already set");
+    }
+    Ok(())
+}

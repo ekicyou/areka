@@ -98,7 +98,7 @@
   - _Dispatch: standard, effort high — 結果をちょうど 1 回決める部品の組み立て_
   - _Requirements: 4.10, 5.3, 5.4, 5.5, 5.6, 5.7, 6.2_
 
-- [ ] 3.4 `windows-reactor` の入口を実装する
+- [x] 3.4 `windows-reactor` の入口を実装する
   - `windows_reactor` を綴る唯一のファイルに、上流の `Application` の実装を置く。作るときに起こしの口を控えへ置き、送り手をスレッド固有の置き場へ置き、土台の窓を作る仕事を予約する（作るときの中では作らない）
   - メッセージは「終了」だけで、受けたら入口を戻す。宣言はいつも同じ通知領域のアイコン 1 つ（鍵・絵の道・固定の文言「areka」）で、クリックの受け口もメニューも付けない。窓は宣言しない
   - 公開の項目は `pub(super)` だけで、`cargo check -p areka-reactor` が通る
@@ -245,3 +245,4 @@
 - 3.1 が置いた継ぎ目: 本番の `start` は `reactor_thread::run(config, link) -> EndCause` を呼ぶ。本体は `Ended` を自分で送らない（包む守りが送る）。`reactor_ended_unexpectedly`（巻き戻り）と起動の上限の `reactor_start_failed` は Foundation の側が出す。
 - 3.2 の `XamlHost::create(on_ready: fn())`: `Ready` を送る口は何も抱えない `fn()` で、3.5 がスレッド固有の置き場から送り手と起動の時刻を引いて `Event::Ready { startup }` を送る。`anchor()`／`hwnd()` は 3.3 が使う。
 - 3.3 の `MenuPart::new(report: fn(Ticket, PartEnd))`: 3.5 はスレッド固有の置き場の `EventSender` で `Event::PartOutcome` を送る `fn` を渡す。`MenuPart` は `XamlHost` より先に落とす。部品の仕事の失敗の `reactor_job_failed`（`error!`）は menu.rs が 1 回出すので、3.5 は `PartEnd::Failed` について出し直さない。
+- 3.4 の `app.rs`: `Entry { icon_path, tooltip, waker, build_host: fn(), on_wake: fn() }`・`run(entry) -> windows_core::Result<()>`・`request_exit()`（すべて `pub(super)`）。文言は設定の `NotifyIconSource.tooltip` から取る（呼び手が `areka` を渡す）。`create` の失敗で app.rs が `error!` を出したうえで `run` が同じ Err を返すので、3.5 が入口の Err で `reactor_start_failed` を出すときは app.rs の行を外して 1 本に寄せる。
