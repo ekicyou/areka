@@ -16,7 +16,7 @@
   - _Dispatch: mechanical — 設計が置き場と台帳の載せ方を決めている_
   - _Requirements: 1.4, 12.6_
 
-- [ ] 1.2 (P) バルーンの定義から `text_reveal` の生の値を転記する
+- [x] 1.2 (P) バルーンの定義から `text_reveal` の生の値を転記する
   - バルーンの模型に生文字列の欄と、それを重ねる口・読む口を `vertical` の生の値と同じ形で足し、読み取りが `text_reveal` のキーをその欄へ重ねる（模型を作る関数の引数は変えない）
   - `descript.txt` の `text_reveal,fade,150` が生文字列 `fade,150` で、`balloon.*`ブレスの本体の同じ行も同じ値で転記されることをテストで固定する（キー無しは無い値）
   - `cargo test -p areka-parsers` が緑

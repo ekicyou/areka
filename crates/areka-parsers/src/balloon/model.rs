@@ -54,6 +54,7 @@ pub struct BalloonModel {
     cursor: BalloonCursor,
     windowposition_raw: WindowPositionRaw,
     vertical_raw: Option<String>,
+    text_reveal_raw: Option<String>,
     font_decoration_raw: FontDecorationRaw,
     font_shadow_raw: FontShadowRaw,
     disable_font: DisableFont,
@@ -65,7 +66,7 @@ pub struct BalloonModel {
 impl BalloonModel {
     /// 各 sub-struct を束ねて集約ルートを構築する（同クレート写像・テスト用）。
     ///
-    /// 後から足した欄（`cursor`・`windowposition_raw`・`vertical_raw`・書体・影・無効表示・矢印・
+    /// 後から足した欄（`cursor`・`windowposition_raw`・`vertical_raw`・`text_reveal_raw`・書体・影・無効表示・矢印・
     /// 印の絵の名前・読めなかった鍵）はここでは未指定（各 `Default`・`None`・空）で初期化し、
     /// `balloon::parse` が `with_*` で重ねる。
     pub fn new(
@@ -88,6 +89,7 @@ impl BalloonModel {
             cursor: BalloonCursor::default(),
             windowposition_raw: WindowPositionRaw::default(),
             vertical_raw: None,
+            text_reveal_raw: None,
             font_decoration_raw: FontDecorationRaw::default(),
             font_shadow_raw: FontShadowRaw::default(),
             disable_font: DisableFont::default(),
@@ -122,6 +124,13 @@ impl BalloonModel {
     /// 相乗りさせるために消費する（既存呼び出し側は `new` のまま不変）。未宣言は `None` を渡す。
     pub fn with_vertical_raw(mut self, vertical_raw: Option<String>) -> Self {
         self.vertical_raw = vertical_raw;
+        self
+    }
+
+    /// areka 拡張キー `text_reveal` の生文字列を差し替えた値を返す additive ビルダ
+    /// （`with_vertical_raw` 流儀）。未宣言は `None` を渡す。
+    pub fn with_text_reveal_raw(mut self, text_reveal_raw: Option<String>) -> Self {
+        self.text_reveal_raw = text_reveal_raw;
         self
     }
 
@@ -246,6 +255,14 @@ impl BalloonModel {
     /// 両者は潰されずに区別される（共存規則の判定に宣言の有無が要るため）。
     pub fn vertical_raw(&self) -> Option<&str> {
         self.vertical_raw.as_deref()
+    }
+
+    /// areka 拡張キー `text_reveal` の生文字列（`fade,150` など）を読み取る。
+    ///
+    /// 2 層マージ済みの生値をそのまま転記したもので、語彙の判定・既定・警告は下流の責務。
+    /// 未宣言は `None`。
+    pub fn text_reveal_raw(&self) -> Option<&str> {
+        self.text_reveal_raw.as_deref()
     }
 
     /// 書体 5 本の生文字列 [`FontDecorationRaw`] を参照で読み取る。

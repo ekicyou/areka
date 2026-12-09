@@ -22,6 +22,9 @@ mod model_tests;
 mod parse_tests;
 
 #[cfg(test)]
+mod text_reveal_tests;
+
+#[cfg(test)]
 mod validation_tests;
 
 pub use marker::{ArrowKeys, KeyIssue, MarkerCoord, MarkerPoint};
