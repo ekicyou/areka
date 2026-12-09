@@ -13,7 +13,7 @@ use crate::vocab::SetSemantics;
 /// 点付き語彙のルート枝 10 本（顔ぶれと重複の無さはテスト `dotted_roots_match_exactly` が縛る・並びは縛らない）。
 ///
 /// ukadoc のルート枝はちょうど 10 本（`calendarlist` 等は存在しない）。
-/// M1 実導出は `baseware` のみ・他は NOT_FOUND 縮退（key モデル上は第一級で保持）。
+/// 実導出は `baseware` と `currentghost` の一部・他は NOT_FOUND 縮退（key モデル上は第一級で保持）。
 pub const DOTTED_ROOTS: &[&str] = &[
     "system",
     "baseware",
