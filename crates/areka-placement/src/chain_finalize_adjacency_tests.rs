@@ -51,6 +51,19 @@ fn gap_within_tolerance_is_adjacent_on_both_sides() {
     }
 }
 
+/// `defaultx` の量（36）だけ離れた組は、左でも右でも離れている。
+#[test]
+fn a_pair_apart_by_the_defaultx_amount_is_apart() {
+    assert_eq!(
+        judge_adjacency(PREV, left_of_prev(36)),
+        Adjacency::Apart { gap: 36 }
+    );
+    assert_eq!(
+        judge_adjacency(PREV, right_of_prev(36)),
+        Adjacency::Apart { gap: 36 }
+    );
+}
+
 #[test]
 fn gap_beyond_tolerance_is_apart() {
     assert_eq!(

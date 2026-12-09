@@ -340,3 +340,34 @@ fn restored_scope_marks_keys_only_scopes_with_saved_position() {
         vec![(0, None), (1, Some(AdjacencyMark::Right)), (2, None)]
     );
 }
+
+/// 読めない印の語は `warn!` を 1 行出して印の無い扱い（記憶の位置のまま立つ）になる。
+#[test]
+fn an_unreadable_mark_warns_and_keeps_the_remembered_position() {
+    let mut entries = char_pos_entries(1, PointPx { x: 3, y: 4 });
+    entries.push((PersistKey::WindowAdjacent { scope: 1 }, "??".to_string()));
+    let (mark, events) = capture(|| saved_adjacency(&entries, 1));
+    assert_eq!(mark, None);
+    let warns: Vec<_> = events
+        .iter()
+        .filter(|e| e.level == tracing::Level::WARN)
+        .collect();
+    assert_eq!(warns.len(), 1, "{events:?}");
+    assert_eq!(warns[0].field("value"), Some("\"??\""));
+    assert_eq!(
+        crate::chain_finalize::boot_pair_decision(
+            &crate::chain_finalize::ScopeChainState {
+                scope: 1,
+                current_x: 3,
+                width: 300,
+                default_x: None,
+            },
+            false,
+            false,
+            mark,
+        ),
+        crate::chain_finalize::PairDecision::Keep(
+            crate::chain_finalize::KeepReason::NoRememberedMark
+        )
+    );
+}
