@@ -2,7 +2,7 @@
 //!
 //! `\![execute,resetwindowpos]`・右クリックのメニューの「シェル位置初期化」・位置初期化の近道
 //! （メニューと同じ `OnResetWindowPos` の往復を通る）の 3 つの入口が呼ぶ。位置の記憶が
-//! 無いときに起動で並べるのと同じ配置の規則（[`resolve_placement`]）を、**今表示している窓の
+//! 無いときに起動で並べるのと同じ配置の規則（[`resolve_placement_in`](super::resolver::resolve_placement_in)）を、**今表示している窓の
 //! 大きさ**で 1 度解き、全スコープのキャラクターの窓をその位置へ書く。拡大率の値は読まない——
 //! 今の大きさがすでに今の拡大率で描いた大きさなので、DPI でも将来の倍率でも構造的に追従する。
 //!
@@ -21,10 +21,12 @@ use wintf::ecs::window::monitor::Monitor;
 use super::chain_finalize::ScriptPlaced;
 use super::chain_realign::note_script_moved;
 use super::config::build_placement_config;
+use super::default_pos::DesktopAreas;
+use super::follow::MonitorSnapshot;
 use super::follow::{move_window_to, rebase_shift, rejudge_all_balloons};
 use super::persist::persist_unremembered_char_positions;
 use super::reseed::BalloonPlacementInputs;
-use super::resolver::{ScopeInput, SizePx, resolve_placement};
+use super::resolver::{ChainSeed, ScopeInput, SizePx, resolve_placement_in};
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{seat_state, seat_windows, seat_windows_mut};
 use super::source::DescriptSource;
@@ -72,7 +74,10 @@ pub fn reset_window_positions(world: &mut World, seat: GhostSeatId) -> bool {
     let Some(primary) = primary_monitor(&monitors) else {
         return skipped("no_primary_monitor");
     };
-    let work_area = work_area_px(primary);
+    let areas = DesktopAreas {
+        primary: work_area_px(primary),
+        monitors: MonitorSnapshot::from_monitors(&monitors),
+    };
     let primary_dpi = square_dpi(primary.dpi);
 
     let size_of = |entity: Option<Entity>| {
@@ -105,7 +110,7 @@ pub fn reset_window_positions(world: &mut World, seat: GhostSeatId) -> bool {
     }
 
     let mut moved = false;
-    for p in resolve_placement(&cfg, work_area, &inputs, primary_dpi) {
+    for p in resolve_placement_in(&cfg, &areas, &inputs, primary_dpi, ChainSeed::default()) {
         let Some(char_window) = ghost_windows.char_window(p.scope) else {
             continue;
         };

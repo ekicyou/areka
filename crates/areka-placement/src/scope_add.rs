@@ -10,6 +10,7 @@ use wintf::ecs::window::monitor::Monitor;
 use crate::balloon_limit::apply_balloon_limit;
 use crate::balloon_lock::{BalloonLockLedger, sync_balloon_drag_writer};
 use crate::config::build_placement_config;
+use crate::default_pos::DesktopAreas;
 use crate::descript_window_keys::read_balloon_dontmove;
 use crate::follow::{Anchored, MonitorSnapshot, sync_drag_writer};
 use crate::persist::{
@@ -17,7 +18,7 @@ use crate::persist::{
     restored_scope_marks,
 };
 use crate::reset_pos::DefaultPlacementBasis;
-use crate::resolver::{ChainSeed, PointPx, ScopeInput, SizePx, resolve_placement_from};
+use crate::resolver::{ChainSeed, PointPx, ScopeInput, SizePx, resolve_placement_in};
 use crate::scale_then_merge;
 use crate::seat::{GhostSeatId, seat_ghost_name};
 use crate::seat_windows::{seat_state, seat_state_mut, seat_windows, seat_windows_mut};
@@ -163,12 +164,16 @@ fn add_scope_windows_inner(
         scaling.shell,
         scaling.balloon,
     );
-    let placements = resolve_placement_from(
+    let areas = DesktopAreas {
+        primary: work_area_px(primary),
+        monitors: snapshot.clone(),
+    };
+    let placements = resolve_placement_in(
         &cfg,
-        work_area_px(primary),
+        &areas,
         &[added.sizes],
         square_dpi(dpi),
-        ChainSeed::before(scope, below),
+        ChainSeed::before(scope, below, &areas),
     );
     // 渡す配置はこのスコープだけなので組の寄せは 1 窓の束になり、ほかの窓の記憶とは組まない。
     let restored = added.restored;

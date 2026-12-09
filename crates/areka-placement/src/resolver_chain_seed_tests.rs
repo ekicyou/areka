@@ -5,6 +5,7 @@
 use super::resolve_test_support::{cfg_of, input, scope_cfg};
 use super::*;
 use crate::config::Alignment;
+use crate::default_pos::DesktopAreas;
 use crate::shared_test_support::MEASURE_DPI;
 
 const WA: RectPx = RectPx {
@@ -39,7 +40,7 @@ fn added_scope_sits_left_of_the_nearest_lower_window() {
         (1, Anchor::Bottom, at(1600, 864), SIZE),
         (3, Anchor::Bottom, at(1000, 1000), SIZE),
     ];
-    let seed = ChainSeed::before(5, windows);
+    let seed = ChainSeed::before(5, windows, &DesktopAreas::single(WA));
     assert_eq!(add(5, seed), at(1000 - 300, 1704 - 400));
 }
 
@@ -53,7 +54,7 @@ fn added_scope_ignores_higher_scopes_and_follows_five() {
         (3, Anchor::Bottom, at(1000, 864), SIZE),
         (1, Anchor::Bottom, at(1600, 864), SIZE),
     ];
-    let seed = ChainSeed::before(8, windows);
+    let seed = ChainSeed::before(8, windows, &DesktopAreas::single(WA));
     assert_eq!(add(8, seed), at(700 - 300, 1704 - 400));
 }
 
@@ -67,7 +68,10 @@ fn hidden_window_is_still_the_one_before() {
         (1, Anchor::Bottom, at(1600, 864), SIZE),
         hidden_three,
     ];
-    assert_eq!(add(5, ChainSeed::before(5, windows)), at(1200 - 300, 1304));
+    assert_eq!(
+        add(5, ChainSeed::before(5, windows, &DesktopAreas::single(WA))),
+        at(1200 - 300, 1304)
+    );
 }
 
 /// 左右の辺のスコープは横の連なりを進めず、同じ辺の直前の窓から縦に連ねる。
@@ -78,7 +82,7 @@ fn edge_scopes_keep_their_own_vertical_chain() {
         (1, Anchor::Right, at(2580, 1304), SIZE),
         (3, Anchor::Left, at(0, 1304), SIZE),
     ];
-    let seed = ChainSeed::before(5, windows);
+    let seed = ChainSeed::before(5, windows, &DesktopAreas::single(WA));
     assert_eq!(
         seed,
         ChainSeed {
@@ -86,6 +90,8 @@ fn edge_scopes_keep_their_own_vertical_chain() {
             prev_bottom: Some(1304 + SIZE.h),
             prev_left_y: Some(1304),
             prev_right_y: Some(1304),
+            prev_area: Some(WA),
+            prev_positioned: false,
         }
     );
     assert_eq!(add(5, seed), at(2240 - 300, 1304));
@@ -108,7 +114,11 @@ fn default_seed_matches_boot_placement() {
         resolve_placement(&cfg, WA, &scopes, MEASURE_DPI)
     );
     assert_eq!(
-        ChainSeed::before(0, [(0, Anchor::Bottom, at(1, 2), SIZE)]),
+        ChainSeed::before(
+            0,
+            [(0, Anchor::Bottom, at(1, 2), SIZE)],
+            &DesktopAreas::single(WA)
+        ),
         ChainSeed::default()
     );
 }
@@ -121,7 +131,7 @@ fn seed_holds_the_previous_window_bottom_and_free_aligns_to_it() {
         (0, Anchor::Bottom, at(2240, 864), SIZE),
         (1, Anchor::Right, at(2580, 500), SIZE),
     ];
-    let seed = ChainSeed::before(2, windows);
+    let seed = ChainSeed::before(2, windows, &DesktopAreas::single(WA));
     assert_eq!(seed.prev_bottom, Some(500 + SIZE.h));
 
     let free = cfg_of(vec![(2, scope_cfg(Alignment::Free, None, None))]);

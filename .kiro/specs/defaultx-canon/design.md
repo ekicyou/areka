@@ -435,10 +435,12 @@ pub struct ChainSeed {
     pub prev_bottom: Option<i32>,
     pub prev_left_y: Option<i32>,
     pub prev_right_y: Option<i32>,
+    pub prev_area: Option<RectPx>,
+    pub prev_positioned: bool,
 }
 
 impl ChainSeed {
-    pub fn before(scope: usize, windows: impl IntoIterator<Item = (usize, Anchor, PointPx, SizePx)>) -> Self;
+    pub fn before(scope: usize, windows: impl IntoIterator<Item = (usize, Anchor, PointPx, SizePx)>, areas: &DesktopAreas) -> Self;
 }
 
 impl ScopeConfig {
