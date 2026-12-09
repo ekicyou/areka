@@ -563,7 +563,8 @@ pub fn apply_pending(world: &mut World, seat: GhostSeatId, shown: &dyn Fn(usize)
 
 pub fn replace(world: &mut World, seat: GhostSeatId, values: BTreeMap<String, String>);
 
-pub fn query_keys(scopes: impl IntoIterator<Item = usize>) -> Vec<(usize, &'static str)>;
+pub enum QueryKey { Fixed(&'static str), Numbered(usize, &'static str) }
+pub fn query_keys(scopes: impl IntoIterator<Item = usize>) -> Vec<QueryKey>;
 ```
 - `stash`: 空の値を除いて席の状態へ置く（窓や材料が無くてもよい）。
 - `apply_pending`: 預かりと材料と窓の一式が揃っていれば、預かりを外して `shiori_kv` に入れる。材料が変わらなければ何もしない。変わったら、どの窓もまだ絵を出していない（`shown` が全部偽）ときだけ、準備と同じく全スコープを `resolve_placement_in` で解き、`default_char_pos` が `Some` の窓だけを新しい位置へ動かして `default_char_pos` を書き直す（記憶の窓は動かさない＝7.1）。1 つでも絵が出ていれば動かさない（8.2・8.3）。記録は `info!(event = "shiori_default_positions", applied, moved)` を 1 行。
@@ -678,7 +679,7 @@ pub fn poll(world: &mut World, seat: GhostSeatId);
 
 ### Monitoring
 
-- 新しい記録の語: `boot_default_positions`（kanade）・`shiori_default_positions`（置き直し）・`default_pos_query_failed`（照会）。判断の語 `free-position` → `default-position`、`left-offset` は消える（ログを字面で読む道具は無い＝`tools/` を検索済み）。
+- 新しい記録の語: `boot_default_positions`（kanade）・`shiori_default_positions`（置き直し）・`shiori_default_positions_skipped`（解く材料が無く窓を動かさない・warn）・`default_pos_query_failed`（照会）。判断の語 `free-position` → `default-position`、`left-offset` は消える（ログを字面で読む道具は無い＝`tools/` を検索済み）。
 
 ## Testing Strategy
 

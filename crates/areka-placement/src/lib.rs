@@ -79,6 +79,7 @@ pub mod script_alignment;
 pub mod script_balloon;
 pub mod seat;
 pub mod seat_windows;
+pub mod shiori_defaults;
 pub mod source;
 pub mod spawn;
 /// 窓の組（`\![set,sticky-window,...]`・descript の `seriko.sticky-window`）の帳簿と World の側の関数。
