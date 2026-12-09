@@ -720,10 +720,14 @@ impl SpineHarness {
 // 観測ケースはテーマごとの兄弟ファイル `spine_<テーマ>_tests.rs` に置く。
 #[path = "alloc_idle_tests.rs"]
 mod alloc_idle_tests;
+#[path = "alloc_talk_shiori_tests.rs"]
+mod alloc_talk_shiori_tests;
 #[path = "alloc_talk_test_support.rs"]
 mod alloc_talk_test_support;
 #[path = "alloc_talk_tests.rs"]
 mod alloc_talk_tests;
+#[path = "alloc_talk_ways_tests.rs"]
+mod alloc_talk_ways_tests;
 #[path = "spine_boot_smoke_tests.rs"]
 mod boot_smoke_tests;
 #[path = "spine_close_wiring_tests.rs"]

@@ -84,7 +84,7 @@ const LONG_ROUND: &str = r"\0\s[0]ひまやなあ。\n\s[1000]\1\s[10]……な�
 const LONG_ROUNDS: usize = 4 * WARM_ROUNDS;
 const WARM_ROUND: &str = r"\0ひまやなあ。\n\1……なに。\n";
 /// バルーンに入る行の数（emo2 では 5 行と 4 行）より多い。
-const WARM_ROUNDS: usize = 16;
+pub(super) const WARM_ROUNDS: usize = 16;
 /// 行の節を消して作らせるトークの 1 往復（字は 1 つずつ＝トークが短く終わる）。
 const CHURN_ROUND: &str = r"\0あ\n\1い\n";
 /// 続けて回すと、見えている行の番号が 1 つも重ならない往復の数の組。
@@ -103,6 +103,8 @@ const OFF_IN_PRODUCTION: [&str; 3] = ["wintf::tick", "wintf::mem", "areka_runtim
 const DISPATCHER: &str = "areka_ghost::dispatcher";
 /// dispatcher が古い選択待ちの知らせを捨てる行だけが持つ欄。
 const STALE_CHOICE_FIELD: &str = "choice_count";
+/// kanade が選択待ちを据えた行だけが持つ欄。
+const CHOICE_WAIT: (&str, &str) = ("areka_kanade::schedule::steady", "timeout_directive");
 
 /// 合図と行の多いトーク（字と面は [`SHORT`] と同じ物だけ・一気に出す）。
 pub(super) fn long_talk() -> String {
@@ -141,6 +143,7 @@ struct Marks {
     talks_ended: u64,
     seriko_ticks: u64,
     stale_choices: u64,
+    choice_waits: u64,
     talk_thread: Option<ThreadId>,
     talk_thread_changes: u64,
 }
@@ -261,6 +264,10 @@ impl tracing::Subscriber for TalkChannels {
         {
             self.gate.bump(|m| m.stale_choices += 1);
         }
+        if meta.module_path() == Some(CHOICE_WAIT.0) && meta.fields().field(CHOICE_WAIT.1).is_some()
+        {
+            self.gate.bump(|m| m.choice_waits += 1);
+        }
         !OFF_IN_PRODUCTION.contains(&meta.target()) && self.inner.enabled(meta)
     }
     fn new_span(&self, attrs: &span::Attributes<'_>) -> span::Id {
@@ -376,12 +383,16 @@ pub(super) struct TalkRig {
     seriko_now: TimePoint,
     next_talk: u64,
     frames: u64,
+    /// 選択待ちで止まったまま区間の次の入れ物へ持ち越したトークの数。
+    waiting_talks: u64,
+    piled_shiori_talks: bool,
 }
 
 impl TalkRig {
     fn boot(talk_lane: bool, gate: Arc<TalkGate>, wiring: CageWiring) -> TalkRig {
         let (inner, shiori_handle) = SpineHarness::standard_backend(BOOT);
         let counting = CountingHandle::default();
+        let piled_shiori_talks = wiring.piled_shiori_talks;
         let backend = CountingShioriBackend {
             inner,
             table: wiring.table,
@@ -436,6 +447,8 @@ impl TalkRig {
             seriko_now: dola::now(),
             next_talk: 1_000_000,
             frames: 0,
+            waiting_talks: 0,
+            piled_shiori_talks,
         };
         rig.hold_fence();
         rig
@@ -661,6 +674,7 @@ impl TalkRig {
         let ended = self.gate.read(|m| m.talks_ended);
         let calls = self.shiori_calls();
         let scripts = self.counting.scripts.load(Ordering::Relaxed);
+        let waits = self.gate.read(|m| m.choice_waits);
         let direct = match drive {
             Drive::Kanade(build) => {
                 self.send_kanade(build(self.now));
@@ -688,11 +702,20 @@ impl TalkRig {
             // 終えてから、返った台本の数を読む。
             self.settle_kanade();
         }
-        let talks =
-            u64::from(direct) + (self.counting.scripts.load(Ordering::Relaxed) - scripts) as u64;
-        self.pace("SHIORI から返ったトークの終わり", true, |rig| {
-            rig.gate.read(|m| m.talks_ended) - ended >= talks
-        });
+        let talks = u64::from(direct)
+            + (self.counting.scripts.load(Ordering::Relaxed) - scripts) as u64
+            + std::mem::take(&mut self.waiting_talks);
+        self.pace(
+            "SHIORI から返ったトークの終わりか選択待ち",
+            // 着せ替えの合図を届くそばから畳むと、途中の組み合わせを合成するかが実時計で揺れる。
+            !self.piled_shiori_talks,
+            |rig| {
+                rig.gate
+                    .read(|m| m.talks_ended - ended + m.choice_waits - waits)
+                    >= talks
+            },
+        );
+        self.waiting_talks = self.gate.read(|m| m.choice_waits) - waits;
         self.settle_actors();
         self.settle_after_talk();
     }
@@ -818,8 +841,7 @@ pub(super) fn rig_with(
 pub(super) enum Drive<'a> {
     /// kanade へ入れる（本番の受け口）。閉包は足場の今の時刻を受けて知らせを組む。
     Kanade(&'a dyn Fn(TimePoint) -> KanadeMsg),
-    /// 選択肢の待ちを解く入力。
-    #[expect(dead_code, reason = "選択肢・時間切れ・直の送りの檻が組む")]
+    /// 選択肢の待ちを解く入力（待ちで止まったトークの終わりも、この入れ物で待つ）。
     Choose(ChoiceInput),
     /// 足場の時刻を「実時計の今＋この長さ」より先へ進め、時間切れを越えさせる。
     #[expect(dead_code, reason = "選択肢・時間切れ・直の送りの檻が組む")]
@@ -839,6 +861,8 @@ pub(super) struct CageWiring {
     /// 席を kanade の送り口つきで据える（バルーンの時間切れを kanade へ届ける）。
     pub(super) seat_with_kanade: bool,
     pub(super) boxes: Option<ShellBoxAssets>,
+    /// SHIORI から返ったトークの間は UI のフレームを回さず、出た物を山に積ませてから捌く。
+    pub(super) piled_shiori_talks: bool,
 }
 
 #[derive(Clone, Default)]
