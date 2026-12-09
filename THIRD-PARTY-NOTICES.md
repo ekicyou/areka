@@ -3258,14 +3258,14 @@ SOFTWARE.
 - wintf 0.1.0
 - r-efi 7.2.0
 - taffy 0.13.0
-- windows-bindgen 0.101.0
+- windows-bindgen 0.103.1
 - windows-core 0.101.0
-- windows-default 0.101.0
+- windows-default 0.102.1
 - windows-implement 0.101.0
 - windows-interface 0.101.0
 - windows-link 0.101.0
 - windows-link 0.2.1
-- windows-metadata 0.101.1
+- windows-metadata 0.102.0
 - windows-numerics 0.101.0
 - windows-result 0.101.0
 - windows-strings 0.101.0

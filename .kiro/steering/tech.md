@@ -22,7 +22,7 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 - **bevy_ecs** (0.19): ECSアーキテクチャの実装基盤。**2026-08-19 に 0.18→0.19 へ更新（spec 外直接コミット `bf2d7950`）**——`ExecutorKind` API が撤去され実行器が改稿された（檻の追随は `dpi-transition-atomicity` マージ時に実施済み・**更新前の性能実測は傾向も持ち越せない**＝roadmap 追記(80)）
 - **thiserror** (2): エラー型定義（全クレート共通）
 - **windows-core** (0.101): COM の土台と共通の型（`Result`・`Error`・`HRESULT`・`GUID`・`Interface`・`BOOL`・`HSTRING`）。アンブレラの `windows` クレートは使わない（ワークスペースの依存にも無い）。`windows-future` はどの crate も引かない。`windows-collections` 0.101 は `wintf` の `[dev-dependencies]` だけ（試験が WinRT の集まり `IIterable` へ cast する）
-- **windows-bindgen** (0.101): Windows の API の束縛を作る生成器。引くのは `crates/tool-bindings` だけ。束縛は crate ごとに非公開で持ち、下の「Windows の API の束縛」に従う
+- **windows-bindgen** (0.103): Windows の API の束縛を作る生成器。引くのは `crates/tool-bindings` だけ。束縛は crate ごとに非公開で持ち、下の「Windows の API の束縛」に従う
 - **taffy** (0.13): レイアウトエンジン（bevy 0.19 更新と同時に 0.9→0.13 へ）
 - **wintf-winmsg-executor** (ワークスペースの版・木の中の `crates/wintf-winmsg-executor/`): Windows メッセージループ・ウィンドウ生成・UI スレッド async の基盤クレ（`winmsg-executor` フォーク・2026-11-14 の spec `wintf-winmsg-executor-import` で元のリポジトリから写した）。根の `[workspace.dependencies]` は `dola` と同じ「版＋path」の依存。ライセンスは `MIT OR Apache-2.0`（ワークスペースの `MIT` を受け継がない）で、crates.io へ出す。Windows の API は `windows-core` と自分の非公開の束縛（指示書 `wintf-winmsg-executor.txt`）で呼ぶ。共有ウィンドウクラスに `CS_DBLCLKS` ＋既定カーソルを内蔵
 - **event-listener** (5): スレッド跨ぎの起床通知（VSync スレッド→UI スレッド async tick）。tokio 非依存
@@ -63,7 +63,7 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 ### Windows の API の束縛
 
 - **束縛は crate ごとに非公開**: Windows の名前（Win32 の関数・構造体・取っ手・列挙と旗・COM のインターフェース・WinRT の型）を使う crate は、自分だけの `src/bindings.rs`（非公開の `mod bindings;`）を持つ。束縛の型は crate の外へ出さない。`windows_core` と `windows_numerics` の型（`Result`・`Error`・`HRESULT`・`GUID`・`Interface`・`Matrix3x2` など）は共通の型で、束縛に含めない。生成物は `build.rs` で作らずコミットする
-- **指示書**: 束縛 1 つにつき 1 枚、`crates/tool-bindings/src/<package>.txt`（lib の束縛・出力先 `crates/<package>/src/bindings.rs`）。統合の試験と例だけが使う名前は `<package>.dev.txt`（出力先 `crates/<package>/tests/support/bindings.rs`・非公開で読む）。中身は `--out`・`--dead-code`・`--filter`（使う名前だけを短い名で書く。メソッドを使うインターフェースは `I::{A, B}`・列挙は使う変種だけ `Type::{Variant}`）・自前で実装する COM の `--implement`。`--full`・`--sys`・`--modules` は書かない。名前は 0.101 のメタデータにあるものだけで、無い定数（`THREAD_SYNCHRONIZE`・`PROCESS_SYNCHRONIZE` ほか）は crate の中の定数として同じ値で持つ
+- **指示書**: 束縛 1 つにつき 1 枚、`crates/tool-bindings/src/<package>.txt`（lib の束縛・出力先 `crates/<package>/src/bindings.rs`）。統合の試験と例だけが使う名前は `<package>.dev.txt`（出力先 `crates/<package>/tests/support/bindings.rs`・非公開で読む）。中身は `--out`・`--dead-code`・`--filter`（使う名前だけを短い名で書く。メソッドを使うインターフェースは `I::{A, B}`・列挙は使う変種だけ `Type::{Variant}`）・自前で実装する COM の `--implement`。`--full`・`--sys`・`--modules` は書かない。名前は生成器が引くメタデータ（`windows-default` 0.102）にあるものだけで、無い定数（`THREAD_SYNCHRONIZE`・`PROCESS_SYNCHRONIZE` ほか）は crate の中の定数として同じ値で持つ
 - **束縛の作り方**: `cargo run -p tool-bindings`（全部を作り直す）／`cargo run -p tool-bindings -- <名> [<名>…]`（名指した指示書だけ）／`cargo run -p tool-bindings -- --check`（作業木の束縛が指示書どおりかをバイトで比べ、食い違えば `drift: <名> -> <道>` の行と終了コード 1・作業木は書き換えない）。`--check` は全体テストの段 `bindings drift check`
 - **使っていない名前の数え**（指示書に使わない名前を残さない）:
   - lib の束縛（`mod bindings;`・`dead_code` の allow を付けない）は、`cargo check -p <crate> --lib --tests` で使っていない名前の警告 0（x64 と、i686 を組む crate は i686 も）
