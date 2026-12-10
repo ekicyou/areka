@@ -7,6 +7,10 @@ pub struct DISPLAYCONFIG_2DREGION {
     pub cx: UINT32,
     pub cy: UINT32,
 }
+pub type DISPLAYCONFIG_ADVANCED_COLOR_MODE = i32;
+pub const DISPLAYCONFIG_ADVANCED_COLOR_MODE_HDR: DISPLAYCONFIG_ADVANCED_COLOR_MODE = 2;
+pub const DISPLAYCONFIG_ADVANCED_COLOR_MODE_SDR: DISPLAYCONFIG_ADVANCED_COLOR_MODE = 0;
+pub const DISPLAYCONFIG_ADVANCED_COLOR_MODE_WCG: DISPLAYCONFIG_ADVANCED_COLOR_MODE = 1;
 pub type DISPLAYCONFIG_COLOR_ENCODING = i32;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -16,6 +20,7 @@ pub struct DISPLAYCONFIG_DESKTOP_IMAGE_INFO {
     pub DesktopImageClip: RECTL,
 }
 pub const DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO: DISPLAYCONFIG_DEVICE_INFO_TYPE = 9;
+pub const DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2: DISPLAYCONFIG_DEVICE_INFO_TYPE = 15;
 pub const DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL: DISPLAYCONFIG_DEVICE_INFO_TYPE = 11;
 pub const DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME: DISPLAYCONFIG_DEVICE_INFO_TYPE = 1;
 #[repr(C)]
@@ -86,6 +91,92 @@ impl DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_0_0 {
     }
     pub fn set_reserved(&mut self, value: UINT32) {
         self._bitfield = (self._bitfield & !(268435455 << 4)) | ((value & 268435455) << 4);
+    }
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2 {
+    pub header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    pub Anonymous: DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2_0,
+    pub colorEncoding: DISPLAYCONFIG_COLOR_ENCODING,
+    pub bitsPerColorChannel: UINT32,
+    pub activeColorMode: DISPLAYCONFIG_ADVANCED_COLOR_MODE,
+}
+impl Default for DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2 {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2_0 {
+    pub Anonymous: DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2_0_0,
+    pub value: UINT32,
+}
+impl Default for DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2_0 {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2_0_0 {
+    pub _bitfield: u32,
+}
+impl DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2_0_0 {
+    pub fn advancedColorSupported(&self) -> UINT32 {
+        (self._bitfield) & 1
+    }
+    pub fn set_advancedColorSupported(&mut self, value: UINT32) {
+        self._bitfield = (self._bitfield & !1) | (value & 1);
+    }
+    pub fn advancedColorActive(&self) -> UINT32 {
+        (self._bitfield >> 1) & 1
+    }
+    pub fn set_advancedColorActive(&mut self, value: UINT32) {
+        self._bitfield = (self._bitfield & !(1 << 1)) | ((value & 1) << 1);
+    }
+    pub fn reserved1(&self) -> UINT32 {
+        (self._bitfield >> 2) & 1
+    }
+    pub fn set_reserved1(&mut self, value: UINT32) {
+        self._bitfield = (self._bitfield & !(1 << 2)) | ((value & 1) << 2);
+    }
+    pub fn advancedColorLimitedByPolicy(&self) -> UINT32 {
+        (self._bitfield >> 3) & 1
+    }
+    pub fn set_advancedColorLimitedByPolicy(&mut self, value: UINT32) {
+        self._bitfield = (self._bitfield & !(1 << 3)) | ((value & 1) << 3);
+    }
+    pub fn highDynamicRangeSupported(&self) -> UINT32 {
+        (self._bitfield >> 4) & 1
+    }
+    pub fn set_highDynamicRangeSupported(&mut self, value: UINT32) {
+        self._bitfield = (self._bitfield & !(1 << 4)) | ((value & 1) << 4);
+    }
+    pub fn highDynamicRangeUserEnabled(&self) -> UINT32 {
+        (self._bitfield >> 5) & 1
+    }
+    pub fn set_highDynamicRangeUserEnabled(&mut self, value: UINT32) {
+        self._bitfield = (self._bitfield & !(1 << 5)) | ((value & 1) << 5);
+    }
+    pub fn wideColorSupported(&self) -> UINT32 {
+        (self._bitfield >> 6) & 1
+    }
+    pub fn set_wideColorSupported(&mut self, value: UINT32) {
+        self._bitfield = (self._bitfield & !(1 << 6)) | ((value & 1) << 6);
+    }
+    pub fn wideColorUserEnabled(&self) -> UINT32 {
+        (self._bitfield >> 7) & 1
+    }
+    pub fn set_wideColorUserEnabled(&mut self, value: UINT32) {
+        self._bitfield = (self._bitfield & !(1 << 7)) | ((value & 1) << 7);
+    }
+    pub fn reserved(&self) -> UINT32 {
+        self._bitfield >> 8
+    }
+    pub fn set_reserved(&mut self, value: UINT32) {
+        self._bitfield = (self._bitfield & !(16777215 << 8)) | ((value & 16777215) << 8);
     }
 }
 #[repr(C)]
