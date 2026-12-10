@@ -1,67 +1,22 @@
 //! 並べ直しの前の SHIORI の既定位置の照会の檻（預かり・答え・全部 `NoContent`・送れない）。
 
 use std::collections::BTreeMap;
-use std::sync::mpsc::{self, Receiver, Sender};
 
-use areka_kanade::KanadeMsg;
 use areka_kanade::resources::ResourceOutcome;
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::seat::GhostSeatId;
-use areka_placement::seat_windows::{SeatStateForTest as _, SeatWindowsForTest as _, seat_state};
+use areka_placement::seat_windows::{SeatWindowsForTest as _, seat_state};
 use areka_placement::shiori_defaults::{self, query_keys};
-use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
-use wintf::ecs::RectI;
 use wintf::ecs::window::drain_window_pos_commands;
-use wintf::ecs::window::monitor::Monitor;
 
 use super::{ResetGate, after_release, gate, poll};
 use crate::frame::run_move_drain_with;
-use crate::frame::shared_test_support::wiring;
-use crate::frame::test_support::{
-    all_shown, capture_logs, placement_basis, pos_of, resnap_world, size_of,
-};
+use crate::frame::shared_test_support::{answer, bare_world, wiring, world_with_kanade};
+use crate::frame::test_support::{all_shown, capture_logs, pos_of, size_of};
 use crate::move_cue::PositionCue;
-use crate::session_hooks::{NO_BODY, SessionHooks};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
-
-#[derive(Resource)]
-struct TestKanade(Sender<KanadeMsg>);
-
-fn test_kanade(world: &World, _: GhostSeatId) -> Option<&Sender<KanadeMsg>> {
-    world.get_resource::<TestKanade>().map(|k| &k.0)
-}
-
-fn bare_world() -> World {
-    let (mut world, _) = resnap_world();
-    let rect = RectI {
-        left: 31,
-        top: 17,
-        right: 2574,
-        bottom: 1444,
-    };
-    world.spawn(Monitor {
-        handle: 1,
-        bounds: rect,
-        work_area: rect,
-        dpi: 96,
-        is_primary: true,
-    });
-    world.put_first_seat_state(placement_basis(Default::default(), 2));
-    world
-}
-
-fn world_with_kanade() -> (World, Receiver<KanadeMsg>) {
-    let mut world = bare_world();
-    let (tx, rx) = mpsc::channel();
-    world.insert_resource(TestKanade(tx));
-    world.insert_resource(SessionHooks {
-        kanade: test_kanade,
-        ..NO_BODY
-    });
-    (world, rx)
-}
 
 /// 預かりの判定が並べ直しに当たったときの口の 1 巡（答えが要るなら照会を送る）。
 fn judge_reset(world: &mut World) -> bool {
@@ -69,22 +24,6 @@ fn judge_reset(world: &mut World) -> bool {
     let ready = gate.ready();
     after_release(world, SEAT, gate);
     ready
-}
-
-fn answer(rx: &Receiver<KanadeMsg>, outcome: impl Fn(&str) -> ResourceOutcome) -> Vec<String> {
-    let Ok(KanadeMsg::ResourceQuery { ids, reply }) = rx.try_recv() else {
-        panic!("照会が送られていない");
-    };
-    let names = ids.iter().map(|id| id.as_str().to_owned()).collect();
-    let answers = ids
-        .into_iter()
-        .map(|id| {
-            let o = outcome(id.as_str());
-            (id, o)
-        })
-        .collect();
-    reply.send(answers).expect("受け手が在る");
-    names
 }
 
 fn shiori_kv(world: &World) -> BTreeMap<String, String> {

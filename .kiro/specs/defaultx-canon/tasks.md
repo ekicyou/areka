@@ -167,7 +167,7 @@
   - _Dispatch: standard, effort high — 預かりの列に答え待ちを足す順の扱い_
   - _Requirements: 8.5, 9.1_
 
-- [ ] 6.3 初期化の前の照会を結合試験で固める
+- [x] 6.3 初期化の前の照会を結合試験で固める
   - runtime の兄弟の試験（`crates/areka-runtime/src/` 直下の並び）: 台本の並べ直しが答えまで預かられ後の `\![move]` が追い越さない・答えの値で並べ直す・全部 `NoContent` なら起動の先読みの値のまま並べ直す・送れないと `warn!` して今の値で並べ直す、が緑
   - _Dispatch: mechanical — 期待値を design の試験の節が与える_
   - _Requirements: 8.5, 13.1_

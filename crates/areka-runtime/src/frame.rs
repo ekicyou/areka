@@ -362,6 +362,11 @@ mod dpi_sync_hold_tests;
 #[path = "frame_default_pos_track_tests.rs"]
 mod default_pos_track_tests;
 
+// 台本の並べ直しが SHIORI の照会の答えを待つ道の統合の檻。
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "frame_default_pos_query_tests.rs"]
+mod default_pos_query_tests;
+
 // 遷移後の連鎖再解決の統合テスト。
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "frame_chain_realign_tests.rs"]

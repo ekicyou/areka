@@ -29,7 +29,17 @@ use areka_placement::spawn::GhostWindows;
 use areka_placement::test_support::give_fake_handles;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
+
+use areka_kanade::KanadeMsg;
+use areka_kanade::resources::ResourceOutcome;
+use areka_placement::seat::GhostSeatId;
+use bevy_ecs::prelude::Resource;
+use wintf::ecs::RectI;
+use wintf::ecs::window::monitor::Monitor;
+
+use super::test_support::{placement_basis, resnap_world};
+use crate::session_hooks::{NO_BODY, SessionHooks};
 
 /// 位置の線の送り口と、それを受ける headless な結線。
 pub fn wiring() -> (Sender<PositionCue>, RuntimeWiring) {
@@ -379,4 +389,59 @@ pub fn pair_gap(world: &World, width_1: u32) -> i32 {
     let gw = world.first_seat_windows();
     let x = |scope| pos_of(world, gw.char_window(scope).unwrap()).unwrap().x;
     x(0) - (x(1) + width_1 as i32)
+}
+
+/// 試験の席の SHIORI への送り口（照会の答えは受け手から返す）。
+#[derive(Resource)]
+pub struct TestKanade(Sender<KanadeMsg>);
+
+pub fn test_kanade(world: &World, _: GhostSeatId) -> Option<&Sender<KanadeMsg>> {
+    world.get_resource::<TestKanade>().map(|k| &k.0)
+}
+
+pub fn bare_world() -> World {
+    let (mut world, _) = resnap_world();
+    let rect = RectI {
+        left: 31,
+        top: 17,
+        right: 2574,
+        bottom: 1444,
+    };
+    world.spawn(Monitor {
+        handle: 1,
+        bounds: rect,
+        work_area: rect,
+        dpi: 96,
+        is_primary: true,
+    });
+    world.put_first_seat_state(placement_basis(Default::default(), 2));
+    world
+}
+
+pub fn world_with_kanade() -> (World, Receiver<KanadeMsg>) {
+    let mut world = bare_world();
+    let (tx, rx) = mpsc::channel();
+    world.insert_resource(TestKanade(tx));
+    world.insert_resource(SessionHooks {
+        kanade: test_kanade,
+        ..NO_BODY
+    });
+    (world, rx)
+}
+
+/// 受け手に届いた照会へ `outcome` で答え、聞かれた語の並びを返す。
+pub fn answer(rx: &Receiver<KanadeMsg>, outcome: impl Fn(&str) -> ResourceOutcome) -> Vec<String> {
+    let Ok(KanadeMsg::ResourceQuery { ids, reply }) = rx.try_recv() else {
+        panic!("照会が送られていない");
+    };
+    let names = ids.iter().map(|id| id.as_str().to_owned()).collect();
+    let answers = ids
+        .into_iter()
+        .map(|id| {
+            let o = outcome(id.as_str());
+            (id, o)
+        })
+        .collect();
+    reply.send(answers).expect("受け手が在る");
+    names
 }
