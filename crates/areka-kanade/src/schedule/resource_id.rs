@@ -72,9 +72,13 @@ impl ResourceId {
     /// `char{n}` の既定位置の語（`defaultx`・`defaulty`・`defaultleft`・`defaulttop`）の資源名。4 語以外は `None`。
     pub fn char_default_position(scope: u32, word: &'static str) -> Option<ResourceId> {
         let origin = match word {
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#char_2a.defaultx:1
             "defaultx" => "char*.defaultx",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#char_2a.defaulty:1
             "defaulty" => "char*.defaulty",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#char_2a.defaultleft:1
             "defaultleft" => "char*.defaultleft",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#char_2a.defaulttop:1
             "defaulttop" => "char*.defaulttop",
             _ => return None,
         };

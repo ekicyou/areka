@@ -80,12 +80,19 @@ pub const ALLOWED_RESOURCE_IDS: &[&str] = &[
     // 本体側／相方側の既定位置の語。n≧2 の `char{n}.` は番号つきの名前なので載せない。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#sakura.defaultx:1
     "sakura.defaultx",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#sakura.defaulty:1
     "sakura.defaulty",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#sakura.defaultleft:1
     "sakura.defaultleft",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#sakura.defaulttop:1
     "sakura.defaulttop",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#kero.defaultx:1
     "kero.defaultx",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#kero.defaulty:1
     "kero.defaulty",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#kero.defaultleft:1
     "kero.defaultleft",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#kero.defaulttop:1
     "kero.defaulttop",
 ];
 

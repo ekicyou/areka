@@ -598,6 +598,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 `balloon-script-offset-align` の行は台帳 `ledger/sakura-script.toml` の `set,balloonoffset`・`set,balloonalign` の 2 項目の宛先で、束をまだ割り当てていないので `none = true` の行である。行数は **69 行**（`[[spec]]` の塊を数えた）で、うち束を持つ行が **44 行**・`none = true` の行が **25 行**である。`[briefs].count` はこの 69 に合わせた。
 
+**2026-12-10 の追加（`defaultx-canon`）**: `defaultx-canon` の行を 1 行足した。この spec が既定位置の 4 つのキー（`defaultx`・`defaulty`・`defaultleft`・`defaulttop`。接頭辞 `sakura.`・`kero.`・`char*.`）を ukadoc のとおりに読むので、台帳 `ledger/assets.toml` の 24 項目と `ledger/shiori.toml` の 12 項目を実装済みへ移し、宛先をこの spec にした。36 項目はすべて `linkage.md` の束「窓の配置と重なり」に属するので、段階 A の表と節の「窓の配置と重なり」の行にこの spec（36 件）を足し、節の構成 124 件の状態を数え直した。「窓の配置と重なり」の束の構成は **124 件**（`linkage.md` の `members` を数えた）で、36 件は ⑴（全数）にも ⑵（過半）にも当たらないので、候補 spec 名の案の欄は変えていない。足した行の中身は `stage = "A"`・`bundle = "窓の配置と重なり"`・`owner_count = 36`・`wave = "C39-③"` で、段階は「窓の配置と重なり」が順位表で置かれている段階の写し、ウェーブは正本のロードマップの写しである。行数は **76 行**で、`[briefs].count` はこの 76 に合わせた。
+
 **候補 spec 名の案が既存の説明書と同じ綴りになっている行は 3 行あり、そのうち裁定が要るものは
 2 行である。** 数え方: 5 つの段階の表のうち案を置いた行（行数と、そこから新しい名前の数が
 どう決まるかは「読み方」にある。ここには写さない）の綴りを、いまの spec の置き場の直下に
@@ -632,7 +634,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 75
+count = 76
 snapshot_on = "2026-11-28"
 ```
 
@@ -1048,6 +1050,13 @@ owner_count = 6
 wave = "v0.0.3"
 
 [[spec]]
+name = "defaultx-canon"
+stage = "A"
+bundle = "窓の配置と重なり"
+owner_count = 36
+wave = "C39-③"
+
+[[spec]]
 name = "areka-P0-mcp-reload"
 stage = "B"
 bundle = "切替"
@@ -1213,7 +1222,7 @@ spec 台帳で、この表はそれを写した写真である。
 | 順位 | 束 | 候補 spec 名の案 | 依存する既存 spec | 波の案 |
 | ---: | --- | --- | --- | --- |
 | 1 | 会話 | `areka-P0-talk-script-canon` | `areka-P0-balloon-lifecycle-events`（C4-⑩・4 件）／`sakura-time-directives`（W16・4 件）／`balloon-canon-residue`（W14・1 件）／`areka-P0-anchor-tag-canon`（C5-①・3 件）／`sakura-time-critical`（C4 の候補・1 件）／`areka-P0-kero-balloon`（完了・2 件）／`areka-P0-cursor-tag-canon`（完了・1 件）／`areka-P0-choice-timeout-directive`（C1-②・1 件）／`areka-P0-choice-script-prefix`（C4-⑭・1 件） | 第 1 波（先頭ウェーブ） |
-| 2 | 窓の配置と重なり | `areka-P0-window-placement-canon` | `currentghost-property-tree`（W15・11 件）／`surfaces-basepos`（W13 任意／W14・2 件）／`sakura-time-directives`（W16・1 件）／`areka-P0-move-canon`（v0.0.3・3 件）／`areka-P0-window-link-directives`（C10-②・7 件）／`zorder-property`（W15・1 件）／`areka-P0-scope-zorder-pinning`（完了・3 件）／`areka-P0-windowposition-limit`（完了・3 件）／`areka-P0-balloon-offset-dpi`（完了・2 件）／`areka-P0-sylphya-set-ledger`（完了・1 件）／`descript-window-keys`（v0.1.0・1 件）／`stay-on-top-directives`（v0.1.0・1 件）／`shell-scale-linkage`（v0.1.0・4 件）／`mcp-scope-rect-property`（v0.1.0・2 件） | 第 1 波（先頭ウェーブ） |
+| 2 | 窓の配置と重なり | `areka-P0-window-placement-canon` | `currentghost-property-tree`（W15・11 件）／`surfaces-basepos`（W13 任意／W14・2 件）／`sakura-time-directives`（W16・1 件）／`areka-P0-move-canon`（v0.0.3・3 件）／`areka-P0-window-link-directives`（C10-②・7 件）／`zorder-property`（W15・1 件）／`areka-P0-scope-zorder-pinning`（完了・3 件）／`areka-P0-windowposition-limit`（完了・3 件）／`areka-P0-balloon-offset-dpi`（完了・2 件）／`areka-P0-sylphya-set-ledger`（完了・1 件）／`descript-window-keys`（v0.1.0・1 件）／`stay-on-top-directives`（v0.1.0・1 件）／`shell-scale-linkage`（v0.1.0・4 件）／`mcp-scope-rect-property`（v0.1.0・2 件）／`defaultx-canon`（C39-③・36 件） | 第 1 波（先頭ウェーブ） |
 | 3 | 名前の記憶 | `areka-P0-user-name-memory` | `currentghost-property-tree`（W15・1 件）／`areka-P0-package-mount`（完了・2 件）／`areka-P0-sylphya`（完了・2 件）／`areka-P0-sakura-dialogue-tags`（完了・1 件）／`areka-P0-baseware-root-layout`（A1 後段・1 件） | 第 1 波（先頭ウェーブ） |
 | 4 | 起動と挨拶 | `areka-P0-boot-greeting-canon` | `areka-P0-charset-canon`（完了・2 件）／`areka-P0-package-mount`（完了・1 件）／`areka-P0-baseware-root-layout`（A1 後段・3 件） | 第 1 波（先頭ウェーブ） |
 | 5 | バルーンの文字 | `areka-P0-balloon-font-canon`（残余） | `currentghost-property-tree`（W15・13 件）／`text-align-shadow-canon`（W15・9 件）／`areka-P0-text-decoration-canon`（完了・16 件）／`areka-P0-balloon-font-descript-keys`（完了・7 件）／`areka-P0-balloon-parse`（完了・5 件）／`areka-P0-balloon-vertical-canon`（完了・4 件）／`areka-P0-cursor-tag-canon`（完了・1 件）／`script-small-tags`（v0.1.0・1 件） | 第 1 波（先頭ウェーブ） |
@@ -1401,10 +1410,10 @@ spec 台帳で、この表はそれを写した写真である。
 **3 行の要約**
 
 - 問題: 立ち位置・相方との隣接・バルーンの貼り付き・重なり順が 1 つの束で決まるのに、構成の 3 分の 2 が未対応で、作者が定義ファイルに書いた位置の指定がほとんど効かない。
-- 現状: 構成 124 件の状態は実装済み 16・未対応 66・語彙のみ 29・縮退 13 で、壊れる 75 件のうち 7 件がここにある。M1 の実機一周はこの束を 8 項目（項目 1・9・10・12・16・17・18・19）で見て全部合格しているが、それは emo2 の 1 体で使う範囲である。
+- 現状: 構成 124 件の状態は実装済み 71・未対応 27・語彙のみ 12・縮退 14（2026-12-10 に台帳から数え直した）で、`briefing.md` 7-7 が数えた「一般化で壊れる」75 件のうち 7 件がここにある。M1 の実機一周はこの束を 8 項目（項目 1・9・10・12・16・17・18・19）で見て全部合格しているが、それは emo2 の 1 体で使う範囲である。
 - 何が変わるか: 作者が書いた原点と余白と重なりの指定どおりに二体とバルーンが並び、拡大率を変えても隣接が崩れなくなる。
 
-**依存する既存 spec**: `currentghost-property-tree`（W15・11 件）／`surfaces-basepos`（W13 任意／W14・2 件）／`sakura-time-directives`（W16・1 件）／`areka-P0-move-canon`（v0.0.3・3 件）／`areka-P0-window-link-directives`（C10-②・7 件）／`zorder-property`（W15・1 件）／`areka-P0-scope-zorder-pinning`（完了・3 件）／`areka-P0-windowposition-limit`（完了・3 件）／`areka-P0-balloon-offset-dpi`（完了・2 件）／`areka-P0-sylphya-set-ledger`（完了・1 件）／`descript-window-keys`（v0.1.0・1 件）／`stay-on-top-directives`（v0.1.0・1 件）／`shell-scale-linkage`（v0.1.0・4 件）／`mcp-scope-rect-property`（v0.1.0・2 件）
+**依存する既存 spec**: `currentghost-property-tree`（W15・11 件）／`surfaces-basepos`（W13 任意／W14・2 件）／`sakura-time-directives`（W16・1 件）／`areka-P0-move-canon`（v0.0.3・3 件）／`areka-P0-window-link-directives`（C10-②・7 件）／`zorder-property`（W15・1 件）／`areka-P0-scope-zorder-pinning`（完了・3 件）／`areka-P0-windowposition-limit`（完了・3 件）／`areka-P0-balloon-offset-dpi`（完了・2 件）／`areka-P0-sylphya-set-ledger`（完了・1 件）／`descript-window-keys`（v0.1.0・1 件）／`stay-on-top-directives`（v0.1.0・1 件）／`shell-scale-linkage`（v0.1.0・4 件）／`mcp-scope-rect-property`（v0.1.0・2 件）／`defaultx-canon`（C39-③・36 件）
 
 **構成 id（全 124 件）**
 

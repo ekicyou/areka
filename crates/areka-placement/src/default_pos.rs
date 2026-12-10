@@ -57,6 +57,31 @@ pub fn parse_default_coord(raw: &str) -> Option<DefaultCoord> {
     digits(rest).map(DefaultCoord::Screen)
 }
 
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#sakura.defaultx_2cX_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#sakura.defaulty_2cY_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#sakura.defaultleft_2cX_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#sakura.defaulttop_2cY_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#kero.defaultx_2cX_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#kero.defaulty_2cY_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#kero.defaultleft_2cX_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#kero.defaulttop_2cY_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#char_2a.defaultx_2cX_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#char_2a.defaulty_2cY_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#char_2a.defaultleft_2cX_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#char_2a.defaulttop_2cY_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#sakura.defaultx_2cX_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#sakura.defaulty_2cY_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#sakura.defaultleft_2cX_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#sakura.defaulttop_2cY_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#kero.defaultx_2cX_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#kero.defaulty_2cY_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#kero.defaultleft_2cX_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#kero.defaulttop_2cY_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#char_2a.defaultx_2cX_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#char_2a.defaulty_2cY_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#char_2a.defaultleft_2cX_5ea7_6a19:1
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#char_2a.defaulttop_2cY_5ea7_6a19:1
+
 /// 既定位置を探す 3 層の KV。
 pub struct Layers<'a> {
     pub shiori: &'a BTreeMap<String, String>,

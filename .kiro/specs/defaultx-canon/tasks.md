@@ -187,7 +187,7 @@
   - _Dispatch: mechanical — design と requirements が書く中身を与える_
   - _Requirements: 11.1, 12.2, 12.3_
 
-- [ ] 7.2 (P) ukadoc の網羅台帳を直した状態に書き換える
+- [x] 7.2 (P) ukadoc の網羅台帳を直した状態に書き換える
   - 台帳の assets の既定位置 24 件と shiori の 12 件を実装済み・持ち主をこの spec へ、注記を新しい読みへ書き換える
   - 各 id の目録の URL を `// ukadoc:` の行で実装の隣に置く（assets は既定位置のモジュール、SHIORI は許可表と番号つきの語）
   - 報告を道具で作り直し、briefing の文と数・linkage の束「窓の配置と重なり」の壊れ方の文を直し、台帳の整合の試験が緑
