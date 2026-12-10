@@ -13,6 +13,7 @@
 
 use areka_placement::seat::SeatMapForTest as _;
 use areka_session::ghost_seats_test_support::session_for_test;
+use areka_session::ghost_switch_test_support::with_boot_default_positions;
 use std::path::{Path, PathBuf};
 
 use log_capture_kit::capture;
@@ -126,30 +127,34 @@ fn marked_leftovers(ghost_dir: &Path) -> Vec<PathBuf> {
 /// 古いゴースト: 起動系列（起動記録あり＝`OnFirstBoot` なし）に続く進捗のイベントの正典の順
 /// （1 ファイルの `changed`・締めと総括は後送りの列＝古いゴーストへは送らない）。台詞を返した照会の
 /// 後には、その台詞を再生の前にかける `OnTranslate` が続く（起動の挨拶と最後の進捗の返事）。
-const CHANGED_ROUND: [&str; 12] = [
-    "NOTIFY OnInitialize",
-    "GET username",
-    "GET OnBoot",
-    "GET OnTranslate",
-    "NOTIFY basewareversion",
-    "GET useorigin1",
-    "GET OnUpdateBegin",
-    "GET OnUpdateReady",
-    "GET OnUpdate.OnDownloadBegin",
-    "GET OnUpdate.OnMD5CompareBegin",
-    "GET OnUpdate.OnMD5CompareComplete",
-    "GET OnTranslate",
-];
+fn changed_round() -> Vec<String> {
+    with_boot_default_positions([
+        "NOTIFY OnInitialize",
+        "GET username",
+        "GET OnBoot",
+        "GET OnTranslate",
+        "NOTIFY basewareversion",
+        "GET useorigin1",
+        "GET OnUpdateBegin",
+        "GET OnUpdateReady",
+        "GET OnUpdate.OnDownloadBegin",
+        "GET OnUpdate.OnMD5CompareBegin",
+        "GET OnUpdate.OnMD5CompareComplete",
+        "GET OnTranslate",
+    ])
+}
 
 /// 読み直した新しいゴースト: 起動の知らせは列の先頭 `OnUpdateComplete`（`OnGhostChanged`・`OnBoot` の
 /// 代わり・204 でも `OnBoot` へ続かない）、切替の終わりで列の残り `OnUpdateResult`。
-const REBOOTED: [&str; 5] = [
-    "NOTIFY OnInitialize",
-    "GET username",
-    "GET OnUpdateComplete",
-    "NOTIFY basewareversion",
-    "GET OnUpdateResult",
-];
+fn rebooted_boot_calls() -> Vec<String> {
+    with_boot_default_positions([
+        "NOTIFY OnInitialize",
+        "GET username",
+        "GET OnUpdateComplete",
+        "NOTIFY basewareversion",
+        "GET OnUpdateResult",
+    ])
+}
 
 /// `changed` の一周: 古い A に `OnUpdateBegin` → `OnUpdateReady` → 1 ファイル分（`OnDownloadBegin`・
 /// MD5 の照合）が届き、ファイルが手元に置かれる。最後の進捗の返事の台詞が再生中の間は切替が kanade に
@@ -218,7 +223,7 @@ fn a_changed_round_reaches_shiori_in_order_and_reboots_the_same_ghost_with_the_t
     assert_eq!(leftovers, Vec::<PathBuf>::new(), "印つきの残りは無い");
     assert_eq!(held_while_talking, (1, 1), "台詞の間は起き直らない");
     assert_eq!((a.len(), b.len()), (2, 0), "A を 1 回起こし直すだけ: {a:?}");
-    let mut expected: Vec<String> = CHANGED_ROUND.iter().map(|s| (*s).to_owned()).collect();
+    let mut expected: Vec<String> = changed_round();
     expected.push("UNLOAD".to_owned());
     assert_eq!(kinds(&a[0]), expected, "送出の順");
 
@@ -231,7 +236,11 @@ fn a_changed_round_reaches_shiori_in_order_and_reboots_the_same_ghost_with_the_t
 
     // 新しい A: 起動の知らせが `OnUpdateComplete`（`OnGhostChanging`・`OnGhostChanged`・`OnBoot` 0 件）→
     // `OnUpdateResult`。
-    assert_eq!(kinds(&a[1]), REBOOTED, "起き直した A の呼び出し");
+    assert_eq!(
+        kinds(&a[1]),
+        rebooted_boot_calls(),
+        "起き直した A の呼び出し"
+    );
     let complete = refs_of(&a[1], "OnUpdateComplete").expect("OnUpdateComplete");
     assert_eq!(&complete[..2], ["changed", FILE]);
     assert_eq!(&complete[3..], ["ghost", "script"]);
@@ -274,7 +283,7 @@ fn a_none_round_requests_no_switch() {
 
     assert!(done, "依頼が終わる: {events:?}");
     assert_eq!(
-        kinds(&a[0])[5..],
+        kinds(&a[0])[5 + areka_kanade::resources::BOOT_DEFAULT_POSITION_IDS.len()..],
         [
             "GET useorigin1",
             "GET OnUpdateBegin",

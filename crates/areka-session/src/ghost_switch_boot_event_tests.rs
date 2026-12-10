@@ -14,7 +14,9 @@ use crate::body_systems::{BodySystems, NO_BODY};
 use crate::boot_resolve::DEFAULT_GHOST_FOLDER;
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
-use crate::ghost_switch_test_support::{FakeShiori, RigSample, SwitchRig, standard_script};
+use crate::ghost_switch_test_support::{
+    FakeShiori, RigSample, SwitchRig, standard_script, with_boot_default_positions,
+};
 use crate::reload::ReloadInFlight;
 use areka_runtime::spine::RecordedCall;
 
@@ -124,12 +126,12 @@ fn a_switch_with_a_boot_event_boots_the_target_with_that_event_instead_of_change
     assert_eq!(calls.len(), 2, "A を 1 回起こし直す: {calls:?}");
     assert_eq!(
         kinds(&calls[1]),
-        [
+        with_boot_default_positions([
             "NOTIFY OnInitialize",
             "GET username",
             "GET OnUpdateComplete",
             "NOTIFY basewareversion",
-        ],
+        ]),
         "起き直した A の呼び出し: {events:?}"
     );
     assert_eq!(

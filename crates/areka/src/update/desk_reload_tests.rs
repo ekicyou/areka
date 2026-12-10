@@ -11,6 +11,7 @@
 
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_switch_test_support::with_boot_default_positions;
 use std::path::PathBuf;
 
 use areka_kanade::ChangeOrigin;
@@ -152,13 +153,13 @@ fn a_reload_of_the_running_ghost_boots_with_the_tail_head_and_sends_the_rest_aft
     }
     assert_eq!(
         a[1],
-        [
+        with_boot_default_positions([
             "NOTIFY OnInitialize",
             "GET username",
             "GET OnUpdateComplete",
             "NOTIFY basewareversion",
             "GET OnUpdateResult",
-        ],
+        ]),
         "起き直した A の呼び出し: {events:?}"
     );
     assert_eq!(

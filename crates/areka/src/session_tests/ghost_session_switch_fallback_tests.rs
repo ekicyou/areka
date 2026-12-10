@@ -14,6 +14,7 @@
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::SeatWindowsForTest as _;
 use areka_session::ghost_seats_test_support::seat_slot_for_test;
+use areka_session::ghost_switch_test_support::with_boot_default_positions;
 use std::collections::BTreeSet;
 use std::panic::Location;
 
@@ -165,13 +166,13 @@ fn target_connect_fail_boots_default_with_halt_and_no_alert() {
             (
                 true,
                 true,
-                vec![vec![
+                vec![with_boot_default_positions(vec![
                     "NOTIFY OnInitialize".to_owned(),
                     "GET username".to_owned(),
                     "GET OnBoot".to_owned(),
                     "GET OnTranslate".to_owned(),
                     "NOTIFY basewareversion".to_owned(),
-                ]],
+                ])],
                 halted_tail(),
                 0,
             ),

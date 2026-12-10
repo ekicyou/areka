@@ -140,7 +140,7 @@
   - _Dispatch: mechanical — 期待の列への定数の差し込み_
   - _Requirements: 8.1, 13.2_
 
-- [ ] 5.5 (P) 偽 SHIORI と crate をまたぐ起動の順の檻を 16 件に追随させる
+- [x] 5.5 (P) 偽 SHIORI と crate をまたぐ起動の順の檻を 16 件に追随させる
   - runtime の台本の偽 SHIORI（`crates/areka-runtime/src/spine.rs`）と ghost の結合試験の偽 SHIORI（`crates/areka-ghost/tests/ghost/spine_e2e_test.rs`）の組み立てで、既定位置の 16 件を `username` と同じく `NoContent` で補う（台本に無い GET で panic しない）。これを組む呼び手 33 か所と `idle-talk-growth` の持ち物の `crates/areka/src/runtime_tests/spine.rs` には触らない
   - ghost の emo2 の挨拶の結合試験と、areka の起動の煙の試験・適合の台本の期待の列を共有の定数から組む（触るのは期待の列だけ）
   - `cargo test -p areka-runtime -p areka-ghost -p areka` が緑（6 の runtime のタスクはこの緑の上で進む）

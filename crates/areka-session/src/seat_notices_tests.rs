@@ -47,7 +47,10 @@ fn a_booted_ghost_sends_its_notices_to_its_own_seat() {
     rig.boot("A");
     let probe = rig.progress_probe();
     let session = session_for_test(&rig.world).expect("A の席が据わっている");
-    let got = wait_recv("A の定常到達", Progress::Count(&probe), session.notices());
+    let mut got = wait_recv("A の定常到達", Progress::Count(&probe), session.notices());
+    if matches!(got, Ok(KanadeNotice::DefaultPositions { .. })) {
+        got = wait_recv("A の定常到達", Progress::Count(&probe), session.notices());
+    }
     assert!(
         matches!(got, Ok(KanadeNotice::Steady)),
         "A の席の受信端へ定常到達が届く: {got:?}"

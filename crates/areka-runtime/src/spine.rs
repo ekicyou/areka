@@ -156,10 +156,18 @@ impl ScriptedShioriBackendBuilder {
     /// backend が panic しない（`boot_with` に手組み backend を渡す経路も同じ既定で保護される）。
     /// テストが独自 username 応答を要すれば `.get("username", …)` で明示上書きでき、その場合は
     /// 既に登録済みゆえ既定は補われない。
+    ///
+    /// 起動の先読みが続けて問う既定位置の語（`BOOT_DEFAULT_POSITION_IDS`）も同じく NoContent で補う。
     pub fn build(mut self) -> (ScriptedShioriBackend, ScriptedShioriHandle) {
-        self.get_scripts
-            .entry("username".to_string())
-            .or_insert_with(|| VecDeque::from([Ok(None)]));
+        for id in std::iter::once("username").chain(
+            areka_kanade::resources::BOOT_DEFAULT_POSITION_IDS
+                .iter()
+                .map(|id| id.as_str()),
+        ) {
+            self.get_scripts
+                .entry(id.to_string())
+                .or_insert_with(|| VecDeque::from([Ok(None)]));
+        }
 
         let calls = Arc::new(Mutex::new(Vec::new()));
         let status_calls: StatusLedger = Arc::new(Mutex::new(Vec::new()));

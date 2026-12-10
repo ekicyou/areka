@@ -10,6 +10,7 @@
 //! `\![change,balloon,…]`）で起こし、差し替えの後の状態は本番の後始末が作る。
 
 use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_switch_test_support::with_boot_default_positions;
 use std::path::PathBuf;
 
 use log_capture_kit::capture;
@@ -142,7 +143,7 @@ fn update_targets_follow_the_swapped_shell_and_balloon() {
         ),
         (
             (true, true),
-            vec![
+            with_boot_default_positions(vec![
                 "NOTIFY OnInitialize".to_owned(),
                 "GET username".to_owned(),
                 "GET OnBoot".to_owned(),
@@ -151,7 +152,7 @@ fn update_targets_follow_the_swapped_shell_and_balloon() {
                 "GET OnShellChanged".to_owned(),
                 "GET OnTranslate".to_owned(),
                 "GET OnBalloonChange".to_owned(),
-            ],
+            ]),
             2,
             (expect_before, expect_after),
             (
@@ -234,13 +235,13 @@ fn a_reload_after_the_swaps_boots_with_the_remembered_shell_and_balloon() {
         (
             (true, true, true),
             (1, 2),
-            Some(vec![
+            Some(with_boot_default_positions(vec![
                 "NOTIFY OnInitialize".to_owned(),
                 "GET username".to_owned(),
                 "GET OnUpdateComplete".to_owned(),
                 "NOTIFY basewareversion".to_owned(),
                 "GET OnUpdateResult".to_owned(),
-            ]),
+            ])),
             (
                 Some(SECOND.to_owned()),
                 Some(("Memory".to_owned(), Some(STAYSEE.to_owned())))

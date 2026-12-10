@@ -609,13 +609,21 @@ fn mouse_references(probe: &MouseProbe, button: &str) -> Vec<String> {
 /// 各要素の直上に、その段と参照列の出所を注記してある。台詞を返した照会のすぐ後には、その台詞を
 /// 再生の前にかける `OnTranslate`（[`translated`]）が 1 件ずつ続く。
 pub(super) fn expected_calls() -> Vec<RecordedCall> {
-    vec![
+    let mut calls = vec![
         // ── 起動 1: 初期化の通知。M1 にリロードの概念が無いので参照は無い。
         //    出所: events.rs。
         notify("OnInitialize", &[]),
         // ── 起動 2: 利用者名の先取り照会。参照は無い。
         //    出所: resources.rs（`references: Vec::new()`）・発行点は boot.rs。
         get("username", &[]),
+    ];
+    // ── 起動 2 の続き: 既定位置の先読み。利用者名の直後に共有の定数の順で 1 件ずつ、参照は無い。
+    calls.extend(
+        areka_kanade::resources::BOOT_DEFAULT_POSITION_IDS
+            .iter()
+            .map(|id| get(id.as_str(), &[])),
+    );
+    calls.extend([
         // ── 起動 3: 初回起動の照会。Ref0＝消滅回数。
         //    出所: events.rs。
         get("OnFirstBoot", &[FIRST_BOOT_VANISH_COUNT]),
@@ -714,7 +722,8 @@ pub(super) fn expected_calls() -> Vec<RecordedCall> {
         ),
         // ── 解放: ちょうど 1 度だけ。列の等値照合が件数もそのまま固定する。
         RecordedCall::Unload,
-    ]
+    ]);
+    calls
 }
 
 // ===========================================================================
@@ -808,10 +817,17 @@ fn status(id: &str, status: Option<&str>) -> RecordedStatus {
 /// （`crates/areka-kanade/src/schedule/events.rs`）。選択起源の 4 呼出が
 /// [`STATUS_TALKING_CHOOSING`] を運ぶことは、この列でしか固定できない。
 pub(super) fn expected_statuses() -> Vec<RecordedStatus> {
-    vec![
+    let mut statuses = vec![
         // ── 起動系列 1〜4: 運行は起動相にあり、会話も選択待ちも立たない＝ヘッダ行なし。
         status("OnInitialize", None),
         status("username", None),
+    ];
+    statuses.extend(
+        areka_kanade::resources::BOOT_DEFAULT_POSITION_IDS
+            .iter()
+            .map(|id| status(id.as_str(), None)),
+    );
+    statuses.extend([
         status("OnFirstBoot", None),
         status("OnBoot", None),
         // ── 起動系列 5: **起動挨拶を先に起動してから**送るので会話中である。
@@ -858,5 +874,6 @@ pub(super) fn expected_statuses() -> Vec<RecordedStatus> {
         //    終了の挨拶の `OnTranslate` は、挨拶を再生する相へ移った後（再生を始める時点）の状態を
         //    運ぶ。終了の挨拶の再生中も会話中に数えるので、普段の台詞の `OnTranslate` と同じ会話中。
         status(TRANSLATE, Some(STATUS_TALKING)),
-    ]
+    ]);
+    statuses
 }

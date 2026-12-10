@@ -186,6 +186,26 @@ pub fn standard_script(on_boot: &str) -> ScriptedShioriBackendBuilder {
         .unload(Ok(ExitKind::Clean))
 }
 
+/// 起動の呼び出しの列（`GET username` を含む）へ、その直後に続く既定位置の先読みの GET を共有の定数から差し込む。
+pub fn with_boot_default_positions<S: Into<String>>(
+    calls: impl IntoIterator<Item = S>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for call in calls {
+        let call: String = call.into();
+        let after_username = call == "GET username";
+        out.push(call);
+        if after_username {
+            out.extend(
+                areka_kanade::resources::BOOT_DEFAULT_POSITION_IDS
+                    .iter()
+                    .map(|id| format!("GET {}", id.as_str())),
+            );
+        }
+    }
+    out
+}
+
 /// 注入する Tick 1 回で台詞の時計を進める幅（合成の ms）。
 pub(crate) const TICK_STEP_MS: u64 = 100;
 /// Tick を注入する実時間の最小間隔（spin の反復ごとに投函して受信箱を溢れさせない）。
@@ -705,7 +725,11 @@ impl SwitchRig {
             .expect("席にゴーストが居る")
             .notices();
         let what = place(Location::caller());
-        match wait_recv(&what, Progress::Count(&probe), rx) {
+        let mut got = wait_recv(&what, Progress::Count(&probe), rx);
+        if matches!(got, Ok(KanadeNotice::DefaultPositions { .. })) {
+            got = wait_recv(&what, Progress::Count(&probe), rx);
+        }
+        match got {
             Ok(KanadeNotice::Steady) => true,
             Ok(other) => {
                 eprintln!("定常到達を待っていた「{what}」に、先に別の通知が届いた: {other:?}");
