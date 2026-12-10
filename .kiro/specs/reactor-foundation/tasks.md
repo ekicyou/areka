@@ -6,7 +6,7 @@
 - 実機の走りは排他テストの机を取って行い、生成物・検体・一時のフォルダ（子の `TEMP`／`TMP` を含む）を作業木の `target\` の下にだけ置く。
 - 本物の入口（`App::run_application`）を呼ぶのは 5 の実機の確かめの在る机の走りだけ。常時のテストからは呼ばない。
 
-- [ ] 1. 土台: crate・依存・WinUI3 の束縛
+- [x] 1. 土台: crate・依存・WinUI3 の束縛
 - [x] 1.1 `areka-reactor` の crate を置き、依存を足す
   - `crates/areka-reactor/` を作り、`publish = false` を理由と同じ行に書く。依存は設計の「Allowed Dependencies」のとおり（`windows-reactor` は `=0.101.0`・根の `[workspace.dependencies]` には足さない）。本体の `Cargo.toml` に `areka-reactor` を 1 行足す
   - `lib.rs` に設計の File Structure Plan の全部のモジュール（`api`・`bridge`・`ledger`・`foundation`・`runtime_check`・`reactor_thread` とその子・`bindings`）を宣言し、中身の無いファイルを置く（後のタスクが `lib.rs` を書き合わない）
@@ -33,7 +33,7 @@
   - _Dispatch: standard — 2 つのメタデータをまたぐ名前の表を組む_
   - _Requirements: 6.5, 7.1, 7.2, 7.3, 7.5, 7.7_
 
-- [ ] 2. 純粋な部品と準備の確かめ
+- [x] 2. 純粋な部品と準備の確かめ
 - [x] 2.1 公開の型と線を渡る型を置く
   - `api.rs` に設計の公開の型（土台の状態・使えない理由・起こせなかった理由・ランタイムの版と要る版・画面の座標・項目の id・記述・結果・起こすときの指定）を、`bridge.rs` に線を渡る型（番号・仕事・知らせ・部品の終わり・終わりの理由）を置き、`lib.rs` から公開の型を出し直す
   - どの型も `Send + 'static` の所有の値で、束縛の型も `windows-reactor` の型も含まない。記述は項目の id と名だけ（メニューの記述の語彙を足さない）
@@ -72,7 +72,7 @@
   - _Dispatch: standard — 試し直しの進め方と OS の呼び出しを組む_
   - _Requirements: 2.13, 2.14, 8.10, 11.1_
 
-- [ ] 3. reactor のスレッドと主スレッドの取っ手
+- [x] 3. reactor のスレッドと主スレッドの取っ手
 - [x] 3.1 主スレッドの側の取っ手 `Foundation` を作り、偽のスレッドの本体で回す
   - 起こす・状態を返す・開く・閉じる・汲む・止める・結果の受け口の口を設計の署名で置く。スレッドは `spawn_actor("reactor", …)` で起こし、本番の起こしはプロセスで 1 回だけ（2 回目は「起こせなかった（2 回目）」と `error!`）
   - 「使える」の後の送りは控えた起こしの口で reactor のスレッドを起こす。起動の上限で帳簿が「使えない」と答えたら、止める旗を立てて止める仕事を送る。受け口を落とした結果は捨てて `info!` を 1 件
@@ -128,7 +128,7 @@
   - _Dispatch: mechanical — 警告の名前を外して作り直すだけ_
   - _Requirements: 6.5, 7.2, 7.3, 7.5, 7.7_
 
-- [ ] 4. 本体のつなぎと最小の消費者
+- [x] 4. 本体のつなぎと最小の消費者
 - [x] 4.1 確かめの走りの環境変数を読む
   - `crates/areka/src/reactor/` を置き（子の宣言を含む）、`main.rs` に `mod reactor;` を足す（宣言だけで、何も起こさない）。`AREKA_REACTOR_RUNTIME`（`absent`）と `AREKA_REACTOR_TRIAL`（`<筋書き>:<x>,<y>`・筋書きは `cycle`・`block`・`pick`）を環境に触れない純粋な関数で読む。未設定・空は指定なし、読めない値は `warn!` 1 件で指定なし、効いた値は `info!` 1 件
   - `cargo test -p areka reactor::env` が緑（未設定・空・読めない値・3 つの筋書き）

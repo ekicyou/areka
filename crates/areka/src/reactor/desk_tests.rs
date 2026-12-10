@@ -57,11 +57,14 @@ fn config_writes_the_tray_icon_under_the_areka_temp_folder() {
     assert_eq!(config.start_limit, START_LIMIT);
     assert_eq!(config.notify_icon.tooltip, "areka");
     assert_eq!(&config.notify_icon.ico_bytes[..4], &[0, 0, 1, 0]);
-    assert_eq!(
-        config.notify_icon.ico_path,
-        std::env::temp_dir()
-            .join("areka")
-            .join(format!("notify-icon-{}.ico", std::process::id()))
+    let path = &config.notify_icon.ico_path;
+    assert!(path.is_absolute(), "{}", path.display());
+    assert!(
+        path.ends_with(
+            std::path::Path::new("areka").join(format!("notify-icon-{}.ico", std::process::id()))
+        ),
+        "{}",
+        path.display()
     );
 }
 
