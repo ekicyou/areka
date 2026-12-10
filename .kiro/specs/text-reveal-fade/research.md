@@ -756,3 +756,39 @@ debug の試験の実行ファイル。320×320 の絵を作り、消し、1 行
 - 行ごとの色つきの字形の数と字の数は、台本と行の折り返しから数えた値。
 - 数は排他の机と単独の机を持った 1 回の走りのもの。5〜17% や最大 7.5% は、この 1 回の 8 組の幅である。
 - 段ごとの時間は計装（時刻の読み）を入れた組み立ての数で、計装の無い組み立てより僅かに重い。フェードあり・なしの両方に同じ計装が入っている。
+
+### 9.3 締めの確かめ（2026-12-10・全体の締めのタスク）
+
+- テスト: `cargo test -p areka-parsers -p areka-emo-text -p areka-runtime -p areka`（`--ignored` なし）が全部緑（失敗 0）。`cargo fmt --all -- --check` は差分なし。`cargo clippy -p areka-emo-text --all-targets` の警告は `bindings.rs`・wintf など触っていないファイルのものだけで、この spec が足した・変えたファイルには 0 件。
+- 既存のテストのファイルの差分: `consumer_ledger_test_support.rs` は台帳の見本の 1 行（`text,reveal`）だけ。`check_script_judge_tests.rs` は新しいテスト 1 本の追記だけで、既存のテストは書き換えていない。そのほかのテストのファイルはすべて新規。
+- `Cargo.toml`・`Cargo.lock` の差分は無い。ソース（`.rs`）は最大 941 行（`viewbox_draw_glyphs.rs`）で、1,000 行以下。
+- 触らない約束のファイル（`actor_box.rs`・`viewbox_draw_nodes.rs`・wintf・dola・`bindings.rs`・`layout*.rs`・`canvas.rs`）の差分は無い。`viewbox_draw_record.rs` の差分は `sync_lines` と `target_props` の可視性だけで、`record_line_with`・`bake_tile` の本体は変わっていない。
+- 較正を赤にした記録（設計の試験 1〜22）。出典は、各タスクの実装係が進行役へ返した報告（`RED_PHASE_OUTPUT`・机の走りの `DESK_RUN_DONE`）で、同じタスクの報告が複数回ある所は最後の回を採った。報告はこのセッションの会話記録にだけあり、ディスクにはこの表が初めて写す。
+
+| 試験 | 担当のタスク | 較正（外した規則）と赤になった中身 | 出典 |
+|------|-------------|-----------------------------------|------|
+| 1 | 2.1 | 経過から 1 フレーム（16ms）引く → `opacity_rises_linearly_from_the_reveal_time`・`instant_is_opaque_from_the_reveal_time`・`opacity_is_not_rounded_to_whole_milliseconds` の 3 本が赤（4 passed; 3 failed）。戻して緑 | 2.1 の報告 |
+| 2 | 2.1 | 引数を小文字にしてから比べる → `parse_table`（`Fade` の行）と `resolve_warns_once_with_the_value_and_falls_back_to_instant` が赤（5 passed; 2 failed）。戻して緑 | 2.1 の報告 |
+| 3 | 2.1・1.2・3.1 | 読み取り: 読めない値の `warn!` を `debug!` に替える → `resolve_warns_once_…` が赤（6 passed; 1 failed）。転記（parsers）: 配線なしで `cargo test -p areka-parsers text_reveal` が 4 本とも赤（0 passed; 4 failed。較正ではなく、配線を足す前の赤）。場所ごとの部分: 両方の場所を普通のバルーンの既定にする → 「箱は none」が赤（left 3, right 0）。戻して緑 | 2.1・1.2・3.1 の報告 |
+| 4 | 2.2 | `ClearAll` の腕の `reset_reveal()` を外す → `clear_keeps_the_directive_and_clear_all_restores_the_default` と `the_instant_section_wins_over_the_directive_and_clear_all_lowers_it` が赤（6 passed; 2 failed）。戻して緑 | 2.2 の報告 |
+| 5 | 2.3 | `fading` の不透明度を `frame_now`+20ms で求める → `glyphs_fifty_ms_apart_fade_at_different_opacities` と `opacity_of_answers_the_same_value_as_the_fading_column` が赤（15 passed; 2 failed）。レビューの直しで `longest_fade` を最後の指示だけにする → `long_fades_written_earlier_still_fade_after_later_short_fades_finish` が赤（17 passed; 1 failed）。戻して緑 | 2.3 の報告（2 回） |
+| 6 | 2.3 | `mode_of` の境目の判定を外す → `finish_fades_settles_every_place_and_survives_an_origin_shift` が赤（left Some(0.0) right Some(1.0)）。戻して緑 | 2.3 の報告 |
+| 7 | 2.4 | `LineFade::new` が不透明度のビットを 0 で入れる → `only_the_opacity_differs_so_the_key_differs_but_the_pictures_are_shared`・`glyphs_with_the_same_opacity_bits_form_one_group_in_glyph_order`・`a_different_grouping_needs_other_pictures_but_keeps_the_content` の 3 本が赤。戻して緑 | 2.4 の報告（2 回とも同じ） |
+| 8 | 3.1 | 行の番号を 1 つずらす（`line.saturating_sub(1)`）→ 赤。ただし別の字を指す断言ではなく、テストの引きの添字の範囲外 panic（`actor_fade_tests.rs:39`）で赤。戻して緑 | 3.1 の報告 |
+| 9 | 3.2 | 門の鍵の欄を `fade: None` にする（C1）→ `the_gate_stays_open_while_glyphs_fade_and_closes_after_one_settled_frame` が赤。`gate_time` の描き手の有無の判定を外す（C2）→ `a_place_without_a_renderer_is_not_counted_while_glyphs_fade` が赤。差し込み口の見えの判定を外す（C3）→ `a_hidden_slot_is_not_counted_while_glyphs_fade` が赤。戻したことは diff で確認 | 3.2 の報告 |
+| 10 | 6.1 | 提示の `resolved.reveal` をいつも `Fade(150)` にする → `the_default_path_records_only_on_frames_that_add_glyphs_and_never_splits` が赤。赤の出方は設計と違い、記録の回数ではなく焼いた数（残りの絵 3・字の絵 6）で赤（Implementation Notes「6.1」）。結線前の赤も別にある | 6.1 の報告 |
+| 11 | 3.2 | 見えている字の数を不透明度 1 の字だけにする（C4）→ `fading_does_not_change_visible_counts_or_choice_hits` が赤（既存の `line_fades` の試験 2 本も赤）。戻して緑 | 3.2 の報告 |
+| 12 | 4.1 | 実 GPU（机）。較正のビルドに 2 つの壊しを入れた: (1) `Painter::new` で `paint: None`（層〔COLRv0〕の道へ落とす）、(2) 単色の形を `TranslateColorGlyphRun` 経由にする（常に色つきで描く）。`--ignored split_tests` が 2 本とも赤（0 passed; 2 failed）。直に描く形は絵文字 8 見本が赤（例: Segoe UI Emoji 24px k=1.25 の違う画素 2087）、単色の形も絵文字 8 見本が赤（例: 2346）。絵文字以外の見本は赤にならず、壊しごとに狙いのテストだけが赤 | 4.1 の報告（机の後の回） |
+| 13 | 4.2・5.2 | 4.2: 見分けの筆の走りを残りの絵にも描く（`Painter::routed`）→ 3 本とも赤（厳密な見本は全部 `alone: 0`・`both` 124〜731・「描かない先の走りが描かれた」、斜体は `alone: 0`・はみ出し 4、字間を詰めた行は `alone: 0`・`both` 167、継ぎ目は下線 `differing: 95`・打ち消し線 `alone: 0, differing: 150`）。5.2: 継ぎ目の丸めを無効にした較正で、継ぎ目の見本が下線・打ち消し線の `U8`・`F16` の全部で赤（下線 `alone 257, both 6, differing 6`・打ち消し線 `alone 237, both 4, differing 4`＝§9.1 の数と同じ）、`stacked_pictures_match_the_unmarked_bake_for_each_marker_color` の既定の色の行が k=1.25 で赤。打ち消し線の片の分類を `id != text_id` の推し量りへ戻す較正は、GPU なし（`a_struck_piece_is_classified_by_its_received_effect`）と実 GPU の両方で赤 | 4.2・5.2 の報告 |
+| 14 | 5.1・5.2・5.3 | 後始末の失敗の道: 下線の集めの失敗の道で `line_store.forget` を外す → `a_failure_after_marking_leaves_no_marker_for_the_next_draw` が赤（見分けの筆が行に残る・3 対 1）（5.1）。5.1 の 2 回目の報告は新しいテストなしで赤を立てていない（失敗させる仕掛けが無いため。較正は 1 回目）。焼く回数・組・後始末（5.2）: (1) 絵の覚えを引かない → `pictures_are_baked_only_when_the_line_or_its_groups_change` が赤、(2) 不透明度の同じ字をまとめない → `a_zero_length_chunk_bakes_one_glyph_picture` が赤（1,3 対 1,1・5.1 の見分けの筆の数の試験も赤）、(3) 見分けの筆を外さない → `a_recorded_fading_line_keeps_no_marker_brush` が赤（下線の走り 3 対 1）、(4) 継ぎ目の丸めを何もしなくする → `only_seams_split_by_a_marker_round_to_device_pixels` が赤。見分けの筆の色（実 GPU の机・5.2）: すべての見分けの筆を既定の色にした較正で `stacked_pictures_match_the_unmarked_bake_for_each_marker_color` が `U8`・`F16` とも赤（装飾の色・ホバーの文字の色の行が全部の k で赤〔k=1 で 69 バイト・k=1.25 で 96 バイト〕）。覚えの寿命（5.3）: (A) `retire_fade_pictures` を外す、(B) `request_clear` から `forget_fade_pictures` を外す、(C) `sync_lines` の忘れる枝から外す → `the_picture_cache_lives_only_while_the_line_is_fading` が 3 通りとも赤 | 5.1・5.2・5.3 の報告 |
+| 15 | 6.2 | 分岐の条件を `if false && runtime.wants_next_frame(...)` にして予約を外す → `the_text_phase_wakes_every_frame_while_glyphs_fade_and_stops_once_they_settle` が赤（`frame_text_fade_wake_tests.rs:82`・3 passed; 1 failed）。戻して `if false` が残らないことを grep で確認 | 6.2 の報告 |
+| 16 | 6.3 | `CANONICAL_ROWS` から新しい行を外す → `text_reveal_is_owned_by_the_text_layer_and_known` が赤（0 passed; 1 failed・`consumer_of("text", Some("reveal"))` が `None`）。戻して緑 | 6.3 の報告 |
+| 17 | 7.1 | 較正 A（行の鍵の欄が `None` に戻ったフレームで記録し直さない）で `a_settled_fade` が 128 組中 128 組赤（exit 101・例 `Burst/horizontal/k1/F16/Box`: 薄れ切った後に違う画素 1128）。7.1 の直しの後は 7.2 の机の走りで `reveal_fade_pixels_test` の 2 本が緑（緑の本番 2）を確認。較正の回し直しはしていない | 7.1 の報告（机の後の回・直しの回）・7.2 の報告（緑の走り） |
+| 18 | 7.2 | 較正 a（残りの絵を薄れている字の不透明度で置く）で試験 18 の 2 本が赤（exit 101。全見本と斜体の FadingOverhangs・SettledOverhangs。例: `FadingOverhangs/horizontal/k1/U8/Balloon t=325ms` で薄れている字のインクの外に違う画素 288）。台本を替えた後の較正 d（字の絵を字の箱で切って置く）で 2 本とも赤（斜体の 2 見本 × 横書き 8 組）。較正 k（カーニングを差す前の位置へ戻す直しを外す）で 18(i) が赤（KernedLatin の横書き 8 組・縦書き 8 組）。決定論の檻 `splitting_a_kerned_pair_records_the_shift_back_to_the_unmarked_position` も差を空にすると赤（12.574219 ≠ 10.230469） | 7.2 の報告（最後の机の走り 3 回） |
+| 19 | 7.2 | 較正 b（薄れている字を残りの絵から除かない）で 19a・19b が全見本で赤、較正 c（行の中身が変わっても絵を使い回す）で 19c が赤（初回の机の走り）。較正 k で 19a が赤。較正 d（字の絵を字の箱で切る）で ItalicJapanese など 19 が赤、較正 e でも 19 だけが赤（試験 18 は緑）。緑の本番は 7.2 の最後の走りで `reveal_fade_midway_pixels_test` の 5 本が全部緑 | 7.2 の報告 |
+| 20 | 7.3 | 較正「帯を残りの絵でなく最初の字の絵へ塗る」（`calib-73-band`）で exit 101・16 組の全部が t=300ms（選択肢が不透明度 0 で現れたフレーム）で「不透明度 0 で帯が薄れた」で赤。緑の本番では縁の違いが最大 `U8` 0.487・`F16` 0.619 階調 | 7.3 の報告 |
+| 21 | 7.1 | 較正 B（キー無しを `Fade(150)` として読む）で `an_explicit_none` が 128 組中 128 組赤（exit 101・例 `JapaneseMono/horizontal/k1/U8/Balloon t=0ms`: 違う画素 235）。7.1 の直しの後は試験 17 と同じく 7.2 の机の走りで緑を確認。較正の回し直しはしていない | 7.1 の報告・7.2 の報告（緑の走り） |
+| 22 | 7.3 | 較正「合字を後ろの字の不透明度で置く」（`calib-73-liga`）で exit 101・32 組の全部が赤（Gabriola の `fi`・Calibri の `ffi`、横書き・縦書き各 8 組。例: Gabriola/fi/horizontal/k1/U8/Balloon の t=50ms・不透明度 0.333 で期待 39.3 に対し 0） | 7.3 の報告 |
+
+- 別立ての扱い: 1.1（骨）の報告は「較正の赤の走りは無し」（台帳の検査 `every_source_file_is_either_scanned_or_explicitly_excluded` が赤になる筋だが回していない）。設計の試験の番号を持たないので、1〜22 の表の外。6.4（文書）は「n/a」。8.1（予算の測り）は測りで較正を持たない。
+- 較正の赤の記録が見つからなかった試験: **無し**（1〜22 の全部に上の出典がある）。ただし試験 8 は別の字を指す断言ではなく添字の範囲外 panic で赤になった形、試験 17・21 は 7.1 の直しの後に較正の回し直しをしていない形で、どちらも上の表のとおり。
