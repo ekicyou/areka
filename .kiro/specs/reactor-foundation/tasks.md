@@ -194,7 +194,7 @@
   - _Dispatch: standard — 実機の走りを回して前提の答えを読む_
   - _Requirements: 2.3, 2.8, 2.10, 2.12, 2.14, 3.3, 4.7, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 8.3, 11.5, 11.6, 11.7_
 
-- [ ] 6. 文書と測り
+- [x] 6. 文書と測り
 - [x] 6.1 (P) steering の文書を直す
   - `tech.md`: `windows-reactor` の項（版の固定・用途・版を上げるときの確かめ＝上流に頼る所の一覧と実機の確かめ）・足したクレートの名と版と用途・`windows-future`／`windows-collections` の文の直し・「Windows の API の束縛」の `areka-reactor` の例外（winmd の入力と名前空間つきの書き方・理由）・束縛を作る `windows-bindgen` の版の関係・対応する OS（Windows 11 以降）・環境変数 2 つ
   - `structure.md`: `areka-reactor` の節（置き場・目的・依存・使う側・境界・終了の位置と上限）・本体の `reactor/`・`tool-bindings` の `winmd/`
@@ -213,7 +213,7 @@
   - _Dispatch: mechanical — 書く中身を要件と設計が決めている_
   - _Requirements: 8.12, 8.13_
 
-- [ ] 6.3 重さを測り、手順と数値を残す
+- [x] 6.3 重さを測り、手順と数値を残す
   - この spec の前（`main` との分岐点のコミット）を `target\` の下の一時の作業木で `tools/package.ps1` に通し、areka.exe と配布 zip の大きさと zip のファイルの一覧を `measurements.md` に控える
   - 排他テストの机で、設計の Performance の表の 6 つ（起動の時間・最初の起動の台詞までの差・待機の常駐のメモリの差・待機の reactor のスレッドの CPU 時間・部品が開くまでの時間〔1 回目と 2 回目以降〕・areka.exe と配布 zip の大きさの差）を土台あり／なし（`absent`）で測る
   - `tools/package.ps1 -Arch arm64` が通ることを確かめる
@@ -255,3 +255,4 @@
 - 4.6: 終了の 2 本の道は `ReactorDesk::stop`（戻りは `()`）で止める。OS のセッションの終了で先に止めてあれば `fn main` の 2 回目は `NothingToStop` で待たず `debug!(reactor_stop)` を 1 行出す（5.1 の記録の数え方で念頭に置く）。bevy の取り出しは `remove_non_send`。`areka-session` の `ghost_quit_switch_tests::stop_with_handoff_under_reservation_switches_without_exit` は単独で回すと HEAD でも決まって赤（試験の順に左右される既存の作り・この spec と無関係）。
 - 5.1: 実機の確かめは `crates/areka/tests/reactor_real_run.rs`（門 `AREKA_REACTOR_REAL_RUN`）。点は主モニタの作業域の 3 分の 1・「近く」は矩形を 64 px 広げて点を含み、かつ矩形の幅と高さが作業域の半分以下。安全の終了 60 秒・待ちの上限 120 秒で 1 本およそ 1 分。止めは `waited_ms` つきの `reactor_stop` だけを数える。受け口の窓は題 `windows-notifyicon` で見る（クラス名でない）。
 - 5.2: 実機の前提は 4 件と見えない登録の答えが全部「通った」（measurements.md）。走りの中で見つけた 2 件: 土台の窓が外からの `WM_CLOSE`（`taskkill` の /F なし）で島ごと壊れていた → 自前の窓手続きで `WM_CLOSE` を捨てる（`0ff11124a`）／見えない登録の確かめは `Shell_NotifyIconGetRect` が見えない登録に `S_FALSE` と 0 の矩形を返す（`is_err()` では判じられない・`S_OK` かつ空でない矩形を「場所が在る」とする）。`pick` は前面の窓の在る画面でしか回せない（無い時刻は子を立てる前に落ちる）。上流の通知領域の受け口の窓も外からの `WM_CLOSE` で壊れうる（ソースの読みだけ・upstream.md）。
+- 6.3: 測りの道具は measurements.md の付録 A（`target\` の下に写して回す）。`perf(process)` はメモリを出さないので待機のメモリは OS の WorkingSet64／PrivateMemorySize64 で読む。土台ありの待機のメモリは WS 約 +63 MB・private 約 +40 MB（伸びはしない）。配布 zip の名の一覧は spec の前（6281e3bc1）と同じ。
