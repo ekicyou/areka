@@ -73,3 +73,12 @@
 - reactor のスレッドは、土台が出す通知領域のアイコン 1 つで生きている（`windows-reactor` のアプリケーションは、開いた窓か通知領域のアイコンが無いと自分から終わる）。areka の起動のときに起き、メニューのたびに起こし直さない。
 - areka の対応する OS は Windows 11 以降（`reactor-foundation` で上げる）。
 - 土台がこの spec に渡す確かめは、項目 1 つのメニューの形を座標を指定して開いて閉じる所まで。操作（押す・Esc・外を押す・別のアプリへ移る）と絵は、この spec の議題 1・2 のまま。
+
+## 2026-12-11 棚卸55の再測定（main cf24ffd7）
+- **前提の変化**: `reactor-foundation` が着地した（PR#591）。`areka-reactor` には、項目だけのメニューを `MenuFlyout` で開いて選ばれた id を返す部品がもう在る（`crates/areka-reactor/src/reactor_thread/menu.rs` 367 行・公開の型は `api.rs` の `MenuDescription`〔項目は id と名だけ〕・`Foundation::open`／`close`／`pump`・結果は `Outcome` の `Selected`／`Dismissed`／`Failed`／`Unavailable`／`Stopped`）。areka の側で使うのは確かめの走り（`crates/areka/src/reactor/trial.rs`）だけで、右クリックメニューはまだ `menu/win32.rs` のまま（`trigger.rs` 602・`mod.rs` 444・`win32.rs` 178・`plan.rs` 140 は前と同じ行数）。
+- **触るファイル**: `crates/areka-reactor/src/api.rs`（128・記述の語彙＝サブメニュー・区切り線・チェック・使えない印・アクセスキー）・`lib.rs`（再公開の行）・`reactor_thread/menu.rs`（367・組み立て）と `menu_tests.rs`・束縛の指示書 `crates/tool-bindings/src/areka-reactor.txt` と作り直す `crates/areka-reactor/src/bindings.rs`（生成物・サブメニュー・区切り線・チェックつきの項目の型）・`crates/areka/src/menu/trigger.rs` と兄弟のテスト・`menu/mod.rs`（座標の写し・変えなければ触らない）・`crates/areka/src/reactor/desk.rs`（119・取っ手を借りる口が要るとき）。`win32.rs` を外すと決めたときだけ `crates/areka/src/bindings.rs`（714）と `crates/tool-bindings/src/areka.txt` も。`Cargo.toml`・`Cargo.lock` は触らない（`windows-reactor` はもう依存に在る）。`main.rs`・`thread_roles.rs`・`reactor_thread/app.rs` は触らない見込み。
+- **規模**: 10〜14 のまま（開く・閉じる・結果の受け渡しの部品が在るので下の方の見込み）。
+- **先に要るもの**: 無し（`reactor-foundation` は着地済み＝先頭）。
+- **ファイルの重なり**: `tasktray-icon`（`api.rs`・`lib.rs`・`menu/trigger.rs`・`menu/mod.rs`）・`reactor-settings-window`・`menu-thumbnail-preview`・`popup-menu-shell-look` と同じウェーブに置かない。今の版の `balloon-scroll-fade`・`panic-report-log-reentry`・`taskbar-button` とはソースの重なり無し。ただし議題 5 で `win32.rs` を外すと決め、`taskbar-button` が窓の束縛を areka の束縛（`crates/tool-bindings/src/areka.txt`・`crates/areka/src/bindings.rs`）に足すなら、その 2 つを分け合う＝そのときは外すのを `taskbar-button` の着地の後に回す。
+- **優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま（橋・スレッド・結果の受け渡しは土台が決めた。この spec は記述の語彙を足して `run_show` の差し替えの口に差すだけ）。
+- **見つけた穴・古くなった記述**: ⑴ Current State の「土台の事実は `reactor-foundation` の brief」は今は `.kiro/specs/completed/reactor-foundation/`。⑵ 土台の部品は開く前の前面の窓を控えて閉じた後に比べている（`menu.rs` の `foreground`）＝議題 1（キーボードと前面）の確かめはここから始められる。⑶ 結果は刻みで汲む形（`Foundation::pump` → `PendingOutcome::take`・汲む系は `ReactorPumped`）＝表示中の印（`InFlightGuard`）は、汲む系の後で結果を読んで放す形になる。

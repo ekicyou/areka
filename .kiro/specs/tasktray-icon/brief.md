@@ -100,13 +100,6 @@ areka は通知領域（タスクトレイ）にアイコンを出さない。�
 - 実機の確かめは、画面のロックを外した机で行う。Windows 11 は既定でアイコンを「隠れているアイコン」に入れるので、確かめの手順にその開き方を書く。
 - 異常終了のとき、アイコンは OS が片付けるまで残る（OS の仕様）。既知の制限として書く。
 
-## 2026-12-09 棚卸54の再測定（main 57d06c26）
-- **前提の変化**: 描くものは windows-reactor（WinUI3）の上に移す決め（棚卸54）。通知領域のアイコンとそのメニューは新しいクレート `areka-reactor` に住む＝Approach の「OS の部品を包む所は wintf に置く」は `areka-reactor` に置き換わる（先進坑の試しで reactor の通知アイコンの宣言が働いた）。何を並べるか（`menu/plan.rs`）と押した後（`menu/*_frame.rs`）は今の場所のまま。
-- **先に要るもの**: `reactor-foundation` を足す（✅ `app-icon` は着地済み）。メニューは `reactor-popup-menu` と同じ記述で出す見込み＝その後。後ろに待つのは 3 本（`tasktray-ghost-icon`・`tasktray-balloon`・`tasktray-minimize`）のまま。
-- **触るファイル**（測り直した）: `crates/areka-reactor/` のトレイ（新しいファイル）・`crates/areka/src/menu/trigger.rs`（602）・`menu/mod.rs`（444）・`main.rs`（678・据えると取り消すの順だけ）。前の「新しい `crates/areka/src/tray/` と wintf の新しい部品」は外れる。
-- **ファイルの重なり**: `reactor-popup-menu`・`reactor-settings-window`・`menu-thumbnail-preview`（`menu/`）と同じウェーブに置かない。前の相手（`baseware-root-list`・`user-data-root`・`write-failure-notice`・`popup-menu-residue`）は着地して解けた。
-- **規模**: 10〜14 のまま（土台を `reactor-foundation` が持つので下振れの見込み）。**優先度の区分**: A のまま。**要件定義のモデル**: Fable を勧めていた理由（自前の窓の手続きと World の貸し借りの順）のうち窓の手続きは `areka-reactor` へ移る＝要件の段で Opus に下げられるかを見直す。
-
 ## `reactor-foundation` の要件で決まったこと（申し送り）
 - 通知領域のアイコンそのものは `reactor-foundation` が出す（reactor のスレッドを生かし続けるための 1 つ。絵は `areka.exe` に埋めてある通知領域用の絵・文言は固定の「areka」・クリックと右クリックとダブルクリックには何もしない・reactor のスレッドが止まるときに消える）。Desired Outcome の 1 行目「動いている間、アイコンが 1 つ出ている・切替をまたいでも消えない」は土台の側で満たされる。
 - この spec が足すのは、その上の働き: マウスを重ねたときの文言の差し替え（「areka/[起動中のゴースト名]」）・右クリックのメニュー・左クリックとダブルクリックの受け口・エクスプローラーが立ち上げ直されたときの出し直し（上流の通知アイコンが自分で出し直すかは確かめていない）。
@@ -116,3 +109,12 @@ areka は通知領域（タスクトレイ）にアイコンを出さない。�
 ## `reactor-foundation` の実装で分かったこと（申し送り）
 - エクスプローラーの立ち上げ直し: 上流は `NotifyIconEvent::Recover` で `recover()`（消して同じ HICON で足し直す）を呼ぶ（`windows-reactor` 0.101.0 の `native/app/application.rs`・ソースの読みだけ・実機では確かめていない）。絵のファイルは読み込んだ後に消している（`notify_icon::discard`）が、足し直しはファイルを読み直さないので困らない。
 - 外からの `WM_CLOSE`（`taskkill` の /F なし など）: 土台の窓（`areka-reactor-host`）は自前の窓手続きで捨てるようにした。上流の通知領域の受け口の窓（題 `windows-notifyicon`）も同じ形で壊れうる（ソースの読みだけ・`.kiro/specs/completed/reactor-foundation/upstream.md`）。外部クレートはそのまま使うので直していない。この spec で受け口の働きを足すときに、壊れたときの振る舞いを見直す論点として渡す。
+
+## 2026-12-11 棚卸55の再測定（main cf24ffd7）
+- **前提の変化**: `reactor-foundation` が着地し（PR#591）、通知領域のアイコンはもう出ている（`crates/areka-reactor/src/reactor_thread/app.rs` の `view` が上流の `NotifyIcon` を宣言・絵は `crates/areka/icon/tray.ico`・文言は固定の「areka」・`crates/areka/src/reactor/desk.rs` が起こす）。エクスプローラーの立ち上げ直しは上流が出し直す（ソースの読み）。Desired Outcome の 1・4・5 行目と議題 1 は済んだ。残るのは文言の差し替え・右クリックのメニュー・左クリックとダブルクリック・ゴーストが居ない間の扱い。何を並べるか（`menu/plan.rs`）と押した後（`menu/*_frame.rs`）は今の場所のまま。
+- **古くなった記述**: Approach と Boundary Candidates の「wintf に置く」「新しい `crates/areka/src/tray/`」は `areka-reactor` に置き換わった。Current State の「`Shell_NotifyIcon` も `.ico` も無い」は古い（上の土台と `crates/areka/icon/`）。`on_boot_ok` は今 `crates/areka-session/src/boot_seam.rs`（`main.rs` ではない）。Constraints の「ワークスペースの `windows` の機能 `Win32_UI_Shell`」は古い（windows クレートは外れ、束縛は指示書から作る）。
+- **上流の口で分かったこと**（`windows-reactor` 0.101.0 のソースの読み）: 右クリックは宣言しておいた上流の `Menu` を出すだけで、呼び手へ知らせる口が無い（`menu` を宣言しなければ何も起きない）。左クリックと Enter は `on_activate`。ダブルクリックの知らせは無い。文言は宣言の作り直し（`update` → `view`）で替わる。今のメニューは右クリックのたびに SHIORI に文言を聞いて作るので、前もって宣言する上流の形とかみ合わない＝上流の `Menu` で出すか、`reactor-popup-menu` の `MenuFlyout` を右クリックで開くかが要件の議題になる。
+- **触るファイル**: `crates/areka-reactor/src/reactor_thread/app.rs`（111・`windows_reactor` を綴る唯一のファイル）・`api.rs`・`lib.rs`・`foundation.rs`（299・文言を替える口）・`reactor_thread/mod.rs`（433・仕事と知らせ）・`crates/areka/src/reactor/desk.rs`（119・文言を書き直す系）・`menu/trigger.rs`（602・`MenuRequest` を窓なしの呼び手へ広げる）・`menu/mod.rs`（444）。系の登録は `reactor::register` の中に置ける＝`main.rs` は触らない形を選ぶ。`Cargo.toml`・`Cargo.lock` は触らない。
+- **先に要るもの**: `reactor-popup-menu`（同じ記述で出す・`api.rs`・`lib.rs`・`menu/trigger.rs`・`menu/mod.rs` を分け合う＝同じウェーブに置けない・その後）。後ろに待つのは 3 本（`tasktray-ghost-icon`・`tasktray-balloon`・`tasktray-minimize`）のまま。
+- **ファイルの重なり**: 今の版の `balloon-scroll-fade`・`panic-report-log-reentry`・`taskbar-button` とは重ならない（`taskbar-button` は新しい窓のファイルと `main.rs` の呼び出し＝この spec が `main.rs` を触らないかぎり）。`reactor-settings-window`（同じ `app.rs` に窓の枠を足す見込み・`menu/`）・`menu-thumbnail-preview`（`menu/`）と同じウェーブに置かない。
+- **規模**: 8〜12（アイコンと出し直しを土台が持つので下げた）。**優先度の区分**: A のまま。**要件定義のモデル**: Opus（土台の宣言とメニューの記述の上に足すだけ。窓の手続きは上流が持つ。右クリックの出し方の分かれ道は上流のソースで比べられる案）。**分割の案**: 無し。

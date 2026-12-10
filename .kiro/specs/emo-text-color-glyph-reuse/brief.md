@@ -40,3 +40,15 @@
 - 画素は今の道とバイトで一致させる。実 GPU の檻は WARP を使わない。
 - 外部クレートはそのまま使う。1 ファイル 1,000 行以下。
 - 区分 A（開発者が `text-reveal-fade` の 8.1 の裁定で起票を頼んだ）。段は v0.3.0 を妨げない割り込みの候補（版は次の棚卸で決める）。
+
+## 2026-12-11 棚卸55の再測定（main cf24ffd7）
+
+- 前提の変化: 上流の `text-reveal-fade` は着地した（PR#593）＝待つものは無い。色つきの字形を描く所は 2 つ: 受け手の道＝`crates/areka-emo-text/src/viewbox_draw_glyphs.rs` の `translate`（`TranslateColorGlyphRun`）と `color_part`（`DrawColorBitmapGlyphRun`・`DrawPaintGlyphRun`・`DrawSvgGlyphRun`）、今の道＝`viewbox_draw_record.rs` の `DrawTextLayout`（色つきの字のオプションつき）。
+- 触るファイル: `viewbox_draw_glyphs.rs`（941 行＝上限に近い・覚えた絵を置く所は兄弟のファイルへ）・`viewbox_draw_record.rs`（497）・`viewbox_draw_fade.rs`（798・焼き分けの道で使うなら）・覚える場所の新しいファイルと試験の兄弟・`lib.rs` の純粋な一覧（**emo-text の席**）。束縛は `crates/tool-bindings/src/areka-emo-text.txt` に `CreateBitmap`・`CreateCommandList`・`DrawImage` が在る＝足りなければ足して `bindings.rs` を作り直す。依存のクレートは足さない。
+- 規模: M（10〜16 タスク）。分割の案: なし。畳む候補: なし。
+- 先に要るもの: 無し。重なり: v0.3.0 の `balloon-scroll-fade` とは `lib.rs` と emo-text の新しいファイルの席を分け合う（同じウェーブに置かない・描画の字のファイルは分け合わない見込み）。`panic-report-log-reentry`・`taskbar-button` とは 0。文字とバルーンの列の `text-reveal-dance`・`talk-fast-forward`・`text-ruby` とも emo-text を分け合う。
+- 本体の性質: 正しさは決定論（今の道とバイトで一致する画素の檻・覚えた絵の上限と回収の檻）。採る理由は速さで、前後の時間を実 GPU で測る（`text-reveal-fade` の research.md §9.2 と同じ見本）。測りは 1 つの実行体の中で入り替えに比べる短い形にし、長い負荷の走りと静かな机は使わない＝測ることが本体の spec にしない。
+- 版の推奨: **v0.4.0**（使い手の `text-reveal-dance` が v0.4.0。v0.3.0 の `balloon-scroll-fade` は行の節の不透明度で薄れさせる見込みで、毎フレーム字を描き直さない＝待たない）。
+- 優先度の区分: A（開発者が `text-reveal-fade` の 8.1 の裁定で起票を頼んだ）。
+- 要件定義のモデル: Opus（覚える場所は emo-text の UI スレッドの中・新しいクレートの境界も並行の保証も無い）。
+- 見つけた穴: 無し。

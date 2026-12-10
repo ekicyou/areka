@@ -160,3 +160,8 @@ lint ごとに clippy の提案どおりの機械的な直しを当てる（`col
 - rustc 1.100.1 の `cargo clippy --all-targets -- -D warnings` が、`idle-alloc-churn` が触っていない既存の行で赤のまま残っている。数は wintf 64 件・`areka-emo-text` 27 件ほか（2026-12-08 の実装中の数え）。
 - `idle-alloc-churn` が触ったファイルの中にも、変えていない行の指摘が残る: `areka-emo-text` の `draw_line_store.rs:124`・`actor_runtime_frame_tests.rs:240`・`lookahead_tests.rs:368`/`436`。
 - `idle-alloc-churn` は `areka-seriko` の `actor.rs`・`looper.rs` を 1,000 行の目安に収めるため、`actor_shell_arm.rs`・`looper_play.rs` へ関数を逐語で移した。上の 10-06 の記録の `actor.rs` の `large_enum_variant`・`looper.rs` の `collapsible_if` を数え直すときは、移した先のファイルも見る。
+
+## 2026-12-11 棚卸55の申し送り（main cf24ffd7）
+
+- ✅ `idle-talk-growth` の実装の記録: `cargo clippy -p areka --all-targets -- -D warnings` が、触っていない束縛のクレート（`crash-report-kit`・`wintf-winmsg-executor`・`areka-shiori-host-ipc`）の既にある使われない定義（dead_code）で赤。
+- ✅ `reactor-foundation` の実装の記録: `cargo clippy -p areka -- -D warnings` が各クレートの `bindings.rs` と既にある試験で赤。`--no-deps` を付けないと `wintf-winmsg-executor` の使われない定数で落ちる。どちらもこの spec の範囲（ワークスペース全体を `-D warnings` で緑にする）で直す。

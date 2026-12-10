@@ -50,3 +50,14 @@
 - 測りの 1 回は 15 分以内。1 時間の走りは使わない。静かな机は用意できない。ほかの作業と並んだ走りでも読めるよう、採否はヒープの記録の段の帰属と檻で決める。
 - 規模の見立て: 8〜14 タスク（道具の直し 2〜3・記録と帰属 2〜3・直しと檻 3〜6・最後の判定 1）。
 - 要件定義のモデル: Opus（測りと帰属の続きで、新しい境界も並行の保証も作らない）。
+
+## 2026-12-11 棚卸55の再測定（main cf24ffd7）
+
+- 前提の変化: `idle-talk-growth` が着地した（PR#590）。残る段 3 件は `.kiro/specs/completed/idle-talk-growth/results/record.md` の 8.1 節の表のとおり（説明できない差・外のスレッドだけの段・479 B が戻っていないことの確かめ）。`text-reveal-fade`・`reactor-foundation` も着地した＝描画の土台が変わったので、測りの実行体はいまの main で組み直す（reactor のスレッドと通知領域のアイコンが待機の走りに加わる）。
+- 触るファイル: `tools/perf/heap_map.py`（361 行・`_free` はこちら＝入口の `heap-map.py` でない）・`heap-map.py`（308）・`heap_map_selftest.py` と `fixtures-heap-map/`・`heap-trace.ps1`（449）・`talk-rig.ps1`・この spec の記録（新しいファイル）。直しは帰属で決まる＝候補は `crates/wintf/src/ecs/graphics/composite.rs`（692）・`systems/render.rs`（417）と、檻の `crates/areka/src/runtime_tests/alloc_*`。依存のクレートの足し外しも emo-text の新しいファイルも無い見込み。
+- 規模: 8〜14 タスク（変わらない）。分割の案: なし。畳む候補: なし。
+- 先に要るもの: 無し。重なり: v0.3.0 の `balloon-scroll-fade`・`panic-report-log-reentry`・`taskbar-button` とは 0（帰属が emo-text の行の絵を指したときだけ `balloon-scroll-fade` と重なりうる＝そのときは直さず相手の brief へ申し送る）。`render.rs` は `shell-balloon-scale-setting`・`present-emit-tail-latency` と、直しがそこへ入るときだけ分け合う。
+- 走り方: メモリだけの観測（机・伝言・帯なし・静かな机は要らない）。記録の前に開発者が管理者の端末で仲介役を入れ直す（`tools\perf\heap-trace-broker-install.ps1`・在る）。
+- 優先度の区分: B（待機のメモリのリーク）。メモリリークの調べの席の候補。
+- 要件定義のモデル: Opus（測りと帰属の続き・新しい境界も並行の保証も作らない）。
+- 見つけた穴・古くなった記述: Approach の「`tools/perf/heap-map.py` の `_free`」は核の `heap_map.py` の `HeapMap._free`。直せる古い記述: `tools/perf/talk-rig.ps1:5` の見出しが spec の名前（`spec: idle-talk-growth`）を書いている（コードに spec を書かない決まり）。

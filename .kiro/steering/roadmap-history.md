@@ -5939,3 +5939,107 @@ Wave C41（見込み）リリース（v0.3.0 の spec は 0 本）
 7. **割り込み**: C39 は 6 席が埋まったので入れない。v0.4.0 の候補のうち、v0.3.0 と重ならず先頭なのは `element-animation-easing`（dola の側だけに組み直す場合）・`seriko-animation-options`・`mouse-hover-event`。`shell-balloon-scale-setting` は `defaultx-canon`、`resident-ghost-rotation` と `scope-currentmonitor-property` は `currentghost-property-tree` の着地を待つ。
 8. **Fable/Opus**: C39 は 6 本とも Opus。いちばん近いのは `text-reveal-fade`（字の不透明度を時間で変える仕組みを、行の絵を毎フレーム焼き直すか、変わる途中の字だけを別の Visual にして不透明度で変えるか＝後に続く `balloon-scroll-fade`・`text-reveal-dance` が乗る）だが、これは設計の段の選択で、Visual の不透明度の先例があるので Opus。`shell-hover-animation` は Fable から Opus へ（surfaces.txt の areka だけの書き方と、入力から SERIKO への通知に先例がある）。`resident-ghost-rotation`・`parallel-visual-script` は Fable のまま（ゴーストをまたぐ台本の順の約束・同じスレッドで並ぶ流れの順の約束を新しく決める）。
 10. **決めを仰ぐもの（ウェーブを止めない）**: ⑴ v0.3.0 の行の「ゴースト同士の掛け合い」（`OnOtherGhostTalk`・`\![set,otherghosttalk]`・`\![raiseother]`）の起票＝v0.3.0 に入れるとリリースが 1 ウェーブ以上遅れうる（推奨: 起票して v0.4.0 に置く） ⑵ `shell-hover-animation` が版に縛らない `seriko-interval-combinations`・`seriko-script-triggers` を働きの上で待つなら、2 本を v0.4.0 へ入れる（要件の段で確かめる） ⑶ 持ち越し＝`element-animation-easing` を dola の側だけに組み直すか（推奨・組み直せば v0.4.0 の割り込みの先頭）・`tick-gate-adoption` の残り（推奨 残す） ⑷ 割り込みの範囲は同日に開発者が答えた＝後の版の全部から（1 の ⑵）。
+
+
+## 2026-12-11 棚卸55退避（`roadmap.md` から逐語で移した・main `cf24ffd7`）
+
+### 版の段から外した行（v0.2.0 は 2026-12-09 にタグ `v0.2.0`・12-10 に `v0.2.1` を打った）
+
+| 版 | 目標 | spec（並びは依存の順） |
+|---|---|---|
+| **v0.2.0** | wintf・dola の基幹の整備と windows-rs の移行（`windows-text` の採用まで）と、待機のメモリの対策（**リリースの前に必ず終える・最優先**＝2026-12-07 開発者「メモリリーク対策は0.2.0のリリース前に絶対に終わらせる必要がある。最優先」）。windows-rs の移行の本体は `windows-rs-migration`（上流の 0.101.0 は 2026-11-30 に crates.io へ公開）で、全部のクレートを一気に入れ替える（0.62 と 0.101 を混ぜて段階で移すことはしない・移す動機の一つは、areka から windows-reactor を使えることをはっきりさせること・切り方は `windows-rs-migration` の要件の議題・最後は `areka-emo-text` の `windows-text` の採用＝`emo-text-windows-text`〔未起票・数に入れない〕・`windows` クレートをやめて `windows-bindgen` の束縛へ移る）。移行は公開の版に乗るので、crates.io へ出すクレートが git の依存を持つことは無い。**公開の前の最後**に、開発者が `/update`（依存のクレートの更新）を打ち、その PR を squash で統合してから `/release 0.2.0`（spec は起こさない＝手順はスキル `/update` が持つ・`/kiro-next` は spec が 0 本になったときの開始コマンドを `/update` → `/release 0.2.0` の順に出す） | ✅ `ghost-call`（メニューの「他のゴーストを呼ぶ」と `\![call,ghost,…]` で 2 体目を起こし、呼ぶ・呼ばれる・ほかのゴーストの起動・終了・切り替えのイベントを ukadoc の Reference で送る・件 1 に 2 体以上で同じ行き先が 2 つの席で二重に起きうる競合を、受け付けの入口・既定へ戻す処理・2 体目を起こす口の同じ判定で断つこと）／✅ `windows-rs-boundary-prep`（`windows` 0.62 のまま公開の口から windows の型を外し、`Send`／`Sync` を明示し、human-panic を外す） → ✅ `windows-rs-migration`（`windows` 0.62 をやめて 0.101 と束縛へ移る・ほかの v0.2.0 の spec の後に単独で）／✅ `mcp-ssp-catch-up`（MCP を SSP 2.9.42 に合わせる＝`get_status` の `scriptbusy`・`dump_balloon` の `hide`）／**最優先**（待機のメモリの対策）＝✅ `idle-alloc-churn`（待機でヒープの確定した領域が段を踏んで広がり private の底が伸び続ける件の原因を除き、毎フレームの道を確保なしにする）・✅ `log-history-byte-cap`（MCP の記録の履歴にバイトの合計の上限）・✅ `dwrite-metrics-cache-cap`（字の幅の控えに文字の場所をまたぐ上限）＝3 本とも `windows-rs-migration` の前に着地させた（続きの `idle-talk-growth` は版に縛らない列）＝**0 本**（✅ の 6 本は着地済みで数えない） |
+
+### 旧「ウェーブ編成」（棚卸54・C39 とその先の見込み）
+
+## ウェーブ編成（着手順の正本・2026-12-09 棚卸54）
+
+> 各ウェーブは**フルライフサイクル**（要件 → 設計 → タスク → 実装 → `/kiro-complete`＝PR の squash マージ）を完走してから次へ。1 spec ＝ 1 worktree ＝ 1 PR。**同じウェーブに入れるのは、棚卸㉞までの実測で触るソースファイルの重なりが 0 の組だけ**。許す重なりは 5 つだけ＝表の末尾への追記（`doc/COMPAT_ARCHITECTURE.md` §8）・生成物（`THIRD-PARTY-NOTICES.md`・`doc/ukadoc-coverage/report/`＝手で直さず作り直す）・steering・網羅台帳 `doc/ukadoc-coverage/ledger/*.toml` の**別々の行**・説明書 `dist/README.txt` の**別々の行**。文書だけの段は置かない。
+> **並び順の決まり（2026-10-07 開発者・10-05 の 3 段を改めた）**: 依存の木（働きの依存＋同じソースファイルを触る spec＋直列の列の順）の**先頭**だけを候補にし、**① ぶら下がる未完了の spec が多い ② 区分が高い（A ＞ B ＞ C ＞ D）③ 起票が古い**の順に並べ、上から互いに触るファイルが重ならないものを**最大 6 本**取る（2026-12-09 開発者「１ウェーブ最大は６スペック」）。据え置き・保留・取り下げ予定は木に入れない。**測ることが本体の spec はウェーブに並べない**（ほかの仕事を汚し、汚される）。区分 A でぶら下がる数が同じものは、開発者が「高」「早めに」と言ったものを先にした（棚卸㉓の読み＝違えば直す）。
+> **版の段が最上位の物差し（2026-10-15 開発者・2026-12-07 と 2026-12-09 に改めた）**: 今の版（まだ公開していない最も若い版）の先頭を先に全部取る。空いた席には、今の版の着地（ウェーブ数）とリリースを遅らせない spec を**割り込み**として入れてよい（2026-12-07 開発者「0.2.0のゴールを妨げない範囲で、0.3.0、0.4.0以降から順番に、並行可能スペックを降ろしていってよい。仕事をさせたい」＝10-16 の「後の版の spec はウェーブに入れない」を解いた）。取る順は、次の版 → その次の版 → … → 版に縛らない列 → 「いつか」（どの版の中も上の並び順の決まり・同じ並びなら触る範囲の小さいものを先に）。**1 ウェーブはなるべく 6 本**にする＝条件を満たす候補があるかぎり席を空けない（2026-12-09 開発者「割り込みは次の版「以降全て」です。例えば影響範囲が限定的でウェーブのピースにハマるスペックがあるなら、全版から候補としてよい。大事なのはリリースまでのウェーブ数に影響させずに、１ウエーブをなるべく６本にすること」）。割り込みの条件＝先頭で、今の版の残りの spec（このウェーブと後のウェーブの全部）と触るファイルが重ならず、今の版が作り直す物（例: 移行で入れ替えるクレート）を新しく使わず（新しいファイルでも）、今の版が使う 1 本だけの席を取らず、静かな机も、前後の全体テストの比べも、長い負荷の走りも要らないもの。割り込み同士も重なり 0。据え置き・保留・取り下げ予定は入れない（「windows-reactor」の列は下の reactor の席と割り込みで取る）。後の版の割り込みは版の段の行を動かさない（早く着地して、その版の残りが減る）。並走の約束のために設計を遠回りの形へ曲げる割り込みは取らない。判定の正本は `/kiro-next` のスキルの「Version gate」。迷ったら席は空けておく。
+> **メモリリークの調べの席（2026-12-09 開発者「しばらくの間、メモリリーク調査を入れる」）**: 開発者が解くまで、各ウェーブの 1 席を、メモリの増え・溜まりの原因を突き止めて直し、メモリだけの観測の走りで確かめる spec 1 本に充てる。今の版の先頭の後、割り込みの前に取り、6 本に数える。どの列から取ってもよい（「windows-reactor」の列・据え置き・保留・取り下げ予定は除く）。条件は割り込みと同じ（今の版の残りと触るファイルが重ならない・1 本だけの席を取らない）。メモリだけの観測の走りは机も伝言も帯も要らないので、「測ることが本体」とは扱わない。取れる spec が無いときは報告で言い、`/kiro-discovery` での起票を開発者に諮る（その席は割り込みへ回す）。
+> **windows-reactor の席（2026-12-09 開発者「reacotr関係は常に割り込みで入れていき、無理に班に含めないのも良いかなあと思ってる。なんていうか、ウェーブの１本はしばらくreactor関係がよいかなあと。勿論並走できるようになってきたらガンガン入れていいけどね」）**: 開発者が解くまで、各ウェーブの 1 席を「windows-reactor」の列の spec に充てる。メモリリークの調べの席の後、ほかの割り込みの前に取り、6 本に数える。条件は割り込みと同じ（今の版の残りと触るファイルが重ならない・1 本だけの席を守る）。並べられるなら、この列からもっと入れてよい。reactor への依存を足すことは、割り込みから外す理由にしない（既定の道）。**2 つの席と今の版**: 今の版の先頭だけで席が埋まるときは、並び順のいちばん下の先頭を次のウェーブへ回してよい＝ただし今の版の着地のウェーブ数が増えないときだけ（増えるなら今の版が席を持つ）。
+> **v0.2.0 はリリースの手続き中（2026-12-09 開発者「0.2.0はリリース準備中。リリースされたと仮定し、次の版を基準にウェーブを測ってください」）**: v0.2.0 はリリースしたとみなし、v0.3.0 を今の版として組んだ。v0.2.0 の行はタグが付くまで「版の段」に残す（次の棚卸で外す）。
+> **1 ウェーブに 1 本だけの席**: ⑴ 依存を足す・外す spec と版上げ（`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`tech.md`）＝C39 は `reactor-foundation`（`windows-reactor` の依存を足す・v0.2.0 の `/update` と版上げがタグまでこの席を持つので、`Cargo.lock` を触る取り込みは v0.2.0 のタグの後）。⑵ emo-text に新しいソースファイルを足す spec（`lib.rs` の純粋な一覧の数の行）＝C39 は `text-reveal-fade`。
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C39**（6 本・v0.3.0 4 本＋メモリリークの調べ 1 本〔版に縛らない〕＋windows-reactor 1 本・Fable 1・Opus 5） | ① ✅ `text-reveal-fade`（12-10 着地）（v0.3.0・A・12〜15・目玉）② ✅ `currentghost-property-tree`（12-10 着地）（v0.3.0・C・10〜13）③ ✅ `defaultx-canon`（12-10 着地）（v0.3.0・B・14〜22）④ ✅ `hdr-active-color-mode`（12-10 着地）（v0.3.0・B・3〜5）⑤ ✅ `idle-talk-growth`（12-10 着地・残りは `idle-talk-growth-followup`）（メモリリークの調べの席・版に縛らない・B・12〜18）⑥ ✅ `reactor-foundation`（12-10 着地）（windows-reactor の席・A・16〜22・要件定義は Fable） | 下の塊 | 触るファイル＝① `crates/areka-emo-text/src/` の `state.rs`・`actor.rs`・`actor_box.rs`・`actor_present.rs`・`actor_frame_whole.rs`・`viewbox_diff.rs`・`viewbox_draw.rs`・`viewbox_draw_nodes.rs`・`viewbox_draw_record.rs`・`lib.rs`＋新しいファイル 1 つ（emo-text の席）・`crates/areka-runtime/src/frame/scale_text.rs`・`crates/areka-runtime/src/consumer_ledger.rs`（と試験の支え）・`crates/areka-parsers/src/balloon/{model,parse}.rs` ② `crates/areka-sylphya/src/vocab/dotted.rs`・`crates/areka-session/src/` の `ghost_session_runtime.rs`・`shell_balloon_switch.rs`・`ghost_session.rs`・`ghost_session_scope_rect.rs`・`lib.rs`＋新しい読み手のファイル・`crates/areka/src/mcp/get_property_tests.rs` ③ `crates/areka-placement/src/` の `config.rs`・`resolver.rs`・`chain_rule.rs`・`chain_finalize.rs`・`persist_save.rs`・`chain_realign.rs`・`persist.rs`・`follow/work_area_clamp.rs`・`crates/areka-runtime/src/frame/drain_resnap.rs`（890 行で上限の 1,000 行に近い＝足すなら兄弟のファイル）と兄弟の試験 ④ `crates/tool-bindings/src/wintf.display_config.txt`・`crates/wintf/src/bindings_display_config.rs`（作り直し）・`crates/wintf/src/com/display_config.rs`・`display_config_tests.rs` ⑤ `crates/areka/src/runtime_tests/` の `alloc_talk_tests.rs`・`alloc_idle_tests.rs`・`spine.rs`＋新しい兄弟の試験・`tools/perf/heap-trace.ps1`・`heap-map.py`・直す所はヒープの記録の当たりで決まる ⑥ 新しいクレート `crates/areka-reactor/`・根の `Cargo.toml`・`Cargo.lock`・`crates/areka/Cargo.toml`・`crates/areka/src/main.rs`・`crates/areka/src/thread_roles.rs`・`THIRD-PARTY-NOTICES.md`・`about.toml`／`deny.toml`・ランタイムが無いときの emo2 の台詞（`areka-session` の書き込みの失敗の知らせの前例に倣う）。6 本の間で触るファイルの重なりは 0（`doc/COMPAT_ARCHITECTURE.md` §8 の追記と網羅台帳の別々の行だけ）。**約束**: v0.2.0 のタグが付くまで、どの spec も `Cargo.toml`・`Cargo.lock` を触る変更を main へ入れない（依存を足すのは ⑥ だけ＝`windows-reactor`・`Cargo.lock` の 1 本だけの席は ⑥）。⑥ は ①〜⑤ のファイルに触らない（台詞を足すときも `crates/areka-session/src/lib.rs` と ② のファイルには触らない）。② は emo-text の actor（`actor_box.rs`・`actor_present.rs`）を直に読まず、`areka-session` にクレートの依存を足さない（読むなら `areka-runtime` を通す）。⑤ は当たりが ① のファイル（`viewbox_draw.rs`・`actor_box.rs` ほか ① が挙げた emo-text のファイル）を指したら、その直しを ① の着地の後に回す。⑤ の走りはメモリだけの観測（机・伝言・帯なし）で、ヒープの記録を取る前に開発者が管理者の端末で `schtasks /change /tn areka-heap-trace /enable` を打つ。③ の emo2 の実機の確かめは排他テストの机を短く取る。④ の ACM の SDR の画面での実機の確かめは開発者の機械に無い＝束縛の作り直しと決定論の試験で確かめ、実機は手の空いた人の手順として残す。`panic-report-log-reentry`（v0.3.0）は windows-reactor の席のために C40 へ回した＝v0.3.0 の着地は C40 のまま（ウェーブ数は増えない） |
+| **C40 の候補**（次の棚卸で組む） | v0.3.0 の残り＝`balloon-scroll-fade`（`text-reveal-fade` の着地の後）・`panic-report-log-reentry`（C39 から回した）。メモリリークの調べの席＝`idle-talk-growth-followup`（v0.4.0・`idle-talk-growth` の残る段 3 件）。windows-reactor の席＝`reactor-popup-menu`（`reactor-foundation` の後）・並べられるなら `tasktray-icon` も。割り込みの候補（棚卸54で測り直し済み）＝`element-animation-easing`（dola の側だけに組み直した・先頭で重なり 0）・`seriko-interval-combinations`（先頭・`seriko-animation-options` と同じウェーブに置かない）・`seriko-animation-options`・`mouse-hover-event`（`shell-hover-animation` と同じウェーブに置かない）・`other-ghost-talk`（`text-reveal-fade` の着地の後＝`consumer_ledger.rs`・`resident-ghost-rotation` と同じウェーブに置かない）・`shell-balloon-scale-setting`（`defaultx-canon` の着地の後）・`resident-ghost-rotation`・`scope-currentmonitor-property`（2 本とも `currentghost-property-tree` の着地の後）。先頭でないもの＝`window-timed-directives`（`element-animation-easing` を待つ）・`parallel-visual-script`（再生の制御の土台を待つ）・`shell-hover-animation`（`seriko-interval-combinations` を待つ）・`text-reveal-dance`・`window-snap` | — | — |
+| **ウェーブの外** | 測ることが本体（静かな机で 1 本ずつ）＝`present-emit-tail-latency`・`install-live-target-hazards`・`real-run-input-guard-observations`・`helper-first-load-refusal`・`tick-gate-adoption`（保留）／外の待ち＝`winget-release-automation`（winget-pkgs の手提出 PR 450070〔v0.0.2〕が取り込まれたら席の空きに挟む） | — | 机の空きを開発者が決めたときに 1 本ずつ挟む。重い走行は赤が出たテストに絞り、全体の負荷の走行は最後の 1 回だけ（1 回 約 50 分） |
+| **保留** | `tick-gate-adoption`（版に縛らない） | — | 刻みを省く門は `idle-cpu-load` が既定で入れた。残りは測る側の直し（副指標の数の決まり＝`tools/perf/perf-compare.py` の `count` の規則・段③〔関数別〕の実採取・`draw-load-parity` の未計測の項目）＝範囲として残すか閉じるかは開発者の決め（「棚卸52の裁定」の 9）。計測を汚すので他と並べない |
+
+**C39 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む＝Fable の `reactor-foundation` は開発者が起こす）:
+
+```
+Wave C39 6本（v0.3.0 4本＋割り込み 2本）
+【本来の次の版 v0.3.0】
+Opus
+/kiro-start text-reveal-fade
+/kiro-start currentghost-property-tree
+/kiro-start defaultx-canon
+
+【メモリリークの調べ（版に縛らない・v0.3.0 の着地を遅らせない）】
+Opus
+/kiro-start idle-talk-growth
+
+【windows-reactor（割り込み・v0.3.0 の着地を遅らせない）】
+Fable
+/kiro-start reactor-foundation
+```
+
+### その先のウェーブ（2026-12-09 の見込み）
+
+今の版 v0.3.0 の spec だけで組んだ見込み（メモリリークの調べ・windows-reactor の席とほかの割り込みは棚卸ごとに選ぶ）。次の棚卸で測り直す。
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C40 | `balloon-scroll-fade`・`panic-report-log-reentry` | `balloon-scroll-fade` は `text-reveal-fade` の着地（フェードの仕組みと毎フレームの起こし・emo-text の同じファイル）・`panic-report-log-reentry` は待つ物なし（C39 から回した） | Opus・Opus |
+| C41 | `/release 0.3.0` | v0.3.0 の 6 本の着地 | — |
+
+```
+Wave C40（見込み）2本（v0.3.0 2本）
+【本来の次の版 v0.3.0】
+Opus
+/kiro-start balloon-scroll-fade
+/kiro-start panic-report-log-reentry
+```
+
+```
+Wave C41（見込み）リリース（v0.3.0 の spec は 0 本）
+【本来の次の版 v0.3.0】
+/release 0.3.0
+```
+
+### 旧「直接修正候補」
+
+## 直接修正候補（spec なし）
+
+> **2026-12-09 棚卸54で直した**: ⑴ 台帳の古い前提（`zorder-property` の「動く値の口」・`shell-balloon-scale-setting` の v0.2.0 の 3 本・`resident-ghost-rotation` の `multi-ghost-runtime` ほか＝どれも着地済み）と、`shell-hover-animation` の Fable の列（○ → −＝先例のある書き方と通知の道に乗る）⑵ 直列の列「プロパティの動く値」の `currentghost-property-tree` の説明（動く値の口は main にある）⑶ 版の段の頭書き・版に縛らない列の行・`idle-talk-growth` の行を、上限 6 本・割り込みは後の版の全部と版に縛らない列から・メモリリークの調べの席に合わせた。
+>
+> **直さずに各 spec へ渡したもの**: 網羅台帳の持ち主の欄（`property.toml` の `currentmonitor` の 4 行は `scope-currentmonitor-property`・残り 34 行は `currentghost-property-others`・`assets.toml` の `animation*.option` の 4 行は `seriko-animation-options`・`shiori.toml` の `OnMouseHover` は `mouse-hover-event`）は、各 spec の要件の段で `roadmap-draft.md` の `owner_count` と一緒に動かす（各 brief の棚卸54の節に書いた）。brief の古い道（`crates/areka/src/ghost_session_scope_*.rs` → `crates/areka-session/src/` など）は各 brief の棚卸54の節に書いた。
+>
+> **2026-12-09 棚卸53で直したもの・渡したもの**の全文は history「2026-12-09 棚卸54退避」の旧「直接修正候補」の頭書き。それより前は、そこから辿る。
+
+残っている候補: 1 件。
+
+- **`tools/mouse-input.ps1` の座標が負の原点の仮想画面で 1 画素ずれる**（2026-11-01 `popup-menu-extra-resources` の完了時の棚卸で登記・spec を立てない直しの候補）: **2026-11-01 棚卸㉝**＝根は直った見込み。✅ `shell-scale-linkage` が完了の時に、この道具の DPI の取り方を `SetProcessDpiAwarenessContext` から `SetThreadDpiAwarenessContext` へ替えた（`bf997862`・pwsh の中ではプロセスの扱いがもう決まっていて前者が効かず、論理座標で丸めて 1 画素ずれていた・下の 2 枚目の 3413×2133 も論理の大きさ＝実物は 2560×1600）。次に `mouse-input.ps1` を使う回でずれが消えたかを確かめ、消えていればこの行を外し、まだずれれば下の丸めを直す。登記の時の見立て＝主画面 2880×1800・左に負の座標の 2 枚目（3413×2133）がある機械で、送ったカーソルが毎回狙いより 1 画素小さく着き（狙い 2640,1460 → 2639,1459）、151 行の自分の確かめが「input refused」として止まる。134〜136 行の正規化の丸め（`ceil(p*65536/size)`）が、負の原点の仮想画面での Windows の戻し方と合っていない見込み。直し方は 2 通りある（丸めを直す／`SetCursorPos` で置いてから押しだけを `SendInput` で送る＝同 spec 4.2 の回避）ので、直す回で決める。確かめに画面の操作（排他テストの机）が要るため、その場では直さなかった。
+
+取り下げた 1 件を再登記しないこと——判定器（`crates/areka-runtime/src/placement_tests/transition_judge_verdict.rs`）の窓ごとの書込上限が見送り窓を除いていないのは**意図どおり**（`completed/areka-P0-dpi-transition-atomicity/mechanism-ledger.md` §13.1・2026-09-24 に開発者が再確認）。
+
+### 旧「棚卸54の裁定」
+
+## 棚卸54の裁定（2026-12-09・main `57d06c26`・開発者指示＝「0.2.0はリリース準備中。リリースされたと仮定し、次の版を基準にウェーブを測ってください。計測ルールも変更してください。１．１ウェーブ最大は６スペック ２．次のリリースに影響しない範囲で、次の版から候補を降ろす ３．しばらくの間、メモリリーク調査を入れる」）
+
+> 棚卸53（同日・main `31ef6414`）の後に着地した spec は無い（main の差は棚卸53の PR#578 だけ）。v0.2.0 は `/update` → `/release 0.2.0` の手続き中で、タグはまだ無い。開発者の指示で v0.2.0 をリリースしたとみなし、v0.3.0 を今の版として組んだ。
+
+1. **決まりを改めた**: ⑴ 1 ウェーブの上限を 8 本から 6 本へ ⑵ 割り込みは後の版の全部と版に縛らない列から取り、1 ウェーブをなるべく 6 本にする（議題 5 の答え） ⑶ 開発者が解くまで、各ウェーブの 1 席をメモリリークの調べに充てる（生きている決まり 11） ⑷ 今の版の spec が 0 本でリリースの手続き中と開発者が言えば、リリースしたとみなして次の版で組む。正本は `/kiro-next` のスキル（Step 6 の「Version gate」）で、同じコミットで直した（`CLAUDE.md` の 1 行も）。
+2. **測り直した範囲**: 16 本＝今の版 v0.3.0 の 6 本・メモリリークの調べの席の `idle-talk-growth`・次の版 v0.4.0 の割り込みの候補 9 本（`scope-currentmonitor-property`・`seriko-animation-options`・`shell-hover-animation`・`mouse-hover-event`・`window-timed-directives`・`element-animation-easing`・`resident-ghost-rotation`・`parallel-visual-script`・`shell-balloon-scale-setting`）。16 本とも brief に棚卸54の節を書いた。`text-reveal-dance`・`window-snap` は先頭でないので測っていない。速い道は使っていない（今の版が替わったため）。
+3. **残り物の仕分け**: 着地した spec が無いので、道具（`leftovers.py`）の出力は 3 行だけ＝仕分けるものなし。
+4. **すぐ直したもの**: 「直接修正候補」の頭書きのとおり。
+5. **ウェーブ C39**（6 本・Fable 1・Opus 5）: v0.3.0 の先頭 4 本（`text-reveal-fade`・`currentghost-property-tree`・`defaultx-canon`・`hdr-active-color-mode`）と、メモリリークの調べの席の `idle-talk-growth`、windows-reactor の席の `reactor-foundation`。6 本の間で触るファイルは重ならない（`currentghost-property-tree` が emo-text の actor を直に読む場合と、`idle-talk-growth` の直しが `text-reveal-fade` のファイルに当たった場合だけ重なる＝どちらも約束で外した）。v0.3.0 の先頭はもう 1 本（`panic-report-log-reentry`）あったが、windows-reactor の席のために並び順のいちばん下のこれを C40 へ回した（C40 は `balloon-scroll-fade` のために要るので、v0.3.0 の着地のウェーブ数は増えない）。
+6. **v0.3.0 の残り**: C39 の後は `balloon-scroll-fade`・`panic-report-log-reentry` の 2 本＝C40、その後 C41 で `/release 0.3.0`（版の行に書いた最後の確かめは無い）。
+7. **割り込み**: C39 は 6 席が埋まったので、2 つの席のほかには入れない。C40 の候補は「C40 の候補」の行のとおり（`element-animation-easing`・`seriko-interval-combinations`・`seriko-animation-options`・`mouse-hover-event`・`other-ghost-talk` ほか）。
+8. **Fable/Opus**: C39 は `reactor-foundation` だけが Fable（クレートをまたぐ先例の無い境目＝`areka-reactor` が描くことだけを持つ形と、2 本目の UI スレッド・主スレッドからの橋・終わりの順を新しく決める）。ほかは Opus。いちばん近かった `text-reveal-fade`（字の不透明度を時間で変える仕組みの選択）は設計の段の選択で、Visual の不透明度の先例があるので Opus。`shell-hover-animation` は Fable から Opus へ（surfaces.txt の areka だけの書き方と、入力から SERIKO への通知に先例がある）。`resident-ghost-rotation`・`parallel-visual-script` は Fable のまま。
+9. **見つけた穴**: ⑴ `text-reveal-fade`・`balloon-scroll-fade` は、待機の CPU の門（同じフレームを飛ばす・字の現れる時刻だけ起こす）を越えて、フェードの終わりまで毎フレーム起こす必要がある（範囲に入れた） ⑵ `defaultx-canon` は値の読み（`-0` と `--100`）と SHIORI の資源の `sakura.defaultx` を読んでいないことと、空いた位置の原点が作業領域の左上であること（ukadoc は主画面の左上） ⑶ `hdr-active-color-mode` は windows-core 0.101 の束縛の元に `DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2` があるので、自前の定義は要らない ⑷ `idle-talk-growth` の測る exe は `[profile.release]` に `debug` が無く、ヒープの記録が番地だけになる＝`CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` で組む ⑸ `window-timed-directives` と `element-animation-easing` の今の形は、持ち主のいない dola の呼び口（始める・印で終える・止める・値を読む）を待つ。
+10. **議題の答え（同日・開発者「他の議題について承認」ほか）**: ⑴ 掛け合いは起票して v0.4.0 へ＝`other-ghost-talk`（区分 C・22〜27・Opus・UUID の宛先は外す・要件の前に SSP の MCP で測る議題がある） ⑵ `seriko-interval-combinations` を v0.4.0 へ入れ `shell-hover-animation` の前に着地させる・`seriko-script-triggers` は版に縛らない列のまま列の順だけ入れ替えた ⑶ `element-animation-easing` を dola の側だけに組み直した（区分 C のまま・台本の `--easing` は `window-timed-directives` の件 1） ⑷ `tick-gate-adoption` の残りは保留のまま残す ⑸ 割り込みは後の版の全部と版に縛らない列と「いつか」から・1 ウェーブなるべく 6 本（1 の ⑵） ⑹ windows-reactor は既定の道（11） ⑺ 先進坑 `pilot-reactor-popup` は本番の土台にたたんで取り下げた（問いは `reactor-foundation` と `reactor-popup-menu` の議題へ・フォルダを消した） ⑻ `areka-reactor` は描くことだけを持つ（並びを渡すと押された項目の ID が返る・メニューの中身と押した後の動き・SHIORI・設定の値は今の場所） ⑼ 配布は 2 種類＝今の zip には Windows App Runtime を同梱しない・ちゃんとしたインストーラーの版に同梱するかは世の流れを見て決める（winget の登録に効く）＝開発者「現在のzipには同梱しない。一方、ちゃんとしたインストーラーで導入する版には同梱することも考えている。これは世の中の時流（ランタイムは同梱か、別配布か）を見ながら判断したい。wingetの登録にも影響する。」 ⑽ reactor の spec は版の行に入れず、いつも割り込みで取る・しばらく各ウェーブ 1 席（生きている決まり 12）＝「windows-reactor 待ち」の組を「windows-reactor」の列に改め、新しい 3 本（`reactor-foundation`・`reactor-popup-menu`・`reactor-settings-window`）を足した。
+11. **開発者の決め（議題 6）**: windows-reactor（WinUI3）への依存は既定の道で、v0.4.0 からは reactor を前提に組む（開発者「0.4.0からはもうwindows-reactor前提で考えている。正直0.3.0に入れたいくらい。reactor関係で待ちになってるスペックが多いため。windows-reactor依存は既定路線なので、いれるのに躊躇する必要は無いよ」）。reactor の仕事は v0.4.0 の行に置き、割り込みで v0.3.0 の間に main へ着地してよい（タグを待つ約束は付けない・依存を足す spec は `Cargo.lock` の 1 本だけの席を使う）。メニュー・タスクトレイ・フライアウトは `areka-reactor` クレートへ集め、メニューから入る設定画面から手を付ける（同日の開発者）。「windows-reactor 待ち」の組の行き先と最初の spec は、議題 7〜10 の答えで決める。

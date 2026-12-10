@@ -74,12 +74,13 @@
 - プロパティの動く値の列（`crates/areka-sylphya/src/vocab/` ほか）の spec と同時に走らせない。
 - 台本「席替え」の本文は ghost_dev のリポジトリの物で、areka のリポジトリへ写さない。
 
-## 2026-12-09 棚卸54の再測定（main 57d06c26）
-- **前提の変化**: 読み手の型は本体から `areka-session` へ移った（`crates/areka-session/src/ghost_session_scope_rect.rs`〔294 行・聞かれた時に窓の矩形を OS から読む `register_pull`〕・`ghost_session_scope_scale.rs`〔122 行・`dpi` は速い住み場所へ押し出す形〕）。wintf のモニターの情報（`crates/wintf/src/ecs/window/monitor.rs`・438 行）は `work_area`・`is_primary` を持つが、色深度は持たない。
-- **触るファイル**: 新しい読み手のファイル（例 `crates/areka-session/src/ghost_session_scope_monitor.rs`＋兄弟のテスト）・モジュールの宣言と登録の `ghost_session.rs`（715 行）・窓の表を分け合うなら `ghost_session_scope_rect.rs`・束縛の指示書 `crates/tool-bindings/src/areka-session.txt`（`MonitorFromWindow` は在る・`GetMonitorInfoW` と色深度を読む呼び出しを足す）と `crates/areka-session/src/bindings.rs`・起動の試験の前例 `crates/areka/src/session_tests/ghost_session_scope_rect_boot_tests.rs`・`crates/areka/src/mcp/get_property_tests.rs`・網羅台帳 `property.toml` の 4 行・`doc/COMPAT_ARCHITECTURE.md` §8。クレートの依存は増えない。emo-text にファイルを足さない。
+## 2026-12-11 棚卸55の再測定（main cf24ffd7）
+- **前提の変化**: `currentghost-property-tree` が着地した（PR#589）。`crates/areka-session/src/ghost_session_scope_rect.rs` は 356 行になり、OS の 1 回の読みから矩形の部分を答える形（`RectPart`・「窓の種類・部分・形」の表を `wire_reader` で登録）と `currentghost.balloon.count` が足された。4 葉の読み手は、この表の形と窓の印の表（`ScopeWindowTable`）をそのまま使える。網羅台帳 `property.toml` の `currentmonitor` の 4 行の持ち主は、もうこの spec（前の穴 ⑵ は済んだ）。`ghost_session_scope_scale.rs`（122・`currentmonitor.dpi`）と wintf の `monitor.rs`（438・`work_area`・`is_primary` は在り、色深度は無い）は前のまま。
+- **触るファイル**: 新しい読み手のファイル（例 `crates/areka-session/src/ghost_session_scope_monitor.rs`＋兄弟のテスト）か `ghost_session_scope_rect.rs`（356）の `wire_reader` の表・モジュールの宣言の `ghost_session.rs`（717）・束縛の指示書 `crates/tool-bindings/src/areka-session.txt`（92・`MonitorFromWindow` は在る・`GetMonitorInfoW` と色深度を読む呼び出しを足す）と `crates/areka-session/src/bindings.rs`（397・生成物）・起動の試験の前例 `crates/areka/src/session_tests/ghost_session_scope_rect_boot_tests.rs`（137）・`crates/areka/src/mcp/get_property_tests.rs`（675）・`property.toml` の 4 行・`doc/COMPAT_ARCHITECTURE.md` §8（表の末尾）。クレートの依存は増えない。emo-text にファイルを足さない。
 - **規模**: S（5〜8）のまま。
-- **先に要るもの**: 働きは無し。ただし `currentghost-property-tree`（v0.3.0）と `ghost_session.rs`・`ghost_session_scope_rect.rs`・`get_property_tests.rs`・`property.toml` の同じ 4 行（今の持ち主がその spec）を分け合う＝同じウェーブに置けない。v0.4.0 の割り込みとして取るのは `currentghost-property-tree` の着地の後。
+- **先に要るもの**: 無し（`currentghost-property-tree` は着地済み＝先頭）。
+- **ファイルの重なり**: 今の版の `balloon-scroll-fade`・`panic-report-log-reentry`・`taskbar-button` とは重ならない。`currentghost-property-others`（いつか）とは `get_property_tests.rs` を分け合う＝同じウェーブに置かない。
 - **静かな机・全体テストの比べ・長い走り**: どれも要らない。
-- **優先度の区分**: A（開発者が起票を頼んだ・台本「席替え」）。**要件定義のモデル**: Opus（`ghost_session_scope_rect.rs` の聞かれた時に読む口をなぞる）。
+- **優先度の区分**: A（開発者が起票を頼んだ・台本「席替え」）。**要件定義のモデル**: Opus（`ghost_session_scope_rect.rs` の聞かれた時に読む口と部分の表をなぞる）。
 - **分割の案**: 無し。**まとめ**: 無し。
-- **見つけた穴・古くなった記述**: ⑴ Current State と Boundary Candidates の `crates/areka/src/ghost_session_scope_*.rs` は `crates/areka-session/src/` の下に在る。⑵ `property.toml` の 4 行の持ち主が `currentghost-property-tree` のまま。⑶ 色深度（`bpp`）は wintf に無い＝OS に聞く。何を返すか（画面の 1 画素のビット数）は要件で決める。
+- **見つけた穴・古くなった記述**: ⑴ Current State と Boundary Candidates の `crates/areka/src/ghost_session_scope_*.rs` は `crates/areka-session/src/` の下に在る。⑵ 色深度（`bpp`）は wintf に無い＝OS に聞く。何を返すか（画面の 1 画素のビット数）は要件で決める。
