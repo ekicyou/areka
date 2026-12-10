@@ -114,3 +114,9 @@
 - 要件定義のモデル: Fable（選択肢の強調の帯は開発者に決めてもらう分かれ目・行送りの持ち主が替わる・先読みとの噛み合わせ）。
 - 議題: 棚卸㉑のまま（強調の帯を本文の高さに合わせるか行送り全体に合わせるか）。
 - 見つけた穴・古くなった記述: なし。
+
+## 申し送り（text-reveal-fade より）
+
+- ルビの字は親文字の序数の不透明度（`RevealSchedule::opacity_of`）を読み、親文字と同じ字の絵に描く（ルビの区間に親文字と同じ見分けの筆を差す）。
+- 行の TextLayout に効果を差すと DirectWrite が効果の境でカーニングを切る。text-reveal-fade はこれを字の位置の戻し（`MarkShift`）で戻している。ルビで効果を足して字の位置が動くなら同じ戻しを通す。
+- 根拠は `.kiro/specs/completed/text-reveal-fade/design.md` の Revalidation Triggers。

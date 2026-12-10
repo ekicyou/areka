@@ -110,3 +110,8 @@
 - 物語（演じている中身） → **演劇**（`type,play` の入れ物の「劇」とは別）
 - 名前の種類は 3 つ: モード（「〜モード」で値を渡し、続く）・命令（その場で 1 回）・ト書き（その 1 本に効く）。要件ではこの区別で名付ける。
 - pasta の取り決めの章（`book/src/reference/baseware-contract.md`）の見出しが 2 つ変わる: 「続き・早送り・高速再生」→「続き・進める・既読スキップ」、「並走」→「パラレル」。見出しへ飛ぶリンクを足すときは新しいアンカー（`#続き進める既読スキップ`・`#パラレル`）を使う。
+
+## 申し送り（text-reveal-fade より）
+
+- 進めた合図を配り終えた後、文字の相より前に `TextLayerRuntime::finish_fades` を呼ぶと、その時点までに届いた字が即座に不透明になる（呼んだ後に届いた字は普通にフェードする。置き直しで時刻が動いても不透明度は下がらない）。この口は text-reveal-fade が用意して試験済み（`finish_fades_settles_every_place_and_survives_an_origin_shift`）。呼ぶ側の結線はこの spec の持ち分。
+- 根拠は `.kiro/specs/completed/text-reveal-fade/design.md` の Revalidation Triggers。

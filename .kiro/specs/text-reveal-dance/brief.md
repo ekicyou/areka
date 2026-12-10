@@ -131,3 +131,10 @@
 - 物語（演じている中身） → **演劇**（`type,play` の入れ物の「劇」とは別）
 - 名前の種類は 3 つ: モード（「〜モード」で値を渡し、続く）・命令（その場で 1 回）・ト書き（その 1 本に効く）。要件ではこの区別で名付ける。
 - pasta の取り決めの章（`book/src/reference/baseware-contract.md`）の見出しが 2 つ変わる: 「続き・早送り・高速再生」→「続き・進める・既読スキップ」、「並走」→「パラレル」。見出しへ飛ぶリンクを足すときは新しいアンカー（`#続き進める既読スキップ`・`#パラレル`）を使う。
+
+## 申し送り（text-reveal-fade より）
+
+- 字の透明度の決まり（`RevealSchedule::fading`・`opacity_of`）・字の絵（見分けの筆で行を残りの絵と字の絵に焼き分ける）・フレームを起こし続ける口（`gate_time`・`wants_next_frame`）は text-reveal-fade で着地済み。字の絵に置き方の変換を足すか、行の字の受け手で字ごとの変換を掛けるかはこの spec が決める（字ごとに違う動きにするなら、組の分け方を動きの値にも広げる）。
+- 効果の境で DirectWrite がカーニングを切ることは `MarkShift` で戻している。動きのために効果を足すなら同じ戻しを通す。
+- 台本の指示 `\![text,reveal,…]` に語を足すときは、COMPAT §8 の登記と受け取り手の表の見本も直す。
+- 根拠は `.kiro/specs/completed/text-reveal-fade/design.md` の Revalidation Triggers。
