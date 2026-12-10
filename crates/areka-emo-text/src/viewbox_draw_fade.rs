@@ -9,10 +9,10 @@ use wintf::ecs::color::{ComposeMode, brush_color, prepare_dc};
 use wintf::ecs::types::ColorF;
 use wintf::numerics::RectF;
 
-use super::glyphs::{ColorPath, GlyphTarget, StruckLine, draw_layout_split};
+use super::glyphs::{ColorPath, GlyphTarget, MarkShift, StruckLine, draw_layout_split_at};
 use super::nodes::RecordedLine;
 use super::record::{LineInput, row_tiles, target_props};
-use super::render::{LineDraw, MarkerPaint, segment_text_range};
+use super::render::{LineDraw, MarkerPaint, segment_text_range, text_points};
 use super::underline::draws_bitmap_glyphs;
 use super::{ViewboxExecutor, color_f, device_err, none_err};
 use crate::TextLayerError;
@@ -128,7 +128,7 @@ impl ViewboxExecutor {
         self.fade_pictures.rows.clear();
     }
 
-    /// 行 `index` の薄れている途中の字へ見分けの筆を差す（無ければ空を返し、何も差さない）。
+    /// 行 `index` の薄れている途中の字へ見分けの筆を差し、差して動いた字を戻すずれと返す（無ければ空を返し、何も差さない）。
     ///
     /// 筆の色は `line_draw` がその字に差したのと同じ決め方（ホバー中の選択肢の字 → 装飾の色 → 既定の文字の色）で引く。
     pub(super) fn mark_fading(
@@ -138,19 +138,22 @@ impl ViewboxExecutor {
         resident: &Resident,
         font: &ResolvedFont,
         styles: &StyleTable,
-    ) -> Result<Vec<FadeMark>, TextLayerError> {
+        mode: WritingMode,
+    ) -> Result<(Vec<FadeMark>, MarkShift), TextLayerError> {
         let Some(fade) = self
             .line_fades
             .iter()
             .find(|f| f.line == index)
             .and_then(|f| LineFade::new(&f.glyphs))
         else {
-            return Ok(Vec::new());
+            return Ok(Default::default());
         };
         let (run, choice) = match &resident.content {
             ResidentContent::GlyphRun(run) => (run, None),
             ResidentContent::Choice(choice) => (&choice.run, Some(choice)),
-            ResidentContent::Image(_) | ResidentContent::Surface(_) => return Ok(Vec::new()),
+            ResidentContent::Image(_) | ResidentContent::Surface(_) => {
+                return Ok(Default::default());
+            }
         };
         let hover: Option<((u8, u8, u8), Vec<DWRITE_TEXT_RANGE>)> = choice.and_then(|choice| {
             let paint = choice.highlight?;
@@ -163,6 +166,12 @@ impl ViewboxExecutor {
             Some((paint.text, ranges))
         });
         let default = &font.looks.default;
+        let length = run
+            .glyphs
+            .iter()
+            .map(|g| g.text.encode_utf16().count() as u32)
+            .sum();
+        let before = text_points(layout, length)?;
         let mut marks: Vec<FadeMark> = Vec::new();
         for (group, (_, members)) in fade.groups().iter().enumerate() {
             let group = group as u32;
@@ -220,7 +229,11 @@ impl ViewboxExecutor {
                     .map_err(device_err("SetDrawingEffect(見分けの筆)"))?;
             }
         }
-        Ok(marks)
+        let after = text_points(layout, length)?;
+        Ok((
+            marks,
+            MarkShift::new(&before, &after, mode != WritingMode::HorizontalTb),
+        ))
     }
 
     /// 欄のある行を記録する（絵の覚えに当たれば焼かない）。
@@ -473,7 +486,7 @@ impl ViewboxExecutor {
             })
             .collect();
         let text_brush = draw.text_brush.as_interface::<ID2D1SolidColorBrush>();
-        let painted = draw_layout_split(
+        let painted = draw_layout_split_at(
             dc,
             &self.dwrite,
             &rest,
@@ -483,6 +496,7 @@ impl ViewboxExecutor {
             scale,
             color,
             &marked,
+            &draw.shift,
         )
         .and_then(|struck| {
             let mut pieces = line_pieces(draw, struck, scale, input.hover_text.as_ref())?;

@@ -14,14 +14,15 @@ use wintf::ecs::types::ColorF;
 use wintf::numerics::RectF;
 
 use super::decoration::{LineStyles, apply_color_ranges, apply_font_ranges, line_styles_into};
+use super::glyphs::MarkShift;
 use super::record::{LineInput, RecordScratch};
 use super::underline::collect_underlines;
 use super::{ViewboxExecutor, color_f, device_err};
 use crate::TextLayerError;
 use crate::actor::marker_bitmap;
 use crate::bindings::{
-    D2D1_ELLIPSE, DWRITE_TEXT_RANGE, ID2D1Bitmap1, ID2D1Brush, ID2D1DeviceContext,
-    ID2D1SolidColorBrush, IDWriteTextFormat, IDWriteTextLayout,
+    D2D1_ELLIPSE, DWRITE_HIT_TEST_METRICS, DWRITE_TEXT_RANGE, ID2D1Bitmap1, ID2D1Brush,
+    ID2D1DeviceContext, ID2D1SolidColorBrush, IDWriteTextFormat, IDWriteTextLayout,
 };
 use crate::canvas::GlyphRunContent;
 use crate::canvas::{ContentCanvas, Resident, ResidentContent};
@@ -306,8 +307,8 @@ impl ViewboxExecutor {
             None
         };
 
-        let marks = self
-            .mark_fading(index, &layout, resident, font, styles)
+        let (marks, shift) = self
+            .mark_fading(index, &layout, resident, font, styles, mode)
             .inspect_err(|_| self.line_store.forget(index))?;
         // 見分けの筆を差した後の失敗では行を捨てる（既定だけの行は次の描きが効果を解除しない）。
         let forget_marked = |exec: &mut Self| {
@@ -336,7 +337,7 @@ impl ViewboxExecutor {
                 .inspect_err(|_| self.line_store.forget(index))?
                 .into_iter()
                 .map(|recorded| {
-                    let rect = stroke_rect(&recorded.raw);
+                    let rect = unshift_stroke(stroke_rect(&recorded.raw), &shift, origin);
                     let rect = match pull {
                         Some((bound, shift)) => pull_inside_at(rect, row, mode, bound, shift),
                         None => rect,
@@ -370,6 +371,7 @@ impl ViewboxExecutor {
             strokes,
             markers,
             marks,
+            shift,
         }))
     }
 
@@ -584,6 +586,49 @@ pub(super) struct LineDraw {
     pub(super) markers: Vec<MarkerPaint>,
     /// 薄れている途中の字に差した見分けの筆（その字の無い行は空）。
     pub(super) marks: Vec<super::fade::FadeMark>,
+    /// 見分けの筆を差して動いた字を差す前の位置へ戻すずれ（動かなかった行は空）。
+    pub(super) shift: MarkShift,
+}
+
+/// 文字の位置 0..=`length` の行の座標（終わりの位置は最後の字の後ろの縁）。
+pub(super) fn text_points(
+    layout: &IDWriteTextLayout,
+    length: u32,
+) -> Result<Vec<Vector2>, TextLayerError> {
+    (0..=length)
+        .map(|position| {
+            let (at, trailing) = match position.checked_sub(1) {
+                Some(last) if position == length => (last, true),
+                _ => (position, false),
+            };
+            let (mut x, mut y) = (0.0, 0.0);
+            let mut metrics = DWRITE_HIT_TEST_METRICS::default();
+            // SAFETY: Windows API 境界。出力先は呼び出しの間生きている局所の値。
+            unsafe { layout.HitTestTextPosition(at, trailing, &mut x, &mut y, &mut metrics) }
+                .ok()
+                .map_err(device_err("HitTestTextPosition(見分けの筆)"))?;
+            Ok(Vector2 { x, y })
+        })
+        .collect()
+}
+
+/// 下線の両端を、見分けの筆を差す前の位置へ戻す（`origin` は下線を集めた原点）。
+fn unshift_stroke(rect: StrokeRect, shift: &MarkShift, origin: Vector2) -> StrokeRect {
+    if shift.is_empty() {
+        return rect;
+    }
+    let (start, end) = if shift.vertical() {
+        (rect.top - origin.y, rect.bottom - origin.y)
+    } else {
+        (rect.left - origin.x, rect.right - origin.x)
+    };
+    let (head, tail) = (shift.near(start), shift.near(end));
+    StrokeRect {
+        left: rect.left + head.x,
+        top: rect.top + head.y,
+        right: rect.right + tail.x,
+        bottom: rect.bottom + tail.y,
+    }
 }
 
 /// 印 1 つの塗り（画像の画素・合成スケール k の変換の下で塗る）。

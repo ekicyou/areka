@@ -55,6 +55,67 @@ pub(super) struct StruckLine {
     pub effect: Option<IUnknown>,
 }
 
+/// 見分けの筆を差して動いた字の位置を、差す前の位置へ戻すずれ（文字の位置ごと・行の座標）。
+///
+/// DirectWrite は効果の違う字の境でカーニングを切るので、差した後の行では境より後ろの字が差す前と違う所に来る。
+#[derive(Clone, Default)]
+pub(super) struct MarkShift {
+    /// 文字の位置ごとの（差した後の点, 差す前の点 − 差した後の点）。どの字も動かなかった行は空。
+    points: Vec<(Vector2, Vector2)>,
+    vertical: bool,
+}
+
+impl MarkShift {
+    /// 文字の位置ごとの差す前と差した後の点から作る（行の終わりの位置を含めて同じ数）。
+    pub(super) fn new(before: &[Vector2], after: &[Vector2], vertical: bool) -> MarkShift {
+        let points: Vec<_> = after
+            .iter()
+            .zip(before)
+            .map(|(a, b)| (*a, *b - *a))
+            .collect();
+        let moved = points
+            .iter()
+            .any(|(_, d)| d.x.abs() > 1e-4 || d.y.abs() > 1e-4);
+        MarkShift {
+            points: if moved { points } else { Vec::new() },
+            vertical,
+        }
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.points.is_empty()
+    }
+
+    pub(super) fn vertical(&self) -> bool {
+        self.vertical
+    }
+
+    /// 文字の位置 `position` から始まる字のずれ。
+    pub(super) fn at(&self, position: u32) -> Vector2 {
+        self.points
+            .get(position as usize)
+            .map_or(Vector2::zero(), |(_, d)| *d)
+    }
+
+    /// 差した後の行の中の向きの座標 `inline`（行の座標）にいちばん近い文字の位置のずれ。
+    pub(super) fn near(&self, inline: f32) -> Vector2 {
+        let along = |p: &Vector2| if self.vertical { p.y } else { p.x };
+        self.points
+            .iter()
+            .min_by(|a, b| {
+                (along(&a.0) - inline)
+                    .abs()
+                    .total_cmp(&(along(&b.0) - inline).abs())
+            })
+            .map_or(Vector2::zero(), |(_, d)| *d)
+    }
+
+    /// 行の中の向きの成分。
+    pub(super) fn inline(&self, v: Vector2) -> f32 {
+        if self.vertical { v.y } else { v.x }
+    }
+}
+
 /// 描いている最中に替わるもの。
 #[derive(Default)]
 struct Canvas {
@@ -67,6 +128,9 @@ struct Canvas {
     marked: Vec<(IUnknown, Option<ID2D1Bitmap1>)>,
     /// 塗らずに集めた打ち消し線（`None` ならその場で塗る）。
     struck: Option<Vec<StruckLine>>,
+    /// 字と打ち消し線を差す前の位置へ戻すずれと、`Draw` の原点。
+    shift: MarkShift,
+    origin: Vector2,
 }
 
 /// 行の的と、描いている最中の [`Canvas`]。
@@ -141,6 +205,7 @@ pub(super) fn draw_layout_as(
 ///
 /// 打ち消し線は塗らずに、届いた順に集めて返す（呼び手が字形の後に、区間の効果の筆で描き先を選んで塗る）。
 /// `marked` の絵は `rest` と同じ寸で、呼ぶ前に透明に消してある。戻ったとき的は `rest`、変換は `world`。
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_layout_split(
     dc: &ID2D1DeviceContext,
@@ -152,6 +217,26 @@ pub(super) fn draw_layout_split(
     world: Matrix3x2,
     color: ColorPath,
     marked: &[(&ID2D1SolidColorBrush, GlyphTarget<'_>)],
+) -> Result<Vec<StruckLine>> {
+    let shift = MarkShift::default();
+    draw_layout_split_at(
+        dc, factory, rest, layout, origin, brush, world, color, marked, &shift,
+    )
+}
+
+/// [`draw_layout_split`] に、見分けの筆を差して動いた字を差す前の位置へ戻すずれ `shift` を当てる。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_layout_split_at(
+    dc: &ID2D1DeviceContext,
+    factory: &IDWriteFactory2,
+    rest: &ID2D1Bitmap1,
+    layout: &IDWriteTextLayout,
+    origin: Vector2,
+    brush: &ID2D1SolidColorBrush,
+    world: Matrix3x2,
+    color: ColorPath,
+    marked: &[(&ID2D1SolidColorBrush, GlyphTarget<'_>)],
+    shift: &MarkShift,
 ) -> Result<Vec<StruckLine>> {
     let marked = marked
         .iter()
@@ -168,6 +253,8 @@ pub(super) fn draw_layout_split(
             color,
             marked,
             struck: Some(Vec::new()),
+            shift: shift.clone(),
+            origin,
             ..Canvas::default()
         }),
         ..Painter::new(dc, factory, rest, brush, world)?
@@ -583,7 +670,8 @@ impl Painter {
                 self.strikethrough(origin, angle, line, brush)
             });
         }
-        let (rect, transform) = self.stroke(origin, angle, line)?;
+        let (origin, line) = self.unshifted(origin, line)?;
+        let (rect, transform) = self.stroke(origin, angle, &line)?;
         let brush = self.brush(effect);
         if let Some(struck) = &mut self.canvas()?.struck {
             struck.push(StruckLine {
@@ -594,6 +682,38 @@ impl Painter {
             });
         }
         Ok(())
+    }
+
+    /// 走りの原点を差す前の位置へ戻す（`description` の無い走りは動かさない）。
+    fn glyph_origin(
+        &self,
+        origin: Vector2,
+        description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
+    ) -> Result<Vector2> {
+        // SAFETY: DirectWrite が `Draw` の間だけ渡す走りの説明（null は動かさない）。
+        let Some(description) = (unsafe { description.as_ref() }) else {
+            return Ok(origin);
+        };
+        Ok(origin + self.canvas()?.shift.at(description.textPosition))
+    }
+
+    /// 打ち消し線の始まりと終わりを差す前の位置へ戻す。
+    fn unshifted(
+        &self,
+        origin: Vector2,
+        line: *const DWRITE_STRIKETHROUGH,
+    ) -> Result<(Vector2, DWRITE_STRIKETHROUGH)> {
+        // SAFETY: DirectWrite が `Draw` の間だけ渡す線の値（null は弾く）。
+        let mut line = *unsafe { line.as_ref() }.ok_or(E_INVALIDARG)?;
+        let canvas = self.canvas()?;
+        let shift = &canvas.shift;
+        if shift.is_empty() {
+            return Ok((origin, line));
+        }
+        let start = shift.inline(origin - canvas.origin);
+        let (head, tail) = (shift.near(start), shift.near(start + line.width));
+        line.width += shift.inline(tail) - shift.inline(head);
+        Ok((origin + head, line))
     }
 
     /// 打ち消し線の矩形と、それを塗る変換。
@@ -698,8 +818,9 @@ impl IDWriteTextRenderer_Impl for ArtRenderer_Impl {
         description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         effect: Ref<IUnknown>,
     ) -> HRESULT {
-        let (at, angle) = (Vector2 { x, y }, DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES);
+        let angle = DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES;
         let drawn = self.0.routed(effect.as_ref(), |brush| {
+            let at = self.0.glyph_origin(Vector2 { x, y }, description)?;
             self.0.glyph_run(at, angle, mode, run, description, brush)
         });
         self.0.noted(drawn).into()
@@ -757,8 +878,8 @@ impl IDWriteTextRenderer1_Impl for ArtRenderer_Impl {
         description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         effect: Ref<IUnknown>,
     ) -> HRESULT {
-        let at = Vector2 { x, y };
         let drawn = self.0.routed(effect.as_ref(), |brush| {
+            let at = self.0.glyph_origin(Vector2 { x, y }, description)?;
             self.0.glyph_run(at, angle, mode, run, description, brush)
         });
         self.0.noted(drawn).into()

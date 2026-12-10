@@ -119,6 +119,73 @@ fn a_failure_after_marking_leaves_no_marker_for_the_next_draw() {
     rig.keep(exec);
 }
 
+/// 行の文字の位置 `position` の行の中の向きの座標（横書きは x）。
+fn inline_at(layout: &crate::bindings::IDWriteTextLayout, position: u32) -> f32 {
+    let (mut x, mut y) = (0.0, 0.0);
+    let mut metrics = crate::bindings::DWRITE_HIT_TEST_METRICS::default();
+    // SAFETY: Windows API 境界。出力先は呼び出しの間生きている局所の値。
+    unsafe { layout.HitTestTextPosition(position, false, &mut x, &mut y, &mut metrics) }
+        .ok()
+        .expect("HitTestTextPosition");
+    x
+}
+
+/// 効果の境はカーニングを切るので、カーニングの組を違う組の見分けの筆で割った行は、割れた後ろの字を
+/// 差す前の位置へ戻すずれを持つ。同じ組の筆なら割れず、ずれは空。
+#[test]
+fn splitting_a_kerned_pair_records_the_shift_back_to_the_unmarked_position() {
+    let mut rig = Rig::new();
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    let model = areka_parsers::balloon::parse_str(
+        "font.name,Segoe UI
+font.height,24
+",
+        None,
+    );
+    let font = ResolvedFont::resolve(&model);
+    let region = TextRegion::resolve(&model, (400, 40), MODE);
+    let (canvas, _) = build(&glyph_items("To"), &region, MODE, 24.0);
+    let format = exec.ensure_format(&font, MODE).expect("書式が作れる");
+    let draw = |exec: &mut ViewboxExecutor, fades: Vec<(usize, f32)>| {
+        exec.set_line_fades(fade_of(fades));
+        exec.line_draw(
+            0,
+            &canvas.residents[0],
+            &format,
+            &font,
+            MODE,
+            &StyleTable::default(),
+            1.0,
+            0.0,
+            None,
+        )
+        .expect("描きの部品")
+        .expect("字のある行")
+    };
+    let plain = draw(&mut exec, Vec::new());
+    let unmarked = inline_at(&plain.layout, 1);
+    assert!(plain.shift.is_empty(), "筆を差さない行はずれを持たない");
+
+    let together = draw(&mut exec, vec![(0, 0.5), (1, 0.5)]);
+    assert!(
+        together.shift.is_empty(),
+        "同じ組の筆はカーニングを切らない"
+    );
+
+    let apart = draw(&mut exec, vec![(0, 0.5), (1, 0.25)]);
+    let moved = inline_at(&apart.layout, 1);
+    assert!(
+        (moved - unmarked).abs() > 0.5,
+        "前提: 違う筆の境で T–o のカーニングが切れる（{unmarked} → {moved}）"
+    );
+    let back = moved + apart.shift.at(1).x;
+    assert!(
+        (back - unmarked).abs() < 1e-3,
+        "ずれで差す前の位置へ戻る（{back} ≠ {unmarked}）"
+    );
+    rig.keep(exec);
+}
+
 /// 1 行目を、行の鍵に `fades` の欄を入れて焼き分けの記録へ通す（描き手にも同じ字を渡す）。
 fn record_fading(
     exec: &mut ViewboxExecutor,
