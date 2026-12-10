@@ -3,6 +3,7 @@
 """ヒープの記録から Extents の段を経路と寿命に分ける道具の入口（核は `heap_map.py`）。
 
     python tools/perf/heap-map.py <heap.etl> --out <dir> [--symbol-path <dir>] [--step-gap-sec 5] [--bins 2,4,...,21]
+        [--no-stack]
     python tools/perf/heap-map.py --selftest
     python tools/perf/heap-map.py --dump <dumper.txt> --tracestats <tracestats.txt> --out <dir> [...]
 
@@ -12,6 +13,8 @@ ETL からは `xperf -a tracestats` と `xperf -symbols -a dumper` を 1 回ず�
 最後の 1 行 `HEAP-MAP RESULT ...` だけを出す。
 終了コード: 0 読めた／1 xperf が非 0・記録が読めない／3 引数の誤り・`--out` が既に在る・ETL から読む時に
 `--out` が作業木の `target\\` の外／4 地図に要る出来事の欠けか失った buffer・event が 0 でない（ファイルは書かない）。
+`--no-stack` は経路を取らない記録を読む。`Stack` を要る種類から外すだけで、段・Extents・留め具は同じ規則で出し、
+帰し方は全部経路なしになる。
 """
 
 from __future__ import annotations
@@ -121,9 +124,10 @@ def scan(lines: Iterable[str], headers: dict[str, tuple[str, ...]], hm: heap_map
     return count, last_ms
 
 
-def missing_kinds(headers: dict[str, tuple[str, ...]], counts: collections.Counter[str] | None) -> list[str]:
-    return [k for k in REQUIRED_KINDS
-            if k not in headers or (counts is not None and k in NONZERO_KINDS and counts[k] == 0)]
+def missing_kinds(headers: dict[str, tuple[str, ...]], counts: collections.Counter[str] | None,
+                  no_stack: bool = False) -> list[str]:
+    return [k for k in REQUIRED_KINDS if not (no_stack and k == "Stack")
+            and (k not in headers or (counts is not None and k in NONZERO_KINDS and counts[k] == 0))]
 
 
 def default_bins(last_ms: float) -> list[float]:
@@ -132,12 +136,14 @@ def default_bins(last_ms: float) -> list[float]:
     return [float(t) for t in range(2, end, 2)] + [float(end)]
 
 
-def result_fields(code: int, steps: list[heap_map.Step] | None, lost: tuple[int, int], missing: list[str]) -> str:
+def result_fields(code: int, steps: list[heap_map.Step] | None, lost: tuple[int, int], missing: list[str],
+                  no_stack: bool) -> str:
     steps = steps or []
     return (f"code={code} steps={len(steps)} areka_steps={sum(s.attributed_to == 'areka' for s in steps)} "
             f"external_steps={sum(s.attributed_to == 'external' for s in steps)} "
             f"unpinned_steps={sum(s.unpinned for s in steps)} no_stack_steps={sum(s.no_stack for s in steps)} "
-            f"lost_buffers={lost[0]} lost_events={lost[1]} missing={','.join(missing) or 'none'}")
+            f"lost_buffers={lost[0]} lost_events={lost[1]} missing={','.join(missing) or 'none'} "
+            f"no_stack_mode={int(no_stack)}")
 
 
 def _xperf() -> str:
@@ -203,6 +209,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--symbol-path", type=Path)
     parser.add_argument("--step-gap-sec", type=float, default=5.0)
     parser.add_argument("--bins", type=_bins)
+    parser.add_argument("--no-stack", action="store_true")
     args = parser.parse_args(argv)
     if (args.etl is None) == (args.dump is None):
         parser.error("give exactly one of <heap.etl> or --dump")
@@ -245,9 +252,9 @@ def run(args: argparse.Namespace) -> int:
     scanned = False
     try:
         headers = read_headers(lines)
-        missing = missing_kinds(headers, None)
+        missing = missing_kinds(headers, None, args.no_stack)
         if missing or any(lost):
-            return _finish(EXIT_INCOMPLETE, None, lost, missing, NA)
+            return _finish(EXIT_INCOMPLETE, None, lost, missing, NA, args.no_stack)
         _progress(f"READ source={'etl' if dumper else 'dump'}")
         started = time.perf_counter()
         count, last_ms = scan(lines, headers, hm)
@@ -261,12 +268,12 @@ def run(args: argparse.Namespace) -> int:
             code = dumper.close(kill=not scanned)
     if dumper is not None and code != 0:
         raise ToolError(EXIT_XPERF, f"xperf dumper failed (code={code}): {' | '.join(dumper.err_tail).strip()}")
-    missing = missing_kinds(headers, hm.kind_counts)
+    missing = missing_kinds(headers, hm.kind_counts, args.no_stack)
     if missing:
-        return _finish(EXIT_INCOMPLETE, None, lost, missing, NA)
+        return _finish(EXIT_INCOMPLETE, None, lost, missing, NA, args.no_stack)
     steps = hm.steps(args.step_gap_sec)
     bins = args.bins or default_bins(last_ms)
-    fields = result_fields(EXIT_OK, steps, lost, [])
+    fields = result_fields(EXIT_OK, steps, lost, [], args.no_stack)
     texts = {STEPS_FILE: heap_map.render_steps(steps), PINS_FILE: heap_map.render_pins(steps),
              EXTENTS_FILE: heap_map.render_extents(hm, bins), SUMMARY_FILE: _summary(fields, hm, args, bins)}
     args.out.mkdir(parents=True)
@@ -277,8 +284,8 @@ def run(args: argparse.Namespace) -> int:
 
 
 def _finish(code: int, steps: list[heap_map.Step] | None, lost: tuple[int, int], missing: list[str],
-            out: str) -> int:
-    print(f"HEAP-MAP RESULT {result_fields(code, steps, lost, missing)} out={out}")
+            out: str, no_stack: bool) -> int:
+    print(f"HEAP-MAP RESULT {result_fields(code, steps, lost, missing, no_stack)} out={out}")
     return code
 
 
@@ -291,10 +298,10 @@ def main(argv: list[str]) -> int:
         return run(_parse_args(argv))
     except ToolError as exc:
         sys.stderr.write(f"heap-map: {_ascii(exc)}\n")
-        return _finish(exc.code, None, (0, 0), [], NA)
+        return _finish(exc.code, None, (0, 0), [], NA, "--no-stack" in argv)
     except OSError as exc:
         sys.stderr.write(f"heap-map: {_ascii(exc)}\n")
-        return _finish(EXIT_XPERF, None, (0, 0), [], NA)
+        return _finish(EXIT_XPERF, None, (0, 0), [], NA, "--no-stack" in argv)
 
 
 if __name__ == "__main__":

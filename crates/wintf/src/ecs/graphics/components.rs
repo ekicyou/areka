@@ -228,8 +228,10 @@ pub struct SurfaceGraphics {
     /// brush を保持し損ねると surface が解放され黒画像化するため、寿命をここで固定する。
     brush: Option<CompositionSurfaceBrush>,
     pub size: (u32, u32),
-    /// 描画面ごとの入れ物。描画面の入れ替えと放しで一緒に放す。
+    /// 描画面ごとの入れ物。描画面の入れ替えで控えへ移し、放しで一緒に放す。
     composite: Option<SurfaceComposite>,
+    /// 描画面を入れ替えたときに外した入れ物。次に作る回に大きさを直して使う（絵を作る回を減らす）。
+    spare: Option<SurfaceComposite>,
     /// 入れ物を持ったことがあるか（全部の理由の「初めて」と「作り直し」の見分け）。
     /// 入れ物を捨てても `set_surface`・`clear` でも戻さない。
     composed_before: bool,
@@ -268,6 +270,7 @@ impl SurfaceGraphics {
             brush: Some(brush),
             size,
             composite: None,
+            spare: None,
             composed_before: false,
             alpha_unreadable_reported: AtomicBool::new(false),
             tone: SurfaceTone::default(),
@@ -312,6 +315,11 @@ impl SurfaceGraphics {
         self.composite.as_ref()
     }
 
+    /// 今の入れ物か、無ければ控えの入れ物を抜き出す（係が大きさを直して使い回す）。
+    pub(crate) fn take_composite(&mut self) -> Option<SurfaceComposite> {
+        self.composite.take().or_else(|| self.spare.take())
+    }
+
     /// 入れ物の置き場（係だけが `bypass_change_detection` の下で使う）
     pub(crate) fn composite_slot(&mut self) -> &mut Option<SurfaceComposite> {
         &mut self.composite
@@ -331,7 +339,7 @@ impl SurfaceGraphics {
         self.brush.as_ref()
     }
 
-    /// Surface と brush を設定（既存のコンポーネントを直接更新・入れ物は放す）
+    /// Surface と brush を設定（既存のコンポーネントを直接更新・入れ物は控えへ移す）
     ///
     /// commands.insert()の代わりにこのメソッドを使用することで、
     /// 同一フレーム内で変更が即座に反映される。
@@ -345,7 +353,9 @@ impl SurfaceGraphics {
         self.inner = Some(surface);
         self.brush = Some(brush);
         self.size = size;
-        self.composite = None;
+        if let Some(c) = self.composite.take() {
+            self.spare = Some(c);
+        }
     }
 
     /// Surface と brush と入れ物をクリア（装置の失いでの無効化もこの口を使う）
@@ -357,6 +367,7 @@ impl SurfaceGraphics {
         self.brush = None;
         self.size = (0, 0);
         self.composite = None;
+        self.spare = None;
     }
 }
 

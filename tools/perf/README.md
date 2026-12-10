@@ -23,6 +23,7 @@
 **待機の CPU の内訳を採る道具** `idle-breakdown.py`（見本は `fixtures-breakdown/`）は第 18 節で扱います
 （spec `idle-cpu-load`・対応する要件 4.6）。
 **待機のヒープの記録を取る道具** `heap-trace.ps1` は第 20 節で扱います（spec `idle-memory-growth`）。
+**待機のトークの伸びを 15 分で測る仕掛け** `talk-rig.ps1`・`talk_rig.py` は第 22 節で扱います（spec `idle-talk-growth`）。
 
 どの道具からも読まれ、単独では動かさない兄弟の部品もここにあります。`perf_lines.py` はログの行と
 `cpu.csv` の読み方（`judge-perf.py`・`perf-rank.py`・`perf-compare.py`・`judge-followup.py` と
@@ -109,6 +110,7 @@ python tools/perf/judge-perf.py --selftest
 | 長時間 | `long` | 25 分 | **最初のベースラインと、最後の合格判定の 2 回だけ** |
 | 1 時間 | `hour` | 60 分 | **待機のメモリ（private ヒープ）が頭打ちか増え続けるかの判定**。使い方は第 19 節 |
 | 調べ | `probe` | 36 分 | 判定に使わない調べの走り（静寂の確認は要らない）。`heap-trace.ps1` が使う。第 20 節 |
+| 仕掛け | `rig` | 13 分 | 判定に使わない測りの仕掛けの走り（静寂の確認は要らない）。`talk-rig.ps1` が使う。第 22 節 |
 
 長時間水準は「20 分を超えて CPU が上がり続けないか」を見るためにあります。これは
 最初と最後にだけ必要な問いなので、途中の測り直しで毎回 25 分を使うことはしません。
@@ -1617,12 +1619,12 @@ pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -OutDir <work
 `heap-trace.ps1` が、§19 と同じ条件で長さだけ短い調べの走り（`-Profile probe -Build release`・静寂の引数も
 `-Companions` も無し・SSP なし）を裏で始め、起こした areka の pid に対して、定常の始まり
 （areka の起動 + 60 秒＝`judge-perf.py` の `WARMUP_EXCLUDE_SEC`）から 10 分たったところで記録を始め、
-20 分たったら次の `steady_talk_done` の 30 秒後（印が 120 秒来なければそのまま）に止めて、
+20 分たったら次の `steady_talk_done` を見た時点ですぐ（印が 120 秒来なければそのまま）止めて、
 走りの終わりを待ちます。机は取りません（メモリを観測するだけの走り）。
 
 - `probe` は `invoke-perf-run.ps1` の判定に使わない水準で、areka は起動から 36 分（`SMOKE_EXIT_MS_PROBE` = 2,160,000 ms）で
-  自動で終わります。静寂の確認は要りません（`hour` と同じ）。記録を止めるのは遅くとも起動から 2,010 秒
-  （60 + 600 + 1,200 + 120 + 30）で、止めとまとめの間も areka が動いているように余裕を取っています
+  自動で終わります。静寂の確認は要りません（`hour` と同じ）。記録を止めるのは遅くとも起動から 1,980 秒
+  （60 + 600 + 1,200 + 120）で、止めとまとめの間も areka が動いているように余裕を取っています
   （`heap-trace.ps1 -SelfTest` の `run_outlives_latest_stop`・`probe_run_sec_matches_runner` が確かめる）。
 - 全部で約 37 分です（areka の 36 分と走りの前後の確かめ。まとめは areka の終わりを待つ間に済みます）。
   `heap-1` は `-Profile hour`（60 分）で取ったため、記録を止めた後も約 29 分走り続けました。
@@ -1647,8 +1649,11 @@ pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -SelfTest
   同じ行を `heap-trace.txt` の末尾にも足します（ファイルを見て待つときは、この行が出たら終わり）。
 - 置き場の空きは約 6.5 GB 要ります（`heap-1` では `heap.raw.etl` 3.0 GB・まとめた `heap.etl` 3.3 GB・`kernel.etl` 0.18 GB）。
   読むのはまとめた `heap.etl` だけなので、止めてまとめた後は `heap.raw.etl` と `kernel.etl` を消してかまいません。
-- 止める時刻は「20 分の後の最初の `steady_talk_done` の 30 秒後」で、トークの間隔（`heap-1` では始まりどうしが約 15〜30 秒）より
-  長いので、止めたときに次のトークの途中や、その直後の段の途中であることがあります。道具はそれを避けません。
+- 止める時刻は「20 分の後の最初の `steady_talk_done` を見た時点」です。止めの依頼から記録が実際に止まるまで
+  仲介役では約 8〜30 秒（走りで違う）かかるので、印の後に待ちを足すと 60〜90 秒間隔のトークでも次のトークの最中に落ち、
+  走り中の山を段に数えます。依頼の時刻は `heap-trace.txt` の
+  `stop_request_utc` です。トークの間隔が止めの遅れより短い（`heap-1` の約 15〜30 秒など）と、それでも次のトークの途中に
+  落ちることがあります。
   読む前に、記録の終わり（`xperf -i <heap-1>\heap.etl -a tracestats` の `End time`）の前後の `steady_talk`／`steady_talk_done` と
   `procs.csv` の private を見て、終わりにトークや段がかかっていたかを記録に書きます（`heap-trace.txt` の `trace_stop_utc` は
   止めのコマンドが返った時刻で、記録の終わりより少し後です）。
@@ -1721,8 +1726,11 @@ python <worktree>\tools\perf\heap-map.py --selftest
 - 終了コード: 0 読めた／1 xperf が非 0・記録が読めない／3 引数の誤り（`--out` が在る・ETL からの `--out` が `target\` の外・
   `--dump` に `--tracestats` が無い など）／4 地図に要る出来事の欠け（`HeapAlloc`／`HeapFree`／`HeapExtend`／`HeapContract`／`Stack` の
   頭の行が無い、または `HeapAlloc`・`Stack` が 0 件）か、失った buffer・event が 0 でない（ファイルは書かない）。
+- `--no-stack`: 呼出スタックを取らない記録（`heap-trace.ps1 -NoStack`）を読む。`Stack` を要る種類と 0 でない種類から外す。
+  段と Extents と留め具の数は同じ規則で出すが、帰し方は全部 `(no stack)` になるので、`areka_steps` は段の数として読み、帰属には使わない。
 - 最後の行: `HEAP-MAP RESULT code=<n> steps=… areka_steps=… external_steps=… unpinned_steps=… no_stack_steps=… lost_buffers=… lost_events=…
-  missing=<欠けた種類のコンマ区切り or none> out=<出力先 or ->`。
+  missing=<欠けた種類のコンマ区切り or none> no_stack_mode=<0|1> out=<出力先 or ->`。
+  - `no_stack_mode`: `--no-stack` で読んだとき 1。
   - `unpinned_steps`: 範囲に入った塊が記録の終わりまでに全部解放され、留め具が 0 の段（帰し方は範囲が最も埋まった時点の塊で付く）。
   - `no_stack_steps`: 帰し方に使う塊に `unknown`（経路が採れなかった塊）が混じる段。
   - `missing=`・`lost_events=` が出ていれば、その記録で段を語らない（取り直す）。
@@ -1730,8 +1738,9 @@ python <worktree>\tools\perf\heap-map.py --selftest
 ### 記録の窓の長さ（`heap-trace.ps1 -DelayMinutes` / `-TraceMinutes`）
 
 - `-DelayMinutes`（既定 10）: 定常の始まり（areka の起動 + 60 秒）から記録を始めるまでの分。
-- `-TraceMinutes`（既定 20）: 記録を始めてから止めるまでの分（止めるのは、その後の最初の `steady_talk_done` の 30 秒後）。
+- `-TraceMinutes`（既定 20）: 記録を始めてから止めるまでの分（止めるのは、その後の最初の `steady_talk_done` を見た時点）。
 - 直しを繰り返す間は短い窓（例: `-TraceMinutes 6`）で回してよい。**判定に使う記録は既定の窓（10／20）で取る**。
+  測りの 1 回を 15 分以内に収める決まりの下では、判定の記録も `-Profile rig`（13 分の走り）と、その中に収まる短い窓（例: `-DelayMinutes 4 -TraceMinutes 5`）で取る。
 - 窓が `probe` の終わり（起動から 36 分）に収まらない指定（`-DelayMinutes 0`・`-TraceMinutes 40` など）は始める前に断る。
 - まとめた `heap.etl` ができた時点で `HEAP-TRACE TRACE-DONE trace_stop=<UTC> etl=<heap.etl の絶対パス>` の行を出し、`heap-trace.txt` にも足す
   （走りはそのまま続く）。この行が出たら、走りの終わりを待たずに `heap-map.py` で読める。
@@ -1739,3 +1748,49 @@ python <worktree>\tools\perf\heap-map.py --selftest
 ```powershell
 pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -TraceMinutes 6 -OutDir <worktree>\target\perf\<spec>\heap-short-1
 ```
+
+---
+
+## 22. 待機のトークの伸びを 15 分で測る仕掛け（talk-rig・spec idle-talk-growth）
+
+トークあり（間隔 10 秒）とトークなし（間隔 86400 秒）の 13 分の走り（`-Profile rig`）を同時に起こし、トーク 1 回あたりに
+残る量・トークによらない 1 分あたりの増え・残る段の数を出します。判定に使う走りではありません（判定は 1 時間の走り・第 19 節）。
+机・静寂の確かめは使いません（メモリだけの観測）。xperf は仲介役（第 20 節 `-Broker`）が起こすので昇格は要りません。
+
+```powershell
+# 1 回（約 15 分）。-BinDir は areka.exe・areka.pdb・areka-shiori-host.x86.exe の組のフォルダ
+pwsh -NoProfile -File <worktree>\tools\perf\talk-rig.ps1 -BinDir <dir> -Name exe-base [-HourPerTalkKb 6.8]
+
+# 帰属のための経路つきの短い記録（記録は起動から 3〜7 分。段の数は出さず、heap-map の出力先を示す）
+pwsh -NoProfile -File <worktree>\tools\perf\talk-rig.ps1 -BinDir <dir> -Name stack-1 -WithStack
+
+# 2 本を同時に起こせないときの退き道（トークありの後にトークなしを回す・約 27 分）。
+# -OffRun <前の走りの off\> を足すと、トークなしは回さずその走りを読みに使う
+pwsh -NoProfile -File <worktree>\tools\perf\talk-rig.ps1 -BinDir <dir> -Name only-1 -TalkOnly [-OffRun <dir>]
+
+# 道具の点検（areka も xperf も起こさない。0 緑／1 赤）
+pwsh -NoProfile -File <worktree>\tools\perf\talk-rig.ps1 -SelfTest
+```
+
+- 検体は `-SourceGhost`（既定 `<worktree>\target\nar-samples\manual\emo2`。`cargo run -p sample-ghost-kit --bin nar-sample-path -- emo2`
+  で作る）の根をまるごと写し、写しの `ghost\emo2\ghost\master\pasta.toml` の `[ghost]` の `talk_interval_min`・`talk_interval_max` だけを
+  書き換えて読み返します。写しの `ghost\master\profile\pasta\save\` は消します（保存した間隔が `pasta.toml` より勝つため）。元の検体は変えません。
+- 時間の目安: 起動から定常まで約 1 分・温め 2 分・記録は起動から 3〜9 分（経路なし）・走りの終わりは 13 分・読みは 1 分以内。
+
+出力（`<worktree>\target\perf\idle-talk-growth\<Name>\` の下。在れば断る）:
+
+| 置き場 | 中身 |
+|---|---|
+| `on\` | トークありの走り（`procs.csv`・`run.log`・`heap.etl`・`heap-trace.txt`）と `heap-map\`（`--no-stack` で読んだ段） |
+| `off\` | トークなしの走り |
+| `bin-on\`・`bin-off\`・`ghost-on\`・`ghost-off\` | 走りごとの実行体の組と検体の写し |
+| `talk-rig-detail.txt` | 1 分ごとの底（あり・なし）・窓の中のトークの時刻・段の一覧の写し |
+| `heap-trace.out.txt`・`off.runner.txt` | 2 本の走りの端末の出力 |
+
+- 端末の最後の 3 行は `talk_rig.py` の `TALK-RIG SPLIT …`・`TALK-RIG HEAP …`・`TALK-RIG RESULT code=<n> name=… elapsed_sec=… talks_on=… talks_off=…
+  per_talk_kb=… on_per_talk_kb=… off_per_min_kb=… predicted_slope=… steps=… extents_per_talk_kb=… lost_buffers=… lost_events=… match=… ratio=… missing=… out=…`。
+  - `per_talk_kb`: (あり の増え − なし の増え) ÷ (トーク数の差)。直しの採否に使う。
+  - `on_per_talk_kb`: ありの増え ÷ ありのトーク数。`-HourPerTalkKb`（1 時間の走りの `per_talk_kb`）と比べ、±30% の内なら `match=yes`。
+  - `off_per_min_kb`: トークによらない 1 分あたりの増え。`steps`: 経路なしの記録の段の数（`-WithStack` では `-`）。
+- 終了コード: 0 成功／1 道具の失敗（走りが早く終わった・xperf や heap-map の失敗）／3 引数・前提の不正（出力先が在る・`target\` の外・
+  組や検体が欠ける・間隔の読み返しが違う）／4 数えるのに要る出来事の欠け（`missing=` に種類。部分の数は出さない）。

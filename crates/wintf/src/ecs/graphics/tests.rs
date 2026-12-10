@@ -173,6 +173,35 @@ mod surface_composite_lifetime_tests {
         assert!(sg.composite().is_none(), "描画面を放した後に入れ物が残る");
     }
 
+    // 描画面を入れ替えた後の入れ物は控えに移り、次に作る回に同じ入れ物が戻る。放すと控えも消える。
+    #[test]
+    fn set_surface_keeps_the_composite_for_reuse_and_clear_drops_it() {
+        unsafe {
+            let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
+        }
+        let core = GraphicsCore::new().expect("GraphicsCore作成失敗");
+        let resource = WucGraphicsResource::new(core.d2d_device().expect("d2d").get())
+            .expect("WucGraphicsResource");
+        let (s1, b1) = make_surface(&resource, 16, 16);
+        let (s2, b2) = make_surface(&resource, 24, 20);
+        let (s3, b3) = make_surface(&resource, 16, 16);
+
+        let mut sg = SurfaceGraphics::new(s1, b1, (16, 16));
+        assert!(sg.take_composite().is_none(), "入れ物も控えも無い");
+        fill_composite(&mut sg);
+        let bitmap = sg.composite().unwrap().bitmap().clone();
+        sg.set_surface(s2, b2, (24, 20));
+        assert!(sg.composite().is_none());
+        let kept = sg.take_composite().expect("控えの入れ物");
+        assert_eq!(kept.bitmap(), &bitmap, "同じ入れ物");
+        assert!(sg.take_composite().is_none(), "控えは 1 度だけ戻る");
+
+        *sg.composite_slot() = Some(kept);
+        sg.set_surface(s3, b3, (16, 16));
+        sg.clear();
+        assert!(sg.take_composite().is_none(), "放した後に控えが残る");
+    }
+
     // 入れ物を作る回の理由: 初めての作成は First、捨てた後・同じ大きさで
     // 描画面を差し替えた後の作成は Recreated。
     #[test]
