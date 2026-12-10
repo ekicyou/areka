@@ -243,7 +243,7 @@
 | バルーンのリンク | A | 本タスク | 本文の中のどこを押せばよいか分からない＝「話す」の受け口 |
 | 選択肢の目印 | A | 本タスク | 選択肢が並んでも今どれを選んでいるかが見えない＝「話す」の受け口 |
 | バルーンの付属画像 | A | 本タスク | 続きがあるのか押すのを待たれているのかが示されず、利用者がバルーンの前で止まる＝「話す」 |
-| 窓の配置と重なり | A | 本タスク | 起動のたびに画面の同じ隅へ出て、相方が本体の後ろに隠れたまま出てこない＝「そこにいて」 |
+| 窓の配置と重なり | A | 本タスク | 台本で位置を動かす指示が効かず、相方が本体の後ろに隠れたまま出てこない＝「そこにいて」 |
 | 入力窓とダイアログ | A | 本タスク | 名前や答えを尋ねる場面で窓が出ず会話が止まる＝初期配置が段階 A に置く「名前を尋ねて覚える」の相手側 |
 | 動作モードの出入り | A | 本タスク | 割り込みを止める型に入れず、長い台詞の途中で撫でられて話が飛ぶ＝「触れて、話す」 |
 | キーとゲームパッド | A | 本タスク | キーを叩いてもゴーストに届かず手応えが返らない＝「触れて」（もう一方の候補は 2-5 の裁定候補 5） |
@@ -991,8 +991,8 @@ not_applicable = 0
 
 [[barrier]]
 page = "list_shiori_resource"
-implemented = 16
-vocabulary_only = 143
+implemented = 28
+vocabulary_only = 131
 degraded = 0
 absent = 0
 alias = 0
@@ -1023,10 +1023,10 @@ not_applicable = 0
 ```toml
 [[barrier]]
 page = "descript_ghost"
-implemented = 26
+implemented = 38
 vocabulary_only = 0
 degraded = 7
-absent = 41
+absent = 29
 alias = 0
 not_applicable = 0
 
@@ -1041,10 +1041,10 @@ not_applicable = 0
 
 [[barrier]]
 page = "descript_shell"
-implemented = 24
+implemented = 36
 vocabulary_only = 1
 degraded = 5
-absent = 72
+absent = 60
 alias = 0
 not_applicable = 0
 

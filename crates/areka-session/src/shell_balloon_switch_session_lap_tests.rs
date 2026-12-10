@@ -22,7 +22,9 @@ use wintf::ecs::WindowPos;
 
 use super::shell_balloon_switch_session_lap_test_support::*;
 use crate::boot_resolve::read_last_shell;
-use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use crate::ghost_switch_test_support::{
+    FakeShiori, SwitchRig, standard_script, with_boot_default_positions,
+};
 use crate::shell_balloon_switch::{
     SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
@@ -266,7 +268,7 @@ fn script_shell_switch_round_trips_with_raise_event() {
                 true,
                 true,
                 1,
-                vec![
+                with_boot_default_positions(vec![
                     "NOTIFY OnInitialize".to_owned(),
                     "GET username".to_owned(),
                     "GET OnBoot".to_owned(),
@@ -279,7 +281,7 @@ fn script_shell_switch_round_trips_with_raise_event() {
                     "GET OnShellChanging".to_owned(),
                     "GET OnTranslate".to_owned(),
                     "GET OnShellChanged".to_owned(),
-                ]
+                ])
             ),
             (
                 vec![
@@ -412,14 +414,14 @@ fn plain_script_shell_switch_skips_changing_and_waits_for_the_script_end() {
         ),
         (
             (true, true, true, true, (true, Some("built"), false), true),
-            vec![
+            with_boot_default_positions(vec![
                 "NOTIFY OnInitialize".to_owned(),
                 "GET username".to_owned(),
                 "GET OnBoot".to_owned(),
                 "GET OnTranslate".to_owned(),
                 "NOTIFY basewareversion".to_owned(),
                 "GET OnShellChanged".to_owned(),
-            ],
+            ]),
             vec![vec![
                 SECOND.to_owned(),
                 "A".to_owned(),
@@ -501,7 +503,7 @@ fn menu_switch_to_the_current_shell_rebuilds_and_raises_both_events() {
         ),
         (
             (true, true, SkinVerdict::Accepted, true),
-            vec![
+            with_boot_default_positions(vec![
                 "NOTIFY OnInitialize".to_owned(),
                 "GET username".to_owned(),
                 "GET OnBoot".to_owned(),
@@ -509,7 +511,7 @@ fn menu_switch_to_the_current_shell_rebuilds_and_raises_both_events() {
                 "NOTIFY basewareversion".to_owned(),
                 "GET OnShellChanging".to_owned(),
                 "GET OnShellChanged".to_owned(),
-            ],
+            ]),
             (
                 vec![vec![master_name.clone(), master_name.clone(), path.clone()]],
                 vec![vec![master_name, "A".to_owned(), path]],

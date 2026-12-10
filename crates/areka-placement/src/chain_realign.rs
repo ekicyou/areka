@@ -34,8 +34,7 @@
 //! 2. n が窓の組に入っている → 動かさない（`sticky-group`）
 //! 3. 前の窓か n がドラッグの最中 → 動かさない（`dragging`・寄せもしない）
 //! 4. n を武装の後に台本が置いた → 動かさない（`script-moved`）
-//! 5. 控えの矩形どうしが隣り合っていた（左は隙間 0 か n の `defaultx` の隙間・右は隙間 0）→
-//!    左／右へ付ける（`adjacent-left`／`left-offset`＝`defaultx` の隙間のまま／`adjacent-right`）
+//! 5. 控えの矩形どうしが隙間 0 で隣り合っていた → 左／右へ付ける（`adjacent-left`／`adjacent-right`）
 //! 6. 離れていた・重なっていた → 動かさない（`apart`／`overlapped`）
 //!
 //! 鎖の頭の窓と、1・3・6 で動かさない窓（n 自身が控えに無い・ドラッグの最中のものは除く）は、
@@ -79,7 +78,7 @@ use wintf::ecs::world::TickWaker;
 
 use super::chain_finalize::{
     Adjacency, ChainDeferReason, ChainFinalizeStall, ChainFinalized, ChainRect, ChainSlot,
-    KeepReason, PairDecision, ScopeChainState, adjacency_decision, judge_chain_adjacency,
+    KeepReason, PairDecision, ScopeChainState, adjacency_decision, judge_adjacency,
     mark_non_positive_widths, note_chain_deferral,
 };
 use super::chain_rule::{ChainRule, ChainView, edge_partner};
@@ -348,12 +347,8 @@ where
                 None,
             )
         } else {
-            let offset = rule.gap(scope);
-            let adjacency = judge_chain_adjacency(prev_rect, rect, offset);
-            (
-                adjacency_decision(adjacency, offset),
-                Some(gap_of(adjacency)),
-            )
+            let adjacency = judge_adjacency(prev_rect, rect);
+            (adjacency_decision(adjacency), Some(gap_of(adjacency)))
         }
     };
 
@@ -404,7 +399,7 @@ where
                 });
                 slot_targets.push(edge_target);
                 before_gaps.push(None);
-                decision = adjacency_decision(adjacency, 0);
+                decision = adjacency_decision(adjacency);
                 before_gap = Some(gap_of(adjacency));
             }
         }

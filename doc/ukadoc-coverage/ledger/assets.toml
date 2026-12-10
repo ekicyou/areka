@@ -2638,55 +2638,63 @@ areka はキャラクタ番号で指すスコープのバルーンの初期表�
 """
 
 [entry."ukadoc:descript_ghost:char_2a.defaultleft_2cX_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka の placement::config::resolve_scope は `defaultx` と `defaultleft` を同じ 1 つの欄へ、`defaulty` と `defaulttop` を同じ 1 つの欄へ写し、先に書いてある方を採るだけである。正典は `defaultx`／`defaulty` を画像を基準にした座標、`defaultleft`／`defaulttop` を画面上の座標と別々に定めているので、基準点の違いが失われる。画面上の座標として解く枝が無いので、書いても正典どおりの位置には立たない。沈黙ルール対応表と見直し表のすべての行を当たったが、この食い違いを引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-同じ綴りの見出しがシェルの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は負ける側で、シェルの descript に同じ綴りがあれば黙って落ちる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+実装済み。ゴーストの descript の char*.（番号つきの綴り）defaultleft を、主モニタの左上を原点とする物理ピクセルの画面座標の X として読み、窓の左端を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_ghost:char_2a.defaulttop_2cY_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka の placement::config::resolve_scope は `defaultx` と `defaultleft` を同じ 1 つの欄へ、`defaulty` と `defaulttop` を同じ 1 つの欄へ写し、先に書いてある方を採るだけである。正典は `defaultx`／`defaulty` を画像を基準にした座標、`defaultleft`／`defaulttop` を画面上の座標と別々に定めているので、基準点の違いが失われる。さらに縦の値は、机上の揃えが既定（下端）のときは placement::resolver が丸ごと無視し、`free` のときしか効かない。沈黙ルール対応表と見直し表のすべての行を当たったが、この食い違いを引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-同じ綴りの見出しがシェルの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は負ける側で、シェルの descript に同じ綴りがあれば黙って落ちる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+実装済み。ゴーストの descript の char*.（番号つきの綴り）defaulttop を、主モニタの左上を原点とする物理ピクセルの画面座標の Y として読み、窓の上端を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_ghost:char_2a.defaultx_2cX_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka の placement::config::resolve_scope は `defaultx` と `defaultleft` を同じ 1 つの欄へ写し、先に書いてある方を採るだけである。横の値の使い道そのものには裁定がある——沈黙ルール対応表の「複数スコープの既定 X 連鎖規則」が `defaultx` を名指しし、連鎖の基準からの左方向オフセット（0＝基準密着）として扱うことを意味論不変と決めている（担当は areka-P0-scope-chain-gap）。本台帳が未対応として記録する食い違いはそれとは別で、`defaultleft` との基準点の違いが失われることである——正典は `defaultx` を画像を基準にした X 座標（既定は画像中央の X）、`defaultleft` を画面上の X 座標と別々に定めているのに、areka は 2 つを区別せず同じ欄へ畳む。この食い違いを引き受ける行は、沈黙ルール対応表にも見直し表にも無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-同じ綴りの見出しがシェルの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は負ける側で、シェルの descript に同じ綴りがあれば黙って落ちる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+実装済み。ゴーストの descript の char*.（番号つきの綴り）defaultx を、主モニタの左上を原点とする物理ピクセルの画面座標の X として読み、基準点（窓の幅の中央）を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_ghost:char_2a.defaulty_2cY_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka の placement::config::resolve_scope は `defaultx` と `defaultleft` を同じ 1 つの欄へ、`defaulty` と `defaulttop` を同じ 1 つの欄へ写し、先に書いてある方を採るだけである。正典は `defaultx`／`defaulty` を画像を基準にした座標、`defaultleft`／`defaulttop` を画面上の座標と別々に定めているので、基準点の違いが失われる。さらに縦の値は、机上の揃えが既定（下端）のときは placement::resolver が丸ごと無視し、`free` のときしか効かない。沈黙ルール対応表と見直し表のすべての行を当たったが、この食い違いを引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-同じ綴りの見出しがシェルの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は負ける側で、シェルの descript に同じ綴りがあれば黙って落ちる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+実装済み。ゴーストの descript の char*.（番号つきの綴り）defaulty を、主モニタの左上を原点とする物理ピクセルの画面座標の Y として読み、基準点（窓の下端）を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_ghost:char_2a.name_2c_540d_524d:1"]
@@ -2981,55 +2989,63 @@ areka は相方側のバルーンの初期表示面の宣言を受け取る経�
 """
 
 [entry."ukadoc:descript_ghost:kero.defaultleft_2cX_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka の placement::config::resolve_scope は `defaultx` と `defaultleft` を同じ 1 つの欄へ、`defaulty` と `defaulttop` を同じ 1 つの欄へ写し、先に書いてある方を採るだけである。正典は `defaultx`／`defaulty` を画像を基準にした座標、`defaultleft`／`defaulttop` を画面上の座標と別々に定めているので、基準点の違いが失われる。画面上の座標として解く枝が無いので、書いても正典どおりの位置には立たない。沈黙ルール対応表と見直し表のすべての行を当たったが、この食い違いを引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-同じ綴りの見出しがシェルの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は負ける側で、シェルの descript に同じ綴りがあれば黙って落ちる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+実装済み。ゴーストの descript の kero.defaultleft を、主モニタの左上を原点とする物理ピクセルの画面座標の X として読み、窓の左端を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_ghost:kero.defaulttop_2cY_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka の placement::config::resolve_scope は `defaultx` と `defaultleft` を同じ 1 つの欄へ、`defaulty` と `defaulttop` を同じ 1 つの欄へ写し、先に書いてある方を採るだけである。正典は `defaultx`／`defaulty` を画像を基準にした座標、`defaultleft`／`defaulttop` を画面上の座標と別々に定めているので、基準点の違いが失われる。さらに縦の値は、机上の揃えが既定（下端）のときは placement::resolver が丸ごと無視し、`free` のときしか効かない。沈黙ルール対応表と見直し表のすべての行を当たったが、この食い違いを引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-同じ綴りの見出しがシェルの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は負ける側で、シェルの descript に同じ綴りがあれば黙って落ちる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+実装済み。ゴーストの descript の kero.defaulttop を、主モニタの左上を原点とする物理ピクセルの画面座標の Y として読み、窓の上端を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_ghost:kero.defaultx_2cX_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka の placement::config::resolve_scope は `defaultx` と `defaultleft` を同じ 1 つの欄へ写し、先に書いてある方を採るだけである。横の値の使い道そのものには裁定がある——沈黙ルール対応表の「複数スコープの既定 X 連鎖規則」が `defaultx` を名指しし、連鎖の基準からの左方向オフセット（0＝基準密着）として扱うことを意味論不変と決めている（担当は areka-P0-scope-chain-gap）。本台帳が未対応として記録する食い違いはそれとは別で、`defaultleft` との基準点の違いが失われることである——正典は `defaultx` を画像を基準にした X 座標（既定は画像中央の X）、`defaultleft` を画面上の X 座標と別々に定めているのに、areka は 2 つを区別せず同じ欄へ畳む。この食い違いを引き受ける行は、沈黙ルール対応表にも見直し表にも無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-同じ綴りの見出しがシェルの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は負ける側で、シェルの descript に同じ綴りがあれば黙って落ちる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+実装済み。ゴーストの descript の kero.defaultx を、主モニタの左上を原点とする物理ピクセルの画面座標の X として読み、基準点（窓の幅の中央）を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_ghost:kero.defaulty_2cY_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka の placement::config::resolve_scope は `defaultx` と `defaultleft` を同じ 1 つの欄へ、`defaulty` と `defaulttop` を同じ 1 つの欄へ写し、先に書いてある方を採るだけである。正典は `defaultx`／`defaulty` を画像を基準にした座標、`defaultleft`／`defaulttop` を画面上の座標と別々に定めているので、基準点の違いが失われる。さらに縦の値は、机上の揃えが既定（下端）のときは placement::resolver が丸ごと無視し、`free` のときしか効かない。沈黙ルール対応表と見直し表のすべての行を当たったが、この食い違いを引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-同じ綴りの見出しがシェルの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は負ける側で、シェルの descript に同じ綴りがあれば黙って落ちる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+実装済み。ゴーストの descript の kero.defaulty を、主モニタの左上を原点とする物理ピクセルの画面座標の Y として読み、基準点（窓の下端）を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_ghost:kero.name_2c_540d_524d:1"]
@@ -3349,55 +3365,63 @@ areka は本体側のバルーンの初期表示面の宣言を受け取る経�
 """
 
 [entry."ukadoc:descript_ghost:sakura.defaultleft_2cX_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka の placement::config::resolve_scope は `defaultx` と `defaultleft` を同じ 1 つの欄へ、`defaulty` と `defaulttop` を同じ 1 つの欄へ写し、先に書いてある方を採るだけである。正典は `defaultx`／`defaulty` を画像を基準にした座標、`defaultleft`／`defaulttop` を画面上の座標と別々に定めているので、基準点の違いが失われる。画面上の座標として解く枝が無いので、書いても正典どおりの位置には立たない。沈黙ルール対応表と見直し表のすべての行を当たったが、この食い違いを引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-同じ綴りの見出しがシェルの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は負ける側で、シェルの descript に同じ綴りがあれば黙って落ちる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+実装済み。ゴーストの descript の sakura.defaultleft を、主モニタの左上を原点とする物理ピクセルの画面座標の X として読み、窓の左端を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_ghost:sakura.defaulttop_2cY_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka の placement::config::resolve_scope は `defaultx` と `defaultleft` を同じ 1 つの欄へ、`defaulty` と `defaulttop` を同じ 1 つの欄へ写し、先に書いてある方を採るだけである。正典は `defaultx`／`defaulty` を画像を基準にした座標、`defaultleft`／`defaulttop` を画面上の座標と別々に定めているので、基準点の違いが失われる。さらに縦の値は、机上の揃えが既定（下端）のときは placement::resolver が丸ごと無視し、`free` のときしか効かない。沈黙ルール対応表と見直し表のすべての行を当たったが、この食い違いを引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-同じ綴りの見出しがシェルの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は負ける側で、シェルの descript に同じ綴りがあれば黙って落ちる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+実装済み。ゴーストの descript の sakura.defaulttop を、主モニタの左上を原点とする物理ピクセルの画面座標の Y として読み、窓の上端を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_ghost:sakura.defaultx_2cX_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka の placement::config::resolve_scope は `defaultx` と `defaultleft` を同じ 1 つの欄へ写し、先に書いてある方を採るだけである。横の値の使い道そのものには裁定がある——沈黙ルール対応表の「複数スコープの既定 X 連鎖規則」が `defaultx` を名指しし、連鎖の基準からの左方向オフセット（0＝基準密着）として扱うことを意味論不変と決めている（担当は areka-P0-scope-chain-gap）。本台帳が未対応として記録する食い違いはそれとは別で、`defaultleft` との基準点の違いが失われることである——正典は `defaultx` を画像を基準にした X 座標（既定は画像中央の X）、`defaultleft` を画面上の X 座標と別々に定めているのに、areka は 2 つを区別せず同じ欄へ畳む。この食い違いを引き受ける行は、沈黙ルール対応表にも見直し表にも無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-同じ綴りの見出しがシェルの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は負ける側で、シェルの descript に同じ綴りがあれば黙って落ちる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+実装済み。ゴーストの descript の sakura.defaultx を、主モニタの左上を原点とする物理ピクセルの画面座標の X として読み、基準点（窓の幅の中央）を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_ghost:sakura.defaulty_2cY_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。areka の placement::config::resolve_scope は `defaultx` と `defaultleft` を同じ 1 つの欄へ、`defaulty` と `defaulttop` を同じ 1 つの欄へ写し、先に書いてある方を採るだけである。正典は `defaultx`／`defaulty` を画像を基準にした座標、`defaultleft`／`defaulttop` を画面上の座標と別々に定めているので、基準点の違いが失われる。さらに縦の値は、机上の揃えが既定（下端）のときは placement::resolver が丸ごと無視し、`free` のときしか効かない。沈黙ルール対応表と見直し表のすべての行を当たったが、この食い違いを引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-同じ綴りの見出しがシェルの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は負ける側で、シェルの descript に同じ綴りがあれば黙って落ちる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+実装済み。ゴーストの descript の sakura.defaulty を、主モニタの左上を原点とする物理ピクセルの画面座標の Y として読み、基準点（窓の下端）を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_ghost:sakura.name2_2c_540d_524d:1"]
@@ -4325,83 +4349,63 @@ areka はキャラクタ番号で指すスコープの排他の指定を受け�
 """
 
 [entry."ukadoc:descript_shell:char_2a.defaultleft_2cX_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は `defaultleft` を `defaultx` と区別しない。
-areka は横に 1 つ・縦に 1 つの欄しか持たず、`defaultx` と `defaultleft` を同じ横の欄へ、`defaulty` と `defaulttop` を同じ縦の欄へ畳んで、先に書いてある方を採る（areka の placement::config::resolve_scope）。畳んだ後にどう解くかは机上の揃えだけで決まる——既定（下端）のときは横を連鎖の基準からの左方向のずらし量として使い、縦は丸ごと捨てる。`free` のときは横も縦も作業領域の左上を原点とする画面上の座標として使う（areka の placement::resolver）。つまり、どちらの綴りで書いたかは結果に効かない。
-正典は `defaultleft` を画面上の X 座標と定めている。areka が画面上の座標として解くのは揃えが `free` のときだけで、既定（下端）のときは連鎖の基準からのずらし量として使ってしまう。同じ descript に `defaultx` も書いてあれば、そちらが先に採られてこの欄は黙って落ちる。
-沈黙ルール対応表と見直し表のすべての行を当たったが、この欄を名指しで引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-`charN.` の綴りは、キャラクタの人数に効く。番号が 2 以上の綴りは、ゴーストとシェルの descript の `charN.` で始まるキーの番号の和だけ、起動でその番号の窓を作らせる（間の番号は埋めない。areka の placement::scope_set::declared_scopes）。番号が 0 と 1 の綴りは本体と相方の別名という扱いで、人数の数え上げには効かない——値のほうは、番号が 0 なら本体の欄として、番号が 1 なら相方が立っているときにかぎり相方の欄として受け取られる（areka の placement::config::scope_prefixes と placement::config::scoped_value）。番号が 2 以上の値は、そのキャラクタの窓の置き方の欄として使われる（areka の placement::config::scoped_value）。
-担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所を建てる範囲として `defaultx`／`defaulty` の解決を design の対象に含めると書き、`defaultx` と `defaultleft` の関係を確かめて両表記を受ける寛容な実装にせよとも書いている（`defaulttop` は「揃えが `free` のときだけ有効」と正典から引いて読むべき欄に挙げている）。
-同じ綴りの見出しがゴーストの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は勝つ側で、ゴーストの descript に同じ綴りがあってもこちらが採られる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-宛先: 担当の欄を空にした。宛先だった areka-P0-window-placement は完了して封じられた spec で、状態が未対応のこの項目を引き受けられないからである（規則と件数は briefing.md「宛先の欄の整理」の節にある）。上に残る担当の記述は当時の経緯として消さずに置く。
+実装済み。シェルの descript の char*.（番号つきの綴り）defaultleft を、主モニタの左上を原点とする物理ピクセルの画面座標の X として読み、窓の左端を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_shell:char_2a.defaulttop_2cY_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は `defaulttop` を `defaulty` と区別しない。
-areka は横に 1 つ・縦に 1 つの欄しか持たず、`defaultx` と `defaultleft` を同じ横の欄へ、`defaulty` と `defaulttop` を同じ縦の欄へ畳んで、先に書いてある方を採る（areka の placement::config::resolve_scope）。畳んだ後にどう解くかは机上の揃えだけで決まる——既定（下端）のときは横を連鎖の基準からの左方向のずらし量として使い、縦は丸ごと捨てる。`free` のときは横も縦も作業領域の左上を原点とする画面上の座標として使う（areka の placement::resolver）。つまり、どちらの綴りで書いたかは結果に効かない。
-正典は `defaulttop` を画面上の Y 座標と定め、揃えが `free` のときだけ有効とも書いている。`free` のときの解き方はその定めに沿うが、同じ descript に `defaulty` も書いてあればそちらが先に採られてこの欄は黙って落ち、画像基準のつもりで書かれた値が画面上の座標として使われる。原点も画面そのものではなく作業領域の左上である。
-沈黙ルール対応表と見直し表のすべての行を当たったが、この欄を名指しで引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-`charN.` の綴りは、キャラクタの人数に効く。番号が 2 以上の綴りは、ゴーストとシェルの descript の `charN.` で始まるキーの番号の和だけ、起動でその番号の窓を作らせる（間の番号は埋めない。areka の placement::scope_set::declared_scopes）。番号が 0 と 1 の綴りは本体と相方の別名という扱いで、人数の数え上げには効かない——値のほうは、番号が 0 なら本体の欄として、番号が 1 なら相方が立っているときにかぎり相方の欄として受け取られる（areka の placement::config::scope_prefixes と placement::config::scoped_value）。番号が 2 以上の値は、そのキャラクタの窓の置き方の欄として使われる（areka の placement::config::scoped_value）。
-担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所を建てる範囲として `defaultx`／`defaulty` の解決を design の対象に含めると書き、`defaultx` と `defaultleft` の関係を確かめて両表記を受ける寛容な実装にせよとも書いている（`defaulttop` は「揃えが `free` のときだけ有効」と正典から引いて読むべき欄に挙げている）。
-同じ綴りの見出しがゴーストの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は勝つ側で、ゴーストの descript に同じ綴りがあってもこちらが採られる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-宛先: 担当の欄を空にした。宛先だった areka-P0-window-placement は完了して封じられた spec で、状態が未対応のこの項目を引き受けられないからである（規則と件数は briefing.md「宛先の欄の整理」の節にある）。上に残る担当の記述は当時の経緯として消さずに置く。
+実装済み。シェルの descript の char*.（番号つきの綴り）defaulttop を、主モニタの左上を原点とする物理ピクセルの画面座標の Y として読み、窓の上端を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_shell:char_2a.defaultx_2cX_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は `defaultx` を `defaultleft` と区別しない。
-areka は横に 1 つ・縦に 1 つの欄しか持たず、`defaultx` と `defaultleft` を同じ横の欄へ、`defaulty` と `defaulttop` を同じ縦の欄へ畳んで、先に書いてある方を採る（areka の placement::config::resolve_scope）。畳んだ後にどう解くかは机上の揃えだけで決まる——既定（下端）のときは横を連鎖の基準からの左方向のずらし量として使い、縦は丸ごと捨てる。`free` のときは横も縦も作業領域の左上を原点とする画面上の座標として使う（areka の placement::resolver）。つまり、どちらの綴りで書いたかは結果に効かない。
-正典は `defaultx` を画像を基準にした X 座標（既定は画像の中央）と定め、`defaultleft` を画面上の X 座標と別々に定めている。areka はどちらの基準にも解かないので、書いた作者の意図した位置には立たない。
-横の値の使い道そのものには裁定がある——沈黙ルール対応表の「複数スコープの既定 X 連鎖規則」が `defaultx` を名指しし、連鎖の基準からの左方向のずらし量（0＝基準に密着）として扱うことを意味論不変と決めている（担当は areka-P0-scope-chain-gap）。ただしその行が確かめたのはスコープどうしの相対位置であって、この欄 1 つの基準点ではない。本台帳が未対応として記録する食い違いは基準点の方であり、それを引き受ける行は沈黙ルール対応表にも見直し表にも無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-`charN.` の綴りは、キャラクタの人数に効く。番号が 2 以上の綴りは、ゴーストとシェルの descript の `charN.` で始まるキーの番号の和だけ、起動でその番号の窓を作らせる（間の番号は埋めない。areka の placement::scope_set::declared_scopes）。番号が 0 と 1 の綴りは本体と相方の別名という扱いで、人数の数え上げには効かない——値のほうは、番号が 0 なら本体の欄として、番号が 1 なら相方が立っているときにかぎり相方の欄として受け取られる（areka の placement::config::scope_prefixes と placement::config::scoped_value）。番号が 2 以上の値は、そのキャラクタの窓の置き方の欄として使われる（areka の placement::config::scoped_value）。
-担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所を建てる範囲として `defaultx`／`defaulty` の解決を design の対象に含めると書き、`defaultx` と `defaultleft` の関係を確かめて両表記を受ける寛容な実装にせよとも書いている（`defaulttop` は「揃えが `free` のときだけ有効」と正典から引いて読むべき欄に挙げている）。
-同じ綴りの見出しがゴーストの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は勝つ側で、ゴーストの descript に同じ綴りがあってもこちらが採られる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-宛先: 担当の欄を空にした。宛先だった areka-P0-window-placement は完了して封じられた spec で、状態が未対応のこの項目を引き受けられないからである（規則と件数は briefing.md「宛先の欄の整理」の節にある）。上に残る担当の記述は当時の経緯として消さずに置く。
+実装済み。シェルの descript の char*.（番号つきの綴り）defaultx を、主モニタの左上を原点とする物理ピクセルの画面座標の X として読み、基準点（窓の幅の中央）を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_shell:char_2a.defaulty_2cY_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は `defaulty` を `defaulttop` と区別しない。
-areka は横に 1 つ・縦に 1 つの欄しか持たず、`defaultx` と `defaultleft` を同じ横の欄へ、`defaulty` と `defaulttop` を同じ縦の欄へ畳んで、先に書いてある方を採る（areka の placement::config::resolve_scope）。畳んだ後にどう解くかは机上の揃えだけで決まる——既定（下端）のときは横を連鎖の基準からの左方向のずらし量として使い、縦は丸ごと捨てる。`free` のときは横も縦も作業領域の左上を原点とする画面上の座標として使う（areka の placement::resolver）。つまり、どちらの綴りで書いたかは結果に効かない。
-正典は `defaulty` を画像を基準にした Y 座標（既定は画像の下端）と定めており、揃えを問わない。areka はこれを画像基準として解く枝を持たず、既定の揃えでは捨て、`free` では画面上の座標として使う。どちらも正典の言う基準ではない。
-沈黙ルール対応表と見直し表のすべての行を当たったが、この欄を名指しで引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-`charN.` の綴りは、キャラクタの人数に効く。番号が 2 以上の綴りは、ゴーストとシェルの descript の `charN.` で始まるキーの番号の和だけ、起動でその番号の窓を作らせる（間の番号は埋めない。areka の placement::scope_set::declared_scopes）。番号が 0 と 1 の綴りは本体と相方の別名という扱いで、人数の数え上げには効かない——値のほうは、番号が 0 なら本体の欄として、番号が 1 なら相方が立っているときにかぎり相方の欄として受け取られる（areka の placement::config::scope_prefixes と placement::config::scoped_value）。番号が 2 以上の値は、そのキャラクタの窓の置き方の欄として使われる（areka の placement::config::scoped_value）。
-担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所を建てる範囲として `defaultx`／`defaulty` の解決を design の対象に含めると書き、`defaultx` と `defaultleft` の関係を確かめて両表記を受ける寛容な実装にせよとも書いている（`defaulttop` は「揃えが `free` のときだけ有効」と正典から引いて読むべき欄に挙げている）。
-同じ綴りの見出しがゴーストの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は勝つ側で、ゴーストの descript に同じ綴りがあってもこちらが採られる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-宛先: 担当の欄を空にした。宛先だった areka-P0-window-placement は完了して封じられた spec で、状態が未対応のこの項目を引き受けられないからである（規則と件数は briefing.md「宛先の欄の整理」の節にある）。上に残る担当の記述は当時の経緯として消さずに置く。
+実装済み。シェルの descript の char*.（番号つきの綴り）defaulty を、主モニタの左上を原点とする物理ピクセルの画面座標の Y として読み、基準点（窓の下端）を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_shell:char_2a.icon.frame.color.b_2c_6570_5024:1"]
@@ -4787,83 +4791,63 @@ areka-parsers の package::read_bindgroup_defaults が相方の側へ転記し�
 """
 
 [entry."ukadoc:descript_shell:kero.defaultleft_2cX_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は `defaultleft` を `defaultx` と区別しない。
-areka は横に 1 つ・縦に 1 つの欄しか持たず、`defaultx` と `defaultleft` を同じ横の欄へ、`defaulty` と `defaulttop` を同じ縦の欄へ畳んで、先に書いてある方を採る（areka の placement::config::resolve_scope）。畳んだ後にどう解くかは机上の揃えだけで決まる——既定（下端）のときは横を連鎖の基準からの左方向のずらし量として使い、縦は丸ごと捨てる。`free` のときは横も縦も作業領域の左上を原点とする画面上の座標として使う（areka の placement::resolver）。つまり、どちらの綴りで書いたかは結果に効かない。
-正典は `defaultleft` を画面上の X 座標と定めている。areka が画面上の座標として解くのは揃えが `free` のときだけで、既定（下端）のときは連鎖の基準からのずらし量として使ってしまう。同じ descript に `defaultx` も書いてあれば、そちらが先に採られてこの欄は黙って落ちる。
-沈黙ルール対応表と見直し表のすべての行を当たったが、この欄を名指しで引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-`kero.` で始まるキーは、値のほかにもう 1 つ効き目を持つ——その綴りがシェルの descript にあること自体を、相方の有無を決める areka の placement::scope_set::declared_scopes が材料にする。
-担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所を建てる範囲として `defaultx`／`defaulty` の解決を design の対象に含めると書き、`defaultx` と `defaultleft` の関係を確かめて両表記を受ける寛容な実装にせよとも書いている（`defaulttop` は「揃えが `free` のときだけ有効」と正典から引いて読むべき欄に挙げている）。
-同じ綴りの見出しがゴーストの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は勝つ側で、ゴーストの descript に同じ綴りがあってもこちらが採られる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-宛先: 担当の欄を空にした。宛先だった areka-P0-window-placement は完了して封じられた spec で、状態が未対応のこの項目を引き受けられないからである（規則と件数は briefing.md「宛先の欄の整理」の節にある）。上に残る担当の記述は当時の経緯として消さずに置く。
+実装済み。シェルの descript の kero.defaultleft を、主モニタの左上を原点とする物理ピクセルの画面座標の X として読み、窓の左端を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_shell:kero.defaulttop_2cY_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は `defaulttop` を `defaulty` と区別しない。
-areka は横に 1 つ・縦に 1 つの欄しか持たず、`defaultx` と `defaultleft` を同じ横の欄へ、`defaulty` と `defaulttop` を同じ縦の欄へ畳んで、先に書いてある方を採る（areka の placement::config::resolve_scope）。畳んだ後にどう解くかは机上の揃えだけで決まる——既定（下端）のときは横を連鎖の基準からの左方向のずらし量として使い、縦は丸ごと捨てる。`free` のときは横も縦も作業領域の左上を原点とする画面上の座標として使う（areka の placement::resolver）。つまり、どちらの綴りで書いたかは結果に効かない。
-正典は `defaulttop` を画面上の Y 座標と定め、揃えが `free` のときだけ有効とも書いている。`free` のときの解き方はその定めに沿うが、同じ descript に `defaulty` も書いてあればそちらが先に採られてこの欄は黙って落ち、画像基準のつもりで書かれた値が画面上の座標として使われる。原点も画面そのものではなく作業領域の左上である。
-沈黙ルール対応表と見直し表のすべての行を当たったが、この欄を名指しで引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-`kero.` で始まるキーは、値のほかにもう 1 つ効き目を持つ——その綴りがシェルの descript にあること自体を、相方の有無を決める areka の placement::scope_set::declared_scopes が材料にする。
-担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所を建てる範囲として `defaultx`／`defaulty` の解決を design の対象に含めると書き、`defaultx` と `defaultleft` の関係を確かめて両表記を受ける寛容な実装にせよとも書いている（`defaulttop` は「揃えが `free` のときだけ有効」と正典から引いて読むべき欄に挙げている）。
-同じ綴りの見出しがゴーストの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は勝つ側で、ゴーストの descript に同じ綴りがあってもこちらが採られる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-宛先: 担当の欄を空にした。宛先だった areka-P0-window-placement は完了して封じられた spec で、状態が未対応のこの項目を引き受けられないからである（規則と件数は briefing.md「宛先の欄の整理」の節にある）。上に残る担当の記述は当時の経緯として消さずに置く。
+実装済み。シェルの descript の kero.defaulttop を、主モニタの左上を原点とする物理ピクセルの画面座標の Y として読み、窓の上端を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_shell:kero.defaultx_2cX_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は `defaultx` を `defaultleft` と区別しない。
-areka は横に 1 つ・縦に 1 つの欄しか持たず、`defaultx` と `defaultleft` を同じ横の欄へ、`defaulty` と `defaulttop` を同じ縦の欄へ畳んで、先に書いてある方を採る（areka の placement::config::resolve_scope）。畳んだ後にどう解くかは机上の揃えだけで決まる——既定（下端）のときは横を連鎖の基準からの左方向のずらし量として使い、縦は丸ごと捨てる。`free` のときは横も縦も作業領域の左上を原点とする画面上の座標として使う（areka の placement::resolver）。つまり、どちらの綴りで書いたかは結果に効かない。
-正典は `defaultx` を画像を基準にした X 座標（既定は画像の中央）と定め、`defaultleft` を画面上の X 座標と別々に定めている。areka はどちらの基準にも解かないので、書いた作者の意図した位置には立たない。
-横の値の使い道そのものには裁定がある——沈黙ルール対応表の「複数スコープの既定 X 連鎖規則」が `defaultx` を名指しし、連鎖の基準からの左方向のずらし量（0＝基準に密着）として扱うことを意味論不変と決めている（担当は areka-P0-scope-chain-gap）。ただしその行が確かめたのはスコープどうしの相対位置であって、この欄 1 つの基準点ではない。本台帳が未対応として記録する食い違いは基準点の方であり、それを引き受ける行は沈黙ルール対応表にも見直し表にも無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-`kero.` で始まるキーは、値のほかにもう 1 つ効き目を持つ——その綴りがシェルの descript にあること自体を、相方の有無を決める areka の placement::scope_set::declared_scopes が材料にする。
-担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所を建てる範囲として `defaultx`／`defaulty` の解決を design の対象に含めると書き、`defaultx` と `defaultleft` の関係を確かめて両表記を受ける寛容な実装にせよとも書いている（`defaulttop` は「揃えが `free` のときだけ有効」と正典から引いて読むべき欄に挙げている）。
-同じ綴りの見出しがゴーストの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は勝つ側で、ゴーストの descript に同じ綴りがあってもこちらが採られる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-宛先: 担当の欄を空にした。宛先だった areka-P0-window-placement は完了して封じられた spec で、状態が未対応のこの項目を引き受けられないからである（規則と件数は briefing.md「宛先の欄の整理」の節にある）。上に残る担当の記述は当時の経緯として消さずに置く。
+実装済み。シェルの descript の kero.defaultx を、主モニタの左上を原点とする物理ピクセルの画面座標の X として読み、基準点（窓の幅の中央）を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_shell:kero.defaulty_2cY_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は `defaulty` を `defaulttop` と区別しない。
-areka は横に 1 つ・縦に 1 つの欄しか持たず、`defaultx` と `defaultleft` を同じ横の欄へ、`defaulty` と `defaulttop` を同じ縦の欄へ畳んで、先に書いてある方を採る（areka の placement::config::resolve_scope）。畳んだ後にどう解くかは机上の揃えだけで決まる——既定（下端）のときは横を連鎖の基準からの左方向のずらし量として使い、縦は丸ごと捨てる。`free` のときは横も縦も作業領域の左上を原点とする画面上の座標として使う（areka の placement::resolver）。つまり、どちらの綴りで書いたかは結果に効かない。
-正典は `defaulty` を画像を基準にした Y 座標（既定は画像の下端）と定めており、揃えを問わない。areka はこれを画像基準として解く枝を持たず、既定の揃えでは捨て、`free` では画面上の座標として使う。どちらも正典の言う基準ではない。
-沈黙ルール対応表と見直し表のすべての行を当たったが、この欄を名指しで引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-`kero.` で始まるキーは、値のほかにもう 1 つ効き目を持つ——その綴りがシェルの descript にあること自体を、相方の有無を決める areka の placement::scope_set::declared_scopes が材料にする。
-担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所を建てる範囲として `defaultx`／`defaulty` の解決を design の対象に含めると書き、`defaultx` と `defaultleft` の関係を確かめて両表記を受ける寛容な実装にせよとも書いている（`defaulttop` は「揃えが `free` のときだけ有効」と正典から引いて読むべき欄に挙げている）。
-同じ綴りの見出しがゴーストの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は勝つ側で、ゴーストの descript に同じ綴りがあってもこちらが採られる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-宛先: 担当の欄を空にした。宛先だった areka-P0-window-placement は完了して封じられた spec で、状態が未対応のこの項目を引き受けられないからである（規則と件数は briefing.md「宛先の欄の整理」の節にある）。上に残る担当の記述は当時の経緯として消さずに置く。
+実装済み。シェルの descript の kero.defaulty を、主モニタの左上を原点とする物理ピクセルの画面座標の Y として読み、基準点（窓の下端）を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_shell:kero.icon.frame.color.b_2c_6570_5024:1"]
@@ -5630,83 +5614,63 @@ areka-parsers の package::read_bindgroup_defaults が `mustselect`／`multiple`
 """
 
 [entry."ukadoc:descript_shell:sakura.defaultleft_2cX_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は `defaultleft` を `defaultx` と区別しない。
-areka は横に 1 つ・縦に 1 つの欄しか持たず、`defaultx` と `defaultleft` を同じ横の欄へ、`defaulty` と `defaulttop` を同じ縦の欄へ畳んで、先に書いてある方を採る（areka の placement::config::resolve_scope）。畳んだ後にどう解くかは机上の揃えだけで決まる——既定（下端）のときは横を連鎖の基準からの左方向のずらし量として使い、縦は丸ごと捨てる。`free` のときは横も縦も作業領域の左上を原点とする画面上の座標として使う（areka の placement::resolver）。つまり、どちらの綴りで書いたかは結果に効かない。
-正典は `defaultleft` を画面上の X 座標と定めている。areka が画面上の座標として解くのは揃えが `free` のときだけで、既定（下端）のときは連鎖の基準からのずらし量として使ってしまう。同じ descript に `defaultx` も書いてあれば、そちらが先に採られてこの欄は黙って落ちる。
-沈黙ルール対応表と見直し表のすべての行を当たったが、この欄を名指しで引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-`sakura.` で始まるキーには、`kero.` のようなキャラクタの人数への効き目は無い（areka の placement::scope_set::declared_scopes が材料にするのは `kero.` の綴りと、番号が 2 以上の `charN.` の綴りだけである）。
-担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所を建てる範囲として `defaultx`／`defaulty` の解決を design の対象に含めると書き、`defaultx` と `defaultleft` の関係を確かめて両表記を受ける寛容な実装にせよとも書いている（`defaulttop` は「揃えが `free` のときだけ有効」と正典から引いて読むべき欄に挙げている）。
-同じ綴りの見出しがゴーストの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は勝つ側で、ゴーストの descript に同じ綴りがあってもこちらが採られる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-宛先: 担当の欄を空にした。宛先だった areka-P0-window-placement は完了して封じられた spec で、状態が未対応のこの項目を引き受けられないからである（規則と件数は briefing.md「宛先の欄の整理」の節にある）。上に残る担当の記述は当時の経緯として消さずに置く。
+実装済み。シェルの descript の sakura.defaultleft を、主モニタの左上を原点とする物理ピクセルの画面座標の X として読み、窓の左端を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_shell:sakura.defaulttop_2cY_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は `defaulttop` を `defaulty` と区別しない。
-areka は横に 1 つ・縦に 1 つの欄しか持たず、`defaultx` と `defaultleft` を同じ横の欄へ、`defaulty` と `defaulttop` を同じ縦の欄へ畳んで、先に書いてある方を採る（areka の placement::config::resolve_scope）。畳んだ後にどう解くかは机上の揃えだけで決まる——既定（下端）のときは横を連鎖の基準からの左方向のずらし量として使い、縦は丸ごと捨てる。`free` のときは横も縦も作業領域の左上を原点とする画面上の座標として使う（areka の placement::resolver）。つまり、どちらの綴りで書いたかは結果に効かない。
-正典は `defaulttop` を画面上の Y 座標と定め、揃えが `free` のときだけ有効とも書いている。`free` のときの解き方はその定めに沿うが、同じ descript に `defaulty` も書いてあればそちらが先に採られてこの欄は黙って落ち、画像基準のつもりで書かれた値が画面上の座標として使われる。原点も画面そのものではなく作業領域の左上である。
-沈黙ルール対応表と見直し表のすべての行を当たったが、この欄を名指しで引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-`sakura.` で始まるキーには、`kero.` のようなキャラクタの人数への効き目は無い（areka の placement::scope_set::declared_scopes が材料にするのは `kero.` の綴りと、番号が 2 以上の `charN.` の綴りだけである）。
-担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所を建てる範囲として `defaultx`／`defaulty` の解決を design の対象に含めると書き、`defaultx` と `defaultleft` の関係を確かめて両表記を受ける寛容な実装にせよとも書いている（`defaulttop` は「揃えが `free` のときだけ有効」と正典から引いて読むべき欄に挙げている）。
-同じ綴りの見出しがゴーストの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は勝つ側で、ゴーストの descript に同じ綴りがあってもこちらが採られる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-宛先: 担当の欄を空にした。宛先だった areka-P0-window-placement は完了して封じられた spec で、状態が未対応のこの項目を引き受けられないからである（規則と件数は briefing.md「宛先の欄の整理」の節にある）。上に残る担当の記述は当時の経緯として消さずに置く。
+実装済み。シェルの descript の sakura.defaulttop を、主モニタの左上を原点とする物理ピクセルの画面座標の Y として読み、窓の上端を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_shell:sakura.defaultx_2cX_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は `defaultx` を `defaultleft` と区別しない。
-areka は横に 1 つ・縦に 1 つの欄しか持たず、`defaultx` と `defaultleft` を同じ横の欄へ、`defaulty` と `defaulttop` を同じ縦の欄へ畳んで、先に書いてある方を採る（areka の placement::config::resolve_scope）。畳んだ後にどう解くかは机上の揃えだけで決まる——既定（下端）のときは横を連鎖の基準からの左方向のずらし量として使い、縦は丸ごと捨てる。`free` のときは横も縦も作業領域の左上を原点とする画面上の座標として使う（areka の placement::resolver）。つまり、どちらの綴りで書いたかは結果に効かない。
-正典は `defaultx` を画像を基準にした X 座標（既定は画像の中央）と定め、`defaultleft` を画面上の X 座標と別々に定めている。areka はどちらの基準にも解かないので、書いた作者の意図した位置には立たない。
-横の値の使い道そのものには裁定がある——沈黙ルール対応表の「複数スコープの既定 X 連鎖規則」が `defaultx` を名指しし、連鎖の基準からの左方向のずらし量（0＝基準に密着）として扱うことを意味論不変と決めている（担当は areka-P0-scope-chain-gap）。ただしその行が確かめたのはスコープどうしの相対位置であって、この欄 1 つの基準点ではない。本台帳が未対応として記録する食い違いは基準点の方であり、それを引き受ける行は沈黙ルール対応表にも見直し表にも無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-`sakura.` で始まるキーには、`kero.` のようなキャラクタの人数への効き目は無い（areka の placement::scope_set::declared_scopes が材料にするのは `kero.` の綴りと、番号が 2 以上の `charN.` の綴りだけである）。
-担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所を建てる範囲として `defaultx`／`defaulty` の解決を design の対象に含めると書き、`defaultx` と `defaultleft` の関係を確かめて両表記を受ける寛容な実装にせよとも書いている（`defaulttop` は「揃えが `free` のときだけ有効」と正典から引いて読むべき欄に挙げている）。
-同じ綴りの見出しがゴーストの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は勝つ側で、ゴーストの descript に同じ綴りがあってもこちらが採られる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-宛先: 担当の欄を空にした。宛先だった areka-P0-window-placement は完了して封じられた spec で、状態が未対応のこの項目を引き受けられないからである（規則と件数は briefing.md「宛先の欄の整理」の節にある）。上に残る担当の記述は当時の経緯として消さずに置く。
+実装済み。シェルの descript の sakura.defaultx を、主モニタの左上を原点とする物理ピクセルの画面座標の X として読み、基準点（窓の幅の中央）を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_shell:sakura.defaulty_2cY_5ea7_6a19:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は `defaulty` を `defaulttop` と区別しない。
-areka は横に 1 つ・縦に 1 つの欄しか持たず、`defaultx` と `defaultleft` を同じ横の欄へ、`defaulty` と `defaulttop` を同じ縦の欄へ畳んで、先に書いてある方を採る（areka の placement::config::resolve_scope）。畳んだ後にどう解くかは机上の揃えだけで決まる——既定（下端）のときは横を連鎖の基準からの左方向のずらし量として使い、縦は丸ごと捨てる。`free` のときは横も縦も作業領域の左上を原点とする画面上の座標として使う（areka の placement::resolver）。つまり、どちらの綴りで書いたかは結果に効かない。
-正典は `defaulty` を画像を基準にした Y 座標（既定は画像の下端）と定めており、揃えを問わない。areka はこれを画像基準として解く枝を持たず、既定の揃えでは捨て、`free` では画面上の座標として使う。どちらも正典の言う基準ではない。
-沈黙ルール対応表と見直し表のすべての行を当たったが、この欄を名指しで引き受ける行は無い（開発者裁定 2026-09-05 の 2 つ目の枝＝未対応）。
-`sakura.` で始まるキーには、`kero.` のようなキャラクタの人数への効き目は無い（areka の placement::scope_set::declared_scopes が材料にするのは `kero.` の綴りと、番号が 2 以上の `charN.` の綴りだけである）。
-担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所を建てる範囲として `defaultx`／`defaulty` の解決を design の対象に含めると書き、`defaultx` と `defaultleft` の関係を確かめて両表記を受ける寛容な実装にせよとも書いている（`defaulttop` は「揃えが `free` のときだけ有効」と正典から引いて読むべき欄に挙げている）。
-同じ綴りの見出しがゴーストの descript にもあり、さらに別ドメインの SHIORI の資源の側（list_shiori_resource のページ）にも同じ綴りの項目がある。descript の 2 枚は別々の項目だが行き着く先は 1 つで、areka は両方の表を読み、同じスコープの同じ欄ならシェル側がゴースト側に勝つ重ね方（areka の placement::config の cascade2）で 1 つに決める——この項目は勝つ側で、ゴーストの descript に同じ綴りがあってもこちらが採られる。SHIORI の資源のほうは別の台帳の持ち物で、動いている最中にゴーストが応答として返す値であって、定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
-束: 窓の置き場所・読む経路が無い（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 48——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
-宛先: 担当の欄を空にした。宛先だった areka-P0-window-placement は完了して封じられた spec で、状態が未対応のこの項目を引き受けられないからである（規則と件数は briefing.md「宛先の欄の整理」の節にある）。上に残る担当の記述は当時の経緯として消さずに置く。
+実装済み。シェルの descript の sakura.defaulty を、主モニタの左上を原点とする物理ピクセルの画面座標の Y として読み、基準点（窓の下端）を置く（areka-placement の default_pos）。
+値は `N`・`+N`（画面の座標）・`-N`（主モニタの作業領域の遠い端からの距離）・`--N`（負の座標そのもの）・`-0` を受け、読めない値は warn を 1 行出して次の候補へ回す。
+採る順は SHIORI のリソース＞シェル＞ゴースト（同じ層では基準点の綴り＞窓の端の綴り・正典の接頭辞＞別名）。窓は中心を含む作業領域（無ければ最近傍）へ収める。
+縦は揃えの設定によらず効き、`defaultx`／`defaulty` と `defaultleft`／`defaulttop` は基準点の違いを保つ。
+正典 URL は areka-placement の default_pos.rs に置いた。
 """
 
 [entry."ukadoc:descript_shell:sakura.icon.frame.color.b_2c_6570_5024:1"]

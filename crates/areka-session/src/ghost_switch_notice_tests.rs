@@ -348,3 +348,30 @@ fn steady_without_slot_warns_once_and_clears_reservation() {
         "(記録・予約・切替の終わり): {events:?}"
     );
 }
+
+#[test]
+fn default_positions_notice_deposits_non_empty_values_on_the_seat() {
+    use areka_placement::seat_windows::seat_state;
+    use areka_placement::shiori_defaults::PendingShioriDefaults;
+
+    let tmp = TempPath::new("ghost-switch-default-positions");
+    let root = root_with(&tmp, &["A", "B"]);
+    let mut world = switching_world(&root, "B");
+    let values = vec![
+        ("sakura.defaultx".to_owned(), "10".to_owned()),
+        ("kero.defaulty".to_owned(), String::new()),
+    ];
+
+    on_notice(
+        &mut world,
+        GhostSeatId::FIRST,
+        KanadeNotice::DefaultPositions { values },
+    );
+
+    assert_eq!(
+        seat_state::<PendingShioriDefaults>(&world, GhostSeatId::FIRST),
+        Some(&PendingShioriDefaults(
+            [("sakura.defaultx".to_owned(), "10".to_owned())].into()
+        ))
+    );
+}

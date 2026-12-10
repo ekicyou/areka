@@ -1,4 +1,4 @@
-//! 殻で答える複数件のリソース照会（`KanadeMsg::ResourceQuery`）。
+//! 殻で答えるリソース照会（`KanadeMsg::ResourceQuery` の複数件と、起動の先読みの既定位置の語）。
 //!
 //! UI（右クリックメニュー）が任意の時点で SHIORI リソースを複数件引くための入口である。
 //! 運行状態機械（[`crate::schedule::step`]）を**経ない**——`actor.rs` の閉包が停止指示
@@ -23,9 +23,10 @@ use areka_actor::ReplySender;
 
 use crate::actor::round_trip_request;
 use crate::msg::ShioriMsg;
-use crate::schedule::resource_id::ResourceId;
+use crate::schedule::resource_id::{BOOT_DEFAULT_POSITION_IDS, ResourceId};
 use crate::schedule::resources::{ResourceOutcome, outcome_of, resource_get};
 use crate::schedule::{Phase, State};
+use crate::status::ExecutionSnapshot;
 
 /// いま SHIORI へリソースを問い合わせてよいか（純粋関数）。
 ///
@@ -59,21 +60,10 @@ pub(crate) fn answer(
     let answers: Vec<(ResourceId, ResourceOutcome)> = ids
         .into_iter()
         .map(|resource| {
-            let outcome = if !can_query {
-                ResourceOutcome::NoContent
-            } else if !resource.is_allowed() {
-                tracing::error!(
-                    target: "kanade",
-                    event = "resource_id_not_allowed",
-                    id = %resource.as_str(),
-                    "リソース許可表に無い id——SHIORI へ送らずその id だけ失敗として返す"
-                );
-                ResourceOutcome::Failed(format!("resource_id_not_allowed: {}", resource.as_str()))
+            let outcome = if can_query {
+                query_one(shiori, &resource, &snapshot)
             } else {
-                outcome_of(
-                    &resource,
-                    round_trip_request(shiori, resource_get(&resource, &snapshot)),
-                )
+                ResourceOutcome::NoContent
             };
             (resource, outcome)
         })
@@ -87,6 +77,58 @@ pub(crate) fn answer(
     }
 }
 
+/// 1 件の照会の本体（許可表で断るか、SHIORI へ往復して結果へ写す）。運行状態の門は呼び手が見る。
+fn query_one(
+    shiori: &Sender<ShioriMsg>,
+    resource: &ResourceId,
+    snapshot: &ExecutionSnapshot,
+) -> ResourceOutcome {
+    if !resource.is_allowed() {
+        tracing::error!(
+            target: "kanade",
+            event = "resource_id_not_allowed",
+            id = %resource.as_str(),
+            "リソース許可表に無い id——SHIORI へ送らずその id だけ失敗として返す"
+        );
+        return ResourceOutcome::Failed(format!("resource_id_not_allowed: {}", resource.as_str()));
+    }
+    outcome_of(
+        resource,
+        round_trip_request(shiori, resource_get(resource, snapshot)),
+    )
+}
+
+/// 起動の先読みで既定位置の語を 1 件ずつ聞き、空でない値だけを `(語, 値)` で返す。
+///
+/// 起動の段の途中なので運行状態の門（[`queryable`]）は通さない。
+pub(crate) fn boot_default_positions(
+    shiori: &Sender<ShioriMsg>,
+    snapshot: &ExecutionSnapshot,
+) -> Vec<(String, String)> {
+    let ids = &*BOOT_DEFAULT_POSITION_IDS;
+    let values: Vec<(String, String)> = ids
+        .iter()
+        .filter_map(|id| match query_one(shiori, id, snapshot) {
+            ResourceOutcome::Value(value) if !value.is_empty() => {
+                Some((id.as_str().to_owned(), value))
+            }
+            _ => None,
+        })
+        .collect();
+    tracing::info!(
+        target: "kanade",
+        event = "boot_default_positions",
+        asked = ids.len(),
+        answered = values.len(),
+        "起動の先読みで既定位置の語を聞いた"
+    );
+    values
+}
+
 #[cfg(test)]
 #[path = "actor_resources_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "actor_resources_boot_tests.rs"]
+mod boot_tests;

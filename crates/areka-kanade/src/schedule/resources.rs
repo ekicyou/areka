@@ -23,7 +23,7 @@ use crate::msg::{ShioriCall, ShioriOutcome};
 use crate::schedule::resource_id::ResourceId;
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
 
-/// SHIORI Resource 照会で送出し得るリソース ID の確定ホワイトリスト（利用者名＋メニュー 13 名＋更新 2 名の 16 名）。
+/// SHIORI Resource 照会で送出し得るリソース ID の確定ホワイトリスト（利用者名＋メニュー 13 名＋更新 2 名＋既定位置 8 名の 24 名）。
 ///
 /// イベント発火の許可集合（[`crate::schedule::events::ALLOWED_EVENT_IDS`]）とは**別族**である。
 /// egress ガードは「イベント許可 ∨ リソース許可」で判定するため、本集合の要素は許可外拒否を
@@ -77,6 +77,23 @@ pub const ALLOWED_RESOURCE_IDS: &[&str] = &[
     // 右クリックのメニューの「他のゴーストを呼ぶ」の項目名。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#callghostrootbutton.caption:1
     "callghostrootbutton.caption",
+    // 本体側／相方側の既定位置の語。n≧2 の `char{n}.` は番号つきの名前なので載せない。
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#sakura.defaultx:1
+    "sakura.defaultx",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#sakura.defaulty:1
+    "sakura.defaulty",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#sakura.defaultleft:1
+    "sakura.defaultleft",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#sakura.defaulttop:1
+    "sakura.defaulttop",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#kero.defaultx:1
+    "kero.defaultx",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#kero.defaulty:1
+    "kero.defaulty",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#kero.defaultleft:1
+    "kero.defaultleft",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#kero.defaulttop:1
+    "kero.defaulttop",
 ];
 
 /// `id` がリソース送出許可集合（[`ALLOWED_RESOURCE_IDS`]）に属するかを判定する。
@@ -159,9 +176,9 @@ pub type ResourceSink = Box<dyn Fn(&'static str, ResourceOutcome) + Send>;
 mod tests {
     use super::*;
 
-    /// リソース許可集合は厳密にこの 16 名（語彙の凍結檻）。
+    /// リソース許可集合は厳密にこの 24 名（語彙の凍結檻）。
     #[test]
-    fn allowed_resource_ids_are_exactly_the_sixteen_names() {
+    fn allowed_resource_ids_are_exactly_the_twenty_four_names() {
         assert_eq!(
             ALLOWED_RESOURCE_IDS,
             &[
@@ -181,8 +198,16 @@ mod tests {
                 "resetballoonpositionbutton.caption",
                 "updatebuttoncaption",
                 "callghostrootbutton.caption",
+                "sakura.defaultx",
+                "sakura.defaulty",
+                "sakura.defaultleft",
+                "sakura.defaulttop",
+                "kero.defaultx",
+                "kero.defaulty",
+                "kero.defaultleft",
+                "kero.defaulttop",
             ],
-            "リソース許可集合は利用者名＋メニュー枠 7 種の項目名＋本体側／相方側の表示可否＋更新先と番号の起点＋位置初期化の項目名 2 つ＋「ネットワーク更新」の項目名の古い名前＋「他のゴーストを呼ぶ」の項目名の 16 名"
+            "リソース許可集合は利用者名＋メニュー枠 7 種の項目名＋本体側／相方側の表示可否＋更新先と番号の起点＋位置初期化の項目名 2 つ＋「ネットワーク更新」の項目名の古い名前＋「他のゴーストを呼ぶ」の項目名＋本体側／相方側の既定位置 4 語ずつの 24 名"
         );
     }
 

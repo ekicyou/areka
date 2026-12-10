@@ -416,7 +416,11 @@ fn boot_basis_and_switch_basis_give_the_same_positions() {
     else {
         panic!("シェルの依頼にはシェルの結果が返る");
     };
-    let switch_basis = DefaultPlacementBasis { source, balloon };
+    let switch_basis = DefaultPlacementBasis {
+        source,
+        balloon,
+        shiori_kv: Default::default(),
+    };
 
     for basis in [None, Some(switch_basis)] {
         let mut rig = Rig::new(&emo2_root(), &emo2_balloon_root(), basis);

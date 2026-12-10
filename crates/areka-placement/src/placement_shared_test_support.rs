@@ -12,6 +12,7 @@ use temp_path_kit::TempPath;
 use wintf::ecs::DPI;
 
 use crate::config::{PlacementConfig, ScopeConfig};
+use crate::default_pos::{DefaultCoord, DefaultPos, Mark};
 use crate::follow::OffsetBase;
 use crate::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use crate::test_support::point;
@@ -28,6 +29,22 @@ pub(super) fn write_self_alpha_one_descript(dir: &Path, key: &str) {
         format!("charset,UTF-8\n{key},1\n"),
     )
     .expect("descript.txt に透過の宣言 1 を書く");
+}
+
+/// 窓の端（`defaultleft`／`defaulttop`）を画面の座標 `v` に置く既定位置。
+pub(crate) fn screen_edge(v: i32) -> DefaultPos {
+    DefaultPos {
+        mark: Mark::Edge,
+        coord: DefaultCoord::Screen(v),
+    }
+}
+
+/// 窓の基準点（X は幅の中央・Y は下端）を画面の座標 `v` に置く既定位置。
+pub(crate) fn base_point(v: i32) -> DefaultPos {
+    DefaultPos {
+        mark: Mark::BasePoint,
+        coord: DefaultCoord::Screen(v),
+    }
 }
 
 /// バルーンの関門の檻が使う placement（`balloon_pos` は `char_pos + balloon_offset`・寸法は呼び手が渡す）。

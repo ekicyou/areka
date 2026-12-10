@@ -234,8 +234,9 @@
 - `crates/areka-emo-compose/src/method.rs:162`（`from_name`）——重ね合わせのしかたの名前を知らなかったときの警告段の記録。
 - `crates/areka-seriko/src/table.rs:111`・`:120`・`:129`（`AnimationTable::from_world`）——アニメーションを起こす間隔の語のうち、駆動しない語・知らない語・将来の値だったときの控えめな段の記録。既定の水準では見えない。
 - 同 `:142`・`:168`（同じ関数）——間隔の抽選の分母が 0 のときと、コマが 1 枚も無いときの警告段の記録。どちらもそのアニメーションを採らずに続く。
-- `crates/areka-placement/src/config.rs:249`（`resolve_scope`）——バルーンを左右どちらに置くかの値が語彙の外だったときの警告段の記録。
-- `crates/areka-placement/src/config.rs:300`（`parse_i32`）——窓の既定位置（`defaultx`／`defaultleft`・`defaulty`／`defaulttop`）とバルーンのずらし量（`balloon.offsetx`・`balloon.offsety`）が数として読めなかったときの警告段の記録。
+- `crates/areka-placement/src/config.rs:236`（`resolve_scope`・`:201`）——バルーンを左右どちらに置くかの値が語彙の外だったときの警告段の記録。
+- `crates/areka-placement/src/config.rs:285`（`parse_i32`・`:280`）——バルーンのずらし量（`balloon.offsetx`・`balloon.offsety`）が数として読めなかったときの警告段の記録。
+- `crates/areka-placement/src/default_pos.rs`（`cascade`）——窓の既定位置（`defaultx`／`defaultleft`・`defaulty`／`defaulttop`）の値が書式（`N`・`-N`・`--N`）として読めなかったときの警告段の記録。読めない候補は飛ばして次の層・綴りへ回る。
 - `crates/areka-placement/src/resolver.rs:293`（`resolve_placement`）——画面のどの縁に寄せるかの値が `bottom`・`free`・`top`・`left`・`right` のどれでもなく、下端寄せとして解釈したときの警告段の記録。スコープの番号を付けて残す。
 - `crates/areka-placement/src/source.rs:243` と同 `:253`（`parse_author_dpi`）——作者が想定した画面の細かさ（`dpi`）の値が 0 だったとき・数として読めなかったときの警告段の記録。シェル側とバルーン側が同じ場所を通る。
 
@@ -259,7 +260,7 @@
 #### ⑵ シェルの descript（`shell/master/descript.txt`）
 
 - **分類**: 黙って捨てる。
-- **根拠**: 行の割り方は ⑴ と同じ（`kv/parse.rs:20`・`:26`・`:39`）。引くのは `crates/areka-parsers/src/package/resolve.rs` の `read_bindgroup_defaults`（`:151`〜`:228`）で、着せ替えの既定（`:170`・`:175`）・名前（`:183`・`:190`）・選択肢（`:206`・`:216`）の 6 形だけを、`:116`〜`:126` の定数と突き合わせて拾う。ほかに文字コードの前走査 `charset/prescan.rs:57`、シェルの表示名 `crates/areka-ghost/src/config.rs:58`（`resolve_shell_name`・`:39`）、窓の置き場所 `crates/areka-placement/src/config.rs:135`〜`:137`・`:155`（`kero.` で始まる名前の有無）・`:208`・`:226`・`:231`・`:238`・`:256`・`:261` と `crates/areka-placement/src/source.rs:117`（`seriko.dpi`）、バルーンの動かせない指定と倍率の連動 `crates/areka-placement/src/descript_window_keys.rs:130`・`:219`・`:224` が同じ表から引く。**それ以外の名前はどこからも引かれない。**
+- **根拠**: 行の割り方は ⑴ と同じ（`kv/parse.rs:20`・`:26`・`:39`）。引くのは `crates/areka-parsers/src/package/resolve.rs` の `read_bindgroup_defaults`（`:151`〜`:228`）で、着せ替えの既定（`:170`・`:175`）・名前（`:183`・`:190`）・選択肢（`:206`・`:216`）の 6 形だけを、`:116`〜`:126` の定数と突き合わせて拾う。ほかに文字コードの前走査 `charset/prescan.rs:57`、シェルの表示名 `crates/areka-ghost/src/config.rs:58`（`resolve_shell_name`・`:39`）、窓の置き場所 `crates/areka-placement/src/config.rs:155`・`:157`（`seriko.zorder`・`seriko.sticky-window`）・`:182`（スコープ別の名前を引く `scoped_value`）・`:206`（全体の `seriko.alignmenttodesktop`）と `crates/areka-placement/src/scope_set.rs:43`・`:47`（`kero.` と `char*.` で始まる名前の有無）・`crates/areka-placement/src/default_pos.rs:112`（既定位置）・`crates/areka-placement/src/source.rs:113`（`seriko.dpi`）、バルーンの動かせない指定と倍率の連動 `crates/areka-placement/src/descript_window_keys.rs:145`・`:234`・`:239` が同じ表から引く。**それ以外の名前はどこからも引かれない。**
 - **記録**: なし。壊れ方は「黙って壊れる」。文字コードの宣言だけが ⑴ と同じ例外である。なお、このクレートで唯一の警告段（`resolve.rs:306`）はここで働くが、**未知の名前に対するものではない**——着せ替えの名前宣言という既知の名前の、値の形が足りない行に対する記録である。
 - **その記述を読むのは誰か**: 転記層では止まらない。着せ替えの既定は `areka-seriko` の面の解決へ、置き場所と重なり順は `areka` の窓の配置へ、名前は画面の表示へ届く。引き当てに当たらない名前は転記層より先へ進まない。
 - **成立に要る基盤**: 作り付けのメニュー（自前描画）33 件・窓の配置と重なりの解決 31 件・着せ替え 12 件が大きく、ほかに通知領域とゴースト一覧の画面 9 件・資産の素性を保持する場所 8 件などが続く。
@@ -638,7 +639,7 @@
 
 **ゴーストとシェルの descript の起動位置（`defaultx` 系）**（1 行）
 
-- 複数スコープの既定 X 連鎖規則（正典が二体以上の既定相対配置に沈黙しているため実機確定した項目）
+- 複数スコープの既定 X 連鎖規則（正典が二体以上の既定相対配置に沈黙しているため実機確定した項目。`defaultx` の読みは仕様 `defaultx-canon` が正典どおり（X の既定位置が効くスコープは位置で置き、隙間は 0）に決め直した）
 
 **バルーンの相対位置（シェルの descript の `balloon.offsetx`／`offsety` と、その追従）**（4 行）
 
@@ -837,6 +838,7 @@ areka の中で使われている `surface.append` と `kero.surface.alias` の 
 
 - 何が合っていないか: 判断の表の「複数スコープの既定 X 連鎖規則」の行は、`defaultx` を連鎖の基準からの左向きのずらし量（0 なら基準に密着）として扱うことを、正典の言う意味を変えていない（表の言い方では「意味論不変」）と決めている。その土台は参照実装を相手に取った実機の計測で、隣り合うスコープどうしの位置関係については誤差 0 まで詰められている。しかし正典は、本体側の `defaultx` を「画像を基準にした X 座標」（宣言が無ければ画像の中央）と定め、本体側の `defaultleft` を「画面の上での X 座標」と、**別の基準点**として定めている。areka はこの 2 つを 1 つの欄へ畳んで先に書いてある方を採るので、基準点の違いは残らない。つまり「意味論不変」は**スコープどうしの相対位置については確かめられている**が、**`defaultx` を単独で宣言したときの基準点が正典どおりか**は確かめられていない。この 2 つは別の主張である。
 - どうやって測ったか: 判断の表の当該行を全文読み、正典の当該 2 項目の本文を読み直した（2026-09-06）。areka 側は、窓の置き方を解く関数が 2 つの綴りを同じ 1 つの欄へ写していることを読んで確かめた。
+- 解消: 仕様 `defaultx-canon` が `defaultx`／`defaulty`（基準点）と `defaultleft`／`defaulttop`（窓の端）を別の基準点として解くようにし、台帳のこの綴りの 24 件（ゴースト・シェルの descript と、本体側・相方側・キャラクタ番号の形）は実装済みになった。下の「誰が引き取るか」は解消前の記述として残した。
 - 誰が引き取るか: `areka-P0-scope-chain-gap`。台帳はこの綴りの 6 件（本体側・相方側・キャラクタ番号で指す形が、ゴーストとシェルの両方のページにある）を未対応として登記し、備考で「この行が答えているのは別の問いである」と書き分けてある。行の言い分と台帳の言い分が割れて見える状態なので、実機の計測を「単独で宣言したときの絶対位置」でも取り直すか、当該行に「基準点については未確認」と補うかを決めてほしい。
 
 ### 引き受け先が決まっていないもの

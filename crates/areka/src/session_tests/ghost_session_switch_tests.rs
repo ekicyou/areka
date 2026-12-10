@@ -6,6 +6,7 @@
 //! までを 1 周させる。判定は集めてから 1 回・降ろすのは必ず有界に行う。
 
 use areka_placement::seat::SeatMapForTest;
+use areka_session::ghost_switch_test_support::with_boot_default_positions;
 use std::path::PathBuf;
 use std::sync::mpsc::{Sender, TryRecvError};
 
@@ -83,14 +84,14 @@ fn rig_boots_a_and_records_its_boot_sequence() {
         ),
         (
             true,
-            vec![vec![
+            vec![with_boot_default_positions(vec![
                 "NOTIFY OnInitialize".to_owned(),
                 "GET username".to_owned(),
                 "GET OnFirstBoot".to_owned(),
                 "GET OnBoot".to_owned(),
                 "GET OnTranslate".to_owned(),
                 "NOTIFY basewareversion".to_owned(),
-            ]],
+            ])],
             Some(1),
             0,
             false,
@@ -118,13 +119,13 @@ fn rig_boot_record_skips_first_boot() {
         (reached, b_calls, shutdown_ok),
         (
             true,
-            vec![vec![
+            vec![with_boot_default_positions(vec![
                 "NOTIFY OnInitialize".to_owned(),
                 "GET username".to_owned(),
                 "GET OnBoot".to_owned(),
                 "GET OnTranslate".to_owned(),
                 "NOTIFY basewareversion".to_owned(),
-            ]],
+            ])],
             true,
         ),
         "起動記録が効かない（届いた・B の呼出列・降ろせた）"
@@ -375,7 +376,7 @@ fn script_change_tag_switches_a_to_b_and_reaches_steady() {
             (
                 true,
                 true,
-                vec![vec![
+                vec![with_boot_default_positions(vec![
                     "NOTIFY OnInitialize".to_owned(),
                     "GET username".to_owned(),
                     "GET OnBoot".to_owned(),
@@ -384,16 +385,16 @@ fn script_change_tag_switches_a_to_b_and_reaches_steady() {
                     "GET OnGhostChanging".to_owned(),
                     "GET OnTranslate".to_owned(),
                     "UNLOAD".to_owned(),
-                ]],
+                ])],
                 expected_changing,
-                vec![vec![
+                vec![with_boot_default_positions(vec![
                     "NOTIFY OnInitialize".to_owned(),
                     "GET username".to_owned(),
                     "GET OnGhostChanged".to_owned(),
                     "GET OnBoot".to_owned(),
                     "GET OnTranslate".to_owned(),
                     "NOTIFY basewareversion".to_owned(),
-                ]],
+                ])],
                 expected_changed,
             ),
             (
@@ -461,14 +462,14 @@ fn switch_to_b_without_boot_record_sends_first_boot_not_ghost_changed() {
             true,
             true,
             // `OnGhostChanged` は 0 件（列に無い）。
-            vec![vec![
+            vec![with_boot_default_positions(vec![
                 "NOTIFY OnInitialize".to_owned(),
                 "GET username".to_owned(),
                 "GET OnFirstBoot".to_owned(),
                 "GET OnBoot".to_owned(),
                 "GET OnTranslate".to_owned(),
                 "NOTIFY basewareversion".to_owned(),
-            ]],
+            ])],
             false,
             false,
             true,
@@ -518,7 +519,7 @@ fn switch_to_self_takes_down_and_reboots_a() {
             true,
             true,
             vec![
-                vec![
+                with_boot_default_positions(vec![
                     "NOTIFY OnInitialize".to_owned(),
                     "GET username".to_owned(),
                     "GET OnBoot".to_owned(),
@@ -527,14 +528,14 @@ fn switch_to_self_takes_down_and_reboots_a() {
                     "GET OnGhostChanging".to_owned(),
                     "GET OnTranslate".to_owned(),
                     "UNLOAD".to_owned(),
-                ],
-                vec![
+                ]),
+                with_boot_default_positions(vec![
                     "NOTIFY OnInitialize".to_owned(),
                     "GET username".to_owned(),
                     "GET OnGhostChanged".to_owned(),
                     "GET OnTranslate".to_owned(),
                     "NOTIFY basewareversion".to_owned(),
-                ],
+                ]),
             ],
             Some("A".to_owned()),
             0,

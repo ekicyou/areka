@@ -90,18 +90,24 @@ fn prefetch_204_delivers_no_content_to_sink_and_boot_proceeds() {
     // boot 挨拶 talk（quit:false）→ close talk（quit:true）で終了を駆動する。
     let (recorded, outcomes) = drive_prefetch(shiori, vec![false, true]);
 
+    let default_positions = &*areka_kanade::resources::BOOT_DEFAULT_POSITION_IDS;
     let head: Vec<(&CallMethod, &str)> = recorded
         .iter()
-        .take(3)
+        .take(3 + default_positions.len())
         .map(|c| (&c.method, c.id.as_str()))
         .collect();
+    let mut expected_head = vec![
+        (&CallMethod::Notify, "OnInitialize"),
+        (&CallMethod::Get, "username"),
+    ];
+    expected_head.extend(
+        default_positions
+            .iter()
+            .map(|id| (&CallMethod::Get, id.as_str())),
+    );
+    expected_head.push((&CallMethod::Get, "OnFirstBoot"));
     assert_eq!(
-        head,
-        vec![
-            (&CallMethod::Notify, "OnInitialize"),
-            (&CallMethod::Get, "username"),
-            (&CallMethod::Get, "OnFirstBoot"),
-        ],
+        head, expected_head,
         "prefetch は OnInitialize の後・OnFirstBoot の前に username GET を挟むはず: {recorded:?}"
     );
     assert_eq!(

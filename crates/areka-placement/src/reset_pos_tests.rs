@@ -96,6 +96,7 @@ impl Rig {
         world.spawn(monitor(1, WORK, true));
         store.wire(&mut world);
         world.put_first_seat_state(DefaultPlacementBasis {
+            shiori_kv: Default::default(),
             source: DescriptSource {
                 ghost_kv: Default::default(),
                 shell_kv: Default::default(),
@@ -565,5 +566,25 @@ fn reset_keeps_the_balloon_at_the_push_position_after_relayout() {
         },
         "本体のバルーンは押し込みの位置"
     );
+    rig.finish();
+}
+
+/// 材料の SHIORI の層の `defaultx` が、シェルの値（無い）より上の層として並べ直しの位置に効く。
+#[test]
+fn shiori_layer_of_the_basis_decides_the_realign_position() {
+    let mut rig = Rig::new();
+    rig.world
+        .first_seat_state_mut::<DefaultPlacementBasis>()
+        .unwrap()
+        .shiori_kv
+        .insert("sakura.defaultx".to_owned(), "1000".to_owned());
+
+    assert!(reset_window_positions(
+        &mut rig.world,
+        crate::seat::GhostSeatId::FIRST
+    ));
+
+    assert_eq!(rig.char_pos(0).x, 1000 - 301 / 2, "SHIORI の基準点を保つ");
+    assert_eq!(rig.char_pos(0).y, EXPECTED[0].y, "Y は今のまま");
     rig.finish();
 }

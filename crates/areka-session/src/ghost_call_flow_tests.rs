@@ -15,7 +15,9 @@ use crate::ghost_call::CallVerdict;
 use crate::ghost_switch::{
     GhostSpec, SwitchRequest, SwitchVerdict, request_ghost_switch, switch_in_flight,
 };
-use crate::ghost_switch_test_support::{FakeShiori, RigSample, SwitchRig, standard_script};
+use crate::ghost_switch_test_support::{
+    FakeShiori, RigSample, SwitchRig, standard_script, with_boot_default_positions,
+};
 use crate::seat_arrival::ArrivalPending;
 
 const X: &str = "C";
@@ -358,7 +360,7 @@ fn with_one_ghost_and_no_call_the_six_events_are_never_sent() {
         observed,
         (
             SwitchVerdict::Accepted,
-            vec![strings(&[
+            vec![with_boot_default_positions(strings(&[
                 "NOTIFY OnInitialize",
                 "GET username",
                 "GET OnFirstBoot",
@@ -367,8 +369,8 @@ fn with_one_ghost_and_no_call_the_six_events_are_never_sent() {
                 "NOTIFY basewareversion",
                 "GET OnGhostChanging",
                 "GET OnClose",
-            ])],
-            vec![strings(&[
+            ]))],
+            vec![with_boot_default_positions(strings(&[
                 "NOTIFY OnInitialize",
                 "GET username",
                 "GET OnGhostChanged",
@@ -377,7 +379,7 @@ fn with_one_ghost_and_no_call_the_six_events_are_never_sent() {
                 "NOTIFY basewareversion",
                 "GET OnCloseAll",
                 "GET OnClose",
-            ])],
+            ]))],
             true,
             vec![(
                 "other_ghost_notice_none".to_owned(),

@@ -36,9 +36,11 @@ fn spine_harness_boots_scripted_ghost_and_reaches_attach_ready() {
     let mut boot_calls = Vec::new();
     let handle = harness.shiori_handle.clone();
     let calls = || handle.call_count();
-    let _ = wait_until("起動系列 6 呼出", Progress::Count(&calls), || {
+    let default_positions = &*areka_kanade::resources::BOOT_DEFAULT_POSITION_IDS;
+    let boot_len = 6 + default_positions.len();
+    let _ = wait_until("起動系列の呼出", Progress::Count(&calls), || {
         boot_calls = harness.shiori_handle.non_status_calls();
-        boot_calls.len() >= 6
+        boot_calls.len() >= boot_len
     })
     .inspect_err(|failure| eprintln!("{failure}"));
     let projected: Vec<(&str, &str)> = boot_calls
@@ -50,20 +52,22 @@ fn spine_harness_boots_scripted_ghost_and_reaches_attach_ready() {
         })
         .collect();
     assert!(
-        projected.len() >= 6,
+        projected.len() >= boot_len,
         "scripted boot 系列が有界内に発火しない（scripted ghost を boot できていない）: {boot_calls:?}"
     );
+    let mut expected_boot: Vec<(&str, &str)> =
+        vec![("notify", "OnInitialize"), ("get", "username")];
+    expected_boot.extend(default_positions.iter().map(|id| ("get", id.as_str())));
+    expected_boot.extend([
+        ("get", "OnFirstBoot"),
+        ("get", "OnBoot"),
+        ("get", "OnTranslate"),
+        ("notify", "basewareversion"),
+    ]);
     assert_eq!(
-        &projected[..6],
-        &[
-            ("notify", "OnInitialize"),
-            ("get", "username"),
-            ("get", "OnFirstBoot"),
-            ("get", "OnBoot"),
-            ("get", "OnTranslate"),
-            ("notify", "basewareversion"),
-        ],
-        "boot 系列が正典順序（OnInitialize→username prefetch→OnFirstBoot→OnBoot→OnTranslate→basewareversion）で発火していない"
+        &projected[..boot_len],
+        &expected_boot[..],
+        "boot 系列が正典順序（OnInitialize→username prefetch→既定位置の先読み→OnFirstBoot→OnBoot→OnTranslate→basewareversion）で発火していない"
     );
 
     // ── (2) Tick 注入の疎通（ghost スタック生存・時刻は注入だけで進める） ──

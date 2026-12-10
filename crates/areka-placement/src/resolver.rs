@@ -17,6 +17,7 @@ use tracing::warn;
 use wintf::ecs::DPI;
 
 use super::config::{Alignment, BalloonSide, BalloonXMode, PlacementConfig, ScopeConfig};
+use super::default_pos::{Axis, DefaultCoord, DefaultPos, DesktopAreas, resolve_axis};
 
 /// 追従オフセットの基準対——値と、その値が属する表示 DPI。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -208,25 +209,24 @@ pub fn keyword_balloon_pos(
 /// 既定位置解決（純粋関数・パニックしない・入力順のまま返す・出力長＝入力長）。
 ///
 /// 配置規則:
-/// - **P1（Y・bottom）**: `anchor=Bottom`（`alignment=Bottom` と知らない Seam 値）のとき
-///   `y = work_area.bottom − h`。`default_y`（defaulttop/defaulty）は無視。
+/// `work_area` は主モニタの作業領域（画面の座標）。既定位置の原点は主モニタの左上で、
+/// 遠い端からの距離は `work_area` の右端・下端から測る（[`resolve_axis`]）。
+///
+/// - **P1（Y）**: Y の既定位置が効く揃え方（[`ScopeConfig::y_effective`]＝Free と左右の辺）で
+///   `default_y` があれば [`resolve_axis`] で解く。無ければ `Bottom`（`alignment=Bottom` と
+///   知らない Seam 値）は `y = work_area.bottom − h`、`Top` は `y = work_area.top`、左右の辺は
+///   辺ごとに下から上へ連ねる（`y(0) = bottom − h(0)`・`y(n) = y(n−1) − h(n)`・クランプ後の値で
+///   連ねる）、`Free` は前に置いた窓の下端にそろえる（前の窓が無ければ `work_area.bottom − h`）。
 /// - **P1'（上・左・右の辺）**: 最初の位置を吸着の辺（[`Anchor::from_alignment`]）と同じ辺で
-///   解く。`Top` は x が P2 の連なり・`y = work_area.top`。`Left` は `x = work_area.left`、
-///   `Right` は `x = work_area.right − w` で、y は辺ごとに下から上へ連ねる
-///   （`y(0) = bottom − h(0)`・`y(n) = y(n−1) − h(n)`・クランプ後の値で連ねる）。
-///   左右の辺のスコープは P2 の横の連なりを進めず、`default_x`／`default_y` は使わない。
+///   解く。`Left` は `x = work_area.left`、`Right` は `x = work_area.right − w`。
+///   左右の辺のスコープは P2 の横の連なりを進めず、`default_x` は使わない。
 ///   窓寸が作業領域に収まるとき、どの辺も、解いた位置は `follow::project_anchor` を
 ///   通しても動かない（べき等。収まらない窓では成り立つとは限らない）。
 ///   作業領域が変わったときに辺へ沿わせ直す所は持たない。
-/// - **P2（X・bottom・連鎖基準）**: `base_x(0) = work_area.right − w(0)`、
-///   `base_x(n≥1) = char_x(n−1) − w(n)`（**自スコープの幅**を引く＝隣接・隣接ペアの
-///   隙間 0）。
-///   `char_x(n) = base_x(n) − default_x(n).unwrap_or(0)`（左方向オフセット・
-///   0＝基準密着）。連鎖の `char_x(n−1)` は **P4 クランプ後**の実配置
-///   （後続スコープは前スコープの実際の位置の左隣に置く）。
-/// - **P3（free）**: `alignment=Free` のとき原点は **work area 左上**。
-///   `char_x = work_area.left + default_x`／`char_y = work_area.top + default_y`。
-///   未指定成分は bottom 相当値（X→P2 連鎖値・Y→P1 値）へフォールバック。
+/// - **P2（X）**: X の既定位置が効く揃え方（下端・上端・Free・知らない Seam）で `default_x` が
+///   あれば [`resolve_axis`] で位置で置く。無ければ鎖: `char_x(0) = work_area.right − w(0)`、
+///   `char_x(n≥1) = char_x(n−1) − w(n)`（**自スコープの幅**を引く＝隣接・隙間はいつも 0）。
+///   連鎖の `char_x(n−1)` は **P4 クランプ後**の実配置で、位置で置いた窓も次の基準になる。
 /// - **P4（クランプ）**: キャラ窓のみ `x ∈ [left, right−w]`・`y ∈ [top, bottom−h]`
 ///   （free 含む全 alignment）。窓が work area より大きく区間が逆転する場合は
 ///   left／top 側を優先。P2 連鎖の基準はクランプ後の実配置（alignment 不問）。
@@ -274,32 +274,51 @@ pub fn resolve_placement(
 pub struct ChainSeed {
     /// 鎖の前の窓の左端（クランプ後 char_x）。
     pub prev_x: Option<i32>,
+    /// 前に置いた窓（揃え方を問わない）の下端。
+    pub prev_bottom: Option<i32>,
     /// 左の辺の直前の窓の上端。
     pub prev_left_y: Option<i32>,
     /// 右の辺の直前の窓の上端。
     pub prev_right_y: Option<i32>,
+    /// 鎖の前の窓を収めた作業領域。
+    pub prev_area: Option<RectPx>,
+    /// 鎖の前の窓が既定位置で置かれたか。
+    pub prev_positioned: bool,
 }
 
 impl ChainSeed {
     /// `scope` より小さい番号の窓の今の位置から出発点を組む。`windows` は席の全窓
-    /// （スコープ, 揃え方, キャラ窓の左上）で、隠れた窓も含める（順は問わない）。
+    /// （スコープ, 揃え方, キャラ窓の左上, キャラ窓の大きさ）で、隠れた窓も含める（順は問わない）。
+    /// 鎖の前の窓の収める先は、その窓が今居る作業領域（`areas` から選ぶ）。
     pub fn before(
         scope: usize,
-        windows: impl IntoIterator<Item = (usize, Anchor, PointPx)>,
+        windows: impl IntoIterator<Item = (usize, Anchor, PointPx, SizePx)>,
+        areas: &DesktopAreas,
     ) -> Self {
-        let mut below: Vec<_> = windows.into_iter().filter(|&(s, _, _)| s < scope).collect();
-        below.sort_by_key(|&(s, _, _)| s);
+        let mut below: Vec<_> = windows.into_iter().filter(|&(s, ..)| s < scope).collect();
+        below.sort_by_key(|&(s, ..)| s);
         let mut seed = Self::default();
-        for (_, anchor, pos) in below {
-            seed.advance(anchor, pos);
+        for (_, anchor, pos, size) in below {
+            let area = areas.area_for(rect_of(pos, size), (false, false));
+            seed.advance(anchor, pos, size, area, false);
         }
         seed
     }
 
     /// 置いた窓で連なりを進める。左右の辺のスコープは横の連なり（P2）を進めない。
-    fn advance(&mut self, anchor: Anchor, pos: PointPx) {
+    fn advance(
+        &mut self,
+        anchor: Anchor,
+        pos: PointPx,
+        size: SizePx,
+        area: RectPx,
+        positioned: bool,
+    ) {
+        self.prev_bottom = Some(pos.y.saturating_add(size.h));
         if joins_chain(anchor) {
             self.prev_x = Some(pos.x);
+            self.prev_area = Some(area);
+            self.prev_positioned = positioned;
         } else if anchor == Anchor::Left {
             self.prev_left_y = Some(pos.y);
         } else {
@@ -308,15 +327,37 @@ impl ChainSeed {
     }
 }
 
-/// [`resolve_placement`] を連なりの出発点 `seed` から解く。動いている席へ足すスコープは、
-/// 直前に窓のあるスコープの今の位置を `seed` に渡す。
+/// [`resolve_placement_in`] を作業領域 1 枚と連なりの出発点 `seed` から解く。
 pub fn resolve_placement_from(
     cfg: &PlacementConfig,
     work_area: RectPx,
     scopes: &[ScopeInput],
     measure_dpi: DPI,
+    seed: ChainSeed,
+) -> Vec<ScopePlacement> {
+    resolve_placement_in(
+        cfg,
+        &DesktopAreas::single(work_area),
+        scopes,
+        measure_dpi,
+        seed,
+    )
+}
+
+/// 全モニタの作業領域 `areas` の中で、連なりの出発点 `seed` から解く（[`resolve_placement`] の本体）。
+/// 動いている席へ足すスコープは、直前に窓のあるスコープの今の位置を `seed` に渡す。
+///
+/// 既定位置の原点と遠い端は主の作業領域で測る。収める先は、そのスコープか鎖の前の窓が既定位置で
+/// 置かれていれば [`DesktopAreas::area_for`] で選び、そうでなければ鎖の前の窓を収めた作業領域
+/// （鎖の頭と左右の辺は主）。主以外へ収める下端・上端のスコープは、Y をその作業領域の辺で取り直す。
+pub fn resolve_placement_in(
+    cfg: &PlacementConfig,
+    areas: &DesktopAreas,
+    scopes: &[ScopeInput],
+    measure_dpi: DPI,
     mut seed: ChainSeed,
 ) -> Vec<ScopePlacement> {
+    let work_area = areas.primary;
     let default_scope_cfg = ScopeConfig::default();
     let mut out = Vec::with_capacity(scopes.len());
 
@@ -335,45 +376,64 @@ pub fn resolve_placement_from(
         }
         let SizePx { w, h } = input.char_size;
 
-        // P1: bottom 相当の Y＝work area 下端固定・default_y は無視。
-        //     free の Y 未指定成分のフォールバック先でもある
         let bottom_y = work_area.bottom.saturating_sub(h);
-
-        // P2: base_x(0)=right−w0・base_x(n≥1)=char_x(n−1)−w(n)（自スコープの幅＝
-        //     隣接・隙間 0）・
-        //     char_x(n)=base_x(n)−defaultx(n).unwrap_or(0)（左方向オフセット・
-        //     [`chain_gap`]）。free の X 未指定成分のフォールバック先でもある（free の
-        //     オフセット項は 0）
-        let base_x = match seed.prev_x {
-            None => work_area.right.saturating_sub(w),
-            Some(prev_x) => prev_x.saturating_sub(w),
-        };
-        let bottom_x = base_x.saturating_sub(chain_gap(anchor, sc.default_x));
-
-        // 左右の辺: 辺ごとに下から上へ連ねる
         let side_y = |prev_y: Option<i32>| prev_y.map_or(bottom_y, |py| py.saturating_sub(h));
 
-        // P3: free は work area **左上**原点＋defaultleft/defaulttop。
-        //     指定成分のみ適用し、未指定成分は bottom 相当値へ。
-        //     上・左・右は吸着の辺（anchor）と同じ辺で解く（project_anchor でも動かない）
-        let (x, y) = match anchor {
-            Anchor::Free => (
-                sc.default_x
-                    .map_or(bottom_x, |dx| work_area.left.saturating_add(dx)),
-                sc.default_y
-                    .map_or(bottom_y, |dy| work_area.top.saturating_add(dy)),
-            ),
-            Anchor::Bottom => (bottom_x, bottom_y),
-            Anchor::Top => (bottom_x, work_area.top),
-            Anchor::Left => (work_area.left, side_y(seed.prev_left_y)),
-            Anchor::Right => (work_area.right.saturating_sub(w), side_y(seed.prev_right_y)),
+        let default_x = sc.default_x.filter(|_| ScopeConfig::x_effective(anchor));
+        let default_y = sc.default_y.filter(|_| ScopeConfig::y_effective(anchor));
+        let x = match default_x {
+            Some(pos) => resolve_axis(Axis::X, pos, w, work_area.right),
+            None => match anchor {
+                Anchor::Left => work_area.left,
+                Anchor::Right => work_area.right.saturating_sub(w),
+                _ => seed.prev_x.unwrap_or(work_area.right).saturating_sub(w),
+            },
+        };
+        let y = match default_y {
+            Some(pos) => resolve_axis(Axis::Y, pos, h, work_area.bottom),
+            None => match anchor {
+                Anchor::Bottom => bottom_y,
+                Anchor::Top => work_area.top,
+                Anchor::Left => side_y(seed.prev_left_y),
+                Anchor::Right => side_y(seed.prev_right_y),
+                Anchor::Free => seed
+                    .prev_bottom
+                    .unwrap_or(work_area.bottom)
+                    .saturating_sub(h),
+            },
         };
 
-        // P4: キャラ窓のみ work area 内へクランプ（free 含む全 alignment）
-        let x = clamp_axis(x, work_area.left, work_area.right.saturating_sub(w));
-        let y = clamp_axis(y, work_area.top, work_area.bottom.saturating_sub(h));
+        let positioned = default_x.is_some() || default_y.is_some();
+        let area = if positioned || (joins_chain(anchor) && seed.prev_positioned) {
+            let far = |pos| {
+                matches!(
+                    pos,
+                    Some(DefaultPos {
+                        coord: DefaultCoord::FromFarEdge(_),
+                        ..
+                    })
+                )
+            };
+            areas.area_for(
+                rect_of(PointPx { x, y }, input.char_size),
+                (far(default_x), far(default_y)),
+            )
+        } else if joins_chain(anchor) {
+            seed.prev_area.unwrap_or(work_area)
+        } else {
+            work_area
+        };
+        let y = match anchor {
+            Anchor::Bottom if area != work_area => area.bottom.saturating_sub(h),
+            Anchor::Top if area != work_area => area.top,
+            _ => y,
+        };
 
-        seed.advance(anchor, PointPx { x, y });
+        // P4: キャラ窓のみ収める先の作業領域の内へクランプ（free 含む全 alignment）
+        let x = clamp_axis(x, area.left, area.right.saturating_sub(w));
+        let y = clamp_axis(y, area.top, area.bottom.saturating_sub(h));
+
+        seed.advance(anchor, PointPx { x, y }, input.char_size, area, positioned);
 
         // P5: バルーン暫定 offset（ここではクランプしない＝limit 補正は下流の関門が
         //     所有）。left（既定）＝キャラ左隣・
@@ -459,6 +519,15 @@ pub fn resolve_placement_from(
     }
 
     out
+}
+
+fn rect_of(pos: PointPx, size: SizePx) -> RectPx {
+    RectPx {
+        left: pos.x,
+        top: pos.y,
+        right: pos.x.saturating_add(size.w),
+        bottom: pos.y.saturating_add(size.h),
+    }
 }
 
 /// 1 軸クランプ（`lo ≤ v ≤ hi`）。窓が work area より大きく `hi < lo` に逆転する
@@ -552,12 +621,21 @@ pub fn joins_chain(anchor: Anchor) -> bool {
     !matches!(anchor, Anchor::Left | Anchor::Right)
 }
 
-/// P2 が前の窓の左に空ける隙間（`defaultx`）。下端・上端だけで、Free の `defaultx` は
-/// 左上からの位置（P3）なので 0。`default_x` は DPI で換算しない生の値。
-pub fn chain_gap(anchor: Anchor, default_x: Option<i32>) -> i32 {
-    match anchor {
-        Anchor::Bottom | Anchor::Top => default_x.unwrap_or(0),
-        Anchor::Left | Anchor::Right | Anchor::Free => 0,
+impl ScopeConfig {
+    /// X の既定位置（`defaultx`／`defaultleft`）が効く揃え方か（左右の辺では効かない）。
+    pub fn x_effective(anchor: Anchor) -> bool {
+        joins_chain(anchor)
+    }
+
+    /// Y の既定位置（`defaulty`／`defaulttop`）が効く揃え方か（Free と左右の辺）。
+    pub fn y_effective(anchor: Anchor) -> bool {
+        matches!(anchor, Anchor::Free | Anchor::Left | Anchor::Right)
+    }
+
+    /// 位置で置くスコープか（X の既定位置が効き、書いてある）。resolver と鎖の決まりが同じこの
+    /// 判定を使う。
+    pub fn positioned(&self, anchor: Anchor) -> bool {
+        Self::x_effective(anchor) && self.default_x.is_some()
     }
 }
 
@@ -570,6 +648,9 @@ mod chain_seed_tests;
 #[cfg(test)]
 #[path = "resolver_from_alignment_tests.rs"]
 mod from_alignment_tests;
+#[cfg(test)]
+#[path = "resolver_resolve_areas_tests.rs"]
+mod resolve_areas_tests;
 #[cfg(test)]
 #[path = "resolver_resolve_balloon_tests.rs"]
 mod resolve_balloon_tests;

@@ -20,7 +20,7 @@ fn scope_cfg_balloon(
 ) -> ScopeConfig {
     ScopeConfig {
         alignment: Alignment::Bottom,
-        default_x,
+        default_x: default_x.map(crate::shared_test_support::screen_edge),
         default_y: None,
         balloon_alignment,
         balloon_offset,
@@ -37,10 +37,7 @@ fn balloon_left_places_left_of_char() {
         let (w, h) = (px(400, dpi), px(600, dpi));
         let inp = input(0, w, h);
         let bw = inp.balloon_size.w;
-        let cfg = cfg_of(vec![(
-            0,
-            scope_cfg_balloon(Some(px(40, dpi)), BalloonSide::Left, None),
-        )]);
+        let cfg = cfg_of(vec![(0, scope_cfg_balloon(None, BalloonSide::Left, None))]);
 
         let out = resolve_placement(&cfg, wa, &[inp], MEASURE_DPI);
 
@@ -65,10 +62,7 @@ fn balloon_right_places_right_of_char_without_clamp() {
     for dpi in DPIS {
         let wa = work_area(dpi);
         let (w, h) = (px(400, dpi), px(600, dpi));
-        let cfg = cfg_of(vec![(
-            0,
-            scope_cfg_balloon(Some(0), BalloonSide::Right, None),
-        )]);
+        let cfg = cfg_of(vec![(0, scope_cfg_balloon(None, BalloonSide::Right, None))]);
 
         let out = resolve_placement(&cfg, wa, &[input(0, w, h)], MEASURE_DPI);
 
@@ -96,7 +90,7 @@ fn balloon_offsetx_offsety_added() {
         let (ox, oy) = (px(24, dpi), -px(32, dpi));
         let cfg = cfg_of(vec![(
             0,
-            scope_cfg_balloon(Some(px(40, dpi)), BalloonSide::Left, Some((ox, oy))),
+            scope_cfg_balloon(None, BalloonSide::Left, Some((ox, oy))),
         )]);
 
         let out = resolve_placement(&cfg, wa, &[inp], MEASURE_DPI);
@@ -132,10 +126,13 @@ fn resolver_does_not_clamp_balloon_outside_work_area() {
         let (w, h) = (px(400, dpi), px(600, dpi));
         let inp = input(0, w, h);
         let bw = inp.balloon_size.w;
-        // キャラを左端クランプへ追い込む（`resolver_resolve_tests.rs` の `oversized_defaultx_clamps_to_left_edge` と同型）
+        // キャラを左端クランプへ追い込む（free の過大な負の defaultleft）
         let cfg = cfg_of(vec![(
             0,
-            scope_cfg_balloon(Some(px(40000, dpi)), BalloonSide::Left, None),
+            ScopeConfig {
+                alignment: Alignment::Free,
+                ..scope_cfg_balloon(Some(px(-40000, dpi)), BalloonSide::Left, None)
+            },
         )]);
 
         let out = resolve_placement(&cfg, wa, &[inp], MEASURE_DPI);
@@ -157,13 +154,20 @@ fn balloon_none_picks_the_side_facing_the_area_center() {
         let wa = work_area(dpi);
         let (w, h) = (px(400, dpi), px(600, dpi));
         let area_center_x = (wa.left + wa.right) / 2;
-        // (default_x, キャラが中央より左に居るか)。右端密着と、左端へクランプされる大きな値。
-        for (default_x, char_is_left) in [(0, false), (px(40000, dpi), true)] {
+        // (揃え方, default_x, キャラが中央より左に居るか)。下端の右端密着と、free で左端へ
+        // クランプされる大きな負の値。
+        for (alignment, default_x, char_is_left) in [
+            (Alignment::Bottom, None, false),
+            (Alignment::Free, Some(px(-40000, dpi)), true),
+        ] {
             let inp = input(0, w, h);
             let bw = inp.balloon_size.w;
             let cfg = cfg_of(vec![(
                 0,
-                scope_cfg_balloon(Some(default_x), BalloonSide::Auto, None),
+                ScopeConfig {
+                    alignment,
+                    ..scope_cfg_balloon(default_x, BalloonSide::Auto, None)
+                },
             )]);
 
             let out = resolve_placement(&cfg, wa, &[inp], MEASURE_DPI);
@@ -172,7 +176,7 @@ fn balloon_none_picks_the_side_facing_the_area_center() {
             assert_eq!(
                 cp.x + w / 2 < area_center_x,
                 char_is_left,
-                "dpi={dpi} default_x={default_x}: 前提（キャラの左右）が崩れている"
+                "dpi={dpi} default_x={default_x:?}: 前提（キャラの左右）が崩れている"
             );
             let expected_x = if char_is_left { cp.x + w } else { cp.x - bw };
             assert_eq!(
@@ -181,7 +185,7 @@ fn balloon_none_picks_the_side_facing_the_area_center() {
                     x: expected_x,
                     y: cp.y
                 },
-                "dpi={dpi} default_x={default_x}: none は中央を向く側に置く"
+                "dpi={dpi} default_x={default_x:?}: none は中央を向く側に置く"
             );
         }
     }
@@ -196,10 +200,14 @@ fn balloon_none_at_exact_center_goes_left() {
         let w = px(400, dpi);
         let inp = input(0, w, px(600, dpi));
         let bw = inp.balloon_size.w;
-        // right − w − 760 + w/2 ＝ 1920 − 400 − 760 + 200 ＝ 960（作業領域の中央）
+        // free の左上からの位置で、中心を作業領域の中央へ置く
+        let dx = (wa.left + wa.right) / 2 - w / 2 - wa.left;
         let cfg = cfg_of(vec![(
             0,
-            scope_cfg_balloon(Some(px(760, dpi)), BalloonSide::Auto, None),
+            ScopeConfig {
+                alignment: Alignment::Free,
+                ..scope_cfg_balloon(Some(dx), BalloonSide::Auto, None)
+            },
         )]);
 
         let out = resolve_placement(&cfg, wa, &[inp], MEASURE_DPI);
@@ -229,7 +237,7 @@ fn balloon_none_at_exact_center_goes_left() {
 fn cfg_descript(side: BalloonSide, total_x: i32, descript_x: i32) -> ScopeConfig {
     ScopeConfig {
         balloon_offset_descript_x: descript_x,
-        ..scope_cfg_balloon(Some(0), side, Some((total_x, 0)))
+        ..scope_cfg_balloon(None, side, Some((total_x, 0)))
     }
 }
 
@@ -272,7 +280,8 @@ fn left_arm_descript_offset_unchanged() {
 fn auto_resolving_right_descript_offset_goes_toward_the_shell() {
     let dpi = 96;
     let mut cfg = cfg_descript(BalloonSide::Auto, 30, 30);
-    cfg.default_x = Some(px(40000, dpi)); // 左端へクランプ＝中央より左
+    cfg.alignment = Alignment::Free;
+    cfg.default_x = Some(crate::shared_test_support::screen_edge(px(-40000, dpi))); // 左端へクランプ＝中央より左
     let (edge, bx) = right_edge_and_balloon_x(cfg);
     assert_eq!(bx, edge - 30);
 }

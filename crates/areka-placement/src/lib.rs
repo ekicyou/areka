@@ -51,6 +51,7 @@ pub mod config;
 /// descript の既定の面（`*.seriko.defaultsurface`）の読みと戻り先の候補の並び。
 pub mod descript_window_keys;
 pub use self::descript_window_keys::DefaultSurfaces;
+pub mod default_pos;
 pub mod diag;
 mod error;
 pub use self::error::PlacementError;
@@ -78,6 +79,7 @@ pub mod script_alignment;
 pub mod script_balloon;
 pub mod seat;
 pub mod seat_windows;
+pub mod shiori_defaults;
 pub mod source;
 pub mod spawn;
 /// 窓の組（`\![set,sticky-window,...]`・descript の `seriko.sticky-window`）の帳簿と World の側の関数。
@@ -293,10 +295,21 @@ struct PreparedStages {
 }
 
 impl PreparedStages {
-    /// work area（物理 px）を与えて配置を確定する（純粋・resolver P1〜P5）。
+    /// 作業領域 1 枚で [`Self::resolve_in`] を呼ぶ。
+    #[cfg(any(test, feature = "test-support"))]
     fn resolve(self, work_area: RectPx) -> PreparedPlacement {
-        let placements =
-            resolver::resolve_placement(&self.cfg, work_area, &self.sizes.scopes, self.measure_dpi);
+        self.resolve_in(&default_pos::DesktopAreas::single(work_area))
+    }
+
+    /// 全モニタの作業領域（物理 px）を与えて配置を確定する（純粋・resolver P1〜P5）。
+    fn resolve_in(self, areas: &default_pos::DesktopAreas) -> PreparedPlacement {
+        let placements = resolver::resolve_placement_in(
+            &self.cfg,
+            areas,
+            &self.sizes.scopes,
+            self.measure_dpi,
+            resolver::ChainSeed::default(),
+        );
         PreparedPlacement {
             scopes: self.sizes.scopes.iter().map(|input| input.scope).collect(),
             placements,
@@ -473,6 +486,7 @@ fn prepare_stages_for_shell(
                 author_dpi: author_dpi.balloon,
                 windowpositions,
             },
+            shiori_kv: Default::default(),
         },
         // 追従オフセットの基準 DPI。k₀ の分子は軸によらず 1 つなので両軸に同じ表示 DPI を置く
         // （軸差は分母＝作者基準 DPI にある）。
@@ -525,8 +539,11 @@ pub fn prepare_ghost_windows_for_shell(
     // 準備段の失敗（Mount・DescriptRead・Measure）はモニタ列挙異常より手前の事象として
     // 報告される（headless でも Mount が返る契約）。
     let stages = prepare_stages_for_shell(ghost_root, balloon_root, primary_dpi, shell)?;
-    let work_area = work_area_of(primary)?;
-    Ok(stages.resolve(work_area))
+    let areas = default_pos::DesktopAreas {
+        primary: work_area_of(primary)?,
+        monitors: follow::MonitorSnapshot::from_monitors(&monitors),
+    };
+    Ok(stages.resolve_in(&areas))
 }
 
 /// [`prepare_ghost_windows`] の実モニタ注入版（決定論テスト用の偽装境界）。

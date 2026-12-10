@@ -87,6 +87,7 @@ pub(super) fn script_world(extra: &[(&str, &str)]) -> ScriptWorld {
     let mut shell_kv = kv(&[("seriko.alignmenttodesktop", "bottom")]);
     shell_kv.extend(kv(extra));
     world.put_first_seat_state(DefaultPlacementBasis {
+        shiori_kv: Default::default(),
         source: DescriptSource {
             ghost_kv: kv(&[("kero.name", "k")]),
             shell_kv,

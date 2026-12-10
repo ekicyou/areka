@@ -199,7 +199,7 @@ fn keep_reason_fixed_words() {
         (KeepReason::NoRememberedMark, "no-remembered-mark"),
         (KeepReason::NonPositiveWidth, "non-positive-width"),
         (KeepReason::DesktopEdge, "desktop-edge"),
-        (KeepReason::FreePosition, "free-position"),
+        (KeepReason::DefaultPosition, "default-position"),
     ];
     for (reason, word) in cases {
         assert_eq!(reason.as_str(), word);
@@ -211,10 +211,6 @@ fn keep_reason_fixed_words() {
 #[test]
 fn pair_decision_words() {
     assert_eq!(PairDecision::JoinRight.as_str(), "adjacent-right");
-    assert_eq!(
-        PairDecision::JoinLeftOffset { offset: 36 }.as_str(),
-        "left-offset"
-    );
 }
 
 // -----------------------------------------------------------------------------
@@ -314,68 +310,26 @@ fn boot_restored_scope_follows_the_remembered_mark() {
     }
 }
 
-/// `defaultx` だけ空けて左へ置く: new_x = 前の x − 自分の幅 − offset。
-/// 幅が非正なら動かさず、語は "non-positive-width" に改まる。
-#[test]
-fn join_left_offset_keeps_the_defaultx_gap() {
-    let slots = [
-        slot(0, 1000, 382, BODY),
-        slot(1, 500, 336, PairDecision::JoinLeftOffset { offset: 36 }),
-    ];
-    assert_eq!(
-        resolve_chain(&slots),
-        vec![ChainMove {
-            scope: 1,
-            new_x: 1000 - 336 - 36
-        }]
-    );
-    let mut slots = [
-        slot(0, 1000, 382, BODY),
-        slot(1, 500, 0, PairDecision::JoinLeftOffset { offset: 36 }),
-    ];
-    mark_non_positive_widths(&mut slots);
-    assert_eq!(slots[1].decision.as_str(), "non-positive-width");
-    assert!(resolve_chain(&slots).is_empty());
-}
-
-/// 既定のままのスコープの決めは resolver の揃え方の規則と同じ。
+/// 既定のままのスコープの決めは resolver の揃え方の規則と同じ（位置で置くスコープは位置のまま）。
 #[test]
 fn boot_default_decision_follows_the_resolver_rules() {
+    let position = PairDecision::Keep(KeepReason::DefaultPosition);
+    let edge = PairDecision::Keep(KeepReason::DesktopEdge);
     let cases = [
-        (Anchor::Bottom, None, PairDecision::JoinLeft),
-        (Anchor::Bottom, Some(0), PairDecision::JoinLeft),
-        (
-            Anchor::Bottom,
-            Some(36),
-            PairDecision::JoinLeftOffset { offset: 36 },
-        ),
-        (
-            Anchor::Top,
-            Some(-20),
-            PairDecision::JoinLeftOffset { offset: -20 },
-        ),
-        (Anchor::Free, None, PairDecision::JoinLeft),
-        (
-            Anchor::Free,
-            Some(100),
-            PairDecision::Keep(KeepReason::FreePosition),
-        ),
-        (
-            Anchor::Left,
-            Some(36),
-            PairDecision::Keep(KeepReason::DesktopEdge),
-        ),
-        (
-            Anchor::Right,
-            None,
-            PairDecision::Keep(KeepReason::DesktopEdge),
-        ),
+        (Anchor::Bottom, false, PairDecision::JoinLeft),
+        (Anchor::Bottom, true, position),
+        (Anchor::Top, false, PairDecision::JoinLeft),
+        (Anchor::Top, true, position),
+        (Anchor::Free, false, PairDecision::JoinLeft),
+        (Anchor::Free, true, position),
+        (Anchor::Left, true, edge),
+        (Anchor::Right, false, edge),
     ];
-    for (anchor, default_x, expected) in cases {
+    for (anchor, positioned, expected) in cases {
         assert_eq!(
-            boot_default_decision(anchor, default_x),
+            boot_default_decision(anchor, positioned),
             expected,
-            "{anchor:?} {default_x:?}"
+            "{anchor:?} {positioned}"
         );
     }
 }

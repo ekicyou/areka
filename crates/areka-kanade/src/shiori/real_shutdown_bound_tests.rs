@@ -136,6 +136,10 @@ fn force_quit_with_held_completions_ends_after_the_single_watchdog_cut() {
     );
 
     kanade.send(KanadeMsg::Boot).expect("kanade に届く");
+    match notices.recv_timeout(LIMIT).expect("既定位置の通知が届く") {
+        KanadeNotice::DefaultPositions { .. } => {}
+        other => panic!("定常の前に既定位置の通知のはず: {other:?}"),
+    }
     match notices.recv_timeout(LIMIT).expect("定常の通知が届く") {
         KanadeNotice::Steady => {}
         other => panic!("定常の前に想定外の通知: {other:?}"),

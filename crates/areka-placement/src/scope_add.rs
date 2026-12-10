@@ -9,7 +9,7 @@ use wintf::ecs::window::monitor::Monitor;
 
 use crate::balloon_limit::apply_balloon_limit;
 use crate::balloon_lock::{BalloonLockLedger, sync_balloon_drag_writer};
-use crate::config::build_placement_config;
+use crate::default_pos::DesktopAreas;
 use crate::descript_window_keys::read_balloon_dontmove;
 use crate::follow::{Anchored, MonitorSnapshot, sync_drag_writer};
 use crate::persist::{
@@ -17,7 +17,7 @@ use crate::persist::{
     restored_scope_marks,
 };
 use crate::reset_pos::DefaultPlacementBasis;
-use crate::resolver::{ChainSeed, PointPx, ScopeInput, resolve_placement_from};
+use crate::resolver::{ChainSeed, PointPx, ScopeInput, SizePx, resolve_placement_in};
 use crate::scale_then_merge;
 use crate::seat::{GhostSeatId, seat_ghost_name};
 use crate::seat_windows::{seat_state, seat_state_mut, seat_windows, seat_windows_mut};
@@ -116,11 +116,24 @@ fn add_scope_windows_inner(
                 warn_neighbor_skipped(world, seat, scope, s, "no_anchored");
                 return None;
             };
-            let Some(pos) = world.get::<WindowPos>(window).and_then(|p| p.position) else {
+            let wp = world.get::<WindowPos>(window);
+            let Some(pos) = wp.and_then(|p| p.position) else {
                 warn_neighbor_skipped(world, seat, scope, s, "no_position");
                 return None;
             };
-            Some((s, anchored.0, PointPx { x: pos.x, y: pos.y }))
+            let Some(size) = wp.and_then(|p| p.size) else {
+                warn_neighbor_skipped(world, seat, scope, s, "no_size");
+                return None;
+            };
+            Some((
+                s,
+                anchored.0,
+                PointPx { x: pos.x, y: pos.y },
+                SizePx {
+                    w: size.width,
+                    h: size.height,
+                },
+            ))
         })
         .collect();
     let mut basis = seat_state::<DefaultPlacementBasis>(world, seat)
@@ -136,7 +149,7 @@ fn add_scope_windows_inner(
     if let Some(wp) = added.windowposition {
         basis.balloon.windowpositions.insert(scope, wp);
     }
-    let mut cfg = build_placement_config(&basis.source.ghost_kv, &basis.source.shell_kv);
+    let mut cfg = basis.placement_config();
     cfg.scopes.entry(scope).or_default();
     let author_dpi = AuthorDpi {
         shell: basis.source.shell_author_dpi(),
@@ -150,12 +163,16 @@ fn add_scope_windows_inner(
         scaling.shell,
         scaling.balloon,
     );
-    let placements = resolve_placement_from(
+    let areas = DesktopAreas {
+        primary: work_area_px(primary),
+        monitors: snapshot.clone(),
+    };
+    let placements = resolve_placement_in(
         &cfg,
-        work_area_px(primary),
+        &areas,
         &[added.sizes],
         square_dpi(dpi),
-        ChainSeed::before(scope, below),
+        ChainSeed::before(scope, below, &areas),
     );
     // 渡す配置はこのスコープだけなので組の寄せは 1 窓の束になり、ほかの窓の記憶とは組まない。
     let restored = added.restored;
@@ -251,3 +268,7 @@ pub fn remove_scope_windows(world: &mut World, seat: GhostSeatId, scope: usize) 
 #[cfg(test)]
 #[path = "scope_add_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "scope_add_scenes_tests.rs"]
+mod scenes_tests;

@@ -133,5 +133,9 @@ mod ghost_quit_switch_tests;
 mod seat_notices_tests;
 
 #[cfg(test)]
+#[path = "seat_default_positions_tests.rs"]
+mod seat_default_positions_tests;
+
+#[cfg(test)]
 #[path = "ghost_quit_seats_tests.rs"]
 mod ghost_quit_seats_tests;

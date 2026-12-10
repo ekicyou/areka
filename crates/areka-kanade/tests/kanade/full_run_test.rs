@@ -81,17 +81,22 @@ fn drive_full_run() {
     let on_boot = events::on_boot(&config, &ExecutionSnapshot::INACTIVE);
     // 挨拶の翻訳の期待は OnBoot の呼出を借りて先に組む（`ShioriCall` は Clone を持たない）。
     let boot_translate = expected_translate(FIXED_BOOT_SCRIPT, &on_boot, &talking);
-    let expected_boot_prefix = vec![
+    let mut expected_boot_prefix = vec![
         expected_call(events::on_initialize(&ExecutionSnapshot::INACTIVE)), // NOTIFY
         expected_call(resources::resource_get(
             &resources::ResourceId::Fixed("username"),
             &ExecutionSnapshot::INACTIVE,
         )), // GET（prefetch）→204
-        expected_call(events::on_first_boot(&ExecutionSnapshot::INACTIVE, 0)), // GET →204
-        expected_call(on_boot),                                             // GET →Value
-        boot_translate,                                                     // GET（挨拶の翻訳）→204
-        expected_call(events::baseware_version(&config, &talking)), // NOTIFY（Status: talking）
     ];
+    expected_boot_prefix.extend(resources::BOOT_DEFAULT_POSITION_IDS.iter().map(|id| {
+        expected_call(resources::resource_get(id, &ExecutionSnapshot::INACTIVE)) // GET（既定位置）→204
+    }));
+    expected_boot_prefix.extend([
+        expected_call(events::on_first_boot(&ExecutionSnapshot::INACTIVE, 0)), // GET →204
+        expected_call(on_boot),                                                // GET →Value
+        boot_translate, // GET（挨拶の翻訳）→204
+        expected_call(events::baseware_version(&config, &talking)), // NOTIFY（Status: talking）
+    ]);
     assert!(
         recorded.len() >= expected_boot_prefix.len(),
         "記録列が起動系列より短い: {recorded:?}"

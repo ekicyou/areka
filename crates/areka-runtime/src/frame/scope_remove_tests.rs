@@ -1,5 +1,6 @@
 //! 動いている席から 1 スコープを外す口の檻。
 
+use super::super::super::default_pos_query::ResetGate;
 use super::super::super::move_base_wait::BaseAt;
 use super::super::super::move_hold::release_ready;
 use crate::balloon_visibility::test_support::{Frame as VisFrame, known_scopes, seen};
@@ -43,6 +44,7 @@ fn hold_moves(rig: &Rig, cues: Vec<PositionCue>) {
         &|_: u32| None,
         None,
         &|_: &MoveBase| BaseAt::Unwaited,
+        &mut ResetGate::default(),
     );
     assert!(ready.is_empty(), "前提: 全部預かる: {ready:?}");
 }

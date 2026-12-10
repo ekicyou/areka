@@ -33,6 +33,10 @@ mod attach;
 mod balloon_face;
 mod balloon_offset_follow;
 mod balloon_props_install;
+#[cfg(feature = "test-support")]
+pub mod default_pos_query;
+#[cfg(not(feature = "test-support"))]
+mod default_pos_query;
 mod dpi;
 // 下の `test-support` の組は、外へはテストのビルドでだけ開く。crate の中は今の道のまま。
 #[cfg(feature = "test-support")]
@@ -114,6 +118,7 @@ use super::target_map::{balloon_target, shell_target};
 pub(crate) use self::balloon_props_install::prefill_boot_props;
 
 pub use self::attach::{AttachPlan, PlannedAttach, plan_attachments, run_attach_phase};
+pub use self::default_pos_query::request_reset;
 pub use self::dpi::run_dpi_phase;
 pub use self::drain_resnap::{run_drain_phase, run_move_drain_phase};
 // 表示の拡大率を読み口で受ける move drain（GPU 無しの檻が窓を「表示した」前提で流すためのシーム）。
@@ -231,6 +236,8 @@ fn run_seat_phases(
     laps.lap();
     // 取り出しの所要は、差し替えの相が置き換えの返信のそろったフレームの `swap_ms` へ足す。
     let drain_started = std::time::Instant::now();
+    drain_resnap::first_show::merge_shiori_defaults(&wiring.presenter, seat, world);
+    default_pos_query::poll(world, seat);
     run_drain_phase(wiring, seat, world);
     wiring.last_drain = drain_started.elapsed();
     laps.lap();
@@ -358,6 +365,11 @@ mod dpi_sync_hold_tests;
 #[path = "frame_default_pos_track_tests.rs"]
 mod default_pos_track_tests;
 
+// 台本の並べ直しが SHIORI の照会の答えを待つ道の統合の檻。
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "frame_default_pos_query_tests.rs"]
+mod default_pos_query_tests;
+
 // 遷移後の連鎖再解決の統合テスト。
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "frame_chain_realign_tests.rs"]
@@ -452,8 +464,20 @@ mod chain_finalize_tests;
 mod chain_finalize_align_tests;
 
 #[cfg(test)]
+#[path = "frame_chain_finalize_head_tests.rs"]
+mod chain_finalize_head_tests;
+
+#[cfg(test)]
 #[path = "frame_chain_first_show_tests.rs"]
 mod chain_first_show_tests;
+
+#[cfg(test)]
+#[path = "frame_shiori_defaults_tests.rs"]
+mod shiori_defaults_tests;
+
+#[cfg(test)]
+#[path = "frame_switch_basis_tests.rs"]
+mod switch_basis_tests;
 
 #[cfg(test)]
 #[path = "frame_chain_rule_tests.rs"]

@@ -72,6 +72,7 @@ impl Rig {
         });
         store.wire(&mut world);
         world.put_first_seat_state(DefaultPlacementBasis {
+            shiori_kv: Default::default(),
             source: DescriptSource {
                 ghost_kv: Default::default(),
                 shell_kv: Default::default(),

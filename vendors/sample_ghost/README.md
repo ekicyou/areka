@@ -13,7 +13,7 @@
 
 | ファイル | 種別 | 中のファイル数 | 大きさ |
 |---|---|---|---|
-| `emo2.nar` | ゴースト（同梱バルーン `emo2-kakukaku`） | 119 | 4,902,989 バイト |
+| `emo2.nar` | ゴースト（同梱バルーン `emo2-kakukaku`） | 119 | 4,902,975 バイト |
 | `R_POST_and_KOMAINU.nar` | ゴースト（里々・「Ｒポストと狛犬 with 里々Unicode版」・UTF-8・**配布物そのまま**＝下の節） | 42 | 823,413 バイト |
 | `emo2-kakukaku-offsetdpi.nar` | バルーン | 20 | 35,788 バイト |
 | `emo2-kakukaku-wplimit.nar` | バルーン | 20 | 33,906 バイト |
@@ -75,8 +75,8 @@ URL の行の検体:
 
 ### `emo2.nar` の出どころ
 
-- 出どころ: 開発者のゴースト開発リポジトリ ghost_dev が GitHub Pages で公開する https://ekicyou.github.io/ghost_dev/emo2/emo2.nar（隣に `.sha256`）。2026-12-09 に取得（ghost_dev のコミット `4058220`・pasta v0.6.6）。pasta v0.5.0 からデバッグの待受（127.0.0.1:9276）を開かない。
-  sha256 `06a66da1ca77a3d64e414ebbe1194d9ea0e8d3a325e4e0cc323589f17861558d`
+- 出どころ: 開発者のゴースト開発リポジトリ ghost_dev が GitHub Pages で公開する https://ekicyou.github.io/ghost_dev/emo2/emo2.nar（隣に `.sha256`）。2026-12-10 に取得（ghost_dev のコミット `a321175`・pasta v0.6.6）。シェルの `descript.txt` から `sakura.defaultx,0`・`kero.defaultx,0` を外した版で、`seriko.alignmenttodesktop,bottom` は残る。pasta v0.5.0 からデバッグの待受（127.0.0.1:9276）を開かない。
+  sha256 `88677737966722f6198650d4de8459236c00042225d3657ff03c359c6619298e`
 - 差し替えるとき: `/release` の段 2.4（`.claude/skills/release/procedure.md`）が公開の最新をそのまま置き、この節の取得日・sha256 と上の表の 2 つの数を書き直す。ghost_dev のコミットは分かるときだけ書く。
 
 ### `R_POST_and_KOMAINU.nar` の出どころとライセンス

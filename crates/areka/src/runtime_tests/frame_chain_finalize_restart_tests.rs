@@ -3,7 +3,7 @@
 //
 // 実機の欠陥: 確定の印（`ChainFinalized`）・見送りの回数（`ChainFinalizeStall`）・遷移後の
 // 解き直しの待ち（`ChainRealignPending`）が World 全体に 1 つずつ残り、切替や既定への戻しで
-// 作り直した窓では確定が一度も走らなかった（emo2 の 2 人目が x=1340 のまま・初回は 1392）。
+// 作り直した窓では確定が一度も走らなかった（emo2 の 2 人目が配置したときの x のまま残った）。
 //
 // 窓は確定の既存テストと同じ `resnap_world`（実 `spawn_ghost_windows`・2 スコープ）で生やし、
 // 閉じるのは本番と同じ `close_windows_for_restart`、次の一式は同じ形を同じ World へ生やす。

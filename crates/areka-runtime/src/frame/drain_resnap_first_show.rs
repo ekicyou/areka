@@ -18,6 +18,7 @@ use areka_placement::persist::persist_unremembered_char_positions;
 use areka_placement::resolver::PointPx;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::{seat_state, seat_windows, seat_windows_mut};
+use areka_placement::shiori_defaults;
 
 use super::{PhysicalSizeSource, shell_target};
 use crate::target_map::window_scope;
@@ -78,6 +79,15 @@ pub(super) fn note_first_shows<S: PhysicalSizeSource + ?Sized>(
     }
 }
 
+/// 席の SHIORI の既定位置の預かりを材料へ合流させる。絵が 1 つでも出ていれば窓は動かさない。
+pub(in crate::frame) fn merge_shiori_defaults<S: PhysicalSizeSource + ?Sized>(
+    source: &S,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
+    shiori_defaults::apply_pending(world, seat, &|scope| shown_size(source, scope).is_some());
+}
+
 /// 出ている絵の物理寸（正の値のときだけ）。
 fn shown_size<S: PhysicalSizeSource + ?Sized>(source: &S, scope: usize) -> Option<(i32, i32)> {
     let (w, h) = source.physical_size(shell_target(window_scope(scope)?))?;
@@ -129,7 +139,8 @@ fn repack_from(world: &mut World, seat: GhostSeatId, first: usize) {
         mut slots,
         states,
         targets,
-    } = boot_chain(world, seat, &states, &targets);
+        resolved,
+    } = boot_chain(world, seat, &states, &targets, first);
     let start = slots.iter().rposition(|s| s.scope < first).unwrap_or(0);
     let (slots, states, targets) = (&mut slots[start..], &states[start..], &targets[start..]);
     let Some(base) = slots.first().map(|s| s.scope) else {
@@ -141,11 +152,12 @@ fn repack_from(world: &mut World, seat: GhostSeatId, first: usize) {
         }
     }
     mark_non_positive_widths(slots);
-    let moves: Vec<ChainPlacement> =
-        place_chain_in_work_area(world, slots, targets, |_| ClampScene::BootRepack)
-            .into_iter()
-            .filter(|p| p.to != p.from)
-            .collect();
+    let placed = place_chain_in_work_area(world, slots, targets, |_| ClampScene::BootRepack);
+    let moves: Vec<ChainPlacement> = resolved
+        .into_iter()
+        .chain(placed)
+        .filter(|p| p.to != p.from)
+        .collect();
     info!(
         seat = %seat,
         ghost = seat_ghost_name(world, seat),

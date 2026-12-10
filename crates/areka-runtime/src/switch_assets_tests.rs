@@ -172,7 +172,11 @@ fn default_basis_from_boot_equals_the_one_from_shell_switch() {
     );
     assert_eq!(
         boot,
-        areka_placement::reset_pos::DefaultPlacementBasis { source, balloon },
+        areka_placement::reset_pos::DefaultPlacementBasis {
+            source,
+            balloon,
+            shiori_kv: Default::default(),
+        },
         "起動で置く材料とシェルの切り替えで置く材料は同じシェルで等しい"
     );
 }

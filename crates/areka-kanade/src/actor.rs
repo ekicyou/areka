@@ -331,6 +331,7 @@ fn drive_translating(
             translated,
             stop,
         } = execute_batch(
+            &st,
             actions,
             shiori,
             sakura,
@@ -459,6 +460,7 @@ struct BatchResult {
 /// 「入れ直すもの」にする。
 #[allow(clippy::too_many_arguments)]
 fn execute_batch(
+    state: &State,
     actions: Vec<Action>,
     shiori: &Sender<ShioriMsg>,
     sakura: &Sender<TalkCommand>,
@@ -507,9 +509,7 @@ fn execute_batch(
                             crate::schedule::script_raise::SCRIPT_RAISE_ORIGIN
                         }
                         EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
-                        EventId::NumberedResource(_) => {
-                            crate::schedule::resource_id::NUMBERED_RESOURCE_ORIGIN
-                        }
+                        EventId::NumberedResource(numbered) => numbered.origin(),
                     },
                 };
                 last_reply = Some((round_trip_request(shiori, call), origin));
@@ -526,6 +526,13 @@ fn execute_batch(
                 // 副作用は sink 内部（ghost の publish＋barrier）——talk は生成しない（Invariant）。
                 // last_reply は変えない（SHIORI 往復ではないため再投入対象にならない）。
                 resource_sink(id, outcome);
+            }
+            Action::BootDefaultPositions => {
+                let values = crate::actor_resources::boot_default_positions(
+                    shiori,
+                    &state.snapshot_without_talk(),
+                );
+                send_notice(stop_sink, KanadeNotice::DefaultPositions { values });
             }
             Action::ShioriUnload => {
                 // unload には出所イベントが無いため "Unload" を転記する（Unloading 応答は
@@ -573,6 +580,7 @@ fn execute_actions(
 ) -> BatchResult {
     let seams = TranslateSeams::passthrough();
     execute_batch(
+        &State::initial(),
         actions,
         shiori,
         sakura,

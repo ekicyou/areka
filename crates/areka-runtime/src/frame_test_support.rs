@@ -267,6 +267,7 @@ pub fn placement_basis(
     scopes: usize,
 ) -> areka_placement::reset_pos::DefaultPlacementBasis {
     areka_placement::reset_pos::DefaultPlacementBasis {
+        shiori_kv: Default::default(),
         source: areka_placement::source::DescriptSource {
             ghost_kv: BTreeMap::new(),
             shell_kv,

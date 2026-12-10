@@ -518,7 +518,7 @@ fn scope_moved_before_finalize_is_not_written() {
     rig.finish();
 }
 
-/// 縦にだけ動かされたスコープも書かない。連鎖の起点（スコープ 0）は並べ直しが動かさない
+/// 縦にだけ動かされたスコープも書かない。台本の印のある連鎖の起点（スコープ 0）は確定が動かさない
 /// ので、台本の移動の指示が縦にだけ動かすと x は既定の位置のまま残る。x だけで比べると
 /// 書いてしまう。
 #[test]
@@ -739,10 +739,10 @@ fn clamped_boot_keeps_the_mark_of_the_scope_whose_position_is_written() {
     rig.finish();
 }
 
-/// 古い記憶へ印を書き足す道も、印は descript の `defaultx` を鎖の規則に入れて決める: スコープ 1 が
-/// スコープ 0 の左に `kero.defaultx` の 36 px だけ空けて並ぶと `left`。
+/// 古い記憶へ印を書き足す道も、隙間 0 の組だけを隣り合いとする: スコープ 1 がスコープ 0 の左に
+/// `kero.defaultx` の 36 px だけ空けて並ぶと `none`。
 #[test]
-fn old_memory_mark_uses_the_defaultx_gap_of_the_descript() {
+fn old_memory_mark_is_none_for_a_pair_apart_by_the_defaultx() {
     let (mut rig, _) = old_memory_rig();
     super::adjacency_tests::with_basis(&mut rig.world, &[("kero.defaultx", "36")]);
     let entity = rig.char_window(1);
@@ -761,7 +761,7 @@ fn old_memory_mark_uses_the_defaultx_gap_of_the_descript() {
         after
             .get(&PersistKey::WindowAdjacent { scope: 1 })
             .map(String::as_str),
-        Some("left"),
+        Some("none"),
         "{after:?}"
     );
     rig.finish();
@@ -795,8 +795,9 @@ fn one_finalize_save_warns_once_for_an_unreadable_defaultx() {
         .iter()
         .filter(|e| {
             e.level == tracing::Level::WARN
-                && e.message().contains("配置キーの数値化に失敗")
-                && e.field_str("key") == Some("defaultx/defaultleft")
+                && e.message().contains("既定位置の値を読めない")
+                && e.field_str("key") == Some("kero.defaultx")
+                && e.field_str("layer") == Some("shell")
         })
         .count();
     assert_eq!(warns, 1, "{events:?}");
