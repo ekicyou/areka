@@ -318,6 +318,11 @@ impl DispatcherState {
 
     /// `Done` 受領: 現 slot と `talk_id` が一致する場合のみ kanade へ転送して slot を解放する。
     /// 不一致（既に差し替え済みの旧 talk からの通知）は stale として棄却する。
+    ///
+    /// 解放は Close funnel で行い、talk の body の終わりを待つ。待たずに空けると、talk のスレッドが
+    /// 持ち主の表へ戻る前に次の `Start` が着いた時にスレッドがもう 1 本起きる。talk は `Done` を
+    /// 送った直後に何も待たずに終わるので、この join は止まらない（`Close` は body が残っていた
+    /// 時の保険で、終わった talk には届かずに捨てられる）。
     fn on_done(&mut self, done: TalkDone) -> ControlFlow<()> {
         let is_current = matches!(&self.active, Some(active) if active.talk_id == done.talk_id);
 
@@ -328,7 +333,7 @@ impl DispatcherState {
                     "kanade already stopped; dropping TalkDone forward (expected during shutdown)"
                 );
             }
-            self.active = None;
+            self.close_active_if_any();
         } else {
             tracing::info!(
                 event = "talk_done_stale",
