@@ -41,7 +41,7 @@ areka の利用者は、キャラクターを右クリックして出るメニ�
   - `areka-reactor` は描くことだけを持つ（id の意味・押した後の動き・SHIORI を知らない）。この spec が足す記述の語彙もその境界の内に置く。
   - `tasktray-icon` は、この spec が足すメニューの記述の語彙でトレイのメニューを出す見込み。
   - `popup-menu-shell-look` の件 11（黒い四角）・件 12（見えずに閉じる）が WinUI3 のメニューで起きるかを、この spec の実機の確かめで見て、結果をあちらの brief へ返す。
-  - ウェーブ C40 の約束: この spec は `Cargo.toml`・`Cargo.lock`・`crates/tool-bindings/src/areka.txt`・`crates/areka/src/bindings.rs`・`main.rs`・`thread_roles.rs` に触らない。
+  - ウェーブ C40 の約束: この spec は `Cargo.toml`・`Cargo.lock`・`crates/tool-bindings/src/areka.txt`・`crates/areka/src/bindings.rs`・`main.rs`・`thread_roles.rs` に触らない。記述の型を変えると、その型を組む `crates/areka/src/reactor/trial.rs` と `areka-reactor` の試験も追随して直す（約束の一覧の外・同じウェーブのほかの spec とは重ならない）。
 
 ## 仮定（要件討議で確かめる）
 - **A1（Win32 のメニューを逃げ道として残す）**: 土台が「使えない」とき（Windows App Runtime が無い・版が足りない・reactor のスレッドを起こせなかった・走っている途中で終わった）は、右クリックメニューを今の Win32 のメニューで出す。根拠: ウェーブ C40 の約束で `menu/win32.rs` と areka の束縛を外せない・この spec の着地は v0.3.0 のリリースに入る見込みで、reactor 前提は v0.4.0 から・今の zip は Windows App Runtime を同梱しない。Win32 のメニューをいつ外すか（外したときにゴーストの台詞で伝えるか）は後の spec で決める。
@@ -70,7 +70,7 @@ areka の利用者は、キャラクターを右クリックして出るメニ�
 1. Where 計画がサブメニューを持つとき, the WinUI3 のメニュー shall その見出しを、子の項目を開く項目として出し、見出しにマウスを乗せるか選んだときに子の項目を同じ順で出す。
 2. Where 計画が区切り線を持つとき, the WinUI3 のメニュー shall 同じ位置に区切り線を出す。
 3. Where 計画の項目にチェックが付いているとき, the WinUI3 のメニュー shall その項目にチェックの印を付けて出し、付いていない項目には付けない。
-4. Where 計画の項目または見出しが使えない印を持つとき, the WinUI3 のメニュー shall それを薄く出し、押しても選ばれず、見出しなら子の項目を開かない。
+4. Where 計画の項目または見出しが使えない印を持つとき（今の計画が作る、子の項目を 1 つも持たない使えない見出しを含む）, the WinUI3 のメニュー shall それを薄く出し、押しても選ばれず、見出しなら子の項目を開かない。
 5. Where 項目名にアクセスキーの印（`&` の後の 1 文字）があるとき, the WinUI3 のメニュー shall `&` を文字として出さず、メニューが開いている間にその文字のキーを押すとその項目を選ぶ（見出しなら子の項目を開く）。
 6. Where 項目名に `&&` があるとき, the WinUI3 のメニュー shall それを 1 つの `&` の文字として出し、アクセスキーとして扱わない。
 7. When 利用者が項目を押したとき, the areka shall その項目の id に対応する押した後の動きを、今の Win32 のメニューで同じ項目を押したときと同じに 1 回だけ行う。
@@ -146,6 +146,6 @@ areka の利用者は、キャラクターを右クリックして出るメニ�
 1. The areka ワークスペース shall 判断の分岐を決定論テストで固定する: 計画から記述への写し（項目・サブメニュー・区切り線・チェック・使えない印・アクセスキーの `&` と `&&`）・結果ごとの道（選ばれた・何も選ばれなかった・失敗・使えない〔理由ごと〕・止まった）・Win32 のメニューへ逃げる条件・表示中の印の寿命（結果が届くまで立ち、届いたら倒れる）・表示中の右ボタンの離しの無視。
 2. The 全体テスト（`tools/test-all.ps1`） shall Windows App Runtime が入っていない機械でも緑になり、WinUI3 のメニューも Win32 のメニューも画面に出さない。
 3. The 実機の確かめ shall 排他テストの机を短く取り、Windows App Runtime の在る机で次を記録と画面で示す: 右クリックで WinUI3 のメニューが出る・項目を押すと押した後の動きが 1 回行われる・サブメニュー・区切り線・チェック・使えない項目・アクセスキーが働く・外を押す／Esc／別のアプリへ移るで閉じる・キーボードの上下と Enter が働く・画面の端と DPI の違う画面で全体が見える・常に手前のキャラクターの窓より手前に出る・閉じた後の前面の窓。
-4. The 実機の確かめ shall Windows App Runtime の無い道を開発者の机で再現して、右クリックで Win32 のメニューが出て押した後の動きが行われることを記録で示す。
+4. The 実機の確かめ shall Windows App Runtime の無い道を開発者の机で再現して、右クリックで Win32 のメニューが出て押した後の動きが行われることを記録で示す（Win32 のメニューの中身を読む今の実機の試験は、子の areka を Windows App Runtime の無い道で走らせて緑を保つ）。
 5. When 実機の確かめを終えたとき, the areka ワークスペース shall `popup-menu-shell-look` の件 11（黒い四角）・件 12（見えずに閉じる）が WinUI3 のメニューで起きたかどうかを、`popup-menu-shell-look` の brief へ書き返す。
 6. The `README.md` と `dist/README.txt` shall Windows App Runtime の入っている機械では右クリックメニューが WinUI3 の見た目で出ることと、入っていない機械でも今のメニューが出ることを、それぞれ別々の行で書く。
