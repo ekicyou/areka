@@ -318,6 +318,34 @@ pub fn companion_balloon(ghost_dir: &Path) -> Option<String> {
     parse_kv_lowercased(&text).remove(first)
 }
 
+/// バルーンの descript の名前の値。無い鍵・空の値は `None`。素性（`Identity`）には載せない。
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct BalloonDescriptNames {
+    pub name: Option<String>,
+    pub craftman: Option<String>,
+    pub craftmanw: Option<String>,
+    pub craftmanurl: Option<String>,
+    pub homeurl: Option<String>,
+}
+
+/// `<バルーン>/descript.txt` を 1 回だけ読み、5 つの名前の値を前後の空白を落として返す。
+/// 読めない → `warn!` 1 件＋5 つとも None。
+pub fn balloon_descript_names(balloon_dir: &Path) -> BalloonDescriptNames {
+    let mut keys = read_descript(&balloon_dir.join(DESCRIPT_FILE)).unwrap_or_default();
+    let mut take = |key: &str| {
+        keys.remove(key)
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+    };
+    BalloonDescriptNames {
+        name: take("name"),
+        craftman: take("craftman"),
+        craftmanw: take("craftmanw"),
+        craftmanurl: take("craftmanurl"),
+        homeurl: take("homeurl"),
+    }
+}
+
 /// ゴーストの descript.txt に書かれた標準のバルーンの指定。書かれていない鍵・空の値は `None`。
 /// 値は前後の空白を落としただけで読み替えない（当たり・外れは鎖が決める）。
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -527,6 +555,9 @@ fn identity(folder: String, top: &Path, descript: &BTreeMap<String, String>) -> 
 #[cfg(test)]
 #[path = "catalog_all_shells_tests.rs"]
 mod all_shells_tests;
+#[cfg(test)]
+#[path = "catalog_balloon_names_tests.rs"]
+mod balloon_names_tests;
 #[cfg(test)]
 #[path = "catalog_standard_balloon_tests.rs"]
 mod standard_balloon_tests;

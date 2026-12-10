@@ -17,8 +17,7 @@ use areka_placement::seat::SeatMapForTest as _;
 use std::sync::mpsc;
 
 use areka_kanade::{
-    CancelReason, ChangeHandoff, ChangeOrigin, KanadeMsg, KanadeNotice, KanadeStopCause,
-    KanadeStopped, TalkDone, TalkEndReason, TalkId,
+    CancelReason, ChangeHandoff, ChangeOrigin, KanadeNotice, KanadeStopCause, KanadeStopped,
 };
 use areka_shiori_client::ExitKind;
 use log_capture_kit::capture;
@@ -33,9 +32,7 @@ use crate::ghost_switch_test_support::{FakeShiori, SwitchRig};
 use crate::session_end::test_support::{levels_of, reservation};
 use areka_runtime::spine::{Progress, ScriptedShioriBackend, wait_recv};
 
-/// 台詞を返さない台本（`OnBoot`・`OnGhostChanged` とも 204）。ただし起動記録の無いゴーストは
-/// 初回起動の記録を書く台詞（id 1）を再生するので、フレームを回さないこのテストでは
-/// その完了（`TalkDone`）を手で送ってから切替を頼む。
+/// 台詞を返さない台本（`OnBoot`・`OnGhostChanged` とも 204）。
 fn silent_script() -> FakeShiori {
     FakeShiori::Scripted(Box::new(|| {
         ScriptedShioriBackend::builder()
@@ -92,18 +89,6 @@ fn stop_with_handoff_under_reservation_switches_without_exit() {
             boot_event: None,
         },
     );
-    // A の起動記録のトーク（採番 1）は再生の完了まで切替を保留させる。フレームを回さない土台では
-    // 再生が終わらないので、再生の完了を kanade へ直に届けて保留を消化させる。
-    let talk_done_sent = session_for_test(&rig.world)
-        .and_then(|s| s.kanade())
-        .is_some_and(|k| {
-            k.send(KanadeMsg::TalkDone(TalkDone {
-                talk_id: TalkId(1),
-                reason: TalkEndReason::Ended,
-                quit_reserved: false,
-            }))
-            .is_ok()
-        });
     let (done, events) = capture(|| {
         rig.pump_until(|rig| {
             rig.exit_requested() || rig.world.first_seat_map::<SwitchInFlight>().is_none()
@@ -117,7 +102,6 @@ fn stop_with_handoff_under_reservation_switches_without_exit() {
         (
             steady,
             verdict,
-            talk_done_sent,
             done,
             exit_requested,
             levels_of(&events, "ghost_switch_down_ms"),
@@ -130,7 +114,6 @@ fn stop_with_handoff_under_reservation_switches_without_exit() {
             true,
             SwitchVerdict::Accepted,
             true,
-            true,
             false,
             vec![tracing::Level::INFO],
             0,
@@ -138,7 +121,7 @@ fn stop_with_handoff_under_reservation_switches_without_exit() {
             1,
             true,
         ),
-        "(A の定常・受理・再生の完了を届けた・予約が消えた・終了の指示・降ろした記録・終了の記録・切替の完了・\
+        "(A の定常・受理・予約が消えた・終了の指示・降ろした記録・終了の記録・切替の完了・\
          B を起こした回数・降ろせた): {events:?}"
     );
 }

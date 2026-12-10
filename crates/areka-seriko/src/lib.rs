@@ -76,7 +76,7 @@ pub use bind::{
 };
 pub use looper::SerikoLoopConfig;
 pub use output::{DisplayCommand, MockSurfaceOutput, RebaseKind, RebasedShow, SurfaceOutput};
-pub use resolve::{SurfaceResolver, SurfaceTarget};
+pub use resolve::{BalloonResolve, SurfaceResolver, SurfaceTarget, resolve_balloon_key};
 pub use settle::{settle_surface, settle_time};
 pub use shell_fallback::{ShellFallbackOutcome, ShellSurfaceFallback};
 pub use skin_facts::{SkinFacts, SkinLookup, balloon_missing, surface_missing};

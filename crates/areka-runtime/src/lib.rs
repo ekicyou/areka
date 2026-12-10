@@ -10,8 +10,12 @@ pub mod adapter;
 pub mod assets;
 /// バルーン面 0 の原点画素から背景色を導く（無効表示の混色の相手）。
 mod balloon_background;
+pub mod balloon_face_cue;
+pub mod balloon_face_facts;
 /// バルーンの上の滞在の集合（可視性の相が読み、入力の側が書く）。
 pub mod balloon_hover;
+pub mod balloon_props;
+pub(crate) mod balloon_props_derive;
 pub mod balloon_visibility;
 #[allow(
     non_snake_case,
@@ -184,6 +188,8 @@ pub struct CueSinkSources {
     pub text: EmoTextSink,
     /// 現実の出来事に時刻を付ける時計（`BalloonLifecycleSink` と利用者の中断の口が同じ時計を読む）。
     pub clock: TalkClock,
+    /// バルーンのプロパティの表（`\b[ID]` の受け口が台本の順の今の面を書く・`RuntimeWiring` と同じ表）。
+    pub balloon_props: balloon_props::BalloonPropsTable,
     /// `\![move]` の線の送出端（受信端は `RuntimeWiring`）。
     pub move_tx: Sender<PositionCue>,
     /// 表示ライフサイクルの線の送出端（受信端は `RuntimeWiring`）。
@@ -511,9 +517,9 @@ pub fn wire_runtime(
     };
 
     let presenter = EmoPresenter::new();
-    let runtime = Rc::new(RefCell::new(TextLayerRuntime::new(
-        TextLayerConfig::default(),
-    )));
+    let line_config = TextLayerConfig::default();
+    let runtime = Rc::new(RefCell::new(TextLayerRuntime::new(line_config)));
+    let balloon_props = balloon_props::BalloonPropsTable::default();
     let (emo_text_sink, _emo_text_join) = spawn_emo_text(Rc::clone(&runtime));
 
     let clock_fn: Arc<dyn Fn() -> dola::TimePoint + Send + Sync> = Arc::new(dola::now);
@@ -633,12 +639,15 @@ pub fn wire_runtime(
     // セッションへ返す複製（シェル・バルーンの差し替えの口）。
     // 持ち主は `GhostSession` だけで、降ろす最初の段で落ちる。boot 失敗時は下で tick_sink と一緒に落とす。
     let session_sink = surface_sink.clone();
+    // 起動の最初の台本は装着より先に流れ得るので、起動のスコープの値を実行系を起こす前に入れる。
+    frame::prefill_boot_props(&balloon_props, &wiring_assets.balloons, &line_config);
     // 受け口の送出端の束: 窓の側がここで 1 度組み、実行系を
     // 起こすたびに複製から sink を組む。
     let sources = CueSinkSources {
         surface: surface_sink,
         text: emo_text_sink,
         clock: clock.clone(),
+        balloon_props: balloon_props.clone(),
         move_tx,
         lifecycle_tx,
         zorder_tx,
@@ -688,6 +697,7 @@ pub fn wire_runtime(
         wiring_assets,
     );
     wiring.swap_slot = std::sync::Arc::downgrade(&swap_slot);
+    wiring.set_balloon_props(balloon_props, line_config);
     // shell 設定（`seriko.zorder`）由来の基底を、席の表へ載せる前に据える。ここはまだこの結線状態で走る
     // 最初の `Update` の手前であり、取り出しの相も 1 度も走っていない——ゆえに基底は**タグの実行を待たずに**
     // 最初の維持の巡から効く。解釈できない値は理由とともに記録され、グループを 1 本も

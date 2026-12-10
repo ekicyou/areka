@@ -22,6 +22,7 @@ use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::GhostWindows;
 
 use super::balloon_face::{FaceCause, select_balloon_face};
+use super::balloon_props_install::{MeasureTools, install_scope_props};
 use super::{
     AuthorDpis, BalloonScopeAssets, BootAssets, RuntimeWiring, ScopeAssets, balloon_target,
     shell_target,
@@ -281,6 +282,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
     let carry = wiring.shell_carry.take();
     let mut carried_shows = Vec::new();
     let mut carried_binds = Vec::new();
+    let tools = MeasureTools::default();
 
     for item in &plan.items {
         let scope = item.scope;
@@ -296,7 +298,7 @@ pub fn run_attach_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &m
                     |s| shell_world.surface(s).is_some(),
                 ))
             });
-        if !attach_scope(wiring, seat, world, &ghost_windows, item, &mut pool) {
+        if !attach_scope(wiring, seat, world, &ghost_windows, item, &mut pool, &tools) {
             continue;
         }
         attached_count += 1;
@@ -371,6 +373,7 @@ pub(super) fn attach_scope(
     ghost_windows: &GhostWindows,
     item: &PlannedAttach,
     pool: &mut AttachPool,
+    tools: &MeasureTools,
 ) -> bool {
     let scope = item.scope;
 
@@ -442,6 +445,7 @@ pub(super) fn attach_scope(
         definitions: balloon_definitions,
         background_color,
         name: balloon_name,
+        props,
         ..
     }) = pool.balloons.get_mut(balloon_index).and_then(|b| b.take())
     else {
@@ -512,6 +516,7 @@ pub(super) fn attach_scope(
         .balloon_definitions
         .insert(scope, balloon_definitions);
     select_balloon_face(wiring, seat, world, scope, 0, FaceCause::Attach);
+    install_scope_props(wiring, world, seat, scope, &props, FaceCause::Attach, tools);
     if !connect_balloon_text(
         &wiring.runtime,
         view,

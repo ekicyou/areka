@@ -2,6 +2,8 @@
 //!
 //! `currentghost.scope(ID).rect`・`currentghost.balloon.scope(ID).rect` は、読まれた時に
 //! スコープ → 窓の印の表で窓を引き、OS に 1 回だけ今の矩形を聞いて「左,上,右,下」で答える。
+//! `currentghost.balloon.scope(ID).x`・`.y` は同じ 1 回の読みの左・上だけを答える。
+//! `currentghost.balloon.count` は表のバルーンの窓の印の数を答える。
 //! 値は写しにも保存にも載せない（プル）。画面に出ているかは見ない。
 
 use std::collections::BTreeMap;
@@ -37,6 +39,15 @@ pub(crate) type WindowRectFn = Arc<dyn Fn(WindowKey) -> Option<ScreenRect> + Sen
 pub(crate) enum RectTarget {
     Character,
     Balloon,
+}
+
+/// 読み手が答える矩形の部分。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RectPart {
+    /// `左,上,右,下` の 4 つ。
+    Whole,
+    Left,
+    Top,
 }
 
 /// スコープ 1 つの窓の印（印が無い＝窓ができる前）。
@@ -104,14 +115,39 @@ pub(crate) fn wire_reader(world: &mut World, seat: GhostSeatId, reader: &Sylphya
         Some(seam) => seam.0.clone(),
         None => Arc::new(os_window_rect),
     };
-    for (target, pattern) in [
-        (RectTarget::Character, "currentghost.scope(*).rect"),
-        (RectTarget::Balloon, "currentghost.balloon.scope(*).rect"),
+    for (target, part, pattern) in [
+        (
+            RectTarget::Character,
+            RectPart::Whole,
+            "currentghost.scope(*).rect",
+        ),
+        (
+            RectTarget::Balloon,
+            RectPart::Whole,
+            "currentghost.balloon.scope(*).rect",
+        ),
+        // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.balloon.scope_28ID_29.x:1
+        (
+            RectTarget::Balloon,
+            RectPart::Left,
+            "currentghost.balloon.scope(*).x",
+        ),
+        // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.balloon.scope_28ID_29.y:1
+        (
+            RectTarget::Balloon,
+            RectPart::Top,
+            "currentghost.balloon.scope(*).y",
+        ),
     ] {
         let shape = PullShape::parse(pattern).expect("固定の形は読める");
-        let source = ScopeRectSource::new(target, table.clone(), read_rect.clone());
+        let source = ScopeRectSource::new(target, part, table.clone(), read_rect.clone());
         reader.register_pull(shape, Arc::new(source));
     }
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.balloon.count:1
+    reader.register_pull(
+        PullShape::parse("currentghost.balloon.count").expect("固定の形は読める"),
+        Arc::new(BalloonCountSource::new(table.clone())),
+    );
     put_seat_state(world, seat, ScopeRectWiring { table });
 }
 
@@ -166,6 +202,7 @@ pub(crate) fn register(world: &mut World) {
 /// 窓の矩形の読み手（キャラクター用とバルーン用で 1 つずつ登録する）。
 pub(crate) struct ScopeRectSource {
     target: RectTarget,
+    part: RectPart,
     table: Arc<RwLock<ScopeWindowTable>>,
     read_rect: WindowRectFn,
 }
@@ -173,21 +210,23 @@ pub(crate) struct ScopeRectSource {
 impl ScopeRectSource {
     pub(crate) fn new(
         target: RectTarget,
+        part: RectPart,
         table: Arc<RwLock<ScopeWindowTable>>,
         read_rect: WindowRectFn,
     ) -> Self {
         Self {
             target,
+            part,
             table,
             read_rect,
         }
     }
 
-    /// 窓を持たないスコープの答え（キャラクターは `0,0,0,0`・バルーンは値なし）。
+    /// 窓を持たないスコープの答え（キャラクターの矩形は `0,0,0,0`・ほかは値なし）。
     fn no_window(&self) -> Option<String> {
-        match self.target {
-            RectTarget::Character => Some("0,0,0,0".to_string()),
-            RectTarget::Balloon => None,
+        match (self.target, self.part) {
+            (RectTarget::Character, RectPart::Whole) => Some("0,0,0,0".to_string()),
+            _ => None,
         }
     }
 }
@@ -231,7 +270,11 @@ impl PullSource for ScopeRectSource {
             return self.no_window();
         };
         match (self.read_rect)(key) {
-            Some(rect) => Some(rect_text(rect)),
+            Some(rect) => Some(match self.part {
+                RectPart::Whole => rect_text(rect),
+                RectPart::Left => rect.left.to_string(),
+                RectPart::Top => rect.top.to_string(),
+            }),
             None => {
                 tracing::debug!(
                     event = "scope_rect_window_gone",
@@ -242,6 +285,25 @@ impl PullSource for ScopeRectSource {
                 self.no_window()
             }
         }
+    }
+}
+
+/// バルーンの窓の印を持つスコープの数の読み手（番号の最大でなく数）。
+pub(crate) struct BalloonCountSource {
+    table: Arc<RwLock<ScopeWindowTable>>,
+}
+
+impl BalloonCountSource {
+    pub(crate) fn new(table: Arc<RwLock<ScopeWindowTable>>) -> Self {
+        Self { table }
+    }
+}
+
+impl PullSource for BalloonCountSource {
+    fn read(&self, _path: &PropPath) -> Option<String> {
+        let table = self.table.read().unwrap_or_else(|e| e.into_inner());
+        let count = table.0.values().filter(|k| k.balloon.is_some()).count();
+        Some(count.to_string())
     }
 }
 
