@@ -33,7 +33,7 @@
 - **既存の道具への口**（既定の振る舞いは変えない）: `invoke-perf-run.ps1` の走りの長さ `rig`、`heap-trace.ps1` の `-Profile`・`-BinDir`・`-NoStack`、`heap-trace-broker.ps1` の依頼の `stack` の欄、`heap-map.py`／`heap_map.py` の `--no-stack`、`tools/perf/README.md` の測りの仕掛けの節。
 - **檻**: `crates/areka/src/runtime_tests/` の、トークの檻の支え（`alloc_talk_test_support.rs`）・SHIORI を通る道の檻・そのほかの道の檻（新しい兄弟のファイル）と、それを結ぶ `spine.rs` の `#[path]` の行と起動口。
 - **直し**: 帰属で決まった持ち主のファイルの、解放か使い回しの仕組みを持たせる直し（FixSlot）と、その道を固定する試験。
-- **調べの記録**: `.kiro/specs/idle-talk-growth/results/`（`record.md` と走りごとのフォルダ）。
+- **調べの記録**: `.kiro/specs/completed/idle-talk-growth/results/`（`record.md` と走りごとのフォルダ）。
 
 ### Out of Boundary
 
@@ -130,7 +130,7 @@ crates/areka/src/runtime_tests/
 ├── alloc_talk_shiori_tests.rs   # 新: SHIORI を通る 3 つの道（emo2 の実の台本・汎用のトーク・毎秒の往復）の残骸 0・高水位・較正と、符号化の往復
 └── alloc_talk_ways_tests.rs     # 新: 選択肢・字の装飾・箱の文字・バルーンの時間切れの残骸 0・高水位・較正
 
-.kiro/specs/idle-talk-growth/results/
+.kiro/specs/completed/idle-talk-growth/results/
 ├── record.md                 # 調べの記録の正本（走りの一覧・帰属・判定・重点改修項目）
 └── <run>/                    # 走りごとの小さな書き出し（ETL と走りの根は target\ の下だけ）
 ```
