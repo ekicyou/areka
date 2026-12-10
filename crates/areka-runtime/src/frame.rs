@@ -228,6 +228,7 @@ fn run_seat_phases(
     laps.lap();
     // 取り出しの所要は、差し替えの相が置き換えの返信のそろったフレームの `swap_ms` へ足す。
     let drain_started = std::time::Instant::now();
+    drain_resnap::first_show::merge_shiori_defaults(&wiring.presenter, seat, world);
     run_drain_phase(wiring, seat, world);
     wiring.last_drain = drain_started.elapsed();
     laps.lap();
@@ -451,6 +452,10 @@ mod chain_finalize_align_tests;
 #[cfg(test)]
 #[path = "frame_chain_first_show_tests.rs"]
 mod chain_first_show_tests;
+
+#[cfg(test)]
+#[path = "frame_shiori_defaults_tests.rs"]
+mod shiori_defaults_tests;
 
 #[cfg(test)]
 #[path = "frame_switch_basis_tests.rs"]

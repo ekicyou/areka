@@ -862,7 +862,7 @@ mod defer;
 use defer::defer_chain_finalize;
 
 #[path = "drain_resnap_first_show.rs"]
-mod first_show;
+pub(super) mod first_show;
 
 // 本体のテスト（`crates/areka/src/runtime_tests/`）が使う私有の関数（中で記録を出す相の部品）へそのまま渡す口（`test-support` のときだけ・
 // 本番の可視性は変えない）。

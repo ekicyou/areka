@@ -18,6 +18,7 @@ use areka_placement::persist::persist_unremembered_char_positions;
 use areka_placement::resolver::PointPx;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::{seat_state, seat_windows, seat_windows_mut};
+use areka_placement::shiori_defaults;
 
 use super::{PhysicalSizeSource, shell_target};
 use crate::target_map::window_scope;
@@ -76,6 +77,15 @@ pub(super) fn note_first_shows<S: PhysicalSizeSource + ?Sized>(
         repack_from(world, seat, first);
         persist_unremembered_char_positions(world, seat);
     }
+}
+
+/// 席の SHIORI の既定位置の預かりを材料へ合流させる。絵が 1 つでも出ていれば窓は動かさない。
+pub(in crate::frame) fn merge_shiori_defaults<S: PhysicalSizeSource + ?Sized>(
+    source: &S,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
+    shiori_defaults::apply_pending(world, seat, &|scope| shown_size(source, scope).is_some());
 }
 
 /// 出ている絵の物理寸（正の値のときだけ）。
