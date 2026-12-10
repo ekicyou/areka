@@ -81,7 +81,7 @@ fn balloon_switch_resolves_the_face_windowposition_with_the_new_author_dpi() {
         });
         let finish = SwapFinish::Balloon {
             scopes: [0, 1]
-                .map(|scope| (scope, definitions(scope), (10, 20, 30)))
+                .map(|scope| (scope, definitions(scope), (10, 20, 30), Default::default()))
                 .into(),
             author_dpi: 96,
         };

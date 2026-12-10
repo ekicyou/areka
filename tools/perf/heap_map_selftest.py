@@ -430,7 +430,7 @@ def case_entry(ng: list[str]) -> None:
             _check(ng, "entry.ok.code", code, 0)
             line = _result_line(stdout)
             want = ("HEAP-MAP RESULT code=0 steps=1 areka_steps=1 external_steps=0 unpinned_steps=0 "
-                    "no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none out=")
+                    "no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none no_stack_mode=0 out=")
             _check(ng, "entry.ok.result", line[:len(want)], want)
             _check(ng, "entry.ok.terminal", (stdout.isascii(), len(stdout.splitlines()) <= 3), (True, True))
             names = sorted(p.name for p in out.iterdir()) if out.is_dir() else []
@@ -463,6 +463,21 @@ def case_entry(ng: list[str]) -> None:
                                                  "--out", str(out)], 9)
         _check(ng, "entry.no_stack_events", (code, " missing=Stack " in _result_line(stdout), out.exists()),
                (4, True, False))
+        no_stack_kind = tuple(line for line in DUMP_HEADERS + DUMP_BODY if "Stack," not in line)
+        for name, lines in (("events", no_stack), ("kind", no_stack_kind)):
+            dump, stats = _entry_inputs(root, f"nostack-{name}", lines)
+            code, stdout, _err = invoke(entry.main, ["--dump", str(dump), "--tracestats", str(stats),
+                                                     "--out", str(out)], 9)
+            _check(ng, f"entry.no_stack.{name}.default", (code, " missing=Stack no_stack_mode=0 " in
+                                                          _result_line(stdout), out.exists()), (4, True, False))
+            flagged = root / f"out-nostack-{name}"
+            code, stdout, _err = invoke(entry.main, ["--dump", str(dump), "--tracestats", str(stats),
+                                                     "--out", str(flagged), "--no-stack"], 9)
+            line = _result_line(stdout)
+            _check(ng, f"entry.no_stack.{name}.flag", (code, " missing=none no_stack_mode=1 " in line,
+                                                       " steps=1 " in line, " no_stack_steps=1 " in line,
+                                                       len(list(flagged.iterdir())) if flagged.is_dir() else 0),
+                   (0, True, True, True, len(entry.OUTPUT_FILES)))
 
         dump, stats = _entry_inputs(root, "lost", DUMP_HEADERS + DUMP_BODY, lost=1)
         code, stdout, _err = invoke(entry.main, ["--dump", str(dump), "--tracestats", str(stats),
@@ -496,7 +511,7 @@ def case_fixtures(ng: list[str]) -> None:
     entry = _load_entry()
     ok, lost = FIXTURES / "tracestats-ok.txt", FIXTURES / "tracestats-lost.txt"
     want_ok = ("HEAP-MAP RESULT code=0 steps={n} areka_steps={n} external_steps=0 unpinned_steps=0 no_stack_steps=0 "
-                "lost_buffers=0 lost_events=0 missing=none")
+                "lost_buffers=0 lost_events=0 missing=none no_stack_mode=0")
     with work_dir("heap-map-fx-") as root:
         for name, steps in (("one-step", 1), ("no-step", 0)):
             out = root / name
@@ -507,7 +522,7 @@ def case_fixtures(ng: list[str]) -> None:
                 _check(ng, f"fixture.{name}.{want.name}", got, want.read_bytes())
             _check(ng, f"fixture.{name}.files", len(list(out.iterdir())), len(entry.OUTPUT_FILES))
         code, line = _fixture_run(entry, FIXTURES / "missing-extend.dump.txt", ok, root / "m")
-        _check(ng, "fixture.missing", (code, line.endswith(" missing=HeapExtend"), (root / "m").exists()),
+        _check(ng, "fixture.missing", (code, line.endswith(" missing=HeapExtend no_stack_mode=0"), (root / "m").exists()),
                (4, True, False))
         code, line = _fixture_run(entry, FIXTURES / "one-step.dump.txt", lost, root / "l")
         _check(ng, "fixture.lost", (code, " lost_events=1 " in line + " ", (root / "l").exists()), (4, True, False))

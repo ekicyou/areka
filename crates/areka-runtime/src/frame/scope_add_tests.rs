@@ -810,3 +810,6 @@ mod move_hold;
 
 #[path = "scope_delta_tests.rs"]
 mod delta;
+
+#[path = "balloon_props_display_tests.rs"]
+mod props_display;

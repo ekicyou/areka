@@ -382,8 +382,8 @@ where
         if player.is_completed() {
             // 自然終端: player を drop（残り無し）。phase は Idle のまま。高々 1 回機構。
             // 受け口は終わりを知らせる**前**に落とす——受け口が落ちる時に送る最後の合図（中断の旗の
-            // TalkEnded）を TalkDone より前に並べるため。配送は自然終端で合流を待たずに次のトークを
-            // 起こすので、後に回すと次のトークの合図に追い越される。
+            // TalkEnded）を TalkDone より前に並べ、TalkDone を受けた側が次の手を打つ前にこのトークの
+            // 終わりが各層へ届いているようにするため。
             // strict の残りの控え（最後の合図より後ろの命令の誤り）も終わりの前に記録する。
             self.finish_strict();
             drop(player);

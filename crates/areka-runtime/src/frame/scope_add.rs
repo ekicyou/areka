@@ -20,6 +20,7 @@ use tracing::{debug, error, info, warn};
 use wintf::ecs::window::monitor::Monitor;
 
 use super::attach::{AttachPool, PlannedAttach, attach_scope};
+use super::balloon_props_install::{MeasureTools, forget_scope_props};
 use super::move_hold::forget_scope_cues;
 use super::{AuthorDpis, RuntimeWiring, balloon_face, balloon_target, shell_target};
 use crate::scope_build::{
@@ -197,6 +198,7 @@ impl RuntimeWiring {
         self.balloon_status.forget_scope(scope);
         self.text_scale.forget_scope(scope);
         self.scope_scale.forget(scope);
+        forget_scope_props(self, world, seat, scope);
         let dropped_moves = forget_scope_cues(&mut self.move_held.borrow_mut(), scope);
         let adds = &mut self.scope_adds;
         let dropped_held = adds.pending.remove(&scope).map_or(0, |p| p.held.len())
@@ -436,9 +438,17 @@ fn finish_scope(
         shell,
         balloon,
     );
-    let attached = seat_windows(world, seat)
-        .cloned()
-        .is_some_and(|windows| attach_scope(wiring, seat, world, &windows, &item, &mut pool));
+    let attached = seat_windows(world, seat).cloned().is_some_and(|windows| {
+        attach_scope(
+            wiring,
+            seat,
+            world,
+            &windows,
+            &item,
+            &mut pool,
+            &MeasureTools::default(),
+        )
+    });
     if !attached {
         return fail_scope(wiring, seat, world, scope, held.len(), true, "attach");
     }
@@ -506,6 +516,7 @@ fn fail_scope(
     if made_window && remove_scope_windows(world, seat, scope as usize) {
         (SessionHooks::of(world).scope_windows_changed)(world, seat);
     }
+    forget_scope_props(wiring, world, seat, scope);
     wiring.scope_adds.failed.insert(scope);
 }
 

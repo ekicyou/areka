@@ -632,7 +632,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 75
+count = 77
 snapshot_on = "2026-11-28"
 ```
 
@@ -687,7 +687,7 @@ wave = "W16"
 name = "currentghost-property-tree"
 stage = "A"
 bundle = "マウスの矢印"
-owner_count = 59
+owner_count = 17
 wave = "W15"
 
 [[spec]]
@@ -1116,6 +1116,20 @@ none = true
 reason = "束はまだ割り当てていない。2026-10-23 に areka-P0-pasta-in-windows-verification が、ぱすたが使う倍率の連動の項目（\\![get,property]・currentghost.scope(ID).scaling・currentghost.balloon.scope(ID).scaling・currentghost.scope(ID).currentmonitor.dpi・OnShellScaling・OnBalloonScaling・ゴーストの descript の balloon.syncscale）の宛先を、v0.1.0 の中で片づけるために起票したこの名前で記入した（7 件）。2026-11-01 に本 spec の実装でこの 7 件を実装済みに書き直し、シェルの descript の sakura.・kero.・char*.balloon.syncscale の 3 件を実装済み・持ち主＝本 spec として足した（10 件）"
 owner_count = 10
 wave = "v0.1.0"
+
+[[spec]]
+name = "currentghost-property-others"
+none = true
+reason = "束はまだ割り当てていない。currentghost-property-tree の完了で、その spec が持ち主だった行のうち balloon の読み取りより外の 34 行と currentghost.balloon.mousecursor.* の 4 行の宛先をこの名前へ付け替えた（38 件・状態は変えていない）。"
+owner_count = 38
+wave = "いつか"
+
+[[spec]]
+name = "scope-currentmonitor-property"
+none = true
+reason = "束はまだ割り当てていない。currentghost-property-tree の完了で、currentghost.scope(ID).currentmonitor の 4 葉（rect・work・primary・bpp）の宛先をこの名前へ付け替えた（4 件・状態は変えていない）。"
+owner_count = 4
+wave = "v0.4.0"
 
 [[spec]]
 name = "mcp-scope-rect-property"

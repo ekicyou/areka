@@ -28,6 +28,7 @@ invoke-perf-run.ps1 — 有界実走＋CPU 時系列採取ランナー
   SMOKE_EXIT_MS_HOUR    = 3600000 1 時間水準（60 分）の有界自動終了ミリ秒。静寂の確認を要さない
   SMOKE_EXIT_MS_PROBE   = 2160000 調べの走り（36 分・判定に使わない。heap-trace.ps1 の記録の予定に合わせた長さ）の
                                   有界自動終了ミリ秒。静寂の確認を要さない
+  SMOKE_EXIT_MS_RIG     = 780000  装置の走り（13 分・判定に使わない）の有界自動終了ミリ秒。静寂の確認を要さない
   SMOKE_EXIT_ENV_NAME             有界自動終了を有効化する環境変数名
                                   （実装: crates/areka-session/src/smoke_exit.rs の SMOKE_EXIT_ENV）
   RUST_LOG_VALUE                  実走時のログフィルタ（段階別計時ログを debug で出す）
@@ -208,6 +209,7 @@ $SMOKE_EXIT_MS_SHORT            = 420000
 $SMOKE_EXIT_MS_LONG             = 1500000
 $SMOKE_EXIT_MS_HOUR             = 3600000
 $SMOKE_EXIT_MS_PROBE            = 2160000
+$SMOKE_EXIT_MS_RIG              = 780000
 $SMOKE_EXIT_ENV_NAME            = 'AREKA_APP_SMOKE_EXIT_MS'
 $RUST_LOG_VALUE                 = 'info,areka_emo_present=debug'
 # 実行ログの色付け（ANSI エスケープ）を止める。tracing-subscriber 0.3.23 は出力先が端末か
@@ -367,10 +369,14 @@ function Get-ProcessCpuPercent1Core {
     )
 
     $paths = @(($IdCounterTemplate -f $InstanceFilter), ($CpuCounterTemplate -f $InstanceFilter)) + $script:ProcsCounterPaths
-    $set = Get-Counter -Counter $paths -MaxSamples 1 -ErrorAction Stop
+    # 別の areka*（並走の areka・SHIORI の助け手・cargo のテスト）の出入りで一部の標本が無効になっても
+    # Get-Counter は結果の組を返すので、-ErrorAction Stop にせず無効な標本だけを捨てる
+    $set = Get-Counter -Counter $paths -MaxSamples 1 -ErrorAction SilentlyContinue -ErrorVariable counterErr
+    if (-not $set) { throw $(if ($counterErr) { $counterErr[0].Exception.Message } else { 'Get-Counter returned no sample set.' }) }
+    $samples = Select-ValidCounterSamples -Samples $set.CounterSamples
     # procs.csv は同じ呼び出しの結果から書く
-    $script:LastCounterSamples = $set.CounterSamples
-    return Select-ProcessCpuValue -Samples $set.CounterSamples -TargetProcessId $TargetProcessId
+    $script:LastCounterSamples = $samples
+    return Select-ProcessCpuValue -Samples $samples -TargetProcessId $TargetProcessId
 }
 
 # カウンタの結果（Path と CookedValue を持つ CounterSample の並び）から、ID Process が
@@ -490,7 +496,7 @@ if ($ConfirmQuiet -and $AutoQuiet) {
 if ($SampleEtl -and $DryRun) {
     Stop-Run $EXIT_BAD_ARGS "-SampleEtl and -DryRun cannot be used together (a dry run starts nothing to sample)."
 }
-if (-not $ConfirmQuiet -and -not $AutoQuiet -and -not $DryRun -and $runProfile -notin 'hour', 'probe') {
+if (-not $ConfirmQuiet -and -not $AutoQuiet -and -not $DryRun -and $runProfile -notin 'hour', 'probe', 'rig') {
     Write-Problem @"
 [invoke-perf-run] run not started.
 
@@ -519,10 +525,11 @@ $smokeExitMs = switch ($runProfile) {
     'long'  { $SMOKE_EXIT_MS_LONG }
     'hour'  { $SMOKE_EXIT_MS_HOUR }
     'probe' { $SMOKE_EXIT_MS_PROBE }
+    'rig'   { $SMOKE_EXIT_MS_RIG }
     default { -1 }
 }
 if ($smokeExitMs -lt 0) {
-    Stop-Run $EXIT_BAD_ARGS "invalid -Profile (got: '$Profile'). Use short (7 min), long (over 20 min), hour (60 min) or probe (36 min, not for verdicts)."
+    Stop-Run $EXIT_BAD_ARGS "invalid -Profile (got: '$Profile'). Use short (7 min), long (over 20 min), hour (60 min), probe (36 min, not for verdicts) or rig (13 min, not for verdicts)."
 }
 
 $buildDirName = switch ($runBuild) {
@@ -652,7 +659,7 @@ $quietPath   = Join-Path $script:OutDirPath ("quiet-$QUIET_STAGE_BEFORE.txt")
 #     出力先が出来てからでないと報告を置けないので、ここで行う。
 #     静かでなければ待って確かめ直し、上限を超えたら 2 で終わる（人には問わない）。
 # =============================================================================
-$quietMode     = if ($AutoQuiet) { 'auto' } elseif ($ConfirmQuiet) { 'confirmed' } elseif ($runProfile -in 'hour', 'probe') { 'not_required' } else { '-' }
+$quietMode     = if ($AutoQuiet) { 'auto' } elseif ($ConfirmQuiet) { 'confirmed' } elseif ($runProfile -in 'hour', 'probe', 'rig') { 'not_required' } else { '-' }
 $quietAttempts = 0
 
 if ($AutoQuiet) {

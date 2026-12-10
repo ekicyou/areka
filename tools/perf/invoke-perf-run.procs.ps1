@@ -204,6 +204,12 @@ function Get-ProcsCounterPaths {
     return $paths
 }
 
+# 有効な標本だけを残す（純関数）。Status は PDH_CSTATUS_VALID_DATA(0) と NEW_DATA(1) が有効、Status の無い標本も残す
+function Select-ValidCounterSamples {
+    param([object[]]$Samples)
+    return @(@($Samples) | Where-Object { $_ -and (-not $_.PSObject.Properties['Status'] -or [uint32]$_.Status -le 1) })
+}
+
 # カウンタの結果を読む（純関数）。Proc: パスの頭（枝番つき）→ 値の表、Gpu: pid → ded/shr の和、MachineCpu
 function Read-ProcsSamples {
     param([object[]]$Samples)
@@ -278,11 +284,13 @@ function New-ProcsState {
 
 # 1 回の採取の後に procs.csv へ行を足す。相手が消えたら以後その欄を空にし、最初に消えた時刻を残す
 function Add-ProcsRows {
-    param($State, [object[]]$Samples, [int]$ArekaPid, [string]$Stamp)
+    param($State, [object[]]$Samples, [int]$ArekaPid, [string]$Stamp,
+          [scriptblock]$IsAlive = { param($id) [bool](Get-Process -Id $id -ErrorAction Ignore) })
     $parsed = Read-ProcsSamples -Samples $Samples
     if ($null -ne $parsed.MachineCpu) { $State.MachineCpu.Add($parsed.MachineCpu) }
     foreach ($n in @($State.Pids.Keys)) {
-        if ($State.Pids[$n] -and -not (Find-ProcsEntry -Parsed $parsed -ProcessId $State.Pids[$n])) {
+        # 無効な状態の標本は落とすので、行が 1 回抜けただけでは消えたと決めない
+        if ($State.Pids[$n] -and -not (Find-ProcsEntry -Parsed $parsed -ProcessId $State.Pids[$n]) -and -not (& $IsAlive $State.Pids[$n])) {
             $State.Pids[$n] = 0
             if (-not $State.LostAt) { $State.LostAt = $Stamp }
         }
