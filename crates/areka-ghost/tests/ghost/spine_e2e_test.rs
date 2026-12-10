@@ -206,19 +206,27 @@ pub(crate) fn expected_boot_prefix_with(
 ) -> Vec<RecordedCall> {
     use areka_kanade::{events, resources};
     let inactive = &areka_kanade::ExecutionSnapshot::INACTIVE;
-    vec![
+    let mut calls = vec![
         expected_from_shiori_call(events::on_initialize(inactive)),
         expected_from_shiori_call(resources::resource_get(
             &resources::ResourceId::Fixed("username"),
             inactive,
         )),
+    ];
+    calls.extend(
+        resources::BOOT_DEFAULT_POSITION_IDS
+            .iter()
+            .map(|id| expected_from_shiori_call(resources::resource_get(id, inactive))),
+    );
+    calls.extend([
         // 永続ファイルの無い fixture＝vanish 不在ゆえ Ref0="0"。
         expected_from_shiori_call(events::on_first_boot(inactive, 0)),
         expected_from_shiori_call(events::on_boot(config, inactive)),
         // 挨拶の台詞は再生の前に OnTranslate へかける（偽の SHIORI の既定は 204）。
         expected_translate(greeting, &events::on_boot(config, inactive)),
         expected_from_shiori_call(events::baseware_version(config, inactive)),
-    ]
+    ]);
+    calls
 }
 
 /// 受けた呼び出しのうち死活の問い合わせ（`Status`）を除いた列。shiori アクターは届くたびに
@@ -332,7 +340,12 @@ impl ScriptedShioriBackendBuilder {
 
     /// backend 本体（アクタースレッドへ move する側）と、テストが状態変更・照合に使う
     /// [`ScriptedShioriHandle`] のペアを構築する。
-    pub fn build(self) -> (ScriptedShioriBackend, ScriptedShioriHandle) {
+    pub fn build(mut self) -> (ScriptedShioriBackend, ScriptedShioriHandle) {
+        for id in areka_kanade::resources::BOOT_DEFAULT_POSITION_IDS.iter() {
+            self.get_scripts
+                .entry(id.as_str().to_string())
+                .or_insert_with(|| VecDeque::from([Ok(None)]));
+        }
         let status = Arc::new(Mutex::new(self.initial_status));
         let calls = Arc::new(Mutex::new(Vec::new()));
         let backend = ScriptedShioriBackend {

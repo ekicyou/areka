@@ -1,0 +1,433 @@
+//! reactor のスレッドの本体。
+
+mod app;
+mod host;
+mod menu;
+mod notify_icon;
+
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+use tracing::{error, info, warn};
+
+use crate::api::{
+    FoundationConfig, NotifyIconSource, PartDescription, REQUIRED_RUNTIME, RuntimeCheck,
+    StartFailure, UnavailableReason,
+};
+use crate::bridge::{EndCause, Event, Job, PartEnd, Ticket};
+use crate::runtime_check::{self, RuntimeReport};
+use host::XamlHost;
+use menu::MenuPart;
+
+/// 主スレッドから reactor のスレッドを起こす口（どのスレッドから呼んでもよい）。
+pub(crate) type Waker = Box<dyn Fn() + Send + Sync>;
+
+/// スレッドの本体が受け取る線の端。
+pub(crate) struct BodyLink {
+    pub(crate) jobs: Receiver<Job>,
+    pub(crate) events: EventSender,
+    pub(crate) stop: Arc<AtomicBool>,
+    /// 本体が起こしの口を置く控え。`Ended` は本体ではなく包む守りが送る。
+    pub(crate) waker: Arc<OnceLock<Waker>>,
+}
+
+/// 知らせの線の送り手。送るたびに配送の知らせを呼ぶ。
+#[derive(Clone)]
+pub(crate) struct EventSender(pub(crate) Sender<Event>);
+
+impl EventSender {
+    pub(crate) fn send(&self, event: Event) {
+        // A closed line means the main thread dropped the Foundation; nobody is left to tell.
+        let _ = self.0.send(event);
+        areka_actor::delivered();
+    }
+}
+
+/// 起動に掛かった時間の内訳。
+#[derive(Debug, Clone, Copy)]
+struct Startup {
+    began: Instant,
+    check: Duration,
+    prepare: Duration,
+    entered: Instant,
+}
+
+/// 上流の入口の戻り。
+#[derive(Debug, Clone)]
+struct Entered {
+    result: Result<(), String>,
+    /// 戻る前に `Ready` を送っていたか。
+    ready: bool,
+}
+
+/// 本体の並びが呼ぶ口（本番は OS と上流の入口）。
+trait Ports {
+    fn check_runtime(&mut self) -> RuntimeReport;
+    fn prepare(&mut self, give_up: &dyn Fn() -> bool) -> Result<(), StartFailure>;
+    fn enter(&mut self, startup: Startup) -> Entered;
+    /// 持ち物を落とす。どの出口（巻き戻りを含む）でも 1 回呼ばれる。
+    fn teardown(&mut self);
+}
+
+struct Teardown<'a, P: Ports + ?Sized>(&'a mut P);
+
+impl<P: Ports + ?Sized> Drop for Teardown<'_, P> {
+    fn drop(&mut self) {
+        self.0.teardown();
+    }
+}
+
+/// スレッドの本体。
+pub(crate) fn run(config: FoundationConfig, link: BodyLink) -> EndCause {
+    let deadline = Instant::now() + config.start_limit;
+    let stop = Arc::clone(&link.stop);
+    let mode = config.runtime_check;
+    BODY.set(Some(Body {
+        jobs: link.jobs,
+        events: link.events,
+        stop: link.stop,
+        waker: Arc::clone(&link.waker),
+        icon: config.notify_icon.clone(),
+        startup: None,
+        ready: false,
+        exiting: false,
+        failure: None,
+    }));
+    let mut ports = OsPorts {
+        config,
+        waker: link.waker,
+    };
+    drive(&mut ports, mode, &stop, deadline)
+}
+
+fn drive(
+    ports: &mut (impl Ports + ?Sized),
+    mode: RuntimeCheck,
+    stop: &AtomicBool,
+    deadline: Instant,
+) -> EndCause {
+    let began = Instant::now();
+    let ports = Teardown(ports);
+    let stopping = || stop.load(Ordering::SeqCst);
+    if stopping() {
+        return EndCause::Returned;
+    }
+    let report = ports.0.check_runtime();
+    record_check(&report, mode == RuntimeCheck::PretendAbsent);
+    let unusable = match report {
+        RuntimeReport::Present { .. } => None,
+        RuntimeReport::Missing => Some(UnavailableReason::RuntimeMissing),
+        RuntimeReport::TooOld { found } => Some(UnavailableReason::RuntimeTooOld { found }),
+        RuntimeReport::CheckFailed { .. } => Some(UnavailableReason::StartFailed(
+            StartFailure::RuntimeCheckFailed,
+        )),
+    };
+    if let Some(reason) = unusable {
+        return EndCause::Prep(reason);
+    }
+    let check = began.elapsed();
+    if stopping() {
+        return EndCause::Returned;
+    }
+    if let Err(failure) = ports
+        .0
+        .prepare(&|| stopping() || Instant::now() >= deadline)
+    {
+        return EndCause::Prep(UnavailableReason::StartFailed(failure));
+    }
+    let prepare = began.elapsed() - check;
+    if stopping() {
+        return EndCause::Returned;
+    }
+    let Entered { result, ready } = ports.0.enter(Startup {
+        began,
+        check,
+        prepare,
+        entered: Instant::now(),
+    });
+    let cause = match result {
+        Ok(()) => EndCause::Returned,
+        Err(_) => EndCause::EntryFailed,
+    };
+    if result.is_ok() && stopping() {
+        return cause;
+    }
+    let detail = result.err().unwrap_or_else(|| "returned".to_string());
+    if ready {
+        error!(
+            event = "reactor_ended_unexpectedly",
+            cause = ?cause,
+            error = %detail,
+            "[reactor_thread::drive] the entry ended without being asked to stop"
+        );
+    } else {
+        error!(
+            event = "reactor_start_failed",
+            reason = ?StartFailure::EntryFailed,
+            error = %detail,
+            "[reactor_thread::drive] the entry ended before the thread became ready"
+        );
+    }
+    cause
+}
+
+fn record_check(report: &RuntimeReport, pretended: bool) {
+    const MSG: &str = "[reactor_thread::record_check] Windows App Runtime";
+    let required = REQUIRED_RUNTIME;
+    match report {
+        RuntimeReport::Present { found } => info!(
+            event = "reactor_runtime_check",
+            outcome = "present",
+            found = %found,
+            required = %required,
+            pretended,
+            "{MSG} found"
+        ),
+        RuntimeReport::Missing => warn!(
+            event = "reactor_runtime_check",
+            outcome = "missing",
+            required = %required,
+            pretended,
+            "{MSG} not installed"
+        ),
+        RuntimeReport::TooOld { found } => warn!(
+            event = "reactor_runtime_check",
+            outcome = "too_old",
+            found = %found,
+            required = %required,
+            pretended,
+            "{MSG} too old"
+        ),
+        RuntimeReport::CheckFailed { detail } => warn!(
+            event = "reactor_runtime_check",
+            outcome = "check_failed",
+            required = %required,
+            error = %detail,
+            pretended,
+            "{MSG} could not be checked"
+        ),
+    }
+}
+
+fn announce_ready(events: &EventSender, startup: Startup) {
+    let now = Instant::now();
+    let total = now - startup.began;
+    info!(
+        event = "reactor_ready",
+        startup_ms = total.as_millis() as u64,
+        check_ms = startup.check.as_millis() as u64,
+        prepare_ms = startup.prepare.as_millis() as u64,
+        entry_ms = (now - startup.entered).as_millis() as u64,
+        "[reactor_thread::announce_ready] the reactor thread accepts jobs"
+    );
+    events.send(Event::Ready { startup: total });
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Step {
+    Run(Job),
+    Wait,
+    Stop,
+}
+
+/// 次に何をするか。止める旗は線の残りより先に見る。
+fn next_step(stop: bool, ready: bool, next: impl FnOnce() -> Option<Job>) -> Step {
+    if stop {
+        return Step::Stop;
+    }
+    if !ready {
+        return Step::Wait;
+    }
+    match next() {
+        Some(Job::Stop) => Step::Stop,
+        Some(job) => Step::Run(job),
+        None => Step::Wait,
+    }
+}
+
+struct Body {
+    jobs: Receiver<Job>,
+    events: EventSender,
+    stop: Arc<AtomicBool>,
+    waker: Arc<OnceLock<Waker>>,
+    icon: NotifyIconSource,
+    startup: Option<Startup>,
+    ready: bool,
+    exiting: bool,
+    /// 入口の中で起きた、入口を戻す失敗。
+    failure: Option<String>,
+}
+
+/// 土台の窓と部品。`menu` が先に落ちる。
+struct Stage {
+    menu: MenuPart,
+    host: XamlHost,
+}
+
+thread_local! {
+    static BODY: RefCell<Option<Body>> = const { RefCell::new(None) };
+    static STAGE: RefCell<Option<Stage>> = const { RefCell::new(None) };
+    static DRAINING: Cell<bool> = const { Cell::new(false) };
+}
+
+fn with_body<R>(f: impl FnOnce(&mut Body) -> R) -> Option<R> {
+    BODY.with_borrow_mut(|body| body.as_mut().map(f))
+}
+
+struct OsPorts {
+    config: FoundationConfig,
+    waker: Arc<OnceLock<Waker>>,
+}
+
+impl Ports for OsPorts {
+    fn check_runtime(&mut self) -> RuntimeReport {
+        runtime_check::check(self.config.runtime_check)
+    }
+
+    fn prepare(&mut self, give_up: &dyn Fn() -> bool) -> Result<(), StartFailure> {
+        notify_icon::prepare(&self.config.notify_icon, give_up)
+    }
+
+    fn enter(&mut self, startup: Startup) -> Entered {
+        with_body(|body| body.startup = Some(startup));
+        let result = app::run(app::Entry {
+            icon_path: self.config.notify_icon.ico_path.clone(),
+            tooltip: self.config.notify_icon.tooltip.clone(),
+            waker: Arc::clone(&self.waker),
+            build_host,
+            on_wake: drain,
+        });
+        let (ready, failure) =
+            with_body(|body| (body.ready, body.failure.take())).unwrap_or_default();
+        Entered {
+            result: result
+                .map_err(|e| e.to_string())
+                .and(failure.map_or(Ok(()), Err)),
+            ready,
+        }
+    }
+
+    fn teardown(&mut self) {
+        drop(STAGE.take());
+        drop(BODY.take());
+        notify_icon::discard(&self.config.notify_icon);
+    }
+}
+
+fn stopping() -> bool {
+    with_body(|body| body.stop.load(Ordering::SeqCst)).unwrap_or(true)
+}
+
+fn build_host() {
+    if stopping() {
+        shut_down();
+        return;
+    }
+    match XamlHost::create(on_ready) {
+        Ok(host) => STAGE.set(Some(Stage {
+            menu: MenuPart::new(report_part),
+            host,
+        })),
+        Err(e) => {
+            with_body(|body| body.failure = Some(format!("XamlHost::create: {e}")));
+            shut_down();
+        }
+    }
+}
+
+fn on_ready() {
+    let Some((events, startup, icon, waker)) = with_body(|body| {
+        body.ready = true;
+        (
+            body.events.clone(),
+            body.startup,
+            body.icon.clone(),
+            Arc::clone(&body.waker),
+        )
+    }) else {
+        return;
+    };
+    if let Some(startup) = startup {
+        announce_ready(&events, startup);
+    }
+    // Upstream reads the icon file once, when the declaration is applied.
+    notify_icon::discard(&icon);
+    // Jobs are drained from the dispatcher, not from inside this Loaded handler, because a
+    // stop drops the host whose handler is running.
+    if let Some(wake) = waker.get() {
+        wake();
+    }
+}
+
+fn drain() {
+    if DRAINING.replace(true) {
+        return;
+    }
+    loop {
+        let step = BODY.with_borrow(|body| match body {
+            Some(body) => next_step(body.stop.load(Ordering::SeqCst), body.ready, || {
+                body.jobs.try_recv().ok()
+            }),
+            None => Step::Wait,
+        });
+        match step {
+            Step::Run(job) => run_job(job),
+            Step::Wait => break,
+            Step::Stop => {
+                shut_down();
+                break;
+            }
+        }
+    }
+    DRAINING.set(false);
+}
+
+fn run_job(job: Job) {
+    STAGE.with_borrow(|stage| match (job, stage) {
+        (
+            Job::Open {
+                ticket,
+                at,
+                part: PartDescription::Menu(menu),
+            },
+            Some(stage),
+        ) => stage.menu.open(&stage.host, ticket, at, &menu),
+        (Job::Open { ticket, .. }, None) => {
+            let detail = "the host window is gone".to_string();
+            error!(
+                event = "reactor_job_failed",
+                ticket,
+                job = "open",
+                detail = %detail,
+                "[reactor_thread::run_job] menu job failed"
+            );
+            report_part(ticket, PartEnd::Failed { detail });
+        }
+        (Job::Close { ticket }, Some(stage)) => stage.menu.close(ticket),
+        (Job::Close { .. } | Job::Stop, _) => {}
+    });
+}
+
+fn report_part(ticket: Ticket, end: PartEnd) {
+    BODY.with_borrow(|body| {
+        if let Some(body) = body {
+            body.events.send(Event::PartOutcome { ticket, end });
+        }
+    });
+}
+
+/// 部品と土台の窓を畳み、上流の入口に戻るよう頼む（2 回目からは何もしない）。
+fn shut_down() {
+    if with_body(|body| std::mem::replace(&mut body.exiting, true)).unwrap_or(true) {
+        return;
+    }
+    drop(STAGE.take());
+    app::request_exit();
+}
+
+#[cfg(test)]
+#[path = "reactor_thread_tests.rs"]
+mod tests;

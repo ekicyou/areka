@@ -137,12 +137,20 @@ pub enum SwapFinish {
         declared: BTreeSet<usize>,
         shell_source: Option<ShellWorldSource>,
     },
-    /// バルーン: scope ごとの面ごとの定義の束と背景色・新しいバルーンの作者の DPI（`dpi`）。
+    /// バルーン: scope ごとの面ごとの定義の束と背景色とプロパティの材料・新しいバルーンの作者の DPI（`dpi`）。
     Balloon {
-        scopes: Vec<(u32, ScopeBalloonDefinitions, (u8, u8, u8))>,
+        scopes: Vec<BalloonSwapScope>,
         author_dpi: u16,
     },
 }
+
+/// バルーンの後始末の 1 スコープ（scope・面ごとの定義の束・背景色・プロパティの材料）。
+pub type BalloonSwapScope = (
+    u32,
+    ScopeBalloonDefinitions,
+    (u8, u8, u8),
+    crate::balloon_face_facts::BalloonPropsSource,
+);
 
 /// Reference の名前（`descript.txt` の `name`、無ければフォルダ名）。
 pub fn skin_ref_name(candidate: &SkinCandidate) -> String {

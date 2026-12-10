@@ -32,7 +32,9 @@ use super::status_report::BalloonStatusLedger;
 use super::window_state::StayOnTopState;
 use super::zorder_descript::{apply_descript_base, apply_descript_rebase};
 use super::{BootAssets, DpiChangedQuery, PositionCue, TalkClock, TextLayerBusyLogged};
+use crate::balloon_props::BalloonPropsTable;
 use crate::scope_scale::ScopeScaleCells;
+use areka_emo_text::state::TextLayerConfig;
 use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
 
 /// 毎フレーム結線の NonSend 状態。
@@ -148,6 +150,17 @@ pub struct RuntimeWiring {
     pub(super) scope_scale: ScopeScaleCells,
     /// 作成待ちのスコープの表・作れなかったスコープ・組み立ての材料（名指しの相が使う）。
     pub(super) scope_adds: ScopeAdds,
+    /// バルーンのプロパティの表（書き手は UI の相、読み手は実行系の読み口と台本の受け口）。
+    pub(super) balloon_props: BalloonPropsTable,
+    /// 文字の層と同じ行送りの設定値（行の数の導出に使う）。
+    pub(super) line_config: TextLayerConfig,
+}
+
+/// 実行系の読み口へ渡す表の束（同じ表を指す複製）。
+#[derive(Clone)]
+pub struct PropertyTables {
+    pub scope_scale: ScopeScaleCells,
+    pub balloon_props: BalloonPropsTable,
 }
 
 impl RuntimeWiring {
@@ -201,6 +214,22 @@ impl RuntimeWiring {
             static_binds,
             scope_scale: ScopeScaleCells::default(),
             scope_adds: ScopeAdds::default(),
+            balloon_props: BalloonPropsTable::default(),
+            line_config: TextLayerConfig::default(),
+        }
+    }
+
+    /// 起動の結線が作った表と、文字の層へ渡したのと同じ行送りの設定値を据える。
+    pub fn set_balloon_props(&mut self, table: BalloonPropsTable, config: TextLayerConfig) {
+        self.balloon_props = table;
+        self.line_config = config;
+    }
+
+    /// 倍率の表とバルーンのプロパティの表の取っ手（同じ表を指す複製）。
+    pub fn property_tables(&self) -> PropertyTables {
+        PropertyTables {
+            scope_scale: self.scope_scale.clone(),
+            balloon_props: self.balloon_props.clone(),
         }
     }
 

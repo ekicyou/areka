@@ -164,6 +164,8 @@ fn argv_direction_boots_real_ghost_windows_and_exits_zero() {
         return;
     }
     assert_real_windows_and_exit_zero(status, &all);
+    // 子の既定（`AREKA_REACTOR_RUNTIME=absent`）で土台は「無い」と記録し、終了コードは 0 のまま。
+    assert_line_has(&all, "Windows App Runtime not installed", "pretended=true");
     // 保険の自動終了で終わった（窓口の綴りの本物の檻）。
     assert_eq!(
         ended.by,

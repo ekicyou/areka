@@ -658,7 +658,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 ### 索引の検算
 
 11＋248＋3＋3＋25 ＝ 290（`list_shiori_event`）／168（`list_shiori_event_ex`）／
-1＋131＋27 ＝ 159（`list_shiori_resource`）／5＋2＋15＋4 ＝ 26（`spec_shiori3`）／
+1＋131＋15＋12 ＝ 159（`list_shiori_resource`。12 は実装済みの立ち位置の既定値）／5＋2＋15＋4 ＝ 26（`spec_shiori3`）／
 19（`list_plugin_event`）／8＋5＋1 ＝ 14（外部連携の 6 ページ）／1（`memo_shiorievent`）
 ＝ **677**。
 
@@ -874,7 +874,7 @@ pluginpathlist, property.get, property.set, rateofusegraph, uniqueid
 
 ---
 
-### 群 8 — 語彙だけあるリソース・その他 27 件
+### 群 8 — 語彙だけあるリソース・その他 15 件
 
 **利用者に何が起きるか**
 
@@ -891,20 +891,21 @@ pluginpathlist, property.get, property.set, rateofusegraph, uniqueid
   受け取る先——立ち位置なら窓の配置、名前や版なら管理の画面、機嫌なら会話の進行——との繋がり。
   `sakura.*`／`kero.*`／`char*.*` は新旧の関係ではなく相手の違い（本体側・相方側・2 人目以降または
   `\p[*]` 側）なので、別名として片付けることはできない。
+- **立ち位置の既定値（`sakura.`／`kero.`／`char*.` の `defaultx`・`defaulty`・`defaultleft`・`defaulttop` の 12 件）**:
+  仕様 `defaultx-canon` が、表示位置を決める前に SHIORI へ照会して最上位の層として読むようにしたので実装済みである。
+  許可表には `sakura.`／`kero.` の 8 名を載せ、`char{n}.`（n≧2）は番号つきの名前として組む。
 
 **台帳の項目 id**
 
-id は `ukadoc:list_shiori_resource:<名前>:1` の形。名前は次の 27 件。
+id は `ukadoc:list_shiori_resource:<名前>:1` の形。名前は次の 15 件（立ち位置の既定値 12 件は実装済みになったので除いた）。
 
 - `A2`／触れ合い（1）: tooltip
 - `A3`／掛け合い（1）: balloon_tooltip
 - `B1`／更新（3）: homeurl, other_homeurl_override, useorigin1
 - `B3`／記憶（2）: getaistate, getaistateex
-- `D2`／テーマなし（20）: -,
+- `D2`／テーマなし（8）: -,
   `_28_5165_529b_30dc_30c3_30af_30b9_7a2e_985e_29.defaultleft_20_28_5165_529b_30dc_30c3_30af_30b9_7a2e_985e_29.defaulttop`,
-  char_2a.defaultleft, char_2a.defaulttop, char_2a.defaultx, char_2a.defaulty, craftman, craftmanw,
-  kero.defaultleft, kero.defaulttop, kero.defaultx, kero.defaulty, legacyinterface, log_path, name,
-  sakura.defaultleft, sakura.defaulttop, sakura.defaultx, sakura.defaulty, version
+  craftman, craftmanw, legacyinterface, log_path, name, version
 
 （`-` と、長い符号化された名前の 1 件は、正典の見出しがそのまま id になったものである。`char_2a` の
 `_2a` は `*` を符号化した綴りで、`char*.` を指す。）
@@ -1435,7 +1436,7 @@ OnSecondChange, basewareversion
 | 2 | 第 1 部 | 248 | `absent` |
 | 2a | 第 1 部 | 3 | `implemented` 2・`degraded` 1（調査時点は `vocabulary-only`） |
 | 4 | 第 1 部 | 25 | `absent` |
-| 8 | 第 1 部 | 27 | `vocabulary-only` |
+| 8 | 第 1 部 | 15 | `vocabulary-only`（立ち位置の既定値 12 件は実装済みになり除いた） |
 | 10 | 第 1 部 | 2 | `degraded` |
 | 11 | 第 1 部 | 15 | `absent` |
 | 7 | 第 2 部 | 131 | `vocabulary-only` |

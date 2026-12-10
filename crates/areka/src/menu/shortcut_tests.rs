@@ -67,6 +67,7 @@ fn spawn_one_scope(world: &mut World) -> GhostWindows {
 
 fn basis() -> DefaultPlacementBasis {
     DefaultPlacementBasis {
+        shiori_kv: Default::default(),
         source: DescriptSource {
             ghost_kv: BTreeMap::new(),
             shell_kv: BTreeMap::new(),

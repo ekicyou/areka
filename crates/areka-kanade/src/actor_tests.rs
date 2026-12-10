@@ -507,20 +507,26 @@ fn boot_prefetch_issues_username_between_initialize_and_firstboot_and_calls_sink
     );
 
     let mut seq: Vec<Recorded> = Vec::new();
-    while seq.len() < 3 {
+    let default_positions = &*crate::schedule::resource_id::BOOT_DEFAULT_POSITION_IDS;
+    while seq.len() < 3 + default_positions.len() {
         match rec_rx.recv_timeout(Duration::from_secs(5)) {
             Ok(r) => seq.push(r),
             Err(_) => break,
         }
     }
+    let mut expected = vec![
+        Recorded::Notify("OnInitialize".to_string()),
+        Recorded::Get("username".to_string()),
+    ];
+    expected.extend(
+        default_positions
+            .iter()
+            .map(|id| Recorded::Get(id.as_str().to_string())),
+    );
+    expected.push(Recorded::Get("OnFirstBoot".to_string()));
     assert_eq!(
-        seq,
-        vec![
-            Recorded::Notify("OnInitialize".to_string()),
-            Recorded::Get("username".to_string()),
-            Recorded::Get("OnFirstBoot".to_string()),
-        ],
-        "prefetch（username GET）は OnInitialize 後・OnFirstBoot 前に 1 回だけ届く"
+        seq, expected,
+        "prefetch（username と既定位置の GET）は OnInitialize 後・OnFirstBoot 前に 1 回ずつ届く"
     );
 
     let calls = seen.lock().unwrap().clone();
@@ -845,6 +851,7 @@ fn answered_reaches_the_outlet_with_the_ghost_name_and_keeps_last_reply() {
     let seams = TranslateSeams::passthrough();
 
     let result = execute_batch(
+        &State::initial(),
         vec![Action::ShioriUnload, Action::Answered(answer.clone())],
         &shiori_tx,
         &sakura_tx,

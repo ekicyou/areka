@@ -12271,9 +12271,9 @@ areka の素の言葉のままになる。
 """
 
 [entry."ukadoc:list_shiori_resource:char_2a.defaultleft:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = [
@@ -12281,25 +12281,15 @@ links = [
   { kind = "same-feature", to = "ukadoc:list_shiori_resource:sakura.defaultleft:1" },
 ]
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 2 人目以降または \\p[*] 側の画面のどこに既定で置くかの横の座標。
-スコープの違い: sakura. は本体側・kero. は相方側・char*. は 2 人目以降または \\p[*] 側で、
-新旧の関係ではなく指す相手の違いである。
-テーマ: 付けない。2 人目以降を画面のどこに既定で置くかの横の座標で、無いと利用者がゴーストの何を失う
-かを 1 文で言えないため付けない（迷ったら付けないという上流の補足に従う）。
+実装済み。char*.（char{n}. の n≧2）defaultleft を、表示位置の初期化の前に SHIORI へ照会し、返った値を既定位置の最上位の層（シェル・ゴーストの descript より先）として読む。空の値は答えなしとして黙って飛ばす。
+名前の許可: 番号つきの名前として crates/areka-kanade/src/schedule/resource_id.rs の ResourceId::char_default_position が組み、許可の門は通す（4 語だけ）。
+値の書式と解き方は assets の同じ綴りの項目（descript_ghost・descript_shell）と同じ。
 """
 
 [entry."ukadoc:list_shiori_resource:char_2a.defaulttop:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = [
@@ -12307,25 +12297,15 @@ links = [
   { kind = "same-feature", to = "ukadoc:list_shiori_resource:sakura.defaulttop:1" },
 ]
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 2 人目以降または \\p[*] 側の画面のどこに既定で置くかの縦の座標（自由に動かせる設定のときだけ効く）。
-スコープの違い: sakura. は本体側・kero. は相方側・char*. は 2 人目以降または \\p[*] 側で、
-新旧の関係ではなく指す相手の違いである。
-テーマ: 付けない。2 人目以降を画面のどこに既定で置くかの縦の座標で、無いと利用者がゴーストの何を失う
-かを 1 文で言えないため付けない（迷ったら付けないという上流の補足に従う）。
+実装済み。char*.（char{n}. の n≧2）defaulttop を、表示位置の初期化の前に SHIORI へ照会し、返った値を既定位置の最上位の層（シェル・ゴーストの descript より先）として読む。空の値は答えなしとして黙って飛ばす。
+名前の許可: 番号つきの名前として crates/areka-kanade/src/schedule/resource_id.rs の ResourceId::char_default_position が組み、許可の門は通す（4 語だけ）。
+値の書式と解き方は assets の同じ綴りの項目（descript_ghost・descript_shell）と同じ。
 """
 
 [entry."ukadoc:list_shiori_resource:char_2a.defaultx:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = [
@@ -12333,25 +12313,15 @@ links = [
   { kind = "same-feature", to = "ukadoc:list_shiori_resource:sakura.defaultx:1" },
 ]
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 2 人目以降または \\p[*] 側の絵を置くときの基準になる横の座標。
-スコープの違い: sakura. は本体側・kero. は相方側・char*. は 2 人目以降または \\p[*] 側で、
-新旧の関係ではなく指す相手の違いである。
-テーマ: 付けない。2 人目以降の絵を置くときの基準になる横の座標で、無いと利用者がゴーストの何を失うか
-を 1 文で言えないため付けない（迷ったら付けないという上流の補足に従う）。
+実装済み。char*.（char{n}. の n≧2）defaultx を、表示位置の初期化の前に SHIORI へ照会し、返った値を既定位置の最上位の層（シェル・ゴーストの descript より先）として読む。空の値は答えなしとして黙って飛ばす。
+名前の許可: 番号つきの名前として crates/areka-kanade/src/schedule/resource_id.rs の ResourceId::char_default_position が組み、許可の門は通す（4 語だけ）。
+値の書式と解き方は assets の同じ綴りの項目（descript_ghost・descript_shell）と同じ。
 """
 
 [entry."ukadoc:list_shiori_resource:char_2a.defaulty:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = [
@@ -12359,19 +12329,9 @@ links = [
   { kind = "same-feature", to = "ukadoc:list_shiori_resource:sakura.defaulty:1" },
 ]
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 2 人目以降または \\p[*] 側の絵を置くときの基準になる縦の座標。
-スコープの違い: sakura. は本体側・kero. は相方側・char*. は 2 人目以降または \\p[*] 側で、
-新旧の関係ではなく指す相手の違いである。
-テーマ: 付けない。2 人目以降の絵を置くときの基準になる縦の座標で、無いと利用者がゴーストの何を失うか
-を 1 文で言えないため付けない（迷ったら付けないという上流の補足に従う）。
+実装済み。char*.（char{n}. の n≧2）defaulty を、表示位置の初期化の前に SHIORI へ照会し、返った値を既定位置の最上位の層（シェル・ゴーストの descript より先）として読む。空の値は答えなしとして黙って飛ばす。
+名前の許可: 番号つきの名前として crates/areka-kanade/src/schedule/resource_id.rs の ResourceId::char_default_position が組み、許可の門は通す（4 語だけ）。
+値の書式と解き方は assets の同じ綴りの項目（descript_ghost・descript_shell）と同じ。
 """
 
 [entry."ukadoc:list_shiori_resource:char_2a.popupmenu.applybindtoself:1"]
@@ -13170,103 +13130,63 @@ note = """
 """
 
 [entry."ukadoc:list_shiori_resource:kero.defaultleft:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = [
   { kind = "same-feature", to = "ukadoc:list_shiori_resource:sakura.defaultleft:1" },
 ]
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 相方側の画面のどこに既定で置くかの横の座標。
-スコープの違い: sakura. は本体側・kero. は相方側・char*. は 2 人目以降または \\p[*] 側で、
-新旧の関係ではなく指す相手の違いである。
-テーマ: 付けない。相方側を画面のどこに既定で置くかの横の座標で、無いと利用者がゴーストの何を失うかを
-1 文で言えないため付けない（迷ったら付けないという上流の補足に従う）。
+実装済み。kero.defaultleft を、表示位置の初期化の前に SHIORI へ照会し、返った値を既定位置の最上位の層（シェル・ゴーストの descript より先）として読む。空の値は答えなしとして黙って飛ばす。
+名前の許可: crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS に載せてある。
+値の書式と解き方は assets の同じ綴りの項目（descript_ghost・descript_shell）と同じ。
 """
 
 [entry."ukadoc:list_shiori_resource:kero.defaulttop:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = [
   { kind = "same-feature", to = "ukadoc:list_shiori_resource:sakura.defaulttop:1" },
 ]
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 相方側の画面のどこに既定で置くかの縦の座標（自由に動かせる設定のときだけ効く）。
-スコープの違い: sakura. は本体側・kero. は相方側・char*. は 2 人目以降または \\p[*] 側で、
-新旧の関係ではなく指す相手の違いである。
-テーマ: 付けない。相方側を画面のどこに既定で置くかの縦の座標で、無いと利用者がゴーストの何を失うかを
-1 文で言えないため付けない（迷ったら付けないという上流の補足に従う）。
+実装済み。kero.defaulttop を、表示位置の初期化の前に SHIORI へ照会し、返った値を既定位置の最上位の層（シェル・ゴーストの descript より先）として読む。空の値は答えなしとして黙って飛ばす。
+名前の許可: crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS に載せてある。
+値の書式と解き方は assets の同じ綴りの項目（descript_ghost・descript_shell）と同じ。
 """
 
 [entry."ukadoc:list_shiori_resource:kero.defaultx:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = [
   { kind = "same-feature", to = "ukadoc:list_shiori_resource:sakura.defaultx:1" },
 ]
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 相方側の絵を置くときの基準になる横の座標。
-スコープの違い: sakura. は本体側・kero. は相方側・char*. は 2 人目以降または \\p[*] 側で、
-新旧の関係ではなく指す相手の違いである。
-テーマ: 付けない。相方側の絵を置くときの基準になる横の座標で、無いと利用者がゴーストの何を失うかを 1
-文で言えないため付けない（迷ったら付けないという上流の補足に従う）。
+実装済み。kero.defaultx を、表示位置の初期化の前に SHIORI へ照会し、返った値を既定位置の最上位の層（シェル・ゴーストの descript より先）として読む。空の値は答えなしとして黙って飛ばす。
+名前の許可: crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS に載せてある。
+値の書式と解き方は assets の同じ綴りの項目（descript_ghost・descript_shell）と同じ。
 """
 
 [entry."ukadoc:list_shiori_resource:kero.defaulty:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = [
   { kind = "same-feature", to = "ukadoc:list_shiori_resource:sakura.defaulty:1" },
 ]
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 相方側の絵を置くときの基準になる縦の座標。
-スコープの違い: sakura. は本体側・kero. は相方側・char*. は 2 人目以降または \\p[*] 側で、
-新旧の関係ではなく指す相手の違いである。
-テーマ: 付けない。相方側の絵を置くときの基準になる縦の座標で、無いと利用者がゴーストの何を失うかを 1
-文で言えないため付けない（迷ったら付けないという上流の補足に従う）。
+実装済み。kero.defaulty を、表示位置の初期化の前に SHIORI へ照会し、返った値を既定位置の最上位の層（シェル・ゴーストの descript より先）として読む。空の値は答えなしとして黙って飛ばす。
+名前の許可: crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS に載せてある。
+値の書式と解き方は assets の同じ綴りの項目（descript_ghost・descript_shell）と同じ。
 """
 
 [entry."ukadoc:list_shiori_resource:kero.popupmenu.applybindtoself:1"]
@@ -14259,95 +14179,55 @@ note = """
 """
 
 [entry."ukadoc:list_shiori_resource:sakura.defaultleft:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 本体側の画面のどこに既定で置くかの横の座標。
-スコープの違い: sakura. は本体側・kero. は相方側・char*. は 2 人目以降または \\p[*] 側で、
-新旧の関係ではなく指す相手の違いである。
-テーマ: 付けない。本体側を画面のどこに既定で置くかの横の座標で、無いと利用者がゴーストの何を失うかを
-1 文で言えないため付けない（迷ったら付けないという上流の補足に従う）。
+実装済み。sakura.defaultleft を、表示位置の初期化の前に SHIORI へ照会し、返った値を既定位置の最上位の層（シェル・ゴーストの descript より先）として読む。空の値は答えなしとして黙って飛ばす。
+名前の許可: crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS に載せてある。
+値の書式と解き方は assets の同じ綴りの項目（descript_ghost・descript_shell）と同じ。
 """
 
 [entry."ukadoc:list_shiori_resource:sakura.defaulttop:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 本体側の画面のどこに既定で置くかの縦の座標（自由に動かせる設定のときだけ効く）。
-スコープの違い: sakura. は本体側・kero. は相方側・char*. は 2 人目以降または \\p[*] 側で、
-新旧の関係ではなく指す相手の違いである。
-テーマ: 付けない。本体側を画面のどこに既定で置くかの縦の座標で、無いと利用者がゴーストの何を失うかを
-1 文で言えないため付けない（迷ったら付けないという上流の補足に従う）。
+実装済み。sakura.defaulttop を、表示位置の初期化の前に SHIORI へ照会し、返った値を既定位置の最上位の層（シェル・ゴーストの descript より先）として読む。空の値は答えなしとして黙って飛ばす。
+名前の許可: crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS に載せてある。
+値の書式と解き方は assets の同じ綴りの項目（descript_ghost・descript_shell）と同じ。
 """
 
 [entry."ukadoc:list_shiori_resource:sakura.defaultx:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 本体側の絵を置くときの基準になる横の座標。
-スコープの違い: sakura. は本体側・kero. は相方側・char*. は 2 人目以降または \\p[*] 側で、
-新旧の関係ではなく指す相手の違いである。
-テーマ: 付けない。本体側の絵を置くときの基準になる横の座標で、無いと利用者がゴーストの何を失うかを 1
-文で言えないため付けない（迷ったら付けないという上流の補足に従う）。
+実装済み。sakura.defaultx を、表示位置の初期化の前に SHIORI へ照会し、返った値を既定位置の最上位の層（シェル・ゴーストの descript より先）として読む。空の値は答えなしとして黙って飛ばす。
+名前の許可: crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS に載せてある。
+値の書式と解き方は assets の同じ綴りの項目（descript_ghost・descript_shell）と同じ。
 """
 
 [entry."ukadoc:list_shiori_resource:sakura.defaulty:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "defaultx-canon"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 本体側の絵を置くときの基準になる縦の座標。
-スコープの違い: sakura. は本体側・kero. は相方側・char*. は 2 人目以降または \\p[*] 側で、
-新旧の関係ではなく指す相手の違いである。
-テーマ: 付けない。本体側の絵を置くときの基準になる縦の座標で、無いと利用者がゴーストの何を失うかを 1
-文で言えないため付けない（迷ったら付けないという上流の補足に従う）。
+実装済み。sakura.defaulty を、表示位置の初期化の前に SHIORI へ照会し、返った値を既定位置の最上位の層（シェル・ゴーストの descript より先）として読む。空の値は答えなしとして黙って飛ばす。
+名前の許可: crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS に載せてある。
+値の書式と解き方は assets の同じ綴りの項目（descript_ghost・descript_shell）と同じ。
 """
 
 [entry."ukadoc:list_shiori_resource:sakura.popupmenu.applybindtoself:1"]

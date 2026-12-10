@@ -2,9 +2,9 @@
 //!
 //! 選ぶと `OnResetWindowPos` を答えの受け手つきで kanade へ送り、受け手を [`PendingResetRaise`]
 //! （席ごとに高々 1 つ）に置く。毎 tick の [`poll_reset_raise`] が答えを覗き、[`decide_reset`] の分類で
-//! 並べ直すか（[`reset_window_positions`]）を決める。台本が返ればゴーストに任せて並べ直さず、
-//! それ以外の答えでは並べ直す。待つ時間に上限は設けない（kanade は答えを 1 回必ず返し、会話が
-//! 終われば受け手が切れる）。
+//! 並べ直すかを決める。台本が返ればゴーストに任せて並べ直さず、それ以外の答えでは並べ直す。並べ直しは
+//! 直接ではなく [`request_reset`] で SHIORI の既定位置を照会してから行う。待つ時間に上限は設けない
+//! （kanade は答えを 1 回必ず返し、会話が終われば受け手が切れる）。
 
 use std::rc::Rc;
 
@@ -14,9 +14,9 @@ use bevy_ecs::world::World;
 use tracing::{info, warn};
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
-use areka_placement::reset_pos::reset_window_positions;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
+use areka_runtime::frame::request_reset;
 use areka_session::ghost_session::GhostSeats;
 
 /// 「シェル位置初期化」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の後）。
@@ -106,7 +106,7 @@ pub(crate) fn raise_reset_window_pos(world: &mut World, seat: GhostSeatId) {
         seat = %seat,
         "OnResetWindowPos を送れなかった（kanade の送り口が無い）——既定の位置へ並べ直す"
     );
-    reset_window_positions(world, seat);
+    request_reset(world, seat);
 }
 
 /// 毎 tick、席ごとの答えの受け手を覗く（`Input` の段の排他の system）。答えが来た席は受け手を外し、
@@ -129,7 +129,7 @@ pub(crate) fn poll_reset_raise(world: &mut World) {
     for (seat, outcome) in answered {
         log_outcome(seat, &outcome);
         if decide_reset(outcome) == ResetDecision::Reset {
-            reset_window_positions(world, seat);
+            request_reset(world, seat);
         }
     }
 }

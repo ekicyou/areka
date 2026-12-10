@@ -291,6 +291,7 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
     };
     let landed = Landed::reusing(world, seat, shown, wiring.landed_sizes.take());
     let resolve_base = |base: &MoveBase| base_at(world, seat, others, base);
+    let mut gate = super::default_pos_query::gate(world, seat);
     // 前の巡から預かった指令を先に、この巡に届いた指令を後に、順のまま判定する。
     // 当てない指令は預かりの列へ順のまま戻る（取りこぼさない）。wiring は shared 借用ゆえ列は RefCell。
     let ready = release_ready(
@@ -303,7 +304,9 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
         &landed,
         seat_state::<StickyGroupLedger>(world, seat),
         &resolve_base,
+        &mut gate,
     );
+    super::default_pos_query::after_release(world, seat, gate);
     resettle_script_balloons(world, seat, &|scope| landed.shown_ratio(scope).is_some());
     for cue in ready {
         let directive = match cue {
@@ -645,7 +648,8 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
         mut slots,
         states,
         targets,
-    } = boot_chain(world, seat, &states, &targets);
+        resolved,
+    } = boot_chain(world, seat, &states, &targets, 0);
 
     mark_non_positive_widths(&mut slots);
     // 解いた鎖を基準の窓のモニタの作業領域の中に置く。
@@ -655,16 +659,18 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
             .iter()
             .any(|s| s.scope == scope && s.default_x.is_some())
     };
-    let moves: Vec<_> = place_chain_in_work_area(world, &slots, &targets, |scope| {
+    let placed = place_chain_in_work_area(world, &slots, &targets, |scope| {
         if has_default(scope) {
             ClampScene::BootRepack
         } else {
             ClampScene::RememberedJoin
         }
-    })
-    .into_iter()
-    .filter(|p| p.to != p.from)
-    .collect();
+    });
+    let moves: Vec<_> = resolved
+        .into_iter()
+        .chain(placed)
+        .filter(|p| p.to != p.from)
+        .collect();
     // 記憶から戻した組は、動かさない組も含めて組ごとに 1 行残す。
     for (i, (slot, state)) in slots.iter().zip(&states).enumerate().skip(1) {
         if state.default_x.is_some() {
@@ -688,7 +694,7 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
         );
     }
     for m in &moves {
-        let Some(&(_, entity, pos)) = targets.iter().find(|(s, _, _)| *s == m.scope) else {
+        let Some(&(_, entity, _)) = targets.iter().find(|(s, _, _)| *s == m.scope) else {
             continue;
         };
         // 記憶に位置の無い組は今の行のまま（記憶から戻した組は上の組の行が出ている）。
@@ -697,7 +703,7 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
                 seat = %seat,
                 ghost = seat_ghost_name(world, seat),
                 scope = m.scope,
-                from_x = pos.x,
+                from_x = m.from.x,
                 to_x = m.to.x,
                 "chain_finalize: 実表示寸で連鎖を再解決（初期配置の確定・areka-P0-scope-chain-gap 7.1）"
             );
@@ -859,7 +865,7 @@ mod defer;
 use defer::defer_chain_finalize;
 
 #[path = "drain_resnap_first_show.rs"]
-mod first_show;
+pub(super) mod first_show;
 
 // 本体のテスト（`crates/areka/src/runtime_tests/`）が使う私有の関数（中で記録を出す相の部品）へそのまま渡す口（`test-support` のときだけ・
 // 本番の可視性は変えない）。

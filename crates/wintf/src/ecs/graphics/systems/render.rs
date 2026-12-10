@@ -265,11 +265,13 @@ pub fn render_surface(
         // 入れ物を今作った回の理由（First か Recreated）。
         let mut fresh = None;
         if surface.composite().is_none_or(|c| c.size() != size) {
-            let slot = surface.composite_slot();
-            *slot = None;
-            match SurfaceComposite::new(&shared_dc, size) {
+            let made = match surface.take_composite().filter(|c| c.made_by(&shared_dc)) {
+                Some(mut c) => c.reuse(size).map(|()| c),
+                None => SurfaceComposite::new(&shared_dc, size),
+            };
+            match made {
                 Ok(c) => {
-                    *slot = Some(c);
+                    *surface.composite_slot() = Some(c);
                     fresh = Some(surface.note_composite_created());
                 }
                 Err(err) => {

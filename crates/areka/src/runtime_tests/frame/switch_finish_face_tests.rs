@@ -73,6 +73,7 @@ fn balloon_switch_resolves_the_face_windowposition_with_the_new_author_dpi() {
     let run = |old_dpi: u16, old_wps: &BTreeMap<_, _>| {
         let (mut world, windows) = reseed_tests::booted_world(96);
         world.put_first_seat_state(DefaultPlacementBasis {
+            shiori_kv: Default::default(),
             source: reseed_tests::new_shell(&[]),
             balloon: BalloonPlacementInputs {
                 author_dpi: old_dpi,
@@ -81,7 +82,7 @@ fn balloon_switch_resolves_the_face_windowposition_with_the_new_author_dpi() {
         });
         let finish = SwapFinish::Balloon {
             scopes: [0, 1]
-                .map(|scope| (scope, definitions(scope), (10, 20, 30)))
+                .map(|scope| (scope, definitions(scope), (10, 20, 30), Default::default()))
                 .into(),
             author_dpi: 96,
         };

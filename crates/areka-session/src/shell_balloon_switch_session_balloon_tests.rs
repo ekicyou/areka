@@ -20,7 +20,9 @@ use super::shell_balloon_switch_session_lap_tests::{
     LookLog, abs, done_marks, fence, lap_rig, look_of,
 };
 use crate::boot_resolve::read_last_balloon;
-use crate::ghost_switch_test_support::{BALLOON, SwitchRig, copy_tree, standard_script};
+use crate::ghost_switch_test_support::{
+    BALLOON, SwitchRig, copy_tree, standard_script, with_boot_default_positions,
+};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::target_map::balloon_target;
 
@@ -283,7 +285,7 @@ fn script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot() {
                 true,
                 true,
                 1,
-                vec![
+                with_boot_default_positions(vec![
                     "NOTIFY OnInitialize".to_owned(),
                     "GET username".to_owned(),
                     "GET OnBoot".to_owned(),
@@ -293,7 +295,7 @@ fn script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot() {
                     "GET OnTranslate".to_owned(),
                     "GET OnBalloonChange".to_owned(),
                     "GET OnTranslate".to_owned(),
-                ]
+                ])
             ),
             (
                 vec![

@@ -185,7 +185,7 @@ fn on_prefetch_reply(
     if matches!(config.boot_origin, BootOrigin::Reloaded { .. }) {
         tracing::info!(target: "kanade", event = "boot_reload_silent", "読み直しの起動——起動の知らせを送らず basewareversion へ");
         let (state, mut actions) = to_baseware_version(state, None, config);
-        actions.insert(0, sink);
+        actions.splice(0..0, [sink, Action::BootDefaultPositions]);
         return (state, actions);
     }
     // 起動の根（username 照会の応答後に 1 つだけ選ぶ・照会の段は不変）。根があれば BootType で
@@ -193,12 +193,26 @@ fn on_prefetch_reply(
     // OnBoot（BootMain）へ直行する（boot_gate の記録の枝）。
     if let Some(root) = boot_root(&state, config) {
         state.phase = Phase::BootType;
-        (state, vec![sink, Action::ShioriRequest(root)])
+        (
+            state,
+            vec![
+                sink,
+                Action::BootDefaultPositions,
+                Action::ShioriRequest(root),
+            ],
+        )
     } else {
         tracing::info!(target: "kanade", event = "boot_gate", "boot_gate skip_first_boot");
         state.phase = Phase::BootMain;
         let call = events::on_boot(config, &state.snapshot_without_talk());
-        (state, vec![sink, Action::ShioriRequest(call)])
+        (
+            state,
+            vec![
+                sink,
+                Action::BootDefaultPositions,
+                Action::ShioriRequest(call),
+            ],
+        )
     }
 }
 
@@ -339,6 +353,10 @@ mod reply_branch_tests;
 #[cfg(test)]
 #[path = "boot_root_tests.rs"]
 mod root_tests;
+
+#[cfg(test)]
+#[path = "boot_default_positions_tests.rs"]
+mod default_positions_tests;
 
 #[cfg(test)]
 #[path = "boot_reload_tests.rs"]

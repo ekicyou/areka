@@ -25,7 +25,9 @@ use crate::app_exit::{ExitOrigin, FirstExit, on_ghost_os_close};
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::boot_resolve::read_last_shell;
 use crate::ghost_switch::{GhostSpec, SwitchInFlight, SwitchRequest, request_ghost_switch};
-use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use crate::ghost_switch_test_support::{
+    FakeShiori, SwitchRig, standard_script, with_boot_default_positions,
+};
 use crate::shell_balloon_switch::{
     SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
@@ -155,7 +157,7 @@ fn marked_talk_break_cancels_the_shell_switch_without_quitting() {
             [0, 1, 0, 0],
             (Vec::new(), Vec::new()),
             (
-                vec![
+                with_boot_default_positions(vec![
                     "NOTIFY OnInitialize".to_owned(),
                     "GET username".to_owned(),
                     "GET OnBoot".to_owned(),
@@ -164,7 +166,7 @@ fn marked_talk_break_cancels_the_shell_switch_without_quitting() {
                     "GET OnShellChanging".to_owned(),
                     "GET OnTranslate".to_owned(),
                     "GET OnBalloonBreak".to_owned(),
-                ],
+                ]),
                 Some(false),
                 false,
                 Some("master".to_owned())
@@ -240,14 +242,14 @@ fn undecodable_shell_keeps_the_old_mount_and_records_one_error() {
                 Some("build".to_owned())
             )],
             Vec::new(),
-            vec![
+            with_boot_default_positions(vec![
                 "NOTIFY OnInitialize".to_owned(),
                 "GET username".to_owned(),
                 "GET OnBoot".to_owned(),
                 "GET OnTranslate".to_owned(),
                 "NOTIFY basewareversion".to_owned(),
                 "GET OnShellChanging".to_owned(),
-            ],
+            ]),
             (Some("master".to_owned()), Some("master".to_owned())),
             (1, false),
             (false, true),
@@ -325,7 +327,7 @@ fn close_request_while_waiting_drops_the_switch_and_exits_through_on_close() {
             [0, 0, 0, 1],
             vec![Some("closing".to_owned())],
             Vec::new(),
-            vec![
+            with_boot_default_positions(vec![
                 "NOTIFY OnInitialize".to_owned(),
                 "GET username".to_owned(),
                 "GET OnBoot".to_owned(),
@@ -334,7 +336,7 @@ fn close_request_while_waiting_drops_the_switch_and_exits_through_on_close() {
                 "GET OnCloseAll".to_owned(),
                 "GET OnClose".to_owned(),
                 "UNLOAD".to_owned(),
-            ],
+            ]),
             Some("master".to_owned()),
             (1, false),
             (Some(true), true),
@@ -434,14 +436,14 @@ fn ghost_switch_while_waiting_wins_and_leaves_no_shell_switch_behind() {
             [0, 0, 0, 1],
             vec![Some("ghost_change".to_owned())],
             Vec::new(),
-            vec![
+            with_boot_default_positions(vec![
                 "NOTIFY OnInitialize".to_owned(),
                 "GET username".to_owned(),
                 "GET OnBoot".to_owned(),
                 "GET OnTranslate".to_owned(),
                 "NOTIFY basewareversion".to_owned(),
                 "UNLOAD".to_owned(),
-            ],
+            ]),
             (1, Some("master".to_owned())),
             (false, true),
         ),
@@ -500,7 +502,7 @@ fn ghost_switch_after_a_shell_swap_unloads_the_session() {
                 vec![Some(SECOND.to_owned())],
                 Some(SECOND.to_owned())
             ),
-            vec![
+            with_boot_default_positions(vec![
                 "NOTIFY OnInitialize".to_owned(),
                 "GET username".to_owned(),
                 "GET OnBoot".to_owned(),
@@ -509,7 +511,7 @@ fn ghost_switch_after_a_shell_swap_unloads_the_session() {
                 "GET OnShellChanged".to_owned(),
                 "GET OnTranslate".to_owned(),
                 "UNLOAD".to_owned(),
-            ],
+            ]),
             (1, Some(SECOND.to_owned())),
             (false, true),
         ),

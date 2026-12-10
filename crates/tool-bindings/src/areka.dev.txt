@@ -15,6 +15,7 @@
   GW_HWNDPREV
   GW_OWNER
   GetAncestor
+  GetClassNameW
   GetCursorPos
   GetDpiForWindow
   GetForegroundWindow
@@ -68,6 +69,7 @@
   MSG
   MonitorFromPoint
   POINT
+  PostMessageW
   RECT
   RT_GROUP_ICON
   RT_ICON
@@ -93,6 +95,7 @@
   VK_F10
   VK_F12
   VK_SHIFT
+  WM_CLOSE
   WNDCLASSW
   WPARAM
   WS_EX_LAYERED

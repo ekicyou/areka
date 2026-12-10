@@ -18,16 +18,6 @@ fn untouched(scope: usize, x: i32, w: i32) -> ScopeChainState {
     }
 }
 
-/// 明示的に再配置されたスコープ（現在位置≠既定位置）。
-fn repositioned(scope: usize, current_x: i32, w: i32, default_x: i32) -> ScopeChainState {
-    ScopeChainState {
-        scope,
-        current_x,
-        width: w,
-        default_x: Some(default_x),
-    }
-}
-
 /// 起動の並べ直しを印なしで通す（`finalize_chain_once_with` と同じ順: [`boot_pair_decision`] → [`resolve_chain`]）。
 fn boot_chain(states: &[ScopeChainState]) -> Vec<ChainMove> {
     let slots: Vec<ChainSlot> = states
@@ -59,17 +49,15 @@ fn apply(states: &[ScopeChainState], moves: &[ChainMove]) -> Vec<i32> {
 // 実機で観測した機序
 // -----------------------------------------------------------------------------
 
-/// 実機再現（emo2・拡大率 200%）: scope0 が起動面 868 で配置された後、実表示面 764 へ
-/// 縮んで下端中央固定で再アンカーされ左端が 2012→2064 へ 52 右寄りする。連鎖が
-/// 再計算されないと scope1 との間に 52px の隙間が残る。本檻はその隙間を 0 へ戻す
-/// 指示が出ることを固定する。
-///
-/// scope0 は連鎖の起点ゆえ**動かさない**（接地点は正しい）。動くのは scope1 だけ。
+/// 実機再現（emo2・拡大率 200%・作業領域の右端 2880）: scope0 は採寸の幅 868 で右端 2012 に
+/// 置かれ、出ている幅 764 へ下端中央を保って 2064 へ寄る。起動の確定は鎖の頭を出ている幅で
+/// 右端 `2880 − 764 = 2116` へ解き直してから（`chain_rule::boot_chain`）鎖を解く。本檻は解いた
+/// 頭の x を基準に、scope1 を隙間 0 で付ける指示が出ることを固定する。
 #[test]
-fn emo2_surface_swap_gap_is_closed_by_moving_the_follower_only() {
+fn emo2_follower_joins_the_head_resolved_to_the_right_edge() {
     let states = [
-        // 再アンカー後の実位置 2064（既定は 2012）・実表示幅 764
-        repositioned(0, 2064, 764, 2012),
+        // 右端へ解き直した鎖の頭・実表示幅 764
+        untouched(0, 2116, 764),
         // 未接触のまま（配置時の 1340）・実表示幅 672
         untouched(1, 1340, 672),
     ];
@@ -77,17 +65,12 @@ fn emo2_surface_swap_gap_is_closed_by_moving_the_follower_only() {
     let moves = boot_chain(&states);
 
     assert_eq!(
-        moves.len(),
-        1,
-        "動かすのは後続スコープだけ（起点は不動・7.2）"
-    );
-    assert_eq!(
-        moves[0],
-        ChainMove {
+        moves,
+        vec![ChainMove {
             scope: 1,
-            new_x: 1392
-        },
-        "new_x = 2064 − 672 = 1392（前スコープ左端 − 自スコープ幅。据え置きの 1340 だと 52px の隙間が残る）"
+            new_x: 1444
+        }],
+        "new_x = 2116 − 672 = 1444（前スコープ左端 − 自スコープ幅。据え置きの 1340 だと 104px の隙間が残る）"
     );
 }
 

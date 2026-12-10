@@ -210,8 +210,8 @@ fn missing_ghost_windows_adds_no_mark_and_logs_debug() {
     );
 }
 
-/// 並べ直しの材料（`DefaultPlacementBasis`）が無いときは、全スコープを下端・`defaultx` 0 として
-/// 印を決め、その決めを `debug!` 1 行に残す（黙って既定へ落とさない）。
+/// 並べ直しの材料（`DefaultPlacementBasis`）が無いときは、全スコープを下端として印を
+/// 決め、その決めを `debug!` 1 行に残す（黙って既定へ落とさない）。
 #[test]
 fn missing_basis_marks_with_the_bottom_rule_and_logs_debug() {
     // 0: 1000..1400、1: 600..1000（0 の左に隙間 0）。
@@ -263,6 +263,7 @@ fn adjacency_entry_and_saved_adjacency_round_trip() {
 /// 並べ直しの材料（shell の descript の値だけ）を置く（並べ終えた時点の保存のテストも使う）。
 pub(super) fn with_basis(world: &mut World, shell_kv: &[(&str, &str)]) {
     world.put_first_seat_state(crate::reset_pos::DefaultPlacementBasis {
+        shiori_kv: Default::default(),
         source: crate::source::DescriptSource {
             ghost_kv: Default::default(),
             shell_kv: crate::test_support::kv(shell_kv),
@@ -276,13 +277,12 @@ pub(super) fn with_basis(world: &mut World, shell_kv: &[(&str, &str)]) {
     });
 }
 
-/// 左の組は隙間 0 のほか、そのスコープの `defaultx` の隙間（±2 px）も `left`。右の組は隙間 0
-/// だけが `right`（resolver の P2 は左へだけ空ける）。
+/// 隙間 0（±2 px）の組だけが `left`／`right`。`defaultx` の量だけ離れた組は `none`。
 #[test]
-fn a_defaultx_gap_on_the_left_is_marked_left() {
+fn a_pair_apart_by_the_defaultx_is_marked_none() {
     for (x1, expected) in [
-        (1000 - 300 - 36, "left"),
-        (1000 - 300 - 38, "left"),
+        (1000 - 300 - 36, "none"),
+        (1000 - 300 - 2, "left"),
         (1000 - 300, "left"),
         (1000 - 300 - 60, "none"),
         (1400, "right"),
@@ -339,5 +339,36 @@ fn restored_scope_marks_keys_only_scopes_with_saved_position() {
     assert_eq!(
         got.into_iter().collect::<Vec<_>>(),
         vec![(0, None), (1, Some(AdjacencyMark::Right)), (2, None)]
+    );
+}
+
+/// 読めない印の語は `warn!` を 1 行出して印の無い扱い（記憶の位置のまま立つ）になる。
+#[test]
+fn an_unreadable_mark_warns_and_keeps_the_remembered_position() {
+    let mut entries = char_pos_entries(1, PointPx { x: 3, y: 4 });
+    entries.push((PersistKey::WindowAdjacent { scope: 1 }, "??".to_string()));
+    let (mark, events) = capture(|| saved_adjacency(&entries, 1));
+    assert_eq!(mark, None);
+    let warns: Vec<_> = events
+        .iter()
+        .filter(|e| e.level == tracing::Level::WARN)
+        .collect();
+    assert_eq!(warns.len(), 1, "{events:?}");
+    assert_eq!(warns[0].field("value"), Some("\"??\""));
+    assert_eq!(
+        crate::chain_finalize::boot_pair_decision(
+            &crate::chain_finalize::ScopeChainState {
+                scope: 1,
+                current_x: 3,
+                width: 300,
+                default_x: None,
+            },
+            false,
+            false,
+            mark,
+        ),
+        crate::chain_finalize::PairDecision::Keep(
+            crate::chain_finalize::KeepReason::NoRememberedMark
+        )
     );
 }

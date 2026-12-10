@@ -23,6 +23,8 @@
 - **件 4**（申し送り・mcp-ssp-catch-up より）: `crates/areka-session/src/shell_balloon_switch_session_balloon_tests.rs` の `script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot` が、`cargo test -p areka-session` を回したときに 1 回赤になった（713 緑・1 赤）。単独で回すと緑、その後の全体テストでも緑。赤の文は残っていない。`areka-test-binary-stability` の `load-repro.md` に、同じテストが待ちの打ち切り（`shell_balloon_switch_session_balloon_tests.rs:246`）で赤になった記録がある。
 - **件 5**（申し送り・log-history-byte-cap より）: `cargo test -p areka-session` の全体を並列で回したときにだけ、席のテスト 3 本（`ghost_quit::seat_notices_tests::rebuilding_b_drains_only_b_notices`・`seat_closing::call_flow_tests::a_seat_fallen_back_to_the_default_tells_the_others_it_changed`・`seat_closing::app_end_tests::a_seat_still_reaping_past_the_deadline_stays_in_the_mark`）が 1 度赤になった。単独の回し直しと、続く全体の走り 2 回では緑。ほかのセッションと CPU を取り合っていた走りで、待ちの打ち切りの揺れとみられる。赤の形を突き止め、並べて回しても単独で回しても同じ結果にする。
 - **件 6**（申し送り・mcp-user-response より）: `crates/areka/src/mcp/dump_balloon_gpu_tests.rs` の `arrows_not_yet_composed_wait_for_the_next_frame` が、`cargo test -p areka --bin areka mcp` を並べて回したときに 1 回赤になった。単独の回し直しと、その後の全体テストでは緑。GPU のフレームを待つ試験で、赤の文は残っていない。赤の形を突き止め、並べて回しても単独で回しても同じ結果にする。
+  - （申し送り・reactor-foundation より）同じ試験が `tools/test-all.ps1 -License` の `x64 workspace tests` でも 1 回赤になった（`dump_balloon_gpu_tests.rs:802`・次のフレームの後の印が `Some((true, true))` のところ `Some((false, false))`＝矢印が次のフレームで合成されていない）。続く全体テストでは緑。
+- **件 7**（申し送り・reactor-foundation より）: `crates/areka-session/src/ghost_quit_switch_tests.rs` の `stop_with_handoff_under_reservation_switches_without_exit` が、その試験だけを名前で絞って回すと決まって赤になる（この spec の前の HEAD でも同じ）。全体の走りの中では緑。試験の順に左右される共有の状態とみられる。赤の形を突き止め、単独で回しても並べて回しても同じ結果にする。
 
 ## Desired Outcome
 

@@ -32,6 +32,7 @@ use areka_placement::sticky_group_ledger::{
 use super::super::move_cue::{MoveBase, MoveDirective};
 use super::super::target_map::shell_target;
 use super::PositionCue;
+use super::default_pos_query::ResetGate;
 use super::move_base_wait::BaseAt;
 
 /// 移動の基準を窓の居場所へ解く口（呼び手が World と他の席の表示から組む）。
@@ -106,6 +107,7 @@ pub(super) struct HeldCue {
     talk_ends: u64,
     /// 並べ直しの `reset_window_pos_held` を残したか（待つ間に 1 度だけ残す）。
     held_logged: bool,
+    query_wait_logged: bool,
 }
 
 /// 外したスコープの窓を動かす・置き直す指令を預かりの列から捨て、捨てた件数を返す（ほかの指令の順は保つ）。
@@ -311,10 +313,11 @@ impl Blocked {
 /// 前の巡から預かっている指令（先）と、この巡に届いた指令（後）を順に判定し、今当てる指令を順のまま
 /// 返す。当てない指令は `held` へ順のまま戻す（取りこぼさない）。
 ///
-/// 預かる理由は 4 つ: 動かす窓・基準の窓・スコープ宛ての指令の対象が作成待ち（`pending`・窓ができた後は
+/// 預かる理由は 5 つ: 動かす窓・基準の窓・スコープ宛ての指令の対象が作成待ち（`pending`・窓ができた後は
 /// 次の理由へ続く）／移動の対象か基準の窓の表示がまだ決まっていない（表示しないまま決まった窓への
 /// 移動は預からずに位置だけ置く）／並べ直しのとき窓のある
-/// どれかのスコープの表示がまだ決まっていない／それより前に預かった指令と同じ窓に関わる（追い越さない）。
+/// どれかのスコープの表示がまだ決まっていない／並べ直しのとき SHIORI の既定位置の答えがまだ無い（`gate` が
+/// 照会を望む）／それより前に預かった指令と同じ窓に関わる（追い越さない）。
 /// 記録は届いた巡に 1 度だけ残す（預かり続ける巡ごとには出さない）。塞がれて届いた並べ直しは、自分が
 /// 表示を待ち始めた巡に 1 度残す。
 ///
@@ -337,6 +340,7 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
     shown: &S,
     ledger: Option<&StickyGroupLedger>,
     base_at: BaseResolver,
+    gate: &mut ResetGate,
 ) -> Vec<PositionCue> {
     let mut queue: VecDeque<(HeldCue, bool)> = std::mem::take(held)
         .into_iter()
@@ -346,6 +350,7 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
                 cue,
                 talk_ends: arrived_talk_ends,
                 held_logged: false,
+                query_wait_logged: false,
             };
             (h, true)
         }))
@@ -441,6 +446,14 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
                     event = "reset_window_pos_held",
                     waiting = ?reset_waiting,
                     "表示の決まっていない窓があるので並べ直しを預かる（窓のある全部のスコープの表示が決まった巡で当てる）"
+                );
+            }
+        } else if matches!(h.cue, PositionCue::ResetWindowPos) && !gate.ready() {
+            if !h.query_wait_logged {
+                h.query_wait_logged = true;
+                debug!(
+                    event = "reset_window_pos_query_wait",
+                    "SHIORI の既定位置の答えが来るまで並べ直しを預かる"
                 );
             }
         } else {

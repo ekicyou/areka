@@ -18,8 +18,7 @@ use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
 use crate::boot_resolve::{BalloonDecision, GhostDecision};
 use crate::runtime_boot;
-use areka_runtime::frame::RuntimeWiring;
-use areka_runtime::scope_scale::ScopeScaleCells;
+use areka_runtime::frame::{PropertyTables, RuntimeWiring};
 
 /// 実行系に結びつく窓側の結線をやり直す。`wire_balloon_choice`（窓の側）は含めない。
 pub(crate) fn rewire_runtime_consumers(
@@ -29,7 +28,7 @@ pub(crate) fn rewire_runtime_consumers(
     runtime: &GhostRuntime,
     ghost: &GhostDecision,
     balloon: &BalloonDecision,
-    scope_scale: Option<ScopeScaleCells>,
+    tables: Option<PropertyTables>,
 ) {
     // kanade Sender クローンで MouseWiring を作って預ける（`bind_pending_input` が席の表へ移す）。region は押された時に窓の席の
     // RuntimeWiring（`put_session` が席の表へ据える）の presenter で解く。
@@ -52,8 +51,10 @@ pub(crate) fn rewire_runtime_consumers(
     if let Some(seat) = seat {
         super::ghost_session_scope_rect::wire(world, seat, runtime);
     }
-    // 倍率と DPI の読み手を毎フレームの配線の表で登録する。
+    // 倍率と DPI・バルーンのプロパティの読み手を毎フレームの配線の表で登録する。
+    let (scope_scale, balloon_props) = tables.map(|t| (t.scope_scale, t.balloon_props)).unzip();
     super::ghost_session_scope_scale::wire(runtime.sylphya_reader(), scope_scale);
+    super::ghost_session_balloon_props::wire(runtime.sylphya_reader(), balloon_props);
 }
 
 /// shiori だけの読み直しの答え（呼び手 `switch_to` が段・既定への戻し・致命を選ぶ）。
@@ -174,8 +175,7 @@ pub fn rebuild_runtime_in_place(
         return RuntimeRebuild::BootFailed;
     };
     drop(sources);
-    let scope_scale =
-        in_seat_map::<RuntimeWiring>(world, seat).map(RuntimeWiring::scope_scale_table);
+    let tables = in_seat_map::<RuntimeWiring>(world, seat).map(RuntimeWiring::property_tables);
     let origin = super::ghost_seats::seat_origin(world, seat).unwrap_or(GhostSeatOrigin::Startup);
     rewire_runtime_consumers(
         world,
@@ -184,7 +184,7 @@ pub fn rebuild_runtime_in_place(
         &runtime,
         &ghost,
         &balloon,
-        scope_scale,
+        tables,
     );
     crate::body_systems::bind_seat_wiring(world, seat);
     crate::switch_seat::bind_pending_switch_lines(world, seat);

@@ -370,7 +370,7 @@ pub fn restore_and_judge(
             .map(|p| {
                 let terms = ChainTerms {
                     descript: p.anchor,
-                    default_x: None,
+                    positioned: false,
                     live: p.anchor,
                 };
                 (p.scope, terms)

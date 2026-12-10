@@ -468,6 +468,63 @@ fn natural_completion_forwards_talkdone_and_clears_slot_for_next_start() {
     close_and_join(&tx, handle);
 }
 
+/// 終わった talk の `Done` を捌き終えた時には、その talk のスレッドが持ち主の表へ戻っている。
+/// 直後に起こす talk は同じスレッドに乗り、スレッドは増えない。
+///
+/// スタンドインは `Close` が来ない限り、試験が放すまで body を終えない（終わりを知らせてから
+/// スレッドを返すまでの間に次の `Start` が着く並びを、待ち時間なしで作る）。
+#[test]
+fn done_returns_talk_thread_to_carriers_before_next_start() {
+    let mut fx = state_fixture();
+    let (thread_tx, thread_rx) = mpsc::channel::<std::thread::ThreadId>();
+    let (linger_tx, linger_rx) = mpsc::channel::<()>();
+
+    let ended_thread = thread_tx.clone();
+    let (inbox, actor) = areka_actor::spawn_actor_reused::<SakuraMsg, _>(
+        &fx.state.talk_carriers,
+        "talk-ended",
+        move |rx| {
+            let _ = ended_thread.send(std::thread::current().id());
+            if !matches!(rx.recv(), Ok(SakuraMsg::Close)) {
+                let _ = linger_rx.recv();
+            }
+        },
+    );
+    let talk_id = TalkId(51);
+    occupy(&mut fx.state, talk_id, TalkHandle { inbox, actor });
+
+    fx.feed(DispatcherMsg::Done(TalkDone {
+        talk_id,
+        reason: TalkEndReason::Ended,
+        quit_reserved: false,
+    }));
+
+    let (_next_inbox, next) = areka_actor::spawn_actor_reused::<SakuraMsg, _>(
+        &fx.state.talk_carriers,
+        "talk-next",
+        move |_rx| {
+            let _ = thread_tx.send(std::thread::current().id());
+        },
+    );
+    next.join().expect("次の talk の body は正常に終わる");
+    drop(linger_tx);
+
+    let threads = || {
+        thread_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("talk の body は自分のスレッドを知らせる")
+    };
+    assert_eq!(
+        threads(),
+        threads(),
+        "Done の直後に起こした talk は、終わった talk と同じスレッドに乗る"
+    );
+    assert!(matches!(
+        fx.kanade_rx.try_recv(),
+        Ok(KanadeMsg::TalkDone(done)) if done.talk_id == talk_id
+    ));
+}
+
 /// `system_vars` provider が talk 起動ごとに一度呼ばれ、その時点で凍結されたスナップショットが
 /// sakura 側のコンパイルへ流れる。
 ///

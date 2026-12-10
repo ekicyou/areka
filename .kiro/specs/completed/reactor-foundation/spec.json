@@ -1,0 +1,28 @@
+{
+  "feature_name": "reactor-foundation",
+  "created_at": "2026-12-09T13:57:37Z",
+  "updated_at": "2026-12-10T07:15:46Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "generated": true,
+      "approved": true,
+      "completed": true,
+      "completed_at": "2026-12-10T07:15:46Z"
+    }
+  },
+  "ready_for_implementation": false
+}

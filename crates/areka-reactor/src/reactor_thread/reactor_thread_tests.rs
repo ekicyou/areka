@@ -1,0 +1,372 @@
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::mpsc;
+
+use log_capture_kit::{CapturedEvent, capture};
+use tracing::Level;
+
+use super::*;
+use crate::api::{REQUIRED_RUNTIME, RuntimeVersion, ScreenPoint};
+use crate::bridge::Ticket;
+
+const FOUND: RuntimeVersion = RuntimeVersion([2, 7, 2, 0]);
+const OLD: RuntimeVersion = RuntimeVersion([2, 5, 0, 0]);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Point {
+    Check,
+    Prepare,
+}
+
+struct FakePorts {
+    calls: Vec<&'static str>,
+    report: RuntimeReport,
+    prepared: Result<(), StartFailure>,
+    entered: Entered,
+    stop: Arc<AtomicBool>,
+    raise_stop_in: Option<Point>,
+    panic_in_enter: bool,
+    gave_up: Option<bool>,
+}
+
+impl FakePorts {
+    fn new(stop: &Arc<AtomicBool>) -> Self {
+        FakePorts {
+            calls: Vec::new(),
+            report: RuntimeReport::Present { found: FOUND },
+            prepared: Ok(()),
+            entered: Entered {
+                result: Ok(()),
+                ready: true,
+            },
+            stop: Arc::clone(stop),
+            raise_stop_in: None,
+            panic_in_enter: false,
+            gave_up: None,
+        }
+    }
+
+    fn raise_stop_at(&self, point: Point) {
+        if self.raise_stop_in == Some(point) {
+            self.stop.store(true, Ordering::SeqCst);
+        }
+    }
+}
+
+impl Ports for FakePorts {
+    fn check_runtime(&mut self) -> RuntimeReport {
+        self.calls.push("check");
+        self.raise_stop_at(Point::Check);
+        self.report.clone()
+    }
+
+    fn prepare(&mut self, give_up: &dyn Fn() -> bool) -> Result<(), StartFailure> {
+        self.calls.push("prepare");
+        self.gave_up = Some(give_up());
+        self.raise_stop_at(Point::Prepare);
+        self.prepared
+    }
+
+    fn enter(&mut self, _startup: Startup) -> Entered {
+        self.calls.push("enter");
+        assert!(!self.panic_in_enter, "entry panicked");
+        self.entered.clone()
+    }
+
+    fn teardown(&mut self) {
+        self.calls.push("teardown");
+    }
+}
+
+fn later() -> Instant {
+    Instant::now() + Duration::from_secs(60)
+}
+
+fn run_fake(ports: &mut FakePorts, stop: &AtomicBool) -> (EndCause, Vec<CapturedEvent>) {
+    capture(|| drive(ports, RuntimeCheck::Os, stop, later()))
+}
+
+fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
+    events
+        .iter()
+        .filter(|e| e.field_str("event") == Some(name))
+        .collect()
+}
+
+fn errors(events: &[CapturedEvent]) -> Vec<&CapturedEvent> {
+    events.iter().filter(|e| e.level == Level::ERROR).collect()
+}
+
+#[test]
+fn a_present_runtime_runs_prepare_then_the_entry_then_teardown() {
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut ports = FakePorts::new(&stop);
+    let (cause, events) = capture(|| {
+        drive(
+            &mut StopOnEnter(&mut ports),
+            RuntimeCheck::Os,
+            &stop,
+            later(),
+        )
+    });
+    assert_eq!(cause, EndCause::Returned);
+    assert_eq!(ports.calls, ["check", "prepare", "enter", "teardown"]);
+    let check = named(&events, "reactor_runtime_check");
+    assert_eq!(check.len(), 1, "{events:?}");
+    assert_eq!(check[0].level, Level::INFO);
+    assert_eq!(check[0].field("found"), Some("2.7.2.0"));
+    assert_eq!(check[0].field("pretended"), Some("false"));
+    assert!(errors(&events).is_empty(), "{events:?}");
+}
+
+/// The stop flag is raised while the entry runs, which is how the entry is asked to return.
+struct StopOnEnter<'a>(&'a mut FakePorts);
+
+impl Ports for StopOnEnter<'_> {
+    fn check_runtime(&mut self) -> RuntimeReport {
+        self.0.check_runtime()
+    }
+    fn prepare(&mut self, give_up: &dyn Fn() -> bool) -> Result<(), StartFailure> {
+        self.0.prepare(give_up)
+    }
+    fn enter(&mut self, startup: Startup) -> Entered {
+        let entered = self.0.enter(startup);
+        self.0.stop.store(true, Ordering::SeqCst);
+        entered
+    }
+    fn teardown(&mut self) {
+        self.0.teardown()
+    }
+}
+
+#[test]
+fn an_unusable_runtime_ends_before_prepare_with_one_warning() {
+    let cases = [
+        (
+            RuntimeReport::Missing,
+            EndCause::Prep(UnavailableReason::RuntimeMissing),
+        ),
+        (
+            RuntimeReport::TooOld { found: OLD },
+            EndCause::Prep(UnavailableReason::RuntimeTooOld { found: OLD }),
+        ),
+        (
+            RuntimeReport::CheckFailed {
+                detail: "boom".to_string(),
+            },
+            EndCause::Prep(UnavailableReason::StartFailed(
+                StartFailure::RuntimeCheckFailed,
+            )),
+        ),
+    ];
+    for (report, expected) in cases {
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut ports = FakePorts::new(&stop);
+        ports.report = report.clone();
+        let (cause, events) = run_fake(&mut ports, &stop);
+        assert_eq!(cause, expected);
+        assert_eq!(ports.calls, ["check", "teardown"], "{report:?}");
+        let check = named(&events, "reactor_runtime_check");
+        assert_eq!(check.len(), 1, "{events:?}");
+        assert_eq!(check[0].level, Level::WARN);
+        assert_eq!(
+            check[0].field("required"),
+            Some(REQUIRED_RUNTIME.to_string().as_str())
+        );
+        assert!(errors(&events).is_empty(), "{events:?}");
+    }
+}
+
+#[test]
+fn the_old_version_is_in_the_warning() {
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut ports = FakePorts::new(&stop);
+    ports.report = RuntimeReport::TooOld { found: OLD };
+    let (_, events) = run_fake(&mut ports, &stop);
+    assert_eq!(
+        named(&events, "reactor_runtime_check")[0].field("found"),
+        Some("2.5.0.0")
+    );
+}
+
+#[test]
+fn a_pretended_absence_is_marked_in_the_record() {
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut ports = FakePorts::new(&stop);
+    ports.report = RuntimeReport::Missing;
+    let (_, events) = capture(|| drive(&mut ports, RuntimeCheck::PretendAbsent, &stop, later()));
+    assert_eq!(
+        named(&events, "reactor_runtime_check")[0].field("pretended"),
+        Some("true")
+    );
+}
+
+#[test]
+fn a_failed_prepare_never_calls_the_entry_and_is_not_logged_again() {
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut ports = FakePorts::new(&stop);
+    ports.prepared = Err(StartFailure::NotifyIconUnavailable);
+    let (cause, events) = run_fake(&mut ports, &stop);
+    assert_eq!(
+        cause,
+        EndCause::Prep(UnavailableReason::StartFailed(
+            StartFailure::NotifyIconUnavailable
+        ))
+    );
+    assert_eq!(ports.calls, ["check", "prepare", "teardown"]);
+    assert!(errors(&events).is_empty(), "{events:?}");
+}
+
+#[test]
+fn the_stop_flag_is_seen_before_and_after_the_check_and_after_prepare() {
+    let before = Arc::new(AtomicBool::new(true));
+    let mut ports = FakePorts::new(&before);
+    let (cause, _) = run_fake(&mut ports, &before);
+    assert_eq!(cause, EndCause::Returned);
+    assert_eq!(ports.calls, ["teardown"]);
+
+    for (point, calls) in [
+        (Point::Check, &["check", "teardown"][..]),
+        (Point::Prepare, &["check", "prepare", "teardown"][..]),
+    ] {
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut ports = FakePorts::new(&stop);
+        ports.raise_stop_in = Some(point);
+        let (cause, events) = run_fake(&mut ports, &stop);
+        assert_eq!(cause, EndCause::Returned, "{point:?}");
+        assert_eq!(ports.calls, calls, "{point:?}");
+        assert!(errors(&events).is_empty(), "{events:?}");
+    }
+}
+
+#[test]
+fn prepare_gives_up_at_the_start_limit_or_on_the_stop_flag() {
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut ports = FakePorts::new(&stop);
+    let _ = capture(|| drive(&mut ports, RuntimeCheck::Os, &stop, later()));
+    assert_eq!(ports.gave_up, Some(false));
+
+    let mut ports = FakePorts::new(&stop);
+    let _ = capture(|| drive(&mut ports, RuntimeCheck::Os, &stop, Instant::now()));
+    assert_eq!(ports.gave_up, Some(true));
+}
+
+#[test]
+fn an_entry_that_fails_before_ready_is_one_start_failure() {
+    for result in [Err("RoInitialize: 0x80004005".to_string()), Ok(())] {
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut ports = FakePorts::new(&stop);
+        ports.entered = Entered {
+            result: result.clone(),
+            ready: false,
+        };
+        let (cause, events) = run_fake(&mut ports, &stop);
+        let expected = if result.is_ok() {
+            EndCause::Returned
+        } else {
+            EndCause::EntryFailed
+        };
+        assert_eq!(cause, expected);
+        assert_eq!(ports.calls, ["check", "prepare", "enter", "teardown"]);
+        let errs = errors(&events);
+        assert_eq!(errs.len(), 1, "{events:?}");
+        assert_eq!(errs[0].field_str("event"), Some("reactor_start_failed"));
+        if let Err(detail) = result {
+            assert_eq!(errs[0].field("error"), Some(detail.as_str()));
+        }
+    }
+}
+
+#[test]
+fn an_entry_that_ends_after_ready_without_a_stop_is_one_unexpected_end() {
+    for result in [Err("lost".to_string()), Ok(())] {
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut ports = FakePorts::new(&stop);
+        ports.entered = Entered {
+            result,
+            ready: true,
+        };
+        let (_, events) = run_fake(&mut ports, &stop);
+        let errs = errors(&events);
+        assert_eq!(errs.len(), 1, "{events:?}");
+        assert_eq!(
+            errs[0].field_str("event"),
+            Some("reactor_ended_unexpectedly")
+        );
+    }
+}
+
+#[test]
+fn teardown_runs_even_when_the_entry_unwinds() {
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut ports = FakePorts::new(&stop);
+    ports.panic_in_enter = true;
+    let unwound = catch_unwind(AssertUnwindSafe(|| {
+        drive(&mut ports, RuntimeCheck::Os, &stop, later())
+    }));
+    assert!(unwound.is_err());
+    assert_eq!(ports.calls, ["check", "prepare", "enter", "teardown"]);
+}
+
+#[test]
+fn ready_is_sent_once_with_the_startup_and_recorded_with_its_breakdown() {
+    let (tx, rx) = mpsc::channel();
+    let began = Instant::now() - Duration::from_millis(10);
+    let startup = Startup {
+        began,
+        check: Duration::from_millis(3),
+        prepare: Duration::from_millis(5),
+        entered: began + Duration::from_millis(8),
+    };
+    let ((), events) = capture(|| announce_ready(&EventSender(tx), startup));
+    let Ok(Event::Ready { startup: sent }) = rx.try_recv() else {
+        panic!("no Ready");
+    };
+    assert!(rx.try_recv().is_err());
+    assert!(sent >= Duration::from_millis(10), "{sent:?}");
+    let ready = named(&events, "reactor_ready");
+    assert_eq!(ready.len(), 1, "{events:?}");
+    assert_eq!(ready[0].level, Level::INFO);
+    assert_eq!(ready[0].field("check_ms"), Some("3"));
+    assert_eq!(ready[0].field("prepare_ms"), Some("5"));
+    assert!(ready[0].field("startup_ms").is_some());
+    assert!(ready[0].field("entry_ms").is_some());
+}
+
+fn open(ticket: Ticket) -> Job {
+    Job::Open {
+        ticket,
+        at: ScreenPoint { x: 0, y: 0 },
+        part: crate::api::PartDescription::Menu(crate::api::MenuDescription { items: vec![] }),
+    }
+}
+
+#[test]
+fn jobs_wait_for_the_host_and_then_run_in_order() {
+    let (tx, rx) = mpsc::channel();
+    tx.send(open(1)).unwrap();
+    tx.send(Job::Close { ticket: 1 }).unwrap();
+
+    assert_eq!(next_step(false, false, || rx.try_recv().ok()), Step::Wait);
+    assert_eq!(
+        next_step(false, true, || rx.try_recv().ok()),
+        Step::Run(open(1))
+    );
+    assert_eq!(
+        next_step(false, true, || rx.try_recv().ok()),
+        Step::Run(Job::Close { ticket: 1 })
+    );
+    assert_eq!(next_step(false, true, || rx.try_recv().ok()), Step::Wait);
+}
+
+#[test]
+fn the_stop_flag_skips_the_remaining_jobs() {
+    let (tx, rx) = mpsc::channel();
+    tx.send(open(1)).unwrap();
+    for ready in [false, true] {
+        assert_eq!(next_step(true, ready, || rx.try_recv().ok()), Step::Stop);
+    }
+    assert_eq!(rx.try_recv().ok(), Some(open(1)), "the job was not taken");
+
+    tx.send(Job::Stop).unwrap();
+    assert_eq!(next_step(false, true, || rx.try_recv().ok()), Step::Stop);
+}

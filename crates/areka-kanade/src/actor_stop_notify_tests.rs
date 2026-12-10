@@ -237,6 +237,7 @@ fn run_record_boot(
     let (shiori_tx, _shiori_rx) = mpsc::channel::<ShioriMsg>();
     let (sakura_tx, _sakura_rx) = mpsc::channel::<TalkCommand>();
     let result = execute_batch(
+        &State::initial(),
         vec![Action::RecordBoot, Action::Notice(KanadeNotice::Steady)],
         &shiori_tx,
         &sakura_tx,

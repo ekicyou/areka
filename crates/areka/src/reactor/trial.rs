@@ -1,0 +1,272 @@
+//! 土台を確かめる最小の消費者（確かめの走りでだけ起きる）。
+
+use std::time::{Duration, Instant};
+
+use areka_reactor::{
+    Foundation, FoundationState, ItemId, MenuDescription, MenuItemDescription, Outcome,
+    PartDescription, PendingOutcome, ScreenPoint,
+};
+use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
+use bevy_ecs::world::World;
+use tracing::info;
+use wintf::ecs::Input;
+use wintf::ecs::world::TickWaker;
+
+use super::desk::{ReactorDesk, ReactorPumped};
+use super::env::{TrialScenario, TrialSpec};
+
+const TRIAL_ITEM: ItemId = ItemId(1);
+const TRIAL_LABEL: &str = "areka reactor trial";
+const CYCLE_ROUNDS: usize = 20;
+const CYCLE_CLOSE_AFTER: Duration = Duration::from_millis(200);
+const PICK_CLOSE_AFTER: Duration = Duration::from_secs(30);
+const BLOCK_FOR: Duration = Duration::from_millis(700);
+
+/// 筋書きが系に頼む仕事。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Act {
+    Open,
+    Close,
+    /// 主スレッドを塞ぐ。
+    Block(Duration),
+    BlockBegin,
+    BlockEnd,
+}
+
+/// 筋書きを 1 回進めた出力。
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Step {
+    acts: Vec<Act>,
+    wake_at: Option<Instant>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Idle,
+    /// 開いて答えを待つ。`close_at` を過ぎたら閉じる。
+    Open {
+        close_at: Instant,
+    },
+    /// 閉じる仕事を送り、答えを待つ。
+    Closing,
+    Done,
+}
+
+/// 筋書きの進め方の純粋な状態機械。
+#[derive(Debug)]
+struct TrialScript {
+    scenario: TrialScenario,
+    phase: Phase,
+    rounds: usize,
+}
+
+impl TrialScript {
+    fn new(scenario: TrialScenario) -> Self {
+        Self {
+            scenario,
+            phase: Phase::Idle,
+            rounds: 0,
+        }
+    }
+
+    fn finished(&self) -> bool {
+        self.phase == Phase::Done
+    }
+
+    fn advance(
+        &mut self,
+        state: &FoundationState,
+        outcome: Option<&Outcome>,
+        now: Instant,
+    ) -> Step {
+        if let Some(outcome) = outcome {
+            self.rounds += 1;
+            let ends = matches!(outcome, Outcome::Unavailable(_) | Outcome::Stopped);
+            self.phase = if ends || self.rounds >= self.rounds_wanted() {
+                Phase::Done
+            } else {
+                Phase::Idle
+            };
+        }
+        match self.phase {
+            Phase::Done | Phase::Closing => Step::default(),
+            Phase::Idle if *state == FoundationState::Starting => Step::default(),
+            Phase::Idle => match self.scenario {
+                TrialScenario::Block => {
+                    self.phase = Phase::Closing;
+                    Step {
+                        acts: vec![
+                            Act::BlockBegin,
+                            Act::Open,
+                            Act::Block(BLOCK_FOR),
+                            Act::Close,
+                            Act::Block(BLOCK_FOR),
+                            Act::BlockEnd,
+                        ],
+                        wake_at: None,
+                    }
+                }
+                TrialScenario::Cycle | TrialScenario::Pick => {
+                    let close_at = now + self.close_after();
+                    self.phase = Phase::Open { close_at };
+                    Step {
+                        acts: vec![Act::Open],
+                        wake_at: Some(close_at),
+                    }
+                }
+            },
+            Phase::Open { close_at } if now >= close_at => {
+                self.phase = Phase::Closing;
+                Step {
+                    acts: vec![Act::Close],
+                    wake_at: None,
+                }
+            }
+            Phase::Open { close_at } => Step {
+                acts: Vec::new(),
+                wake_at: Some(close_at),
+            },
+        }
+    }
+
+    fn rounds_wanted(&self) -> usize {
+        match self.scenario {
+            TrialScenario::Cycle => CYCLE_ROUNDS,
+            TrialScenario::Block | TrialScenario::Pick => 1,
+        }
+    }
+
+    fn close_after(&self) -> Duration {
+        match self.scenario {
+            TrialScenario::Pick => PICK_CLOSE_AFTER,
+            TrialScenario::Cycle | TrialScenario::Block => CYCLE_CLOSE_AFTER,
+        }
+    }
+}
+
+/// 確かめの走りの資源（筋書きと開いている部品の受け口）。
+struct TrialRun {
+    script: TrialScript,
+    point: ScreenPoint,
+    pending: Option<PendingOutcome>,
+}
+
+/// 確かめの走りが在るときだけ、資源と系（汲む系の後）を足す。
+pub(crate) fn install(world: &mut World, trial: Option<TrialSpec>) {
+    let Some(spec) = trial else {
+        return;
+    };
+    world.insert_non_send(TrialRun {
+        script: TrialScript::new(spec.scenario),
+        point: spec.point,
+        pending: None,
+    });
+    world
+        .resource_mut::<Schedules>()
+        .add_systems(Input, run.after(ReactorPumped));
+}
+
+fn run(world: &mut World) {
+    let Some(mut trial) = world.remove_non_send::<TrialRun>() else {
+        return;
+    };
+    if let Some(mut desk) = world.get_non_send_mut::<ReactorDesk>() {
+        trial.tick(desk.foundation());
+    }
+    if !trial.script.finished() {
+        world.insert_non_send(trial);
+    }
+}
+
+impl TrialRun {
+    fn tick(&mut self, foundation: &mut Foundation) {
+        loop {
+            let outcome = self.pending.as_mut().and_then(PendingOutcome::take);
+            if let Some(outcome) = &outcome {
+                record_outcome(outcome);
+            }
+            let now = Instant::now();
+            let step = self
+                .script
+                .advance(&foundation.state(), outcome.as_ref(), now);
+            if let Some(at) = step.wake_at {
+                TickWaker::new().wake_after(at.saturating_duration_since(now));
+            }
+            if step.acts.is_empty() {
+                return;
+            }
+            for act in step.acts {
+                self.execute(act, foundation);
+            }
+            // An open while unusable is answered in place, so read it without waiting for a tick.
+        }
+    }
+
+    fn execute(&mut self, act: Act, foundation: &mut Foundation) {
+        match act {
+            Act::Open => self.pending = Some(foundation.open(self.point, description())),
+            Act::Close => {
+                if let Some(pending) = &self.pending {
+                    foundation.close(pending);
+                }
+            }
+            Act::Block(duration) => std::thread::sleep(duration),
+            Act::BlockBegin => info!(
+                event = "reactor_trial_block_begin",
+                block_ms = (BLOCK_FOR * 2).as_millis() as u64,
+                "[reactor::trial] main thread block begins"
+            ),
+            Act::BlockEnd => info!(
+                event = "reactor_trial_block_end",
+                "[reactor::trial] main thread block ends"
+            ),
+        }
+    }
+}
+
+fn description() -> PartDescription {
+    PartDescription::Menu(MenuDescription {
+        items: vec![MenuItemDescription {
+            id: TRIAL_ITEM,
+            label: TRIAL_LABEL.to_owned(),
+        }],
+    })
+}
+
+fn record_outcome(outcome: &Outcome) {
+    const EVENT: &str = "reactor_trial_outcome";
+    match outcome {
+        Outcome::Selected(id) => info!(
+            event = EVENT,
+            outcome = "selected",
+            id = id.0,
+            "[reactor::trial] item selected"
+        ),
+        Outcome::Dismissed => info!(
+            event = EVENT,
+            outcome = "dismissed",
+            "[reactor::trial] closed with nothing selected"
+        ),
+        Outcome::Failed { detail } => info!(
+            event = EVENT,
+            outcome = "failed",
+            detail = %detail,
+            "[reactor::trial] part failed"
+        ),
+        Outcome::Unavailable(reason) => info!(
+            event = EVENT,
+            outcome = "unavailable",
+            reason = ?reason,
+            "[reactor::trial] foundation unavailable"
+        ),
+        Outcome::Stopped => info!(
+            event = EVENT,
+            outcome = "stopped",
+            "[reactor::trial] foundation stopped"
+        ),
+    }
+}
+
+#[cfg(test)]
+#[path = "trial_tests.rs"]
+mod tests;

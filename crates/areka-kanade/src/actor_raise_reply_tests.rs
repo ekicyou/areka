@@ -123,6 +123,14 @@ fn call_label(method: &str, id: &EventId, references: &[String]) -> String {
 /// 起動して定常の通知を受けるまで待ち、起動系列の呼び出しの記録を読み捨てる。
 pub(super) fn boot_to_steady(rig: &Rig) {
     rig.kanade.send(KanadeMsg::Boot).expect("kanade に届く");
+    match rig
+        .notices
+        .recv_timeout(LIMIT)
+        .expect("既定位置の通知が届く")
+    {
+        KanadeNotice::DefaultPositions { .. } => {}
+        other => panic!("定常の前に既定位置の通知のはず: {other:?}"),
+    }
     match rig.notices.recv_timeout(LIMIT).expect("定常の通知が届く") {
         KanadeNotice::Steady => {}
         other => panic!("定常の前に想定外の通知: {other:?}"),

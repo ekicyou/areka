@@ -2,7 +2,7 @@
 //!
 //! `\![execute,resetwindowpos]`・右クリックのメニューの「シェル位置初期化」・位置初期化の近道
 //! （メニューと同じ `OnResetWindowPos` の往復を通る）の 3 つの入口が呼ぶ。位置の記憶が
-//! 無いときに起動で並べるのと同じ配置の規則（[`resolve_placement`]）を、**今表示している窓の
+//! 無いときに起動で並べるのと同じ配置の規則（[`resolve_placement_in`](super::resolver::resolve_placement_in)）を、**今表示している窓の
 //! 大きさ**で 1 度解き、全スコープのキャラクターの窓をその位置へ書く。拡大率の値は読まない——
 //! 今の大きさがすでに今の拡大率で描いた大きさなので、DPI でも将来の倍率でも構造的に追従する。
 //!
@@ -13,6 +13,8 @@
 //! （[`note_script_moved`]）。
 //! `Anchored`・バルーンのずらし・吸い付きの設定は変えない（SSP 2.9.18 の実測 M9 と同じ）。
 
+use std::collections::BTreeMap;
+
 use bevy_ecs::prelude::*;
 use tracing::{info, warn};
 use wintf::ecs::WindowPos;
@@ -20,14 +22,17 @@ use wintf::ecs::window::monitor::Monitor;
 
 use super::chain_finalize::ScriptPlaced;
 use super::chain_realign::note_script_moved;
-use super::config::build_placement_config;
+use super::config::{PlacementConfig, build_placement_config_layered};
+use super::default_pos::DesktopAreas;
+use super::follow::MonitorSnapshot;
 use super::follow::{move_window_to, rebase_shift, rejudge_all_balloons};
 use super::persist::persist_unremembered_char_positions;
 use super::reseed::BalloonPlacementInputs;
-use super::resolver::{ScopeInput, SizePx, resolve_placement};
+use super::resolver::{ChainSeed, ScopeInput, ScopePlacement, SizePx, resolve_placement_in};
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{seat_state, seat_windows, seat_windows_mut};
 use super::source::DescriptSource;
+use super::spawn::GhostWindows;
 use super::{primary_monitor, square_dpi, work_area_px};
 
 /// 標準の位置の材料——窓の組の descript の値と走っているバルーンの配置の値。
@@ -40,6 +45,19 @@ use super::{primary_monitor, square_dpi, work_area_px};
 pub struct DefaultPlacementBasis {
     pub source: DescriptSource,
     pub balloon: BalloonPlacementInputs,
+    /// SHIORI リソースで答えた既定位置の値。鍵は descript と同じ綴り（`sakura.defaultx` など）で、空の値は入れない。
+    pub shiori_kv: BTreeMap<String, String>,
+}
+
+impl DefaultPlacementBasis {
+    /// 3 層（SHIORI＞シェル＞ゴースト）から配置の設定を組む。全部の道がこれを使う。
+    pub fn placement_config(&self) -> PlacementConfig {
+        build_placement_config_layered(
+            &self.source.ghost_kv,
+            &self.source.shell_kv,
+            &self.shiori_kv,
+        )
+    }
 }
 
 /// 全スコープのキャラクターの窓を既定の位置へ並べ直し、記憶へ書く。並べ直した窓が 1 つでも
@@ -59,53 +77,20 @@ pub fn reset_window_positions(world: &mut World, seat: GhostSeatId) -> bool {
         );
         false
     };
-    // キャラクターの窓の位置（P1〜P4）はバルーンの欄を読まないので、descript の値だけで組む。
+    // キャラクターの窓の位置（P1〜P4）はバルーンの欄を読まないので、材料の 3 層だけで組む。
     let Some(cfg) = seat_state::<DefaultPlacementBasis>(world, seat)
-        .map(|b| build_placement_config(&b.source.ghost_kv, &b.source.shell_kv))
+        .map(DefaultPlacementBasis::placement_config)
     else {
         return skipped("no_default_basis");
     };
-    let Some(ghost_windows) = seat_windows(world, seat).cloned() else {
-        return skipped("no_ghost_windows");
-    };
-    let monitors: Vec<Monitor> = world.query::<&Monitor>().iter(world).cloned().collect();
-    let Some(primary) = primary_monitor(&monitors) else {
-        return skipped("no_primary_monitor");
-    };
-    let work_area = work_area_px(primary);
-    let primary_dpi = square_dpi(primary.dpi);
-
-    let size_of = |entity: Option<Entity>| {
-        let size = world.get::<WindowPos>(entity?)?.size?;
-        Some(SizePx {
-            w: size.width,
-            h: size.height,
-        })
-    };
-    let mut inputs = Vec::new();
-    for scope in ghost_windows.scopes() {
-        let char_size = size_of(ghost_windows.char_window(scope));
-        let balloon_size = size_of(ghost_windows.balloon_window(scope));
-        let (Some(char_size), Some(balloon_size)) = (char_size, balloon_size) else {
-            warn!(
-                event = "reset_window_pos_skipped",
-                seat = %seat,
-                ghost = seat_ghost_name(world, seat),
-                scope,
-                reason = "no_window_size",
-                "窓の大きさが揃わないスコープを外して並べ直す"
-            );
-            continue;
+    let (ghost_windows, placements) =
+        match solve_seat_placements(world, seat, &cfg, "reset_window_pos_skipped") {
+            Ok(solved) => solved,
+            Err(reason) => return skipped(reason),
         };
-        inputs.push(ScopeInput {
-            scope,
-            char_size,
-            balloon_size,
-        });
-    }
 
     let mut moved = false;
-    for p in resolve_placement(&cfg, work_area, &inputs, primary_dpi) {
+    for p in placements {
         let Some(char_window) = ghost_windows.char_window(p.scope) else {
             continue;
         };
@@ -139,6 +124,61 @@ pub fn reset_window_positions(world: &mut World, seat: GhostSeatId) -> bool {
     rejudge_all_balloons(world, seat);
     persist_unremembered_char_positions(world, seat);
     moved
+}
+
+/// 席の窓を今の大きさで、全モニタの入口（準備と同じ規則）から解く。
+///
+/// 窓の正本か主モニタが無ければその理由を返す。窓の大きさが揃わないスコープは
+/// `skip_event` の `warn!` で外し、残りで解く。
+pub(crate) fn solve_seat_placements(
+    world: &mut World,
+    seat: GhostSeatId,
+    cfg: &PlacementConfig,
+    skip_event: &'static str,
+) -> Result<(GhostWindows, Vec<ScopePlacement>), &'static str> {
+    let Some(ghost_windows) = seat_windows(world, seat).cloned() else {
+        return Err("no_ghost_windows");
+    };
+    let monitors: Vec<Monitor> = world.query::<&Monitor>().iter(world).cloned().collect();
+    let Some(primary) = primary_monitor(&monitors) else {
+        return Err("no_primary_monitor");
+    };
+    let areas = DesktopAreas {
+        primary: work_area_px(primary),
+        monitors: MonitorSnapshot::from_monitors(&monitors),
+    };
+    let primary_dpi = square_dpi(primary.dpi);
+
+    let size_of = |entity: Option<Entity>| {
+        let size = world.get::<WindowPos>(entity?)?.size?;
+        Some(SizePx {
+            w: size.width,
+            h: size.height,
+        })
+    };
+    let mut inputs = Vec::new();
+    for scope in ghost_windows.scopes() {
+        let char_size = size_of(ghost_windows.char_window(scope));
+        let balloon_size = size_of(ghost_windows.balloon_window(scope));
+        let (Some(char_size), Some(balloon_size)) = (char_size, balloon_size) else {
+            warn!(
+                event = skip_event,
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                scope,
+                reason = "no_window_size",
+                "窓の大きさが揃わないスコープを外して解く"
+            );
+            continue;
+        };
+        inputs.push(ScopeInput {
+            scope,
+            char_size,
+            balloon_size,
+        });
+    }
+    let placements = resolve_placement_in(cfg, &areas, &inputs, primary_dpi, ChainSeed::default());
+    Ok((ghost_windows, placements))
 }
 
 #[cfg(test)]

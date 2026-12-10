@@ -42,6 +42,81 @@ pub struct ID2D1Resource_Vtbl {
     pub base__: windows_core::IUnknown_Vtbl,
     GetFactory: usize,
 }
+windows_core::imp::define_interface!(
+    IDWriteFactory,
+    IDWriteFactory_Vtbl,
+    0xb859ee5a_d838_4b5b_a2e8_1adc7d93db48
+);
+windows_core::imp::interface_hierarchy!(IDWriteFactory, windows_core::IUnknown);
+#[repr(C)]
+pub struct IDWriteFactory_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    GetSystemFontCollection: usize,
+    CreateCustomFontCollection: usize,
+    RegisterFontCollectionLoader: usize,
+    UnregisterFontCollectionLoader: usize,
+    CreateFontFileReference: usize,
+    CreateCustomFontFileReference: usize,
+    CreateFontFace: usize,
+    CreateRenderingParams: usize,
+    CreateMonitorRenderingParams: usize,
+    CreateCustomRenderingParams: usize,
+    RegisterFontFileLoader: usize,
+    UnregisterFontFileLoader: usize,
+    CreateTextFormat: usize,
+    CreateTypography: usize,
+    GetGdiInterop: usize,
+    CreateTextLayout: usize,
+    CreateGdiCompatibleTextLayout: usize,
+    CreateEllipsisTrimmingSign: usize,
+    CreateTextAnalyzer: usize,
+    CreateNumberSubstitution: usize,
+    CreateGlyphRunAnalysis: usize,
+}
+windows_core::imp::define_interface!(
+    IDWriteFactory1,
+    IDWriteFactory1_Vtbl,
+    0x30572f99_dac6_41db_a16e_0486307e606a
+);
+impl core::ops::Deref for IDWriteFactory1 {
+    type Target = IDWriteFactory;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(IDWriteFactory1, windows_core::IUnknown, IDWriteFactory);
+#[repr(C)]
+pub struct IDWriteFactory1_Vtbl {
+    pub base__: IDWriteFactory_Vtbl,
+    GetEudcFontCollection: usize,
+    CreateCustomRenderingParams: usize,
+}
+windows_core::imp::define_interface!(
+    IDWriteFactory2,
+    IDWriteFactory2_Vtbl,
+    0x0439fc60_ca44_4994_8dee_3a9af7b732ec
+);
+impl core::ops::Deref for IDWriteFactory2 {
+    type Target = IDWriteFactory1;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IDWriteFactory2,
+    windows_core::IUnknown,
+    IDWriteFactory,
+    IDWriteFactory1
+);
+#[repr(C)]
+pub struct IDWriteFactory2_Vtbl {
+    pub base__: IDWriteFactory1_Vtbl,
+    GetSystemFontFallback: usize,
+    CreateFontFallbackBuilder: usize,
+    TranslateColorGlyphRun: usize,
+    CreateCustomRenderingParams: usize,
+    CreateGlyphRunAnalysis: usize,
+}
 pub type LPVOID = *mut core::ffi::c_void;
 pub const RPC_E_CHANGED_MODE: windows_core::HRESULT = windows_core::HRESULT(0x80010106_u32 as _);
 pub const SWP_NOACTIVATE: i32 = 16;

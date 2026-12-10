@@ -20,7 +20,6 @@ use std::time::Instant;
 
 use areka_actor::{ReplyReceiver, reply_channel};
 use areka_emo_present::PresentOutcome;
-use areka_emo_present::balloon_definitions::ScopeBalloonDefinitions;
 use areka_kanade::{GapLeft, KanadeMsg, MarkedEnd, ShioriMethod, TalkGap};
 use areka_sakura::ActorKey;
 use areka_seriko::SerikoReplace;
@@ -30,6 +29,7 @@ use dola::TimePoint;
 use tracing::{debug, error, info, warn};
 
 use super::balloon_face::{FaceCause, select_balloon_face};
+use super::balloon_props_install::{MeasureTools, install_scope_props};
 use super::scope_add;
 use super::{RuntimeWiring, reconcile_reported_sizes, resolve_frame_now};
 use crate::assets::actor_keyed_balloon_tables;
@@ -39,7 +39,8 @@ use crate::shell_box_assets::ShellBoxAssets;
 use crate::shell_cursor_assets::ShellCursorAssets;
 use crate::skin_facts_copy;
 use crate::skin_switch::{
-    SkinKind, SkinSwitchInFlight, SkinSwitchStage, SwapFinish, skin_ref_name, skin_ref_path,
+    BalloonSwapScope, SkinKind, SkinSwitchInFlight, SkinSwitchStage, SwapFinish, skin_ref_name,
+    skin_ref_path,
 };
 use crate::switch_assets::{SwapBuilt, SwapPayload};
 use crate::target_map::window_scope;
@@ -51,7 +52,7 @@ use areka_placement::reseed::{
 };
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::seat::{GhostSeatId, put_in_seat_map, seat_ghost_name, take_from_seat_map};
-use areka_placement::seat_windows::{put_seat_state, seat_state_mut, seat_windows};
+use areka_placement::seat_windows::{put_seat_state, seat_state, seat_state_mut, seat_windows};
 use areka_placement::source::DescriptSource;
 use areka_placement::spawn::GhostWindows;
 use areka_placement::sticky_group_ledger::replace_sticky_descript;
@@ -151,7 +152,7 @@ mod test_open {
                 let mut scopes = Vec::new();
                 for b in assets.balloons {
                     targets.push((b.scope, b.emo_world, b.atlas, assets.author_dpi));
-                    scopes.push((b.scope, b.definitions, b.background_color));
+                    scopes.push((b.scope, b.definitions, b.background_color, b.props));
                 }
                 (
                     targets,
@@ -630,6 +631,24 @@ fn poll_replies(
     }
 }
 
+/// 切り替え後の標準の位置の材料。SHIORI の層は前の材料から引き継ぎ（窓は解き直さない）、
+/// descript の値とバルーンの配置の値だけを新しいシェルのものへ替える。
+pub(super) fn next_default_basis(
+    world: &World,
+    seat: GhostSeatId,
+    source: DescriptSource,
+    balloon: BalloonPlacementInputs,
+) -> DefaultPlacementBasis {
+    let shiori_kv = seat_state::<DefaultPlacementBasis>(world, seat)
+        .map(|b| b.shiori_kv.clone())
+        .unwrap_or_default();
+    DefaultPlacementBasis {
+        source,
+        balloon,
+        shiori_kv,
+    }
+}
+
 /// シェルの後始末。順は本体のとおり。
 #[allow(clippy::too_many_arguments)] // 後始末の残りの欄をそのまま受ける（箱の束とカーソルを足した形）
 fn finish_shell(
@@ -722,8 +741,8 @@ fn finish_shell(
     wiring.reseed_zorder_descript_base(placement_cfg.zorder_raw.as_deref());
     // 窓の組も descript の分だけを新しいシェルの値へ取り替える（台本の組は保つ）。
     replace_sticky_descript(world, seat, placement_cfg.sticky_window_raw.as_deref());
-    let source = source.clone();
-    put_seat_state(world, seat, DefaultPlacementBasis { source, balloon });
+    let basis = next_default_basis(world, seat, source.clone(), balloon);
+    put_seat_state(world, seat, basis);
     if !(hooks.set_shell_dir)(world, seat, target.dir.clone()) {
         warn!(
             event = "skin_shell_dir_not_set",
@@ -756,7 +775,7 @@ fn finish_balloon(
     hooks: SessionHooks,
     seat: GhostSeatId,
     target: &SkinCandidate,
-    scopes: Vec<(u32, ScopeBalloonDefinitions, (u8, u8, u8))>,
+    scopes: Vec<BalloonSwapScope>,
     author_dpi: u16,
 ) {
     // 面の書き手は windowposition が前と同じだと解き直さないので、作者の DPI が替わったら材料の
@@ -776,7 +795,8 @@ fn finish_balloon(
         basis.balloon.author_dpi = author_dpi;
         basis.balloon.windowpositions.clear();
     }
-    for (scope, definitions, background) in scopes {
+    let tools = MeasureTools::default();
+    for (scope, definitions, background, props) in scopes {
         // 文字の層は同じフレームの再追従が新しいスロットへ結び直す（そのとき背景色も焼き直り、
         // 警告の名前の欄も新しいバルーンのフォルダ名になる）。
         let actor = ActorKey::from(scope.to_string());
@@ -785,9 +805,18 @@ fn finish_balloon(
             runtime.set_balloon_label(&actor, target.folder.clone());
             runtime.set_balloon_background(actor, background);
         }
-        // 新しい束の、今の面と同じ番号の定義を今の定義にする（windowposition も新しいバルーンの値）。
+        // 表が選んだ面（頼まれた面 → 前の面 → 0）で定義を選び、seriko が出し直す絵の面と揃える。
         wiring.balloon_definitions.insert(scope, definitions);
-        let face = wiring.balloon_faces.get(&scope).copied().unwrap_or(0);
+        let face = install_scope_props(
+            wiring,
+            world,
+            seat,
+            scope,
+            &props,
+            FaceCause::BalloonSwitch,
+            &tools,
+        )
+        .unwrap_or_else(|| wiring.balloon_faces.get(&scope).copied().unwrap_or(0));
         select_balloon_face(wiring, seat, world, scope, face, FaceCause::BalloonSwitch);
         wiring.balloon_visibility.forget_scope(scope);
     }

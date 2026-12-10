@@ -314,15 +314,19 @@ pub fn spawn_harness_no_sink(config: KanadeConfig, fixture: Fixture) -> Sinkless
 /// 停止通知が 1 件だけ届いたことを確かめ、その原因を返す（停止の通知を受ける檻が共有する）。
 ///
 /// 呼び手は kanade を join してから読む——join の成功は終了系列の完了（停止通知の投函）の後なので、
-/// 通知は既に届いている。定常に入っていれば、その通知（定常到達）が停止の通知より先に 1 件だけ届く。
+/// 通知は既に届いている。起動が既定位置の先読みに届いていれば既定位置の通知が先に 1 件、
+/// 定常に入っていれば定常到達の通知がその次に 1 件——それぞれ高々 1 回・この順で、停止の通知より前に届く。
 pub fn single_stop_cause(rx: &Receiver<KanadeNotice>) -> KanadeStopCause {
-    let mut first = rx
-        .try_recv()
-        .expect("終了系列の完了で停止通知が 1 件届くはず（R15.3）");
+    let next = || {
+        rx.try_recv()
+            .expect("終了系列の完了で停止通知が 1 件届くはず")
+    };
+    let mut first = next();
+    if matches!(first, KanadeNotice::DefaultPositions { .. }) {
+        first = next();
+    }
     if first == KanadeNotice::Steady {
-        first = rx
-            .try_recv()
-            .expect("終了系列の完了で停止通知が 1 件届くはず（R15.3）");
+        first = next();
     }
     assert!(
         rx.try_recv().is_err(),

@@ -31,7 +31,7 @@ fn keyword_cfg(
 ) -> ScopeConfig {
     ScopeConfig {
         alignment: Alignment::Bottom,
-        default_x: Some(0),
+        default_x: None,
         default_y: None,
         balloon_alignment,
         balloon_offset,

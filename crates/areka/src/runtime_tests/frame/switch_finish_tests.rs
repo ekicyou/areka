@@ -132,7 +132,14 @@ fn shell_finish() -> SwapFinish {
 fn balloon_finish() -> SwapFinish {
     SwapFinish::Balloon {
         scopes: [0, 1]
-            .map(|scope| (scope, new_balloon_definitions(scope), (10, 20, 30)))
+            .map(|scope| {
+                (
+                    scope,
+                    new_balloon_definitions(scope),
+                    (10, 20, 30),
+                    Default::default(),
+                )
+            })
             .into(),
         author_dpi: 96,
     }
@@ -632,6 +639,7 @@ fn shell_finish_replaces_the_default_placement_basis() {
         unreachable!("shell_finish はシェルの後始末")
     };
     let old = DefaultPlacementBasis {
+        shiori_kv: Default::default(),
         source: DescriptSource {
             shell_kv: BTreeMap::new(),
             ..source.clone()
@@ -642,12 +650,52 @@ fn shell_finish_replaces_the_default_placement_basis() {
     answer(&mut rig, 0, Ok(()));
     answer(&mut rig, 1, Ok(()));
     frame(&mut rig);
-    let new = DefaultPlacementBasis { source, balloon };
+    let new = DefaultPlacementBasis {
+        source,
+        balloon,
+        shiori_kv: Default::default(),
+    };
     assert_ne!(new, old, "前提: 新旧の材料は違う");
     assert_eq!(
         rig.world.first_seat_state::<DefaultPlacementBasis>(),
         Some(&new),
         "材料は新しいシェルの値"
+    );
+}
+
+/// 切り替えの後始末は材料の SHIORI の写像を残し、SHIORI の値のためには窓を動かさない。
+#[test]
+fn shell_finish_keeps_the_shiori_layer_and_does_not_move_windows() {
+    let (world, windows) = reseed_tests::booted_world(96);
+    let SwapFinish::Shell {
+        source, balloon, ..
+    } = shell_finish()
+    else {
+        unreachable!("shell_finish はシェルの後始末")
+    };
+    let shiori_kv: BTreeMap<String, String> =
+        [("sakura.defaultx".to_owned(), "1000".to_owned())].into();
+    let mut rig = rig_on(world, SkinKind::Shell, false, shell_finish());
+    rig.world.put_first_seat_state(DefaultPlacementBasis {
+        source: source.clone(),
+        balloon: balloon.clone(),
+        shiori_kv: shiori_kv.clone(),
+    });
+    let before = reseed_tests::char_positions(&rig.world, &windows);
+    answer(&mut rig, 0, Ok(()));
+    answer(&mut rig, 1, Ok(()));
+    frame(&mut rig);
+    assert_eq!(
+        rig.world
+            .first_seat_state::<DefaultPlacementBasis>()
+            .map(|b| &b.shiori_kv),
+        Some(&shiori_kv),
+        "SHIORI の写像は残る"
+    );
+    assert_eq!(
+        reseed_tests::char_positions(&rig.world, &windows),
+        before,
+        "窓は解き直されない"
     );
 }
 
@@ -805,12 +853,42 @@ fn balloon_switch_renames_the_balloon_warning_field() {
     );
 }
 
+/// 切り替えの分け方は、スコープごとの面の事実と名前の値を後始末の組へ運ぶ。
+#[test]
+fn balloon_split_carries_each_scope_props_into_the_finish() {
+    let areka_runtime::switch_assets::SwapBuilt::Balloon { mut assets } =
+        super::tests::balloon_built()
+    else {
+        unreachable!("balloon_built はバルーンの資産")
+    };
+    let names = Arc::new(areka_runtime::balloon_props::BalloonNames {
+        name: "海辺".to_owned(),
+        ..Default::default()
+    });
+    for b in &mut assets.balloons {
+        b.props.facts.image_count = b.scope + 7;
+        b.props.names = Arc::clone(&names);
+    }
+    let built = areka_runtime::switch_assets::SwapBuilt::Balloon { assets };
+    let (_, _, finish) = super::split(built, 1, dola::time::testing::at_ms(1_000));
+    let SwapFinish::Balloon { scopes, .. } = finish else {
+        unreachable!("バルーンの後始末")
+    };
+    let got: Vec<_> = scopes
+        .iter()
+        .map(|(scope, _, _, props)| (*scope, props.facts.image_count, props.names.name.as_str()))
+        .collect();
+    assert_eq!(got, vec![(0, 7, "海辺"), (1, 8, "海辺")]);
+}
+
 #[path = "switch_finish_box_tests.rs"]
 mod box_tests;
 #[path = "switch_cursor_tests.rs"]
 mod cursor_tests;
 #[path = "switch_finish_face_tests.rs"]
 mod face_tests;
+#[path = "switch_finish_props_tests.rs"]
+mod props_tests;
 #[path = "switch_reload_tests.rs"]
 mod reload_tests;
 #[path = "switch_stay_on_top_tests.rs"]

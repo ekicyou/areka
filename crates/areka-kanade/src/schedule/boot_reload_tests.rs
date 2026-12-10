@@ -42,14 +42,15 @@ fn reload_sends_no_talk_get_even_on_first_boot() {
                 ["username"],
                 "first_boot={first_boot} scope={scope:?}"
             );
-            // 照会の応答の直後は [sink, basewareversion]（情報の通知は送る）。
+            // 照会の応答の直後は [sink, 既定位置, basewareversion]（情報の通知は送る）。
             let prefetch = &steps[2];
-            assert_eq!(prefetch.len(), 2, "first_boot={first_boot} scope={scope:?}");
+            assert_eq!(prefetch.len(), 3, "first_boot={first_boot} scope={scope:?}");
             assert!(matches!(
                 prefetch[0],
                 Action::ResourceOutcome { id: "username", .. }
             ));
-            assert_notify(&prefetch[1], &events::baseware_version(&c, snap));
+            assert!(matches!(prefetch[1], Action::BootDefaultPositions));
+            assert_notify(&prefetch[2], &events::baseware_version(&c, snap));
             // 定常に入った通知がちょうど 1 件で、起動の台詞が無いので起動の台詞の終わりが続く。
             assert!(matches!(
                 steps[3].as_slice(),
@@ -103,11 +104,12 @@ fn reload_on_first_boot_sends_no_talk() {
     let prefetch = &steps[2];
     // GET は username 照会だけ（OnFirstBoot を送らない）。
     assert_eq!(get_ids(steps.iter().flatten()), ["username"]);
-    // [sink, basewareversion]（台詞は出ない）。
-    assert_eq!(prefetch.len(), 2);
+    // [sink, 既定位置, basewareversion]（台詞は出ない）。
+    assert_eq!(prefetch.len(), 3);
     assert!(matches!(
         prefetch[0],
         Action::ResourceOutcome { id: "username", .. }
     ));
-    assert_notify(&prefetch[1], &events::baseware_version(&c, snap));
+    assert!(matches!(prefetch[1], Action::BootDefaultPositions));
+    assert_notify(&prefetch[2], &events::baseware_version(&c, snap));
 }

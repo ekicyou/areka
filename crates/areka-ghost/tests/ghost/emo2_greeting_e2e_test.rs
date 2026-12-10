@@ -750,7 +750,7 @@ fn emo2_greeting_one_lap_records_both_exchange_sequence_and_cues() {
         .iter()
         .map(|r| (r.kind.clone(), r.id.clone(), r.outcome.clone()))
         .collect();
-    let expected_exchanges: Vec<(ExchangeKind, Option<String>, ExchangeOutcome)> = vec![
+    let mut expected_exchanges: Vec<(ExchangeKind, Option<String>, ExchangeOutcome)> = vec![
         (
             ExchangeKind::Notify,
             Some("OnInitialize".to_string()),
@@ -762,6 +762,19 @@ fn emo2_greeting_one_lap_records_both_exchange_sequence_and_cues() {
             Some("username".to_string()),
             ExchangeOutcome::NoContent,
         ),
+    ];
+    expected_exchanges.extend(
+        areka_kanade::resources::BOOT_DEFAULT_POSITION_IDS
+            .iter()
+            .map(|id| {
+                (
+                    ExchangeKind::Get,
+                    Some(id.as_str().to_string()),
+                    ExchangeOutcome::NoContent,
+                )
+            }),
+    );
+    expected_exchanges.extend([
         (
             ExchangeKind::Get,
             Some("OnFirstBoot".to_string()),
@@ -789,7 +802,7 @@ fn emo2_greeting_one_lap_records_both_exchange_sequence_and_cues() {
             None,
             ExchangeOutcome::Unloaded("Ok(Clean)".to_string()),
         ),
-    ];
+    ]);
     assert_eq!(
         observed, expected_exchanges,
         "交信列: 発行イベントの種別・ID・順序・結果が boot 系列→close 系列の決定論列と一致すること"

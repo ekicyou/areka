@@ -205,6 +205,9 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
         KanadeNotice::BootTalkEnded { script } => {
             crate::seat_arrival::on_boot_talk_ended(world, seat, script)
         }
+        KanadeNotice::DefaultPositions { values } => {
+            areka_placement::shiori_defaults::stash(world, seat, values)
+        }
     }
 }
 

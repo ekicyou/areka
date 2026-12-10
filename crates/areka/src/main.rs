@@ -11,9 +11,11 @@
 //! - 起動窓シーム（`ghost_session::prepare_ghost_windows`・`commit_ghost_windows`）と最初のゴーストの起動（`ghost_session::boot_ghost`）。
 //!   窓を開けない・起動中の印を書けないときは告知して終了コード 1。実 sink の結線が成立しなければ
 //!   `LogSink` へ倒れて続ける
+//! - WinUI3 の部品の土台（`reactor::install`）を起こす。待たずに次へ進み、使えなくても記録だけで続ける
 //! - `main` 自身が所有するメッセージループ（`app.run()`）。戻るのは `app_exit::quit_app` の終了の指示のとき
 //! - `run()` 復帰後の後始末（`finish_after_run`）: 降ろす（loop ticker → 終了統括 → seriko join）→ 起動中の印の始末
-//!   → 書いている最中の背景の仕事を待つ → 告知 → CPU 報告の最後の 1 枚。終了コードは最後に決める
+//!   → 書いている最中の背景の仕事を待つ → WinUI3 の部品の土台（reactor のスレッド）を止める（上限 3 秒・
+//!   答えは終了コードに混ぜない）→ 告知 → CPU 報告の最後の 1 枚。終了コードは最後に決める
 
 use bevy_ecs::prelude::*;
 use windows_core::Result;
@@ -56,8 +58,11 @@ mod tick_gate_config;
 
 mod mcp;
 mod menu;
+
 /// 乗算済み BGRA → 透過 PNG（MCP とオフラインの書き出しが共有）。
 mod png_image;
+/// WinUI3 の部品の土台（`areka-reactor`）を本体につなぐ窓口。
+mod reactor;
 
 /// アクタースレッドの役割名の宣言。
 /// `areka-actor` のスレッド開始フックを導入し、生成されるアクタースレッド 1 本ごとに
@@ -253,6 +258,8 @@ fn main() -> Result<()> {
     ghost_session::commit_ghost_windows(app.world().borrow_mut().world_mut(), prepared, seat);
     seat_extra_boot::boot_restored(app.world().borrow_mut().world_mut(), &restore);
     seat_extra_boot::boot_extras(app.world().borrow_mut().world_mut(), &opts.extra_ghosts);
+    // 起こすのを待たずにループへ進む（起動の上限は汲む系が見る）。
+    reactor::install(app.world().borrow_mut().world_mut());
 
     // `main` 所有のブロッキングメッセージループ。窓が 0 になっても戻らず、`app_exit::quit_app` の
     // 終了の指示で `run()` が戻る。失敗でも後始末は通すので `?` で抜けない。
@@ -285,8 +292,14 @@ fn main() -> Result<()> {
     } = after_run(app.world().borrow_mut().world_mut());
     // 降ろす途中の書き込みの失敗の受け手（OS のセッションの終了で処理済みなら `None`）。
     let late = write_failure::take_receiver(app.world().borrow_mut().world_mut());
+    // 閉包は World を握らないので、席と同じく先に取り出す（OS のセッションの終了で止めてあれば止める相手は無い）。
+    let reactor_desk = app
+        .world()
+        .borrow_mut()
+        .world_mut()
+        .remove_non_send::<reactor::ReactorDesk>();
 
-    // 後始末（降ろす → 印の始末 → 書いている最中の仕事を待つ → 告知 → 降ろした結果 → ④）を成否によらず 1 回通し、終了コードは最後に
+    // 後始末（降ろす → 印の始末 → 書いている最中の仕事を待つ → 土台を止める → 告知 → 降ろした結果 → ④）を成否によらず 1 回通し、終了コードは最後に
     // 決める。告知は降ろした後。① で loop ticker は止まっており、降ろす結果は告知の後で返すので ②③ が
     // 失敗しても告知は出る。利用者が閉じたらそのまま進む。
     finish_after_run(run, fault, move || {
@@ -328,6 +341,13 @@ fn main() -> Result<()> {
         // 書いている最中の背景の仕事を待つ（印の始末の後＝待つ間に終わらされても印は済んでいる）。
         closing.wait(exit_budget);
 
+        if let Some(mut desk) = reactor_desk {
+            desk.stop(areka_kanade::WaitBudget {
+                started: std::time::Instant::now(),
+                limit: reactor::STOP_LIMIT,
+            });
+        }
+
         // 告知を 1 つだけ選ぶ（出所の場面 → 印を消せない → 降ろす途中の失敗・抑止なら記録だけ）。
         let told = write_failure::tell_at_close(
             scene,
@@ -364,6 +384,7 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
         update_busy: update::desk::is_busy,
         install_busy: install::desk::is_busy,
         cue_sinks: seat_cues::cue_sinks,
+        stop_reactor: reactor::stop,
     };
 
 fn register_body_after_input(world: &mut World) {
@@ -371,6 +392,7 @@ fn register_body_after_input(world: &mut World) {
     install::register(world);
     update::register(world);
     mcp::register(world);
+    reactor::register(world);
 }
 
 fn bind_body_seat(world: &mut World, seat: areka_placement::seat::GhostSeatId) {

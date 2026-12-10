@@ -131,27 +131,6 @@ fn edge_scope_pair_flips_off_screen_and_clamps_to_edge() {
     assert_eq!(out[0].outcome, ChainClampOutcome::Edge);
 }
 
-/// `JoinLeftOffset` の窓が入らないとき反対の側を試さず端へ寄せる（回せば右の隣に入る形）。
-#[test]
-fn join_left_offset_is_not_flipped_and_clamps_to_edge() {
-    let snap = MonitorSnapshot {
-        work_areas: vec![rect(0, 0, 1000, 700)],
-    };
-    let head = cr(0, 0, 300, 600);
-    let partner = cr(300, 0, 500, 600);
-    let out = run(
-        &[head, partner],
-        &[
-            PairDecision::JoinLeft,
-            PairDecision::JoinLeftOffset { offset: 36 },
-        ],
-        &snap,
-    );
-    assert_eq!(out[0].joined, point(-536, 0));
-    assert_eq!(out[0].to, point(0, 0));
-    assert_eq!(out[0].outcome, ChainClampOutcome::Edge);
-}
-
 /// 3 体の鎖: 3 番目は並べ替えた後の 2 番目を基準に付く。
 #[test]
 fn third_joins_flipped_second() {

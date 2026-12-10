@@ -1,29 +1,55 @@
 //! SHIORI の資源の名前（固定の名前と番号つきの名前）。
 
+use std::sync::LazyLock;
+
 use crate::msg::EventId;
 
-/// 番号つきの資源名を運ぶ要求の記録の名札。
-pub(crate) const NUMBERED_RESOURCE_ORIGIN: &str = "char*.popupmenu.visible";
+/// 起動の先読みで聞く既定位置の語（`sakura.`・`kero.`・`char0.`・`char1.` × 4 語の 16 件・聞く順）。
+pub static BOOT_DEFAULT_POSITION_IDS: LazyLock<Vec<ResourceId>> = LazyLock::new(|| {
+    let fixed = [
+        "sakura.defaultx",
+        "sakura.defaulty",
+        "sakura.defaultleft",
+        "sakura.defaulttop",
+        "kero.defaultx",
+        "kero.defaulty",
+        "kero.defaultleft",
+        "kero.defaulttop",
+    ]
+    .map(ResourceId::Fixed);
+    let numbered = (0..2).flat_map(|scope| {
+        ["defaultx", "defaulty", "defaultleft", "defaulttop"].map(|word| {
+            ResourceId::char_default_position(scope, word).expect("既定位置の 4 語は作れる")
+        })
+    });
+    fixed.into_iter().chain(numbered).collect()
+});
 
 /// SHIORI の資源の名前。固定の名前は許可表で、番号つきの名前は型で許可の族を示す。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ResourceId {
     /// 許可表（`ALLOWED_RESOURCE_IDS`）で判定する固定の名前。
     Fixed(&'static str),
-    /// `char{n}.<名前>` の族の名前（[`ResourceId::popupmenu_visible`] だけが作る）。
+    /// `char{n}.<名前>` の族の名前（[`ResourceId::popupmenu_visible`] と [`ResourceId::char_default_position`] だけが作る）。
     Numbered(NumberedResource),
 }
 
-/// `char{n}.<名前>` の族の名前（今は `popupmenu.visible` だけ）。欄は外から組めない。
+/// `char{n}.<名前>` の族の名前。欄は外から組めない。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NumberedResource {
     wire: String,
+    origin: &'static str,
 }
 
 impl NumberedResource {
     /// SHIORI へ渡る綴り。
     pub fn as_str(&self) -> &str {
         &self.wire
+    }
+
+    /// 要求の記録の名札（作り手ごとに違う）。
+    pub fn origin(&self) -> &'static str {
+        self.origin
     }
 }
 
@@ -38,8 +64,28 @@ impl ResourceId {
             // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#char_2a.popupmenu.visible:1
             n => ResourceId::Numbered(NumberedResource {
                 wire: format!("char{n}.popupmenu.visible"),
+                origin: "char*.popupmenu.visible",
             }),
         }
+    }
+
+    /// `char{n}` の既定位置の語（`defaultx`・`defaulty`・`defaultleft`・`defaulttop`）の資源名。4 語以外は `None`。
+    pub fn char_default_position(scope: u32, word: &'static str) -> Option<ResourceId> {
+        let origin = match word {
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#char_2a.defaultx:1
+            "defaultx" => "char*.defaultx",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#char_2a.defaulty:1
+            "defaulty" => "char*.defaulty",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#char_2a.defaultleft:1
+            "defaultleft" => "char*.defaultleft",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#char_2a.defaulttop:1
+            "defaulttop" => "char*.defaulttop",
+            _ => return None,
+        };
+        Some(ResourceId::Numbered(NumberedResource {
+            wire: format!("char{scope}.{word}"),
+            origin,
+        }))
     }
 
     /// SHIORI へ渡る綴り。

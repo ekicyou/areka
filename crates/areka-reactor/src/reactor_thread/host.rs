@@ -1,0 +1,185 @@
+//! XAML の土台の窓。
+
+use std::ptr::null_mut;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use tracing::warn;
+use windows_core::{Interface, PCWSTR, w};
+
+use crate::api::ScreenPoint;
+use crate::bindings::{
+    ContentSizePolicy, CreateWindowExW, DefWindowProcW, DesktopWindowXamlSource, DestroyWindow,
+    GetModuleHandleW, Grid, HINSTANCE, HWND, HWND_TOPMOST, HorizontalAlignment,
+    IDesktopWindowXamlSource2, IFrameworkElement, IPanel, LPARAM, LRESULT, LWA_ALPHA,
+    RegisterClassExW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SetLayeredWindowAttributes,
+    SetWindowPos, ShowWindow, UINT, UnregisterClassW, VerticalAlignment, WM_CLOSE, WNDCLASSEXW,
+    WPARAM, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    WS_POPUP, WindowId,
+};
+
+const CLASS_NAME: PCWSTR = w!("areka-reactor-host");
+const HOST_SIZE: i32 = 2;
+
+/// 部品を載せる見えない窓と、その上の XAML の源・基準の要素。
+pub(super) struct XamlHost {
+    // Field order is the drop order: the XAML source must go before the window it is sited in.
+    _loaded: windows_core::EventRevoker,
+    _source: DesktopWindowXamlSource,
+    anchor: Grid,
+    window: HostWindow,
+}
+
+impl XamlHost {
+    /// 窓と XAML の源を作る。基準の要素が読み込まれたら `on_ready` を 1 回だけ呼ぶ。
+    ///
+    /// イベントの受け手は `Send + Sync` を求めるので、`on_ready` は何も抱えない関数に限る。
+    pub(super) fn create(on_ready: fn()) -> windows_core::Result<Self> {
+        let window = HostWindow::create()?;
+
+        let root = Grid::new()?;
+        let anchor = Grid::new()?;
+        let anchor_element = anchor.cast::<IFrameworkElement>()?;
+        anchor_element.SetWidth(1.0)?;
+        anchor_element.SetHeight(1.0)?;
+        anchor_element.SetHorizontalAlignment(HorizontalAlignment::Left)?;
+        anchor_element.SetVerticalAlignment(VerticalAlignment::Top)?;
+        root.cast::<IPanel>()?.Children()?.Append(&anchor)?;
+
+        let source = DesktopWindowXamlSource::new()?;
+        source.Initialize(WindowId {
+            value: window.hwnd as u64,
+        })?;
+        source
+            .cast::<IDesktopWindowXamlSource2>()?
+            .SetShouldConstrainPopupsToWorkArea(false)?;
+        source.SetContent(&root)?;
+        source
+            .SiteBridge()?
+            .SetResizePolicy(ContentSizePolicy::ResizeContentToParentWindow)?;
+
+        let fired = AtomicBool::new(false);
+        let loaded = anchor_element.Loaded(move |_, _| {
+            if !fired.swap(true, Ordering::Relaxed) {
+                on_ready();
+            }
+        })?;
+
+        Ok(Self {
+            _loaded: loaded,
+            _source: source,
+            anchor,
+            window,
+        })
+    }
+
+    /// 部品を出す基準の要素。
+    pub(super) fn anchor(&self) -> &Grid {
+        &self.anchor
+    }
+
+    /// 土台の窓のハンドル。
+    pub(super) fn hwnd(&self) -> HWND {
+        self.window.hwnd
+    }
+
+    /// 土台の窓を前面を取らずに画面の座標へ動かす。
+    pub(super) fn move_to(&self, at: ScreenPoint) -> windows_core::Result<()> {
+        // SAFETY: `hwnd` is the live window owned by `self.window` on this thread.
+        unsafe {
+            SetWindowPos(
+                self.window.hwnd,
+                HWND_TOPMOST,
+                at.x,
+                at.y,
+                0,
+                0,
+                (SWP_NOACTIVATE | SWP_NOSIZE) as u32,
+            )
+        }
+        .ok()
+    }
+}
+
+struct HostWindow {
+    hwnd: HWND,
+    instance: HINSTANCE,
+}
+
+impl HostWindow {
+    fn create() -> windows_core::Result<Self> {
+        // SAFETY: a null name asks for the module of the running executable.
+        let instance = unsafe { GetModuleHandleW(PCWSTR::null()) };
+        let class = WNDCLASSEXW {
+            cbSize: size_of::<WNDCLASSEXW>() as u32,
+            lpfnWndProc: Some(host_window_proc),
+            hInstance: instance,
+            lpszClassName: CLASS_NAME,
+            ..Default::default()
+        };
+        // SAFETY: `class` is fully initialised with the right cbSize and a static class name.
+        if unsafe { RegisterClassExW(&class) } == 0 {
+            return Err(windows_core::Error::from_thread());
+        }
+        // SAFETY: the class was just registered for `instance`; every other pointer is null,
+        // so the window has no owner, no parent and no menu.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                (WS_EX_LAYERED
+                    | WS_EX_TOOLWINDOW
+                    | WS_EX_NOACTIVATE
+                    | WS_EX_TRANSPARENT
+                    | WS_EX_TOPMOST) as u32,
+                CLASS_NAME,
+                PCWSTR::null(),
+                WS_POPUP,
+                0,
+                0,
+                HOST_SIZE,
+                HOST_SIZE,
+                null_mut(),
+                null_mut(),
+                instance,
+                null_mut(),
+            )
+        };
+        let window = Self { hwnd, instance };
+        if hwnd.is_null() {
+            return Err(windows_core::Error::from_thread());
+        }
+        // SAFETY: `hwnd` is the layered window just created on this thread.
+        unsafe { SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA as u32) }.ok()?;
+        // SAFETY: same live window; the return value is the previous visibility, not an error.
+        let _ = unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
+        Ok(window)
+    }
+}
+
+// An outside WM_CLOSE (taskkill without /F, Restart Manager) must not destroy the XAML island
+// under a running reactor: only the reactor's stop decides this window's lifetime.
+unsafe extern "system" fn host_window_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if msg == WM_CLOSE as UINT {
+        return 0;
+    }
+    // SAFETY: the arguments are the ones the system passed to this window procedure.
+    unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+}
+
+impl Drop for HostWindow {
+    fn drop(&mut self) {
+        if !self.hwnd.is_null() {
+            // SAFETY: `hwnd` was created by this thread in `create` and is destroyed once.
+            if !unsafe { DestroyWindow(self.hwnd) }.as_bool() {
+                warn!(error = %windows_core::Error::from_thread(), "[host::HostWindow] DestroyWindow failed");
+            }
+        }
+        // SAFETY: the class was registered for `instance` in `create` and its only window is gone.
+        if !unsafe { UnregisterClassW(CLASS_NAME, self.instance) }.as_bool() {
+            warn!(error = %windows_core::Error::from_thread(), "[host::HostWindow] UnregisterClassW failed");
+        }
+    }
+}

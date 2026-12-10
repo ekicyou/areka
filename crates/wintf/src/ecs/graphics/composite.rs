@@ -24,10 +24,11 @@ struct PixelReadState {
     last: Option<(u32, u32, u64, [u8; 4])>,
 }
 
-/// 描画面 1 枚の入れ物（描画面と同じ物理ピクセルの大きさ・合成の色空間の形式・α 掛け済み・96 DPI）。
+/// 描画面 1 枚の入れ物（描画面の物理ピクセルの大きさ・合成の色空間の形式・α 掛け済み・96 DPI）。
 pub(crate) struct SurfaceComposite {
-    /// 入れ物を作った DC（合成の色空間が変わったときに作り直す）。
+    /// 入れ物を作った DC（合成の色空間が変わったときと、使い回しで絵を伸ばすときに作り直す）。
     dc: ID2D1DeviceContext,
+    /// 縦横それぞれ `size` 以上（使い回しで縮めない）。`size` の外は読まない。
     bitmap: ID2D1Bitmap1,
     size: (u32, u32),
     /// 合成し終えた回数（0＝まだ）。
@@ -206,6 +207,48 @@ impl SurfaceComposite {
         self.size
     }
 
+    fn capacity(&self) -> (u32, u32) {
+        // SAFETY: 生きている絵の大きさを読むだけ。
+        let s = unsafe { self.bitmap.GetPixelSize() };
+        (s.width, s.height)
+    }
+
+    /// `dc` で作った入れ物か（装置を作り直した後の入れ物は使い回さない）。
+    pub(crate) fn made_by(&self, dc: &ID2D1DeviceContext) -> bool {
+        self.dc == *dc
+    }
+
+    /// 大きさ `size` の、まだ合成していない入れ物にする。絵に収まらないときだけ縦横それぞれ大きい方へ
+    /// 伸ばした絵を作り直し、1×1 の写し先とまとめの控えはそのまま使う。作れなければ `Err` で、呼び手が入れ物を捨てる。
+    pub(crate) fn reuse(&mut self, size: (u32, u32)) -> windows_core::Result<()> {
+        let cap = self.capacity();
+        if size.0 > cap.0 || size.1 > cap.1 {
+            let grown = (size.0.max(cap.0), size.1.max(cap.1));
+            let format = intermediate_format(self.tone.mode);
+            self.bitmap = create_bitmap(&self.dc, grown, format, D2D1_BITMAP_OPTIONS_TARGET)?;
+        }
+        self.size = size;
+        self.generation = 0;
+        self.pixel.get_mut().unwrap_or_else(|e| e.into_inner()).last = None;
+        *self.gpu_reads.get_mut() = 0;
+        self.prev_entries = None;
+        self.prev_root = None;
+        self.prev_scale = (0.0, 0.0);
+        self.presented = false;
+        self.present_lost.set(false);
+        Ok(())
+    }
+
+    /// 入れ物の絵のうち描画面に当たる範囲。
+    fn visible(&self) -> D2D_RECT_F {
+        D2D_RECT_F {
+            left: 0.0,
+            top: 0.0,
+            right: self.size.0 as f32,
+            bottom: self.size.1 as f32,
+        }
+    }
+
     pub(crate) fn generation(&self) -> u64 {
         self.generation
     }
@@ -265,7 +308,7 @@ impl SurfaceComposite {
     /// まだ合成していない入れ物にする（尺度の違う値を混ぜない）。作れなければ `Err` で、呼び手が入れ物を捨てる。
     pub(crate) fn set_tone(&mut self, tone: SurfaceTone) -> windows_core::Result<()> {
         if tone.mode != self.tone.mode {
-            let (bitmap, staging) = Self::storage(&self.dc, self.size, tone.mode)?;
+            let (bitmap, staging) = Self::storage(&self.dc, self.capacity(), tone.mode)?;
             self.bitmap = bitmap;
             *self.pixel.get_mut().unwrap_or_else(|e| e.into_inner()) = PixelReadState {
                 staging,
@@ -443,12 +486,12 @@ impl SurfaceComposite {
             dst.SetTransform(&Matrix3x2::identity());
             dst.Clear(Some(&D2D1_COLOR_F::default()));
         }
-        self.present(dst, offset, None);
+        self.present(dst, offset, &self.visible());
     }
 
-    /// 透明に塗った後の `dst` へ、入れ物（`src` があればその範囲）を写しの効果の列に通して `offset` へ描く。
+    /// 透明に塗った後の `dst` へ、入れ物の `src` の範囲を写しの効果の列に通して `offset` へ描く。
     /// 効果を作れなければ塗った透明のまま終え、写しを失った印を立てる。
-    fn present(&self, dst: &ID2D1DeviceContext, offset: POINT, src: Option<&D2D_RECT_F>) {
+    fn present(&self, dst: &ID2D1DeviceContext, offset: POINT, src: &D2D_RECT_F) {
         // shortcut: 写すたびに効果を作る、写しの時間が測りで目立ったら同じ装置の DC で使い回せるか確かめて入れ物に控える
         match present_image(dst, &self.bitmap, self.tone) {
             Ok(image) => {
@@ -460,7 +503,7 @@ impl SurfaceComposite {
                             x: offset.x as f32,
                             y: offset.y as f32,
                         }),
-                        src.map(|r| r as *const _),
+                        Some(src),
                         D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
                         D2D1_COMPOSITE_MODE_SOURCE_OVER,
                     );
@@ -497,7 +540,7 @@ impl SurfaceComposite {
                     x: offset.x as f32,
                     y: offset.y as f32,
                 }),
-                None,
+                Some(&self.visible()),
                 D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
                 D2D1_COMPOSITE_MODE_SOURCE_OVER,
             );
@@ -532,12 +575,12 @@ impl SurfaceComposite {
         self.present(
             dst,
             offset,
-            Some(&D2D_RECT_F {
+            &D2D_RECT_F {
                 left: rect.left as f32,
                 top: rect.top as f32,
                 right: rect.right as f32,
                 bottom: rect.bottom as f32,
-            }),
+            },
         );
         // SAFETY: Windows API 境界。上で積んだ切り抜きを外す。
         unsafe { dst.PopAxisAlignedClip() };
@@ -601,7 +644,15 @@ impl SurfaceComposite {
                 intermediate_format(mode),
                 D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
             )?;
-            staging.CopyFromBitmap(None, &self.bitmap, None).ok()?;
+            let src = D2D_RECT_U {
+                left: 0,
+                top: 0,
+                right: width,
+                bottom: height,
+            };
+            staging
+                .CopyFromBitmap(None, &self.bitmap, Some(&src))
+                .ok()?;
             let mut mapped = D2D1_MAPPED_RECT::default();
             staging.Map(D2D1_MAP_OPTIONS_READ, &mut mapped).ok()?;
             let rows: &[u8] = match height {
@@ -620,6 +671,12 @@ impl SurfaceComposite {
     #[cfg(test)]
     pub(crate) fn bitmap(&self) -> &ID2D1Bitmap1 {
         &self.bitmap
+    }
+
+    #[cfg(test)]
+    pub(crate) fn staging(&self) -> ID2D1Bitmap1 {
+        let state = self.pixel.lock().unwrap_or_else(|e| e.into_inner());
+        state.staging.clone()
     }
 
     #[cfg(test)]

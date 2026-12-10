@@ -12,7 +12,9 @@ use super::boot_event_tests::{self, a_rebooted, default_rebooted, request_switch
 use super::{SwitchInFlight, SwitchVerdict};
 use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
-use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use crate::ghost_switch_test_support::{
+    FakeShiori, SwitchRig, standard_script, with_boot_default_positions,
+};
 use crate::reload::{
     ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadStage, ReloadVerdict, request_reload,
 };
@@ -110,9 +112,10 @@ fn a_ghost_reload_reboots_with_no_boot_notice_but_with_the_information_notices()
             "起こす側に {absent}: {new:?}"
         );
     }
+    let boot_prefetch = with_boot_default_positions(["GET username"]);
     assert!(
         new.iter()
-            .all(|c| !c.starts_with("GET ") || c == "GET username"),
+            .all(|c| !c.starts_with("GET ") || boot_prefetch.contains(c)),
         "台詞を求める GET が 0 件: {new:?}"
     );
     for present in [
@@ -266,9 +269,10 @@ fn a_shiori_reload_keeps_the_windows_and_rebuilds_only_the_runtime() {
         "新しい SHIORI は OnInitialize(Ref0=reload): {new:?}"
     );
     let new = kinds(new);
+    let boot_prefetch = with_boot_default_positions(["GET username"]);
     assert!(
         new.iter()
-            .all(|c| !c.starts_with("GET ") || c == "GET username"),
+            .all(|c| !c.starts_with("GET ") || boot_prefetch.contains(c)),
         "台詞を求める GET が 0 件: {new:?}"
     );
     assert_eq!(count_event(&events, "reload_done"), 1, "{events:?}");

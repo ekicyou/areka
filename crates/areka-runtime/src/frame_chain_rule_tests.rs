@@ -1,9 +1,8 @@
 //! 鎖の規則の檻。
 //!
 //! 起動の並べ直し・隣り合いの印の保存・拡大率の後の詰め直しの 3 か所が、同じ規則で組を作る:
-//! ⑴ 鎖の前の窓は、自分より下の番号で、左右の辺に揃えない一番近いスコープ。⑵ 左の組は隙間 0 か
-//! そのスコープの `defaultx` の隙間で隣り合う（右の組は隙間 0 だけ）。⑶ 覚えた印 `left` は
-//! 鎖の前の窓の左に `defaultx` の隙間で付く。⑷ 詰め直しは、辺のスコープの隣に隙間 0 で付いていた窓を
+//! ⑴ 鎖の前の窓は、自分より下の番号で、左右の辺に揃えない一番近いスコープ。⑵ 隣り合うのは隙間 0（±2）の組
+//! だけで、`defaultx` で離れた組は印 `none`。⑶ 覚えた印 `left` は鎖の前の窓の左に隙間 0 で付く。⑷ 詰め直しは、辺のスコープの隣に隙間 0 で付いていた窓を
 //! その辺のスコープの隣へ付け直す。規則の説明は `areka_placement::chain_rule`。
 //!
 //! 窓は本番と同じく resolver の出力で生やす（`chain_finalize_align_tests` の `spawn_resolved`）。
@@ -72,59 +71,78 @@ fn change_scale_and_realign(world: &mut World, num: i32, den: i32) {
     realign_chain_once_with_source(&shown, GhostSeatId::FIRST, world);
 }
 
-/// `kero.defaultx,36` を記憶なしで起こすと、並べ終えた時点の保存は印 `left` を書き、
-/// 100% から 200% へ移っても 2 つの窓は重ならず、36 の隙間で並ぶ。
+/// `defaultx` の無い組は起動の確定で隙間 0 に並び、印 `left` で保存され、100% から 200% へ
+/// 移っても隙間 0 で付け直る。
 #[test]
-fn the_defaultx_gap_is_saved_as_left_and_survives_100_to_200() {
+fn a_gap_zero_pair_is_saved_as_left_and_rejoins_after_100_to_200() {
     let shown = sizes(&SPAWN[..2]);
-    let mut world = spawn_resolved(&[("kero.defaultx", "36")], &shown, 2);
+    let mut world = spawn_resolved(&[], &shown, 2);
     let store = PersistStore::fake();
     store.wire(&mut world);
 
     finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
-    assert_eq!(
-        left_gap(&world, 0, 1),
-        36,
-        "前提: 起動の並べ直しは 36 の隙間を残す"
-    );
+    assert_eq!(left_gap(&world, 0, 1), 0, "前提: 起動の確定は隙間 0");
     assert_eq!(
         store
             .load()
             .get(&PersistKey::WindowAdjacent { scope: 1 })
             .map(String::as_str),
         Some("left"),
-        "defaultx の隙間の組は印 left"
+        "隙間 0 の組は印 left"
     );
 
     change_scale_and_realign(&mut world, 2, 1);
 
+    assert_eq!(left_gap(&world, 0, 1), 0, "200% の後も隙間 0 で付け直る");
+    store.finish();
+}
+
+/// `defaultx` で離れた位置に置かれた組は隣り合いでなく、印 `none` で保存される。
+#[test]
+fn a_defaultx_separated_pair_is_saved_as_none() {
+    let shown = sizes(&[(500, 687), (300, 357)]);
+    let mut world = spawn_resolved(
+        &[("sakura.defaultx", "1000"), ("kero.defaultx", "36")],
+        &shown,
+        2,
+    );
+    let store = PersistStore::fake();
+    store.wire(&mut world);
+
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
+
+    assert!(
+        left_gap(&world, 0, 1).abs() > ADJACENT_TOLERANCE_PX,
+        "前提: defaultx の位置で離れている"
+    );
     assert_eq!(
-        left_gap(&world, 0, 1),
-        36,
-        "200% の後も defaultx の隙間で並ぶ（重なったまま残らない）"
+        store
+            .load()
+            .get(&PersistKey::WindowAdjacent { scope: 1 })
+            .map(String::as_str),
+        Some("none"),
+        "離れた組は印 none"
     );
     store.finish();
 }
 
-/// 記憶から戻した `defaultx` の隙間の組も、200% から 100% へ移った後に同じ隙間へ詰まる。
+/// 今までの印 `left` は、`defaultx` があっても隙間 0 で付け直り、200% から 100% へ移っても
+/// 隙間 0 のまま。
 #[test]
-fn a_remembered_defaultx_gap_pair_rejoins_after_200_to_100() {
+fn a_remembered_left_rejoins_at_gap_zero_and_after_200_to_100() {
     let shown = sizes(&SPAWN[..2]);
     let mut world = spawn_resolved(&[("kero.defaultx", "36")], &shown, 2);
-    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
     {
         let mut gw = world.first_seat_windows_mut();
-        assert!(gw.clear_default_char_pos(0));
         assert!(gw.clear_default_char_pos(1));
+        gw.set_remembered_adjacency(1, Some(AdjacencyMark::Left));
     }
+    finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
+    assert_eq!(left_gap(&world, 0, 1), 0, "覚えた left は隙間 0 で付く");
 
     change_scale_and_realign(&mut world, 1, 2);
 
-    assert_eq!(
-        left_gap(&world, 0, 1),
-        36,
-        "詰め直しは defaultx の隙間へ戻す"
-    );
+    assert_eq!(left_gap(&world, 0, 1), 0, "詰め直しも隙間 0");
 }
 
 /// 覚えた右の辺のスコープは、次の（記憶の無い）スコープの基準にならない。
@@ -476,12 +494,10 @@ fn a_lower_scope_attached_to_a_side_edge_scope_is_not_moved() {
     );
 }
 
-/// 本番の道で通す: `defaultx` ごとに、起動の確定（出ている幅が準備と違う）→
-/// 並べ終えた時点の保存 → 拡大率の後の詰め直し → 覚えた印 `left` での次の起動の確定が、どれも
-/// 鎖の前の窓の左に `defaultx` の隙間で置く。本体は右の辺から 1000 空けて置く（負の `defaultx` が
-/// 作業領域の端で切られないように）。
+/// 本番の道で通す: 起動の確定の保存と、覚えた印 `left` での次の起動の確定が、`defaultx` の値によらず同じ決めを
+/// 通す: 位置で置いた組は印 `none`、覚えた印 `left` は鎖の前の窓の左に隙間 0 で付く。
 #[test]
-fn every_world_path_keeps_the_defaultx_gap() {
+fn every_world_path_uses_gap_zero_for_a_remembered_left() {
     let real = [(500, 687), (300, 357)];
     let seen = [0, 2, 36, -36, -500].map(|default_x: i32| {
         let value = default_x.to_string();
@@ -491,22 +507,17 @@ fn every_world_path_keeps_the_defaultx_gap() {
         ];
         let shown = sizes(&real);
 
-        // 起動の確定（記憶なし）と、並べ終えた時点の保存。
         let mut world = spawn_resolved(&shell, &shown, 2);
         let store = PersistStore::fake();
         store.wire(&mut world);
         finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
-        let booted = left_gap(&world, 0, 1);
+        let apart = left_gap(&world, 0, 1).abs() > ADJACENT_TOLERANCE_PX;
         let mark = store
             .load()
             .get(&PersistKey::WindowAdjacent { scope: 1 })
             .cloned();
-        // 拡大率の後の詰め直し。
-        change_scale_and_realign(&mut world, 2, 1);
-        let realigned = left_gap(&world, 0, 1);
         store.finish();
 
-        // 次の起動: 記憶から戻した窓を、覚えた印 left で付け直す。
         let mut world = spawn_resolved(&shell, &shown, 2);
         {
             let mut gw = world.first_seat_windows_mut();
@@ -516,20 +527,14 @@ fn every_world_path_keeps_the_defaultx_gap() {
         finalize_chain_once_with(&shown, GhostSeatId::FIRST, &mut world);
         let remembered = left_gap(&world, 0, 1);
 
-        (default_x, booted, mark, realigned, remembered)
+        (default_x, apart, mark, remembered)
     });
-    let want = seen.clone().map(|(default_x, ..)| {
-        (
-            default_x,
-            default_x,
-            Some("left".to_owned()),
-            default_x,
-            default_x,
-        )
-    });
+    let want = seen
+        .clone()
+        .map(|(default_x, ..)| (default_x, true, Some("none".to_owned()), 0));
     assert_eq!(
         seen, want,
-        "(defaultx, 起動の確定, 保存の印, 詰め直し, 覚えた印の起動) の隙間"
+        "(defaultx, 位置で離れた, 保存の印, 覚えた印の起動の隙間)"
     );
 }
 

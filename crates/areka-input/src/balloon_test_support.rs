@@ -106,6 +106,7 @@ fn synth_boot_assets() -> BootAssets {
             // headless 純合成のバルーンは面画像を持たない＝背景色は既定の白。
             background_color: (255, 255, 255),
             name: String::new(),
+            props: Default::default(),
         }],
         resolver: SurfaceResolver::new(BTreeMap::new()),
         static_binds: areka_seriko::DefaultBinds::uniform(BindSet::default()),
