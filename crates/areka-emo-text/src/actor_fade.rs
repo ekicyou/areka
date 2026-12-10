@@ -13,7 +13,6 @@ use crate::state::ActorTextState;
 use crate::viewbox::LineGlyphFade;
 
 /// 薄れている途中の字を、配置の行ごとの（行の中の字の番号, 不透明度）の組へ直す。
-#[cfg_attr(not(test), expect(dead_code, reason = "提示がまだ呼ばない"))]
 pub(super) fn line_fades(
     state: &ActorTextState,
     default: RevealMode,

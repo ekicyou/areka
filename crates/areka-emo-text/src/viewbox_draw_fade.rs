@@ -88,8 +88,16 @@ pub(super) struct FadeMark {
 }
 
 impl ViewboxExecutor {
+    /// 焼いた（残りの絵, 字の絵）の累計（テストだけの読み口）。
+    #[cfg(test)]
+    pub(crate) fn fade_bakes(&self) -> (usize, usize) {
+        (
+            self.fade_pictures.rest_bakes,
+            self.fade_pictures.glyph_bakes,
+        )
+    }
+
     /// このフレームの行ごとの薄れている途中の字を渡す（空なら今と同じ道）。
-    #[cfg_attr(not(test), expect(dead_code, reason = "提示がまだ渡さない"))]
     pub(crate) fn set_line_fades(&mut self, fades: Vec<LineGlyphFade>) {
         self.line_fades = fades;
     }

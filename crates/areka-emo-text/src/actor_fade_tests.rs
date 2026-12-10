@@ -381,3 +381,64 @@ fn fading_does_not_change_visible_counts_or_choice_hits() {
         "薄れている途中の選択肢の行が当たりの写しにある"
     );
 }
+
+/// その場所の（行の記録の回数, 配置の作り直しの回数, 残りの絵を焼いた回数, 字の絵を焼いた枚数）の累計。
+fn draw_counts(rt: &TextLayerRuntime, place: &PlaceKey) -> (u64, u32, usize, usize) {
+    let render = &rt.surfaces[place];
+    let (rest, glyph) = render.executor.fade_bakes();
+    (
+        render.executor.stats().line_records,
+        render.frame_rebuilds,
+        rest,
+        glyph,
+    )
+}
+
+/// キーも指示も無い台本では、行の記録と配置の作り直しは字が足されたフレームだけで、焼き分けは 1 度も無い。
+#[test]
+fn the_default_path_records_only_on_frames_that_add_glyphs_and_never_splits() {
+    let (mut world, window, slot) = com_world();
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    rt.register_actor(
+        ActorKey::from("0"),
+        TextSlotBinding::new(slot, window, 1.0, (120, 60), (120, 60)),
+        ResolvedBalloonText::resolve(&geo_model(), (120, 60)),
+    );
+    // 1 字 50ms: 0ms・50ms・100ms に 1 字ずつ足される。
+    rt.apply_cue(&cue("0", ms(0), CueCommand::Text("アヒル".into())));
+    let place = balloon("0");
+    for t in [0, 20, 60, 80, 110, 300, 600] {
+        present_frame(&mut rt, &mut world, at_ms(t)).expect("提示");
+    }
+    assert_eq!(draw_counts(&rt, &place), (3, 3, 0, 0));
+}
+
+/// 薄れている途中のフレームは字の絵を焼いて置き、薄れ切ったフレームで今の道の記録 1 回へ戻る。
+#[test]
+fn a_fading_glyph_is_drawn_and_the_settled_frame_returns_to_the_default_path() {
+    let (mut world, mut rt, _) = fading_balloon();
+    let place = balloon("0");
+    present_frame(&mut rt, &mut world, at_ms(10)).expect("提示");
+    let fading = draw_counts(&rt, &place);
+    assert_eq!(
+        (fading.2, fading.3),
+        (1, 1),
+        "3 字は同じ不透明度の 1 組: 残りの絵 1・字の絵 1"
+    );
+
+    present_frame(&mut rt, &mut world, at_ms(60)).expect("提示");
+    let opacity_only = draw_counts(&rt, &place);
+    assert_eq!(
+        (opacity_only.2, opacity_only.3),
+        (fading.2, fading.3),
+        "不透明度だけのフレームは焼かない"
+    );
+
+    present_frame(&mut rt, &mut world, at_ms(100)).expect("提示");
+    let settled = draw_counts(&rt, &place);
+    assert_eq!(
+        (settled.0, settled.2, settled.3),
+        (opacity_only.0 + 1, fading.2, fading.3),
+        "薄れ切ったフレームは今の道の記録 1 回で、焼かない"
+    );
+}
