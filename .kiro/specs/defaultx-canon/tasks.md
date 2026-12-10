@@ -180,7 +180,7 @@
   - _Requirements: 8.5_
 
 - [ ] 7. 文書・台帳・同梱の emo2
-- [ ] 7.1 (P) 互換の判断の表を新しい読みに書き直す
+- [x] 7.1 (P) 互換の判断の表を新しい読みに書き直す
   - `doc/COMPAT_ARCHITECTURE.md` §8 の鎖の決まりの行と、詰め直しの対象の行・隣り合いの印の行を、隙間 0・位置で置く・`left` は隙間 0 で付け直すへ書き直し、ukadoc との違いが残るならその行に書く。自分の行だけを触る
   - 置き換えた完了 spec の要件（`areka-P0-window-placement` 2.10・`areka-P0-scope-chain-gap` 2.8）と裁定（485・494 ⑵⑶・513・514）を名指しし、根拠の表（K1〜K7・H1〜H3）が spec の文書に残っていることを確かめる
   - _Boundary: doc COMPAT_ARCHITECTURE_
