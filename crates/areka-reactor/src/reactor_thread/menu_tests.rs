@@ -1,0 +1,101 @@
+use std::cell::RefCell;
+
+use log_capture_kit::capture;
+
+use super::*;
+
+#[test]
+fn a_picked_item_is_selected_once_when_the_menu_closes() {
+    let mut verdict = Verdict::default();
+    verdict.begin(1);
+    verdict.pick(1, ItemId(42));
+    assert_eq!(verdict.closed(1), Some(PartEnd::Selected(ItemId(42))));
+    assert_eq!(verdict.closed(1), None);
+}
+
+#[test]
+fn a_menu_closed_without_a_pick_is_dismissed() {
+    let mut verdict = Verdict::default();
+    verdict.begin(1);
+    assert_eq!(verdict.closed(1), Some(PartEnd::Dismissed));
+}
+
+#[test]
+fn signals_for_another_ticket_leave_the_open_menu_alone() {
+    let mut verdict = Verdict::default();
+    verdict.begin(2);
+    verdict.pick(1, ItemId(9));
+    assert_eq!(verdict.closed(1), None);
+    assert!(verdict.is_open(2));
+    assert_eq!(verdict.closed(2), Some(PartEnd::Dismissed));
+}
+
+#[test]
+fn a_retired_menu_gets_no_second_outcome_when_it_closes_later() {
+    let mut verdict = Verdict::default();
+    verdict.begin(1);
+    verdict.pick(1, ItemId(3));
+    assert_eq!(verdict.retire(), Some(1));
+    assert_eq!(verdict.closed(1), None);
+    assert_eq!(verdict.retire(), None);
+}
+
+#[test]
+fn an_abandoned_menu_gets_no_outcome_when_it_closes() {
+    let mut verdict = Verdict::default();
+    verdict.begin(1);
+    assert!(verdict.abandon(1));
+    assert!(!verdict.abandon(1));
+    assert_eq!(verdict.closed(1), None);
+    assert!(!verdict.is_open(1));
+}
+
+#[test]
+fn the_largest_popup_rectangle_is_taken_as_the_shown_menu() {
+    let small = RECT {
+        left: 0,
+        top: 0,
+        right: 10,
+        bottom: 10,
+    };
+    let menu = RECT {
+        left: 100,
+        top: 200,
+        right: 260,
+        bottom: 248,
+    };
+    assert_eq!(largest(&[small, menu]), Some(menu));
+    assert_eq!(largest(&[]), None);
+}
+
+thread_local! {
+    static REPORTED: RefCell<Vec<(Ticket, PartEnd)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn record(ticket: Ticket, end: PartEnd) {
+    REPORTED.with_borrow_mut(|reported| reported.push((ticket, end)));
+}
+
+#[test]
+fn a_failed_job_reports_failed_and_logs_one_error() {
+    let part = MenuPart::new(record);
+    let ((), events) = capture(|| fail(7, "open", "the menu has no items".to_string()));
+    assert_eq!(
+        REPORTED.take(),
+        vec![(
+            7,
+            PartEnd::Failed {
+                detail: "the menu has no items".to_string()
+            }
+        )]
+    );
+    let errors: Vec<_> = events
+        .iter()
+        .filter(|e| e.level == tracing::Level::ERROR)
+        .collect();
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].field_str("event"), Some("reactor_job_failed"));
+    drop(part);
+    fail(8, "open", "after teardown".to_string());
+    assert!(REPORTED.take().is_empty());
+}

@@ -14,6 +14,7 @@ pub(crate) struct RunDirs {
     run: PathBuf,
     root: PathBuf,
     profile: PathBuf,
+    temp: PathBuf,
     sample: Option<SampleRoot>,
 }
 
@@ -29,7 +30,8 @@ impl RunDirs {
         let run = dir.path().to_path_buf();
         let root = run.join("root");
         let profile = run.join("profile");
-        for path in [&root, &profile] {
+        let temp = run.join("temp");
+        for path in [&root, &profile, &temp] {
             std::fs::create_dir_all(path)
                 .unwrap_or_else(|err| panic!("回の置き場: {} ({err})", path.display()));
         }
@@ -42,6 +44,7 @@ impl RunDirs {
             run,
             root,
             profile,
+            temp,
             sample,
         }
     }
@@ -59,6 +62,11 @@ impl RunDirs {
     /// 記憶の置き場（`<回>\profile`）。
     pub(crate) fn profile(&self) -> &Path {
         &self.profile
+    }
+
+    /// 子の一時フォルダ（`<回>\temp`）。
+    pub(crate) fn temp(&self) -> &Path {
+        &self.temp
     }
 
     /// 子の標準出力のファイルの場所（`<回>\stdout.log`）。

@@ -101,6 +101,19 @@ pwsh -NoProfile -File tools/sync-helpers.ps1
 
 実機の試験は本物の窓を出し、CPU と GPU を使う。負荷の走り（`areka-test-binary-stability` の走行）と同じ時間に回すと、両方の結果が乱れるので重ねない。実機の試験を 1 本ずつ回す机のことは、机の貸し出しの手順書 `doc/impl-watch.md` を見る。
 
+### 通知領域の土台の実機の確かめ
+
+本物の Windows App Runtime の上で土台を起こす試験は `crates/areka/tests/reactor_real_run.rs`。環境変数 `AREKA_REACTOR_REAL_RUN=1` を置いたときだけ子を起こし、置かないときは素通りする（常時の `cargo test -p areka` では回らない）。回す前に排他テストの机を借りる（`doc/impl-watch.md`）。子の根・記憶の置き場・一時の置き場は、すべてそのワークツリーの `target\` の下に置く。
+
+```powershell
+$env:AREKA_REACTOR_REAL_RUN="1"; cargo test -p areka --test reactor_real_run -- --test-threads=1 --nocapture
+```
+
+- 1 回でおよそ 1 分かかる。1 本ずつ回し（`--test-threads=1`）、ほかの実機の試験や負荷の走りと重ねない
+- 使える（ロックされていない）デスクトップと、前面の窓が要る。`pick` は出た部品の矩形の中を `SendInput` で押すので、画面が使えない時刻（席を外した後など）は、子を立てる前に前面の窓が無いことで止まる
+- 子は、ふだんは Windows App Runtime が「無い」ものとして立つ。本物の土台を起こすのは、この試験の「在る」側の走り（`present_` で始まる 3 本）だけ。「無い」側の走り（`absent_cycle`）は既定のまま立てて、使えないことの記録と終了コード 0 を確かめる
+- 1 本だけ回すときは名前を足す（例: `present_pick`）
+
 ### emo2 の実機の試験とくり返し
 
 emo2 の検体を本物の areka で起こす試験は 2 本ある。どちらも環境変数で明示したときだけ子を起こし、明示しなければ素通りする（常時の `cargo test -p areka` では回らない）。回す前に排他テストの机を借りる（`doc/impl-watch.md`）。1 本ずつ回し、ほかの実機の試験や負荷の走りと重ねない。回す前に、回す回数と所要時間の見込みを示しておく。

@@ -1,0 +1,22 @@
+[package]
+name = "areka-reactor"
+workspace = "../.."
+description = "WinUI3 component foundation for areka on windows-reactor (reactor thread, bridge, XAML host window, private WinUI3 bindings)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false # areka 本体の部品・areka の中でしか意味を持たない
+repository.workspace = true
+
+[dependencies]
+areka-actor = { path = "../areka-actor" }
+# プレビューの版なので = で固定する（版を上げるときは tech.md の確かめを通す）。
+windows-reactor = "=0.101.0"
+windows-core = { workspace = true }
+windows-collections = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+log-capture-kit = { path = "../log-capture-kit" }
+temp-path-kit = { path = "../temp-path-kit" }

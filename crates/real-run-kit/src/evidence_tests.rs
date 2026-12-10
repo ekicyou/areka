@@ -7,7 +7,7 @@ use super::*;
 fn failed_finish_keeps_run_dir_and_sample_copy() {
     let mut dirs = RunDirs::create(Some("emo2"));
     let run = dirs.run().to_path_buf();
-    assert!(dirs.root().is_dir() && dirs.profile().is_dir());
+    assert!(dirs.root().is_dir() && dirs.profile().is_dir() && dirs.temp().is_dir());
     assert_eq!(dirs.stdout_log(), run.join("stdout.log"));
     assert_eq!(dirs.stderr_log(), run.join("stderr.log"));
     let copy = dirs

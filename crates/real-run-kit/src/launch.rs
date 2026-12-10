@@ -48,6 +48,7 @@ pub struct RealRun {
     env: Vec<(OsString, OsString)>,
     args: Vec<OsString>,
     shiori_host: bool,
+    real_reactor_runtime: bool,
 }
 
 impl RealRun {
@@ -65,6 +66,7 @@ impl RealRun {
             env: Vec::new(),
             args: Vec::new(),
             shiori_host: true,
+            real_reactor_runtime: false,
         }
     }
 
@@ -132,6 +134,12 @@ impl RealRun {
         self
     }
 
+    /// 本物の土台を起こす（既定の `AREKA_REACTOR_RUNTIME=absent` を渡さず、開発者の環境の値も外す）。
+    pub fn real_reactor_runtime(mut self) -> RealRun {
+        self.real_reactor_runtime = true;
+        self
+    }
+
     /// 仲介を揃える → 置き場と写しを作る → `before_spawn` → 子を起こす、の順で起こす。
     ///
     /// # Panics
@@ -175,7 +183,7 @@ impl RealRun {
             .map(|p| p.as_path())
             .collect();
         let profile = self.profile_dir.as_deref().unwrap_or(dirs.profile());
-        let mut cmd = self.child_command(&positional, &r.root, profile, port);
+        let mut cmd = self.child_command(&positional, &r.root, profile, dirs.temp(), port);
         cmd.stdin(Stdio::null())
             .stdout(log_file(&dirs.stdout_log()))
             .stderr(log_file(&dirs.stderr_log()));
@@ -221,6 +229,7 @@ impl RealRun {
         positional: &[&Path],
         root: &Path,
         profile: &Path,
+        temp: &Path,
         port: u16,
     ) -> Command {
         let mut cmd = Command::new(abs(&self.areka_exe));
@@ -237,7 +246,14 @@ impl RealRun {
                 "AREKA_APP_SMOKE_EXIT_MS",
                 self.limits.safety_exit.as_millis().to_string(),
             )
-            .env("RUST_LOG", rust_log);
+            .env("RUST_LOG", rust_log)
+            .env("TEMP", abs(temp))
+            .env("TMP", abs(temp));
+        if self.real_reactor_runtime {
+            cmd.env_remove("AREKA_REACTOR_RUNTIME");
+        } else {
+            cmd.env("AREKA_REACTOR_RUNTIME", "absent");
+        }
         for (k, v) in &self.env {
             cmd.env(k, v);
         }

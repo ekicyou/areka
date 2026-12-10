@@ -54,6 +54,8 @@ areka-emo-text = { path = "../areka-emo-text" }
 areka-sakura = { path = "../areka-sakura" }
 # アクター通信の原語（MCP・メニュー・インストールと更新の机と作業スレッド・スレッドの役割）。
 areka-actor = { path = "../areka-actor" }
+# WinUI3 の部品の土台（reactor のスレッド・橋）。
+areka-reactor = { path = "../areka-reactor" }
 # 合図の型（インストールと更新の告知）。
 dola = { path = "../dola" }
 # 描画コマンドの契約型と presenter（MCP の dump_surface・書き出し・examples/emo-present.rs）。

@@ -81,6 +81,7 @@ pub(crate) const RECORDING: BodySystems = BodySystems {
         record("cue_sinks", world);
         (NO_BODY.cue_sinks)(world)
     },
+    stop_reactor: |world, _| record("stop_reactor", world),
 };
 
 /// 同じスレッドで前に走ったテストの印の読み手・記録・忙しさの答えを戻す。

@@ -2,6 +2,7 @@
 
 use areka_ghost::GhostRuntime;
 use areka_ghost::sink::{BootCueSink, DiscardSink};
+use areka_kanade::WaitBudget;
 use areka_placement::seat::GhostSeatId;
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
@@ -35,6 +36,8 @@ pub struct BodySystems {
     pub install_busy: fn(&World) -> bool,
     /// 受け口の列の 9・10 番目（インストール・更新の順）。
     pub cue_sinks: fn(&World) -> [Box<dyn BootCueSink>; 2],
+    /// 背景の書き込みの待ちの直後に、同じ予算の残りで WinUI3 の部品の土台を止める。
+    pub stop_reactor: fn(&mut World, WaitBudget),
 }
 
 /// 席を据えたときの結線の移し（入力の結線 → 説明書 → 本体の結線の順）。
@@ -83,6 +86,7 @@ pub(crate) const NO_BODY: BodySystems = BodySystems {
     update_busy: |_| false,
     install_busy: |_| false,
     cue_sinks: |_| [Box::new(DiscardSink::new()), Box::new(DiscardSink::new())],
+    stop_reactor: |_, _| {},
 };
 
 #[cfg(test)]

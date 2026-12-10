@@ -52,8 +52,20 @@ fn other_actor_names_map_to_the_actor_role() {
 }
 
 #[test]
+fn reactor_thread_maps_to_the_reactor_actor_role() {
+    assert_eq!(role_for_actor_name("reactor"), "actor:reactor");
+}
+
+#[test]
 fn every_mapped_role_is_in_the_fixed_vocabulary() {
-    for name in ["ticker", "loop-ticker", "emo-text", "kanade", "seriko"] {
+    for name in [
+        "ticker",
+        "loop-ticker",
+        "emo-text",
+        "kanade",
+        "seriko",
+        "reactor",
+    ] {
         let role = role_for_actor_name(name);
         assert!(
             is_known_role(&role),
