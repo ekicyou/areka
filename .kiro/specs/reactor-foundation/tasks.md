@@ -230,7 +230,7 @@
   - _Dispatch: standard — 上流のソースを読んで見積もりと事実をまとめる_
   - _Requirements: 10.3, 10.4, 10.5_
 
-- [ ] 7. 全体テストで締める
+- [x] 7. 全体テストで締める
   - `tools/test-all.ps1 -License` を回し、全部の段（新しい crate・`bindings drift check`・`bindings api guard`・ライセンス）が緑。Windows App Runtime の在る机でも、全体テストの間に WinUI3 の窓・部品・通知領域のアイコンが出ない（子は既定で「使えない」）
   - `tools/package.ps1` の配布 zip のファイルの一覧が 6.3 で `measurements.md` に控えたこの spec の前の一覧と同じ（winmd もランタイムも入らない）で、`crates/areka/src/menu/` に変更が無い
   - _Depends: 6.1, 6.2, 6.3, 6.4_
@@ -256,3 +256,4 @@
 - 5.1: 実機の確かめは `crates/areka/tests/reactor_real_run.rs`（門 `AREKA_REACTOR_REAL_RUN`）。点は主モニタの作業域の 3 分の 1・「近く」は矩形を 64 px 広げて点を含み、かつ矩形の幅と高さが作業域の半分以下。安全の終了 60 秒・待ちの上限 120 秒で 1 本およそ 1 分。止めは `waited_ms` つきの `reactor_stop` だけを数える。受け口の窓は題 `windows-notifyicon` で見る（クラス名でない）。
 - 5.2: 実機の前提は 4 件と見えない登録の答えが全部「通った」（measurements.md）。走りの中で見つけた 2 件: 土台の窓が外からの `WM_CLOSE`（`taskkill` の /F なし）で島ごと壊れていた → 自前の窓手続きで `WM_CLOSE` を捨てる（`0ff11124a`）／見えない登録の確かめは `Shell_NotifyIconGetRect` が見えない登録に `S_FALSE` と 0 の矩形を返す（`is_err()` では判じられない・`S_OK` かつ空でない矩形を「場所が在る」とする）。`pick` は前面の窓の在る画面でしか回せない（無い時刻は子を立てる前に落ちる）。上流の通知領域の受け口の窓も外からの `WM_CLOSE` で壊れうる（ソースの読みだけ・upstream.md）。
 - 6.3: 測りの道具は measurements.md の付録 A（`target\` の下に写して回す）。`perf(process)` はメモリを出さないので待機のメモリは OS の WorkingSet64／PrivateMemorySize64 で読む。土台ありの待機のメモリは WS 約 +63 MB・private 約 +40 MB（伸びはしない）。配布 zip の名の一覧は spec の前（6281e3bc1）と同じ。
+- 7: 全体テストの初回は log-capture-kit の見張り（一時フォルダの入口・生成した束縛の数）で赤。製品の一時の置き場は temp_path_guard_test の例外表へ ProcessUnique で載せる（temp-path-kit は dev 専用）。束縛を足したら workspace_scan の GENERATED_BINDINGS_COUNT も足す。dump_balloon_gpu_tests の矢印の試験は負荷の下で 1 回だけ赤（この spec の外・走り直しで緑）。
