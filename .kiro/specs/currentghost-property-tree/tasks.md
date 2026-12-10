@@ -185,3 +185,4 @@
 - 起動のスコープは `wire_runtime` が先に表へ入れるので、切り替えの後の表は新しいゴーストのバルーンの名前を最初から持つ（「値なし」を期待した試験は名前を期待する形へ直した）
 - 切り替えの後始末の試験は頭の無い切り替えの足場（`rig_on`＋`run_switch_phase`）で回す。表示の面と定義は GPU に依らず、GPU が要るのは `char_width` だけ
 - 範囲外: 頼まれた面が新しいバルーンにも無いとき、seriko の絵が出ない件（`apply_replace`）は設計どおり完了の時に起票する
+- 完了時の棚卸: その場で解決 0 件・申し送り 1 件（`currentghost-property-others` の brief へ、`currentghost.balloon.*` の読み手の形の重なりの確かめ）・起票 1 件（`balloon-switch-missing-face`＝上の範囲外の件。直し方が複数あり裁定が要るため）

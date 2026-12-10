@@ -101,3 +101,9 @@
 
 - kanade の状態の問い合わせ `KanadeMsg::StatusQuery` の返事は、`ExecutionStatus::render` の文字列から `areka_kanade::StatusQueryReply`（SHIORI と同じ状態の語 `status` と、台本が忙しいかの `script_busy`）に替わった。MCP の `get_status` だけが `render()` で `scriptbusy` を末尾に付けて答える。
 - `currentghost.status` は `StatusQueryReply` でなく `ExecutionStatus`（SHIORI の `Status` と同じ値）から作る、と mcp-ssp-catch-up の設計で決めた（`.kiro/specs/completed/mcp-ssp-catch-up/design.md` の Revalidation Triggers）。`scriptbusy` は SSP の MCP の語で、プロパティの値には入れない。上の「`get_status.rs` が `ExecutionStatus::render` の値を返している」は古い。
+
+## 申し送り（currentghost-property-tree より・2026-12-10）
+
+- `currentghost.balloon.scope(ID).*` の 13 項目と `currentghost.balloon.` の名前の値 6 つの読み手は、`areka-session` の `ghost_session_balloon_props.rs` が `currentghost.balloon.scope(*).<項目>` などの形で登録した。本 spec が `currentghost.balloon.mousecursor.*` など `currentghost.balloon.*` の下に読み手を足すときは、形が重ならないことを確かめる（`currentghost-property-tree` の design.md の Revalidation Triggers の最後の行）。
+- 面ごとの値の表は `areka-runtime` の `BalloonPropsTable` で、読み手は `RuntimeWiring::property_tables()` から複製を受ける。scope の幾何など、本 spec が UI の事実を読む値を足すときの持ち方の例になる（読みは UI も seriko も待たない）。
+- 網羅台帳 `property.toml` で本 spec が持ち主の行は 38 行に直した（`currentghost-property-tree` の着地時）。
