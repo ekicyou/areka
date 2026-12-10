@@ -10,12 +10,12 @@
 // =============================================================================
 
 use super::test_support::{
-    PerTargetSizes, SPAWN_SIZE_0, SPAWN_SIZE_1, capture_logs, count_level, placement_basis, pos_of,
-    resnap_world, settled_sizes, size_of,
+    PerTargetSizes, SPAWN_SIZE_0, SPAWN_SIZE_1, capture_logs, count_level, pos_of, resnap_world,
+    settled_sizes, size_of,
 };
 use super::*;
 use areka_placement::seat::GhostSeatId;
-use areka_placement::seat_windows::SeatStateForTest as _;
+use areka_placement::seat_windows::{SeatStateForTest as _, SeatWindowsForTest as _};
 
 use crate::move_cue::{apply_move_directive, parse_move_directive};
 use areka_placement::chain_finalize::{
@@ -32,13 +32,16 @@ use wintf::ecs::{Point, SizeI};
 // 駆動して隣接を回復する
 // -----------------------------------------------------------------------------
 
-/// 実表示寸が確定したフレームで連鎖を解き直し、後続スコープだけを動かして隙間 0 にする。
+/// 実表示寸が確定したフレームで、記憶の無い既定のままの鎖の頭を出ている幅で主の作業領域の右端へ
+/// 解き直し、後続スコープをその左に隙間 0 で付ける。
 ///
 /// フィクスチャの spawn 位置は scope0 `[1483, 1917]`・scope1 `[1049, 1327]` で 156px 空いて
-/// いる。確定後は scope1 の右端が scope0 の左端に一致する。
+/// いる。主の作業領域の右端は 2574 なので、確定後は scope0 が `2574 − 434 = 2140`、scope1 が
+/// `2140 − 278 = 1862`。
 #[test]
-fn finalize_closes_the_gap_by_moving_the_follower_only() {
-    let (mut world, gw) = resnap_world();
+fn finalize_puts_the_untouched_head_on_the_right_edge_and_joins_the_follower() {
+    let mut world = super::shared_test_support::bare_world();
+    let gw = world.first_seat_windows().clone();
     let char0 = gw.char_window(0).unwrap();
     let char1 = gw.char_window(1).unwrap();
     assert_eq!(
@@ -51,37 +54,40 @@ fn finalize_closes_the_gap_by_moving_the_follower_only() {
         Some(1049),
         "前提: scope1 の spawn 位置（隣接していない）"
     );
+    let y0_before = pos_of(&world, char0).map(|p| p.y);
     let y1_before = pos_of(&world, char1).map(|p| p.y);
 
     finalize_chain_once_with(&settled_sizes(), GhostSeatId::FIRST, &mut world);
 
     assert_eq!(
         pos_of(&world, char0).map(|p| p.x),
-        Some(1483),
-        "起点スコープは動かさない（接地点は不変・7.2）"
+        Some(2140),
+        "鎖の頭は出ている幅で主の作業領域の右端へ（2574 − 434）"
     );
     assert_eq!(
         pos_of(&world, char1).map(|p| p.x),
-        Some(1205),
-        "new_x = 1483 − 278（前スコープ左端 − 自スコープ幅）"
+        Some(1862),
+        "new_x = 2140 − 278（前スコープ左端 − 自スコープ幅）"
     );
     assert_eq!(
-        pos_of(&world, char1).map(|p| p.y),
-        y1_before,
-        "Y は動かさない（下端吸着は再アンカーが保つ・7.2）"
+        (
+            pos_of(&world, char0).map(|p| p.y),
+            pos_of(&world, char1).map(|p| p.y)
+        ),
+        (y0_before, y1_before),
+        "Y は動かさない（下端吸着は再アンカーが保つ）"
     );
-    // 隣接不変量: scope1 の右端＝scope0 の左端。
     let origin_x = pos_of(&world, char0).map(|p| p.x).unwrap();
     let follower_x = pos_of(&world, char1).map(|p| p.x).unwrap();
     let follower_width = size_of(&world, char1).unwrap().width;
     assert_eq!(
         origin_x - (follower_x + follower_width),
         0,
-        "確定後は隙間 0（areka-P0-scope-chain-gap 7.1）"
+        "確定後は隙間 0"
     );
     assert!(
         world.first_seat_state::<ChainFinalized>().is_some(),
-        "確定標識が立つ（7.4）"
+        "確定標識が立つ"
     );
 }
 
@@ -451,9 +457,9 @@ fn stalled_finalize_reports_the_reason_exactly_once() {
 /// areka 自身の理由（再アンカーが未 landing）で、数えられる側の待ちでも内側なら無音であることを見る。
 #[test]
 fn finalize_within_the_bounded_wait_emits_no_diagnostic() {
-    let (mut world, gw) = resnap_world();
-    // 正常な起動は並べ直しの材料を置いている（無ければ確定が警告を 1 行出す）。
-    world.put_first_seat_state(placement_basis(Default::default(), 2));
+    // 正常な起動は並べ直しの材料と主のモニタを持つ（無ければ確定が警告を 1 行出す）。
+    let mut world = super::shared_test_support::bare_world();
+    let gw = world.first_seat_windows().clone();
     let stuck = PerTargetSizes::new([(0, Some((500, 687))), (1, Some(SPAWN_SIZE_1))]);
 
     let logs = capture_logs(|| {
@@ -480,8 +486,8 @@ fn finalize_within_the_bounded_wait_emits_no_diagnostic() {
     );
     assert_eq!(
         pos_of(&world, gw.char_window(1).unwrap()).map(|p| p.x),
-        Some(1205),
-        "前提: 確定は通常どおり隣接を回復している"
+        Some(2574 - 434 - 278),
+        "前提: 確定は通常どおり鎖の頭を作業領域の右端へ解き直し、隣接を回復している"
     );
 }
 

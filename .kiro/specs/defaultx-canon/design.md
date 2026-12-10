@@ -267,6 +267,7 @@ sequenceDiagram
 | 6.5 | 追随の寄せは隙間 0 | WorkAreaClamp | `JoinLeftOffset` の腕の削除 | — |
 | 6.6 | 裁定 485・494⑵⑶・513・514 の置き換え | ChainRule（説明）, Testing | テストの引き直し | — |
 | 6.7 | キーに関わらない所は変えない | ChainRule | `joins`・`prev`・`edge_partner` 据え置き | — |
+| 6.8 | 既定のままの鎖の頭を出ている幅で右端へ解き直す | ChainRule | `boot_chain`（`resolve_default_positions`・`untouched_head`） | 起動 |
 | 7.1 | 記憶があれば記憶 | Persist, ShioriDefaults | `default_char_pos == None` の窓は動かさない | 起動 |
 | 7.2 | 印の語と保存の形は不変 | PersistSave | `AdjacencyMark` 据え置き | — |
 | 7.3 | 隙間 0 の組だけ `left`／`right` | PersistSave | `judge_adjacency` | — |
@@ -501,6 +502,7 @@ pub fn adjacency_decision(adjacency: Adjacency) -> PairDecision;
 - 消すもの: `chain_gap`・`join_left`・`PairDecision::JoinLeftOffset`（記録の語 `left-offset`）・`judge_chain_adjacency`（呼び手は `judge_adjacency`）・`ChainTerms::gap`・`ChainRule::gap`。
 - `ChainRule::of` は材料の `placement_config()` から `positioned` を組む（SHIORI の層を含む＝起動の確定が既定の並びと同じ位置を出す・6.3）。
 - 起動の確定で、既定位置で置いた窓（`Keep(DefaultPosition)`）の実表示の大きさが採寸と違うときは、実表示の大きさで `default_pos::resolve_axis` から解き直して収め直す（基準点・右端／下端からの距離を保つ・設計の討議の議題 5）。今の Free の x あり（左上を保つ）もこの形に揃える。
+- 起動の確定で、記憶に位置の無い既定のままの鎖の頭（決めが `JoinLeft`・`default_x == current_x`・台本の印が無い・X の既定位置が無い・descript の鎖でも前の窓が無い）は、既定の並びの鎖の頭と同じ式で出ている幅から解き直す: `x = clamp(R − w, L, R − w)`（`R`・`L` は主の作業領域＝既定の並びが鎖の頭を収める先・Y は今のまま）。解いた x を次のスコープの基準にする。動かされた頭（`current_x != default_x`）・記憶から戻した頭は動かさず、既定位置で置いた頭は上の行のとおり。初めての表示の詰め直しは今のとおり `first` より前を解き直さない（6.8・`areka-P0-scope-chain-gap` 7.2 の「先頭スコープは動かさない」をこの場合について置き換える）。
 
 **頭の説明の新しい ⑵⑶（12.1・要旨）**
 - ⑵ 隙間と隣り合い: 組（鎖の前の窓, n）の隙間はいつも 0。n に X の既定位置が効く（`defaultx` か `defaultleft` があり、左右の辺でない）なら、n は位置で置き、組の隙間として扱わない（鎖には残り、次の指定の無いスコープの基準になる）。組が隣り合うのは向かい合う端の隙間が 0（±2px）のときだけ。
@@ -660,9 +662,11 @@ pub fn poll(world: &mut World, seat: GhostSeatId);
 
 | ゴースト | 値 | 今の読み | 新しい読み（2 行あり） | 新しい読み（emo2 が 2 行を外した後） |
 |---|---|---|---|---|
-| emo2 | `bottom`・`sakura.defaultx,0`・`kero.defaultx,0` | 本体 `x = R − w0`・相方 `x = R − w0 − w1`（隙間 0） | 本体も相方も基準点を X=0 → `x = −w/2` → `L` へ収める＝2 体が左端に重なる | 今と同じ（本体は右端・相方はその左隣） |
+| emo2 | `bottom`・`sakura.defaultx,0`・`kero.defaultx,0` | 本体 `x = R − w0`・相方 `x = R − w0 − w1`（隙間 0） | 本体も相方も基準点を X=0 → `x = −w/2` → `L` へ収める＝2 体が左端に重なる | 本体 `x = R − w0`（右端に隙間 0）・相方 `x = R − w0 − w1`（本体と隙間 0） |
 | 窓際のぱすたさん | `free`・`sakura.defaultx,0` | `x = L`・`y = B − h` | `x = −w/2` → `L` へ収める・`y = B − h`＝今と同じ（主のタスクバーが左でも同じ） | — |
 | claudia・konnoyayame・emily4 | キーなし | — | 今と同じ | — |
+
+- `w0`・`w1` は出ている絵の幅。採寸の幅と違うときは、起動の確定が鎖の頭（本体）を出ている幅で右端へ解き直し、相方をその左に付け直す（6.8）。emo2 の拡大率 200%・作業領域 `0..2880` では、採寸の幅 868 で 2012 に置いた本体が出ている幅 764 で `2116..2880`、相方（幅 672）が `1444..2116` になる。
 
 - emo2 の側は 2 行を外して Pages に公開済み（2026-12-09・`ghost_dev` の `42c3fd0`・`a321175`・https://ekicyou.github.io/ghost_dev/emo2/emo2.nar の sha256 `88677737966722f6198650d4de8459236c00042225d3657ff03c359c6619298e`・`seriko.alignmenttodesktop,bottom` は残る）。実装で `vendors/sample_ghost/emo2.nar` をこの版へ差し替え、sha256 を確かめる。
 - 実装は emo2 の 2 行の削除と組で着地させる（決め A）。`main` へ入れる前に「emo2開発」セッションへ依頼し、外した emo2 で実走して上の右端の列と同じことを確かめて記録する（10.3・10.4・排他テストの机を短く取る・実機の根は `target` の下）。

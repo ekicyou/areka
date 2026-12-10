@@ -27,7 +27,7 @@
 //! | 道 | 鎖の見方 | すること |
 //! |---|---|---|
 //! | 既定の並び（`resolver::resolve_placement`） | descript | X の既定位置か、鎖の前の窓の左隣 |
-//! | 起動の確定（[`boot_chain`]） | descript かつ今 | 記憶に位置の無い既定のままの窓は resolver と同じ決め（`DefaultPosition` か `JoinLeft`・`DefaultPosition` は出ている大きさで既定位置を解き直す）、記憶の窓は覚えた印（[`boot_chain_decision`]） |
+//! | 起動の確定（[`boot_chain`]） | descript かつ今 | 記憶に位置の無い既定のままの窓は resolver と同じ決め（`DefaultPosition` か `JoinLeft`・`DefaultPosition` と既定のままの鎖の頭は出ている大きさで解き直す）、記憶の窓は覚えた印（[`boot_chain_decision`]） |
 //! | 隣り合いの印の保存（`persist::persist_entries`） | descript | 画面の並びから ⑶ の印を書く |
 //! | 拡大率の後の詰め直し（`chain_realign`） | 今 | 変わる直前に隙間 0 で隣り合っていた組を付け直す。⑷ |
 //! | シェルの切り替え（`reseed`） | — | 鎖は解き直さない。descript の値（材料）と窓の揃え方を入れ替えるだけ |
@@ -55,7 +55,7 @@ use super::config::{PlacementConfig, ScopeConfig};
 use super::default_pos::DesktopAreas;
 use super::follow::{Anchored, ChainClampOutcome, ChainPlacement};
 use super::reset_pos::DefaultPlacementBasis;
-use super::resolver::{Anchor, PointPx, SizePx};
+use super::resolver::{Anchor, PointPx, SizePx, clamp_axis};
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{seat_state, seat_windows};
 use super::sticky_group_ledger::StickyGroupLedger;
@@ -268,6 +268,8 @@ pub struct BootChain {
 /// 位置のままにした窓（`Keep(DefaultPosition)`）のうち番号が `resolve_from` 以上のものは、出ている
 /// 大きさで既定位置を解き直して収め直し（[`resolve_default_position`]）、その位置を次のスコープの基準に
 /// する。大きさが採寸のままなら解いた位置は今の位置と同じで、動かさない。Y は窓が既定の Y のまま（縦に動かされていない）ときだけ解き直す。
+/// 記憶の無い既定のままの鎖の頭（番号が `resolve_from` 以上）も、resolver と同じ式で出ている幅から
+/// 主の作業領域の右端へ解き直し（X だけ）、その位置を次のスコープの基準にする。
 pub fn boot_chain(
     world: &World,
     seat: GhostSeatId,
@@ -335,23 +337,25 @@ pub fn boot_chain(
         chain.states.push(*s);
         chain.targets.push(*t);
     }
-    resolve_default_positions(world, seat, resolve_from, &mut chain);
+    resolve_default_positions(world, seat, resolve_from, &rule, &mut chain);
     chain
 }
 
-/// `chain` の番号が `resolve_from` 以上の `Keep(DefaultPosition)` の窓を出ている大きさで解き直し、
-/// 動く窓を `resolved` へ積む。
+/// `chain` の番号が `resolve_from` 以上の窓のうち、`Keep(DefaultPosition)` の窓と記憶の無い既定のままの
+/// 鎖の頭（[`untouched_head`]）を出ている大きさで解き直し、動く窓を `resolved` へ積む。
 fn resolve_default_positions(
     world: &World,
     seat: GhostSeatId,
     resolve_from: usize,
+    rule: &ChainRule,
     chain: &mut BootChain,
 ) {
     let keeps_default = |slot: &ChainSlot| {
         slot.scope >= resolve_from
             && slot.decision == PairDecision::Keep(KeepReason::DefaultPosition)
     };
-    if !chain.slots.iter().any(keeps_default) {
+    let head = untouched_head(rule, resolve_from, chain);
+    if !head && !chain.slots.iter().any(keeps_default) {
         return;
     }
     let config = basis_config(world, seat);
@@ -365,38 +369,47 @@ fn resolve_default_positions(
             seat = %seat,
             ghost = seat_ghost_name(world, seat),
             reason = "no_monitor",
-            "chain_finalize: モニタが無いので、既定位置で置いた窓を出ている大きさで解き直さない"
+            "chain_finalize: モニタが無いので、既定位置で置いた窓と鎖の頭を出ている大きさで解き直さない"
         );
         return;
     };
-    for (slot, target) in chain.slots.iter_mut().zip(&mut chain.targets) {
-        if !keeps_default(slot) {
-            continue;
-        }
-        let sc = config.as_ref().and_then(|c| c.scopes.get(&slot.scope));
-        let anchor = sc.map_or(Anchor::Bottom, |sc| Anchor::from_alignment(&sc.alignment));
-        let Some(default_x) = sc.and_then(|sc| sc.default_x) else {
-            continue;
-        };
-        let Some(h) = world
-            .get::<WindowPos>(target.1)
-            .and_then(|wp| wp.size)
-            .map(|s| s.height)
-        else {
-            continue;
-        };
-        let size = SizePx { w: slot.width, h };
+    for (i, (slot, target)) in chain.slots.iter_mut().zip(&mut chain.targets).enumerate() {
         let from = target.2;
-        let default_y = sc
-            .and_then(|sc| sc.default_y)
-            .filter(|_| ScopeConfig::y_effective(anchor))
-            .filter(|_| {
-                ghost_windows
-                    .and_then(|gw| gw.default_char_pos(slot.scope))
-                    .map(|p| p.y)
-                    == Some(from.y)
-            });
-        let to = resolve_default_position(default_x, default_y, from, size, &areas);
+        let to = if i == 0 && head {
+            // resolver の鎖の頭と同じ式と収める先（主の作業領域の右端）。
+            let primary = areas.primary;
+            let right = primary.right.saturating_sub(slot.width);
+            PointPx {
+                x: clamp_axis(right, primary.left, right),
+                y: from.y,
+            }
+        } else if keeps_default(slot) {
+            let sc = config.as_ref().and_then(|c| c.scopes.get(&slot.scope));
+            let anchor = sc.map_or(Anchor::Bottom, |sc| Anchor::from_alignment(&sc.alignment));
+            let Some(default_x) = sc.and_then(|sc| sc.default_x) else {
+                continue;
+            };
+            let Some(h) = world
+                .get::<WindowPos>(target.1)
+                .and_then(|wp| wp.size)
+                .map(|s| s.height)
+            else {
+                continue;
+            };
+            let size = SizePx { w: slot.width, h };
+            let default_y = sc
+                .and_then(|sc| sc.default_y)
+                .filter(|_| ScopeConfig::y_effective(anchor))
+                .filter(|_| {
+                    ghost_windows
+                        .and_then(|gw| gw.default_char_pos(slot.scope))
+                        .map(|p| p.y)
+                        == Some(from.y)
+                });
+            resolve_default_position(default_x, default_y, from, size, &areas)
+        } else {
+            continue;
+        };
         if to == from {
             continue;
         }
@@ -406,7 +419,7 @@ fn resolve_default_positions(
             scope = slot.scope,
             from = ?from,
             to = ?to,
-            "chain_finalize: 既定位置で置いた窓を出ている大きさで解き直した"
+            "chain_finalize: 既定位置で置いた窓か鎖の頭を出ている大きさで解き直した"
         );
         slot.current_x = to.x;
         target.2 = to;
@@ -418,6 +431,23 @@ fn resolve_default_positions(
             outcome: ChainClampOutcome::Fits,
         });
     }
+}
+
+/// 鎖の頭が、resolver が主の作業領域の右端から解いた窓のまま（記憶に位置が無く既定から動かされて
+/// いない・台本の印が無い・X の既定位置が無い・descript の鎖でも前の窓が無い）で、番号が
+/// `resolve_from` 以上か。
+fn untouched_head(rule: &ChainRule, resolve_from: usize, chain: &BootChain) -> bool {
+    chain
+        .slots
+        .first()
+        .zip(chain.states.first())
+        .is_some_and(|(slot, state)| {
+            slot.scope >= resolve_from
+                && slot.width > 0
+                && slot.decision == PairDecision::JoinLeft
+                && state.default_x == Some(state.current_x)
+                && rule.prev(ChainView::Saved, slot.scope).is_none()
+        })
 }
 
 /// 詰め直しで、鎖の前の窓と隣り合っていなかった窓 `cur` の、辺のスコープの相手を選ぶ。`edges` は

@@ -461,6 +461,10 @@ mod chain_finalize_tests;
 mod chain_finalize_align_tests;
 
 #[cfg(test)]
+#[path = "frame_chain_finalize_head_tests.rs"]
+mod chain_finalize_head_tests;
+
+#[cfg(test)]
 #[path = "frame_chain_first_show_tests.rs"]
 mod chain_first_show_tests;
 
