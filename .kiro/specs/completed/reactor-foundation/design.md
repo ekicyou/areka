@@ -179,7 +179,7 @@ crates/areka/src/reactor/
 
 crates/areka/tests/reactor_real_run.rs    # 実機の確かめ（AREKA_REACTOR_REAL_RUN が無ければ飛ばす）
 
-.kiro/specs/reactor-foundation/
+.kiro/specs/completed/reactor-foundation/
 ├── measurements.md               # 重さの測りの手順と数値・実機の確かめの記録（実装の段で書く）
 └── upstream.md                   # 上流に頼る所の一覧の確かめの結果・自前とフォークの見積もり・上流へ返す事実
 ```

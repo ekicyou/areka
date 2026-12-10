@@ -1,6 +1,6 @@
 # 設計の検証レポート: reactor-foundation
 
-- 対象: `.kiro/specs/reactor-foundation/design.md`（`requirements.md`・`research.md`・steering と突き合わせ）
+- 対象: `.kiro/specs/completed/reactor-foundation/design.md`（`requirements.md`・`research.md`・steering と突き合わせ）
 - 進め方: 対話なし。設計の記述のうち土台になるものは、この作業木のコードと `windows-reactor` 0.101.0 の公開ソース（cargo の登録の写し）で確かめた。ビルド・実行はしていない。
 - 判定: **GO（条件つき）** — 指摘 1 を design.md に反映し、指摘 2・3 を設計討議で決めてからタスク生成へ進む。
 
