@@ -428,6 +428,62 @@ fn build_boot_assets_derives_balloon_background_from_face_zero_origin_pixel() {
     );
 }
 
+/// 組み立ては scope ごとに面の事実を数え、名前の値はバルーン 1 つにつき 1 回作って分け合う。
+#[test]
+fn build_boot_assets_fills_balloon_props_per_scope_with_shared_names() {
+    let balloon_root = emo2_balloon_root();
+    let boot = build_boot_assets(&emo2_root(), &balloon_root, &[0, 1], 96, 96)
+        .expect("emo2 fixture の BootAssets 組立は成功する");
+
+    for b in &boot.balloons {
+        let facts = &b.props.facts;
+        assert!(
+            facts.faces.contains_key(&0),
+            "scope {} の事実に面 0 が在る",
+            b.scope
+        );
+        assert_eq!(facts.image_count as usize, facts.faces.len());
+        assert_eq!(
+            facts.faces.keys().copied().collect::<BTreeSet<_>>(),
+            b.emo_world.surface_ids().collect::<BTreeSet<_>>(),
+            "scope {} の事実の面の集まりは表示の World の面の集まり",
+            b.scope
+        );
+    }
+    let names = &boot.balloons[0].props.names;
+    assert!(
+        std::sync::Arc::ptr_eq(names, &boot.balloons[1].props.names),
+        "名前の値はスコープどうしで同じ 1 つを指す"
+    );
+    let descript = areka_ghost::catalog::balloon_descript_names(&balloon_root);
+    assert_eq!(names.name, descript.name.unwrap_or_default());
+    assert_eq!(names.homeurl, descript.homeurl.unwrap_or_default());
+    assert_eq!(
+        names.path,
+        format!(
+            "{}\\",
+            std::path::absolute(&balloon_root).unwrap().display()
+        )
+    );
+}
+
+/// `path` は絶対パス＋末尾の `\` で、既に区切りで終わっていれば足さない。読めない descript は空の文字。
+#[test]
+fn balloon_names_path_ends_with_one_separator_and_missing_values_are_empty() {
+    let bare = balloon_names(Path::new(r"C:\no-such-root\balloon"));
+    let slashed = balloon_names(Path::new(r"C:\no-such-root\balloon\"));
+    assert_eq!(bare.path, r"C:\no-such-root\balloon\");
+    assert_eq!(slashed.path, bare.path);
+    assert_eq!(
+        (
+            bare.name.as_str(),
+            bare.craftman.as_str(),
+            bare.homeurl.as_str()
+        ),
+        ("", "", "")
+    );
+}
+
 /// emo2 本体側バルーン（面 0）の背景色（2026-09-12 実測・原点画素が不透明でないゆえ白の既定）。
 const EMO2_BACKGROUND_SCOPE0: (u8, u8, u8) = (255, 255, 255);
 /// emo2 相方側バルーン（面 0）の背景色（2026-09-12 実測・同上）。

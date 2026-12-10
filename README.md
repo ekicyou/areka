@@ -4,7 +4,7 @@
 
 [![Rust](https://img.shields.io/badge/Rust-2024_Edition-orange?logo=rust)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE-MIT)
-[![Windows](https://img.shields.io/badge/Platform-Windows_10%2F11_(x64%2Farm64)-0078D6?logo=windows)](https://www.microsoft.com/windows)
+[![Windows](https://img.shields.io/badge/Platform-Windows_11_(x64%2Farm64)-0078D6?logo=windows)](https://www.microsoft.com/windows)
 
 <p align="center"><img src="doc/images/emo2-boot.png" alt="同梱のゴースト えも？？ が起動の挨拶をしているところ" width="560"></p>
 
@@ -54,6 +54,7 @@
 ## 入手と起動
 
 - GitHub Releases（https://github.com/ekicyou/areka/releases）から配布物の zip を入手して展開する。手元で組むこともできる（下の「ビルド」）
+- 対応する OS は Windows 11 以降です。Windows App Runtime 2.6.4 以降が入っているパソコンでは、通知領域（タスクバーの時計の近く）に areka のアイコンが出ます。入っていなくても、今ある機能はそのまま使えます
 
 zip を展開して `areka.exe` を開けば、同梱の えも？？ が立ちます。起動・終了・メニュー・`.nar` の入れ方・更新・記憶の置き場は、利用者向けの説明書 [dist/README.txt](dist/README.txt) にまとめてあります。
 
@@ -65,7 +66,7 @@ crates.io に版を出しているのは、汎用のライブラリ `wintf`・`d
 
 ### 前提
 
-- Windows 10/11
+- Windows 11 以降
 - Rust（stable・2024 Edition）と Visual Studio Build Tools（Windows SDK）
 - PowerShell 7（`pwsh`）
 - rustup のターゲット `i686-pc-windows-msvc`（32 ビットの補助 exe とテスト用 DLL）。`tools/` のスクリプトが自分で追加します

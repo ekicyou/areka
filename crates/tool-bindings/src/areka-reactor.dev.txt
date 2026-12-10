@@ -1,0 +1,8 @@
+--out crates/areka-reactor/tests/support/bindings.rs
+--dead-code
+--filter
+  IDI_APPLICATION
+  LoadIconW
+  NIF_ICON
+  NOTIFYICONIDENTIFIER
+  Shell_NotifyIconGetRect

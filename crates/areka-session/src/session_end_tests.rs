@@ -6,7 +6,8 @@
 use crate::ghost_seats_test_support::seat_for_test;
 use crate::ghost_seats_test_support::{first_seat, session_for_test};
 use areka_placement::seat::SeatMapForTest as _;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
 
 use areka_ghost::BasewareRoot;
 use areka_kanade::{
@@ -17,13 +18,16 @@ use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use wintf::AppExit;
 
-use super::on_os_session_end;
 use super::test_support::{event_field, fault, levels_of, reservation};
+use super::{end_session_from, on_os_session_end};
 use crate::app_exit::{ExitOrigin, FirstExit, quit_app};
+use crate::body_systems::{BodySystems, NO_BODY};
 use crate::boot_resolve::{read_session_mark, seed_session_mark};
+use crate::exit_wait::{WorkGate, register_gate};
 use crate::ghost_session::GhostSession;
 use crate::ghost_switch::{SwitchInFlight, SwitchStage};
 use crate::reload::test_support::boot_context_named;
+use areka_kanade::WaitBudget;
 
 /// 実行系の無い単位を置き場に持つ素の World（記憶の置き場は `tmp` の下・印＝A を書いておく）。
 /// 戻りの送出端から運行の通知を席の受信端へ積める。
@@ -190,4 +194,82 @@ fn session_end_after_fault_exit_keeps_mark() {
         ),
         "失敗が先の終了で印が消えた（最初の出所・置き場・印・残す理由・所要）: {events:?}"
     );
+}
+
+thread_local! {
+    static STOP_CALLS: std::cell::RefCell<Vec<(Instant, Duration, Duration)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 呼ばれた予算と、本番の窓口と同じ数え方の残りを記録し、記録の並びに印を 1 件出す偽の組。
+const STOP_RECORDING: BodySystems = BodySystems {
+    stop_reactor: |_, budget| {
+        let remaining = budget.limit.saturating_sub(budget.started.elapsed());
+        STOP_CALLS.with(|calls| {
+            calls
+                .borrow_mut()
+                .push((budget.started, budget.limit, remaining))
+        });
+        tracing::info!(event = "fake_stop_reactor");
+    },
+    ..NO_BODY
+};
+
+/// 書いている最中の背景の仕事 1 本と偽の組を据えて `budget` で後始末を通し、呼ばれた予算と記録の名前の並びを返す。
+fn end_with_writing_work(budget: WaitBudget) -> (Vec<(Instant, Duration, Duration)>, Vec<String>) {
+    let tmp = TempPath::new("session-end-stop-reactor");
+    let (mut world, _tx) = bare_world(&tmp);
+    world.insert_resource(STOP_RECORDING);
+    let gate = Arc::new(WorkGate::default());
+    register_gate(&mut world, "test-work", gate.clone(), |_| {});
+    assert!(gate.enter_write());
+    STOP_CALLS.with(|calls| calls.borrow_mut().clear());
+
+    let ((), events) = capture(|| end_session_from(&mut world, budget));
+    let names = events
+        .iter()
+        .filter_map(|e| e.field_str("event").map(str::to_owned))
+        .collect();
+    (STOP_CALLS.with(|calls| calls.take()), names)
+}
+
+fn position(names: &[String], event: &str) -> usize {
+    names
+        .iter()
+        .position(|n| n == event)
+        .unwrap_or_else(|| panic!("{event} が無い: {names:?}"))
+}
+
+/// 土台を止める口は背景の書き込みの待ちの後・所要の記録の前に、同じ予算で 1 回呼ばれる。
+#[test]
+fn session_end_stops_reactor_once_after_background_wait_with_same_budget() {
+    let budget = WaitBudget {
+        started: Instant::now(),
+        limit: Duration::from_millis(200),
+    };
+    let (calls, names) = end_with_writing_work(budget);
+
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!((calls[0].0, calls[0].1), (budget.started, budget.limit));
+    let stopped = position(&names, "fake_stop_reactor");
+    assert!(position(&names, "exit_wait_timeout") < stopped, "{names:?}");
+    assert!(
+        stopped < position(&names, "os_session_end_done"),
+        "{names:?}"
+    );
+}
+
+/// 予算を使い切った後でも止める口は呼ばれ、待つ残りは 0（後始末の全体が上限を越えない）。
+#[test]
+fn session_end_stops_reactor_even_after_budget_is_spent() {
+    let limit = Duration::from_secs(3);
+    let budget = WaitBudget {
+        started: Instant::now() - limit,
+        limit,
+    };
+    let (calls, _) = end_with_writing_work(budget);
+
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!((calls[0].0, calls[0].1), (budget.started, budget.limit));
+    assert_eq!(calls[0].2, Duration::ZERO);
 }

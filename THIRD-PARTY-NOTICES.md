@@ -7,7 +7,7 @@ areka はバイナリ配布時に、以下の第三者パッケージのライ�
 areka 自身のライセンスは MIT です（ルートの `LICENSE-MIT` を参照）。
 
 使用ライセンス一覧:
-- MIT License (259 crate)
+- MIT License (267 crate)
 - Apache License 2.0 (5 crate)
 - BSD 3-Clause "New" or "Revised" License (2 crate)
 - Unicode License v3 (2 crate)
@@ -3215,63 +3215,71 @@ SOFTWARE.
 ## MIT License
 
 対象 crate:
-- alloc-count-kit 0.2.0
-- areka 0.2.0
-- areka-actor 0.2.0
-- areka-emo-atlas 0.2.0
-- areka-emo-compose 0.2.0
-- areka-emo-present 0.2.0
-- areka-emo-text 0.2.0
-- areka-ghost 0.2.0
-- areka-impl-watch 0.2.0
-- areka-input 0.2.0
-- areka-kanade 0.2.0
-- areka-mcp 0.2.0
-- areka-mcp-bridge 0.2.0
-- areka-nar 0.2.0
-- areka-parsers 0.2.0
-- areka-placement 0.2.0
-- areka-runtime 0.2.0
-- areka-sakura 0.2.0
-- areka-seriko 0.2.0
-- areka-session 0.2.0
-- areka-shiori-client 0.2.0
-- areka-shiori-host 0.2.0
-- areka-shiori-host-ipc 0.2.0
-- areka-shiori-testdll 0.2.0
-- areka-shiori-testdll-loadu 0.2.0
-- areka-shiori-testdll-v4 0.2.0
-- areka-sylphya 0.2.0
-- areka-talk 0.2.0
-- areka-update 0.2.0
-- areka-user-data 0.2.0
-- crash-report-kit 0.2.0
-- dola 0.2.0
-- log-capture-kit 0.2.0
-- pilot 0.2.0
-- real-run-kit 0.2.0
-- sample-ghost-kit 0.2.0
-- surface-compare 0.2.0
-- temp-path-kit 0.2.0
-- tool-bindings 0.2.0
-- ukadoc-survey 0.2.0
-- wintf 0.2.0
+- alloc-count-kit 0.2.1
+- areka 0.2.1
+- areka-actor 0.2.1
+- areka-emo-atlas 0.2.1
+- areka-emo-compose 0.2.1
+- areka-emo-present 0.2.1
+- areka-emo-text 0.2.1
+- areka-ghost 0.2.1
+- areka-impl-watch 0.2.1
+- areka-input 0.2.1
+- areka-kanade 0.2.1
+- areka-mcp 0.2.1
+- areka-mcp-bridge 0.2.1
+- areka-nar 0.2.1
+- areka-parsers 0.2.1
+- areka-placement 0.2.1
+- areka-reactor 0.2.1
+- areka-runtime 0.2.1
+- areka-sakura 0.2.1
+- areka-seriko 0.2.1
+- areka-session 0.2.1
+- areka-shiori-client 0.2.1
+- areka-shiori-host 0.2.1
+- areka-shiori-host-ipc 0.2.1
+- areka-shiori-testdll 0.2.1
+- areka-shiori-testdll-loadu 0.2.1
+- areka-shiori-testdll-v4 0.2.1
+- areka-sylphya 0.2.1
+- areka-talk 0.2.1
+- areka-update 0.2.1
+- areka-user-data 0.2.1
+- crash-report-kit 0.2.1
+- dola 0.2.1
+- log-capture-kit 0.2.1
+- pilot 0.2.1
+- real-run-kit 0.2.1
+- sample-ghost-kit 0.2.1
+- surface-compare 0.2.1
+- temp-path-kit 0.2.1
+- tool-bindings 0.2.1
+- ukadoc-survey 0.2.1
+- wintf 0.2.1
 - mutants 0.0.3
 - r-efi 7.2.0
 - taffy 0.16.1
 - windows-bindgen 0.103.1
+- windows-collections 0.101.0
 - windows-core 0.101.0
 - windows-default 0.102.1
+- windows-future 0.101.0
 - windows-implement 0.101.0
 - windows-interface 0.101.0
 - windows-link 0.101.0
 - windows-link 0.2.1
 - windows-metadata 0.102.0
 - windows-numerics 0.101.0
+- windows-reactor 0.101.0
+- windows-reference 0.101.0
 - windows-result 0.101.0
 - windows-strings 0.101.0
 - windows-sys 0.101.0
 - windows-sys 0.61.2
+- windows-threading 0.101.0
+- windows-time 0.101.0
+- windows-window 0.101.0
 
 ```
 MIT License
@@ -3299,7 +3307,7 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## MIT License
 
 対象 crate:
-- wintf-winmsg-executor 0.2.0
+- wintf-winmsg-executor 0.2.1
 
 ```
 MIT License

@@ -172,7 +172,7 @@ pub enum DirectionSource {
 /// 生の宣言文字列は持たない（[`Copy`] を保つため）。解決は記録を出さない——
 /// 記録は登録口が `note_direction_declarations` で書く。
 ///
-/// 本型は `ResolvedBalloonText` へ配線していない（現時点で消費者が居ないため）。
+/// 本型は `ResolvedBalloonText` へ配線していない。書字方向の値は正典プロパティの読み手が [`vertical_property_value`](Self::vertical_property_value) 経由で読む。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct WritingDirectionDecision {
     mode: WritingMode,
@@ -260,7 +260,6 @@ impl WritingDirectionDecision {
     /// 当該スコープに実際に適用されている書字方向（[`mode`](Self::mode)）から一意に定まる:
     /// 縦書きで `1`・横書きで `0`。**`vertical_lr`（areka 拡張の縦書き左送り）も `1`** である
     /// ——正典の語彙は縦横 2 値であり、列送りの向きを区別しない。
-    // TODO: この値を正典プロパティとして照会できるようにする（語彙表への登録と照会の経路がまだ無い）。
     pub fn vertical_property_value(&self) -> u8 {
         match self.mode {
             WritingMode::HorizontalTb => 0,

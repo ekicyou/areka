@@ -32,6 +32,7 @@
 mod attach;
 mod balloon_face;
 mod balloon_offset_follow;
+mod balloon_props_install;
 #[cfg(feature = "test-support")]
 pub mod default_pos_query;
 #[cfg(not(feature = "test-support"))]
@@ -114,6 +115,8 @@ use super::move_cue::{PositionCue, apply_move_directive};
 use super::talk_clock::TalkClock;
 use super::target_map::{balloon_target, shell_target};
 
+pub(crate) use self::balloon_props_install::prefill_boot_props;
+
 pub use self::attach::{AttachPlan, PlannedAttach, plan_attachments, run_attach_phase};
 pub use self::default_pos_query::request_reset;
 pub use self::dpi::run_dpi_phase;
@@ -126,7 +129,7 @@ pub use self::scope_add::ScopeSources;
 // 窓がどれも表示した前提の読み口（spine の檻も同じものを使う）。
 #[cfg(any(test, feature = "test-support"))]
 pub use self::test_support::all_shown;
-pub use self::wiring::RuntimeWiring;
+pub use self::wiring::{PropertyTables, RuntimeWiring};
 pub use self::zorder_drain::run_zorder_drain_phase;
 #[cfg(test)]
 pub(crate) use self::zorder_drain::test_support as zorder_test_support;

@@ -106,6 +106,30 @@ $PerfRunSelfTestChecks = @(
         Assert-SelfTest ($null -eq $v) "pid 200 without cpu sample: expected null, got $v"
     } }
 
+    [pscustomobject]@{ Name = 'counter-invalid-status'; Body = {
+        # 0xC0000BB9 = PDH_CSTATUS_NO_INSTANCE: 標本を採る間に出入りした別の areka* の枝番
+        $bad = [uint32]3221228473
+        $other = New-FakeCounterSample 'areka#2' '% processor time' 99
+        $other | Add-Member Status $bad
+        $target = New-FakeCounterSample 'areka#1' '% processor time' 22.5
+        $target | Add-Member Status ([uint32]0)
+        $samples = @(
+            (New-FakeCounterSample 'areka#1' 'id process' 200)
+            $target
+            (New-FakeCounterSample 'areka#2' 'id process' 300)
+            $other
+        )
+        $valid = Select-ValidCounterSamples -Samples $samples
+        Assert-SelfTest (@($valid).Count -eq 3) "invalid sample dropped: expected 3 samples, got $(@($valid).Count)"
+        $v = Select-ProcessCpuValue -Samples $valid -TargetProcessId 200
+        Assert-SelfTest ($v -eq 22.5) "target valid: expected 22.5, got $v"
+        $parsed = Read-ProcsSamples -Samples $valid
+        Assert-SelfTest (-not $parsed.Proc['\\host\process(areka#2)'].ContainsKey('% processor time')) 'procs: invalid sample of another instance must be skipped'
+        $target.Status = $bad
+        $v = Select-ProcessCpuValue -Samples (Select-ValidCounterSamples -Samples $samples) -TargetProcessId 200
+        Assert-SelfTest ($null -eq $v) "target invalid: expected null, got $v"
+    } }
+
     [pscustomobject]@{ Name = 'quiet-retry-settings'; Body = {
         $text = @(
             '[other]', 'retry_max = 99', 'retry_wait_sec = 98',
@@ -368,14 +392,23 @@ $PerfRunSelfTestChecks = @(
         # 途中で相手が消えたら欄を空にし、最初の時刻だけ残す（戻っても同じ pid でなければ空のまま）
         $csv = Join-Path $script:SelfTestRoot 'procs.csv'
         $state = New-ProcsState -CsvPath $csv -Precheck ([pscustomobject]@{ Pids = [ordered]@{ 'ssp' = 500 } }) -SurfaceNum $null
-        Add-ProcsRows -State $state -Samples $samples -ArekaPid 100 -Stamp 'T1'
+        Add-ProcsRows -State $state -Samples $samples -ArekaPid 100 -Stamp 'T1' -IsAlive { $false }
         $gone = @($samples | Where-Object { $_.Path -notlike '*process(ssp)*' })
-        Add-ProcsRows -State $state -Samples $gone -ArekaPid 100 -Stamp 'T2'
-        Add-ProcsRows -State $state -Samples $gone -ArekaPid 100 -Stamp 'T3'
-        Add-ProcsRows -State $state -Samples $samples -ArekaPid 100 -Stamp 'T4'
+        Add-ProcsRows -State $state -Samples $gone -ArekaPid 100 -Stamp 'T2' -IsAlive { $false }
+        Add-ProcsRows -State $state -Samples $gone -ArekaPid 100 -Stamp 'T3' -IsAlive { $false }
+        Add-ProcsRows -State $state -Samples $samples -ArekaPid 100 -Stamp 'T4' -IsAlive { $false }
         $ssp = @(Get-Content -LiteralPath $csv | Where-Object { $_ -match '^T\d,ssp,' })
         Assert-SelfTest (($ssp -join '|') -eq 'T1,ssp,500,1.50,115011584,76447744,0,0,|T2,ssp,,,,,,,|T3,ssp,,,,,,,|T4,ssp,,,,,,,') "lost rows: '$($ssp -join '|')'"
         Assert-SelfTest ($state.LostAt -eq 'T2' -and $state.MachineCpu.Count -eq 4) "lost at '$($state.LostAt)', machine cpu count $($state.MachineCpu.Count)"
+
+        # 1 回の採取で相手の行が抜けても、まだ生きていれば消えた扱いにしない（その回は空の行・次の回は埋まる）
+        $csv2 = Join-Path $script:SelfTestRoot 'procs-blip.csv'
+        $state = New-ProcsState -CsvPath $csv2 -Precheck ([pscustomobject]@{ Pids = [ordered]@{ 'ssp' = 500 } }) -SurfaceNum $null
+        Add-ProcsRows -State $state -Samples $gone -ArekaPid 100 -Stamp 'T1' -IsAlive { $true }
+        Add-ProcsRows -State $state -Samples $samples -ArekaPid 100 -Stamp 'T2' -IsAlive { $true }
+        $ssp = @(Get-Content -LiteralPath $csv2 | Where-Object { $_ -match '^T\d,ssp,' })
+        Assert-SelfTest (($ssp -join '|') -eq 'T1,ssp,,,,,,,|T2,ssp,500,1.50,115011584,76447744,0,0,') "blip rows: '$($ssp -join '|')'"
+        Assert-SelfTest ($state.LostAt -eq '' -and $state.Pids['ssp'] -eq 500) "blip lost at '$($state.LostAt)', pid $($state.Pids['ssp'])"
     } }
 
     [pscustomobject]@{ Name = 'companion-precheck-wiring'; Body = {
@@ -440,12 +473,29 @@ $PerfRunSelfTestChecks = @(
         }
     } }
 
+    [pscustomobject]@{ Name = 'rig-profile-dryrun'; Body = {
+        $bin = Join-Path $script:SelfTestRoot 'rbin'
+        $ghost = Join-Path $script:SelfTestRoot 'rghost'
+        $null = New-Item -ItemType Directory -Path (Join-Path $ghost 'ghost\master'), $bin
+        $null = New-Item -ItemType File -Path (Join-Path $ghost 'ghost\master\descript.txt'), (Join-Path $bin 'areka.exe')
+        $out = Join-Path $script:SelfTestRoot 'rig-out'
+        $r = Invoke-PwshChild -ScriptPath (Join-Path $PSScriptRoot 'invoke-perf-run.ps1') -Quiet -Arguments @('-DryRun', '-OutDir', $out,
+            '-Profile', 'rig', '-Build', 'dev', '-BinDir', $bin, '-GhostRoot', $ghost, '-BalloonRoot', $bin)
+        Assert-SelfTest ($r.Code -eq 0) "rig dry run: exit code $($r.Code) (want 0): $(ConvertTo-SelfTestAscii $r.LastLine)"
+        $text = Get-Content -LiteralPath (Join-Path $out 'run-meta.txt') -Raw
+        foreach ($want in @('profile = rig', 'env_smoke_exit_ms = 780000', 'SMOKE_EXIT_MS_HOUR = 3600000', 'quiet_mode = not_required')) {
+            Assert-SelfTest ($text -match ('(?m)^' + [regex]::Escape($want) + '\r?$')) "rig dry run: run-meta has no '$want'"
+        }
+    } }
+
     [pscustomobject]@{ Name = 'hour-profile-quiet-gate'; Body = {
         $script_ = Join-Path $PSScriptRoot 'invoke-perf-run.ps1'
         $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'hour', '-Build', 'bogus')
         Assert-SelfTest ($r.Code -eq 3) "hour without quiet args: exit code $($r.Code) (want 3)"
         $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'probe', '-Build', 'bogus')
         Assert-SelfTest ($r.Code -eq 3) "probe without quiet args: exit code $($r.Code) (want 3)"
+        $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'rig', '-Build', 'bogus')
+        Assert-SelfTest ($r.Code -eq 3) "rig without quiet args: exit code $($r.Code) (want 3)"
         $r = Invoke-PwshChild -ScriptPath $script_ -Quiet -Arguments @('-Profile', 'short', '-Build', 'bogus')
         Assert-SelfTest ($r.Code -eq 2) "short without quiet args: exit code $($r.Code) (want 2)"
     } }

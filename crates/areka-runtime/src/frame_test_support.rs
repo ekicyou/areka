@@ -78,6 +78,7 @@ pub fn synth_assets_with_balloons(shells: &[(u32, u32)], balloon_scopes: &[u32])
                 // headless 純合成のバルーンは面画像を持たない＝背景色は既定の白。
                 background_color: (255, 255, 255),
                 name: String::new(),
+                props: Default::default(),
             })
             .collect(),
         resolver: SurfaceResolver::new(BTreeMap::new()),

@@ -122,7 +122,9 @@ pub fn run_areka(cwd: &Path, args: &[&str]) -> (i32, String) {
 
 /// [`run_areka`] に環境変数 `envs` を足して回す。
 pub fn run_areka_with_env(cwd: &Path, args: &[&str], envs: &[(&str, &OsStr)]) -> (i32, String) {
-    let out = areka_command(cwd, args, envs)
+    // cwd の木を変えないよう、子の一時フォルダは cwd の外の別の置き場にする。
+    let temp = TempPath::under_target("offline-exe-temp");
+    let out = areka_command(cwd, temp.path(), args, envs)
         .output()
         .expect("areka.exe を起動できる");
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -134,9 +136,10 @@ pub fn run_areka_with_env(cwd: &Path, args: &[&str], envs: &[(&str, &OsStr)]) ->
 }
 
 /// 回す `Command` を組む。開発者の環境を受け継いで本物の根へ書かないよう、書ける根・記憶の置き場・
-/// `LOCALAPPDATA` は `cwd` の下を指す既定にし、万一 UI へ進んでも終わるよう保険の自動終了を置く。
+/// `LOCALAPPDATA` は `cwd` の下を指す既定にし、`TEMP`／`TMP` は `temp` へ向け、土台は「使えない」で
+/// 走らせ、万一 UI へ進んでも終わるよう保険の自動終了を置く。
 /// `envs` は既定より後に積むので、呼び手が上書きできる。
-fn areka_command(cwd: &Path, args: &[&str], envs: &[(&str, &OsStr)]) -> Command {
+fn areka_command(cwd: &Path, temp: &Path, args: &[&str], envs: &[(&str, &OsStr)]) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_areka"));
     cmd.args(args)
         .current_dir(cwd)
@@ -145,6 +148,9 @@ fn areka_command(cwd: &Path, args: &[&str], envs: &[(&str, &OsStr)]) -> Command 
         .env("AREKA_PROFILE_DIR", cwd.join("areka_profile"))
         .env("AREKA_USER_ROOT", cwd.join("areka_user_root"))
         .env("LOCALAPPDATA", cwd.join("local_app_data"))
+        .env("TEMP", temp)
+        .env("TMP", temp)
+        .env("AREKA_REACTOR_RUNTIME", "absent")
         .envs(envs.iter().copied())
         .env("AREKA_NO_ALERT", "1")
         .env("NO_COLOR", "1");
@@ -159,7 +165,8 @@ fn areka_command_defaults_sit_under_cwd_and_callers_override() {
             .find(|(k, _)| *k == OsStr::new(key))
             .and_then(|(_, v)| v.map(|v| v.to_owned()))
     };
-    let plain = areka_command(cwd, &[], &[]);
+    let temp = Path::new("temp_dir");
+    let plain = areka_command(cwd, temp, &[], &[]);
     assert_eq!(
         get(&plain, "AREKA_APP_SMOKE_EXIT_MS").as_deref(),
         Some(OsStr::new("30000"))
@@ -173,7 +180,14 @@ fn areka_command_defaults_sit_under_cwd_and_callers_override() {
         let v = get(&plain, key).unwrap_or_else(|| panic!("{key} が既定で置かれる"));
         assert!(Path::new(&v).starts_with(cwd), "{key} は cwd の下: {v:?}");
     }
-    let over = areka_command(cwd, &[], &[("AREKA_ROOT", OsStr::new("elsewhere"))]);
+    for key in ["TEMP", "TMP"] {
+        assert_eq!(get(&plain, key).as_deref(), Some(temp.as_os_str()), "{key}");
+    }
+    assert_eq!(
+        get(&plain, "AREKA_REACTOR_RUNTIME").as_deref(),
+        Some(OsStr::new("absent"))
+    );
+    let over = areka_command(cwd, temp, &[], &[("AREKA_ROOT", OsStr::new("elsewhere"))]);
     assert_eq!(
         get(&over, "AREKA_ROOT").as_deref(),
         Some(OsStr::new("elsewhere"))

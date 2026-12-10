@@ -1,4 +1,4 @@
-HEAP-MAP RESULT code=0 steps=0 areka_steps=0 external_steps=0 unpinned_steps=0 no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none
+HEAP-MAP RESULT code=0 steps=0 areka_steps=0 external_steps=0 unpinned_steps=0 no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none no_stack_mode=0
 source=dump step_gap_sec=5 bins=1
 extents=sum(HeapExtend.CommittedSize)-sum(HeapContract.DeCommitSize) (HeapCommit/HeapDecommit not added)
 step=HeapExtend ranges within step_gap_sec of the previous one

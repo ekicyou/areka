@@ -96,7 +96,7 @@ fn each_talk_start_hands_its_id_to_fresh_clones_and_replaced_clones_drop_first()
     tx.send(DispatcherMsg::Tick { now: at_ms(1_000) })
         .expect("send Tick(A)");
 
-    // B で置き換える。B は Close（join する）で落とす。自然完了は join しないので落ちの時点が決まらない。
+    // B で置き換える。B は Close で落とす。
     tx.send(DispatcherMsg::Start(StartTalk::new(
         talk_b,
         r"\s[2]B\_w[2500]B_END\e",

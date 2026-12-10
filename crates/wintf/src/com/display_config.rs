@@ -1,5 +1,8 @@
 //! 画面の SDR の白の明るさと HDR かどうかを OS の表示の構成から読む。
 
+use std::sync::Once;
+
+use tracing::{debug, info};
 use windows_core::{Error, Result, WIN32_ERROR};
 
 use crate::bindings::{
@@ -7,12 +10,15 @@ use crate::bindings::{
     MONITORINFOEXW,
 };
 use crate::bindings_display_config::{
+    DISPLAYCONFIG_ADVANCED_COLOR_MODE, DISPLAYCONFIG_ADVANCED_COLOR_MODE_HDR,
     DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
+    DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2,
     DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
     DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_DEVICE_INFO_TYPE,
-    DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
-    DISPLAYCONFIG_SDR_WHITE_LEVEL, DISPLAYCONFIG_SOURCE_DEVICE_NAME, DisplayConfigGetDeviceInfo,
-    GetDisplayConfigBufferSizes, LUID, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
+    DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO, DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2,
+    DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SDR_WHITE_LEVEL,
+    DISPLAYCONFIG_SOURCE_DEVICE_NAME, DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes,
+    LUID, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
 };
 use crate::ecs::window::MonitorHandle;
 
@@ -27,6 +33,7 @@ pub struct MonitorOutput {
 ///
 /// 画面に合う有効な表示の経路が無いときは `ERROR_NOT_FOUND` の HRESULT を返す。
 pub fn read(monitor: MonitorHandle) -> Result<MonitorOutput> {
+    static FALLBACK_NOTED: Once = Once::new();
     let device = gdi_device_name(monitor.get())?;
     for path in active_paths()? {
         let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
@@ -45,17 +52,41 @@ pub fn read(monitor: MonitorHandle) -> Result<MonitorOutput> {
         }
 
         let target = &path.targetInfo;
-        let mut color = DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO {
+        let mut color2 = DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2 {
             header: header(
-                DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
-                size_of::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>(),
+                DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2,
+                size_of::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2>(),
                 target.adapterId,
                 target.id,
             ),
             ..Default::default()
         };
-        // SAFETY: header は color 自身を指し、size はその構造体の大きさ。
-        check(unsafe { DisplayConfigGetDeviceInfo(&mut color.header) })?;
+        // SAFETY: header は color2 自身を指し、size はその構造体の大きさ。
+        let status = unsafe { DisplayConfigGetDeviceInfo(&mut color2.header) };
+        let color_mode = if status == 0 {
+            Ok(color2.activeColorMode)
+        } else {
+            Err(status)
+        };
+        let hdr = decide_hdr(
+            color_mode,
+            || {
+                let mut color = DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO {
+                    header: header(
+                        DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
+                        size_of::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>(),
+                        target.adapterId,
+                        target.id,
+                    ),
+                    ..Default::default()
+                };
+                // SAFETY: header は color 自身を指し、size はその構造体の大きさ。
+                check(unsafe { DisplayConfigGetDeviceInfo(&mut color.header) })?;
+                // SAFETY: 共用体の両方の枠は同じ u32 で、どちらで読んでも値は定まる。
+                Ok(unsafe { color.Anonymous.value })
+            },
+            &FALLBACK_NOTED,
+        )?;
 
         let mut white = DISPLAYCONFIG_SDR_WHITE_LEVEL {
             header: header(
@@ -69,14 +100,39 @@ pub fn read(monitor: MonitorHandle) -> Result<MonitorOutput> {
         // SAFETY: header は white 自身を指し、size はその構造体の大きさ。
         check(unsafe { DisplayConfigGetDeviceInfo(&mut white.header) })?;
 
-        // SAFETY: 共用体の両方の枠は同じ u32 で、どちらで読んでも値は定まる。
-        let bits = unsafe { color.Anonymous.value };
         return Ok(MonitorOutput {
-            hdr: advanced_color_enabled(bits),
+            hdr,
             sdr_white_nits: sdr_white_nits(white.SDRWhiteLevel),
         });
     }
     Err(WIN32_ERROR(ERROR_NOT_FOUND as u32).into())
+}
+
+/// 第 2 版の色の出し方、断られたら第 1 版のビット欄から HDR かを決める。
+fn decide_hdr(
+    color_mode: core::result::Result<DISPLAYCONFIG_ADVANCED_COLOR_MODE, i32>,
+    read_enabled_bits: impl FnOnce() -> Result<u32>,
+    fallback_noted: &Once,
+) -> Result<bool> {
+    match color_mode {
+        Ok(mode) => {
+            let hdr = mode == DISPLAYCONFIG_ADVANCED_COLOR_MODE_HDR;
+            debug!(
+                color_info = "v2",
+                active_color_mode = mode,
+                hdr,
+                "[display_config] hdr decided"
+            );
+            Ok(hdr)
+        }
+        Err(status) => {
+            fallback_noted
+                .call_once(|| info!(status, "[display_config] advanced color info 2 refused"));
+            let hdr = advanced_color_enabled(read_enabled_bits()?);
+            debug!(color_info = "v1", hdr, "[display_config] hdr decided");
+            Ok(hdr)
+        }
+    }
 }
 
 /// `SDRWhiteLevel`（80 nit を 1000 とする値）を nit へ直す。

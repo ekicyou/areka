@@ -634,7 +634,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 76
+count = 78
 snapshot_on = "2026-11-28"
 ```
 
@@ -689,7 +689,7 @@ wave = "W16"
 name = "currentghost-property-tree"
 stage = "A"
 bundle = "マウスの矢印"
-owner_count = 59
+owner_count = 17
 wave = "W15"
 
 [[spec]]
@@ -1127,6 +1127,20 @@ owner_count = 10
 wave = "v0.1.0"
 
 [[spec]]
+name = "currentghost-property-others"
+none = true
+reason = "束はまだ割り当てていない。currentghost-property-tree の完了で、その spec が持ち主だった行のうち balloon の読み取りより外の 34 行と currentghost.balloon.mousecursor.* の 4 行の宛先をこの名前へ付け替えた（38 件・状態は変えていない）。"
+owner_count = 38
+wave = "いつか"
+
+[[spec]]
+name = "scope-currentmonitor-property"
+none = true
+reason = "束はまだ割り当てていない。currentghost-property-tree の完了で、currentghost.scope(ID).currentmonitor の 4 葉（rect・work・primary・bpp）の宛先をこの名前へ付け替えた（4 件・状態は変えていない）。"
+owner_count = 4
+wave = "v0.4.0"
+
+[[spec]]
 name = "mcp-scope-rect-property"
 none = true
 reason = "束はまだ割り当てていない。2026-10-23 に areka-P0-pasta-in-windows-verification が、走行の測りが窓の位置を読めなかった崩れの引き取り先として、currentghost.scope(ID).rect と currentghost.balloon.scope(ID).rect の宛先をこの名前で記入した（2 件）"
@@ -1410,7 +1424,7 @@ spec 台帳で、この表はそれを写した写真である。
 **3 行の要約**
 
 - 問題: 立ち位置・相方との隣接・バルーンの貼り付き・重なり順が 1 つの束で決まるのに、構成の 3 分の 2 が未対応で、作者が定義ファイルに書いた位置の指定がほとんど効かない。
-- 現状: 構成 124 件の状態は実装済み 71・未対応 27・語彙のみ 12・縮退 14（2026-12-10 に台帳から数え直した）で、`briefing.md` 7-7 が数えた「一般化で壊れる」75 件のうち 7 件がここにある。M1 の実機一周はこの束を 8 項目（項目 1・9・10・12・16・17・18・19）で見て全部合格しているが、それは emo2 の 1 体で使う範囲である。
+- 現状: 構成 124 件の状態は実装済み 73・未対応 27・語彙のみ 10・縮退 14（2026-12-10 に台帳から数え直した）で、`briefing.md` 7-7 が数えた「一般化で壊れる」75 件のうち 7 件がここにある。M1 の実機一周はこの束を 8 項目（項目 1・9・10・12・16・17・18・19）で見て全部合格しているが、それは emo2 の 1 体で使う範囲である。
 - 何が変わるか: 作者が書いた原点と余白と重なりの指定どおりに二体とバルーンが並び、拡大率を変えても隣接が崩れなくなる。
 
 **依存する既存 spec**: `currentghost-property-tree`（W15・11 件）／`surfaces-basepos`（W13 任意／W14・2 件）／`sakura-time-directives`（W16・1 件）／`areka-P0-move-canon`（v0.0.3・3 件）／`areka-P0-window-link-directives`（C10-②・7 件）／`zorder-property`（W15・1 件）／`areka-P0-scope-zorder-pinning`（完了・3 件）／`areka-P0-windowposition-limit`（完了・3 件）／`areka-P0-balloon-offset-dpi`（完了・2 件）／`areka-P0-sylphya-set-ledger`（完了・1 件）／`descript-window-keys`（v0.1.0・1 件）／`stay-on-top-directives`（v0.1.0・1 件）／`shell-scale-linkage`（v0.1.0・4 件）／`mcp-scope-rect-property`（v0.1.0・2 件）／`defaultx-canon`（C39-③・36 件）
