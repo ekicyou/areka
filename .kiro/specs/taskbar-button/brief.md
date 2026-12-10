@@ -81,3 +81,14 @@ areka を動かしていても、タスクバーにボタンが出ない。利�
   2. 見えない窓がボタンの左クリックで前に出ても、キャラクターの前後の並びを乱さないか。
 - 「終了」と「すべて終了」のどちらの道に渡すかを、要件の段で決める。アプリ全体で 1 つのボタンなので、推すのは「すべて終了」の道である（ゴースト 1 体なら「終了」と同じ）。
 - 規模の見立ては S〜M（6〜12 タスク）。
+
+## 2026-12-11 棚卸55の再測定（main cf24ffd7）
+
+- 前提の変化: `reactor-foundation` が着地した。`crates/areka/src/main.rs`（700 行）に土台を起こす `reactor::install` と、後始末で止める `ReactorDesk::stop` が入った。通知領域のアイコンは `areka-reactor` の reactor のスレッドがもう出している（`reactor_thread/notify_icon.rs`・持ち主の窓は `WS_EX_TOOLWINDOW` でタスクバーに出ない）。`areka-reactor` は描くことだけの持ち物なので、タスクバー用の窓はそこへ載せず本体の UI スレッドに置く形のまま。新しいスレッドは作らない＝`thread_roles.rs` は触らない。
+- 窓の作り方の前例: wintf の窓は `ex_style` を選べ、OS の閉鎖要求（`WM_CLOSE`＝`taskkill`〔`/F` なし〕も）を `OnCloseRequest` で受ける（受け手は `crates/areka-session/src/app_exit.rs`）。この前例で作れれば本体の束縛を足さずに済む。窓のアイコン（大小）を付ける口が wintf に無ければ、wintf か本体の束縛（`crates/tool-bindings/src/areka.txt` と作り直す `crates/areka/src/bindings.rs`）に足す。
+- 触るファイル: 本体の新しいファイル（窓と試験の兄弟）・`main.rs`（作る呼び出しと後始末で壊す呼び出し）・`crates/areka-session/src/app_exit.rs`（閉鎖要求を「すべて終了」の道へ渡すとき）。「すべて終了」は `areka_session::seat_closing::request_close_all(world, seat, scope)` で席が要る＝ゴーストを切り替えている間（席が 0）に閉じたときの扱いで `seat_closing.rs` を触りうる。`crates/areka/src/menu/` は触らない。`Cargo.toml`・`Cargo.lock` は触らない。
+- 規模: 6〜12 タスク（変わらない）。分割の案: なし。畳む候補: なし。
+- 先に要るもの: 無し。重なり: v0.3.0 の `balloon-scroll-fade`・`panic-report-log-reentry` とは 0。`tasktray-icon` と `main.rs` を分け合う（同じウェーブに置かない）。`reactor-popup-menu` とは、本体の束縛に足す形になったときだけ `crates/areka/src/bindings.rs`・`areka.txt` を分け合う。`taskbar-thumbnail` はこの spec の後。
+- 優先度の区分: A（開発者「タスクバーにアイコンを出さないが、出すようにしてほしい」「0.3.0に入れられる？」）。
+- 要件定義のモデル: Opus（窓 1 枚と今の終了の道への結線・前例のある窓の作り方と閉鎖要求の受け口に乗る）。
+- 見つけた穴: `taskkill`（`/F` なし）の `WM_CLOSE` は今もキャラクターの窓ごとに `app_exit.rs` の `on_ghost_os_close`（そのゴーストの終了）へ渡る。タスクバー用の窓が増えると、同じ `taskkill` で「ゴーストの終了」と「すべて終了」が重なる。重なりの扱い（`request_close_all` の `refusal_all` と `close_all_duplicate`）で足りるかを設計の段で確かめる。

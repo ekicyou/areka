@@ -63,17 +63,16 @@
 - 参照: `.kiro/specs/completed/bottom-row-text-clip/design.md` の「設計の討議で決めたこと」8 と「純粋層 > LineInkCount」。
 - 見直しが要る論点: 送りの動きを寄せた窓へ向けて補間するときの終点（寄せた位置）。また、寄せない窓でも拡大率が半端なとき送りの位置の端数が描く段の `round` で最大 0.5 装置の画素だけ下へ戻る。最下行のインクが境界のすぐ内側（0.5 装置の画素未満）にあるときに薄い縁が欠けうる（直しの前からの普通の送りの丸め）。直すなら要件の段で扱う。
 
-## 2026-12-09 棚卸54の再測定（main 57d06c26）
+## 2026-12-11 棚卸55の再測定（main cf24ffd7）
 
-- 前提の変化: 上流の `balloon-scroll-arrows` は着地した（手動の送りは `crates/areka-emo-text/src/actor_scroll.rs`・`scroll_marker.rs`）＝待つものは透明度の仕組み（`text-reveal-fade`）だけ。文字の層は wintf の描画の木へ移り（`balloon-text-visual-tree`）、送りは送りの節の位置を動かす写しになった。面から外れた行は `viewbox_diff.rs` の `collect_lines` に入らず、`viewbox_draw_nodes.rs` の同期が行の節を消す＝押し出された行を薄れさせるには、その節を消さずに残して節の不透明度（wintf の `Visual::set_opacity`）を下げる形が近い。押し出しの計画の `viewbox_draw_plan.rs` は消えた。
-- 前提の変化（続き）: 待機の門（`idle-cpu-load`）で、文字の層は前と同じフレームを描かず（`actor_frame_whole.rs`）、次のフレームは次に現れる字の時刻にだけ起こす（`crates/areka-runtime/src/frame/scale_text.rs` の `next_reveal`）。字が出切った後の押し出しの薄れには、終わるまで毎フレーム起こす口が要る（`text-reveal-fade` が作る口に乗せる）。見える窓は `layout.rs` の `visible_window_scaled`（寄せつき・申し送りの節のとおり）。
-- 触るファイル: `crates/areka-emo-text/src/{viewbox_diff.rs, viewbox_draw.rs, viewbox_draw_nodes.rs, actor_present.rs, actor_frame_whole.rs, actor_scroll.rs（手動の送りとの合わせ）, actor.rs, layout.rs（読むだけで済めば触らない）, lib.rs}`＋検査の新しいファイル（**emo-text にファイルを足す**）・`crates/areka-runtime/src/frame/scale_text.rs`（`text-reveal-fade` の口で足りれば触らない）・`crates/areka-parsers/src/balloon/{model.rs, parse.rs}`・`doc/COMPAT_ARCHITECTURE.md` §8。依存のクレートは足さない。
-- 規模: 7〜10 タスク（棚卸㉓は 6〜9・行の節を残す分を足した）。分割の案: 切らない。
-- 先に要るもの: `text-reveal-fade`（透明度の仕組みと毎フレーム起こす口・触るファイルも重なる＝同じウェーブに並べず後に取る）。`idle-talk-growth` の直しの候補（`viewbox_draw.rs`）とも重なりうる。
+- 前提の変化: `text-reveal-fade` が着地した＝待つものは無い。起こしの口は `crates/areka-emo-text/src/actor_fade.rs` の `gate_time`（`actor_frame_whole.rs` が `PlaceFrame.fade` に載せ、`wants_next_frame` が同じ値から決まる）。押し出される行の薄れは `gate_time` に「薄れている途中の行がある」を足せば起こし続けられる＝`crates/areka-runtime/src/frame/scale_text.rs` は触らない見込み。面から外れた行の節は今も `viewbox_draw_nodes.rs` の `sync` がその場で消す。節の不透明度 `Visual::set_opacity`（wintf）は在る＝wintf は触らない。字ごとの焼き分け（`viewbox_draw_fade.rs`・`viewbox_draw_glyphs.rs`）は使わない見込み。
+- 触るファイル: `crates/areka-emo-text/src/` の `viewbox_draw_nodes.rs`（175 行）・`viewbox_diff.rs`（130）・`viewbox_draw.rs`（410）・`actor_fade.rs`（88）・`actor_frame_whole.rs`（212）・`actor_scroll.rs`（217・手動の送りとの合わせ）・`actor.rs`（886・`ResolvedBalloonText` のキー）・`actor_present.rs`（938＝上限に近い・足すなら兄弟のファイル）・`lib.rs`＋新しいファイル（試験の兄弟を含む＝**emo-text の席**）・`layout.rs`（読むだけ）・`crates/areka-parsers/src/balloon/{model.rs, parse.rs}`・`doc/COMPAT_ARCHITECTURE.md` §8。依存のクレートは足さない。
+- 規模: 7〜10 タスク。分割の案: 切らない。畳む候補: なし。
+- 先に要るもの: 無し。重なり: v0.3.0 の `panic-report-log-reentry`・`taskbar-button` とは 0。`emo-text-color-glyph-reuse` とは `lib.rs` と emo-text の新しいファイルの席を分け合う（同じウェーブに置かない）。`idle-talk-growth-followup` とは、帰属が emo-text を指したときだけ重なりうる。
 - 優先度の区分: A（roadmap「シェル内バルーン」節・開発者「正典にはない項目ですし、独立 spec かも」）。
-- 要件定義のモデル: Opus（仕組みは `text-reveal-fade` に乗る）。
-- 決めの持ち越し: キーはバルーン定義ごとの値（`actor.rs` の `ResolvedBalloonText` の側）に載せる＝箱の定義（`balloon.名前`ブレス）にも書ける。本来の使い手はシェル内バルーンの箱（参考ゴーストの 2 列の欄）。
-- 議題: 箱の当たりの矩形に薄れていく行を入れるか（`text-reveal-fade` と同じ答え）。押し出された行が薄れている途中に箱の登録が外れたら（`actor_box.rs` の `sync_box_bindings` → `unregister_box`）薄れる層ごと消えてよいか（消えてよい、で足りる見込み）。
+- 要件定義のモデル: Opus（仕組みは `text-reveal-fade` の口に乗る）。
+- 決めの持ち越し: キーはバルーン定義ごとの値（`ResolvedBalloonText` の側）に載せる＝箱の定義（`balloon.名前`ブレス）にも書ける。本来の使い手はシェル内バルーンの箱（参考ゴーストの 2 列の欄）。
+- 議題: 箱の当たりの矩形に薄れていく行を入れるか（`text-reveal-fade` と同じ答え）。薄れている途中に箱の登録が外れたら（`actor_box.rs` の `sync_box_bindings` → `unregister_box`）薄れる層ごと消えてよいか（消えてよい、で足りる見込み）。節の不透明度で薄れさせるなら、色つきの字形の行も毎フレーム描き直さない見込み（申し送りの「重い」は字ごとの焼き分けの道の話）。
 - 見つけた穴・古くなった記述: Upstream の `balloon-markers` は `balloon-scroll-arrows`（着地済み）に替わった。Current State の「`viewbox.rs` の整数 px のずらし描き」は古い（送りの節を動かす写し）。
 
 ## 申し送り（text-reveal-fade より）

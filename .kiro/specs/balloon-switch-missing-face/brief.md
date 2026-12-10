@@ -61,3 +61,14 @@
 - 1 フレーム遅らせる解は取らない。
 
 - **優先度の区分**: B（バグ）
+
+## 2026-12-11 棚卸55の再測定（main cf24ffd7）
+
+- 前提の変化: 起票の後の着地は無い（`currentghost-property-tree` は起票の前に着地）。確かめた事実: バルーンの出し直しは `crates/areka-seriko/src/actor_shell_arm.rs` の `rebased` が頼まれた番号（無ければ 0）をそのまま載せる。切り替えの道は `crates/areka-runtime/src/frame/switch.rs` の `send_replace(replace, facts)` で新しいバルーンの面の集まり（`skin_facts_copy::swapped`）を seriko へ渡している＝案 1 は seriko の中（`skin_facts.rs` の `balloon_missing` の読み）で閉じる見込み。
+- 触るファイル: 案 1＝`crates/areka-seriko/src/actor_shell_arm.rs`（133 行）・`skin_facts.rs`（122）・`actor.rs`（948＝上限に近い・呼び出しの 1 行だけ）。案 2＝`crates/areka-emo-present/src/presenter/replace.rs`（132）。案 3＝`crates/areka-runtime/src/frame/switch.rs`（902＝上限に近い）。試験は頭の無い切り替えの足場（`crates/areka/src/runtime_tests/frame/switch_finish_tests.rs` の `rig_on`・`run_switch_phase`）の兄弟に新しいファイル。依存のクレートも emo-text の新しいファイルも無い。
+- 規模: S（4〜6 タスク）。分割の案: なし。畳む候補: なし（同じ版の段の行に同じ関数を直すバグが無い。`seriko-missing-surface-default` は「いつか」）。
+- 先に要るもの: 無し。重なり: v0.3.0 の `balloon-scroll-fade`・`panic-report-log-reentry`・`taskbar-button` とは 0。案 1 は seriko の `actor_shell_arm.rs`・`actor.rs` を `dressup-change-events`・`shell-hover-animation`・`seriko-script-triggers`・`clippy-199-lints` と、案 3 は `frame/switch.rs` を `resident-ghost-rotation` と分け合う（同じウェーブに置かない）。
+- 版: 致命的でない（切り替えの途中に無い面を頼んだスコープの絵だけが出ない・次の `\b` で在る面を頼めば出る見込み・落ちない）＝バグの決まりで次の版の **v0.4.0**。
+- 優先度の区分: B（バグ）。
+- 要件定義のモデル: Opus（3 案の裁定はあるが骨組みを決める分かれ道でない・新しい境界も並行の保証も無い）。
+- 見つけた穴: 無し。
