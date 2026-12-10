@@ -81,6 +81,7 @@ fn raise_without_sender_resets_at_once() {
         outcome_of(&events),
         vec![(tracing::Level::WARN, "not_sent".to_owned())]
     );
+    assert_eq!(count(&events, "default_pos_query_failed"), 1, "{events:?}");
     assert!(
         count(&events, "reset_window_pos_skipped") >= 1,
         "並べ直しを呼ぶ: {events:?}"
@@ -102,6 +103,46 @@ fn raise_with_closed_sender_resets_at_once() {
     assert!(
         count(&events, "reset_window_pos_skipped") >= 1,
         "並べ直しを呼ぶ: {events:?}"
+    );
+}
+
+#[test]
+fn reset_answer_sends_default_pos_query_before_resetting() {
+    let (tx, rx) = mpsc::channel();
+    let mut world = World::new();
+    seat_for_test(
+        &mut world,
+        GhostSession::for_test(Some(tx), PathBuf::from("ghost/A")),
+    );
+    areka_session::hooks::install(&mut world);
+    let (reply, answer_rx) = reply_channel::<RaiseOutcome>();
+    reply
+        .send(RaiseOutcome::NoReply)
+        .expect("受け手は生きている");
+    world.insert_non_send(PendingResetRaise(vec![(
+        areka_placement::seat::GhostSeatId::FIRST,
+        answer_rx,
+    )]));
+    let (_, events) = capture(|| poll_reset_raise(&mut world));
+    assert!(
+        matches!(rx.try_recv(), Ok(KanadeMsg::ResourceQuery { .. })),
+        "並べ直す前に照会が届く"
+    );
+    assert_eq!(
+        count(&events, "reset_window_pos_skipped"),
+        0,
+        "答えが来るまで並べ直さない"
+    );
+    assert_eq!(count(&events, "default_pos_query_failed"), 0);
+}
+
+#[test]
+fn reset_without_query_path_warns_and_resets_at_once() {
+    let (_, events) = poll_with(Some(RaiseOutcome::NoReply), false);
+    assert_eq!(count(&events, "default_pos_query_failed"), 1, "{events:?}");
+    assert!(
+        count(&events, "reset_window_pos_skipped") >= 1,
+        "{events:?}"
     );
 }
 
