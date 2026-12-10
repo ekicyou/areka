@@ -157,7 +157,7 @@
   - _Dispatch: mechanical — design が呼ぶ所と引数を与える 2 行の配線と試験_
   - _Requirements: 8.2, 8.3, 13.1_
 
-- [ ] 6.2 表示位置の初期化の前に、その時点の SHIORI の値を照会する
+- [x] 6.2 表示位置の初期化の前に、その時点の SHIORI の値を照会する
   - 新しい兄弟のモジュールに照会の状態・預かりの口（答えが入った印を取り出す・並べ直しに当たったら印を消費して進むか照会を望んで預かる）・預かりの後の送り・メニュー向けの初期化の要求・毎フレームの覗きを置く
   - 預かりの判定に口を渡し、並べ直しとその後の指令を答えまで預かる（期限は置かない）。預かりの判定を直に呼ぶ試験は新しい引数へ追随させる。`drain_resnap.rs` は口を引いて渡し、後で送りを呼ぶ 3 行だけにし、900 行を越えない。毎フレームの覗きは 6.1 と同じ所から呼ぶ
   - 照会の語は 4.2 の一覧から作る（`sakura.`／`kero.` は固定の語・`char{n}.` は 5.1 の作り手）。答えは `Value` の空でない値だけで材料の SHIORI の写像を置き換え、全部 `NoContent` なら置き換えず今の値で並べ直す
@@ -242,3 +242,4 @@
 - 4.2: `query_keys` は `Vec<QueryKey>`（`Fixed` は `sakura.`／`kero.` の名・`Numbered(n, word)` は `char{n}.`）を返す。`Fixed` は `ResourceId::Fixed`、`Numbered` は `ResourceId::char_default_position(n, word)` へそのまま写す。窓を解く処理は `reset_pos::solve_seat_placements` で並べ直しと共有。
 - 5.1: `ResourceId::char_default_position(n, word)` は `Option<ResourceId>` を返す（4 語だけ `Some`・ほかは `None`＝許可の門を守る）。呼び手（5.3 の起動の定数・6.2 の照会）は `None` を扱う。
 - 5.3: 起動で 16 件を聞くので、5.4 の時点で kanade の lib 1 本・tests/kanade 7 本（GET の順の檻 3・`common/common_harness.rs` の `single_stop_cause` が `DefaultPositions` の通知を許さない 3・`steady_test.rs` の掃きの許可に `char0.` の語が無い 1）、5.5 の時点で偽 SHIORI の 16 件の不足による areka-session の lib 147 本・areka の bins 168 本が赤。`execute_batch` は `&State` を最初に受ける。
+- 6.2: kanade の送り口が無い席では、並べ直しを預からず同じ巡で当て、`default_pos_query_failed`（reason `no_kanade`）の warn を 1 行出す。design の文は「次の巡で並べ直す」だが、実アプリではこの場合に聞く相手も聞く値も無いので、動きの違いは出ない。
