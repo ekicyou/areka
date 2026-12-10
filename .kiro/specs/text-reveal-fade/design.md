@@ -71,7 +71,7 @@
 - `RevealMode` の語彙や既定の長さ（150ms）を変えるとき: §8 の登記・受け取り手の表の見本・`text-reveal-dance`（同じ `\![text,reveal,…]` に語を足す）。
 - 今の道の行の記録（`bake_tile`・行の絵を 1:1 に置く形）や、行の字の受け手（`viewbox_draw_glyphs.rs`）の描き方を変える spec: 残りの絵と字の絵を重ねた画素が今の道と一致する前提と、実 GPU の画素の檻（`tests/reveal_fade_pixels_test.rs`）を確かめ直す。同じウェーブの `idle-talk-growth` が `viewbox_draw.rs`・`viewbox_draw_record.rs` を直すときはここに当たる。
 - 今の道の色つきの字形の描き方が変わるとき（OS の更新で `DrawTextLayout` の選ぶ形式が変わる・`D2D1_DRAW_TEXT_OPTIONS` を変える）: 行の字の受け手が同じ形式で描く前提を確かめ直す（画素の檻が赤になる）。
-- 行の TextLayout に効果（`SetDrawingEffect`）を差す spec（色・ホバーのほかに足すとき）: 見分けの筆は色とホバーの効果の後に差し、焼いた後に外す順を守る。
+- 行の TextLayout に効果（`SetDrawingEffect`）を差す spec（色・ホバーのほかに足すとき）: 見分けの筆は色とホバーの効果の後に差し、焼いた後に外す順を守る。効果の境で DirectWrite がカーニングを切ることは `MarkShift` で戻している＝足した効果も字の位置を動かすなら、その spec が同じ戻しを通す（`text-reveal-dance`・`text-ruby` はこの約束に乗る）。
 - `\C` を働かせて台本の先頭の `ClearAll` を出さなくする spec: 台本ごとに台本の指示を既定へ戻す約束（要件 3.4）を、その spec が `ClearAll` に代わる戻しで守る。
 - `talk-fast-forward`: 進めた合図を配り終えた後、文字の相より前に `TextLayerRuntime::finish_fades` を呼ぶ。効くのは呼んだ時点までに届いた字で、その後に置き直しで時刻が動いても不透明度は下がらない。呼んだ後に届いた字は普通にフェードする。
 - `sakura-time-directives`: `\_q` の区間の入りと出で `TextLayerState::set_instant_section` を立てて下ろす。区間の外の長さ 0 の塊（瞬間に出る字）は、フェードの対象のまま（まとめて同時に薄れて現れる）。
@@ -253,7 +253,7 @@ crates/areka-runtime/src/
 - `crates/areka-emo-text/src/viewbox_draw.rs` — 子の宣言、`ViewboxExecutor` に欄 `fade_pictures`・`line_fades`、`request_clear`・`set_compose_mode` で覚えを空にする各 1 行。
 - `crates/areka-emo-text/src/viewbox_draw_record.rs` — `sync_lines` に、鍵へ薄れている途中の字の欄を入れる 1 呼び出し・記録の閉包の分岐・同期の後の覚えの片付けの 1 呼び出し。`bake_tile` が中で使う部品（`target_props`・丸の絵の列）を兄弟のファイルから呼べる見え方にする。**`record_line_with` と `bake_tile` の本体は変えない**。
 - `crates/areka-emo-text/src/viewbox_draw_render.rs` — `line_draw` で、色とホバーの効果を差した後・下線を集める前に、その行の薄れている途中の字へ見分けの筆を差す 1 呼び出し（本体は `viewbox_draw_fade.rs`。ホバーの文字の筆を渡す）。見分けの筆を差した後の失敗の道で、その行の TextLayout を覚えから捨てる。`LineDraw` に欄 `marks`（薄れている途中の字の無い行は空）。`line_draw` の引数は変えない。合わせて 10 行ほど。
-- `crates/areka-emo-text/src/viewbox_draw_glyphs.rs` — 行の字の受け手に、色つきの字形の描き方（的へ直に／絵に取り込む／単色で描く）と、見分けの筆の走りの描き先の振り分け（打ち消し線は塗らずに集めて返す）を足す（今の `draw_layout` の引数と `F16` の画素は変えない）。598 行に 150 行ほど足す見込み。足して 900 行を超えるなら、振り分けを子のファイルへ出す。
+- `crates/areka-emo-text/src/viewbox_draw_glyphs.rs` — 行の字の受け手に、色つきの字形の描き方（的へ直に／絵に取り込む／単色で描く）と、見分けの筆の走りの描き先の振り分け（打ち消し線は塗らずに集めて返す）を足す（今の `draw_layout` の引数と `F16` の画素は変えない）。598 行に 150 行ほど足す見込み。足して 900 行を超えるなら、振り分けを子のファイルへ出す（着地は字の位置の戻し `MarkShift` を足して 941 行。1,000 行の上限の内なので分けていない。次にこのファイルへ足す spec が子のファイルへ出す）。
 - `crates/areka-runtime/src/frame/scale_text.rs` — `run_text_phase` に起こしの口を読む 3 行。
 - `crates/areka-runtime/src/frame.rs` — `frame_text_fade_wake_tests.rs` の宣言（`frame_receiver_wake_tests.rs` の宣言の隣）。
 - `crates/areka-runtime/src/consumer_ledger.rs`・`consumer_ledger_test_support.rs` — 行と見本を 1 つずつ。
@@ -710,7 +710,7 @@ impl ViewboxExecutor {
     /// 集めた行の鍵に薄れている途中の字の欄を入れる。
     pub(super) fn apply_fades(&mut self, specs: &mut [LineSpec]);
     /// 行 `index` の薄れている途中の字へ見分けの筆を差す（無ければ空を返し、何も差さない）。
-    /// `hover_text` は `line_draw` がホバー中の選択肢の字に差した筆（ホバーの無い行は `None`）。
+    /// 差す前と差した後の字の位置の差（`MarkShift`）も返す。
     pub(super) fn mark_fading(
         &mut self,
         index: usize,
@@ -718,8 +718,8 @@ impl ViewboxExecutor {
         resident: &Resident,
         font: &ResolvedFont,
         styles: &StyleTable,
-        hover_text: Option<&D2D1SolidColorBrush>,
-    ) -> Result<Vec<FadeMark>, TextLayerError>;
+        mode: WritingMode,
+    ) -> Result<(Vec<FadeMark>, MarkShift), TextLayerError>;
     /// 欄のある行を記録する（絵の覚えに当たれば焼かない）。
     pub(super) fn record_fade_line(
         &mut self,
@@ -734,6 +734,7 @@ impl ViewboxExecutor {
 
 - Preconditions: `set_line_fades` は `render_styled_in` の直前に毎フレーム呼ぶ（渡さなかったフレームは空として扱う）。
 - Postconditions: 記録から戻ったとき、行の TextLayout に見分けの筆は残っていない。残りの絵に字の絵を全部不透明度 1 で重ねた画素は、インクどうしが画素で重なる所（残る点 (b)）とホバーの帯の上の字の縁（残る点 (d)・1 階調以内）を除いて、今の道の行の絵とバイトで同じ。
+- 字の位置の戻し（`MarkShift`）: DirectWrite は効果の違う字の境でカーニングを切るので、見分けの筆を差した行では境より後ろの字が差す前と違う所に来る。`mark_fading` は差す前と差した後の文字の位置（`HitTestTextPosition`）を比べて `MarkShift` を作り、行の字の受け手（`draw_layout_split_at`）は字形の走りの原点と線の端をその差だけ差す前の位置へ戻して描く。どの字も動かなかった行は空で、何も戻さない。
 - Invariants: 欄が `None` の行は、この部品の焼きと記録を 1 行も通らない（`mark_fading` は空を返すだけ）。
 
 ##### State Management
