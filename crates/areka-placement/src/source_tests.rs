@@ -49,14 +49,8 @@ fn emo2_fixture_loads_descript_source() {
             .map(String::as_str),
         Some("bottom")
     );
-    assert_eq!(
-        src.shell_kv.get("sakura.defaultx").map(String::as_str),
-        Some("0")
-    );
-    assert_eq!(
-        src.shell_kv.get("kero.defaultx").map(String::as_str),
-        Some("0")
-    );
+    assert_eq!(src.shell_kv.get("sakura.defaultx"), None);
+    assert_eq!(src.shell_kv.get("kero.defaultx"), None);
     assert_eq!(
         src.shell_kv
             .get("sakura.balloon.alignment")

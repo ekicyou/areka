@@ -196,7 +196,7 @@
   - _Dispatch: mechanical — 書き換える件と形を design が与える_
   - _Requirements: 12.4_
 
-- [ ] 7.3 (P) 同梱の emo2 を 2 行を外した版へ差し替える
+- [x] 7.3 (P) 同梱の emo2 を 2 行を外した版へ差し替える
   - `vendors/sample_ghost/emo2.nar` を Pages の版（https://ekicyou.github.io/ghost_dev/emo2/emo2.nar）へ差し替え、sha256 が `88677737966722f6198650d4de8459236c00042225d3657ff03c359c6619298e` であることを確かめる（落とす前に開発者の許可を得る）
   - 中のシェルの descript に `sakura.defaultx,0`・`kero.defaultx,0` が無く、`seriko.alignmenttodesktop,bottom` が残っていること（「emo2開発」への依頼が済んだ版であること）を確かめ、design の同梱ゴーストの見え方の表と合うことを記録する
   - `vendors/sample_ghost/README.md` の emo2 の節（`emo2.nar` の出どころ・80 行あたり）の取得日・ghost_dev のコミット（公開の版のもの）・sha256 `88677737…` と、上の表の 2 つの数（大きさ・ファイルの数）を書き直す
@@ -243,3 +243,4 @@
 - 5.1: `ResourceId::char_default_position(n, word)` は `Option<ResourceId>` を返す（4 語だけ `Some`・ほかは `None`＝許可の門を守る）。呼び手（5.3 の起動の定数・6.2 の照会）は `None` を扱う。
 - 5.3: 起動で 16 件を聞くので、5.4 の時点で kanade の lib 1 本・tests/kanade 7 本（GET の順の檻 3・`common/common_harness.rs` の `single_stop_cause` が `DefaultPositions` の通知を許さない 3・`steady_test.rs` の掃きの許可に `char0.` の語が無い 1）、5.5 の時点で偽 SHIORI の 16 件の不足による areka-session の lib 147 本・areka の bins 168 本が赤。`execute_batch` は `&State` を最初に受ける。
 - 6.2: kanade の送り口が無い席では、並べ直しを預からず同じ巡で当て、`default_pos_query_failed`（reason `no_kanade`）の warn を 1 行出す。design の文は「次の巡で並べ直す」だが、実アプリではこの場合に聞く相手も聞く値も無いので、動きの違いは出ない。
+- 7.3: 差し替えた emo2 のシェルの descript は `seriko.alignmenttodesktop,bottom` だけを持ち、`sakura.defaultx,0`・`kero.defaultx,0` のどちらも無い。design「同梱ゴーストの見え方」の最後の列（本体が右端・相方がその左隣・隙間 0）と合う。旧版からの変更は 3 エントリだけ（`shell/master/descript.txt` と 2 つの `updates.txt`）で、`pasta.dll` は変わらない。
