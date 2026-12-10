@@ -16,7 +16,6 @@ windows-reactor = "=0.101.0"
 windows-core = { workspace = true }
 windows-collections = { workspace = true }
 tracing = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 log-capture-kit = { path = "../log-capture-kit" }

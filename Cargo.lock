@@ -314,7 +314,6 @@ dependencies = [
  "areka-actor",
  "log-capture-kit",
  "temp-path-kit",
- "thiserror",
  "tracing",
  "windows-collections",
  "windows-core",

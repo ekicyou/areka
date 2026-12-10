@@ -45,7 +45,7 @@
 - 全体テストの段の追加（取り寄せの段・ハッシュの照合の段は足さない）。
 
 ### Allowed Dependencies
-- `areka-reactor` → `areka-actor`（スレッドを起こす口と配送の知らせ）・`windows-reactor`（`=0.101.0`）・`windows-core`・`windows-collections`（束縛が使う `IVector`）・`tracing`・`thiserror`。dev は `log-capture-kit`・`temp-path-kit`。
+- `areka-reactor` → `areka-actor`（スレッドを起こす口と配送の知らせ）・`windows-reactor`（`=0.101.0`）・`windows-core`・`windows-collections`（束縛が使う `IVector`）・`tracing`。dev は `log-capture-kit`・`temp-path-kit`。
 - `areka-reactor` は `wintf`・`bevy_ecs`・`dola`・`areka-session`・`areka-runtime`・`areka-input`・`areka-ghost`・`areka-kanade`・`areka-sylphya`・`areka-sakura`・`areka-seriko`・`areka-shiori-*`・`areka-user-data`・`areka`（本体）に依存しない。
 - `areka`（本体）→ `areka-reactor`。`areka-reactor` を依存に書く `Cargo.toml` は本体の 1 つだけ、`windows-reactor` を依存に書く `Cargo.toml` は `areka-reactor` の 1 つだけ（根の `[workspace.dependencies]` には足さない）。
 - `areka-session` は `areka-reactor` を知らない。終了のときは `BodySystems` の関数の口を通して本体を呼ぶ。
