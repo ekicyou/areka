@@ -566,6 +566,23 @@ fn raise_and_notify_are_known_commands() {
     assert!(check(r"\0\![raise,OnX,a,b]\![notify,OnY]\e").is_empty());
 }
 
+/// 文字の現れ方の指示は文字の層の担当で、知らない命令として報告しない。
+#[test]
+fn text_reveal_is_owned_by_the_text_layer_and_known() {
+    use areka_runtime::consumer_ledger::{CommandConsumer, ConsumerLedger};
+    assert_eq!(
+        ConsumerLedger::canonical().consumer_of("text", Some("reveal")),
+        Some(CommandConsumer::TextLayer)
+    );
+    silent(r"\![text,reveal,fade,150]");
+    silent(r"\![text,reveal,none]");
+    fires(
+        r"\![text,nosuch]",
+        Kind::UnknownCommand,
+        MSG_UNKNOWN_COMMAND,
+    );
+}
+
 /// strict の 16 の点はどれも、同じ綴りの診断の種類へ写る。
 #[test]
 fn every_detection_point_maps_to_kind_of_same_name() {

@@ -397,6 +397,11 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         ),
         (areka_seriko::BIND_NOEVENT_COMMAND, None, Seriko),
         (areka_parsers::sakura::MARKER_COMMAND, None, TextLayer),
+        (
+            areka_emo_text::reveal_fade::TEXT_COMMAND,
+            Some(areka_emo_text::reveal_fade::REVEAL_ARG),
+            TextLayer,
+        ),
         // プロパティの読み書き。受け口は runtime の外（areka_ghost）。
         ("get", Some("property"), PropertyRead),
         ("set", Some("property"), PropertySet),

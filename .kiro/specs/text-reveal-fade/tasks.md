@@ -133,7 +133,7 @@
   - _Dispatch: standard — 文字の相に予約の分岐を 1 つ足す_
   - _Requirements: 1.3, 7.3, 7.4, 8.2, 10.2, 10.3_
 
-- [ ] 6.3 (P) `\!` の受け取り手の表に `\![text,reveal,…]` を載せる
+- [x] 6.3 (P) `\!` の受け取り手の表に `\![text,reveal,…]` を載せる
   - 受け取り手の表に文字の層の担当の行（命令 `text`・第 1 引数 `reveal`）を、見本に `reveal,fade,150` を足す
   - 設計の試験 16（文字の層の担当と答え、runtime の受け口のどれにも届かない・`check_script` が知らない命令と答えない）が較正（表の行を外すと知らない命令の診断が出る）を赤にしてから緑。既存の `check_script` のテストは変えずに 1 件足す
   - _Boundary: areka-runtime consumer_ledger, areka mcp check_script_judge_tests_
