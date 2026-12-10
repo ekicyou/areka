@@ -319,7 +319,7 @@ pub fn spawn_harness_no_sink(config: KanadeConfig, fixture: Fixture) -> Sinkless
 pub fn single_stop_cause(rx: &Receiver<KanadeNotice>) -> KanadeStopCause {
     let next = || {
         rx.try_recv()
-            .expect("終了系列の完了で停止通知が 1 件届くはず（R15.3）")
+            .expect("終了系列の完了で停止通知が 1 件届くはず")
     };
     let mut first = next();
     if matches!(first, KanadeNotice::DefaultPositions { .. }) {

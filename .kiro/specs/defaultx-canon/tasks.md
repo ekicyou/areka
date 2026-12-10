@@ -223,7 +223,7 @@
   - _Dispatch: mechanical — 手順と期待の位置を design が与える_
   - _Requirements: 10.3, 11.2, 13.6_
 
-- [ ] 8.3 全体テストを緑にし、境界の約束を確かめる
+- [x] 8.3 全体テストを緑にし、境界の約束を確かめる
   - `pwsh -NoProfile -File tools/test-all.ps1` が終了コード 0
   - 触ったファイルがどれも 1,000 行以内（`drain_resnap.rs` は 900 行以内）・C39 の兄弟の持ち物（design の Out of Boundary の列）と `Cargo.toml`・`Cargo.lock` に差分が無い・`doc/COMPAT_ARCHITECTURE.md` の差分が自分の行だけであることを `git diff --stat main...` で確かめる
   - コードとテストの名前に spec 名・要件の番号・裁定の番号が無いことを確かめる
