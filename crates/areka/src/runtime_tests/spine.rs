@@ -724,6 +724,8 @@ mod alloc_idle_tests;
 mod alloc_talk_shiori_tests;
 #[path = "alloc_talk_test_support.rs"]
 mod alloc_talk_test_support;
+#[path = "alloc_talk_test_support_shiori.rs"]
+mod alloc_talk_test_support_shiori;
 #[path = "alloc_talk_tests.rs"]
 mod alloc_talk_tests;
 #[path = "alloc_talk_ways_tests.rs"]

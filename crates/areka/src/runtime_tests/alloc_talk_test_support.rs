@@ -22,11 +22,10 @@
 
 use std::any::TypeId;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread::ThreadId;
 use std::time::Duration;
@@ -36,20 +35,16 @@ use areka_actor::ActorHandle;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_ghost::GhostRuntime;
 use areka_ghost::dispatcher::DispatcherMsg;
-use areka_kanade::{ChoiceInput, KanadeMsg, ShioriBackend, ShioriUnblock};
+use areka_kanade::{ChoiceInput, KanadeMsg, ShioriBackend};
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
 use areka_placement::seat_windows::seat_windows;
 use areka_runtime::frame::{RuntimeWiring, frame_system};
-use areka_runtime::shell_box_assets::ShellBoxAssets;
+use areka_runtime::shell_box_hover::ShellBoxHover;
 use areka_runtime::zorder_cue::ZOrderDirective;
-use areka_sakura::{ChoiceWaiting, StartTalk, TalkId};
+use areka_sakura::{ActorKey, ChoiceWaiting, StartTalk, TalkId};
 use areka_seriko::SerikoSink;
 use areka_session::ghost_seats_test_support::session_for_test_mut;
 use areka_session::ghost_session::GhostSession;
-use areka_shiori_client::{
-    Charset, CharsetPolicy, ExitKind, HelperStatus, Method, RequestError, RequestHeaders,
-    ShutdownError, ValueReply, build_request, map_get_reply, parse_response, request_of,
-};
 use bevy_ecs::entity::EntityGeneration;
 use bevy_ecs::world::World;
 use dola::time::testing::{at_ms, ms};
@@ -63,9 +58,11 @@ use tracing::{Dispatch, Metadata, span};
 use wintf::ecs::{FrameTime, SizeI, WindowPos};
 use wintf::executor::JoinHandle;
 
+pub(super) use super::alloc_talk_test_support_shiori::{CageWiring, CountingTable};
+use super::alloc_talk_test_support_shiori::{CountingHandle, CountingShioriBackend};
 use super::{
-    GpuPermit, LoopDriver, Progress, ScriptedShioriBackend, ScriptedShioriHandle, SeatChoices,
-    SpineHarness, pump_until_idle, shell_target, wait_until_paced,
+    GpuPermit, LoopDriver, Progress, ScriptedShioriHandle, SeatChoices, SpineHarness,
+    pump_until_idle, shell_target, wait_until_paced,
 };
 
 /// 起動の面は [`SHORT`] の終わりの面と同じにする（1 回目の [`SHORT`] も 2 回目と同じ面の切替を通る）。
@@ -393,6 +390,7 @@ impl TalkRig {
         let (inner, shiori_handle) = SpineHarness::standard_backend(BOOT);
         let counting = CountingHandle::default();
         let piled_shiori_talks = wiring.piled_shiori_talks;
+        let shell_boxes = wiring.boxes.is_some();
         let backend = CountingShioriBackend {
             inner,
             table: wiring.table,
@@ -428,6 +426,10 @@ impl TalkRig {
             gpu,
         } = harness;
         seat_like_production(&mut world, wiring, tick_sink.clone());
+        if shell_boxes {
+            // 本番は `wire_balloon_choice` が入れる（無いと箱に文字が出たフレームで観測の欠落が鳴る）。
+            world.put_first_seat_map(ShellBoxHover::default());
+        }
         let mut rig = TalkRig {
             world,
             runtime,
@@ -638,6 +640,14 @@ impl TalkRig {
         self.shiori_handle.call_count() + self.shiori_calls() as u64
     }
 
+    /// `scope` の箱に出ている文字の箱の数。
+    pub(super) fn shown_boxes(&self, scope: u32) -> usize {
+        self.runtime
+            .borrow()
+            .shown_boxes(&ActorKey::from(scope.to_string()))
+            .len()
+    }
+
     /// [`CountingShioriBackend`] が表から答えた呼び出しの数。
     pub(super) fn shiori_calls(&self) -> usize {
         self.counting.calls.load(Ordering::Relaxed)
@@ -730,7 +740,7 @@ impl TalkRig {
     /// 節を消して作り直す道も通る）。
     ///
     /// 行の節と矢印の節は出入りのたびに消して作る。bevy は消した実体の番号を 128 個たまるまで使い回さない
-    /// （bevy_ecs 0.19.1 の `entity/remote_allocator.rs` の `Allocator::free`）ので、それまでは作るたびに
+    /// （bevy_ecs 0.20.1 の `entity/remote_allocator.rs` の `Allocator::free`）ので、それまでは作るたびに
     /// 新しい番号を取り、番号で引く表（実体の表・疎な表）が伸びる。使い回しが始まれば止まる（上限のある
     /// 控え）。始まったことは、試しに作った実体の番号が使い回しの物であることで確かめる。
     ///
@@ -844,155 +854,7 @@ pub(super) enum Drive<'a> {
     /// 選択肢の待ちを解く入力（待ちで止まったトークの終わりも、この入れ物で待つ）。
     Choose(ChoiceInput),
     /// 足場の時刻を「実時計の今＋この長さ」より先へ進め、時間切れを越えさせる。
-    #[expect(dead_code, reason = "選択肢・時間切れ・直の送りの檻が組む")]
     AdvancePast(Duration),
     /// dispatcher へ直に送る（[`TalkRig::counted`] と同じ送り方）。
-    #[expect(dead_code, reason = "選択肢・時間切れ・直の送りの檻が組む")]
     Start(&'a str),
-}
-
-/// イベントの id ごとの決まった応答（`None` は 204）。
-pub(super) type CountingTable = BTreeMap<&'static str, Option<String>>;
-
-/// 足場の組み方の選び。既定は表の空の偽の SHIORI と、kanade の送り口の無い席と、検体のシェルの箱。
-#[derive(Default)]
-pub(super) struct CageWiring {
-    pub(super) table: CountingTable,
-    /// 席を kanade の送り口つきで据える（バルーンの時間切れを kanade へ届ける）。
-    pub(super) seat_with_kanade: bool,
-    pub(super) boxes: Option<ShellBoxAssets>,
-    /// SHIORI から返ったトークの間は UI のフレームを回さず、出た物を山に積ませてから捌く。
-    pub(super) piled_shiori_talks: bool,
-}
-
-#[derive(Clone, Default)]
-struct CountingHandle {
-    armed: Arc<AtomicBool>,
-    calls: Arc<AtomicUsize>,
-    /// 値つきで答えた GET の数（返った台本のトークの数）。
-    scripts: Arc<AtomicUsize>,
-}
-
-/// 記録を残さない偽の SHIORI。腕を入れる前は起動の台本へ渡し、入れた後は表から答えて数だけを残す。
-///
-/// 答えるたびに要求を SHIORI/3.0 の形に符号化し、組んだ応答を本番と同じ読みで読む。
-pub(super) struct CountingShioriBackend {
-    inner: ScriptedShioriBackend,
-    table: CountingTable,
-    counts: CountingHandle,
-}
-
-impl CountingShioriBackend {
-    fn armed(&self) -> bool {
-        self.counts.armed.load(Ordering::Relaxed)
-    }
-
-    fn answer(
-        &self,
-        method: Method,
-        id: &str,
-        references: &[String],
-        status: Option<&str>,
-        headers: &RequestHeaders<'_>,
-    ) -> Result<Option<ValueReply>, RequestError> {
-        let Some(reply) = self.table.get(id) else {
-            panic!("CountingShioriBackend: 表に無い id {id}");
-        };
-        self.counts.calls.fetch_add(1, Ordering::Relaxed);
-        std::hint::black_box(build_request(&request_of(
-            method,
-            id,
-            references,
-            status,
-            *headers,
-            Charset::UTF_8,
-        )));
-        let response = match (method, reply) {
-            (Method::Get, Some(value)) => {
-                self.counts.scripts.fetch_add(1, Ordering::Relaxed);
-                format!("SHIORI/3.0 200 OK\r\nCharset: UTF-8\r\nValue: {value}\r\n\r\n")
-            }
-            _ => String::from("SHIORI/3.0 204 No Content\r\nCharset: UTF-8\r\n\r\n"),
-        };
-        let parsed = parse_response(
-            response.as_bytes(),
-            CharsetPolicy::Negotiate(Charset::UTF_8),
-        )
-        .expect("組んだ応答は読める");
-        map_get_reply(parsed)
-    }
-}
-
-const SENDER: &str = "areka";
-
-impl ShioriBackend for CountingShioriBackend {
-    fn get(
-        &mut self,
-        id: &str,
-        references: &[String],
-        status: Option<&str>,
-    ) -> Result<Option<String>, RequestError> {
-        if !self.armed() {
-            return self.inner.get(id, references, status);
-        }
-        let headers = RequestHeaders::internal(SENDER);
-        Ok(self
-            .answer(Method::Get, id, references, status, &headers)?
-            .map(|reply| reply.value))
-    }
-
-    fn notify(
-        &mut self,
-        id: &str,
-        references: &[String],
-        status: Option<&str>,
-    ) -> Result<(), RequestError> {
-        if !self.armed() {
-            return self.inner.notify(id, references, status);
-        }
-        let headers = RequestHeaders::internal(SENDER);
-        self.answer(Method::Notify, id, references, status, &headers)
-            .map(drop)
-    }
-
-    fn get_with_headers(
-        &mut self,
-        id: &str,
-        references: &[String],
-        status: Option<&str>,
-        headers: &RequestHeaders<'_>,
-    ) -> Result<Option<ValueReply>, RequestError> {
-        if !self.armed() {
-            return self.inner.get_with_headers(id, references, status, headers);
-        }
-        self.answer(Method::Get, id, references, status, headers)
-    }
-
-    fn notify_with_headers(
-        &mut self,
-        id: &str,
-        references: &[String],
-        status: Option<&str>,
-        headers: &RequestHeaders<'_>,
-    ) -> Result<(), RequestError> {
-        if !self.armed() {
-            return self
-                .inner
-                .notify_with_headers(id, references, status, headers);
-        }
-        self.answer(Method::Notify, id, references, status, headers)
-            .map(drop)
-    }
-
-    fn unload(&mut self) -> Result<ExitKind, ShutdownError> {
-        self.inner.unload()
-    }
-
-    fn status(&mut self) -> HelperStatus {
-        self.inner.status()
-    }
-
-    fn unblock_handle(&self) -> Option<ShioriUnblock> {
-        self.inner.unblock_handle()
-    }
 }

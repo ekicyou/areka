@@ -1,14 +1,20 @@
-//! 選択肢と字の装飾の道で、トークを続けても前のトークの物が残らないこと（残骸 0）と、長いトークの山が後に残らないこと。
+//! 選択肢・字の装飾・箱の文字・バルーンの時間切れの道で、トークを続けても前のトークの物が残らないこと（残骸 0）と、長いトークの山が後に残らないこと。
 //!
 //! 台本は記録を残さない偽の SHIORI から返す（足場は `alloc_talk_test_support.rs`）。
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
 use alloc_count_kit::{AllocSession, AllocTally};
+use areka_emo_compose::{EmoWorld, fold_boxes};
 use areka_kanade::{ChoiceInput, KanadeMsg, ShioriMethod};
+use areka_parsers::shell::{parse, parse_boxes};
+use areka_runtime::shell_box_assets::ShellBoxAssets;
 use dola::TimePoint;
 use tracing::dispatcher::DefaultGuard;
 
 use super::alloc_talk_test_support::{
-    CageWiring, CountingTable, Drive, NO_TIMEOUT, SHORT, TalkRig, WARM_ROUNDS, rig_with,
+    CageWiring, CountingTable, Drive, NO_TIMEOUT, SHORT, TalkRig, WARM_ROUNDS, long_talk, rig_with,
 };
 
 const SHORT_ID: &str = "OnMouseDoubleClick";
@@ -19,6 +25,28 @@ const LONG_ROUNDS: usize = 4 * WARM_ROUNDS;
 const NO_CHOICE_TIMEOUT: &str = r"\![set,choicetimeout,0]";
 const CHOSEN: &str = "c0";
 const DECORATED_ROUND: &str = r"\0\s[0]\f[bold,true]ひま\f[color,255,0,0]やなあ。\f[default]\n\s[1000]\1\s[10]\f[bold,true]……\f[default]なに。\n";
+
+/// サーフェス 0 に箱 `talk`（emo2 のシェルは箱を持たない）。
+const BOX_SHELL: &str = "\
+balloon.talk
+{
+size,100,40
+}
+surface0
+{
+element1,balloon,talk,10,10
+}
+";
+/// \0 は箱のあるサーフェス 0 のまま、\1 は箱の無いサーフェス 10 で話す。
+const BOX_ROUND: &str = r"\0\s[0]ひまやなあ。\n\1\s[10]……なに。\n";
+/// [`BOX_ROUND`] の \0 が往復ごとに箱の無い 1000 を経る形（長いトークの間に面の指令が出ないと、
+/// 足場の進みが止まって見える）。
+const BOX_LONG_ROUND: &str = r"\0\s[1000]\s[0]ひまやなあ。\n\1\s[10]……なに。\n";
+
+const TIMED_ID: &str = "OnMouseWheel";
+const TIMEOUT_ID: &str = "OnBalloonTimeout";
+/// 足場の時刻が実時計より先へ出る幅（時間切れを待たせる 1 本のトークと、その後の落ち着かせの間）より長い。
+const BALLOON_TIMEOUT: Duration = Duration::from_millis(1000);
 
 fn raise(id: &str) -> KanadeMsg {
     KanadeMsg::RaiseEvent {
@@ -35,6 +63,38 @@ fn raise_short(_now: TimePoint) -> KanadeMsg {
 
 fn raise_long(_now: TimePoint) -> KanadeMsg {
     raise(LONG_ID)
+}
+
+/// 時間切れの計り始め（トークの終わり）は実時計なので、足場の時刻に実時計が追いついてから送る
+/// （前の時間切れで足場の時刻を先へ進めたままだと、トークの終わった直後に時間切れが来る）。
+fn raise_timed(now: TimePoint) -> KanadeMsg {
+    if let Some(ahead) = now.span_since(dola::now()) {
+        std::thread::sleep(ahead.to_std());
+    }
+    raise(TIMED_ID)
+}
+
+fn timed_talk() -> String {
+    format!(
+        r"\![set,balloontimeout,{}]\_q{SHORT}",
+        BALLOON_TIMEOUT.as_millis()
+    )
+}
+
+fn box_talk(round: &str, rounds: usize) -> String {
+    format!(r"{NO_TIMEOUT}\_q{}\_q\e", round.repeat(rounds))
+}
+
+fn box_shell() -> ShellBoxAssets {
+    let text_world = EmoWorld::build(&parse(BOX_SHELL));
+    let (layout, report) = fold_boxes(&parse_boxes(BOX_SHELL), &BTreeMap::new(), &text_world);
+    assert_eq!(report.issues, vec![], "文面は誤りを持たない");
+    ShellBoxAssets {
+        layout,
+        aliases: text_world.alias_snapshot(),
+        surface_ids: BTreeSet::from([0, 10, 1000]),
+        ..ShellBoxAssets::default()
+    }
 }
 
 fn choice_talk(choices: usize) -> String {
@@ -62,6 +122,11 @@ enum Way {
     Choice,
     /// 太字・色・既定へ戻す装飾を切り替える。
     Decoration,
+    /// シェルの箱へ字を出す。
+    Box,
+    /// トークの後に、短い時間切れの値のトークを出し、時間切れを越えさせる。時間切れの
+    /// `OnBalloonTimeout` が短い台本を返す。
+    Timeout,
 }
 
 impl Way {
@@ -69,6 +134,8 @@ impl Way {
         match self {
             Way::Choice => choice_talk(2),
             Way::Decoration => decorated_talk(1),
+            Way::Box => box_talk(BOX_ROUND, 1),
+            Way::Timeout => format!("{NO_TIMEOUT}{SHORT}"),
         }
     }
 
@@ -76,6 +143,8 @@ impl Way {
         match self {
             Way::Choice => choice_talk(LONG_ROUNDS),
             Way::Decoration => decorated_talk(LONG_ROUNDS),
+            Way::Box => box_talk(BOX_LONG_ROUND, LONG_ROUNDS),
+            Way::Timeout => format!("{NO_TIMEOUT}{}", long_talk()),
         }
     }
 
@@ -85,8 +154,15 @@ impl Way {
             (LONG_ID, Some(self.long_script())),
             ("OnTranslate", None),
         ]);
-        if let Way::Choice = self {
-            table.insert("OnChoiceSelectEx", Some(format!("{NO_TIMEOUT}{SHORT}")));
+        match self {
+            Way::Choice => {
+                table.insert("OnChoiceSelectEx", Some(format!("{NO_TIMEOUT}{SHORT}")));
+            }
+            Way::Timeout => {
+                table.insert(TIMED_ID, Some(timed_talk()));
+                table.insert(TIMEOUT_ID, Some(format!("{NO_TIMEOUT}{SHORT}")));
+            }
+            Way::Decoration | Way::Box => {}
         }
         table
     }
@@ -104,29 +180,53 @@ impl Way {
                     references: Vec::new(),
                 }),
             ],
-            Way::Decoration => vec![raised],
+            Way::Decoration | Way::Box => vec![raised],
+            Way::Timeout => vec![
+                raised,
+                Drive::Kanade(&raise_timed),
+                Drive::AdvancePast(BALLOON_TIMEOUT),
+            ],
+        }
+    }
+
+    /// 足場の温め（[`TalkRig::warm_up`]）に、この道だけが持つ入れ物の温めを足す。
+    ///
+    /// 足場の温めは普通のバルーンにしか字を出さず、箱のあるサーフェスを降ろしもしないので、箱の道は
+    /// 長いトークと同じ形の往復を温めの数だけ先に通す。
+    fn warm_up(self, session: &AllocSession, rig: &mut TalkRig) {
+        rig.warm_up(session);
+        if let Way::Box = self {
+            let warm = box_talk(BOX_LONG_ROUND, WARM_ROUNDS);
+            rig.counted_via_shiori(session, &[Drive::Start(&warm)], None);
+        }
+    }
+
+    fn wiring(self) -> CageWiring {
+        CageWiring {
+            table: self.table(),
+            seat_with_kanade: matches!(self, Way::Timeout),
+            boxes: matches!(self, Way::Box).then(box_shell),
+            // 面の切替を `\_q` で一気に出す道。
+            piled_shiori_talks: matches!(self, Way::Decoration | Way::Box),
         }
     }
 }
 
 fn rig_for(way: Way) -> (AllocSession, DefaultGuard, TalkRig) {
-    rig_with(
-        true,
-        CageWiring {
-            table: way.table(),
-            ..CageWiring::default()
-        },
-    )
+    rig_with(true, way.wiring())
 }
 
 /// 温めの後に同じ短いトークを 2 回回し、2 回目の区間の数と SHIORI の呼び出しの数を返す。
 fn residue(way: Way, keep: Option<&mut Option<Box<[u8; 40]>>>) -> (AllocTally, usize) {
     let (session, _channels, mut rig) = rig_for(way);
-    rig.warm_up(&session);
+    way.warm_up(&session, &mut rig);
     rig.counted_via_shiori(&session, &way.talk(false), None);
     let calls = rig.shiori_calls();
     let tally = rig.counted_via_shiori(&session, &way.talk(false), keep);
     let calls = rig.shiori_calls() - calls;
+    if let Way::Box = way {
+        assert_eq!(rig.shown_boxes(0), 1, "\\0 の字は箱に出ている");
+    }
     rig.shutdown();
     (tally, calls)
 }
@@ -134,7 +234,7 @@ fn residue(way: Way, keep: Option<&mut Option<Box<[u8; 40]>>>) -> (AllocTally, u
 /// 短い → 短いと、長い → 短いを同じ温まりの後に回し、それぞれの区間の数を返す。
 fn after_short_and_after_long(way: Way) -> (AllocTally, AllocTally) {
     let (session, _channels, mut rig) = rig_for(way);
-    rig.warm_up(&session);
+    way.warm_up(&session, &mut rig);
     rig.counted_via_shiori(&session, &way.talk(false), None);
     rig.counted_via_shiori(&session, &way.talk(false), None);
     let two = |first_long| {
@@ -149,12 +249,14 @@ fn after_short_and_after_long(way: Way) -> (AllocTally, AllocTally) {
 }
 
 fn assert_long_beyond_warm_up(way: Way) {
-    let mark = match way {
-        Way::Choice => r"\q[",
-        Way::Decoration => r"\f[default]",
+    // 温まりの 1 往復は改行 2 つ。
+    let (mark, floor) = match way {
+        Way::Choice => (r"\q[", 4 * WARM_ROUNDS),
+        Way::Decoration => (r"\f[default]", 4 * WARM_ROUNDS),
+        Way::Box | Way::Timeout => (r"\n", 4 * WARM_ROUNDS * 2),
     };
     assert!(
-        way.long_script().matches(mark).count() >= 4 * WARM_ROUNDS,
+        way.long_script().matches(mark).count() >= floor,
         "長いトークは温めの 4 倍の {mark} を持つ"
     );
 }
@@ -208,4 +310,34 @@ fn one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red()
 #[test]
 fn a_long_decorated_talk_leaves_nothing_beyond_a_short_one() {
     assert_high_water(Way::Decoration);
+}
+
+#[test]
+fn a_second_box_talk_through_shiori_leaves_no_live_bytes() {
+    assert_no_residue(Way::Box, 2);
+}
+
+#[test]
+fn one_allocation_carried_out_of_the_box_talk_turns_the_residue_cage_red() {
+    assert_calibration_red(Way::Box);
+}
+
+#[test]
+fn a_long_box_talk_leaves_nothing_beyond_a_short_one() {
+    assert_high_water(Way::Box);
+}
+
+#[test]
+fn a_second_balloon_timeout_through_shiori_leaves_no_live_bytes() {
+    assert_no_residue(Way::Timeout, 6);
+}
+
+#[test]
+fn one_allocation_carried_out_of_the_balloon_timeout_turns_the_residue_cage_red() {
+    assert_calibration_red(Way::Timeout);
+}
+
+#[test]
+fn a_balloon_timeout_after_a_long_talk_leaves_nothing_beyond_one_after_a_short_talk() {
+    assert_high_water(Way::Timeout);
 }
