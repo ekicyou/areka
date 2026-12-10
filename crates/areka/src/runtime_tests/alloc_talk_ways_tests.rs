@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use alloc_count_kit::{AllocSession, AllocTally};
 use areka_emo_compose::{EmoWorld, fold_boxes};
+use areka_input::user_response::{self, KindSet, PER_KIND_CAP, ResponseBody, ResponseKind};
 use areka_kanade::{ChoiceInput, KanadeMsg, ShioriMethod};
 use areka_parsers::shell::{parse, parse_boxes};
 use areka_runtime::shell_box_assets::ShellBoxAssets;
@@ -24,6 +25,7 @@ const LONG_ROUNDS: usize = 4 * WARM_ROUNDS;
 /// 選択待ちの時間切れを切る（足場の時刻は実時計より先へ進むので、既定の時間切れが区間に来うる）。
 const NO_CHOICE_TIMEOUT: &str = r"\![set,choicetimeout,0]";
 const CHOSEN: &str = "c0";
+const CHOSEN_LABEL: &str = "はい0";
 const DECORATED_ROUND: &str = r"\0\s[0]\f[bold,true]ひま\f[color,255,0,0]やなあ。\f[default]\n\s[1000]\1\s[10]\f[bold,true]……\f[default]なに。\n";
 
 /// サーフェス 0 に箱 `talk`（emo2 のシェルは箱を持たない）。
@@ -175,7 +177,7 @@ impl Way {
                 raised,
                 Drive::Choose(ChoiceInput {
                     id: CHOSEN.to_owned(),
-                    label: String::from("はい0"),
+                    label: CHOSEN_LABEL.to_owned(),
                     scope: 0,
                     references: Vec::new(),
                 }),
@@ -195,9 +197,13 @@ impl Way {
     /// 長いトークと同じ形の往復を温めの数だけ先に通す。
     fn warm_up(self, session: &AllocSession, rig: &mut TalkRig) {
         rig.warm_up(session);
-        if let Way::Box = self {
-            let warm = box_talk(BOX_LONG_ROUND, WARM_ROUNDS);
-            rig.counted_via_shiori(session, &[Drive::Start(&warm)], None);
+        match self {
+            Way::Box => {
+                let warm = box_talk(BOX_LONG_ROUND, WARM_ROUNDS);
+                rig.counted_via_shiori(session, &[Drive::Start(&warm)], None);
+            }
+            Way::Choice => fill_choice_history(session, rig),
+            Way::Decoration | Way::Timeout => {}
         }
     }
 
@@ -206,8 +212,45 @@ impl Way {
             table: self.table(),
             seat_with_kanade: matches!(self, Way::Timeout),
             boxes: matches!(self, Way::Box).then(box_shell),
-            // 面の切替を `\_q` で一気に出す道。
-            piled_shiori_talks: matches!(self, Way::Decoration | Way::Box),
+            // 面の切替か選択肢を `\_q` で一気に出す道。
+            piled_shiori_talks: matches!(self, Way::Choice | Way::Decoration | Way::Box),
+        }
+    }
+}
+
+/// 応答の履歴の選択肢の列を、この道の選びと同じ記録で上限まで埋める。
+///
+/// kanade は受けた答えをプロセスに 1 つの外の口（`areka_kanade::install_answer_outlet`）へ渡す。
+/// 口はゴーストの入力の結線（`areka_input::wire_mouse_input`）が設置し、答えを応答の履歴へ積む。
+/// 同じプロセスの別のテストが設置したかどうかで、選ぶたびに履歴が伸びるかが変わるので、ここで
+/// 必ず設置し、上限（[`PER_KIND_CAP`] 件）まで埋めて、積むたびに同じ大きさの 1 件が出ていく形にする。
+fn fill_choice_history(session: &AllocSession, rig: &mut TalkRig) {
+    user_response::connect_kanade();
+    let since = user_response::latest_id();
+    rig.counted_via_shiori(session, &Way::Choice.talk(false), None);
+    let choices = KindSet::default().with(ResponseKind::Choice);
+    let chosen = user_response::snapshot(choices, since)
+        .records
+        .into_iter()
+        .find(|record| match &record.body {
+            ResponseBody::Answer(a) => a.id == CHOSEN && a.text == CHOSEN_LABEL,
+            ResponseBody::Mouse(_) => false,
+        })
+        .expect("選んだ答えは応答の履歴に積まれる");
+    let ResponseBody::Answer(answer) = &chosen.body else {
+        unreachable!("選んだ答えの記録")
+    };
+    // 別のテストの答えが間に挟まったら埋め直す。
+    loop {
+        for _ in 0..PER_KIND_CAP {
+            user_response::push_answer(&chosen.ghost, answer.clone());
+        }
+        let lane = user_response::snapshot(choices, 0).records;
+        if lane
+            .iter()
+            .all(|record| record.ghost == chosen.ghost && record.body == chosen.body)
+        {
+            break;
         }
     }
 }

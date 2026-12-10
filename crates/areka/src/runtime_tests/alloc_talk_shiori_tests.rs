@@ -167,6 +167,13 @@ fn a_long_emo2_talk_through_shiori_leaves_nothing_beyond_a_short_one() {
 }
 
 #[test]
+fn a_second_talk_through_shiori_leaves_no_live_bytes() {
+    let (tally, calls) = residue(talk_table(SHORT, &long_talk()), &raise_short, None);
+    assert_eq!(calls, 2, "イベントと OnTranslate の 2 回");
+    assert_eq!(tally.live_delta(), 0, "{tally:?}");
+}
+
+#[test]
 fn one_allocation_carried_out_of_the_second_talk_through_shiori_turns_its_cage_red() {
     let mut kept = None;
     let (tally, _) = residue(
