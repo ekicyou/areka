@@ -221,7 +221,7 @@
   - SSP は測らない（決め A）。測るなら測る前に開発者に断り、reload のたびに許可を取り、結果は参考として ukadoc の読みより上に置かない
   - _Depends: 5.5, 7.3_
   - _Dispatch: mechanical — 手順と期待の位置を design が与える_
-  - _Requirements: 10.3, 11.2, 13.6_
+  - _Requirements: 6.8, 10.3, 11.2, 13.6_
 
 - [x] 8.3 全体テストを緑にし、境界の約束を確かめる
   - `pwsh -NoProfile -File tools/test-all.ps1` が終了コード 0
