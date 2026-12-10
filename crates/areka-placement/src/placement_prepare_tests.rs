@@ -16,20 +16,10 @@ use crate::sample_test_support::{
     BALLOON0_H, BALLOON0_W, BALLOON1_H, BALLOON1_W, SCOPE0_H, SCOPE0_W, SCOPE1_H, SCOPE1_W,
 };
 
-/// 同梱の emo2 のシェルの descript が `defaultx` を持つか。持てば本体・相方とも基準点 0 の位置で置かれ
-/// （作業領域の左端へ収まる）、持たなければ下端の鎖（本体が右端・相方がその左隣）になる。
-fn emo2_places_by_default_x() -> bool {
-    let bytes = fs::read(emo2_root().join("shell/master/descript.txt")).expect("emo2 の descript");
-    bytes.windows(8).any(|w| w == b"defaultx")
-}
-
-/// emo2 の 2 スコープの X（本体・相方）。幅は呼び手が渡す。
+/// emo2 の 2 スコープの X（本体・相方）。同梱の emo2 は `defaultx` を持たず、本体が作業領域の右端・
+/// 相方がその左隣（隙間 0）。幅は呼び手が渡す。
 fn emo2_char_xs(w0: i32, w1: i32) -> (i32, i32) {
-    if emo2_places_by_default_x() {
-        (WA.left, WA.left)
-    } else {
-        (WA.right - w0, WA.right - w0 - w1)
-    }
+    (WA.right - w0, WA.right - w0 - w1)
 }
 
 // ------------------------------------------------------------------
@@ -40,7 +30,7 @@ fn emo2_char_xs(w0: i32, w1: i32) -> (i32, i32) {
 /// emo2 fixture＋合成 work area で `prepare_ghost_windows_with_work_area` が
 /// 2 スコープの `ScopePlacement`（resolver P1〜P5 の厳密値）と titles を返す。
 ///
-/// 期待値の根拠（emo2 実測: alignment=bottom・defaultx=0×2・
+/// 期待値の根拠（emo2 実測: alignment=bottom・defaultx なし・
 /// balloon.alignment=left/right・寸法 434×687／336×400・balloon は scope 別で
 /// scope0=400×224（`balloons0.png`）／scope1=288×203（`balloonk0.png`）):
 /// - scope0: char=(1920−434, 1040−687)=(1486,353)・基本位置＝左隣=(1486−400)=(1086,353)
@@ -171,13 +161,11 @@ fn prepare_emo2_at_dpi_120_places_scopes_adjacent() {
         );
 
         let (x0, x1) = emo2_char_xs(543, 420);
-        if !emo2_places_by_default_x() {
-            assert_eq!(
-                s1.char_pos.x + s1.char_size.w,
-                s0.char_pos.x,
-                "実機同条件（DPI 120）で scope1 右端＝scope0 左端（隣接・gap 0）"
-            );
-        }
+        assert_eq!(
+            s1.char_pos.x + s1.char_size.w,
+            s0.char_pos.x,
+            "実機同条件（DPI 120）で scope1 右端＝scope0 左端（隣接・gap 0）"
+        );
         assert_eq!(
             s0.char_pos.x, x0,
             "scope0（下端の鎖の頭は右端 1920−543＝1377）"

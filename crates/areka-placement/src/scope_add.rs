@@ -268,3 +268,7 @@ pub fn remove_scope_windows(world: &mut World, seat: GhostSeatId, scope: usize) 
 #[cfg(test)]
 #[path = "scope_add_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "scope_add_scenes_tests.rs"]
+mod scenes_tests;

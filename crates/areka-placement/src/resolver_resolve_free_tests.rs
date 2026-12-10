@@ -232,3 +232,35 @@ fn free_without_y_aligns_to_the_previous_window_bottom() {
         );
     }
 }
+
+/// Free で `sakura.defaultx,0` を持つゴースト（窓際のぱすたさん）は、作業領域の左端・下端に出る。
+#[test]
+fn free_with_a_defaultx_of_zero_sits_at_the_left_and_bottom_edges() {
+    for dpi in DPIS {
+        let wa = offset_work_area(dpi);
+        let (w, h) = (px(400, dpi), px(600, dpi));
+        let shell = [
+            ("seriko.alignmenttodesktop", "free"),
+            ("sakura.defaultx", "0"),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .into_iter()
+        .collect();
+        let cfg = crate::config::build_placement_config_layered(
+            &Default::default(),
+            &shell,
+            &Default::default(),
+        );
+
+        let out = resolve_placement(&cfg, wa, &[input(0, w, h)], MEASURE_DPI);
+
+        assert_eq!(
+            out[0].char_pos,
+            PointPx {
+                x: wa.left,
+                y: wa.bottom - h
+            },
+            "dpi={dpi}"
+        );
+    }
+}

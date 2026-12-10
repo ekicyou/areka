@@ -74,3 +74,27 @@ fn a_value_deposited_after_the_show_leaves_the_windows_where_they_are() {
     assert_eq!(positions(&w), before);
     let _ = drain_window_pos_commands();
 }
+
+#[test]
+fn a_deposited_defaultx_places_the_first_window_on_that_base_point_and_chains_the_next_beside_it() {
+    let mut w = world();
+    stash(
+        &mut w,
+        SEAT,
+        vec![("sakura.defaultx".to_owned(), "2000".to_owned())],
+    );
+    merge_shiori_defaults(&PerTargetSizes::new([(0, None), (1, None)]), SEAT, &mut w);
+
+    let width = |scope: usize| {
+        let window = w.first_seat_windows().char_window(scope).unwrap();
+        w.get::<wintf::ecs::WindowPos>(window)
+            .unwrap()
+            .size
+            .unwrap()
+            .width
+    };
+    let got = positions(&w);
+    assert_eq!(got[0].x, 2000 - width(0) / 2);
+    assert_eq!(got[1].x, got[0].x - width(1));
+    let _ = drain_window_pos_commands();
+}
