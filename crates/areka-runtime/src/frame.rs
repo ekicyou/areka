@@ -517,3 +517,7 @@ mod text_advance_tests;
 #[cfg(test)]
 #[path = "frame_receiver_wake_tests.rs"]
 mod receiver_wake_tests;
+
+#[cfg(test)]
+#[path = "frame_text_fade_wake_tests.rs"]
+mod text_fade_wake_tests;
