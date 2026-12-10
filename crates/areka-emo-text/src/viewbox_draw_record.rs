@@ -461,7 +461,7 @@ pub(super) fn row_tiles(range: PxRect, max: u32) -> Vec<PxRect> {
 }
 
 /// 焼く絵の性質（的にできる合成の色空間の形式・α 掛け・96 DPI で絵の画素が物理ピクセルと 1:1）。
-fn target_props(mode: ComposeMode) -> D2D1_BITMAP_PROPERTIES1 {
+pub(super) fn target_props(mode: ComposeMode) -> D2D1_BITMAP_PROPERTIES1 {
     D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
             format: intermediate_format(mode),

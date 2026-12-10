@@ -2,6 +2,8 @@
 
 use super::*;
 
+use super::super::fade::{LinePiece, ReplacedEffect, round_seams};
+
 use crate::bindings::{
     D2D_SIZE_U, D2D1_BITMAP_OPTIONS, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
     D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS,
@@ -529,36 +531,30 @@ impl Bench {
         layout
     }
 
-    /// 下線を集め、線ごとに `aim` で的を選んでから区間の効果の筆（無ければ `text`）で塗る。
-    fn paint_underlines(
+    /// 下線の矩形と、その区間の効果の筆（無ければ `None`）。
+    fn underlines(
         &self,
         c: &Case,
         layout: &IDWriteTextLayout,
         k: f32,
-        text: &ID2D1Brush,
-        aim: impl Fn(Option<&ID2D1Brush>),
-    ) {
+    ) -> Vec<(D2D_RECT_F, Option<ID2D1Brush>)> {
         let Some(r) = c.underline else {
-            return;
+            return Vec::new();
         };
-        let lines =
-            super::super::underline::collect_underlines(layout, &[range(r)], k, (AT.x, AT.y))
-                .expect("下線");
-        for line in lines {
-            let s = crate::underline::stroke_rect(&line.raw);
-            let rect = D2D_RECT_F {
-                left: s.left,
-                top: s.top,
-                right: s.right,
-                bottom: s.bottom,
-            };
-            aim(line.brush.as_ref());
-            // SAFETY: 描いている最中の DC へ、生きている筆で矩形を塗る。
-            unsafe {
-                self.dc
-                    .FillRectangle(&rect, line.brush.as_ref().unwrap_or(text))
-            };
-        }
+        super::super::underline::collect_underlines(layout, &[range(r)], k, (AT.x, AT.y))
+            .expect("下線")
+            .into_iter()
+            .map(|line| {
+                let s = crate::underline::stroke_rect(&line.raw);
+                let rect = D2D_RECT_F {
+                    left: s.left,
+                    top: s.top,
+                    right: s.right,
+                    bottom: s.bottom,
+                };
+                (rect, line.brush)
+            })
+            .collect()
     }
 
     /// 見分けの筆を差さずに描き、次に見分けの筆を差して残りの絵と字の絵（`skip` なら描かない）へ振り分けて描く。
@@ -582,7 +578,13 @@ impl Bench {
                 color,
             )
             .expect("描く");
-            self.paint_underlines(c, &layout, k, &plain, |_| ());
+            for (rect, brush) in self.underlines(c, &layout, k) {
+                // SAFETY: 描いている最中の DC へ、生きている筆で矩形を塗る。
+                unsafe {
+                    self.dc
+                        .FillRectangle(&rect, brush.as_ref().unwrap_or(&plain))
+                };
+            }
         });
         let marker = self.brush_in(TEXT, mode);
         let marker_id = marker.cast::<IUnknown>().expect("筆の同一性");
@@ -618,21 +620,33 @@ impl Bench {
             &[(&marker, to)],
         )
         .expect("振り分けて描く");
-        let aim = |brush: Option<&ID2D1Brush>| {
-            let mine = brush.and_then(|b| b.cast::<IUnknown>().ok()) == Some(marker_id.clone());
-            // SAFETY: 描いている最中の DC の的を、同じ寸の生きている絵へ替える。
-            unsafe { self.dc.SetTarget(if mine { &picture } else { &rest }) };
+        let piece = |rect: D2D_RECT_F, transform: Matrix3x2, brush: ID2D1Brush| LinePiece {
+            mark: (brush.cast::<IUnknown>().ok() == Some(marker_id.clone())).then_some(0),
+            before: ReplacedEffect::None,
+            rect,
+            transform,
+            brush,
         };
-        for line in &struck {
-            aim(Some(&line.brush));
-            // SAFETY: 描いている最中の DC へ、生きている筆で矩形を塗り、変換を戻す。
+        let mut pieces: Vec<LinePiece> = struck
+            .into_iter()
+            .map(|line| piece(line.rect, line.transform, line.brush))
+            .collect();
+        pieces.extend(
+            self.underlines(c, &layout, k)
+                .into_iter()
+                .map(|(rect, brush)| piece(rect, world, brush.unwrap_or_else(|| plain.clone()))),
+        );
+        round_seams(&mut pieces, true);
+        for p in &pieces {
+            // SAFETY: 描いている最中の DC の的を同じ寸の生きている絵へ替え、生きている筆で矩形を塗り、変換を戻す。
             unsafe {
-                self.dc.SetTransform(&line.transform);
-                self.dc.FillRectangle(&line.rect, &line.brush);
+                self.dc
+                    .SetTarget(if p.mark.is_some() { &picture } else { &rest });
+                self.dc.SetTransform(&p.transform);
+                self.dc.FillRectangle(&p.rect, &p.brush);
                 self.dc.SetTransform(&world);
             }
         }
-        self.paint_underlines(c, &layout, k, &plain, aim);
         // SAFETY: 描き終えて的を外す。
         unsafe {
             self.dc.EndDraw(None, None).ok().expect("EndDraw");

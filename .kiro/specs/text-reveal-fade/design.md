@@ -784,11 +784,14 @@ pub(super) enum ColorPath {
     Mono,
 }
 
-/// 振り分けの描きが集めた打ち消し線 1 本（塗る矩形・そのときの変換・区間の効果の筆）。
+/// 振り分けの描きが集めた打ち消し線 1 本（塗る矩形・そのときの変換・塗る筆・区間の効果）。
 pub(super) struct StruckLine {
     pub rect: D2D_RECT_F,
     pub transform: Matrix3x2,
     pub brush: ID2D1Brush,
+    /// 受け手に届いたままの区間の効果（効果なしは `None`）。筆の同一性から効果の有無を推し量らない
+    /// （ホバーの文字の色が既定の文字の色と同じとき、2 つは同じ筆になる）。
+    pub effect: Option<IUnknown>,
 }
 
 /// 見分けの筆の走りの描き先。

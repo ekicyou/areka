@@ -583,10 +583,6 @@ pub(super) struct LineDraw {
     /// 塗る印（目印の字ごと・印の無い行は空）。
     pub(super) markers: Vec<MarkerPaint>,
     /// 薄れている途中の字に差した見分けの筆（その字の無い行は空）。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "薄れている途中の字を焼き分けるまで本番は読まない")
-    )]
     pub(super) marks: Vec<super::fade::FadeMark>,
 }
 

@@ -30,13 +30,6 @@ const DESIRED_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS_T
 
 /// 色つきの字形の描き方。
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "`U8` の行を受け手で焼くまで本番は `Art` だけを使う"
-    )
-)]
 pub(super) enum ColorPath {
     /// 的へ直に描く（`U8`。`DrawTextLayout` の色つきの字のオプションありと同じ画素）。
     Direct,
@@ -48,30 +41,18 @@ pub(super) enum ColorPath {
 }
 
 /// 見分けの筆の走りの描き先。
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "薄れている途中の字を焼き分けるまで本番は振り分けない"
-    )
-)]
 pub(super) enum GlyphTarget<'a> {
     Picture(&'a ID2D1Bitmap1),
     Skip,
 }
 
-/// 振り分けの描きが集めた打ち消し線 1 本（塗る矩形・そのときの変換・区間の効果の筆）。
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "薄れている途中の字を焼き分けるまで本番は集めた線を塗らない"
-    )
-)]
+/// 振り分けの描きが集めた打ち消し線 1 本（塗る矩形・そのときの変換・塗る筆・区間の効果）。
 pub(super) struct StruckLine {
     pub rect: D2D_RECT_F,
     pub transform: Matrix3x2,
     pub brush: ID2D1Brush,
+    /// 受け手に届いたままの区間の効果（効果なしは `None`）。
+    pub effect: Option<IUnknown>,
 }
 
 /// 描いている最中に替わるもの。
@@ -161,13 +142,6 @@ pub(super) fn draw_layout_as(
 /// 打ち消し線は塗らずに、届いた順に集めて返す（呼び手が字形の後に、区間の効果の筆で描き先を選んで塗る）。
 /// `marked` の絵は `rest` と同じ寸で、呼ぶ前に透明に消してある。戻ったとき的は `rest`、変換は `world`。
 #[allow(clippy::too_many_arguments)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "薄れている途中の字を焼き分けるまで本番は振り分けない"
-    )
-)]
 pub(super) fn draw_layout_split(
     dc: &ID2D1DeviceContext,
     factory: &IDWriteFactory2,
@@ -616,6 +590,7 @@ impl Painter {
                 rect,
                 transform,
                 brush,
+                effect: effect.cloned(),
             });
         }
         Ok(())

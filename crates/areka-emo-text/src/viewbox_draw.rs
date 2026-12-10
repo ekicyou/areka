@@ -135,6 +135,8 @@ pub struct ViewboxExecutor {
     compose: ComposeMode,
     /// このフレームの行ごとの薄れている途中の字（渡されなかったフレームは空）。
     line_fades: Vec<crate::viewbox::LineGlyphFade>,
+    /// 薄れている途中の字のある行の焼いた絵の覚え。
+    fade_pictures: fade::FadePictures,
     /// テスト観測用: 塗りブラシを実際に作った回数。
     #[cfg(test)]
     created: usize,
@@ -205,6 +207,7 @@ impl ViewboxExecutor {
             forget_lines: false,
             compose: ComposeMode::U8,
             line_fades: Vec::new(),
+            fade_pictures: fade::FadePictures::default(),
             #[cfg(test)]
             created: 0,
             #[cfg(test)]
