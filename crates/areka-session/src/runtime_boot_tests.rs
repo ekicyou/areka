@@ -1,7 +1,7 @@
 //! 実行系の側の起動（`boot_runtime`）の決定論テスト。
 //!
 //! 確かめること: 束から sink が `runtime_sinks` の並びで組まれ、先頭が名指しの受け口・最後から 2 本目が読み直しの
-//! 受け口・最後が常に手前の受け口（線へ届く）であること・
+//! 受け口・最後がバルーンの面の受け口（表へ届く）であること・
 //! 起動に失敗したとき World が変わらないこと・成功したときだけ受信端 5 つが World に据わること。
 
 use crate::ghost_seats_test_support::seat_for_test;
@@ -81,6 +81,7 @@ fn rig() -> Rig {
             surface,
             text,
             clock: TalkClock::new(Arc::new(dola::now)),
+            balloon_props: Default::default(),
             move_tx,
             lifecycle_tx,
             zorder_tx,
@@ -131,17 +132,17 @@ fn first_sink_sends_scope_naming() {
     );
 }
 
-/// 束から組まれる受け口の列は、末尾の 3 本が読み直し・常に手前・呼び出しの受け口の順で、どれも
-/// 受信端へ届く。
+/// 束から組まれる受け口の列は、末尾の 4 本が読み直し・常に手前・呼び出し・バルーンの面の受け口の順で、
+/// 最後以外は受信端へ届く。
 #[test]
-fn sinks_are_fifteen_ending_with_reload_window_state_and_call() {
+fn sinks_are_sixteen_ending_with_reload_window_state_call_and_balloon_face() {
     let rig = rig();
     let world = World::new();
     let (mut sinks, lines) = runtime_sinks(&world, &rig.sources);
     assert_eq!(
         sinks.len(),
-        15,
-        "名指しの受け口と 11 本の並びの後ろに読み直し・常に手前・呼び出しの受け口"
+        16,
+        "名指しの受け口と 11 本の並びの後ろに読み直し・常に手前・呼び出し・バルーンの面の受け口"
     );
 
     sinks[12].emit(carrier_cue("reload", &["ghost"]));
@@ -163,14 +164,54 @@ fn sinks_are_fifteen_ending_with_reload_window_state_and_call() {
         "常に手前の指令は読み直しの線へ行かない"
     );
 
-    sinks
-        .last_mut()
-        .expect("最後の受け口")
-        .emit(carrier_cue("call", &["ghost", "B"]));
+    sinks[14].emit(carrier_cue("call", &["ghost", "B"]));
     assert_eq!(
         lines.call_rx.try_iter().count(),
         1,
-        "最後の受け口は呼び出しの受信端へ送る"
+        "15 本目の受け口は呼び出しの受信端へ送る"
+    );
+}
+
+/// 最後の受け口はバルーンの面の受け口で、頼まれた面を束の表へ書く。
+#[test]
+fn last_sink_writes_requested_balloon_face_to_table() {
+    use areka_runtime::balloon_props::{BalloonQuantity, FaceProps};
+    use dola::cue::{ActorKey, CueCommand, TalkCue};
+
+    let rig = rig();
+    let world = World::new();
+    let (mut sinks, _lines) = runtime_sinks(&world, &rig.sources);
+    sinks
+        .last_mut()
+        .expect("最後の受け口")
+        .emit(TalkCue::scheduled(
+            dola::TimePoint::ZERO,
+            dola::TimeSpan::ZERO,
+            ActorKey::from("1".to_owned()),
+            CueCommand::BalloonSurface { key: "2".into() },
+            dola::TimeSpan::ZERO,
+        ));
+
+    let face = FaceProps {
+        validwidth: 10,
+        validwidth_initial: 9,
+        validheight: 20,
+        validheight_initial: 19,
+        lines: 3,
+        lines_initial: 2,
+        basepos: (1, 2),
+        char_width: Some(8),
+        background: None,
+        vertical: false,
+    };
+    let faces: BTreeMap<u32, FaceProps> = [0, 2].into_iter().map(|id| (id, face)).collect();
+    rig.sources.balloon_props.install(1, faces, 2);
+    assert_eq!(
+        rig.sources
+            .balloon_props
+            .scope_text(1, BalloonQuantity::Num)
+            .as_deref(),
+        Some("2")
     );
 }
 

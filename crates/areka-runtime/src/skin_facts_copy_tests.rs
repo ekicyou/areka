@@ -98,6 +98,7 @@ fn balloon_built() -> SwapBuilt {
                     definitions: crate::assets::empty_definitions(scope),
                     background_color: (255, 255, 255),
                     name: String::new(),
+                    props: Default::default(),
                 })
                 .into(),
             loop_tables: [0, 1, 2]

@@ -63,7 +63,8 @@ pub use runtime::{
 };
 // 根の目録（列挙と素性）。
 pub use catalog::{
-    BalloonEntry, BasewareRoot, GhostEntry, Identity, RootMark, ShellEntry, sakura_name,
+    BalloonDescriptNames, BalloonEntry, BasewareRoot, GhostEntry, Identity, RootMark, ShellEntry,
+    sakura_name,
 };
 // 根の並びと、フォルダ名・根の比べ方。
 pub use catalog_roots::{

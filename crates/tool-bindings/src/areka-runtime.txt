@@ -9,6 +9,7 @@
   CoInitializeEx
   CoUninitialize
   ID2D1Device::{}
+  IDWriteFactory2::{}
   PostQuitMessage
   RPC_E_CHANGED_MODE
   SWP_NOACTIVATE

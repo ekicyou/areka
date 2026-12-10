@@ -26,8 +26,18 @@ fn source_with(
     map: BTreeMap<usize, ScopeWindowKeys>,
     read_rect: WindowRectFn,
 ) -> ScopeRectSource {
+    part_source(target, RectPart::Whole, map, read_rect)
+}
+
+fn part_source(
+    target: RectTarget,
+    part: RectPart,
+    map: BTreeMap<usize, ScopeWindowKeys>,
+    read_rect: WindowRectFn,
+) -> ScopeRectSource {
     ScopeRectSource::new(
         target,
+        part,
         Arc::new(RwLock::new(ScopeWindowTable(map))),
         read_rect,
     )
@@ -332,6 +342,96 @@ fn os_window_rect_real_window_answers_physical_pixels_from_unaware_thread() {
     }
 }
 
+/// 同じ偽の OS の時点で読んだ `x`・`y` は `rect` の 1 つ目・2 つ目の数で、1 回の読みは OS へ 1 回だけ聞く。
+#[test]
+fn balloon_x_y_are_the_first_two_numbers_of_rect_from_one_read() {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicI32, Ordering};
+    let now = Arc::new(Mutex::new(LEFT_SCREEN));
+    let calls = Arc::new(AtomicI32::new(0));
+    let (n, c) = (now.clone(), calls.clone());
+    let read_rect: WindowRectFn = Arc::new(move |_| {
+        c.fetch_add(1, Ordering::SeqCst);
+        Some(*n.lock().unwrap())
+    });
+    let map = BTreeMap::from([(0, keys(Some(1), Some(2)))]);
+    let [whole, x, y] = [RectPart::Whole, RectPart::Left, RectPart::Top]
+        .map(|part| part_source(RectTarget::Balloon, part, map.clone(), read_rect.clone()));
+    for rect in [
+        LEFT_SCREEN,
+        rect_of(1071, 708, 223, 158),
+        rect_of(-1400, -160, 446, 316),
+    ] {
+        *now.lock().unwrap() = rect;
+        let rect_answer = read(&whole, "currentghost.balloon.scope(0).rect").unwrap();
+        let mut numbers = rect_answer.split(',');
+        let before = calls.load(Ordering::SeqCst);
+        assert_eq!(
+            read(&x, "currentghost.balloon.scope(0).x").as_deref(),
+            numbers.next()
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), before + 1);
+        assert_eq!(
+            read(&y, "currentghost.balloon.scope(0).y").as_deref(),
+            numbers.next()
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), before + 2);
+    }
+}
+
+/// 読めない窓・窓の無いスコープ・負の番号・書式の誤りの `x`・`y` は値なし。
+#[test]
+fn balloon_x_y_without_a_readable_window_have_no_value() {
+    let map = BTreeMap::from([
+        (0, keys(Some(1), Some(2))),
+        (1, keys(Some(3), None)),
+        (3, keys(Some(7), Some(7))),
+    ]);
+    let read_rect: WindowRectFn = Arc::new(|k| (k != WindowKey(7)).then_some(LEFT_SCREEN));
+    for (part, leaf, first) in [(RectPart::Left, "x", "-782"), (RectPart::Top, "y", "201")] {
+        let src = part_source(RectTarget::Balloon, part, map.clone(), read_rect.clone());
+        for sel in ["1", "3", "5", "-1", "x"] {
+            assert_eq!(
+                read(&src, &format!("currentghost.balloon.scope({sel}).{leaf}")),
+                None,
+                "{leaf} {sel}"
+            );
+        }
+        assert_eq!(
+            read(&src, &format!("currentghost.balloon.scope(0).{leaf}")).as_deref(),
+            Some(first)
+        );
+    }
+}
+
+/// バルーンの窓の印を持つスコープの数（番号が飛んでいても数・番号の最大でない）。
+#[test]
+fn balloon_count_is_the_number_of_scopes_with_a_balloon_window() {
+    let count = |map: BTreeMap<usize, ScopeWindowKeys>| {
+        BalloonCountSource::new(Arc::new(RwLock::new(ScopeWindowTable(map))))
+            .read(&parse_dotted("currentghost.balloon.count").unwrap())
+    };
+    assert_eq!(
+        count(BTreeMap::from([
+            (0, keys(Some(1), Some(2))),
+            (1, keys(Some(3), Some(4))),
+            (5, keys(Some(5), Some(6))),
+        ]))
+        .as_deref(),
+        Some("3")
+    );
+    // キャラクターの窓だけのスコープは数えない。
+    assert_eq!(
+        count(BTreeMap::from([
+            (0, keys(Some(1), Some(2))),
+            (1, keys(Some(3), None)),
+        ]))
+        .as_deref(),
+        Some("1")
+    );
+    assert_eq!(count(BTreeMap::new()).as_deref(), Some("0"));
+}
+
 // ---- 表の出し方（結線と系）----
 
 mod wiring {
@@ -628,5 +728,43 @@ mod wiring {
             schedule.run(&mut world);
         });
         assert_eq!(updated(&lines), 1, "{lines:?}");
+    }
+
+    /// 結線は `x`・`y`・`balloon.count` も登録し、窓の一式の入れ直しでバルーンの数が変わる。
+    /// キャラクターの側の `x`・`y` は登録しない。
+    #[test]
+    fn wire_registers_x_y_and_balloon_count_which_follows_window_replacement() {
+        let (mut world, gw) = world_with_character_handle();
+        let os = install_fake_os(&mut world);
+        os.lock()
+            .unwrap()
+            .insert(0x20, rect_of(1071, 708, 223, 158));
+        world
+            .entity_mut(gw.balloon_window(0).unwrap())
+            .insert(fake_handle(0x20));
+        let r = reader();
+        wire_reader(&mut world, areka_placement::seat::GhostSeatId::FIRST, &r);
+        assert_eq!(
+            resolve(&r, "currentghost.balloon.scope(0).x"),
+            value("1071")
+        );
+        assert_eq!(resolve(&r, "currentghost.balloon.scope(0).y"), value("708"));
+        assert_eq!(resolve(&r, "currentghost.balloon.count"), value("1"));
+        assert_eq!(
+            resolve(&r, "currentghost.scope(0).x"),
+            DottedResolution::NotFound
+        );
+
+        areka_placement::test_support::spawn_first_seat_windows(
+            &mut world,
+            &[placement()],
+            &GhostTitles::from_scope_titles([(0, "s".to_string())]),
+        );
+        frame().run(&mut world);
+        assert_eq!(resolve(&r, "currentghost.balloon.count"), value("0"));
+        assert_eq!(
+            resolve(&r, "currentghost.balloon.scope(0).x"),
+            DottedResolution::NotFound
+        );
     }
 }
