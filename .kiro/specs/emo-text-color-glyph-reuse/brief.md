@@ -5,7 +5,7 @@
 
 ## Current State
 - 色つきの字形は、行を記録し直すたびに DirectWrite と D2D が字形の色の層を解いて描き直す。同じ絵文字を何度描いても、前に描いた結果を使い回さない。
-- 根拠の数は `.kiro/specs/text-reveal-fade/research.md` §9.2（予算の測り）と design.md の残る点 (e)。測ったのは Segoe UI Emoji だけ。F16 の面では受け手の道と今の道に差は見えていない。
+- 根拠の数は `.kiro/specs/completed/text-reveal-fade/research.md` §9.2（予算の測り）と design.md の残る点 (e)。測ったのは Segoe UI Emoji だけ。F16 の面では受け手の道と今の道に差は見えていない。
 
 ## Desired Outcome
 - 1 回描いた色つきの字形を GPU の絵として覚えておき、次からはその絵を置くだけで描ける。
