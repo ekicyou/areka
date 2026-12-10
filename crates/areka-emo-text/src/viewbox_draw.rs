@@ -288,7 +288,7 @@ impl ViewboxExecutor {
     ///
     /// ここが台詞の切れ目（`\c` と台詞の頭の `ClearAll`）でもあるので、書体の台帳の台詞を進め
     /// （[`FontCatalog::forget_talk`]・台帳を共有する計測器も表を空にする）、ブラシと丸の印の絵の記憶を空にする
-    /// （表の寿命を 1 つの台詞のあいだに揃える）。
+    /// （表の寿命を 1 つの台詞のあいだに揃える）。薄れている途中の字の絵の覚えも捨てる。
     pub fn request_clear(&mut self) {
         self.planner.request_clear();
         self.line_store.clear();
@@ -296,6 +296,7 @@ impl ViewboxExecutor {
         self.brushes.clear();
         self.solid_brushes.clear();
         self.dots.clear();
+        self.forget_fade_pictures();
         self.forget_lines = true;
     }
 

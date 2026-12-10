@@ -65,9 +65,10 @@ impl RecordScratch {
 impl ViewboxExecutor {
     /// 送りの位置を決め、区画と交わる行を集め、鍵の変わった行だけ記録して送りの節と行の節へ同期する。
     ///
-    /// 何か書いたら `true`。行の外の入力（既定の書式・印の見た目・方向・台詞の切れ目）が変わったら
-    /// 覚えた鍵を忘れて全部の行を記録し直す。記録の失敗は記録した所が `error!` を残し、鍵を忘れて
-    /// `Err`（位置は確定しない・次のフレームで全部の行を記録し直す）。
+    /// 薄れている途中の字の欄のある行は焼き分けの記録へ、無い行は今の道へ回す。
+    /// 何か書いたら `true`。行の外の入力（既定の書式・印の見た目・方向・台詞の切れ目・合成の色空間）が
+    /// 変わったら覚えた鍵と焼き分けの絵の覚えを忘れて全部の行を記録し直す。記録の失敗は記録した所が
+    /// `error!` を残し、鍵と絵の覚えを忘れて `Err`（位置は確定しない・次のフレームで全部の行を記録し直す）。
     pub(super) fn sync_lines(
         &mut self,
         input: &LineInput,
@@ -81,6 +82,7 @@ impl ViewboxExecutor {
             .is_some_and(|(font, mode)| font == input.font && *mode == input.mode);
         if self.forget_lines || !same_input {
             lines.forget();
+            self.forget_fade_pictures();
             self.forget_lines = false;
             self.line_input = Some((input.font.clone(), input.mode));
         }
@@ -127,13 +129,21 @@ impl ViewboxExecutor {
                 slack,
             ));
         }
+        self.apply_fades(&mut specs);
         let clearing = u64::from(self.planner.clear_pending());
-        let outcome = lines.sync(
+        let synced = lines.sync(
             world,
             block_axis_vector(input.mode, target.committed),
             &specs,
             &mut |index| {
+                let spec = specs
+                    .iter()
+                    .find(|spec| spec.index == index)
+                    .ok_or_else(|| none_err("sync_lines: 記録する行"))?;
                 let pull = (index >= input.window.first_visible_line).then_some((bound, shift));
+                if spec.key.fade().is_some() {
+                    return self.record_fade_line(spec, input, pull);
+                }
                 let draw = self
                     .line_draw(
                         index,
@@ -147,14 +157,17 @@ impl ViewboxExecutor {
                         pull,
                     )?
                     .ok_or_else(|| none_err("sync_lines: 字のある行の描きの部品"))?;
-                let range = specs
-                    .iter()
-                    .find(|spec| spec.index == index)
-                    .map(|spec| spec.range)
-                    .ok_or_else(|| none_err("sync_lines: 記録する行の範囲"))?;
-                self.record_line_in(&draw, range, k, scratch)
+                self.record_line_in(&draw, spec.range, k, scratch)
             },
-        )?;
+        );
+        let outcome = match synced {
+            Ok(outcome) => outcome,
+            Err(err) => {
+                self.forget_fade_pictures();
+                return Err(err);
+            }
+        };
+        self.retire_fade_pictures(&specs);
         self.planner.commit_position(target);
         self.stats.full_clears += clearing;
         self.stats.line_records += outcome.recorded as u64;

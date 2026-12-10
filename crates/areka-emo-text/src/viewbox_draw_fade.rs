@@ -41,6 +41,14 @@ pub(super) struct FadePictures {
     pub(super) glyph_bakes: usize,
 }
 
+#[cfg(test)]
+impl FadePictures {
+    /// 覚えている行の数。
+    pub(super) fn len(&self) -> usize {
+        self.rows.len()
+    }
+}
+
 /// 1 行の焼いた絵（区切りごとの残りの絵と、組の字の番号の並びごとの、区切りと同じ並びの字の絵）。
 struct FadeRow {
     key: LineKey,
@@ -84,6 +92,32 @@ impl ViewboxExecutor {
     #[cfg_attr(not(test), expect(dead_code, reason = "提示がまだ渡さない"))]
     pub(crate) fn set_line_fades(&mut self, fades: Vec<LineGlyphFade>) {
         self.line_fades = fades;
+    }
+
+    /// 集めた行の鍵に薄れている途中の字の欄を入れる。
+    pub(super) fn apply_fades(&mut self, specs: &mut [LineSpec]) {
+        for spec in specs {
+            let fade = self
+                .line_fades
+                .iter()
+                .find(|f| f.line == spec.index)
+                .and_then(|f| LineFade::new(&f.glyphs));
+            spec.key.set_fade(fade);
+        }
+    }
+
+    /// このフレームで欄を持たなかった行の覚えを捨てる。
+    pub(super) fn retire_fade_pictures(&mut self, specs: &[LineSpec]) {
+        self.fade_pictures.rows.retain(|index, _| {
+            specs
+                .iter()
+                .any(|spec| spec.index == *index && spec.key.fade().is_some())
+        });
+    }
+
+    /// 絵の覚えを全部捨てる（消去・合成の色空間や書式の替わり・記録の失敗）。
+    pub(super) fn forget_fade_pictures(&mut self) {
+        self.fade_pictures.rows.clear();
     }
 
     /// 行 `index` の薄れている途中の字へ見分けの筆を差す（無ければ空を返し、何も差さない）。
@@ -186,7 +220,6 @@ impl ViewboxExecutor {
     /// 覚えに行の中身と組の分け方が同じ行があれば置き直すだけ。行の中身が同じで覚えに無い組が無ければ
     /// 字の絵を使い回して残りの絵だけを焼き、それ以外は全部焼く。焼いた後は成否によらず見分けの筆を外す。
     /// 命令の列は、残りの絵を不透明度 1・字の絵を組の並びの順にそれぞれの不透明度で 1:1 に置く。
-    #[cfg_attr(not(test), expect(dead_code, reason = "行の記録の流れがまだ呼ばない"))]
     pub(super) fn record_fade_line(
         &mut self,
         spec: &LineSpec,

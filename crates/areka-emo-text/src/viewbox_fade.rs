@@ -1,8 +1,4 @@
 //! 行の鍵の薄れている途中の字の欄と、字の番号から UTF-16 の区間への変換。
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "行の記録と結線層がまだ呼ばない")
-)]
 
 use super::LineKey;
 use crate::layout::PositionedGlyph;

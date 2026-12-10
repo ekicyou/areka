@@ -540,3 +540,72 @@ fn only_seams_split_by_a_marker_round_to_device_pixels() {
     );
     rig.keep(exec);
 }
+
+/// 絵の覚えは行が薄れている途中の字を持つ間だけ。無くなったフレームは今の道 1 回で空になり、
+/// 消去と合成の色空間の替わりの後は覚えに当たらず焼き直す。
+#[test]
+fn the_picture_cache_lives_only_while_the_line_is_fading() {
+    let mut rig = Rig::new();
+    let mut surface = rig.attach(IMAGE, 1.0);
+    let font = ResolvedFont::resolve(&geo_model(Some(10)));
+    let (canvas, window) = canvas_of("あいう");
+    let contract = ScaleContract::new(1.0, None);
+    let styles = StyleTable::default();
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    let mut frame = |exec: &mut ViewboxExecutor, fades: Vec<(usize, f32)>| {
+        let before = (exec.stats().line_records, exec.fade_pictures.rest_bakes);
+        exec.set_line_fades(if fades.is_empty() {
+            Vec::new()
+        } else {
+            fade_of(fades)
+        });
+        exec.render_styled(
+            &canvas,
+            &window,
+            &font,
+            MODE,
+            &contract,
+            &mut surface,
+            rig.tree_world(),
+            &styles,
+        )
+        .expect("render_styled 失敗");
+        (
+            exec.stats().line_records - before.0,
+            exec.fade_pictures.rest_bakes - before.1,
+            exec.fade_pictures.len(),
+        )
+    };
+
+    assert_eq!(
+        frame(&mut exec, vec![(2, 0.3)]),
+        (1, 1, 1),
+        "焼き分けて覚える"
+    );
+    assert_eq!(
+        frame(&mut exec, vec![(2, 0.6)]),
+        (1, 0, 1),
+        "不透明度だけのフレームは置き直すだけ"
+    );
+    assert_eq!(
+        frame(&mut exec, Vec::new()),
+        (1, 0, 0),
+        "薄れている途中の字が無くなったフレームは今の道 1 回で覚えが空"
+    );
+
+    frame(&mut exec, vec![(2, 0.3)]);
+    exec.request_clear();
+    assert_eq!(exec.fade_pictures.len(), 0, "消去で覚えが空");
+    assert_eq!(
+        frame(&mut exec, vec![(2, 0.3)]),
+        (1, 1, 1),
+        "消去の後は覚えに当たらず焼き直す"
+    );
+    exec.set_compose_mode(ComposeMode::F16);
+    assert_eq!(
+        frame(&mut exec, vec![(2, 0.3)]),
+        (1, 1, 1),
+        "合成の色空間が替わった後は覚えに当たらず焼き直す"
+    );
+    rig.keep(exec);
+}
