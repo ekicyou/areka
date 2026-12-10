@@ -32,6 +32,7 @@ use crate::draw::{
 use crate::inline_marker::InlineMarkerLook;
 use crate::look::GlyphStyles;
 use crate::region::TextRegion;
+use crate::reveal_fade::RevealMode;
 use crate::scroll_marker::ResolvedMarkerPlacement;
 use crate::state::{ActorTextState, TextLayerConfig};
 use crate::surface::TextSurface;
@@ -248,6 +249,7 @@ impl ResolvedBalloonText {
             wrap: WrapMode::resolve(model),
             choice_style,
             markers: ResolvedMarkerPlacement::resolve(model.arrow_keys(), image_size),
+            reveal: RevealMode::resolve(model),
         }
     }
 }

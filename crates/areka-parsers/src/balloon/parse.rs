@@ -122,6 +122,7 @@ fn map_merged(merged: &BTreeMap<String, String>) -> BalloonModel {
     // （`0`／`1`・既定は横書き）。未宣言（None）と宣言（Some・空文字列を含む）を潰さず持ち上げ、
     // `0`/`1` の検証・語彙外値の縮退・`writing_mode` との共存裁定は書字方向の解決層の責務。
     let vertical = get_raw(merged, "vertical");
+    let text_reveal = get_raw(merged, "text_reveal");
 
     // style/blendmethod は生文字列転記（語彙判定は下流）。brush/pen/font の各色成分は
     // `font.color.*` と同型に個別 u8 パースする（部分欠落は個別 None）。未モデル化サブキー
@@ -215,6 +216,7 @@ fn map_merged(merged: &BTreeMap<String, String>) -> BalloonModel {
     .with_cursor(cursor)
     .with_windowposition_raw(windowposition_raw)
     .with_vertical_raw(vertical)
+    .with_text_reveal_raw(text_reveal)
     .with_font_decoration_raw(font_decoration_raw)
     .with_font_shadow_raw(font_shadow_raw)
     .with_disable_font(disable_font)

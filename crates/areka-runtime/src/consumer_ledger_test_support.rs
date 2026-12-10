@@ -119,6 +119,8 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
         ("bind-noevent", None, vec!["腕", "伸び", "1"]),
         // 文字の層の印の合図
         (MARKER_COMMAND, None, vec![]),
+        // 文字の現れ方の指示
+        ("text", Some("reveal"), vec!["reveal", "fade", "150"]),
         // areka-ghost の prop_get_sink.rs のプロパティの読み
         (
             "get",

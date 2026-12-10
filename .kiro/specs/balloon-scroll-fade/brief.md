@@ -75,3 +75,9 @@
 - 決めの持ち越し: キーはバルーン定義ごとの値（`actor.rs` の `ResolvedBalloonText` の側）に載せる＝箱の定義（`balloon.名前`ブレス）にも書ける。本来の使い手はシェル内バルーンの箱（参考ゴーストの 2 列の欄）。
 - 議題: 箱の当たりの矩形に薄れていく行を入れるか（`text-reveal-fade` と同じ答え）。押し出された行が薄れている途中に箱の登録が外れたら（`actor_box.rs` の `sync_box_bindings` → `unregister_box`）薄れる層ごと消えてよいか（消えてよい、で足りる見込み）。
 - 見つけた穴・古くなった記述: Upstream の `balloon-markers` は `balloon-scroll-arrows`（着地済み）に替わった。Current State の「`viewbox.rs` の整数 px のずらし描き」は古い（送りの節を動かす写し）。
+
+## 申し送り（text-reveal-fade より）
+
+- フレームを起こし続ける口（`gate_time` を `PlaceFrame.fade` に載せ、`wants_next_frame` が同じ値から決まる）と、行の絵に不透明度を掛ける焼き分けは text-reveal-fade で着地済み。押し出される行の薄れもこの口に乗せられる。
+- 色つきの字形を含む行を毎フレーム描くと重い（受け手の道で 5〜17% の足し）。軽くするのは `emo-text-color-glyph-reuse` の持ち分。
+- 根拠は `.kiro/specs/completed/text-reveal-fade/design.md` の Revalidation Triggers。

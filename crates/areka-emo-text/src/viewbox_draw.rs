@@ -50,6 +50,8 @@ use crate::{
 
 #[path = "viewbox_draw_decoration.rs"]
 mod decoration;
+#[path = "viewbox_draw_fade.rs"]
+mod fade;
 #[path = "viewbox_draw_glyphs.rs"]
 mod glyphs;
 #[path = "viewbox_draw_nodes.rs"]
@@ -131,6 +133,10 @@ pub struct ViewboxExecutor {
     forget_lines: bool,
     /// 文字を焼く絵の形式と DC の精度を決める合成の色空間。
     compose: ComposeMode,
+    /// このフレームの行ごとの薄れている途中の字（渡されなかったフレームは空）。
+    line_fades: Vec<crate::viewbox::LineGlyphFade>,
+    /// 薄れている途中の字のある行の焼いた絵の覚え。
+    fade_pictures: fade::FadePictures,
     /// テスト観測用: 塗りブラシを実際に作った回数。
     #[cfg(test)]
     created: usize,
@@ -200,6 +206,8 @@ impl ViewboxExecutor {
             line_styles: Default::default(),
             forget_lines: false,
             compose: ComposeMode::U8,
+            line_fades: Vec::new(),
+            fade_pictures: fade::FadePictures::default(),
             #[cfg(test)]
             created: 0,
             #[cfg(test)]
@@ -280,7 +288,7 @@ impl ViewboxExecutor {
     ///
     /// ここが台詞の切れ目（`\c` と台詞の頭の `ClearAll`）でもあるので、書体の台帳の台詞を進め
     /// （[`FontCatalog::forget_talk`]・台帳を共有する計測器も表を空にする）、ブラシと丸の印の絵の記憶を空にする
-    /// （表の寿命を 1 つの台詞のあいだに揃える）。
+    /// （表の寿命を 1 つの台詞のあいだに揃える）。薄れている途中の字の絵の覚えも捨てる。
     pub fn request_clear(&mut self) {
         self.planner.request_clear();
         self.line_store.clear();
@@ -288,6 +296,7 @@ impl ViewboxExecutor {
         self.brushes.clear();
         self.solid_brushes.clear();
         self.dots.clear();
+        self.forget_fade_pictures();
         self.forget_lines = true;
     }
 
@@ -369,6 +378,9 @@ mod frame_render_tests;
 #[path = "viewbox_draw_incremental_tests.rs"]
 mod incremental_tests;
 
+#[cfg(test)]
+#[path = "viewbox_draw_fade_tests.rs"]
+mod fade_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_inline_marker_tests.rs"]
 mod inline_marker_tests;

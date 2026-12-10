@@ -1,7 +1,7 @@
-//! 行の字を `F16` の的へ描く受け手（単色の字は的へ直に・色つきの字形は sRGB の絵として取り込む）。
+//! 行の字を今の的へ描く受け手（単色の字は直に・色つきの字形は描き方 [`ColorPath`] に従う）。
 //!
-//! 色つきの字形（COLR・SVG・絵の形）の色は書体の持つ sRGB の値なので、続きごとに 8 ビットの透明な絵へ描き、
-//! ガンマを外して的へ重ねる。重ねる順は DirectWrite が字形の走りを渡す順のまま。
+//! `F16` の的では、色つきの字形（COLR・SVG・絵の形）の色は書体の持つ sRGB の値なので、続きごとに 8 ビットの
+//! 透明な絵へ描き、ガンマを外して的へ重ねる。重ねる順は DirectWrite が字形の走りを渡す順のまま。
 
 use std::mem::ManuallyDrop;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -28,7 +28,112 @@ const DESIRED_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS_T
     | DWRITE_GLYPH_IMAGE_FORMATS_SVG
     | BITMAP_FORMATS;
 
-/// 行の的と、開いている色つきの字形の続きの絵（`None` なら的へ直に描いている）。
+/// 色つきの字形の描き方。
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum ColorPath {
+    /// 的へ直に描く（`U8`。`DrawTextLayout` の色つきの字のオプションありと同じ画素）。
+    Direct,
+    /// sRGB の絵に取り込み、ガンマを外して重ねる（`F16`）。
+    #[default]
+    Art,
+    /// 色つきの字形に分けず、単色の走りとして描く（色つきの字のオプションが無いとき）。
+    Mono,
+}
+
+/// 見分けの筆の走りの描き先。
+pub(super) enum GlyphTarget<'a> {
+    Picture(&'a ID2D1Bitmap1),
+    Skip,
+}
+
+/// 振り分けの描きが集めた打ち消し線 1 本（塗る矩形・そのときの変換・塗る筆・区間の効果）。
+pub(super) struct StruckLine {
+    pub rect: D2D_RECT_F,
+    pub transform: Matrix3x2,
+    pub brush: ID2D1Brush,
+    /// 受け手に届いたままの区間の効果（効果なしは `None`）。
+    pub effect: Option<IUnknown>,
+}
+
+/// 見分けの筆を差して動いた字の位置を、差す前の位置へ戻すずれ（文字の位置ごと・行の座標）。
+///
+/// DirectWrite は効果の違う字の境でカーニングを切るので、差した後の行では境より後ろの字が差す前と違う所に来る。
+#[derive(Clone, Default)]
+pub(super) struct MarkShift {
+    /// 文字の位置ごとの（差した後の点, 差す前の点 − 差した後の点）。どの字も動かなかった行は空。
+    points: Vec<(Vector2, Vector2)>,
+    vertical: bool,
+}
+
+impl MarkShift {
+    /// 文字の位置ごとの差す前と差した後の点から作る（行の終わりの位置を含めて同じ数）。
+    pub(super) fn new(before: &[Vector2], after: &[Vector2], vertical: bool) -> MarkShift {
+        let points: Vec<_> = after
+            .iter()
+            .zip(before)
+            .map(|(a, b)| (*a, *b - *a))
+            .collect();
+        let moved = points
+            .iter()
+            .any(|(_, d)| d.x.abs() > 1e-4 || d.y.abs() > 1e-4);
+        MarkShift {
+            points: if moved { points } else { Vec::new() },
+            vertical,
+        }
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.points.is_empty()
+    }
+
+    pub(super) fn vertical(&self) -> bool {
+        self.vertical
+    }
+
+    /// 文字の位置 `position` から始まる字のずれ。
+    pub(super) fn at(&self, position: u32) -> Vector2 {
+        self.points
+            .get(position as usize)
+            .map_or(Vector2::zero(), |(_, d)| *d)
+    }
+
+    /// 差した後の行の中の向きの座標 `inline`（行の座標）にいちばん近い文字の位置のずれ。
+    pub(super) fn near(&self, inline: f32) -> Vector2 {
+        let along = |p: &Vector2| if self.vertical { p.y } else { p.x };
+        self.points
+            .iter()
+            .min_by(|a, b| {
+                (along(&a.0) - inline)
+                    .abs()
+                    .total_cmp(&(along(&b.0) - inline).abs())
+            })
+            .map_or(Vector2::zero(), |(_, d)| *d)
+    }
+
+    /// 行の中の向きの成分。
+    pub(super) fn inline(&self, v: Vector2) -> f32 {
+        if self.vertical { v.y } else { v.x }
+    }
+}
+
+/// 描いている最中に替わるもの。
+#[derive(Default)]
+struct Canvas {
+    /// 今の的（`None` なら行の絵）。
+    now: Option<ID2D1Bitmap1>,
+    /// 開いている色つきの字形の続きの絵（`None` なら今の的へ直に描いている）。
+    art: Option<ID2D1Bitmap1>,
+    color: ColorPath,
+    /// 見分けの筆（`IUnknown` の同一性）と描き先（`None` は描かない）。
+    marked: Vec<(IUnknown, Option<ID2D1Bitmap1>)>,
+    /// 塗らずに集めた打ち消し線（`None` ならその場で塗る）。
+    struck: Option<Vec<StruckLine>>,
+    /// 字と打ち消し線を差す前の位置へ戻すずれと、`Draw` の原点。
+    shift: MarkShift,
+    origin: Vector2,
+}
+
+/// 行の的と、描いている最中の [`Canvas`]。
 struct Painter {
     dc: ID2D1DeviceContext4,
     factory: IDWriteFactory4,
@@ -38,7 +143,7 @@ struct Painter {
     row: ID2D1Bitmap1,
     world: Matrix3x2,
     brush: ID2D1SolidColorBrush,
-    art: Mutex<Option<ID2D1Bitmap1>>,
+    art: Mutex<Canvas>,
     /// 最初の失敗（DirectWrite は受け手の失敗を `Draw` の戻り値へ伝えないことがある）。
     failure: Mutex<Option<windows_core::Error>>,
 }
@@ -52,7 +157,7 @@ unsafe impl Send for Painter {}
 // SAFETY: 共有の参照 `&Painter` を持つのは `draw_layout` を呼んだスレッドだけ（`Draw` は同期に受け手を呼ぶ）。同時の読みは起きない。
 unsafe impl Sync for Painter {}
 
-/// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に描く。
+/// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に描く（色つきの字形は [`ColorPath::Art`]）。
 pub(super) fn draw_layout(
     dc: &ID2D1DeviceContext,
     factory: &IDWriteFactory2,
@@ -62,8 +167,101 @@ pub(super) fn draw_layout(
     brush: &ID2D1SolidColorBrush,
     world: Matrix3x2,
 ) -> Result<()> {
-    let painter = Painter::new(dc, factory, row, brush, world)?;
+    draw_layout_as(
+        dc,
+        factory,
+        row,
+        layout,
+        origin,
+        brush,
+        world,
+        ColorPath::Art,
+    )
+}
+
+/// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に、色つきの字形を `color` で描く。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_layout_as(
+    dc: &ID2D1DeviceContext,
+    factory: &IDWriteFactory2,
+    row: &ID2D1Bitmap1,
+    layout: &IDWriteTextLayout,
+    origin: Vector2,
+    brush: &ID2D1SolidColorBrush,
+    world: Matrix3x2,
+    color: ColorPath,
+) -> Result<()> {
+    let painter = Painter {
+        art: Mutex::new(Canvas {
+            color,
+            ..Canvas::default()
+        }),
+        ..Painter::new(dc, factory, row, brush, world)?
+    };
     draw_with(layout, Arc::new(painter), origin)
+}
+
+/// `rest` を的にして描いている最中の `dc` で行の字を描き、見分けの筆の走り（字形と打ち消し線）を `marked` の描き先へ振り分ける。
+///
+/// 打ち消し線は塗らずに、届いた順に集めて返す（呼び手が字形の後に、区間の効果の筆で描き先を選んで塗る）。
+/// `marked` の絵は `rest` と同じ寸で、呼ぶ前に透明に消してある。戻ったとき的は `rest`、変換は `world`。
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_layout_split(
+    dc: &ID2D1DeviceContext,
+    factory: &IDWriteFactory2,
+    rest: &ID2D1Bitmap1,
+    layout: &IDWriteTextLayout,
+    origin: Vector2,
+    brush: &ID2D1SolidColorBrush,
+    world: Matrix3x2,
+    color: ColorPath,
+    marked: &[(&ID2D1SolidColorBrush, GlyphTarget<'_>)],
+) -> Result<Vec<StruckLine>> {
+    let shift = MarkShift::default();
+    draw_layout_split_at(
+        dc, factory, rest, layout, origin, brush, world, color, marked, &shift,
+    )
+}
+
+/// [`draw_layout_split`] に、見分けの筆を差して動いた字を差す前の位置へ戻すずれ `shift` を当てる。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_layout_split_at(
+    dc: &ID2D1DeviceContext,
+    factory: &IDWriteFactory2,
+    rest: &ID2D1Bitmap1,
+    layout: &IDWriteTextLayout,
+    origin: Vector2,
+    brush: &ID2D1SolidColorBrush,
+    world: Matrix3x2,
+    color: ColorPath,
+    marked: &[(&ID2D1SolidColorBrush, GlyphTarget<'_>)],
+    shift: &MarkShift,
+) -> Result<Vec<StruckLine>> {
+    let marked = marked
+        .iter()
+        .map(|(brush, target)| {
+            let to = match target {
+                GlyphTarget::Picture(picture) => Some((*picture).clone()),
+                GlyphTarget::Skip => None,
+            };
+            Ok((brush.cast::<IUnknown>()?, to))
+        })
+        .collect::<Result<_>>()?;
+    let painter = Painter {
+        art: Mutex::new(Canvas {
+            color,
+            marked,
+            struck: Some(Vec::new()),
+            shift: shift.clone(),
+            origin,
+            ..Canvas::default()
+        }),
+        ..Painter::new(dc, factory, rest, brush, world)?
+    };
+    let painter = Arc::new(painter);
+    draw_with(layout, Arc::clone(&painter), origin)?;
+    Ok(painter.canvas()?.struck.take().unwrap_or_default())
 }
 
 /// `painter` を受け手にして `Draw` し、的と変換を戻す。描き手の錠を取れなければ `error!`＋`Err`。
@@ -72,7 +270,7 @@ fn draw_with(layout: &IDWriteTextLayout, painter: Arc<Painter>, origin: Vector2)
     // SAFETY: 生きている行と受け手。受け手は呼び出しの間だけ使われる。
     let drawn = unsafe { layout.Draw(None, &renderer, origin.x, origin.y) }.ok();
     // 失敗しても的と変換を戻す。
-    let closed = painter.to_row();
+    let closed = painter.home();
     // SAFETY: 描いている最中の DC の変換を戻す。
     unsafe { painter.dc.SetTransform(&painter.world) };
     let failure = match painter.failure.try_lock() {
@@ -124,22 +322,46 @@ impl Painter {
         result
     }
 
-    /// 続きの絵の錠（取れなければ `error!`＋`Err`）。
-    fn art(&self) -> Result<MutexGuard<'_, Option<ID2D1Bitmap1>>> {
+    /// 的の錠（取れなければ `error!`＋`Err`）。
+    fn canvas(&self) -> Result<MutexGuard<'_, Canvas>> {
         self.art.try_lock().map_err(|_| {
-            tracing::error!("字の描き手の続きの絵の錠を取れない(毒か再入)");
+            tracing::error!("字の描き手の的の錠を取れない(毒か再入)");
             E_FAIL.into()
         })
     }
 
-    /// 開いている続きの絵を、ガンマを外して的へ重ねて閉じる。
+    /// 開いている続きの絵を、ガンマを外して今の的へ重ねて閉じる。
     fn to_row(&self) -> Result<()> {
-        let Some(art) = self.art()?.take() else {
+        let (art, now) = {
+            let mut canvas = self.canvas()?;
+            (canvas.art.take(), canvas.now.clone())
+        };
+        self.close(art, now)
+    }
+
+    /// 開いている続きを閉じ、的を行の絵へ戻す。
+    fn home(&self) -> Result<()> {
+        let (art, now) = {
+            let mut canvas = self.canvas()?;
+            (canvas.art.take(), canvas.now.take())
+        };
+        let moved = now.is_some();
+        let closed = self.close(art, now);
+        if moved {
+            // SAFETY: 描いている最中の DC の的を行の絵へ戻す。
+            unsafe { self.dc.SetTarget(&self.row) };
+        }
+        closed
+    }
+
+    /// 続きの絵 `art` を、ガンマを外して `now`（`None` なら行の絵）へ重ねる。
+    fn close(&self, art: Option<ID2D1Bitmap1>, now: Option<ID2D1Bitmap1>) -> Result<()> {
+        let Some(art) = art else {
             return Ok(());
         };
         // SAFETY: 描いている最中の DC の的と変換を替える。
         unsafe {
-            self.dc.SetTarget(&self.row);
+            self.dc.SetTarget(now.as_ref().unwrap_or(&self.row));
             self.dc.SetTransform(&Matrix3x2::identity());
         }
         let dc: &ID2D1DeviceContext = &self.dc;
@@ -164,7 +386,7 @@ impl Painter {
 
     /// 的を色つきの字形の続きの絵へ替える（開いていればそのまま続ける）。
     fn to_art(&self) -> Result<()> {
-        if self.art()?.is_some() {
+        if self.canvas()?.art.is_some() {
             return Ok(());
         }
         let props = D2D1_BITMAP_PROPERTIES1 {
@@ -183,14 +405,51 @@ impl Painter {
             let art = self.dc.CreateBitmap(size, None, 0, &props)?;
             self.dc.SetTarget(&art);
             self.dc.Clear(None);
-            *self.art()? = Some(art);
+            self.canvas()?.art = Some(art);
         }
         Ok(())
     }
 
+    /// 区間の効果から描き先を決め、今の的と違えば開いている続きを閉じてから替える（描かない走りなら偽）。
+    fn aim(&self, effect: Option<&IUnknown>) -> Result<bool> {
+        let to = {
+            let canvas = self.canvas()?;
+            if canvas.marked.is_empty() {
+                return Ok(true);
+            }
+            let id = effect.map(|e| e.cast::<IUnknown>()).transpose()?;
+            let to = match id.and_then(|id| canvas.marked.iter().find(|(m, _)| *m == id)) {
+                Some((_, None)) => return Ok(false),
+                Some((_, Some(picture))) => Some(picture.clone()),
+                None => None,
+            };
+            if canvas.now == to {
+                return Ok(true);
+            }
+            to
+        };
+        self.to_row()?;
+        // SAFETY: 描いている最中の DC の的を、生きている同じ寸の絵へ替える。
+        unsafe { self.dc.SetTarget(to.as_ref().unwrap_or(&self.row)) };
+        self.canvas()?.now = to;
+        Ok(true)
+    }
+
+    /// 区間の効果の描き先へ的を替えて `draw` で描く（描かない走りは描かない）。
+    fn routed(
+        &self,
+        effect: Option<&IUnknown>,
+        draw: impl FnOnce(&ID2D1Brush) -> Result<()>,
+    ) -> Result<()> {
+        if !self.aim(effect)? {
+            return Ok(());
+        }
+        draw(&self.brush(effect))
+    }
+
     /// 区間の効果の筆（無ければ既定の字の筆）。
-    fn brush(&self, effect: Ref<IUnknown>) -> ID2D1Brush {
-        match effect.as_ref().and_then(|e| e.cast::<ID2D1Brush>().ok()) {
+    fn brush(&self, effect: Option<&IUnknown>) -> ID2D1Brush {
+        match effect.and_then(|e| e.cast::<ID2D1Brush>().ok()) {
             Some(brush) => brush,
             None => self.brush.clone().into(),
         }
@@ -291,9 +550,19 @@ impl Painter {
         let sideways = unsafe { run.as_ref() }.ok_or(E_INVALIDARG)?.isSideways;
         let turned = self.turned(origin, angle, sideways.as_bool())?;
         let description = (!description.is_null()).then_some(description);
-        let colors = self.translate(origin, run, description, mode);
+        let color = self.canvas()?.color;
+        let colors = match color {
+            ColorPath::Mono => None,
+            ColorPath::Direct | ColorPath::Art => {
+                match self.translate(origin, run, description, mode) {
+                    Err(e) if e.code() == DWRITE_E_NOCOLOR => None,
+                    Err(e) => return Err(e),
+                    Ok(runs) => Some(runs),
+                }
+            }
+        };
         match colors {
-            Err(e) if e.code() == DWRITE_E_NOCOLOR => {
+            None => {
                 self.to_row()?;
                 // SAFETY: 描いている最中の DC と、生きている走りと筆。
                 unsafe {
@@ -301,8 +570,7 @@ impl Painter {
                     self.dc.DrawGlyphRun(origin, run, description, brush, mode);
                 }
             }
-            Err(e) => return Err(e),
-            Ok(runs) => {
+            Some(runs) => {
                 loop {
                     let mut more = BOOL(0);
                     // SAFETY: 列挙を進めるだけ。出の場所は生きている局所の値。
@@ -330,7 +598,7 @@ impl Painter {
         Ok(())
     }
 
-    /// 色つきの字形の 1 部分を絵へ描く（書体の中の単色の字は的へ直に描く）。
+    /// 色つきの字形の 1 部分を描く（`Art` の色つきの部分だけを絵へ、ほかは今の的へ直に描く）。
     fn color_part(
         &self,
         part: &DWRITE_COLOR_GLYPH_RUN1,
@@ -344,7 +612,8 @@ impl Painter {
             y: base.baselineOriginY,
         };
         let has = |formats: DWRITE_GLYPH_IMAGE_FORMATS| format & formats != 0;
-        let brush = if has(COLOR_FORMATS) {
+        let art = has(COLOR_FORMATS) && self.canvas()?.color == ColorPath::Art;
+        let brush = if art {
             self.to_art()?;
             self.srgb_brush(brush)?
         } else {
@@ -388,16 +657,74 @@ impl Painter {
         Ok(())
     }
 
-    fn strikethrough(
+    /// 打ち消し線を、集めるなら区間の効果の筆と集め、そうでなければ区間の効果の描き先へ塗る。
+    fn strike(
+        &self,
+        effect: Option<&IUnknown>,
+        origin: Vector2,
+        angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
+        line: *const DWRITE_STRIKETHROUGH,
+    ) -> Result<()> {
+        if self.canvas()?.struck.is_none() {
+            return self.routed(effect, |brush| {
+                self.strikethrough(origin, angle, line, brush)
+            });
+        }
+        let (origin, line) = self.unshifted(origin, line)?;
+        let (rect, transform) = self.stroke(origin, angle, &line)?;
+        let brush = self.brush(effect);
+        if let Some(struck) = &mut self.canvas()?.struck {
+            struck.push(StruckLine {
+                rect,
+                transform,
+                brush,
+                effect: effect.cloned(),
+            });
+        }
+        Ok(())
+    }
+
+    /// 走りの原点を差す前の位置へ戻す（`description` の無い走りは動かさない）。
+    fn glyph_origin(
+        &self,
+        origin: Vector2,
+        description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
+    ) -> Result<Vector2> {
+        // SAFETY: DirectWrite が `Draw` の間だけ渡す走りの説明（null は動かさない）。
+        let Some(description) = (unsafe { description.as_ref() }) else {
+            return Ok(origin);
+        };
+        Ok(origin + self.canvas()?.shift.at(description.textPosition))
+    }
+
+    /// 打ち消し線の始まりと終わりを差す前の位置へ戻す。
+    fn unshifted(
+        &self,
+        origin: Vector2,
+        line: *const DWRITE_STRIKETHROUGH,
+    ) -> Result<(Vector2, DWRITE_STRIKETHROUGH)> {
+        // SAFETY: DirectWrite が `Draw` の間だけ渡す線の値（null は弾く）。
+        let mut line = *unsafe { line.as_ref() }.ok_or(E_INVALIDARG)?;
+        let canvas = self.canvas()?;
+        let shift = &canvas.shift;
+        if shift.is_empty() {
+            return Ok((origin, line));
+        }
+        let start = shift.inline(origin - canvas.origin);
+        let (head, tail) = (shift.near(start), shift.near(start + line.width));
+        line.width += shift.inline(tail) - shift.inline(head);
+        Ok((origin + head, line))
+    }
+
+    /// 打ち消し線の矩形と、それを塗る変換。
+    fn stroke(
         &self,
         origin: Vector2,
         angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
         line: *const DWRITE_STRIKETHROUGH,
-        brush: &ID2D1Brush,
-    ) -> Result<()> {
+    ) -> Result<(D2D_RECT_F, Matrix3x2)> {
         // SAFETY: DirectWrite が `Draw` の間だけ渡す線の値（null は弾く）。
         let line = unsafe { line.as_ref() }.ok_or(E_INVALIDARG)?;
-        self.to_row()?;
         let left = origin.x;
         let top = origin.y + line.offset;
         let rect = D2D_RECT_F {
@@ -406,7 +733,18 @@ impl Painter {
             right: left + line.width,
             bottom: top + line.thickness,
         };
-        let turned = self.turned(origin, angle, false)?;
+        Ok((rect, self.turned(origin, angle, false)?))
+    }
+
+    fn strikethrough(
+        &self,
+        origin: Vector2,
+        angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
+        line: *const DWRITE_STRIKETHROUGH,
+        brush: &ID2D1Brush,
+    ) -> Result<()> {
+        let (rect, turned) = self.stroke(origin, angle, line)?;
+        self.to_row()?;
         // SAFETY: 描いている最中の DC へ、生きている筆で塗り、変換を戻す。
         unsafe {
             self.dc.SetTransform(&turned);
@@ -481,8 +819,10 @@ impl IDWriteTextRenderer_Impl for ArtRenderer_Impl {
         effect: Ref<IUnknown>,
     ) -> HRESULT {
         let angle = DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES;
-        let (at, brush) = (Vector2 { x, y }, self.0.brush(effect));
-        let drawn = self.0.glyph_run(at, angle, mode, run, description, &brush);
+        let drawn = self.0.routed(effect.as_ref(), |brush| {
+            let at = self.0.glyph_origin(Vector2 { x, y }, description)?;
+            self.0.glyph_run(at, angle, mode, run, description, brush)
+        });
         self.0.noted(drawn).into()
     }
 
@@ -506,11 +846,9 @@ impl IDWriteTextRenderer_Impl for ArtRenderer_Impl {
         line: *const DWRITE_STRIKETHROUGH,
         effect: Ref<IUnknown>,
     ) -> HRESULT {
-        let angle = DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES;
-        let (at, brush) = (Vector2 { x, y }, self.0.brush(effect));
-        self.0
-            .noted(self.0.strikethrough(at, angle, line, &brush))
-            .into()
+        let (at, angle) = (Vector2 { x, y }, DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES);
+        let drawn = self.0.strike(effect.as_ref(), at, angle, line);
+        self.0.noted(drawn).into()
     }
 
     /// 埋め込み物は使わない。
@@ -540,8 +878,10 @@ impl IDWriteTextRenderer1_Impl for ArtRenderer_Impl {
         description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         effect: Ref<IUnknown>,
     ) -> HRESULT {
-        let (at, brush) = (Vector2 { x, y }, self.0.brush(effect));
-        let drawn = self.0.glyph_run(at, angle, mode, run, description, &brush);
+        let drawn = self.0.routed(effect.as_ref(), |brush| {
+            let at = self.0.glyph_origin(Vector2 { x, y }, description)?;
+            self.0.glyph_run(at, angle, mode, run, description, brush)
+        });
         self.0.noted(drawn).into()
     }
 
@@ -566,10 +906,9 @@ impl IDWriteTextRenderer1_Impl for ArtRenderer_Impl {
         line: *const DWRITE_STRIKETHROUGH,
         effect: Ref<IUnknown>,
     ) -> HRESULT {
-        let (at, brush) = (Vector2 { x, y }, self.0.brush(effect));
-        self.0
-            .noted(self.0.strikethrough(at, angle, line, &brush))
-            .into()
+        let at = Vector2 { x, y };
+        let drawn = self.0.strike(effect.as_ref(), at, angle, line);
+        self.0.noted(drawn).into()
     }
 
     fn DrawInlineObject(
@@ -596,3 +935,7 @@ thread_local! {
 #[cfg(test)]
 #[path = "viewbox_draw_glyphs_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "viewbox_draw_glyphs_split_tests.rs"]
+mod split_tests;

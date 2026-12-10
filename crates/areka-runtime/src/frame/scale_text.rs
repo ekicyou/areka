@@ -331,6 +331,7 @@ pub(super) fn next_reveal<'a>(
 ///
 /// フレームの時刻が無ければ描かない。文字の層を借りられなければ、そのフレームは描かず、次の画面の更新を
 /// 予約する。まだ現れていない字が在れば、次に現れる字の時刻に次のフレームを起こす予約を置く。
+/// 時間で変わる見た目（薄れている途中の字など）が在る間は、次の画面の更新も予約する。
 pub fn run_text_phase(
     wiring: &mut RuntimeWiring,
     seat: GhostSeatId,
@@ -363,6 +364,9 @@ pub fn run_text_phase(
         frame_now,
     ) {
         arm_wake_at(next, frame_now);
+    }
+    if runtime.wants_next_frame(world, frame_now) {
+        TickWaker::new().wake();
     }
     // 実機サインオフ用の hover 注入。present_frame の後に駆動し、choice_active／choice_hit_rows が当該フレームの提示を反映した状態で巡回注入する。env（`AREKA_CHOICE_HOVER_INJECT`）未設定なら no-op。
     super::hover_inject::drive(&mut runtime, frame_now);

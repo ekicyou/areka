@@ -1,5 +1,6 @@
 //! 行の範囲と行の集まりの判定（`viewbox.rs` の子・純粋層）。
 
+use super::fade::LineFade;
 use super::{LineOverhang, block_axis_vector};
 use crate::canvas::{ContentCanvas, Resident, ResidentContent, TextEffects};
 use crate::writing::WritingMode;
@@ -35,13 +36,15 @@ impl PxRect {
 /// 書体や印の見た目など住人の外の入力が変わったときは、覚えた鍵を呼び手が全部忘れる。
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LineKey {
-    index: usize,
-    content: ResidentContent,
-    effects: TextEffects,
-    origin_bits: (u32, u32),
-    k_bits: u32,
+    pub(super) index: usize,
+    pub(super) content: ResidentContent,
+    pub(super) effects: TextEffects,
+    pub(super) origin_bits: (u32, u32),
+    pub(super) k_bits: u32,
     /// 下線を面の内側へ寄せうる行の、その回の面の範囲（寄せの答えが変われば記録し直す）。
-    pull: Option<(u32, u32)>,
+    pub(super) pull: Option<(u32, u32)>,
+    /// 薄れている途中の字（操作は `viewbox_fade.rs`）。
+    pub(super) fade: Option<LineFade>,
 }
 
 impl LineKey {
@@ -54,6 +57,7 @@ impl LineKey {
             origin_bits: (dx.to_bits(), dy.to_bits()),
             k_bits: k.to_bits(),
             pull: None,
+            fade: None,
         }
     }
 
