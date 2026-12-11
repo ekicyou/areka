@@ -614,13 +614,29 @@ pub(crate) fn guide_text(reason: &UnavailableReason) -> (String, String);
 pub(crate) fn add_guide(plan: MenuPlan, reason: UnavailableReason) -> MenuPlan;
 ```
 - 足す所: `reactor_show` が Win32 へ逃げる直前（`begin` の `Win32(reason)`・`poll_menu_outcome` の `Fallback(Unavailable(r))`）。`ReadyMenu.plan` を `add_guide` で差し替えてから `spawn_win32`。WinUI3 の道と、ほかの理由の逃げでは足さない。
-- 項目名は `Windows App Runtime の案内...`（Win32 の綴り・`&` 無し）。動作（`MenuAction`）は World を触らず、専用のスレッド `runtime-guide` を起こして `areka_session::alert::ask_yes_no(題, 本文, alert::suppressed())` を出し、「はい」なら `areka_session` の OS の開く口（説明書を開く `ShellExecuteEx` の口・COM の初期化つき）で下の URL を開く。開けなければ `runtime_guide_open_failed`（`error!`）。新しい束縛は足さない（ウェーブ C40 の約束）。
+- 項目名は `Windows App Runtime のご案内...`（Win32 の綴り・`&` 無し）。動作（`MenuAction`）は World を触らず、専用のスレッド `runtime-guide` を起こして `areka_session::alert::ask_yes_no(題, 本文, alert::suppressed())` を出し、「はい」なら `areka_session` の OS の開く口（説明書を開く `ShellExecuteEx` の口・COM の初期化つき）で下の URL を開く。開けなければ `runtime_guide_open_failed`（`error!`）。新しい束縛は足さない（ウェーブ C40 の約束）。
 - URL: `https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads`（Microsoft の公式のダウンロードのページ・開く人の言語に合わせて切り替わる・版が上がっても変わらない）。定数 1 つ。
 - 文言は下の「案内のダイアログの文言」のとおり（`guide_text` の決定論テストで固定する）。
 
-**案内のダイアログの文言**（設計討議で確定する）
+**案内のダイアログの文言**（設計討議で確定・Claudia の口調・ボタンはタスクダイアログの標準の「はい」「いいえ」）
 
-（議題の答えで書き込む）
+- 項目名: `Windows App Runtime のご案内...`（上の項目名の綴りもこれに合わせる）
+- 無いとき（`RuntimeMissing`）:
+  - 題: `Windows App Runtime が入っておりませんわ`
+  - 本文の 1 段目: `あら、このパソコンには Windows App Runtime が入っておりませんのね。ですから右クリックメニューは、ひとまず簡易表示でお出ししておりますわ。`
+- 版が足りないとき（`RuntimeTooOld { found }`・`{found}` は見つけた版 `a.b.c`）:
+  - 題: `Windows App Runtime の版が古うございますわ`
+  - 本文の 1 段目: `あら、このパソコンの Windows App Runtime（{found}）は、少々古うございますわね。ですから右クリックメニューは、ひとまず簡易表示でお出ししておりますわ。`
+- 本文の 2 段目から（両方で同じ・`{required}` は `REQUIRED_RUNTIME` の `a.b.c`＝今は 2.6.4）:
+  ```
+  Windows App Runtime（{required} 以上）を入れていただければ、メニューは Windows 11 らしい装いになって、設定の画面なども使えるようになりますの。入れた後は、areka を起動し直してくださいましね。
+
+  ダウンロードのページ（Microsoft）をお開きになりますこと？
+  ページでは、お使いのパソコンに合う「Windows App Runtime」のインストーラー（ふつうは x64）をお選びなさいな。
+
+  ……べ、別に、入れてほしくて申し上げているわけではありませんのよ？
+  ```
+- 段の間は空行 1 つ。
 
 ### 確かめ
 
