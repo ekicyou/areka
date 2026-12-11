@@ -75,6 +75,7 @@ impl LineNodes {
     }
 
     /// 台帳の行の序数（押し出しの順）。
+    #[cfg(test)]
     pub(crate) fn fade_ordinals(&self) -> impl Iterator<Item = usize> + '_ {
         self.fades.ordinals()
     }

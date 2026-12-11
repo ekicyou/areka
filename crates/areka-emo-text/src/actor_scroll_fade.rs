@@ -2,19 +2,150 @@
 
 use std::ops::Range;
 
-use dola::time::TimePoint;
+use dola::time::{TimePoint, TimeSpan};
 
 use crate::cursor_tag::CursorWarnGuard;
 use crate::layout::{GlyphMetrics, LayoutEngine, VisibleWindow};
 use crate::lookahead::TalkLookahead;
 use crate::place::PlaceKey;
 use crate::region::ScaleContract;
-use crate::scroll_fade::PushStep;
+use crate::reveal_fade::RevealMode;
+use crate::scroll_fade::{PushPermit, PushStep, ScrollOutFrame};
 use crate::state::TextLayerState;
 use crate::viewbox::ScrollPlanner;
 
-use super::super::ResolvedBalloonText;
-use super::{BreakMemo, arrange_lines};
+use super::super::{ActorRender, ResolvedBalloonText};
+use super::{BreakMemo, FrameMemo, arrange_lines};
+
+/// 配置の覚えを取り出す前に控える、前のフレームの事実。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct PreviousFrame {
+    pub visible: usize,
+    pub clears: u64,
+    pub same_input: bool,
+}
+
+pub(super) fn previous(
+    memo: Option<&FrameMemo>,
+    input: &ResolvedBalloonText,
+) -> Option<PreviousFrame> {
+    memo.map(|memo| PreviousFrame {
+        visible: memo.key.visible,
+        clears: memo.key.clears,
+        same_input: memo.input == *input,
+    })
+}
+
+/// 全部の放しと押し出しの許しを決める、1 フレームの事実。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Facts {
+    /// 場所の押し出しの薄れの長さ（無効なら `None`）。
+    pub length: Option<TimeSpan>,
+    pub previous: Option<PreviousFrame>,
+    pub visible: usize,
+    pub clears: u64,
+    /// 提示の始めに手動の位置が在ったか。
+    pub manual: bool,
+    /// 描き手の消去の要求が立っているか。
+    pub cleared: bool,
+}
+
+impl Facts {
+    /// 台帳の行を全部このフレームで消すか（消去の要求・手動の位置・置き直し）。
+    pub(super) fn drop_all(&self) -> bool {
+        self.cleared
+            || self.manual
+            || self
+                .previous
+                .is_some_and(|p| !p.same_input || p.clears != self.clears)
+    }
+
+    /// 押し出しを薄れさせてよいなら（前のフレームの見える字の数, 薄れの長さ）。送りの位置が動いたかは段の表が見る。
+    pub(super) fn permit(&self) -> Option<(usize, TimeSpan)> {
+        let previous = self.previous?;
+        let length = self.length?;
+        (previous.same_input
+            && previous.clears == self.clears
+            && self.visible > previous.visible
+            && !self.manual)
+            .then_some((previous.visible, length))
+    }
+}
+
+/// 1 フレームの入力を組み、行の節の同期へ渡す。場所の薄れが無効で台帳も空なら何もしない。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn prepare(
+    state: &TextLayerState,
+    lookahead: &mut TalkLookahead,
+    cursor_warn: &mut CursorWarnGuard,
+    render: &mut ActorRender,
+    place: &PlaceKey,
+    resolved: &ResolvedBalloonText,
+    contract: &ScaleContract,
+    previous: Option<PreviousFrame>,
+    key_visible: usize,
+    key_clears: u64,
+    manual_at_start: bool,
+    window: &VisibleWindow,
+    frame_now: TimePoint,
+) {
+    let length = match resolved.scroll_out {
+        RevealMode::Fade(length) => Some(length),
+        RevealMode::Instant => None,
+    };
+    if length.is_none() && !render.surface.lines_mut().is_fading() {
+        return;
+    }
+    let Some(times) = state.place_state(place).map(|s| s.reveal().times()) else {
+        return;
+    };
+    let facts = Facts {
+        length,
+        previous,
+        visible: key_visible,
+        clears: key_clears,
+        manual: manual_at_start,
+        cleared: render.executor.clear_requested(),
+    };
+    let before = render.executor.scroll_state().committed;
+    let push = facts.permit().and_then(|(shown_before, length)| {
+        let steps = push_steps(
+            times,
+            shown_before..key_visible,
+            before,
+            scroll_position(window, contract),
+            |at| {
+                position_at(
+                    state,
+                    lookahead,
+                    cursor_warn,
+                    place,
+                    resolved,
+                    &render.metrics,
+                    &mut render.break_memo,
+                    contract,
+                    at,
+                )
+            },
+        )?;
+        Some(PushPermit {
+            first_visible_line: window.first_visible_line,
+            before,
+            steps,
+            length,
+        })
+    });
+    let size = render.surface.size();
+    let lines = render.surface.lines_mut();
+    lines.retime_fades(|ordinal| times.get(ordinal).copied());
+    lines.set_scroll_out(ScrollOutFrame {
+        frame_now,
+        mode: resolved.mode,
+        size,
+        drop_all: facts.drop_all(),
+        push,
+    });
+}
 
 /// 見える窓の送りの位置（整数の物理ピクセル・ブロック軸のスカラ）。
 pub(super) fn scroll_position(window: &VisibleWindow, contract: &ScaleContract) -> i32 {

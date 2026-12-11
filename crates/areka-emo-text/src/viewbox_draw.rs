@@ -274,6 +274,11 @@ impl ViewboxExecutor {
         self.planner.scroll_state()
     }
 
+    /// 消去の要求が立っているか（覚えた行の鍵を忘れる印は含まない）。
+    pub(crate) fn clear_requested(&self) -> bool {
+        self.planner.clear_pending()
+    }
+
     /// 消去の要求か、覚えた行の鍵を忘れる印が残っているか（次の同期が全部の行を記録し直す）。
     pub(crate) fn clear_pending(&self) -> bool {
         self.planner.clear_pending() || self.forget_lines

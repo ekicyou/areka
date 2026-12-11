@@ -67,6 +67,7 @@ impl ScrollFades {
     }
 
     /// 台帳の行の序数（押し出しの順）。
+    #[cfg(test)]
     pub(crate) fn ordinals(&self) -> impl Iterator<Item = usize> + '_ {
         self.lines.iter().map(|line| line.ordinal)
     }
