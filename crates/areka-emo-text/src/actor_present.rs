@@ -440,6 +440,7 @@ fn present_actor(
     };
     let FrameKey { visible, hover, .. } = key;
     let spans = actor_state.choices();
+    let previous = scroll_fade::previous(render.frame_memo.as_ref(), resolved);
     // 鍵が前のフレームと同じなら、覚えた行・区切り・帯・キャンバスで描き手を回す。
     let mut memo = match render.frame_memo.take() {
         Some(memo) if memo.matches(&key, resolved) => memo,
@@ -504,6 +505,7 @@ fn present_actor(
             }
         }
     };
+    let manual_at_start = runtime.scrolls.get(place).is_some_and(|s| s.is_manual());
     // 見える字の数の観測を見える範囲の決めより**先に**呼ぶ（字が増えたフレームを自動の位置で
     // 描く・後に呼ぶと 1 フレーム遅れる）。手動の位置が在ればその行から見せる。
     let scroll_state = runtime.scrolls.entry(place.clone()).or_default();
@@ -530,6 +532,21 @@ fn present_actor(
         resolved.markers,
     );
 
+    scroll_fade::prepare(
+        &runtime.state,
+        &mut runtime.lookahead,
+        &mut runtime.cursor_warn,
+        render,
+        place,
+        resolved,
+        &contract,
+        previous,
+        visible,
+        key.clears,
+        manual_at_start,
+        &window,
+        frame_now,
+    );
     render.executor.set_compose_mode(render.surface.compose());
     render.executor.set_line_fades(fade::line_fades(
         actor_state,
@@ -787,6 +804,8 @@ mod whole;
 
 #[path = "actor_fade.rs"]
 mod fade;
+#[path = "actor_scroll_fade.rs"]
+mod scroll_fade;
 
 pub(super) use whole::FrameWholeKey;
 
@@ -936,3 +955,7 @@ impl ChoiceRanges<'_> {
 #[cfg(test)]
 #[path = "actor_fade_tests.rs"]
 mod fade_tests;
+
+#[cfg(test)]
+#[path = "actor_scroll_fade_tests.rs"]
+mod scroll_fade_tests;

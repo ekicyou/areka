@@ -75,6 +75,7 @@ mod lookahead;
 pub mod place;
 pub mod region;
 pub mod reveal_fade;
+pub(crate) mod scroll_fade;
 pub mod scroll_marker;
 pub mod segment;
 pub mod sink;
@@ -466,6 +467,29 @@ mod tests {
             "actor_scroll_tests.rs",
             include_str!("actor_scroll_tests.rs"),
         ),
+        ("scroll_fade.rs", include_str!("scroll_fade.rs")),
+        ("scroll_fade_tests.rs", include_str!("scroll_fade_tests.rs")),
+        ("actor_scroll_fade.rs", include_str!("actor_scroll_fade.rs")),
+        (
+            "actor_scroll_fade_tests.rs",
+            include_str!("actor_scroll_fade_tests.rs"),
+        ),
+        (
+            "actor_scroll_fade_wake_tests.rs",
+            include_str!("actor_scroll_fade_wake_tests.rs"),
+        ),
+        (
+            "actor_scroll_fade_manual_tests.rs",
+            include_str!("actor_scroll_fade_manual_tests.rs"),
+        ),
+        (
+            "viewbox_draw_scroll_fade.rs",
+            include_str!("viewbox_draw_scroll_fade.rs"),
+        ),
+        (
+            "viewbox_draw_scroll_fade_tests.rs",
+            include_str!("viewbox_draw_scroll_fade_tests.rs"),
+        ),
     ];
     /// 純粋層の走査面へ載せないファイルの明示（COM 層・結線層のモジュールとその兄弟テスト／支援）。
     /// 「純粋層でない」の宣言ではなく「この検査では走査しない」の明示で、
@@ -540,6 +564,7 @@ mod tests {
         "viewbox_draw_glyphs_tests.rs",
         "viewbox_draw_nodes.rs",
         "viewbox_draw_nodes_tests.rs",
+        "viewbox_draw_nodes_scroll_fade_tests.rs",
         "viewbox_draw_record.rs",
         "viewbox_draw_record_tests.rs",
         "viewbox_draw_render.rs",
@@ -557,7 +582,7 @@ mod tests {
     #[test]
     fn pure_layer_modules_have_no_windows_imports() {
         // 走査面が痩せても述語は緑のままなので、母数を固定して「黙って減る」経路を塞ぐ。
-        assert_eq!(PURE_SOURCES.len(), 102, "走査する純粋層モジュールの母数");
+        assert_eq!(PURE_SOURCES.len(), 110, "走査する純粋層モジュールの母数");
         const FORBIDDEN: &[&str] = &[
             "use windows",
             "windows::",

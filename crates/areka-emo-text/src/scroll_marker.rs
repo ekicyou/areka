@@ -181,6 +181,11 @@ impl PlaceScroll {
         }
     }
 
+    /// 手動の位置にいるか。
+    pub fn is_manual(&self) -> bool {
+        self.manual.is_some()
+    }
+
     /// 押し出された行か、見えていない新しい行があるか（ホイールを受けるかの判断）。
     pub fn has_hidden_lines(&self) -> bool {
         self.auto_first > 0 || self.manual.is_some()
