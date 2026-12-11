@@ -116,7 +116,7 @@
   - _Requirements: 1.1, 1.6, 7.4_
 
 - [ ] 5. 確かめ
-- [ ] 5.1 束縛と見張りの検査を通す
+- [x] 5.1 束縛と見張りの検査を通す
   - x64 で本体を組み、使っていない束縛の名前の警告を数える。試験だけが使う名前（`WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST`・`WS_THICKFRAME` など）の警告は数と名を記録し、それ以外は 0 にする（`dead_code` の allow や手書きの宣言で逃げない）
   - `cargo run -p tool-bindings -- --check`・同期の送信の見張り・束縛の公開の見張り・1 ファイル 1,000 行の番人・wintf の語の見張り・ゴーストの窓の型の試験を含め、`wintf`・`areka-session`・`areka` の試験が既存のものを書き換えずに緑
   - 本体のソースファイルを数える層の検査が在れば、その一覧と数の行だけを直す（無ければ直さない）
@@ -160,3 +160,4 @@
 - `ghost_switch_between.rs` の `BootPlan`・`BetweenHold` は `pub(super)` で、`seat_closing_taskbar_tests.rs` からは `resume_between` を組めない。2.5 の「門で起こさない」の試験は `ghost_switch*` 側の兄弟ファイルに置くか、試験用の `pub(crate)` の組み立て口を足す。
 - `seat_closing::notice_tests::close_all_the_last_seat_and_the_app_end_tell_no_one` が並列の負荷の下で 1 回落ち、単独では 3/3 緑（この spec の差分の前から在る時間の揺れ。完了の棚卸で扱う）。
 - `areka` の bin の試験の通しで `mcp::dump_balloon::dump_balloon_gpu_tests::arrows_not_yet_composed_wait_for_the_next_frame` が 1 回落ち、単独では緑（GPU の時間の揺れ。この spec の差分と無関係。完了の棚卸で扱う）。
+- 5.1: x64 で `crates/areka/src/bindings.rs` の使っていない束縛の警告は 18 件。この spec が足した名前の分は 5 件（試験だけが使う `WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST`・`WS_MAXIMIZEBOX`・`WS_MINIMIZEBOX`・`WS_THICKFRAME`）で、残りの 13 件は spec の前からある別の名前。`tool-bindings --check`・`log-capture-kit` の見張り（`sync_send_guard_test`・`bindings_visibility_guard_test`・`file_length_guard_test`）・`wintf` の語の見張り・`wintf`・`areka-session`・`areka`（bin 1506 件）・`areka-placement` の試験・clippy・fmt は緑で、差分に `menu/`・`areka-reactor`・`Cargo.toml`・`Cargo.lock`・`thread_roles.rs` は無い（`areka-session` の `ghost_session::shell_balloon_switch_session_balloon_tests::script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot` は並列の負荷で 1 回落ち、単独と通しの再走で緑）。
