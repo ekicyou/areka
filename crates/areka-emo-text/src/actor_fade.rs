@@ -54,7 +54,7 @@ pub(super) fn slot_visible(
     world.get::<Visual>(binding.slot).map(|v| v.is_visible)
 }
 
-/// 場所の門の鍵の時刻。描き手を持ち、差し込み口が見えていて、薄れている途中の字があれば `frame_now`。
+/// 場所の門の鍵の時刻。描き手を持ち、差し込み口が見えていて、薄れている途中の字か、消去の要求の無いときに押し出されて薄れている途中の行があれば `frame_now`。
 pub(super) fn gate_time(
     runtime: &TextLayerRuntime,
     place: &PlaceKey,
@@ -66,10 +66,12 @@ pub(super) fn gate_time(
     }
     let default = runtime.layout_input.get(place)?.reveal;
     let state = runtime.state.place_state(place)?;
-    state
-        .reveal()
-        .has_fading(frame_now, default)
-        .then_some(frame_now)
+    let scrolled_out = || {
+        runtime.surfaces.get(place).is_some_and(|render| {
+            !render.executor.clear_requested() && render.surface.lines().is_fading()
+        })
+    };
+    (state.reveal().has_fading(frame_now, default) || scrolled_out()).then_some(frame_now)
 }
 
 impl TextLayerRuntime {

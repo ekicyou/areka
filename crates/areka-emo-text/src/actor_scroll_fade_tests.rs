@@ -739,3 +739,6 @@ fn none_missing_and_zero_length_present_the_same_answer() {
     assert_eq!(presented_answers(Some("fade,0")), missing);
     assert_ne!(presented_answers(Some("fade,300")), missing);
 }
+
+#[path = "actor_scroll_fade_wake_tests.rs"]
+mod wake_tests;
