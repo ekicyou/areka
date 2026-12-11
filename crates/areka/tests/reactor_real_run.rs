@@ -1,7 +1,8 @@
 //! WinUI3 の土台（reactor）の実機の確かめ。
 //!
 //! 検体 emo2 の子の areka を `real-run-kit` で立て、最小の消費者の筋書き（`AREKA_REACTOR_TRIAL`）を
-//! 走らせ、記録と窓の列挙と `SendInput` で土台の働きを確かめる。子は有界の自動終了で終わる。
+//! 走らせ、記録と窓の列挙と `SendInput` で土台の働きを確かめる。子は有界の自動終了で終わる
+//! （`cycle` だけは、土台の窓へ送った外からの `WM_CLOSE` がアプリの窓へ回されて閉じる）。
 //! 在る机の走り（`cycle`・`pick`・`block`）だけが子の既定の `AREKA_REACTOR_RUNTIME=absent` を外し、
 //! 無い道の走りは既定のまま `cycle` を回す。
 //!
@@ -52,6 +53,7 @@ const OUTCOME: &str = "event=\"reactor_trial_outcome\"";
 const BLOCK_BEGIN: &str = "event=\"reactor_trial_block_begin\"";
 const BLOCK_END: &str = "event=\"reactor_trial_block_end\"";
 const STOP: &str = "event=\"reactor_stop\"";
+const FORWARDED: &str = "event=\"reactor_close_forwarded\"";
 /// 在る机の走りで出てはならない記録。
 const FAILURES: [&str; 6] = [
     "event=\"reactor_start_failed\"",
@@ -113,7 +115,7 @@ fn host_windows(pid: u32) -> Vec<HWND> {
         .collect()
 }
 
-/// 走っている土台の窓へ外から `WM_CLOSE` を送り、窓が残ることを見る。
+/// 走っている土台の窓へ外から `WM_CLOSE` を送り、窓が残り、閉じる知らせがアプリの窓へ回されることを見る。
 fn assert_host_survives_outside_close(run: &Run) {
     let pid = run.pid();
     let hosts = host_windows(pid);
@@ -127,12 +129,14 @@ fn assert_host_survives_outside_close(run: &Run) {
     let posted = unsafe { PostMessageW(hosts[0], WM_CLOSE as u32, 0, 0) }.as_bool();
     assert!(posted, "土台の窓へ WM_CLOSE を送れません");
     sleep(Duration::from_millis(500));
-    assert_eq!(
-        host_windows(pid),
-        hosts,
-        "外からの WM_CLOSE で土台の窓が消えた。\n{}",
-        run.output()
-    );
+    // 窓の手続きが WM_CLOSE を回した記録は、窓が知らせで壊されなかった証になる。
+    let forwarded = wait_line(run, FORWARDED, 0);
+    // 回した知らせでアプリが台詞なしに閉じると reactor が止まって窓が消えうる。消えてよいのはその止まりの後だけ。
+    if host_windows(pid) != hosts {
+        let stop = wait_line(run, STOP, 0);
+        evidence("cycle", &[stop]);
+    }
+    evidence("cycle", &[forwarded]);
 }
 
 /// 点が矩形を余白で広げた中に在り、矩形が作業域の幅・高さの半分を越えない（全面の矩形を近くと見ない）。
@@ -176,11 +180,11 @@ fn assert_started_present(run: &Run) {
     evidence("start", &[check, ready]);
 }
 
-/// 有界の自動終了で終わるのを待ち、終了コード 0・止める上限の内・失敗の記録が無いことを見る。
-fn finish_present(run: &mut Run, tag: &str) -> Ended {
+/// 子が終わるのを待ち、終わり方・終了コード 0・止める上限の内・失敗の記録が無いことを見る。
+fn finish_present(run: &mut Run, tag: &str, by: EndedBy) -> Ended {
     let ended = run.wait_exit();
     let all = run.output();
-    assert_exit_zero(&ended, &all);
+    assert_exit_zero(&ended, &all, by);
     let stopped: Vec<String> = lines_with(run, STOP)
         .into_iter()
         .filter(|l| l.contains("waited_ms="))
@@ -202,12 +206,8 @@ fn finish_present(run: &mut Run, tag: &str) -> Ended {
     ended
 }
 
-fn assert_exit_zero(ended: &Ended, all: &str) {
-    assert_eq!(
-        ended.by,
-        EndedBy::SafetyExit,
-        "有界の自動終了で終わるはず。\n{all}"
-    );
+fn assert_exit_zero(ended: &Ended, all: &str, by: EndedBy) {
+    assert_eq!(ended.by, by, "終わり方が違う。\n{all}");
     assert_eq!(
         ended.status.code(),
         Some(0),
@@ -278,7 +278,7 @@ fn present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly() {
 
     let stop_line = wait_new(&run, STOP, 0, SAFETY_EXIT.as_secs() + 30);
     let after_stop = notify_icon_windows(pid);
-    let ended = finish_present(&mut run, "cycle");
+    let ended = finish_present(&mut run, "cycle", EndedBy::UserClose);
     assert!(
         stop_line.is_some(),
         "reactor_stop が出ませんでした。\n{}",
@@ -341,7 +341,7 @@ fn present_pick_click_inside_the_shown_rect_selects_the_item_and_returns_foregro
         "閉じた後の前面の窓が開く前の窓に戻っていない: {closed}\n{}",
         run.output()
     );
-    finish_present(&mut run, "pick");
+    finish_present(&mut run, "pick", EndedBy::SafetyExit);
     evidence("pick", &[opened, closed, outcome]);
     eprintln!("[pick] clicked=({cx},{cy}) foreground before={before:#x} after={after:#x}");
 }
@@ -373,7 +373,7 @@ fn present_block_opens_and_closes_while_the_main_thread_is_blocked() {
         "塞ぎの始まり < 開く < 閉じる < 塞ぎの終わり < 結果 の順でない\
          （{begin} {opened} {closed} {end} {outcome}）。\n{all}"
     );
-    finish_present(&mut run, "block");
+    finish_present(&mut run, "block", EndedBy::SafetyExit);
     evidence(
         "block",
         &[begin, opened, closed, end, outcome].map(|i| lines[i].to_owned()),
@@ -400,7 +400,7 @@ fn absent_cycle_answers_unavailable_once_without_any_window() {
 
     let ended = run.wait_exit();
     let all = run.output();
-    assert_exit_zero(&ended, &all);
+    assert_exit_zero(&ended, &all, EndedBy::SafetyExit);
     assert!(
         !all.contains(READY),
         "無い道で reactor_ready が出た。\n{all}"

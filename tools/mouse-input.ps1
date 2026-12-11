@@ -132,6 +132,9 @@ public class AkMouseInputW32 {
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll", SetLastError=true)] public static extern bool GetCursorInfo(ref CURSORINFO info);
     [DllImport("user32.dll")] public static extern IntPtr LoadCursorW(IntPtr instance, IntPtr id);
+    [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+    [DllImport("gdi32.dll", SetLastError=true)] public static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
 
     [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT {
@@ -240,7 +243,16 @@ try {
             $bmp = New-Object System.Drawing.Bitmap ($px2 - $px), ($py2 - $py)
             try {
                 $g = [System.Drawing.Graphics]::FromImage($bmp)
-                try { $g.CopyFromScreen($px, $py, 0, 0, $bmp.Size) } finally { $g.Dispose() }
+                try {
+                    # CopyFromScreen rejects CAPTUREBLT, which layered windows (Win32 menus) need to appear.
+                    $screen = [AkMouseInputW32]::GetDC([IntPtr]::Zero)
+                    $dst = $g.GetHdc()
+                    try {
+                        if (-not [AkMouseInputW32]::BitBlt($dst, 0, 0, $bmp.Width, $bmp.Height, $screen, $px, $py, 0x40CC0020)) {
+                            throw "BitBlt failed (lasterr=$([System.Runtime.InteropServices.Marshal]::GetLastWin32Error()))"
+                        }
+                    } finally { $g.ReleaseHdc($dst); $null = [AkMouseInputW32]::ReleaseDC([IntPtr]::Zero, $screen) }
+                } finally { $g.Dispose() }
                 $bmp.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)
             } finally { $bmp.Dispose() }
         }

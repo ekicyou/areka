@@ -30,18 +30,20 @@ mod common;
 #[path = "reactor_real_run/desktop.rs"]
 mod desktop;
 
-use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{JoinHandle, sleep};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bindings::{
-    GetMenuItemCount, GetMenuStringW, GetSubMenu, HMENU, MF_BYPOSITION, MN_GETHMENU,
-    MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, SendMessageW, VK_ESCAPE,
+    GetClassNameW, GetMenuItemCount, GetMenuStringW, GetSubMenu, GetWindowThreadProcessId, HMENU,
+    HWND, MF_BYPOSITION, MN_GETHMENU, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, SendMessageW,
+    VK_ESCAPE,
 };
 use common::{handle_from_raw, lines_with, mouse, wait_new};
 use desktop::{
     DESK, HOST_CLASS, NOTIFY_ICON_TITLE, Records, Win, click, foreground, gate_closed, hit_point,
-    hwnds, park_cursor, press, rect_of, submenu_bands, tap, thread_of, trial_point, wait_line,
-    windows_of,
+    hwnds, park_cursor, press, submenu_bands, tap, thread_of, trial_point, wait_line, windows_of,
 };
 use real_run_kit::{Launch, RealRun, Run};
 use windows_core::PWSTR;
@@ -188,6 +190,69 @@ impl Child {
     }
 }
 
+/// 前面の窓の移り変わりを 5ms ごとに控える見張り（メニューが閉じた時に前面がどこへ移ったかの証）。
+struct ForegroundWatch {
+    stop: Arc<AtomicBool>,
+    thread: JoinHandle<Vec<String>>,
+}
+
+impl ForegroundWatch {
+    fn start() -> ForegroundWatch {
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let thread = std::thread::spawn(move || {
+            let (mut seen, mut lines) = (None, Vec::new());
+            while !flag.load(Ordering::Relaxed) {
+                let fg = foreground();
+                if seen != Some(fg) {
+                    seen = Some(fg);
+                    lines.push(format!("{} fg={}", utc_now(), describe_window(fg)));
+                }
+                sleep(Duration::from_millis(5));
+            }
+            lines
+        });
+        ForegroundWatch { stop, thread }
+    }
+
+    fn finish(self, rec: &mut Records) {
+        self.stop.store(true, Ordering::Relaxed);
+        for line in self.thread.join().unwrap_or_default() {
+            rec.add(format!("foreground {line}"));
+        }
+    }
+}
+
+/// 子の記録の時刻と並べられる UTC の時刻（時:分:秒.ミリ秒）。
+fn utc_now() -> String {
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let day = ms % 86_400_000;
+    format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        day / 3_600_000,
+        day / 60_000 % 60,
+        day / 1000 % 60,
+        day % 1000
+    )
+}
+
+/// 窓の番号・プロセスの id・クラスの名。
+fn describe_window(h: isize) -> String {
+    let mut pid = 0u32;
+    // SAFETY: pid はローカルの u32 で、そこへ書くだけ。窓が無効なら 0 を返すだけ。
+    unsafe { GetWindowThreadProcessId(h as HWND, &mut pid) };
+    let mut class = [0u16; 128];
+    // SAFETY: class はローカルの配列で、長さはスライスから渡る。
+    let n = unsafe { GetClassNameW(h as HWND, PWSTR(class.as_mut_ptr()), class.len() as i32) }
+        .max(0) as usize;
+    format!(
+        "{h:#x} pid={pid} class={}",
+        String::from_utf16_lossy(&class[..n])
+    )
+}
+
 /// 押した項目の記録と動作の記録が、ちょうど 1 回ずつ出る。
 fn assert_picked_once(run: &Run, rec: &mut Records) {
     let selected = wait_line(run, SELECTED, 0);
@@ -290,9 +355,10 @@ fn winui3_menu_opens_on_right_click_and_a_clicked_item_acts_once() {
         c.run.output()
     );
     let opened = wait_line(&c.run, OPENED, 0);
-    let r = rect_of(&opened).unwrap_or_else(|| panic!("出た矩形が無い: {opened}"));
     sleep(SETTLE);
-    let root = c.menus().first().map(|w| w.h);
+    // 開いた記録の矩形は WinUI が置き直す前の位置なので、落ち着いた後の窓の矩形をなぞる。
+    let settled = c.menus().first().map(|w| (w.h, w.rect));
+    let (root, r) = (settled.map(|s| s.0), settled.map_or([0; 4], |s| s.1));
     assert!(
         root.is_some(),
         "開いたメニューの窓が見えない。\n{}",
@@ -305,6 +371,7 @@ fn winui3_menu_opens_on_right_click_and_a_clicked_item_acts_once() {
             .map(|w| w.rect)
     };
     rec.add(format!("shown {shown}"));
+    rec.add(format!("opened {opened}"));
     rec.add(format!("root={r:?} shot={:?}", rec.shot("root", r)));
     tap(VK_MENU);
     sleep(MENU_GAP);
@@ -487,6 +554,8 @@ fn win32_fallback_puts_the_guide_first_and_a_chosen_item_acts_once() {
     let mut rec = Records::new(OUT_DIR, "win32");
     park_cursor(trial_point().1);
     let c = Child::start(false);
+    rec.add(format!("child pid={} click_at={}", c.run.pid(), utc_now()));
+    let watch = ForegroundWatch::start();
     c.right_click_character();
     let fallback = wait_line(&c.run, FALLBACK, 0);
     assert!(
@@ -501,6 +570,7 @@ fn win32_fallback_puts_the_guide_first_and_a_chosen_item_acts_once() {
         c.run.output()
     );
     sleep(MENU_GAP);
+    watch.finish(&mut rec);
     let popup = windows_of(c.run.pid())
         .into_iter()
         .find(|w| w.visible && w.class == MENU_CLASS)
@@ -524,8 +594,21 @@ fn win32_fallback_puts_the_guide_first_and_a_chosen_item_acts_once() {
             && entries.get(1).is_some_and(|e| e.0.is_empty() && !e.1),
         "先頭が案内の項目と区切り線でない: {entries:?}"
     );
+    let fg = foreground();
+    rec.add(format!(
+        "fg={fg:#x} fg_is_menu_thread={}",
+        thread_of(fg) == popup.tid
+    ));
     let downs = downs_to_first_leaf(&entries)
         .unwrap_or_else(|| panic!("見出しの次の項目が無い: {entries:?}"));
+    // メニューは押した点に開くので、カーソルが項目に乗ったままだと下の矢印の数え始めがずれる。
+    park_cursor(trial_point().1);
+    sleep(MENU_GAP);
+    assert!(
+        lines_with(&c.run, DISMISSED).is_empty(),
+        "キーを送る前にメニューが閉じた。\n{}",
+        c.run.output()
+    );
     for _ in 0..downs {
         tap(VK_DOWN);
     }

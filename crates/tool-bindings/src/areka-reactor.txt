@@ -9,6 +9,7 @@
   DestroyIcon
   DestroyWindow
   EnumThreadWindows
+  EnumWindows
   FindWindowW
   GetCurrentThreadId
   GetForegroundWindow
@@ -57,6 +58,7 @@
   PackageDependencyProcessorArchitectures_Neutral
   PackageDependencyProcessorArchitectures_X64
   PackageDependencyProcessorArchitectures_X86
+  PostMessageW
   RegisterClassExW
   SM_CXSMICON
   SM_CYSMICON

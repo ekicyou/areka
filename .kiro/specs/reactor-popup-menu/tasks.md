@@ -181,7 +181,7 @@
   - _Dispatch: standard, effort high — 子のプロセスと画面の操作を組む実機の走り_
   - _Requirements: 9.3, 9.4, 10.1_
 
-- [ ] 6.2 排他テストの机で実機の確かめを回し、結果を書き返す
+- [x] 6.2 排他テストの机で実機の確かめを回し、結果を書き返す
   - 排他テストの机を短く取り、在る机で `reactor_menu_real_run`・`reactor_real_run`（`cycle`・`pick`・`block`・`probe`）を、無い道で `reactor_menu_real_run` と今の `ghost_call_real_run`（Win32 のメニューを読む・直さない）を回す。画面の端と DPI の違う画面での全体の見え方・常に手前のキャラクターの窓より手前に出ることも画面で残す
   - 結果を `measurements.md` に足し、`popup-menu-shell-look` の brief に件 11（黒い四角）・件 12（見えずに閉じる）が WinUI3 のメニューで起きたかどうかを書き返す
   - 開いた後にキャラクターの窓が出し直されてメニューが下に回る件・後から開くサブメニューの件・アクセスキーの件は `popup-menu-shell-look` の brief へ書かない。この 3 件は `reactor-popup-menu-followup` の brief の件 1〜3 にあり、6.2 の走りの結果で足すことがあればその件を書き足す
@@ -213,3 +213,4 @@
 
 ## Implementation Notes
 - 筋書きの綴りは今の読みに合わせて `名前:x,y`（`probe:x,y`）。6.4 の steering の書き換えで `tech.md`・`structure.md` の筋書きの列に `probe` を足す。
+- 完了の棚卸へ: `ghost_call_real_run` の 1 回目の順の判定（受け付け → OnGhostCalling）が 6.2 の走り（2026-12-11 08:50:48）で 1 回落ちた。記録では `OnGhostCalling` の送出（kanade のスレッド・48.119007）が `ghost_call_requested`（UI のスレッド・48.119043）より 36µs 先に出ている。`areka-session/src/ghost_call.rs` は kanade へ台詞の切れ目の待ちを頼んでから受け付けの行を出すので、2 つのスレッドの行の順は決まらない。同じ走りの 2 回目は受け付けが先で PASS、メニューの印と灰色の判定も PASS。この spec は `ghost_call.rs`・kanade・試験の判定のどれにも触っていないので、この spec の前からある判定の競り合い。直すなら判定を「受け付けと OnGhostCalling は順を問わず両方ある」にするか、受け付けの行を頼みの前に出す（ghost-call の持ち物）。

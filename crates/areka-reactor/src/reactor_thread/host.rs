@@ -3,19 +3,20 @@
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tracing::warn;
+use tracing::{info, warn};
 use windows_core::{Interface, PCWSTR, w};
 
 use crate::api::{PopupBounds, ScreenPoint};
 use crate::bindings::{
     ContentSizePolicy, CreateWindowExW, DefWindowProcW, DesktopWindowXamlSource, DestroyWindow,
-    ERROR_FILE_NOT_FOUND, ElementTheme, GetModuleHandleW, Grid, HINSTANCE, HKEY_CURRENT_USER, HWND,
-    HWND_TOPMOST, HorizontalAlignment, IDesktopWindowXamlSource2, IFrameworkElement, IPanel,
-    LPARAM, LRESULT, LSTATUS, LWA_ALPHA, RRF_RT_REG_DWORD, RegGetValueW, RegisterClassExW,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SetLayeredWindowAttributes, SetWindowPos,
-    ShowWindow, UINT, UnregisterClassW, VerticalAlignment, WM_CLOSE, WNDCLASSEXW, WPARAM,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
-    WindowId,
+    ERROR_FILE_NOT_FOUND, ElementTheme, EnumWindows, GetCurrentThreadId, GetModuleHandleW,
+    GetWindowThreadProcessId, Grid, HINSTANCE, HKEY_CURRENT_USER, HWND, HWND_TOPMOST,
+    HorizontalAlignment, IDesktopWindowXamlSource2, IFrameworkElement, IPanel, IsWindowVisible,
+    LPARAM, LRESULT, LSTATUS, LWA_ALPHA, PostMessageW, RRF_RT_REG_DWORD, RegGetValueW,
+    RegisterClassExW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SetLayeredWindowAttributes,
+    SetWindowPos, ShowWindow, UINT, UnregisterClassW, VerticalAlignment, WM_CLOSE, WNDCLASSEXW,
+    WPARAM, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    WS_POPUP, WindowId,
 };
 
 const CLASS_NAME: PCWSTR = w!("areka-reactor-host");
@@ -208,7 +209,9 @@ impl HostWindow {
 }
 
 // An outside WM_CLOSE (taskkill without /F, Restart Manager) must not destroy the XAML island
-// under a running reactor: only the reactor's stop decides this window's lifetime.
+// under a running reactor: only the reactor's stop decides this window's lifetime. taskkill posts
+// to one window of the process, and opening a menu raises this one above the app's windows, so
+// the request is passed on to the app's own window instead of being dropped.
 unsafe extern "system" fn host_window_proc(
     hwnd: HWND,
     msg: UINT,
@@ -216,10 +219,83 @@ unsafe extern "system" fn host_window_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     if msg == WM_CLOSE as UINT {
+        forward_close(hwnd);
         return 0;
     }
     // SAFETY: the arguments are the ones the system passed to this window procedure.
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+}
+
+/// 外からの閉じる知らせを、このプロセスの reactor の外の見えている最上位の窓へ回す。
+fn forward_close(host: HWND) {
+    struct Collect {
+        pid: u32,
+        windows: Vec<TopWindow>,
+    }
+    unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> windows_core::BOOL {
+        // SAFETY: `lparam` is the `Collect` borrowed by `forward_close` for the whole enumeration.
+        let collect = unsafe { &mut *(lparam as *mut Collect) };
+        let mut pid = 0u32;
+        // SAFETY: `hwnd` is a live window handed over by EnumWindows; `pid` is a local out-parameter.
+        let tid = unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+        if pid == collect.pid {
+            collect.windows.push(TopWindow {
+                hwnd,
+                tid,
+                // SAFETY: same live window; the call only reads its style.
+                visible: unsafe { IsWindowVisible(hwnd) }.as_bool(),
+            });
+        }
+        true.into()
+    }
+    let mut collect = Collect {
+        pid: 0,
+        windows: Vec::new(),
+    };
+    // SAFETY: `host` is this thread's live host window; `collect.pid` is a local out-parameter.
+    unsafe { GetWindowThreadProcessId(host, &mut collect.pid) };
+    // SAFETY: `visit` only touches `collect` through `lparam`, which outlives this synchronous call.
+    let _ = unsafe { EnumWindows(Some(visit), &mut collect as *mut Collect as LPARAM) };
+    // SAFETY: GetCurrentThreadId takes no arguments.
+    let reactor_tid = unsafe { GetCurrentThreadId() };
+    let Some(target) = close_target(reactor_tid, &collect.windows) else {
+        warn!(
+            event = "reactor_close_not_forwarded",
+            "[host::forward_close] no window of the app to pass the close request to"
+        );
+        return;
+    };
+    // SAFETY: `target` was a live window of this process just now; a window gone since only
+    // makes the post fail.
+    if unsafe { PostMessageW(target, WM_CLOSE as UINT, 0, 0) }.as_bool() {
+        info!(
+            event = "reactor_close_forwarded",
+            target = target as usize,
+            "[host::forward_close] passed the close request to the app's window"
+        );
+    } else {
+        warn!(
+            event = "reactor_close_not_forwarded",
+            error = %windows_core::Error::from_thread(),
+            "[host::forward_close] PostMessageW failed"
+        );
+    }
+}
+
+/// 列挙した最上位の窓 1 つ（Z の順の上から）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct TopWindow {
+    hwnd: HWND,
+    tid: u32,
+    visible: bool,
+}
+
+/// 閉じる知らせを回す先＝reactor のスレッドの外で、見えている一番上の窓。
+fn close_target(reactor_tid: u32, windows: &[TopWindow]) -> Option<HWND> {
+    windows
+        .iter()
+        .find(|w| w.tid != reactor_tid && w.visible)
+        .map(|w| w.hwnd)
 }
 
 impl Drop for HostWindow {
@@ -236,3 +312,7 @@ impl Drop for HostWindow {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "host_tests.rs"]
+mod tests;
