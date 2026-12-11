@@ -50,7 +50,7 @@
   - _Dispatch: mechanical — 設計が呼び出し 1 か所と記録の語を与えている_
   - _Requirements: 4.1, 4.3_
 
-- [ ] 2.4 閉じる道と重なりの決定論テスト（受け手・重なり・2 席）
+- [x] 2.4 閉じる道と重なりの決定論テスト（受け手・重なり・2 席）
   - 兄弟の試験 `seat_closing_taskbar_tests.rs` を足し、`seat_closing.rs` に `#[path]` の接続の行を足す。既存の席の試験の足場を使う
   - 席 1 つ: `on_taskbar_close` で `UserAll{scope:0}` がちょうど 1 通・`os_close_request` の `kind="taskbar"`・`close_request_accepted`。席 2 つ: 両方へ 1 通ずつ
   - 重なり: 2 回目の `on_taskbar_close` は送らず `close_all_duplicate`。メニューの「終了」（席 1 つ）の後は送らず `why="no_open_seat"`。「すべて終了」の後は `why="close_all"`

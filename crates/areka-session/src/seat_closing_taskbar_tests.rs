@@ -162,3 +162,170 @@ fn boot_is_withheld_only_after_the_seat_is_gone_or_the_app_ends() {
     quit_app(&mut bare, ExitOrigin::OsClose);
     assert!(boot_withheld_for_close(&bare, bare_seat), "FirstExit の後");
 }
+
+fn sent(rx: &mpsc::Receiver<KanadeMsg>) -> Vec<String> {
+    rx.try_iter()
+        .filter_map(|m| match m {
+            KanadeMsg::CloseRequest { reason } => Some(format!("{reason:?}")),
+            _ => None,
+        })
+        .collect()
+}
+
+fn whys(events: &[log_capture_kit::CapturedEvent], name: &str) -> Vec<Option<String>> {
+    events_named(events, name)
+        .iter()
+        .map(|e| e.field_str("why").map(str::to_owned))
+        .collect()
+}
+
+fn ghost_window(world: &mut World, seat: GhostSeatId) -> Entity {
+    world
+        .spawn((
+            areka_placement::spawn::GhostWindowMarker { seat },
+            areka_placement::spawn::CharWindowMarker { scope: 0 },
+        ))
+        .id()
+}
+
+#[test]
+fn taskbar_close_sends_user_all_scope_zero_once_and_logs_the_acceptance() {
+    let mut world = World::new();
+    let (_a, a_rx) = seat(&mut world, "a");
+    let window = world.spawn_empty().id();
+
+    let ((), events) = capture(|| crate::app_exit::on_taskbar_close(&mut world, window));
+
+    assert_eq!(
+        (
+            sent(&a_rx),
+            events_named(&events, "os_close_request").len(),
+            events_named(&events, "close_request_accepted").len(),
+        ),
+        (vec!["UserAll { scope: 0 }".to_owned()], 1, 1)
+    );
+}
+
+#[test]
+fn taskbar_close_with_two_seats_sends_one_user_all_to_each() {
+    let mut world = World::new();
+    let (_a, a_rx) = seat(&mut world, "a");
+    let (_b, b_rx) = seat(&mut world, "b");
+    let window = world.spawn_empty().id();
+
+    let ((), events) = capture(|| crate::app_exit::on_taskbar_close(&mut world, window));
+
+    let one = vec!["UserAll { scope: 0 }".to_owned()];
+    assert_eq!(
+        (
+            sent(&a_rx),
+            sent(&b_rx),
+            events_named(&events, "close_request_accepted").len(),
+        ),
+        (one.clone(), one, 2)
+    );
+}
+
+#[test]
+fn a_second_taskbar_close_is_dropped_as_a_close_all_duplicate() {
+    let mut world = World::new();
+    let (_a, a_rx) = seat(&mut world, "a");
+    let window = world.spawn_empty().id();
+    crate::app_exit::on_taskbar_close(&mut world, window);
+    assert_eq!(sent(&a_rx).len(), 1);
+
+    let ((), events) = capture(|| crate::app_exit::on_taskbar_close(&mut world, window));
+
+    assert_eq!(
+        (sent(&a_rx), whys(&events, "close_all_duplicate")),
+        (Vec::<String>::new(), vec![Some("close_all".to_owned())])
+    );
+}
+
+#[test]
+fn taskbar_close_after_the_menu_quit_of_the_only_seat_has_no_open_seat() {
+    let mut world = World::new();
+    let (a, a_rx) = seat(&mut world, "a");
+    let window = world.spawn_empty().id();
+    request_close(&mut world, a, 0);
+    assert_eq!(sent(&a_rx).len(), 1);
+
+    let ((), events) = capture(|| crate::app_exit::on_taskbar_close(&mut world, window));
+
+    assert_eq!(
+        (sent(&a_rx), whys(&events, "close_all_duplicate")),
+        (Vec::<String>::new(), vec![Some("no_open_seat".to_owned())])
+    );
+}
+
+#[test]
+fn taskbar_close_after_the_menu_close_all_is_dropped_as_close_all() {
+    let mut world = World::new();
+    let (a, a_rx) = seat(&mut world, "a");
+    let (_b, b_rx) = seat(&mut world, "b");
+    let window = world.spawn_empty().id();
+    request_close_all(&mut world, a, 0);
+    assert_eq!((sent(&a_rx).len(), sent(&b_rx).len()), (1, 1));
+
+    let ((), events) = capture(|| crate::app_exit::on_taskbar_close(&mut world, window));
+
+    assert_eq!(
+        (
+            sent(&a_rx),
+            sent(&b_rx),
+            whys(&events, "close_all_duplicate")
+        ),
+        (
+            Vec::<String>::new(),
+            Vec::<String>::new(),
+            vec![Some("close_all".to_owned())]
+        )
+    );
+}
+
+#[test]
+fn taskbar_close_while_one_seat_is_closing_by_menu_reaches_only_the_other_seat() {
+    let mut world = World::new();
+    let (a, a_rx) = seat(&mut world, "a");
+    let (_b, b_rx) = seat(&mut world, "b");
+    let window = world.spawn_empty().id();
+    request_close(&mut world, a, 0);
+
+    crate::app_exit::on_taskbar_close(&mut world, window);
+
+    assert_eq!(
+        (sent(&a_rx), sent(&b_rx)),
+        (
+            vec!["User { scope: 0 }".to_owned()],
+            vec!["UserAll { scope: 0 }".to_owned()]
+        )
+    );
+}
+
+#[test]
+fn ghost_window_close_then_taskbar_close_sends_once_per_seat() {
+    let mut world = World::new();
+    let (a, a_rx) = seat(&mut world, "a");
+    let (_b, b_rx) = seat(&mut world, "b");
+    let bar = world.spawn_empty().id();
+    let ghost = ghost_window(&mut world, a);
+
+    crate::app_exit::on_ghost_os_close(&mut world, ghost);
+    crate::app_exit::on_taskbar_close(&mut world, bar);
+
+    assert_eq!((sent(&a_rx).len(), sent(&b_rx).len()), (1, 1));
+}
+
+#[test]
+fn taskbar_close_then_ghost_window_close_sends_once_per_seat() {
+    let mut world = World::new();
+    let (a, a_rx) = seat(&mut world, "a");
+    let (_b, b_rx) = seat(&mut world, "b");
+    let bar = world.spawn_empty().id();
+    let ghost = ghost_window(&mut world, a);
+
+    crate::app_exit::on_taskbar_close(&mut world, bar);
+    crate::app_exit::on_ghost_os_close(&mut world, ghost);
+
+    assert_eq!((sent(&a_rx).len(), sent(&b_rx).len()), (1, 1));
+}
