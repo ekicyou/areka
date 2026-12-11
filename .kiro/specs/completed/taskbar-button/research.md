@@ -1,6 +1,6 @@
 # ギャップ分析: taskbar-button
 
-- 対象: `.kiro/specs/taskbar-button/requirements.md`（要件 1〜8・仮定 A1〜A4・要件討議の 5 項目）
+- 対象: `.kiro/specs/completed/taskbar-button/requirements.md`（要件 1〜8・仮定 A1〜A4・要件討議の 5 項目）
 - 基準のコード: ブランチ `claude/kiro-start-taskbar-button-128ce6`（`main` の `c742bb6f` の上・`cc05652a` で spec を初期化）
 - 方法: 既存のコードを読み（wintf の窓の作り方・閉鎖要求の受け口・席の止まりの判定・切替の段・`main.rs`・束縛の指示書・見張りの試験）、要件との差を「無い／不明／制約」で印付けした。外部の振る舞い（Windows 11 のタスクバー・ジャンプリスト・`taskkill`・タスクマネージャー）は一次資料での確かめをしておらず、「要調査」として設計の段へ送る。
 - この文書は分析と選択肢であり、決めではない。
