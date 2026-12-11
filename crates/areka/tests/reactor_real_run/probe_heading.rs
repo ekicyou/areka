@@ -20,7 +20,7 @@ fn probe_empty_heading_does_not_open_when_hovered() {
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut rec = Records::new("heading");
+    let mut rec = Records::new(super::OUT_DIR, "heading");
     let (point, work) = trial_point();
     park_cursor(work);
     let p = Probe::start(point);

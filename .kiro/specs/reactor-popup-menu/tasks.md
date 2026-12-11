@@ -174,7 +174,7 @@
   - _Requirements: 2.7, 4.2, 5.1, 5.2, 5.3, 5.5, 5.6, 5.7, 6.2, 6.3, 6.4, 7.1, 7.3, 7.4, 7.5, 8.5, 10.1, 10.2, 9.1_
 
 - [ ] 6. 実機の確かめ・説明書・仕上げ
-- [ ] 6.1 右クリックからの実機の走りを書く
+- [x] 6.1 右クリックからの実機の走りを書く
   - 新しい `tests/reactor_menu_real_run.rs` に、検体 emo2 の子の areka を在る道で起こし、キャラクターの窓を `SendInput` で右クリックして `menu_shown via=winui3` → 項目を押して `menu_selected` と枠の動作の記録がちょうど 1 回 → サブメニュー・区切り線・チェック・使えない項目・アクセスキー → 外を押す／Esc／Alt+Tab で `menu_dismissed`・前面の窓（Alt+Tab のときは移った先のまま）・重なりの順 → 開いている間のキャラクターへの押しでマウスの知らせの記録が出ない、を確かめる走りを書く
   - 無い道（子の既定の `AREKA_REACTOR_RUNTIME=absent`）では、`menu_fallback`（`warn!`）・`menu_shown via=win32`・Win32 のメニューの窓（`#32768`）・先頭の案内の項目・項目を押して動作が 1 回、を確かめる走りを書く
   - `AREKA_REACTOR_REAL_RUN` が無ければ全部が即 return し、`cargo test -p areka --test reactor_menu_real_run` が緑

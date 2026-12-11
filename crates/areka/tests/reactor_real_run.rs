@@ -22,30 +22,27 @@
 mod bindings;
 #[path = "real_screen/common.rs"]
 mod common;
+#[path = "reactor_real_run/desktop.rs"]
+mod desktop;
 #[path = "reactor_real_run/probe.rs"]
 mod probe;
 
-use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::Duration;
 
-use bindings::{
-    EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetMonitorInfoW, GetWindow,
-    GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HWND, IsWindowVisible, LPARAM,
-    MONITOR_DEFAULTTONULL, MONITORINFO, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MonitorFromPoint,
-    POINT, PostMessageW, RECT, WM_CLOSE,
+use bindings::{HWND, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, PostMessageW, WM_CLOSE};
+use common::{lines_with, mouse, wait_new};
+use desktop::{
+    DESK, HOST_CLASS, NOTIFY_ICON_TITLE, foreground, gate_closed, rect_of, trial_point, wait_line,
+    windows_of,
 };
-use common::{lines_with, mouse, per_monitor, wait_new};
 use real_run_kit::{Ended, EndedBy, Launch, RealRun, Run};
-use windows_core::{BOOL, PWSTR};
 
-const REAL_RUN_ENV: &str = "AREKA_REACTOR_REAL_RUN";
 const TRIAL_ENV: &str = "AREKA_REACTOR_TRIAL";
 /// 部品の開閉（`debug!`）まで開ける。
 const RUST_LOG: &str = "info,areka_reactor=debug,areka::reactor=debug";
 const SAFETY_EXIT: Duration = Duration::from_secs(60);
 const DEADLINE: Duration = Duration::from_secs(120);
-const WAIT_SECS: u64 = 90;
 
 const RUNTIME_CHECK: &str = "event=\"reactor_runtime_check\"";
 const READY: &str = "event=\"reactor_ready\"";
@@ -65,10 +62,6 @@ const FAILURES: [&str; 6] = [
     "[host::HostWindow]",
 ];
 
-/// 通知領域のアイコンの受け口の窓の題（`windows-reactor` 0.101.0 が `windows-window` の窓に付ける名）。
-const NOTIFY_ICON_TITLE: &str = "windows-notifyicon";
-/// XAML の土台の窓のクラス（`areka-reactor` の `CLASS_NAME`）。
-const HOST_CLASS: &str = "areka-reactor-host";
 /// `MessageBoxW` のダイアログの窓のクラス。
 const DIALOG_CLASS: &str = "#32770";
 const TRIAL_ITEM_ID: &str = "id=1";
@@ -77,42 +70,6 @@ const NEAR_PX: i32 = 64;
 /// 終了の道で止めるときの上限（本体の `STOP_LIMIT`）。
 const STOP_LIMIT_MS: u64 = 3_000;
 const CYCLE_ROUNDS: usize = 20;
-
-/// 子の窓・前面の窓・マウスを読む走りを 1 本ずつにする。
-static DESK: Mutex<()> = Mutex::new(());
-
-fn gate_closed() -> bool {
-    let closed = std::env::var(REAL_RUN_ENV)
-        .map(|v| v.trim().is_empty())
-        .unwrap_or(true);
-    if closed {
-        eprintln!("skip: {REAL_RUN_ENV} が無いので実機の確かめを飛ばす");
-    }
-    closed
-}
-
-/// 主のモニタ（原点を含む）の作業域の左上から 3 分の 1 の点と、その作業域。
-fn trial_point() -> ((i32, i32), [i32; 4]) {
-    per_monitor();
-    // SAFETY: POINT を値で渡す照会。
-    let monitor = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTONULL as u32) };
-    assert!(!monitor.is_null(), "原点を含むモニタがありません");
-    let mut info = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: info はローカルの MONITORINFO で、cbSize を埋めてから渡す。
-    let ok = unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool();
-    assert!(ok, "主のモニタの作業域を読めません");
-    let w = info.rcWork;
-    (
-        (
-            w.left + (w.right - w.left) / 3,
-            w.top + (w.bottom - w.top) / 3,
-        ),
-        [w.left, w.top, w.right, w.bottom],
-    )
-}
 
 fn spawn(scenario: &str, point: (i32, i32), real_runtime: bool) -> Run {
     spawn_logged(scenario, point, real_runtime, RUST_LOG)
@@ -132,67 +89,6 @@ fn spawn_logged(scenario: &str, point: (i32, i32), real_runtime: bool, rust_log:
         spec = spec.real_reactor_runtime();
     }
     spec.spawn()
-}
-
-/// 子のプロセスの最上位の窓 1 つ（隠れた窓も含む）。
-struct Win {
-    h: HWND,
-    tid: u32,
-    title: String,
-    class: String,
-    visible: bool,
-    owned: bool,
-    rect: [i32; 4],
-}
-
-/// 子のプロセスの最上位の窓（隠れた窓も含む）を重なりの順（手前から）に。
-fn windows_of(pid: u32) -> Vec<Win> {
-    struct Ctx {
-        pid: u32,
-        out: Vec<Win>,
-    }
-    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
-        // SAFETY: l は windows_of の中で生きる Ctx を指し、EnumWindows の間だけ使う。
-        let ctx = unsafe { &mut *(l as *mut Ctx) };
-        let mut pid = 0u32;
-        // SAFETY: pid はローカルの u32 で、そこへ書くだけ。
-        let tid = unsafe { GetWindowThreadProcessId(h, &mut pid) };
-        if pid != ctx.pid {
-            return BOOL(1);
-        }
-        let mut title = [0u16; 256];
-        // SAFETY: title はローカルの配列で、長さはスライスから渡る。
-        let n = unsafe { GetWindowTextW(h, PWSTR(title.as_mut_ptr()), title.len() as i32) }.max(0)
-            as usize;
-        let mut class = [0u16; 256];
-        // SAFETY: class はローカルの配列で、長さはスライスから渡る。
-        let c = unsafe { GetClassNameW(h, PWSTR(class.as_mut_ptr()), class.len() as i32) }.max(0)
-            as usize;
-        // SAFETY: 値だけを返す照会。
-        let visible = unsafe { IsWindowVisible(h) }.as_bool();
-        // SAFETY: 値だけを返す照会。持ち主が無ければ null を返すだけ。
-        let owned = !unsafe { GetWindow(h, GW_OWNER as u32) }.is_null();
-        let mut r = RECT::default();
-        // SAFETY: r はローカルの RECT で、そこへ書くだけ。
-        let _ = unsafe { GetWindowRect(h, &mut r) };
-        ctx.out.push(Win {
-            h,
-            tid,
-            title: String::from_utf16_lossy(&title[..n]),
-            class: String::from_utf16_lossy(&class[..c]),
-            visible,
-            owned,
-            rect: [r.left, r.top, r.right, r.bottom],
-        });
-        BOOL(1)
-    }
-    let mut ctx = Ctx {
-        pid,
-        out: Vec::new(),
-    };
-    // SAFETY: ctx は EnumWindows が戻るまで生きる。コールバックはそれを &mut で読む。
-    let _ = unsafe { EnumWindows(Some(each), &raw mut ctx as LPARAM) };
-    ctx.out
 }
 
 fn notify_icon_windows(pid: u32) -> usize {
@@ -239,21 +135,6 @@ fn assert_host_survives_outside_close(run: &Run) {
     );
 }
 
-fn foreground() -> isize {
-    // SAFETY: 引数もポインタも無い照会。
-    unsafe { GetForegroundWindow() as isize }
-}
-
-/// `rect=Some([left, top, right, bottom])` を読む。
-fn rect_of(line: &str) -> Option<[i32; 4]> {
-    let inner = line.split_once("rect=Some([")?.1.split_once("])")?.0;
-    let v: Vec<i32> = inner
-        .split(',')
-        .map(|p| p.trim().parse().ok())
-        .collect::<Option<_>>()?;
-    v.try_into().ok()
-}
-
 /// 点が矩形を余白で広げた中に在り、矩形が作業域の幅・高さの半分を越えない（全面の矩形を近くと見ない）。
 fn near(rect: [i32; 4], (x, y): (i32, i32), work: [i32; 4]) -> bool {
     rect[2] - rect[0] <= (work[2] - work[0]) / 2
@@ -281,16 +162,6 @@ fn evidence(tag: &str, lines: &[String]) {
     for l in lines {
         eprintln!("[{tag}] {l}");
     }
-}
-
-fn wait_line(run: &Run, needle: &str, count: usize) -> String {
-    wait_new(run, needle, count, WAIT_SECS).unwrap_or_else(|| {
-        panic!(
-            "「{needle}」の {} 件目が {WAIT_SECS} 秒の内に出ませんでした。\n{}",
-            count + 1,
-            run.output()
-        )
-    })
 }
 
 /// 在る机の起動: 在るの確かめ・`Ready`・失敗の記録が無い。

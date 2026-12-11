@@ -5,7 +5,6 @@
 //! 測ることが目的なので答えが外れても落とさず、子が起きない・開かないときだけ落とす。
 
 use std::os::windows::process::CommandExt;
-use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread::sleep;
@@ -14,22 +13,22 @@ use std::time::{Duration, Instant};
 use real_run_kit::Run;
 use windows_core::{PCWSTR, w};
 
-use super::{
-    CLOSED, DESK, FAILURES, HOST_CLASS, NOTIFY_ICON_TITLE, OPENED, OUTCOME, Win,
-    assert_started_present, field_u64, foreground, gate_closed, rect_of, spawn_logged, trial_point,
-    wait_line, windows_of,
-};
+use super::{CLOSED, FAILURES, OPENED, OUTCOME, assert_started_present, field_u64, spawn_logged};
 use crate::bindings::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GWL_EXSTYLE, GetDpiForWindow, GetMessageW,
     GetModuleHandleW, GetMonitorInfoW, GetSystemMetrics, GetWindowLongPtrW,
-    GetWindowThreadProcessId, HWND, HWND_TOPMOST, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-    KEYEVENTF_KEYUP, LPARAM, LRESULT, MONITOR_DEFAULTTONULL, MONITORINFO, MOUSEEVENTF_LEFTDOWN,
-    MOUSEEVENTF_LEFTUP, MSG, MonitorFromPoint, POINT, PostMessageW, RegisterClassW,
-    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SendInput, SetWindowPos, TranslateMessage, VK_ESCAPE, WM_CLOSE,
-    WNDCLASSW, WPARAM, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE, WindowFromPoint,
+    GetWindowThreadProcessId, HWND, HWND_TOPMOST, LPARAM, LRESULT, MONITOR_DEFAULTTONULL,
+    MONITORINFO, MSG, MonitorFromPoint, POINT, PostMessageW, RegisterClassW, SM_CXVIRTUALSCREEN,
+    SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SetWindowPos, TranslateMessage, VK_ESCAPE, WM_CLOSE, WNDCLASSW, WPARAM,
+    WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE, WindowFromPoint,
 };
 use crate::common::{lines_with, mouse, per_monitor, wait_new};
+use crate::desktop::{
+    DESK, HOST_CLASS, NOTIFY_ICON_TITLE, Records, Win, click, field_text, foreground, gate_closed,
+    hit_point, hwnds, park_cursor, press, rect_of, submenu_bands, tap, trial_point, wait_line,
+    windows_of,
+};
 
 /// SHIORI へ送る要求（`kanade` の trace）まで開ける。
 const PROBE_LOG: &str = "info,areka_reactor=debug,areka::reactor=debug,kanade=trace";
@@ -55,74 +54,9 @@ const SUBMENU_TRIES: usize = 6;
 const ANSWER_SECS: u64 = 3;
 const CHARS_SECS: u64 = 10;
 const SETTLE: Duration = Duration::from_millis(600);
-const KEY_GAP: Duration = Duration::from_millis(150);
 const MENU_GAP: Duration = Duration::from_millis(500);
 /// 明るいテーマのメニューの地の明るさの下限（0〜255 の中ほど）。
 const LIGHT_LUMA: f64 = 128.0;
-
-/// 1 回の走りの記録の行。破棄で（落ちた回でも）ファイルへ書く。
-struct Records {
-    name: &'static str,
-    dir: PathBuf,
-    lines: Vec<String>,
-}
-
-impl Records {
-    fn new(name: &'static str) -> Self {
-        let dir = std::path::absolute(Path::new(env!("CARGO_MANIFEST_DIR")).join(r"..\..\target"))
-            .expect("target の絶対パス")
-            .join(OUT_DIR);
-        std::fs::create_dir_all(&dir)
-            .unwrap_or_else(|e| panic!("{} を作れません: {e}", dir.display()));
-        Self {
-            name,
-            dir,
-            lines: Vec::new(),
-        }
-    }
-
-    fn add(&mut self, line: String) {
-        eprintln!("[probe:{}] {line}", self.name);
-        self.lines.push(line);
-    }
-
-    /// 画面の矩形を PNG へ写す（`tools/mouse-input.ps1 -Action shot`・窓を出さずに起こす）。
-    fn shot(&self, label: &str, r: [i32; 4]) -> Result<PathBuf, String> {
-        let out = self.dir.join(format!("{}-{label}.png", self.name));
-        let tool = Path::new(env!("CARGO_MANIFEST_DIR")).join(r"..\..\tools\mouse-input.ps1");
-        let o = Command::new("pwsh")
-            .args(["-NoProfile", "-File"])
-            .arg(&tool)
-            .args([
-                "-Action",
-                "shot",
-                "-X",
-                &r[0].to_string(),
-                "-Y",
-                &r[1].to_string(),
-            ])
-            .args(["-X2", &r[2].to_string(), "-Y2", &r[3].to_string(), "-Out"])
-            .arg(&out)
-            .stdin(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|e| format!("pwsh: {e}"))?;
-        if o.status.success() {
-            Ok(out)
-        } else {
-            Err(String::from_utf8_lossy(&o.stdout).trim().replace(' ', "_"))
-        }
-    }
-}
-
-impl Drop for Records {
-    fn drop(&mut self) {
-        let path = self.dir.join(format!("{}.txt", self.name));
-        if let Err(e) = std::fs::write(&path, self.lines.join("\n") + "\n") {
-            eprintln!("[probe:{}] {} を書けません: {e}", self.name, path.display());
-        }
-    }
-}
 
 fn verdict(ok: bool) -> &'static str {
     if ok { "met" } else { "not_met" }
@@ -177,22 +111,6 @@ fn theme_point_answer(first_open: &str) -> String {
     } else {
         "unmeasured(mid_run_switch)".into()
     }
-}
-
-/// 縦に並べた点ごとのサブメニューの窓の矩形を、続けて同じ矩形が出た帯（上の点・下の点・矩形）へまとめる。
-fn submenu_bands(samples: &[(i32, Option<[i32; 4]>)]) -> Vec<(i32, i32, [i32; 4])> {
-    let mut bands: Vec<(i32, i32, [i32; 4])> = Vec::new();
-    let mut prev = None;
-    for &(y, sub) in samples {
-        if let Some(r) = sub {
-            match bands.last_mut() {
-                Some(b) if prev == Some(r) => b.1 = y,
-                _ => bands.push((y, y, r)),
-            }
-        }
-        prev = sub;
-    }
-    bands
 }
 
 /// 左の列をなぞって開いた帯が本物のサブメニューの 1 つだけなら、子 0 の見出しは開かない。
@@ -251,59 +169,6 @@ fn outcome_word(line: Option<&str>) -> String {
     }
 }
 
-/// `name=` の後の値を空白まで読む。
-fn field_text<'a>(line: &'a str, name: &str) -> Option<&'a str> {
-    line.split_once(&format!("{name}="))?
-        .1
-        .split_whitespace()
-        .next()
-}
-
-fn key(vk: i32, up: bool) -> INPUT {
-    INPUT {
-        r#type: INPUT_KEYBOARD as u32,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT {
-                wVk: vk as u16,
-                wScan: 0,
-                dwFlags: if up { KEYEVENTF_KEYUP as u32 } else { 0 },
-                time: 0,
-                dwExtraInfo: 0,
-            },
-        },
-    }
-}
-
-fn press(seq: &[(i32, bool)]) {
-    let mut inputs: Vec<INPUT> = seq.iter().map(|&(vk, up)| key(vk, up)).collect();
-    // SAFETY: 初期化済みの INPUT の列と件数と INPUT の大きさを渡す。
-    let sent = unsafe {
-        SendInput(
-            inputs.len() as u32,
-            inputs.as_mut_ptr(),
-            size_of::<INPUT>() as i32,
-        )
-    };
-    assert_eq!(sent as usize, inputs.len(), "キーの入力を送れません");
-    sleep(KEY_GAP);
-}
-
-fn tap(vk: i32) {
-    press(&[(vk, false), (vk, true)]);
-}
-
-fn click(x: i32, y: i32) {
-    mouse(0, x, y);
-    sleep(KEY_GAP);
-    mouse(MOUSEEVENTF_LEFTDOWN, x, y);
-    mouse(MOUSEEVENTF_LEFTUP, x, y);
-}
-
-/// 開いたメニューに触れないよう、カーソルを作業域の左上の隅へ。
-fn park_cursor(work: [i32; 4]) {
-    mouse(0, work[0] + 8, work[1] + 8);
-}
-
 fn topmost(h: HWND) -> bool {
     // SAFETY: 値だけを返す照会。窓が無効なら 0 を返すだけ。
     (unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) } as i64 & i64::from(WS_EX_TOPMOST)) != 0
@@ -312,23 +177,6 @@ fn topmost(h: HWND) -> bool {
 fn dpi_of(h: HWND) -> u32 {
     // SAFETY: 値だけを返す照会。窓が無効なら 0 を返すだけ。
     unsafe { GetDpiForWindow(h) }
-}
-
-/// 矩形の格子の点のうち、窓の当たりがその窓に来る点（中ほどから）。
-fn hit_point(h: HWND, rect: [i32; 4]) -> Option<(i32, i32)> {
-    let (w, ht) = (rect[2] - rect[0], rect[3] - rect[1]);
-    let mut pts: Vec<(i32, i32)> = (1..10)
-        .flat_map(|i| (1..10).map(move |j| (rect[0] + w * i / 10, rect[1] + ht * j / 10)))
-        .collect();
-    let (cx, cy) = (rect[0] + w / 2, rect[1] + ht / 2);
-    pts.sort_by_key(|(x, y)| (x - cx).pow(2) + (y - cy).pow(2));
-    pts.into_iter().find(|&(x, y)| {
-        mouse(0, x, y);
-        sleep(Duration::from_millis(100));
-        // SAFETY: POINT を値で渡す照会。
-        let under = unsafe { WindowFromPoint(POINT { x, y }) };
-        under == h
-    })
 }
 
 fn apps_use_light() -> Option<u32> {
@@ -554,17 +402,13 @@ impl Probe {
     }
 }
 
-fn hwnds(wins: &[Win]) -> Vec<isize> {
-    wins.iter().map(|w| w.h as isize).collect()
-}
-
 #[test]
 fn probe_keys_theme_stacking_and_submenu_choice() {
     if gate_closed() {
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut rec = Records::new("keys");
+    let mut rec = Records::new(OUT_DIR, "keys");
     let (point, work) = trial_point();
     park_cursor(work);
     let light = expected_light(apps_use_light());
@@ -659,7 +503,7 @@ fn probe_escape_returns_foreground_and_keeps_the_stacking() {
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut rec = Records::new("escape");
+    let mut rec = Records::new(OUT_DIR, "escape");
     let (point, work) = trial_point();
     park_cursor(work);
     let before = foreground();
@@ -715,7 +559,7 @@ fn probe_outside_click_on_the_character() {
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut rec = Records::new("outside");
+    let mut rec = Records::new(OUT_DIR, "outside");
     let (point, work) = trial_point();
     park_cursor(work);
     let p = Probe::start(point);
@@ -756,7 +600,7 @@ fn probe_alt_tab_windows_key_and_another_window_close_the_menu() {
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut rec = Records::new("leave");
+    let mut rec = Records::new(OUT_DIR, "leave");
     let (point, work) = trial_point();
     let other_rect = [work[2] - 360, work[1] + 40, work[2] - 40, work[1] + 260];
     let other = spawn_other_window(other_rect);
@@ -822,7 +666,7 @@ fn probe_access_keys_open_the_submenu_and_choose() {
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut rec = Records::new("access");
+    let mut rec = Records::new(OUT_DIR, "access");
     let (point, work) = trial_point();
     park_cursor(work);
     let p = Probe::start(point);
@@ -859,7 +703,7 @@ fn probe_work_area_corner_keeps_the_menu_and_submenu_inside() {
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut rec = Records::new("edge");
+    let mut rec = Records::new(OUT_DIR, "edge");
     let (_, work) = trial_point();
     let point = (work[2] - 4, work[3] - 4);
     park_cursor(work);
@@ -901,7 +745,7 @@ fn probe_menu_on_a_monitor_with_another_dpi() {
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut rec = Records::new("dpi");
+    let mut rec = Records::new(OUT_DIR, "dpi");
     let Some((other_point, other_work)) = other_monitor_point() else {
         rec.add("P6 answer=unmeasured(single_monitor)".into());
         return;
