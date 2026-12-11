@@ -219,6 +219,24 @@
 - 項目 2 から直す相手の一覧に足す物: 0 件。外のスレッドの塊は ⑶・⑷ を外し、増える ⑴ と決められない ⑵ は、きっかけの areka の呼び出しを特定できないので直す相手にできず、8 節へ書いた（扱いは要件 6.7）。上の直す相手 1・2（87 B の対・224 B）は UI スレッドの areka-called の塊で項目 1 の持ち主であり、外のスレッドの塊とは重ならない。
 - 項目 3 から直す相手の一覧に足す物: 2 件（3・4）。2 の「7.5 の結果で直す道」は、3 の新しい入れ物の道と 4 の写しの作業用の絵の道で、控えの伸ばし（`reuse`）の道は生き残りに 0 個なので直す道に入れない。2・3・4 は同じ `render_surface` の合成の道の絵の作りで、8.2 で 1 つの直しにまとめる。479 B への効きは `heap-final` の古い範囲を含めた生き残りの 479 B の数で決める。
 
+### 直しの前の振る舞いを固定する試験（要件 5.8・5.9）
+
+直す相手ごとに、触る道の見える振る舞い（描画面に出る画素・写し・読み戻し・装置の失いの後の描き直し）を固定する試験が在るかを確かめ、無い道に試験を足した。どれも直しの前の今の実装で緑（`--ignored` なし・机なし。wintf の GPU の試験は `--ignored` なしで回る）。
+
+| 番 | 触る道 | 固定する試験（ファイル） | 固定すること | 足したか | 結果 |
+|---|---|---|---|---|---|
+| 1 | emo-text の `bake_tile`・`bake_fade_tile`・`to_art`・`dot_bitmap` | — | 直しは同じウェーブの `balloon-scroll-fade` へ申し送るので、この spec では `crates/areka-emo-text` に触らず、振る舞いを固定する試験も足さない。行の絵・フェードの絵の見え方（字・字の現れ方・フェードの時刻）を固定する試験を先に確かめて足すのは、申し送りを受けて直す `balloon-scroll-fade` の側の仕事（8.2 の申し送りに入れる） | — | — |
+| 2 | `render_surface` → `composite::create_bitmap`、`SurfaceComposite::present`／`compose` | `composite_tests.rs` の `root_list_and_tree_match_direct_at_scale_1_and_1_25`・`contents_stay_after_copy_and_second_copy_is_identical`・`copy_rect_to_keeps_outside_and_matches_full_copy_inside`・`compose_leaves_dc_without_target_and_identity_transform`、`composite_reuse_tests.rs` の 3 本（`bitmap_is_made_only_when_the_size_grows_and_staging_is_never_remade`・`reuse_forgets_the_previous_compose`・`reused_composite_matches_a_fresh_one_in_compose_reads_and_copies`）、`composite_tone_tests.rs` の `copy_to_writes_scrgb_that_reads_back_as_todays_gamma_bytes`・`copy_rect_to_writes_scrgb_inside_rect`・`lost_present_keeps_presented_false_until_next_copy`、`tests/graphics/composite_systems_test.rs` の `composite_reaches_wuc_surface_on_real_gpu`・`resized_surface_shows_only_its_current_size_on_real_gpu`・`f16_composite_reaches_wuc_surface_on_real_gpu`（実 GPU・本物のスケジュールで `render_surface` を通す） | 合成した入れ物の画素が直に描いた答えと一致すること、写し（全体・範囲・色を変えない写し）と読み戻しの画素、使い回した入れ物が作りたてとバイトで同じこと、描画面の大きさを変えて戻した回が初めの回とバイトで同じこと（控え `spare` を通る道）、WUC の描画面と入れ物の一致 | 既存で足りる（足さない） | 緑 |
+| 3 | `SurfaceGraphics` が外れる・消える道（部品を外す・持ち主の despawn）と、`render_surface` の新しい入れ物、装置の失いで空にする道 | 既存: `tests/graphics/surface_embedding_test.rs` の `embedded_owner_reorders_reattaches_and_detaches`（目印を外すと部品が外れる。WUC の木だけ）・`auto_promoted_node_moves_between_surfaces_and_wuc_children`（上げて戻す 1 周の画素）、`tests/graphics/window_pos_systems_test.rs` の `invalidate_*`、`readback_tests.rs` の `ecs_without_device_or_surface_is_unreadable`。**足した**: `tests/graphics/surface_embedding_test.rs` の `owner_with_parts_readded_or_replaced_draws_the_same`、**広げた**: `tests/graphics/device_lost_recovery_test.rs` の `device_loss_recovers_window_visual_surface_command_list_and_compositor` | 足した試験: 拡大 1.0 と 1.25 で、手動の持ち主の目印を外した間は部品（`SurfaceGraphics`）が外れて親の描画面に描かれ、目印を入れ直した回と、持ち主を despawn して同じ中身の新しい持ち主を置いた回のどちらも、持ち主の描画面（入れ物の読み戻し・WUC の描画面）と親の描画面が初めの回とバイトで同じ。広げた試験: 装置の失いから立ち直った後の描画面の読み戻しが、失いの前とバイトで同じ（不透明の赤を含む較正つき） | 足した（2 本） | 緑（下） |
+| 4 | `SurfaceComposite::shift`（`compose_partial` の頭の写しの作業用の絵） | `composite_damage_tests.rs` の `shift_copies_previous_pixels_through_work_bitmap`（重なる写しの先が前の画素をずらした物・外は前のまま）、`composite_scroll_tests.rs` の `integer_scroll_of_whole_surface_copies_and_matches_full_bytes`・`integer_scroll_inside_rect_clip_copies_and_matches_full_bytes`（1 つの入れ物で写す範囲の大きさの違う写しを 4 回続け、U8・F16 と拡大 1.0・1.25 の各回が全部の合成とバイトで一致）、`composite_damage_range_free_tests.rs` の `scroll_of_overlapping_declared_rows_copies_and_matches_full_bytes`、`tests/graphics/composite_systems_test.rs` の `integer_shift_copy_at_scale_1_25_matches_full_on_real_gpu`、`composite_tone_tests.rs` の `set_tone_f16_remakes_container_and_group_work_in_f16_before_composing` | 写しの結果の画素、続けた写しで作業用の絵の大きさが変わっても結果が全部の合成と同じこと、色空間の切り替えの後の合成 | 既存で足りる（足さない） | 緑 |
+
+緑の結果（直しの前の今の実装・`--ignored` なし）:
+
+- `cargo test -p wintf --test graphics -- owner_with_parts_readded_or_replaced_draws_the_same device_loss_recovers`: 2 passed・0 failed（足した 1 本と広げた 1 本）
+- `cargo test -p wintf --lib -- ecs::graphics::composite ecs::graphics::readback_tests`: 72 passed・0 failed（上の表の lib の既存の試験を含む）
+- `cargo test -p wintf --test graphics -- composite_systems_test surface_embedding_test window_pos_systems_test device_lost_recovery_test`: 24 passed・0 failed（上の表の実 GPU の既存の試験を含む）
+- `cargo fmt --all -- --check`: 差分なし
+
 ## 7. 完了の判定
 
 ## 8. 重点改修項目
