@@ -13,7 +13,7 @@
   - _Dispatch: mechanical — 設計が印と選びの形を与えている_
   - _Requirements: 1.1, 6.2, 6.3, 8.5_
 
-- [ ] 1.2 (P) 本体の束縛の指示書に名前を足して束縛を作り直す
+- [x] 1.2 (P) 本体の束縛の指示書に名前を足して束縛を作り直す
   - `crates/tool-bindings/src/areka.txt` の `--filter` に設計の「束縛に足す名前」（`GetModuleHandleW`・`GetSystemMetricsForDpi`・`ICON_BIG`・`ICON_SMALL`・`IMAGE_ICON`・`LoadImageW`・`SM_CXICON`・`SM_CYICON`・`SM_CXSMICON`・`SM_CYSMICON`・`WM_SETICON`・`WS_EX_APPWINDOW`・`WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST`・`WS_MAXIMIZEBOX`・`WS_MINIMIZEBOX`・`WS_THICKFRAME`・`WS_POPUP`・`WS_SYSMENU`・`WS_VISIBLE`、要れば `IMAGE_FLAGS` の使う変種だけ）を足す
   - `cargo run -p tool-bindings -- areka` で `crates/areka/src/bindings.rs` を作り直す（手で書かない）。`mod bindings;` は非公開のまま
   - 使っていない名前の警告は 3.x で名前を使った後に 5.1 で数える（この時点の一時の警告は許す）

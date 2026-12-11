@@ -30,15 +30,20 @@
   GetMenuItemID
   GetMenuState
   GetMenuStringW
+  GetModuleHandleW
   GetOpenFileNameW
   GetSubMenu
+  GetSystemMetricsForDpi
   HMENU
   HWND
+  ICON_BIG
+  ICON_SMALL
   ID2D1Device::{}
   IDC_CROSS
   IDC_HELP
   IFileDialog::{GetOptions, GetResult, SetOptions, SetTitle}
   IFileOpenDialog::{}
+  IMAGE_ICON
   IModalWindow::{Show}
   IShellItem::{GetDisplayName}
   IWICBitmapDecoder::{GetFrame}
@@ -47,6 +52,7 @@
   IWICFormatConverter::{Initialize}
   IWICImagingFactory::{CreateDecoderFromFilename, CreateFormatConverter}
   IWICImagingFactory2::{}
+  LoadImageW
   MF_BYPOSITION
   MF_CHECKED
   MF_ENABLED
@@ -64,6 +70,10 @@
   POINT
   PostMessageW
   SIGDN_FILESYSPATH
+  SM_CXICON
+  SM_CXSMICON
+  SM_CYICON
+  SM_CYSMICON
   SetForegroundWindow
   SetLastError
   TPM_LEFTALIGN
@@ -75,3 +85,13 @@
   WICBitmapPaletteTypeCustom
   WICDecodeMetadataCacheOnDemand
   WM_NULL
+  WM_SETICON
+  WS_EX_APPWINDOW
+  WS_EX_TOOLWINDOW
+  WS_EX_TOPMOST
+  WS_MAXIMIZEBOX
+  WS_MINIMIZEBOX
+  WS_POPUP
+  WS_SYSMENU
+  WS_THICKFRAME
+  WS_VISIBLE
