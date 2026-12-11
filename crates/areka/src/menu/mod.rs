@@ -56,7 +56,7 @@ use areka_placement::spawn::CharWindowMarker;
 use areka_session::readme;
 use trigger::PendingQuery;
 
-/// メニューの枠。宣言順がそのまま並び順（①〜⑫）で、判別値を登記の添字に使う。
+/// メニューの枠。宣言順がそのまま並び順（①・①'・②〜⑬）で、判別値を登記の添字に使う。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Frame {
     /// ① ゴースト

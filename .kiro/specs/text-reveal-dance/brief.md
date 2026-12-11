@@ -53,59 +53,6 @@
 
 - 既定で今の出力と同じ。動きは有限で、終わった字は描き直さない（常時の負荷を増やさない）。1 ファイル 1,000 行。決定論テスト網羅は必達。
 
-
----
-
-## 2026-10-02 棚卸⑳の再測定（main `03e8d7d6`・α 完成宣言の後）
-
-- 夢・任意のまま（`text-reveal-fade` の後・開発者が望んだときだけ）。
-
-
----
-
-## 2026-10-04 棚卸㉑の再測定（main `634032f6`・C2 の着地の後）
-
-- 規模: M（8〜11 タスク）。切らない。夢・任意のまま。
-- 前提の状態: `text-reveal-fade`（現れ方の枠＝キー・台本・描き直しの口）が未着手＝未。
-- 崩れた前提／古くなった位置:
-  - brief の「文字の層は自前のスワップチェーン」は、描き直しの判断の持ち主としては不正確（`text-reveal-fade` の棚卸⑳と同じ）。描き直す範囲は `viewbox_diff.rs`（`derive_dirty_with_overhangs`・はみ出しの帯の計算）、描画は `viewbox_draw_render.rs`（`expand_overhang_for_band` もここ）、1 コマの流れは `actor_present.rs`。動きの振れ幅を含む描き直しは、既存の「はみ出しの帯」（`LineOverhang`・`DIRTY_GUARD_IMG_PX`＝`viewbox.rs`）の考え方に乗せられる見込み。
-  - シェル内バルーンの箱にも同じ道で効く。箱は字の矩形でポインタを受ける（`actor_present.rs` の `glyph_cells`）ので、動いている途中の字の当たりは定位置の矩形のままでよいか（`text-reveal-fade` と同じ論点）。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-emo-text/src/{state.rs, viewbox.rs, viewbox_diff.rs, viewbox_draw_render.rs, actor_present.rs}`＋`text-reveal-fade` が作る透明度・現れ方の新しいファイル
-  - `crates/areka-parsers/src/balloon/{model.rs, parse.rs}`（`text_reveal` の値の追加）
-- 議題（答えで作業が変わるものだけ）: なし（フェードとの組み合わせの可否は要件で決める＝brief のまま）。
-- 見つけた穴: なし。
-
-
----
-
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: M（8〜11 タスク）のまま。切らない。夢・任意（据え置き）のまま。
-- 前提の状態: `text-reveal-fade`（現れ方の枠・描き直しの口）は今も未着手＝未。
-- 崩れた前提／古くなった位置:
-  - C3 で `state.rs`・`viewbox_diff.rs`（`derive_dirty_with_overhangs`・`LineOverhang`）・`viewbox_draw_render.rs`（`expand_overhang_for_band`）・`actor_present.rs`（`glyph_cells`）は無変更。`viewbox.rs` は注記の言い換え（「M2」→「α 後」）だけで、`DIRTY_GUARD_IMG_PX` の考え方はそのまま＝棚卸㉑の見立てが当たる。
-  - 箱の写し（`actor_box.rs` の `refresh_shown_boxes`）が「見えている字の数」で箱を数えるのは `text-reveal-fade` と同じ論点。動いている途中の字の当たりは `text-reveal-fade` の答えに揃える。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-emo-text/src/{state.rs, viewbox.rs, viewbox_diff.rs, viewbox_draw_render.rs, actor_present.rs}`＋`text-reveal-fade` が作る新しいファイル
-  - `crates/areka-parsers/src/balloon/{model.rs, parse.rs}`
-- 議題: なし。
-- 見つけた穴: なし。
-
-
----
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化: 据え置き（夢・任意）のまま。前提の `text-reveal-fade` は今も未着手。C4 で触るファイルのうち動いたのは `state.rs`（先読みの「空回し」の印）と `actor_present.rs`（「区切り → 配置」の `arrange_lines` への切り出し）だけで、棚卸㉒の見立ては変わらない。
-- 触るファイル: 棚卸㉒のまま。検査の兄弟のファイルを足す見込み＝emo-text にファイルを足す（`lib.rs` の席を使う）。`\![text,reveal,…]` の値を足しても、`\!` の受け取り手の表は `text-reveal-fade` が作る行に乗る（行は増えない）。
-- 規模: 8〜11 タスクのまま。
-- 分割の案: 切らない。
-- 先に要るもの: `text-reveal-fade`。
-- 優先度の区分: D（開発者が「Option の夢 spec として別に」と指定）。
-- 要件定義のモデル: Fable（台帳のまま・動きの式と描き直す範囲を時間で決める）。
-- 見つけた穴・古くなった記述: なし。
-
 ## 版
 
 - v0.4.0・区分 A。v0.3.0 の `text-reveal-fade` と、v0.4.0 の `element-animation-easing` の使い手。
@@ -138,3 +85,14 @@
 - 効果の境で DirectWrite がカーニングを切ることは `MarkShift` で戻している。動きのために効果を足すなら同じ戻しを通す。
 - 台本の指示 `\![text,reveal,…]` に語を足すときは、COMPAT §8 の登記と受け取り手の表の見本も直す。
 - 根拠は `.kiro/specs/completed/text-reveal-fade/design.md` の Revalidation Triggers。
+
+## 2026-12-12 棚卸56の再測定（main 8db2be08）
+
+- 前提の変化: `text-reveal-fade`（PR#593）と `element-animation-easing`（PR#595）が着地し、働きの上で待つものは無くなった。字ごとの現れる時刻・途中の間だけフレームを起こす口・薄れている字を別の絵に焼いて不透明度つきで置く道は在る。
+- 古くなった記述: ⑴ 「申し送り（balloon-text-visual-tree より）」の「`element-animation-easing` の要素ごとの変換」は作られていない（向こうの要件で範囲の外。在るのは dola の形の式 `EasingFunction::evaluate` と CSS の形だけ）。字の変換はこの spec が持つ（節に掛けるなら wintf の `VisualTransform` は前から在る）。⑵ 「描き直すのは増えた字だけ・自前のスワップチェーン」は古い（今は行ごとの節と行の絵）。⑶ `crates/areka-parsers` は触らない（`text_reveal` は生の文字列のまま渡り、読むのは `reveal_fade.rs` の `parse_reveal`）。
+- 触るファイル（確か・`crates/areka-emo-text/src/`）: `reveal_fade.rs`（91・語と動きの式）・`state_reveal_fade.rs`（165）・`actor_fade.rs`（90）・`viewbox_fade.rs`（96・組の分け方に動きの値）・`viewbox_draw_fade.rs`（798・`place` に変換）・`viewbox_diff.rs`（130・振れ幅のぶん行の範囲を広げる）・`scroll_fade.rs`（108）・`actor_scroll_fade.rs`（286・`RevealMode` の腕）・新しいファイルと試験・`lib.rs`（**emo-text に新しいファイルを足す席**）・`crates/areka/src/mcp/check_script_judge_tests.rs`（見本）・`doc/COMPAT_ARCHITECTURE.md` §8 の `text_reveal` の行。決め次第: `viewbox_draw_record.rs`・`viewbox_draw_nodes.rs`（字を自分の節へ分けるなら）・`viewbox_draw_glyphs.rs`（941・字の受け手で変換するなら）。
+- 規模: 10〜14 タスク。分割の案: なし。畳む候補: なし。
+- 先に要るもの: 働きの上では無し。`emo-text-color-glyph-reuse` とは `viewbox_draw_fade.rs`・`lib.rs` と新しいファイルの席を分け合う＝その着地の後に置く（字の絵は焼いた後に使い回すので、色つきの字の速さを待つわけではない）。`talk-fast-forward`・`text-ruby` とも emo-text を分け合う。
+- 優先度の区分: A（「版」の節のとおり）。
+- 要件定義のモデル: Opus（前の見立ての Fable を下ろした。時刻・起こし・焼き分けは `text-reveal-fade` の形に乗るだけで、新しい順や時刻の約束を作らない。字の絵に変換を足すか節へ分けるかは、向こうの research.md 4 節で比べてある）。
+- 見つけた穴: ⑴ 押し出しのキー `text_scroll_out` も同じ `parse_reveal` で読む＝語を足すと `text_scroll_out,跳ねる語` が黙って通る。押し出しの側で断る決めが要る。⑵ 途中の字を数える `fading` は不透明度が 1 より小さい字だけを返す＝薄れずに動くだけの字は拾われず、フレームも起きない。⑶ 字の絵は行の範囲と同じ寸なので、跳ねて行の外へ出た分は切れる。区画の端と送りの途中での切れ方も決める。⑷ 動きの途中の字の当たりは `text-reveal-fade` の答え（定位置の矩形）に揃える。

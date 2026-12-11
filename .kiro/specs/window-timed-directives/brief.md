@@ -154,21 +154,20 @@
 - `element-animation-easing` の dola の側の語彙と読み手を使う＝同 spec が先に着地する。
 - 時刻は正確に扱う（値は始まりからの経過時間の純粋な関数）。行き過ぎて戻る形（`cubic-bezier` の y が 0〜1 の外）は、位置と倍率ではそのまま行き過ぎ、透明度は 0〜100 に丸める。
 
-## 2026-12-09 棚卸54の再測定（main 57d06c26）
-- 前提の変化: v0.2.0 は出す段になり、今の版は v0.3.0。この spec は次の版（v0.4.0）の割り込みの候補として測った。棚卸51の後に同じファイルへ入ったのは `sakura-raise-directive`（`compile.rs`・`consumer_ledger.rs`）と `windows-rs-migration` だけで、本文の事実は変わらない。`\![move]` の時間は今も `crates/areka-runtime/src/move_cue_args.rs:75`・`189` の `TimedMoveImmediate` で最終位置へすぐ置く。`\![set,alpha]`・`\![set,scaling]`・`\![moveasync]` の受け口は無い。
-- 先に要るもの: `element-animation-easing`（働きの上で）。dola の口 4 つ（始める・印で終える・止める・値を読む）と wintf の `DolaAnimator` の口・起床の旗・刻む関数、速さの形の語彙と読み手は、棚卸54で dola の側だけに組み直した同 spec が持つ（今は `crates/dola/src` に口は 0 件・`DolaAnimator` の使い手は wintf の中の再公開とテストだけ）＝同 spec の着地の後に始める。
-- 触るファイル（行数は今）: `crates/areka-sakura/src/compile.rs`（589）・`crates/areka-runtime/src/{move_cue.rs(426),move_cue_args.rs(256),move_cue_place.rs(247),frame.rs(519),scope_scale.rs(129),consumer_ledger.rs(419),lib.rs(759)}`・`crates/areka-emo-present/src/scale.rs`（209・`app_scale` の席）・`crates/areka-session/src/ghost_session_scope_scale.rs`（122）・`crates/areka-placement/src/follow/window_move.rs`（919＝1,000 行の手前・足す分は新しいファイルへ）ほか窓を動かす所・網羅台帳・`doc/COMPAT_ARCHITECTURE.md` §8。
-- 規模: 15〜21 タスク（もとの 11〜15＋棚卸54で引き取った台本の `--easing`＝件 1 の 4〜6）。30 の内。
-- 優先度の区分: A（11-19 開発者「areka 環境に実装の起票投げておいてね」）。
-- 要件定義のモデル: Opus（dola の口を呼ぶだけ・台本の時刻の表は今の走査に長さを足すだけ）。
-- 分割の案: なし。
-- v0.3.0 の 6 本と `idle-talk-growth` と重なるファイル: `text-reveal-fade`（`consumer_ledger.rs` の受け取り手の表と一致の検査）。`defaultx-canon` とは窓の位置の所が近いが、触るファイルは分かれる（こちらは `move_cue*.rs`・`frame.rs`・`follow/window_move.rs`、あちらは `config.rs`・`resolver.rs`・`chain_*.rs`・`persist*.rs`・`follow/work_area_clamp.rs`・`frame/drain_resnap.rs`）。
-- 同じウェーブに置かない相手: 上の `text-reveal-fade`・`shell-balloon-scale-setting`（`app_scale` の席）・`parallel-visual-script` と `sakura-time-directives`（`compile.rs`）。`element-animation-easing` とはファイルが重ならないが、働きの上で先に着地させる（後のウェーブ）。
-- 依存のクレートの足し外し: 無し。静かな机・全体テストの前後の比べ・長い走り: 要らない。
-- 見つけた穴・古くなった記述: Boundary Candidates の `crates/areka/src/ghost_session_scope_scale.rs` は今 `crates/areka-session/src/ghost_session_scope_scale.rs`（棚卸51から持ち越し）。
-
 ## 申し送り（element-animation-easing より）
 
 - dola の `DolaRuntime` に直の遷移の口が入った: `start_direct`（`DirectRequest`・`DirectTarget`・`direct_tag`）／`conclude_tagged(u64)`／`stop_variable(&str, TimePoint)`／`value(&str)`。wintf の `DolaAnimator` が同じ 4 つを委譲し、要求の結果に関わらず `ANIM` の起床を立てる。フレームの途中で刻むときは `tick_dola_animators_in_world(&mut World)` を要求の後・値の書き込みの前に置く（`.kiro/specs/completed/element-animation-easing/design.md`）。
 - 保持値の表（`SubscriptionManager` の `held_values`）は変数の名前ごとに 1 件で、縮まない（設計で「変数の名前の数で上限がある」として受け入れた）。窓ごと・要素ごとに変数の名前をその場で作る使い方をすると表が伸び続ける。変数の名前を固定の集まりにするか、要るなら表から外す口を足すかを、この spec の設計で決めること。
 - 拒まれた要求は `RuntimeError::DirectRejected { variable, reason: DirectRejection }`（7 つの腕）で返る。台本の `--easing` の文字列は `"ease-out"`・`"cubic-bezier(…)"`・`"steps(…)"`・`"linear(…)"` を `CssEasing` の `FromStr` で読めば、誤りの位置（バイト）つきの `CssParseError` が出る。
+
+## 2026-12-12 棚卸56の再測定（main 8db2be08）
+- 前提の変化: `element-animation-easing` が着地した（PR#595）＝先に要るものが無くなり、この spec は先頭になった。dola の 4 つの口・wintf の `DolaAnimator`・刻む関数 `tick_dola_animators_in_world`・CSS の形の読み手 `CssEasing` はどれも main に在り、本番の使い手はまだ 1 つも無い（この spec が最初）。`\![move]` の時間は今も `move_cue_args.rs` の `TimedMoveImmediate` で最終位置へすぐ置く。
+- 触るファイル（必ず・行数は今）: `crates/areka-sakura/src/compile.rs`（589）・`crates/areka-runtime/src/{move_cue.rs(426),move_cue_args.rs(256),move_cue_place.rs(247),frame.rs(550),frame/drain_resnap.rs(896),frame/move_hold.rs(503),frame/dpi.rs(569),frame/scale_notice.rs(145),scope_scale.rs(129),consumer_ledger.rs(424),consumer_ledger_test_support.rs(170),lib.rs(769)}`・`crates/areka-emo-present/src/{scale.rs(209),presenter/hub.rs(317),presenter/refresh.rs(233)}`・時間をかける指令の新しいファイル・網羅台帳 `sakura-script.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。`drain_resnap.rs` は 1,000 行の手前＝足す分は新しいファイルへ。
+- 触るファイル（決め次第）: `crates/areka-placement/src/follow/window_move.rs`（919・窓を動かす今の口で足りなければ）・`crates/areka-session/src/ghost_session_scope_scale.rs`（122・途中の値の見せ方）・縦と横を別の倍率にするなら `crates/areka-emo-compose/src/scale.rs`・`crates/areka-emo-present/src/{mount.rs,presenter/{hit,read,show,target}.rs}`。クレートの依存の足し外しと emo-text の新しいファイルは無い。
+- 規模: 18〜25 タスク（棚卸54の 15〜21 に、下の穴 ⑴ の縦横別の倍率を足した・反転は入れない数え方）。30 の内。優先度の区分: A（11-19 開発者の依頼）。要件定義のモデル: Opus（時間で値を変える仕組みは dola の口を呼ぶだけ・台本の時刻は今の走査に長さを足すだけ）。
+- 分割の案: なし。ただし議題 1 の反転（負の倍率）は、入れると 30 に近づくので追跡の spec へ分けるのを推す。
+- 同じウェーブに置かない相手: `shell-balloon-scale-setting`（`scale.rs`・`hub.rs`・`refresh.rs`・`frame/dpi.rs`・向こうを先に）・`window-snap`（`frame.rs`・`drain_resnap.rs`・`move_cue.rs`）・`parallel-visual-script`（`compile.rs`・`consumer_ledger.rs`・`move_hold.rs`）・`other-ghost-talk`（`consumer_ledger.rs`・`lib.rs`）・`talk-fast-forward`・`sakura-time-directives`（`compile.rs`）。`scope-currentmonitor-property`・`taskbar-thumbnail` とは 0。
+- 見つけた穴: ⑴ `\![set,scaling,横倍率,縦倍率]` は縦と横が別の倍率だが、今の倍率は 1 つの数（`ScaleRatio` 1 個・`ScopeScaleCells` も 1 個）で、Out of Boundary の「絵の拡大の式と当たり判定の逆算は変えない」と食い違う。縦横を別に持つか、先に縦横同じだけを受けるかを要件で決める（絵を描く所 `mount.rs` は縦と横を別に渡せる）。
+  ⑵ 刻む関数は「1 フレームに 1 回・頼みの後・値を書く前」の決まりだが、`frame_system` はゴーストごとに段を一続きに回す＝2 体目の頼みが刻みの後になる。頼みを全員ぶん先に集めるか、刻む所を分けるかを設計で決める。
+  ⑶ 申し送りの「表が縮まない」は、`DolaAnimator` をキャラクターの窓ごとに 1 つ付け、変数の名前を位置・倍率・透明度の決まった数だけにすれば起きない（窓が消えれば表も消える）＝dola に口を足さずに済む見込み。
+- 古くなった記述: Boundary Candidates の `crates/areka/src/ghost_session_scope_scale.rs` は今 `crates/areka-session/src/ghost_session_scope_scale.rs`。件 1 の Current State の「速さの形の読み手は、まだ無い」は済んだ。議題 2 の当たり判定は、窓の透明度（wintf の `Visual` の `opacity`）を今も見る所が在る＝要件で確かめる。

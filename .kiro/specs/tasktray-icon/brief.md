@@ -110,17 +110,33 @@ areka は通知領域（タスクトレイ）にアイコンを出さない。�
 - エクスプローラーの立ち上げ直し: 上流は `NotifyIconEvent::Recover` で `recover()`（消して同じ HICON で足し直す）を呼ぶ（`windows-reactor` 0.101.0 の `native/app/application.rs`・ソースの読みだけ・実機では確かめていない）。絵のファイルは読み込んだ後に消している（`notify_icon::discard`）が、足し直しはファイルを読み直さないので困らない。
 - 外からの `WM_CLOSE`（`taskkill` の /F なし など）: 土台の窓（`areka-reactor-host`）は自前の窓手続きで捨てるようにした。上流の通知領域の受け口の窓（題 `windows-notifyicon`）も同じ形で壊れうる（ソースの読みだけ・`.kiro/specs/completed/reactor-foundation/upstream.md`）。外部クレートはそのまま使うので直していない。この spec で受け口の働きを足すときに、壊れたときの振る舞いを見直す論点として渡す。
 
-## 2026-12-11 棚卸55の再測定（main cf24ffd7）
-- **前提の変化**: `reactor-foundation` が着地し（PR#591）、通知領域のアイコンはもう出ている（`crates/areka-reactor/src/reactor_thread/app.rs` の `view` が上流の `NotifyIcon` を宣言・絵は `crates/areka/icon/tray.ico`・文言は固定の「areka」・`crates/areka/src/reactor/desk.rs` が起こす）。エクスプローラーの立ち上げ直しは上流が出し直す（ソースの読み）。Desired Outcome の 1・4・5 行目と議題 1 は済んだ。残るのは文言の差し替え・右クリックのメニュー・左クリックとダブルクリック・ゴーストが居ない間の扱い。何を並べるか（`menu/plan.rs`）と押した後（`menu/*_frame.rs`）は今の場所のまま。
-- **古くなった記述**: Approach と Boundary Candidates の「wintf に置く」「新しい `crates/areka/src/tray/`」は `areka-reactor` に置き換わった。Current State の「`Shell_NotifyIcon` も `.ico` も無い」は古い（上の土台と `crates/areka/icon/`）。`on_boot_ok` は今 `crates/areka-session/src/boot_seam.rs`（`main.rs` ではない）。Constraints の「ワークスペースの `windows` の機能 `Win32_UI_Shell`」は古い（windows クレートは外れ、束縛は指示書から作る）。
-- **上流の口で分かったこと**（`windows-reactor` 0.101.0 のソースの読み）: 右クリックは宣言しておいた上流の `Menu` を出すだけで、呼び手へ知らせる口が無い（`menu` を宣言しなければ何も起きない）。左クリックと Enter は `on_activate`。ダブルクリックの知らせは無い。文言は宣言の作り直し（`update` → `view`）で替わる。今のメニューは右クリックのたびに SHIORI に文言を聞いて作るので、前もって宣言する上流の形とかみ合わない＝上流の `Menu` で出すか、`reactor-popup-menu` の `MenuFlyout` を右クリックで開くかが要件の議題になる。
-- **触るファイル**: `crates/areka-reactor/src/reactor_thread/app.rs`（111・`windows_reactor` を綴る唯一のファイル）・`api.rs`・`lib.rs`・`foundation.rs`（299・文言を替える口）・`reactor_thread/mod.rs`（433・仕事と知らせ）・`crates/areka/src/reactor/desk.rs`（119・文言を書き直す系）・`menu/trigger.rs`（602・`MenuRequest` を窓なしの呼び手へ広げる）・`menu/mod.rs`（444）。系の登録は `reactor::register` の中に置ける＝`main.rs` は触らない形を選ぶ。`Cargo.toml`・`Cargo.lock` は触らない。
-- **先に要るもの**: `reactor-popup-menu`（同じ記述で出す・`api.rs`・`lib.rs`・`menu/trigger.rs`・`menu/mod.rs` を分け合う＝同じウェーブに置けない・その後）。後ろに待つのは 3 本（`tasktray-ghost-icon`・`tasktray-balloon`・`tasktray-minimize`）のまま。
-- **ファイルの重なり**: 今の版の `balloon-scroll-fade`・`panic-report-log-reentry`・`taskbar-button` とは重ならない（`taskbar-button` は新しい窓のファイルと `main.rs` の呼び出し＝この spec が `main.rs` を触らないかぎり）。`reactor-settings-window`（同じ `app.rs` に窓の枠を足す見込み・`menu/`）・`menu-thumbnail-preview`（`menu/`）と同じウェーブに置かない。
-- **規模**: 8〜12（アイコンと出し直しを土台が持つので下げた）。**優先度の区分**: A のまま。**要件定義のモデル**: Opus（土台の宣言とメニューの記述の上に足すだけ。窓の手続きは上流が持つ。右クリックの出し方の分かれ道は上流のソースで比べられる案）。**分割の案**: 無し。
-
 ## `reactor-popup-menu` の要件で分かったこと（申し送り）
 - SSP の挙動（開発者の確かめ）: 本体側のメインメニューは、通知領域のアイコンのメニューからも開く。通知領域のアイコンは、同時に動いているゴーストの数だけ出る（ゴースト 2 体ならアイコンも 2 つ）。
 - 今の Desired Outcome と Approach の「areka のアイコンが 1 つ」「プロセスに 1 つのアプリの持ち物」と食い違う。**議題（要件の段で決める）**: アイコンをゴーストごとに出すか。出すなら、`reactor-foundation` が reactor のスレッドを生かすために出しているアイコン 1 つとの関係（兼ねるか・別に持つか）。
 - `reactor-popup-menu` は、WinUI3 のメニューの表示の道（計画から記述への写し・開く仕事・結果を読む系・Win32 のメニューへ逃げる分かれ道）を、ゴーストの席・スコープ・画面の点だけで動く形で作る。収める範囲（作業域か画面全体か）は開くたびに呼び手が選べる。この spec が持つのは、その道を通知領域のアイコンから呼ぶ所（依頼の形をキャラクターの窓を持たない呼び手へ広げる・通知領域の窓を Win32 のメニューの持ち主にする）。
 - メニューは areka 全体で一度に 1 つ（通知領域から開いたメニューも数える）。開いている間は、どのゴーストのキャラクターの窓への押しとキーも SHIORI へ届けない。
+
+## 件 1: 外からの閉じる知らせの回し先（2026-12-12 棚卸56で `reactor-popup-menu-followup` の件 4 から移した・区分 B）
+
+- **困りごと**: `/F` の無い `taskkill` や Restart Manager の閉じる知らせが reactor の土台の窓に当たると、一番上に見えている窓へ回る。例: ゴースト 2 体を出しているとき、回った先のキャラクターの 1 席だけが閉じて areka が残る（実機では測っていない見立て）。Windows App Runtime の案内のダイアログに当たると、何も終わらない。
+- **今の作り**: reactor の土台の窓（1×1・最前面・ツールの窓）は、外からの `WM_CLOSE`（`/F` の無い `taskkill`・Restart Manager）を捨てずにアプリの窓へ回す（`crates/areka-reactor/src/reactor_thread/host.rs` の `forward_close`・`close_target`）。`close_target` は reactor のスレッドの外で見えている一番上の窓を取る。
+  - そこがゴーストの窓でない窓（自分のスレッドで出す Windows App Runtime の案内の作業ダイアログ・wintf のツールチップなど）だと、`WM_CLOSE` はその窓へ届いてアプリは終わらない（`reactor_close_forwarded` の記録は残る）。
+  - `taskbar-button` のタスクバー用の窓（`crates/areka/src/taskbar_button.rs`・`WS_POPUP|WS_SYSMENU`・拡張 `WS_EX_APPWINDOW`・0×0・持ち主なし）は `ShowWindow` で出すので見えている窓に数えられるが、最前面の帯に無いので、ふだんはキャラクターの窓（最前面）の方が上にあり、回し先はキャラクターの窓になる見立て（Z の順は測っていない）。キャラクターの窓の `WM_CLOSE` は `on_ghost_os_close` でその席だけを閉じる（`request_close`）。席が 1 つなら終わるが、席が 2 つ以上だと 1 つ閉じるだけで、タスクバー用の窓の `on_taskbar_close`（全部の席に別れを言わせて終わる・`request_close_all`・重なりは `close_all_duplicate` で捨てる）と働きが揃わない。
+  - 論点（どれを取るかは設計で決める）: ⑴ メニューを開いたときに控える前面の窓（閉じた後に前面を戻す先・`menu.rs` の `foreground`）を回す先に優先する。⑵ 持ち主の無い `WS_EX_APPWINDOW` の窓（タスクバー用の窓）を回す先に優先する＝`taskkill` の働きが「全部の席に別れを言わせて終わる」に揃う。⑶ 作業ダイアログ（`#32770`）・ツールチップの窓の型を回す先から外す。⑵ は areka-reactor がアプリの窓の型を知る形になるので、窓の拡張の旗だけで選ぶか、回す先を areka の側から渡すかも決める。
+  - 参照: `.kiro/specs/completed/reactor-popup-menu/design.md` の XamlHost の節（外からの閉じる知らせの回し・既知の限り）・同 `tasks.md` の Implementation Notes・`completed/taskbar-button/design.md` の閉じる道の節。
+- **望む姿**: 回った先がどの窓でも、タスクバーのボタンの「ウィンドウを閉じる」と同じに、全部の席が別れを言ってから終わる。
+- **推す案**: ⑵（持ち主の無い `WS_EX_APPWINDOW` の窓を先に選ぶ）。タスクバー用の窓の `on_taskbar_close` は、席の無いときも二重の知らせも受ける。この spec が通知領域の受け口の窓を作るなら、その窓が `WM_CLOSE` を受けたときも同じ所へ回す。
+- **触るファイル**: `crates/areka-reactor/src/reactor_thread/{host.rs(318),host_tests.rs(29)}`・`crates/tool-bindings/src/areka-reactor.txt` と `bindings.rs`（窓の拡張の旗か型の名を読む呼び出しを足す）。2〜4 タスク。
+- **確かめ**: `taskkill` が送る先はどの窓でもありうるので、キャラクターの窓や通知領域の受け口の窓が先に受けた場合も、実機で 1 度測る。
+
+## 2026-12-12 棚卸56の再測定（main 8db2be08）
+
+- 前提の変化: `reactor-popup-menu`（8db2be08）が着地し、待つものは無くなった＝始められる。計画から記述への写し（`menu/describe.rs`）・WinUI3 と Win32 の分かれ道（`menu/reactor_show.rs`）・結果を読む系・入力の門は在り、収める範囲も `PopupBounds::Monitor` を選べる。アイコンを出す・切り替えで残る・終わると消える・エクスプローラーの立ち上げ直しで戻る、は `reactor-foundation` が済ませたまま（議題 1 も済み）。残るのは文言・右クリックのメニュー・左クリックとダブルクリック・ゴーストが居ない間の扱い・ゴーストごとにアイコンを出すか。
+- 古くなった記述: Approach と Boundary Candidates の「wintf に置く」「新しい `crates/areka/src/tray/`」は `areka-reactor` と `crates/areka/src/reactor/` に替わった。Current State の「`Shell_NotifyIcon` も `.ico` も無い」「枠は 7 つ」（今 14）、`on_boot_ok` が `main.rs`（今 `crates/areka-session/src/boot_seam.rs`）、Constraints の windows の機能も古い。
+- 上流の口（`windows-reactor` 0.101.0 のソースで確かめ直した）: 知らせは左クリック・Enter の `on_activate` だけ。右クリックは宣言した上流の `Menu` が無ければ捨てられ、ダブルクリックと通知の押しは受け口の窓で捨てられる。上流の `Menu` は、開いたことが本体に伝わらず「メニューは一度に 1 つ・開いている間は入力を止める」を守れないので使えない見込み。残る形は ⑴ 同じスレッドの中で上流の受け口の窓（題 `windows-notifyicon`）の手続きの前に自前の受け手を挟む ⑵ アイコンの登録と受け口の窓を `areka-reactor` が自前で持つ（`completed/reactor-foundation/upstream.md` の見積もり 200〜300 行・上流は窓もアイコンも無いと自分から終わるので、生かす 1 つは別に残る）。⑴ なら受け口の窓の `WM_CLOSE` の壊れと、後の `tasktray-balloon`・`tasktray-minimize` の知らせも同じ所で受けられる。どちらも `areka-reactor` の公開の口は同じ。
+- 触るファイル（確か）: `crates/areka-reactor/src/{api.rs 163, lib.rs 27, bridge.rs 51, ledger.rs 133, foundation.rs 299}`・`reactor_thread/{app.rs 111, mod.rs 433}`・受け手の新しいファイルか `reactor_thread/notify_icon.rs`（227）・`bindings.rs` と `crates/tool-bindings/src/areka-reactor.txt`・`crates/areka/src/reactor/{mod.rs 16, desk.rs 119}`と新しいファイル・`crates/areka/src/menu/{trigger.rs 640, reactor_show.rs 266, mod.rs 484}`（`MenuRequest` の `entity`・`hwnd` を読まない呼び手）と試験。決め次第: `menu/win32.rs`。
+- 触らずに済むファイル: `main.rs`（703・系の登録は `reactor::register` の中）・`taskbar_button.rs`（逃げ道の Win32 のメニューの持ち主の窓に `TaskbarButtonWindow` を使うなら読むだけ）・`mcp/resolve.rs`（名前は `areka_placement::seat::seat_ghost_name` で引ける）・`Cargo.toml`・`Cargo.lock`。
+- 規模: 件 1 を入れて 14〜22 タスク（本体 12〜18＝ゴーストごとのアイコンと自前の受け手の分、前より増えた・件 1 が 2〜4）。分割の案: なし。
+- 先に要るもの: 無し。同じウェーブに置けない: `reactor-settings-window`（`api.rs`・`lib.rs`・`app.rs`・`reactor_thread/mod.rs`・`menu/mod.rs`）・`reactor-popup-menu-followup`・`menu-thumbnail-preview`・`popup-menu-shell-look`。`taskbar-thumbnail` と `resident-ghost-rotation` とは 0（後の方は裏のゴーストのアイコンを出すかの決めだけ合わせる）。後ろに `tasktray-ghost-icon`・`tasktray-balloon`・`tasktray-minimize`。
+- 優先度の区分: A。要件定義のモデル: Opus（受け方の分かれ道は残るが、どちらも `areka-reactor` の中に収まり、自前の束縛と自前の窓の先例〔`host.rs`・`menu.rs`〕がある）。
+- 見つけた穴: 文言は 127 字を超えるか NUL を含むと上流が panic する＝ゴースト名を入れる前に切り詰める。絵のファイルは起動の後に消してあるので、ゴーストごとに 2 つめのアイコンを足すなら消す時期も直す（読めないと panic）。

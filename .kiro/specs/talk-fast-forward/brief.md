@@ -86,18 +86,6 @@
 ## 2026-12-03 `shiori4-host-requests` の要件討議からの申し送り
 - `\x` で待っているトークは「まだ終わっていない」として扱う。`shiori4-host-requests` の待ちの列は、トークの終わり（`TalkDone`）で先頭を出し、`Tag` 付きの post の完了（`OnHostComplete` の `completed`）も同じ時に出すので、`\x` の待ちの間は `TalkDone` を出さないこと（受け皿は dola の `BarrierKind::WaitForInput`）。
 
-## 2026-12-07 棚卸51の再測定（main 92e740f6）
-- **前提の変化**（棚卸㊼の後）: v0.2.0 の dola の直し（`dola-interrupt-ticks`・`instant-to-interrupt-ticks`）と、重なっていた `multi-ghost-runtime`・`balloon-webp-names`・`bottom-row-text-clip`・`shiori4-host-requests` は全部着地した＝働きの上で待つ相手は無い。「既読スキップ基盤」を持つ spec はまだ決まっていない（roadmap の「既読スキップ基盤と道具」）。`parallel-visual-script`（v0.4.0）がこの基盤を待つ。`\x` の待ちの受け皿 dola の `BarrierKind::WaitForInput` は `crates/dola/src/cue/{command,runtime}.rs` に在る。`\!` の名前の表は `crates/areka-runtime/src/consumer_ledger.rs`（411）・兄弟の `consumer_ledger_agreement_tests.rs`・`crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` へ移った。
-- **触るファイル**: 前半＝`crates/areka-input/src/{balloon_pressed 193, user_break 435, shell_box 149, shell_box_handler 402}.rs`（箱の前段 `on_box_pointer_pressed` は 213 行目・件 A の `prev_press_selected` は 293 行目）・kanade の `msg.rs`（653）・`schedule/steady.rs`（910）・`areka-ghost/src/dispatcher.rs`（446）・`areka-sakura/src/drive.rs`（620）・`areka-runtime/src/talk_clock.rs`（63）・`areka-seriko/src/talk.rs`（207）。後半＝`areka-parsers/src/sakura/{decode 490, model 185}.rs`・`areka-sakura/src/compile.rs`（623）・dola の `cue/{runtime,schedule}.rs`・emo-text の `state.rs`（725）・`state_decoration.rs`（745）・`actor.rs`（850）＋新しいファイル（`lib.rs` の席）・`areka-parsers/src/balloon/{model 794, parse 251}.rs`・`areka-emo-present/src/balloon_marker.rs`（400）・印の面 `areka-emo-text/src/marker_surface.rs`（見込み）・名前の表の 3 本・`\x` を見本に使う検査 3 本・台帳 `ledger/{sakura-script,assets}.toml`。
-- **規模**: 24〜32（基盤・吹き出しのクリックで進める働き・play の命令 4 つ・`\x` と印・件 A）＝30 を超えうる。
-- **先に要るもの**: 働きの上では無い。列の上では先頭でない＝文字とバルーンの列で `range-choice-tag` → `link-context-copy` → `balloon-link-hover` → `balloon-font-file` → `text-typesetting` の後、台本のコンパイルの列で `range-choice-tag` の後。ぶら下がる未完了＝働きで 2 本（`parallel-visual-script`・`sakura-time-directives`〔`\_q` を基盤の道具にする〕）、列の順で約 10 本。
-- **優先度の区分**: A のまま（roadmap「シェル内バルーン」節の開発者の確定 6「進める」・pasta の依頼 01）。
-- **要件定義のモデル**: Fable のまま（時刻と順序の約束を新しく作る＝止まる点の後ろの時刻の付け替えと、UI から ghost のスレッドへ渡すクリックとダブルクリックの順。前例が無い）。
-- **分割の案**: 30 を超えるなら要件の段で 2 本に切る。前半 `talk-fast-forward`（既読スキップ基盤・吹き出しのクリックで進める働き・`\![play,fastforward]`・`\![play,fastmode]`・`\![play,again]`・件 A＝`areka-input`・kanade・`dispatcher.rs`・`drive.rs`・`talk_clock.rs`・`seriko/talk.rs`・emo-text の `state.rs`）／後半 `click-wait-tag`（仮・止まって待つ側＝`\x`・`\x[noclear]`・`clickwaitmarker.*`・`\![play,next]`＝`decode.rs`・`compile.rs`・dola・`balloon/{model,parse}.rs`・`balloon_marker.rs`・`marker_surface.rs`・emo-text の新しいファイル）。
-- **議題**（持ち越し）: ⑴ `\x` の後ろの時刻を dola の `TimedSchedule` で付け替えるか、compile が台本を分けるか ⑵ ダブルクリックの 1 打目が進める操作として食われる順序 ⑶ 印を文字の面の中で描くか emo-present で重ねるか ⑷ 箱の上で押して動かしたとき進めることとドラッグの開始を両方起こすか。到達の判定は「開始＋相対」の形を保つ（`crates/dola/tests/cue/schedule_test.rs`）。
-- **見つけた穴・古くなった記述**: 本文 Current State の `crates/areka/src/emo2_boot/talk_clock.rs`・`input_events/` と件 A の `crates/areka/src/input_events/user_break.rs` は古い（上のパス）。本文の「箱のクリックで `OnMouseClick` を送らない」は 11-20 の決め⑵（箱のクリックは今のまま SHIORI へ送る）と食い違う＝決めが正。
-- **v0.2.0 の間の割り込み**: 不可（emo-text の `lib.rs`・印を描く `marker_surface.rs` が windows-rs-migration の触る一覧に在り、印の描画は windows の呼び出しを要る。kanade の `msg.rs`・名前の表が同じウェーブの `sakura-raise-directive` と重なる。列の先頭でもない）。
-
 ## 2026-12-08 申し送り: pasta の用語の読み替え
 
 この brief は、ノベルの働きを pasta の用語表（pasta の `.kiro/steering/novel-terms.md`）の言葉で書く。日付の付いた設計メモ（`doc/ideas/` の下）と `.kiro/steering/roadmap-history.md` は古い言葉のままなので、次の読み替えで読む。
@@ -115,3 +103,14 @@
 
 - 進めた合図を配り終えた後、文字の相より前に `TextLayerRuntime::finish_fades` を呼ぶと、その時点までに届いた字が即座に不透明になる（呼んだ後に届いた字は普通にフェードする。置き直しで時刻が動いても不透明度は下がらない）。この口は text-reveal-fade が用意して試験済み（`finish_fades_settles_every_place_and_survives_an_origin_shift`）。呼ぶ側の結線はこの spec の持ち分。
 - 根拠は `.kiro/specs/completed/text-reveal-fade/design.md` の Revalidation Triggers。
+
+## 2026-12-12 棚卸56の再測定（main 8db2be08）
+- 前提の変化: 「既読スキップ基盤」の時刻の側は、`dola-interrupt-ticks` でほとんど着地している（`crates/dola/src/cue/` の `reanchor`・`shift_origin`・`step` と、起点が動いたことを受け手へ知らせる `origin_set`。文字・seriko・表示の寿命の受け口はこの知らせをもう受けている）。`\x` の受け皿も在る（`BarrierKind::WaitForInput`・`resolve_click`）。`reanchor`・`shift_origin`・`resolve_click` の本番の呼び手はまだ無い。seriko の `talk.rs` の写しの件（10-10 の申し送り）は、起点の知らせに乗せれば追従する見込み＝要件の段で確かめる。
+- `parallel-visual-script`（v0.4.0）は、この spec を待たない（あちらの棚卸56の節）。順は逆で、あちらが先＝パラレルに書いた進める命令を主の流れへ効かせるのは、この spec の仕事。あちらから引き取る 4 つ＝その道・既読スキップの間の区間の配り方・出し直しの印で流れを止めること・続きの命令の返事が印の在る 1 本だったときの終わり方。版は縛らないままでよい。
+- 先に要るもの: 働きの上では `parallel-visual-script`（上の 4 つの分だけ。ほかは待たない）。列の上では先頭でない＝文字とバルーンの列で `range-choice-tag` → `link-context-copy` → `balloon-link-hover` → `balloon-font-file` → `text-typesetting` の後、台本のコンパイルの列で `range-choice-tag` の後。
+- 規模: 合わせて 32〜40（見込み。設計メモ `01-playback-control.md` の 13 章の束 2・3＝26〜33 に、残る基盤と上の 4 つを足した）＝30 を超える。まだ 1 度も分割していないので、先頭に来たら切る。
+- 分割の案: 前半 `talk-fast-forward`（18〜23＝クリックで進める・`\![play,fastforward]`・`\![play,fastmode]`・`\![play,again]`・パラレルからの 4 つ・件 A）＝`crates/areka-input/src/{balloon_pressed, user_break(435), shell_box(149), shell_box_handler(402)}.rs`・kanade の `msg.rs`（675）・`actor.rs`・`schedule/`・`crates/areka-talk/src/lib.rs`・`crates/areka-ghost/src/dispatcher.rs`（461）・`crates/areka-sakura/src/{drive(638), compile(589)}.rs`・dola の `cue/`・`crates/areka-runtime/src/consumer_ledger.rs`（424）。後半 `click-wait-tag`（仮・14〜17＝`\x`・`\x[noclear]`・`clickwaitmarker.*`・`\![play,next]`）＝`crates/areka-parsers/src/{sakura/{decode(490), model(185)}, balloon/{model, parse}}.rs`・`compile.rs`・`drive.rs`・`dispatcher.rs`・kanade の `schedule/`・`crates/areka-emo-present/src/balloon_marker.rs`（400）・emo-text の `state.rs`・`state_decoration.rs`・`actor.rs`・`marker_surface.rs` と新しいファイル（`lib.rs` の席）・台帳 `ledger/{sakura-script,assets}.toml`。後半は前半の後（`compile.rs`・`drive.rs`・`dispatcher.rs` を分け合う）。
+- 優先度の区分: A（roadmap「シェル内バルーン」節の開発者の確定 6「進める」・pasta の依頼 01）。
+- 要件定義のモデル: 前半・後半とも Opus に下げる（Fable の根拠だった「止まる点の後ろの時刻の付け替え」は dola に在り、UI からトークのスレッドへの頼みは選択肢の解決・中断と同じ 1 本の線に乗る）。Fable に戻す条件＝要件の段で、その線に乗らない新しい順の約束が要ると分かったとき。
+- 議題（持ち越し）: ⑴ ダブルクリックの 1 打目が進める操作として食われる順 ⑵ 印を文字の面の中で描くか emo-present で重ねるか ⑶ 箱の上で押して動かしたとき、進めることとドラッグの開始を両方起こすか。（`\x` の後ろの時刻をどう付け替えるかは、dola の `reanchor` で答えが出た。）
+- 古くなった記述: 本文の `crates/areka/src/emo2_boot/talk_clock.rs` は `crates/areka-runtime/src/talk_clock.rs`、`crates/areka/src/input_events/` と件 A の `user_break.rs` は `crates/areka-input/src/`。本文の「箱のクリックで `OnMouseClick` を送らない」は 11-20 の決め⑵（箱のクリックは今のまま SHIORI へ送る）と食い違う＝決めが正。

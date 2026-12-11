@@ -121,12 +121,14 @@
 - 後から見えた部品の 3 語の起点は `origin.rs`（区間の頭）と `parts_walk.rs` の `edge_origin` が求める。② の辺は着せ替えが有効になった時刻（`LoopRuntime.binds_on`）を区間の頭の下限に取る。組み合わせの語で新しい辺の種類を足すなら、辺ごとの述語と起点の求め方も決める必要がある。
 - 参照: `.kiro/specs/completed/seriko-trigger-lottery-gaps/design.md` の D1〜D5・「部品と口」。
 
-## 2026-12-11 棚卸55の再測定（main cf24ffd7）
-- **前提の変化**: 棚卸54の後、触るファイル（合成・seriko・読み手の `shell/`）の中身は変わっていない（seriko は `lib.rs`・`resolve.rs` のバルーンの鍵の公開だけ＝範囲の外）。網羅台帳 `assets.toml` が作り直され、`always:1` の項目は 6047 行目（前は 6093）に動いた。
-- **版**: v0.4.0。`shell-hover-animation`（v0.4.0）が「1 回だけ」の書き分けに `+` のつなぎ方を使う＝働きの前提なので、それより先に着地させる。
-- **先に要るもの**: 無し（先頭）。`is_always_interval`（`nesting.rs:66`）・`is_bind_interval`（`plan.rs:835`）・`always_rest_target`（`plan_always.rs:129`）・`normalize_interval`（`shell/decode.rs:599`）・`advance_top_plays`（`looper_play.rs:127`）・着せ替えの番人 `BindRandom`（`looper.rs:617`・`looper_play.rs:187`・`parts.rs:223`）の場所は棚卸54のまま。外形は `plan_extent.rs` の `compute_extent`。
-- **触るファイル**（行数）: 合成の `plan.rs`（891）・`nesting.rs`（489）・`nesting_step.rs`（81）・`plan_always.rs`（173）・`plan_extent.rs`（268）・`bind_steps.rs`（209）、seriko の `table.rs`（646）・`parts.rs`（965＝足すなら最初のタスクで外へ出す）・`looper.rs`（921）・`looper_play.rs`（222）・`parts_walk.rs`（318）・`origin.rs`（319）と兄弟のテスト。数値つきの組み合わせを採るときだけ `shell/decode.rs`（861）。台帳 `assets.toml` の `always:1`・`doc/COMPAT_ARCHITECTURE.md` §8。依存の追加は無い。emo-text にファイルを足さない。
-- **規模**: 6〜9（議題 1 で `always` を含まない組み合わせまで入れるなら +1〜2）。**優先度の区分**: A（切り出し元の開発者の依頼を引き継ぐ）。**要件定義のモデル**: Opus（今の引き金と入れ子の辺の口に足す・新しい境界も並行の保証も作らない）。**分割の案**: なし。**まとめ**: なし。
-- **重なり**: v0.3.0 の残りの `balloon-scroll-fade`（emo-text・バルーンの読み手）・`panic-report-log-reentry`（`panic_report.rs`・`log_history.rs`）・`taskbar-button`（新しい窓のファイル・`main.rs`）とはファイルが重ならない（`doc/COMPAT_ARCHITECTURE.md` §8 の追記だけ）。`seriko-animation-options`（seriko の `table.rs`・`parts.rs`・`looper.rs`・`looper_play.rs`、合成の `plan.rs`、数値つきなら `shell/decode.rs`）と `seriko-script-triggers`（seriko の `table.rs`・`looper.rs`）と `shell-hover-animation` とは同じウェーブに置けない。`seriko-animation-options` と比べると、ぶら下がる spec（`shell-hover-animation`）があり、区分が高く（A ＞ C）、小さいので、割り込みに 1 本だけ取るならこちら。
+## 2026-12-12 棚卸56の再測定（main 8db2be08）
+
+- **前提の変化**: 棚卸55の後に着地した 6 本は、合成・seriko・読み手の `shell/`・網羅台帳を触っていない。行数も関数の場所も同じ（`is_always_interval`＝`nesting.rs:66`・`is_bind_interval`＝`plan.rs:835`・`always_rest_target`＝`plan_always.rs:129`・`normalize_interval`＝`shell/decode.rs:599`・着せ替えの番人 `BindRandom`＝`looper.rs:617`・`looper_play.rs:187`・`parts.rs:223`）。
+- **触るファイル**（行数）: 合成の `crates/areka-emo-compose/src/{plan.rs（891）, nesting.rs（489）, nesting_step.rs（81）, plan_always.rs（173）, plan_extent.rs（268）, bind_steps.rs（209）}`、seriko の `crates/areka-seriko/src/{table.rs（646）, parts.rs（965＝足すなら最初のタスクで外へ出す）, looper.rs（921）, looper_play.rs（222）, parts_walk.rs（318）, origin.rs（319）}` と兄弟のテスト。台帳 `assets.toml` の `always:1`・`doc/COMPAT_ARCHITECTURE.md` §8。
+- **設計しだいで触るファイル**: 数値つきの組み合わせを採るか、読み手で型に写す形なら `crates/areka-parsers/src/shell/{decode.rs（861）, model.rs（638）}`。引き金 `LoopTrigger::Always` に着せ替えの印の欄を足すなら、その値を組む `table_import.rs:92`。`actor.rs`・`state.rs` は触らない見込み。依存の追加は無い。emo-text にファイルを足さない。
+- **見つけた穴（2 つの関数を引く場所の漏れ）**: 上の Current State の一覧に、`import` の経過 0 の絵を決める `crates/areka-emo-compose/src/import.rs:237`（`is_always_interval`）と、`base` を読み替える `fold.rs:524`（`is_bind_interval`）が無い。関数の答えを変えると、この 2 か所の振る舞いも変わる。もう 1 つ、`crates/areka-emo-atlas/src/manifest.rs:92` の `bind_only_paths` は `is_bind_interval` を使わず同じ判定を自分で持つ＝`bind+always` を着せ替えと数えるならここも直す。
+- **規模**: 6〜9 タスク（議題 1 で `always` を含まない組み合わせまで入れるなら +1〜2）。**優先度の区分**: A（切り出し元の開発者の依頼を引き継ぐ）。**要件定義のモデル**: Opus（今の引き金と入れ子の辺の口に足す）。**分割の案**: なし。**まとめ**: なし。
+- **先に要るもの**: 無し（先頭・v0.4.0）。同じ版の `shell-hover-animation` が「1 回だけ」の書き分けに `+` のつなぎ方を使うので、それより先に着地させる。
+- **重なり**: `seriko-animation-options`・`shell-hover-animation`・`parallel-visual-script`（`looper.rs`）・`seriko-script-triggers` とは同じウェーブに置けない。`mouse-hover-event`・`balloon-switch-missing-face`（seriko の `actor.rs`・`state.rs`・`actor_shell_arm.rs`）とは重ならない。
 - **残り**: 「再生していないあいだ pattern0 を描くか」を SSP で測って決めることと、実機の確かめ。静かな机・全体テストの比べ・長い走りは要らない。
-- **古くなった記述**: 台帳 `assets.toml` 6057 行目（`always:1` の備考）の末尾「組み合わせは areka-P0-seriko-trigger-intervals が引き受ける（担当欄）。」は付け替えの前のまま。`endtalk:1`（7034〜7035 行目）・`starttalk:1`（7670〜7671 行目）・`yen-e:1`（7907〜7908 行目）の備考の「駆動するのは `random` と `bind+random` の 2 語だけ」も古い（上の申し送りのとおり）。
+- **古くなった記述**: 台帳 `assets.toml` 6057 行目（`always:1` の備考）の末尾「組み合わせは areka-P0-seriko-trigger-intervals が引き受ける（担当欄）。」は付け替えの前のまま。`endtalk:1`（7035 行目）・`starttalk:1`（7671 行目）・`yen-e:1`（7908 行目）の備考の「駆動するのは `random` と `bind+random` の 2 語だけ」も古い。

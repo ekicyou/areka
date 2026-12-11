@@ -6043,3 +6043,95 @@ Wave C41（見込み）リリース（v0.3.0 の spec は 0 本）
 9. **見つけた穴**: ⑴ `text-reveal-fade`・`balloon-scroll-fade` は、待機の CPU の門（同じフレームを飛ばす・字の現れる時刻だけ起こす）を越えて、フェードの終わりまで毎フレーム起こす必要がある（範囲に入れた） ⑵ `defaultx-canon` は値の読み（`-0` と `--100`）と SHIORI の資源の `sakura.defaultx` を読んでいないことと、空いた位置の原点が作業領域の左上であること（ukadoc は主画面の左上） ⑶ `hdr-active-color-mode` は windows-core 0.101 の束縛の元に `DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2` があるので、自前の定義は要らない ⑷ `idle-talk-growth` の測る exe は `[profile.release]` に `debug` が無く、ヒープの記録が番地だけになる＝`CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` で組む ⑸ `window-timed-directives` と `element-animation-easing` の今の形は、持ち主のいない dola の呼び口（始める・印で終える・止める・値を読む）を待つ。
 10. **議題の答え（同日・開発者「他の議題について承認」ほか）**: ⑴ 掛け合いは起票して v0.4.0 へ＝`other-ghost-talk`（区分 C・22〜27・Opus・UUID の宛先は外す・要件の前に SSP の MCP で測る議題がある） ⑵ `seriko-interval-combinations` を v0.4.0 へ入れ `shell-hover-animation` の前に着地させる・`seriko-script-triggers` は版に縛らない列のまま列の順だけ入れ替えた ⑶ `element-animation-easing` を dola の側だけに組み直した（区分 C のまま・台本の `--easing` は `window-timed-directives` の件 1） ⑷ `tick-gate-adoption` の残りは保留のまま残す ⑸ 割り込みは後の版の全部と版に縛らない列と「いつか」から・1 ウェーブなるべく 6 本（1 の ⑵） ⑹ windows-reactor は既定の道（11） ⑺ 先進坑 `pilot-reactor-popup` は本番の土台にたたんで取り下げた（問いは `reactor-foundation` と `reactor-popup-menu` の議題へ・フォルダを消した） ⑻ `areka-reactor` は描くことだけを持つ（並びを渡すと押された項目の ID が返る・メニューの中身と押した後の動き・SHIORI・設定の値は今の場所） ⑼ 配布は 2 種類＝今の zip には Windows App Runtime を同梱しない・ちゃんとしたインストーラーの版に同梱するかは世の流れを見て決める（winget の登録に効く）＝開発者「現在のzipには同梱しない。一方、ちゃんとしたインストーラーで導入する版には同梱することも考えている。これは世の中の時流（ランタイムは同梱か、別配布か）を見ながら判断したい。wingetの登録にも影響する。」 ⑽ reactor の spec は版の行に入れず、いつも割り込みで取る・しばらく各ウェーブ 1 席（生きている決まり 12）＝「windows-reactor 待ち」の組を「windows-reactor」の列に改め、新しい 3 本（`reactor-foundation`・`reactor-popup-menu`・`reactor-settings-window`）を足した。
 11. **開発者の決め（議題 6）**: windows-reactor（WinUI3）への依存は既定の道で、v0.4.0 からは reactor を前提に組む（開発者「0.4.0からはもうwindows-reactor前提で考えている。正直0.3.0に入れたいくらい。reactor関係で待ちになってるスペックが多いため。windows-reactor依存は既定路線なので、いれるのに躊躇する必要は無いよ」）。reactor の仕事は v0.4.0 の行に置き、割り込みで v0.3.0 の間に main へ着地してよい（タグを待つ約束は付けない・依存を足す spec は `Cargo.lock` の 1 本だけの席を使う）。メニュー・タスクトレイ・フライアウトは `areka-reactor` クレートへ集め、メニューから入る設定画面から手を付ける（同日の開発者）。「windows-reactor 待ち」の組の行き先と最初の spec は、議題 7〜10 の答えで決める。
+
+## 2026-12-12 棚卸56退避（`roadmap.md` から逐語で移した・main `8db2be08`）
+
+### 旧「ウェーブ編成」（C40 の 6 本は 12-11〜12-12 に全部着地・C41 は `/release 0.3.0`）
+
+> **1 ウェーブに 1 本だけの席**: ⑴ 依存を足す・外す spec と版上げ（`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`tech.md`）＝C40 で使う spec は無い（`/release 0.3.0` の版上げは C40 の全部の着地の後）。⑵ emo-text に新しいソースファイルを足す spec（`lib.rs` の純粋な一覧の数の行）＝C40 は `balloon-scroll-fade`。
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C40**（6 本・v0.3.0 3 本＋メモリリークの調べ 1 本〔v0.4.0〕＋windows-reactor 1 本＋割り込み 1 本〔v0.4.0〕・Fable 0・Opus 6） | ① ✅ `taskbar-button`（v0.3.0・A・6〜12・12-11 着地）② ✅ `balloon-scroll-fade`（v0.3.0・A・7〜10・目玉・12-11 着地）③ ✅ `panic-report-log-reentry`（v0.3.0・B・4〜6・12-11 着地）④ ✅ `idle-talk-growth-followup`（メモリリークの調べの席・v0.4.0・B・8〜14・12-11 着地）⑤ ✅ `reactor-popup-menu`（windows-reactor の席・A・10〜14・12-12 着地・`taskbar-button` からの申し送りの `/F` なしの `taskkill` が土台の窓で捨てられる件は土台の窓がアプリの窓へ回して直した）⑥ ✅ `element-animation-easing`（割り込み・v0.4.0・C・12〜17・12-11 着地） | 下の塊 | 触るファイル＝① `crates/areka/src/` の新しい窓のファイル＋兄弟の試験・`crates/areka/src/main.rs`（作る呼び出しと畳む呼び出しを 1 つずつ・今 700 行）・ゴーストの切り替えの途中の閉じる道が要れば `crates/areka-session/src/seat_closing.rs`・窓の作りに束縛が要れば `crates/tool-bindings/src/areka.txt` と作り直す `crates/areka/src/bindings.rs` ② `crates/areka-emo-text/src/` の `viewbox_draw_nodes.rs`・`viewbox_diff.rs`・`viewbox_draw.rs`・`actor_fade.rs`・`actor_frame_whole.rs`・`actor_scroll.rs`・`actor.rs`・`actor_present.rs`（938 行で上限の 1,000 行に近い＝足すなら兄弟のファイル）・`lib.rs`＋新しいファイル 1 つ（emo-text の席）・`crates/areka-parsers/src/balloon/{model,parse}.rs` ③ `crates/areka/src/panic_report.rs`＋`panic_report_tests.rs`・直し方の案によって `crates/areka-session/src/log_history.rs`＋上限の試験 ④ `tools/perf/` の `heap_map.py`・`heap-map.py`・`heap_map_selftest.py`・`fixtures-heap-map/`・`heap-trace.ps1`・`talk-rig.ps1`＋自分の記録・直す所はヒープの記録の当たりで決まる（候補は `crates/wintf/src/ecs/graphics/composite.rs`・`systems/render.rs` と `crates/areka/src/runtime_tests/alloc_*` の檻） ⑤ `crates/areka-reactor/src/` の `api.rs`・`lib.rs`・`reactor_thread/menu.rs`＋`menu_tests.rs`・`crates/tool-bindings/src/areka-reactor.txt` と作り直す `crates/areka-reactor/src/bindings.rs`・`crates/areka/src/menu/trigger.rs`＋試験・座標の写しが変われば `menu/mod.rs`・要れば `crates/areka/src/reactor/desk.rs` ⑥ `crates/dola/src/` の `easing.rs`・`runtime/facade.rs`・`runtime/instance_state.rs`・`runtime/interpolator/mod.rs`＋新しい読みのファイル・`crates/wintf/src/ecs/dola/mod.rs`・dola の README。6 本の間で触るファイルの重なりは 0（`doc/COMPAT_ARCHITECTURE.md` §8 の追記と網羅台帳の別々の行だけ）。**約束**: どの spec も `Cargo.toml`・`Cargo.lock` を触らない（依存の席は空き＝`/release 0.3.0` の版上げは C40 の全部の着地の後）。⑤ はこのウェーブで Win32 のメニュー（`crates/areka/src/menu/win32.rs`）を外さず、`crates/tool-bindings/src/areka.txt`・`crates/areka/src/bindings.rs`・`main.rs`・`thread_roles.rs` に触らない（Win32 を外すなら ① の着地の後）。① は `crates/areka/src/menu/` と `crates/areka-reactor/` に触らない（窓は `areka-reactor` の外に置く）。④ は当たりが ② のファイル（emo-text）を指したら直さずに中身を ② の brief へ申し送り、② の着地の後に直す。④ は `crates/wintf/src/ecs/dola/` に触らない（⑥ の持ち物）。④ の走りはメモリだけの観測（机・伝言・帯なし）で、現在の main で実行体を組み直し、ヒープの記録の前に開発者が仲介役を入れ直す。⑤ の実機の確かめは排他テストの机を短く取る。emo-text の新しいファイルの席は ② が持つ（`emo-text-color-glyph-reuse` はこの席のために C40 に入れない） |
+| **C41**（次の棚卸で組む） | `/release 0.3.0`（v0.3.0 の 3 本の着地の後・版の行に書いた最後の確かめは無い）。タグの後の棚卸で v0.4.0 が今の版になる。v0.4.0 の先頭の候補（棚卸55で測り直し済み）＝`tasktray-icon`（windows-reactor・✅ `reactor-popup-menu` の後＝`api.rs`・`lib.rs`・`menu/trigger.rs`・`menu/mod.rs` を分け合う）・`seriko-interval-combinations`（`seriko-animation-options` と同じウェーブに置かない）・`seriko-animation-options`・`mouse-hover-event`（`shell-hover-animation` と同じウェーブに置かない）・`scope-currentmonitor-property`・`shell-balloon-scale-setting`・`balloon-switch-missing-face`・`emo-text-color-glyph-reuse`（`balloon-scroll-fade` の着地の後＝emo-text の新しいファイルの席と `lib.rs`）・`taskbar-thumbnail`（`taskbar-button` の後）・`window-timed-directives`（待つ相手の ✅ `element-animation-easing` は 12-11 着地）。測っていない先頭＝`other-ghost-talk`・`resident-ghost-rotation`（同じウェーブに置かない） | — | — |
+
+**C40 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む＝C40 は全部 Opus）:
+
+```
+Wave C40 6本（v0.3.0 3本＋割り込み 3本）
+【本来の次の版 v0.3.0】
+Opus
+/kiro-start taskbar-button
+/kiro-start balloon-scroll-fade
+/kiro-start panic-report-log-reentry
+
+【メモリリークの調べ（v0.4.0・v0.3.0 の着地を遅らせない）】
+Opus
+/kiro-start idle-talk-growth-followup
+
+【windows-reactor（割り込み・v0.3.0 の着地を遅らせない）】
+Opus
+/kiro-start reactor-popup-menu
+
+【割り込み（後の版 v0.4.0・v0.3.0 の着地を遅らせない）】
+Opus
+/kiro-start element-animation-easing
+```
+
+### その先のウェーブ（2026-12-11 の見込み）
+
+今の版 v0.3.0 の spec だけで組んだ見込み（メモリリークの調べ・windows-reactor の席とほかの割り込みは棚卸ごとに選ぶ）。次の棚卸で測り直す。
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C41 | `/release 0.3.0` | v0.3.0 の 3 本（`taskbar-button`・`balloon-scroll-fade`・`panic-report-log-reentry`）の着地 | — |
+
+```
+Wave C41（見込み）リリース（v0.3.0 の spec は 0 本）
+【本来の次の版 v0.3.0】
+/release 0.3.0
+```
+
+### 直列の列のうち書き直した行
+
+| 列 | 触る場所 | 順 |
+|---|---|---|
+| **windows-reactor** | `crates/areka-reactor/`（新）・`crates/areka/src/menu/{trigger,win32,mod}.rs`・`crates/areka/src/main.rs`・`thread_roles.rs` | ✅ `reactor-foundation` → ✅ `reactor-popup-menu` → `reactor-settings-window`・`tasktray-icon`（✅ `reactor-popup-menu` の後＝`api.rs`・`lib.rs`・`menu/trigger.rs`・`menu/mod.rs` を分け合う・棚卸55）→ `tasktray-ghost-icon` → `tasktray-minimize`（`tasktray-balloon` は `tasktray-icon` の後ならどこでも）。`menu-thumbnail-preview`・`popup-menu-shell-look` は ✅ `reactor-popup-menu` の後。フライアウト（`shell-tooltip`・`balloon-link-hover`・`inputbox-user-input`・`balloon-communicatebox`・`readme-viewer`）は ✅ `reactor-foundation` の後で、`areka-reactor` の中の同じファイルを触るものは同じウェーブに置かない |
+
+  - **`main.rs`（956 行・棚卸㉖で 971 行・2026-10-18 は 1,000 行ちょうど＝上限）を触る spec は互いに直列**: `baseware-root-list`・✅ `user-data-root`（10-17 着地・約束を開発者が解いた後に数行触った）・✅ `write-failure-notice`（10-17 着地）・`tasktray-icon`（と、アプリの側で直す形を選んだときの ✅ `emo2-real-run-stability`〔10-23 着地・アプリの側では直さなかった〕）。`main.rs` はいま **1,000 行ちょうど**（上限・`file_length_guard`）＝次に `main.rs` を触る spec（`tasktray-icon`・`multi-ghost-runtime` など）は、最初のタスクで中身を外へ出す必要がある。
+  - **`main.rs` は 971 行**（`baseware-root-list` の後・`write-failure-notice` の後は 1,000 行ちょうど）。`write-failure-notice` は知らせの結線を新しいファイルか `boot_resolve.rs` へ置く。✅ `user-data-root` は C8 の約束で触らない形で進み、main を取り込んだ後に開発者が約束を解いて数行だけ触った（10-17 着地・974 行）。✅ `write-failure-notice`（10-17 着地）の後は **1,000 行ちょうど**（上限・`file_length_guard`）＝次に `main.rs` を触る spec（`tasktray-icon`・`multi-ghost-runtime` など）は、最初のタスクで中身を外へ出す必要がある。
+
+### spec 台帳から外した行（着地した 6 本）
+
+| spec（旧い `areka-P0-` は省略） | 段 | 何をするか | 規模 | 並び | 前提（先に着地） | Fable |
+|---|---|---|---|---|---|---|
+| `idle-talk-growth-followup`（**12-10 起票**・`idle-talk-growth` の完了時の棚卸） | バグ・区分 B | 待機のトークのたびにヒープに残る疑いの残り 3 件（説明できていない 1 回あたりの差・GPU ドライバのスレッドの確保だけの段・直した 479 B が戻っていないことの確かめ）を、`heap-map.py` を窓の前の確保も数える読みに直したうえで 15 分以内の経路つきの記録 1 本で帰属し、解放・使い回し・回収の仕組みの無い物を取り除く。完了は `areka_steps=0`、または残る段のすべてを上限のある控えか一時の高水位と根拠つきで示すこと。1 時間の走りと静かな机は使わない。記録の前に、開発者が管理者の端末でヒープの記録の仲介役を入れ直す。細部は brief　**着地で残った増える段**（次のメモリリークの調べの席の候補・持ち主と根拠は `completed/idle-talk-growth-followup/results/record.md` 8 節）: wintf の `render_surface`／`present` の 208 B の塊（持ち主は未特定）・外のドライバのスレッドの塊（引き金の areka の呼び出しは未特定）。emo-text の 87 B／224 B の塊は `balloon-scroll-fade` の brief へ申し送り済み | M（8〜14） | v0.4.0（メモリリークの調べの席で取る） | `idle-talk-growth` | − |
+| `balloon-scroll-fade` | 優先・区分 A | 自動スクロールで押し出される行のフェード（既定は無効） | S〜M（6〜9） | 文字とバルーンの列 | `balloon-scroll-arrows`（棚卸㉙で `balloon-markers` から改めた） | − |
+| `element-animation-easing`（**10-12 起票**・**覚書の段**・開発者「css イージングの範疇で、エレメントアニメーションの記述や、さくらスクリプトからエレメントにイージング指示が出せたらよいのに」「夢よりは優先度高い程度」） | その他・区分 C | dola の側だけ（2026-12-09 棚卸54で組み直した）＝dola の口 4 つ（始める・印で終える・止める・値を読む）・インスタンスの印の欄・wintf の `DolaAnimator` の口と起床の旗と刻む関数・CSS の形 3 つ（`cubic-bezier`・`steps`・`linear()`）と名前の 5 語・文字列の読み手（ukadoc に無い areka 独自）。台本の `--easing` は `window-timed-directives` の件 1 へ移した・pattern定義のコマ間は後の使い手 | M（12〜17） | v0.4.0・dola（`crates/dola/src/{easing,runtime/facade,runtime/instance_state,runtime/interpolator/mod}.rs`・`crates/wintf/src/ecs/dola/mod.rs`） | なし（先頭・dola の口の持ち主になる） | − |
+| `reactor-popup-menu`（**12-09 起票**・棚卸54・同） | 優先・区分 A | 右クリックメニューを WinUI3 の MenuFlyout で `areka-reactor` から描く（`menu/plan.rs`・各 `*_frame.rs` は今のまま・Win32 の描き方 `menu/win32.rs` は移し終えたら外す＝ランタイムの無い機械の予備に残すかは要件の議題）。先進坑の問い（操作とキーボード・見た目・重なりの順・入れ子と中身）を引き取った | M（10〜14） | windows-reactor の列（`crates/areka/src/menu/{trigger,win32,mod}.rs`） | `reactor-foundation` | − |
+| `taskbar-button`（**12-10 起票**・`/kiro-discovery`・区分 A） | v0.3.0・区分 A（開発者が起票を頼んだ） | タスクバーにボタンをちょうど 1 つ出す。キャラクターとは別の見えない窓を areka 全体で 1 枚持ち、アプリ用のアイコンを付け、題名は「areka」に固定する。右クリックで OS が出すメニューの「ウィンドウを閉じる」を正規の終了の道へ渡す。キャラクターとバルーンの窓はツールウィンドウのまま（`WS_EX_APPWINDOW` を禁じる今の檻を守る）。縮小図・ジャンプリスト・左クリックの動きは入れない | S〜M（6〜12） | v0.3.0・`main.rs` を触る spec とは直列（窓は新しいファイル・`main.rs` は呼び出しだけ） | ✅ `areka-P0-app-icon` | − |
+| `panic-report-log-reentry`（**12-07 起票**・`windows-rs-boundary-prep` の完了の棚卸・`/kiro-discovery`） | バグ・区分 B | 記録の層の中で panic が起きると、本体の panic の受け手（`panic_report.rs`）の `error!` が同じ層へ入り直して固まるおそれがある。受け手が固まらず知らせのファイルを残して前の受け手まで進むようにし、決定論のテストで固定する（直し方は要件の議題）。細部は brief | S（4〜6） | v0.3.0（次の版） | ✅ `windows-rs-boundary-prep` | − |
+
+### 旧「直接修正候補」の頭書き
+
+> **2026-12-11 棚卸55で直したもの**: なし（すぐ直せる形の古い記述は見つからなかった）。版の段から公開済みの v0.2.0 の行を外し、まだ版の行に無かった 2 本（`balloon-switch-missing-face`・`emo-text-color-glyph-reuse`）を v0.4.0 の行へ置き、直列の列の着地済みの印と windows-reactor の列の順（`tasktray-icon` は `reactor-popup-menu` の後）を直した。
+>
+> **直さずに各 spec へ渡したもの**: clippy の赤 2 件（✅ `idle-talk-growth`・✅ `reactor-foundation` の実装の記録＝触っていない束縛のクレートの使われない定義）を `clippy-199-lints` の brief の申し送りへ。網羅台帳 `assets.toml` の `always` の行の注記の古い持ち主と、`endtalk`・`starttalk`・`\e` の行の文言は `seriko-interval-combinations` の要件の段で直す（同 brief の棚卸55の節）。`tools/perf` の道具の頭書きの `spec:` の行は 18 本に共通の書き方なので、1 本だけは直していない。
+>
+> **2026-12-09 棚卸54で直したもの・渡したもの**の全文は history「2026-12-11 棚卸55退避」の旧「直接修正候補」の頭書き。それより前は、そこから辿る。
+
+### 旧「棚卸55の裁定」
+
+
+> 棚卸54（2026-12-09・main `57d06c26`）の後に C39 の 6 本（`text-reveal-fade`・`currentghost-property-tree`・`defaultx-canon`・`hdr-active-color-mode`・`idle-talk-growth`・`reactor-foundation`）が全部着地し、v0.2.0（12-09）と v0.2.1（12-10）のタグが付いた。その間に 4 本を起票した（`taskbar-button`〔v0.3.0〕・`taskbar-thumbnail`〔v0.4.0〕・完了の棚卸の `balloon-switch-missing-face`・`emo-text-color-glyph-reuse`）。
+
+1. **測り直した範囲**: 14 本＝今の版 v0.3.0 の 3 本（`taskbar-button`・`balloon-scroll-fade`・`panic-report-log-reentry`）・メモリリークの調べの席の `idle-talk-growth-followup`・版の行に無かった新しい 2 本・windows-reactor の席の `reactor-popup-menu`・`tasktray-icon`・割り込みの候補 6 本（`element-animation-easing`・`scope-currentmonitor-property`・`seriko-interval-combinations`・`seriko-animation-options`・`mouse-hover-event`・`shell-balloon-scale-setting`）。brief を書いたのは 11 本（変わらなかった 3 本＝`panic-report-log-reentry`・`element-animation-easing`・`mouse-hover-event`）。速い道は使っていない（棚卸54の見込みに無い `taskbar-button` が v0.3.0 に入ったため）。
+2. **残り物の仕分け**: 道具（`leftovers.py`）が 323 行を抜き出し、進め役が直に読んだ。新しく渡すのは clippy の赤 2 件だけ（`clippy-199-lints` へ）。揺れる試験 2 件は `areka-test-parallel-flakes` の件 6・件 7 に、`balloon-switch-missing-face`・`emo-text-color-glyph-reuse` は完了の棚卸で起票済み、`defaultx-canon` の見え方の 3 件は開発者へ報告済み。
+3. **すぐ直したもの**: 「直接修正候補」の頭書きのとおり（コードと文書の直しは 0）。
+4. **版の段**: 公開済みの v0.2.0 の行を外した（history の退避）。新しい 2 本は v0.4.0 へ＝`balloon-switch-missing-face` は致命的でないバグ（そのスコープのバルーンの絵が欠けるだけで落ちない）なので次の版、`emo-text-color-glyph-reuse` は使い手の `text-reveal-dance` と同じ版。どちらも開発者が別の版にしたければ動かしてよい。
+5. **ウェーブ C40**（6 本・全部 Opus）: v0.3.0 の先頭 3 本は互いに触るファイルが重ならないので全部取った（並びはぶら下がる数で `taskbar-button`〔`taskbar-thumbnail` が待つ〕→ 区分 A の `balloon-scroll-fade` → 区分 B の `panic-report-log-reentry`）。メモリリークの調べの席は `idle-talk-growth-followup`（v0.4.0・`idle-talk-growth` の残る段 3 件）、windows-reactor の席は `reactor-popup-menu`（ぶら下がる spec が最も多い）。残る 1 席の割り込みは、ぶら下がる数の多い `element-animation-easing`（`window-timed-directives`・`text-reveal-dance` が待つ）を `seriko-interval-combinations`（`shell-hover-animation` が待つ）より先に取った。
+6. **取らなかった先頭**: `tasktray-icon`（`reactor-popup-menu` と `areka-reactor` の `api.rs`・`lib.rs`、本体の `menu/trigger.rs`・`menu/mod.rs` を分け合う＝その後）・`emo-text-color-glyph-reuse`（`balloon-scroll-fade` と emo-text の新しいファイルの席と `lib.rs` を分け合う）・ほかの v0.4.0 の先頭（`seriko-interval-combinations`・`seriko-animation-options`・`mouse-hover-event`・`scope-currentmonitor-property`・`shell-balloon-scale-setting`・`balloon-switch-missing-face`）は 6 席が埋まったため。
+7. **v0.3.0 の残り**: C40 で 3 本とも着地すれば spec は 0 本＝C41 で `/release 0.3.0`（版の行に書いた最後の確かめは無い）。割り込みは v0.3.0 の着地のウェーブ数を増やさない。
+8. **Fable/Opus**: Fable は 0 本。いちばん近かったのは `tasktray-icon`（上流の windows-reactor に右クリックの受け口が無く、先に宣言する上流のメニューか自前の MenuFlyout かを選ぶ骨格の分かれ道）だが、上流のソースで比べられる具体の 2 案なので Opus。`reactor-popup-menu` は ✅ `reactor-foundation` の平らな MenuFlyout の部品を広げるだけ（先例のある口に足す）なので Opus。
+9. **見つけた穴**: ⑴ `tasktray-icon` の範囲の一部（アイコンを出す・切り替えで残る・止めると消える・Explorer の起こし直しで戻る）は ✅ `reactor-foundation` が済ませた。上流には右クリックとダブルクリックの受け口が無い（同 brief） ⑵ `taskbar-button` を足すと、`/F` なしの `taskkill` で各ゴーストの閉じる道と新しい窓の閉じる道の両方が走る＝二重の閉じが断られることを要件で確かめる ⑶ `reactor-popup-menu` と `taskbar-button` は、前者が Win32 のメニューを外し後者が本体の束縛を足すときだけ重なる（C40 の約束で外した） ⑷ `idle-talk-growth-followup` は今の main（reactor のスレッドと通知領域のアイコンが待機に入った）で実行体を組み直してから測る ⑸ `shell-balloon-scale-setting` は `author_dpi` を外す決めになると emo-text に触る（そのときは `balloon-scroll-fade` の着地の後）。
+10. **開発者の決め（どれもウェーブを止めない）**: ⑴ 新しい 2 本の版（推奨＝どちらも v0.4.0） ⑵ `idle-talk-growth-followup` のヒープの記録の前に、管理者の端末でヒープの記録の仲介役を入れ直すこと。
