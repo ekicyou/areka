@@ -34,7 +34,7 @@
 
 ### Out of Boundary
 - reactor のスレッド・橋・帳簿・土台の起動と停止・Windows App Runtime の在否の確かめ（`reactor-foundation` の持ち物。`foundation.rs`・`ledger.rs`・`bridge.rs`・`app.rs`・`notify_icon.rs`・`runtime_check.rs` は触らない）。
-- 計画の作り方・枠・項目名の照会・押した後の動き（`plan.rs`・`captions.rs`・`*_frame.rs`）。
+- 計画の作り方・枠・項目名の照会・押した後の動き（`plan.rs`・`captions.rs`・`*_frame.rs`）。`plan.rs` には案内の項目を先頭に足す口（`with_leading_item`）だけを足し、`build` は変えない。
 - `menu/win32.rs` の中身と `crates/areka/src/bindings.rs`・`crates/tool-bindings/src/areka.txt`（ウェーブ C40 の約束）。
 - `Cargo.toml`・`Cargo.lock`・`main.rs`・`thread_roles.rs`（ウェーブ C40 の約束）。
 - `MenuRequest` を通知領域の呼び手へ広げること（`tasktray-icon`）。
@@ -145,7 +145,10 @@ crates/areka/src/menu/
 ├── reactor_show_tests.rs        # 新
 ├── trigger.rs                   # 分かれ道へ渡す・finish の 2 分割・menu_shown の via・Win32 の道の門
 ├── mod.rs                       # MenuDesk の欄・系の登録・離しの門
-└── shortcut.rs                  # キーの門
+├── shortcut.rs                  # キーの門
+├── runtime_guide.rs             # 新: Windows App Runtime の案内（項目を足す条件・ダイアログの文言・ページを開く）
+├── runtime_guide_tests.rs       # 新
+└── plan.rs                      # 先頭に項目を 1 つ足す口（with_leading_item）
 crates/areka/src/reactor/
 ├── mod.rs                       # ReactorPumped の再公開
 ├── trial.rs                     # 記述の型の追随・確かめの筋書き probe
@@ -170,7 +173,8 @@ crates/areka/tests/
 - `crates/areka/src/reactor/trial.rs`・`env.rs` — 記述の型の追随と筋書き `probe`。
 - `crates/areka/tests/reactor_real_run.rs` — 前面の欄の追随（`pick` は「前面が戻る」を確かめる）と probe の走り。
 - `crates/areka/src/menu/trigger_*_tests.rs` — `menu_shown` の `via`・Win32 の道の門。
-- `README.md`・`dist/README.txt` — メニューの見た目の 2 行。
+- `crates/areka/src/menu/plan.rs` — `MenuPlan::with_leading_item(label, frame, action) -> MenuPlan`（先頭に項目と区切り線を足し、id は今の最大＋1）。並べ方（`build`）は変えない。
+- `README.md`・`dist/README.txt` — メニューの見た目の 2 行と、Windows App Runtime の無い機械でのメニューの先頭の案内。
 - 着地のとき（`/kiro-complete` の文書の段）: `.kiro/steering/tech.md`（205 行の「右クリックメニューは OS ネイティブ」）・`structure.md`（289・298・465 行）・`roadmap.md`（生きている決まり 6・windows-reactor の列の「emo2 の台詞で伝える」）・`popup-menu-shell-look` の brief（件 11・12 の書き返し）。
 
 ### 束縛に足す名前（`areka-reactor.txt`）
@@ -284,6 +288,12 @@ stateDiagram-v2
 | 9.4 | 無い道の実機 | E2E | `AREKA_REACTOR_RUNTIME=absent` | — |
 | 9.5 | 件 11・12 の書き返し | 文書 | `popup-menu-shell-look` の brief | — |
 | 9.6 | 説明書 | 文書 | `README.md`・`dist/README.txt` | — |
+| 10.1・10.2 | 案内を足す条件 | RuntimeGuide・ReactorShow | `guide_wanted(&FallbackReason)`・`with_leading_item` | 道の分かれ目 |
+| 10.3 | ほかの項目を変えない | Plan | `with_leading_item`（id は最大＋1） | — |
+| 10.4 | ダイアログの文言 | RuntimeGuide | `guide_text(&UnavailableReason)` | — |
+| 10.5 | UI スレッドの外 | RuntimeGuide | 専用のスレッド `runtime-guide` | — |
+| 10.6・10.7 | ページを開く・失敗の記録 | RuntimeGuide | `areka_session` の OS の開く口・`runtime_guide_open_failed` | — |
+| 10.8 | 抑える設定 | RuntimeGuide | `alert::suppressed()` | — |
 
 ## Components and Interfaces
 
@@ -586,6 +596,32 @@ pub(crate) struct MenuDesk {
 - `on_char_release`: 先頭で `areka_input::hold::take_swallowed_release(state)` が真なら `false` で戻る（`trace!`・`menu_release_ignored`・`reason=swallowed_by_menu`）。
 - テストの差し替え口 `use_spawn_win32_for_test` を `use_to_screen_for_test` と同じ形で足す。
 
+#### RuntimeGuide（`crates/areka/src/menu/runtime_guide.rs`）
+
+| Field | Detail |
+|-------|--------|
+| Intent | Windows App Runtime の無い（版が古い）機械の Win32 のメニューの先頭に案内の項目を足し、選ばれたらダイアログで知らせてダウンロードのページを開く |
+| Requirements | 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 10.8 |
+
+**Contracts**: Service [x]
+
+```rust
+/// 逃げた理由が案内を要するか（純粋）: Unavailable(RuntimeMissing | RuntimeTooOld) だけ真。
+pub(crate) fn guide_wanted(reason: &FallbackReason) -> bool;
+/// ダイアログの題と本文（純粋）。
+pub(crate) fn guide_text(reason: &UnavailableReason) -> (String, String);
+/// 計画の先頭に案内の項目を足す（guide_wanted が真のときだけ ReactorShow が呼ぶ）。
+pub(crate) fn add_guide(plan: MenuPlan, reason: UnavailableReason) -> MenuPlan;
+```
+- 足す所: `reactor_show` が Win32 へ逃げる直前（`begin` の `Win32(reason)`・`poll_menu_outcome` の `Fallback(Unavailable(r))`）。`ReadyMenu.plan` を `add_guide` で差し替えてから `spawn_win32`。WinUI3 の道と、ほかの理由の逃げでは足さない。
+- 項目名は `Windows App Runtime の案内...`（Win32 の綴り・`&` 無し）。動作（`MenuAction`）は World を触らず、専用のスレッド `runtime-guide` を起こして `areka_session::alert::ask_yes_no(題, 本文, alert::suppressed())` を出し、「はい」なら `areka_session` の OS の開く口（説明書を開く `ShellExecuteEx` の口・COM の初期化つき）で下の URL を開く。開けなければ `runtime_guide_open_failed`（`error!`）。新しい束縛は足さない（ウェーブ C40 の約束）。
+- URL: `https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads`（Microsoft の公式のダウンロードのページ・開く人の言語に合わせて切り替わる・版が上がっても変わらない）。定数 1 つ。
+- 文言は下の「案内のダイアログの文言」のとおり（`guide_text` の決定論テストで固定する）。
+
+**案内のダイアログの文言**（設計討議で確定する）
+
+（議題の答えで書き込む）
+
 ### 確かめ
 
 #### Probe と実機（`reactor/trial.rs`・`env.rs`・`tests/reactor_real_run.rs`・`tests/reactor_menu_real_run.rs`）
@@ -644,6 +680,7 @@ pub(crate) struct MenuDesk {
 
 ### Unit Tests（決定論・全体テストに入る）
 - `describe_tests.rs`: 計画の 3 種の要素が同じ順・同じ id・同じ `enabled`／`checked` で写る／子 0 の使えない見出しがそのまま写る／`bounds` が記述に載る／`parse_label` の `&` の表（`&X`・`&&`・`&&&X`・末尾の `&`・2 つ目の `&`・`&` 無し・全角の文字）。
+- `runtime_guide_tests.rs`: `guide_wanted` の理由ごとの真偽／`add_guide` の後の計画（先頭が案内・次が区切り線・案内の id が最大＋1・ほかの項目の順と id と動作が同じ）／`guide_text` の無い・版が古い〔見つけた版が本文に出る〕の 2 通り。`reactor_show_tests.rs` に、「使えない（無い）」で逃げたときだけ `spawn_win32` に渡る計画の先頭が案内であること。
 - `reactor_show_tests.rs`（純粋）: `route` の 5 つの入力（無い・起動中・使える・使えない〔理由ごと〕・止まった）と `outcome_step` の 5 つの結果。
 - `reactor_show_tests.rs`（World・`OutcomeSource::Fake`・`spawn_win32` の差し替え）: 起動中に送ったときは門が開いたままで、「使える」を見た刻みで閉じる／結果が届くまで `in_flight` と門が立ち、届いたら倒れる／`Selected` で動作がちょうど 1 回・`menu_selected`／`Dismissed` で動作なし・`menu_dismissed`／`Failed` で `menu_display_failed`（error）の後に `spawn_win32` が同じ計画と点で 1 回／`Unavailable` で `menu_fallback` が初回 warn・2 回目 debug／`Stopped` で動作も Win32 も無く旗が倒れる／開いている間に窓を消すと close が 1 回だけ送られ、後の `Selected` は `menu_window_gone`／開いている間の右の離しは `menu_release_ignored`／`menu_shown` に `via=winui3`。
 - `hold_tests.rs`: 取っ手で閉じて落として開く／閉じている間の押しは飲まれ、門が開いた後の離しが捨てられる／門が開いている間の新しい押しで飲む印が消える／閉じている間 `send_mouse` が送らない（受け口に何も来ない）。
