@@ -106,8 +106,8 @@
   - _Dispatch: mechanical — 設計の Testing Strategy が期待の値を与えている_
   - _Requirements: 1.2, 1.3, 1.5, 1.7, 2.2, 2.3, 6.6, 8.1, 8.3, 8.5_
 
-- [ ] 4. 本体への結線
-- [ ] 4.1 起動と終わりの所でタスクバー用の窓を作り、壊れたことを記録する
+- [x] 4. 本体への結線
+- [x] 4.1 起動と終わりの所でタスクバー用の窓を作り、壊れたことを記録する
   - `main.rs` の `register_systems` の直後（`prepare_ghost_windows` より前）に `taskbar_button::install(world)` を、`app.run()` の直後に `taskbar_button::note_after_run(world)` を、それぞれ 1 行で足す（`mod` の行と合わせて 3 行・判定は持たない）
   - `main.rs` の行数は 1,000 行の内（703 行前後）に収める
   - 完了の姿: 本体が組め、`main.rs` の本文を読む構造の試験（`readonly_body_tests`・`zorder_wiring_tests`・`main_winapp_log_tests`）と 1 ファイル 1,000 行の番人が書き換えずに緑のまま

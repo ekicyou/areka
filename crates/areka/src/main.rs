@@ -197,6 +197,7 @@ fn main() -> Result<()> {
     roots::install(app.world().borrow_mut().world_mut());
     readonly::install(app.world().borrow_mut().world_mut());
     install::startup::install(app.world().borrow_mut().world_mut(), startup_install);
+    taskbar_button::install(app.world().borrow_mut().world_mut());
 
     // 起動の文脈と起動入力の作り口（本番版）を据える（切替と右クリックメニューの「ゴースト」枠が読む）。
     install_boot_context(
@@ -265,6 +266,7 @@ fn main() -> Result<()> {
     // `main` 所有のブロッキングメッセージループ。窓が 0 になっても戻らず、`app_exit::quit_app` の
     // 終了の指示で `run()` が戻る。失敗でも後始末は通すので `?` で抜けない。
     let run = app.run();
+    taskbar_button::note_after_run(app.world().borrow_mut().world_mut());
     // 溜まった要求を即座に "shutting down" で返すため、`begin_close` より前に外す。
     mcp::close(app.world().borrow_mut().world_mut());
     let run_ok = run.is_ok();
