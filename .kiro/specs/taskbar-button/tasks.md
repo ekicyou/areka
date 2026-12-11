@@ -42,7 +42,7 @@
   - _Dispatch: mechanical — 設計が記録・席・渡し先の形を与えている_
   - _Requirements: 3.2, 3.3, 3.4, 3.5, 3.7_
 
-- [ ] 2.3 切替の続きが、閉じた後の席を起こさないようにする
+- [x] 2.3 切替の続きが、閉じた後の席を起こさないようにする
   - `ghost_switch_between` の `boot_target` の頭で `boot_withheld_for_close(world, plan.seat)` を見て、真なら `info!(event="ghost_switch_boot_withheld_for_close", seat=…, ghost=…)` を残して起こさずに戻る（1 か所）
   - 展開の途中で終えたときの書庫と返信端の始末は今の終了の門に任せ、名簿は書き戻さない
   - 完了の姿: 閉じていない席では今どおり起こし、既存の `ghost_switch_between_tests` ほか切替の試験が書き換えずに緑のまま
@@ -155,3 +155,7 @@
   - _Depends: 5.3_
   - _Dispatch: standard — 実機の走りと記録の照らし合わせ_
   - _Requirements: 3.5, 5.1, 5.2, 8.4_
+
+## Implementation Notes
+- `ghost_switch_between.rs` の `BootPlan`・`BetweenHold` は `pub(super)` で、`seat_closing_taskbar_tests.rs` からは `resume_between` を組めない。2.5 の「門で起こさない」の試験は `ghost_switch*` 側の兄弟ファイルに置くか、試験用の `pub(crate)` の組み立て口を足す。
+- `seat_closing::notice_tests::close_all_the_last_seat_and_the_app_end_tell_no_one` が並列の負荷の下で 1 回落ち、単独では 3/3 緑（この spec の差分の前から在る時間の揺れ。完了の棚卸で扱う）。
