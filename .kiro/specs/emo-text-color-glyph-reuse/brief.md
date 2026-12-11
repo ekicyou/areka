@@ -52,3 +52,11 @@
 - 優先度の区分: A（開発者が `text-reveal-fade` の 8.1 の裁定で起票を頼んだ）。
 - 要件定義のモデル: Opus（覚える場所は emo-text の UI スレッドの中・新しいクレートの境界も並行の保証も無い）。
 - 見つけた穴: 無し。
+
+## 申し送り（balloon-scroll-fade より）
+
+- 件 1（`idle-talk-growth-followup` から `balloon-scroll-fade` へ申し送られ、`balloon-scroll-fade` では行の記録を範囲の外に置いたので直していない）: トークを重ねると、行の記録の閉包の下の `CreateBitmap` から確保される GPU ドライバの 87 B の対と D2D の 224 B が解放されずに増える。場所は `viewbox_draw_record.rs` の `bake_tile`・`dot_bitmap`、`viewbox_draw_fade.rs` の `bake_fade_tile`、`viewbox_draw_glyphs.rs` の `to_art`、それに `marker_surface.rs` の `MarkerSurface::draw` が呼ぶ `marker_bitmap`。この spec の「絵を覚えて使い回す」と同じファイル・同じ形なので、ここで一緒に見る論点として渡す。
+- 見直しが要る論点: 記録し直しの回数そのものを減らせるか。減らせなければ、捨てた行の絵・フェードの絵を寸ごとの上限つきの控えへ戻して使い回すか。矢印は同じ `Arc<MarkerImage>` の絵を持ち続けるか（行の側の `marker_bitmap_for` と同じ形）。
+- 檻の形の案: 温めの後の同じトークで `CreateBitmap` を呼ぶ回数を明示の数で固定し、1 つ足すと赤になる較正を持たせる。効きは経路つきのヒープの記録（`tools/perf/talk-rig.ps1 -WithStack`）で 87 B と 224 B の生き残りの数を比べて決める。
+- 根拠: `.kiro/specs/completed/balloon-scroll-fade/brief.md` の「申し送り（idle-talk-growth-followup より）」、`.kiro/specs/completed/idle-talk-growth-followup/results/record.md` の 4 節の項目 1・5 節の判定表の 87 B と 224 B の行・6 節の直す相手の一覧の 1。
+- `balloon-scroll-fade` で変わった事実: 押し出された行は行の節ごと「薄れの台帳」へ移り、命令の列を凍らせたまま節の不透明度だけで薄れる（記録し直さない）。押し出された行の絵の寿命は台帳の期限まで延びる（`viewbox_draw_scroll_fade.rs`）。
