@@ -326,3 +326,51 @@ fn unsubscribe_forgets_name() {
     }
     assert_eq!(mgr.id_to_name.len(), 1);
 }
+
+// =====================================================================
+// 持つ値の表
+// =====================================================================
+
+#[test]
+fn held_value_written_and_read_for_unsubscribed_variable() {
+    let mut mgr = SubscriptionManager::new();
+    assert_eq!(mgr.held_value("x"), None);
+    mgr.record_value("x", EvaluatedValue::Float(1.0));
+    assert_eq!(mgr.held_value("x"), Some(&EvaluatedValue::Float(1.0)));
+    mgr.record_value("x", EvaluatedValue::Float(2.0));
+    assert_eq!(mgr.held_value("x"), Some(&EvaluatedValue::Float(2.0)));
+}
+
+#[test]
+fn held_values_survive_unsubscribe() {
+    let mut mgr = SubscriptionManager::new();
+    let id = mgr.subscribe("x");
+    mgr.record_values(&HashMap::from([(
+        "x".to_string(),
+        EvaluatedValue::Integer(7),
+    )]));
+    mgr.unsubscribe(id).unwrap();
+    assert_eq!(mgr.held_value("x"), Some(&EvaluatedValue::Integer(7)));
+}
+
+#[test]
+fn record_values_writes_frozen_value_of_subscribed_variable() {
+    let mut mgr = SubscriptionManager::new();
+    mgr.subscribe("x");
+    mgr.record_values(&HashMap::from([
+        ("x".to_string(), EvaluatedValue::Float(3.0)),
+        ("y".to_string(), EvaluatedValue::Float(4.0)),
+    ]));
+    assert_eq!(mgr.held_value("y"), Some(&EvaluatedValue::Float(4.0)));
+    let changed = mgr.diff_and_update(|_| None);
+    assert_eq!(changed, vec![(0, EvaluatedValue::Float(3.0))]);
+}
+
+#[test]
+fn record_value_writes_frozen_value_of_subscribed_variable() {
+    let mut mgr = SubscriptionManager::new();
+    mgr.subscribe("x");
+    mgr.record_value("x", EvaluatedValue::Float(5.0));
+    let changed = mgr.diff_and_update(|_| None);
+    assert_eq!(changed, vec![(0, EvaluatedValue::Float(5.0))]);
+}

@@ -103,6 +103,7 @@ fn make_instance(start_ms: i64) -> StoryboardInstance {
         loop_offset_max: TimeSpan::ZERO,
         loop_offset_easing: EasingFunction::Named(EasingName::Linear),
         trigger_states: Vec::new(),
+        direct_tag: None,
     }
 }
 
@@ -603,5 +604,85 @@ fn easing_overshoot_is_clamped_to_variable_range() {
     assert_eq!(
         mgr.evaluate("n", at_ms(300), &instances),
         Some(EvaluatedValue::Integer(0))
+    );
+}
+
+fn make_direct_instance(start_ms: i64, tag: u64) -> StoryboardInstance {
+    StoryboardInstance {
+        direct_tag: Some(tag),
+        ..make_instance(start_ms)
+    }
+}
+
+#[test]
+fn removing_one_variable_keeps_other_variables_of_the_group() {
+    let mut mgr = TimelineManager::new();
+    mgr.insert_entries(1, &make_float_compiled_storyboard("x", 0.0, 100.0, 0, 1000));
+    mgr.insert_entries(1, &make_float_compiled_storyboard("y", 0.0, 10.0, 0, 1000));
+    let mut instances = BTreeMap::new();
+    instances.insert(1, make_instance(0));
+
+    mgr.remove_variable_entry(1, "x");
+
+    assert_eq!(mgr.evaluate("x", at_ms(500), &instances), None);
+    assert!(!mgr.has_live_entry("x"));
+    assert_eq!(
+        mgr.evaluate("y", at_ms(500), &instances),
+        Some(EvaluatedValue::Float(5.0))
+    );
+    assert!(mgr.has_live_entry("y"));
+    assert_eq!(mgr.variable_names().collect::<Vec<_>>(), vec!["y"]);
+    assert!(mgr.has_entries(1));
+
+    mgr.remove_variable_entry(1, "y");
+    assert!(!mgr.has_entries(1));
+    assert_eq!(mgr.variable_names().count(), 0);
+}
+
+#[test]
+fn removing_one_variable_keeps_other_groups_on_that_variable() {
+    let mut mgr = TimelineManager::new();
+    mgr.insert_entries(1, &make_float_compiled_storyboard("x", 0.0, 100.0, 0, 1000));
+    mgr.insert_entries(2, &make_float_compiled_storyboard("x", 5.0, 6.0, 0, 1000));
+    let mut instances = BTreeMap::new();
+    instances.insert(1, make_instance(0));
+    instances.insert(2, make_instance(0));
+
+    mgr.remove_variable_entry(2, "x");
+
+    assert!(mgr.has_live_entry("x"));
+    assert_eq!(
+        mgr.evaluate("x", at_ms(500), &instances),
+        Some(EvaluatedValue::Float(50.0))
+    );
+}
+
+#[test]
+fn not_started_direct_entry_emits_nothing() {
+    let mut mgr = TimelineManager::new();
+    mgr.insert_entries(1, &make_float_compiled_storyboard("x", 5.0, 6.0, 0, 1000));
+    let mut instances = BTreeMap::new();
+    instances.insert(1, make_direct_instance(1000, 7));
+
+    assert_eq!(mgr.evaluate("x", at_ms(500), &instances), None);
+    assert_eq!(
+        mgr.evaluate("x", at_ms(1500), &instances),
+        Some(EvaluatedValue::Float(5.5))
+    );
+}
+
+#[test]
+fn not_started_direct_entry_does_not_hide_earlier_candidate() {
+    // 文書の変化（gid 1）も始まる前なので、その出発点が候補に残る
+    let mut mgr = TimelineManager::new();
+    mgr.insert_entries(1, &make_float_compiled_storyboard("x", 0.0, 1.0, 0, 2000));
+    mgr.insert_entries(2, &make_float_compiled_storyboard("x", 5.0, 6.0, 0, 1000));
+    let mut instances = BTreeMap::new();
+    instances.insert(1, make_instance(1200));
+    instances.insert(2, make_direct_instance(1500, 7));
+
+    assert_eq!(
+        mgr.evaluate("x", at_ms(1000), &instances),
+        Some(EvaluatedValue::Float(0.0))
     );
 }
