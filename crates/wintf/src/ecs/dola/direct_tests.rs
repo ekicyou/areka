@@ -1,6 +1,8 @@
 //! `DolaAnimator` の直接の変化の口が dola と同じ結果を返し、起床の旗を立てるかの決定論テスト。
 
-use dola::runtime::{DirectRejection, DirectRequest, DirectTarget, DolaRuntime, RuntimeError};
+use dola::runtime::{
+    DirectRejection, DirectRequest, DirectTarget, DolaRuntime, EvaluatedValue, RuntimeError,
+};
 use dola::time::testing::at_ms;
 
 use super::*;
@@ -84,4 +86,91 @@ fn the_three_requests_mark_the_anim_wake() {
 
     animator.stop_variable("x", at_ms(10));
     assert!(anim_marked(), "stop_variable");
+}
+
+fn world_at(time_ms: i64) -> (bevy_ecs::world::World, bevy_ecs::entity::Entity) {
+    let mut world = bevy_ecs::world::World::new();
+    world.insert_resource(FrameTime(at_ms(time_ms)));
+    let entity = world.spawn(DolaAnimator::new()).id();
+    (world, entity)
+}
+
+fn animator(
+    world: &mut bevy_ecs::world::World,
+    entity: bevy_ecs::entity::Entity,
+) -> bevy_ecs::world::Mut<'_, DolaAnimator> {
+    world.get_mut::<DolaAnimator>(entity).unwrap()
+}
+
+#[test]
+fn a_change_started_mid_frame_is_readable_in_the_same_frame() {
+    let (mut world, entity) = world_at(500);
+
+    animator(&mut world, entity)
+        .start_direct(request("x", 0))
+        .unwrap();
+    tick_dola_animators_in_world(&mut world);
+
+    assert_eq!(
+        animator(&mut world, entity).value("x"),
+        Some(&EvaluatedValue::Float(0.5))
+    );
+}
+
+#[test]
+fn a_zero_length_change_reads_its_end_value_in_the_same_frame() {
+    let (mut world, entity) = world_at(500);
+    let mut zero = request("x", 0);
+    zero.start_time = at_ms(500);
+    zero.end_time = at_ms(500);
+
+    animator(&mut world, entity).start_direct(zero).unwrap();
+    tick_dola_animators_in_world(&mut world);
+
+    assert_eq!(
+        animator(&mut world, entity).value("x"),
+        Some(&EvaluatedValue::Float(1.0))
+    );
+}
+
+#[test]
+fn each_tick_marks_the_anim_wake_until_nothing_runs() {
+    let _guard = crate::ecs::world::TICK_WAKE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    let (mut world, entity) = world_at(500);
+    animator(&mut world, entity).subscribe("x");
+    animator(&mut world, entity)
+        .start_direct(request("x", 0))
+        .unwrap();
+    tick_wake::take(at_ms(0));
+
+    tick_dola_animators_in_world(&mut world);
+    assert!(anim_marked(), "途中の刻み");
+
+    world.insert_resource(FrameTime(at_ms(1000)));
+    tick_dola_animators_in_world(&mut world);
+    assert!(anim_marked(), "終わりの値を出した刻み");
+
+    world.insert_resource(FrameTime(at_ms(1500)));
+    tick_dola_animators_in_world(&mut world);
+    assert!(!anim_marked(), "変化が無くなった後の刻み");
+}
+
+#[test]
+fn without_frame_time_nothing_ticks_and_an_error_is_logged() {
+    let (mut world, entity) = world_at(500);
+    world.remove_resource::<FrameTime>();
+    animator(&mut world, entity)
+        .start_direct(request("x", 0))
+        .unwrap();
+
+    let ((), events) = log_capture_kit::capture(|| tick_dola_animators_in_world(&mut world));
+
+    let errors = events
+        .iter()
+        .filter(|e| e.level == tracing::Level::ERROR)
+        .count();
+    assert_eq!(errors, 1, "{events:?}");
+    assert_eq!(animator(&mut world, entity).value("x"), None);
 }

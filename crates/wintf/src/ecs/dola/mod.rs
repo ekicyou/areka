@@ -1,7 +1,8 @@
 //! DolaAnimator — dola ランタイムの ECS Component ラッパー。
 //!
 //! `DolaRuntime` をエンティティごとに所有し、フレーム単位で一括 tick する。
-//! `tick_dola_animators` System により全エンティティを `Res<FrameTime>` で駆動する。
+//! `tick_dola_animators` System か `tick_dola_animators_in_world` により全エンティティを
+//! `FrameTime` で駆動する。
 //!
 //! # 安全性
 //!
@@ -14,6 +15,7 @@
 
 use bevy_ecs::component::Component;
 use bevy_ecs::system::{Query, Res};
+use bevy_ecs::world::{Mut, World};
 use dola::runtime::{
     DirectRequest, DolaRuntime, EvaluatedValue, RuntimeError, StartResult, TriggerResult,
     UpdateResult,
@@ -179,13 +181,15 @@ impl std::fmt::Debug for DolaAnimator {
 
 /// 全 DolaAnimator を一括 tick する System。
 ///
-/// Update スケジュール先頭に配置し、消費者システムは
-/// `.after(tick_dola_animators)` で順序依存を宣言する。
+/// 置き場は、アニメータの口（`start_direct` など）を呼ぶ系より後・値を読んで窓へ書く系より
+/// 前。口より前に置くと、同じフレームで始めた変化が次のフレームまで出ない。消費者システムは
+/// `.after(tick_dola_animators)` で順序依存を宣言する。フレームの処理の途中から刻むなら
+/// [`tick_dola_animators_in_world`] を使う。同じフレームでこの係とその関数の両方を走らせない。
 ///
 /// # スケジュール配置
 ///
 /// ```rust,ignore
-/// app.add_systems(Update, tick_dola_animators);
+/// app.add_systems(Update, my_requester.before(tick_dola_animators));
 /// app.add_systems(Update, my_consumer.after(tick_dola_animators));
 /// ```
 ///
@@ -202,9 +206,28 @@ impl std::fmt::Debug for DolaAnimator {
 /// 子の起動に失敗したトリガ（[`TriggerResult::Error`]）は、ここで `error!`（親・子・
 /// エラー）に記録する。dola は結果を返すだけで記録しない（記録は呼び手の境目）。
 pub fn tick_dola_animators(mut query: Query<&mut DolaAnimator>, frame_time: Res<FrameTime>) {
+    tick_all(query.iter_mut(), frame_time.0);
+}
+
+/// 全 DolaAnimator を `FrameTime` で一括 tick する、フレームの処理の途中から呼べる関数。
+///
+/// 呼び手は 1 フレームに 1 回、アニメータの口を呼ぶ所より後・値を読んで窓へ書く所より前で
+/// 呼ぶ。こうすると同じフレームで始めた変化の、そのフレームの時刻の値を読める。同じフレーム
+/// で [`tick_dola_animators`] 係とこの関数の両方を走らせない。起床の旗とトリガの失敗の記録は
+/// 係と同じ。`FrameTime` が World に無いときは刻まず、`error!` を 1 行書いて戻る。
+pub fn tick_dola_animators_in_world(world: &mut World) {
+    let Some(now) = world.get_resource::<FrameTime>().map(|t| t.0) else {
+        tracing::error!("[dola] FrameTime が無いのでアニメータを刻めない");
+        return;
+    };
+    let mut query = world.query::<&mut DolaAnimator>();
+    tick_all(query.iter_mut(world), now);
+}
+
+fn tick_all<'a>(animators: impl Iterator<Item = Mut<'a, DolaAnimator>>, now: dola::TimePoint) {
     let mut active = false;
-    for mut animator in query.iter_mut() {
-        animator.tick(frame_time.0);
+    for mut animator in animators {
+        animator.tick(now);
         let result = animator.last_result();
         for triggered in &result.triggered {
             if let TriggerResult::Error {

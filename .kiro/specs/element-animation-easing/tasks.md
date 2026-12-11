@@ -125,7 +125,7 @@
   - _Dispatch: mechanical — 今の委譲の口と旗の立て方に沿って足す_
   - _Requirements: 8.1, 8.2, 8.7, 9.4_
 
-- [ ] 6.2 フレームの途中から呼べる刻みを出す
+- [x] 6.2 フレームの途中から呼べる刻みを出す
   - `&mut World` から全部の `DolaAnimator` を `FrameTime` で刻む公開の関数を足し、今の係と非公開の共通の関数（刻む・トリガーの失敗を `error!` で記録する・旗を立てる）を共有する
   - `FrameTime` が World に無いときは刻まず `error!` を 1 行書いて戻る
   - 関数と係の doc の置き場の説明を「口を呼ぶ所より後・値を書く所より前」にし、「Update スケジュール先頭に配置」の文を消し、同じフレームで係と関数の両方を走らせないことを書く
@@ -164,3 +164,4 @@
 - 5.1: `start_direct` は `facade_direct.rs`（`mod direct` として読む・テストの名前のフィルタは `facade::direct`）。出発点は見積もりの書く値（`ConflictPlan::written_value`）と持つ値から適用の前に決める（適用の後の値と同じ）。直接の変化のインスタンスの `storyboard_name` は空。`has_live_entry` の expect は `stop_variable`（5.4）で外す
 - 5.3（7.2 で拾う任意の直し）: 渡した出発点のテストも `for subscribed in [false, true]` で回す・文書の変化が直接の変化を切るテストで y を途中の時刻（700ms で 70）でも見る
 - 5.4（7.2 で拾う任意の直し）: `stop_variable` の `let _ = self.cancel(gid)` は起きない誤りを捨てている。黙らせず `error!` で記録する形へ（`debug_assert!` の中で呼ぶと release で取り消しが消えるので不可）。一時停止中のインスタンスを止めるテストを 1 本足す
+- 6.2（7.2 で拾う任意の直し）: 購読していない直接の変化で、終わりの刻みは `ANIM` を立てないが `value()` はその刻みで終わりの値を返すことを固定するテストを 1 本足す
