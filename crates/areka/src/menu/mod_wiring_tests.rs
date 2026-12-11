@@ -652,3 +652,44 @@ fn a_suppressing_reply_through_the_wrapper_sends_the_deferred_double_click() {
     assert!(desk.pending.is_none());
     assert!(!desk.in_flight.get());
 }
+
+/// メニューが開いている間に押された右ボタンの離しは、門が開いた後でも飲まれる。
+/// 引き金へは届かず、飲む印は 1 回で消えるので、次の離しは通常どおり引き金へ進む。
+#[test]
+fn a_release_swallowed_by_the_menu_never_reaches_the_trigger() {
+    let (mut world, rx) = wired_world();
+    let window = spawn_char_window(&mut world);
+    attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
+    let handler = world.get::<OnPointerReleased>(window).unwrap().0;
+
+    let gate = areka_input::hold::engage();
+    assert!(areka_input::hold::note_press(&PointerState {
+        right_down: true,
+        ..Default::default()
+    }));
+    drop(gate);
+
+    let (handled, lines) = capture_lines(LineFormat::LevelFields, || {
+        handler(&mut world, window, window, &right_release())
+    });
+    assert!(!handled);
+    let ignored = lines_of(&lines, "menu_release_ignored");
+    assert_eq!(ignored.len(), 1, "{lines:?}");
+    assert!(
+        ignored[0].contains("reason=\"swallowed_by_menu\""),
+        "{:?}",
+        ignored[0]
+    );
+    assert!(rx.try_recv().is_err(), "照会は送られない");
+
+    let (_, lines) = capture_lines(LineFormat::LevelFields, || {
+        handler(&mut world, window, window, &right_release())
+    });
+    let ignored = lines_of(&lines, "menu_release_ignored");
+    assert_eq!(ignored.len(), 1, "{lines:?}");
+    assert!(
+        !ignored[0].contains("swallowed_by_menu"),
+        "印は 1 回で消える: {:?}",
+        ignored[0]
+    );
+}

@@ -95,7 +95,7 @@
   - _Dispatch: mechanical — 当て場所と振る舞いを設計が決めている_
   - _Requirements: 4.2_
 
-- [ ] 3.3 右の離しの受け手と近道のキーに門を当てる
+- [x] 3.3 右の離しの受け手と近道のキーに門を当てる
   - 本体のキャラクターの窓の右の離しの受け手の先頭で、飲んだ離しなら `menu_release_ignored`（`trace!`・`reason=swallowed_by_menu`）を残してクリックの判定もメニューの引き金も呼ばずに戻る
   - 位置の初期化の近道のキーで、門が閉じている間は消費して何もしない（`position_shortcut_ignored`・`reason=menu_open`）
   - `shortcut_tests.rs` に、門が閉じている間の近道は位置の初期化を起こさない試験、`menu` の試験に飲んだ離しが引き金を呼ばない試験が緑

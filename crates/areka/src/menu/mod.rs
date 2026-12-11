@@ -330,6 +330,16 @@ fn on_char_release(
     entity: Entity,
     ev: &wintf::ecs::pointer::Phase<wintf::ecs::pointer::PointerState>,
 ) -> bool {
+    if let wintf::ecs::pointer::Phase::Bubble(state) = ev
+        && areka_input::hold::take_swallowed_release(state)
+    {
+        tracing::trace!(
+            event = "menu_release_ignored",
+            reason = "swallowed_by_menu",
+            "[menu] ignored release"
+        );
+        return false;
+    }
     areka_input::click::on_char_pointer_released(world, sender, entity, ev);
     trigger::on_char_pointer_released(world, sender, entity, ev)
 }
