@@ -204,10 +204,6 @@ impl TimelineManager {
     }
 
     /// 変数が項目を持つか。項目はインスタンスを終えるときに除くので、残る項目は生きている。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "called once direct animations start")
-    )]
     pub fn has_live_entry(&self, variable_name: &str) -> bool {
         self.timelines
             .get(variable_name)

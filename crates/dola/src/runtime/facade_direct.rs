@@ -6,7 +6,7 @@ use crate::compile::{
     CompiledSegment, CompiledStoryboard, CompiledVariableTimeline, VariableTypeHint,
 };
 use crate::storyboard::InterruptionPolicy;
-use crate::time::{TimeDelta, TimeScale, TimeSpan};
+use crate::time::{TimeDelta, TimePoint, TimeScale, TimeSpan};
 use crate::transition::TransitionValue;
 use crate::variable::AnimationVariableDef;
 
@@ -79,6 +79,64 @@ impl DolaRuntime {
             end_time,
             affected_group_ids,
         })
+    }
+
+    /// 印が合う直接の変化を全部、終わりの時刻に着いたときと同じ値にして終え、終えた数を返す。
+    pub fn conclude_tagged(&mut self, tag: u64) -> usize {
+        let group_ids: Vec<u64> = self
+            .instance_manager
+            .instances()
+            .iter()
+            .filter(|(_, inst)| inst.direct_tag == Some(tag))
+            .map(|(&gid, _)| gid)
+            .collect();
+        for &gid in &group_ids {
+            self.conclude_internal(gid);
+        }
+        group_ids.len()
+    }
+
+    /// 変数を動かしている変化を、渡した時刻の値で止める（直接の変化はその変数だけ・文書の変化はストーリーボードごと）。
+    pub fn stop_variable(&mut self, variable: &str, at: TimePoint) {
+        if !self.timeline_manager.has_live_entry(variable) {
+            return;
+        }
+        let group_ids: Vec<u64> = self
+            .timeline_manager
+            .get_timeline(variable)
+            .map(|tl| tl.entries.iter().map(|e| e.group_id).collect())
+            .unwrap_or_default();
+        for gid in group_ids {
+            let Ok(inst) = self.instance_manager.get(gid) else {
+                continue;
+            };
+            if inst.direct_tag.is_some() {
+                if let Some(value) = self
+                    .timeline_manager
+                    .evaluate_started_entry(gid, variable, at, inst)
+                {
+                    self.subscription_manager.record_value(variable, value);
+                }
+                self.timeline_manager.remove_variable_entry(gid, variable);
+                if self.timeline_manager.has_entries(gid) {
+                    continue;
+                }
+            } else {
+                let values = self.timeline_manager.evaluate_all_for_group(
+                    gid,
+                    at,
+                    self.instance_manager.instances(),
+                );
+                self.subscription_manager.record_values(&values);
+            }
+            // 項目を持つインスタンスは終わっていないので、取り消しは失敗しない
+            let _ = self.cancel(gid);
+        }
+    }
+
+    /// 最後に刻んだ（止めた・印で終えた・割り込みで決まった）その変数の値。持っていなければ None。
+    pub fn value(&self, variable: &str) -> Option<&EvaluatedValue> {
+        self.subscription_manager.held_value(variable)
     }
 
     /// 頼みの中身と文書の型を検べ、的ごとの値の型を返す。
@@ -194,3 +252,7 @@ fn rejected(variable: Option<&str>, reason: DirectRejection) -> RuntimeError {
 #[cfg(test)]
 #[path = "facade_direct_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "facade_direct_stop_tests.rs"]
+mod stop_tests;

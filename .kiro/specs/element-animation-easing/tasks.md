@@ -107,7 +107,7 @@
   - _Dispatch: standard — 割り込みの組み合わせの検体を組み、落ちれば始末を直す_
   - _Requirements: 4.4, 4.5, 4.6, 4.7, 4.14, 4.16, 9.1, 9.4_
 
-- [ ] 5.4 印で終える・変数の名前で止める・値を読む口を作る
+- [x] 5.4 印で終える・変数の名前で止める・値を読む口を作る
   - 印で終える口は印の合うインスタンスだけを今の Conclude の道で終え、終えた数を返す。合う物が無ければ何も変えず 0
   - 止める口は生きた項目ごとに、直接の変化ならその変数の値を渡した時刻で書いて（まだ始まっていなければ書かない）その項目だけを除き、残りが無ければ `Cancelled` で終える。文書の変化なら group の値を全部書いてストーリーボードごと `Cancelled` で終える。走っている変化が無ければ何もしない
   - 値を読む口は持つ値の表を引き、持たなければ値が無いことを返す
@@ -163,3 +163,4 @@
 - 4.2: `begin_instance` は中で `resolve_conflicts_excluding`（見積もり → 適用）を呼ぶ。5.1 では設計の「1 つの見積もり」を守るため、`begin_instance` に外で作った `ConflictPlan` を渡す形へ組み替える（文書の道は `start_internal` で `plan_conflicts` を呼んで渡す）。`held_value`・`has_live_entry` の dead_code の expect は 5.1 で外す
 - 5.1: `start_direct` は `facade_direct.rs`（`mod direct` として読む・テストの名前のフィルタは `facade::direct`）。出発点は見積もりの書く値（`ConflictPlan::written_value`）と持つ値から適用の前に決める（適用の後の値と同じ）。直接の変化のインスタンスの `storyboard_name` は空。`has_live_entry` の expect は `stop_variable`（5.4）で外す
 - 5.3（7.2 で拾う任意の直し）: 渡した出発点のテストも `for subscribed in [false, true]` で回す・文書の変化が直接の変化を切るテストで y を途中の時刻（700ms で 70）でも見る
+- 5.4（7.2 で拾う任意の直し）: `stop_variable` の `let _ = self.cancel(gid)` は起きない誤りを捨てている。黙らせず `error!` で記録する形へ（`debug_assert!` の中で呼ぶと release で取り消しが消えるので不可）。一時停止中のインスタンスを止めるテストを 1 本足す
