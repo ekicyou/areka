@@ -215,11 +215,6 @@ impl InstanceManager {
     pub fn instances_mut(&mut self) -> &mut BTreeMap<u64, StoryboardInstance> {
         &mut self.instances
     }
-
-    /// 指定 group_id のインスタンスを削除する（Concluded/Cancelled 後の cleanup）。
-    pub fn remove(&mut self, group_id: u64) {
-        self.instances.remove(&group_id);
-    }
 }
 
 #[cfg(test)]

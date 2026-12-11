@@ -1,7 +1,9 @@
 use super::*;
 use std::collections::BTreeMap;
 
-use crate::compile::{CompiledSegment, CompiledVariableTimeline, VariableTypeHint};
+use crate::compile::{
+    CompiledSegment, CompiledStoryboard, CompiledVariableTimeline, VariableTypeHint,
+};
 use crate::easing::{EasingFunction, EasingName};
 use crate::runtime::instance_manager::StoryboardInstance;
 use crate::time::testing::{at_ms, delta_ms, ms};
@@ -77,7 +79,7 @@ impl World {
         );
     }
 
-    fn plan(&mut self, variables: &[&str], at: i64) -> Result<ConflictPlan, RuntimeError> {
+    fn plan(&mut self, variables: &[&str], at: i64) -> Result<ConflictPlan, NeverConflict> {
         plan_conflicts(
             variables,
             at_ms(at),
@@ -167,8 +169,9 @@ fn plan_rejects_never_before_ending_anything() {
         panic!("Never の文書の変化は拒む");
     };
 
+    assert_eq!((err.group_id, err.variable.as_str()), (2, "x"));
     assert_eq!(
-        err,
+        RuntimeError::from(err),
         RuntimeError::Conflict {
             conflicting_group_ids: vec![1, 2]
         }

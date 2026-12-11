@@ -81,7 +81,7 @@
   - _Requirements: 3.6, 4.4, 5.9, 7.4_
 
 - [ ] 5. 4 つの口（`DolaRuntime` の直接の変化）
-- [ ] 5.1 直接の変化を始める口を作る
+- [x] 5.1 直接の変化を始める口を作る
   - 検査を何も変える前に設計の順で行う（的が空・同じ名前 2 度・有限でない数・逆の範囲・文書が `Object` と定めた変数 → 見積もりで `Never` の文書の変化の生きた項目とぶつからない → 出発点を省いた変数が見積もりで値を書かれるか持つ値を持つ）。どれかで拒むときは何も変えない
   - 変数ごとに 1 区間の項目を持つ 1 周・印つき・方針 `Trim` のインスタンスを組み、長さは終わり − 始まり（0 以下は 0）、形を省けば等速、範囲は区間の値域、文書が `Integer` と定めた変数は丸める型にする
   - 開始の前半 → 見積もりの適用 → 省いた出発点を始末の後に持つ値で埋める → 開始の後半の順で入れ、group・終わりの時刻・影響を受けた group（変数だけ切られた直接の変化を含む）を返す
@@ -161,3 +161,4 @@
 - 3.3: `remove_variable_entry`・`has_entries`・`has_live_entry`・`variable_names` に `cfg_attr(not(test), expect(dead_code))` がある。呼ぶ所（4.x・5.x）が入ったら外す。`has_live_entry` は項目が 1 つでもあれば生きている扱い（インスタンスを終える道は必ず `remove_entries` を呼ぶのが前提）。`variable_names` は借用のイテレータなので `&mut self` と組むときは先に集める
 - 4.1: `plan_conflicts` は Object の値の共有の池（`Rc::ptr_eq`）のため `&mut TimelineManager` を取る（項目・インスタンス・持つ値は変えない）。`Never` の拒みは今も `RuntimeError::Conflict` で変数の名前を落としている（`hits` は持っている）。5.1 で `DirectRejected { variable, reason: NeverInterrupt }` を出すときに見積もりから変数の名前を返す形へ広げる
 - 4.2: `begin_instance` は中で `resolve_conflicts_excluding`（見積もり → 適用）を呼ぶ。5.1 では設計の「1 つの見積もり」を守るため、`begin_instance` に外で作った `ConflictPlan` を渡す形へ組み替える（文書の道は `start_internal` で `plan_conflicts` を呼んで渡す）。`held_value`・`has_live_entry` の dead_code の expect は 5.1 で外す
+- 5.1: `start_direct` は `facade_direct.rs`（`mod direct` として読む・テストの名前のフィルタは `facade::direct`）。出発点は見積もりの書く値（`ConflictPlan::written_value`）と持つ値から適用の前に決める（適用の後の値と同じ）。直接の変化のインスタンスの `storyboard_name` は空。`has_live_entry` の expect は `stop_variable`（5.4）で外す

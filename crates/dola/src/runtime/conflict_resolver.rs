@@ -6,7 +6,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::compile::CompiledStoryboard;
 use crate::storyboard::InterruptionPolicy;
 use crate::time::TimePoint;
 
@@ -35,36 +34,30 @@ enum PlannedAction {
     Cut(Vec<String>),
 }
 
-/// 競合解決（`skip_group_ids` は除外）。影響を受けた group_id のリストを返す。
-/// Never 競合が検出された場合は新しいインスタンスを除き、Err(RuntimeError::Conflict) を返す。
-///
-/// トリガー起動時、親インスタンスを除外して子の変数競合を解決するために使用。
-pub(crate) fn resolve_conflicts_excluding(
-    new_group_id: u64,
-    compiled: &CompiledStoryboard,
-    start_time: TimePoint,
-    timeline_manager: &mut TimelineManager,
-    instance_manager: &mut InstanceManager,
-    subscription_manager: &mut SubscriptionManager,
-    skip_group_ids: &BTreeSet<u64>,
-) -> Result<Vec<u64>, RuntimeError> {
-    let variables: Vec<&str> = compiled.timelines.keys().map(String::as_str).collect();
-    match plan_conflicts(
-        &variables,
-        start_time,
-        timeline_manager,
-        instance_manager,
-        skip_group_ids,
-    ) {
-        Ok(plan) => Ok(apply_plan(
-            plan,
-            timeline_manager,
-            instance_manager,
-            subscription_manager,
-        )),
-        Err(e) => {
-            instance_manager.remove(new_group_id);
-            Err(e)
+impl ConflictPlan {
+    /// 適用したときに変数へ最後に書く値。
+    pub(crate) fn written_value(&self, variable: &str) -> Option<&EvaluatedValue> {
+        self.steps
+            .iter()
+            .rev()
+            .find_map(|step| step.values.get(variable))
+    }
+}
+
+/// `Never` の文書の変化とぶつかって拒んだ見積もり。
+#[derive(Debug)]
+pub(crate) struct NeverConflict {
+    /// ぶつかった全部の group_id（昇順）
+    pub conflicting_group_ids: Vec<u64>,
+    /// 最初にぶつかった `Never` の group_id と、その変数
+    pub group_id: u64,
+    pub variable: String,
+}
+
+impl From<NeverConflict> for RuntimeError {
+    fn from(conflict: NeverConflict) -> Self {
+        Self::Conflict {
+            conflicting_group_ids: conflict.conflicting_group_ids,
         }
     }
 }
@@ -79,7 +72,7 @@ pub(crate) fn plan_conflicts(
     timeline_manager: &mut TimelineManager,
     instance_manager: &InstanceManager,
     skip_group_ids: &BTreeSet<u64>,
-) -> Result<ConflictPlan, RuntimeError> {
+) -> Result<ConflictPlan, NeverConflict> {
     let instances = instance_manager.instances();
     let mut hits: BTreeMap<u64, Vec<&str>> = BTreeMap::new();
     for &var in variables {
@@ -100,13 +93,15 @@ pub(crate) fn plan_conflicts(
         }
     }
 
-    let rejects = hits.keys().any(|gid| {
+    let never = hits.iter().find(|(gid, _)| {
         instances.get(gid).is_some_and(|inst| {
             inst.direct_tag.is_none() && inst.interruption_policy == InterruptionPolicy::Never
         })
     });
-    if rejects {
-        return Err(RuntimeError::Conflict {
+    if let Some((&group_id, vars)) = never {
+        return Err(NeverConflict {
+            group_id,
+            variable: vars[0].to_string(),
             conflicting_group_ids: hits.into_keys().collect(),
         });
     }

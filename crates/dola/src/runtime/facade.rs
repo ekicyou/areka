@@ -9,7 +9,7 @@ use crate::easing::{EasingFunction, EasingName};
 use crate::storyboard::LoopOffset;
 use crate::time::{TimeDelta, TimePoint, TimeSpan};
 
-use super::conflict_resolver;
+use super::conflict_resolver::{self, ConflictPlan};
 use super::instance_manager::{InstanceManager, StoryboardInstance, TriggerState};
 use super::instance_state::InstanceState;
 use super::loop_controller::{self, LoopAction};
@@ -106,14 +106,23 @@ impl DolaRuntime {
     ) -> Result<StartResult, RuntimeError> {
         // セグメントは storyboard の頭からの隔たりで持つ。絶対の時刻は loop_start からの経った長さで求める
         let (mut compiled, lap_length) = self.compile_and_validate(name)?;
-        let (group_id, end_time, affected) = self.begin_instance(
-            name,
-            &compiled,
+        let variables: Vec<&str> = compiled.timelines.keys().map(String::as_str).collect();
+        let plan = match conflict_resolver::plan_conflicts(
+            &variables,
             start_time,
-            lap_length,
-            None,
+            &mut self.timeline_manager,
+            &self.instance_manager,
             skip_conflict_gids,
-        )?;
+        ) {
+            Ok(plan) => plan,
+            Err(conflict) => {
+                // 拒んだ開始も group_id を 1 つ使う（拒みの後の採番を変えない）
+                self.next_group_id += 1;
+                return Err(conflict.into());
+            }
+        };
+        let (group_id, end_time, affected) =
+            self.begin_instance(name, &compiled, start_time, lap_length, None, plan);
         self.commit_instance(group_id, &mut compiled)?;
         Ok(StartResult {
             group_id,
@@ -122,7 +131,7 @@ impl DolaRuntime {
         })
     }
 
-    /// 開始の前半: インスタンスを入れて割り込みを始末する。（group_id, 終わりの時刻, 影響を受けた group_id）を返す。
+    /// 開始の前半: インスタンスを入れ、見積もった割り込みの始末を行う。（group_id, 終わりの時刻, 影響を受けた group_id）を返す。
     fn begin_instance(
         &mut self,
         name: &str,
@@ -130,8 +139,8 @@ impl DolaRuntime {
         start_time: TimePoint,
         lap_length: TimeSpan,
         direct_tag: Option<u64>,
-        skip_conflict_gids: &BTreeSet<u64>,
-    ) -> Result<(u64, Option<TimePoint>, Vec<u64>), RuntimeError> {
+        plan: ConflictPlan,
+    ) -> (u64, Option<TimePoint>, Vec<u64>) {
         let group_id = self.next_group_id;
         self.next_group_id += 1;
 
@@ -186,19 +195,16 @@ impl DolaRuntime {
             .instances_mut()
             .insert(group_id, instance);
 
-        let affected = conflict_resolver::resolve_conflicts_excluding(
-            group_id,
-            compiled,
-            start_time,
+        let affected = conflict_resolver::apply_plan(
+            plan,
             &mut self.timeline_manager,
             &mut self.instance_manager,
             &mut self.subscription_manager,
-            skip_conflict_gids,
-        )?;
+        );
         for gid in &affected {
             self.trigger_store.remove(gid);
         }
-        Ok((group_id, end_time, affected))
+        (group_id, end_time, affected)
     }
 
     /// 開始の後半: 項目とトリガーを入れて Playing にする。
@@ -588,6 +594,9 @@ fn lap_length(name: &str, compiled: &CompiledStoryboard) -> Result<TimeSpan, Run
     }
     Ok(lap)
 }
+
+#[path = "facade_direct.rs"]
+mod direct;
 
 #[cfg(test)]
 #[path = "facade_tests.rs"]

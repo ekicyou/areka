@@ -157,10 +157,6 @@ impl SubscriptionManager {
     }
 
     /// 名前で最後に出した値を引く。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "read once direct animations start")
-    )]
     pub(crate) fn held_value(&self, name: &str) -> Option<&EvaluatedValue> {
         self.held_values.get(name)
     }

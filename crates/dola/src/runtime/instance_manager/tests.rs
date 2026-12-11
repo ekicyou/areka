@@ -197,16 +197,6 @@ fn get_mut_allows_field_mutation() {
     assert_eq!(mgr.get(1).unwrap().loops_completed, 5);
 }
 
-#[test]
-fn remove_deletes_instance_and_is_noop_for_unknown_id() {
-    let mut mgr = InstanceManager::new();
-    create_test_instance(&mut mgr, 1);
-    mgr.remove(1);
-    assert!(mgr.get(1).is_err());
-    // 不在 ID の remove は panic せず no-op
-    mgr.remove(999);
-}
-
 // =========================================================================
 // check_finish_deadlines の複合条件
 // =========================================================================
