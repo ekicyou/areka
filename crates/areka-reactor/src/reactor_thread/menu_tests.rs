@@ -99,3 +99,21 @@ fn a_failed_job_reports_failed_and_logs_one_error() {
     fail(8, "open", "after teardown".to_string());
     assert!(REPORTED.take().is_empty());
 }
+
+#[test]
+fn a_menu_without_entries_is_refused() {
+    let menu = MenuDescription {
+        entries: vec![],
+        bounds: crate::api::PopupBounds::WorkArea,
+    };
+    assert!(has_no_entries(&menu));
+}
+
+#[test]
+fn a_menu_of_only_a_separator_is_not_refused() {
+    let menu = MenuDescription {
+        entries: vec![MenuEntry::Separator],
+        bounds: crate::api::PopupBounds::WorkArea,
+    };
+    assert!(!has_no_entries(&menu));
+}

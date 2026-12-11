@@ -164,9 +164,13 @@ fn pick_waits_for_the_answer_and_closes_after_thirty_seconds() {
 #[test]
 fn the_description_has_one_item_with_a_fixed_id_and_label() {
     let PartDescription::Menu(menu) = description();
-    assert_eq!(menu.items.len(), 1);
-    assert_eq!(menu.items[0].id, ItemId(1));
-    assert!(!menu.items[0].label.is_empty());
+    assert_eq!(menu.entries.len(), 1);
+    let MenuEntry::Item(item) = &menu.entries[0] else {
+        panic!("expected Item");
+    };
+    assert_eq!(item.id, ItemId(1));
+    assert!(!item.label.text.is_empty());
+    assert!(item.enabled && !item.checked);
 }
 
 #[test]

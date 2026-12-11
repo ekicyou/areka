@@ -336,7 +336,10 @@ fn open(ticket: Ticket) -> Job {
     Job::Open {
         ticket,
         at: ScreenPoint { x: 0, y: 0 },
-        part: crate::api::PartDescription::Menu(crate::api::MenuDescription { items: vec![] }),
+        part: crate::api::PartDescription::Menu(crate::api::MenuDescription {
+            entries: vec![],
+            bounds: crate::api::PopupBounds::WorkArea,
+        }),
     }
 }
 

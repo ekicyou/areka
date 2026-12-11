@@ -9,7 +9,7 @@ use tracing::{debug, error, warn};
 use windows_core::{EventRevoker, Interface};
 
 use super::host::XamlHost;
-use crate::api::{ItemId, MenuDescription, ScreenPoint};
+use crate::api::{ItemId, MenuDescription, MenuEntry, ScreenPoint};
 use crate::bindings::{
     EnumThreadWindows, FlyoutPlacementMode, FrameworkElement, GetCurrentThreadId,
     GetForegroundWindow, GetWindowRect, HWND, IFlyoutBase, IUIElement, IsWindowVisible, LPARAM,
@@ -101,7 +101,7 @@ impl MenuPart {
         at: ScreenPoint,
         menu: &MenuDescription,
     ) {
-        if menu.items.is_empty() {
+        if has_no_entries(menu) {
             fail(ticket, "open", "the menu has no items".to_string());
             return;
         }
@@ -174,6 +174,10 @@ impl Drop for MenuPart {
     }
 }
 
+fn has_no_entries(menu: &MenuDescription) -> bool {
+    menu.entries.is_empty()
+}
+
 /// 前の部品を片付ける。結果の決まっていない部品は「何も選ばれなかった」で確定し、隠した後に知らせる。
 fn retire_shown() {
     let (retired, shown) =
@@ -212,10 +216,13 @@ fn build(
     base.SetXamlRoot(&root).map_err(call("SetXamlRoot"))?;
 
     let items = flyout.Items().map_err(call("Items"))?;
-    let mut revokers = Vec::with_capacity(menu.items.len() + 2);
-    for item in &menu.items {
+    let mut revokers = Vec::with_capacity(menu.entries.len() + 2);
+    for item in menu.entries.iter().filter_map(|entry| match entry {
+        MenuEntry::Item(item) => Some(item),
+        MenuEntry::Submenu(_) | MenuEntry::Separator => None,
+    }) {
         let entry = MenuFlyoutItem::new().map_err(call("MenuFlyoutItem::new"))?;
-        entry.SetText(&item.label).map_err(call("SetText"))?;
+        entry.SetText(&item.label.text).map_err(call("SetText"))?;
         let id = item.id;
         revokers.push(
             entry

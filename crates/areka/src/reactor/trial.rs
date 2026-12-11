@@ -3,8 +3,8 @@
 use std::time::{Duration, Instant};
 
 use areka_reactor::{
-    Foundation, FoundationState, ItemId, MenuDescription, MenuItemDescription, Outcome,
-    PartDescription, PendingOutcome, ScreenPoint,
+    Foundation, FoundationState, ItemId, MenuDescription, MenuEntry, MenuItemDescription,
+    MenuLabel, Outcome, PartDescription, PendingOutcome, PopupBounds, ScreenPoint,
 };
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
@@ -226,10 +226,16 @@ impl TrialRun {
 
 fn description() -> PartDescription {
     PartDescription::Menu(MenuDescription {
-        items: vec![MenuItemDescription {
+        entries: vec![MenuEntry::Item(MenuItemDescription {
             id: TRIAL_ITEM,
-            label: TRIAL_LABEL.to_owned(),
-        }],
+            label: MenuLabel {
+                text: TRIAL_LABEL.to_owned(),
+                access_key: None,
+            },
+            enabled: true,
+            checked: false,
+        })],
+        bounds: PopupBounds::WorkArea,
     })
 }
 
