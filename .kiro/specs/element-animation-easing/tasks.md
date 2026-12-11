@@ -25,7 +25,7 @@
   - _Dispatch: mechanical — 書き戻しの規則を設計がそのまま与える_
   - _Requirements: 3.1, 9.3_
 
-- [ ] 2. 形の enum に CSS の腕を足し、直接の評価の入口と文書での読み書きを通す
+- [x] 2. 形の enum に CSS の腕を足し、直接の評価の入口と文書での読み書きを通す
   - `crates/dola/src/easing.rs` の `EasingFunction` は今 `#[serde(untagged)]` の derive なので、CSS の腕の足しと serde の組み替えを 1 つのタスクで行う（腕だけ足すと CSS の形の型に serde が無くコンパイルが通らない）
   - `EasingFunction` に CSS の形の腕を足し、`#[non_exhaustive]` を付けない。serde を `try_from`／`into` で同じファイルの中だけの表し方の型（今の名前 → 今の `type` の表 → CSS の文字列の順に試す untagged）を挟む形にし、CSS の文字列は読み手に通し、書くときは今の名前と今の表をそのまま、CSS の形は書き戻しの文字列で書く
   - 共通の評価の入口（`runtime/interpolator/mod.rs`）に CSS の腕を足してクレートの中から呼べる可視にし、今ある形の腕と非数を素通しする今の補間の道は変えない。形の enum に、進み具合を整えて（非数は 0・0〜1 に収める）から共通の入口を呼ぶ公開の評価の口を置く
@@ -155,3 +155,4 @@
 - 1.1: `CssShape`・`StepPosition` に `#[cfg_attr(not(test), expect(dead_code, ...))]` がある。1.2 で読み手が組むようになったら外す（残すと expect が満たされず clippy が落ちる）。`steps(1, jump-none)` と点 2 つ未満の `linear()` は評価で割り算／添字の異常終了になるので、読み手が必ず拒むこと
 - 1.2: `linear()` の評価は外挿が f64 を超えるとき ±f64::MAX に張りつく（NaN／inf を返さない）。点の入力の均等な割り付けは、両端が 0 をまたぐなら重みつきの和・同じ側なら `from + (to-from)*t` を [from, to] に収める（どちらも丸めの下で単調）
 - 1.3: `JumpEnd` は CSS の直列化どおり `steps(n)` と書くので、読み直すと `End` になる（評価は同じ・中の形の `PartialEq` は違う）。退行ではない
+- 2: 名前つきの transition の欄では CSS の誤りに位置が出るが、untagged の `TransitionRef::Inline`（transition.rs）と `LoopOffset::Range`（storyboard.rs）の中では serde が「did not match any variant」に潰して位置が消える（受ける／拒むの判定は同じ）。直すなら deserialize の組み替え。最終の確かめまでに扱いを決める

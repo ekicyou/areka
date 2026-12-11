@@ -336,3 +336,185 @@ fn display_round_trips_extreme_numbers() {
     ]));
     assert_round_trips(&points(&[(0.0, -1.7e308), (1.0, 1.7e308)]));
 }
+
+mod serde_document {
+    use crate::easing::{EasingFunction, EasingName, ParametricEasing};
+
+    const NAMES: [&str; 31] = [
+        "linear",
+        "quadratic_in",
+        "quadratic_out",
+        "quadratic_in_out",
+        "cubic_in",
+        "cubic_out",
+        "cubic_in_out",
+        "quartic_in",
+        "quartic_out",
+        "quartic_in_out",
+        "quintic_in",
+        "quintic_out",
+        "quintic_in_out",
+        "sine_in",
+        "sine_out",
+        "sine_in_out",
+        "circular_in",
+        "circular_out",
+        "circular_in_out",
+        "exponential_in",
+        "exponential_out",
+        "exponential_in_out",
+        "elastic_in",
+        "elastic_out",
+        "elastic_in_out",
+        "back_in",
+        "back_out",
+        "back_in_out",
+        "bounce_in",
+        "bounce_out",
+        "bounce_in_out",
+    ];
+
+    const CSS_TEXTS: [&str; 3] = ["cubic-bezier(0.2, 0, 0, 1)", "steps(4)", "ease-out"];
+
+    fn assert_same_values(a: &EasingFunction, b: &EasingFunction) {
+        for i in 0..=20 {
+            let p = f64::from(i) / 20.0;
+            assert_eq!(a.evaluate(p), b.evaluate(p), "{a:?} vs {b:?} at {p}");
+        }
+    }
+
+    #[test]
+    fn json_reads_css_text_and_writes_it_back() {
+        for text in CSS_TEXTS {
+            let json = serde_json::to_string(text).unwrap();
+            let easing: EasingFunction = serde_json::from_str(&json).unwrap();
+            assert!(matches!(easing, EasingFunction::Css(_)), "{text}");
+            let expected: super::CssEasing = text.parse().unwrap();
+            assert_eq!(easing.evaluate(0.3), expected.evaluate(0.3));
+            let written = serde_json::to_string(&easing).unwrap();
+            assert_eq!(written, json);
+            let back: EasingFunction = serde_json::from_str(&written).unwrap();
+            assert_same_values(&easing, &back);
+        }
+    }
+
+    #[test]
+    fn json_keeps_current_names_and_tables() {
+        for name in NAMES {
+            let json = format!("\"{name}\"");
+            let easing: EasingFunction = serde_json::from_str(&json).unwrap();
+            assert!(matches!(easing, EasingFunction::Named(_)), "{name}");
+            assert_eq!(serde_json::to_string(&easing).unwrap(), json);
+        }
+        let cubic = r#"{"type":"cubic_bezier","x0":0.0,"x1":0.1,"x2":0.9,"x3":1.0}"#;
+        let quad = r#"{"type":"quadratic_bezier","x0":0.0,"x1":1.5,"x2":1.0}"#;
+        for json in [cubic, quad] {
+            let easing: EasingFunction = serde_json::from_str(json).unwrap();
+            assert!(matches!(easing, EasingFunction::Parametric(_)), "{json}");
+            assert_eq!(serde_json::to_string(&easing).unwrap(), json);
+        }
+    }
+
+    #[test]
+    fn json_error_for_unreadable_text_names_the_position() {
+        let err = serde_json::from_str::<EasingFunction>(r#""cubic-bezier(0.2, 0, 0""#)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("at byte"), "{err}");
+        let err = serde_json::from_str::<EasingFunction>(r#""easeOutBack""#)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("unknown name at byte 0"), "{err}");
+    }
+
+    #[test]
+    fn upper_case_linear_reads_as_css_and_settles_on_the_name() {
+        let easing: EasingFunction = serde_json::from_str(r#""LINEAR""#).unwrap();
+        assert!(matches!(easing, EasingFunction::Css(_)));
+        let written = serde_json::to_string(&easing).unwrap();
+        let back: EasingFunction = serde_json::from_str(&written).unwrap();
+        assert_eq!(back, EasingFunction::Named(EasingName::Linear));
+        assert_same_values(&easing, &back);
+    }
+
+    #[test]
+    fn evaluate_clamps_progress_for_every_shape() {
+        let shapes = [
+            EasingFunction::Named(EasingName::Linear),
+            EasingFunction::Named(EasingName::CubicOut),
+            EasingFunction::Parametric(ParametricEasing::CubicBezier {
+                x0: 0.0,
+                x1: 0.1,
+                x2: 0.9,
+                x3: 1.0,
+            }),
+            EasingFunction::Css("ease-out".parse().unwrap()),
+            EasingFunction::Css("steps(4)".parse().unwrap()),
+        ];
+        for shape in &shapes {
+            let at0 = shape.evaluate(0.0);
+            let at1 = shape.evaluate(1.0);
+            assert_eq!(shape.evaluate(-1.0), at0, "{shape:?}");
+            assert_eq!(shape.evaluate(f64::NEG_INFINITY), at0, "{shape:?}");
+            assert_eq!(shape.evaluate(f64::NAN), at0, "{shape:?}");
+            assert_eq!(shape.evaluate(2.0), at1, "{shape:?}");
+            assert_eq!(shape.evaluate(f64::INFINITY), at1, "{shape:?}");
+        }
+        assert_eq!(shapes[0].evaluate(0.25), 0.25);
+        let css_value: super::CssEasing = "ease-out".parse().unwrap();
+        assert_eq!(shapes[3].evaluate(0.5), css_value.evaluate(0.5));
+        assert_eq!(shapes[4].evaluate(0.3), 0.25);
+    }
+
+    #[cfg(feature = "toml")]
+    #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+    struct Holder {
+        easing: EasingFunction,
+    }
+
+    #[cfg(feature = "toml")]
+    #[test]
+    fn toml_reads_css_text_and_writes_it_back() {
+        for text in CSS_TEXTS {
+            let doc = format!("easing = \"{text}\"\n");
+            let holder: Holder = toml::from_str(&doc).unwrap();
+            assert!(matches!(holder.easing, EasingFunction::Css(_)), "{text}");
+            let written = toml::to_string(&holder).unwrap();
+            assert_eq!(written, doc);
+            let back: Holder = toml::from_str(&written).unwrap();
+            assert_same_values(&holder.easing, &back.easing);
+        }
+    }
+
+    #[cfg(feature = "toml")]
+    #[test]
+    fn toml_keeps_current_names_and_tables() {
+        for name in NAMES {
+            let doc = format!("easing = \"{name}\"\n");
+            let holder: Holder = toml::from_str(&doc).unwrap();
+            assert!(matches!(holder.easing, EasingFunction::Named(_)), "{name}");
+            assert_eq!(toml::to_string(&holder).unwrap(), doc);
+        }
+        let holder = Holder {
+            easing: EasingFunction::Parametric(ParametricEasing::CubicBezier {
+                x0: 0.0,
+                x1: 0.1,
+                x2: 0.9,
+                x3: 1.0,
+            }),
+        };
+        let written = toml::to_string(&holder).unwrap();
+        assert!(written.contains("type = \"cubic_bezier\""), "{written}");
+        let back: Holder = toml::from_str(&written).unwrap();
+        assert_eq!(back, holder);
+    }
+
+    #[cfg(feature = "toml")]
+    #[test]
+    fn toml_error_for_unreadable_text_names_the_position() {
+        let err = toml::from_str::<Holder>("easing = \"steps(0)\"\n")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("invalid step count at byte"), "{err}");
+    }
+}
