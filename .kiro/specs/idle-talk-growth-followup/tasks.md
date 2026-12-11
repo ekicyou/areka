@@ -273,3 +273,4 @@
 
 ## Implementation Notes
 - 解き手は必ず `HeapMap.set_resolver` から渡す（生きている塊を表へ畳んでから解く）。`hm.stacks.set_resolver` を直に呼ぶと生き残りと留め具の経路が解き手に渡らない。
+- 3.1 は台本の受け取りの関数名の定数だけを残してコミット済み（1.7 の決めの後に `heap_talks.py` へ定数を足して [x]）。入口は `check_zero` と `HeapMap(talk_starts_ms=…)` に窓の中のトークだけを同じ並びで渡す（記録の前のトークを混ぜると半分の規則が崩れる）。
