@@ -53,6 +53,15 @@ pub(crate) fn on_ghost_key_down(world: &mut World, entity: Entity, key: KeyDown)
     let Some(shortcut) = shortcut_of(key) else {
         return false;
     };
+    if areka_input::hold::is_held() {
+        tracing::info!(
+            event = "position_shortcut_ignored",
+            shortcut = shortcut.as_str(),
+            reason = "menu_open",
+            "[shortcut] 位置初期化の近道を受けたが、メニューが開いている: 何もしない"
+        );
+        return true;
+    }
     let Some((seat, _)) = seat_scope(world, entity) else {
         tracing::warn!(
             event = "position_shortcut_ignored",

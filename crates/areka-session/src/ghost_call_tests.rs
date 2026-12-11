@@ -194,6 +194,25 @@ fn raise_event_asks_the_caller_for_a_talk_gap_marked_with_on_ghost_calling() {
 }
 
 #[test]
+fn the_request_line_is_logged_before_kanade_is_asked_for_the_talk_gap() {
+    let mut rig = rig(&["A"]);
+    rig.seats[0].kanade = mpsc::channel().1;
+    let (verdict, events) = rig.call(name("X"), &catalog(&["A", "X"]));
+    assert_eq!(
+        verdict,
+        CallVerdict::CallerUnavailable {
+            reason: "no_session"
+        }
+    );
+    let order: Vec<_> = events
+        .iter()
+        .filter_map(|e| e.field_str("event"))
+        .filter(|e| e.starts_with("ghost_call_"))
+        .collect();
+    assert_eq!(order, ["ghost_call_requested", "ghost_call_send_failed"]);
+}
+
+#[test]
 fn the_production_entry_reads_the_catalog_from_the_boot_roots() {
     let mut rig = rig(&["A"]);
     let caller = rig.caller();

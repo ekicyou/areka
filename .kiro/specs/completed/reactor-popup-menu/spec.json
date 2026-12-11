@@ -1,0 +1,26 @@
+{
+  "feature_name": "reactor-popup-menu",
+  "created_at": "2026-12-10T23:40:07Z",
+  "updated_at": "2026-12-11T19:26:10Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-11T19:26:10Z"
+    }
+  },
+  "ready_for_implementation": true
+}

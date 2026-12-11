@@ -17,7 +17,11 @@ fn api_types_are_send_and_owned() {
     assert_owned::<ItemId>();
     assert_owned::<PartDescription>();
     assert_owned::<MenuDescription>();
+    assert_owned::<MenuEntry>();
     assert_owned::<MenuItemDescription>();
+    assert_owned::<SubmenuDescription>();
+    assert_owned::<MenuLabel>();
+    assert_owned::<PopupBounds>();
     assert_owned::<Outcome>();
     assert_owned::<FoundationConfig>();
     assert_owned::<NotifyIconSource>();

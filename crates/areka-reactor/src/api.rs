@@ -77,14 +77,49 @@ pub enum PartDescription {
 /// メニューの記述。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MenuDescription {
-    pub items: Vec<MenuItemDescription>,
+    pub entries: Vec<MenuEntry>,
+    pub bounds: PopupBounds,
+}
+
+/// メニューの要素。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuEntry {
+    Item(MenuItemDescription),
+    Submenu(SubmenuDescription),
+    Separator,
 }
 
 /// メニューの項目の記述。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MenuItemDescription {
     pub id: ItemId,
-    pub label: String,
+    pub label: MenuLabel,
+    pub enabled: bool,
+    pub checked: bool,
+}
+
+/// サブメニューの記述。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubmenuDescription {
+    pub label: MenuLabel,
+    pub enabled: bool,
+    pub entries: Vec<MenuEntry>,
+}
+
+/// 表示の文字（`&` の綴りを含まない）とアクセスキーの 1 文字。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MenuLabel {
+    pub text: String,
+    pub access_key: Option<char>,
+}
+
+/// メニューを収める範囲。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PopupBounds {
+    /// 作業域（タスクバーを除く）。
+    WorkArea,
+    /// 画面全体。
+    Monitor,
 }
 
 /// 部品を開いた結果。

@@ -1,0 +1,97 @@
+//! 入力の門の檻。
+
+use wintf::ecs::pointer::{ButtonReleased, PointerState};
+
+use super::{engage, is_held, note_press, take_swallowed_release};
+
+fn left_down() -> PointerState {
+    PointerState {
+        left_down: true,
+        ..Default::default()
+    }
+}
+
+fn right_down() -> PointerState {
+    PointerState {
+        right_down: true,
+        ..Default::default()
+    }
+}
+
+fn left_up() -> PointerState {
+    PointerState {
+        released: ButtonReleased {
+            left: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn right_up() -> PointerState {
+    PointerState {
+        released: ButtonReleased {
+            right: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+#[test]
+fn guard_closes_the_gate_and_drop_opens_it() {
+    assert!(!is_held());
+    let guard = engage();
+    assert!(is_held());
+    drop(guard);
+    assert!(!is_held());
+}
+
+#[test]
+fn press_while_closed_is_swallowed_and_its_release_after_opening_is_dropped() {
+    let guard = engage();
+    assert!(note_press(&left_down()));
+    drop(guard);
+    assert!(take_swallowed_release(&left_up()));
+    assert!(!take_swallowed_release(&left_up()), "mark is consumed once");
+}
+
+#[test]
+fn release_of_another_button_is_not_dropped() {
+    let guard = engage();
+    assert!(note_press(&left_down()));
+    drop(guard);
+    assert!(!take_swallowed_release(&right_up()));
+    assert!(take_swallowed_release(&left_up()));
+}
+
+#[test]
+fn press_while_open_is_not_swallowed_and_clears_the_mark() {
+    let guard = engage();
+    assert!(note_press(&right_down()));
+    drop(guard);
+    assert!(!note_press(&right_down()));
+    assert!(!take_swallowed_release(&right_up()));
+}
+
+#[test]
+fn press_while_open_leaves_other_buttons_marks() {
+    let guard = engage();
+    assert!(note_press(&left_down()));
+    drop(guard);
+    assert!(!note_press(&right_down()));
+    assert!(take_swallowed_release(&left_up()));
+}
+
+#[test]
+fn release_without_mark_passes() {
+    assert!(!take_swallowed_release(&left_up()));
+}
+
+#[test]
+#[should_panic(expected = "hold engaged twice")]
+#[cfg(debug_assertions)]
+fn engaging_a_closed_gate_panics() {
+    let _a = engage();
+    let _b = engage();
+}

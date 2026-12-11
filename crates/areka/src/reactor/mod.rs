@@ -6,7 +6,7 @@ mod trial;
 
 use bevy_ecs::world::World;
 
-pub(crate) use desk::{ReactorDesk, STOP_LIMIT, register, stop};
+pub(crate) use desk::{ReactorDesk, ReactorPumped, STOP_LIMIT, register, stop};
 
 /// 環境変数を 1 回読み、土台を起こし、確かめの走りが在れば最小の消費者を足す。
 pub(crate) fn install(world: &mut World) {

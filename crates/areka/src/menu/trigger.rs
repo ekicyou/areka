@@ -29,7 +29,7 @@ use crate::bindings::HWND;
 
 use super::captions::{self, QUERY_TIMEOUT, QueryFailure, QueryReply, Visibility};
 use super::plan::{self, MenuPlan};
-use super::{Frame, MenuContext, MenuDesk, MenuItem, MenuWiring, desk, win32};
+use super::{Frame, MenuAction, MenuContext, MenuDesk, MenuItem, MenuWiring, desk, win32};
 
 /// メニューを 1 枚出すための要求（右ボタンを離した時点の材料）。
 pub(crate) struct MenuRequest {
@@ -166,7 +166,7 @@ pub(crate) struct ReadyMenu {
     /// 照会で決まった項目名を写した計画。
     pub plan: MenuPlan,
     /// 表示 1 枚の旗。この値が捨てられた時点で降りる。
-    guard: InFlightGuard,
+    pub(crate) guard: InFlightGuard,
 }
 
 /// キャラクター窓のポインタ解放ハンドラ（Bubble 相のみ処理）。
@@ -299,18 +299,21 @@ fn take_deferred_double_click(world: &mut World, seat: GhostSeatId) -> Option<Pe
 }
 
 /// 毎 tick 動く system（`Input` スケジュール）。返事待ちを覗き、決着していれば計画まで作って
-/// 表示のタスクを起こす。
-///
-/// 表示そのものはここでは行わない。ここは tick の中＝外側の World を借りている最中で、
-/// OS のメニューは閉じるまで戻らないので、ここで出すと表示の間じゅう tick が回らなくなる。実行器へ載せたタスクが最初に進むのは tick が返って借用が解けた後である。
-///
-/// タスクへ渡す外側の World への弱い参照は、wintf が起動時に入れる [`EcsWorldSelfRef`] から
-/// 複製する。これが無い World（本番の起動経路を通っていない）では動作を行う手段が無いので、
-/// `warn!` で記録して要求を捨てる。捨てた時点で表示 1 枚の旗は降りる。
+/// WinUI3 か Win32 の道（[`super::reactor_show::begin`]）へ渡す。
 pub(crate) fn poll_menu_query(world: &mut World) {
     let Some(ready) = poll_once(world, Instant::now()) else {
         return;
     };
+    super::reactor_show::begin(world, ready);
+}
+
+/// Win32 の道を実行器のタスクで起こす。外側の World への参照が無ければ記録して要求を捨てる。
+///
+/// 表示そのものはここでは行わない。ここは tick の中＝外側の World を借りている最中で、
+/// OS のメニューは閉じるまで戻らないので、ここで出すと表示の間じゅう tick が回らなくなる。
+/// 実行器へ載せたタスクが最初に進むのは tick が返って借用が解けた後である。
+/// 外側の World への弱い参照は、wintf が起動時に入れる [`EcsWorldSelfRef`] から複製する。
+pub(crate) fn spawn_win32(world: &mut World, ready: ReadyMenu) {
     let Some(outer) = world
         .get_non_send::<EcsWorldSelfRef>()
         .map(|self_ref| self_ref.0.clone())
@@ -407,7 +410,7 @@ fn poll_once(world: &mut World, now: Instant) -> Option<ReadyMenu> {
 }
 
 /// OS の表示の結果。選ばれた識別子（何も選ばずに閉じたら `None`）か、組み立てか表示の失敗。
-type ShowResult = std::result::Result<Option<u32>, win32::ShowError>;
+pub(crate) type ShowResult = std::result::Result<Option<u32>, win32::ShowError>;
 
 /// 表示のタスク（UI スレッドの実行器に載る）。メニューを出し、閉じた後に動作を 1 回だけ行う。
 ///
@@ -442,6 +445,7 @@ fn run_show(
         plan,
         guard: _guard,
     } = ready;
+    let _hold = areka_input::hold::engage();
     let outcome = display(&request, &plan, show);
     finish(outer, &request, &plan, outcome);
 }
@@ -457,13 +461,35 @@ fn display(
     plan: &MenuPlan,
     show: impl FnOnce(HWND, (i32, i32), &MenuPlan) -> ShowResult,
 ) -> ShowResult {
+    log_shown(request.scope, plan.item_count(), Via::Win32);
+    show(request.hwnd, request.screen_pos, plan)
+}
+
+/// メニューの出し方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Via {
+    WinUi3,
+    Win32,
+}
+
+impl Via {
+    fn as_str(self) -> &'static str {
+        match self {
+            Via::WinUi3 => "winui3",
+            Via::Win32 => "win32",
+        }
+    }
+}
+
+/// メニューを出したことを記録する。
+pub(crate) fn log_shown(scope: u32, items: usize, via: Via) {
     tracing::info!(
         event = "menu_shown",
-        scope = request.scope,
-        items = plan.item_count(),
+        scope = scope,
+        items = items,
+        via = via.as_str(),
         "[menu] shown"
     );
-    show(request.hwnd, request.screen_pos, plan)
 }
 
 /// メニューが閉じた後の仕事: 結果を記録し、表示中に届いた預かりを捨て、選ばれた項目の動作を
@@ -490,7 +516,23 @@ fn finish(
     outcome: ShowResult,
 ) {
     let scope = request.scope;
-    let selected = match outcome {
+    let selected = record_result(scope, plan, outcome);
+    let Some(outer) = outer.upgrade() else {
+        return world_unavailable(scope, "world dropped");
+    };
+    let Ok(mut ecs) = outer.try_borrow_mut() else {
+        return world_unavailable(scope, "world busy");
+    };
+    act(ecs.world_mut(), request, selected);
+}
+
+/// 閉じた結果を記録し、選ばれた項目の動作を引き当てる。
+pub(crate) fn record_result(
+    scope: u32,
+    plan: &MenuPlan,
+    outcome: ShowResult,
+) -> Option<(u32, MenuAction)> {
+    match outcome {
         Err(win32::ShowError::Build(error)) => {
             tracing::error!(
                 event = "menu_build_failed",
@@ -537,16 +579,12 @@ fn finish(
                 None
             }
         },
-    };
+    }
+}
 
-    let Some(outer) = outer.upgrade() else {
-        return world_unavailable(scope, "world dropped");
-    };
-    let Ok(mut ecs) = outer.try_borrow_mut() else {
-        return world_unavailable(scope, "world busy");
-    };
-    let world = ecs.world_mut();
-
+/// 表示中に届いた預かりを捨て、選ばれていて窓がまだ在れば動作を 1 回呼ぶ。
+pub(crate) fn act(world: &mut World, request: &MenuRequest, selected: Option<(u32, MenuAction)>) {
+    let scope = request.scope;
     if take_deferred_double_click(world, request.seat).is_some() {
         tracing::trace!(
             event = "menu_deferred_double_click_dropped",

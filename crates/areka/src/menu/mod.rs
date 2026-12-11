@@ -24,12 +24,15 @@ pub(crate) mod balloon_frame;
 pub(crate) mod call_ghost_frame;
 pub(crate) mod captions;
 pub(crate) mod close_all_frame;
+pub(crate) mod describe;
 pub(crate) mod ghost_frame;
 pub(crate) mod install_frame;
 pub(crate) mod plan;
+pub(crate) mod reactor_show;
 pub(crate) mod reset_balloon_pos_frame;
 pub(crate) mod reset_pos_frame;
 pub(crate) mod roots_frame;
+pub(crate) mod runtime_guide;
 pub(crate) mod shell_frame;
 pub(crate) mod shortcut;
 pub(crate) mod trigger;
@@ -41,6 +44,7 @@ use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
 use crate::bindings::HWND;
+use crate::reactor::ReactorPumped;
 use areka_kanade::KanadeMsg;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
@@ -221,7 +225,16 @@ pub(crate) struct MenuDesk {
     pending: Option<PendingQuery>,
     /// クライアント座標から画面座標への写し。本番は [`win32::client_to_screen`]。
     to_screen: ToScreen,
+    /// WinUI3 で開いているメニュー（高々 1 つ）。
+    open: Option<reactor_show::OpenMenu>,
+    /// この起動で最初の Win32 への逃げを `warn!` で記録したか。
+    fallback_warned: bool,
+    /// Win32 の道を起こす関数。本番は [`trigger::spawn_win32`]。
+    spawn_win32: SpawnWin32,
 }
+
+/// Win32 の道を起こす関数の型（テストは OS のメニューを出さずに書き留めるだけの関数を差し込む）。
+pub(crate) type SpawnWin32 = fn(&mut World, trigger::ReadyMenu);
 
 impl MenuDesk {
     fn new(to_screen: ToScreen) -> Self {
@@ -229,6 +242,9 @@ impl MenuDesk {
             in_flight: Rc::new(Cell::new(false)),
             pending: None,
             to_screen,
+            open: None,
+            fallback_warned: false,
+            spawn_win32: trigger::spawn_win32,
         }
     }
 }
@@ -292,6 +308,12 @@ pub(crate) fn use_to_screen_for_test(world: &mut World, to_screen: ToScreen) {
     desk(world).to_screen = to_screen;
 }
 
+/// Win32 の道を起こす関数を差し替える（OS のメニューを出さないテスト用）。
+#[cfg(test)]
+pub(crate) fn use_spawn_win32_for_test(world: &mut World, spawn_win32: SpawnWin32) {
+    desk(world).spawn_win32 = spawn_win32;
+}
+
 /// 画面座標への写しを差し替えて結線し、最初の席へ移す（実窓の無いテスト用）。
 #[cfg(test)]
 pub(crate) fn wire_first_seat_menu(
@@ -304,11 +326,13 @@ pub(crate) fn wire_first_seat_menu(
     bind_pending_menu(world, GhostSeatId::FIRST);
 }
 
-/// 照会の返事の取り出しと「シェル位置初期化」の答えの見張り（[`reset_pos_frame::poll_reset_raise`]）を
+/// 照会の返事の取り出し・「シェル位置初期化」の答えの見張り（[`reset_pos_frame::poll_reset_raise`]）・
+/// WinUI3 のメニューの結果の読み（[`reactor_show::poll_menu_outcome`]）を
 /// 毎 tick の入力の段へ登録する（登録だけ・持ち物は置かない）。
 ///
-/// 並びは `dispatch_pointer_events` の後——解放ハンドラが同じ tick に預けた返事待ちを、
-/// その tick のうちに 1 度覗けるようにする。
+/// 返事の取り出しは `dispatch_pointer_events` の後——解放ハンドラが同じ tick に預けた返事待ちを、
+/// その tick のうちに 1 度覗けるようにする。結果の読みは汲む系と返事の取り出しの後——同じ tick に
+/// 帳簿が即答した「使えない」も読めるようにする。
 ///
 /// `BODY_SYSTEMS.menu_poll` として `register_systems` から呼ぶ（プロセスに 1 回）。
 pub(crate) fn register_menu_poll(world: &mut World) {
@@ -319,6 +343,12 @@ pub(crate) fn register_menu_poll(world: &mut World) {
     world
         .resource_mut::<Schedules>()
         .add_systems(Input, reset_pos_frame::poll_reset_raise);
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        reactor_show::poll_menu_outcome
+            .after(ReactorPumped)
+            .after(trigger::poll_menu_query),
+    );
 }
 
 /// キャラ窓の `OnPointerReleased`（部品は 1 窓に 1 つ）。クリックの判定 → メニューの解放の順に呼ぶ。
@@ -330,6 +360,16 @@ fn on_char_release(
     entity: Entity,
     ev: &wintf::ecs::pointer::Phase<wintf::ecs::pointer::PointerState>,
 ) -> bool {
+    if let wintf::ecs::pointer::Phase::Bubble(state) = ev
+        && areka_input::hold::take_swallowed_release(state)
+    {
+        tracing::trace!(
+            event = "menu_release_ignored",
+            reason = "swallowed_by_menu",
+            "[menu] ignored release"
+        );
+        return false;
+    }
     areka_input::click::on_char_pointer_released(world, sender, entity, ev);
     trigger::on_char_pointer_released(world, sender, entity, ev)
 }

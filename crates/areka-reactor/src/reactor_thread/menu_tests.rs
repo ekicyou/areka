@@ -3,6 +3,8 @@ use std::cell::RefCell;
 use log_capture_kit::capture;
 
 use super::*;
+use crate::bindings::{ERROR_FILE_NOT_FOUND, ElementTheme};
+use crate::reactor_thread::host::theme_from;
 
 #[test]
 fn a_picked_item_is_selected_once_when_the_menu_closes() {
@@ -98,4 +100,68 @@ fn a_failed_job_reports_failed_and_logs_one_error() {
     drop(part);
     fail(8, "open", "after teardown".to_string());
     assert!(REPORTED.take().is_empty());
+}
+
+#[test]
+fn a_menu_without_entries_is_refused() {
+    let menu = MenuDescription {
+        entries: vec![],
+        bounds: crate::api::PopupBounds::WorkArea,
+    };
+    assert!(has_no_entries(&menu));
+}
+
+#[test]
+fn a_menu_of_only_a_separator_is_not_refused() {
+    let menu = MenuDescription {
+        entries: vec![MenuEntry::Separator],
+        bounds: crate::api::PopupBounds::WorkArea,
+    };
+    assert!(!has_no_entries(&menu));
+}
+
+#[test]
+fn app_mode_zero_means_dark() {
+    assert_eq!(theme_from(0, 0), ElementTheme::Dark);
+}
+
+#[test]
+fn app_mode_one_means_light() {
+    assert_eq!(theme_from(0, 1), ElementTheme::Light);
+}
+
+#[test]
+fn a_missing_app_mode_keeps_the_default_theme() {
+    assert_eq!(theme_from(ERROR_FILE_NOT_FOUND, 0), ElementTheme::Default);
+}
+
+#[test]
+fn an_unreadable_app_mode_keeps_the_default_theme() {
+    assert_eq!(theme_from(5, 0), ElementTheme::Default);
+}
+
+#[test]
+fn an_access_key_becomes_a_one_letter_string() {
+    assert_eq!(access_key_text(Some('F')).as_deref(), Some("F"));
+    assert_eq!(access_key_text(Some('設')).as_deref(), Some("設"));
+}
+
+#[test]
+fn no_access_key_sets_nothing() {
+    assert_eq!(access_key_text(None), None);
+}
+
+#[test]
+fn foreground_left_on_a_reactor_window_goes_back_to_the_window_before() {
+    assert_eq!(restore_wanted(true, true), Ok(()));
+}
+
+#[test]
+fn foreground_is_not_restored_when_there_was_no_window_before() {
+    assert_eq!(restore_wanted(false, true), Err("no_window_before"));
+}
+
+#[test]
+fn foreground_moved_to_another_app_is_not_taken_back() {
+    assert_eq!(restore_wanted(true, false), Err("not_reactor_window"));
 }

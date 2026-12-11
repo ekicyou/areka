@@ -242,6 +242,31 @@ fn not_selectable_only_logs_and_consumes() {
     assert!(rx.try_recv().is_err(), "2 度目は送らない");
 }
 
+/// メニューが開いている間（門が閉じている間）の近道は何も起こさず、押下は消費する。
+#[test]
+fn a_shortcut_while_the_menu_is_open_only_logs_and_consumes() {
+    for (vk, name) in [
+        (F12, "reset_shell_position"),
+        (F10, "reset_balloon_position"),
+    ] {
+        let (mut world, rx) = world_with_ghost();
+        world.put_first_seat_state(basis());
+        let windows = spawn_one_scope(&mut world);
+        let e = windows.char_window(0).unwrap();
+        let gate = areka_input::hold::engage();
+        let (consumed, events) = capture(|| on_ghost_key_down(&mut world, e, ctrl_shift(vk)));
+        drop(gate);
+        assert!(consumed, "{name}");
+        let ignored = named(&events, "position_shortcut_ignored");
+        assert_eq!(ignored.len(), 1, "{name}: {events:?}");
+        assert_eq!(ignored[0].field_str("shortcut"), Some(name));
+        assert_eq!(ignored[0].field_str("reason"), Some("menu_open"));
+        assert!(balloon_reset_triggers(&events).is_empty(), "{name}");
+        assert!(rx.try_recv().is_err(), "{name}: ゴーストへ何も送らない");
+        assert!(!world.contains_non_send::<PendingResetRaise>(), "{name}");
+    }
+}
+
 /// 席を引けない窓の近道は何もせず `position_shortcut_ignored`（`no_seat`）を記録し、押下は消費する。
 #[test]
 fn a_window_without_a_seat_only_logs_and_consumes() {

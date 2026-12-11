@@ -40,11 +40,12 @@ fn unreadable_runtime_value_warns_once_and_is_ignored() {
 }
 
 #[test]
-fn the_three_scenarios_are_read_with_their_point() {
+fn the_four_scenarios_are_read_with_their_point() {
     for (text, scenario) in [
         ("cycle:10,20", TrialScenario::Cycle),
         ("block:10,20", TrialScenario::Block),
         ("pick:10,20", TrialScenario::Pick),
+        ("probe:10,20", TrialScenario::Probe),
     ] {
         let os = OsString::from(text);
         let (env, events) = capture(|| resolve(None, Some(&os)));

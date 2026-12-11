@@ -9,11 +9,14 @@ use tracing::{debug, error, warn};
 use windows_core::{EventRevoker, Interface};
 
 use super::host::XamlHost;
-use crate::api::{ItemId, MenuDescription, ScreenPoint};
+use crate::api::{ItemId, MenuDescription, MenuEntry, MenuLabel, ScreenPoint};
 use crate::bindings::{
     EnumThreadWindows, FlyoutPlacementMode, FrameworkElement, GetCurrentThreadId,
-    GetForegroundWindow, GetWindowRect, HWND, IFlyoutBase, IUIElement, IsWindowVisible, LPARAM,
-    MenuFlyout, MenuFlyoutItem, MenuFlyoutItemBase, RECT,
+    GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, HWND, HWND_TOPMOST, IControl,
+    IFlyoutBase, IMenuFlyoutItem, IUIElement, IsWindow, IsWindowVisible, LPARAM, MenuFlyout,
+    MenuFlyoutItem, MenuFlyoutItemBase, MenuFlyoutSeparator, MenuFlyoutSubItem, RECT,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
+    ToggleMenuFlyoutItem,
 };
 use crate::bridge::{PartEnd, Ticket};
 
@@ -101,14 +104,12 @@ impl MenuPart {
         at: ScreenPoint,
         menu: &MenuDescription,
     ) {
-        if menu.items.is_empty() {
+        if has_no_entries(menu) {
             fail(ticket, "open", "the menu has no items".to_string());
             return;
         }
         retire_shown();
 
-        // SAFETY: GetForegroundWindow takes no arguments and only reads the current foreground.
-        let foreground = unsafe { GetForegroundWindow() };
         let started = Instant::now();
         let (flyout, revokers) = match build(host, ticket, at, menu) {
             Ok(built) => built,
@@ -117,6 +118,14 @@ impl MenuPart {
                 return;
             }
         };
+        let foreground = foreground_now();
+        // SAFETY: `host.hwnd()` is the live host window owned by this thread.
+        if !unsafe { SetForegroundWindow(host.hwnd()) }.as_bool() {
+            debug!(
+                ticket,
+                "[menu::MenuPart] SetForegroundWindow on the host was refused"
+            );
+        }
         PARTS.with_borrow_mut(|parts| {
             parts.verdict.begin(ticket);
             parts.shown = Some(Shown {
@@ -137,23 +146,25 @@ impl MenuPart {
         if let Err(e) = shown
             && PARTS.with_borrow_mut(|parts| parts.verdict.abandon(ticket))
         {
+            restore_foreground(foreground);
             fail(ticket, "open", format!("ShowAt: {e}"));
         }
     }
 
     /// 開いている部品を隠す。結果は閉じたときの道で決まる。
     pub(super) fn close(&self, ticket: Ticket) {
-        let flyout = PARTS.with_borrow(|parts| {
+        let shown = PARTS.with_borrow(|parts| {
             parts
                 .shown
                 .as_ref()
                 .filter(|_| parts.verdict.is_open(ticket))
-                .map(|shown| shown.flyout.clone())
+                .map(|shown| (shown.flyout.clone(), shown.foreground))
         });
-        if let Some(flyout) = flyout
+        if let Some((flyout, foreground)) = shown
             && let Err(e) = flyout.Hide()
             && PARTS.with_borrow_mut(|parts| parts.verdict.abandon(ticket))
         {
+            restore_foreground(foreground);
             fail(ticket, "close", format!("Hide: {e}"));
         }
     }
@@ -174,6 +185,10 @@ impl Drop for MenuPart {
     }
 }
 
+fn has_no_entries(menu: &MenuDescription) -> bool {
+    menu.entries.is_empty()
+}
+
 /// 前の部品を片付ける。結果の決まっていない部品は「何も選ばれなかった」で確定し、隠した後に知らせる。
 fn retire_shown() {
     let (retired, shown) =
@@ -188,14 +203,20 @@ fn retire_shown() {
     }
 }
 
+fn call(name: &'static str) -> impl Fn(windows_core::Error) -> String {
+    move |e| format!("{name}: {e}")
+}
+
 fn build(
     host: &XamlHost,
     ticket: Ticket,
     at: ScreenPoint,
     menu: &MenuDescription,
 ) -> Result<(IFlyoutBase, Vec<EventRevoker>), String> {
-    let call = |name: &'static str| move |e: windows_core::Error| format!("{name}: {e}");
     host.move_to(at).map_err(call("SetWindowPos"))?;
+    host.set_popup_bounds(menu.bounds)
+        .map_err(call("SetShouldConstrainPopupsToWorkArea"))?;
+    host.apply_app_theme();
     let flyout = MenuFlyout::new().map_err(call("MenuFlyout::new"))?;
     let base = flyout
         .cast::<IFlyoutBase>()
@@ -212,21 +233,8 @@ fn build(
     base.SetXamlRoot(&root).map_err(call("SetXamlRoot"))?;
 
     let items = flyout.Items().map_err(call("Items"))?;
-    let mut revokers = Vec::with_capacity(menu.items.len() + 2);
-    for item in &menu.items {
-        let entry = MenuFlyoutItem::new().map_err(call("MenuFlyoutItem::new"))?;
-        entry.SetText(&item.label).map_err(call("SetText"))?;
-        let id = item.id;
-        revokers.push(
-            entry
-                .Click(move |_, _| on_click(ticket, id))
-                .map_err(call("add Click"))?,
-        );
-        let entry = entry
-            .cast::<MenuFlyoutItemBase>()
-            .map_err(call("cast MenuFlyoutItemBase"))?;
-        items.Append(&entry).map_err(call("Items.Append"))?;
-    }
+    let mut revokers = Vec::new();
+    append_entries(&items, &menu.entries, ticket, &mut revokers)?;
     revokers.push(
         base.Opened(move |_, _| on_opened(ticket))
             .map_err(call("add Opened"))?,
@@ -238,23 +246,99 @@ fn build(
     Ok((base, revokers))
 }
 
+fn append_entries(
+    items: &windows_collections::IVector<MenuFlyoutItemBase>,
+    entries: &[MenuEntry],
+    ticket: Ticket,
+    revokers: &mut Vec<EventRevoker>,
+) -> Result<(), String> {
+    for entry in entries {
+        let element = match entry {
+            MenuEntry::Item(item) => {
+                let element: IMenuFlyoutItem = if item.checked {
+                    let toggle =
+                        ToggleMenuFlyoutItem::new().map_err(call("ToggleMenuFlyoutItem::new"))?;
+                    toggle.SetIsChecked(true).map_err(call("SetIsChecked"))?;
+                    toggle.cast().map_err(call("cast IMenuFlyoutItem"))?
+                } else {
+                    MenuFlyoutItem::new()
+                        .map_err(call("MenuFlyoutItem::new"))?
+                        .cast()
+                        .map_err(call("cast IMenuFlyoutItem"))?
+                };
+                element.SetText(&item.label.text).map_err(call("SetText"))?;
+                let id = item.id;
+                revokers.push(
+                    element
+                        .Click(move |_, _| on_click(ticket, id))
+                        .map_err(call("add Click"))?,
+                );
+                let element = element
+                    .cast::<MenuFlyoutItemBase>()
+                    .map_err(call("cast MenuFlyoutItemBase"))?;
+                enabled_and_access_key(&element, &item.label, item.enabled)?;
+                element
+            }
+            MenuEntry::Submenu(submenu) => {
+                let element = MenuFlyoutSubItem::new().map_err(call("MenuFlyoutSubItem::new"))?;
+                element
+                    .SetText(&submenu.label.text)
+                    .map_err(call("SetText"))?;
+                let children = element.Items().map_err(call("Items"))?;
+                append_entries(&children, &submenu.entries, ticket, revokers)?;
+                let element = element
+                    .cast::<MenuFlyoutItemBase>()
+                    .map_err(call("cast MenuFlyoutItemBase"))?;
+                enabled_and_access_key(&element, &submenu.label, submenu.enabled)?;
+                element
+            }
+            MenuEntry::Separator => MenuFlyoutSeparator::new()
+                .map_err(call("MenuFlyoutSeparator::new"))?
+                .cast::<MenuFlyoutItemBase>()
+                .map_err(call("cast MenuFlyoutItemBase"))?,
+        };
+        items.Append(&element).map_err(call("Items.Append"))?;
+    }
+    Ok(())
+}
+
+fn enabled_and_access_key(
+    element: &MenuFlyoutItemBase,
+    label: &MenuLabel,
+    enabled: bool,
+) -> Result<(), String> {
+    element
+        .cast::<IControl>()
+        .and_then(|control| control.SetIsEnabled(enabled))
+        .map_err(call("SetIsEnabled"))?;
+    if let Some(key) = access_key_text(label.access_key) {
+        element
+            .cast::<IUIElement>()
+            .and_then(|element| element.SetAccessKey(&key))
+            .map_err(call("SetAccessKey"))?;
+    }
+    Ok(())
+}
+
 fn on_click(ticket: Ticket, id: ItemId) {
     PARTS.with_borrow_mut(|parts| parts.verdict.pick(ticket, id));
 }
 
 fn on_opened(ticket: Ticket) {
-    let Some((at, started, foreground, host)) = PARTS.with_borrow(|parts| {
+    let Some((at, started, host)) = PARTS.with_borrow(|parts| {
         parts
             .shown
             .as_ref()
             .filter(|shown| shown.ticket == ticket)
-            .map(|shown| (shown.at, shown.started, shown.foreground, shown.host))
+            .map(|shown| (shown.at, shown.started, shown.host))
     }) else {
         return;
     };
     let open_ms = started.elapsed().as_millis() as u64;
     let windows = thread_popups(host);
-    let rect = largest(&windows).map(|r| [r.left, r.top, r.right, r.bottom]);
+    raise_topmost(&windows);
+    let rects: Vec<RECT> = windows.iter().map(|(_, rect)| *rect).collect();
+    let rect = largest(&rects).map(|r| [r.left, r.top, r.right, r.bottom]);
     debug!(
         event = "reactor_part_opened",
         ticket,
@@ -263,7 +347,7 @@ fn on_opened(ticket: Ticket) {
         rect = ?rect,
         windows = windows.len(),
         open_ms,
-        foreground_kept = foreground_is(foreground),
+        foreground_taken = foreground_now() == host,
         "[menu::on_opened] menu opened"
     );
 }
@@ -284,12 +368,13 @@ fn on_closed(ticket: Ticket) {
     }
 }
 
-fn finish(ticket: Ticket, end: PartEnd, foreground: HWND) {
+fn finish(ticket: Ticket, end: PartEnd, before: HWND) {
+    let restored = restore_foreground(before);
     debug!(
         event = "reactor_part_closed",
         ticket,
         outcome = ?end,
-        foreground_kept = foreground_is(foreground),
+        foreground_restored = restored,
         "[menu::finish] menu closed"
     );
     report(ticket, end);
@@ -312,17 +397,57 @@ fn report(ticket: Ticket, end: PartEnd) {
     }
 }
 
-fn foreground_is(before: HWND) -> bool {
+fn foreground_now() -> HWND {
     // SAFETY: GetForegroundWindow takes no arguments and only reads the current foreground.
-    let now = unsafe { GetForegroundWindow() };
-    now == before
+    unsafe { GetForegroundWindow() }
 }
 
-/// このスレッドの見えている最上位の窓のうち、土台の窓でない物の矩形。
-fn thread_popups(host: HWND) -> Vec<RECT> {
+/// 閉じた後、前面が reactor のスレッドの窓に残っていれば開く前の窓へ戻す。戻したかを語で返す。
+fn restore_foreground(before: HWND) -> &'static str {
+    // SAFETY: IsWindow accepts any handle value and only checks whether it names a window.
+    let before_alive = !before.is_null() && unsafe { IsWindow(before) }.as_bool();
+    let now = foreground_now();
+    // SAFETY: GetWindowThreadProcessId accepts any handle; a null out-pointer skips the process id.
+    let now_is_reactor_window = now.is_null()
+        || unsafe { GetWindowThreadProcessId(now, null_mut()) == GetCurrentThreadId() };
+    if let Err(reason) = restore_wanted(before_alive, now_is_reactor_window) {
+        return reason;
+    }
+    // SAFETY: `before` named a live window just above; if it is gone by now the call only fails.
+    if unsafe { SetForegroundWindow(before) }.as_bool() {
+        "restored"
+    } else {
+        "refused"
+    }
+}
+
+/// メニューの窓を常に手前の帯の一番手前へ当て直す。断られても開いたままにして記録だけ残す。
+fn raise_topmost(windows: &[(HWND, RECT)]) {
+    for (hwnd, _) in windows {
+        // SAFETY: `hwnd` came from EnumThreadWindows on this thread just now; a window gone since
+        // only makes the call fail.
+        let raised = unsafe {
+            SetWindowPos(
+                *hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
+            )
+        };
+        if !raised.as_bool() {
+            warn!(error = %windows_core::Error::from_thread(), "[menu::raise_topmost] SetWindowPos refused");
+        }
+    }
+}
+
+/// このスレッドの見えている最上位の窓のうち、土台の窓でない物とその矩形。
+fn thread_popups(host: HWND) -> Vec<(HWND, RECT)> {
     struct Collect {
         host: HWND,
-        rects: Vec<RECT>,
+        rects: Vec<(HWND, RECT)>,
     }
     unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> windows_core::BOOL {
         // SAFETY: `lparam` is the `Collect` borrowed by `thread_popups` for the whole enumeration.
@@ -337,7 +462,7 @@ fn thread_popups(host: HWND) -> Vec<RECT> {
         let mut rect = RECT::default();
         // SAFETY: same live window; `rect` is a local out-parameter.
         if unsafe { GetWindowRect(hwnd, &mut rect) }.as_bool() {
-            collect.rects.push(rect);
+            collect.rects.push((hwnd, rect));
         }
         true.into()
     }
@@ -355,6 +480,21 @@ fn thread_popups(host: HWND) -> Vec<RECT> {
         )
     };
     collect.rects
+}
+
+/// 閉じた後に前面を戻すか。戻さないなら理由の語を返す。
+fn restore_wanted(before_alive: bool, now_is_reactor_window: bool) -> Result<(), &'static str> {
+    if !before_alive {
+        return Err("no_window_before");
+    }
+    if !now_is_reactor_window {
+        return Err("not_reactor_window");
+    }
+    Ok(())
+}
+
+fn access_key_text(key: Option<char>) -> Option<String> {
+    key.map(String::from)
 }
 
 fn largest(rects: &[RECT]) -> Option<RECT> {

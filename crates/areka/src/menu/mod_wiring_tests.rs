@@ -369,9 +369,10 @@ fn an_attached_handler_without_any_wiring_ignores_the_release() {
 }
 
 /// 結線は系を登録せず、続けて登録関数を呼ぶと（本番は `ghost_session::register_systems`）
-/// 入力の段へ system がちょうど 2 つ（返事の取り出し・「シェル位置初期化」の答えの見張り）載る。
+/// 入力の段へ system がちょうど 3 つ（返事の取り出し・「シェル位置初期化」の答えの見張り・
+/// WinUI3 のメニューの結果の読み）載る。
 #[test]
-fn wiring_then_registering_puts_two_systems_into_the_input_schedule() {
+fn wiring_then_registering_puts_three_systems_into_the_input_schedule() {
     let (mut world, _rx) = wired_world();
     assert!(
         !world.resource::<Schedules>().contains(Input),
@@ -382,7 +383,7 @@ fn wiring_then_registering_puts_two_systems_into_the_input_schedule() {
 
     let schedules = world.resource::<Schedules>();
     let input = schedules.get(Input).expect("入力の段がある");
-    assert_eq!(input.systems_len(), 2);
+    assert_eq!(input.systems_len(), 3);
 }
 
 /// 登録された system は返事待ちを覗くものである。順序は本番と同じ: 結線と登録（窓はまだ無い）→ 窓を
@@ -459,9 +460,10 @@ fn registering_after_the_wiring_places_the_frame_in_order() {
 
 // ---------------------------------------------------------------- 登録と登記の一覧
 
-/// 登録専用の関数は単独で呼べ、入力の段へ返事の取り出しと答えの見張りの 2 つを足し、持ち物は置かない。
+/// 登録専用の関数は単独で呼べ、入力の段へ返事の取り出し・答えの見張り・結果の読みの 3 つを足し、
+/// 持ち物は置かない。
 #[test]
-fn register_menu_poll_alone_adds_two_systems_without_wiring() {
+fn register_menu_poll_alone_adds_three_systems_without_wiring() {
     let mut world = empty_world();
 
     register_menu_poll(&mut world);
@@ -471,8 +473,8 @@ fn register_menu_poll_alone_adds_two_systems_without_wiring() {
         .get(Input)
         .map_or(0, |s| s.systems_len());
     assert_eq!(
-        input, 2,
-        "返事の取り出しと「シェル位置初期化」の答えの見張りの 2 本が載る"
+        input, 3,
+        "返事の取り出し・「シェル位置初期化」の答えの見張り・結果の読みの 3 本が載る"
     );
     assert!(
         !world.contains_non_send::<PendingSeatMenu>() && !world.contains_non_send::<MenuDesk>(),
@@ -651,4 +653,45 @@ fn a_suppressing_reply_through_the_wrapper_sends_the_deferred_double_click() {
     let desk = world.get_non_send::<MenuDesk>().unwrap();
     assert!(desk.pending.is_none());
     assert!(!desk.in_flight.get());
+}
+
+/// メニューが開いている間に押された右ボタンの離しは、門が開いた後でも飲まれる。
+/// 引き金へは届かず、飲む印は 1 回で消えるので、次の離しは通常どおり引き金へ進む。
+#[test]
+fn a_release_swallowed_by_the_menu_never_reaches_the_trigger() {
+    let (mut world, rx) = wired_world();
+    let window = spawn_char_window(&mut world);
+    attach_release_handlers(&mut world, areka_placement::seat::GhostSeatId::FIRST);
+    let handler = world.get::<OnPointerReleased>(window).unwrap().0;
+
+    let gate = areka_input::hold::engage();
+    assert!(areka_input::hold::note_press(&PointerState {
+        right_down: true,
+        ..Default::default()
+    }));
+    drop(gate);
+
+    let (handled, lines) = capture_lines(LineFormat::LevelFields, || {
+        handler(&mut world, window, window, &right_release())
+    });
+    assert!(!handled);
+    let ignored = lines_of(&lines, "menu_release_ignored");
+    assert_eq!(ignored.len(), 1, "{lines:?}");
+    assert!(
+        ignored[0].contains("reason=\"swallowed_by_menu\""),
+        "{:?}",
+        ignored[0]
+    );
+    assert!(rx.try_recv().is_err(), "照会は送られない");
+
+    let (_, lines) = capture_lines(LineFormat::LevelFields, || {
+        handler(&mut world, window, window, &right_release())
+    });
+    let ignored = lines_of(&lines, "menu_release_ignored");
+    assert_eq!(ignored.len(), 1, "{lines:?}");
+    assert!(
+        !ignored[0].contains("swallowed_by_menu"),
+        "印は 1 回で消える: {:?}",
+        ignored[0]
+    );
 }

@@ -127,3 +127,12 @@
 - **前の再測定から引き継ぐこと**: 件 11（黒い四角）・件 12（見えずに閉じる）は Win32 のメニューの不具合＝`reactor-popup-menu` で Win32 の描画を外せば消えるかを、そちらの実機の確かめで見る（逃げ道として Win32 を残すなら残る）。着衣の読み先は `crates/areka-seriko/src/{actor_bind.rs,bind.rs}`。申し送りの `sakura.recommendsites` の判定は `popup-menu-extra-resources` の ⑵（windows-reactor 待ち）と一緒に持つ。
 - **ファイルの重なり**: `reactor-popup-menu`・`reactor-settings-window`・`menu-thumbnail-preview`・`tasktray-icon`（`menu/`）と同じウェーブに置かない。
 - **規模・モデル**: 作り直しの後に測り直す（着せ替えのメニューだけなら 6〜8・Opus の見込み）。**優先度の区分**: A のまま。
+
+## `reactor-popup-menu` の実機の確かめの答え（件 11・件 12）
+
+答えと生の記録の場所は `reactor-popup-menu` の `measurements.md`（着地後は `completed/reactor-popup-menu/measurements.md`）の「6.2 右クリックからの実機の確かめ」と P11。
+
+- **件 11（黒い四角）**: WinUI3 のメニューでは起きない。開いている間の写しで、写っている 2 つのバルーンはどちらも普通に描かれ、メニューの所の黒い画素は開いている間も閉じた後も 0%。Win32 のメニューへ逃げた道（Windows App Runtime が無い・版が足りないとき）では、この確かめで写したのはメニューの所だけで、件 11 を見直す材料は無い。
+- **件 12（見えずに閉じる）**: WinUI3 のメニューでは起きない。開いたどの回にも開いた記録と見える窓があり、閉じたのは外を押す・Esc・Alt+Tab・項目を押したときだけ。
+- **件 12 に当たりうる観察（Win32 のメニューへ逃げた道・時々）**: 無い道の 3 回の走りのうち 1 回、2026-12-11 08:38:15.171 の `menu_shown via="win32"` の 92ms 後（15.262）に、何も選ばずに `menu_dismissed` になった。試験はこの間に何も送っておらず、子の記録にもこの間の行は無い。areka の側で除いたものは、入力の門（OS のメニューに触らない）・キャラクターの窓の帯の上げ直し（活性を奪わない）・`SetForegroundWindow` の断り（記録が無い）。原因は決まっていない。`reactor_menu_real_run` の無い道の試験に前面の見張り（5ms ごとの前面の窓・pid・クラス）を残してあり、もう一度起きたら前面がどこへ移ったかが記録に残る。残りの 2 回はメニューが開いたまま項目を選べた。
+- 写しの道具（`tools/mouse-input.ps1`）は、層つきの窓（Win32 のメニュー）も写すようになった。Win32 のメニューの見え方を写しで確かめられる。

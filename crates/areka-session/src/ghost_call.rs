@@ -157,6 +157,16 @@ pub(crate) fn request_ghost_call_with(
         return unavailable(world, caller, &req, "no_session");
     };
     target.sakura_name = areka_ghost::catalog::sakura_name(&target.dir);
+    // kanade は OnGhostCalling を別のスレッドで記録するので、頼む前に出さないと記録の順が入れ替わりうる。
+    tracing::info!(
+        event = "ghost_call_requested",
+        caller = %caller,
+        ghost = seat_ghost_name(world, caller),
+        to = %target.name,
+        raise_event = req.raise_event,
+        origin = req.origin.as_ref_str(),
+        "呼び出しを受け付けた"
+    );
     let raise_event = req.raise_event;
     let gap = if raise_event {
         let (reply, rx) = reply_channel();
@@ -191,15 +201,6 @@ pub(crate) fn request_ghost_call_with(
         sakura_name: face.sakura_name,
         dir,
     };
-    tracing::info!(
-        event = "ghost_call_requested",
-        caller = %caller,
-        ghost = seat_ghost_name(world, caller),
-        to = %target.name,
-        raise_event = req.raise_event,
-        origin = req.origin.as_ref_str(),
-        "呼び出しを受け付けた"
-    );
     let exe_dir = crate::roots::user_root::exe_dir();
     let copy = crate::switch_copy::start(
         crate::readonly::of(world),

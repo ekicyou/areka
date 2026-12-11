@@ -169,8 +169,9 @@ impl OsPort for WindowsShell {
 /// 開く専用のスレッドの最初に 1 度だけ呼ぶ（`COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE`）。
 ///
 /// 失敗は `warn!` を残して続ける（`ShellExecuteExW` は COM 無しでも多くの場合は動く）。
-pub fn init_com_for_shell() {
-    // SAFETY: 予約の引数は null。対の CoUninitialize は呼ばない（このスレッドは開く要求を受け終えるまで生き、終わりで COM ごと片づく）。
+/// 成功（`S_OK`・`S_FALSE`）なら真を返す。対の `CoUninitialize` は呼び手が同じスレッドで決める。
+pub fn init_com_for_shell() -> bool {
+    // SAFETY: 予約の引数は null と定数だけ。解放の要否は呼び手が返り値で決める。
     let hr = unsafe {
         CoInitializeEx(
             std::ptr::null_mut(),
@@ -183,7 +184,9 @@ pub fn init_com_for_shell() {
             code = format_args!("{:#010x}", err.code().0),
             "[readme] CoInitializeEx failed: opening continues without it"
         );
+        return false;
     }
+    true
 }
 
 #[cfg(test)]

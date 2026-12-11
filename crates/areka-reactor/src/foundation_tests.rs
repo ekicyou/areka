@@ -8,8 +8,8 @@ use tracing::Level;
 
 use super::*;
 use crate::api::{
-    ItemId, MenuDescription, MenuItemDescription, NotifyIconSource, RuntimeCheck, StartFailure,
-    UnavailableReason,
+    ItemId, MenuDescription, MenuEntry, MenuItemDescription, MenuLabel, NotifyIconSource,
+    PopupBounds, RuntimeCheck, StartFailure, UnavailableReason,
 };
 use crate::bridge::{Event, Job, PartEnd};
 
@@ -18,11 +18,24 @@ const AT: ScreenPoint = ScreenPoint { x: 10, y: 20 };
 
 fn menu(id: u32) -> PartDescription {
     PartDescription::Menu(MenuDescription {
-        items: vec![MenuItemDescription {
+        entries: vec![MenuEntry::Item(MenuItemDescription {
             id: ItemId(id),
-            label: format!("item {id}"),
-        }],
+            label: MenuLabel {
+                text: format!("item {id}"),
+                access_key: None,
+            },
+            enabled: true,
+            checked: false,
+        })],
+        bounds: PopupBounds::WorkArea,
     })
+}
+
+fn first_id(m: &MenuDescription) -> ItemId {
+    match &m.entries[0] {
+        MenuEntry::Item(item) => item.id,
+        other => panic!("expected Item, got {other:?}"),
+    }
 }
 
 fn ready() -> Event {
@@ -86,7 +99,7 @@ fn jobs_reach_the_body_in_the_order_sent_and_each_outcome_arrives_once() {
                     ..
                 } => link.events.send(Event::PartOutcome {
                     ticket,
-                    end: PartEnd::Selected(m.items[0].id),
+                    end: PartEnd::Selected(first_id(&m)),
                 }),
                 Job::Close { .. } => {}
                 Job::Stop => break,
@@ -115,7 +128,7 @@ fn jobs_reach_the_body_in_the_order_sent_and_each_outcome_arrives_once() {
             Job::Open {
                 part: PartDescription::Menu(m),
                 ..
-            } => m.items[0].id.0,
+            } => first_id(&m).0,
             other => panic!("expected Open, got {other:?}"),
         })
         .collect();

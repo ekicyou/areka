@@ -1,7 +1,8 @@
 //! WinUI3 の土台（reactor）の実機の確かめ。
 //!
 //! 検体 emo2 の子の areka を `real-run-kit` で立て、最小の消費者の筋書き（`AREKA_REACTOR_TRIAL`）を
-//! 走らせ、記録と窓の列挙と `SendInput` で土台の働きを確かめる。子は有界の自動終了で終わる。
+//! 走らせ、記録と窓の列挙と `SendInput` で土台の働きを確かめる。子は有界の自動終了で終わる
+//! （`cycle` だけは、土台の窓へ送った外からの `WM_CLOSE` がアプリの窓へ回されて閉じる）。
 //! 在る机の走り（`cycle`・`pick`・`block`）だけが子の既定の `AREKA_REACTOR_RUNTIME=absent` を外し、
 //! 無い道の走りは既定のまま `cycle` を回す。
 //!
@@ -22,27 +23,27 @@
 mod bindings;
 #[path = "real_screen/common.rs"]
 mod common;
+#[path = "reactor_real_run/desktop.rs"]
+mod desktop;
+#[path = "reactor_real_run/probe.rs"]
+mod probe;
 
-use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::Duration;
 
-use bindings::{
-    EnumWindows, GetClassNameW, GetForegroundWindow, GetMonitorInfoW, GetWindowTextW,
-    GetWindowThreadProcessId, HWND, IsWindowVisible, LPARAM, MONITOR_DEFAULTTONULL, MONITORINFO,
-    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MonitorFromPoint, POINT, PostMessageW, WM_CLOSE,
+use bindings::{HWND, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, PostMessageW, WM_CLOSE};
+use common::{lines_with, mouse, wait_new};
+use desktop::{
+    DESK, HOST_CLASS, NOTIFY_ICON_TITLE, foreground, gate_closed, rect_of, trial_point, wait_line,
+    windows_of,
 };
-use common::{lines_with, mouse, per_monitor, wait_new};
 use real_run_kit::{Ended, EndedBy, Launch, RealRun, Run};
-use windows_core::{BOOL, PWSTR};
 
-const REAL_RUN_ENV: &str = "AREKA_REACTOR_REAL_RUN";
 const TRIAL_ENV: &str = "AREKA_REACTOR_TRIAL";
 /// 部品の開閉（`debug!`）まで開ける。
 const RUST_LOG: &str = "info,areka_reactor=debug,areka::reactor=debug";
 const SAFETY_EXIT: Duration = Duration::from_secs(60);
 const DEADLINE: Duration = Duration::from_secs(120);
-const WAIT_SECS: u64 = 90;
 
 const RUNTIME_CHECK: &str = "event=\"reactor_runtime_check\"";
 const READY: &str = "event=\"reactor_ready\"";
@@ -52,6 +53,7 @@ const OUTCOME: &str = "event=\"reactor_trial_outcome\"";
 const BLOCK_BEGIN: &str = "event=\"reactor_trial_block_begin\"";
 const BLOCK_END: &str = "event=\"reactor_trial_block_end\"";
 const STOP: &str = "event=\"reactor_stop\"";
+const FORWARDED: &str = "event=\"reactor_close_forwarded\"";
 /// 在る机の走りで出てはならない記録。
 const FAILURES: [&str; 6] = [
     "event=\"reactor_start_failed\"",
@@ -62,10 +64,6 @@ const FAILURES: [&str; 6] = [
     "[host::HostWindow]",
 ];
 
-/// 通知領域のアイコンの受け口の窓の題（`windows-reactor` 0.101.0 が `windows-window` の窓に付ける名）。
-const NOTIFY_ICON_TITLE: &str = "windows-notifyicon";
-/// XAML の土台の窓のクラス（`areka-reactor` の `CLASS_NAME`）。
-const HOST_CLASS: &str = "areka-reactor-host";
 /// `MessageBoxW` のダイアログの窓のクラス。
 const DIALOG_CLASS: &str = "#32770";
 const TRIAL_ITEM_ID: &str = "id=1";
@@ -75,49 +73,17 @@ const NEAR_PX: i32 = 64;
 const STOP_LIMIT_MS: u64 = 3_000;
 const CYCLE_ROUNDS: usize = 20;
 
-/// 子の窓・前面の窓・マウスを読む走りを 1 本ずつにする。
-static DESK: Mutex<()> = Mutex::new(());
-
-fn gate_closed() -> bool {
-    let closed = std::env::var(REAL_RUN_ENV)
-        .map(|v| v.trim().is_empty())
-        .unwrap_or(true);
-    if closed {
-        eprintln!("skip: {REAL_RUN_ENV} が無いので実機の確かめを飛ばす");
-    }
-    closed
-}
-
-/// 主のモニタ（原点を含む）の作業域の左上から 3 分の 1 の点と、その作業域。
-fn trial_point() -> ((i32, i32), [i32; 4]) {
-    per_monitor();
-    // SAFETY: POINT を値で渡す照会。
-    let monitor = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTONULL as u32) };
-    assert!(!monitor.is_null(), "原点を含むモニタがありません");
-    let mut info = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: info はローカルの MONITORINFO で、cbSize を埋めてから渡す。
-    let ok = unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool();
-    assert!(ok, "主のモニタの作業域を読めません");
-    let w = info.rcWork;
-    (
-        (
-            w.left + (w.right - w.left) / 3,
-            w.top + (w.bottom - w.top) / 3,
-        ),
-        [w.left, w.top, w.right, w.bottom],
-    )
-}
-
 fn spawn(scenario: &str, point: (i32, i32), real_runtime: bool) -> Run {
+    spawn_logged(scenario, point, real_runtime, RUST_LOG)
+}
+
+fn spawn_logged(scenario: &str, point: (i32, i32), real_runtime: bool, rust_log: &str) -> Run {
     let mut spec = RealRun::new(env!("CARGO_BIN_EXE_areka"))
         .launch(Launch::Sample {
             name: "emo2".into(),
             balloon: Some("emo2-kakukaku".into()),
         })
-        .rust_log(RUST_LOG)
+        .rust_log(rust_log)
         .safety_exit(SAFETY_EXIT)
         .deadline(DEADLINE)
         .env(TRIAL_ENV, format!("{scenario}:{},{}", point.0, point.1));
@@ -127,71 +93,29 @@ fn spawn(scenario: &str, point: (i32, i32), real_runtime: bool) -> Run {
     spec.spawn()
 }
 
-/// 子のプロセスの最上位の窓（隠れた窓も含む）のハンドル・題・クラス・見えているか。
-fn windows_of(pid: u32) -> Vec<(HWND, String, String, bool)> {
-    struct Ctx {
-        pid: u32,
-        out: Vec<(HWND, String, String, bool)>,
-    }
-    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
-        // SAFETY: l は windows_of の中で生きる Ctx を指し、EnumWindows の間だけ使う。
-        let ctx = unsafe { &mut *(l as *mut Ctx) };
-        let mut pid = 0u32;
-        // SAFETY: pid はローカルの u32 で、そこへ書くだけ。
-        unsafe { GetWindowThreadProcessId(h, &mut pid) };
-        if pid != ctx.pid {
-            return BOOL(1);
-        }
-        let mut title = [0u16; 256];
-        // SAFETY: title はローカルの配列で、長さはスライスから渡る。
-        let n = unsafe { GetWindowTextW(h, PWSTR(title.as_mut_ptr()), title.len() as i32) }.max(0)
-            as usize;
-        let mut class = [0u16; 256];
-        // SAFETY: class はローカルの配列で、長さはスライスから渡る。
-        let c = unsafe { GetClassNameW(h, PWSTR(class.as_mut_ptr()), class.len() as i32) }.max(0)
-            as usize;
-        // SAFETY: 値だけを返す照会。
-        let visible = unsafe { IsWindowVisible(h) }.as_bool();
-        ctx.out.push((
-            h,
-            String::from_utf16_lossy(&title[..n]),
-            String::from_utf16_lossy(&class[..c]),
-            visible,
-        ));
-        BOOL(1)
-    }
-    let mut ctx = Ctx {
-        pid,
-        out: Vec::new(),
-    };
-    // SAFETY: ctx は EnumWindows が戻るまで生きる。コールバックはそれを &mut で読む。
-    let _ = unsafe { EnumWindows(Some(each), &raw mut ctx as LPARAM) };
-    ctx.out
-}
-
 fn notify_icon_windows(pid: u32) -> usize {
     windows_of(pid)
         .iter()
-        .filter(|(_, title, _, _)| title == NOTIFY_ICON_TITLE)
+        .filter(|w| w.title == NOTIFY_ICON_TITLE)
         .count()
 }
 
 fn visible_dialogs(pid: u32) -> usize {
     windows_of(pid)
         .iter()
-        .filter(|(_, _, class, visible)| *visible && class == DIALOG_CLASS)
+        .filter(|w| w.visible && w.class == DIALOG_CLASS)
         .count()
 }
 
 fn host_windows(pid: u32) -> Vec<HWND> {
     windows_of(pid)
         .into_iter()
-        .filter(|(_, _, class, _)| class == HOST_CLASS)
-        .map(|(h, ..)| h)
+        .filter(|w| w.class == HOST_CLASS)
+        .map(|w| w.h)
         .collect()
 }
 
-/// 走っている土台の窓へ外から `WM_CLOSE` を送り、窓が残ることを見る。
+/// 走っている土台の窓へ外から `WM_CLOSE` を送り、窓が残り、閉じる知らせがアプリの窓へ回されることを見る。
 fn assert_host_survives_outside_close(run: &Run) {
     let pid = run.pid();
     let hosts = host_windows(pid);
@@ -205,27 +129,14 @@ fn assert_host_survives_outside_close(run: &Run) {
     let posted = unsafe { PostMessageW(hosts[0], WM_CLOSE as u32, 0, 0) }.as_bool();
     assert!(posted, "土台の窓へ WM_CLOSE を送れません");
     sleep(Duration::from_millis(500));
-    assert_eq!(
-        host_windows(pid),
-        hosts,
-        "外からの WM_CLOSE で土台の窓が消えた。\n{}",
-        run.output()
-    );
-}
-
-fn foreground() -> isize {
-    // SAFETY: 引数もポインタも無い照会。
-    unsafe { GetForegroundWindow() as isize }
-}
-
-/// `rect=Some([left, top, right, bottom])` を読む。
-fn rect_of(line: &str) -> Option<[i32; 4]> {
-    let inner = line.split_once("rect=Some([")?.1.split_once("])")?.0;
-    let v: Vec<i32> = inner
-        .split(',')
-        .map(|p| p.trim().parse().ok())
-        .collect::<Option<_>>()?;
-    v.try_into().ok()
+    // 窓の手続きが WM_CLOSE を回した記録は、窓が知らせで壊されなかった証になる。
+    let forwarded = wait_line(run, FORWARDED, 0);
+    // 回した知らせでアプリが台詞なしに閉じると reactor が止まって窓が消えうる。消えてよいのはその止まりの後だけ。
+    if host_windows(pid) != hosts {
+        let stop = wait_line(run, STOP, 0);
+        evidence("cycle", &[stop]);
+    }
+    evidence("cycle", &[forwarded]);
 }
 
 /// 点が矩形を余白で広げた中に在り、矩形が作業域の幅・高さの半分を越えない（全面の矩形を近くと見ない）。
@@ -257,16 +168,6 @@ fn evidence(tag: &str, lines: &[String]) {
     }
 }
 
-fn wait_line(run: &Run, needle: &str, count: usize) -> String {
-    wait_new(run, needle, count, WAIT_SECS).unwrap_or_else(|| {
-        panic!(
-            "「{needle}」の {} 件目が {WAIT_SECS} 秒の内に出ませんでした。\n{}",
-            count + 1,
-            run.output()
-        )
-    })
-}
-
 /// 在る机の起動: 在るの確かめ・`Ready`・失敗の記録が無い。
 fn assert_started_present(run: &Run) {
     let check = wait_line(run, RUNTIME_CHECK, 0);
@@ -279,11 +180,11 @@ fn assert_started_present(run: &Run) {
     evidence("start", &[check, ready]);
 }
 
-/// 有界の自動終了で終わるのを待ち、終了コード 0・止める上限の内・失敗の記録が無いことを見る。
-fn finish_present(run: &mut Run, tag: &str) -> Ended {
+/// 子が終わるのを待ち、終わり方・終了コード 0・止める上限の内・失敗の記録が無いことを見る。
+fn finish_present(run: &mut Run, tag: &str, by: EndedBy) -> Ended {
     let ended = run.wait_exit();
     let all = run.output();
-    assert_exit_zero(&ended, &all);
+    assert_exit_zero(&ended, &all, by);
     let stopped: Vec<String> = lines_with(run, STOP)
         .into_iter()
         .filter(|l| l.contains("waited_ms="))
@@ -305,12 +206,8 @@ fn finish_present(run: &mut Run, tag: &str) -> Ended {
     ended
 }
 
-fn assert_exit_zero(ended: &Ended, all: &str) {
-    assert_eq!(
-        ended.by,
-        EndedBy::SafetyExit,
-        "有界の自動終了で終わるはず。\n{all}"
-    );
+fn assert_exit_zero(ended: &Ended, all: &str, by: EndedBy) {
+    assert_eq!(ended.by, by, "終わり方が違う。\n{all}");
     assert_eq!(
         ended.status.code(),
         Some(0),
@@ -354,15 +251,15 @@ fn present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly() {
             "出た矩形が座標 {point:?} の近くの部品の大きさでない（作業域 {work:?}）: {l}"
         );
         assert!(
-            l.contains("foreground_kept=true"),
-            "開いて前面の窓が変わった: {l}"
+            l.contains("foreground_taken="),
+            "開いて前面を取ったかの欄が無い: {l}"
         );
     }
     let closed = lines_with(&run, CLOSED);
     for l in &closed {
         assert!(
-            l.contains("foreground_kept=true"),
-            "閉じて前面の窓が変わった: {l}"
+            l.contains("foreground_restored="),
+            "閉じて前面を戻したかの欄が無い: {l}"
         );
     }
     let outcomes = lines_with(&run, OUTCOME);
@@ -381,7 +278,7 @@ fn present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly() {
 
     let stop_line = wait_new(&run, STOP, 0, SAFETY_EXIT.as_secs() + 30);
     let after_stop = notify_icon_windows(pid);
-    let ended = finish_present(&mut run, "cycle");
+    let ended = finish_present(&mut run, "cycle", EndedBy::UserClose);
     assert!(
         stop_line.is_some(),
         "reactor_stop が出ませんでした。\n{}",
@@ -402,12 +299,13 @@ fn present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly() {
 }
 
 #[test]
-fn present_pick_click_inside_the_shown_rect_selects_the_item_without_taking_foreground() {
+fn present_pick_click_inside_the_shown_rect_selects_the_item_and_returns_foreground() {
     if gate_closed() {
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
-    assert_ne!(foreground(), 0, "前面の窓が無い（画面が使えない）");
+    let before = foreground();
+    assert_ne!(before, 0, "前面の窓が無い（画面が使えない）");
     let (point, work) = trial_point();
     let mut run = spawn("pick", point, true);
     assert_started_present(&run);
@@ -419,8 +317,6 @@ fn present_pick_click_inside_the_shown_rect_selects_the_item_without_taking_fore
         "出た矩形が座標 {point:?} の近くの部品の大きさでない（作業域 {work:?}）: {opened}"
     );
     sleep(Duration::from_millis(500));
-    let before = foreground();
-    assert_ne!(before, 0, "前面の窓が無い（画面が使えない）");
     let (cx, cy) = ((rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2);
     mouse(0, cx, cy);
     sleep(Duration::from_millis(300));
@@ -432,24 +328,20 @@ fn present_pick_click_inside_the_shown_rect_selects_the_item_without_taking_fore
     assert_eq!(mouse(MOUSEEVENTF_LEFTUP, cx, cy), 1, "離す入力を送れません");
 
     let outcome = wait_line(&run, OUTCOME, 0);
-    let after = foreground();
     assert!(
         outcome.contains("outcome=\"selected\"") && outcome.contains(TRIAL_ITEM_ID),
         "押した項目が選ばれていない: {outcome}\n{}",
         run.output()
     );
+    let closed = wait_line(&run, CLOSED, 0);
+    let after = foreground();
     assert_eq!(
         before,
         after,
-        "押して前面の窓が変わった。\n{}",
+        "閉じた後の前面の窓が開く前の窓に戻っていない: {closed}\n{}",
         run.output()
     );
-    let closed = wait_line(&run, CLOSED, 0);
-    assert!(
-        closed.contains("foreground_kept=true"),
-        "閉じて前面の窓が変わった: {closed}"
-    );
-    finish_present(&mut run, "pick");
+    finish_present(&mut run, "pick", EndedBy::SafetyExit);
     evidence("pick", &[opened, closed, outcome]);
     eprintln!("[pick] clicked=({cx},{cy}) foreground before={before:#x} after={after:#x}");
 }
@@ -481,7 +373,7 @@ fn present_block_opens_and_closes_while_the_main_thread_is_blocked() {
         "塞ぎの始まり < 開く < 閉じる < 塞ぎの終わり < 結果 の順でない\
          （{begin} {opened} {closed} {end} {outcome}）。\n{all}"
     );
-    finish_present(&mut run, "block");
+    finish_present(&mut run, "block", EndedBy::SafetyExit);
     evidence(
         "block",
         &[begin, opened, closed, end, outcome].map(|i| lines[i].to_owned()),
@@ -508,7 +400,7 @@ fn absent_cycle_answers_unavailable_once_without_any_window() {
 
     let ended = run.wait_exit();
     let all = run.output();
-    assert_exit_zero(&ended, &all);
+    assert_exit_zero(&ended, &all, EndedBy::SafetyExit);
     assert!(
         !all.contains(READY),
         "無い道で reactor_ready が出た。\n{all}"
@@ -533,7 +425,7 @@ fn absent_cycle_answers_unavailable_once_without_any_window() {
 fn rect_and_field_readers_read_the_log_shapes() {
     let line = "DEBUG areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened \
                 event=\"reactor_part_opened\" ticket=3 x=640 y=360 rect=Some([630, 350, 830, 410]) \
-                windows=1 open_ms=12 foreground_kept=true";
+                windows=1 open_ms=12 foreground_taken=true";
     assert_eq!(rect_of(line), Some([630, 350, 830, 410]));
     assert_eq!(rect_of("rect=None"), None);
     let work = [0, 0, 1920, 1040];

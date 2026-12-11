@@ -18,6 +18,7 @@ pub mod char_watch;
 pub mod choice_drain;
 pub mod click;
 mod drag;
+pub mod hold;
 pub mod hooks;
 mod hover_region;
 pub mod seat_route;
@@ -301,6 +302,10 @@ impl MouseWiring {
 
     /// マウスの知らせを 1 件送り、送れたら応答の履歴に積む。失敗は warn＋何もしない。返り値は送れたか。
     fn send_mouse(&self, input: MouseInput, kind_name: &'static str) -> bool {
+        if hold::is_held() {
+            tracing::trace!(event = "mouse_held_by_menu", kind = kind_name);
+            return false;
+        }
         let scope = input.scope;
         let record = input.clone();
         if self.sender.send(KanadeMsg::Mouse(input)).is_err() {
@@ -542,6 +547,10 @@ pub fn on_char_pointer_pressed(
             "Ctrl+左ダブルクリック（強制退避）: 全ゴースト窓を閉じる"
         );
         hooks::escape(world);
+        return true;
+    }
+
+    if hold::note_press(state) {
         return true;
     }
 

@@ -3,8 +3,9 @@
 use std::time::{Duration, Instant};
 
 use areka_reactor::{
-    Foundation, FoundationState, ItemId, MenuDescription, MenuItemDescription, Outcome,
-    PartDescription, PendingOutcome, ScreenPoint,
+    Foundation, FoundationState, ItemId, MenuDescription, MenuEntry, MenuItemDescription,
+    MenuLabel, Outcome, PartDescription, PendingOutcome, PopupBounds, ScreenPoint,
+    SubmenuDescription,
 };
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
@@ -106,7 +107,7 @@ impl TrialScript {
                         wake_at: None,
                     }
                 }
-                TrialScenario::Cycle | TrialScenario::Pick => {
+                TrialScenario::Cycle | TrialScenario::Pick | TrialScenario::Probe => {
                     let close_at = now + self.close_after();
                     self.phase = Phase::Open { close_at };
                     Step {
@@ -132,13 +133,13 @@ impl TrialScript {
     fn rounds_wanted(&self) -> usize {
         match self.scenario {
             TrialScenario::Cycle => CYCLE_ROUNDS,
-            TrialScenario::Block | TrialScenario::Pick => 1,
+            TrialScenario::Block | TrialScenario::Pick | TrialScenario::Probe => 1,
         }
     }
 
     fn close_after(&self) -> Duration {
         match self.scenario {
-            TrialScenario::Pick => PICK_CLOSE_AFTER,
+            TrialScenario::Pick | TrialScenario::Probe => PICK_CLOSE_AFTER,
             TrialScenario::Cycle | TrialScenario::Block => CYCLE_CLOSE_AFTER,
         }
     }
@@ -204,7 +205,9 @@ impl TrialRun {
 
     fn execute(&mut self, act: Act, foundation: &mut Foundation) {
         match act {
-            Act::Open => self.pending = Some(foundation.open(self.point, description())),
+            Act::Open => {
+                self.pending = Some(foundation.open(self.point, description(self.script.scenario)))
+            }
             Act::Close => {
                 if let Some(pending) = &self.pending {
                     foundation.close(pending);
@@ -224,12 +227,50 @@ impl TrialRun {
     }
 }
 
-fn description() -> PartDescription {
+fn label(text: &str, access_key: Option<char>) -> MenuLabel {
+    MenuLabel {
+        text: text.to_owned(),
+        access_key,
+    }
+}
+
+fn item(id: u32, text: &str, access_key: Option<char>, enabled: bool, checked: bool) -> MenuEntry {
+    MenuEntry::Item(MenuItemDescription {
+        id: ItemId(id),
+        label: label(text, access_key),
+        enabled,
+        checked,
+    })
+}
+
+fn description(scenario: TrialScenario) -> PartDescription {
+    let entries = if scenario == TrialScenario::Probe {
+        vec![
+            item(1, "Plain", Some('P'), true, false),
+            item(2, "Checked", Some('C'), true, true),
+            item(3, "Disabled", None, false, false),
+            MenuEntry::Separator,
+            MenuEntry::Submenu(SubmenuDescription {
+                label: label("Empty heading", None),
+                enabled: false,
+                entries: Vec::new(),
+            }),
+            MenuEntry::Submenu(SubmenuDescription {
+                label: label("Submenu", Some('S')),
+                enabled: true,
+                entries: vec![
+                    item(4, "Child", Some('H'), true, false),
+                    MenuEntry::Separator,
+                    item(5, "Child checked", None, true, true),
+                ],
+            }),
+        ]
+    } else {
+        vec![item(TRIAL_ITEM.0, TRIAL_LABEL, None, true, false)]
+    };
     PartDescription::Menu(MenuDescription {
-        items: vec![MenuItemDescription {
-            id: TRIAL_ITEM,
-            label: TRIAL_LABEL.to_owned(),
-        }],
+        entries,
+        bounds: PopupBounds::WorkArea,
     })
 }
 

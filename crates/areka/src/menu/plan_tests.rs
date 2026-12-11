@@ -386,3 +386,81 @@ fn escape_ampersand_doubles_every_ampersand() {
     assert_eq!(escape_ampersand("&&"), "&&&&");
     assert_eq!(escape_ampersand(""), "");
 }
+
+fn leading_fixture() -> MenuPlan {
+    build(
+        vec![
+            (
+                Frame::Ghost,
+                submenu(
+                    "ゴースト",
+                    vec![leaf("さくら", "sakura"), leaf("うにゅう", "unyu")],
+                ),
+            ),
+            (Frame::Shell, leaf("シェル", "shell")),
+            (Frame::Close, leaf("終了", "close")),
+        ],
+        &CaptionMap::default(),
+    )
+}
+
+fn guide_action() -> MenuAction {
+    Rc::new(|world: &mut World, _| world.resource_mut::<Trace>().0.push("guide"))
+}
+
+/// 先頭に足した項目と区切り線が並び、足した項目は枠と動作を引ける。
+#[test]
+fn leading_item_is_first_followed_by_one_separator() {
+    let plan = leading_fixture().with_leading_item("案内...".into(), Frame::Readme, guide_action());
+
+    assert_eq!(plan.entries[0], plain(5, "案内..."));
+    assert_eq!(plan.entries[1], PlanEntry::Separator);
+    assert_eq!(plan.entries.len(), 4 + 2);
+    assert_eq!(plan.item_count(), 5);
+    assert_eq!(run(&plan, 5), (Frame::Readme, vec!["guide"]));
+}
+
+/// 足す項目の識別子は、サブメニューの子を含む最大の識別子＋1。
+#[test]
+fn leading_item_id_is_one_past_the_largest_including_submenu_children() {
+    let plan = build(
+        vec![
+            (
+                Frame::Ghost,
+                submenu(
+                    "ゴースト",
+                    vec![leaf("a", "a"), leaf("b", "b"), leaf("c", "c")],
+                ),
+            ),
+            (Frame::Shell, leaf("シェル", "shell")),
+            (Frame::Close, leaf("終了", "close")),
+        ],
+        &CaptionMap::default(),
+    );
+    assert_eq!(plan.entries.len(), 4, "最大の識別子 5 と違う数");
+    let plan = plan.with_leading_item("案内".into(), Frame::Readme, guide_action());
+    let PlanEntry::Item { id, .. } = &plan.entries[0] else {
+        panic!("先頭は項目");
+    };
+    assert_eq!(*id, 6);
+
+    let empty = build(Vec::new(), &CaptionMap::default()).with_leading_item(
+        "案内".into(),
+        Frame::Readme,
+        guide_action(),
+    );
+    assert_eq!(empty.entries[0], plain(1, "案内"));
+}
+
+/// ほかの要素の順・識別子・動作の引き当ては足す前と同じ。
+#[test]
+fn leading_item_leaves_the_other_entries_untouched() {
+    let before = leading_fixture();
+    let after = leading_fixture().with_leading_item("案内".into(), Frame::Readme, guide_action());
+
+    assert_eq!(after.entries[2..], before.entries[..]);
+    assert_eq!(run(&after, 1), (Frame::Ghost, vec!["sakura"]));
+    assert_eq!(run(&after, 2), (Frame::Ghost, vec!["unyu"]));
+    assert_eq!(run(&after, 3), (Frame::Shell, vec!["shell"]));
+    assert_eq!(run(&after, 4), (Frame::Close, vec!["close"]));
+}
