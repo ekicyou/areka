@@ -9,11 +9,12 @@ use tracing::{debug, error, warn};
 use windows_core::{EventRevoker, Interface};
 
 use super::host::XamlHost;
-use crate::api::{ItemId, MenuDescription, MenuEntry, ScreenPoint};
+use crate::api::{ItemId, MenuDescription, MenuEntry, MenuLabel, ScreenPoint};
 use crate::bindings::{
     EnumThreadWindows, FlyoutPlacementMode, FrameworkElement, GetCurrentThreadId,
-    GetForegroundWindow, GetWindowRect, HWND, IFlyoutBase, IUIElement, IsWindowVisible, LPARAM,
-    MenuFlyout, MenuFlyoutItem, MenuFlyoutItemBase, RECT,
+    GetForegroundWindow, GetWindowRect, HWND, IControl, IFlyoutBase, IMenuFlyoutItem, IUIElement,
+    IsWindowVisible, LPARAM, MenuFlyout, MenuFlyoutItem, MenuFlyoutItemBase, MenuFlyoutSeparator,
+    MenuFlyoutSubItem, RECT, ToggleMenuFlyoutItem,
 };
 use crate::bridge::{PartEnd, Ticket};
 
@@ -192,13 +193,16 @@ fn retire_shown() {
     }
 }
 
+fn call(name: &'static str) -> impl Fn(windows_core::Error) -> String {
+    move |e| format!("{name}: {e}")
+}
+
 fn build(
     host: &XamlHost,
     ticket: Ticket,
     at: ScreenPoint,
     menu: &MenuDescription,
 ) -> Result<(IFlyoutBase, Vec<EventRevoker>), String> {
-    let call = |name: &'static str| move |e: windows_core::Error| format!("{name}: {e}");
     host.move_to(at).map_err(call("SetWindowPos"))?;
     let flyout = MenuFlyout::new().map_err(call("MenuFlyout::new"))?;
     let base = flyout
@@ -216,24 +220,8 @@ fn build(
     base.SetXamlRoot(&root).map_err(call("SetXamlRoot"))?;
 
     let items = flyout.Items().map_err(call("Items"))?;
-    let mut revokers = Vec::with_capacity(menu.entries.len() + 2);
-    for item in menu.entries.iter().filter_map(|entry| match entry {
-        MenuEntry::Item(item) => Some(item),
-        MenuEntry::Submenu(_) | MenuEntry::Separator => None,
-    }) {
-        let entry = MenuFlyoutItem::new().map_err(call("MenuFlyoutItem::new"))?;
-        entry.SetText(&item.label.text).map_err(call("SetText"))?;
-        let id = item.id;
-        revokers.push(
-            entry
-                .Click(move |_, _| on_click(ticket, id))
-                .map_err(call("add Click"))?,
-        );
-        let entry = entry
-            .cast::<MenuFlyoutItemBase>()
-            .map_err(call("cast MenuFlyoutItemBase"))?;
-        items.Append(&entry).map_err(call("Items.Append"))?;
-    }
+    let mut revokers = Vec::new();
+    append_entries(&items, &menu.entries, ticket, &mut revokers)?;
     revokers.push(
         base.Opened(move |_, _| on_opened(ticket))
             .map_err(call("add Opened"))?,
@@ -243,6 +231,80 @@ fn build(
             .map_err(call("add Closed"))?,
     );
     Ok((base, revokers))
+}
+
+fn append_entries(
+    items: &windows_collections::IVector<MenuFlyoutItemBase>,
+    entries: &[MenuEntry],
+    ticket: Ticket,
+    revokers: &mut Vec<EventRevoker>,
+) -> Result<(), String> {
+    for entry in entries {
+        let element = match entry {
+            MenuEntry::Item(item) => {
+                let element: IMenuFlyoutItem = if item.checked {
+                    let toggle =
+                        ToggleMenuFlyoutItem::new().map_err(call("ToggleMenuFlyoutItem::new"))?;
+                    toggle.SetIsChecked(true).map_err(call("SetIsChecked"))?;
+                    toggle.cast().map_err(call("cast IMenuFlyoutItem"))?
+                } else {
+                    MenuFlyoutItem::new()
+                        .map_err(call("MenuFlyoutItem::new"))?
+                        .cast()
+                        .map_err(call("cast IMenuFlyoutItem"))?
+                };
+                element.SetText(&item.label.text).map_err(call("SetText"))?;
+                let id = item.id;
+                revokers.push(
+                    element
+                        .Click(move |_, _| on_click(ticket, id))
+                        .map_err(call("add Click"))?,
+                );
+                let element = element
+                    .cast::<MenuFlyoutItemBase>()
+                    .map_err(call("cast MenuFlyoutItemBase"))?;
+                enabled_and_access_key(&element, &item.label, item.enabled)?;
+                element
+            }
+            MenuEntry::Submenu(submenu) => {
+                let element = MenuFlyoutSubItem::new().map_err(call("MenuFlyoutSubItem::new"))?;
+                element
+                    .SetText(&submenu.label.text)
+                    .map_err(call("SetText"))?;
+                let children = element.Items().map_err(call("Items"))?;
+                append_entries(&children, &submenu.entries, ticket, revokers)?;
+                let element = element
+                    .cast::<MenuFlyoutItemBase>()
+                    .map_err(call("cast MenuFlyoutItemBase"))?;
+                enabled_and_access_key(&element, &submenu.label, submenu.enabled)?;
+                element
+            }
+            MenuEntry::Separator => MenuFlyoutSeparator::new()
+                .map_err(call("MenuFlyoutSeparator::new"))?
+                .cast::<MenuFlyoutItemBase>()
+                .map_err(call("cast MenuFlyoutItemBase"))?,
+        };
+        items.Append(&element).map_err(call("Items.Append"))?;
+    }
+    Ok(())
+}
+
+fn enabled_and_access_key(
+    element: &MenuFlyoutItemBase,
+    label: &MenuLabel,
+    enabled: bool,
+) -> Result<(), String> {
+    element
+        .cast::<IControl>()
+        .and_then(|control| control.SetIsEnabled(enabled))
+        .map_err(call("SetIsEnabled"))?;
+    if let Some(key) = access_key_text(label.access_key) {
+        element
+            .cast::<IUIElement>()
+            .and_then(|element| element.SetAccessKey(&key))
+            .map_err(call("SetAccessKey"))?;
+    }
+    Ok(())
 }
 
 fn on_click(ticket: Ticket, id: ItemId) {
@@ -362,6 +424,10 @@ fn thread_popups(host: HWND) -> Vec<RECT> {
         )
     };
     collect.rects
+}
+
+fn access_key_text(key: Option<char>) -> Option<String> {
+    key.map(String::from)
 }
 
 fn largest(rects: &[RECT]) -> Option<RECT> {
