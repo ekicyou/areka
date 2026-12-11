@@ -212,3 +212,89 @@ fn readding_parts_and_repromoting_owners_make_no_bitmap_after_warm_up() {
         "較正: 控えが無ければ 1 回ごとに 2 枚作る"
     );
 }
+
+/// 持ち主の中身が空になって描画面を放す回（木が外れて片づけの係が空ける）と、中身が戻って描画面を付け直し
+/// 入れ物を用意する回を `cycles` 回、温めの後に繰り返して作った数。`pooled` が偽なら共有の控えを置かない
+/// （較正: 毎回作る）。
+fn empty_refill_cycle(pooled: bool, cycles: usize) -> (made::Made, made::Made) {
+    use crate::ecs::graphics::tests::surface_composite_lifetime_tests::make_surface;
+    use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
+    use crate::ecs::graphics::{
+        DrawTree, SurfaceCreationStats, VisualGraphics, cleanup_surface_on_commandlist_removed,
+        prepare_composite,
+    };
+    // SAFETY: スレッドの COM 初期化だけ。S_FALSE / RPC_E_CHANGED_MODE は無視してよい。
+    unsafe {
+        let _ = crate::bindings::CoInitializeEx(
+            std::ptr::null_mut(),
+            crate::bindings::COINIT_MULTITHREADED as u32,
+        );
+    }
+    let core = GraphicsCore::new().unwrap();
+    let resource = WucGraphicsResource::new(core.d2d_device().unwrap().get()).unwrap();
+    let (surface, brush) = make_surface(&resource, 64, 48);
+    let dc = warp_dc();
+    let mut world = World::new();
+    world.init_resource::<SurfaceCreationStats>();
+    if pooled {
+        world.init_resource::<SurfaceCompositePool>();
+    }
+    let mut cleanup = Schedule::default();
+    cleanup.add_systems(cleanup_surface_on_commandlist_removed);
+    let owner = world
+        .spawn((
+            VisualGraphics::default(),
+            SurfaceGraphics::new(surface.clone(), brush.clone(), (64, 48)),
+            DrawTree::default(),
+        ))
+        .id();
+    let fill = |world: &mut World, size: (u32, u32)| {
+        let mut pool = world.remove_resource::<SurfaceCompositePool>();
+        let mut sg = world.get_mut::<SurfaceGraphics>(owner).unwrap();
+        if !sg.is_valid() {
+            sg.set_surface(surface.clone(), brush.clone(), size);
+        }
+        let c = prepare_composite(&mut sg, pool.as_mut(), &dc, size).unwrap();
+        *sg.composite_slot() = Some(c);
+        if let Some(pool) = pool {
+            world.insert_resource(pool);
+        }
+        world.entity_mut(owner).insert(DrawTree::default());
+    };
+    let (warm, ()) = made::during(|| fill(&mut world, (64, 48)));
+    let sizes = [(40, 20), (64, 48), (8, 30), (50, 10)];
+    let (steady, ()) = made::during(|| {
+        for i in 0..cycles {
+            world.entity_mut(owner).remove::<DrawTree>();
+            cleanup.run(&mut world);
+            assert!(!world.get::<SurfaceGraphics>(owner).unwrap().is_valid());
+            fill(&mut world, sizes[i % sizes.len()]);
+        }
+    });
+    (warm, steady)
+}
+
+#[test]
+fn emptying_and_refilling_an_owner_makes_no_bitmap_after_warm_up() {
+    let bitmaps = |n| made::Made {
+        bitmaps: n,
+        ..Default::default()
+    };
+    let (warm, steady) = empty_refill_cycle(true, 12);
+    assert_eq!(
+        warm,
+        bitmaps(2),
+        "較正: 温めは入れ物 1 つ（絵と 1×1 の写し先）"
+    );
+    assert_eq!(
+        steady,
+        bitmaps(0),
+        "温めの後は空けた入れ物を共有の控えから取り、作らない"
+    );
+    let (_, unpooled) = empty_refill_cycle(false, 12);
+    assert_eq!(
+        unpooled,
+        bitmaps(24),
+        "較正: 控えが無ければ 1 回ごとに 2 枚作る"
+    );
+}

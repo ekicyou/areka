@@ -371,6 +371,19 @@ impl SurfaceGraphics {
         self.composite = None;
         self.spare = None;
     }
+
+    /// 描画面を放し、入れ物と控えを共有の控えへ移す（`pool` が無ければ捨てる）
+    pub(crate) fn release_into(&mut self, pool: Option<&mut SurfaceCompositePool>) {
+        let parts = self.take_parts();
+        if let Some(pool) = pool {
+            pool.put_all(parts);
+        }
+        self.clear();
+    }
+
+    fn take_parts(&mut self) -> [Option<SurfaceComposite>; 2] {
+        [self.composite.take(), self.spare.take()]
+    }
 }
 
 // on_discard フック: 外す・消す・上書きのどの道でも、入れ物と控えを共有の控えへ移す（装置に触らない）
@@ -378,11 +391,9 @@ fn on_surface_graphics_discard(mut world: DeferredWorld, hook: HookContext) {
     let Some(mut sg) = world.get_mut::<SurfaceGraphics>(hook.entity) else {
         return;
     };
-    let parts = [sg.composite.take(), sg.spare.take()];
+    let parts = sg.take_parts();
     if let Some(mut pool) = world.get_resource_mut::<SurfaceCompositePool>() {
-        for c in parts.into_iter().flatten() {
-            pool.put(c);
-        }
+        pool.put_all(parts);
     }
 }
 
@@ -403,6 +414,12 @@ impl SurfaceCompositePool {
             self.items.pop_front();
         }
         self.items.push_back(composite);
+    }
+
+    fn put_all(&mut self, parts: [Option<SurfaceComposite>; 2]) {
+        for c in parts.into_iter().flatten() {
+            self.put(c);
+        }
     }
 
     /// `dc` で作った入れ物を 1 つ取る（`size` が収まる物を先に）。ほかの DC の物はここで捨てる。

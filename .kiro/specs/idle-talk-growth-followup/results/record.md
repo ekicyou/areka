@@ -17,7 +17,7 @@
   - `areka.exe` `d7cc8c60662eb687d7a0781d850f3341e387a50934ad154e588d6f644558f508`
   - `areka.pdb` `a3ad21c775485fd15b59c44940af9b693ba98fbb0f997a924da8fa739f8f28a6`
   - `areka-shiori-host.x86.exe` `447168d547283a37733c0209d433689cef785be85c0193d842831051edaf640d`
-- `exe-final`（`target\perf\talk-rig\exe-final\`）: 組んだ commit `fe59d0c4d0f8380929222a2d2ff9ee0c6290f4eb`（製品のコードは 8.2 の `f34f65315` に doc コメント 1 つを足したもの。8.3 は `cfg(test)` のコードだけ）。組み方は `exe-base` と同じ（作業木の根・`CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` を環境変数だけで与え、`cargo build -p areka --release` と `cargo build -p areka-shiori-host --release --target i686-pc-windows-msvc`）。x86 の host は組み直しの要が無く、sha256 は `exe-base` と同じ。`Cargo.toml`・`Cargo.lock` は変えていない。`sha256.txt`・`commit.txt` を同じフォルダに置いた。
+- `exe-final`（`target\perf\talk-rig\exe-final\`）: 組んだ commit `fe59d0c4d0f8380929222a2d2ff9ee0c6290f4eb`（製品のコードは 8.2 の `f34f65315` から、`composite.rs` の既存の doc コメント 1 つ（`present_chain` の注釈）を書き換えただけ。ほかの 8.3 の変わりは `cfg(test)` のコードだけ）。組み方は `exe-base` と同じ（作業木の根・`CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` を環境変数だけで与え、`cargo build -p areka --release` と `cargo build -p areka-shiori-host --release --target i686-pc-windows-msvc`）。x86 の host は組み直しの要が無く、sha256 は `exe-base` と同じ。`Cargo.toml`・`Cargo.lock` は変えていない。`sha256.txt`・`commit.txt` を同じフォルダに置いた。
   - `areka.exe` `af10dde3c23a3af47bccd66019c38dc62641411ff27cc44520021009ae091de0`
   - `areka.pdb` `39469b452a4750ac410e2b7e27f594e48283d10e910fe2b2a1c7a0e3a432e251`
   - `areka-shiori-host.x86.exe` `447168d547283a37733c0209d433689cef785be85c0193d842831051edaf640d`
@@ -44,7 +44,7 @@
 | ⑵ | 同じく `-symbols` なしの dumper を捨て先へ | 1467 |
 | ⑶ | 今の読み（入口＋核、記号つき）。`HEAP-MAP SCANNED lines=134481721 sec=1729.4 cpu_sec=973.5` | 1729 |
 
-- ⑶ の測り直し（直した読み・`--run-dir` つき・出力先 `on\heap-map-sym1`）: `HEAP-MAP SCANNED lines=134481721 sec=1760.0 lines_per_sec=76411 cpu_sec=1034.8`、`read_sec=1865.0`。裁定により分かれ道 S・P は当てない（5.2・5.3 は実施せず、5.4 は閉じる）。後の記録（窓 2 分・間隔 6 秒）の読みの秒は `heap-final` で測って書く。
+- ⑶ の測り直し（直した読み・`--run-dir` つき・出力先 `on\heap-map-sym1`）: `HEAP-MAP SCANNED lines=134481721 sec=1760.0 lines_per_sec=76411 cpu_sec=1034.8`、`read_sec=1865.0`。裁定により分かれ道 S・P は当てない（5.2・5.3 は実施せず、5.4 は閉じる）。後の記録（窓 2 分・トークの間隔 10 秒。裁定の 6 秒は pasta が 10 秒未満を 10 秒へ上げるので届かない）の読みの秒は `heap-final` で測って書く。
 - 新しい形（窓 2 分）の読み＝`heap-final`（dumper の行 99,257,840 行）: `HEAP-MAP SCANNED lines=99257840 sec=553.3 lines_per_sec=179404 cpu_sec=328.9`、`read_sec=572.5`。裁定の読み替えた目標（約 10 分＝600 秒）の内。`heap-base` の測り直し（`read_sec=1865.0`・`lines_per_sec=76411`・`cpu_sec=1034.8`）に比べ、行は 0.74 倍、`read_sec` は 0.31 倍。
 - ⑵ が 300 秒以上なので、分かれ道 S も P も当てずに開発者の裁定を仰いだ（2026-12-11）。記号を外しても dumper の流しだけで 1467 秒あり、入口の解きを軽くする P も記号を後から解く S も、この床より速くはならない。
 - 記号なしの dumper の `Stack` の行の形（分かれ道 S の読み方の前提）:
@@ -334,6 +334,30 @@
 - 1,000 行の上限: `composite.rs` 806 行・`color_effects.rs` 199 行・`composite_tone_tests.rs` 336 行・`composite_shift_work_tests.rs` 174 行・`surface_composite_pool_tests.rs` 214 行
 - 合わせて直したこと: `composite.rs` の `present_chain` の文書の注釈に、描画面への写しの `EndDraw` の失敗（`render_surface` の `drop_present_chain`）でも捨てることを足した
 
+### 直したもの（2 周目）
+
+9.2 の読みで、直した相手 3 の 479 B（経路 `render_surface` → `SurfaceComposite::new` → `storage` → `create_bitmap`・stack 1094）が `heap-final` に 7 個（周期 4・6・7・9・14・19・20 に 1 個ずつ）残り、上限のある控えか高水位かを示せなかった。9.2 の決まり（直しと取り直しは 2 周まで）の 2 周目として、8.1〜8.3 の手順で直した。
+
+- 原因（推定）: 描画面の部品を残したまま中身を空ける道が、入れ物（`composite`）と控え（`spare`）を共有の控えへ移さずに捨てていた。コードの道: スクロールの矢印の面の持ち主（`emo-text-marker-surface`・`OwnSurface`。`crates/areka-emo-text/src/marker_surface.rs` の `MarkerSurface::draw`）は、矢印が消えると下の節を despawn し、新しい節を置かない → 持ち主に自分の中身も節も無くなり、`update_draw_trees`（`crates/wintf/src/ecs/graphics/visual/systems.rs`）が持ち主の `DrawTree` を外す → `cleanup_surface_on_commandlist_removed`（`crates/wintf/src/ecs/graphics/systems/surface.rs`）が `SurfaceGraphics::clear()` で入れ物と控えを捨てる。矢印が戻ると、`render_surface` の `prepare_composite` は入れ物も控えも無く、共有の控えも空なので `SurfaceComposite::new` に入る。`SurfaceGraphics` の部品はこの道で残る（外さない）ので、8.2 の `on_discard` のフック（外す・despawn・上書き）は走らない。
+- 根拠: 上のコードの道と、0.9 秒の書き出し `target\perf\task92\r85.txt` で、経路に `actor::marker::marker_bitmap` を持つ `Stack` の行（89,554.4〜89,554.7 ms・50 行）の約 2.5 ms 後に、経路に `SurfaceComposite::new` を持つ `Stack` の行（89,557.2〜89,557.8 ms・83 行）が並ぶこと。生き残りの 479 B の 1 つ 1 つがこの道で作られたかは確かめていない（推定）。
+- `clear()` を呼ぶほかの所: `crates/wintf/src/ecs/graphics/systems/window_pos.rs` の `invalidate_dependent_components`（装置の失い。同じ回に共有の控えも空にするので捨てるのが正しく、変えていない）と、試験（`crates/wintf/src/ecs/graphics/tests.rs`・`crates/wintf/tests/graphics/surface_systems_test.rs`）だけ。
+- 直したこと（選び順 ⑵ 作り直しを止めて上限つきで使い回す）: `SurfaceGraphics::release_into` を足した。入れ物と控えを共有の控え `SurfaceCompositePool`（上限 8）へ移してから `clear()` する（資源が無ければ捨てる）。`cleanup_surface_on_commandlist_removed` は `clear()` の代わりにこれを呼ぶ。8.2 のフックも同じ取り出し（`take_parts`）と入れ（`put_all`）を使うようにした。装置の失いの `clear()` は今のまま捨てる。1 フレーム遅らせない。見える振る舞いは変えない（戻った回は `note_composite_created` が `Recreated` を返し、全部を描き直す）。
+- その場に持ち続けず共有の控えへ移す理由: 中身が空のまま戻らない描画面が入れ物を持ち続けると、空になった描画面の数だけ絵が残る。共有の控えなら持つ量は上限 8 で、ほかの描画面も取れる。8.2 と同じ仕組みに寄るので、装置の失いと作り直しで空にする所も 1 つのまま。
+- 触ったファイル: `crates/wintf/src/ecs/graphics/components.rs`（`release_into`・`take_parts`・`put_all`）、`crates/wintf/src/ecs/graphics/systems/surface.rs`（片づけの係が共有の控えを受ける）、`crates/wintf/src/ecs/graphics/composite.rs`（`SAFETY:` の注釈の「控える」に片づけの係を足しただけ）。試験: `crates/wintf/tests/graphics/surface_embedding_test.rs`、`crates/wintf/src/ecs/graphics/surface_composite_pool_tests.rs`、`crates/wintf/src/ecs/graphics/tests.rs`（試験の `make_surface` を `pub(crate)` にして檻から使う）。`Cargo.toml`・`Cargo.lock`・`crates/areka-emo-text`・`crates/wintf/src/ecs/dola/` には触っていない。
+- 先に足した振る舞いの試験（8.1 の形・実 GPU）: `tests/graphics/surface_embedding_test.rs` の `owner_emptied_and_refilled_draws_the_same`。中身を持たない `OwnSurface` の持ち主の下に赤の節を置いて描き、節を despawn して 2 回回すと持ち主の描画面が空になり（`is_valid()` が偽）、同じ中身の節を置き直した回の持ち主の描画面（入れ物の写しと WUC の描画面）が初めの回とバイトで同じ。拡大 1 と 1.25。直しの前の今の実装で緑（`cargo test -p wintf --test graphics -- owner_emptied_and_refilled_draws_the_same`: 1 passed・0 failed）。
+- 檻（8.3 の形・`made::during`）: `surface_composite_pool_tests.rs` の `emptying_and_refilling_an_owner_makes_no_bitmap_after_warm_up`。本物の `cleanup_surface_on_commandlist_removed` を `Schedule` で回す。持ち主（`VisualGraphics`・WUC の描画面を持つ `SurfaceGraphics`・`DrawTree`）の入れ物を 64×48 で用意して温め、`DrawTree` を外して片づけの係を回し（描画面が空になることを毎回確かめる）、描画面を付け直して入れ物を用意する回を 12 周（大きさは温めの内で 4 通り）。
+  - 固定する数: 温めは絵 2（入れ物の絵と 1×1 の写し先・較正）、温めの後の 12 周は `Made { bitmaps: 0, .. }`（明示の 0）。共有の控えを置かないと 12 周で絵 24（1 周 2 枚・試験の中の較正）。
+  - 直しの前（赤）: `cargo test -p wintf --lib -- emptying_and_refilling` で 1 failed（`left: Made { bitmaps: 24, effects: 0, color_contexts: 0 }`・`right: Made { bitmaps: 0, .. }`）。
+  - 較正の赤（直しの後）: 片づけの係の `release_into` を `clear()` に戻す一時の書き換えで、同じ試験が 1 failed（同じく `bitmaps: 24`）。書き換えは戻し、`release_into` の行が戻ったことを確かめた。
+- 申し送りに足したもの: `heap-final` の 87 B のうち「経路に名の無い d2d1・d3d11・ドライバの 87 B」の周期 2 の 1 対（stack 900・901・talk_id 31・`range=old`）は、経路が `present_actor` → `actor::marker::marker_bitmap` → `CreateBitmap` だった。`crates/areka-emo-text/src/marker_surface.rs` の `MarkerSurface::draw` が矢印を記録し直すたびに絵を作る道で、直す相手 1 と同じ形。`crates/areka-emo-text` は同じウェーブの `balloon-scroll-fade` の持ち物なので直さず、`.kiro/specs/balloon-scroll-fade/brief.md` の「申し送り（idle-talk-growth-followup より）」へ、場所・残った物・案（同じ `Arc<MarkerImage>` の絵を持ち続ける。行の側の `marker_bitmap_for` と同じ形）・檻の形（温めの後の同じトークの `CreateBitmap` の回数を明示の数で固定し、1 つ足すと赤になる較正）を足した。
+
+緑の結果（直しの後・`--ignored` なし・机なし）:
+
+- `cargo test -p wintf`: 2246 passed・0 failed・47 ignored（試験のバイナリ 14 本。lib は 1882 passed・0 failed・22 ignored、実 GPU の `tests/graphics` は 115 passed。足した 2 本と、8.1 の試験・8.3 の檻・`composite_reuse_tests`・`tests/alloc_count.rs` の 3 本を含む）
+- `cargo test -p areka-emo-text`: 1479 passed・0 failed・17 ignored
+- `cargo fmt --all -- --check`: 差分なし（`composite.rs` の注釈を直した後にも回した）。`cargo clippy -p wintf --tests`: 触ったファイルに警告 0
+- 1,000 行の上限: `components.rs` 515 行・`systems/surface.rs` 362 行・`composite.rs` 807 行・`surface_composite_pool_tests.rs` 300 行・`tests.rs` 267 行・`tests/graphics/surface_embedding_test.rs` 899 行
+
 ## 7. 完了の判定
 
 ## 8. 重点改修項目
@@ -364,6 +388,8 @@
 - 2026-12-11 項目 3 の帰属の決め（推奨案で決めた）: ⑴ 479 B は周期 0〜33 で 24 個（601 が 15・540 が 9）がほぼまっすぐ増え、解放が見えないので「増えている」とし、上流の 479 B と同じ扱いで直す相手（絵の作りを減らす）にした。⑵ 経路 540 はインライン化で `reuse` と `shift` を名で分けられないため、生き残り 9 個すべての確保の前後を確かめた（`target\perf\task75\s<ms>.txt` の前後 23 ms の書き出し 8 本・1 本 約 1〜2 分と、項目 1 の `r113.txt`。601 の確かめの 2 本と 0.9 秒の `r77.txt` を足して、この項目で書き出したのは 11 本）、計画の後・写しの前の絵の作り（写しの残しの印 1 B の後）であることから 9 個とも `shift` と決めた。⑶ 経路 601 の持ち主を自動の上げ下げの節と読んだのは、新しい入れ物の次の回に上げ下げの係が相の移りの名を書き出す並び（3 本）とソースの道（戻しで部品ごと外す・上げで空の部品を入れる）による推定で、どの節かは記録から決められない（その係の記録は `debug!` で走りのログに出ていない）。入れ物が落ちた道も、戻しで部品を外す道か、上げた節（バルーンの行の節 `emo-text-line` ほか）の despawn かを記録から分けられない（ETW の確保の記録は大きさだけで、名の中身も entity の番号の使い回しも出ない）。直しは節も落ちた道も決めなくても効く形にした。⑷ 直しの形は ⑵ 上限つきの使い回しで、`SurfaceGraphics` の部品のフック `on_discard`（bevy_ecs 0.20.1。`remove`・`despawn`・上書きの `insert` のどれでも値が消える前に呼ばれることを registry の写しで確かめた）で、外す道でも消す道でも入れ物と控えを装置ごとの共有の控えへ移す。`sync_surface_owner_parts` の中だけで移す形は取らない: despawn の道を受けられないため。フックは `DeferredWorld` の `get_mut` と `get_resource_mut` を順に使い、装置に触らない（装置の合いは取る側の `made_by`、失いと作り直しで控えを空にする）。これで `visual/systems.rs` と `areka-emo-text` のファイルを触らずに済み、同じウェーブの `balloon-scroll-fade` と重ならない。戻した節の入れ物を持ち続ける案（部品を外さない）は取らない: 戻した節が絵を持ち続けると上限が節の数になり、戻しの意味（描画面を手放す）を変え、despawn の道も受けられないため。⑸ 3・4 は 2 と同じ合成の道なので 8.2 で 1 つの直しにまとめる。
 
 - 2026-12-11 トークの間隔の決め: 裁定の 6 秒は届かない（pasta の `virtual_dispatcher.lua` の `resolve` が `talk_interval_min`／`max` を 10 秒未満なら 10 へ上げる）。経路つきの走り（`-WithStack`）はトークの間隔 10 秒・窓 2 分のままとし、`talk-rig.ps1` の 6 秒の値（`$TALK_STACK_SEC`・`Get-OnTalkSeconds`）を外してトークありの走りと同じ 10 秒を写すようにした。`heap-final`（窓の中のトーク 21 回）は欠けが無いのでそのまま使い、走り直さない。
+
+- 2026-12-11 2 周目の直しに入る決め（推奨案で決めた）: `heap-final` に 479 B の生き残り 7 個（経路 `render_surface` → `SurfaceComposite::new`・周期 4〜20）が残り、上限のある控えか高水位かを示せなかった。この spec の中で直せる道（片づけの係が入れ物と控えを捨てる道）が残っていたので、9.2 の決まりの 2 周目として 8.1〜8.3 の手順で直し、取り直しを 1 本取る。周の数は 2。あわせて、`heap-final` の周期 2 の 87 B の 1 対（stack 900・901）の経路がスクロールの矢印の絵 `marker_bitmap` だったので、同じウェーブの `balloon-scroll-fade` の brief の申し送りへ足した（`crates/areka-emo-text` はその spec の持ち物）。
 
 ## 10. 開発者へのコマンド
 

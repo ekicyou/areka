@@ -62,7 +62,8 @@ pub(crate) struct SurfaceComposite {
 // 使う: 作ったスレッドだけ（UI スレッドでは RenderSurface の `render_surface`、PreRenderSurface の `resolve_surface_tone`・
 // `retry_lost_present`、`&World` から読む読み戻し `surface_alpha_at`・`enqueue_surface_read`・`SurfaceReadback`。
 // どれも `par_iter`／`ComputeTaskPool` へ仕事を出さない）。控える: UI スレッド（`SurfaceGraphics` の `on_discard` フックが
-// World を書き換えた UI スレッドで共有の控え `SurfaceCompositePool` へ移し、`render_surface` が取り出す）。
+// World を書き換えた UI スレッドで、PreRenderSurface の `cleanup_surface_on_commandlist_removed` が描画面を空ける回に、
+// 共有の控え `SurfaceCompositePool` へ移し、`render_surface` が取り出す）。
 // 捨てる: 作ったスレッド（UI スレッドでは `SurfaceGraphics` の入れ替え・`clear`、共有の控えの上限・DC の外れ・
 // `invalidate_dependent_components` と `init_graphics_core` の空け、UI スレッドが持つ World と一緒に落ちる。
 // `render_tree_offscreen` では関数の終わり）。

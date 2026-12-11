@@ -840,3 +840,60 @@ fn owner_with_parts_readded_or_replaced_draws_the_same() {
         }
     });
 }
+
+/// 中身を持たない持ち主の下の節を消して描画面が空になった後、同じ中身の節を置き直した回は、
+/// 初めの回と持ち主の描画面（入れ物の写しと WUC の描画面）がバイトで同じ。
+#[test]
+fn owner_emptied_and_refilled_draws_the_same() {
+    crate::common::on_gpu_owner_thread(move || {
+        for s in [1.0f32, 1.25] {
+            let (mut ecs, window) = rig();
+            let world = ecs.world_mut();
+            let content = solid(
+                world.resource::<GraphicsCore>(),
+                r(2.0, 2.0, 10.0, 10.0),
+                RED,
+            );
+            let owner = world
+                .spawn((
+                    Visual::default(),
+                    OwnSurface,
+                    at(0.0, 0.0, 16.0, 16.0),
+                    ChildOf(window),
+                ))
+                .id();
+            let spawn_node = |world: &mut World| {
+                world
+                    .spawn((
+                        Visual::default(),
+                        at(0.0, 0.0, 16.0, 16.0),
+                        content.clone(),
+                        ChildOf(owner),
+                    ))
+                    .id()
+            };
+            let node = spawn_node(world);
+            world.flush();
+            owner_global(world, owner, s, 16.0, 16.0);
+            frame(world);
+            let shown = |world: &mut World| (image(world, owner), wuc_image(world, owner));
+            let first = shown(world);
+            let inside = ((6.0 * s) as u32, (6.0 * s) as u32);
+            assert_eq!(pixel(&first.0, inside.0, inside.1), OPAQUE_RED, "s={s}");
+            assert_eq!(pixel(&first.0, 0, 0), CLEAR, "s={s}");
+
+            world.despawn(node);
+            frame(world);
+            frame(world);
+            assert!(
+                !world.get::<SurfaceGraphics>(owner).unwrap().is_valid(),
+                "s={s}: 節を消しても持ち主の描画面が残った"
+            );
+
+            spawn_node(world);
+            frame(world);
+            assert!(shown(world) == first, "s={s}: 置き直した節");
+            world.clear_entities();
+        }
+    });
+}
