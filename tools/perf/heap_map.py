@@ -19,6 +19,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Literal
 
 AREKA_IMAGE = "areka.exe"
+#: 描画の目印にする描画の API の像。
+GRAPHICS_IMAGES = frozenset({"d2d1.dll", "d3d11.dll", "dxgi.dll", "dcomp.dll"})
 #: 経路の名前と種別を決めるときに読み飛ばす、ヒープの実装と C の確保の口の像。
 HEAP_IMPL_IMAGES = frozenset({"ntdll.dll", "ntoskrnl.exe", "kernel32.dll", "kernelbase.dll", "ucrtbase.dll",
                               "msvcrt.dll", "unknown"})
@@ -90,6 +92,26 @@ class Survivor:
     in_new_range: bool
 
 
+@dataclasses.dataclass(frozen=True)
+class DrawMark:
+    t_ms: float
+    thread_id: int
+    stack_id: int
+
+
+@dataclasses.dataclass(frozen=True)
+class LiveSnapshot:
+    t_ms: float
+    by_stack: Mapping[int, tuple[int, int]]
+
+
+def is_draw_stack(frames: Sequence[str]) -> bool:
+    """経路（内側から）に描画の API の像があり、その外側に areka.exe のフレームがある。"""
+    images = [f.partition("!")[0].lower() for f in frames]
+    inner = next((i for i, image in enumerate(images) if image in GRAPHICS_IMAGES), None)
+    return inner is not None and AREKA_IMAGE in images[inner + 1:]
+
+
 def parse_header_line(line: str) -> tuple[str, tuple[str, ...]]:
     """`BeginHeader` と `EndHeader` の間の 1 行を (種類, 種類の後の欄の名前) に解く。"""
     cols = [c.strip() for c in line.split(",")]
@@ -146,6 +168,9 @@ class StackTable:
             self._raw.append(key)
         return sid
 
+    def raw(self, stack_id: int) -> tuple[str, ...]:
+        return self._raw[stack_id]
+
     def frames(self, stack_id: int) -> tuple[str, ...]:
         raw = self._raw[stack_id]
         return tuple(self._resolved.get(f, f) for f in raw) if self._resolved else raw
@@ -179,16 +204,19 @@ class _Rec:
         self.frames = None
 
     def block(self, stacks: StackTable) -> Block:
-        self.fold(stacks)
         path, path_class = (NO_STACK, PathClass.UNKNOWN) if self.stack_id is None else stacks.name(self.stack_id)
         # dumper の LFH の区画の出来事は区画の記述子の番地しか持たず、塊の番地を区画に結べない。
         return Block(self.address, self.size, self.thread_id, self.alloc_ms, self.free_ms, path, path_class, None)
 
 
 class HeapMap:
-    """確定した範囲の表と生きている塊の表。出来事は記録の時刻順に `apply` へ渡す。"""
+    """確定した範囲の表と生きている塊の表。出来事は記録の時刻順に `apply` へ渡す。
 
-    def __init__(self) -> None:
+    `snapshot_ms` を渡すと、出来事がその時刻を越えたときの生きている量を経路ごとに控える。`talk_starts_ms` を渡すと、
+    その区切りごとに経路ごとの最初の確保の時刻を持つ（`marker_times`）。
+    """
+
+    def __init__(self, *, snapshot_ms: Sequence[float] = (), talk_starts_ms: Sequence[float] = ()) -> None:
         self.kind_counts: Counter[str] = Counter()
         self.stacks = StackTable()
         self._live: dict[int, _Rec] = {}
@@ -205,6 +233,13 @@ class HeapMap:
         self._live_bytes = 0
         self._prewindow = [0, 0, 0]
         self._last_ms = 0.0
+        self._snap_ms = sorted(snapshot_ms, reverse=True)
+        self._next_snap = self._snap_ms[-1] if self._snap_ms else math.inf
+        self._snapshots: list[LiveSnapshot] = []
+        self._marks: list[DrawMark] = []
+        self._draw_sid: dict[int, bool] = {}
+        self._talk_ms = sorted(talk_starts_ms)
+        self._first_alloc: list[dict[int, float]] = [{} for _ in self._talk_ms]
 
     def apply(self, event: DumperEvent) -> None:
         self.kind_counts[event.kind] += 1
@@ -212,10 +247,12 @@ class HeapMap:
         t = event.ts_ms
         kind = event.kind
         self._last_ms = t
+        if t > self._next_snap:
+            self._snapshot(t)
         if kind == "HeapAlloc":
             self._alloc(t, event.thread_id, _int(f["Address"]), _int(f["Size"]))
         elif kind == "HeapFree":
-            self._stack_target.pop(event.thread_id, None)
+            self._untarget(event.thread_id)
             self._free(t, _int(f["Address"]))
         elif kind == "HeapRealloc":
             self._free(t, _int(f["OldAddress"]), _int(f["OldSize"]))
@@ -234,6 +271,8 @@ class HeapMap:
         """`Stack` の行を `DumperEvent` を作らずに足す（`apply` と同じ結果・行の大半が `Stack` なので速い道）。"""
         self.kind_counts["Stack"] += 1
         self._last_ms = t_ms
+        if t_ms > self._next_snap:
+            self._snapshot(t_ms)
         self._stack(t_ms, thread_id, no, frame)
 
     def stack_targets(self) -> Mapping[int, object]:
@@ -242,8 +281,7 @@ class HeapMap:
 
     def set_resolver(self, resolve: Callable[[Sequence[str]], dict[str, str]]) -> None:
         """生きている塊の経路も表へ畳んでから、経路の表に解き手を渡す。"""
-        for rec in self._live.values():
-            rec.fold(self.stacks)
+        self._close_targets()
         self.stacks.set_resolver(resolve)
 
     def prewindow_frees(self) -> PrewindowFrees:
@@ -252,13 +290,30 @@ class HeapMap:
 
     def survivors(self) -> list[Survivor]:
         """読み終えた時に生きている塊の全部（確保の時刻・番地の順）。読み終えた後（解き手を渡すなら渡した後）に呼ぶ。"""
+        self._close_targets()
         out = []
         for rec in self._live.values():
-            rec.fold(self.stacks)
             path, path_class = (NO_STACK, PathClass.UNKNOWN) if rec.stack_id is None else self.stacks.name(rec.stack_id)
             out.append(Survivor(rec.address, rec.size, rec.thread_id, rec.alloc_ms, rec.stack_id, path, path_class,
                                 rec.range_idx is not None))
         return sorted(out, key=lambda s: (s.alloc_ms, s.address))
+
+    def draw_marks(self) -> list[DrawMark]:
+        """描画の目印（時刻の順）。読み終えた後に呼ぶ。"""
+        self._close_targets()
+        return sorted(self._marks, key=lambda m: (m.t_ms, m.thread_id, m.stack_id))
+
+    def live_snapshots(self) -> list[LiveSnapshot]:
+        return list(self._snapshots)
+
+    def marker_times(self, is_marker: Callable[[Sequence[str]], bool]) -> list[float | None]:
+        """トークの区切りごとに、`is_marker` が解いた後の経路に合う最初の確保の時刻（無ければ None）。"""
+        self._close_targets()
+        hits: dict[int, bool] = {}
+        for first in self._first_alloc:
+            for sid in first.keys() - hits.keys():
+                hits[sid] = is_marker(self.stacks.frames(sid))
+        return [min((t for sid, t in first.items() if hits[sid]), default=None) for first in self._first_alloc]
 
     def last_event_ms(self) -> float:
         return self._last_ms
@@ -272,6 +327,7 @@ class HeapMap:
         return self._live_bytes_at[i] / 1024 if i >= 0 else 0.0
 
     def steps(self, gap_sec: float) -> list[Step]:
+        self._close_targets()
         groups: list[list[int]] = []
         for idx, (_addr, _size, t) in enumerate(self._ranges):
             if groups and t - self._ranges[groups[-1][-1]][2] <= gap_sec * 1000:
@@ -300,6 +356,7 @@ class HeapMap:
         self._live[addr] = rec
         if rec.range_idx is not None:
             self._kept.append(rec)
+        self._untarget(tid)
         self._stack_target[tid] = (t, rec)
         self._mark_live(t, size)
 
@@ -313,10 +370,7 @@ class HeapMap:
                 self._mark_live(t, -old_size)
         else:
             rec.free_ms = t
-            if rec.range_idx is not None:
-                rec.fold(self.stacks)
-            else:
-                rec.frames = None
+            self._close(rec)
             self._mark_live(t, -rec.size)
 
     def _stack(self, t: float, tid: int, no: int, frame: str) -> None:
@@ -327,7 +381,47 @@ class HeapMap:
         if at == t and rec.frames is not None and no == len(rec.frames) + 1:
             rec.frames.append(frame)
         else:
-            del self._stack_target[tid]
+            self._untarget(tid)
+
+    def _untarget(self, tid: int) -> None:
+        target = self._stack_target.pop(tid, None)
+        if target is not None:
+            self._close(target[1])
+
+    def _close_targets(self) -> None:
+        for tid in list(self._stack_target):
+            self._untarget(tid)
+
+    def _close(self, rec: _Rec) -> None:
+        """経路の行が揃った確保を経路の表の番号へ畳み、目印と区切りごとの最初の確保を数える。"""
+        if rec.frames is None:
+            return
+        rec.fold(self.stacks)
+        sid = rec.stack_id
+        if sid is None:
+            return
+        draw = self._draw_sid.get(sid)
+        if draw is None:
+            draw = self._draw_sid[sid] = is_draw_stack(self.stacks.raw(sid))
+        if draw:
+            self._marks.append(DrawMark(rec.alloc_ms, rec.thread_id, sid))
+        k = bisect_right(self._talk_ms, rec.alloc_ms) - 1
+        if k >= 0:
+            first = self._first_alloc[k]
+            if first.get(sid, math.inf) > rec.alloc_ms:
+                first[sid] = rec.alloc_ms
+
+    def _snapshot(self, t: float) -> None:
+        # 控えの時刻より後の出来事なので、待っている経路の行はもう来ない。
+        self._close_targets()
+        while self._snap_ms and self._snap_ms[-1] < t:
+            by_stack: dict[int, tuple[int, int]] = {}
+            for rec in self._live.values():
+                key = -1 if rec.stack_id is None else rec.stack_id
+                count, size = by_stack.get(key, (0, 0))
+                by_stack[key] = (count + 1, size + rec.size)
+            self._snapshots.append(LiveSnapshot(self._snap_ms.pop(), by_stack))
+        self._next_snap = self._snap_ms[-1] if self._snap_ms else math.inf
 
     def _mark_live(self, t: float, delta: int) -> None:
         self._live_bytes += delta
