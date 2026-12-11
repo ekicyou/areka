@@ -154,3 +154,73 @@ fn wired_ctrl_left_double_click_sends_no_close_request_on_the_partner_window() {
         "左ダブルクリックは預からない"
     );
 }
+
+/// 門が閉じている間は左ダブルクリックも移動も送り口から受け口へ届かず、開けば届く。
+#[test]
+fn closed_gate_stops_mouse_sends_and_open_gate_lets_them_through() {
+    let (mut world, rx) = world_with_half_scale_bust();
+    let w = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
+
+    let guard = crate::hold::engage();
+    let press = bubble_pointer_mods(10, 20, DoubleClick::Left, false, false);
+    on_char_pointer_pressed(&mut world, w, w, &press);
+    on_char_pointer_moved(
+        &mut world,
+        w,
+        w,
+        &bubble_pointer(30, 40, DoubleClick::None, false),
+    );
+    assert!(rx.try_recv().is_err(), "門が閉じている間は何も届かない");
+
+    drop(guard);
+    let press = bubble_pointer_mods(10, 20, DoubleClick::Left, false, false);
+    on_char_pointer_pressed(&mut world, w, w, &press);
+    assert!(rx.try_recv().is_ok(), "門が開けば届く");
+}
+
+/// 門が閉じている間の押しは控えも預かりも作らず、押された釦は離しまで飲まれる。
+#[test]
+fn closed_gate_swallows_the_press_without_pending_or_record() {
+    let (mut world, rx) = world_with_half_scale_bust();
+    let w = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
+
+    let _guard = crate::hold::engage();
+    let ev = Phase::Bubble(PointerState {
+        client_point: wintf::ecs::Point { x: 14, y: 8 },
+        double_click: DoubleClick::Right,
+        right_down: true,
+        ..Default::default()
+    });
+    assert!(on_char_pointer_pressed(&mut world, w, w, &ev));
+    assert!(take_pending(&mut world).is_none(), "預かりは作らない");
+    assert!(rx.try_recv().is_err());
+
+    let up = PointerState {
+        released: wintf::ecs::pointer::ButtonReleased {
+            right: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    assert!(
+        crate::hold::take_swallowed_release(&up),
+        "押しは飲まれている"
+    );
+}
+
+/// 強制退避は門が閉じていても働く。
+#[test]
+fn forced_evacuation_works_while_the_gate_is_closed() {
+    let (mut world, _rx) = world_with_half_scale_bust();
+    let w = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
+    let _guard = crate::hold::engage();
+    let ev = bubble_pointer_mods(10, 20, DoubleClick::Left, true, true);
+    assert!(on_char_pointer_pressed(&mut world, w, w, &ev));
+    assert!(exit_requested(&world));
+}
