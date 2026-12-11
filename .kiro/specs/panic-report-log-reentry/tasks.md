@@ -1,6 +1,6 @@
 # Implementation Plan
 
-- [ ] 1. 記録の出口に「層の中」の印と包みを置く
+- [x] 1. 記録の出口に「層の中」の印と包みを置く
 - [x] 1.1 スレッドごとの「層の中」の印と、購読者全体を包む転送の包みを作る
   - スレッドごとの印と、その読み口（このスレッドが記録の層の中にいるか）を置く。印を立てる目印は、落ちるときに立てる前の値へ戻す（入れ子で外側の印を早く下ろさない・巻き戻しでも戻る）
   - 包みは購読者の 16 個のメソッドを全部内側へ転送し、設計の表の 10 個（通すかの判定 2 つ・出来事・区間の作成・欄の記録・つながり・入る・出る・番号の付け替え・閉じる）の間だけ印を立てる。呼び出し口の登録・水準の見込み・据えるときの知らせ・今の区間・型の問い合わせは印を立てずに転送し、非推奨の区間の破棄は閉じるへ回す
@@ -29,7 +29,7 @@
   - _Dispatch: mechanical — 期待値を設計の Testing Strategy が示す_
   - _Requirements: 3.4, 3.5, 4.3_
 
-- [ ] 2. panic の受け手を印で分け、層の中の panic を子のプロセスで固定する
+- [x] 2. panic の受け手を印で分け、層の中の panic を子のプロセスで固定する
 - [x] 2.1 panic の受け手の本体の先頭で印を見て、層の中なら知らせのファイルだけ書いて戻る
   - 印が立っていれば知らせのファイルを書き、結果を捨てて戻る（記録は一切出さず、ほかの逃げ道も足さない）
   - 印が偽なら今のまま（ファイルの成否で error の記録を 2 通り）。受け手を据える口と前の受け手を呼ぶ順は変えない
@@ -48,7 +48,7 @@
   - _Dispatch: standard, effort high — 子のプロセスと時間の区切りと libtest の写しの扱いを組む_
   - _Requirements: 1.1, 1.2, 1.3, 2.1, 2.3, 2.4, 3.1, 3.2, 3.5, 4.1, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9_
 
-- [ ] 3. 範囲と回帰を確かめる
+- [x] 3. 範囲と回帰を確かめる
   - `areka-session` と `areka` の試験、`log-capture-kit` の見張り（一時の根・既定の受け手の据え方・ファイルの長さ）が緑
   - 差分が `panic_report.rs`・`log_history.rs` とそれぞれの兄弟の試験ファイルと、`tracing-core` を直の依存に上げる `Cargo.toml` 2 つ・`Cargo.lock` だけで、`main.rs` に触れていない
   - 完了の姿: 上の試験の走りがすべて緑で、`git diff --stat main...HEAD -- crates Cargo.toml Cargo.lock` に出るのがちょうど 7 つ（`panic_report.rs`・`panic_report_reentry_tests.rs`・`log_history.rs`・`log_history_inside_tests.rs`・`Cargo.toml`・`crates/areka-session/Cargo.toml`・`Cargo.lock`）で、`Cargo.lock` の変更は `areka-session` の依存の `tracing-core` の 1 行だけ
