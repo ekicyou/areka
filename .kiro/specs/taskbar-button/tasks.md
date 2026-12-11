@@ -3,7 +3,7 @@
 - 約束（ウェーブ C40）: `crates/areka/src/menu/`・`crates/areka-reactor/`・`Cargo.toml`・`Cargo.lock`・`thread_roles.rs` には触らない。依存のクレートを足さない。
 - 既存のテストは書き換えない（要件 8.5。直してよいのは、ソースファイルを足すときに直す層の検査の一覧と数の行だけ）。新しい試験は本番ファイルの兄弟ファイルに置き、本番ファイルには `#[path]` つきの接続の宣言だけを書く。
 
-- [ ] 1. 土台: wintf の出し方の印と本体の束縛
+- [x] 1. 土台: wintf の出し方の印と本体の束縛
 - [x] 1.1 (P) wintf に「前面を取らずに出す」印を足し、窓を作った直後の出し方を印で選ぶ
   - 中身の無い印の部品 `ShowWithoutActivation` を窓の部品の並びに足し、`wintf::ecs` から出す（`///` の 1 行つき）
   - 窓を作った直後の `ShowWindow` の出し方を、印を持つ entity なら `SW_SHOWNA`、持たなければ今の `SW_SHOW` にする。選びは小さな純関数にし、`window_factory.rs` の兄弟の試験で両方の枝を固定する（`SW_SHOWNA` は wintf の束縛に在る）
@@ -73,7 +73,7 @@
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 5.3, 5.4, 8.2_
 
 - [ ] 3. タスクバー用の窓（本体）
-- [ ] 3.1 タスクバー用の窓を宣言し、作れた・作れなかった・壊れたを記録する
+- [x] 3.1 タスクバー用の窓を宣言し、作れた・作れなかった・壊れたを記録する
   - 本体に `taskbar_button.rs` を足し、`main.rs` に `mod taskbar_button;` の 1 行を足す
   - 印 `TaskbarButtonWindow` と、設計の表どおりの部品一式（`Name`・印・題名「areka」で親なしの `Window`・`WS_POPUP|WS_VISIBLE|WS_SYSMENU` と `WS_EX_APPWINDOW` の `WindowStyle`・(0,0) で 0×0 の `WindowPos`・`DpiSuggestedRectPolicy::ExternalAuthority`・`ShowWithoutActivation`・`OnCloseRequest(on_taskbar_close)`・`OnSessionEnd(on_os_session_end)`）を返す宣言を作る
   - `install` は印の entity を 1 つ spawn し、系を `FrameFinalize` に足す。系は `Added<WindowHandle>` で `taskbar_button_created`（hwnd つき）、`Added<WindowCreationFailed>` で `error!(taskbar_button_create_failed)` を残し、ボタン無しで続ける（メッセージボックスは出さない）
@@ -159,3 +159,4 @@
 ## Implementation Notes
 - `ghost_switch_between.rs` の `BootPlan`・`BetweenHold` は `pub(super)` で、`seat_closing_taskbar_tests.rs` からは `resume_between` を組めない。2.5 の「門で起こさない」の試験は `ghost_switch*` 側の兄弟ファイルに置くか、試験用の `pub(crate)` の組み立て口を足す。
 - `seat_closing::notice_tests::close_all_the_last_seat_and_the_app_end_tell_no_one` が並列の負荷の下で 1 回落ち、単独では 3/3 緑（この spec の差分の前から在る時間の揺れ。完了の棚卸で扱う）。
+- `areka` の bin の試験の通しで `mcp::dump_balloon::dump_balloon_gpu_tests::arrows_not_yet_composed_wait_for_the_next_frame` が 1 回落ち、単独では緑（GPU の時間の揺れ。この spec の差分と無関係。完了の棚卸で扱う）。
