@@ -227,8 +227,74 @@ fn display_logs_shown_once_and_calls_the_os_function_with_the_request() {
 
     assert_eq!(outcome.expect("表示の関数の結果がそのまま返る"), Some(2));
     assert_eq!(seen, [(fake_hwnd(), (1030, 2040), 2)]);
-    assert_one_line(&lines, "INFO", &["[menu] shown", "scope=1", "items=2"]);
+    assert_one_line(
+        &lines,
+        "INFO",
+        &["[menu] shown", "scope=1", "items=2", "via=\"win32\""],
+    );
     assert_eq!(menu_lines(&lines, "ERROR").len(), 0, "{lines:?}");
+}
+
+/// 「出した」の行は出し方の欄に WinUI3 と Win32 を書き分ける。
+#[test]
+fn log_shown_names_how_the_menu_was_shown() {
+    let (_, lines) = capture_lines(LineFormat::LevelFields, || {
+        log_shown(0, 3, Via::WinUi3);
+        log_shown(1, 2, Via::Win32);
+    });
+    let shown = menu_lines(&lines, "INFO");
+    assert_eq!(shown.len(), 2, "{lines:?}");
+    for (line, needles) in shown.iter().zip([
+        ["scope=0", "items=3", "via=\"winui3\""],
+        ["scope=1", "items=2", "via=\"win32\""],
+    ]) {
+        assert!(line.contains("[menu] shown"), "{line:?}");
+        for needle in needles {
+            assert!(line.contains(needle), "{needle:?} が無い: {line:?}");
+        }
+    }
+}
+
+/// 入力の門は表示の関数の中で閉じていて、どの終わり方でも終わった後は開いている。
+#[test]
+fn the_input_hold_is_engaged_during_display_and_released_after() {
+    for (name, outcome, window_gone) in exits() {
+        let f = fixture();
+        if window_gone {
+            f.remove_window_handle();
+        }
+        assert!(
+            !areka_input::hold::is_held(),
+            "{name}: 始める前は開いている"
+        );
+        let mut held_in_show = None;
+
+        run_show(&f.weak(), f.ready(), |_, _, _| {
+            held_in_show = Some(areka_input::hold::is_held());
+            outcome()
+        });
+
+        assert_eq!(held_in_show, Some(true), "{name}: 表示の間は閉じている");
+        assert!(
+            !areka_input::hold::is_held(),
+            "{name}: 終わったら開いている"
+        );
+    }
+}
+
+/// 外側の World が捨てられていた終わり方でも門は開く。
+#[test]
+fn the_input_hold_is_released_when_the_outer_world_is_gone() {
+    let f = fixture();
+    let (ready, weak) = (f.ready(), f.weak());
+    drop(f.outer);
+
+    run_show(&weak, ready, |_, _, _| {
+        assert!(areka_input::hold::is_held());
+        Ok(Some(2))
+    });
+
+    assert!(!areka_input::hold::is_held());
 }
 
 /// 選ばれた識別子の動作だけが、ちょうど 1 回、操作した窓のスコープで呼ばれる。
