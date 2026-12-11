@@ -27,13 +27,16 @@ use windows_core::HSTRING;
 
 use crate::WindowExStyleFlags;
 use crate::bindings::{
-    CW_USEDEFAULT, GWL_STYLE, GetDpiForSystem, HWND, SW_SHOW, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetParent, SetWindowLongPtrW, SetWindowPos,
-    SetWindowTextW, ShowWindow, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOPMOST,
+    CW_USEDEFAULT, GWL_STYLE, GetDpiForSystem, HWND, SW_SHOW, SW_SHOWNA, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetParent, SetWindowLongPtrW,
+    SetWindowPos, SetWindowTextW, ShowWindow, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP,
+    WS_EX_TOPMOST,
 };
 
 use crate::ecs::HasGraphicsResources;
-use crate::ecs::window::{StayOnTop, Window, WindowHandle, WindowPos, WindowStyle};
+use crate::ecs::window::{
+    ShowWithoutActivation, StayOnTop, Window, WindowHandle, WindowPos, WindowStyle,
+};
 use crate::ecs::world::EcsWorld;
 use crate::runtime::window_registry::WindowRegistry;
 use crate::runtime::wndproc_bridge::{WndState, make_wndproc};
@@ -54,6 +57,15 @@ fn creation_ex_style(style: &WindowStyle, stay_on_top: bool) -> WindowExStyleFla
         ex | WindowExStyleFlags(WS_EX_TOPMOST as u32)
     } else {
         ex
+    }
+}
+
+/// 生成直後の `ShowWindow` の命令。前面を取らない印があれば `SW_SHOWNA`、無ければ `SW_SHOW`。
+fn initial_show_command(without_activation: bool) -> i32 {
+    if without_activation {
+        SW_SHOWNA
+    } else {
+        SW_SHOW
     }
 }
 
@@ -118,6 +130,7 @@ impl EcsWindowFactory {
         let style = entity_ref.get::<WindowStyle>().copied().unwrap_or_default();
         let pos = entity_ref.get::<WindowPos>().copied().unwrap_or_default();
         let stay_on_top = entity_ref.contains::<StayOnTop>();
+        let show_command = initial_show_command(entity_ref.contains::<ShowWithoutActivation>());
 
         let ex_style = creation_ex_style(&style, stay_on_top);
 
@@ -161,7 +174,7 @@ impl EcsWindowFactory {
         // 同期発火する WM_WINDOWPOSCHANGED は tick の World 借用中ゆえ wndproc closure の
         // try_borrow 失敗で安全スキップされる（生成時メッセージは ECS 更新不要）。
         unsafe {
-            let _ = ShowWindow(hwnd, SW_SHOW);
+            let _ = ShowWindow(hwnd, show_command);
         }
 
         if let Some(mut registry) = world.get_non_send_mut::<WindowRegistry<LibWindow<WndState>>>()
@@ -254,6 +267,10 @@ impl EcsWindowFactory {
 #[cfg(test)]
 #[path = "window_factory_stay_on_top_tests.rs"]
 mod window_factory_stay_on_top_tests;
+
+#[cfg(test)]
+#[path = "window_factory_show_tests.rs"]
+mod window_factory_show_tests;
 
 #[cfg(test)]
 #[path = "window_factory_creation_tests.rs"]
