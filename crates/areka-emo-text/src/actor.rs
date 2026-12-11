@@ -133,6 +133,8 @@ pub struct ResolvedBalloonText {
     pub markers: ResolvedMarkerPlacement,
     /// 字の現れ方の場所の既定（キー `text_reveal`・台本の指示の無い字が描く時点で従う）。
     pub reveal: RevealMode,
+    /// 押し出された行の薄れ方（キー `text_scroll_out`）。
+    pub scroll_out: RevealMode,
 }
 
 impl ResolvedBalloonText {

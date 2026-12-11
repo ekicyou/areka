@@ -250,6 +250,7 @@ impl ResolvedBalloonText {
             choice_style,
             markers: ResolvedMarkerPlacement::resolve(model.arrow_keys(), image_size),
             reveal: RevealMode::resolve(model),
+            scroll_out: crate::scroll_fade::resolve_scroll_out(model),
         }
     }
 }
