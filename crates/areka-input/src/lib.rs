@@ -18,6 +18,7 @@ pub mod char_watch;
 pub mod choice_drain;
 pub mod click;
 mod drag;
+pub mod hold;
 pub mod hooks;
 mod hover_region;
 pub mod seat_route;
