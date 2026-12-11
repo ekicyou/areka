@@ -125,7 +125,7 @@
   - _Requirements: 3.2, 3.3, 3.4, 4.7, 8.3, 9.2, 9.4_
 
 - [ ] 6. 登記と締め
-- [ ] 6.1 (P) `doc/COMPAT_ARCHITECTURE.md` §8 に押し出しの薄れを登記する
+- [x] 6.1 (P) `doc/COMPAT_ARCHITECTURE.md` §8 に押し出しの薄れを登記する
   - areka 独自のキー `text_scroll_out`（`balloon.*`ブレスにも書ける）を、値の綴り（`fade`・`fade,ミリ秒`・`none`・小文字の完全一致）・既定（無効・`fade` は 150ms・0 は無効）・薄れる行（押し出しの直前に描かれていた行）と薄れない場合（手動の送り・置き直し・一度も描かれなかった行・`\c`・台詞の切り替え・閉じ）・正典に無い独自の演出で SSP は知らないキーとして読み飛ばすことと一緒に 1 項目として書く
   - §8 に `text_scroll_out` の項目が在る
   - _Boundary: doc COMPAT_ARCHITECTURE_
