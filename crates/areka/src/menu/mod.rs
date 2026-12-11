@@ -27,6 +27,7 @@ pub(crate) mod close_all_frame;
 pub(crate) mod ghost_frame;
 pub(crate) mod install_frame;
 pub(crate) mod plan;
+pub(crate) mod reactor_show;
 pub(crate) mod reset_balloon_pos_frame;
 pub(crate) mod reset_pos_frame;
 pub(crate) mod roots_frame;
