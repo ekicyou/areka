@@ -84,7 +84,7 @@
   - _Dispatch: standard — 宣言と記録の系を新しく組む_
   - _Requirements: 1.1, 1.2, 1.3, 1.5, 1.6, 1.7, 2.2, 2.3, 3.1, 5.3, 5.4, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 7.1, 7.3, 7.4_
 
-- [ ] 3.2 ボタンにアプリ用のアイコンを窓の DPI で付け、DPI が変わったら付け直す
+- [x] 3.2 ボタンにアプリ用のアイコンを窓の DPI で付け、DPI が変わったら付け直す
   - 資源の組の 1 番を、窓の DPI の大小 2 寸法（`SM_CXICON`/`SM_CYICON`・`SM_CXSMICON`/`SM_CYSMICON` を `GetSystemMetricsForDpi`）で `LoadImageW` により読み、`WM_SETICON`（`ICON_BIG`・`ICON_SMALL`）を `PostMessageW` で付ける。同期の送信は使わない
   - HWND が付いた刻みで付け、その後の `Changed<DPI>`（`Added<WindowHandle>` の刻みを除く）で付け直す
   - 読んだ取っ手は DPI を鍵にした小さな表に覚え、同じ DPI に戻ったら読み直さない。壊す呼び出しは持たない
