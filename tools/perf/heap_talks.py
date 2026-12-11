@@ -23,6 +23,8 @@ from perf_lines import parse_timestamp, strip_ansi, to_utc_datetime
 AREKA_FRAME = "areka.exe!"
 TALK_START_EVENT = "steady_talk"
 TALK_DONE_EVENT = "steady_talk_done"
+#: SHIORI の返りを受ける関数。`start_talk` は `steady_talk` の記録より前に確保して前の周期へ入るので、この関数の中の記録の後の確保を目印に使う。
+SCRIPT_RECEIVE_FUNCTION = "on_shiori_reply"
 #: 仲介役が記録の始めの返事を返すまで待つ上限（秒）。
 TRACE_START_WAIT_SEC = 600
 #: 目印と `steady_talk` の差の中央値がこれ以内なら時刻をずらさない（境の近くの生き残りを数える幅と同じ）。

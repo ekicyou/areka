@@ -30,6 +30,22 @@
 
 ## 3. 時刻の対応
 
+- 対応の源: `on\tracestats.txt` の `Start time (UTC)` 2026/12/11:01:53:40.6647829 を ETL の 0 とし、`run.log` の `steady_talk` の UTC を（UTC − 記録の始め）× 1000 で ETL の ms に写した（`heap_talks.py` の `read_etl_start`・`read_talk_marks`・`TimeBase`）。
+- 0 の確かめの目印: `SCRIPT_RECEIVE_FUNCTION = "on_shiori_reply"`（`areka_kanade::schedule::on_shiori_reply`。SHIORI の返りを受けて台本から `start_talk` を起こす関数）。
+- 読み方: `heap-base` の `on\heap.etl` を、トークの始まりの前後 400 ms に絞って `xperf -i heap.etl -symbols -quiet -a dumper -range <始め µs> <終わり µs>`（`_NT_SYMBOL_PATH` は `bin-on`、`_NT_SYMCACHE_PATH` は `target\perf\symcache-cold`）で読んだ。1 区間 約 1.5 分。
+- 選ばなかった名: `start_talk` はトークごとに 1 回だが、確保が `steady_talk` の記録より約 20 µs 前（4 回とも）で、読みの目印の区切り（トークの始まり〜次の始まり）では前の周期に入り、その周期の最初の当たりが次のトークの確保になって差が約 +10 秒にずれる。`TalkDriver::on_start` はトークごとに記録の後（+11〜+27 ms）に現れるが、フレームの名が `on_start<enum2$<…> >` と型の引数で終わり、名の照合（同じか `::名` で終わる）に合わない。`parse_response_with` は台本の無い返りでも現れる。
+- 確かめた行（`on_shiori_reply` を経路に持つ確保。トークごとに、記録の前の確保 1 つと記録の後の最初の確保 1 つ。後のものが目印になる）:
+
+| talk_id | `steady_talk`（UTC） | `steady_talk`（ETL ms） | 記録の前の確保（ETL ms） | 目印（ETL ms） | 差（ms） | 目印の行 |
+|---|---|---|---|---|---|---|
+| 33 | 01:54:07.059907 | 26395.124 | 26395.101 | 26395.985 | +0.861 | `HeapAlloc, 26395985, areka.exe (8124), 7948, …, 0x000000c0` ← `steady::step` ← `dispatch_phase` ← `on_shiori_reply` |
+| 34 | 01:54:17.062258 | 36397.475 | 36397.456 | 36398.108 | +0.633 | `HeapAlloc, 36398108, areka.exe (8124), 7948, …, 0x000000c0` ← 同じ経路 |
+| 35 | 01:54:27.061946 | 46397.163 | 46397.141 | 46397.808 | +0.645 | `HeapAlloc, 46397808, areka.exe (8124), 7948, …, 0x000000c0` ← 同じ経路 |
+| 38 | 01:54:57.077181 | 76412.398 | 76412.380 | 76417.519 | +5.121 | `HeapAlloc, 76417519, areka.exe (8124), 7948, …, 0x000000c0` ← 同じ経路 |
+
+- 4 回とも目印は記録の後 1 秒以内で、tracestats の 0 のまま（ずらさない）で合う見込み。全トークでの中央値は読みの `zero_` の欄で確かめる。
+- 区間の書き出しは `target\perf\task17\t33.txt`・`t34.txt`・`t35.txt`・`t38.txt`。
+
 ## 4. 項目 1〜3 の帰属
 
 ### 項目 1
@@ -55,6 +71,9 @@
 - 2026-12-11 トークの読みのまとめと書き出しの読み方の決め: ⑴ `growing_live_of` は、増えを最後の 2 控えを除いた並びで数え（2 回以上）、「一度も減らない」は並び全体で確かめる（最後の 2 控えで減る並びも `growing-live` にしない）。⑵ `heap-map-talks.txt` の `pathlive` の行は、量が一度でも 1 KB を超えたまとめに加え、`growing-live` のまとめを 1 KB の下でも必ず書く（RESULT の `growing_live_groups`・`growing_areka_groups` の数とファイルの行を合わせるため。設計の Data Models の「1 KB を超えたまとめだけ」からの外れ）。`rule` の行に `pathlive_shown=over_min_bytes_or_growing_live` を書いて規則をファイルに示す。⑶ 書き出しの関数の形は設計から変えた: `render_survivors(hm, base, cycles, meta: TraceMeta, zero: ZeroCheck)`（頭の範囲の確かめと 0 の確かめの欄のため `alignment` の代わりに `meta` と `zero` を受ける）、`render_talks(groups, path_live, cycles, frees)`（`path_live` を足した）。RESULT の末尾の欄は `counts(groups, path_live, survivors, frees, cycles)` が欄の並びで返す（`read_sec` を除く）。
 - 2026-12-11 `HEAP-MAP SCANNED` の行に `cpu_sec` を足す前の確かめ: tools/・.claude/skills・crates の追跡されたファイル 4449 本を、PowerShell の `` `u{XXXX} `` の逃がしを解いた（逃がしを含むファイルは 8 本）うえで `SCANNED|lines_per_sec` で grep し、その文を字面で読む道具は 0 本（当たりは書き手の `heap-map.py` の行と、無関係な Rust の定数 `SCANNED_VOCAB_TABLES` だけ。`HEAP-MAP` を読む道具も `RESULT` の行のほかに無い）。読み手が無いので行の末尾に `cpu_sec=` を足した。
 - 2026-12-11 読みの出力先の決まり: 手で読み直すたびに、走りの `on\` の下へ新しいフォルダ `heap-map-<印>`（`<印>` は読みの道と回を表す短い名。例 `heap-map-sym1`・`heap-map-s1`・`heap-map-p1`）を作って `--out` に渡す。既に在るフォルダへは書かない（`heap-map.py` は `--out` が在れば終了コード 3 で断る）。走りの起こし役が走りの終わりに読む出力先は `heap-map` のまま。
+
+- 2026-12-11 0 の確かめの目印の関数を `on_shiori_reply` に決めた（`heap_talks.py` の `SCRIPT_RECEIVE_FUNCTION`）。`heap-base` の 4 トーク（33・34・35・38）で、記録の後の最初の確保が +0.6〜+5.1 ms に現れる。`start_talk` は記録の前に確保して前の周期へ入るので外した。根拠の行は §3。設計の「最初の `heap-map-stacks.txt` で名前を決める」は、その書き出しがまだ無いので同じ記録の絞った書き出しで代えた。
+- 2026-12-11 読みの速さの裁定（開発者）: ⑵ 1467 秒で読み 300 秒に届かないため、経路つきの記録を窓 2 分（`-DelayMinutes 4 -TraceMinutes 2`）・トークの間隔 6 秒に縮め、読みの目標を約 10 分に読み替えた。分かれ道 S・P は当てない。間隔は、1 回のトークが約 4.3 秒で、pasta はトークの最中に次のトークを起こさないので、トークの後に約 2 秒の待機が残る 6 秒にした（10 秒でもバルーンの時間切れの前に次のトークが始まっていたので、記録に映る道は変わらない）。`heap-base`（窓 5 分・間隔 10 秒）はそのまま読んで帰属に使い、`heap-final` から新しい形で取る。
 
 ## 10. 開発者へのコマンド
 
