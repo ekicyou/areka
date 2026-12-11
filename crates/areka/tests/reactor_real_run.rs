@@ -22,15 +22,18 @@
 mod bindings;
 #[path = "real_screen/common.rs"]
 mod common;
+#[path = "reactor_real_run/probe.rs"]
+mod probe;
 
 use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::Duration;
 
 use bindings::{
-    EnumWindows, GetClassNameW, GetForegroundWindow, GetMonitorInfoW, GetWindowTextW,
-    GetWindowThreadProcessId, HWND, IsWindowVisible, LPARAM, MONITOR_DEFAULTTONULL, MONITORINFO,
-    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MonitorFromPoint, POINT, PostMessageW, WM_CLOSE,
+    EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetMonitorInfoW, GetWindow,
+    GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HWND, IsWindowVisible, LPARAM,
+    MONITOR_DEFAULTTONULL, MONITORINFO, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MonitorFromPoint,
+    POINT, PostMessageW, RECT, WM_CLOSE,
 };
 use common::{lines_with, mouse, per_monitor, wait_new};
 use real_run_kit::{Ended, EndedBy, Launch, RealRun, Run};
@@ -112,12 +115,16 @@ fn trial_point() -> ((i32, i32), [i32; 4]) {
 }
 
 fn spawn(scenario: &str, point: (i32, i32), real_runtime: bool) -> Run {
+    spawn_logged(scenario, point, real_runtime, RUST_LOG)
+}
+
+fn spawn_logged(scenario: &str, point: (i32, i32), real_runtime: bool, rust_log: &str) -> Run {
     let mut spec = RealRun::new(env!("CARGO_BIN_EXE_areka"))
         .launch(Launch::Sample {
             name: "emo2".into(),
             balloon: Some("emo2-kakukaku".into()),
         })
-        .rust_log(RUST_LOG)
+        .rust_log(rust_log)
         .safety_exit(SAFETY_EXIT)
         .deadline(DEADLINE)
         .env(TRIAL_ENV, format!("{scenario}:{},{}", point.0, point.1));
@@ -127,18 +134,29 @@ fn spawn(scenario: &str, point: (i32, i32), real_runtime: bool) -> Run {
     spec.spawn()
 }
 
-/// 子のプロセスの最上位の窓（隠れた窓も含む）のハンドル・題・クラス・見えているか。
-fn windows_of(pid: u32) -> Vec<(HWND, String, String, bool)> {
+/// 子のプロセスの最上位の窓 1 つ（隠れた窓も含む）。
+struct Win {
+    h: HWND,
+    tid: u32,
+    title: String,
+    class: String,
+    visible: bool,
+    owned: bool,
+    rect: [i32; 4],
+}
+
+/// 子のプロセスの最上位の窓（隠れた窓も含む）を重なりの順（手前から）に。
+fn windows_of(pid: u32) -> Vec<Win> {
     struct Ctx {
         pid: u32,
-        out: Vec<(HWND, String, String, bool)>,
+        out: Vec<Win>,
     }
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
         // SAFETY: l は windows_of の中で生きる Ctx を指し、EnumWindows の間だけ使う。
         let ctx = unsafe { &mut *(l as *mut Ctx) };
         let mut pid = 0u32;
         // SAFETY: pid はローカルの u32 で、そこへ書くだけ。
-        unsafe { GetWindowThreadProcessId(h, &mut pid) };
+        let tid = unsafe { GetWindowThreadProcessId(h, &mut pid) };
         if pid != ctx.pid {
             return BOOL(1);
         }
@@ -152,12 +170,20 @@ fn windows_of(pid: u32) -> Vec<(HWND, String, String, bool)> {
             as usize;
         // SAFETY: 値だけを返す照会。
         let visible = unsafe { IsWindowVisible(h) }.as_bool();
-        ctx.out.push((
+        // SAFETY: 値だけを返す照会。持ち主が無ければ null を返すだけ。
+        let owned = !unsafe { GetWindow(h, GW_OWNER as u32) }.is_null();
+        let mut r = RECT::default();
+        // SAFETY: r はローカルの RECT で、そこへ書くだけ。
+        let _ = unsafe { GetWindowRect(h, &mut r) };
+        ctx.out.push(Win {
             h,
-            String::from_utf16_lossy(&title[..n]),
-            String::from_utf16_lossy(&class[..c]),
+            tid,
+            title: String::from_utf16_lossy(&title[..n]),
+            class: String::from_utf16_lossy(&class[..c]),
             visible,
-        ));
+            owned,
+            rect: [r.left, r.top, r.right, r.bottom],
+        });
         BOOL(1)
     }
     let mut ctx = Ctx {
@@ -172,22 +198,22 @@ fn windows_of(pid: u32) -> Vec<(HWND, String, String, bool)> {
 fn notify_icon_windows(pid: u32) -> usize {
     windows_of(pid)
         .iter()
-        .filter(|(_, title, _, _)| title == NOTIFY_ICON_TITLE)
+        .filter(|w| w.title == NOTIFY_ICON_TITLE)
         .count()
 }
 
 fn visible_dialogs(pid: u32) -> usize {
     windows_of(pid)
         .iter()
-        .filter(|(_, _, class, visible)| *visible && class == DIALOG_CLASS)
+        .filter(|w| w.visible && w.class == DIALOG_CLASS)
         .count()
 }
 
 fn host_windows(pid: u32) -> Vec<HWND> {
     windows_of(pid)
         .into_iter()
-        .filter(|(_, _, class, _)| class == HOST_CLASS)
-        .map(|(h, ..)| h)
+        .filter(|w| w.class == HOST_CLASS)
+        .map(|w| w.h)
         .collect()
 }
 

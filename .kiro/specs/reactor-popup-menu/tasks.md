@@ -54,7 +54,7 @@
   - _Dispatch: mechanical — 今の筋書き 3 つの形に 1 つ足す_
   - _Requirements: 9.1, 9.3_
 
-- [ ] 1.7 P1〜P11 を測る実機の走りを書く
+- [x] 1.7 P1〜P11 を測る実機の走りを書く
   - `tests/reactor_real_run.rs` に、在る机で `probe` を起こし、`SendInput`（矢印・Enter・Esc・左右・Alt と文字・外の押し・Alt+Tab・Windows キー）と窓の列挙・前面の窓の読み・画面の写しで P1〜P11 の各点を測る走りを足す。`AREKA_REACTOR_REAL_RUN` が無ければ即 return し、全体テストでは何も出さない
   - 各点の答えを記録の行として残し、2.1 で `measurements.md` に写せる形にする。ファイルが 1,000 行を超えるなら兄弟のファイルへ分ける
   - `cargo test -p areka --test reactor_real_run` が環境変数なしで即 return して緑
