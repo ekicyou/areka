@@ -3,8 +3,13 @@
 use dola::time::testing::{at_ms, ms};
 use log_capture_kit::capture;
 
-use super::{SCROLL_OUT_KEY, resolve_scroll_out, resolve_scroll_out_raw, scroll_out_opacity};
+use super::{
+    PushPermit, PushStep, SCROLL_OUT_KEY, push_cause, resolve_scroll_out, resolve_scroll_out_raw,
+    scroll_out_opacity,
+};
 use crate::reveal_fade::RevealMode;
+use crate::viewbox::{PxRect, block_axis_vector};
+use crate::writing::WritingMode;
 use areka_parsers::balloon::parse_str;
 
 #[test]
@@ -113,4 +118,104 @@ fn model_key_is_read_from_the_parsed_descript() {
     let (mode, events) = capture(|| resolve_scroll_out(&none));
     assert_eq!(mode, RevealMode::Instant);
     assert!(events.is_empty(), "{events:?}");
+}
+
+const SURFACE: (u32, u32) = (100, 40);
+
+fn permit(before: i32, committed: [i32; 3]) -> PushPermit {
+    PushPermit {
+        first_visible_line: 3,
+        before,
+        steps: committed
+            .iter()
+            .enumerate()
+            .map(|(i, &c)| PushStep {
+                ordinal: i * 4,
+                at: at_ms(1000 + 10 * i as i64),
+                committed: c,
+            })
+            .collect(),
+        length: ms(300),
+    }
+}
+
+/// 外れた段を最後の段にする形（規則を外した答え）。
+fn last_step_cause(range: PxRect, mode: WritingMode, permit: &PushPermit) -> Option<(usize, i32)> {
+    let index = permit.steps.iter().rposition(|step| {
+        let (dx, dy) = block_axis_vector(mode, step.committed);
+        !range.translate(dx, dy).meets(SURFACE)
+    })?;
+    Some((
+        index,
+        index
+            .checked_sub(1)
+            .map_or(permit.before, |i| permit.steps[i].committed),
+    ))
+}
+
+/// ブロック軸の区間 `[start, end)` と、インライン軸の区間 `[0, 30)` の行の範囲。
+fn line(mode: WritingMode, start: i32, end: i32) -> PxRect {
+    match mode {
+        WritingMode::HorizontalTb => PxRect {
+            left: 0,
+            top: start,
+            right: 30,
+            bottom: end,
+        },
+        _ => PxRect {
+            left: start,
+            top: 0,
+            right: end,
+            bottom: 30,
+        },
+    }
+}
+
+#[test]
+fn push_cause_picks_the_first_step_that_leaves_the_surface() {
+    // 横書きと vertical_lr は送りが負へ進み、vertical_rl は正へ進む（面の幅 100・高さ 40）。
+    let cases = [
+        (
+            WritingMode::HorizontalTb,
+            5,
+            [-10, -20, -30],
+            [(0, 8), (5, 18), (20, 38)],
+        ),
+        (
+            WritingMode::VerticalLr,
+            5,
+            [-10, -20, -30],
+            [(0, 8), (5, 18), (20, 38)],
+        ),
+        (
+            WritingMode::VerticalRl,
+            -5,
+            [10, 20, 30],
+            [(92, 99), (85, 95), (60, 68)],
+        ),
+    ];
+    for (mode, before, committed, [first, second, never]) in cases {
+        let permit = permit(before, committed);
+        let expected = [
+            (first, Some((0, before))),
+            (second, Some((1, committed[0]))),
+            (never, None),
+        ];
+        for ((start, end), want) in expected {
+            let range = line(mode, start, end);
+            let (bx, by) = block_axis_vector(mode, before);
+            assert!(range.translate(bx, by).meets(SURFACE), "{mode:?} {range:?}");
+            assert_eq!(
+                push_cause(range, mode, SURFACE, &permit),
+                want,
+                "{mode:?} {range:?}"
+            );
+        }
+        let range = line(mode, first.0, first.1);
+        assert_ne!(
+            last_step_cause(range, mode, &permit),
+            push_cause(range, mode, SURFACE, &permit),
+            "{mode:?}"
+        );
+    }
 }
