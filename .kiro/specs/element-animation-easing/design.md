@@ -138,11 +138,11 @@ crates/wintf/src/ecs/dola/
 - `crates/dola/src/runtime/mod.rs` — 上の 3 つの型の再公開。
 - `crates/dola/src/runtime/facade.rs` — `start_internal` の後半を `begin_instance`（インスタンスを入れて割り込みを始末する）と `commit_instance`（項目・トリガーを入れて Playing にする）に割る。`update_internal` で項目を持つ全部の変数を評価して持つ値の表へ書く。`conclude_internal` が持つ値の表へも書く。`#[path = "facade_direct.rs"] mod direct;`。
 - `crates/dola/src/runtime/instance_manager/mod.rs` — `StoryboardInstance.direct_tag: Option<u64>`（`None`＝文書の変化、`Some(印)`＝直接の変化）。
-- `crates/dola/src/runtime/conflict_resolver.rs` — 直接の変化への割り込みを変数単位にする。値を書くのを `SubscriptionManager::record_values` にする。
+- `crates/dola/src/runtime/conflict_resolver.rs` — 始末を `plan_conflicts`（見積もり・状態を変えない）と `apply_plan`（適用）に割る。直接の変化への割り込みを変数単位にする。値を書くのを `SubscriptionManager::record_values` にする。
 - `crates/dola/src/runtime/timeline_manager/mod.rs` — `remove_variable_entry`・`has_entries`（テスト専用を外す）・`has_live_entry`・`variable_names`。`evaluate` で、始まっていない直接の変化の項目を飛ばす。
 - `crates/dola/src/runtime/subscription_manager/mod.rs` — 持つ値の表 `held_values: HashMap<String, EvaluatedValue>` と `record_values`・`record_value`・`held_value`。
 - `crates/dola/src/validate/rules.rs` — `validate_easing_numbers` に `Css(_)` の腕（上限の検査は無し）。
-- `crates/dola/README.md` — CSS の形の語彙・今ある 1 次元のベジェとの違い・4 つの口・直接の変化の時刻と出発点の決まり。
+- `crates/dola/README.md` — CSS の形の語彙・今ある 1 次元のベジェとの違い・4 つの口・直接の変化の時刻と出発点の決まり（未来の始まりの時刻では、始まるまで前の値のまま止まること）。
 - `crates/wintf/src/ecs/dola/mod.rs` — 委譲の口 5 つ・`tick_dola_animators_in_world`・刻みの共通の内部関数・置き場の説明の直し・SAFETY 注記の口の列挙の更新・`#[path = "direct_tests.rs"] mod direct_tests;`。
 
 行の数の見込み（1,000 行の内）: `facade.rs` 560→約 620・`conflict_resolver.rs` 149→約 220・`timeline_manager/mod.rs` 333→約 390・`subscription_manager/mod.rs` 140→約 190・`types.rs` 175→約 260・wintf `dola/mod.rs` 565→約 690。新しいファイルはどれも 500 行の内に収める。
@@ -160,19 +160,19 @@ sequenceDiagram
     participant S as SubscriptionManager
     C->>F: start_direct request
     F->>F: 頼みの検査 4.10 4.11 4.15
-    F->>T: Never の文書の変化を探す 4.14
-    F->>S: 出発点が決まるか 4.5
+    F->>R: plan_conflicts 何も変えずに始末を見積もる
+    R-->>F: ConflictPlan 終える group と各変数に書く値
+    F->>F: 見積もりで Never 4.14 と出発点 4.5 を検査
     F->>F: begin_instance 1 区間の CompiledStoryboard
-    F->>R: 割り込みの始末
+    F->>R: apply_plan 見積もりどおりに始末
     R->>T: 直接の変化は変数単位で切る 文書の変化は方針どおり
-    R->>S: 始末で決まった値を書く
-    F->>S: 出発点を省いた変数の値を引く
-    F->>F: 区間の出発点を埋める
+    R->>S: 見積もりの値を書く
+    F->>F: 区間の出発点を見積もりの値で埋める
     F->>T: commit_instance 項目を入れる
     F-->>C: StartResult group_id end_time
 ```
 
-- 誤りで拒む検査（頼みの中身・`Never`・出発点）は、何かを終える前に全部済ませる。割り込みの始末を始めた後に拒むのは、始まっていない `Conclude` の文書の変化だけが在る変数で出発点が決まらない場合の 1 つだけ（DirectApi の Postconditions）。
+- 誤りで拒む検査（頼みの中身・`Never`・出発点）は、何も変えない見積もり（`plan_conflicts`）の上で全部済ませ、通ったときだけ同じ見積もりを適用する（`apply_plan`）。よって失敗した頼みは例外なく何も変えない。見積もりで値の出ない変数（始まっていない `Conclude` の文書の変化・始まっていない直接の変化だけが在り、持つ値も無い変数）は、始末の前に `NoStartValue` で拒む。
 - 出発点は「割り込みの始末の後に、その変数が持つ値」と決める。走っている直接の変化があればその変化の始まりの時刻の途中の値、`Cancel`／`Trim` の文書の変化なら始まりの時刻の値、`Conclude`／`Compress` の文書の変化ならその方針の終わりの値、走っている変化が無ければ最後に出した値になる（4.4・4.6・4.7）。
 
 ### 割り込みと止めの単位
@@ -344,7 +344,7 @@ pub enum CssParseErrorKind {
 }
 ```
 - 2.4 の種類との対応: 知らない語＝`UnknownName`・閉じていない括弧＝`UnclosedParenthesis`・足りない引数＝`MissingArgument`・余分な引数＝`ExtraArgument`・括弧の後ろの余計な文字＝`TrailingCharacters`・数として読めない字＝`InvalidNumber`。
-- `steps` の段の数が `u32` に収まらないときは `InvalidStepCount`（CSS の「範囲の外は端へ収める」は取らない・OPEN QUESTION 5）。
+- `steps` の段の数が `u32` に収まらないときは `InvalidStepCount`（CSS の「範囲の外は端へ収める」は取らない・設計の議論の決め 4）。
 
 ### dola 文書
 
@@ -403,9 +403,9 @@ impl EasingFunction {
 - 直接の変化 1 つ＝インスタンス 1 つ（`direct_tag: Some(印)`・`loop_count = 1`・`TimeScale::ONE`・`loop_offset` 無し・トリガー無し・方針 `Trim`）。変数ごとに 1 区間（区間の頭からの時刻 0 〜 長さ）の `CompiledVariableTimeline` を持つ。全部の変数が同じ時刻と形で動く（4.2）。
 - 長さ＝`end_time − start_time`。0 以下なら 0（5.4: 誤りにせず、始まりの時刻以後の最初の刻みで進み具合 1 の値を出して終える。今の自然の終わりの道 `time >= lap_end` がそのまま通す）。
 - 形を省いたら `None`（等速＝`linear` と同じ値・4.9）。
-- 値の型: 文書が `Object` と定めた変数は拒む（4.15）。文書が `Integer` と定めた変数は `VariableTypeHint::Integer`（実数で補間して丸める・今の文書の変化と同じ）。ほかは `Float`（9.1 の決め 9・OPEN QUESTION 3）。
+- 値の型: 文書が `Object` と定めた変数は拒む（4.15）。文書が `Integer` と定めた変数は `VariableTypeHint::Integer`（実数で補間して丸める・今の文書の変化と同じ）。ほかは `Float`（9.1 の決め 9・設計の議論の決め 2）。
 - 値域: 頼みの `range` を区間の `min_value`・`max_value` にする。今の `fit` が行き過ぎる形でも範囲の外を出さない（5.6）。渡さなければ丸めない（5.7）。
-- 始まる前: 始まりの時刻より前の刻みでは、直接の変化の項目は値を出さない（`evaluate` が飛ばす）。変数は持っている値のまま（5.4 の「始まりの時刻より前の刻みでは値を変えない」・OPEN QUESTION 8）。
+- 始まる前: 始まりの時刻より前の刻みでは、直接の変化の項目は値を出さない（`evaluate` が飛ばす）。変数は持っている値のまま（5.4 の「始まりの時刻より前の刻みでは値を変えない」・設計の議論の決め 7）。
 - 時刻と値: 区間の評価は今の `evaluate_segments` で、値は区間の時刻・出発点・終わりの値・形・刻んだ時刻だけで決まる（5.1・5.2・5.5）。終わりの時刻以後は形を進み具合 1 で評価した値で終わる（5.3）。同じ時刻の 2 度目の刻みは差分を出さない（5.8）。購読中の変数には今と同じ差分を出す（5.9）。
 - 同じ終わりの値でも省かない（4.8）。印は数としてインスタンスに覚え、終わると一緒に消える（4.12）。
 
@@ -466,9 +466,9 @@ impl DolaRuntime {
 ```
 - `start_direct`
   - Preconditions: 無し（文書を読み込んでいなくてよい・4.1）。
-  - 検査の順（どれも何かを変える前）: `targets` が空でない → 名前が重ならない（4.11）→ `to`・`from`・`range` の数が有限で下限 ≤ 上限（4.10）→ 文書の型が `Object` でない（4.15）→ 同じ変数に `Never` の文書の変化の生きた（Playing・Paused）項目が無い（4.14・`variable` にぶつかった名前・`detect_overlaps` と同じ数え方）→ 出発点を省いた変数が、持つ値の表に値を持つか、生きた項目を持つ（4.5）。
+  - 検査の順（どれも何かを変える前）: `targets` が空でない → 名前が重ならない（4.11）→ `to`・`from`・`range` の数が有限で下限 ≤ 上限（4.10）→ 文書の型が `Object` でない（4.15）→ `plan_conflicts` で見積もり、`Never` の文書の変化の生きた（Playing・Paused）項目にぶつからない（4.14・`variable` にぶつかった名前）→ 出発点を省いた変数が、見積もりで値を書かれるか、持つ値の表に値を持つ（4.5）。
   - Postconditions: `StartResult { group_id, end_time: Some(始まりの時刻 + 長さ), affected_group_ids }` を返す（4.13）。`affected_group_ids` には、終えた文書の変化と、変数を切った（または終えた）直接の変化を入れる。
-  - 割り込みの始末の後に出発点が決まらない（始まっていない `Conclude` の文書の変化だけが在る変数）ときは `NoStartValue` を返す。このときは前の変化が既に終わっている（Risks）。
+  - 失敗したときは何も変えない（見積もりは状態に触らない）。
 - `conclude_tagged`: `direct_tag == Some(tag)` のインスタンスだけを今の `conclude_internal` で終える（6.1・6.2）。値は持つ値の表と購読の凍結値へ入り、同じ時刻の次の刻みで差分に出る（6.3）。合う物が無ければ何も変えず 0（6.4）。
 - `stop_variable`: 生きた項目ごとに、直接の変化ならその変数の値を `at` で評価して書き（`at` にまだ始まっていなければ書かない）、その項目だけを除く（残りが無ければインスタンスを `Cancelled` で終える）。文書の変化なら `evaluate_all_for_group(at)` の値を全部書き、インスタンスを `Cancelled` で終えて項目とトリガーを除く（7.1・7.6）。止めた変数は次の変化まで値を変えない（7.2）。走っている変化が無ければ何もしない（7.3）。
 - `value`: 持つ値の表を引く（7.4・7.5）。
@@ -490,8 +490,9 @@ impl DolaRuntime {
 | Requirements | 3.6, 4.6, 4.7, 4.14, 4.16, 7.6 |
 
 **Responsibilities & Constraints**
+- 始末を「見積もり」と「適用」の 2 段に割る。`plan_conflicts(&self 側の参照, 新しい変化が触る変数, 新しい始まりの時刻, 新しい group_id) -> Result<ConflictPlan, ConflictError>` は状態を変えずに、終える group_id と方針・変数単位で切る直接の変化の項目・各変数に書く値を出す。`apply_plan(plan)` はそれをそのまま行う。文書の変化の `start` も同じ 2 段を続けて呼ぶ（振る舞いは今と同じ・3.6）。前検査と始末が同じ判定を別々に持たない。
 - ぶつかる group_id を直接の変化（`direct_tag: Some`）と文書の変化に分ける。`Never` の検査は文書の変化だけに今どおり当て、何かを終える前に全体を拒む。
-- 直接の変化: 新しい変化が触る変数のうち、その group_id が項目を持つ変数だけを、新しい始まりの時刻で評価して書き（`record_values`）、その項目を除く。項目が残らなければ `Trimmed` で終える（4.6・4.16）。新しい始まりの時刻にまだ始まっていない直接の変化の項目は、値を書かずに除く（始まる前は値に触らない・OPEN QUESTION 8）。
+- 直接の変化: 新しい変化が触る変数のうち、その group_id が項目を持つ変数だけを、新しい始まりの時刻で評価して書き（`record_values`）、その項目を除く。項目が残らなければ `Trimmed` で終える（4.6・4.16）。新しい始まりの時刻にまだ始まっていない直接の変化の項目は、値を書かずに除く（始まる前は値に触らない・設計の議論の決め 7）。
 - 文書の変化: 今の方針どおり group_id 単位で終える（4.7・3.6）。
 - 値を書くのは `SubscriptionManager::record_values`（購読の凍結値と持つ値の表の両方）。今の `convert_names_to_ids` ＋ `force_update_last_values` と同じ効き目を購読中の変数に保つ。
 - 直接の変化が 1 つも無い間は、今と同じ結果を返す（3.6）。
@@ -507,9 +508,9 @@ impl DolaRuntime {
 
 **Responsibilities & Constraints**
 - `SubscriptionManager` に `held_values: HashMap<String, EvaluatedValue>` を置く（research.md 7.3 の案 A・9.1 の決め 6）。「強制で書く値」（Conclude・割り込みの始末・止め）はもう全部ここを通るので、書く所が 1 つにまとまる。
-- 書く時: 刻み（項目を持つ全部の変数を 1 度ずつ評価して書く・購読中の変数の差分は今の手順のまま）・`conclude_internal`・割り込みの始末・`stop_variable`。`cancel` は書かない（値は前の刻みのまま・今と同じ）。
+- 書く時: 刻み（項目を持つ全部の変数を 1 度ずつ評価して書き、購読中の変数の差分の検出にはその評価の結果を渡す＝1 刻みで同じ変数を 2 度評価しない・差分の出し方は今の手順のまま）・`conclude_internal`・割り込みの始末・`stop_variable`。`cancel` は書かない（値は前の刻みのまま・今と同じ）。
 - 消さない: 購読を解いても、文書を差し替えても消さない。行は変数の名前ごとに 1 つで上書きで使い回す（変数の名前の数で頭打ち）。
-- 文書の変数の `initial` は、評価されるまで「持つ値」に数えない（今の `last_values` と同じ・OPEN QUESTION 1）。
+- 文書の変数の `initial` は、評価されるまで「持つ値」に数えない（今の `last_values` と同じ・設計の議論の決め 1）。
 - 購読の差分（`last_values`・`last_sent_values`）の振る舞いは変えない（3.6）。
 
 **Contracts**: State [x]
@@ -597,13 +598,13 @@ impl DolaAnimator {
 
 ### Data Contracts & Integration
 - 文書の形の欄（JSON・TOML）: 今の snake_case の名前と `type` の表に加え、CSS の書き方の文字列（`easing = "cubic-bezier(0.2, 0, 0, 1)"`・`easing = "steps(4)"`・`easing = "ease-out"`）を受ける。書き出しは `Display` の正規の形。
-- 文書の検証（`validate_easing_numbers`）は CSS の形に上限を当てない（読み手が有限だけを通す・9.1 の決め 13・OPEN QUESTION 4）。
+- 文書の検証（`validate_easing_numbers`）は CSS の形に上限を当てない（読み手が有限だけを通す・9.1 の決め 13・設計の議論の決め 3）。
 
 ## Error Handling
 
 ### Error Strategy
 - 読み手の失敗は `CssParseError`（位置と種類）。文書の読み込みでは serde の誤りの文になる。
-- 口の失敗は `RuntimeError::DirectRejected { variable, reason }`。失敗した頼みは何も変えない（検査を始末の前に済ませる）。例外は割り込みの始末の後に出発点が決まらない場合の `NoStartValue` だけ。
+- 口の失敗は `RuntimeError::DirectRejected { variable, reason }`。失敗した頼みは例外なく何も変えない（検査は状態を変えない見積もりの上で済ませる）。
 - `stop_variable`・`conclude_tagged` は失敗しない（走っていなければ何もしない・0 を返す）。
 - dola は記録を書かない。wintf の刻みはトリガーの失敗と `FrameTime` の欠けを `error!` で記録する（`logging.md`）。
 - 異常終了しない: 読み手は ASCII だけを照合して位置で切り、添字の外へ出ない。式は整えた進み具合と型の不変条件の上でだけ計算する（10.3）。
@@ -630,7 +631,7 @@ impl DolaAnimator {
 ### 4 つの口（`runtime/facade_direct_tests.rs`・9.4）
 - 文書なしで始める・2 変数を同じ時刻で動かす・始めた結果の group_id と終わりの時刻（4.1〜4.3・4.13）。
 - 出発点の 3 つの決まり（渡す・走っている変化の途中の値・最後に出した値）と、値を持たない変数の誤り。購読していない変数でも同じ（4.4・4.5）。
-- 割り込み: 直接→直接の途中の値・x と y の途中で x だけ（y は終わりの値へ）・文書の変化の 4 つの方針の後の値・`Never` の誤り（4.6・4.7・4.14・4.16）。同じ終わりの値でも始める（4.8）。形を省くと等速（4.9）。有限でない数・逆の範囲・同じ名前・`Object` の変数の誤りと、誤りで何も変わらないこと（4.10・4.11・4.15）。
+- 割り込み: 直接→直接の途中の値・x と y の途中で x だけ（y は終わりの値へ）・文書の変化の 4 つの方針の後の値・`Never` の誤り（4.6・4.7・4.14・4.16）。始まっていない `Conclude` の文書の変化・始まっていない直接の変化だけが在る変数で出発点を省くと `NoStartValue` で、前の変化が切られていないこと（失敗は何も変えない）。同じ終わりの値でも始める（4.8）。形を省くと等速（4.9）。有限でない数・逆の範囲・同じ名前・`Object` の変数の誤りと、誤りで何も変わらないこと（4.10・4.11・4.15）。
 - 時刻: 途中の値・終わりの時刻以後は形を 1 で評価した値（`linear(0, 0.5)` で止まる）・長さ 0 と負の長さ・始まりの前の刻みで値を変えない・遅れた刻み・範囲・同じ時刻の 2 度の刻み・購読の差分（5.1〜5.9）。
 - 印: 合う物だけ終えて数を返す・文書の変化と別の印は続く・同じ時刻の刻みで終わりの値・合う物が無いと 0（6.1〜6.4）。
 - 止める・値を読む: その変数だけ止まり相方は続く・止めた後は変わらない・走っていない変数・文書の変化はストーリーボードごと・購読の有無に依らず値を読む・持たない変数は None（7.1〜7.6）。
@@ -651,22 +652,23 @@ impl DolaAnimator {
 
 ## Open Questions / Risks
 
-設計の議論で決める事項。各項は〔仮定〕の形で上の設計に書き込んである。
+### 設計の議論で決めたこと（2026-12-11・要件から決まるもの）
+1. **文書の変数の `initial` は「持つ値」に数えない**（要件 7.4 が「最後に刻んだ〔止めた・印で終えた〕時点の値」と定めているため。評価されるまで値を持たない・今の `last_values` と同じ）。
+2. **文書で `Integer` と定めた変数への直接の変化**は、誤りにせず実数で補間して丸める（`VariableTypeHint::Integer`・今の文書の変化と同じ扱い）。文書の `min`・`max` は当てず、頼みの `range` だけを当てる。
+3. **文書の検証で CSS の形に数の上限を当てない**（要件 3.5 の「読み手と同じ読み方・同じ誤りの判定」に揃える）。極端な y のあふれは Risks。
+4. **`steps` の段の数が `u32` を超えたら `InvalidStepCount` の誤り**（読み手は誤りを返し置き換えない＝要件 2.9 の流儀。CSS の「端へ収める」は実装の上限の扱いで、意味のある値ではない）。
+5. **書き戻しは CSS の直列化の規則に合わせる**（`steps(n)`・`start` と `jump-start` を区別・`step-start` は `steps(1, start)`・`linear()` は百分率を全部書く・キーワードはそのまま。「CSS と同じ意味」に揃える）。
+6. **wintf の刻み**: 今の係 `tick_dola_animators` を残し、`tick_dola_animators_in_world` と中身を共有する。最後の変化を出した刻みで旗が 1 回立つ今の振る舞いは、要件 8.4 に反しない（走っていた変化の続きの 1 フレーム）として残す。
+7. **始まりの時刻の前の直接の変化は値を出さない**（要件 5.4 の「始まりの時刻より前の刻みでは値を変えない」どおり）。文書の変化（始まる前は出発点を出す）とは振る舞いが違う。
+8. **`StartResult.affected_group_ids` には、変数だけ切られて走り続ける直接の変化も入れる**（「影響を受けた」group_id の意味どおり）。
+9. **検証の重大な問題 1（失敗した頼みが前の変化を切る道）**: 始末を「見積もり（`plan_conflicts`）」と「適用（`apply_plan`）」に割り、`Never` と出発点を見積もりの上で検査する（ConflictResolution・DirectApi）。
 
-1. **文書の変数の `initial` を「持つ値」に数えるか**（4.5・7.5）。〔仮定〕数えない（評価されるまで値を持たない・今の `last_values` と同じ）。数えるなら、文書を読み込んだだけで出発点を省いた直接の変化が始められる。
-2. **`EasingFunction`・`RuntimeError` に `#[non_exhaustive]` を付けるか**（腕を足すと外の網羅の `match` が壊れる）。〔仮定〕付けない。dola は 0.x で、腕の足しは版の小の上げで受ける（`/release` の手順）。
-3. **文書で `Integer` と定めた変数への直接の変化**（4.15）。〔仮定〕誤りにせず、実数で補間して丸める（`VariableTypeHint::Integer`）。文書の `min`・`max` は当てず、頼みの `range` だけを当てる。
-4. **文書の検証で CSS の形に数の上限を当てるか**（今のベジェの `|x| ≤ 1e3`）。〔仮定〕当てない（読み手の「有限だけ」と同じ判定に保つ・3.5）。極端な y では補間が inf にあふれうる（Risks）。
-5. **`steps` の段の数が `u32` を超えるとき**。〔仮定〕`InvalidStepCount` の誤り（CSS の「範囲の外は端へ収める」は取らない）。
-6. **書き戻しの形**（3.1）。〔仮定〕CSS の直列化の規則（`steps(n)`・`start` と `jump-start` を区別・`step-start` は `steps(1, start)`・`linear()` は百分率を全部書く・キーワードはそのまま）。
-7. **wintf の刻み**。〔仮定〕今の係 `tick_dola_animators` を残し、`tick_dola_animators_in_world` と中身を共有する。最後の変化を出した刻みで旗が 1 回立つ今の振る舞いは、8.4 に反しない（走っていた変化の続きの 1 フレーム）として残す。
-8. **始まりの時刻の前の直接の変化**。〔仮定〕値を出さない（持つ値のまま・5.4 の文に合わせる）。文書の変化（始まる前は出発点を出す）と振る舞いが違う。
-9. **`StartResult.affected_group_ids` に、変数だけ切られて走り続ける直接の変化を入れるか**。〔仮定〕入れる（「影響を受けた」group_id）。
-10. **口と型の名前**。〔仮定〕`start_direct`・`conclude_tagged`・`stop_variable`・`value`・`DirectRequest`・`DirectTarget`・`DirectRejection`・`RuntimeError::DirectRejected`・印は `u64` の `tag`・刻む関数は `tick_dola_animators_in_world`。
+### 開発者の議題
+- **A. 公開の enum と `#[non_exhaustive]`**（腕を足すと外の網羅の `match` が壊れる）。〔仮定〕付けない。
+- **B. 口と型の名前**。〔仮定〕`start_direct`・`conclude_tagged`・`stop_variable`・`value`・`DirectRequest`・`DirectTarget`・`DirectRejection`・`RuntimeError::DirectRejected`・印は `u64` の `tag`・刻む関数は `tick_dola_animators_in_world`。
 
 **Risks**
-- 割り込みの始末の後の `NoStartValue`（始まっていない `Conclude` の文書の変化だけが在る変数）は、前の変化を終えた後に拒む。起きうるのは未来の始まりの時刻の文書の変化と重ねたときだけ。
-- 未来の始まりの時刻の直接の変化は、呼んだ時点で前の変化を切る。切ってから始まりの時刻までは、最後に出した値のまま止まって見える。
+- 未来の始まりの時刻の直接の変化は、呼んだ時点で前の変化を切る。切ってから始まりの時刻までは、最後に出した値のまま止まって見え、始まりで評価し直した値へ跳ぶことがある（要件 5.4 どおり。使い手は普通「今」で始める。README の時刻と出発点の決まりに書く）。
 - y の絶対値がとても大きい `cubic-bezier`（例 1e300）は、補間が inf／NaN にあふれうる。`range` を渡せば収まる。
 - 刻みで購読していない変数も評価するので、文書の変化だけを使う今の利用者の刻みの手間が、項目を持つ購読していない変数の分だけ増える。
 
