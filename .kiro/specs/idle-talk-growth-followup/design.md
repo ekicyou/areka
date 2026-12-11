@@ -159,7 +159,7 @@ tools/perf/
 - `tools/perf/heap-map.py` — `--run-dir` の引数と検査、`tracestats` の `Start time (UTC)` の読み、トークの読みの書き出し 3 ファイル、`HEAP-MAP RESULT` の末尾の欄（トークの読みのときだけ）、`SCANNED` の行の `cpu_sec`、新しい欠けの名前。分かれ道 S では dumper から `-symbols` を外し、`heap_symbols.py` を通す。
 - `tools/perf/heap_map_selftest.py` — 新しい核の場合（窓の前の解放・古い範囲の生き残り・経路の表・目印）と、`heap_talks_selftest.py` の呼び出しを足す。既存の場合と期待の文字は変えない。
 - `tools/perf/heap-trace.ps1` — 見出しの `spec:` の行と spec の名を書いた説明の行を、道具が何をするかの記述へ。既定の出力先を `target\perf\heap-trace\heap-1` へ。使い方の例の `<spec>` を外す。
-- `tools/perf/talk-rig.ps1` — 見出しの `spec:` の行を外す。置き場を `target\perf\talk-rig\<Name>\` へ。`-WithStack` を窓 4＋5 分・トークありだけ・`heap-map.py --run-dir` の読み・`TALK-RIG RESULT … mode=stack` の形へ。`-WithStack` と経路なしの選びの組み合わせを断る。自己較正を合わせる。
+- `tools/perf/talk-rig.ps1` — 見出しの `spec:` の行を外す。置き場を `target\perf\talk-rig\<Name>\` へ。`-WithStack` を温め 4 分＋窓 2 分・トークありだけ・`heap-map.py --run-dir` の読み・`TALK-RIG RESULT … mode=stack` の形へ。`-WithStack` と経路なしの選びの組み合わせを断る。自己較正を合わせる。
 - `tools/perf/perf-loop.ps1` — `$SELFTEST_TOOLS` に `heap-trace.ps1 -SelfTest`・`talk-rig.ps1 -SelfTest` の 2 行（`Task` の欄は `heap-trace`・`talk-rig`）。ほかの行は変えない。
 - `tools/perf/README.md` — §20（既定の出力先）・§21（`--run-dir`・新しい 3 ファイル・RESULT の末尾の欄・分かれ道 S を採ったときの記号の解き）・§22（`-WithStack` の新しい形と置き場）。
 - `.kiro/specs/idle-talk-growth-followup/results/record.md` — 新しい記録。
@@ -190,7 +190,7 @@ sequenceDiagram
     Rec->>Rec: items 1 then 2 then 3
 ```
 
-- 走りは起動から記録の止まりまで約 12.5 分（定常の始まり 60 秒＋温め 4 分＋窓 5 分＋トークの終わりの待ち 最大 120 秒＋仲介役の止めの遅れ）。読みは別に 5 分以内（1.7）。
+- 走りは起動から記録の止まりまで約 9.5 分（定常の始まり 60 秒＋温め 4 分＋窓 2 分＋トークの終わりの待ち 最大 120 秒＋仲介役の止めの遅れ）。読みは別に約 10 分（1.7・開発者の裁定で読み替え）。
 - 欠け（失った buffer・event、トークの区切り、時刻の対応、窓の中のトークの数）は読みが終了コード 4 で返し、その走りは判定に使わず走り直す（2.5）。
 
 ### 読みの速さの分かれ道（最初の記録で 1 回）
@@ -694,12 +694,12 @@ stack <id> class=<class> name=<名前>
   - `tracestats-no-start.txt` で `missing=etl_start_time`、`talks-run-bad-time/` で `missing=time_alignment`、どちらも終了コード 4 でファイルなし（1.8）。
   - `--run-dir` なしの既存の見本の 4 ファイルが今の期待の文字と同じ（1.4・1.6）。`--run-dir` と `--no-stack` の同時は終了コード 3。
 - 走りの道具（各 `-SelfTest`・全体テストの `perf loop selftest` に載る）:
-  - `talk-rig.ps1`: `-WithStack` の引数が `-DelayMinutes 4 -TraceMinutes 5`（`-NoStack` なし）、置き場が `target\perf\talk-rig\<Name>`、`-WithStack -TalkOnly` などが `with_stack_single_run` で断られる、heap-map の引数に `--run-dir` が付く（2.2）。
+  - `talk-rig.ps1`: `-WithStack` の引数が `-DelayMinutes 4 -TraceMinutes 2`（`-NoStack` なし）、置き場が `target\perf\talk-rig\<Name>`、`-WithStack -TalkOnly` などが `with_stack_single_run` で断られる、heap-map の引数に `--run-dir` が付く（2.2）。
   - `heap-trace.ps1`: 既定の出力先が `target\perf\heap-trace\heap-1`、`Get-WindowArgsReason 4 5 'rig'` が空（2.2）。
 - 速さ（ReadSpeedBranch・記録に書く）: 最初の記録で 3 つの時間、選んだ道の後の `read_sec ≤ 300`（1.7）。分かれ道 S を採ったら、同じ記録の記号ありの読みと段・生き残りの書き出しが同じ文字であること。
 - 直しの檻（CagePlan）: 直しごとに形 1 か形 2 の数の試験と較正の赤（5.6）、既存の `alloc_*` と `composite_reuse_tests.rs` の緑（5.7）、ワークスペースの試験の緑（5.10）。
 
 ## Performance & Scalability
-- 目標: heap-final2 と同じ形（窓 5 分前後・トーク 5 回前後）の記録の読みを 300 秒以内（`read_sec`）。基準の記録で dumper の流しだけで 1467 秒かかり届かなかったため、開発者の裁定（2026-12-11）で経路つきの記録を窓 2 分に縮め（トークの間隔は pasta の下限の 10 秒）、目標を読み約 10 分に読み替えた。分かれ道 S・P は当てない。走りは起動から記録の止まりまで 15 分以内。
+- 目標: もとは窓 5 分前後・トーク 5 回前後の記録の読みを 300 秒以内（`read_sec`）とした。基準の記録で dumper の流しだけで 1467 秒かかり届かなかったため、開発者の裁定（2026-12-11）で経路つきの記録を窓 2 分に縮め（トークの間隔は pasta の下限の 10 秒）、目標を読み約 10 分に読み替えた。分かれ道 S・P は当てない。走りは起動から記録の止まりまで 15 分以内。
 - 量の見込み: dumper の行は約 3.4 億行、その大半が `Stack` の行。生き残りは数百〜数千、経路の表の番号は数万の見込みで、持つ量はこの規模に収まる。
 - 測り方と分かれ道は ReadSpeedBranch。
