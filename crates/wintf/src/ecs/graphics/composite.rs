@@ -4,11 +4,11 @@
 use super::color::{
     ComposeMode, SurfaceTone, intermediate_format, pixel_bytes, prepare_dc, rows_to_bgra8,
 };
-use super::color_effects::present_image;
+use super::color_effects::PresentChain;
 use super::damage::{ComposePlan, FullReason, PartialPlan, PlanInput, RegionShift, plan};
 use super::visual::{DamageEntry, DrawCommand, GroupWork, PxRect, emit, emit_within, entries};
 use crate::bindings::*;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::mem::ManuallyDrop;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -47,23 +47,32 @@ pub(crate) struct SurfaceComposite {
     presented: bool,
     /// まとめの作業用の絵と DC（入れ物と同じ寿命・装置の失いで入れ物ごと捨てる）。
     group_work: GroupWork,
+    /// 写しの作業用の絵（縦横は今までの写しの最大・入れ物と同じ形式）。
+    shift_work: Option<ID2D1Bitmap1>,
     tone: SurfaceTone,
+    /// 写しの効果の列（初めの写しで `dc` の装置に作り、合成の色空間が変わるか、写しを失うか、描画面への写しの `EndDraw` が失敗するまで使い回す）。
+    present_chain: RefCell<Option<PresentChain>>,
     /// 写しの効果を作れず、描画面の更新の範囲を透明のまま終えた。
     present_lost: Cell<bool>,
 }
 
-// SAFETY: SurfaceComposite は D2D の DC・絵（入れ物・写し先・まとめの作業用）・命令の列と、`Sync` でない `Cell` を持つ。
+// SAFETY: SurfaceComposite は D2D の DC・絵（入れ物・写し先・まとめと写しの作業用）・命令の列・写しの効果の列と、`Sync` でない `Cell`・`RefCell` を持つ。
 // 作る: UI スレッド（RenderSurface の `render_surface` が `SurfaceGraphics` の中に作る。`single_threaded_schedules` が
 // 13 本のスケジュールを UI スレッドに固定する）。例外として `render_tree_offscreen` は呼んだスレッドで関数の中だけに作る。
 // 使う: 作ったスレッドだけ（UI スレッドでは RenderSurface の `render_surface`、PreRenderSurface の `resolve_surface_tone`・
 // `retry_lost_present`、`&World` から読む読み戻し `surface_alpha_at`・`enqueue_surface_read`・`SurfaceReadback`。
-// どれも `par_iter`／`ComputeTaskPool` へ仕事を出さない）。捨てる: 作ったスレッド（UI スレッドでは `SurfaceGraphics` の
-// 入れ替え・`clear`・UI スレッドが持つ World と一緒に落ちる。`render_tree_offscreen` では関数の終わり）。
+// どれも `par_iter`／`ComputeTaskPool` へ仕事を出さない）。控える: UI スレッド（共有の控え `SurfaceCompositePool` へ移す道は 2 つ:
+// `SurfaceGraphics` の `on_discard` フックが World を書き換えた UI スレッドで移す道と、PreRenderSurface の
+// `cleanup_surface_on_commandlist_removed` が描画面を空ける回に移す道。取り出すのは `render_surface`）。
+// 捨てる: 作ったスレッド（UI スレッドでは `SurfaceGraphics` の入れ替え・`clear`、共有の控えの上限・DC の外れ・
+// `invalidate_dependent_components` と `init_graphics_core` の空け、UI スレッドが持つ World と一緒に落ちる。
+// `render_tree_offscreen` では関数の終わり）。
 // 健全な理由: D2D の資源は MULTI_THREADED の工場の系列（`GraphicsCore` の装置）で、D2D が工場の中で呼び出しを直列化する。
 // 写し先と控えは `Mutex` の中に置き、世代と読んだ回数とまとめの控えは `&mut self` か原子の値でだけ変わる。写しを失った印（`Cell`）は
-// UI スレッドの `render_surface` の写し（`copy_to`・`copy_rect_to`）と読み（`presented`）と `retry_lost_present` の読みでだけ触る。
+// UI スレッドの `render_surface` の写し（`copy_to`・`copy_rect_to`）と読み（`presented`）と `retry_lost_present` の読みでだけ触り、
+// 写しの効果の列（`RefCell`）は同じ写しの中でだけ借りる（借りたまま外へ出さない）。
 unsafe impl Send for SurfaceComposite {}
-// SAFETY: 共有の参照 `&SurfaceComposite` を持つのは作ったスレッドの係と読み手だけ（上と同じ）で、D2D の資源は工場が直列化し、`Cell` は同じスレッドでしか触らない。
+// SAFETY: 共有の参照 `&SurfaceComposite` を持つのは作ったスレッドの係と読み手だけ（上と同じ）で、D2D の資源は工場が直列化し、`Cell` と `RefCell` は同じスレッドでしか触らない。
 unsafe impl Sync for SurfaceComposite {}
 
 impl std::fmt::Debug for SurfaceComposite {
@@ -72,6 +81,58 @@ impl std::fmt::Debug for SurfaceComposite {
             .field("size", &self.size)
             .field("generation", &self.generation)
             .finish()
+    }
+}
+
+fn pixel_size(bitmap: &ID2D1Bitmap1) -> (u32, u32) {
+    // SAFETY: 生きている絵の大きさを読むだけ。
+    let s = unsafe { bitmap.GetPixelSize() };
+    (s.width, s.height)
+}
+
+fn covers(cap: (u32, u32), size: (u32, u32)) -> bool {
+    size.0 <= cap.0 && size.1 <= cap.1
+}
+
+fn grown(cap: (u32, u32), size: (u32, u32)) -> (u32, u32) {
+    (size.0.max(cap.0), size.1.max(cap.1))
+}
+
+/// 試験だけの数え口: このスレッドで作った D2D の絵・効果・色の文脈の数（Rust の確保に映らない作りを数える）。
+#[cfg(test)]
+pub(crate) mod made {
+    use std::cell::Cell;
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub(crate) struct Made {
+        pub(crate) bitmaps: u32,
+        pub(crate) effects: u32,
+        pub(crate) color_contexts: u32,
+    }
+
+    thread_local! {
+        static MADE: Cell<Made> = Cell::default();
+    }
+
+    pub(crate) fn add(f: impl FnOnce(&mut Made)) {
+        MADE.with(|m| {
+            let mut v = m.get();
+            f(&mut v);
+            m.set(v);
+        });
+    }
+
+    /// `f` の間にこのスレッドで作った数。
+    pub(crate) fn during<R>(f: impl FnOnce() -> R) -> (Made, R) {
+        let before = MADE.with(Cell::get);
+        let r = f();
+        let after = MADE.with(Cell::get);
+        let made = Made {
+            bitmaps: after.bitmaps - before.bitmaps,
+            effects: after.effects - before.effects,
+            color_contexts: after.color_contexts - before.color_contexts,
+        };
+        (made, r)
     }
 }
 
@@ -91,6 +152,8 @@ pub(crate) fn create_bitmap(
         bitmapOptions: options,
         colorContext: ManuallyDrop::new(None),
     };
+    #[cfg(test)]
+    made::add(|m| m.bitmaps += 1);
     // SAFETY: Windows API 境界。初期の画素は渡さない。
     unsafe { dc.CreateBitmap(D2D_SIZE_U { width, height }, None, 0, &props) }
 }
@@ -181,7 +244,9 @@ impl SurfaceComposite {
             prev_scale: (0.0, 0.0),
             presented: false,
             group_work: GroupWork::new(tone.mode),
+            shift_work: None,
             tone,
+            present_chain: RefCell::new(None),
             present_lost: Cell::new(false),
         })
     }
@@ -208,9 +273,12 @@ impl SurfaceComposite {
     }
 
     fn capacity(&self) -> (u32, u32) {
-        // SAFETY: 生きている絵の大きさを読むだけ。
-        let s = unsafe { self.bitmap.GetPixelSize() };
-        (s.width, s.height)
+        pixel_size(&self.bitmap)
+    }
+
+    /// 絵を作り直さずに大きさ `size` にできるか。
+    pub(crate) fn fits(&self, size: (u32, u32)) -> bool {
+        covers(self.capacity(), size)
     }
 
     /// `dc` で作った入れ物か（装置を作り直した後の入れ物は使い回さない）。
@@ -222,10 +290,14 @@ impl SurfaceComposite {
     /// 伸ばした絵を作り直し、1×1 の写し先とまとめの控えはそのまま使う。作れなければ `Err` で、呼び手が入れ物を捨てる。
     pub(crate) fn reuse(&mut self, size: (u32, u32)) -> windows_core::Result<()> {
         let cap = self.capacity();
-        if size.0 > cap.0 || size.1 > cap.1 {
-            let grown = (size.0.max(cap.0), size.1.max(cap.1));
+        if !covers(cap, size) {
             let format = intermediate_format(self.tone.mode);
-            self.bitmap = create_bitmap(&self.dc, grown, format, D2D1_BITMAP_OPTIONS_TARGET)?;
+            self.bitmap = create_bitmap(
+                &self.dc,
+                grown(cap, size),
+                format,
+                D2D1_BITMAP_OPTIONS_TARGET,
+            )?;
         }
         self.size = size;
         self.generation = 0;
@@ -304,7 +376,7 @@ impl SurfaceComposite {
         self.tone
     }
 
-    /// 合成の色空間が変わるなら入れ物と 1×1 の写し先とまとめの控えをその形式で作り直し、
+    /// 合成の色空間が変わるなら入れ物と 1×1 の写し先とまとめの控えをその形式で作り直し（写しの作業用の絵と効果の列は捨てる）、
     /// まだ合成していない入れ物にする（尺度の違う値を混ぜない）。作れなければ `Err` で、呼び手が入れ物を捨てる。
     pub(crate) fn set_tone(&mut self, tone: SurfaceTone) -> windows_core::Result<()> {
         if tone.mode != self.tone.mode {
@@ -315,6 +387,8 @@ impl SurfaceComposite {
                 last: None,
             };
             self.group_work = GroupWork::new(tone.mode);
+            self.shift_work = None;
+            *self.present_chain.get_mut() = None;
             self.generation = 0;
             self.prev_entries = None;
             self.prev_root = None;
@@ -447,23 +521,33 @@ impl SurfaceComposite {
         result
     }
 
-    /// 入れ物の `shift.src` を `shift.dst` へ写す。作業用の絵（`src` の大きさ・入れ物と同じ形式）は
-    /// この呼び出しの中だけ持つ。
-    fn shift(&self, dc: &ID2D1DeviceContext, shift: &RegionShift) -> windows_core::Result<()> {
+    /// 入れ物の `shift.src` を `shift.dst` へ作業用の絵を通して写す。作業用の絵は入れ物に 1 枚だけ持ち、
+    /// `src` が収まらないときだけ縦横の最大へ伸ばして作り直す。
+    fn shift(&mut self, dc: &ID2D1DeviceContext, shift: &RegionShift) -> windows_core::Result<()> {
         let src = shift.src;
         // 計画の写しは描画面の中（負でない・空でない）。
         let size = ((src.right - src.left) as u32, (src.bottom - src.top) as u32);
-        let work = create_bitmap(
-            dc,
-            size,
-            intermediate_format(self.tone.mode),
-            D2D1_BITMAP_OPTIONS_NONE,
-        )?;
+        let work = match self.shift_work.take() {
+            Some(w) if covers(pixel_size(&w), size) => w,
+            old => create_bitmap(
+                dc,
+                grown(old.as_ref().map_or((0, 0), pixel_size), size),
+                intermediate_format(self.tone.mode),
+                D2D1_BITMAP_OPTIONS_NONE,
+            )?,
+        };
+        let work = &*self.shift_work.insert(work);
         let src_rect = D2D_RECT_U {
             left: src.left as u32,
             top: src.top as u32,
             right: src.right as u32,
             bottom: src.bottom as u32,
+        };
+        let work_rect = D2D_RECT_U {
+            left: 0,
+            top: 0,
+            right: size.0,
+            bottom: size.1,
         };
         let dst = D2D_POINT_2U {
             x: shift.dst.0,
@@ -473,7 +557,9 @@ impl SurfaceComposite {
         unsafe {
             work.CopyFromBitmap(None, &self.bitmap, Some(&src_rect))
                 .ok()?;
-            self.bitmap.CopyFromBitmap(Some(&dst), &work, None).ok()
+            self.bitmap
+                .CopyFromBitmap(Some(&dst), work, Some(&work_rect))
+                .ok()
         }
     }
 
@@ -492,29 +578,48 @@ impl SurfaceComposite {
     /// 透明に塗った後の `dst` へ、入れ物の `src` の範囲を写しの効果の列に通して `offset` へ描く。
     /// 効果を作れなければ塗った透明のまま終え、写しを失った印を立てる。
     fn present(&self, dst: &ID2D1DeviceContext, offset: POINT, src: &D2D_RECT_F) {
-        // shortcut: 写すたびに効果を作る、写しの時間が測りで目立ったら同じ装置の DC で使い回せるか確かめて入れ物に控える
-        match present_image(dst, &self.bitmap, self.tone) {
-            Ok(image) => {
-                // SAFETY: Windows API 境界。
-                unsafe {
-                    dst.DrawImage(
-                        &image,
-                        Some(&Vector2 {
-                            x: offset.x as f32,
-                            y: offset.y as f32,
-                        }),
-                        Some(src),
-                        D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-                        D2D1_COMPOSITE_MODE_SOURCE_OVER,
-                    );
-                }
-                self.present_lost.set(false);
-            }
+        match self.draw_present(dst, offset, src) {
+            Ok(()) => self.present_lost.set(false),
             Err(err) => self.lose_present(&err),
         }
     }
 
+    fn draw_present(
+        &self,
+        dst: &ID2D1DeviceContext,
+        offset: POINT,
+        src: &D2D_RECT_F,
+    ) -> windows_core::Result<()> {
+        let mut slot = self.present_chain.borrow_mut();
+        let chain = match &mut *slot {
+            Some(chain) => chain,
+            None => slot.insert(PresentChain::new(&self.dc, self.tone.mode)?),
+        };
+        let image = chain.image(&self.bitmap, self.tone.white_scale)?;
+        // SAFETY: Windows API 境界。
+        unsafe {
+            dst.DrawImage(
+                image,
+                Some(&Vector2 {
+                    x: offset.x as f32,
+                    y: offset.y as f32,
+                }),
+                Some(src),
+                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                D2D1_COMPOSITE_MODE_SOURCE_OVER,
+            );
+        }
+        Ok(())
+    }
+
+    /// 控えた写しの効果の列を捨てる（次の写しで作り直す）。写しの失敗が `dst` の `EndDraw` に出た回に呼ぶ。
+    pub(crate) fn drop_present_chain(&self) {
+        *self.present_chain.borrow_mut() = None;
+    }
+
+    /// 写しを失った印を立て、効果の列を捨てる（次の写しで作り直す）。
     pub(super) fn lose_present(&self, err: &windows_core::Error) {
+        self.drop_present_chain();
         error!(
             size = ?self.size,
             generation = self.generation,
@@ -682,6 +787,16 @@ impl SurfaceComposite {
     #[cfg(test)]
     pub(crate) fn group_work(&self) -> &GroupWork {
         &self.group_work
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_present_chain(&self) -> bool {
+        self.present_chain.borrow().is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shift_work(&self) -> Option<&ID2D1Bitmap1> {
+        self.shift_work.as_ref()
     }
 
     /// GPU から読んだ回数。

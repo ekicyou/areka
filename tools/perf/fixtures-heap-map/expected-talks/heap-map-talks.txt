@@ -1,0 +1,6 @@
+prewindow_frees count=2 known=0 known_bytes=0 unknown=2
+rule growing=present_in_2plus_of_cycles_except_last_2 high_water=only_last_2 cycles=6 growing_live=rises_2plus_never_falls_except_last_2 snapshot_lead_sec=5 pathlive_min_bytes=1024 pathlive_shown=over_min_bytes_or_growing_live
+group label=growing class=areka size=256 present=5 count=5 bytes=1280 cycles=0,1,1,1,1,1 stacks=1 path=areka.exe!areka_seriko::looper::LoopRuntime::on_tick
+group label=high-water class=external-thread size=512 present=2 count=2 bytes=1024 cycles=0,0,0,0,1,1 stacks=0 path=igd10umt64xe.dll!0x00007ffb11112222
+group label=once class=areka size=64 present=1 count=1 bytes=64 cycles=1,0,0,0,0,0 stacks=1 path=areka.exe!areka_seriko::looper::LoopRuntime::on_tick
+pathlive label=growing-live class=areka bytes=64,320,576,832,1088,1344 stacks=1 path=areka.exe!areka_seriko::looper::LoopRuntime::on_tick

@@ -125,6 +125,7 @@ impl EcsWorld {
         world.insert_resource(crate::ecs::layout::taffy::TaffyLayoutResource::default());
         // Surface生成統計リソース
         world.insert_resource(crate::ecs::graphics::SurfaceCreationStats::default());
+        world.insert_resource(crate::ecs::graphics::SurfaceCompositePool::default());
 
         // WicCore初期化（Device Lostの影響を受けない独立リソース）
         // 生成失敗は無言スキップにせず error! で記録する。

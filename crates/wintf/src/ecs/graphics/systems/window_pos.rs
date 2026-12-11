@@ -4,8 +4,8 @@ use crate::bindings::SWP_NOMOVE;
 use crate::ecs::drag::WindowDragging;
 use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
 use crate::ecs::graphics::{
-    ClipShape, DrawTree, GraphicsCommandList, GraphicsCore, SurfaceGraphics, Visual,
-    VisualDrawContent, VisualGraphics, WindowGraphics,
+    ClipShape, DrawTree, GraphicsCommandList, GraphicsCore, SurfaceCompositePool, SurfaceGraphics,
+    Visual, VisualDrawContent, VisualGraphics, WindowGraphics,
 };
 use crate::ecs::widget::bitmap_source::BitmapSourceGraphics;
 use crate::ecs::window::transition_diag::{ORIGIN_WINDOW_POS, WriteTag};
@@ -135,10 +135,14 @@ pub fn invalidate_dependent_components(
     draw_contents: Query<Entity, With<VisualDrawContent>>,
     mut draw_trees: Query<&mut DrawTree>,
     mut clips: Query<(Entity, &mut Visual, Option<&Name>)>,
+    pool: Option<ResMut<SurfaceCompositePool>>,
     mut commands: Commands,
 ) {
     if !graphics.is_some_and(|gc| !gc.is_valid()) {
         return;
+    }
+    if let Some(mut pool) = pool {
+        pool.clear();
     }
     let mut count = 0usize;
     for mut wg in windows.iter_mut().filter(|c| c.is_valid()) {
