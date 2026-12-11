@@ -30,7 +30,7 @@
   - _Dispatch: standard — 既存の起こし役の経路つきの道を設計の形へ組み替え、断りと自己較正を足す_
   - _Requirements: 2.2, 2.3, 2.4, 7.2, 7.8_
 
-- [ ] 1.4 今の main で測る実行体を組む
+- [x] 1.4 今の main で測る実行体を組む
   - 1.1 で今の main を取り込んだ枝の先頭を組む commit として控える
   - 1.3 と同じ記録のファイルへ書くので (P) にしない
   - 作業木の根で行の情報を環境変数だけで与え（`CARGO_PROFILE_RELEASE_DEBUG=line-tables-only`）、本体と i686 の SHIORI の helper を組む。`Cargo.toml`・`Cargo.lock` と本番の組み方は変えない
