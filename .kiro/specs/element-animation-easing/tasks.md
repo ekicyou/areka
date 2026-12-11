@@ -53,7 +53,7 @@
   - _Dispatch: mechanical — 表と 3 つの口の形を設計が与える_
   - _Requirements: 4.4, 4.5, 7.4, 7.5_
 
-- [ ] 3.3 変数単位の項目の口と、始まっていない直接の変化の項目を飛ばす評価
+- [x] 3.3 変数単位の項目の口と、始まっていない直接の変化の項目を飛ばす評価
   - 項目の管理に、1 つの group の 1 つの変数の項目だけを除く口・group が項目を持つかの口（テスト専用を外す）・変数が生きた項目を持つかの口・項目を持つ変数の名前の一覧を足す
   - 評価で、印を持つインスタンスの項目のうち始まっていないものを候補から外す（ほかの項目の選び方は今のまま）。評価の関数は今も生きたインスタンスの表（`BTreeMap<u64, StoryboardInstance>`）を受け取り、項目の group_id でインスタンスを引いて `loops_completed` を見ているので、同じ引き当てで 3.1 の印の欄を読む。項目の側に別の旗を持たせず、項目を入れる口の形も変えない
   - 兄弟ファイルのテストで、変数単位で除いた後に同じ group の別の変数が評価され続けること・始まっていない直接の変化の項目が値を出さず前の値の候補を邪魔しないこと・文書の変化の始まる前の振る舞い（出発点を出す）が今のままであることを確かめる
@@ -158,3 +158,4 @@
 - 2: 名前つきの transition の欄では CSS の誤りに位置が出るが、untagged の `TransitionRef::Inline`（transition.rs）と `LoopOffset::Range`（storyboard.rs）の中では serde が「did not match any variant」に潰して位置が消える（受ける／拒むの判定は同じ）。直すなら deserialize の組み替え。最終の確かめまでに扱いを決める
 - 3.1: `StoryboardInstance.direct_tag` に `#[expect(dead_code, ...)]` がある。3.3 で読むようになったら外す
 - 3.2: `record_values`・`record_value`・`held_value` に `cfg_attr(not(test), expect(dead_code))` がある。呼ぶ所（4.1・4.2・5.4）が入ったら外す
+- 3.3: `remove_variable_entry`・`has_entries`・`has_live_entry`・`variable_names` に `cfg_attr(not(test), expect(dead_code))` がある。呼ぶ所（4.x・5.x）が入ったら外す。`has_live_entry` は項目が 1 つでもあれば生きている扱い（インスタンスを終える道は必ず `remove_entries` を呼ぶのが前提）。`variable_names` は借用のイテレータなので `&mut self` と組むときは先に集める

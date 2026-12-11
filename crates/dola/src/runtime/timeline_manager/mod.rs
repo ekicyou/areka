@@ -100,7 +100,8 @@ impl TimelineManager {
     /// 指定変数の現在値を評価。
     ///
     /// - 始まった項目（実効時刻が最初のセグメントの始まり以降）のうち最新（最大）group_id を優先する。
-    ///   始まっていない項目（未来の start・start_offset の子）は、全部が始まっていないときだけ from を出す
+    ///   始まっていない項目（未来の start・start_offset の子）は、全部が始まっていないときだけ from を出す。
+    ///   始まっていない直接の変化の項目は候補にしない
     /// - 最後のセグメントを過ぎた変数は、インスタンスが生きている間は最後の値を保つ
     ///   （項目を消すのは `remove_entries` だけ）
     /// - Pause 中のインスタンスは pause 開始時点の台本の時刻で固定
@@ -134,6 +135,9 @@ impl TimelineManager {
                         ValueTime::At(t) => t >= s.start_time,
                         ValueTime::AfterLastSegment => true,
                     });
+            if !started && instance.direct_tag.is_some() {
+                continue;
+            }
             let key = (started, entry.group_id);
 
             if best_value.as_ref().is_some_and(|(best, _)| key <= *best) {
@@ -172,12 +176,58 @@ impl TimelineManager {
         }
     }
 
+    /// group_id の 1 つの変数の項目だけを削除。
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "called once direct animations are cut per variable"
+        )
+    )]
+    pub fn remove_variable_entry(&mut self, group_id: u64, variable_name: &str) {
+        if let Some(timeline) = self.timelines.get_mut(variable_name) {
+            timeline.entries.retain(|e| e.group_id != group_id);
+        }
+    }
+
     /// group_id に関連するタイムテーブルエントリが存在するか確認。
-    #[cfg(test)]
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "called once direct animations are cut per variable"
+        )
+    )]
     pub fn has_entries(&self, group_id: u64) -> bool {
         self.timelines
             .values()
             .any(|tl| tl.entries.iter().any(|e| e.group_id == group_id))
+    }
+
+    /// 変数が項目を持つか。項目はインスタンスを終えるときに除くので、残る項目は生きている。
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "called once direct animations start")
+    )]
+    pub fn has_live_entry(&self, variable_name: &str) -> bool {
+        self.timelines
+            .get(variable_name)
+            .is_some_and(|tl| !tl.entries.is_empty())
+    }
+
+    /// 項目を持つ変数の名前の一覧。
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "called once every animated variable is evaluated per tick"
+        )
+    )]
+    pub fn variable_names(&self) -> impl Iterator<Item = &str> {
+        self.timelines
+            .iter()
+            .filter(|(_, tl)| !tl.entries.is_empty())
+            .map(|(name, _)| name.as_str())
     }
 
     /// 指定変数のタイムラインを取得（読み取り専用）。
