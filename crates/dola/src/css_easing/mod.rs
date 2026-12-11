@@ -1,0 +1,125 @@
+//! CSS の形（キーワード・cubic-bezier・steps・linear()）の型と評価の式。
+
+/// CSS の形 1 つ。
+#[derive(Debug, Clone, PartialEq)]
+pub struct CssEasing {
+    shape: CssShape,
+}
+
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "only the CSS string parser builds these")
+)]
+#[derive(Debug, Clone, PartialEq)]
+enum CssShape {
+    Linear,
+    Ease,
+    EaseIn,
+    EaseOut,
+    EaseInOut,
+    CubicBezier { x1: f64, y1: f64, x2: f64, y2: f64 },
+    Steps { count: u32, position: StepPosition },
+    LinearPoints(Vec<LinearStop>),
+}
+
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "only the CSS string parser builds these")
+)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StepPosition {
+    JumpStart,
+    JumpEnd,
+    JumpNone,
+    JumpBoth,
+    Start,
+    End,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LinearStop {
+    output: f64,
+    input_percent: f64,
+}
+
+impl CssEasing {
+    /// 進み具合（0〜1 に整える）を CSS の定義どおりに写す。
+    pub fn evaluate(&self, progress: f64) -> f64 {
+        let p = if progress.is_nan() {
+            0.0
+        } else {
+            progress.clamp(0.0, 1.0)
+        };
+        match &self.shape {
+            CssShape::Linear => p,
+            CssShape::Ease => cubic_bezier(0.25, 0.1, 0.25, 1.0, p),
+            CssShape::EaseIn => cubic_bezier(0.42, 0.0, 1.0, 1.0, p),
+            CssShape::EaseOut => cubic_bezier(0.0, 0.0, 0.58, 1.0, p),
+            CssShape::EaseInOut => cubic_bezier(0.42, 0.0, 0.58, 1.0, p),
+            &CssShape::CubicBezier { x1, y1, x2, y2 } => cubic_bezier(x1, y1, x2, y2, p),
+            &CssShape::Steps { count, position } => steps(count, position, p),
+            CssShape::LinearPoints(stops) => linear_points(stops, p),
+        }
+    }
+}
+
+fn bezier_coord(c1: f64, c2: f64, t: f64) -> f64 {
+    let u = 1.0 - t;
+    3.0 * u * u * t * c1 + 3.0 * u * t * t * c2 + t * t * t
+}
+
+fn cubic_bezier(x1: f64, y1: f64, x2: f64, y2: f64, p: f64) -> f64 {
+    if p == 0.0 || p == 1.0 {
+        return p;
+    }
+    let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+    for _ in 0..64 {
+        let mid = (lo + hi) / 2.0;
+        if bezier_coord(x1, x2, mid) < p {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    bezier_coord(y1, y2, (lo + hi) / 2.0)
+}
+
+// The "before flag" of the CSS algorithm is always unset: dola has no before phase.
+fn steps(count: u32, position: StepPosition, p: f64) -> f64 {
+    let count = f64::from(count);
+    let mut step = (p * count).floor();
+    if matches!(
+        position,
+        StepPosition::JumpStart | StepPosition::Start | StepPosition::JumpBoth
+    ) {
+        step += 1.0;
+    }
+    let jumps = match position {
+        StepPosition::JumpStart
+        | StepPosition::Start
+        | StepPosition::JumpEnd
+        | StepPosition::End => count,
+        StepPosition::JumpNone => count - 1.0,
+        StepPosition::JumpBoth => count + 1.0,
+    };
+    step.min(jumps) / jumps
+}
+
+fn linear_points(stops: &[LinearStop], p: f64) -> f64 {
+    let percent = p * 100.0;
+    let last = stops.len() - 1;
+    let a = stops
+        .iter()
+        .rposition(|stop| stop.input_percent <= percent)
+        .unwrap_or(0)
+        .min(last - 1);
+    let (a, b) = (stops[a], stops[a + 1]);
+    if a.input_percent == b.input_percent {
+        return b.output;
+    }
+    a.output
+        + (b.output - a.output) * (percent - a.input_percent) / (b.input_percent - a.input_percent)
+}
+
+#[cfg(test)]
+mod tests;

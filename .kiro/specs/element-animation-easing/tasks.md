@@ -1,7 +1,7 @@
 # 実装計画
 
 - [ ] 1. CSS の形の型・式・読み手・書き戻し（dola の `css_easing`）
-- [ ] 1.1 CSS の形の型と評価の式を作る
+- [x] 1.1 CSS の形の型と評価の式を作る
   - 新しいモジュール `css_easing` に、欄を非公開にした CSS の形の型と中の形（名前の 5 語・`cubic-bezier`・6 つの位置を持つ `steps`・作り方を済ませた点の列の `linear()`）を置き、dola の外へ型を再公開する
   - 評価の前に進み具合を整える（非数は 0・0 未満は 0・1 超は 1）
   - 名前の 4 語は CSS の定める 4 つの `cubic-bezier` の値で評価し、`cubic-bezier` は 0 と 1 をそのまま返し、間は [0,1] の二分法 64 回で x から t を求めて y を丸めずに返す
@@ -150,3 +150,6 @@
   - _Depends: 2, 6.2, 7.1_
   - _Dispatch: standard — 横断の検査で落ちれば各所を直す_
   - _Requirements: 3.6, 9.1, 10.1, 10.2, 10.3_
+
+## Implementation Notes
+- 1.1: `CssShape`・`StepPosition` に `#[cfg_attr(not(test), expect(dead_code, ...))]` がある。1.2 で読み手が組むようになったら外す（残すと expect が満たされず clippy が落ちる）。`steps(1, jump-none)` と点 2 つ未満の `linear()` は評価で割り算／添字の異常終了になるので、読み手が必ず拒むこと

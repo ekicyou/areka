@@ -1,0 +1,228 @@
+use super::*;
+
+fn css(shape: CssShape) -> CssEasing {
+    CssEasing { shape }
+}
+
+fn bezier(x1: f64, y1: f64, x2: f64, y2: f64) -> CssEasing {
+    css(CssShape::CubicBezier { x1, y1, x2, y2 })
+}
+
+fn steps(count: u32, position: StepPosition) -> CssEasing {
+    css(CssShape::Steps { count, position })
+}
+
+fn points(stops: &[(f64, f64)]) -> CssEasing {
+    css(CssShape::LinearPoints(
+        stops
+            .iter()
+            .map(|&(output, input_percent)| LinearStop {
+                output,
+                input_percent,
+            })
+            .collect(),
+    ))
+}
+
+fn assert_near(actual: f64, expected: f64, tolerance: f64) {
+    assert!(
+        (actual - expected).abs() < tolerance,
+        "actual {actual}, expected {expected}"
+    );
+}
+
+fn reference_bezier(x1: f64, y1: f64, x2: f64, y2: f64, progress: f64) -> f64 {
+    let coord = |a: f64, b: f64, t: f64| {
+        let u = 1.0 - t;
+        3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t
+    };
+    let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+    for _ in 0..200 {
+        let mid = (lo + hi) / 2.0;
+        if coord(x1, x2, mid) < progress {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    coord(y1, y2, (lo + hi) / 2.0)
+}
+
+const KEYWORDS: [CssShape; 5] = [
+    CssShape::Linear,
+    CssShape::Ease,
+    CssShape::EaseIn,
+    CssShape::EaseOut,
+    CssShape::EaseInOut,
+];
+
+#[test]
+fn linear_keyword_returns_progress() {
+    let easing = css(CssShape::Linear);
+    for p in [0.0, 0.1, 0.5, 0.75, 1.0] {
+        assert_eq!(easing.evaluate(p), p);
+    }
+}
+
+#[test]
+fn keywords_match_css_reference_values() {
+    assert_near(css(CssShape::Ease).evaluate(0.5), 0.802403, 1e-6);
+    assert_near(css(CssShape::Ease).evaluate(0.25), 0.408511, 1e-6);
+    assert_near(css(CssShape::EaseIn).evaluate(0.5), 0.315357, 1e-6);
+    assert_near(css(CssShape::EaseOut).evaluate(0.5), 0.684643, 1e-6);
+    assert_near(css(CssShape::EaseInOut).evaluate(0.25), 0.129162, 1e-6);
+}
+
+#[test]
+fn keywords_equal_their_cubic_bezier() {
+    let pairs = [
+        (CssShape::Ease, bezier(0.25, 0.1, 0.25, 1.0)),
+        (CssShape::EaseIn, bezier(0.42, 0.0, 1.0, 1.0)),
+        (CssShape::EaseOut, bezier(0.0, 0.0, 0.58, 1.0)),
+        (CssShape::EaseInOut, bezier(0.42, 0.0, 0.58, 1.0)),
+    ];
+    for (keyword, curve) in pairs {
+        let keyword = css(keyword);
+        for i in 0..=20 {
+            let p = f64::from(i) / 20.0;
+            assert_eq!(keyword.evaluate(p), curve.evaluate(p));
+        }
+    }
+}
+
+#[test]
+fn keywords_and_bezier_hit_zero_and_one_exactly() {
+    let mut shapes: Vec<CssEasing> = KEYWORDS.into_iter().map(css).collect();
+    shapes.push(bezier(0.34, 1.56, 0.64, 1.0));
+    shapes.push(bezier(0.5, -2.0, 0.5, 3.0));
+    for easing in shapes {
+        assert_eq!(easing.evaluate(0.0), 0.0, "{easing:?}");
+        assert_eq!(easing.evaluate(1.0), 1.0, "{easing:?}");
+    }
+}
+
+#[test]
+fn bezier_overshoot_is_not_clamped() {
+    assert!(bezier(0.34, 1.56, 0.64, 1.0).evaluate(0.5) > 1.0);
+    assert!(bezier(0.36, 0.0, 0.66, -0.56).evaluate(0.5) < 0.0);
+}
+
+#[test]
+fn bezier_matches_reference_across_x_controls() {
+    let ys = [(0.1, 1.0), (-0.5, 1.5), (2.0, -1.0), (0.0, 0.0), (1.0, 1.0)];
+    for xi in 0..=10 {
+        for xj in 0..=10 {
+            let (x1, x2) = (f64::from(xi) / 10.0, f64::from(xj) / 10.0);
+            for &(y1, y2) in &ys {
+                let easing = bezier(x1, y1, x2, y2);
+                for k in 1..40 {
+                    let p = f64::from(k) / 40.0;
+                    assert_near(
+                        easing.evaluate(p),
+                        reference_bezier(x1, y1, x2, y2, p),
+                        1e-6,
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn steps_end_and_start_samples() {
+    assert_eq!(steps(4, StepPosition::End).evaluate(0.3), 0.25);
+    assert_eq!(steps(4, StepPosition::JumpEnd).evaluate(0.3), 0.25);
+    assert_eq!(steps(4, StepPosition::Start).evaluate(0.3), 0.5);
+    assert_eq!(steps(4, StepPosition::JumpStart).evaluate(0.3), 0.5);
+}
+
+#[test]
+fn steps_each_position_at_zero_middle_and_one() {
+    use StepPosition::*;
+    let cases = [
+        (JumpStart, [0.25, 0.75, 1.0]),
+        (Start, [0.25, 0.75, 1.0]),
+        (JumpEnd, [0.0, 0.5, 1.0]),
+        (End, [0.0, 0.5, 1.0]),
+        (JumpNone, [0.0, 2.0 / 3.0, 1.0]),
+        (JumpBoth, [0.2, 0.6, 1.0]),
+    ];
+    for (position, [at0, at_mid, at1]) in cases {
+        let easing = steps(4, position);
+        assert_eq!(easing.evaluate(0.0), at0, "{position:?}");
+        assert_eq!(easing.evaluate(0.5), at_mid, "{position:?}");
+        assert_eq!(easing.evaluate(1.0), at1, "{position:?}");
+    }
+}
+
+#[test]
+fn step_start_and_step_end_forms() {
+    let step_start = steps(1, StepPosition::Start);
+    assert_eq!(step_start.evaluate(0.0), 1.0);
+    assert_eq!(step_start.evaluate(0.5), 1.0);
+    let step_end = steps(1, StepPosition::End);
+    assert_eq!(step_end.evaluate(0.0), 0.0);
+    assert_eq!(step_end.evaluate(0.99), 0.0);
+    assert_eq!(step_end.evaluate(1.0), 1.0);
+    assert_eq!(steps(2, StepPosition::JumpStart).evaluate(0.0), 0.5);
+}
+
+#[test]
+fn steps_with_huge_count() {
+    let easing = steps(u32::MAX, StepPosition::JumpBoth);
+    let v = easing.evaluate(0.5);
+    assert!(v.is_finite() && (0.0..=1.0).contains(&v));
+    assert_eq!(easing.evaluate(1.0), 1.0);
+}
+
+#[test]
+fn linear_points_interpolate_between_points() {
+    assert_eq!(
+        points(&[(0.0, 0.0), (0.25, 75.0), (1.0, 100.0)]).evaluate(0.375),
+        0.125
+    );
+    assert_near(
+        points(&[(0.0, 0.0), (0.25, 75.0), (1.0, 100.0)]).evaluate(0.875),
+        0.625,
+        1e-12,
+    );
+}
+
+#[test]
+fn linear_points_extrapolate_outside_the_points() {
+    let easing = points(&[(0.0, 20.0), (1.0, 80.0)]);
+    assert_near(easing.evaluate(0.1), -1.0 / 6.0, 1e-12);
+    assert_near(easing.evaluate(0.9), 7.0 / 6.0, 1e-12);
+}
+
+#[test]
+fn linear_points_step_at_equal_inputs() {
+    let easing = points(&[(0.0, 0.0), (0.0, 50.0), (1.0, 50.0), (1.0, 100.0)]);
+    assert_eq!(easing.evaluate(0.25), 0.0);
+    assert_eq!(easing.evaluate(0.5), 1.0);
+    assert_eq!(easing.evaluate(0.75), 1.0);
+}
+
+#[test]
+fn linear_points_equal_last_inputs_step_to_last_output() {
+    let easing = points(&[(0.0, 0.0), (0.5, 100.0), (1.0, 100.0)]);
+    assert_eq!(easing.evaluate(1.0), 1.0);
+    assert_eq!(easing.evaluate(0.5), 0.25);
+}
+
+#[test]
+fn out_of_range_and_non_finite_progress_is_clamped() {
+    let mut shapes: Vec<CssEasing> = KEYWORDS.into_iter().map(css).collect();
+    shapes.push(bezier(0.34, 1.56, 0.64, 1.0));
+    shapes.push(steps(4, StepPosition::JumpBoth));
+    shapes.push(points(&[(0.0, 20.0), (1.0, 80.0)]));
+    for easing in shapes {
+        let at0 = easing.evaluate(0.0);
+        let at1 = easing.evaluate(1.0);
+        assert_eq!(easing.evaluate(-1.0), at0, "{easing:?}");
+        assert_eq!(easing.evaluate(f64::NEG_INFINITY), at0, "{easing:?}");
+        assert_eq!(easing.evaluate(f64::NAN), at0, "{easing:?}");
+        assert_eq!(easing.evaluate(2.0), at1, "{easing:?}");
+        assert_eq!(easing.evaluate(f64::INFINITY), at1, "{easing:?}");
+    }
+}
