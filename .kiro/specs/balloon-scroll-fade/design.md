@@ -15,7 +15,6 @@
 - **薄れの台帳**: 薄れている途中の行の節と、その押し出しの時刻（字の序数）・薄れの長さ・押し出しの直前の送りの位置を持つ入れ物（`ScrollFades`）。`LineNodes` が持つ。
 - **送りの段**: 1 フレームのあいだに新しく現れた字を、現れる時刻の同じ字の塊に分けたときの 1 つの塊と、その塊が現れた直後の送りの位置（整数の物理ピクセル）の組（`PushStep`）。
 - **押し出しの許し**: そのフレームの送りの前進が台詞の進みによるもので、押し出された行を薄れさせてよいことを示す、結線層から行の節の同期へ渡す値（`PushPermit`）。
-- **写しの印**: 「その場所に薄れている途中の行がある」を起こしの口が読むための、描き手（`ActorRender`）の真偽の欄。提示のたびに薄れの台帳から入れ直す。
 
 ### Goals
 
@@ -39,9 +38,9 @@
 
 - バルーンのキー `text_scroll_out` の生文字列の転記（`BalloonModel` の欄）と、文字の層での解釈（`ResolvedBalloonText::scroll_out`）。
 - 押し出しの許しの判定（台詞の進みによる送りの前進か）と、送りの段の表（押し出しを起こした字の序数を、フレームの間合いに依らずに決める材料）の組み立て。
-- 薄れの台帳: 押し出された行の節の引き取り・送りの節の子の先頭への並べ替え・押し出しの直前の位置への据え直し・不透明度の書き込み・期限・消去・手動の送り・同じ番号の行が描く集まりへ戻ったときの放し。
+- 薄れの台帳: 押し出された行の節の引き取り・送りの節の子の先頭への並べ替え・押し出しの直前の位置への据え直し・不透明度の書き込み・期限・消去・手動の送り・置き直し・同じ番号の行が描く集まりへ戻ったときの放し。
 - 押し出された行の不透明度の純関数。
-- 起こしの口（`gate_time`）の「薄れている途中の行がある」の条件と、その写しの印。
+- 起こしの口（`gate_time`）の「薄れている途中の行がある」の条件（台帳を直に読む）と、描画面の取っ手の不変の読み口 `TextSurface::lines`。
 - `doc/COMPAT_ARCHITECTURE.md` §8 の `text_scroll_out` の行。
 
 ### Out of Boundary
@@ -97,19 +96,21 @@
 
 - 押し出しを起こすのは見える字である（改行は到着では行を送らず、次の見える字の直前に実体化する）。そのフレームで新しく現れた字（序数 `前の見える数 .. 今の見える数`）を、現れる時刻の同じ塊に分ける。
 - 塊が 1 つ（字が 1 つ、または同じ時刻にまとめて現れた字）なら、押し出しの時刻はその塊の時刻で、押し出しの直前の位置は前のフレームの送りの位置である。配置のやり直しは要らない（ふつうの台詞はいつもこの道）。
-- 塊が 2 つ以上なら、最後の塊を除く塊ごとに、その塊までの字で配置し直し（`arrange_lines` に塊の時刻を渡す）、見える窓（`visible_window_scaled`）と送りの位置（`ScrollPlanner::resolve_position`）を求め、送りの位置が変わった塊だけを送りの段として並べる。最後の塊の送りの位置はそのフレームの見える窓から引く。
+- 塊が 2 つ以上なら、塊 g までの字で配置し直したときの送りの位置（`arrange_lines` に塊の時刻を渡し、見える窓 `visible_window_scaled` と `ScrollPlanner::resolve_position` で求める）を「塊 g の位置」とし、送りの位置が変わる塊の境を二分探索で求めて送りの段として並べる。自動の送りでは字を足しても送りの位置は戻らないので、「前の段の位置から変わる最初の塊」を前の段の次の塊から最後の塊までの間で二分探索し、見つけた塊から次の境を同じく探す。最後の塊の位置はそのフレームの見える窓から引き、同じフレームの中で求めた塊の位置は覚えて使い回す。
+- 配置のやり直しの回数は「送りの位置が変わる境の数 × log2(塊の数)」で上限が付く（境の数は 1 フレームで送られた行の数を超えない）。探索の中で送りの位置が戻る塊を見たとき（文節の置き直しで送りが戻る珍しい場面）は、そのフレームだけ塊を 1 つずつ配置し直す道へ落とす。
 - 押し出された行ごとに、「行の範囲を送りの段の位置だけずらすと面と交わらなくなる最初の段」を押し出しを起こした段とする。押し出しの時刻はその段の塊の時刻、押し出しの直前の位置はその 1 つ前の段の位置（最初の段なら前のフレームの送りの位置）である（要件 3.1・4.1・4.5）。
 - 台帳には押し出しの時刻そのものでなく、その塊の先頭の字の序数を持ち、毎フレーム `RevealSchedule::times` から時刻を引き直す（要件 4.6）。
 
-採らなかった形は「押し出しのフレームで最後に現れた字の時刻」（1 フレームに時刻の違う字が複数現れたときだけ、押し出しの時刻がフレームの間合いで最大 1 フレームずれる＝要件の「押し出しの直前」の定義に反する）と「フレームの時刻」（置き直しに追従しない＝要件 4.6 に反する）である。配置のやり直しの手間は、押し出しの起きたフレームに時刻の違う字の塊が 2 つ以上現れたときだけ、塊の数より 1 少ない回数だけ掛かる（Performance の節）。
+採らなかった形は「押し出しのフレームで最後に現れた字の時刻」（1 フレームに時刻の違う字が複数現れたときだけ、押し出しの時刻がフレームの間合いで最大 1 フレームずれる＝要件の「押し出しの直前」の定義に反する）と「フレームの時刻」（置き直しに追従しない＝要件 4.6 に反する）である。配置のやり直しの手間は、押し出しの起きたフレームに時刻の違う字の塊が 2 つ以上現れたときだけ掛かり、上の上限に収まる（Performance の節）。
 
-**起こしの口: `gate_time` に「写しの印が立っている」を OR で足す。**
+**起こしの口: `gate_time` が薄れの台帳を直に読む。**
 
-- 薄れの台帳は `LineNodes`（`TextSurface` の中）が持つが、`gate_time` は `&TextLayerRuntime` しか持たず、`TextSurface` に台帳を読む不変の口が無い（`surface.rs` はこの spec の触るファイルに無い）。そこで描き手（`ActorRender`）に写しの印 `scroll_fading: bool` を置き、提示の後に `LineNodes::is_fading()` で入れ直す。`\c`・台詞の先頭の消去（`apply_cue` の `Clear`・`ClearAll` の腕）では、`request_clear` と同じ所で印を下ろす（要件 7.2: 消去の後にそのためのフレームを起こさない）。印の書き手はこの 2 か所だけである。
-- 印が立っている間、`gate_time` は `Some(frame_now)` を返し、門は毎フレーム開く（要件 10.1）。期限の来た行はその提示の中で消され、印が下りる。次の起こしの判断は偽になり（ほかに時間で変わる見た目が無ければ）、門は閉じる（要件 10.2）。隠れている・描き手の無い場所は今の `gate_time` の前置きの判定で数えない（要件 10.4）。現れるフェードと OR なので、両方が終わるまで起こし続ける（要件 10.5）。
+- 薄れの台帳は `LineNodes`（`TextSurface` の中）が持つ。`surface.rs` に不変の読み口 `fn lines(&self) -> &LineNodes` を 1 つ足し、`gate_time` が `render.surface.lines().is_fading()` を直に読む。同じ事実の写しを描き手に置かない（持ち主は台帳 1 つ）。
+- 消去の要求が立っている間（`ViewboxExecutor::clear_requested()`）は台帳を数えない。消去のフレームは消した回数の変化で必ず提示され、その提示の `drop_all` で台帳が空になるので、消去の後にそのためのフレームを起こさない（要件 7.2）。
+- 台帳に行がある間、`gate_time` は `Some(frame_now)` を返し、門は毎フレーム開く（要件 10.1）。期限の来た行はその提示の中で消され、台帳が空になる。次の起こしの判断は偽になり（ほかに時間で変わる見た目が無ければ）、門は閉じる（要件 10.2）。隠れている・描き手の無い場所は今の `gate_time` の前置きの判定で数えない（要件 10.4）。現れるフェードと OR なので、両方が終わるまで起こし続ける（要件 10.5）。
 - `actor_frame_whole.rs`・`run_text_phase` は変えない。
 
-**wintf の自動の昇格: wintf の形の見分けに任せ、構造で禁じる手当ては置かない（仮置き・OPEN QUESTION 1）。**
+**wintf の自動の昇格: wintf の形の見分けに任せ、構造で禁じる手当ては先に置かない。戻るフレームまで画素の檻で固定し、檻が組めないか赤なら実装の中で構造の手当てへ切り替える。**
 
 コードの読みで確かめた事実:
 
@@ -118,7 +119,9 @@
 3. 上がったときも画素と切り抜きは保たれる。自動の持ち主の置き場は WUC の不透明度 1.0 で、自分の不透明度は自分の描画面の中で同じ `PushOpacity` の層として描く。範囲は親の描画面と切り抜きで切った矩形なので、文字の領域の外へは出ない。後に描く中身と重ならないときだけ上がるので、奥に描く順も変わらない。読み戻し（`enqueue_surface_read`）は上がった子孫の入れ物を重ねて写すので、画素の檻から見える。
 4. 上がる場面は、薄れている行の範囲に繰り上がった行が重ならないとき（空の行が繰り上がった・行の丈が大きく違う）で、昇格の用意（描画面と WUC の Visual を作る）の後、薄れ切るまでの短い間だけ使われる。
 
-手当て: 薄れている行を子の先頭に置く（後に描く中身と重なる形を保つ）ことで、ふつうの場面では上がらない。上がる場面の画素は wintf の約束で節のときと同じで、画素の檻に「上がる見本」を入れて固定する。構造で禁じる手当て（薄れている行をまとめの節 `VisualGroup` の下に置き、祖先の層で `AncestorLayer` にする）は、薄れの間ずっと中間の層を 1 枚足すので採らずに議題へ回す。
+手当て: 薄れている行を子の先頭に置く（後に描く中身と重なる形を保つ）ことで、ふつうの場面では上がらない。上がる場面の画素は wintf の約束で節のときと同じで、画素の檻に「上がる見本」を入れて固定する。上がっている薄れている行へ後の中身が重なって節へ戻るフレーム（字のある行が繰り上がって重なる・空の行の位置に字が現れる）も、画素の檻で奥の順に従うことを固定する。
+
+切り替えの条件: 画素の檻 20 が組めない、または赤のときは、実装の中で構造で禁じる手当て（薄れている行をまとめの節 `VisualGroup` の下に置き、祖先の層で `AncestorLayer` にして上げない）へ切り替える。切り替えは開発者の裁定を待たない。そのときは送りの節の下の形（送りの節の子は行の節とまとめの節）と `release` の部分木の消しを確かめ直し、薄れの間ずっと中間の層を 1 枚足す手間を Performance の節に書き足す。
 
 ### Architecture Pattern & Boundary Map
 
@@ -134,7 +137,7 @@ graph TB
         Resolve[ResolvedBalloonText scroll_out]
         Prepare[actor_scroll_fade permit and steps]
         Gate[actor_fade gate_time]
-        Mark[ActorRender scroll_fading]
+        Surface[surface lines read]
         Present[actor_present]
         Scroll[scroll_marker is_manual]
     end
@@ -157,9 +160,8 @@ graph TB
     Key --> Ledger
     Ledger --> Wintf
     Nodes --> Wintf
-    Present --> Mark
-    Nodes --> Mark
-    Mark --> Gate
+    Nodes --> Surface
+    Surface --> Gate
 ```
 
 **Architecture Integration**:
@@ -187,7 +189,7 @@ graph TB
 crates/areka-emo-text/src/
 ├── scroll_fade.rs                              # 新（純粋層）: キーの解釈 resolve_scroll_out・不透明度の純関数・送りの段と押し出しの許しと 1 フレームの入力の型・押し出しを起こした段の選び方
 ├── scroll_fade_tests.rs                        # 新: 上のテスト
-├── actor_scroll_fade.rs                        # 新（結線層・actor_present の子）: 前のフレームの覚え・押し出しの許しの判定・送りの段の表の組み立て・LineNodes への入力・写しの印の入れ直し
+├── actor_scroll_fade.rs                        # 新（結線層・actor_present の子）: 前のフレームの覚え・押し出しの許しの判定・送りの段の表の組み立て・LineNodes への入力
 ├── actor_scroll_fade_tests.rs                  # 新: 上のテスト（許し・段・門・起こし・消去・手動・数と当たりが変わらないこと）
 ├── viewbox_draw_scroll_fade.rs                 # 新（節の層・viewbox_draw の子）: 薄れの台帳 ScrollFades（引き取り・並べ替え・据え直し・不透明度・期限・全部の放し・戻った行の放し）
 ├── viewbox_draw_scroll_fade_tests.rs           # 新: 台帳のテスト（GPU の要らない World で節の部品だけを見る）
@@ -204,10 +206,11 @@ crates/areka-parsers/src/balloon/
 - `crates/areka-parsers/src/balloon/model.rs` — 欄 `text_scroll_out_raw: Option<String>`・ビルダ `with_text_scroll_out_raw`・読み口 `text_scroll_out_raw()`（`text_reveal_raw` と同じ形。`BalloonModel::new` の引数は変えない）。
 - `crates/areka-parsers/src/balloon/parse.rs` — `get_raw(merged, "text_scroll_out")` を `with_text_scroll_out_raw` で重ねる 2 行と、テストの接続宣言（`#[cfg(test)] #[path = "parse_scroll_out_tests.rs"] mod scroll_out_tests;`）。
 - `crates/areka-emo-text/src/lib.rs` — `pub(crate) mod scroll_fade;` の宣言。層の検査の 2 つの一覧へ新しいソースとテストのファイルを全部載せる（windows 系のクレートと `wintf::com` に触れないファイルは `PURE_SOURCES`、触れるファイルは `SOURCES_OUTSIDE_THE_PURE_SCAN`。見込みは `scroll_fade.rs`・`scroll_fade_tests.rs`・`actor_scroll_fade.rs`・`actor_scroll_fade_tests.rs`・`viewbox_draw_scroll_fade.rs`・`viewbox_draw_scroll_fade_tests.rs` が前者、`viewbox_draw_nodes_scroll_fade_tests.rs` が後者）。`PURE_SOURCES` の母数の数（今 102）を載せた数だけ増やす。この一覧と数の行は、ソースファイルを足す spec が必ず直す台帳で、要件 1.4 の「書き換えない」の外に置く。
-- `crates/areka-emo-text/src/actor.rs` — `ResolvedBalloonText` に欄 `scroll_out: RevealMode`（文書の 1 行と合わせて 2 行）。`ActorRender` に欄 `scroll_fading: bool`。`apply_cue` の `Clear`・`ClearAll` の腕で、`request_clear` の隣に印を下ろす各 1 行。
+- `crates/areka-emo-text/src/actor.rs` — `ResolvedBalloonText` に欄 `scroll_out: RevealMode`（文書の 1 行と合わせて 2 行）。`ActorRender` と `apply_cue` は変えない。
 - `crates/areka-emo-text/src/actor_decoration.rs` — `resolve_with_background` の構造体の値に `scroll_out: scroll_fade::resolve_scroll_out(model)` の 1 行（`ResolvedBalloonText` の作り手はここ 1 か所）。
-- `crates/areka-emo-text/src/actor_present.rs` — 子の宣言（`#[path = "actor_scroll_fade.rs"] mod scroll_fade;`）と、`present_actor` の中の 3 つの呼び出し（覚えを取り出す前の前のフレームの覚え・`observe_visible` の前の手動の真偽・`window_for` の後の入力の組み立て）と、描き手の後の写しの印の入れ直し。`prepare` の呼び出しは整形で 1 引数 1 行になるので、合わせて 20 行ほど（938 → 960 行前後・1,000 行に収まる）。
-- `crates/areka-emo-text/src/actor_fade.rs` — `gate_time` の答えを「現れるフェードがある、または写しの印が立っている」にする数行。
+- `crates/areka-emo-text/src/actor_present.rs` — 子の宣言（`#[path = "actor_scroll_fade.rs"] mod scroll_fade;`）と、`present_actor` の中の 3 つの呼び出し（覚えを取り出す前の前のフレームの覚え・`observe_visible` の前の手動の真偽・`window_for` の後の入力の組み立て）。`prepare` の呼び出しは整形で 1 引数 1 行になるので、合わせて 20 行ほど（938 → 960 行前後・1,000 行に収まる）。
+- `crates/areka-emo-text/src/actor_fade.rs` — `gate_time` の答えを「現れるフェードがある、または（消去の要求が立っておらず）薄れの台帳に行がある」にする数行。
+- `crates/areka-emo-text/src/surface.rs` — `TextSurface` に不変の読み口 `pub(crate) fn lines(&self) -> &LineNodes` の 1 関数（`lines_mut` の隣）。
 - `crates/areka-emo-text/src/viewbox_draw.rs` — 子の宣言（`viewbox_draw_scroll_fade.rs`・テスト 2 つ）と、消去の要求の読み口 `clear_requested()`（`planner.clear_pending()` を返す 1 関数）。既にある `clear_pending()` は行の覚えを忘れる印（`forget_lines`）も含むので使わない。台帳を消すのは台本の消去だけで、記録の失敗で覚えを忘れたフレームでは消さない。
 - `crates/areka-emo-text/src/viewbox_draw_nodes.rs` — `LineNodes` に欄 `fades: ScrollFades`・`pending: Option<ScrollOutFrame>`、節ごとの最後の範囲（`nodes` の値に `PxRect`）、口 `set_scroll_out`・`retime_fades`・`is_fading`。`sync` の中で、入力があるときだけ台帳の手順（全部の放し → 期限 → 押し出された行の引き取り → 戻った行の放し → 据え直し）を通し、新しい行の節を挿す位置に薄れている行の数を足す。`sync` の引数と `SyncOutcome` の欄は変えない（台帳が消した節は `despawned` に数える）。
 - `crates/areka-emo-text/src/viewbox_diff.rs` — `PxRect::meets` を `pub(crate)` にする（押し出しを起こした段の選び方が使う）。
@@ -216,7 +219,7 @@ crates/areka-parsers/src/balloon/
 
 `.kiro/steering/structure.md` の `areka-emo-text` の主要ファイルの節へ新しい 3 ファイルを足すのは、完了の段（`/kiro-complete` の文書の同期）で行う。
 
-brief の触るファイルの一覧に無く、この設計で触るのは `crates/areka-emo-text/src/actor_decoration.rs`（1 行・`ResolvedBalloonText` の唯一の作り手で、欄を足すかぎり避けられない）と `crates/areka-emo-text/src/scroll_marker.rs`（手動の位置の読み口 1 関数）である（OPEN QUESTION 5）。一覧にあって触らないのは `actor_frame_whole.rs`（起こしの口が `gate_time` の中で閉じる）・`actor_scroll.rs`（手動の送りの始まりは提示が `is_manual` で読む）・`layout.rs`（読むだけ）である。`surface.rs`・`viewbox_draw_record.rs`・`viewbox_draw_render.rs`・`reveal_fade.rs`・`state.rs`・wintf・`Cargo.toml`・`Cargo.lock` は変えない。
+brief の触るファイルの一覧に無く、この設計で触るのは `crates/areka-emo-text/src/actor_decoration.rs`（1 行・`ResolvedBalloonText` の唯一の作り手で、欄を足すかぎり避けられない）・`crates/areka-emo-text/src/scroll_marker.rs`（手動の位置の読み口 1 関数）・`crates/areka-emo-text/src/surface.rs`（台帳の不変の読み口 1 関数）の 3 つである。ウェーブ C40 のほかの spec はどれも触らない。一覧にあって触らないのは `actor_frame_whole.rs`（起こしの口が `gate_time` の中で閉じる）・`actor_scroll.rs`（手動の送りの始まりは提示が `is_manual` で読む）・`layout.rs`（読むだけ）である。`viewbox_draw_record.rs`・`viewbox_draw_render.rs`・`reveal_fade.rs`・`state.rs`・wintf・`Cargo.toml`・`Cargo.lock` は変えない。
 
 ## System Flows
 
@@ -244,8 +247,7 @@ sequenceDiagram
     Nodes->>Ledger: adopt pushed nodes with cause step
     Ledger->>Tree: move to front and set offset and opacity
     Nodes->>Tree: record and insert new lines behind fades
-    Present->>Nodes: is_fading
-    Present->>Present: set scroll_fading mark
+    Gate->>Nodes: next frame gate reads is_fading via surface lines
 ```
 
 - 押し出しの許しは「場所の押し出しの薄れが有効か台帳に行が残っている」「前のフレームの覚えが在り、配置の入力（`ResolvedBalloonText`）と消した回数が同じ」「見える字の数が増えた」「提示の始めに手動の位置が無い」「そのフレームの送りの位置（見える窓から引いた値）が前のフレームの確定した位置と違う」をすべて満たすときだけ出す。拡大率の替わりは描き手ごと作り直すので前の覚えが無く、許しは出ない（要件 5.3）。手動の位置が在ったフレーム（手動を捨てて自動へ戻るフレームを含む）は許しを出さない（要件 5.1・5.2・6.2）。文節の置き直し（`budoux-reveal-reflow`）は入力が同じで字が増えるので許す（要件 5.4）。
@@ -263,6 +265,7 @@ stateDiagram-v2
     Fading --> Despawned: 薄れの長さが経つ
     Fading --> Despawned: 消去の要求
     Fading --> Despawned: 手動の送り
+    Fading --> Despawned: 配置の入力の替わり（置き直し）
     Fading --> Despawned: 同じ番号の行が描く集まりへ戻る
     Fading --> Released: 描画面ごと片付く
     Drawn --> Released: 描画面ごと片付く
@@ -273,7 +276,7 @@ stateDiagram-v2
 - 「先頭の側へ外れる」は、描く行の集まりから外れ、かつ番号がそのフレームの見える窓の先頭の行より小さいこと。見える窓より前でもインクの縁が覗いて描く集まりに残る行は `Drawn` のままで、描く集まりから外れたフレームに `Fading` へ移る（要件 3.11）。
 - 一度も描く集まりに入らなかった行は節を持たないので `Fading` にならない（要件 3.6）。
 - `Released` は `TextSurface::release` か箱の持ち主の片付け（描き手を捨てる・箱の登録の外れ・描画範囲の潰れ・装置や色空間や差し込み口の替わり）で、送りの節の部分木ごと消える（要件 7.4）。
-- 隠れている場所は提示されないので、台帳の行は次の提示（また見えたフレーム・消去・片付け）まで節のまま残り、描かれない。また見えたフレームの提示は、wintf が描く前に期限の来た行を消す（要件 7.3。OPEN QUESTION 4）。
+- 隠れている場所は提示されないので、台帳の行は次の提示（また見えたフレーム・消去・片付け）まで節のまま残り、描かれない。また見えたフレームの提示は、wintf が描く前に期限の来た行を消す（要件 7.3・7.5）。
 
 ## Requirements Traceability
 
@@ -281,7 +284,7 @@ stateDiagram-v2
 |-------------|---------|------------|------------|-------|
 | 1.1 | 指定なしは押し出しのフレームで消す | scroll_fade・actor_scroll_fade | `resolve_scroll_out` が `Instant`・入力を作らない | 1 フレーム |
 | 1.2 | 無効なら今と同じ画素 | LineNodes | 入力が無い `sync` は今の手順・挿す位置も同じ | 1 フレーム |
-| 1.3 | 無効なら今と同じ起こしと記録の回数 | gate_time・LineNodes | 写しの印が偽・台帳が空・記録の閉包は今のまま | — |
+| 1.3 | 無効なら今と同じ起こしと記録の回数 | gate_time・LineNodes | 台帳が空・記録の閉包は今のまま | — |
 | 1.4 | 既存のテストを書き換えない | 全部 | 既存の関数の引数と `SyncOutcome` の欄を変えない・`lib.rs` の一覧と数の行だけ直す | — |
 | 2.1 | `fade` は 150ms | scroll_fade | `resolve_scroll_out` が `parse_reveal` と `DEFAULT_FADE` を使う | — |
 | 2.2 | `fade,ミリ秒` | scroll_fade | `parse_reveal` | — |
@@ -320,10 +323,11 @@ stateDiagram-v2
 | 6.2 | 手動の間は薄れない | actor_scroll_fade | 許しを出さない | — |
 | 6.3 | 矢印とホイールは同じ | （変えない） | `PlaceScroll`・`marker_visibility` を変えない | — |
 | 7.1 | `\c` で消す | ScrollFades・actor_scroll_fade | 消去の要求が立つフレームで `drop_all` | 行の一生 |
-| 7.2 | 台詞の切り替えで消し、起こさない | actor.rs の Clear 腕・gate_time | 写しの印を下ろす・次の提示で `drop_all` | — |
+| 7.2 | 台詞の切り替えで消し、起こさない | gate_time・actor_scroll_fade | 消去の要求の間は台帳を数えない・消去の提示で `drop_all` | — |
 | 7.3 | 閉じ・隠しで起こさない | gate_time | 見えない場所は数えない・次の提示で期限を見る | 行の一生 |
 | 7.4 | 箱の登録の外れで消える | （変えない） | `discard` → `release` が部分木ごと消す | 行の一生 |
-| 7.5 | 必ず放す | ScrollFades | 期限・消去・手動・片付けの全部の道で `despawn`・台帳が空なら容量も放す | 行の一生 |
+| 7.5 | 必ず放す | ScrollFades | 期限・消去・手動・置き直し・片付けの全部の道で `despawn`・隠れている間は描かず起こさず次の提示で期限を見る・台帳が空なら容量も放す | 行の一生 |
+| 7.6 | 置き直しで消す | actor_scroll_fade・ScrollFades | 配置の入力か消した回数が前のフレームと違えば `drop_all` | 行の一生 |
 | 8.1 | 数と箱の当たりと見えている字の数 | （変えない） | 配置と確定した送りの位置から作る 3 か所は節の木を読まない | — |
 | 8.2 | 押し出された行は押せない | （変えない） | 選択肢の当たりの写しは配置の行から作る | — |
 | 8.3 | 押し出しの後はホバーを描かない | ScrollFades | 命令の列を記録し直さない | — |
@@ -332,8 +336,8 @@ stateDiagram-v2
 | 9.2 | 重ならない所はバイトで一致 | ScrollFades | 薄れている行は自分の範囲にしか描かない | — |
 | 9.3 | 薄れ切ったら一致 | ScrollFades | 期限で `despawn`・範囲が描き直される | 行の一生 |
 | 9.4 | 実 GPU の画素の檻 | scroll_fade_pixels_test | — | — |
-| 10.1 | 薄れの間は毎フレーム起こす | gate_time・写しの印 | `Some(frame_now)` | 1 フレーム |
-| 10.2 | 消したフレームの後に閉じる | gate_time・写しの印 | 期限の提示で印が下りる | 行の一生 |
+| 10.1 | 薄れの間は毎フレーム起こす | gate_time・TextSurface::lines | `Some(frame_now)` | 1 フレーム |
+| 10.2 | 消したフレームの後に閉じる | gate_time・TextSurface::lines | 期限の提示で台帳が空になる | 行の一生 |
 | 10.3 | 不透明度だけのフレームは記録しない | ScrollFades | 台帳の行は鍵を持たない・見える行の鍵は変わらない | — |
 | 10.4 | 描かれない場所は起こさない | gate_time | 今の前置きの判定（見えない・描き手が無い） | — |
 | 10.5 | 両方が終わるまで起こす | gate_time | 現れるフェードと OR | — |
@@ -350,9 +354,9 @@ stateDiagram-v2
 | scroll_fade（`scroll_fade.rs`） | emo-text 純粋層 | キーの解釈・不透明度・送りの段の型・押し出しを起こした段の選び方 | 1.1, 2.1–2.3, 2.7–2.10, 3.1, 3.5, 3.8, 4.1, 4.2, 4.5 | `parse_reveal` (P0)・`PxRect` (P0) | Service |
 | ScrollFades（`viewbox_draw_scroll_fade.rs`） | emo-text 節の層 | 薄れの台帳と節の操作 | 2.6, 3.1–3.4, 3.7, 3.8, 4.3, 4.6, 4.7, 6.1, 7.1, 7.5, 8.3, 9.1–9.3, 10.3 | wintf の `Visual`・`Arrangement` (P0) | Service, State |
 | LineNodes の足し（`viewbox_draw_nodes.rs`） | emo-text 節の層 | 同期の中で台帳を通す・挿す位置 | 1.2, 1.3, 3.2, 3.5, 3.6, 3.9, 3.11, 4.4 | ScrollFades (P0) | Service |
-| actor_scroll_fade（`actor_scroll_fade.rs`） | emo-text 結線層 | 押し出しの許し・送りの段の表・入力・写しの印 | 2.6, 4.4, 4.6, 5.1–5.4, 6.1, 6.2, 7.1, 10.1, 10.2 | `arrange_lines` (P0)・`PlaceScroll::is_manual` (P0)・`ViewboxExecutor::scroll_state`・`clear_requested` (P0) | Service |
-| 起こしの口の足し（`actor_fade.rs`） | emo-text 結線層 | 写しの印を門と起こしに数える | 1.3, 7.2, 7.3, 10.1, 10.2, 10.4, 10.5 | `ActorRender::scroll_fading` (P0) | Service |
-| ResolvedBalloonText の欄・写しの印（`actor.rs`・`actor_decoration.rs`） | emo-text 結線層 | 定義ごとの値・印の下ろし | 2.4, 2.5, 7.2 | scroll_fade (P0) | State |
+| actor_scroll_fade（`actor_scroll_fade.rs`） | emo-text 結線層 | 押し出しの許し・送りの段の表・入力・置き直しの消し | 2.6, 4.4, 4.6, 5.1–5.4, 6.1, 6.2, 7.1, 7.6 | `arrange_lines` (P0)・`PlaceScroll::is_manual` (P0)・`ViewboxExecutor::scroll_state`・`clear_requested` (P0) | Service |
+| 起こしの口の足し（`actor_fade.rs`） | emo-text 結線層 | 台帳を門と起こしに数える | 1.3, 7.2, 7.3, 10.1, 10.2, 10.4, 10.5 | `TextSurface::lines`・`LineNodes::is_fading`・`clear_requested` (P0) | Service |
+| ResolvedBalloonText の欄（`actor.rs`・`actor_decoration.rs`） | emo-text 結線層 | 定義ごとの値 | 2.4, 2.5 | scroll_fade (P0) | State |
 | BalloonModel の `text_scroll_out`（parsers） | parsers | 生文字列の転記 | 2.1–2.4 | — | State |
 | 手動の位置の読み口（`scroll_marker.rs`） | emo-text 純粋層 | 手動の位置が在るか | 5.1, 5.2, 6.1, 6.2 | — | Service |
 
@@ -571,17 +575,17 @@ impl LineNodes {
 
 | Field | Detail |
 |-------|--------|
-| Intent | 押し出しの許しを判定し、送りの段の表を組み、行の節の同期へ入力を渡し、写しの印を入れ直す |
-| Requirements | 2.6, 4.4, 4.6, 5.1, 5.2, 5.3, 5.4, 6.1, 6.2, 7.1, 10.1, 10.2 |
+| Intent | 押し出しの許しを判定し、送りの段の表を組み、行の節の同期へ入力を渡す |
+| Requirements | 2.6, 4.4, 4.6, 5.1, 5.2, 5.3, 5.4, 6.1, 6.2, 7.1, 7.6 |
 
 **Responsibilities & Constraints**
 
 - 前のフレームの覚え: 配置の覚えを取り出す前に、前の覚えの見える字の数・消した回数と、配置の入力が今の入力と同じかを控える（覚えが無ければ控えも無い）。
 - 入力を作る条件: 場所の `scroll_out` が `Fade(長さ)` か、`LineNodes::is_fading()` が真のとき（定義が途中で `none` に替わっても、台帳の行は押し出しのときの長さで薄れ切る＝要件 2.6）。どちらでもなければ入力を作らず、何も呼ばない（要件 1.1〜1.3）。
-- `drop_all`: 描き手の消去の要求が立っている（`ViewboxExecutor::clear_requested()`）か、提示の始めに手動の位置が在る。
+- `drop_all`: 描き手の消去の要求が立っている（`ViewboxExecutor::clear_requested()`）か、提示の始めに手動の位置が在るか、前の覚えが在って配置の入力（`ResolvedBalloonText`）か消した回数が今と違う（置き直し。要件 7.6）。
 - 許し: 「`scroll_out` が `Fade`」「前の覚えが在り、入力が同じで消した回数が同じ」「見える字の数が増えた」「提示の始めに手動の位置が無い」「見える窓から引いた送りの位置が `ViewboxExecutor::scroll_state().committed` と違う」をすべて満たすとき。
-- 送りの段の表: 新しく現れた字（序数 `前の見える数 .. 今の見える数`）を `RevealSchedule::times` の同じ時刻の塊に分ける。塊が 1 つなら段は「その塊・今の送りの位置」1 つ。2 つ以上なら、最後を除く塊ごとに `arrange_lines` をその塊の時刻で呼び、`LayoutEngine::visible_window_scaled` と `ScrollPlanner::resolve_position` で送りの位置を求め、前の段（最初は前のフレームの位置）と違う段だけを残す。最後の塊は今の見える窓の位置を使う。
-- 渡し方: `render.surface.lines_mut()` に `retime_fades(|o| times.get(o).copied())` と `set_scroll_out(frame)` を、描き手を回す直前に呼ぶ。描き手を回した後に `render.scroll_fading = render.surface.lines_mut().is_fading()` を入れ直す（描き手が `Err` を返したフレームは入れ直さず、次のフレームで回し直す）。
+- 送りの段の表: 新しく現れた字（序数 `前の見える数 .. 今の見える数`）を `RevealSchedule::times` の同じ時刻の塊に分ける。塊が 1 つなら段は「その塊・今の送りの位置」1 つ。2 つ以上なら、塊の位置（`arrange_lines` をその塊の時刻で呼び、`LayoutEngine::visible_window_scaled` と `ScrollPlanner::resolve_position` で求めた送りの位置）が前の段（最初は前のフレームの位置）から変わる境を二分探索で順に求め、境の塊だけを段に残す。最後の塊は今の見える窓の位置を使い、求めた塊の位置はそのフレームの中で覚えて使い回す。位置の戻る塊を見たら、そのフレームだけ塊を 1 つずつ配置し直す。
+- 渡し方: `render.surface.lines_mut()` に `retime_fades(|o| times.get(o).copied())` と `set_scroll_out(frame)` を、描き手を回す直前に呼ぶ。起こしの口は次の判断で台帳を直に読むので、描き手を回した後に写しを入れ直す手順は無い。
 - 時刻は注入の `frame_now` だけを読む。
 
 **Dependencies**
@@ -621,8 +625,6 @@ pub(super) fn prepare(
     frame_now: TimePoint,
 );
 
-/// 描き手を回した後に写しの印を入れ直す。
-pub(super) fn settle(render: &mut ActorRender);
 ```
 
 - Preconditions: `prepare` は同じフレームの `window_for` の後・`render_styled_in` の前に呼ぶ。
@@ -631,18 +633,17 @@ pub(super) fn settle(render: &mut ActorRender);
 
 **Implementation Notes**
 
-- Integration: `actor_present.rs` には、子の宣言・`previous` の呼び出し（`render.frame_memo.take()` の前）・`manual_at_start` の控え（`observe_visible` の前に `scroll_state.is_manual()`）・`prepare`（`window_for` の後）・`settle`（`render_styled_in` の後）だけを足す。
+- Integration: `actor_present.rs` には、子の宣言・`previous` の呼び出し（`render.frame_memo.take()` の前）・`manual_at_start` の控え（`observe_visible` の前に `scroll_state.is_manual()`）・`prepare`（`window_for` の後）だけを足す。
 - Validation: Testing Strategy の結線層のテスト。
 - Risks: 塊が 2 つ以上の押し出しのフレームだけ配置のやり直しが掛かる（Performance の節）。`arrange_lines` の作業の入れ物（区切りの覚え・先読み）は鍵が項目の数と消した回数なので、少ない見える数で呼んでも覚えは壊れない。
 
 #### 起こしの口の足し（`actor_fade.rs`）
 
-- `gate_time` の前置きの判定（見えている差し込み口・描き手が在る・配置の入力と状態が在る）は変えず、答えを「`state.reveal().has_fading(frame_now, default)` か `runtime.surfaces[place].scroll_fading`」が真なら `Some(frame_now)` にする。`wants_next_frame` は同じ関数から決まるので変えない（要件 1.3・10.1・10.2・10.4・10.5）。
+- `gate_time` の前置きの判定（見えている差し込み口・描き手が在る・配置の入力と状態が在る）は変えず、答えを「`state.reveal().has_fading(frame_now, default)` か、消去の要求が立っておらず `render.surface.lines().is_fading()`」が真なら `Some(frame_now)` にする。`wants_next_frame` は同じ関数から決まるので変えない（要件 1.3・10.1・10.2・10.4・10.5）。
 
-#### ResolvedBalloonText の欄と写しの印（`actor.rs`・`actor_decoration.rs`）
+#### ResolvedBalloonText の欄（`actor.rs`・`actor_decoration.rs`）
 
 - `ResolvedBalloonText` に `pub scroll_out: RevealMode`（押し出された行の薄れ方の場所の既定。キー `text_scroll_out`）。`PartialEq` の比べに入るので、定義の替わりで配置の覚えの比べと門の鍵が変わる（鍵の足し忘れの危険は無い）。
-- `ActorRender` に `scroll_fading: bool`（`LineNodes` の薄れの台帳の写し。書き手は `settle` と `apply_cue` の `Clear`・`ClearAll` の腕だけ）。
 
 ### parsers
 
@@ -695,8 +696,8 @@ pub(super) fn settle(render: &mut ActorRender);
 
 11. 押し出しの許し（5.1–5.4・6.2）: 自動で字が増えて送りが進んだフレームだけ許しが出る。手動の位置が在る・手動を捨てて自動へ戻る・定義（`validrect`・書体・書字方向）の替わり・拡大率の替わり・消去の後では出ない。文節の置き直しで送りが進んだフレームでは出る。較正: 「手動の位置」を見ない形なら手動の戻りで薄れて赤。
 12. 押し出しの時刻（4.1・4.4・4.5・4.6）: 字の間隔 10ms・フレーム 25ms の台本（1 フレームに時刻の違う字が 2〜3 つ現れる）で、各押し出しの時刻が、フレーム 5ms で回した同じ台本の押し出しの時刻と同じ。字が 1 つずつのときは配置のやり直しが 0 回。台詞の起点を置き直すと、押し出しの時刻が置き直した後の時刻に従う。押し出しのフレームの不透明度はそのフレームの時刻の値。較正: 「そのフレームで最後に現れた字の時刻」を使う形なら 25ms の回で違って赤。
-13. 門と起こし（1.3・10.1・10.2・10.4・10.5）: 薄れの間 `wants_next_frame` が真で門が毎フレーム開き、期限のフレームの提示の後に偽になる。隠れている場所・描き手の無い場所では偽。現れるフェードと押し出しの薄れが重なると、遅く終わる方まで真。無効なら起こす時刻と門の開く回数が今の台と同じ。較正: 写しの印を数えない形なら薄れの途中で偽になって赤。
-14. 消える・閉じる・外れる（7.1–7.4）: `\c` と台詞の先頭の消去のフレームで台帳が空になり、その後に起こさない（消去の直後に `wants_next_frame` が偽）。隠れた場所は起こさず、また見えたフレームで期限の来た行を消す。箱の登録が外れると節ごと消える。較正: 消去の腕で印を下ろさない形なら消去の直後に真で赤。
+13. 門と起こし（1.3・10.1・10.2・10.4・10.5）: 薄れの間 `wants_next_frame` が真で門が毎フレーム開き、期限のフレームの提示の後に偽になる。隠れている場所・描き手の無い場所では偽。現れるフェードと押し出しの薄れが重なると、遅く終わる方まで真。無効なら起こす時刻と門の開く回数が今の台と同じ。較正: 台帳を数えない形なら薄れの途中で偽になって赤。
+14. 消える・閉じる・外れる（7.1–7.4）: `\c` と台詞の先頭の消去のフレームで台帳が空になり、その後に起こさない（消去の直後に `wants_next_frame` が偽）。隠れた場所は起こさず、また見えたフレームで期限の来た行を消す。箱の登録が外れると節ごと消える。定義・`validrect`・書体・書字方向の替わりで置き直したフレームで台帳が空になる（要件 7.6）。較正: 消去の要求の間も台帳を数える形なら消去の直後に真で赤、置き直しで消さない形なら台帳が残って赤。
 15. 手動の送り（6.1・6.3）: 薄れの途中に矢印で手動を始めたフレームで台帳が空になり、矢印の出方・ホイールの送りの量が無効のときと同じ。較正: 手動の位置を見ない形なら台帳が残って赤。
 16. 数と当たりと時間切れ（8.1・8.2・8.4）: 薄れの有無で、箱の当たりの矩形・見えている箱の一覧・見えている字の数・選択肢の当たりの写し・トークの終わりの時刻が同じ。押し出された行の選択肢は写しに無い。較正: 薄れている行の字を見えている字に足す形なら数が違って赤。
 
@@ -707,26 +708,24 @@ pub(super) fn settle(render: &mut ActorRender);
 17. 押し出しの瞬間（9.1）: 押し出しのフレームの面が、「同じ時刻の無効の面」の上に「押し出しの直前のフレームの、その行の画素 × そのフレームの不透明度」を奥へ重ねた答えと、各画素 1 階調以内で一致する（行の帯どうしが重ならない台本）。較正: 押し出された行を送った後の位置に描く答えと比べると違って赤。
 18. 薄れている途中（9.2・3.3）: 薄れている行の範囲の外の画素が、同じ時刻の無効の面とバイトで一致し、範囲の中は 17 と同じ重ねの式に 1 階調以内で従い、文字の領域の外は 0。較正: 薄れている行を見える窓の行の手前に描く答えと比べると違って赤。
 19. 薄れ切った直後（9.3）: 期限のフレームの面が、同じ時刻の無効の面と、同じ台本・同じ時刻で新しく付けた区画の最初の合成の両方とバイトで一致する。較正: 期限を 1 フレーム遅らせた形なら赤。
-20. 上がる見本（OPEN QUESTION 1 の手当ての檻）: 空の行が繰り上がって薄れている行に後の中身が重ならない台本と長い薄れ（`fade,1000`）で、上がる相（`[surface_promotion] activated` の記録）に入るフレームを含め、18 と同じ式に従う。較正: 上がった子孫を重ねない読み戻しと比べると違って赤（上がっていることの確かめを兼ねる）。
+20. 上がる見本と戻るフレーム（自動の昇格の手当ての檻）: 空の行が繰り上がって薄れている行に後の中身が重ならない台本と長い薄れ（`fade,1000`）で、上がる相（`[surface_promotion] activated` の記録）に入るフレームを含め、18 と同じ式に従う。さらに、上がっている薄れている行へ、次の押し出しで字のある行が繰り上がって重なるフレームと、空の行だった位置に字が現れるフレームでも、面が 18 と同じ重ねの式（薄れている行が奥）に従う。較正: 上がった子孫を重ねない読み戻しと比べると違って赤（上がっていることの確かめを兼ねる）、戻しを 1 回遅らせた答え（薄れている行が手前）と比べると違って赤。この檻が組めないか赤のときは「wintf の自動の昇格」の切り替えの条件に従う。
 21. 凍った行（4.7・8.3）: 現れるフェードの途中の字を含む行と、ホバーの帯のある選択肢の行が押し出されると、薄れの間の画素が押し出しの直前のフレームの画素 × 不透明度に従い、字の濃さも帯も進まない。較正: 現れるフェードを進めた答えと比べると違って赤。
 
 ## Performance & Scalability
 
 - 薄れの間の 1 フレームの仕事: 台帳の行ごとに `Visual.opacity` の書き込み 1 回（同期の手順の中）と、wintf の差の範囲（薄れている行の範囲の和）の描き直し。行の記録と字形の描きは 0 回（要件 10.3）。見える窓の行は鍵が変わらないので記録されない。
-- 押し出しのフレームの足し: 引き取り（子の並べ替え）と、時刻の違う字の塊が 2 つ以上現れたときだけ塊の数 − 1 回の配置のやり直し。字が 1 つずつ現れるふつうの台詞では 0 回。フレームが長く止まって多くの塊がまとめて現れた押し出しのフレームでは、その数だけ配置を繰り返す（字が増えるたびに今も 1 回配置しているのと同じ重さの仕事を、そのフレームにまとめて行う）。
+- 押し出しのフレームの足し: 引き取り（子の並べ替え）と、時刻の違う字の塊が 2 つ以上現れたときだけの配置のやり直し。字が 1 つずつ現れるふつうの台詞では 0 回。上限は「送りの位置が変わる境の数（そのフレームで送られた行の数以下）× log2(塊の数)」で、フレームが 1 秒止まって塊が 100 個まとめて現れ 1 行送られたときは 7 回ほどで済む。送りの位置が戻る塊を見たフレーム（文節の置き直しで送りが戻る珍しい場面）だけ、塊の数 − 1 回へ落ちる。
 - 持つ量: 薄れている行ごとに、その行の命令の列と、それが参照する焼いた行の絵（GPU の資源）を期限まで持つ。同時に持つ数は「薄れの長さ ÷ 押し出しの間隔」で、上限は置かない（要件 3.7）。期限・消去・手動・片付けで必ず放し、台帳が空になれば入れ物の容量も放す（リークでない）。
-- 自動の昇格: 薄れている行の範囲に後の行が重ならない場面だけ、約 117ms 以降に昇格の用意が走りうる（OPEN QUESTION 1）。
+- 自動の昇格: 薄れている行の範囲に後の行が重ならない場面だけ、約 117ms 以降に昇格の用意が走りうる（「wintf の自動の昇格」の手当てと切り替えの条件）。
 
-## 設計の討議へ回す事項（OPEN QUESTIONS）
+## 設計の討議で決めたこと
 
-どれも仮置きで設計を書き切ってある。答えで変わるのは、書いた所の決めだけである。
-
-1. **wintf の自動の昇格の手当て**: 仮置きは「構造で禁じず、wintf の形の見分けに任せる」（薄れている行は後の行と重なる形でふつうは上がらず、上がっても画素と切り抜きは節のときと同じ。画素の檻 20 で固定）。代案は、薄れている行をまとめの節（`VisualGroup`・`SOURCE_OVER`）の下へ置いて祖先の層で上がらなくする形で、薄れの間ずっと中間の層を 1 枚足し、送りの節の下の形（送りの節の子は行の節だけ）を変える。
-2. **押し出しの時刻の厳密さ**: 仮置きは「送りの段の表」（1 フレームに時刻の違う字の塊が 2 つ以上現れた押し出しのフレームだけ、塊の数 − 1 回の配置をやり直す）。代案の「そのフレームで最後に現れた字の時刻」は配置のやり直しが 0 回だが、その場面で押し出しの時刻がフレームの間合いで最大 1 フレームずれ、要件の「押し出しの直前」の定義（描くフレームの間合いに依らない）を満たさない。
-3. **1 回の提示の間に生まれて押し出された行と、1 フレームに 2 回以上の押し出し**: 仮置きは、一度も描かなかった行（節を持たない行）は薄れさせない（3.6 と同じ扱い）。描いていた行は最後に描いた絵を、その行の押し出しの段の 1 つ前の段の位置（要件 3.1 の「押し出しの直前に見えていた位置」）に置く。この場面だけ、要件 9.1 の「押し出しの直前のフレーム」の位置と 3.1 の位置が違いうる（3.1 を採る）。どちらもフレームが字の間隔より長いときだけ起きる。
-4. **隠れている場所の薄れている行の放し**: 仮置きは、隠れている間は提示が無いので、台帳の行は次の提示（また見えたフレーム・消去・片付け）まで節のまま残り、描かれず、そのためにフレームを起こさない。また見えたフレームの提示が、wintf が描く前に期限の来た行を消す。要件 7.3 の「今の行と同じく扱う」に沿うが、要件 7.5 の「薄れの長さを超えて持ち続けない」を、隠れている間は「描かず起こさない」と読む。
-5. **触るファイルの一覧の外と、写しの印**: brief の一覧の外で `actor_decoration.rs`（1 行・`ResolvedBalloonText` の唯一の作り手）と `scroll_marker.rs`（`is_manual` の 1 関数）を触る。起こしの口が台帳を読むために `ActorRender` に写しの印を置くのは、`surface.rs`（一覧の外）に `LineNodes` を読む不変の口が無いためである。`surface.rs` に 1 関数（`fn lines(&self) -> &LineNodes`）を足してよければ、写しの印を置かずに台帳を直に読める（持ち主が 1 つになる）。
-6. **置き直しの最中の薄れている行**: 仮置きは、定義・`validrect`・書体・書字方向の替わりで行を置き直したフレームでも、薄れている行は面の中の同じ位置に、凍った絵のまま期限まで薄れ続ける（送りの位置が動けば据え直す）。代案は、置き直しのフレームで消す形（押し出し以外の替わりでは薄れを続けない）。要件は置き直しで新しく薄れさせないこと（5.3）だけを決めている。拡大率・装置・合成の色空間の替わりは描き手ごと作り直すので、どちらの形でも消える。
+1. **起こしの口は台帳を直に読む**: 描き手に写しの印を置かず、`surface.rs` に不変の読み口 `TextSurface::lines` を 1 つ足して、`gate_time` が `LineNodes::is_fading()` を読む（持ち主は台帳 1 つ）。消去の要求の間は台帳を数えない。brief の触るファイルの一覧の外で `surface.rs`・`actor_decoration.rs`・`scroll_marker.rs` を触る（ウェーブ C40 のほかの spec と重ならない）。
+2. **押し出しの時刻は送りの段の表で求め、配置のやり直しに上限を付ける**: 送りの位置が変わる塊の境を二分探索で求め、そのフレームの中で塊の位置を使い回す。上限は「境の数 × log2(塊の数)」。送りの位置が戻る塊を見たフレームだけ 1 つずつ配置し直す。
+3. **wintf の自動の昇格は wintf の形の見分けに任せる**: 画素の檻 20 に上がる相と戻るフレーム 2 つを入れて固定する。檻が組めないか赤なら、実装の中で薄れている行をまとめの節（`VisualGroup`）の下に置いて上げない形へ切り替える（開発者の裁定を待たない）。
+4. **1 フレームに 2 回以上の押し出し**: 押し出された行は、その行を押し出した字の塊の 1 つ前の段の位置（要件の「押し出しの直前」）に置く。一度も描かなかった行は薄れさせない。要件 9.1 を「押し出しの直前」の言い方に合わせた。
+5. **隠れている場所の薄れている行**: 隠れている間は節のまま残し、描かず、そのためにフレームを起こさない。次の提示（また見えたフレーム・消去・片付け）で、wintf が描く前に期限の来た行を消す。要件 7.5 をこの形に合わせた。
+6. **置き直しのフレームで消す**: 配置の入力（定義・`validrect`・書体・書字方向）か消した回数が前のフレームと違うフレームでは、薄れている行を全部そのフレームで消す（要件 7.6）。拡大率・装置・合成の色空間の替わりは描き手ごと作り直すので、同じく消える。
 
 ## Supporting References
 
