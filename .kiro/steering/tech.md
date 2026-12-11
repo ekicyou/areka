@@ -109,12 +109,13 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 
 #### フルテスト（`tools/test-all.ps1`＝完了ゲートの正本・2026-09-24）
 
-ワークスペース全体の合否は `pwsh -NoProfile -File tools/test-all.ps1 [-Format] [-License]` 1 本で判定する（`kiro-complete` はアーカイブをコミットした後に `-Format -License` で 1 回だけ裏で呼び、その待ち時間に文書更新を並行する。`-Format` は先に `cargo fmt --all` で整形し、`-License` は最後に `cargo deny check` と `cargo about generate` を直列で回す。末尾の一覧に検査したコミットと、始めた時点の未コミットの変更の件数が出る）。素の `cargo test --workspace` では足りない理由と、スクリプトが守っていること:
+ワークスペース全体の合否は `pwsh -NoProfile -File tools/test-all.ps1 [-Format] [-License]` 1 本で判定する（`kiro-complete` はアーカイブをコミットした後に `-Format -License` で 1 回だけ裏で呼び、その待ち時間に文書更新を並行する。`-Format` は先に `cargo fmt --all` で整形し、`-License` は検査の組の最後に `cargo deny check` と `cargo about generate` を回す。末尾の一覧に検査したコミットと、始めた時点の未コミットの変更の件数が出る）。素の `cargo test --workspace` では足りない理由と、スクリプトが守っていること:
 
 - **x64 のテストが i686 の成果物を要する**: host-32 の e2e は i686 の helper exe を別プロセスで起こし、i686 の偽 `shiori.dll` を読ませる。成果物が無いと「先にビルドせよ」で **panic する**（黙って飛ばさない設計）。スクリプトは `rustup target add` と i686 ビルド（helper・偽 DLL）と、今の機械の arch の helper の明示のターゲットでのビルドを先に行う
 - **i686 でしか走らないテストがある**: in-process で i686 DLL を読むテストは x64 では理由付き `ignore`。`--target i686-pc-windows-msvc` で host-32 系（`-helper`・`-ipc`）を別に回す
 - **判定は終了コードで行う**: `| Select-String` で絞ると終了コードが失われ赤でも通って見える。`--no-fail-fast` で最初の赤いバイナリの後ろも回し、段ごとの合否を最後に一覧する
-- **重いビルドを同時に走らせない**: `-j 4`（ページング不足 os error 1455 の回避）。`cargo deny`／`cargo about` はテストと並べると rustc がメモリ不足で落ちるので最後に直列
+- **重いビルドを同時に走らせない**: `-j 4`（ページング不足 os error 1455 の回避）。`cargo deny`／`cargo about` を含む検査は、x64 のビルドと並べると rustc がメモリ不足で落ちるので、ビルドが済んでから起こす
+- **ビルド → テスト ∥ 検査**: 段 `build x64 tests`（`cargo test --workspace --no-run -j 4`）の後に、テストでない検査（`fmt --check`・束縛の 2 段・道具の検査・`-License` の 2 段）を `-ChecksOnly` の別のプロセスで裏に起こし、テストの実行と並べる（検査の組の中は直列・低い優先度・記録は `target/test-all/checks.log`）。段 `wait for checks` が終わりを待ち、合否を末尾の一覧へ混ぜる。i686 のテストは、x64 のテストが起こしている最中の helper の exe を建て直しうるので、テストの組に直列で残す。下の各段の「後」「前」は組の中の順
 - 実物の SHIORI・実機サインオフ用のテストは環境変数（`AREKA_EMO2_REAL_RUN`・`AREKA_SHIORI_PASTA_DLL` など）が無ければ飛ばす＝フルテストの対象外。ネットへ出るテストは常時テストに入れない（通信するのはテストの前の段 `sample fetch` だけで、テストは通信しない）
 - **URL の行の検体は先に取り寄せる**（2026-10-19 `areka-P0-sample-url-fetch`）: 最初の段 `sample fetch`（`tools/sample-fetch.ps1`）が URL の行の書庫を置き場へ取り寄せる。失敗したら `sample fetch` を FAIL として載せ、`cargo test` を回す段（`x64 workspace tests`・`i686 tests (host-32)`）を `skipped (sample fetch failed)` として回さず、ほかの段は回して終了コード 1 で終わる（段 `dola toml feature tests` は検体を使わないので取り寄せが赤でも回る）。段 `sample fetch check`（`tools/sample-fetch.ps1 -SelfTest`・ネットを使わない）はほかの道具の自分の検査と並ぶ
 - **段 `dola toml feature tests`**（`cargo test -p dola --features toml --no-fail-fast -j 4`・`x64 workspace tests` の直後・ネットを使わない）: 全体テストは任意の機能を有効にしないので、`dola` の機能 `toml` の下のテスト（TOML の往復と境界）を名指しで回す（2026-11-13 `dola-yaml-backend`）
