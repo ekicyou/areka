@@ -1758,7 +1758,7 @@ pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -TraceMinutes
 
 ## 22. 待機のトークの伸びを 15 分で測る仕掛け（talk-rig・spec idle-talk-growth）
 
-トークあり（間隔 10 秒。`-WithStack` は 6 秒）とトークなし（間隔 86400 秒）の 13 分の走り（`-Profile rig`）を同時に起こし、トーク 1 回あたりに
+トークあり（間隔 10 秒。`-WithStack` も同じ）とトークなし（間隔 86400 秒）の 13 分の走り（`-Profile rig`）を同時に起こし、トーク 1 回あたりに
 残る量・トークによらない 1 分あたりの増え・残る段の数を出します。判定に使う走りではありません（判定は 1 時間の走り・第 19 節）。
 机・静寂の確かめは使いません（メモリだけの観測）。xperf は仲介役（第 20 節 `-Broker`）が起こすので昇格は要りません。
 
@@ -1766,7 +1766,8 @@ pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -TraceMinutes
 # 1 回（約 15 分）。-BinDir は areka.exe・areka.pdb・areka-shiori-host.x86.exe の組のフォルダ
 pwsh -NoProfile -File <worktree>\tools\perf\talk-rig.ps1 -BinDir <dir> -Name exe-base [-HourPerTalkKb 6.8]
 
-# 帰属のための経路つきの短い記録（温め 4 分のあと窓 2 分＝記録は起動から 5〜7 分・トークの間隔 6 秒・トークありの走りだけ。
+# 帰属のための経路つきの短い記録（温め 4 分のあと窓 2 分＝記録は起動から 5〜7 分・トークの間隔 10 秒・トークありの走りだけ。
+# 間隔は pasta の下限（virtual_dispatcher.lua の resolve が 10 秒未満を 10 へ上げる）より短くできない。
 # 段の数は出さず、`heap-map.py --run-dir <on>` で読んで出力先 `<on>\heap-map` を示す。-TalkOnly・-OffRun・-HourPerTalkKb とは組めず exit 3）
 pwsh -NoProfile -File <worktree>\tools\perf\talk-rig.ps1 -BinDir <dir> -Name stack-1 -WithStack
 

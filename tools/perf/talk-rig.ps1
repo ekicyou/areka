@@ -18,7 +18,7 @@ talk-rig.ps1 — 待機のトークの伸びを 15 分で測る仕掛けを 1 �
 走りはメモリだけの観測で、静寂の確かめ・机を使わない。xperf の記録の止めは heap-trace.ps1 が必ず行う。
 
 選び:
-  -WithStack      経路つきの記録（-DelayMinutes 4 -TraceMinutes 2・トークの間隔 6 秒・-NoStack なし）。トークありの走りだけを起こし、
+  -WithStack      経路つきの記録（-DelayMinutes 4 -TraceMinutes 2・トークの間隔 10 秒・-NoStack なし）。トークありの走りだけを起こし、
                   heap-map.py --run-dir で読む（talk_rig.py は起こさない）。HEAP-MAP RESULT の行をそのまま出し、
                   最後の行は TALK-RIG RESULT code=<n> name=<名> mode=stack heap_map_code=<n> heap_map=<dir>。
                   -TalkOnly・-OffRun・-HourPerTalkKb とは組めない（with_stack_single_run・終了コード 3）
@@ -55,8 +55,8 @@ $PSNativeCommandUseErrorActionPreference = $false
 
 $EXIT_OK = 0; $EXIT_FAILED = 1; $EXIT_BAD_ARGS = 3; $EXIT_MISSING = 4
 
+# pasta の virtual_dispatcher.lua の resolve が talk_interval_min／max を 10 秒未満なら 10 へ上げるので、これより短くできない
 $TALK_ON_SEC   = 10
-$TALK_STACK_SEC = 6
 $TALK_OFF_SEC  = 86400
 $GHOST_DIR     = 'ghost\emo2'
 $BALLOON_DIR   = 'balloon\emo2-kakukaku'
@@ -142,12 +142,6 @@ function New-BinCopy {
     foreach ($f in $BIN_SET) { Copy-Item -LiteralPath (Join-Path $Bin $f) -Destination $Dest }
 }
 
-function Get-OnTalkSeconds {
-    param([switch]$Stack)
-    if ($Stack) { return $TALK_STACK_SEC }
-    return $TALK_ON_SEC
-}
-
 function Get-TraceArguments {
     param([string]$Script, [string]$Bin, [string]$Ghost, [string]$Out, [switch]$Stack)
     $window = if ($Stack) { @('-DelayMinutes', '4', '-TraceMinutes', '2') } else { @('-DelayMinutes', '2', '-TraceMinutes', '6', '-NoStack') }
@@ -211,8 +205,6 @@ function Invoke-SelfTest {
         Check 'on_keys_replaced' (([regex]::Matches($onText, '(?m)^talk_interval_m(in|ax) = 10\r?$')).Count -eq 2 -and -not $onText.Contains('= 180') -and -not $onText.Contains('= 300'))
         Check 'on_other_section_kept' ($onText.Contains("[other]`r`ntalk_interval_min = 5"))
         Check 'on_other_keys_kept' ($onText.Contains('hour_margin = 30') -and $onText.Contains('name = "emo2"'))
-        Check 'on_talk_sec_plain_10' ((Get-OnTalkSeconds) -eq 10)
-        Check 'on_talk_sec_stack_6' ((Get-OnTalkSeconds -Stack) -eq 6)
         Check 'on_save_removed' (-not (Test-Path -LiteralPath (Join-Path $on (Join-Path $GHOST_DIR $PASTA_SAVE))))
         $off = Join-Path $tmp 'ghost-off'
         Check 'copy_off_ok' (New-GhostCopy $src $off $TALK_OFF_SEC)
@@ -317,7 +309,7 @@ $offDir = if ($OffRun) { [System.IO.Path]::GetFullPath($OffRun).TrimEnd('\') } e
 $null = New-Item -ItemType Directory -Path $out
 $copyOk = $true
 New-BinCopy $BinDir (Join-Path $out 'bin-on')
-$copyOk = (New-GhostCopy $SourceGhost (Join-Path $out 'ghost-on') (Get-OnTalkSeconds -Stack:$WithStack)) -and $copyOk
+$copyOk = (New-GhostCopy $SourceGhost (Join-Path $out 'ghost-on') $TALK_ON_SEC) -and $copyOk
 if (-not $noOffRun) {
     New-BinCopy $BinDir (Join-Path $out 'bin-off')
     $copyOk = (New-GhostCopy $SourceGhost (Join-Path $out 'ghost-off') $TALK_OFF_SEC) -and $copyOk

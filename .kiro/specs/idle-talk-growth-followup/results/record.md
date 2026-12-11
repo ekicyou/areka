@@ -5,14 +5,34 @@
 | 名前 | 実行体（sha256・commit） | 窓 | 窓の中のトーク | 失った buffer／event | 結果の行 |
 |---|---|---|---|---|---|
 | `heap-base` | `exe-base`（`d7cc8c60…`・`1387c3da`） | 記録の始め 01:53:40.665Z（tracestats）〜止めの頼み 01:58:52.409Z（起こし 01:53:45.289Z・起動 01:48:21.097Z から止めの頼みまで 10.5 分） | 止めの頼みまでは 31 回（01:53:47〜01:58:47 の `steady_talk`。間隔 10 秒の検体の写し）。止めの遅れで ETL のヒープの出来事は 366.5 秒（01:59:47Z ごろ）まで続き、読みが窓の中に数えたトークは 35 回（talk_id 31〜65・01:53:47〜01:59:27） | 0／0 | `TALK-RIG RESULT code=1 name=heap-base mode=stack reason=heap_map_failed heap_map_code=1`（読みの入口の関数名の定数が未着地で止まった。ETL は残した）。直した読みで読み直した結果（`on\heap-map-sym1`）: `HEAP-MAP RESULT code=0 steps=12 areka_steps=9 external_steps=1 unpinned_steps=8 no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none no_stack_mode=0 talks=35 survivors=2416 growing_groups=25 growing_live_groups=5 growing_areka_groups=21 high_water_groups=159 prewindow_frees=26928 prewindow_frees_unknown=1589 read_sec=1865.0` |
+| `heap-final` | `exe-final`（`af10dde3…`・`fe59d0c4`） | 記録の始め 07:47:45.536Z（tracestats）〜止めの頼み 07:49:59.524Z（起こし 07:47:46.247Z・起動 07:42:42.100Z から止めの頼みまで 7.3 分） | 止めの頼みまでは 13 回（talk_id 30〜42・07:47:51〜07:49:51 の `steady_talk`）。止めの遅れで ETL のヒープの出来事は記録の止め 07:51:51.288Z まで続き、読みが窓の中に数えたトークは 21 回（talk_id 30〜50・07:47:51〜07:51:11） | 0／0 | `HEAP-MAP RESULT code=0 steps=6 areka_steps=6 external_steps=0 unpinned_steps=1 no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none no_stack_mode=0 talks=21 survivors=2182 growing_groups=21 growing_live_groups=4 growing_areka_groups=14 high_water_groups=183 prewindow_frees=15355 prewindow_frees_unknown=1369 read_sec=572.5`／`TALK-RIG RESULT code=0 name=heap-final mode=stack heap_map_code=0 heap_map=…\heap-final\on\heap-map` |
 
 - `heap-base` の補い: 1 本目の起こしは検体（`target\nar-samples\manual\emo2`）が無く `code=3` で走らずに止まった（`cargo run -p sample-ghost-kit --bin nar-sample-path -- emo2` で作って起こし直した）。`trace_stop_utc` 02:05:28.642Z は仲介役の止めと ETL の合わせ（merge）の終わりの時刻で、記録の出来事は止めの頼みの直後で終わる。走りの終わりの読みは `SCANNED lines=134481721 sec=1729.4 cpu_sec=973.5` まで進んだ。
+- `heap-final` の補い: `talk-rig.ps1 -BinDir <exe-final> -Name heap-final -WithStack` の 1 本（出力 `target\perf\talk-rig\heap-final\on\`）。`heap-trace.txt` は `HEAP-TRACE RESULT code=0`・`talk_done_seen = True`・`runner_exit_code = 0`、`run-meta.txt` は `areka_exit_code = 0`・`git_dirty_files = 0`・`exe_sha256` が `exe-final` の `areka.exe` と一致。読みの時刻の合わせは `alignment source=tracestats … zero_checked=1 markers=20 offset_ms=0.000`（`heap-map-survivors.txt` の頭）。欠け: 失った buffer／event 0／0・`missing=none`・`no_stack_steps=0`、窓の中のトークは設計の下限（c0 と窓の中のトーク 3 回以上）を超える。
+  - トークの間隔: 検体の写しの `ghost\master\pasta.toml` は `talk_interval_min = 6`・`talk_interval_max = 6` だったが、`run.log` の `steady_talk` の始まりは 10 秒ごと（07:47:51.080・07:48:01.080・07:48:11.083 …）で並んだ。始まりから `steady_talk_done` までは 4.4〜6.8 秒、終わりから次の始まりまでは 3.2〜5.7 秒（talk_id 30〜34 で見た）。10 秒ごとになった原因: pasta の `vendors\pasta\crates\pasta_lua\pasta_scripts\pasta\shiori\event\virtual_dispatcher.lua` の `resolve` が `talk_interval_min`／`talk_interval_max` を `math.max(10, 値)` で返し、10 秒未満の値を 10 へ上げる（写しの検体の `profile\pasta\pasta_scripts\pasta\shiori\event\virtual_dispatcher.lua` も同じ）。写しの 6 は黙って 10 になった。
+  - 走りの終わりの読み: `HEAP-MAP SCANNED lines=99257840 sec=553.3 lines_per_sec=179404 cpu_sec=328.9`。
 
 実行体の組:
 - `exe-base`（`target\perf\talk-rig\exe-base\`）: 組んだ commit `1387c3dabb2254f66b159f62724a5e427ac9d5ed`（今の main `c742bb6ff` を含む枝の先頭。製品のコードは main と同じ）。作業木の根で `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` を環境変数だけで与え、`cargo build -p areka --release` と `cargo build -p areka-shiori-host --release --target i686-pc-windows-msvc`。`Cargo.toml`・`Cargo.lock` は変えていない。
   - `areka.exe` `d7cc8c60662eb687d7a0781d850f3341e387a50934ad154e588d6f644558f508`
   - `areka.pdb` `a3ad21c775485fd15b59c44940af9b693ba98fbb0f997a924da8fa739f8f28a6`
   - `areka-shiori-host.x86.exe` `447168d547283a37733c0209d433689cef785be85c0193d842831051edaf640d`
+- `exe-final`（`target\perf\talk-rig\exe-final\`）: 組んだ commit `fe59d0c4d0f8380929222a2d2ff9ee0c6290f4eb`（製品のコードは 8.2 の `f34f65315` に doc コメント 1 つを足したもの。8.3 は `cfg(test)` のコードだけ）。組み方は `exe-base` と同じ（作業木の根・`CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` を環境変数だけで与え、`cargo build -p areka --release` と `cargo build -p areka-shiori-host --release --target i686-pc-windows-msvc`）。x86 の host は組み直しの要が無く、sha256 は `exe-base` と同じ。`Cargo.toml`・`Cargo.lock` は変えていない。`sha256.txt`・`commit.txt` を同じフォルダに置いた。
+  - `areka.exe` `af10dde3c23a3af47bccd66019c38dc62641411ff27cc44520021009ae091de0`
+  - `areka.pdb` `39469b452a4750ac410e2b7e27f594e48283d10e910fe2b2a1c7a0e3a432e251`
+  - `areka-shiori-host.x86.exe` `447168d547283a37733c0209d433689cef785be85c0193d842831051edaf640d`
+
+### `heap-final` の直した相手の数（9.2 の材料・判定はしない）
+
+読んだ所: `target\perf\talk-rig\heap-final\on\heap-map\heap-map-survivors.txt` の `survivor` の行（古い範囲を含めた生き残り 2,182 行）を大きさで選び、各行の `stack=` の経路を `heap-map-stacks.txt` で引いて、経路に含まれる名（`igdgmm64`・`igd10umt64`・`d2d1.dll`・`d3d11`・`render_surface`・`SurfaceComposite::new`／`shift`／`present`・`sync_lines`・`create_bitmap`）で分けた。周期は 0〜21（周期 1〜21＝talk_id 30〜50、止めの頼みの後の最初のトークは周期 14＝talk_id 43）。
+
+- 479 B（項目 3・直す相手 3・4）: 7 個・どれも `range=old`・areka-called。経路はどれも `render_surface` → `SurfaceComposite::new` → `create_bitmap` → d2d1 → d3d11 → `igd10umt64xe.dll`（stack 1094）。周期 4・6・7・9・14・19・20 に 1 個ずつ（最後の 2 周期 20・21 を除くと 6 個）。`SurfaceComposite::shift` の経路の 479 B は 0 個。`heap-map-talks.txt` のまとめの行は `group label=growing class=areka-called size=479 present=7 count=7 bytes=3353`。
+- 87 B（直す相手 1・2）:
+  - `render_surface` の経路（直す相手 2）: 15 個（`range=old` 12・`new` 3、stack 756・757・758 の 3 本に同じ周期で並ぶ）。周期は 19・20・21 だけ（old 19×3・20×6・21×3、new 20×3）。
+  - `sync_lines` の経路（直す相手 1）: 50 個（old 38・new 12）。周期 2〜20。
+  - 経路に名の無い d2d1・d3d11・ドライバの 87 B: 4 個（old・周期 2・2・3・3）。
+- 32／56 B（直す相手 2 の `igdgmm64.dll`）: `igdgmm64` を含む経路は 32 B 2 個（old・周期 8・8）と 56 B 2 個（old 1・new 1・どれも周期 8）。どれも `render_surface` の経路。ほかに `igdgmm64` を含まない `render_surface` の経路の 32 B が 周期 19〜21 に 55 個（`igd10umt64` を含む 40 個ほか）在る。
+- 224 B（直す相手 1 の D2D の物）: `sync_lines` の経路 11 個（old・周期 1・2・4・7・13・14×4・17・20）、`render_surface` の経路 3 個（old・周期 19・20・21）、経路に areka の名の無い d2d1 の 3 個（old・周期 19・20・21）。
 
 ## 2. 読みの速さ
 
@@ -25,6 +45,7 @@
 | ⑶ | 今の読み（入口＋核、記号つき）。`HEAP-MAP SCANNED lines=134481721 sec=1729.4 cpu_sec=973.5` | 1729 |
 
 - ⑶ の測り直し（直した読み・`--run-dir` つき・出力先 `on\heap-map-sym1`）: `HEAP-MAP SCANNED lines=134481721 sec=1760.0 lines_per_sec=76411 cpu_sec=1034.8`、`read_sec=1865.0`。裁定により分かれ道 S・P は当てない（5.2・5.3 は実施せず、5.4 は閉じる）。後の記録（窓 2 分・間隔 6 秒）の読みの秒は `heap-final` で測って書く。
+- 新しい形（窓 2 分）の読み＝`heap-final`（dumper の行 99,257,840 行）: `HEAP-MAP SCANNED lines=99257840 sec=553.3 lines_per_sec=179404 cpu_sec=328.9`、`read_sec=572.5`。裁定の読み替えた目標（約 10 分＝600 秒）の内。`heap-base` の測り直し（`read_sec=1865.0`・`lines_per_sec=76411`・`cpu_sec=1034.8`）に比べ、行は 0.74 倍、`read_sec` は 0.31 倍。
 - ⑵ が 300 秒以上なので、分かれ道 S も P も当てずに開発者の裁定を仰いだ（2026-12-11）。記号を外しても dumper の流しだけで 1467 秒あり、入口の解きを軽くする P も記号を後から解く S も、この床より速くはならない。
 - 記号なしの dumper の `Stack` の行の形（分かれ道 S の読み方の前提）:
   `Stack, TimeStamp, ThreadID, No., Address, Image!Function` の `Image!Function` が `ntoskrnl.exe!0xfffff8079d54d834` のように「像の名!番地」になる。像の名はそのまま出るので種別（`classify`）は記号なしでも決まり、関数の名は像の読み込みの番地から相対の番地を出して DbgHelp で解くことになる。
@@ -341,6 +362,8 @@
 - 2026-12-11 項目 2 の細かい確かめは、ETL を全部読まず、0.9 秒の書き出しを 1 つ足した（`target\perf\task72\r218.txt`・ETL の 217.9〜218.8 秒・記号なし・約 1 分）。項目 1 の `r113.txt` と合わせて、ドライバのスレッドの組 9 組が区間の中で解放されず生き残りに居ることを確かめた。
 - 2026-12-11 項目 2 の数の直し（レビューの差し戻し）: ⑴ `r113.txt` の DComp の描きの塊 11 回のうち「6 回に組が続いた」は、20 ms の窓が重なって 2 組を 2 回ずつ数えていた。区間の組は 4 組だけで、組をすぐ前の塊 1 つにだけ帰すと続いたのは 4 回・続かなかったのは 7 回（4 節・8 節）。判定は変わらない。⑵ 段の塊の `LIVE` の「256 B 94 個」はスレッド 1316 の 92 個に直した（残る 2 個はスレッド 14984 の `D3DCompiler_47.dll` で ⑶）。⑶ 段 7 の留め具の `igd10umt64xe.dll!…f464` の 93 個 26,928 B は 256 B×92（23,552 B）と周期 29 の 3,376 B 1 個で、2 節の段 7 の行と 5 節の ⑴・⑵ の行を合わせた。
 - 2026-12-11 項目 3 の帰属の決め（推奨案で決めた）: ⑴ 479 B は周期 0〜33 で 24 個（601 が 15・540 が 9）がほぼまっすぐ増え、解放が見えないので「増えている」とし、上流の 479 B と同じ扱いで直す相手（絵の作りを減らす）にした。⑵ 経路 540 はインライン化で `reuse` と `shift` を名で分けられないため、生き残り 9 個すべての確保の前後を確かめた（`target\perf\task75\s<ms>.txt` の前後 23 ms の書き出し 8 本・1 本 約 1〜2 分と、項目 1 の `r113.txt`。601 の確かめの 2 本と 0.9 秒の `r77.txt` を足して、この項目で書き出したのは 11 本）、計画の後・写しの前の絵の作り（写しの残しの印 1 B の後）であることから 9 個とも `shift` と決めた。⑶ 経路 601 の持ち主を自動の上げ下げの節と読んだのは、新しい入れ物の次の回に上げ下げの係が相の移りの名を書き出す並び（3 本）とソースの道（戻しで部品ごと外す・上げで空の部品を入れる）による推定で、どの節かは記録から決められない（その係の記録は `debug!` で走りのログに出ていない）。入れ物が落ちた道も、戻しで部品を外す道か、上げた節（バルーンの行の節 `emo-text-line` ほか）の despawn かを記録から分けられない（ETW の確保の記録は大きさだけで、名の中身も entity の番号の使い回しも出ない）。直しは節も落ちた道も決めなくても効く形にした。⑷ 直しの形は ⑵ 上限つきの使い回しで、`SurfaceGraphics` の部品のフック `on_discard`（bevy_ecs 0.20.1。`remove`・`despawn`・上書きの `insert` のどれでも値が消える前に呼ばれることを registry の写しで確かめた）で、外す道でも消す道でも入れ物と控えを装置ごとの共有の控えへ移す。`sync_surface_owner_parts` の中だけで移す形は取らない: despawn の道を受けられないため。フックは `DeferredWorld` の `get_mut` と `get_resource_mut` を順に使い、装置に触らない（装置の合いは取る側の `made_by`、失いと作り直しで控えを空にする）。これで `visual/systems.rs` と `areka-emo-text` のファイルを触らずに済み、同じウェーブの `balloon-scroll-fade` と重ならない。戻した節の入れ物を持ち続ける案（部品を外さない）は取らない: 戻した節が絵を持ち続けると上限が節の数になり、戻しの意味（描画面を手放す）を変え、despawn の道も受けられないため。⑸ 3・4 は 2 と同じ合成の道なので 8.2 で 1 つの直しにまとめる。
+
+- 2026-12-11 トークの間隔の決め: 裁定の 6 秒は届かない（pasta の `virtual_dispatcher.lua` の `resolve` が `talk_interval_min`／`max` を 10 秒未満なら 10 へ上げる）。経路つきの走り（`-WithStack`）はトークの間隔 10 秒・窓 2 分のままとし、`talk-rig.ps1` の 6 秒の値（`$TALK_STACK_SEC`・`Get-OnTalkSeconds`）を外してトークありの走りと同じ 10 秒を写すようにした。`heap-final`（窓の中のトーク 21 回）は欠けが無いのでそのまま使い、走り直さない。
 
 ## 10. 開発者へのコマンド
 
