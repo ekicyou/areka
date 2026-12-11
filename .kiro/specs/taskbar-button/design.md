@@ -126,7 +126,7 @@ crates/areka-session/src/
 - `crates/areka/icon/README.md` — 資源の番号の表の注記「まだ読むコードは無い」を「組の 1 番はタスクバーのボタンのアイコンとして `taskbar_button.rs` が引く」に直す（組の 2 番の注記はそのまま）。
 - 本体に足すソースファイルの数を数える層の検査があれば、その一覧と数の行（要件 8.5 の例外）。
 
-**束縛に足す名前**（`areka.txt` の `--filter`）: `GetModuleHandleW`・`GetSystemMetricsForDpi`・`ICON_BIG`・`ICON_SMALL`・`IMAGE_ICON`・`LoadImageW`・`SM_CXICON`・`SM_CYICON`・`SM_CXSMICON`・`SM_CYSMICON`・`WM_SETICON`・`WS_EX_APPWINDOW`・`WS_EX_TOOLWINDOW`（試験が「持たない」を確かめる）・`WS_MAXIMIZEBOX`・`WS_MINIMIZEBOX`・`WS_THICKFRAME`（試験が「持たない」を確かめる）・`WS_POPUP`・`WS_SYSMENU`・`WS_VISIBLE`。`LoadImageW` の旗の型が要れば `IMAGE_FLAGS` の使う変種だけ。lib の束縛の「使っていない名前の警告 0」の決まりに従い、`src` の単体の試験だけが使う名前は数と名を記録する。
+**束縛に足す名前**（`areka.txt` の `--filter`）: `GetModuleHandleW`・`GetSystemMetricsForDpi`・`ICON_BIG`・`ICON_SMALL`・`IMAGE_ICON`・`LoadImageW`・`SM_CXICON`・`SM_CYICON`・`SM_CXSMICON`・`SM_CYSMICON`・`WM_SETICON`・`WS_EX_APPWINDOW`・`WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST`（試験が「持たない」を確かめる）・`WS_MAXIMIZEBOX`・`WS_MINIMIZEBOX`・`WS_THICKFRAME`（試験が「持たない」を確かめる）・`WS_POPUP`・`WS_SYSMENU`・`WS_VISIBLE`。`LoadImageW` の旗の型が要れば `IMAGE_FLAGS` の使う変種だけ。lib の束縛の「使っていない名前の警告 0」の決まりに従い、`src` の単体の試験だけが使う名前は数と名を記録する。
 
 ## System Flows
 
