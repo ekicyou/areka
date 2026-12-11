@@ -6,15 +6,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tracing::warn;
 use windows_core::{Interface, PCWSTR, w};
 
-use crate::api::ScreenPoint;
+use crate::api::{PopupBounds, ScreenPoint};
 use crate::bindings::{
     ContentSizePolicy, CreateWindowExW, DefWindowProcW, DesktopWindowXamlSource, DestroyWindow,
-    GetModuleHandleW, Grid, HINSTANCE, HWND, HWND_TOPMOST, HorizontalAlignment,
-    IDesktopWindowXamlSource2, IFrameworkElement, IPanel, LPARAM, LRESULT, LWA_ALPHA,
-    RegisterClassExW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SetLayeredWindowAttributes,
-    SetWindowPos, ShowWindow, UINT, UnregisterClassW, VerticalAlignment, WM_CLOSE, WNDCLASSEXW,
-    WPARAM, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
-    WS_POPUP, WindowId,
+    ERROR_FILE_NOT_FOUND, ElementTheme, GetModuleHandleW, Grid, HINSTANCE, HKEY_CURRENT_USER, HWND,
+    HWND_TOPMOST, HorizontalAlignment, IDesktopWindowXamlSource2, IFrameworkElement, IPanel,
+    LPARAM, LRESULT, LSTATUS, LWA_ALPHA, RRF_RT_REG_DWORD, RegGetValueW, RegisterClassExW,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SetLayeredWindowAttributes, SetWindowPos,
+    ShowWindow, UINT, UnregisterClassW, VerticalAlignment, WM_CLOSE, WNDCLASSEXW, WPARAM,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    WindowId,
 };
 
 const CLASS_NAME: PCWSTR = w!("areka-reactor-host");
@@ -24,7 +25,7 @@ const HOST_SIZE: i32 = 2;
 pub(super) struct XamlHost {
     // Field order is the drop order: the XAML source must go before the window it is sited in.
     _loaded: windows_core::EventRevoker,
-    _source: DesktopWindowXamlSource,
+    source: DesktopWindowXamlSource,
     anchor: Grid,
     window: HostWindow,
 }
@@ -66,7 +67,7 @@ impl XamlHost {
 
         Ok(Self {
             _loaded: loaded,
-            _source: source,
+            source,
             anchor,
             window,
         })
@@ -80,6 +81,25 @@ impl XamlHost {
     /// 土台の窓のハンドル。
     pub(super) fn hwnd(&self) -> HWND {
         self.window.hwnd
+    }
+
+    /// ポップアップを収める範囲を当てる（作業域なら収める・画面全体なら収めない）。
+    pub(super) fn set_popup_bounds(&self, bounds: PopupBounds) -> windows_core::Result<()> {
+        self.source
+            .cast::<IDesktopWindowXamlSource2>()?
+            .SetShouldConstrainPopupsToWorkArea(bounds == PopupBounds::WorkArea)
+    }
+
+    /// Windows の既定のアプリモードを読み、基準の要素の色を当てる。読めなければ既定の色で進める。
+    pub(super) fn apply_app_theme(&self) {
+        let theme = theme_from_registry();
+        let applied = self
+            .anchor
+            .cast::<IFrameworkElement>()
+            .and_then(|element| element.SetRequestedTheme(theme));
+        if let Err(e) = applied {
+            warn!(theme = ?theme, error = %e, "[host::XamlHost] SetRequestedTheme failed");
+        }
     }
 
     /// 土台の窓を前面を取らずに画面の座標へ動かす。
@@ -98,6 +118,39 @@ impl XamlHost {
         }
         .ok()
     }
+}
+
+/// 既定のアプリモード（`AppsUseLightTheme`）の読みの答えを色に直す。
+pub(super) fn theme_from(status: LSTATUS, value: u32) -> ElementTheme {
+    match (status, value) {
+        (0, 0) => ElementTheme::Dark,
+        (0, _) => ElementTheme::Light,
+        _ => ElementTheme::Default,
+    }
+}
+
+fn theme_from_registry() -> ElementTheme {
+    let mut value = 0u32;
+    let mut size = size_of::<u32>() as u32;
+    // SAFETY: `value` and `size` are live locals; RRF_RT_REG_DWORD limits the write to 4 bytes.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+            w!("AppsUseLightTheme"),
+            RRF_RT_REG_DWORD as u32,
+            null_mut(),
+            (&raw mut value).cast(),
+            &mut size,
+        )
+    };
+    if status != 0 && status != ERROR_FILE_NOT_FOUND {
+        warn!(
+            event = "reactor_theme_unreadable",
+            error = %windows_core::Error::from(windows_core::WIN32_ERROR(status as u32)),
+        );
+    }
+    theme_from(status, value)
 }
 
 struct HostWindow {

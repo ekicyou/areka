@@ -3,6 +3,8 @@ use std::cell::RefCell;
 use log_capture_kit::capture;
 
 use super::*;
+use crate::bindings::{ERROR_FILE_NOT_FOUND, ElementTheme};
+use crate::reactor_thread::host::theme_from;
 
 #[test]
 fn a_picked_item_is_selected_once_when_the_menu_closes() {
@@ -116,4 +118,24 @@ fn a_menu_of_only_a_separator_is_not_refused() {
         bounds: crate::api::PopupBounds::WorkArea,
     };
     assert!(!has_no_entries(&menu));
+}
+
+#[test]
+fn app_mode_zero_means_dark() {
+    assert_eq!(theme_from(0, 0), ElementTheme::Dark);
+}
+
+#[test]
+fn app_mode_one_means_light() {
+    assert_eq!(theme_from(0, 1), ElementTheme::Light);
+}
+
+#[test]
+fn a_missing_app_mode_keeps_the_default_theme() {
+    assert_eq!(theme_from(ERROR_FILE_NOT_FOUND, 0), ElementTheme::Default);
+}
+
+#[test]
+fn an_unreadable_app_mode_keeps_the_default_theme() {
+    assert_eq!(theme_from(5, 0), ElementTheme::Default);
 }
