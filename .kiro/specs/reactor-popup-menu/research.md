@@ -190,3 +190,88 @@
 
 - 設計の最初に、調べ 1〜4（キーボード・外の押し・別のアプリへ移る・アクセスキー）を排他テストの机で短く確かめる試し（`AREKA_REACTOR_TRIAL` の筋書きを足す形が近い）を置き、その答えで議題 1〜3 の形を決める。答えが要件か完了 `reactor-foundation` の約束を変えるときは、そこで開発者に戻る。
 - 純粋な部分（計画から記述への写し・`&` の読み解き・結果ごとの道・逃げる条件・旗の寿命）は、実機の答えを待たずに決定論テストで固定できる。
+
+---
+
+# 設計の段の記録（2026-12-11・`kiro-spec-design`）
+
+## 要約
+- **Feature**: `reactor-popup-menu`
+- **Discovery Scope**: Extension（既存の右クリックメニューと完了 `reactor-foundation` の土台を広げる・light discovery）
+- **使ったスキル**: 領域のスキル（`pasta-*`・`perf-loop-iteration` ほか）はこの spec に当たらず、使っていない。`kiro-spec-design` の規則（`design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`）と雛形に従った。
+- **Key Findings**:
+  - 上流 `windows-reactor` 0.101.0 の `transient_menu.rs` は、表示の前に `SetForegroundWindow(host)` を呼び、基準の要素（anchor）に `RequestedTheme` を当て、`IControl::SetIsEnabled`・`MenuFlyoutSeparator`・`MenuFlyoutSubItem` で木を組む。項目の `Click` は根の `Closed` が `live` の旗を倒す前に呼ばれる前提で書かれている（＝`Click`→`Closed` の順を上流も頼っている）。
+  - 右クリックの押しでキャラクターの窓が前面になっているので、areka のプロセスは開く時点で前面の許しを持つ。reactor のスレッドから土台の窓へ前面を移し、閉じた後にキャラクターの窓へ戻す道は、OS の前面の決まりの上では通る見込み（実機の確かめ P1・P11）。
+  - SHIORI へのマウスの知らせは、`areka-input` の `MouseWiring::send_mouse` の 1 か所を必ず通る（移動・出入り・ホイール・クリック・ダブルクリック・ドラッグ）。キーの受け手は本体の `menu/shortcut.rs` の `on_ghost_key_down` だけで、`OnKeyPress` を SHIORI へ送る道は無い。
+
+## 調べの記録
+
+### 上流の同じ仕組み（`transient_menu.rs`）
+- **Context**: 記述の木の組み方・テーマ・前面の扱いの先例。
+- **Sources**: `C:\rust\cargo\registry\src\index.crates.io-…\windows-reactor-0.101.0\src\native\transient_menu.rs`（127〜165 行のテーマ・289〜297 行の項目・325〜385 行の表示）。
+- **Findings**: テーマは `SystemUsesLightTheme`（タスクバー側の色）を `RegGetValueW` で読み、値が無ければ `ElementTheme::Default`。`anchor.SetRequestedTheme`。`SetForegroundWindow(host)` は断られても表示は続ける。`ShouldConstrainPopupsToWorkArea(false)`。
+- **Implications**: areka は要件 A6 に従い「既定のアプリモード」＝`AppsUseLightTheme` を読む（上流と違う値）。当て先は上流と同じ anchor。前面の取り方も上流と同じ。作業域は開くたびに切り替える（上流は固定で false）。
+
+### SHIORI へ届く入力の道
+- **Context**: 要件 4.2（開いている間、キャラクターの窓への押しとキーを SHIORI へ届けない）。
+- **Sources**: `crates/areka-input/src/lib.rs`（`send_mouse`・`on_char_pointer_pressed`）・`click.rs`（`on_char_pointer_released`）・`char_watch.rs`・`drag.rs`・`crates/areka/src/menu/mod.rs`（`on_char_release`）・`menu/shortcut.rs`。
+- **Findings**: マウスの知らせの出口は `send_mouse` 1 つ。押しの控え（`presses`）は押しの受け手で作られ、離しの受け手で取り出されてクリックになる。右の離しは `on_char_release` がクリックの判定 → メニューの引き金の順に呼ぶ。キーの受け手は `on_ghost_key_down`（位置初期化の近道）だけ。
+- **Implications**: 門は 4 か所で足りる: `send_mouse`（全部の知らせ）・押しの受け手（開いている間の押しを「飲む」印）・`on_char_release`（飲んだ押しの離しを、閉じた後に届いてもクリックにもメニューにもしない）・`on_ghost_key_down`。`areka-input` は本体の `MenuDesk` を見られない（依存の向き）ので、門の旗は `areka-input` に置く。
+
+### 結果の受け取り方
+- **Context**: gap 議題 10。
+- **Findings**: `PendingOutcome` に起こしの口は無い。`trial.rs` が「汲む系の後で読む系」の前例。動作（`*_frame.rs`）はどれも塞がない。
+- **Implications**: 系で汲む形を採る。`Foundation` の公開の口は記述の型のほかは変えない。
+
+## 合成（synthesis）
+
+### 一般化
+- 記述の語彙（項目・サブメニュー・区切り線・チェック・使えない印・アクセスキー・収める範囲）は、右クリックメニューと `tasktray-icon` のトレイのメニューの両方の形。語彙は `areka-reactor` の公開の型に置き、計画からの写しと `&` の読み解きは本体に置く（`areka-reactor` は Win32 の綴りを知らない）。トレイも同じ計画から同じ写しを使える。
+- Win32 の道と WinUI3 の道の「閉じた後の仕事」（記録・預かりの捨て・窓の在否・動作）は同じ。`finish` を「記録」と「World への動作」に分け、両方の道が呼ぶ。
+
+### 作るか採るか
+- 見た目・キーボード・アクセスキー・画面の端の反転は WinUI3 の標準（`MenuFlyout`・`AccessKey`・`ShouldConstrainPopupsToWorkArea`）を採る。自前の文字の押しの扱い・自前の位置の計算は作らない（要件 2.5・3.2）。
+- テーマは WinUI3 の `Application` の既定に任せず、開くたびに `AppsUseLightTheme` を読んで anchor に当てる（`Application` のテーマは起動の後に変えられず、走っている途中の切り替え〔要件 1.4〕に追いつかないため）。
+
+### 簡素化
+- 非同期のタスクで待つ形（`foundation.rs` に起こしの口を足す）は採らない。系で汲む。
+- 新しい `Job` も新しい `Foundation` の口も足さない。収める範囲は記述に載せる。
+- 入力の門の旗は `areka-input` のスレッドの局所の値（UI スレッドだけが触る）に置き、`MouseWiring` の作り方と呼び手を変えない。
+- 開いている間の窓の見張りは、読む系が毎刻み `WindowHandle` の在否を見るだけ（窓の閉じの道に口を足さない）。
+- DPI の違う画面への移りの待ち（`XamlRoot.Changed`）は、実機の確かめ P6 で要ると分かったときだけ作る。
+
+## 案の比べ（gap の案 A／B／C）
+
+| 案 | 中身 | 採否 |
+| --- | --- | --- |
+| A | `trigger.rs` に分かれ道と待ちを足す | 不採用: `trigger.rs` が同期と非同期の 2 つの呼ばれ方を抱える |
+| B | 表示の段を新しいファイルに分ける | 一部採用 |
+| C | 写し（純粋）と WinUI3 の段を新しいファイル 2 つへ、Win32 の段は `trigger.rs` のまま | **採用**: `menu/describe.rs`（写し）・`menu/reactor_show.rs`（分かれ道・開く・読む系）。`trigger.rs` は `finish` を分けて両方の道から使う |
+
+## 設計の決め
+
+### 決め: 前面を取って戻す
+- **Context**: 要件 4.5（キーボード）・4.6（閉じたら戻す）・A4。
+- **Alternatives**: ⑴ 取らない（キーが届かない見込み）／⑵ 開くときに土台の窓へ `SetForegroundWindow`、閉じたら戻す（上流と同じ）。
+- **Selected**: ⑵。閉じた時点の前面の窓が reactor のスレッドの窓（土台の窓・メニューの窓）か無いときだけ、開く前の前面の窓へ戻す。利用者が別のアプリへ移って閉じたときは、その新しい前面を奪わない（OPEN QUESTION 1）。
+- **Follow-up**: P1・P3・P11。
+
+### 決め: 入力の門は `areka-input` の局所の旗と「飲む」印
+- **Context**: 要件 4.2・A5。
+- **Selected**: `areka_input::hold`（新しいファイル）。開く時点で門を閉じる取っ手を作り、落とすと開く。閉じている間は `send_mouse` が送らず、押しの受け手は押された釦を「飲む」印に足して控えを作らない。飲んだ釦の離しは、門が開いた後に届いても `on_char_release` で捨てる（クリックにも新しいメニューにもしない）。門が開いている間の新しい押しは、その釦の飲む印を消す（離しを取り逃がした印を残さない）。
+- **Rationale**: Win32 のメニューは開いている間マウスを捕まえるので、キャラクターの窓には移動も押しも届かない。全部の知らせを止めるのが今と同じ。
+
+### 決め: 起動中の待ちも門を閉じる
+- 土台が「起動中」のあいだに開く仕事を送ったときも、送った時点で門を閉じ、結果を読むまで開けない（OPEN QUESTION 2）。
+
+### 決め: 記録
+- `menu_shown` に `via`（`winui3`／`win32`）。WinUI3 の道は仕事を送った時点で出す。逃げたら Win32 の道の `menu_shown`（`via=win32`）がもう 1 行出る。
+- 逃げた記録は新しい語 `menu_fallback`（`reason`）。その起動で最初の 1 回だけ `warn!`・後は `debug!`。「失敗」から逃げたときも数える（OPEN QUESTION 3）。
+- 「失敗」は `menu_display_failed`（`error!`・`via=winui3`・`detail`）。`hresult` の欄は無い（土台の結果が文字列だけを持つ）。
+
+### 決め: チェックは `ToggleMenuFlyoutItem`
+- チェックの付いた項目だけ `ToggleMenuFlyoutItem`（`IsChecked=true`）、ほかは `MenuFlyoutItem`。押すと印が一瞬反転してから閉じる（OPEN QUESTION 5）。
+
+## 危うさ
+- 実機でしか分からない 11 点（P1〜P11）。設計は結果ごとの枝を持ち、P1（キー）・P4（アクセスキー）・P5（画面の端）が標準の作りで満たせないときは、要件に戻る（開発者の裁定）。
+- `reactor_real_run.rs` の在る机の走りは今「前面を取らない」（`foreground_kept=true`）を確かめている。前面を取って戻す形に変えるので、記録の欄と試験を直す。
