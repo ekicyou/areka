@@ -1611,7 +1611,7 @@ release では bevy が部品の名前を伏せ字にします。名前まで見
 # 一度だけ（昇格した PowerShell で）
 & <worktree>\tools\perf\heap-trace-broker-install.ps1
 # 以後は昇格なしで
-pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -OutDir <worktree>\target\perf\idle-memory-growth\heap-N
+pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -OutDir <worktree>\target\perf\heap-trace\heap-N
 ```
 
 ### 取り方（昇格した PowerShell で 1 回打つ）
@@ -1640,7 +1640,7 @@ pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1
 pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -SelfTest
 ```
 
-- 置き場: `<worktree>\target\perf\idle-memory-growth\heap-1\`（走りの出力・`kernel.etl`・`heap.raw.etl`・
+- 置き場: `<worktree>\target\perf\heap-trace\heap-1\`（走りの出力・`kernel.etl`・`heap.raw.etl`・
   まとめた `heap.etl`・pid と記録の始めと終わりの時刻の `heap-trace.txt`）。走りの端末の出力は隣の `heap-1.runner.txt`。
   別の置き場は `-OutDir`（`target\` の下だけ。既に在るフォルダは断る）。
 - 昇格していなければ何も始めずに 5 で終わります。途中の失敗や Ctrl+C でも xperf の記録は止めます。
@@ -1676,7 +1676,7 @@ xperf -stop AreKaHeap -heap -stop -d <heap-1>\heap.etl
 
 ```powershell
 $env:_NT_SYMBOL_PATH   = '<worktree>\target\release'
-$env:_NT_SYMCACHE_PATH = '<worktree>\target\perf\idle-memory-growth\symcache'   # 省くと \SymCache（ドライブの直下）
+$env:_NT_SYMCACHE_PATH = '<worktree>\target\perf\heap-trace\symcache'   # 省くと \SymCache（ドライブの直下）
 xperf -i <heap-1>\heap.etl -symbols -o <heap-1>\heap-stacks.txt -a heap -pid <pid> -stacks so
 ```
 
@@ -1702,6 +1702,9 @@ python <worktree>\tools\perf\heap-map.py <heap-1>\heap.etl --out <worktree>\targ
 # 書き出し済みの dumper の文字から（--dump と --tracestats は組。--out の置き場の縛りは無い）
 python <worktree>\tools\perf\heap-map.py --dump <dumper.txt> --tracestats <tracestats.txt> --out <dir>
 
+# 走りのフォルダ（run.log と heap-trace.txt の在る所）を足すと、トークごとの生き残りと経路も書く（--no-stack とは組めない）
+python <worktree>\tools\perf\heap-map.py <on>\heap.etl --out <on>\heap-map --symbol-path <bin> --run-dir <on>
+
 # 道具の点検（xperf も記録も要らない。0 緑／1 赤。全体テストの段 `perf loop selftest` でも回る）
 python <worktree>\tools\perf\heap-map.py --selftest
 ```
@@ -1710,7 +1713,7 @@ python <worktree>\tools\perf\heap-map.py --selftest
   経路の名前がずれる。省くと環境変数 `_NT_SYMBOL_PATH` があればそれ、無ければ `<worktree>\target\release`。`areka.exe!` のフレームが経路に 1 本も出なければ記号が解けていない。
 - `--step-gap-sec`（既定 5）: 段を分ける間隔。`--bins`（分のコンマ区切り。既定は 2 分ごとと窓の終わり）: Extents の表の区切り。
 - ETL からは dumper の出力を流し読みします（20 分の窓で 10 億行規模のため全部は持たない）。端末には ASCII で、進みの行が高々 2 本と
-  最後の `HEAP-MAP RESULT …` の 1 行だけが出ます。
+  最後の `HEAP-MAP RESULT …` の 1 行だけが出ます。進みの `SCANNED` の行には読みに使った CPU 秒 `cpu_sec` も付きます。
 
 書き出すファイル（`--out` の下・UTF-8・LF。同じ入力なら同じバイト）:
 
@@ -1720,12 +1723,13 @@ python <worktree>\tools\perf\heap-map.py --selftest
 | `heap-map-pins.txt` | 段ごとの帰し方（`attributed=areka`／`external`／`none`）と、留め具（記録の終わりに残る塊）を経路でまとめた数と大きさ |
 | `heap-map-extents.txt` | 区切りごとの `extents_kb`（`HeapExtend` − `HeapContract`。`HeapCommit`／`HeapDecommit` は足さない）と `live_kb` |
 | `heap-map-summary.txt` | 結果の行・入力の種類・段の間隔・区切り・帰し方の規則・出来事の種類ごとの件数 |
+| `heap-map-survivors.txt`・`heap-map-talks.txt`・`heap-map-stacks.txt` | `--run-dir` のときだけ。生き残った塊・トークごとのまとめ・経路 |
 
 - 分類（`class=`）: `areka`（確保の口の直上が areka のコード）・`areka-called`（areka の呼出の先で、外のライブラリが確保した塊）・
   `external-thread`（areka のフレームが無い。GPU ドライバなど）・`unknown`（経路が採れなかった塊。帰し方では areka に数える）。帰し方は、留め具が在ればそれ、無ければ範囲が最も埋まった時点の塊で決める。
 - 終了コード: 0 読めた／1 xperf が非 0・記録が読めない／3 引数の誤り（`--out` が在る・ETL からの `--out` が `target\` の外・
   `--dump` に `--tracestats` が無い など）／4 地図に要る出来事の欠け（`HeapAlloc`／`HeapFree`／`HeapExtend`／`HeapContract`／`Stack` の
-  頭の行が無い、または `HeapAlloc`・`Stack` が 0 件）か、失った buffer・event が 0 でない（ファイルは書かない）。
+  頭の行が無い、または `HeapAlloc`・`Stack` が 0 件）か、失った buffer・event が 0 でない（ファイルは書かない）。`--run-dir` では記録の始めの時刻・トークの印・時刻の合わせ・窓の中のトークが読めないとき（`missing=` に `etl_start_time`・`talk_marks`・`time_alignment`・`talks_in_window` など）も 4。
 - `--no-stack`: 呼出スタックを取らない記録（`heap-trace.ps1 -NoStack`）を読む。`Stack` を要る種類と 0 でない種類から外す。
   段と Extents と留め具の数は同じ規則で出すが、帰し方は全部 `(no stack)` になるので、`areka_steps` は段の数として読み、帰属には使わない。
 - 最後の行: `HEAP-MAP RESULT code=<n> steps=… areka_steps=… external_steps=… unpinned_steps=… no_stack_steps=… lost_buffers=… lost_events=…
@@ -1734,6 +1738,7 @@ python <worktree>\tools\perf\heap-map.py --selftest
   - `unpinned_steps`: 範囲に入った塊が記録の終わりまでに全部解放され、留め具が 0 の段（帰し方は範囲が最も埋まった時点の塊で付く）。
   - `no_stack_steps`: 帰し方に使う塊に `unknown`（経路が採れなかった塊）が混じる段。
   - `missing=`・`lost_events=` が出ていれば、その記録で段を語らない（取り直す）。
+  - `--run-dir` のときだけ、`no_stack_mode=` の後ろに `talks`・`survivors`・`growing_groups`・`growing_live_groups`・`growing_areka_groups`・`high_water_groups`・`prewindow_frees`・`prewindow_frees_unknown`・`read_sec` の欄が付く。
 
 ### 記録の窓の長さ（`heap-trace.ps1 -DelayMinutes` / `-TraceMinutes`）
 
@@ -1753,7 +1758,7 @@ pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -TraceMinutes
 
 ## 22. 待機のトークの伸びを 15 分で測る仕掛け（talk-rig・spec idle-talk-growth）
 
-トークあり（間隔 10 秒）とトークなし（間隔 86400 秒）の 13 分の走り（`-Profile rig`）を同時に起こし、トーク 1 回あたりに
+トークあり（間隔 10 秒。`-WithStack` は 6 秒）とトークなし（間隔 86400 秒）の 13 分の走り（`-Profile rig`）を同時に起こし、トーク 1 回あたりに
 残る量・トークによらない 1 分あたりの増え・残る段の数を出します。判定に使う走りではありません（判定は 1 時間の走り・第 19 節）。
 机・静寂の確かめは使いません（メモリだけの観測）。xperf は仲介役（第 20 節 `-Broker`）が起こすので昇格は要りません。
 
@@ -1761,7 +1766,8 @@ pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -TraceMinutes
 # 1 回（約 15 分）。-BinDir は areka.exe・areka.pdb・areka-shiori-host.x86.exe の組のフォルダ
 pwsh -NoProfile -File <worktree>\tools\perf\talk-rig.ps1 -BinDir <dir> -Name exe-base [-HourPerTalkKb 6.8]
 
-# 帰属のための経路つきの短い記録（記録は起動から 3〜7 分。段の数は出さず、heap-map の出力先を示す）
+# 帰属のための経路つきの短い記録（温め 4 分のあと窓 2 分＝記録は起動から 5〜7 分・トークの間隔 6 秒・トークありの走りだけ。
+# 段の数は出さず、`heap-map.py --run-dir <on>` で読んで出力先 `<on>\heap-map` を示す。-TalkOnly・-OffRun・-HourPerTalkKb とは組めず exit 3）
 pwsh -NoProfile -File <worktree>\tools\perf\talk-rig.ps1 -BinDir <dir> -Name stack-1 -WithStack
 
 # 2 本を同時に起こせないときの退き道（トークありの後にトークなしを回す・約 27 分）。
@@ -1775,13 +1781,13 @@ pwsh -NoProfile -File <worktree>\tools\perf\talk-rig.ps1 -SelfTest
 - 検体は `-SourceGhost`（既定 `<worktree>\target\nar-samples\manual\emo2`。`cargo run -p sample-ghost-kit --bin nar-sample-path -- emo2`
   で作る）の根をまるごと写し、写しの `ghost\emo2\ghost\master\pasta.toml` の `[ghost]` の `talk_interval_min`・`talk_interval_max` だけを
   書き換えて読み返します。写しの `ghost\master\profile\pasta\save\` は消します（保存した間隔が `pasta.toml` より勝つため）。元の検体は変えません。
-- 時間の目安: 起動から定常まで約 1 分・温め 2 分・記録は起動から 3〜9 分（経路なし）・走りの終わりは 13 分・読みは 1 分以内。
+- 時間の目安: 起動から定常まで約 1 分・温め 2 分（`-WithStack` は 4 分）・記録は起動から 3〜9 分（経路なし）／5〜7 分（`-WithStack`）・走りの終わりは 13 分・読みは 1 分以内。
 
-出力（`<worktree>\target\perf\idle-talk-growth\<Name>\` の下。在れば断る）:
+出力（`<worktree>\target\perf\talk-rig\<Name>\` の下。在れば断る）:
 
 | 置き場 | 中身 |
 |---|---|
-| `on\` | トークありの走り（`procs.csv`・`run.log`・`heap.etl`・`heap-trace.txt`）と `heap-map\`（`--no-stack` で読んだ段） |
+| `on\` | トークありの走り（`procs.csv`・`run.log`・`heap.etl`・`heap-trace.txt`）と `heap-map\`（経路なしの走りは `--no-stack`、`-WithStack` は `--run-dir` で読んだもの） |
 | `off\` | トークなしの走り |
 | `bin-on\`・`bin-off\`・`ghost-on\`・`ghost-off\` | 走りごとの実行体の組と検体の写し |
 | `talk-rig-detail.txt` | 1 分ごとの底（あり・なし）・窓の中のトークの時刻・段の一覧の写し |
@@ -1791,6 +1797,7 @@ pwsh -NoProfile -File <worktree>\tools\perf\talk-rig.ps1 -SelfTest
   per_talk_kb=… on_per_talk_kb=… off_per_min_kb=… predicted_slope=… steps=… extents_per_talk_kb=… lost_buffers=… lost_events=… match=… ratio=… missing=… out=…`。
   - `per_talk_kb`: (あり の増え − なし の増え) ÷ (トーク数の差)。直しの採否に使う。
   - `on_per_talk_kb`: ありの増え ÷ ありのトーク数。`-HourPerTalkKb`（1 時間の走りの `per_talk_kb`）と比べ、±30% の内なら `match=yes`。
-  - `off_per_min_kb`: トークによらない 1 分あたりの増え。`steps`: 経路なしの記録の段の数（`-WithStack` では `-`）。
+  - `off_per_min_kb`: トークによらない 1 分あたりの増え。`steps`: 経路なしの記録の段の数。
+- `-WithStack` の端末の最後の行は `TALK-RIG RESULT code=<n> name=<名> mode=stack heap_map_code=<n> heap_map=<dir>`（その前に `HEAP-MAP RESULT …` をそのまま出す）。
 - 終了コード: 0 成功／1 道具の失敗（走りが早く終わった・xperf や heap-map の失敗）／3 引数・前提の不正（出力先が在る・`target\` の外・
-  組や検体が欠ける・間隔の読み返しが違う）／4 数えるのに要る出来事の欠け（`missing=` に種類。部分の数は出さない）。
+  組や検体が欠ける・間隔の読み返しが違う・`-WithStack` と `-TalkOnly`／`-OffRun`／`-HourPerTalkKb` の組み合わせ＝`with_stack_single_run`）／4 数えるのに要る出来事の欠け（`missing=` に種類。部分の数は出さない）。
