@@ -9,6 +9,10 @@ fn descript_text_scroll_out_is_transcribed_raw() {
     let got = parse_str("text_scroll_out,fade,300", None);
 
     assert_eq!(got.text_scroll_out_raw(), Some("fade,300"));
+    assert_eq!(
+        parse_str("text_scrollout,fade,300", None).text_scroll_out_raw(),
+        None
+    );
 }
 
 /// `balloon.*` ブレスの本体の同じ行も、同じ値で転記される。
