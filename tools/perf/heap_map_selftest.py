@@ -5,12 +5,14 @@
     python tools/perf/heap_map_selftest.py
 
 xperf は使わない。入口のケースだけ `target\\perf-loop-tmp\\` の下に dumper の断片を書いて読ませる。
-各ケースは `run_cases(failures)` に並び、違いを `failures` へ足す。
+各ケースは `run_cases(failures)` に並び、違いを `failures` へ足す。`main` はトークの読みの自己試験
+（`heap_talks_selftest.run_cases`）も続けて回す。
 """
 
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -698,13 +700,78 @@ def case_fixtures(ng: list[str]) -> None:
                (0, True, True))
 
 
+TALKS_RESULT = ("HEAP-MAP RESULT code=0 steps=1 areka_steps=1 external_steps=0 unpinned_steps=0 no_stack_steps=0 "
+                "lost_buffers=0 lost_events=0 missing=none no_stack_mode=0 talks=5 survivors=8 growing_groups=1 "
+                "growing_live_groups=1 growing_areka_groups=2 high_water_groups=1 prewindow_frees=2 "
+                "prewindow_frees_unknown=2 read_sec=-")
+
+
+def _no_read_sec(data: bytes) -> bytes:
+    """`read_sec` は読みにかかった秒なので、期待の文字では `-` に置く。"""
+    return re.sub(rb"read_sec=[0-9.]+", b"read_sec=-", data)
+
+
+def _talks_run(entry, out: Path, run: str, stats: str = "tracestats-start.txt",
+               extra: Sequence[str] = ()) -> tuple[int, str]:
+    code, stdout, _err = invoke(entry.main, ["--dump", str(FIXTURES / "talks.dump.txt"), "--tracestats",
+                                             str(FIXTURES / stats), "--out", str(out),
+                                             "--run-dir", str(FIXTURES / run), *extra], 9)
+    return code, _no_read_sec(_result_line(stdout).partition(" out=")[0].encode()).decode()
+
+
+def case_fixtures_talks(ng: list[str]) -> None:
+    entry = _load_entry()
+    expected = FIXTURES / "expected-talks"
+    with work_dir("heap-map-talks-") as root:
+        out = root / "ok"
+        _check(ng, "talks.result", _talks_run(entry, out, "talks-run"), (0, TALKS_RESULT))
+        _check(ng, "talks.files", sorted(p.name for p in out.iterdir()) if out.is_dir() else [],
+               sorted(p.name for p in expected.iterdir()))
+        for want in sorted(expected.iterdir()):
+            got = _no_read_sec((out / want.name).read_bytes()) if (out / want.name).is_file() else None
+            _check(ng, f"talks.{want.name}", got, want.read_bytes())
+
+        out = root / "plain"
+        code, line = _fixture_run(entry, FIXTURES / "talks.dump.txt", FIXTURES / "tracestats-start.txt", out)
+        _check(ng, "talks.plain.result", (code, line.endswith(" no_stack_mode=0")), (0, True))
+        _check(ng, "talks.plain.files", sorted(p.name for p in out.iterdir()), sorted(entry.OUTPUT_FILES))
+        for name in (entry.STEPS_FILE, entry.PINS_FILE, entry.EXTENTS_FILE):
+            _check(ng, f"talks.plain.{name}", (out / name).read_bytes(), (expected / name).read_bytes())
+
+        out = root / "shifted"
+        code, _line = _talks_run(entry, out, "talks-run-shifted")
+        survivors = (out / entry.SURVIVORS_FILE).read_text(encoding="utf-8") if out.is_dir() else ""
+        _check(ng, "talks.shifted.alignment", (code, " source=tracestats+marker " in survivors,
+                                               " offset_ms=2200.000" in survivors), (0, True, True))
+        _check(ng, "talks.shifted.starts",
+               re.findall(r"^cycle [1-9]\d* .*? start_ms=(\S+)", survivors, re.MULTILINE),
+               ["10200.000", "20200.000", "30200.000", "40200.000", "50200.000"])
+
+        def cycles(path: Path) -> list[str]:
+            text = path.read_text(encoding="utf-8") if path.is_file() else ""
+            return [re.sub(r" stacks=\S+", "", s) for s in text.splitlines() if s.startswith("group ")]
+
+        _check(ng, "talks.shifted.cycles", cycles(out / entry.TALKS_FILE), cycles(expected / entry.TALKS_FILE))
+
+        for case, run, stats, missing in (("no_start", "talks-run", "tracestats-no-start.txt", "etl_start_time"),
+                                          ("bad_time", "talks-run-bad-time", "tracestats-start.txt",
+                                           "time_alignment")):
+            out = root / case
+            code, line = _talks_run(entry, out, run, stats)
+            _check(ng, f"talks.{case}", (code, line.endswith(f" missing={missing} no_stack_mode=0"), out.exists()),
+                   (4, True, False))
+        out = root / "with-no-stack"
+        code, _line = _talks_run(entry, out, "talks-run", extra=("--no-stack",))
+        _check(ng, "talks.run_dir_no_stack", (code, out.exists()), (3, False))
+
+
 def run_cases(ng: list[str]) -> None:
     for case in (case_one_step, case_unpinned_after_free, case_external_only, case_areka_called, case_empty_step,
                  case_step_grouping, case_realloc, case_extents_and_live, case_classify, case_deterministic,
                  case_parse_line, case_heap4_extents, case_stack_matching, case_fold_after_free, case_no_stack,
                  case_extend_offset, case_free_clears_stack, case_add_stack_matches_apply, case_stack_table,
                  case_stack_resolver, case_prewindow_frees, case_survivors, case_draw_marks, case_live_snapshots,
-                 case_marker_times, case_entry, case_fixtures):
+                 case_marker_times, case_entry, case_fixtures, case_fixtures_talks):
         try:
             case(ng)
         except Exception as exc:  # noqa: BLE001
@@ -712,8 +779,11 @@ def run_cases(ng: list[str]) -> None:
 
 
 def main() -> int:
+    import heap_talks_selftest
+
     failures: list[str] = []
     run_cases(failures)
+    heap_talks_selftest.run_cases(failures)
     for item in failures:
         sys.stderr.write(f"[selftest] NG {item}\n")
     print(f"HEAP-MAP selftest code={1 if failures else 0} ng={len(failures)}")

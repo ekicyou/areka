@@ -1,0 +1,16 @@
+step 1 start_ms=2000.000 end_ms=2000.000 added_kb=64.0 ranges=1 occupants=14 pins=5 attributed=areka unpinned=0 no_stack=0
+  range 0x0000000000310000 size_kb=64.0
+  block 0x0000000000310100 size=128 alloc_ms=3000.000 free_ms=4000.000 class=external-thread thread=200 subsegment=- path=igd10umt64xe.dll!0x00007ffb11112222
+  block 0x0000000000310800 size=32 alloc_ms=10100.000 free_ms=10150.000 class=areka-called thread=100 subsegment=- path=areka.exe!windows_bindings::bindings::ID2D1DeviceContext::CreateBitmap
+  block 0x0000000000310900 size=48 alloc_ms=10200.000 free_ms=10250.000 class=areka thread=100 subsegment=- path=areka.exe!areka_kanade::schedule::on_shiori_reply
+  block 0x0000000000310300 size=256 alloc_ms=10300.000 free_ms=LIVE class=areka thread=100 subsegment=- path=areka.exe!areka_seriko::looper::LoopRuntime::on_tick
+  block 0x0000000000310800 size=32 alloc_ms=20100.000 free_ms=20150.000 class=areka-called thread=100 subsegment=- path=areka.exe!windows_bindings::bindings::ID2D1DeviceContext::CreateBitmap
+  block 0x0000000000310900 size=48 alloc_ms=20200.000 free_ms=20250.000 class=areka thread=100 subsegment=- path=areka.exe!areka_kanade::schedule::on_shiori_reply
+  block 0x0000000000310400 size=256 alloc_ms=20300.000 free_ms=LIVE class=areka thread=100 subsegment=- path=areka.exe!areka_seriko::looper::LoopRuntime::on_tick
+  block 0x0000000000310800 size=32 alloc_ms=30100.000 free_ms=30150.000 class=areka-called thread=100 subsegment=- path=areka.exe!windows_bindings::bindings::ID2D1DeviceContext::CreateBitmap
+  block 0x0000000000310900 size=48 alloc_ms=30200.000 free_ms=30250.000 class=areka thread=100 subsegment=- path=areka.exe!areka_kanade::schedule::on_shiori_reply
+  block 0x0000000000310500 size=256 alloc_ms=30300.000 free_ms=LIVE class=areka thread=100 subsegment=- path=areka.exe!areka_seriko::looper::LoopRuntime::on_tick
+  block 0x0000000000310800 size=32 alloc_ms=40100.000 free_ms=40150.000 class=areka-called thread=100 subsegment=- path=areka.exe!windows_bindings::bindings::ID2D1DeviceContext::CreateBitmap
+  block 0x0000000000310600 size=256 alloc_ms=40300.000 free_ms=LIVE class=areka thread=100 subsegment=- path=areka.exe!areka_seriko::looper::LoopRuntime::on_tick
+  block 0x0000000000310800 size=32 alloc_ms=50100.000 free_ms=50150.000 class=areka-called thread=100 subsegment=- path=areka.exe!windows_bindings::bindings::ID2D1DeviceContext::CreateBitmap
+  block 0x0000000000310700 size=256 alloc_ms=50300.000 free_ms=LIVE class=areka thread=100 subsegment=- path=areka.exe!areka_seriko::looper::LoopRuntime::on_tick
