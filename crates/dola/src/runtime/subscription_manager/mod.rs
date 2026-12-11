@@ -20,6 +20,9 @@ pub(crate) struct SubscriptionManager {
     last_values: HashMap<i64, EvaluatedValue>,
     /// 前回配信値（id ベース、差分比較用）
     last_sent_values: HashMap<i64, EvaluatedValue>,
+
+    /// 変数名 → 最後に出した値（購読の有無に依らず、購読解除や文書の差し替えでも消さない）
+    held_values: HashMap<String, EvaluatedValue>,
 }
 
 impl SubscriptionManager {
@@ -30,6 +33,7 @@ impl SubscriptionManager {
             id_to_name: BTreeMap::new(),
             last_values: HashMap::new(),
             last_sent_values: HashMap::new(),
+            held_values: HashMap::new(),
         }
     }
 
@@ -133,6 +137,38 @@ impl SubscriptionManager {
                 self.last_values.insert(*id, val.clone());
             }
         }
+    }
+
+    /// 名前の値を持つ値の表へ書き、購読中の変数は凍結値も書く。
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "called once direct animations write values")
+    )]
+    pub(crate) fn record_values(&mut self, values: &HashMap<String, EvaluatedValue>) {
+        for (name, value) in values {
+            self.record_value(name, value.clone());
+        }
+    }
+
+    /// 1 つの名前の値を持つ値の表へ書き、購読中なら凍結値も書く。
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "called once direct animations write values")
+    )]
+    pub(crate) fn record_value(&mut self, name: &str, value: EvaluatedValue) {
+        if let Some(&id) = self.name_to_id.get(name) {
+            self.last_values.insert(id, value.clone());
+        }
+        self.held_values.insert(name.to_string(), value);
+    }
+
+    /// 名前で最後に出した値を引く。
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "read once direct animations start")
+    )]
+    pub(crate) fn held_value(&self, name: &str) -> Option<&EvaluatedValue> {
+        self.held_values.get(name)
     }
 }
 

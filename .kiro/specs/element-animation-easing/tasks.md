@@ -45,7 +45,7 @@
   - _Dispatch: mechanical — 設計が型の形と欄をそのまま与える_
   - _Requirements: 4.12, 10.3_
 
-- [ ] 3.2 (P) 変数の名前で値を覚える表を購読の管理に足す
+- [x] 3.2 (P) 変数の名前で値を覚える表を購読の管理に足す
   - 購読の管理に、変数の名前 → 最後に出した値の表と、名前で値の組を書く口（購読中の変数は凍結値も書く）・1 つ書く口・引く口を置く
   - 購読を解いても文書を差し替えても表を消さず、行は名前ごとに 1 つで上書きする。今の購読の差分の振る舞いは変えない
   - 兄弟ファイルのテストで、購読していない変数の値が書けて引けること・購読を解いた後も残ること・購読中の変数では凍結値も同じ値になることを確かめる
@@ -157,3 +157,4 @@
 - 1.3: `JumpEnd` は CSS の直列化どおり `steps(n)` と書くので、読み直すと `End` になる（評価は同じ・中の形の `PartialEq` は違う）。退行ではない
 - 2: 名前つきの transition の欄では CSS の誤りに位置が出るが、untagged の `TransitionRef::Inline`（transition.rs）と `LoopOffset::Range`（storyboard.rs）の中では serde が「did not match any variant」に潰して位置が消える（受ける／拒むの判定は同じ）。直すなら deserialize の組み替え。最終の確かめまでに扱いを決める
 - 3.1: `StoryboardInstance.direct_tag` に `#[expect(dead_code, ...)]` がある。3.3 で読むようになったら外す
+- 3.2: `record_values`・`record_value`・`held_value` に `cfg_attr(not(test), expect(dead_code))` がある。呼ぶ所（4.1・4.2・5.4）が入ったら外す
