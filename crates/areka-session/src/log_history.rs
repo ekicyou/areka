@@ -20,8 +20,11 @@ use tracing::field::{Field, Visit};
 use tracing::subscriber::Interest;
 use tracing::{Dispatch, Event, Level, Metadata, Subscriber, span};
 use tracing_subscriber::EnvFilter;
+#[cfg(any(test, feature = "test-support"))]
+use tracing_subscriber::Registry;
 use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::layer::{Context, Filter, Layer, SubscriberExt};
+use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 
 use crate::bindings::{GetLocalTime, SYSTEMTIME};
@@ -619,7 +622,7 @@ impl Drop for InsideMark {
 }
 
 /// 内側の購読者へ全部のメソッドを転送し、層を呼ぶ呼び出しの間だけ印を立てる包み。
-pub struct Marked<S>(pub S);
+struct Marked<S>(S);
 
 impl<S: Subscriber> Subscriber for Marked<S> {
     fn on_register_dispatch(&self, subscriber: &Dispatch) {
@@ -707,13 +710,30 @@ impl<S: Subscriber> Subscriber for Marked<S> {
 /// 標準出力の層（`RUST_LOG` のフィルタ・未設定や不正なら info）と履歴の層と写しの層を重ねる。
 /// `init()` は `log` クレートの受け口も据える。
 pub fn init() {
-    tracing_subscriber::registry()
-        .with(tracing_subscriber::fmt::layer().with_filter(
+    layers_on(tracing_subscriber::registry()).init();
+}
+
+/// 試験だけの層を 1 つ一番内側に足して、本番と同じ積みを包んで据える。
+#[cfg(any(test, feature = "test-support"))]
+pub fn init_with_layer<L>(first: L)
+where
+    L: Layer<Registry> + Send + Sync + 'static,
+{
+    layers_on(tracing_subscriber::registry().with(first)).init();
+}
+
+// 包みを入口ごとに被せると、init() から抜けても init_with_layer を通る試験は緑のまま残る。
+fn layers_on<B>(base: B) -> Marked<impl Subscriber + Send + Sync + 'static>
+where
+    B: Subscriber + for<'a> LookupSpan<'a> + Send + Sync + 'static,
+{
+    Marked(
+        base.with(tracing_subscriber::fmt::layer().with_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         ))
         .with(HistoryLayer.with_filter(HistoryFilter))
-        .with(CaptureLayer.with_filter(CaptureFilter))
-        .init();
+        .with(CaptureLayer.with_filter(CaptureFilter)),
+    )
 }
 
 /// 写しの窓を触るテストが順に回るための握り。

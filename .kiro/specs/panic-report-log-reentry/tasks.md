@@ -9,7 +9,7 @@
   - _Dispatch: standard — 設計が表で形を示すが 16 個の転送と unsafe の転送を書き起こす_
   - _Requirements: 1.4, 1.5, 3.4, 3.5, 4.3_
 
-- [ ] 1.2 本番と試験で同じ積みを包んで据える組み立てにする
+- [x] 1.2 本番と試験で同じ積みを包んで据える組み立てにする
   - 今の 3 段の積み（標準出力の層・履歴の層・写しの層とそのフィルタ）を、土台を受け取る 1 か所の組み立てへ移し、その組み立ての中で包みを被せる
   - 本番のログの出口はその組み立てを土台そのままで呼んで据える（据え方は今と同じ全体の既定の受け手。一時の宛先は使わない）
   - 試験だけの口（`test-support` の下）を足し、試験だけの層 1 つを土台の直上に積んでから同じ組み立てを通して据える
@@ -59,3 +59,4 @@
 ## Implementation Notes
 - 1.1: `Marked` は 1.2 まで使われないので dead_code を避けて一時的に `pub struct Marked<S>(pub S)` にした。1.2 で `layers_on` から使ったら設計どおり非公開へ絞る。
 - `cargo clippy -p areka-session --all-targets -- -D warnings` は依存のクレート（crash-report-kit・wintf-winmsg-executor・areka-shiori-host-ipc の bindings）でもとから落ちる。確かめは areka-session の診断だけを見る。
+- `cargo test -p areka`（統合の試験を含む）は areka を立てる実機の試験（emo2_mcp_real_run ほか）まで走り、i686 の helper と机が要る。机なしで確かめるときは `cargo test -p areka --lib` か名前で絞る。
