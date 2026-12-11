@@ -25,7 +25,7 @@ fn probe_empty_heading_does_not_open_when_hovered() {
     park_cursor(work);
     let p = Probe::start(point);
     rec.add(format!("# point={point:?} root={:?}", p.rect));
-    if p.closed_before_input(&mut rec, &["P9"]) {
+    if p.closed_before_input(&mut rec, &["empty_heading"]) {
         return p.end(&mut rec);
     }
     let shot = rec
@@ -44,7 +44,7 @@ fn probe_empty_heading_does_not_open_when_hovered() {
     let bands = submenu_bands(&samples);
     let stays_shut = heading_stays_shut(bands.len());
     rec.add(format!(
-        "P9 shot={shot:?} faded=visual x={x} samples={} bands={} band_spans={bands:?} \
+        "empty_heading shot={shot:?} faded=visual x={x} samples={} bands={} band_spans={bands:?} \
          stays_shut={stays_shut} answer={}",
         samples.len(),
         bands.len(),

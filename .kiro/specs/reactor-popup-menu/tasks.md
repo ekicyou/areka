@@ -214,3 +214,5 @@
 ## Implementation Notes
 - 筋書きの綴りは今の読みに合わせて `名前:x,y`（`probe:x,y`）。6.4 の steering の書き換えで `tech.md`・`structure.md` の筋書きの列に `probe` を足す。
 - 完了の棚卸へ: `ghost_call_real_run` の 1 回目の順の判定（受け付け → OnGhostCalling）が 6.2 の走り（2026-12-11 08:50:48）で 1 回落ちた。記録では `OnGhostCalling` の送出（kanade のスレッド・48.119007）が `ghost_call_requested`（UI のスレッド・48.119043）より 36µs 先に出ている。`areka-session/src/ghost_call.rs` は kanade へ台詞の切れ目の待ちを頼んでから受け付けの行を出すので、2 つのスレッドの行の順は決まらない。同じ走りの 2 回目は受け付けが先で PASS、メニューの印と灰色の判定も PASS。この spec は `ghost_call.rs`・kanade・試験の判定のどれにも触っていないので、この spec の前からある判定の競り合い。直すなら判定を「受け付けと OnGhostCalling は順を問わず両方ある」にするか、受け付けの行を頼みの前に出す（ghost-call の持ち物）。
+- 6.2 の実機の確かめで製品の直しを 1 つ足した: `taskkill`（`/F` 無し）の `WM_CLOSE` が、メニューを開いて最前面の帯の一番上に上がった土台の窓に当たって捨てられ、アプリが終わらなかった。土台の窓の手続きがその知らせをアプリの窓へ回す（`host.rs` の `forward_close`・`close_target`、記録 `reactor_close_forwarded`／`reactor_close_not_forwarded`、束縛 `EnumWindows`・`PostMessageW`）。
+- 既知の限り（コードは変えていない）: `close_target` は reactor のスレッドの外で見えている一番上の窓を取るので、そこがゴーストの窓でない窓（自分のスレッドで出す Windows App Runtime の案内の作業ダイアログ・wintf のツールチップなど）だと `WM_CLOSE` はその窓へ行き、アプリは終わらない（記録は残る）。直すなら、メニューを開いたときに控える前面の窓（前面を戻す先）を回す先に優先する。

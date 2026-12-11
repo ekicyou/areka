@@ -167,7 +167,7 @@ fn probe_theme_follows_the_dark_setting_and_a_switch_while_running() {
     let mut theme = AppsTheme::hold();
     rec.add(format!("# point={point:?} original={:?}", theme.original));
     if theme.original.is_none() {
-        rec.add("P7 answer=unmeasured(setting_not_read)".into());
+        rec.add("theme answer=unmeasured(setting_not_read)".into());
         return;
     }
     let backdrop = spawn_backdrop([point.0 - 60, point.1 - 60, point.0 + 900, point.1 + 900]);
@@ -186,11 +186,11 @@ fn probe_theme_follows_the_dark_setting_and_a_switch_while_running() {
             Err(e) => format!("unmeasured(shot:{e})"),
         };
         rec.add(format!(
-            "P7 case=first_open_dark seen={seen:?} answer={answer}"
+            "theme case=first_open_dark seen={seen:?} answer={answer}"
         ));
         answer
     } else {
-        rec.add("P7 case=first_open_dark answer=unmeasured(setting_not_written)".into());
+        rec.add("theme case=first_open_dark answer=unmeasured(setting_not_written)".into());
         "unmeasured(setting_not_written)".into()
     };
 
@@ -224,19 +224,19 @@ fn probe_theme_follows_the_dark_setting_and_a_switch_while_running() {
             "unmeasured(setting_not_written)".into()
         };
         rec.add(format!(
-            "P7 case=mid_run_switch started=light switched_to=dark opens_at_switch={opens_at_switch} \
+            "theme case=mid_run_switch started=light switched_to=dark opens_at_switch={opens_at_switch} \
              opens_total={opens_total} after={after:?} exit={:?} answer={answer}",
             ended.status.code()
         ));
         answer
     } else {
-        rec.add("P7 case=mid_run_switch answer=unmeasured(setting_not_written)".into());
+        rec.add("theme case=mid_run_switch answer=unmeasured(setting_not_written)".into());
         "unmeasured(setting_not_written)".into()
     };
 
     let now = theme.restore();
     rec.add(format!(
-        "P7 restored={} original={:?} now={now:?} answer={}",
+        "theme restored={} original={:?} now={now:?} answer={}",
         theme.restored,
         theme.original,
         overall([&first, &switched])

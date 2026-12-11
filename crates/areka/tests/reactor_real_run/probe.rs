@@ -489,7 +489,7 @@ fn probe_keys_stacking_and_submenu_choice() {
     park_cursor(work);
     let p = Probe::start(point);
     rec.add(format!("# point={point:?} work={work:?} root={:?}", p.rect));
-    if p.closed_before_input(&mut rec, &["P1", "P8", "P10"]) {
+    if p.closed_before_input(&mut rec, &["keys", "topmost", "submenu_pick"]) {
         return p.end(&mut rec);
     }
 
@@ -521,7 +521,7 @@ fn probe_keys_stacking_and_submenu_choice() {
         None => "unmeasured(no_character_window)".into(),
     };
     rec.add(format!(
-        "P8 chars={} menu_topmost={topmost_menus} above_open={open:?} above_after_raise_info={raised:?} answer={answer}",
+        "topmost chars={} menu_topmost={topmost_menus} above_open={open:?} above_after_raise_info={raised:?} answer={answer}",
         chars.len()
     ));
 
@@ -542,7 +542,7 @@ fn probe_keys_stacking_and_submenu_choice() {
     let word = outcome_word(out.as_deref());
     let keys_ok = downs.is_some() && left == Some(true) && right_again == Some(true);
     rec.add(format!(
-        "P1 run=keys downs={downs:?} sub={sub_rect:?} left_closes_sub={left:?} right_reopens_sub={right_again:?} enter={word} answer={}",
+        "keys run=keys downs={downs:?} sub={sub_rect:?} left_closes_sub={left:?} right_reopens_sub={right_again:?} enter={word} answer={}",
         verdict(keys_ok && word.starts_with("selected"))
     ));
     let p10 = if right_again == Some(true) {
@@ -550,7 +550,9 @@ fn probe_keys_stacking_and_submenu_choice() {
     } else {
         "unmeasured(submenu_not_open)".into()
     };
-    rec.add(format!("P10 via=keyboard outcome={word} answer={p10}"));
+    rec.add(format!(
+        "submenu_pick via=keyboard outcome={word} answer={p10}"
+    ));
     p.end(&mut rec);
 }
 
@@ -577,8 +579,8 @@ fn probe_escape_returns_foreground_and_keeps_the_stacking() {
     ));
     let p = Probe::start(point);
     rec.add(format!("# point={point:?} root={:?}", p.rect));
-    if p.closed_before_input(&mut rec, &["P1", "P11"]) {
-        rec.add("P11 issue12_closed_unseen=true".into());
+    if p.closed_before_input(&mut rec, &["keys", "after_close"]) {
+        rec.add("after_close closed_unseen=true".into());
         close_window(other);
         return p.end(&mut rec);
     }
@@ -597,7 +599,7 @@ fn probe_escape_returns_foreground_and_keeps_the_stacking() {
     let out = p.outcome(ANSWER_SECS);
     let word = outcome_word(out.as_deref());
     rec.add(format!(
-        "P1 run=escape outcome={word} answer={}",
+        "keys run=escape outcome={word} answer={}",
         verdict(word == "dismissed")
     ));
     let closed = wait_new(&p.run, CLOSED, 0, ANSWER_SECS);
@@ -617,8 +619,8 @@ fn probe_escape_returns_foreground_and_keeps_the_stacking() {
         verdict(fg_back && kept).to_owned()
     };
     rec.add(format!(
-        "P11 chars={} fg_before={before:#x} fg_after={after:#x} fg_back={fg_back} restored={restored} \
-         order_kept={kept} issue11_black_open={:?} issue11_black_closed={:?} issue12_closed_unseen=false answer={answer}",
+        "after_close chars={} fg_before={before:#x} fg_after={after:#x} fg_back={fg_back} restored={restored} \
+         order_kept={kept} black_open={:?} black_closed={:?} closed_unseen=false answer={answer}",
         chars.len(),
         open_shot,
         closed_shot,
@@ -637,7 +639,7 @@ fn probe_outside_click_on_the_character() {
     let (point, work) = trial_point();
     park_cursor(work);
     let p = Probe::start(point);
-    if p.closed_before_input(&mut rec, &["P2"]) {
+    if p.closed_before_input(&mut rec, &["outside_click"]) {
         return p.end(&mut rec);
     }
     let chars = p.wait_chars();
@@ -647,7 +649,7 @@ fn probe_outside_click_on_the_character() {
         .max_by_key(area)
         .and_then(|c| hit_point(c.h, c.rect))
     else {
-        rec.add("P2 answer=unmeasured(no_character_point)".into());
+        rec.add("outside_click answer=unmeasured(no_character_point)".into());
         return p.end(&mut rec);
     };
     let mouse_requests = |run: &Run| {
@@ -662,7 +664,7 @@ fn probe_outside_click_on_the_character() {
     sleep(Duration::from_millis(1500));
     let reached = mouse_requests(&p.run) > before;
     rec.add(format!(
-        "P2 click=({x},{y}) outcome={word} reached_character={reached} answer={}",
+        "outside_click click=({x},{y}) outcome={word} reached_character={reached} answer={}",
         verdict(word == "dismissed")
     ));
     p.end(&mut rec);
@@ -685,7 +687,7 @@ fn probe_alt_tab_windows_key_and_another_window_close_the_menu() {
     for via in ["alt_tab", "windows_key", "other_window"] {
         park_cursor(work);
         let p = Probe::start(point);
-        if p.closed_before_input(&mut rec, &[&format!("P3 via={via}")]) {
+        if p.closed_before_input(&mut rec, &[&format!("other_app via={via}")]) {
             p.end(&mut rec);
             continue;
         }
@@ -725,7 +727,7 @@ fn probe_alt_tab_windows_key_and_another_window_close_the_menu() {
             sleep(MENU_GAP);
         }
         rec.add(format!(
-            "P3 via={via} outcome={word} restored={restored} fg_after={fg:#x} fg_on_reactor={reclaimed} answer={}",
+            "other_app via={via} outcome={word} restored={restored} fg_after={fg:#x} fg_on_reactor={reclaimed} answer={}",
             verdict(word == "dismissed" && !reclaimed)
         ));
         p.end(&mut rec);
@@ -743,21 +745,21 @@ fn probe_access_keys_are_recorded() {
     let (point, work) = trial_point();
     park_cursor(work);
     let p = Probe::start(point);
-    if !p.closed_before_input(&mut rec, &["P4 run=letters"]) {
+    if !p.closed_before_input(&mut rec, &["access_keys run=letters"]) {
         tap(KEY_S);
         sleep(MENU_GAP);
         let sub = p.submenu().map(|w| w.rect);
         tap(KEY_H);
         let h = outcome_word(p.outcome(ANSWER_SECS).as_deref());
         rec.add(format!(
-            "P4 run=letters s_opens_sub={sub:?} h={h} answer=recorded(not_required)"
+            "access_keys run=letters s_opens_sub={sub:?} h={h} answer=recorded(not_required)"
         ));
     }
     p.end(&mut rec);
 
     park_cursor(work);
     let p = Probe::start(point);
-    if p.closed_before_input(&mut rec, &["P4"]) {
+    if p.closed_before_input(&mut rec, &["access_keys"]) {
         return p.end(&mut rec);
     }
     tap(VK_MENU);
@@ -778,7 +780,7 @@ fn probe_access_keys_are_recorded() {
         "not_tried".into()
     };
     rec.add(format!(
-        "P4 run=alt alt_shot={alt_shot:?} labels=visual s_opens_sub={sub:?} h={first} \
+        "access_keys run=alt alt_shot={alt_shot:?} labels=visual s_opens_sub={sub:?} h={first} \
          h_after_alt_again={again} answer=recorded(not_required)"
     ));
     p.end(&mut rec);
@@ -796,7 +798,7 @@ fn probe_work_area_corner_keeps_the_menu_and_submenu_inside() {
     let backdrop = spawn_backdrop([work[2] - 1200, work[3] - 1200, work[2], work[3] + 200]);
     park_cursor(work);
     let p = Probe::start(point);
-    if p.closed_before_input(&mut rec, &["P5"]) {
+    if p.closed_before_input(&mut rec, &["edge"]) {
         close_window(backdrop);
         return p.end(&mut rec);
     }
@@ -831,7 +833,7 @@ fn probe_work_area_corner_keeps_the_menu_and_submenu_inside() {
         (None, _) => "unmeasured(no_visible_bounds)".into(),
     };
     rec.add(format!(
-        "P5 point={point:?} work={work:?} opened_rect={:?} root_now={root:?} sub_now={sub:?} downs={downs:?} \
+        "edge point={point:?} work={work:?} opened_rect={:?} root_now={root:?} sub_now={sub:?} downs={downs:?} \
          region={region:?} visible_and_body_luma={visible:?} answer={answer}",
         p.rect
     ));
@@ -847,7 +849,7 @@ fn probe_menu_on_a_monitor_with_another_dpi() {
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
     let mut rec = Records::new(OUT_DIR, "dpi");
     let Some((other_point, other_work)) = other_monitor_point() else {
-        rec.add("P6 answer=unmeasured(single_monitor)".into());
+        rec.add("dpi answer=unmeasured(single_monitor)".into());
         return;
     };
     let (point, work) = trial_point();
@@ -877,11 +879,11 @@ fn probe_menu_on_a_monitor_with_another_dpi() {
                 verdict(same_scale(la, lb)).to_owned()
             };
             format!(
-                "P6 primary_dpi={da} other_dpi={db} primary_logical={la:?} other_logical={lb:?} \
+                "dpi primary_dpi={da} other_dpi={db} primary_logical={la:?} other_logical={lb:?} \
                  other_shot={shot:?} blur=visual answer={answer}"
             )
         }
-        _ => "P6 answer=unmeasured(closed_before_input)".into(),
+        _ => "dpi answer=unmeasured(closed_before_input)".into(),
     };
     rec.add(line);
 }

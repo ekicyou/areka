@@ -6,6 +6,7 @@
 - 机: Windows 11、Windows App Runtime 2.7.2（x64）。主の画面は 192 DPI・作業域 `[0, 0, 2880, 1704]`、もう 1 枚の画面は 144 DPI。Windows の「既定のアプリモード」は明るい。
 - 開いた記述は筋書き `probe`（項目・チェックつき項目・使えない項目・区切り線・子 0 の使えない見出し・子を持つサブメニュー〔子は項目 4 と区切り線とチェックつき項目 5〕・アクセスキー P・C・S・H）。
 - 生の記録と写しは `target\reactor-probe\` の `<走り>.txt` と `<走り>-<名>.png`。
+- 今の道具の記録の行の頭は点の名で、P1 `keys`・P2 `outside_click`・P3 `other_app`・P4 `access_keys`・P5 `edge`・P6 `dpi`・P7 `theme`・P8 `topmost`・P9 `empty_heading`・P10 `submenu_pick`・P11 `after_close`。件 11・12 の欄は `black_open`・`black_closed`・`closed_unseen`。この記録の走り（この節と 2.2）の生の記録は古い頭（`P1`〜`P11`・`issue11_`・`issue12_`）のまま。下の節の P1〜P11 は設計の点の番号。
 
 ## まとめ
 

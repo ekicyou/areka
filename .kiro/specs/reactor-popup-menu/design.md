@@ -155,6 +155,12 @@ crates/areka/src/reactor/
 └── env.rs                       # probe の読み解き
 crates/areka/tests/
 ├── reactor_real_run.rs          # 前面の記録の欄の追随・probe の走り（P1〜P11）
+├── reactor_real_run/            # 新: 2 本の実機の走りが #[path] で取り込む分け
+│   ├── desktop.rs               # 共有の補助（門・窓の列挙・入力の送出・記録の控えと写し）
+│   ├── probe.rs                 # probe の点ごとの測り
+│   ├── probe_heading.rs         # 子 0 の使えない見出しが開かないかの測り
+│   ├── probe_theme.rs           # 既定のアプリモードの切り替えの測り
+│   └── probe_tests.rs・probe_theme_tests.rs  # 読みと答えの決めの純粋な試験
 └── reactor_menu_real_run.rs     # 新: 右クリックからの実機の確かめ（在る道・無い道）
 ```
 
@@ -162,7 +168,7 @@ crates/areka/tests/
 - `crates/areka-reactor/src/api.rs` — `MenuDescription` を `entries: Vec<MenuEntry>`＋`bounds: PopupBounds` に。`MenuItemDescription` に `enabled`・`checked`、`label` を `MenuLabel` に。`MenuEntry`・`SubmenuDescription`・`MenuLabel`・`PopupBounds` を足す。
 - `crates/areka-reactor/src/lib.rs` — 足した型の再公開の 1 行。
 - `crates/areka-reactor/src/reactor_thread/menu.rs` — `build` を再帰にする。開くたびに収める範囲とテーマを当て、`SetForegroundWindow(host)` してから `ShowAt`。閉じたときに前面を戻すかを決めて戻す。記録の欄 `foreground_kept` を `foreground_taken`（開いた）・`foreground_restored`（閉じた）に変える。
-- `crates/areka-reactor/src/reactor_thread/host.rs` — `XamlHost` に `set_popup_bounds(PopupBounds)`・`apply_app_theme()` を足す（源の取っ手を名で持つ）。
+- `crates/areka-reactor/src/reactor_thread/host.rs` — `XamlHost` に `set_popup_bounds(PopupBounds)`・`apply_app_theme()` を足す（源の取っ手を名で持つ）。土台の窓の手続きが外からの `WM_CLOSE` をアプリの窓へ回す（`forward_close`・`close_target`、決定論テストは `host_tests.rs`）。
 - `crates/areka-reactor/src/{foundation_tests,lib_tests}.rs`・`reactor_thread/reactor_thread_tests.rs` — 記述の型の追随。
 - `crates/tool-bindings/src/areka-reactor.txt` と `crates/areka-reactor/src/bindings.rs` — 下の「束縛に足す名前」。
 - `crates/areka-input/src/lib.rs` — `pub mod hold;`・`send_mouse` の門・`on_char_pointer_pressed` の門（強制退避の判定の後）。
@@ -171,7 +177,9 @@ crates/areka/tests/
 - `crates/areka/src/menu/shortcut.rs` — 門が閉じている間は近道を消費して何もしない。
 - `crates/areka/src/reactor/mod.rs` — `ReactorPumped` を `pub(crate) use` に足す。
 - `crates/areka/src/reactor/trial.rs`・`env.rs` — 記述の型の追随と筋書き `probe`。
-- `crates/areka/tests/reactor_real_run.rs` — 前面の欄の追随（`pick` は「前面が戻る」を確かめる）と probe の走り。
+- `crates/areka/tests/reactor_real_run.rs` — 前面の欄の追随（`pick` は「前面が戻る」を確かめる）と probe の走り。共有の補助と probe の測りは `crates/areka/tests/reactor_real_run/`（`desktop.rs`・`probe.rs`・`probe_heading.rs`・`probe_theme.rs` と試験 2 本）へ分け、`reactor_menu_real_run.rs` も `desktop.rs` を `#[path]` で取り込む。
+- `crates/areka-session/src/readme/os_port.rs` — `init_com_for_shell` が成功を `bool` で返す（案内の作業ダイアログのスレッドが対の `CoUninitialize` を決めるため）。今の呼び手（`opener.rs`・`cli/help.rs`）は返り値を使わない。
+- `tools/mouse-input.ps1` — 画面の写しを `CAPTUREBLT` 付きの `BitBlt` で取る（`CopyFromScreen` では層の窓の Win32 のメニューが写らない）。
 - `crates/areka/src/menu/trigger_*_tests.rs` — `menu_shown` の `via`・Win32 の道の門。
 - `crates/areka/src/menu/plan.rs` — `MenuPlan::with_leading_item(label, frame, action) -> MenuPlan`（先頭に項目と区切り線を足し、id は今の最大＋1）。並べ方（`build`）は変えない。
 - `README.md`・`dist/README.txt` — メニューの見た目の 2 行と、Windows App Runtime の無い機械でのメニューの先頭の案内。
@@ -180,6 +188,7 @@ crates/areka/tests/
 ### 束縛に足す名前（`areka-reactor.txt`）
 - WinUI: `MenuFlyoutSubItem` の既定の作り（winmd に `IMenuFlyoutSubItemFactory` は無い＝`CreateInstance` でなく既定の活性化の綴り。`tool-bindings` の実行で正しい名に直す）・`IMenuFlyoutSubItem::{get_Items, put_Text}`・`MenuFlyoutSeparator::CreateInstance`・`ToggleMenuFlyoutItem::CreateInstance`・`IToggleMenuFlyoutItem::put_IsChecked`・`Microsoft.UI.Xaml.Controls.IControl::put_IsEnabled`・`Microsoft.UI.Xaml.IUIElement::put_AccessKey`・`Microsoft.UI.Xaml.IFrameworkElement::put_RequestedTheme`・`Microsoft.UI.Xaml.ElementTheme::{Default, Light, Dark}`。
 - Win32: `SetForegroundWindow`・`IsWindow`・`GetWindowThreadProcessId`・`RegGetValueW`・`HKEY_CURRENT_USER`・`RRF_RT_REG_DWORD`・`ERROR_FILE_NOT_FOUND`。
+- Win32（土台の窓の閉じる知らせの回し・P8 の当て直し）: `EnumWindows`・`PostMessageW`・`SWP_NOMOVE`。
 - 確かめの答えで要るときだけ足す: `FlyoutShowOptions`・`IFlyoutBase::ShowAtWithOptions`・`FlyoutShowMode`（P1・P5）・`SetWindowLongPtrW`・`GetWindowLongPtrW`・`GWL_EXSTYLE`・`SetFocus`（P1 の窓の旗とフォーカスの枝）・`MenuFlyout::put_MenuFlyoutPresenterStyle` か根の要素の `put_RequestedTheme`（P7）・`SWP_NOMOVE`（P8）、`IXamlRoot::{add_Changed, get_RasterizationScale}`（P6）。
 
 ## System Flows
@@ -421,6 +430,8 @@ impl XamlHost {
 fn theme_from(status: u32, value: u32) -> ElementTheme;
 ```
 - `set_popup_bounds` の失敗は組み立ての失敗として `fail`（`Failed`）へ。`apply_app_theme` の読みの失敗は `warn!`（`reactor_theme_unreadable`）を残して `Default` で進める（色が合わないだけでメニューは出せる）。
+- 外からの閉じる知らせの回し: 土台の窓の手続きは外からの `WM_CLOSE`（`/F` の無い `taskkill`・Restart Manager）で窓を壊さず、`forward_close` でアプリの窓へ回す。`taskkill` はプロセスの窓の 1 つへ送り、メニューを開くと土台の窓が最前面の帯の一番上に上がるので、捨てるとアプリが終わらない。`forward_close` は `EnumWindows` でこのプロセスの最上位の窓を Z の順に集め、`close_target`（純粋）が reactor のスレッドの外で見えている一番上の窓を選び、`PostMessageW(WM_CLOSE)` を送る。送れたら `reactor_close_forwarded`（info）、先が無い・送れなかったら `reactor_close_not_forwarded`（warn）を残す。土台の窓の寿命は今までどおり reactor の停止だけが決める。
+  - 既知の限り: `close_target` は reactor のスレッドの外で見えている一番上の窓を取るので、そこがゴーストの窓でない窓（自分のスレッドで出す Windows App Runtime の案内の作業ダイアログ・wintf のツールチップなど）だと、`WM_CLOSE` はその窓へ届いてアプリは終わらない（`reactor_close_forwarded` の記録は残る）。直すなら、メニューを開いたときに控える前面の窓（前面を戻す先）を回す先に優先する。
 - 生成の作りは変えない（`ShouldConstrainPopupsToWorkArea(false)` の初期値は残し、開くたびに上書き）。ただし P1 の枝 ⑵ を選んだときは、開いている間だけ拡張の旗（`WS_EX_NOACTIVATE`・`WS_EX_TRANSPARENT`）を外して閉じたら戻す口を足す（窓の作りの違いが上流の手本との唯一の差のため）。
 
 ### areka-input
@@ -691,6 +702,8 @@ pub(crate) fn add_guide(plan: MenuPlan, reason: UnavailableReason) -> MenuPlan;
 | `mouse_held_by_menu`（新） | trace | `kind` | Hold の門 |
 | `reactor_part_opened`・`reactor_part_closed` | debug | `foreground_kept` → `foreground_taken`・`foreground_restored` | MenuPart |
 | `reactor_theme_unreadable`（新） | warn | `error` | XamlHost |
+| `reactor_close_forwarded`（新） | info | `target` | XamlHost（土台の窓の手続き） |
+| `reactor_close_not_forwarded`（新） | warn | 送れなかったときだけ `error` | XamlHost（土台の窓の手続き） |
 
 ## Testing Strategy
 
