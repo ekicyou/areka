@@ -22,8 +22,8 @@
 第 13 節以降で扱います（spec `areka-P0-draw-load-parity`・対応する要件 4.7・5.2・7.1〜7.4・8.4）。
 **待機の CPU の内訳を採る道具** `idle-breakdown.py`（見本は `fixtures-breakdown/`）は第 18 節で扱います
 （spec `idle-cpu-load`・対応する要件 4.6）。
-**待機のヒープの記録を取る道具** `heap-trace.ps1` は第 20 節で扱います（spec `idle-memory-growth`）。
-**待機のトークの伸びを 15 分で測る仕掛け** `talk-rig.ps1`・`talk_rig.py` は第 22 節で扱います（spec `idle-talk-growth`）。
+**待機のヒープの記録を取る道具** `heap-trace.ps1` は第 20 節で扱います（spec `idle-memory-growth`・`idle-talk-growth-followup`）。
+**待機のトークの伸びを 15 分で測る仕掛け** `talk-rig.ps1`・`talk_rig.py` は第 22 節で扱います（spec `idle-talk-growth`・`idle-talk-growth-followup`）。
 
 どの道具からも読まれ、単独では動かさない兄弟の部品もここにあります。`perf_lines.py` はログの行と
 `cpu.csv` の読み方（`judge-perf.py`・`perf-rank.py`・`perf-compare.py`・`judge-followup.py` と
@@ -1585,7 +1585,7 @@ SSP は動かしません。走りは排他テストの机も静かな机も取�
 
 release では bevy が部品の名前を伏せ字にします。名前まで見たいときは、wintf の機能 `mem-names` を付けて組みます（`cargo build -p areka --release --features wintf/mem-names`）。番号はいつも出ます。
 
-## 20. 待機のヒープの記録（spec idle-memory-growth）
+## 20. 待機のヒープの記録（spec idle-memory-growth・idle-talk-growth-followup）
 
 §19 の判定が `rising` のとき、何が溜まるかの当たりを OS のヒープの記録（xperf）で付けます。
 製品のコードは変えません。判定に使う走りではありません（記録が確保の振る舞いを少し変えるため、
@@ -1688,7 +1688,7 @@ xperf -i <heap-1>\heap.etl -symbols -o <heap-1>\heap-stacks.txt -a heap -pid <pi
   `heap-trace.txt` の `trace_start_utc`〜`trace_stop_utc` に入るもの）で割ってトークあたりにし、
   spec の `results/heap-1/heap-top.txt` に写します。
 
-## 21. Extents の段を番地で読む（heap-map・spec idle-alloc-churn）
+## 21. Extents の段を番地で読む（heap-map・spec idle-alloc-churn・idle-talk-growth-followup）
 
 §20 のヒープの記録（`heap.etl`）から、Extents（`HeapExtend` の合計 − `HeapContract` の合計）の増えを「段」（`HeapExtend` が
 `--step-gap-sec` 以内に続いた範囲のまとまり）に分け、段ごとに、その範囲に残った塊（留め具）の経路と寿命を出します。
@@ -1756,7 +1756,7 @@ pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -TraceMinutes
 
 ---
 
-## 22. 待機のトークの伸びを 15 分で測る仕掛け（talk-rig・spec idle-talk-growth）
+## 22. 待機のトークの伸びを 15 分で測る仕掛け（talk-rig・spec idle-talk-growth・idle-talk-growth-followup）
 
 トークあり（間隔 10 秒。`-WithStack` も同じ）とトークなし（間隔 86400 秒）の 13 分の走り（`-Profile rig`）を同時に起こし、トーク 1 回あたりに
 残る量・トークによらない 1 分あたりの増え・残る段の数を出します。判定に使う走りではありません（判定は 1 時間の走り・第 19 節）。
