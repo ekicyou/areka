@@ -115,7 +115,7 @@
   - _Dispatch: mechanical — 設計が呼び出しの位置と行を与えている_
   - _Requirements: 1.1, 1.6, 7.4_
 
-- [ ] 5. 確かめ
+- [x] 5. 確かめ
 - [x] 5.1 束縛と見張りの検査を通す
   - x64 で本体を組み、使っていない束縛の名前の警告を数える。試験だけが使う名前（`WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST`・`WS_THICKFRAME` など）の警告は数と名を記録し、それ以外は 0 にする（`dead_code` の allow や手書きの宣言で逃げない）
   - `cargo run -p tool-bindings -- --check`・同期の送信の見張り・束縛の公開の見張り・1 ファイル 1,000 行の番人・wintf の語の見張り・ゴーストの窓の型の試験を含め、`wintf`・`areka-session`・`areka` の試験が既存のものを書き換えずに緑
@@ -126,7 +126,7 @@
   - _Dispatch: mechanical — 決まった検査を回して数える_
   - _Requirements: 1.4, 2.4, 8.3, 8.5_
 
-- [ ] 5.2 実機の確かめ ⑴「ウィンドウを閉じる」と ⑶ アイコン、外れたときの手
+- [x] 5.2 実機の確かめ ⑴「ウィンドウを閉じる」と ⑶ アイコン、外れたときの手
   - Windows 11 の実機で本体を動かす（根と一時の置き場はワークツリーの `target\` の下・実機の走りは 1 本ずつ）
   - ⑴ ボタンの右クリックに「ウィンドウを閉じる」が出て、選ぶと `os_close_request kind=taskbar` が記録に出て、別れの台詞の後に終わる。通知領域のアイコンが今のまま 1 つであることも見る
   - ⑴ が外れたら `WS_CAPTION` を足すか `WS_OVERLAPPED` 系へ替えて確かめ直す（3.3 の型の試験の期待もそろえて直す）
@@ -137,7 +137,7 @@
   - _Dispatch: standard — 実機の結果に応じて設計の表の手を取る_
   - _Requirements: 2.1, 2.4, 3.1, 3.2, 3.3, 8.4_
 
-- [ ] 5.3 実機の確かめ ⑵ 前面と並び・⑸ 古い窓のメニュー、外れたときの手
+- [x] 5.3 実機の確かめ ⑵ 前面と並び・⑸ 古い窓のメニュー、外れたときの手
   - ⑵ 起動の直後の前面がゴーストの窓であること（合格の条件）。ボタンの左クリック（前面のときの 2 度目を含む）と Alt+Tab で、目に見える窓・枠・最小化と戻しの動きの絵が出ず、ゴーストの窓の前後と最前面の並びが変わらず、ゴーストの窓へのクリック・ドラッグ・ホイールがそのまま効く。左クリックの後に前面が見えない窓へ移ることは許す
   - ⑵ で動きの絵が出れば `DWMWA_TRANSITIONS_FORCEDISABLED`（`DwmSetWindowAttribute` を本体の束縛に足す）を付ける。並びが乱れれば wintf に `WM_SYSCOMMAND` を窓に差す部品（案 C・`OnCloseRequest` と同じ型・`zorder_*`・`window_band.rs` の外のファイル）を足して `SC_MINIMIZE`・`SC_RESTORE` を捨てる
   - ⑸ Shift＋右クリックの古い窓のメニューで最大化・大きさ変え・最小化が選べないか、選んでも窓が広がらず、ゴーストの窓の操作を妨げない。「閉じる」は ⑴ と同じ道。外れたら案 C の部品で `SC_MAXIMIZE`・`SC_SIZE`・`SC_MOVE` を捨てる
@@ -148,7 +148,7 @@
   - _Dispatch: standard — 実機の結果に応じて設計の表の手を取る_
   - _Requirements: 1.1, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 8.4_
 
-- [ ] 5.4 実機の確かめ ⑷ `taskkill` と「タスクの終了」
+- [x] 5.4 実機の確かめ ⑷ `taskkill` と「タスクの終了」
   - `/F` を付けない `taskkill` とタスクマネージャーの「タスクの終了」で、閉鎖要求がタスクバー用の窓とゴーストの窓に届き、握手が各ゴースト 1 回・終わりが 1 回で、捨てた方の要求が記録に残る
   - 「タスクの終了」が握手を待たずに強制終了するなら、OS の振る舞いとして結果を残す（この spec では直さない）
   - 完了の姿: ⑷ の結果（届いた順・記録の行・合否）が spec の実装の検証の記録に残る
@@ -161,15 +161,17 @@
 Windows 11 Pro 10.0.26300・主画面は内蔵の画面。根と記録は `target\taskbar-verify\` の下。run1〜run4 はデバッグ版、run5 はリリース版。
 
 - ⑴ 閉じる道（run1〜run5）: タスクバー用の窓へ `WM_SYSCOMMAND(SC_CLOSE)` を送る（run1・run2・run4）、タスクバーのサムネイルの「×」を押す（run3）、`WM_CLOSE` を直に送る（run5）のどれでも `os_close_request kind="taskbar" seat=1` → 別れの台詞（`talk_done_quit`）→ `app_exit origin=KanadeStopped(Quit) closed=4` → `taskbar_button_destroyed` → `session_mark_cleared` の順に出て、終了コード 0。通知領域のアイコンの窓は 1 枚（窓の一覧で数えた）。合格。
-- ⑴ ボタンの右クリックのメニューに「ウィンドウを閉じる」が出るか: 未確認（画面の操作の道具はエクスプローラーへの右クリックを許さない）。開発者の手で見る。
+- ⑴ ボタンの右クリックのメニューに「ウィンドウを閉じる」が出るか: 開発者が手で確かめて合格（run6・リリース版・開発者の端末から起動）。run6 の記録は `os_close_request kind="taskbar" seat=1` → `talk_done_quit` → `app_exit origin=KanadeStopped(Quit) closed=4` → `taskbar_button_destroyed` → `session_mark_cleared`・終了コード 0。
 - ⑶ アイコン: まとめた表示のボタンと、サムネイルの題名の横と、Alt+Tab の題名の横に、アプリ用のアイコン（`app-*.png` の絵）が出た。アイコンを読めなかったという記録は無い。まとめない表示のボタンは、この Windows の版に結合しない表示の設定が無いので対象外。合格。
 - ⑶ で外れが 1 件あった（設計の表の外）: run4 で起動の後にボタンが出なかった。窓の型が `WS_VISIBLE` を持ち、wintf は生成の後の `SetWindowLongPtrW(GWL_STYLE)` でそれを立てるので、窓は見えるのに表示の切り替わりが起きず、シェルが窓の出現を知らない。その後の `ShowWindow(SW_SHOWNA)` は何も変えない。外から `SW_HIDE` → `SW_SHOWNA` で出し直すとボタンが出た。run3 でボタンが出ていたのは別のきっかけ（時の運）。取った手: 窓の型を `WS_POPUP|WS_SYSMENU` にして（`WS_VISIBLE` を外し）、表示は wintf の `ShowWindow(SW_SHOWNA)` に任せる。束縛から `WS_VISIBLE` を外し、型の試験は型の全体の一致で固定した。run5（リリース版）で起動の直後からボタンが出た。リリース版の `areka` の bin の警告は 18 件のまま。
-- ⑵ 前面と並び（run4）: 起動の直後の前面は areka の窓ではなかった（起動したのが裏の殻なので、OS の前面の取り上げの決まりで前面を取れない。開発者の手で起動したときに見直す）。タスクバー用の窓は起動の直後はゴーストの窓より後ろ。ボタンの左クリックを 2 度（2 度目は前面のとき）しても、目に見える窓・枠・最小化と戻しの動きの絵は出ず（クリックの 0.3 秒後の画面で見た）、最小化もされず（`IsIconic` は偽）、前面はタスクバー用の窓へ移り（許す）、ゴーストの窓どうしの前後は変わらなかった。Alt+Tab（Ctrl+Alt+Tab の一覧）で areka を選んでも同じ。ゴーストの窓へのクリックは `OnMouseClick` まで届いた。ドラッグとホイールは道具がゴーストの窓の上をエクスプローラーと見なして許さず、未確認。
-- ⑸ Shift＋右クリックの古い窓のメニュー: 未確認（道具が修飾つきのクリックを許さない）。開発者の手で見る。
-- ⑷ `taskkill`（`/F` なし）: デバッグ版（コンソールのサブシステム）でもリリース版（Windows のサブシステム）でも、`taskkill` は「成功」を返すのに areka の窓へ `WM_CLOSE` が届かず（記録に `os_close_request` が出ない）、areka は動き続けた。同じ殻から起こしたメモ帳は `taskkill` で閉じた。`WM_CLOSE` をタスクバー用の窓へ直に送ると ⑴ と同じ道で終わる（run5）ので、受け手は効いている。`taskkill` が閉じる窓を選ぶ決まりに、この窓（0×0・枠なし）が入っていない疑い。設計の表の外なので直さずに報告する。
-- ⑷ タスクマネージャーの「タスクの終了」: 未確認（タスクマネージャーは管理者の権限で動き、画面の操作の道具では動かせない）。開発者の手で見る。
+- ⑵ 前面と並び（run4・run6）: 道具の裏の殻から起動した run4 では、OS の前面の取り上げの決まりで前面を取れず判定できなかった。開発者の端末から起動した run6 で、起動の直後の前面がゴーストの窓であることを開発者が確かめて合格。タスクバー用の窓は起動の直後はゴーストの窓より後ろ。ボタンの左クリックを 2 度（2 度目は前面のとき）しても、目に見える窓・枠・最小化と戻しの動きの絵は出ず（クリックの 0.3 秒後の画面で見た）、最小化もされず（`IsIconic` は偽）、前面はタスクバー用の窓へ移り（許す）、ゴーストの窓どうしの前後は変わらなかった。Alt+Tab（Ctrl+Alt+Tab の一覧）で areka を選んでも同じ。ゴーストの窓へのクリックは `OnMouseClick` まで届いた。ドラッグとホイールは道具がゴーストの窓の上をエクスプローラーと見なして許さず、run4 では未確認。run7 で開発者がゴーストをドラッグして動かせた（記録に `mouse_click_not_sent reason="drag"`）。ホイールは目に見える動きが無く、送りの記録は `debug` の段で `RUST_LOG=info` の走りには出ないので、未確認。
+- ⑸ Shift＋右クリックの古い窓のメニュー: 開発者が手で確かめて合格（run6）。手は取っていない。
+- ⑷ `taskkill`（`/F` なし）: 不合格（要件 3.5・5.1 の `taskkill` の道は、実機では areka に届かない）。デバッグ版（コンソールのサブシステム）でもリリース版（Windows のサブシステム）でも、`taskkill` は「成功」を返すのに記録に `os_close_request` が出ず、areka は動き続けた。同じ殻から起こしたメモ帳は `taskkill` で閉じた。`WM_CLOSE` をタスクバー用の窓へ直に送ると ⑴ と同じ道で終わる（run5）ので、受け手は効いている。原因は、areka のプロセスにある reactor の土台の窓（(0,0) の 1×1・常に手前・`crates/areka-reactor/src/reactor_thread/host.rs`）が `taskkill` の `WM_CLOSE` を受け、`host_window_proc` が捨てていること（reactor-popup-menu の実機の走りで同じ件を見つけ、そちらの記録と照らして一致）。直す場所は `areka-reactor` で、この spec の触らない約束の外。直しは reactor-popup-menu（`.kiro/specs/reactor-popup-menu`）が受け持ち、土台の窓で受けた `WM_CLOSE` を reactor のスレッドの外の見えている窓へ送り直す形で作っている。届けばこの spec のタスクバー用の窓かゴーストの窓が受け、同じ終了の門を通る。
+- ⑷ タスクマネージャーの「タスクの終了」（run7・リリース版・開発者の端末から起動して開発者が押した）: 閉鎖要求の受け付けは合格、きれいな終わりは不合格（OS の振る舞い）。届いた順は、`[WM_CLOSE] os_close_request entity=26v0`（タスクバー用の窓）→ `os_close_request kind="taskbar" seat=1` → `close_request_accepted seat=1 all=true` → `steady_close_pending reason="user"`（話の途中なので握手を待つ）。その約 190 ms 後に SHIORI の手伝いのプロセスが `helper_exited exit=Abnormal(1)` で消え、`shiori_failed` → `app_exit origin=KanadeStopped(Fault(ShioriFault { kind: Disconnected, ... }))` → `taskbar_button_destroyed` → `seat_shut_down path="handshake"` → `session_mark_kept reason="fault"` → `alert scene=ShioriFault` で、終了コード 1。「タスクの終了」はアプリのプロセスの木ごと終わらせるので、子の手伝いのプロセスが握手の前に強制終了された（areka 本体は自分の道で終わった）。別れの台詞は出ず、起動中の印が残るので、次の起動は既定のゴーストで Ref6 付きになる。ゴーストの窓への閉鎖要求の記録は無く、要求はタスクバー用の窓の 1 回だけ。設計の表のとおり OS の振る舞いとして結果を残し、この spec では直さない。実機で areka の未対応のためにうまくいかなかった件なので、完了の棚卸で起票する。
 
 ## Implementation Notes
+- タスクマネージャーの「タスクの終了」はプロセスの木ごと終わらせるので、SHIORI の手伝いのプロセスが握手の前に消え、`Fault` の終わり・終了コード 1・起動中の印が残る（run7）。この spec の外。完了の棚卸で `/kiro-discovery` に起票する。
+- `taskkill`（`/F` なし）が areka に届かない件は reactor の土台の窓が `WM_CLOSE` を捨てているため。直しは reactor-popup-menu が受け持つ（`areka-reactor` はこの spec の触らない約束の外）。完了の棚卸で、reactor-popup-menu が main に入ったかと、入った後に `taskkill` で ⑴ と同じ道で終わるかを確かめる。
 - `ghost_switch_between.rs` の `BootPlan`・`BetweenHold` は `pub(super)` で、`seat_closing_taskbar_tests.rs` からは `resume_between` を組めない。2.5 の「門で起こさない」の試験は `ghost_switch*` 側の兄弟ファイルに置くか、試験用の `pub(crate)` の組み立て口を足す。
 - `seat_closing::notice_tests::close_all_the_last_seat_and_the_app_end_tell_no_one` が並列の負荷の下で 1 回落ち、単独では 3/3 緑（この spec の差分の前から在る時間の揺れ。完了の棚卸で扱う）。
 - `areka` の bin の試験の通しで `mcp::dump_balloon::dump_balloon_gpu_tests::arrows_not_yet_composed_wait_for_the_next_frame` が 1 回落ち、単独では緑（GPU の時間の揺れ。この spec の差分と無関係。完了の棚卸で扱う）。
