@@ -540,15 +540,15 @@ def make_resolver(spans: Sequence[ImageSpan], search_path: Path) -> Callable[[Se
 
 | Field | Detail |
 |-------|--------|
-| Intent | 経路つきの rig の走り 1 本を、温め 4 分・窓 5 分・トークありだけで起こし、トークの読みつきで読む |
+| Intent | 経路つきの rig の走り 1 本を、温め 4 分・窓 2 分・トークの間隔 6 秒・トークありだけで起こし、トークの読みつきで読む |
 | Requirements | 2.2, 2.3, 2.4, 7.2 |
 
 **Contracts**: Batch [x]
 - Trigger: `pwsh -NoProfile -File <worktree>\tools\perf\talk-rig.ps1 -BinDir <dir> -Name <名> -WithStack`
 - Input / validation: 今の検査（`-BinDir` の組・検体・名前・出力先が `target\` の下で無いこと）。`-WithStack` と `-TalkOnly`・`-OffRun`・`-HourPerTalkKb`（0 より大）の組み合わせは `with_stack_single_run` で断る（終了コード 3）。
-- 振る舞い: 実行体の組を `bin-on\`、検体を `ghost-on\`（間隔 10 秒・保存を消す）へ写し、`heap-trace.ps1 -Broker -Profile rig -BinDir … -DelayMinutes 4 -TraceMinutes 5 -OutDir <out>\on` を起こす（トークなしの走りは起こさない）。終わったら `heap-map.py <on>\heap.etl --out <on>\heap-map --symbol-path <out>\bin-on --run-dir <on>` で読む。`talk_rig.py` は起こさない。
+- 振る舞い: 実行体の組を `bin-on\`、検体を `ghost-on\`（間隔 6 秒・保存を消す）へ写し、`heap-trace.ps1 -Broker -Profile rig -BinDir … -DelayMinutes 4 -TraceMinutes 2 -OutDir <out>\on` を起こす（トークなしの走りは起こさない）。終わったら `heap-map.py <on>\heap.etl --out <on>\heap-map --symbol-path <out>\bin-on --run-dir <on>` で読む。`talk_rig.py` は起こさない。
 - Output: 置き場 `<worktree>\target\perf\talk-rig\<Name>\`。最後の行 `TALK-RIG RESULT code=<n> name=<名> mode=stack heap_map_code=<n> heap_map=<dir>`（heap-map の `HEAP-MAP RESULT` の行はその前にそのまま出す）。終了コード 0（読めた）／4（heap-map の欠け）／1（走りか読みの失敗）／3（引数）。
-- 止め（2.3）は既存の `heap-trace.ps1` の「窓の後の最初の `steady_talk_done` を見たらすぐ止めを頼む」をそのまま使う。窓 4＋5 分は rig の上限（`Get-WindowArgsReason` の 780 秒）に収まる。
+- 止め（2.3）は既存の `heap-trace.ps1` の「窓の後の最初の `steady_talk_done` を見たらすぐ止めを頼む」をそのまま使う。窓 4＋2 分は rig の上限（`Get-WindowArgsReason` の 780 秒）に収まる。
 
 #### ToolHousekeeping
 
@@ -570,6 +570,7 @@ def make_resolver(spans: Sequence[ImageSpan], search_path: Path) -> Callable[[Se
 - 最初の記録（今の main の実行体・`heap-base`）で、System Flows の 3 つの時間を測り、分かれ道を選ぶ。⑴ と ⑵ は記録を取ったらすぐ測り、⑵ ≥ 300 秒ならその場で裁定を仰ぐ。⑶ は TalkReading と HeapMapCore の正しさの直しを入れた後に測る（速さの分かれ道は正しさに触らない）。
 - 分かれ道 S: dumper から `-symbols` を外し、HeapSymbols で要る番地だけを解く。経路の表の名前の規則は変わらないので、段・生き残りの書き出しは同じ記録で記号ありの読みと同じ文字になることを 1 回確かめる。
 - 分かれ道 P: 入口の `Stack` の行の解きを軽くする（区切りで割らずに、dumper の決まった桁で時刻・スレッド・番号を切り出す。経路の文字はそのまま渡す）。核の受け口（`add_stack`）は変えない。
+- 裁定（2026-12-11）: ⑵ が 1467 秒で床が 300 秒を超えたため S・P は当てず、窓 2 分・トークの間隔 6 秒の記録と読み約 10 分の目標へ変えた（Performance & Scalability）。
 - どちらを当てても 300 秒に届かないとき: 3 つの時間・当てた後の時間を記録に書き、開発者の裁定を仰ぐ（1.7）。仰いでいる間も、帰属（AttributionProcedure）はその読みの書き出しで進める。
 
 #### RunProcedure（組み・仲介役・走り・片付け）
@@ -699,6 +700,6 @@ stack <id> class=<class> name=<名前>
 - 直しの檻（CagePlan）: 直しごとに形 1 か形 2 の数の試験と較正の赤（5.6）、既存の `alloc_*` と `composite_reuse_tests.rs` の緑（5.7）、ワークスペースの試験の緑（5.10）。
 
 ## Performance & Scalability
-- 目標: heap-final2 と同じ形（窓 5 分前後・トーク 5 回前後）の記録の読みを 300 秒以内（`read_sec`）。走りは起動から記録の止まりまで 15 分以内。
+- 目標: heap-final2 と同じ形（窓 5 分前後・トーク 5 回前後）の記録の読みを 300 秒以内（`read_sec`）。基準の記録で dumper の流しだけで 1467 秒かかり届かなかったため、開発者の裁定（2026-12-11）で経路つきの記録を窓 2 分・トークの間隔 6 秒に縮め、目標を読み約 10 分に読み替えた。分かれ道 S・P は当てない。走りは起動から記録の止まりまで 15 分以内。
 - 量の見込み: dumper の行は約 3.4 億行、その大半が `Stack` の行。生き残りは数百〜数千、経路の表の番号は数万の見込みで、持つ量はこの規模に収まる。
 - 測り方と分かれ道は ReadSpeedBranch。

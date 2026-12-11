@@ -237,6 +237,7 @@ function Invoke-SelfTest {
     Check 'stop_right_after_talk_done' ((Get-LatestStopSec 1 8) -eq 60 + 60 + 480 + 120)
     Check 'window_args_rig_one_eight_ok' ((Get-WindowArgsReason 1 8 'rig') -ceq '')
     Check 'window_args_rig_warm4_window5_ok' ((Get-WindowArgsReason 4 5 'rig') -ceq '')
+    Check 'window_args_rig_warm4_window2_ok' ((Get-WindowArgsReason 4 2 'rig') -ceq '')
     Check 'default_out_dir' ((Get-DefaultOutDir) -ceq (Join-Path $TARGET 'perf\heap-trace\heap-1'))
     $noStack = (Get-HeapStartArguments -ArekaPid 4242 -KernelEtl 'K.etl' -HeapEtl 'H.etl' -NoStack) -join ' '
     Check 'start_args_no_stack' ($noStack -ceq '-on PROC_THREAD+LOADER -BufferSize 1024 -MinBuffers 128 -MaxBuffers 1024 -f K.etl -start AreKaHeap -heap -Pids 4242 -BufferSize 1024 -MinBuffers 128 -MaxBuffers 1024 -f H.etl')
