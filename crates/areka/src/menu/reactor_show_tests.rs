@@ -98,9 +98,9 @@ fn only_a_usable_foundation_holds_input_on_send() {
     assert!(!holds_on_send(&FoundationState::Starting));
 }
 
-type Spawned = Vec<ReadyMenu>;
+pub(super) type Spawned = Vec<ReadyMenu>;
 
-fn record_spawn(world: &mut World, ready: ReadyMenu) {
+pub(super) fn record_spawn(world: &mut World, ready: ReadyMenu) {
     world.non_send_mut::<Spawned>().push(ready);
 }
 
@@ -108,7 +108,7 @@ fn fake_hwnd() -> crate::bindings::HWND {
     crate::handle_from_raw(0x1234 as *mut std::ffi::c_void)
 }
 
-fn test_world() -> World {
+pub(super) fn test_world() -> World {
     let mut world = World::new();
     world.insert_non_send::<Spawned>(Vec::new());
     use_spawn_win32_for_test(&mut world, record_spawn);
@@ -127,7 +127,7 @@ fn item(name: &str, called: &Rc<Cell<bool>>) -> MenuItem {
 }
 
 /// 説明書（id 1）と終了（id 2）の計画。動作が呼ばれたら `called` が立つ。
-fn plan_of(called: &Rc<Cell<bool>>) -> MenuPlan {
+pub(super) fn plan_of(called: &Rc<Cell<bool>>) -> MenuPlan {
     plan::build(
         vec![
             (Frame::Readme, item("readme", called)),
@@ -137,11 +137,11 @@ fn plan_of(called: &Rc<Cell<bool>>) -> MenuPlan {
     )
 }
 
-fn expected_entries() -> Vec<PlanEntry> {
+pub(super) fn expected_entries() -> Vec<PlanEntry> {
     plan_of(&Rc::new(Cell::new(false))).entries
 }
 
-fn ready(world: &mut World, called: &Rc<Cell<bool>>) -> ReadyMenu {
+pub(super) fn ready(world: &mut World, called: &Rc<Cell<bool>>) -> ReadyMenu {
     let entity = world.spawn_empty().id();
     let flag = Rc::clone(&desk(world).in_flight);
     ReadyMenu {
@@ -157,15 +157,15 @@ fn ready(world: &mut World, called: &Rc<Cell<bool>>) -> ReadyMenu {
     }
 }
 
-fn in_flight(world: &mut World) -> bool {
+pub(super) fn in_flight(world: &mut World) -> bool {
     desk(world).in_flight.get()
 }
 
-fn take_spawned(world: &mut World) -> Spawned {
+pub(super) fn take_spawned(world: &mut World) -> Spawned {
     std::mem::take(&mut *world.non_send_mut::<Spawned>())
 }
 
-fn guide_label() -> PlanEntry {
+pub(super) fn guide_label() -> PlanEntry {
     PlanEntry::Item {
         id: 3,
         label: "Windows App Runtime のご案内...".to_string(),

@@ -44,6 +44,7 @@ use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
 use crate::bindings::HWND;
+use crate::reactor::ReactorPumped;
 use areka_kanade::KanadeMsg;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
@@ -325,11 +326,13 @@ pub(crate) fn wire_first_seat_menu(
     bind_pending_menu(world, GhostSeatId::FIRST);
 }
 
-/// 照会の返事の取り出しと「シェル位置初期化」の答えの見張り（[`reset_pos_frame::poll_reset_raise`]）を
+/// 照会の返事の取り出し・「シェル位置初期化」の答えの見張り（[`reset_pos_frame::poll_reset_raise`]）・
+/// WinUI3 のメニューの結果の読み（[`reactor_show::poll_menu_outcome`]）を
 /// 毎 tick の入力の段へ登録する（登録だけ・持ち物は置かない）。
 ///
-/// 並びは `dispatch_pointer_events` の後——解放ハンドラが同じ tick に預けた返事待ちを、
-/// その tick のうちに 1 度覗けるようにする。
+/// 返事の取り出しは `dispatch_pointer_events` の後——解放ハンドラが同じ tick に預けた返事待ちを、
+/// その tick のうちに 1 度覗けるようにする。結果の読みは汲む系と返事の取り出しの後——同じ tick に
+/// 帳簿が即答した「使えない」も読めるようにする。
 ///
 /// `BODY_SYSTEMS.menu_poll` として `register_systems` から呼ぶ（プロセスに 1 回）。
 pub(crate) fn register_menu_poll(world: &mut World) {
@@ -340,6 +343,12 @@ pub(crate) fn register_menu_poll(world: &mut World) {
     world
         .resource_mut::<Schedules>()
         .add_systems(Input, reset_pos_frame::poll_reset_raise);
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        reactor_show::poll_menu_outcome
+            .after(ReactorPumped)
+            .after(trigger::poll_menu_query),
+    );
 }
 
 /// キャラ窓の `OnPointerReleased`（部品は 1 窓に 1 つ）。クリックの判定 → メニューの解放の順に呼ぶ。
