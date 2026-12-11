@@ -65,3 +65,4 @@
 - 2.2 子 1 回の所要時間: lock-held の子を環境変数つきで直に走らせて実時間 1.52 秒（libtest の `finished in 1.09s`）。
 - 2.2 控え（`get_log`）の本文は、受け手の `error!` の明示の `message =` の欄が書式の文を上書きするので「panic の文 event="panic" …」になる。控えの確かめは `event="panic"`（`record_panic` の 2 か所からしか出ない）と panic の文で行い、記録の行の文は標準出力で確かめる。
 - 最終検証の全体テストで areka の `balloon_with_arrows_shows_the_arrows_where_the_screen_does`（GPU）が「描画面がまだ合成されていない」で 1 回赤、単独の回し直しで緑。この spec の範囲外の合成待ちの揺れ。完了時の棚卸で `areka-test-parallel-flakes` の件 6 へ申し送った（同じファイル・同じ形の揺れ）。
+- 完了時にその場で解決: 完了の全体テストで wintf の `ecs::dola::direct_tests::an_unsubscribed_final_tick_does_not_mark_the_anim_wake_but_reads_the_end_value` が 1 回赤（`element-animation-easing` が足した試験）。同じファイルの 5 本が錠を取らずに起床の旗 ANIM を立て、錠を取って「旗が立たない」を見る試験と競っていた。全部の試験が同じ錠を取るようにした（本 spec の外の wintf の試験だけの直し）。
