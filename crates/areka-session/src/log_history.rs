@@ -759,3 +759,7 @@ mod capture_tests;
 #[cfg(test)]
 #[path = "log_history_cap_tests.rs"]
 mod cap_tests;
+
+#[cfg(test)]
+#[path = "log_history_inside_tests.rs"]
+mod inside_tests;
