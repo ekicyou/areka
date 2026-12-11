@@ -292,3 +292,39 @@ fn segment_tree_replays_with_identity_root_transform() {
         "部分の列は恒等"
     );
 }
+
+mod prepare {
+    use super::super::render::prepare_composite;
+    use crate::ecs::graphics::composite::SurfaceComposite;
+    use crate::ecs::graphics::visual::emit_test_support::warp_dc;
+    use crate::ecs::graphics::{SurfaceCompositePool, SurfaceGraphics};
+
+    #[test]
+    fn empty_surface_takes_a_container_of_the_same_dc_from_the_pool() {
+        let dc = warp_dc();
+        let mut pool = SurfaceCompositePool::default();
+        let pooled = SurfaceComposite::new(&dc, (8, 8)).unwrap();
+        let bitmap = pooled.bitmap().clone();
+        pool.put(pooled);
+        let mut surface = SurfaceGraphics::default();
+        let got = prepare_composite(&mut surface, Some(&mut pool), &dc, (6, 4)).unwrap();
+        assert_eq!(got.bitmap(), &bitmap, "共有の控えの入れ物を使い回す");
+        assert_eq!(got.size(), (6, 4));
+        assert!(pool.items().is_empty());
+    }
+
+    #[test]
+    fn container_of_another_dc_is_not_used() {
+        let (dc, other) = (warp_dc(), warp_dc());
+        let mut pool = SurfaceCompositePool::default();
+        let pooled = SurfaceComposite::new(&other, (8, 8)).unwrap();
+        let bitmap = pooled.bitmap().clone();
+        pool.put(pooled);
+        let mut surface = SurfaceGraphics::default();
+        let got = prepare_composite(&mut surface, Some(&mut pool), &dc, (6, 4)).unwrap();
+        assert_ne!(got.bitmap(), &bitmap, "較正: ほかの DC の入れ物は作り直す");
+        assert!(got.made_by(&dc));
+        let without_pool = prepare_composite(&mut surface, None, &dc, (6, 4)).unwrap();
+        assert!(without_pool.made_by(&dc), "控えが無くても作る");
+    }
+}

@@ -763,3 +763,137 @@ fn manual_mark_on_promoted_node_reorders_on_phase_change_only() {
         world.clear_entities();
     });
 }
+
+/// 手動の持ち主 P の目印を外して入れ直した回と、P を消して同じ中身の新しい持ち主を置いた回は、
+/// 初めの回と P の描画面（入れ物の写しと WUC の描画面）と親の描画面がバイトで同じ。
+/// 目印を外した間は P の部品が外れ、P は親の描画面に描かれる。
+#[test]
+fn owner_with_parts_readded_or_replaced_draws_the_same() {
+    crate::common::on_gpu_owner_thread(move || {
+        for s in [1.0f32, 1.25] {
+            let (mut ecs, window) = rig();
+            let world = ecs.world_mut();
+            let core = world.resource::<GraphicsCore>();
+            let (b_content, p_content) = (
+                solid(core, r(0.0, 0.0, 8.0, 8.0), BLUE),
+                solid(core, r(2.0, 2.0, 10.0, 10.0), RED),
+            );
+            let root = world
+                .spawn((Visual::default(), at(0.0, 0.0, 64.0, 64.0), ChildOf(window)))
+                .id();
+            world.spawn((
+                Visual::default(),
+                at(2.0, 2.0, 8.0, 8.0),
+                b_content,
+                ChildOf(root),
+            ));
+            let spawn_p = |world: &mut World| {
+                let p = world
+                    .spawn((
+                        Visual::default(),
+                        OwnSurface,
+                        at(20.0, 10.0, 16.0, 16.0),
+                        p_content.clone(),
+                        ChildOf(root),
+                    ))
+                    .id();
+                world.flush();
+                owner_global(world, p, s, 16.0, 16.0);
+                p
+            };
+            let p = spawn_p(world);
+            owner_global(world, root, s, 64.0, 64.0);
+            frame(world);
+            let shown = |world: &mut World, p: Entity| {
+                (image(world, p), wuc_image(world, p), image(world, root))
+            };
+            let first = shown(world, p);
+            let inside = ((6.0 * s) as u32, (6.0 * s) as u32);
+            let in_parent = ((26.0 * s) as u32, (16.0 * s) as u32);
+            assert_eq!(pixel(&first.0, inside.0, inside.1), OPAQUE_RED, "s={s}");
+            assert_eq!(pixel(&first.0, 0, 0), CLEAR, "s={s}");
+            assert_eq!(pixel(&first.2, in_parent.0, in_parent.1), CLEAR, "s={s}");
+
+            world.entity_mut(p).remove::<OwnSurface>();
+            frame(world);
+            frame(world);
+            assert!(
+                world.get::<SurfaceGraphics>(p).is_none(),
+                "s={s}: 目印を外しても P の部品が残った"
+            );
+            assert_eq!(
+                pixel(&image(world, root), in_parent.0, in_parent.1),
+                OPAQUE_RED,
+                "s={s}: 節へ戻った P が親の描画面に無い"
+            );
+
+            world.entity_mut(p).insert(OwnSurface);
+            owner_global(world, p, s, 16.0, 16.0);
+            frame(world);
+            assert!(shown(world, p) == first, "s={s}: 入れ直した P");
+
+            world.despawn(p);
+            let p = spawn_p(world);
+            frame(world);
+            assert!(shown(world, p) == first, "s={s}: 置き直した P");
+            world.clear_entities();
+        }
+    });
+}
+
+/// 中身を持たない持ち主の下の節を消して描画面が空になった後、同じ中身の節を置き直した回は、
+/// 初めの回と持ち主の描画面（入れ物の写しと WUC の描画面）がバイトで同じ。
+#[test]
+fn owner_emptied_and_refilled_draws_the_same() {
+    crate::common::on_gpu_owner_thread(move || {
+        for s in [1.0f32, 1.25] {
+            let (mut ecs, window) = rig();
+            let world = ecs.world_mut();
+            let content = solid(
+                world.resource::<GraphicsCore>(),
+                r(2.0, 2.0, 10.0, 10.0),
+                RED,
+            );
+            let owner = world
+                .spawn((
+                    Visual::default(),
+                    OwnSurface,
+                    at(0.0, 0.0, 16.0, 16.0),
+                    ChildOf(window),
+                ))
+                .id();
+            let spawn_node = |world: &mut World| {
+                world
+                    .spawn((
+                        Visual::default(),
+                        at(0.0, 0.0, 16.0, 16.0),
+                        content.clone(),
+                        ChildOf(owner),
+                    ))
+                    .id()
+            };
+            let node = spawn_node(world);
+            world.flush();
+            owner_global(world, owner, s, 16.0, 16.0);
+            frame(world);
+            let shown = |world: &mut World| (image(world, owner), wuc_image(world, owner));
+            let first = shown(world);
+            let inside = ((6.0 * s) as u32, (6.0 * s) as u32);
+            assert_eq!(pixel(&first.0, inside.0, inside.1), OPAQUE_RED, "s={s}");
+            assert_eq!(pixel(&first.0, 0, 0), CLEAR, "s={s}");
+
+            world.despawn(node);
+            frame(world);
+            frame(world);
+            assert!(
+                !world.get::<SurfaceGraphics>(owner).unwrap().is_valid(),
+                "s={s}: 節を消しても持ち主の描画面が残った"
+            );
+
+            spawn_node(world);
+            frame(world);
+            assert!(shown(world) == first, "s={s}: 置き直した節");
+            world.clear_entities();
+        }
+    });
+}

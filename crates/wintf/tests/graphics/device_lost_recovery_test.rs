@@ -6,6 +6,7 @@
 
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::SingleThreadedExecutor;
+use bevy_ecs::system::RunSystemOnce;
 use std::ptr::null_mut;
 
 use windows_core::Interface;
@@ -16,9 +17,9 @@ use wintf::ecs::world::EcsWorld;
 use wintf::ecs::world::FrameCount;
 use wintf::ecs::{
     GraphicsCommandList, GraphicsCore, HasGraphicsResources, Point, SizeI, SurfaceCreationStats,
-    SurfaceGraphics, SurfaceGraphicsDirty, Visual, VisualGraphics, Window, WindowGraphics,
-    WindowHandle, WindowPos, WucGraphicsResource, deferred_surface_creation_system,
-    init_window_graphics, visual_resource_management_system,
+    SurfaceGraphics, SurfaceGraphicsDirty, SurfaceImage, SurfaceReadback, Visual, VisualGraphics,
+    Window, WindowGraphics, WindowHandle, WindowPos, WucGraphicsResource,
+    deferred_surface_creation_system, init_window_graphics, visual_resource_management_system,
 };
 
 use crate::bindings::{
@@ -176,7 +177,7 @@ fn surface_attached(world: &World, entity: Entity) -> bool {
 }
 
 /// 隠した実の窓と四角の部品で装置を無効にすると、3 回以内に全部が新しい物になり世代は 1。
-/// その後さらに 2 回回しても描画面は空にならない。
+/// その後さらに 2 回回しても描画面は空にならず、読み戻しは失いの前とバイトで同じ。
 #[test]
 fn device_loss_recovers_window_visual_surface_command_list_and_compositor() {
     crate::common::on_gpu_owner_thread(move || {
@@ -240,6 +241,20 @@ fn device_loss_recovers_window_visual_surface_command_list_and_compositor() {
             }
         }
         let before = before.expect("all parts must become valid before the loss");
+        ecs.try_tick_world();
+        let shown = |ecs: &mut EcsWorld| match ecs
+            .world_mut()
+            .run_system_once(move |rb: SurfaceReadback| rb.read_all(entity))
+            .unwrap()
+        {
+            SurfaceImage::Pixels { bytes, .. } => bytes,
+            SurfaceImage::Unreadable => panic!("the surface must be readable"),
+        };
+        let image_before = shown(&mut ecs);
+        assert!(
+            image_before.chunks(4).any(|p| p == [0, 0, 255, 255]),
+            "the rectangle must be drawn in opaque red"
+        );
         let generation = |ecs: &EcsWorld| {
             ecs.world()
                 .get::<WindowGraphics>(entity)
@@ -278,6 +293,10 @@ fn device_loss_recovers_window_visual_surface_command_list_and_compositor() {
         assert!(
             surface_attached(ecs.world(), entity),
             "the recreated surface must not be emptied"
+        );
+        assert!(
+            shown(&mut ecs) == image_before,
+            "the recreated surface must show the same pixels as before the loss"
         );
 
         drop((before, after));

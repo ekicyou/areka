@@ -118,7 +118,7 @@ fn validate_easing_numbers(
     errors: &mut Vec<DolaError>,
 ) {
     let points: &[(&str, f64)] = match easing {
-        EasingFunction::Named(_) => &[],
+        EasingFunction::Named(_) | EasingFunction::Css(_) => &[],
         EasingFunction::Parametric(ParametricEasing::QuadraticBezier { x0, x1, x2 }) => {
             &[("x0", *x0), ("x1", *x1), ("x2", *x2)]
         }

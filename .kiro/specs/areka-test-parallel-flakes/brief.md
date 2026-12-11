@@ -24,7 +24,10 @@
 - **件 5**（申し送り・log-history-byte-cap より）: `cargo test -p areka-session` の全体を並列で回したときにだけ、席のテスト 3 本（`ghost_quit::seat_notices_tests::rebuilding_b_drains_only_b_notices`・`seat_closing::call_flow_tests::a_seat_fallen_back_to_the_default_tells_the_others_it_changed`・`seat_closing::app_end_tests::a_seat_still_reaping_past_the_deadline_stays_in_the_mark`）が 1 度赤になった。単独の回し直しと、続く全体の走り 2 回では緑。ほかのセッションと CPU を取り合っていた走りで、待ちの打ち切りの揺れとみられる。赤の形を突き止め、並べて回しても単独で回しても同じ結果にする。
 - **件 6**（申し送り・mcp-user-response より）: `crates/areka/src/mcp/dump_balloon_gpu_tests.rs` の `arrows_not_yet_composed_wait_for_the_next_frame` が、`cargo test -p areka --bin areka mcp` を並べて回したときに 1 回赤になった。単独の回し直しと、その後の全体テストでは緑。GPU のフレームを待つ試験で、赤の文は残っていない。赤の形を突き止め、並べて回しても単独で回しても同じ結果にする。
   - （申し送り・reactor-foundation より）同じ試験が `tools/test-all.ps1 -License` の `x64 workspace tests` でも 1 回赤になった（`dump_balloon_gpu_tests.rs:802`・次のフレームの後の印が `Some((true, true))` のところ `Some((false, false))`＝矢印が次のフレームで合成されていない）。続く全体テストでは緑。
+  - （申し送り・panic-report-log-reentry より）同じファイルの `balloon_with_arrows_shows_the_arrows_where_the_screen_does` が `tools/test-all.ps1` の `x64 workspace tests` で 1 回赤になった（`dump_balloon_gpu_tests.rs:705`・印の面の読み戻しが `Device { context: "描画面がまだ合成されていない" }`）。単独の回し直しでは緑。同じ合成待ちの揺れとして件 6 で一緒に突き止める。
 - **件 7**（申し送り・reactor-foundation より）: `crates/areka-session/src/ghost_quit_switch_tests.rs` の `stop_with_handoff_under_reservation_switches_without_exit` が、その試験だけを名前で絞って回すと決まって赤になる（この spec の前の HEAD でも同じ）。全体の走りの中では緑。試験の順に左右される共有の状態とみられる。赤の形を突き止め、単独で回しても並べて回しても同じ結果にする。
+- **件 8**（申し送り・taskbar-button より）: `crates/areka-session/src/seat_closing.rs` の兄弟の試験 `seat_closing::notice_tests::close_all_the_last_seat_and_the_app_end_tell_no_one` が、`cargo test -p areka-session` を並列で回したときに 1 回赤になり、単独では 3/3 緑だった。taskbar-button の差分の前から在る時間の揺れとみられる（その後の `tools/test-all.ps1` の全体の走り 2 回は緑）。件 5 と同じ席の試験の塊なので、件 5 と合わせて赤の形を突き止める。
+  - （申し送り・taskbar-button より）件 4 の `script_balloon_switch_round_trips_…` と件 6 の `arrows_not_yet_composed_wait_for_the_next_frame` も、taskbar-button の実装中の全体の走りでそれぞれ 1 回赤になった（単独では緑）。
 
 ## Desired Outcome
 

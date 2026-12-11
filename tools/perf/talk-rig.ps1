@@ -2,7 +2,6 @@
 <#
 ================================================================================
 talk-rig.ps1 — 待機のトークの伸びを 15 分で測る仕掛けを 1 コマンドで回す起こし役
-  spec: idle-talk-growth（TalkRigLauncher）
 
 何をするか:
   1. 実行体の組（areka.exe・areka.pdb・areka-shiori-host.x86.exe）を bin-on\・bin-off\ へ、
@@ -14,20 +13,22 @@ talk-rig.ps1 — 待機のトークの伸びを 15 分で測る仕掛けを 1 �
      トークなし（invoke-perf-run.ps1 -Profile rig）の 13 分の走りを同時に起こし、両方の終わりを待つ
   4. heap-map.py <on>\heap.etl --no-stack と talk_rig.py で読み、TALK-RIG RESULT の行を最後に出す
 
-置き場: <worktree>\target\perf\idle-talk-growth\<Name>\ の下（on\・off\・bin-on\・bin-off\・ghost-on\・
+置き場: <worktree>\target\perf\talk-rig\<Name>\ の下（on\・off\・bin-on\・bin-off\・ghost-on\・
   ghost-off\・talk-rig-detail.txt・heap-trace.out.txt・off.runner.txt）。在れば断る。
 走りはメモリだけの観測で、静寂の確かめ・机を使わない。xperf の記録の止めは heap-trace.ps1 が必ず行う。
 
 選び:
-  -WithStack      経路つきの短い記録（-DelayMinutes 2 -TraceMinutes 4・-NoStack なし）。読みは段の数を出さず、
-                  経路つきの heap-map の出力先を TALK-RIG STACK の行で示す
+  -WithStack      経路つきの記録（-DelayMinutes 4 -TraceMinutes 2・トークの間隔 10 秒・-NoStack なし）。トークありの走りだけを起こし、
+                  heap-map.py --run-dir で読む（talk_rig.py は起こさない）。HEAP-MAP RESULT の行をそのまま出し、
+                  最後の行は TALK-RIG RESULT code=<n> name=<名> mode=stack heap_map_code=<n> heap_map=<dir>。
+                  -TalkOnly・-OffRun・-HourPerTalkKb とは組めない（with_stack_single_run・終了コード 3）
   -TalkOnly       2 本を同時に起こせないときの退き道。トークありだけを先に回し、-OffRun が無ければその後に
                   トークなしを回す（約 27 分）。-OffRun <前の走りの off\> があればそれを読みに使う
   -HourPerTalkKb  1 時間の走りの per_talk_kb（talk_rig.py の比べ）
 
-終了コード: 0 成功／1 道具の失敗（走りが早く終わった・xperf の失敗）／3 引数・前提の不正
-  （出力先が在る・target\ の外・組や検体が欠ける・間隔の読み返しが違う）／4 数えるのに要る出来事の欠け
-標準出力の最後に 1 行: TALK-RIG RESULT code=<n> …（talk_rig.py の行をそのまま）
+終了コード: 0 成功／1 道具の失敗（走りが早く終わった・xperf の失敗・読みの失敗）／3 引数・前提の不正
+  （出力先が在る・target\ の外・組や検体が欠ける・間隔の読み返しが違う・選びの組み合わせ）／4 数えるのに要る出来事の欠け
+標準出力の最後に 1 行: TALK-RIG RESULT code=<n> …（経路なしは talk_rig.py の行をそのまま）
 
 使い方:
   pwsh -NoProfile -File <worktree>\tools\perf\talk-rig.ps1 -BinDir <dir> -Name exe-base [-HourPerTalkKb 6.8]
@@ -54,6 +55,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 
 $EXIT_OK = 0; $EXIT_FAILED = 1; $EXIT_BAD_ARGS = 3; $EXIT_MISSING = 4
 
+# pasta の virtual_dispatcher.lua の resolve が talk_interval_min／max を 10 秒未満なら 10 へ上げるので、これより短くできない
 $TALK_ON_SEC   = 10
 $TALK_OFF_SEC  = 86400
 $GHOST_DIR     = 'ghost\emo2'
@@ -142,10 +144,29 @@ function New-BinCopy {
 
 function Get-TraceArguments {
     param([string]$Script, [string]$Bin, [string]$Ghost, [string]$Out, [switch]$Stack)
-    $window = if ($Stack) { @('-DelayMinutes', '2', '-TraceMinutes', '4') } else { @('-DelayMinutes', '2', '-TraceMinutes', '6', '-NoStack') }
+    $window = if ($Stack) { @('-DelayMinutes', '4', '-TraceMinutes', '2') } else { @('-DelayMinutes', '2', '-TraceMinutes', '6', '-NoStack') }
     return @('-NoProfile', '-File', $Script, '-Broker', '-Profile', 'rig', '-BinDir', $Bin,
         '-GhostRoot', (Join-Path $Ghost $GHOST_DIR), '-BalloonRoot', (Join-Path $Ghost (Join-Path $GHOST_DIR $BALLOON_DIR))) +
         $window + @('-OutDir', $Out)
+}
+
+function Get-HeapMapArguments {
+    param([string]$Script, [string]$OnDir, [string]$BinOn, [switch]$Stack)
+    $common = @($Script, (Join-Path $OnDir 'heap.etl'), '--out', (Join-Path $OnDir 'heap-map'), '--symbol-path', $BinOn)
+    if ($Stack) { return $common + @('--run-dir', $OnDir) }
+    return $common + @('--no-stack')
+}
+
+function Get-RigOutDir {
+    param([string]$RunName)
+    return [System.IO.Path]::GetFullPath((Join-Path $TARGET "perf\talk-rig\$RunName")).TrimEnd('\')
+}
+
+# 経路つきはトークありの走り 1 本だけなので、経路なしの比べの選びと組めない
+function Get-ModeReason {
+    param([bool]$Stack, [bool]$Talk, [string]$Off, [double]$HourKb)
+    if ($Stack -and ($Talk -or $Off -or $HourKb -gt 0)) { return 'with_stack_single_run' }
+    return ''
 }
 
 function Get-OffRunArguments {
@@ -219,7 +240,17 @@ function Invoke-SelfTest {
         $trace = (Get-TraceArguments 'h.ps1' 'B' 'G' 'O') -join ' '
         Check 'trace_args_no_stack' ($trace -ceq '-NoProfile -File h.ps1 -Broker -Profile rig -BinDir B -GhostRoot G\ghost\emo2 -BalloonRoot G\ghost\emo2\balloon\emo2-kakukaku -DelayMinutes 2 -TraceMinutes 6 -NoStack -OutDir O')
         $traceStack = (Get-TraceArguments 'h.ps1' 'B' 'G' 'O' -Stack) -join ' '
-        Check 'trace_args_with_stack' ($traceStack -ceq '-NoProfile -File h.ps1 -Broker -Profile rig -BinDir B -GhostRoot G\ghost\emo2 -BalloonRoot G\ghost\emo2\balloon\emo2-kakukaku -DelayMinutes 2 -TraceMinutes 4 -OutDir O')
+        Check 'trace_args_with_stack' ($traceStack -ceq '-NoProfile -File h.ps1 -Broker -Profile rig -BinDir B -GhostRoot G\ghost\emo2 -BalloonRoot G\ghost\emo2\balloon\emo2-kakukaku -DelayMinutes 4 -TraceMinutes 2 -OutDir O')
+        Check 'out_dir_talk_rig' ((Get-RigOutDir 'stack-1') -ceq (Join-Path $TARGET 'perf\talk-rig\stack-1'))
+        Check 'mode_stack_alone_ok' ((Get-ModeReason -Stack $true -Talk $false -Off '' -HourKb 0) -ceq '')
+        Check 'mode_plain_ok' ((Get-ModeReason -Stack $false -Talk $true -Off 'x' -HourKb 6.8) -ceq '')
+        Check 'mode_stack_talk_only' ((Get-ModeReason -Stack $true -Talk $true -Off '' -HourKb 0) -ceq 'with_stack_single_run')
+        Check 'mode_stack_off_run' ((Get-ModeReason -Stack $true -Talk $false -Off 'x' -HourKb 0) -ceq 'with_stack_single_run')
+        Check 'mode_stack_hour_kb' ((Get-ModeReason -Stack $true -Talk $false -Off '' -HourKb 6.8) -ceq 'with_stack_single_run')
+        $mapStack = (Get-HeapMapArguments 'm.py' 'ON' 'BIN' -Stack) -join ' '
+        Check 'map_args_with_stack' ($mapStack -ceq 'm.py ON\heap.etl --out ON\heap-map --symbol-path BIN --run-dir ON')
+        $mapPlain = (Get-HeapMapArguments 'm.py' 'ON' 'BIN') -join ' '
+        Check 'map_args_no_stack' ($mapPlain -ceq 'm.py ON\heap.etl --out ON\heap-map --symbol-path BIN --no-stack')
         $offArgs = (Get-OffRunArguments 'r.ps1' 'B' 'G' 'O') -join ' '
         Check 'off_run_args' ($offArgs -ceq '-NoProfile -File r.ps1 -Profile rig -Build release -BinDir B -GhostRoot G\ghost\emo2 -BalloonRoot G\ghost\emo2\balloon\emo2-kakukaku -OutDir O')
     } finally {
@@ -256,10 +287,11 @@ if (-not $SourceGhost) { $SourceGhost = Join-Path $TARGET 'nar-samples\manual\em
 $reason = ''
 if (-not $BinDir) { $reason = 'bin_dir_not_given' }
 elseif (-not $Name -or $Name -notmatch $NAME_PATTERN) { $reason = "bad_name:$Name" }
+elseif (Get-ModeReason -Stack $WithStack.IsPresent -Talk $TalkOnly.IsPresent -Off $OffRun -HourKb $HourPerTalkKb) { $reason = 'with_stack_single_run' }
 elseif ($OffRun -and -not $TalkOnly) { $reason = 'off_run_needs_talk_only' }
 elseif ($HourPerTalkKb -lt 0) { $reason = "bad_hour_per_talk_kb:$HourPerTalkKb" }
 if (-not $reason) {
-    $out = [System.IO.Path]::GetFullPath((Join-Path $TARGET "perf\idle-talk-growth\$Name")).TrimEnd('\')
+    $out = Get-RigOutDir $Name
     $reason = Get-OutDirReason $out
 }
 if (-not $reason) { $reason = Get-InputReason $BinDir $SourceGhost }
@@ -271,12 +303,14 @@ if ($reason) {
 }
 
 $onDir  = Join-Path $out 'on'
+$noOffRun = $WithStack -or $OffRun
+$mode = if ($WithStack) { 'mode=stack ' } else { '' }
 $offDir = if ($OffRun) { [System.IO.Path]::GetFullPath($OffRun).TrimEnd('\') } else { Join-Path $out 'off' }
 $null = New-Item -ItemType Directory -Path $out
 $copyOk = $true
 New-BinCopy $BinDir (Join-Path $out 'bin-on')
 $copyOk = (New-GhostCopy $SourceGhost (Join-Path $out 'ghost-on') $TALK_ON_SEC) -and $copyOk
-if (-not $OffRun) {
+if (-not $noOffRun) {
     New-BinCopy $BinDir (Join-Path $out 'bin-off')
     $copyOk = (New-GhostCopy $SourceGhost (Join-Path $out 'ghost-off') $TALK_OFF_SEC) -and $copyOk
 }
@@ -293,7 +327,7 @@ try {
     $onProc = Start-Pwsh $traceArgs (Join-Path $out 'heap-trace.out.txt')
     Write-Info "[talk-rig] talk-on run started: $onDir"
     if ($TalkOnly) { $onCode = Wait-Pwsh $onProc }
-    if (-not $OffRun -and -not ($TalkOnly -and $onCode -ne 0)) {
+    if (-not $noOffRun -and -not ($TalkOnly -and $onCode -ne 0)) {
         $offProc = Start-Pwsh $offArgs (Join-Path $out 'off.runner.txt')
         Write-Info "[talk-rig] talk-off run started: $offDir"
     }
@@ -302,32 +336,34 @@ try {
 } finally {
     # 片方の起こしの失敗でも、起きた方の終わりは待つ（heap-trace.ps1 が記録を止めるまで）
     $onCode = Wait-Pwsh $onProc
-    $offCode = if ($OffRun) { $EXIT_OK } else { Wait-Pwsh $offProc }
+    $offCode = if ($noOffRun) { $EXIT_OK } else { Wait-Pwsh $offProc }
 }
 Write-Info "[talk-rig] runs ended: on_code=$onCode off_code=$offCode"
-if (-not $onProc -or (-not $OffRun -and -not $offProc) -or $onCode -ne 0 -or $offCode -ne 0) {
-    Write-Info (Format-RigResult $EXIT_FAILED "reason=run_failed on_code=$onCode off_code=$offCode out=$out")
+if (-not $onProc -or (-not $noOffRun -and -not $offProc) -or $onCode -ne 0 -or $offCode -ne 0) {
+    Write-Info (Format-RigResult $EXIT_FAILED "${mode}reason=run_failed on_code=$onCode off_code=$offCode out=$out")
     exit $EXIT_FAILED
 }
 
 $python = Get-PythonCommand
 if (-not $python) {
-    Write-Info (Format-RigResult $EXIT_FAILED 'reason=python_missing')
+    Write-Info (Format-RigResult $EXIT_FAILED "${mode}reason=python_missing")
     exit $EXIT_FAILED
 }
 $mapDir = Join-Path $onDir 'heap-map'
-$mapArgs = @((Join-Path $PSScriptRoot 'heap-map.py'), (Join-Path $onDir 'heap.etl'), '--out', $mapDir, '--symbol-path', (Join-Path $out 'bin-on'))
-if (-not $WithStack) { $mapArgs += '--no-stack' }
+$mapArgs = Get-HeapMapArguments (Join-Path $PSScriptRoot 'heap-map.py') $onDir (Join-Path $out 'bin-on') -Stack:$WithStack
 $map = Invoke-PythonChild -Python $python -Arguments $mapArgs
 if ($map.Code -notin 0, $EXIT_MISSING) {
-    Write-Info (Format-RigResult $EXIT_FAILED "reason=heap_map_failed heap_map_code=$($map.Code)")
+    Write-Info (Format-RigResult $EXIT_FAILED "${mode}reason=heap_map_failed heap_map_code=$($map.Code)")
     exit $EXIT_FAILED
 }
-if ($WithStack) { Write-Info "TALK-RIG STACK heap_map_code=$($map.Code) heap_map=$mapDir" }
+if ($WithStack) {
+    Write-Info (Format-RigResult $map.Code "mode=stack heap_map_code=$($map.Code) heap_map=$mapDir")
+    exit $map.Code
+}
 
 $rigArgs = @((Join-Path $PSScriptRoot 'talk_rig.py'), '--on', $onDir, '--off', $offDir, '--name', $Name,
-    '--elapsed-sec', [string][int]((Get-Date) - $started).TotalSeconds, '--out', (Join-Path $out 'talk-rig-detail.txt'))
-if (-not $WithStack) { $rigArgs += @('--heap-summary', (Join-Path $mapDir 'heap-map-summary.txt')) }
+    '--elapsed-sec', [string][int]((Get-Date) - $started).TotalSeconds, '--out', (Join-Path $out 'talk-rig-detail.txt'),
+    '--heap-summary', (Join-Path $mapDir 'heap-map-summary.txt'))
 if ($HourPerTalkKb -gt 0) { $rigArgs += @('--hour-per-talk-kb', [string]$HourPerTalkKb) }
 $rig = Invoke-PythonChild -Python $python -Arguments $rigArgs -Quiet
 foreach ($l in @($rig.Err) + @($rig.Out)) { if ($l) { Write-Info $l } }

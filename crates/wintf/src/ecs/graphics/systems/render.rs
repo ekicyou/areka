@@ -1,12 +1,13 @@
 use super::init::format_entity_name;
-use crate::bindings::ICompositionDrawingSurfaceInterop;
 use crate::bindings::RECT;
+use crate::bindings::{ICompositionDrawingSurfaceInterop, ID2D1DeviceContext};
 use crate::com::wuc::DrawingSurfaceInteropExt;
 use crate::ecs::graphics::composite::{SurfaceComposite, compose_planned};
 use crate::ecs::graphics::damage::{ComposePlan, DAMAGE_TARGET};
 use crate::ecs::graphics::visual::PxRect;
 use crate::ecs::graphics::{
-    DrawCommand, DrawTree, GraphicsCommandList, GraphicsCore, SurfaceGraphics, SurfaceGraphicsDirty,
+    DrawCommand, DrawTree, GraphicsCommandList, GraphicsCore, SurfaceCompositePool,
+    SurfaceGraphics, SurfaceGraphicsDirty,
 };
 use crate::ecs::layout::GlobalArrangement;
 use bevy_ecs::name::Name;
@@ -208,6 +209,24 @@ fn elapsed_us(start: Option<Instant>) -> u64 {
     start.map_or(0, |t| t.elapsed().as_micros() as u64)
 }
 
+/// 大きさ `size` の入れ物を用意する: 自分の入れ物か控え、無ければ共有の控えから `dc` で作った物を取って
+/// 大きさを直し、どれも無ければ作る。
+pub(crate) fn prepare_composite(
+    surface: &mut SurfaceGraphics,
+    pool: Option<&mut SurfaceCompositePool>,
+    dc: &ID2D1DeviceContext,
+    size: (u32, u32),
+) -> windows_core::Result<SurfaceComposite> {
+    let reused = surface
+        .take_composite()
+        .filter(|c| c.made_by(dc))
+        .or_else(|| pool.and_then(|p| p.take(dc, size)));
+    match reused {
+        Some(mut c) => c.reuse(size).map(|()| c),
+        None => SurfaceComposite::new(dc, size),
+    }
+}
+
 /// Surfaceへの自己描画
 ///
 /// 各Entityが自分の入れ物（`SurfaceComposite`）へ自分のGraphicsCommandListと根の木（DrawTree）を
@@ -224,6 +243,7 @@ fn elapsed_us(start: Option<Instant>) -> u64 {
 pub fn render_surface(
     mut surfaces: Query<RenderSurfaceData, Changed<SurfaceGraphicsDirty>>,
     graphics_core: Option<ResMut<GraphicsCore>>,
+    mut pool: Option<ResMut<SurfaceCompositePool>>,
     mut commands: Commands,
     mut log: Local<FailureLog>,
 ) {
@@ -265,11 +285,7 @@ pub fn render_surface(
         // 入れ物を今作った回の理由（First か Recreated）。
         let mut fresh = None;
         if surface.composite().is_none_or(|c| c.size() != size) {
-            let made = match surface.take_composite().filter(|c| c.made_by(&shared_dc)) {
-                Some(mut c) => c.reuse(size).map(|()| c),
-                None => SurfaceComposite::new(&shared_dc, size),
-            };
-            match made {
+            match prepare_composite(surface, pool.as_deref_mut(), &shared_dc, size) {
                 Ok(c) => {
                     *surface.composite_slot() = Some(c);
                     fresh = Some(surface.note_composite_created());
@@ -387,6 +403,8 @@ pub fn render_surface(
             None => composite.copy_to(&dc, offset),
         }
         if let Err(err) = surface_interop.end_draw() {
+            // 控えた効果が失敗の元でも、次の回の描き直しが同じ効果を使い続けないようにする。
+            composite.drop_present_chain();
             let lost = on_stage_failure(
                 &mut graphics_core,
                 &mut commands,

@@ -101,6 +101,7 @@ fn main() {
 ```
 
 areka は `log_history::init()`（`crates/areka-session/src/log_history.rs`）がこれに履歴の層（`get_log` が読む・`RUST_LOG` と独立）を `.with(...)` で足す。
+積みは全体を包む購読者 `Marked` が持ち、層の中にいる間はスレッドの印（`log_history::inside_layers()`）が立つ。本体の panic の受け手（`crates/areka/src/panic_report.rs`）は印が立っていれば `error!` を出さず知らせのファイルだけ書いて前の受け手へ進む（同じ層へ入り直して固まらないため）。全体の既定の受け手は `init()` で据え、`Marked` を通らない受け手を据えない。
 
 ## 環境変数によるフィルタリング
 

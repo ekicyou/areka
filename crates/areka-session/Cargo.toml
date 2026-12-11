@@ -40,6 +40,8 @@ areka-shiori-client = { path = "../areka-shiori-client", optional = true }
 bevy_ecs = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+# 購読者を包むとき current_span の戻り値の型に名前を付ける（tracing も tracing-subscriber もこの型を出さない）。
+tracing-core = { workspace = true }
 # ログの履歴の購読者（`env-filter` はワークスペースの表が持つ）。
 tracing-subscriber = { workspace = true }
 # 煙の自動終了の計時（wintf と同じくワークスペースの表から引く）。

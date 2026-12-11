@@ -20,6 +20,9 @@ pub(crate) struct SubscriptionManager {
     last_values: HashMap<i64, EvaluatedValue>,
     /// 前回配信値（id ベース、差分比較用）
     last_sent_values: HashMap<i64, EvaluatedValue>,
+
+    /// 変数名 → 最後に出した値（購読の有無に依らず、購読解除や文書の差し替えでも消さない）
+    held_values: HashMap<String, EvaluatedValue>,
 }
 
 impl SubscriptionManager {
@@ -30,6 +33,7 @@ impl SubscriptionManager {
             id_to_name: BTreeMap::new(),
             last_values: HashMap::new(),
             last_sent_values: HashMap::new(),
+            held_values: HashMap::new(),
         }
     }
 
@@ -109,6 +113,7 @@ impl SubscriptionManager {
 
     /// 変数名ベースの値マップを id ベースに変換。
     /// 購読中の変数のみ変換（未購読の名前は無視）。
+    #[cfg(test)]
     pub fn convert_names_to_ids(
         &self,
         name_values: &HashMap<String, EvaluatedValue>,
@@ -127,12 +132,33 @@ impl SubscriptionManager {
     ///
     /// Conclude 後の次回 update で diff_and_update が最終値と
     /// 前回配信値を比較し、差分として配信する。
+    #[cfg(test)]
     pub fn force_update_last_values(&mut self, values: &HashMap<i64, EvaluatedValue>) {
         for (id, val) in values {
             if self.id_to_name.contains_key(id) {
                 self.last_values.insert(*id, val.clone());
             }
         }
+    }
+
+    /// 名前の値を持つ値の表へ書き、購読中の変数は凍結値も書く。
+    pub(crate) fn record_values(&mut self, values: &HashMap<String, EvaluatedValue>) {
+        for (name, value) in values {
+            self.record_value(name, value.clone());
+        }
+    }
+
+    /// 1 つの名前の値を持つ値の表へ書き、購読中なら凍結値も書く。
+    pub(crate) fn record_value(&mut self, name: &str, value: EvaluatedValue) {
+        if let Some(&id) = self.name_to_id.get(name) {
+            self.last_values.insert(id, value.clone());
+        }
+        self.held_values.insert(name.to_string(), value);
+    }
+
+    /// 名前で最後に出した値を引く。
+    pub(crate) fn held_value(&self, name: &str) -> Option<&EvaluatedValue> {
+        self.held_values.get(name)
     }
 }
 

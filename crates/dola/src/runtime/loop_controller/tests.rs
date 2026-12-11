@@ -24,6 +24,7 @@ fn make_instance(loop_count: i32, lap: TimeSpan) -> StoryboardInstance {
         loop_offset_max: TimeSpan::ZERO,
         loop_offset_easing: EasingFunction::Named(EasingName::Linear),
         trigger_states: Vec::new(),
+        direct_tag: None,
     }
 }
 

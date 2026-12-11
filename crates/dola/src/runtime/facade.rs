@@ -9,13 +9,15 @@ use crate::easing::{EasingFunction, EasingName};
 use crate::storyboard::LoopOffset;
 use crate::time::{TimeDelta, TimePoint, TimeSpan};
 
-use super::conflict_resolver;
+use super::conflict_resolver::{self, ConflictPlan};
 use super::instance_manager::{InstanceManager, StoryboardInstance, TriggerState};
 use super::instance_state::InstanceState;
 use super::loop_controller::{self, LoopAction};
 use super::subscription_manager::SubscriptionManager;
 use super::timeline_manager::TimelineManager;
-use super::types::{MIN_LOOP_DURATION, RuntimeError, StartResult, TriggerResult, UpdateResult};
+use super::types::{
+    EvaluatedValue, MIN_LOOP_DURATION, RuntimeError, StartResult, TriggerResult, UpdateResult,
+};
 
 /// dola ランタイムエンジンの唯一の公開 API。
 ///
@@ -104,7 +106,41 @@ impl DolaRuntime {
     ) -> Result<StartResult, RuntimeError> {
         // セグメントは storyboard の頭からの隔たりで持つ。絶対の時刻は loop_start からの経った長さで求める
         let (mut compiled, lap_length) = self.compile_and_validate(name)?;
+        let variables: Vec<&str> = compiled.timelines.keys().map(String::as_str).collect();
+        let plan = match conflict_resolver::plan_conflicts(
+            &variables,
+            start_time,
+            &mut self.timeline_manager,
+            &self.instance_manager,
+            skip_conflict_gids,
+        ) {
+            Ok(plan) => plan,
+            Err(conflict) => {
+                // 拒んだ開始も group_id を 1 つ使う（拒みの後の採番を変えない）
+                self.next_group_id += 1;
+                return Err(conflict.into());
+            }
+        };
+        let (group_id, end_time, affected) =
+            self.begin_instance(name, &compiled, start_time, lap_length, None, plan);
+        self.commit_instance(group_id, &mut compiled)?;
+        Ok(StartResult {
+            group_id,
+            end_time,
+            affected_group_ids: affected,
+        })
+    }
 
+    /// 開始の前半: インスタンスを入れ、見積もった割り込みの始末を行う。（group_id, 終わりの時刻, 影響を受けた group_id）を返す。
+    fn begin_instance(
+        &mut self,
+        name: &str,
+        compiled: &CompiledStoryboard,
+        start_time: TimePoint,
+        lap_length: TimeSpan,
+        direct_tag: Option<u64>,
+        plan: ConflictPlan,
+    ) -> (u64, Option<TimePoint>, Vec<u64>) {
         let group_id = self.next_group_id;
         self.next_group_id += 1;
 
@@ -151,6 +187,7 @@ impl DolaRuntime {
             loop_offset_max: lo_max,
             loop_offset_easing: lo_easing,
             trigger_states,
+            direct_tag,
         };
         let end_time = instance.planned_end();
         // group_id は単調増加の採番で既存の鍵と衝突しない
@@ -158,34 +195,31 @@ impl DolaRuntime {
             .instances_mut()
             .insert(group_id, instance);
 
-        let affected = conflict_resolver::resolve_conflicts_excluding(
-            group_id,
-            &compiled,
-            start_time,
+        let affected = conflict_resolver::apply_plan(
+            plan,
             &mut self.timeline_manager,
             &mut self.instance_manager,
             &mut self.subscription_manager,
-            skip_conflict_gids,
-        )?;
+        );
         for gid in &affected {
             self.trigger_store.remove(gid);
         }
+        (group_id, end_time, affected)
+    }
 
-        self.timeline_manager.insert_entries(group_id, &compiled);
-
+    /// 開始の後半: 項目とトリガーを入れて Playing にする。
+    fn commit_instance(
+        &mut self,
+        group_id: u64,
+        compiled: &mut CompiledStoryboard,
+    ) -> Result<(), RuntimeError> {
+        self.timeline_manager.insert_entries(group_id, compiled);
         if !compiled.triggers.is_empty() {
             self.trigger_store
                 .insert(group_id, std::mem::take(&mut compiled.triggers));
         }
-
         self.instance_manager
-            .transition(group_id, InstanceState::Playing)?;
-
-        Ok(StartResult {
-            group_id,
-            end_time,
-            affected_group_ids: affected,
-        })
+            .transition(group_id, InstanceState::Playing)
     }
 
     /// 成功時は（コンパイル結果, 1 周の経った長さ）を返す。
@@ -309,7 +343,7 @@ impl DolaRuntime {
     /// 2. 自然終了検知（その時刻が周回の終わり以後の Playing インスタンス）
     ///
     /// 最後に、出来事に入れない無限のループ（トリガーなし）を now まで進めてから、
-    /// 購読変数の評価と差分検出を行う。
+    /// 項目を持つ変数を評価して持つ値の表へ書き、購読変数の差分を検出する。
     fn update_internal(&mut self, now: TimePoint) -> UpdateResult {
         // 時刻の順に回すのは、子を起こす順がぶつかる子の勝ち負けを決めるから。
         // 1 コマずつ回したときと同じ順になる
@@ -330,12 +364,24 @@ impl DolaRuntime {
         }
         self.process_loop_ends(now, &mut rng);
 
-        // 評価と差分検出は同じ周回で行う
-        let timeline_manager = &mut self.timeline_manager;
+        // 項目を持つ変数を 1 度ずつ評価し、その結果を持つ値と購読の差分の両方に使う
+        let names: Vec<String> = self
+            .timeline_manager
+            .variable_names()
+            .map(str::to_string)
+            .collect();
         let instances = self.instance_manager.instances();
+        let values: HashMap<String, EvaluatedValue> = names
+            .into_iter()
+            .filter_map(|name| {
+                let value = self.timeline_manager.evaluate(&name, now, instances)?;
+                Some((name, value))
+            })
+            .collect();
         let changes = self
             .subscription_manager
-            .diff_and_update(|name| timeline_manager.evaluate(name, now, instances));
+            .diff_and_update(|name| values.get(name).cloned());
+        self.subscription_manager.record_values(&values);
 
         UpdateResult {
             changes,
@@ -501,13 +547,7 @@ impl DolaRuntime {
     fn conclude_internal(&mut self, group_id: u64) {
         let final_values = self.timeline_manager.collect_final_values(group_id);
 
-        if !final_values.is_empty() {
-            let id_values = self
-                .subscription_manager
-                .convert_names_to_ids(&final_values);
-            self.subscription_manager
-                .force_update_last_values(&id_values);
-        }
+        self.subscription_manager.record_values(&final_values);
 
         let _ = self
             .instance_manager
@@ -554,6 +594,9 @@ fn lap_length(name: &str, compiled: &CompiledStoryboard) -> Result<TimeSpan, Run
     }
     Ok(lap)
 }
+
+#[path = "facade_direct.rs"]
+mod direct;
 
 #[cfg(test)]
 #[path = "facade_tests.rs"]

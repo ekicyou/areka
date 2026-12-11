@@ -1,5 +1,9 @@
 //! ストーリーボード定義（Storyboard, StoryboardEntry, KeyframeRef, InterruptionPolicy 等）。
-use serde::{Deserialize, Serialize};
+use std::fmt;
+
+use serde::de::value::{F64Deserializer, MapAccessDeserializer, SeqAccessDeserializer};
+use serde::de::{self, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::easing::{EasingFunction, EasingName};
 use crate::time::{TimeDelta, TimeSpan};
@@ -14,13 +18,50 @@ fn default_easing_linear() -> EasingFunction {
 /// 各ループ周回間にランダムな待機時間を挿入する。
 /// - 短縮形: 数値 → `max` として解釈（`min=0`, `easing=linear`）
 /// - オブジェクト形式: `{ min, max, easing }` で詳細指定
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum LoopOffset {
     /// 短縮形: 数値（秒） → max として解釈（min=0, easing=linear）
     Scalar(#[serde(with = "crate::time::serde_secs")] TimeSpan),
     /// オブジェクト形式: { min, max, easing }
     Range(LoopOffsetRange),
+}
+
+// Not `#[serde(untagged)]`: it folds the inner error (e.g. a CSS easing's byte position) into "did not match any variant".
+impl<'de> Deserialize<'de> for LoopOffset {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(LoopOffsetVisitor)
+    }
+}
+
+struct LoopOffsetVisitor;
+
+impl<'de> Visitor<'de> for LoopOffsetVisitor {
+    type Value = LoopOffset;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("a loop offset in seconds or a { min, max, easing } table")
+    }
+
+    fn visit_f64<E: de::Error>(self, v: f64) -> Result<Self::Value, E> {
+        crate::time::serde_secs::deserialize(F64Deserializer::<E>::new(v)).map(LoopOffset::Scalar)
+    }
+
+    fn visit_i64<E: de::Error>(self, v: i64) -> Result<Self::Value, E> {
+        self.visit_f64(v as f64)
+    }
+
+    fn visit_u64<E: de::Error>(self, v: u64) -> Result<Self::Value, E> {
+        self.visit_f64(v as f64)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+        LoopOffsetRange::deserialize(MapAccessDeserializer::new(map)).map(LoopOffset::Range)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+        LoopOffsetRange::deserialize(SeqAccessDeserializer::new(seq)).map(LoopOffset::Range)
+    }
 }
 
 /// ループオフセット範囲定義

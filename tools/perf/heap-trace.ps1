@@ -2,7 +2,7 @@
 <#
 ================================================================================
 heap-trace.ps1 — 待機の areka のヒープの記録（xperf）を 1 コマンドで取る調べの走り
-  spec: idle-memory-growth（要件 6.1 / 6.2 / 6.8・design「HeapTraceProcedure」）
+  xperf のヒープの記録を、起動・窓・止め・まとめまで 1 本で通す
 
 何をするか（昇格した PowerShell で 1 回打つ）:
   1. invoke-perf-run.ps1 で 36 分の調べの走り（-Profile probe -Build release・静寂の引数も -Companions も無し）を裏で始める
@@ -16,7 +16,7 @@ heap-trace.ps1 — 待機の areka のヒープの記録（xperf）を 1 コマ�
      全部で約 37 分（rig は約 14 分。窓の長さで変わる。止めは自動終了より前でなければ始めない）
   判定に使う走りではない（記録は確保の振る舞いを変えうる）。記号を解くのは後で別に行う（README §20）。
 
-置き場: 出力はすべて作業場の target\ の下。既定は target\perf\idle-memory-growth\heap-1\
+置き場: 出力はすべて作業場の target\ の下。既定は target\perf\heap-trace\heap-1\
   （走りの出力・kernel.etl・heap.raw.etl・まとめた heap.etl・heap-trace.txt）。
   走りの端末の出力は隣の heap-1.runner.txt。
 
@@ -32,7 +32,7 @@ heap-trace.ps1 — 待機の areka のヒープの記録（xperf）を 1 コマ�
 使い方:
   pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1
   pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker   （昇格なし。heap-trace-broker-install.ps1 で登録した仲介役が xperf を起こす）
-  pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -TraceMinutes 6 -OutDir <worktree>\target\perf\<spec>\<run>
+  pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -TraceMinutes 6 -OutDir <worktree>\target\perf\heap-trace\<run>
   pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -Broker -Profile rig -BinDir <dir> -DelayMinutes 2 -TraceMinutes 6 -NoStack -OutDir <dir>
     （-Profile rig は 13 分の走り・-BinDir は areka.exe・areka.pdb・SHIORI ヘルパの組のフォルダ・-NoStack は呼出スタックを取らない）
   pwsh -NoProfile -File <worktree>\tools\perf\heap-trace.ps1 -SelfTest  （昇格も areka も要らない）
@@ -205,6 +205,8 @@ function Write-Result {
     if ($File) { Add-ResultLine $File $line }
 }
 
+function Get-DefaultOutDir { Join-Path $TARGET 'perf\heap-trace\heap-1' }
+
 function Invoke-SelfTest {
     function Check([string]$Name, [bool]$Cond) {
         if ($Cond) { $script:stOk++ } else { $script:stNg++; Write-Problem "selftest ng: $Name" }
@@ -234,6 +236,9 @@ function Invoke-SelfTest {
     Check 'window_args_probe_explicit' ((Get-WindowArgsReason 10 20 'probe') -ceq '')
     Check 'stop_right_after_talk_done' ((Get-LatestStopSec 1 8) -eq 60 + 60 + 480 + 120)
     Check 'window_args_rig_one_eight_ok' ((Get-WindowArgsReason 1 8 'rig') -ceq '')
+    Check 'window_args_rig_warm4_window5_ok' ((Get-WindowArgsReason 4 5 'rig') -ceq '')
+    Check 'window_args_rig_warm4_window2_ok' ((Get-WindowArgsReason 4 2 'rig') -ceq '')
+    Check 'default_out_dir' ((Get-DefaultOutDir) -ceq (Join-Path $TARGET 'perf\heap-trace\heap-1'))
     $noStack = (Get-HeapStartArguments -ArekaPid 4242 -KernelEtl 'K.etl' -HeapEtl 'H.etl' -NoStack) -join ' '
     Check 'start_args_no_stack' ($noStack -ceq '-on PROC_THREAD+LOADER -BufferSize 1024 -MinBuffers 128 -MaxBuffers 1024 -f K.etl -start AreKaHeap -heap -Pids 4242 -BufferSize 1024 -MinBuffers 128 -MaxBuffers 1024 -f H.etl')
     Check 'broker_request_start_no_stack' ((Format-BrokerRequest 'i1' 'start' 42 'C:\o' -NoStack) -ceq '{"id":"i1","action":"start","out_dir":"C:\\o","pid":42,"stack":false}')
@@ -332,7 +337,7 @@ if ($SelfTest) {
 $sample = Join-Path $TARGET 'nar-samples\manual\emo2\ghost\emo2'
 if (-not $GhostRoot)   { $GhostRoot = $sample }
 if (-not $BalloonRoot) { $BalloonRoot = Join-Path $sample 'balloon\emo2-kakukaku' }
-if (-not $OutDir)      { $OutDir = Join-Path $TARGET 'perf\idle-memory-growth\heap-1' }
+if (-not $OutDir)      { $OutDir = Get-DefaultOutDir }
 $OutDir   = [System.IO.Path]::GetFullPath($OutDir).TrimEnd('\')
 $exe      = Get-ArekaExePath $BinDir
 $binFull  = Split-Path -Parent $exe
