@@ -787,6 +787,8 @@ mod whole;
 
 #[path = "actor_fade.rs"]
 mod fade;
+#[path = "actor_scroll_fade.rs"]
+mod scroll_fade;
 
 pub(super) use whole::FrameWholeKey;
 
@@ -936,3 +938,7 @@ impl ChoiceRanges<'_> {
 #[cfg(test)]
 #[path = "actor_fade_tests.rs"]
 mod fade_tests;
+
+#[cfg(test)]
+#[path = "actor_scroll_fade_tests.rs"]
+mod scroll_fade_tests;

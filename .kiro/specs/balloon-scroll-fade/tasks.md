@@ -11,7 +11,7 @@
 - コードとテストの名前に spec の名前・要件の番号・タスクの番号を書かない（`CLAUDE.md` の Comments）。
 
 - [ ] 1. 土台（新しいファイルの骨・バルーンのキーの転記）
-- [ ] 1.1 新しいファイルの骨を置き、層の検査の台帳に載せる
+- [x] 1.1 新しいファイルの骨を置き、層の検査の台帳に載せる
   - 設計の File Structure Plan の `areka-emo-text` の新しいソース 3 つ（純粋層・結線層・節の層）とそのテストのファイル、行の節の同期と台帳の合わせのテストのファイルを、`//!` の 1 行の見出しだけの骨として置き、親（`lib.rs`・`actor_present.rs`・`viewbox_draw.rs`）と各々のソースに子とテストの宣言を足す
   - windows 系のクレートと `wintf::com` に触れない 6 ファイルを `PURE_SOURCES`、行の節の同期と台帳の合わせのテストのファイルを `SOURCES_OUTSIDE_THE_PURE_SCAN` に載せ、`PURE_SOURCES` の母数の数を 102 から 108 にする
   - `cargo test -p areka-emo-text` が緑で、層の検査が新しいファイルを数えている
