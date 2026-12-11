@@ -166,3 +166,9 @@
 - 同じウェーブに置かない相手: 上の `text-reveal-fade`・`shell-balloon-scale-setting`（`app_scale` の席）・`parallel-visual-script` と `sakura-time-directives`（`compile.rs`）。`element-animation-easing` とはファイルが重ならないが、働きの上で先に着地させる（後のウェーブ）。
 - 依存のクレートの足し外し: 無し。静かな机・全体テストの前後の比べ・長い走り: 要らない。
 - 見つけた穴・古くなった記述: Boundary Candidates の `crates/areka/src/ghost_session_scope_scale.rs` は今 `crates/areka-session/src/ghost_session_scope_scale.rs`（棚卸51から持ち越し）。
+
+## 申し送り（element-animation-easing より）
+
+- dola の `DolaRuntime` に直の遷移の口が入った: `start_direct`（`DirectRequest`・`DirectTarget`・`direct_tag`）／`conclude_tagged(u64)`／`stop_variable(&str, TimePoint)`／`value(&str)`。wintf の `DolaAnimator` が同じ 4 つを委譲し、要求の結果に関わらず `ANIM` の起床を立てる。フレームの途中で刻むときは `tick_dola_animators_in_world(&mut World)` を要求の後・値の書き込みの前に置く（`.kiro/specs/completed/element-animation-easing/design.md`）。
+- 保持値の表（`SubscriptionManager` の `held_values`）は変数の名前ごとに 1 件で、縮まない（設計で「変数の名前の数で上限がある」として受け入れた）。窓ごと・要素ごとに変数の名前をその場で作る使い方をすると表が伸び続ける。変数の名前を固定の集まりにするか、要るなら表から外す口を足すかを、この spec の設計で決めること。
+- 拒まれた要求は `RuntimeError::DirectRejected { variable, reason: DirectRejection }`（7 つの腕）で返る。台本の `--easing` の文字列は `"ease-out"`・`"cubic-bezier(…)"`・`"steps(…)"`・`"linear(…)"` を `CssEasing` の `FromStr` で読めば、誤りの位置（バイト）つきの `CssParseError` が出る。

@@ -167,3 +167,4 @@
 - 6.2（7.2 で拾う任意の直し）: 購読していない直接の変化で、終わりの刻みは `ANIM` を立てないが `value()` はその刻みで終わりの値を返すことを固定するテストを 1 本足す
 - 7.1: dola の README は英語（crates.io に載る）。spec の言語が ja でも README の節は英語で書く
 - 7.2: 上の 5.3・5.4・6.2・2 の残りは直した。`stop_variable` の取り消しの誤りは dola に記録の依存が無いため、既存の形（`cancel` を外で呼び `debug_assert!` で確かめる）に揃えた。`TransitionRef`・`LoopOffset` は手書きの `Deserialize` で、受ける／拒むは今のまま、CSS の誤りの位置が出る（書き出しは derive のまま）
+- 完了時の棚卸: その場で解決 2 件（古いテストの注記・steering の Dola Animator の節＝`1edce40f5`）・申し送り 1 件（`window-timed-directives` の brief へ保持値の表が縮まないこと）・起票 0 件
