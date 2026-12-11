@@ -6,7 +6,9 @@ use areka_reactor::{REQUIRED_RUNTIME, RuntimeVersion, UnavailableReason};
 use areka_session::alert::{self, YesNo};
 use areka_session::readme::os_port::{self, OsCall, OsPort, Verb, WindowsShell};
 
-use super::MenuAction;
+use super::plan::MenuPlan;
+use super::reactor_show::FallbackReason;
+use super::{Frame, MenuAction};
 
 /// Windows App SDK のダウンロードのページ（Microsoft の公式・言語は開く人に合わせて切り替わる）。
 pub(crate) const DOWNLOAD_URL: &str =
@@ -101,6 +103,25 @@ pub(crate) fn guide_action(reason: UnavailableReason) -> MenuAction {
             );
         }
     })
+}
+
+/// 逃げた理由が案内を要するか: Windows App Runtime が無い・版が古いときだけ真。
+pub(crate) fn guide_wanted(reason: &FallbackReason) -> bool {
+    matches!(
+        reason,
+        FallbackReason::Unavailable(
+            UnavailableReason::RuntimeMissing | UnavailableReason::RuntimeTooOld { .. }
+        )
+    )
+}
+
+/// 計画の先頭に案内の項目を足す。
+pub(crate) fn add_guide(plan: MenuPlan, reason: UnavailableReason) -> MenuPlan {
+    plan.with_leading_item(
+        "Windows App Runtime のご案内...".to_owned(),
+        Frame::Readme,
+        guide_action(reason),
+    )
 }
 
 #[cfg(test)]
