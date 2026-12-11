@@ -152,3 +152,134 @@
 ## 9. 次の段
 
 - 要件の討議で 5 節の決めの項目と 6 節の気づきを扱い、その後 `/kiro-design idle-talk-growth-followup` で設計へ進む。
+
+---
+
+# 設計の段の調べ（discovery・synthesis）
+
+## Summary
+- **Feature**: `idle-talk-growth-followup`
+- **Discovery Scope**: Extension（今の測りの道具 `tools/perf/` を延ばす調べの spec。直しの側は帰属で決まる）。調べは light で行い、外の新しいライブラリは足さない。
+- **Key Findings**:
+  - ETL の時刻と実時計の対応の源は、`heap-map.py` が既に起こしている `xperf -a tracestats` の出力の `Start time (UTC)`（100 ns の桁）で足りる見込み。dumper の `TimeStamp` は記録の始めからの µs で、`run.log` の時刻は µs の UTC。誤差は数 ms の見込みで、一度だけ記録の中の目印で確かめる。
+  - 窓の前の確保の解放の大きさは、出来事からは `HeapRealloc` の `OldSize` のときしか分からない。生きている量は「窓の始めからの差」とし、大きさの分からない解放は数で出す（ヒープの写しは取らない）。
+  - トークごとの生き残りは、核の `_live`（窓の中で確保して記録の終わりまで生きている塊）そのもの。経路を全部の確保に結べば、新しい範囲か古い範囲かによらず出せる。重いのは全部の `Stack` の行を読むことで、読み 5 分の当て方は最初の記録で遅い側を測ってから分かれ道で決める。
+
+## Research Log
+
+### R1 読みの遅い側（xperf の記号の解きか Python の行の読みか）
+- **Context**: 要件 1.7（読み 5 分）と 1.2（全部の確保に経路）。今の読みは heap-final2 の形で 889 秒（約 38 万行／秒・約 3.4 億行）。
+- **Sources Consulted**: `tools/perf/heap-map.py`（`_Dumper`・`scan` の速い道）・上流の記録 1 節と 7 節。古い調べの ETL（別の作業木の `target\perf\idle-memory-growth\heap-2\heap.etl`・6.4 GB）で `xperf -quiet -a dumper`（記号なし）を 90 秒だけ流した。
+- **Findings**:
+  - 記号なしの dumper でも、6.4 GB の ETL では 90 秒のあいだ 1 行も出なかった。xperf は流し始める前に記録の全体を読む段を持つ見込みで、その重さは ETL の大きさに比例しうる。
+  - 速さは今は測れていない（heap-final2 の ETL は上流の作業木の片付けで消えた）。測るなら、この spec の最初の記録（今の main の実行体）で測るのが「heap-final2 と同じ形」に最も近い。
+- **Implications**: 速さの直しの道は先に決めない。設計は、⑴ 読みの道具の正しさの直し（窓の前の解放・生き残り・トークの周期）を先に入れ、⑵ 最初の記録で 3 つの時間（記号ありの dumper 単独・記号なしの dumper 単独・読み全体と Python の CPU 秒）を測り、⑶ 分かれ道（記号ありのまま／記号なしの dumper と後の記号の解き／Python の行の解きの軽量化／開発者の裁定）を選ぶ、の順にする。`SCANNED` の進みの行に Python の CPU 秒を足して測りに使う。
+
+### R2 ETL の時刻と実時計の対応
+- **Context**: 要件 1.9・1.8。上流は手で見立てた（±1.5 秒）。
+- **Sources Consulted**: 古い調べの `heap-2\tracestats.txt`（`xperf -a tracestats` の出力）・同じ走りの `heap-trace.txt`・`run.log`。
+- **Findings**:
+  - `tracestats` の出力に `Start time (UTC) : 2026/12/06:22:43:45.1605020` と `Clock type : PerfCounter` がある（ファイル全体の行と、トレースごとの行の 2 か所）。
+  - 同じ走りの `heap-trace.txt` の `trace_start_utc = 2026-12-06T22:43:48.009Z` は、その 2.85 秒後（仲介役の返事の後の時刻）。上流の heap-final2 の見立て（ETL の 0 秒 ≒ 23:02:03Z・`trace_start_utc` は 23:02:06Z）と同じ向き・同じ大きさのずれ。
+  - `run.log` の `steady_talk` の行は `2026-12-06T22:33:18.225700Z … event="steady_talk" talk_id=2 origin="OnSecondChange"` の形（µs の UTC・`talk_id` つき）。
+- **Implications**: 対応の源は `tracestats` の `Start time (UTC)`。`heap-trace.txt` の時刻で粗い範囲の確かめ（記録の始め ≤ `trace_start_utc` ≤ 記録の始め＋仲介役の始めの待ちの上限 600 秒、最後の出来事 ≤ `trace_stop_utc`）を行い、外れたら欠けとして失敗する。dumper の 0 が `Start time` と一致するかは、最初の記録で一度だけ目印（トークの台本の受け取りの経路を持つ確保）で確かめ、記録に書く。
+
+### R3 窓の前の確保の解放の大きさ
+- **Context**: 要件 1.1。
+- **Sources Consulted**: dumper の頭の行（`HeapFree` は `__Reserved`・`HeapRealloc` は `OldSize`・`HeapExtend`／`HeapContract` は `AllocatedSize`）。
+- **Findings**: 大きさが分かるのは `HeapRealloc` の古い塊だけ。`AllocatedSize` はヒープ全体の量で、塊ごとの帰属には使えない。
+- **Implications**: 数（全部）と大きさ（`OldSize` の分）を出す。`AllocatedSize` は読まない（要件 1.1 は数と分かる大きさで満たせ、帰属の役に立たないため）。
+
+### R4 ヒープの写し（WPR の heap snapshot）
+- **Findings**: 起動の前にプロセスごとの写しの設定（管理者）を入れ、仲介役の固定の引数を書き換えて入れ直す要がある。xperf の dumper で読めるかも分からない。
+- **Implications**: 採らない。R1〜R3 の道で要件 1.1〜1.3 を満たせる。
+
+### R5 経路を全部の確保に結ぶ重さ
+- **Findings**: 今の読みは「経路を待つ確保が無ければ `Stack` の行を解かない」速い道で速さを得ている。全部の確保に結ぶと、ほぼ全部の `Stack` の行を解く。1 行あたりの Python の重さは測っていない。
+- **Implications**: R1 の測りに含める。経路は確保ごとに `list` を作るが、解放の時に捨てるか、まとめて（同じ経路を 1 つに）持つ形にし、窓の中の数百万件の経路を持ち続けない。
+
+### R6 描画の呼び出しの時刻の源
+- **Findings**: 記録にはヒープの出来事しかない。D2D・D3D・DXGI・DComp の像の中で確保が起き、その外側に areka.exe のフレームがある確保は、記録の中に描画の呼び出しの時刻を残している（上流の段の山に `CreateBitmap`・`SurfaceComposite::present`・`compose` の下の確保が多く在る）。
+- **Implications**: 「描画の呼び出しの目印」＝ areka のスレッドの確保で、経路に描画の API の像（`d2d1.dll`・`d3d11.dll`・`dxgi.dll`・`dcomp.dll`）があり、その外側に areka.exe のフレームがあるもの。目印の時刻で外のスレッドの生き残りの直前の呼び出しを出す。ヒープを確保しない呼び出しは見えないので、目印が足りないと分かったときだけ、仲介役に DXGI の提供元を足す道（仲介役の書き換えとこの作業木の install の入れ直し）へ進む。
+
+### R7 reactor のスレッドと WinUI3 のスレッド
+- **Findings**: reactor のスレッドのフレームは areka.exe の中なので、その下の WinUI3 の確保は `areka-called`、WinUI3 が自分のスレッドで行う確保は `external-thread` に帰る。今の分類の規則のまま扱える。実行体の横に置く追加のファイルは無い（梱包の道具の配布物の一覧が `areka.exe` と補助 exe だけ）。
+- **Implications**: `talk-rig.ps1` の写す組（`areka.exe`・`areka.pdb`・`areka-shiori-host.x86.exe`）を変えずに今の main の実行体を走らせられる。中身は最初の記録で見る。
+
+### 仲介役の扱い
+- **Findings**: R4・R6 の主の道は仲介役（`heap-trace-broker.ps1`）を変えない。
+- **Implications**: 要件 7.3 のとおり、メインの作業コピーの `heap-trace-broker-install.ps1` を入れ直してもらう。R6 の退き道に進んだときだけ、この作業木の install を絶対パスで入れ直してもらう。
+
+### 端末の文を読む相手
+- **Findings**: `talk_rig.py` の `read_heap` が `heap-map-summary.txt` の 1 行目（`HEAP-MAP RESULT …`）を `key=value` で読み、`code`・`steps`・`lost_buffers`・`lost_events`・`missing` を使う。`HEAP-MAP READ`／`SCANNED`・`TALK-RIG STACK` の行を字面で読む相手は無い（`talk-rig.ps1` が自分で出すだけ）。`heap-trace.ps1` は `run.log` の `event="steady_talk_done"` を字面で読む。
+- **Implications**: `HEAP-MAP RESULT` は欄を末尾に足すだけにし、名前と並びを変えない。足すのはトークの読みを頼んだときだけにして、今の読み方の書き出しを 1 字も変えない。
+
+## Architecture Pattern Evaluation
+
+| 案 | 中身 | 強み | 危うさ | 採否 |
+|---|---|---|---|---|
+| A 今の核を延ばす | 核に窓の前の解放・全部の確保の経路・生き残りを足す | 流し読み・欠け・自己較正の型をそのまま使う | 全部の `Stack` の行を解くので重くなる | 採る（核の状態の持ち主は 1 つのまま） |
+| B 2 段の読み | 1 段目で生き残りを決め、2 段目で経路を結ぶ | Python が軽い | xperf の流しが 2 回、目印（R6）を取るには結局全部の経路が要る | 採らない（R1 の測りで Python が律速と分かっても、まず行の解きを軽くする） |
+| C ヒープの写し | 窓の始めと終わりの写しの差 | 窓の前の塊を直に読める | 起動の前の設定・仲介役の書き換え・読めるか不明 | 採らない（R4） |
+| トークの読みを別の核へ | トークの周期・時刻の対応・まとめ・書き出しを `heap_talks.py` に置く | 核（`heap_map.py`）は出来事の状態だけを持ち、段の式に触らない | ファイルが 1 つ増える | 採る |
+
+## Design Decisions
+
+### Decision: 経路は「経路の表」に 1 つずつ持ち、名前は読み終えてから付ける
+- **Context**: 全部の確保に経路を結ぶ（1.2）・読みの重さ（1.7）・記号の解きを後に回す分かれ道（R1）。
+- **Alternatives Considered**: 1. 今のとおり解放の時に名前へ畳む 2. 同じ経路を 1 つにまとめた表に持ち、名前は後で付ける
+- **Selected Approach**: 2。種別（`areka`／`areka-called`／`external-thread`）は像の名だけで決まるので表に入れる時に決め、名前（最も内側の areka.exe の下回りでないフレーム）は読み終えてから付ける。記号ありの dumper では名前はそのまま、記号なしの分かれ道では後の記号の解きを通す。
+- **Rationale**: 2 つの分かれ道で核の形が変わらない。段の書き出しの名前は今と同じ規則（`classify`）で付くので、要件 1.4 を守る。
+- **Trade-offs**: 表を引く手間が解放のたびに増える。
+- **Follow-up**: R1 の測りで重さを確かめる。
+
+### Decision: トークの周期の読みは `--run-dir` を渡したときだけ働かせる
+- **Context**: `talk-rig.ps1` の経路なしの読みと、今の自己較正の期待の書き出しを変えない（1.4・1.6）。
+- **Selected Approach**: `heap-map.py --run-dir <走りのフォルダ>`（`run.log` と `heap-trace.txt`）で、トークの周期・生き残り・まとめ・経路の書き出しを足す。渡さなければ今の 4 ファイルを 1 字も変えずに書く。`--no-stack` と一緒には使えない。
+- **Rationale**: 新しい読みの要るのは経路つきの記録だけ。
+
+### Decision: 時刻の対応は `tracestats` の `Start time (UTC)`
+- **Selected Approach**: R2。`heap-trace.txt` の時刻で範囲を確かめ、外れたら欠け（`time_alignment`）。dumper の 0 の一致は最初の記録で目印で一度確かめ、合わなければ目印の中央値で合わせる退き道へ進む。
+
+### Decision: 増える塊の規則の当て方
+- **Context**: 要件の用語「増える塊」。
+- **Selected Approach**: 周期の並びを「最初の周期の前」（c0）と窓の中のトーク 1..N の周期にし、c0 も 1 つの周期として数える（仮定・討議へ）。最後の 2 周期を除いた周期のうち 2 つ以上に在れば `growing`、最後の 2 周期にだけ在れば `high-water`、それ以外は `once`。まとめの鍵は（種別・大きさ・経路の名前）で、同じ鍵の経路の表の番号を並べる。窓の中のトークが 3 回に満たないと規則が働かないので欠け（`talks_in_window`）にする。
+
+### Decision: 描画の呼び出しの目印
+- **Selected Approach**: R6。目印は（時刻・スレッド・経路の表の番号）で持ち、名前は「描画の API の像のすぐ外の areka.exe のフレーム」と「その外の `::bindings::` を含まない最初の areka.exe のフレーム」。生き残りの行ごとに、直前の目印とその差（ms）を書く。
+
+### Decision: 走りの 1 コマンドの口
+- **Selected Approach**: `talk-rig.ps1 -WithStack` を heap-final2 の形（`-DelayMinutes 4 -TraceMinutes 5`）にし、トークなしの走りと `talk_rig.py` を起こさず、`heap-map.py --run-dir` で読む。最後の行は `TALK-RIG RESULT code=<n> name=<名> mode=stack heap_map_code=<n> heap_map=<dir>`。経路なしの道（`-TalkOnly`・`-OffRun`・`-HourPerTalkKb`）は変えない。
+- **Rationale**: トークなしの走りは測りの仕掛けの数（採否に使わない）のためだけにあった。窓の 4＋5 分は rig の 13 分（`Get-WindowArgsReason` の上限 780 秒）にちょうど収まる。
+
+### Decision: 出力先の道の名前
+- **Selected Approach**: `heap-trace.ps1` の既定を `target\perf\heap-trace\heap-1`、`talk-rig.ps1` の置き場を `target\perf\talk-rig\<Name>\`（道具の名による）。仲介役は `\target\perf\` を含む道だけを受けるので、新しい道も通る。
+
+### Decision: 自己較正を全体テストに足す
+- **Selected Approach**: `perf-loop.ps1` の `$SELFTEST_TOOLS` に `heap-trace.ps1 -SelfTest` と `talk-rig.ps1 -SelfTest` を足す（`Task` の欄は道具の名）。触る道具の分かれ道が全体テストで守られる。`perf-loop.ps1` はウェーブの表の ④ の触るファイルに無いが、同じウェーブのほかの 5 本も触らない（重なり 0 のまま）。
+
+### Decision: 直しの側の檻の形は直しが決まってから選ぶ
+- **Selected Approach**: Rust の確保は `alloc-count-kit` で温めの後の残り 0、D2D・DWrite・ドライバの下は作る回数・呼ぶ回数を数で固定する（`composite_reuse_tests.rs` の絵の同一性の数えか、`wintf` の中の `cfg(test)` の数え口）。継ぎ目は、直しが要ると決まったときに 1 つだけ置く（今は置かない）。
+
+## Synthesis
+
+- **一般化**: 「窓の中のトークの周期ごとの生き残り」は、外のスレッドの増え（4.1）・479 B の確かめ（3.5）・完了の判定（6.4）を同じ一覧で満たす。項目ごとの専用の読みは作らない。
+- **作るか使うか**: 時刻の対応は `xperf -a tracestats` の既存の出力を使う。記号の解きは xperf（記号ありの dumper）を使い、分かれ道 S に入ったときだけ Windows の DbgHelp（`dbghelp.dll`・Python の `ctypes`）を使う。新しいパッケージ・新しい Rust の crate は足さない。
+- **削ったもの**: ヒープの写し（R4）・`AllocatedSize` の読み（R3）・2 段の読み（案 B）・仲介役の書き換え（R6 の退き道のときだけ）・呼ぶ回数を数える汎用の継ぎ目（直しが決まるまで）。
+
+## Risks & Mitigations
+- 読みが 5 分に届かない — 最初の記録で 3 つの時間を測り、分かれ道を選ぶ。届かなければ測った数を添えて開発者の裁定（要件 1.7）。
+- dumper の 0 と `Start time` が一致しない — 最初の記録の目印で確かめ、合わなければ目印の中央値で合わせる。
+- 目印（ヒープを確保する描画の呼び出し）が足りない — 外のスレッドの生き残りの前の目印が同じ周期に無いと分かったときだけ、仲介役に DXGI の提供元を足す退き道へ。
+- 帰属が同じウェーブのほかの spec の持ち物を指す — 直さず相手の brief へ申し送る（要件 7.6）。
+- ドライバの中は見えない — 観測できた数・大きさ・寿命・時刻だけで判定する（要件 4.6）。
+
+## References
+- `.kiro/specs/completed/idle-talk-growth/results/record.md`（1 節・3〜4 節・7 節・8 節）
+- `tools/perf/heap_map.py`・`heap-map.py`・`heap_map_selftest.py`・`fixtures-heap-map/`・`heap-trace.ps1`・`heap-trace-broker.ps1`・`talk-rig.ps1`・`talk_rig.py`・`perf-loop.ps1`・`README.md` §20〜22
+- Windows Performance Toolkit `xperf -a tracestats`・`-a dumper` の出力の形（手元の古い記録で確かめた）
+- Microsoft Learn: DbgHelp（`SymInitializeW`・`SymLoadModuleExW`・`SymFromAddrW`）— 分かれ道 S のときだけ使う
+
+## 使ったスキル・指針
+- `kiro-spec-design`（本手順）・`.claude/skills/kiro-spec-design/rules/` の design-principles・design-discovery-light・design-synthesis・design-review-gate。
+- 記憶の指針: 調べの 1 回は 10 分くらい・1 時間の走りは使わない・リークの定義（仕組みの有無）・転記を軽くしてから使い回し・1 フレーム遅らせる直しは取らない・外の crate はそのまま・道具の端末の文は ASCII で、変える前に読む相手を確かめる・走りの根は作業木の `target\` の下だけ・開発者へ渡すコマンドは絶対パス。
