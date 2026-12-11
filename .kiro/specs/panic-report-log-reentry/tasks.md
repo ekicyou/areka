@@ -38,7 +38,7 @@
   - _Dispatch: mechanical — 設計が分かれ道の形をそのまま示す_
   - _Requirements: 1.1, 1.2, 1.3, 1.6, 2.1, 2.2, 2.3, 2.4, 3.1, 3.3, 4.1, 4.2_
 
-- [ ] 2.2 層の中の panic を再現する子のプロセスの試験を兄弟のファイルに置き、直しの前の赤を 1 度示す
+- [x] 2.2 層の中の panic を再現する子のプロセスの試験を兄弟のファイルに置き、直しの前の赤を 1 度示す
   - 試験だけの panic する層を置く。引き金は試験だけの出所の error の出来事。錠を持ったまま panic する形（静的な錠を毒に強い取り方で取る）と、錠の外で panic して以後の出来事でも panic し続ける形の 2 つ
   - 子の場面（無視つき・環境変数が無ければすぐ戻る）: 受け手を据えてから試験の口で積みを据え（本番と同じ順）、モードごとの手順を踏んで目印の行を出す。層の中の 2 形では巻き戻しの後に印が偽であることと、`get_log` の error の控えに受け手の記録が無いことを確かめる。ふつうの形では控えに panic の記録が在ることを確かめる
   - 親の試験 4 本（錠を持ったまま・錠の外・一時フォルダが無い・ふつうの panic）: 自分の試験の実行ファイルを 1 件だけ子として起こし、モード・`target` の下の一時の根を指す `TMP`／`TEMP`・`RUST_LOG` 外し・`RUST_BACKTRACE=0` を渡し、出力はファイルへ向ける。120 秒を過ぎたら子を止めて赤。成功の終わり・1 件通った・目印の行・標準エラーの `panicked at` と引き金の文・知らせのファイルの数と頭を確かめる（一時フォルダが無い場面ではファイル 0 個、ふつうの場面では標準出力の記録の行）
@@ -61,3 +61,6 @@
 - `cargo clippy -p areka-session --all-targets -- -D warnings` は依存のクレート（crash-report-kit・wintf-winmsg-executor・areka-shiori-host-ipc の bindings）でもとから落ちる。確かめは areka-session の診断だけを見る。
 - `cargo test -p areka`（統合の試験を含む）は areka を立てる実機の試験（emo2_mcp_real_run ほか）まで走り、i686 の helper と机が要る。机なしで確かめるときは `cargo test -p areka --lib` か名前で絞る。
 - `areka` は bin だけのクレート（lib が無い）。単体の試験は `cargo test -p areka --bin areka <名前>` で絞る。
+- 2.2 直しの前の赤（受け手の `inside_layers()` の分かれ道だけを一時的に外して `cargo test -p areka --bin areka reentry_tests`・コミットしていない）: `test result: FAILED. 1 passed; 3 failed; 1 ignored; finished in 120.58s`。錠を持ったまま形は「子（lock-held）が 120 秒で終わらず止めた（受け手が固まった）」（子の標準出力は `running 1 test` と `has been running for over 60 seconds` だけ・標準エラーは空＝前の受け手の前で固まった）。錠の外の形は「子（outside-lock）が成功で終わらなかった: exit code: 0xc0000409」・標準エラーに `thread panicked while processing panic. aborting.`。一時フォルダが無い形も同じ abort で赤。ふつうの形は緑。
+- 2.2 子 1 回の所要時間: lock-held の子を環境変数つきで直に走らせて実時間 1.52 秒（libtest の `finished in 1.09s`）。
+- 2.2 控え（`get_log`）の本文は、受け手の `error!` の明示の `message =` の欄が書式の文を上書きするので「panic の文 event="panic" …」になる。控えの確かめは `event="panic"`（`record_panic` の 2 か所からしか出ない）と panic の文で行い、記録の行の文は標準出力で確かめる。

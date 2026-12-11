@@ -131,3 +131,7 @@ pub(crate) fn record_panic(dir: &Path, report: &PanicReport, backtrace: &dyn Dis
 #[cfg(test)]
 #[path = "panic_report_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "panic_report_reentry_tests.rs"]
+mod reentry_tests;
