@@ -127,6 +127,11 @@ impl LineNodes {
                 }
             }
         }
+        if frame.is_some() {
+            gone.clear();
+            gone.extend(lines.iter().map(|line| line.index));
+            outcome.despawned += self.fades.release_returned(world, &gone);
+        }
         self.gone = gone;
         for line in lines {
             if let Some((_, Some(key), range)) = self.nodes.get_mut(&line.index)
@@ -198,6 +203,9 @@ impl LineNodes {
             }
             self.offset = scroll_offset;
             outcome.moved = true;
+        }
+        if let Some(frame) = &frame {
+            self.fades.place(world, scroll_offset, frame.frame_now);
         }
         world.flush();
         Ok(outcome)

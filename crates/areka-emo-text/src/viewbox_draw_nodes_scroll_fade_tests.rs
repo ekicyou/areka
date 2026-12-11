@@ -9,11 +9,14 @@ use wintf::ecs::{Arrangement, GraphicsCore, Visual, VisualDrawContent};
 
 use super::nodes::{LineNodes, RecordedLine, SyncOutcome};
 use crate::bindings::ID2D1DeviceContext;
-use crate::canvas::{GlyphRunContent, RegionTransform, Resident, ResidentContent, TextEffects};
+use crate::canvas::{
+    ChoiceLineContent, ChoiceRowSegment, GlyphRunContent, HighlightPaint, RegionTransform,
+    Resident, ResidentContent, TextEffects,
+};
 use crate::layout::PositionedGlyph;
 use crate::look::StyleId;
-use crate::scroll_fade::{PushPermit, PushStep, ScrollOutFrame};
-use crate::viewbox::{LineKey, LineSpec, PxRect};
+use crate::scroll_fade::{PushPermit, PushStep, ScrollOutFrame, scroll_out_opacity};
+use crate::viewbox::{LineFade, LineKey, LineSpec, PxRect, block_axis_vector};
 use crate::writing::WritingMode;
 
 const LINE_PX: i32 = 20;
@@ -53,15 +56,7 @@ impl Fixture {
     }
 
     fn list(&self) -> D2D1CommandList {
-        // SAFETY: dc は生きている GraphicsCore の文脈。空の命令の列を作って閉じるだけで、的は呼び出しの中で付け替える。
-        unsafe {
-            let list = self.dc.CreateCommandList().unwrap();
-            self.dc.SetTarget(&list);
-            self.dc.BeginDraw();
-            self.dc.EndDraw(None, None).ok().unwrap();
-            list.Close().ok().unwrap();
-            D2D1CommandList::new(list)
-        }
+        empty_list(&self.dc)
     }
 
     /// 送りの位置 `block`（横書きの縦の値）で行 `indices` を描く同期を 1 回回す。
@@ -415,4 +410,461 @@ fn sync_without_input_keeps_todays_answers() {
     assert_eq!(f.records, 7);
     assert!(!f.nodes.is_fading());
     assert_eq!(f.ordinals(), Vec::<usize>::new());
+}
+
+/// 縦書きの 2 列の面（列の幅 20）。
+const VERTICAL_SIZE: (u32, u32) = (40, 200);
+
+/// 書字方向 `mode` の行 `index` の範囲（行の丈 `LINE_PX` に `ink` だけインクの縁が送りの向きの手前へはみ出す）。
+fn range_in(mode: WritingMode, index: usize, ink: i32) -> PxRect {
+    let start = index as i32 * LINE_PX;
+    match mode {
+        WritingMode::HorizontalTb => PxRect {
+            left: 0,
+            top: start,
+            right: 200,
+            bottom: start + LINE_PX + ink,
+        },
+        WritingMode::VerticalLr => PxRect {
+            left: start,
+            top: 0,
+            right: start + LINE_PX + ink,
+            bottom: 200,
+        },
+        WritingMode::VerticalRl => {
+            let right = VERTICAL_SIZE.0 as i32 - start;
+            PxRect {
+                left: right - LINE_PX - ink,
+                top: 0,
+                right,
+                bottom: 200,
+            }
+        }
+    }
+}
+
+/// 1 行ぶん送ったときの送りの位置の符号（横書きと vertical_lr は負・vertical_rl は正）。
+fn sign(mode: WritingMode) -> i32 {
+    match mode {
+        WritingMode::VerticalRl => 1,
+        _ => -1,
+    }
+}
+
+fn size_of(mode: WritingMode) -> (u32, u32) {
+    match mode {
+        WritingMode::HorizontalTb => SIZE,
+        _ => VERTICAL_SIZE,
+    }
+}
+
+fn plain_spec(mode: WritingMode, index: usize) -> LineSpec {
+    LineSpec {
+        index,
+        key: LineKey::new(index, &resident(index as f32 * LINE_PX as f32), 1.0),
+        range: range_in(mode, index, 0),
+    }
+}
+
+fn push_in(
+    mode: WritingMode,
+    now_ms: i64,
+    first_visible_line: usize,
+    before: i32,
+    ordinal: usize,
+    committed: i32,
+) -> ScrollOutFrame {
+    let mut frame = push(now_ms, first_visible_line, before, ordinal, committed);
+    frame.mode = mode;
+    frame.size = size_of(mode);
+    frame
+}
+
+fn idle_in(mode: WritingMode, now_ms: i64) -> ScrollOutFrame {
+    let mut frame = idle(now_ms, false);
+    frame.mode = mode;
+    frame.size = size_of(mode);
+    frame
+}
+
+impl Fixture {
+    /// 送りの位置 `block` を `mode` のベクトルへ写し、`specs` を描く同期を 1 回回す（記録ごとに別の命令の列を作る）。
+    fn sync_specs(
+        &mut self,
+        mode: WritingMode,
+        block: i32,
+        specs: &[LineSpec],
+        frame: Option<ScrollOutFrame>,
+    ) -> SyncOutcome {
+        if let Some(frame) = frame {
+            self.nodes.set_scroll_out(frame);
+        }
+        let dc = self.dc.clone();
+        let mut records = 0;
+        let mut record = |_: usize| {
+            records += 1;
+            Ok(RecordedLine {
+                list: empty_list(&dc),
+                range_independent: true,
+            })
+        };
+        let outcome = self
+            .nodes
+            .sync(
+                &mut self.world,
+                block_axis_vector(mode, block),
+                specs,
+                &mut record,
+            )
+            .unwrap();
+        self.records += records;
+        outcome
+    }
+
+    fn children(&self) -> Vec<Entity> {
+        self.world
+            .get::<Children>(self.scroll)
+            .map(|c| c.iter().collect())
+            .unwrap_or_default()
+    }
+
+    fn offset_of(&self, entity: Entity) -> (i32, i32) {
+        let offset = self
+            .world
+            .get::<Arrangement>(entity)
+            .map(|a| a.offset)
+            .unwrap_or_default();
+        (offset.x as i32, offset.y as i32)
+    }
+
+    fn scroll_offset(&self) -> (i32, i32) {
+        self.offset_of(self.scroll)
+    }
+
+    fn opacity_of(&self, entity: Entity) -> f32 {
+        self.world.get::<Visual>(entity).unwrap().opacity
+    }
+}
+
+fn empty_list(dc: &ID2D1DeviceContext) -> D2D1CommandList {
+    // SAFETY: dc は生きている GraphicsCore の文脈。空の命令の列を作って閉じるだけで、的は呼び出しの中で付け替える。
+    unsafe {
+        let list = dc.CreateCommandList().unwrap();
+        dc.SetTarget(&list);
+        dc.BeginDraw();
+        dc.EndDraw(None, None).ok().unwrap();
+        list.Close().ok().unwrap();
+        D2D1CommandList::new(list)
+    }
+}
+
+fn add((ax, ay): (i32, i32), (bx, by): (i32, i32)) -> (i32, i32) {
+    (ax + bx, ay + by)
+}
+
+#[test]
+fn fading_lines_stay_where_they_were_just_before_the_push() {
+    for mode in [
+        WritingMode::HorizontalTb,
+        WritingMode::VerticalLr,
+        WritingMode::VerticalRl,
+    ] {
+        let s = sign(mode);
+        let specs = |indices: &[usize]| -> Vec<LineSpec> {
+            indices.iter().map(|&i| plain_spec(mode, i)).collect()
+        };
+        let mut f = Fixture::new();
+        f.sync_specs(mode, 0, &specs(&[0, 1]), None);
+        f.sync_specs(
+            mode,
+            s * 20,
+            &specs(&[1, 2]),
+            Some(push_in(mode, 0, 1, 0, 10, s * 20)),
+        );
+        let first = f.children()[0];
+        let unrewritten = f.offset_of(first);
+        f.sync_specs(
+            mode,
+            s * 40,
+            &specs(&[2, 3]),
+            Some(push_in(mode, 50, 2, s * 20, 20, s * 40)),
+        );
+        let children = f.children();
+        let (first_now, second) = (children[0], children[1]);
+        assert_eq!(first_now, first, "{mode:?}");
+        assert_eq!(f.scroll_offset(), block_axis_vector(mode, s * 40));
+        assert_eq!(
+            add(f.scroll_offset(), f.offset_of(first)),
+            (0, 0),
+            "{mode:?}: 最初に押し出された行は送りの位置 0 のときの場所のまま"
+        );
+        assert_eq!(
+            add(f.scroll_offset(), f.offset_of(second)),
+            block_axis_vector(mode, s * 20),
+            "{mode:?}: 次に押し出された行はその押し出しの直前の場所"
+        );
+        assert_ne!(
+            add(f.scroll_offset(), unrewritten),
+            (0, 0),
+            "{mode:?}: 据え直さない形では送りと一緒に動いてしまう"
+        );
+    }
+}
+
+/// 押し出される行の、フレーム `frame` での鍵の形（どれもフレームごとに鍵が変わる）。
+#[derive(Clone, Copy, Debug)]
+enum Kind {
+    /// 現れるフェードの途中の字を含む行。
+    RevealFade,
+    /// ホバーの帯のある選択肢の行。
+    HoverBand,
+    /// 色つきの字（既定でない書式の字）を、現れるフェードの途中で含む行。
+    Coloured,
+}
+
+fn varying_spec(kind: Kind, frame: usize) -> LineSpec {
+    let mut spec = plain_spec(WritingMode::HorizontalTb, 0);
+    let mut resident = resident(0.0);
+    let fading = LineFade::new(&[(2, 0.1 + 0.1 * frame as f32)]);
+    match kind {
+        Kind::RevealFade => spec.key.set_fade(fading),
+        Kind::HoverBand => {
+            let ResidentContent::GlyphRun(run) = resident.content.clone() else {
+                unreachable!()
+            };
+            let hovered = frame.is_multiple_of(2);
+            resident.content = ResidentContent::Choice(ChoiceLineContent {
+                run,
+                segments: vec![ChoiceRowSegment {
+                    ordinal: 0,
+                    inline_range: (0.0, 30.0),
+                }]
+                .into(),
+                hovered: hovered.then_some(0),
+                highlight: hovered.then_some(HighlightPaint {
+                    fill: (0, 0, 255),
+                    text: (255, 255, 255),
+                }),
+                band_extent: LINE_PX as f32,
+                band_offset: 0.0,
+            });
+            spec.key = LineKey::new(0, &resident, 1.0);
+        }
+        Kind::Coloured => {
+            let ResidentContent::GlyphRun(run) = &mut resident.content else {
+                unreachable!()
+            };
+            let mut glyphs = run.glyphs.to_vec();
+            glyphs[1].style = StyleId(1);
+            run.glyphs = glyphs.into();
+            spec.key = LineKey::new(0, &resident, 1.0);
+            spec.key.set_fade(fading);
+        }
+    }
+    spec
+}
+
+#[test]
+fn pushed_lines_keep_their_commands_and_are_not_recorded_again() {
+    const FRAMES: usize = 5;
+    for kind in [Kind::RevealFade, Kind::HoverBand, Kind::Coloured] {
+        assert_ne!(
+            varying_spec(kind, 0).key,
+            varying_spec(kind, 1).key,
+            "{kind:?}: 描かれ続けるなら鍵が毎フレーム変わる行"
+        );
+        let mode = WritingMode::HorizontalTb;
+        let rest = |indices: &[usize]| -> Vec<LineSpec> {
+            indices.iter().map(|&i| plain_spec(mode, i)).collect()
+        };
+        let mut first = vec![varying_spec(kind, 0)];
+        first.extend(rest(&[1]));
+
+        let mut f = Fixture::new();
+        f.sync_specs(mode, 0, &first, None);
+        let line = f.children()[0];
+        let content = f.world.get::<VisualDrawContent>(line).unwrap().clone();
+        f.sync_specs(mode, -20, &rest(&[1, 2]), Some(push(0, 1, 0, 10, -20)));
+        let records = f.records;
+        let mut opacities = Vec::new();
+        for frame in 1..=FRAMES {
+            let outcome = f.sync_specs(
+                mode,
+                -20,
+                &rest(&[1, 2]),
+                Some(idle(frame as i64 * 40, false)),
+            );
+            assert_eq!(outcome, SyncOutcome::default(), "{kind:?}");
+            assert_eq!(f.children()[0], line);
+            assert_eq!(
+                f.world.get::<VisualDrawContent>(line),
+                Some(&content),
+                "{kind:?}: 命令の列は押し出しの直前のまま"
+            );
+            opacities.push(f.opacity_of(line));
+        }
+        assert_eq!(f.records, records, "{kind:?}: 不透明度だけのフレーム");
+        assert!(
+            opacities.windows(2).all(|w| w[1] < w[0]),
+            "{kind:?}: 毎フレーム不透明度だけが変わる {opacities:?}"
+        );
+
+        // 毎フレーム記録し直す形の答え: 同じ行を同じ台で描き続けると鍵が変わるたびに記録する。
+        let mut g = Fixture::new();
+        g.sync_specs(mode, 0, &first, None);
+        let base = g.records;
+        for frame in 1..=FRAMES {
+            let mut specs = vec![varying_spec(kind, frame)];
+            specs.extend(rest(&[1, 2]));
+            g.sync_specs(mode, -20, &specs, None);
+        }
+        let rerecorded = g.records - base - 1;
+        assert_eq!(rerecorded, FRAMES, "{kind:?}");
+        assert_ne!(
+            f.records - records,
+            rerecorded,
+            "{kind:?}: 毎フレーム記録し直す形なら記録の回数が増える"
+        );
+    }
+}
+
+#[test]
+fn a_fading_line_whose_index_is_drawn_again_is_released() {
+    let mut f = Fixture::new();
+    f.sync(0, &[0, 1], None);
+    f.sync(-20, &[1, 2], Some(push(0, 1, 0, 10, -20)));
+    let fading = f.children()[0];
+    assert!(f.nodes.is_fading());
+
+    let outcome = f.sync(0, &[0, 1, 2], Some(idle(50, false)));
+    // 入力の無い同期は台帳に触らないので、同じ流れを入力なしで戻すと戻った行を放さない。
+    let mut kept = Fixture::new();
+    kept.sync(0, &[0, 1], None);
+    kept.sync(-20, &[1, 2], Some(push(0, 1, 0, 10, -20)));
+    kept.sync(0, &[0, 1, 2], None);
+    assert!(kept.nodes.is_fading());
+    assert_eq!(kept.child_lines().len(), 4);
+    assert_ne!(
+        f.child_lines(),
+        kept.child_lines(),
+        "戻った行を放さない形では同じ番号の行が 2 つ並ぶ"
+    );
+    assert_eq!(
+        outcome,
+        SyncOutcome {
+            recorded: 1,
+            spawned: 1,
+            despawned: 1,
+            moved: true
+        },
+        "台帳が消した節は消しに数える"
+    );
+    assert!(!f.nodes.is_fading());
+    assert!(f.world.get_entity(fading).is_err());
+    assert_eq!(f.child_lines(), vec![0, 1, 2]);
+}
+
+#[test]
+fn lines_peeking_at_the_edge_fade_only_after_they_leave_the_drawn_set() {
+    let mode = WritingMode::HorizontalTb;
+    // 行 0 はインクの縁が 5px 下へはみ出す。
+    let specs = |indices: &[usize]| -> Vec<LineSpec> {
+        indices
+            .iter()
+            .map(|&i| LineSpec {
+                range: range_in(mode, i, if i == 0 { 5 } else { 0 }),
+                ..plain_spec(mode, i)
+            })
+            .collect()
+    };
+    let mut f = Fixture::new();
+    f.sync_specs(mode, 0, &specs(&[0, 1]), None);
+    let peeking = f.children()[0];
+    // 同じ押し出しで、縁がはみ出さず最初の押し出しで描く集まりから外れる行 0。
+    let plain = |indices: &[usize]| -> Vec<LineSpec> {
+        indices.iter().map(|&i| plain_spec(mode, i)).collect()
+    };
+    let mut g = Fixture::new();
+    g.sync_specs(mode, 0, &plain(&[0, 1]), None);
+    let left = g.children()[0];
+
+    // 見える窓は行 1 からだが、行 0 は縁が覗いて描く集まりに残る。
+    f.sync_specs(
+        mode,
+        -20,
+        &specs(&[0, 1, 2]),
+        Some(push_in(mode, 0, 1, 0, 10, -20)),
+    );
+    assert!(!f.nodes.is_fading());
+    assert_eq!(f.opacity_of(peeking), 1.0, "覗いている間は不透明のまま");
+    f.sync_specs(mode, -20, &specs(&[0, 1, 2]), Some(idle_in(mode, 100)));
+    assert_eq!(f.opacity_of(peeking), 1.0);
+    g.sync_specs(
+        mode,
+        -20,
+        &plain(&[1, 2]),
+        Some(push_in(mode, 0, 1, 0, 10, -20)),
+    );
+    g.sync_specs(mode, -20, &plain(&[1, 2]), Some(idle_in(mode, 100)));
+
+    // 描く集まりから外れたフレームから薄れる。
+    f.sync_specs(
+        mode,
+        -40,
+        &specs(&[2, 3]),
+        Some(push_in(mode, 200, 2, -20, 20, -40)),
+    );
+    assert_eq!(f.ordinals(), vec![20, 20]);
+    let children = f.children();
+    assert_eq!(children[0], peeking);
+    assert_eq!(
+        add(f.scroll_offset(), f.offset_of(peeking)),
+        (0, -20),
+        "外れる直前の場所"
+    );
+    assert_eq!(f.opacity_of(peeking), 1.0, "押し出しのフレームは 1");
+
+    g.sync_specs(
+        mode,
+        -40,
+        &plain(&[2, 3]),
+        Some(push_in(mode, 200, 2, -20, 20, -40)),
+    );
+
+    let now = 200 + LENGTH_MS as i64 / 2;
+    f.sync_specs(mode, -40, &specs(&[2, 3]), Some(idle_in(mode, now)));
+    g.sync_specs(mode, -40, &plain(&[2, 3]), Some(idle_in(mode, now)));
+    let expected = scroll_out_opacity(at_ms(now), at_ms(200), ms(LENGTH_MS)).unwrap();
+    assert_eq!(f.opacity_of(peeking).to_bits(), expected.to_bits());
+    assert_eq!(
+        f.opacity_of(children[1]).to_bits(),
+        expected.to_bits(),
+        "同じ押し出しで外れた行は同じ時刻で薄れる"
+    );
+    assert!(g.world.get_entity(left).is_err());
+    assert_ne!(
+        f.ordinals(),
+        g.ordinals(),
+        "見える窓から外れた時点で引き取る形なら早く薄れる（この時刻には薄れ切って消えている）"
+    );
+}
+
+#[test]
+fn lines_never_drawn_do_not_enter_the_ledger() {
+    let mut f = Fixture::new();
+    f.sync(0, &[0, 1], None);
+    // 1 回にまとめて足された字で行 2・3 は一度も描かれずに見える窓の上へ抜ける。
+    f.sync(-80, &[4, 5], Some(push(0, 4, 0, 10, -80)));
+    assert_eq!(f.ordinals(), vec![10, 10]);
+    assert_eq!(f.child_lines(), vec![0, 1, 4, 5]);
+    // 同じ押し出しの前に行 2・3 も描いていた形。
+    let mut g = Fixture::new();
+    g.sync(0, &[0, 1, 2, 3], None);
+    g.sync(-80, &[4, 5], Some(push(0, 4, 0, 10, -80)));
+    assert_eq!(g.ordinals().len(), 4);
+    assert_ne!(
+        f.ordinals(),
+        g.ordinals(),
+        "見える窓より前の番号を全部引き取る形なら描かれなかった行も入る"
+    );
 }
