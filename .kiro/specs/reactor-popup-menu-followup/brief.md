@@ -4,7 +4,7 @@
 右クリックメニューを WinUI3 の MenuFlyout で出すようにした（`reactor-popup-menu`）が、部品と reactor の今の扱いでは、Win32 のメニューにあった働きのうちいくつかが WinUI3 の道で出せていない。利用者から見ると、Alt を押してもアクセスキーの札が出ず、文字の押しで項目を選べない。開いている間にキャラクターの窓が手前へ上がり直すと、メニューがその下に隠れることがある。
 
 ## Current State
-実機の答えは `.kiro/specs/completed/reactor-popup-menu/measurements.md`（着地前は `.kiro/specs/reactor-popup-menu/measurements.md`）にある。
+実機の答えは `.kiro/specs/completed/reactor-popup-menu/measurements.md`（着地前は `.kiro/specs/completed/reactor-popup-menu/measurements.md`）にある。
 
 - **件 1 アクセスキー**: 項目名の `&` は表示せず、その文字を部品の `AccessKey` へ渡している。Alt を押しても札（KeyTip）は出ず、S でサブメニューは開かず、H で項目を選べない。試して効かなかった手当ては 3 つある。
   - 見出しに `IsAccessKeyScope` を付ける。
@@ -18,7 +18,7 @@
   - そこがゴーストの窓でない窓（自分のスレッドで出す Windows App Runtime の案内の作業ダイアログ・wintf のツールチップなど）だと、`WM_CLOSE` はその窓へ届いてアプリは終わらない（`reactor_close_forwarded` の記録は残る）。
   - `taskbar-button` のタスクバー用の窓（`crates/areka/src/taskbar_button.rs`・`WS_POPUP|WS_SYSMENU`・拡張 `WS_EX_APPWINDOW`・0×0・持ち主なし）は `ShowWindow` で出すので見えている窓に数えられるが、最前面の帯に無いので、ふだんはキャラクターの窓（最前面）の方が上にあり、回し先はキャラクターの窓になる見立て（Z の順は測っていない）。キャラクターの窓の `WM_CLOSE` は `on_ghost_os_close` でその席だけを閉じる（`request_close`）。席が 1 つなら終わるが、席が 2 つ以上だと 1 つ閉じるだけで、タスクバー用の窓の `on_taskbar_close`（全部の席に別れを言わせて終わる・`request_close_all`・重なりは `close_all_duplicate` で捨てる）と働きが揃わない。
   - 論点（どれを取るかは設計で決める）: ⑴ メニューを開いたときに控える前面の窓（閉じた後に前面を戻す先・`menu.rs` の `foreground`）を回す先に優先する。⑵ 持ち主の無い `WS_EX_APPWINDOW` の窓（タスクバー用の窓）を回す先に優先する＝`taskkill` の働きが「全部の席に別れを言わせて終わる」に揃う。⑶ 作業ダイアログ（`#32770`）・ツールチップの窓の型を回す先から外す。⑵ は areka-reactor がアプリの窓の型を知る形になるので、窓の拡張の旗だけで選ぶか、回す先を areka の側から渡すかも決める。
-  - 参照: `.kiro/specs/completed/reactor-popup-menu/design.md` の XamlHost の節（外からの閉じる知らせの回し・既知の限り）・同 `tasks.md` の Implementation Notes（着地前は `.kiro/specs/reactor-popup-menu/` の下）・`completed/taskbar-button/design.md` の閉じる道の節。
+  - 参照: `.kiro/specs/completed/reactor-popup-menu/design.md` の XamlHost の節（外からの閉じる知らせの回し・既知の限り）・同 `tasks.md` の Implementation Notes（着地前は `.kiro/specs/completed/reactor-popup-menu/` の下）・`completed/taskbar-button/design.md` の閉じる道の節。
 
 ## Desired Outcome
 windows-reactor（Windows App SDK と WinUI3）の版を上げるたびに、件 1〜3 を測り直す。件 4 は版に縛られないので、回し先の選び方を設計で決めて足す。部品と reactor の新しい版の扱いでできるようになったものから、WinUI3 の道へ足していく。足すたびに `measurements.md` の該当の点を「満たした」に更新する。
