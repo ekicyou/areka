@@ -30,7 +30,7 @@
   - _Requirements: 3.4, 3.5, 4.3_
 
 - [ ] 2. panic の受け手を印で分け、層の中の panic を子のプロセスで固定する
-- [ ] 2.1 panic の受け手の本体の先頭で印を見て、層の中なら知らせのファイルだけ書いて戻る
+- [x] 2.1 panic の受け手の本体の先頭で印を見て、層の中なら知らせのファイルだけ書いて戻る
   - 印が立っていれば知らせのファイルを書き、結果を捨てて戻る（記録は一切出さず、ほかの逃げ道も足さない）
   - 印が偽なら今のまま（ファイルの成否で error の記録を 2 通り）。受け手を据える口と前の受け手を呼ぶ順は変えない
   - 完了の姿: `panic_report_tests.rs` の今の 8 本が変更なしで緑
@@ -60,3 +60,4 @@
 - 1.1: `Marked` は 1.2 まで使われないので dead_code を避けて一時的に `pub struct Marked<S>(pub S)` にした。1.2 で `layers_on` から使ったら設計どおり非公開へ絞る。
 - `cargo clippy -p areka-session --all-targets -- -D warnings` は依存のクレート（crash-report-kit・wintf-winmsg-executor・areka-shiori-host-ipc の bindings）でもとから落ちる。確かめは areka-session の診断だけを見る。
 - `cargo test -p areka`（統合の試験を含む）は areka を立てる実機の試験（emo2_mcp_real_run ほか）まで走り、i686 の helper と机が要る。机なしで確かめるときは `cargo test -p areka --lib` か名前で絞る。
+- `areka` は bin だけのクレート（lib が無い）。単体の試験は `cargo test -p areka --bin areka <名前>` で絞る。
