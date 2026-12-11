@@ -2125,6 +2125,7 @@ pub const SM_CYSMICON: i32 = 50;
 pub const STATEREPOSITORY_E_DEPENDENCY_NOT_RESOLVED: windows_core::HRESULT =
     windows_core::HRESULT(0x80670016_u32 as _);
 pub const SWP_NOACTIVATE: i32 = 16;
+pub const SWP_NOMOVE: i32 = 2;
 pub const SWP_NOSIZE: i32 = 1;
 pub const SW_SHOWNOACTIVATE: i32 = 4;
 #[repr(transparent)]

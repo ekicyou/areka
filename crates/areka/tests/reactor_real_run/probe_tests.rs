@@ -26,18 +26,6 @@ fn reg_output_reads_the_apps_theme_value() {
 }
 
 #[test]
-fn theme_answer_compares_the_setting_with_the_brightness() {
-    assert_eq!(expected_light(Some(0)), Some(false));
-    assert_eq!(expected_light(Some(1)), Some(true));
-    assert_eq!(expected_light(None), None);
-    assert_eq!(theme_answer(Some(false), 40.0), "met");
-    assert_eq!(theme_answer(Some(false), 240.0), "not_met");
-    assert_eq!(theme_answer(Some(true), 240.0), "met");
-    assert_eq!(theme_answer(Some(true), 40.0), "not_met");
-    assert_eq!(theme_answer(None, 40.0), "unmeasured(no_setting)");
-}
-
-#[test]
 fn luma_black_reads_only_the_middle_half() {
     let mut img = image::RgbImage::from_pixel(8, 8, image::Rgb([255, 255, 255]));
     for y in 2..6 {
@@ -149,11 +137,50 @@ fn the_empty_heading_answer_needs_exactly_one_band_and_a_look() {
 }
 
 #[test]
-fn the_theme_point_is_never_met_from_the_first_open_alone() {
-    assert_eq!(theme_point_answer("met"), "unmeasured(mid_run_switch)");
-    assert_eq!(theme_point_answer("not_met"), "not_met");
+fn shade_tells_dark_and_light_menus_from_the_grey_backdrop() {
+    assert_eq!(shade(44.0), "dark");
+    assert_eq!(shade(160.0), "neither", "背の灰色");
+    assert_eq!(shade(245.0), "light");
+}
+
+#[test]
+fn body_bounds_frame_only_the_pixels_of_the_menu_colour() {
+    let mut img = image::RgbImage::from_pixel(10, 8, image::Rgb([160, 160, 160]));
+    for y in 2..5 {
+        for x in 3..7 {
+            img.put_pixel(x, y, image::Rgb([249, 249, 249]));
+        }
+    }
+    img.put_pixel(4, 5, image::Rgb([110, 110, 110]));
+    assert_eq!(body_bounds(&img, 249.0), Some([3, 2, 7, 5]), "影と背は外す");
+    assert_eq!(body_bounds(&img, 20.0), None);
+}
+
+#[test]
+fn pixel_and_screen_coordinates_map_both_ways() {
+    let region = [1000, 500, 1200, 600];
+    assert_eq!(to_screen([0, 0, 200, 100], region, (200, 100)), region);
     assert_eq!(
-        theme_point_answer("unmeasured(no_setting)"),
-        "unmeasured(mid_run_switch)"
+        to_screen([10, 20, 30, 40], region, (100, 50)),
+        [1020, 540, 1060, 580]
+    );
+    assert_eq!(to_pixels([1100, 550], region, (200, 100)), [100, 50]);
+    assert_eq!(
+        to_pixels([900, 700], region, (200, 100)),
+        [0, 99],
+        "外は縁へ寄せる"
+    );
+}
+
+#[test]
+fn patch_median_ignores_sparse_text_pixels() {
+    let mut img = image::RgbImage::from_pixel(20, 20, image::Rgb([249, 249, 249]));
+    for x in 5..15 {
+        img.put_pixel(x, 10, image::Rgb([0, 0, 0]));
+    }
+    assert!((patch_median(&img, [10, 10]) - 249.0).abs() < 0.01);
+    assert!(
+        (patch_median(&img, [0, 0]) - 249.0).abs() < 0.01,
+        "縁でも読める"
     );
 }

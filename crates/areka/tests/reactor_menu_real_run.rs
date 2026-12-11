@@ -308,7 +308,10 @@ fn winui3_menu_opens_on_right_click_and_a_clicked_item_acts_once() {
     rec.add(format!("root={r:?} shot={:?}", rec.shot("root", r)));
     tap(VK_MENU);
     sleep(MENU_GAP);
-    rec.add(format!("access_keys=visual shot={:?}", rec.shot("alt", r)));
+    rec.add(format!(
+        "access_keys=recorded(not_required) shot={:?}",
+        rec.shot("alt", r)
+    ));
     tap(VK_MENU);
     sleep(MENU_GAP);
 

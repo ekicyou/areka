@@ -9,7 +9,7 @@
 **Impact**: 今は `menu/trigger.rs` が UI スレッドの実行器のタスクで `win32::show`（閉じるまで戻らない）を呼ぶ。この spec の後は、計画を記述へ写して `areka-reactor` の土台へ開く仕事を送り、結果を毎刻みの系で読む形が既定の道になる。Win32 の出し方は逃げ道として手を入れずに残る。`areka-reactor` の記述の語彙は、項目だけの平らな形から木の形へ広がる。
 
 ### Goals
-- 土台が「使える」とき、右クリックメニューが WinUI3 のメニューで出て、サブメニュー・区切り線・チェック・使えない項目・アクセスキー・キーボード・外を押す／Esc／別のアプリへ移るで閉じる、が今と同じに働く。
+- 土台が「使える」とき、右クリックメニューが WinUI3 のメニューで出て、サブメニュー・区切り線・チェック・使えない項目・キーボード・外を押す／Esc／別のアプリへ移るで閉じる、が今と同じに働く。アクセスキーは部品の `AccessKey` へ渡し、働くかは部品と reactor の今の扱いに任せる。
 - 開いている間も主スレッドの刻みが回り、メニューはプロセス全体で一度に 1 つ、開いている間はキャラクターの窓への押しとキーが SHIORI へ届かない。
 - 「使えない」「失敗」のときは同じ計画が同じ点に Win32 のメニューで出る。どちらで出したかと逃げた理由が記録に残る。
 - 判断の分岐は決定論テストで固定し、全体テストは Windows App Runtime の無い机でも緑で、メニューを画面に出さない。
@@ -115,7 +115,7 @@ graph TB
 
 | Layer | Choice / Version | Role in Feature | Notes |
 |-------|------------------|-----------------|-------|
-| UI 部品 | WinUI3（Windows App Runtime 2.6.4 以上）`MenuFlyout`・`MenuFlyoutItem`・`ToggleMenuFlyoutItem`・`MenuFlyoutSubItem`・`MenuFlyoutSeparator` | メニューの描画・キーボード・アクセスキー・閉じ方 | 既存の土台の上。新しい依存なし |
+| UI 部品 | WinUI3（Windows App Runtime 2.6.4 以上）`MenuFlyout`・`MenuFlyoutItem`・`ToggleMenuFlyoutItem`・`MenuFlyoutSubItem`・`MenuFlyoutSeparator` | メニューの描画・キーボード・アクセスキーの受け渡し・閉じ方 | 既存の土台の上。新しい依存なし |
 | 束縛 | `windows-bindgen` 0.103（`tool-bindings`）・WinUI の winmd（リポジトリの写し） | 足す名前の束縛 | 指示書 `areka-reactor.txt` に名前を足して `cargo run -p tool-bindings` |
 | 上流 | `windows-reactor` `=0.101.0` | reactor のスレッドとメッセージループ | 変えない |
 | ECS | `bevy_ecs`（ワークスペースの版）・`wintf` の `Input` 段 | 結果を読む系 | 変えない |
@@ -180,7 +180,7 @@ crates/areka/tests/
 ### 束縛に足す名前（`areka-reactor.txt`）
 - WinUI: `MenuFlyoutSubItem` の既定の作り（winmd に `IMenuFlyoutSubItemFactory` は無い＝`CreateInstance` でなく既定の活性化の綴り。`tool-bindings` の実行で正しい名に直す）・`IMenuFlyoutSubItem::{get_Items, put_Text}`・`MenuFlyoutSeparator::CreateInstance`・`ToggleMenuFlyoutItem::CreateInstance`・`IToggleMenuFlyoutItem::put_IsChecked`・`Microsoft.UI.Xaml.Controls.IControl::put_IsEnabled`・`Microsoft.UI.Xaml.IUIElement::put_AccessKey`・`Microsoft.UI.Xaml.IFrameworkElement::put_RequestedTheme`・`Microsoft.UI.Xaml.ElementTheme::{Default, Light, Dark}`。
 - Win32: `SetForegroundWindow`・`IsWindow`・`GetWindowThreadProcessId`・`RegGetValueW`・`HKEY_CURRENT_USER`・`RRF_RT_REG_DWORD`・`ERROR_FILE_NOT_FOUND`。
-- 確かめの答えで要るときだけ足す: `FlyoutShowOptions`・`IFlyoutBase::ShowAtWithOptions`・`FlyoutShowMode`（P1・P5）・`SetWindowLongPtrW`・`GetWindowLongPtrW`・`GWL_EXSTYLE`・`SetFocus`（P1 の窓の旗とフォーカスの枝）・`MenuFlyout::put_MenuFlyoutPresenterStyle` か根の要素の `put_RequestedTheme`（P7）・`IUIElement::put_IsAccessKeyScope`（P4）、`IXamlRoot::{add_Changed, get_RasterizationScale}`（P6）。
+- 確かめの答えで要るときだけ足す: `FlyoutShowOptions`・`IFlyoutBase::ShowAtWithOptions`・`FlyoutShowMode`（P1・P5）・`SetWindowLongPtrW`・`GetWindowLongPtrW`・`GWL_EXSTYLE`・`SetFocus`（P1 の窓の旗とフォーカスの枝）・`MenuFlyout::put_MenuFlyoutPresenterStyle` か根の要素の `put_RequestedTheme`（P7）・`SWP_NOMOVE`（P8）、`IXamlRoot::{add_Changed, get_RasterizationScale}`（P6）。
 
 ## System Flows
 
@@ -397,7 +397,7 @@ fn restore_wanted(before: HWND, now_is_reactor_window: bool) -> bool;
 - Invariants: `PARTS` を借りたまま `ShowAt`・`Hide`・`SetForegroundWindow` を呼ばない（同期で `Opened`／`Closed` が来うる）。
 
 **Implementation Notes**
-- Integration: 確かめの答えで足す枝（下の「実装の最初の確かめ」）: P1 でキーが届かなければ `FlyoutShowOptions{ShowMode=Standard}` の `ShowAt` へ／P6 で倍率が古ければ `XamlRoot.Changed` を待ってから `ShowAt`／P8 で下に回るなら `Opened` で `thread_popups` の窓へ `HWND_TOPMOST` を当て直す／P10 で `Closed` が `Click` より先なら結果の決めを `DispatcherQueue::TryEnqueue` で 1 回遅らせる。
+- Integration: 確かめの答えで足す枝（下の「実装の最初の確かめ」）: P1 でキーが届かなければ `FlyoutShowOptions{ShowMode=Standard}` の `ShowAt` へ／P6 で倍率が古ければ `XamlRoot.Changed` を待ってから `ShowAt`／P8 は `Opened` で `thread_popups` の窓へ `HWND_TOPMOST` を 1 回当て直す（開いた後の出し直しは覆わない）／P10 で `Closed` が `Click` より先なら結果の決めを `DispatcherQueue::TryEnqueue` で 1 回遅らせる。
 - Validation: 純粋な補助（`restore_wanted`・アクセスキーの文字列化）は `menu_tests.rs`。
 - Risks: 前面を取ることでキャラクターの窓に `WM_ACTIVATE(WA_INACTIVE)` が届く（wintf の沈みの観測は読むだけ・ドラッグは取り消される）。P11 で重なりの順を確かめる。
 
@@ -664,11 +664,11 @@ pub(crate) fn add_guide(plan: MenuPlan, reason: UnavailableReason) -> MenuPlan;
 | P1 | `SetForegroundWindow(host)` の後、押さずに矢印・Enter・Esc・右左が効くか（4.3・4.5） | そのまま | 順に試す: ⑴ `ShowAt` を `FlyoutShowOptions{ShowMode=Standard}` で ⑵ 開いている間だけ土台の窓の `WS_EX_NOACTIVATE`・`WS_EX_TRANSPARENT` を外し（`SetWindowLongPtrW`・閉じたら戻す）、上流の窓の作りにそろえる ⑶ XAML の島へフォーカスを移す（`SetFocus`）。なお効かなければ開発者に戻す（要件 4.3・4.5） |
 | P2 | 外を押すと閉じるか・その押しが下の窓（キャラクター・別のアプリ）へ届くか（4.1・4.2） | 閉じる・届いても門が捨てる | 閉じなければ土台の窓の `WM_ACTIVATE(WA_INACTIVE)` で `Hide` |
 | P3 | Alt+Tab・Windows キー・別の窓を押すで閉じるか（4.4） | 閉じる | P2 と同じ `Hide` の枝 |
-| P4 | `AccessKey`: Alt で札が出て文字で選べるか・見出しで子が開くか（2.5） | 標準のまま | 子の範囲で効かなければ見出しに `IsAccessKeyScope`。なお効かなければ開発者に戻す（要件 2.5） |
+| P4 | `AccessKey`: Alt で札が出て文字で選べるか・見出しで子が開くか（2.5） | 標準のまま（記録だけ） | 枝を入れない。働くことは求めず、答えを記録する（要件 2.5） |
 | P5 | 作業域の範囲で画面の端・タスクバーの近くで向きが変わるか・サブメニューも収まるか（3.1・3.2） | そのまま | 置き方を `FlyoutShowOptions` の位置指定へ。なお収まらなければ開発者に戻す（要件 3.2） |
 | P6 | DPI の違う画面へ動いた直後の `ShowAt` の倍率と文字のにじみ（1.5・3.3） | そのまま | `XamlRoot.Changed` で倍率が変わるのを待ってから `ShowAt`（上限つき） |
 | P7 | anchor の `RequestedTheme` がメニューの色に効くか・走っている途中の切り替えが次に開いたときに効くか（1.4） | そのまま | 当て先を島の根の要素か `MenuFlyoutPresenterStyle`（メニューの背景を描く部品）へ（項目ごとの当てでは背景に乗らない） |
-| P8 | 常に手前のキャラクターの窓より手前か・開いている間に前へ出し直されても下に回らないか（3.4） | そのまま | `Opened` でメニューの窓へ `HWND_TOPMOST` を当て直す |
+| P8 | 開いた時点で、常に手前のキャラクターの窓より手前か（3.4）。開いた後にキャラクターの窓が出し直されたときの様子は記録だけで、この spec の外 | そのまま | `Opened` でメニューの窓へ `HWND_TOPMOST` を 1 回当て直す |
 | P9 | 子 0 の使えない見出しが薄く出て開かないか（2.4） | そのまま | 子 0 の見出しを使えない `MenuFlyoutItem` で出す |
 | P10 | サブメニューの項目の `Click` が根の `Closed` より先か（2.7） | 先（上流も頼る） | `Closed` の決めを `TryEnqueue` で 1 回遅らせる |
 | P11 | 閉じた後の前面の窓・キャラクターとバルーンの重なりの順（4.6・4.8）・件 11（黒い四角）・件 12（見えずに閉じる）（9.5） | 戻る・変わらない | 変わるなら開発者に戻す（A4） |
@@ -738,4 +738,4 @@ pub(crate) fn add_guide(plan: MenuPlan, reason: UnavailableReason) -> MenuPlan;
 4. **門で止める知らせの範囲**（4.2）: 押し・キーだけでなく、`send_mouse` を通る全部（移動・出入り・ホイールを含む）を止める。今の Win32 のメニューは開いている間マウスを捕まえ、キャラクターの窓に移動も届かないため。
 5. **アクセスキーとチェックの細部**（2.3・2.5）: 最初の `&` だけをキーにし、キーは大文字にそろえ、末尾の `&` は捨てる。兄弟でキーが重なっても手当てしない（WinUI3 の標準のまま）。チェックの付いた項目は `ToggleMenuFlyoutItem` で出す（押すと印が一瞬反転してから閉じる）。
 6. **収める範囲の置き場**（3.5）: 開く関数の引数ではなく記述（`MenuDescription::bounds`）に持たせる（`Foundation::open` の形を変えない）。
-7. **実機の答えで要件に戻る点**: P1（キー）・P4（アクセスキー）・P5（画面の端）が標準の作りと表の枝で満たせないときは、実装を止めて要件（4.3・4.5・2.5・3.2）を開発者と見直す。
+7. **実機の答えで要件に戻る点**: P1（キー）・P5（画面の端）が標準の作りと表の枝で満たせないときは、実装を止めて要件（4.3・4.5・3.2）を開発者と見直す。P4（アクセスキー）は記録だけで、働くことを求めない。

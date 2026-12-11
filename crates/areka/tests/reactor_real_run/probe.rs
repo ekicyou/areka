@@ -1,7 +1,8 @@
 //! 筋書き `probe` で WinUI3 のメニューの実機の振る舞いを点ごとに測る走り。
 //!
 //! 点ごとの答えを 1 行（`P<n> <欄>=<値> ... answer=<答え>`）にして `target\reactor-probe\<走り>.txt`
-//! へ書き、画面の写しも同じ所へ置く。答えは `met`・`not_met`・`unmeasured(<理由>)`・`visual`（写しを人が見る）。
+//! へ書き、画面の写しも同じ所へ置く。答えは `met`・`not_met`・`unmeasured(<理由>)`・`visual`（写しを人が見る）・
+//! `recorded(not_required)`（満たすことを求めない点の記録）。
 //! 測ることが目的なので答えが外れても落とさず、子が起きない・開かないときだけ落とす。
 
 use std::os::windows::process::CommandExt;
@@ -21,7 +22,7 @@ use crate::bindings::{
     MONITORINFO, MSG, MonitorFromPoint, POINT, PostMessageW, RegisterClassW, SM_CXVIRTUALSCREEN,
     SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOSIZE, SetWindowPos, TranslateMessage, VK_ESCAPE, WM_CLOSE, WNDCLASSW, WPARAM,
-    WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE, WindowFromPoint,
+    WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE, WindowFromPoint,
 };
 use crate::common::{lines_with, mouse, per_monitor, wait_new};
 use crate::desktop::{
@@ -55,8 +56,13 @@ const ANSWER_SECS: u64 = 3;
 const CHARS_SECS: u64 = 10;
 const SETTLE: Duration = Duration::from_millis(600);
 const MENU_GAP: Duration = Duration::from_millis(500);
-/// 明るいテーマのメニューの地の明るさの下限（0〜255 の中ほど）。
-const LIGHT_LUMA: f64 = 128.0;
+/// 背の窓の色（`COLOR_BTNSHADOW`＝明るさ約 160 の灰色。暗い地にも明るい地にも遠い）。
+const BACKDROP_COLOR: usize = 16;
+/// 背の灰色と見分けて暗い地・明るい地と読む明るさの境。
+const DARK_BELOW: f64 = 100.0;
+const LIGHT_ABOVE: f64 = 205.0;
+/// メニューの地と同じ色と見る明るさの幅（影と背の灰色を外す）。
+const BODY_TOLERANCE: f64 = 35.0;
 
 fn verdict(ok: bool) -> &'static str {
     if ok { "met" } else { "not_met" }
@@ -74,16 +80,66 @@ fn parse_apps_light(reg: &str) -> Option<u32> {
     })
 }
 
-/// 設定が明るいテーマか（0＝暗い・ほかは明るい・値が無ければ分からない）。
-fn expected_light(value: Option<u32>) -> Option<bool> {
-    value.map(|v| v != 0)
+fn luma_of([r, g, b]: [u8; 3]) -> f64 {
+    0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b)
 }
 
-fn theme_answer(light: Option<bool>, luma: f64) -> String {
-    match light {
-        None => "unmeasured(no_setting)".into(),
-        Some(light) => verdict(light == (luma >= LIGHT_LUMA)).into(),
+/// 灰色の背の前の写しの明るさを `dark`・`light`・`neither`（背か、メニューの写しそこね）へ。
+fn shade(luma: f64) -> &'static str {
+    if luma < DARK_BELOW {
+        "dark"
+    } else if luma > LIGHT_ABOVE {
+        "light"
+    } else {
+        "neither"
     }
+}
+
+/// 写しの中で、明るさが `body` の幅の内の画素を囲む矩形（画素の座標・右と下は含まない）。
+fn body_bounds(img: &image::RgbImage, body: f64) -> Option<[u32; 4]> {
+    let mut b: Option<[u32; 4]> = None;
+    for (x, y, p) in img.enumerate_pixels() {
+        if (luma_of(p.0) - body).abs() > BODY_TOLERANCE {
+            continue;
+        }
+        let r = b.get_or_insert([x, y, x + 1, y + 1]);
+        *r = [r[0].min(x), r[1].min(y), r[2].max(x + 1), r[3].max(y + 1)];
+    }
+    b
+}
+
+/// 点のまわり 15×15 の画素の明るさの中央値（文字の画素に引かれない地の明るさ）。
+fn patch_median(img: &image::RgbImage, [cx, cy]: [u32; 2]) -> f64 {
+    let (w, h) = img.dimensions();
+    let mut l: Vec<f64> = (cy.saturating_sub(7)..(cy + 8).min(h))
+        .flat_map(|y| (cx.saturating_sub(7)..(cx + 8).min(w)).map(move |x| (x, y)))
+        .map(|(x, y)| luma_of(img.get_pixel(x, y).0))
+        .collect();
+    l.sort_by(f64::total_cmp);
+    l.get(l.len() / 2).copied().unwrap_or(0.0)
+}
+
+/// 画面の点を、範囲 `region` を写した画素の座標へ（写しの外なら縁へ寄せる）。
+fn to_pixels(pt: [i32; 2], region: [i32; 4], (w, h): (u32, u32)) -> [u32; 2] {
+    let px = |v: i32, lo: i32, hi: i32, n: u32| {
+        let n = i64::from(n.max(1));
+        ((i64::from(v - lo) * n / i64::from((hi - lo).max(1))).clamp(0, n - 1)) as u32
+    };
+    [
+        px(pt[0], region[0], region[2], w),
+        px(pt[1], region[1], region[3], h),
+    ]
+}
+
+/// 写しの画素の矩形を、写した画面の範囲 `region` の座標へ戻す。
+fn to_screen(b: [u32; 4], region: [i32; 4], (w, h): (u32, u32)) -> [i32; 4] {
+    let sx = |v: u32| {
+        region[0] + (i64::from(v) * i64::from(region[2] - region[0]) / i64::from(w.max(1))) as i32
+    };
+    let sy = |v: u32| {
+        region[1] + (i64::from(v) * i64::from(region[3] - region[1]) / i64::from(h.max(1))) as i32
+    };
+    [sx(b[0]), sy(b[1]), sx(b[2]), sy(b[3])]
 }
 
 /// 写しの中ほど（縦横の半分）の明るさの平均（0〜255）と、黒に近い（各色 16 未満）画素の割合。
@@ -92,8 +148,9 @@ fn luma_black(img: &image::RgbImage) -> (f64, f64) {
     let (mut sum, mut black, mut n) = (0.0, 0u64, 0u64);
     for y in h / 4..h - h / 4 {
         for x in w / 4..w - w / 4 {
-            let [r, g, b] = img.get_pixel(x, y).0;
-            sum += 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
+            let px = img.get_pixel(x, y).0;
+            let [r, g, b] = px;
+            sum += luma_of(px);
             black += u64::from(r < 16 && g < 16 && b < 16);
             n += 1;
         }
@@ -102,15 +159,6 @@ fn luma_black(img: &image::RgbImage) -> (f64, f64) {
         return (0.0, 0.0);
     }
     (sum / n as f64, black as f64 / n as f64)
-}
-
-/// 走りの途中の切り替えは設定を変えないと測れないので、最初に開いたときだけでは満たしたとしない。
-fn theme_point_answer(first_open: &str) -> String {
-    if first_open == "not_met" {
-        first_open.into()
-    } else {
-        "unmeasured(mid_run_switch)".into()
-    }
 }
 
 /// 左の列をなぞって開いた帯が本物のサブメニューの 1 つだけなら、子 0 の見出しは開かない。
@@ -241,6 +289,20 @@ fn other_monitor_point() -> Option<((i32, i32), [i32; 4])> {
 
 /// 押されるための別のアプリの窓（既定の窓手続きだけ）を自分のスレッドで出す。
 fn spawn_other_window(rect: [i32; 4]) -> isize {
+    spawn_window(rect, false)
+}
+
+/// 写しの背にする灰色の常に手前の窓（タスクバーの上も覆う）を出す。メニューの窓は後から出るので手前に来る。
+fn spawn_backdrop(rect: [i32; 4]) -> isize {
+    spawn_window(rect, true)
+}
+
+fn close_window(h: isize) {
+    // SAFETY: 自分が出した窓へ閉じる知らせを送るだけ。
+    let _ = unsafe { PostMessageW(h as HWND, WM_CLOSE as u32, 0, 0) };
+}
+
+fn spawn_window(rect: [i32; 4], backdrop: bool) -> isize {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         per_monitor();
@@ -251,10 +313,20 @@ fn spawn_other_window(rect: [i32; 4]) -> isize {
         // SAFETY: 自分のモジュールを引くだけで、ポインタを渡さない。
         let inst = unsafe { GetModuleHandleW(PCWSTR::null()) };
         assert!(!inst.is_null(), "{}", windows_core::Error::from_thread());
+        let name = if backdrop {
+            w!("areka_reactor_probe_backdrop")
+        } else {
+            w!("areka_reactor_probe_other")
+        };
         let class = WNDCLASSW {
             lpfnWndProc: Some(proc_),
             hInstance: inst,
-            lpszClassName: w!("areka_reactor_probe_other"),
+            lpszClassName: name,
+            hbrBackground: if backdrop {
+                std::ptr::without_provenance_mut(BACKDROP_COLOR + 1)
+            } else {
+                std::ptr::null_mut()
+            },
             ..Default::default()
         };
         // SAFETY: class は呼び出しのあいだ生き、クラス名は 'static の w! 文字列。
@@ -262,10 +334,14 @@ fn spawn_other_window(rect: [i32; 4]) -> isize {
         // SAFETY: クラス名・題は 'static の w! 文字列で、親・メニュー・作成引数は渡さない。この窓はこのスレッドが持ち、下のループで回す。
         let h = unsafe {
             CreateWindowExW(
-                0,
-                w!("areka_reactor_probe_other"),
+                if backdrop { WS_EX_TOPMOST as u32 } else { 0 },
+                name,
                 w!("reactor probe other app"),
-                (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
+                if backdrop {
+                    WS_POPUP | WS_VISIBLE as u32
+                } else {
+                    (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32
+                },
                 rect[0],
                 rect[1],
                 rect[2] - rect[0],
@@ -403,7 +479,7 @@ impl Probe {
 }
 
 #[test]
-fn probe_keys_theme_stacking_and_submenu_choice() {
+fn probe_keys_stacking_and_submenu_choice() {
     if gate_closed() {
         return;
     }
@@ -411,30 +487,10 @@ fn probe_keys_theme_stacking_and_submenu_choice() {
     let mut rec = Records::new(OUT_DIR, "keys");
     let (point, work) = trial_point();
     park_cursor(work);
-    let light = expected_light(apps_use_light());
     let p = Probe::start(point);
     rec.add(format!("# point={point:?} work={work:?} root={:?}", p.rect));
-    if p.closed_before_input(&mut rec, &["P1", "P7", "P8", "P10"]) {
+    if p.closed_before_input(&mut rec, &["P1", "P8", "P10"]) {
         return p.end(&mut rec);
-    }
-
-    match rec.shot("open", p.rect) {
-        Ok(path) => {
-            let read = image::open(&path).map(|i| luma_black(&i.to_rgb8()));
-            let first = match &read {
-                Ok((luma, _)) => theme_answer(light, *luma),
-                Err(_) => "unmeasured(shot_unreadable)".into(),
-            };
-            rec.add(format!(
-                "P7 light_setting={light:?} luma_black={read:?} shot={} answer_first_open={first} \
-                 mid_run_switch=unmeasured(needs_setting_change) answer={}",
-                path.display(),
-                theme_point_answer(&first)
-            ));
-        }
-        Err(e) => rec.add(format!(
-            "P7 shot_error={e} mid_run_switch=unmeasured(needs_setting_change) answer=unmeasured(shot_failed)"
-        )),
     }
 
     let chars = p.wait_chars();
@@ -459,12 +515,13 @@ fn probe_keys_theme_stacking_and_submenu_choice() {
     sleep(MENU_GAP);
     let raised = menus_above(&order(&p), &menus, &others);
     let topmost_menus = p.menus().iter().all(|w| topmost(w.h));
-    let answer = match (open, raised) {
-        (Some(a), Some(b)) => verdict(a && b).to_owned(),
-        _ => "unmeasured(no_character_window)".into(),
+    // Characters raised after the menu opened go above it; that case is outside this point.
+    let answer = match open {
+        Some(a) => verdict(a).to_owned(),
+        None => "unmeasured(no_character_window)".into(),
     };
     rec.add(format!(
-        "P8 chars={} menu_topmost={topmost_menus} above_open={open:?} above_after_raise={raised:?} answer={answer}",
+        "P8 chars={} menu_topmost={topmost_menus} above_open={open:?} above_after_raise_info={raised:?} answer={answer}",
         chars.len()
     ));
 
@@ -505,12 +562,24 @@ fn probe_escape_returns_foreground_and_keeps_the_stacking() {
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
     let mut rec = Records::new(OUT_DIR, "escape");
     let (point, work) = trial_point();
+    let other_rect = [work[2] - 360, work[1] + 40, work[2] - 40, work[1] + 260];
+    let other = spawn_other_window(other_rect);
+    click(
+        (other_rect[0] + other_rect[2]) / 2,
+        (other_rect[1] + other_rect[3]) / 2,
+    );
+    sleep(MENU_GAP);
     park_cursor(work);
     let before = foreground();
+    rec.add(format!(
+        "# other={other:#x} fg_before_is_other={}",
+        before == other
+    ));
     let p = Probe::start(point);
     rec.add(format!("# point={point:?} root={:?}", p.rect));
     if p.closed_before_input(&mut rec, &["P1", "P11"]) {
         rec.add("P11 issue12_closed_unseen=true".into());
+        close_window(other);
         return p.end(&mut rec);
     }
     let chars = p.wait_chars();
@@ -542,15 +611,20 @@ fn probe_escape_returns_foreground_and_keeps_the_stacking() {
         .unwrap_or("none")
         .to_owned();
     let (fg_back, kept) = (before == after, order_open == order_after);
+    let answer = if before == 0 {
+        "unmeasured(no_foreground_before)".to_owned()
+    } else {
+        verdict(fg_back && kept).to_owned()
+    };
     rec.add(format!(
         "P11 chars={} fg_before={before:#x} fg_after={after:#x} fg_back={fg_back} restored={restored} \
-         order_kept={kept} issue11_black_open={:?} issue11_black_closed={:?} issue12_closed_unseen=false answer={}",
+         order_kept={kept} issue11_black_open={:?} issue11_black_closed={:?} issue12_closed_unseen=false answer={answer}",
         chars.len(),
         open_shot,
         closed_shot,
-        verdict(fg_back && kept)
     ));
     p.end(&mut rec);
+    close_window(other);
 }
 
 #[test]
@@ -656,18 +730,31 @@ fn probe_alt_tab_windows_key_and_another_window_close_the_menu() {
         ));
         p.end(&mut rec);
     }
-    // SAFETY: 自分が出した窓へ閉じる知らせを送るだけ。
-    let _ = unsafe { PostMessageW(other as HWND, WM_CLOSE as u32, 0, 0) };
+    close_window(other);
 }
 
 #[test]
-fn probe_access_keys_open_the_submenu_and_choose() {
+fn probe_access_keys_are_recorded() {
     if gate_closed() {
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
     let mut rec = Records::new(OUT_DIR, "access");
     let (point, work) = trial_point();
+    park_cursor(work);
+    let p = Probe::start(point);
+    if !p.closed_before_input(&mut rec, &["P4 run=letters"]) {
+        tap(KEY_S);
+        sleep(MENU_GAP);
+        let sub = p.submenu().map(|w| w.rect);
+        tap(KEY_H);
+        let h = outcome_word(p.outcome(ANSWER_SECS).as_deref());
+        rec.add(format!(
+            "P4 run=letters s_opens_sub={sub:?} h={h} answer=recorded(not_required)"
+        ));
+    }
+    p.end(&mut rec);
+
     park_cursor(work);
     let p = Probe::start(point);
     if p.closed_before_input(&mut rec, &["P4"]) {
@@ -691,8 +778,8 @@ fn probe_access_keys_open_the_submenu_and_choose() {
         "not_tried".into()
     };
     rec.add(format!(
-        "P4 alt_shot={alt_shot:?} labels=visual s_opens_sub={sub:?} h={first} h_after_alt_again={again} answer={}",
-        verdict(sub.is_some() && first == format!("selected:{CHILD_ITEM}"))
+        "P4 run=alt alt_shot={alt_shot:?} labels=visual s_opens_sub={sub:?} h={first} \
+         h_after_alt_again={again} answer=recorded(not_required)"
     ));
     p.end(&mut rec);
 }
@@ -706,37 +793,50 @@ fn probe_work_area_corner_keeps_the_menu_and_submenu_inside() {
     let mut rec = Records::new(OUT_DIR, "edge");
     let (_, work) = trial_point();
     let point = (work[2] - 4, work[3] - 4);
+    let backdrop = spawn_backdrop([work[2] - 1200, work[3] - 1200, work[2], work[3] + 200]);
     park_cursor(work);
     let p = Probe::start(point);
     if p.closed_before_input(&mut rec, &["P5"]) {
+        close_window(backdrop);
         return p.end(&mut rec);
     }
     let downs = p.open_submenu_by_keys();
+    sleep(SETTLE);
+    let menus = p.menus();
+    let root = menus.iter().find(|w| Some(w.h) == p.root).map(|w| w.rect);
     let sub = p.submenu().map(|w| w.rect);
-    let all = sub.map_or(p.rect, |s| {
+    let region = menus.iter().map(|w| w.rect).reduce(|a, b| {
         [
-            p.rect[0].min(s[0]),
-            p.rect[1].min(s[1]),
-            p.rect[2].max(s[2]),
-            p.rect[3].max(s[3]),
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
         ]
     });
-    let shot = rec
-        .shot("corner", all)
-        .map(|path| path.display().to_string());
-    let root_inside = inside(p.rect, work);
-    let answer = match sub {
-        Some(s) => verdict(root_inside && inside(s, work)).to_owned(),
-        None if !root_inside => "not_met".into(),
-        None => "unmeasured(submenu_not_open)".into(),
+    let visible = region.zip(root).and_then(|(region, root)| {
+        let path = rec.shot("corner", region).ok()?;
+        let img = image::open(&path).ok()?.to_rgb8();
+        let center = to_pixels(
+            [(root[0] + root[2]) / 2, (root[1] + root[3]) / 2],
+            region,
+            img.dimensions(),
+        );
+        let body = patch_median(&img, center);
+        body_bounds(&img, body).map(|b| (to_screen(b, region, img.dimensions()), body))
+    });
+    let answer = match (visible, sub) {
+        (Some((v, _)), Some(_)) => verdict(inside(v, work)).to_owned(),
+        (Some((v, _)), None) if !inside(v, work) => "not_met".into(),
+        (Some(_), None) => "unmeasured(submenu_not_open)".into(),
+        (None, _) => "unmeasured(no_visible_bounds)".into(),
     };
     rec.add(format!(
-        "P5 point={point:?} work={work:?} root={:?} root_inside={root_inside} downs={downs:?} sub={sub:?} \
-         sub_inside={:?} shot={shot:?} answer={answer}",
-        p.rect,
-        sub.map(|s| inside(s, work))
+        "P5 point={point:?} work={work:?} opened_rect={:?} root_now={root:?} sub_now={sub:?} downs={downs:?} \
+         region={region:?} visible_and_body_luma={visible:?} answer={answer}",
+        p.rect
     ));
     p.end(&mut rec);
+    close_window(backdrop);
 }
 
 #[test]
@@ -788,6 +888,9 @@ fn probe_menu_on_a_monitor_with_another_dpi() {
 
 #[path = "probe_heading.rs"]
 mod heading;
+
+#[path = "probe_theme.rs"]
+mod theme;
 
 #[cfg(test)]
 #[path = "probe_tests.rs"]

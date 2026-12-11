@@ -12,9 +12,10 @@ use super::host::XamlHost;
 use crate::api::{ItemId, MenuDescription, MenuEntry, MenuLabel, ScreenPoint};
 use crate::bindings::{
     EnumThreadWindows, FlyoutPlacementMode, FrameworkElement, GetCurrentThreadId,
-    GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, HWND, IControl, IFlyoutBase,
-    IMenuFlyoutItem, IUIElement, IsWindow, IsWindowVisible, LPARAM, MenuFlyout, MenuFlyoutItem,
-    MenuFlyoutItemBase, MenuFlyoutSeparator, MenuFlyoutSubItem, RECT, SetForegroundWindow,
+    GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, HWND, HWND_TOPMOST, IControl,
+    IFlyoutBase, IMenuFlyoutItem, IUIElement, IsWindow, IsWindowVisible, LPARAM, MenuFlyout,
+    MenuFlyoutItem, MenuFlyoutItemBase, MenuFlyoutSeparator, MenuFlyoutSubItem, RECT,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
     ToggleMenuFlyoutItem,
 };
 use crate::bridge::{PartEnd, Ticket};
@@ -335,7 +336,9 @@ fn on_opened(ticket: Ticket) {
     };
     let open_ms = started.elapsed().as_millis() as u64;
     let windows = thread_popups(host);
-    let rect = largest(&windows).map(|r| [r.left, r.top, r.right, r.bottom]);
+    raise_topmost(&windows);
+    let rects: Vec<RECT> = windows.iter().map(|(_, rect)| *rect).collect();
+    let rect = largest(&rects).map(|r| [r.left, r.top, r.right, r.bottom]);
     debug!(
         event = "reactor_part_opened",
         ticket,
@@ -418,11 +421,33 @@ fn restore_foreground(before: HWND) -> &'static str {
     }
 }
 
-/// このスレッドの見えている最上位の窓のうち、土台の窓でない物の矩形。
-fn thread_popups(host: HWND) -> Vec<RECT> {
+/// メニューの窓を常に手前の帯の一番手前へ当て直す。断られても開いたままにして記録だけ残す。
+fn raise_topmost(windows: &[(HWND, RECT)]) {
+    for (hwnd, _) in windows {
+        // SAFETY: `hwnd` came from EnumThreadWindows on this thread just now; a window gone since
+        // only makes the call fail.
+        let raised = unsafe {
+            SetWindowPos(
+                *hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
+            )
+        };
+        if !raised.as_bool() {
+            warn!(error = %windows_core::Error::from_thread(), "[menu::raise_topmost] SetWindowPos refused");
+        }
+    }
+}
+
+/// このスレッドの見えている最上位の窓のうち、土台の窓でない物とその矩形。
+fn thread_popups(host: HWND) -> Vec<(HWND, RECT)> {
     struct Collect {
         host: HWND,
-        rects: Vec<RECT>,
+        rects: Vec<(HWND, RECT)>,
     }
     unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> windows_core::BOOL {
         // SAFETY: `lparam` is the `Collect` borrowed by `thread_popups` for the whole enumeration.
@@ -437,7 +462,7 @@ fn thread_popups(host: HWND) -> Vec<RECT> {
         let mut rect = RECT::default();
         // SAFETY: same live window; `rect` is a local out-parameter.
         if unsafe { GetWindowRect(hwnd, &mut rect) }.as_bool() {
-            collect.rects.push(rect);
+            collect.rects.push((hwnd, rect));
         }
         true.into()
     }
