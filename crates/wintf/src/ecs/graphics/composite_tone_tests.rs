@@ -157,6 +157,36 @@ fn copy_to_writes_scrgb_that_reads_back_as_todays_gamma_bytes() {
 }
 
 #[test]
+fn copy_after_the_container_grows_or_changes_mode_shows_the_current_bitmap() {
+    let mut comp = composed();
+    let at = POINT::default();
+    let first = draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, at));
+    pixel_near(&first, [0, 128, 0, 128], 1, 1);
+
+    let dc = warp_dc();
+    let before = comp.bitmap().clone();
+    comp.reuse((6, 6)).unwrap();
+    assert_ne!(comp.bitmap(), &before, "較正: 絵を伸ばして作り直す");
+    let red = solid(rect(4.0, 4.0, 6.0, 6.0), [0, 0, 255, 255]).command_list;
+    comp.compose(&dc, Matrix3x2::identity(), Some(red.get()), &[])
+        .unwrap();
+    let grown = draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, at));
+    pixel_near(&grown, [0, 0, 255, 255], 5, 5);
+    assert_eq!(grown.at(1, 1), CLEAR, "前の絵が残った");
+
+    comp.set_tone(SurfaceTone {
+        mode: ComposeMode::F16,
+        white_scale: 1.0,
+    })
+    .unwrap();
+    comp.compose(&dc, Matrix3x2::identity(), Some(red.get()), &[])
+        .unwrap();
+    let f16 = draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, at));
+    pixel_near(&f16, [0, 0, 255, 255], 5, 5);
+    assert_eq!(f16.at(1, 1), CLEAR);
+}
+
+#[test]
 fn copy_rect_to_writes_scrgb_inside_rect() {
     let comp = composed();
     let rect = PxRect {
@@ -200,6 +230,31 @@ fn lost_present_keeps_presented_false_until_next_copy() {
         comp.copy_to(dst, POINT::default())
     });
     assert!(comp.presented());
+}
+
+#[test]
+fn dropped_present_chain_is_made_again_by_the_next_copy() {
+    let comp = composed();
+    let at = POINT::default();
+    let first = draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, at));
+    assert!(comp.has_present_chain(), "較正: 写した後は効果の列を控える");
+
+    comp.drop_present_chain();
+    assert!(!comp.has_present_chain());
+    assert!(
+        !comp.present_lost(),
+        "捨てるだけでは写しを失った印を立てない"
+    );
+    let again = draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, at));
+    assert!(comp.has_present_chain());
+    for y in 0..8 {
+        for x in 0..8 {
+            pixel_near(&again, first.at(x, y), x, y);
+        }
+    }
+
+    comp.lose_present(&windows_core::Error::from(E_FAIL));
+    assert!(!comp.has_present_chain(), "写しを失った道でも捨てる");
 }
 
 #[test]

@@ -600,6 +600,48 @@ fn check_partial_matches_full(s: f32, build: Build, change: Change, want_shift: 
     });
 }
 
+/// 同じ入れ物から WUC の描画面へ続けて写す回（全部・範囲だけ・色空間を替えた後・戻した後・広げた後）の
+/// どれも、描画面が入れ物の読み戻しと 1 段以内。
+#[test]
+fn consecutive_copies_from_one_container_reach_wuc_surface_on_real_gpu() {
+    crate::common::on_gpu_owner_thread(move || {
+        let mut ecs = EcsWorld::new();
+        let world = ecs.world_mut();
+        let core = GraphicsCore::new().expect("GraphicsCore");
+        let wuc = WucGraphicsResource::new(
+            core.d2d_device()
+                .expect("d2d")
+                .as_interface::<ID2D1Device>(),
+        )
+        .expect("WUC");
+        world.insert_resource(core);
+        world.insert_resource(wuc);
+        let (a, nodes) = owner(world, "A", 1.0, linear_items);
+        let mut seen = Vec::new();
+        let mut check = |world: &mut World, what: &str, mode: &str| {
+            let events = frame(world);
+            assert_eq!(damage(&events, "A").field_str("mode"), Some(mode), "{what}");
+            let width = world.get::<SurfaceGraphics>(a).unwrap().size.0;
+            let wuc = read_wuc_surface(world, a);
+            assert_near_all(&wuc, &composite_bytes(world, a), width, what);
+            assert!(wuc.iter().any(|&b| b != 0), "{what}: 描画面が空");
+            seen.push(wuc);
+        };
+        check(world, "初めの回", "full");
+        world.entity_mut(nodes[0]).insert(at(4.75, 2.25, 8.0, 8.0));
+        check(world, "範囲だけの回", "partial");
+        world.entity_mut(a).insert(ComposeMode::F16);
+        check(world, "F16 へ替えた回", "full");
+        world.entity_mut(a).insert(ComposeMode::U8);
+        check(world, "U8 へ戻した回", "full");
+        world.get_mut::<GlobalArrangement>(a).unwrap().bounds.right = SIDE + 8.0;
+        check(world, "広げた回", "full");
+        assert_ne!(seen[0], seen[1], "較正: 動かした節が画面に出る");
+        assert_eq!(seen[1], seen[3], "U8 へ戻した回は替える前と同じ画面");
+        world.clear_entities();
+    });
+}
+
 /// LINEAR の赤 (3.5,3.5)・青 (15.25,4.5) と、離れた黄 (26,26)（写した範囲の外に残る絵）。返すのは [赤]。
 fn linear_items(world: &mut World, root: Entity) -> Vec<Entity> {
     let red = item(world, root, 3.5, 3.5, color(1.0, 0.0, 0.0));

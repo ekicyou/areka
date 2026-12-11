@@ -237,6 +237,57 @@
 - `cargo test -p wintf --test graphics -- composite_systems_test surface_embedding_test window_pos_systems_test device_lost_recovery_test`: 24 passed・0 failed（上の表の実 GPU の既存の試験を含む）
 - `cargo fmt --all -- --check`: 差分なし
 
+### 直したもの（8.2）
+
+直す相手の一覧の 2・3・4 を、wintf の `render_surface` の合成の道の 1 つの直しにまとめた。どれも選び順 ⑵（作り直しを止めて上限つきで使い回す）。1 フレーム遅らせない（同じ回に取って描く）。見える振る舞い（合成・写し・読み戻しの画素、装置の失いの後の描き直し）は変えない。`Cargo.toml`・`Cargo.lock`・`crates/wintf/src/ecs/dola/`・`visual/systems.rs`・`crates/areka-emo-text` には触っていない。
+
+| 番 | 直したこと | 触ったファイル |
+|---|---|---|
+| 3 | `SurfaceGraphics` に bevy_ecs 0.20.1 の部品のフック `on_discard`（`on_surface_graphics_discard`）を付けた。部品を外す（戻しの `sync_surface_owner_parts` の `remove`）・entity の despawn（`LineNodes::sync` の `world.despawn` ほか）・同じ部品の上書きの `insert` のどれでも、入れ物（`composite`）と控え（`spare`）を新しい資源 `SurfaceCompositePool` へ移す。フックは `DeferredWorld::get_mut` で 2 つを抜いて借りを返してから `get_resource_mut` で入れ、装置に触らない。資源が無ければ何もしない（入れ物はそのまま落ちる）。共有の控えは上限 8 個（`SurfaceCompositePool::CAP`）で、超えたら最も古い物を捨てる。`render_surface` は自分の入れ物も控えも無いとき共有の控えから取る（新しい `prepare_composite`）。取るときは `made_by(&shared_dc)` の合わない物をその場で捨て、合う物のうち大きさの収まる物を先に（無ければ最も新しい物を）渡し、今の `reuse` で大きさを直す。装置の失い（`invalidate_dependent_components`）と装置の作り直し（`init_graphics_core`）で空にする。資源は `EcsWorld::new` で入れる | `crates/wintf/src/ecs/graphics/components.rs`（フック・資源）、`systems/render.rs`（`prepare_composite`・係の引数）、`systems/window_pos.rs`（失いで空にする）、`systems/init.rs`（作り直しで空にする）、`crates/wintf/src/ecs/world/mod.rs`（資源を入れる 1 行）、`composite.rs`（`fits`・安全の注記の寿命の段） |
+| 4 | `SurfaceComposite::shift` の写しの作業用の絵を入れ物に 1 枚だけ持たせた（`shift_work`）。写す範囲が収まる間は使い回し、収まらないときだけ縦横の最大へ伸ばして作り直す。作業用の絵が写す範囲より大きくなるので、作業用の絵から入れ物への写しは写す範囲の矩形（`work_rect`）を明示して渡す。入れ物と一緒に捨て（装置の失いでは入れ物ごと落ちる）、合成の色空間が変わる `set_tone` で捨てる | `crates/wintf/src/ecs/graphics/composite.rs` |
+| 2 | 3 と 4 で `render_surface` の下の絵の作り（`SurfaceComposite::new` の `storage` の 2 枚と、写しのたびの作業用の絵）は温めの後に止まる。残る `render_surface` の下の絵の作りは、入れ物が今までの最大より大きくなるときの `reuse` の伸ばし（上限は描画面の大きさ）と、色空間の変わりの `set_tone` だけ。写しの効果も直した: `SurfaceComposite::present` は写すたびに効果（`CreateEffect`。U8 で色の管理と白の調整の 2 つ・F16 で 1 つ）と色の文脈 2 つを作っていた。効果の列（`color_effects.rs` の `PresentChain`）を入れ物に 1 つ控え（`present_chain`）、初めの写しで入れ物を作った DC（`self.dc`）の装置に作り、写すたびに行うのは今の絵をつなぐ `SetInput`（`reuse` で絵を伸ばした後もここで付け替わる）と、白の倍率が変わった回の値の置き直しだけにした。合成の色空間が変わる `set_tone`・写しを失った道（`lose_present`）・描画面の `EndDraw` が失敗した回（`render_surface` の `EndDraw` の段。`drop_present_chain`）で捨て、装置の失いでは入れ物ごと落ちる。`EndDraw` の失敗で捨てるのは、写しの描く失敗が描画面の `EndDraw` に出るため: 直しの前は写すたびに効果を作り直していたので、次の回の描き直しは新しい効果で写していた。控えたままだと次の回も同じ効果で写すので、その回に捨てて次の写しで作り直す（写しを失った印は立てない。失敗の記録と描き直しの頼みは今までの `on_stage_failure` のまま）。効果は装置の資源で、作った DC と別の DC（WUC の `BeginDraw` が返す DC）に描けることを実 GPU で確かめた（下の試験）。前にあった「写すたびに効果を作る」の `shortcut:` の注記は消した。残るもの: DComp の中の描き（`areka::main` の受け取りの回しの下）は、経路の areka のフレームが `areka::main` だけで、きっかけの areka の呼び出しを特定できていないので直していない（4 節の項目 2・8 節・決めの記録）。87 B と 32／56 B への効きは `heap-final` で決め、減らなければ要件 6.7 の重点改修項目へ渡す | （3・4 と同じ）、`crates/wintf/src/ecs/graphics/color_effects.rs`（`PresentChain`）、`composite.rs`（`present_chain`・`draw_present`・`drop_present_chain`）、`systems/render.rs`（`EndDraw` の失敗で捨てる 1 行） |
+| 1 | 直さず `balloon-scroll-fade` へ申し送った（同じウェーブで `crates/areka-emo-text/src/` の行の絵を触る）。申し送りの中身: 持ち主・残る物（87 B の対・224 B）・場所 4 か所（`bake_tile`・`bake_fade_tile`・`to_art`・`dot_bitmap`。`dot_bitmap` は既に台詞の寿命の控え `dots` がある）・案（記録し直しの回数を減らす道を先に、無ければ寸ごとの上限つきの控えで同じ寸の絵を使い回す）・先に足す試験・檻の形（温めの後の同じトークで `CreateBitmap` を呼ぶ回数を数で固定し、1 つ足すと赤の較正）・効きの確かめ・根拠（この記録の 4 節の項目 1、5 節の 87 B と 224 B の行、6 節の直す相手の 1） | `.kiro/specs/balloon-scroll-fade/brief.md`（末尾に「申し送り（idle-talk-growth-followup より）」の節を足した） |
+
+- 同じウェーブのほかの spec との重なり: 直す前に `git diff --name-only origin/main...<枝>` で `balloon-scroll-fade`・`element-animation-easing`・`panic-report-log-reentry`・`reactor-popup-menu`・`taskbar-button` の枝を見た。`crates/wintf/src/ecs/graphics/` と `crates/wintf/src/ecs/world/mod.rs` を触る枝は 0（`element-animation-easing` は `ecs/dola/`、`taskbar-button` は `ecs/mod.rs`・`ecs/window/components.rs`・`runtime/window_factory*.rs`）。`balloon-scroll-fade` の枝は `brief.md` を変えていない。
+- フックが両方の道を受けることの確かめ: `sync_surface_owner_parts` は `commands.entity(e).remove::<(VisualGraphics, SurfaceGraphics, SurfaceGraphicsDirty, DrawTree)>()` で外し、命令を当てた所で `remove` のフックが走る。`LineNodes::sync`（`crates/areka-emo-text/src/viewbox_draw_nodes.rs`）は `&mut World` の `world.despawn(entity)` で、bevy_ecs の `despawn` が値の消える前に `on_discard` を呼ぶ（`world/entity_access/world_mut.rs`）。World は UI スレッドが持ち、wintf のスケジュールは UI スレッドに固定（`single_threaded_schedules`）なので、フックは UI スレッドで走る。World を落とすときはフックは走らない（bevy_ecs 0.20.1 に `World` の `Drop` でフックを呼ぶ道は無い）。
+- 上限 8 の理由: 共有の控えの入れ物は絵を持ったままなので、上限が持つ量の上限になる。上げる節は戻しの 3 秒の静けさの後に部品を外し、次のトークで上がるので、同じ時に控えにある入れ物はトークの中で同時に上がっていた節の数ほど。バルーンの行の節と着せ替えの節が同時に上がる数に収まる小さな定数にした。
+
+足した試験（どれも兄弟のファイル・`--ignored` なし）:
+
+| 試験（ファイル） | 固定すること |
+|---|---|
+| `surface_composite_pool_tests.rs` の `pool_keeps_at_most_cap_and_drops_the_oldest` | 上限を超えて入れると最も古い 1 つだけを捨てる |
+| 同 `take_drops_containers_of_other_device_contexts` | ほかの DC の入れ物は渡さずその場で捨て、同じ DC の入れ物を渡す |
+| 同 `take_prefers_a_container_the_size_fits` | 大きさの収まる入れ物を先に渡し、収まらなくても渡す |
+| 同 `removing_despawning_or_replacing_moves_composite_and_spare_to_pool` | 部品を外す・entity の despawn・上書きの `insert` の 3 つの道のどれでも、入れ物と控えの両方が共有の控えへ移る |
+| 同 `discard_without_pool_drops_the_containers` | 資源が無くてもフックが落ちずに入れ物を捨てる |
+| 同 `device_loss_and_a_new_core_empty_the_pool` | `init_graphics_core` が装置を作った回と `invalidate_dependent_components` が装置の失いを受けた回に共有の控えを空にする（実 GPU） |
+| `systems/render_tests.rs` の `prepare::empty_surface_takes_a_container_of_the_same_dc_from_the_pool` | 入れ物の無い描画面は共有の控えの同じ DC の入れ物（同じ絵）を大きさを直して使う |
+| 同 `prepare::container_of_another_dc_is_not_used` | ほかの DC の入れ物は使わず作り、共有の控えが無くても作る |
+| `composite_shift_work_tests.rs` の `work_bitmap_is_made_only_when_the_copy_does_not_fit` | 8 回の写しで作業用の絵は収まらない回だけ（3 回）縦横の最大へ伸ばして作り、ほかは同じ絵を使い回す |
+| 同 `work_bitmap_is_dropped_when_the_compose_mode_changes` | 同じ色空間の `set_tone` では持ち続け、色空間が変わると捨て、次の写しで新しい形式で作る |
+| 同 `smaller_copy_through_a_grown_work_bitmap_moves_only_its_range` | 作業用の絵を 20×20 に伸ばして赤で埋めた後、別の中身の入れ物で 4×4 の範囲を写すと、写した先の 4×4 だけが変わり、ほかの画素は前のまま（作業用の絵に残った前の中身が出ない）。作業用の絵から入れ物への写しの矩形を `None` に変えると (12, 8) に赤が出て赤になることを 1 度確かめて戻した |
+| `composite_tone_tests.rs` の `copy_after_the_container_grows_or_changes_mode_shows_the_current_bitmap` | 1 度写した入れ物を `reuse` で伸ばして（絵を作り直して）合成し直した後の写しと、色空間を F16 に替えた後の写しが、今の絵の画素になる（控えた効果が前の絵を指したままにならない） |
+| 同 `dropped_present_chain_is_made_again_by_the_next_copy` | 写した後は効果の列を控えていて（較正）、`drop_present_chain` で無くなり、写しを失った印は立たず、次の写しで作り直されて画素が捨てる前と 1 段以内で同じ。`lose_present` でも無くなる。`drop_present_chain` の中身を空にすると `assert!(!comp.has_present_chain())` で赤（14 passed・1 failed）になることを 1 度確かめて戻した |
+| `tests/graphics/composite_systems_test.rs` の `consecutive_copies_from_one_container_reach_wuc_surface_on_real_gpu` | 実 GPU で同じ入れ物から WUC の描画面へ続けて写す 5 回（全部・範囲だけ・F16 へ替えた後・U8 へ戻した後・描画面を広げた後）のどれも、`CopySurface` で読んだ描画面が入れ物の読み戻しと 1 段以内で、U8 へ戻した回の画面は替える前とバイトで同じ |
+
+- `render_surface` が `EndDraw` の失敗で `drop_present_chain` を呼ぶ 1 行そのものは試験で固定していない: WUC の描画面の `EndDraw` を、装置を失わせずに失敗させる継ぎ目が無い。`render_surface` の失いでない失敗を通す今の試験は `tests/graphics/surface_systems_test.rs` の `render_surface_non_loss_begin_draw_failure_does_not_mark_graphics_core_changed`（大きさ 0 の描画面の `BeginDraw` の失敗）の 1 本で、写しの前に抜けるので `EndDraw` の段へ届かない（`crates/wintf` の `non_loss`・`draw stage failed`・`BeginDraw failed` の grep で試験の当たりはこの 1 本）。`systems/render_tests.rs` の `FailureLog` の試験は `note_failure` を直に呼ぶ。固定したのは呼ばれる側（上の `dropped_present_chain_is_made_again_by_the_next_copy`）で、呼ぶ側は `systems/render.rs` の `surface_interop.end_draw()` の `Err` の枝の先頭の 1 行を読んで確かめた。
+
+赤（直しの前・骨組みだけで中身なし）: `cargo test -p wintf --lib -- surface_composite_pool_tests composite_shift_work_tests render_tests::prepare` で 8 failed・2 passed（緑だったのは、合わない DC の入れ物を作り直す較正と、資源が無いときに何もしない道の 2 本）。
+
+緑の結果（直しの後・`--ignored` なし・机なし）:
+
+- `cargo test -p wintf`: 2241 passed・0 failed・47 ignored（試験のバイナリ 14 本。8.1 の試験と、実 GPU の `tests/graphics` 114 本を含む。lib は 1878 passed・0 failed・22 ignored）。今までの写しの画素の試験（`composite_tone_tests` の `copy_to`・`copy_rect_to`、`color_effects_tests` の 256 段、実 GPU の `composite_systems_test`・`surface_embedding_test` の `CopySurface` の比べ）は直さずに緑
+- `cargo test -p areka-emo-text`: 1479 passed・0 failed・17 ignored（行の節の despawn がフックを通る）
+- `cargo fmt --all -- --check`: 差分なし
+- `cargo clippy -p wintf --tests`: 触ったファイルに新しい警告 0
+- 1 度だけ出た赤（lib）: 直しの途中、`cargo clippy -p wintf --tests` のすぐ後に回した `cargo test -p wintf` の lib の 1 回で 40 failed。内訳は `ecs::graphics::visual::draw::emit_*` の 39 本と `composite_damage_bitmap_tests` の 1 本で、どれも WARP で描いた画素の比べ。
+  - 回し直し: 同じ lib を実装の係が 7 回、レビューの係が 8 回回し、どれも 0 failed。`EndDraw` の失敗で効果の列を捨てる直しの後も、lib を 3 回（単独・`cargo test -p wintf` の中・`cargo clippy -p wintf --tests` のすぐ後）回して、どれも 1878 passed・0 failed。40 failed は再現していない。
+  - 原因は分かっていない。分かっているのは 2 つ: 赤になった試験のファイル（`visual/draw/` の下と `composite_damage_bitmap_tests.rs`）はこの直しで触っていない。赤になった試験と足した試験（`surface_composite_pool_tests.rs`・`composite_shift_work_tests.rs`・`composite_tone_tests.rs`・`color_effects_tests.rs`・`systems/render_tests.rs` の `prepare`）は、プロセスに 1 つの WARP の装置（`visual/draw/emit_test_support.rs` の `warp_device()`。`OnceLock` の `static`）を同じ試験のプロセスの中で共に使う。足した試験が赤の元かどうかは決められていない。
+  - 完了の全体テストでまた出たときの扱い: 赤になったクレート（wintf）だけを 1 回回し直す。緑になればその結果を採り、変わらず赤なら止めて、この項を添えて申し送る。
+- 1,000 行の上限: `composite.rs` 766 行・`color_effects.rs` 192 行・`tests/graphics/composite_systems_test.rs` 722 行・`components.rs` 498 行・`systems/render.rs` 435 行・`composite_tone_tests.rs` 275 行ほか、どれも内
+- 数で固定する檻（温めの後の同じトークで `SurfaceComposite::new` と作業用の絵の作りと写しの効果の作りが 0）は 8.3 で足す
+
 ## 7. 完了の判定
 
 ## 8. 重点改修項目

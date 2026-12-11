@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::sync::atomic::AtomicBool;
 
 use crate::bindings::ICompositionTarget;
@@ -221,6 +222,7 @@ impl VisualGraphics {
 ///
 /// `Added<SurfaceGraphics>` は mark_dirty_surfaces システムが検出する。
 #[derive(Component, Debug, Default)]
+#[component(on_discard = on_surface_graphics_discard)]
 pub struct SurfaceGraphics {
     inner: Option<CompositionDrawingSurface>,
     /// surface を束ねる SurfaceBrush。
@@ -371,6 +373,63 @@ impl SurfaceGraphics {
     }
 }
 
+// on_discard フック: 外す・消す・上書きのどの道でも、入れ物と控えを共有の控えへ移す（装置に触らない）
+fn on_surface_graphics_discard(mut world: DeferredWorld, hook: HookContext) {
+    let Some(mut sg) = world.get_mut::<SurfaceGraphics>(hook.entity) else {
+        return;
+    };
+    let parts = [sg.composite.take(), sg.spare.take()];
+    if let Some(mut pool) = world.get_resource_mut::<SurfaceCompositePool>() {
+        for c in parts.into_iter().flatten() {
+            pool.put(c);
+        }
+    }
+}
+
+/// 外れた・消えた描画面の入れ物の共有の控え。
+///
+/// 上限の数まで持ち、超えたら古い物から捨てる。装置の合いは取る側が決め、装置の失いと作り直しで空にする。
+#[derive(Resource, Debug, Default)]
+pub struct SurfaceCompositePool {
+    items: VecDeque<SurfaceComposite>,
+}
+
+impl SurfaceCompositePool {
+    /// 入れ物は絵を持ったままなので、この数が控えの持つ量の上限になる。
+    pub(crate) const CAP: usize = 8;
+
+    pub(crate) fn put(&mut self, composite: SurfaceComposite) {
+        if self.items.len() == Self::CAP {
+            self.items.pop_front();
+        }
+        self.items.push_back(composite);
+    }
+
+    /// `dc` で作った入れ物を 1 つ取る（`size` が収まる物を先に）。ほかの DC の物はここで捨てる。
+    pub(crate) fn take(
+        &mut self,
+        dc: &crate::bindings::ID2D1DeviceContext,
+        size: (u32, u32),
+    ) -> Option<SurfaceComposite> {
+        self.items.retain(|c| c.made_by(dc));
+        let i = self
+            .items
+            .iter()
+            .rposition(|c| c.fits(size))
+            .or(self.items.len().checked_sub(1))?;
+        self.items.remove(i)
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.items.clear();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn items(&self) -> &VecDeque<SurfaceComposite> {
+        &self.items
+    }
+}
+
 /// SurfaceGraphicsがダーティ（再描画が必要）であることを示すコンポーネント
 ///
 /// `Changed<SurfaceGraphicsDirty>` パターンにより、アーキタイプ変更を排除し、
@@ -433,3 +492,7 @@ impl SurfaceCreationStats {
         self.resize_count += 1;
     }
 }
+
+#[cfg(test)]
+#[path = "surface_composite_pool_tests.rs"]
+mod surface_composite_pool_tests;
