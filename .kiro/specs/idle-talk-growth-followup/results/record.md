@@ -24,6 +24,7 @@
 | ⑵ | 同じく `-symbols` なしの dumper を捨て先へ | 1467 |
 | ⑶ | 今の読み（入口＋核、記号つき）。`HEAP-MAP SCANNED lines=134481721 sec=1729.4 cpu_sec=973.5` | 1729 |
 
+- ⑶ の測り直し（直した読み・`--run-dir` つき・出力先 `on\heap-map-sym1`）: `HEAP-MAP SCANNED lines=134481721 sec=1760.0 lines_per_sec=76411 cpu_sec=1034.8`、`read_sec=1865.0`。裁定により分かれ道 S・P は当てない（5.2・5.3 は実施せず、5.4 は閉じる）。後の記録（窓 2 分・間隔 6 秒）の読みの秒は `heap-final` で測って書く。
 - ⑵ が 300 秒以上なので、分かれ道 S も P も当てずに開発者の裁定を仰いだ（2026-12-11）。記号を外しても dumper の流しだけで 1467 秒あり、入口の解きを軽くする P も記号を後から解く S も、この床より速くはならない。
 - 記号なしの dumper の `Stack` の行の形（分かれ道 S の読み方の前提）:
   `Stack, TimeStamp, ThreadID, No., Address, Image!Function` の `Image!Function` が `ntoskrnl.exe!0xfffff8079d54d834` のように「像の名!番地」になる。像の名はそのまま出るので種別（`classify`）は記号なしでも決まり、関数の名は像の読み込みの番地から相対の番地を出して DbgHelp で解くことになる。
@@ -45,6 +46,9 @@
 
 - 4 回とも目印は記録の後 1 秒以内で、tracestats の 0 のまま（ずらさない）で合う見込み。全トークでの中央値は読みの `zero_` の欄で確かめる。
 - 区間の書き出しは `target\perf\task17\t33.txt`・`t34.txt`・`t35.txt`・`t38.txt`。
+
+- 全体の読み（`heap-map-sym1`）での 0 の確かめ: `zero_checked=1 markers=35 marker_median_ms=2.700 marker_spread_ms=274.235 offset_ms=0.000`。35 トークのすべてで目印が見つかり、差の中央値 2.7 ms で 1 秒の幅に収まるので、記録の始めの時刻（tracestats）のままずらさない。境の近くの生き残り `near_boundary_survivors=626`。
+- 読みの結果の行: `HEAP-MAP RESULT code=0 steps=12 areka_steps=9 external_steps=1 unpinned_steps=8 no_stack_steps=0 lost_buffers=0 lost_events=0 missing=none no_stack_mode=0 talks=35 survivors=2416 growing_groups=25 growing_live_groups=5 growing_areka_groups=21 high_water_groups=159 prewindow_frees=26928 prewindow_frees_unknown=1589 read_sec=1865.0`
 
 ## 4. 項目 1〜3 の帰属
 
