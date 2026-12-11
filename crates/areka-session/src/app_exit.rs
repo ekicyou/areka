@@ -44,6 +44,7 @@ pub enum ExitOrigin {
     Smoke,
     /// kanade 未結線の起動でのゴースト窓への OS の閉鎖要求
     /// （結線済みならゴースト窓の閉鎖要求は `KanadeStopped` 経由で来る）。
+    /// 生きた kanade の無い席を閉じて終えたときもこの出所を使う。
     OsClose,
     /// ゴーストの切替の途中で既定ゴーストへ戻せなかった（失敗の中身つき）。
     /// 告知の場面は kanade の停止の Fault と同じ（新しい場面は作らない）。
@@ -340,6 +341,30 @@ pub(crate) fn on_ghost_os_close(world: &mut World, entity: Entity) {
         "[os_close] OS の閉鎖要求をメニューの「終了」と同じ終了の指示として判定へ渡す"
     );
     crate::seat_closing::request_close(world, seat, scope as u32);
+}
+
+/// タスクバー用の窓への OS の閉鎖要求（「ウィンドウを閉じる」・`taskkill`・「タスクの終了」）の受け手。
+///
+/// 席の表の先頭（[`lead_seat`](crate::ghost_seats_shutdown::lead_seat)）をスコープ 0 で
+/// [`request_close_all`](crate::seat_closing::request_close_all) へ渡し、全部の席を別れの台詞つきで閉じる。
+/// 席が 1 つも無ければ [`quit_app`] で直ちに閉じる。**窓は消さない**。
+pub fn on_taskbar_close(world: &mut World, _entity: Entity) {
+    let Some(seat) = crate::ghost_seats_shutdown::lead_seat(world) else {
+        tracing::info!(
+            event = "os_close_request",
+            kind = "taskbar",
+            "[os_close] タスクバーからの閉鎖要求: 席が無いので直ちに閉じる"
+        );
+        quit_app(world, ExitOrigin::OsClose);
+        return;
+    };
+    tracing::info!(
+        event = "os_close_request",
+        kind = "taskbar",
+        seat = %seat,
+        "[os_close] タスクバーからの閉鎖要求を「すべて終了」として判定へ渡す"
+    );
+    crate::seat_closing::request_close_all(world, seat, 0);
 }
 
 /// HWND が付いた瞬間のゴースト窓へ [`on_ghost_os_close`] と、OS のセッションの終了の受け手

@@ -33,7 +33,7 @@
   - _Dispatch: standard — 設計が条件を与えるが、送り先の決め方への枝の差し込みを組む_
   - _Requirements: 3.6, 4.1, 4.3, 4.4, 5.1, 5.2, 5.5_
 
-- [ ] 2.2 (P) タスクバー用の窓の閉鎖要求の受け手を足す
+- [x] 2.2 (P) タスクバー用の窓の閉鎖要求の受け手を足す
   - `app_exit` に `pub fn on_taskbar_close(world, entity)` を `on_ghost_os_close` の隣に足す
   - `info!(event="os_close_request", kind="taskbar", seat=…)` を残し、`lead_seat` の席・スコープ 0 で `request_close_all` へ渡す。席の表が無いか空なら `quit_app(OsClose)` で直ちに終える。窓は消さない
   - `ExitOrigin::OsClose` の説明に「生きた kanade の無い席を閉じて終えたとき」を足す（種類は足さない）

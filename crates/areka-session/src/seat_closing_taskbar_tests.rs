@@ -104,6 +104,46 @@ fn a_seat_with_a_reservation_but_no_seat_table_still_gets_the_close() {
 }
 
 #[test]
+fn taskbar_close_sends_one_close_all_for_the_lead_seat() {
+    let mut world = World::new();
+    let (_a, a_rx) = seat(&mut world, "a");
+    let window = world.spawn_empty().id();
+
+    let ((), events) = capture(|| crate::app_exit::on_taskbar_close(&mut world, window));
+
+    let kinds: Vec<_> = events_named(&events, "os_close_request")
+        .iter()
+        .map(|e| e.field_str("kind").map(str::to_owned))
+        .collect();
+    let scopes: Vec<_> = a_rx
+        .try_iter()
+        .filter_map(|m| match m {
+            KanadeMsg::CloseRequest {
+                reason: areka_kanade::CloseReason::UserAll { scope },
+            } => Some(scope),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        (kinds, scopes, world.get_resource::<FirstExit>().is_some()),
+        (vec![Some("taskbar".to_owned())], vec![0], false)
+    );
+}
+
+#[test]
+fn taskbar_close_without_a_seat_table_quits_immediately() {
+    let mut world = World::new();
+    let window = world.spawn_empty().id();
+
+    crate::app_exit::on_taskbar_close(&mut world, window);
+
+    assert!(matches!(
+        world.get_resource::<FirstExit>().map(|f| &f.0),
+        Some(ExitOrigin::OsClose)
+    ));
+}
+
+#[test]
 fn boot_is_withheld_only_after_the_seat_is_gone_or_the_app_ends() {
     let mut bare = World::new();
     let bare_seat = GhostSeatId::FIRST;
