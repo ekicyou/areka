@@ -78,3 +78,19 @@
   WS_EX_TOPMOST
   WS_EX_TRANSPARENT
   WS_POPUP
+  ERROR_FILE_NOT_FOUND
+  GetWindowThreadProcessId
+  HKEY_CURRENT_USER
+  IsWindow
+  RRF_RT_REG_DWORD
+  RegGetValueW
+  SetForegroundWindow
+  Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem::CreateInstance
+  Microsoft.UI.Xaml.Controls.IMenuFlyoutSubItem::{get_Items, put_Text}
+  Microsoft.UI.Xaml.Controls.MenuFlyoutSeparator::CreateInstance
+  Microsoft.UI.Xaml.Controls.ToggleMenuFlyoutItem::CreateInstance
+  Microsoft.UI.Xaml.Controls.IToggleMenuFlyoutItem::put_IsChecked
+  Microsoft.UI.Xaml.Controls.IControl::put_IsEnabled
+  Microsoft.UI.Xaml.IUIElement::put_AccessKey
+  Microsoft.UI.Xaml.IFrameworkElement::put_RequestedTheme
+  Microsoft.UI.Xaml.ElementTheme::{Default, Light, Dark}
