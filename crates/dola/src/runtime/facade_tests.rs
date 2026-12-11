@@ -233,3 +233,54 @@ fn start_initializes_trigger_states_in_order() {
     let got: Vec<(usize, bool)> = states.iter().map(|t| (t.trigger_index, t.fired)).collect();
     assert_eq!(got, vec![(0, false), (1, false), (2, false)]);
 }
+
+/// 購読していない変数も、刻みの値を名前で引ける
+#[test]
+fn tick_holds_value_of_unsubscribed_variable() {
+    use super::super::types::EvaluatedValue;
+
+    let mut rt = DolaRuntime::new();
+    rt.load_document(make_valid_doc()).unwrap();
+    rt.start("fade", at_ms(0)).unwrap();
+    rt.tick(at_ms(500));
+
+    assert_eq!(
+        rt.subscription_manager.held_value("x"),
+        Some(&EvaluatedValue::Float(0.5))
+    );
+    assert!(rt.last_result().changes.is_empty());
+}
+
+/// 購読していない変数も、Conclude の終わりの値を名前で引ける
+#[test]
+fn conclude_holds_end_value_of_unsubscribed_variable() {
+    use super::super::types::EvaluatedValue;
+
+    let mut rt = DolaRuntime::new();
+    rt.load_document(make_valid_doc()).unwrap();
+    let gid = rt.start("fade", at_ms(0)).unwrap().group_id;
+    rt.tick(at_ms(200));
+    rt.conclude(gid).unwrap();
+
+    assert_eq!(
+        rt.subscription_manager.held_value("x"),
+        Some(&EvaluatedValue::Float(1.0))
+    );
+}
+
+/// 取り消しは持つ値を書かず、前の刻みの値のまま
+#[test]
+fn cancel_keeps_last_ticked_value() {
+    use super::super::types::EvaluatedValue;
+
+    let mut rt = DolaRuntime::new();
+    rt.load_document(make_valid_doc()).unwrap();
+    let gid = rt.start("fade", at_ms(0)).unwrap().group_id;
+    rt.tick(at_ms(250));
+    rt.cancel(gid).unwrap();
+
+    assert_eq!(
+        rt.subscription_manager.held_value("x"),
+        Some(&EvaluatedValue::Float(0.25))
+    );
+}

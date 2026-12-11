@@ -9,7 +9,7 @@
 - コードは読んだだけである。ビルド・テスト・起動はしていない。
 - 読んだ物:
   - 骨組み（`00-architecture.md`）・決め（`doc/ideas/novel-decisions-2026-11-20.md`）。
-  - 前の暫定の設計と検証（`.kiro/specs/element-animation-easing/provisional-design.md`・`provisional-design-validation.md`）。
+  - 前の暫定の設計と検証（`.kiro/specs/completed/element-animation-easing/provisional-design.md`・`provisional-design-validation.md`）。
   - brief: `window-timed-directives`・`element-animation-easing`・`dola-interrupt-ticks`・`talk-anchor-interrupt-ticks`（どれも全部）。
   - pasta: 骨子 `final-model-2026-11-19.md` の 8 章（全部）・取り決めの brief の「転換」の節（298〜304 行）と 235・311 行。
   - steering は `dola` の行だけ。roadmap は「版の段」の v0.2.0〜v0.4.0 の行と、関わる spec の名前の行だけ。

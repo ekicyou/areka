@@ -13,4 +13,7 @@ mod timeline_manager;
 mod types;
 
 pub use facade::DolaRuntime;
-pub use types::{EvaluatedValue, RuntimeError, StartResult, TriggerResult, UpdateResult};
+pub use types::{
+    DirectRejection, DirectRequest, DirectTarget, EvaluatedValue, RuntimeError, StartResult,
+    TriggerResult, UpdateResult,
+};

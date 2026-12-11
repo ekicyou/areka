@@ -176,7 +176,6 @@ mod serde_tests {
 
     #[test]
     fn negative_or_non_finite_offsets_fail_to_load() {
-        // 失敗した事だけを見る（untagged の文は「どの形にも合わない」になる）
         for json in [
             "-1.0",
             r#"{ "min": -1.0, "max": 5.0 }"#,

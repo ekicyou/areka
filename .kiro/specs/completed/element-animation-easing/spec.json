@@ -1,0 +1,26 @@
+{
+  "feature_name": "element-animation-easing",
+  "created_at": "2026-12-10T23:41:38Z",
+  "updated_at": "2026-12-11T06:32:11Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-11T06:32:11Z"
+    }
+  },
+  "ready_for_implementation": true
+}

@@ -15,6 +15,7 @@
 mod bindings;
 mod builder;
 mod compile;
+mod css_easing;
 pub mod cue;
 mod document;
 mod easing;
@@ -32,6 +33,7 @@ pub use compile::{
     CompiledSegment, CompiledStoryboard, CompiledTrigger, CompiledVariableTimeline,
     VariableTypeHint, compile_storyboard,
 };
+pub use css_easing::{CssEasing, CssParseError, CssParseErrorKind};
 pub use document::DolaDocument;
 pub use easing::{EasingFunction, EasingName, ParametricEasing};
 pub use error::DolaError;
