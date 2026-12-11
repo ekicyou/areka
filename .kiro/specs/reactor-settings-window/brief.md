@@ -63,3 +63,7 @@ areka には設定画面が無い。利用者が変えたい値は、記憶の�
   4. 画面の単位: 「今のゴースト」の項目と areka 全体の項目を 1 つの窓に並べるか（SSP は「ゴーストごとの設定」と「本体設定」を分ける）。複数のゴーストが居るとき、どのゴーストの表示倍率を出すか（メニューを開いたキャラクターのゴースト）。
   5. 正典の `configurationbutton.caption`・`\![open,configurationdialog,ID]`・`OnConfigurationDialogHelp` をどこまで入れるか（ID の一覧は SSP の画面の区分＝areka の画面と合わない）。
   6. 値をすぐ反映するか、「適用」で反映するか。
+
+## `reactor-popup-menu` の要件で決まったこと（申し送り）
+- Windows App Runtime の無い機械では、右クリックメニューは今の Win32 のメニューのまま出る（手を入れない・「終了」ほか今の項目は働く・台詞では伝えない）。
+- 計画（`menu/plan.rs`）は WinUI3 と Win32 のメニューで同じなので、この spec が足す「設定…」は Win32 のメニューにも並ぶ。Windows App Runtime の無い機械で「設定…」をどう扱うか（並べない・使えない印を付ける・押したら伝える）を、この spec の要件で決める。

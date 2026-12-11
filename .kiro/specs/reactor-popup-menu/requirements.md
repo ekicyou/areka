@@ -42,10 +42,12 @@ areka の利用者は、キャラクターを右クリックして出るメニ�
   - `tasktray-icon` は、この spec が足すメニューの記述の語彙と表示の道でトレイのメニューを出す見込み。SSP では本体側のメインメニューが通知領域のアイコンのメニューからも開き、通知領域のアイコンは動いているゴーストの数だけ出る（ゴースト 2 体ならアイコンも 2 つ）＝メニューを開く呼び手はゴーストの席とスコープを名指しする。
   - 閉じるための押しとキーを届けない門（4.2）のために `crates/areka-input/` か `menu/mod.rs` を触ってよい（ウェーブ C40 の約束の一覧の外・同じウェーブのほかの spec は触らない）。
   - `popup-menu-shell-look` の件 11（黒い四角）・件 12（見えずに閉じる）が WinUI3 のメニューで起きるかを、この spec の実機の確かめで見て、結果をあちらの brief へ返す。
+  - この spec の完了で、`roadmap.md` の windows-reactor の列の「無い機械では emo2 の台詞で伝える」を「Windows App Runtime の無い機械では右クリックメニューは Win32 のまま出る・reactor でしか開けない部品を開けないときの伝え方はその部品の spec で決める」へ、生きている決まり 6 を「WinUI3 の MenuFlyout（Windows App Runtime の無い機械では Win32 標準のまま）」へ直す。
+  - `reactor-settings-window` が計画に足す「設定…」は、Windows App Runtime の無い機械の Win32 のメニューにも並ぶ。押したときの扱い（出さない・押せない印・伝える）はあちらで決める。
   - ウェーブ C40 の約束: この spec は `Cargo.toml`・`Cargo.lock`・`crates/tool-bindings/src/areka.txt`・`crates/areka/src/bindings.rs`・`main.rs`・`thread_roles.rs` に触らない。記述の型を変えると、その型を組む `crates/areka/src/reactor/trial.rs` と `areka-reactor` の試験も追随して直す（約束の一覧の外・同じウェーブのほかの spec とは重ならない）。
 
 ## 仮定（要件討議で確かめる）
-- **A1（Win32 のメニューを逃げ道として残す）**: 土台が「使えない」とき（Windows App Runtime が無い・版が足りない・reactor のスレッドを起こせなかった・走っている途中で終わった）は、右クリックメニューを今の Win32 のメニューで出す。根拠: ウェーブ C40 の約束で `menu/win32.rs` と areka の束縛を外せない・この spec の着地は v0.3.0 のリリースに入る見込みで、reactor 前提は v0.4.0 から・今の zip は Windows App Runtime を同梱しない。Win32 のメニューをいつ外すか（外したときにゴーストの台詞で伝えるか）は後の spec で決める。
+- **A1（確定・Win32 のメニューを逃げ道として今のまま残す）**: 土台が「使えない」とき（Windows App Runtime が無い・版が足りない・reactor のスレッドを起こせなかった・走っている途中で終わった）は、右クリックメニューを今の Win32 のメニューで、手を入れずにそのまま出す（「終了」を含む今の項目が働く）。ゴーストの台詞では伝えない。reactor でしか開けない部品（設定の窓など）は、Windows App Runtime の無い機械では使えないままでよい。Win32 のメニューを外す時機は後の版で決める。
 - **A2（「失敗」の結果は Win32 へ逃げない）**: 土台が「使える」のに部品を開く仕事が「失敗」を返したときは、今の `Err` の道と同じく記録だけを残し、Win32 のメニューで出し直さない。
 - **A3（起動中の右クリック）**: 土台が「起動中」のあいだの右クリックは、土台が「使える」になってから WinUI3 のメニューで出し、「使えない」になったら Win32 のメニューで出す（土台の起動の待ちの上限は `reactor-foundation` のまま）。
 - **A4（前面の窓）**: メニューを開いても閉じても、利用者が使っていた前面の窓を変えない（今の Win32 のメニューはキャラクターの窓を前面にしている）。
@@ -119,7 +121,7 @@ areka の利用者は、キャラクターを右クリックして出るメニ�
 2. Where 仮定 A3 を採るとき, while 土台が「起動中」のあいだ, when 右ボタンが離されてメニューを出すと決まったとき, the areka shall 土台が「使える」になってから WinUI3 のメニューで出し、「使えない」になったら Win32 のメニューで出す。
 3. Where 仮定 A2 を採るとき, if 土台が「使える」のに部品を開く仕事が「失敗」を返したとき, the areka shall 押した後の動きを行わず、Win32 のメニューで出し直さず、失敗を Requirement 7.4 の記録に残す。
 4. If 土台が「止まった」の結果を返したとき（終了の途中）, the areka shall メニューを出さず、押した後の動きを行わない。
-5. The areka shall 土台が使えないことを、メッセージボックス・タスクダイアログ・ゴーストの台詞のどれでも伝えない（記録だけを残す）。
+5. The areka shall 土台が使えないことを、メッセージボックス・タスクダイアログ・ゴーストの台詞のどれでも伝えない（記録だけを残す・Win32 のメニューで今の項目が使えるため）。
 6. The areka shall 土台が使えない機械で、右クリックメニューの並び・順・項目名・押した後の動きを、Windows App Runtime の在る機械と同じにする。
 
 ### Requirement 7: 記録
@@ -128,7 +130,7 @@ areka の利用者は、キャラクターを右クリックして出るメニ�
 #### Acceptance Criteria
 1. The areka shall 今の記録の語（`menu_shown`・`menu_selected`・`menu_dismissed`・`menu_selected_unknown_id`・`menu_build_failed`・`menu_display_failed`・`menu_world_unavailable`・`menu_window_gone`・`menu_release_ignored`）を、同じ意味の場面で同じ語と同じ水準のまま残す。
 2. The areka shall `menu_shown` の記録に、WinUI3 のメニューで出したか Win32 のメニューで出したかを持たせる。
-3. When Win32 のメニューへ逃げたとき, the areka shall 逃げた理由（土台の「使えない」の理由）を記録に残す。
+3. When Win32 のメニューへ逃げたとき, the areka shall 逃げた理由（土台の「使えない」の理由）を記録に残す（その起動で最初に逃げたときだけ `warn!`・2 回目からは `debug!`）。
 4. If WinUI3 のメニューを出せなかったとき, the areka shall 黙らずに失敗の内容を `error!` の記録に残す（`menu_display_failed` の語を使う）。
 5. When WinUI3 のメニューが閉じたとき, the areka shall 何も選ばれなかったのか、どの id が選ばれたのかを、今の `menu_dismissed`・`menu_selected` の語で残す。
 
@@ -139,7 +141,7 @@ areka の利用者は、キャラクターを右クリックして出るメニ�
 1. The `areka-reactor` shall メニューの記述の語彙（項目・サブメニュー・区切り線・チェック・使えない印・アクセスキー）を、右クリックメニューのほかの消費者（タスクトレイのメニュー）も使える公開の形で持つ。
 2. The `areka-reactor` shall ゴースト・SHIORI・枠・押した後の動き・項目名の出どころを知らず、記述を描いて結果を返すだけを行う。
 3. The areka shall この spec で、メニューに並べるもの・順・項目名・押した後の動きを変えない。
-4. The areka shall この spec で、Win32 のメニューの出し方とその束縛を外さない。
+4. The areka shall この spec で、Win32 のメニューの出し方（`menu/win32.rs`）とその束縛を外さず、中身にも手を入れない（呼び分けの分かれ道だけを足す）。
 5. The この spec が足す表示の道（計画から記述への写し・開く仕事・結果を読む系・Win32 のメニューへ逃げる分かれ道） shall ゴーストの席・スコープ・画面の点だけで動き、キャラクターの窓を、呼び手がキャラクターの窓のときにだけ、窓が消えたかの見張り（5.5・5.6）と Win32 のメニューの持ち主に使う（通知領域のアイコンから本体側のメインメニューを開く呼び手が、同じ道に乗れるようにする）。
 
 ### Requirement 9: 決定論テスト・実機の確かめ・説明書
