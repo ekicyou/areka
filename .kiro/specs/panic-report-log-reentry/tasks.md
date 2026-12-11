@@ -64,4 +64,4 @@
 - 2.2 直しの前の赤（受け手の `inside_layers()` の分かれ道だけを一時的に外して `cargo test -p areka --bin areka reentry_tests`・コミットしていない）: `test result: FAILED. 1 passed; 3 failed; 1 ignored; finished in 120.58s`。錠を持ったまま形は「子（lock-held）が 120 秒で終わらず止めた（受け手が固まった）」（子の標準出力は `running 1 test` と `has been running for over 60 seconds` だけ・標準エラーは空＝前の受け手の前で固まった）。錠の外の形は「子（outside-lock）が成功で終わらなかった: exit code: 0xc0000409」・標準エラーに `thread panicked while processing panic. aborting.`。一時フォルダが無い形も同じ abort で赤。ふつうの形は緑。
 - 2.2 子 1 回の所要時間: lock-held の子を環境変数つきで直に走らせて実時間 1.52 秒（libtest の `finished in 1.09s`）。
 - 2.2 控え（`get_log`）の本文は、受け手の `error!` の明示の `message =` の欄が書式の文を上書きするので「panic の文 event="panic" …」になる。控えの確かめは `event="panic"`（`record_panic` の 2 か所からしか出ない）と panic の文で行い、記録の行の文は標準出力で確かめる。
-- 最終検証の全体テストで areka の `balloon_with_arrows_shows_the_arrows_where_the_screen_does`（GPU）が「描画面がまだ合成されていない」で 1 回赤、単独の回し直しで緑。この spec の範囲外の合成待ちの揺れ（棚卸で起票候補）。
+- 最終検証の全体テストで areka の `balloon_with_arrows_shows_the_arrows_where_the_screen_does`（GPU）が「描画面がまだ合成されていない」で 1 回赤、単独の回し直しで緑。この spec の範囲外の合成待ちの揺れ。完了時の棚卸で `areka-test-parallel-flakes` の件 6 へ申し送った（同じファイル・同じ形の揺れ）。
