@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from unittest import mock
 
@@ -189,6 +190,54 @@ def case_fold_after_free(ng: list[str]) -> None:
     freed = [b for b in hm.steps(5.0)[0].occupants if b.free_ms is not None]
     _check(ng, "fold.freed_block", [(b.path, b.path_class) for b in freed],
            [("igd10umt64xe.dll!0x00007ffb11112222", PathClass.EXTERNAL_THREAD)])
+
+
+def case_stack_table(ng: list[str]) -> None:
+    """同じ並びは経路の表の同じ番号。解放した新しい範囲の塊は経路を番号だけで持ち、範囲の外の確保にも経路が結ばれる。"""
+    events = (_alloc(10, TID_UI, 0x1000, 0x40, RUST_STACK)
+              + _extend(1000, 0x10000, 0x10000)
+              + _alloc(1100, TID_UI, 0x10020, 0x100, RUST_STACK)
+              + _alloc(1200, TID_DRIVER, 0x10200, 0x80, DRIVER_STACK)
+              + _alloc(1300, TID_UI, 0x10400, 0x80, RUST_STACK)
+              + _free(1500, TID_UI, 0x10020) + _free(1500, TID_DRIVER, 0x10200) + _free(1600, TID_UI, 0x10400))
+    hm = _build(events)
+    table = hm.stacks
+    kept = {r.address: r for r in hm._kept}
+    _check(ng, "stacks.freed_frames", [kept[a].frames for a in (0x10020, 0x10200, 0x10400)], [None, None, None])
+    sid = kept[0x10020].stack_id
+    _check(ng, "stacks.same_id", (kept[0x10400].stack_id, table.intern(list(RUST_STACK))), (sid, sid))
+    _check(ng, "stacks.other_id", kept[0x10200].stack_id != sid, True)
+    _check(ng, "stacks.frames", (table.frames(sid), table.frames(kept[0x10200].stack_id)), (RUST_STACK, DRIVER_STACK))
+    _check(ng, "stacks.name", table.name(sid), ("areka.exe!areka_seriko::looper::LoopRuntime::on_tick", PathClass.AREKA))
+    _check(ng, "stacks.outside_range", hm._live[0x1000].frames, list(RUST_STACK))
+
+
+def case_stack_resolver(ng: list[str]) -> None:
+    """名前は読み終えた後に渡した解き手を通して付き、種別は像の名だけで決まる。生きている塊の経路も解き手に渡る。"""
+    raw = ("ntdll.dll!RtlAllocateHeap", "areka.exe!0x00007ff700001000", "areka.exe!main")
+    outside = ("ntdll.dll!RtlAllocateHeap", "areka.exe!0x00007ff700002000", "areka.exe!main")
+    names = {"areka.exe!0x00007ff700001000": "areka.exe!areka::talk::run",
+             "areka.exe!0x00007ff700002000": "areka.exe!areka::outside",
+             "ntdll.dll!RtlAllocateHeap": "d2d1.dll!Resolved"}
+    seen: list[str] = []
+
+    def resolve(frames: Sequence[str]) -> dict[str, str]:
+        seen.extend(frames)
+        return {f: names[f] for f in frames if f in names}
+
+    events = (_alloc(10, TID_DRIVER, 0x1000, 0x40, outside)
+              + _extend(1000, 0x10000, 0x10000) + _alloc(1100, TID_UI, 0x10020, 0x10, raw))
+    _check(ng, "resolver.before", [(b.path, b.path_class) for b in _build(events).steps(5.0)[0].pins],
+           [("areka.exe!main", PathClass.AREKA)])
+    hm = _build(events)
+    hm.set_resolver(resolve)
+    _check(ng, "resolver.live_pin", [(b.path, b.path_class) for b in hm.steps(5.0)[0].pins],
+           [("areka.exe!areka::talk::run", PathClass.AREKA)])
+    _check(ng, "resolver.outside_passed", "areka.exe!0x00007ff700002000" in seen, True)
+    _check(ng, "resolver.outside_name", hm.stacks.name(hm._live[0x1000].stack_id),
+           ("areka.exe!areka::outside", PathClass.AREKA))
+    sid = hm.stacks.intern(raw)
+    _check(ng, "resolver.frames", hm.stacks.frames(sid), ("d2d1.dll!Resolved", "areka.exe!areka::talk::run", "areka.exe!main"))
 
 
 def case_no_stack(ng: list[str]) -> None:
@@ -543,7 +592,8 @@ def run_cases(ng: list[str]) -> None:
     for case in (case_one_step, case_unpinned_after_free, case_external_only, case_areka_called, case_empty_step,
                  case_step_grouping, case_realloc, case_extents_and_live, case_classify, case_deterministic,
                  case_parse_line, case_heap4_extents, case_stack_matching, case_fold_after_free, case_no_stack,
-                 case_extend_offset, case_free_clears_stack, case_add_stack_matches_apply, case_entry, case_fixtures):
+                 case_extend_offset, case_free_clears_stack, case_add_stack_matches_apply, case_stack_table,
+                 case_stack_resolver, case_entry, case_fixtures):
         try:
             case(ng)
         except Exception as exc:  # noqa: BLE001

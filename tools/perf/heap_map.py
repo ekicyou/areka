@@ -15,7 +15,7 @@ import math
 from array import array
 from bisect import bisect_right, insort
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Literal
 
 AREKA_IMAGE = "areka.exe"
@@ -111,10 +111,38 @@ def classify(frames: Sequence[str]) -> tuple[str, PathClass]:
     return (caller[1] if caller else frames[0]), PathClass.EXTERNAL_THREAD
 
 
-class _Rec:
-    """`frames` は解放の時に経路の名前と種別へ畳んで捨てる（窓の中の数百万件の経路を持ち続けない）。"""
+class StackTable:
+    """経路の表。同じフレームの並びは同じ番号で、名前と種別は引くときに付ける。"""
 
-    __slots__ = ("address", "size", "thread_id", "alloc_ms", "free_ms", "frames", "range_idx", "path", "path_class")
+    def __init__(self) -> None:
+        self._ids: dict[tuple[str, ...], int] = {}
+        self._raw: list[tuple[str, ...]] = []
+        self._resolved: dict[str, str] = {}
+
+    def intern(self, frames: Sequence[str]) -> int:
+        key = tuple(frames)
+        sid = self._ids.get(key)
+        if sid is None:
+            sid = self._ids[key] = len(self._raw)
+            self._raw.append(key)
+        return sid
+
+    def frames(self, stack_id: int) -> tuple[str, ...]:
+        raw = self._raw[stack_id]
+        return tuple(self._resolved.get(f, f) for f in raw) if self._resolved else raw
+
+    def name(self, stack_id: int) -> tuple[str, PathClass]:
+        # 種別は解く前の並びで決める（解き手が像の名を変えても種別は変わらない）。
+        return classify(self.frames(stack_id))[0], classify(self._raw[stack_id])[1]
+
+    def set_resolver(self, resolve: Callable[[Sequence[str]], dict[str, str]]) -> None:
+        self._resolved = dict(resolve(sorted({f for raw in self._raw for f in raw})))
+
+
+class _Rec:
+    """`frames` は経路の行を受ける間だけ持つ。新しい範囲の塊は解放の時に経路の表の番号へ畳み、ほかは捨てる。"""
+
+    __slots__ = ("address", "size", "thread_id", "alloc_ms", "free_ms", "frames", "range_idx", "stack_id")
 
     def __init__(self, address: int, size: int, thread_id: int, alloc_ms: float, range_idx: int | None) -> None:
         self.address = address
@@ -124,17 +152,16 @@ class _Rec:
         self.free_ms: float | None = None
         self.frames: list[str] | None = []
         self.range_idx = range_idx
-        self.path = NO_STACK
-        self.path_class = PathClass.UNKNOWN
+        self.stack_id: int | None = None
 
-    def fold(self) -> None:
-        if self.frames is not None:
-            self.path, self.path_class = classify(self.frames)
-            self.frames = None
+    def fold(self, stacks: StackTable) -> None:
+        if self.frames:
+            self.stack_id = stacks.intern(self.frames)
+        self.frames = None
 
-    def block(self) -> Block:
-        self.fold()
-        path, path_class = self.path, self.path_class
+    def block(self, stacks: StackTable) -> Block:
+        self.fold(stacks)
+        path, path_class = (NO_STACK, PathClass.UNKNOWN) if self.stack_id is None else stacks.name(self.stack_id)
         # dumper の LFH の区画の出来事は区画の記述子の番地しか持たず、塊の番地を区画に結べない。
         return Block(self.address, self.size, self.thread_id, self.alloc_ms, self.free_ms, path, path_class, None)
 
@@ -144,6 +171,7 @@ class HeapMap:
 
     def __init__(self) -> None:
         self.kind_counts: Counter[str] = Counter()
+        self.stacks = StackTable()
         self._live: dict[int, _Rec] = {}
         self._kept: list[_Rec] = []
         self._stack_target: dict[int, tuple[float, _Rec]] = {}
@@ -189,6 +217,12 @@ class HeapMap:
         """経路の行を待っている確保（スレッドごと）の生きた表。空の間に来た `Stack` の行はどの塊にも付かない。"""
         return self._stack_target
 
+    def set_resolver(self, resolve: Callable[[Sequence[str]], dict[str, str]]) -> None:
+        """生きている塊の経路も表へ畳んでから、経路の表に解き手を渡す。"""
+        for rec in self._live.values():
+            rec.fold(self.stacks)
+        self.stacks.set_resolver(resolve)
+
     def extents_at(self, t_ms: float) -> float:
         i = bisect_right(self._extent_t, t_ms) - 1
         return self._extent_bytes[i] / 1024 if i >= 0 else 0.0
@@ -210,7 +244,7 @@ class HeapMap:
         return [self._step(group, by_range) for group in groups]
 
     def _step(self, group: list[int], by_range: Mapping[int, list[_Rec]]) -> Step:
-        occupants = tuple(sorted((rec.block() for idx in group for rec in by_range.get(idx, ())),
+        occupants = tuple(sorted((rec.block(self.stacks) for idx in group for rec in by_range.get(idx, ())),
                                  key=lambda b: (b.alloc_ms, b.address, b.path)))
         pins = tuple(b for b in occupants if b.free_ms is None)
         deciding = pins if pins else _at_peak(occupants)
@@ -226,10 +260,7 @@ class HeapMap:
         self._live[addr] = rec
         if rec.range_idx is not None:
             self._kept.append(rec)
-            self._stack_target[tid] = (t, rec)
-        else:
-            # 新しい範囲の外の塊の経路はどの書き出しにも出ないので結ばない（`stack_targets` が空なら入口は経路の行を解かない）。
-            self._stack_target.pop(tid, None)
+        self._stack_target[tid] = (t, rec)
         self._mark_live(t, size)
 
     def _free(self, t: float, addr: int) -> None:
@@ -237,7 +268,9 @@ class HeapMap:
         if rec is not None:
             rec.free_ms = t
             if rec.range_idx is not None:
-                rec.fold()
+                rec.fold(self.stacks)
+            else:
+                rec.frames = None
             self._mark_live(t, -rec.size)
 
     def _stack(self, t: float, tid: int, no: int, frame: str) -> None:
