@@ -19,7 +19,7 @@
   - _Dispatch: standard — 字句と構文の読み手と誤りの種類を新しく書く_
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, 2.11, 2.12, 9.1, 9.3, 10.3_
 
-- [ ] 1.3 形を CSS の書き方へ書き戻す
+- [x] 1.3 形を CSS の書き方へ書き戻す
   - CSS の直列化の規則どおりに書き戻す（キーワードはそのまま・`cubic-bezier(x1, y1, x2, y2)`・`End` と `JumpEnd` は `steps(n)`、ほかの 4 つは位置の語つき・`step-start` は `steps(1, start)`・`linear()` は全部の点の百分率を書く）。数は f64 の最短の往復表記
   - テストで、全部の形について書き戻し → 読み直しが同じ中の形と同じ評価の値になり、`start` と `jump-start` が区別されて残ることを確かめる
   - _Dispatch: mechanical — 書き戻しの規則を設計がそのまま与える_
@@ -154,3 +154,4 @@
 ## Implementation Notes
 - 1.1: `CssShape`・`StepPosition` に `#[cfg_attr(not(test), expect(dead_code, ...))]` がある。1.2 で読み手が組むようになったら外す（残すと expect が満たされず clippy が落ちる）。`steps(1, jump-none)` と点 2 つ未満の `linear()` は評価で割り算／添字の異常終了になるので、読み手が必ず拒むこと
 - 1.2: `linear()` の評価は外挿が f64 を超えるとき ±f64::MAX に張りつく（NaN／inf を返さない）。点の入力の均等な割り付けは、両端が 0 をまたぐなら重みつきの和・同じ側なら `from + (to-from)*t` を [from, to] に収める（どちらも丸めの下で単調）
+- 1.3: `JumpEnd` は CSS の直列化どおり `steps(n)` と書くので、読み直すと `End` になる（評価は同じ・中の形の `PartialEq` は違う）。退行ではない

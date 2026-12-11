@@ -67,6 +67,38 @@ impl std::str::FromStr for CssEasing {
     }
 }
 
+impl std::fmt::Display for CssEasing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.shape {
+            CssShape::Linear => f.write_str("linear"),
+            CssShape::Ease => f.write_str("ease"),
+            CssShape::EaseIn => f.write_str("ease-in"),
+            CssShape::EaseOut => f.write_str("ease-out"),
+            CssShape::EaseInOut => f.write_str("ease-in-out"),
+            CssShape::CubicBezier { x1, y1, x2, y2 } => {
+                write!(f, "cubic-bezier({x1}, {y1}, {x2}, {y2})")
+            }
+            CssShape::Steps { count, position } => match position {
+                StepPosition::JumpEnd | StepPosition::End => write!(f, "steps({count})"),
+                StepPosition::JumpStart => write!(f, "steps({count}, jump-start)"),
+                StepPosition::JumpNone => write!(f, "steps({count}, jump-none)"),
+                StepPosition::JumpBoth => write!(f, "steps({count}, jump-both)"),
+                StepPosition::Start => write!(f, "steps({count}, start)"),
+            },
+            CssShape::LinearPoints(stops) => {
+                f.write_str("linear(")?;
+                for (i, stop) in stops.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(", ")?;
+                    }
+                    write!(f, "{} {}%", stop.output, stop.input_percent)?;
+                }
+                f.write_str(")")
+            }
+        }
+    }
+}
+
 fn bezier_coord(c1: f64, c2: f64, t: f64) -> f64 {
     let u = 1.0 - t;
     3.0 * u * u * t * c1 + 3.0 * u * t * t * c2 + t * t * t

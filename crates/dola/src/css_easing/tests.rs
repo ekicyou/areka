@@ -241,3 +241,98 @@ fn out_of_range_and_non_finite_progress_is_clamped() {
         assert_eq!(easing.evaluate(f64::INFINITY), at1, "{easing:?}");
     }
 }
+
+fn assert_round_trips(easing: &CssEasing) {
+    let text = easing.to_string();
+    let back: CssEasing = text.parse().unwrap_or_else(|e| panic!("{text:?}: {e}"));
+    let mut expected = easing.clone();
+    if let CssShape::Steps { position, .. } = &mut expected.shape
+        && *position == StepPosition::JumpEnd
+    {
+        *position = StepPosition::End;
+    }
+    assert_eq!(back, expected, "{text}");
+    for i in 0..=20 {
+        let p = f64::from(i) / 20.0;
+        assert_eq!(back.evaluate(p).to_bits(), easing.evaluate(p).to_bits());
+    }
+}
+
+#[test]
+fn display_round_trips_every_shape_kind() {
+    let positions = [
+        StepPosition::JumpStart,
+        StepPosition::JumpEnd,
+        StepPosition::JumpNone,
+        StepPosition::JumpBoth,
+        StepPosition::Start,
+        StepPosition::End,
+    ];
+    let mut all = vec![
+        css(CssShape::Linear),
+        css(CssShape::Ease),
+        css(CssShape::EaseIn),
+        css(CssShape::EaseOut),
+        css(CssShape::EaseInOut),
+        bezier(0.2, 0.0, 0.0, 1.0),
+        bezier(0.1, -1.5, 0.9, 2.5),
+        bezier(0.0, 0.1, 1.0, 0.3),
+        points(&[(0.0, 0.0), (0.5, 25.0), (1.0, 100.0)]),
+        points(&[(-1.0, 0.0), (2.0, 30.0), (0.0, 30.0), (1.0, 100.0)]),
+    ];
+    for position in positions {
+        all.push(steps(1, position));
+        all.push(steps(4, position));
+    }
+    all.retain(|e| {
+        !matches!(
+            e.shape,
+            CssShape::Steps {
+                count: 1,
+                position: StepPosition::JumpNone
+            }
+        )
+    });
+    for easing in &all {
+        assert_round_trips(easing);
+    }
+}
+
+#[test]
+fn display_follows_css_serialization() {
+    assert_eq!(css(CssShape::EaseInOut).to_string(), "ease-in-out");
+    assert_eq!(
+        bezier(0.2, 0.0, 0.0, 1.0).to_string(),
+        "cubic-bezier(0.2, 0, 0, 1)"
+    );
+    assert_eq!(steps(3, StepPosition::End).to_string(), "steps(3)");
+    assert_eq!(steps(3, StepPosition::JumpEnd).to_string(), "steps(3)");
+    assert_eq!(
+        "step-start".parse::<CssEasing>().unwrap().to_string(),
+        "steps(1, start)"
+    );
+    assert_eq!(
+        points(&[(0.0, 0.0), (1.0, 100.0)]).to_string(),
+        "linear(0 0%, 1 100%)"
+    );
+}
+
+#[test]
+fn display_keeps_start_and_jump_start_distinct() {
+    let start = steps(2, StepPosition::Start);
+    let jump_start = steps(2, StepPosition::JumpStart);
+    assert_ne!(start.to_string(), jump_start.to_string());
+    assert_round_trips(&start);
+    assert_round_trips(&jump_start);
+}
+
+#[test]
+fn display_round_trips_extreme_numbers() {
+    assert_round_trips(&bezier(5e-324, 1.7e308, 1.0, -1.7e308));
+    assert_round_trips(&points(&[
+        (-1.7e308, 0.0),
+        (5e-324, 50.0),
+        (1.7e308, 100.0),
+    ]));
+    assert_round_trips(&points(&[(0.0, -1.7e308), (1.0, 1.7e308)]));
+}
