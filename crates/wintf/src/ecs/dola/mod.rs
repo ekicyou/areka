@@ -6,14 +6,18 @@
 //! # 安全性
 //!
 //! `DolaRuntime` 内部に `Rc` を含むため `Send + Sync` を手動実装する。
-//! 中身に触る口（`tick`・`last_result`・`runtime`）はすべて `&mut self` で、`&self`
+//! 中身に触る口（`tick`・`last_result`・`runtime`・`start_direct`・`conclude_tagged`・
+//! `stop_variable`・`value`・`subscribe`）はすべて `&mut self` で、`&self`
 //! からは中身に触れない。よって `Sync`（`&DolaAnimator` の共有）は中身の共有にならず、
 //! `&mut` は bevy の排他で常に高々 1 スレッドになる。限界: 返す値の中の `Rc` を複製して
 //! 外へ持ち出してはならない（詳細は `unsafe impl` 直前の SAFETY 注記）。
 
 use bevy_ecs::component::Component;
 use bevy_ecs::system::{Query, Res};
-use dola::runtime::{DolaRuntime, TriggerResult, UpdateResult};
+use dola::runtime::{
+    DirectRequest, DolaRuntime, EvaluatedValue, RuntimeError, StartResult, TriggerResult,
+    UpdateResult,
+};
 
 use super::graphics::FrameTime;
 
@@ -78,8 +82,8 @@ pub struct DolaAnimator {
 // 13 本の外に使い手が足したスケジュールは bevy_ecs の `multi_threaded` で回ごとに別の作業スレッドで回り得るが、bevy のアクセスの
 // 排他で 1 つの DolaAnimator に同時に触るのは常に高々 1 スレッドで、`Rc` の参照の数の操作は 1 つの係の中で終わる。
 // 捨てる: World を持つスレッド（実体の despawn か World と一緒に落ちる）。
-// 健全な理由: 中身に触る口（`tick`・`last_result`・`runtime`）はすべて `&mut self` で、複数の DolaAnimator の間で `Rc` を
-// 共有しない（runtime ごとに別のプール）。限界: `last_result()` の値の中の `Rc` を複製して借りの外（NonSend の置き場など）へ
+// 健全な理由: 中身に触る口（`tick`・`last_result`・`runtime`・`start_direct`・`conclude_tagged`・`stop_variable`・`value`・`subscribe`）はすべて `&mut self` で、複数の DolaAnimator の間で `Rc` を
+// 共有しない（runtime ごとに別のプール）。限界: `last_result()` と `value()` の値の中の `Rc` を複製して借りの外（NonSend の置き場など）へ
 // 持ち出してはならず、`with_runtime` に渡す `DolaRuntime` は包む前に中の `Rc` を外と共有していてはならない（例: 渡す前に
 // `rt.last_result().clone()` を手元に残す）。どちらも別のスレッドで回る次の tick と非原子の参照の数を同時に触り得る。
 // 型では防げないので、消費者は値を読んで写すだけにする。
@@ -126,6 +130,36 @@ impl DolaAnimator {
     /// `last_result` と同じ理由（SAFETY 注記）。
     pub fn runtime(&mut self) -> &DolaRuntime {
         &self.runtime
+    }
+
+    /// 直接の変化を始める。結果に依らず次の画面更新を予約する。
+    pub fn start_direct(&mut self, request: DirectRequest) -> Result<StartResult, RuntimeError> {
+        let result = self.runtime.start_direct(request);
+        crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::ANIM);
+        result
+    }
+
+    /// 印を持つ直接の変化を終える。結果に依らず次の画面更新を予約する。
+    pub fn conclude_tagged(&mut self, tag: u64) -> usize {
+        let count = self.runtime.conclude_tagged(tag);
+        crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::ANIM);
+        count
+    }
+
+    /// 変数の変化を止める。結果に依らず次の画面更新を予約する。
+    pub fn stop_variable(&mut self, variable: &str, at: dola::TimePoint) {
+        self.runtime.stop_variable(variable, at);
+        crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::ANIM);
+    }
+
+    /// 変数が今持つ値を借りて返す。`last_result` と同じ理由で `&mut self`（SAFETY 注記）。
+    pub fn value(&mut self, variable: &str) -> Option<&EvaluatedValue> {
+        self.runtime.value(variable)
+    }
+
+    /// 変数を購読する（同じ名前は同じ ID）。
+    pub fn subscribe(&mut self, variable: &str) -> i64 {
+        self.runtime.subscribe(variable)
     }
 }
 
@@ -563,3 +597,7 @@ mod tests {
 #[cfg(test)]
 #[path = "anim_wake_tests.rs"]
 mod anim_wake_tests;
+
+#[cfg(test)]
+#[path = "direct_tests.rs"]
+mod direct_tests;
