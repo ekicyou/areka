@@ -49,6 +49,29 @@ impl MenuPlan {
     pub(crate) fn item_count(&self) -> usize {
         self.actions.len()
     }
+
+    /// 先頭に項目 1 つと区切り線 1 つを足した計画を返す。
+    /// 足す項目の識別子は今の最大（サブメニューの子も含む）＋1、ほかの要素は変えない。
+    pub(crate) fn with_leading_item(
+        mut self,
+        label: String,
+        frame: Frame,
+        action: MenuAction,
+    ) -> MenuPlan {
+        let id = self.actions.keys().max().map_or(1, |max| max + 1);
+        self.actions.insert(id, (frame, action));
+        self.entries.insert(0, PlanEntry::Separator);
+        self.entries.insert(
+            0,
+            PlanEntry::Item {
+                id,
+                label,
+                enabled: true,
+                checked: false,
+            },
+        );
+        self
+    }
 }
 
 /// 写しと項目名から計画を組み立てる。`snapshot` は既に [`Frame::ORDER`] 順であること。
