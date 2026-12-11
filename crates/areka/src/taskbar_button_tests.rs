@@ -164,3 +164,77 @@ fn an_unloadable_icon_is_not_attached_and_the_next_change_tries_again() {
     schedule.run(&mut world);
     assert_eq!(counts(&world), (4, 0));
 }
+
+#[test]
+fn the_close_and_session_end_hooks_are_the_session_crate_ones() {
+    let mut world = installed_world();
+    let button = the_button(&mut world);
+    let e = world.entity(button);
+
+    assert_eq!(
+        e.get::<OnCloseRequest>().unwrap().0 as *const (),
+        areka_session::app_exit::on_taskbar_close as *const ()
+    );
+    assert_eq!(
+        e.get::<OnSessionEnd>().unwrap().0 as *const (),
+        areka_session::session_end::on_os_session_end as *const ()
+    );
+}
+
+fn world_with_button_and_two_ghost_seats()
+-> (World, Entity, [areka_placement::seat::GhostSeatId; 2]) {
+    use areka_placement::seat::{GhostSeatIndex, GhostSeatNames};
+    use areka_placement::spawn::GhostWindowMarker;
+
+    let mut world = installed_world();
+    world.insert_non_send(wintf::AppExit::new());
+    let button = the_button(&mut world);
+    let seats = ["a", "b"].map(|n| {
+        let names = GhostSeatNames {
+            name: n.to_string(),
+            sakura_name: n.to_string(),
+        };
+        let (seat, _) = GhostSeatIndex::allocate(&mut world, names);
+        for _ in 0..2 {
+            world.spawn(GhostWindowMarker { seat });
+        }
+        seat
+    });
+    (world, button, seats)
+}
+
+fn ghost_windows_left(world: &mut World) -> usize {
+    world
+        .query_filtered::<Entity, With<areka_placement::spawn::GhostWindowMarker>>()
+        .iter(world)
+        .count()
+}
+
+#[test]
+fn the_button_survives_closing_the_ghost_windows_for_a_switch() {
+    let (mut world, button, [first, second]) = world_with_button_and_two_ghost_seats();
+
+    let closed = areka_session::app_exit::close_windows_for_restart(&mut world, first).closed();
+    assert_eq!((closed, ghost_windows_left(&mut world)), (2, 2));
+    assert_eq!(the_button(&mut world), button);
+
+    let closed = areka_session::app_exit::close_windows_for_restart(&mut world, second).closed();
+    assert_eq!((closed, ghost_windows_left(&mut world)), (2, 0));
+    assert_eq!(
+        the_button(&mut world),
+        button,
+        "全席の窓を閉じても窓の印は 1 つ残る"
+    );
+    assert!(!world.non_send::<wintf::AppExit>().is_requested());
+}
+
+#[test]
+fn the_button_survives_quit_app_while_the_ghost_windows_go() {
+    let (mut world, button, _) = world_with_button_and_two_ghost_seats();
+
+    let closed =
+        areka_session::app_exit::quit_app(&mut world, areka_session::app_exit::ExitOrigin::Escape);
+    assert_eq!((closed, ghost_windows_left(&mut world)), (4, 0));
+    assert_eq!(the_button(&mut world), button);
+    assert!(world.non_send::<wintf::AppExit>().is_requested());
+}

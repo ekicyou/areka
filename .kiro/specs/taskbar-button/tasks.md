@@ -72,7 +72,7 @@
   - _Dispatch: mechanical — 設計の Testing Strategy が期待の値を与えている_
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 5.3, 5.4, 8.2_
 
-- [ ] 3. タスクバー用の窓（本体）
+- [x] 3. タスクバー用の窓（本体）
 - [x] 3.1 タスクバー用の窓を宣言し、作れた・作れなかった・壊れたを記録する
   - 本体に `taskbar_button.rs` を足し、`main.rs` に `mod taskbar_button;` の 1 行を足す
   - 印 `TaskbarButtonWindow` と、設計の表どおりの部品一式（`Name`・印・題名「areka」で親なしの `Window`・`WS_POPUP|WS_VISIBLE|WS_SYSMENU` と `WS_EX_APPWINDOW` の `WindowStyle`・(0,0) で 0×0 の `WindowPos`・`DpiSuggestedRectPolicy::ExternalAuthority`・`ShowWithoutActivation`・`OnCloseRequest(on_taskbar_close)`・`OnSessionEnd(on_os_session_end)`）を返す宣言を作る
@@ -96,7 +96,7 @@
   - _Dispatch: standard — DPI の表と付け直しの枝を新しく組む_
   - _Requirements: 2.1, 7.2_
 
-- [ ] 3.3 タスクバー用の窓の決定論テスト（型・1 枚・切替と終了で消えない）
+- [x] 3.3 タスクバー用の窓の決定論テスト（型・1 枚・切替と終了で消えない）
   - 3.2 が作った兄弟の試験 `taskbar_button_tests.rs` へ追記する
   - 宣言の型: `ShowWithoutActivation` を持つ・題名「areka」・親なし・`WS_POPUP|WS_VISIBLE|WS_SYSMENU` を持ち `WS_MINIMIZEBOX`・`WS_MAXIMIZEBOX`・`WS_THICKFRAME` を持たない・`WS_EX_APPWINDOW` を持ち `WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST` を持たない・0×0・`OnCloseRequest` と `OnSessionEnd` が `on_taskbar_close`・`on_os_session_end` を指す
   - `install` の後に印の entity がちょうど 1 つ
