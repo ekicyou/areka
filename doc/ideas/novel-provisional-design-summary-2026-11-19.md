@@ -17,7 +17,7 @@ areka のワークツリー（`C:\home\maz\git\areka\.claude\worktrees\kiro-star
 | `parallel-visual-script`（並走） | `.kiro/specs/parallel-visual-script/` | 条件つき GO | 16〜21 |
 | `talk-fast-forward`（`\x` の待ち・早送り・`xtimeout`） | `.kiro/specs/talk-fast-forward/` | 条件つき GO | 25〜32（brief は 19〜24） |
 | `sakura-time-directives`（`\_q`・待ちを飛ばす口） | `.kiro/specs/sakura-time-directives/` | 条件つき GO | 9〜13 |
-| `element-animation-easing`（変化の形） | `.kiro/specs/element-animation-easing/` | 条件つき GO | 9〜13（最初の 2 段） |
+| `element-animation-easing`（変化の形） | `.kiro/specs/completed/element-animation-easing/` | 条件つき GO | 9〜13（最初の 2 段） |
 | 受け口（`\![raise]`・目印・出し直し・バックログ・`OnKeyPress`。**areka に brief は無い**） | `doc/ideas/novel-play-flow-provisional/` | 条件つき GO | 27〜37（3〜4 本に切る案） |
 
 - 対象から外した brief: `shell-hover-animation`（取り決めが「作らない・待つ」と書く）・`extra-character-windows`（デスクトップの側の 3 体目で、舞台の並びとは別）。
