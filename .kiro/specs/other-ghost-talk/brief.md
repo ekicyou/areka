@@ -114,3 +114,10 @@
   5. 知らせを配る「喋った」の範囲: 204 や空の台本、MCP の `sakurascript` から来た台本、起動・終了の台詞を含むか（推し: 再生した台本は出どころを問わず全部・Reference2 は出どころのある種類だけ埋める）。
   6. 失敗の理由: 止まりかけ・切り替え中・呼ばれて起動中の席に送ったときの Reference0（推し: `notfound`。実行状態の出どころが着地したら、その状態の語を返す）。
   7. `otherghosttalk` の値を持つ所と寿命（推し: UI 側の席ごとに持ち、ゴーストの終了・切り替え・読み直しで false に戻す＝ukadoc の「ゴースト終了まで有効」）。
+
+## 2026-12-12 棚卸56の再測定（main 8db2be08）
+- 前提の変化: 起票の後に着地した spec は、この spec の前提を動かしていない（`ghost_call.rs` は受け付けの記録を kanade へ頼む前に出すようにしただけ・`seat_closing.rs` は切り替えの途中の席の閉じ方を足しただけで、受け手の絞り `recipients` は同じ）。`text-reveal-fade` は着地したので、並べない相手から外れる。台本の受け口の並び（`crates/areka-session/src/runtime_boot.rs` の `runtime_sinks`）は 16 個になった＝新しい受け口は末尾に足す。
+- 触るファイルの足りない分: kanade に新しい `KanadeMsg` の腕を足すと、上の一覧のほかに `crates/areka-kanade/src/{actor.rs(896), lib.rs}`・`schedule/{mod.rs(758), types.rs(433)}` も必ず触る（`AwaitTalkGap` と同じ通り道）。行数の近いものは `schedule/events.rs`（986）・`schedule/steady.rs`（924）＝足す分は新しいファイルへ。`consumer_ledger.rs` は 424 行。
+- 順: `resident-ghost-rotation` の後に置く（本文の「順はどちらでもよく」を改める）。裏の席を知らせの受け手に入れるかの決まりが先に在れば、この spec はそれに乗るだけで済む。逆の順だと、あちらが raiseother の一族の宛先をもう一度見直すことになる。
+- 同じウェーブに置かない相手（v0.4.0）: `resident-ghost-rotation`（`other_ghost_notice.rs`・`runtime_boot.rs`・`ghost_seats.rs`）・`parallel-visual-script`（kanade の `steady.rs`・`mod.rs`・`types.rs`・`actor.rs`、`consumer_ledger.rs`）・`end-task-helper-tree`（`schedule/mod.rs`）・`mouse-hover-event`（`msg.rs`・`events.rs`）・`window-timed-directives`（`consumer_ledger.rs`）。
+- 規模 22〜27・先に要るもの（働きの上）無し・区分 C・要件定義のモデル Opus・分割の案なし・議題 1〜7 は、上の起票の見積もりのまま。

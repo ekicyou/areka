@@ -41,18 +41,6 @@
 - 外部クレートはそのまま使う。1 ファイル 1,000 行以下。
 - 区分 A（開発者が `text-reveal-fade` の 8.1 の裁定で起票を頼んだ）。段は v0.3.0 を妨げない割り込みの候補（版は次の棚卸で決める）。
 
-## 2026-12-11 棚卸55の再測定（main cf24ffd7）
-
-- 前提の変化: 上流の `text-reveal-fade` は着地した（PR#593）＝待つものは無い。色つきの字形を描く所は 2 つ: 受け手の道＝`crates/areka-emo-text/src/viewbox_draw_glyphs.rs` の `translate`（`TranslateColorGlyphRun`）と `color_part`（`DrawColorBitmapGlyphRun`・`DrawPaintGlyphRun`・`DrawSvgGlyphRun`）、今の道＝`viewbox_draw_record.rs` の `DrawTextLayout`（色つきの字のオプションつき）。
-- 触るファイル: `viewbox_draw_glyphs.rs`（941 行＝上限に近い・覚えた絵を置く所は兄弟のファイルへ）・`viewbox_draw_record.rs`（497）・`viewbox_draw_fade.rs`（798・焼き分けの道で使うなら）・覚える場所の新しいファイルと試験の兄弟・`lib.rs` の純粋な一覧（**emo-text の席**）。束縛は `crates/tool-bindings/src/areka-emo-text.txt` に `CreateBitmap`・`CreateCommandList`・`DrawImage` が在る＝足りなければ足して `bindings.rs` を作り直す。依存のクレートは足さない。
-- 規模: M（10〜16 タスク）。分割の案: なし。畳む候補: なし。
-- 先に要るもの: 無し。重なり: v0.3.0 の `balloon-scroll-fade` とは `lib.rs` と emo-text の新しいファイルの席を分け合う（同じウェーブに置かない・描画の字のファイルは分け合わない見込み）。`panic-report-log-reentry`・`taskbar-button` とは 0。文字とバルーンの列の `text-reveal-dance`・`talk-fast-forward`・`text-ruby` とも emo-text を分け合う。
-- 本体の性質: 正しさは決定論（今の道とバイトで一致する画素の檻・覚えた絵の上限と回収の檻）。採る理由は速さで、前後の時間を実 GPU で測る（`text-reveal-fade` の research.md §9.2 と同じ見本）。測りは 1 つの実行体の中で入り替えに比べる短い形にし、長い負荷の走りと静かな机は使わない＝測ることが本体の spec にしない。
-- 版の推奨: **v0.4.0**（使い手の `text-reveal-dance` が v0.4.0。v0.3.0 の `balloon-scroll-fade` は行の節の不透明度で薄れさせる見込みで、毎フレーム字を描き直さない＝待たない）。
-- 優先度の区分: A（開発者が `text-reveal-fade` の 8.1 の裁定で起票を頼んだ）。
-- 要件定義のモデル: Opus（覚える場所は emo-text の UI スレッドの中・新しいクレートの境界も並行の保証も無い）。
-- 見つけた穴: 無し。
-
 ## 申し送り（balloon-scroll-fade より）
 
 - 件 1（`idle-talk-growth-followup` から `balloon-scroll-fade` へ申し送られ、`balloon-scroll-fade` では行の記録を範囲の外に置いたので直していない）: トークを重ねると、行の記録の閉包の下の `CreateBitmap` から確保される GPU ドライバの 87 B の対と D2D の 224 B が解放されずに増える。場所は `viewbox_draw_record.rs` の `bake_tile`・`dot_bitmap`、`viewbox_draw_fade.rs` の `bake_fade_tile`、`viewbox_draw_glyphs.rs` の `to_art`、それに `marker_surface.rs` の `MarkerSurface::draw` が呼ぶ `marker_bitmap`。この spec の「絵を覚えて使い回す」と同じファイル・同じ形なので、ここで一緒に見る論点として渡す。
@@ -60,3 +48,17 @@
 - 檻の形の案: 温めの後の同じトークで `CreateBitmap` を呼ぶ回数を明示の数で固定し、1 つ足すと赤になる較正を持たせる。効きは経路つきのヒープの記録（`tools/perf/talk-rig.ps1 -WithStack`）で 87 B と 224 B の生き残りの数を比べて決める。
 - 根拠: `.kiro/specs/completed/balloon-scroll-fade/brief.md` の「申し送り（idle-talk-growth-followup より）」、`.kiro/specs/completed/idle-talk-growth-followup/results/record.md` の 4 節の項目 1・5 節の判定表の 87 B と 224 B の行・6 節の直す相手の一覧の 1。
 - `balloon-scroll-fade` で変わった事実: 押し出された行は行の節ごと「薄れの台帳」へ移り、命令の列を凍らせたまま節の不透明度だけで薄れる（記録し直さない）。押し出された行の絵の寿命は台帳の期限まで延びる（`viewbox_draw_scroll_fade.rs`）。
+
+## 2026-12-12 棚卸56の再測定（main 8db2be08）
+
+- 前提の変化: `balloon-scroll-fade`（PR#599）と `idle-talk-growth-followup`（PR#597）が着地した。この spec が直す 4 つのファイル（`viewbox_draw_record.rs` 497 行・`viewbox_draw_fade.rs` 798・`viewbox_draw_glyphs.rs` 941・`marker_surface.rs` 428）はどちらも触っていない＝場所の記述はそのまま当たる。変わったのは周り: `viewbox_draw_nodes.rs`（255）が押し出された行の節を台帳 `viewbox_draw_scroll_fade.rs`（195）へ渡し、その節は前の命令の列を持ち続ける。
+- 描く所は 2 つのまま: 受け手の道＝`viewbox_draw_glyphs.rs` の `translate`・`color_part`、今の道＝`viewbox_draw_record.rs` の `bake_tile` の `DrawTextLayout`。
+- 触るファイル（確か）: 上の 4 つ・`viewbox_draw.rs`（425・控えの欄と、空にする 2 か所 `request_clear`・`set_compose_mode`）・`viewbox_draw_nodes.rs`（件 1・焼いた絵を控えへ戻す所）・覚える場所の新しいファイルと試験の兄弟・`lib.rs` の 2 つの一覧（**emo-text に新しいファイルを足す席**）。決め次第: `viewbox_draw_scroll_fade.rs`（期限の来た行の絵も戻すなら）・`viewbox_draw_render.rs`（755・`marker_bitmap_for` の控えを矢印と分け合うなら）・`crates/tool-bindings/src/areka-emo-text.txt` と `bindings.rs`（足りない呼び出しが出たら）。依存のクレートは足さない。
+- 規模: 件 1 を入れて 16〜22 タスク（色つきの字 10〜15・件 1 が 6〜7）＝30 の内。分割の案: なし。畳む候補: なし。
+- 先に要るもの: 働きの上では無し。ファイルの順で `text-reveal-dance` の後（メモリの増えを直す件 1 を持つので、`/release` の直前のウェーブに置く＝着手の時に `viewbox_draw_fade.rs`・`viewbox_draw_{record,nodes,glyphs}.rs` を読み直す）。同じファイルを触るのは `text-reveal-dance`・`talk-fast-forward`（`marker_surface.rs`・`lib.rs`）＝同じウェーブに置かない。
+- 直す順と確かめ: 直しと檻は記録なしで作れる。檻は、温めの後の同じトークで `CreateBitmap` を呼ぶ回数を数で固定する形（先例 `dots_baked`・`fade_bakes`）と、控えの上限・回収の檻。87 B と 224 B が本当に減ったかだけは経路つきの記録 1 本（`tools/perf/talk-rig.ps1 -WithStack`・約 13 分・机は要らない）で見る。**記録の仲介役は 12-11 に外してある＝記録の前に、開発者に管理者の端末で `heap-trace-broker-install.ps1` を 1 回走らせてもらう**。比べる相手は `heap-final2` の 1 トークあたり 87 B 3.1 個・224 B 0.87 個。
+- 効きは推定のまま: `CreateBitmap` 56 回に 87 B の対は 3 つしか出ず、224 B は D2D の中の物。減らなかったときの扱い（開発者の判断に渡す）を要件に書いておく。
+- 優先度の区分: A（開発者が `text-reveal-fade` の 8.1 の裁定で起票を頼んだ・件 1 はメモリの増え）。メモリリークの調べの席に置ける。
+- 要件定義のモデル: Opus（UI スレッドの中の控えで、上限と回収の形は wintf の `SurfaceCompositePool` が先例）。
+- 見つけた穴: 命令の列は焼いた絵を参照で持つ。前の列が描かれうる間（薄れている途中の押し出された行・ほかの行の描き直し）に同じ絵へ描くと、前の行の画素まで変わる（`completed/text-reveal-fade/research.md` 4.2 の危険・`completed/balloon-scroll-fade/design.md` の見直しの条件）。「その列を持つ節が無くなってから戻す」を要件と檻に置く。
+- 速さの測りは `text-reveal-fade` の research.md §9.2 と同じ見本で、1 つの実行体の中で入り替えに比べる短い形（長い負荷の走りと静かな机は使わない）。

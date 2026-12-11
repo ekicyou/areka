@@ -145,3 +145,24 @@
 - **ほかの spec との関わり**: `point.osuwaripos` の既定は `point.basepos` に従う＝`surfaces-basepos`（いつか・宣言の読み）との順を要件の段で確かめる。網羅台帳と ukadoc の写しに、2.9.33・2.9.34 の項目がまだ無い見込み（リポジトリの中で `osuwari` を名指すのは完了 spec の研究の記録 1 つだけ）＝`ukadoc-catalog-refresh` で写しを取り直してから台帳の行を足す。
 - **規模**: 正典のお座りだけで M〜L の見込み（オプション 13・descript の 4 段の優先・見張り・見切れ・ドラッグの比率・前後の順）。20 を超えるなら要件の段で切る（夢の段の後ろの段は先に起票しない）。
 
+## 2026-12-12 棚卸56の再測定（main 8db2be08）
+- この brief には再測定の節が無かった（最後に手を入れたのは 11-22）。今の main で初めて測った。
+- 前提の変化: 本文が「無い」「未実装」と書く物の多くはもう在る。窓の組（`sticky-window`）と台本の吸着（✅ `window-link-directives`）・3 人目からの窓（✅ `extra-character-windows`）・ゴースト 2 体以上（✅ `multi-ghost-runtime`）・時間で値を変える dola の口（✅ `element-animation-easing`）。吸着の土台は在り、議題 1（土台の持ち主）は決着している。残るのは時間つきの `\![move]` だけで、`window-timed-directives` が持つ。`osuwari` を扱うコードは無い（台本では知らない語として `free` に、descript では下端になる）。
+- 先に要るもの: 働きの上では無し＝最初の段（正典のお座り）は今すぐ始められる。お座りは時間をかけて動かさないので `window-timed-directives` を待たない。落下・しがみつき・積み重なりは最初の段に入れない。
+- 規模: 正典のお座りの全部で 30〜38 タスク＝30 を超える。ukadoc の説明を引き直した（オプション 13・ドラッグの比率・見切れ・座れない窓の決まり・前後の順）。
+- 分割の案（2 本）: ⑴ **`window-snap`**（この名前のまま・14〜18）＝オプションの読み・位置の計算・画面の端に座る（`--target=fix` と、座る相手が無いとき）・ドラッグの比率・descript の値と `default`・位置を保存しない・件 1。正典は「座る相手が無いときは画面の矩形に座る」と決めているので、これだけで正しく動く。
+  ⑵ **`window-snap-other-windows`**（16〜20・⑴ の後）＝ほかのアプリの窓の見張り（前面・題名・番号）・座れない窓の見分け・見た目の枠・見切れ・`--interval`・`--zorder=`・`point.osuwaripos`。本文の残り（吸着の状態をシェルへ渡す・落下・積み重なり）は、どちらにも入れず覚え書きに残す（区分 D）。
+- ⑴ の触るファイル（必ず・行数は今）: `crates/areka-placement/src/{config.rs(713),resolver.rs(674),script_alignment.rs(190),reseed.rs(474),chain_realign.rs(540),persist_save.rs(480),lib.rs(649),follow.rs(280),follow/{anchor.rs(162),drag_follow.rs(499),window_move.rs(919),sticky_follow.rs(448)}}`＋新しいファイル（読みと計算）・`crates/areka-runtime/src/{move_cue.rs(426),frame.rs(550),frame/{work_area_sync.rs(273),dpi.rs(569),drain_resnap.rs(896)}}`・網羅台帳 `assets.toml` の 8 行・`doc/COMPAT_ARCHITECTURE.md` §8。決め次第: `persist.rs`・`reset_pos.rs`・`chain_rule.rs`・`follow/work_area_clamp.rs`（吸着の向きの種類を増やす形にしたとき）。
+- ⑵ の触るファイル（見込み）: `crates/wintf/src/ecs/window/`（窓の見張りと重なりの順の新しいファイル・`mod.rs`）・`crates/tool-bindings/src/wintf.txt` と `crates/wintf/src/bindings.rs`・⑴ で足したファイル・`frame.rs`・`crates/areka-parsers/src/shell/{decode.rs(861),model.rs(638)}`（`point.osuwaripos`）。クレートの依存は増えない。
+- 同じウェーブに置かない相手: ⑴ は `shell-balloon-scale-setting`（`reseed.rs`・`chain_realign.rs`・`frame/dpi.rs`）と `window-timed-directives`（`frame.rs`・`drain_resnap.rs`・`move_cue.rs`）。⑵ は ⑴ と `window-timed-directives`（`frame.rs`）・`taskbar-thumbnail`（wintf の `window/mod.rs`）・`seriko-animation-options`・`shell-hover-animation`（`shell/decode.rs`・`model.rs`）。⑴ と `scope-currentmonitor-property`・`taskbar-thumbnail` とは 0。
+- 優先度の区分: A（10-15 開発者が起票を頼んだ）。要件定義のモデル: 2 本とも Opus（動きの決まりは正典が細かく書いていて、画面の一覧を wintf が持ち配置が読む形と、向きを 1 か所に持つ形が先例。OS の通知も UI スレッドに届くので並行の約束を作らない）。残した「状態をシェルへ渡す」を起こすときは Fable（シェルの作者への新しい約束で先例が無い）。
+- 見つけた穴: ⑴ 正典の写しが 8 月 24 日のままで `osuwari` の行が無い＝新しい台帳の行は `ukadoc-catalog-refresh` の後でないと足せない（実装は待たなくてよい）。⑵ `--zorder=back` は「間にほかの窓が入ったら次の位置確認で戻す」と決まっているが、今の重なりの順は「繰り返し見て直すことをしない」作り（`zorder_chain.rs` の頭の説明）＝どちらに合わせるかを ⑵ の設計で決める。⑶ `--origin=base` が使う `point.basepos` の読みは `surfaces-basepos`（据え置き）が持つ＝それまでは既定の足元の中央で動かす。
+- 件 1 で残るのは「作業領域が変わったときの沿わせ直しが下端だけ」（`crates/areka-runtime/src/frame/work_area_sync.rs` の `resnap_for_work_area_change`）と台帳の 8 行。本文の `crates/areka/src/placement/` は今 `crates/areka-placement/src/`。
+
+## 2026-12-12 棚卸56の分割
+
+正典のお座りの全部で 30〜38 タスクになるため、2 本に切った（上の再測定の「分割の案」のとおり）。
+
+- **この spec（`window-snap`・14〜18 タスク・v0.4.0・先）が持つ**: `osuwari` のオプションの読み（全部の名前を読み、`window-snap-other-windows` の分は働かせずに運ぶ）・`--origin=`／`--target-origin=`／`--x=`／`--y=` の位置の計算・画面の矩形に座る道（`--target=fix` と相手なし・`--area=`・`--side=`）・`--xmove`／`--ymove` の比率・descript の値と `default`・座っている間の位置を保存しないこと・件 1。座る相手が無いときは画面の矩形に座るのが正典なので、後半が無くてもこれだけで正しく動く（`--target=active` は着地まで「相手なし」として扱い、記録に 1 行残す）。
+- **`window-snap-other-windows`（16〜20 タスク・v0.4.0・この spec の後）へ移した**: ほかのアプリの窓の見張り・座れない窓の見分け・見た目の枠・見切れ（`--margin=`・`--noclip`）・`--interval=`・`--zorder=`・`point.osuwaripos.x`／`.y`。
+- **どちらにも入れない**（roadmap の覚え書き・区分 D）: 吸着の状態をコンテキストとしてシェルへ渡すこと・落下としがみつき・積み重なり。本文の「推す形」の 1・4・6 段と、議題 2・3 はここに残る。
