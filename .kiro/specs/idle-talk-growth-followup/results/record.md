@@ -44,3 +44,4 @@
 - 2026-12-11 仲介役の入れ直し（管理者の権限・メインの作業コピーの install）:
   `Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','C:\home\maz\git\areka\tools\perf\heap-trace-broker-install.ps1'`
   - 渡した時点の `install.txt` の最後の行は `code=0 uninstall=True detail=removed`（外れている）。
+  - 2026-12-11 開発者が実施。AI の確かめ: `install.txt` の最後の行 `HEAP-TRACE-BROKER INSTALL RESULT code=0 uninstall=False detail=installed task=areka-heap-trace dir=C:\ProgramData\areka-heap-trace user=NAGI\maz-o`、`schtasks /query /tn areka-heap-trace` にタスク `areka-heap-trace` が在る。
