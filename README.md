@@ -55,6 +55,8 @@
 
 - GitHub Releases（https://github.com/ekicyou/areka/releases）から配布物の zip を入手して展開する。手元で組むこともできる（下の「ビルド」）
 - 対応する OS は Windows 11 以降です。Windows App Runtime 2.6.4 以降が入っているパソコンでは、通知領域（タスクバーの時計の近く）に areka のアイコンが出ます。入っていなくても、今ある機能はそのまま使えます
+- Windows App Runtime が入っているパソコンでは、右クリックメニューが WinUI3 の見た目で出ます
+- 入っていないパソコンでも、これまでどおりのメニューが出ます。メニューの先頭の「Windows App Runtime のご案内...」から、Microsoft のダウンロードのページを開けます
 
 zip を展開して `areka.exe` を開けば、同梱の えも？？ が立ちます。起動・終了・メニュー・`.nar` の入れ方・更新・記憶の置き場は、利用者向けの説明書 [dist/README.txt](dist/README.txt) にまとめてあります。
 
