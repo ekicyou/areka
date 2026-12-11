@@ -224,7 +224,16 @@ pub(crate) struct MenuDesk {
     pending: Option<PendingQuery>,
     /// クライアント座標から画面座標への写し。本番は [`win32::client_to_screen`]。
     to_screen: ToScreen,
+    /// WinUI3 で開いているメニュー（高々 1 つ）。
+    open: Option<reactor_show::OpenMenu>,
+    /// この起動で最初の Win32 への逃げを `warn!` で記録したか。
+    fallback_warned: bool,
+    /// Win32 の道を起こす関数。本番は [`trigger::spawn_win32`]。
+    spawn_win32: SpawnWin32,
 }
+
+/// Win32 の道を起こす関数の型（テストは OS のメニューを出さずに書き留めるだけの関数を差し込む）。
+pub(crate) type SpawnWin32 = fn(&mut World, trigger::ReadyMenu);
 
 impl MenuDesk {
     fn new(to_screen: ToScreen) -> Self {
@@ -232,6 +241,9 @@ impl MenuDesk {
             in_flight: Rc::new(Cell::new(false)),
             pending: None,
             to_screen,
+            open: None,
+            fallback_warned: false,
+            spawn_win32: trigger::spawn_win32,
         }
     }
 }
@@ -293,6 +305,12 @@ pub(crate) fn staged_menu(world: &World) -> &MenuWiring {
 #[cfg(test)]
 pub(crate) fn use_to_screen_for_test(world: &mut World, to_screen: ToScreen) {
     desk(world).to_screen = to_screen;
+}
+
+/// Win32 の道を起こす関数を差し替える（OS のメニューを出さないテスト用）。
+#[cfg(test)]
+pub(crate) fn use_spawn_win32_for_test(world: &mut World, spawn_win32: SpawnWin32) {
+    desk(world).spawn_win32 = spawn_win32;
 }
 
 /// 画面座標への写しを差し替えて結線し、最初の席へ移す（実窓の無いテスト用）。

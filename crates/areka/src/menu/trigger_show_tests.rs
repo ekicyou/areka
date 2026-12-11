@@ -597,7 +597,16 @@ fn a_ready_plan_without_the_outer_world_reference_is_dropped_with_one_warning() 
 
     let (_, lines) = capture_lines(LineFormat::LevelFields, || poll_menu_query(&mut world));
 
-    assert_one_line(&lines, "WARN", &["[menu]", "scope=1"]);
+    let outer_missing: Vec<_> = menu_lines(&lines, "WARN")
+        .into_iter()
+        .filter(|l| l.contains("event=\"menu_outer_world_ref_missing\""))
+        .collect();
+    assert_eq!(outer_missing.len(), 1, "{lines:?}");
+    assert!(
+        outer_missing[0].contains("scope=1"),
+        "{:?}",
+        outer_missing[0]
+    );
     let desk = world.get_non_send::<MenuDesk>().expect("挿入済み");
     assert!(desk.pending.is_none());
     assert!(!desk.in_flight.get(), "要求を捨てたら印は降りる");

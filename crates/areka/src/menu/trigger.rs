@@ -299,22 +299,20 @@ fn take_deferred_double_click(world: &mut World, seat: GhostSeatId) -> Option<Pe
 }
 
 /// 毎 tick 動く system（`Input` スケジュール）。返事待ちを覗き、決着していれば計画まで作って
-/// 表示のタスクを起こす。
-///
-/// 表示そのものはここでは行わない。ここは tick の中＝外側の World を借りている最中で、
-/// OS のメニューは閉じるまで戻らないので、ここで出すと表示の間じゅう tick が回らなくなる。実行器へ載せたタスクが最初に進むのは tick が返って借用が解けた後である。
-///
-/// タスクへ渡す外側の World への弱い参照は、wintf が起動時に入れる [`EcsWorldSelfRef`] から
-/// 複製する。これが無い World（本番の起動経路を通っていない）では動作を行う手段が無いので、
-/// `warn!` で記録して要求を捨てる。捨てた時点で表示 1 枚の旗は降りる。
+/// WinUI3 か Win32 の道（[`super::reactor_show::begin`]）へ渡す。
 pub(crate) fn poll_menu_query(world: &mut World) {
     let Some(ready) = poll_once(world, Instant::now()) else {
         return;
     };
-    spawn_win32(world, ready);
+    super::reactor_show::begin(world, ready);
 }
 
 /// Win32 の道を実行器のタスクで起こす。外側の World への参照が無ければ記録して要求を捨てる。
+///
+/// 表示そのものはここでは行わない。ここは tick の中＝外側の World を借りている最中で、
+/// OS のメニューは閉じるまで戻らないので、ここで出すと表示の間じゅう tick が回らなくなる。
+/// 実行器へ載せたタスクが最初に進むのは tick が返って借用が解けた後である。
+/// 外側の World への弱い参照は、wintf が起動時に入れる [`EcsWorldSelfRef`] から複製する。
 pub(crate) fn spawn_win32(world: &mut World, ready: ReadyMenu) {
     let Some(outer) = world
         .get_non_send::<EcsWorldSelfRef>()
