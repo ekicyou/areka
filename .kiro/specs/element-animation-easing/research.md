@@ -304,3 +304,57 @@ python で式どおりに計算した（`cubic-bezier` は二分法 200 回）�
 - **決め 17（印の欄の置き場）**: `StoryboardInstance`（`runtime/instance_manager/mod.rs`）。触るファイルが brief の列より 1 本増える（同じウェーブのほかの spec とは重ならない）。
 
 要件の議論の手前で直した事項（自明な修正）: 決め 8（`Never` の方針の文書の変化には直接の変化を始めず誤り＝要件 4.14）・決め 16（長さ 0 の変化は始まりの時刻以後の最初の刻みで終える＝要件 5.4）・6 章の 4・5（`linear()` の延長と最後の点の既定・不正な形の範囲＝要件 1.8・2.7・9.2）。
+
+---
+
+## 10. 設計の段の調べと決め（2026-12-11・`/kiro-spec-design -y`）
+
+### 10.1 調べの範囲
+
+- 種類: 今の仕組みの拡張（light の調べ）。外の依存を足さず、CSS の本文は 4 章で確かめ済みなので、外の調べは足していない。
+- 読み直したコード: `crates/dola/src/{easing.rs, lib.rs, runtime/{facade.rs, conflict_resolver.rs, types.rs, instance_manager/mod.rs, instance_state.rs, interpolator/mod.rs, timeline_manager/mod.rs, subscription_manager/mod.rs, loop_controller/mod.rs}, compile/types.rs, validate/rules.rs, time/{point.rs, scale.rs}}`・`crates/wintf/src/ecs/{dola/mod.rs, dola/anim_wake_tests.rs, mod.rs}`・`crates/areka-runtime/src/frame.rs`（`frame_system` の形）・`tools/test-all.ps1`（dola の段）。
+- 使った決まり: `kiro-spec-design` の `rules/`（design-principles・design-discovery-light・design-synthesis・design-review-gate）と、記憶の「時刻は正確に扱う」「外部クレートは足さない」。領域の技能（UI・アクセシビリティ）は当たらない。
+- 新しく確かめた事実:
+  - `TimePoint - TimePoint` は飽和の引き算（`time/point.rs:68`）。直接の変化の長さの計算は溢れで異常終了しない。
+  - `wintf::ecs::dola` は公開のモジュール（`ecs/mod.rs:5`）。新しい刻む関数は `ecs/mod.rs` の再公開の行を触らずに `wintf::ecs::dola::tick_dola_animators_in_world` で引ける。
+  - 全体テストは `cargo test -p dola --features toml` を回す（`tools/test-all.ps1:86`）。`#[cfg(feature = "toml")]` の単体テストは全体テストで走る。`crates/dola/tests/` はウェーブの約束の触るファイルの外なので、文書の往復のテストは `src` の兄弟ファイルに置く。
+  - `SubscriptionManager::unsubscribe` は `last_values` を消す（`subscription_manager/mod.rs:60`）。持つ値の表は別の欄にしないと、購読を解いた変数の出発点が消える。
+  - `CompiledStoryboard` ほかのコンパイル済みの型は公開の欄を持つ公開の型で、欄を足すと外の利用者の構造体の式が壊れる。印の欄は非公開の `StoryboardInstance` に置く。
+  - `facade.rs` は 560 行。4 つの口は子のモジュール `facade_direct.rs`（`#[path]`・非公開の欄に届く）に置き、1,000 行の内に保つ。
+
+### 10.2 統合（synthesis）
+
+- **一般化**: 「直接の変化」は「1 区間・1 周・印つきのストーリーボード」の特別な場合として扱い、区間の評価・値域・自然の終わり・購読の差分・pause／resume／cancel を今の機械から受け継ぐ。新しく持つのは、変数単位で項目を切る道と、名前で値を覚える表だけ。
+- **作るか採るか**: CSS の式と読み手は自前の純粋な関数（依存を足さない約束・`interpolation` に CSS の `cubic-bezier` は無い）。数の字句は `f64::from_str`、読み手の口は `FromStr`、書き戻しは `Display`、値の範囲は `RangeInclusive<f64>` と、標準の型と特性を使う。
+- **簡素化**: `cubic-bezier` はニュートン法を混ぜず二分法 64 回だけ（単調なので必ず収まり、分岐が少ない）。`CssEasing` は欄を非公開にして作り手を読み手 1 つに絞り、評価の中の守りと検証の腕を要らなくした。誤りの腕は `RuntimeError::DirectRejected` 1 つに理由の enum を持たせた。wintf の刻みは係と関数で中身を共有し、2 つ目の実装を作らない。
+
+### 10.3 決め（9.4 の申し送りへの答え）
+
+| 決め | 選んだもの | 理由 |
+| ---- | ---------- | ---- |
+| 2 形の型の置き場 | 7.1 の案 B: `EasingFunction::Css(CssEasing)`。serde は `try_from`／`into` で非公開の `EasingRepr`（`Named`→`Parametric`→`Css(String)` の順の untagged）を挟む | 直接の変化も文書も同じ `CompiledSegment.easing` を通り、持ち方が 1 つ。読み手の誤り（位置と種類）が文書の読み込みの誤りの文にそのまま出る（9.2 の調べの答え） |
+| 3 不正な形の守り | `CssEasing` の欄を非公開にし、作れるのは読み手だけ | 不正な形が型の外に出ない。直接の変化の口と文書の検証に形の検査が要らない |
+| 5 非数 | `CssEasing::evaluate` と `EasingFunction::evaluate` の 2 か所で非数→0。共通の補間の道は変えない | 今のテスト（非数の素通し）と 3.3 を保つ |
+| 6 値の覚え場 | 7.3 の案 A を `SubscriptionManager` の `held_values` に置く。`initial` は数えない（OPEN QUESTION 1） | 強制で書く値（Conclude・割り込み・止め）はもう全部 `SubscriptionManager` を通る。購読の意味（案 B）も要件の文（案 C）も変えない |
+| 7 割り込みと止めの単位 | 前が直接の変化なら変数単位、前が文書の変化なら今の方針どおり group_id 単位。止めるも同じ単位 | 要件 4.6・4.16・7.1・7.6 の文どおり |
+| 9 値の型 | `Object` は誤り・`Integer` は丸める（OPEN QUESTION 3）・ほかは `Float` | 文書の購読者が `Integer` の変数から `Float` を受け取らないように |
+| 10 `cubic-bezier` の誤差 | 二分法 64 回・y の絶対値 1e3 以下で 1e-6 未満 | 0.001 の下限を十分に越え、回数が決まっていて決定論 |
+| 11 `steps` の段の数 | `u32`・超えたら誤り（OPEN QUESTION 5） | 扱える大きさを型で決める |
+| 12 書き戻し | CSS の直列化の規則（OPEN QUESTION 6）。`linear()` の入力は百分率の単位のまま持つ | 作者の書いた `start`・`end` を保つ。百分率→比→百分率の丸めで 1 ulp ずれるのを避ける |
+| 13 文書の検証の上限 | CSS の形には当てない（OPEN QUESTION 4） | 読み手と文書の判定を揃える（3.5） |
+| 14 wintf の刻む関数 | `tick_dola_animators_in_world(&mut World)` を足し、係を残して中身を共有。最後の 1 回の旗は残す（OPEN QUESTION 7） | `frame_system`（`&mut World` の係）の途中からそのまま呼べる |
+| 15 `#[non_exhaustive]` | 付けない（OPEN QUESTION 2） | 0.x の版の小の上げで受ける |
+| 17 印の欄 | `StoryboardInstance.direct_tag: Option<u64>`（`instance_manager/mod.rs`） | `None` で文書の変化、`Some` で直接の変化と印を 1 つの欄で表す |
+
+### 10.4 設計で新しく決めたこと（9.4 に無かった物）
+
+- 出発点は「割り込みの始末の後に、その変数が持つ値」と 1 つの決まりで決める（4.4・4.6・4.7 が同じ道になる）。誤りの検査は始末の前に済ませる。
+- 始まっていない直接の変化の項目は値を出さず、切るときも止めるときも値を書かない（5.4 の「始まりの時刻より前の刻みでは値を変えない」・OPEN QUESTION 8）。
+- `start_internal` を `begin_instance`（インスタンスと割り込み）と `commit_instance`（項目とトリガーと Playing）に割り、直接の変化は 2 つの間で出発点を埋める。
+- 刻みは、項目を持つ全部の変数を 1 度ずつ評価して持つ値の表へ書く。購読の差分の手順は今のまま。
+
+### 10.5 危うさ
+
+- 割り込みの始末の後の `NoStartValue`（始まっていない `Conclude` の文書の変化だけが在る変数）は前の変化を終えた後に拒む。未来の始まりの時刻の文書の変化と重ねたときだけ起きる。
+- 刻みで購読していない変数も評価するぶん、今の文書の利用者の刻みが少し重くなる（項目を持つ変数の数だけ）。
+- `EasingFunction` と `RuntimeError` の腕の足しは、外の網羅の `match` を壊す（0.x の版の上げで受ける）。
