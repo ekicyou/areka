@@ -71,6 +71,25 @@ class Step:
     no_stack: bool
 
 
+@dataclasses.dataclass(frozen=True)
+class PrewindowFrees:
+    count: int
+    known_count: int
+    known_bytes: int
+
+
+@dataclasses.dataclass(frozen=True)
+class Survivor:
+    address: int
+    size: int
+    thread_id: int
+    alloc_ms: float
+    stack_id: int | None
+    path: str
+    path_class: PathClass
+    in_new_range: bool
+
+
 def parse_header_line(line: str) -> tuple[str, tuple[str, ...]]:
     """`BeginHeader` と `EndHeader` の間の 1 行を (種類, 種類の後の欄の名前) に解く。"""
     cols = [c.strip() for c in line.split(",")]
@@ -184,19 +203,22 @@ class HeapMap:
         self._live_t = array("d")
         self._live_bytes_at = array("q")
         self._live_bytes = 0
+        self._prewindow = [0, 0, 0]
+        self._last_ms = 0.0
 
     def apply(self, event: DumperEvent) -> None:
         self.kind_counts[event.kind] += 1
         f = event.fields
         t = event.ts_ms
         kind = event.kind
+        self._last_ms = t
         if kind == "HeapAlloc":
             self._alloc(t, event.thread_id, _int(f["Address"]), _int(f["Size"]))
         elif kind == "HeapFree":
             self._stack_target.pop(event.thread_id, None)
             self._free(t, _int(f["Address"]))
         elif kind == "HeapRealloc":
-            self._free(t, _int(f["OldAddress"]))
+            self._free(t, _int(f["OldAddress"]), _int(f["OldSize"]))
             self._alloc(t, event.thread_id, _int(f["NewAddress"]), _int(f["NewSize"]))
         elif kind == "Stack":
             self._stack(t, event.thread_id, int(f["No."]), f["Image!Function"])
@@ -211,6 +233,7 @@ class HeapMap:
     def add_stack(self, t_ms: float, thread_id: int, no: int, frame: str) -> None:
         """`Stack` の行を `DumperEvent` を作らずに足す（`apply` と同じ結果・行の大半が `Stack` なので速い道）。"""
         self.kind_counts["Stack"] += 1
+        self._last_ms = t_ms
         self._stack(t_ms, thread_id, no, frame)
 
     def stack_targets(self) -> Mapping[int, object]:
@@ -222,6 +245,23 @@ class HeapMap:
         for rec in self._live.values():
             rec.fold(self.stacks)
         self.stacks.set_resolver(resolve)
+
+    def prewindow_frees(self) -> PrewindowFrees:
+        """窓の前に確保された塊の解放の数。大きさの分かったもの（`HeapRealloc` の `OldSize`）は生きている量から引いてある。"""
+        return PrewindowFrees(*self._prewindow)
+
+    def survivors(self) -> list[Survivor]:
+        """読み終えた時に生きている塊の全部（確保の時刻・番地の順）。読み終えた後（解き手を渡すなら渡した後）に呼ぶ。"""
+        out = []
+        for rec in self._live.values():
+            rec.fold(self.stacks)
+            path, path_class = (NO_STACK, PathClass.UNKNOWN) if rec.stack_id is None else self.stacks.name(rec.stack_id)
+            out.append(Survivor(rec.address, rec.size, rec.thread_id, rec.alloc_ms, rec.stack_id, path, path_class,
+                                rec.range_idx is not None))
+        return sorted(out, key=lambda s: (s.alloc_ms, s.address))
+
+    def last_event_ms(self) -> float:
+        return self._last_ms
 
     def extents_at(self, t_ms: float) -> float:
         i = bisect_right(self._extent_t, t_ms) - 1
@@ -263,9 +303,15 @@ class HeapMap:
         self._stack_target[tid] = (t, rec)
         self._mark_live(t, size)
 
-    def _free(self, t: float, addr: int) -> None:
+    def _free(self, t: float, addr: int, old_size: int | None = None) -> None:
         rec = self._live.pop(addr, None)
-        if rec is not None:
+        if rec is None:
+            self._prewindow[0] += 1
+            if old_size is not None:
+                self._prewindow[1] += 1
+                self._prewindow[2] += old_size
+                self._mark_live(t, -old_size)
+        else:
             rec.free_ms = t
             if rec.range_idx is not None:
                 rec.fold(self.stacks)

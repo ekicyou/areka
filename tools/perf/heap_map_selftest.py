@@ -291,6 +291,46 @@ def case_deterministic(ng: list[str]) -> None:
         ng.append(f"render_steps: live / freed blocks missing in {texts[0][0]!a}")
 
 
+def case_prewindow_frees(ng: list[str]) -> None:
+    """知らない番地の HeapFree は数に入り量を変えない。知らない古い番地の HeapRealloc は OldSize を量から引く。"""
+    events = (_alloc(100, TID_UI, 0x1000, 0x400, RUST_STACK)
+              + _free(200, TID_UI, 0x9000)
+              + [_ev("HeapRealloc", 300, TID_UI, NewAddress=hex(0x2000), OldAddress=hex(0x8000),
+                     NewSize=hex(0x800), OldSize=hex(0x1000))]
+              + _stack(300, TID_UI, RUST_STACK))
+    hm = _build(events)
+    _check(ng, "prewindow.frees", hm.prewindow_frees(), heap_map.PrewindowFrees(2, 1, 0x1000))
+    _check(ng, "prewindow.live_kb", [hm.live_kb_at(t) for t in (100, 200, 300)], [1.0, 1.0, -1.0])
+    _check(ng, "prewindow.last_event_ms", hm.last_event_ms(), 300)
+    _check(ng, "prewindow.none", _build(_one_step_events()).prewindow_frees(), heap_map.PrewindowFrees(0, 0, 0))
+
+
+def case_survivors(ng: list[str]) -> None:
+    """範囲の外の確保も経路つきで生き残りに出て、範囲の中の留め具はすべて生き残りに含まれる。"""
+    events = (_alloc(10, TID_UI, 0x1000, 0x40, RUST_STACK)
+              + _alloc(20, TID_DRIVER, 0x3000, 0x20, DRIVER_STACK)
+              + _free(30, TID_DRIVER, 0x3000)
+              + _extend(1000, 0x10000, 0x10000)
+              + _alloc(1100, TID_UI, 0x10020, 0x100, RUST_STACK)
+              + _alloc(1200, TID_DRIVER, 0x10200, 0x80, DRIVER_STACK)
+              + [_ev("HeapAlloc", 1200, TID_UI, Address=hex(0x10100), Size=hex(0x10))]
+              + _free(1500, TID_DRIVER, 0x10200))
+    for resolved in (False, True):
+        hm = _build(events)
+        if resolved:
+            hm.set_resolver(lambda frames: {})
+        got = hm.survivors()
+        sid = hm.stacks.intern(list(RUST_STACK))
+        name = "areka.exe!areka_seriko::looper::LoopRuntime::on_tick"
+        _check(ng, f"survivors.{resolved}", got,
+               [heap_map.Survivor(0x1000, 0x40, TID_UI, 10, sid, name, PathClass.AREKA, False),
+                heap_map.Survivor(0x10020, 0x100, TID_UI, 1100, sid, name, PathClass.AREKA, True),
+                heap_map.Survivor(0x10100, 0x10, TID_UI, 1200, None, "(no stack)", PathClass.UNKNOWN, True)])
+        pins = {b.address for s in hm.steps(5.0) for b in s.pins}
+        _check(ng, f"survivors.pins_included.{resolved}", pins <= {s.address for s in got if s.in_new_range}, True)
+        _check(ng, f"survivors.matches_live.{resolved}", sorted(s.address for s in got), sorted(hm._live))
+
+
 HEADER_ALLOC = ("              HeapAlloc,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,"
                 "            Address,       Size, Source")
 HEADER_FREE = ("               HeapFree,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,"
@@ -593,7 +633,7 @@ def run_cases(ng: list[str]) -> None:
                  case_step_grouping, case_realloc, case_extents_and_live, case_classify, case_deterministic,
                  case_parse_line, case_heap4_extents, case_stack_matching, case_fold_after_free, case_no_stack,
                  case_extend_offset, case_free_clears_stack, case_add_stack_matches_apply, case_stack_table,
-                 case_stack_resolver, case_entry, case_fixtures):
+                 case_stack_resolver, case_prewindow_frees, case_survivors, case_entry, case_fixtures):
         try:
             case(ng)
         except Exception as exc:  # noqa: BLE001
