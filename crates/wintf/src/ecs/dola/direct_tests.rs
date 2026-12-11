@@ -23,12 +23,20 @@ fn request(variable: &str, tag: u64) -> DirectRequest {
     }
 }
 
+// 起床の旗はプロセスで 1 つなので、旗を立てる試験も見る試験と同じ錠を取る。
+fn wake_lock() -> std::sync::MutexGuard<'static, ()> {
+    crate::ecs::world::TICK_WAKE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+}
+
 fn anim_marked() -> bool {
     tick_wake::take(at_ms(0)).bits & tick_wake::ANIM.bits() != 0
 }
 
 #[test]
 fn delegated_calls_match_dola() {
+    let _guard = wake_lock();
     let mut animator = DolaAnimator::new();
     let mut runtime = DolaRuntime::new();
 
@@ -49,6 +57,7 @@ fn delegated_calls_match_dola() {
 
 #[test]
 fn rejection_is_returned_unchanged() {
+    let _guard = wake_lock();
     let mut animator = DolaAnimator::new();
     let mut empty = request("x", 0);
     empty.targets.clear();
@@ -67,9 +76,7 @@ fn rejection_is_returned_unchanged() {
 
 #[test]
 fn the_three_requests_mark_the_anim_wake() {
-    let _guard = crate::ecs::world::TICK_WAKE_TEST_LOCK
-        .lock()
-        .unwrap_or_else(|p| p.into_inner());
+    let _guard = wake_lock();
     let mut animator = DolaAnimator::new();
     let mut empty = request("x", 0);
     empty.targets.clear();
@@ -104,6 +111,7 @@ fn animator(
 
 #[test]
 fn a_change_started_mid_frame_is_readable_in_the_same_frame() {
+    let _guard = wake_lock();
     let (mut world, entity) = world_at(500);
 
     animator(&mut world, entity)
@@ -119,6 +127,7 @@ fn a_change_started_mid_frame_is_readable_in_the_same_frame() {
 
 #[test]
 fn a_zero_length_change_reads_its_end_value_in_the_same_frame() {
+    let _guard = wake_lock();
     let (mut world, entity) = world_at(500);
     let mut zero = request("x", 0);
     zero.start_time = at_ms(500);
@@ -135,9 +144,7 @@ fn a_zero_length_change_reads_its_end_value_in_the_same_frame() {
 
 #[test]
 fn each_tick_marks_the_anim_wake_until_nothing_runs() {
-    let _guard = crate::ecs::world::TICK_WAKE_TEST_LOCK
-        .lock()
-        .unwrap_or_else(|p| p.into_inner());
+    let _guard = wake_lock();
     let (mut world, entity) = world_at(500);
     animator(&mut world, entity).subscribe("x");
     animator(&mut world, entity)
@@ -159,9 +166,7 @@ fn each_tick_marks_the_anim_wake_until_nothing_runs() {
 
 #[test]
 fn an_unsubscribed_final_tick_does_not_mark_the_anim_wake_but_reads_the_end_value() {
-    let _guard = crate::ecs::world::TICK_WAKE_TEST_LOCK
-        .lock()
-        .unwrap_or_else(|p| p.into_inner());
+    let _guard = wake_lock();
     let (mut world, entity) = world_at(500);
     animator(&mut world, entity)
         .start_direct(request("x", 0))
@@ -181,6 +186,7 @@ fn an_unsubscribed_final_tick_does_not_mark_the_anim_wake_but_reads_the_end_valu
 
 #[test]
 fn without_frame_time_nothing_ticks_and_an_error_is_logged() {
+    let _guard = wake_lock();
     let (mut world, entity) = world_at(500);
     world.remove_resource::<FrameTime>();
     animator(&mut world, entity)

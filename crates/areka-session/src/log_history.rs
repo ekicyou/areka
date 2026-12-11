@@ -9,6 +9,8 @@
 //! 出口は [`init`] が標準出力の層と履歴の層（[`HistoryLayer`]＋[`HistoryFilter`]）と
 //! 写しの層（[`CaptureLayer`]＋[`CaptureFilter`]・[`capture_begin`]／[`capture_finish`] の窓）を重ねて据える。
 
+use std::any::TypeId;
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -16,10 +18,13 @@ use std::thread::ThreadId;
 
 use tracing::field::{Field, Visit};
 use tracing::subscriber::Interest;
-use tracing::{Event, Level, Metadata, Subscriber};
+use tracing::{Dispatch, Event, Level, Metadata, Subscriber, span};
 use tracing_subscriber::EnvFilter;
+#[cfg(any(test, feature = "test-support"))]
+use tracing_subscriber::Registry;
 use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::layer::{Context, Filter, Layer, SubscriberExt};
+use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 
 use crate::bindings::{GetLocalTime, SYSTEMTIME};
@@ -592,17 +597,143 @@ fn local_hms() -> Hms {
     }
 }
 
+thread_local! {
+    static INSIDE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// このスレッドが記録の層の中（購読者から層が呼ばれている最中）にいるか。
+pub fn inside_layers() -> bool {
+    INSIDE.with(Cell::get)
+}
+
+/// 印を立て、落ちるときに立てる前の値へ戻す（入れ子で外側の印を早く下ろさない）。
+struct InsideMark(bool);
+
+impl InsideMark {
+    fn enter() -> Self {
+        InsideMark(INSIDE.with(|c| c.replace(true)))
+    }
+}
+
+impl Drop for InsideMark {
+    fn drop(&mut self) {
+        INSIDE.with(|c| c.set(self.0));
+    }
+}
+
+/// 内側の購読者へ全部のメソッドを転送し、層を呼ぶ呼び出しの間だけ印を立てる包み。
+struct Marked<S>(S);
+
+impl<S: Subscriber> Subscriber for Marked<S> {
+    fn on_register_dispatch(&self, subscriber: &Dispatch) {
+        self.0.on_register_dispatch(subscriber)
+    }
+
+    fn register_callsite(&self, metadata: &'static Metadata<'static>) -> Interest {
+        self.0.register_callsite(metadata)
+    }
+
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        let _mark = InsideMark::enter();
+        self.0.enabled(metadata)
+    }
+
+    fn max_level_hint(&self) -> Option<LevelFilter> {
+        self.0.max_level_hint()
+    }
+
+    fn new_span(&self, span: &span::Attributes<'_>) -> span::Id {
+        let _mark = InsideMark::enter();
+        self.0.new_span(span)
+    }
+
+    fn record(&self, span: &span::Id, values: &span::Record<'_>) {
+        let _mark = InsideMark::enter();
+        self.0.record(span, values)
+    }
+
+    fn record_follows_from(&self, span: &span::Id, follows: &span::Id) {
+        let _mark = InsideMark::enter();
+        self.0.record_follows_from(span, follows)
+    }
+
+    fn event_enabled(&self, event: &Event<'_>) -> bool {
+        let _mark = InsideMark::enter();
+        self.0.event_enabled(event)
+    }
+
+    fn event(&self, event: &Event<'_>) {
+        let _mark = InsideMark::enter();
+        self.0.event(event)
+    }
+
+    fn enter(&self, span: &span::Id) {
+        let _mark = InsideMark::enter();
+        self.0.enter(span)
+    }
+
+    fn exit(&self, span: &span::Id) {
+        let _mark = InsideMark::enter();
+        self.0.exit(span)
+    }
+
+    fn clone_span(&self, id: &span::Id) -> span::Id {
+        let _mark = InsideMark::enter();
+        self.0.clone_span(id)
+    }
+
+    #[allow(deprecated)]
+    fn drop_span(&self, id: span::Id) {
+        self.try_close(id);
+    }
+
+    fn try_close(&self, id: span::Id) -> bool {
+        let _mark = InsideMark::enter();
+        self.0.try_close(id)
+    }
+
+    fn current_span(&self) -> tracing_core::span::Current {
+        self.0.current_span()
+    }
+
+    unsafe fn downcast_raw(&self, id: TypeId) -> Option<*const ()> {
+        if id == TypeId::of::<Self>() {
+            return Some(self as *const Self as *const ());
+        }
+        // SAFETY: 内側の downcast_raw が返す指し先は self.0 が持つ値で、self と同じ寿命を持つ。
+        // id の型の有効な値を指すという約束は内側の実装のまま呼び手へ渡る。
+        unsafe { self.0.downcast_raw(id) }
+    }
+}
+
 /// ログの出口を据える（`fn main()` の先頭で 1 度だけ。2 度目はパニックする）。
 /// 標準出力の層（`RUST_LOG` のフィルタ・未設定や不正なら info）と履歴の層と写しの層を重ねる。
 /// `init()` は `log` クレートの受け口も据える。
 pub fn init() {
-    tracing_subscriber::registry()
-        .with(tracing_subscriber::fmt::layer().with_filter(
+    layers_on(tracing_subscriber::registry()).init();
+}
+
+/// 試験だけの層を 1 つ一番内側に足して、本番と同じ積みを包んで据える。
+#[cfg(any(test, feature = "test-support"))]
+pub fn init_with_layer<L>(first: L)
+where
+    L: Layer<Registry> + Send + Sync + 'static,
+{
+    layers_on(tracing_subscriber::registry().with(first)).init();
+}
+
+// 包みを入口ごとに被せると、init() から抜けても init_with_layer を通る試験は緑のまま残る。
+fn layers_on<B>(base: B) -> Marked<impl Subscriber + Send + Sync + 'static>
+where
+    B: Subscriber + for<'a> LookupSpan<'a> + Send + Sync + 'static,
+{
+    Marked(
+        base.with(tracing_subscriber::fmt::layer().with_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         ))
         .with(HistoryLayer.with_filter(HistoryFilter))
-        .with(CaptureLayer.with_filter(CaptureFilter))
-        .init();
+        .with(CaptureLayer.with_filter(CaptureFilter)),
+    )
 }
 
 /// 写しの窓を触るテストが順に回るための握り。
@@ -628,3 +759,7 @@ mod capture_tests;
 #[cfg(test)]
 #[path = "log_history_cap_tests.rs"]
 mod cap_tests;
+
+#[cfg(test)]
+#[path = "log_history_inside_tests.rs"]
+mod inside_tests;
