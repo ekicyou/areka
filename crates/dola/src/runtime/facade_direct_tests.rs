@@ -360,3 +360,166 @@ fn a_rejected_request_changes_nothing() {
     }
     assert!(rt.instance_manager.get(running).is_ok());
 }
+
+fn css(text: &str) -> Option<EasingFunction> {
+    Some(EasingFunction::Css(text.parse().unwrap()))
+}
+
+fn run_x(req: DirectRequest, ticks: &[i64]) -> f64 {
+    let mut rt = DolaRuntime::new();
+    rt.start_direct(req).unwrap();
+    for t in ticks {
+        rt.tick(at_ms(*t));
+    }
+    float(&rt, "x")
+}
+
+#[test]
+fn the_value_depends_only_on_the_ticked_time() {
+    let mut req = request(vec![target("x", 100.0, Some(0.0))], 0, 1000);
+    req.easing = css("ease-in-out");
+
+    let coarse = run_x(req.clone(), &[600]);
+    let fine = run_x(req.clone(), &[50, 130, 400, 599, 600]);
+    let jumpy = run_x(req, &[900, 10, 600]);
+
+    let shape: crate::css_easing::CssEasing = "ease-in-out".parse().unwrap();
+    assert_eq!(coarse, 100.0 * shape.evaluate(0.6));
+    assert_eq!(coarse, fine);
+    assert_eq!(coarse, jumpy);
+}
+
+#[test]
+fn a_late_tick_gives_the_value_of_the_ticked_time() {
+    let req = request(vec![target("x", 100.0, Some(0.0))], 0, 1000);
+    assert_eq!(run_x(req, &[700]), 70.0);
+}
+
+#[test]
+fn the_end_shape_value_is_kept_at_and_after_the_end_time() {
+    let mut req = request(vec![target("x", 100.0, Some(0.0))], 0, 1000);
+    req.easing = css("linear(0, 0.5)");
+
+    assert_eq!(run_x(req.clone(), &[500]), 25.0);
+    assert_eq!(run_x(req.clone(), &[1000]), 50.0);
+    assert_eq!(run_x(req.clone(), &[5000]), 50.0);
+    assert_eq!(run_x(req, &[500, 1000, 3000]), 50.0);
+}
+
+#[test]
+fn a_positive_length_change_ends_at_its_end_time() {
+    let mut rt = DolaRuntime::new();
+    rt.start_direct(request(vec![target("x", 100.0, Some(0.0))], 0, 1000))
+        .unwrap();
+
+    rt.tick(at_ms(999));
+    assert!(rt.has_instances());
+
+    rt.tick(at_ms(1000));
+    assert!(!rt.has_instances());
+    assert_eq!(float(&rt, "x"), 100.0);
+}
+
+#[test]
+fn zero_and_negative_lengths_end_on_the_first_tick_at_or_after_the_start() {
+    for end_ms in [500, 400] {
+        let mut rt = DolaRuntime::new();
+        rt.start_direct(request(vec![target("x", 9.0, Some(1.0))], 500, end_ms))
+            .unwrap();
+
+        rt.tick(at_ms(499));
+        assert_eq!(held(&rt, "x"), None, "end {end_ms}: 始まりより前");
+        assert!(rt.has_instances());
+
+        rt.tick(at_ms(500));
+        assert_eq!(float(&rt, "x"), 9.0, "end {end_ms}");
+        assert!(!rt.has_instances());
+    }
+
+    let mut late = DolaRuntime::new();
+    late.start_direct(request(vec![target("x", 9.0, Some(1.0))], 500, 100))
+        .unwrap();
+    late.tick(at_ms(2000));
+    assert_eq!(float(&late, "x"), 9.0);
+}
+
+#[test]
+fn a_tick_before_the_start_time_changes_no_value() {
+    let mut rt = DolaRuntime::new();
+    rt.subscribe("x");
+    rt.start_direct(request(vec![target("x", 100.0, Some(0.0))], 500, 1500))
+        .unwrap();
+
+    rt.tick(at_ms(100));
+
+    assert_eq!(held(&rt, "x"), None);
+    assert!(rt.last_result().changes.is_empty());
+}
+
+#[test]
+fn the_range_clamps_an_overshooting_shape_and_no_range_does_not() {
+    let mut req = request(vec![target("x", 100.0, Some(0.0))], 0, 1000);
+    req.easing = css("cubic-bezier(0.3, 1.8, 0.7, 1)");
+    let peak = |req: &DirectRequest| {
+        (1..1000)
+            .step_by(10)
+            .map(|t| run_x(req.clone(), &[t]))
+            .fold(f64::MIN, f64::max)
+    };
+
+    assert!(peak(&req) > 100.0);
+
+    req.range = Some(0.0..=100.0);
+    assert_eq!(peak(&req), 100.0);
+
+    req.range = Some(0.0..=50.0);
+    assert_eq!(run_x(req, &[1000]), 50.0);
+}
+
+#[test]
+fn a_second_tick_at_the_same_time_emits_no_diff() {
+    let mut rt = DolaRuntime::new();
+    rt.start_direct(request(vec![target("x", 100.0, Some(0.0))], 0, 1000))
+        .unwrap();
+    rt.subscribe("x");
+
+    rt.tick(at_ms(500));
+    assert_eq!(rt.last_result().changes.len(), 1);
+    rt.tick(at_ms(500));
+    assert!(rt.last_result().changes.is_empty());
+    assert_eq!(float(&rt, "x"), 50.0);
+}
+
+#[test]
+fn subscribed_variables_get_the_same_diff_as_document_driven_ones() {
+    let mut rt = DolaRuntime::new();
+    rt.load_document(document(InterruptionPolicy::Trim))
+        .unwrap();
+    let x = rt.subscribe("x");
+    let y = rt.subscribe("y");
+    rt.start("doc", at_ms(0)).unwrap();
+    rt.tick(at_ms(500));
+    assert_eq!(
+        rt.last_result().changes,
+        vec![(x, EvaluatedValue::Float(0.5))]
+    );
+
+    rt.start_direct(request(
+        vec![target("y", 10.0, Some(0.0)), target("n", 10.0, Some(0.0))],
+        500,
+        1500,
+    ))
+    .unwrap();
+    rt.tick(at_ms(1000));
+
+    let mut changes = rt.last_result().changes.clone();
+    changes.sort_by_key(|(id, _)| *id);
+    assert_eq!(
+        changes,
+        vec![
+            (x, EvaluatedValue::Float(1.0)),
+            (y, EvaluatedValue::Float(5.0))
+        ]
+    );
+    assert_eq!(held(&rt, "n"), Some(EvaluatedValue::Integer(5)));
+}
