@@ -329,3 +329,131 @@ fn taskbar_close_then_ghost_window_close_sends_once_per_seat() {
 
     assert_eq!((sent(&a_rx).len(), sent(&b_rx).len()), (1, 1));
 }
+
+fn live(world: &mut World, seat: GhostSeatId) {
+    crate::ghost_session::ghost_seats::put_session(
+        world,
+        seat,
+        crate::ghost_session::GhostSession::for_test(None, std::path::PathBuf::new()),
+    );
+}
+
+fn first_exit_is_os_close(world: &World) -> bool {
+    matches!(
+        world.get_resource::<FirstExit>().map(|f| &f.0),
+        Some(ExitOrigin::OsClose)
+    )
+}
+
+#[test]
+fn taskbar_close_on_the_only_seat_between_ghosts_quits_without_sending() {
+    let mut world = World::new();
+    world.insert_non_send(crate::ghost_session::GhostSeats::default());
+    let (a, a_rx) = seat(&mut world, "a");
+    put_in_seat_map(&mut world, a, reservation(SwitchStage::SendOff));
+    let window = world.spawn_empty().id();
+
+    let ((), events) = capture(|| crate::app_exit::on_taskbar_close(&mut world, window));
+
+    assert_eq!(
+        (
+            sent(&a_rx),
+            first_exit_is_os_close(&world),
+            events_named(&events, "close_unwired").len()
+        ),
+        (Vec::<String>::new(), true, 1)
+    );
+}
+
+#[test]
+fn taskbar_close_with_an_empty_seat_table_quits_immediately() {
+    let mut world = World::new();
+    world.init_resource::<GhostSeatIndex>();
+    let window = world.spawn_empty().id();
+
+    crate::app_exit::on_taskbar_close(&mut world, window);
+
+    assert!(first_exit_is_os_close(&world));
+}
+
+#[test]
+fn taskbar_close_takes_down_the_between_seat_and_sends_user_all_to_the_live_one() {
+    let mut world = World::new();
+    world.insert_non_send(crate::ghost_session::GhostSeats::default());
+    let (a, a_rx) = seat(&mut world, "a");
+    let (b, b_rx) = seat(&mut world, "b");
+    put_in_seat_map(&mut world, a, reservation(SwitchStage::SendOff));
+    live(&mut world, b);
+    let window = world.spawn_empty().id();
+
+    let ((), events) = capture(|| crate::app_exit::on_taskbar_close(&mut world, window));
+
+    assert_eq!(
+        (
+            sent(&a_rx),
+            sent(&b_rx),
+            events_named(&events, "close_unwired").len(),
+            boot_withheld_for_close(&world, a),
+            boot_withheld_for_close(&world, b),
+            world.get_resource::<FirstExit>().is_some(),
+        ),
+        (
+            Vec::<String>::new(),
+            vec!["UserAll { scope: 0 }".to_owned()],
+            1,
+            true,
+            false,
+            false
+        )
+    );
+}
+
+#[test]
+fn taskbar_close_in_the_arrival_stage_sends_user_all_to_the_booted_next_ghost() {
+    let mut world = World::new();
+    world.insert_non_send(crate::ghost_session::GhostSeats::default());
+    let (a, a_rx) = seat(&mut world, "a");
+    put_in_seat_map(
+        &mut world,
+        a,
+        reservation(SwitchStage::Welcoming {
+            attempt: crate::ghost_switch::WelcomeAttempt::Target,
+        }),
+    );
+    live(&mut world, a);
+    let window = world.spawn_empty().id();
+
+    let ((), events) = capture(|| crate::app_exit::on_taskbar_close(&mut world, window));
+
+    assert_eq!(
+        (
+            sent(&a_rx),
+            events_named(&events, "close_unwired").len(),
+            world.get_resource::<FirstExit>().is_some()
+        ),
+        (vec!["UserAll { scope: 0 }".to_owned()], 0, false)
+    );
+}
+
+#[test]
+fn os_session_end_on_the_taskbar_window_and_a_ghost_window_cleans_up_once() {
+    let mut world = World::new();
+    world.insert_non_send(wintf::AppExit::new());
+    let (a, _a_rx) = seat(&mut world, "a");
+    let bar = world.spawn_empty().id();
+    let ghost = ghost_window(&mut world, a);
+
+    let ((), events) = capture(|| {
+        crate::session_end::on_os_session_end(&mut world, bar);
+        crate::session_end::on_os_session_end(&mut world, ghost);
+    });
+
+    assert_eq!(
+        (
+            events_named(&events, "os_session_end_begin").len(),
+            events_named(&events, "os_session_end_again").len(),
+            world.contains_resource::<crate::session_end::SessionEnded>(),
+        ),
+        (1, 1, true)
+    );
+}

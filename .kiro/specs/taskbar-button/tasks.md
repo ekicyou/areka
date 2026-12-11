@@ -22,7 +22,7 @@
   - _Dispatch: mechanical — 指示書への名前の追加と生成器の実行_
   - _Requirements: 2.1, 8.3_
 
-- [ ] 2. 終了の受け付け（areka-session）
+- [x] 2. 終了の受け付け（areka-session）
 - [x] 2.1 (P) 「すべて終了」の受け付けの穴 2 つを塞ぎ、閉じた後に起こさない判定を足す
   - 送り先を決めた後に送り先が 0 なら、`close_all_duplicate`（`why="no_open_seat"`）を記録する。`all` の印を立てる今の振る舞いは変えない
   - 「生きた kanade の無い席」（席の表が据わっていて・その席のセッションが無く・その席に切替の予約が在る、の 3 つの論理積）を、送り口の有無より先に `close_unwired(…, CloseScope::All)` へ回す。ほかに席が無ければ `quit_app(OsClose)`、在ればその席だけを降ろす（今の `close_unwired` の振る舞い）
@@ -61,7 +61,7 @@
   - _Dispatch: mechanical — 設計の Testing Strategy が期待の値を与えている_
   - _Requirements: 3.2, 3.4, 3.5, 3.6, 3.7, 5.1, 5.2, 5.5, 8.2_
 
-- [ ] 2.5 切替の段・起こさない門・セッションの終了の決定論テスト
+- [x] 2.5 切替の段・起こさない門・セッションの終了の決定論テスト
   - 降ろした後・起こす前（席の表にセッション無し＋予約あり）の席 1 つ: `quit_app(OsClose)`・`FirstExit` が `OsClose`・送り 0
   - 同じ段の席と生きた席の 2 席: 生きた席へ `UserAll`・降ろす席は `close_unwired`。迎え入れの段では次のゴーストへ `UserAll`
   - 門: `quit_app` の後と席を降ろした後で `boot_withheld_for_close` が真・`resume_between` が `boot_into` を呼ばず `ghost_switch_boot_withheld_for_close` を残す。閉じていない席では偽で今どおり起こす
