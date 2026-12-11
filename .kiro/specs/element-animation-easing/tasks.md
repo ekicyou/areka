@@ -97,7 +97,7 @@
   - _Dispatch: mechanical — 期待の値を要件と設計が与えるテスト_
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 9.1, 9.4_
 
-- [ ] 5.3 出発点と割り込みの決まりをテストで固定する
+- [x] 5.3 出発点と割り込みの決まりをテストで固定する
   - 出発点と割り込みの端の場合はこのタスクが持つ（5.1 は拒む理由の種類と無変化だけを見る）
   - 出発点の 3 つの決まり（渡した値・走っている変化の始まりの時刻の途中の値・最後に出した値）が購読の有無に依らず効き、値を一度も持たない変数は `NoStartValue` になる
   - 直接 → 直接で前の変化の重なる変数だけが途中の値で切られて続き、x と y の途中で x だけを始めても y は終わりの値へ向かう
@@ -162,3 +162,4 @@
 - 4.1: `plan_conflicts` は Object の値の共有の池（`Rc::ptr_eq`）のため `&mut TimelineManager` を取る（項目・インスタンス・持つ値は変えない）。`Never` の拒みは今も `RuntimeError::Conflict` で変数の名前を落としている（`hits` は持っている）。5.1 で `DirectRejected { variable, reason: NeverInterrupt }` を出すときに見積もりから変数の名前を返す形へ広げる
 - 4.2: `begin_instance` は中で `resolve_conflicts_excluding`（見積もり → 適用）を呼ぶ。5.1 では設計の「1 つの見積もり」を守るため、`begin_instance` に外で作った `ConflictPlan` を渡す形へ組み替える（文書の道は `start_internal` で `plan_conflicts` を呼んで渡す）。`held_value`・`has_live_entry` の dead_code の expect は 5.1 で外す
 - 5.1: `start_direct` は `facade_direct.rs`（`mod direct` として読む・テストの名前のフィルタは `facade::direct`）。出発点は見積もりの書く値（`ConflictPlan::written_value`）と持つ値から適用の前に決める（適用の後の値と同じ）。直接の変化のインスタンスの `storyboard_name` は空。`has_live_entry` の expect は `stop_variable`（5.4）で外す
+- 5.3（7.2 で拾う任意の直し）: 渡した出発点のテストも `for subscribed in [false, true]` で回す・文書の変化が直接の変化を切るテストで y を途中の時刻（700ms で 70）でも見る

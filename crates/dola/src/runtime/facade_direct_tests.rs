@@ -523,3 +523,246 @@ fn subscribed_variables_get_the_same_diff_as_document_driven_ones() {
     );
     assert_eq!(held(&rt, "n"), Some(EvaluatedValue::Integer(5)));
 }
+
+/// `document` の `doc` の x に、1→3 を 1 秒かける 2 つ目の区間を足す。
+fn two_segment_document(policy: InterruptionPolicy) -> DolaDocument {
+    let mut doc = document(policy);
+    doc.storyboard
+        .get_mut("doc")
+        .unwrap()
+        .entry
+        .push(StoryboardEntry {
+            variable: Some("x".to_string()),
+            transition: Some(TransitionRef::Inline(TransitionDef {
+                to: Some(TransitionValue::Scalar(3.0)),
+                duration: Some(ms(1000)),
+                ..Default::default()
+            })),
+            ..Default::default()
+        });
+    doc
+}
+
+#[test]
+fn a_given_start_value_wins_over_the_running_and_the_last_value() {
+    let mut rt = DolaRuntime::new();
+    rt.start_direct(request(vec![target("x", 100.0, Some(0.0))], 0, 1000))
+        .unwrap();
+    rt.tick(at_ms(200));
+
+    rt.start_direct(request(vec![target("x", 17.0, Some(7.0))], 500, 1500))
+        .unwrap();
+    rt.tick(at_ms(500));
+    assert_eq!(float(&rt, "x"), 7.0);
+    rt.tick(at_ms(1000));
+    assert_eq!(float(&rt, "x"), 12.0);
+}
+
+#[test]
+fn an_omitted_start_is_the_mid_value_of_the_running_change_at_the_new_start() {
+    for subscribed in [false, true] {
+        let mut rt = DolaRuntime::new();
+        if subscribed {
+            rt.subscribe("x");
+        }
+        rt.start_direct(request(vec![target("x", 100.0, Some(0.0))], 0, 1000))
+            .unwrap();
+        rt.tick(at_ms(200));
+
+        // 最後に出した 20 でも、前の変化の終わりの 100 でもなく、500ms の途中の値 50
+        rt.start_direct(request(vec![target("x", 0.0, None)], 500, 1500))
+            .unwrap();
+        assert_eq!(float(&rt, "x"), 50.0, "subscribed {subscribed}");
+        rt.tick(at_ms(1000));
+        assert_eq!(float(&rt, "x"), 25.0, "subscribed {subscribed}");
+    }
+}
+
+#[test]
+fn an_omitted_start_is_the_last_emitted_value_when_nothing_runs() {
+    for subscribed in [false, true] {
+        let mut rt = DolaRuntime::new();
+        if subscribed {
+            rt.subscribe("x");
+        }
+        rt.start_direct(request(vec![target("x", 100.0, Some(0.0))], 0, 100))
+            .unwrap();
+        rt.tick(at_ms(100));
+        assert!(!rt.has_instances());
+
+        rt.start_direct(request(vec![target("x", 0.0, None)], 500, 1500))
+            .unwrap();
+        rt.tick(at_ms(1000));
+        assert_eq!(float(&rt, "x"), 50.0, "subscribed {subscribed}");
+    }
+}
+
+#[test]
+fn a_variable_that_never_had_a_value_has_no_start() {
+    let mut rt = DolaRuntime::new();
+    rt.subscribe("x");
+    rt.load_document(document(InterruptionPolicy::Trim))
+        .unwrap();
+
+    assert_eq!(
+        rejection(rt.start_direct(request(vec![target("x", 1.0, None)], 0, 1000))),
+        (Some("x".to_string()), DirectRejection::NoStartValue)
+    );
+}
+
+#[test]
+fn direct_over_direct_cuts_only_the_overlapping_variable() {
+    let mut rt = DolaRuntime::new();
+    let first = rt
+        .start_direct(request(
+            vec![target("x", 100.0, Some(0.0)), target("y", 100.0, Some(0.0))],
+            0,
+            1000,
+        ))
+        .unwrap()
+        .group_id;
+    rt.tick(at_ms(300));
+
+    let second = rt
+        .start_direct(request(vec![target("x", 0.0, None)], 500, 1500))
+        .unwrap();
+    assert_eq!(second.affected_group_ids, vec![first]);
+    assert_eq!(
+        rt.instance_manager.get(first).unwrap().state,
+        InstanceState::Playing
+    );
+
+    rt.tick(at_ms(1000));
+    assert_eq!(float(&rt, "y"), 100.0);
+    assert_eq!(float(&rt, "x"), 25.0);
+    assert!(rt.instance_manager.get(first).is_err());
+
+    rt.tick(at_ms(1500));
+    assert_eq!(float(&rt, "x"), 0.0);
+    assert!(!rt.has_instances());
+}
+
+#[test]
+fn cutting_every_variable_of_a_direct_change_ends_it() {
+    let mut rt = DolaRuntime::new();
+    let first = rt
+        .start_direct(request(vec![target("x", 100.0, Some(0.0))], 0, 1000))
+        .unwrap()
+        .group_id;
+
+    rt.start_direct(request(vec![target("x", 0.0, None)], 400, 1400))
+        .unwrap();
+
+    assert!(rt.instance_manager.get(first).is_err());
+    assert_eq!(float(&rt, "x"), 40.0);
+}
+
+#[test]
+fn a_document_change_over_a_direct_change_cuts_only_the_overlapping_variable() {
+    let mut rt = DolaRuntime::new();
+    rt.load_document(document(InterruptionPolicy::Trim))
+        .unwrap();
+    rt.start_direct(request(
+        vec![target("x", 100.0, Some(0.0)), target("y", 100.0, Some(0.0))],
+        0,
+        1000,
+    ))
+    .unwrap();
+
+    rt.start("doc", at_ms(500)).unwrap();
+    assert_eq!(float(&rt, "x"), 50.0);
+
+    rt.tick(at_ms(1000));
+    assert_eq!(float(&rt, "y"), 100.0);
+    assert_eq!(float(&rt, "x"), 0.5);
+}
+
+#[test]
+fn the_value_after_each_document_policy_is_the_start() {
+    let cases = [
+        (InterruptionPolicy::Cancel, 0.4),
+        (InterruptionPolicy::Trim, 0.4),
+        (InterruptionPolicy::Conclude, 1.0),
+        (InterruptionPolicy::Compress, 3.0),
+    ];
+    for (policy, start) in cases {
+        let mut rt = DolaRuntime::new();
+        rt.load_document(two_segment_document(policy)).unwrap();
+        let doc = rt.start("doc", at_ms(0)).unwrap().group_id;
+        rt.tick(at_ms(100));
+
+        let result = rt
+            .start_direct(request(vec![target("x", 10.0, None)], 400, 1400))
+            .unwrap();
+
+        assert_eq!(result.affected_group_ids, vec![doc], "{policy:?}");
+        assert!(rt.instance_manager.get(doc).is_err(), "{policy:?}");
+        assert_eq!(float(&rt, "x"), start, "{policy:?}");
+        rt.tick(at_ms(900));
+        assert_eq!(float(&rt, "x"), start + (10.0 - start) * 0.5, "{policy:?}");
+    }
+}
+
+#[test]
+fn a_never_document_change_rejects_with_the_variable() {
+    let mut rt = DolaRuntime::new();
+    rt.load_document(document(InterruptionPolicy::Never))
+        .unwrap();
+    let doc = rt.start("doc", at_ms(0)).unwrap().group_id;
+    rt.tick(at_ms(100));
+    let before = snapshot(&rt);
+
+    assert_eq!(
+        rejection(rt.start_direct(request(vec![target("x", 10.0, Some(0.0))], 400, 1400))),
+        (
+            Some("x".to_string()),
+            DirectRejection::NeverInterrupt { group_id: doc }
+        )
+    );
+    assert_eq!(snapshot(&rt), before);
+}
+
+#[test]
+fn a_not_started_conclude_document_change_gives_no_start_and_is_not_cut() {
+    let mut rt = DolaRuntime::new();
+    rt.load_document(document(InterruptionPolicy::Conclude))
+        .unwrap();
+    let doc = rt.start("doc", at_ms(1000)).unwrap().group_id;
+    let before = snapshot(&rt);
+
+    assert_eq!(
+        rejection(rt.start_direct(request(vec![target("x", 10.0, None)], 500, 1500))),
+        (Some("x".to_string()), DirectRejection::NoStartValue)
+    );
+    assert_eq!(snapshot(&rt), before);
+    assert_eq!(
+        rt.instance_manager.get(doc).unwrap().state,
+        InstanceState::Playing
+    );
+
+    rt.tick(at_ms(1500));
+    assert_eq!(float(&rt, "x"), 0.5);
+}
+
+#[test]
+fn a_not_started_direct_change_gives_no_start_and_is_not_cut() {
+    let mut rt = DolaRuntime::new();
+    let first = rt
+        .start_direct(request(vec![target("x", 100.0, Some(0.0))], 1000, 2000))
+        .unwrap()
+        .group_id;
+    let before = snapshot(&rt);
+
+    assert_eq!(
+        rejection(rt.start_direct(request(vec![target("x", 10.0, None)], 500, 1500))),
+        (Some("x".to_string()), DirectRejection::NoStartValue)
+    );
+    assert_eq!(snapshot(&rt), before);
+    assert_eq!(
+        rt.instance_manager.get(first).unwrap().state,
+        InstanceState::Playing
+    );
+
+    rt.tick(at_ms(1500));
+    assert_eq!(float(&rt, "x"), 50.0);
+}
