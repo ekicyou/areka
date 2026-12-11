@@ -48,8 +48,8 @@
   - _Dispatch: standard — 前面の取りと戻しの新しい手順と判定_
   - _Requirements: 3.1, 3.4, 4.5, 4.6, 4.7, 4.8_
 
-- [ ] 1.6 確かめの筋書き `probe` を足す
-  - 本体の確かめの入口の読みに筋書き `probe`（`AREKA_REACTOR_TRIAL=probe,x,y`）を足し、全部の語彙（項目・チェック・使えない項目・子 0 の使えない見出し・子を持つサブメニュー・区切り線・アクセスキー）を持つ記述をその点に開いて、結果を `reactor_trial_outcome` で残す。今の読み（説明書と `--help` に載せない）に乗せる
+- [x] 1.6 確かめの筋書き `probe` を足す
+  - 本体の確かめの入口の読みに筋書き `probe`（`AREKA_REACTOR_TRIAL=probe:x,y`）を足し、全部の語彙（項目・チェック・使えない項目・子 0 の使えない見出し・子を持つサブメニュー・区切り線・アクセスキー）を持つ記述をその点に開いて、結果を `reactor_trial_outcome` で残す。今の読み（説明書と `--help` に載せない）に乗せる
   - `env_tests.rs` に `probe` の読み解き、`trial_tests.rs` に記述が全部の語彙を持つことの試験を足し、緑
   - _Dispatch: mechanical — 今の筋書き 3 つの形に 1 つ足す_
   - _Requirements: 9.1, 9.3_
@@ -209,3 +209,6 @@
   - 触ったファイルが 1,000 行の内で、コードと試験の名に `.kiro`・要件の番号・タスクの番号が無い
   - _Dispatch: standard — 全体テストと約束の検査の判定_
   - _Requirements: 8.3, 8.4, 9.1, 9.2_
+
+## Implementation Notes
+- 筋書きの綴りは今の読みに合わせて `名前:x,y`（`probe:x,y`）。6.4 の steering の書き換えで `tech.md`・`structure.md` の筋書きの列に `probe` を足す。

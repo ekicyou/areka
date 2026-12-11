@@ -1,7 +1,7 @@
 //! `reactor::trial` の決定論テスト。土台は起こさず、筋書きの状態機械だけを回す。
 
 use super::*;
-use areka_reactor::{ItemId, UnavailableReason};
+use areka_reactor::{ItemId, SubmenuDescription, UnavailableReason};
 use log_capture_kit::capture;
 use tracing::Level;
 
@@ -79,6 +79,7 @@ fn unavailable_ends_every_scenario_after_one_open() {
         TrialScenario::Cycle,
         TrialScenario::Block,
         TrialScenario::Pick,
+        TrialScenario::Probe,
     ] {
         let mut s = script(scenario);
         let now = Instant::now();
@@ -163,7 +164,7 @@ fn pick_waits_for_the_answer_and_closes_after_thirty_seconds() {
 
 #[test]
 fn the_description_has_one_item_with_a_fixed_id_and_label() {
-    let PartDescription::Menu(menu) = description();
+    let PartDescription::Menu(menu) = description(TrialScenario::Pick);
     assert_eq!(menu.entries.len(), 1);
     let MenuEntry::Item(item) = &menu.entries[0] else {
         panic!("expected Item");
@@ -171,6 +172,71 @@ fn the_description_has_one_item_with_a_fixed_id_and_label() {
     assert_eq!(item.id, ItemId(1));
     assert!(!item.label.text.is_empty());
     assert!(item.enabled && !item.checked);
+}
+
+#[test]
+fn probe_opens_once_and_closes_after_thirty_seconds_like_pick() {
+    let mut s = script(TrialScenario::Probe);
+    let now = Instant::now();
+    let open = s.advance(&FoundationState::Usable, None, now);
+    assert_eq!(open.acts, [Act::Open]);
+    assert_eq!(open.wake_at, Some(now + Duration::from_secs(30)));
+    let late = s.advance(
+        &FoundationState::Usable,
+        None,
+        now + Duration::from_secs(30),
+    );
+    assert_eq!(late.acts, [Act::Close]);
+}
+
+fn walk<'a>(entries: &'a [MenuEntry], out: &mut Vec<&'a MenuEntry>) {
+    for entry in entries {
+        out.push(entry);
+        if let MenuEntry::Submenu(sub) = entry {
+            walk(&sub.entries, out);
+        }
+    }
+}
+
+#[test]
+fn the_probe_description_has_every_kind_of_the_vocabulary_with_distinct_ids() {
+    let PartDescription::Menu(menu) = description(TrialScenario::Probe);
+    let mut all = Vec::new();
+    walk(&menu.entries, &mut all);
+    let items: Vec<&MenuItemDescription> = all
+        .iter()
+        .filter_map(|e| match e {
+            MenuEntry::Item(i) => Some(i),
+            _ => None,
+        })
+        .collect();
+    let subs: Vec<&SubmenuDescription> = all
+        .iter()
+        .filter_map(|e| match e {
+            MenuEntry::Submenu(s) => Some(s),
+            _ => None,
+        })
+        .collect();
+    assert!(items.iter().any(|i| i.enabled && !i.checked), "plain item");
+    assert!(items.iter().any(|i| i.checked), "checked item");
+    assert!(items.iter().any(|i| !i.enabled), "disabled item");
+    assert!(
+        subs.iter().any(|s| s.entries.is_empty() && !s.enabled),
+        "disabled heading with no children"
+    );
+    assert!(
+        subs.iter().any(|s| s.enabled && !s.entries.is_empty()),
+        "submenu with children"
+    );
+    assert!(all.iter().any(|e| matches!(e, MenuEntry::Separator)));
+    let has_key = items.iter().any(|i| i.label.access_key.is_some())
+        || subs.iter().any(|s| s.label.access_key.is_some());
+    assert!(has_key, "access key");
+    let mut ids: Vec<u32> = items.iter().map(|i| i.id.0).collect();
+    let n = ids.len();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), n, "ids are distinct");
 }
 
 #[test]

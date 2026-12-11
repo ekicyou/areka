@@ -650,7 +650,7 @@ pub(crate) fn add_guide(plan: MenuPlan, reason: UnavailableReason) -> MenuPlan;
 **Contracts**: Batch [x]
 
 - Trigger: 開発者の机で `AREKA_REACTOR_REAL_RUN` を立て、排他テストの机を取って回す（`--test-threads=1`）。全体テストでは環境変数が無いので即 return する。
-- 筋書き `probe`（`AREKA_REACTOR_TRIAL=probe,x,y`）: 全部の語彙（項目・チェック・使えない項目・子 0 の使えない見出し・サブメニュー・区切り線・アクセスキー）を持つ記述を点に開き、結果を `reactor_trial_outcome` で残す。走りの側が `SendInput`（矢印・Enter・Esc・Alt と文字・外の押し・Alt+Tab）と窓の列挙・`GetForegroundWindow`・画面の写しで P1〜P11 を測る。
+- 筋書き `probe`（`AREKA_REACTOR_TRIAL=probe:x,y`）: 全部の語彙（項目・チェック・使えない項目・子 0 の使えない見出し・サブメニュー・区切り線・アクセスキー）を持つ記述を点に開き、結果を `reactor_trial_outcome` で残す。走りの側が `SendInput`（矢印・Enter・Esc・Alt と文字・外の押し・Alt+Tab）と窓の列挙・`GetForegroundWindow`・画面の写しで P1〜P11 を測る。
 - 右クリックからの走り（`reactor_menu_real_run.rs`）: 検体 emo2 の子の areka を在る道で起こし、キャラクターの窓を `SendInput` で右クリック → `menu_shown via=winui3` → 項目を押して `menu_selected` と動作の記録が 1 回 → 外を押す／Esc／Alt+Tab で `menu_dismissed`・前面の窓・重なりの順。無い道（子の既定の `AREKA_REACTOR_RUNTIME=absent`）では `menu_shown via=win32` と `menu_fallback`（`warn!`）と Win32 のメニューの窓（`#32768`）。
 - Output: `.kiro/specs/reactor-popup-menu/measurements.md`（P1〜P11 の答えと選んだ枝・件 11・12 の結果）と、`popup-menu-shell-look` の brief への書き返し（9.5）。
 - 既存の `ghost_call_real_run.rs` は子が無い道で走るので Win32 のまま緑を保つ（直さない）。
