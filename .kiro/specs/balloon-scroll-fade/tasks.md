@@ -18,7 +18,7 @@
   - _Dispatch: mechanical — 設計が置き場と台帳の載せ方を決めている_
   - _Requirements: 1.4, 11.4, 11.5_
 
-- [ ] 1.2 (P) バルーンの定義から `text_scroll_out` の生の値を転記する
+- [x] 1.2 (P) バルーンの定義から `text_scroll_out` の生の値を転記する
   - バルーンの模型に生文字列の欄と、それを重ねる口・読む口を `text_reveal` の生の値と同じ形で足し、読み取りが `text_scroll_out` のキーをその欄へ重ねる（模型を作る関数の引数は変えない）。テストは兄弟のファイルに置き、読み取りのファイルから接続する
   - 設計の試験 2（`descript.txt` の `text_scroll_out,fade,300` と `balloon.*`ブレスの同じ行が生文字列 `fade,300` で転記され、キー無しは無い値）が較正（キーの綴りを `text_scrollout` にすると無い値）を一度赤にしてから緑
   - `cargo test -p areka-parsers` が緑
