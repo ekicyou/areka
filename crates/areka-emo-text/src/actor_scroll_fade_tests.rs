@@ -742,3 +742,6 @@ fn none_missing_and_zero_length_present_the_same_answer() {
 
 #[path = "actor_scroll_fade_wake_tests.rs"]
 mod wake_tests;
+
+#[path = "actor_scroll_fade_manual_tests.rs"]
+mod manual_tests;
