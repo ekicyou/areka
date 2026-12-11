@@ -12,9 +12,10 @@ use super::host::XamlHost;
 use crate::api::{ItemId, MenuDescription, MenuEntry, MenuLabel, ScreenPoint};
 use crate::bindings::{
     EnumThreadWindows, FlyoutPlacementMode, FrameworkElement, GetCurrentThreadId,
-    GetForegroundWindow, GetWindowRect, HWND, IControl, IFlyoutBase, IMenuFlyoutItem, IUIElement,
-    IsWindowVisible, LPARAM, MenuFlyout, MenuFlyoutItem, MenuFlyoutItemBase, MenuFlyoutSeparator,
-    MenuFlyoutSubItem, RECT, ToggleMenuFlyoutItem,
+    GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, HWND, IControl, IFlyoutBase,
+    IMenuFlyoutItem, IUIElement, IsWindow, IsWindowVisible, LPARAM, MenuFlyout, MenuFlyoutItem,
+    MenuFlyoutItemBase, MenuFlyoutSeparator, MenuFlyoutSubItem, RECT, SetForegroundWindow,
+    ToggleMenuFlyoutItem,
 };
 use crate::bridge::{PartEnd, Ticket};
 
@@ -108,8 +109,6 @@ impl MenuPart {
         }
         retire_shown();
 
-        // SAFETY: GetForegroundWindow takes no arguments and only reads the current foreground.
-        let foreground = unsafe { GetForegroundWindow() };
         let started = Instant::now();
         let (flyout, revokers) = match build(host, ticket, at, menu) {
             Ok(built) => built,
@@ -118,6 +117,14 @@ impl MenuPart {
                 return;
             }
         };
+        let foreground = foreground_now();
+        // SAFETY: `host.hwnd()` is the live host window owned by this thread.
+        if !unsafe { SetForegroundWindow(host.hwnd()) }.as_bool() {
+            debug!(
+                ticket,
+                "[menu::MenuPart] SetForegroundWindow on the host was refused"
+            );
+        }
         PARTS.with_borrow_mut(|parts| {
             parts.verdict.begin(ticket);
             parts.shown = Some(Shown {
@@ -138,23 +145,25 @@ impl MenuPart {
         if let Err(e) = shown
             && PARTS.with_borrow_mut(|parts| parts.verdict.abandon(ticket))
         {
+            restore_foreground(foreground);
             fail(ticket, "open", format!("ShowAt: {e}"));
         }
     }
 
     /// 開いている部品を隠す。結果は閉じたときの道で決まる。
     pub(super) fn close(&self, ticket: Ticket) {
-        let flyout = PARTS.with_borrow(|parts| {
+        let shown = PARTS.with_borrow(|parts| {
             parts
                 .shown
                 .as_ref()
                 .filter(|_| parts.verdict.is_open(ticket))
-                .map(|shown| shown.flyout.clone())
+                .map(|shown| (shown.flyout.clone(), shown.foreground))
         });
-        if let Some(flyout) = flyout
+        if let Some((flyout, foreground)) = shown
             && let Err(e) = flyout.Hide()
             && PARTS.with_borrow_mut(|parts| parts.verdict.abandon(ticket))
         {
+            restore_foreground(foreground);
             fail(ticket, "close", format!("Hide: {e}"));
         }
     }
@@ -204,6 +213,9 @@ fn build(
     menu: &MenuDescription,
 ) -> Result<(IFlyoutBase, Vec<EventRevoker>), String> {
     host.move_to(at).map_err(call("SetWindowPos"))?;
+    host.set_popup_bounds(menu.bounds)
+        .map_err(call("SetShouldConstrainPopupsToWorkArea"))?;
+    host.apply_app_theme();
     let flyout = MenuFlyout::new().map_err(call("MenuFlyout::new"))?;
     let base = flyout
         .cast::<IFlyoutBase>()
@@ -312,12 +324,12 @@ fn on_click(ticket: Ticket, id: ItemId) {
 }
 
 fn on_opened(ticket: Ticket) {
-    let Some((at, started, foreground, host)) = PARTS.with_borrow(|parts| {
+    let Some((at, started, host)) = PARTS.with_borrow(|parts| {
         parts
             .shown
             .as_ref()
             .filter(|shown| shown.ticket == ticket)
-            .map(|shown| (shown.at, shown.started, shown.foreground, shown.host))
+            .map(|shown| (shown.at, shown.started, shown.host))
     }) else {
         return;
     };
@@ -332,7 +344,7 @@ fn on_opened(ticket: Ticket) {
         rect = ?rect,
         windows = windows.len(),
         open_ms,
-        foreground_kept = foreground_is(foreground),
+        foreground_taken = foreground_now() == host,
         "[menu::on_opened] menu opened"
     );
 }
@@ -353,12 +365,13 @@ fn on_closed(ticket: Ticket) {
     }
 }
 
-fn finish(ticket: Ticket, end: PartEnd, foreground: HWND) {
+fn finish(ticket: Ticket, end: PartEnd, before: HWND) {
+    let restored = restore_foreground(before);
     debug!(
         event = "reactor_part_closed",
         ticket,
         outcome = ?end,
-        foreground_kept = foreground_is(foreground),
+        foreground_restored = restored,
         "[menu::finish] menu closed"
     );
     report(ticket, end);
@@ -381,10 +394,28 @@ fn report(ticket: Ticket, end: PartEnd) {
     }
 }
 
-fn foreground_is(before: HWND) -> bool {
+fn foreground_now() -> HWND {
     // SAFETY: GetForegroundWindow takes no arguments and only reads the current foreground.
-    let now = unsafe { GetForegroundWindow() };
-    now == before
+    unsafe { GetForegroundWindow() }
+}
+
+/// 閉じた後、前面が reactor のスレッドの窓に残っていれば開く前の窓へ戻す。戻したかを語で返す。
+fn restore_foreground(before: HWND) -> &'static str {
+    // SAFETY: IsWindow accepts any handle value and only checks whether it names a window.
+    let before_alive = !before.is_null() && unsafe { IsWindow(before) }.as_bool();
+    let now = foreground_now();
+    // SAFETY: GetWindowThreadProcessId accepts any handle; a null out-pointer skips the process id.
+    let now_is_reactor_window = now.is_null()
+        || unsafe { GetWindowThreadProcessId(now, null_mut()) == GetCurrentThreadId() };
+    if let Err(reason) = restore_wanted(before_alive, now_is_reactor_window) {
+        return reason;
+    }
+    // SAFETY: `before` named a live window just above; if it is gone by now the call only fails.
+    if unsafe { SetForegroundWindow(before) }.as_bool() {
+        "restored"
+    } else {
+        "refused"
+    }
 }
 
 /// このスレッドの見えている最上位の窓のうち、土台の窓でない物の矩形。
@@ -424,6 +455,17 @@ fn thread_popups(host: HWND) -> Vec<RECT> {
         )
     };
     collect.rects
+}
+
+/// 閉じた後に前面を戻すか。戻さないなら理由の語を返す。
+fn restore_wanted(before_alive: bool, now_is_reactor_window: bool) -> Result<(), &'static str> {
+    if !before_alive {
+        return Err("no_window_before");
+    }
+    if !now_is_reactor_window {
+        return Err("not_reactor_window");
+    }
+    Ok(())
 }
 
 fn access_key_text(key: Option<char>) -> Option<String> {

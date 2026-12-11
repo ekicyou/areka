@@ -354,15 +354,15 @@ fn present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly() {
             "出た矩形が座標 {point:?} の近くの部品の大きさでない（作業域 {work:?}）: {l}"
         );
         assert!(
-            l.contains("foreground_kept=true"),
-            "開いて前面の窓が変わった: {l}"
+            l.contains("foreground_taken="),
+            "開いて前面を取ったかの欄が無い: {l}"
         );
     }
     let closed = lines_with(&run, CLOSED);
     for l in &closed {
         assert!(
-            l.contains("foreground_kept=true"),
-            "閉じて前面の窓が変わった: {l}"
+            l.contains("foreground_restored="),
+            "閉じて前面を戻したかの欄が無い: {l}"
         );
     }
     let outcomes = lines_with(&run, OUTCOME);
@@ -402,12 +402,13 @@ fn present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly() {
 }
 
 #[test]
-fn present_pick_click_inside_the_shown_rect_selects_the_item_without_taking_foreground() {
+fn present_pick_click_inside_the_shown_rect_selects_the_item_and_returns_foreground() {
     if gate_closed() {
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
-    assert_ne!(foreground(), 0, "前面の窓が無い（画面が使えない）");
+    let before = foreground();
+    assert_ne!(before, 0, "前面の窓が無い（画面が使えない）");
     let (point, work) = trial_point();
     let mut run = spawn("pick", point, true);
     assert_started_present(&run);
@@ -419,8 +420,6 @@ fn present_pick_click_inside_the_shown_rect_selects_the_item_without_taking_fore
         "出た矩形が座標 {point:?} の近くの部品の大きさでない（作業域 {work:?}）: {opened}"
     );
     sleep(Duration::from_millis(500));
-    let before = foreground();
-    assert_ne!(before, 0, "前面の窓が無い（画面が使えない）");
     let (cx, cy) = ((rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2);
     mouse(0, cx, cy);
     sleep(Duration::from_millis(300));
@@ -432,22 +431,18 @@ fn present_pick_click_inside_the_shown_rect_selects_the_item_without_taking_fore
     assert_eq!(mouse(MOUSEEVENTF_LEFTUP, cx, cy), 1, "離す入力を送れません");
 
     let outcome = wait_line(&run, OUTCOME, 0);
-    let after = foreground();
     assert!(
         outcome.contains("outcome=\"selected\"") && outcome.contains(TRIAL_ITEM_ID),
         "押した項目が選ばれていない: {outcome}\n{}",
         run.output()
     );
+    let closed = wait_line(&run, CLOSED, 0);
+    let after = foreground();
     assert_eq!(
         before,
         after,
-        "押して前面の窓が変わった。\n{}",
+        "閉じた後の前面の窓が開く前の窓に戻っていない: {closed}\n{}",
         run.output()
-    );
-    let closed = wait_line(&run, CLOSED, 0);
-    assert!(
-        closed.contains("foreground_kept=true"),
-        "閉じて前面の窓が変わった: {closed}"
     );
     finish_present(&mut run, "pick");
     evidence("pick", &[opened, closed, outcome]);
@@ -533,7 +528,7 @@ fn absent_cycle_answers_unavailable_once_without_any_window() {
 fn rect_and_field_readers_read_the_log_shapes() {
     let line = "DEBUG areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened \
                 event=\"reactor_part_opened\" ticket=3 x=640 y=360 rect=Some([630, 350, 830, 410]) \
-                windows=1 open_ms=12 foreground_kept=true";
+                windows=1 open_ms=12 foreground_taken=true";
     assert_eq!(rect_of(line), Some([630, 350, 830, 410]));
     assert_eq!(rect_of("rect=None"), None);
     let work = [0, 0, 1920, 1040];
