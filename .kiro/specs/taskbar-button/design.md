@@ -97,7 +97,7 @@ graph TB
 
 | Layer | Choice / Version | Role in Feature | Notes |
 |-------|------------------|-----------------|-------|
-| UI ランタイム | wintf（ワークスペースの版） | タスクバー用の窓の作り・閉鎖要求とセッションの終了の配送・窓の寿命 | 変更なし |
+| UI ランタイム | wintf（ワークスペースの版） | タスクバー用の窓の作り・閉鎖要求とセッションの終了の配送・窓の寿命 | 印 `ShowWithoutActivation` と出し方の選び 1 か所を足す |
 | ECS | bevy_ecs 0.20 | 印の部品・`Added<WindowHandle>`／`Added<WindowCreationFailed>` を捉える系 | 既存 |
 | Win32 | 本体の非公開の束縛（windows-bindgen 0.103 で生成） | `LoadImageW`・`GetModuleHandleW`・`GetSystemMetricsForDpi`・`PostMessageW`（既存）・`WM_SETICON` ほか定数 | `areka.txt` に名前を足す。新しい依存なし |
 | 資源 | `crates/areka/icon/icons.res` の `RT_GROUP_ICON` 1 番 | ボタンの絵（16〜256 の 8 寸法から OS が寸法に近い絵を選ぶ） | 番号は変えない |
@@ -173,7 +173,7 @@ sequenceDiagram
 
 - 「生きた kanade の無い席」の判定は、**`GhostSeats` が据わっていて、その席のセッションが無く、その席に切替の予約（`switch_in_flight`）が在る**ときだけ真にする。セッションの無い席は切替の `take_down` から `boot_into` までの間にしか生まれないので、この 3 つの論理積で他の道（席の表だけを据えた今の試験の足場を含む）の振る舞いを変えない。
 - 門 `boot_withheld_for_close(world, seat)` は、アプリの終わりの最中（`FirstExit` が在る・`SeatClosing.app_ending`）か、席の表が据わっていてその席が無い（降ろした）ときに真。`boot_target` は真なら `info!(event="ghost_switch_boot_withheld_for_close")` を残して起こさずに戻る。単独の席では `quit_app` の後に展開の終わりの知らせが同じ刻みや次の刻みで来ても起こさない（4.3）。複数の席では降ろした席を起こさない。
-- 展開の途中で終えたときの書庫・返信端の始末は、今の `install::desk::discard_for_exit`（終了の門）に任せる。名簿はすでに切替先へ書き換わっている（OPEN QUESTION 4）。
+- 展開の途中で終えたときの書庫・返信端の始末は、今の `install::desk::discard_for_exit`（終了の門）に任せる。名簿はすでに切替先へ書き換わっており、書き戻さない（次の起動は切替先で始める・設計討議で決定）。
 
 ## Requirements Traceability
 
