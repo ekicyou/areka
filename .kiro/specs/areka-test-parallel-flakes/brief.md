@@ -71,3 +71,9 @@
 - 揺れるテストの手当ては、テストの本質を外さない（期待を緩める・再試行で通すは取らない）。
 - 高負荷の再現は何度も回さない。2 回目からは赤の出たテストだけに絞る。再現の走行は排他テストの机を取って行う。
 - 実機・一時フォルダはワークツリーの `target\` の下だけ。
+
+## 申し送り（reactor-popup-menu より）
+
+- **変わった事実**: `reactor-popup-menu` の完了時の全体テストで、`crates/real-run-kit/tests/fake_mcp_test.rs` の `dropped_listener_is_unreachable` が 1 回だけ赤になった。偽の子が受け口を閉じた後の呼び出しが `McpError::Unreachable` でなく `Ok(ToolReply { text: "", is_error: false })` を返した。同じ crate だけを 3 回回し直して 3 回とも緑。
+- **見直しが要る論点**: この brief の Out に挙げた「`fake_mcp_test` の一度だけの赤」が再び出た。閉じた番号を並走するほかのテストの待ち受けが拾うと、つなぎが通って空の答えになる見込み（確かめていない）。Out のままにするか、この spec か別の小さな spec で扱うかを次の棚卸で決める。直すなら、閉じた受け口へのつなぎに空の答えが来たときの扱い（`real-run-kit` の呼び出しの側）か、偽の子が番号を手放さずにつなぎを断る形か。
+- **参照先**: `completed/reactor-popup-menu/tasks.md` の Implementation Notes の最後の行。
