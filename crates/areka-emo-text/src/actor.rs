@@ -133,6 +133,8 @@ pub struct ResolvedBalloonText {
     pub markers: ResolvedMarkerPlacement,
     /// 字の現れ方の場所の既定（キー `text_reveal`・台本の指示の無い字が描く時点で従う）。
     pub reveal: RevealMode,
+    /// 押し出された行の薄れ方（キー `text_scroll_out`）。
+    pub scroll_out: RevealMode,
 }
 
 impl ResolvedBalloonText {
@@ -164,7 +166,7 @@ pub struct ChoiceHitRow {
     pub label: String,
     /// 付随する引数（`\q` は第 3 引数以降・`\_a` は第 2 引数以降・不透明転写）。
     pub references: Vec<String>,
-    /// ヒット矩形（バルーン窓物理 px・スクロール committed 反映済み・[`HitRectPx`]）。
+    /// ヒット矩形（バルーン窓物理 px・スクロール committed 反映済み・文字の面で切ったもの・[`HitRectPx`]）。
     pub rect: HitRectPx,
 }
 

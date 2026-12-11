@@ -1,7 +1,7 @@
 //! 入れ物の形式・尺度と白の倍率・色を変えない描き・8 ビットへの直し（WARP）。
 
 use super::color::{ComposeMode, SurfaceTone, intermediate_format};
-use super::composite::SurfaceComposite;
+use super::composite::{SurfaceComposite, made};
 use super::visual::PxRect;
 use super::visual::emit_test_support::*;
 use crate::bindings::D2D_RECT_F;
@@ -157,6 +157,36 @@ fn copy_to_writes_scrgb_that_reads_back_as_todays_gamma_bytes() {
 }
 
 #[test]
+fn copy_after_the_container_grows_or_changes_mode_shows_the_current_bitmap() {
+    let mut comp = composed();
+    let at = POINT::default();
+    let first = draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, at));
+    pixel_near(&first, [0, 128, 0, 128], 1, 1);
+
+    let dc = warp_dc();
+    let before = comp.bitmap().clone();
+    comp.reuse((6, 6)).unwrap();
+    assert_ne!(comp.bitmap(), &before, "較正: 絵を伸ばして作り直す");
+    let red = solid(rect(4.0, 4.0, 6.0, 6.0), [0, 0, 255, 255]).command_list;
+    comp.compose(&dc, Matrix3x2::identity(), Some(red.get()), &[])
+        .unwrap();
+    let grown = draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, at));
+    pixel_near(&grown, [0, 0, 255, 255], 5, 5);
+    assert_eq!(grown.at(1, 1), CLEAR, "前の絵が残った");
+
+    comp.set_tone(SurfaceTone {
+        mode: ComposeMode::F16,
+        white_scale: 1.0,
+    })
+    .unwrap();
+    comp.compose(&dc, Matrix3x2::identity(), Some(red.get()), &[])
+        .unwrap();
+    let f16 = draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, at));
+    pixel_near(&f16, [0, 0, 255, 255], 5, 5);
+    assert_eq!(f16.at(1, 1), CLEAR);
+}
+
+#[test]
 fn copy_rect_to_writes_scrgb_inside_rect() {
     let comp = composed();
     let rect = PxRect {
@@ -203,6 +233,31 @@ fn lost_present_keeps_presented_false_until_next_copy() {
 }
 
 #[test]
+fn dropped_present_chain_is_made_again_by_the_next_copy() {
+    let comp = composed();
+    let at = POINT::default();
+    let first = draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, at));
+    assert!(comp.has_present_chain(), "較正: 写した後は効果の列を控える");
+
+    comp.drop_present_chain();
+    assert!(!comp.has_present_chain());
+    assert!(
+        !comp.present_lost(),
+        "捨てるだけでは写しを失った印を立てない"
+    );
+    let again = draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| comp.copy_to(dst, at));
+    assert!(comp.has_present_chain());
+    for y in 0..8 {
+        for x in 0..8 {
+            pixel_near(&again, first.at(x, y), x, y);
+        }
+    }
+
+    comp.lose_present(&windows_core::Error::from(E_FAIL));
+    assert!(!comp.has_present_chain(), "写しを失った道でも捨てる");
+}
+
+#[test]
 fn lost_present_wakes_the_next_frame() {
     let _guard = crate::ecs::world::TICK_WAKE_TEST_LOCK
         .lock()
@@ -216,5 +271,66 @@ fn lost_present_wakes_the_next_frame() {
         woke & flag,
         flag,
         "写しを失ったら GRAPHICS を立てるべき: {woke:#x}"
+    );
+}
+
+#[test]
+fn repeated_copies_make_no_effect_or_color_context_after_warm_up() {
+    let mut comp = composed();
+    let dc = warp_dc();
+    let list = solid(rect(0.0, 0.0, 3.0, 3.0), [255, 0, 0, 255]).command_list;
+    let copy = |comp: &SurfaceComposite, i: usize| {
+        let mut got = made::Made::default();
+        draw_to_linear_pixels(8, 8, Matrix3x2::identity(), |dst| {
+            (got, ()) = made::during(|| match i % 2 {
+                0 => comp.copy_to(dst, POINT::default()),
+                _ => comp.copy_rect_to(dst, px(1, 1, 3, 3), POINT { x: 2, y: 2 }),
+            });
+        });
+        got
+    };
+    assert_eq!(
+        copy(&comp, 0),
+        made::Made {
+            effects: 2,
+            color_contexts: 2,
+            ..Default::default()
+        },
+        "較正: 温めの写しで U8 の効果の列（色の変換と白の倍率・色の文脈 2 つ）を作る"
+    );
+    let mut steady = made::Made::default();
+    for i in 0..12 {
+        let white_scale = [1.0, 1.5, 0.75][i % 3];
+        comp.set_tone(SurfaceTone {
+            mode: ComposeMode::U8,
+            white_scale,
+        })
+        .unwrap();
+        comp.request_present();
+        let (m, ()) = made::during(|| {
+            comp.reuse([(4, 4), (3, 2)][i % 2]).unwrap();
+            comp.compose(&dc, Matrix3x2::identity(), Some(list.get()), &[])
+                .unwrap();
+        });
+        assert_eq!(m, made::Made::default(), "{i}: 大きさの内の使い回しと合成");
+        let m = copy(&comp, i);
+        steady.effects += m.effects;
+        steady.color_contexts += m.color_contexts;
+        steady.bitmaps += m.bitmaps;
+    }
+    assert!(!comp.present_lost());
+    assert_eq!(steady, made::Made::default(), "温めの後の写しは作らない");
+    comp.set_tone(SurfaceTone {
+        mode: ComposeMode::F16,
+        white_scale: 1.0,
+    })
+    .unwrap();
+    assert_eq!(
+        copy(&comp, 0),
+        made::Made {
+            effects: 1,
+            ..Default::default()
+        },
+        "較正: 色空間を替えた後の写しは F16 の列（白の倍率だけ）を作り直す"
     );
 }

@@ -131,8 +131,8 @@ fn manual_position_shifts_choice_hit_rows_by_the_lines_scrolled_back() {
     );
     let before = rt.choice_hit_rows(&actor).to_vec();
     assert_eq!(before.len(), LINES);
-    let pitch = before[1].rect.top - before[0].rect.top;
-    assert!(pitch > 0.0);
+    let visible = before.iter().filter(|r| r.rect.bottom > r.rect.top);
+    assert!(visible.count() >= 2, "見えている行が 2 行以上ある");
 
     assert_eq!(
         rt.scroll_manual_at(&place, ScrollDir::Older, 2),
@@ -142,11 +142,17 @@ fn manual_position_shifts_choice_hit_rows_by_the_lines_scrolled_back() {
     let after = rt.choice_hit_rows(&actor).to_vec();
     for (b, a) in before.iter().zip(&after) {
         assert_eq!(a.ordinal, b.ordinal);
-        let shift = a.rect.top - b.rect.top;
-        assert!(
-            (shift - 2.0 * pitch).abs() <= 1.0,
-            "2 行戻した分だけ下へずれる: shift={shift} pitch={pitch}"
+    }
+    // 文字の面で切った矩形なので、2 行戻すと各行は 2 行新しい行が居た所へそのまま入る。
+    for i in 0..LINES - 2 {
+        assert_eq!(
+            after[i].rect,
+            before[i + 2].rect,
+            "{i} 行目は 2 行戻した分だけ下へずれる"
         );
+    }
+    for a in &after[LINES - 2..] {
+        assert_eq!(a.rect.top, a.rect.bottom, "下へ押し出された行は空");
     }
 
     assert_eq!(

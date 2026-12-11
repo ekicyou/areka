@@ -26,6 +26,7 @@ bevy_tasks = "0.20"
 bevy_utils = "0.20"
 thiserror = "2"
 tracing = "0.1"
+tracing-core = "0.1.36"
 toml = "1"
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache"] }
 wintf-winmsg-executor = { version = "0.2.1", path = "crates/wintf-winmsg-executor" }

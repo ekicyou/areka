@@ -24,7 +24,7 @@ impl PxRect {
         }
     }
 
-    fn meets(&self, surface_size: (u32, u32)) -> bool {
+    pub(crate) fn meets(&self, surface_size: (u32, u32)) -> bool {
         let (w, h) = (surface_size.0 as i64, surface_size.1 as i64);
         (self.left as i64) < w && self.right > 0 && (self.top as i64) < h && self.bottom > 0
     }

@@ -137,9 +137,20 @@ pub fn request_close_all(world: &mut World, seat: GhostSeatId, scope: u32) {
             .collect(),
         None => vec![seat],
     };
+    if open.is_empty() {
+        tracing::info!(
+            event = "close_all_duplicate",
+            seat = %seat,
+            ghost = %seat_ghost_name(world, seat),
+            scope,
+            why = "no_open_seat",
+            "[seat_closing] 送り先の無い「すべて終了」を捨てる"
+        );
+        return;
+    }
     let reason = CloseReason::UserAll { scope };
     for target in open {
-        if in_seat_map::<MouseWiring>(world, target).is_none() {
+        if between_ghosts(world, target) || in_seat_map::<MouseWiring>(world, target).is_none() {
             close_unwired(world, target, scope, CloseScope::All);
         } else if send(world, target, reason) {
             accept(world, target, reason, scope);
@@ -152,6 +163,14 @@ pub fn is_closing(world: &World, seat: GhostSeatId) -> bool {
     world
         .get_resource::<SeatClosing>()
         .is_some_and(|c| c.contains(seat))
+}
+
+/// 切替の続きが、閉じた後の席を起こさないか（アプリの終わりの最中・席を降ろした後なら真）。
+pub(crate) fn boot_withheld_for_close(world: &World, seat: GhostSeatId) -> bool {
+    app_ending(world)
+        || world
+            .get_resource::<GhostSeatIndex>()
+            .is_some_and(|index| index.entity(seat).is_none())
 }
 
 /// アプリの終わりの最中を立てる（OS のセッションの終了を捌く前に呼ぶ）。
@@ -422,6 +441,13 @@ fn take_down_seat(
     }
 }
 
+fn between_ghosts(world: &World, seat: GhostSeatId) -> bool {
+    world
+        .get_non_send::<crate::ghost_session::GhostSeats>()
+        .is_some_and(|seats| seats.get(seat).is_none())
+        && crate::ghost_switch::switch_in_flight(world, seat).is_some()
+}
+
 fn release(world: &mut World, seat: GhostSeatId) -> Option<CloseScope> {
     let mut closing = world.get_resource_mut::<SeatClosing>()?;
     let at = closing.closing.iter().position(|&(s, _)| s == seat)?;
@@ -531,6 +557,10 @@ mod whole_end_tests;
 #[cfg(test)]
 #[path = "seat_closing_notice_tests.rs"]
 mod notice_tests;
+
+#[cfg(test)]
+#[path = "seat_closing_taskbar_tests.rs"]
+mod taskbar_tests;
 
 #[cfg(test)]
 #[path = "seat_running_race_tests.rs"]

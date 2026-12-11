@@ -1,10 +1,9 @@
 //! 写しの効果の列とガンマを外す・かける列を、全 256 段で color.rs の計算と比べる（WARP）。
 
 use super::color::{
-    ComposeMode, SurfaceTone, f16_to_f32, intermediate_format, linear_to_srgb, prepare_dc,
-    srgb_to_linear,
+    ComposeMode, f16_to_f32, intermediate_format, linear_to_srgb, prepare_dc, srgb_to_linear,
 };
-use super::color_effects::{degamma_image, present_image, regamma_image};
+use super::color_effects::{PresentChain, degamma_image, regamma_image};
 use super::composite::create_bitmap;
 use super::visual::emit_test_support::warp_dc;
 use crate::bindings::*;
@@ -159,8 +158,9 @@ fn assert_steps_within_abs(
 fn present_strip(mode: ComposeMode, white_scale: f32) -> (Vec<f32>, Vec<[f32; 4]>) {
     let dc = new_dc();
     let (strip, input) = gamma_strip(&dc, 1.0);
-    let out = present_image(&dc, &strip, SurfaceTone { mode, white_scale }).expect("写しの列");
-    (input, draw_and_read(&dc, &out))
+    let mut chain = PresentChain::new(&dc, mode).expect("写しの列");
+    let out = chain.image(&strip, white_scale).expect("写しの絵");
+    (input, draw_and_read(&dc, out))
 }
 
 #[test]

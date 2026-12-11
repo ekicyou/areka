@@ -45,6 +45,8 @@ mod composite_reuse_tests;
 #[cfg(test)]
 mod composite_scroll_tests;
 #[cfg(test)]
+mod composite_shift_work_tests;
+#[cfg(test)]
 mod composite_tests;
 #[cfg(test)]
 mod composite_tone_tests;

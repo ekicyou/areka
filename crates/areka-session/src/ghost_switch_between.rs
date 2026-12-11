@@ -68,6 +68,15 @@ pub(super) fn boot_or_hold(world: &mut World, plan: BootPlan) {
 /// 切替先が既定なら致命、そうでなければ既定へ戻す。
 fn boot_target(world: &mut World, plan: BootPlan) {
     let seat = plan.seat;
+    if crate::seat_closing::boot_withheld_for_close(world, seat) {
+        tracing::info!(
+            event = "ghost_switch_boot_withheld_for_close",
+            seat = %seat,
+            ghost = %plan.name,
+            "席が降りたかアプリが終わる最中なので切替先を起こさない"
+        );
+        return;
+    }
     if boot_into(world, seat, plan.closed, plan.ghost, plan.origin) {
         crate::seat_arrival::on_seat_booted(world, seat, plan.arrival);
         areka_runtime::shell_carry::hand_over(world, Some(seat), plan.carry);

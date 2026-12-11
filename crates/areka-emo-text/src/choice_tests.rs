@@ -508,6 +508,114 @@ fn to_window_physical_adds_the_box_origin_before_scaling() {
     );
 }
 
+fn hit_row(left: f32, top: f32, right: f32, bottom: f32) -> CanvasHitRow {
+    CanvasHitRow {
+        ordinal: 0,
+        rect: LineRect {
+            left,
+            top,
+            right,
+            bottom,
+        },
+    }
+}
+
+/// 送りで文字の領域の外へ出た部分は文字が描かれない。矩形は文字の面（領域 × k）で切る。
+/// 領域 (36,46)-(356,168)・k=1.25 → 面は x 45..445・y 57.5..210。
+#[test]
+fn to_window_physical_clips_a_horizontal_row_to_the_text_area() {
+    let region = region(36, 46, 356, 168);
+    let contract = ScaleContract::new(1.25, None);
+    let map = |row: &CanvasHitRow, committed| {
+        to_window_physical(
+            row,
+            &region,
+            WritingMode::HorizontalTb,
+            committed,
+            &contract,
+            (0.0, 0.0),
+        )
+    };
+    // 上へ送られて上端が面の外（y 37.5..87.5）→ 上辺で切る。
+    assert_eq!(
+        map(&hit_row(10.0, 0.0, 30.0, 40.0), -20),
+        HitRectPx {
+            left: 57.5,
+            top: 57.5,
+            right: 82.5,
+            bottom: 87.5
+        }
+    );
+    // 下端と行内の右端が面の外（y 195..220・x 57.5..545）→ 下辺と右辺で切る。
+    assert_eq!(
+        map(&hit_row(10.0, 110.0, 400.0, 130.0), 0),
+        HitRectPx {
+            left: 57.5,
+            top: 195.0,
+            right: 445.0,
+            bottom: 210.0
+        }
+    );
+    // 丸ごと面の外（y −42.5..7.5）→ 空の矩形。
+    let gone = map(&hit_row(10.0, 0.0, 30.0, 40.0), -100);
+    assert_eq!(gone.top, gone.bottom, "丸ごと外の行は空: {gone:?}");
+}
+
+/// 縦書きはブロック軸が x。送りで右へ出た部分を面の右辺（445）で切る。
+#[test]
+fn to_window_physical_clips_a_vertical_row_to_the_text_area() {
+    let region = region(36, 46, 356, 168);
+    let contract = ScaleContract::new(1.25, None);
+    let map = |row: &CanvasHitRow, committed| {
+        to_window_physical(
+            row,
+            &region,
+            WritingMode::VerticalRl,
+            committed,
+            &contract,
+            (0.0, 0.0),
+        )
+    };
+    // x 427.5..452.5 → 右辺で切る・y 70..95 は面の中。
+    assert_eq!(
+        map(&hit_row(290.0, 10.0, 310.0, 30.0), 20),
+        HitRectPx {
+            left: 427.5,
+            top: 70.0,
+            right: 445.0,
+            bottom: 95.0
+        }
+    );
+    // x 460..485 → 丸ごと外で空。
+    let gone = map(&hit_row(300.0, 10.0, 320.0, 30.0), 40);
+    assert_eq!(gone.left, gone.right, "丸ごと外の行は空: {gone:?}");
+}
+
+/// 箱の文字の面は箱の位置ぶんずれた所にある。切る範囲も `(箱の位置 + 領域) × k`。
+/// 箱 (100,7)・k=2 → 面は x 272..912・y 106..350。
+#[test]
+fn to_window_physical_clips_to_the_text_area_of_the_box() {
+    let region = region(36, 46, 356, 168);
+    let contract = ScaleContract::new(2.0, None);
+    // y 86..126 → 箱の面の上辺 106 で切る（箱の位置を足さない 92 では切れない）。
+    assert_eq!(
+        to_window_physical(
+            &hit_row(10.0, 0.0, 30.0, 20.0),
+            &region,
+            WritingMode::HorizontalTb,
+            -20,
+            &contract,
+            (100.0, 7.0)
+        ),
+        HitRectPx {
+            left: 292.0,
+            top: 106.0,
+            right: 332.0,
+            bottom: 126.0
+        }
+    );
+}
+
 // ── 行ごとの帯（line_bands のブロック軸） ──
 
 /// 行ごとに丈が違う——帯の基準は**その行に置かれた最も大きい em**（行矩形のブロック軸寸）で、

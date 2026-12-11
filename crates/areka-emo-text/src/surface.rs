@@ -223,6 +223,13 @@ impl TextSurface {
         }
     }
 
+    /// 行の節の同期の部品の読み口。
+    pub(crate) fn lines(&self) -> &LineNodes {
+        match &self.kind {
+            Kind::Slot(lines) | Kind::Box(lines, _) => lines,
+        }
+    }
+
     /// 送りの節と行の節の同期の部品。
     pub(crate) fn lines_mut(&mut self) -> &mut LineNodes {
         match &mut self.kind {

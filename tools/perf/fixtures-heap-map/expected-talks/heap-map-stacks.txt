@@ -1,0 +1,17 @@
+stack 0 class=external-thread name=igd10umt64xe.dll!0x00007ffb11112222
+  ntdll.dll!RtlAllocateHeap
+  igd10umt64xe.dll!0x00007ffb11112222
+  d3d11.dll!CContext::Flush
+  kernel32.dll!BaseThreadInitThunk
+stack 1 class=areka name=areka.exe!areka_seriko::looper::LoopRuntime::on_tick
+  ntdll.dll!RtlAllocateHeap
+  areka.exe!alloc::raw_vec::finish_grow
+  areka.exe!areka_seriko::looper::LoopRuntime::on_tick
+  areka.exe!main
+stack 2 class=areka-called name=areka.exe!windows_bindings::bindings::ID2D1DeviceContext::CreateBitmap
+  ntdll.dll!RtlAllocateHeap
+  ucrtbase.dll!malloc
+  d2d1.dll!D2DDevice::CreateThing
+  areka.exe!windows_bindings::bindings::ID2D1DeviceContext::CreateBitmap
+  areka.exe!wintf::ecs::graphics::composite::SurfaceComposite::present
+  areka.exe!main

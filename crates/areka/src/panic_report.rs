@@ -102,6 +102,11 @@ pub(crate) fn write_report(
 
 /// ファイルを書き、error の記録を残す（受け手の本体・試験からも呼ぶ）。
 pub(crate) fn record_panic(dir: &Path, report: &PanicReport, backtrace: &dyn Display) {
+    if areka_session::log_history::inside_layers() {
+        // 層の中で error! を出すと同じ層へ再入するので、知らせのファイルだけ残す。
+        let _ = write_report(dir, report, backtrace);
+        return;
+    }
     let location = report.location.as_deref().unwrap_or("<unknown>");
     match write_report(dir, report, backtrace) {
         Ok(path) => tracing::error!(
@@ -126,3 +131,7 @@ pub(crate) fn record_panic(dir: &Path, report: &PanicReport, backtrace: &dyn Dis
 #[cfg(test)]
 #[path = "panic_report_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "panic_report_reentry_tests.rs"]
+mod reentry_tests;

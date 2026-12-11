@@ -370,6 +370,10 @@ pub fn derive_hit_rows(
 /// - `origin`＝場所の左上の窓の中の位置（image px）。箱はシェルの窓の中の箱の置き場所（X,Y）、
 ///   普通のバルーンは (0,0)。領域の原点と同じく ×k の前に足す（箱の面の装着位置
 ///   `(箱の X + 領域の左, 箱の Y + 領域の上) × k` と同源）。
+///
+/// 結果は文字の面（`(origin + validrect) × k`・送りでは動かない）で切る。送りで面の外へ出た
+/// 部分は文字が描かれないので当たらない。丸ごと外の行は空の矩形（幅か高さが 0）になり、
+/// 半開区間の判定には当たらない（行は列から外さない）。
 pub fn to_window_physical(
     row: &CanvasHitRow,
     region: &TextRegion,
@@ -382,7 +386,7 @@ pub fn to_window_physical(
     let committed = committed as f32;
     let (ox, oy) = (origin.0 + region.left(), origin.1 + region.top());
     let r = &row.rect;
-    match mode {
+    let raw = match mode {
         WritingMode::HorizontalTb => HitRectPx {
             left: (ox + r.left) * k,
             top: (oy + r.top) * k + committed,
@@ -395,6 +399,15 @@ pub fn to_window_physical(
             right: (ox + r.right) * k + committed,
             bottom: (oy + r.bottom) * k,
         },
+    };
+    let (x0, x1) = (ox * k, (origin.0 + region.right()) * k);
+    let (y0, y1) = (oy * k, (origin.1 + region.bottom()) * k);
+    // `clamp` は潰れた領域（下限 > 上限）や非数で panic するので max/min で切る。
+    HitRectPx {
+        left: raw.left.max(x0).min(x1),
+        top: raw.top.max(y0).min(y1),
+        right: raw.right.max(x0).min(x1),
+        bottom: raw.bottom.max(y0).min(y1),
     }
 }
 

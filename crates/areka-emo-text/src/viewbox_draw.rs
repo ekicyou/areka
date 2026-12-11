@@ -58,6 +58,8 @@ mod glyphs;
 pub(crate) mod nodes;
 #[path = "viewbox_draw_record.rs"]
 mod record;
+#[path = "viewbox_draw_scroll_fade.rs"]
+mod scroll_fade;
 pub(crate) use record::RecordScratch;
 #[path = "viewbox_draw_render.rs"]
 mod render;
@@ -272,6 +274,11 @@ impl ViewboxExecutor {
         self.planner.scroll_state()
     }
 
+    /// 消去の要求が立っているか（覚えた行の鍵を忘れる印は含まない）。
+    pub(crate) fn clear_requested(&self) -> bool {
+        self.planner.clear_pending()
+    }
+
     /// 消去の要求か、覚えた行の鍵を忘れる印が残っているか（次の同期が全部の行を記録し直す）。
     pub(crate) fn clear_pending(&self) -> bool {
         self.planner.clear_pending() || self.forget_lines
@@ -390,12 +397,20 @@ mod line_gap_band_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_nodes_tests.rs"]
 mod nodes_tests;
+
+#[cfg(test)]
+#[path = "viewbox_draw_nodes_scroll_fade_tests.rs"]
+mod nodes_scroll_fade_tests;
+
 #[cfg(test)]
 #[path = "viewbox_draw_record_tests.rs"]
 mod record_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_rig_tests.rs"]
 mod rig_tests;
+#[cfg(test)]
+#[path = "viewbox_draw_scroll_fade_tests.rs"]
+mod scroll_fade_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_sync_tests.rs"]
 mod sync_tests;

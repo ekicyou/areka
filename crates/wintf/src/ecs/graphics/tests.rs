@@ -102,7 +102,7 @@ mod graphics_core_tests {
 // 入れ物の寿命: 描画面の入れ替え（大きさの変化）と放し（持ち主から外れる・
 // 装置の失い。どちらも `clear` を通る）の後に入れ物が残らない。
 #[cfg(test)]
-mod surface_composite_lifetime_tests {
+pub(crate) mod surface_composite_lifetime_tests {
     use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
     use crate::bindings::{DirectXAlphaMode, DirectXPixelFormat};
     use crate::bindings::{ICompositionSurface, Size};
@@ -114,7 +114,7 @@ mod surface_composite_lifetime_tests {
     use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
     use windows_core::Interface;
 
-    fn make_surface(
+    pub(crate) fn make_surface(
         resource: &WucGraphicsResource,
         w: u32,
         h: u32,

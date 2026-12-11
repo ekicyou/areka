@@ -5,13 +5,16 @@
     python tools/perf/heap_map_selftest.py
 
 xperf は使わない。入口のケースだけ `target\\perf-loop-tmp\\` の下に dumper の断片を書いて読ませる。
-各ケースは `run_cases(failures)` に並び、違いを `failures` へ足す。
+各ケースは `run_cases(failures)` に並び、違いを `failures` へ足す。`main` はトークの読みの自己試験
+（`heap_talks_selftest.run_cases`）も続けて回す。
 """
 
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from unittest import mock
 
@@ -54,8 +57,8 @@ def _extend(t_ms: float, addr: int, size: int) -> list[DumperEvent]:
     return [_ev("HeapExtend", t_ms, TID_UI, Address=hex(addr), CommittedSize=hex(size))]
 
 
-def _build(events: list[DumperEvent]) -> HeapMap:
-    hm = HeapMap()
+def _build(events: list[DumperEvent], **kwargs: Sequence[float]) -> HeapMap:
+    hm = HeapMap(**kwargs)
     for event in events:
         hm.apply(event)
     return hm
@@ -185,10 +188,59 @@ def case_classify(ng: list[str]) -> None:
 def case_fold_after_free(ng: list[str]) -> None:
     """解放した塊は経路の行を捨て、名前と種別だけを持ち続ける。"""
     hm = _build(_one_step_events())
-    _check(ng, "fold.freed_frames", [(r.address, r.frames is None) for r in hm._kept], [(0x10020, False), (0x10200, True)])
+    _check(ng, "fold.freed_frames", [(r.address, r.frames, r.stack_id is not None) for r in hm._kept],
+           [(0x10020, None, True), (0x10200, None, True)])
     freed = [b for b in hm.steps(5.0)[0].occupants if b.free_ms is not None]
     _check(ng, "fold.freed_block", [(b.path, b.path_class) for b in freed],
            [("igd10umt64xe.dll!0x00007ffb11112222", PathClass.EXTERNAL_THREAD)])
+
+
+def case_stack_table(ng: list[str]) -> None:
+    """同じ並びは経路の表の同じ番号。解放した新しい範囲の塊は経路を番号だけで持ち、範囲の外の確保にも経路が結ばれる。"""
+    events = (_alloc(10, TID_UI, 0x1000, 0x40, RUST_STACK)
+              + _extend(1000, 0x10000, 0x10000)
+              + _alloc(1100, TID_UI, 0x10020, 0x100, RUST_STACK)
+              + _alloc(1200, TID_DRIVER, 0x10200, 0x80, DRIVER_STACK)
+              + _alloc(1300, TID_UI, 0x10400, 0x80, RUST_STACK)
+              + _free(1500, TID_UI, 0x10020) + _free(1500, TID_DRIVER, 0x10200) + _free(1600, TID_UI, 0x10400))
+    hm = _build(events)
+    table = hm.stacks
+    kept = {r.address: r for r in hm._kept}
+    _check(ng, "stacks.freed_frames", [kept[a].frames for a in (0x10020, 0x10200, 0x10400)], [None, None, None])
+    sid = kept[0x10020].stack_id
+    _check(ng, "stacks.same_id", (kept[0x10400].stack_id, table.intern(list(RUST_STACK))), (sid, sid))
+    _check(ng, "stacks.other_id", kept[0x10200].stack_id != sid, True)
+    _check(ng, "stacks.frames", (table.frames(sid), table.frames(kept[0x10200].stack_id)), (RUST_STACK, DRIVER_STACK))
+    _check(ng, "stacks.name", table.name(sid), ("areka.exe!areka_seriko::looper::LoopRuntime::on_tick", PathClass.AREKA))
+    _check(ng, "stacks.outside_range", table.frames(hm._live[0x1000].stack_id), RUST_STACK)
+
+
+def case_stack_resolver(ng: list[str]) -> None:
+    """名前は読み終えた後に渡した解き手を通して付き、種別は像の名だけで決まる。生きている塊の経路も解き手に渡る。"""
+    raw = ("ntdll.dll!RtlAllocateHeap", "areka.exe!0x00007ff700001000", "areka.exe!main")
+    outside = ("ntdll.dll!RtlAllocateHeap", "areka.exe!0x00007ff700002000", "areka.exe!main")
+    names = {"areka.exe!0x00007ff700001000": "areka.exe!areka::talk::run",
+             "areka.exe!0x00007ff700002000": "areka.exe!areka::outside",
+             "ntdll.dll!RtlAllocateHeap": "d2d1.dll!Resolved"}
+    seen: list[str] = []
+
+    def resolve(frames: Sequence[str]) -> dict[str, str]:
+        seen.extend(frames)
+        return {f: names[f] for f in frames if f in names}
+
+    events = (_alloc(10, TID_DRIVER, 0x1000, 0x40, outside)
+              + _extend(1000, 0x10000, 0x10000) + _alloc(1100, TID_UI, 0x10020, 0x10, raw))
+    _check(ng, "resolver.before", [(b.path, b.path_class) for b in _build(events).steps(5.0)[0].pins],
+           [("areka.exe!main", PathClass.AREKA)])
+    hm = _build(events)
+    hm.set_resolver(resolve)
+    _check(ng, "resolver.live_pin", [(b.path, b.path_class) for b in hm.steps(5.0)[0].pins],
+           [("areka.exe!areka::talk::run", PathClass.AREKA)])
+    _check(ng, "resolver.outside_passed", "areka.exe!0x00007ff700002000" in seen, True)
+    _check(ng, "resolver.outside_name", hm.stacks.name(hm._live[0x1000].stack_id),
+           ("areka.exe!areka::outside", PathClass.AREKA))
+    sid = hm.stacks.intern(raw)
+    _check(ng, "resolver.frames", hm.stacks.frames(sid), ("d2d1.dll!Resolved", "areka.exe!areka::talk::run", "areka.exe!main"))
 
 
 def case_no_stack(ng: list[str]) -> None:
@@ -240,6 +292,115 @@ def case_deterministic(ng: list[str]) -> None:
             ng.append(f"render_pins: {want!a} missing in {pins!a}")
     if "LIVE" not in texts[0][0] or "1500" not in texts[0][0]:
         ng.append(f"render_steps: live / freed blocks missing in {texts[0][0]!a}")
+
+
+def case_prewindow_frees(ng: list[str]) -> None:
+    """知らない番地の HeapFree は数に入り量を変えない。知らない古い番地の HeapRealloc は OldSize を量から引く。"""
+    events = (_alloc(100, TID_UI, 0x1000, 0x400, RUST_STACK)
+              + _free(200, TID_UI, 0x9000)
+              + [_ev("HeapRealloc", 300, TID_UI, NewAddress=hex(0x2000), OldAddress=hex(0x8000),
+                     NewSize=hex(0x800), OldSize=hex(0x1000))]
+              + _stack(300, TID_UI, RUST_STACK))
+    hm = _build(events)
+    _check(ng, "prewindow.frees", hm.prewindow_frees(), heap_map.PrewindowFrees(2, 1, 0x1000))
+    _check(ng, "prewindow.live_kb", [hm.live_kb_at(t) for t in (100, 200, 300)], [1.0, 1.0, -1.0])
+    _check(ng, "prewindow.last_event_ms", hm.last_event_ms(), 300)
+    _check(ng, "prewindow.none", _build(_one_step_events()).prewindow_frees(), heap_map.PrewindowFrees(0, 0, 0))
+
+
+def case_survivors(ng: list[str]) -> None:
+    """範囲の外の確保も経路つきで生き残りに出て、範囲の中の留め具はすべて生き残りに含まれる。"""
+    events = (_alloc(10, TID_UI, 0x1000, 0x40, RUST_STACK)
+              + _alloc(20, TID_DRIVER, 0x3000, 0x20, DRIVER_STACK)
+              + _free(30, TID_DRIVER, 0x3000)
+              + _extend(1000, 0x10000, 0x10000)
+              + _alloc(1100, TID_UI, 0x10020, 0x100, RUST_STACK)
+              + _alloc(1200, TID_DRIVER, 0x10200, 0x80, DRIVER_STACK)
+              + [_ev("HeapAlloc", 1200, TID_UI, Address=hex(0x10100), Size=hex(0x10))]
+              + _free(1500, TID_DRIVER, 0x10200))
+    for resolved in (False, True):
+        hm = _build(events)
+        if resolved:
+            hm.set_resolver(lambda frames: {})
+        got = hm.survivors()
+        sid = hm.stacks.intern(list(RUST_STACK))
+        name = "areka.exe!areka_seriko::looper::LoopRuntime::on_tick"
+        _check(ng, f"survivors.{resolved}", got,
+               [heap_map.Survivor(0x1000, 0x40, TID_UI, 10, sid, name, PathClass.AREKA, False),
+                heap_map.Survivor(0x10020, 0x100, TID_UI, 1100, sid, name, PathClass.AREKA, True),
+                heap_map.Survivor(0x10100, 0x10, TID_UI, 1200, None, "(no stack)", PathClass.UNKNOWN, True)])
+        pins = {b.address for s in hm.steps(5.0) for b in s.pins}
+        _check(ng, f"survivors.pins_included.{resolved}", pins <= {s.address for s in got if s.in_new_range}, True)
+        _check(ng, f"survivors.matches_live.{resolved}", sorted(s.address for s in got), sorted(hm._live))
+
+
+def case_draw_marks(ng: list[str]) -> None:
+    """描画の API の像の外側に areka.exe のフレームを持つ確保だけが目印。外のスレッドと内側だけの areka は目印でない。"""
+    graphics_outside = ("ntdll.dll!RtlAllocateHeap", "d3d11.dll!0x00007ffb33334444", "kernel32.dll!BaseThreadInitThunk")
+    areka_inside = ("ntdll.dll!RtlAllocateHeap", "areka.exe!areka::callback", "dxgi.dll!0x00007ffb55556666",
+                    "kernel32.dll!BaseThreadInitThunk")
+    events = (_alloc(50, TID_DRIVER, 0x5000, 0x20, graphics_outside)
+              + _alloc(60, TID_DRIVER, 0x5100, 0x20, areka_inside)
+              + _alloc(100, TID_UI, 0x1000, 0x40, CALLED_STACK)
+              + _alloc(200, TID_UI, 0x2000, 0x40, RUST_STACK)
+              + _free(250, TID_UI, 0x1000)
+              + _alloc(300, TID_DRIVER, 0x3000, 0x40, CALLED_STACK))
+    hm = _build(events)
+    sid = hm.stacks.intern(list(CALLED_STACK))
+    _check(ng, "draw_marks", hm.draw_marks(),
+           [heap_map.DrawMark(100, TID_UI, sid), heap_map.DrawMark(300, TID_DRIVER, sid)])
+    _check(ng, "draw_marks.images", heap_map.GRAPHICS_IMAGES,
+           frozenset({"d2d1.dll", "d3d11.dll", "dxgi.dll", "dcomp.dll"}))
+
+
+def case_live_snapshots(ng: list[str]) -> None:
+    """控えの時刻を越えた出来事の前に、生きている塊を経路の表の番号ごとの数と量へまとめる（経路なしは -1）。"""
+    events = (_alloc(100, TID_UI, 0x1000, 0x40, RUST_STACK)
+              + [_ev("HeapAlloc", 120, TID_DRIVER, Address=hex(0x4000), Size=hex(0x10))]
+              + _alloc(150, TID_UI, 0x1100, 0x30, RUST_STACK)
+              + _alloc(200, TID_UI, 0x2000, 0x20, CALLED_STACK)
+              + _free(220, TID_UI, 0x1000) + _free(220, TID_UI, 0x1100)
+              + _alloc(300, TID_UI, 0x3000, 0x20, RUST_STACK))
+    hm = _build(events, snapshot_ms=(250, 150))
+    rust, called = hm.stacks.intern(list(RUST_STACK)), hm.stacks.intern(list(CALLED_STACK))
+    _check(ng, "snapshots", hm.live_snapshots(),
+           [heap_map.LiveSnapshot(150, {rust: (2, 0x70), -1: (1, 0x10)}),
+            heap_map.LiveSnapshot(250, {called: (1, 0x20), -1: (1, 0x10)})])
+    _check(ng, "snapshots.none", _build(events).live_snapshots(), [])
+    plain, snap = _build(_one_step_events()), _build(_one_step_events(), snapshot_ms=(1100, 1300))
+    _check(ng, "snapshots.same_texts",
+           [(heap_map.render_steps(h.steps(5.0)), heap_map.render_pins(h.steps(5.0)), heap_map.render_extents(h, [1]))
+            for h in (snap,)],
+           [(heap_map.render_steps(plain.steps(5.0)), heap_map.render_pins(plain.steps(5.0)),
+             heap_map.render_extents(plain, [1]))])
+
+
+def case_marker_times(ng: list[str]) -> None:
+    """名前を解いた後の判定に合う経路から、トークごとに最初の確保の時刻を 1 つ（無いトークは None）。"""
+    raw = ("ntdll.dll!RtlAllocateHeap", "areka.exe!0x00007ff700003000", "areka.exe!main")
+    named = ("ntdll.dll!RtlAllocateHeap", "areka.exe!areka::shiori::take_script", "areka.exe!main")
+
+    def is_marker(frames: Sequence[str]) -> bool:
+        return "areka.exe!areka::shiori::take_script" in frames
+
+    def events(script: tuple[str, ...]) -> list[DumperEvent]:
+        return (_alloc(500, TID_UI, 0x1000, 0x10, script)
+                + _alloc(1100, TID_UI, 0x1100, 0x10, RUST_STACK)
+                + _alloc(1200, TID_UI, 0x1200, 0x10, script)
+                + _alloc(1250, TID_DRIVER, 0x1300, 0x10, script)
+                + _free(1260, TID_DRIVER, 0x1300)
+                + _alloc(1300, TID_UI, 0x1700, 0x10, script)
+                + _alloc(2500, TID_UI, 0x1400, 0x10, RUST_STACK)
+                + _alloc(3050, TID_UI, 0x1500, 0x10, script)
+                + _alloc(3100, TID_DRIVER, 0x1600, 0x10, script))
+
+    starts = (1000, 2000, 3000)
+    hm = _build(events(raw), talk_starts_ms=starts)
+    hm.set_resolver(lambda frames: {"areka.exe!0x00007ff700003000": "areka.exe!areka::shiori::take_script"})
+    _check(ng, "marker_times.resolved", hm.marker_times(is_marker), [1200, None, 3050])
+    _check(ng, "marker_times.named", _build(events(named), talk_starts_ms=starts).marker_times(is_marker),
+           [1200, None, 3050])
+    _check(ng, "marker_times.no_talks", _build(events(named)).marker_times(is_marker), [])
 
 
 HEADER_ALLOC = ("              HeapAlloc,  TimeStamp,     Process Name ( PID),   ThreadID,         HeapHandle,"
@@ -539,11 +700,78 @@ def case_fixtures(ng: list[str]) -> None:
                (0, True, True))
 
 
+TALKS_RESULT = ("HEAP-MAP RESULT code=0 steps=1 areka_steps=1 external_steps=0 unpinned_steps=0 no_stack_steps=0 "
+                "lost_buffers=0 lost_events=0 missing=none no_stack_mode=0 talks=5 survivors=8 growing_groups=1 "
+                "growing_live_groups=1 growing_areka_groups=2 high_water_groups=1 prewindow_frees=2 "
+                "prewindow_frees_unknown=2 read_sec=-")
+
+
+def _no_read_sec(data: bytes) -> bytes:
+    """`read_sec` は読みにかかった秒なので、期待の文字では `-` に置く。"""
+    return re.sub(rb"read_sec=[0-9.]+", b"read_sec=-", data)
+
+
+def _talks_run(entry, out: Path, run: str, stats: str = "tracestats-start.txt",
+               extra: Sequence[str] = ()) -> tuple[int, str]:
+    code, stdout, _err = invoke(entry.main, ["--dump", str(FIXTURES / "talks.dump.txt"), "--tracestats",
+                                             str(FIXTURES / stats), "--out", str(out),
+                                             "--run-dir", str(FIXTURES / run), *extra], 9)
+    return code, _no_read_sec(_result_line(stdout).partition(" out=")[0].encode()).decode()
+
+
+def case_fixtures_talks(ng: list[str]) -> None:
+    entry = _load_entry()
+    expected = FIXTURES / "expected-talks"
+    with work_dir("heap-map-talks-") as root:
+        out = root / "ok"
+        _check(ng, "talks.result", _talks_run(entry, out, "talks-run"), (0, TALKS_RESULT))
+        _check(ng, "talks.files", sorted(p.name for p in out.iterdir()) if out.is_dir() else [],
+               sorted(p.name for p in expected.iterdir()))
+        for want in sorted(expected.iterdir()):
+            got = _no_read_sec((out / want.name).read_bytes()) if (out / want.name).is_file() else None
+            _check(ng, f"talks.{want.name}", got, want.read_bytes())
+
+        out = root / "plain"
+        code, line = _fixture_run(entry, FIXTURES / "talks.dump.txt", FIXTURES / "tracestats-start.txt", out)
+        _check(ng, "talks.plain.result", (code, line.endswith(" no_stack_mode=0")), (0, True))
+        _check(ng, "talks.plain.files", sorted(p.name for p in out.iterdir()), sorted(entry.OUTPUT_FILES))
+        for name in (entry.STEPS_FILE, entry.PINS_FILE, entry.EXTENTS_FILE):
+            _check(ng, f"talks.plain.{name}", (out / name).read_bytes(), (expected / name).read_bytes())
+
+        out = root / "shifted"
+        code, _line = _talks_run(entry, out, "talks-run-shifted")
+        survivors = (out / entry.SURVIVORS_FILE).read_text(encoding="utf-8") if out.is_dir() else ""
+        _check(ng, "talks.shifted.alignment", (code, " source=tracestats+marker " in survivors,
+                                               " offset_ms=2200.000" in survivors), (0, True, True))
+        _check(ng, "talks.shifted.starts",
+               re.findall(r"^cycle [1-9]\d* .*? start_ms=(\S+)", survivors, re.MULTILINE),
+               ["10200.000", "20200.000", "30200.000", "40200.000", "50200.000"])
+
+        def cycles(path: Path) -> list[str]:
+            text = path.read_text(encoding="utf-8") if path.is_file() else ""
+            return [re.sub(r" stacks=\S+", "", s) for s in text.splitlines() if s.startswith("group ")]
+
+        _check(ng, "talks.shifted.cycles", cycles(out / entry.TALKS_FILE), cycles(expected / entry.TALKS_FILE))
+
+        for case, run, stats, missing in (("no_start", "talks-run", "tracestats-no-start.txt", "etl_start_time"),
+                                          ("bad_time", "talks-run-bad-time", "tracestats-start.txt",
+                                           "time_alignment")):
+            out = root / case
+            code, line = _talks_run(entry, out, run, stats)
+            _check(ng, f"talks.{case}", (code, line.endswith(f" missing={missing} no_stack_mode=0"), out.exists()),
+                   (4, True, False))
+        out = root / "with-no-stack"
+        code, _line = _talks_run(entry, out, "talks-run", extra=("--no-stack",))
+        _check(ng, "talks.run_dir_no_stack", (code, out.exists()), (3, False))
+
+
 def run_cases(ng: list[str]) -> None:
     for case in (case_one_step, case_unpinned_after_free, case_external_only, case_areka_called, case_empty_step,
                  case_step_grouping, case_realloc, case_extents_and_live, case_classify, case_deterministic,
                  case_parse_line, case_heap4_extents, case_stack_matching, case_fold_after_free, case_no_stack,
-                 case_extend_offset, case_free_clears_stack, case_add_stack_matches_apply, case_entry, case_fixtures):
+                 case_extend_offset, case_free_clears_stack, case_add_stack_matches_apply, case_stack_table,
+                 case_stack_resolver, case_prewindow_frees, case_survivors, case_draw_marks, case_live_snapshots,
+                 case_marker_times, case_entry, case_fixtures, case_fixtures_talks):
         try:
             case(ng)
         except Exception as exc:  # noqa: BLE001
@@ -551,8 +779,11 @@ def run_cases(ng: list[str]) -> None:
 
 
 def main() -> int:
+    import heap_talks_selftest
+
     failures: list[str] = []
     run_cases(failures)
+    heap_talks_selftest.run_cases(failures)
     for item in failures:
         sys.stderr.write(f"[selftest] NG {item}\n")
     print(f"HEAP-MAP selftest code={1 if failures else 0} ng={len(failures)}")
