@@ -95,7 +95,7 @@ areka 本体が落ちたとき、開発者と利用者が落ちた理由を知�
 **Objective:** As an areka の開発者, I want この直しが受け手と層の入口に閉じること, so that 同じウェーブのほかの spec と触る所が重ならず、依存も変わらない
 
 #### Acceptance Criteria
-1. The areka ワークスペース shall 依存のクレートを足さず、`Cargo.toml` と `Cargo.lock` に触らない。
+1. The areka ワークスペース shall 新しいクレートを足さない。`Cargo.toml` と `Cargo.lock` の変更は、すでに間接の依存として入っている `tracing-core` 0.1.36 を直の依存に上げる分（ワークスペースの表の 1 行・`areka-session` の 1 行・`Cargo.lock` の `areka-session` の依存の 1 項目）だけに限る（包みが `current_span` の戻り値 `tracing_core::span::Current` に名前を付けるため。`tracing` も `tracing-subscriber` もこの型を出さない）。
 2. The areka ワークスペース shall 触るファイルを `crates/areka/src/panic_report.rs` とその兄弟のテスト、層の入口の印のための `crates/areka-session/src/log_history.rs` とその兄弟のテスト（上限の試験 `log_history_cap_tests.rs` ほか）に限る。
 3. The areka ワークスペース shall 本体の `main.rs` の panic の受け手を据える順（ログの出口より先）を変えない。
 4. The areka ワークスペース shall 記録の層の働き（Boundary Context の Out of scope に挙げたもの）を変えず、`log_history` の今の試験を緑のまま保つ。

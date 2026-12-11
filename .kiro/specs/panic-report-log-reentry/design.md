@@ -38,7 +38,7 @@
 ### Allowed Dependencies
 - `std`・`tracing`（`tracing-core` の `Subscriber` の型を含む）・`tracing-subscriber`（`registry`・`fmt`・`EnvFilter`・`Layer`）。どれも今の依存。
 - `areka` → `areka-session`（今の本番の依存）。試験は `areka-session` の `test-support`（今の dev の依存の機能）・`temp-path-kit`・`log-capture-kit`（今の dev の依存）。
-- 新しいクレート・新しい機能・`Cargo.toml`／`Cargo.lock` の変更は無し。
+- 新しいクレート・新しい機能は無し。`tracing-core` 0.1.36（すでに間接の依存）を直の依存に上げる（ワークスペースの表と `areka-session` の `Cargo.toml` に 1 行ずつ・`Cargo.lock` は `areka-session` の依存の 1 項目）。`Marked` の `current_span` の戻り値 `tracing_core::span::Current` は `tracing` にも `tracing-subscriber` にも出ていないため。
 
 ### Revalidation Triggers
 - `tracing-core` の版上げ（`Subscriber` に既定の実装つきのメソッドが増えると、`Marked` が転送せず黙って既定の振る舞いになる）。`/update` で版を上げるときは `Subscriber` のメソッドの一覧を `Marked` と突き合わせ直す。
@@ -97,7 +97,7 @@ graph TB
 - `crates/areka-session/src/log_history_inside_tests.rs` — 印の単体の試験と、包みの転送（`downcast_raw`・`max_level_hint`）の試験。
 - `crates/areka/src/panic_report_reentry_tests.rs` — 試験だけの panic する層 `BrokenLayer`、子の場面（`#[ignore]`・環境変数が無ければすぐ戻る）、子を起こして確かめる親の試験 4 本。
 
-変えないファイル: `crates/areka/src/main.rs`・`crates/areka/src/panic_report_tests.rs`（今の 8 本）・`log_history_tests.rs`・`log_history_cap_tests.rs`・`log_history_capture_tests.rs`・`log_history_convention_tests.rs`・`Cargo.toml`・`Cargo.lock`・`crates/log-capture-kit/tests/` の見張り。
+変えないファイル: `crates/areka/src/main.rs`・`crates/areka/src/panic_report_tests.rs`（今の 8 本）・`log_history_tests.rs`・`log_history_cap_tests.rs`・`log_history_capture_tests.rs`・`log_history_convention_tests.rs`・`crates/log-capture-kit/tests/` の見張り。`Cargo.toml`（ワークスペースと `areka-session`）と `Cargo.lock` は `tracing-core` を直の依存に上げる行だけ変える。
 
 ## System Flows
 
@@ -161,7 +161,7 @@ sequenceDiagram
 | 5.7 | ふつうの panic の記録・今の 8 本 | 子の場面 `ordinary`・`panic_report_tests.rs` | — | 試験 |
 | 5.8 | 順・並び・時間の揺れに依らない | 子のプロセス・`--exact`・環境の固定 | — | 試験 |
 | 5.9 | `target` の下の一時の根 | 子の `TMP`／`TEMP` を `TempPath::under_target` へ | — | 試験 |
-| 6.1 | 依存を足さない | 全部 | — | — |
+| 6.1 | 新しいクレートを足さない（tracing-core を直の依存に上げるだけ） | 全部 | — | — |
 | 6.2 | 触るファイルの範囲 | File Structure Plan | — | — |
 | 6.3 | 据える順を変えない | `main.rs` に触らない | — | — |
 | 6.4 | 層の働きを変えない・今の試験を緑に | `layers_on`（積みは今と同じ） | `init` | — |

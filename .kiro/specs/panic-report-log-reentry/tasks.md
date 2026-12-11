@@ -50,8 +50,8 @@
 
 - [ ] 3. 範囲と回帰を確かめる
   - `areka-session` と `areka` の試験、`log-capture-kit` の見張り（一時の根・既定の受け手の据え方・ファイルの長さ）が緑
-  - 差分が `panic_report.rs`・`log_history.rs` とそれぞれの兄弟の試験ファイルだけで、`Cargo.toml`・`Cargo.lock`・`main.rs` に触れていない
-  - 完了の姿: 上の試験の走りがすべて緑で、`git diff --stat main...HEAD -- crates Cargo.toml Cargo.lock` に出るのがちょうど 4 つ（`panic_report.rs`・`panic_report_reentry_tests.rs`・`log_history.rs`・`log_history_inside_tests.rs`）で、空でない
+  - 差分が `panic_report.rs`・`log_history.rs` とそれぞれの兄弟の試験ファイルと、`tracing-core` を直の依存に上げる `Cargo.toml` 2 つ・`Cargo.lock` だけで、`main.rs` に触れていない
+  - 完了の姿: 上の試験の走りがすべて緑で、`git diff --stat main...HEAD -- crates Cargo.toml Cargo.lock` に出るのがちょうど 7 つ（`panic_report.rs`・`panic_report_reentry_tests.rs`・`log_history.rs`・`log_history_inside_tests.rs`・`Cargo.toml`・`crates/areka-session/Cargo.toml`・`Cargo.lock`）で、`Cargo.lock` の変更は `areka-session` の依存の `tracing-core` の 1 行だけ
   - _Depends: 1.2, 1.3, 2.1, 2.2_
   - _Dispatch: mechanical — 既存の試験を回して差分の範囲を見るだけ_
   - _Requirements: 3.1, 3.2, 3.3, 5.7, 5.8, 6.1, 6.2, 6.3, 6.4_
