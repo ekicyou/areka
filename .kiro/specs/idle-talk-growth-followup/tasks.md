@@ -244,7 +244,7 @@
   - _Dispatch: standard — 設計の 2 つの檻の形から直しの場所に合う方で数を固定する_
   - _Requirements: 5.6, 5.7, 5.10_
 
-- [ ] 9. 完了の判定
+- [x] 9. 完了の判定
 - [x] 9.1 直しの後の実行体で経路つきの記録 `heap-final` を取って読む
   - 直しが入ったときは、1.4 と同じ組み方で `exe-final` を組み（sha256 と commit を添える）、1.5 と同じ口で経路つきの rig の走りを 1 本取る（15 分以内・机なし・`target\` の下だけ）。欠けがあれば走り直す
   - 直しが入らなかったときは、`heap-base` をそのまま最後の記録とし、その決めを記録に書く
@@ -264,7 +264,7 @@
   - _Dispatch: standard — 判定表と結果の行から設計の完了の道を当てて書く_
   - _Requirements: 5.7, 5.10, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 7.9_
 
-- [ ] 9.3 開発者に仲介役を外すコマンドを渡す
+- [x] 9.3 開発者に仲介役を外すコマンドを渡す
   - 管理者の権限の操作として、絶対パスのコマンド `Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','C:\home\maz\git\areka\tools\perf\heap-trace-broker-install.ps1','-Uninstall'` を渡す（7.4 でこの作業木の install を入れたときは、そのパスで渡す）
   - 渡したコマンドが記録の開発者へのコマンドの節に書かれている
   - _Depends: 9.2_
