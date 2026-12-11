@@ -235,6 +235,8 @@ $SELFTEST_TOOLS = @(
     [pscustomobject]@{ Task = 'audit-tools-perf-run 6.2'; Kind = 'ps'; File = 'perf-loop.selftest2.ps1'; Arguments = @() }
     [pscustomobject]@{ Task = 'audit-tools-perf-run 2.1'; Kind = 'ps'; File = 'invoke-perf-run.ps1'; Arguments = @('-SelfTest') }
     [pscustomobject]@{ Task = 'goal-optional-keys'; Kind = 'ps'; File = 'perf-loop.selftest3.ps1'; Arguments = @() }
+    [pscustomobject]@{ Task = 'heap-trace'; Kind = 'ps'; File = 'heap-trace.ps1'; Arguments = @('-SelfTest') }
+    [pscustomobject]@{ Task = 'talk-rig'; Kind = 'ps'; File = 'talk-rig.ps1'; Arguments = @('-SelfTest') }
 )
 
 #: 自己較正の最後に回す自前の検査（道具ではなく文書との一致を見る＝tasks.md (7.1)）。

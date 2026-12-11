@@ -409,6 +409,7 @@ dependencies = [
  "temp-path-kit",
  "thiserror",
  "tracing",
+ "tracing-core",
  "tracing-subscriber",
  "windows-core",
  "wintf",

@@ -4,7 +4,9 @@ use crate::bindings::{E_FAIL, HWND, ICompositionTarget, ICompositorDesktopIntero
 use crate::com::shared::DesktopWindowTarget;
 use crate::com::wuc::CompositorDesktopInteropExt;
 use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
-use crate::ecs::graphics::{GraphicsCore, HasGraphicsResources, WindowGraphics};
+use crate::ecs::graphics::{
+    GraphicsCore, HasGraphicsResources, SurfaceCompositePool, WindowGraphics,
+};
 use crate::ecs::layout::GlobalArrangement;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
@@ -98,6 +100,7 @@ pub(crate) fn wuc_ready(
 /// 入れ替えで `Res<GraphicsCore>` に変化の印が立ち、それが下流の作り直しの合図になる。
 pub fn init_graphics_core(
     graphics: Option<ResMut<GraphicsCore>>,
+    pool: Option<ResMut<SurfaceCompositePool>>,
     mut commands: Commands,
     frame_count: Res<crate::ecs::world::FrameCount>,
 ) {
@@ -114,6 +117,9 @@ pub fn init_graphics_core(
     );
     match GraphicsCore::new() {
         Ok(new_gc) => {
+            if let Some(mut pool) = pool {
+                pool.clear();
+            }
             match graphics {
                 Some(mut gc) => *gc = new_gc,
                 None => commands.insert_resource(new_gc),

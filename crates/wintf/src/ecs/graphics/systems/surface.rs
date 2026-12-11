@@ -7,8 +7,8 @@ use crate::ecs::graphics::color::SURFACE_FORMAT;
 use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
 use crate::ecs::graphics::{
     AutoPromotion, DrawTree, GraphicsCommandList, GraphicsCore, OwnSurface, Phase,
-    SurfaceCreationStats, SurfaceGraphics, SurfaceGraphicsDirty, SurfacePlacement, VisualGraphics,
-    WorldVisual, visual::wants_own_surface,
+    SurfaceCompositePool, SurfaceCreationStats, SurfaceGraphics, SurfaceGraphicsDirty,
+    SurfacePlacement, VisualGraphics, WorldVisual, visual::wants_own_surface,
 };
 use crate::ecs::layout::GlobalArrangement;
 use bevy_ecs::name::Name;
@@ -298,12 +298,12 @@ pub fn deferred_surface_creation_system(
 /// 片方が残る部品（木だけの根・命令の列だけの根）は描画面を残し、描き直しの印を立てる
 /// （外れた側の絵を残さない）。
 /// VisualGraphicsはVisual階層を維持するため削除しない。
-/// SurfaceGraphicsコンポーネント自体は残し、内容をclear()する。
+/// SurfaceGraphicsコンポーネント自体は残し、内容を空ける（入れ物と控えは共有の控え `SurfaceCompositePool` へ移す）。
 ///
 /// 命令の列も木の列もまだ無い部品だけを片づける（`Without<GraphicsCommandList>`・`Without<DrawTree>`）。立ち直りで外した
 /// 命令の列が同じ回に付き直り、作り直したばかりの描画面を空にしないため。
 ///
-/// Note: commands.remove()ではなくclear()を使用し、
+/// Note: commands.remove()ではなく内容を空ける口（release_into）を使用し、
 /// コンポーネントの存在自体は維持する（事前配置パターン）。
 #[allow(clippy::type_complexity)]
 pub fn cleanup_surface_on_commandlist_removed(
@@ -318,6 +318,7 @@ pub fn cleanup_surface_on_commandlist_removed(
         Or<(With<GraphicsCommandList>, With<DrawTree>)>,
     >,
     mut stats: ResMut<SurfaceCreationStats>,
+    mut pool: Option<ResMut<SurfaceCompositePool>>,
 ) {
     for entity in removed.read().chain(removed_tree.read()) {
         if let Ok(mut dirty) = remaining.get_mut(entity) {
@@ -348,7 +349,7 @@ pub fn cleanup_surface_on_commandlist_removed(
                 );
             }
 
-            surface_graphics.clear();
+            surface_graphics.release_into(pool.as_deref_mut());
 
             stats.record_deleted();
 

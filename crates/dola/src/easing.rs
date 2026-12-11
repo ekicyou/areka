@@ -1,14 +1,49 @@
 //! イージング定義（EasingFunction, EasingName, ParametricEasing）。
 use serde::{Deserialize, Serialize};
 
-/// イージング関数（名前付き or パラメトリック）
+use crate::css_easing::{CssEasing, CssParseError};
+
+/// イージング関数（名前付き・パラメトリック・CSS の形）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(try_from = "EasingRepr", into = "EasingRepr")]
 pub enum EasingFunction {
     /// 名前付きイージング（文字列としてシリアライズ）
     Named(EasingName),
     /// パラメトリックイージング（オブジェクトとしてシリアライズ）
     Parametric(ParametricEasing),
+    /// CSS の形（CSS の書き方の文字列としてシリアライズ）
+    Css(CssEasing),
+}
+
+// Tried in order: a snake_case name wins over the CSS keyword of the same spelling.
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum EasingRepr {
+    Named(EasingName),
+    Parametric(ParametricEasing),
+    Css(String),
+}
+
+impl TryFrom<EasingRepr> for EasingFunction {
+    type Error = CssParseError;
+
+    fn try_from(repr: EasingRepr) -> Result<Self, Self::Error> {
+        Ok(match repr {
+            EasingRepr::Named(name) => Self::Named(name),
+            EasingRepr::Parametric(param) => Self::Parametric(param),
+            EasingRepr::Css(text) => Self::Css(text.parse()?),
+        })
+    }
+}
+
+impl From<EasingFunction> for EasingRepr {
+    fn from(easing: EasingFunction) -> Self {
+        match easing {
+            EasingFunction::Named(name) => Self::Named(name),
+            EasingFunction::Parametric(param) => Self::Parametric(param),
+            EasingFunction::Css(css) => Self::Css(css.to_string()),
+        }
+    }
 }
 
 /// 名前付きイージング（interpolation::EaseFunction 準拠 + Linear）
