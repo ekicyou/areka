@@ -187,3 +187,66 @@
 - 推しの候補（決めではない）: 窓は wintf の宣言の窓（案 A か、描画の費用が見過ごせなければ案 C）、閉鎖要求の受け手は `app_exit.rs` に足し、切替と送り先 0 の穴は `seat_closing.rs` で塞ぐ。アイコンは `PostMessageW` で `WM_SETICON` を送る形なら同期の送信の見張りに触れずに済む。
 - 先に確かめること: 上の「要調査」の 1・2 項（brief の実機の確かめ 2 件）を設計の最初に回し、その結果でスタイルのビットと見えなくする形を決める。
 - 触るファイルの見込み: 本体の新しいファイル＋兄弟の試験・`crates/areka/src/main.rs`（数行）・`crates/areka-session/src/app_exit.rs`・`crates/areka-session/src/seat_closing.rs`（＋兄弟の試験）・`crates/tool-bindings/src/areka.txt` と作り直す `crates/areka/src/bindings.rs`・案 C なら wintf の窓の作りのファイル。`crates/areka/src/menu/`・`crates/areka-reactor/`・`Cargo.toml`・`Cargo.lock`・`thread_roles.rs` には触らない。
+
+## 10. 設計の段の調べと決め（2026-12-11・`/kiro-spec-design -y`）
+
+- 発見の種類: 軽い発見（既存の系の拡張）。窓の作り方・閉鎖要求の受け口・切替の段は前例のコードを読み、Windows の側の振る舞いは一次資料（Microsoft Learn・The Old New Thing）を下請けで調べた。実機の実験はしていない。
+- 使ったスキルと指針: `kiro-spec-design`（`design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`）、`steering/tech.md` の「Windows の API の束縛」、`steering/logging.md` の水準。
+
+### 10.1 コードで確かめたこと
+
+- `window_pos_sync_system`（`crates/wintf/src/ecs/layout/systems/window_pos_systems.rs`）は配置の幅か高さが 0 以下なら `WindowPos` を書き換えない。0×0 の窓の大きさはレイアウトに上書きされない（§7 の要調査の 6 項目めの答え）。
+- wintf の窓の帯（`window_band.rs`）は `StayOnTop` の印、重なりの鎖は席の鍵、`quit_app` は `GhostWindowMarker`、切替の閉じは席の窓だけを標的にする。印の無い窓はどれにも入らない。
+- `WinApp::run()` は戻る前に登録表ごと落として残りの窓を `DestroyWindow` する。窓を壊す呼び出しを本体に書く必要は無く、壊した記録は `run()` の後の呼び出しで残す。
+- wintf の窓の手続きの配送表に `WM_SYSCOMMAND` の腕は無い（`DefWindowProc` へ渡る）。古い窓のメニューと最小化はスタイルのビットで抑え、外れたときだけ案 C の口を足す。
+- 切替の「降ろした後・起こす前」（`BetweenHold`）の席は `GhostSeats` にセッションが無く、切替の予約は送り出しの段のまま残る。写し待ちの席にはセッションが残る。この差で「生きた kanade の無い席」を他の道と混ぜずに見分けられる。
+- `take_down_seat` → `ghost_seats::unseat` は切替の予約も消す（`forget_switch_seat`）が、待たせた起こしの材料（`BetweenHold` の `BootPlan`）は消さない。降ろした席を起こさないために `boot_target` に門が要る。
+- 終了の門 `install::desk::discard_for_exit` は展開のどの段でも書庫と返信端を捨てる（`resumed` の段を含む）。待たせた起こしは解かない。
+- `PostMessageW` は本体の束縛に在り、同期の送信の見張り（`sync_send_guard_test.rs`）の対象外。
+
+### 10.2 一次資料で確かめたこと（下請けの調べ・確度つき）
+
+| 問い | 答え | 確度 |
+| --- | --- | --- |
+| ボタンが出る窓 | 持ち主の無い・見える（`WS_VISIBLE`）・`WS_EX_TOOLWINDOW` でない窓。`WS_EX_APPWINDOW` で強制。大きさは条件に入らない | 文書（大きさは推定） |
+| システムメニューとアイコン | システムメニューの無い窓のボタンはアイコン無しで作られる | 文書（Learn「Managing Taskbar Buttons」） |
+| 「ウィンドウを閉じる」 | ジャンプリストに必ず在る。既定の `SC_CLOSE` は `WM_CLOSE` を送る | 文書＋ブログ（届く形は推定＝実機 ⑴） |
+| ボタンの絵 | 窓のアイコン → クラスのアイコン の順。まとめた表示ではショートカットか exe の絵 | 文書＋ブログ |
+| `WM_SETICON` | 前のアイコンを返す。`SendMessage` 必須とは書かれていない | 文書 |
+| 古い窓のメニュー | 箱と枠の無い窓では最小化・最大化・大きさ変えが灰色になる見込み | 推定（実機 ⑸） |
+| 活性化と並び | 活性化は同じ種類の窓の中で最上へ出すだけ。最前面の窓は常に上。持ち主の無い窓は独立 | 文書 |
+| `taskkill`・「タスクの終了」 | 「タスクの終了」はまず `WM_CLOSE`、強制は `TerminateProcess`。待つ時間は文書に無い。`taskkill`（`/F` なし）の送り先は一次資料なし | ブログ・推定（実機 ⑷） |
+| セッションの終了 | 見えない最上位の窓にも届く見込み（メッセージ専用の窓には届かない） | 推定 |
+| Alt+Tab | 持ち主の無い非ツールウィンドウは出る。大きさは問わない | ブログ（推定） |
+| 縮小図（後続） | 縮小図の大きさは `WM_DWMSENDICONICTHUMBNAIL` の引数で決まり、窓の大きさに依らない。隠す（`DWMWA_CLOAK`）とボタンを失う恐れ | 文書・推定 |
+
+出典: https://learn.microsoft.com/en-us/windows/win32/shell/taskbar ・ https://learn.microsoft.com/en-us/windows/win32/shell/taskbar-extensions ・ https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-seticon ・ https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-geticon ・ https://learn.microsoft.com/en-us/windows/win32/menurc/wm-syscommand ・ https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features ・ https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmseticonicthumbnail ・ https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute ・ https://devblogs.microsoft.com/oldnewthing/20031229-00/?p=41283 ・ https://devblogs.microsoft.com/oldnewthing/20040722-00/?p=38373 ・ https://devblogs.microsoft.com/oldnewthing/20150812-00/?p=91831 ・ https://devblogs.microsoft.com/oldnewthing/20071008-00/?p=24863
+
+### 10.3 §6 の決めの項目への設計の答え
+
+| # | 項目 | 設計の決め | 理由 |
+| --- | --- | --- | --- |
+| 1 | 窓の作り方 | 案 A（wintf の宣言の窓） | 閉鎖要求・セッションの終了・寿命・World への入り口が既存の口で揃う。wintf も本体の窓の手続きも変えない。後続の縮小図も同じ型で足せる |
+| 2 | アイコンの付け方 | `LoadImageW` で組の 1 番を窓の DPI の大小 2 寸法で読み、`WM_SETICON` を `PostMessageW` で送る。倍率の変わり目で付け直さない（討議へ）。`icon/README.md` の注記を直す | 同期の送信の見張りに触れない。初めての付けなので戻り値を失わない |
+| 3 | 見えなくする形 | 0×0・(0,0)・`WS_POPUP\|WS_VISIBLE\|WS_SYSMENU`＋`WS_EX_APPWINDOW`。箱と枠は付けない。`WM_SYSCOMMAND` は絞らない（外れたら案 C） | レイアウトが 0×0 を保つ。システムメニューはアイコンと「閉じる」に要る |
+| 4 | 受け手の置き場と語 | `app_exit::on_taskbar_close`・`os_close_request` の `kind="taskbar"` | ゴーストの窓の受け手と並ぶ |
+| 5 | 切替の最中 | 生きた kanade の無い席（`GhostSeats` が在り・セッション無し・予約あり）を `close_unwired(All)` へ。`boot_target` に門 | 3 つの論理積で他の道を変えない |
+| 6 | 送り先 0 | `close_all_duplicate`（`why="no_open_seat"`）を残す。席の表が空なら `quit_app(OsClose)` | 3.6・5.2・5.5 |
+| 7 | セッションの終了 | spawn の時に `OnSessionEnd(on_os_session_end)` を付ける | `SessionEnded` の印で 2 通目以降は捨てられる |
+| 8 | 作る時点 | `register_systems` の直後に spawn（最初の刻みで作る）。起動の失敗の告知の間は出ない・`run()` の後の告知の間は壊れている | 要件討議の決定 3（前後は問わない） |
+| 9 | 描画の資源 | 作らせる（合成の受け口と根の Visual が 1 組・刻みごとの仕事なし） | wintf を変えずに済む。費用は一定で増えない |
+| 10 | 実機の確かめ | 要件 8.4 の 5 件を実装のタスクに置き、各々の決めることと外れたときの次の手を設計に書く | — |
+| 11 | 同期の送信の見張り | 触らない（`PostMessageW`） | — |
+| 12 | 届く順による `OnClose`／`OnCloseAll` | 許す（討議へ） | 要件 5.1 は握手 1 回だけを求める |
+
+### 10.4 まとめ（synthesis）
+
+- 一般化: 「窓に関数を差す部品」を使い回す。後続の縮小図も同じ型で wintf に 1 つ足せばよく、この spec では口を先に作らない。
+- 作るか使うか: 窓は wintf、閉じる道は今の `request_close_all`、セッションの終了は今の `on_os_session_end`、窓の破棄は `run()`。`ITaskbarList::AddTab`（Alt+Tab に出さない道）は要件討議で Alt+Tab に出ることを許したので採らない（COM の部屋・`TaskbarCreated` での足し直しが要る）。
+- 削ったもの: 自前の窓のクラスと手続き（案 B）、wintf のアイコンの部品と描画を作らない印（案 C）、新しい `ExitOrigin`、`WM_SYSCOMMAND` の絞り込み（実機で外れたときだけ）。
+
+### 10.5 危うさ
+
+- 見えない窓への Windows 11 の振る舞い（「閉じる」の届き方・最小化・古い窓のメニュー・`taskkill`）は推定が残る → 実機の確かめ 5 件と、外れたときの次の手を設計に書いた。
+- 起動の直後の前面がタスクバー用の窓になると近道のキーが届かない → ゴーストの窓より先に spawn する。実機 ⑵ で見る。
+- 降ろした後・起こす前に閉じると、名簿は切替先を指したまま終わる → 今の終了の門の始末に任せる（討議へ）。
