@@ -100,7 +100,8 @@ impl TimelineManager {
     /// 指定変数の現在値を評価。
     ///
     /// - 始まった項目（実効時刻が最初のセグメントの始まり以降）のうち最新（最大）group_id を優先する。
-    ///   始まっていない項目（未来の start・start_offset の子）は、全部が始まっていないときだけ from を出す
+    ///   始まっていない項目（未来の start・start_offset の子）は、全部が始まっていないときだけ from を出す。
+    ///   始まっていない直接の変化の項目は候補にしない
     /// - 最後のセグメントを過ぎた変数は、インスタンスが生きている間は最後の値を保つ
     ///   （項目を消すのは `remove_entries` だけ）
     /// - Pause 中のインスタンスは pause 開始時点の台本の時刻で固定
@@ -125,15 +126,10 @@ impl TimelineManager {
             };
 
             let effective_time = value_time(now, instance);
-            // 周回を 1 回でも終えたインスタンスは始まった扱い（2 周目の先頭の遅れの中でも）
-            let started = instance.loops_completed > 0
-                || entry
-                    .segments
-                    .first()
-                    .is_some_and(|s| match effective_time {
-                        ValueTime::At(t) => t >= s.start_time,
-                        ValueTime::AfterLastSegment => true,
-                    });
+            let started = entry_started(entry, instance, effective_time);
+            if !started && instance.direct_tag.is_some() {
+                continue;
+            }
             let key = (started, entry.group_id);
 
             if best_value.as_ref().is_some_and(|(best, _)| key <= *best) {
@@ -145,6 +141,27 @@ impl TimelineManager {
         }
 
         best_value.map(|(_, val)| val)
+    }
+
+    /// group_id の 1 つの変数の項目を now で評価する。項目が無いか、まだ始まっていなければ None。
+    pub(crate) fn evaluate_started_entry(
+        &mut self,
+        group_id: u64,
+        variable_name: &str,
+        now: TimePoint,
+        instance: &StoryboardInstance,
+    ) -> Option<EvaluatedValue> {
+        let entry = self
+            .timelines
+            .get(variable_name)?
+            .entries
+            .iter()
+            .find(|e| e.group_id == group_id)?;
+        let effective_time = value_time(now, instance);
+        if !entry_started(entry, instance, effective_time) {
+            return None;
+        }
+        evaluate_segments(entry, effective_time, &mut self.intern_pool)
     }
 
     /// Conclude 用: group_id の全変数の最終値を取得。
@@ -172,12 +189,33 @@ impl TimelineManager {
         }
     }
 
+    /// group_id の 1 つの変数の項目だけを削除。
+    pub fn remove_variable_entry(&mut self, group_id: u64, variable_name: &str) {
+        if let Some(timeline) = self.timelines.get_mut(variable_name) {
+            timeline.entries.retain(|e| e.group_id != group_id);
+        }
+    }
+
     /// group_id に関連するタイムテーブルエントリが存在するか確認。
-    #[cfg(test)]
     pub fn has_entries(&self, group_id: u64) -> bool {
         self.timelines
             .values()
             .any(|tl| tl.entries.iter().any(|e| e.group_id == group_id))
+    }
+
+    /// 変数が項目を持つか。項目はインスタンスを終えるときに除くので、残る項目は生きている。
+    pub fn has_live_entry(&self, variable_name: &str) -> bool {
+        self.timelines
+            .get(variable_name)
+            .is_some_and(|tl| !tl.entries.is_empty())
+    }
+
+    /// 項目を持つ変数の名前の一覧。
+    pub fn variable_names(&self) -> impl Iterator<Item = &str> {
+        self.timelines
+            .iter()
+            .filter(|(_, tl)| !tl.entries.is_empty())
+            .map(|(name, _)| name.as_str())
     }
 
     /// 指定変数のタイムラインを取得（読み取り専用）。
@@ -265,6 +303,15 @@ fn value_time(now: TimePoint, instance: &StoryboardInstance) -> ValueTime {
     } else {
         ValueTime::At(t)
     }
+}
+
+/// 周回を 1 回でも終えたインスタンスは始まった扱い（2 周目の先頭の遅れの中でも）。
+fn entry_started(entry: &TimelineEntry, instance: &StoryboardInstance, time: ValueTime) -> bool {
+    instance.loops_completed > 0
+        || entry.segments.first().is_some_and(|s| match time {
+            ValueTime::At(t) => t >= s.start_time,
+            ValueTime::AfterLastSegment => true,
+        })
 }
 
 /// セグメント列から現在値を評価する。

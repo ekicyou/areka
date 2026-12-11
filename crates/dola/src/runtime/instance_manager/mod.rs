@@ -49,6 +49,8 @@ pub(crate) struct StoryboardInstance {
     pub loop_offset_easing: EasingFunction,
     /// トリガー発火状態（周回ごとにリセット）
     pub trigger_states: Vec<TriggerState>,
+    /// 直接の変化の印。None は文書の変化
+    pub direct_tag: Option<u64>,
 }
 
 impl StoryboardInstance {
@@ -212,11 +214,6 @@ impl InstanceManager {
     /// 全インスタンスへの可変参照。
     pub fn instances_mut(&mut self) -> &mut BTreeMap<u64, StoryboardInstance> {
         &mut self.instances
-    }
-
-    /// 指定 group_id のインスタンスを削除する（Concluded/Cancelled 後の cleanup）。
-    pub fn remove(&mut self, group_id: u64) {
-        self.instances.remove(&group_id);
     }
 }
 

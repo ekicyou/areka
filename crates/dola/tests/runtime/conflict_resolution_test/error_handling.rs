@@ -144,7 +144,7 @@ mod conflict_terminated_parent_triggers {
     }
 
     /// トリガー起動された子が親と同一変数で時間重複しても、親は競合解決から除外される
-    /// （resolve_conflicts_excluding の skip_group_ids 経路の固定）
+    /// （plan_conflicts の skip_group_ids 経路の固定）
     #[test]
     fn triggered_child_excludes_parent_from_conflict() {
         // parent: entry1 opacity 0→1 (1.0s, kf1) + entry2 opacity 1→0 (1.0s) → 全体 [0,2]

@@ -124,11 +124,26 @@ fn lerp(from: f64, to: f64, t: f64) -> f64 {
 }
 
 /// `EasingFunction` を適用して進捗率を変換する。
-pub(super) fn apply_easing(t: f64, easing: Option<&EasingFunction>) -> f64 {
+pub(crate) fn apply_easing(t: f64, easing: Option<&EasingFunction>) -> f64 {
     match easing {
         None => t,
         Some(EasingFunction::Named(name)) => apply_named_easing(t, *name),
         Some(EasingFunction::Parametric(param)) => apply_parametric_easing(t, param),
+        Some(EasingFunction::Css(css)) => css.evaluate(t),
+    }
+}
+
+impl EasingFunction {
+    /// 走らせる仕組みを通さずに、形と進み具合から変えた進み具合を得る。
+    ///
+    /// 進み具合は 0〜1 に収め、非数は 0 として扱う。
+    pub fn evaluate(&self, progress: f64) -> f64 {
+        let t = if progress.is_nan() {
+            0.0
+        } else {
+            progress.clamp(0.0, 1.0)
+        };
+        apply_easing(t, Some(self))
     }
 }
 

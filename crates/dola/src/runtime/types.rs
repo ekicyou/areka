@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use crate::DolaError;
+use crate::easing::EasingFunction;
 use crate::time::{TimePoint, TimeSpan};
 use crate::value::DynamicValue;
 
@@ -69,6 +70,53 @@ pub enum RuntimeError {
     /// 無効な variable_id（存在しない or 購読解除済み）
     #[error("invalid variable_id: {0}")]
     InvalidVariableId(i64),
+    /// 直接の変化の頼みを拒んだ
+    #[error("direct request rejected ({variable:?}): {reason:?}")]
+    DirectRejected {
+        variable: Option<String>,
+        reason: DirectRejection,
+    },
+}
+
+/// 直接の変化の頼み。
+#[derive(Debug, Clone, PartialEq)]
+pub struct DirectRequest {
+    pub targets: Vec<DirectTarget>,
+    pub start_time: TimePoint,
+    pub end_time: TimePoint,
+    /// None は等速
+    pub easing: Option<EasingFunction>,
+    pub range: Option<std::ops::RangeInclusive<f64>>,
+    /// dola が意味を見ない数（印）
+    pub tag: u64,
+}
+
+/// 直接の変化の変数ごとの的。
+#[derive(Debug, Clone, PartialEq)]
+pub struct DirectTarget {
+    pub variable: String,
+    pub to: f64,
+    /// None は「始まりの時刻にその変数が持つ値」から
+    pub from: Option<f64>,
+}
+
+/// 直接の変化の頼みを拒む理由。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectRejection {
+    /// targets が空
+    NoTargets,
+    /// 同じ名前が 2 度
+    DuplicateVariable,
+    /// to・from・range に有限でない数
+    NotFinite,
+    /// range の下限が上限より大きい
+    RangeInverted,
+    /// 文書が Object と定めた変数
+    NotNumericVariable,
+    /// 出発点を省き、値をまだ持たない
+    NoStartValue,
+    /// Never の文書の変化とぶつかった
+    NeverInterrupt { group_id: u64 },
 }
 
 impl From<Vec<DolaError>> for RuntimeError {
@@ -171,5 +219,27 @@ mod tests {
             affected_group_ids: vec![2, 3],
         };
         assert_eq!(result.affected_group_ids, vec![2, 3]);
+    }
+
+    #[test]
+    fn direct_types_are_constructible() {
+        let request = DirectRequest {
+            targets: vec![DirectTarget {
+                variable: "x".to_string(),
+                to: 1.0,
+                from: None,
+            }],
+            start_time: TimePoint::ZERO,
+            end_time: TimePoint::ZERO,
+            easing: None,
+            range: Some(0.0..=1.0),
+            tag: 7,
+        };
+        assert_eq!(request.clone(), request);
+        let err = RuntimeError::DirectRejected {
+            variable: Some("x".to_string()),
+            reason: DirectRejection::NeverInterrupt { group_id: 1 },
+        };
+        assert!(err.to_string().contains("NeverInterrupt"));
     }
 }
