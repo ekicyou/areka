@@ -24,6 +24,7 @@ pub(crate) mod balloon_frame;
 pub(crate) mod call_ghost_frame;
 pub(crate) mod captions;
 pub(crate) mod close_all_frame;
+pub(crate) mod describe;
 pub(crate) mod ghost_frame;
 pub(crate) mod install_frame;
 pub(crate) mod plan;
