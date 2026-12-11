@@ -12,8 +12,11 @@ windows_core::link!("user32.dll" "system" fn GetMenuItemCount(hmenu : HMENU) -> 
 windows_core::link!("user32.dll" "system" fn GetMenuItemID(hmenu : HMENU, npos : i32) -> UINT);
 windows_core::link!("user32.dll" "system" fn GetMenuState(hmenu : HMENU, uid : UINT, uflags : UINT) -> UINT);
 windows_core::link!("user32.dll" "system" fn GetMenuStringW(hmenu : HMENU, uiditem : UINT, lpstring : windows_core::PWSTR, cchmax : i32, flags : UINT) -> i32);
+windows_core::link!("kernel32.dll" "system" fn GetModuleHandleW(lpmodulename : windows_core::PCWSTR) -> HMODULE);
 windows_core::link!("comdlg32.dll" "system" fn GetOpenFileNameW(param0 : LPOPENFILENAMEW) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetSubMenu(hmenu : HMENU, npos : i32) -> HMENU);
+windows_core::link!("user32.dll" "system" fn GetSystemMetricsForDpi(nindex : i32, dpi : UINT) -> i32);
+windows_core::link!("user32.dll" "system" fn LoadImageW(hinst : HINSTANCE, name : windows_core::PCWSTR, r#type : UINT, cx : i32, cy : i32, fuload : UINT) -> HANDLE);
 windows_core::link!("user32.dll" "system" fn PostMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn SetForegroundWindow(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn SetLastError(dwerrcode : DWORD));
@@ -39,6 +42,7 @@ pub const FileOpenDialog: windows_core::GUID =
 pub const GENERIC_READ: u32 = 2147483648;
 pub const GUID_WICPixelFormat32bppRGBA: windows_core::GUID =
     windows_core::GUID::from_u128(0xf5c7ad2d_6a8d_43dd_a7a8_a29935261ae9);
+pub type HANDLE = *mut core::ffi::c_void;
 pub type HINSTANCE = *mut HINSTANCE__;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -51,12 +55,15 @@ pub type HMENU = *mut HMENU__;
 pub struct HMENU__ {
     pub unused: i32,
 }
+pub type HMODULE = *mut HINSTANCE__;
 pub type HWND = *mut HWND__;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct HWND__ {
     pub unused: i32,
 }
+pub const ICON_BIG: i32 = 1;
+pub const ICON_SMALL: i32 = 0;
 windows_core::imp::define_interface!(
     ID2D1Device,
     ID2D1Device_Vtbl,
@@ -208,6 +215,7 @@ pub struct IFileOpenDialog_Vtbl {
     GetSelectedItems: usize,
 }
 pub type IID = windows_core::GUID;
+pub const IMAGE_ICON: i32 = 1;
 windows_core::imp::define_interface!(
     IModalWindow,
     IModalWindow_Vtbl,
@@ -682,6 +690,10 @@ pub struct RECT {
 }
 pub type SIGDN = i32;
 pub const SIGDN_FILESYSPATH: SIGDN = -2147123200;
+pub const SM_CXICON: i32 = 11;
+pub const SM_CXSMICON: i32 = 49;
+pub const SM_CYICON: i32 = 12;
+pub const SM_CYSMICON: i32 = 50;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct TPMPARAMS {
@@ -709,6 +721,15 @@ pub struct WICRect {
     pub Height: INT,
 }
 pub const WM_NULL: i32 = 0;
+pub const WM_SETICON: i32 = 128;
 pub type WORD = u16;
 pub type WPARAM = usize;
+pub const WS_EX_APPWINDOW: i32 = 262144;
+pub const WS_EX_TOOLWINDOW: i32 = 128;
+pub const WS_EX_TOPMOST: i32 = 8;
+pub const WS_MAXIMIZEBOX: i32 = 65536;
+pub const WS_MINIMIZEBOX: i32 = 131072;
+pub const WS_POPUP: u32 = 2147483648;
+pub const WS_SYSMENU: i32 = 524288;
+pub const WS_THICKFRAME: i32 = 262144;
 pub type _FILEOPENDIALOGOPTIONS = i32;

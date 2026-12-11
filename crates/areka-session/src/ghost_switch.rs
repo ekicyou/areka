@@ -210,6 +210,10 @@ pub use between::{hold_between, resume_between};
 mod between_tests;
 
 #[cfg(test)]
+#[path = "ghost_switch_between_close_tests.rs"]
+mod between_close_tests;
+
+#[cfg(test)]
 #[path = "ghost_switch_tests.rs"]
 mod tests;
 

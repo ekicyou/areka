@@ -82,3 +82,10 @@
 - **ファイルの重なり**: `tasktray-icon`（`api.rs`・`lib.rs`・`menu/trigger.rs`・`menu/mod.rs`）・`reactor-settings-window`・`menu-thumbnail-preview`・`popup-menu-shell-look` と同じウェーブに置かない。今の版の `balloon-scroll-fade`・`panic-report-log-reentry`・`taskbar-button` とはソースの重なり無し。ただし議題 5 で `win32.rs` を外すと決め、`taskbar-button` が窓の束縛を areka の束縛（`crates/tool-bindings/src/areka.txt`・`crates/areka/src/bindings.rs`）に足すなら、その 2 つを分け合う＝そのときは外すのを `taskbar-button` の着地の後に回す。
 - **優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま（橋・スレッド・結果の受け渡しは土台が決めた。この spec は記述の語彙を足して `run_show` の差し替えの口に差すだけ）。
 - **見つけた穴・古くなった記述**: ⑴ Current State の「土台の事実は `reactor-foundation` の brief」は今は `.kiro/specs/completed/reactor-foundation/`。⑵ 土台の部品は開く前の前面の窓を控えて閉じた後に比べている（`menu.rs` の `foreground`）＝議題 1（キーボードと前面）の確かめはここから始められる。⑶ 結果は刻みで汲む形（`Foundation::pump` → `PendingOutcome::take`・汲む系は `ReactorPumped`）＝表示中の印（`InFlightGuard`）は、汲む系の後で結果を読んで放す形になる。
+
+## 申し送り（taskbar-button より・2026-12-11）
+
+- **変わった事実**: `taskbar-button` で、タスクバーのボタンを持つ窓（型 `WS_POPUP|WS_SYSMENU`・拡張 `WS_EX_APPWINDOW`・0×0・題「areka」）が `crates/areka/src/taskbar_button.rs` に入った。この窓は閉鎖要求（`WM_CLOSE`）を受けると `areka_session::app_exit::on_taskbar_close` で、全部の席に別れの台詞を言わせてから終わる。
+- **見直しが要る論点**: `/F` なしの `taskkill /PID <areka>` が areka に届かない（実機の確かめの不合格・`taskbar-button` の requirements の 3.5 と 5.1）。原因は reactor の土台の窓（1×1・最前面・ツールの窓）で、`crates/areka-reactor/src/reactor_thread/host.rs` の `host_window_proc` が `WM_CLOSE` を受けて捨てている。`taskkill` は 1 つのプロセスの最上位の窓の全部へ `WM_CLOSE` を送るが、土台の窓が捨てた後に areka の側の窓へは届いていない（タスクバー用の窓へ直に `WM_CLOSE` を送ると正しく終わる）。この spec のセッションから、土台の窓で受けた `WM_CLOSE` を reactor のスレッドの外の見えている窓へ送り直す形で直すと連絡があった。直し方は要件・設計で決める。
+- **着地の後の確かめ**: `/F` なしの `taskkill /PID <areka の PID>` で、別れの台詞 → 終了コード 0 → 起動中の印が消える、まで行くこと（`completed/taskbar-button/tasks.md` の「実機の確かめの記録」の ⑷ と同じ見方）。
+- **参照先**: `completed/taskbar-button/design.md` の閉じる道の節・`completed/taskbar-button/tasks.md` の「実機の確かめの記録」。

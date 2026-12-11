@@ -139,6 +139,14 @@ unsafe impl Sync for Window {}
 pub struct OnCloseRequest(pub fn(world: &mut World, entity: Entity));
 
 // ============================================================================
+// ShowWithoutActivation
+// ============================================================================
+
+/// 窓を作った直後に前面を取らずに出す（`SW_SHOWNA`）印。付けなければ従来どおり `SW_SHOW`。
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct ShowWithoutActivation;
+
+// ============================================================================
 // OnSessionEnd
 // ============================================================================
 
