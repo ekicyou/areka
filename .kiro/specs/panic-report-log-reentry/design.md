@@ -253,14 +253,14 @@ unsafe fn downcast_raw(&self, id: TypeId) -> Option<*const ()> {
 #### 積みの組み立て
 
 ```rust
-/// 標準出力の層・履歴の層・写しの層を base の上に積む（本番と試験で同じ組み立て）。
-fn layers_on<B>(base: B) -> impl Subscriber + Send + Sync + 'static
+/// 標準出力の層・履歴の層・写しの層を base の上に積み、包みで包む（本番と試験で同じ組み立て）。
+fn layers_on<B>(base: B) -> Marked<impl Subscriber + Send + Sync + 'static>
 where
     B: Subscriber + for<'a> LookupSpan<'a> + Send + Sync + 'static;
-// 中身は今の init() の .with(...) 3 段そのまま。
+// 中身は今の init() の .with(...) 3 段そのままを Marked(...) で包む。
 
 pub fn init() {
-    Marked(layers_on(tracing_subscriber::registry())).init();
+    layers_on(tracing_subscriber::registry()).init();
 }
 
 /// 試験だけの層を 1 つ一番内側に足して、本番と同じ積みを包んで据える。
@@ -269,9 +269,10 @@ pub fn init_with_layer<L>(first: L)
 where
     L: Layer<Registry> + Send + Sync + 'static,
 {
-    Marked(layers_on(tracing_subscriber::registry().with(first))).init();
+    layers_on(tracing_subscriber::registry().with(first)).init();
 }
 ```
+- 包みは組み立て `layers_on` の中で被せ、`init()` と `init_with_layer` はどちらもそれを通る。子のプロセスの試験は `init_with_layer` だけを通るので、包みを入口ごとに書くと `init()` から包みが抜けても試験が緑のまま本番が戻ってしまう。組み立ての 1 か所に置いてそれを塞ぐ。
 - 本番の積みは型も順も今と同じ（`registry()` の上に 3 段）。包みが外側に 1 つ増えるだけ（要件 6.4）。
 - 試験の層は一番内側（`Registry` の直上）に置く。出来事は内側から順に届くので、試験の層は標準出力の層より先に出来事を受ける。外側に置く形は積みの型を名指す必要があり、組み立ての共有が崩れるので採らない。
 - 据えるのは今と同じ `SubscriberInitExt::init()`。見張り `with_default_guard_test.rs` の走査語に当たらず、例外表に触らない。`log` の橋渡しも今と同じく据わる。
@@ -331,12 +332,12 @@ pub(crate) fn record_panic(dir: &Path, report: &PanicReport, backtrace: &dyn Dis
 
 - **子の場面** `child_scene`（`#[ignore]`）: 環境変数 `AREKA_PANIC_REENTRY_CHILD` が無ければすぐ戻る。在れば `panic_report::install()` → `log_history::init_with_layer(BrokenLayer)` の順に据える（本番と同じ順）。子は 1 件だけ走り一時の宛先を据えないので、配りは入り直しが届く速い道に確定する（要件 5.2）。
 - **試験だけの層** `BrokenLayer`（`Layer<Registry>`）: 引き金は試験だけの target（`areka::panic_report::reentry_trigger`）の `error!`。全部の層のフィルタが通す水準なので、巻き戻しの後に層ごとのフィルタの印が残らない。
-  - `lock-held`: 出来事ごとに静的な `Mutex` を取り、引き金ならそれを持ったまま panic する。直しの前は受け手の `error!` が入り直して同じ錠を取りにいき、固まる。
+  - `lock-held`: 出来事ごとに静的な `Mutex` を `lock().unwrap_or_else(PoisonError::into_inner)` で取り（引き金の panic で毒になった後の出来事で panic しないため）、引き金ならそれを持ったまま panic する。直しの前は受け手の `error!` が入り直して同じ錠を取りにいき、固まる。
   - `outside-lock`: 引き金でスレッドローカルの「壊れた」印を立てて panic し、印が立っている間は全部の出来事で panic する。直しの前は受け手の中で 2 度目の panic が起き、プロセスが止まる。
   - 本物の層には panic の道を作らない（要件 5.1）。
 - **子の手順（層の中の 2 形）**: `catch_unwind` の中で引き金を出す → `Err` を確かめる → 壊れた印を下ろす → `inside_layers()` が偽（要件 3.5）→ `snapshot(Kind::Error)` に受け手の記録（`panic を知らせのファイル` の行）が無い（要件 4.1）→ 目印の行を標準出力へ出す。
 - **子の手順（`ordinary`）**: `catch_unwind` の中でふつうの `panic!` → `snapshot(Kind::Error)` にその panic の記録が在る（要件 3.2 の `get_log` の側）→ 目印の行。
-- **親の起こし方**: `current_exe()` を `[子の名, "--exact", "--ignored", "--nocapture"]` で起こす。`--nocapture` は、libtest が前の受け手（標準の受け手）の文を写しに吸わず標準エラーへ出させるため。環境: モード・`TMP` と `TEMP` を `TempPath::under_target` の下へ（`install()` の一時フォルダの読みをそのまま使い、試験の側は一時フォルダの入口に触れない＝要件 5.9）・`RUST_LOG` を外す（標準出力の層を `info` に固定）。標準出力と標準エラーは同じ一時の根の下のファイルへ向け、管の詰まりを避ける。
+- **親の起こし方**: `current_exe()` を `[子の名, "--exact", "--ignored", "--nocapture"]` で起こす。`--nocapture` は、libtest が前の受け手（標準の受け手）の文を写しに吸わず標準エラーへ出させるため。環境: モード・`TMP` と `TEMP` を `TempPath::under_target` の下へ（`install()` の一時フォルダの読みをそのまま使い、試験の側は一時フォルダの入口に触れない＝要件 5.9）・`RUST_LOG` を外す（標準出力の層を `info` に固定）・`RUST_BACKTRACE` を `0` にする（前の受け手の文に積み上げを足さず、親の環境で子の速さが変わらないようにする。知らせのファイルの積み上げは `force_capture` なので変わらない）。標準出力と標準エラーは同じ一時の根の下のファイルへ向け、管の詰まりを避ける。
 - **親の確かめ**: `try_wait` を繰り返し、60 秒を過ぎたら子を止めて「固まった」で赤（要件 5.5）。終わったら、成功の終わり（2 度目の panic で止まると成功にならない・終了の番号は見ずに失敗の文に載せるだけ）・`test result: ok. 1 passed`・目印の行・標準エラーに `panicked at` と引き金の文（前の受け手まで進んだ＝要件 1.1）・一時の根に `areka-panic-*.txt` が 1 つで `areka panic report` から始まり引き金の文を含む（要件 2.1・2.4）を確かめる（要件 5.4）。
 
 親の試験 4 本:
