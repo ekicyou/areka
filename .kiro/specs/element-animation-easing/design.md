@@ -47,7 +47,7 @@
 - `CssEasing` の読み手が受ける書き方・誤りの種類（`CssParseErrorKind`）・書き戻しの形が変わったとき（`window-timed-directives` の `--easing` の読み）。
 - 4 つの口の引数・返り値・出発点の決まり・割り込みの単位が変わったとき（全部の使い手）。
 - `DolaAnimator` の口の名前・起床の旗の立ち方・`tick_dola_animators_in_world` の置き場の決まりが変わったとき（areka の毎フレームの処理）。
-- `EasingFunction`・`RuntimeError` の腕が増減したとき（crates.io の利用者の網羅の `match`）。
+- `EasingFunction`・`RuntimeError` の腕が増減したとき（網羅の `match` をコンパイラが見張る。dola の使い手は areka だけで、外の利用者への破壊的な変更は気にしない）。
 
 ## Architecture
 
@@ -663,9 +663,9 @@ impl DolaAnimator {
 8. **`StartResult.affected_group_ids` には、変数だけ切られて走り続ける直接の変化も入れる**（「影響を受けた」group_id の意味どおり）。
 9. **検証の重大な問題 1（失敗した頼みが前の変化を切る道）**: 始末を「見積もり（`plan_conflicts`）」と「適用（`apply_plan`）」に割り、`Never` と出発点を見積もりの上で検査する（ConflictResolution・DirectApi）。
 
-### 開発者の議題
-- **A. 公開の enum と `#[non_exhaustive]`**（腕を足すと外の網羅の `match` が壊れる）。〔仮定〕付けない。
-- **B. 口と型の名前**。〔仮定〕`start_direct`・`conclude_tagged`・`stop_variable`・`value`・`DirectRequest`・`DirectTarget`・`DirectRejection`・`RuntimeError::DirectRejected`・印は `u64` の `tag`・刻む関数は `tick_dola_animators_in_world`。
+### 開発者の議題の決め（2026-12-11）
+- **A. `#[non_exhaustive]` は付けない**。dola は公開のクレートだが使い手は areka だけで、破壊的な変更は気にしない。網羅の `match` でコンパイラが腕の足しを見つける道を取る（`EasingFunction`・`RuntimeError`・`DirectRejection`・`CssParseErrorKind` のどれにも付けない）。
+- **B. 口と型の名前は上の設計のとおり**（`start_direct`・`conclude_tagged`・`stop_variable`・`value`・`DirectRequest`・`DirectTarget`・`DirectRejection`・`RuntimeError::DirectRejected`・`u64` の `tag`・`tick_dola_animators_in_world`）。ソースの上の使い勝手と静的な検査を優先し、破壊的な変更の心配で形を曲げない。
 
 **Risks**
 - 未来の始まりの時刻の直接の変化は、呼んだ時点で前の変化を切る。切ってから始まりの時刻までは、最後に出した値のまま止まって見え、始まりで評価し直した値へ跳ぶことがある（要件 5.4 どおり。使い手は普通「今」で始める。README の時刻と出発点の決まりに書く）。
