@@ -196,6 +196,21 @@ fn linear_points_extrapolate_outside_the_points() {
 }
 
 #[test]
+fn linear_points_with_extreme_numbers_stay_finite() {
+    let wide = points(&[(0.0, -1.7e308), (2.0, 1.7e308)]);
+    assert_eq!(wide.evaluate(0.5), 1.0);
+    let tall = points(&[(-1.7e308, 0.0), (1.7e308, 100.0)]);
+    assert_eq!(tall.evaluate(0.0), -1.7e308);
+    assert_eq!(tall.evaluate(0.5), 0.0);
+    assert_eq!(tall.evaluate(1.0), 1.7e308);
+    assert_eq!(points(&[(0.0, 0.0), (1e308, 100.0)]).evaluate(0.5), 5e307);
+    let steep = points(&[(0.0, 0.0), (1e308, 1e-300)]);
+    assert_eq!(steep.evaluate(1.0), f64::MAX);
+    let steep_down = points(&[(1e308, 99.0), (-1e308, 100.0)]);
+    assert_eq!(steep_down.evaluate(0.0), f64::MAX);
+}
+
+#[test]
 fn linear_points_step_at_equal_inputs() {
     let easing = points(&[(0.0, 0.0), (0.0, 50.0), (1.0, 50.0), (1.0, 100.0)]);
     assert_eq!(easing.evaluate(0.25), 0.0);

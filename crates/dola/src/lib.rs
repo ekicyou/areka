@@ -33,7 +33,7 @@ pub use compile::{
     CompiledSegment, CompiledStoryboard, CompiledTrigger, CompiledVariableTimeline,
     VariableTypeHint, compile_storyboard,
 };
-pub use css_easing::CssEasing;
+pub use css_easing::{CssEasing, CssParseError, CssParseErrorKind};
 pub use document::DolaDocument;
 pub use easing::{EasingFunction, EasingName, ParametricEasing};
 pub use error::DolaError;

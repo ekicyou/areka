@@ -1,15 +1,15 @@
 //! CSS の形（キーワード・cubic-bezier・steps・linear()）の型と評価の式。
 
+mod parse;
+
+pub use parse::{CssParseError, CssParseErrorKind};
+
 /// CSS の形 1 つ。
 #[derive(Debug, Clone, PartialEq)]
 pub struct CssEasing {
     shape: CssShape,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "only the CSS string parser builds these")
-)]
 #[derive(Debug, Clone, PartialEq)]
 enum CssShape {
     Linear,
@@ -22,10 +22,6 @@ enum CssShape {
     LinearPoints(Vec<LinearStop>),
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "only the CSS string parser builds these")
-)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StepPosition {
     JumpStart,
@@ -60,6 +56,14 @@ impl CssEasing {
             &CssShape::Steps { count, position } => steps(count, position, p),
             CssShape::LinearPoints(stops) => linear_points(stops, p),
         }
+    }
+}
+
+impl std::str::FromStr for CssEasing {
+    type Err = CssParseError;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        parse::parse(text)
     }
 }
 
@@ -117,8 +121,19 @@ fn linear_points(stops: &[LinearStop], p: f64) -> f64 {
     if a.input_percent == b.input_percent {
         return b.output;
     }
-    a.output
-        + (b.output - a.output) * (percent - a.input_percent) / (b.input_percent - a.input_percent)
+    let span = b.input_percent - a.input_percent;
+    let direct = a.output + (b.output - a.output) * (percent - a.input_percent) / span;
+    if span.is_finite() && direct.is_finite() {
+        return direct;
+    }
+    // Numbers near ±f64::MAX overflow the direct form; halves cannot, and the result saturates.
+    let t = if span.is_finite() {
+        (percent - a.input_percent) / span
+    } else {
+        (percent / 2.0 - a.input_percent / 2.0) / (b.input_percent / 2.0 - a.input_percent / 2.0)
+    };
+    let half = a.output / 2.0 + (b.output / 2.0 - a.output / 2.0) * t;
+    (half * 2.0).clamp(f64::MIN, f64::MAX)
 }
 
 #[cfg(test)]
