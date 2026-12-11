@@ -732,5 +732,4 @@ pub const WS_MINIMIZEBOX: i32 = 131072;
 pub const WS_POPUP: u32 = 2147483648;
 pub const WS_SYSMENU: i32 = 524288;
 pub const WS_THICKFRAME: i32 = 262144;
-pub const WS_VISIBLE: i32 = 268435456;
 pub type _FILEOPENDIALOGOPTIONS = i32;

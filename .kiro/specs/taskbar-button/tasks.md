@@ -14,7 +14,7 @@
   - _Requirements: 1.1, 6.2, 6.3, 8.5_
 
 - [x] 1.2 (P) 本体の束縛の指示書に名前を足して束縛を作り直す
-  - `crates/tool-bindings/src/areka.txt` の `--filter` に設計の「束縛に足す名前」（`GetModuleHandleW`・`GetSystemMetricsForDpi`・`ICON_BIG`・`ICON_SMALL`・`IMAGE_ICON`・`LoadImageW`・`SM_CXICON`・`SM_CYICON`・`SM_CXSMICON`・`SM_CYSMICON`・`WM_SETICON`・`WS_EX_APPWINDOW`・`WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST`・`WS_MAXIMIZEBOX`・`WS_MINIMIZEBOX`・`WS_THICKFRAME`・`WS_POPUP`・`WS_SYSMENU`・`WS_VISIBLE`、要れば `IMAGE_FLAGS` の使う変種だけ）を足す
+  - `crates/tool-bindings/src/areka.txt` の `--filter` に設計の「束縛に足す名前」（`GetModuleHandleW`・`GetSystemMetricsForDpi`・`ICON_BIG`・`ICON_SMALL`・`IMAGE_ICON`・`LoadImageW`・`SM_CXICON`・`SM_CYICON`・`SM_CXSMICON`・`SM_CYSMICON`・`WM_SETICON`・`WS_EX_APPWINDOW`・`WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST`・`WS_MAXIMIZEBOX`・`WS_MINIMIZEBOX`・`WS_THICKFRAME`・`WS_POPUP`・`WS_SYSMENU`（`WS_VISIBLE` は 5.2 で外した）、要れば `IMAGE_FLAGS` の使う変種だけ）を足す
   - `cargo run -p tool-bindings -- areka` で `crates/areka/src/bindings.rs` を作り直す（手で書かない）。`mod bindings;` は非公開のまま
   - 使っていない名前の警告は 3.x で名前を使った後に 5.1 で数える（この時点の一時の警告は許す）
   - 完了の姿: `cargo run -p tool-bindings -- --check` が `drift:` を出さずに終わり、作り直した `bindings.rs` に足した名前が在る
@@ -75,7 +75,7 @@
 - [x] 3. タスクバー用の窓（本体）
 - [x] 3.1 タスクバー用の窓を宣言し、作れた・作れなかった・壊れたを記録する
   - 本体に `taskbar_button.rs` を足し、`main.rs` に `mod taskbar_button;` の 1 行を足す
-  - 印 `TaskbarButtonWindow` と、設計の表どおりの部品一式（`Name`・印・題名「areka」で親なしの `Window`・`WS_POPUP|WS_VISIBLE|WS_SYSMENU` と `WS_EX_APPWINDOW` の `WindowStyle`・(0,0) で 0×0 の `WindowPos`・`DpiSuggestedRectPolicy::ExternalAuthority`・`ShowWithoutActivation`・`OnCloseRequest(on_taskbar_close)`・`OnSessionEnd(on_os_session_end)`）を返す宣言を作る
+  - 印 `TaskbarButtonWindow` と、設計の表どおりの部品一式（`Name`・印・題名「areka」で親なしの `Window`・`WS_POPUP|WS_SYSMENU`（`WS_VISIBLE` なし・5.2）と `WS_EX_APPWINDOW` の `WindowStyle`・(0,0) で 0×0 の `WindowPos`・`DpiSuggestedRectPolicy::ExternalAuthority`・`ShowWithoutActivation`・`OnCloseRequest(on_taskbar_close)`・`OnSessionEnd(on_os_session_end)`）を返す宣言を作る
   - `install` は印の entity を 1 つ spawn し、系を `FrameFinalize` に足す。系は `Added<WindowHandle>` で `taskbar_button_created`（hwnd つき）、`Added<WindowCreationFailed>` で `error!(taskbar_button_create_failed)` を残し、ボタン無しで続ける（メッセージボックスは出さない）
   - `note_after_run` は、印の entity が `WindowHandle` を持っていれば `taskbar_button_destroyed` を残す
   - 印の entity を消す道は持たない（`quit_app`・切替の窓の閉じの標的にならない）
@@ -98,7 +98,7 @@
 
 - [x] 3.3 タスクバー用の窓の決定論テスト（型・1 枚・切替と終了で消えない）
   - 3.2 が作った兄弟の試験 `taskbar_button_tests.rs` へ追記する
-  - 宣言の型: `ShowWithoutActivation` を持つ・題名「areka」・親なし・`WS_POPUP|WS_VISIBLE|WS_SYSMENU` を持ち `WS_MINIMIZEBOX`・`WS_MAXIMIZEBOX`・`WS_THICKFRAME` を持たない・`WS_EX_APPWINDOW` を持ち `WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST` を持たない・0×0・`OnCloseRequest` と `OnSessionEnd` が `on_taskbar_close`・`on_os_session_end` を指す
+  - 宣言の型: `ShowWithoutActivation` を持つ・題名「areka」・親なし・型がちょうど `WS_POPUP|WS_SYSMENU`（`WS_VISIBLE` なし・5.2）で `WS_MINIMIZEBOX`・`WS_MAXIMIZEBOX`・`WS_THICKFRAME` を持たない・`WS_EX_APPWINDOW` を持ち `WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST` を持たない・0×0・`OnCloseRequest` と `OnSessionEnd` が `on_taskbar_close`・`on_os_session_end` を指す
   - `install` の後に印の entity がちょうど 1 つ
   - ゴーストの窓を 2 席ぶん置いた World で、切替の窓の閉じ（`close_windows_for_restart`）と `quit_app` の後も印の entity が 1 つ残り、ゴーストの窓は消える
   - 完了の姿: 上の試験が緑で、ゴーストの窓の型の既存の試験（`spawn_zorder_pair_deferred_tests.rs`・`spawn_assembly_tests.rs`）が書き換えずに緑のまま
@@ -155,6 +155,19 @@
   - _Depends: 5.3_
   - _Dispatch: standard — 実機の走りと記録の照らし合わせ_
   - _Requirements: 3.5, 5.1, 5.2, 8.4_
+
+## 実機の確かめの記録
+
+Windows 11 Pro 10.0.26300・主画面は内蔵の画面。根と記録は `target\taskbar-verify\` の下。run1〜run4 はデバッグ版、run5 はリリース版。
+
+- ⑴ 閉じる道（run1〜run5）: タスクバー用の窓へ `WM_SYSCOMMAND(SC_CLOSE)` を送る（run1・run2・run4）、タスクバーのサムネイルの「×」を押す（run3）、`WM_CLOSE` を直に送る（run5）のどれでも `os_close_request kind="taskbar" seat=1` → 別れの台詞（`talk_done_quit`）→ `app_exit origin=KanadeStopped(Quit) closed=4` → `taskbar_button_destroyed` → `session_mark_cleared` の順に出て、終了コード 0。通知領域のアイコンの窓は 1 枚（窓の一覧で数えた）。合格。
+- ⑴ ボタンの右クリックのメニューに「ウィンドウを閉じる」が出るか: 未確認（画面の操作の道具はエクスプローラーへの右クリックを許さない）。開発者の手で見る。
+- ⑶ アイコン: まとめた表示のボタンと、サムネイルの題名の横と、Alt+Tab の題名の横に、アプリ用のアイコン（`app-*.png` の絵）が出た。アイコンを読めなかったという記録は無い。まとめない表示のボタンは、この Windows の版に結合しない表示の設定が無いので対象外。合格。
+- ⑶ で外れが 1 件あった（設計の表の外）: run4 で起動の後にボタンが出なかった。窓の型が `WS_VISIBLE` を持ち、wintf は生成の後の `SetWindowLongPtrW(GWL_STYLE)` でそれを立てるので、窓は見えるのに表示の切り替わりが起きず、シェルが窓の出現を知らない。その後の `ShowWindow(SW_SHOWNA)` は何も変えない。外から `SW_HIDE` → `SW_SHOWNA` で出し直すとボタンが出た。run3 でボタンが出ていたのは別のきっかけ（時の運）。取った手: 窓の型を `WS_POPUP|WS_SYSMENU` にして（`WS_VISIBLE` を外し）、表示は wintf の `ShowWindow(SW_SHOWNA)` に任せる。束縛から `WS_VISIBLE` を外し、型の試験は型の全体の一致で固定した。run5（リリース版）で起動の直後からボタンが出た。リリース版の `areka` の bin の警告は 18 件のまま。
+- ⑵ 前面と並び（run4）: 起動の直後の前面は areka の窓ではなかった（起動したのが裏の殻なので、OS の前面の取り上げの決まりで前面を取れない。開発者の手で起動したときに見直す）。タスクバー用の窓は起動の直後はゴーストの窓より後ろ。ボタンの左クリックを 2 度（2 度目は前面のとき）しても、目に見える窓・枠・最小化と戻しの動きの絵は出ず（クリックの 0.3 秒後の画面で見た）、最小化もされず（`IsIconic` は偽）、前面はタスクバー用の窓へ移り（許す）、ゴーストの窓どうしの前後は変わらなかった。Alt+Tab（Ctrl+Alt+Tab の一覧）で areka を選んでも同じ。ゴーストの窓へのクリックは `OnMouseClick` まで届いた。ドラッグとホイールは道具がゴーストの窓の上をエクスプローラーと見なして許さず、未確認。
+- ⑸ Shift＋右クリックの古い窓のメニュー: 未確認（道具が修飾つきのクリックを許さない）。開発者の手で見る。
+- ⑷ `taskkill`（`/F` なし）: デバッグ版（コンソールのサブシステム）でもリリース版（Windows のサブシステム）でも、`taskkill` は「成功」を返すのに areka の窓へ `WM_CLOSE` が届かず（記録に `os_close_request` が出ない）、areka は動き続けた。同じ殻から起こしたメモ帳は `taskkill` で閉じた。`WM_CLOSE` をタスクバー用の窓へ直に送ると ⑴ と同じ道で終わる（run5）ので、受け手は効いている。`taskkill` が閉じる窓を選ぶ決まりに、この窓（0×0・枠なし）が入っていない疑い。設計の表の外なので直さずに報告する。
+- ⑷ タスクマネージャーの「タスクの終了」: 未確認（タスクマネージャーは管理者の権限で動き、画面の操作の道具では動かせない）。開発者の手で見る。
 
 ## Implementation Notes
 - `ghost_switch_between.rs` の `BootPlan`・`BetweenHold` は `pub(super)` で、`seat_closing_taskbar_tests.rs` からは `resume_between` を組めない。2.5 の「門で起こさない」の試験は `ghost_switch*` 側の兄弟ファイルに置くか、試験用の `pub(crate)` の組み立て口を足す。

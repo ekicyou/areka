@@ -15,7 +15,7 @@ use wintf::{WindowCreationFailed, WindowExStyleFlags, WindowStyleFlags};
 use crate::bindings::{
     GetModuleHandleW, GetSystemMetricsForDpi, HWND, ICON_BIG, ICON_SMALL, IMAGE_ICON, LoadImageW,
     PostMessageW, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, WM_SETICON, WS_EX_APPWINDOW,
-    WS_POPUP, WS_SYSMENU, WS_VISIBLE,
+    WS_POPUP, WS_SYSMENU,
 };
 
 /// タスクバーのボタンの持ち主の窓の印（areka 全体で 1 つ）。
@@ -130,7 +130,9 @@ fn window_bundle() -> impl Bundle {
             parent: None,
         },
         WindowStyle {
-            style: WindowStyleFlags(WS_POPUP | (WS_VISIBLE | WS_SYSMENU) as u32),
+            // WS_VISIBLE は持たせない: 生成後の SetWindowLongPtrW で立つと表示の切り替わりが起きず、
+            // シェルが窓の出現を知らずにボタンを出さないことがある。表示は wintf の ShowWindow に任せる。
+            style: WindowStyleFlags(WS_POPUP | WS_SYSMENU as u32),
             ex_style: WindowExStyleFlags(WS_EX_APPWINDOW as u32),
         },
         WindowPos {

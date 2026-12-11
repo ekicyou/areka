@@ -37,9 +37,11 @@ fn the_button_window_matches_the_declared_shape() {
 
     let style = e.get::<WindowStyle>().unwrap();
     let s = style.style.0;
-    assert_eq!(s & WS_POPUP, WS_POPUP);
-    assert_eq!(s & WS_VISIBLE as u32, WS_VISIBLE as u32);
-    assert_eq!(s & WS_SYSMENU as u32, WS_SYSMENU as u32);
+    assert_eq!(
+        s,
+        WS_POPUP | WS_SYSMENU as u32,
+        "WS_VISIBLE を含めほかの型を持たない"
+    );
     for absent in [WS_MINIMIZEBOX, WS_MAXIMIZEBOX, WS_THICKFRAME] {
         assert_eq!(s & absent as u32, 0, "style {absent:#x}");
     }

@@ -126,7 +126,7 @@ crates/areka-session/src/
 - `crates/areka/icon/README.md` — 資源の番号の表の注記「まだ読むコードは無い」を「組の 1 番はタスクバーのボタンのアイコンとして `taskbar_button.rs` が引く」に直す（組の 2 番の注記はそのまま）。
 - 本体に足すソースファイルの数を数える層の検査があれば、その一覧と数の行（要件 8.5 の例外）。
 
-**束縛に足す名前**（`areka.txt` の `--filter`）: `GetModuleHandleW`・`GetSystemMetricsForDpi`・`ICON_BIG`・`ICON_SMALL`・`IMAGE_ICON`・`LoadImageW`・`SM_CXICON`・`SM_CYICON`・`SM_CXSMICON`・`SM_CYSMICON`・`WM_SETICON`・`WS_EX_APPWINDOW`・`WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST`（試験が「持たない」を確かめる）・`WS_MAXIMIZEBOX`・`WS_MINIMIZEBOX`・`WS_THICKFRAME`（試験が「持たない」を確かめる）・`WS_POPUP`・`WS_SYSMENU`・`WS_VISIBLE`。`LoadImageW` の旗の型が要れば `IMAGE_FLAGS` の使う変種だけ。lib の束縛の「使っていない名前の警告 0」の決まりに従い、`src` の単体の試験だけが使う名前は数と名を記録する。
+**束縛に足す名前**（`areka.txt` の `--filter`）: `GetModuleHandleW`・`GetSystemMetricsForDpi`・`ICON_BIG`・`ICON_SMALL`・`IMAGE_ICON`・`LoadImageW`・`SM_CXICON`・`SM_CYICON`・`SM_CXSMICON`・`SM_CYSMICON`・`WM_SETICON`・`WS_EX_APPWINDOW`・`WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST`（試験が「持たない」を確かめる）・`WS_MAXIMIZEBOX`・`WS_MINIMIZEBOX`・`WS_THICKFRAME`（試験が「持たない」を確かめる）・`WS_POPUP`・`WS_SYSMENU`。`LoadImageW` の旗の型が要れば `IMAGE_FLAGS` の使う変種だけ。lib の束縛の「使っていない名前の警告 0」の決まりに従い、`src` の単体の試験だけが使う名前は数と名を記録する。
 
 ## System Flows
 
@@ -251,7 +251,7 @@ sequenceDiagram
 | `Name` | `"Taskbar-Button-Window"` | 記録の entity 名 |
 | `TaskbarButtonWindow` | 印 | 後続の `taskbar-thumbnail` と試験が引く鍵 |
 | `Window` | `title: "areka"`, `parent: None` | 題名の固定（2.2）・持ち主の無い窓（ボタンが出る条件） |
-| `WindowStyle.style` | `WS_POPUP \| WS_VISIBLE \| WS_SYSMENU` | 枠なし。`WS_SYSMENU` が無いとボタンにアイコンが付かず「閉じる」が出ない恐れ。最小化・最大化・大きさ変えの箱と枠は付けない（6.6） |
+| `WindowStyle.style` | `WS_POPUP \| WS_SYSMENU` | 枠なし。`WS_VISIBLE` は持たせない（生成の後に型で立つと表示の切り替わりが起きず、シェルがボタンを出さないことがある。表示は wintf の `ShowWindow(SW_SHOWNA)`）。`WS_SYSMENU` が無いとボタンにアイコンが付かず「閉じる」が出ない恐れ。最小化・最大化・大きさ変えの箱と枠は付けない（6.6） |
 | `WindowStyle.ex_style` | `WS_EX_APPWINDOW` | タスクバーに出る種類であることを明示（8.3）。`WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST` は付けない。wintf が作るときに `WS_EX_NOREDIRECTIONBITMAP` を足す |
 | `WindowPos` | 位置 (0,0)・大きさ 0×0 | 画素を変えず何も覆わない（2.3・6.5）。配置の幅と高さが 0 なので `window_pos_sync_system` は書き換えない |
 | `DpiSuggestedRectPolicy::ExternalAuthority` | — | 画面の倍率が変わっても OS の提案の矩形へ広げない |
@@ -372,7 +372,7 @@ fn between_ghosts(world: &World, seat: GhostSeatId) -> bool;
 ## Testing Strategy
 
 ### 単体テスト（`crates/areka/src/taskbar_button_tests.rs`）
-1. `window_bundle` の型: `ShowWithoutActivation` を持つ・題名「areka」・親なし・`WS_POPUP|WS_VISIBLE|WS_SYSMENU` を持ち `WS_MINIMIZEBOX`・`WS_MAXIMIZEBOX`・`WS_THICKFRAME` を持たない・`WS_EX_APPWINDOW` を持ち `WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST` を持たない・`WindowPos` が 0×0・`OnCloseRequest` と `OnSessionEnd` が `on_taskbar_close`・`on_os_session_end` を指す（8.3・2.2・2.3・6.6）。
+1. `window_bundle` の型: `ShowWithoutActivation` を持つ・題名「areka」・親なし・型がちょうど `WS_POPUP|WS_SYSMENU`（`WS_VISIBLE` を持たない）で `WS_MINIMIZEBOX`・`WS_MAXIMIZEBOX`・`WS_THICKFRAME` を持たない・`WS_EX_APPWINDOW` を持ち `WS_EX_TOOLWINDOW`・`WS_EX_TOPMOST` を持たない・`WindowPos` が 0×0・`OnCloseRequest` と `OnSessionEnd` が `on_taskbar_close`・`on_os_session_end` を指す（8.3・2.2・2.3・6.6）。
 2. `install` の後に印の entity がちょうど 1 つ（8.1・1.2）。
 3. ゴーストの窓（`GhostWindowMarker`）を 2 席ぶん置いた World で、`close_windows_for_restart`（切替の窓の閉じ）と `quit_app` の後も印の entity が 1 つ残り、ゴーストの窓は消える（8.1・1.3・1.5・1.7）。
 4. 窓の型の試験はゴーストの窓の既存の試験（`spawn_zorder_pair_deferred_tests.rs`・`spawn_assembly_tests.rs`）を書き換えずに緑のまま（8.3・8.5）。
