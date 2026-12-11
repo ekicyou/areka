@@ -126,15 +126,7 @@ impl TimelineManager {
             };
 
             let effective_time = value_time(now, instance);
-            // 周回を 1 回でも終えたインスタンスは始まった扱い（2 周目の先頭の遅れの中でも）
-            let started = instance.loops_completed > 0
-                || entry
-                    .segments
-                    .first()
-                    .is_some_and(|s| match effective_time {
-                        ValueTime::At(t) => t >= s.start_time,
-                        ValueTime::AfterLastSegment => true,
-                    });
+            let started = entry_started(entry, instance, effective_time);
             if !started && instance.direct_tag.is_some() {
                 continue;
             }
@@ -149,6 +141,27 @@ impl TimelineManager {
         }
 
         best_value.map(|(_, val)| val)
+    }
+
+    /// group_id の 1 つの変数の項目を now で評価する。項目が無いか、まだ始まっていなければ None。
+    pub(crate) fn evaluate_started_entry(
+        &mut self,
+        group_id: u64,
+        variable_name: &str,
+        now: TimePoint,
+        instance: &StoryboardInstance,
+    ) -> Option<EvaluatedValue> {
+        let entry = self
+            .timelines
+            .get(variable_name)?
+            .entries
+            .iter()
+            .find(|e| e.group_id == group_id)?;
+        let effective_time = value_time(now, instance);
+        if !entry_started(entry, instance, effective_time) {
+            return None;
+        }
+        evaluate_segments(entry, effective_time, &mut self.intern_pool)
     }
 
     /// Conclude 用: group_id の全変数の最終値を取得。
@@ -177,13 +190,6 @@ impl TimelineManager {
     }
 
     /// group_id の 1 つの変数の項目だけを削除。
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "called once direct animations are cut per variable"
-        )
-    )]
     pub fn remove_variable_entry(&mut self, group_id: u64, variable_name: &str) {
         if let Some(timeline) = self.timelines.get_mut(variable_name) {
             timeline.entries.retain(|e| e.group_id != group_id);
@@ -191,13 +197,6 @@ impl TimelineManager {
     }
 
     /// group_id に関連するタイムテーブルエントリが存在するか確認。
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "called once direct animations are cut per variable"
-        )
-    )]
     pub fn has_entries(&self, group_id: u64) -> bool {
         self.timelines
             .values()
@@ -315,6 +314,15 @@ fn value_time(now: TimePoint, instance: &StoryboardInstance) -> ValueTime {
     } else {
         ValueTime::At(t)
     }
+}
+
+/// 周回を 1 回でも終えたインスタンスは始まった扱い（2 周目の先頭の遅れの中でも）。
+fn entry_started(entry: &TimelineEntry, instance: &StoryboardInstance, time: ValueTime) -> bool {
+    instance.loops_completed > 0
+        || entry.segments.first().is_some_and(|s| match time {
+            ValueTime::At(t) => t >= s.start_time,
+            ValueTime::AfterLastSegment => true,
+        })
 }
 
 /// セグメント列から現在値を評価する。

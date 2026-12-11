@@ -62,7 +62,7 @@
   - _Requirements: 5.4, 7.2_
 
 - [ ] 4. 実行の機械の割り直し（文書の変化の振る舞いは変えない）
-- [ ] 4.1 割り込みの始末を見積もりと適用の 2 段に割る
+- [x] 4.1 割り込みの始末を見積もりと適用の 2 段に割る
   - 状態を変えずに「終える group と方針・変数単位で切る直接の変化の項目・各変数に書く値」を出す見積もりと、それをそのまま行う適用に割る。今の入口は見積もり → 適用を続けて呼ぶ形に残し、文書の変化の `start` とトリガーの呼び所を変えない
   - ぶつかる group を印の有無で分け、`Never` の検査は文書の変化だけに今どおり当てて何かを終える前に全体を拒む
   - 前が直接の変化なら、新しい変化が触る変数の項目だけを新しい始まりの時刻の値で書いて除き（始まっていない項目は値を書かずに除く）、項目が残らなければ `Trimmed` で終える。前が文書の変化なら今の方針どおり group 単位で終える
@@ -159,3 +159,4 @@
 - 3.1: `StoryboardInstance.direct_tag` に `#[expect(dead_code, ...)]` がある。3.3 で読むようになったら外す
 - 3.2: `record_values`・`record_value`・`held_value` に `cfg_attr(not(test), expect(dead_code))` がある。呼ぶ所（4.1・4.2・5.4）が入ったら外す
 - 3.3: `remove_variable_entry`・`has_entries`・`has_live_entry`・`variable_names` に `cfg_attr(not(test), expect(dead_code))` がある。呼ぶ所（4.x・5.x）が入ったら外す。`has_live_entry` は項目が 1 つでもあれば生きている扱い（インスタンスを終える道は必ず `remove_entries` を呼ぶのが前提）。`variable_names` は借用のイテレータなので `&mut self` と組むときは先に集める
+- 4.1: `plan_conflicts` は Object の値の共有の池（`Rc::ptr_eq`）のため `&mut TimelineManager` を取る（項目・インスタンス・持つ値は変えない）。`Never` の拒みは今も `RuntimeError::Conflict` で変数の名前を落としている（`hits` は持っている）。5.1 で `DirectRejected { variable, reason: NeverInterrupt }` を出すときに見積もりから変数の名前を返す形へ広げる

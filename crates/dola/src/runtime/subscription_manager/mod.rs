@@ -140,10 +140,6 @@ impl SubscriptionManager {
     }
 
     /// 名前の値を持つ値の表へ書き、購読中の変数は凍結値も書く。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "called once direct animations write values")
-    )]
     pub(crate) fn record_values(&mut self, values: &HashMap<String, EvaluatedValue>) {
         for (name, value) in values {
             self.record_value(name, value.clone());
@@ -151,10 +147,6 @@ impl SubscriptionManager {
     }
 
     /// 1 つの名前の値を持つ値の表へ書き、購読中なら凍結値も書く。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "called once direct animations write values")
-    )]
     pub(crate) fn record_value(&mut self, name: &str, value: EvaluatedValue) {
         if let Some(&id) = self.name_to_id.get(name) {
             self.last_values.insert(id, value.clone());
