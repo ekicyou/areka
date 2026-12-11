@@ -226,7 +226,7 @@ graph TB
 |-------------|---------|------------|------------|-------|
 | 1.1 | 窓の前の確保の解放を数え、大きさの分かるものは引く | HeapMapCore | `HeapMap.prewindow_frees` | 記録から判定 |
 | 1.2 | 周期ごとの生き残りを経路つきで書き出す | HeapMapCore・TalkReading・HeapMapEntry | `HeapMap.survivors`・`render_survivors`・`render_stacks` | 記録から判定 |
-| 1.3 | 経路と大きさでまとめ、周期の並びと印を書く | TalkReading | `group_survivors`・`render_talks` | 記録から判定 |
+| 1.3 | 経路と大きさでまとめ、周期の並びと印を書く | HeapMapCore・TalkReading | `group_survivors`・`group_path_live`・`render_talks` | 記録から判定 |
 | 1.4 | 段の式を変えない | HeapMapCore・SelfCalibration | 既存の `steps`・既存の自己較正 | — |
 | 1.5 | 端末は ASCII の数行・詳しくはファイル | HeapMapEntry | `HEAP-MAP RESULT` の末尾の欄 | — |
 | 1.6 | 新しい読みの自己較正・既存の緑 | SelfCalibration | `heap_talks_selftest.main` | — |
@@ -306,7 +306,7 @@ graph TB
 | Field | Detail |
 |-------|--------|
 | Intent | 窓の中の全部の確保に経路を結び、窓の前の解放・生き残り・描画の目印を状態として持つ |
-| Requirements | 1.1, 1.2, 1.4, 4.2, 6.3 |
+| Requirements | 1.1, 1.2, 1.3, 1.4, 4.2, 6.3, 6.4 |
 
 **Responsibilities & Constraints**
 - 段の式（`steps`・`_step`・`_attribute`・`_at_peak`）と `classify` の規則は変えない。`render_steps`・`render_pins`・`render_extents` の文字の形も変えない。
@@ -315,6 +315,7 @@ graph TB
 - 生き残り＝読み終えた時の `_live` の全部（窓の中で確保し、記録の終わりまで生きている塊）。新しい範囲に入ったか（`range_idx is not None`）を持つ。
 - 描画の目印: 確保の経路に描画の API の像（`d2d1.dll`・`d3d11.dll`・`dxgi.dll`・`dcomp.dll`）があり、その外側に areka.exe のフレームがあるものを、時刻・スレッド・経路の表の番号で持つ。
 - 名前は読み終えてから付ける（経路の表の `name`）。分かれ道 S では入口が名前の解き手を渡す。
+- 経路ごとの生きている量の控え: 入口が渡した控えの時刻（`snapshot_ms`）を出来事が越えたとき、その時の `_live` を経路の表の番号ごとに数と量へまとめて持つ。再確保や表の作り替え（新しく確保して古いのを解放）で 1 つの入れ物が育つ場合は、生き残りが最後の 1 塊になり大きさも変わるので、生き残りのまとめでは映らない。量の並びで映す。核は控えの時刻の意味（トークの始まり）を知らない。
 
 **Dependencies**
 - Inbound: HeapMapEntry・TalkReading — 出来事を渡し、結果を読む (P0)
@@ -356,8 +357,15 @@ class StackTable:
     def name(self, stack_id: int) -> tuple[str, PathClass]: ...    # classify(frames)
     def set_resolver(self, resolve: Callable[[Sequence[str]], dict[str, str]]) -> None: ...
 
+@dataclasses.dataclass(frozen=True)
+class LiveSnapshot:
+    t_ms: float
+    by_stack: Mapping[int, tuple[int, int]]   # 経路の表の番号 → (数, バイト)。経路なしは -1
+
 class HeapMap:
+    def __init__(self, *, snapshot_ms: Sequence[float] = ()) -> None: ...   # 渡さなければ控えを取らない（今の振る舞い）
     stacks: StackTable
+    def live_snapshots(self) -> list[LiveSnapshot]: ...   # 時刻の順
     def prewindow_frees(self) -> PrewindowFrees: ...
     def survivors(self) -> list[Survivor]: ...       # 確保の時刻・番地の順
     def draw_marks(self) -> list[DrawMark]: ...      # 時刻の順
@@ -388,6 +396,7 @@ class HeapMap:
 - 周期: c0＝窓の頭から最初のトークの始まりまで（「最初の周期の前」）、c1..cN＝窓の中のトーク k の始まりから次のトークの始まり（最後は記録の終わり）まで。窓の中のトークの始まりが 3 回に満たなければ欠け `talks_in_window`。
 - まとめの鍵は（種別・大きさ・経路の名前）。周期ごとの数の並び・在る周期の数（`present`）・印（`growing`／`high-water`／`once`）・その鍵に入った経路の表の番号を出す。
 - 印の規則: 周期の並び c0..cN のうち最後の 2 つを除いた周期（c0..cN-2）で数が 0 でない周期が 2 つ以上なら `growing`。それが 0 で最後の 2 周期に在れば `high-water`。それ以外は `once`。
+- 量の並び: 控えの時刻は、窓の中のトークの始まりそれぞれの 5 秒前（トークの後の待機の中。0 の合わせのずれが数秒あっても待機の中に収まる）。入口は `tracestats` の時刻と `run.log` から読む前に控えの時刻を決めて核へ渡す。控えを（種別・経路の名前）でまとめ（大きさを鍵に入れない）、量の並びが最後の 2 周期の控えを除いて 2 回以上増え、一度も減らないものに `growing-live` の印を付ける。`growing_areka_groups` は `growing` と `growing-live` の areka の側のまとめを合わせて数える。
 - 生き残りの行ごとに、同じ周期の中で直前の描画の目印の名前と差（ms）を書く（無ければ `-`）。目印の名前は「描画の API の像のすぐ外の areka.exe のフレーム」と「その外の `::bindings::` を含まない最初の areka.exe のフレーム」を `<` でつなぐ。
 - 書き出しの頭に、対応の源・`Start time (UTC)`・範囲の確かめの数・見込みの誤差（dumper 1 µs・`Start time` 100 ns・`run.log` 1 µs の桁と、0 の一致を記録で確かめたかの印）を書く（1.9）。周期の境の ±1 秒に確保された生き残りの数も書く（誤差が帰属を変えうる数）。
 
@@ -452,6 +461,18 @@ def cycles_in_window(base: TimeBase, starts: Sequence[TalkMark], dones: Sequence
                      last_event_ms: float) -> list[Cycle]: ...
 def cycle_of(cycles: Sequence[Cycle], t_ms: float) -> int: ...
 def label_of(per_cycle: Sequence[int]) -> Label: ...
+
+@dataclasses.dataclass(frozen=True)
+class PathLiveGroup:
+    path_class: PathClass
+    path: str
+    bytes_per_snapshot: tuple[int, ...]
+    growing_live: bool
+    stack_ids: tuple[int, ...]
+
+def snapshot_times(base: TimeBase, starts: Sequence[TalkMark], window_start_ms: float) -> list[float]: ...
+def group_path_live(hm: HeapMap) -> list[PathLiveGroup]: ...
+def growing_live_of(bytes_per_snapshot: Sequence[int]) -> bool: ...
 def group_survivors(survivors: Sequence[Survivor], cycles: Sequence[Cycle]) -> list[SurvivorGroup]: ...
 def render_survivors(hm: HeapMap, base: TimeBase, cycles: Sequence[Cycle], alignment: Sequence[str]) -> str: ...
 def render_talks(groups: Sequence[SurvivorGroup], cycles: Sequence[Cycle], frees: PrewindowFrees) -> str: ...
@@ -479,7 +500,7 @@ def render_stacks(hm: HeapMap, stack_ids: Iterable[int]) -> str: ...
   - `--run-dir` を渡したとき、`tracestats` の `Start time (UTC)` が無ければ欠け `etl_start_time`、`run.log` にトークの始まりが読めなければ `talk_marks`、`heap-trace.txt` の時刻が読めないか範囲に外れれば `time_alignment`、窓の中のトークが 3 回に満たなければ `talks_in_window`。どれも終了コード 4 でファイルを書かない（1.8）。
 - Output / destination:
   - `--run-dir` が無いとき: 今の 4 ファイルを今と 1 字も違わない文字で書く。
-  - `--run-dir` があるとき: 4 ファイル＋`heap-map-survivors.txt`・`heap-map-talks.txt`・`heap-map-stacks.txt`。`heap-map-summary.txt` の 1 行目と端末の最後の行の `HEAP-MAP RESULT` の末尾（`no_stack_mode=` の後・`out=` の前）に `talks=<n> survivors=<n> growing_groups=<n> growing_areka_groups=<n> high_water_groups=<n> prewindow_frees=<n> prewindow_frees_unknown=<n> read_sec=<n>` を足す。
+  - `--run-dir` があるとき: 4 ファイル＋`heap-map-survivors.txt`・`heap-map-talks.txt`・`heap-map-stacks.txt`。`heap-map-summary.txt` の 1 行目と端末の最後の行の `HEAP-MAP RESULT` の末尾（`no_stack_mode=` の後・`out=` の前）に `talks=<n> survivors=<n> growing_groups=<n> growing_live_groups=<n> growing_areka_groups=<n> high_water_groups=<n> prewindow_frees=<n> prewindow_frees_unknown=<n> read_sec=<n>` を足す。
   - 進みの行: `HEAP-MAP READ …` と `HEAP-MAP SCANNED lines=… sec=… lines_per_sec=… cpu_sec=…`（`cpu_sec` は Python の CPU 秒）。分かれ道 S では `HEAP-MAP SYMBOLS addresses=<n> sec=<n>` を 1 行足す。どれも ASCII。
 - Idempotency & recovery: `--out` が在れば断る（今のまま）。失敗はファイルを書かず、`HEAP-MAP RESULT code=<n> … missing=<名前,…>` を出す。
 
@@ -618,10 +639,11 @@ survivor cycle=<k> talk_id=<id|-> alloc_ms=<ms> alloc_utc=<ISO> size=<n> thread=
 **`heap-map-talks.txt`**
 ```
 prewindow_frees count=<n> known=<n> known_bytes=<n> unknown=<n>
-rule growing=present_in_2plus_of_cycles_except_last_2 high_water=only_last_2 cycles=<N+1>
+rule growing=present_in_2plus_of_cycles_except_last_2 high_water=only_last_2 cycles=<N+1> growing_live=rises_2plus_never_falls_except_last_2 snapshot_lead_sec=5 pathlive_min_bytes=1024
 group label=<growing|high-water|once> class=<class> size=<n> present=<n> count=<n> bytes=<n> cycles=<c0>,<c1>,…,<cN> stacks=<id>,<id>,… path=<名前>
+pathlive label=<growing-live|-> class=<class> bytes=<b1>,<b2>,…,<bN> stacks=<id>,<id>,… path=<名前>
 ```
-- 並び: 印（growing → high-water → once）・種別・大きさの降順・経路の名前。
+- 並び: `group` は印（growing → high-water → once）・種別・大きさの降順・経路の名前。`pathlive` は印（growing-live が先）・種別・最後の量の降順・経路の名前。`pathlive` の行は量が一度でも 1 KB を超えたまとめだけ（`rule` の行に閾値を書く）。
 
 **`heap-map-stacks.txt`**
 ```
@@ -632,7 +654,7 @@ stack <id> class=<class> name=<名前>
 
 ### `HEAP-MAP RESULT` の行
 - 今の欄（変えない）: `code steps areka_steps external_steps unpinned_steps no_stack_steps lost_buffers lost_events missing no_stack_mode`。
-- 末尾に足す欄（`--run-dir` のときだけ）: `talks survivors growing_groups growing_areka_groups high_water_groups prewindow_frees prewindow_frees_unknown read_sec`。`growing_areka_groups` は種別が `areka`・`areka-called`・`unknown` の `growing` のまとめの数。
+- 末尾に足す欄（`--run-dir` のときだけ）: `talks survivors growing_groups growing_live_groups growing_areka_groups high_water_groups prewindow_frees prewindow_frees_unknown read_sec`。`growing_areka_groups` は種別が `areka`・`areka-called`・`unknown` の `growing` のまとめと `growing-live` のまとめの数。
 - `missing=` に足す名前: `etl_start_time`・`talk_marks`・`time_alignment`・`talks_in_window`。
 
 ### `heap-map-extents.txt` の `live_kb`
@@ -662,6 +684,8 @@ stack <id> class=<class> name=<名前>
   - `check_zero`: 目印の差の中央値が 1 秒以内なら `source=tracestats`・`offset_ms=0`、2 秒ずれた見本では `source=tracestats+marker` で周期の境が 2 秒ずれて正しい周期に入る、目印が半分以下なら `zero_checked=0`（1.9）。
   - `cycles_in_window` と `cycle_of`: 窓の頭の確保は c0、境ちょうどの確保は新しい周期（1.2）。トーク 2 回の窓は `talks_in_window` の欠け。
   - `label_of`: `[1,1,0,0,0]`→`growing`・`[0,0,0,1,1]`→`high-water`・`[0,1,0,0,1]`→`once`・`[1,0,1,0,0]`→`growing`（1.3）。
+  - 入れ物の育ち: 周期ごとに `HeapRealloc` で 16→32→64 KB と育つ塊と、新しく確保して古いのを解放する作り替えで育つ塊の見本で、生き残りのまとめは `once` のまま、`pathlive` が `growing-live` になり `growing_areka_groups` に数えられる。量が上がって下がる並び・最後の 2 控えだけで増える並びは `growing-live` にならない（`growing_live_of`）（1.3・6.4）。
+  - 控え: `snapshot_ms` を渡さない `HeapMap` は控えを取らず、既存の自己較正の文字が変わらない（1.4）。
   - `render_*` の文字が期待の文字と 1 字違わない（1.6）。
 - 入口（`case_entry`・`case_fixtures` に足す）:
   - 見本 `talks.dump.txt`＋`tracestats-start.txt`＋`talks-run/` で 7 ファイルが `expected-talks/` と同じ・RESULT の末尾の欄の値（1.3・1.5）。
@@ -677,14 +701,3 @@ stack <id> class=<class> name=<名前>
 - 目標: heap-final2 と同じ形（窓 5 分前後・トーク 5 回前後）の記録の読みを 300 秒以内（`read_sec`）。走りは起動から記録の止まりまで 15 分以内。
 - 量の見込み: dumper の行は約 3.4 億行、その大半が `Stack` の行。生き残りは数百〜数千、経路の表の番号は数万の見込みで、持つ量はこの規模に収まる。
 - 測り方と分かれ道は ReadSpeedBranch。
-
-## Open Questions / Risks（設計の討議へ）
-1. **c0（最初の周期の前）を規則の周期に数えるか**: 仮定＝数える（窓の頭は前のトークの周期の続きで、そこに確保された生き残りも積み上がりの手がかりになる）。数えないと、窓の中のトーク 5 回の形で「最後の 2 を除いた周期」は 3 つになる。
-2. **まとめの鍵**: 仮定＝（種別・大きさ・経路の名前）。経路の名前は最も内側の areka.exe の下回りでないフレームなので、`::bindings::` の包み（`ID2D1DeviceContext::CreateBitmap` など）で別の呼び手が 1 つにまとまりうる。まとめの行に経路の表の番号を並べ、経路の全部は `heap-map-stacks.txt` で読む。
-3. **描画の呼び出しの目印**: 仮定＝ヒープを確保する描画の API の呼び出しを目印にし、仲介役は変えない。外のスレッドの増える塊の前に目印が無いと分かったときだけ、仲介役に DXGI の提供元を足す（仲介役の書き換えとこの作業木の install の入れ直し）。
-4. **窓の中のトークの下限**: 仮定＝3 回（c0 を数えて「最後の 2 を除いた周期」が 2 つ以上になる最小）。下回れば欠け。
-5. **`-WithStack` の形**: 仮定＝トークなしの走りと `talk_rig.py` を起こさず、窓 4＋5 分の 1 本だけにする（経路なしの道は変えない）。
-6. **出力先の道の名前**: 仮定＝`target\perf\heap-trace\`（`heap-trace.ps1` の既定）と `target\perf\talk-rig\<Name>\`（`talk-rig.ps1` の置き場）。
-7. **`perf-loop.ps1` への自己較正の登録**: 仮定＝`heap-trace.ps1 -SelfTest`・`talk-rig.ps1 -SelfTest` の 2 行を足す（`Task` の欄は道具の名）。ウェーブの表の ④ の触るファイルに無いが、同じウェーブのほかの spec も触らない。
-8. **`live_kb` の意味**: 仮定＝窓の始めからの差（大きさの分かった窓の前の解放を引く）。今の見本の文字は変わらない。
-9. **読みの速さの分かれ道の判定の数**: 仮定＝System Flows の規則（300 秒・記号の側が律速か Python が律速か）。両方を当てても届かないときは数を添えて開発者の裁定（要件 1.7 のとおり）。
