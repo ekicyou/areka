@@ -5,7 +5,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 authors = ["ekicyou <dot.station@gmail.com>"]
 license = "MIT"
@@ -29,12 +29,12 @@ tracing = "0.1"
 tracing-core = "0.1.36"
 toml = "1"
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache"] }
-wintf-winmsg-executor = { version = "0.2.1", path = "crates/wintf-winmsg-executor" }
+wintf-winmsg-executor = { version = "0.3.0", path = "crates/wintf-winmsg-executor" }
 event-listener = "5"
 async-channel = "2"
 bitflags = "2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-dola = { version = "0.2.1", path = "crates/dola" }
+dola = { version = "0.3.0", path = "crates/dola" }
 async-io = { version = "2.6", default-features = false }
 # deflate の伸長と圧縮（areka-nar・areka・sample-ghost-kit が同じ指定で引く）。既定機能を切り、
 # 伸長 API に必須の with-alloc だけを明示する（areka-nar の要件 10.2）。
