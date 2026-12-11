@@ -363,6 +363,7 @@ fn between_ghosts(world: &World, seat: GhostSeatId) -> bool;
 
 ### Monitoring
 - 記録の語: `taskbar_button_created`・`taskbar_button_create_failed`・`taskbar_button_icon_failed`・`taskbar_button_destroyed`・`os_close_request`（`kind="taskbar"`）・`close_all_duplicate`（`why="no_open_seat"` を足す）・`ghost_switch_boot_withheld_for_close`。`steering/logging.md` の水準に従う。
+- タスクバー用の窓は `run()` が戻るときに登録表ごと壊されるので、以後は終了のたびに wintf の `windows remained open` の info 行が出る。異常として数える道具や試験は無い（検証で確かめ済み）。
 
 ## Testing Strategy
 
