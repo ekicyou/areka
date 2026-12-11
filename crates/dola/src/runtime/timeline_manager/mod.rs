@@ -215,13 +215,6 @@ impl TimelineManager {
     }
 
     /// 項目を持つ変数の名前の一覧。
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "called once every animated variable is evaluated per tick"
-        )
-    )]
     pub fn variable_names(&self) -> impl Iterator<Item = &str> {
         self.timelines
             .iter()

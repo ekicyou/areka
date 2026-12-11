@@ -72,7 +72,7 @@
   - _Dispatch: standard, effort high — 見積もりと適用の食い違いが失敗した頼みの無変化を壊すため_
   - _Requirements: 3.6, 4.6, 4.7, 4.14, 4.16_
 
-- [ ] 4.2 開始を前後半に割り、刻みと終えで持つ値の表へ書く
+- [x] 4.2 開始を前後半に割り、刻みと終えで持つ値の表へ書く
   - 名前で始める道の後半を、インスタンスを入れて割り込みを始末する段と、項目とトリガーを入れて Playing にする段に割り、文書の変化はコンパイルの後に 2 つを続けて呼ぶ
   - 刻みで、項目を持つ全部の変数を 1 度ずつ評価して持つ値の表へ書き、購読中の変数の差分の検出にはその評価の結果を渡す（1 刻みで同じ変数を 2 度評価しない・差分の出し方は今のまま）
   - 終える（Conclude）の道で、終わりの値を持つ値の表へも書く。取り消し（cancel）は書かない
@@ -160,3 +160,4 @@
 - 3.2: `record_values`・`record_value`・`held_value` に `cfg_attr(not(test), expect(dead_code))` がある。呼ぶ所（4.1・4.2・5.4）が入ったら外す
 - 3.3: `remove_variable_entry`・`has_entries`・`has_live_entry`・`variable_names` に `cfg_attr(not(test), expect(dead_code))` がある。呼ぶ所（4.x・5.x）が入ったら外す。`has_live_entry` は項目が 1 つでもあれば生きている扱い（インスタンスを終える道は必ず `remove_entries` を呼ぶのが前提）。`variable_names` は借用のイテレータなので `&mut self` と組むときは先に集める
 - 4.1: `plan_conflicts` は Object の値の共有の池（`Rc::ptr_eq`）のため `&mut TimelineManager` を取る（項目・インスタンス・持つ値は変えない）。`Never` の拒みは今も `RuntimeError::Conflict` で変数の名前を落としている（`hits` は持っている）。5.1 で `DirectRejected { variable, reason: NeverInterrupt }` を出すときに見積もりから変数の名前を返す形へ広げる
+- 4.2: `begin_instance` は中で `resolve_conflicts_excluding`（見積もり → 適用）を呼ぶ。5.1 では設計の「1 つの見積もり」を守るため、`begin_instance` に外で作った `ConflictPlan` を渡す形へ組み替える（文書の道は `start_internal` で `plan_conflicts` を呼んで渡す）。`held_value`・`has_live_entry` の dead_code の expect は 5.1 で外す

@@ -113,6 +113,7 @@ impl SubscriptionManager {
 
     /// 変数名ベースの値マップを id ベースに変換。
     /// 購読中の変数のみ変換（未購読の名前は無視）。
+    #[cfg(test)]
     pub fn convert_names_to_ids(
         &self,
         name_values: &HashMap<String, EvaluatedValue>,
@@ -131,6 +132,7 @@ impl SubscriptionManager {
     ///
     /// Conclude 後の次回 update で diff_and_update が最終値と
     /// 前回配信値を比較し、差分として配信する。
+    #[cfg(test)]
     pub fn force_update_last_values(&mut self, values: &HashMap<i64, EvaluatedValue>) {
         for (id, val) in values {
             if self.id_to_name.contains_key(id) {
