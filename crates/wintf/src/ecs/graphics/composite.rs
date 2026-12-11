@@ -50,7 +50,7 @@ pub(crate) struct SurfaceComposite {
     /// 写しの作業用の絵（縦横は今までの写しの最大・入れ物と同じ形式）。
     shift_work: Option<ID2D1Bitmap1>,
     tone: SurfaceTone,
-    /// 写しの効果の列（初めの写しで `dc` の装置に作り、合成の色空間が変わるか写しを失うまで使い回す）。
+    /// 写しの効果の列（初めの写しで `dc` の装置に作り、合成の色空間が変わるか、写しを失うか、描画面への写しの `EndDraw` が失敗するまで使い回す）。
     present_chain: RefCell<Option<PresentChain>>,
     /// 写しの効果を作れず、描画面の更新の範囲を透明のまま終えた。
     present_lost: Cell<bool>,
@@ -97,6 +97,44 @@ fn grown(cap: (u32, u32), size: (u32, u32)) -> (u32, u32) {
     (size.0.max(cap.0), size.1.max(cap.1))
 }
 
+/// 試験だけの数え口: このスレッドで作った D2D の絵・効果・色の文脈の数（Rust の確保に映らない作りを数える）。
+#[cfg(test)]
+pub(crate) mod made {
+    use std::cell::Cell;
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub(crate) struct Made {
+        pub(crate) bitmaps: u32,
+        pub(crate) effects: u32,
+        pub(crate) color_contexts: u32,
+    }
+
+    thread_local! {
+        static MADE: Cell<Made> = Cell::default();
+    }
+
+    pub(crate) fn add(f: impl FnOnce(&mut Made)) {
+        MADE.with(|m| {
+            let mut v = m.get();
+            f(&mut v);
+            m.set(v);
+        });
+    }
+
+    /// `f` の間にこのスレッドで作った数。
+    pub(crate) fn during<R>(f: impl FnOnce() -> R) -> (Made, R) {
+        let before = MADE.with(Cell::get);
+        let r = f();
+        let after = MADE.with(Cell::get);
+        let made = Made {
+            bitmaps: after.bitmaps - before.bitmaps,
+            effects: after.effects - before.effects,
+            color_contexts: after.color_contexts - before.color_contexts,
+        };
+        (made, r)
+    }
+}
+
 pub(crate) fn create_bitmap(
     dc: &ID2D1DeviceContext,
     (width, height): (u32, u32),
@@ -113,6 +151,8 @@ pub(crate) fn create_bitmap(
         bitmapOptions: options,
         colorContext: ManuallyDrop::new(None),
     };
+    #[cfg(test)]
+    made::add(|m| m.bitmaps += 1);
     // SAFETY: Windows API 境界。初期の画素は渡さない。
     unsafe { dc.CreateBitmap(D2D_SIZE_U { width, height }, None, 0, &props) }
 }

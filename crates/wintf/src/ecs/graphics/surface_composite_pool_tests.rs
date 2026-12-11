@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::bindings::{ID2D1Bitmap1, ID2D1DeviceContext};
+use crate::ecs::graphics::composite::made;
 use crate::ecs::graphics::visual::emit_test_support::warp_dc;
 use crate::ecs::graphics::{GraphicsCore, init_graphics_core, invalidate_dependent_components};
 use crate::ecs::world::FrameCount;
@@ -150,5 +151,64 @@ fn device_loss_and_a_new_core_empty_the_pool() {
     assert!(
         world.resource::<SurfaceCompositePool>().items().is_empty(),
         "装置の失いで空ける"
+    );
+}
+
+/// 部品を外して足し直す回と、持ち主を消して起こし直す回を `cycles` 回、温めの後に繰り返して作った数。
+/// `pooled` が偽なら共有の控えを置かない（較正: 毎回作る）。
+fn remake_cycle(pooled: bool, cycles: usize) -> (made::Made, made::Made) {
+    use crate::ecs::graphics::prepare_composite;
+    let dc = warp_dc();
+    let mut world = World::new();
+    if pooled {
+        world.init_resource::<SurfaceCompositePool>();
+    }
+    let prepare = |world: &mut World, e: Entity, size: (u32, u32)| {
+        let mut pool = world.remove_resource::<SurfaceCompositePool>();
+        let mut sg = world.get_mut::<SurfaceGraphics>(e).unwrap();
+        let c = prepare_composite(&mut sg, pool.as_mut(), &dc, size).unwrap();
+        *sg.composite_slot() = Some(c);
+        if let Some(pool) = pool {
+            world.insert_resource(pool);
+        }
+    };
+    let part = world.spawn(SurfaceGraphics::default()).id();
+    let mut owner = world.spawn(SurfaceGraphics::default()).id();
+    let (warm, ()) = made::during(|| {
+        prepare(&mut world, part, (64, 48));
+        prepare(&mut world, owner, (64, 48));
+    });
+    let sizes = [(40, 20), (64, 48), (8, 30), (50, 10)];
+    let (steady, ()) = made::during(|| {
+        for i in 0..cycles {
+            world.entity_mut(part).remove::<SurfaceGraphics>();
+            world.entity_mut(part).insert(SurfaceGraphics::default());
+            prepare(&mut world, part, sizes[i % sizes.len()]);
+            world.despawn(owner);
+            owner = world.spawn(SurfaceGraphics::default()).id();
+            prepare(&mut world, owner, sizes[(i + 1) % sizes.len()]);
+        }
+    });
+    (warm, steady)
+}
+
+#[test]
+fn readding_parts_and_repromoting_owners_make_no_bitmap_after_warm_up() {
+    let bitmaps = |n| made::Made {
+        bitmaps: n,
+        ..Default::default()
+    };
+    let (warm, steady) = remake_cycle(true, 12);
+    assert_eq!(
+        warm,
+        bitmaps(4),
+        "較正: 温めは入れ物 2 つ（絵と 1×1 の写し先）"
+    );
+    assert_eq!(steady, bitmaps(0), "温めの後は共有の控えから取り、作らない");
+    let (_, unpooled) = remake_cycle(false, 12);
+    assert_eq!(
+        unpooled,
+        bitmaps(48),
+        "較正: 控えが無ければ 1 回ごとに 2 枚作る"
     );
 }

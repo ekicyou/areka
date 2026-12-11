@@ -31,6 +31,8 @@ impl PresentChain {
     pub(crate) fn new(dc: &ID2D1DeviceContext, mode: ComposeMode) -> Result<Self> {
         // SAFETY: Windows API 境界。dc は生きている。
         let white = unsafe { dc.CreateEffect(&CLSID_D2D1WhiteLevelAdjustment) }?;
+        #[cfg(test)]
+        super::composite::made::add(|m| m.effects += 1);
         set_float(
             &white,
             D2D1_WHITELEVELADJUSTMENT_PROP_OUTPUT_WHITE_LEVEL,
@@ -119,6 +121,11 @@ fn color_management(
     to: DXGI_COLOR_SPACE_TYPE,
 ) -> Result<ID2D1Effect> {
     let dc5: ID2D1DeviceContext5 = dc.cast()?;
+    #[cfg(test)]
+    super::composite::made::add(|m| {
+        m.effects += 1;
+        m.color_contexts += 2;
+    });
     // SAFETY: Windows API 境界。dc5 は生きていて、SetValue は色の文脈を自分で AddRef する。
     unsafe {
         let src = dc5.CreateColorContextFromDxgiColorSpace(from)?;

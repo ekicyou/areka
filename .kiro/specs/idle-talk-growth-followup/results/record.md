@@ -288,6 +288,31 @@
 - 1,000 行の上限: `composite.rs` 766 行・`color_effects.rs` 192 行・`tests/graphics/composite_systems_test.rs` 722 行・`components.rs` 498 行・`systems/render.rs` 435 行・`composite_tone_tests.rs` 275 行ほか、どれも内
 - 数で固定する檻（温めの後の同じトークで `SurfaceComposite::new` と作業用の絵の作りと写しの効果の作りが 0）は 8.3 で足す
 
+### 檻（8.3）
+
+直した 2・3・4 はどれも GPU の側の作り（D2D の絵・効果・色の文脈）で、Rust の確保に映らない。設計の檻の形 2（温めの後の同じトークで作る回数を数として固定）を採った。合成の使い回しの試験（`composite_reuse_tests.rs`）の数え方（作った絵を持ったまま見比べる）は 1 つの物の取り替えしか見えず、ほかの場所の作り（1×1 の写し先・効果・色の文脈）を数えられないので、wintf の中に試験だけの数え口を 1 つ置いた。
+
+- 数え口: `crates/wintf/src/ecs/graphics/composite.rs` の `#[cfg(test)] mod made`（スレッドごとの数・`made::during` で閉包の間の増えを返す）。数える所は 3 つだけ: `create_bitmap`（絵 +1）、`color_effects.rs` の `PresentChain::new` の白の倍率の効果（効果 +1）、`color_management`（効果 +1・色の文脈 +2）。どれも `#[cfg(test)]` で、本番の実行体には入らない。
+- 数は温めの後の同じ繰り返しで「作った数＝0」を `Made { bitmaps: 0, effects: 0, color_contexts: 0 }` と明示して比べる。温めと伸ばしの回の数も明示の数で比べ、数え口がその道の作りを見ていることを試験の中で較正する。
+
+| 檻（ファイル） | 繰り返し | 固定する数 | 試験の中の較正 | 較正の赤（一時の書き換えで 1 度確かめて戻した） |
+|---|---|---|---|---|
+| `readding_parts_and_repromoting_owners_make_no_bitmap_after_warm_up`（`surface_composite_pool_tests.rs`） | 部品の `SurfaceGraphics` を外して足し直し `prepare_composite` で入れ物を用意する回と、持ち主の entity を despawn して新しい entity で起こし直す回を、温め（64×48 を 2 つ）の後に 12 周（大きさは温めの内で 4 通り） | 温めの後の絵 0・効果 0・色の文脈 0 | 温めは絵 4（入れ物 2 つ×絵と 1×1 の写し先）。共有の控えを置かない同じ繰り返しは絵 48（1 回ごとに 2 枚） | `prepare_composite` で共有の控えから取らないようにすると `left: Made { bitmaps: 48, .. }` で赤 |
+| `repeated_copies_within_the_grown_work_bitmap_make_no_bitmap_after_warm_up`（`composite_shift_work_tests.rs`） | 16×16 の写しで温めた後、収まる大きさの 5 通りの写しを 10 周（50 回） | 温めの後の絵 0・効果 0・色の文脈 0 | 温めは絵 1（作業用の絵）。収まらない 17×16 の写しは絵 1 | `shift` で作業用の絵を使い回さないようにすると `left: Made { bitmaps: 50, .. }` で赤 |
+| `repeated_copies_make_no_effect_or_color_context_after_warm_up`（`composite_tone_tests.rs`） | U8 の初めの写しで温めた後、白の倍率を 3 通りに替え・`request_present`・大きさの内の `reuse`・合成をはさんで `copy_to` と `copy_rect_to` を交互に 12 回 | 温めの後の写しの絵 0・効果 0・色の文脈 0（間の `reuse` と合成もそれぞれ 0） | 温めは効果 2・色の文脈 2（色の変換と白の倍率）。F16 へ替えた後の写しは効果 1（白の倍率だけ） | `draw_present` で控えた効果の列を毎回捨てるようにすると `left: Made { effects: 24, color_contexts: 24, .. }` で赤 |
+
+- 較正の赤は 3 つの書き換えを同時に入れて `cargo test -p wintf --lib -- repeated_copies readding_parts` を 1 回回し、3 本とも上の数で赤（3 failed）。書き換えは戻し、`git diff` で数え口と試験のほかに差分が無いことを確かめた。
+- 変えていない既存の檻: 確保を数える檻（待機の毎フレームの確保 0・トークの残骸 0・高水位の `crates/areka/src/runtime_tests/alloc_*`、上流の 3 つの `crates/areka-runtime/tests/alloc_count.rs`・`crates/areka-seriko/tests/alloc_count.rs`・`crates/wintf/tests/alloc_count.rs`）と合成の使い回しの試験（`composite_reuse_tests.rs`）。どれも中身を触っていない。
+
+緑の結果（`--ignored` なし・机なし）:
+
+- `cargo test -p wintf`: 2244 passed・0 failed・47 ignored（試験のバイナリ 14 本。lib は 1881 passed・0 failed・22 ignored。足した 3 本と `composite_reuse_tests`・`tests/alloc_count.rs` の 3 本を含む）
+- `cargo test -p areka-runtime -p areka-seriko -p wintf --test alloc_count`: 2・2・3 passed・0 failed
+- `cargo test -p areka --bin areka -- spine::alloc_`（待機の毎フレームの確保 0・トークの残骸 0・高水位の檻と、その較正の赤の試験）: 32 passed・0 failed・0 ignored
+- `cargo fmt --all -- --check`: 差分なし。`cargo clippy -p wintf --tests`: 触ったファイルに警告 0
+- 1,000 行の上限: `composite.rs` 806 行・`color_effects.rs` 199 行・`composite_tone_tests.rs` 336 行・`composite_shift_work_tests.rs` 174 行・`surface_composite_pool_tests.rs` 214 行
+- 合わせて直したこと: `composite.rs` の `present_chain` の文書の注釈に、描画面への写しの `EndDraw` の失敗（`render_surface` の `drop_present_chain`）でも捨てることを足した
+
 ## 7. 完了の判定
 
 ## 8. 重点改修項目

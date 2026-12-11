@@ -2,7 +2,7 @@
 //! 収まらないときだけ縦横の最大へ伸ばす。合成の色空間が変わると捨てる。
 
 use super::color::{ComposeMode, SurfaceTone, intermediate_format};
-use super::composite::SurfaceComposite;
+use super::composite::{SurfaceComposite, made};
 use super::composite_damage_tests::partial;
 use super::damage::RegionShift;
 use super::visual::emit_test_support::*;
@@ -141,4 +141,34 @@ fn smaller_copy_through_a_grown_work_bitmap_moves_only_its_range() {
             assert_eq!(after[i..i + 4], want[i..i + 4], "({x}, {y})");
         }
     }
+}
+
+#[test]
+fn repeated_copies_within_the_grown_work_bitmap_make_no_bitmap_after_warm_up() {
+    let dc = warp_dc();
+    let mut comp = SurfaceComposite::new(&dc, (32, 32)).unwrap();
+    comp.compose(&dc, Matrix3x2::identity(), None, &[]).unwrap();
+    let bitmaps = |n| made::Made {
+        bitmaps: n,
+        ..Default::default()
+    };
+    let (warm, ()) = made::during(|| shift_once(&dc, &mut comp, px(0, 0, 16, 16)));
+    assert_eq!(warm, bitmaps(1), "較正: 温めの写しで作業用の絵を 1 枚作る");
+    let sources = [
+        px(0, 0, 16, 16),
+        px(3, 1, 9, 14),
+        px(0, 0, 16, 2),
+        px(5, 5, 6, 6),
+        px(2, 0, 4, 16),
+    ];
+    let (steady, ()) = made::during(|| {
+        for _ in 0..10 {
+            for src in sources {
+                shift_once(&dc, &mut comp, src);
+            }
+        }
+    });
+    assert_eq!(steady, bitmaps(0), "温めの後の写しは作らない");
+    let (grow, ()) = made::during(|| shift_once(&dc, &mut comp, px(0, 0, 17, 16)));
+    assert_eq!(grow, bitmaps(1), "較正: 収まらない写しは 1 枚作る");
 }
