@@ -136,6 +136,7 @@ tools/perf/
 │   ├── talks-run/run.log            # 新: steady_talk・steady_talk_done の行
 │   ├── talks-run/heap-trace.txt     # 新: trace_start_utc・trace_stop_utc
 │   ├── talks-run-bad-time/…         # 新: 範囲の確かめに外れる heap-trace.txt
+│   ├── talks-run-shifted/…          # 新: 目印の差が 2 秒ずれる run.log（0 の合わせの較正）
 │   └── expected-talks/              # 新: 7 ファイルの期待の文字
 ```
 
@@ -197,7 +198,9 @@ sequenceDiagram
 ```mermaid
 graph TB
     Base[base record taken] --> M1[measure three times]
-    M1 --> Q0{read sec within 300}
+    M1 --> QR{raw dumper alone within 300}
+    QR -->|no| Ruling
+    QR -->|yes| Q0{read sec within 300}
     Q0 -->|yes| KeepSym[keep symbols dumper]
     Q0 -->|no| Q1{symbols side dominates}
     Q1 -->|yes| BranchS[branch S raw dumper plus DbgHelp]
@@ -214,7 +217,8 @@ graph TB
 
 - 3 つの時間: ⑴ `xperf -symbols -quiet -a dumper` を捨て先へ流す時間（記号の控えが冷えた状態で先に測る＝新しい実行体を読む実際の状態）⑵ `xperf -quiet -a dumper`（記号なし）を捨て先へ流す時間 ⑶ 読み全体の `read_sec` と `SCANNED` の行の Python の `cpu_sec`。
 - 「記号の側が律速」は ⑴ − ⑵ が ⑶ − 300 秒より大きく、かつ max(⑵, `cpu_sec`) に記号の解きの見込みを足して 300 秒に収まるとき。そうでなく `cpu_sec` が ⑵ に近い（Python が律速）なら分かれ道 P。
-- 測りの数と選んだ道は記録に書く。裁定を仰ぐときは 3 つの数と、両方の道を当てた後の数を添える。
+- ⑵（記号なしの dumper 単独）だけで 300 秒を超えるなら、分かれ道 S も P も届かないので、どちらも当てずにすぐ裁定を仰ぐ。⑴ と ⑵ は道具の直しに依らないので、最初の記録を取ったら道具の直しより先に測る。
+- 測りの数と選んだ道は記録に書く。裁定を仰ぐときは 3 つの数と、当てた道があればその後の数を添える。
 
 ## Requirements Traceability
 
@@ -379,6 +383,7 @@ class HeapMap:
 - 純粋（ファイルも端末も触らない）。同じ入力から同じ文字。
 - 時刻の対応の源は `xperf -a tracestats` の `Start time (UTC)`（`YYYY/MM/DD:hh:mm:ss.fffffff`）。dumper の `TimeStamp` は記録の始めからの µs として、`ETL の ms = (UTC − Start time) × 1000`。
 - 範囲の確かめ: `Start time ≤ trace_start_utc ≤ Start time + 600 秒`（仲介役の始めの待ちの上限）、かつ `Start time + 最後の出来事 ≤ trace_stop_utc`。外れたら欠け `time_alignment`。
+- 0 の一致の確かめ（目印）: トークごとに、台本の受け取りの経路（SHIORI の返りを受けて台本を持つ areka.exe の関数。最初の記録の `heap-map-stacks.txt` で名前を決め、`heap_talks.py` の定数に置く）を持つ確保の最初の 1 つを目印とし、`steady_talk` の時刻との差を取る。差の中央値の絶対値が 1 秒以内（境の近くの生き残りを数える幅と同じ）なら `source=tracestats` のまま、超えれば中央値だけ時刻をずらして `source=tracestats+marker` とする。窓の中のトークの半分より多くで目印が見つからなければ、確かめをせず `zero_checked=0` と書く（欠けにはしない。範囲の確かめは別に効いている）。
 - トークの区切り: `event="steady_talk"` の行（`talk_id` と時刻）と `event="steady_talk_done"` の行。`steady_talk_replace`・`steady_talk_done_close` は周期の区切りに使わない。
 - 周期: c0＝窓の頭から最初のトークの始まりまで（「最初の周期の前」）、c1..cN＝窓の中のトーク k の始まりから次のトークの始まり（最後は記録の終わり）まで。窓の中のトークの始まりが 3 回に満たなければ欠け `talks_in_window`。
 - まとめの鍵は（種別・大きさ・経路の名前）。周期ごとの数の並び・在る周期の数（`present`）・印（`growing`／`high-water`／`once`）・その鍵に入った経路の表の番号を出す。
@@ -407,7 +412,8 @@ class TraceMeta:
 @dataclasses.dataclass(frozen=True)
 class TimeBase:
     etl_start_utc: datetime
-    source: Literal["tracestats"]
+    source: Literal["tracestats", "tracestats+marker"]
+    offset_ms: float           # 目印の中央値で合わせた量（合わせなければ 0）
     def to_ms(self, utc: datetime) -> float: ...
     def to_utc(self, t_ms: float) -> datetime: ...
 
@@ -434,6 +440,14 @@ def read_etl_start(tracestats_text: str) -> datetime | None: ...
 def read_talk_marks(run_log_text: str) -> tuple[list[TalkMark], list[datetime]]: ...   # (始まり, 終わり)
 def read_trace_meta(heap_trace_text: str) -> TraceMeta | None: ...
 def check_alignment(base: TimeBase, meta: TraceMeta, last_event_ms: float) -> list[str]: ...  # 欠けの名前
+@dataclasses.dataclass(frozen=True)
+class ZeroCheck:
+    checked: bool
+    marker_count: int
+    median_ms: float | None
+    spread_ms: float | None    # 差の最大 − 最小
+
+def check_zero(base: TimeBase, starts: Sequence[TalkMark], marker_ms: Sequence[float]) -> tuple[TimeBase, ZeroCheck]: ...
 def cycles_in_window(base: TimeBase, starts: Sequence[TalkMark], dones: Sequence[datetime],
                      last_event_ms: float) -> list[Cycle]: ...
 def cycle_of(cycles: Sequence[Cycle], t_ms: float) -> int: ...
@@ -532,7 +546,7 @@ def make_resolver(spans: Sequence[ImageSpan], search_path: Path) -> Callable[[Se
 
 #### ReadSpeedBranch（読み 5 分の当て方）
 
-- 最初の記録（今の main の実行体・`heap-base`）で、System Flows の 3 つの時間を測り、分かれ道を選ぶ。測る前に TalkReading と HeapMapCore の正しさの直しを入れておく（速さの分かれ道は正しさに触らない）。
+- 最初の記録（今の main の実行体・`heap-base`）で、System Flows の 3 つの時間を測り、分かれ道を選ぶ。⑴ と ⑵ は記録を取ったらすぐ測り、⑵ ≥ 300 秒ならその場で裁定を仰ぐ。⑶ は TalkReading と HeapMapCore の正しさの直しを入れた後に測る（速さの分かれ道は正しさに触らない）。
 - 分かれ道 S: dumper から `-symbols` を外し、HeapSymbols で要る番地だけを解く。経路の表の名前の規則は変わらないので、段・生き残りの書き出しは同じ記録で記号ありの読みと同じ文字になることを 1 回確かめる。
 - 分かれ道 P: 入口の `Stack` の行の解きを軽くする（区切りで割らずに、dumper の決まった桁で時刻・スレッド・番号を切り出す。経路の文字はそのまま渡す）。核の受け口（`add_stack`）は変えない。
 - どちらを当てても 300 秒に届かないとき: 3 つの時間・当てた後の時間を記録に書き、開発者の裁定を仰ぐ（1.7）。仰いでいる間も、帰属（AttributionProcedure）はその読みの書き出しで進める。
@@ -594,7 +608,7 @@ def make_resolver(spans: Sequence[ImageSpan], search_path: Path) -> Callable[[Se
 
 **`heap-map-survivors.txt`**（UTF-8・行は `\n`）
 ```
-alignment source=tracestats etl_start_utc=<ISO> trace_start_utc=<ISO> trace_stop_utc=<ISO> start_lead_sec=<n> stop_margin_sec=<n> zero_checked=<0|1>
+alignment source=<tracestats|tracestats+marker> etl_start_utc=<ISO> trace_start_utc=<ISO> trace_stop_utc=<ISO> start_lead_sec=<n> stop_margin_sec=<n> zero_checked=<0|1> markers=<n> marker_median_ms=<n|-> marker_spread_ms=<n|-> offset_ms=<n>
 alignment error dumper_us=1 start_100ns=1 run_log_us=1 near_boundary_survivors=<n>
 cycle <k> talk_id=<id|-> start_ms=<ms> start_utc=<ISO> done_ms=<ms|-> survivors=<n> bytes=<n>
 survivor cycle=<k> talk_id=<id|-> alloc_ms=<ms> alloc_utc=<ISO> size=<n> thread=<tid> class=<class> range=<new|old> stack=<id|-> prev_draw=<名前|-> prev_draw_ms=<差|-> path=<名前>
@@ -645,6 +659,7 @@ stack <id> class=<class> name=<名前>
 - トークの読みの単体（`heap_talks_selftest.py`）:
   - `read_etl_start` が `Start time (UTC)` を 100 ns の桁で読み、無ければ None（1.9）。`read_talk_marks` が `steady_talk` だけを始まりに数え、`_replace`・`_done_close` を数えない。
   - `check_alignment` が `trace_start_utc` の前後と止めの外れで `time_alignment` を返す（1.8）。
+  - `check_zero`: 目印の差の中央値が 1 秒以内なら `source=tracestats`・`offset_ms=0`、2 秒ずれた見本では `source=tracestats+marker` で周期の境が 2 秒ずれて正しい周期に入る、目印が半分以下なら `zero_checked=0`（1.9）。
   - `cycles_in_window` と `cycle_of`: 窓の頭の確保は c0、境ちょうどの確保は新しい周期（1.2）。トーク 2 回の窓は `talks_in_window` の欠け。
   - `label_of`: `[1,1,0,0,0]`→`growing`・`[0,0,0,1,1]`→`high-water`・`[0,1,0,0,1]`→`once`・`[1,0,1,0,0]`→`growing`（1.3）。
   - `render_*` の文字が期待の文字と 1 字違わない（1.6）。
