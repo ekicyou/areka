@@ -196,7 +196,7 @@
   - _Dispatch: mechanical — 書く中身を要件が決めている文書の書き足し_
   - _Requirements: 9.6_
 
-- [ ] 6.4 steering と決まりの文を着地の形に書き換える
+- [x] 6.4 steering と決まりの文を着地の形に書き換える
   - `tech.md` の「右クリックメニューは OS ネイティブ」・`structure.md` の `menu/` と `reactor/` と Reactor Crate の説明・`roadmap.md` の生きている決まり 6 と windows-reactor の列の「emo2 の台詞で伝える」を、設計の Migration Strategy と要件の Adjacent expectations の文のとおりに書き換える
   - 書き換えた 3 ファイルに古い文（「OS ネイティブ」・「右クリックメニューは今の Win32 の出し方のまま触らない」・「マウスも前面も取らない」・「emo2 の台詞で伝える」）が残っていない
   - 本 spec の中で済ませ、/kiro-complete の文書の段では重ねない
