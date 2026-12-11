@@ -166,3 +166,58 @@
 5. **子の試験に試験だけの層を積む道**: `log_history` に `test-support` の下で「包みの型」か「層を 1 つ足して据える関数」を公開するか、子が自分で積みを組むか（案 4 なら一時の宛先を据える関数を同じく開ける）。
 6. **見張り `with_default_guard_test.rs` との折り合い**（案 4 の場合）: `CarriedLog` を通して綴りを避けるか、見張りの例外表に 1 行足す（要件 6.2 の範囲を広げる）か。
 7. **試験の時間の区切りの長さ**と、二重の panic の子の終わりの判定（終了の番号で見るか、目印の行の有無で見るか）。
+
+## 9. 設計の段の調べ
+
+- **調べの種類**: 軽い調べ（既存の受け手と記録の出口の拡張）。下請けは使わず、`tracing-core` 0.1.36・`tracing-subscriber` 0.3.23 のソース（`C:\rust\cargo\registry\src\index.crates.io-1949cf8c6b5b557f\`）とリポジトリの試験の形を直に読んだ。
+- **使ったスキル・決まり**: `kiro-spec-design` の決まり（`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`）と設計の雛形。steering は `structure.md`（兄弟の試験・1,000 行）・`tech.md`・`logging.md`。
+
+### 9.1 `Subscriber` の全メソッド（7 の 1 への答え）
+
+- `tracing-core` `subscriber.rs` の `Subscriber` は 16 個: `on_register_dispatch`・`register_callsite`・`enabled`・`max_level_hint`・`new_span`・`record`・`record_follows_from`・`event_enabled`・`event`・`enter`・`exit`・`clone_span`・`drop_span`（非推奨）・`try_close`・`current_span`・`downcast_raw`（`unsafe fn`）。
+- 同じファイルの `impl Subscriber for Box<S>`（712〜791 行）が転送の手本。`downcast_raw` は「自分の型なら自分、ほかは内側」。`Box<S>` は `on_register_dispatch` を転送しない（既定の空）が、`Layered` は層へ転送するので、包みは転送する。
+- `impl dyn Subscriber` に `is`・`downcast_ref`（501 行〜）があり、`Dispatch` を作らずに転送を試せる。
+
+### 9.2 層ごとに包む形（1a）の危うさ（7 の 1 への答え）
+
+- `Layer` は 15 個（`on_register_dispatch`・`on_layer`・`register_callsite`・`enabled`・`on_new_span`・`max_level_hint`・`on_record`・`on_follows_from`・`event_enabled`・`on_event`・`on_enter`・`on_exit`・`on_close`・`on_id_change`・`downcast_raw`）。
+- `Filtered::on_layer`（`filter/layer_filters/mod.rs` 728 行）が `subscriber.register_filter()` でフィルタの番号を受け取り、`MagicPlfDowncastMarker` に入れる。`Layered::new` は `downcast_raw(TypeId::of::<MagicPlfDowncastMarker>())` で層ごとのフィルタの有無を問う（878 行）。層を包む型がこの 2 つを転送し損ねると、番号が「無効」のまま・関心の組み合わせが違うまま、黙って動く。`MagicPlfDowncastMarker` は `#[doc(hidden)]` の内側の型で、公開の約束でない。
+- 購読者全体を包む形（1b）は積みを組み終えた外側に被さるので、この仕組みに触れない。`Layered` の `Subscriber` の `downcast_raw` の注記（`layered.rs` 214 行〜）も、リストの形の積みでは印の問いが要らないと書いている。
+
+### 9.3 巻き戻しの後の層ごとのフィルタの状態
+
+- `Filtered::enabled` は断った印をスレッドローカル `FILTERING` に書き（`set`）、`on_event` の `did_enable` が消す。層の中の panic で外側の層の `on_event` が走らないと、断った印が残る。
+- tracing のマクロは呼び出し口の関心が `always` なら `enabled` を呼ばない（`__is_enabled`）。その次の出来事では残った印が上書きされず、その層が 1 件飛ばす。`FilterState::clear_enabled` は `pub(crate)` で外から呼べない。
+- 直しの前も後も同じ（この spec は変えない）。試験は引き金を全部のフィルタが通す error の水準にして、残る印を作らない（error は履歴の層の振り分けで必ず `Kind::Error`・写しの層は warn 以上・標準出力は `info`）。
+
+### 9.4 試験の足場（7 の 4・5 への答え）
+
+- libtest は標準の panic の受け手の文を写し（`set_output_capture`）へ吸う。子が成功で終わると写しは捨てられるので、子は `--nocapture` で起こす。標準出力の層は `io::stdout()` へ直に書くので写しの外。
+- 二重の panic は std が中止（Windows では `__fastfail`）する。エラー報告の窓が出ても、親の時間の区切りで子を止めるので全体の走りは固まらない。この形は赤のときだけ起きる。
+- 管の詰まりを避けるため、子の標準出力と標準エラーは一時の根の下のファイルへ向ける（`Stdio::from(File)`）。
+- 見張り: `temp_path_guard_test.rs` は一時フォルダの入口と `process::id(` を走査する。試験は `TMP`／`TEMP` を子の `Command` に渡すだけで、どちらにも触れない。`with_default_guard_test.rs` の走査語は `SubscriberInitExt::init()` に当たらない。
+- `const` で初期化した後始末を持たない `thread_local!` は、スレッドの終わりでも `with` が失敗しない。
+
+### 9.5 まとめ（合成）
+
+- **一般化**: 「層の中か」を層ごとでなく購読者の呼び出しの単位で持つ。層を足しても覆う。
+- **作るか採るか**: tracing に「購読者の呼び出しを囲む」口は無い。包みを自前で書く（`Box<S>` の転送と同じ形）。案 4（tracing-core の見張りに頼る）は公開の約束でない作りに頼るので採らない（要件 4.3）。
+- **削ったもの**: 層ごとの包み（1a）・別のスレッドへの流し直し（案 2）・`try_lock`（案 3）・試験のための本番の層の panic の道・子が自分で積みを組む形（本番の積みと離れ、`get_log` の確かめができない）。
+
+### 9.6 設計の決め
+
+| 決め | 選んだもの | 退けたもの | 理由 |
+|---|---|---|---|
+| 包み方 | 1b 購読者全体を `Marked<S>` で包む | 1a 層ごと | 公開の `Subscriber` だけに頼る・`Filtered` の内側の仕組みに触れない・1 か所 |
+| 印を立てる呼び出し | 層を呼ぶ 10 個（`enabled`・`event_enabled`・`event`・`new_span`・`record`・`record_follows_from`・`enter`・`exit`・`clone_span`・`try_close`） | `register_callsite`・`max_level_hint`・`on_register_dispatch`・`current_span`・`downcast_raw` | 要件の話し合いの「購読者から呼ばれている間すべて（`register_callsite` を除く）」。`max_level_hint` は登録の最中の仲間 |
+| 印の戻し方 | 立てる前の値へ戻す `Drop` | 偽へ戻す | 入れ子で外の印を早く下ろさない・巻き戻しでも走る |
+| 判断の置き場 | `record_panic` の先頭 | `install()` | 記録を出す関数の中で決める・`install()` と今の試験 2 本は変わらない |
+| 試験の積み方 | `init_with_layer`（`test-support`）で本番と同じ `layers_on` に試験の層を一番内側に足す | 子が自分で積む・試験の層を外側に足す | 本番の積みと同じ道で `get_log` と標準出力まで確かめられる。外側は積みの型を名指す必要がある |
+| 時間の区切り | 60 秒・`try_wait` の繰り返し | 短い区切り | 固まりは決定的に続く。全体の走りの重さで子の起動が遅れても誤って赤にしない |
+| 二重の panic の判定 | 成功で終わらないこと＋目印の行の欠け | 終了の番号の一致 | 中止の番号は std と OS の作りに依る |
+
+### 9.7 危険と手当て
+
+- `tracing-core` の `Subscriber` に既定の実装つきのメソッドが増えると、包みが転送せず黙って既定の振る舞いになる → 版上げのときに一覧を突き合わせ直す（design.md の Revalidation Triggers）。
+- 層の中の panic の後、層ごとのフィルタの残った印で次の 1 件が飛ぶことがある → 直しの前と同じ・外のクレートの作り。試験は引き金の水準で避ける（9.3）。
+- 欄の値の `Debug` が層の書式の最中に panic した場合も層の中の panic として記録を省く → 要件の「層の中」の定めどおり。手がかりはファイルと前の受け手の文。
