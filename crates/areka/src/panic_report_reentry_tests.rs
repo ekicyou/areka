@@ -21,6 +21,7 @@ const MODE_ORDINARY: &str = "ordinary";
 const TRIGGER_TARGET: &str = "areka::panic_report::reentry_trigger";
 const TRIGGER_PANIC: &str = "試験の層が引き金の出来事で panic した";
 const ORDINARY_PANIC: &str = "層の外のふつうの panic";
+const AFTER_UNWIND: &str = "巻き戻しの後の出来事";
 const MARKER: &str = "panic-reentry-child-finished";
 const RECORD_LINE: &str = "panic を知らせのファイルへ書いた";
 const CHILD_TIMEOUT: Duration = Duration::from_secs(120);
@@ -95,6 +96,13 @@ fn child_scene() {
             );
             let records = panic_records();
             assert!(records.is_empty(), "受け手の記録が層へ入った: {records:?}");
+            tracing::error!("{AFTER_UNWIND}");
+            assert!(
+                log_history::snapshot(Kind::Error)
+                    .iter()
+                    .any(|r| r.body.contains(AFTER_UNWIND)),
+                "巻き戻しの後の出来事が履歴に届かない"
+            );
         }
         MODE_ORDINARY => {
             let caught = std::panic::catch_unwind(|| panic!("{ORDINARY_PANIC}"));
