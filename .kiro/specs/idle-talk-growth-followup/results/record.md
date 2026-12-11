@@ -37,6 +37,7 @@
 ## 9. 決めの記録
 
 - 2026-12-11 `TALK-RIG STACK` の行の廃止の前の確かめ: tools/・.claude/skills・crates の追跡されたファイル 4447 本を、PowerShell の `` `u{XXXX} `` の逃がしを解いた（逃がしを含むファイルは 8 本）うえで grep し、その文を字面で読む道具は 0 本（当たりは書き手の `talk-rig.ps1` の自分の見出しと出力の行だけ）。読み手が無いので廃して `TALK-RIG RESULT … mode=stack` へ寄せた。
+- 2026-12-11 トークの読みのまとめと書き出しの読み方の決め: ⑴ `growing_live_of` は、増えを最後の 2 控えを除いた並びで数え（2 回以上）、「一度も減らない」は並び全体で確かめる（最後の 2 控えで減る並びも `growing-live` にしない）。⑵ `heap-map-talks.txt` の `pathlive` の行は、量が一度でも 1 KB を超えたまとめに加え、`growing-live` のまとめを 1 KB の下でも必ず書く（RESULT の `growing_live_groups`・`growing_areka_groups` の数とファイルの行を合わせるため。設計の Data Models の「1 KB を超えたまとめだけ」からの外れ）。`rule` の行に `pathlive_shown=over_min_bytes_or_growing_live` を書いて規則をファイルに示す。⑶ 書き出しの関数の形は設計から変えた: `render_survivors(hm, base, cycles, meta: TraceMeta, zero: ZeroCheck)`（頭の範囲の確かめと 0 の確かめの欄のため `alignment` の代わりに `meta` と `zero` を受ける）、`render_talks(groups, path_live, cycles, frees)`（`path_live` を足した）。RESULT の末尾の欄は `counts(groups, path_live, survivors, frees, cycles)` が欄の並びで返す（`read_sec` を除く）。
 
 ## 10. 開発者へのコマンド
 

@@ -13,10 +13,11 @@ import dataclasses
 import re
 import statistics
 from bisect import bisect_right
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
+from heap_map import AREKA_IMAGE, GRAPHICS_IMAGES, NO_STACK, HeapMap, PathClass, PrewindowFrees, Survivor
 from perf_lines import parse_timestamp, strip_ansi, to_utc_datetime
 
 AREKA_FRAME = "areka.exe!"
@@ -32,6 +33,13 @@ MISSING_ETL_START = "etl_start_time"
 MISSING_TALK_MARKS = "talk_marks"
 MISSING_TIME_ALIGNMENT = "time_alignment"
 MISSING_TALKS_IN_WINDOW = "talks_in_window"
+
+PATHLIVE_MIN_BYTES = 1024
+NONE = "-"
+AREKA_SIDE = frozenset({PathClass.AREKA, PathClass.AREKA_CALLED, PathClass.UNKNOWN})
+LABEL_ORDER = ("growing", "high-water", "once")
+
+Label = Literal["growing", "high-water", "once"]
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _START_RE = re.compile(r"^\s*Start time \(UTC\)\s*:\s*(\d{4})/(\d{2})/(\d{2}):(\d{2}):(\d{2}):(\d{2})\.(\d{7})\s*$",
@@ -210,3 +218,176 @@ def script_receive_marker(name: str) -> Callable[[Sequence[str]], bool]:
                    for f in frames)
 
     return is_marker
+
+
+@dataclasses.dataclass(frozen=True)
+class SurvivorGroup:
+    path_class: PathClass
+    size: int
+    path: str
+    per_cycle: tuple[int, ...]
+    present: int
+    label: Label
+    stack_ids: tuple[int, ...]
+
+
+@dataclasses.dataclass(frozen=True)
+class PathLiveGroup:
+    path_class: PathClass
+    path: str
+    bytes_per_snapshot: tuple[int, ...]
+    growing_live: bool
+    stack_ids: tuple[int, ...]
+
+
+def label_of(per_cycle: Sequence[int]) -> Label:
+    """最後の 2 周期を除いた周期で 2 つ以上に在れば growing、そこに無く最後の 2 周期に在れば high-water、ほかは once。"""
+    head = sum(1 for n in per_cycle[:-2] if n)
+    if head >= 2:
+        return "growing"
+    return "high-water" if head == 0 and any(per_cycle[-2:]) else "once"
+
+
+def growing_live_of(bytes_per_snapshot: Sequence[int]) -> bool:
+    """最後の 2 控えを除いた並びで 2 回以上増え、並び全体で一度も減らない。"""
+    seq = list(bytes_per_snapshot)
+    head = seq[:-2]
+    rises = sum(1 for a, b in zip(head, head[1:]) if b > a)
+    return rises >= 2 and all(b >= a for a, b in zip(seq, seq[1:]))
+
+
+def group_survivors(survivors: Sequence[Survivor], cycles: Sequence[Cycle]) -> list[SurvivorGroup]:
+    """（種別・大きさ・経路の名前）ごとの周期の数の並びと印。並びは印・種別・大きさの降順・経路の名前。"""
+    found: dict[tuple[PathClass, int, str], tuple[list[int], set[int]]] = {}
+    for s in survivors:
+        per, sids = found.setdefault((s.path_class, s.size, s.path), ([0] * len(cycles), set()))
+        per[cycle_of(cycles, s.alloc_ms)] += 1
+        if s.stack_id is not None:
+            sids.add(s.stack_id)
+    groups = [SurvivorGroup(cls, size, path, tuple(per), sum(1 for n in per if n), label_of(per), tuple(sorted(sids)))
+              for (cls, size, path), (per, sids) in found.items()]
+    return sorted(groups, key=lambda g: (LABEL_ORDER.index(g.label), g.path_class.value, -g.size, g.path))
+
+
+def group_path_live(hm: HeapMap) -> list[PathLiveGroup]:
+    """控えごとの生きている量を（種別・経路の名前）でまとめる。並びは growing-live が先・種別・最後の量の降順・経路の名前。"""
+    snaps = hm.live_snapshots()
+    found: dict[tuple[PathClass, str], tuple[list[int], set[int]]] = {}
+    for k, snap in enumerate(snaps):
+        for sid, (_count, size) in snap.by_stack.items():
+            path, cls = (NO_STACK, PathClass.UNKNOWN) if sid < 0 else hm.stacks.name(sid)
+            per, sids = found.setdefault((cls, path), ([0] * len(snaps), set()))
+            per[k] += size
+            if sid >= 0:
+                sids.add(sid)
+    groups = [PathLiveGroup(cls, path, tuple(per), growing_live_of(per), tuple(sorted(sids)))
+              for (cls, path), (per, sids) in found.items()]
+    return sorted(groups, key=lambda g: (not g.growing_live, g.path_class.value,
+                                         -(g.bytes_per_snapshot[-1] if g.bytes_per_snapshot else 0), g.path))
+
+
+def counts(groups: Sequence[SurvivorGroup], path_live: Sequence[PathLiveGroup], survivors: Sequence[Survivor],
+           frees: PrewindowFrees, cycles: Sequence[Cycle]) -> dict[str, int]:
+    """`HEAP-MAP RESULT` の末尾の欄（`read_sec` を除く）を欄の並びで。"""
+    growing = [g for g in groups if g.label == "growing"]
+    live = [g for g in path_live if g.growing_live]
+    return {
+        "talks": len(cycles) - 1,
+        "survivors": len(survivors),
+        "growing_groups": len(growing),
+        "growing_live_groups": len(live),
+        "growing_areka_groups": sum(1 for g in [*growing, *live] if g.path_class in AREKA_SIDE),
+        "high_water_groups": sum(1 for g in groups if g.label == "high-water"),
+        "prewindow_frees": frees.count,
+        "prewindow_frees_unknown": frees.count - frees.known_count,
+    }
+
+
+def draw_name(frames: Sequence[str]) -> str:
+    """描画の API の像のすぐ外の areka.exe のフレーム `<` その外の `::bindings::` を含まない最初の areka.exe のフレーム。"""
+    images = [f.partition("!")[0].lower() for f in frames]
+    inner = next((i for i, image in enumerate(images) if image in GRAPHICS_IMAGES), len(frames))
+    outer = [f for f, image in zip(frames[inner + 1:], images[inner + 1:]) if image == AREKA_IMAGE]
+    if not outer:
+        return NONE
+    caller = next((f for f in outer[1:] if "::bindings::" not in f), NONE)
+    return f"{outer[0]}<{caller}"
+
+
+def _iso(utc: datetime) -> str:
+    return utc.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _opt(value: object, fmt: str = "") -> str:
+    return NONE if value is None else format(value, fmt)
+
+
+def _ids(ids: Sequence[int]) -> str:
+    return ",".join(str(i) for i in ids) or NONE
+
+
+def render_survivors(hm: HeapMap, base: TimeBase, cycles: Sequence[Cycle], meta: TraceMeta, zero: ZeroCheck) -> str:
+    """`heap-map-survivors.txt`: 対応の源と範囲の確かめ・見込みの誤差・周期ごとの数・生き残りの行（直前の描画の目印つき）。"""
+    survivors = hm.survivors()
+    marks = hm.draw_marks()
+    mark_ms = [m.t_ms for m in marks]
+    names: dict[int, str] = {}
+    start_lead = (_ticks(meta.trace_start_utc) - base.etl_start_100ns) / 10_000_000
+    stop_margin = (_ticks(meta.trace_stop_utc) - base.etl_start_100ns) / 10_000_000 - hm.last_event_ms() / 1000
+    bounds = [c.start_ms for c in cycles[1:]]
+    near = sum(1 for s in survivors if any(abs(s.alloc_ms - b) <= ZERO_TOLERANCE_MS for b in bounds))
+    out = [f"alignment source={base.source} etl_start_utc={_iso(base.etl_start_utc)} "
+           f"trace_start_utc={_iso(meta.trace_start_utc)} trace_stop_utc={_iso(meta.trace_stop_utc)} "
+           f"start_lead_sec={start_lead:.3f} stop_margin_sec={stop_margin:.3f} zero_checked={int(zero.checked)} "
+           f"markers={zero.marker_count} marker_median_ms={_opt(zero.median_ms, '.3f')} "
+           f"marker_spread_ms={_opt(zero.spread_ms, '.3f')} offset_ms={base.offset_ms:.3f}",
+           f"alignment error dumper_us=1 start_100ns=1 run_log_us=1 near_boundary_survivors={near}"]
+    by_cycle = [cycle_of(cycles, s.alloc_ms) for s in survivors]
+    for c in cycles:
+        mine = [s for s, k in zip(survivors, by_cycle) if k == c.index]
+        out.append(f"cycle {c.index} talk_id={_opt(c.talk_id)} start_ms={c.start_ms:.3f} "
+                   f"start_utc={_iso(base.to_utc(c.start_ms))} done_ms={_opt(c.done_ms, '.3f')} "
+                   f"survivors={len(mine)} bytes={sum(s.size for s in mine)}")
+    for s, k in zip(survivors, by_cycle):
+        prev_name = prev_ms = NONE
+        i = bisect_right(mark_ms, s.alloc_ms) - 1
+        if i >= 0 and cycle_of(cycles, marks[i].t_ms) == k:
+            sid = marks[i].stack_id
+            if sid not in names:
+                names[sid] = draw_name(hm.stacks.frames(sid))
+            prev_name, prev_ms = names[sid], f"{s.alloc_ms - marks[i].t_ms:.3f}"
+        out.append(f"survivor cycle={k} talk_id={_opt(cycles[k].talk_id)} alloc_ms={s.alloc_ms:.3f} "
+                   f"alloc_utc={_iso(base.to_utc(s.alloc_ms))} size={s.size} thread={s.thread_id} "
+                   f"class={s.path_class.value} range={'new' if s.in_new_range else 'old'} "
+                   f"stack={_opt(s.stack_id)} prev_draw={prev_name} prev_draw_ms={prev_ms} path={s.path}")
+    return "".join(line + "\n" for line in out)
+
+
+def render_talks(groups: Sequence[SurvivorGroup], path_live: Sequence[PathLiveGroup], cycles: Sequence[Cycle],
+                 frees: PrewindowFrees) -> str:
+    """`heap-map-talks.txt`: 窓の前の解放・規則・生き残りのまとめ・経路ごとの量の並び。
+
+    `pathlive` は量が一度でも閾値を超えたまとめと、growing-live のまとめ（閾値の下でも判定の数に入るので隠さない）。
+    """
+    out = [f"prewindow_frees count={frees.count} known={frees.known_count} known_bytes={frees.known_bytes} "
+           f"unknown={frees.count - frees.known_count}",
+           f"rule growing=present_in_2plus_of_cycles_except_last_2 high_water=only_last_2 cycles={len(cycles)} "
+           f"growing_live=rises_2plus_never_falls_except_last_2 snapshot_lead_sec={SNAPSHOT_LEAD_MS / 1000:g} "
+           f"pathlive_min_bytes={PATHLIVE_MIN_BYTES} pathlive_shown=over_min_bytes_or_growing_live"]
+    out += [f"group label={g.label} class={g.path_class.value} size={g.size} present={g.present} "
+            f"count={sum(g.per_cycle)} bytes={sum(g.per_cycle) * g.size} cycles={','.join(map(str, g.per_cycle))} "
+            f"stacks={_ids(g.stack_ids)} path={g.path}" for g in groups]
+    out += [f"pathlive label={'growing-live' if g.growing_live else NONE} class={g.path_class.value} "
+            f"bytes={','.join(map(str, g.bytes_per_snapshot))} stacks={_ids(g.stack_ids)} path={g.path}"
+            for g in path_live if g.growing_live or max(g.bytes_per_snapshot, default=0) > PATHLIVE_MIN_BYTES]
+    return "".join(line + "\n" for line in out)
+
+
+def render_stacks(hm: HeapMap, stack_ids: Iterable[int]) -> str:
+    """`heap-map-stacks.txt`: 渡した経路の表の番号ごとに種別・名前と内側からのフレーム。番号の順。"""
+    out: list[str] = []
+    for sid in sorted(set(stack_ids)):
+        path, cls = hm.stacks.name(sid)
+        out.append(f"stack {sid} class={cls.value} name={path}")
+        out += [f"  {frame}" for frame in hm.stacks.frames(sid)]
+    return "".join(line + "\n" for line in out)
