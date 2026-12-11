@@ -151,6 +151,7 @@ impl DolaRuntime {
             loop_offset_max: lo_max,
             loop_offset_easing: lo_easing,
             trigger_states,
+            direct_tag: None,
         };
         let end_time = instance.planned_end();
         // group_id は単調増加の採番で既存の鍵と衝突しない

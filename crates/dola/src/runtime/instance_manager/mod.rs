@@ -49,6 +49,9 @@ pub(crate) struct StoryboardInstance {
     pub loop_offset_easing: EasingFunction,
     /// トリガー発火状態（周回ごとにリセット）
     pub trigger_states: Vec<TriggerState>,
+    /// 直接の変化の印。None は文書の変化
+    #[expect(dead_code, reason = "read once direct animations are evaluated")]
+    pub direct_tag: Option<u64>,
 }
 
 impl StoryboardInstance {

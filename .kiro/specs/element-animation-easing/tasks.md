@@ -37,7 +37,7 @@
   - _Requirements: 1.10, 3.2, 3.3, 3.4, 3.5, 9.1_
 
 - [ ] 3. 直接の変化の土台（型・持つ値の表・項目の口）
-- [ ] 3.1 (P) 直接の変化の頼みと拒む理由の型、インスタンスの印の欄を足す
+- [x] 3.1 (P) 直接の変化の頼みと拒む理由の型、インスタンスの印の欄を足す
   - 頼みの型・変数ごとの的の型・拒む理由の enum（7 つの腕）と、実行の誤りの enum の新しい腕（ぶつかった変数の名前と理由）を置き、runtime から再公開する。どの enum にも `#[non_exhaustive]` を付けない
   - インスタンスに印の欄（空＝文書の変化）を足し、今の作り所（`facade.rs` の開始の道と、`instance_manager`・`loop_controller`・`timeline_manager` のテストの作り手）を空の印で追随させる
   - `cargo test -p dola` が緑のまま（今の振る舞いは変わらない）で、新しい型が `dola::` から引ける
@@ -156,3 +156,4 @@
 - 1.2: `linear()` の評価は外挿が f64 を超えるとき ±f64::MAX に張りつく（NaN／inf を返さない）。点の入力の均等な割り付けは、両端が 0 をまたぐなら重みつきの和・同じ側なら `from + (to-from)*t` を [from, to] に収める（どちらも丸めの下で単調）
 - 1.3: `JumpEnd` は CSS の直列化どおり `steps(n)` と書くので、読み直すと `End` になる（評価は同じ・中の形の `PartialEq` は違う）。退行ではない
 - 2: 名前つきの transition の欄では CSS の誤りに位置が出るが、untagged の `TransitionRef::Inline`（transition.rs）と `LoopOffset::Range`（storyboard.rs）の中では serde が「did not match any variant」に潰して位置が消える（受ける／拒むの判定は同じ）。直すなら deserialize の組み替え。最終の確かめまでに扱いを決める
+- 3.1: `StoryboardInstance.direct_tag` に `#[expect(dead_code, ...)]` がある。3.3 で読むようになったら外す

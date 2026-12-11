@@ -103,6 +103,7 @@ fn make_instance(start_ms: i64) -> StoryboardInstance {
         loop_offset_max: TimeSpan::ZERO,
         loop_offset_easing: EasingFunction::Named(EasingName::Linear),
         trigger_states: Vec::new(),
+        direct_tag: None,
     }
 }
 
