@@ -212,6 +212,22 @@ fn stopping_a_variable_that_is_not_running_is_not_an_error() {
 }
 
 #[test]
+fn a_paused_change_stops_at_its_paused_value() {
+    let mut rt = DolaRuntime::new();
+    let group = direct(&mut rt, &["a"], 0, 1000, 0);
+    rt.tick(at_ms(250));
+    rt.pause(group, at_ms(300)).unwrap();
+
+    rt.stop_variable("a", at_ms(800));
+
+    assert!(!alive(&rt, group));
+    assert!(!rt.has_instances());
+    assert_eq!(float(&rt, "a"), 30.0);
+    rt.tick(at_ms(900));
+    assert_eq!(float(&rt, "a"), 30.0);
+}
+
+#[test]
 fn a_document_change_stops_as_a_whole_storyboard() {
     let mut rt = DolaRuntime::new();
     rt.load_document(document()).unwrap();

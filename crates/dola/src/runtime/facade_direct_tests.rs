@@ -545,17 +545,22 @@ fn two_segment_document(policy: InterruptionPolicy) -> DolaDocument {
 
 #[test]
 fn a_given_start_value_wins_over_the_running_and_the_last_value() {
-    let mut rt = DolaRuntime::new();
-    rt.start_direct(request(vec![target("x", 100.0, Some(0.0))], 0, 1000))
-        .unwrap();
-    rt.tick(at_ms(200));
+    for subscribed in [false, true] {
+        let mut rt = DolaRuntime::new();
+        if subscribed {
+            rt.subscribe("x");
+        }
+        rt.start_direct(request(vec![target("x", 100.0, Some(0.0))], 0, 1000))
+            .unwrap();
+        rt.tick(at_ms(200));
 
-    rt.start_direct(request(vec![target("x", 17.0, Some(7.0))], 500, 1500))
-        .unwrap();
-    rt.tick(at_ms(500));
-    assert_eq!(float(&rt, "x"), 7.0);
-    rt.tick(at_ms(1000));
-    assert_eq!(float(&rt, "x"), 12.0);
+        rt.start_direct(request(vec![target("x", 17.0, Some(7.0))], 500, 1500))
+            .unwrap();
+        rt.tick(at_ms(500));
+        assert_eq!(float(&rt, "x"), 7.0, "subscribed {subscribed}");
+        rt.tick(at_ms(1000));
+        assert_eq!(float(&rt, "x"), 12.0, "subscribed {subscribed}");
+    }
 }
 
 #[test]
@@ -672,6 +677,8 @@ fn a_document_change_over_a_direct_change_cuts_only_the_overlapping_variable() {
     rt.start("doc", at_ms(500)).unwrap();
     assert_eq!(float(&rt, "x"), 50.0);
 
+    rt.tick(at_ms(700));
+    assert_eq!(float(&rt, "y"), 70.0);
     rt.tick(at_ms(1000));
     assert_eq!(float(&rt, "y"), 100.0);
     assert_eq!(float(&rt, "x"), 0.5);

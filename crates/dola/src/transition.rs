@@ -1,5 +1,9 @@
 //! トランジション定義（TransitionDef, TransitionRef, TransitionValue）。
-use serde::{Deserialize, Serialize};
+use std::fmt;
+
+use serde::de::value::{MapAccessDeserializer, SeqAccessDeserializer};
+use serde::de::{self, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::easing::EasingFunction;
 use crate::time::TimeSpan;
@@ -51,12 +55,41 @@ pub struct TransitionDef {
 }
 
 /// トランジション参照（ハイブリッド: 名前文字列 or インライン定義）
-/// serde 動作: 文字列→Named、オブジェクト→Inline を順番に試行
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// serde 動作: 文字列→Named、オブジェクト→Inline
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum TransitionRef {
     /// 名前付きテンプレートへの参照
     Named(String),
     /// インライントランジション定義
     Inline(TransitionDef),
+}
+
+// Not `#[serde(untagged)]`: it folds the inner error (e.g. a CSS easing's byte position) into "did not match any variant".
+impl<'de> Deserialize<'de> for TransitionRef {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(TransitionRefVisitor)
+    }
+}
+
+struct TransitionRefVisitor;
+
+impl<'de> Visitor<'de> for TransitionRefVisitor {
+    type Value = TransitionRef;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("a transition name or an inline transition")
+    }
+
+    fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+        Ok(TransitionRef::Named(v.to_owned()))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+        TransitionDef::deserialize(MapAccessDeserializer::new(map)).map(TransitionRef::Inline)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+        TransitionDef::deserialize(SeqAccessDeserializer::new(seq)).map(TransitionRef::Inline)
+    }
 }

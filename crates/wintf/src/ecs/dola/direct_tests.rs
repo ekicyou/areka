@@ -158,6 +158,28 @@ fn each_tick_marks_the_anim_wake_until_nothing_runs() {
 }
 
 #[test]
+fn an_unsubscribed_final_tick_does_not_mark_the_anim_wake_but_reads_the_end_value() {
+    let _guard = crate::ecs::world::TICK_WAKE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    let (mut world, entity) = world_at(500);
+    animator(&mut world, entity)
+        .start_direct(request("x", 0))
+        .unwrap();
+    tick_dola_animators_in_world(&mut world);
+    tick_wake::take(at_ms(0));
+
+    world.insert_resource(FrameTime(at_ms(1000)));
+    tick_dola_animators_in_world(&mut world);
+
+    assert!(!anim_marked(), "購読の無い終わりの刻み");
+    assert_eq!(
+        animator(&mut world, entity).value("x"),
+        Some(&EvaluatedValue::Float(1.0))
+    );
+}
+
+#[test]
 fn without_frame_time_nothing_ticks_and_an_error_is_logged() {
     let (mut world, entity) = world_at(500);
     world.remove_resource::<FrameTime>();

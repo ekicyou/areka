@@ -517,4 +517,41 @@ mod serde_document {
             .to_string();
         assert!(err.contains("invalid step count at byte"), "{err}");
     }
+
+    #[test]
+    fn json_error_inside_inline_transition_and_loop_offset_names_the_position() {
+        use crate::storyboard::LoopOffset;
+        use crate::transition::TransitionRef;
+        let err = serde_json::from_str::<TransitionRef>(r#"{"to":1.0,"easing":"steps(0)"}"#)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("invalid step count at byte"), "{err}");
+        let err = serde_json::from_str::<LoopOffset>(r#"{"max":1.0,"easing":"steps(0)"}"#)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("invalid step count at byte"), "{err}");
+    }
+
+    #[cfg(feature = "toml")]
+    #[test]
+    fn toml_error_inside_inline_transition_and_loop_offset_names_the_position() {
+        #[derive(Debug, serde::Deserialize)]
+        struct Entry {
+            #[expect(dead_code, reason = "only the read error is checked")]
+            transition: crate::transition::TransitionRef,
+        }
+        #[derive(Debug, serde::Deserialize)]
+        struct Offset {
+            #[expect(dead_code, reason = "only the read error is checked")]
+            loop_offset: crate::storyboard::LoopOffset,
+        }
+        let err = toml::from_str::<Entry>("transition = { to = 1.0, easing = \"steps(0)\" }\n")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("invalid step count at byte"), "{err}");
+        let err = toml::from_str::<Offset>("loop_offset = { max = 1.0, easing = \"steps(0)\" }\n")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("invalid step count at byte"), "{err}");
+    }
 }

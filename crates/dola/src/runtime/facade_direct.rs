@@ -129,8 +129,11 @@ impl DolaRuntime {
                 );
                 self.subscription_manager.record_values(&values);
             }
-            // 項目を持つインスタンスは終わっていないので、取り消しは失敗しない
-            let _ = self.cancel(gid);
+            let cancelled = self.cancel(gid);
+            debug_assert!(
+                cancelled.is_ok(),
+                "an instance with live entries is not terminal: {cancelled:?}"
+            );
         }
     }
 

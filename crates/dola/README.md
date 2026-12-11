@@ -99,7 +99,7 @@ easing = "cubic-bezier(0.4, 0, 0.2, 1)"
 
 A word spelled like a name is read as the name first (`linear` becomes `EasingName::Linear`); it evaluates the same. Writing a loaded document back turns a CSS easing into its CSS syntax string again.
 
-When the CSS syntax is wrong inside a named `[transition.name]`, the serde message includes `at byte N`. Inside an inline transition written directly in a storyboard entry, and inside a `LoopOffset` range, serde tries the enum variants in turn and folds the failures into one, so the position and the reason are lost and the message becomes `data did not match any variant of untagged enum ...` (what is accepted and rejected is the same). If you need the position, use a named transition or check the string first with `str::parse::<CssEasing>()`.
+When the CSS syntax is wrong, the serde message includes `at byte N` (the position inside the easing string) and the reason, wherever the easing is written: a named `[transition.name]`, an inline transition in a storyboard entry, or a `loop_offset` table.
 
 ## Direct transitions
 
