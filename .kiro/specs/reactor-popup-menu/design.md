@@ -51,6 +51,7 @@
 - 土台の窓が前面を取る扱いが変わる → `reactor-foundation` の在る机の実機の試験（`reactor_real_run.rs`）と、前面に頼る後の部品（設定の窓・ツールチップ）を確かめ直す。
 - 入力の門（`areka_input::hold`）の意味が変わる → トレイから開くメニュー（`tasktray-icon`）と、マウスの知らせに頼るゴースト（撫で・ホイール）の確かめ。
 - `MenuDesk` の「開いているメニュー」の置き場か `InFlightGuard` の寿命が変わる → `tasktray-icon`（同じ机で 1 つに数える）。
+- 通知領域の呼び手が乗る（`tasktray-icon`）→ `OpenMenu` と窓の見張り（`poll_menu_outcome` の手順 2）と Win32 の起こしは今 `MenuRequest` の `entity`・`hwnd` を読む。呼び手がキャラクターの窓でないときに読まない形へ、`reactor_show.rs` の中も直す。
 - 逃げ道（Win32）を外す → `ghost_call_real_run.rs`（子が Windows App Runtime の無い道で Win32 のメニューを読む）を直す。
 
 ## Architecture
@@ -173,9 +174,9 @@ crates/areka/tests/
 - 着地のとき（`/kiro-complete` の文書の段）: `.kiro/steering/tech.md`（205 行の「右クリックメニューは OS ネイティブ」）・`structure.md`（289・298・465 行）・`roadmap.md`（生きている決まり 6・windows-reactor の列の「emo2 の台詞で伝える」）・`popup-menu-shell-look` の brief（件 11・12 の書き返し）。
 
 ### 束縛に足す名前（`areka-reactor.txt`）
-- WinUI: `Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem::CreateInstance`・`IMenuFlyoutSubItem::{get_Items, put_Text}`・`MenuFlyoutSeparator::CreateInstance`・`ToggleMenuFlyoutItem::CreateInstance`・`IToggleMenuFlyoutItem::put_IsChecked`・`Microsoft.UI.Xaml.Controls.IControl::put_IsEnabled`・`Microsoft.UI.Xaml.IUIElement::put_AccessKey`・`Microsoft.UI.Xaml.IFrameworkElement::put_RequestedTheme`・`Microsoft.UI.Xaml.ElementTheme::{Default, Light, Dark}`。
+- WinUI: `MenuFlyoutSubItem` の既定の作り（winmd に `IMenuFlyoutSubItemFactory` は無い＝`CreateInstance` でなく既定の活性化の綴り。`tool-bindings` の実行で正しい名に直す）・`IMenuFlyoutSubItem::{get_Items, put_Text}`・`MenuFlyoutSeparator::CreateInstance`・`ToggleMenuFlyoutItem::CreateInstance`・`IToggleMenuFlyoutItem::put_IsChecked`・`Microsoft.UI.Xaml.Controls.IControl::put_IsEnabled`・`Microsoft.UI.Xaml.IUIElement::put_AccessKey`・`Microsoft.UI.Xaml.IFrameworkElement::put_RequestedTheme`・`Microsoft.UI.Xaml.ElementTheme::{Default, Light, Dark}`。
 - Win32: `SetForegroundWindow`・`IsWindow`・`GetWindowThreadProcessId`・`RegGetValueW`・`HKEY_CURRENT_USER`・`RRF_RT_REG_DWORD`・`ERROR_FILE_NOT_FOUND`。
-- 確かめの答えで要るときだけ足す: `FlyoutShowOptions`・`IFlyoutBase::ShowAtWithOptions`・`FlyoutShowMode`（P1・P5）・`IUIElement::put_IsAccessKeyScope`（P4）、`IXamlRoot::{add_Changed, get_RasterizationScale}`（P6）。
+- 確かめの答えで要るときだけ足す: `FlyoutShowOptions`・`IFlyoutBase::ShowAtWithOptions`・`FlyoutShowMode`（P1・P5）・`SetWindowLongPtrW`・`GetWindowLongPtrW`・`GWL_EXSTYLE`・`SetFocus`（P1 の窓の旗とフォーカスの枝）・`MenuFlyout::put_MenuFlyoutPresenterStyle` か根の要素の `put_RequestedTheme`（P7）・`IUIElement::put_IsAccessKeyScope`（P4）、`IXamlRoot::{add_Changed, get_RasterizationScale}`（P6）。
 
 ## System Flows
 
@@ -410,7 +411,7 @@ impl XamlHost {
 fn theme_from(status: u32, value: u32) -> ElementTheme;
 ```
 - `set_popup_bounds` の失敗は組み立ての失敗として `fail`（`Failed`）へ。`apply_app_theme` の読みの失敗は `warn!`（`reactor_theme_unreadable`）を残して `Default` で進める（色が合わないだけでメニューは出せる）。
-- 生成の作りは変えない（`ShouldConstrainPopupsToWorkArea(false)` の初期値は残し、開くたびに上書き）。
+- 生成の作りは変えない（`ShouldConstrainPopupsToWorkArea(false)` の初期値は残し、開くたびに上書き）。ただし P1 の枝 ⑵ を選んだときは、開いている間だけ拡張の旗（`WS_EX_NOACTIVATE`・`WS_EX_TRANSPARENT`）を外して閉じたら戻す口を足す（窓の作りの違いが上流の手本との唯一の差のため）。
 
 ### areka-input
 
@@ -503,7 +504,7 @@ pub(crate) struct OpenMenu {
     ready: ReadyMenu,            // 要求・計画・InFlightGuard
     source: OutcomeSource,
     close_sent: bool,
-    _hold: HoldGuard,
+    hold: Option<HoldGuard>,     // 起動中に送ったときは「使える」を見るまで None
 }
 pub(crate) enum OutcomeSource {
     Reactor(PendingOutcome),
@@ -512,13 +513,14 @@ pub(crate) enum OutcomeSource {
 }
 ```
 - `begin`: `route(ReactorDesk の状態)` →
-  - `WinUi`: `describe(&plan.entries, PopupBounds::WorkArea)`・`Foundation::open(ScreenPoint(screen_pos), PartDescription::Menu(..))`・`log_shown(scope, items, Via::WinUi3)`・`hold::engage()`・`MenuDesk.open = Some(OpenMenu)`。
+  - `WinUi`: `describe(&plan.entries, PopupBounds::WorkArea)`・`Foundation::open(ScreenPoint(screen_pos), PartDescription::Menu(..))`・`log_shown(scope, items, Via::WinUi3)`・`MenuDesk.open = Some(OpenMenu)`。入力の門は、土台が「使える」状態で送ったときだけここで取る（`hold::engage()`）。「起動中」に送ったときは門を取らずに置き、`poll_menu_outcome` が土台の「使える」を見た最初の刻みで取る（メニューが見えない間はキャラクターへの押しを止めない＝要件 4.2 は開いている間だけ）。
   - `Win32(reason)`: `record_fallback` → `(desk.spawn_win32)(world, ready)`。
   - `Drop`: `ready` を落とす（旗が降りる）。
 - `poll_menu_outcome`（`MenuDesk.open` が無ければ最初の判定で戻る）:
-  1. 窓（`request.entity` の `WindowHandle`）が無く `close_sent` でなければ、`Foundation::close` を送り `close_sent = true`（5.6）。
-  2. `source.take()` が `None` なら戻る。
-  3. `OpenMenu` を取り出し、`outcome_step` で分ける:
+  1. 門をまだ取っていなければ、土台が「使える」なら取る（起動中に送った仕事）。
+  2. 窓（`request.entity` の `WindowHandle`）が無く `close_sent` でなければ、`Foundation::close` を送り `close_sent = true`（5.6）。
+  3. `source.take()` が `None` なら戻る。
+  4. `OpenMenu` を取り出し、`outcome_step` で分ける:
      - `Closed(r)`: `record_result(scope, &plan, Ok(r))` → `act(world, &request, selected)`（窓が無ければ `menu_window_gone`）→ 落として旗と門が開く。
      - `Fallback(DisplayFailed)`: `error!(menu_display_failed, via=winui3, detail)` → 下の Win32 へ。
      - `Fallback(Unavailable(r))`: 下の Win32 へ。
@@ -532,7 +534,7 @@ pub(crate) enum OutcomeSource {
 **Implementation Notes**
 - Integration: `register_menu_poll` に `reactor_show::poll_menu_outcome.after(ReactorPumped).after(trigger::poll_menu_query)` を足す（同じ刻みで、帳簿が即答した「使えない」も読める）。`TickWaker` は足さない（結果は reactor のスレッドの知らせで刻みが起きる）。
 - Validation: `route`・`outcome_step` は純粋なテスト。World を通すテストは `OutcomeSource::Fake` と `spawn_win32` の差し替え口で、OS のメニューを出さない。
-- Risks: 「起動中」の間は開く仕事を送った時点から門が閉じ、最長で `START_LIMIT`（10 秒）キャラクターへの押しが届かない（OPEN QUESTION 2）。
+- Risks: 「起動中」の間に送った仕事は、門を取らないまま最長 `START_LIMIT`（10 秒）待つ。その間のキャラクターへの押しは今までどおり SHIORI へ届く（メニューはまだ見えない）。
 
 #### Trigger の変え方（`crates/areka/src/menu/trigger.rs`）
 
@@ -607,13 +609,13 @@ pub(crate) struct MenuDesk {
 
 | 点 | 確かめること | 既定の枝（見込み） | 外れたときの枝 |
 |----|--------------|--------------------|----------------|
-| P1 | `SetForegroundWindow(host)` の後、押さずに矢印・Enter・Esc・右左が効くか（4.3・4.5） | そのまま | `ShowAt` を `FlyoutShowOptions{ShowMode=Standard}` で。なお効かなければ開発者に戻す（要件 4.3・4.5） |
+| P1 | `SetForegroundWindow(host)` の後、押さずに矢印・Enter・Esc・右左が効くか（4.3・4.5） | そのまま | 順に試す: ⑴ `ShowAt` を `FlyoutShowOptions{ShowMode=Standard}` で ⑵ 開いている間だけ土台の窓の `WS_EX_NOACTIVATE`・`WS_EX_TRANSPARENT` を外し（`SetWindowLongPtrW`・閉じたら戻す）、上流の窓の作りにそろえる ⑶ XAML の島へフォーカスを移す（`SetFocus`）。なお効かなければ開発者に戻す（要件 4.3・4.5） |
 | P2 | 外を押すと閉じるか・その押しが下の窓（キャラクター・別のアプリ）へ届くか（4.1・4.2） | 閉じる・届いても門が捨てる | 閉じなければ土台の窓の `WM_ACTIVATE(WA_INACTIVE)` で `Hide` |
 | P3 | Alt+Tab・Windows キー・別の窓を押すで閉じるか（4.4） | 閉じる | P2 と同じ `Hide` の枝 |
 | P4 | `AccessKey`: Alt で札が出て文字で選べるか・見出しで子が開くか（2.5） | 標準のまま | 子の範囲で効かなければ見出しに `IsAccessKeyScope`。なお効かなければ開発者に戻す（要件 2.5） |
 | P5 | 作業域の範囲で画面の端・タスクバーの近くで向きが変わるか・サブメニューも収まるか（3.1・3.2） | そのまま | 置き方を `FlyoutShowOptions` の位置指定へ。なお収まらなければ開発者に戻す（要件 3.2） |
 | P6 | DPI の違う画面へ動いた直後の `ShowAt` の倍率と文字のにじみ（1.5・3.3） | そのまま | `XamlRoot.Changed` で倍率が変わるのを待ってから `ShowAt`（上限つき） |
-| P7 | anchor の `RequestedTheme` がメニューの色に効くか・走っている途中の切り替えが次に開いたときに効くか（1.4） | そのまま | 当て先をメニューの木の各項目へ |
+| P7 | anchor の `RequestedTheme` がメニューの色に効くか・走っている途中の切り替えが次に開いたときに効くか（1.4） | そのまま | 当て先を島の根の要素か `MenuFlyoutPresenterStyle`（メニューの背景を描く部品）へ（項目ごとの当てでは背景に乗らない） |
 | P8 | 常に手前のキャラクターの窓より手前か・開いている間に前へ出し直されても下に回らないか（3.4） | そのまま | `Opened` でメニューの窓へ `HWND_TOPMOST` を当て直す |
 | P9 | 子 0 の使えない見出しが薄く出て開かないか（2.4） | そのまま | 子 0 の見出しを使えない `MenuFlyoutItem` で出す |
 | P10 | サブメニューの項目の `Click` が根の `Closed` より先か（2.7） | 先（上流も頼る） | `Closed` の決めを `TryEnqueue` で 1 回遅らせる |
@@ -643,7 +645,7 @@ pub(crate) struct MenuDesk {
 ### Unit Tests（決定論・全体テストに入る）
 - `describe_tests.rs`: 計画の 3 種の要素が同じ順・同じ id・同じ `enabled`／`checked` で写る／子 0 の使えない見出しがそのまま写る／`bounds` が記述に載る／`parse_label` の `&` の表（`&X`・`&&`・`&&&X`・末尾の `&`・2 つ目の `&`・`&` 無し・全角の文字）。
 - `reactor_show_tests.rs`（純粋）: `route` の 5 つの入力（無い・起動中・使える・使えない〔理由ごと〕・止まった）と `outcome_step` の 5 つの結果。
-- `reactor_show_tests.rs`（World・`OutcomeSource::Fake`・`spawn_win32` の差し替え）: 結果が届くまで `in_flight` と門が立ち、届いたら倒れる／`Selected` で動作がちょうど 1 回・`menu_selected`／`Dismissed` で動作なし・`menu_dismissed`／`Failed` で `menu_display_failed`（error）の後に `spawn_win32` が同じ計画と点で 1 回／`Unavailable` で `menu_fallback` が初回 warn・2 回目 debug／`Stopped` で動作も Win32 も無く旗が倒れる／開いている間に窓を消すと close が 1 回だけ送られ、後の `Selected` は `menu_window_gone`／開いている間の右の離しは `menu_release_ignored`／`menu_shown` に `via=winui3`。
+- `reactor_show_tests.rs`（World・`OutcomeSource::Fake`・`spawn_win32` の差し替え）: 起動中に送ったときは門が開いたままで、「使える」を見た刻みで閉じる／結果が届くまで `in_flight` と門が立ち、届いたら倒れる／`Selected` で動作がちょうど 1 回・`menu_selected`／`Dismissed` で動作なし・`menu_dismissed`／`Failed` で `menu_display_failed`（error）の後に `spawn_win32` が同じ計画と点で 1 回／`Unavailable` で `menu_fallback` が初回 warn・2 回目 debug／`Stopped` で動作も Win32 も無く旗が倒れる／開いている間に窓を消すと close が 1 回だけ送られ、後の `Selected` は `menu_window_gone`／開いている間の右の離しは `menu_release_ignored`／`menu_shown` に `via=winui3`。
 - `hold_tests.rs`: 取っ手で閉じて落として開く／閉じている間の押しは飲まれ、門が開いた後の離しが捨てられる／門が開いている間の新しい押しで飲む印が消える／閉じている間 `send_mouse` が送らない（受け口に何も来ない）。
 - `trigger_*_tests.rs`: Win32 の道の `menu_shown` が `via=win32`／表示の閉包の中で `hold::is_held()` が真・終わった後は偽／今の記録の語と水準が変わらない。
 - `shortcut_tests.rs`: 門が閉じている間は近道を消費して位置初期化を起こさない。
@@ -678,7 +680,7 @@ pub(crate) struct MenuDesk {
 入力から決めきれない点は、下の仮定で書いてある。設計討議で確かめる。
 
 1. **別のアプリへ移って閉じたときの前面**（4.4 と 4.6）: 閉じた時点の前面の窓が reactor のスレッドの窓（土台の窓・メニューの窓）か無いときだけ、開く前の窓へ戻す。利用者が Alt+Tab などで別のアプリへ移って閉じたときは、移った先を奪い返さない。
-2. **起動中の待ちの間の入力の門**（4.2 と 6.2）: 土台が「起動中」のあいだに開く仕事を送ったときも、送った時点で門を閉じる。メニューがまだ見えない間（最長 `START_LIMIT`＝10 秒・ふつうは起動の直後の数秒）もキャラクターへの押しは SHIORI へ届かない。
+2. **起動中の待ちの間の入力の門**（4.2 と 6.2）: 設計討議で解決（自明な直し）。門は土台が「使える」を見てから取る。メニューが見えない間はキャラクターへの押しを止めない。
 3. **記録の形**（7.2・7.3）: WinUI3 の道の `menu_shown`（`via=winui3`）は仕事を送った時点で出す。逃げたら Win32 の道の `menu_shown`（`via=win32`）がもう 1 行出る。逃げた記録は新しい語 `menu_fallback`（`reason`）で、「使えない」からも「失敗」からも、その起動の最初の 1 回だけ `warn!`・後は `debug!`。
 4. **門で止める知らせの範囲**（4.2）: 押し・キーだけでなく、`send_mouse` を通る全部（移動・出入り・ホイールを含む）を止める。今の Win32 のメニューは開いている間マウスを捕まえ、キャラクターの窓に移動も届かないため。
 5. **アクセスキーとチェックの細部**（2.3・2.5）: 最初の `&` だけをキーにし、キーは大文字にそろえ、末尾の `&` は捨てる。兄弟でキーが重なっても手当てしない（WinUI3 の標準のまま）。チェックの付いた項目は `ToggleMenuFlyoutItem` で出す（押すと印が一瞬反転してから閉じる）。
