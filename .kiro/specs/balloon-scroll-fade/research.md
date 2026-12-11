@@ -160,3 +160,58 @@
 4. キーの値の型（`RevealMode`・`parse_reveal` を流用するか専用の型か）。文法は要件 2 のとおり。
 5. wintf の自動の昇格が残した節に起きるか、起きたときの手当て（wintf を触らない範囲）。§7。
 6. 実 GPU の画素の檻の組み方（9.4 の組み合わせ）。§7。
+
+## 10. 設計の段の調べ（`/kiro-spec-design`）
+
+### 10.1 要約
+
+- **調べの種類**: 軽い調べ（既存の仕組みの拡張）。外の資料は要らず、wintf・bevy_ecs・emo-text のコードの読みだけで決めた。依存のクレートは足さない。
+- **使った手引き**: `kiro-spec-design` の規則（`design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`）。領域の技能（pasta 系・画面の技能）はこの spec に当たらないので読んでいない。
+- **骨の決め**: 押し出された行の節を送りの節の子のまま先頭へ並べ替え、`Arrangement.offset` で押し出しの直前の位置へ据え、`Visual.opacity` だけを毎フレーム下げる。押し出しの時刻は「送りの段の表」で字の塊の単位まで求める。起こしの口は `gate_time` に写しの印を OR で足す。wintf の自動の昇格は構造で禁じず、wintf の形の見分けに任せる。
+
+### 10.2 wintf の自動の昇格（§7 の Research Needed の答え）
+
+- **不透明度だけの更新も数える**: `world_visual.rs` の `fill_world_visuals` は `visual.is_changed()`（`opacity` を含む）で版を上げ、`updated = visible && (bump || transform 変化 || arrangement 変化)`。`promotion_round.rs` の `decide` はこの `updated` を `RuleState::step` へ渡し、`PROMOTE_COUNT=8`・`PROMOTE_WINDOW=1000ms` で候補にする。60Hz では 8 回目が約 117〜133ms。
+- **上がる条件**: `promotion_shape.rs` の `check_shape` が、後に描く中身との重なり（`LaterContentOverlap`）・部分木の手動の持ち主・祖先の層（祖先の不透明度 1 未満・角丸や図形の切り抜き・まとめの節 `VisualGroup`）・`SOURCE_OVER` でない混ぜ方・描画面と祖先の矩形の切り抜きへの収まり（`OutOfBounds`）を見る。候補自身の不透明度は見ない（`AncestorAcc` は親までの積み重ね）。上がった後も毎回形を見直し、崩れれば同じ回に戻す。
+- **上がったときの画素と切り抜き**: `placement.rs` の `owner_props` は `PlacementKind::Auto` の WUC の不透明度を 1.0 にし、`draw/builder.rs` の `TreeFrame::Segment` は持ち主自身から節と同じ命令（自分の `PushOpacity` を含む）を出す＝不透明度は自分の描画面の中で同じ D2D の層で描かれる。範囲は `cut` で親の描画面と祖先の矩形の切り抜きに切られる。後に描く中身と重ならないときだけ上がるので、奥に描く順も保たれる。
+- **読み戻し**: `readback.rs` の `enqueue_surface_read` は上がった子孫（`Phase::Active` の自動の持ち主）の入れ物を前順に重ねて写す（テストの台 `tests/support/mod.rs` の `read_container`）。画素の檻から上がった行も見える。
+- **含意**: 薄れている行を送りの節の子の先頭に置けば、繰り上がった行が重なるふつうの場面では `LaterContentOverlap` で上がらない。重ならない場面（空の行が繰り上がった等）では上がりうるが、画素・切り抜き・奥の順は wintf の約束で節のときと同じ。手当てとして構造で禁じる案（まとめの節の下に置く）は、薄れの間ずっと中間の層を 1 枚足すので採らずに設計の討議へ回した（design の OPEN QUESTION 1）。
+
+### 10.3 そのほかの確かめ
+
+- **bevy_ecs 0.20.1 の `insert_child`**: `insert_related` は、同じ親の子なら `collection_mut_risky().place(related, index)` で位置だけ動かす（`relationship/related_methods.rs`）。既にある子の並べ替えに使える。
+- **`LineNodes::sync` の挿す位置**: `self.nodes.range(..line.index).count()`。薄れている行を子の先頭に置くなら、ここへ薄れている行の数を足す（薄れている行が無ければ今と同じ値）。
+- **`SyncOutcome` は既存のテストが構造体の値で作る**（`viewbox_draw_nodes_tests.rs` に 5 か所）。欄を足すと既存のテストを書き換えることになるので、欄は足さず、台帳が消した節は `despawned` に数える。
+- **`ResolvedBalloonText` の作り手は `actor_decoration.rs` の `resolve_with_background` の 1 か所**。欄を足すかぎり、この 1 行は brief の触るファイルの一覧の外でも避けられない（箱も同じ関数を通る。箱の定義は `areka_parsers::balloon::parse_str` で読まれる）。
+- **起こしの口から台帳を読む道**: `gate_time` は `&TextLayerRuntime` しか持たず、`TextSurface` には `lines_mut`（可変）しか無い。`surface.rs` は一覧の外なので、`ActorRender` に写しの印を置き、提示の後と消去の腕で入れ直す形にした（design の OPEN QUESTION 5 に代案）。
+- **描き手の中の同期は変えない**: `viewbox_draw_record.rs` の `sync_lines` と `viewbox_draw_render.rs` は一覧の外。結線層が `TextSurface::lines_mut()` で `LineNodes` に 1 フレームの入力を先に入れ、`LineNodes::sync`（一覧の内）がそれを取り出す形なら、どちらも触らない。
+- **配置を少ない見える数でやり直せる**: `arrange_lines` は `frame_now` から見える数を数え、`LayoutEngine::layout_styled` に渡す。塊の時刻を渡せば、その塊までの字の配置が得られる。区切りの覚え（`BreakMemo`）の鍵は消した回数と項目の数なので、少ない見える数で呼んでも覚えは壊れない。`ScrollPlanner::resolve_position` は `round(block_offset × k)` の純関数。
+- **手動の位置の読み口**: `PlaceScroll` の `manual` は非公開。`marker_visibility(..).down` が `manual.is_some()` と同じ値を返すが、矢印の答えを手動の判定に流用すると意味が崩れるので、`is_manual` を 1 関数足す（`scroll_marker.rs`）。
+- **前のフレームの見える数**: 配置の覚え（`FrameMemo.key.visible`）が持つ。覚えを取り出す前に控えれば足りる（`PlaceScroll::last_visible` は使わない）。
+
+### 10.4 形の比べ
+
+| 形 | 3.2 奥 | 3.3 切り抜き | 7.4 片付け | 触るファイル | 採否 |
+|---|---|---|---|---|---|
+| 置き場 1: 送りの節の子のまま先頭へ並べ替え・`offset` で据え直し | 子の先頭＝描く行より前 | 描画面で切られる | `release` の部分木の消しに乗る | 一覧の内 | **採る** |
+| 置き場 2: 描画面の持ち主の子・送りの節の前に薄れの節 | 送りの節より前 | 同じ | 差し込み口の区画の `release` に消しを足す（`surface.rs`） | 一覧の外 | 採らない |
+| 薄れの節（押し出しごとに 1 つ）に不透明度を掛け、行の節をその子へ付け替える | 同じ | 同じ | 置き場による | 置き場による | 採らない（不透明度を書く節の数は減るが、付け替えの組み直しと、同時に外れた行の数が 1〜2 の場面での得が小さい） |
+
+| 押し出しの時刻 | 4.1・定義（間合いに依らない） | 4.6 | 手間 | 採否 |
+|---|---|---|---|---|
+| 送りの段の表（塊ごとに配置をやり直す） | 満たす | 序数で持てば満たす | 塊が 2 つ以上の押し出しのフレームだけ塊の数 − 1 回 | **採る** |
+| そのフレームで最後に現れた字 | 時刻の違う字が 2 つ以上のフレームで最大 1 フレームずれる | 満たす | 0 | 採らない（議題に残す） |
+| フレームの時刻 | 満たさない | 満たさない | 0 | 採らない |
+
+### 10.5 合成（`design-synthesis.md`）
+
+- **一般化**: キーの値は `RevealMode`・`parse_reveal`・`DEFAULT_FADE` をそのまま使う（文法・既定・0 の正規化が要件 2 と一致する）。読めない値の記録の文だけ別にする。新しい値の型は作らない。
+- **作るか使うか**: 節の不透明度（wintf の `Visual::set_opacity`）・並べ替え（bevy の `insert_child`）・起こしの口（`gate_time`）・読み戻し（`enqueue_surface_read`）はどれも既にある口を使う。新しく作るのは、薄れの台帳と、押し出しの許しと送りの段の表だけ。
+- **削ったもの**: `actor_frame_whole.rs`・`run_text_phase` の変更（`gate_time` の中で閉じる）、`actor_scroll.rs` の変更（提示が `is_manual` で読む）、`SyncOutcome` の欄、薄れの節の層、昇格を禁じる仕組み、薄れている行の数の上限。
+
+### 10.6 危険と手当て
+
+- 不透明度の層の中の範囲に依らない宣言（`DrawRangeIndependent`）の描き直しは確かめられていない組み合わせ → 引き取りのときに印を外す（不透明度の変化はどのみち節の範囲全体を描き直すので手間は同じ）。
+- 凍らせた命令の列が、字が現れるフェードの字の絵（`FadePictures` の絵）を参照したまま、絵の覚えから捨てられる → D2D の命令の列は使う資源の参照を持つので絵は生き続ける前提。画素の檻 21（現れる途中の字を含む行の押し出し）で固定する。
+- 塊が多い押し出しのフレームの配置のやり直し → フレームが長く止まったときだけの山。台本の字の数に比例する上限で、今の「字が増えるたびに配置する」仕事をまとめて行うのと同じ重さ。
+- 写しの印と台帳の食い違い → 書き手を `settle` と消去の腕の 2 か所に絞り、テスト 13・14 で起こしの答えを固定する。
