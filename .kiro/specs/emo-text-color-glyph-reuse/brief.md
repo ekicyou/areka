@@ -55,7 +55,7 @@
 - 描く所は 2 つのまま: 受け手の道＝`viewbox_draw_glyphs.rs` の `translate`・`color_part`、今の道＝`viewbox_draw_record.rs` の `bake_tile` の `DrawTextLayout`。
 - 触るファイル（確か）: 上の 4 つ・`viewbox_draw.rs`（425・控えの欄と、空にする 2 か所 `request_clear`・`set_compose_mode`）・`viewbox_draw_nodes.rs`（件 1・焼いた絵を控えへ戻す所）・覚える場所の新しいファイルと試験の兄弟・`lib.rs` の 2 つの一覧（**emo-text に新しいファイルを足す席**）。決め次第: `viewbox_draw_scroll_fade.rs`（期限の来た行の絵も戻すなら）・`viewbox_draw_render.rs`（755・`marker_bitmap_for` の控えを矢印と分け合うなら）・`crates/tool-bindings/src/areka-emo-text.txt` と `bindings.rs`（足りない呼び出しが出たら）。依存のクレートは足さない。
 - 規模: 件 1 を入れて 16〜22 タスク（色つきの字 10〜15・件 1 が 6〜7）＝30 の内。分割の案: なし。畳む候補: なし。
-- 先に要るもの: 無し（先頭）。後ろに `text-reveal-dance`。同じファイルを触るのは `text-reveal-dance`・`talk-fast-forward`（`marker_surface.rs`・`lib.rs`）＝同じウェーブに置かない。
+- 先に要るもの: 働きの上では無し。ファイルの順で `text-reveal-dance` の後（メモリの増えを直す件 1 を持つので、`/release` の直前のウェーブに置く＝着手の時に `viewbox_draw_fade.rs`・`viewbox_draw_{record,nodes,glyphs}.rs` を読み直す）。同じファイルを触るのは `text-reveal-dance`・`talk-fast-forward`（`marker_surface.rs`・`lib.rs`）＝同じウェーブに置かない。
 - 直す順と確かめ: 直しと檻は記録なしで作れる。檻は、温めの後の同じトークで `CreateBitmap` を呼ぶ回数を数で固定する形（先例 `dots_baked`・`fade_bakes`）と、控えの上限・回収の檻。87 B と 224 B が本当に減ったかだけは経路つきの記録 1 本（`tools/perf/talk-rig.ps1 -WithStack`・約 13 分・机は要らない）で見る。**記録の仲介役は 12-11 に外してある＝記録の前に、開発者に管理者の端末で `heap-trace-broker-install.ps1` を 1 回走らせてもらう**。比べる相手は `heap-final2` の 1 トークあたり 87 B 3.1 個・224 B 0.87 個。
 - 効きは推定のまま: `CreateBitmap` 56 回に 87 B の対は 3 つしか出ず、224 B は D2D の中の物。減らなかったときの扱い（開発者の判断に渡す）を要件に書いておく。
 - 優先度の区分: A（開発者が `text-reveal-fade` の 8.1 の裁定で起票を頼んだ・件 1 はメモリの増え）。メモリリークの調べの席に置ける。
