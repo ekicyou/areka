@@ -16,6 +16,18 @@
 
 ## 2. 読みの速さ
 
+基準の記録 `heap-base`（`on\heap.etl`、dumper の行 134,481,721 行）で測った。目標は `read_sec` ≤ 300 秒。
+
+| 測り | 中身 | 秒 |
+|---|---|---|
+| ⑴ | 記号の控えを空の `target\perf\symcache-cold` にして `xperf -i heap.etl -symbols -quiet -a dumper` を捨て先へ | 1928 |
+| ⑵ | 同じく `-symbols` なしの dumper を捨て先へ | 1467 |
+| ⑶ | 今の読み（入口＋核、記号つき）。`HEAP-MAP SCANNED lines=134481721 sec=1729.4 cpu_sec=973.5` | 1729 |
+
+- ⑵ が 300 秒以上なので、分かれ道 S も P も当てずに開発者の裁定を仰いだ（2026-12-11）。記号を外しても dumper の流しだけで 1467 秒あり、入口の解きを軽くする P も記号を後から解く S も、この床より速くはならない。
+- 記号なしの dumper の `Stack` の行の形（分かれ道 S の読み方の前提）:
+  `Stack, TimeStamp, ThreadID, No., Address, Image!Function` の `Image!Function` が `ntoskrnl.exe!0xfffff8079d54d834` のように「像の名!番地」になる。像の名はそのまま出るので種別（`classify`）は記号なしでも決まり、関数の名は像の読み込みの番地から相対の番地を出して DbgHelp で解くことになる。
+
 ## 3. 時刻の対応
 
 ## 4. 項目 1〜3 の帰属
