@@ -4,6 +4,9 @@
 
 | 名前 | 実行体（sha256・commit） | 窓 | 窓の中のトーク | 失った buffer／event | 結果の行 |
 |---|---|---|---|---|---|
+| `heap-base` | `exe-base`（`d7cc8c60…`・`1387c3da`） | 記録の始め 01:53:40.665Z（tracestats）〜止めの頼み 01:58:52.409Z（起こし 01:53:45.289Z・起動 01:48:21.097Z から止めの頼みまで 10.5 分） | 31 回（01:53:47〜01:58:47 の `steady_talk`。間隔 10 秒の検体の写し） | 0／0 | `TALK-RIG RESULT code=1 name=heap-base mode=stack reason=heap_map_failed heap_map_code=1`（読みの入口の関数名の定数が未着地で止まった。ETL は残した。`HEAP-MAP RESULT` は 7.1 で足す） |
+
+- `heap-base` の補い: 1 本目の起こしは検体（`target\nar-samples\manual\emo2`）が無く `code=3` で走らずに止まった（`cargo run -p sample-ghost-kit --bin nar-sample-path -- emo2` で作って起こし直した）。`trace_stop_utc` 02:05:28.642Z は仲介役の止めと ETL の合わせ（merge）の終わりの時刻で、記録の出来事は止めの頼みの直後で終わる。走りの終わりの読みは `SCANNED lines=134481721 sec=1729.4 cpu_sec=973.5` まで進んだ。
 
 実行体の組:
 - `exe-base`（`target\perf\talk-rig\exe-base\`）: 組んだ commit `1387c3dabb2254f66b159f62724a5e427ac9d5ed`（今の main `c742bb6ff` を含む枝の先頭。製品のコードは main と同じ）。作業木の根で `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` を環境変数だけで与え、`cargo build -p areka --release` と `cargo build -p areka-shiori-host --release --target i686-pc-windows-msvc`。`Cargo.toml`・`Cargo.lock` は変えていない。
