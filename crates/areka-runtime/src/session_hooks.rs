@@ -41,6 +41,8 @@ pub struct SessionHooks {
     pub skin_phase_ended: fn(&mut World, GhostSeatId, SkinKind, &Path),
     /// 席の窓が増減した（スコープの窓を足した直後・外した直後に呼ぶ）。
     pub scope_windows_changed: fn(&mut World, GhostSeatId),
+    /// 席へのイベントを止めているか（真なら画面側のイベントの送り手は送らずに記録する）。
+    pub events_withheld: fn(&World, GhostSeatId) -> bool,
 }
 
 impl SessionHooks {
@@ -72,6 +74,7 @@ pub const NO_BODY: SessionHooks = SessionHooks {
     reload_skin_applied: |_, _, _, _| false,
     skin_phase_ended: |_, _, _, _| {},
     scope_windows_changed: |_, _| {},
+    events_withheld: |_, _| false,
 };
 
 #[cfg(test)]
