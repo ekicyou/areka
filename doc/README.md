@@ -30,6 +30,7 @@
 | `emo2-conformance-scope.md` | emo2 がそのまま動くために要る機能の輪郭（M1 の範囲の正本・網羅台帳が今も引く） | 今も効く |
 | `anchor-compat.md` | アンカーの互換対応表（Reference の割付・送出の順・正典が黙る所の裁定） | 今も効く |
 | `choice-cascade-compat.md` | 選択関連イベントの互換対応表（カスケード則・Reference の割付・タイムアウト） | 今も効く |
+| `keyframe-grammar.md` | シェルの絵・バルーンを動かすキーフレームの書き方の正本（surfaces.txt の `keyframe.*`・台本の `\![keyframe,…]`・`--easing`） | 今も効く |
 | `click-through.md` | wintf のクリック透過の仕組みの説明（`crates/areka/src/main.rs` の結線も述べる開発者向けの説明） | 今も効く |
 | `crates-io-publish.md` | `wintf`・`dola`・`wintf-winmsg-executor` を crates.io へ出す手順書 | 今も効く |
 | `impl-watch.md` | 机の貸し出し `areka-impl-watch` の手順書（道具のエラー文がこの場所を名指す） | 今も効く |
