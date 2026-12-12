@@ -181,7 +181,7 @@
   - _Dispatch: mechanical — 設計が比べる値を挙げている_
   - _Requirements: 7.6, 7.7, 8.3, 10.1, 10.2, 10.3, 10.4_
 
-- [ ] 6.7 (P) バルーンの書き出しで、文字の位置から余白を引く
+- [x] 6.7 (P) バルーンの書き出しで、文字の位置から余白を引く
   - `dump_balloon` が文字の面を重ねる位置を、差し込み口の位置から余白の左と上を引いた所にする
   - M5（余白が在るときと無いときで文字の位置が同じ）が較正を赤にしてから緑
   - _Boundary: areka の mcp/dump_balloon_
@@ -282,3 +282,4 @@
 - 6.5 の受け入れた限界: 余白つきに作り直した回に押し出された行は、薄れずにその回に消える（新しい描き手は前の回を覚えていない）。要件 8.4 の例外「作り直しの回に薄れている途中の行は消える」と同じ種類。7.2 の見本は、その行が薄れることを当てにしない。
 - `actor_present.rs` は 962 行（この spec の差し引き +1）。
 - 6.6 の較正: 節が中身の範囲を覚える → `motions_change_neither_placement_pushes_hits_nor_counts`（`swing` の 68 番目のフレーム。`hop` は押し出しの縁の反対へ延びるので赤にならない）、差し込み口を面の大きさにする → 同じテスト（0 番目のフレーム）が赤。
+- 6.7 の較正: 余白を引かない（`answer` が `Margin::default()` を渡す）→ `balloon_text_stays_in_place_when_the_text_surface_has_a_margin`（2,826 画素）、計算で引かない → `margined_text_surface_lands_where_the_unmargined_one_does`・`margin_beyond_the_balloon_edge_is_clipped_not_a_panic` が赤。

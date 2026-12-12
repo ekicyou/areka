@@ -135,3 +135,57 @@ fn non_integer_ratio_weights_edge_pixels_by_overlap_and_rounds_once() {
     // 標本ごとに面積で割って丸めると R=round(0.67)+round(0.67)=2 になる。
     assert_eq!(at(&canvas, 2, 1, 0), bgra(0, 85, 1, 255));
 }
+
+/// 余白つきの面（余白の分だけ大きく、余白は透明）を `text_origin` で重ねた絵が、余白なしの面を
+/// 差し込み口の位置へ重ねた絵と同じになる。
+#[test]
+fn margined_text_surface_lands_where_the_unmargined_one_does() {
+    let margin = Margin {
+        left: 2,
+        top: 1,
+        right: 1,
+        bottom: 3,
+    };
+    let ink = bgra(200, 100, 50, 255);
+    let mut plain = vec![0u8; 3 * 2 * 4];
+    let mut wide = vec![0u8; 6 * 6 * 4];
+    for (x, y) in [(0, 0), (2, 1)] {
+        set(&mut plain, 3, x, y, ink);
+        set(&mut wide, 6, x + margin.left, y + margin.top, ink);
+    }
+    let slot = (4.0, 3.0);
+
+    let mut expected = filled(BG, 9, 8);
+    overlay_text(&mut expected, (9, 8), (9, 8), &plain, (3, 2), slot);
+    let mut actual = filled(BG, 9, 8);
+    let origin = text_origin(slot, margin);
+    overlay_text(&mut actual, (9, 8), (9, 8), &wide, (6, 6), origin);
+
+    assert_eq!(at(&expected, 9, 4, 3), ink, "期待の絵に字が在る");
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn margin_beyond_the_balloon_edge_is_clipped_not_a_panic() {
+    let margin = Margin {
+        left: 3,
+        top: 3,
+        right: 0,
+        bottom: 0,
+    };
+    let mut canvas = filled(BG, 4, 4);
+    let wide = filled(bgra(0, 0, 255, 255), 5, 5);
+
+    overlay_text(
+        &mut canvas,
+        (4, 4),
+        (4, 4),
+        &wide,
+        (5, 5),
+        text_origin((1.0, 1.0), margin),
+    );
+
+    assert_eq!(at(&canvas, 4, 0, 0), bgra(0, 0, 255, 255));
+    assert_eq!(at(&canvas, 4, 2, 2), bgra(0, 0, 255, 255));
+    assert_eq!(at(&canvas, 4, 3, 3), BG);
+}

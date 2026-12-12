@@ -24,6 +24,7 @@ use crate::layout::PositionedLine;
 use crate::place::{PlaceKey, TextPlace};
 use crate::reveal_fade::{REVEAL_ARG, TEXT_COMMAND};
 use crate::sink::TextMsg;
+use crate::state::SpanKind;
 use crate::viewbox::ScrollState;
 
 /// バルーンの画像と、その内側の文字の領域（(30, 50) から (200, 220) の手前まで）・余白。
@@ -553,7 +554,7 @@ fn a_box_gets_the_margin_by_the_same_rules_and_keeps_its_order_and_hits() {
 }
 
 /// 動きの有無だけが違う同じ台本を提示の道で流した、1 フレームの値。
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 struct Trace {
     lines: Vec<PositionedLine>,
     scroll: Option<ScrollState>,
@@ -588,6 +589,7 @@ impl Trace {
 }
 
 struct Walk {
+    end_ms: u32,
     traces: Vec<Trace>,
     margins: Vec<Margin>,
     /// トークの終わりの印を当てる直前と直後の（済んでいない選択肢か・先渡しの欄が空か）。
@@ -643,6 +645,7 @@ fn walk(site: Site, scroll_out: Option<&str>, motion: &str) -> Walk {
         .map_or(0, |t| t.to_std().as_millis() as u32);
     let sheet = (matches!(site, Site::Box)).then_some(0);
     let mut walk = Walk {
+        end_ms: last,
         traces: Vec::new(),
         margins: Vec::new(),
         around_end: [(false, false); 2],
@@ -734,10 +737,18 @@ fn motions_change_neither_placement_pushes_hits_nor_counts() {
             }
             assert!(plain.traces.iter().any(|t| t.visible.1 > 0), "{case}");
             match site {
-                Site::Balloon => assert!(
-                    plain.traces.iter().any(|t| !t.rows.is_empty()),
-                    "{case}: 前提: 当たりの矩形"
-                ),
+                Site::Balloon => {
+                    let kinds = |kind: SpanKind| {
+                        plain
+                            .traces
+                            .iter()
+                            .any(|t| t.rows.iter().any(|r| r.kind == kind))
+                    };
+                    assert!(
+                        kinds(SpanKind::Choice) && kinds(SpanKind::Anchor),
+                        "{case}: 前提: 選択肢とアンカーの当たりの矩形"
+                    );
+                }
                 Site::Box => assert!(
                     plain
                         .traces
@@ -774,6 +785,7 @@ fn motions_change_neither_placement_pushes_hits_nor_counts() {
                         "{case}: {i} 番目のフレーム"
                     );
                 }
+                assert_eq!(moved.end_ms, plain.end_ms, "{case}: トークの終わりの時刻");
                 assert_eq!(moved.around_end, plain.around_end, "{case}");
             }
         }
