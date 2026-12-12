@@ -31,7 +31,7 @@ const HOOKS: SessionHooks = SessionHooks {
     reload_skin_applied,
     skin_phase_ended,
     scope_windows_changed,
-    events_withheld: |_, _| false,
+    events_withheld: crate::ghost_swap::withholds_events,
 };
 
 /// 口を World へ据える（`ghost_session::register_systems` の先頭から・何度呼んでも同じ）。

@@ -207,6 +207,7 @@ graph TB
 | 倍率の変わりの知らせ | `areka-runtime/src/frame/scale_notice.rs:52-66`。`SessionHooks` に口 `events_withheld` を 1 つ足して問う | 表は書き、イベントは送らず記録 |
 | バルーンの時間切れ | kanade の今の判断（`balloon_events.rs:224-227`） | `balloon_event_not_sent` が今のまま残る |
 | 時刻のイベント | 実行系の中の時計 | 止めない。持っている間は NOTIFY・Reference3＝0（3.3） |
+| そのゴースト自身が頼んだ操作の続き（更新・インストールの `OnUpdate*`・`OnInstall*`、着替えの後の `OnShellChanged`・`OnBalloonChange`、SHIORI 自身の post） | `update/worker.rs`・`update/desk.rs`・`install/desk.rs`・`frame/switch.rs`・`HostPost` | 止めない。外から宛てられたイベントではなく、返事を待つ手続きの途中なので、止めると操作が終わらない。操作の間は番が塞がり、受け付けで待ちを捨てる（4.7・決め e）ので、待っている間に届くのは操作の最中に交代モードへ入った時だけ |
 
 止めている間のイベントは溜めず、後から送らない。MCP の読むだけの道具（`get_status`・`get_property`・`dump_*`・`get_active_ghost_list`）はイベントでないので止めない（6.4）。止めそこねた 1 件が返事の台本を生んでも、門が同じ場所で入れ替えるので順番は崩れない。
 

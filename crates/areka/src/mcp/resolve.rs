@@ -270,4 +270,4 @@ mod resolve_tests;
 
 #[cfg(test)]
 #[path = "resolve_seats_tests.rs"]
-mod resolve_seats_tests;
+pub(super) mod resolve_seats_tests;

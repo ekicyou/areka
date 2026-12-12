@@ -58,6 +58,33 @@ pub fn displayed_seat(world: &World) -> Option<GhostSeatId> {
     seats(world).contains(&seat).then_some(seat)
 }
 
+/// 台本が順番待ちの隠れているゴーストの席か（真なら時刻のほかのイベントを送らない）。
+pub fn withholds_events(world: &World, seat: GhostSeatId) -> bool {
+    let Some(swap) = world.get_resource::<GhostSwap>() else {
+        return false;
+    };
+    let board = lock(&swap.board);
+    board.is_hidden(seat)
+        && board
+            .key_at(seat)
+            .is_some_and(|key| board.held_by(key).is_some())
+}
+
+/// [`withholds_events`] の席なら、送らないイベント `name` を記録して真を返す（後から送らない）。
+pub fn withhold_event(world: &World, seat: GhostSeatId, name: &str) -> bool {
+    let withheld = withholds_events(world, seat);
+    if withheld {
+        tracing::info!(
+            event = "ghost_swap_event_withheld",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            name,
+            "[ghost_swap] 台本が順番待ちのゴーストへイベントを送らない"
+        );
+    }
+    withheld
+}
+
 /// 交代モードを入り切りし、入ったら真を返す。入る時は操作した席 `operated` を表示中にする。
 ///
 /// 全員の終了の最中と、門の無い席からの入りは、記録して断る。
@@ -201,6 +228,16 @@ pub fn enter_for_test(world: &mut World, displayed: GhostSeatId) {
     }
 }
 
+/// 試験用: 隠れている席の台本を 1 本、待ち行列へ入れる。
+#[cfg(any(test, feature = "test-support"))]
+pub fn hold_for_test(world: &mut World, seat: GhostSeatId) {
+    use areka_kanade::talk::{StartTalk, TalkId};
+    let mut board = lock(&world.resource::<GhostSwap>().board);
+    let key = board.key_at(seat).expect("席に鍵が結ばれている");
+    let admitted = board.admit(key, &StartTalk::new(TalkId(1), "x"), dola::now());
+    assert!(matches!(admitted, board::Admitted::Hold { .. }));
+}
+
 #[cfg(test)]
 #[path = "displayed_seat_tests.rs"]
 mod displayed_seat_tests;
@@ -212,3 +249,7 @@ mod enter_tests;
 #[cfg(test)]
 #[path = "rebind_tests.rs"]
 mod rebind_tests;
+
+#[cfg(test)]
+#[path = "withhold_tests.rs"]
+mod withhold_tests;

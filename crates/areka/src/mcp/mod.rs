@@ -24,6 +24,7 @@ use std::sync::mpsc::Receiver;
 
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{ReplyTo, ToolCall, ToolRequest, outcome};
+use areka_session::ghost_swap::withhold_event;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
@@ -86,6 +87,12 @@ pub(crate) fn drain(world: &mut World) {
 pub(crate) fn dispatch(world: &mut World, actives: &[ActiveGhost], request: ToolRequest) {
     let ToolRequest { call, reply } = request;
     let displayed = areka_session::ghost_swap::displayed_seat(world);
+    // 台本かイベントを届けるツールの、送らない時に記録する名前（読むだけのツールは止めない）。
+    let event = match &call {
+        ToolCall::Sakurascript(_) => Some(call.name().to_owned()),
+        ToolCall::RaiseEvent(args) => Some(args.event.clone()),
+        _ => None,
+    };
     // 失敗は `NG:` で終えて処理を呼ばない。成功はゴーストの名前を記録に添える。
     macro_rules! resolved {
         ($tool:ident, $args:expr, $omitted:expr) => {
@@ -102,6 +109,10 @@ pub(crate) fn dispatch(world: &mut World, actives: &[ActiveGhost], request: Tool
                 Err(reason) => reply.send(outcome::ng(reason)),
                 Ok(ghost) => {
                     let reply = reply.for_ghost(resolve::listed_value(ghost));
+                    if event.is_some_and(|name| withhold_event(world, ghost.seat, &name)) {
+                        reply.send(outcome::ng(sakurascript::NOT_NOW));
+                        return;
+                    }
                     $tool::handle(world, ghost, args, reply);
                 }
             }
@@ -180,6 +191,10 @@ mod kanade_fake_test_support;
 #[cfg(test)]
 #[path = "mcp_tests.rs"]
 mod mcp_tests;
+
+#[cfg(test)]
+#[path = "ghost_swap_tests.rs"]
+mod ghost_swap_tests;
 
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "named_scope_gpu_tests.rs"]

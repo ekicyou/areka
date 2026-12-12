@@ -118,7 +118,8 @@ fn single_match_records_nothing_about_overlap() {
 }
 
 /// 2 体の World に偽の kanade を持つ席を据え、宛先の値の列とそれぞれの受け端を返す。
-fn two_seat_world() -> (World, Vec<ActiveGhost>, Vec<mpsc::Receiver<KanadeMsg>>) {
+pub(in crate::mcp) fn two_seat_world() -> (World, Vec<ActiveGhost>, Vec<mpsc::Receiver<KanadeMsg>>)
+{
     let mut world = World::new();
     let (_inbox_tx, inbox_rx) = mpsc::channel();
     install(&mut world, inbox_rx);

@@ -6,6 +6,7 @@ use bevy_ecs::world::World;
 
 use crate::ghost_call::CallTarget;
 use crate::ghost_session::GhostSeats;
+use crate::ghost_swap::withhold_event;
 use crate::ghost_switch::switch_in_flight;
 use crate::seat_arrival::{GhostFace, is_call_booting};
 use crate::seat_closing::is_closing;
@@ -72,13 +73,16 @@ pub(crate) fn changed_refs(
     refs
 }
 
-/// 席の kanade へイベントを GET・答えの受け手なしで送る。
+/// 席の kanade へイベントを GET・答えの受け手なしで送る（台本が順番待ちの隠れている席へは送らない）。
 pub(crate) fn send_get(
     world: &World,
     seat: GhostSeatId,
     id: &'static str,
     refs: Vec<String>,
 ) -> bool {
+    if withhold_event(world, seat, id) {
+        return false;
+    }
     let sent = world
         .get_non_send::<GhostSeats>()
         .and_then(|seats| seats.get(seat))
