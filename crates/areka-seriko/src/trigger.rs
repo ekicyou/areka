@@ -21,6 +21,9 @@
 //!   （同じ時刻に重なった区切りは 1 つ）。数えは判定の後に [`Armed::advance_talk`] で進め、再生中に
 //!   越えた区切りは後から鳴らない。消去で字が捨てられても、数えた字の数は減らない
 //!   （[`Armed::realign_talk`]）。
+//! - 着せ替えが要る animation では、見え始めの代わりに、見え始めと着せ替えが有効になった時刻（[`BindOn`]）の
+//!   遅い方を起点にする（[`Armed::origin`]）。有効でない間は始めず、その間に過ぎた周も文字も数えない。
+//! - 先の 1 回をつないだ animation は、起点で 1 回始めてから、つないだ語の決まりで続ける。
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -35,7 +38,7 @@ use crate::timeline::{elapsed_since, lap_of};
 pub(crate) struct Armed {
     /// 見えている間の起点。隠れている（バルーンの窓が閉じている）間は `None`。
     visible_since: Option<TimePoint>,
-    /// `runonce` を鳴らした animation の番号（この状態が在る間は 2 度と鳴らさない）。
+    /// `runonce` か先の 1 回を判定した animation の番号（この状態が在る間は 2 度と鳴らさない）。
     fired: BTreeSet<u32>,
     /// `periodic` の animation ごとに、最後に判定した周（載っていなければ 0＝まだ）。
     last_lap: BTreeMap<u32, u64>,
@@ -51,8 +54,22 @@ pub(crate) struct TalkCursor {
     counted: u64,
 }
 
+/// 着せ替え 1 つが有効になった時刻と、その時までの文字の数え。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BindOn {
+    /// 有効になった時刻。
+    pub(crate) at: TimePoint,
+    /// その時までに、その面が数え終えていた文字の数。
+    pub(crate) counted: u64,
+}
+
+/// 有効な着せ替えの番号 → 有効になった時刻の控え。
+pub(crate) type BindsOn = BTreeMap<u32, BindOn>;
+
 /// 1 回の判定で `talk` に渡す文字の窓（面ごとに刻み 1 回作る・部品も同じ窓を使う）。
 pub(crate) struct TalkWindow<'a> {
+    /// 一番上の面が数え始めた時刻（見え始め）。
+    pub(crate) since: TimePoint,
     /// 前の判定までに数えた字の数。
     pub(crate) counted: u64,
     /// 前の判定までに数えた序数。
@@ -103,38 +120,56 @@ impl Armed {
         }
     }
 
+    /// 開始の時刻の起点: 見え始めの時刻。着せ替えが要る animation では、有効になった時刻（控え `binds_on`）との
+    /// 遅い方。隠れている、または着せ替えが要るのに有効でなければ `None`。
+    pub(crate) fn origin(
+        &self,
+        anim: &LoopAnimation,
+        binds_on: Option<&BindsOn>,
+    ) -> Option<TimePoint> {
+        let since = self.visible_since?;
+        if !anim.needs_bind {
+            return Some(since);
+        }
+        Some(since.max(binds_on?.get(&anim.id)?.at))
+    }
+
     /// 今の判定で `anim` を始めるなら、何時に始まったことにするかを、古い順に `out` へ入れ直す（再生中かは
     /// 見ず、状態も変えない）。
     ///
-    /// 隠れている間は始めない。返すのは判定の時刻 `now` でなく開始の時刻（`runonce` は見え始め・
-    /// `periodic` は周の境目・`talk` は区切りの文字が現れた時刻で、見え始めより前なら見え始め）。
-    /// `runonce`・`periodic` は多くて 1 つ。`talk` は窓が越えた区切りの全部（同じ時刻は 1 つ）で、呼び手が
+    /// 起点（[`Armed::origin`]）が無い間は始めない。返すのは判定の時刻 `now` でなく開始の時刻（`runonce` と先の
+    /// 1 回は起点・`periodic` は周の境目・`talk` は区切りの文字が現れた時刻で、起点より前なら起点）。
+    /// 先の 1 回を持つ animation は、まだ 1 回を判定していなければ起点を先頭に入れ、続けてつないだ語の開始の
+    /// 時刻を入れる。`runonce`・`periodic` は多くて 1 つ。`talk` は窓が越えた区切りの全部（同じ時刻は 1 つ）で、呼び手が
     /// 1 つずつ、その時刻に再生中かを測って決める。
     /// 呼び手は開始の時刻の順に並べ、その時刻までの働きのコマを当ててから、その時刻に再生中かを測って [`Armed::commit`] で決める。その時刻
     /// ちょうどに終わった再生は再生中でないので、長さが周期ちょうどの animation も毎周鳴り、遅れた刻みが
     /// 見た境目も、その時刻に再生中だったなら飛ばす。`talk` は `talk`（文字の
     /// 窓）が無ければ始めず、数えはここでは進めない（窓 1 つを一番上と部品の何本もの animation が読むので、
-    /// 進めるのは全部の判定の後の [`Armed::advance_talk`]）。抽選の引き金と `always` はここへ来ない前提で、
-    /// 来ても何も返さない。
+    /// 進めるのは全部の判定の後の [`Armed::advance_talk`]）。抽選の引き金と `always` では、先の 1 回のほかは
+    /// 何も返さない。
     pub(crate) fn next_starts_into(
         &self,
         anim: &LoopAnimation,
         now: TimePoint,
         talk: Option<&TalkWindow<'_>>,
+        binds_on: Option<&BindsOn>,
         out: &mut Vec<TimePoint>,
     ) {
         out.clear();
-        let Some(since) = self.visible_since else {
+        let Some(origin) = self.origin(anim, binds_on) else {
             return;
         };
+        if starts_once(anim) && !self.fired.contains(&anim.id) {
+            out.push(origin);
+        }
         match anim.trigger {
-            LoopTrigger::Runonce => out.extend((!self.fired.contains(&anim.id)).then_some(since)),
             LoopTrigger::Periodic { period } => {
-                let (lap, _) = lap_of(elapsed_since(now, since), period);
+                let (lap, _) = lap_of(elapsed_since(now, origin), period);
                 // 周の数は経過を周期で割った商なので、掛け戻しは今の時刻を超えない。
                 out.extend(
                     (lap > self.last_lap.get(&anim.id).copied().unwrap_or(0))
-                        .then(|| since + period.mul_div(lap, 1)),
+                        .then(|| origin + period.mul_div(lap, 1)),
                 );
             }
             LoopTrigger::Talk { every } => {
@@ -142,22 +177,32 @@ impl Armed {
                     return;
                 };
                 let every = u64::from(every.get());
-                // 今見えている数が減った刻みは何も数えない。k 番目の区切りは k × every 字目で、
-                // k × every − 1 ≥ counted なので序数は prev_seen 以後。
+                // 見え始めより後に有効になった着せ替えは、その時までに数え終えた文字の次から数える。
+                let base = binds_on
+                    .filter(|_| anim.needs_bind)
+                    .and_then(|on| on.get(&anim.id))
+                    .filter(|on| on.at > window.since)
+                    .map_or(0, |on| on.counted);
+                // 今見えている数が減った刻みは何も数えない。区切りは base + k × every 字目で、窓より後の
+                // 区切りだけを見るので序数は prev_seen 以後。
                 let now_counted = window.counted + window.now_seen.saturating_sub(window.prev_seen);
-                let first = window.counted / every + 1;
-                // 見え始めより前には始めない（その刻みで新しく見えた部品は、見えた時刻に始まる）。
-                out.extend((first..=now_counted / every).map(|k| {
-                    (window.wall)(window.prev_seen + (k * every - 1 - window.counted)).max(since)
+                let first = window.counted.saturating_sub(base) / every + 1;
+                let last = now_counted.saturating_sub(base) / every;
+                // 起点より前には始めない（その刻みで新しく見えた部品は、見えた時刻に始まる）。
+                out.extend((first..=last).map(|k| {
+                    let nth = base + k * every;
+                    (window.wall)(window.prev_seen + (nth - 1 - window.counted)).max(origin)
                 }));
-                // 字の時刻は単調なので、同じ時刻の区切りは隣り合う（最初の 1 つで始め、後ろは再生中）。
-                out.dedup();
             }
-            LoopTrigger::Random { .. }
+            LoopTrigger::Runonce
+            | LoopTrigger::Random { .. }
             | LoopTrigger::BindRandom { .. }
             | LoopTrigger::Always { .. }
             | LoopTrigger::CallOnly => {}
         }
+        // 古い順に並んでいるので、同じ時刻は隣り合う（最初の 1 つで始め、後ろは再生中）。起点へ丸めた区切りと
+        // 先の 1 回の重なりもここで 1 つになる。
+        out.dedup();
     }
 
     #[cfg(test)]
@@ -166,25 +211,36 @@ impl Armed {
         anim: &LoopAnimation,
         now: TimePoint,
         talk: Option<&TalkWindow<'_>>,
+        binds_on: Option<&BindsOn>,
     ) -> Vec<TimePoint> {
         let mut out = Vec::new();
-        self.next_starts_into(anim, now, talk, &mut out);
+        self.next_starts_into(anim, now, talk, binds_on, &mut out);
         out
     }
 
     /// [`Armed::next_starts_into`] が返した `at` で決める（`playing` はその時刻に同じ animation が再生中か）。
-    /// 再生中でなければ真を返す。再生中でも `periodic` は周の数えを進め、`runonce` は印を付ける（見送った
-    /// 回は後から鳴らない＝過ぎた時刻で鳴り直して働きのコマを 2 度当てない）。
-    pub(crate) fn commit(&mut self, anim: &LoopAnimation, at: TimePoint, playing: bool) -> bool {
-        if let (LoopTrigger::Periodic { period }, Some(since)) = (anim.trigger, self.visible_since)
+    /// 再生中でなければ、始めた語を返す（先の 1 回は `Runonce`・ほかは引き金の語）。再生中なら `None`。
+    /// 再生中でも `periodic` は周の数えを進め、`runonce` と先の 1 回は印を付ける（見送った回は後から鳴らない＝
+    /// 過ぎた時刻で鳴り直して働きのコマを 2 度当てない）。
+    pub(crate) fn commit(
+        &mut self,
+        anim: &LoopAnimation,
+        at: TimePoint,
+        playing: bool,
+        binds_on: Option<&BindsOn>,
+    ) -> Option<LoopTrigger> {
+        if let (LoopTrigger::Periodic { period }, Some(origin)) =
+            (anim.trigger, self.origin(anim, binds_on))
         {
             self.last_lap
-                .insert(anim.id, lap_of(elapsed_since(at, since), period).0);
+                .insert(anim.id, lap_of(elapsed_since(at, origin), period).0);
         }
-        if anim.trigger == LoopTrigger::Runonce {
-            self.fired.insert(anim.id);
-        }
-        !playing
+        let word = if starts_once(anim) && self.fired.insert(anim.id) {
+            LoopTrigger::Runonce
+        } else {
+            anim.trigger
+        };
+        (!playing).then_some(word)
     }
 
     /// `talk` の判定の後に、数えた序数を進める（面の窓 1 つにつき刻み 1 回）。
@@ -209,12 +265,30 @@ impl Armed {
         }
     }
 
+    /// 見え始めの時刻（隠れている間は `None`）。
+    pub(crate) fn visible_since(&self) -> Option<TimePoint> {
+        self.visible_since
+    }
+
+    /// 番号 1 つの `runonce` の印と `periodic` の周を捨てる（着せ替えが有効になり直した animation を、まだ 1 回も
+    /// 判定していない状態へ戻す）。
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) fn forget(&mut self, animation_id: u32) {
+        self.fired.remove(&animation_id);
+        self.last_lap.remove(&animation_id);
+    }
+
     /// 文字の窓を組むための（数えた字の数, 数え済みの序数）。数えを持たなければ `None`。
     pub(crate) fn talk_window_bounds(&self) -> Option<(u64, u64)> {
         self.talk
             .as_ref()
             .map(|cursor| (cursor.counted, cursor.seen))
     }
+}
+
+/// 起点で 1 回始めるか（単独の `runonce` か、ほかの語の前の先の 1 回）。
+fn starts_once(anim: &LoopAnimation) -> bool {
+    anim.once_first || anim.trigger == LoopTrigger::Runonce
 }
 
 impl LoopTrigger {
@@ -228,9 +302,11 @@ impl LoopTrigger {
 }
 
 /// 鳴らした記録（`runonce`・`periodic` は `info!`・`talk` は `debug!`）。`part` が `Some` なら欄 `part` と
-/// 文言の「part 」を足す（一番上と部品で同じ行の形）。3 語でない引き金は記録しない。
+/// 文言の「part 」を足す（一番上と部品で同じ行の形）。`word` は [`Armed::commit`] が返した始めた語で、3 語で
+/// なければ記録しない。
 pub(crate) fn log_fired(
-    anim: &LoopAnimation,
+    animation_id: u32,
+    word: LoopTrigger,
     started_at: TimePoint,
     scope: &ActorKey,
     slot: Slot,
@@ -239,12 +315,12 @@ pub(crate) fn log_fired(
     let who = if part.is_some() { "part " } else { "" };
     // None の欄は記録されない（一番上の行は part の欄を持たない）。
     let part = part.map(tracing::field::display);
-    match anim.trigger {
+    match word {
         LoopTrigger::Runonce => tracing::info!(
             scope = scope.as_str(),
             slot = ?slot,
             part,
-            animation_id = anim.id,
+            animation_id,
             %started_at,
             "seriko: {who}trigger runonce を鳴らした（再生開始・先頭コマから・要件 2.1）"
         ),
@@ -252,7 +328,7 @@ pub(crate) fn log_fired(
             scope = scope.as_str(),
             slot = ?slot,
             part,
-            animation_id = anim.id,
+            animation_id,
             %started_at,
             "seriko: {who}trigger periodic を鳴らした（再生開始・先頭コマから・要件 3.1）"
         ),
@@ -260,7 +336,7 @@ pub(crate) fn log_fired(
             scope = scope.as_str(),
             slot = ?slot,
             part,
-            animation_id = anim.id,
+            animation_id,
             %started_at,
             "seriko: {who}trigger talk を鳴らした（再生開始・先頭コマから・要件 4.1）"
         ),
@@ -281,6 +357,10 @@ impl TalkCursor {
 #[cfg(test)]
 #[path = "trigger_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "trigger_combination_tests.rs"]
+mod combination_tests;
 
 #[cfg(test)]
 #[path = "trigger_realign_tests.rs"]

@@ -115,7 +115,7 @@ impl PartClocks {
             let judged_late = matches!(part, PartKey::Surface(_))
                 && table.has_triggers()
                 && !armed.contains_key(&part)
-                && anims.iter().any(|a| a.trigger.is_word());
+                && anims.iter().any(LoopAnimation::has_word);
             if let Phase::Trigger { origin } = phase {
                 // 構えてあった部品は 1 段目が時刻の順に判定済み。ここは新しく見えた部品だけを構える。
                 if !judged_late {

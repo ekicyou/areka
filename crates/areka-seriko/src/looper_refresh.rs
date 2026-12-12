@@ -7,7 +7,8 @@ use dola::TimePoint;
 use super::top_calls::{push_top, put_visible, run_top_calls, start_top_always, top_clock};
 use super::{
     LoopRuntime, SerikoLoopConfig, advance_top_anchors, advance_top_plays, arm_slot,
-    fire_top_triggers, glyph_wall, note_binds, revealed_at, slot_binds, talk_window, top_kinds,
+    fire_top_triggers, glyph_wall, note_binds, revealed_at, slot_binds, talk_bounds, talk_window,
+    top_kinds,
 };
 use crate::origin::CellClock;
 use crate::output::DisplayCommand;
@@ -94,10 +95,7 @@ impl LoopRuntime {
         let revealed = (talks && open).then(|| revealed_at(feeds, scope, at));
         let state = (has_trigger || talks).then(|| arm_slot(armed, &key, sid, open, at, revealed));
         // 文字の窓（刻みと同じ形・部品も借りる）。
-        let bounds = state
-            .as_ref()
-            .and_then(|state| state.talk_window_bounds())
-            .zip(revealed);
+        let bounds = talk_bounds(state.as_deref(), revealed);
         let wall = |glyph| glyph_wall(feeds.get(scope), glyph, at);
         let window = talk_window(bounds, &wall);
         // 置くのは `now` の絵なので、周の錨も `now` まで進めてから読む。
@@ -108,7 +106,7 @@ impl LoopRuntime {
         // 次の刻みが置く）。
         if let Some(state) = state.filter(|_| has_trigger) {
             let all = table.animations(sid);
-            let anims = all.iter().filter(|a| a.trigger.is_word());
+            let anims = all.iter().filter(|a| a.has_word());
             let (fired, early, called) = fire_top_triggers(
                 state,
                 playback,

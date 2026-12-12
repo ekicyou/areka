@@ -196,7 +196,8 @@ pub struct AnimationTable {
     has_animated_parts: bool,
     /// `always` を 1 本以上採ったか（手書き・子のどちらでも）。
     has_always: bool,
-    /// `runonce`・`periodic`・`talk` を 1 本以上採ったか（一番上でも部品でも）。
+    /// `runonce`・`periodic`・`talk` の判定を通る animation（先の 1 回を含む）を 1 本以上採ったか（一番上でも
+    /// 部品でも）。
     has_triggers: bool,
     /// `talk` を 1 本以上採ったか。
     has_talk: bool,
@@ -560,7 +561,7 @@ impl AnimationTable {
             .flatten()
             .any(|a| matches!(a.trigger, LoopTrigger::Talk { .. }));
         let has_bound = table.values().flatten().any(|a| a.needs_bind);
-        let has_triggers = table.values().flatten().any(|a| a.trigger.is_word());
+        let has_triggers = table.values().flatten().any(LoopAnimation::has_word);
 
         let lottery = table
             .iter()
@@ -614,8 +615,8 @@ impl AnimationTable {
         self.has_animated_parts || self.has_always || self.has_triggers || self.has_bound()
     }
 
-    /// `runonce`・`periodic`・`talk` を 1 本でも採ったか（部品の引き金を判定するかの門・一番上でも
-    /// 部品でも）。
+    /// `runonce`・`periodic`・`talk` の判定を通る animation（先の 1 回を含む）を 1 本でも採ったか（部品の引き金を
+    /// 判定するかの門・一番上でも部品でも）。
     pub(crate) fn has_triggers(&self) -> bool {
         self.has_triggers
     }

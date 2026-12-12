@@ -9,7 +9,6 @@ use super::{AnimationTable, LoopAnimation};
 
 impl LoopAnimation {
     /// `runonce`・`periodic`・`talk` の判定を通るか（先の 1 回を含む）。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn has_word(&self) -> bool {
         self.once_first || self.trigger.is_word()
     }

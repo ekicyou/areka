@@ -112,7 +112,7 @@ pub(super) fn drop_transient_where(
                 animation_id = id,
                 "seriko: part 回数つきの時計を捨てた"
             );
-        } else if anim.trigger.is_word() {
+        } else if anim.has_word() {
             let Transient::All(cause) = which else {
                 return true;
             };

@@ -50,10 +50,10 @@ fn poll_all(
     playing_at: impl Fn(TimePoint) -> bool,
     talk: Option<&TalkWindow<'_>>,
 ) -> Vec<TimePoint> {
-    let starts = armed.next_starts(anim, now, talk);
+    let starts = armed.next_starts(anim, now, talk, None);
     starts
         .into_iter()
-        .filter(|&at| armed.commit(anim, at, playing_at(at)))
+        .filter(|&at| armed.commit(anim, at, playing_at(at), None).is_some())
         .collect()
 }
 
@@ -103,6 +103,7 @@ fn talk_tick_all(
 ) -> Vec<TimePoint> {
     let (counted, prev_seen) = armed.talk_window_bounds().expect("数えを持つ");
     let window = TalkWindow {
+        since: at_ms(0),
         counted,
         prev_seen,
         now_seen,
@@ -508,6 +509,7 @@ fn talk_asks_whether_it_is_playing_at_the_glyph_reveal_time() {
     let t = talk(1, 3);
     // 区切りの文字（序数 2）が現れるのは 1100。
     let window = TalkWindow {
+        since: at_ms(0),
         counted: 0,
         prev_seen: 0,
         now_seen: 3,
@@ -564,6 +566,7 @@ fn talk_count_never_goes_back_when_fewer_glyphs_are_visible() {
 fn talk_without_a_window_or_while_hidden_stays_silent() {
     let t = talk(1, 3);
     let crossed = TalkWindow {
+        since: at_ms(0),
         counted: 0,
         prev_seen: 0,
         now_seen: 3,

@@ -205,8 +205,11 @@ struct TickWork {
     starts: Vec<TimePoint>,
 }
 
+/// 文字の窓の数え: 数え始めた時刻・（数えた字の数, 数え済み）・今現れている数。
+type TalkBounds = (TimePoint, (u64, u64), u64);
+
 /// 刻みの下ごしらえ 1 面分（作業の表に次の絵を組みかけたか・当てた働きのコマ・文字の窓の数え）。
-type StagedFace = (bool, CallOutcome, Option<((u64, u64), u64)>);
+type StagedFace = (bool, CallOutcome, Option<TalkBounds>);
 
 /// 表の描くコマ 1 枚を欄へ書く（一番上は `part` が `None`）。絵を指すコマは取り込んだ絵の欄、
 /// サーフェスを指すコマは今までの欄。
@@ -261,7 +264,7 @@ fn top_kinds(table: &AnimationTable, surface_id: u32) -> (bool, bool) {
     let (mut always, mut trigger) = (false, false);
     for anim in table.animations(surface_id) {
         always |= matches!(anim.trigger, LoopTrigger::Always { .. });
-        trigger |= anim.trigger.is_word();
+        trigger |= anim.has_word();
     }
     (always, trigger)
 }
@@ -295,12 +298,23 @@ fn note_binds<'a>(
     Some(on)
 }
 
-/// 文字の窓の数え（(数えた字の数, 数え済み), 今現れている数）と序数 → 壁時刻の写しから窓を組む。
+/// 引き金の状態 `state` と今現れている字の数から文字の窓の数えを作る（どちらかが無ければ `None`）。
+fn talk_bounds(state: Option<&Armed>, now_seen: Option<u64>) -> Option<TalkBounds> {
+    let state = state?;
+    Some((
+        state.visible_since()?,
+        state.talk_window_bounds()?,
+        now_seen?,
+    ))
+}
+
+/// 文字の窓の数えと序数 → 壁時刻の写しから窓を組む。
 fn talk_window<'a>(
-    bounds: Option<((u64, u64), u64)>,
+    bounds: Option<TalkBounds>,
     wall: &'a dyn Fn(u64) -> TimePoint,
 ) -> Option<TalkWindow<'a>> {
-    bounds.map(|((counted, prev_seen), now_seen)| TalkWindow {
+    bounds.map(|(since, (counted, prev_seen), now_seen)| TalkWindow {
+        since,
         counted,
         prev_seen,
         now_seen,
@@ -553,10 +567,7 @@ impl LoopRuntime {
                 (has_trigger || talks).then(|| arm_slot(armed, &key, *sid, *open, now, now_seen));
             // 文字の窓の数え（面 1 つに刻み 1 回。一番上と部品が同じ窓を読むので、数えを進めるのは刻みの
             // 最後＝先に進めると後で読む側が区切りを見落とす）。
-            let bounds = state
-                .as_ref()
-                .and_then(|state| state.talk_window_bounds())
-                .zip(now_seen);
+            let bounds = talk_bounds(state.as_deref(), now_seen);
             if !has_trigger && !playback.get(&key).is_some_and(|pb| !pb.is_empty()) {
                 staged.push((false, CallOutcome::default(), bounds));
                 continue;
@@ -572,7 +583,7 @@ impl LoopRuntime {
             let mut early = CallOutcome::default();
             if let Some(state) = state.filter(|_| has_trigger) {
                 let all = table.animations(*sid);
-                let anims = all.iter().filter(|a| a.trigger.is_word());
+                let anims = all.iter().filter(|a| a.has_word());
                 (_, early, _) = fire_top_triggers(
                     state,
                     playback,

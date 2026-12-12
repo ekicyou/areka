@@ -125,7 +125,7 @@ pub(super) fn fire_top_triggers<'a>(
     let TickWork { due, starts, .. } = work;
     due.clear();
     for anim in anims {
-        state.next_starts_into(anim, now, talk, starts);
+        state.next_starts_into(anim, now, talk, None, starts);
         due.extend(starts.iter().map(|&at| (at, anim.id)));
     }
     due.sort_unstable();
@@ -160,9 +160,9 @@ pub(super) fn fire_top_triggers<'a>(
                     FrameStatus::Pending | FrameStatus::Active(_)
                 )
         });
-        if !state.commit(anim, started_at, playing) {
+        let Some(word) = state.commit(anim, started_at, playing, None) else {
             continue;
-        }
+        };
         if prev.is_none_or(|p| p.started_at != started_at) {
             if let Some(p) = prev {
                 put_top_play(
@@ -188,7 +188,7 @@ pub(super) fn fire_top_triggers<'a>(
                 },
             );
         }
-        log_fired(anim, started_at, &key.0, key.1, None);
+        log_fired(anim.id, word, started_at, &key.0, key.1, None);
         fired.push((anim, started_at));
     }
     (fired, outcome, called)

@@ -66,6 +66,7 @@ impl Rig {
             (since / ms(50).as_ticks()) as u64 + 1
         };
         let window = TalkWindow {
+            since: at_ms(1000),
             counted: self.seen,
             prev_seen: self.seen,
             now_seen,
@@ -359,6 +360,22 @@ fn part_revealed_later_counts_its_period_from_the_tick_it_appeared() {
         playing(at_ms(3700)),
         "新しい起点 2700 から 1 秒"
     );
+}
+
+/// 先の 1 回をつないだ抽選だけの部品は、再生中に見えなくなると時計を捨て、再び見えた刻みに頭から
+/// もう 1 回始まる（300ms の再生が続いていたら見送る時刻）。
+#[test]
+fn part_first_start_before_a_lottery_replays_when_seen_again() {
+    let mut rig = Rig::new(&LATE.replace("periodic,1", "runonce+random,3"), &[]);
+    let none = PatternState::default();
+    let mut shows_100 = PatternState::default();
+    shows_100.set(7, overlay(100));
+
+    rig.tick_with(0, at_ms(1000), true, &shows_100);
+    assert_eq!(rig.clock(100, 0), playing(at_ms(1000)), "前提");
+    rig.tick_with(0, at_ms(1050), true, &none);
+    rig.tick_with(0, at_ms(1100), true, &shows_100);
+    assert_eq!(rig.clock(100, 0), playing(at_ms(1100)));
 }
 
 /// 一番上 0 は子を置かない。100 の `runonce`（animation 0）は 101 を 100ms 出して `start,2`、500 で `-1`。
@@ -698,4 +715,16 @@ fn refresh_arms_at_the_event_time_and_judges_up_to_it() {
         "周は出来事の時刻 1234 から数える"
     );
     assert_eq!(calls(&rig.probe), 0);
+}
+
+/// 先の 1 回をつないだ抽選だけの部品は、面の切り替えの評価で見えたら出来事の時刻に始まる。
+#[test]
+fn refresh_starts_the_first_play_of_a_part_with_only_a_lottery() {
+    let text = EVENT
+        .replace("interval,runonce", "interval,runonce+random,3")
+        .replace("interval,periodic,1", "interval,random,3");
+    let mut rig = Rig::new(&text, &[]);
+    let p = rig.refresh(0, at_ms(1234));
+    assert_eq!(rig.clock(100, 0), playing(at_ms(1234)));
+    assert_eq!(part_frames(&p, 100), vec![(0, 101)]);
 }

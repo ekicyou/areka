@@ -31,7 +31,7 @@ pub(super) fn arm_part<'s>(
     at: TimePoint,
     open: bool,
 ) -> Option<&'s mut Armed> {
-    if !anims.iter().any(|a| a.trigger.is_word()) {
+    if !anims.iter().any(LoopAnimation::has_word) {
         return None;
     }
     Some(armed.entry(part).or_insert_with(|| {
@@ -78,8 +78,8 @@ pub(super) fn fire_part_triggers<'a>(
     fired: &mut BTreeSet<ClockKey>,
 ) -> (Vec<&'a LoopAnimation>, CallOutcome, Vec<u32>) {
     let (mut due, mut starts) = (Vec::new(), Vec::new());
-    for a in anims.iter().filter(|a| a.trigger.is_word()) {
-        state.next_starts_into(a, at, talk, &mut starts);
+    for a in anims.iter().filter(|a| a.has_word()) {
+        state.next_starts_into(a, at, talk, None, &mut starts);
         due.extend(starts.iter().map(|&at| (at, a)));
     }
     due.sort_by_key(|&(at, a)| (at, a.id));
@@ -104,9 +104,9 @@ pub(super) fn fire_part_triggers<'a>(
                     FrameStatus::Pending | FrameStatus::Active(_)
                 )
         });
-        if !state.commit(anim, started_at, playing) {
+        let Some(word) = state.commit(anim, started_at, playing, None) else {
             continue;
-        }
+        };
         if prev.map(|(p, _)| p) != Some(started_at) {
             if prev.is_some() {
                 progress(
@@ -133,7 +133,7 @@ pub(super) fn fire_part_triggers<'a>(
                 },
             );
         }
-        log_fired(anim, started_at, scope, slot, Some(&Label(part)));
+        log_fired(anim.id, word, started_at, scope, slot, Some(&Label(part)));
         fired.insert(key);
         started.push(anim);
     }

@@ -29,15 +29,16 @@ fn tick(armed: &mut Armed, now_seen: u64) -> Vec<TimePoint> {
     let anim = talk3();
     let (counted, prev_seen) = armed.talk_window_bounds().expect("数えを持つ");
     let window = TalkWindow {
+        since: at_ms(0),
         counted,
         prev_seen,
         now_seen,
         wall: &every_50ms,
     };
-    let starts = armed.next_starts(&anim, at_ms(90_000), Some(&window));
+    let starts = armed.next_starts(&anim, at_ms(90_000), Some(&window), None);
     let started = starts
         .into_iter()
-        .filter(|&at| armed.commit(&anim, at, false))
+        .filter(|&at| armed.commit(&anim, at, false, None).is_some())
         .collect();
     armed.advance_talk(now_seen);
     started
