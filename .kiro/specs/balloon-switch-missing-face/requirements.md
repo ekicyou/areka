@@ -23,11 +23,13 @@ areka は完了 spec `currentghost-property-tree`（要件 8.9）で、切り替
 
 どちらも、`\b[ID]` を書いた時点が切り替えの途中か、それより前かを問わない。
 
+「絵は出ない」は、枠の絵だけが欠けるのではなく、**そのスコープの吹き出しの窓ごと現れず、台詞の字も出ない**見込みである（差し替えで古い絵と文字の入れ物の両方を外し、面の表示が失敗すると新しい入れ物ができない。コードで確かめた。実機では見ていない）。
+
 ### 用語
 
 - **面**: バルーンの絵の 1 枚。台本の `\b[ID]` の番号で選ぶ。読み込めるバルーンには必ず面 0 が在る。
 - **頼んだ面**: そのスコープで台本が最後に `\b[ID]`（ID は 0 以上の数）で指した面。そのバルーンに在るかどうかを問わない。
-- **前の面**: 切り替えの直前にプロパティ `currentghost.balloon.scope(ID).num` が答える面（台本の順で最後に選ばれた、前のバルーンに在る面）。
+- **前の面**: 切り替えの直前にプロパティ `currentghost.balloon.scope(ID).num` が答える面（台本の順で最後に選ばれた、前のバルーンに在る面）。画面に最後に出た面とは限らない。
 - **面の定義**: 面ごとの文字を書ける範囲・書き始めの点・フォント・矢印の絵など、文字を組むための決まり。
 - **バルーンの切り替え**: メニューや台本の `\![change,balloon,…]` などで、ゴーストを動かしたままバルーンを差し替えること。今のバルーンの読み直しも同じ差し替えなので含む。
 
@@ -56,7 +58,7 @@ areka は完了 spec `currentghost-property-tree`（要件 8.9）で、切り替
   - バルーンの出る・隠れるの決まり（`\b[-1]`・時間切れ・次の台詞での再表示）。
   - `\b[ID1,--fallback=ID2]`（ukadoc にある SSP 2.6.34 の書き方）の対応。
   - シェルの切り替えでのキャラクターの面の戻り先（`descript-window-keys` で済み）と、台本の `\s[n]` が無い面を指したときの既定（`seriko-missing-surface-default`）。
-  - 面 0 の無いバルーン（読み込みの段で断られ、切り替わらない）。
+  - 面 0 の無いバルーン（読み込みの段で断られ、切り替わらない）と、面 0 の絵が外形の上限（一辺 16384 画素か面積 2^25 画素）を越えるバルーン。
 - **Adjacent expectations**:
   - プロパティと面の定義は、今と同じく「頼んだ面 → 前の面 → 面 0」で選ばれる。本 spec はこれを前提にし、変えない。
   - C42 の約束（`.kiro/steering/roadmap.md`「ウェーブ編成」）: 触るのは `crates/areka-seriko/src/` の `actor.rs`・`state.rs`・`actor_shell_arm.rs`（決めしだいで `shell_fallback.rs`・`skin_facts.rs`・`lib.rs`）とテスト。`crates/areka-runtime/src/frame/switch.rs`（`resident-ghost-rotation` と並べるため）と `crates/areka-emo-present/src/presenter/replace.rs`（`shell-balloon-scale-setting` の持ち場）に触らない。`seriko-interval-combinations` の持ち場（seriko の `looper.rs`・`table.rs`・`parts.rs` ほか）にも触らない。`Cargo.toml`・`Cargo.lock` を触らない。
@@ -65,7 +67,7 @@ areka は完了 spec `currentghost-property-tree`（要件 8.9）で、切り替
 
 ### Requirement 1: 切り替えの後もバルーンの絵が出る
 
-**Objective:** As a areka の利用者, I want バルーンを切り替えた後もどのキャラクターのバルーンの絵も出ること, so that 新しいバルーンに無い面を台本が頼んでいても、吹き出しの絵の無い台詞を見ずに済む
+**Objective:** As a areka の利用者, I want バルーンを切り替えた後もどのキャラクターのバルーンの絵も出ること, so that 新しいバルーンに無い面を台本が頼んでいても、吹き出しが消えて台詞が読めなくなることが無い
 
 #### Acceptance Criteria
 
