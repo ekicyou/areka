@@ -76,7 +76,7 @@ fn leaving_returns_every_held_script_in_order() {
 fn scripts_released_on_leave_count_as_playing_when_the_mode_comes_back() {
     let (mut board, [shown, a, b]) = board_on();
     assert_eq!(board.admit(a, &idle(1), at_ms(0)), hold(1));
-    board.leave();
+    let _ = board.leave();
     assert_eq!(board.enter(a), [], "表示中にする側のトークは止めない");
     assert_eq!(board.admit(b, &idle(2), at_ms(0)), hold(1));
     assert_eq!(board.turn_due(at_ms(0)), Turn::Playing);
@@ -86,7 +86,7 @@ fn scripts_released_on_leave_count_as_playing_when_the_mode_comes_back() {
         Turn::Until(at_ms(100) + OCCUPANCY)
     );
 
-    board.leave();
+    let _ = board.leave();
     assert_eq!(
         board.enter(shown),
         [(b, TalkId(2))],
@@ -126,7 +126,7 @@ fn closing_everyone_drops_all_and_keeps_the_answers_to_the_end() {
         Err(HandoverRefusal::ModeOff)
     );
     for seat in [shown_seat, a_seat] {
-        board.vacate(seat);
+        let _ = board.vacate(seat);
         assert_eq!(board.fill_vacancy(Some(b), at_ms(0)), Turn::Idle);
     }
     assert_eq!(board.mode(), Mode::Suspended { was_on: true });
@@ -155,8 +155,8 @@ fn remembered_mode_shows_the_first_seated_ghost() {
     assert_eq!(board.admit(second, &replacing(1), at_ms(0)), hold(1));
     assert_eq!(board.admit(first, &replacing(2), at_ms(0)), hold(2));
     assert!(board.is_hidden(seats[0]), "結ぶ前は誰も出ていない");
-    board.bind(first, seats[0]);
-    board.bind(second, seats[1]);
+    let _ = board.bind(first, seats[0]);
+    let _ = board.bind(second, seats[1]);
     assert_eq!(board.displayed_seat(), Some(seats[0]));
     assert!(board.is_hidden(seats[1]));
     assert_eq!(board.take_turn(at_ms(0)), switch(first, second, 1));
@@ -172,7 +172,7 @@ fn single_ghost_stays_shown_and_every_start_plays_at_once() {
         assert_eq!(board.take_turn(at_ms(now)), Turn::Idle);
         assert!(!board.is_hidden(seat));
     }
-    board.leave();
+    let _ = board.leave();
     assert!(!board.is_hidden(seat));
 }
 

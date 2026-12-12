@@ -176,6 +176,6 @@ fn script_of_an_unbound_ghost_keeps_its_place_until_a_seat_is_given() {
     assert_eq!(board.admit(booting, &replacing(1), at_ms(0)), hold(1));
     assert_eq!(board.admit(other, &idle(2), at_ms(0)), hold(2));
     assert_eq!(board.take_turn(at_ms(0)), Turn::Idle, "追い越させない");
-    board.bind(booting, crate::seat_roster::tests::seats(3)[2]);
+    let _ = board.bind(booting, crate::seat_roster::tests::seats(3)[2]);
     assert_eq!(board.take_turn(at_ms(0)), switch(shown, booting, 1));
 }

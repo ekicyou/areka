@@ -14,7 +14,7 @@ pub(super) fn board_off<const N: usize>() -> (Board, [GateKey; N]) {
     let seats = seats(N);
     let keys = std::array::from_fn(|i| {
         let key = board.enroll();
-        board.bind(key, seats[i]);
+        let _ = board.bind(key, seats[i]);
         key
     });
     (board, keys)

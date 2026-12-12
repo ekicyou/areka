@@ -88,8 +88,8 @@ fn reservation_is_refused_when_the_target_cannot_be_shown() {
         Err(HandoverRefusal::AlreadyDisplayed)
     );
     let booting = board.enroll();
-    board.retire(gone);
-    board.mark_closing(hidden);
+    let _ = board.retire(gone);
+    let _ = board.mark_closing(hidden);
     for to in [booting, gone, hidden] {
         assert_eq!(ask(&mut board, to), Err(HandoverRefusal::TargetStopped));
     }
@@ -104,7 +104,7 @@ fn reservation_survives_the_end_of_the_displayed_ghost() {
         board.request_handover(called, SwitchCause::GhostCall),
         Ok(None)
     );
-    board.vacate(board.seat_of(shown).expect("席"));
+    let _ = board.vacate(board.seat_of(shown).expect("席"));
     assert_eq!(
         board.fill_vacancy(Some(first), at_ms(0)),
         reserved(None, called, None)

@@ -57,8 +57,8 @@ fn retired_key_gives_back_its_script_and_reservation_once() {
 fn start_from_a_retired_key_passes() {
     let (mut board, [shown, hidden, other]) = board_on();
     assert_eq!(board.admit(other, &idle(1), at_ms(0)), hold(1));
-    board.retire(hidden);
-    board.vacate(board.seat_of(shown).expect("席"));
+    let _ = board.retire(hidden);
+    let _ = board.vacate(board.seat_of(shown).expect("席"));
     for key in [hidden, shown] {
         assert_eq!(board.admit(key, &idle(2), at_ms(0)), PASS);
         assert_eq!(board.admit(key, &replacing(3), at_ms(0)), PASS);
@@ -74,7 +74,7 @@ fn reseated_ghost_stays_shown_and_nothing_moves_in_between() {
     assert_eq!(board.admit(hidden, &idle(1), at_ms(0)), hold(1));
     let new = board.enroll();
     assert_eq!(board.admit(new, &replacing(2), at_ms(0)), hold(2));
-    board.retire(old);
+    let _ = board.retire(old);
     let late = at_ms(0) + OCCUPANCY;
     assert_eq!(board.displayed_seat(), Some(seat));
     assert_eq!(board.take_turn(late), Turn::Idle);
@@ -128,7 +128,7 @@ fn binding_over_a_live_key_retires_it() {
 #[test]
 fn late_bind_of_a_retired_key_leaves_the_seat_alone() {
     let (mut board, [shown, hidden]) = board_on();
-    board.retire(hidden);
+    let _ = board.retire(hidden);
     let seat = board.seat_of(shown).expect("席");
     assert_eq!(board.bind(hidden, seat), Removed::default());
     assert_eq!(board.key_at(seat), Some(shown));
@@ -156,7 +156,7 @@ fn vacated_seat_drops_its_script_before_the_next_ghost_is_chosen() {
 fn seat_whose_key_went_first_still_becomes_vacant() {
     let (mut board, [shown, other]) = board_on();
     let seat = board.seat_of(shown).expect("席");
-    board.retire(shown);
+    let _ = board.retire(shown);
     assert_eq!(board.vacate(seat), Removed::default());
     assert_eq!(board.fill_vacancy(Some(other), at_ms(0)), fill(other, None));
 }
@@ -167,7 +167,7 @@ fn vacancy_goes_to_the_owner_of_the_first_waiting_script() {
     talk_until(&mut board, shown, 1, at_ms(0));
     assert_eq!(board.admit(b, &idle(2), at_ms(1)), hold(1));
     assert_eq!(board.admit(earliest, &idle(3), at_ms(2)), hold(2));
-    board.vacate(board.seat_of(shown).expect("席"));
+    let _ = board.vacate(board.seat_of(shown).expect("席"));
     assert_eq!(
         board.fill_vacancy(Some(earliest), at_ms(3)),
         fill(b, Some(2)),
@@ -184,7 +184,7 @@ fn vacancy_goes_to_the_owner_of_the_first_waiting_script() {
 #[test]
 fn vacancy_filled_without_a_script_is_not_occupied() {
     let (mut board, [shown, earliest, b]) = board_on();
-    board.vacate(board.seat_of(shown).expect("席"));
+    let _ = board.vacate(board.seat_of(shown).expect("席"));
     assert_eq!(
         board.fill_vacancy(Some(earliest), at_ms(0)),
         fill(earliest, None)
@@ -199,7 +199,7 @@ fn vacancy_never_shows_a_ghost_without_a_seat() {
     let booting = board.enroll();
     assert_eq!(board.admit(booting, &replacing(1), at_ms(0)), hold(1));
     assert_eq!(board.admit(earliest, &idle(2), at_ms(0)), hold(2));
-    board.vacate(board.seat_of(shown).expect("席"));
+    let _ = board.vacate(board.seat_of(shown).expect("席"));
     for nobody in [None, Some(booting), Some(shown)] {
         assert_eq!(board.fill_vacancy(nobody, at_ms(0)), Turn::Idle);
     }
@@ -208,7 +208,7 @@ fn vacancy_never_shows_a_ghost_without_a_seat() {
         fill(earliest, None),
         "起動の途中の持ち主の台本を追い越して再生しない"
     );
-    board.bind(booting, seats(3)[2]);
+    let _ = board.bind(booting, seats(3)[2]);
     assert_eq!(board.take_turn(at_ms(0)), switch(earliest, booting, 1));
 }
 
@@ -216,16 +216,16 @@ fn vacancy_never_shows_a_ghost_without_a_seat() {
 fn newly_seated_ghost_takes_the_vacancy_only_when_nobody_else_is_seated() {
     let seats = seats(3);
     let (mut board, [shown, other]) = board_on();
-    board.vacate(seats[0]);
+    let _ = board.vacate(seats[0]);
     let late = board.enroll();
-    board.bind(late, seats[2]);
+    let _ = board.bind(late, seats[2]);
     assert_eq!(board.displayed_seat(), None, "選びは空きの埋めに任せる");
     assert_eq!(board.seat_of(shown), None);
-    board.vacate(seats[1]);
-    board.vacate(seats[2]);
+    let _ = board.vacate(seats[1]);
+    let _ = board.vacate(seats[2]);
     assert_eq!(board.seat_of(other), None);
     let alone = board.enroll();
-    board.bind(alone, seats[2]);
+    let _ = board.bind(alone, seats[2]);
     assert_eq!(board.displayed_seat(), Some(seats[2]));
 }
 
@@ -258,7 +258,7 @@ fn closing_ghost_gives_back_its_script_and_its_farewell_passes() {
 fn no_switch_while_the_displayed_ghost_is_closing() {
     let (mut board, [shown, a, b]) = board_on();
     assert_eq!(board.admit(a, &idle(1), at_ms(0)), hold(1));
-    board.mark_closing(shown);
+    let _ = board.mark_closing(shown);
     assert_eq!(
         board.request_handover(b, SwitchCause::GhostSwitch),
         Ok(None)
@@ -275,7 +275,7 @@ fn no_switch_while_the_displayed_ghost_is_closing() {
 #[test]
 fn closing_mark_set_before_entering_survives() {
     let (mut board, [shown, hidden]) = board_off();
-    board.mark_closing(hidden);
+    let _ = board.mark_closing(hidden);
     board.enter(shown);
     assert_eq!(board.admit(hidden, &replacing(1), at_ms(0)), PASS);
 }

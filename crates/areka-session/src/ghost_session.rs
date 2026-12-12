@@ -56,6 +56,7 @@ pub use ghost_seats::{
 pub fn register_systems(world: &mut World, body: BodySystems) {
     crate::hooks::install(world);
     ghost_seats::install(world);
+    crate::ghost_swap::install(world);
     crate::app_exit::install_input_hooks(world);
     world.insert_resource(body);
     areka_runtime::register_frame_system(world);

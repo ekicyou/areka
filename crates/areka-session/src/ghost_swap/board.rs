@@ -82,6 +82,7 @@ pub enum Admitted {
 }
 
 /// 待ち行列と予約から外れた物（呼び手が、捨てるか放すかして記録する）。
+#[must_use = "外れた開始と予約は呼び手が記録する"]
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Removed {
     /// 外れた開始（届いた順）。

@@ -244,6 +244,7 @@ pub(crate) fn put_session(world: &mut World, seat: GhostSeatId, mut session: Gho
     }
     crate::body_systems::bind_seat_wiring(world, seat);
     crate::switch_seat::bind_pending_switch_lines(world, seat);
+    crate::ghost_swap::gate::bind_pending(world, seat);
     if !world.contains_non_send::<GhostSeats>() {
         world.insert_non_send(GhostSeats::default());
     }
