@@ -16,7 +16,8 @@ areka にはアイコン化（最小化）が無い。キャラクターを一�
   - `\![set,windowstate,minimize]`: 最小化する（ukadoc「さくらスクリプト」）。
   - `OnWindowStateMinimize`: 最小化が指示されたときに起きる。Reference0（SSP だけ）＝理由。`system`（OS からの強いられた最小化）・`script`（台本から）・`sakuraapi`・`user`（メニューの操作）。
   - `OnWindowStateRestore`: 最小化が解かれたときに起きる。Reference0 は同じ。
-  - descript の `icon.minimize,ファイル名`: そのゴーストの最小化したときのアイコン。無ければ `icon` と同じ。
+  - descript の `icon.minimize,ファイル名`: そのゴーストの最小化したときのアイコン。無ければ `icon` と同じ。SSP 2.9.40 から動く画像も指せ、動き方は `icon.minimize.interval`（`icon.interval` と同じ語）で決める＝動かす仕組みは `tasktray-icon-animation` が持つ。
+  - 最小化の間の既定の文言は「SSP[Minimize]/[起動中のゴースト名]」（ukadoc の `\![set,tasktrayicon]` の `--reset` の説明）。
   - リソース `hidebutton.caption`＝「アイコン化」の名称。`alwaystrayiconvisiblebutton.caption`＝「常にトレイアイコンを表示」の名称（ukadoc「SHIORI Resource」）。
   - SSP のヘルプ「右クリックメニュー」の「アイコン化」: ゴーストを最小化する。戻すには、タスクトレイのアイコンをダブルクリックする。
   - ukadoc「SHIORI/3.0」の `Status [SSP拡張]`: 最小化の間は `minimizing` が付く。
@@ -26,7 +27,7 @@ areka にはアイコン化（最小化）が無い。キャラクターを一�
   - 最小化の状態は無い。窓を隠す・戻す呼び出しも無い（OS の `ShowWindow` を呼ぶのは、窓を作るときの表示だけ）。`\![set,windowstate,…]` の受け口は無い（`crates/areka/src/emo2_boot/consumer_ledger.rs` が「担当なし」の例に挙げている）。
   - キャラクターの窓はタスクバーにボタンを出さない窓（`WS_EX_TOOLWINDOW`・`crates/areka/src/placement/spawn.rs`）。OS の「最小化」の操作の対象にならない。
   - メニューの枠は 7 つで、「アイコン化」の枠は無い（`crates/areka/src/menu/mod.rs` の `Frame::ORDER`）。
-  - 通知領域のアイコンとダブルクリックの受け口は、土台（`tasktray-icon`）が持つ。`.ico` の読み込みは `tasktray-ghost-icon` が持つ。
+  - 通知領域のアイコンとダブルクリックの受け口は、土台（`tasktray-icon`）が持つ。アイコンのファイルの読み込みも `tasktray-icon` が持つ。
 - BTS の台帳（`areka-P0-ssp-bts-salvage` の `bts-ledger.md`）: 最小化の間の動きに触れる要望がある（`ValueNotify` の束＝最小化の間でも台本を動かしたい。BTS 0000286・0000332）。
 
 ## Desired Outcome
