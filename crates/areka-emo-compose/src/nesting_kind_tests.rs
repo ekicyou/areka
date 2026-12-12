@@ -106,7 +106,7 @@ fn base_image_element_is_image() {
     );
 }
 
-/// 数字だけの名前の画像がアトラスに在っても、番号の element は引かれず、警告も出ない。
+/// 欄の綴りのままの名前（拡張子なし）の画像がアトラスに在っても、番号の element は引かれず、警告も出ない。
 /// 画像の element は今までどおり引かれる。
 #[test]
 fn number_elements_are_not_bound_and_emit_no_warning() {

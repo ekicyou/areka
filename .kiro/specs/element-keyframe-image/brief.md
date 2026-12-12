@@ -9,7 +9,7 @@
 ## Current State
 
 - 焼く画像の一覧は、面の element と `import` の欄から作る（`crates/areka-emo-present/src/shell_target.rs:606-634`・`crates/areka-emo-atlas/src/manifest.rs:44-79`）。キーフレームにだけ書いた画像は入らない。
-- 子エレメントにあたる物は在る: element の行のファイル名の欄が数字だけなら、サーフェスを部品として置く（`crates/areka-emo-compose/src/nesting.rs:119-129` の `element_kind`・`doc/COMPAT_ARCHITECTURE.md` §8・完了 spec `areka-P0-surface-element-nesting`）。入れ子の表は element の行からだけ数える（`nesting.rs:181-188`）。
+- 子エレメントにあたる物は在る: element の行のファイル名の欄が数字だけで、同じ名前の画像が無ければ、サーフェスを部品として置く。在ればその画像（`crates/areka-emo-present/src/shell_target_digit_image.rs` が読み込みの初めに欄をファイル名へ直す）（`crates/areka-emo-compose/src/nesting.rs:119-129` の `element_kind`・`doc/COMPAT_ARCHITECTURE.md` §8・完了 spec `areka-P0-surface-element-nesting`）。入れ子の表は element の行からだけ数える（`nesting.rs:181-188`）。
 - 外形は束縛のときに静的に求める（`plan_extent.rs`）。キーフレームに書いた画像と番号の面は数えない。
 - 全透明の絵は `placement: None` になり、命令にも計画の項にもならない（`crates/areka-emo-atlas/src/table.rs:69-75`・`plan.rs:328-342`・`plan_mix.rs:311-313`）。さらに、全透明の絵は読み込みのたびに「ゴースト制作者ミスの可能性」の警告が出る（`crates/areka-emo-atlas/src/lib.rs:250-275`）。
 
@@ -69,7 +69,7 @@ frame,100%,default
 
 - 差し替えでちらつかない・1 フレーム遅れない。
 - 間の待ち（2〜6 秒）のあいだ、毎フレームの起床を続けない。
-- SSP はファイル名の欄の拡張子を補う（`200` を `200.png` と読む。2.9.44 で測った）ので、番号の書き方は SSP の側との議論で変わることがある。変わったら `element_kind` と一緒に直す。
+- `image` の値の数字だけの欄も、element の行と同じに読む（同じ名前の画像が在れば画像、無ければサーフェスの番号）。`resolve_digit_images` に、キーフレームに書いた値も通す。番号の書き方は SSP の側との議論で変わることがあるので、読み分けを別に持たない。
 - 規模の見立て: 10〜14 タスク。
 
 ## 要件の段で決めること

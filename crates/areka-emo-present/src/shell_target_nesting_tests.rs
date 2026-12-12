@@ -1,6 +1,6 @@
 //! 焼く一覧と記録の檻。
 //!
-//! 見ているのは 3 つ——⑴ 数字だけの element定義の欄は、その名前の絵が在っても焼く一覧に
+//! 見ているのは 3 つ——⑴ サーフェスの番号として残った欄（`<数字>.png` がフォルダに無い欄）は、焼く一覧に
 //! 入らず、読み込みの失敗も出ない ⑵ 入れ子の検体（`areka-emo-compose/tests/fixtures/
 //! surface-nesting/`）を読み込むと、仕込んだ誤り 1 件につき `warn!` が 1 行ずつ出て、それ以外の
 //! `warn!`／`error!` は 0 行 ⑶ 描画メソッド `balloon` の element定義は欄が数字だけでも箱の名前と
@@ -35,7 +35,7 @@ const DIGIT_FIELDS: [&str; 11] = [
     "70",
 ];
 
-/// ⑴ 数字だけの欄は、その名前の絵が在っても焼かない。
+/// ⑴ 番号として残った欄は、欄の綴りのままの名前（拡張子なし）の絵が在っても焼かない。
 #[test]
 fn digit_only_fields_are_not_baked_even_when_such_images_exist() {
     let dir = nesting_fixture_dir();

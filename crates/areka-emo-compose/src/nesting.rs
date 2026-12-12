@@ -108,7 +108,8 @@ pub(crate) fn always_rest<'a>(
 }
 
 /// 欄が空でなく、全部が半角の数字（0〜9）なら番号として読む。`0100` は 100。
-/// 符号つき・全角の数字・拡張子つき・空は画像。
+/// 符号つき・全角の数字・拡張子つき・空は画像。同じ名前の画像が在る欄は、シェルの読み込みが
+/// 先にファイル名へ直すので、ここには来ない。
 pub fn element_kind(path: &ElementPath) -> ElementKind {
     let s = path.as_str();
     if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
