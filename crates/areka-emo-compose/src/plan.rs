@@ -832,14 +832,6 @@ pub(crate) fn build_plan(
     Ok(extent)
 }
 
-/// interval が bind 種（`Interval::Bind`/`Interval::BindRandom`）か。
-///
-/// `Interval::Random`（純ランダム・非 bind）は有効 bind の対象にしない。`Interval` は
-/// `#[non_exhaustive]` ゆえ未知 variant は bind でないものとして扱う（非パニック）。
-pub(crate) fn is_bind_interval(interval: &Interval) -> bool {
-    matches!(interval, Interval::Bind | Interval::BindRandom { .. })
-}
-
 /// 指定 animation id が当 surface の **`bind` を含む組み合わせ**のアニメか。
 ///
 /// [`push_bind_layer`] の層(ii) 合流条件が「組み合わせのコマは bind 集合に属することを要求する」

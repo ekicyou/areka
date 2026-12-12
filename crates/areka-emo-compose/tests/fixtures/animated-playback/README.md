@@ -35,7 +35,7 @@ spec `areka-P0-animated-image-playback`（要件 9.4）の試験用のシェル�
 | 2 | `element0` が在るので、動く `surface2.png` は土台に使われない |
 | 3 | 0 と同じ絵 `rgb.apng` を置くもう 1 つのサーフェス |
 | 10 | 待ち時間の合計が 0 の手書きの `always` |
-| 11 | `bind+always`（本 spec では駆動しない組み合わせ） |
+| 11 | `bind+always`（着せ替え 0 が有効な間だけ動く。30・31 を 100 ms ずつ） |
 | 20 | 部品（0 が置く）。動く絵 `rgb.webp` と手書きの `always`（30・31 を 50 ms ずつ） |
 | 30・31 | 手書きの `always` のコマが指すサーフェス（黄・水色） |
 

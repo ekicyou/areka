@@ -11,7 +11,7 @@ pub enum NestEdge {
     Element,
     /// ② 有効な着せ替えの手順の描くコマの先（その段の欄にその animation のコマが無い）。
     Bind { animation: u32 },
-    /// ②' `always` の経過 0 の先（その段の欄が「載っていない」）。
+    /// ②' `always` の経過 0 の先（その段の欄が「載っていない」。`bind+always` は着せ替えが有効なときだけ）。
     AlwaysRest { animation: u32 },
     /// ③ その段の欄のコマの先。
     Frame { animation: u32 },
@@ -23,8 +23,9 @@ impl NestTable {
     ///
     /// 渡す順は ① element定義の子 → ② 有効な着せ替え（`binds` に在る）の描くコマの先（同じ animation の
     /// 番号にコマが在ればコマが置き換えるので渡さない）→ ②' `always` の経過 0 の先（その animation の欄が
-    /// 「載っていない」ときだけ）→ ③ その段の欄のコマのうち描画メソッドが動くもので、`bind+random` なら
-    /// `binds` に在るものの先。先は部品として入れる面だけ（`flatten_surface` と同じ辺）。
+    /// 「載っていない」ときだけ）→ ③ その段の欄のコマのうち描画メソッドが動くものの先。②' と ③ は、
+    /// `bind` を含む組み合わせ（[`is_gated_bind`](Self::is_gated_bind)）なら `binds` に在るものだけ。
+    /// 先は部品として入れる面だけ（`flatten_surface` と同じ辺）。
     /// 同じ先を何度渡してもよい（重なりの除去は呼び手が持つ）。
     pub fn edges_from(
         &self,
@@ -42,6 +43,8 @@ impl NestTable {
         let is_top = surface == top;
         let parts = self.parts(surface);
         let key = (!is_top).then_some(PartKey::Surface(surface));
+        // 純 `bind` のコマは無効でも数える。
+        let dressed = |id: u32| !self.is_gated_bind(surface, id) || binds.contains(id);
         if let Some(p) = parts {
             for &child in &p.children {
                 emit(child, NestEdge::Element);
@@ -52,13 +55,11 @@ impl NestTable {
                 }
             }
             for &(id, target) in &p.always_rest {
-                if pattern.cell(key, id) == Cell::Rest {
+                if pattern.cell(key, id) == Cell::Rest && dressed(id) {
                     emit(target, NestEdge::AlwaysRest { animation: id });
                 }
             }
         }
-        // 純 `bind` のコマは無効でも数える。
-        let is_bind = |id: u32| parts.is_some_and(|p| p.bind_random_ids.binary_search(&id).is_ok());
         // 段の種類で読む欄だけを回す（使わない欄を全部なめない）。
         let top_frames = is_top.then(|| pattern.iter()).into_iter().flatten();
         let part_frames = (!is_top)
@@ -67,7 +68,7 @@ impl NestTable {
             .flatten();
         for (id, frame) in top_frames.chain(part_frames) {
             if frame.method.is_implemented()
-                && (!is_bind(id) || binds.contains(id))
+                && dressed(id)
                 && self.enterable.contains(&frame.surface_id)
             {
                 emit(frame.surface_id, NestEdge::Frame { animation: id });
