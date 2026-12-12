@@ -1,6 +1,6 @@
 ---
 name: release
-description: 'Run one release of areka without stopping for approval: version bump (+0.0.1 or the given version) → highlights file → local checks → version-bump PR → squash merge → tag v{version} push → watch the release and crates.io runs → final report with the full highlights text. The procedure lives in this skill (procedure.md). Stops only on a failed check, a red run, a state the procedure does not cover, or a refused command. Use when: /release, /release 0.0.3, リリースを打つ, 途中で止まったリリースを続ける, リリースの見どころの直し. DO NOT USE FOR: changing the release CI or the tools (a normal spec does that), writing only the highlights file (doc/release-notes/README.md), completing an ordinary spec (kiro-complete), the first manual winget submission.'
+description: 'Run one release of areka without stopping for approval: version bump (+0.0.1 or the given version) → highlights file → local checks → version-bump PR → squash merge → tag v{version} push → watch the release and crates.io runs → update PR to microsoft/winget-pkgs → final report with the full highlights text. The procedure lives in this skill (procedure.md). Stops only on a failed check, a red run, a state the procedure does not cover, or a refused command. Use when: /release, /release 0.0.3, リリースを打つ, 途中で止まったリリースを続ける, リリースの見どころの直し. DO NOT USE FOR: changing the release CI or the tools (a normal spec does that), writing only the highlights file (doc/release-notes/README.md), completing an ordinary spec (kiro-complete).'
 disable-model-invocation: true
 argument-hint: '[X.Y.Z] (omit to add 1 to the third number of the current version)'
 ---
@@ -21,7 +21,7 @@ Perform exactly one release by executing `procedure.md` (next to this file) from
 3. 手元で確かめる — full tests with `-License` (about 19 minutes), diff range table, startup check (opens a window), pre-publish check, highlights check.
 4. 版上げの PR — commit the 5 files (plus `vendors/sample_ghost/emo2.nar` and its README when 2.4 replaced it), open the PR, take in main if it moved, squash merge. No approval stop.
 5. タグ — put an annotated tag on the squash commit and push that one tag. No approval stop.
-6. 見守る — the release run and the crates.io run, each waited for in the background with `gh run watch`; on red, apply the table and let the developer decide.
+6. 見守る — the release run and the crates.io run, each waited for in the background with `gh run watch`; on red, apply the table and let the developer decide. Then render the winget manifests from `dist/winget/` and open the update PR on `microsoft/winget-pkgs` (its review is not waited for).
 7. 報告する — one report in Japanese that includes the full text of the highlights. The developer reads the highlights here and may ask for a fix; then follow 「公開の後に見どころの直しを頼まれたら」.
 
 ## Steps
@@ -35,7 +35,7 @@ Perform exactly one release by executing `procedure.md` (next to this file) from
 
 ## Rules
 
-- One command per tool call for anything that leaves the machine: `git push`, `gh pr create`, `gh pr merge`, `gh run rerun`, `gh release edit`. Do not join them with `&&` or `;`, do not prefix `cd`, do not append `echo`. A joined line no longer matches the developer's allow rules (`Bash(gh pr merge:*)` and the like) and the permission check refuses it.
+- One command per tool call for anything that leaves the machine: `git push`, `gh pr create`, `gh pr merge`, `gh run rerun`, `gh release edit`, and the two `gh api` writes of 6.4. Do not join them with `&&` or `;`, do not prefix `cd`, do not append `echo`. A joined line no longer matches the developer's allow rules (`Bash(gh pr merge:*)` and the like) and the permission check refuses it.
 - If the permission check refuses a command, do not rephrase it and do not route around it. Stop, show the command and the reason, and let the developer decide (the allow rule to add is in 「開発者の設定（初めて打つ前に）」 of `procedure.md`).
 - Never use `/kiro-validate-impl` or `/kiro-complete` for a release, never open a record-only PR, never edit the roadmap while releasing (what `/kiro-discovery` writes when a red run is ticketed is its own output, not part of the release).
 - Never delete a pushed tag, and never move one except by 「タグの付け直し」 (nothing published anywhere, and the developer approved that one re-tag explicitly). Never publish the same version twice, never use `git push --tags`, `--follow-tags` or `--force`, never run `gh release create`, `gh release upload` or `cargo publish` by hand.

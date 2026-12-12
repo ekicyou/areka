@@ -1,0 +1,78 @@
+# Brief: element-keyframe-image
+
+> 文法の正本は [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md)。この spec は 3 章の `image`（画像と子エレメントの差し替え）を作る。
+
+## Problem
+
+シェルでいちばんよく使われる動きは、まばたき。多くの作者は、普段は透明の element を 1 枚置き、アニメーションの間だけ半目と閉じ目を見せる。キーフレームが数の値しか動かせないと、まばたきだけ今までの SERIKO で書くことになり、体や頭の動きと一緒に動かない。
+
+## Current State
+
+- 焼く画像の一覧は、面の element と `import` の欄から作る（`crates/areka-emo-present/src/shell_target.rs:606-634`・`crates/areka-emo-atlas/src/manifest.rs:44-79`）。キーフレームにだけ書いた画像は入らない。
+- 子エレメントにあたる物は在る: element の行のファイル名の欄が数字だけなら、サーフェスを部品として置く（`crates/areka-emo-compose/src/nesting.rs:119-129` の `element_kind`・`doc/COMPAT_ARCHITECTURE.md` §8・完了 spec `areka-P0-surface-element-nesting`）。入れ子の表は element の行からだけ数える（`nesting.rs:181-188`）。
+- 外形は束縛のときに静的に求める（`plan_extent.rs`）。キーフレームに書いた画像と番号の面は数えない。
+- 全透明の絵は `placement: None` になり、命令にも計画の項にもならない（`crates/areka-emo-atlas/src/table.rs:69-75`・`plan.rs:328-342`・`plan_mix.rs:311-313`）。さらに、全透明の絵は読み込みのたびに「ゴースト制作者ミスの可能性」の警告が出る（`crates/areka-emo-atlas/src/lib.rs:250-275`）。
+
+## Desired Outcome
+
+```
+surface0
+{
+element0,overlay,体.png,0,0
+element1,overlay,透明.png,60,40,--keyframe,まばたき
+}
+
+keyframe.まばたき
+{
+target,image
+time,150ms
+iteration-count,infinite
+iteration-delay,2s-6s
+frame,0%,目_半.png
+frame,33%,目_閉.png
+frame,66%,目_半.png
+frame,100%,default
+}
+```
+
+これで、ときどきまばたきする。サーフェスの番号を書けば、その element の一式が子エレメントとして出て、中に書いた動きも働く。警告は出ない。
+
+## Approach
+
+キーフレームに書いた画像と番号を、読み込みのときに焼く一覧・入れ子の表・外形の 3 つへ足す。見せる絵の差し替えは計画の項の絵の差し替えとして扱い、動いている他の値（位置・回転など）は `element-transform-draw` の口がそのまま掛かる。
+
+## Scope
+
+- **In**: 画像の一覧・入れ子の表・外形への追加・全透明の element が動きの受け手になること・その element の警告を出さないこと・差し替えの時刻・`default`・`fill-mode`・子エレメントの中の動き・循環する番号・無い画像の点・element のほかに当てたときの記録・決定論のテスト・実機の確かめ（まばたき）。
+- **Out**: 絵を溶かして替える（`cross-fade()`）・台本から当てる命令（`keyframe-script-control`。値の種類としては受けられる形にする）。
+
+## Boundary Candidates
+
+- 読み込みの側（一覧・入れ子・外形・警告）。
+- 差し替えの側（動きの台帳から、見せる絵を決める所）。
+
+## Out of Boundary
+
+- 正典のサーフェス全体の差し替え `\s[ID]` と着せ替え `\![bind,…]`。
+
+## Upstream / Downstream
+
+- **Upstream**: `element-keyframe-motion`（台帳と節への当て方）。
+- **Downstream**: なし。
+
+## Existing Spec Touchpoints
+
+- **Extends**: なし。
+- **Adjacent**: `keyframe-script-control`（同じ段・触るファイルが違う見込み）。
+
+## Constraints
+
+- 差し替えでちらつかない・1 フレーム遅れない。
+- 間の待ち（2〜6 秒）のあいだ、毎フレームの起床を続けない。
+- SSP はファイル名の欄の拡張子を補う（`200` を `200.png` と読む。2.9.44 で測った）ので、番号の書き方は SSP の側との議論で変わることがある。変わったら `element_kind` と一緒に直す。
+- 規模の見立て: 10〜14 タスク。
+
+## 要件の段で決めること
+
+1. 番号の面を見せたとき、その中の着せ替えと SERIKO のアニメーションも動くか（推し: 今の入れ子の決まりのまま）。
+2. 外形に数える番号の面の範囲（推し: 今の入れ子の決まりと同じに数える。止まった絵の大きさなので `surface-overflow-draw` の余白ではない）。

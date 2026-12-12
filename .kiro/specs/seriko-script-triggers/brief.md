@@ -124,3 +124,7 @@
 - **規模**: 7〜10 のまま。**優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま。**分割の案**: なし。
 - **同じウェーブに置けない相手**: `shell-hover-animation`・`seriko-interval-combinations`・`seriko-animation-options`（seriko の同じファイル）・受け手の表に行を足す spec・台本の読み手と `compile.rs` を触る spec（`window-timed-directives` ほか）。
 - **見つけた穴・古くなった記述**: 台帳 `assets.toml` の `yen-e` の行の備考は今も「駆動する 3 つの語」（7943 行目）と書く。`\e` の知らせと、閉じ忘れたリンクを閉じる cue との前後は設計で決める。
+
+## 申し送り（キーフレームの文法より）
+
+- `animation*.name` は、`keyframe-definition`（キーフレームの書き方の読み取り）と `keyframe-script-control`（台本から名前で指す）も使う。先に着いた方が読み取りを作り、もう一方は使う。同じ番号の行に `animation*.keyframe` も増えるので、名前の運び方は「pattern の外の、番号ごとの事実」をまとめて持てる形が合う。正本は [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md) の 5 章。
