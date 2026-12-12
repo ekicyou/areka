@@ -115,7 +115,8 @@ pub(crate) fn discard_pending(world: &mut World) {
     }
 }
 
-/// 預かった鍵を席へ結び、進行役を起こす（席を据える所が呼ぶ）。
+/// 預かった鍵を席へ結び、席の窓とマウスの知らせを今の状態に合わせ、進行役を起こす
+/// （席を据える所が呼ぶ）。
 pub(crate) fn bind_pending(world: &mut World, seat: GhostSeatId) {
     let Some(mut swap) = world.get_resource_mut::<GhostSwap>() else {
         return;
@@ -125,6 +126,7 @@ pub(crate) fn bind_pending(world: &mut World, seat: GhostSeatId) {
     };
     let removed = lock(&swap.board).bind(key, seat);
     record_removed(&removed, Some(seat), seat_ghost_name(world, seat));
+    super::windows::sync_seat(world, seat);
     areka_actor::delivered();
 }
 

@@ -260,6 +260,7 @@ pub fn prepare_ghost_windows(
         );
         // spawn 直後の同一クロージャ内で同期実行するので、窓は既に在り async race はない。
         attach_window_receivers(world, seat);
+        crate::ghost_swap::windows::sync_seat(world, seat);
         let scopes: Vec<usize> = windows.scopes().collect();
         tracing::info!(
             seat = %seat,

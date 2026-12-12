@@ -2,6 +2,7 @@
 
 pub mod board;
 pub(crate) mod gate;
+pub(crate) mod windows;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 

@@ -114,11 +114,12 @@ fn reload_skin_applied(world: &mut World, seat: GhostSeatId, kind: SkinKind, dir
     true
 }
 
-/// 足した窓へ受け手を付け、外したスコープの入力の覚えを消す（起動の装着より先に呼ばれても、
+/// 足した窓へ受け手と隠す印を付け、外したスコープの入力の覚えを消す（起動の装着より先に呼ばれても、
 /// 窓は起動の閉包が受け手を付け済みなので重ねて付けるだけ）。
 fn scope_windows_changed(world: &mut World, seat: GhostSeatId) {
     crate::ghost_session::attach_window_receivers(world, seat);
     areka_input::seat_route::forget_gone_windows(world, seat);
+    crate::ghost_swap::windows::sync_seat(world, seat);
 }
 
 fn skin_phase_ended(world: &mut World, seat: GhostSeatId, kind: SkinKind, dir: &Path) {
