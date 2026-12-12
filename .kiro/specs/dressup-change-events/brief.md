@@ -83,3 +83,8 @@
 - **優先度の区分**: C のまま（台帳の 2 行が absent・起票は `script-small-tags` の議題 3 の推奨案の承認）。件 1 は B。**要件定義のモデル**: Opus のまま（送る口は既存の `KanadeMsg::RaiseEvent`、受け手は seriko の既存の着せ替えの道）。**分割の案**: なし。
 - **見つけた穴・古くなった記述**: 本文 Current State の `crates/areka/src/emo2_boot/shell_carry.rs`（369 行目あたり）は古い（上のとおり）。本文 Constraints の「908 行」は古い（今 948）。本文 Problem の「`script-small-tags` が 2 つの名前を受け手まで区別して運ぶところまで作る」は済んだ。
 - **v0.2.0 の間の割り込み**: 可（`windows` クレートを使うファイル・`Cargo.toml` に触れず、`idle-talk-growth` の候補とも重ならない）。
+
+## 申し送り（`seriko-interval-combinations` より・2026-12-12 の完了時の棚卸）
+
+- 着せ替えの命令（`actor_bind.rs` の `on_bind`）は、当てる前の絵を控え（`before_dressing`）、全部のパーツを当てた後に `note_dressed` を呼ぶ形になった。1 つの命令の途中で外れてまた入った番号は、付け外しが無かったものとして扱う（`looper_bind.rs`）。知らせを出すときに、途中の外れと入りを数えるか、命令の前後だけを比べるかが論点になる。
+- 参照先: `completed/seriko-interval-combinations/design.md` の「読む所」「再生の表」「着せ替えの時刻」の節。

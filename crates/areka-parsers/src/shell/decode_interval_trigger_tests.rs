@@ -1,10 +1,11 @@
 //! 引き金の 3 語（`talk,数値`・`runonce`・`periodic,数値`）の読みの檻。
 //!
-//! 見るのは `normalize_interval` の判断の分岐だけ: 小文字の完全一致で 3 語を見分けること、
+//! 見るのは `read_interval` の判断の分岐だけ: 小文字の完全一致で 3 語を見分けること、
 //! 数値を落とさないこと、数値が 1 以上の整数として読めないときに第 2 欄以降を `,` で繋いだ
 //! 原文を `Interval::Other` へ運ぶこと。既存の語（`bind`・`random,数値`・`bind+random,数値`・
 //! `always`・`sometimes`・`rarely`）の読みは兄弟の `decode_tests_*_tests.rs` が固定している
-//! ので、ここでは繰り返さない。期待値はリテラル直書き。
+//! ので、ここでは繰り返さない。`+` の組み合わせの全部は `interval_combination_tests.rs` が
+//! 固定する。期待値はリテラル直書き。
 
 use super::{Interval, decode};
 use crate::shell::lexer::lex;
@@ -72,19 +73,17 @@ fn mixed_case_spellings_stay_other_keyword_only() {
     );
 }
 
-/// `+` を含む綴りは 3 語として読まず、今までどおり語だけを運ぶ。
+/// `+` でつないでも、3 語は単独のときと同じ値を運ぶ。
 #[test]
-fn plus_combinations_stay_other_keyword_only() {
-    assert_eq!(
-        interval_of("bind+runonce"),
-        Interval::Other("bind+runonce".into())
-    );
-    assert_eq!(
-        interval_of("talk+bind,2"),
-        Interval::Other("talk+bind".into())
-    );
-    assert_eq!(
-        interval_of("bind+periodic,5"),
-        Interval::Other("bind+periodic".into())
-    );
+fn plus_combinations_carry_the_single_word_value() {
+    for (rest, word) in [
+        ("bind+runonce", Interval::Runonce),
+        ("talk+bind,2", Interval::Talk { n: 2 }),
+        ("bind+periodic,5", Interval::Periodic { secs: 5 }),
+    ] {
+        let Interval::Combined(combined) = interval_of(rest) else {
+            panic!("{rest} は動く組み合わせ");
+        };
+        assert_eq!(combined.word, word, "{rest}");
+    }
 }

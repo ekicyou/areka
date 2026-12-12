@@ -1,0 +1,62 @@
+# Brief: element-keyframe-motion
+
+> 文法の正本は [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md)。この spec は、シェルの側（element とアニメーションの行）で当てたキーフレームの、数の値を動かして見せる所を作る。
+
+## Problem
+
+シェルの作者は、髪が揺れる・体が呼吸する・表情が出たときに跳ねる、といった滑らかな動きをシェルだけで付けたい。今できるのは、絵のコマを描いて切り替えることだけで、コマとコマの間はつながらない。
+
+## Current State
+
+- SERIKO は animation の番号ごとに「今のコマ 1 枚」と整数の位置を渡すだけ（`crates/areka-emo-compose/src/pattern.rs:47-128`）。合成のメモの鍵は面・着せ替え・コマで、容量は 3（`crates/areka-emo-present/src/cache.rs:53-63`）。動く値をここに入れると毎フレーム外れる。
+- 面の切り替えは `\s` → `DisplayCommand::Show{scope, surface_id, binds, pattern}` → `apply_show`（`crates/areka-emo-present/src/presenter/show.rs:59`）。「切り替えか、コマ送りか」も時刻も運ばない。同じ相手への連続した指令は最後の 1 件に畳む（`crates/areka-runtime/src/frame/drain_resnap.rs:165-203`）ので、1 フレームの中の A→B→A は見えない。
+- 面をまたいで時計を続ける前例は、部品の時計だけ（`crates/areka-seriko/src/parts.rs`）。element 単位の時計は無い。
+- wintf の `tick_dola_animators_in_world`（`crates/wintf/src/ecs/dola/mod.rs:218`）は World の全部を刻むので、席ごとに回る相の中には置けない。
+
+## Desired Outcome
+
+`--keyframe,ゆれ` と書いた element と、`animation10.keyframe,ゆれ` と書いたまとまりが、文法のとおりに動く。いくつ当てても決まった順に重なる。表情が替わっても呼吸は続きから動き、回数の決まった動きは絵が出るたびに頭から動く。何も当てていないシェルでは、今と費用も見え方も同じ。
+
+## Approach
+
+動き 1 つごとに dola の変数を 1 つ持たせ、出てきた値を重ねる計算だけを areka が持つ。出た答えは、計画を作り直さずに `element-transform-draw` の口へ渡して節に直に当てる。動きの台帳は「サーフェスの切り替えをまたぐ物」として、スコープごとに持つ。
+
+## Scope
+
+- **In**: 動きの台帳（相手・名前・始まり・出どころ）・重ね方（`add`・`replace`・順）・単位の換算（`em`・`%`・割合）・変形の中心・`clipping`・`alpha` の収め方・シェルの側で当てた動きの始まりと引き継ぎと頭からのやり直し・子エレメントの中の動き・アニメーションのまとまり・サーフェス自身（`keyframe,名前` の行。位置・倍率・透過度で、変形の中心の既定は足元）・シェルの切り替えで消すこと・フレームの起床（動いていないときは起こさない）・決定論のテスト（時刻を注入）・画素の読み戻しのテスト・§8 の行。
+- **Out**: `image`（`element-keyframe-image`）・台本から当てること（`keyframe-script-control`）・バルーン（`balloon-window-keyframe`）・行き先へ変える正典のタグ（`window-timed-directives`）。
+
+## Boundary Candidates
+
+- 重ねる計算（純粋な関数）。
+- 動きの台帳と引き継ぎ。
+- 節へ当てるフレームの相。
+
+## Out of Boundary
+
+- 値を時間で変える式（dola）。文字の読み取り（`keyframe-definition`）。
+
+## Upstream / Downstream
+
+- **Upstream**: `dola-keyframe-playback`・`keyframe-definition`・`element-transform-draw`・`surface-overflow-draw`。
+- **Downstream**: `element-keyframe-image`・`keyframe-script-control`・`balloon-window-keyframe`。
+
+## Existing Spec Touchpoints
+
+- **Extends**: なし。
+- **Adjacent**: `seriko-animation-options`（`shared-index` で面をまたいで続ける）・`seriko-interval-combinations`・`shell-hover-animation`（seriko の再生）・`shell-multi-compose`。
+
+## Constraints
+
+- 1 フレーム遅らせない。面が替わったフレームで、動きの値も同じフレームに乗ること。
+- 動いている間はサーフェスの面を描き直す。待機の負荷の門を悪くしない（呼吸のように終わらない動きが常に在るシェルを想定して測る）。
+- 部品ごとに別の時計を持たない。全部が 1 つのフレームの時刻から決まる。
+- サーフェス自身の変形の中心は、`--transform-origin` が書いていなければ `point.basepos`（書いていなければ幅の真ん中・下端）。宣言された `point.basepos` を読む仕事は `surfaces-basepos` の持ち物で、先に着いていなければ既定の足元だけを使う。
+- 規模の見立て: 20〜26 タスク。
+
+## 要件の段で決めること
+
+1. 「絵が出るたびに頭から」の判定をどこで行うか（1 フレームの中の A→B→A を、描く側だけでは見落とす）。
+2. 同じサーフェスをもう一度指したとき（`\s[0]` の最中に `\s[0]`）に、回数の決まった動きをやり直すか（推し: やり直さない。絵は出たまま）。
+3. 窓を隠している間・最小化の間の扱い（推し: 時計は進み、描かない）。
+4. 終わらない動きが在るときのフレームの速さ（毎フレームか、刻みを粗くするか）。測ってから決める。
