@@ -50,6 +50,14 @@ fn seats(world: &World) -> Vec<GhostSeatId> {
         .collect()
 }
 
+/// 入の間と、入から全員の終了に入った後の表示中の席（切の間と、席が既に降りている時は `None`）。
+///
+/// 注文の宛先・後始末・MCP の省略が使う。
+pub fn displayed_seat(world: &World) -> Option<GhostSeatId> {
+    let seat = lock(&world.get_resource::<GhostSwap>()?.board).displayed_seat()?;
+    seats(world).contains(&seat).then_some(seat)
+}
+
 /// 交代モードを入り切りし、入ったら真を返す。入る時は操作した席 `operated` を表示中にする。
 ///
 /// 全員の終了の最中と、門の無い席からの入りは、記録して断る。
@@ -177,6 +185,25 @@ fn leave(world: &mut World, board: &Mutex<Board>, operated: GhostSeatId) {
         "[ghost_swap] 交代モードを切った"
     );
 }
+
+/// 試験用: 起きている席の全部へ鍵を結び、`displayed` を表示中にして入にする（窓・台本は触らない）。
+#[cfg(any(test, feature = "test-support"))]
+pub fn enter_for_test(world: &mut World, displayed: GhostSeatId) {
+    let seats = seats(world);
+    let board = Arc::clone(&world.resource::<GhostSwap>().board);
+    let mut board = lock(&board);
+    for seat in seats {
+        let key = board.enroll();
+        let _ = board.bind(key, seat);
+        if seat == displayed {
+            board.enter(key);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "displayed_seat_tests.rs"]
+mod displayed_seat_tests;
 
 #[cfg(test)]
 #[path = "enter_tests.rs"]

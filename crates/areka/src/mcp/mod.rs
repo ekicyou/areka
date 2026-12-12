@@ -85,6 +85,7 @@ pub(crate) fn drain(world: &mut World) {
 /// 1 件を振り分ける（この `match` がツールごとの `ghost_name` の扱いの正本）。
 pub(crate) fn dispatch(world: &mut World, actives: &[ActiveGhost], request: ToolRequest) {
     let ToolRequest { call, reply } = request;
+    let displayed = areka_session::ghost_swap::displayed_seat(world);
     // 失敗は `NG:` で終えて処理を呼ばない。成功はゴーストの名前を記録に添える。
     macro_rules! resolved {
         ($tool:ident, $args:expr, $omitted:expr) => {
@@ -92,7 +93,12 @@ pub(crate) fn dispatch(world: &mut World, actives: &[ActiveGhost], request: Tool
         };
         ($tool:ident, $args:expr, $omitted:expr, $actives:expr) => {{
             let args = $args;
-            match resolve::resolve($actives, args.ghost_name.as_deref(), $omitted) {
+            match resolve::resolve_displayed(
+                $actives,
+                args.ghost_name.as_deref(),
+                $omitted,
+                displayed,
+            ) {
                 Err(reason) => reply.send(outcome::ng(reason)),
                 Ok(ghost) => {
                     let reply = reply.for_ghost(resolve::listed_value(ghost));
