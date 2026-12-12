@@ -141,10 +141,22 @@ element（絵 1 枚）／部品のまとまり（アニメーション 1 つ・�
 - スプリングは、起票時（roadmap）に採らない方向（CSS の範囲の外・`linear()` で近似できる）。長さが先に決まらない形なので、台本の時刻の表と合わない。
 - 書かないときの既定: CSS は `ease`、ukadoc の時間つきのタグは形の記載なし、areka の既存の決めは等速。要議論。
 
-## 6. 時間（次のテーマ。分かっている論点）
+## 6. 時間（議論中。言葉は ukadoc → CSS の順で当てた）
 
-- 長さ・遅れ・繰り返し・往復・台本を待たせるか（ukadoc の `--wait`）。
-- 切り替えの値がいつ替わるか: CSS の一般の離散の値は 50%、`visibility` は途中ずっと見えていて終わりで消える、`display` は `none` との間だけ特別。dola の `Object` は終わりで替わる。どれに合わせるか要議論。
+| 番号 | 状態 | 中身 | 出どころ |
+|---|---|---|---|
+| 10 | 案 | 長さは `time`（数だけ＝ミリ秒）。書かなければ 0＝すぐ。用意した動きは、動きごとの既定の長さを持つ | ukadoc の `--time` |
+| 11 | 案 | 台本を待たせるのは `wait`。書かなければ待たせない。終わらない繰り返しと一緒に書いたら `wait` を無視して記録する | ukadoc の `--wait`。`\![move]` だけは正典どおり `--time` で待つ |
+| 12 | 案 | 繰り返しは surfaces.txt のインターバルの言葉: `runonce`（既定）・`runcount,N`・`always`・`random,N`・`periodic,N`・`rarely`・`sometimes`・`never` | ukadoc の `\![set,tasktrayicon]` の `--interval`・`--runcount` が、台本から同じ言葉を使う前例 |
+| 13 | 案 | 往復は `alternate`（ほかに `normal`〔既定〕・`reverse`・`alternate-reverse`） | CSS の `animation-direction`。ukadoc に無い |
+| 14 | 案 | 遅れは `delay`（ミリ秒）。負の数は途中から始める | CSS の `animation-delay`。ukadoc に無い（`delay` で引いて 0 件） |
+| 15 | 案 | 切り替える値（絵の差し替え）は、書いた時刻に着いた時に替わる。表示の ON/OFF だけは途中ずっと見えている | 絵の差し替えは dola の `Object` と同じ。CSS の一般の離散の値は真ん中で替わるので違える（「その時刻にその絵」と読めるように）。表示は CSS の `visibility` |
+
+- 動きの長さは必ず先に決まる（スプリングのように長さが後で決まる物は入れない）。
+- 既に在る決め（`doc/ideas/novel-redesign-2026-11-20/07-timed-values.md` の R4・R7・R14）: 終わりの時刻は合図の時刻＋長さで、遅れて届いても動かない。クリック待ちの間も進み、1 本の台本の終わりをまたいで続く。何も動いていないときはフレームを起こさない。
+- `--interval=random,5` は `--interval=random:5` とも書ける（ukadoc）＝カンマを避ける書き方の前例。
+- dola の直接の口（`DirectRequest`）に繰り返しは無い。文書（storyboard）には `loop_count` と `loop_offset` が在る。
+- surfaces.txt のアニメーションは終わると最後のコマで止まるが、動きは決定 3 のとおり元に戻る。
 
 ## 7. 適用の文法（まだ議論していない。分かっている論点）
 
