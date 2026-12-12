@@ -190,7 +190,7 @@
   - _Requirements: 7.8, 10.3_
 
 - [ ] 7. 余白の画素のテスト（実 GPU）
-- [ ] 7.1 文字の領域の外へ出た字と、領域で切れる字を固定する
+- [x] 7.1 文字の領域の外へ出た字と、領域で切れる字を固定する
   - M1（`origin` の無い 1 行目の字が領域の上へ描かれ、画像の外へは描かれない）、M2（縁をまたぐ落ち着いた字・薄れているだけの字・姿 0 の字・ホバーの帯が今と同じ所で切れる）、C2（`Probe` の大きい振れが領域の外でも切れず、画像の外で切れ、落ち着いた字は領域の中だけ）が較正を赤にしてから緑
   - 普通のバルーンと箱、横書きと縦書きの代表の組で回す
   - _Depends: 6.5_
@@ -283,3 +283,5 @@
 - `actor_present.rs` は 962 行（この spec の差し引き +1）。
 - 6.6 の較正: 節が中身の範囲を覚える → `motions_change_neither_placement_pushes_hits_nor_counts`（`swing` の 68 番目のフレーム。`hop` は押し出しの縁の反対へ延びるので赤にならない）、差し込み口を面の大きさにする → 同じテスト（0 番目のフレーム）が赤。
 - 6.7 の較正: 余白を引かない（`answer` が `Margin::default()` を渡す）→ `balloon_text_stays_in_place_when_the_text_surface_has_a_margin`（2,826 画素）、計算で引かない → `margined_text_surface_lands_where_the_unmargined_one_does`・`margin_beyond_the_balloon_edge_is_clipped_not_a_panic` が赤。
+- 7.1 の較正（実 GPU）: 余白を 0 にする → `a_first_line_glyph_hops_out_of_the_text_region_and_is_cut_only_by_the_image`・`everything_but_a_hopping_glyph_is_cut_at_the_region_edge_like_a_talk_without_motion`、切り抜きを全部外す／薄れの組だけ外す／姿 0 の字だけ外す → 後者と `glyphs_swinging_beyond_the_text_region_are_cut_only_by_the_image`、姿の在る字も切る → 最後のもの、中身の範囲に 3 割の決め打ちを使う → 最後のものと `glyphs_swinging_far_beyond_their_lines_are_whole_and_leave_nothing_behind` が赤。
+- 7.1 で画素にしていない所: 箱の `Probe`（crate の中だけの動きなので、箱は `hop` の 2 本で見る）、区切りに分かれた行と切り抜きの組（1 行が 16,384px を越える時だけ）。

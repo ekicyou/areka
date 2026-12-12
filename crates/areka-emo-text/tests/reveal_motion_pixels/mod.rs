@@ -3,6 +3,9 @@
 // テストのファイルごとに使う部品が違い、使わない部品が dead_code になるため。
 #![allow(dead_code)]
 
+use std::ops::Range;
+
+use areka_emo_text::actor::Margin;
 use areka_emo_text::reveal_fade::{REVEAL_ARG, TEXT_COMMAND};
 use areka_emo_text::surface::TextSurface;
 use areka_sakura::cluster::clusters;
@@ -68,10 +71,12 @@ impl Stage {
                     }
                 }
                 command => {
-                    let tag = matches!(command, CueCommand::NewLine { .. })
-                        || command.as_command_carrier().is_some_and(|(name, _)| {
-                            name == areka_sakura::contract::FONT_TAG_CARRIER
-                        });
+                    let tag = matches!(
+                        command,
+                        CueCommand::NewLine { .. } | CueCommand::Cursor { .. }
+                    ) || command
+                        .as_command_carrier()
+                        .is_some_and(|(name, _)| name == areka_sakura::contract::FONT_TAG_CARRIER);
                     push(0, command.clone(), !tag);
                 }
             }
@@ -119,25 +124,54 @@ pub fn bench(axes: &Axes, font: &str, scenes: &[Vec<TalkCue>]) -> Bench {
     bench
 }
 
-/// 場面ごとの文字の領域の画素（premultiplied BGRA）。面どうしの比べは、必ずここで取り出した画素で行う。
-///
-/// 動く字の在る場面の面だけが文字の領域の外に余白を持つので、余白を除いた画素を返す。
+/// 文字の面 1 枚の画素（premultiplied BGRA）と、文字の領域の外の余白。
+pub struct Sheet {
+    pub pixels: Vec<Px>,
+    pub size: (usize, usize),
+    pub margin: Margin,
+}
+
+impl Sheet {
+    fn columns(&self) -> Range<usize> {
+        self.margin.left as usize..self.size.0 - self.margin.right as usize
+    }
+
+    fn rows(&self) -> Range<usize> {
+        self.margin.top as usize..self.size.1 - self.margin.bottom as usize
+    }
+
+    /// 番号 `p` の画素が文字の領域の中か。
+    pub fn in_region(&self, p: usize) -> bool {
+        self.columns().contains(&(p % self.size.0)) && self.rows().contains(&(p / self.size.0))
+    }
+
+    /// 余白を除いた文字の領域の画素。
+    pub fn region(&self) -> Vec<Px> {
+        self.rows()
+            .flat_map(|y| &self.pixels[y * self.size.0..][self.columns()])
+            .copied()
+            .collect()
+    }
+}
+
+/// 場面ごとの面の、余白を含む全部の画素。
+pub fn sheets(bench: &Bench) -> Vec<Sheet> {
+    let read = bench.scenes.iter().zip(bench.read_all());
+    read.map(|(scene, bytes)| {
+        let (w, h) = scene.size();
+        Sheet {
+            pixels: bytes.as_chunks::<4>().0.to_vec(),
+            size: (w as usize, h as usize),
+            margin: surface(scene).margin(),
+        }
+    })
+    .collect()
+}
+
+/// 場面ごとの文字の領域の画素。動く字の在る場面の面だけが文字の領域の外に余白を持つので、面どうしの比べは
+/// 余白を除いたこの画素で行う。
 pub fn text_regions(bench: &Bench) -> Vec<Vec<Px>> {
-    bench
-        .scenes
-        .iter()
-        .zip(bench.read_all())
-        .map(|(scene, bytes)| {
-            let margin = surface(scene).margin();
-            let (w, h) = scene.size();
-            let columns = margin.left as usize..(w - margin.right) as usize;
-            let rows = margin.top as usize..(h - margin.bottom) as usize;
-            let pixels = bytes.as_chunks::<4>().0;
-            rows.flat_map(|y| &pixels[y * w as usize..][columns.clone()])
-                .copied()
-                .collect()
-        })
-        .collect()
+    sheets(bench).iter().map(Sheet::region).collect()
 }
 
 /// 文字の領域の幅（物理ピクセル）。
