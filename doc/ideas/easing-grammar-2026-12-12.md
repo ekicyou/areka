@@ -7,6 +7,8 @@
 
 ## 0. 続きから始めるときは
 
+> **決まった文法の清書は [doc/keyframe-grammar.md](../keyframe-grammar.md)（正本）。** この文書は、決めるまでの議論と取り下げた案の記録。食い違うときは清書が正。
+
 ### 決まった姿（1 枚で見る。理由は各章）
 
 ```
@@ -559,7 +561,6 @@ keyframe.swing { target,rotate ／ time,300 ／ easing,ease-in-out ／ 0%,0deg �
 | `\![set,scaling,50,50,--time=400,--easing=ease-out,--wait]` | 大きさが半分になり、次へ進む | なし |
 | `\![set,alpha,40,--time=400,--easing=ease-in,--wait]` | 次へ進む。薄くなったかは読めなかった（見ていない） | なし |
 | `\![keyframe,start,腕,hop1]` | 命令だけ飛ばし、台詞は続く | `strict` のときだけ `unknown command (keyframe)` |
-
 | `element1,overlay,100,50,50`（サーフェス 100 は在る・`100.png` は無い） | その部品だけ描かない。同じサーフェスのほかの element は描く | Error 1 行（`Element1 存在していません。:100`。無い画像と同じ） |
 | `element1,overlay,200,50,50`（`200.png` が在る・サーフェス 200 は無い） | **`200.png` を描く**（拡張子を補う） | なし |
 
