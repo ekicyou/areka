@@ -2,7 +2,7 @@
 
 use areka_sakura::contract::TalkCue;
 use dola::time::testing::ms;
-use log_capture_kit::count_levels;
+use log_capture_kit::{capture, count_levels};
 
 use super::fades::GlyphFades;
 use super::route_tests::{boxed, select, show, state_with_boxes};
@@ -10,12 +10,23 @@ use super::test_support::{self, reveal_times_of};
 use super::test_support::{at, choice, cue, text, write};
 use super::*;
 use crate::reveal_fade::{DEFAULT_FADE, REVEAL_ARG, TEXT_COMMAND, fade_opacity};
+use crate::reveal_motion::{Motion, MotionKind};
 use dola::cue::OriginNotice;
 
-const FADE: RevealMode = RevealMode::Fade(DEFAULT_FADE);
-const INSTANT: RevealMode = RevealMode::Instant;
+const FADE: RevealMode = fade(DEFAULT_FADE);
+const INSTANT: RevealMode = RevealMode {
+    fade: None,
+    motion: None,
+};
 /// 場所の既定に従う字を見分けるための、どの指示とも違う既定。
-const PLACE_DEFAULT: RevealMode = RevealMode::Fade(ms(999));
+const PLACE_DEFAULT: RevealMode = fade(ms(999));
+
+const fn fade(length: TimeSpan) -> RevealMode {
+    RevealMode {
+        fade: Some(length),
+        motion: None,
+    }
+}
 
 fn text_tag(actor: &str, tokens: &[&str]) -> TalkCue {
     cue(
@@ -61,13 +72,7 @@ fn only_glyphs_added_after_the_directive_fade_and_keep_their_mode() {
     write(&mut state, "0", "お");
     assert_eq!(
         balloon_modes(&state, "0"),
-        [
-            PLACE_DEFAULT,
-            PLACE_DEFAULT,
-            FADE,
-            RevealMode::Fade(ms(80)),
-            INSTANT
-        ]
+        [PLACE_DEFAULT, PLACE_DEFAULT, FADE, fade(ms(80)), INSTANT]
     );
 }
 
@@ -149,7 +154,45 @@ fn bad_arguments_keep_the_directive_and_warn_once() {
         write(&mut state, "0", "あ");
         assert_eq!(
             balloon_modes(&state, "0"),
-            [RevealMode::Fade(ms(80))],
+            [fade(ms(80))],
+            "args = {args:?}"
+        );
+    }
+}
+
+#[test]
+fn unreadable_motions_keep_the_directive_and_warn_once_with_the_arguments() {
+    let bad: [&[&str]; 5] = [
+        &["Hop"],
+        &["hop", "-1"],
+        &["hop", "swing"],
+        &["none", "hop"],
+        &["hop", "300", "fade"],
+    ];
+    for args in bad {
+        let mut state = TextLayerState::default();
+        state.apply_cue(&reveal("0", &["fade", "80", "hop"]));
+        let ((), events) = capture(|| {
+            state.apply_cue(&reveal("0", args));
+        });
+        let warns: Vec<_> = events
+            .iter()
+            .filter(|e| e.level == tracing::Level::WARN)
+            .collect();
+        assert_eq!(warns.len(), 1, "args = {args:?}: {events:?}");
+        assert_eq!(warns[0].field("args"), Some(format!("{args:?}").as_str()));
+        let text = format!("{events:?}");
+        assert!(text.contains("hop") && text.contains("swing"), "{text}");
+        write(&mut state, "0", "あ");
+        assert_eq!(
+            balloon_modes(&state, "0"),
+            [RevealMode {
+                fade: Some(ms(80)),
+                motion: Some(Motion {
+                    kind: MotionKind::Hop,
+                    length: ms(300),
+                }),
+            }],
             "args = {args:?}"
         );
     }
@@ -304,12 +347,8 @@ fn glyphs_without_a_directive_follow_the_given_default() {
     let reveal = schedule(&state, "0");
     assert!(!reveal.has_fading(frame_now, INSTANT));
     assert_eq!(reveal.fading(frame_now, INSTANT).count(), 0);
-    let short: Vec<_> = reveal
-        .fading(frame_now, RevealMode::Fade(ms(100)))
-        .collect();
-    let long: Vec<_> = reveal
-        .fading(frame_now, RevealMode::Fade(ms(400)))
-        .collect();
+    let short: Vec<_> = reveal.fading(frame_now, fade(ms(100))).collect();
+    let long: Vec<_> = reveal.fading(frame_now, fade(ms(400))).collect();
     assert!(!short.is_empty());
     assert_ne!(short, long);
     assert!(long.len() > short.len());
@@ -398,8 +437,8 @@ fn glyphs_inside_the_instant_section_are_opaque_from_their_time() {
 
 #[test]
 fn long_fades_written_earlier_still_fade_after_later_short_fades_finish() {
-    let long = RevealMode::Fade(ms(400));
-    let short = RevealMode::Fade(ms(100));
+    let long = fade(ms(400));
+    let short = fade(ms(100));
     let mut state = TextLayerState::default();
     state.apply_cue(&reveal("0", &["fade", "400"]));
     write_spaced(&mut state, "0", 0, "12");

@@ -34,7 +34,7 @@ impl RevealSchedule {
     /// 字 `ordinal` の現れ方。台本の指示の無い字は `default`（その場所の既定）に従う。
     pub(crate) fn mode_of(&self, ordinal: usize, default: RevealMode) -> RevealMode {
         if ordinal < self.fades.opaque_until {
-            return RevealMode::Instant;
+            return RevealMode::default();
         }
         self.fades.directive_at(ordinal).unwrap_or(default)
     }
@@ -61,10 +61,7 @@ impl RevealSchedule {
     fn longest_fade(&self, default: RevealMode) -> Option<TimeSpan> {
         std::iter::once(default)
             .chain(self.fades.runs.iter().map(|&(_, d)| d.unwrap_or(default)))
-            .filter_map(|mode| match mode {
-                RevealMode::Fade(length) => Some(length),
-                RevealMode::Instant => None,
-            })
+            .filter_map(|mode| mode.fade)
             .max()
     }
 
@@ -117,7 +114,7 @@ impl TextLayerState {
     /// 今から足す字に積む指示（フェードさせない入切が立っていればいきなり）。
     pub(super) fn glyph_directive(&self) -> Option<RevealMode> {
         if self.instant_section {
-            Some(RevealMode::Instant)
+            Some(RevealMode::default())
         } else {
             self.reveal_override
         }
@@ -138,7 +135,7 @@ impl TextLayerState {
                     actor = %actor,
                     ?args,
                     ?reason,
-                    "\\![text,reveal,…] の引数を読めないため、今の現れ方を保つ（受け付ける形: fade / fade,ミリ秒 / none）"
+                    "\\![text,reveal,…] の引数を読めないため、今の現れ方を保つ（受け付ける形: none / fade[,ミリ秒] / hop[,ミリ秒] / swing[,ミリ秒] / fade[,ミリ秒] の後に hop か swing[,ミリ秒]）"
                 );
             }
             Err(_) => {}

@@ -37,7 +37,7 @@
   - _Dispatch: mechanical — 式と期待の値を設計が決めている_
   - _Requirements: 4.1, 4.4, 4.5, 4.6, 4.10, 4.11, 4.13_
 
-- [ ] 2.2 現れ方の値をフェードと動きの組にし、綴りの読みを 2 つに分ける
+- [x] 2.2 現れ方の値をフェードと動きの組にし、綴りの読みを 2 つに分ける
   - 現れ方の型を「フェードの長さ」と「動き」の組（どちらも無ければ いきなり・長さ 0 は無し）に替え、`text_reveal` と台本用の「フェード → 動き」の読みと、`text_scroll_out` 用の「フェードだけ」の読みを置く
   - 押し出しの薄れ方の値の型を長さだけ（または無し）に狭め、呼び口と既存のテストの書き方を新しい型に合わせる。この時点では、動きの在る字も今のフェードの道だけを通る
   - 読めない値は、値を含む警告を 1 行残して今と同じ扱いにする。`text_reveal` と台本の警告の文にだけ `hop`・`swing` を足す
@@ -240,3 +240,4 @@
 
 - 1.1: `actor_present.rs` は 966 行（この spec の差し引き +5・残り 10 行）。足りなくなったら `reveal_motion_tests` の宣言 3 行を `actor_fade_tests.rs` へ移せる（`actor_scroll_fade_tests.rs` と同じ形）。`margin` は `actor::present` の中の非公開のモジュールなので、`surface.rs` などから `Margin` を使うタスクは `pub(super) mod margin;` と `actor.rs` からの再公開に変える（行は増えない・`lib.rs` に触らない）。
 - 2.1 の較正: 端を 0 にする 1 行を外す → `ends_are_zero_for_every_kind`・`zero_length_is_zero_pose` が赤。`swing` の符号を逆にする → `swing_first_peak_is_clockwise_and_four_peaks_shrink` が赤。
+- 2.2 の較正: `text_scroll_out` に `parse_reveal` を呼ばせる → `motions_are_unreadable_and_warn_once_without_being_offered` が赤。キー・押し出し・台本の警告 3 つを外す → `resolve_warns_once_about_an_unreadable_motion_and_names_the_motions`・`resolve_warns_once_with_the_value_and_falls_back_to_instant`・`invalid_values_warn_once_with_key_and_value`・`motions_are_unreadable_and_warn_once_without_being_offered`・`bad_arguments_keep_the_directive_and_warn_once`・`unreadable_motions_keep_the_directive_and_warn_once_with_the_arguments` が赤。

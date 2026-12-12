@@ -18,6 +18,7 @@ use areka_emo_present::balloon_marker::{MarkerImage, MarkerPair};
 use areka_parsers::balloon::BalloonModel;
 use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use bevy_ecs::entity::Entity;
+use dola::time::TimeSpan;
 use tracing::debug;
 use wintf::ecs::color::ComposeMode;
 
@@ -133,8 +134,8 @@ pub struct ResolvedBalloonText {
     pub markers: ResolvedMarkerPlacement,
     /// 字の現れ方の場所の既定（キー `text_reveal`・台本の指示の無い字が描く時点で従う）。
     pub reveal: RevealMode,
-    /// 押し出された行の薄れ方（キー `text_scroll_out`）。
-    pub scroll_out: RevealMode,
+    /// 押し出された行の薄れの長さ（キー `text_scroll_out`・`None` は薄れさせない）。
+    pub scroll_out: Option<TimeSpan>,
 }
 
 impl ResolvedBalloonText {

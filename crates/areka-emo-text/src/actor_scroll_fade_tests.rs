@@ -23,7 +23,6 @@ use crate::draw::DEFAULT_BALLOON_BACKGROUND;
 use crate::layout::{FixedMetrics, LayoutEngine};
 use crate::place::{PlaceKey, TextPlace};
 use crate::region::{ImagePx, ScaleContract};
-use crate::reveal_fade::RevealMode;
 use crate::scroll_fade::{PushPermit, PushStep, push_cause, scroll_out_opacity};
 use crate::scroll_marker::{ScrollChange, ScrollDir};
 use crate::state::TextLayerConfig;
@@ -31,16 +30,19 @@ use crate::viewbox::{LineSpec, collect_lines};
 use crate::viewbox_draw::DrawStats;
 use crate::wrap::WrapMode;
 
-const BALLOON_FADE: RevealMode = RevealMode::Fade(dola::time::TimeSpan::from_millis(300));
+const BALLOON_FADE: Option<TimeSpan> = Some(ms(300));
 
 /// 普通のバルーン（スコープ 1）が `fade,300`、箱 a（スコープ 0）が `none` の定義で、同じ台本を出した 2 つの場所の解いた値。
 /// 返すのは（普通のバルーンの値, 箱の値, 箱の定義を普通のバルーンの定義で解いた値）。
-fn resolved_per_place() -> (RevealMode, RevealMode, RevealMode) {
+fn resolved_per_place() -> (Option<TimeSpan>, Option<TimeSpan>, Option<TimeSpan>) {
     resolved_per_place_of("fade,300", "none")
 }
 
 /// 普通のバルーン（スコープ 1）が `balloon_raw`、箱 a（スコープ 0）が `box_raw` の定義での [`resolved_per_place`]。
-fn resolved_per_place_of(balloon_raw: &str, box_raw: &str) -> (RevealMode, RevealMode, RevealMode) {
+fn resolved_per_place_of(
+    balloon_raw: &str,
+    box_raw: &str,
+) -> (Option<TimeSpan>, Option<TimeSpan>, Option<TimeSpan>) {
     let balloon_model = geo_model().with_text_scroll_out_raw(Some(balloon_raw.into()));
     let source = format!(
         "balloon.a\n{{\nsize,100,50\ntext_scroll_out,{box_raw}\n}}\nsurface0\n{{\nelement1,balloon,a,10,20\n}}\n"
@@ -90,7 +92,7 @@ fn resolved_per_place_of(balloon_raw: &str, box_raw: &str) -> (RevealMode, Revea
 fn scroll_out_resolves_per_place_from_each_definition() {
     let (balloon_value, box_value, box_with_balloon_rule) = resolved_per_place();
     assert_eq!(balloon_value, BALLOON_FADE);
-    assert_eq!(box_value, RevealMode::Instant);
+    assert_eq!(box_value, None);
     assert_ne!(box_value, box_with_balloon_rule);
 }
 
@@ -99,8 +101,8 @@ fn scroll_out_resolves_per_place_from_each_definition() {
 fn scroll_out_resolves_per_place_in_the_reverse_pair() {
     let (balloon_value, box_value, box_with_balloon_rule) =
         resolved_per_place_of("none", "fade,500");
-    assert_eq!(balloon_value, RevealMode::Instant);
-    assert_eq!(box_value, RevealMode::Fade(ms(500)));
+    assert_eq!(balloon_value, None);
+    assert_eq!(box_value, Some(ms(500)));
     assert_ne!(box_value, box_with_balloon_rule);
 }
 
@@ -112,7 +114,7 @@ fn scroll_out_defaults_to_instant_without_the_key() {
         (100, 50),
         DEFAULT_BALLOON_BACKGROUND,
     );
-    assert_eq!(resolved.scroll_out, RevealMode::Instant);
+    assert_eq!(resolved.scroll_out, None);
 }
 
 // ── 送りの段の表 ──
@@ -518,10 +520,7 @@ fn facts_before(rt: &TextLayerRuntime, place: &PlaceKey, now: TimePoint) -> Opti
     let render = rt.surfaces.get(place)?;
     let resolved = &rt.layout_input[place];
     Some(Facts {
-        length: match resolved.scroll_out {
-            RevealMode::Fade(length) => Some(length),
-            RevealMode::Instant => None,
-        },
+        length: resolved.scroll_out,
         previous: previous(render.frame_memo.as_ref(), resolved),
         visible: rt.state.place_state(place)?.reveal().visible(now),
         clears: rt.state.clears_at(place),
