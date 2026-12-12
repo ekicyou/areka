@@ -121,13 +121,11 @@ fn empty_frames_fall_to_the_empty_warn() {
     }
 }
 
-/// `+` の組み合わせ・大文字混じり・範囲外の語は採らず、元の綴りつきの `debug!` だけを
+/// 大文字混じり・範囲外の語は採らず、元の綴りつきの `debug!` だけを
 /// 残す（`warn!` は出さない。先頭の語が `talk`／`periodic` そのものでなければ無効の数値の扱いにしない）。
 #[test]
-fn combinations_and_out_of_scope_words_keep_the_debug_arm() {
+fn out_of_scope_words_keep_the_debug_arm() {
     for (interval, vocab) in [
-        ("bind+runonce", "bind+runonce"),
-        ("talk+bind,2", "talk+bind"),
         ("RunOnce", "RunOnce"),
         ("Talk,2", "Talk"),
         ("yen-e", "yen-e"),

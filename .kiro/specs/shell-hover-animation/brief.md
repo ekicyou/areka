@@ -105,3 +105,11 @@ SHIORI を通す形には、トークの最中に動かせないという穴が�
 - **重なり**: `mouse-hover-event`（`char_watch.rs`・`hover_region.rs`）、`seriko-interval-combinations`・`seriko-animation-options`・`parallel-visual-script`（seriko の `looper.rs` ほか）、`balloon-switch-missing-face`（seriko の `actor.rs`・`state.rs`）、`seriko-script-triggers` とは同じウェーブに置けない。
 - **優先度の区分**: A（開発者の要望「マウスホバーが発生した時だけ発動させたい」）。**要件定義のモデル**: Opus。areka 独自のシェルの書き方には前例がある（`doc/COMPAT_ARCHITECTURE.md` §8 の `balloon.*`ブレス・描画メソッド `balloon`・`\b[名前]`）。入力から seriko への知らせも `send_stage` の前例に乗る。
 - **静かな机・全体テストの比べ・長い走り**: 要らない。実機の確かめはカーソルを動かす画面の操作＝排他テストの机で順を取る。SSP の測り（議題 5）は SSP の MCP。
+
+## 申し送り（`seriko-interval-combinations` より・2026-12-12 の完了時の棚卸）
+
+- `+` のつなぎ方は、小文字の語を `+` でつなぐ・語の順を問わない・数値や名前は末尾の 1 欄だけ、の 3 つで決まった。読む所は `crates/areka-parsers/src/shell/interval.rs` の `read_interval` だけで、`decode.rs` の `normalize_interval` は無い。
+- 今は `hover` が知らない語なので、`hover+runonce,名前` は動かず、読み込みのときに `warn!` が 1 行出る。足すときは語の表と末尾の欄の読み方、`Interval` の 3 つの見分け（`needs_bind`・`is_always`・`is_bind_lottery`・`model.rs`）、`table_combination.rs` の 3 か所を見直す。見分けは腕を全部書いた `match` なので、腕を足すとコンパイルが止まって教える。
+- 「条件が成り立つ間だけ動く」は `bind` の組み合わせで作ってある: 再生の表の印 `needs_bind`・`LoopAnimation::dressed`、成り立った時刻の控え `BindOn`（`trigger.rs`）、始め直しの後始末 `renew_dressed`（`looper_bind.rs`）、部品の門 `gate`（`parts_drop.rs`）。hover の成り立ちを同じ所へ足すか、別の控えにするかが設計の論点になる。
+- 先の 1 回は印 `once_first` で、`runonce` が別の語とつながったときだけ立つ（`bind+runonce` は立たず、引き金が `Runonce`）。
+- 参照先: `completed/seriko-interval-combinations/design.md` の「読む所」「再生の表」「着せ替えの時刻」の節。

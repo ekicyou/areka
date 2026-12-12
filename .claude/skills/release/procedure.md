@@ -2,7 +2,7 @@
 
 areka のリリース 1 回分の手順。段・コマンド・判定・表はこの文書が正本で、`SKILL.md` は約束と段の要約だけを持つ。もとは繰り返し spec `areka-P0-release-cycle` の設計とタスクで、2026-10-11 にここへ移した（同 spec は `.kiro/specs/completed/` の記録で、実行には使わない）。
 
-使う道具は main に在る物だけ（`tools/test-all.ps1`・`tools/package.ps1`・`tools/crates-io.ps1`・`tools/release-notes.ps1`・`gh`・`git`・`cargo`・`curl.exe`）。この手順はスクリプトを足さず、判定は主文脈がコマンドの出力を読んで表に当てはめる。
+使う道具は main に在る物だけ（`tools/test-all.ps1`・`tools/package.ps1`・`tools/crates-io.ps1`・`tools/release-notes.ps1`・`gh`・`git`・`cargo`・`curl.exe`・`winget`）。この手順はスクリプトを足さず、判定は主文脈がコマンドの出力を読んで表に当てはめる。
 
 ## 読み方
 
@@ -368,12 +368,10 @@ else echo "desk: id=$ID repo=$R"; fi
 | GitHub Release | `gh release view v{版} --json isDraft,assets,url,body` | `isDraft` が `false`。添わった物がちょうど 5 つ＝`areka-{版}-x64.zip`・`areka-{版}-x64.zip.sha256`・`areka-{版}-arm64.zip`・`areka-{版}-arm64.zip.sha256`・`release-notes-v{版}.md`。`body`（本文）が、タグのコミットの見どころのファイル（`git show {sha}:doc/release-notes/v{版}.md`）の中身で始まる |
 | 公開の走り | `gh run view {id} --json conclusion` | `success` |
 | crates.io | `pwsh -NoProfile -File tools/crates-io.ps1 -Pending -Version {版}`（作業木の版が `{版}` のまま回す） | 終了コード 0 で、標準出力が 0 行 |
-| winget | `git cat-file -e {sha}:.github/workflows/winget.yml` が 0 のときだけ、winget-pkgs へのその版の PR を `gh pr list --repo microsoft/winget-pkgs` で探す | PR が在る |
 
 - 本文の比べ方: どちらも改行を LF にそろえ、見どころのファイルの末尾の空白と空行を除いて、バイトの並びで比べる。`git show` と `gh` の出力を、端末の文字コードを通して読まない（文字コードが 932 の端末では日本語が壊れ、偽の赤になる）。出力はファイルへ流してから読む（`gh … --jq .body` は末尾に LF を 1 つ足す）。
 - 見どころの直しの PR（題 `docs(release): v{版} の見どころの直し`）が `MERGED` の版は、本文を比べる相手を `{remote}/main` のファイル（`git show {remote}/main:doc/release-notes/v{版}.md`）にする。
-- `winget.yml` がタグのコミットに無い回は、winget を見守りの相手に入れない。
-- 判定: 表の全部の行が緑。Release の URL（と在れば winget の PR の URL）を覚える。赤の行が在れば 6.3 へ。
+- 判定: 表の全部の行が緑。Release の URL を覚えて 6.4 へ。赤の行が在れば 6.3 へ。
 
 ### 6.3 赤のときは決まりを当てはめ、開発者に決めてもらう
 
@@ -389,6 +387,56 @@ else echo "desk: id=$ID repo=$R"; fi
 
 - 起票は、開発者の判断を得てから、主文脈がこの作業の枝で `/kiro-discovery` を回す。起票のコミットは、この枝から起票だけの PR として出す（マージは開発者の指示で）。`/kiro-discovery` が brief と roadmap に書く分は、起票の成果物で、この手順の「roadmap を書き換えない」には当たらない。起票の PR が main に入るまで、見どころの直しは待つ（枝に起票のコミットが残っていると、直しの PR に混ざる）。
 - 判定: 赤が 0 件、または赤のすべてに開発者の判断があり、やり直しの結果が緑か、起票した spec の名前を覚えた。赤が無い回は何もしない。
+
+### 6.4 winget-pkgs へ更新の PR を出す
+
+名乗りは `Areka.Areka.Portable`。6.2 の Release の走りと GitHub Release の行が緑なら行う（公開の走りの赤は妨げない）。雛形は `dist/winget/` の 4 つの `.yaml` と `pr-body.md`。出し先は `microsoft/winget-pkgs`、枝はフォーク `ekicyou/winget-pkgs` の `Areka.Areka.Portable-{版}`。
+
+1. `gh pr list --repo microsoft/winget-pkgs --head Areka.Areka.Portable-{版} --state all --json number,url,state` を読む。1 本でも在れば、出し終えている。その URL を覚え、2〜6 を飛ばす。
+2. マニフェストを組んで検査する。`digest` は GitHub が持つ zip の SHA256。
+
+   ```bash
+   V={版}; O=target/winget/$V; rm -rf $O; mkdir -p $O
+   digest() { gh release view v$V --json assets -q ".assets[]|select(.name==\"areka-$V-$1.zip\").digest" | sed 's/^sha256://' | tr a-f A-F; }
+   X=$(digest x64); A=$(digest arm64); D=$(gh release view v$V --json publishedAt -q '.publishedAt[:10]')
+   for f in dist/winget/*.yaml; do sed -e "s/@VERSION@/$V/g" -e "s/@SHA256_X64@/$X/" -e "s/@SHA256_ARM64@/$A/" -e "s/@RELEASE_DATE@/$D/" $f > $O/${f##*/}; done
+   sed "s/@VERSION@/$V/g" dist/winget/pr-body.md > $O-pr-body.md
+   grep -E '^ *(PackageVersion|InstallerSha256|ReleaseDate):' $O/*.installer.yaml
+   winget validate --manifest "$(cygpath -w $O)" --disable-interactivity; echo "exit=$?"
+   ```
+
+   版・日付・64 桁の SHA256 が 2 つ埋まり、`exit=0` であること。
+3. フォークに枝を作る。先頭は `gh api repos/microsoft/winget-pkgs/git/ref/heads/master --jq .object.sha` の値（`{先頭}`）。枝がもう在れば（`Reference already exists`）、そのまま次へ進む。
+
+   ```bash
+   gh api repos/ekicyou/winget-pkgs/git/refs -f ref=refs/heads/Areka.Areka.Portable-{版} -f sha={先頭}
+   ```
+
+4. 4 ファイルを 1 つのコミットで置く。`gh api repos/microsoft/winget-pkgs/compare/master...ekicyou:Areka.Areka.Portable-{版} --jq .ahead_by` が 0 のときだけ、頼みの中身を手元で組み、
+
+   ```bash
+   V={版}; B=Areka.Areka.Portable-$V; O=target/winget/$V; H=$(gh api repos/ekicyou/winget-pkgs/git/ref/heads/$B --jq .object.sha)
+   { printf '{"query":"mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}","variables":{"input":{"branch":{"repositoryNameWithOwner":"ekicyou/winget-pkgs","branchName":"%s"},"expectedHeadOid":"%s","message":{"headline":"New version: Areka.Areka.Portable version %s"},"fileChanges":{"additions":[' $B $H $V
+     s=; for f in $O/*.yaml; do printf '%s{"path":"manifests/a/Areka/Areka/Portable/%s/%s","contents":"%s"}' "$s" $V ${f##*/} $(base64 -w0 $f); s=,; done
+     printf ']}}}}'; } > $O-commit.json
+   ```
+
+   次の 1 行で送る。
+
+   ```bash
+   gh api graphql --input target/winget/{版}-commit.json
+   ```
+
+5. 置いた中身を読み直す。`gh api repos/microsoft/winget-pkgs/compare/master...ekicyou:Areka.Areka.Portable-{版} --jq '.ahead_by, (.files[]|.status+" "+.filename+" "+.sha)'` が、`1` と、`manifests/a/Areka/Areka/Portable/{版}/` の下の `added` 4 つだけで、各 SHA が `git hash-object --no-filters target/winget/{版}/*.yaml` と同じであること。
+6. PR を出す。
+
+   ```bash
+   gh pr create --repo microsoft/winget-pkgs --base master --head ekicyou:Areka.Areka.Portable-{版} --title "New version: Areka.Areka.Portable version {版}" --body-file target/winget/{版}-pr-body.md
+   ```
+
+- winget の側の検査と承認は待たない。前の版の PR が開いたままでも出す（1 つの PR に 1 つの版）。
+- `gh pr list --repo microsoft/winget-pkgs --author ekicyou --state open --json number,title,url,labels` を読み、前の版の PR も含めて、直しを求める印（`Needs-Author-Feedback` や失敗の印）を最後の報告に書く。`Needs-Author-Feedback` は 10 日応えないと PR が自動で閉じられる。
+- 判定: 1 の問い合わせがその版の PR を 1 本返す。外れたら 6.3 の「Release の公開より後の段」の行に当てはめる。
 
 ### タグの付け直し
 
@@ -409,9 +457,10 @@ else echo "desk: id=$ID repo=$R"; fi
 
 日本語で、次を 1 つの報告にまとめて終える。記録のコミットは作らず、roadmap も書き換えない（記録は GitHub の Release の頁。6.3 の起票で `/kiro-discovery` が書く分は除く）。
 
-- 1 行目: 6.2 が全部緑なら `リリース完了: v{版}`。起票して次の版へ回した赤が残るなら `リリース未完了: v{版}（起票: <spec の名前>）`。
+- 1 行目: 6.2 が全部緑で、6.4 の PR が出ていれば `リリース完了: v{版}`。起票して次の版へ回した赤が残るなら `リリース未完了: v{版}（起票: <spec の名前>）`。
 - 版・タグのコミット `{sha}`・GitHub Release の URL。
-- Release の走りと公開の走りの結果（在れば winget の PR の URL・赤で起票した spec の名前）。
+- Release の走りと公開の走りの結果（赤で起票した spec の名前）。
+- winget の PR の URL（取り込みは winget の側の承認待ち）と、開いている前の版の PR・直しを求める印。
 - 版上げのやり方（いつものやり方か代わりのやり方）。
 - 同梱ゴースト（2.4）: emo2 を差し替えたかどうかと sha256。`BUNDLE_PASTA` が `$true` の回は窓際のぱすたさんの sha256 も（Release の走りは組み立てのときに公開の最新のぱすたを取るので、3.1 の後にぱすたが公開し直していれば配布物のぱすたはそれになる）。
 - 途中で main を取り込んだ回は、取り込んだ題名と、見どころに足したかどうか。
@@ -445,7 +494,7 @@ else echo "desk: id=$ID repo=$R"; fi
 | この枝の版上げの PR が無く、上の 2 行に当たらず、`git status --porcelain` が 0 行 | 段 1 から（新しい回） |
 | この枝の版上げの PR が開いている | `git status --porcelain` が 0 行でなければ止まる。`{旧版}` は `git show {remote}/main:Cargo.toml` の版。「確かめた main」は覚えていない物として、4.2 から（4.2 の 2〜6 を必ず 1 回行う。3.1 を回していない main との組み合わせをマージしない） |
 | この枝の版上げの PR が `MERGED` で、`git ls-remote --quiet --tags {remote} refs/tags/v{版}` が 0 行 | 段 5 から（段 2〜4 をやり直さない）。`{sha}` はその PR の `mergeCommit`。手元にだけタグが在るときの扱いは 5.1 と 5.2 が持つ |
-| この枝の版上げの PR が `MERGED` で、リモートのタグが在る。引数の版の指示は無いか、`{版}` と同じ | 段 6 から。`{sha}` はその PR の `mergeCommit` で、リモートのタグがそれを指すことを 5.2 の判定のコマンドで確かめる（違えば止まる。「タグの付け直し」をした版は、付け直した先のコミットを `{sha}` とする）。6.1 で走りを読み直し、6.2 を当てる。全部緑なら段 7 の報告だけを行って終える。**新しい版は始めない** |
+| この枝の版上げの PR が `MERGED` で、リモートのタグが在る。引数の版の指示は無いか、`{版}` と同じ | 段 6 から。`{sha}` はその PR の `mergeCommit` で、リモートのタグがそれを指すことを 5.2 の判定のコマンドで確かめる（違えば止まる。「タグの付け直し」をした版は、付け直した先のコミットを `{sha}` とする）。6.1 で走りを読み直し、6.2 を当てる。全部緑なら、6.4（PR が在れば 1 だけで済む）と段 7 の報告を行って終える。**新しい版は始めない** |
 | この枝の版上げの PR が `MERGED` で、リモートのタグが在る。引数で `{版}` より新しい版が指示されている | 前の回の 6.2 を先に当て、全部緑のときだけ、指示の版の新しい回として段 1 から。緑でなければ、前の回の段 6 から |
 
 - 上のどれにも当たらなければ、止まって、見えた事実（PR・作業木の変更・枝の差分）を報告する。
@@ -461,13 +510,13 @@ else echo "desk: id=$ID repo=$R"; fi
 - `tools/test-all.ps1`・`tools/package.ps1`・`tools/crates-io.ps1`・`tools/release-notes.ps1` の引数の名前や終了コードの意味。
 - `areka-impl-watch.exe` のコマンドの名前・引数・出力の 1 行・終了コードの意味（`doc/impl-watch.md`）。変われば「机の段」の呼ぶ形と終わり方の表を合わせ直す。
 - 見どころのファイルの置き場所・名前（今は `doc/release-notes/v{版}.md`）。
-- `winget.yml` が main に入る（6.2 の見守りの相手が増える）。
+- 配布の zip の名前・中の `areka.exe` の位置・対応する OS・利用者の物の置き場（`dist/winget/` の雛形を直す）。winget-pkgs のマニフェストの書式の版と PR のひな形（雛形と `pr-body.md` を直す）。
 - この文書の節の名前（「再開のときの事実の読み方」「止まり方の決まり」「机の段」「タグの付け直し」「公開の後に見どころの直しを頼まれたら」「開発者の設定」）。`SKILL.md` が名前で指している。
 
 ## 開発者の設定（初めて打つ前に）
 
 この手順は、開発者に聞かずに `gh pr merge` とタグの push を行う。自動モードの見張りがこれを止めるときは、開発者の設定（`C:\Users\maz-o\.claude\settings.json` の `autoMode.allow`）に、次の文のルールを足してもらう。手順の側から設定は触らない。
 
-> Release: when the user's message is the `/release` command (optionally with a version), the agent may push its harness worktree branch, create the version-bump PR with `gh pr create --base main` titled `chore(release): v{version}`, squash-merge that PR with `gh pr merge --squash`, create the tag `v{version}` on that squash commit and push only that tag (`git push <remote> refs/tags/v{version}`). When the user then asks for a fix of the highlights of that version, the agent may also run `gh release edit v{version} --notes-file` and create and squash-merge a PR that changes only `doc/release-notes/v{version}.md`. This does not cover `--admin`, bypassing required checks, merging any other PR, pushing directly to main, `--force`, `--tags`, moving or deleting a pushed tag, `gh run rerun`, or `gh release delete`. The guarded re-tag of 「タグの付け直し」 (`git tag -f` and `git push --force` of that one tag, only when nothing was published) is never allowed automatically: the developer approves it in chat and then answers the permission prompt each time.
+> Release: when the user's message is the `/release` command (optionally with a version), the agent may push its harness worktree branch, create the version-bump PR with `gh pr create --base main` titled `chore(release): v{version}`, squash-merge that PR with `gh pr merge --squash`, create the tag `v{version}` on that squash commit and push only that tag (`git push <remote> refs/tags/v{version}`). When the user then asks for a fix of the highlights of that version, the agent may also run `gh release edit v{version} --notes-file` and create and squash-merge a PR that changes only `doc/release-notes/v{version}.md`. After the Release is published, the agent may also create the branch `Areka.Areka.Portable-{version}` in the fork `ekicyou/winget-pkgs`, commit that version's 4 manifest files to it with `gh api graphql --input target/winget/{version}-commit.json`, and open one PR from it with `gh pr create --repo microsoft/winget-pkgs`. This does not cover `--admin`, bypassing required checks, merging any other PR, pushing directly to main, `--force`, `--tags`, moving or deleting a pushed tag, `gh run rerun`, or `gh release delete`. The guarded re-tag of 「タグの付け直し」 (`git tag -f` and `git push --force` of that one tag, only when nothing was published) is never allowed automatically: the developer approves it in chat and then answers the permission prompt each time.
 
-外へ出るコマンド（`git push`・`gh pr create`・`gh pr merge`・`gh release edit`・`gh run rerun`）は、1 回のツール呼び出しに単独の 1 行で打つ。`cd … &&` や `; echo` とつなぐと、許可の規則（`Bash(gh pr merge:*)` など）に当たらず、断られる。手元だけで終わるコマンド（読むだけの `git`・`gh … view`・6.1 の待ちの 1 行など）は、この決まりに入らない。
+外へ出るコマンド（`git push`・`gh pr create`・`gh pr merge`・`gh release edit`・`gh run rerun`・6.4 の 3 と 4 の `gh api`）は、1 回のツール呼び出しに単独の 1 行で打つ。`cd … &&` や `; echo` とつなぐと、許可の規則（`Bash(gh pr merge:*)` など）に当たらず、断られる。手元だけで終わるコマンド（読むだけの `git`・`gh … view`・6.1 の待ちの 1 行など）は、この決まりに入らない。
