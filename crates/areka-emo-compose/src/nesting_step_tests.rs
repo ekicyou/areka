@@ -179,3 +179,73 @@ fn always_rest_is_judged_by_the_range_minimum() {
     assert_eq!(always_rest_edges("10-100"), vec![]);
     assert_eq!(always_rest_edges("100"), vec![]);
 }
+
+/// 0 が 5 を部品に置き、0 と 5 の animation 2 の interval が `interval`（経過 0 は 7・次のコマは 8）。
+fn gated_table(interval: &str) -> NestTable {
+    let anim = format!(
+        "animation2.interval,{interval}\nanimation2.pattern0,overlay,7,0,0,0\nanimation2.pattern1,overlay,8,100,0,0\n"
+    );
+    table_of(&format!(
+        "surface0\n{{\nelement0,overlay,5,0,0\n{anim}}}\nsurface5\n{{\n{anim}}}\nsurface7\n{{\n}}\nsurface8\n{{\n}}\n"
+    ))
+}
+
+/// `bind+always` の経過 0 の先は、一番上でも部品でも着せ替えが有効な間だけ見える。単独の `always` は
+/// 着せ替えに従わない。
+#[test]
+fn bind_always_rest_edge_follows_the_bind_set() {
+    let rest = PatternState::default();
+    let (off, on) = (BindSet::default(), BindSet::from_ids([2]));
+    let edge = vec![(7, NestEdge::AlwaysRest { animation: 2 })];
+    for interval in ["bind+always", "always+bind"] {
+        let table = gated_table(interval);
+        assert_eq!(edges(&table, 5, 0, &off, &rest), vec![], "{interval}");
+        assert_eq!(edges(&table, 5, 0, &on, &rest), edge, "{interval}");
+        assert_eq!(visible_parts_of(&table, 0, &off, &rest), vec![5]);
+        assert_eq!(visible_parts_of(&table, 0, &on, &rest), vec![5, 7]);
+        assert!(visible_parts_of(&table, 5, &off, &rest).is_empty());
+        assert_eq!(visible_parts_of(&table, 5, &on, &rest), vec![7]);
+    }
+    let table = gated_table("always");
+    for binds in [&off, &on] {
+        assert_eq!(edges(&table, 5, 0, binds, &rest), edge);
+    }
+}
+
+/// 純 `bind` でない着せ替えのコマの先は、有効な間だけ見える。ほかの語のコマはいつも見える。
+#[test]
+fn gated_bind_frames_are_visible_only_while_bound() {
+    let mut pattern = PatternState::default();
+    pattern.set(2, frame(8, 0, 0));
+    pattern.set_part(5, 2, frame(8, 0, 0));
+    let (off, on) = (BindSet::default(), BindSet::from_ids([2]));
+    for (interval, gated) in [
+        ("bind+random,2", true),
+        ("bind+random,0", true),
+        ("bind+sometimes", true),
+        ("bind+always", true),
+        ("bind+runonce", true),
+        ("bind+runonce+random,5", true),
+        ("bind+periodic,10", true),
+        ("bind+talk,3", true),
+        ("bind", false),
+        ("always", false),
+        ("random,2", false),
+        ("runonce+random,5", false),
+        ("bind+never", false),
+    ] {
+        let table = gated_table(interval);
+        for (surface, at) in [(0, "一番上"), (5, "部品")] {
+            assert_eq!(table.is_gated_bind(surface, 2), gated, "{interval}・{at}");
+            let sees = |binds| {
+                edges(&table, surface, 0, binds, &pattern)
+                    .contains(&(8, NestEdge::Frame { animation: 2 }))
+            };
+            assert!(sees(&on), "{interval}・{at}");
+            assert_eq!(sees(&off), !gated, "{interval}・{at}");
+        }
+    }
+    let table = gated_table("bind+always");
+    assert!(!table.is_gated_bind(0, 3), "その面に無い番号");
+    assert!(!table.is_gated_bind(7, 2), "行の無い面");
+}
