@@ -127,4 +127,4 @@
 
 ## 申し送り（キーフレームの文法より）
 
-- `animation*.name` は、`keyframe-definition`（キーフレームの書き方の読み取り）と `keyframe-script-control`（台本から名前で指す）も使う。先に着いた方が読み取りを作り、もう一方は使う。同じ番号の行に `animation*.keyframe`・`animation*.transform-origin` も増えるので、名前の運び方は「pattern の外の、番号ごとの事実」をまとめて持てる形が合う。正本は [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md) の 5 章。
+- `animation*.name` は、`keyframe-definition`（キーフレームの書き方の読み取り）と `keyframe-script-control`（台本から名前で指す）も使う。先に着いた方が読み取りを作り、もう一方は使う。同じ番号の行に `animation*.keyframe` も増えるので、名前の運び方は「pattern の外の、番号ごとの事実」をまとめて持てる形が合う。正本は [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md) の 5 章。
