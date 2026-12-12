@@ -1050,9 +1050,9 @@ not_applicable = 0
 
 [[barrier]]
 page = "descript_shell_surfaces"
-implemented = 94
-vocabulary_only = 10
-degraded = 6
+implemented = 96
+vocabulary_only = 9
+degraded = 5
 absent = 23
 alias = 4
 not_applicable = 0

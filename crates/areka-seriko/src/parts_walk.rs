@@ -8,6 +8,7 @@ use dola::TimePoint;
 use super::{ClockKey, PartAnim, Phase, cell_clock};
 use crate::origin::{CellClock, CellClocks, CellHistory, CellView, held_since, origin_of};
 use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
+use crate::trigger::BindsOn;
 
 /// 一番上の欄の今の時計を引く口（animation の番号と一番上の欄 → 時計）。
 pub(crate) type TopClocks<'a> = &'a dyn Fn(u32, &PatternState) -> Option<CellClock>;
@@ -16,8 +17,8 @@ pub(crate) type TopClocks<'a> = &'a dyn Fn(u32, &PatternState) -> Option<CellClo
 pub(crate) struct TopOrigin<'a> {
     /// 一番上の欄の時計。
     pub(crate) clock: TopClocks<'a>,
-    /// 着せ替えの番号 → 有効になった時刻（バルーンの面は `None`）。
-    pub(crate) binds_on: Option<&'a BTreeMap<u32, TimePoint>>,
+    /// 有効な着せ替えの番号 → 有効になった時刻の控え（バルーンの面は `None`）。
+    pub(crate) binds_on: Option<&'a BindsOn>,
 }
 
 /// 起点の材料（走査の外から渡す）。
@@ -77,6 +78,7 @@ fn edge_holds(edge: NestEdge, anim: &LoopAnimation, target: u32, v: CellView) ->
 /// 無ければ、時計の無い欄と同じく「載っていない」が続いていると読む。
 #[allow(clippy::too_many_arguments)]
 fn edge_origin(
+    nest: &NestTable,
     table: &AnimationTable,
     top: u32,
     surface: u32,
@@ -111,7 +113,14 @@ fn edge_origin(
                 .top
                 .binds_on
                 .and_then(|on| on.get(&animation))
-                .copied(),
+                .map(|on| on.at),
+        ),
+        NestEdge::AlwaysRest { animation } if nest.is_gated_bind(surface, animation) => held.max(
+            inputs
+                .top
+                .binds_on
+                .and_then(|on| on.get(&animation))
+                .map(|on| on.at),
         ),
         _ => held,
     };
@@ -243,7 +252,7 @@ pub(super) fn rebuild(
             }
             let origin = if has_triggers {
                 edge_origin(
-                    table, surface_id, surface, target, edge, parent, &inputs, &view,
+                    nest, table, surface_id, surface, target, edge, parent, &inputs, &view,
                 )
             } else {
                 inputs.floor

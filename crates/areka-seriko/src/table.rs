@@ -6,7 +6,7 @@
 //!
 //! # 採録規則
 //!
-//! `Interval::Random{k}`／`BindRandom{k}` と、`always` の単独（[`is_always_interval`]・小文字の完全一致）を
+//! `Interval::Random{k}`／`BindRandom{k}` と、`always` の単独（小文字の完全一致）を
 //! 採録する（[`LoopTrigger`] の前 3 種）。加えて
 //! `Interval::Other(語彙)` のうち **`sometimes`・`rarely` の 2 語は採録する**: `sometimes` は
 //! `random,2`・`rarely` は `random,4` と同じ引き金へ読み替え、以降の手順（`k == 0` の検査・コマの
@@ -23,8 +23,16 @@
 //! 読み手が型へ写した 3 語（`Interval::Runonce`／`Periodic{secs}`／`Talk{n}`）は [`LoopTrigger`] の
 //! `Runonce`・`Periodic`・`Talk` として採り、採ったときに面の番号・animation の番号・語・数値を `debug!` に 1 回残す。
 //! 読み手が数値を読めなかった `talk`／`periodic`（`Other` の先頭の語がその 2 語）は採らず、元の綴りを
-//! 添えた `warn!` を 1 回残す。コマ列が空なら下の縮退ガードの `warn!`。`+` の組み合わせ
-//! （`bind+runonce` など）と大文字混じりは「それ以外の `Other`」のまま `debug!` だけ。
+//! 添えた `warn!` を 1 回残す。コマ列が空なら下の縮退ガードの `warn!`。大文字混じりは「それ以外の
+//! `Other`」のまま `debug!` だけ。
+//!
+//! # `+` の組み合わせ
+//!
+//! `Interval::Combined` は、始める語を単独で書いたときと同じ手順で引き金を作り、着せ替えが要るか
+//! （[`LoopAnimation::needs_bind`]）と先に 1 回鳴らすか（[`LoopAnimation::once_first`]）の印を付けて採る
+//! （採ったことを `debug!` に 1 行）。`bind+random,数値` は専用の引き金 `BindRandom` のままで、印も記録も
+//! 足さない。`Interval::RefusedCombination` は元の綴りと理由を添えた `warn!` を 1 回残して採らない
+//! （`table_combination.rs`）。
 //!
 //! # 縮退ガード（構築時 1 回・log-first）
 //!
@@ -50,7 +58,7 @@
 //! 保持する（疎 index 許容・kero の 0/1/3 実例）。8 語（呼び出しの 6 語・`insert`・`move`）のコマは
 //! 働きのコマとして記録なしで作る（`table_calls.rs`）。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use std::num::NonZeroU32;
 
@@ -58,8 +66,8 @@ use dola::TimeSpan;
 
 use areka_emo_compose::{
     ComposeMethod, EmoWorld, FilmId, FilmSheet, FilmSkip, ImportKey, NestTable, PartKey,
-    is_always_interval,
 };
+use areka_parsers::shell::Interval;
 
 pub use crate::pace::{FrameWait, LapLength};
 pub use crate::table_calls::FrameAct;
@@ -131,6 +139,10 @@ pub struct LoopAnimation {
     pub id: u32,
     /// 駆動トリガ（[`LoopTrigger`] の 7 種のどれか）。
     pub trigger: LoopTrigger,
+    /// 着せ替えが有効な間だけ動くか（`BindRandom` は引き金が自分で持つので偽）。
+    pub needs_bind: bool,
+    /// 見え始めに 1 回鳴らしてから `trigger` の決まりで続けるか。
+    pub once_first: bool,
     /// pattern index 昇順・非空保証のコマ列（構築時ガード）。
     pub frames: Vec<LoopFrame>,
 }
@@ -184,10 +196,15 @@ pub struct AnimationTable {
     has_animated_parts: bool,
     /// `always` を 1 本以上採ったか（手書き・子のどちらでも）。
     has_always: bool,
-    /// `runonce`・`periodic`・`talk` を 1 本以上採ったか（一番上でも部品でも）。
+    /// `runonce`・`periodic`・`talk` の判定を通る animation（先の 1 回を含む）を 1 本以上採ったか（一番上でも
+    /// 部品でも）。
     has_triggers: bool,
     /// `talk` を 1 本以上採ったか。
     has_talk: bool,
+    /// 着せ替えが要る（`needs_bind`）animation を 1 本以上採ったか。
+    has_bound: bool,
+    /// 純 `bind` の（サーフェスの番号, animation の番号）。引き金は `never` と同じ `CallOnly` なので別に持つ。
+    pure_binds: BTreeSet<(u32, u32)>,
 }
 
 /// コマの待ちの最小の合計（固定の列では `always` の 1 周）。
@@ -246,8 +263,8 @@ impl AnimationTable {
     /// 全 surface を昇順に走査し、各 surface の SERIKO animation 群から [`LoopTrigger`] の 7 種を採る
     /// （`random,2`／`random,4` へ読み替える `Other("sometimes")`／`Other("rarely")` を含む）。
     /// 純 `Bind` と `Other("never")` は呼ばれるだけ（`CallOnly`）として載せる。先頭の語が
-    /// `talk`・`periodic` の `Other` は `warn!`、それ以外の `Other`・将来 variant は `debug!` で記録して
-    /// 非採録（`Other` は元語彙込み）。`k == 0`・数値が 0 の `periodic`・`talk`・コマ列空・待ちの合計が
+    /// `talk`・`periodic` の `Other` と、動かさない `+` の組み合わせは `warn!`、それ以外の `Other`・将来 variant は
+    /// `debug!` で記録して非採録（`Other` は元語彙込み）。`k == 0`・数値が 0 の `periodic`・`talk`・コマ列空・待ちの合計が
     /// 0 の `always` は `warn!` で記録して非採録。method は [`ComposeMethod::from_name`] で構築時
     /// 1 回解決し、コマ列は pattern index 昇順へ整列する。面種非依存（シェル/バルーン双方に同型適用）。
     pub fn from_world(world: &EmoWorld) -> AnimationTable {
@@ -262,6 +279,7 @@ impl AnimationTable {
         skips: &[FilmSkip],
     ) -> AnimationTable {
         let mut table: BTreeMap<u32, Vec<LoopAnimation>> = BTreeMap::new();
+        let mut pure_binds = BTreeSet::new();
 
         for surface_id in world.surface_ids() {
             let Some(master) = world.surface(surface_id) else {
@@ -269,20 +287,26 @@ impl AnimationTable {
             };
 
             for anim in &master.animations {
-                // `always` の単独は周期が要るので、コマを並べた後で引き金を作る（下・`None`）。
-                let trigger = match &anim.interval {
-                    i if is_always_interval(i) => None,
-                    areka_parsers::shell::Interval::Random { k } => {
-                        Some(LoopTrigger::Random { k: *k })
+                // 組み合わせは始める語だけを下の変換へ渡し、残りは印で運ぶ。
+                let (interval, needs_bind, once_first) = match &anim.interval {
+                    Interval::Combined(c) => (&c.word, c.bind, c.once),
+                    Interval::RefusedCombination(refused) => {
+                        combination::warn_refused(surface_id, anim.id, refused);
+                        continue;
                     }
-                    areka_parsers::shell::Interval::BindRandom { k } => {
-                        Some(LoopTrigger::BindRandom { k: *k })
-                    }
+                    single => (single, false, false),
+                };
+                // `always` は周期が要るので、コマを並べた後で引き金を作る（下・`None`）。
+                let trigger = match interval {
+                    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#always:1
+                    i if i.is_always() => None,
+                    Interval::Random { k } => Some(LoopTrigger::Random { k: *k }),
+                    Interval::BindRandom { k } => Some(LoopTrigger::BindRandom { k: *k }),
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#runonce:1
-                    areka_parsers::shell::Interval::Runonce => Some(LoopTrigger::Runonce),
+                    Interval::Runonce => Some(LoopTrigger::Runonce),
                     // 読み手は 1 以上だけを型へ写すが、型は 0 を持てるので 0 は無効の数値として扱う。
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#periodic_2c_6570_5024:1
-                    areka_parsers::shell::Interval::Periodic { secs } => {
+                    Interval::Periodic { secs } => {
                         match TimeSpan::try_from_millis(u64::from(*secs) * 1000) {
                             Ok(period) if period > TimeSpan::ZERO => {
                                 Some(LoopTrigger::Periodic { period })
@@ -294,7 +318,7 @@ impl AnimationTable {
                         }
                     }
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#talk_2c_6570_5024:1
-                    areka_parsers::shell::Interval::Talk { n } => match NonZeroU32::new(*n) {
+                    Interval::Talk { n } => match NonZeroU32::new(*n) {
                         Some(every) => Some(LoopTrigger::Talk { every }),
                         None => {
                             warn_invalid_number(surface_id, anim.id, "talk,0");
@@ -302,13 +326,15 @@ impl AnimationTable {
                         }
                     },
                     // 純 `bind` は呼ばれるだけ。
-                    areka_parsers::shell::Interval::Bind => Some(LoopTrigger::CallOnly),
-                    // 純 `bind` と同じく呼ばれるだけ。
-                    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#never:1
-                    areka_parsers::shell::Interval::Other(vocab) if &**vocab == "never" => {
+                    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#bind:1
+                    Interval::Bind => {
+                        pure_binds.insert((surface_id, anim.id));
                         Some(LoopTrigger::CallOnly)
                     }
-                    areka_parsers::shell::Interval::Other(vocab) => {
+                    // 純 `bind` と同じく呼ばれるだけ。
+                    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#never:1
+                    Interval::Other(vocab) if &**vocab == "never" => Some(LoopTrigger::CallOnly),
+                    Interval::Other(vocab) => {
                         // `sometimes`／`rarely` は `random,2`／`random,4` と同じ引き金へ読み替えて
                         // 採録する（小文字の完全一致）。先頭の語が `talk`／`periodic` のもの（読み手が
                         // 数値を読めなかった綴り）は `warn!` で非採録。他の語は元語彙込みで記録して
@@ -431,6 +457,8 @@ impl AnimationTable {
                 table.entry(surface_id).or_default().push(LoopAnimation {
                     id: anim.id,
                     trigger,
+                    needs_bind,
+                    once_first,
                     frames,
                 });
             }
@@ -440,6 +468,7 @@ impl AnimationTable {
         crate::table_calls::check_calls(world, &mut table);
         // 8 語の検査はコマを pattern定義の位置で引くので、行を広げるのはその後。
         crate::table_import::expand(world, &mut table);
+        combination::log_adopted(world, &table);
 
         // 動く絵の子: 子 1 つにつき `always` を 1 本（animation の番号 0）。pattern i の待ちはコマ i−1 の
         // 待ち時間（pattern 0 は 0）、周期はコマの待ち時間の合計、回数はファイルの値。
@@ -484,6 +513,8 @@ impl AnimationTable {
                         lap: LapLength::Fixed(period),
                         laps: sheet.laps,
                     },
+                    needs_bind: false,
+                    once_first: false,
                     frames,
                 },
             );
@@ -537,7 +568,8 @@ impl AnimationTable {
             .values()
             .flatten()
             .any(|a| matches!(a.trigger, LoopTrigger::Talk { .. }));
-        let has_triggers = table.values().flatten().any(|a| a.trigger.is_word());
+        let has_bound = table.values().flatten().any(|a| a.needs_bind);
+        let has_triggers = table.values().flatten().any(LoopAnimation::has_word);
 
         let lottery = table
             .iter()
@@ -557,6 +589,8 @@ impl AnimationTable {
             has_always,
             has_triggers,
             has_talk,
+            has_bound,
+            pure_binds,
         }
     }
 
@@ -584,13 +618,14 @@ impl AnimationTable {
     }
 
     /// 繰り返しの経路を通す表か: 動く部品が在る・`always` を 1 本以上採った・`runonce`／`periodic`／
-    /// `talk` を 1 本以上採った、のどれか（偽の表では足した経路を通らない）。
+    /// `talk` を 1 本以上採った・着せ替えが要る animation を 1 本以上採った（着せ替えの変化が切り替えの
+    /// 経路を通るため）、のどれか（偽の表では足した経路を通らない）。
     pub fn is_continuous(&self) -> bool {
-        self.has_animated_parts || self.has_always || self.has_triggers
+        self.has_animated_parts || self.has_always || self.has_triggers || self.has_bound()
     }
 
-    /// `runonce`・`periodic`・`talk` を 1 本でも採ったか（部品の引き金を判定するかの門・一番上でも
-    /// 部品でも）。
+    /// `runonce`・`periodic`・`talk` の判定を通る animation（先の 1 回を含む）を 1 本でも採ったか（部品の引き金を
+    /// 判定するかの門・一番上でも部品でも）。
     pub(crate) fn has_triggers(&self) -> bool {
         self.has_triggers
     }
@@ -616,6 +651,9 @@ impl AnimationTable {
         self.has_animated_parts
     }
 }
+
+#[path = "table_combination.rs"]
+mod combination;
 
 #[cfg(test)]
 #[path = "table_interval_words_tests.rs"]

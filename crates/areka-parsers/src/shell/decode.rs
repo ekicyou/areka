@@ -28,6 +28,7 @@ use std::collections::HashMap;
 
 use super::element_method_words::is_image_element_method;
 use super::element_options::read_options;
+use super::interval::read_interval;
 use super::legacy::{self, FormatSeen, LegacyKey};
 use super::lexer::{Token, heading_text};
 use super::model::{
@@ -420,7 +421,7 @@ pub(super) fn field_i64(fields: &[String], idx: usize) -> i64 {
 }
 
 /// 本体行の `idx` フィールドを `u32` として取り出す（欠落・非数値は既定 0）。
-fn field_u32(fields: &[String], idx: usize) -> u32 {
+pub(super) fn field_u32(fields: &[String], idx: usize) -> u32 {
     fields
         .get(idx)
         .and_then(|s| s.parse::<u32>().ok())
@@ -433,10 +434,7 @@ fn field_u32(fields: &[String], idx: usize) -> u32 {
 /// - **ドット分割＋ ID 集約**: field[0] を最初の `.` で分割し、接頭辞
 ///   `animationN` から N を、接尾辞から `interval` / `patternM` を得る。同一 N の行は
 ///   1 個の `Animation` へ束ね、animation は N の**初出順**で保持する。
-/// - **interval**: `interval,KIND[,K]` の KIND を
-///   `bind` → `Bind`、`random` → `Random{k}`、`bind+random` → `BindRandom{k}` に正規化し、
-///   未認識キーワード（`sometimes`/`rarely`/`always` 等）は原文のまま
-///   `Interval::Other(keyword)` へ転記する。K は field[2] を u32・欠落既定 0。
+/// - **interval**: 欄の読み方は `interval::read_interval` が持つ。
 ///   interval のみで pattern が無くても animation を積み、pattern が interval 行より先に
 ///   現れても同一 ID へ束ねる。
 /// - **既定 interval**: ある ID に pattern はあるが interval 行が現れない場合、
@@ -473,7 +471,7 @@ fn decode_animations(body: &[Vec<String>], reading: &mut Reading) -> Vec<Animati
         };
 
         if suffix == "interval" {
-            let interval = normalize_interval(fields);
+            let interval = read_interval(fields);
             let anim = animation_slot(&mut animations, &mut slots, id);
             anim.interval = interval;
             reading.saw_modern(fields);
@@ -528,7 +526,7 @@ fn decode_legacy_line(
     let text = fields.join(",");
     match legacy_key {
         Ok(LegacyKey::Interval { id }) => {
-            animation_slot(animations, slots, id).interval = normalize_interval(fields);
+            animation_slot(animations, slots, id).interval = read_interval(fields);
         }
         Ok(LegacyKey::Pattern { id, index }) => {
             let pattern = legacy::pattern(index, fields, reading);
@@ -584,37 +582,6 @@ fn animation_slot<'a>(
         animations.len() - 1
     });
     &mut animations[pos]
-}
-
-/// `animationN.interval,KIND[,K]` 行を `Interval` へ忠実転記する。
-///
-/// KIND（field[1]）が bind/random/bind+random ならその語彙へ、それ以外の
-/// 未認識キーワード（sometimes/rarely/always 等）は原文のまま
-/// `Interval::Other(keyword)` へ転記する。KIND 欠落は空文字 `Other("")`（下流吸収）。
-/// K（field[2]）は u32・欠落既定 0。
-///
-/// 引き金の 3 語は小文字の完全一致だけを読む: `runonce` → `Runonce`（第 3 欄以降は読まない）、`talk`／`periodic` は field[2] が
-/// 1 以上の整数なら `Talk{n}`／`Periodic{secs}`、読めないとき（欠落・0・非数値）は第 2 欄以降を
-/// `,` で繋いだ原文を `Other` へ運ぶ（失敗せず記録も出さない・無効の記録は下流の表が出す）。
-fn normalize_interval(fields: &[String]) -> Interval {
-    match fields.get(1).map(String::as_str) {
-        Some("bind") => Interval::Bind,
-        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#random_2c_6570_5024:1
-        Some("random") => Interval::Random {
-            k: field_u32(fields, 2),
-        },
-        Some("bind+random") => Interval::BindRandom {
-            k: field_u32(fields, 2),
-        },
-        Some("runonce") => Interval::Runonce,
-        // `field_u32` は欠落・非数値を 0 へ倒すので、0 が「正の整数として読めない」の全部。
-        Some(word @ ("talk" | "periodic")) => match (word, field_u32(fields, 2)) {
-            (_, 0) => Interval::Other(fields[1..].join(",").into()),
-            ("talk", n) => Interval::Talk { n },
-            (_, secs) => Interval::Periodic { secs },
-        },
-        other => Interval::Other(other.unwrap_or("").into()),
-    }
 }
 
 /// `surface.append*` 追記ブロックを `SurfaceAppend` へ decode し `shell.appends` へ積む。
