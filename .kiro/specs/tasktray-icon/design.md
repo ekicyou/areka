@@ -91,7 +91,8 @@ graph TB
     Table --> Events
     Host --> Events
     Receiver --> Events
-    Events --> Desk --> Actions
+    Events --> Desk
+    Desk -->|メニューの結果を読んだ後| Actions
     Actions --> Menu --> MenuPart
     Actions --> Band
     Actions --> Exit
@@ -129,7 +130,7 @@ graph TB
 | 11 左クリックの 2 回 | どちらも受ける。手前へ出す働きは繰り返しても結果が同じ | 見分けるために待たない（8.5） |
 | 12 試し直し | 断られたアイコンが在る間だけ、2 秒の時計 1 本で全部を試す。`TaskbarCreated` ではその場で全部を当て直す | 時計は 1 本なので重ならない |
 | 13 知らせの型 | `Notice` に今使う 3 腕だけを置く。後の spec は腕を足す | 型を作り直さずに足せる |
-| 14 テストの差し替え | reactor の側は `TrayPort`（シェルの呼び出し・絵の読み・時計）。主スレッドの側は今のメニューの `FakeFoundation` と同じ形の代役 | 先例が在る |
+| 14 テストの差し替え | reactor の側は `IconShell`（シェルの呼び出し・絵の読み・時計）。主スレッドの側は今のメニューの `FakeFoundation` と同じ形の代役 | 先例が在る |
 | 15 交代モード | 開いている間に表示が切り替わっても閉じない（項 7 の条件から出る） | 特別な扱いを書かない |
 | 16 `.ico`・ANI | どのファイルも先に `LoadImageW`（アイコン・寸法つき）に渡し、読めなければ areka の絵の読み手へ渡す。小さい `.ico` しか無いときの引き伸ばしは Windows に任せる | 拡張子でなく中身で分かれる。ANI は読め、PNG・GIF・WebP は断られることを測った |
 | 17 読むスレッド | reactor のスレッド。読み終えてから登録・書き直しをする（仮の絵を出さない） | UI スレッドを止めない。切り替えの間は前の絵が残る（11.10） |
@@ -166,15 +167,15 @@ crates/areka/tests/reactor_real_run/
 
 ### Modified Files
 
-- `crates/tool-bindings/src/areka-reactor.txt` → `crates/areka-reactor/src/bindings.rs`（作り直し） — 足す: `SetWindowLongPtrW`・`CallWindowProcW`・`GWLP_WNDPROC`・`GetWindowTextW`・`RegisterWindowMessageW`・`ChangeWindowMessageFilterEx`・`SetTimer`・`KillTimer`・`GetDpiForWindow`・`GetSystemMetricsForDpi`・`CreateIconFromResourceEx`・`NIM_MODIFY`・`NIM_SETVERSION`・`NIF_*`・`NIN_*`・`WM_CONTEXTMENU`・`WM_TIMER`・`WM_APP`。外す: 使い手の消える `EnumWindows` ほか。
-- `crates/tool-bindings/src/areka.txt` → `crates/areka/src/bindings.rs`（作り直し） — `IsWindowVisible` を足す。
+- `crates/tool-bindings/src/areka-reactor.txt` → `crates/areka-reactor/src/bindings.rs`（作り直し） — 足す: `SetWindowLongPtrW`・`CallWindowProcW`・`GWLP_WNDPROC`・`GetWindowTextW`・`RegisterWindowMessageW`・`ChangeWindowMessageFilterEx`・`SetTimer`・`KillTimer`・`GetDpiForWindow`・`GetSystemMetricsForDpi`・`CreateIconFromResourceEx`・`NIM_MODIFY`・`NIM_SETVERSION`・`NIF_*`・`NIN_*`・`WM_CONTEXTMENU`・`WM_TIMER`・`WM_APP`・`MonitorFromPoint`・`GetMonitorInfoW`。外す: 使い手が `forward_close` だけの `EnumWindows`・`PostMessageW`。
+- `crates/tool-bindings/src/areka.txt` → `crates/areka/src/bindings.rs`（作り直し） — `IsWindowVisible` を足す。`crates/tool-bindings/src/areka.dev.txt` → `crates/areka/tests/support/bindings.rs`（作り直し） — 実機の走りが使う `Shell_NotifyIconGetRect` を足す。
 - `crates/areka-reactor/src/api.rs` — `IconId`・`TrayIcon`・`IconPixels`・`TraySource`・`Notice`・`HiddenWindow`、`FoundationConfig.tray`。`src/lib.rs` — 公開の列。`src/lib_tests.rs` — 公開の形の見張りの追随。
 - `crates/areka-reactor/src/bridge.rs` — 仕事 `SetIcon`・`RemoveIcon`・`ClearIcons`、知らせ `Notice`。
 - `crates/areka-reactor/src/foundation.rs` — `set_icon`・`remove_icon`・`clear_icons`・`take_notices`。`ledger.rs` — 知らせ `Notice` は帳簿に関わらない腕。それぞれの隣のテスト。
 - `crates/areka-reactor/src/reactor_thread/mod.rs` — 土台の窓を作る前の受ける窓の手当て、仕事の腕、畳む順の先頭に表の片付け。
 - `crates/areka-reactor/src/reactor_thread/host.rs`・`host_tests.rs` — `WM_CLOSE` を知らせ `CloseRequested` に替え、`forward_close`・`close_target`・`TopWindow` とそのテスト 2 件を消す。
-- `crates/areka/src/reactor/mod.rs`・`desk.rs` — 新しい module、設定（リソースの番号・読み手の関数）、`register` での observer の登録、`install` の後の全席の写し、`pump` から振り分けへ。
-- `crates/areka/src/menu/mod.rs` — module の 1 行と、頭の説明の 1 行。
+- `crates/areka/src/reactor/mod.rs`・`desk.rs` — 新しい module、設定（リソースの番号・読み手の関数）、`register` での observer の登録、`install` の後の全席の写し。
+- `crates/areka/src/menu/mod.rs` — module の 1 行と、頭の説明の 1 行、`register_menu_poll` に `icon_actions::run` を足す 1 行。
 - `crates/areka/src/menu/trigger.rs` — `MenuOrigin`、要求を預ける共通の後半 `ask`、生き死にの判定、記録の欄。
 - `crates/areka/src/menu/reactor_show.rs` — `window_alive` を `MenuRequest::alive` へ替える。
 - `crates/areka/src/menu/{trigger_tests,trigger_flow_tests,trigger_show_tests,reactor_show_tests,reactor_show_poll_tests}.rs` — 要求の欄の書き換えだけ（`trigger_flow_tests.rs` は 936 行なので行を増やさない）。
@@ -184,7 +185,7 @@ crates/areka/tests/reactor_real_run/
 
 **行数**: いちばん増える `menu/trigger.rs`（640）・`reactor_thread/mod.rs`（433）・`foundation.rs`（299）も、足した後 750 行を越えない見込み。
 
-**同じウェーブとの重なり**: `dist/README.txt` と `menu/mod.rs` は `resident-ghost-rotation` と重なる（別々の行・後に着地する側が取り込む）。C42 の表の ⑥ に無くて触るもの——`crates/areka-ghost/src/catalog.rs`・`crates/tool-bindings/src/areka.txt`・`crates/areka/src/bindings.rs`・`crates/areka/tests/reactor_real_run*`・`crates/areka/icon/README.md`・`README.md`——は、ほかの 5 本の列に無い。`doc/ukadoc-coverage/ledger/assets.toml` は `seriko-interval-combinations` も別の行を直し、そこから作る報告は後に着地する側が作り直す。`doc/COMPAT_ARCHITECTURE.md` は表の行を足すだけで、ほかの spec も別の行を足しうる。`dist/README.txt` はタグ `v0.3.0` の後に書く。
+**同じウェーブとの重なり**: `dist/README.txt` と `menu/mod.rs` は `resident-ghost-rotation` と重なる（別々の行・後に着地する側が取り込む）。C42 の表の ⑥ に無くて触るもの——`crates/areka-ghost/src/catalog.rs`・`crates/tool-bindings/src/areka.txt`・`crates/tool-bindings/src/areka.dev.txt`・`crates/areka/src/bindings.rs`・`crates/areka/tests/support/bindings.rs`・`crates/areka/tests/reactor_real_run*`・`crates/areka/icon/README.md`・`README.md`——は、ほかの 5 本の列に無い。`doc/ukadoc-coverage/ledger/assets.toml` は `seriko-interval-combinations` も別の行を直し、そこから作る報告は後に着地する側が作り直す。`doc/COMPAT_ARCHITECTURE.md` は表の行を足すだけで、ほかの spec も別の行を足しうる。`dist/README.txt` はタグ `v0.3.0` の後に書く。
 
 ## System Flows
 
@@ -371,7 +372,7 @@ pub struct TrayIcon {
     pub image: Option<PathBuf>,
 }
 
-/// 左上から並ぶ、α を掛けた BGRA8 の画素。
+/// 左上から隙間なく並ぶ、α を掛けた BGRA8 の画素（行の余りは読み手が詰める）。
 pub struct IconPixels { pub width: u32, pub height: u32, pub bgra: Vec<u8> }
 
 /// 通知領域のアイコンの元。
@@ -434,7 +435,9 @@ impl Foundation {
 | `TaskbarCreated` | 当て直し。上流へ渡さない |
 | `WM_TIMER`（areka の番号） | 試し直し |
 | `WM_CLOSE` | 知らせ `CloseRequested`（`IconReceiver`）。0 を返し、窓を壊させない |
+| `WM_DESTROY` | 登録済みのアイコンが残っていれば消し、上流へ渡す |
 
+- **右クリックの位置**: 届く座標はアイコンの上＝作業域の外に在る。メニューの開く位置を測ってあるのは作業域の内の端までなので、その点のモニターの作業域の一番近い点へ寄せてから知らせに入れる（`clamp_to_work_area`・純粋な関数）。Windows の標準のメニューへ逃げたときも同じ点を使う。
 - **入れ子の安全**: `Shell_NotifyIconW` はエクスプローラーへ知らせを送って待つので、その間に同じスレッドの窓の処理が入れ子で走りうる。窓の処理は表を触らず、読み取った形を列に積んで `tray::drain` を呼ぶだけにする。`drain` は走っている最中なら何もせず、走っている側が列の残りを取る（今の `reactor_thread::drain` と同じ形）。主スレッドからの仕事も同じ列を通る。
 
 ##### State Management
@@ -453,6 +456,9 @@ enum Click { Activate, Menu(ScreenPoint) }
 
 /// 版 4 の知らせを読む。受け持たないものは `None`。
 fn read_click(wparam: WPARAM, lparam: LPARAM) -> Option<Click>;
+
+/// 点を作業域の一番近い点へ寄せる。
+fn clamp_to_work_area(at: ScreenPoint, work: RECT) -> ScreenPoint;
 ```
 
 **Implementation Notes**
@@ -470,14 +476,23 @@ fn read_click(wparam: WPARAM, lparam: LPARAM) -> Option<Click>;
 - 番号は 2 から空いている最小。知らせの番号は登録するアイコンごとに `WM_APP + 1` から順に進め、使っているものを飛ばし、上限で先頭へ戻る。番号ごとに `ChangeWindowMessageFilterEx` で通す（管理者で動かしたとき用）。
 - 当てる手順は 1 つだけ: ⑴ `NIM_MODIFY`、⑵ 断られたら `NIM_ADD`（版の印を下ろす）、⑶ 版の印が無ければ `NIM_SETVERSION`。どこかで断られたら「要る」の印を残し、時計が無ければ 2 秒の時計を置く。はじめての登録・書き直し・出し直し・試し直しの全部がこの手順を通る。
 - 上流のアイコンを隠す仕事も「要る」の印を持ち、断られたら同じ時計で試し直す。
-- 絵を読み替える間は前の取っ手を持ち、`NIM_MODIFY` の後に前のものを壊す。
+- **待たされて断られる場合**: `Shell_NotifyIconW` はエクスプローラーの返事を待つので、エクスプローラーが詰まっていると数秒かかって断られうる（見立て・測っていない）。このスレッドはメニューも出すので、時間切れで断られたらその回の残りのアイコンは試さず、次の時計で続きのアイコンから始める。すぐに断られたときは、その回で全部を試す。時計は呼び出しが戻ってから置き直す。全部を消すときも、時間切れが 1 回出たらそこでやめ、やめたことを記録に残して窓を壊す（アイコンは Windows が片付ける）。
+- 絵を読み替える間は前の取っ手を持ち、`NIM_MODIFY` の後に前のものを壊す。試し直しでは、読めている取っ手を使い回す。読み直すのは、中身の変化・寸法の変化・立ち上げ直しのときだけ（使えない絵の記録が 2 秒ごとに繰り返されない）。
 
 ##### Service Interface
 ```rust
-trait TrayPort {
+/// 通知領域に断られた理由。
+struct ShellRefusal {
+    /// 記録に載せる理由（`GetLastError` の文と番号）。
+    error: String,
+    /// エクスプローラーの返事を待ちきれずに断られた（`ERROR_TIMEOUT`）。
+    timed_out: bool,
+}
+
+trait IconShell {
     type Picture;
-    /// `Shell_NotifyIconW`。断られたら偽。
-    fn shell(&mut self, op: ShellOp, entry: &Entry<'_, Self::Picture>) -> bool;
+    /// `Shell_NotifyIconW`。
+    fn shell(&mut self, op: ShellOp, entry: &Entry<'_, Self::Picture>) -> Result<(), ShellRefusal>;
     /// 通知領域のアイコンの一辺。
     fn icon_size(&mut self) -> i32;
     /// 絵を寸法つきで読む（`None` は標準のアイコン）。
@@ -486,7 +501,7 @@ trait TrayPort {
     fn disarm_retry(&mut self);
 }
 
-impl<P: TrayPort> TrayIcons<P> {
+impl<P: IconShell> TrayIcons<P> {
     /// 列の 1 つを行い、主スレッドへ送る知らせが在れば返す。
     fn handle(&mut self, input: TrayInput) -> Option<Notice>;
 }
@@ -495,7 +510,7 @@ impl<P: TrayPort> TrayIcons<P> {
 fn tip_units(tip: &str) -> [u16; 128];
 ```
 - Invariants: 通知領域に出ているもの＝表に在るもの（「要る」の印の付いたものを除く）。表に無い知らせの番号は記録して捨てる。
-- 停止: `shut_down` の先頭で `Clear` を行い、時計を止める。その後は今の順（部品 → 土台の窓 → 上流へ終了の頼み）。巻き戻りのときも `teardown` で表を落とし、登録済みのものを消す。
+- 停止: `shut_down` の先頭で `Clear` を行い、時計を止める。その後は今の順（部品 → 土台の窓 → 上流へ終了の頼み）。思わぬ終わり方では、上流が受ける窓を先に壊してから `teardown` が走る。持ち主の窓が無くなった後では消せない見込みなので、差し替えた処理が `WM_DESTROY` を受けた時点（窓がまだ在る）で、登録済みのものを消してから上流へ渡す。
 
 #### tray_picture
 
@@ -533,7 +548,8 @@ fn tip_units(tip: &str) -> [u16; 128];
 | 土台を起こした直後（`reactor::install`・observer ではない） | 在る席を起きた順に全部写す |
 
 - observer は `Commands::queue` で仕事を積むだけにする。積んだ仕事は、World への入れ直しの呼び出しが戻る前に行われる（実測済み）。
-- `sync_seat`: 名前は `GhostSeatNames.name`、フォルダは `GhostSeatCurrent` の `ghost.dir`。`tray_icon_keys` を読み、`icon_image::resolve` で場所に解き、文言 `areka/名前` と合わせて `set_icon` する。中身が前と同じでも送る（読み直しでは、同じ名前のファイルの中身だけが替わりうる）。
+- 文言は `areka/名前`。要件の「areka/[…]」の角かっこは名前の入る所を示す印で、文字としては出さない（ukadoc の例は「SSP/Emily/Phase4.5」）。
+- `sync_seat`: 名前は `GhostSeatNames.name`、フォルダは `GhostSeatCurrent` の `ghost.dir`。`tray_icon_keys` を読み、`icon_image::resolve` で場所に解き、文言と合わせて `set_icon` する。中身が前と同じでも送る（読み直しでは、同じ名前のファイルの中身だけが替わりうる）。
 - 席の窓もセッションも読まない。だから窓を見せていない席・交代モード・結線のできなかった席でも同じに出る。
 - テストの代役: `#[cfg(test)]` で World に置いた代役が在れば、そこへ `set`・`remove`・`clear` を記録する（`reactor_show.rs` の `FakeFoundation` と同じ形）。
 
@@ -552,7 +568,7 @@ enum IconUnusable {
 /// `TraySource.decode` に渡す読み手。
 fn decode(path: &Path) -> Result<IconPixels, String>;
 ```
-- `resolve`: `areka_sakura::talk_path::resolve`（`ghost/master` → ゴーストのフォルダ）で解き、`canonicalize` した場所がゴーストのフォルダの下のファイルであることを確かめる（`..`・絶対パス・リンク・フォルダをまとめて断る）。
+- `resolve`: `areka_sakura::talk_path::resolve`（`ghost/master` → ゴーストのフォルダ）で解き、`canonicalize` した場所がゴーストのフォルダの下のファイルであることを確かめる（`..`・絶対パス・リンク・フォルダをまとめて断る）。`canonicalize` の結果は囲いの判定にだけ使い、返すのは解いたままのパス（`\\?\` で始まるパスを `LoadImageW` が読めるかに頼らない）。
 - `decode`: `WicDecoderArm` で、動く絵（見出しが在るもの）は 1 コマ目、そのほかは普通の読み。動く絵の 1 コマ目が読めなければ普通の読みへ落とす（今のシェルの絵と同じ順）。
 - `areka_ghost::catalog::tray_icon_keys(ghost_dir) -> TrayIconKeys { icon: Option<String>, interval: Option<String> }`。空の値は無しとして扱う。
 
@@ -563,7 +579,7 @@ fn decode(path: &Path) -> Result<IconPixels, String>;
 | Intent | 届いた知らせを、届いた刻みの中で行う |
 | Requirements | 4.5, 5.1, 5.2, 5.3, 5.4, 6.5, 7.1, 7.2, 7.3, 7.4, 7.6, 9.1 |
 
-- `desk::pump` が `foundation.pump` の後に `take_notices` を取り、届いた順に渡す。`IconId` から席は、席の一覧を番号で引いて見つける。無ければ `tray_icon_click_ignored`（`reason="ghost_gone"`）。
+- `desk::pump` は今までどおり知らせを受け取るところまで。振り分けは別の system `icon_actions::run` が、`Input` 段で `reactor_show::poll_menu_outcome` の後に `take_notices` を取り、届いた順に行う（登録は `menu/mod.rs` の `register_menu_poll` に 1 行）。「メニューが閉じた」と「アイコンの右クリック」が同じ刻みに届いたとき、先に「表示中」の旗が降りて新しいメニューが開く（3.7 が捨ててよいのは、閉じたことを受け取る前に届いた右クリックだけ）。手前へ出す働きと閉鎖要求も同じ刻みのうちに済む。`IconId` から席は、席の一覧を番号で引いて見つける。無ければ `tray_icon_click_ignored`（`reason="ghost_gone"`）。
 - 左クリック: `seat_windows` の全スコープのキャラクターとバルーンのうち、`IsWindowVisible` が真の窓を集めて `WindowBandQueue::push(BandOp::Raise, …)`。0 枚なら `reason="no_visible_window"` で記録だけ。重なりの変更は同じ刻みの後の段で行われる（`\v` と同じ道）。
 - 閉鎖要求: `reactor_close_requested`（どの窓か）を `info` で残し、`on_taskbar_close(world, Entity::PLACEHOLDER)` を呼ぶ（第 2 引数は使われていない）。
 - 土台が「使える」から「使えない」へ移ったら、`tray_icons_lost`（消えたアイコンの数）を `error` で 1 回残す。
@@ -650,23 +666,23 @@ pub(crate) fn open_from_tray(world: &mut World, seat: GhostSeatId, at: ScreenPoi
 ## Testing Strategy
 
 ### Unit Tests（本物の通知領域なし）
-- `tray_tests.rs`（代役の `TrayPort`）: 足す・替える・消すで、呼び出しが対象の 1 つだけに出ること（1.3・1.4）／番号が空いている最小から配られること／消した後に同じ番号を継いだアイコンへ、前の知らせの番号が届かないこと（4.5）／断られたアイコンだけが試し直され、ほかは触られないこと（6.2・6.3）／立ち上げ直しの後に全部が今の絵と文言で当て直され、上流の番号 1 は登録されないこと（6.1）／DPI の変化で書き直しが通れば登録を呼ばないこと（11.7）／使えない絵で標準に戻ること（11.6）。
+- `tray_tests.rs`（代役の `IconShell`）: 足す・替える・消すで、呼び出しが対象の 1 つだけに出ること（1.3・1.4）／番号が空いている最小から配られること／消した後に同じ番号を継いだアイコンへ、前の知らせの番号が届かないこと（4.5）／断られたアイコンだけが試し直され、ほかは触られないこと（6.2・6.3）／時間切れで断られた回は残りを次の時計へ回し、続きのアイコンから始まること・消すときの時間切れ 1 回で残りをやめること（6.3・6.4）／試し直しで絵を読み直さないこと／立ち上げ直しの後に全部が今の絵と文言で当て直され、上流の番号 1 は登録されないこと（6.1）／DPI の変化で書き直しが通れば登録を呼ばないこと（11.7）／使えない絵で標準に戻ること（11.6）。
 - `tray_tests.rs` の `tip_units`: 127 単位ちょうど・越えたとき・境目がサロゲートの組の真ん中・改行入り・空の名前（2.5・2.6）。
-- `receiver_tests.rs`: 左クリック・Enter とスペース・右クリック・ダブルクリックの知らせの読み取りと、負の座標（3.4・3.5・5.4・5.5）。入れ子で積まれたものが順に処理されること。
+- `receiver_tests.rs`: 左クリック・Enter とスペース・右クリック・ダブルクリックの知らせの読み取りと、負の座標（3.4・3.5・5.4・5.5）。入れ子で積まれたものが順に処理されること。タスクバーが上下左右のどこに在っても、`clamp_to_work_area` の点が作業域の内に入ること（3.4）。
 - `tray_picture_tests.rs`: 縦長・横長・1 画素・拡大・縮小の `fit`、透明の縁に色がにじまないこと、作ったバイト列から取っ手ができること、ANI と複数寸法の `.ico` が読めること（11.3・11.4・11.7・11.8）。
 - `icon_image_tests.rs`: 探す順・無い・空・`..`・絶対パス・外を指すリンク・フォルダ（11.2・11.5・11.6）、GIF・APNG・WebP の 1 コマ目（11.4）。検体は `areka-emo-atlas` の `src/testdata/animated` を使う。
 
 ### Integration Tests（World を使う）
 - `seat_icons_tests.rs`: 席を足す・1 席だけ降ろす・切り替える・読み直す・代わりが起きる・`FirstExit` のそれぞれで、代役に届いた仕事が要件どおりであること（1.1・1.3・1.4・1.5・1.6・1.8・2.3・11.9）。土台より前に据えた席も後に据えた席も写ること。何も変わらない刻みでは仕事が 0 であること（8.4）。
-- `tray_open_tests.rs`: 2 体で、アイコンの席だけの登記で開くこと（3.1）／`popupmenu.visible` が 0 でも開き、マウスのイベントが 0 件であること（3.11・3.12）／表示中・居ない間・結線なしで断る理由が残ること（3.7・4.2・4.3）／別れの台詞の間は開くこと（4.1）／世代が進むと閉じて働きをしないこと、見え方だけの変化では閉じないこと（3.10）。
+- `tray_open_tests.rs`: 2 体で、アイコンの席だけの登記で開くこと（3.1）／`popupmenu.visible` が 0 でも開き、マウスのイベントが 0 件であること（3.11・3.12）／表示中・居ない間・結線なしで断る理由が残ること（3.7・4.2・4.3）／別れの台詞の間は開くこと（4.1）／「閉じた」と右クリックが同じ刻みに届いたら新しいメニューが開くこと（3.1・3.7）／世代が進むと閉じて働きをしないこと、見え方だけの変化では閉じないこと（3.10）。
 - `icon_actions_tests.rs`: 手前へ出す窓の組がその席の見えている窓だけであること・2 回でも同じであること・0 枚なら積まないこと（5.1・5.2・5.3・5.4）。見えている窓の組み合わせを替えても `CloseRequested` が同じ結果になること（7.2）、終了の途中で重ねても送り直さないこと（7.3）、席 0 で終わること（7.4）。
 - 今のテスト: キャラクターの側（`trigger_*`・`reactor_show_*`）は要求の欄の書き換えだけで、意図を変えずに通す（3.13・9.6）。`host_tests.rs` の 2 件は消える処理のテストなので消す。
 
 ### E2E（Windows 11 の実機・`reactor_real_run/tray.rs`）
 手順には、新しいアイコンが入る「隠れているインジケーター」（時計の左の `^`）の開き方を書く（9.5）。
 1. 2 体を起こし、アイコンの位置の問い合わせ（`Shell_NotifyIconGetRect`）で 2 つ在り、1 体を終わらせると 1 つ、全部終わると 0 になる。
-2. 切り替えの前後で番号が同じで、名前と絵が替わる。`emily4`（`icon` あり）と `emo2`（なし）の絵を目で見る。ANI の絵が 1 コマ目で止まっているかも見る。
-3. 右クリックとキーボードからメニューが開き、外を押すと閉じる。左クリックで手前に出る。
+2. 切り替えの前後で番号が同じで、名前と絵が替わる。`emily4`（`icon` あり）と `emo2`（なし）の絵を目で見る。ANI（検体は自前で作る）の絵が 1 コマ目で止まっているかも見る。止まらないか出ないときは、1 コマ目だけを `DrawIconEx` で画素へ起こして普通のアイコンにする。
+3. 右クリックとキーボードから、アイコンの近くに、画面とタスクバーからはみ出さずにメニューが開き、外を押すと閉じる。項目名の返事をわざと遅らせて、待つ間にマウスを動かした場合も見る。左クリックで手前に出る。
 4. 見えない窓 2 つへ、名指しで `WM_CLOSE` を送り、それぞれ 7.1 のとおりに終わる。`/F` を付けない `taskkill` がどの窓に当たったかを記録する。
 5. 上流のアイコンが見えていた長さを測って記録する。
 6. エクスプローラーの立ち上げ直しと、主モニターの拡大率の変化は、利用者の机に触るので区切って 1 回だけ行い、アイコンが戻ること・寸法が合うことを見る。
@@ -678,8 +694,8 @@ pub(crate) fn open_from_tray(world: &mut World, seat: GhostSeatId, at: ScreenPoi
 
 仮の答えで設計を書いてある。答えが変わると作業が変わるものだけを挙げる。
 
-1. **受ける窓を上流と共有するか**。仮: 共有する（窓 1 つ）。分ける形は、areka の窓をもう 1 つ作り、上流の窓は隠すことと知らせの先取りだけに使う。上流の作りが変わって窓が見つからなくなったとき、共有ならアイコンが全部出なくなり、分ければ上流のアイコンが余分に見えるだけで済む。
-2. **文言の角かっこ**。仮: `areka/名前`（要件の「areka/[…]」の角かっこは、名前の入る所を示す印と読む）。角かっこも文字として出すなら `areka/[名前]`。
-3. **α の無い絵の地の色**。仮: 抜かずに不透明で出す。ukadoc の `icon` の項に抜く決まりは無い。シェルの絵と同じ「左上の色を抜く」にするなら `decode` に 1 段足す。
-4. **`popupmenu.visible` を問わないこと**。仮: アイコンからのときは問い合わせの列から外す（SHIORI へ届く問い合わせが 1 つ減る）。キャラクターのときと全く同じ列にするなら、答えを当てずに捨て、「抑止した」の記録を出さない分岐を足す。
-5. **アイコンの番号の配り方**。仮: 小さい順に使い回し、利用者が Windows で選んだ「常に出す」が次の起動でも当たるようにする。2 体以上では、起きた順が変わると選んだ印が別のゴーストに付く。v0.3.0 の番号 1 で選んだ人は、一度だけ選び直しになる見込み。
+1. **右クリックの後、いつ前面を取るか**。仮: 今のメニューと同じに、開く直前に取る。アイコンを押されたアプリに渡される「前面へ出てよい」権利は、項目名の返事を待つ間（上限 1 秒）に利用者が別の所を触ると無くなりうる。取れないまま開くと、外を押しても閉じず、キーも効かない。
+2. **受ける窓を上流と共有するか**。仮: 共有する（窓 1 つ）。
+3. **`popupmenu.visible` を問わないこと**。仮: アイコンからのときは問い合わせの列から外す（SHIORI へ届く問い合わせが 1 つ減る）。
+4. **α の無い絵の地の色**。仮: 抜かずに不透明で出す。ukadoc の `icon` と `\![set,tasktrayicon]` の項に抜く決まりは無い。
+5. **アイコンの番号の配り方**。仮: 小さい順に使い回す。
