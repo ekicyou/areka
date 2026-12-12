@@ -18,7 +18,7 @@ use crate::pace::Pace;
 use crate::state::Slot;
 use crate::table::LoopAnimation;
 use crate::timeline::{FrameStatus, elapsed_since, frame_at};
-use crate::trigger::{Armed, TalkWindow, log_fired};
+use crate::trigger::{Armed, BindsOn, TalkWindow, log_fired};
 
 /// `runonce`・`periodic`・`talk` を持つ部品なら引き金の状態を返す（無ければ `at` を見え始めの時刻と
 /// して構える。呼び手は構えてある部品を先に外す）。3 語を持たない部品は `None`＝状態も記録も生まれない。
@@ -58,7 +58,8 @@ pub(super) fn arm_part<'s>(
 /// 開始の時刻には終えていて、まだ片付けていない再生は、その時刻まで進めて片付けてから
 /// （終わりの記録は 1 件）入れ替える。
 ///
-/// `talk` はこの面の文字の窓（部品は文字の数えを持たず、面の数えを借りる）。
+/// `talk` はこの面の文字の窓（部品は文字の数えを持たず、面の数えを借りる）。着せ替えが要る animation は、
+/// 控え `binds_on` に在る間だけ、有効になった時刻を起点に含めて判定する。
 /// 刻みと出来事の直後の評価で同じに判定する。乱数は引かない。始めない経路（隠れている・再生中・
 /// 境目の前）は記録しない。終えた再生と、入れ替えた前の時計（無ければ末尾で保っているコマ）は
 /// `history` に足す。
@@ -73,13 +74,14 @@ pub(super) fn fire_part_triggers<'a>(
     (scope, slot, part): (&ActorKey, Slot, PartKey),
     at: TimePoint,
     talk: Option<&TalkWindow<'_>>,
+    binds_on: Option<&BindsOn>,
     draws: &mut Draws<'_>,
     history: &mut CellHistory,
     fired: &mut BTreeSet<ClockKey>,
 ) -> (Vec<&'a LoopAnimation>, CallOutcome, Vec<u32>) {
     let (mut due, mut starts) = (Vec::new(), Vec::new());
     for a in anims.iter().filter(|a| a.has_word()) {
-        state.next_starts_into(a, at, talk, None, &mut starts);
+        state.next_starts_into(a, at, talk, binds_on, &mut starts);
         due.extend(starts.iter().map(|&at| (at, a)));
     }
     due.sort_by_key(|&(at, a)| (at, a.id));
@@ -104,7 +106,7 @@ pub(super) fn fire_part_triggers<'a>(
                     FrameStatus::Pending | FrameStatus::Active(_)
                 )
         });
-        let Some(word) = state.commit(anim, started_at, playing, None) else {
+        let Some(word) = state.commit(anim, started_at, playing, binds_on) else {
             continue;
         };
         if prev.map(|(p, _)| p) != Some(started_at) {
@@ -154,6 +156,7 @@ pub(super) fn judge_part<'a>(
     (scope, slot, part): (&ActorKey, Slot, PartKey),
     (origin, at, open): (TimePoint, TimePoint, bool),
     talk: Option<&TalkWindow<'_>>,
+    binds_on: Option<&BindsOn>,
     draws: &mut Draws<'_>,
     history: &mut CellHistory,
     fired: &mut BTreeSet<ClockKey>,
@@ -170,6 +173,7 @@ pub(super) fn judge_part<'a>(
         who,
         at,
         talk,
+        binds_on,
         draws,
         history,
         fired,

@@ -21,15 +21,18 @@ pub(super) enum Gate {
     Lottery(u32),
     /// `always`（抽選しない・乱数を引かない）。
     Always { laps: Option<NonZeroU32> },
-    /// `runonce`・`periodic`・`talk`（抽選しない・乱数を引かない・着せ替えに依らない）。始めるかは引き金の判定（構えてあれば 1 段目・
+    /// `runonce`・`periodic`・`talk`（抽選しない・乱数を引かない）。始めるかは引き金の判定（構えてあれば 1 段目・
     /// 新しく見えたなら 2 段目）が決める。呼ばれるだけ（`CallOnly`）もここ: 判定は選ばないので自分では
-    /// 始めず、呼ばれて在る時計だけを着せ替えに依らず進める。
+    /// 始めず、呼ばれて在る時計だけを進める。
     Trigger,
-    /// 対象外（`bind+random` で `binds` に無い）。
+    /// 対象外（着せ替えが要る組み合わせか `bind+random` で、`binds` に無い）。
     Off,
 }
 
 pub(super) fn gate(anim: &LoopAnimation, binds: &BindSet) -> Gate {
+    if !anim.dressed(binds) {
+        return Gate::Off;
+    }
     match anim.trigger {
         LoopTrigger::Random { k } => Gate::Lottery(k),
         LoopTrigger::BindRandom { k } if binds.contains(anim.id) => Gate::Lottery(k),
@@ -42,8 +45,26 @@ pub(super) fn gate(anim: &LoopAnimation, binds: &BindSet) -> Gate {
     }
 }
 
+/// 部品 `part` の animation のうち `undressed` が真のものの時計を時刻 `at` で捨てる（`history` に足し、記録を残す）。
+pub(super) fn drop_undressed(
+    clocks: &mut BTreeMap<ClockKey, PartAnim>,
+    anims: &[LoopAnimation],
+    (scope, part): (&ActorKey, PartKey),
+    at: TimePoint,
+    history: &mut CellHistory,
+    undressed: impl Fn(&LoopAnimation) -> bool,
+) {
+    for anim in anims.iter().filter(|a| undressed(a)) {
+        if let Some(prior) = clocks.remove(&(part, anim.id)) {
+            let always = matches!(anim.trigger, LoopTrigger::Always { .. });
+            push_part(history, (part, anim.id), always, Some(prior), at);
+            log_undressed(scope, part, anim.id);
+        }
+    }
+}
+
 /// 着せ替えから外れた再生の時計を捨てた記録。
-pub(super) fn log_undressed(scope: &ActorKey, part: PartKey, animation_id: u32) {
+fn log_undressed(scope: &ActorKey, part: PartKey, animation_id: u32) {
     tracing::info!(
         scope = scope.as_str(),
         part = %Label(part),

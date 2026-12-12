@@ -10,7 +10,8 @@ use super::part_calls::{Draws, advance_anchors, always_start, run_part_calls};
 use super::part_trigger::{fire_part_triggers, judge_part};
 use super::{
     ClockKey, Container, Gate, Look, OriginInputs, PartAnim, PartClocks, Phase, TopOrigin, close,
-    drop_unseen_transient, gate, look, rebuild, sort_by_id, unwrite, write, write_always,
+    drop_undressed, drop_unseen_transient, gate, look, rebuild, sort_by_id, unwrite, write,
+    write_always,
 };
 use crate::calls::CallOutcome;
 use crate::origin::CellHistory;
@@ -27,7 +28,8 @@ impl PartClocks {
     /// `talk`）で `at` まで判定する（新しく見えた部品の `runonce` は `at` で鳴る）。抽選の animation の
     /// 時計は書き換えない（働きのコマが始めた・止めた時計を除く。末尾に着いたコマ・負の番号のコマも、時計を
     /// 移さず・消さずに、出す・出さないだけを決める）。`bind+random` で `binds` に無い animation の
-    /// コマは書かない（時計を消すのは次の `advance`）。`open` が偽なら `advance` と同じく時計を
+    /// コマは書かない（時計を消すのは次の `advance`）。着せ替えが要る組み合わせで `binds` に無いものは、コマを書かず
+    /// 時計もここで捨てる。`open` が偽なら `advance` と同じく時計を
     /// 作らず、回数つきの時計を全部捨てて（3 語の時計は残す）、引き金の状態を隠す。
     ///
     /// 新しく見えた部品の 3 語は、入れ物の前の評価の時刻と `at` の早い方（面に入った作り直しと、前の評価が
@@ -133,6 +135,7 @@ impl PartClocks {
                     who,
                     (origin, at, open),
                     talk,
+                    top.binds_on,
                     &mut draws,
                     history,
                     fired,
@@ -148,7 +151,7 @@ impl PartClocks {
                 shift = shift.then(outcome);
                 for anim in anims {
                     let head = heads.iter().any(|h| h.id == anim.id) || called.contains(&anim.id);
-                    if head || !matches!(gate(anim, binds), Gate::Off) {
+                    if anim.dressed(binds) && (head || !matches!(gate(anim, binds), Gate::Off)) {
                         // 頭のコマをこの評価の絵に載せる（待ちの在る頭は次の刻みが置く）。
                         unwrite(pattern, part, anim.id);
                         put(clocks, pattern, part, anim, now);
@@ -157,6 +160,9 @@ impl PartClocks {
                 return;
             }
             sort_by_id(anims, order);
+            drop_undressed(clocks, anims, (scope, part), at, history, |a| {
+                !a.dressed(binds)
+            });
             // 置くのは `now` の絵なので、周の錨も `now` まで進めてから読む。
             advance_anchors(clocks, part, anims, now);
             // 構えてあった部品の 3 語も刻みと同じく、出来事の時刻まで働きのコマと時刻の順に揃えて判定し、
@@ -175,6 +181,7 @@ impl PartClocks {
                     who,
                     at,
                     talk,
+                    top.binds_on,
                     &mut draws,
                     history,
                     fired,

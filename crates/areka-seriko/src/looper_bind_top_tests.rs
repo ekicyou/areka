@@ -15,10 +15,10 @@ use super::tests::{RngProbe, counting_rng};
 use super::*;
 use crate::test_support::{capture_logs, count, scope, text};
 
-const STOPPED: &str = "bind から外れた ID の再生を停止";
+pub(super) const STOPPED: &str = "bind から外れた ID の再生を停止";
 
 /// 101 を 500ms、102 を 500ms 出して戻る `bind+always`（101 は静止の絵と同じなので欄に載らない）。
-const ALWAYS: &str = "animation5.interval,bind+always\nanimation5.pattern0,overlay,101,0\n\
+pub(super) const ALWAYS: &str = "animation5.interval,bind+always\nanimation5.pattern0,overlay,101,0\n\
      animation5.pattern1,overlay,102,500\nanimation5.pattern2,overlay,101,500\n";
 
 /// 面 0 と面 1 の行がどちらも `lines` の舞台。
@@ -33,13 +33,13 @@ fn faces(lines: &str, binds: &[u32]) -> Stage {
 }
 
 /// 抽選の乱数を `draws` の列にし、引いた回数を読む口を返す。
-fn rig_draws(st: &mut Stage, draws: &[u32]) -> Arc<Mutex<RngProbe>> {
+pub(super) fn rig_draws(st: &mut Stage, draws: &[u32]) -> Arc<Mutex<RngProbe>> {
     let (rng, probe) = counting_rng(draws);
     st.rt.config.rng = rng;
     probe
 }
 
-fn calls(probe: &Arc<Mutex<RngProbe>>) -> usize {
+pub(super) fn calls(probe: &Arc<Mutex<RngProbe>>) -> usize {
     probe.lock().unwrap().calls
 }
 

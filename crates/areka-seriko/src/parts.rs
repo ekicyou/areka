@@ -15,6 +15,9 @@
 //! 取り込んだ絵の子の時計は、評価のとき見えていなければ捨てる（次に見えたら頭から）。面が隠れたときは
 //! [`PartClocks::drop_hidden`] で入れ物 1 つのそれらを全部捨てる。ほかの終わりなしの時計は捨てない。
 //!
+//! 着せ替えが要る組み合わせ（`bind+always` など）は、着せ替えが有効な間だけこの規則で動く: 有効でなければ始めず、
+//! 乱数を引かず、評価のたびに時計を捨てる（[`gate`]）。3 語の起点は、見えた時刻と有効になった時刻の遅い方。
+//!
 //! `runonce`・`periodic`・`talk` も抽選せず乱数も引かない。評価は 2 段: 新しく見えた部品はその 1 段目の
 //! 直後に 2 段目が引き金の状態（[`Armed`]）を構えて判定し、構えてあった（前の評価の終わりに見えていた）
 //! 部品は 1 段目が、働きのコマと開始の時刻の順に揃えて判定する（[`fire_part_triggers`]・遅れた
@@ -72,8 +75,8 @@ use part_walk::{OriginInputs, WalkScratch, rebuild, unwrite};
 #[path = "parts_drop.rs"]
 mod part_drop;
 use part_drop::{
-    Gate, Transient, close, drop_transient_where, drop_unseen_transient, gate, log_replaced,
-    log_undressed,
+    Gate, Transient, close, drop_transient_where, drop_undressed, drop_unseen_transient, gate,
+    log_replaced,
 };
 
 /// animation 1 本の時計。
@@ -429,6 +432,7 @@ impl PartClocks {
                     who,
                     (origin, now, open),
                     talk,
+                    top.binds_on,
                     &mut draws,
                     history,
                     fired,
@@ -436,7 +440,8 @@ impl PartClocks {
                     return;
                 };
                 shift = shift.then(outcome);
-                for anim in heads {
+                // 着せ替えが無効の間に呼ばれた再生は絵に出さない（次の評価が時計を捨てる）。
+                for anim in heads.into_iter().filter(|a| a.dressed(binds)) {
                     // 始まった再生を、開始の時刻からこの刻みまでの経過の分だけ進める。1 段目が書いた
                     // 前の再生のコマは外す＝鳴り直した後は新しい再生の経過だけで決まる。
                     unwrite(pattern, part, anim.id);
@@ -456,15 +461,9 @@ impl PartClocks {
             }
             sort_by_id(anims, order);
             // 着せ替えの種類で有効でないものは抽選せず、時計を消す。
-            for &i in order.iter() {
-                let anim = &anims[i];
-                if matches!(gate(anim, binds), Gate::Off)
-                    && let Some(prior) = clocks.remove(&(part, anim.id))
-                {
-                    push_part(history, (part, anim.id), false, Some(prior), now);
-                    log_undressed(scope, part, anim.id);
-                }
-            }
+            drop_undressed(clocks, anims, (scope, part), now, history, |a| {
+                matches!(gate(a, binds), Gate::Off)
+            });
             advance_anchors(clocks, part, anims, now);
             // 構えてあった部品の 3 語は、ここで開始の時刻の順に働きのコマと揃えて判定する（呼び出しが
             // 止めた・始めた再生を見て決める・一番上と同じ順）。
@@ -480,6 +479,7 @@ impl PartClocks {
                     (scope, slot, part),
                     now,
                     talk,
+                    top.binds_on,
                     &mut draws,
                     history,
                     fired,
@@ -518,6 +518,10 @@ impl PartClocks {
                     // 3 語と呼ばれるだけ: 抽選せず乱数も引かない（始めるかは下の判定か 2 段目）。
                     Gate::Trigger => continue,
                 };
+                // まだ構えていない部品の先の 1 回は 2 段目が鳴らすので、この評価では抽選しない。
+                if anim.once_first && !armed.contains_key(&part) {
+                    continue;
+                }
                 // 境界を跨いだ刻みで再生中でなければ抽選（保っているコマは当たれば捨てる）。
                 // 窓が閉じている間は時計を作らないので抽選もしない。見えない間に終わっていた再生は
                 // 再生中と見なさない（見え直した刻みで抽選に戻る）。

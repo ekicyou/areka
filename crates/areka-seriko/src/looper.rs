@@ -847,6 +847,10 @@ mod bind_tests;
 #[cfg(test)]
 #[path = "looper_bind_top_tests.rs"]
 mod bind_top_tests;
+
+#[cfg(test)]
+#[path = "looper_bind_part_tests.rs"]
+mod bind_part_tests;
 #[cfg(test)]
 #[path = "looper_blink_tests.rs"]
 mod blink_tests;
