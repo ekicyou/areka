@@ -130,6 +130,7 @@ impl LoopRuntime {
                 anims,
                 at,
                 window.as_ref(),
+                binds_on.get(scope),
                 (stopped_always, all, pick_rng, wait_rng),
                 history,
                 work,
@@ -156,6 +157,7 @@ impl LoopRuntime {
                 playback,
                 stopped_always,
                 table,
+                states.current_binds(scope),
                 scope,
                 slot,
                 sid,
@@ -177,11 +179,13 @@ impl LoopRuntime {
             shift = shift.then(top);
             heads.extend(called);
         }
+        // 着せ替えが無効の間に呼ばれた再生は頭のコマを置かず、下の進行で止める。
         heads.retain(|&id| {
-            table
-                .animations(sid)
-                .iter()
-                .any(|a| a.id == id && !matches!(a.trigger, LoopTrigger::Always { .. }))
+            table.animations(sid).iter().any(|a| {
+                a.id == id
+                    && !matches!(a.trigger, LoopTrigger::Always { .. })
+                    && a.dressed(states.current_binds(scope))
+            })
         });
         for anim in table
             .animations(sid)

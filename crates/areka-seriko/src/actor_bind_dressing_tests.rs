@@ -80,6 +80,14 @@ fn frames_of_a_number_dressed_before_and_after_stay_in_the_one_show() {
     }
 }
 
+/// 命令までの間に進んだコマは、命令の前に今の着せ替えで進めてから控える（前の刻みのコマへ戻さない）。
+#[test]
+fn frames_are_kept_as_of_the_fire_time_not_the_last_tick() {
+    let mut rig = playing("bind+sometimes", &[7, 8], 1100);
+    let (_, frames) = command(&mut rig, 1600, &["目", "", "1"]);
+    assert_eq!(frames, [(7, 102), (8, 103)]);
+}
+
 /// 取り込んだ絵のコマも「消えている」の印も、同じ命令の後に元のまま残る。
 #[test]
 fn imported_frames_and_blank_marks_survive_the_same_command() {

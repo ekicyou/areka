@@ -39,7 +39,7 @@ use crate::state::{ScopeStates, Slot};
 use crate::table::LoopAnimation;
 use crate::talk::{TalkFeed, TextRouting};
 use crate::timeline::{FrameStatus, LoopRng, elapsed_since, frame_at};
-use crate::trigger::{Armed, TalkWindow, log_fired};
+use crate::trigger::{Armed, BindsOn, TalkWindow, log_fired};
 
 /// `key` の面の引き金の状態を返す。無ければ `at` を見え始めの時刻として構え（面に入った）、在れば
 /// 窓の開け閉めだけを写す: 閉じたら隠し、開いたら `at` を新しい起点にして現す（`runonce` の印は
@@ -80,7 +80,8 @@ pub(super) fn arm_slot<'a>(
 /// 一番上の 3 語の animation `anims` を開始の時刻の順（同じ時刻は番号の順）に、その時刻までの働きの
 /// コマを当ててから判定し、始まるものを `playback` に入れる（開始の時刻は判定が返した時刻＝`runonce`
 /// は見え始め・`periodic` は周の境目・`talk` は区切りの文字が現れた時刻で、`now` ではない）。`talk` は文字の窓 `talk` が在る
-/// ときだけ判定され、文字の数えはここでは進めない（進めるのは刻みの最後の [`settle_talk`]）。
+/// ときだけ判定され、文字の数えはここでは進めない（進めるのは刻みの最後の [`settle_talk`]）。着せ替えが要る
+/// animation は、控え `binds_on` に在る間だけ、有効になった時刻を起点に含めて判定する。
 ///
 /// 返すのは 3 つ: 始まった（animation, 開始の時刻）の列・当てた働きのコマの結果（[`CallOutcome`]）・
 /// 呼び出しで始まった animation の番号の列。
@@ -111,6 +112,7 @@ pub(super) fn fire_top_triggers<'a>(
     anims: impl Iterator<Item = &'a LoopAnimation>,
     now: TimePoint,
     talk: Option<&TalkWindow<'_>>,
+    binds_on: Option<&BindsOn>,
     (stopped, all, pick, wait): (
         &mut StoppedAlways,
         &'a [LoopAnimation],
@@ -125,7 +127,7 @@ pub(super) fn fire_top_triggers<'a>(
     let TickWork { due, starts, .. } = work;
     due.clear();
     for anim in anims {
-        state.next_starts_into(anim, now, talk, None, starts);
+        state.next_starts_into(anim, now, talk, binds_on, starts);
         due.extend(starts.iter().map(|&at| (at, anim.id)));
     }
     due.sort_unstable();
@@ -160,7 +162,7 @@ pub(super) fn fire_top_triggers<'a>(
                     FrameStatus::Pending | FrameStatus::Active(_)
                 )
         });
-        let Some(word) = state.commit(anim, started_at, playing, None) else {
+        let Some(word) = state.commit(anim, started_at, playing, binds_on) else {
             continue;
         };
         if prev.is_none_or(|p| p.started_at != started_at) {

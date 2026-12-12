@@ -14,7 +14,6 @@ impl LoopAnimation {
     }
 
     /// 着せ替えの条件を満たすか（要らなければ常に真。`BindRandom` は引き金が自分で見るので真）。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn dressed(&self, binds: &BindSet) -> bool {
         !self.needs_bind || binds.contains(self.id)
     }

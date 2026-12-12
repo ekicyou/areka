@@ -34,7 +34,7 @@ fn stage(top: &str, part: &str, binds: &[u32]) -> Stage {
     )
 }
 
-fn bare_stage(shell: &str, binds: &[u32]) -> Stage {
+pub(super) fn bare_stage(shell: &str, binds: &[u32]) -> Stage {
     let mut st = Stage::shell(shell);
     st.states = ScopeStates::new(crate::DefaultBinds::uniform(BindSet::from_ids(
         binds.iter().copied(),
@@ -43,18 +43,27 @@ fn bare_stage(shell: &str, binds: &[u32]) -> Stage {
 }
 
 /// 着せ替え `id` の組み合わせ `interval`（101 → 500ms で 102 を保つ）の行。
-fn anim(id: u32, interval: &str) -> String {
+pub(super) fn anim(id: u32, interval: &str) -> String {
     format!(
         "animation{id}.interval,{interval}\nanimation{id}.pattern0,overlay,101,0\n\
          animation{id}.pattern1,overlay,102,500\n"
     )
 }
 
-/// 着せ替えの合図 1 つ（変わったときだけ作り直す）。
-fn bind(st: &mut Stage, who: &ActorKey, id: u32, on: bool, at: i64) {
-    st.rt.catch_up(who, Slot::Shell, at_ms(at), &mut st.states);
-    if let crate::state::BindApplyOutcome::Changed(_) = st.states.apply_bind(who, id, on) {
-        st.rt.refresh(who, Slot::Shell, at_ms(at), &mut st.states);
+/// 着せ替えの合図 1 つ（変わったときだけ作り直す）。出す指令を返す。
+pub(super) fn bind(
+    st: &mut Stage,
+    who: &ActorKey,
+    id: u32,
+    on: bool,
+    at: i64,
+) -> Option<DisplayCommand> {
+    let caught = st.rt.catch_up(who, Slot::Shell, at_ms(at), &mut st.states);
+    match st.states.apply_bind(who, id, on) {
+        crate::state::BindApplyOutcome::Changed(cmd) => {
+            Some((st.rt.refresh(who, Slot::Shell, at_ms(at), &mut st.states)).unwrap_or(cmd))
+        }
+        _ => caught,
     }
 }
 

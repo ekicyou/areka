@@ -6,7 +6,9 @@ use areka_emo_compose::{BindSet, PatternState};
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
-use super::{Playback, SlotPlayback, log_play_end, push_top, put_top_always, put_visible};
+use super::{
+    Playback, SlotPlayback, log_play_end, push_top, put_top_always, put_visible, top_clock,
+};
 use crate::origin::{CellClock, CellHistory};
 use crate::pace::LapLength;
 use crate::state::Slot;
@@ -167,44 +169,30 @@ pub(super) fn advance_top_plays(
             continue;
         };
 
-        // `always` は周の頭へ戻って続く（末尾でも負の番号でも再生を捨てない）。
-        if matches!(anim.trigger, LoopTrigger::Always { .. }) {
-            // 出来事の時刻で生まれた再生は刻みより僅かに後に始まりうるので 0 で止める。
-            put_top_always(new_pattern, anim, &play.pace, started_at, at);
-            continue;
-        }
-
-        // 進行相の bind 判定: bind 種（`BindRandom`）でありながら現在の
-        // bind 集合に属さない ID は、再生中であっても停止相当（コマ除去＋playback 除去）へ落とす。
-        // 発火ゲート（抽選の `:contains` 判定）と同一述語の鏡映であり、面種にも依らない
-        // （bind 非所属の bind 種はそもそも発火し得ない＝再生が続く根拠が無い）。
-        //
-        // **これが無いと「再生中に外れた」場合にコマが復活する**——状態側の除去
-        // （`commit_bind` の `drop_residual_frames`）は playback を触らないため、
-        // playback が残る限り下の [`frame_at`] が同じコマを置き直す。
-        // `Random`（bind に属さない interval アニメ）はこの判定で外さない。
-        let dropped_by_bind =
-            matches!(anim.trigger, LoopTrigger::BindRandom { .. }) && !binds.contains(anim_id);
-        if dropped_by_bind {
+        // 着せ替えから外れた再生は、繰り返しでも呼び出しで始まったものでも止める。状態側の除去（`commit_bind` の
+        // `drop_residual_frames`）は再生を触らないので、ここで止めないと下の進行が同じコマを置き直す。
+        let undressed = !anim.dressed(binds)
+            || matches!(anim.trigger, LoopTrigger::BindRandom { .. }) && !binds.contains(anim_id);
+        if undressed {
+            let prior = top_clock(anims, anim_id, Some(&play), new_pattern);
+            push_top(history, anim_id, prior, at);
             new_pattern.remove(anim_id);
             if let Some(pb) = playback.get_mut(key) {
                 pb.remove(&anim_id);
             }
-            push_top(
-                history,
-                anim_id,
-                Some(CellClock::Play {
-                    started_at,
-                    pace: play.pace,
-                }),
-                at,
-            );
             tracing::info!(
                 scope = scope.as_str(),
                 slot = ?slot,
                 animation_id = anim_id,
                 "seriko: loop bind から外れた ID の再生を停止（保持コマ除去・bindopt 7.3）"
             );
+            continue;
+        }
+
+        // `always` は周の頭へ戻って続く（末尾でも負の番号でも再生を捨てない）。
+        if matches!(anim.trigger, LoopTrigger::Always { .. }) {
+            // 出来事の時刻で生まれた再生は刻みより僅かに後に始まりうるので 0 で止める。
+            put_top_always(new_pattern, anim, &play.pace, started_at, at);
             continue;
         }
 

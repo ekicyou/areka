@@ -15,15 +15,15 @@
 //! 再抽選対象へ戻る。**再発火の瞬間、残留コマは即時クリアされ**、以降の表示は [`frame_at`] の結果
 //! のみで決まる（表示を直前 PatternState に依存させない・`Pending` 中はエントリなし＝
 //! ベース露出）。surface 切替／Hide は当該 slot の playback を全除去する（PatternState クリアは
-//! ScopeStates 側 apply の責務）。**bind 種（`BindRandom`）の再生中 ID が bind 集合から外れたときは、
-//! 進行相で停止相当（コマ除去＋playback 除去）へ落とす**。発火ゲートは発火を
+//! ScopeStates 側 apply の責務）。**着せ替えが要る animation（組み合わせと `BindRandom`）の再生中 ID が
+//! bind 集合から外れたときは、進行相で停止相当（コマ除去＋playback 除去）へ落とす**。発火ゲートは発火を
 //! 止めるだけで進行を止めないため、これが無いと「再生中に外れた」ID のコマが次 tick で復活する。
 //!
 //! # 抽選の固定消費順
 //!
 //! scope 昇順（`ActorKey` 辞書順）→ Shell → Balloon → animation id 昇順。注入乱数列の消費順が
-//! 一意に定まり、決定論テストが期待値を焼き込める。**bind ゲート不通過（`BindRandom` でその
-//! bindgroup が OFF）のアニメには [`should_fire`] を呼ばない＝乱数を消費しない**。
+//! 一意に定まり、決定論テストが期待値を焼き込める。**bind ゲート不通過（着せ替えが要るのに
+//! その bindgroup が OFF）のアニメには [`should_fire`] を呼ばない＝乱数を消費しない**。
 //!
 //! bind の書込 API（`apply_bind` 等）は一切呼ばない（read-only 参照のみ）。
 
@@ -574,6 +574,7 @@ impl LoopRuntime {
                     anims,
                     now,
                     window.as_ref(),
+                    binds_on.get(scope),
                     (stopped_always, all, pick_rng, wait_rng),
                     history,
                     work,
@@ -601,9 +602,12 @@ impl LoopRuntime {
                     Slot::Balloon => balloon_tables.get(scope).unwrap_or(&empty_balloon_table),
                 };
                 for anim in table.lottery_order(*sid) {
+                    // (a) bind ゲート: 着せ替えが要るもの（組み合わせと BindRandom）は、その bindgroup が ON の
+                    //     ときのみ判定。OFF なら should_fire を呼ばず乱数を消費しない（CRITICAL）。
+                    if !anim.dressed(states.current_binds(scope)) {
+                        continue;
+                    }
                     let key = (scope.clone(), *slot);
-                    // (a) bind ゲート: BindRandom はその bindgroup が ON のときのみ判定。OFF なら
-                    //     should_fire を呼ばず乱数を消費しない（CRITICAL）。Random は無条件。
                     let k = match anim.trigger {
                         LoopTrigger::Random { k } => k,
                         LoopTrigger::BindRandom { k } => {
@@ -713,6 +717,7 @@ impl LoopRuntime {
                     playback,
                     stopped_always,
                     table,
+                    states.current_binds(scope),
                     scope,
                     *slot,
                     *sid,
@@ -839,6 +844,9 @@ mod balloon_tests;
 #[cfg(test)]
 #[path = "looper_bind_tests.rs"]
 mod bind_tests;
+#[cfg(test)]
+#[path = "looper_bind_top_tests.rs"]
+mod bind_top_tests;
 #[cfg(test)]
 #[path = "looper_blink_tests.rs"]
 mod blink_tests;
