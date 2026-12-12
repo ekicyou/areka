@@ -18,7 +18,7 @@
 
 ### Non-Goals
 - 設定の画面・右クリックメニューの項目・台本の `scaling` の指定・補間の質・大きさの変わりのアニメーション。
-- 画面の DPI が変わったときの今の動きの作り直し。
+- 画面の DPI が変わったときの今の動きの作り直し（例外は、合計の上限のためにシェルとバルーンの倍率の変わり方が違うときの標準の位置だけ）。
 - 記憶したバルーンの位置を DPI の違いに合わせて直すこと。
 
 ## Boundary Commitments
@@ -115,7 +115,7 @@ graph TB
 | `crates/areka-placement/src/reseed_scaling.rs` | 表示倍率の変わりで標準の位置を解き直す口（`reseed_for_scaling`）。言葉で決めた位置の材料の一時の取り外しと戻し |
 | `crates/areka-runtime/src/scaling_write.rs` | `ScalingChange`・`ScalingSender`・`write_scaling`（置き場へ書いて、書けたときだけ席へ知らせる）。MCP と `reactor-settings-window` の共通の口 |
 | `crates/areka-runtime/src/frame/rescale.rs` | DPI の相と表示倍率の相が共有する「倍率の変わった窓をそろえる」段（今の `dpi.rs` の第 2 巡を移した物） |
-| `crates/areka-runtime/src/frame/display_scaling.rs` | 表示倍率の相・シェルの差し替えの後の連動の強制の付け替え・合計の上限で下げ始めた記録 |
+| `crates/areka-runtime/src/frame/display_scaling.rs` | 表示倍率の相・シェルの差し替えの後の連動の強制の付け替え・差し替えの後の `StandardSizes` の書き・DPI の相の後の解き直し・合計の上限で下げ始めた記録 |
 | `crates/areka/src/mcp/set_property_scaling.rs` | 2 つの名前の検査と断りの文・答え |
 | 上の各ファイルの兄弟の `*_tests.rs` | 判断の分かれ道ごとの決定論のテスト。組み合わせの筋書きは `crates/areka-runtime/src/frame/display_scaling_scenes_tests.rs` |
 
@@ -145,10 +145,12 @@ graph TB
 | `crates/areka-placement/src/diag.rs` | `PlacementRoute::DisplayScaleChange` |
 | `crates/areka-placement/src/follow/window_move.rs` | `deferral_covers_route` の網羅に 1 腕（919 行なのでほかは足さない） |
 | `crates/areka-runtime/src/frame.rs` | 相を 1 つ挟む・頭の説明の相の数（21 → 22）と並びを直す |
-| `crates/areka-runtime/src/frame/dpi.rs` | 第 2 巡を `rescale.rs` へ移し、呼ぶ |
+| `crates/areka-runtime/src/frame/dpi.rs` | 第 2 巡を `rescale.rs` へ移し、呼ぶ・終わりに `resolve_after_dpi` を呼ぶ |
+| `crates/areka-runtime/src/switch_assets.rs`・`skin_switch.rs` | 差し替える側の採寸の大きさを測り、`SwapFinish` に載せる |
+| `crates/areka-placement/src/script_balloon.rs` の `ScriptBalloonUnsettled` | 仮の標準を比で直す口 |
 | `crates/areka-runtime/src/frame/balloon_offset_follow.rs` | 今の DPI と今の表示倍率の 2 つで付け直す・経路の印を受け取る |
 | `crates/areka-runtime/src/frame/attach.rs` | 装着の直後・最初の表示の前に表示倍率を渡す |
-| `crates/areka-runtime/src/frame/switch.rs` | `finish_shell` から連動の強制の付け替えを呼ぶ（902 行なので呼び出しだけ） |
+| `crates/areka-runtime/src/frame/switch.rs` | `finish_shell` から連動の強制の付け替えを呼ぶ・2 つの後始末の終わりに `StandardSizes` の書きを呼ぶ（902 行なので呼び出しだけ） |
 | `crates/areka-runtime/src/frame/scope_add.rs`・`scope_build.rs` | 裏の採寸は元の大きさを返す。依頼の `measure_dpi` を消す |
 | `crates/areka-runtime/src/frame/scale_notice.rs` | 倍率の記録を、下げ始めた記録にも渡す |
 | `crates/areka-runtime/src/frame/wiring.rs`・`crates/areka-runtime/src/lib.rs` | 通知の受け口と送り口・モジュールの宣言 |
@@ -206,12 +208,23 @@ sequenceDiagram
 2. 席のどれかの窓に `DpiSyncHold` が在れば、取り出さずに次のフレームを起こして戻る。待ちは今の上限（30 フレーム）で必ず終わる。これは値の変わりを 1 フレームの中で全部の窓にそろえるためで、値の変わり始めを待つだけで、絵と窓がずれるフレームは作らない。
 3. 通知を全部取り出して席の `DisplayScaling` に畳む。値が同じなら終わる。
 4. スコープごとに新しい `ScopeZooms` を表示層へ渡す（見えていない物も）。窓の今の DPI で描く倍率の変わるスコープを控える。変わる窓が 1 つも無ければ終わる。
-5. 標準の位置を解き直すスコープを決める: キャラクターかバルーンの描く倍率が変わり、バルーンが利用者にも台本にも動かされておらず、ドラッグの最中でもないもの。そのキャラクターの窓から `BalloonKeywordBase` を外し、在ったことを控える。
-6. 共通の段（`rescale_windows`）に、4 で控えた描く倍率の変わる窓だけを、キャラクターを全部、その後にバルーンの順で通す: 矩形の控え → ずれを比で付け直す → 描き直すか、見えていない窓なら大きさだけ出す → 窓の大きさ → 詰め直しの予約・バルーンの付け直し。経路の印は `DisplayScaleChange`。
-7. 5 で決めたスコープの標準の位置を `StandardSizes` × 新しい描く倍率から解き直し、`BalloonKeywordBase` は在ったスコープにだけ新しい値で戻す。
+5. 標準の位置を解き直すスコープを決める: キャラクターかバルーンの描く倍率が変わり、バルーンを利用者が動かしておらず（`BalloonUserMoved` が無い）、ドラッグの最中でもないもの。台本が置いたバルーンも入る。そのキャラクターの窓から `BalloonKeywordBase` を外し、在ったことを控える。
+6. 共通の段（`rescale_windows`）に、4 で控えた描く倍率の変わる窓だけを、キャラクターを全部、その後にバルーンの順で通す: 矩形の控え → ずれを比で付け直す → 描き直すか、見えていない窓なら大きさだけ出す → 窓の大きさ → 詰め直しの予約。台本のバルーンの付け直し（`reanchor_after_balloon_resize`）は呼ばない。利用者が動かしたバルーンに呼ぶと、比を掛けたずれに標準の差が二重に足され、戻しても元の位置にならない。経路の印は `DisplayScaleChange`。
+7. 5 で決めたスコープの標準の位置を `StandardSizes` × 新しい描く倍率から解き直し、`BalloonKeywordBase` は在ったスコープにだけ新しい値で戻す。台本の面がまだ着地していないスコープ（`ScriptBalloonUnsettled`）は、控えてある仮の標準もキャラクターの窓と同じ比で直す。直さないと、着地の時に古い倍率との差が足される。
 8. 合計の上限で下げ始めた窓を記録する。
 
 後ろの相（鎖の並べ直し・文字の倍率・イベント）は今のまま同じフレームで走る。
+
+### 画面を移ったときの解き直し
+
+DPI の相は今までどおり比で付け直す。その終わりに `resolve_after_dpi` が、次の全部に当たるスコープだけ標準の位置を `reseed_for_scaling` で解き直す。
+
+- そのスコープの窓をこのフレームの DPI の相が処理し、どちらの窓にも `DpiSyncHold` が無い。
+- シェルとバルーンの表示倍率が違う（連携が切で、連動の強制も無い）。
+- キャラクターの窓へ掛ける表示倍率が、今のずれの基準（`OffsetBase` の表示倍率と DPI）のときと、今の DPI とで違う（合計の上限で下げ方が変わった）。
+- バルーンを利用者が動かしておらず、ドラッグの最中でもない。
+
+表示倍率が 100% 以下・連携が入・上限に掛からないときは 3 つ目か 2 つ目に当たらないので、今の DPI の動きのまま。例: 400%・連携が切で DPI 96 → 192 なら、シェルは 4 倍のまま、バルーンは 1 倍 → 2 倍。比だけではずれが −300 のまま残って 300 px 重なるが、解き直して −600 になる。
 
 ### 重なりの扱い（要件 5.10）
 
@@ -267,11 +280,11 @@ sequenceDiagram
 | 5.2 | 同じフレームでそろう | ScalingPhase・RescalePass | 相の中の順 |
 | 5.3 | トーク・アニメーションを止めない | RescalePass | `refresh_scale`（最後の表示の入力を出し直すだけ） |
 | 5.4 | 見えていない物を出さない | RescalePass・presenter | `resize_hidden` |
-| 5.5 | 起動した結果と同じ | StandardSizes・reseed_for_scaling | 相の 5〜7 |
+| 5.5 | 起動した結果と同じ | StandardSizes・reseed_for_scaling・switch_assets | 相の 5〜7 |
 | 5.6 | 戻せば元に戻る | OffsetBase・StandardSizes | 基準から毎回計算する |
 | 5.7 | 描き直しの失敗 | presenter | `refresh_scale` の失敗の道・Error Handling |
 | 5.8 | 変わらない窓は触らない | ScalingPhase | 相の 3・4 |
-| 5.9 | 台本が置いたバルーン | RescalePass | `reanchor_after_balloon_resize` |
+| 5.9 | 台本が置いたバルーン | ScalingPhase・reseed_for_scaling | 相の 5〜7 |
 | 5.10 | 重なり | ScalingPhase | 重なりの扱いの表 |
 | 6.1 | キャラクターの位置 | RescalePass | `reconcile_window_size` |
 | 6.2 | 次の起動の位置（下端） | scope_scaling | 採寸に表示倍率が入る・位置の戻しは今のまま |
@@ -281,7 +294,7 @@ sequenceDiagram
 | 6.6 | 位置の初期化 | reseed・reset_balloon_pos | `resolve_scopes` |
 | 6.7 | 当たり判定 | presenter | `applied` を読み戻す今の作り |
 | 6.8 | `\![move]` の量 | presenter | `applied_ratio` を読み戻す今の作り |
-| 6.9 | DPI の違う画面への移り | DisplayZoom・OffsetBase | 窓の DPI から毎回決める |
+| 6.9 | DPI の違う画面への移り | DisplayZoom・OffsetBase・ScalingPhase | 窓の DPI から毎回決める・`resolve_after_dpi` |
 | 6.10 | 次の起動の位置（下端以外） | persist | 覚えた左上をそのまま使う今の決まり |
 | 6.11 | 記録の無いずれは 100% | persist | 鍵が無ければ `FULL` |
 | 7.1 | `OnShellScaling` | scale_notice | `take_scale_changes` |
@@ -490,6 +503,9 @@ pub fn reseed_for_scaling(world: &mut World, seat: GhostSeatId, scopes: &BTreeSe
 
 - 起動は採寸した大きさで標準の位置を解き、後で表示された面の大きさが違っても解き直さない。窓の今の大きさから解くと起動と違う位置になるので、解いたときの元の大きさを覚えて使う（5.5・5.6）。
 - 書く所: 窓を作る時（採寸の値）・`reinstall_balloon`（窓の `NativeExtent`）・言葉で決めた位置の 1 回の解き直し（窓の `NativeExtent`）・後から足す窓を作る時（採寸の値）。`reseed_for_scaling` は、`reinstall_balloon` から `StandardSizes` の書きを除いた内側の口（`install_balloon`）で据えるので、書き換えない。
+- シェルかバルーンを差し替えたときは、後始末の終わりに、差し替えた側の `StandardSizes` を新しい絵の採寸の大きさ（キャラクターは起動と同じ既定の面・バルーンは面 0）で書く。`reinstall_balloon` が書いた値（今出している面）より後に書く。差し替えでは標準の位置が解き直されないことがあり（バルーンの `windowposition` と作者の DPI が前と同じ場合）、解き直されても今出している面の大きさで解くので、書かないと次の値の変わりが起動した結果と合わない。差し替えた時点の位置は今のまま変えない。
+- 採寸の大きさは、資産を組む裏のスレッド（`switch_assets.rs` の `build_swap`）が、起動と同じ面の選び方で測って `SwapFinish` に載せる。測れなかったスコープは窓の `NativeExtent` で代える。
+- 「バルーン位置初期化」は今出している面の大きさで解くので、その大きさを材料に保つ（起動の採寸の面と大きさが違うと、起動した結果とは合わない。要件 5.5 の例外）。
 - 言葉で決めた位置は「キャラクターの最初の大きさの変わり」を合図に 1 回解き直す。表示倍率の変わりがその合図を使い切らないよう、相が材料を先に外し、まだ使われていなかったスコープにだけ戻す。
 - `reseed_for_scaling` は `resolve_standard_scopes` と同じ層（descript と台本の値）で解き、`scopes` に入らないスコープのバルーンには触らない。
 - `resolve_scopes` の中の k は `scope_scaling` に替える。`reset_pos`・`reset_balloon_pos`・シェルとバルーンの差し替えは、今と同じ呼び方で表示倍率が入る。
@@ -525,10 +541,11 @@ pub fn seat_scaling_sender(world: &World, seat: GhostSeatId) -> ScalingSender;
 pub(super) struct RescaleWindow { pub window: Entity, pub scope: usize, pub kind: GhostWindowKind }
 
 /// 倍率の変わった窓の、ずれ・絵・大きさ・位置をそろえる。
-pub(super) fn rescale_windows<S: ScaleReportSource>(source: &mut S, seat: GhostSeatId, world: &mut World, windows: &[RescaleWindow], route: PlacementRoute);
+/// `reanchor_script` は、台本が置いたバルーンを大きさの変わりで付け直すか（DPI の相は true・表示倍率の相は false）。
+pub(super) fn rescale_windows<S: ScaleReportSource>(source: &mut S, seat: GhostSeatId, world: &mut World, windows: &[RescaleWindow], route: PlacementRoute, reanchor_script: bool);
 ```
 
-- 中身は今の `dpi.rs` の第 2 巡（矩形の控えから `converge_balloon_after_skipped_write` まで）を、順も中身も変えずに移した物。`PlacementRoute` だけを引数にする。DPI の相の振る舞いは変わらない。
+- 中身は今の `dpi.rs` の第 2 巡（矩形の控えから `converge_balloon_after_skipped_write` まで）を、順も中身も変えずに移した物。`PlacementRoute` と `reanchor_script` だけを引数にする。DPI の相の振る舞いは変わらない。
 - `PlacementRoute::DisplayScaleChange` は、`DpiReproject` と同じ扱い（システムによる付け直し・整合待ちの対象）にする。記録で原因を見分けるための値で、判断は分けない。
 - 表示倍率の相は、下の `ZoomSource` を包んだ報告源（見えている target は `refresh_scale`、見えていない target は `resize_hidden`）を渡す。DPI の相は今までどおり表示層をそのまま渡す。
 
@@ -548,11 +565,13 @@ pub trait ZoomSource: ScaleReportSource {
 pub(super) fn run_display_scaling_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World);
 /// シェルの差し替えの後、連動の強制を読み直し、差し替えていないバルーンの倍率を合わせる。
 pub(super) fn relink_after_shell_switch<S: ZoomSource>(source: &mut S, seat: GhostSeatId, world: &mut World, forced: BalloonSyncScale);
+/// DPI の相の終わりに、シェルとバルーンの掛ける表示倍率の変わり方が違ったスコープの標準の位置を解き直す。
+pub(super) fn resolve_after_dpi(seat: GhostSeatId, world: &mut World, handled: &BTreeSet<usize>);
 /// 合計の上限で下げ始めた窓を 1 回ずつ記録する。
 pub(super) fn note_capped(capped: &mut BTreeSet<TargetId>, seat: GhostSeatId, world: &World, shown: &[(TargetId, DisplayZoom, u32)]);
 ```
 
-- `relink_after_shell_switch` は `finish_shell` の中で、新しいシェルの窓の大きさを合わせた後・`apply_shell_descript` の前に呼ぶ。バルーンの大きさが決まってから標準の位置を解くため。倍率の変わったバルーンのイベントは表示層の記録から 1 回送られる（7.7）。
+- `relink_after_shell_switch` は `finish_shell` の中で、新しいシェルの窓の大きさを合わせた後・`apply_shell_descript` の前に呼ぶ。バルーンの大きさが決まってから標準の位置を解くため。台本のバルーンの付け直しは呼ばない（続く `apply_shell_descript` が解く）。倍率の変わったバルーンのイベントは表示層の記録から 1 回送られる（7.7）。
 - `note_capped` は表示倍率の相の終わりと、倍率の記録を取り出す相（`scale_notice`）から呼ぶ。`capped` は `RuntimeWiring` が持つ target の集合で、下げ始めに入り、下げなくなったら出る。毎フレームは走らない。
 - 決定論のテストから走らせるため、今の `FrameHarness` にこの相の口を足す。
 
@@ -635,11 +654,11 @@ pub(super) fn check_scaling(key: ScalingKey, layer: Layer, value: &str) -> Resul
 7. `merge_scope`（6.11）: 鍵なしは 100%・上限の前の％で比べること・読めない値。
 
 ### 筋書き（`FrameHarness`・偽の表示層）
-1. **変えた結果と起動した結果の一致（8.4）**: 作者の基準の DPI がシェルとバルーンで違う場合・連携が切の場合・採寸と表示で面の大きさが違う場合・言葉で決めた位置・DPI 144。窓の大きさとバルーンの相対の位置が一致する。
-2. 変えてから戻すと、大きさと位置が 1 px も変わらない（標準・ドラッグ・台本の 3 種）。
+1. **変えた結果と起動した結果の一致（8.4）**: 作者の基準の DPI がシェルとバルーンで違う場合・連携が切の場合・採寸と表示で面の大きさが違う場合・言葉で決めた位置・DPI 144・大きさの違うバルーンかシェルへ差し替えた後（`windowposition` が同じ場合を含む）。窓の大きさとバルーンの相対の位置が一致する。
+2. 変えてから戻すと、大きさと位置が 1 px も変わらない（標準・ドラッグ・台本・台本が置いた後に利用者がずらした物の 4 種を、連携の入と切で）。台本の「左に接する」が、連携が切でも隙間なく保たれる。台本の面が着地する前の変わり。
 3. 見えていないシェルとバルーン: 出さない・窓の大きさが後の相で戻らない・出したときに新しい倍率・隠れている間に変えてから DPI の違う画面で出す・隠れたシェルの差し替え。
 4. 差し替え（ずらしたバルーンが在る 150% でのシェルの差し替えを、台本の値の有り無しで 1 つずつ）・後から足す窓・裏で測る途中の値の変わり・整合待ちの途中の値の変わり・2 つの席の独立。
-5. 隣り合う 2 体の詰め・下端の中央の保ち・次の起動の位置。
+5. 隣り合う 2 体の詰め・下端の中央の保ち・次の起動の位置・400% と連携の切で DPI 96 → 192 → 96 と移ったときの標準のバルーン（利用者がずらした物は比だけ）・上限に掛からない移りが今の DPI の動きと同じこと。
 6. イベント（8.5）: シェルとバルーンの 1 回ずつ・連携だけの変わりでシェルに送らない・見えていないバルーンは表示の時・起動と差し替えた側では送らない・強制の有無が変わったバルーンに 1 回・同じ値で送らない。
 
 ### 実機の確かめ（9.1〜9.3）
@@ -652,14 +671,17 @@ pub(super) fn check_scaling(key: ScalingKey, layer: Layer, value: &str) -> Resul
 - 網羅台帳: `scaling` の 2 行・`OnShellScaling`・`OnBalloonScaling` の 2 行・`balloon.syncscale` の 4 行。
 - 「ぱすた開発」セッションへの知らせと、`reactor-settings-window` の brief への書き添えは、実装の最後に行う。
 
-## Open Questions
+## 決めた分かれ道
 
-設計討議で決める物。設計は「仮に置いた答え」で書いてある。
+開発者が承認した決め。選ばなかった案は `research.md` の 15 章。
 
-| # | 問い | 仮に置いた答え | 根拠 |
-|---|---|---|---|
-| 1 | 画面を移った後に標準のバルーンの大きさを変えると、1 px 動くことがある。画面の移りは比で丸め、表示倍率の変わりは標準の位置を解き直すため。要件 5.5（起動と同じ）と 5.6（戻せば同じ）のどちらを優先するか | 5.5 を優先。描く倍率が変わらない窓は解き直さない | `offset_space.rs:195-233` は比で丸め、`reseed.rs` は作者の値から解く |
-| 2 | ずらした量に添えて覚える表示倍率は、上限で下げる前か後か | 下げる前。要件討議の申し送り（下げた後を先に検討）とは逆 | Data Models の例 |
-| 3 | 見えていない窓の大きさを、値の変わりの時に先に変えるか | 変える。DPI の変わりの道（次の表示まで古い大きさ）とは違う | 要件 5.5 は見えていないシェルの窓の大きさを除いていない |
-| 4 | DPI の整合待ちの間に値が変わったとき、全部の窓の待ちが解けるまで値の変わりを始めない | 始めない（最大 30 フレーム） | 窓ごとに違うフレームで変わると標準の位置を 1 度に解けない |
-| 5 | `balloon.alignment` が `none` の左右の側は、解き直すと窓の今居る画面の作業領域で決まる。起動の後に別の画面へ動かしたキャラクターでは、値を変えたときに側が替わりうる | 今の位置の初期化と同じ決まりに従う | `reseed.rs:310-332` は窓の居る画面の作業領域と、並べたときの仮の x から側を決める |
+| # | 決め | 効く所 |
+|---|---|---|
+| 1 | 台本が置いたバルーンは、利用者が動かしていなければ台本の値を入れた層で標準の位置を解き直し、利用者が動かしていれば比だけを掛ける | 相の 5〜7・要件 5.9 |
+| 2 | 「起動し直した位置」と「元に戻した位置」が食い違うときは、起動し直した位置を取る。シェルかバルーンを差し替えたら、新しい絵の採寸の大きさを標準の位置の材料にする。「バルーン位置初期化」の後だけは、初期化した位置の大きさを材料に保つ | StandardSizes・要件 5.5・5.6 |
+| 3 | 画面を移ってシェルとバルーンの掛ける表示倍率の変わり方が違うとき、利用者が動かしていないバルーンの標準の位置を解き直す | DPI の相の後の解き直し・要件 6.9 |
+| 4 | ずらした量に添えて覚える表示倍率は、合計の上限で下げる前の％ | Data Models |
+| 5 | 見えていない窓の大きさは、値の変わりの時に先に変える（絵とイベントは次に表示する時） | `resize_hidden` |
+| 6 | DPI の整合待ちの間に届いた値は、席の全部の窓の待ちが解けるまで始めない（最大 30 フレーム） | 相の 2 |
+| 7 | `balloon.alignment` が `none` の左右の側は、値の変わりでも「バルーン位置初期化」と同じ決まりで、今居る画面から決める（側が替わることがある） | `resolve_scopes` |
+| 8 | DPI の相で、台本が置いて利用者がずらしたバルーンに大きさの差が二重に足される今の不具合は、ここでは直さない（`balloon-dpi-switch-redraw` の件 2） | `rescale_windows` の引数 |
