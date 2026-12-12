@@ -28,7 +28,7 @@
   - _Requirements: 12.4, 15.7_
 
 - [ ] 2. 純粋な層（姿の関数・値の読み・区間・行の鍵・余白の幅）
-- [ ] 2.1 経過から字の姿を返す関数を作る
+- [x] 2.1 経過から字の姿を返す関数を作る
   - 動きの種類（跳ねる・揺れる・テストだけの `Probe`）と長さの型、姿の型（横と縦のずれは字の大きさに対する割合・傾きは度で時計回りが正）、種類と経過から姿を返す 1 つの関数を、設計の式のとおり置く
   - 端を 0 にする判断は種類を見ずに 1 か所で行い、後から足す種類にも同じに効く
   - U2（両端 0・真ん中で 3 割・前半は増え後半は減る・最初の山が 12〜15 度で右・4 つの山が順に小さい・同じ入力で同じ値）と、`Probe` の両端 0 が、較正を赤にしてから緑
@@ -239,3 +239,4 @@
 ## Implementation Notes
 
 - 1.1: `actor_present.rs` は 966 行（この spec の差し引き +5・残り 10 行）。足りなくなったら `reveal_motion_tests` の宣言 3 行を `actor_fade_tests.rs` へ移せる（`actor_scroll_fade_tests.rs` と同じ形）。`margin` は `actor::present` の中の非公開のモジュールなので、`surface.rs` などから `Margin` を使うタスクは `pub(super) mod margin;` と `actor.rs` からの再公開に変える（行は増えない・`lib.rs` に触らない）。
+- 2.1 の較正: 端を 0 にする 1 行を外す → `ends_are_zero_for_every_kind`・`zero_length_is_zero_pose` が赤。`swing` の符号を逆にする → `swing_first_peak_is_clockwise_and_four_peaks_shrink` が赤。
