@@ -194,7 +194,7 @@ pub(super) fn status(rig: &SwitchRig, seat: GhostSeatId) -> StatusQueryReply {
 }
 
 /// 台詞の時計を進めながら、`seats` の全員が選択肢の答えを待つまで回す。
-fn until_choosing(rig: &SwitchRig, seats: &[GhostSeatId]) -> bool {
+pub(super) fn until_choosing(rig: &SwitchRig, seats: &[GhostSeatId]) -> bool {
     let mut at = dola::now();
     rig.wait_for(|| {
         at = at + TimeSpan::from_millis(100);

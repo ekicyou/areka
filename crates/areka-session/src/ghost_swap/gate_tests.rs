@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::mem::ManuallyDrop;
 use std::sync::MutexGuard;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use areka_kanade::talk::{StartKind, StartTalk, TalkId};
 use dola::TimePoint;
@@ -17,10 +18,33 @@ use crate::seat_roster::tests::seats;
 
 thread_local! {
     static WAKES: Cell<usize> = const { Cell::new(0) };
+    /// [`watched_clock`] を最後に読んだスレッドの、足場ごとの控え。
+    static SHARED: RefCell<Option<Arc<AtomicUsize>>> = const { RefCell::new(None) };
 }
 
 fn count_wake() {
     WAKES.with(|w| w.set(w.get() + 1));
+    let _ = SHARED.try_with(|shared| {
+        if let Some(wakes) = &*shared.borrow() {
+            wakes.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+}
+
+/// `now` を読む時計と、その時計を読む門（dispatcher のスレッドに在る物も）が刻みを起こした数。
+///
+/// 門は起こす前に同じスレッドで時計を読むので、並んで走るほかのテストの起こしは数に入らない。
+pub(in crate::ghost_swap) fn watched_clock(
+    now: &Arc<Mutex<TimePoint>>,
+) -> (TalkClock, Arc<AtomicUsize>) {
+    let _ = areka_actor::install_delivery_hook(count_wake);
+    let wakes = Arc::<AtomicUsize>::default();
+    let (now, shared) = (Arc::clone(now), Arc::clone(&wakes));
+    let clock = TalkClock::new(Arc::new(move || {
+        SHARED.with(|s| *s.borrow_mut() = Some(Arc::clone(&shared)));
+        *now.lock().expect("時計")
+    }));
+    (clock, wakes)
 }
 
 /// `f` の間に、このスレッドが刻みを起こした数と記録。

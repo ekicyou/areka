@@ -386,6 +386,10 @@ mod operation_tests;
 mod rebind_tests;
 
 #[cfg(test)]
+#[path = "switch_flow_tests.rs"]
+mod switch_flow_tests;
+
+#[cfg(test)]
 #[path = "vacancy_tests.rs"]
 mod vacancy_tests;
 
