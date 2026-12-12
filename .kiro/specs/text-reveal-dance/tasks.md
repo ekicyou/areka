@@ -88,7 +88,7 @@
   - _Requirements: 4.12, 4.13, 9.1, 11.1, 11.2, 11.4, 11.5, 13.1, 13.2, 13.3, 13.5_
 
 - [ ] 4. 描き（枠分け・焼き分け・姿つきの置き方・中身の範囲）
-- [ ] 4.1 字の枠を測り、重ならない字を同じ絵へ割り当てる
+- [x] 4.1 字の枠を測り、重ならない字を同じ絵へ割り当てる
   - 動いている字の枠を、行の中の向きは「送りの幅と測ったインクの和に 1 物理ピクセル」（色つきの字は両側へさらに字の大きさの半分）、直交する向きは行の範囲の全部で作る。インクは、今の受け手の追加の 1 回の走査の中で、描くときと同じ縦書きの回転と寄せを掛けて測る。測れないときは記録を残して失敗を返す。字ごとの見分けの筆は引数で受け取り、ここのテストは自分で差す
   - 番号の順に、枠が重ならない最初の絵へ入れ、無ければ 1 枚足す。枠だけから決まり、姿を見ない
   - 枠分けの表のテスト（重ならない・隣だけ重なる・3 枚要る）と、実 GPU で斜体・はみ出す書体・縦書き・絵文字の、描いたインクが全部枠に入るテストが緑。枠を送りの幅だけにすると赤
@@ -251,3 +251,6 @@
 - 3.1 の申し送り: 4.2 まで、動いている字は定位置に不透明で描かれる（薄れも掛からない）。
 - 3.2 の較正: 姿がほぼ 0 の字を途中でないとする → `an_opaque_motion_wakes_every_frame_even_where_its_pose_is_zero`、`gate_time` の隠れた場所の条件を外す → `a_hidden_balloon_wakes_nothing_for_its_moving_glyphs`・`a_box_taken_off_the_screen_wakes_nothing_for_its_moving_glyphs`、描き手が在るかの条件を外す → `a_collapsed_region_wakes_nothing_for_its_moving_glyphs`、消しても区間を残す → `clearing_moving_glyphs_removes_them_at_once_and_wakes_nothing`・`the_next_talk_wakes_nothing_for_the_motions_of_the_previous_one`、起点の知らせを当てない → `a_moved_talk_origin_moves_the_pose_and_the_wake`、`finish_fades` を空にする → `finishing_puts_every_arrived_glyph_at_home_on_the_next_frame`、探す範囲を片方の長さだけにする／押し出しの行を数えない → `fading_moving_and_scrolled_out_text_wakes_until_the_last_of_the_three_ends` が赤。
 - 3.2 の申し送り: 落ち着いた回の `line_records` は +1 で固定した。4.2 の焼き分けも 1 回と数える。
+- 4.1 の較正（実 GPU・机を取って走った）: 枠を送りの幅だけにする／測りに縦書きの回転を掛けない／寄せを掛けない → `the_drawn_ink_of_every_glyph_stays_inside_its_cell` が赤（枠を送りの幅だけにすると `a_cell_covers_the_advance_and_the_ink_across_the_whole_line` も赤）。色つきの字の半字分の広げは、外しても画素のテストは緑のままで、表のテストだけが赤になる。
+- 4.1 の申し送り（4.2）: `MarkedGlyph::advance` は `LineDraw::origin` を含める。寄せの在る行では、DirectWrite の位置（線が従う）と `PositionedGlyph::inline_pos`（印が従う）の和を渡す。`glyph_pictures` は色つきの字の有無も返すので、`bake_split` の `draws_bitmap_glyphs` の呼び出しと入れ替えて走査を 1 回に保つ。
+- `viewbox_draw_underline_tests.rs` は 999 行。足すときはファイルを分ける。
