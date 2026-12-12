@@ -3,6 +3,7 @@
 pub mod board;
 mod director;
 pub(crate) mod gate;
+mod memory;
 pub(crate) mod windows;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -15,6 +16,7 @@ use wintf::ecs::world::TickWaker;
 
 use crate::seat_closing::{is_closing, refusal_all};
 use board::{Board, GateKey, Mode};
+pub use memory::{read_remembered, set_remembered};
 
 /// 交代モードの置き場（ゴーストごとの門と状態機械を分け合う）。
 #[derive(Resource)]
@@ -71,6 +73,7 @@ pub fn toggle(world: &mut World, operated: GhostSeatId) -> bool {
     };
     match entered {
         Ok(entered) => {
+            memory::remember(world, entered);
             TickWaker::new().wake();
             entered
         }

@@ -355,7 +355,11 @@ pub fn pick_index(n: usize) -> usize {
 
 /// `scope` の記憶ファイルを実 fs から直接読み、`key` の値を拾う（アクター不在の起動前用）。
 /// 読めなければ無し（`load_scope` が不在・読取失敗を空へ縮退し、失敗は warn を残す）。
-fn read_last(scope: PersistScope, roots: &ScopeRoots, key: PersistKey) -> Option<String> {
+pub(crate) fn read_last(
+    scope: PersistScope,
+    roots: &ScopeRoots,
+    key: PersistKey,
+) -> Option<String> {
     load_scope(scope, roots, &fs_backend())
         .into_iter()
         .find_map(|(k, v)| (k == key).then_some(v))
@@ -452,7 +456,7 @@ pub(crate) fn decide_boot_shell(
     alias(None)
 }
 
-fn app_roots(app_profile_dir: &Path) -> ScopeRoots {
+pub(crate) fn app_roots(app_profile_dir: &Path) -> ScopeRoots {
     ScopeRoots {
         app: Some(app_profile_dir.to_path_buf()),
         ..ScopeRoots::default()

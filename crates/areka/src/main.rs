@@ -506,7 +506,7 @@ fn first_boot_origin(halted: Option<String>) -> areka_kanade::BootOrigin {
 /// 起動の席として据える（`GhostSeats`）。席の決めは起動の文脈の起動の決め（`startup`）。作り口は [`install_boot_context`] が先に据えている。
 ///
 /// 起こす前（ゴーストの実行系がまだ 1 つも無い時点）に、起こすゴーストを名簿へ加える（起動中の印に
-/// 載る・argv で始まったプロセスは名簿が書かない）。席を据えるとき（`seat_session`）に名簿の項目へ結ぶ。
+/// 載る・argv で始まったプロセスは名簿が書かない）。覚えていた交代モードもこの時点で据える。席を据えるとき（`seat_session`）に名簿の項目へ結ぶ。
 fn boot_first_ghost(
     world: &mut World,
     cfg: &areka_session::boot_config::ConfigInputs,
@@ -515,7 +515,7 @@ fn boot_first_ghost(
     ghost: &areka_session::boot_resolve::GhostDecision,
     balloon: &areka_session::boot_resolve::BalloonDecision,
 ) -> std::result::Result<areka_placement::seat::GhostSeatId, areka_sylphya::PersistFailure> {
-    use areka_session::{boot_config, boot_resolve, ghost_session, seat_roster};
+    use areka_session::{boot_config, boot_resolve, ghost_session, ghost_swap, seat_roster};
     let (argv_session, startup) = match world.get_resource::<boot_config::BootContext>() {
         Some(ctx) => (ctx.argv_session, Some(ctx.startup.clone())),
         None => {
@@ -529,6 +529,10 @@ fn boot_first_ghost(
     let folder = boot_resolve::running_folder(ghost);
     // 書けなければゴーストを起こさない（`main` が起動を止める）。
     seat_roster::try_update(world, |roster, dir| roster.add(dir, &folder))?;
+    let swap_mode = world
+        .get_resource::<boot_config::BootContext>()
+        .is_some_and(|ctx| ghost_swap::read_remembered(&ctx.app_profile_dir));
+    ghost_swap::set_remembered(world, swap_mode);
     let inputs = (world.non_send::<ghost_session::GhostBootInputsSource>().0)(cfg, origin);
     let session = ghost_session::boot_ghost(world, inputs, descript, ghost, balloon);
     // LogSink へ倒れたら、このプロセスは終わり方によらず印を残す。帰結を 1 件だけ記録する（倒れた先の

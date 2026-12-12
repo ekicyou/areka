@@ -798,6 +798,8 @@ impl MouseWiring { pub fn set_muted(&mut self, muted: bool); }
 | 放す相手の実行系が無い | 再生されない（門が落ちて鍵が退く） | `ghost_swap_release_undelivered`（warn） |
 | 隠した席のマウスの知らせ | 捨てる | `mouse_muted`（trace） |
 | 入り切りの記憶を書けない | 今の書き手の失敗の道（告知して終わる） | 今の記録 |
+| 入り切りの記憶が知らない値 | 切として起きる | `ghost_swap_memory_unknown`（warn） |
+| 記憶を使えない・書かない走り | 今の状態のまま進む | `ghost_swap_memory_unused`（warn）・`ghost_swap_memory_unwritten`（debug） |
 | 番が来ているが塞がっている | 待つ | `ghost_swap_turn_blocked`（理由が変わった時だけ・debug） |
 
 ### Monitoring
