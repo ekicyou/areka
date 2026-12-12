@@ -21,8 +21,8 @@ use crate::look::{StyleId, StyleTable, TextLook};
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::{TextItem, TextLayerState};
 use crate::surface::TextSurface;
-use crate::viewbox::PxRect;
 use crate::viewbox::test_support::layout_canvas;
+use crate::viewbox::{GlyphPose, PxRect};
 use crate::writing::WritingMode;
 use areka_parsers::balloon::{
     BalloonModel, Font, FontColor, Origin, ValidRect, WindowPosition, WordWrapPoint,
@@ -157,6 +157,81 @@ pub(super) fn build(
     let (lines, canvas) = layout_canvas(items, region, mode, font_height);
     let window = LayoutEngine::visible_window(&lines, region, mode);
     (canvas, window)
+}
+
+/// 読み戻しの画素（BGRA の 4 成分ずつ）。
+pub(crate) fn floats(bytes: &[u8]) -> Vec<[f32; 4]> {
+    let pixels = bytes.as_chunks::<4>().0.iter();
+    pixels.map(|p| p.map(f32::from)).collect()
+}
+
+/// `slack` 階調より離れた画素の数と、離れの最大。
+pub(crate) fn apart(want: &[[f32; 4]], got: &[[f32; 4]], slack: f32) -> (usize, f32) {
+    assert_eq!(want.len(), got.len(), "同じ寸の画素");
+    let off = want.iter().zip(got).map(|(a, b)| {
+        let each = a.iter().zip(b).map(|(a, b)| (a - b).abs());
+        each.fold(0.0f32, f32::max)
+    });
+    off.fold((0, 0.0), |(n, most), d| {
+        (n + usize::from(d > slack), most.max(d))
+    })
+}
+
+/// 寸 `size` の定位置の字の絵 `home` を、的の物理ピクセルの姿 `pose` のとおり動かして `canvas` に重ねる
+/// （ずれだけなら整数へ丸め、傾きがあれば中心のまわりに回して線形に補う。D2D を使わない期待の画素）。
+pub(crate) fn lay_posed(
+    canvas: &mut [[f32; 4]],
+    home: &[[f32; 4]],
+    size: (u32, u32),
+    pose: &GlyphPose,
+    opacity: f32,
+) {
+    let at = |x: i32, y: i32| {
+        let inside = x >= 0 && y >= 0 && x < size.0 as i32 && y < size.1 as i32;
+        if inside {
+            home[(y as u32 * size.0 + x as u32) as usize]
+        } else {
+            [0.0; 4]
+        }
+    };
+    let ((dx, dy), (cx, cy)) = (pose.offset, pose.center);
+    let turn = (pose.tilt as f64).to_radians();
+    // 回しても中心からの遠さは変わらないので、届きうる所だけを見る。
+    let far = (0..).zip(home).filter(|(_, p)| p[3] > 0.0).map(|(i, _)| {
+        let (x, y) = ((i % size.0) as f32, (i / size.0) as f32);
+        (x + 0.5 - cx).hypot(y + 0.5 - cy) + 2.0
+    });
+    let far = far.fold(0.0, f32::max);
+    let span = |middle: f32, end: u32| {
+        (middle - far).max(0.0) as i32..((middle + far).ceil().max(0.0) as i32).min(end as i32)
+    };
+    for y in span(cy + dy, size.1) {
+        for x in span(cx + dx, size.0) {
+            let source = if pose.tilt == 0.0 {
+                at(x - dx.round() as i32, y - dy.round() as i32)
+            } else {
+                let px = (x as f32 + 0.5 - cx - dx) as f64;
+                let py = (y as f32 + 0.5 - cy - dy) as f64;
+                let sx = px * turn.cos() + py * turn.sin() + cx as f64 - 0.5;
+                let sy = py * turn.cos() - px * turn.sin() + cy as f64 - 0.5;
+                let (left, top) = (sx.floor(), sy.floor());
+                let (fx, fy) = ((sx - left) as f32, (sy - top) as f32);
+                let (left, top) = (left as i32, top as i32);
+                let corners = [
+                    (at(left, top), (1.0 - fx) * (1.0 - fy)),
+                    (at(left + 1, top), fx * (1.0 - fy)),
+                    (at(left, top + 1), (1.0 - fx) * fy),
+                    (at(left + 1, top + 1), fx * fy),
+                ];
+                std::array::from_fn(|c| corners.iter().map(|(p, w)| p[c] * w).sum())
+            };
+            let under = &mut canvas[(y as u32 * size.0 + x as u32) as usize];
+            let cover = source[3] / 255.0 * opacity;
+            for (u, s) in under.iter_mut().zip(source) {
+                *u = s * opacity + *u * (1.0 - cover);
+            }
+        }
+    }
 }
 
 /// 非透明ピクセル数（BGRA 密配列の α≠0）。

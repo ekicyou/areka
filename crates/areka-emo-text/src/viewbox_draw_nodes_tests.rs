@@ -72,6 +72,7 @@ impl Fixture {
             called.borrow_mut().push(index);
             Ok(RecordedLine {
                 list: list.clone(),
+                content: lines.iter().find(|l| l.index == index).unwrap().range,
                 range_independent: independent(index),
             })
         };
@@ -237,6 +238,40 @@ fn line_nodes_carry_nearest_content_at_zero_offset_without_hit() {
             f.world.get::<ChildOf>(*e).map(|c| c.parent()),
             Some(f.scroll)
         );
+    }
+}
+
+/// 描く範囲は記録の答えのとおりで、行の範囲より広くなっても、次の記録で縮んでも付いていく。
+#[test]
+fn the_drawn_range_follows_every_record_not_the_line_range() {
+    let mut f = Fixture::new();
+    let drawn = |f: &Fixture| {
+        let line = f.children()[0];
+        let r = f.world.get::<VisualDrawContent>(line).unwrap().local_aabb.0;
+        [r.left, r.top, r.right, r.bottom]
+    };
+    for (text, content) in [
+        ("あ", (-7, -13, 210, 25)),
+        ("い", (-3, -4, 200, 20)),
+        ("う", (0, 0, 200, 20)),
+    ] {
+        let list = f.list();
+        let (left, top, right, bottom) = content;
+        f.nodes
+            .sync(&mut f.world, (0, 0), &[spec(0, text)], &mut |_| {
+                Ok(RecordedLine {
+                    list: list.clone(),
+                    content: PxRect {
+                        left,
+                        top,
+                        right,
+                        bottom,
+                    },
+                    range_independent: true,
+                })
+            })
+            .unwrap();
+        assert_eq!(drawn(&f), [left, top, right, bottom].map(|v| v as f32));
     }
 }
 

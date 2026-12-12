@@ -279,6 +279,7 @@ impl ViewboxExecutor {
         list.close().map_err(device_err("Close(行の記録)"))?;
         Ok(RecordedLine {
             list,
+            content: range,
             range_independent: !has_image && !bitmap_faces,
         })
     }

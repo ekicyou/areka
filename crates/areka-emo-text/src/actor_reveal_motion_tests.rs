@@ -32,6 +32,9 @@ use crate::reveal_motion::{Motion, MotionKind};
 use crate::state::TextLayerConfig;
 use crate::viewbox::{GlyphPose, LineGlyphFade, PosedGlyph};
 
+#[path = "actor_reveal_motion_range_tests.rs"]
+mod range_tests;
+
 /// 既定の字の大きさ（[`balloon_model`] の書体）。
 const SIZE: f32 = 20.0;
 

@@ -18,9 +18,11 @@ use crate::viewbox::{LineKey, LineSpec, PxRect, block_axis_vector};
 
 use super::scroll_fade::{FadingLine, ScrollFades};
 
-/// 1 行を記録した答え（閉じた命令の列と、描く範囲に依らない宣言の真偽）。
+/// 1 行を記録した答え（閉じた命令の列・描く範囲・描く範囲に依らない宣言の真偽）。
 pub(crate) struct RecordedLine {
     pub list: D2D1CommandList,
+    /// 行の範囲と、動いている字の描かれうる所の和（行の範囲と同じ座標）。
+    pub content: PxRect,
     pub range_independent: bool,
 }
 
@@ -33,7 +35,7 @@ pub(crate) struct SyncOutcome {
     pub moved: bool,
 }
 
-/// 送りの節と行の節の同期の状態（行の番号ごとの節と、最後に書いた鍵・描いた範囲・送りの位置）。
+/// 送りの節と行の節の同期の状態（行の番号ごとの節と、最後に書いた鍵・定位置の行の範囲・送りの位置）。
 pub(crate) struct LineNodes {
     scroll: Entity,
     nodes: BTreeMap<usize, (Entity, Option<LineKey>, PxRect)>,
@@ -150,7 +152,7 @@ impl LineNodes {
             };
             outcome.recorded += 1;
             let content = VisualDrawContent::new_ex(
-                aabb(line.range),
+                aabb(recorded.content),
                 recorded.list,
                 D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
                 D2D1_COMPOSITE_MODE_SOURCE_OVER,

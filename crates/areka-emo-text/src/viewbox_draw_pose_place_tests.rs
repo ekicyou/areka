@@ -11,7 +11,8 @@ use wintf::numerics::RectF;
 use super::ViewboxExecutor;
 use super::fade_tests::{record_row, replay_at};
 use super::test_support::{
-    Rig, build, draw_offscreen_in, geo_model, glyph_items, live_diff_model_font,
+    Rig, apart, build, draw_offscreen_in, floats, geo_model, glyph_items, lay_posed,
+    live_diff_model_font,
 };
 use crate::bindings::ID2D1DeviceContext;
 use crate::canvas::{ContentCanvas, ResidentContent};
@@ -20,7 +21,7 @@ use crate::layout::VisibleWindow;
 use crate::look::{StyleId, StyleTable};
 use crate::region::TextRegion;
 use crate::reveal_motion::{Motion, MotionKind, pose};
-use crate::viewbox::{GlyphPose, PosedGlyph};
+use crate::viewbox::{GlyphPose, PosedGlyph, PxRect};
 use crate::writing::WritingMode;
 
 const HORIZONTAL: WritingMode = WritingMode::HorizontalTb;
@@ -108,51 +109,15 @@ impl<'a> Line<'a> {
         for g in moving {
             let home = floats(&self.alone(g.glyph, moving));
             assert!(home.iter().any(|p| p[3] > 0.0), "前提: 字にインクがある");
-            self.lay(&mut canvas, &home, g);
+            let of = |(x, y): (f32, f32), at: (f32, f32)| (x * self.k + at.0, y * self.k + at.1);
+            let pose = GlyphPose {
+                offset: of(g.pose.offset, (0.0, 0.0)),
+                center: of(g.pose.center, self.at),
+                ..g.pose
+            };
+            lay_posed(&mut canvas, &home, SIZE, &pose, g.opacity);
         }
         canvas
-    }
-
-    fn lay(&self, canvas: &mut [[f32; 4]], home: &[[f32; 4]], g: &PosedGlyph) {
-        let at = |x: i32, y: i32| {
-            let inside = x >= 0 && y >= 0 && x < SIZE.0 as i32 && y < SIZE.1 as i32;
-            if inside {
-                home[(y as u32 * SIZE.0 + x as u32) as usize]
-            } else {
-                [0.0; 4]
-            }
-        };
-        let (dx, dy) = (g.pose.offset.0 * self.k, g.pose.offset.1 * self.k);
-        let cx = g.pose.center.0 * self.k + self.at.0;
-        let cy = g.pose.center.1 * self.k + self.at.1;
-        let turn = (g.pose.tilt as f64).to_radians();
-        for y in 0..SIZE.1 as i32 {
-            for x in 0..SIZE.0 as i32 {
-                let source = if g.pose.tilt == 0.0 {
-                    at(x - dx.round() as i32, y - dy.round() as i32)
-                } else {
-                    let px = (x as f32 + 0.5 - cx - dx) as f64;
-                    let py = (y as f32 + 0.5 - cy - dy) as f64;
-                    let sx = px * turn.cos() + py * turn.sin() + cx as f64 - 0.5;
-                    let sy = py * turn.cos() - px * turn.sin() + cy as f64 - 0.5;
-                    let (left, top) = (sx.floor(), sy.floor());
-                    let (fx, fy) = ((sx - left) as f32, (sy - top) as f32);
-                    let (left, top) = (left as i32, top as i32);
-                    let corners = [
-                        (at(left, top), (1.0 - fx) * (1.0 - fy)),
-                        (at(left + 1, top), fx * (1.0 - fy)),
-                        (at(left, top + 1), (1.0 - fx) * fy),
-                        (at(left + 1, top + 1), fx * fy),
-                    ];
-                    std::array::from_fn(|c| corners.iter().map(|(p, w)| p[c] * w).sum())
-                };
-                let under = &mut canvas[(y as u32 * SIZE.0 + x as u32) as usize];
-                let cover = source[3] / 255.0 * g.opacity;
-                for (u, s) in under.iter_mut().zip(source) {
-                    *u = s * g.opacity + *u * (1.0 - cover);
-                }
-            }
-        }
     }
 
     /// 記録が期待から `slack` 階調より離れた画素の数と、離れの最大。
@@ -167,21 +132,6 @@ impl<'a> Line<'a> {
 /// 置かれない不透明度（字ごとに別の組になる）。
 fn hide(glyph: usize) -> (usize, f32) {
     (glyph, -2.0 - glyph as f32)
-}
-
-fn floats(bytes: &[u8]) -> Vec<[f32; 4]> {
-    let pixels = bytes.as_chunks::<4>().0.iter();
-    pixels.map(|p| p.map(f32::from)).collect()
-}
-
-fn apart(want: &[[f32; 4]], got: &[[f32; 4]], slack: f32) -> (usize, f32) {
-    let off = want.iter().zip(got).map(|(a, b)| {
-        let each = a.iter().zip(b).map(|(a, b)| (a - b).abs());
-        each.fold(0.0f32, f32::max)
-    });
-    off.fold((0, 0.0), |(n, most), d| {
-        (n + usize::from(d > slack), most.max(d))
-    })
 }
 
 fn font_of(name: Option<&str>, px: u32) -> ResolvedFont {
@@ -462,6 +412,47 @@ fn slanted_box(exec: &ViewboxExecutor) -> Vec<u8> {
         };
         dc.fill_rectangle(&rect, &brush);
     })
+}
+
+/// 記録の描く範囲は、行の範囲と、見えている動く字の届く所を全部含み、定位置へ戻れば元の広さへ縮む。
+#[test]
+fn the_drawn_range_of_a_record_grows_and_shrinks_with_its_poses() {
+    const PX: u32 = 24;
+    let mut rig = Rig::new();
+    let font = font_of(None, PX);
+    let styles = StyleTable::default();
+    for mode in [HORIZONTAL, VERTICAL] {
+        let row = row_of("永国あ", mode, PX);
+        for k in [1.0, 1.25] {
+            let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+            let mut drawn = |fades: Vec<(usize, f32)>, moving: Vec<PosedGlyph>| {
+                record_row(&mut exec, &font, &styles, &row, mode, k, fades, moving).content
+            };
+            let at = |glyph, offset| posed(&row, mode, glyph, offset, 0.0);
+            let line = drawn(vec![(0, 0.5)], Vec::new());
+            let px = |v: f32| (v * k).round() as i32;
+            // 字の枠は行に直交する向きの全部なので、直交する向きのずれは行の範囲の端から数えられる。
+            let (offset, near): (_, fn(PxRect) -> i32) = match mode {
+                HORIZONTAL => ((0.0, -40.0), |r| r.top),
+                _ => ((-40.0, 0.0), |r| r.left),
+            };
+            let far = drawn(Vec::new(), vec![at(1, offset), at(0, (0.0, 0.0))]);
+            assert_eq!(near(far), near(line) - px(40.0) - 1, "{mode:?} k={k}");
+            assert!(far.right >= line.right && far.bottom >= line.bottom);
+            let mut hidden = at(1, offset);
+            hidden.opacity = 0.0;
+            assert_eq!(
+                drawn(Vec::new(), vec![hidden]),
+                line,
+                "{mode:?} k={k}: 置かない字は広げない"
+            );
+            let tilted = posed(&row, mode, 1, offset, 30.0);
+            let wider = drawn(Vec::new(), vec![tilted]);
+            assert!(near(wider) < near(far), "{mode:?} k={k}: {wider:?}");
+            assert_eq!(drawn(vec![(0, 0.5)], Vec::new()), line, "{mode:?} k={k}");
+            rig.keep(exec);
+        }
+    }
 }
 
 /// 傾いた字が 1 つでも在る記録は、描く範囲に依らない宣言を持たない。記録の後の DC の変形は恒等。

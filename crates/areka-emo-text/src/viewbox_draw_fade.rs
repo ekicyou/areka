@@ -276,7 +276,7 @@ impl ViewboxExecutor {
             self.fade_pictures.rows.insert(spec.index, row);
         }
         let row = &self.fade_pictures.rows[&spec.index];
-        place(&self.dc, row, fade, input.contract.scale)
+        place(&self.dc, row, fade, spec.range, input.contract.scale)
     }
 
     fn bake_fade_row(

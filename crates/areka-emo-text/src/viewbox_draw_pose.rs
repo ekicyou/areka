@@ -228,12 +228,30 @@ fn posed(pose: &GlyphPose, k: f32) -> (Matrix3x2, i32) {
     (turned, D2D1_INTERPOLATION_MODE_LINEAR)
 }
 
+/// `drawn` と、字の枠を `to` で運んだ先の外接矩形（外向きに丸めて 1 物理ピクセル足す）の和。
+fn reach(mut drawn: PxRect, cell: PxRect, to: &Matrix3x2) -> PxRect {
+    for x in [cell.left as f32, cell.right as f32] {
+        for y in [cell.top as f32, cell.bottom as f32] {
+            let (x, y) = (
+                x * to.m11 + y * to.m21 + to.m31,
+                x * to.m12 + y * to.m22 + to.m32,
+            );
+            drawn.left = drawn.left.min((x.floor() as i32).saturating_sub(1));
+            drawn.top = drawn.top.min((y.floor() as i32).saturating_sub(1));
+            drawn.right = drawn.right.max((x.ceil() as i32).saturating_add(1));
+            drawn.bottom = drawn.bottom.max((y.ceil() as i32).saturating_add(1));
+        }
+    }
+    drawn
+}
+
 /// 焼いた絵を置く命令の列（残りの絵 → 薄れの組の並びの順 → 動いている字の番号の順。どの字も今の不透明度で、0 なら置かない）。
-/// 動いている字のほかは 1:1 で、動いている字は拡大率 `k` の今の姿で置く。
+/// 動いている字のほかは 1:1 で、動いている字は拡大率 `k` の今の姿で置く。描く範囲は行の範囲 `range` から、置いた動く字の届く所まで広げる。
 pub(super) fn place(
     dc: &D2D1DeviceContext,
     row: &FadeRow,
     fade: &LineFade,
+    range: PxRect,
     k: f32,
 ) -> Result<RecordedLine, TextLayerError> {
     let raw = dc.as_interface::<ID2D1DeviceContext>();
@@ -291,12 +309,14 @@ pub(super) fn place(
         // SAFETY: 描いている最中の DC の縁の描き方を替えるだけ。ループの後で戻す。
         unsafe { raw.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED) };
     }
+    let mut content = range;
     for g in fade.moving().iter().filter(|g| g.opacity > 0.0) {
         let Some((_, at)) = row.glyphs.moving.iter().find(|(n, _)| *n == g.glyph) else {
             continue;
         };
         let (transform, how) = posed(&g.pose, k);
         dc.set_transform(&transform);
+        content = reach(content, at.cell, &transform);
         for ((tile, _), picture) in row.rest.iter().zip(&row.glyphs.shared[at.picture]) {
             if let Some(part) = within_tile(at.cell, *tile) {
                 put(part, *tile, picture, g.opacity, how);
@@ -318,6 +338,7 @@ pub(super) fn place(
         .map_err(device_err("Close(途中の字のある行の記録)"))?;
     Ok(RecordedLine {
         list,
+        content,
         range_independent: row.range_independent
             && fade.moving().iter().all(|g| g.pose.tilt == 0.0),
     })

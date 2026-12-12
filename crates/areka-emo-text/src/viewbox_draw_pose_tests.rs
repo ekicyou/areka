@@ -480,6 +480,32 @@ fn only_glyphs_of_a_color_face_report_their_size() {
     assert!(sizes[1] > 0.0, "{sizes:?}");
 }
 
+/// 描く範囲は、運んだ字の枠の外接矩形を外向きに丸めて 1 物理ピクセル広げた分だけ広がり、振れの大きさに頭打ちが無い。
+#[test]
+fn the_drawn_range_reaches_every_corner_of_the_carried_cell() {
+    let line = rect(10, 100, 210, 140);
+    let cell = rect(50, 100, 90, 140);
+    let center = Vector2 { x: 70.0, y: 120.0 };
+    // 40 の枠を 45 度回すと、対角の半分 28.28 だけ中心から届く。
+    let turned = Matrix3x2::rotation_around(45.0, center);
+    for (to, want) in [
+        (Matrix3x2::identity(), rect(10, 99, 210, 141)),
+        (
+            Matrix3x2::translation(0.0, -300.0),
+            rect(10, -201, 210, 140),
+        ),
+        (Matrix3x2::translation(500.0, 7.0), rect(10, 100, 591, 148)),
+        (Matrix3x2::translation(-60.0, 0.0), rect(-11, 99, 210, 141)),
+        (turned, rect(10, 90, 210, 150)),
+        (
+            turned * Matrix3x2::translation(-40.5, -30.5),
+            rect(0, 60, 210, 140),
+        ),
+    ] {
+        assert_eq!(reach(line, cell, &to), want, "{to:?}");
+    }
+}
+
 /// 測れなければ記録を 1 行残して失敗を返し、DC の変換は元のまま。次の測りは通る。
 #[test]
 fn a_failed_measurement_is_logged_and_returned() {

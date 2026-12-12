@@ -74,6 +74,7 @@ fn attach_with_one_line(world: &mut World) -> (Entity, TextSurface) {
         .sync(world, (0, 0), &[line], &mut |_| {
             Ok(RecordedLine {
                 list: list.clone(),
+                content: FILL,
                 range_independent: true,
             })
         })
