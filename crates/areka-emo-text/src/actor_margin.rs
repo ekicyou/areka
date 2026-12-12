@@ -2,7 +2,11 @@
 
 use super::over_surface_limit;
 use crate::choice::HitRectPx;
+use crate::lookahead::TalkLookahead;
+use crate::place::PlaceKey;
 use crate::region::{ImagePx, ScaleContract, TextRegion};
+use crate::reveal_fade::RevealMode;
+use crate::state::TextLayerState;
 
 /// 文字の領域の 4 辺の余白（物理 px）。
 #[cfg_attr(not(test), expect(dead_code))]
@@ -23,6 +27,20 @@ pub(crate) struct TextArea {
     pub margin: Margin,
     /// 余白込みの大きさが上限を越えたので余白を 0 にした。
     pub over_limit: bool,
+}
+
+/// 場所に余白が要るか: 場所の既定 `default`・届いた字・今の区間の全文のどれかに動きが在るか。
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) fn needs_margin(
+    default: RevealMode,
+    lookahead: &TalkLookahead,
+    state: &TextLayerState,
+    place: &PlaceKey,
+) -> bool {
+    default.motion.is_some()
+        || state.place_state(place).is_some_and(|arrived| {
+            arrived.reveal().has_motion(default) || lookahead.has_motion(place, arrived, default)
+        })
 }
 
 /// 文字の領域の物理寸・位置・余白を返す。`moves` が偽、または余白込みが上限を越えるときの余白は 0。

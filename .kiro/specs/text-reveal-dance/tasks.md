@@ -134,7 +134,7 @@
   - _Requirements: 4.5, 4.9, 6.1, 6.2, 6.3, 6.4, 6.5, 12.5_
 
 - [ ] 6. 余白（文字の領域の外）
-- [ ] 6.1 余白が要るかを、場所の既定と台詞の全文から決める
+- [x] 6.1 余白が要るかを、場所の既定と台詞の全文から決める
   - 先渡しの全文の写しに「今の区間の全文に動きが在るか」の読み口を 1 つ足す。全文の流し方は変えない
   - 場所の既定・今の区間の全文・（全文が無いか届いた字と食い違うときは）届いた字の 3 つから、余白が要るかを答える判断を置く
   - 3 つの条件のそれぞれと、動きの無い台詞・前の区間だけに動きが在る台詞で要らないと答えるテストが緑。全文の条件を外すと赤
@@ -268,3 +268,6 @@
 - 5.1 の測り: 4.2 の裁きを画素で確かめた。動きなしと違ったのは、縦書きの絵文字・F16・3 字が同じ時刻に現れる所だけで、8 画素（最大 19 階調）。どれも 2 字のインクが実際に重なる画素（24・28 画素）の中。U8 と、ほかの見本は 0。
 - 5.1 の申し送り（6.5）: 面から文字の領域を取り出すのは `text_regions()`（と `region_width`）の 1 か所。
 - 5.2 の較正（実 GPU）: ずれの丸めをやめる → `a_hopping_glyph_is_exactly_the_rounded_height_above_home_at_the_middle`（1 画素・最大 4〜7 階調、縦書きの線は 51〜102 階調）、帯を字の絵にも入れる → `the_hover_band_and_the_settled_glyphs_on_it_stay_home_while_glyphs_hop`、下線と打ち消し線を残りの絵に残す → 前者（見本の「重ならない」の前提が先に赤）が赤。
+- 6.1 の較正: 全文の条件を外す → `a_motion_later_in_the_segment_needs_the_margin_with_the_first_glyph`・`a_full_text_that_disagrees_with_the_arrived_glyphs_is_not_asked`、既定の条件を外す → `a_default_motion_needs_the_margin_before_any_glyph`、届いた字の条件を外す → `without_the_full_text_the_arrived_glyphs_decide` ほか、食い違いの確かめを外す → `a_full_text_that_disagrees_with_the_arrived_glyphs_is_not_asked`、今の区間でなくどの区間でも聞く → `only_the_segment_with_a_motion_needs_the_margin` が赤。
+- 6.1 の決め: 届いた字は全文が在っても聞く（食い違いの確かめは現れ方を比べないので、全文が知らない動きの字が切れるのを防ぐ）。
+- 6.1 の申し送り（6.5）: `margin::needs_margin(resolved.reveal, &runtime.lookahead, &runtime.state, place)` を呼び、`expect(dead_code)` を外す。面がすでに余白つきなら聞かない。箱の場所でも聞くテストを足す（`balloons_and_box()`）。

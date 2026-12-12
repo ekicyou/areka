@@ -98,7 +98,6 @@ impl RevealSchedule {
     }
 
     /// 届いている字（まだ現れていない字と動き終わった字を含む）のどれかに動きが在るか。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn has_motion(&self, default: RevealMode) -> bool {
         let first = self.fades.opaque_until;
         let later_runs = self.fades.runs.iter().filter(|&&(start, _)| start > first);

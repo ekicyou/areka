@@ -23,6 +23,7 @@ use super::super::test_support::{
 };
 use super::super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding};
 use super::fade::{gate_time, line_fades, slot_visible};
+use super::margin::needs_margin;
 use super::present_frame;
 use crate::canvas::{ContentCanvas, ResidentContent};
 use crate::layout::{FixedMetrics, PositionedLine};
@@ -348,6 +349,151 @@ fn a_glyph_without_a_finite_center_stays_at_home() {
     let pose = moving(&line_fades(state, resolved, now, &lines))[0].pose;
     assert_eq!((pose.offset, pose.tilt), ((0.0, 0.0), 0.0));
     assert!(pose.center.0.is_finite() && pose.center.1.is_finite());
+}
+
+/// 時刻 `now` に届いている字と先渡しから、場所に余白が要るか。
+fn margin_at(rig: &Rig, place: &PlaceKey, now: TimePoint) -> bool {
+    let mut rt = rig.runtime.borrow_mut();
+    rt.advance(now);
+    needs_margin(
+        rt.layout_input[place].reveal,
+        &rt.lookahead,
+        rt.state(),
+        place,
+    )
+}
+
+/// `script` を流し、`times` のそれぞれまで届けたときに、バルーン 0 に余白が要るか。
+fn margins_over<const N: usize>(
+    rig: &Rig,
+    script: &str,
+    anchor: TimePoint,
+    delivery: Delivery,
+    times: [u32; N],
+) -> [bool; N] {
+    let mut talk = rig.play(script, anchor, delivery);
+    times.map(|t| {
+        talk.tick(ms(t));
+        margin_at(rig, &balloon("0"), talk.at(ms(t)))
+    })
+}
+
+fn rig_with(reveal: &str) -> Rig {
+    let mut rig = Rig::new();
+    for actor in ["0", "1"] {
+        rig.attach(actor, &model(None, reveal), NINE_WIDE);
+    }
+    rig
+}
+
+/// 場所の既定に動きが在れば、字が届く前から余白が要る。フェードだけの既定では要らない。
+#[test]
+fn a_default_motion_needs_the_margin_before_any_glyph() {
+    for (reveal, expected) in [
+        ("hop", true),
+        ("fade,300,swing,300", true),
+        ("fade", false),
+        ("none", false),
+    ] {
+        assert_eq!(
+            margin_at(&rig_with(reveal), &balloon("0"), ANCHOR),
+            expected,
+            "{reveal}"
+        );
+    }
+}
+
+/// 台本の途中からの動きでも、最初の字が届いた回に余白が要る。
+#[test]
+fn a_motion_later_in_the_segment_needs_the_margin_with_the_first_glyph() {
+    for reveal in ["none", "fade"] {
+        let rig = rig_with(reveal);
+        let script = "\\0あ\\_w[500]\\![text,reveal,hop]い";
+        assert_eq!(
+            margins_over(&rig, script, ANCHOR, Delivery::Staged, [0, 100, 1000]),
+            [true; 3],
+            "{reveal}"
+        );
+    }
+}
+
+/// 動きの無い台詞・字に付かない動きの指示・ほかの場所の動きでは、余白は要らない。
+#[test]
+fn a_talk_without_moving_glyphs_in_the_place_needs_no_margin() {
+    for script in [
+        "\\0あ\\_w[500]い",
+        "\\0あ\\![text,reveal,fade,300]\\_w[500]い",
+        "\\0あ\\_w[500]い\\![text,reveal,hop]",
+        "\\0あ\\1\\![text,reveal,hop]\\_w[500]い",
+    ] {
+        assert_eq!(
+            margins_over(
+                &rig_with("fade"),
+                script,
+                ANCHOR,
+                Delivery::Staged,
+                [0, 100, 1000]
+            ),
+            [false; 3],
+            "{script}"
+        );
+    }
+}
+
+/// 余白が要るのは動きの在る区間だけで、消去の前後の区間とも、前の台本とも混ざらない。
+#[test]
+fn only_the_segment_with_a_motion_needs_the_margin() {
+    let rig = rig_with("none");
+    let moving_first = "\\0\\![text,reveal,hop]あ\\_w[500]\\c\\![text,reveal,none]い";
+    let moving_last = "\\0あ\\_w[500]\\c\\![text,reveal,hop]あ";
+    for (script, anchor, expected) in [
+        (moving_first, 100_000, [true, false]),
+        (moving_last, 200_000, [false, true]),
+        ("\\0あ\\_w[500]い", 300_000, [false, false]),
+    ] {
+        assert_eq!(
+            margins_over(&rig, script, at_ms(anchor), Delivery::Staged, [0, 1000]),
+            expected,
+            "{script}"
+        );
+    }
+}
+
+/// 先渡しの全文が無ければ、動く字が届いてから余白が要る。
+#[test]
+fn without_the_full_text_the_arrived_glyphs_decide() {
+    for (script, expected) in [
+        ("\\0あ\\_w[500]\\![text,reveal,hop]い", [false, true]),
+        ("\\0あ\\_w[500]い", [false, false]),
+    ] {
+        let rig = rig_with("none");
+        assert_eq!(
+            margins_over(&rig, script, ANCHOR, Delivery::WithoutPreview, [0, 1000]),
+            expected,
+            "{script}"
+        );
+    }
+}
+
+/// 届いた字が全文と食い違えば、全文の動きでなく届いた字の動きで決まる。
+#[test]
+fn a_full_text_that_disagrees_with_the_arrived_glyphs_is_not_asked() {
+    let rig = rig_with("none");
+    let mut talk = rig.play(
+        "\\0あ\\_w[500]\\![text,reveal,hop]い",
+        ANCHOR,
+        Delivery::Staged,
+    );
+    talk.tick(ms(0));
+    let place = balloon("0");
+    assert!(
+        margin_at(&rig, &place, ANCHOR),
+        "前提: 一致している間は全文で決まる"
+    );
+    rig.emit(instant("0", CueCommand::Text("ん".into())));
+    assert!(!margin_at(&rig, &place, ANCHOR));
+    talk.tick(ms(1000));
+    assert!(margin_at(&rig, &place, talk.at(ms(1000))), "動く字が届いた");
 }
 
 /// 実 GPU の世界で提示するバルーンの字の大きさ（[`geo_model`] の既定）。
