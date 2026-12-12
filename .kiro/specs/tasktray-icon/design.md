@@ -73,7 +73,7 @@ graph TB
         Exit[on_taskbar_close]
     end
     subgraph Bridge[橋]
-        Jobs[Job SetIcon RemoveIcon ClearIcons]
+        Jobs[Job SetIcon RemoveIcon ClearIcons ReleaseForeground]
         Events[Event Notice]
     end
     subgraph Reactor[reactor のスレッド areka-reactor]
@@ -98,7 +98,7 @@ graph TB
     Actions --> Exit
 ```
 
-- **形**: 今の「仕事と知らせ」の橋に、仕事 3 種と知らせ 3 種を足す。新しいスレッドも新しい窓も作らない。
+- **形**: 今の「仕事と知らせ」の橋に、仕事 4 種と知らせ 3 種を足す。新しいスレッドも新しい窓も作らない。
 - **境目**: 通知領域に areka のアイコンを出し入れするのは `reactor_thread/tray.rs` だけ（起動の確かめ `notify_icon.rs` は今のまま）。席とゴーストを知るのは `areka` の側だけ。
 - **守る決まり**: ログの無い失敗の道を作らない・メッセージボックスを出さない・時間やフレーム数を待つ形にしない（登録の試し直しの間だけが例外）。
 
@@ -125,7 +125,7 @@ graph TB
 | 6 閉鎖要求 | 知らせ `CloseRequested` → `areka_session::app_exit::on_taskbar_close`。記録は `reactor_close_requested`。今の「見えている窓へ回す」処理は消す | 窓の並びを読まないので、7.2 が作りから成り立つ |
 | 7 開き元 | `MenuOrigin::{Window, TrayIcon}`。アイコンの生きている条件は「席が在り、`seat_windows_epoch` が開いた時のまま」 | 世代はゴーストの終わり・切り替え・終了で進み、窓の見え方では進まない |
 | 8 標準のメニューの持ち主 | アイコンから開くときはタスクバーのボタンの窓 | ゴーストの窓が隠れていても在り、前面にしてもゴーストの並びを変えない |
-| 9 前面の戻し | 今の「開く直前の前面の窓へ戻す」をそのまま使う。`NIM_SETFOCUS` は使わない | 3.8 が同じ決まりを求めている |
+| 9 前面を取る時点と戻し | アイコンの右クリックを受けたその場で、今の前面の窓を控えてから土台の窓を前面にする。閉じたとき・開かずに終わったときは、今の「開く前の前面の窓へ戻す」決まりで控えた窓へ戻す。`NIM_SETFOCUS` は使わない | 「前面へ出てよい」権利が在るのは受けた時点。項目名の返事を待つ間（上限 1 秒）に利用者が別の所を触ると無くなりうる |
 | 10 最後の 1 体 | `quit_app` は窓を消した直後に `FirstExit` を挿す。その挿入でアイコンを全部消し、後の同期を止める | SHIORI の終了を待つより前に消える（1.4） |
 | 11 左クリックの 2 回 | どちらも受ける。手前へ出す働きは繰り返しても結果が同じ | 見分けるために待たない（8.5） |
 | 12 試し直し | 断られたアイコンが在る間だけ、2 秒の時計 1 本で全部を試す。`TaskbarCreated` ではその場で全部を当て直す | 時計は 1 本なので重ならない |
@@ -170,8 +170,9 @@ crates/areka/tests/reactor_real_run/
 - `crates/tool-bindings/src/areka-reactor.txt` → `crates/areka-reactor/src/bindings.rs`（作り直し） — 足す: `SetWindowLongPtrW`・`CallWindowProcW`・`GWLP_WNDPROC`・`GetWindowTextW`・`RegisterWindowMessageW`・`ChangeWindowMessageFilterEx`・`SetTimer`・`KillTimer`・`GetDpiForWindow`・`GetSystemMetricsForDpi`・`CreateIconFromResourceEx`・`NIM_MODIFY`・`NIM_SETVERSION`・`NIF_*`・`NIN_*`・`WM_CONTEXTMENU`・`WM_TIMER`・`WM_APP`・`MonitorFromPoint`・`GetMonitorInfoW`。外す: 使い手が `forward_close` だけの `EnumWindows`・`PostMessageW`。
 - `crates/tool-bindings/src/areka.txt` → `crates/areka/src/bindings.rs`（作り直し） — `IsWindowVisible` を足す。`crates/tool-bindings/src/areka.dev.txt` → `crates/areka/tests/support/bindings.rs`（作り直し） — 実機の走りが使う `Shell_NotifyIconGetRect` を足す。
 - `crates/areka-reactor/src/api.rs` — `IconId`・`TrayIcon`・`IconPixels`・`TraySource`・`Notice`・`HiddenWindow`、`FoundationConfig.tray`。`src/lib.rs` — 公開の列。`src/lib_tests.rs` — 公開の形の見張りの追随。
-- `crates/areka-reactor/src/bridge.rs` — 仕事 `SetIcon`・`RemoveIcon`・`ClearIcons`、知らせ `Notice`。
-- `crates/areka-reactor/src/foundation.rs` — `set_icon`・`remove_icon`・`clear_icons`・`take_notices`。`ledger.rs` — 知らせ `Notice` は帳簿に関わらない腕。それぞれの隣のテスト。
+- `crates/areka-reactor/src/bridge.rs` — 仕事 `SetIcon`・`RemoveIcon`・`ClearIcons`・`ReleaseForeground`、知らせ `Notice`。
+- `crates/areka-reactor/src/foundation.rs` — `set_icon`・`remove_icon`・`clear_icons`・`release_foreground`・`take_notices`。`ledger.rs` — 知らせ `Notice` は帳簿に関わらない腕。それぞれの隣のテスト。
+- `crates/areka-reactor/src/reactor_thread/menu.rs`・`menu_tests.rs` — 前面の控え（`hold_foreground`・`release_foreground`）と、`MenuPart::open` が控えを戻し先に使うこと。
 - `crates/areka-reactor/src/reactor_thread/mod.rs` — 土台の窓を作る前の受ける窓の手当て、仕事の腕、畳む順の先頭に表の片付け。
 - `crates/areka-reactor/src/reactor_thread/host.rs`・`host_tests.rs` — `WM_CLOSE` を知らせ `CloseRequested` に替え、`forward_close`・`close_target`・`TopWindow` とそのテスト 2 件を消す。
 - `crates/areka/src/reactor/mod.rs`・`desk.rs` — 新しい module、設定（リソースの番号・読み手の関数）、`register` での observer の登録、`install` の後の全席の写し。
@@ -271,7 +272,7 @@ flowchart TD
 | 3.5 | キーボード | receiver | `WM_CONTEXTMENU` | 右クリック |
 | 3.6 | 一度に 1 つ | tray_open | `MenuDesk.in_flight` | 右クリック |
 | 3.7 | 閉じたと分かる前の右クリック | tray_open | 記録 `menu_in_flight` | 右クリック |
-| 3.8 | 閉じ方と前面の戻し | reactor_thread の menu（変えない） | `restore_foreground` | 右クリック |
+| 3.8 | 閉じ方と前面の戻し | receiver・reactor_thread の menu・tray_open | `hold_foreground`・`release_foreground`・`restore_foreground` | 右クリック |
 | 3.9 | 標準の見た目へ逃げる | reactor_show・trigger | `MenuRequest::owner` | 右クリック |
 | 3.10 | ゴーストが替わったら閉じる | trigger・reactor_show | `MenuRequest::alive` | 右クリック |
 | 3.11 | 抑止を当てない | tray_open | 表示可否を問わない | 右クリック |
@@ -332,8 +333,8 @@ flowchart TD
 
 | Component | Domain | Intent | Req Coverage | Key Dependencies | Contracts | タスクの見立て |
 |-----------|--------|--------|--------------|------------------|-----------|---|
-| 公開の型と橋 | areka-reactor | 仕事 3 種・知らせ 3 種 | 1.1, 1.4, 7.1 | Foundation（P0） | Service, Event | 2（関数の表を含む） |
-| receiver | areka-reactor | 受ける窓の知らせを仕分ける | 1.2, 3.5, 4.5, 6.1, 7.5 | 上流の窓（P0） | State | 2 |
+| 公開の型と橋 | areka-reactor | 仕事 4 種・知らせ 3 種 | 1.1, 1.4, 3.8, 7.1 | Foundation（P0） | Service, Event | 2（関数の表を含む） |
+| receiver | areka-reactor | 受ける窓の知らせを仕分ける | 1.2, 3.5, 3.8, 4.5, 6.1, 7.5 | 上流の窓（P0） | State | 3（前面の控えを含む） |
 | tray | areka-reactor | アイコンの表と登録 | 1.2, 2.5, 4.5, 6.1, 6.2 | 通知領域（P0） | Service, State | 3 |
 | tray_picture | areka-reactor | 絵を寸法どおりの取っ手にする | 11.3, 11.4, 11.7, 11.8 | USER32（P0）・読み手の関数（P1） | Service | 2 |
 | host | areka-reactor | 閉鎖要求の行き先を替える | 7.1, 7.2, 7.5, 7.6 | 橋（P0） | Event | 1 |
@@ -344,7 +345,7 @@ flowchart TD
 | 実機の走り（`reactor_real_run/tray.rs`） | areka tests | 9.4 の確かめ | 9.4, 9.5 | `reactor_real_run`（P0） | — | 3 |
 | 文書と台帳 | doc | 使い方・制限・裁量の決め | 10.1, 10.2, 10.3, 10.4 | — | — | 2 |
 
-見立ての計は **24**（上限 30）。
+見立ての計は **25**（上限 30）。
 
 ### areka-reactor（主スレッドの側）
 
@@ -404,6 +405,8 @@ impl Foundation {
     pub fn remove_icon(&mut self, id: IconId);
     /// 全部を消す。
     pub fn clear_icons(&mut self);
+    /// アイコンの右クリックで取った前面を、メニューを開かずに戻す。
+    pub fn release_foreground(&mut self);
     /// `pump` が受け取った知らせを、届いた順に取り出す。
     pub fn take_notices(&mut self) -> Vec<Notice>;
 }
@@ -438,6 +441,7 @@ impl Foundation {
 | `WM_DESTROY` | 登録済みのアイコンが残っていれば消し、上流へ渡す |
 
 - **右クリックの位置**: 届く座標はアイコンの上＝作業域の外に在る。メニューの開く位置を測ってあるのは作業域の内の端までなので、その点のモニターの作業域の一番近い点へ寄せてから知らせに入れる（`clamp_to_work_area`・純粋な関数）。Windows の標準のメニューへ逃げたときも同じ点を使う。
+- **前面の控え**: `WM_CONTEXTMENU` を受けたら、知らせを送る前に `menu::hold_foreground(土台の窓)` を呼ぶ。今の前面の窓を控え（前面がすでに reactor のスレッドの窓なら前の控えのまま）、土台の窓を前面にする。断られたら今と同じに `debug` を残して続ける。`MenuPart::open` は控えが在ればそれを取り出して戻し先に使い、無ければ今と同じに開く直前の前面を控える（キャラクターからのメニューは変わらない）。`release_foreground` は控えを取り出し、今の `restore_foreground` の決まり（利用者が別のアプリへ移っていれば触らない）で戻す。控えが無ければ何もしない。
 - **入れ子の安全**: `Shell_NotifyIconW` はエクスプローラーへ知らせを送って待つので、その間に同じスレッドの窓の処理が入れ子で走りうる。窓の処理は表を触らず、読み取った形を列に積んで `tray::drain` を呼ぶだけにする。`drain` は走っている最中なら何もせず、走っている側が列の残りを取る（今の `reactor_thread::drain` と同じ形）。主スレッドからの仕事も同じ列を通る。
 
 ##### State Management
@@ -625,11 +629,12 @@ pub(crate) fn open_from_tray(world: &mut World, seat: GhostSeatId, at: ScreenPoi
 - 生きている条件の違いだけが `alive` に入る。窓の開き元は今と同じ「窓のハンドルが在る」。返事を待つ間・開いている間・選んだ後の 3 か所が `alive` を呼ぶ。
 - 表示可否（`popupmenu.visible`）は、アイコンの要求では問い合わせに入れない。答えを当てないものを問わないので、「抑止した」の記録も出ない。
 - 預かっている右ダブルクリックは、アイコンの要求の決着では送らずに捨てる。
+- 開かずに終わる道——断ったとき・席の無い知らせ・待つ間にゴーストが終わったか替わったとき——では `Foundation::release_foreground` を呼ぶ。開いた後は `MenuPart` が戻す。標準のメニューへ逃げるときは呼ばない（標準のメニューが自分の持ち主の窓を前面にする・控えは次の右クリックで上書きされる）。
 - `owner`: 窓の開き元は今の HWND。アイコンはタスクバーのボタンの窓。World を離れて表示する前に求めておく。無ければ `menu_display_failed` を残して終える。
 
 **Implementation Notes**
 - Integration: `menu_shown`・`menu_selected`・`menu_dismissed`・`menu_window_gone*`・`menu_fallback`・`menu_display_failed` に `origin` の欄を足す。欄の値が無いときは行に出ないので、キャラクターの行は今と同じになる。
-- Risks: 右クリックから問い合わせを待って開くまでの間に前面の権利が無くなると、外を押しても閉じないことがある。実機で確かめる。
+- Risks: 受けた時点で前面を取れることは測っていない。メニューを結線するより前に、本物のアイコンの右クリックで確かめる（返事を遅らせ、待つ間にマウスを動かし、外を押して閉じるか・開いた矩形・開かずに終わったときの前面の戻り）。
 
 ## Error Handling
 
@@ -668,13 +673,13 @@ pub(crate) fn open_from_tray(world: &mut World, seat: GhostSeatId, at: ScreenPoi
 ### Unit Tests（本物の通知領域なし）
 - `tray_tests.rs`（代役の `IconShell`）: 足す・替える・消すで、呼び出しが対象の 1 つだけに出ること（1.3・1.4）／番号が空いている最小から配られること／消した後に同じ番号を継いだアイコンへ、前の知らせの番号が届かないこと（4.5）／断られたアイコンだけが試し直され、ほかは触られないこと（6.2・6.3）／時間切れで断られた回は残りを次の時計へ回し、続きのアイコンから始まること・消すときの時間切れ 1 回で残りをやめること（6.3・6.4）／試し直しで絵を読み直さないこと／立ち上げ直しの後に全部が今の絵と文言で当て直され、上流の番号 1 は登録されないこと（6.1）／DPI の変化で書き直しが通れば登録を呼ばないこと（11.7）／使えない絵で標準に戻ること（11.6）。
 - `tray_tests.rs` の `tip_units`: 127 単位ちょうど・越えたとき・境目がサロゲートの組の真ん中・改行入り・空の名前（2.5・2.6）。
-- `receiver_tests.rs`: 左クリック・Enter とスペース・右クリック・ダブルクリックの知らせの読み取りと、負の座標（3.4・3.5・5.4・5.5）。入れ子で積まれたものが順に処理されること。タスクバーが上下左右のどこに在っても、`clamp_to_work_area` の点が作業域の内に入ること（3.4）。
+- `receiver_tests.rs`: 左クリック・Enter とスペース・右クリック・ダブルクリックの知らせの読み取りと、負の座標（3.4・3.5・5.4・5.5）。入れ子で積まれたものが順に処理されること。控えが無いときの `release_foreground` が何もしないこと・前面がすでに reactor の窓なら控えを替えないこと（3.8・判定は純粋な関数で見る）。タスクバーが上下左右のどこに在っても、`clamp_to_work_area` の点が作業域の内に入ること（3.4）。
 - `tray_picture_tests.rs`: 縦長・横長・1 画素・拡大・縮小の `fit`、透明の縁に色がにじまないこと、作ったバイト列から取っ手ができること、ANI と複数寸法の `.ico` が読めること（11.3・11.4・11.7・11.8）。
 - `icon_image_tests.rs`: 探す順・無い・空・`..`・絶対パス・外を指すリンク・フォルダ（11.2・11.5・11.6）、GIF・APNG・WebP の 1 コマ目（11.4）。検体は `areka-emo-atlas` の `src/testdata/animated` を使う。
 
 ### Integration Tests（World を使う）
 - `seat_icons_tests.rs`: 席を足す・1 席だけ降ろす・切り替える・読み直す・代わりが起きる・`FirstExit` のそれぞれで、代役に届いた仕事が要件どおりであること（1.1・1.3・1.4・1.5・1.6・1.8・2.3・11.9）。土台より前に据えた席も後に据えた席も写ること。何も変わらない刻みでは仕事が 0 であること（8.4）。
-- `tray_open_tests.rs`: 2 体で、アイコンの席だけの登記で開くこと（3.1）／`popupmenu.visible` が 0 でも開き、マウスのイベントが 0 件であること（3.11・3.12）／表示中・居ない間・結線なしで断る理由が残ること（3.7・4.2・4.3）／別れの台詞の間は開くこと（4.1）／「閉じた」と右クリックが同じ刻みに届いたら新しいメニューが開くこと（3.1・3.7）／世代が進むと閉じて働きをしないこと、見え方だけの変化では閉じないこと（3.10）。
+- `tray_open_tests.rs`: 2 体で、アイコンの席だけの登記で開くこと（3.1）／`popupmenu.visible` が 0 でも開き、マウスのイベントが 0 件であること（3.11・3.12）／表示中・居ない間・結線なしで断る理由が残り、どれも前面を戻す頼みが 1 回出ること（3.7・3.8・4.2・4.3）／別れの台詞の間は開くこと（4.1）／「閉じた」と右クリックが同じ刻みに届いたら新しいメニューが開くこと（3.1・3.7）／世代が進むと閉じて働きをしないこと、見え方だけの変化では閉じないこと（3.10）。
 - `icon_actions_tests.rs`: 手前へ出す窓の組がその席の見えている窓だけであること・2 回でも同じであること・0 枚なら積まないこと（5.1・5.2・5.3・5.4）。見えている窓の組み合わせを替えても `CloseRequested` が同じ結果になること（7.2）、終了の途中で重ねても送り直さないこと（7.3）、席 0 で終わること（7.4）。
 - 今のテスト: キャラクターの側（`trigger_*`・`reactor_show_*`）は要求の欄の書き換えだけで、意図を変えずに通す（3.13・9.6）。`host_tests.rs` の 2 件は消える処理のテストなので消す。
 
@@ -688,14 +693,10 @@ pub(crate) fn open_from_tray(world: &mut World, seat: GhostSeatId, at: ScreenPoi
 6. エクスプローラーの立ち上げ直しと、主モニターの拡大率の変化は、利用者の机に触るので区切って 1 回だけ行い、アイコンが戻ること・寸法が合うことを見る。
 
 ### まだ測っていないこと
-本物のクリックで届く知らせの数と順、Enter で 2 回届くか、右クリックの後の前面の権利、文言の `&` の見え方、拡大率の変化で `TaskbarCreated` が届くこと（文書では届く）。どれも設計の形は変えず、上の E2E で確かめる。拡大率の変化で届かなければ、同じ窓で `WM_DISPLAYCHANGE` も当て直しのきっかけに加える。
+本物のクリックで届く知らせの数と順、Enter で 2 回届くか、右クリックを受けた時点で前面を取れるか、文言の `&` の見え方、拡大率の変化で `TaskbarCreated` が届くこと（文書では届く）。前面とメニューの位置は、メニューの結線より前の実機の走りで確かめる（外れたら結線の前に直せる）。ほかは設計の形を変えないので、上の E2E で確かめる。拡大率の変化で届かなければ、同じ窓で `WM_DISPLAYCHANGE` も当て直しのきっかけに加える。
 
-## 未決の項
+## 受け入れた制限
 
-仮の答えで設計を書いてある。答えが変わると作業が変わるものだけを挙げる。
-
-1. **右クリックの後、いつ前面を取るか**。仮: 今のメニューと同じに、開く直前に取る。アイコンを押されたアプリに渡される「前面へ出てよい」権利は、項目名の返事を待つ間（上限 1 秒）に利用者が別の所を触ると無くなりうる。取れないまま開くと、外を押しても閉じず、キーも効かない。
-2. **受ける窓を上流と共有するか**。仮: 共有する（窓 1 つ）。
-3. **`popupmenu.visible` を問わないこと**。仮: アイコンからのときは問い合わせの列から外す（SHIORI へ届く問い合わせが 1 つ減る）。
-4. **α の無い絵の地の色**。仮: 抜かずに不透明で出す。ukadoc の `icon` と `\![set,tasktrayicon]` の項に抜く決まりは無い。
-5. **アイコンの番号の配り方**。仮: 小さい順に使い回す。
+- 受ける窓を上流と共有するので、上流の作りが変わって窓が見つからなくなると、アイコンが全部出なくなる。版は固定してあり、上げるときは実機の走りで見る。
+- 2 体以上では、起きた順が変わると、利用者が Windows で選んだ「常に出す」が別のゴーストのアイコンに付く。v0.3.0 の番号 1 で選んだ人は、一度だけ選び直しになる見込み。
+- α の無い絵は、地の色を抜かずに不透明で出す。ukadoc の `icon` と `\![set,tasktrayicon]` の項に抜く決まりは無い。
