@@ -151,7 +151,6 @@ element（絵 1 枚）／部品のまとまり（アニメーション 1 つ・�
 | 13 | 案 | 往復は `alternate`（ほかに `normal`〔既定〕・`reverse`・`alternate-reverse`） | CSS の `animation-direction`。ukadoc に無い |
 | 14 | 案 | 遅れは `delay`（ミリ秒）。負の数は途中から始める | CSS の `animation-delay`。ukadoc に無い（`delay` で引いて 0 件） |
 | 15 | 案 | 切り替える値（絵の差し替え）は、書いた時刻に着いた時に替わる。表示の ON/OFF だけは途中ずっと見えている | 絵の差し替えは dola の `Object` と同じ。CSS の一般の離散の値は真ん中で替わるので違える（「その時刻にその絵」と読めるように）。表示は CSS の `visibility` |
-
 | 16 | 案 | 動きの途中の点の時刻は、全体の長さに対する % で書く（`0%`・`50%`・`100%`）。surfaces.txt のウェイトの数え方は採らない | CSS の `@keyframes`。理由は下の節 |
 
 ### surfaces.txt のコマの時間（開発者「伺かのアニメーション時間の扱いは独特です。個人的には直観的でないとは思いますが」）
