@@ -1,16 +1,16 @@
 {
   "feature_name": "seriko-interval-combinations",
   "created_at": "2026-12-12T03:55:42Z",
-  "updated_at": "2026-12-12T03:57:24Z",
+  "updated_at": "2026-12-12T04:36:42Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
