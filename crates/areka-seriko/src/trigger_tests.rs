@@ -11,6 +11,8 @@ fn runonce(id: u32) -> LoopAnimation {
     LoopAnimation {
         id,
         trigger: LoopTrigger::Runonce,
+        needs_bind: false,
+        once_first: false,
         frames: Vec::new(),
     }
 }
@@ -21,6 +23,8 @@ fn periodic(id: u32, period_ms: u32) -> LoopAnimation {
         trigger: LoopTrigger::Periodic {
             period: ms(period_ms),
         },
+        needs_bind: false,
+        once_first: false,
         frames: Vec::new(),
     }
 }
@@ -31,6 +35,8 @@ fn talk(id: u32, every: u32) -> LoopAnimation {
         trigger: LoopTrigger::Talk {
             every: NonZeroU32::new(every).expect("正"),
         },
+        needs_bind: false,
+        once_first: false,
         frames: Vec::new(),
     }
 }

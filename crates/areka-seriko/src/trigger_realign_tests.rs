@@ -13,6 +13,8 @@ fn talk3() -> LoopAnimation {
         trigger: LoopTrigger::Talk {
             every: NonZeroU32::new(3).expect("正"),
         },
+        needs_bind: false,
+        once_first: false,
         frames: Vec::new(),
     }
 }

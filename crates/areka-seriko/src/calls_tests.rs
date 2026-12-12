@@ -89,6 +89,8 @@ fn anim(id: u32, trigger: LoopTrigger, frames: Vec<LoopFrame>) -> LoopAnimation 
     LoopAnimation {
         id,
         trigger,
+        needs_bind: false,
+        once_first: false,
         frames,
     }
 }

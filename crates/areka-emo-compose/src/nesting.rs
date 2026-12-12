@@ -60,12 +60,6 @@ pub enum PartKey {
     Import(ImportKey),
 }
 
-/// interval が `always` の単独（小文字の完全一致）か。`bind+always` などの組み合わせ・大文字・
-/// 空白つきは偽。使うのは seriko の表だけで、合成と見える部品は [`Interval::is_always`] を使う。
-pub fn is_always_interval(interval: &Interval) -> bool {
-    matches!(interval, Interval::Other(s) if &**s == "always")
-}
-
 /// 経過 0 のコマ＝待ち時間の累積が 0 の最後の番号（先頭から待つなら `None`）。
 /// 呼ぶのは動く絵の表（`film.rs`）だけ。seriko は同じ規則を自前で持つ（テストで突き合わせる）。
 pub fn rest_index(waits_ms: impl Iterator<Item = u32>) -> Option<usize> {

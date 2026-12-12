@@ -1,0 +1,80 @@
+//! 再生表の interval の組み合わせ: 動かさない組み合わせの `warn!` と、採った組み合わせの印の問い合わせ。
+
+use std::collections::BTreeMap;
+
+use areka_emo_compose::{BindSet, EmoWorld};
+use areka_parsers::shell::{CombinationFault, Interval, RefusedCombination};
+
+use super::{AnimationTable, LoopAnimation};
+
+impl LoopAnimation {
+    /// `runonce`・`periodic`・`talk` の判定を通るか（先の 1 回を含む）。
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) fn has_word(&self) -> bool {
+        self.once_first || self.trigger.is_word()
+    }
+
+    /// 着せ替えの条件を満たすか（要らなければ常に真。`BindRandom` は引き金が自分で見るので真）。
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) fn dressed(&self, binds: &BindSet) -> bool {
+        !self.needs_bind || binds.contains(self.id)
+    }
+}
+
+impl AnimationTable {
+    /// 着せ替えが要る（`needs_bind`）animation を 1 本でも採ったか。
+    pub(crate) fn has_bound(&self) -> bool {
+        self.has_bound
+    }
+}
+
+fn reason(fault: CombinationFault) -> &'static str {
+    match fault {
+        CombinationFault::EmptyWord => "`+` の前か後ろに語が無い",
+        CombinationFault::UnknownWord => "組み合わせに使えない語か、知らない語を含む",
+        CombinationFault::DuplicateWord => "同じ語を 2 度書いている",
+        CombinationFault::AlwaysWithOther => "`always` につなげるのは `bind` だけ",
+        CombinationFault::NumberedWordsTwice => "数値を取る語が 2 つ以上在る",
+        CombinationFault::StartWordsTwice => "`runonce` のほかの始める語が 2 つ以上在る",
+        CombinationFault::WordAfterNumber => "数値は組み合わせの末尾に書く",
+        CombinationFault::BadNumber => "数値が無いか、1 以上の整数でない",
+    }
+}
+
+/// 動かさない組み合わせを採らない記録。
+pub(super) fn warn_refused(surface_id: u32, animation_id: u32, refused: &RefusedCombination) {
+    tracing::warn!(
+        surface_id,
+        animation_id,
+        vocab = refused.spelling.as_str(),
+        reason = reason(refused.fault),
+        "seriko table: 動かさない interval の組み合わせゆえ非採録"
+    );
+}
+
+/// 採った組み合わせを 1 本 1 行で残す。`import` の行を広げた後に採らなくなるものが在るので、表が
+/// 決まってから呼ぶ。
+pub(super) fn log_adopted(world: &EmoWorld, table: &BTreeMap<u32, Vec<LoopAnimation>>) {
+    for (&surface_id, adopted) in table {
+        let Some(master) = world.surface(surface_id) else {
+            continue;
+        };
+        for anim in &master.animations {
+            if let Interval::Combined(combined) = &anim.interval
+                && let Some(l) = adopted.iter().find(|l| l.id == anim.id)
+            {
+                tracing::debug!(
+                    surface_id,
+                    animation_id = anim.id,
+                    interval = ?combined,
+                    trigger = ?l.trigger,
+                    "seriko table: interval の組み合わせを採録"
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "table_combination_tests.rs"]
+mod tests;

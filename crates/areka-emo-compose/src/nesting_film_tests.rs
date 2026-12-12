@@ -1,4 +1,4 @@
-//! 動く絵の子の鍵と、`always` の見分け・経過 0 の求め方。
+//! 動く絵の子の鍵と、経過 0 の求め方。
 //!
 //! `NestReport::from_world` の振り分けは `_` の腕で「無い番号」に落ちるので、`ElementKind::Film`
 //! の扱いを書き漏らしてもコンパイラは教えない。ここを檻にする。
@@ -9,11 +9,9 @@
 use std::path::Path;
 
 use areka_emo_atlas::{AtlasTable, MemoryDecoder, SetId};
-use areka_parsers::shell::{ElementPath, Interval, parse};
+use areka_parsers::shell::{ElementPath, parse};
 
-use super::{
-    ElementKind, FilmId, NestTable, SurfaceParts, element_kind, is_always_interval, rest_index,
-};
+use super::{ElementKind, FilmId, NestTable, SurfaceParts, element_kind, rest_index};
 use crate::bind::BindSet;
 use crate::normalized::SurfaceMaster;
 use crate::pattern::PatternState;
@@ -22,29 +20,6 @@ use crate::plan_test_support::{
     visible_parts_of,
 };
 use crate::world::{EmoWorld, SurfaceIndex};
-
-fn other(s: &str) -> Interval {
-    Interval::Other(s.into())
-}
-
-/// `always` の単独・小文字の完全一致だけが真。
-#[test]
-fn only_exact_lowercase_always_is_always() {
-    assert!(is_always_interval(&other("always")));
-    for s in [
-        "bind+always",
-        "always+bind",
-        "Always",
-        "always ",
-        " always",
-        "",
-    ] {
-        assert!(!is_always_interval(&other(s)), "{s:?} は always ではない");
-    }
-    assert!(!is_always_interval(&Interval::Bind));
-    assert!(!is_always_interval(&Interval::Random { k: 2 }));
-    assert!(!is_always_interval(&Interval::BindRandom { k: 2 }));
-}
 
 /// 経過 0 のコマ＝待ち時間の累積が 0 の最後の番号。先頭から待つなら無い。
 #[test]
