@@ -1,0 +1,79 @@
+# Brief: log-file-retention
+
+> 起票: 2026-12-13（`/kiro-discovery`・開発者の頼み）。区分 A。下の「決まったこと」は開発者が承認した。
+
+## Problem
+areka のログはどこにも残らない。リリース版は画面なし（`windows_subsystem = "windows"`）で起動するので、ふつうに起動すると標準出力の行は捨てられる。利用者の手元で不具合が起きても、areka が終わった後には調べる材料が無い。ファイルに残すなら、溜まり続けないように古いものを消す決まりも要る。
+
+## Current State
+- ログの出口は `crates/areka-session/src/log_history.rs`（765 行）の `init()`。積みは `layers_on` が作る 3 層＝標準出力（`RUST_LOG`・未設定か不正なら info）・履歴（MCP の `get_log` が読むメモリ上の控え・件数とバイトの上限つき・`RUST_LOG` と独立）・写し。ファイルへ書く層は無い。
+- 全体は購読者 `Marked` が包み、層の中にいる間はスレッドに印が立つ（`inside_layers()`）。panic の受け手はこの印を見て、同じ層へ入り直さない。
+- `main.rs` の順は `panic_report::install()` → `log_history::init()` → 起動オプションを読む → `--help`・`--offline-dump` の早い戻り → `readonly::engage()` → 起動の解決。**ログを据える時点では、読み取りだけの起動かも、記憶の置き場も、まだ決まっていない。**
+- 記憶の置き場は `default_app_profile_dir()`（`profile\areka`）。zip 版は exe の隣、winget 版は `%LOCALAPPDATA%\areka` の下、環境変数 `AREKA_PROFILE_DIR`・`AREKA_USER_ROOT` で変わる（`crates/areka-user-data/`）。
+- areka 全体の値を覚える場所は在る＝sylphya の App の層（`profile\areka\sylphya.sqlite`）。鍵の表は `crates/areka-sylphya/src/keytable.rs` の `KEY_TABLE`。`areka.*` の覚える鍵は「名前では書けない」（`FixedWriterOnly`）が既定で、`areka.alias.*` だけは MCP の `set_property` が専用の道（`crates/areka/src/mcp/set_property.rs` の `alias_spec`・値の検査つき）で書く。
+- 利用者が手で編集する設定ファイルと設定画面は無い（`reactor-settings-window` が作る）。
+- ログのファイルを扱うクレート（`tracing-appender`）と、日付のクレートは依存に無い。地方時は `log_history.rs` が `GetLocalTime` で取っている。
+
+## Desired Outcome
+- areka をふつうに起動するだけで、`profile\areka\logs\` に 1 日 1 ファイルのログが残る。
+- 指定した日数より古いログは自動で消える。指定が無ければ 7 日。
+- 日数は覚えられ、次の起動でも効く。
+
+## 決まったこと
+1. **日数の置き場**: sylphya の App の層に鍵を 1 つ足す（名前の案 `areka.log.keepdays`）。無ければ 7 日。当面の入口は MCP の `set_property`。設定画面ができたら項目を足す。
+2. **ログの置き場**: 記憶の置き場の下の `logs\`。1 日 1 ファイル、名前に日付を入れる（例 `areka-2026-12-13.log`）。
+3. **消し方**: 起動時と日付が変わったとき。ファイル名の日付で判断し、自分の名前の形に合わないファイルには触らない。
+4. **書く量**: 標準出力と同じ（`RUST_LOG`・無指定なら info）。
+5. **読み取りだけの起動**（`--option readonly`）: 書かない・消さない・フォルダも作らない。
+6. **範囲外**: 設定画面の項目・`%TEMP%` の panic の知らせ・開発の道具の `impl-watch.log`。
+
+## Approach
+標準ライブラリだけで、`log_history` の積みにファイルへ書く層を 1 つ足す。置き場と読み取りだけかが決まる前の行は短い控えに持ち、決まったところでファイルへ流すか捨てる。日数の鍵は起動の後で読めればよい（書き始めるのに日数は要らない・消すときにだけ要る）。
+
+採らなかった案:
+- **設定ファイルを新しく作る**: `reactor-settings-window` が決める置き場と形を先取りする。
+- **環境変数だけ**: 利用者に扱いにくく、設定画面からも変えられない。
+- **`tracing-appender` を足す**: 古いものを消す決まりが日数でなくファイルの数で、依存を足す席も要る。採り直すなら設計の段で上流のソースを見て比べる。
+
+## Scope
+- **In**: ファイルへ書く層・置き場の決まる前の行の扱い・日付の切り替わり・古いログを消すこと・日数の鍵と `set_property` での読み書きと値の検査・読み取りだけ／`--help`／`--offline-dump` の扱い・書けないときの扱い・利用者向けの説明（`dist/README.txt` にログの場所と日数の変え方）・`doc/ssp-mcp/areka-tools.md` の `set_property` の答えの表・`.kiro/steering/logging.md`・決定論テスト。
+- **Out**: 「決まったこと」6・中継（`areka-mcp-bridge`）と 32 ビットの助けのプロセスのログ・ログを圧縮すること・画面でログを読むこと・ログを外へ送ること。
+
+## Boundary Candidates
+- ファイルへ書く層（書く・日付で切り替える）。
+- 消すものを選ぶ純粋な関数（名前の並び・今日の日付・日数 → 消す名前）。
+- 日数の鍵（`keytable.rs`）と、書くときの値の検査。
+
+## Out of Boundary
+- 履歴の層と `get_log` の約束。
+- 記憶の置き場の決め方（`areka-user-data`）。
+- 設定画面の項目と areka 全体の設定のファイル（`reactor-settings-window`）。
+
+## Upstream / Downstream
+- **Upstream**: ✅ `user-data-root`・✅ `readonly-mode`・✅ `panic-report-log-reentry`。未着地の前提は無い。
+- **Downstream**: `reactor-settings-window`（日数の項目を後から足せる）。
+
+## Existing Spec Touchpoints
+- **Extends**: 完了 `panic-report-log-reentry`（`Marked` の包みの中に層を足す）。
+- **Adjacent**: `double-boot-guard`（入るまでは同じ置き場に 2 つの areka が立つ＝同じファイルへ 2 つのプロセスが書く）・`audit-app-leftovers`（`log_history` のテストと `UNKEPT_TARGETS`）。
+
+## Constraints
+- ログの失敗で areka を止めない。書けない・消せないときは標準出力と履歴へ 1 回だけ知らせ、毎行くり返さない。ファイルの層の中から `tracing` を呼ばない。
+- 落ちる直前の行が残ること（溜めてから書くなら、panic と終了のときに出し切る道を持つ）。
+- 描画のスレッドをファイルの書き込みで待たせない工夫が要るかは、測ってから決める。
+- 読めない値の日数で全部消さない。値が壊れていれば 7 日として扱い、記録する。
+- 依存は足さない。メッセージボックスは使わない。テストの置き場は `target\` の下だけ。
+
+## 起票の見積もり（main `12d40bd9a`）
+- **触るファイル**: `crates/areka-session/src/log_history.rs`（765）と、書く層・消す関数の新しいファイルと兄弟のテスト・`crates/areka/src/main.rs`（703・置き場が決まった後の 1 か所）・`crates/areka-sylphya/src/keytable.rs`（と要れば `persist/mod.rs`）・`crates/areka/src/mcp/set_property.rs`・`doc/ssp-mcp/areka-tools.md`・`dist/README.txt`・`.kiro/steering/logging.md`。
+- **規模**: S〜M（6〜10 タスク）。
+- **先に要るもの**: なし。
+- **同じウェーブに置けない**: `main.rs`（`double-boot-guard` ほか）・`keytable.rs`（`shell-balloon-scale-setting`）・`log_history.rs` を触る spec。
+- **優先度の区分**: A。**要件定義のモデル**: Opus。
+- **先に測ること**: ふつうに 1 日動かしたときの info のログの量。10 分ほどの走りから見積もる（まだ測っていない）。
+- **議題**（答えで作業が変わるものだけ）:
+  1. 1 日のファイルの大きさの上限: 測った量が小さければ置かない。大きければ上限と、越えたときの扱いを決める。
+  2. 日数の数え方と範囲: 推し＝今日を含めて N 日ぶんを残す・1 以上の整数だけを受ける・0 と「消さない」は作らない。
+  3. 日数を変えたとき: 推し＝次に消す機会（日付の変わり目か次の起動）から効く。
+  4. 2 つの areka が同じ置き場で動くとき: 推し＝同じファイルへ追記で書き、行にプロセスの番号を入れて見分ける。
+  5. ログに載る中身: 台本や会話の文がどこまで info に出るかを確かめ、説明書に書く。
