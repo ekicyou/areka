@@ -205,10 +205,11 @@ brief.md は「正典が組み合わせについて書くのは 1 文だけ」�
 
 #### Acceptance Criteria
 
-1. The areka shall interval に `+` を含まないシェルと、`+` が `bind+random,数値`（数値は 1 以上）だけのシェルについて、絵・外形・記録の件数・抽選の乱数を引く順を変えない（変わるものは、次の 8.2 の 1 つだけ）。
+1. The areka shall interval に `+` を含まないシェルと、`+` が `bind+random,数値`（数値は 1 以上）だけのシェルについて、絵・外形・記録の件数・抽選の乱数を引く順を変えない（変わるものは、次の 8.2 と 8.5 の 2 つだけ）。
 2. When 有効な `bind+random,数値` の着せ替えが、カテゴリ全体を有効にするなど 1 つの命令の途中でいったん外れてまた入ったとき, the areka shall 出ていた絵を、同じ表示の更新で残したままにする（今は、再生中の絵は次の更新まで、残していた最後のコマは次の再生まで消える不具合が在る）。
 3. While 動く組み合わせの animation の着せ替えが無効の間, the areka shall その animation のために絵を作り直さない（作り直しは 0 回）。
 4. The areka shall この spec のために外部の依存を 1 つも足さない。
+5. When `bind` を含まない interval の animation と同じ番号の着せ替えが無効になったとき, the areka shall その animation の出ている絵を、一番上のサーフェスでも部品と同じく残したままにする（着せ替えに従うのは `bind` を含む interval だけ）。
 
 ### 要件 9: 確かめと記録
 

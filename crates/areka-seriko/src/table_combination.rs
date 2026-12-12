@@ -25,6 +25,11 @@ impl AnimationTable {
         self.has_bound
     }
 
+    /// サーフェス `surface_id` の animation `id` が純 `bind` か。
+    pub(crate) fn is_pure_bind(&self, surface_id: u32, id: u32) -> bool {
+        self.pure_binds.contains(&(surface_id, id))
+    }
+
     /// 先の 1 回を持つ animation を、単独の `runonce` と同じ 1 回だけの再生に替えた写し（一番上でも部品でも）。
     ///
     /// 書き出しの最後の刻みは 1 回の終わりの時刻ちょうどなので、つないだ語を残すと、長さが周期のちょうど倍数の

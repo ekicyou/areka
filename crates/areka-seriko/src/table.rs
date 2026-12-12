@@ -58,7 +58,7 @@
 //! 保持する（疎 index 許容・kero の 0/1/3 実例）。8 語（呼び出しの 6 語・`insert`・`move`）のコマは
 //! 働きのコマとして記録なしで作る（`table_calls.rs`）。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use std::num::NonZeroU32;
 
@@ -203,6 +203,8 @@ pub struct AnimationTable {
     has_talk: bool,
     /// 着せ替えが要る（`needs_bind`）animation を 1 本以上採ったか。
     has_bound: bool,
+    /// 純 `bind` の（サーフェスの番号, animation の番号）。引き金は `never` と同じ `CallOnly` なので別に持つ。
+    pure_binds: BTreeSet<(u32, u32)>,
 }
 
 /// コマの待ちの最小の合計（固定の列では `always` の 1 周）。
@@ -277,6 +279,7 @@ impl AnimationTable {
         skips: &[FilmSkip],
     ) -> AnimationTable {
         let mut table: BTreeMap<u32, Vec<LoopAnimation>> = BTreeMap::new();
+        let mut pure_binds = BTreeSet::new();
 
         for surface_id in world.surface_ids() {
             let Some(master) = world.surface(surface_id) else {
@@ -324,7 +327,10 @@ impl AnimationTable {
                     },
                     // 純 `bind` は呼ばれるだけ。
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#bind:1
-                    Interval::Bind => Some(LoopTrigger::CallOnly),
+                    Interval::Bind => {
+                        pure_binds.insert((surface_id, anim.id));
+                        Some(LoopTrigger::CallOnly)
+                    }
                     // 純 `bind` と同じく呼ばれるだけ。
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#never:1
                     Interval::Other(vocab) if &**vocab == "never" => Some(LoopTrigger::CallOnly),
@@ -584,6 +590,7 @@ impl AnimationTable {
             has_triggers,
             has_talk,
             has_bound,
+            pure_binds,
         }
     }
 

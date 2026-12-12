@@ -90,15 +90,16 @@ pub(super) fn renew_dressed(
     parts.forget_dressed(key, table, &fresh);
 }
 
-/// 着せ替えの命令を当てる前の控え: 有効で絵を出している、着せ替えの条件を持つ animation の番号と、その時の絵。
+/// 着せ替えの命令を当てる前の控え: 着せ替えの番号が有効で絵を出している animation の（番号, 着せ替えの条件を持つか）と、
+/// その時の絵。
 pub(crate) struct BeforeDressing {
-    drawn: Vec<u32>,
+    drawn: Vec<(u32, bool)>,
     pattern: PatternState,
 }
 
 impl LoopRuntime {
-    /// 着せ替えを変える命令の前に呼ぶ: 途中で外れてまた入った番号のコマを戻すための控え（戻すものが在りえなければ
-    /// `None`）。
+    /// 着せ替えを変える命令の前に呼ぶ: 番号が外れて消えるコマのうち、残すはずのものを戻すための控え（戻すものが
+    /// 在りえなければ `None`）。
     pub(crate) fn before_dressing(
         &self,
         scope: &ActorKey,
@@ -107,10 +108,14 @@ impl LoopRuntime {
         let sid = states.surface_of(scope, Slot::Shell)?;
         let binds = states.current_binds(scope);
         let pattern = states.current_pattern(scope, Slot::Shell);
-        let drawn: Vec<u32> = (self.config.shell_table.animations(sid).iter())
-            .filter(|a| a.needs_bind || matches!(a.trigger, LoopTrigger::BindRandom { .. }))
-            .map(|a| a.id)
-            .filter(|&id| binds.contains(id) && pattern.holds(None, id))
+        let table = &self.config.shell_table;
+        let drawn: Vec<(u32, bool)> = (table.animations(sid).iter())
+            .filter(|a| !table.is_pure_bind(sid, a.id))
+            .filter(|a| binds.contains(a.id) && pattern.holds(None, a.id))
+            .map(|a| {
+                let bound = a.needs_bind || matches!(a.trigger, LoopTrigger::BindRandom { .. });
+                (a.id, bound)
+            })
             .collect();
         (!drawn.is_empty()).then(|| BeforeDressing {
             drawn,
@@ -119,7 +124,8 @@ impl LoopRuntime {
     }
 
     /// 着せ替えの命令を全部当てた直後に呼ぶ（面が隠れていてもよい）: 今の着せ替えを合図の時刻 `at` で控え
-    /// （[`renew_dressed`]）、命令の途中で外れてまた入った番号の、消えたコマを戻す。戻したら、その絵の指令を返す。
+    /// （[`renew_dressed`]）、消えたコマのうち、命令の途中で外れてまた入った番号のものと、着せ替えの条件を持たない
+    /// animation のものを戻す。戻したら、その絵の指令を返す。
     pub(crate) fn note_dressed(
         &mut self,
         scope: &ActorKey,
@@ -140,7 +146,10 @@ impl LoopRuntime {
         let before = before?;
         let binds = states.current_binds(scope);
         let mut pattern = states.current_pattern(scope, Slot::Shell).clone();
-        for id in before.drawn.into_iter().filter(|&id| binds.contains(id)) {
+        for (id, bound) in before.drawn {
+            if bound && !binds.contains(id) {
+                continue;
+            }
             match before.pattern.cell(None, id) {
                 Cell::Frame(frame) => pattern.set(id, frame.clone()),
                 Cell::Imported(frame) => pattern.set_import(id, frame),

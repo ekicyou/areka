@@ -186,9 +186,10 @@
 - 3.4: `catch_up` → `before_dressing` の順を固定するテストがまだ無い → 4.1 で `actor_bind_dressing_tests.rs` に足す（`bind+sometimes` で 7・8 を再生中、1600 の命令で `[(7, 102), (8, 103)]`）。
 - 4.1: 一番上の門のテストは `looper_bind_top_tests.rs`、共有の組み立ては `looper_bind_tests.rs` の `pub(super)` の関数。呼び出しのパターンは自分の待ちを読まないので、検体の時刻を数えるときに注意。
 - 4.2: 部品の門のテストは `looper_bind_part_tests.rs`。`refresh` でも、無効になった `needs_bind` の部品の時計を捨てる（次の刻みの前に 2 つ目の合図が来たときに `start` のコマが動くのを防ぐ）。`bind+random` の部品には当てない。
-- 4.2（今からある挙動）: `bind` を含まない `runonce` などの animation が着せ替えの番号と同じ番号を使うと、その番号を無効にしたとき、一番上では残していた最後のコマが消え、部品では残る。触らない約束の `state.rs` が番号だけで絵を外すため。この spec の差分が入れたものではない → 完了の棚卸で扱う。
+- 完了時にその場で解決: `bind` を含まない animation が着せ替えと同じ番号を使うと、その番号を無効にしたとき、一番上では出ている絵が消えた（部品では残った）。`looper_bind.rs` の `note_dressed` が戻す。呼ばれて始まる `never` も同じ（要件 8.5 を足した・`state.rs` は触らない）。
 - 4.4: 見分けの漏れの検索（テストを除く・`git grep -- 'crates/*.rs' ':!crates/areka-parsers'`）。`Interval::BindRandom` は `areka-seriko/src/table.rs` の表の変換 1 か所だけ。`"always"` の綴りは 0 件（`areka-emo-atlas/src/manifest.rs` の 2 件はテストの中）。較正: 同じ語は `areka-parsers` の中で 7 ファイルに当たる。
 - 4.4: 分岐の元（`4de88e9f4`）との差は、`actor.rs`・`state.rs`・`actor_shell_arm.rs`・`lib.rs`・全部の `Cargo.toml`・`Cargo.lock` が 0 行。触ったファイルの最大は `looper.rs` の 928 行。8 クレートのテストは 7,000 本通過・失敗 0。
-- 6.1（範囲の外・完了の棚卸で扱う）: 台帳の `bind:1` の状態が `vocabulary-only` のままだが、単独の `bind` は静止の絵として描かれ、呼び出しでも始まるので実態と合わない。直すと状態・束の数・`endtalk` などの 3 行の文も変わる。
+- 完了時にその場で解決: 台帳の `bind:1` を「語彙のみ」から「実装済み」へ移し、数・手引き・報告を合わせた。
 - 最終検証: 全体テスト（`tools/test-all.ps1`・コミット `3a7f624be`）は 28 段すべて緑。通しの判定で残った 2 件（`insert`・`move` と組み合わせのテスト、`briefing-assets.md` の古い行番号）は直し、触ったクレートのテストを回し直した。
 - 最終検証（今からある挙動）: 無効の animation が `start` で呼ばれると、絵は出ないが先頭の `move`・`start` などのコマは止まる前に 1 回働く。`bind+random` と同じ扱いで、要件 7.5 のとおり。
+- 完了時の棚卸: その場で解決 2 件・申し送り 5 本（`shell-hover-animation`・`seriko-script-triggers`・`seriko-animation-options`・`dressup-change-events`・`coverage-roadmap-refresh`）・起票 0 件。実機で見つけた未対応は 0 件。
