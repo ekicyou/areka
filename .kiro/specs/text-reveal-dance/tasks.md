@@ -13,7 +13,7 @@
 - コードとテストの名前に、spec の名前・要件の番号・タスクの番号・上の `U1` などの番号を書かない。
 
 - [ ] 1. 土台
-- [ ] 1.1 新しいファイルの骨を置き、層の検査の一覧に載せる
+- [x] 1.1 新しいファイルの骨を置き、層の検査の一覧に載せる
   - 設計の File Structure Plan の `src/` の新しい 7 ファイル（ソース 3・テスト 4）を見出し 1 行だけの骨として置き、親のファイルに宣言を足す。行数の余裕の無い親には要る宣言だけを足す
   - 描画の面に触るファイルは走査の外の一覧へ、残りは純粋な一覧へ載せ、数の行を合わせる
   - `cargo test -p areka-emo-text` が緑で、層の検査が 7 ファイルを数えている
@@ -237,3 +237,5 @@
   - _Requirements: 1.3, 15.5, 15.6, 15.7, 15.8_
 
 ## Implementation Notes
+
+- 1.1: `actor_present.rs` は 966 行（この spec の差し引き +5・残り 10 行）。足りなくなったら `reveal_motion_tests` の宣言 3 行を `actor_fade_tests.rs` へ移せる（`actor_scroll_fade_tests.rs` と同じ形）。`margin` は `actor::present` の中の非公開のモジュールなので、`surface.rs` などから `Margin` を使うタスクは `pub(super) mod margin;` と `actor.rs` からの再公開に変える（行は増えない・`lib.rs` に触らない）。

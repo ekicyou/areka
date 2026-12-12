@@ -56,6 +56,8 @@ mod fade;
 mod glyphs;
 #[path = "viewbox_draw_nodes.rs"]
 pub(crate) mod nodes;
+#[path = "viewbox_draw_pose.rs"]
+mod pose;
 #[path = "viewbox_draw_record.rs"]
 mod record;
 #[path = "viewbox_draw_scroll_fade.rs"]

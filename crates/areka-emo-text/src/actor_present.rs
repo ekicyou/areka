@@ -804,6 +804,8 @@ mod whole;
 
 #[path = "actor_fade.rs"]
 mod fade;
+#[path = "actor_margin.rs"]
+mod margin;
 #[path = "actor_scroll_fade.rs"]
 mod scroll_fade;
 
@@ -955,6 +957,9 @@ impl ChoiceRanges<'_> {
 #[cfg(test)]
 #[path = "actor_fade_tests.rs"]
 mod fade_tests;
+#[cfg(test)]
+#[path = "actor_reveal_motion_tests.rs"]
+mod reveal_motion_tests;
 
 #[cfg(test)]
 #[path = "actor_scroll_fade_tests.rs"]
