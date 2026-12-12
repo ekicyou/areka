@@ -2,14 +2,16 @@
 
 use std::collections::HashMap;
 
-use areka_emo_compose::BindSet;
+use areka_emo_compose::{BindSet, Cell, PatternState};
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
+use super::LoopRuntime;
 use super::top_calls::StoppedAlways;
+use crate::output::DisplayCommand;
 use crate::parts::PartClocks;
-use crate::state::{ScopeStates, Slot};
-use crate::table::AnimationTable;
+use crate::state::{PatternApplyOutcome, ScopeStates, Slot};
+use crate::table::{AnimationTable, LoopTrigger};
 use crate::trigger::{Armed, BindOn, BindsOn};
 
 /// `key` のスコープの着せ替えの集合 `binds` を時刻 `at` に見たと控える: 新しく有効になった番号に `at` と、その面が
@@ -86,4 +88,69 @@ pub(super) fn renew_dressed(
         }
     }
     parts.forget_dressed(key, table, &fresh);
+}
+
+/// 着せ替えの命令を当てる前の控え: 有効で絵を出している、着せ替えの条件を持つ animation の番号と、その時の絵。
+pub(crate) struct BeforeDressing {
+    drawn: Vec<u32>,
+    pattern: PatternState,
+}
+
+impl LoopRuntime {
+    /// 着せ替えを変える命令の前に呼ぶ: 途中で外れてまた入った番号のコマを戻すための控え（戻すものが在りえなければ
+    /// `None`）。
+    pub(crate) fn before_dressing(
+        &self,
+        scope: &ActorKey,
+        states: &ScopeStates,
+    ) -> Option<BeforeDressing> {
+        let sid = states.surface_of(scope, Slot::Shell)?;
+        let binds = states.current_binds(scope);
+        let pattern = states.current_pattern(scope, Slot::Shell);
+        let drawn: Vec<u32> = (self.config.shell_table.animations(sid).iter())
+            .filter(|a| a.needs_bind || matches!(a.trigger, LoopTrigger::BindRandom { .. }))
+            .map(|a| a.id)
+            .filter(|&id| binds.contains(id) && pattern.holds(None, id))
+            .collect();
+        (!drawn.is_empty()).then(|| BeforeDressing {
+            drawn,
+            pattern: pattern.clone(),
+        })
+    }
+
+    /// 着せ替えの命令を全部当てた直後に呼ぶ（面が隠れていてもよい）: 今の着せ替えを合図の時刻 `at` で控え
+    /// （[`renew_dressed`]）、命令の途中で外れてまた入った番号の、消えたコマを戻す。戻したら、その絵の指令を返す。
+    pub(crate) fn note_dressed(
+        &mut self,
+        scope: &ActorKey,
+        at: TimePoint,
+        before: Option<BeforeDressing>,
+        states: &mut ScopeStates,
+    ) -> Option<DisplayCommand> {
+        renew_dressed(
+            &mut self.binds_on,
+            &mut self.armed,
+            &mut self.stopped_always,
+            &mut self.parts,
+            &(scope.clone(), Slot::Shell),
+            &self.config.shell_table,
+            states,
+            at,
+        );
+        let before = before?;
+        let binds = states.current_binds(scope);
+        let mut pattern = states.current_pattern(scope, Slot::Shell).clone();
+        for id in before.drawn.into_iter().filter(|&id| binds.contains(id)) {
+            match before.pattern.cell(None, id) {
+                Cell::Frame(frame) => pattern.set(id, frame.clone()),
+                Cell::Imported(frame) => pattern.set_import(id, frame),
+                // 着せ替えを当てる側は「消えている」の印を外さない。
+                Cell::Rest | Cell::Blank | Cell::Picture(_) => {}
+            }
+        }
+        match states.commit_pattern(scope, Slot::Shell, pattern) {
+            PatternApplyOutcome::Changed(command) => Some(command),
+            PatternApplyOutcome::Unchanged => None,
+        }
+    }
 }

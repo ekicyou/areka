@@ -4,13 +4,15 @@
 //! 作り直しが印を付け直さないよう [`renew_dressed`] を直に呼び、残った印を次の開始の時刻で見分ける。
 
 use areka_emo_compose::BindSet;
+use dola::cue::test_support::carrier_cue;
 use dola::time::testing::at_ms;
 
 use super::bind_clock::renew_dressed;
 use super::talk_tests::{NINE, Stage};
-use super::test_support::started;
+use super::test_support::{started, switch};
 use super::tests::part_clock;
 use super::*;
+use crate::actor::{SerikoMsg, handle_message};
 use crate::resolve::SurfaceTarget;
 use crate::test_support::{capture_logs, count, part_playing, scope, text};
 
@@ -54,6 +56,31 @@ fn bind(st: &mut Stage, who: &ActorKey, id: u32, on: bool, at: i64) {
     if let crate::state::BindApplyOutcome::Changed(_) = st.states.apply_bind(who, id, on) {
         st.rt.refresh(who, Slot::Shell, at_ms(at), &mut st.states);
     }
+}
+
+/// 台本の着せ替えの命令 1 つ（(目, 閉) → 5）をアクターの入り口へ渡し、出た指令の数を返す。
+fn command(st: &mut Stage, part_on: &str, at: i64) -> usize {
+    let resolver = crate::BindResolver::from_groups(&crate::bind::tests::groups_of(
+        "charset,UTF-8\r\nsakura.bindgroup5.name,目,閉\r\n",
+    ));
+    let cue = carrier_cue("0", "bind", &["目", "閉", part_on]);
+    let mut out = crate::output::MockSurfaceOutput::new();
+    let records = out.records();
+    let _ = handle_message(
+        &crate::SurfaceResolver::new(Default::default()),
+        &resolver,
+        &mut st.states,
+        &mut st.rt,
+        &mut out,
+        SerikoMsg::Cue(TalkCue::scheduled(
+            at_ms(at),
+            cue.at,
+            cue.actor,
+            cue.command,
+            cue.duration,
+        )),
+    );
+    records.lock().unwrap().len()
 }
 
 /// 控えを（番号, 時刻, 文字の数）の列で読む。
@@ -193,6 +220,33 @@ fn noted_glyphs_are_those_the_face_has_counted() {
     bind(&mut st, &me, 5, false, 4100);
     bind(&mut st, &me, 5, true, 4200);
     assert_eq!(noted(&st, &me)[0], (5, at_ms(4200), 0));
+}
+
+/// 隠れている面への命令も、何も出さずに合図の時刻で控える。前と同じ集合へ戻っても時刻は入れ直した時のもの。
+#[test]
+fn commands_on_a_hidden_face_are_noted_at_their_fire_times() {
+    let mut st = stage(&anim(5, "bind+always"), "", &[5, 7]);
+    let (me, seven) = (scope(), (7, at_ms(0), 0));
+    st.show(0, 0);
+    switch(&mut st.rt, &mut st.states, SurfaceTarget::Hide, at_ms(500));
+
+    assert_eq!(command(&mut st, "0", 1000), 0);
+    assert_eq!(noted(&st, &me), [seven]);
+    assert_eq!(command(&mut st, "1", 2000), 0);
+    assert_eq!(noted(&st, &me), [(5, at_ms(2000), 0), seven]);
+
+    st.show(0, 3000);
+    assert_eq!(noted(&st, &me), [(5, at_ms(2000), 0), seven]);
+}
+
+/// 刻みより遅れて処理した命令の控えも、処理した時でなく合図の時刻。
+#[test]
+fn a_late_command_is_noted_at_its_fire_time() {
+    let mut st = stage(&anim(5, "bind+always"), "", &[]);
+    st.show(0, 0);
+    st.tick(3000);
+    assert_eq!(command(&mut st, "1", 2130), 1);
+    assert_eq!(noted(&st, &scope()), [(5, at_ms(2130), 0)]);
 }
 
 /// 組み合わせの無い表（`bind+random` と単独の `always`）では、作り直しは控えに触らない。

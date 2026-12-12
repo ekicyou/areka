@@ -35,6 +35,7 @@ pub(super) fn on_bind<O: SurfaceOutput>(
     // 出来事の時刻は合図の発火時刻。そこまでの区切りを今の着せ替えで判定してから替える。
     let at = cue.fire_time;
     let caught = loop_runtime.catch_up(&cue.actor, Slot::Shell, at, states);
+    let before = loop_runtime.before_dressing(&cue.actor, states);
     // 形ごとの当て方は `apply_bind_directive`（パーツ 1 つずつ `apply_named_bind`）。ここは記録と発行だけ。
     let mut last_changed: Option<DisplayCommand> = None;
     for applied in apply_bind_directive(states, bind_resolver, &cue.actor, &directive) {
@@ -100,7 +101,8 @@ pub(super) fn on_bind<O: SurfaceOutput>(
         }
     }
 
-    if let Some(command) = last_changed {
+    let restored = loop_runtime.note_dressed(&cue.actor, at, before, states);
+    if let Some(command) = restored.or(last_changed) {
         // 途中の姿は出さず、最後の集合で 1 件だけ。部品のコマを載せ直した Show があればそれを出す。
         let command = loop_runtime
             .refresh(&cue.actor, Slot::Shell, at, states)
@@ -111,3 +113,7 @@ pub(super) fn on_bind<O: SurfaceOutput>(
         emit_display(out, command);
     }
 }
+
+#[cfg(test)]
+#[path = "actor_bind_dressing_tests.rs"]
+mod dressing_tests;
