@@ -28,10 +28,10 @@ target,image
 time,150
 iteration-count,infinite
 iteration-delay,2000-6000
-0%,目_半.png
-33%,目_閉.png
-66%,目_半.png
-100%,default
+frame,0%,目_半.png
+frame,33%,目_閉.png
+frame,66%,目_半.png
+frame,100%,default
 }
 ```
 
