@@ -20,7 +20,6 @@ pub struct Motion {
 
 /// ある瞬間の字の姿。ずれは字の大きさに対する割合（右と下が正）、傾きは度（時計回りが正）。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) struct Pose {
     pub dx: f32,
     pub dy: f32,
@@ -28,7 +27,6 @@ pub(crate) struct Pose {
 }
 
 /// 経過から姿を返す。始まる前と終わった後（長さ 0 を含む）は、種類によらず 0 の姿。
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn pose(motion: Motion, elapsed: TimeSpan) -> Pose {
     let (e, l) = (elapsed.as_ticks(), motion.length.as_ticks());
     if e <= 0 || e >= l {

@@ -71,7 +71,7 @@
   - _Requirements: 1.1, 7.1, 7.2, 10.3_
 
 - [ ] 3. 結線（姿と門）
-- [ ] 3.1 途中の字ごとに姿を求め、行ごとの字へ渡す
+- [x] 3.1 途中の字ごとに姿を求め、行ごとの字へ渡す
   - 途中の字ごとに姿の関数を 1 か所で呼び、行の配置から字の大きさと中心を引いて、image px のずれ・度・中心へ直す。中心は、縦書きでは行の真ん中、横書きでは行の下端から字の大きさの半分だけ上
   - W1（バルーンと箱の別々の値・台本の指示が全部の場所に効く・次の台本で既定へ戻る）と W3（現れる時刻のフレームで字が在る・次のフレームの姿が経過どおり・字ごとに違う姿）が較正を赤にしてから緑
   - 動いている字を描くのは 4.2 から。ここでは行ごとの字の並びまでを確かめる
@@ -247,3 +247,5 @@
 - 2.4 の申し送り: 姿は f32 で比べるので NaN を渡すと毎フレーム記録し直す（3.1 は有限の値だけ渡す）。`LineFade::moving()` の `expect(dead_code)` は 4.2、`LineKey::set_clip()` のは 6.3 が外す（切り抜きの読み口も 6.3 が足す）。
 - 2.5 の較正: 左の余白を切り上げにする → `left_and_top_margin_floor_so_the_fraction_stays_in_the_offset`、切らずにずらす → `cell_is_clipped_to_the_region_then_shifted_by_the_margin`・`cell_outside_the_region_disappears` が赤。
 - 2.5 の申し送り（6.2・6.4・6.5）: `TextArea` の `offset`・`region_size` は余白を含まない。面の位置は `offset - (左, 上)`、面の大きさは `region_size` ＋余白。文字の領域だけですでに上限を越える場所でも `over_limit` が立つので、今の `SURFACE_LIMIT_MESSAGE` の道を先に通し、余白の警告を重ねない。
+- 3.1 の較正: 箱の値をバルーンから引く → `places_follow_their_own_definition_and_a_directive_rules_all_of_them_for_one_talk`・`each_place_follows_its_own_definition`、次の台本で指示を消さない → 前者、経過を 16ms 前から求める → `each_glyph_is_there_at_its_reveal_time_and_posed_by_its_own_elapsed_time` ほか 4 本、横書きの中心を行の真ん中にする → `horizontal_center_hangs_from_the_line_bottom_by_half_of_each_glyph_size`、有限かの確かめを外す → `a_glyph_without_a_finite_center_stays_at_home` が赤。
+- 3.1 の申し送り: 4.2 まで、動いている字は定位置に不透明で描かれる（薄れも掛からない）。

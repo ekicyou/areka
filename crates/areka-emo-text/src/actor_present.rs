@@ -550,7 +550,7 @@ fn present_actor(
     render.executor.set_compose_mode(render.surface.compose());
     render.executor.set_line_fades(fade::line_fades(
         actor_state,
-        resolved.reveal,
+        resolved,
         frame_now,
         &memo.lines,
     ));
