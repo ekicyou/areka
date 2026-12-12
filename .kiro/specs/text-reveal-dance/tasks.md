@@ -60,7 +60,7 @@
   - _Dispatch: standard — 鍵の比べと使い回しの条件を足す_
   - _Requirements: 4.11, 7.3, 13.4, 14.2_
 
-- [ ] 2.5 (P) 余白の幅と、箱の字の矩形の切りとずらしを計算する
+- [x] 2.5 (P) 余白の幅と、箱の字の矩形の切りとずらしを計算する
   - 文字の領域・画像の範囲・拡大率・余白が要るかから、文字の領域の大きさと位置と 4 辺の余白を返す。余白 0 のときは今の大きさと位置の式と同じ値になる
   - 余白込みの大きさが上限を越えれば余白 0 を返し、越えたことを呼び手に伝える
   - 箱の字の矩形を、文字の領域で切ってから余白の分だけずらす関数を置く
@@ -245,3 +245,5 @@
 - 2.3 の申し送り: `line_fades` は 3.1 まで、不透明度 1 の字を除いている（3.1 が外す）。`FadingGlyph::motion` は動きが終わると `None` になるので、動いている字と薄れているだけの字は `motion.is_some()` で分ける。`has_motion` の `expect(dead_code)` は 6.1 が外す。
 - 2.4 の較正: 使い回しの比べに姿を入れる → `only_the_pose_or_opacity_of_moving_glyphs_differs_so_the_pictures_are_shared`、番号の並びを見ない → `different_moving_glyph_numbers_need_other_pictures`、切り抜きを使い回しの比べに入れる／鍵に入れない → `only_the_clip_differs_so_the_key_differs_but_the_pictures_are_shared`、途中の字が無くても欄を作る → `a_line_without_fading_glyphs_keeps_todays_key`、並べ替えを外す → `moving_glyphs_are_kept_one_by_one_in_glyph_order_beside_the_groups` が赤。
 - 2.4 の申し送り: 姿は f32 で比べるので NaN を渡すと毎フレーム記録し直す（3.1 は有限の値だけ渡す）。`LineFade::moving()` の `expect(dead_code)` は 4.2、`LineKey::set_clip()` のは 6.3 が外す（切り抜きの読み口も 6.3 が足す）。
+- 2.5 の較正: 左の余白を切り上げにする → `left_and_top_margin_floor_so_the_fraction_stays_in_the_offset`、切らずにずらす → `cell_is_clipped_to_the_region_then_shifted_by_the_margin`・`cell_outside_the_region_disappears` が赤。
+- 2.5 の申し送り（6.2・6.4・6.5）: `TextArea` の `offset`・`region_size` は余白を含まない。面の位置は `offset - (左, 上)`、面の大きさは `region_size` ＋余白。文字の領域だけですでに上限を越える場所でも `over_limit` が立つので、今の `SURFACE_LIMIT_MESSAGE` の道を先に通し、余白の警告を重ねない。
