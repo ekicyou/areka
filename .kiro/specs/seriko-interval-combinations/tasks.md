@@ -6,7 +6,7 @@
 >
 > **途中の動き**: 3.1 の後、4.1・4.2 が終わるまで、着せ替えの組み合わせは表に載っても着せ替えの門がまだ無い。この間の見た目は完成の姿ではない。
 
-- [ ] 1. 下ごしらえ: 部品の再生の分割と、読み方
+- [x] 1. 下ごしらえ: 部品の再生の分割と、読み方
 - [x] 1.1 部品の再生のファイルを、動きを変えずに分ける
   - 部品の再生のファイル（今 965 行）から、門の判定・捨てる処理・差し替えの記録（設計の「File Structure Plan」に挙げた 7 つ）を、子のファイルへ中身を変えずに移す
   - 移しただけのコミットを 1 つ作り、ほかの変更を混ぜない
@@ -16,7 +16,7 @@
   - _Dispatch: mechanical — 中身を変えない移動_
   - _Requirements: 6.1_
 
-- [ ] 1.2 interval の `+` を 1 か所で読み、種類の見分けを型の持ち主に置く
+- [x] 1.2 interval の `+` を 1 か所で読み、種類の見分けを型の持ち主に置く
   - interval の欄の読み方を専用のファイルへ移し、設計の「読み方の決まり」の表のとおりに `+` を読む。動く組み合わせは「`bind` が在るか・先に 1 回か・始める語」の値に、ほかは「元の綴り（数値の欄を含む）と理由」の値にする。`bind+random,数値`（1 以上・語の順は問わない）は今の値のまま返す
   - 理由は設計の列挙の順に調べ、最初に当たった 1 つを載せる。`random`・`periodic`・`talk` の単独の数値の欄に `+` と語が続く形も同じ値にする。単独の語と `random,+5` は今のまま
   - 「着せ替えが要るか」「`always` か」「着せ替えと抽選だけか」の 3 つの見分けを、腕を全部書いた分岐で置く（設計の「見分けの決まり」の表のとおり。`bind+random,0` は今の外形を保つための例外）
@@ -168,3 +168,9 @@
   - _Boundary: 実機の確かめ_
   - _Dispatch: standard — 検体を作り、記録と絵を突き合わせて判じる_
   - _Requirements: 2.5, 3.2, 3.3, 3.4, 4.1, 4.7, 9.3_
+
+## Implementation Notes
+
+- 1.2: `areka-seriko` の表のテスト 3 本（`always_tests::combinations_and_other_words_keep_the_debug_arm`・`interval_words_tests::other_interval_words_are_not_recorded_and_keep_their_original_vocab`・`trigger_tests::combinations_and_out_of_scope_words_keep_the_debug_arm`）は 3.1 まで赤。`debug!` の文に新しい型が出るため。
+- 1.2: `normalize_interval` は無くなった（`read_interval`）。台帳 `assets.toml` の 11 行ほどと `doc/ukadoc-coverage/briefing-assets.md` がまだこの名前を書いている → 6.1 で名前を検索して直す。
+- 1.2: `random,+abc` と `u32` に入らない `+` 付きの数も `WordAfterNumber` になる（設計の字面のとおり）。
