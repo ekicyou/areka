@@ -272,7 +272,6 @@ impl Armed {
 
     /// 番号 1 つの `runonce` の印と `periodic` の周を捨てる（着せ替えが有効になり直した animation を、まだ 1 回も
     /// 判定していない状態へ戻す）。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn forget(&mut self, animation_id: u32) {
         self.fired.remove(&animation_id);
         self.last_lap.remove(&animation_id);

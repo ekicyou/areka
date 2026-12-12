@@ -4,6 +4,7 @@ use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
+use super::bind_clock::renew_dressed;
 use super::top_calls::{push_top, put_visible, run_top_calls, start_top_always, top_clock};
 use super::{
     LoopRuntime, SerikoLoopConfig, advance_top_anchors, advance_top_plays, arm_slot,
@@ -31,6 +32,9 @@ impl LoopRuntime {
     /// バルーンの窓が閉じていれば時計を作らない（回数つきは捨てる）。
     /// 出来事の時刻は刻みの単調性の番人（`last_seen`）に入れない。始めた再生と時計の始まりは `at` だが、
     /// 欄に置くコマは `at` と直前の刻みの遅い方の時刻の絵（遅れて処理した合図でも、今あるべき絵を出す）。
+    ///
+    /// 着せ替えの組み合わせを持つ表では、面が見つかったらまず新しく有効になった番号の時刻を控え、古い印と時計を
+    /// 捨てる（[`renew_dressed`]）。
     ///
     /// 引き金: 構える条件を満たす面に
     /// 引き金の状態が無ければ（＝[`LoopRuntime::on_surface_changed`] が捨てた後＝面に入った）出来事の
@@ -85,9 +89,19 @@ impl LoopRuntime {
             parts.drop_hidden(scope, slot, table);
             return None;
         };
+        let key = (scope.clone(), slot);
+        renew_dressed(
+            binds_on,
+            armed,
+            stopped_always,
+            parts,
+            &key,
+            table,
+            states,
+            at,
+        );
         let mut pattern = states.current_pattern(scope, slot).clone();
         let mut shift = Default::default();
-        let key = (scope.clone(), slot);
         let (_, has_trigger) = top_kinds(table, sid);
         let talks = table.has_talk();
         // 引き金: 構える条件を満たす面でだけ構える（面に入った）。文字はこの出来事の時刻までに現れた数の
@@ -220,7 +234,7 @@ impl LoopRuntime {
             let binds = slot_binds(states, scope, slot);
             let top = TopOrigin {
                 clock: &clock,
-                binds_on: note_binds(binds_on, scope, slot, binds, at),
+                binds_on: note_binds(binds_on, armed, &key, binds, at),
             };
             shift = shift.then(parts.refresh(
                 scope,

@@ -8,7 +8,7 @@ use areka_sakura::ActorKey;
 use dola::TimePoint;
 
 use super::part_walk::WalkScratch;
-use super::{ClockKey, Container, Label, PartAnim, push_part};
+use super::{ClockKey, Container, Label, PartAnim, PartClocks, push_part};
 use crate::origin::CellHistory;
 use crate::state::Slot;
 use crate::stop_log::{StopCause, log_part_stop, log_part_unshown};
@@ -39,6 +39,51 @@ pub(super) fn gate(anim: &LoopAnimation, binds: &BindSet) -> Gate {
         | LoopTrigger::Periodic { .. }
         | LoopTrigger::Talk { .. }
         | LoopTrigger::CallOnly => Gate::Trigger,
+    }
+}
+
+/// 着せ替えから外れた再生の時計を捨てた記録。
+pub(super) fn log_undressed(scope: &ActorKey, part: PartKey, animation_id: u32) {
+    tracing::info!(
+        scope = scope.as_str(),
+        part = %Label(part),
+        animation_id,
+        "seriko: part bind から外れた ID の再生を停止（保持コマ除去・要件 5.12）"
+    );
+}
+
+impl PartClocks {
+    /// 新しく有効になった着せ替えの番号 `fresh` の、着せ替えが要る animation の時計・止めた `always` の印・
+    /// 引き金の印と周を、見えていない部品の分も捨てる（次に見えた評価が頭から始める）。
+    pub(crate) fn forget_dressed(
+        &mut self,
+        (scope, slot): &(ActorKey, Slot),
+        table: &AnimationTable,
+        fresh: &[u32],
+    ) {
+        let Some(container) = self.clocks.get_mut(scope).and_then(|c| c.get_mut(slot)) else {
+            return;
+        };
+        let renewed = |(part, id): ClockKey| {
+            fresh.contains(&id)
+                && table
+                    .part_animations(part)
+                    .iter()
+                    .any(|a| a.id == id && a.needs_bind)
+        };
+        container.clocks.retain(|&key, clock| {
+            let renewed = renewed(key);
+            if renewed && matches!(clock, PartAnim::Playing { .. }) {
+                log_undressed(scope, key.0, key.1);
+            }
+            !renewed
+        });
+        container.stopped.retain(|&key| !renewed(key));
+        for (&part, state) in &mut container.armed {
+            for &id in fresh.iter().filter(|&&id| renewed((part, id))) {
+                state.forget(id);
+            }
+        }
     }
 }
 

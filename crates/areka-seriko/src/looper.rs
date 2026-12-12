@@ -47,7 +47,7 @@ use crate::talk::{TalkFeed, TextRouting};
 use crate::timeline::{
     FrameStatus, LoopRng, LotteryBoundary, elapsed_since, frame_at, seeded_rng, should_fire,
 };
-use crate::trigger::{Armed, TalkWindow};
+use crate::trigger::{Armed, BindsOn, TalkWindow};
 
 // 兄弟のテストが `super::*` で引く名前。
 #[cfg(test)]
@@ -81,6 +81,11 @@ use play::{advance_top_anchors, advance_top_plays, put_top_play};
 // 面を離れる・新しい出番・表の差し替え。
 #[path = "looper_stage.rs"]
 mod stage;
+
+// 着せ替えが有効になった時刻の控えと、有効になり直した animation の後始末。
+#[path = "looper_bind.rs"]
+mod bind_clock;
+use bind_clock::note_binds;
 
 /// SERIKO ループ構成（シェル表 1 面＋scope 別バルーン表＋乱数注入シーム）。boot 時に組み立てて
 /// `LoopRuntime` へ値渡しする。
@@ -183,8 +188,8 @@ pub(crate) struct LoopRuntime {
     histories: HashMap<(ActorKey, Slot), CellHistory>,
     /// 面を離れた後、まだ作り直していない入れ物（次の作り直しが面に入った作り直し）。
     entered_faces: HashSet<(ActorKey, Slot)>,
-    /// スコープ → 前の評価で見た着せ替えの番号 → 有効になった時刻（後から見えた部品の起点の材料）。
-    binds_on: HashMap<ActorKey, BTreeMap<u32, TimePoint>>,
+    /// スコープ → 有効な着せ替えの番号と、有効になった時刻の控え。
+    binds_on: HashMap<ActorKey, BindsOn>,
     /// 刻みごとの面の下ごしらえの積み場（毎刻み確保しないよう使い回す・刻みの外では空）。
     staged_buf: Vec<StagedFace>,
     /// 同じ中身のコマの状態の共有の表（表の差し替えで捨てる）。
@@ -272,30 +277,6 @@ fn top_kinds(table: &AnimationTable, surface_id: u32) -> (bool, bool) {
 /// シェルかバルーンのどれかの表に `talk` が在るか（文字の cue を写すかの門）。
 fn any_talk(config: &SerikoLoopConfig) -> bool {
     config.shell_table.has_talk() || config.balloon_tables.values().any(AnimationTable::has_talk)
-}
-
-/// `scope` の着せ替えの集合 `binds` を時刻 `at` の評価で見たと控える: 新しく有効になった番号に `at` を付け、
-/// 外れた番号を捨てる。シェルの面だけが着せ替えを持つ（バルーンの面は `None`）。
-fn note_binds<'a>(
-    binds_on: &'a mut HashMap<ActorKey, BTreeMap<u32, TimePoint>>,
-    scope: &ActorKey,
-    slot: Slot,
-    binds: &BindSet,
-    at: TimePoint,
-) -> Option<&'a BTreeMap<u32, TimePoint>> {
-    if slot != Slot::Shell {
-        return None;
-    }
-    // 名前を写すのは初めて見たスコープのときだけ。
-    if !binds_on.contains_key(scope) {
-        binds_on.insert(scope.clone(), BTreeMap::new());
-    }
-    let on = binds_on.get_mut(scope)?;
-    on.retain(|id, _| binds.contains(*id));
-    for &id in binds.ids() {
-        on.entry(id).or_insert(at);
-    }
-    Some(on)
 }
 
 /// 引き金の状態 `state` と今現れている字の数から文字の窓の数えを作る（どちらかが無ければ `None`）。
@@ -789,7 +770,7 @@ impl LoopRuntime {
                 let binds = slot_binds(states, scope, *slot);
                 let top = TopOrigin {
                     clock: &clock,
-                    binds_on: note_binds(binds_on, scope, *slot, binds, now),
+                    binds_on: note_binds(binds_on, armed, &key, binds, now),
                 };
                 shift = shift.then(parts.advance(
                     scope,
@@ -855,6 +836,9 @@ mod always_tests;
 #[cfg(test)]
 #[path = "looper_balloon_tests.rs"]
 mod balloon_tests;
+#[cfg(test)]
+#[path = "looper_bind_tests.rs"]
+mod bind_tests;
 #[cfg(test)]
 #[path = "looper_blink_tests.rs"]
 mod blink_tests;

@@ -73,6 +73,7 @@ use part_walk::{OriginInputs, WalkScratch, rebuild, unwrite};
 mod part_drop;
 use part_drop::{
     Gate, Transient, close, drop_transient_where, drop_unseen_transient, gate, log_replaced,
+    log_undressed,
 };
 
 /// animation 1 本の時計。
@@ -461,12 +462,7 @@ impl PartClocks {
                     && let Some(prior) = clocks.remove(&(part, anim.id))
                 {
                     push_part(history, (part, anim.id), false, Some(prior), now);
-                    tracing::info!(
-                        scope = scope.as_str(),
-                        part = %Label(part),
-                        animation_id = anim.id,
-                        "seriko: part bind から外れた ID の再生を停止（保持コマ除去・要件 5.12）"
-                    );
+                    log_undressed(scope, part, anim.id);
                 }
             }
             advance_anchors(clocks, part, anims, now);
@@ -768,6 +764,10 @@ mod trigger_talk_tests;
 #[cfg(test)]
 #[path = "parts_bind_import_tests.rs"]
 mod bind_import_tests;
+
+#[cfg(test)]
+#[path = "parts_bind_tests.rs"]
+mod bind_tests;
 
 #[cfg(test)]
 #[path = "parts_close_tests.rs"]
