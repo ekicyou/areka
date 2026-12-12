@@ -27,7 +27,7 @@
   - _Dispatch: standard — 実行系の組み立てに門を通し、本物の kanade で刻みの形を確かめる_
   - _Requirements: 3.1, 3.2, 3.3, 5.8, 12.1_
 
-- [ ] 1.4 (P) 窓を OS の水準で隠す印を wintf に足す
+- [x] 1.4 (P) 窓を OS の水準で隠す印を wintf に足す
   - 印の付いた窓は、見えるスタイルを外して作り、生成の後の表示の呼び出しもしない（1 フレームも出さない）
   - 出ている窓に印を付けると隠す指令を、外すと出す指令を、今の指令の列へ積む。位置・大きさ・重なり・前面は変えない
   - 束縛もクレートも足さない
@@ -281,3 +281,5 @@
 - 1.2: 1.3 が使う口は `dispatcher::spawn_dispatcher_with_gate(kanade, sinks, system_vars, strict, gate)`。
 - 1.2: 番号の分からない利用者の中断が、持っている開始しか無い時に来ると `cancel_choice_stale` で捨てられ、kanade に中断の控えが残る（まれ）。
 - 1.3: `boot_with_balloon` は `runtime_gate.rs` へ移し、`runtime.rs` から再輸出した（行を増やさないため）。共通の中身は `runtime::boot_wired`。
+- 1.4: 印 `WindowHidden` は `UISetup`（`create_windows`・`apply_window_pos_changes` の後）で指令に写る。付け外しは `UISetup` より前の段（`Input`・`Update`）で行うこと。後の段だと次の刻みになり、印だけでは刻みを起こさない。
+- 1.4: 同じ刻みの付け外しは 1 回の `Schedule` で「付いている」に畳まれる。wintf の系を `Schedule::default()` で回すテストは単一スレッドの実行器にする（指令の列がスレッドごと）。
