@@ -221,8 +221,8 @@ graph TB
 | 「呼ぶ」 | `ghost_call.rs:138-150`・`290`、`ghost_call_progress.rs:173-196`、`menu/call_ghost_frame.rs:46-51` | 相手が隠れて動いていれば、断らずに表示の切り替えを予約する（7.7）。起きていなければ普通の手順とイベントで起こし（隠した状態）、起こした直後に表示の切り替えを予約する（7.6）。`random`・`sequential` の候補は呼ぶ側のほかの全部（7.3）。メニューは隠れているゴーストを選べる形で出す（7.8） |
 | 全員の終了 | `seat_closing.rs:132`（「すべて終了」・タスクバーの閉じる）・`177`（OS のセッションの終了） | 終了の指示を送る前に `ghost_swap::suspend` を呼ぶ: 門を「全部通す」にし、待ち行列の台本を全部捨てて記録する（R15）。別れの台詞を再生するのは表示中のゴーストだけ。隠れているゴーストは窓を出さず、終了のイベントを通知で送って、返った台本は再生しない |
 | 1 体の終了 | `seat_closing.rs:76-112`（`request_close`） | 終了の指示を送る前に `ghost_swap::mark_closing` を呼ぶ: その席を「止まりかけ」にし、その席の持っている開始を捨てて記録する。止まりかけの席の開始はいつも通り、表示中の席が止まりかけの間は表示を替えない（8.1・8.4）。席が降りた時に下の「席が居なくなった」が次の 1 体を出す |
-| トークの完了を待つ操作を表示中の席で受け付けた | 着替え（`shell_balloon_switch.rs`）・読み直し（`reload.rs`）・同じゴーストへの切り替え（`ghost_switch_entry.rs`）・「呼ぶ」（`ghost_call.rs`）の受け付けの所 | `ghost_swap::drop_own_held` を呼ぶ: その席の持っている開始を捨てて記録する（`reason="operation_started"`）。kanade は中断の完了で定常へ戻り、切れ目の見張りと保留は今の決まりのまま進む。捨てないと、操作は持っている開始の完了を待ち、進行役は操作の終わりを待って、どちらも進まなくなる |
-| 席が居なくなった | 席の消し方の登録（`ghost_seats.rs:281-294`） | 表示中の席だったら、待ち行列の先頭の持ち主、無ければ起きた順の先頭を表示中にする（8.4・8.7）。その席の台本を待ち行列から外すのは、門の持ち主が落ちる時（下の「SeatGate と席への結び」）が受け持つ（5.10） |
+| トークの完了を待つ操作を席で受け付けた（隠れている席も） | 着替え（`shell_balloon_switch.rs`）・読み直し（`reload.rs`）・同じゴーストへの切り替え（`ghost_switch_entry.rs`）・「呼ぶ」（`ghost_call.rs`）の受け付けの所 | `ghost_swap::drop_own_held` を呼ぶ: その席の持っている開始を捨てて記録する（`reason="operation_started"`）。kanade は中断の完了で定常へ戻り、切れ目の見張りと保留は今の決まりのまま進む。捨てないと、操作は持っている開始の完了を待ち、進行役は操作の終わりを待って、どちらも進まなくなる |
+| 席が居なくなった | 席の消し方の登録（`ghost_seats.rs:281-294`） | 表示中の席だったら、待ち行列の先頭の持ち主、無ければ起きた順の先頭を表示中にする（8.4・8.7）。どの席でも、降りたその場で先に `Board::vacate` を呼んで台本と予約を外す（5.10）。実行系の後始末は背景のスレッドで後から終わるので、門が落ちるのを待つと、降りた席を次の 1 体に選びうる |
 | 起動 | `main.rs:251-262` | 記憶を読んで交代モードを据えてから 1 体目を起こす。交代モードの間に最初に席へ結ばれたゴーストが表示中になり、並びの残りは今の手順のまま起きて隠れる（1.5） |
 
 - **切り替え・「呼ぶ」の予約は待ち行列より先**（7.2）。`Board` は予約を 1 つ持ち、表示中のゴーストが再生中でなくなった時点（＝トークの切れ目）で進行役が替える。占有の 15 秒は待たない。予約が在る間、表示中のゴーストの `WhenIdle` の開始は持たれる。
@@ -291,7 +291,8 @@ crates/wintf/src/
 └── runtime/window_factory.rs      # 印が在れば WS_VISIBLE を外し、ShowWindow を呼ばない
 
 crates/areka-input/src/
-└── lib.rs                         # MouseWiring の閉じ開け（send_mouse の入口で見る）
+├── lib.rs                         # MouseWiring の閉じ開け（send_mouse の入口で見る）
+└── user_break.rs                  # 席のバルーンを、kanade へ知らせずに畳む口（今の「隠せ」の送り口だけを使う）
 
 crates/areka-runtime/src/
 ├── session_hooks.rs               # 口 events_withheld
@@ -426,7 +427,7 @@ stateDiagram-v2
 | 5.7 | 置き換える扱いはその場で | Board・StartKind | `admit` は `Pass` | 決め a |
 | 5.8 | 時刻の返事は 1 体 1 本 | dispatcher_hold・Board | 持つ間は NOTIFY・同じ場所で入れ替え | 決め a |
 | 5.9 | 選択肢の待ちで占有を終わらせない | Board | 再生中は完了まで | 決め b |
-| 5.10 | 止まったゴーストの台本を外す | Board・handover | `retire` | 決め e |
+| 5.10 | 止まったゴーストの台本を外す | Board・handover | `retire`・`vacate` | 決め e |
 | 5.11 | 表示中のトークを止めない | Board | 再生中は `take_turn` が替えない | 決め a |
 | 5.12 | 置き換えで占有を数え直す | Board | `admit`・`ended` | 決め b |
 | 6.1 | 表示中へは全部のイベント | （変えない） | — | — |
@@ -649,7 +650,10 @@ impl Board {
     pub(crate) fn enroll(&mut self) -> GateKey;
     /// 鍵を席へ結ぶ。その席の前の鍵は退かせ、表示中だった席なら表示中を引き継ぐ。
     pub(crate) fn bind(&mut self, key: GateKey, seat: GhostSeatId) -> Bound;
+    /// 実行系が止まった（2 度目は何もしない）。表示中の席は動かさない。
     pub(crate) fn retire(&mut self, key: GateKey) -> Retired;
+    /// 席が降りた。その席の鍵を退かせ、表示中の席だったら表示中を空ける。
+    pub(crate) fn vacate(&mut self, seat: GhostSeatId) -> Retired;
     pub(crate) fn admit(&mut self, key: GateKey, start: &StartTalk, now: TimePoint) -> Admitted;
     pub(crate) fn ended(&mut self, key: GateKey, talk_id: TalkId, now: TimePoint) -> bool;
     /// 交代モードに入る。隠す側で再生中だったトークの一覧を返す（呼び手が中断する）。
@@ -674,11 +678,12 @@ impl Board {
 - Postconditions:
   - `take_turn` が `Switch` を返した時点で、表示中は `to`、`release` のトークは「再生中」になっている。
   - `leave`・`suspend` は待ち行列を空にし、持っていた開始の一覧を届いた順で返す。
-  - `retire` は、その鍵の順番待ちの台本・予約・表示中の印を外し、外した物を返す（呼び手が記録する）。
+  - `retire` は、その鍵の順番待ちの台本・予約を外し、外した物を返す（呼び手が記録する）。表示中の席は動かさない（読み直し・同じ席での起こし直しは、古い鍵が退いてから新しい鍵が結ばれる順になるので、ここで表示中を空けると途中で別のゴーストが出る）。
+  - 表示中を空けるのは `vacate`（席が降りた時）だけ。`suspend` の後も、入だったか・表示中の席・隠れている席の答えは変えない。
 - Invariants: 「決め a」の表、「決め b」の占有の式。`ended` は、その鍵の再生中の番号と同じ番号のときだけ効く。止まりかけの鍵の `admit` はいつも `Pass`。表示中の鍵が止まりかけの間、`turn_due`・`take_turn` は `Switch` を返さない（席が降りた後の `fill_vacancy` が次を出す）。止まりかけは戻らない（その実行系が落ちるまで続く）。
 
 ##### State Management
-- State model: `mode`・`displayed: Option<GateKey>`・鍵ごとの `seat`／`playing: Option<TalkId>`／`rested_at: Option<TimePoint>`／`held: Option<TalkId>`／`closing: bool`・`queue: VecDeque<GateKey>`・`handover: Option<(GateKey, SwitchCause)>`。
+- State model: `mode`（`Suspended` は入だったかを持つ）・`displayed: Option<GhostSeatId>`（席で覚える）・鍵ごとの `seat`／`playing: Option<TalkId>`／`rested_at: Option<TimePoint>`／`held: Option<(TalkId, StartKind)>`／`closing: bool`・`queue: VecDeque<GateKey>`・`handover: Option<(GateKey, SwitchCause)>`。
 - Concurrency strategy: `Arc<Mutex<Board>>` 1 つ。錠の中で World・チャンネル・窓に触れない。錠を 2 つ重ねて取る所を作らない。
 
 #### SeatGate と席への結び
@@ -720,7 +725,7 @@ pub(crate) fn bind_pending(world: &mut World, seat: GhostSeatId);
 **Contracts**: Batch [x]
 
 - Trigger: `Update` の系（終了相の後・毎フレームの相の前）。走るのは、門の `delivered()`・預けた期限・UI スレッドの操作（入り切り・予約・席の出入り）が刻みを起こしたとき。
-- 手順: ⑴ 表示中が居なければ `fill_vacancy`。⑵ `turn_due` が `Switch`／`PlayOwn` を返し、塞がりが無ければ `take_turn` で確定する。⑶ `Switch` なら隠す側と出す側の `sync_seat`、`release` が在れば出す側の dispatcher へ `ReleaseHeld`。⑷ `Until(t)` で待ち行列が空でなければ `wake_at(t)`。⑸ 番が来ているのに塞がっていれば `wake_after(100 ms)`。
+- 手順: ⑴ 表示中の席が空いていれば（席が降りた時だけ）`fill_vacancy`。⑵ `turn_due` が `Switch`／`PlayOwn` を返し、塞がりが無ければ `take_turn` で確定する。⑶ `Switch` なら隠す側と出す側の `sync_seat`、`release` が在れば出す側の dispatcher へ `ReleaseHeld`。⑷ `Until(t)` で待ち行列が空でなければ `wake_at(t)`。⑸ 番が来ているのに塞がっていれば `wake_after(100 ms)`。⑹ 塞がりが表示中の席自身の着替え・読み直し・切り替え・「呼ぶ」で、その席が `WhenIdle` の開始を持っていれば、`drop_own_held` と同じ捨て方で捨てる（席に結ぶ前に持たれた起動の台本は `Replacing` なので捨てず、操作の後に放す。受け付けの時に `OnSecondChange` の返事が途中だと、後から開始が着いて持たれ、操作と進行役が互いに待ち合う）。切り替えの送り出しの段（`SwitchStage::SendOff`）に在る席は、隠れている席でも、持っている開始を種類を問わず捨てる（更新・インストールの上書きの読み直しは注文した席で走り、その間は更新・インストールの塞がりが番を止めるので、捨てないと互いに待ち合う。起こし直した実行系の起動の台本は `Welcoming` の段なので当たらない）。隠れた席の送り出しの台詞を捨てると、その切り替えは中止になる（入れた時に再生中だった送り出しの台詞を止めるのと同じ）。
 - 塞がりの判定 `blocked(world, 表示中の席) -> Option<&'static str>`: メニューが開いている（`areka_input::hold::is_held()`）／その席の窓のドラッグ（`CharDragSession`）／その席の着替え（`SkinSwitchInFlight`）・読み直し（`ReloadInFlight`）・切り替えの予約（`switch_in_flight`）・「呼ぶ」の控え（`CallInFlight`）／インストール・ネットワーク更新（`BodySystems` の `install_busy`・`update_busy`）。入力欄は今は無い。
 - Idempotency & recovery: 写す先（窓の印・dispatcher）は Board の状態から導けるので、`sync_seat` は何度呼んでも同じ。dispatcher が古い `ReleaseHeld` を受けたら記録して捨てる。
 
@@ -733,7 +738,7 @@ pub fn set_remembered(world: &mut World, on: bool);      // 起動のとき、1 
 pub fn read_remembered(app_profile_dir: &Path) -> bool;
 pub fn toggle(world: &mut World, operated: GhostSeatId) -> bool;   // 入ったら真
 pub fn is_on(world: &World) -> bool;
-pub fn displayed_seat(world: &World) -> Option<GhostSeatId>;       // 入の間だけ Some
+pub fn displayed_seat(world: &World) -> Option<GhostSeatId>;       // 入の間と、入から全員の終了に入った後だけ Some
 pub fn is_hidden(world: &World, seat: GhostSeatId) -> bool;
 pub fn withholds_events(world: &World, seat: GhostSeatId) -> bool;
 pub(crate) fn suspend(world: &mut World, why: &'static str);
@@ -819,7 +824,7 @@ impl MouseWiring { pub fn set_muted(&mut self, muted: bool); }
 
 - `areka-kanade/src/schedule/start_kind_tests.rs`: 話していないときの `OnSecondChange`・倍率の 2 語の返事と列の先頭が `WhenIdle`、マウス・`raise_event`・外からの台本・起動の台詞が `Replacing`。翻訳へ預けた開始が種類を保つ。
 - `areka-ghost/src/dispatcher_hold_tests.rs`: `Hold` で再生が始まらない／`ReleaseHeld` で再生し、完了で門の `ended` が呼ばれる／`DropHeld` が kanade へ中断の完了を送る／持っている間の新しい開始が古い開始を落とす／古い番号の指示を記録して捨てる／`Close` が持っている開始を記録して手放す。
-- `ghost_swap/board_*_tests.rs`: 「決め a」の表の全部の行、0 文字の台本、同じ場所での入れ替え、`retire`（待ち行列・予約・表示中）、`bind` の付け替え、予約が待ち行列より先、予約の相手の台本を一緒に出す、`fill_vacancy` の選び（先頭の持ち主 → 起きた順の先頭）、1 体だけのとき。
+- `ghost_swap/board_*_tests.rs`: 「決め a」の表の全部の行、0 文字の台本、同じ場所での入れ替え、`retire`（待ち行列・予約・表示中の席は残る・2 度目は何もしない）、`vacate`、`bind` の付け替え、予約が待ち行列より先、予約の相手の台本を一緒に出す、`fill_vacancy` の選び（先頭の持ち主 → 起きた順の先頭）、1 体だけのとき。
 - `wintf/src/ecs/window/window_hidden_tests.rs`: 印を付けると隠す指令・外すと出す指令と重なりの頼み／印つきの窓は `WS_VISIBLE` なしで作られ `ShowWindow` が呼ばれない／隠れている組の頼みが `Hidden` で落ちて指令が積まれない。
 - `ghost_swap/memory_tests.rs`: 値の読み（`on`・空・知らない値）、読み取りだけの起動で書かれない。
 
@@ -875,4 +880,4 @@ impl MouseWiring { pub fn set_muted(&mut self, muted: bool); }
 - **止めそこねたイベント**: 送り手の判定は UI スレッドの読みで、門の書き込みと同時には取れない。門が同じ場所で入れ替えるので順番は崩れないが、順番待ちの台本が置き換わりうる（記録に残る）。
 - **同じ数字を両方の枝が書き換える**: 鍵の表の行数・枠の数を固定するテストの数字は、同じウェーブの spec と同じ値に書き換えると黙って通る。着地の順が後の側が数え直す。
 - **隠れている体数ぶんの負荷**: SERIKO と描画は止めない。
-- **実装のときに今の口を確かめる 3 点**: ⑴ バルーンを、時間切れの知らせを出さずに畳む口（`balloon_visibility_phase.rs` の判断に「隠したことによる畳み」を足す形になる見込み）。⑵ 再生中のトークを外から中断する口（利用者の中断と同じ完了 `Interrupted`）。⑶ 握手をしない降ろしの道へ、終了の理由「すべて」を渡して `OnCloseAll` が NOTIFY で届くこと（`schedule/close_all.rs:45-60`）。どれかが今の口で足りなければ、足す場所を決めてからタスクへ入れる。
+- **今の口で足りると確かめた 3 点**（タスクの生成の段でコードを読んだ）: ⑴ 知らせなしでバルーンを畳む＝`TalkLifecycleSignal::UserBreak` を席の表示の線へ送るだけでよい（時間切れの知らせを作らず、次の `TalkStarted` で解ける＝`balloon_visibility_decision.rs:124-135`）。送り口は `areka-input` の `UserBreakWiring` の中に在るので、kanade へ送らない口を 1 つ足す。⑵ 再生中のトークを外から中断する＝dispatcher の `CancelChoice { talk_id }`（`dispatcher.rs:223-243`。選択の待ちでなくても効き、kanade には中断の控えが無いので `OnBalloonBreak` は出ない）。⑶ 握手をしない降ろしで `OnCloseAll` を NOTIFY で届ける＝`SeatReaper::reap` へ `CloseReason::UserAll` を渡す（今の `close_unwired` は `User` を渡しているので、隠れている席の道では理由を替える＝`seat_closing.rs:364-387`）。
