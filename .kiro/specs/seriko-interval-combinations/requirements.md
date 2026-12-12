@@ -59,6 +59,7 @@ brief.md は「正典が組み合わせについて書くのは 1 文だけ」�
 - **A3**: `runonce` でない始める語は、1 つの組み合わせに 1 つまでとする。`always` は `bind` とだけつなげる。
 - **A4**: `never`・`yen-e`・`starttalk`・`endtalk` を含む組み合わせは、この spec では動かさず、見える水準の記録を残す。
 - **A5**: `bind` を含み `always` を含まない組み合わせの外形は、今の `bind+random` と同じ数え方（番号の最も小さい pattern 1 つ）にする。
+- **A6**: `bind` を含む組み合わせの 2 つ目からの pattern の `base` は、今の `bind+random` と同じく `overlay` と読み替える。
 
 ## Boundary Context
 
@@ -80,7 +81,8 @@ brief.md は「正典が組み合わせについて書くのは 1 文だけ」�
   - `shell-hover-animation` は、「乗るたびに 1 回だけ」の書き分けに本書の `+` のつなぎ方を使う。本書の読み方（語は `+` でつなぎ、値は組み合わせの末尾に 1 つだけ書く・語の順は問わない）は、後の spec が新しい語を足しても（例: `hover+runonce,当たり判定の名前`）変えずに使える形にする。この spec では、その新しい語は知らない語として扱う（要件 2）。
   - `seriko-script-triggers` が `yen-e` を動かすようになったら、`yen-e` を含む組み合わせを動かすかはその spec が決める。
   - 完了 spec `seriko-trigger-lottery-gaps`・`areka-P0-seriko-trigger-intervals`・`areka-P0-animated-image-playback`・`seriko-pattern-calls` が決めた、後始末・起点・繰り返し・呼び出しの決まりの上に乗る。本書に書いていない細部は、始める語を単独で書いたときの決まりに従う。
-  - 同じウェーブの `balloon-switch-missing-face` が seriko の受け口と状態の持ち場を触るので、この spec はそこに手を入れない。
+  - 同じウェーブの `balloon-switch-missing-face` が seriko の受け口と状態の持ち場（`actor.rs`・`state.rs`・`actor_shell_arm.rs`・場合により `lib.rs`）を触るので、この spec はそこに手を入れない。
+  - 元の綴りを記録に載せる（要件 2）には、`surfaces.txt` を読むクレート（`areka-parsers`）が数値の欄を捨てている所を直す必要が在る。ロードマップのウェーブの表には無いが、同じウェーブのほかの spec はどれもこのクレートを触らない。
 
 ## Requirements
 
@@ -118,7 +120,7 @@ brief.md は「正典が組み合わせについて書くのは 1 文だけ」�
    - `never`・`yen-e`・`starttalk`・`endtalk`、または知らない語を含む（例: `bind+never`・`bind+hoge`・`Bind+always`）（想定 A4）。
    - 空の語を含む（例: `bind+`・`+always`・`bind++always`）。
    - 同じ語を 2 度書いた（例: `bind+bind`・`bind+always+always`）。
-2. If 数値を取る語を含む組み合わせの数値が、無い・0・数字でないのどれかなら, then the areka shall その animation を動かさず、2.1 と同じ項目を載せた `warn!` を出す（例: `bind+periodic`・`bind+talk,0`・`bind+random,abc`）。
+2. If 数値を取る語を含む組み合わせの数値が、無い・0・数字でないのどれかなら, then the areka shall その animation を動かさず、2.1 と同じ項目を載せた `warn!` を出す（例: `bind+periodic`・`bind+talk,0`・`bind+random,0`・`bind+random,abc`）。
 3. If 数値の欄に `+` と語が続くなら（正典が誤りの例に挙げる `random,5+bind` の形）, then the areka shall その animation を動かさず、2.1 と同じ項目を載せた `warn!` を出す。
 4. If 組み合わせの animation に pattern定義が 1 つも無い、または `bind+always` の待ち時間の合計が 0 なら, then the areka shall 単独の語と同じ理由の `warn!` を出し、単独の語と同じ絵にする（合計 0 の `bind+always` は、有効な間だけ 1 周分を評価した絵を出したまま動かさない）。
 5. The areka shall 2.1〜2.4 の `warn!` を、シェルの読み込み 1 回につき、サーフェスと animation の組ごとに 1 回だけ出す（再生の間に繰り返し出す記録は 0 件）。
@@ -148,10 +150,10 @@ brief.md は「正典が組み合わせについて書くのは 1 文だけ」�
 2. When 既に有効な着せ替えを、台本がもう一度有効にしたとき, the areka shall 組み合わせの animation を始め直さない（始め直しは 0 回）。
 3. While 着せ替えが有効な間, the areka shall `bind+random,数値`・`bind+sometimes`・`bind+rarely` を、単独の抽選の語と同じ間隔と確率で抽選し、再生中は抽選しない。
 4. While 着せ替えが有効な間, the areka shall `bind+periodic,数値` を、サーフェスが見え始めた時刻と着せ替えが有効になった時刻の遅い方から数えて、数値の秒ごとに再生する。
-5. While 着せ替えが有効な間, the areka shall `bind+talk,数値` を、サーフェスが見え始めた時刻と着せ替えが有効になった時刻の遅い方より後に現れた文字だけを数えて、数値の文字ごとに再生する。
-6. While 着せ替えが無効の間, the areka shall `bind` を含む組み合わせの animation の再生を 1 回も始めず、抽選の乱数を引かず、無効の間に過ぎた周期や文字の分を有効になった後にまとめて再生しない。
+5. While 着せ替えが有効な間, the areka shall `bind+talk,数値` を、サーフェスが見え始めた時刻と着せ替えが有効になった時刻の遅い方より後に現れた文字だけを数えて、数値の文字ごとに再生する（部品では、単独の `talk` の部品と同じく、一番上のサーフェスが見え始めた時刻を使う）。
+6. While 着せ替えが無効の間, the areka shall `bind` を含む組み合わせの animation を、始める語によっては 1 回も始めず（pattern定義の `start` などで呼ばれたときは要件 7.5）、抽選の乱数を引かず、無効の間に過ぎた周期や文字の分を有効になった後にまとめて再生しない。
 7. When 再生の間に着せ替えが無効になったとき, the areka shall その animation の再生を止め、絵を消す。
-8. When 最後の pattern が `-1` でない `bind` の組み合わせの再生が終わったとき, the areka shall 最後のコマの絵を、サーフェスの切り替え・着せ替えの無効・次の再生のどれかまで残す。
+8. When 最後の pattern が `-1` でない `bind` の組み合わせの再生が終わったとき, the areka shall 最後のコマの絵を、サーフェスの切り替え・その animation 自身の着せ替えの無効・次の再生のどれかまで残す（ほかの番号の着せ替えが変わっても消さない）。
 9. The areka shall `bind` を含む組み合わせの pattern定義の待ちを、始める語を単独で書いたときと同じに効かせる（純 `bind` のように全部の pattern を一度に重ねない）。
 
 ### 要件 5: `runonce` と繰り返し始める語の組み合わせ
@@ -163,7 +165,8 @@ brief.md は「正典が組み合わせについて書くのは 1 文だけ」�
 1. When `bind+runonce+random,数値` の着せ替えが有効な状態でサーフェスに切り替わったとき, または着せ替えが無効から有効になったとき, the areka shall 1 回再生し、その後は毎秒、数値分の 1 の確率で再生する。
 2. When `bind+runonce` に `sometimes`・`rarely`・`periodic,数値`・`talk,数値` のどれかをつないだとき, the areka shall 5.1 と同じく最初に 1 回再生し、その後は要件 4 のそれぞれの決まりで再生する。
 3. While 最初の 1 回か、その後の回の再生中, the areka shall 同じ animation のもう一方の語による始まりを見送り、後からまとめて再生しない（単独の語の「再生中は見送る」と同じ）。
-4. When `runonce+random,数値` のように `bind` を含まない組み合わせが在るとき, the areka shall 着せ替えの状態に関係なく、サーフェスに切り替わったときに 1 回、その後はつないだ語の決まりで再生する（想定 A2）。
+4. When `runonce` と繰り返し始める語を持つ部品が見えなくなった後にもう一度見えたとき, the areka shall 単独の `runonce` の部品と同じく、見えた時刻から 1 回再生し、その後はつないだ語の決まりで再生する。
+5. When `runonce+random,数値` のように `bind` を含まない組み合わせが在るとき, the areka shall 着せ替えの状態に関係なく、サーフェスに切り替わったときに 1 回、その後はつないだ語の決まりで再生する（想定 A2）。
 
 ### 要件 6: 時刻と、一番上のサーフェス・部品の扱い
 
@@ -176,6 +179,8 @@ brief.md は「正典が組み合わせについて書くのは 1 文だけ」�
 3. When 1 つの台本の命令で着せ替えの組が入れ替わり、片方が無効に、もう片方が有効になったとき, the areka shall 同じ表示の更新で、無効になった方の絵を消し、有効になった方の再生を始める。
 4. When シェルの既定で有効な着せ替えが在る状態でゴーストが起動したとき, the areka shall 最初に見えた時刻から、組み合わせの animation を有効な着せ替えとして動かす。
 5. While スコープごとに着せ替えの状態が違う間, the areka shall 組み合わせの animation をそのスコープの状態だけで動かす（ほかのスコープへの影響は 0）。
+6. When 部品が見えていない間、または表示の更新と更新の間に、着せ替えが無効にされてから有効に戻されたとき, the areka shall 一番上のサーフェスと同じく、組み合わせの animation を有効に戻った時刻から始め直す（`bind+random` の部品の今の動きは要件 8.1 のとおり変えない）。
+7. If バルーンのサーフェスに `bind` を含む組み合わせが書かれているなら, then the areka shall その animation を動かさず描かず、バルーンのサーフェスは着せ替えを持たないことを理由に載せた `warn!` を、バルーンの読み込み 1 回につき、スコープ・サーフェス・animation の組ごとに 1 回出す（`bind+random,数値` の今の動きと記録は変えない）。
 
 ### 要件 7: 再生していない間の絵・外形・着せ替えの仕組みとの関係
 
@@ -188,6 +193,7 @@ brief.md は「正典が組み合わせについて書くのは 1 文だけ」�
 3. The areka shall `bind+always` の外形を、単独の `always` と同じ決まり（全部の pattern を数える）で求める。
 4. The areka shall `bind` を含み `always` を含まない組み合わせの外形を、今の `bind+random` と同じ決まり（番号の最も小さい pattern 1 つを数える）で求め、`bind` を含まない組み合わせの外形を、単独の `runonce` と同じ決まり（pattern を 1 つも数えない）で求める（想定 A5）。
 5. The areka shall `bind` を含む組み合わせの animation を、pattern定義の呼び出し・`move`・`insert`・`base` と、着せ替えの絵の読み込み時の警告について、今の `bind+random` と同じに扱う（`start` などの呼び出しと `move` は働き、`insert` の差し込み手にも差し込まれる相手にもならず今と同じ記録を残し、無効の間に呼ばれても絵を出さない）。
+6. When サーフェスをオフラインで画像に書き出すとき, the areka shall 組み合わせの中の `runonce` の 1 回の再生が終わった時点の絵を、単独の `runonce` と同じに書き出す（`bind` を含むものは、書き出しのときに有効な着せ替えの分だけを待ち時間に数える）。
 
 ### 要件 8: 組み合わせを書いていないシェルを変えない
 
@@ -209,12 +215,13 @@ brief.md は「正典が組み合わせについて書くのは 1 文だけ」�
 2. When 「`bind+always` などは動かない」ことを固定している今のテスト（`crates/areka-seriko/src/table_always_tests.rs`・`crates/areka-emo-compose/src/plan_always_tests.rs`・`crates/areka-emo-compose/src/nesting_film_tests.rs`）と検体の説明（`animated-playback` の surface11 と README）が新しい決まりに合わなくなるとき, the 実装 shall それらを新しい決まりに直し、動かさない組み合わせの例を要件 2 のものへ差し替える。
 3. The 実機の確かめ shall emo2 に組み合わせのサーフェスを足した検体で、台本の `\![bind,…]` による有効・無効の切り替えに合わせて `bind+always` と `bind+runonce` の絵が始まり、消えることを、絵と記録で示す。
 4. The 網羅台帳 `doc/ukadoc-coverage/ledger/assets.toml` shall `always` の行を「実装済み」へ移し、備考の「組み合わせは areka-P0-seriko-trigger-intervals が引き受ける」を含む古い記述を今の動きへ書き直す。
-5. The 網羅台帳 shall `animation*.interval`・`runonce`・`periodic,数値`・`talk,数値` の行の「組み合わせは動かない」の記述と、`endtalk`・`starttalk`・`yen-e` の行の「動くのは `random` と `bind+random` の 2 語だけ」の記述を今の動きへ直す。`endtalk`・`starttalk`・`yen-e` の状態と持ち主は変えない。
+5. The 網羅台帳 shall `animation*.interval`・`runonce`・`periodic,数値`・`talk,数値` の行の「組み合わせは動かない」の記述と、`random,数値`・`sometimes`・`rarely` の行の認める語の数え方と、`endtalk`・`starttalk`・`yen-e` の行の「動くのは `random` と `bind+random` の 2 語だけ」の記述を今の動きへ直す。`endtalk`・`starttalk`・`yen-e` の状態と持ち主は変えない。
 6. The `doc/COMPAT_ARCHITECTURE.md` §8 shall 正典が黙っている所の決め（語の順・組める範囲・動かさない組み合わせの記録・外形・`stop` の後の有効の入れ直し）を、正典の 2 つの節の出どころと一緒に載せ、「`bind+always` は駆動しない」の記述を直す。
 
 ## 未決の問い（要件の討議で決める）
 
 1. **`always` を含まない `bind` の組み合わせも入れるか**（想定 A1）: ⓐ 入れる（本文）／ⓑ `bind+always` だけにし、ほかは要件 2 の記録だけにする。ⓑ なら要件 4・5 と 7.1・7.4 が消える。
-2. **`bind` を含まない組み合わせを動かすか**（想定 A2）: ⓐ `runonce` ＋ 繰り返し始める語 1 つだけ動かす（本文）／ⓑ どれも動かさず `warn!` にする。ⓑ なら 5.4 と 1.1 の表の 3 行目が消える。
+2. **`bind` を含まない組み合わせを動かすか**（想定 A2）: ⓐ `runonce` ＋ 繰り返し始める語 1 つだけ動かす（本文）／ⓑ どれも動かさず `warn!` にする。ⓑ なら 5.5 と 1.1 の表の 3 行目が消える。
 3. **1 つの組み合わせに入れられる始める語の範囲**（想定 A3・A4）: ⓐ 本文の範囲／ⓑ 正典が禁じていないもの（`bind+sometimes+talk,3` など）も全部動かす／ⓒ ⓐ に `bind+never`（有効な間だけ呼び出しに応じる）を足す。変わるのは 1.1 と 2.1。
 4. **`bind` を含み `always` を含まない組み合わせの外形**（想定 A5）: ⓐ 今の `bind+random` と同じ、番号の最も小さい pattern 1 つ（本文）／ⓑ 新しく動く組み合わせは全部の pattern を数え、`bind+random` は今のまま／ⓒ `bind+random` も含めて全部の pattern を数える（今のシェルの窓の大きさが変わりうる）。変わるのは 7.4 と、ⓒ なら 8.1。
+5. **`bind` を含む組み合わせの、2 つ目からの pattern の `base`**（想定 A6）: ⓐ 今の `bind+random` と同じく `overlay` と読み替える（本文）／ⓑ 通常のアニメーションと同じく、コマごとにベースサーフェスを置き換える。変わるのは 7.5。
