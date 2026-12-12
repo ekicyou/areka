@@ -14,7 +14,6 @@ use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 
 use crate::film::{FilmSkipReason, check};
-use crate::nesting::is_always_interval;
 use crate::normalized::SurfaceMaster;
 use crate::pattern::ImportFrame;
 use crate::pattern_word::{PatternWord, pattern_word};
@@ -234,7 +233,7 @@ fn bind_answers(table: &mut ImportTable, surface: u32, animation: &Animation) {
             _ => None,
         }
     };
-    if is_always_interval(&animation.interval) {
+    if animation.interval.is_always() {
         // 時刻 0 のあいだ最後の候補を更新し、待ちのある行で止める（番号, 書いた位置の順）。
         let mut order: Vec<usize> = (0..animation.patterns.len()).collect();
         order.sort_by_key(|&i| (animation.patterns[i].index, i));

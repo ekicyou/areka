@@ -215,6 +215,10 @@ mod golden_tests;
 #[cfg(test)]
 mod composer_tests;
 
+// interval の `+` の組み合わせ（静止の絵・外形・`base`）。
+#[cfg(test)]
+mod combination_tests;
+
 #[cfg(test)]
 mod surface_keys_tests;
 

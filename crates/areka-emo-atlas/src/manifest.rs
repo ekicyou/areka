@@ -83,12 +83,11 @@ impl ManifestDeriver {
 ///
 /// 鍵は (セットの番号, 相対パス)。マニフェストの鍵と同じ綴り（`element.path.as_str()`）。
 /// 絵が入るのは、その絵を持つ面（持ち主）がどれも、同じセットのどこかのパターンから参照され、
-/// しかも参照するパターンがどれも `bind` か `bind+random` のアニメーションに属するときだけ。
+/// しかも参照するパターンがどれも、`bind` か `bind` を含む組み合わせのアニメーションに属するときだけ。
 /// 参照されない持ち主・`bind` でないアニメーションから参照される持ち主が 1 つでもあれば入れない
 /// （迷ったら警告の側）。負の番号・無い番号の参照と、欄 2 が面の番号でないメソッド
 /// （`start`・`stop`・`alternativestart`・`alternativestop`・`parallelstart`・`parallelstop`・
 /// `insert`・`move`）のパターンは数えない。抜き色の道か・α を持つかは見ない。
-/// 下流の emo-compose の `is_bind_interval` は使わず、同じ判定をここで持つ。
 pub(crate) fn bind_only_paths(sets: &[SurfaceSet<'_>]) -> BTreeSet<(u32, String)> {
     let mut out = BTreeSet::new();
     for (set_index, set) in sets.iter().enumerate() {
@@ -97,11 +96,7 @@ pub(crate) fn bind_only_paths(sets: &[SurfaceSet<'_>]) -> BTreeSet<(u32, String)
         // 面の番号 → bind だけから参照されているか（false＝bind でない参照が 1 つでもある）。
         let mut referenced: HashMap<i64, bool> = HashMap::new();
         for animation in set.surfaces.iter().flat_map(|s| &s.animations) {
-            let is_bind = matches!(
-                animation.interval,
-                areka_parsers::shell::Interval::Bind
-                    | areka_parsers::shell::Interval::BindRandom { .. }
-            );
+            let is_bind = animation.interval.needs_bind();
             for pattern in &animation.patterns {
                 // 欄 2 が面の番号でない 8 語は面を指さない。
                 let names_animation = areka_parsers::shell::pattern_word(pattern.method.as_str())
@@ -161,7 +156,9 @@ mod tests {
     use super::*;
     use crate::table::{AtlasKey, SetId};
     use crate::test_support::{elem, set, surface};
-    use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, PatternWait, Surface};
+    use areka_parsers::shell::{
+        Animation, CombinedInterval, DrawMethod, Interval, Pattern, PatternWait, Surface,
+    };
     use std::path::Path;
 
     // ---- 合成モデルビルダ（emo2 相当構造・実 fixture は `emo2_e2e.rs`）----
@@ -356,6 +353,29 @@ mod tests {
             vec![surface(3000, vec![elem(0, "purple/a/null.png")])],
         );
         assert_eq!(got, BTreeSet::from([null_key()]));
+    }
+
+    /// 組み合わせは、`bind` を含むものからの参照だけが着せ替えとして入る。
+    #[test]
+    fn bind_only_paths_follows_bind_in_combinations() {
+        for (bind, once, word) in [
+            (true, false, Interval::Other("always".into())),
+            (true, false, Interval::Runonce),
+            (true, true, Interval::Random { k: 5 }),
+            (false, true, Interval::Random { k: 5 }),
+        ] {
+            let interval = Interval::Combined(Box::new(CombinedInterval { bind, once, word }));
+            let got = bind_only_of(
+                vec![anim_with(0, interval.clone(), 3000)],
+                vec![surface(3000, vec![elem(0, "purple/a/null.png")])],
+            );
+            let want = if bind {
+                BTreeSet::from([null_key()])
+            } else {
+                BTreeSet::new()
+            };
+            assert_eq!(got, want, "{interval:?}");
+        }
     }
 
     /// T8 ⑶: `runonce`・未知の語（`always`）からの参照は入らない。

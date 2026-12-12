@@ -521,7 +521,9 @@ fn normalize_surface(id: u32, surface: &Surface) -> SurfaceMaster {
 /// 土台を置き換える `base`（通常のアニメーションのコマ・着せ替えの最初の pattern）は語を残し X,Y を 0 にする。
 /// 着せ替えのそれ以外の `base` は `overlay` に書き換え、X,Y は位置のまま。ほかの語は触らない。
 fn normalize_animation(animation: &Animation) -> Animation {
-    let pattern0 = crate::plan::is_bind_interval(&animation.interval)
+    let pattern0 = animation
+        .interval
+        .needs_bind()
         .then(|| animation.patterns.iter().map(|p| p.index).min())
         .flatten();
     let mut animation = animation.clone();

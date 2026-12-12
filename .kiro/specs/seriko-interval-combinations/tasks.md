@@ -27,7 +27,7 @@
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.7, 2.1, 2.2, 2.3, 2.6, 2.7, 7.3, 7.4, 9.1_
 
 - [ ] 2. 素材と合成: 静止の絵・外形・部品の辺
-- [ ] 2.1 静止の絵・外形・読み込みの警告の見分けを、新しい見分けへ差し替える
+- [x] 2.1 静止の絵・外形・読み込みの警告の見分けを、新しい見分けへ差し替える
   - 素材の一覧（着せ替えの絵の読み込みの警告）と合成（pattern の `base` の読み替え・重ねる番号の選び・無効の番号のコマを落とす所・コマの無い `always` の静止の絵・`always` の `import` の経過 0 の絵・外形に数える animation と pattern の数）を、設計の「見分けている所の全部と、直し方」の表のとおりに差し替える。2 つのクレートにまたがるが、どちらも同じ見分けへ替えるだけの統合の作業
   - 純 `bind` だけを見ている所（待ちを無視する静止の手順・`insert` の差し込み）は変えない
   - 「`bind+always` は描かない」を固定している静止の絵のテストを新しい決まりへ直し、動かない例を要件 2 のものへ替える
@@ -174,3 +174,4 @@
 - 1.2: `areka-seriko` の表のテスト 3 本（`always_tests::combinations_and_other_words_keep_the_debug_arm`・`interval_words_tests::other_interval_words_are_not_recorded_and_keep_their_original_vocab`・`trigger_tests::combinations_and_out_of_scope_words_keep_the_debug_arm`）は 3.1 まで赤。`debug!` の文に新しい型が出るため。
 - 1.2: `normalize_interval` は無くなった（`read_interval`）。台帳 `assets.toml` の 11 行ほどと `doc/ukadoc-coverage/briefing-assets.md` がまだこの名前を書いている → 6.1 で名前を検索して直す。
 - 1.2: `random,+abc` と `u32` に入らない `+` 付きの数も `WordAfterNumber` になる（設計の字面のとおり）。
+- 2.1: 合成の `nesting::film_tests::compose_walk_equals_visible_parts_and_films` は 2.2 まで赤（surface11 の `bind+always` のコマが無効のとき、合成は落とすが部品の表はまだ先の部品を数える）。2.2 で緑になり、代わりに `fixture_rows_for_films_only_and_always_rest_only` の期待が変わる見込み。
