@@ -1,16 +1,16 @@
 {
   "feature_name": "resident-ghost-rotation",
   "created_at": "2026-12-12T01:07:11Z",
-  "updated_at": "2026-12-12T01:14:47Z",
+  "updated_at": "2026-12-12T03:47:37Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
