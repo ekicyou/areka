@@ -140,7 +140,7 @@ frame,100%,100%
 - `offset-distance` は位置だけを動かし、絵は傾かない（CSS の既定 `offset-rotate: auto` と違える）。`offset-distance-rotate` は、位置に加えて、進む向きに絵が回る。動く軸が増えるので、行を足すのでなくターゲットを分ける。`offset-path` と点の書き方は同じ。
 - 進む向きは、右へ進むときを 0 度とする（CSS と同じ）。出た角度は `rotate` と同じく足される。上向きに描いた絵は、`rotate` を一緒に当てて 90 度足す。中心は `transform-origin`。
 - `offset-path` が無い・読めないときは、そのキーフレームは使えない（記録する）。
-- 当てられる相手は、`offset-distance` は `translate` の仲間と同じ、`offset-distance-rotate` は `rotate` と同じ（バルーンには当てられない）。
+- 当てられる相手は 5 章の「相手ごとに当てられる値」のとおり。`offset-distance-rotate` はバルーンには当てられない。
 
 ### 変形の中心
 
