@@ -117,3 +117,7 @@ pub(super) fn on_bind<O: SurfaceOutput>(
 #[cfg(test)]
 #[path = "actor_bind_dressing_tests.rs"]
 mod dressing_tests;
+
+#[cfg(test)]
+#[path = "actor_bind_combination_tests.rs"]
+mod combination_tests;
