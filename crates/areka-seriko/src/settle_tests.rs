@@ -102,7 +102,11 @@ fn settle_time_is_the_longest_runonce() {
         (100, 0),
         (999, 0),
     ] {
-        assert_eq!(settle_time(&t, surface), ms(want), "面 {surface}");
+        assert_eq!(
+            settle_time(&t, surface, &BindSet::default()),
+            ms(want),
+            "面 {surface}"
+        );
     }
 }
 
@@ -221,6 +225,117 @@ fn ranged_runonce_settles_at_the_waits_it_picked() {
     let picked =
         crate::pace::Pace::start(anim, dola::TimePoint::ZERO, &mut zero).lap_total(&anim.frames, 0);
     assert_ne!(picked, ms(300), "選びが最小のままでは試験にならない");
-    assert_eq!(settle_time(&t, 0), picked);
+    assert_eq!(settle_time(&t, 0, &BindSet::default()), picked);
     assert_eq!(top(&settle(&t, 0), 0), Some(102));
+}
+
+/// 0: 着せ替え 1 の `bind+runonce`（300）。1: `bind+runonce` 300＋`runonce` 100。
+/// 2: `runonce+random,1`（2 コマ・1500）。3: `runonce+periodic,1`（2 コマ・周期ちょうどの 1000）。
+/// 4: `runonce+periodic,1`（周期の 2 倍の 2000）。5: `bind+runonce+periodic,1`（1000）。
+/// 6: `runonce+periodic,1`（100）＋`runonce` 1000。7: `runonce+talk,1`（100）。
+/// 8: 部品 3 を置き、自分は `runonce` 1000。9: 部品 3 を置くだけ。10: `bind+always`＋`bind+periodic,1`。
+/// 11: `runonce+periodic,1` の最後が `-1`（1000）。
+const COMBINED: &str = "surface0\n{\nanimation1.interval,bind+runonce\n\
+    animation1.pattern0,overlay,100,100,0,0\n\
+    animation1.pattern1,overlay,102,200,0,0\n}\n\
+    surface1\n{\nanimation1.interval,bind+runonce\n\
+    animation1.pattern0,overlay,100,100,0,0\n\
+    animation1.pattern1,overlay,102,200,0,0\n\
+    animation2.interval,runonce\n\
+    animation2.pattern0,overlay,101,100,0,0\n}\n\
+    surface2\n{\nanimation1.interval,runonce+random,1\n\
+    animation1.pattern0,overlay,100,500,0,0\n\
+    animation1.pattern1,overlay,102,1000,0,0\n}\n\
+    surface3\n{\nanimation1.interval,runonce+periodic,1\n\
+    animation1.pattern0,overlay,100,500,0,0\n\
+    animation1.pattern1,overlay,102,500,0,0\n}\n\
+    surface4\n{\nanimation1.interval,runonce+periodic,1\n\
+    animation1.pattern0,overlay,100,0,0,0\n\
+    animation1.pattern1,overlay,102,2000,0,0\n}\n\
+    surface5\n{\nanimation1.interval,bind+runonce+periodic,1\n\
+    animation1.pattern0,overlay,100,500,0,0\n\
+    animation1.pattern1,overlay,102,500,0,0\n}\n\
+    surface6\n{\nanimation1.interval,runonce+periodic,1\n\
+    animation1.pattern0,overlay,100,50,0,0\n\
+    animation1.pattern1,overlay,102,50,0,0\n\
+    animation2.interval,runonce\n\
+    animation2.pattern0,overlay,101,1000,0,0\n}\n\
+    surface7\n{\nanimation1.interval,runonce+talk,1\n\
+    animation1.pattern0,overlay,102,100,0,0\n}\n\
+    surface8\n{\nelement0,overlay,3,0,0\n\
+    animation1.interval,runonce\n\
+    animation1.pattern0,overlay,101,1000,0,0\n}\n\
+    surface9\n{\nelement0,overlay,3,0,0\n}\n\
+    surface10\n{\nanimation1.interval,bind+always\n\
+    animation1.pattern0,overlay,100,100,0,0\n\
+    animation2.interval,bind+periodic,1\n\
+    animation2.pattern0,overlay,101,100,0,0\n}\n\
+    surface11\n{\nanimation1.interval,runonce+periodic,1\n\
+    animation1.pattern0,overlay,100,500,0,0\n\
+    animation1.pattern1,overlay,-1,500,0,0\n}\n\
+    surface100\n{\n}\nsurface101\n{\n}\nsurface102\n{\n}\n";
+
+/// 組み合わせの T は先の 1 回（と `runonce`）の長さだけで、着せ替えが要るものは有効な番号だけを数える。
+#[test]
+fn settle_time_counts_one_play_of_the_dressed_combinations() {
+    let t = crate::test_support::table_of(COMBINED);
+    for (surface, undressed, dressed) in [
+        (0, 0, 300),
+        (1, 100, 300),
+        (2, 1500, 1500),
+        (3, 1000, 1000),
+        (4, 2000, 2000),
+        (5, 0, 1000),
+        (6, 1000, 1000),
+        (7, 100, 100),
+        (8, 1000, 1000),
+        (9, 0, 0),
+        (10, 0, 0),
+        (11, 1000, 1000),
+    ] {
+        for (binds, want) in [
+            (BindSet::default(), undressed),
+            (BindSet::from_ids([1]), dressed),
+            (BindSet::from_ids([2]), undressed),
+        ] {
+            let got = settle_time(&t, surface, &binds);
+            assert_eq!(got, ms(want), "面 {surface}・着せ替え {:?}", binds.ids());
+        }
+    }
+}
+
+/// `bind+runonce` は有効なら最後のコマ、無効なら何も出ない（横の `runonce` はどちらでも出る）。
+#[test]
+fn bind_runonce_shows_its_last_frame_only_when_dressed() {
+    let t = crate::test_support::table_of(COMBINED);
+    for (binds, want) in [
+        (BindSet::from_ids([1]), Some(102)),
+        (BindSet::default(), None),
+    ] {
+        assert_eq!(top(&settle_surface(&t, 0, &binds, 0), 1), want);
+        assert_eq!(top(&settle_surface(&t, 0, &binds, 5), 1), want);
+        let both = settle_surface(&t, 0, &binds, 1);
+        assert_eq!((top(&both, 1), top(&both, 2)), (want, Some(101)));
+    }
+}
+
+/// 先の 1 回の最後のコマが残る: 抽選につないでも、長さが周期のちょうど倍数でも、ほかの `runonce` を
+/// 待つ間に次の周の境を越えても（次の周は始まらない）。最後が `-1` なら土台に戻る。
+#[test]
+fn once_first_combinations_keep_the_last_frame_of_the_first_play() {
+    let t = crate::test_support::table_of(COMBINED);
+    for surface in [2, 3, 4, 6, 7] {
+        assert_eq!(top(&settle(&t, surface), 1), Some(102), "面 {surface}");
+    }
+    assert!(settle(&t, 11).is_empty());
+}
+
+/// 部品の組み合わせは単独の `runonce` と同じに扱う: T は決めず、T までに先の 1 回が終わっていれば
+/// 最後のコマが残る（次の周は始まらない）。
+#[test]
+fn once_first_on_a_part_does_not_set_the_time_but_keeps_its_last_frame() {
+    let t = crate::test_support::table_of(COMBINED);
+    let frames = |surface| crate::test_support::part_frames(&settle(&t, surface), 3);
+    assert_eq!(frames(8), vec![(1, 102)]);
+    assert_eq!(frames(9), vec![]);
 }

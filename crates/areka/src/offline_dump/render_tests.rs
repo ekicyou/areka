@@ -30,15 +30,15 @@ struct Loaded {
 }
 
 fn load(label: &str) -> Loaded {
+    load_shell(label, fixture::variety_shell("master"))
+}
+
+fn load_shell(label: &str, shell: fixture::ShellSpec<'_>) -> Loaded {
     // SAFETY: テストスレッドごとの COM 初期化。結果は既初期化でも続けてよいので捨てる。
     unsafe {
         let _ = CoInitializeEx(std::ptr::null_mut(), COINIT_MULTITHREADED as u32);
     }
-    let root = fixture::build_ghost(
-        label,
-        Some(&["name,g_render"]),
-        &[fixture::variety_shell("master")],
-    );
+    let root = fixture::build_ghost(label, Some(&["name,g_render"]), &[shell]);
     let arm = WicDecoderArm::new().expect("WIC の工場が作れる");
     let (target, _) = capture(|| load_shell_target(&root.path().join("shell/master"), &arm));
     let target = target.expect("検体のシェルは読める");
@@ -220,7 +220,7 @@ fn png_comes_from_the_function_mcp_uses() {
 fn runonce_shows_its_last_frame() {
     let shell = load("offline-render-runonce");
     assert_eq!(
-        settle_time(&shell.table, fixture::RUNONCE),
+        settle_time(&shell.table, fixture::RUNONCE, &default_binds()),
         TimeSpan::from_millis(300)
     );
     let got = shell.render(&default_binds(), fixture::RUNONCE).unwrap();
@@ -228,12 +228,78 @@ fn runonce_shows_its_last_frame() {
     assert_eq!(shell.pixel(&got, 10, 2), GRAY, "102 の右は土台");
 }
 
+/// 0: 着せ替え 20 の `bind+runonce`。1: `runonce+random,1`。2: 1 回の長さが周期ちょうどの
+/// `runonce+periodic,1`。どれも赤→青で、最後のコマは青。
+const COMBINED_SURFACES_TXT: &[&str] = &[
+    "surface0",
+    "{",
+    "element0,overlay,base.png,0,0",
+    "animation20.interval,bind+runonce",
+    "animation20.pattern0,overlay,100,100,0,0",
+    "animation20.pattern1,overlay,102,200,0,0",
+    "}",
+    "surface1",
+    "{",
+    "element0,overlay,base.png,0,0",
+    "animation0.interval,runonce+random,1",
+    "animation0.pattern0,overlay,100,500,0,0",
+    "animation0.pattern1,overlay,102,1000,0,0",
+    "}",
+    "surface2",
+    "{",
+    "element0,overlay,base.png,0,0",
+    "animation0.interval,runonce+periodic,1",
+    "animation0.pattern0,overlay,100,500,0,0",
+    "animation0.pattern1,overlay,102,500,0,0",
+    "}",
+    "surface100",
+    "{",
+    "element0,overlay,red.png,0,0",
+    "}",
+    "surface102",
+    "{",
+    "element0,overlay,blue.png,0,0",
+    "}",
+];
+
+/// 先に 1 回再生する組み合わせの面は、その 1 回の最後のコマで出る。着せ替えが要るものは、書き出しの
+/// ときに無効なら待たず、土台だけで出る。
+#[test]
+fn combinations_show_the_last_frame_of_the_first_play() {
+    let shell = load_shell(
+        "offline-render-combined",
+        fixture::ShellSpec {
+            surfaces: COMBINED_SURFACES_TXT,
+            ..fixture::variety_shell("master")
+        },
+    );
+    let undressed = BindSet::default();
+    for (id, binds, wait, color) in [
+        (0, &default_binds(), 300, BLUE),
+        (0, &undressed, 0, GRAY),
+        (1, &undressed, 1500, BLUE),
+        (2, &undressed, 1000, BLUE),
+    ] {
+        assert_eq!(
+            settle_time(&shell.table, id, binds),
+            TimeSpan::from_millis(wait),
+            "面 {id}"
+        );
+        let got = shell.render(binds, id).expect("描ける");
+        assert_eq!(shell.pixel(&got, 2, 2), color, "面 {id} の左");
+        assert_eq!(shell.pixel(&got, 10, 2), GRAY, "面 {id} の右は土台");
+    }
+}
+
 /// always の面は時点 T（runonce が無いので 0）のコマで出る。コマ 0 は待ち 50 の後なので T=0 では
 /// 何も出ない（SSP 2.9.23 の測り）。
 #[test]
 fn always_shows_the_frame_at_t() {
     let shell = load("offline-render-always");
-    assert_eq!(settle_time(&shell.table, fixture::ALWAYS), TimeSpan::ZERO);
+    assert_eq!(
+        settle_time(&shell.table, fixture::ALWAYS, &default_binds()),
+        TimeSpan::ZERO
+    );
     let got = shell.render(&default_binds(), fixture::ALWAYS).unwrap();
     assert_eq!(
         shell.pixel(&got, 10, 2),
@@ -254,7 +320,10 @@ fn random_never_appears() {
 #[test]
 fn periodic_advances_to_t_and_has_not_fired_at_zero() {
     let shell = load("offline-render-periodic");
-    assert_eq!(settle_time(&shell.table, fixture::PERIODIC), TimeSpan::ZERO);
+    assert_eq!(
+        settle_time(&shell.table, fixture::PERIODIC, &default_binds()),
+        TimeSpan::ZERO
+    );
     let got = shell.render(&default_binds(), fixture::PERIODIC).unwrap();
     assert_eq!(
         shell.pixel(&got, 10, 2),

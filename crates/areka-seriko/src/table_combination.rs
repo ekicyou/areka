@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use areka_emo_compose::{BindSet, EmoWorld};
 use areka_parsers::shell::{CombinationFault, Interval, RefusedCombination};
 
-use super::{AnimationTable, LoopAnimation};
+use super::{AnimationTable, LoopAnimation, LoopTrigger};
 
 impl LoopAnimation {
     /// `runonce`・`periodic`・`talk` の判定を通るか（先の 1 回を含む）。
@@ -23,6 +23,20 @@ impl AnimationTable {
     /// 着せ替えが要る（`needs_bind`）animation を 1 本でも採ったか。
     pub(crate) fn has_bound(&self) -> bool {
         self.has_bound
+    }
+
+    /// 先の 1 回を持つ animation を、単独の `runonce` と同じ 1 回だけの再生に替えた写し（一番上でも部品でも）。
+    ///
+    /// 書き出しの最後の刻みは 1 回の終わりの時刻ちょうどなので、つないだ語を残すと、長さが周期のちょうど倍数の
+    /// ときに次の周が始まって最後のコマが失われる。
+    pub(crate) fn once_only(&self) -> AnimationTable {
+        let mut copy = self.clone();
+        for anim in copy.animations.values_mut().flatten() {
+            if anim.once_first {
+                anim.trigger = LoopTrigger::Runonce;
+            }
+        }
+        copy
     }
 }
 
