@@ -518,7 +518,7 @@ pub struct StartTalk {
 - Invariants: `WhenIdle` の開始は、kanade の枠が空のときにしか出ない。翻訳へ預けた開始も、預ける前に押した種類のまま出る（押すのは開始を作る所）。
 
 **Implementation Notes**
-- `schedule/start_kind.rs` に `of_reply(origin: &str) -> StartKind`（`value_replaces_active_talk` の否定）を置き、`steady.rs:796-799` の腕と `wait_queue.rs:66-88` が呼ぶ。
+- `schedule/start_kind.rs` に `of_reply(origin: &str) -> StartKind`（`value_replaces_active_talk` の否定）を置き、`steady.rs:796-799` の腕が呼ぶ。列の先頭（`wait_queue.rs` の `start_next`）は出どころを問わず `WhenIdle` を直に入れる。
 - `StartTalk` を構造体の書き下ろしで作る所（本番は `schedule/boot.rs:284`、ほかはテスト）へ `kind` を足す。
 
 ### areka-ghost
