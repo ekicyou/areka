@@ -295,6 +295,7 @@ impl AnimationTable {
                 };
                 // `always` は周期が要るので、コマを並べた後で引き金を作る（下・`None`）。
                 let trigger = match interval {
+                    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#always:1
                     i if i.is_always() => None,
                     Interval::Random { k } => Some(LoopTrigger::Random { k: *k }),
                     Interval::BindRandom { k } => Some(LoopTrigger::BindRandom { k: *k }),

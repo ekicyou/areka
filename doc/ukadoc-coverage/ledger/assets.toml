@@ -2887,7 +2887,7 @@ note = """
 壊れ方: 黙って壊れる。記録: なし。
 areka は口パクの仕掛けを切る宣言を受け取る経路を持たない。
 ゴーストの descript から areka が引くのは、areka-parsers の package::resolve が読む名前の欄と SHIORI のファイル名とシェルの置き場所の名前、同じ package::resolve が SHIORI マウントへ転記する shiori.encoding と shiori.forceencoding（SHIORI 通信の文字コードを areka-ghost の shiori_wiring::initial_charset が決めるのに使う）、同じクレートの charset::prescan_charset が読む文字コードの宣言、そして areka の placement::config::resolve_scope が読む窓の置き方の欄だけである。この欄はそのどれにも入っていないので、読まれることも記録が出ることもない。
-もっとも areka の動きの再生が駆動するのはまばたきの語だけで（areka-seriko の table::AnimationTable）、口パクの語は元から動かない。宣言は捨てられるが、見た目の結果はたまたま作者の意図と一致する。
+areka は口パクの間隔の語 `talk,数値` を駆動し、台詞の文字がバルーンに現れていくのに合わせて再生する（areka-seriko の table::AnimationTable が引き金 `LoopTrigger::Talk` として採録する）。この宣言で口パクを切ったつもりのゴーストでも、シェルに `talk,数値` のアニメーションが在れば口が動く。
 両方の表のすべての行を当たったが、この欄を名指しで引き受ける行は無い。
 担当は決まっていない。
 テーマを付けなかった根拠: この欄は機能を切るための宣言で、読まれなくても既定の振る舞いがそのまま残るだけなので、利用者が失うものを 1 つも言えない（テーマを付ける規則は「この項目が無いと利用者はゴーストの何を失うか」に答えられるかどうかの 1 つだけである）。本台帳で `seriko.use_self_alpha` などが「装い」を持つのは、あちらが絵の描き方そのものを決める宣言だからで、切るか切らないかだけを言うこの欄とは別に扱った。
@@ -6045,17 +6045,19 @@ note = """
 """
 
 [entry."ukadoc:descript_shell_surfaces:always:1"]
-status = "degraded"
+status = "implemented"
 introduced = ""
 owner = "seriko-interval-combinations"
 priority = "A6"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: debug!。単独の `always` は駆動する。組み合わせは駆動しない。
-単独の `always`（小文字の完全一致）は、2026-10-06 から駆動する（areka-P0-animated-image-playback）。areka-parsers の shell::normalize_interval はこの語を今までどおり元の綴りのまま持ち上げ、areka-emo-compose の nesting::is_always_interval の 1 関数が見分けて、areka-seriko の table::AnimationTable::from_world が全部の pattern の待ち時間の合計を 1 周の長さとする引き金 `LoopTrigger::Always` として採録する。そのサーフェスが表示されている間、抽選も乱数も使わずに最初のコマから最後のコマまでを繰り返す（今のコマは timeline::always_at が開始からの経過だけで決める）。
-組み合わせ（`bind+always` など、`+` で区切って `always` を含めた綴り）は、今までどおり元の綴りを添えた debug! を残して駆動しない。その段は控えめで、areka の main が既定とする記録の水準では見えないので、組み合わせを書いた作者には「書いたのに何も動かないし、何も言われない」形が残る。壊れ方の段を「黙って壊れる」のままにしたのはこのためで、状態も縮退とした。組み合わせは areka-P0-seriko-trigger-intervals が引き受ける（担当欄）。
-待ち時間の合計が 0 の単独の `always` は止まらない繰り返しになるので駆動せず、1 周だけ評価した絵のまま出し、サーフェスの番号・animation の番号を添えた warn! を表を作るときに 1 回出す。途中の `-1`・合計 0・pattern0 の待ちが 0 のとき・外形など正典が黙っている所の決めごとは doc/COMPAT_ARCHITECTURE.md の §8「動く絵と `always` の再生」に登記してある。
+壊れ方: 見た目の差。記録: debug!。areka はこの語を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無い。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、同じページの `random,数値` でも採っている）。ここに出る記録は壊れたときの記録ではなく、`bind+always` を採録したことを表を作るときに 1 行残すものである。単独の `always` の採録では記録を出さない。
+単独の `always`（小文字の完全一致）は、2026-10-06 から駆動する（areka-P0-animated-image-playback）。areka-parsers の shell::read_interval はこの語を元の綴りのまま `Interval::Other` へ持ち上げ、`Interval::is_always` が見分け、areka-seriko の table::AnimationTable::from_world が全部の pattern の待ち時間の合計を 1 周の長さとする引き金 `LoopTrigger::Always` として採録する。そのサーフェスが表示されている間、抽選も乱数も使わずに最初のコマから最後のコマまでを繰り返す（今のコマは timeline::always_at が開始からの経過だけで決める）。
+`bind+always`（`always+bind` も同じ）は、着せ替えが有効な間、単独の `always` と同じ進み方（コマの順・待ち・途中の `-1`・周の頭への戻り）で繰り返す。着せ替えが無効の間は、最初のコマを含めて絵を 1 枚も描かない。有効になった時刻を開始の時刻として最初のコマから始め、有効になった絵を出すのと同じ表示の更新で最初のコマを出す。再生の間に無効になったときは再生を止めて絵を消す。pattern定義の `stop` で止めた後に、無効にしてからもう一度有効にしたときは、最初のコマから繰り返し直す。サーフェスが切り替わったときは単独の `always` と同じに扱い、一番上のサーフェスでは新しいサーフェスの最初のコマから始め、見え続けている部品では巻き戻さない。外形は単独の `always` と同じ決まり（全部の pattern を数える）で求める。
+`always` につなげるのは `bind` だけで、`always+runonce` や `always+random,数値` のようにほかの語をつないだものは動かさず、warn! を出す。
+`+` でつないだ組み合わせは、areka-parsers の shell::read_interval が語の順を問わずに読む。使える語は `bind`・`always`・`runonce`・`random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値` で、`bind` と `runonce` のほかの始める語は 1 つまで、`always` につなげるのは `bind` だけ、数値を取る語（`random`・`periodic`・`talk`）は 1 つまでで数値は組み合わせの直後の欄に書く。この範囲の外（空の語・知らない語・同じ語の重複・数値の誤り・`random,5+bind` のように数値の欄に語が続く形など）は、その animation を動かさず、面の番号・animation の番号・元の綴り・理由を添えた warn! を表を作るときに 1 回出す。
+待ち時間の合計が 0 の `always`（`bind+always` を含む）は止まらない繰り返しになるので駆動せず、1 周だけ評価した絵のまま出し、サーフェスの番号・animation の番号を添えた warn! を表を作るときに 1 回出す（`bind+always` では、着せ替えが有効な間だけ絵を出す）。途中の `-1`・合計 0・pattern0 の待ちが 0 のとき・外形・組み合わせの決めごとなど正典が黙っている所は doc/COMPAT_ARCHITECTURE.md の §8「動く絵と `always` の再生」に登記してある。
 束: アニメーションを始める間隔の語・名前を受けて控えめな記録だけ残す（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 24——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が非駆動だった当時の仕分けの綴りをそのまま残している（同じ束の他の間隔語と揃えるため。優先度 A6 は変えていない）。
 """
@@ -6097,7 +6099,7 @@ priority = "A6"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: debug!。縮退の転記元: 見直し表の `areka-P0-seriko-runtime`。areka-parsers の shell::decode_animations が忠実に転記し、areka-seriko の table が実際に再生を駆動するのは `random`・`bind+random` と、2026-09-20 に加わった `sometimes`・`rarely` の 4 つである（後の 2 つは table::AnimationTable::from_world が `random,2`／`random,4` と同じ引き金へ読み替えて採録する。`areka-P0-shell-implicit-surface` の要件 11.1・11.2）。2026-10-06 からは単独の `always` も駆動する（`areka-P0-animated-image-playback`）。`bind` は静的な着せ替えゆえ非駆動、`runonce`／`never` などと、`bind+always` のように `+` で区切った組み合わせは元の語を添えて非駆動のままである。どちらも記録は控えめな段にしか出ず、既定の記録の水準（areka の main が既定とする段）では見えない。見出しの `*` は 1 個以上の数字。
+壊れ方: 黙って壊れる。記録: debug!。縮退の転記元: 見直し表の `areka-P0-seriko-runtime`。areka-parsers の shell::decode_animations が忠実に転記し（語の欄は shell::read_interval が読む）、areka-seriko の table が実際に再生を駆動するのは、`random,数値`・`sometimes`・`rarely`（後の 2 つは table::AnimationTable::from_world が `random,2`／`random,4` と同じ引き金へ読み替えて採録する。`areka-P0-shell-implicit-surface` の要件 11.1・11.2）・`always`・`runonce`・`periodic,数値`・`talk,数値` の語と、それらを `bind` や `runonce` とつないだ組み合わせである。単独の `bind`・`never` は呼ばれるだけで、`yen-e` などの知らない語は元の語を添えた debug! を残して非駆動のままである（記録は控えめな段にしか出ず、既定の記録の水準（areka の main が既定とする段）では見えない）。`+` でつないだ組み合わせは、`bind`・`always`・`runonce`・`random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値` の範囲で語の順を問わずに読んで動かし、範囲の外は動かさず、元の綴りと理由を添えた warn! を表を作るときに 1 回出す（決めごとは doc/COMPAT_ARCHITECTURE.md の §8「動く絵と `always` の再生」と、各語の行にある）。見出しの `*` は 1 個以上の数字。
 担当 spec は areka-P0-shell-parse。同 spec の brief は範囲の In に surfaces.txt の解析を挙げ、その中身として間隔の語を名指ししている。
 2026-10-17 の注記（areka-P0-emily-ghost-verification・2026-10-18 に書き直した）: 同じサーフェスの番号の後の `surface*`ブレスが、ある animation番号の pattern定義だけを書いてこの行を書かないときは、前の定義の間隔が残る（同じ名前の行は後勝ち＝書かれていない行は上書きしない）。行の無いアニメーションの間隔は今までどおり既定の `bind` で埋める。完了のときに解決した（それまでは後のブレスが pattern定義だけを書くと間隔が `bind` に戻る既知の限界で、登記した検体 5 体のシェルでは当たる所は 0 件だった・同 spec の検証の記録 verification.md「既知の限界」）。足し方の決めごとは doc/COMPAT_ARCHITECTURE.md の §8「同じ面の番号が 2 つ以上の `surface*`ブレスに出たとき」にある。
 2026-11-06 の注記（audit-emo-compose・設計の議題 7 案 A）: 上の注記の規則は SSP 2.9.29 に揃えて改めた。すでにある animation番号の後の行は、この行も pattern定義も捨てる（先勝ち・`warn!`）ので、後のブレスがこの行を書いても書かなくても前の定義の間隔が残る。この行を書いたかを持っていた転記層の shell::Animation の欄は、読み手が無くなって消えた。判定は areka-emo-compose の fold_merge_tests.rs の later_brace_adds_same_element_number_and_drops_same_animation_number と append_and_second_brace_match_the_ssp_2_9_29_measurements。状態と担当はこの注記では変えていない。
@@ -6267,8 +6269,9 @@ priority = "B5"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: debug!。areka-parsers の shell::normalize_interval が値にして areka-seriko の table まで運ぶが、静的な着せ替えゆえ再生を駆動しない。table は非駆動である旨の記録を残すものの、その段は既定の記録の水準（areka の main が既定とする段）では見えない。同じ `bind` の見出しがこのページにもう 1 つあり（合成のしかたの側）、そちらは別の項目である。
+壊れ方: 見た目の差。記録: なし。areka は単独の `bind` を正典どおり着せ替えの定義として読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。areka-parsers の shell::read_interval が値（`Interval::Bind`）にし、着せ替えが有効な間、areka-emo-compose がその pattern定義を静止の絵として重ねる。areka-seriko の table::AnimationTable::from_world は「呼ばれるだけ」の引き金 `LoopTrigger::CallOnly` として表に載せる。自分では始まらず、pattern定義の `start`・`alternativestart`・`parallelstart` で始まり、`stop` 系で止まる。`+` でほかの語につないだ `bind+…` は、着せ替えが有効な間だけ動く組み合わせとして別に読む（`always`・`runonce`・`periodic,数値` などの行）。同じ `bind` の見出しがこのページにもう 1 つあり（合成のしかたの側）、そちらは別の項目である。
 束: 着せ替えの宣言・名前を受けて控えめな記録だけ残す（先に要る仕組み: 着せ替え（MAYUNA）の組み立て）。束の順位: 19——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+束の名前と順位は仕分けたときの綴りのままで、上の「壊れ方」と「記録」には合わせていない。
 """
 
 [entry."ukadoc:descript_shell_surfaces:bind:2"]
@@ -7031,8 +7034,8 @@ priority = "A6"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: debug!。areka-parsers の shell::normalize_interval が名前として認めるのは駆動する 3 つの語（`bind`・`random`・`bind+random`）だけで、それ以外の語は元の綴りのまま持ち上げられ、areka-seriko の table まで届いたところで非駆動として落とされる。
-実際にアニメーションを駆動するのは `random` と `bind+random` の 2 語だけである（`bind` は静的な着せ替えゆえ非駆動）。この語を書いてもコマは 1 枚も進まない。
+壊れ方: 黙って壊れる。記録: debug!。areka-parsers の shell::read_interval が単独で値にするのは `bind`・`random`・`runonce`・`periodic`・`talk` の 5 語だけで、それ以外の語は元の綴りのまま持ち上げられ、areka-seriko の table まで届いたところで非駆動として落とされる。`+` でほかの語につないだ綴り（`bind+この語` など）は、組み合わせに使える語の外なので動かさず、元の綴りと理由を添えた warn! を表を作るときに 1 回出す。
+アニメーションを駆動するのは `random,数値`・`sometimes`・`rarely`・`always`・`runonce`・`periodic,数値`・`talk,数値` の語と、それらを `bind` や `runonce` とつないだ組み合わせで、単独の `bind` は静的な着せ替えゆえ非駆動である。この語を書いてもコマは 1 枚も進まない。
 落とすときに元の綴りを添えた記録が出るが、その段は控えめで、areka の main が既定とする記録の水準では見えない。作者から見ると「書いたのに何も動かないし、何も言われない」という形になる。
 この縮小を引き受ける行が見直し表にある——`wintf-P0-animation-system`（再生をまばたきの 2 語だけにした）。ただし受け取る経路はあっても駆動する経路が無いので、状態は縮退ではなく語彙のみとした。同じページの間隔語 `bind` も同じ理由で語彙のみである（合成のしかたの側にある同じ綴りの項目とは別である）。
 束: アニメーションを始める間隔の語・名前を受けて控えめな記録だけ残す（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 24——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -7399,11 +7402,12 @@ values = ["気配"]
 links = []
 note = """
 壊れ方: 見た目の差。記録: debug!。areka はこの語を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無い。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、同じページの `random,数値` でも採っている）。ここに出る記録は壊れたときの記録ではなく、採録したことを残す記録である。
-2026-10-10 から駆動する（areka-P0-seriko-trigger-intervals）。areka-parsers の shell::normalize_interval が小文字の完全一致で `periodic` を読み、数値が 1 以上の整数なら値にする。areka-seriko の table::AnimationTable::from_world がそれを引き金 `LoopTrigger::Periodic` として採録して、サーフェスの番号・animation の番号・語・数値を添えた debug! を表を作るときに 1 回残す。スコープがそのサーフェスを表示している間、切り替わった時刻を起点に、数値秒・2×数値秒・3×数値秒…の時刻ごとに最初のコマから 1 回ずつ再生する。別のサーフェスへ切り替わるか非表示になると止まり、戻った時刻が新しい起点になる。乱数は使わない。シェルのサーフェスでもバルーンのサーフェスでも同じである。
+2026-10-10 から駆動する（areka-P0-seriko-trigger-intervals）。areka-parsers の shell::read_interval が小文字の完全一致で `periodic` を読み、数値が 1 以上の整数なら値にする。areka-seriko の table::AnimationTable::from_world がそれを引き金 `LoopTrigger::Periodic` として採録して、サーフェスの番号・animation の番号・語・数値を添えた debug! を表を作るときに 1 回残す。スコープがそのサーフェスを表示している間、切り替わった時刻を起点に、数値秒・2×数値秒・3×数値秒…の時刻ごとに最初のコマから 1 回ずつ再生する。別のサーフェスへ切り替わるか非表示になると止まり、戻った時刻が新しい起点になる。乱数は使わない。シェルのサーフェスでもバルーンのサーフェスでも同じである。
 正典が黙っている所は areka の裁量で次のとおりに決めた。切り替わった瞬間には再生しない（起点から数値秒後が最初の 1 回）。数値秒ちょうどで数え、画面の更新が遅れても起点をずらさない。1 回の更新の間に周の時刻を 2 つ以上またいでも、再生は 1 回だけ始める。周の時刻に同じアニメーションの再生がまだ続いていれば、その周は飛ばす（その時刻にまだ続いているかで測るので、長さが周期ちょうどのアニメーションは毎周再生する）。
 バルーンの窓が閉じている間は、そのバルーンのサーフェスを非表示として扱う。窓が閉じると新しい周の再生を始めなくなり、開き直した時刻が新しい起点になる。
 element定義の子のサーフェス・pattern定義の先のサーフェス（部品）に書いた `periodic` は、その部品が見えるようになった瞬間が起点で、見えなくなると止まる。外側のサーフェスが替わっても見え続けた部品は、元の起点のまま続く。
-`+` の組み合わせ（`bind+periodic` など）と `Periodic` のような大文字混じりの綴りは採らず、今までどおり元の綴りを添えた debug! だけを残す。数値が読めない綴り（数値が無い・0・数字でない）も採らず、サーフェスの番号・animation の番号・元の綴りを添えた warn! を表を作るときに 1 回出す。
+`Periodic` のような大文字混じりの綴りは採らず、元の綴りを添えた debug! だけを残す。数値が読めない綴り（数値が無い・0・数字でない）も採らず、サーフェスの番号・animation の番号・元の綴りを添えた warn! を表を作るときに 1 回出す。
+`bind+periodic,数値`（`periodic+bind,数値` も同じ）は、着せ替えが有効な間だけ動き、サーフェスが見え始めた時刻と着せ替えが有効になった時刻の遅い方から数えて、数値の秒ごとに再生する。無効の間に過ぎた周期は、有効になった後にまとめて再生しない。再生の間に無効になったときは再生を止めて絵を消す。`runonce+periodic,数値` は先に 1 回再生し、その後は数値の秒ごとに再生する。`+` でつないだ組み合わせは、areka-parsers の shell::read_interval が語の順を問わずに読む。使える語は `bind`・`always`・`runonce`・`random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値` で、`bind` と `runonce` のほかの始める語は 1 つまで、`always` につなげるのは `bind` だけ、数値を取る語（`random`・`periodic`・`talk`）は 1 つまでで数値は組み合わせの直後の欄に書く。この範囲の外（空の語・知らない語・同じ語の重複・数値の誤り・`random,5+bind` のように数値の欄に語が続く形など）は、その animation を動かさず、面の番号・animation の番号・元の綴り・理由を添えた warn! を表を作るときに 1 回出す。
 束: アニメーションを始める間隔の語・名前を受けて控えめな記録だけ残す（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 24——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が非駆動だった当時の仕分けの綴りをそのまま残している（同じ束の他の間隔語と揃えるため。優先度 A6 は変えていない）。
 `periodic,数値` は、窓が閉じても再生中の回は最後まで進む。新しい出番は閉じて開いたのと同じで、その時刻が新しい起点になる。後から見えた部品と表の差し替えの起点は `runonce` と同じである。
@@ -7512,8 +7516,9 @@ values = ["気配"]
 links = []
 note = """
 壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた値を書いたときに記録が出る項目では、その記録をこの下の行に書く）。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、正典自身が値を使わないと注記する `maxwidth,ピクセル` でも採っている）。
-areka-parsers の shell::normalize_interval が値にし、areka-seriko の table が実際に再生を駆動する 2 つの間隔語の 1 つ。
-`bind+random` に対応する正典の項目はカタログに無い（見出しにも本文にも出てこない）ので、新しい行は作らず、駆動するもう 1 つの語としてここに書く。areka-parsers の shell::normalize_interval がこの綴りを値にし、areka-seriko の table が `random` と同じく再生を駆動する。間隔語の `bind` と、それ以外の間隔語は駆動しない。
+areka-parsers の shell::read_interval が値にし、areka-seriko の table が実際に再生を駆動する間隔語の 1 つ。
+`bind+random` に対応する正典の項目はカタログに無い（見出しにも本文にも出てこない）ので、新しい行は作らず、この語につないだ組み合わせとしてここに書く。areka-parsers の shell::read_interval が `bind+random,数値`（`random+bind,数値` も同じ）を `Interval::BindRandom` にし、areka-seriko の table が `random` と同じ抽選で、着せ替えが有効な間だけ再生を駆動する。着せ替えが無効の間は乱数を引かない。再生の間に無効になったときは再生を止めて絵を消す。カテゴリ全体を有効にするときのように、1 つの命令の途中でいったん外れてまた入った着せ替えは、出ている絵（再生中のコマか、再生が終わった後の最後のコマ）を残す。
+`runonce+random,数値`・`bind+runonce+random,数値` は、サーフェスに切り替わったとき（`bind` を含むときは着せ替えが有効になったときも）に先に 1 回再生し、その後は毎秒、数値分の 1 の確率で抽選する。再生中は抽選しない。`+` でつないだ組み合わせは、areka-parsers の shell::read_interval が語の順を問わずに読む。使える語は `bind`・`always`・`runonce`・`random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値` で、`bind` と `runonce` のほかの始める語は 1 つまで、`always` につなげるのは `bind` だけ、数値を取る語（`random`・`periodic`・`talk`）は 1 つまでで数値は組み合わせの直後の欄に書く。この範囲の外（空の語・知らない語・同じ語の重複・数値の誤り・`random,5+bind` のように数値の欄に語が続く形など）は、その animation を動かさず、面の番号・animation の番号・元の綴り・理由を添えた warn! を表を作るときに 1 回出す。
 束: アニメーションを始める間隔の語・正典どおりに動く（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 75——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 `random,数値` は、再生中かどうかを境界を跨いだ刻みの時刻（抽選の再生の開始の時刻）で測り、それより前に終わった再生はその刻みのくじに入る。見えていない部品は抽選しない。
 """
@@ -7527,10 +7532,10 @@ values = ["気配"]
 links = []
 note = """
 壊れ方: 見た目の差。記録: debug!。areka はこの語を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無い。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、同じページの `random,数値` でも採っている）。ここに出る記録は壊れたときの記録ではなく、読み替えたことを残す記録である。
-areka-parsers の shell::normalize_interval が名前として認めるのは 6 つの語（`bind`・`random`・`bind+random`・`runonce`・`periodic`・`talk`）だけなので、この語は元の綴りのまま `Interval::Other` へ忠実に転記される。それを areka-seriko の table::AnimationTable::from_world が `random,4` と同じ引き金（毎秒 4 分の 1 の確率）・同じコマの進め方へ読み替えて採録する。比べ方は小文字の完全一致で、`Rarely` のような大文字混じりの綴りは読み替えない。
+areka-parsers の shell::read_interval が単独で値にするのは `bind`・`random`・`runonce`・`periodic`・`talk` の 5 語だけなので、この語は元の綴りのまま `Interval::Other` へ忠実に転記される。それを areka-seriko の table::AnimationTable::from_world が `random,4` と同じ引き金（毎秒 4 分の 1 の確率）・同じコマの進め方へ読み替えて採録する。比べ方は小文字の完全一致で、`Rarely` のような大文字混じりの綴りは読み替えない。`bind+rarely` は `bind+random,4` と同じ確率で、`bind` を含まない `rarely+runonce` などは単独の `rarely` と同じ確率で抽選する。着せ替えが要る組み合わせは、無効の間は抽選せず乱数も引かない。`+` でつないだ組み合わせは、areka-parsers の shell::read_interval が語の順を問わずに読む。使える語は `bind`・`always`・`runonce`・`random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値` で、`bind` と `runonce` のほかの始める語は 1 つまで、`always` につなげるのは `bind` だけ、数値を取る語（`random`・`periodic`・`talk`）は 1 つまでで数値は組み合わせの直後の欄に書く。この範囲の外（空の語・知らない語・同じ語の重複・数値の誤り・`random,5+bind` のように数値の欄に語が続く形など）は、その animation を動かさず、面の番号・animation の番号・元の綴り・理由を添えた warn! を表を作るときに 1 回出す。
 読み替えたときに元の綴りを添えた debug! が出る（欄: surface_id・animation_id・vocab・k）ので、どの面のどのアニメーションがどの引き金になったかがログから読める。段は控えめで、areka の main が既定とする記録の水準では見えない。
 実測（2026-09-20）: テンプレートゴースト `konnoyayame` の面 0 のまばたき（`animation0`）が `sometimes` を使っており、実機の走行で `k=2` の抽選が 101 回発火した。`rarely` を使う検体は手元に 0 件だが、読み替えは同じ 1 か所の腕で、`sometimes` と同型に採録される。
-`talk,数値`・`runonce`・`periodic,数値` の 3 語は 2026-10-10 から `areka-P0-seriko-trigger-intervals` が駆動し、単独の `always` は 2026-10-06 から `areka-P0-animated-image-playback` が駆動する。`yen-e`・`never` は今までどおり元の綴りを添えた debug! を残して非駆動である。この 2 語を駆動側へ移したのは `areka-P0-shell-implicit-surface`（要件 11.1・11.2）で、正典 URL はその読み替えの腕（areka-seriko の table::AnimationTable::from_world）に置いた。
+`talk,数値`・`runonce`・`periodic,数値` の 3 語は 2026-10-10 から `areka-P0-seriko-trigger-intervals` が駆動し、単独の `always` は 2026-10-06 から `areka-P0-animated-image-playback` が駆動する。`yen-e` は元の綴りを添えた debug! を残して非駆動で、`never` は呼ばれるだけである。この 2 語を駆動側へ移したのは `areka-P0-shell-implicit-surface`（要件 11.1・11.2）で、正典 URL はその読み替えの腕（areka-seriko の table::AnimationTable::from_world）に置いた。
 束: アニメーションを始める間隔の語・名前を受けて控えめな記録だけ残す（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 24——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が非駆動だった当時の仕分けの綴りをそのまま残している（同じ束の他の間隔語と揃えるため。優先度 A6 は変えていない）。
 """
@@ -7572,10 +7577,12 @@ values = ["気配"]
 links = []
 note = """
 壊れ方: 見た目の差。記録: debug!。areka はこの語を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無い。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、同じページの `random,数値` でも採っている）。ここに出る記録は壊れたときの記録ではなく、採録したことを残す記録である。
-2026-10-10 から駆動する（areka-P0-seriko-trigger-intervals）。areka-parsers の shell::normalize_interval が小文字の完全一致で `runonce` を読み、areka-seriko の table::AnimationTable::from_world が引き金 `LoopTrigger::Runonce` として採録して、サーフェスの番号・animation の番号・語を添えた debug! を表を作るときに 1 回残す。スコープのサーフェスが別の番号からそのサーフェスに切り替わった瞬間（起動後の最初の表示と、`\\s[-1]` などの非表示からの戻りを含む）に、最初のコマから最後のコマまでを 1 回だけ再生する。同じ番号の指定し直しと、着せ替えだけの切り替えでは再生しない。乱数は使わない。シェルのサーフェスでもバルーンのサーフェスでも同じである。
+2026-10-10 から駆動する（areka-P0-seriko-trigger-intervals）。areka-parsers の shell::read_interval が小文字の完全一致で `runonce` を読み、areka-seriko の table::AnimationTable::from_world が引き金 `LoopTrigger::Runonce` として採録して、サーフェスの番号・animation の番号・語を添えた debug! を表を作るときに 1 回残す。スコープのサーフェスが別の番号からそのサーフェスに切り替わった瞬間（起動後の最初の表示と、`\\s[-1]` などの非表示からの戻りを含む）に、最初のコマから最後のコマまでを 1 回だけ再生する。同じ番号の指定し直しと、着せ替えだけの切り替えでは再生しない。乱数は使わない。シェルのサーフェスでもバルーンのサーフェスでも同じである。
 正典が黙っている所は areka の裁量で次のとおりに決めた。バルーンの窓が閉じている間は、そのバルーンのサーフェスを非表示として扱う。窓の開き直しは切り替わりとみなさず、`runonce` を再生しない。閉じた窓のまま切り替わったサーフェスの `runonce` だけは、最初に窓が開いた時刻で 1 回再生する。
 element定義の子のサーフェス・pattern定義の先のサーフェス（部品）に書いた `runonce` は、その部品が見えるようになった瞬間を切り替わった瞬間として 1 回再生する。外側のサーフェスが替わっても見え続けた部品は再生し直さない。
-`+` の組み合わせ（`bind+runonce` など）と `RunOnce` のような大文字混じりの綴りは採らず、今までどおり元の綴りを添えた debug! だけを残す。
+`RunOnce` のような大文字混じりの綴りは採らず、元の綴りを添えた debug! だけを残す。
+`bind+runonce` は、着せ替えが有効な状態でそのサーフェスに切り替わったとき、またはサーフェスが見えている間に着せ替えが無効から有効になったときに、その時刻を開始の時刻として 1 回だけ再生する。有効な着せ替えを台本がもう一度有効にしても（カテゴリ全体を有効にする 1 つの命令の途中でいったん外れてまた入る場合を含む）始め直さず、出ている絵も残す。最後の pattern が `-1` でなければ、再生が終わった後の最後のコマの絵を、サーフェスの切り替え・その animation 自身の着せ替えの無効・次の再生のどれかまで残す。着せ替えが無効になったときは再生を止めて絵を消す。
+`runonce` に `random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値` のどれかをつないだものは、切り替わったとき（`bind` を含むときは着せ替えが有効になったときも）に先に 1 回再生し、その後はつないだ語の決まりで再生する。再生中は、もう一方の語による始まりを見送り、後からまとめて再生しない。見えなくなった部品がもう一度見えたときは、見えた時刻から 1 回再生し、その後はつないだ語の決まりで再生する。`runonce` のほかに始める語を持たない `bind+runonce` と、`bind` を含まない `runonce+random,数値` なども、着せ替えの条件のほかは同じ決まりである。`+` でつないだ組み合わせは、areka-parsers の shell::read_interval が語の順を問わずに読む。使える語は `bind`・`always`・`runonce`・`random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値` で、`bind` と `runonce` のほかの始める語は 1 つまで、`always` につなげるのは `bind` だけ、数値を取る語（`random`・`periodic`・`talk`）は 1 つまでで数値は組み合わせの直後の欄に書く。この範囲の外（空の語・知らない語・同じ語の重複・数値の誤り・`random,5+bind` のように数値の欄に語が続く形など）は、その animation を動かさず、面の番号・animation の番号・元の綴り・理由を添えた warn! を表を作るときに 1 回出す。
 束: アニメーションを始める間隔の語・名前を受けて控えめな記録だけ残す（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 24——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が非駆動だった当時の仕分けの綴りをそのまま残している（同じ束の他の間隔語と揃えるため。優先度 A6 は変えていない）。
 `runonce` は、窓の知らせだけでバルーンのサーフェスの番号が替わったときも切り替わりとして扱い、後から見えた部品は見せたコマが始まった時刻に鳴る。表を差し替えたら差し替えの時刻に鳴る。
@@ -7634,10 +7641,10 @@ values = ["気配"]
 links = []
 note = """
 壊れ方: 見た目の差。記録: debug!。areka はこの語を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無い。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、同じページの `random,数値` でも採っている）。ここに出る記録は壊れたときの記録ではなく、読み替えたことを残す記録である。
-areka-parsers の shell::normalize_interval が名前として認めるのは 6 つの語（`bind`・`random`・`bind+random`・`runonce`・`periodic`・`talk`）だけなので、この語は元の綴りのまま `Interval::Other` へ忠実に転記される。それを areka-seriko の table::AnimationTable::from_world が `random,2` と同じ引き金（毎秒 2 分の 1 の確率）・同じコマの進め方へ読み替えて採録する。比べ方は小文字の完全一致で、`Sometimes` のような大文字混じりの綴りは読み替えない。
+areka-parsers の shell::read_interval が単独で値にするのは `bind`・`random`・`runonce`・`periodic`・`talk` の 5 語だけなので、この語は元の綴りのまま `Interval::Other` へ忠実に転記される。それを areka-seriko の table::AnimationTable::from_world が `random,2` と同じ引き金（毎秒 2 分の 1 の確率）・同じコマの進め方へ読み替えて採録する。比べ方は小文字の完全一致で、`Sometimes` のような大文字混じりの綴りは読み替えない。`bind+sometimes` は `bind+random,2` と同じ確率で、`bind` を含まない `sometimes+runonce` などは単独の `sometimes` と同じ確率で抽選する。着せ替えが要る組み合わせは、無効の間は抽選せず乱数も引かない。`+` でつないだ組み合わせは、areka-parsers の shell::read_interval が語の順を問わずに読む。使える語は `bind`・`always`・`runonce`・`random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値` で、`bind` と `runonce` のほかの始める語は 1 つまで、`always` につなげるのは `bind` だけ、数値を取る語（`random`・`periodic`・`talk`）は 1 つまでで数値は組み合わせの直後の欄に書く。この範囲の外（空の語・知らない語・同じ語の重複・数値の誤り・`random,5+bind` のように数値の欄に語が続く形など）は、その animation を動かさず、面の番号・animation の番号・元の綴り・理由を添えた warn! を表を作るときに 1 回出す。
 読み替えたときに元の綴りを添えた debug! が出る（欄: surface_id・animation_id・vocab・k）ので、どの面のどのアニメーションがどの引き金になったかがログから読める。段は控えめで、areka の main が既定とする記録の水準では見えない。
 実測（2026-09-20）: テンプレートゴースト `konnoyayame` の面 0 のまばたき（`animation0`）が `sometimes` を使っており、実機の走行で `k=2` の抽選が 101 回発火した。`rarely` を使う検体は手元に 0 件だが、読み替えは同じ 1 か所の腕で、`sometimes` と同型に採録される。
-`talk,数値`・`runonce`・`periodic,数値` の 3 語は 2026-10-10 から `areka-P0-seriko-trigger-intervals` が駆動し、単独の `always` は 2026-10-06 から `areka-P0-animated-image-playback` が駆動する。`yen-e`・`never` は今までどおり元の綴りを添えた debug! を残して非駆動である。この 2 語を駆動側へ移したのは `areka-P0-shell-implicit-surface`（要件 11.1・11.2）で、正典 URL はその読み替えの腕（areka-seriko の table::AnimationTable::from_world）に置いた。
+`talk,数値`・`runonce`・`periodic,数値` の 3 語は 2026-10-10 から `areka-P0-seriko-trigger-intervals` が駆動し、単独の `always` は 2026-10-06 から `areka-P0-animated-image-playback` が駆動する。`yen-e` は元の綴りを添えた debug! を残して非駆動で、`never` は呼ばれるだけである。この 2 語を駆動側へ移したのは `areka-P0-shell-implicit-surface`（要件 11.1・11.2）で、正典 URL はその読み替えの腕（areka-seriko の table::AnimationTable::from_world）に置いた。
 束: アニメーションを始める間隔の語・名前を受けて控えめな記録だけ残す（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 24——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が非駆動だった当時の仕分けの綴りをそのまま残している（同じ束の他の間隔語と揃えるため。優先度 A6 は変えていない）。
 """
@@ -7667,8 +7674,8 @@ priority = "A6"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: debug!。areka-parsers の shell::normalize_interval が名前として認めるのは駆動する 3 つの語（`bind`・`random`・`bind+random`）だけで、それ以外の語は元の綴りのまま持ち上げられ、areka-seriko の table まで届いたところで非駆動として落とされる。
-実際にアニメーションを駆動するのは `random` と `bind+random` の 2 語だけである（`bind` は静的な着せ替えゆえ非駆動）。この語を書いてもコマは 1 枚も進まない。
+壊れ方: 黙って壊れる。記録: debug!。areka-parsers の shell::read_interval が単独で値にするのは `bind`・`random`・`runonce`・`periodic`・`talk` の 5 語だけで、それ以外の語は元の綴りのまま持ち上げられ、areka-seriko の table まで届いたところで非駆動として落とされる。`+` でほかの語につないだ綴り（`bind+この語` など）は、組み合わせに使える語の外なので動かさず、元の綴りと理由を添えた warn! を表を作るときに 1 回出す。
+アニメーションを駆動するのは `random,数値`・`sometimes`・`rarely`・`always`・`runonce`・`periodic,数値`・`talk,数値` の語と、それらを `bind` や `runonce` とつないだ組み合わせで、単独の `bind` は静的な着せ替えゆえ非駆動である。この語を書いてもコマは 1 枚も進まない。
 落とすときに元の綴りを添えた記録が出るが、その段は控えめで、areka の main が既定とする記録の水準では見えない。作者から見ると「書いたのに何も動かないし、何も言われない」という形になる。
 この縮小を引き受ける行が見直し表にある——`wintf-P0-animation-system`（再生をまばたきの 2 語だけにした）。ただし受け取る経路はあっても駆動する経路が無いので、状態は縮退ではなく語彙のみとした。同じページの間隔語 `bind` も同じ理由で語彙のみである（合成のしかたの側にある同じ綴りの項目とは別である）。
 束: アニメーションを始める間隔の語・名前を受けて控えめな記録だけ残す（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 24——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -7871,11 +7878,12 @@ values = ["気配"]
 links = []
 note = """
 壊れ方: 見た目の差。記録: debug!。areka はこの語を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無い。三段のうち最も弱い段を選び、実際にはその差も出ないことをここに書く（同じ書き方を、同じページの `random,数値` でも採っている）。ここに出る記録は壊れたときの記録ではなく、採録したことを残す記録である。
-2026-10-10 から駆動する（areka-P0-seriko-trigger-intervals）。areka-parsers の shell::normalize_interval が小文字の完全一致で `talk` を読み、数値が 1 以上の整数なら値にする。areka-seriko の table::AnimationTable::from_world がそれを引き金 `LoopTrigger::Talk` として採録して、サーフェスの番号・animation の番号・語・数値を添えた debug! を表を作るときに 1 回残す。スコープの台詞の文字がバルーンに現れていく間、数値分の文字が現れるごと（数値が 3 なら 3 文字目・6 文字目・9 文字目…が現れる時刻）に、そのスコープの今のサーフェスのアニメーションを最初のコマから 1 回再生する。動かすのは文字が現れるスコープだけで、乱数は使わない。シェルのサーフェスでもバルーンのサーフェスでも同じである。
+2026-10-10 から駆動する（areka-P0-seriko-trigger-intervals）。areka-parsers の shell::read_interval が小文字の完全一致で `talk` を読み、数値が 1 以上の整数なら値にする。areka-seriko の table::AnimationTable::from_world がそれを引き金 `LoopTrigger::Talk` として採録して、サーフェスの番号・animation の番号・語・数値を添えた debug! を表を作るときに 1 回残す。スコープの台詞の文字がバルーンに現れていく間、数値分の文字が現れるごと（数値が 3 なら 3 文字目・6 文字目・9 文字目…が現れる時刻）に、そのスコープの今のサーフェスのアニメーションを最初のコマから 1 回再生する。動かすのは文字が現れるスコープだけで、乱数は使わない。シェルのサーフェスでもバルーンのサーフェスでも同じである。
 正典が黙っている所は areka の裁量で次のとおりに決めた。数える単位は書記素クラスタで（結合文字や絵文字の列は 1 文字）、選択肢の文字も数え、改行・消去・待ちは数えない。サーフェスが別の番号へ切り替わったときと、バルーンのサーフェスではバルーンの窓が開き直したときに数え直す（その時刻までに現れていた文字は数えず、その後に現れる文字を 1 文字目から数える。シェルのサーフェスの数えはバルーンの窓の開け閉めでは変わらない）。区切りが同じ時刻に 2 つ以上来たときは 1 回にまとめ、画面の更新が遅れて 1 回の更新の間に区切りを 2 つ以上越えたときは、古い順にそれぞれの区切りの字の時刻で判定する。区切りの時刻に同じアニメーションの再生がまだ続いていれば、その区切りは飛ばす（その時刻にまだ続いているかで測るので、長さが区切りの間隔ちょうどのアニメーションは毎回再生する）。文字が現れる時刻は、文字の層と同じ 1 本の関数で、場所（普通のバルーン／箱）ごとにその場所の直前の字から求め、数えはスコープで 1 本に積む。箱に現れた字も数える（箱が描かれていない間も）。印（`\\![*]`・`%*`）は字の時刻の並びに入れるが数えない。消去の後も数えた字の数は減らない（字の時刻が後ろへ動いた後に捨てられた字も数えたまま）。
 バルーンの窓が閉じている間は、そのバルーンのサーフェスを非表示として扱い、再生を始めない。
 element定義の子のサーフェス・pattern定義の先のサーフェス（部品）に書いた `talk` は、その部品が見えている間、外側のサーフェスの文字の数えで再生する（部品が後から見えるようになっても数え直さない）。
-`+` の組み合わせ（`bind+talk` など）と `Talk` のような大文字混じりの綴りは採らず、今までどおり元の綴りを添えた debug! だけを残す。数値が読めない綴り（数値が無い・0・数字でない）も採らず、サーフェスの番号・animation の番号・元の綴りを添えた warn! を表を作るときに 1 回出す。
+`Talk` のような大文字混じりの綴りは採らず、元の綴りを添えた debug! だけを残す。数値が読めない綴り（数値が無い・0・数字でない）も採らず、サーフェスの番号・animation の番号・元の綴りを添えた warn! を表を作るときに 1 回出す。
+`bind+talk,数値`（`talk+bind,数値` も同じ）は、着せ替えが有効な間だけ動き、サーフェスが見え始めた時刻と着せ替えが有効になった時刻の遅い方より後に現れた文字だけを数えて、数値の文字ごとに再生する（部品では、単独の `talk` の部品と同じく、一番上のサーフェスが見え始めた時刻を使う）。無効の間に現れた文字は、有効になった後にまとめて再生しない。再生の間に無効になったときは再生を止めて絵を消す。`runonce+talk,数値` は先に 1 回再生し、その後は数値の文字ごとに再生する。`+` でつないだ組み合わせは、areka-parsers の shell::read_interval が語の順を問わずに読む。使える語は `bind`・`always`・`runonce`・`random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値` で、`bind` と `runonce` のほかの始める語は 1 つまで、`always` につなげるのは `bind` だけ、数値を取る語（`random`・`periodic`・`talk`）は 1 つまでで数値は組み合わせの直後の欄に書く。この範囲の外（空の語・知らない語・同じ語の重複・数値の誤り・`random,5+bind` のように数値の欄に語が続く形など）は、その animation を動かさず、面の番号・animation の番号・元の綴り・理由を添えた warn! を表を作るときに 1 回出す。
 束: アニメーションを始める間隔の語・名前を受けて控えめな記録だけ残す（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 24——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が非駆動だった当時の仕分けの綴りをそのまま残している（同じ束の他の間隔語と揃えるため。優先度 A6 は変えていない）。
 `talk,数値` は、窓が閉じても再生中の回は最後まで進む。窓の知らせだけでバルーンのサーフェスの番号が替わったときも、切り替わりとして扱う。
@@ -7904,8 +7912,8 @@ priority = "A6"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: debug!。areka-parsers の shell::normalize_interval が名前として認めるのは駆動する 3 つの語（`bind`・`random`・`bind+random`）だけで、それ以外の語は元の綴りのまま持ち上げられ、areka-seriko の table まで届いたところで非駆動として落とされる。
-実際にアニメーションを駆動するのは `random` と `bind+random` の 2 語だけである（`bind` は静的な着せ替えゆえ非駆動）。この語を書いてもコマは 1 枚も進まない。
+壊れ方: 黙って壊れる。記録: debug!。areka-parsers の shell::read_interval が単独で値にするのは `bind`・`random`・`runonce`・`periodic`・`talk` の 5 語だけで、それ以外の語は元の綴りのまま持ち上げられ、areka-seriko の table まで届いたところで非駆動として落とされる。`+` でほかの語につないだ綴り（`bind+この語` など）は、組み合わせに使える語の外なので動かさず、元の綴りと理由を添えた warn! を表を作るときに 1 回出す。
+アニメーションを駆動するのは `random,数値`・`sometimes`・`rarely`・`always`・`runonce`・`periodic,数値`・`talk,数値` の語と、それらを `bind` や `runonce` とつないだ組み合わせで、単独の `bind` は静的な着せ替えゆえ非駆動である。この語を書いてもコマは 1 枚も進まない。
 落とすときに元の綴りを添えた記録が出るが、その段は控えめで、areka の main が既定とする記録の水準では見えない。作者から見ると「書いたのに何も動かないし、何も言われない」という形になる。
 この縮小を引き受ける行が見直し表にある——`wintf-P0-animation-system`（再生をまばたきの 2 語だけにした）。ただし受け取る経路はあっても駆動する経路が無いので、状態は縮退ではなく語彙のみとした。同じページの間隔語 `bind` も同じ理由で語彙のみである（合成のしかたの側にある同じ綴りの項目とは別である）。
 束: アニメーションを始める間隔の語・名前を受けて控えめな記録だけ残す（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 24——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。

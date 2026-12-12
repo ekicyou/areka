@@ -140,7 +140,7 @@
   - _Requirements: 7.6, 8.1, 9.1_
 
 - [ ] 6. 台帳と互換の文書
-- [ ] 6.1 (P) 網羅台帳の行と報告を今の動きへ直す
+- [x] 6.1 (P) 網羅台帳の行と報告を今の動きへ直す
   - `always` の行を「実装済み」へ移し、`animation*.interval`・`runonce`・`periodic,数値`・`talk,数値`・`random,数値`・`sometimes`・`rarely`・`endtalk`・`starttalk`・`yen-e` の備考の古い記述を今の動きへ直す。`endtalk`・`starttalk`・`yen-e` の状態と持ち主は変えない
   - 報告は手で直さず `cargo run -p ukadoc-survey -- report` と `report-summary` で作り直す
   - 完了の状態: 台帳の検査（`ukadoc-survey` のテスト）が緑で、台帳に「組み合わせは動かない」の記述が 0 件
@@ -189,3 +189,5 @@
 - 4.2（今からある挙動）: `bind` を含まない `runonce` などの animation が着せ替えの番号と同じ番号を使うと、その番号を無効にしたとき、一番上では残していた最後のコマが消え、部品では残る。触らない約束の `state.rs` が番号だけで絵を外すため。この spec の差分が入れたものではない → 完了の棚卸で扱う。
 - 4.4: 見分けの漏れの検索（テストを除く・`git grep -- 'crates/*.rs' ':!crates/areka-parsers'`）。`Interval::BindRandom` は `areka-seriko/src/table.rs` の表の変換 1 か所だけ。`"always"` の綴りは 0 件（`areka-emo-atlas/src/manifest.rs` の 2 件はテストの中）。較正: 同じ語は `areka-parsers` の中で 7 ファイルに当たる。
 - 4.4: 分岐の元（`4de88e9f4`）との差は、`actor.rs`・`state.rs`・`actor_shell_arm.rs`・`lib.rs`・全部の `Cargo.toml`・`Cargo.lock` が 0 行。触ったファイルの最大は `looper.rs` の 928 行。8 クレートのテストは 7,000 本通過・失敗 0。
+- 6.1（範囲の外・完了の棚卸で扱う）: 台帳の `bind:1` の状態が `vocabulary-only` のままだが、単独の `bind` は静止の絵として描かれ、呼び出しでも始まるので実態と合わない。直すと状態・束の数・`endtalk` などの 3 行の文も変わる。
+- 6.1（範囲の外・小さい）: `briefing-assets.md` の 235 行付近の `table.rs:111/:120/:129` という行番号は古い。
