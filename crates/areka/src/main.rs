@@ -422,6 +422,7 @@ fn wire_body_after_runtime(world: &mut World, runtime: &areka_ghost::GhostRuntim
     menu::wire_menu(world, runtime.kanade().clone());
     // 枠の登記: `wire_menu` が預ける登記の口は新品なので、起こすたびにやり直す（席を据えるとき `bind_pending_menu` がその席へ移す）。
     menu::ghost_frame::register(world);
+    menu::ghost_swap_frame::register(world);
     menu::shell_frame::register(world);
     menu::balloon_frame::register(world);
     menu::install_frame::register(world);

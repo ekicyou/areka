@@ -224,8 +224,8 @@
   - _Dispatch: standard — 起こす手順を 2 つの用途に分け、起き終わりの控えを足す_
   - _Requirements: 4.5, 7.4, 7.5, 7.6, 9.1_
 
-- [ ] 5. メニューと文書
-- [ ] 5.1 メニューに「交代モード」の項目を足す
+- [x] 5. メニューと文書
+- [x] 5.1 メニューに「交代モード」の項目を足す
   - 着手の前に `tasktray-icon` の着地を確かめ、`main` を取り込んでから書く（メニューの登記のファイルを分け合う）。まだ着地していなければ先に 5.2・6.1 を進める
   - 「他のゴーストを呼ぶ」の次に、印つきの項目を 1 つ足す。選ぶと、そのメニューの席で入り切りする
   - 枠の並びと数を固定しているテストを、意図を変えずに数え直す
@@ -322,3 +322,4 @@
 - 4.8: 6.2 の記録の点検で直す 3 点: ⑴ 切り替えで起こすのを待つ間の `director.rs` の `operation()` の名前が用途に関わらず `ghost_call`（`CallInFlight.purpose` で `ghost_switch` に分ける）⑵ `ghost_call_cancelled` の文が「表示中でなくなったので」で固定（`mode_left`・`closing` にも合う文へ）⑶ `handover_boot_tests.rs` の「並びの記憶」という失敗の文は LastGhost を見ている（文を直すか、名簿も見る）。
 - 5.2: README のメニューは 15 項目（「他のゴーストを呼ぶ」の次が「交代モード」）と書いた。枠は 5.1 で入るので、先に着地した spec がメニューを変えていたら 6.2 の点検で数え直す。説明書を組む検査は `pwsh -NoProfile -File tools/package.ps1 -SelfTest`（`package.selftest.ps1` は単独では走らない）。
 - 6.1: 一巡の足場は `switch_flow_tests.rs`（本物の kanade・dispatcher・門・進行役、差し替えた時計、刻みは手で注入）。設計の表の 3 本（降ろさない切り替え・切った後の再生・塞がり）は `handover_tests`・`enter_tests`・`director_tests` に別の名前で在る。
+- 5.1: 着地の順は開発者の承認で入れ替えた（`tasktray-icon` より先・先方へ連絡済み）。印の問いは `ghost_swap::is_on`（入の間だけ真）。

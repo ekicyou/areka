@@ -36,6 +36,7 @@ pub(crate) const FRAME_CAPTIONS: &[(Option<&str>, Frame, &str)] = &[
         Frame::CallGhost,
         "他のゴーストを呼ぶ",
     ),
+    (None, Frame::GhostSwap, "交代モード"),
     (Some("shellrootbutton.caption"), Frame::Shell, "シェル"),
     (
         Some("balloonrootbutton.caption"),

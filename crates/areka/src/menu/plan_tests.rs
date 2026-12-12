@@ -1,6 +1,6 @@
 //! 計画の組み立て（[`build`]）の決定論テスト。
 //!
-//! 確かめること: 13 枠の並び・未登記の枠が出ないこと・区切り線の位置・サブメニューの子の順と
+//! 確かめること: 15 枠の並び・未登記の枠が出ないこと・区切り線の位置・サブメニューの子の順と
 //! チェック位置・無効の写し・識別子の一意性と逆引き・アクセラレータ記法 `&` の 2 系統。
 //!
 //! 期待値はすべて書き下した値で、[`Frame::ORDER`] や [`build`] 自身から導かない
@@ -75,15 +75,16 @@ fn run(plan: &MenuPlan, id: u32) -> (Frame, Vec<&'static str>) {
     (frame, trace)
 }
 
-/// 14 枠すべてが登記されているとき、並びは ①・①'・②〜⑬で、群 {①①'②③④⑤}{⑥⑦⑧⑨⑩}{⑪}{⑫⑬} の間に
-/// 区切り線が 1 本ずつ入る（「他のゴーストを呼ぶ」は「ゴースト」と同じ群・置き場の 3 枠はインストールと同じ群・「シェル位置初期化」は
+/// 15 枠すべてが登記されているとき、並びは ①・①'・①''・②〜⑬で、群 {①①'①''②③④⑤}{⑥⑦⑧⑨⑩}{⑪}{⑫⑬} の間に
+/// 区切り線が 1 本ずつ入る（「他のゴーストを呼ぶ」「交代モード」は「ゴースト」と同じ群・置き場の 3 枠はインストールと同じ群・「シェル位置初期化」は
 /// バルーンと同じ群・「バルーン位置初期化」は「シェル位置初期化」と
 /// 同じ群・「すべて終了」は「終了」と同じ群）。先頭と末尾には入らない。
 #[test]
-fn all_fourteen_frames_follow_the_declared_order_with_three_separators() {
+fn all_fifteen_frames_follow_the_declared_order_with_three_separators() {
     let snapshot = vec![
         (Frame::Ghost, leaf("ゴースト", "ghost")),
         (Frame::CallGhost, leaf("他のゴーストを呼ぶ", "call_ghost")),
+        (Frame::GhostSwap, leaf("交代モード", "ghost_swap")),
         (Frame::Shell, leaf("シェル", "shell")),
         (Frame::Balloon, leaf("バルーン", "balloon")),
         (Frame::ResetPosition, leaf("シェル位置初期化", "reset_pos")),
@@ -108,24 +109,25 @@ fn all_fourteen_frames_follow_the_declared_order_with_three_separators() {
         vec![
             plain(1, "ゴースト"),
             plain(2, "他のゴーストを呼ぶ"),
-            plain(3, "シェル"),
-            plain(4, "バルーン"),
-            plain(5, "シェル位置初期化"),
-            plain(6, "バルーン位置初期化"),
+            plain(3, "交代モード"),
+            plain(4, "シェル"),
+            plain(5, "バルーン"),
+            plain(6, "シェル位置初期化"),
+            plain(7, "バルーン位置初期化"),
             PlanEntry::Separator,
-            plain(7, "ネットワーク更新"),
-            plain(8, "インストール…"),
-            plain(9, "置き場を追加…"),
-            plain(10, "置き場を先頭へ"),
-            plain(11, "置き場を外す"),
+            plain(8, "ネットワーク更新"),
+            plain(9, "インストール…"),
+            plain(10, "置き場を追加…"),
+            plain(11, "置き場を先頭へ"),
+            plain(12, "置き場を外す"),
             PlanEntry::Separator,
-            plain(12, "説明書"),
+            plain(13, "説明書"),
             PlanEntry::Separator,
-            plain(13, "終了"),
-            plain(14, "すべて終了"),
+            plain(14, "終了"),
+            plain(15, "すべて終了"),
         ]
     );
-    assert_eq!(plan.item_count(), 14);
+    assert_eq!(plan.item_count(), 15);
 }
 
 /// 説明書・終了の 2 枠だけのとき: 説明書・区切り・終了。

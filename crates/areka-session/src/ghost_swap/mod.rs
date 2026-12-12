@@ -60,6 +60,13 @@ pub fn displayed_seat(world: &World) -> Option<GhostSeatId> {
     seats(world).contains(&seat).then_some(seat)
 }
 
+/// 交代モードが入か（全員の終了に入った後は切。メニューの印が読む）。
+pub fn is_on(world: &World) -> bool {
+    world
+        .get_resource::<GhostSwap>()
+        .is_some_and(|swap| matches!(lock(&swap.board).mode(), Mode::On))
+}
+
 /// 窓を隠している席か（全員の終了に入った後も答えは続く・門の無い席は隠さないので偽）。
 pub(crate) fn is_hidden(world: &World, seat: GhostSeatId) -> bool {
     world.get_resource::<GhostSwap>().is_some_and(|swap| {
