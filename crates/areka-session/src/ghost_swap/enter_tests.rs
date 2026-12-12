@@ -96,6 +96,12 @@ fn toggling_is_refused_while_everyone_is_closing() {
         |world, _| begin_app_ending(world),
         |world, _| drop(board(world).suspend()),
     ];
+    // 「すべて終了」は隠れている席を降ろすので、残っている席の窓だけを見る。
+    let state = |world: &World| {
+        let left = super::seats(world);
+        let marks: Vec<_> = left.iter().map(|&seat| marks(world, seat)).collect();
+        (left, marks, board(world).mode())
+    };
     for close in closings {
         for on in [false, true] {
             let (mut world, seats) = off_with(["A", "B"]);
@@ -103,12 +109,12 @@ fn toggling_is_refused_while_everyone_is_closing() {
                 assert!(toggle(&mut world, seats[0].id));
             }
             close(&mut world, seats[0].id);
-            let before = (hidden(&world, &seats), board(&world).mode());
+            let before = state(&world);
 
             let (entered, events) = capture(|| toggle(&mut world, seats[0].id));
 
             assert!(!entered);
-            assert_eq!((hidden(&world, &seats), board(&world).mode()), before);
+            assert_eq!(state(&world), before);
             let refused = events_named(&events, "ghost_swap_switch_refused");
             assert_eq!(refused.len(), 1);
             assert_eq!(

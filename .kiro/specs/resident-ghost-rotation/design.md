@@ -796,6 +796,7 @@ impl MouseWiring { pub fn set_muted(&mut self, muted: bool); }
 | 全員の終了の最中の入り切り | 断る | `ghost_swap_switch_refused`（`reason="closing"`） |
 | 門の無い席（倒れ先の起動）からの入り | 断る | `ghost_swap_switch_refused`（`reason="no_gate"`） |
 | 切った時に予約が残っていた | 予約を外す | `ghost_swap_switch_refused`（`reason="mode_left"`） |
+| 全員の終了・アプリの終わりに予約が残っていた | 予約を外す | `ghost_swap_switch_refused`（`reason="close_all"`／`"app_ending"`） |
 | 放す相手の実行系が無い | 再生されない（門が落ちて鍵が退く） | `ghost_swap_release_undelivered`（warn） |
 | 隠した席のマウスの知らせ | 捨てる | `mouse_muted`（trace） |
 | 入り切りの記憶を書けない | 今の書き手の失敗の道（告知して終わる） | 今の記録 |

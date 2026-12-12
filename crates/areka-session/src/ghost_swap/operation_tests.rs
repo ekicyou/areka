@@ -170,7 +170,7 @@ fn direct(rig: &mut SwitchRig, wakes: usize) -> Vec<CapturedEvent> {
 }
 
 /// A・B を起こして B を表示中にし、B が時刻の返事の台本を待たせた所まで進める。
-fn displayed_with_own_talk_held(
+pub(super) fn displayed_with_own_talk_held(
     answers: &'static [(&'static str, &'static str)],
 ) -> (SwitchRig, GhostSeatId) {
     let mut rig = rig(vec![
@@ -193,7 +193,7 @@ fn displayed_with_own_talk_held(
     (rig, b)
 }
 
-const OWN: (&str, &str) = ("OnSecondChange", r"\0own\e");
+pub(super) const OWN: (&str, &str) = ("OnSecondChange", r"\0own\e");
 
 fn drops(events: &[CapturedEvent]) -> Vec<[Option<String>; 3]> {
     named(

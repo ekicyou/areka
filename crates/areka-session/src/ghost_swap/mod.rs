@@ -59,6 +59,14 @@ pub fn displayed_seat(world: &World) -> Option<GhostSeatId> {
     seats(world).contains(&seat).then_some(seat)
 }
 
+/// 窓を隠している席か（全員の終了に入った後も答えは続く・門の無い席は隠さないので偽）。
+pub(crate) fn is_hidden(world: &World, seat: GhostSeatId) -> bool {
+    world.get_resource::<GhostSwap>().is_some_and(|swap| {
+        let board = lock(&swap.board);
+        board.is_hidden(seat) && board.key_at(seat).is_some()
+    })
+}
+
 /// 台本が順番待ちの隠れているゴーストの席か（真なら時刻のほかのイベントを送らない）。
 pub fn withholds_events(world: &World, seat: GhostSeatId) -> bool {
     let Some(swap) = world.get_resource::<GhostSwap>() else {
@@ -229,13 +237,53 @@ pub(crate) fn mark_closing(world: &World, seat: GhostSeatId) {
         board.mark_closing(key)
     };
     for held in &removed.held {
-        discard(world, seat, held, "closing", None);
+        discard(world, Some(seat), held, "closing", None);
     }
     if let Some((_, cause)) = removed.handover {
         let ghost = seat_ghost_name(world, seat);
         gate::record_handover_removed(cause, Some(seat), ghost, "target_stopped");
     }
     TickWaker::new().wake();
+}
+
+/// 全員の終了に入り、順番の決まりを外して、待っていた開始と予約を全部捨てる（席を降ろし始める前に呼ぶ）。
+///
+/// 以後どの開始も待たされない。どの席が隠れているかの答えは変わらない。
+pub(crate) fn suspend(world: &World, why: &'static str) {
+    let Some(swap) = world.get_resource::<GhostSwap>() else {
+        return;
+    };
+    let (held, handover) = {
+        let mut board = lock(&swap.board);
+        let was_on = board.mode() == Mode::On;
+        let removed = board.suspend();
+        if !was_on {
+            // 切の間と、もう全員の終了に入った後は、待っている物が無い。
+            return;
+        }
+        let held: Vec<_> = removed
+            .held
+            .into_iter()
+            .map(|held| (board.seat_of(held.key), held))
+            .collect();
+        let handover = removed
+            .handover
+            .map(|(to, cause)| (board.seat_of(to), cause));
+        (held, handover)
+    };
+    tracing::info!(
+        event = "ghost_swap_suspended",
+        dropped = held.len(),
+        reason = why,
+        "[ghost_swap] 全員の終了に入り、順番の決まりを外した"
+    );
+    for (seat, held) in &held {
+        discard(world, *seat, held, why, None);
+    }
+    if let Some((seat, cause)) = handover {
+        let ghost = seat.map_or("", |seat| seat_ghost_name(world, seat));
+        gate::record_handover_removed(cause, seat, ghost, why);
+    }
 }
 
 /// トークの完了を待つ操作 `operation` を受け付けた席の、待っている開始を種類を問わず捨てる。
@@ -248,7 +296,13 @@ pub(crate) fn drop_own_held(world: &World, seat: GhostSeatId, operation: &'stati
         board.drop_held(key)
     });
     if let Some(held) = held {
-        discard(world, seat, &held, "operation_started", Some(operation));
+        discard(
+            world,
+            Some(seat),
+            &held,
+            "operation_started",
+            Some(operation),
+        );
         TickWaker::new().wake();
     }
 }
@@ -256,21 +310,17 @@ pub(crate) fn drop_own_held(world: &World, seat: GhostSeatId, operation: &'stati
 /// 待ち行列から外した開始を、席の dispatcher にも捨てさせる（kanade へ中断の完了が届く）。
 fn discard(
     world: &World,
-    seat: GhostSeatId,
+    seat: Option<GhostSeatId>,
     held: &Held,
     reason: &'static str,
     operation: Option<&'static str>,
 ) {
     let talk_id = held.talk_id;
-    let delivered = director::send(
-        world,
-        Some(seat),
-        DispatcherMsg::DropHeld { talk_id, reason },
-    );
+    let delivered = director::send(world, seat, DispatcherMsg::DropHeld { talk_id, reason });
     tracing::info!(
         event = "ghost_swap_dropped",
-        seat = seat.get(),
-        ghost = seat_ghost_name(world, seat),
+        seat = seat.map(GhostSeatId::get),
+        ghost = seat.map_or("", |seat| seat_ghost_name(world, seat)),
         talk_id = talk_id.0,
         delivered,
         reason,
@@ -303,6 +353,10 @@ pub fn hold_for_test(world: &mut World, seat: GhostSeatId) {
     let admitted = board.admit(key, &StartTalk::new(TalkId(1), "x"), dola::now());
     assert!(matches!(admitted, board::Admitted::Hold { .. }));
 }
+
+#[cfg(test)]
+#[path = "close_all_tests.rs"]
+mod close_all_tests;
 
 #[cfg(test)]
 #[path = "closing_tests.rs"]
