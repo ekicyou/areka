@@ -13,11 +13,11 @@ use super::super::test_support::{
     balloon, balloon_model_of, box_layout, box_name, com_world, cue, cue_at, emote, fake_resolver,
     geo_model, physical,
 };
-use super::super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding};
+use super::super::{Margin, ResolvedBalloonText, TextArea, TextLayerRuntime, TextSlotBinding};
 use super::scroll_fade::{
-    Facts, PreviousFrame, position_at, previous, push_steps, scroll_position,
+    Facts, PreviousFrame, position_at, prepare, previous, push_steps, scroll_position,
 };
-use super::{BreakMemo, present_frame};
+use super::{BreakMemo, arrange_lines, present_frame};
 use crate::canvas::ContentCanvas;
 use crate::draw::DEFAULT_BALLOON_BACKGROUND;
 use crate::layout::{FixedMetrics, LayoutEngine};
@@ -26,6 +26,7 @@ use crate::region::{ImagePx, ScaleContract};
 use crate::scroll_fade::{PushPermit, PushStep, push_cause, scroll_out_opacity};
 use crate::scroll_marker::{ScrollChange, ScrollDir};
 use crate::state::TextLayerConfig;
+use crate::surface::TextSurface;
 use crate::viewbox::{LineSpec, collect_lines};
 use crate::viewbox_draw::DrawStats;
 use crate::wrap::WrapMode;
@@ -566,6 +567,77 @@ fn only_auto_frames_that_advance_the_scroll_push_lines_into_the_fades() {
         t += FRAME_MS;
     }
     assert!(pushes >= 2, "押し出しが起きる台本: {pushes}");
+}
+
+/// 押し出しの判定へ渡す入力は、面に余白が在っても無くても同じ（面の大きさでなく文字の領域の大きさを渡す）。
+#[test]
+fn the_push_is_judged_by_the_text_region_whatever_the_margin() {
+    let model = talk_model(Some(LONG_FADE));
+    let (mut world, mut rt, place, _) = talk_rig(&model);
+    let t = present_until_pushed(&mut rt, &mut world, &place);
+    let judged = |margin: Margin| {
+        let (mut world, mut rt, place, window) = talk_rig(&model);
+        for t in (0..t).step_by(FRAME_MS as usize) {
+            present(&mut rt, &mut world, t);
+        }
+        let now = at_ms(t);
+        let render = rt.surfaces.get_mut(&place).expect("描き手");
+        let region = render.surface.region_size();
+        let slot = world.spawn_empty().id();
+        let binding = TextSlotBinding::new(slot, window, 1.0, TALK_IMAGE, TALK_IMAGE);
+        let area = TextArea {
+            margin,
+            ..TextArea::flat(region, (0.0, 0.0))
+        };
+        render.surface = TextSurface::attach(&mut world, &binding, &area).expect("付ける");
+        let resolved = &rt.layout_input[&place];
+        let contract = ScaleContract::new(1.0, None);
+        let lines = arrange_lines(
+            &rt.state,
+            &mut rt.lookahead,
+            &mut rt.cursor_warn,
+            &place,
+            resolved,
+            &render.metrics,
+            &mut render.break_memo,
+            now,
+        )
+        .expect("配置");
+        let window =
+            LayoutEngine::visible_window_scaled(&lines, &resolved.region, resolved.mode, &contract);
+        let previous = previous(render.frame_memo.as_ref(), resolved);
+        prepare(
+            &rt.state,
+            &mut rt.lookahead,
+            &mut rt.cursor_warn,
+            render,
+            &place,
+            resolved,
+            &contract,
+            previous,
+            rt.state
+                .place_state(&place)
+                .expect("状態")
+                .reveal()
+                .visible(now),
+            rt.state.clears_at(&place),
+            false,
+            &window,
+            now,
+        );
+        let frame = render.surface.lines().scroll_out().cloned();
+        (frame.expect("押し出しの入力"), region)
+    };
+    let (flat, region) = judged(Margin::default());
+    assert!(flat.push.is_some(), "前提: 押し出しの起きるフレーム");
+    assert_eq!(flat.size, region);
+    let (margined, _) = judged(Margin {
+        left: 4,
+        top: 60,
+        right: 2,
+        bottom: 60,
+    });
+    assert_eq!(margined, flat);
 }
 
 /// 手動の位置が在るフレームで台帳が空になり、字が増えて手動を捨てて自動へ戻るフレームでも、送りは進むが

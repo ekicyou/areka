@@ -2,7 +2,7 @@
 
 use super::fade::LineFade;
 use super::{LineOverhang, block_axis_vector};
-use crate::canvas::{ContentCanvas, Resident, ResidentContent, TextEffects};
+use crate::canvas::{ContentCanvas, RegionTransform, Resident, ResidentContent, TextEffects};
 use crate::writing::WritingMode;
 
 /// 行の範囲（送りを含まない区画の座標・整数の物理ピクセル・面で切らない）。
@@ -78,6 +78,21 @@ impl LineKey {
     /// 下線の寄せの答え（[`crate::underline::pull_window`]）を鍵に入れる。
     pub(crate) fn set_pull(&mut self, pull: Option<(u32, u32)>) {
         self.pull = pull;
+    }
+
+    /// 下線を寄せうる行を寄せたときの、送りのずらし（image px）。
+    pub(crate) fn pull_shift(&self) -> Option<f32> {
+        self.pull.map(|(near, _)| -f32::from_bits(near))
+    }
+
+    /// 鍵の中身から組んだ住人。
+    pub(crate) fn resident(&self) -> Resident {
+        let (dx, dy) = self.origin_bits;
+        Resident {
+            content: self.content.clone(),
+            transform: RegionTransform::translation(f32::from_bits(dx), f32::from_bits(dy)),
+            effects: self.effects,
+        }
     }
 
     /// 落ち着いた字を切り抜く矩形を鍵に入れる。

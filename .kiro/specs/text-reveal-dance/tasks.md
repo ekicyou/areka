@@ -158,7 +158,7 @@
   - _Dispatch: standard, effort high — 置き方の種類ごとに切り抜きを分ける_
   - _Requirements: 1.2, 7.3, 7.4, 7.6, 7.7_
 
-- [ ] 6.4 当たり・押し出し・位置の見張りを文字の領域の基準に揃える
+- [x] 6.4 当たり・押し出し・位置の見張りを文字の領域の基準に揃える
   - 箱の当たりのマスクに渡す字の矩形を、切ってからずらす関数に通す。押し出しの判定に渡す大きさを文字の領域の大きさにする
   - 外からの位置の書き換えを見張る相手を、普通のバルーンは差し込み口、箱は持ち主に固定する
   - 1 回のコマに送りが 2 段以上入り、後の段で押し出された行は、台帳に置く位置と、最後に描いたときの切り抜きの位置が食い違う。余白つきの面で切り抜きが変わるときだけ、その行を、描いたときの姿のまま台帳の位置の切り抜きで 1 回だけ記録し直す（較正つき）
@@ -276,3 +276,5 @@
 - 6.2 の申し送り: 位置と大きさは `set_area(&TextArea)` で合わせる。6.3 は `viewbox_draw_render.rs` の `size()` を `region_size()` に替え、その `expect(dead_code)` を外す。6.4 は `actor_scroll_fade.rs` の `size()` と `actor_frame_whole.rs` の `owner()`。6.5 は、余白なしの面に余白を渡すと毎回 `error!` になるので、作り直しの枝を `set_area` より先に通す。公開の読み口は `TextSurface::margin()`（型は `areka_emo_text::actor::Margin`）。`actor_present.rs` は 963 行（この spec で +2）。
 - 6.3 の較正: 切り抜きを入れない／面の大きさで決める／送りを見ない → `a_margined_region_records_again_only_the_lines_crossing_its_edge`・`only_a_posed_glyph_widens_the_drawn_range_of_a_cut_line`、余白 0 でも入れる → `scroll_only_frame_records_no_line_and_moves_the_scroll_node` ほか、送りの符号を逆 → `a_line_is_cut_only_where_its_scrolled_range_leaves_the_region` ほかが赤。実 GPU では、行の絵／残りの絵／薄れの組／姿 0 の字を切らない、姿の在る字も切る、線を面の縁へ寄せる の 6 つとも `a_margined_region_matches_a_flat_one_and_shows_nothing_outside_it` が赤。
 - 6.3 で見つけた欠陥（6.4 が直す）: 1 回のコマに送りが 2 段以上入ると、後の段で押し出された行は台帳の位置 `steps[i-1].committed` に置かれるが、切り抜きは最後に描いた送りの位置のもの。余白つきの面で、落ち着いた字が領域の外に見えうる。6.4 の行と設計の LineNodes に直し方を書き足した。
+- 6.4 の較正: 箱の字の矩形を切らずずらさない → `a_margined_box_receives_the_same_pixels_as_a_flat_one`、面の持ち主を見張る → `a_slot_moved_from_outside_is_placed_again_under_a_margined_surface`、押し出しの判定に面の大きさを渡す → `the_push_is_judged_by_the_text_region_whatever_the_margin`、切り抜きを直さない → `lines_pushed_at_a_later_step_are_cut_again_once_where_they_stay` ほか 2 本が赤。実 GPU では、切り抜きを直さない／直すときに線の寄せを捨てる／今の本文から焼く → `lines_pushed_at_a_later_step_match_a_flat_region_and_stay_inside_it` が赤（後の 2 つはこの実 GPU のテストだけが守る）。
+- 6.4 の受け入れた限界: 行の鍵を忘れた直後（余白や領域が変わった・記録に失敗した）の次の回に、複数段の送りで押し出された行は、最後に描いた切り抜きのまま薄れる。

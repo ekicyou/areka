@@ -4,16 +4,19 @@ use wintf::com::shared::D2D1CommandList;
 use crate::bindings::{D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1DeviceContext};
 use bevy_ecs::change_detection::{ComponentTicks, Tick};
 use bevy_ecs::prelude::*;
+use dola::time::testing::{at_ms, ms};
 use wintf::ecs::{
     Arrangement, DrawRangeIndependent, GraphicsCore, HitTest, MixMode, Visual, VisualDrawContent,
 };
 
 use super::nodes::{LineNodes, RecordedLine, SyncOutcome};
 use crate::TextLayerError;
+use crate::actor::Margin;
 use crate::canvas::{GlyphRunContent, RegionTransform, Resident, ResidentContent, TextEffects};
 use crate::layout::PositionedGlyph;
 use crate::look::StyleId;
-use crate::viewbox::{LineKey, LineSpec, PxRect, block_axis_vector};
+use crate::scroll_fade::{PushPermit, PushStep, ScrollOutFrame};
+use crate::viewbox::{LineFade, LineKey, LineSpec, PxRect, block_axis_vector};
 use crate::writing::WritingMode;
 
 const LINE_PX: i32 = 20;
@@ -68,12 +71,12 @@ impl Fixture {
     ) -> (Result<SyncOutcome, TextLayerError>, Vec<usize>) {
         let called = RefCell::new(Vec::new());
         let list = self.list();
-        let mut record = |index: usize| {
-            called.borrow_mut().push(index);
+        let mut record = |line: &LineSpec| {
+            called.borrow_mut().push(line.index);
             Ok(RecordedLine {
                 list: list.clone(),
-                content: lines.iter().find(|l| l.index == index).unwrap().range,
-                range_independent: independent(index),
+                content: line.range,
+                range_independent: independent(line.index),
             })
         };
         let result = self.nodes.sync(&mut self.world, offset, lines, &mut record);
@@ -381,8 +384,8 @@ fn record_failure_forgets_all_keys_and_returns_err() {
     changed[1] = spec(1, "き");
     let since = f.mark();
     let mut called = Vec::new();
-    let mut failing = |index: usize| -> Result<RecordedLine, TextLayerError> {
-        called.push(index);
+    let mut failing = |line: &LineSpec| -> Result<RecordedLine, TextLayerError> {
+        called.push(line.index);
         Err(TextLayerError::Device {
             hresult: -1,
             context: "test",
@@ -445,4 +448,134 @@ fn range_independent_mark_follows_the_recorded_answer() {
     // 鍵が同じ行は記録しないので、宣言の印も書き替えない。
     f.sync((0, 0), &lines, |_| false).0.unwrap();
     assert_eq!(marked(&f), vec![false, true]);
+}
+
+/// 2 行と半分の高さの文字の領域。
+const REGION: (u32, u32) = (200, 50);
+
+/// 送り 0 から -10 を経て -100 まで、1 回のコマで 2 段進む押し出しの入力。
+fn two_steps() -> ScrollOutFrame {
+    let step = |ordinal, committed| PushStep {
+        ordinal,
+        at: at_ms(0),
+        committed,
+    };
+    ScrollOutFrame {
+        frame_now: at_ms(0),
+        mode: WritingMode::HorizontalTb,
+        size: REGION,
+        drop_all: false,
+        push: Some(PushPermit {
+            first_visible_line: 5,
+            before: 0,
+            steps: vec![step(10, -10), step(20, -100)],
+            length: ms(300),
+        }),
+    }
+}
+
+/// 3 行を送り 0 で描いた、余白が `margin` の台と、描いたときの行。1 行目は薄れている字を持ち、3 行目は縁をまたぐ。
+fn drawn_at_home(margin: Margin) -> (Fixture, Vec<LineSpec>) {
+    let mut f = Fixture::new();
+    f.nodes.set_margin(margin);
+    let mut lines = specs(&[0, 1, 2]);
+    lines[0].key.set_fade(LineFade::new(&[(1, 0.5)], &[]));
+    lines[2].key.set_pull(Some((1, 2)));
+    if margin != Margin::default() {
+        for line in &mut lines {
+            line.cut_to(REGION, (0, 0));
+        }
+    }
+    f.sync((0, 0), &lines, all).0.unwrap();
+    (f, lines)
+}
+
+const RIGHT_ONLY: Margin = Margin {
+    left: 0,
+    top: 0,
+    right: 8,
+    bottom: 0,
+};
+
+/// 1 回のコマの後の段で押し出された行は、台帳の位置で切り抜きが変わるときだけ、最後に描いた鍵のまま切り抜きだけを
+/// 直して 1 度記録し直す。節は替わらない。余白の無い面では記録しない。
+#[test]
+fn lines_pushed_at_a_later_step_are_cut_again_once_where_they_stay() {
+    for margin in [RIGHT_ONLY, Margin::default()] {
+        let (mut f, lines) = drawn_at_home(margin);
+        let nodes = f.children();
+        let list = f.list();
+        let mut asked = Vec::new();
+        let mut record = |line: &LineSpec| {
+            asked.push(line.clone());
+            Ok(RecordedLine {
+                list: list.clone(),
+                content: line.settled_range(),
+                range_independent: true,
+            })
+        };
+        f.nodes.set_scroll_out(two_steps());
+        let outcome = f
+            .nodes
+            .sync(&mut f.world, (0, -100), &[], &mut record)
+            .unwrap();
+        f.nodes.set_scroll_out(ScrollOutFrame {
+            push: None,
+            ..two_steps()
+        });
+        f.nodes
+            .sync(&mut f.world, (0, -100), &[], &mut record)
+            .unwrap();
+
+        let want: Vec<LineSpec> = if margin == Margin::default() {
+            Vec::new()
+        } else {
+            let mut first = lines[0].clone();
+            first.key.set_clip(Some(PxRect {
+                top: 10,
+                ..first.range
+            }));
+            let mut last = lines[2].clone();
+            last.key.set_clip(None);
+            vec![first, last]
+        };
+        assert_eq!(asked, want, "{margin:?}");
+        assert_eq!(outcome.recorded, want.len());
+        assert_eq!(outcome.despawned, 0);
+        assert_eq!(f.children(), nodes, "{margin:?}: 節は替わらない");
+        for node in f.children() {
+            assert!(f.world.get::<DrawRangeIndependent>(node).is_none());
+        }
+        let tops: Vec<f32> = f.child_tops();
+        let first = if want.is_empty() { 0.0 } else { 10.0 };
+        assert_eq!(tops, vec![first, 20.0, 40.0], "{margin:?}");
+    }
+}
+
+/// 押し出された行の記録のし直しが失敗しても、節は台帳に残り、次の回に送りの位置へ置かれる。
+#[test]
+fn a_pushed_line_stays_in_the_ledger_when_its_recording_fails() {
+    let (mut f, _) = drawn_at_home(RIGHT_ONLY);
+    let nodes = f.children();
+    f.nodes.set_scroll_out(two_steps());
+    let result = f
+        .nodes
+        .sync(&mut f.world, (0, -100), &[], &mut |_: &LineSpec| {
+            Err(TextLayerError::Device {
+                hresult: -1,
+                context: "test",
+            })
+        });
+    assert!(result.is_err());
+    assert_eq!(f.nodes.fade_ordinals().collect::<Vec<_>>(), vec![20]);
+    assert_eq!(f.children(), nodes, "どの節も消えない");
+
+    f.nodes.set_scroll_out(ScrollOutFrame {
+        push: None,
+        ..two_steps()
+    });
+    f.sync((0, -100), &[], all).0.unwrap();
+    assert_eq!(f.children(), nodes[..1], "台帳の行だけが残る");
+    let offset = f.world.get::<Arrangement>(nodes[0]).unwrap().offset;
+    assert_eq!((offset.x, offset.y), (0.0, 90.0), "押し出しの直前の位置");
 }

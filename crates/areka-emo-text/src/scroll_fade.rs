@@ -76,7 +76,7 @@ pub(crate) struct PushPermit {
 pub(crate) struct ScrollOutFrame {
     pub frame_now: TimePoint,
     pub mode: WritingMode,
-    /// 文字の描画面の物理寸。
+    /// 文字の領域の物理寸（余白を含まない）。
     pub size: (u32, u32),
     /// 台帳の行を全部そのフレームで消す（消去の要求・手動の位置）。
     pub drop_all: bool,

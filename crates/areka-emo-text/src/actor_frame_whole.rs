@@ -141,7 +141,9 @@ fn place_frame<'a>(
     let render = runtime.surfaces.get(place).map(|r| RenderFrame {
         memo: r.frame_memo.is_some(),
         clear_pending: r.executor.clear_pending(),
-        arrangement: world.get::<Arrangement>(r.surface.owner()).copied(),
+        arrangement: world
+            .get::<Arrangement>(r.surface.slot_owner().unwrap_or(r.surface.owner()))
+            .copied(),
     });
     let boxed = match &place.place {
         TextPlace::Balloon => None,

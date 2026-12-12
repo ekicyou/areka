@@ -19,7 +19,7 @@ use wintf::ecs::{
 };
 
 use crate::TextLayerError;
-use crate::actor::{Margin, TextArea, TextSlotBinding};
+use crate::actor::{Margin, TextArea, TextSlotBinding, clip_shift};
 use crate::choice::HitRectPx;
 use crate::viewbox_draw::nodes::LineNodes;
 
@@ -160,7 +160,7 @@ fn surface_arrangement(area: &TextArea, region_offset: (f32, f32)) -> Arrangemen
 /// 送りの節 `scroll` の下の行の節の同期の部品を、余白の分ずらして置く形で作る。
 fn line_nodes(scroll: Entity, margin: Margin) -> LineNodes {
     let mut lines = LineNodes::new(scroll);
-    lines.set_margin((margin.left, margin.top));
+    lines.set_margin(margin);
     lines
 }
 
@@ -233,7 +233,7 @@ impl TextSurface {
         if (self.area.region_size, self.area.margin) != (area.region_size, area.margin) {
             let lines = self.lines_mut();
             lines.forget();
-            lines.set_margin((area.margin.left, area.margin.top));
+            lines.set_margin(area.margin);
             if let Kind::Box(_, hit) = &mut self.kind {
                 hit.invalidate();
             }
@@ -344,9 +344,29 @@ impl TextSurface {
         world.flush();
     }
 
-    /// 箱の文字の面の当たり判定を字の矩形の集まりへ合わせる（差し込み口の区画は何もしない）。
-    pub fn set_hit_cells(&mut self, world: &mut World, cells: Vec<HitRectPx>) {
+    /// 箱の文字の面の当たり判定を字の矩形の集まり（文字の領域の左上を原点とする物理 px）へ合わせる（差し込み口の区画は何もしない）。
+    pub fn set_hit_cells(&mut self, world: &mut World, mut cells: Vec<HitRectPx>) {
         let size = self.size();
+        let TextArea {
+            region_size,
+            margin,
+            ..
+        } = self.area;
+        if margin != Margin::default() {
+            cells = cells
+                .into_iter()
+                .filter_map(|cell| {
+                    // ずらした後に丸めると、f32 の桁落ちで画素が 1 つ変わりうる。
+                    let outward = HitRectPx {
+                        left: cell.left.floor(),
+                        top: cell.top.floor(),
+                        right: cell.right.ceil(),
+                        bottom: cell.bottom.ceil(),
+                    };
+                    clip_shift(outward, region_size, &margin)
+                })
+                .collect();
+        }
         match &mut self.kind {
             Kind::Box(_, hit) => hit.update(world, self.owner, size, cells),
             Kind::Slot(..) => {}

@@ -76,11 +76,11 @@ impl Fixture {
         let lines = specs(indices);
         let content = spilled(&lines, self.spill);
         let mut records = 0;
-        let mut record = |index: usize| {
+        let mut record = |line: &LineSpec| {
             records += 1;
             Ok(RecordedLine {
                 list: list.clone(),
-                content: content(index),
+                content: content(line.index),
                 range_independent: true,
             })
         };
@@ -521,11 +521,11 @@ impl Fixture {
         let dc = self.dc.clone();
         let content = spilled(specs, self.spill);
         let mut records = 0;
-        let mut record = |index: usize| {
+        let mut record = |line: &LineSpec| {
             records += 1;
             Ok(RecordedLine {
                 list: empty_list(&dc),
-                content: content(index),
+                content: content(line.index),
                 range_independent: true,
             })
         };

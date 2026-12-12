@@ -113,8 +113,7 @@ pub(crate) fn text_area(
     area
 }
 
-/// 面の左上を原点とする字の矩形を文字の領域の大きさで切り、余白の分だけずらす（空になれば `None`）。
-#[cfg_attr(not(test), expect(dead_code))]
+/// 文字の領域の左上を原点とする字の矩形を文字の領域の大きさで切り、余白の分だけずらす（空になれば `None`）。
 pub(crate) fn clip_shift(
     cell: HitRectPx,
     region_size: (u32, u32),

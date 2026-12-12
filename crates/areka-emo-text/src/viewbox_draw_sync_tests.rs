@@ -4,7 +4,7 @@ use crate::bindings::IDWriteFactory2;
 use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::{Entity, World};
-use dola::time::testing::at_ms;
+use dola::time::testing::{at_ms, ms};
 use wintf::ecs::{Arrangement, GraphicsCore, HitTest, Visual, VisualDrawContent, Window};
 
 use super::ViewboxExecutor;
@@ -18,6 +18,7 @@ use crate::draw::{DWriteMetrics, ResolvedFont};
 use crate::layout::{VisibleWindow, WrapPlan};
 use crate::look::StyleTable;
 use crate::region::{ScaleContract, TextRegion};
+use crate::scroll_fade::{PushPermit, PushStep, ScrollOutFrame};
 use crate::state::TextLayerConfig;
 use crate::surface::TextSurface;
 use crate::viewbox::{GlyphPose, LineGlyphFade, PosedGlyph, block_axis_vector};
@@ -548,6 +549,22 @@ fn only_a_posed_glyph_widens_the_drawn_range_of_a_cut_line() {
     assert_eq!(first((0.0, 0.0), 0.0), [0, 4, 60, 10], "定位置へ戻る");
 }
 
+/// 余白つきの面の画素 `whole` から取り出した文字の領域の画素と、その外の見える画素の数。
+fn text_region(whole: &[u8], area: &TextArea) -> (Vec<u8>, usize) {
+    let Margin { left, top, .. } = area.margin;
+    let (w, size) = (area.surface_size().0, area.region_size);
+    let (rows, columns) = (top..top + size.1, left..left + size.0);
+    let (mut cut, mut outside) = (Vec::new(), 0);
+    for (i, px) in whole.as_chunks::<4>().0.iter().enumerate() {
+        if rows.contains(&(i as u32 / w)) && columns.contains(&(i as u32 % w)) {
+            cut.extend_from_slice(px);
+        } else if px[3] != 0 {
+            outside += 1;
+        }
+    }
+    (cut, outside)
+}
+
 /// 余白つきの面の文字の領域は、縁をまたぐ行（落ち着いた字・薄れているだけの字・定位置の動いている字・下線）まで、余白の無い面と
 /// バイトで同じで、その外には何も出ない。姿の付いた字だけが外へ出る。
 #[test]
@@ -592,17 +609,7 @@ fn a_margined_region_matches_a_flat_one_and_shows_nothing_outside_it() {
                 render_frame(world);
                 let inside = read_container(world, flat.0.owner());
                 let whole = read_container(world, wide.0.owner());
-                let (w, h) = (area.surface_size().0 as usize, size.1 as usize);
-                let rows = MARGIN.top as usize..MARGIN.top as usize + h;
-                let columns = MARGIN.left as usize..MARGIN.left as usize + size.0 as usize;
-                let (mut cut, mut outside) = (Vec::new(), 0);
-                for (i, px) in whole.as_chunks::<4>().0.iter().enumerate() {
-                    if rows.contains(&(i / w)) && columns.contains(&(i % w)) {
-                        cut.extend_from_slice(px);
-                    } else if px[3] != 0 {
-                        outside += 1;
-                    }
-                }
+                let (cut, outside) = text_region(&whole, &area);
                 assert!(inside.iter().any(|b| *b != 0), "前提: 画素が在る");
                 let what = format!("{mode:?} k={k} ずれ {offset:?}");
                 println!("{what}: 外の画素 {outside}");
@@ -613,6 +620,160 @@ fn a_margined_region_matches_a_flat_one_and_shows_nothing_outside_it() {
                 if (outside > 0) != leaves {
                     failed.push(format!("{what}: 外の画素が {outside}"));
                 }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 送り 0 から、`steps` の 2 つの位置へ 1 回のコマで進んで、先頭の 3 行を押し出す入力。
+fn pushed_by_two_steps(mode: WritingMode, size: (u32, u32), steps: [i32; 2]) -> ScrollOutFrame {
+    let step = |ordinal, committed| PushStep {
+        ordinal,
+        at: at_ms(50),
+        committed,
+    };
+    ScrollOutFrame {
+        frame_now: at_ms(50),
+        mode,
+        size,
+        drop_all: false,
+        push: Some(PushPermit {
+            first_visible_line: 3,
+            before: 0,
+            steps: vec![step(20, steps[0]), step(21, steps[1])],
+            length: ms(300),
+        }),
+    }
+}
+
+/// 1 回のコマの後の段で押し出された行は、余白つきの面では置かれる位置の切り抜きで記録し直す。動いている字は描いたときの
+/// 姿のままで、絵を焼き直さない。余白の無い面では記録し直さない。
+#[test]
+fn lines_pushed_at_a_later_step_keep_their_pose_when_they_are_cut_again() {
+    let mode = WritingMode::HorizontalTb;
+    let size = (60, 29);
+    let (font, mut built) = setup(mode, &"あいうえおか".repeat(5));
+    let flat = TextArea::flat(size, (10.0, 12.0));
+    let wide = TextArea {
+        margin: MARGIN,
+        ..flat
+    };
+    for (area, third, again) in [(flat, [0, 24, 60, 34], 0), (wide, [0, 24, 60, 29], 2)] {
+        let mut ecs = ecs_world();
+        let world = ecs.world_mut();
+        let (_, mut surface, mut exec) = region_of(world, &area);
+        built.1 = VisibleWindow {
+            first_visible_line: 0,
+            block_offset: 0.0,
+        };
+        exec.set_line_fades(first_line_in_progress((0.0, -3.0), 0.0));
+        draw(
+            &mut exec,
+            &mut surface,
+            world,
+            &text_frame(&built, &font, mode, 1.0),
+        );
+        let (first, second) = ([0, -4, 60, 10], [0, 12, 60, 22]);
+        assert_eq!(contents(world, &surface), [first, second, third], "送り 0");
+        let before = (exec.stats().line_records, exec.fade_bakes());
+
+        built.1.first_visible_line = 3;
+        built.1.block_offset = -36.0;
+        exec.set_line_fades(first_line_in_progress((0.0, -20.0), 0.0));
+        surface
+            .lines_mut()
+            .set_scroll_out(pushed_by_two_steps(mode, size, [-5, -36]));
+        draw(
+            &mut exec,
+            &mut surface,
+            world,
+            &text_frame(&built, &font, mode, 1.0),
+        );
+        let whole = [0, 24, 60, 34];
+        assert_eq!(
+            contents(world, &surface)[..3],
+            [first, second, whole],
+            "{again}"
+        );
+        assert_eq!(
+            exec.stats().line_records - before.0,
+            2 + again,
+            "新しい 2 行のほか"
+        );
+        assert_eq!(exec.fade_bakes(), before.1, "字の絵を焼き直さない");
+    }
+}
+
+/// 1 回のコマの後の段で押し出された行の画素は、余白つきの面でも余白の無い面とバイトで同じで、外には何も出ない。
+/// 下線は最後に描いたときに寄せた所のまま、同じコマで替わった字は描かない。
+#[test]
+#[ignore = "real GPU"]
+fn lines_pushed_at_a_later_step_match_a_flat_region_and_stay_inside_it() {
+    let model = live_diff_model_font(Some("Yu Gothic UI"), Some(24));
+    let mut font = ResolvedFont::resolve(&model);
+    font.looks.default.underline = true;
+    let mut failed = Vec::new();
+    for mode in [WritingMode::HorizontalTb, WritingMode::VerticalLr] {
+        for (k, fading) in [(1.0, false), (1.0, true), (1.25, false), (1.25, true)] {
+            let image = match mode {
+                WritingMode::HorizontalTb => (100, 66),
+                _ => (66, 100),
+            };
+            let size = physical(image, k);
+            let region = TextRegion::resolve(&model, image, mode);
+            let lay = |text: &str, first_visible_line, block_offset| {
+                let mut built = build(&glyph_items(text), &region, mode, 24.0);
+                built.1 = VisibleWindow {
+                    first_visible_line,
+                    block_offset,
+                };
+                built
+            };
+            let drawn = lay("国いう国おか国くけ国しす", 0, 0.0);
+            let pushed = lay("日いう日おか日くけ日しす", 3, -200.0);
+            let steps = [(-20.0 * k) as i32, (-200.0 * k) as i32];
+            let mut ecs = ecs_world();
+            let world = ecs.world_mut();
+            let flat = TextArea::flat(size, (10.5, 12.25));
+            let area = TextArea {
+                margin: MARGIN,
+                ..flat
+            };
+            let mut shoot = |area: &TextArea| {
+                let (_, mut surface, mut exec) = region_of(world, area);
+                if fading {
+                    exec.set_line_fades(first_line_in_progress((0.0, 0.0), 0.0));
+                }
+                draw(
+                    &mut exec,
+                    &mut surface,
+                    world,
+                    &text_frame(&drawn, &font, mode, k),
+                );
+                surface
+                    .lines_mut()
+                    .set_scroll_out(pushed_by_two_steps(mode, size, steps));
+                draw(
+                    &mut exec,
+                    &mut surface,
+                    world,
+                    &text_frame(&pushed, &font, mode, k),
+                );
+                assert_eq!(line_nodes(world, &surface).len(), 3, "前提: 3 行とも薄れる");
+                (surface, exec)
+            };
+            let (flat, wide) = (shoot(&flat), shoot(&area));
+            set_frame_time(world, at_ms(50));
+            render_frame(world);
+            let inside = read_container(world, flat.0.owner());
+            let (cut, outside) = text_region(&read_container(world, wide.0.owner()), &area);
+            assert!(inside.iter().any(|b| *b != 0), "前提: 画素が在る");
+            let (wrong, worst) = apart(&floats(&inside), &floats(&cut), 0.0);
+            let what = format!("{mode:?} k={k} 途中の字 {fading}");
+            println!("{what}: 違う画素 {wrong}（{worst}）・外の画素 {outside}");
+            if wrong != 0 || outside != 0 {
+                failed.push(what);
             }
         }
     }

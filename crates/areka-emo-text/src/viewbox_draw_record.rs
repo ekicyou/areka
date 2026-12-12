@@ -141,19 +141,20 @@ impl ViewboxExecutor {
         }
         self.apply_fades(&mut specs);
         let clearing = u64::from(self.planner.clear_pending());
-        let synced = lines.sync(world, scroll, &specs, &mut |index| {
-            let spec = specs
-                .iter()
-                .find(|spec| spec.index == index)
-                .ok_or_else(|| none_err("sync_lines: 記録する行"))?;
-            let pull = (index >= input.window.first_visible_line).then_some((bound, shift));
+        let synced = lines.sync(world, scroll, &specs, &mut |spec| {
+            // 見える窓より前の行で寄せの答えを持つのは、押し出されて切り抜きだけを直す行。線は最後に描いた所に置く。
+            let pull = if spec.index >= input.window.first_visible_line {
+                Some((bound, shift))
+            } else {
+                spec.key.pull_shift().map(|shift| (bound, shift))
+            };
             if spec.key.fade().is_some() {
                 return self.record_fade_line(spec, input, pull);
             }
             let draw = self
                 .line_draw(
-                    index,
-                    &input.canvas.residents[index],
+                    spec.index,
+                    &spec.key.resident(),
                     input.format,
                     input.font,
                     input.mode,

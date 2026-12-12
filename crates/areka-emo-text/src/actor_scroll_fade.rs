@@ -131,7 +131,7 @@ pub(super) fn prepare(
             length,
         })
     });
-    let size = render.surface.size();
+    let size = render.surface.region_size();
     let lines = render.surface.lines_mut();
     lines.retime_fades(|ordinal| times.get(ordinal).copied());
     lines.set_scroll_out(ScrollOutFrame {

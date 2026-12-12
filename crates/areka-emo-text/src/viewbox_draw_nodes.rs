@@ -12,6 +12,7 @@ use wintf::ecs::{Arrangement, DrawRangeIndependent, HitTest, Offset, Visual, Vis
 use wintf::numerics::Aabb;
 
 use crate::TextLayerError;
+use crate::actor::Margin;
 use crate::bindings::{D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR};
 use crate::scroll_fade::{ScrollOutFrame, push_cause};
 use crate::viewbox::{LineKey, LineSpec, PxRect, block_axis_vector};
@@ -21,7 +22,7 @@ use super::scroll_fade::{FadingLine, ScrollFades};
 /// 1 行を記録した答え（閉じた命令の列・描く範囲・描く範囲に依らない宣言の真偽）。
 pub(crate) struct RecordedLine {
     pub list: D2D1CommandList,
-    /// 行の範囲と、動いている字の描かれうる所の和（行の範囲と同じ座標）。
+    /// 落ち着いた字の範囲（行の範囲か、文字の領域の縁で切った所）と、動いている字の描かれうる所の和（行の範囲と同じ座標）。
     pub content: PxRect,
     pub range_independent: bool,
 }
@@ -40,8 +41,8 @@ pub(crate) struct LineNodes {
     scroll: Entity,
     nodes: BTreeMap<usize, (Entity, Option<LineKey>, PxRect)>,
     offset: (i32, i32),
-    /// 送りの位置に足す余白の左と上。
-    margin: (i32, i32),
+    /// 面の余白（送りの位置に左と上を足す）。
+    margin: Margin,
     /// 消える行の番号の作業用の入れ物（回ごとに作らず使い回す）。
     gone: Vec<usize>,
     /// 押し出されて薄れている途中の行（送りの節の子の先頭に並ぶ）。
@@ -57,7 +58,7 @@ impl LineNodes {
             scroll,
             nodes: BTreeMap::new(),
             offset: (0, 0),
-            margin: (0, 0),
+            margin: Margin::default(),
             gone: Vec::new(),
             fades: ScrollFades::default(),
             pending: None,
@@ -70,13 +71,19 @@ impl LineNodes {
     }
 
     /// 次の `sync` から、送りの節を余白の左と上だけずらして置く。
-    pub(crate) fn set_margin(&mut self, left_top: (u32, u32)) {
-        self.margin = (left_top.0 as i32, left_top.1 as i32);
+    pub(crate) fn set_margin(&mut self, margin: Margin) {
+        self.margin = margin;
     }
 
     /// 次の `sync` で使う 1 フレームの入力を入れる（`sync` が取り出す）。
     pub(crate) fn set_scroll_out(&mut self, frame: ScrollOutFrame) {
         self.pending = Some(frame);
+    }
+
+    /// 次の `sync` で使う 1 フレームの入力。
+    #[cfg(test)]
+    pub(crate) fn scroll_out(&self) -> Option<&ScrollOutFrame> {
+        self.pending.as_ref()
     }
 
     /// 台帳の行の時刻を序数から引き直す。
@@ -97,7 +104,8 @@ impl LineNodes {
 
     /// 送りの節の位置を `scroll_offset` ＋余白の左と上に、子の集まりを「薄れている行（押し出しの順）→ `lines`（行の番号の昇順）」に合わせる。
     ///
-    /// 入力が入っていれば、描く行の集まりから外れた節のうち押し出された行を消さずに台帳へ引き取る。
+    /// 入力が入っていれば、描く行の集まりから外れた節のうち押し出された行を消さずに台帳へ引き取る
+    /// （台帳の位置で切り抜きが変わる行だけ、引き取った後に 1 度記録し直す）。
     /// 鍵の違う行と新しい行だけ `record` を呼ぶ。`record` が失敗したら、その回の残りを書かず、
     /// 覚えた鍵を全部忘れて失敗を返す（次の回で全部の行を記録し直す）。
     pub(crate) fn sync(
@@ -105,7 +113,7 @@ impl LineNodes {
         world: &mut World,
         scroll_offset: (i32, i32),
         lines: &[LineSpec],
-        record: &mut dyn FnMut(usize) -> Result<RecordedLine, TextLayerError>,
+        record: &mut dyn FnMut(&LineSpec) -> Result<RecordedLine, TextLayerError>,
     ) -> Result<SyncOutcome, TextLayerError> {
         let mut outcome = SyncOutcome::default();
         let frame = self.pending.take();
@@ -124,17 +132,33 @@ impl LineNodes {
                 .filter(|index| !lines.iter().any(|line| line.index == *index)),
         );
         for index in &gone {
-            let Some((entity, _, range)) = self.nodes.remove(index) else {
+            let Some((entity, key, range)) = self.nodes.remove(index) else {
                 continue;
             };
-            match frame
+            let adopted = frame
                 .as_ref()
-                .and_then(|frame| pushed(frame, entity, *index, range))
-            {
-                Some(line) => self.fades.adopt(world, self.scroll, line),
-                None => {
-                    world.despawn(entity);
-                    outcome.despawned += 1;
+                .and_then(|frame| Some((frame, pushed(frame, entity, *index, range)?)));
+            let Some((frame, line)) = adopted else {
+                world.despawn(entity);
+                outcome.despawned += 1;
+                continue;
+            };
+            let recut = (self.margin != Margin::default())
+                .then_some(key)
+                .flatten()
+                .and_then(|key| recut(key, range, frame.size, &line));
+            self.fades.adopt(world, self.scroll, line);
+            if let Some(spec) = recut {
+                let recorded = match record(&spec) {
+                    Ok(recorded) => recorded,
+                    Err(err) => {
+                        self.forget();
+                        return Err(err);
+                    }
+                };
+                outcome.recorded += 1;
+                if let Ok(mut node) = world.get_entity_mut(entity) {
+                    node.insert(draw_content(recorded));
                 }
             }
         }
@@ -151,7 +175,7 @@ impl LineNodes {
                 *range = line.range;
                 continue;
             }
-            let recorded = match record(line.index) {
+            let recorded = match record(line) {
                 Ok(recorded) => recorded,
                 Err(err) => {
                     self.forget();
@@ -159,12 +183,8 @@ impl LineNodes {
                 }
             };
             outcome.recorded += 1;
-            let content = VisualDrawContent::new_ex(
-                aabb(recorded.content),
-                recorded.list,
-                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-                D2D1_COMPOSITE_MODE_SOURCE_OVER,
-            );
+            let range_independent = recorded.range_independent;
+            let content = draw_content(recorded);
             let entity = match self.nodes.get(&line.index) {
                 Some((entity, _, _)) => {
                     world.entity_mut(*entity).insert(content);
@@ -187,7 +207,7 @@ impl LineNodes {
                 }
             };
             let mut node = world.entity_mut(entity);
-            if recorded.range_independent {
+            if range_independent {
                 if !node.contains::<DrawRangeIndependent>() {
                     node.insert(DrawRangeIndependent);
                 }
@@ -198,8 +218,8 @@ impl LineNodes {
                 .insert(line.index, (entity, Some(line.key.clone()), line.range));
         }
         let position = (
-            scroll_offset.0 + self.margin.0,
-            scroll_offset.1 + self.margin.1,
+            scroll_offset.0 + self.margin.left as i32,
+            scroll_offset.1 + self.margin.top as i32,
         );
         if position != self.offset {
             let offset = Offset {
@@ -257,6 +277,27 @@ fn pushed(
         permit.length,
         block_axis_vector(frame.mode, before),
     ))
+}
+
+/// 台帳の行 `line` の、最後に描いた鍵 `key` のまま切り抜きだけを台帳の位置に合わせた記録の入力（切り抜きが変わらなければ `None`）。
+fn recut(key: LineKey, range: PxRect, region: (u32, u32), line: &FadingLine) -> Option<LineSpec> {
+    let mut spec = LineSpec {
+        index: line.index,
+        key,
+        range,
+    };
+    let drawn = spec.settled_range();
+    spec.cut_to(region, line.before);
+    (spec.settled_range() != drawn).then_some(spec)
+}
+
+fn draw_content(recorded: RecordedLine) -> VisualDrawContent {
+    VisualDrawContent::new_ex(
+        aabb(recorded.content),
+        recorded.list,
+        D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+        D2D1_COMPOSITE_MODE_SOURCE_OVER,
+    )
 }
 
 fn aabb(range: PxRect) -> Aabb {
