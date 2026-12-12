@@ -145,11 +145,13 @@ element（絵 1 枚）／部品のまとまり（アニメーション 1 つ・�
 
 - 開発者:「surfaces.txt に、キーフレームブレスを作るとかね。（`keyframe.hop1{ target, alpha ／ type, add ／ ... }`）中身はあとで決めよう。大事なのは、hop1 は使いまわせるということ。あと、ターゲットをキーフレームに持ってた方がよい気がする」。
 - 受け取った形: ⑴ 置き場は surfaces.txt の新しいブレス `keyframe.名前`。今のブレス（`surface*`・`descript` など）の中身には混ぜない＝外付けの原則どおり。⑵ ここの「ターゲット」は動かす値（`alpha` など）で、キーフレームの側が持つ。element の側は名前を書くだけ。⑶ `type` は重ね方（`add`／`replace`）。
-- 案 23: `type` の語は `composition` にする（開発者「type はもっといい単語があれば欲しい」）。CSS の `animation-composition` から。ほかの候補: `composite`（Web Animations の API の名前。D2D の重ね方・画像の合成と紛らわしい）／`blend`（描画メソッドの `blend-*` とぶつかる）／`op`（短いが、何の演算か分からない）。
+- 23（決定）: `type` の語は `composition` にする（開発者「type はもっといい単語があれば欲しい」）。CSS の `animation-composition` から。ほかの候補: `composite`（Web Animations の API の名前。D2D の重ね方・画像の合成と紛らわしい）／`blend`（描画メソッドの `blend-*` とぶつかる）／`op`（短いが、何の演算か分からない）。
 - `target` の語: CSS で動かす値を指す語は `property`（`transition-property`）だが、伺かの「プロパティシステム」（`\![set,property,…]`）とぶつかるので、`target` のままを推す。
 - 前例: areka は独自のブレス `balloon.名前` を surfaces.txt に足している（`doc/COMPAT_ARCHITECTURE.md` §8）。読み手は `crates/areka-parsers/src/shell/lexer.rs` の `is_brace_name`。
 - 案 22: **1 つのキーフレームは、動かす値を 1 つだけ持つ**。値ごとに点の時刻が違う問題（開発者の指摘）が起きない。dola の「変数ごとに列を持つ」作りと同じ。CSS の `@keyframes` は 1 つに何種類も書けるので違える。
 - 案 22 の弱点: `swing` のように位置と傾きを一緒に動かす動きは 2 つに分かれ、当てる側が 2 つの名前を書く。何個かのキーフレームを束ねて 1 つの名前にする書き方が要るかは未決。
+
+- 案 24（ブレスの中身の下書き）: 途中の点は `時刻,値,形` の 1 行。`0%,0`・`50%,-0.3em,ease-in`・`100%,0`。形は省け、その点から次の点までに効く（CSS の `@keyframes` の中の `animation-timing-function` と同じ）。ブレス全体の形は `easing,形` の 1 行。0% と 100% の行は省ける（3 章の 2）。書かないときの形（等速か CSS の `ease` か）は「関数」で決める。
 
 ### 4.6 名指し（台本から当てるとき。後で議論する）
 
