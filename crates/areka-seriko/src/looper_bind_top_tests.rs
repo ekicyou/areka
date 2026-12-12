@@ -391,3 +391,43 @@ fn a_call_while_undressed_is_stopped_before_it_is_drawn() {
     assert_eq!(st.tick(400).len(), 1);
     assert_eq!(five(&st), (None, None));
 }
+
+// ── 呼び出しの語 `move` ─────────────────────────────────────────────────
+
+/// 着せ替えの組み合わせの animation の `move` は有効の間に働き、無効の間に `start` で呼ばれたときは
+/// `bind+random` と同じく絵を出さない。
+#[test]
+fn a_move_in_a_bound_combination_is_handled_like_bind_random() {
+    let lines = |interval: &str| {
+        format!(
+            "animation5.interval,{interval}\nanimation5.pattern0,move,0,0,2,4\n\
+             animation5.pattern1,overlay,102,500\n"
+        )
+    };
+    let shifts = |st: &mut Stage| {
+        let mut all = st.rt.take_shifts();
+        all.extend(st.tick(100));
+        all.into_iter()
+            .filter(|c| matches!(c, DisplayCommand::MoveShift { .. }))
+            .count()
+    };
+    let called_undressed = |interval: &str| {
+        let caller = "animation6.interval,runonce\nanimation6.pattern0,start,5\n";
+        let mut st = faces(&format!("{}{caller}", lines(interval)), &[]);
+        st.show(0, 0);
+        let moved = shifts(&mut st);
+        assert!(rests(&st), "{interval}: 無効の間は絵を出さない");
+        moved
+    };
+    for interval in ["bind+runonce", "bind+always"] {
+        let mut st = faces(&lines(interval), &[]);
+        st.show(0, 0);
+        dress(&mut st, true, 10);
+        assert_eq!(shifts(&mut st), 1, "{interval}: 有効なら働く");
+        assert_eq!(
+            called_undressed(interval),
+            called_undressed("bind+random,2"),
+            "{interval}"
+        );
+    }
+}

@@ -190,4 +190,5 @@
 - 4.4: 見分けの漏れの検索（テストを除く・`git grep -- 'crates/*.rs' ':!crates/areka-parsers'`）。`Interval::BindRandom` は `areka-seriko/src/table.rs` の表の変換 1 か所だけ。`"always"` の綴りは 0 件（`areka-emo-atlas/src/manifest.rs` の 2 件はテストの中）。較正: 同じ語は `areka-parsers` の中で 7 ファイルに当たる。
 - 4.4: 分岐の元（`4de88e9f4`）との差は、`actor.rs`・`state.rs`・`actor_shell_arm.rs`・`lib.rs`・全部の `Cargo.toml`・`Cargo.lock` が 0 行。触ったファイルの最大は `looper.rs` の 928 行。8 クレートのテストは 7,000 本通過・失敗 0。
 - 6.1（範囲の外・完了の棚卸で扱う）: 台帳の `bind:1` の状態が `vocabulary-only` のままだが、単独の `bind` は静止の絵として描かれ、呼び出しでも始まるので実態と合わない。直すと状態・束の数・`endtalk` などの 3 行の文も変わる。
-- 6.1（範囲の外・小さい）: `briefing-assets.md` の 235 行付近の `table.rs:111/:120/:129` という行番号は古い。
+- 最終検証: 全体テスト（`tools/test-all.ps1`・コミット `3a7f624be`）は 28 段すべて緑。通しの判定で残った 2 件（`insert`・`move` と組み合わせのテスト、`briefing-assets.md` の古い行番号）は直し、触ったクレートのテストを回し直した。
+- 最終検証（今からある挙動）: 無効の animation が `start` で呼ばれると、絵は出ないが先頭の `move`・`start` などのコマは止まる前に 1 回働く。`bind+random` と同じ扱いで、要件 7.5 のとおり。
