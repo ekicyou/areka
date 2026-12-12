@@ -96,7 +96,7 @@
   - _Dispatch: standard, effort high — 縦書きの回転と寄せを描きと一致させる_
   - _Requirements: 6.1, 6.3, 12.4, 14.3_
 
-- [ ] 4.2 動いている字を焼き分けに通し、定位置に置く
+- [x] 4.2 動いている字を焼き分けに通し、定位置に置く
   - 動いている字に 1 字ずつ見分けの筆を差し、筆から枠分けの絵を引けるようにする
   - 行を焼くとき、動いている字を枠分けの絵へ、残りを今の残りの絵と薄れの組の絵へ焼く。絵の大きさと変形は残りの絵と同じにする。下線・打ち消し線・印は、その字の絵へ入れる。ホバーの帯は残りの絵に残す
   - 置く働きを新しいファイルへ移し、動いている字を、字の枠を元の矩形にして 1 字ずつ濃さつきで置く（このタスクでは姿を 0 として扱う）
@@ -254,3 +254,6 @@
 - 4.1 の較正（実 GPU・机を取って走った）: 枠を送りの幅だけにする／測りに縦書きの回転を掛けない／寄せを掛けない → `the_drawn_ink_of_every_glyph_stays_inside_its_cell` が赤（枠を送りの幅だけにすると `a_cell_covers_the_advance_and_the_ink_across_the_whole_line` も赤）。色つきの字の半字分の広げは、外しても画素のテストは緑のままで、表のテストだけが赤になる。
 - 4.1 の申し送り（4.2）: `MarkedGlyph::advance` は `LineDraw::origin` を含める。寄せの在る行では、DirectWrite の位置（線が従う）と `PositionedGlyph::inline_pos`（印が従う）の和を渡す。`glyph_pictures` は色つきの字の有無も返すので、`bake_split` の `draws_bitmap_glyphs` の呼び出しと入れ替えて走査を 1 回に保つ。
 - `viewbox_draw_underline_tests.rs` は 999 行。足すときはファイルを分ける。
+- 4.2 の較正: 使い回しの比べに姿を入れる → `frames_that_only_pose_glyphs_place_the_line_without_baking_it`・`moving_glyphs_are_baked_only_when_their_set_changes` ほか、落ち着いた回に使い回さない → `pictures_are_baked_only_when_the_line_or_its_groups_change` ほか、筆を全部の字で 1 本にする／薄れの組だけ筆を抜く → `every_moving_glyph_has_its_own_marker_brush_until_recorded` ほかが赤。実 GPU では、絵の全部を置く・線／印を残りの絵へ入れる・帯を字の絵へ入れる・1px ずらす・濃さを掛けない の 6 つとも `moving_glyphs_at_home_match_the_same_line_without_motion` が赤。
+- 4.2 で見つけた限界（5.1・9.1 へ）: 縦書きで隣り合う絵文字どうしは、ふつうの字間でもインクの画素を少し共有する。F16 では、分けて焼くとその数画素（1〜8 画素）の重ねが sRGB でなく線形の光になり、動きなしと違う（U8 は 0・全部が落ち着けば 0）。`text-reveal-fade` の残る点 (b)「インクどうしが画素で重なる所」＝§8 の限界 (2) と同じ仕組みと裁いた。5.1 は「2 字のインクが実際に重なる画素」だけを除き、ほかは一致を確かめる。9.1 は限界 (2) の文が字間を詰めたときだけに読めるのを直す。
+- 4.2 の申し送り: 動きが終わってフェードが続く字は薄れの組へ移るので、その行を 1 回焼き直す。

@@ -99,6 +99,14 @@ fn a_cell_covers_the_advance_and_the_ink_across_the_whole_line() {
     );
 }
 
+#[test]
+fn a_cell_is_cut_at_the_edges_of_each_tile() {
+    let cell = rect(8, 0, 22, 30);
+    let parts = [0, 10, 20, 30].map(|x| within_tile(cell, rect(x, 0, x + 10, 20)));
+    let part = |left, right| Some(rect(left, 0, right, 20));
+    assert_eq!(parts, [part(8, 10), part(10, 20), part(20, 22), None]);
+}
+
 #[derive(Clone, Copy)]
 struct Sample {
     font: &'static str,

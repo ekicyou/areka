@@ -395,6 +395,27 @@ fn an_opaque_motion_wakes_every_frame_even_where_its_pose_is_zero() {
     }
 }
 
+/// 動いている間のフレームはどれも行を置き直すが、焼くのは字が足されたフレームだけ。落ち着いたフレームは今の道で 1 回描く。
+#[test]
+fn frames_that_only_pose_glyphs_place_the_line_without_baking_it() {
+    for kind in [MotionKind::Hop, MotionKind::Swing, MotionKind::Probe] {
+        let (mut world, mut rt, _) = presented_balloon(opaque_motion(kind));
+        let place = balloon("0");
+        rt.apply_cue(&instant("0", CueCommand::Text("あいう".into())));
+        let mut counts = |t| {
+            present_frame(&mut rt, &mut world, at_ms(t)).expect("提示");
+            (
+                line_records(&rt, &place),
+                rt.surfaces[&place].executor.fade_bakes(),
+            )
+        };
+        for (i, t) in [0, 30, 110, 210, 330].into_iter().enumerate() {
+            assert_eq!(counts(t), (i as u64 + 1, (1, 2)), "{kind:?} {t}ms");
+        }
+        assert_eq!(counts(i64::from(LENGTH_MS)), (6, (1, 2)), "{kind:?}");
+    }
+}
+
 /// 動いている途中に消された字は、次のフレームで面から消え、起こさない。
 #[test]
 fn clearing_moving_glyphs_removes_them_at_once_and_wakes_nothing() {

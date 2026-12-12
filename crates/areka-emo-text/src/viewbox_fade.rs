@@ -58,9 +58,14 @@ impl LineFade {
     }
 
     /// 動いている字の並び（字の番号の昇順）。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn moving(&self) -> &[PosedGlyph] {
         &self.moving
+    }
+
+    /// 見分けて焼く字の集まりの並び（組の並びの後ろに、動いている字を 1 字ずつ続ける）。
+    pub(crate) fn parts(&self) -> impl Iterator<Item = &[u32]> {
+        let moving = self.moving.iter().map(|g| std::slice::from_ref(&g.glyph));
+        self.groups.iter().map(|(_, m)| m.as_slice()).chain(moving)
     }
 
     fn same_partition(&self, other: &LineFade) -> bool {

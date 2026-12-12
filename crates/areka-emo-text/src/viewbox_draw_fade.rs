@@ -4,16 +4,16 @@ use std::collections::BTreeMap;
 
 use windows_core::{IUnknown, Interface};
 use windows_numerics::Matrix3x2;
-use wintf::com::shared::{D2D1Bitmap1, D2D1CommandList, D2D1DeviceContext};
+use wintf::com::shared::D2D1Bitmap1;
 use wintf::ecs::color::{ComposeMode, brush_color, prepare_dc};
 use wintf::ecs::types::ColorF;
 use wintf::numerics::RectF;
 
 use super::glyphs::{ColorPath, GlyphTarget, MarkShift, StruckLine, draw_layout_split_at};
 use super::nodes::RecordedLine;
+use super::pose::{GlyphBitmaps, PicturePlan, place, plan_pictures};
 use super::record::{LineInput, row_tiles, target_props};
 use super::render::{LineDraw, MarkerPaint, segment_text_range, text_points};
-use super::underline::draws_bitmap_glyphs;
 use super::{ViewboxExecutor, color_f, device_err, none_err};
 use crate::TextLayerError;
 use crate::bindings::{
@@ -29,14 +29,14 @@ use crate::look::{StyleId, StyleTable};
 use crate::viewbox::{LineFade, LineGlyphFade, LineKey, LineSpec, PxRect, glyph_text_range};
 use crate::writing::WritingMode;
 
-/// 薄れている途中の字のある行の焼いた絵の覚え（行の番号ごと）。焼いた絵は書き換えない。
+/// 途中の字（薄れている字・動いている字）のある行の焼いた絵の覚え（行の番号ごと）。焼いた絵は書き換えない。
 #[derive(Default)]
 pub(super) struct FadePictures {
     rows: BTreeMap<usize, FadeRow>,
     /// テスト観測用: 残りの絵を焼いた回数（行ごとに 1）。
     #[cfg(test)]
     pub(super) rest_bakes: usize,
-    /// テスト観測用: 字の絵を焼いた枚数（組ごとに 1）。
+    /// テスト観測用: 字の絵を焼いた枚数（薄れの組ごとに 1 と、動いている字の絵ごとに 1）。
     #[cfg(test)]
     pub(super) glyph_bakes: usize,
 }
@@ -49,12 +49,12 @@ impl FadePictures {
     }
 }
 
-/// 1 行の焼いた絵（区切りごとの残りの絵と、組の字の番号の並びごとの、区切りと同じ並びの字の絵）。
-struct FadeRow {
+/// 1 行の焼いた絵（区切りごとの残りの絵と、字の絵）。
+pub(super) struct FadeRow {
     key: LineKey,
-    rest: Vec<(PxRect, ID2D1Bitmap1)>,
-    groups: Vec<(Vec<u32>, Vec<ID2D1Bitmap1>)>,
-    range_independent: bool,
+    pub rest: Vec<(PxRect, ID2D1Bitmap1)>,
+    pub glyphs: GlyphBitmaps,
+    pub range_independent: bool,
 }
 
 /// 焼き分けで塗る線 1 片（下線か打ち消し線）。
@@ -79,12 +79,14 @@ pub(super) enum ReplacedEffect {
     Decoration([u32; 4]),
 }
 
-/// 見分けの筆 1 本（組の番号・差した筆・差す前の効果）。
+/// 見分けの筆 1 本（集まりの番号・差した筆・差す前の効果）。
 pub(super) struct FadeMark {
-    /// `LineFade` の組の並びの中の番号。
+    /// [`LineFade::parts`] の並びの中の番号。
     pub group: u32,
     pub brush: ID2D1SolidColorBrush,
     pub replaced: ReplacedEffect,
+    /// 差した字を含む、行の中の向きの区間（行の座標）。線の従う DirectWrite の差す前の位置と、印の従う配置の位置の両方を含む。
+    pub advance: (f32, f32),
 }
 
 impl ViewboxExecutor {
@@ -128,7 +130,7 @@ impl ViewboxExecutor {
         self.fade_pictures.rows.clear();
     }
 
-    /// 行 `index` の薄れている途中の字へ見分けの筆を差し、差して動いた字を戻すずれと返す（無ければ空を返し、何も差さない）。
+    /// 行 `index` の途中の字へ見分けの筆を差し（動いている字は 1 字に 1 本）、差して動いた字を戻すずれと返す（無ければ空を返し、何も差さない）。
     ///
     /// 筆の色は `line_draw` がその字に差したのと同じ決め方（ホバー中の選択肢の字 → 装飾の色 → 既定の文字の色）で引く。
     pub(super) fn mark_fading(
@@ -172,8 +174,13 @@ impl ViewboxExecutor {
             .map(|g| g.text.encode_utf16().count() as u32)
             .sum();
         let before = text_points(layout, length)?;
+        let vertical = mode != WritingMode::HorizontalTb;
+        let inline = |at: u32| {
+            let point = before[at as usize];
+            if vertical { point.y } else { point.x }
+        };
         let mut marks: Vec<FadeMark> = Vec::new();
-        for (group, (_, members)) in fade.groups().iter().enumerate() {
+        for (group, members) in fade.parts().enumerate() {
             let group = group as u32;
             for &glyph in members {
                 let Some(g) = run.glyphs.get(glyph as usize) else {
@@ -215,10 +222,20 @@ impl ViewboxExecutor {
                             group,
                             brush: brush.as_interface::<ID2D1SolidColorBrush>().clone(),
                             replaced,
+                            advance: (f32::INFINITY, f32::NEG_INFINITY),
                         });
                         marks.len() - 1
                     }
                 };
+                let spans = [
+                    inline(start),
+                    inline(start + length),
+                    g.inline_pos,
+                    g.inline_pos + g.advance,
+                ];
+                marks[at].advance = spans
+                    .into_iter()
+                    .fold(marks[at].advance, |(a, b), v| (a.min(v), b.max(v)));
                 let range = DWRITE_TEXT_RANGE {
                     startPosition: start,
                     length,
@@ -230,17 +247,13 @@ impl ViewboxExecutor {
             }
         }
         let after = text_points(layout, length)?;
-        Ok((
-            marks,
-            MarkShift::new(&before, &after, mode != WritingMode::HorizontalTb),
-        ))
+        Ok((marks, MarkShift::new(&before, &after, vertical)))
     }
 
     /// 欄のある行を記録する（絵の覚えに当たれば焼かない）。
     ///
-    /// 覚えに行の中身と組の分け方が同じ行があれば置き直すだけ。行の中身が同じで覚えに無い組が無ければ
+    /// 覚えに行の中身と途中の字の分け方が同じ行があれば置き直すだけ。行の中身が同じで覚えに無い組と動いている字が無ければ
     /// 字の絵を使い回して残りの絵だけを焼き、それ以外は全部焼く。焼いた後は成否によらず見分けの筆を外す。
-    /// 命令の列は、残りの絵を不透明度 1・字の絵を組の並びの順にそれぞれの不透明度で 1:1 に置く。
     pub(super) fn record_fade_line(
         &mut self,
         spec: &LineSpec,
@@ -250,7 +263,7 @@ impl ViewboxExecutor {
         let fade = spec
             .key
             .fade()
-            .ok_or_else(|| none_err("record_fade_line: 薄れている途中の字の欄"))?;
+            .ok_or_else(|| none_err("record_fade_line: 途中の字の欄"))?;
         prepare_dc(self.dc.as_interface::<ID2D1DeviceContext>(), self.compose);
         let hit = self
             .fade_pictures
@@ -288,72 +301,37 @@ impl ViewboxExecutor {
                 pull,
             )?
             .ok_or_else(|| none_err("record_fade_line: 字のある行の描きの部品"))?;
-        let groups = fade.groups();
-        let kept: Vec<Option<Vec<ID2D1Bitmap1>>> = match old {
-            Some(old)
-                if old.key.same_content(&spec.key)
-                    && groups
-                        .iter()
-                        .all(|(_, m)| old.groups.iter().any(|(g, _)| g == m)) =>
-            {
-                groups
-                    .iter()
-                    .map(|(_, m)| {
-                        old.groups
-                            .iter()
-                            .find(|(g, _)| g == m)
-                            .map(|(_, p)| p.clone())
-                    })
-                    .collect()
-            }
-            _ => vec![None; groups.len()],
-        };
+        let kept = old
+            .filter(|old| old.key.same_content(&spec.key))
+            .and_then(|old| old.glyphs.reuse(fade));
         let glyphs = match &resident.content {
             ResidentContent::GlyphRun(run) => &run.glyphs[..],
             ResidentContent::Choice(choice) => &choice.run.glyphs[..],
             ResidentContent::Image(_) | ResidentContent::Surface(_) => &[],
         };
-        let baked = self.bake_split(
-            &draw, spec.range, k, input.mode, resident, glyphs, fade, &kept,
-        );
+        let baked = self.bake_split(&draw, spec, k, input.mode, resident, glyphs, fade, kept);
         let unmarked = unmark(&draw.layout, glyphs, fade);
         if unmarked.is_err() {
             self.line_store.forget(spec.index);
         }
-        let (rest, fresh, range_independent) = baked?;
+        let row = baked?;
         unmarked?;
-        #[cfg(test)]
-        {
-            self.fade_pictures.rest_bakes += 1;
-            self.fade_pictures.glyph_bakes += kept.iter().filter(|k| k.is_none()).count();
-        }
-        let groups = groups
-            .iter()
-            .zip(kept)
-            .zip(fresh)
-            .map(|(((_, members), kept), fresh)| (members.clone(), kept.unwrap_or(fresh)))
-            .collect();
-        Ok(FadeRow {
-            key: spec.key.clone(),
-            rest,
-            groups,
-            range_independent,
-        })
+        Ok(row)
     }
 
-    /// 行の範囲を区切りごとに残りの絵と（使い回さない組の）字の絵へ焼き、区切りの並びと組ごとの字の絵の並び・描く範囲に依らない宣言を返す。
-    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    /// 行の範囲を区切りごとに残りの絵と字の絵へ焼く（`kept` があれば残りの絵だけを焼き、字の絵はそれを使う）。
+    #[allow(clippy::too_many_arguments)]
     fn bake_split(
         &mut self,
         draw: &LineDraw,
-        range: PxRect,
+        spec: &LineSpec,
         k: f32,
         mode: WritingMode,
         resident: &Resident,
         glyphs: &[PositionedGlyph],
         fade: &LineFade,
-        kept: &[Option<Vec<ID2D1Bitmap1>>],
-    ) -> Result<(Vec<(PxRect, ID2D1Bitmap1)>, Vec<Vec<ID2D1Bitmap1>>, bool), TextLayerError> {
+        kept: Option<GlyphBitmaps>,
+    ) -> Result<FadeRow, TextLayerError> {
         let mut dots = Vec::new();
         for marker in &draw.markers {
             if let MarkerPaint::Dot(ellipse, fill) = marker {
@@ -364,25 +342,30 @@ impl ViewboxExecutor {
             .markers
             .iter()
             .any(|m| matches!(m, MarkerPaint::Image(..)));
-        let bitmap_faces = draws_bitmap_glyphs(&draw.layout, k, (draw.origin.x, draw.origin.y))?;
+        let inline_x = mode == WritingMode::HorizontalTb;
+        let plan = plan_pictures(
+            self.dc.as_interface::<ID2D1DeviceContext>(),
+            &self.dwrite,
+            draw,
+            k,
+            spec.range,
+            mode,
+            fade,
+            kept.is_none(),
+        )?;
         let marker_groups: Vec<Option<usize>> = glyphs
             .iter()
             .enumerate()
             .filter(|(_, g)| &*g.text == MARKER_GLYPH)
-            .map(|(i, _)| {
-                fade.groups()
-                    .iter()
-                    .position(|(_, m)| m.contains(&(i as u32)))
-            })
+            .map(|(i, _)| fade.parts().position(|m| m.contains(&(i as u32))))
             .collect();
-        let fresh: Vec<bool> = kept.iter().map(Option::is_none).collect();
         let tile = TileInput {
             draw,
             dots: &dots,
             k,
-            fresh: &fresh,
+            plan: &plan,
             marker_groups: &marker_groups,
-            inline_x: mode == WritingMode::HorizontalTb,
+            inline_x,
             hover_text: self.hover_text_id(resident),
         };
         // SAFETY: 生きている DC の値を読むだけ。
@@ -392,15 +375,34 @@ impl ViewboxExecutor {
                 .GetMaximumBitmapSize()
         };
         let mut rest = Vec::new();
-        let mut pictures = vec![Vec::new(); kept.len()];
-        for at in row_tiles(range, max) {
+        let mut pictures = vec![Vec::new(); plan.count];
+        for at in row_tiles(spec.range, max) {
             let (bitmap, baked) = self.bake_fade_tile(&tile, at)?;
             rest.push((at, bitmap));
-            for (group, picture) in pictures.iter_mut().zip(baked) {
-                group.extend(picture);
+            for (tiles, picture) in pictures.iter_mut().zip(baked) {
+                tiles.push(picture);
             }
         }
-        Ok((rest, pictures, !has_image && !bitmap_faces))
+        #[cfg(test)]
+        {
+            self.fade_pictures.rest_bakes += 1;
+            self.fade_pictures.glyph_bakes += plan.count;
+        }
+        let glyphs = kept.unwrap_or_else(|| {
+            let shared = pictures.split_off(fade.groups().len());
+            let members = fade.groups().iter().map(|(_, members)| members.clone());
+            GlyphBitmaps {
+                groups: members.zip(pictures).collect(),
+                moving: plan.moving,
+                shared,
+            }
+        });
+        Ok(FadeRow {
+            key: spec.key.clone(),
+            rest,
+            glyphs,
+            range_independent: !has_image && !plan.bitmap_faces,
+        })
     }
 
     /// ホバー中の選択肢の字に `line_draw` が差した筆の同一性（ホバーの無い行は `None`）。
@@ -421,7 +423,7 @@ impl ViewboxExecutor {
         &self,
         input: &TileInput,
         tile: PxRect,
-    ) -> Result<(ID2D1Bitmap1, Vec<Option<ID2D1Bitmap1>>), TextLayerError> {
+    ) -> Result<(ID2D1Bitmap1, Vec<ID2D1Bitmap1>), TextLayerError> {
         let draw = input.draw;
         let size = D2D1_SIZE_U {
             width: (tile.right - tile.left) as u32,
@@ -434,18 +436,17 @@ impl ViewboxExecutor {
             unsafe { dc.CreateBitmap(size, None, 0, &props) }.map_err(device_err(what))
         };
         let rest = create("CreateBitmap(残りの絵)")?;
-        let pictures = input
-            .fresh
-            .iter()
-            .map(|&fresh| fresh.then(|| create("CreateBitmap(字の絵)")).transpose())
+        let pictures = (0..input.plan.count)
+            .map(|_| create("CreateBitmap(字の絵)"))
             .collect::<Result<Vec<_>, _>>()?;
+        let picture_of = |part: usize| input.plan.picture_of[part].map(|at| &pictures[at]);
         // SAFETY: 的は直後の EndDraw の後に必ず外す。
         unsafe {
             dc.SetTarget(&rest);
             dc.BeginDraw();
         }
         self.dc.clear(None);
-        for picture in pictures.iter().flatten() {
+        for picture in &pictures {
             // SAFETY: 描いている最中の DC の的を、同じ寸の生きている絵へ替える。
             unsafe { dc.SetTarget(picture) };
             self.dc.clear(None);
@@ -478,7 +479,7 @@ impl ViewboxExecutor {
             .marks
             .iter()
             .map(|m| {
-                let to = match &pictures[m.group as usize] {
+                let to = match picture_of(m.group as usize) {
                     Some(picture) => GlyphTarget::Picture(picture),
                     None => GlyphTarget::Skip,
                 };
@@ -503,7 +504,7 @@ impl ViewboxExecutor {
             round_seams(&mut pieces, input.inline_x);
             for piece in &pieces {
                 let to = match piece.mark {
-                    Some(m) => match &pictures[draw.marks[m].group as usize] {
+                    Some(m) => match picture_of(draw.marks[m].group as usize) {
                         Some(picture) => picture,
                         None => continue,
                     },
@@ -524,7 +525,7 @@ impl ViewboxExecutor {
                 .then(|| dots.next())
                 .flatten();
             let to = match group {
-                Some(g) => match &pictures[*g] {
+                Some(g) => match picture_of(*g) {
                     Some(picture) => picture,
                     None => continue,
                 },
@@ -574,9 +575,8 @@ struct TileInput<'a> {
     draw: &'a LineDraw,
     dots: &'a [(RectF, ID2D1Bitmap1)],
     k: f32,
-    /// 組ごとに、字の絵を焼くか（使い回す組は偽）。
-    fresh: &'a [bool],
-    /// 行の中の印ごとの、その字の組（薄れている途中でなければ `None`）。
+    plan: &'a PicturePlan,
+    /// 行の中の印ごとの、その字の集まりの番号（途中の字でなければ `None`）。
     marker_groups: &'a [Option<usize>],
     inline_x: bool,
     hover_text: Option<IUnknown>,
@@ -714,69 +714,13 @@ fn move_edge(p: &mut LinePiece, inline_x: bool, end: bool, to: f32) {
     *edge += delta / d;
 }
 
-/// 焼いた絵を、残りの絵を不透明度 1・字の絵を組の並びの順にそれぞれの不透明度で 1:1 に置く命令の列（不透明度 0 の組は置かない）。
-fn place(
-    dc: &D2D1DeviceContext,
-    row: &FadeRow,
-    fade: &LineFade,
-) -> Result<RecordedLine, TextLayerError> {
-    let raw = dc.as_interface::<ID2D1DeviceContext>();
-    // SAFETY: 生きている DC から命令の列を作るだけ。
-    let list = unsafe { raw.CreateCommandList() }
-        .map_err(device_err("CreateCommandList(薄れている行の記録)"))?;
-    // SAFETY: 的は直後の EndDraw の後に必ず外す。
-    unsafe {
-        raw.SetTarget(&list);
-        raw.BeginDraw();
-    }
-    dc.set_transform(&Matrix3x2::identity());
-    let put = |tile: &PxRect, bitmap: &ID2D1Bitmap1, opacity: f32| {
-        dc.draw_bitmap(
-            D2D1Bitmap1::from_ref(bitmap),
-            Some(&RectF {
-                left: tile.left as f32,
-                top: tile.top as f32,
-                right: tile.right as f32,
-                bottom: tile.bottom as f32,
-            }),
-            opacity,
-            D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-            None,
-        );
-    };
-    for (tile, bitmap) in &row.rest {
-        put(tile, bitmap, 1.0);
-    }
-    for ((bits, _), (_, pictures)) in fade.groups().iter().zip(&row.groups) {
-        let opacity = f32::from_bits(*bits);
-        if opacity <= 0.0 {
-            continue;
-        }
-        for ((tile, _), picture) in row.rest.iter().zip(pictures) {
-            put(tile, picture, opacity);
-        }
-    }
-    // SAFETY: BeginDraw と対の EndDraw。的は成否によらず外す。
-    let end = unsafe { raw.EndDraw(None, None) }.ok();
-    // SAFETY: 的を外すだけ。
-    unsafe { raw.SetTarget(None::<&ID2D1Image>) };
-    end.map_err(device_err("EndDraw(薄れている行の記録)"))?;
-    let list = D2D1CommandList::new(list);
-    list.close()
-        .map_err(device_err("Close(薄れている行の記録)"))?;
-    Ok(RecordedLine {
-        list,
-        range_independent: row.range_independent,
-    })
-}
-
 /// 見分けの筆を差した字の区間の効果を外す（色とホバーの効果は次の描きの部品が差し直す）。
 fn unmark(
     layout: &IDWriteTextLayout,
     glyphs: &[PositionedGlyph],
     fade: &LineFade,
 ) -> Result<(), TextLayerError> {
-    for &glyph in fade.groups().iter().flat_map(|(_, members)| members) {
+    for &glyph in fade.parts().flatten() {
         if glyph as usize >= glyphs.len() {
             continue;
         }
