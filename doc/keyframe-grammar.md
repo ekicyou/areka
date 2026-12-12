@@ -9,6 +9,7 @@ SSP の側とも議論している最中なので、変わることがある。�
 - **キーフレームとは、特定のターゲットに、特定の値の演算を、イージングを利かせて適用する定義である。element は、キーフレームの定義を合成できる。**
 - CSS の `@keyframes` の知識があれば書けること。語と単位は ukadoc → CSS → 新しい語の順に選ぶ。
 - 今ある書き方の外付けにする。今の surfaces.txt と台本の意味は変えない。書かなければ今までと同じに動く。
+- 単位を省いた数は ukadoc の数え方で読む。長さはピクセル、時間はミリ秒。
 - 小さく保つ。点を足すか、キーフレームを複数当てれば書ける物には、言葉を足さない。
 - 値を時間で変える仕組みと式は dola に 1 つだけ置く。
 
@@ -21,11 +22,11 @@ keyframe.hop1
 {
 target,translate-y
 composition,add
-time,600
+time,600ms
 rate,100%
 delay,0
 iteration-count,infinite
-iteration-delay,2000-6000
+iteration-delay,2s-6s
 fill-mode,none
 easing,ease-out
 frame,0%,0
@@ -38,15 +39,16 @@ frame,100%,0
 |---|---|---|
 | `target,名前` | 動かす値。1 つのキーフレームに 1 つだけ（3 章） | 必ず書く。無ければ使えない |
 | `composition,add`／`replace` | 今の値への重ね方（4 章） | `add` |
-| `time,ミリ秒` | 1 回の長さ | 0（すぐ終わる）。記録を残す |
+| `time,時間` | 1 回の長さ | 0（すぐ終わる）。記録を残す |
 | `rate,割合` | 速さ。`time` を `rate` で割る。`delay` と `iteration-delay` は変えない | `100%` |
-| `delay,ミリ秒` | 始まりの遅れ。負なら途中から始まる | 0 |
+| `delay,時間` | 始まりの遅れ。負なら途中から始まる | 0 |
 | `iteration-count,回数`／`infinite` | 繰り返し。キーフレーム全体を繰り返す | 1 |
-| `iteration-delay,ミリ秒`／`最小-最大` | 1 回が終わってから次の 1 回までの間。範囲なら毎回その間で無作為。最初の 1 回の前には入らない | 0 |
+| `iteration-delay,時間`／`最小-最大` | 1 回が終わってから次の 1 回までの間。範囲なら毎回その間で無作為。最初の 1 回の前には入らない | 0 |
 | `fill-mode,none`／`forwards` | 終わった後。`none` は動きを当てていないときの値に戻る。`forwards` は 100% の値を保つ。繰り返しの間の値も同じ決まり | `none` |
 | `easing,形` | 点に形が無い区間の形 | `ease` |
 | `frame,時刻,値[,形]` | 点。行の頭は、ほかの行と同じく何の行かを表す語。番号は付けない（順番は時刻で決まる） | `0%` と `100%` は省ける（`default` と同じ） |
 
+- **時間** は `600ms`・`0.6s`（CSS と同じ）か、数だけ（ミリ秒。ukadoc の `\_w`・`--time` と同じ）。台本の `\![keyframe,…]` のオプションでも同じ。範囲は両方に単位を付けるか（`500ms-2s`）、後ろだけに付ける（`2-6s` は 2〜6 秒。前の数にも同じ単位が効く）。正典のタグ（`\![move]` など）の `--time` は正典のまま。
 - **時刻** は `0%`〜`100%`（小数可）。行の順は自由で、時刻の順に並べて使う。同じ時刻が 2 度あれば後の行が勝つ。
 - **形** はその点から次の点までの区間に、区間ごとに頭から効く。点の形 → `easing` → `ease` の順に決まる。`100%` の点の形は使わない。
 - **形に書けるのは CSS のイージング関数だけ**: `linear`・`ease`・`ease-in`・`ease-out`・`ease-in-out`・`step-start`・`step-end`・`cubic-bezier()`・`steps()`・`linear()`。形は行の最後の欄なので、点の行は 3 つ目のカンマから後ろ、`easing` の行は 1 つ目のカンマから後ろを丸ごと読む（括弧の中のカンマを気にしなくてよい）。
@@ -72,7 +74,7 @@ keyframe,hop1,hop2
 keyframe.hop
 {
 target,translate-y
-time,300
+time,300ms
 frame,0%,0,ease-out
 frame,50%,-0.3em,ease-in
 frame,100%,0
@@ -81,7 +83,7 @@ frame,100%,0
 keyframe.swing
 {
 target,rotate
-time,300
+time,300ms
 easing,ease-in-out
 frame,0%,0deg
 frame,12.5%,13deg
@@ -131,7 +133,7 @@ frame,100%,0deg
 ### element の行
 
 ```
-element2,overlay,腕.png,50,180,--name,腕,--transform-origin,32,14,--keyframe,振る,ゆれ,--delay,200,--keyframe,呼吸
+element2,overlay,腕.png,50,180,--name,腕,--transform-origin,32,14,--keyframe,振る,ゆれ,--delay,200ms,--keyframe,呼吸
 ```
 
 - `--name` は台本から指すための固有名。1 つのサーフェスの中で 1 つだけ（重なったら先の行を採って記録する）。別のサーフェスの同じ名前は同じ物を指す。
@@ -142,7 +144,7 @@ element2,overlay,腕.png,50,180,--name,腕,--transform-origin,32,14,--keyframe,�
 
 ```
 animation10.name,帽子
-animation10.keyframe,ゆれ,--delay,200
+animation10.keyframe,ゆれ,--delay,200ms
 animation10.transform-origin,12,40
 ```
 
@@ -151,8 +153,8 @@ animation10.transform-origin,12,40
 ### 台本
 
 ```
-\![keyframe,start,相手,名前,名前…,--time=400,--wait]
-\![keyframe,stop,相手,名前…,--time=300,--easing=ease-out]
+\![keyframe,start,相手,名前,名前…,--time=400ms,--wait]
+\![keyframe,stop,相手,名前…,--time=300ms,--easing=ease-out]
 ```
 
 - **相手**: element の固有名・アニメーションの名前・空欄（今のスコープのサーフェス全体）・`balloon`（今のスコープのバルーンの窓。当てられるのは `translate`・`scaling`・`alpha` の仲間だけ）。
