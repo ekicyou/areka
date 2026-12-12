@@ -1,10 +1,10 @@
 use super::ViewboxExecutor;
 use super::nodes::LineNodes;
-use crate::actor::TextSlotBinding;
 use crate::actor::test_support::{
     ecs_world, make_dispatcher_and_compositor, physical, render_frame, spawn_region_owner,
     spawn_reserved_slot,
 };
+use crate::actor::{TextArea, TextSlotBinding};
 use crate::bindings::{
     D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
     D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
@@ -90,7 +90,7 @@ impl Rig {
         let (window, slot) = spawn_reserved_slot(world);
         let physical = physical(image_size, k);
         let binding = TextSlotBinding::new(slot, window, k, physical, image_size);
-        TextSurface::attach(world, &binding, physical, (0.0, 0.0))
+        TextSurface::attach(world, &binding, &TextArea::flat(physical, (0.0, 0.0)))
             .expect("TextSurface::attach 失敗")
     }
 

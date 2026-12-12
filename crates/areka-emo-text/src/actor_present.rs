@@ -282,6 +282,7 @@ fn present_actor(
         contract.to_physical(ImagePx(origin.0 + region.left())).0,
         contract.to_physical(ImagePx(origin.1 + region.top())).0,
     );
+    let area = margin::TextArea::flat(physical_size, physical_offset);
     // 付けた区画は位置と寸だけを合わせる。上限を越える寸は外して、作る門に記録させる。合成の色空間が
     // 違うか、差し込み口が替わった（古い差し込み口に前の字を残さない）なら描き手ごと作り直す。
     if let Some(render) = runtime.surfaces.get_mut(place) {
@@ -306,8 +307,7 @@ fn present_actor(
                 render.discard(world);
             }
         } else {
-            render.surface.set_offset(world, physical_offset);
-            render.surface.set_size(world, physical_size);
+            render.surface.set_area(world, &area);
         }
     }
 
@@ -381,17 +381,14 @@ fn present_actor(
             |world, core| -> Result<ActorRender, TextLayerError> {
                 let attach = || {
                     match &child {
-                        None => {
-                            TextSurface::attach(world, &binding, physical_size, physical_offset)
-                        }
+                        None => TextSurface::attach(world, &binding, &area),
                         Some((index, box_name)) => TextSurface::attach_window_child(
                             world,
                             binding.window,
                             binding.compose,
                             box_name,
                             *index,
-                            physical_size,
-                            physical_offset,
+                            &area,
                         ),
                     }
                     .inspect_err(|_| attach_failed = true)
@@ -805,7 +802,7 @@ mod whole;
 #[path = "actor_fade.rs"]
 mod fade;
 #[path = "actor_margin.rs"]
-mod margin;
+pub(super) mod margin;
 #[path = "actor_scroll_fade.rs"]
 mod scroll_fade;
 

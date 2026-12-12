@@ -35,8 +35,7 @@ fn window_child_is_inserted_at_index_with_empty_hit_mask_and_despawned_on_cleanu
         ComposeMode::U8,
         "box",
         1,
-        (5, 4),
-        (12.0, 7.0),
+        &TextArea::flat((5, 4), (12.0, 7.0)),
     )
     .expect("attach_window_child 失敗");
     let child = surface
@@ -97,6 +96,59 @@ fn window_child_is_inserted_at_index_with_empty_hit_mask_and_despawned_on_cleanu
     );
 }
 
+/// 余白つきの箱の面は、持ち主そのものを左上へ余白の分ずらして広げ、当たりのマスクも面と同じ寸で持つ。
+/// 幅が変われば面とマスクの寸が追い、片付けると窓の子が元の並びに戻る。
+#[test]
+fn a_margin_widens_the_window_child_itself() {
+    let mut world = World::new();
+    let (window, slot, picture) = spawn_window_with_slot_and_picture(&mut world);
+    let mut area = TextArea {
+        margin: Margin {
+            left: 3,
+            top: 2,
+            right: 1,
+            bottom: 4,
+        },
+        ..TextArea::flat((5, 4), (12.5, 7.25))
+    };
+    let mut surface =
+        TextSurface::attach_window_child(&mut world, window, ComposeMode::U8, "box", 1, &area)
+            .expect("attach_window_child 失敗");
+    let child = surface.window_child().expect("窓の子");
+    let shape = |world: &World| {
+        let a = world.get::<Arrangement>(child).expect("配置");
+        let mask = world
+            .get::<wintf::ecs::AlphaMaskResource>(child)
+            .and_then(wintf::ecs::AlphaMaskResource::mask)
+            .expect("マスク");
+        (
+            (a.size.width, a.size.height),
+            (a.offset.x, a.offset.y),
+            (mask.width(), mask.height()),
+        )
+    };
+    assert_eq!(shape(&world), ((9.0, 10.0), (9.5, 5.25), (9, 10)));
+    assert_eq!(surface.owner(), child);
+    assert_eq!(surface.slot_owner(), None);
+    assert_eq!((surface.size(), surface.region_size()), ((9, 10), (5, 4)));
+    assert_eq!(surface.margin(), area.margin);
+    assert_eq!(window_children(&world, child), vec![surface.scroll_node()]);
+
+    surface.set_hit_cells(&mut world, Vec::new());
+    area.margin.left = 6;
+    surface.set_area(&mut world, &area);
+    surface.set_hit_cells(&mut world, Vec::new());
+    assert_eq!(
+        shape(&world),
+        ((12.0, 10.0), (6.5, 5.25), (12, 10)),
+        "同じ矩形でも、余白が変われば面の寸で焼き直す"
+    );
+
+    surface.release(&mut world);
+    assert!(world.get_entity(child).is_err());
+    assert_eq!(window_children(&world, window), vec![slot, picture]);
+}
+
 /// 並び位置が子の数を超えるときは末尾へ挿さる（`surface_window_child.rs` が子の数で切り詰める）。
 #[test]
 fn window_child_index_past_end_is_clamped_to_last() {
@@ -109,8 +161,7 @@ fn window_child_index_past_end_is_clamped_to_last() {
         ComposeMode::U8,
         "box",
         99,
-        (2, 2),
-        (0.0, 0.0),
+        &TextArea::flat((2, 2), (0.0, 0.0)),
     )
     .expect("attach_window_child 失敗");
     let child = surface.window_child().expect("entity を持つ");
@@ -131,8 +182,7 @@ fn window_child_attach_fails_without_panic_when_window_missing() {
         ComposeMode::U8,
         "box",
         0,
-        (2, 2),
-        (0.0, 0.0),
+        &TextArea::flat((2, 2), (0.0, 0.0)),
     )
     .err()
     .expect("窓が居なければ Err");
@@ -150,7 +200,11 @@ fn slot_attached_surface_has_no_window_child() {
     let mut world = World::new();
     let (window, slot, _picture) = spawn_window_with_slot_and_picture(&mut world);
     let binding = TextSlotBinding::new(slot, window, 1.0, (10, 8), (10, 8));
-    let surface = crate::surface::TextSurface::attach(&mut world, &binding, (2, 2), (0.0, 0.0))
-        .expect("attach 失敗");
+    let surface = crate::surface::TextSurface::attach(
+        &mut world,
+        &binding,
+        &TextArea::flat((2, 2), (0.0, 0.0)),
+    )
+    .expect("attach 失敗");
     assert_eq!(surface.window_child(), None);
 }

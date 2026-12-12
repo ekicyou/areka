@@ -9,10 +9,10 @@ use wintf::ecs::{Arrangement, GraphicsCore, HitTest, Visual, VisualDrawContent, 
 
 use super::ViewboxExecutor;
 use super::test_support::{build, glyph_items, layout_frame, live_diff_model_font};
-use crate::actor::TextSlotBinding;
 use crate::actor::test_support::{
     damage_row, ecs_world, physical, read_container, render_frame, set_frame_time,
 };
+use crate::actor::{TextArea, TextSlotBinding};
 use crate::canvas::ContentCanvas;
 use crate::draw::{DWriteMetrics, ResolvedFont};
 use crate::layout::{VisibleWindow, WrapPlan};
@@ -38,7 +38,8 @@ fn region(world: &mut World, size: (u32, u32)) -> (Entity, TextSurface, ViewboxE
         .id();
     world.flush();
     let binding = TextSlotBinding::new(slot, window, 1.0, size, size);
-    let surface = TextSurface::attach(world, &binding, size, (0.0, 0.0)).expect("付ける");
+    let surface =
+        TextSurface::attach(world, &binding, &TextArea::flat(size, (0.0, 0.0))).expect("付ける");
     let exec = ViewboxExecutor::new(world.resource::<GraphicsCore>()).expect("実行部");
     (slot, surface, exec)
 }
@@ -252,7 +253,10 @@ fn size_or_scale_change_records_every_line_again() {
     assert!(lines >= 2);
     let recorded = exec.stats().line_records;
 
-    surface.set_size(world, (IMAGE.0 + 8, IMAGE.1 + 8));
+    surface.set_area(
+        world,
+        &TextArea::flat((IMAGE.0 + 8, IMAGE.1 + 8), (0.0, 0.0)),
+    );
     assert!(draw(&mut exec, &mut surface, world, &frame));
     assert_eq!(exec.stats().line_records, recorded + lines, "寸の変化");
 

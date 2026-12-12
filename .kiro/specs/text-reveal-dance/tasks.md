@@ -142,7 +142,7 @@
   - _Dispatch: standard — 先渡しの写しと届いた字の食い違いを扱う_
   - _Requirements: 1.1, 1.2, 7.1, 7.8_
 
-- [ ] 6.2 文字の面を余白つきで作れるようにする
+- [x] 6.2 文字の面を余白つきで作れるようにする
   - 普通のバルーンでは、差し込み口の位置・大きさ・当たりを今のまま残し、ポインタを受けない子に面と合成の色空間を持たせ、送りの節をその下に作る。箱では持ち主をそのまま広げる。余白の有無は作るときに決め、後から変えない
   - 文字の領域の大きさ・面の本当の大きさ・余白を別々の読み口で返し、差し込み口を返す口は今と同じ実体を返す。余白の読み口は、クレートの外（`dump_balloon` と画素のテスト）から読める公開の口にする。片付けると、差し込み口が今と同じ形へ戻る。送りの節の位置に余白の左と上を足す
   - 余白 0 で作った面の木と値が今と同じこと、余白つきの面で差し込み口の矩形と当たりが変わらないこと、片付けの後に子が残らないことのテストが緑。差し込み口を広げると赤
@@ -271,3 +271,5 @@
 - 6.1 の較正: 全文の条件を外す → `a_motion_later_in_the_segment_needs_the_margin_with_the_first_glyph`・`a_full_text_that_disagrees_with_the_arrived_glyphs_is_not_asked`、既定の条件を外す → `a_default_motion_needs_the_margin_before_any_glyph`、届いた字の条件を外す → `without_the_full_text_the_arrived_glyphs_decide` ほか、食い違いの確かめを外す → `a_full_text_that_disagrees_with_the_arrived_glyphs_is_not_asked`、今の区間でなくどの区間でも聞く → `only_the_segment_with_a_motion_needs_the_margin` が赤。
 - 6.1 の決め: 届いた字は全文が在っても聞く（食い違いの確かめは現れ方を比べないので、全文が知らない動きの字が切れるのを防ぐ）。
 - 6.1 の申し送り（6.5）: `margin::needs_margin(resolved.reveal, &runtime.lookahead, &runtime.state, place)` を呼び、`expect(dead_code)` を外す。面がすでに余白つきなら聞かない。箱の場所でも聞くテストを足す（`balloons_and_box()`）。
+- 6.2 の較正: 差し込み口を広げる（作るとき）／子がポインタを受ける → `a_margin_never_takes_the_pointer_outside_the_region`・`a_margin_puts_the_surface_on_an_untouchable_child_and_leaves_the_slot_at_the_region`、差し込み口を広げる（合わせるとき）→ `a_margined_surface_follows_its_region_and_margin`、送りの節だけ片付ける → `releasing_a_margined_surface_leaves_the_slot_as_a_flat_one_does`、送りの節に余白を足さない → 2 本、余白 0 でも子を作る → 12 本が赤。
+- 6.2 の申し送り: 位置と大きさは `set_area(&TextArea)` で合わせる。6.3 は `viewbox_draw_render.rs` の `size()` を `region_size()` に替え、その `expect(dead_code)` を外す。6.4 は `actor_scroll_fade.rs` の `size()` と `actor_frame_whole.rs` の `owner()`。6.5 は、余白なしの面に余白を渡すと毎回 `error!` になるので、作り直しの枝を `set_area` より先に通す。公開の読み口は `TextSurface::margin()`（型は `areka_emo_text::actor::Margin`）。`actor_present.rs` は 963 行（この spec で +2）。

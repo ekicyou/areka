@@ -9,9 +9,8 @@ use crate::reveal_fade::RevealMode;
 use crate::state::TextLayerState;
 
 /// 文字の領域の 4 辺の余白（物理 px）。
-#[cfg_attr(not(test), expect(dead_code))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Margin {
+pub struct Margin {
     pub left: u32,
     pub top: u32,
     pub right: u32,
@@ -19,14 +18,40 @@ pub(crate) struct Margin {
 }
 
 /// 文字の領域の物理寸と位置（余白を含まない）と余白。
-#[cfg_attr(not(test), expect(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct TextArea {
+pub struct TextArea {
     pub region_size: (u32, u32),
     pub offset: (f32, f32),
     pub margin: Margin,
     /// 余白込みの大きさが上限を越えたので余白を 0 にした。
     pub over_limit: bool,
+}
+
+impl TextArea {
+    /// 余白の無い文字の領域。
+    pub fn flat(region_size: (u32, u32), offset: (f32, f32)) -> Self {
+        TextArea {
+            region_size,
+            offset,
+            margin: Margin::default(),
+            over_limit: false,
+        }
+    }
+
+    /// 面の物理寸（文字の領域＋余白）。
+    pub fn surface_size(&self) -> (u32, u32) {
+        let Margin {
+            left,
+            top,
+            right,
+            bottom,
+        } = self.margin;
+        let (w, h) = self.region_size;
+        (
+            w.saturating_add(left).saturating_add(right),
+            h.saturating_add(top).saturating_add(bottom),
+        )
+    }
 }
 
 /// 場所に余白が要るか: 場所の既定 `default`・届いた字・今の区間の全文のどれかに動きが在るか。
@@ -56,15 +81,13 @@ pub(crate) fn text_area(
     let (left, top) = (region.left(), region.top());
     let extent = |v: f32| contract.physical_extent(ImagePx(v));
     let region_size = (extent(clip.0 - left), extent(clip.1 - top));
-    let flat = TextArea {
+    let flat = TextArea::flat(
         region_size,
-        offset: (
+        (
             contract.to_physical(ImagePx(origin.0 + left)).0,
             contract.to_physical(ImagePx(origin.1 + top)).0,
         ),
-        margin: Margin::default(),
-        over_limit: false,
-    };
+    );
     if !moves {
         return flat;
     }
@@ -80,23 +103,14 @@ pub(crate) fn text_area(
     if margin == Margin::default() {
         return flat;
     }
-    let whole = (
-        region_size
-            .0
-            .saturating_add(margin.left)
-            .saturating_add(margin.right),
-        region_size
-            .1
-            .saturating_add(margin.top)
-            .saturating_add(margin.bottom),
-    );
-    if over_surface_limit(whole) {
+    let area = TextArea { margin, ..flat };
+    if over_surface_limit(area.surface_size()) {
         return TextArea {
             over_limit: true,
             ..flat
         };
     }
-    TextArea { margin, ..flat }
+    area
 }
 
 /// 面の左上を原点とする字の矩形を文字の領域の大きさで切り、余白の分だけずらす（空になれば `None`）。

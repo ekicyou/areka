@@ -40,6 +40,8 @@ pub(crate) struct LineNodes {
     scroll: Entity,
     nodes: BTreeMap<usize, (Entity, Option<LineKey>, PxRect)>,
     offset: (i32, i32),
+    /// 送りの位置に足す余白の左と上。
+    margin: (i32, i32),
     /// 消える行の番号の作業用の入れ物（回ごとに作らず使い回す）。
     gone: Vec<usize>,
     /// 押し出されて薄れている途中の行（送りの節の子の先頭に並ぶ）。
@@ -55,6 +57,7 @@ impl LineNodes {
             scroll,
             nodes: BTreeMap::new(),
             offset: (0, 0),
+            margin: (0, 0),
             gone: Vec::new(),
             fades: ScrollFades::default(),
             pending: None,
@@ -64,6 +67,11 @@ impl LineNodes {
     /// 送りの節。
     pub(crate) fn scroll(&self) -> Entity {
         self.scroll
+    }
+
+    /// 次の `sync` から、送りの節を余白の左と上だけずらして置く。
+    pub(crate) fn set_margin(&mut self, left_top: (u32, u32)) {
+        self.margin = (left_top.0 as i32, left_top.1 as i32);
     }
 
     /// 次の `sync` で使う 1 フレームの入力を入れる（`sync` が取り出す）。
@@ -87,7 +95,7 @@ impl LineNodes {
         !self.fades.is_empty()
     }
 
-    /// 送りの節の位置を `scroll_offset` に、子の集まりを「薄れている行（押し出しの順）→ `lines`（行の番号の昇順）」に合わせる。
+    /// 送りの節の位置を `scroll_offset` ＋余白の左と上に、子の集まりを「薄れている行（押し出しの順）→ `lines`（行の番号の昇順）」に合わせる。
     ///
     /// 入力が入っていれば、描く行の集まりから外れた節のうち押し出された行を消さずに台帳へ引き取る。
     /// 鍵の違う行と新しい行だけ `record` を呼ぶ。`record` が失敗したら、その回の残りを書かず、
@@ -189,10 +197,14 @@ impl LineNodes {
             self.nodes
                 .insert(line.index, (entity, Some(line.key.clone()), line.range));
         }
-        if scroll_offset != self.offset {
+        let position = (
+            scroll_offset.0 + self.margin.0,
+            scroll_offset.1 + self.margin.1,
+        );
+        if position != self.offset {
             let offset = Offset {
-                x: scroll_offset.0 as f32,
-                y: scroll_offset.1 as f32,
+                x: position.0 as f32,
+                y: position.1 as f32,
             };
             let mut scroll = world.entity_mut(self.scroll);
             match scroll.get_mut::<Arrangement>() {
@@ -204,7 +216,7 @@ impl LineNodes {
                     });
                 }
             }
-            self.offset = scroll_offset;
+            self.offset = position;
             outcome.moved = true;
         }
         if let Some(frame) = &frame {
