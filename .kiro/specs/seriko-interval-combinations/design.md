@@ -12,7 +12,7 @@
 
 - 要件 1.1 の表の組み合わせが、一番上のサーフェスでも部品でも同じに動く。
 - 動かさない組み合わせは、読み込みのときに 1 回だけ `warn!` を残す。
-- 組み合わせを書いていないシェルと、`+` が `bind+random,数値` だけのシェルは、絵・外形・記録・乱数の順が 1 つも変わらない。
+- 組み合わせを書いていないシェルと、`+` が `bind+random,数値` だけのシェルは、絵・外形・記録・乱数の順が変わらない。例外は 1 つだけで、1 つの命令の途中で外れてまた入った `bind+random` の絵が消える不具合を直す。
 
 ### Non-Goals
 
@@ -40,7 +40,7 @@
 ### Allowed Dependencies
 
 - 依存の向きは今のまま: `areka-parsers` → `areka-emo-atlas` → `areka-emo-compose` → `areka-seriko` → `areka-runtime`・`areka`。左のクレートは右を知らない。
-- 外部の依存は足さない。`Cargo.toml`・`Cargo.lock` は変えない（8.3）。
+- 外部の依存は足さない。`Cargo.toml`・`Cargo.lock` は変えない（8.4）。
 - `areka-parsers` は記録を出さない。読んだ綴りと理由を型で渡し、`warn!` は seriko の表が出す。
 
 ### Revalidation Triggers
@@ -129,9 +129,9 @@ crates/areka-seriko/src/
 | `crates/areka-emo-compose/tests/fixtures/animated-playback/README.md`・`shell/surfaces.txt` | surface11 の説明を「着せ替えが有効な間だけ動く」へ直す。動かさない組み合わせの例は検体に足さず、テストの中の文字列で持つ（この検体は複数のクレートのテストが借りていて、記録の件数が変わりうるため） | 9.2 |
 | `crates/areka-seriko/src/table.rs`・`table_import.rs` | `LoopAnimation` に印 2 つ、`AnimationTable` に `has_bound` | 1.6, 2.4〜2.7 |
 | `crates/areka-seriko/src/trigger.rs` | 起点の関数・`BindOn`・先の 1 回の判定・文字の数えの起点 | 4.1, 4.2, 4.4〜4.6, 5.1〜5.5 |
-| `crates/areka-seriko/src/looper.rs`・`looper_refresh.rs`・`looper_trigger.rs`・`looper_play.rs`・`looper_calls.rs` | 一番上の着せ替えの門・控えを呼ぶ場所 | 3.1〜3.6, 4.*, 5.*, 6.1〜6.5, 8.2 |
+| `crates/areka-seriko/src/looper.rs`・`looper_refresh.rs`・`looper_trigger.rs`・`looper_play.rs`・`looper_calls.rs` | 一番上の着せ替えの門・控えを呼ぶ場所 | 3.1〜3.6, 4.*, 5.*, 6.1〜6.5, 8.3 |
 | `crates/areka-seriko/src/parts.rs`・`parts_refresh.rs`・`parts_trigger.rs`・`parts_walk.rs` | 部品の着せ替えの門・起点 | 3.*, 4.*, 5.3, 5.4, 6.1, 6.6 |
-| `crates/areka-seriko/src/actor_bind.rs` | 当てる前の絵と集合を控え、全部のパーツを当てた後に `note_dressed` を呼ぶ | 4.1, 4.2, 4.8, 6.2, 6.3, 6.6 |
+| `crates/areka-seriko/src/actor_bind.rs` | 当てる前の絵と集合を控え、全部のパーツを当てた後に `note_dressed` を呼ぶ | 4.1, 4.2, 4.8, 6.2, 6.3, 6.6, 8.2 |
 | `crates/areka-seriko/src/settle.rs` | 長さを数える animation の条件・書き出しの表の写しで先の 1 回だけを鳴らす | 7.6 |
 | `crates/areka-seriko/src/` の `table_always_tests.rs`・`table_interval_words_tests.rs`・`table_trigger_tests.rs`・`settle_tests.rs`・`lib_test_support.rs` と、`LoopAnimation` を直に組むテスト 10 本 | 新しい決まりと新しい欄への追従 | 9.1, 9.2 |
 | `crates/areka/src/offline_dump/render_tests.rs` | `settle_time` の引数の追従（本体の `render.rs` は `settle_surface` だけを呼ぶので変わらない） | 7.6 |
@@ -176,7 +176,7 @@ sequenceDiagram
 
 **起点**は「見え始めた時刻」と「着せ替えが有効になった時刻」の遅い方で、`bind` を含まなければ見え始めた時刻そのもの。
 
-### 着せ替えが無効の間の刻みの仕事（8.2）
+### 着せ替えが無効の間の刻みの仕事（8.3）
 
 無効の間も、その面の再生の一覧は毎刻み 1 回見る（単独の `always`・`runonce` を持つ面と同じ）。再生を始めず、乱数を引かず、絵の控えが変わらないので `Show` を出さない。したがって合成の作り直しは 0 回。
 
@@ -231,8 +231,9 @@ sequenceDiagram
 | 7.5 | 呼び出し・`insert`・`base`・読み込みの警告 | ComposeRules, AtlasRule, TopPlayback, PartPlayback | `needs_bind` | — |
 | 7.6 | オフラインの書き出し | OfflineSettle | `settle_time` | — |
 | 8.1 | 今のシェルを変えない | IntervalKind, TopPlayback, PartPlayback, BindClock | `BindRandom` を残す・`has_bound` の門 | — |
-| 8.2 | 無効の間は絵を作り直さない | TopPlayback, PartPlayback | 控えが変わらない | 無効の間 |
-| 8.3 | 依存を足さない | 全部 | `Cargo.toml` を変えない | — |
+| 8.2 | 1 つの命令の途中で外れた `bind+random` の絵を残す | BindClock | 消えたコマを戻す | 入れ替え |
+| 8.3 | 無効の間は絵を作り直さない | TopPlayback, PartPlayback | 控えが変わらない | 無効の間 |
+| 8.4 | 依存を足さない | 全部 | `Cargo.toml` を変えない | — |
 | 9.1 | 決定論のテスト | Testing Strategy | — | — |
 | 9.2 | 今のテストと検体の直し | Testing Strategy | — | — |
 | 9.3 | 実機の確かめ | 実機の確かめ | — | — |
@@ -249,7 +250,7 @@ sequenceDiagram
 | AtlasRule | `areka-emo-atlas/src/manifest.rs` | 着せ替えの絵の読み込みの警告 | 7.5 | IntervalKind (P0) | — |
 | ComposeRules | `areka-emo-compose/src/` の 6 ファイル | 静止の絵・外形・部品の辺 | 2.4, 2.6, 3.2, 4.9, 7.1〜7.5 | IntervalKind (P0) | — |
 | TableCombination | `areka-seriko/src/table.rs`・`table_combination.rs` | 引き金と印へ写す・記録 | 1.1, 1.6, 2.1〜2.7, 4.9, 5.5 | IntervalReader (P0) | Service |
-| BindClock | `areka-seriko/src/looper_bind.rs`・`actor_bind.rs` | 有効になった時刻の控えと始め直し | 3.3, 3.6, 4.1, 4.2, 4.5, 4.8, 6.* | TableCombination (P0) | State |
+| BindClock | `areka-seriko/src/looper_bind.rs`・`actor_bind.rs` | 有効になった時刻の控えと始め直し | 3.3, 3.6, 4.1, 4.2, 4.5, 4.8, 6.*, 8.2 | TableCombination (P0) | State |
 | StartJudge | `areka-seriko/src/trigger.rs` | 起点と 3 語・先の 1 回の判定 | 4.1, 4.4〜4.6, 5.*, 6.1 | BindClock (P0) | Service |
 | TopPlayback | `areka-seriko/src/looper*.rs` | 一番上の門 | 3.*, 4.*, 5.3, 6.2, 6.3, 7.5, 8.* | StartJudge (P0) | — |
 | PartPlayback | `areka-seriko/src/parts*.rs` | 部品の門 | 3.*, 4.*, 5.3, 5.4, 6.*, 7.5, 8.* | StartJudge (P0) | — |
@@ -414,8 +415,8 @@ impl LoopRuntime {
 
 - 控えはスコープ → 番号 → `BindOn`。書くのは `looper_bind.rs` の 1 つの関数だけ。有効な番号の集合と比べ、外れた番号を消し、新しい番号に時刻を付ける。既に在る番号は書き換えない（4.2）。
 - 新しく書く場所は 2 つ。① `on_bind` で全部のパーツを当てた後（合図の時刻）。② `refresh` の、面が見つかった直後（出来事の時刻）。② は、起動の既定とシェルの差し替えの後のため（6.4・どちらも最初の `\s` か差し替えの `refresh` を通る）。刻みの頭には足さない。
-- **1 つの命令の途中で外れてまた入った番号**: 1 つしか選べないカテゴリで B が有効なとき、`\![bind,カテゴリ,,1]` はパーツを順に当てるので、B はいったん外れてまた入る。外れたときに `state.rs` の `drop_residual_frames` が B の残していたコマを取り除く。`note_dressed` は、命令の前後の両方で有効な `needs_bind` の番号について、`before` に在って今は無いコマを戻し、`commit_pattern` で書く（4.2・4.8）。戻したときの指令を `on_bind` の `last_changed` の代わりに使うので、`refresh` が何も返さないときも戻した絵が出る。`state.rs` は触らない。
-- ①② の新しい呼び出しは、表が `has_bound()` のときだけ通す。今の部品の経路の中の呼び出しはその場所に残す。組み合わせの無いシェルでは控えの時刻が 1 つも変わらない（8.1）。
+- **1 つの命令の途中で外れてまた入った番号**: 1 つしか選べないカテゴリで B が有効なとき、`\![bind,カテゴリ,,1]` はパーツを順に当てるので、B はいったん外れてまた入る。外れたときに `state.rs` の `drop_residual_frames` が B の残していたコマを取り除く。`note_dressed` は、命令の前後の両方で有効な番号のうち、その面の `needs_bind` の animation と `bind+random`（`BindRandom`）の animation について、`before` に在って今は無いコマを戻し、`commit_pattern` で書く（4.2・4.8・8.2）。戻したときの指令を `on_bind` の `last_changed` の代わりに使うので、`refresh` が何も返さないときも戻した絵が出る。`state.rs` は触らない。
+- コマを戻す所は、表に `needs_bind` か `BindRandom` の animation が在れば通す（`bind+random` だけのシェルでは `refresh` がすぐ戻るので、戻した指令がそのまま出る）。時刻を書いて古い印を捨てる所は、①② とも表が `has_bound()` のときだけ通す。今の部品の経路の中の呼び出しはその場所に残す。組み合わせの無いシェルでは控えの時刻が 1 つも変わらない（8.1）。
 - **新しく有効になった番号の後始末**: その番号の `needs_bind` の animation についてだけ、止めた `always` の印・`runonce` の印・`periodic` の周（一番上と部品）・部品に残っている時計を捨てる。同じ番号でも `needs_bind` でない animation は触らない。再生中の時計を捨てたときは、着せ替えから外れて止めたときと同じ `info!` を残す。
 - シェルの差し替えとスコープの削除では、今の `stop_slot_kind`・`retain_scopes` が控えを捨てる。
 
@@ -458,7 +459,7 @@ impl Armed {
 - **抽選**: 乱数を引く前に `dressed(binds)` を見て、偽なら飛ばす。`BindRandom` の腕はそのまま。
 - **`always`**: `start_top_always` は `dressed` が偽のものを始めない。
 - **進行**: `advance_top_plays` の「着せ替えから外れた再生を止める」判定を `always` の分岐より前へ動かし、`needs_bind` にも当てる。再生を捨て、コマと「消えている」の印を外し、今と同じ `info!` を残す。
-- **`refresh` の頭のコマ**: 頭のコマを置く番号から、`needs_bind` で無効のものを外す。無効の間に呼ばれた再生は、同じ評価の中で絵に出ずに止まる（7.5・8.2）。`bind+random` の今の動きは変えない。
+- **`refresh` の頭のコマ**: 頭のコマを置く番号から、`needs_bind` で無効のものを外す。無効の間に呼ばれた再生は、同じ評価の中で絵に出ずに止まる（7.5・8.3）。`bind+random` の今の動きは変えない。
 - 3 語の判定は StartJudge に `binds_on` を渡すだけ。
 
 #### PartPlayback
@@ -512,10 +513,10 @@ pub fn settle_time(table: &AnimationTable, surface_id: u32, binds: &BindSet) -> 
 
 - `bind+always`: 無効で 0 枚、有効にした合図の `Show` に最初のコマ、無効の合図で消える、`stop` の後の入れ直し（3.1〜3.6, 6.2）。
 - `bind+runonce`: 入れ直しで 1 回、二重の有効化で 0 回、末尾のコマがほかの番号の変化では残ること（4.1, 4.2, 4.7, 4.8）。
-- 1 つの命令の入れ替わりで発行が 1 件（6.3）。1 つしか選べないカテゴリ全体を有効にする命令で、前から有効な `bind+runonce` の最後のコマが残り、始め直しが 0 回であること（4.2, 4.8）。既定で有効・スコープ違い（6.4, 6.5）。
+- 1 つの命令の入れ替わりで発行が 1 件（6.3）。1 つしか選べないカテゴリ全体を有効にする命令で、前から有効な `bind+runonce` の最後のコマが残り、始め直しが 0 回であること（4.2, 4.8）。同じ命令で、`bind+random,数値` だけのシェルでも、再生中のコマと残していた最後のコマが 1 件の `Show` に載っていること（8.2）。既定で有効・スコープ違い（6.4, 6.5）。
 - 隠れている面・見えていない部品での付け外し、部品の見え直し（5.4, 6.1, 6.6）。
 - `bind+sometimes` の無効の間に乱数を 1 つも引かないこと。`bind+random,K` だけのシェルで、乱数の順と記録の件数が今のテストのまま通ること（4.3, 4.6, 8.1）。
-- 無効の間の刻みで `Show` が 0 件（8.2）。
+- 無効の間の刻みで `Show` が 0 件（8.3）。
 
 ### 合成
 
