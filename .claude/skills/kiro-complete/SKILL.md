@@ -45,7 +45,7 @@ argument-hint: <feature-name>
 - **繰り返し仕様は移動しない** — 繰り返し実行型の仕様は常に `.kiro/specs/` 直下に留まる
 - **未解決問題を取りこぼさない** — アーカイブした後では拾い漏れに気付けない。DoD ゲートより前に棚卸しし、原則その場で直し、例外に当たるものだけ申し送り・起票する（冒頭ステップ）
 - **移動はコードを壊し得る** — ソースが spec 文書を実ファイル読みしていればアーカイブ移動で壊れる。参照検索はソース全域まで及ぼし（ステップ4-2）、**全体テストは移動をコミットした後に回す**（ステップ5）
-- **全体テストは 1 回・移動の後で回す** — 全体テストの 1 回は約 21 分かかる。以前は移動の前（DoD ゲート）と後（移動後ゲート）で 2 回回していたが、**移動後の 1 回は移動前の 1 回を包含する**（同じコードに加えて移動の影響まで見る）ので、整形・ライセンスも込みで移動後の 1 回にまとめる。確かめる範囲は減らず、待ち時間が半分になる
+- **全体テストは 1 回・移動の後で回す** — 全体テストの 1 回は約 32 分かかる。以前は移動の前（DoD ゲート）と後（移動後ゲート）で 2 回回していたが、**移動後の 1 回は移動前の 1 回を包含する**（同じコードに加えて移動の影響まで見る）ので、整形・ライセンスも込みで移動後の 1 回にまとめる。確かめる範囲は減らず、待ち時間が半分になる
 - **待ち時間は並行レーンで使う** — 全体テストは裏で回し、その間にテストの結果に左右されない作業（ROADMAP・steering・スキル文書の更新、PR 文面の下書き、`gh` の認証確認）を進める。並行レーンで触ってよいものは**テストが読まないファイルだけ**に限る（ステップ6）
 - **全テストは全体テストのスクリプト `tools/test-all.ps1` で回す** — `cargo test --workspace` を直に叩くと i686 の準備が抜け、終了コードも見落としやすい（ステップ5）
 
@@ -79,7 +79,7 @@ argument-hint: <feature-name>
 3  completed/ へ移動・spec.json │
 4  参照パスの更新               │
 5  アーカイブのコミット → 全体テスト（-Format -License）を裏で起動 ─┐
-6  並行レーン: ROADMAP／steering／スキル文書・PR 文面の下書き      │ 並行（約 21 分）
+6  並行レーン: ROADMAP／steering／スキル文書・PR 文面の下書き      │ 並行（約 32 分）
 7  完了通知を待って判定 → 最終コミット ←────────────────────────┘
 8  PR 作成 → squash マージ
 ```
@@ -432,7 +432,7 @@ git rev-parse --short HEAD   # 起動時のコミット。ステップ7-3 の差
 pwsh -NoProfile -File tools/test-all.ps1 -Format -License   # Bash／PowerShell ツールの run_in_background で起動する
 ```
 
-- **必ず `run_in_background` で起動し、完了通知を待つ**（約 21 分・2026-09-24 実測で x64 全テストだけ 838 秒）。前面で回すとツールの時間切れで途中の結果しか残らないうえ、待ち時間に何もできない。起動したらすぐステップ6 へ進む（机の番を待つ間に進めていたら、その続き）。
+- **必ず `run_in_background` で起動し、完了通知を待つ**（約 32 分・2026-12-12 の実測でビルド済みに近い作業木。うち x64 のテストの実行が約 26 分）。前面で回すとツールの時間切れで途中の結果しか残らないうえ、待ち時間に何もできない。起動したらすぐステップ6 へ進む（机の番を待つ間に進めていたら、その続き）。
 - **段**（末尾の一覧に出る名前は英語）: 2 つの組が、ビルドの後に並んで走る。合否は末尾の 1 つの一覧にまとまる。
   - **テストの組**: `sample fetch`（検体の URL の行の取り寄せ・`tools/sample-fetch.ps1`・最初の段） → `add i686 target`（i686 ターゲット導入） → `build i686 artifacts`（helper・偽 DLL 2 つ） → `build host-arch helper`（今の機械の arch の helper を明示のターゲットで建てる・x64 の試験の実際の helper はこの出力を直に指す） → `build x64 test dll`（今の機械の arch の偽 DLL `areka-shiori-testdll`・x64 の試験が読む） → `cargo fmt (format)`（`cargo fmt --all`・`-Format`） → `build x64 tests`（x64 の全テストを建てるだけ・`cargo test --no-run -j 4`） → `x64 workspace tests`（`--no-fail-fast -j 4`） → `dola toml feature tests`（機能 `toml` を有効にした `dola` のテスト・取り寄せが赤でも回る） → `dola non-windows check`（Windows でない target `x86_64-unknown-linux-gnu` の導入と、機能 `toml` の `dola` の `cargo check`） → `i686 tests (host-32)` → `wait for checks`（検査の組の終わりを待ち、その記録と合否を全体の記録と一覧へ混ぜる） → `helpers beside areka.exe`（最後の段・`tools/sync-helpers.ps1`・明示のターゲットで建てた helper を `target\debug\areka-shiori-host.<arch>.exe` へ写し、機械の種類が名前の arch と合うかを見る）。
   - **検査の組**（`build x64 tests` の後に裏で起こす・低い優先度・記録は `target/test-all/checks.log`・単独で回すなら `-ChecksOnly`）: `fmt --check` → `bindings drift check`（束縛の生成物の食い違い） → `bindings api guard`（束縛の公開の宣言の見張り） → `crates.io pre-publish check (package only)`（`wintf`・`dola`・`wintf-winmsg-executor` の公開前の確認） → `encoding check`（道具の文字コードの判定・`tools/encoding-check.ps1`・約 40 秒） → `release notes check`（リリースノートの道具の自分の検査・`tools/release-notes.ps1 -SelfTest`） → `roadmap overview check`（俯瞰の HTML の道具の自分の検査・`.claude/skills/kiro-next/overview/roadmap-overview.ps1 -SelfTest`） → `helper sync check`（helper を写す道具の自分の検査・`tools/sync-helpers.ps1 -SelfTest`） → `sample fetch check`（取り寄せの道具の自分の検査・`tools/sample-fetch.ps1 -SelfTest`） → `package check`（梱包の道具の自分の検査・`tools/package.ps1 -SelfTest`） → `exe install check`（exe を机へ置く道具の自分の検査・`tools/exe-install.selftest.ps1`） → `load flake check`（揺れるテストの道具の自分の検査・`tools/load-flake.ps1 -SelfTest`） → `mouse input check`（マウス入力の道具の自分の検査・`tools/mouse-input.ps1 -SelfTest`） → `app icon check`（アプリアイコンの道具の自分の検査・`tools/app-icon.ps1 -SelfTest`） → `cursor art check`（カーソルの絵の道具の自分の検査・`tools/cursor-art.ps1 -SelfTest`） → `perf loop selftest`（性能改善ループの道具の自分の検査・`tools/perf/perf-loop.ps1 selftest`） → `cargo deny check` → `cargo about generate`（この 2 段は `-License`）。
