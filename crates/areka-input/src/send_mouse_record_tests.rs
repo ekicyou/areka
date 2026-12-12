@@ -2,9 +2,13 @@
 
 use std::sync::mpsc;
 
-use areka_kanade::{ClickButton, HoverEdge, KanadeMsg, MouseButton, MouseEventKind, MouseInput};
+use areka_kanade::{
+    ClickButton, CloseReason, HoverEdge, KanadeMsg, MouseButton, MouseEventKind, MouseInput,
+};
 use areka_runtime::hit_region::HitRegion;
 use bevy_ecs::world::World;
+use log_capture_kit::capture;
+use tracing::Level;
 
 use crate::user_response::{KindSet, ResponseBody, latest_id, snapshot};
 use crate::{MouseWiring, seat_route, wire_mouse_input};
@@ -101,6 +105,38 @@ fn hover_and_failed_sends_are_not_recorded() {
     wiring.send_double_click(1, (3, 4), None, MouseButton::Left);
 
     assert!(recorded(ghost, before).is_empty());
+}
+
+/// 閉じている間は移動・クリック・出入りのどれも送らず、終了指示だけは届く。開けば届く。
+#[test]
+fn muted_wiring_drops_mouse_but_not_close_and_resumes_when_opened() {
+    let ghost = "muted_wiring_drops_mouse_but_not_close_and_resumes_when_opened";
+    let before = latest_id();
+    let (mut wiring, rx) = wired(ghost);
+
+    wiring.set_muted(true);
+    let (_, events) = capture(|| {
+        assert!(!wiring.plan_and_send_move(1, (3, 4), (3, 4), None));
+        wiring.send_double_click(1, (3, 4), None, MouseButton::Left);
+        for edge in [HoverEdge::Enter, HoverEdge::LeaveAll] {
+            assert!(!wiring.send_mouse(input(MouseEventKind::Hover(edge)), "hover"));
+        }
+    });
+    assert!(sent(&rx).is_empty());
+    assert!(recorded(ghost, before).is_empty());
+    let dropped: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("mouse_muted"))
+        .collect();
+    assert_eq!(dropped.len(), 4, "捨てた知らせごとに 1 行: {events:?}");
+    assert!(dropped.iter().all(|e| e.level == Level::TRACE));
+
+    wiring.send_close_request(CloseReason::User { scope: 0 });
+    assert!(matches!(rx.try_recv(), Ok(KanadeMsg::CloseRequest { .. })));
+
+    wiring.set_muted(false);
+    assert!(wiring.send_mouse(input(MouseEventKind::Hover(HoverEdge::Enter)), "hover"));
+    assert_eq!(sent(&rx).len(), 1);
 }
 
 #[test]

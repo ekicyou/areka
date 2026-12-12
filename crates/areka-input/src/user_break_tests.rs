@@ -366,6 +366,28 @@ fn dropped_kanade_receiver_is_recorded_and_lifecycle_still_receives() {
     );
 }
 
+/// 畳む口は「隠せ」だけを流し、運行へは何も送らない。表示の側の受け手が消えていれば記録して続ける。
+#[test]
+fn fold_balloons_sends_only_hide() {
+    let mut lines = Lines::wired();
+    fold_balloons(&lines.world, GhostSeatId::FIRST);
+    assert_eq!(
+        lines.lifecycle(),
+        vec![TalkLifecycleSignal::UserBreak { at: at_ms(4_321) }]
+    );
+
+    lines.lifecycle_rx = None;
+    let (_, events) = capture(|| fold_balloons(&lines.world, GhostSeatId::FIRST));
+    let failed = events_named(&events, "balloon_fold_send_failed");
+    assert_eq!(failed.len(), 1, "渡せない旨が 1 行: {events:?}");
+    assert_eq!(failed[0].level, Level::ERROR);
+
+    assert!(lines.kanade().is_empty(), "運行へは何も流れない");
+
+    let (_, events) = capture(|| fold_balloons(&World::new(), GhostSeatId::FIRST));
+    assert_eq!(events_named(&events, "balloon_fold_no_wiring").len(), 1);
+}
+
 /// 結線前の押下は記録だけして何もしない。
 #[test]
 fn unwired_press_is_recorded_and_does_nothing() {

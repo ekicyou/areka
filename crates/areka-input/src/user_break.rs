@@ -352,17 +352,20 @@ fn shown_talk_id(world: &World, seat: GhostSeatId) -> Option<TalkId> {
     in_seat_map::<RuntimeWiring>(world, seat).and_then(RuntimeWiring::shown_talk_id)
 }
 
+/// 表示の側へ「隠せ」を 1 件送る。返り値は送れたか（失敗の記録は呼び手）。
+fn send_hide(wiring: &UserBreakWiring) -> bool {
+    let at = wiring.clock.now();
+    wiring
+        .lifecycle_tx
+        .send(TalkLifecycleSignal::UserBreak { at })
+        .is_ok()
+}
+
 /// 中断の送り出し: 「隠せ」→「止めろ」を 1 件ずつ。どちらの失敗も `error!` で記録し、もう一方の
 /// 送出はやめない（止める要求だけ落ちると「バルーンは消えたのに再生が続く」）。普通のバルーンの
 /// 窓と箱の両方の入口が使う。
 fn send_break(wiring: &UserBreakWiring, scope: usize, talk_id: Option<TalkId>) {
-    if wiring
-        .lifecycle_tx
-        .send(TalkLifecycleSignal::UserBreak {
-            at: wiring.clock.now(),
-        })
-        .is_err()
-    {
+    if !send_hide(wiring) {
         tracing::error!(
             event = "balloon_break_hide_send_failed",
             scope,
@@ -379,6 +382,27 @@ fn send_break(wiring: &UserBreakWiring, scope: usize, talk_id: Option<TalkId>) {
             scope,
             talk_id = ?talk_id,
             "運行の側へ中断の要求を渡せない（受け手が消えている）: 再生は止まらない"
+        );
+    }
+}
+
+/// 席のバルーンと箱を、kanade へ中断を送らずに畳む（表示の側へ「隠せ」だけを送る）。
+///
+/// 時間切れの知らせは作られず、次のトークの始まりで自然に解ける。
+pub fn fold_balloons(world: &World, seat: GhostSeatId) {
+    let Some(wiring) = in_seat_map::<UserBreakWiring>(world, seat) else {
+        tracing::debug!(
+            event = "balloon_fold_no_wiring",
+            seat = %seat,
+            "中断の持ち物が無い（結線前）: バルーンを畳まない"
+        );
+        return;
+    };
+    if !send_hide(wiring) {
+        tracing::error!(
+            event = "balloon_fold_send_failed",
+            seat = %seat,
+            "表示の側へバルーンを畳む指示を渡せない（受け手が消えている）"
         );
     }
 }
