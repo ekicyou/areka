@@ -1,6 +1,6 @@
 //! 交代モード（起きているゴーストのうち 1 体だけを出し、台本の順に入れ替える）。
 
-pub mod board;
+pub(crate) mod board;
 mod director;
 pub(crate) mod gate;
 pub(crate) mod handover;
@@ -76,7 +76,7 @@ pub(crate) fn is_hidden(world: &World, seat: GhostSeatId) -> bool {
 }
 
 /// 台本が順番待ちの隠れているゴーストの席か（真なら時刻のほかのイベントを送らない）。
-pub fn withholds_events(world: &World, seat: GhostSeatId) -> bool {
+pub(crate) fn withholds_events(world: &World, seat: GhostSeatId) -> bool {
     let Some(swap) = world.get_resource::<GhostSwap>() else {
         return false;
     };
@@ -87,7 +87,7 @@ pub fn withholds_events(world: &World, seat: GhostSeatId) -> bool {
             .is_some_and(|key| board.held_by(key).is_some())
 }
 
-/// [`withholds_events`] の席なら、送らないイベント `name` を記録して真を返す（後から送らない）。
+/// 台本が順番待ちの隠れているゴーストの席なら、送らないイベント `name` を記録して真を返す（後から送らない）。
 pub fn withhold_event(world: &World, seat: GhostSeatId, name: &str) -> bool {
     let withheld = withholds_events(world, seat);
     if withheld {
@@ -383,6 +383,10 @@ mod displayed_seat_tests;
 #[cfg(test)]
 #[path = "enter_tests.rs"]
 mod enter_tests;
+
+#[cfg(test)]
+#[path = "off_mode_tests.rs"]
+mod off_mode_tests;
 
 #[cfg(test)]
 #[path = "operation_tests.rs"]

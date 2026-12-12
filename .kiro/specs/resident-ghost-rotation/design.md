@@ -245,7 +245,7 @@ graph TB
 | 物 | 名前 |
 |---|---|
 | 本体のモジュール | `areka_session::ghost_swap`（`board`・`gate`・`director`・`windows`・`handover`・`memory`） |
-| 記録の `event` | `ghost_swap_entered`・`ghost_swap_left`・`ghost_swap_queued`・`ghost_swap_released`・`ghost_swap_dropped`・`ghost_swap_superseded`・`ghost_swap_switched`・`ghost_swap_switch_reserved`・`ghost_swap_switch_refused`・`ghost_swap_turn_blocked`・`ghost_swap_event_withheld`・`ghost_swap_suspended`（文の頭は `[ghost_swap]`） |
+| 記録の `event` | `ghost_swap_entered`・`ghost_swap_left`・`ghost_swap_queued`・`ghost_swap_released`・`ghost_swap_dropped`・`ghost_swap_superseded`・`ghost_swap_switched`・`ghost_swap_switch_reserved`・`ghost_swap_switch_refused`・`ghost_swap_turn_blocked`・`ghost_swap_event_withheld`・`ghost_swap_suspended`・`ghost_swap_release_undelivered`・`ghost_swap_seat_kept_shown`・`ghost_swap_remembered`・`ghost_swap_memory_unknown`・`ghost_swap_memory_unused`・`ghost_swap_memory_unwritten`（文の頭は `[ghost_swap]`） |
 | メニュー | `Frame::GhostSwap`・`crates/areka/src/menu/ghost_swap_frame.rs` |
 | 記憶の鍵 | `PersistKey::GhostSwapMode`／`areka.ghost_swap.mode` |
 | 交代モードを知らない汎用の口 | `areka_ghost::talk_gate`（`TalkGate`・`Admission`）・`areka_talk::StartKind`・`wintf::ecs::WindowHidden` |
@@ -790,7 +790,10 @@ impl MouseWiring { pub fn set_muted(&mut self, muted: bool); }
 | 持っている開始が新しい開始に置き換えられた | 同じ場所で入れ替える | `ghost_swap_superseded`・`talk_held_superseded` |
 | 古い `ReleaseHeld`・`DropHeld` | 何もしない | `talk_held_stale` |
 | 表示中でない席からの切り替え・「呼ぶ」の求め | 断る・表示を替えない | `ghost_swap_switch_refused`（`reason="not_displayed"`） |
-| 切り替え先・呼ぶ相手が見つからない・起こせない | 表示を替えない・表示中のゴーストは動き続ける | 今の `ghost_switch_unknown`・`ghost_call_unknown`・`extra_seat_*`（7.5） |
+| 切り替え先・呼ぶ相手が見つからない・起こせない | 表示を替えない・表示中のゴーストは動き続ける | 今の `ghost_switch_unknown`・`ghost_call_unknown`・`ghost_call_failed`・`extra_seat_*`（7.5） |
+| 予約の相手がもう表示中 | 断る | `ghost_swap_switch_refused`（`reason="already_displayed"`） |
+| 起きていない相手を起こすのを待つ間に、モードが切れた・表示中でなくなった・終了に入った | 切り替えを取りやめる | `ghost_call_cancelled`（`purpose=GhostSwap`・`reason="mode_left"`／`"not_displayed"`／`"closing"`） |
+| 起きていない相手を起こすのを待つ間に、次の切り替えの求めが来た | 重ねずに断る | `ghost_switch_busy`（`reason="call_in_flight"`） |
 | 予約の相手が切り替えの前に止まった | 予約を外す | `ghost_swap_switch_refused`（`reason="target_stopped"`） |
 | 予約が新しい予約に置き換えられた | 前の予約を外す | `ghost_swap_switch_refused`（`reason="replaced"`） |
 | 表示中の席に門が無い（倒れ先の起動）時の予約 | 断る（番が来ないため） | `ghost_swap_switch_refused`（`reason="no_gate"`） |
@@ -800,6 +803,11 @@ impl MouseWiring { pub fn set_muted(&mut self, muted: bool); }
 | 切った時に予約が残っていた | 予約を外す | `ghost_swap_switch_refused`（`reason="mode_left"`） |
 | 全員の終了・アプリの終わりに予約が残っていた | 予約を外す | `ghost_swap_switch_refused`（`reason="close_all"`／`"app_ending"`） |
 | 放す相手の実行系が無い | 再生されない（門が落ちて鍵が退く） | `ghost_swap_release_undelivered`（warn） |
+| 入った時に、隠す側が再生中だったトーク | 中断する | `ghost_swap_dropped`（`reason="hidden_on_enter"`） |
+| 交代モードの置き場が無い時の入り切り | 断る | `ghost_swap_switch_refused`（`reason="not_installed"`） |
+| 門の無い席（倒れ先の起動）を隠す番になった | 隠さない | `ghost_swap_seat_kept_shown`（`reason="no_gate"`・debug） |
+| 隠す席のバルーンを畳む指示を渡せない | 畳まずに隠す | `balloon_fold_send_failed`（error）・結線の前は `balloon_fold_no_wiring`（debug） |
+| 「すべて終了」の時に隠れていた席 | 別れの台詞なしで降ろす | `close_hidden` |
 | 隠した席のマウスの知らせ | 捨てる | `mouse_muted`（trace） |
 | 入り切りの記憶を書けない | 今の書き手の失敗の道（告知して終わる） | 今の記録 |
 | 入り切りの記憶が知らない値 | 切として起きる | `ghost_swap_memory_unknown`（warn） |
@@ -810,7 +818,7 @@ impl MouseWiring { pub fn set_muted(&mut self, muted: bool); }
 
 - 表示の切り替え: `ghost_swap_switched`（`from_seat`・`from_ghost`・`to_seat`・`to_ghost`・`cause`）を info で 1 件（12.3）。
 - 待ち行列の出し入れ: `ghost_swap_queued`（`seat`・`ghost`・`talk_id`・`position`）と `ghost_swap_released`（同じ欄）を info で。門はゴーストのスレッドから、ゴーストの名前（`start.meta.runner.name`）つきで出す。
-- 入り切り: `ghost_swap_entered`（表示中の席・隠した席の数）・`ghost_swap_left`（放した台本の数）。
+- 入り切り: `ghost_swap_entered`（表示中の席・隠した席の数）・`ghost_swap_left`（放した台本の数）・`ghost_swap_remembered`（覚えていた入で起動した）。
 
 ## Testing Strategy
 
@@ -825,10 +833,10 @@ impl MouseWiring { pub fn set_muted(&mut self, muted: bool); }
 | 占有の時間を、注入した時刻で進めて確かめる | `ghost_swap/board_occupancy_tests.rs`: `switch_becomes_due_exactly_at_rest_plus_occupancy`・`a_replacing_talk_restarts_the_count`、`ghost_swap/director_tests.rs`: `director_arms_the_deadline_and_switches_when_the_clock_reaches_it` | `dola::time::testing::at_ms`・差し替えた `TalkClock`・`tick_waker::testing::due_by` |
 | 台本が待っている間の `OnSecondChange` の Reference3 と GET・NOTIFY の切り替わり | `areka-ghost/src/runtime_gate_tests.rs`: `held_start_turns_second_change_into_notify_with_reference3_zero`・`release_and_done_bring_back_get_with_reference3_one` | 台本つきの偽の SHIORI・`TickerMode::Disabled`・持つだけの偽の門 |
 | 台本が待っている隠れているゴーストへ、時刻のイベントのほかが届かない | `ghost_swap/withhold_tests.rs`: `other_ghost_notice_is_not_sent_to_a_ghost_with_a_waiting_script`、`crates/areka/src/mcp/ghost_swap_tests.rs`: `named_script_to_a_waiting_ghost_is_refused`、`areka-runtime/src/frame/scale_notice_tests.rs`: `scale_event_is_withheld_when_the_hook_says_so` | 2 つの席の足場（`ghost_seats_pair_*_test_support.rs`）・偽の口 |
-| 表示の切り替えで SHIORI が降りず、起動・終了・切り替えのイベントが出ない | `ghost_swap/switch_flow_tests.rs`: `display_switch_sends_no_boot_close_or_change_event`・`ghost_switch_to_a_hidden_ghost_keeps_both_shiori_loaded` | `SwitchRig` と `boot_pair`（本物の kanade＋偽の SHIORI の呼び出しの記録） |
-| 交代モードを切ったときに待っていた台本が捨てられずに再生される | `ghost_swap/board_mode_tests.rs`: `leaving_returns_every_held_script_in_order`、`ghost_swap/switch_flow_tests.rs`: `leaving_the_mode_plays_waiting_scripts_in_their_own_windows` | Board・`SwitchRig` |
-| 全員の終了が順番待ちで長引かない | `ghost_swap/close_all_tests.rs`: `close_all_drops_waiting_scripts_and_plays_only_the_displayed_farewell`・`hidden_ghosts_get_close_events_without_playback`・`hidden_windows_stay_hidden_on_close_all` | `SwitchRig` と `boot_pair` |
-| 交代モードでない間に宛先と終了の振る舞いが変わらない | `ghost_swap/off_mode_tests.rs`: `targets_are_unchanged_while_the_mode_is_off`・`gate_passes_every_start_while_the_mode_is_off`、今ある宛先・終了のテスト（書き換えない） | Board・2 つの席の足場 |
+| 表示の切り替えで SHIORI が降りず、起動・終了・切り替えのイベントが出ない | `ghost_swap/switch_flow_tests.rs`: `display_switch_sends_no_boot_close_or_change_event`・`switch_to_a_hidden_ghost_swaps_the_display_before_the_queue` | `SwitchRig` と `boot_pair`（本物の kanade＋偽の SHIORI の呼び出しの記録） |
+| 交代モードを切ったときに待っていた台本が捨てられずに再生される | `ghost_swap/board_mode_tests.rs`: `leaving_returns_every_held_script_in_order`、`ghost_swap/switch_flow_tests.rs`: `leaving_plays_every_waiting_script_in_arrival_order` | Board・`SwitchRig` |
+| 全員の終了が順番待ちで長引かない | `ghost_swap/close_all_tests.rs`: `close_all_drops_waiting_scripts_and_plays_only_the_displayed_farewell`・`close_all_drops_waiting_scripts_and_plays_only_the_displayed_farewell`・`hidden_windows_stay_hidden_on_close_all` | `SwitchRig` と `boot_pair` |
+| 交代モードでない間に宛先と終了の振る舞いが変わらない | `ghost_swap/off_mode_tests.rs`: `every_entrance_stays_normal_and_no_window_is_hidden`・`running_ghosts_are_refused_and_everyone_says_farewell`、今ある宛先・終了のテスト（書き換えない） | Board・2 つの席の足場 |
 
 ### Unit Tests
 
@@ -844,7 +852,7 @@ impl MouseWiring { pub fn set_muted(&mut self, muted: bool); }
 - `ghost_swap/handover_tests.rs`: 切り替え（隠れている相手・起きていない相手・同じゴースト＝普通の道）、「呼ぶ」（隠れている相手・起きていない相手）、特別な名前の候補、予約が待ち行列より先。
 - `ghost_swap/vacancy_tests.rs`: 表示中だけの終了・表示中の異常で席が降りたとき次の 1 体が出る／隠れていた席の異常で既定のゴーストが隠れたまま起き、起動の台本が待ち行列に並ぶ。
 - `ghost_swap/closing_tests.rs`: 終了を受け付けた後に届いた別れの台詞が持たれない（`farewell_of_a_closing_ghost_is_not_held`）／止まりかけの間は表示が替わらない（`no_switch_while_the_displayed_ghost_is_closing`）。
-- `ghost_swap/operation_tests.rs`: 表示中のゴーストが自分の開始を持たれている状態で、着替え・読み直し・同じゴーストへの切り替え・「呼ぶ」・1 体の終了を始めても進む（操作ごとに 1 本・`held_start_is_dropped_so_the_operation_proceeds` ほか）。
+- `ghost_swap/operation_tests.rs`: 表示中のゴーストが自分の開始を持たれている状態で、着替え・読み直し・同じゴーストへの切り替え・「呼ぶ」・1 体の終了を始めても進む（操作ごとに 1 本・`held_start_is_dropped_so_the_*_proceeds` ほか）。
 - `ghost_swap/rebind_tests.rs`: shiori だけの読み直しの後も表示中のままで開始が通る（`reload_keeps_the_gate_bound_to_the_seat`）／起動に失敗した実行系の鍵が待ち行列に残らない（`failed_boot_leaves_no_key_behind`）。
 - `ghost_swap/boot_tests.rs`: 覚えた状態の起動で 1 体目が表示中・残りが隠れて起きる。
 - `ghost_swap/windows_tests.rs`: 隠した席の窓の全部に印が付く／スコープの窓が増えても隠れたまま／隠す時の出入りの知らせが SHIORI へ行かない／隠す時にバルーンが畳まれ、`OnBalloonTimeout`・`OnBalloonClose` が SHIORI へ行かない。

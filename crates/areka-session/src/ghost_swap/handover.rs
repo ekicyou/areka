@@ -176,7 +176,7 @@ pub(crate) fn forget_seat(world: &mut World, seat: GhostSeatId) {
 
 #[cfg(test)]
 #[path = "handover_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(test)]
 #[path = "handover_boot_tests.rs"]

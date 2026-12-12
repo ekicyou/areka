@@ -239,6 +239,20 @@ fn omitted_script_follows_the_displayed_seat_while_swapping() {
     );
 }
 
+/// 交代モードを切った後は、省いた宛先が普通のモードと同じ最も後の席へ戻る。
+#[test]
+fn omitted_script_returns_to_the_latest_seat_after_swapping_is_turned_off() {
+    let (mut world, actives, kanades) = two_seat_world();
+    areka_session::ghost_swap::install(&mut world);
+    let first = actives[0].seat;
+    areka_session::ghost_swap::enter_for_test(&mut world, first);
+    assert!(!areka_session::ghost_swap::toggle(&mut world, first));
+
+    let got = script_targets(&mut world, &actives, &kanades);
+
+    assert_eq!(got, vec![false, true]);
+}
+
 /// 表示中の席が起動中の一覧に無ければ、省いた宛先は今までと同じ最も後の席。
 #[test]
 fn omitted_script_falls_back_to_the_latest_when_the_displayed_seat_is_not_listed() {

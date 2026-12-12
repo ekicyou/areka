@@ -45,7 +45,11 @@ fn swapping<const N: usize>(extra: [&str; N]) -> (SwitchRig, GhostSeatId, [Ghost
     (rig, a, extra)
 }
 
-pub(super) fn ask(world: &mut World, seat: GhostSeatId, ghost: GhostSpec) -> SwitchVerdict {
+pub(in crate::ghost_swap) fn ask(
+    world: &mut World,
+    seat: GhostSeatId,
+    ghost: GhostSpec,
+) -> SwitchVerdict {
     let request = SwitchRequest {
         ghost,
         raise_event: true,
@@ -55,7 +59,7 @@ pub(super) fn ask(world: &mut World, seat: GhostSeatId, ghost: GhostSpec) -> Swi
     request_ghost_switch(world, seat, request)
 }
 
-pub(super) fn folder(name: &str) -> GhostSpec {
+pub(in crate::ghost_swap) fn folder(name: &str) -> GhostSpec {
     GhostSpec::Folder(name.to_owned())
 }
 
@@ -234,7 +238,11 @@ fn reservation_is_refused_with_its_reason() {
     assert!(refusals(&events).is_empty());
 }
 
-pub(super) fn call_for(world: &mut World, seat: GhostSeatId, ghost: GhostSpec) -> CallVerdict {
+pub(in crate::ghost_swap) fn call_for(
+    world: &mut World,
+    seat: GhostSeatId,
+    ghost: GhostSpec,
+) -> CallVerdict {
     let request = CallRequest {
         ghost,
         raise_event: true,

@@ -27,7 +27,7 @@ use crate::seat_closing::stop_tests::finish;
 use crate::seat_closing::{begin_app_ending, request_close, request_close_all};
 
 const BYE: (&str, &str) = ("OnCloseAll", r"\0bye\e");
-const FAREWELL: &[(&str, &str)] = &[BYE, ("OnClose", r"\0bye\e")];
+pub(super) const FAREWELL: &[(&str, &str)] = &[BYE, ("OnClose", r"\0bye\e")];
 
 /// 表示中の A・起動の台本を待たせて隠れている B・黙って隠れている C。
 fn three_ghosts() -> (SwitchRig, [GhostSeatId; 3]) {
@@ -51,7 +51,7 @@ fn three_ghosts() -> (SwitchRig, [GhostSeatId; 3]) {
 }
 
 /// 終わりの語（`OnCloseAll`・`OnClose`）の届いた並び。
-fn close_calls(rig: &SwitchRig, folder: &str) -> Vec<String> {
+pub(super) fn close_calls(rig: &SwitchRig, folder: &str) -> Vec<String> {
     let calls = rig.calls(folder).concat();
     let close = calls.iter().filter_map(|call| match call {
         RecordedCall::Get { id, .. } => Some(("GET", id)),
@@ -64,7 +64,7 @@ fn close_calls(rig: &SwitchRig, folder: &str) -> Vec<String> {
         .collect()
 }
 
-fn unloaded(rig: &SwitchRig, folder: &str) -> bool {
+pub(super) fn unloaded(rig: &SwitchRig, folder: &str) -> bool {
     let calls = rig.calls(folder).concat();
     calls.iter().any(|c| matches!(c, RecordedCall::Unload))
 }
@@ -81,7 +81,7 @@ fn counts(events: &[CapturedEvent]) -> Vec<[Option<String>; 2]> {
     named(events, "ghost_swap_suspended", ["dropped", "reason"])
 }
 
-fn closes(rx: &Receiver<KanadeMsg>) -> Vec<String> {
+pub(super) fn closes(rx: &Receiver<KanadeMsg>) -> Vec<String> {
     rx.try_iter()
         .filter_map(|msg| match msg {
             KanadeMsg::CloseRequest { reason } => Some(format!("{reason:?}")),
