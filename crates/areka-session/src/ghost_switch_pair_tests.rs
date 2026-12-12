@@ -731,15 +731,14 @@ fn special_names_leave_out_a_closing_hidden_ghost_while_swapping() {
             .iter()
             .find(|e| e.field_str("event") == Some("ghost_switch_resolved"))
             .and_then(|e| e.field("to").map(str::to_owned));
-        let stage = switch_in_flight(&rig.world, a).is_some();
-        if stage {
-            finish_switch(&mut rig, a);
+        if let Some(c) = crate::ghost_session::seat_running(&rig.world, "C", None) {
+            assert!(shut_down(&mut rig, c), "C を降ろせる");
         }
         shut_down_pair(&mut rig, a, b);
         (verdict, resolved)
     });
 
-    let to_c = (SwitchVerdict::Accepted, Some("C".to_owned()));
+    let to_c = (SwitchVerdict::DisplaySwitched, Some("C".to_owned()));
     assert_eq!(answers[..2], [to_c.clone(), to_c]);
     assert_eq!(answers[2], (SwitchVerdict::NotFound, None));
 }

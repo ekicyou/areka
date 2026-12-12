@@ -28,7 +28,7 @@ use super::*;
 use crate::body_systems::{BodySystems, NO_BODY};
 use crate::boot_resolve::boot_resolve_tests::events_named;
 use crate::boot_resolve::{BalloonDecision, BalloonRoute};
-use crate::ghost_call::{CallGap, CallInFlight, CallTarget, CallerFace};
+use crate::ghost_call::{CallGap, CallInFlight, CallPurpose, CallTarget, CallerFace};
 use crate::ghost_seat_extra::boot_extra_seat;
 use crate::ghost_seats_test_support::seat_for_test;
 use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
@@ -186,6 +186,7 @@ fn window(world: &World, seat: GhostSeatId, balloon: bool) -> Entity {
 
 fn call() -> CallInFlight {
     CallInFlight {
+        purpose: CallPurpose::Call,
         target: CallTarget {
             dir: "ghost/X".into(),
             folder: "X".into(),

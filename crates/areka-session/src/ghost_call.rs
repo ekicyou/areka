@@ -74,6 +74,24 @@ pub enum CallVerdict {
     NotDisplayed,
 }
 
+/// 相手を起こす用途。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CallPurpose {
+    /// 「他のゴーストを呼ぶ」。
+    Call,
+    /// 交代モードの間の、起きていない相手への切り替え（普通の起動のイベントで起こす）。
+    GhostSwap,
+}
+
+impl CallPurpose {
+    pub(crate) fn cause(self) -> SwitchCause {
+        match self {
+            Self::Call => SwitchCause::GhostCall,
+            Self::GhostSwap => SwitchCause::GhostSwitch,
+        }
+    }
+}
+
 /// 受け付けた時点の呼ぶ側。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CallerFace {
@@ -95,6 +113,7 @@ pub(crate) enum CallGap {
 
 /// 呼ぶ側の席の呼び出しの控え（1 席に 1 つ）。
 pub(crate) struct CallInFlight {
+    pub purpose: CallPurpose,
     pub target: CallTarget,
     pub caller: CallerFace,
     pub origin: ChangeOrigin,
@@ -138,7 +157,7 @@ pub(crate) fn request_ghost_call_with(
         return CallVerdict::NoContext;
     };
     let entries = read(&ctx.roots);
-    let Some(mut target) = resolve_call_target(world, caller, &req.ghost, &entries, pick) else {
+    let Some(target) = resolve_call_target(world, caller, &req.ghost, &entries, pick) else {
         return CallVerdict::NotFound;
     };
     if let Some(other) = seat_running(world, &target.folder, None) {
@@ -164,6 +183,18 @@ pub(crate) fn request_ghost_call_with(
         return CallVerdict::NotDisplayed;
     }
     let roots = ctx.roots.clone();
+    start_call(world, caller, target, req, CallPurpose::Call, &roots)
+}
+
+/// 決まった相手を起こす手順を始める（控えを置き、待つものが無ければその場で起こす）。
+pub(crate) fn start_call(
+    world: &mut World,
+    caller: GhostSeatId,
+    mut target: CallTarget,
+    req: CallRequest,
+    purpose: CallPurpose,
+    roots: &BasewareRoots,
+) -> CallVerdict {
     let Some((kanade, dir)) = world
         .get_non_send::<GhostSeats>()
         .and_then(|s| s.get(caller))
@@ -178,6 +209,7 @@ pub(crate) fn request_ghost_call_with(
         caller = %caller,
         ghost = seat_ghost_name(world, caller),
         to = %target.name,
+        purpose = ?purpose,
         raise_event = req.raise_event,
         origin = req.origin.as_ref_str(),
         "呼び出しを受け付けた"
@@ -219,7 +251,7 @@ pub(crate) fn request_ghost_call_with(
     let exe_dir = crate::roots::user_root::exe_dir();
     let copy = crate::switch_copy::start(
         crate::readonly::of(world),
-        &roots,
+        roots,
         exe_dir.as_deref(),
         &target.dir,
     );
@@ -227,6 +259,7 @@ pub(crate) fn request_ghost_call_with(
         world,
         caller,
         CallInFlight {
+            purpose,
             target,
             caller: caller_face,
             origin: req.origin,
@@ -234,7 +267,11 @@ pub(crate) fn request_ghost_call_with(
             copy,
         },
     );
-    crate::ghost_swap::drop_own_held(world, caller, "ghost_call");
+    let operation = match purpose {
+        CallPurpose::Call => "ghost_call",
+        CallPurpose::GhostSwap => "ghost_switch",
+    };
+    crate::ghost_swap::drop_own_held(world, caller, operation);
     if raise_event {
         return CallVerdict::Accepted;
     }
