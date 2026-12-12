@@ -323,6 +323,7 @@ impl AnimationTable {
                         }
                     },
                     // 純 `bind` は呼ばれるだけ。
+                    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#bind:1
                     Interval::Bind => Some(LoopTrigger::CallOnly),
                     // 純 `bind` と同じく呼ばれるだけ。
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#never:1

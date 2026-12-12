@@ -27,7 +27,7 @@
 
 「登場した版」は、その項目が正典で最初に現れた版である。カタログがその項目に版を 1 つも記録していないときは `—` と書いた——**66 項目**がこれに当たる。版が記録されているのは **71 項目**で、最も古いものが 2.3.53、最も新しいものが 2.8.52 である。カタログが 2 つ以上の版を記録している項目はこのページに 2 つあり（`element*` と `animation*.pattern*`）、どちらも最も古い版を採った。この選び方は台帳の冒頭に書いてある規則そのままである。
 
-「areka の状態」は台帳の状態をそのまま写したもので、語の意味は報告 `doc/ukadoc-coverage/report/assets.md` と同じである。このページの内訳は 実装済み 92・語彙のみ 10・縮退 5・別名 4・未対応 26 の合わせて 137 件で（台帳から数えた）、**対象外は 0 件、未分類も 0 件**である。実装済みの 92 件はどれもソース側（`crates/` の下）に正典 URL の 1 行を持ち、その 1 行を持つのはこの 92 件だけである。合成のしかたの語が `crates/areka-emo-compose/src/method.rs` に、間隔の語が `crates/areka-seriko/src/table.rs` の `AnimationTable::from_world` の振り分けに、それぞれの語を採る腕の上で並んでいる。
+「areka の状態」は台帳の状態をそのまま写したもので、語の意味は報告 `doc/ukadoc-coverage/report/assets.md` と同じである。このページの内訳は 実装済み 96・語彙のみ 9・縮退 5・別名 4・未対応 23 の合わせて 137 件で（台帳から数えた）、**対象外は 0 件、未分類も 0 件**である。実装済みの 96 件はどれもソース側（`crates/` の下）に正典 URL の 1 行を持ち、その 1 行を持つのはこの 96 件だけである。合成のしかたの語が `crates/areka-emo-compose/src/method.rs` に、間隔の語が `crates/areka-seriko/src/table.rs` の `AnimationTable::from_world` の振り分けに、それぞれの語を採る腕の上で並んでいる。
 
 | 項目 id | 見出し | 登場した版 | areka の状態 |
 | --- | --- | --- | --- |
@@ -51,7 +51,7 @@
 | `ukadoc:descript_shell_surfaces:balloon.offsetx_2c_5ea7_6a19:1` | `balloon.offsetx,座標` | — | 未対応 |
 | `ukadoc:descript_shell_surfaces:balloon.offsety_2c_5ea7_6a19:1` | `balloon.offsety,座標` | — | 未対応 |
 | `ukadoc:descript_shell_surfaces:base:1` | `base` | — | 実装済み |
-| `ukadoc:descript_shell_surfaces:bind:1` | `bind` | — | 語彙のみ |
+| `ukadoc:descript_shell_surfaces:bind:1` | `bind` | — | 実装済み |
 | `ukadoc:descript_shell_surfaces:bind:2` | `bind` | — | 別名 |
 | `ukadoc:descript_shell_surfaces:blend-add-fast:1` | `blend-add-fast` | `2.8.36` | 実装済み |
 | `ukadoc:descript_shell_surfaces:blend-add-glow-fast:1` | `blend-add-glow-fast` | `2.8.46` | 語彙のみ |
@@ -115,7 +115,7 @@
 | `ukadoc:descript_shell_surfaces:element_2a_2c_63cf_753b_30e1_30bd_30c3_30c9_2c_30d5_30a1_30a4_30eb_540d_2cX_5ea7_6a19_2cY_5ea7_6a19_28_2c_30aa_30d7_30b7:1` | `element*,描画メソッド,ファイル名,X座標,Y座標(,オプション...)` | `2.3.53` | 縮退 |
 | `ukadoc:descript_shell_surfaces:endtalk:1` | `endtalk` | `2.7.26` | 語彙のみ |
 | `ukadoc:descript_shell_surfaces:icon.rect_2c_59cb_70b9X_2c_59cb_70b9Y_2c_7d42_70b9X_2c_7d42_70b9Y:1` | `icon.rect,始点X,始点Y,終点X,終点Y` | `2.8.52` | 未対応 |
-| `ukadoc:descript_shell_surfaces:import_2c_30d5_30a1_30a4_30eb_540d_2c_30a6_30a8_30a4_30c8msec_2cX_2cY:1` | `import,ファイル名,ウエイトmsec,X,Y` | `2.7.50` | 未対応 |
+| `ukadoc:descript_shell_surfaces:import_2c_30d5_30a1_30a4_30eb_540d_2c_30a6_30a8_30a4_30c8msec_2cX_2cY:1` | `import,ファイル名,ウエイトmsec,X,Y` | `2.7.50` | 実装済み |
 | `ukadoc:descript_shell_surfaces:insert_2cID:1` | `insert,ID` | — | 実装済み |
 | `ukadoc:descript_shell_surfaces:interpolate:1` | `interpolate` | — | 実装済み |
 | `ukadoc:descript_shell_surfaces:kero.balloon.offsetx_2c_5ea7_6a19:1` | `kero.balloon.offsetx,座標` | — | 未対応 |
@@ -127,7 +127,7 @@
 | `ukadoc:descript_shell_surfaces:mouseup_2a_2c_5f53_305f_308a_5224_5b9aID_2c_30d5_30a1_30a4_30eb_540d:1` | `mouseup*,当たり判定ID,ファイル名` | — | 実装済み |
 | `ukadoc:descript_shell_surfaces:mousewheel_2a_2c_5f53_305f_308a_5224_5b9aID_2c_30d5_30a1_30a4_30eb_540d:1` | `mousewheel*,当たり判定ID,ファイル名` | — | 実装済み |
 | `ukadoc:descript_shell_surfaces:move:1` | `move` | — | 実装済み |
-| `ukadoc:descript_shell_surfaces:name_2c_5b9a_7fa9_540d:1` | `name,定義名` | `2.8.24` | 未対応 |
+| `ukadoc:descript_shell_surfaces:name_2c_5b9a_7fa9_540d:1` | `name,定義名` | `2.8.24` | 実装済み |
 | `ukadoc:descript_shell_surfaces:never:1` | `never` | — | 実装済み |
 | `ukadoc:descript_shell_surfaces:overlay-fast:1` | `overlay-fast` | `2.8.36` | 実装済み |
 | `ukadoc:descript_shell_surfaces:overlay:1` | `overlay` | — | 実装済み |
@@ -166,12 +166,12 @@
 | `ukadoc:descript_shell_surfaces:system_3atext:1` | `system:text` | — | 実装済み |
 | `ukadoc:descript_shell_surfaces:system_3await:1` | `system:wait` | — | 実装済み |
 | `ukadoc:descript_shell_surfaces:talk_2c_6570_5024:1` | `talk,数値` | — | 実装済み |
-| `ukadoc:descript_shell_surfaces:version_2c_2a:1` | `version,*` | — | 未対応 |
+| `ukadoc:descript_shell_surfaces:version_2c_2a:1` | `version,*` | — | 実装済み |
 | `ukadoc:descript_shell_surfaces:yen-e:1` | `yen-e` | — | 語彙のみ |
 
 ### 表に添える 4 つの注記
 
-**⑴ アニメーションを動かす間隔の語は 8 語で、`+` でつないだ組み合わせも動く（2026-09-20 に 2 語から 4 語へ、2026-10-06 に単独の `always` で 5 語へ、2026-10-10 に `runonce`・`periodic,数値`・`talk,数値` で 8 語へ増えた）。** `animation*.interval` の 2 つめの欄に書く語を、areka は 2 か所で扱う。読む側は `areka-parsers` の `shell::read_interval`（`crates/areka-parsers/src/shell/interval.rs`）で、単独の語では `bind`・`random`・`runonce`・`periodic`・`talk` の 5 語をそれぞれの値にし（`periodic` と `talk` は添えた数値が 1 以上の整数のときだけ）、それ以外の語（`sometimes`・`rarely`・`always`・`never` など）は綴りを保ったまま持ち上げる。`+` を含む欄は組み合わせとして読み、`bind`・`always`・`runonce`・`random`・`sometimes`・`rarely`・`periodic`・`talk` の範囲で語の順を問わずに値（`Interval::Combined`、ちょうど `bind+random,数値` だけは `Interval::BindRandom`）にする。範囲の外は `Interval::RefusedCombination` として元の綴りと理由を運ぶ。着せ替えが要るか・見えている間ずっと再生するか・着せ替えと抽選だけかは `Interval::needs_bind`・`Interval::is_always`・`Interval::is_bind_lottery` が答える。動かす側は `areka-seriko` の `AnimationTable::from_world` の中の振り分け（`crates/areka-seriko/src/table.rs` と `table_combination.rs`。行番号は書かず定義の名前で引く）で、ここで再生を動かすものとして採るのは、抽選で始める `random`・`bind+random`、`random,2`／`random,4` と同じ引き金へ読み替える `sometimes`・`rarely`、そのサーフェスを表示している間繰り返す `always`、サーフェスに切り替わった瞬間に 1 回の `runonce`、数値秒ごとの `periodic,数値`、数値分の文字が現れるごとの `talk,数値` の **8 つ**と、それらの語を `bind` や `runonce` とつないだ組み合わせである。`bind` を含む組み合わせは着せ替えが有効な間だけ動き、`runonce` を足したものは先に 1 回再生してからつないだ語の決まりで再生する。範囲の外の組み合わせは採らず、元の綴りと理由を添えた警告の段の記録を表を作るときに 1 回出す。比べ方はどれも小文字の完全一致で、`Sometimes` のような大文字混じりの綴りは当たらない。**単独の `bind` と `never` は自分では始まらない**——どちらも呼ばれるだけのもの（`LoopTrigger::CallOnly`）として表に載り、pattern定義の `start`・`alternativestart`・`parallelstart` で始まり、`stop` 系で止まる。どれにも当たらない単独の語（`yen-e` など）は採らずに控えめな段の記録を 1 行残して次へ進む。控えめな段は既定では見えない（前掲・`crates/areka-session/src/log_history.rs` の `init`）ので、`interval,yen-e` のように書いた宣言は、利用者から見ると何も起きずに終わる。数値が読めない `talk`・`periodic`（数値が無い・0・数字でない）は、採らずに警告の段の記録を出すので既定の水準で見える。表では `always`・`never`・`sometimes`・`rarely`・`runonce`・`periodic,数値`・`talk,数値` が「実装済み」、`bind` と `yen-e` が「語彙のみ」である。
+**⑴ アニメーションを動かす間隔の語は 8 語で、`+` でつないだ組み合わせも動く（2026-09-20 に 2 語から 4 語へ、2026-10-06 に単独の `always` で 5 語へ、2026-10-10 に `runonce`・`periodic,数値`・`talk,数値` で 8 語へ増えた）。** `animation*.interval` の 2 つめの欄に書く語を、areka は 2 か所で扱う。読む側は `areka-parsers` の `shell::read_interval`（`crates/areka-parsers/src/shell/interval.rs`）で、単独の語では `bind`・`random`・`runonce`・`periodic`・`talk` の 5 語をそれぞれの値にし（`periodic` と `talk` は添えた数値が 1 以上の整数のときだけ）、それ以外の語（`sometimes`・`rarely`・`always`・`never` など）は綴りを保ったまま持ち上げる。`+` を含む欄は組み合わせとして読み、`bind`・`always`・`runonce`・`random`・`sometimes`・`rarely`・`periodic`・`talk` の範囲で語の順を問わずに値（`Interval::Combined`、ちょうど `bind+random,数値` だけは `Interval::BindRandom`）にする。範囲の外は `Interval::RefusedCombination` として元の綴りと理由を運ぶ。着せ替えが要るか・見えている間ずっと再生するか・着せ替えと抽選だけかは `Interval::needs_bind`・`Interval::is_always`・`Interval::is_bind_lottery` が答える。動かす側は `areka-seriko` の `AnimationTable::from_world` の中の振り分け（`crates/areka-seriko/src/table.rs` と `table_combination.rs`。行番号は書かず定義の名前で引く）で、ここで再生を動かすものとして採るのは、抽選で始める `random`・`bind+random`、`random,2`／`random,4` と同じ引き金へ読み替える `sometimes`・`rarely`、そのサーフェスを表示している間繰り返す `always`、サーフェスに切り替わった瞬間に 1 回の `runonce`、数値秒ごとの `periodic,数値`、数値分の文字が現れるごとの `talk,数値` の **8 つ**と、それらの語を `bind` や `runonce` とつないだ組み合わせである。`bind` を含む組み合わせは着せ替えが有効な間だけ動き、`runonce` を足したものは先に 1 回再生してからつないだ語の決まりで再生する。範囲の外の組み合わせは採らず、元の綴りと理由を添えた警告の段の記録を表を作るときに 1 回出す。比べ方はどれも小文字の完全一致で、`Sometimes` のような大文字混じりの綴りは当たらない。**単独の `bind` と `never` は自分では始まらない**——どちらも呼ばれるだけのもの（`LoopTrigger::CallOnly`）として表に載り、pattern定義の `start`・`alternativestart`・`parallelstart` で始まり、`stop` 系で止まる。どれにも当たらない単独の語（`yen-e` など）は採らずに控えめな段の記録を 1 行残して次へ進む。控えめな段は既定では見えない（前掲・`crates/areka-session/src/log_history.rs` の `init`）ので、`interval,yen-e` のように書いた宣言は、利用者から見ると何も起きずに終わる。数値が読めない `talk`・`periodic`（数値が無い・0・数字でない）は、採らずに警告の段の記録を出すので既定の水準で見える。単独の `bind` はこれとは別に、着せ替えが有効な間、`areka-emo-compose` が pattern定義を静止の絵として重ねる。表では `bind`・`always`・`never`・`sometimes`・`rarely`・`runonce`・`periodic,数値`・`talk,数値` が「実装済み」、`yen-e` が「語彙のみ」である。
 
 **⑵ `bind+random` には正典の項目が無いので、表に行を作っていない。** `random` に `bind` をつないだこの綴りは、カタログの ukadoc 1,749 件のどの見出しにも無い（2026-09-06 に数え直して 0 件）。正典の文書を本文まで含めて検索しても当たらない（同日・0 件）。台帳に載る項目の数（542 件）とページ（24 ページ）は正典の側で決まっているので、areka だけが持つ綴りのために新しい行を作ることはしない。代わりに、つないだ語の `random,数値`（`ukadoc:descript_shell_surfaces:random_2c_6570_5024:1`）の備考に、この綴りも同じく駆動する旨を書いた。この注記がもう 1 つの置き場である。
 
@@ -183,7 +183,7 @@
 
 このページには見出しが `bind` の項目が 2 つある。**表では id で区別して別々の行に載せてあり、1 行にまとめていない。** 名前が同じでも別の機能なので、まとめると片方の状態が消える。
 
-- `ukadoc:descript_shell_surfaces:bind:1` — アニメーションを動かす間隔の語のほう。状態は語彙のみ（注記 ⑴）。
+- `ukadoc:descript_shell_surfaces:bind:1` — アニメーションを動かす間隔の語のほう。状態は実装済み（注記 ⑴）。
 - `ukadoc:descript_shell_surfaces:bind:2` — 絵の重ね方の語のほう。状態は別名で、`overlay` と同じ扱い（注記 ⑶）。
 
 名前で引くと取り違えるので、表でも台帳でも id で引く。同じ理由から、ソース側に置く正典 URL も id ごとに書いている。
