@@ -291,3 +291,96 @@
 ## 13. 設計の討議で決めたこと（2026-12-12）
 
 - **今の `bind+random,数値` の消えるコマも直す**（要件 8.2・8.1 の例外）。原因（`state.rs` の `drop_residual_frames`）も直す場所（`actor_bind.rs`・`looper_bind.rs`）も、新しい組み合わせの分と同じ。採らなかった案: 今のまま残す＝「着ているのに絵が無い」が続く。
+
+## 14. 実機の確かめ（2026-12-12・要件 9.3）
+
+結果: **合格**。着せ替えの切り替えに合わせて `bind+always` と `bind+runonce` の絵が始まり、消えた。動かさない組み合わせは何も描かず、`warn!` は起動 1 回に 1 行だった。areka の未対応のためにうまくいかなかった件は 0 件。
+
+### 14.1 走りの形
+
+- コードは `b560aebde`（debug 版）。走りは 1 本で、08:57:37〜08:58:18（協定世界時・以下同じ）の 41 秒。モニタの拡大率は 200%。
+- 検体: `emo2` を `target\sic\root\ghost\emo2` へ写して足した（元の `emo2` は変えていない）。`descript.txt` に `sakura.bindgroup1900.name,確かめ,くり返し`・`1901`＝`一度きり`・`1902`＝`断り` の 3 行、`surfaces.txt` の末尾に次の 1 つ。コマの 1800 はリボン、1700 は目の星で、どちらも `emo2` に在るサーフェス。
+
+```text
+surface.append1000
+{
+animation1900.interval,bind+always
+animation1900.pattern0,overlay,1800,0,-210,0
+animation1900.pattern1,overlay,1800,800,-210,60
+animation1900.pattern2,overlay,1800,800,-210,120
+animation1900.pattern3,overlay,1800,800,-210,0
+animation1901.interval,bind+runonce
+animation1901.pattern0,overlay,1800,0,100,0
+animation1901.pattern1,overlay,1800,1000,100,60
+animation1901.pattern2,overlay,1800,1000,100,120
+animation1902.interval,bind+always+random,4
+animation1902.pattern0,overlay,1700,0,0,60
+animation1902.pattern1,overlay,1700,800,0,120
+}
+```
+
+- 起動: `areka.exe --ghost <絶対パス>`。`AREKA_ROOT`・`AREKA_PROFILE_DIR`・`TEMP` は `target\sic` の下、`AREKA_MCP_PORT=9847`、`AREKA_NO_ALERT=1`、`AREKA_REACTOR_RUNTIME=absent`、`PASTA_DEBUG=0`、`AREKA_APP_SMOKE_EXIT_MS=150000`、`RUST_LOG=info,areka_seriko=trace,areka_emo_present=debug,areka_parsers=debug`。
+- 起動の台詞が終わってから、MCP の `sakurascript` で次の 1 本を送った（`\_w` の数はミリ秒。先の `check_script` は `OK:0 diagnostics`）。
+
+```text
+\0\s[1000]\![set,windowstate,stayontop]\_w[800]\![bind,確かめ,くり返し,1]\_w[4200]\![bind,確かめ,くり返し,0]\_w[1200]\![bind,確かめ,一度きり,1]\_w[3500]\![bind,確かめ,一度きり,0]\_w[1000]\![bind,確かめ,一度きり,1]\_w[1300]\![bind,確かめ,一度きり,0]\_w[1200]\![bind,確かめ,断り,1]\_w[1800]\![bind,確かめ,断り,0]\_w[500]\![set,windowstate,!stayontop]\e
+```
+
+- 絵は 2 通りで撮った。⑴ 画面の写し（ゴーストの窓の四角だけ・およそ 220 ミリ秒ごとに 77 枚）、⑵ MCP の `dump_surface`（およそ 0.9 秒ごとに 19 枚・透明つき）。画面の写しは、起動の台詞のバルーンが消えた後・最初の命令の前の 1 枚（`shots\0004-085800_809.png`）と比べた（`shots\0000-before.png` には起動のバルーンがまだ写っている）。`dump_surface` は `dumps\0000-before.png` と比べた。
+- `\-` で終わり、終了コードは 0。止めたプロセスは無い。`ERROR` と panic は 0 件。
+
+### 14.2 絵
+
+列は、画面の写しでその絵が初めて写った時刻。「始める前」は、14.1 の比べる元の 1 枚（⑴ は `0004-085800_809.png`、⑵ は `0000-before.png`）。⑵ の画素の差は、どの時点もリボンの四角 1 つだけ（体や顔の差は 0）。
+
+| 部品 | 時点 | 命令の適用 | 写った時刻 | 絵（原寸の左上・大きさ 50×81） |
+|---|---|---|---|---|
+| `bind+always` | 有効の直後 | 00.984 | 01.039 | 左の列の上（18,79） |
+| | 途中 | — | 01.929 | 左の列の中（18,139） |
+| | 途中 | — | 02.591 | 左の列の下（18,199） |
+| | 2 周目 | — | 03.492・04.398・05.069 | 上・中・下をもう一度 |
+| | 無効の後 | 05.234 | 05.290 | 何も無い。始める前と差 0 |
+| `bind+runonce` | 有効の直後 | 06.433 | 06.632 | 右の列の上（328,79） |
+| | 途中 | — | 07.511 | 右の列の中（328,139） |
+| | 1 回の終わりの後 | — | 08.402 から無効まで | 右の列の下（328,199）のまま残る |
+| | 無効の後 | 09.934 | 09.963 | 何も無い。始める前と差 0 |
+| | もう一度有効 | 10.883 | 11.101・11.995 | 上から始め直し、中へ進む |
+| | 再生の途中で無効 | 12.235 | 12.435 | 何も無い。始める前と差 0 |
+| `bind+always+random,4` | 有効の間（13.434〜15.233） | 13.434 | — | 何も描かない。始める前と差 0 |
+
+- 無効の間（`bind+always` を有効にする前を含む）に部品の絵が出た枚数は 0。
+- 窓の四角は走りの前後で同じ（1916,370,2880,1704）。この間の表示の更新 16 回も、外形はすべて 482×667 で変わらなかった。
+
+### 14.3 記録の抜き書き
+
+行の頭は 2026-12-12T08:の後ろ。対象の名前は省いた。
+
+```text
+57:39.495940Z  WARN seriko table: 動かさない interval の組み合わせゆえ非採録 surface_id=1000 animation_id=1902 vocab="bind+always+random,4" reason="`always` につなげるのは `bind` だけ"
+58:00.983913Z  INFO seriko: bind 適用 name="bind" scope=0 category=確かめ part=くり返し id=1900 on=true
+58:00.984481Z DEBUG seriko: loop 一番上の always の再生が生まれた scope="0" slot=Shell animation_id=1900
+58:05.234044Z  INFO seriko: bind 適用 name="bind" scope=0 category=確かめ part=くり返し id=1900 on=false
+58:05.234299Z  INFO seriko: loop bind から外れた ID の再生を停止（保持コマ除去・bindopt 7.3） scope="0" slot=Shell animation_id=1900
+58:06.433323Z  INFO seriko: bind 適用 name="bind" scope=0 category=確かめ part=一度きり id=1901 on=true
+58:06.433899Z  INFO seriko: trigger runonce を鳴らした（再生開始・先頭コマから・要件 2.1） scope="0" slot=Shell animation_id=1901 started_at=36674.5010606
+58:08.394556Z  INFO seriko: loop 末尾残留（最終コマ保持・再抽選対象へ・要件 4.4/9.4） scope="0" slot=Shell animation_id=1901
+58:09.933357Z  INFO seriko: bind から外れた ID の保持コマを除去（bindopt 7.1） scope=0 id=1901
+58:09.933766Z  INFO seriko: bind 適用 name="bind" scope=0 category=確かめ part=一度きり id=1901 on=false
+58:10.883454Z  INFO seriko: bind 適用 name="bind" scope=0 category=確かめ part=一度きり id=1901 on=true
+58:10.883984Z  INFO seriko: trigger runonce を鳴らした（再生開始・先頭コマから・要件 2.1） scope="0" slot=Shell animation_id=1901 started_at=36679.0010606
+58:12.235328Z  INFO seriko: bind 適用 name="bind" scope=0 category=確かめ part=一度きり id=1901 on=false
+58:12.235661Z  INFO seriko: loop bind から外れた ID の再生を停止（保持コマ除去・bindopt 7.3） scope="0" slot=Shell animation_id=1901
+58:13.433602Z  INFO seriko: bind 適用 name="bind" scope=0 category=確かめ part=断り id=1902 on=true
+58:15.232688Z  INFO seriko: bind 適用 name="bind" scope=0 category=確かめ part=断り id=1902 on=false
+```
+
+- `runonce を鳴らした` は、有効にした 2 回につき 1 行ずつの計 2 行。終わった後に残している間（08.39〜09.93）の鳴らし直しは 0 行。
+- 動かさない組み合わせの `warn!` は起動 1 回で 1 行。`断り` を有効・無効にしても増えない。記録全体の `WARN` は 4 行で、残りの 3 行は別の件（Windows App Runtime を在るものとしない指定・SHIORI v4 の読み取りの試し・バルーンの折り返しの基準）。
+
+### 14.4 窓の外形と、書き出しの外形の違い
+
+同じ検体で、実機の窓の外形は 482×667、オフラインの書き出しの下地は 692×687 だった。**この spec の漏れではなく、今からある 2 つの決まりの違い**である。
+
+- **窓の外形**は面ごとに求め、左上を原点に固定して右下だけを覚える。原点より左と上へはみ出す分は数えない（`crates/areka-emo-compose/src/plan_extent.rs` の 88 行の `merge` と 239〜245 行）。この決まりは分岐の元（`4de88e9f4`）から変わっておらず（差は、数える animation を選ぶ式だけ）、単独の `always`・純 `bind` も同じ所を通る。検体では、幅が 382＋100、高さが 547＋120 で、`bind+always` の全部の pattern の右と下が入っている（要件 7.3 のとおり）。
+- **書き出しの下地**はシェルの全部の面をまとめ、負の座標も切らない（`crates/areka-emo-compose/src/plan_bounds.rs` の `ShellBounds`・`crates/areka/src/offline_dump/render.rs` の `from_bounds`）。左へ 210 広く、高さの 687 は `surface0`（434×687）から来る。
+- 左の列のコマは横に -210 ずらしているが、リボンの絵の中身は原寸の 228〜278 に在るので、ずらした後も 18〜68 で窓の中に入る。切れた所は透明な余白だけで、14.2 の絵の証拠は欠けていない。
