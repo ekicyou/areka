@@ -46,6 +46,7 @@ pub(super) fn line_fades(
             _ => out.push(LineGlyphFade {
                 line,
                 glyphs: vec![glyph],
+                moving: Vec::new(),
             }),
         }
     }
@@ -91,7 +92,7 @@ impl TextLayerRuntime {
         balloon_places(self).any(|place| gated(&place)) || self.box_sites.keys().any(gated)
     }
 
-    /// 今までに届いた字を即座に不透明にする（[`TextLayerState::finish_fades`](crate::state::TextLayerState::finish_fades) へ渡す）。
+    /// 今までに届いた字を即座に不透明にして動きも止める（[`TextLayerState::finish_fades`](crate::state::TextLayerState::finish_fades) へ渡す）。
     pub fn finish_fades(&mut self) {
         self.state.finish_fades();
     }

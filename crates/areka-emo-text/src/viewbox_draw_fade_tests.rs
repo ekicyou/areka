@@ -70,7 +70,11 @@ fn draw_line(
 }
 
 fn fade_of(glyphs: Vec<(usize, f32)>) -> Vec<LineGlyphFade> {
-    vec![LineGlyphFade { line: 0, glyphs }]
+    vec![LineGlyphFade {
+        line: 0,
+        glyphs,
+        moving: Vec::new(),
+    }]
 }
 
 /// 同じ不透明度の字は 1 本の見分けの筆を共にし、差した字の境で下線が割れる。薄れている途中の字の無い行は筆を持たない。
@@ -208,7 +212,7 @@ fn record_fading(
         .collect();
     let size = physical(IMAGE, k);
     let mut spec = collect_lines(canvas, k, &overhangs, 0, MODE, size).swap_remove(0);
-    spec.key.set_fade(LineFade::new(&fades));
+    spec.key.set_fade(LineFade::new(&fades, &[]));
     exec.set_line_fades(fade_of(fades));
     let input = LineInput {
         canvas,

@@ -625,7 +625,7 @@ enum Kind {
 fn varying_spec(kind: Kind, frame: usize) -> LineSpec {
     let mut spec = plain_spec(WritingMode::HorizontalTb, 0);
     let mut resident = resident(0.0);
-    let fading = LineFade::new(&[(2, 0.1 + 0.1 * frame as f32)]);
+    let fading = LineFade::new(&[(2, 0.1 + 0.1 * frame as f32)], &[]);
     match kind {
         Kind::RevealFade => spec.key.set_fade(fading),
         Kind::HoverBand => {

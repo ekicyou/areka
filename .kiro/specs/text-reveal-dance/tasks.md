@@ -53,7 +53,7 @@
   - _Dispatch: standard — 判定と期限の組み直し_
   - _Requirements: 1.2, 3.1, 3.2, 3.4, 4.2, 4.7, 4.12, 5.2, 5.3, 9.1, 9.2, 9.3, 9.4, 13.3_
 
-- [ ] 2.4 行の途中の字に「動いている字の並び」を、行の鍵に切り抜きの欄を足す
+- [x] 2.4 行の途中の字に「動いている字の並び」を、行の鍵に切り抜きの欄を足す
   - 1 行の途中の字を、薄れているだけの字の組（今のまま）と、1 字ずつ姿（image px のずれ・度・中心）を持つ動いている字に分ける
   - 絵を使い回せるかは、行の中身と、組の分け方と、動いている字の番号の並びだけで決め、姿と濃さの値を見ない。切り抜きの欄は鍵の比べに入れ、絵の使い回しの比べには入れない
   - 姿だけが違えば「鍵は違うが同じ絵」、番号の並びが違えば「違う絵」、切り抜きだけが違えば「鍵は違うが同じ絵」、どちらも無ければ今の鍵と等しいことのテストが緑
@@ -243,3 +243,5 @@
 - 2.2 の較正: `text_scroll_out` に `parse_reveal` を呼ばせる → `motions_are_unreadable_and_warn_once_without_being_offered` が赤。キー・押し出し・台本の警告 3 つを外す → `resolve_warns_once_about_an_unreadable_motion_and_names_the_motions`・`resolve_warns_once_with_the_value_and_falls_back_to_instant`・`invalid_values_warn_once_with_key_and_value`・`motions_are_unreadable_and_warn_once_without_being_offered`・`bad_arguments_keep_the_directive_and_warn_once`・`unreadable_motions_keep_the_directive_and_warn_once_with_the_arguments` が赤。
 - 2.3 の較正: 途中の判定を「不透明度 < 1」に戻す → `a_glyph_is_in_progress_until_the_longer_length_ends`・`finish_fades_stops_motions_of_arrived_glyphs_only`・`moving_glyphs_come_in_order_with_their_own_elapsed_time` が赤。期限に 300ms を足す → `modes_without_a_motion_keep_the_search_range_and_the_glyphs_of_the_fade_alone` が赤。
 - 2.3 の申し送り: `line_fades` は 3.1 まで、不透明度 1 の字を除いている（3.1 が外す）。`FadingGlyph::motion` は動きが終わると `None` になるので、動いている字と薄れているだけの字は `motion.is_some()` で分ける。`has_motion` の `expect(dead_code)` は 6.1 が外す。
+- 2.4 の較正: 使い回しの比べに姿を入れる → `only_the_pose_or_opacity_of_moving_glyphs_differs_so_the_pictures_are_shared`、番号の並びを見ない → `different_moving_glyph_numbers_need_other_pictures`、切り抜きを使い回しの比べに入れる／鍵に入れない → `only_the_clip_differs_so_the_key_differs_but_the_pictures_are_shared`、途中の字が無くても欄を作る → `a_line_without_fading_glyphs_keeps_todays_key`、並べ替えを外す → `moving_glyphs_are_kept_one_by_one_in_glyph_order_beside_the_groups` が赤。
+- 2.4 の申し送り: 姿は f32 で比べるので NaN を渡すと毎フレーム記録し直す（3.1 は有限の値だけ渡す）。`LineFade::moving()` の `expect(dead_code)` は 4.2、`LineKey::set_clip()` のは 6.3 が外す（切り抜きの読み口も 6.3 が足す）。

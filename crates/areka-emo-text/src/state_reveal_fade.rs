@@ -173,7 +173,7 @@ impl TextLayerState {
         }
     }
 
-    /// 今までに届いた全部の場所の字を、現れた時点で完全に不透明にする（進める働きの口）。
+    /// 今までに届いた全部の場所の字を、現れた時点で完全に不透明で動かない字にする（進める働きの口）。
     pub fn finish_fades(&mut self) {
         for state in self.actors.values_mut() {
             state.reveal.fades.opaque_until = state.reveal.times.len();

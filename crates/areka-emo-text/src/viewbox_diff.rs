@@ -43,8 +43,10 @@ pub(crate) struct LineKey {
     pub(super) k_bits: u32,
     /// 下線を面の内側へ寄せうる行の、その回の面の範囲（寄せの答えが変われば記録し直す）。
     pub(super) pull: Option<(u32, u32)>,
-    /// 薄れている途中の字（操作は `viewbox_fade.rs`）。
+    /// 途中の字（操作は `viewbox_fade.rs`）。
     pub(super) fade: Option<LineFade>,
+    /// 落ち着いた字を切り抜く矩形（行の範囲の座標）。
+    pub(super) clip: Option<PxRect>,
 }
 
 impl LineKey {
@@ -58,12 +60,19 @@ impl LineKey {
             k_bits: k.to_bits(),
             pull: None,
             fade: None,
+            clip: None,
         }
     }
 
     /// 下線の寄せの答え（[`crate::underline::pull_window`]）を鍵に入れる。
     pub(crate) fn set_pull(&mut self, pull: Option<(u32, u32)>) {
         self.pull = pull;
+    }
+
+    /// 落ち着いた字を切り抜く矩形を鍵に入れる。
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) fn set_clip(&mut self, clip: Option<PxRect>) {
+        self.clip = clip;
     }
 }
 

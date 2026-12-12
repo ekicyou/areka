@@ -109,7 +109,7 @@ impl ViewboxExecutor {
                 .line_fades
                 .iter()
                 .find(|f| f.line == spec.index)
-                .and_then(|f| LineFade::new(&f.glyphs));
+                .and_then(|f| LineFade::new(&f.glyphs, &f.moving));
             spec.key.set_fade(fade);
         }
     }
@@ -144,7 +144,7 @@ impl ViewboxExecutor {
             .line_fades
             .iter()
             .find(|f| f.line == index)
-            .and_then(|f| LineFade::new(&f.glyphs))
+            .and_then(|f| LineFade::new(&f.glyphs, &f.moving))
         else {
             return Ok(Default::default());
         };
