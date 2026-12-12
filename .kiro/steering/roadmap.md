@@ -1036,7 +1036,7 @@ Opus
 - **版と取り方**: 目標は v0.4.5。v0.4.0 は遅らせず、v0.4.0 のウェーブの空いた席に割り込みで入れていき、v0.4.0 を公開したら本線にする。
 - **ウェーブの見立て**: 働きの依存は 4 段、触るファイルの重なりまで見ると 5 ウェーブ＝① `dola-keyframe-playback`・`element-transform-draw` → ② `keyframe-definition`・`surface-overflow-draw` → ③ `element-keyframe-motion` → ④ `element-keyframe-image`・`keyframe-script-control` → ⑤ `balloon-window-keyframe`。`keyframe-definition` と `element-transform-draw` は element のオプションの読み手（`element_options.rs`）と合成の型（`fold.rs`・`normalized.rs`）を分け合うので同じウェーブに置かない。①②の 4 本が割り込みの候補＝`dola-keyframe-playback` は areka のクレートに触らないのでいつでも、`element-transform-draw` は `seriko-interval-combinations`（合成の計画）の後、`surface-overflow-draw` は `window-snap` の後、`keyframe-definition` は `seriko-animation-options`（シェルの読み手）と重ならない席。重なりは棚卸で測り直す。
 - **共有の継ぎ目**: ① 計画の項に element の身元を足す（`element-transform-draw` が作り、動かす側が使う）② 「見た目の大きさ」と「立つ大きさ」を分ける口（`surface-overflow-draw`）③ 台本を待たせる区切り（`keyframe-script-control` と `window-timed-directives` の先に着いた方）④ `animation*.name` の読み取り（`keyframe-definition` と `seriko-script-triggers` の先に着いた方）⑤ 値と単位の読み手（シェルと台本で 1 つ）。
-- **後の段（起票しない）**: 字に作者のキーフレームを当てる（`text-reveal-dance` の書き方の整理と一緒に）・曲線に沿った移動（CSS の `offset-path`）・2 枚の絵を溶かして替える（`cross-fade()`）・色と明るさ・音・3 次元の回転・正典の `--source`。
+- **後の段（起票しない）**: 字に作者のキーフレームを当てる（`text-reveal-dance` の書き方の整理と一緒に）・曲線に沿った移動（`offset-distance` と `offset-path`。書き方は正本で決定済み・待つ物は `element-keyframe-motion`）・2 枚の絵を溶かして替える（`cross-fade()`）・色と明るさ・音・3 次元の回転・正典の `--source`。
 - **採らない方向**: surfaces.txt の pattern のコマの間をつなぐ／Windows のアニメーションの仕組み（WAM はシングルスレッドでしか使えない）／往復と逆再生の語／表示の ON/OFF の語。
 
 #### Existing Spec Updates

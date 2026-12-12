@@ -26,7 +26,7 @@
 
 ## Scope
 
-- **In**: `keyframe.*` ブレスの読み取り・2 章の全部の行・3 章の 13 個の `target` の値と単位・点の並べ替えと後勝ち・`default`・CSS の形（dola の読み手を使う）・合成と循環・`hop` と `swing`・element の行の `--name`・`--keyframe`・`--transform-origin`・再生のオプション（効く範囲の決まり）・`animation*.keyframe`・`animation*.transform-origin`・`animation*.name`（`seriko-script-triggers` が先に読んでいなければ）・固有名の重なり・7 章の記録・`NormalizedElement` と面の型への受け渡し・`doc/COMPAT_ARCHITECTURE.md` §8 の行・決定論のテスト。
+- **In**: `keyframe.*` ブレスの読み取り・2 章の全部の行・3 章の 13 個の `target` の値と単位（`offset-distance` と `offset-path` は書き方だけ決まっていて作るのは後の段。ここでは「まだ使えない」と記録する）・点の並べ替えと後勝ち・`default`・CSS の形（dola の読み手を使う）・合成と循環・`hop` と `swing`・element の行の `--name`・`--keyframe`・`--transform-origin`・再生のオプション（効く範囲の決まり）・`animation*.keyframe`・`animation*.transform-origin`・`animation*.name`（`seriko-script-triggers` が先に読んでいなければ）・固有名の重なり・7 章の記録・`NormalizedElement` と面の型への受け渡し・`doc/COMPAT_ARCHITECTURE.md` §8 の行・決定論のテスト。
 - **Out**: 動かすこと・描くこと・画像の読み込み・台本の命令・台本の引数の読み。ただし、値と再生のオプションの読み手は、台本の側（`keyframe-script-control`）からも呼べる形に置く。
 
 ## Boundary Candidates
