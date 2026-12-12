@@ -186,7 +186,7 @@ crates/areka/tests/reactor_real_run/
 
 **行数**: いちばん増える `menu/trigger.rs`（640）・`reactor_thread/mod.rs`（433）・`foundation.rs`（299）も、足した後 750 行を越えない見込み。
 
-**同じウェーブとの重なり**: `dist/README.txt` と `menu/mod.rs` は `resident-ghost-rotation` と重なる（別々の行・後に着地する側が取り込む）。C42 の表の ⑥ に無くて触るもの——`crates/areka-ghost/src/catalog.rs`・`crates/tool-bindings/src/areka.txt`・`crates/tool-bindings/src/areka.dev.txt`・`crates/areka/src/bindings.rs`・`crates/areka/tests/support/bindings.rs`・`crates/areka/tests/reactor_real_run*`・`crates/areka/icon/README.md`・`README.md`——は、ほかの 5 本の列に無い。`doc/ukadoc-coverage/ledger/assets.toml` は `seriko-interval-combinations` も別の行を直し、そこから作る報告は後に着地する側が作り直す。`doc/COMPAT_ARCHITECTURE.md` は表の行を足すだけで、ほかの spec も別の行を足しうる。`dist/README.txt` はタグ `v0.3.0` の後に書く。
+**同じウェーブとの重なり**: `dist/README.txt` と `menu/mod.rs` は `resident-ghost-rotation` と重なる（別々の行・先に着地するのは `resident-ghost-rotation` で、この spec が取り込む。メニューの枠が 1 つ増え、枠の数を固定するテストと説明書のメニューの項目数も相手が替える）。`menu/captions.rs` にも相手が文言の行を足す。C42 の表の ⑥ に無くて触るもの——`crates/areka-ghost/src/catalog.rs`・`crates/tool-bindings/src/areka.txt`・`crates/tool-bindings/src/areka.dev.txt`・`crates/areka/src/bindings.rs`・`crates/areka/tests/support/bindings.rs`・`crates/areka/tests/reactor_real_run*`・`crates/areka/icon/README.md`・`README.md`——は、ほかの 5 本の列に無い。`doc/ukadoc-coverage/ledger/assets.toml` は `seriko-interval-combinations` も別の行を直し、そこから作る報告は後に着地する側が作り直す。`doc/COMPAT_ARCHITECTURE.md` は表の行を足すだけで、ほかの spec も別の行を足しうる。`dist/README.txt` はタグ `v0.3.0` の後に書く。
 
 ## System Flows
 

@@ -2,7 +2,7 @@
 
 ## 進め方の決まり（この spec の中だけ）
 - `Cargo.toml`・`Cargo.lock`・`crates/areka/src/{main.rs,taskbar_button.rs,mcp/resolve.rs}`・`areka-session` の終了の判定（`seat_closing`・`app_exit`）に触らない。依存のクレートを足さず、上流の `windows-reactor` を改造しない。触らないと組めないと分かったら止めて知らせる。
-- `crates/areka/src/menu/mod.rs` は、module の行と頭の説明の 1 行と、`register_menu_poll` の 1 行だけを足す（同じウェーブの `resident-ghost-rotation` がこの後に同じファイルへ書く）。
+- `crates/areka/src/menu/mod.rs` は、module の行と頭の説明の 1 行と、`register_menu_poll` の 1 行だけを足す。同じファイルへは `resident-ghost-rotation` が先に書く（枠 `Frame::GhostSwap` と並びの数）。メニューのファイルと `dist/README.txt` に書く前に、その着地を確かめて `main` を取り込み、相手の行・枠の数を固定するテスト・説明書のメニューの項目数はそのまま残す。まだ着地していなければ、重ならないタスクを先に進める。
 - 3 は、設計がまだ測っていない「右クリックを受けた時点で前面を取れるか」と「メニューの開く位置」を、メニューの結線（5）より前に実機で確かめる段。満たせなければ 5 へ進まずに止めて開発者へ戻す。4.1〜4.3 は 3 の答えで形が変わらないので、3 を待たずに進めてよい（4.4 は、席のアイコンが 3 の走りに混ざらないよう 3 の後）。
 - 実機の走りは排他テストの机を短く取って行い（1 回は 10 分の内）、生成物・検体・一時のフォルダ（子の `TEMP`／`TMP` を含む）は作業木の `target\` の下にだけ置く。環境変数 `AREKA_REACTOR_REAL_RUN` が無ければ即 return し、全体テストでは通知領域に何も出さない。止めてよいのは自分が起こしたプロセスだけ。
 - 試験は実装の隣の兄弟のファイル（`*_tests.rs`）に置き、登録の拒み・時間切れ・立ち上げ直しは代役で起こす（本物の通知領域に頼らない）。コードと試験の名に `.kiro`・要件の番号・タスクの番号を書かない。1 ファイルは 1,000 行の内（`menu/trigger_flow_tests.rs` は 936 行なので行を増やさない）。
