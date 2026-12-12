@@ -18,7 +18,7 @@
 
 - 単独の語の動きと記録を変えること。新しい語（`yen-e`・`hover` など）を足すこと。
 - 始める語の時刻の決まり・外形の求め方・`animation*.option` の `+` を変えること。
-- 今の `bind+random,数値` の癖（部品が見えない間に着け直しても時計が続く・バルーンの面の抽選がシェルの着せ替えを見る）を直すこと。要件 6.6・6.7・8.1 が「変えない」と決めている。
+- 今の `bind+random,数値` の癖（部品が見えない間に着け直しても時計が続く）を直すこと。要件 6.6・8.1 が「変えない」と決めている。
 
 ## Boundary Commitments
 
@@ -107,8 +107,8 @@ crates/areka-emo-compose/src/
 └── combination_tests.rs              # 組み合わせの静止の絵・外形・部品の辺・base の読み替え
 crates/areka-seriko/src/
 ├── table_combination.rs              # table.rs の子: 組み合わせを引き金と印へ写す・採らない理由の文と warn
-├── table_combination_tests.rs        # 記録の件数と欄・採る採らない・バルーン
-├── looper_bind.rs                    # looper.rs の子: note_binds・note_dressed・始め直しの後始末
+├── table_combination_tests.rs        # 記録の件数と欄・採る採らない
+├── looper_bind.rs                    # looper.rs の子: note_binds・note_dressed・始め直しの後始末・途中で消えたコマの戻し
 ├── looper_bind_tests.rs              # 一番上の着せ替えの切り替え
 ├── parts_drop.rs                     # parts.rs の子: Gate・gate・Transient・捨てる処理（移すだけ＋始め直し）
 └── parts_bind_tests.rs               # 部品の着せ替えの切り替え
@@ -127,14 +127,13 @@ crates/areka-seriko/src/
 | `crates/areka-emo-compose/src/plan.rs`・`plan_extent.rs`・`nesting.rs`・`nesting_step.rs`・`import.rs`・`fold.rs`・`lib.rs` | 見分けを `Interval` のメソッドに替える（下の表）。`is_bind_interval`・`is_always_interval` は消す | 3.2, 7.1〜7.5 |
 | `crates/areka-emo-compose/src/plan_always_tests.rs`・`nesting_film_tests.rs`・`nesting_visible_tests.rs` | 新しい決まりへ直し、動かない例を要件 2 のものへ替える | 9.2 |
 | `crates/areka-emo-compose/tests/fixtures/animated-playback/README.md`・`shell/surfaces.txt` | surface11 の説明を「着せ替えが有効な間だけ動く」へ直す。動かさない組み合わせの例は検体に足さず、テストの中の文字列で持つ（この検体は複数のクレートのテストが借りていて、記録の件数が変わりうるため） | 9.2 |
-| `crates/areka-seriko/src/table.rs`・`table_import.rs` | `LoopAnimation` に印 2 つ、`AnimationTable` に `has_bound`、バルーン用の入口 | 1.6, 2.4〜2.7, 6.7 |
+| `crates/areka-seriko/src/table.rs`・`table_import.rs` | `LoopAnimation` に印 2 つ、`AnimationTable` に `has_bound` | 1.6, 2.4〜2.7 |
 | `crates/areka-seriko/src/trigger.rs` | 起点の関数・`BindOn`・先の 1 回の判定・文字の数えの起点 | 4.1, 4.2, 4.4〜4.6, 5.1〜5.5 |
 | `crates/areka-seriko/src/looper.rs`・`looper_refresh.rs`・`looper_trigger.rs`・`looper_play.rs`・`looper_calls.rs` | 一番上の着せ替えの門・控えを呼ぶ場所 | 3.1〜3.6, 4.*, 5.*, 6.1〜6.5, 8.2 |
 | `crates/areka-seriko/src/parts.rs`・`parts_refresh.rs`・`parts_trigger.rs`・`parts_walk.rs` | 部品の着せ替えの門・起点 | 3.*, 4.*, 5.3, 5.4, 6.1, 6.6 |
-| `crates/areka-seriko/src/actor_bind.rs` | 全部のパーツを当てた後に `note_dressed` を 1 行呼ぶ | 4.1, 6.2, 6.3, 6.6 |
-| `crates/areka-seriko/src/settle.rs` | 長さを数える animation の条件 | 7.6 |
+| `crates/areka-seriko/src/actor_bind.rs` | 当てる前の絵と集合を控え、全部のパーツを当てた後に `note_dressed` を呼ぶ | 4.1, 4.2, 4.8, 6.2, 6.3, 6.6 |
+| `crates/areka-seriko/src/settle.rs` | 長さを数える animation の条件・書き出しの表の写しで先の 1 回だけを鳴らす | 7.6 |
 | `crates/areka-seriko/src/` の `table_always_tests.rs`・`table_interval_words_tests.rs`・`table_trigger_tests.rs`・`settle_tests.rs`・`lib_test_support.rs` と、`LoopAnimation` を直に組むテスト 10 本 | 新しい決まりと新しい欄への追従 | 9.1, 9.2 |
-| `crates/areka-runtime/src/assets.rs` | バルーンの表をバルーン用の入口で組む（1 行） | 6.7 |
 | `crates/areka/src/offline_dump/render_tests.rs` | `settle_time` の引数の追従（本体の `render.rs` は `settle_surface` だけを呼ぶので変わらない） | 7.6 |
 | `doc/ukadoc-coverage/ledger/assets.toml` と `doc/ukadoc-coverage/report/` | 台帳の行を直し、報告は `cargo run -p ukadoc-survey -- report`・`report-summary` で作り直す | 9.4, 9.5 |
 | `doc/COMPAT_ARCHITECTURE.md` | §8 の決めと出どころ | 9.6 |
@@ -152,8 +151,10 @@ sequenceDiagram
     participant Out as Show
     Cue->>Arm: fire_time
     Arm->>Run: catch_up 合図の時刻まで今の着せ替えで進める
+    Arm->>Arm: 今の絵と有効な集合を控える
     Arm->>State: 全部のパーツを当てる
     Arm->>Run: note_dressed 有効になった番号に時刻を付け古い印を捨てる
+    Run->>State: 前後とも有効な番号の消えたコマを戻す
     Arm->>Run: refresh 合図の時刻
     Run->>Run: 外れた番号の再生を止める
     Run->>Run: 有効になった番号を合図の時刻で始める
@@ -204,13 +205,13 @@ sequenceDiagram
 | 3.5 | 切り替えは単独の `always` と同じ | TopPlayback, PartPlayback | 今の経路 | — |
 | 3.6 | `stop` の後の入れ直し | BindClock | 止めた印を捨てる | — |
 | 4.1 | `bind+runonce` | StartJudge, BindClock | `Armed::origin` | 起点 |
-| 4.2 | 二重の有効化で始め直さない | BindClock | 既に在る番号は書き換えない | — |
+| 4.2 | 二重の有効化で始め直さず絵も残す | BindClock | 既に在る番号は書き換えない・消えたコマを戻す | 入れ替え |
 | 4.3 | 抽選の組み合わせ | TopPlayback, PartPlayback | 抽選の前の門 | 起点 |
 | 4.4 | `bind+periodic` | StartJudge | `Armed::origin` | 起点 |
 | 4.5 | `bind+talk` | StartJudge, BindClock | `BindOn::counted`, `TalkWindow::since` | 起点 |
 | 4.6 | 無効の間は始めず・引かず・ためない | StartJudge, TopPlayback, PartPlayback | `origin` が `None` | 起点 |
 | 4.7 | 無効で止めて消す | TopPlayback, PartPlayback | `advance_top_plays`, `gate` | 入れ替え |
-| 4.8 | 最後のコマを残す | TopPlayback, PartPlayback | 今の末尾の保持 | — |
+| 4.8 | 最後のコマを残す | TopPlayback, PartPlayback, BindClock | 今の末尾の保持・消えたコマを戻す | 入れ替え |
 | 4.9 | 待ちが効く | TableCombination, ComposeRules | 始める語の引き金・静止の手順は純 `bind` だけ | — |
 | 5.1 | 1 回の後に抽選 | StartJudge | `once_first` | 起点 |
 | 5.2 | 1 回の後にほかの語 | StartJudge | `once_first` | 起点 |
@@ -223,7 +224,6 @@ sequenceDiagram
 | 6.4 | 既定で有効な着せ替え | BindClock | 最初の評価の時刻を付ける | — |
 | 6.5 | スコープごと | BindClock | 控えの鍵はスコープ | — |
 | 6.6 | 見えない間の付け外し | BindClock, PartPlayback | 新しく有効になった番号の後始末 | — |
-| 6.7 | バルーンのサーフェス | BalloonTable | `from_balloon_world` | — |
 | 7.1 | 再生していない間は描かない | ComposeRules | `needs_bind` かつ純 `bind` でない | — |
 | 7.2 | 外形が変わらない | ComposeRules | 外形は着せ替えとコマを読まない | — |
 | 7.3 | `bind+always` の外形 | ComposeRules | `is_bind_lottery` が偽 | — |
@@ -249,8 +249,7 @@ sequenceDiagram
 | AtlasRule | `areka-emo-atlas/src/manifest.rs` | 着せ替えの絵の読み込みの警告 | 7.5 | IntervalKind (P0) | — |
 | ComposeRules | `areka-emo-compose/src/` の 6 ファイル | 静止の絵・外形・部品の辺 | 2.4, 2.6, 3.2, 4.9, 7.1〜7.5 | IntervalKind (P0) | — |
 | TableCombination | `areka-seriko/src/table.rs`・`table_combination.rs` | 引き金と印へ写す・記録 | 1.1, 1.6, 2.1〜2.7, 4.9, 5.5 | IntervalReader (P0) | Service |
-| BalloonTable | `table.rs`・`areka-runtime/src/assets.rs` | バルーンの `bind` の組み合わせを採らない | 6.7 | TableCombination (P0) | Service |
-| BindClock | `areka-seriko/src/looper_bind.rs`・`actor_bind.rs` | 有効になった時刻の控えと始め直し | 3.3, 3.6, 4.1, 4.2, 4.5, 6.* | TableCombination (P0) | State |
+| BindClock | `areka-seriko/src/looper_bind.rs`・`actor_bind.rs` | 有効になった時刻の控えと始め直し | 3.3, 3.6, 4.1, 4.2, 4.5, 4.8, 6.* | TableCombination (P0) | State |
 | StartJudge | `areka-seriko/src/trigger.rs` | 起点と 3 語・先の 1 回の判定 | 4.1, 4.4〜4.6, 5.*, 6.1 | BindClock (P0) | Service |
 | TopPlayback | `areka-seriko/src/looper*.rs` | 一番上の門 | 3.*, 4.*, 5.3, 6.2, 6.3, 7.5, 8.* | StartJudge (P0) | — |
 | PartPlayback | `areka-seriko/src/parts*.rs` | 部品の門 | 3.*, 4.*, 5.3, 5.4, 6.*, 7.5, 8.* | StartJudge (P0) | — |
@@ -288,8 +287,8 @@ pub enum CombinationFault {
     AlwaysWithOther,
     NumberedWordsTwice,
     StartWordsTwice,
-    BadNumber,
     WordAfterNumber,
+    BadNumber,
 }
 
 impl Interval {
@@ -313,7 +312,7 @@ impl Interval {
 | 上のどれにも当たらない `+` | `RefusedCombination` |
 | `+` の無い語 | 今のまま。ただし `random`・`periodic`・`talk` の数値の欄が数として読めず `+` を含むときだけ `RefusedCombination`（`WordAfterNumber`） |
 
-理由は上の列挙の順に調べ、最初に当たった 1 つを載せる。`random,+5` は今も数として読めるので変わらない。数値を取る語が無い組み合わせは、後ろの欄を見ない。
+理由は上の列挙の順に調べ、最初に当たった 1 つを載せる（`bind+random,5+x` は「数値の後ろに語」と出る）。`random,+5` は今も数として読めるので変わらない。数値を取る語が無い組み合わせは、後ろの欄を見ない。
 
 **見分けの決まり**
 
@@ -339,6 +338,7 @@ impl Interval {
 | compose `plan.rs` コマの無い `always` の静止の絵 | `is_always_interval` | `is_always()` |
 | compose `plan_extent.rs` 数える animation | `bind` の種類か `always` | `needs_bind() \|\| is_always()` |
 | compose `plan_extent.rs` 全部の pattern か 1 つか | `always` か純 `Bind` なら全部 | `is_bind_lottery()` なら最小の 1 つ、ほかは全部 |
+| compose `nesting.rs` 着せ替えの番号を集める絞り（195 行の付近） | `is_bind_interval` | `needs_bind()` |
 | compose `nesting.rs` `bind_random_ids` | `BindRandom` だけ | 名前を `gated_bind_ids` に替え、`needs_bind()` かつ純 `Bind` でないもの全部 |
 | compose `nesting.rs` `always_rest` | `is_always_interval` | `is_always()` |
 | compose `nesting_step.rs` `always` の静止の辺 | 着せ替えを見ない | 番号が `gated_bind_ids` に在るなら有効なときだけ |
@@ -350,7 +350,7 @@ impl Interval {
 
 ### 再生の表
 
-#### TableCombination・BalloonTable
+#### TableCombination
 
 ```rust
 pub struct LoopAnimation {
@@ -372,7 +372,6 @@ impl LoopAnimation {
 
 impl AnimationTable {
     pub fn from_world(world: &EmoWorld) -> AnimationTable;
-    pub fn from_balloon_world(world: &EmoWorld, scope: u32) -> AnimationTable;
     /// `needs_bind` の animation を 1 本でも採ったか。
     pub(crate) fn has_bound(&self) -> bool;
 }
@@ -381,8 +380,8 @@ impl AnimationTable {
 - `Combined` は、`word` を今の変換へ渡して引き金を得てから印を付ける。`k == 0`・コマなし・待ちの合計 0 の `warn!` は今の文のまま通る（2.4）。待ちの合計が 0 の `bind+always` は表に載らず、静止の絵は合成が有効な間だけ描く。
 - `RefusedCombination` は採らず、`warn!`（欄: `surface_id`・`animation_id`・`vocab`・`reason`）を 1 行出す。`reason` は平らな日本語の文（例: 「数値を取る語が 2 つ以上在る」「`always` につなげるのは `bind` だけ」「数値は組み合わせの末尾に書く」）。
 - 採った組み合わせは `debug!` を 1 行（元の語と引き金）出す。`bind+random,数値` は新しい行を出さない（8.1）。
-- `from_balloon_world` は、`Combined` で `bind` を含むものを採らず、`warn!`（欄に `scope` を足す・理由は「バルーンのサーフェスは着せ替えを持たない」）を出す。`RefusedCombination` は共通の `warn!`。`bind+random,数値` は今のまま採る。
-- 記録は表を組む関数の中だけで出す。シェルの表は読み込み 1 回に 1 つ、バルーンの表はスコープごとに 1 つなので、2.5・6.7 の回数になる。
+- 記録は表を組む関数の中だけで出す。シェルの表は読み込み 1 回に 1 つなので、2.5 の回数になる。
+- バルーンの面の定義は areka が絵のファイル名から作る文（`areka-emo-present` の `synthetic_surfaces_txt`・element定義 1 行だけ）なので、バルーンの表に interval の語が来ることは無い。バルーン用の分岐は作らない。
 - `is_continuous()` は `has_bound()` でも真になる。着せ替えの変化が必ず `refresh` を通るようにするため（抽選だけの `bind+sometimes` でも無効にした更新で絵が消える）。
 - `trigger.is_word()` を見ている所（`top_kinds`・刻みと `refresh` の絞り・`arm_part`・`fire_part_triggers`・`judged_late`・`drop_transient_where`・`has_triggers` の集計）は、全部 `has_word()` に替える。
 
@@ -399,22 +398,30 @@ pub(crate) struct BindOn {
 pub(crate) type BindsOn = BTreeMap<u32, BindOn>;
 
 impl LoopRuntime {
+    /// 着せ替えを変える命令の前に呼ぶ: 今の絵と有効な集合の控え（要らない表なら `None`）。
+    pub(crate) fn before_dressing(&self, scope: &ActorKey, states: &ScopeStates) -> Option<BeforeDressing>;
+
     /// 着せ替えを変えた直後に呼ぶ。`at` は合図の時刻。面が隠れていてもよい。
-    pub(crate) fn note_dressed(&mut self, scope: &ActorKey, at: TimePoint, states: &ScopeStates);
+    /// 途中で消えたコマを戻したときは、戻した絵の指令を返す。
+    pub(crate) fn note_dressed(
+        &mut self, scope: &ActorKey, at: TimePoint,
+        before: Option<BeforeDressing>, states: &mut ScopeStates,
+    ) -> Option<DisplayCommand>;
 }
 ```
 
 **State Management**
 
 - 控えはスコープ → 番号 → `BindOn`。書くのは `looper_bind.rs` の 1 つの関数だけ。有効な番号の集合と比べ、外れた番号を消し、新しい番号に時刻を付ける。既に在る番号は書き換えない（4.2）。
-- 呼ぶ場所は 3 つ。① `on_bind` で全部のパーツを当てた後（合図の時刻）。② `refresh` の、面が見つかった直後（出来事の時刻）。③ 刻みの、面ごとの最初の判定の前（刻みの時刻）。②③ は、起動の既定とシェルの差し替えの後のため（6.4）。
-- ①②③ の新しい呼び出しは、表が `has_bound()` のときだけ通す。今の部品の経路の中の呼び出しはその場所に残す。組み合わせの無いシェルでは控えの時刻が 1 つも変わらない（8.1）。
+- 新しく書く場所は 2 つ。① `on_bind` で全部のパーツを当てた後（合図の時刻）。② `refresh` の、面が見つかった直後（出来事の時刻）。② は、起動の既定とシェルの差し替えの後のため（6.4・どちらも最初の `\s` か差し替えの `refresh` を通る）。刻みの頭には足さない。
+- **1 つの命令の途中で外れてまた入った番号**: 1 つしか選べないカテゴリで B が有効なとき、`\![bind,カテゴリ,,1]` はパーツを順に当てるので、B はいったん外れてまた入る。外れたときに `state.rs` の `drop_residual_frames` が B の残していたコマを取り除く。`note_dressed` は、命令の前後の両方で有効な `needs_bind` の番号について、`before` に在って今は無いコマを戻し、`commit_pattern` で書く（4.2・4.8）。戻したときの指令を `on_bind` の `last_changed` の代わりに使うので、`refresh` が何も返さないときも戻した絵が出る。`state.rs` は触らない。
+- ①② の新しい呼び出しは、表が `has_bound()` のときだけ通す。今の部品の経路の中の呼び出しはその場所に残す。組み合わせの無いシェルでは控えの時刻が 1 つも変わらない（8.1）。
 - **新しく有効になった番号の後始末**: その番号の `needs_bind` の animation についてだけ、止めた `always` の印・`runonce` の印・`periodic` の周（一番上と部品）・部品に残っている時計を捨てる。同じ番号でも `needs_bind` でない animation は触らない。再生中の時計を捨てたときは、着せ替えから外れて止めたときと同じ `info!` を残す。
-- シェルの差し替えとスコープの削除では、今の `stop_slot_kind`・`retain_scopes` が控えを捨てる。バルーンの面は控えを持たない。
+- シェルの差し替えとスコープの削除では、今の `stop_slot_kind`・`retain_scopes` が控えを捨てる。
 
 **Implementation Notes**
 
-- Integration: `actor_bind.rs` に足すのは 1 行。同じウェーブの `balloon-switch-missing-face` の持ち場ではない。
+- Integration: `actor_bind.rs` に足すのは、控えを取る 1 行と `note_dressed` を呼ぶ数行。同じウェーブの `balloon-switch-missing-face` の持ち場ではない。
 - Validation: 着せ替えを変える道が `on_bind` だけであることを、`apply_bind_directive` と `commit_bind` の呼び手の検索で確かめる。
 - Risks: 部品が見えていない間に付け外しすると、次の始まりは「見えた時刻と有効になった時刻の遅い方」になる（一番上のサーフェスと同じ読み）。
 
@@ -439,8 +446,8 @@ impl Armed {
 }
 ```
 
-- `once_first` の animation は、まだ 1 回を判定していなければ起点を先頭に入れ、続けてつないだ語の開始の時刻を入れる。`commit` は、1 回の印が無ければ印を付けて `Runonce` を返し、在ればつないだ語を返す。再生中なら印と周だけを進めて `None`（5.3）。
-- `log_fired` は `anim.trigger` でなく `commit` が返した語で文を選ぶ。先の 1 回は `runonce` と同じ `info!`、`talk` は `debug!` のまま。
+- `once_first` の animation は、まだ 1 回を判定していなければ起点を先頭に入れ、続けてつないだ語の開始の時刻を入れる。`commit` は、1 回の印が無ければ印を付けて `Runonce` を返し、在ればつないだ語を返す。`next_starts_into` の同じ時刻の重複を除く処理は、起点を入れた後に行う（起点へ丸めた `talk` の開始と先の 1 回が重なって、再生 1 つに記録が 2 行出るのを防ぐ）。再生中なら印と周だけを進めて `None`（5.3）。
+- `log_fired` は `anim.trigger` でなく `commit` が返した語で文を選ぶ。先の 1 回は `runonce` と同じ `info!`、`talk` は `debug!` のまま。終わりと停止の記録の水準は、今のまま引き金（つないだ語）で決まる。
 - **文字の数え（4.5）**: `TalkWindow` に `since`（その面が数え始めた時刻＝一番上の見え始め）を足す。数えの起点 `base` は、`on.at > since` なら `on.counted`、そうでなければ 0。区切りは `base + k × 数値` 文字目。`base = 0` で今の式と同じになるので、単独の `talk` は変わらない。部品も一番上の窓を借りるので同じ決まりになる。
 - 着せ替えの合図が直前の刻みより遅れて届いたとき、その刻みで数え終えた文字は「有効になる前」に入る。文字の列は数えた分を捨てているため。今の単独の `talk` が、遅れて届いた `\s` で持つ決まりと同じで、ずれは遅れた刻みの間に現れた文字の数まで。
 
@@ -471,10 +478,12 @@ pub fn settle_time(table: &AnimationTable, surface_id: u32, binds: &BindSet) -> 
 
 数えるのは、`runonce` か `once_first` を持ち、`dressed(binds)` が真の animation。先の 1 回の長さだけを数え、その後の抽選などは数えない。
 
+`settle_surface` は、回す表の写しの中で `once_first` の animation の引き金を `Runonce` だけに替える。書き出しの最後の刻みは 1 回の終わりの時刻ちょうどなので、替えないと、長さが周期のちょうど倍数の `runonce+periodic,数値` で次の周が始まり、最後のコマの絵が失われる。
+
 ### 台帳と文書
 
 - `assets.toml`: `always` を「実装済み」へ移す。`animation*.interval`・`runonce`・`periodic,数値`・`talk,数値`・`random,数値`・`sometimes`・`rarely`・`endtalk`・`starttalk`・`yen-e` の備考を今の動きへ直す。`endtalk`・`starttalk`・`yen-e` の状態と持ち主は変えない。
-- `COMPAT_ARCHITECTURE.md` §8: 語の順・組める範囲・動かさない組み合わせの記録・外形・2 つ目からの `base`・`stop` の後の入れ直し・バルーンのサーフェスを、正典の 2 つの節の出どころと一緒に載せる。「`bind+always` は駆動しない」「`is_always_interval`」「止めた `always` は面を出し直すまで止まったまま」の記述を直す。
+- `COMPAT_ARCHITECTURE.md` §8: 語の順・組める範囲・動かさない組み合わせの記録・外形・2 つ目からの `base`・`stop` の後の入れ直し・見えない間に付け外しした部品の起点（見えた時刻と有効になった時刻の遅い方）を、正典の 2 つの節の出どころと一緒に載せる。「`bind+always` は駆動しない」「`is_always_interval`」「止めた `always` は面を出し直すまで止まったまま」の記述を直す。
 
 ## Error Handling
 
@@ -482,7 +491,6 @@ pub fn settle_time(table: &AnimationTable, surface_id: u32, binds: &BindSet) -> 
 |---|---|---|
 | 範囲の外の組み合わせ・数値の誤り | その animation だけを採らない。ほかは動く | `warn!` 1 行（読み込みのときだけ） |
 | pattern定義なし・待ちの合計 0 | 単独の語と同じ | 今の `warn!` |
-| バルーンの `bind` の組み合わせ | 採らない・描かない | `warn!` 1 行（スコープつき） |
 | 再生の間に着せ替えが無効になった | 再生を止めて絵を消す | 今の `info!` |
 | 無効の間に呼ばれた | 絵に出さずに止める | 今の `info!` |
 
@@ -498,13 +506,13 @@ pub fn settle_time(table: &AnimationTable, surface_id: u32, binds: &BindSet) -> 
 - 書き場所 3 つ（`surface*`・`surface.append*`・旧書式）で同じ値になること（1.7）。
 - 見分けの表の各行（2.6, 7.3, 7.4）。
 - 引き金の判定: 起点 2 通りの大小、無効の間に過ぎた周期と文字をためないこと、先の 1 回 → つないだ語、再生中の見送り、`base` が 0 のときに今の式と同じ答えになること（4.1, 4.4〜4.6, 5.1〜5.3）。
-- 表の記録: 1 回だけ出ること、欄に元の綴りが在ること、バルーンの `warn!`（2.4, 2.5, 6.7）。
+- 表の記録: 1 回だけ出ること、欄に元の綴りが在ること（2.4, 2.5）。
 
 ### 結合（seriko の刻みと着せ替えの合図）
 
 - `bind+always`: 無効で 0 枚、有効にした合図の `Show` に最初のコマ、無効の合図で消える、`stop` の後の入れ直し（3.1〜3.6, 6.2）。
 - `bind+runonce`: 入れ直しで 1 回、二重の有効化で 0 回、末尾のコマがほかの番号の変化では残ること（4.1, 4.2, 4.7, 4.8）。
-- 1 つの命令の入れ替わりで発行が 1 件（6.3）。既定で有効・スコープ違い（6.4, 6.5）。
+- 1 つの命令の入れ替わりで発行が 1 件（6.3）。1 つしか選べないカテゴリ全体を有効にする命令で、前から有効な `bind+runonce` の最後のコマが残り、始め直しが 0 回であること（4.2, 4.8）。既定で有効・スコープ違い（6.4, 6.5）。
 - 隠れている面・見えていない部品での付け外し、部品の見え直し（5.4, 6.1, 6.6）。
 - `bind+sometimes` の無効の間に乱数を 1 つも引かないこと。`bind+random,K` だけのシェルで、乱数の順と記録の件数が今のテストのまま通ること（4.3, 4.6, 8.1）。
 - 無効の間の刻みで `Show` が 0 件（8.2）。
@@ -512,7 +520,7 @@ pub fn settle_time(table: &AnimationTable, surface_id: u32, binds: &BindSet) -> 
 ### 合成
 
 - 静止の絵・外形・部品の辺を、有効と無効の両方で（3.2, 7.1〜7.5）。`bind+random,0` の外形が今と同じこと（2.6）。
-- `settle_time` と書き出しの絵（7.6）。
+- `settle_time` と書き出しの絵。1 回の長さが周期のちょうど倍数の `runonce+periodic,数値` を含む（7.6）。
 
 ### 実機の確かめ（9.3）
 
@@ -537,7 +545,7 @@ pub fn settle_time(table: &AnimationTable, surface_id: u32, binds: &BindSet) -> 
 2. atlas・compose の見分けの差し替えとテスト（外形・静止の絵）
 3. compose の部品の辺とテスト・検体の直し
 4. `parts.rs` の分割（動きを変えない）
-5. seriko の表・記録・バルーンの入口と `assets.rs`
+5. seriko の表・記録
 6. 引き金の判定（起点・先の 1 回・文字の数え）
 7. 控えと始め直し（`looper_bind.rs`・`actor_bind.rs`）
 8. 一番上の門と刻み・`refresh`
