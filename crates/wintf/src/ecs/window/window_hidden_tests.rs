@@ -79,3 +79,89 @@ fn entities_without_a_window_enqueue_nothing() {
     ecs.world_mut().despawn(closing);
     assert_eq!(run(&mut ecs), []);
 }
+
+/// 前面の窓として読ませる窓（偽のハンドル）。
+const FOREGROUND: usize = 0xFFFF_FE11;
+
+/// 前面の読みだけを差し替えた系。
+fn apply_with_fake_foreground(
+    commands: Commands,
+    shown: Local<Vec<Entity>>,
+    pairs: Query<(Entity, &KeepDirectlyAbove)>,
+    hidden: Query<(Entity, &WindowHandle), Added<WindowHidden>>,
+    unmarked: RemovedComponents<WindowHidden>,
+    visible: Query<&WindowHandle, Without<WindowHidden>>,
+) {
+    let foreground = || Some(fake_handle(FOREGROUND).hwnd());
+    apply_hidden(
+        commands, shown, pairs, hidden, unmarked, visible, foreground,
+    );
+}
+
+/// バルーンとキャラクターの組を 2 つ置き、`hide` の組を隠すのと同じ回に `show` の組を出して、積まれた指令を返す。
+fn swap_pairs(hide: [usize; 2], show: [usize; 2]) -> Vec<(usize, u32)> {
+    let mut world = World::new();
+    let mut round = Schedule::default();
+    round.set_executor(bevy_ecs::schedule::SingleThreadedExecutor::new());
+    round.add_systems(apply_with_fake_foreground);
+    let mut pair = |[character, balloon]: [usize; 2], hidden: bool| {
+        let character = world.spawn(fake_handle(character)).id();
+        let above = KeepDirectlyAbove { peer: character };
+        let balloon = world.spawn((fake_handle(balloon), above)).id();
+        // バルーンを先に出しても、前面はキャラクターの窓へ渡ること。
+        let pair = [balloon, character];
+        if hidden {
+            for window in pair {
+                world.entity_mut(window).insert(WindowHidden);
+            }
+        }
+        pair
+    };
+    let leaving = pair(hide, false);
+    let coming = pair(show, true);
+    let mut turn = |world: &mut World| {
+        round.run(world);
+        world.clear_trackers();
+        drain_window_pos_commands()
+            .into_iter()
+            .map(|cmd| (cmd.hwnd.as_raw() as usize, cmd.flags.0))
+            .collect()
+    };
+    let _: Vec<_> = turn(&mut world);
+    for window in leaving {
+        world.entity_mut(window).insert(WindowHidden);
+    }
+    for window in coming {
+        world.entity_mut(window).remove::<WindowHidden>();
+    }
+    turn(&mut world)
+}
+
+/// 前面の窓を隠す回に出る組が在れば、その組のキャラクターの窓だけが前面を受け取る（隠れた窓に前面を残さない）。
+#[test]
+fn hiding_the_foreground_window_hands_the_foreground_to_the_window_shown_with_it() {
+    let show_active = SHOW & !(SWP_NOACTIVATE as u32);
+    assert_eq!(
+        swap_pairs([FOREGROUND, 0xFFFF_FE13], [0xFFFF_FE15, 0xFFFF_FE17]),
+        [
+            (FOREGROUND, HIDE),
+            (0xFFFF_FE13, HIDE),
+            (0xFFFF_FE17, SHOW),
+            (0xFFFF_FE15, show_active),
+        ]
+    );
+}
+
+/// ほかの窓（ほかのアプリなど）が前面なら、隠す側も出す側も前面を変えない。
+#[test]
+fn the_foreground_stays_with_a_window_that_is_not_hidden() {
+    assert_eq!(
+        swap_pairs([0xFFFF_FE19, 0xFFFF_FE13], [0xFFFF_FE15, 0xFFFF_FE17]),
+        [
+            (0xFFFF_FE19, HIDE),
+            (0xFFFF_FE13, HIDE),
+            (0xFFFF_FE17, SHOW),
+            (0xFFFF_FE15, SHOW),
+        ]
+    );
+}

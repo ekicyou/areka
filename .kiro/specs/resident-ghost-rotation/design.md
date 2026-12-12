@@ -174,7 +174,7 @@ graph TB
 
 - 生成: `WindowHidden` の付いた窓は、スタイルから `WS_VISIBLE` を外して作り、生成の後の `ShowWindow` を呼ばない（`window_factory.rs:130-133` が `StayOnTop`・`ShowWithoutActivation` を読むのと同じ所で読む）。隠した状態で起こす席（1.5・7.4・8.6）の窓が 1 フレームも出ない。
 - 付けた時: 表示の旗だけの指令（`SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE`）を今の指令の列へ積む。
-- 外した時: `SWP_SHOWWINDOW` と同じ 4 つの旗の指令を積み、組の宣言を持つ窓へ `ReassertZOrder` を入れる（`zorder_pair_establish.rs:221-224` が「再表示」として予告している入れ手）。前面は取らない。
+- 外した時: `SWP_SHOWWINDOW` と同じ 4 つの旗の指令を積み、組の宣言を持つ窓へ `ReassertZOrder` を入れる（`zorder_pair_establish.rs:221-224` が「再表示」として予告している入れ手）。前面は取らない（隠す窓が前面のときだけ、出す側へ渡す＝`WindowHidden` の節）。
 - `WindowPos` の旗（`hide_window`・`show_window`）を使わない理由: 生成のときに効かない／位置の書き込みのたびに付いて回る旗で、見え方という状態を表さない／位置の書き手と同じ部品を取り合う。
 
 席の水準では `ghost_swap::windows::sync_seat(world, seat)` が、`Board` の今の状態に合わせてその席の窓へ印を付け外しする（何度呼んでも同じ）。呼ぶ所は 4 つ: 席を据えた時（`put_session`）・窓を作った直後（`ghost_session.rs:261` の隣）・スコープの窓が増減した時（`hooks.rs:118-121`）・進行役が表示を替えた時。窓を作り直す道（読み直し・異常の後の既定のゴースト）も同じ所を通るので、隠れている席は隠れたまま起きる。
@@ -606,6 +606,7 @@ pub struct WindowHidden;
 
 **Implementation Notes**
 - 位置・大きさ・重なり・前面は変えない（`SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE`）。
+- 例外は 1 つ: 隠す窓が前面の窓のときだけ、同じ回に出す組のキャラクターの窓の指令から `SWP_NOACTIVATE` を外し、前面を渡す。`SWP_NOACTIVATE` つきで隠した窓は前面のまま残り、見えない窓が Alt＋F4 などのキーを受け続けるためである（実機で確かめた＝`real-machine.md`）。ほかの窓が前面なら前面は動かない。
 - Risks: 隠した窓への `WM_DPICHANGED` の届き方は OS の振る舞いで、コードからは決まらない（実機で確かめる）。
 
 ### areka-session ghost_swap
@@ -865,7 +866,7 @@ impl MouseWiring { pub fn set_muted(&mut self, muted: bool); }
 - 隠した窓への DPI の変わりの届き方と、出したときの位置・大きさ。
 - 表示の切り替えの瞬間の見え方（出す側のバルーンに前のトークの文が残っている場合）。
 - 出した窓の重なりの順（バルーンがキャラクターのすぐ手前に戻ること）。隠れている席でスコープが増減すると、`[zorder-chain] settled` の記録は宣言と実測が食い違って出る（鎖の実測も見えない窓を読み飛ばすため。動きは変わらない）。
-- 利用者が触った直後の窓を隠したときの、前面の移り方（OS が次に前面にする窓を選ぶ）。
+- 利用者が触った直後の窓を隠したときの、前面の移り方（出す側のキャラクターの窓へ渡す）。
 
 ## Performance & Scalability
 
