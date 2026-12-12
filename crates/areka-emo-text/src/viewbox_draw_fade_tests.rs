@@ -272,6 +272,7 @@ pub(super) fn record_row(
         mode,
         contract: &contract,
         size,
+        margined: false,
         format: &format,
         overhangs: &overhangs,
         styles,

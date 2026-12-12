@@ -12,6 +12,7 @@ use wintf::numerics::RectF;
 
 use super::glyphs::draw_layout;
 use super::nodes::{LineNodes, RecordedLine, SyncOutcome};
+use super::pose::put_still;
 use super::render::{LineDraw, MarkerPaint};
 use super::underline::draws_bitmap_glyphs;
 use super::{ViewboxExecutor, device_err, none_err};
@@ -38,7 +39,10 @@ pub(super) struct LineInput<'a> {
     pub font: &'a ResolvedFont,
     pub mode: WritingMode,
     pub contract: &'a ScaleContract,
+    /// 文字の領域の物理寸（余白を含まない）。
     pub size: (u32, u32),
+    /// 面が文字の領域より広いか（落ち着いた字を文字の領域の縁で切る）。
+    pub margined: bool,
     pub format: &'a IDWriteTextFormat,
     pub overhangs: &'a [LineOverhang],
     pub styles: &'a StyleTable,
@@ -98,6 +102,12 @@ impl ViewboxExecutor {
             input.mode,
             input.size,
         );
+        let scroll = block_axis_vector(input.mode, target.committed);
+        if input.margined {
+            for spec in &mut specs {
+                spec.cut_to(input.size, scroll);
+            }
+        }
         let bound = (input.size.0 as f32 / k, input.size.1 as f32 / k);
         let shift = target.committed as f32 / k;
         // 寄せた下線は送りの位置で変わるので、寄せの答えを鍵に入れる（寄せない行は送りで記録し直さない）。
@@ -131,35 +141,30 @@ impl ViewboxExecutor {
         }
         self.apply_fades(&mut specs);
         let clearing = u64::from(self.planner.clear_pending());
-        let synced = lines.sync(
-            world,
-            block_axis_vector(input.mode, target.committed),
-            &specs,
-            &mut |index| {
-                let spec = specs
-                    .iter()
-                    .find(|spec| spec.index == index)
-                    .ok_or_else(|| none_err("sync_lines: 記録する行"))?;
-                let pull = (index >= input.window.first_visible_line).then_some((bound, shift));
-                if spec.key.fade().is_some() {
-                    return self.record_fade_line(spec, input, pull);
-                }
-                let draw = self
-                    .line_draw(
-                        index,
-                        &input.canvas.residents[index],
-                        input.format,
-                        input.font,
-                        input.mode,
-                        input.styles,
-                        k,
-                        0.0,
-                        pull,
-                    )?
-                    .ok_or_else(|| none_err("sync_lines: 字のある行の描きの部品"))?;
-                self.record_line_in(&draw, spec.range, k, scratch)
-            },
-        );
+        let synced = lines.sync(world, scroll, &specs, &mut |index| {
+            let spec = specs
+                .iter()
+                .find(|spec| spec.index == index)
+                .ok_or_else(|| none_err("sync_lines: 記録する行"))?;
+            let pull = (index >= input.window.first_visible_line).then_some((bound, shift));
+            if spec.key.fade().is_some() {
+                return self.record_fade_line(spec, input, pull);
+            }
+            let draw = self
+                .line_draw(
+                    index,
+                    &input.canvas.residents[index],
+                    input.format,
+                    input.font,
+                    input.mode,
+                    input.styles,
+                    k,
+                    0.0,
+                    pull,
+                )?
+                .ok_or_else(|| none_err("sync_lines: 字のある行の描きの部品"))?;
+            self.record_line_in(&draw, spec.range, spec.settled_range(), k, scratch)
+        });
         let outcome = match synced {
             Ok(outcome) => outcome,
             Err(err) => {
@@ -176,7 +181,8 @@ impl ViewboxExecutor {
         Ok(outcome != SyncOutcome::default())
     }
 
-    /// 1 行の描きを行の範囲の絵に焼き、それを 1:1 で置く閉じた命令の列と、描く範囲に依らない宣言の真偽を返す。
+    /// 1 行の描きを行の範囲の絵に焼き、それを 1:1 で置く閉じた命令の列と、描く範囲に依らない宣言の真偽を返す
+    /// （`settled` は置く範囲。行の範囲か、文字の領域の縁で切った所）。
     ///
     /// 行の範囲 `range`（整数の物理ピクセル）を装置の絵の最大の寸以下の区切り（[`row_tiles`]）に分け、
     /// 区切りごとの絵を [`Self::bake_tile`] で焼く。命令の列の中では変換を恒等に戻し、どの絵も区切りの
@@ -194,7 +200,7 @@ impl ViewboxExecutor {
         range: PxRect,
         k: f32,
     ) -> Result<RecordedLine, TextLayerError> {
-        self.record_line_in(draw, range, k, &mut RecordScratch::default())
+        self.record_line_in(draw, range, range, k, &mut RecordScratch::default())
     }
 
     /// [`Self::record_line`] の本体。焼いた絵の列は `scratch` の入れ物に積み、返す前に空にする。
@@ -202,12 +208,13 @@ impl ViewboxExecutor {
         &mut self,
         draw: &LineDraw,
         range: PxRect,
+        settled: PxRect,
         k: f32,
         scratch: &mut RecordScratch,
     ) -> Result<RecordedLine, TextLayerError> {
         let mut dots = std::mem::take(&mut scratch.dots);
         let mut tiles = std::mem::take(&mut scratch.tiles);
-        let recorded = self.record_line_with(draw, range, k, &mut dots, &mut tiles);
+        let recorded = self.record_line_with(draw, range, settled, k, &mut dots, &mut tiles);
         dots.clear();
         tiles.clear();
         scratch.dots = dots;
@@ -219,6 +226,7 @@ impl ViewboxExecutor {
         &mut self,
         draw: &LineDraw,
         range: PxRect,
+        settled: PxRect,
         k: f32,
         dots: &mut Vec<(RectF, ID2D1Bitmap1)>,
         tiles: &mut Vec<(PxRect, ID2D1Bitmap1)>,
@@ -257,18 +265,7 @@ impl ViewboxExecutor {
         }
         self.dc.set_transform(&Matrix3x2::identity());
         for (tile, bitmap) in tiles.iter() {
-            self.dc.draw_bitmap(
-                D2D1Bitmap1::from_ref(bitmap),
-                Some(&RectF {
-                    left: tile.left as f32,
-                    top: tile.top as f32,
-                    right: tile.right as f32,
-                    bottom: tile.bottom as f32,
-                }),
-                1.0,
-                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-                None,
-            );
+            put_still(&self.dc, settled, *tile, bitmap, 1.0);
         }
         // SAFETY: BeginDraw と対の EndDraw。的は成否によらず外す。
         let end = unsafe { dc.EndDraw(None, None) }.ok();
@@ -279,7 +276,7 @@ impl ViewboxExecutor {
         list.close().map_err(device_err("Close(行の記録)"))?;
         Ok(RecordedLine {
             list,
-            content: range,
+            content: settled,
             range_independent: !has_image && !bitmap_faces,
         })
     }

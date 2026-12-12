@@ -115,7 +115,7 @@ impl ViewboxExecutor {
         styles: &StyleTable,
         scratch: &mut RecordScratch,
     ) -> Result<bool, TextLayerError> {
-        let size = surface.size();
+        let size = surface.region_size();
         let format = self.ensure_format(font, mode)?;
 
         // 全住人の行レイアウトを確保し**実測インクはみ出し**を集める。行レイアウトの生成は
@@ -138,6 +138,7 @@ impl ViewboxExecutor {
             mode,
             contract,
             size,
+            margined: surface.size() != size,
             format: &format,
             overhangs: &overhangs,
             styles,

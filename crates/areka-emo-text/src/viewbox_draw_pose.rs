@@ -202,15 +202,42 @@ pub(super) fn share_pictures(cells: &[PxRect]) -> Vec<usize> {
         .collect()
 }
 
-/// 枠の、区切り `tile` の中の部分（交わらなければ `None`）。
-fn within_tile(cell: PxRect, tile: PxRect) -> Option<PxRect> {
-    let part = PxRect {
-        left: cell.left.max(tile.left),
-        top: cell.top.max(tile.top),
-        right: cell.right.min(tile.right),
-        bottom: cell.bottom.min(tile.bottom),
+/// 区切り `tile` の絵 `bitmap` の `at` の部分を置く（変形は呼び手が決める）。
+fn put(
+    dc: &D2D1DeviceContext,
+    at: PxRect,
+    tile: PxRect,
+    bitmap: &ID2D1Bitmap1,
+    opacity: f32,
+    how: i32,
+) {
+    let rect = |r: PxRect| RectF {
+        left: r.left as f32,
+        top: r.top as f32,
+        right: r.right as f32,
+        bottom: r.bottom as f32,
     };
-    (part.left < part.right && part.top < part.bottom).then_some(part)
+    dc.draw_bitmap(
+        D2D1Bitmap1::from_ref(bitmap),
+        Some(&rect(at)),
+        opacity,
+        how,
+        Some(&rect(at.translate(-tile.left, -tile.top))),
+    );
+}
+
+/// 区切り `tile` の絵 `bitmap` の、`settled` の中の部分だけを 1:1 で置く。
+pub(super) fn put_still(
+    dc: &D2D1DeviceContext,
+    settled: PxRect,
+    tile: PxRect,
+    bitmap: &ID2D1Bitmap1,
+    opacity: f32,
+) {
+    if let Some(at) = settled.intersect(tile) {
+        let how = D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR;
+        put(dc, at, tile, bitmap, opacity, how);
+    }
 }
 
 /// 定位置の字の絵を姿の所へ運ぶ変形と補間（ずれだけなら整数の物理ピクセルの平行移動、傾きがあれば中心のまわりに回してからずらす）。
@@ -246,12 +273,13 @@ fn reach(mut drawn: PxRect, cell: PxRect, to: &Matrix3x2) -> PxRect {
 }
 
 /// 焼いた絵を置く命令の列（残りの絵 → 薄れの組の並びの順 → 動いている字の番号の順。どの字も今の不透明度で、0 なら置かない）。
-/// 動いている字のほかは 1:1 で、動いている字は拡大率 `k` の今の姿で置く。描く範囲は行の範囲 `range` から、置いた動く字の届く所まで広げる。
+/// 動いている字のほかは 1:1 で、動いている字は拡大率 `k` の今の姿で置く。定位置の字は `settled`（行の範囲か、
+/// 文字の領域の縁で切った所）の中だけに置き、描く範囲は `settled` から、動いた字の届く所まで広げる。
 pub(super) fn place(
     dc: &D2D1DeviceContext,
     row: &FadeRow,
     fade: &LineFade,
-    range: PxRect,
+    settled: PxRect,
     k: f32,
 ) -> Result<RecordedLine, TextLayerError> {
     let raw = dc.as_interface::<ID2D1DeviceContext>();
@@ -264,29 +292,8 @@ pub(super) fn place(
         raw.BeginDraw();
     }
     dc.set_transform(&Matrix3x2::identity());
-    let put = |at: PxRect, tile: PxRect, bitmap: &ID2D1Bitmap1, opacity: f32, how: i32| {
-        let rect = |r: PxRect| RectF {
-            left: r.left as f32,
-            top: r.top as f32,
-            right: r.right as f32,
-            bottom: r.bottom as f32,
-        };
-        dc.draw_bitmap(
-            D2D1Bitmap1::from_ref(bitmap),
-            Some(&rect(at)),
-            opacity,
-            how,
-            Some(&rect(at.translate(-tile.left, -tile.top))),
-        );
-    };
     for (tile, bitmap) in &row.rest {
-        put(
-            *tile,
-            *tile,
-            bitmap,
-            1.0,
-            D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-        );
+        put_still(dc, settled, *tile, bitmap, 1.0);
     }
     for ((bits, _), (_, pictures)) in fade.groups().iter().zip(&row.glyphs.groups) {
         let opacity = f32::from_bits(*bits);
@@ -294,13 +301,7 @@ pub(super) fn place(
             continue;
         }
         for ((tile, _), picture) in row.rest.iter().zip(pictures) {
-            put(
-                *tile,
-                *tile,
-                picture,
-                opacity,
-                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-            );
+            put_still(dc, settled, *tile, picture, opacity);
         }
     }
     let split = row.rest.len() > 1;
@@ -309,17 +310,23 @@ pub(super) fn place(
         // SAFETY: 描いている最中の DC の縁の描き方を替えるだけ。ループの後で戻す。
         unsafe { raw.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED) };
     }
-    let mut content = range;
+    let mut content = settled;
     for g in fade.moving().iter().filter(|g| g.opacity > 0.0) {
         let Some((_, at)) = row.glyphs.moving.iter().find(|(n, _)| *n == g.glyph) else {
             continue;
         };
         let (transform, how) = posed(&g.pose, k);
         dc.set_transform(&transform);
-        content = reach(content, at.cell, &transform);
+        let within = if g.pose.offset == (0.0, 0.0) && g.pose.tilt == 0.0 {
+            settled
+        } else {
+            content = reach(content, at.cell, &transform);
+            at.cell
+        };
         for ((tile, _), picture) in row.rest.iter().zip(&row.glyphs.shared[at.picture]) {
-            if let Some(part) = within_tile(at.cell, *tile) {
-                put(part, *tile, picture, g.opacity, how);
+            let shown = at.cell.intersect(within);
+            if let Some(part) = shown.and_then(|shown| shown.intersect(*tile)) {
+                put(dc, part, *tile, picture, g.opacity, how);
             }
         }
     }

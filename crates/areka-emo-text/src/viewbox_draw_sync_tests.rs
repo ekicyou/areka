@@ -8,11 +8,11 @@ use dola::time::testing::at_ms;
 use wintf::ecs::{Arrangement, GraphicsCore, HitTest, Visual, VisualDrawContent, Window};
 
 use super::ViewboxExecutor;
-use super::test_support::{build, glyph_items, layout_frame, live_diff_model_font};
+use super::test_support::{apart, build, floats, glyph_items, layout_frame, live_diff_model_font};
 use crate::actor::test_support::{
     damage_row, ecs_world, physical, read_container, render_frame, set_frame_time,
 };
-use crate::actor::{TextArea, TextSlotBinding};
+use crate::actor::{Margin, TextArea, TextSlotBinding};
 use crate::canvas::ContentCanvas;
 use crate::draw::{DWriteMetrics, ResolvedFont};
 use crate::layout::{VisibleWindow, WrapPlan};
@@ -20,13 +20,19 @@ use crate::look::StyleTable;
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::TextLayerConfig;
 use crate::surface::TextSurface;
-use crate::viewbox::block_axis_vector;
+use crate::viewbox::{GlyphPose, LineGlyphFade, PosedGlyph, block_axis_vector};
 use crate::writing::WritingMode;
 
 const IMAGE: (u32, u32) = (60, 100);
 
 /// 窓の子の差し込み口に区画を付け、その世界の装置で実行部を作る。
 fn region(world: &mut World, size: (u32, u32)) -> (Entity, TextSurface, ViewboxExecutor) {
+    region_of(world, &TextArea::flat(size, (0.0, 0.0)))
+}
+
+/// [`region`] の、文字の領域の位置と余白も渡す形。
+fn region_of(world: &mut World, area: &TextArea) -> (Entity, TextSurface, ViewboxExecutor) {
+    let size = area.surface_size();
     let window = world.spawn(Window::default()).id();
     let slot = world
         .spawn((
@@ -38,8 +44,7 @@ fn region(world: &mut World, size: (u32, u32)) -> (Entity, TextSurface, ViewboxE
         .id();
     world.flush();
     let binding = TextSlotBinding::new(slot, window, 1.0, size, size);
-    let surface =
-        TextSurface::attach(world, &binding, &TextArea::flat(size, (0.0, 0.0))).expect("付ける");
+    let surface = TextSurface::attach(world, &binding, area).expect("付ける");
     let exec = ViewboxExecutor::new(world.resource::<GraphicsCore>()).expect("実行部");
     (slot, surface, exec)
 }
@@ -403,4 +408,213 @@ fn scale_change_on_the_same_executor_gathers_strokes_again() {
             "行 {index} の下線は今の拡大率で集めたもの"
         );
     }
+}
+
+const MARGIN: Margin = Margin {
+    left: 10,
+    top: 12,
+    right: 14,
+    bottom: 60,
+};
+
+/// 行の節ごとの中身の範囲（左, 上, 右, 下）。
+fn contents(world: &World, surface: &TextSurface) -> Vec<[i32; 4]> {
+    line_nodes(world, surface)
+        .into_iter()
+        .map(|node| {
+            let r = world
+                .get::<VisualDrawContent>(node)
+                .expect("行の中身")
+                .local_aabb
+                .0;
+            [r.left, r.top, r.right, r.bottom].map(|v| v as i32)
+        })
+        .collect()
+}
+
+/// 余白つきの面の行は、文字の領域の縁をまたぐ所だけ中身の範囲が切れ、送りで記録し直すのは切れ方の変わる行だけ。
+/// 余白の無い面の行は、縁をまたいでも切れず、送りだけでは記録しない。描く行の集まりは同じ。
+#[test]
+fn a_margined_region_records_again_only_the_lines_crossing_its_edge() {
+    for (mode, size, step) in [
+        (WritingMode::HorizontalTb, (60, 25), -3.0),
+        (WritingMode::VerticalRl, (60, 100), 3.0),
+    ] {
+        for k in [1.0, 1.25] {
+            let mut ecs = ecs_world();
+            let world = ecs.world_mut();
+            let size = physical(size, k);
+            let (_, mut flat, mut flat_exec) = region(world, size);
+            let area = TextArea {
+                margin: MARGIN,
+                ..TextArea::flat(size, (10.5, 12.25))
+            };
+            let (_, mut wide, mut wide_exec) = region_of(world, &area);
+            let (font, built) = setup(mode, &"あいうえおか".repeat(5));
+            let home = text_frame(&built, &font, mode, k);
+            let whole = |[l, t, r, b]: [i32; 4], (x, y): (i32, i32)| {
+                [
+                    l.max(-x),
+                    t.max(-y),
+                    r.min(size.0 as i32 - x),
+                    b.min(size.1 as i32 - y),
+                ]
+            };
+            let mut last: Vec<[i32; 4]> = Vec::new();
+            let mut again = 0;
+            for (turn, steps) in [0.0, 1.0, 2.0, 2.0, 0.0].into_iter().enumerate() {
+                let frame = Frame {
+                    window: VisibleWindow {
+                        block_offset: home.window.block_offset + step * steps,
+                        ..home.window
+                    },
+                    ..home
+                };
+                draw(&mut flat_exec, &mut flat, world, &frame);
+                let before = wide_exec.stats().line_records;
+                draw(&mut wide_exec, &mut wide, world, &frame);
+                let at = format!("{mode:?} k={k} {turn} 回目");
+                let full = contents(world, &flat);
+                let cut = contents(world, &wide);
+                let scroll = block_axis_vector(mode, wide_exec.scroll_state().committed);
+                let want: Vec<_> = full.iter().map(|r| whole(*r, scroll)).collect();
+                assert_eq!(cut, want, "{at}: 文字の領域の縁で切れる");
+                let changed = want
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, r)| last.get(*i) != Some(*r))
+                    .count() as u64;
+                let recorded = wide_exec.stats().line_records - before;
+                assert_eq!(recorded, changed, "{at}: 切れ方の変わった行だけ");
+                if turn > 0 {
+                    assert!(
+                        recorded < want.len() as u64,
+                        "{at}: 縁から離れた行は記録しない"
+                    );
+                    again += recorded;
+                    assert_eq!(
+                        flat_exec.stats().line_records,
+                        full.len() as u64,
+                        "{at}: 余白が無ければ送りで記録しない"
+                    );
+                }
+                last = want;
+            }
+            assert!(again > 0, "前提: {mode:?} k={k} で縁をまたぐ行が在る");
+        }
+    }
+}
+
+/// 1 行目に薄れているだけの字（0 番）と、`offset`・`tilt` の姿の動いている字（1 番）を置く。
+fn first_line_in_progress(offset: (f32, f32), tilt: f32) -> Vec<LineGlyphFade> {
+    let pose = GlyphPose {
+        offset,
+        tilt,
+        center: (15.0, 5.0),
+    };
+    vec![LineGlyphFade {
+        line: 0,
+        glyphs: vec![(0, 0.5)],
+        moving: vec![PosedGlyph {
+            glyph: 1,
+            opacity: 1.0,
+            pose,
+        }],
+    }]
+}
+
+/// 縁をまたぐ行の中身の範囲は、定位置の字だけなら切り抜きのまま、姿の付いた字の届く所だけ外へ広がる。
+#[test]
+fn only_a_posed_glyph_widens_the_drawn_range_of_a_cut_line() {
+    let mode = WritingMode::HorizontalTb;
+    let mut ecs = ecs_world();
+    let world = ecs.world_mut();
+    let area = TextArea {
+        margin: MARGIN,
+        ..TextArea::flat(IMAGE, (10.0, 12.0))
+    };
+    let (_, mut surface, mut exec) = region_of(world, &area);
+    let (font, mut built) = setup(mode, "あいうえおかきくけこ");
+    built.1.block_offset -= 4.0;
+    let frame = text_frame(&built, &font, mode, 1.0);
+    let mut first = |offset, tilt| {
+        exec.set_line_fades(first_line_in_progress(offset, tilt));
+        draw(&mut exec, &mut surface, world, &frame);
+        contents(world, &surface)[0]
+    };
+    assert_eq!(first((0.0, 0.0), 0.0), [0, 4, 60, 10], "定位置");
+    assert_eq!(first((0.0, -3.0), 0.0), [0, -4, 60, 10], "上へずれる");
+    assert!(first((0.0, 0.0), 30.0)[1] < 0, "傾く");
+    assert_eq!(first((0.0, 0.0), 0.0), [0, 4, 60, 10], "定位置へ戻る");
+}
+
+/// 余白つきの面の文字の領域は、縁をまたぐ行（落ち着いた字・薄れているだけの字・定位置の動いている字・下線）まで、余白の無い面と
+/// バイトで同じで、その外には何も出ない。姿の付いた字だけが外へ出る。
+#[test]
+#[ignore = "real GPU"]
+fn a_margined_region_matches_a_flat_one_and_shows_nothing_outside_it() {
+    let model = live_diff_model_font(Some("Yu Gothic UI"), Some(24));
+    let mut font = ResolvedFont::resolve(&model);
+    font.looks.default.underline = true;
+    let mut failed = Vec::new();
+    for mode in [WritingMode::HorizontalTb, WritingMode::VerticalLr] {
+        for k in [1.0, 1.25] {
+            let image = match mode {
+                WritingMode::HorizontalTb => (100, 66),
+                _ => (66, 100),
+            };
+            let size = physical(image, k);
+            let text = glyph_items("国いう国おか国くけ国しす");
+            let mut built = build(&text, &TextRegion::resolve(&model, image, mode), mode, 24.0);
+            built.1.block_offset = -9.0;
+            let frame = text_frame(&built, &font, mode, k);
+            // 内へずれる字は、定位置では領域の外に在る分まで見える。
+            for (leaves, offset) in [
+                (false, (0.0, 0.0)),
+                (true, (-12.0, -12.0)),
+                (false, (12.0, 12.0)),
+            ] {
+                let mut ecs = ecs_world();
+                let world = ecs.world_mut();
+                let flat = TextArea::flat(size, (10.5, 12.25));
+                let area = TextArea {
+                    margin: MARGIN,
+                    ..flat
+                };
+                let mut shoot = |area: &TextArea| {
+                    let (_, mut surface, mut exec) = region_of(world, area);
+                    exec.set_line_fades(first_line_in_progress(offset, 0.0));
+                    draw(&mut exec, &mut surface, world, &frame);
+                    (surface, exec)
+                };
+                let (flat, wide) = (shoot(&flat), shoot(&area));
+                set_frame_time(world, at_ms(50));
+                render_frame(world);
+                let inside = read_container(world, flat.0.owner());
+                let whole = read_container(world, wide.0.owner());
+                let (w, h) = (area.surface_size().0 as usize, size.1 as usize);
+                let rows = MARGIN.top as usize..MARGIN.top as usize + h;
+                let columns = MARGIN.left as usize..MARGIN.left as usize + size.0 as usize;
+                let (mut cut, mut outside) = (Vec::new(), 0);
+                for (i, px) in whole.as_chunks::<4>().0.iter().enumerate() {
+                    if rows.contains(&(i / w)) && columns.contains(&(i % w)) {
+                        cut.extend_from_slice(px);
+                    } else if px[3] != 0 {
+                        outside += 1;
+                    }
+                }
+                assert!(inside.iter().any(|b| *b != 0), "前提: 画素が在る");
+                let what = format!("{mode:?} k={k} ずれ {offset:?}");
+                println!("{what}: 外の画素 {outside}");
+                let (wrong, _) = apart(&floats(&inside), &floats(&cut), 0.0);
+                if wrong != 0 {
+                    failed.push(format!("{what}: 領域の中の {wrong} 画素が違う"));
+                }
+                if (outside > 0) != leaves {
+                    failed.push(format!("{what}: 外の画素が {outside}"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }

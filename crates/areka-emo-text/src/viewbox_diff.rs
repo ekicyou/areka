@@ -24,6 +24,17 @@ impl PxRect {
         }
     }
 
+    /// 重なる所（無ければ `None`）。
+    pub(crate) fn intersect(self, other: PxRect) -> Option<PxRect> {
+        let part = PxRect {
+            left: self.left.max(other.left),
+            top: self.top.max(other.top),
+            right: self.right.min(other.right),
+            bottom: self.bottom.min(other.bottom),
+        };
+        (part.left < part.right && part.top < part.bottom).then_some(part)
+    }
+
     pub(crate) fn meets(&self, surface_size: (u32, u32)) -> bool {
         let (w, h) = (surface_size.0 as i64, surface_size.1 as i64);
         (self.left as i64) < w && self.right > 0 && (self.top as i64) < h && self.bottom > 0
@@ -70,7 +81,6 @@ impl LineKey {
     }
 
     /// 落ち着いた字を切り抜く矩形を鍵に入れる。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn set_clip(&mut self, clip: Option<PxRect>) {
         self.clip = clip;
     }
@@ -82,6 +92,27 @@ pub(crate) struct LineSpec {
     pub index: usize,
     pub key: LineKey,
     pub range: PxRect,
+}
+
+impl LineSpec {
+    /// 落ち着いた字を、送り `scroll`（物理ピクセルのベクトル）で置いたときに寸 `region` の文字の領域の中に入る所で切る
+    /// （丸ごと入る行は切り抜きを持たない）。
+    pub(crate) fn cut_to(&mut self, region: (u32, u32), scroll: (i32, i32)) {
+        let region = PxRect {
+            left: 0,
+            top: 0,
+            right: region.0 as i32,
+            bottom: region.1 as i32,
+        };
+        let seen = region.translate(-scroll.0, -scroll.1);
+        let cut = self.range.intersect(seen).filter(|cut| *cut != self.range);
+        self.key.set_clip(cut);
+    }
+
+    /// 落ち着いた字を描く範囲（切り抜きが在ればその中だけ）。
+    pub(crate) fn settled_range(&self) -> PxRect {
+        self.key.clip.unwrap_or(self.range)
+    }
 }
 
 /// 行の範囲＝字の箱 ∪ 測ったはみ出し（下線・帯の広げを合わせた値）を ×k して外向きに丸めた矩形。

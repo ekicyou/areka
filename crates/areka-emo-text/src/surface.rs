@@ -292,7 +292,6 @@ impl TextSurface {
     }
 
     /// 文字の領域の物理寸（余白を含まない）。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn region_size(&self) -> (u32, u32) {
         self.area.region_size
     }
