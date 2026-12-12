@@ -357,6 +357,9 @@ fn never_shown_scope_is_a_ghost_wait_and_is_not_counted() {
     let unshown = PerTargetSizes::new([(0, Some(SPAWN_SIZE_0)), (1, None)]);
     let frames = CHAIN_FINALIZE_STALL_FRAMES * 2;
 
+    // 本体の既定位置の解き直しは最初の巡の一度だけ。その記録は待ちの記録に数えない。
+    finalize_chain_once_with(&unshown, GhostSeatId::FIRST, &mut world);
+
     let waiting = capture_logs(|| {
         for _ in 0..frames {
             finalize_chain_once_with(&unshown, GhostSeatId::FIRST, &mut world);

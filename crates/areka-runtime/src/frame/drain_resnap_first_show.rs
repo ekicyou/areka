@@ -1,4 +1,5 @@
-//! スコープ 2 以降の窓の初めての表示の詰め直しと、鎖の確定が動かした窓の既定の位置の書き直し。
+//! 窓の初めての表示の詰め直し（確定の前のスコープ 0・確定の後のスコープ 2 以降）と、鎖の確定が
+//! 動かした窓の既定の位置の書き直し。
 
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
@@ -77,6 +78,46 @@ pub(super) fn note_first_shows<S: PhysicalSizeSource + ?Sized>(
         repack_from(world, seat, first);
         persist_unremembered_char_positions(world, seat);
     }
+}
+
+/// スコープ 1 の初めての表示を待つ間に絵が出たスコープ 0 の既定位置を、出ている大きさで一度だけ解き直し、
+/// [`ShownOnce`] を付ける。動かす条件と式は起動の確定と同じ（[`boot_chain`]）。
+///
+/// `states`・`targets` は打ち切られた走査の積み残し（スコープ 0 がまだなら空・出ていればスコープ 0 だけ）。
+pub(super) fn settle_shown_head(
+    world: &mut World,
+    seat: GhostSeatId,
+    states: &[ScopeChainState],
+    targets: &[(usize, Entity, PointPx)],
+) {
+    let Some(&(scope, window, _)) = targets.first() else {
+        return;
+    };
+    if world.get::<ShownOnce>(window).is_some() {
+        return;
+    }
+    world.entity_mut(window).insert(ShownOnce);
+    let moves = boot_chain(world, seat, states, targets, 0).resolved;
+    for m in &moves {
+        info!(
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            scope,
+            from_x = m.from.x,
+            to_x = m.to.x,
+            "chain_first_show: 相方の表示を待たずに本体の既定位置を実表示寸で解き直した"
+        );
+        move_window_to(world, window, m.to.x, m.to.y);
+    }
+    carry_moves_to_defaults(world, seat, &moves);
+}
+
+/// 起動の確定が既定位置を解き直す番号の下限。[`settle_shown_head`] が済ませたスコープ 0 は解き直さない。
+pub(super) fn first_unsettled_scope(world: &World, targets: &[(usize, Entity, PointPx)]) -> usize {
+    let settled = targets
+        .first()
+        .is_some_and(|&(scope, window, _)| scope == 0 && world.get::<ShownOnce>(window).is_some());
+    usize::from(settled)
 }
 
 /// 席の SHIORI の既定位置の預かりを材料へ合流させる。絵が 1 つでも出ていれば窓は動かさない。
