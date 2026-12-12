@@ -835,7 +835,7 @@ impl MouseWiring { pub fn set_muted(&mut self, muted: bool); }
 | 台本が待っている隠れているゴーストへ、時刻のイベントのほかが届かない | `ghost_swap/withhold_tests.rs`: `other_ghost_notice_is_not_sent_to_a_ghost_with_a_waiting_script`、`crates/areka/src/mcp/ghost_swap_tests.rs`: `named_script_to_a_waiting_ghost_is_refused`、`areka-runtime/src/frame/scale_notice_tests.rs`: `scale_event_is_withheld_when_the_hook_says_so` | 2 つの席の足場（`ghost_seats_pair_*_test_support.rs`）・偽の口 |
 | 表示の切り替えで SHIORI が降りず、起動・終了・切り替えのイベントが出ない | `ghost_swap/switch_flow_tests.rs`: `display_switch_sends_no_boot_close_or_change_event`・`switch_to_a_hidden_ghost_swaps_the_display_before_the_queue` | `SwitchRig` と `boot_pair`（本物の kanade＋偽の SHIORI の呼び出しの記録） |
 | 交代モードを切ったときに待っていた台本が捨てられずに再生される | `ghost_swap/board_mode_tests.rs`: `leaving_returns_every_held_script_in_order`、`ghost_swap/switch_flow_tests.rs`: `leaving_plays_every_waiting_script_in_arrival_order` | Board・`SwitchRig` |
-| 全員の終了が順番待ちで長引かない | `ghost_swap/close_all_tests.rs`: `close_all_drops_waiting_scripts_and_plays_only_the_displayed_farewell`・`close_all_drops_waiting_scripts_and_plays_only_the_displayed_farewell`・`hidden_windows_stay_hidden_on_close_all` | `SwitchRig` と `boot_pair` |
+| 全員の終了が順番待ちで長引かない | `ghost_swap/close_all_tests.rs`: `close_all_drops_waiting_scripts_and_plays_only_the_displayed_farewell`・`hidden_windows_stay_hidden_on_close_all` | `SwitchRig` と `boot_pair` |
 | 交代モードでない間に宛先と終了の振る舞いが変わらない | `ghost_swap/off_mode_tests.rs`: `every_entrance_stays_normal_and_no_window_is_hidden`・`running_ghosts_are_refused_and_everyone_says_farewell`、今ある宛先・終了のテスト（書き換えない） | Board・2 つの席の足場 |
 
 ### Unit Tests
