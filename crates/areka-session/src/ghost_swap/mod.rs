@@ -3,6 +3,7 @@
 pub mod board;
 mod director;
 pub(crate) mod gate;
+pub(crate) mod handover;
 mod memory;
 pub(crate) mod windows;
 
@@ -322,6 +323,10 @@ mod operation_tests;
 #[cfg(test)]
 #[path = "rebind_tests.rs"]
 mod rebind_tests;
+
+#[cfg(test)]
+#[path = "vacancy_tests.rs"]
+mod vacancy_tests;
 
 #[cfg(test)]
 #[path = "withhold_tests.rs"]

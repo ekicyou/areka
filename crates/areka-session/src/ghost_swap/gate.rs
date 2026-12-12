@@ -139,7 +139,7 @@ pub(crate) fn bind_pending(world: &mut World, seat: GhostSeatId) {
 }
 
 /// 実行系が止まったゴーストの、待ち行列と予約から外れた物を記録する。
-fn record_removed(removed: &Removed, seat: Option<GhostSeatId>, ghost: &str) {
+pub(super) fn record_removed(removed: &Removed, seat: Option<GhostSeatId>, ghost: &str) {
     for held in &removed.held {
         tracing::info!(
             event = "ghost_swap_dropped",
