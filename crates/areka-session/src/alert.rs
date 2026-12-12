@@ -126,6 +126,7 @@ pub(crate) fn remembered_text(failure: &PersistFailure) -> String {
             PersistKey::LastBalloon => "最後に使ったバルーン",
             PersistKey::LastShell => "最後に使ったシェル",
             PersistKey::BasewareRoots => "置き場の並び",
+            PersistKey::GhostSwapMode => "交代モードの入り切り",
             PersistKey::WindowPos { .. }
             | PersistKey::BalloonOffset { .. }
             | PersistKey::WindowAdjacent { .. } => "窓の位置",

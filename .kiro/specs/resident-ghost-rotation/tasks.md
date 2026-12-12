@@ -55,7 +55,7 @@
   - _Dispatch: standard — 入口が 1 つのマウスの道と、今の「隠せ」の送り口に枝を足す_
   - _Requirements: 2.5, 3.4, 12.2_
 
-- [ ] 1.7 (P) 入り切りの記憶の鍵を足す
+- [x] 1.7 (P) 入り切りの記憶の鍵を足す
   - App の範囲・固定の書き手だけが書ける行として鍵 `areka.ghost_swap.mode` を足し、書けなかったときの告知の語を 1 行足す
   - 表の行数を固定しているテストの数字を直す。`shell-balloon-scale-setting` と同じ 2 つのファイルに別々の行を足すので、後に着地する側が取り込みの後に数え直す
   - 鍵の表のテストと、鍵から正規名・正規名から鍵の行き来のテストが緑
@@ -286,3 +286,4 @@
 - 1.5: 出したときの重なりの頼みは、出す指令が OS に流れた次の `UISetup` で入る（窓の出現は遅れない）。席の窓の印は 1 回でまとめて外すこと。
 - 1.6: 呼ぶ口は `MouseWiring::set_muted` と `areka_input::user_break::fold_balloons(world, seat)`。どちらも刻みを起こさないので、3.2 の呼び手が `TickWaker` で 1 度起こす。`set_muted(true)` は窓を隠す前に呼び、隠れている間ずっと閉じたままにする。
 - 1.6: `user_break_tests.rs` は 972 行。次に足すときは別の `*_tests.rs` へ。
+- 1.7: 鍵の表のファイルの行は 16。`main` を取り込んで `shell-balloon-scale-setting` が先に着地していたら、`keytable_tests.rs`・`store/table_rows_tests.rs` の数を数え直す。
