@@ -62,3 +62,9 @@
 - 要件定義のモデル: Opus（UI スレッドの中の控えで、上限と回収の形は wintf の `SurfaceCompositePool` が先例）。
 - 見つけた穴: 命令の列は焼いた絵を参照で持つ。前の列が描かれうる間（薄れている途中の押し出された行・ほかの行の描き直し）に同じ絵へ描くと、前の行の画素まで変わる（`completed/text-reveal-fade/research.md` 4.2 の危険・`completed/balloon-scroll-fade/design.md` の見直しの条件）。「その列を持つ節が無くなってから戻す」を要件と檻に置く。
 - 速さの測りは `text-reveal-fade` の research.md §9.2 と同じ見本で、1 つの実行体の中で入り替えに比べる短い形（長い負荷の走りと静かな机は使わない）。
+
+## 申し送り（shell-balloon-scale-setting より）
+
+- 件 2: `crates/areka-emo-text/src/region.rs` の `ScaleContract` の欄 `author_dpi` と、`ScaleContract::new(scale, author_dpi: Option<u32>)` の第 2 引数は、本番で読む所が無い（倍率はもう `scale` に掛かって届く）。消すか、残す訳を書くかを要件の段で決める。
+- 呼び手は emo-text の中だけ（本番の `actor.rs`・`actor_box.rs`・`actor_present.rs`・`layout.rs` と、25 ほどの試験。全部 `None` を渡している）。完了 `audit-emo-text-layout-draw` の要件 7.6 との食い違いは同 spec の `research.md` の 12.5 節にある。
+- `shell-balloon-scale-setting` で消さなかった訳: 同じウェーブの `text-reveal-dance` とファイルが重なるため。
