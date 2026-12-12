@@ -20,7 +20,7 @@
   - _Dispatch: mechanical — 設計が置き場と一覧の載せ方を決めている_
   - _Requirements: 1.3, 15.8_
 
-- [ ] 1.2 (P) 字のインクの範囲を測る Direct2D の口を束に足す
+- [x] 1.2 (P) 字のインクの範囲を測る Direct2D の口を束に足す
   - 束の一覧に `ID2D1DeviceContext::GetGlyphRunWorldBounds` を 1 つ足し、決まった道具で束を作り直す（手で書き足さない）
   - 作り直した束の差が、このメソッドとその引数の型に限られ、`cargo check -p areka-emo-text` と束の一致の検査が緑。`Cargo.toml`・`Cargo.lock` に差が無い
   - _Boundary: tool-bindings の areka-emo-text の一覧と bindings.rs_
