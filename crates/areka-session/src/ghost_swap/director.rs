@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use areka_ghost::dispatcher::DispatcherMsg;
-use areka_kanade::talk::TalkId;
+use areka_kanade::talk::{StartKind, TalkId};
 use areka_placement::follow::CharDragSession;
 use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_runtime::frame::frame_system;
@@ -17,13 +17,14 @@ use wintf::ecs::world::TickWaker;
 
 use super::board::{Board, Mode, Turn};
 use super::windows::{sync_seat, window_entities};
-use super::{GhostSwap, lock, seats};
+use super::{GhostSwap, drop_own_held, lock, seats};
 use crate::body_systems::BodySystems;
 use crate::ghost_call::CallInFlight;
 use crate::ghost_quit::ghost_quit_system;
 use crate::ghost_session::GhostSeats;
-use crate::ghost_switch::switch_in_flight;
+use crate::ghost_switch::{SwitchStage, switch_in_flight};
 use crate::reload::ReloadInFlight;
+use crate::seat_closing::is_closing;
 
 /// 番が来ているのに塞がっている間、解けたかを見直す間隔。
 const BLOCKED_RECHECK: Duration = Duration::from_millis(100);
@@ -54,12 +55,15 @@ fn advance(world: &mut World, mut blocked_by: Local<Option<&'static str>>) {
     let (board, clock) = (Arc::clone(&swap.board), swap.clock.clone());
 
     if displayed.is_none() {
-        let seats = seats(world);
+        let mut seats = seats(world);
+        seats.retain(|&seat| !is_closing(world, seat));
         take(world, &board, |board| {
             let earliest = seats.iter().find_map(|&seat| board.key_at(seat));
             board.fill_vacancy(earliest, clock.now())
         });
     }
+
+    drop_held_by_operations(world, &board);
 
     // 確定した後の番も読む（台本の無い予約の相手の占有の終わりを、この回で預けるため）。
     let block = loop {
@@ -96,12 +100,48 @@ fn advance(world: &mut World, mut blocked_by: Local<Option<&'static str>>) {
     *blocked_by = reason;
 }
 
+/// 操作を受け付けた後に持たれ、その操作と待ち合う開始を捨てる。
+///
+/// 切り替えの送り出しの段に在る席は種類を問わない（隠れている席も、更新・インストールが番を塞ぐので待ち合う）。
+/// ほかの段と操作は、表示中の席の「話していないときだけ」の開始だけ（迎え入れの間に持たれた起動の台本は残す）。
+fn drop_held_by_operations(world: &World, board: &Mutex<Board>) {
+    for seat in seats(world) {
+        let Some(operation) = operation(world, seat) else {
+            continue;
+        };
+        let sending_off = switch_in_flight(world, seat)
+            .is_some_and(|flight| flight.stage == SwitchStage::SendOff);
+        let stuck = {
+            let board = lock(board);
+            let held = board.key_at(seat).and_then(|key| board.held_by(key));
+            held.is_some_and(|held| {
+                sending_off
+                    || (held.kind == StartKind::WhenIdle && board.displayed_seat() == Some(seat))
+            })
+        };
+        if stuck {
+            drop_own_held(world, seat, operation);
+        }
+    }
+}
+
 /// 表示中の席の、表示の切り替えを待たせる理由。
 fn blocked(world: &World, seat: GhostSeatId) -> Option<&'static str> {
+    if areka_input::hold::is_held() {
+        return Some("menu");
+    }
+    if dragging(world, seat) {
+        return Some("drag");
+    }
     let body = BodySystems::of(world);
+    operation(world, seat)
+        .or_else(|| (body.install_busy)(world).then_some("install"))
+        .or_else(|| (body.update_busy)(world).then_some("update"))
+}
+
+/// 席で進んでいる、トークの完了を待つ操作。
+fn operation(world: &World, seat: GhostSeatId) -> Option<&'static str> {
     [
-        ("menu", areka_input::hold::is_held()),
-        ("drag", dragging(world, seat)),
         (
             "skin_switch",
             in_seat_map::<SkinSwitchInFlight>(world, seat).is_some(),
@@ -115,11 +155,9 @@ fn blocked(world: &World, seat: GhostSeatId) -> Option<&'static str> {
             "ghost_call",
             in_seat_map::<CallInFlight>(world, seat).is_some(),
         ),
-        ("install", (body.install_busy)(world)),
-        ("update", (body.update_busy)(world)),
     ]
     .into_iter()
-    .find_map(|(reason, busy)| busy.then_some(reason))
+    .find_map(|(name, busy)| busy.then_some(name))
 }
 
 /// 席の窓をドラッグしているか（キャラクターの窓は控え、バルーンの窓は wintf の印で見る）。
@@ -216,4 +254,4 @@ pub(super) fn release_held(
 
 #[cfg(test)]
 #[path = "director_tests.rs"]
-mod tests;
+pub(super) mod tests;

@@ -165,7 +165,7 @@ graph TB
 - 0 文字の台本は再生中にせず、時刻も書かない（毎秒 0 文字の返事を返す SHIORI が占有を延ばし続けない）。再生中のトークを 0 文字の台本が置き換えたときだけ、その時点を終わりの時刻として書く。
 - 再生中のトークが在るゴーストの開始を `Hold` にするときも、その時点で再生中を外して終わりの時刻を書く。dispatcher は答えに関わらず先に今のトークを閉じ、古い完了では `ended` を呼ばないので、外せるのは `admit` だけである（外さないと、そのゴーストがいつまでも「再生中」に見えて番が止まる）。
 - 時刻は dola の `TimePoint`／`TimeSpan`。「今」は `areka_runtime::talk_clock::TalkClock`（`talk_clock.rs:14-28`・本番は `dola::now`）から読み、門と進行役が同じ時計を使う。テストは時計を差し替えて進める。`Instant` は使わない。
-- **起こす物**: 進行役は、待ち行列に台本が在って占有の終わりが先のとき、`TickWaker::wake_at(占有の終わり)` を預ける（走るたびに預け直す＝`balloon_visibility_phase.rs:121-133` と同じ作法）。毎フレームの見張りは置かない。門が `Board` を「進行役の番」に変えたとき（待ち行列へ入れた・再生が終わった）は `areka_actor::delivered()` で次の刻みを起こす。
+- **起こす物**: 進行役は、待ち行列に台本が在って占有の終わりが先のとき、`TickWaker::wake_at(占有の終わり)` を預ける（走るたびに預け直す＝`balloon_visibility_phase.rs:121-133` と同じ作法）。毎フレームの見張りは置かない。門は、`Board` を「進行役の番」に変えたとき（再生が終わった等）と、開始を `Hold` にしたとき（種類を問わず、番が変わらなくても。持ち主の操作と待ち合う開始を進行役が捨てるため）に、`areka_actor::delivered()` で次の刻みを 1 回起こす。
 - 表示の切り替えが 4.7 の操作で塞がっている間だけ、`wake_after(100 ms)` を預け直して見直す。塞がりはどれも UI スレッドの刻みの中で解けるが、同じ刻みの中で進行役が先に走ると「塞がっている」と読んだまま次の刻みが起きないので、番が来ていて塞がっているときに限って預ける（番が来ていない間は預けない）。
 
 ### 決め c: 窓の隠し方・出し方（R12）
@@ -703,7 +703,7 @@ pub(crate) struct SeatGate {
     key: GateKey,
     clock: TalkClock,
 }
-impl areka_ghost::TalkGate for SeatGate { /* admit・ended で錠を取り、番が変われば delivered() */ }
+impl areka_ghost::TalkGate for SeatGate { /* admit・ended で錠を取り、番が変わるか、開始を持てば delivered() */ }
 
 /// 実行系を起こす前に呼ぶ。置き場が無ければ `None`（門なしで起きる）。
 pub(crate) fn enroll(world: &mut World) -> Option<Box<dyn areka_ghost::TalkGate>>;

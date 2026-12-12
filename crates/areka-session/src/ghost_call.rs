@@ -219,6 +219,7 @@ pub(crate) fn request_ghost_call_with(
             copy,
         },
     );
+    crate::ghost_swap::drop_own_held(world, caller, "ghost_call");
     if raise_event {
         return CallVerdict::Accepted;
     }

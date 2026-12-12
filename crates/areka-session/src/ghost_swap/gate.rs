@@ -23,8 +23,12 @@ struct SeatGate {
 }
 
 impl SeatGate {
-    /// 1 つの錠の中で状態を変え、番が変わったら錠を放してから進行役を起こす。
-    fn change<R>(&self, f: impl FnOnce(&mut Board, TimePoint) -> R) -> (R, Option<GhostSeatId>) {
+    /// 1 つの錠の中で状態を変え、番が変わったか `wakes` が真なら、錠を放してから進行役を 1 回起こす。
+    fn change<R>(
+        &self,
+        f: impl FnOnce(&mut Board, TimePoint) -> R,
+        wakes: impl FnOnce(&R) -> bool,
+    ) -> (R, Option<GhostSeatId>) {
         let (answer, seat, turned) = {
             let mut board = lock(&self.board);
             let now = self.clock.now();
@@ -33,7 +37,7 @@ impl SeatGate {
             let turned = board.turn_due(now) != before;
             (answer, board.seat_of(self.key), turned)
         };
-        if turned {
+        if turned || wakes(&answer) {
             areka_actor::delivered();
         }
         (answer, seat)
@@ -44,7 +48,11 @@ impl TalkGate for SeatGate {
     fn admit(&self, start: &StartTalk) -> Admission {
         let ghost = &start.meta.runner.name;
         self.ghost.borrow_mut().clone_from(ghost);
-        let (admitted, seat) = self.change(|board, now| board.admit(self.key, start, now));
+        // 番が変わらなくても、持ち主の操作と待ち合う開始は進行役が捨てるので、持ったら必ず起こす。
+        let (admitted, seat) = self.change(
+            |board, now| board.admit(self.key, start, now),
+            |admitted| matches!(admitted, Admitted::Hold { .. }),
+        );
         let (answer, position, superseded) = match admitted {
             Admitted::Pass { superseded } => (Admission::Pass, None, superseded),
             Admitted::Hold {
@@ -77,7 +85,7 @@ impl TalkGate for SeatGate {
     }
 
     fn ended(&self, talk_id: TalkId) {
-        self.change(|board, now| board.ended(self.key, talk_id, now));
+        self.change(|board, now| board.ended(self.key, talk_id, now), |_| false);
     }
 }
 

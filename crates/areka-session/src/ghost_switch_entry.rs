@@ -314,6 +314,7 @@ pub(crate) fn accept_switch(
         );
         return SwitchVerdict::NoContext;
     }
+    crate::ghost_swap::drop_own_held(world, seat, "ghost_switch");
     tracing::info!(
         event = "ghost_switch_requested",
         seat = %seat,

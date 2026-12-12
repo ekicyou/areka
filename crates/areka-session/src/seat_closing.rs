@@ -106,6 +106,9 @@ pub fn request_close(world: &mut World, seat: GhostSeatId, scope: u32) {
     } else {
         CloseReason::UserAll { scope }
     };
+    if in_seat_map::<MouseWiring>(world, seat).is_some() {
+        crate::ghost_swap::mark_closing(world, seat);
+    }
     if send(world, seat, reason) {
         accept(world, seat, reason, scope);
     }
@@ -541,7 +544,7 @@ mod tests;
 
 #[cfg(test)]
 #[path = "seat_closing_stop_tests.rs"]
-mod stop_tests;
+pub(crate) mod stop_tests;
 
 #[cfg(test)]
 #[path = "seat_closing_switch_tests.rs"]

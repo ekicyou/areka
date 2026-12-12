@@ -23,12 +23,12 @@ use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 use crate::seat_closing::{SeatClosing, begin_app_ending, request_close, request_close_all};
 
-fn board(world: &World) -> MutexGuard<'_, Board> {
+pub(super) fn board(world: &World) -> MutexGuard<'_, Board> {
     lock(&world.resource::<GhostSwap>().board)
 }
 
 /// 窓（HWND は偽）と門を持つ席が並ぶ、交代モードが切の World。
-fn off_with<const N: usize>(names: [&str; N]) -> (World, [Seat; N]) {
+pub(super) fn off_with<const N: usize>(names: [&str; N]) -> (World, [Seat; N]) {
     let mut world = world_at(&Arc::new(Mutex::new(at_ms(0))));
     world.insert_resource(crate::body_systems::NO_BODY);
     world.init_resource::<SeatClosing>();
@@ -170,12 +170,12 @@ fn rig(scripts: Vec<(&'static str, &'static str)>) -> SwitchRig {
     rig
 }
 
-fn boot_extra(rig: &mut SwitchRig, folder: &str) -> GhostSeatId {
+pub(super) fn boot_extra(rig: &mut SwitchRig, folder: &str) -> GhostSeatId {
     let dir = rig.root.ghost_dir(folder);
     boot_extra_seat(&mut rig.world, &dir, GhostSeatOrigin::TestEntry).expect("2 体目以降")
 }
 
-fn status(rig: &SwitchRig, seat: GhostSeatId) -> StatusQueryReply {
+pub(super) fn status(rig: &SwitchRig, seat: GhostSeatId) -> StatusQueryReply {
     let (reply, answer) = areka_actor::reply_channel();
     let seats = rig.world.non_send::<GhostSeats>();
     let kanade = seats.get(seat).and_then(|s| s.kanade()).expect("kanade");
@@ -203,7 +203,7 @@ fn until_choosing(rig: &SwitchRig, seats: &[GhostSeatId]) -> bool {
     })
 }
 
-fn until_idle(rig: &SwitchRig, seat: GhostSeatId) -> bool {
+pub(super) fn until_idle(rig: &SwitchRig, seat: GhostSeatId) -> bool {
     rig.wait_for(|| !status(rig, seat).render().contains("talking"))
 }
 
@@ -211,7 +211,7 @@ fn choosing(rig: &SwitchRig, seat: GhostSeatId) -> bool {
     status(rig, seat).render().contains("choosing")
 }
 
-fn named<const N: usize>(
+pub(super) fn named<const N: usize>(
     events: &[CapturedEvent],
     event: &str,
     keys: [&str; N],

@@ -15,7 +15,7 @@ use bevy_ecs::prelude::*;
 use wintf::ecs::world::TickWaker;
 
 use crate::seat_closing::{is_closing, refusal_all};
-use board::{Board, GateKey, Mode};
+use board::{Board, GateKey, Held, Mode};
 pub use memory::{read_remembered, set_remembered};
 
 /// 交代モードの置き場（ゴーストごとの門と状態機械を分け合う）。
@@ -213,6 +213,71 @@ fn leave(world: &mut World, board: &Mutex<Board>, operated: GhostSeatId) {
     );
 }
 
+/// 1 体の終了を受け付けた席を止まりかけにし、待っていた開始と予約を捨てる（終了の指示を送る前に呼ぶ）。
+///
+/// 以後その席の開始（別れの台詞）は待たされず、表示中の席なら降りるまで表示を替えない。
+pub(crate) fn mark_closing(world: &World, seat: GhostSeatId) {
+    let Some(swap) = world.get_resource::<GhostSwap>() else {
+        return;
+    };
+    let removed = {
+        let mut board = lock(&swap.board);
+        let Some(key) = board.key_at(seat) else {
+            return;
+        };
+        board.mark_closing(key)
+    };
+    for held in &removed.held {
+        discard(world, seat, held, "closing", None);
+    }
+    if let Some((_, cause)) = removed.handover {
+        let ghost = seat_ghost_name(world, seat);
+        gate::record_handover_removed(cause, Some(seat), ghost, "target_stopped");
+    }
+    TickWaker::new().wake();
+}
+
+/// トークの完了を待つ操作 `operation` を受け付けた席の、待っている開始を種類を問わず捨てる。
+///
+/// 捨てないと、操作は開始の完了を、進行役は操作の終わりを待って、互いに待ち合う。
+pub(crate) fn drop_own_held(world: &World, seat: GhostSeatId, operation: &'static str) {
+    let held = world.get_resource::<GhostSwap>().and_then(|swap| {
+        let mut board = lock(&swap.board);
+        let key = board.key_at(seat)?;
+        board.drop_held(key)
+    });
+    if let Some(held) = held {
+        discard(world, seat, &held, "operation_started", Some(operation));
+        TickWaker::new().wake();
+    }
+}
+
+/// 待ち行列から外した開始を、席の dispatcher にも捨てさせる（kanade へ中断の完了が届く）。
+fn discard(
+    world: &World,
+    seat: GhostSeatId,
+    held: &Held,
+    reason: &'static str,
+    operation: Option<&'static str>,
+) {
+    let talk_id = held.talk_id;
+    let delivered = director::send(
+        world,
+        Some(seat),
+        DispatcherMsg::DropHeld { talk_id, reason },
+    );
+    tracing::info!(
+        event = "ghost_swap_dropped",
+        seat = seat.get(),
+        ghost = seat_ghost_name(world, seat),
+        talk_id = talk_id.0,
+        delivered,
+        reason,
+        operation,
+        "[ghost_swap] 待っていた台本を再生せずに捨てた"
+    );
+}
+
 /// 試験用: 起きている席の全部へ鍵を結び、`displayed` を表示中にして入にする（窓・台本は触らない）。
 #[cfg(any(test, feature = "test-support"))]
 pub fn enter_for_test(world: &mut World, displayed: GhostSeatId) {
@@ -239,12 +304,20 @@ pub fn hold_for_test(world: &mut World, seat: GhostSeatId) {
 }
 
 #[cfg(test)]
+#[path = "closing_tests.rs"]
+mod closing_tests;
+
+#[cfg(test)]
 #[path = "displayed_seat_tests.rs"]
 mod displayed_seat_tests;
 
 #[cfg(test)]
 #[path = "enter_tests.rs"]
 mod enter_tests;
+
+#[cfg(test)]
+#[path = "operation_tests.rs"]
+mod operation_tests;
 
 #[cfg(test)]
 #[path = "rebind_tests.rs"]

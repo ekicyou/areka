@@ -21,6 +21,7 @@ use wintf::ecs::world::tick_waker::testing;
 
 use super::super::board::{Board, OCCUPANCY, SwitchCause, Turn};
 use super::super::gate::tests::{fields, some, start, world_at};
+use super::super::gate::{bind_pending, enroll};
 use super::super::windows::tests::{Seat, marks, seat};
 use super::super::{GhostSwap, lock};
 use super::*;
@@ -38,13 +39,13 @@ use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadStage};
 use crate::session_end::test_support::reservation;
 use crate::switch_copy::SwitchCopy;
 
-type Now = Arc<Mutex<TimePoint>>;
+pub(in crate::ghost_swap) type Now = Arc<Mutex<TimePoint>>;
 
-fn clock() -> Now {
+pub(in crate::ghost_swap) fn clock() -> Now {
     Arc::new(Mutex::new(at_ms(0)))
 }
 
-fn set(now: &Now, at: TimePoint) {
+pub(in crate::ghost_swap) fn set(now: &Now, at: TimePoint) {
     *now.lock().expect("時計") = at;
 }
 
@@ -53,7 +54,10 @@ fn board(world: &World) -> MutexGuard<'_, Board> {
 }
 
 /// 窓と門を持つ席を `names` の順に据え、最初の席を表示中にして交代モードに入れる。
-fn on_with<const N: usize>(now: &Now, names: [&str; N]) -> (World, [Seat; N]) {
+pub(in crate::ghost_swap) fn on_with<const N: usize>(
+    now: &Now,
+    names: [&str; N],
+) -> (World, [Seat; N]) {
     let mut world = world_at(now);
     crate::hooks::install(&mut world);
     world.insert_resource(NO_BODY);
@@ -70,25 +74,25 @@ fn on_with<const N: usize>(now: &Now, names: [&str; N]) -> (World, [Seat; N]) {
 }
 
 /// `Update` の段を 1 回回し、その間の記録を返す。
-fn tick(world: &mut World) -> Vec<CapturedEvent> {
+pub(in crate::ghost_swap) fn tick(world: &mut World) -> Vec<CapturedEvent> {
     capture(|| world.run_schedule(Update)).1
 }
 
 /// 席の窓が全部出ているか（`Some(真)`）、全部隠れているか（`Some(偽)`）。
-fn shown(world: &World, seat: &Seat) -> Option<bool> {
+pub(in crate::ghost_swap) fn shown(world: &World, seat: &Seat) -> Option<bool> {
     let marks = marks(world, seat.id);
     let hidden = marks[0];
     marks.iter().all(|&m| m == hidden).then_some(!hidden)
 }
 
-fn hold(seat: &Seat, talk_id: u64, ghost: &str) {
+pub(in crate::ghost_swap) fn hold(seat: &Seat, talk_id: u64, ghost: &str) {
     let held = seat
         .gate
         .admit(&start(talk_id, ghost, StartKind::Replacing));
     assert_eq!(held, Admission::Hold);
 }
 
-fn talk(seat: &Seat, talk_id: u64, ghost: &str) {
+pub(in crate::ghost_swap) fn talk(seat: &Seat, talk_id: u64, ghost: &str) {
     let passed = seat
         .gate
         .admit(&start(talk_id, ghost, StartKind::Replacing));
@@ -331,6 +335,63 @@ fn due_turn_waits_for_every_block_and_switches_once_it_clears() {
     }
 }
 
+/// 操作の途中に着いて持たれた開始を、進行役が操作の名前つきで捨てる。ただし「置き換える」開始は、
+/// 切り替えの送り出しの段のほかでは残す。
+#[test]
+fn start_held_after_an_operation_was_accepted_is_dropped() {
+    for (reason, block, _) in SEAT_BLOCKS.into_iter().filter(|(name, ..)| *name != "drag") {
+        for kind in [StartKind::WhenIdle, StartKind::Replacing] {
+            let (mut world, [a, b]) = on_with(&clock(), ["A", "B"]);
+            hold(&b, 1, "B");
+            block(&mut world, a.id);
+            // 席に結ぶ前の開始は、種類を問わず持たれる。
+            let gate = enroll(&mut world).expect("置き場が在る");
+            assert_eq!(gate.admit(&start(2, "A", kind)), Admission::Hold);
+            bind_pending(&mut world, a.id);
+
+            let events = tick(&mut world);
+
+            let dropped: Vec<_> = events_named(&events, "ghost_swap_dropped")
+                .into_iter()
+                .map(|e| fields(e, ["seat", "talk_id", "reason", "operation"]))
+                .collect();
+            if kind == StartKind::WhenIdle || reason == "ghost_switch" {
+                let seat = a.id.to_string();
+                let expected = some([&seat, "2", "operation_started", reason]);
+                assert_eq!(dropped, [expected], "{reason} {kind:?}");
+            } else {
+                assert!(dropped.is_empty(), "{reason} {kind:?}");
+            }
+            let waiting: Vec<_> = board(&world).waiting().iter().map(|h| h.talk_id).collect();
+            assert_eq!(
+                waiting.len(),
+                2 - dropped.len(),
+                "{reason} {kind:?}: {waiting:?}"
+            );
+        }
+    }
+}
+
+/// 隠れている席では、切り替えの送り出しの段の開始だけを捨て、ほかの操作と迎え入れの段の開始は番を待つ。
+#[test]
+fn hidden_seat_loses_its_start_only_while_sending_off() {
+    let welcoming = SwitchStage::Welcoming {
+        attempt: crate::ghost_switch::WelcomeAttempt::Target,
+    };
+    for (stage, dropped) in [(SwitchStage::SendOff, 1), (welcoming, 0)] {
+        let (mut world, [_a, b]) = on_with(&clock(), ["A", "B"]);
+        world.insert_resource(BodySystems {
+            update_busy: |_| true,
+            ..NO_BODY
+        });
+        put_in_seat_map(&mut world, b.id, reservation(stage));
+        hold(&b, 1, "B");
+        let events = tick(&mut world);
+        assert_eq!(events_named(&events, "ghost_swap_dropped").len(), dropped);
+        assert_eq!(board(&world).waiting().len(), 1 - dropped, "{stage:?}");
+    }
+}
+
 /// メニューを開いている間も替わらず、閉じたら替わる。
 #[test]
 fn due_turn_waits_for_the_open_menu() {
@@ -350,11 +411,11 @@ fn due_turn_waits_for_the_open_menu() {
 #[test]
 fn operations_of_a_hidden_seat_do_not_block() {
     for (reason, block, _) in SEAT_BLOCKS {
-        let (mut world, [_a, b]) = on_with(&clock(), ["A", "B"]);
+        let (mut world, [_a, b, c]) = on_with(&clock(), ["A", "B", "C"]);
         block(&mut world, b.id);
-        hold(&b, 1, "B");
+        hold(&c, 1, "C");
         tick(&mut world);
-        assert_eq!(shown(&world, &b), Some(true), "{reason}");
+        assert_eq!(shown(&world, &c), Some(true), "{reason}");
     }
 }
 
@@ -426,7 +487,7 @@ fn release_without_a_dispatcher_is_recorded() {
 }
 
 /// 放したトークの終わりが門へ届くまで、席の dispatcher の時計を進める。
-fn play_out(rig: &SwitchRig, seat: GhostSeatId) -> bool {
+pub(in crate::ghost_swap) fn play_out(rig: &SwitchRig, seat: GhostSeatId) -> bool {
     let dispatcher = rig
         .world
         .non_send::<GhostSeats>()

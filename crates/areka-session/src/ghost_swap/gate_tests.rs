@@ -1,6 +1,7 @@
 //! ゴーストごとの門のテスト（待ち行列の出し入れの記録・鍵の寿命・進行役を起こす時）。
 
 use std::cell::Cell;
+use std::mem::ManuallyDrop;
 use std::sync::MutexGuard;
 
 use areka_kanade::talk::{StartKind, StartTalk, TalkId};
@@ -69,6 +70,25 @@ pub(in crate::ghost_swap) fn start(talk_id: u64, ghost: &str, kind: StartKind) -
     start
 }
 
+/// 席の実行系と同じ鍵の門へ開始を尋ね、答えと、その間に門が刻みを起こした数を返す。
+pub(in crate::ghost_swap) fn admit_at(
+    world: &World,
+    seat: GhostSeatId,
+    start: &StartTalk,
+) -> (Admission, usize) {
+    let swap = world.resource::<GhostSwap>();
+    let key = lock(&swap.board).key_at(seat).expect("結んだ鍵");
+    // 落とすと、席の実行系が使っている鍵が退く。
+    let gate = ManuallyDrop::new(SeatGate {
+        board: Arc::clone(&swap.board),
+        key,
+        clock: swap.clock.clone(),
+        ghost: RefCell::default(),
+    });
+    let (answer, wakes, _) = watched(|| gate.admit(start));
+    (answer, wakes)
+}
+
 /// 記録の欄の綴り（数の欄も読む・無い欄は `None`）。
 pub(in crate::ghost_swap) fn fields<const N: usize>(
     event: &CapturedEvent,
@@ -88,9 +108,9 @@ pub(in crate::ghost_swap) fn some<const N: usize>(values: [&str; N]) -> [Option<
 
 const START_FIELDS: [&str; 4] = ["seat", "ghost", "talk_id", "position"];
 
-/// 隠れているゴーストの開始は持たれ、席・ゴースト・番号・位置つきで記録される。番が変わった時だけ起こす。
+/// 持たれた開始は、席・ゴースト・番号・位置つきで記録され、番が変わっても変わらなくても 1 回だけ起こす。
 #[test]
-fn queued_start_is_recorded_and_wakes_only_when_the_turn_changes() {
+fn every_held_start_is_recorded_and_wakes_once() {
     let now = Arc::new(Mutex::new(at_ms(0)));
     let (mut world, [shown, hidden], [_, seat]) = pair(&now);
     let other = gate_at(&mut world, seats(3)[2]);
@@ -104,15 +124,16 @@ fn queued_start_is_recorded_and_wakes_only_when_the_turn_changes() {
         some([&seat.to_string(), "B", "1", "1"])
     );
 
-    // 番は先頭の持ち主のままなので、後ろに並ぶ開始は起こさない。
+    // 番は先頭の持ち主のまま。
     let (answer, wakes, events) = watched(|| other.admit(&start(2, "C", StartKind::Replacing)));
-    assert_eq!((answer, wakes), (Admission::Hold, 0));
+    assert_eq!((answer, wakes), (Admission::Hold, 1));
     assert_eq!(
         fields(events_named(&events, "ghost_swap_queued")[0], ["position"]),
         some(["2"])
     );
 
-    let (_, _, events) = watched(|| hidden.admit(&start(3, "B", StartKind::WhenIdle)));
+    let (answer, wakes, events) = watched(|| hidden.admit(&start(3, "B", StartKind::WhenIdle)));
+    assert_eq!((answer, wakes), (Admission::Hold, 1));
     let superseded = events_named(&events, "ghost_swap_superseded");
     assert_eq!(superseded.len(), 1);
     assert_eq!(
@@ -121,6 +142,35 @@ fn queued_start_is_recorded_and_wakes_only_when_the_turn_changes() {
     );
     assert_eq!(fields(superseded[0], ["new_talk_id"]), some(["3"]));
     drop(shown);
+}
+
+/// 表示中のゴーストの再生中に隠れているゴーストの「置き換える」開始が持たれたら、番が変わらなくても
+/// 1 回だけ起こす。通した開始は、番が変わらなければ起こさない。
+#[test]
+fn start_held_while_the_displayed_ghost_plays_wakes_once() {
+    let now = Arc::new(Mutex::new(at_ms(0)));
+    let (world, [shown, hidden], _) = pair(&now);
+    shown.admit(&start(1, "A", StartKind::Replacing));
+
+    let (answer, wakes, _) = watched(|| hidden.admit(&start(2, "B", StartKind::Replacing)));
+    assert_eq!((answer, wakes), (Admission::Hold, 1));
+    assert_eq!(board_of(&world).turn_due(at_ms(0)), Turn::Playing);
+
+    let (answer, wakes, _) = watched(|| shown.admit(&start(3, "A", StartKind::Replacing)));
+    assert_eq!((answer, wakes), (Admission::Pass, 0));
+}
+
+/// 「話していないときだけ」の開始が持たれた時も、番が変わらなくても起こす。
+#[test]
+fn held_idle_start_wakes_even_behind_others() {
+    let now = Arc::new(Mutex::new(at_ms(0)));
+    let (_world, [shown, hidden], _) = pair(&now);
+    shown.admit(&start(1, "A", StartKind::Replacing));
+    shown.ended(TalkId(1));
+    hidden.admit(&start(2, "B", StartKind::Replacing));
+
+    let (answer, wakes, _) = watched(|| shown.admit(&start(3, "A", StartKind::WhenIdle)));
+    assert_eq!((answer, wakes), (Admission::Hold, 1));
 }
 
 /// 表示中のゴーストの終わりは、門の時計の時刻から占有を数え始めて起こす。古い終わりは起こさない。
