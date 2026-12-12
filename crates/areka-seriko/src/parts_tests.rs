@@ -739,6 +739,8 @@ fn picture_frame_written_to_a_part_is_kept_when_another_part_is_unwritten() {
     let anim = LoopAnimation {
         id: 0,
         trigger: LoopTrigger::Random { k: 1 },
+        needs_bind: false,
+        once_first: false,
         frames: vec![draw_frame(20, ms(0)), picture_frame(7, ms(100), 2, 4)],
     };
     let mut p = PatternState::default();

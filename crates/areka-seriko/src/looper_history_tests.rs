@@ -159,6 +159,37 @@ fn top_play_dropped_by_bind_leaves_one_record() {
     assert_eq!(top(&rt, 7), vec![rec(7, play(1000), 1100)]);
 }
 
+/// 着せ替えから外れて止めた `bind+always` の控えは、ほかの `always` と同じ種類の時計で残る。
+#[test]
+fn top_always_dropped_by_bind_leaves_one_record() {
+    let table = table_of(
+        "surface0
+{
+animation5.interval,bind+always
+animation5.pattern0,overlay,100,0
+animation5.pattern1,overlay,101,500
+}
+surface100
+{
+}
+surface101
+{
+}
+",
+    );
+    let (rng, _) = counting_rng(&[]);
+    let mut rt = LoopRuntime::new(cfg(table, rng));
+    let (mut states, scope) = shown_shell_with_binds(0, BindSet::from_ids([5]));
+    rt.on_tick(at_ms(100), &mut states);
+    states.apply_bind(&scope, 5, false);
+    rt.on_tick(at_ms(200), &mut states);
+    let prior = CellClock::Always {
+        started_at: at_ms(100),
+        pace: crate::pace::Pace::REST,
+    };
+    assert_eq!(top(&rt, 5), vec![rec(5, Some(prior), 200)]);
+}
+
 #[test]
 fn top_play_not_in_table_leaves_one_record() {
     let table = table_of(&format!(

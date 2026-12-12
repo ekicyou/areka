@@ -15,15 +15,15 @@
 //! 再抽選対象へ戻る。**再発火の瞬間、残留コマは即時クリアされ**、以降の表示は [`frame_at`] の結果
 //! のみで決まる（表示を直前 PatternState に依存させない・`Pending` 中はエントリなし＝
 //! ベース露出）。surface 切替／Hide は当該 slot の playback を全除去する（PatternState クリアは
-//! ScopeStates 側 apply の責務）。**bind 種（`BindRandom`）の再生中 ID が bind 集合から外れたときは、
-//! 進行相で停止相当（コマ除去＋playback 除去）へ落とす**。発火ゲートは発火を
+//! ScopeStates 側 apply の責務）。**着せ替えが要る animation（組み合わせと `BindRandom`）の再生中 ID が
+//! bind 集合から外れたときは、進行相で停止相当（コマ除去＋playback 除去）へ落とす**。発火ゲートは発火を
 //! 止めるだけで進行を止めないため、これが無いと「再生中に外れた」ID のコマが次 tick で復活する。
 //!
 //! # 抽選の固定消費順
 //!
 //! scope 昇順（`ActorKey` 辞書順）→ Shell → Balloon → animation id 昇順。注入乱数列の消費順が
-//! 一意に定まり、決定論テストが期待値を焼き込める。**bind ゲート不通過（`BindRandom` でその
-//! bindgroup が OFF）のアニメには [`should_fire`] を呼ばない＝乱数を消費しない**。
+//! 一意に定まり、決定論テストが期待値を焼き込める。**bind ゲート不通過（着せ替えが要るのに
+//! その bindgroup が OFF）のアニメには [`should_fire`] を呼ばない＝乱数を消費しない**。
 //!
 //! bind の書込 API（`apply_bind` 等）は一切呼ばない（read-only 参照のみ）。
 
@@ -47,7 +47,7 @@ use crate::talk::{TalkFeed, TextRouting};
 use crate::timeline::{
     FrameStatus, LoopRng, LotteryBoundary, elapsed_since, frame_at, seeded_rng, should_fire,
 };
-use crate::trigger::{Armed, TalkWindow};
+use crate::trigger::{Armed, BindsOn, TalkWindow};
 
 // 兄弟のテストが `super::*` で引く名前。
 #[cfg(test)]
@@ -81,6 +81,11 @@ use play::{advance_top_anchors, advance_top_plays, put_top_play};
 // 面を離れる・新しい出番・表の差し替え。
 #[path = "looper_stage.rs"]
 mod stage;
+
+// 着せ替えが有効になった時刻の控えと、有効になり直した animation の後始末。
+#[path = "looper_bind.rs"]
+mod bind_clock;
+use bind_clock::note_binds;
 
 /// SERIKO ループ構成（シェル表 1 面＋scope 別バルーン表＋乱数注入シーム）。boot 時に組み立てて
 /// `LoopRuntime` へ値渡しする。
@@ -183,8 +188,8 @@ pub(crate) struct LoopRuntime {
     histories: HashMap<(ActorKey, Slot), CellHistory>,
     /// 面を離れた後、まだ作り直していない入れ物（次の作り直しが面に入った作り直し）。
     entered_faces: HashSet<(ActorKey, Slot)>,
-    /// スコープ → 前の評価で見た着せ替えの番号 → 有効になった時刻（後から見えた部品の起点の材料）。
-    binds_on: HashMap<ActorKey, BTreeMap<u32, TimePoint>>,
+    /// スコープ → 有効な着せ替えの番号と、有効になった時刻の控え。
+    binds_on: HashMap<ActorKey, BindsOn>,
     /// 刻みごとの面の下ごしらえの積み場（毎刻み確保しないよう使い回す・刻みの外では空）。
     staged_buf: Vec<StagedFace>,
     /// 同じ中身のコマの状態の共有の表（表の差し替えで捨てる）。
@@ -205,8 +210,11 @@ struct TickWork {
     starts: Vec<TimePoint>,
 }
 
+/// 文字の窓の数え: 数え始めた時刻・（数えた字の数, 数え済み）・今現れている数。
+type TalkBounds = (TimePoint, (u64, u64), u64);
+
 /// 刻みの下ごしらえ 1 面分（作業の表に次の絵を組みかけたか・当てた働きのコマ・文字の窓の数え）。
-type StagedFace = (bool, CallOutcome, Option<((u64, u64), u64)>);
+type StagedFace = (bool, CallOutcome, Option<TalkBounds>);
 
 /// 表の描くコマ 1 枚を欄へ書く（一番上は `part` が `None`）。絵を指すコマは取り込んだ絵の欄、
 /// サーフェスを指すコマは今までの欄。
@@ -261,7 +269,7 @@ fn top_kinds(table: &AnimationTable, surface_id: u32) -> (bool, bool) {
     let (mut always, mut trigger) = (false, false);
     for anim in table.animations(surface_id) {
         always |= matches!(anim.trigger, LoopTrigger::Always { .. });
-        trigger |= anim.trigger.is_word();
+        trigger |= anim.has_word();
     }
     (always, trigger)
 }
@@ -271,36 +279,23 @@ fn any_talk(config: &SerikoLoopConfig) -> bool {
     config.shell_table.has_talk() || config.balloon_tables.values().any(AnimationTable::has_talk)
 }
 
-/// `scope` の着せ替えの集合 `binds` を時刻 `at` の評価で見たと控える: 新しく有効になった番号に `at` を付け、
-/// 外れた番号を捨てる。シェルの面だけが着せ替えを持つ（バルーンの面は `None`）。
-fn note_binds<'a>(
-    binds_on: &'a mut HashMap<ActorKey, BTreeMap<u32, TimePoint>>,
-    scope: &ActorKey,
-    slot: Slot,
-    binds: &BindSet,
-    at: TimePoint,
-) -> Option<&'a BTreeMap<u32, TimePoint>> {
-    if slot != Slot::Shell {
-        return None;
-    }
-    // 名前を写すのは初めて見たスコープのときだけ。
-    if !binds_on.contains_key(scope) {
-        binds_on.insert(scope.clone(), BTreeMap::new());
-    }
-    let on = binds_on.get_mut(scope)?;
-    on.retain(|id, _| binds.contains(*id));
-    for &id in binds.ids() {
-        on.entry(id).or_insert(at);
-    }
-    Some(on)
+/// 引き金の状態 `state` と今現れている字の数から文字の窓の数えを作る（どちらかが無ければ `None`）。
+fn talk_bounds(state: Option<&Armed>, now_seen: Option<u64>) -> Option<TalkBounds> {
+    let state = state?;
+    Some((
+        state.visible_since()?,
+        state.talk_window_bounds()?,
+        now_seen?,
+    ))
 }
 
-/// 文字の窓の数え（(数えた字の数, 数え済み), 今現れている数）と序数 → 壁時刻の写しから窓を組む。
+/// 文字の窓の数えと序数 → 壁時刻の写しから窓を組む。
 fn talk_window<'a>(
-    bounds: Option<((u64, u64), u64)>,
+    bounds: Option<TalkBounds>,
     wall: &'a dyn Fn(u64) -> TimePoint,
 ) -> Option<TalkWindow<'a>> {
-    bounds.map(|((counted, prev_seen), now_seen)| TalkWindow {
+    bounds.map(|(since, (counted, prev_seen), now_seen)| TalkWindow {
+        since,
         counted,
         prev_seen,
         now_seen,
@@ -553,10 +548,7 @@ impl LoopRuntime {
                 (has_trigger || talks).then(|| arm_slot(armed, &key, *sid, *open, now, now_seen));
             // 文字の窓の数え（面 1 つに刻み 1 回。一番上と部品が同じ窓を読むので、数えを進めるのは刻みの
             // 最後＝先に進めると後で読む側が区切りを見落とす）。
-            let bounds = state
-                .as_ref()
-                .and_then(|state| state.talk_window_bounds())
-                .zip(now_seen);
+            let bounds = talk_bounds(state.as_deref(), now_seen);
             if !has_trigger && !playback.get(&key).is_some_and(|pb| !pb.is_empty()) {
                 staged.push((false, CallOutcome::default(), bounds));
                 continue;
@@ -572,7 +564,7 @@ impl LoopRuntime {
             let mut early = CallOutcome::default();
             if let Some(state) = state.filter(|_| has_trigger) {
                 let all = table.animations(*sid);
-                let anims = all.iter().filter(|a| a.trigger.is_word());
+                let anims = all.iter().filter(|a| a.has_word());
                 (_, early, _) = fire_top_triggers(
                     state,
                     playback,
@@ -582,6 +574,7 @@ impl LoopRuntime {
                     anims,
                     now,
                     window.as_ref(),
+                    binds_on.get(scope),
                     (stopped_always, all, pick_rng, wait_rng),
                     history,
                     work,
@@ -609,9 +602,12 @@ impl LoopRuntime {
                     Slot::Balloon => balloon_tables.get(scope).unwrap_or(&empty_balloon_table),
                 };
                 for anim in table.lottery_order(*sid) {
+                    // (a) bind ゲート: 着せ替えが要るもの（組み合わせと BindRandom）は、その bindgroup が ON の
+                    //     ときのみ判定。OFF なら should_fire を呼ばず乱数を消費しない（CRITICAL）。
+                    if !anim.dressed(states.current_binds(scope)) {
+                        continue;
+                    }
                     let key = (scope.clone(), *slot);
-                    // (a) bind ゲート: BindRandom はその bindgroup が ON のときのみ判定。OFF なら
-                    //     should_fire を呼ばず乱数を消費しない（CRITICAL）。Random は無条件。
                     let k = match anim.trigger {
                         LoopTrigger::Random { k } => k,
                         LoopTrigger::BindRandom { k } => {
@@ -721,6 +717,7 @@ impl LoopRuntime {
                     playback,
                     stopped_always,
                     table,
+                    states.current_binds(scope),
                     scope,
                     *slot,
                     *sid,
@@ -778,7 +775,7 @@ impl LoopRuntime {
                 let binds = slot_binds(states, scope, *slot);
                 let top = TopOrigin {
                     clock: &clock,
-                    binds_on: note_binds(binds_on, scope, *slot, binds, now),
+                    binds_on: note_binds(binds_on, armed, &key, binds, now),
                 };
                 shift = shift.then(parts.advance(
                     scope,
@@ -844,6 +841,16 @@ mod always_tests;
 #[cfg(test)]
 #[path = "looper_balloon_tests.rs"]
 mod balloon_tests;
+#[cfg(test)]
+#[path = "looper_bind_tests.rs"]
+mod bind_tests;
+#[cfg(test)]
+#[path = "looper_bind_top_tests.rs"]
+mod bind_top_tests;
+
+#[cfg(test)]
+#[path = "looper_bind_part_tests.rs"]
+mod bind_part_tests;
 #[cfg(test)]
 #[path = "looper_blink_tests.rs"]
 mod blink_tests;

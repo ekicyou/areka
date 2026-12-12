@@ -12,7 +12,7 @@
 //! - **層 (ii)**: 有効な着せ替え（`BindSet`）・`always`・今のコマを、`animation-sort`→animation ID 順の
 //!   2 段規則（descend（既定）は ID 昇順・ascend は ID 降順）で静的層の後（上）へ積む（[`derive_ops`]・
 //!   画家のアルゴリズム）。コマの無い純 `bind` は読み込みのときに作った手順の全部のコマを
-//!   描き、`bind+random` はコマのあるときだけそのコマを描く。
+//!   描き、`bind` を含む組み合わせはコマのあるときだけそのコマを描く（`bind+always` は `always` と同じ）。
 //! - **入れ子**: 部品の面へ (x,y) を累積して入る（[`flatten_surface`]）。作業場（[`PlanScratch`]）の
 //!   明示のスタックで回し、祖先の列で循環を見つけて枝を打ち切り（`debug!`）、合成 1 回の
 //!   広がりを予算で打ち切る。
@@ -38,7 +38,7 @@ use crate::bind::BindSet;
 use crate::budget::{Budget, VISIT_BUDGET, surface_rows};
 use crate::error::ComposeError;
 use crate::method::ComposeMethod;
-use crate::nesting::{ElementKind, PartKey, RestTarget, is_always_interval};
+use crate::nesting::{ElementKind, PartKey, RestTarget};
 use crate::normalized::{SurfaceMaster, Transform};
 use crate::pattern::{Cell, PatternState};
 use crate::plan_always::{always_rest_target, film_op, import_op};
@@ -67,7 +67,7 @@ pub(crate) struct BlitOp {
 
 /// キャンバス外形（合成先1枚物ビットマップの寸法・原点 (0,0) 固定）。
 ///
-/// 全定義層（全 element ＋ `always` と純 `bind` の全部のコマ＋ `bind+random` の番号の最も小さいコマ）の
+/// 全定義層（全 element ＋ `always` と着せ替えの全部のコマ・抽選の語だけの組み合わせは番号の最も小さいコマ）の
 /// 「配置オフセット＋原寸」の和集合として束縛のときに 1 度だけ求め、面の表（[`EmoWorld::extent`]）に置く。
 /// **有効 bind 集合に依存しない静的量**ゆえ、bind のオン/オフでサイズが変わらず、
 /// 下流 emo-present のバッファ再利用・キャッシュ・窓サイズ安定に用いる。負オフセット層は原点でクリップされ、
@@ -355,11 +355,11 @@ fn push_static_element_ops(s: &mut PlanScratch, level: &Level<'_>) {
 /// 1. **静的 element 層**（i）: 合成対象 surface 自身の element を layer 昇順・同 layer は登場順で
 ///    先頭へ積む（**下＝基底層**・[`push_static_element_ops`]）。
 /// 2. **着せ替え・コマの層**（ii）: 合成対象 surface の `SurfaceMaster.animations` のうち、
-///    interval が bind 種（[`Interval::Bind`]/[`Interval::BindRandom`]）**かつ** animation id が
+///    interval が着せ替えの種類（[`Interval::needs_bind`]）**かつ** animation id が
 ///    `binds` に含まれる animation を「有効 bind」とし、`always` と今のコマとともに
 ///    **2 段ソート順**で静的層の**後（＝上）**へ積む。コマの無い純 [`Interval::Bind`] は読み込みのときに
-///    作った手順の全部のコマを描き、[`Interval::BindRandom`] はコマがあるとき
-///    だけそのコマを描く。
+///    作った手順の全部のコマを描き、`bind` を含む組み合わせはコマがあるとき
+///    だけそのコマを描く（`bind+always` はコマが無ければ経過 0 を描く）。
 ///    - **段1（animation-sort）**: [`EmoWorld::animation_sort`] が
 ///      [`SortOrder::Descend`]（既定）→ animation id **昇順**に描画（大 id が上）。[`SortOrder::Ascend`]
 ///      → id **降順**に描画（小 id が上）。これが画家のアルゴリズムの画素積層写像。
@@ -498,8 +498,8 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
 /// 層(ii) の対象 id 集合へ、この段のコマ（一番上なら [`PatternState`] の今までの欄、部品の段なら
 /// 部品の欄の `surface_id` の分）を持つ id を合流する。
 /// 合流対象 id 集合 =
-/// `{ 今の bind 集合に属する着せ替えの id } ∪ { always の id } ∪ { この段に現在コマを持つ id のうち
-/// bind+random でないもの、または bind+random でも現在の bind 集合に属するもの }`（bind 所属条件は下記）。整列は既存の animation-sort 2 段規則を**変更せず**適用する（画家のアルゴリズム）。
+/// `{ 今の bind 集合に属する着せ替えの id } ∪ { bind を含まない always の id } ∪ { この段に現在コマを持つ id のうち
+/// bind を含む組み合わせでないもの、または現在の bind 集合に属するもの }`（bind 所属条件は下記）。整列は既存の animation-sort 2 段規則を**変更せず**適用する（画家のアルゴリズム）。
 /// 各 id で現在コマがあれば**コマが静的な寄与（着せ替えの手順・always の経過 0）を置換**する（各コマは
 /// 直前コマをリセットしてベースへ）。コマ・着せ替えの手順・always の経過 0 のいずれも method ゲート
 /// （[`ComposeMethod::is_implemented`]）を通し、
@@ -508,7 +508,7 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
 ///
 /// # bind 非所属コマの合流拒否（最後の砦）
 ///
-/// 上記の合流で、**当 surface の `bind+random`** に属する id のコマは `binds.contains(id)` のときだけ
+/// 上記の合流で、**当 surface の `bind` を含む組み合わせ**に属する id のコマは `binds.contains(id)` のときだけ
 /// 合流する。`-1` 終端を持たないアニメは末尾到達後に最終コマを保持する仕様ゆえ、着せ替え ID が bind
 /// 集合から外れても保持コマが残り得る。上流の掃除が漏れても**外れたパーツが表示に残らない**
 /// 不変量を合成計画側でも保証する。**bind に属さないアニメ（純 `random` の `interval` 等）のコマは
@@ -524,14 +524,18 @@ pub(crate) fn push_bind_layer(s: &mut PlanScratch, level: &Level<'_>) {
         s.anims.entry(a.id).or_insert(i);
     }
     // `always` は欄が無くても経過 0 を描くので、いつも重ねる対象に入れる（順は同じ規則）。
+    // `bind+always` は着せ替えが有効なときだけ。
     s.merged_ids.clear();
     s.merged_ids.extend(
         master
             .animations
             .iter()
             .filter(|a| {
-                (is_bind_interval(&a.interval) && level.binds.contains(a.id))
-                    || is_always_interval(&a.interval)
+                if a.interval.needs_bind() {
+                    level.binds.contains(a.id)
+                } else {
+                    a.interval.is_always()
+                }
             })
             .map(|a| a.id),
     );
@@ -540,14 +544,14 @@ pub(crate) fn push_bind_layer(s: &mut PlanScratch, level: &Level<'_>) {
     // id は有効な着せ替えか `always` なので、下の門は通る）。
     let part = (!level.is_top_level).then_some(surface_id);
     for id in level.pattern.drawn_ids(part) {
-        // 最後の砦: `bind+random` のコマは bind 集合に属するときだけ
+        // 最後の砦: `bind` を含む組み合わせのコマは bind 集合に属するときだけ
         // 合流する。純 `bind` のコマは呼ばれて始まったものだけなので、無効でも合流する。bind に属さないアニメは無条件で合流する。
-        if is_bind_random_animation(master, &s.anims, id) && !level.binds.contains(id) {
+        if is_gated_animation(master, &s.anims, id) && !level.binds.contains(id) {
             tracing::debug!(
                 target: "areka_emo_compose",
                 surface_id,
                 animation_id = id,
-                "bind 集合に属さない bind+random アニメの保持コマ: 合成計画へ合流しない（bindopt 7.1・D9-3）"
+                "bind 集合に属さない bind の組み合わせアニメの保持コマ: 合成計画へ合流しない（bindopt 7.1・D9-3）"
             );
             continue;
         }
@@ -662,7 +666,7 @@ pub(crate) fn push_direct(
     let Some(anim) = anims.get(&id).map(|&i| &level.master.animations[i]) else {
         return false;
     };
-    if is_always_interval(&anim.interval) {
+    if anim.interval.is_always() {
         match always_rest_target(level.world, anim, cell, surface_id) {
             Some(RestTarget::Pattern(p)) => {
                 let word = NestWord::of(&ComposeMethod::from_name(p.method.as_str()));
@@ -677,7 +681,7 @@ pub(crate) fn push_direct(
     }
     // コマ無しの有効な着せ替え: 読み込みのときに作った手順を積む（合成のたびに語を引き直さない）。
     if level.world.bind_steps(surface_id, id).is_empty() {
-        // `bind+random`（コマが無いあいだは描かない）か、描くコマが無い: 静的な寄与は無い（再生は seriko の領分）。
+        // `bind` を含む組み合わせ（コマが無いあいだは描かない）か、描くコマが無い: 静的な寄与は無い（再生は seriko の領分）。
         tracing::debug!(
             target: "areka_emo_compose",
             surface_id,
@@ -828,32 +832,25 @@ pub(crate) fn build_plan(
     Ok(extent)
 }
 
-/// interval が bind 種（`Interval::Bind`/`Interval::BindRandom`）か。
+/// 指定 animation id が当 surface の **`bind` を含む組み合わせ**のアニメか。
 ///
-/// `Interval::Random`（純ランダム・非 bind）は有効 bind の対象にしない。`Interval` は
-/// `#[non_exhaustive]` ゆえ未知 variant は bind でないものとして扱う（非パニック）。
-pub(crate) fn is_bind_interval(interval: &Interval) -> bool {
-    matches!(interval, Interval::Bind | Interval::BindRandom { .. })
-}
-
-/// 指定 animation id が当 surface の **`bind+random`** アニメか。
-///
-/// [`push_bind_layer`] の層(ii) 合流条件が「`bind+random` のコマは bind 集合に属することを要求する」
+/// [`push_bind_layer`] の層(ii) 合流条件が「組み合わせのコマは bind 集合に属することを要求する」
 /// ための判定。当 surface の `animations` から id を番号 → 添字の表 `anims` で引き、interval が
-/// `bind+random` なら真。**当 surface に定義の無い id・純 `bind`・bind 種でない id（純 `random` の `interval` 等）は
+/// 純 `bind` でない着せ替えの種類なら真。**当 surface に定義の無い id・純 `bind`・bind 種でない id（純 `random` の `interval` 等）は
 /// 偽**で、追加ゲートを受けず無条件に合流する。
 ///
 /// 判定は `emo-compose` が既に持つ [`Interval`]（転記層由来）だけで閉じており、bind 種の語彙を
 /// 求めて seriko へ依存を逆流させない（依存の向きは parsers → areka → seriko →
 /// emo-compose で、逆流させない）。同 id の animation は fold 段で単一化済みゆえ表の 1 つで足りる。
-fn is_bind_random_animation(
+fn is_gated_animation(
     master: &SurfaceMaster,
     anims: &HashMap<u32, usize>,
     animation_id: u32,
 ) -> bool {
     anims
         .get(&animation_id)
-        .is_some_and(|&i| matches!(master.animations[i].interval, Interval::BindRandom { .. }))
+        .map(|&i| &master.animations[i].interval)
+        .is_some_and(|interval| interval.needs_bind() && !matches!(interval, Interval::Bind))
 }
 
 /// 指定 surface id の [`SurfaceMaster`] と [`AtlasBinding`] を同時に読む（本 module 内補助）。

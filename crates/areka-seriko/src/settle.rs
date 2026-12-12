@@ -1,7 +1,8 @@
 //! 面 1 つを時点 T まで画面と同じ道で進める口。
 //!
 //! 書き出しの時点 T は、その面の surface*ブレスに書かれた `runonce` の待ちの合計のうち最も長いもの
-//! （SSP 2.9.23 の測り）。同じスレッドで状態と統括器を組み、0 から始まる自分の時刻の軸で、
+//! （SSP 2.9.23 の測り）。組み合わせの中の `runonce` も先の 1 回の長さだけを数え、着せ替えが要るものは書き出しの
+//! ときに有効な分だけを数える。同じスレッドで状態と統括器を組み、0 から始まる自分の時刻の軸で、
 //! 画面のアクターと同じ `handle_message` に「時刻 0 の刻み」「発火時刻 0 の面の合図」「16ms ごとの刻み」
 //! 「時刻 T の刻み」を順に渡して、そのスコープの面の状態を返す。乱数は常に当たらないので random・BindRandom は
 //! 始まらない。
@@ -28,14 +29,15 @@ pub(crate) const SETTLE_TICK: TimeSpan = TimeSpan::from_millis(16);
 /// 進める刻みの数の上限（16ms × 37,500 ＝ 10 分）。作者の書いた長すぎる待ちで書き出しが止まらないように。
 pub(crate) const SETTLE_MAX_TICKS: u64 = 37_500;
 
-/// その面の `runonce` の待ちの合計の最大（無ければ 0・部品の `runonce` は数えない）。範囲を持つ待ちは
+/// その面の `runonce` の待ちの合計の最大（無ければ 0・部品の `runonce` は数えない）。`runonce` を含む組み合わせは
+/// 先の 1 回の長さだけを数え、着せ替えが要るものは `binds` で有効な分だけを数える。範囲を持つ待ちは
 /// 書き出しの再生と同じ、常に 0 の待ちの乱数で始めた選びの値で数える。
-pub fn settle_time(table: &AnimationTable, surface_id: u32) -> TimeSpan {
+pub fn settle_time(table: &AnimationTable, surface_id: u32, binds: &BindSet) -> TimeSpan {
     let mut wait_rng = zero_rng();
     table
         .animations(surface_id)
         .iter()
-        .filter(|a| a.trigger == LoopTrigger::Runonce)
+        .filter(|a| (a.once_first || a.trigger == LoopTrigger::Runonce) && a.dressed(binds))
         .map(|a| Pace::start(a, TimePoint::ZERO, &mut wait_rng).lap_total(&a.frames, 0))
         .max()
         .unwrap_or(TimeSpan::ZERO)
@@ -55,6 +57,8 @@ impl SurfaceOutput for Discard {
 /// 面を時刻 0 に見せ始め、[`settle_time`] まで画面と同じ道で進めた状態を返す（同じスレッド・決定論）。
 /// [`settle_time`] が `SETTLE_MAX_TICKS` 刻み（10 分）を越える面は `warn!` を 1 行残し、上限の時刻で止める。
 ///
+/// `runonce` を含む組み合わせは先の 1 回だけを再生する（次の周で最後のコマを失わない）。
+///
 /// 刻みの位相は合図と同じ時刻 0 から 16ms ごとに固定する（画面は絶対の格子に揃うので合図から最初の
 /// 刻みまでは 0〜16ms のどれか。`runonce` の最後のコマはどちらでも同じ）。
 pub fn settle_surface(
@@ -63,7 +67,7 @@ pub fn settle_surface(
     binds: &BindSet,
     surface_id: u32,
 ) -> PatternState {
-    let wait = settle_time(table, surface_id);
+    let wait = settle_time(table, surface_id, binds);
     let until = wait.min(SETTLE_TICK.mul_div(SETTLE_MAX_TICKS, 1));
     if until < wait {
         tracing::warn!(
@@ -77,7 +81,7 @@ pub fn settle_surface(
     let bind_resolver = BindResolver::empty();
     let mut states = ScopeStates::new(DefaultBinds::single(scope, binds.clone()));
     let mut rt = LoopRuntime::new(SerikoLoopConfig {
-        shell_table: table.clone(),
+        shell_table: table.once_only(),
         balloon_tables: BTreeMap::new(),
         rng: Box::new(|_| 1),
         pick_rng: crate::seeded_rng(0),

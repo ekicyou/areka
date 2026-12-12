@@ -128,3 +128,11 @@
 ## 申し送り（キーフレームの文法より）
 
 - `animation*.name` は、`keyframe-definition`（キーフレームの書き方の読み取り）と `keyframe-script-control`（台本から名前で指す）も使う。先に着いた方が読み取りを作り、もう一方は使う。同じ番号の行に `animation*.keyframe` も増えるので、名前の運び方は「pattern の外の、番号ごとの事実」をまとめて持てる形が合う。正本は [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md) の 5 章。
+
+## 申し送り（`seriko-interval-combinations` より・2026-12-12 の完了時の棚卸）
+
+- `yen-e`・`never` を含む `+` の組み合わせは、動かさずに `warn!`（面の番号・animation の番号・元の綴り・理由）を 1 行残す。`yen-e` を組み合わせでも動かすかは、この spec が決める。足す場所は `crates/areka-parsers/src/shell/interval.rs` の語の表と、`Interval` の 3 つの見分け（`model.rs`）。`decode.rs` の `normalize_interval` は無い。
+- 引き金を足すときは、`LoopAnimation::has_word`（3 語の判定を通るか）と `Armed::next_starts_into`・`commit`（`trigger.rs`）を見直す。`commit` は始めた語を返し、記録の文はそれで選ぶ。
+- 着せ替えの集合を `actor_bind.rs` の `on_bind` を通らずに変える道を足すときは、前後で `before_dressing`・`note_dressed`（`looper_bind.rs`）を呼ぶ。呼ばないと、組み合わせの animation の始まりの時刻と始め直しが決まらない。
+- 台帳の `yen-e`・`endtalk`・`starttalk` の行の備考は今の動き（8 語と組み合わせ）に合わせてある。状態と持ち主は変えていない。
+- 参照先: `completed/seriko-interval-combinations/design.md` の「読む所」「再生の表」「着せ替えの時刻」の節。

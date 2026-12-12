@@ -75,6 +75,35 @@ fn move_in_pure_bind_becomes_inert() {
     );
 }
 
+/// `bind+always`・`bind+runonce` の `insert` は差し込み手にも相手にもならず、組ごとに 1 度だけ記録される。
+#[test]
+fn insert_with_a_bound_combination_is_warned_once() {
+    for interval in ["bind+always", "bind+runonce"] {
+        let hand = format!(
+            "surface10\n{{\n\
+            animation0.interval,{interval}\n\
+            animation0.pattern0,overlay,100,100,0,0\n\
+            animation0.pattern1,insert,1\n\
+            animation1.interval,bind\n\
+            animation1.pattern0,overlay,101,0,0,0\n}}\n"
+        );
+        let (_, logs) = table_and_logs(&hand);
+        assert_eq!(warns(&logs).len(), 1, "{interval}: {logs:#?}");
+        assert_eq!(count(&logs, "要件 6.6"), 1, "{interval}: {logs:#?}");
+
+        let target = format!(
+            "surface10\n{{\n\
+            animation0.interval,bind\n\
+            animation0.pattern0,insert,1\n\
+            animation1.interval,{interval}\n\
+            animation1.pattern0,overlay,101,100,0,0\n}}\n"
+        );
+        let (_, logs) = table_and_logs(&target);
+        assert_eq!(warns(&logs).len(), 1, "{interval}: {logs:#?}");
+        assert_eq!(count(&logs, "要件 6.5"), 1, "{interval}: {logs:#?}");
+    }
+}
+
 /// 誤りの無い呼び出しと差し込みは何も記録しない。
 #[test]
 fn sound_calls_log_nothing() {
