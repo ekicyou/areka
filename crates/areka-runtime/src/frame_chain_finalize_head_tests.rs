@@ -117,3 +117,56 @@ fn a_dragged_head_is_not_pulled_to_the_right_edge() {
         "動かされた本体はそのまま・相方はその左に隙間 0"
     );
 }
+
+/// 本体の絵だけが出ている間の大きさ（相方はまだ一度も表示していない）。
+fn body_only(width: i32) -> PerTargetSizes {
+    PerTargetSizes::new([(0, Some((width as u32, 1094))), (1, None)])
+}
+
+#[test]
+fn the_body_settles_when_it_is_shown_and_stays_when_the_partner_appears() {
+    let alone = body_only(764);
+    let mut world = boot(&alone);
+
+    finalize_chain_once_with(&alone, GhostSeatId::FIRST, &mut world);
+    assert_eq!(x_of(&world, 0), 2116, "本体は出た巡に右端 2880 − 764 へ");
+
+    finalize_chain_once_with(&shown(), GhostSeatId::FIRST, &mut world);
+    assert_eq!(
+        (x_of(&world, 0), x_of(&world, 1)),
+        (2116, 1444),
+        "相方が出ても本体は動かず、相方は本体の左に隙間 0"
+    );
+}
+
+#[test]
+fn a_body_that_changed_width_while_waiting_is_not_moved_by_the_partner() {
+    let alone = body_only(764);
+    let mut world = boot(&alone);
+    finalize_chain_once_with(&alone, GhostSeatId::FIRST, &mut world);
+
+    let narrower = PerTargetSizes::new([(0, Some((700, 1094))), (1, Some((672, 800)))]);
+    resnap_with(&narrower, GhostSeatId::FIRST, &mut world);
+    let before = x_of(&world, 0);
+    finalize_chain_once_with(&narrower, GhostSeatId::FIRST, &mut world);
+
+    assert_eq!(before, 2148, "前提: 下端中央を保って 2116 + 32");
+    assert_eq!(
+        (x_of(&world, 0), x_of(&world, 1)),
+        (2148, 2148 - 672),
+        "本体の解き直しは一度きり・相方は今の本体の左に隙間 0"
+    );
+}
+
+#[test]
+fn a_body_dragged_before_it_settles_is_left_alone() {
+    let alone = body_only(764);
+    let mut world = boot(&alone);
+    let char0 = world.first_seat_windows().char_window(0).unwrap();
+    let y0 = pos_of(&world, char0).unwrap().y;
+    move_window_to(&mut world, char0, 1500, y0);
+
+    finalize_chain_once_with(&alone, GhostSeatId::FIRST, &mut world);
+
+    assert_eq!(x_of(&world, 0), 1500);
+}
