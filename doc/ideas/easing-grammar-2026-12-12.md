@@ -49,7 +49,6 @@ animation10.keyframe,ゆれ
 - 8 章の **49〜55**（割り込みと終わり方）: 示した後、開発者は「それと」と続けて次の依頼に進んだ。反対は出ていない。最終の説明でまとめて確かめる（聞き直さない）。
 - 6 章の **72**（再生の倍率 `rate`・開始と終了の時刻は持たない）: 示した後、開発者は dola の成り立ちの話に進んだ。反対は出ていない。最終の説明で確かめる。
 - 上の姿に書いてあるが承認の言葉をもらっていない細部: 3 章の 4・7／4.4 の 19（`--keyframe,名前,名前`）・20（`--transform-origin`）・21／4.5 の 25・30・31・32／6 章の 10・11・14（`--delay`）・15／7 章の 36〜39 のうち `--wait`・`--名前=値`・無い名前の扱い。最終案の説明でまとめて確かめる。
-- 逆再生で戻る `alternate`（4.5 の「継ぎ目」の ⑴）: 推しは「今は持たない」。答えはまだ無い。
 
 ### 残りの議題
 
@@ -345,7 +344,7 @@ element に当てられる `target` の全部。1 つのキーフレームに 1 
 | 10 | 案 | 長さは `time`（数だけ＝ミリ秒）。書かなければ 0＝すぐ。用意した動きは、動きごとの既定の長さを持つ | ukadoc の `--time` |
 | 11 | 案 | 台本を待たせるのは `wait`。書かなければ待たせない。終わらない繰り返しと一緒に書いたら `wait` を無視して記録する | ukadoc の `--wait`。`\![move]` だけは正典どおり `--time` で待つ |
 | 12 | 決定 | 繰り返しは CSS の `iteration-count`: 回数か `infinite`。書かなければ 1。surfaces.txt のインターバルの言葉（`runonce`・`always`・`random,N`・`periodic,N` など）は持ち込まない。理由: 16 と同じく伺かの時間の考え方（秒の単位・「毎秒 N 分の 1 の確率」）が入り、`time` のミリ秒と単位が混ざる。「ときどき」「N ミリ秒おき」は回数とは別の働きとして、要るときに議論する | CSS の `animation-iteration-count` |
-| 13 | 案 | 往復は `alternate`（ほかに `normal`〔既定〕・`reverse`・`alternate-reverse`） | CSS の `animation-direction`。ukadoc に無い |
+| 13 | 決定 | 往復（`alternate`）と逆再生（`reverse`）は持たない。戻りの点を書けば足りる（`0%,-5deg`・`50%,5deg`・`100%,-5deg`）。後から `direction` を足しても今の書き方とぶつからない | CSS の `animation-direction`。ukadoc と dola には無い |
 | 14 | 案 | 遅れは `delay`（ミリ秒）。負の数は途中から始める | CSS の `animation-delay`。ukadoc に無い（`delay` で引いて 0 件） |
 | 15 | 案 | 切り替える値（絵の差し替え）は、書いた時刻に着いた時に替わる。表示の ON/OFF だけは途中ずっと見えている | 絵の差し替えは dola の `Object` と同じ。CSS の一般の離散の値は真ん中で替わるので違える（「その時刻にその絵」と読めるように）。表示は CSS の `visibility` |
 | 16 | 決定 | **surfaces.txt の時間の考え方（ウェイト＝そのコマを出すまでの待ち時間）には従わない。** 動きの途中の点の時刻は、全体の長さに対する % で書く。開発者「時間の考え方は element 内の時間の考え方ルールに『従いません』。あの考え方は嫌い。。。」 | CSS の `@keyframes` |
@@ -366,6 +365,12 @@ element に当てられる `target` の全部。1 つのキーフレームに 1 
   - 材料: CSS に倍率は無い（JavaScript の Web Animations API に `playbackRate`）。dola の文書（storyboard）に `time_scale` が在る。
   - 初めの案「倍率を持たず `time` の上書きだけ」は取り下げ（ukadoc と dola に在るのを見落としていた）。
 - 開始と終了の時刻は持たない。途中から始めるのは負の `delay`（14）で書ける。
+
+### 繰り返しの単位（決定）
+
+- 73（決定）: 繰り返すのはキーフレーム全体だけ。途中の区間だけの繰り返しは持たない。
+- 材料（Microsoft の資料・2026-12-12）: WAM（Windows Animation Manager）の `RepeatBetweenKeyframes` は、時刻の印 2 つの間を繰り返す。終わらせると、いまの 1 回を最後まで進めてから残りを再生する（始まり → 繰り返し → 締め）。新しい版（`IUIAnimationStoryboard2`）は回数の小数と折り返し（`ALTERNATE`）も持つ。`Windows.UI.Composition`・CSS・dola は全体を繰り返す。
+- 「上げる → 振る → 下ろす」は、キーフレームを 2 つ当てて（上げる＝`forwards`、振る＝`infinite` と `delay`）、`stop` に `--time` を付けて書く。
 
 ### dola に既に在る物との対応
 
