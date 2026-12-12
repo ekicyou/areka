@@ -192,8 +192,8 @@ keyframe,hop1,hop2
 
 ## 5. 関数（まだ議論していない。分かっている論点）
 
-- 案 34（語彙）: 形に書けるのは CSS のイージング関数だけ（`linear`・`ease`・`ease-in`・`ease-out`・`ease-in-out`・`step-start`・`step-end`・`cubic-bezier()`・`steps()`・`linear()`）。dola の `CssEasing` の読み手がそのまま読む。dola の名前 31 語（`back_out` など）と `easeOutBack` の綴りは台本・シェルに出さない。跳ね返りは `cubic-bezier(0.34,1.56,0.64,1)`、弾みや弾力は `linear(…)` の点の並びで書く。
-- 案 35（カンマ）: 形は行の最後の欄なので、点の行は 2 つ目のカンマから後ろ、`easing` の行は 1 つ目のカンマから後ろを、丸ごと形として読む。引用符も括弧の継ぎ直しも要らない。
+- 34（決定・語彙）: 形に書けるのは CSS のイージング関数だけ（`linear`・`ease`・`ease-in`・`ease-out`・`ease-in-out`・`step-start`・`step-end`・`cubic-bezier()`・`steps()`・`linear()`）。dola の `CssEasing` の読み手がそのまま読む。dola の名前 31 語（`back_out` など）と `easeOutBack` の綴りは台本・シェルに出さない。跳ね返りは `cubic-bezier(0.34,1.56,0.64,1)`、弾みや弾力は `linear(…)` の点の並びで書く。
+- 35（決定・カンマ）: 形は行の最後の欄なので、点の行は 2 つ目のカンマから後ろ、`easing` の行は 1 つ目のカンマから後ろを、丸ごと形として読む。引用符も括弧の継ぎ直しも要らない。
 - 2 種類ある: **速さの形**（経過の割合 → 進み具合の数 1 つ。CSS の `animation-timing-function`）と、**動き**（経過の割合 → 値の組。CSS の `@keyframes`）。動きは速さの形を材料にする。
 - 開発者の見込み（字の演出のセッションでの言葉）: 「既定の hop とか以外に、ユーザーが決定した任意の関数 hop1 とかを適用できるようにする感じ」。細部の決定ではない。
 - dola の語彙は 3 系統: CSS の形（`CssEasing`）／スネークケースの名前 31 語（`cubic_out`・`back_out`・`bounce_out` など）／1 次元のベジェ。
@@ -264,6 +264,19 @@ keyframe,hop1,hop2
 - surfaces.txt のアニメーションは終わると最後のコマで止まるが、動きは決定 3 のとおり元に戻る。
 
 ## 7. 適用の文法（まだ議論していない。分かっている論点）
+
+### 台本から当てる（議論中）
+
+- 台本でしたい事は 2 つに分かれる:
+  - ⑴ **動きを見せる**（終わると元に戻る）＝名前つきのキーフレームを当てる。ukadoc に無い働き。
+  - ⑵ **行き先へ変える**（値が残る）＝3 章の 1 の `transition` の形。正典の `\![move]`・`\![set,alpha]`・`\![set,scaling]` の `--time` がこれ。残る論点は速さの形を添える書き方（下の「正典のタグに areka だけのオプションを足してよいか」）。
+- 案 36: ⑴ は areka の命令 `\![keyframe,start,hop1]`。いくつも当てるなら `\![keyframe,start,hop1,hop2]`。止めるのは `\![keyframe,stop,hop1]`、名前を省けば台本が当てた物を全部止める。動詞を置くのは、`stop` という名前のキーフレームと区別するため（ukadoc の `\![anim,stop,ID]` と同じ並び）。
+- 案 37: 相手を書かなければ、今のスコープのサーフェス全体。`\0\![keyframe,start,hop1]` で本体側が跳ねる。窓は動かないので、位置の記憶にも当たりの基準にも触らない。
+- 案 38: 再生のしかたの上書きは、台本の流儀の `--名前=値`（`--time=500`・`--iteration-count=3`・`--delay=200`）。言葉は element の側と同じ。`--wait` で終わりまで待つ（ukadoc の `\![set,alpha]` と同じ）。`infinite` と一緒なら `--wait` を無視して記録する。
+- 案 39: 今のシェルに無い名前は、何もせず記録する（トークは止めない）。
+- 次の論点: 相手を変える書き方（element・バルーン・窓）／既定で使えるキーフレーム（`hop` など）を areka が用意するか。
+
+### 前からの論点
 
 - **正典のタグ（`move`・`set,alpha`・`set,scaling`）に areka だけのオプション（`--easing` など）を足してよいか**が未決。設計メモの立場は「正典のタグの意味に areka だけの意味を足さない」（`doc/ideas/novel-redesign-2026-11-20/90-validation-stance.md` の 7）で、開発者に諮るとしたまま答えの記録が無い。`window-timed-directives` の件 1 は足す案。
 - 字句解析はカンマで必ず割り、丸括弧の中も割る。割れないのは引数ごと `"…"` で包んだ形だけ（ukadoc の「さくらスクリプトのエスケープ」も引数全体を囲む決め）。areka の場所は `crates/areka-parsers/src/sakura/lexer.rs` の `scan_bracket_args`。
