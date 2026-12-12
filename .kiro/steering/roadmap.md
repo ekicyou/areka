@@ -191,6 +191,14 @@ Opus
 
 - **版上げの PR を出すとき、`Cargo.toml`・`Cargo.lock`・`THIRD-PARTY-NOTICES.md` を触る開いた PR は 0 本**。ほかの PR が開いていても、タグは版上げの squash コミットに打つので Release の中身は決まる。字の上で衝突しないまま `Cargo.lock` が古くなる（`--locked` の組み立てが落ちる）のを防ぐため、依存を足す spec とは同じ時に走らせない。C5 の席は `mcp-stdio-bridge` が使い、10-11 の着地で空いた。`/release` の `v0.0.3` を打つのは、「版の段」の v0.0.3 の 5 本（`baseware-root-list`・`user-data-root`・`write-failure-notice`・`balloon-text-bugs`・`app-icon`）が着地してから（2026-10-15 開発者）。2026-10-17 に `emily-ghost-verification` を v0.0.3 へ足した（開発者）＝この 6 本目の着地も待つ（✅ 10-18 着地）。
 - **winget の決まり**: 名乗りは `Areka.Areka.Portable`。winget-pkgs へは `/release` が Release の緑の後に更新の PR を出す（`.claude/skills/release/procedure.md` の 6.4・雛形は `dist/winget/`・1 つの PR に 1 つの版）。winget の側の検査と承認は待たない。GitHub Actions からは出さない（リポジトリの secret に置くトークンと外の Action が要らない）。
+- **winget に載るまでの時間（実測・日本時間）**: 更新は約 7 時間、初登録は約 2 か月。検査と公開で約 3 時間は固定で掛かり、残りは審査の人（ボランティア）の手が空くまでの待ち＝当日中に載ると約束しない。
+
+  | 版 | 提出 | 自動検査に合格 | 承認とマージ | `winget show` に出た |
+  |---|---|---|---|---|
+  | 0.3.0（更新・[PR 504363](https://github.com/microsoft/winget-pkgs/pull/504363)） | 2026-12-12 17:48 | 19:02（1 時間 14 分） | 23:08（5 時間 20 分） | 12-13 00:59（7 時間 11 分） |
+  | 0.0.2（初登録・[PR 450070](https://github.com/microsoft/winget-pkgs/pull/450070)） | 2026-10-10 17:31 | 19:03（1 時間 32 分） | 12-11 03:54（約 2 か月） | 測っていない（公開の走りの成功は 05:38） |
+
+  かっこの中は提出からの経過。0.3.0 の最後の列は 2 分おきに見た値。
 
 ### 直列の列（同じ列の spec は同時に走らせない・列が違えば並べられる）
 
