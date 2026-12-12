@@ -79,7 +79,7 @@
   - _Dispatch: standard — 配置から中心と大きさを引く_
   - _Requirements: 2.4, 2.5, 3.1, 3.3, 4.1, 4.3, 4.8, 4.9, 6.2_
 
-- [ ] 3.2 動いている間だけ毎フレーム起きることを固定する
+- [x] 3.2 動いている間だけ毎フレーム起きることを固定する
   - 門の時刻と起こしの口が、不透明な動きの字でも、姿が 0 を通るフレームでも開き、全部が落ち着いたら 1 回描いて閉じることを W4 で固定する（`Probe` も通す）
   - W6（消す・隠す・文字の領域の潰れ・次の台詞・起点の置き直しの後に起きない・起点がずれたら姿もずれる・進める働きの口の次のフレームで定位置）を固定する
   - フェード・動き・押し出しの薄れが同時に在るとき、最後の 1 つが終わるまで起き続けるテストを足す
@@ -249,3 +249,5 @@
 - 2.5 の申し送り（6.2・6.4・6.5）: `TextArea` の `offset`・`region_size` は余白を含まない。面の位置は `offset - (左, 上)`、面の大きさは `region_size` ＋余白。文字の領域だけですでに上限を越える場所でも `over_limit` が立つので、今の `SURFACE_LIMIT_MESSAGE` の道を先に通し、余白の警告を重ねない。
 - 3.1 の較正: 箱の値をバルーンから引く → `places_follow_their_own_definition_and_a_directive_rules_all_of_them_for_one_talk`・`each_place_follows_its_own_definition`、次の台本で指示を消さない → 前者、経過を 16ms 前から求める → `each_glyph_is_there_at_its_reveal_time_and_posed_by_its_own_elapsed_time` ほか 4 本、横書きの中心を行の真ん中にする → `horizontal_center_hangs_from_the_line_bottom_by_half_of_each_glyph_size`、有限かの確かめを外す → `a_glyph_without_a_finite_center_stays_at_home` が赤。
 - 3.1 の申し送り: 4.2 まで、動いている字は定位置に不透明で描かれる（薄れも掛からない）。
+- 3.2 の較正: 姿がほぼ 0 の字を途中でないとする → `an_opaque_motion_wakes_every_frame_even_where_its_pose_is_zero`、`gate_time` の隠れた場所の条件を外す → `a_hidden_balloon_wakes_nothing_for_its_moving_glyphs`・`a_box_taken_off_the_screen_wakes_nothing_for_its_moving_glyphs`、描き手が在るかの条件を外す → `a_collapsed_region_wakes_nothing_for_its_moving_glyphs`、消しても区間を残す → `clearing_moving_glyphs_removes_them_at_once_and_wakes_nothing`・`the_next_talk_wakes_nothing_for_the_motions_of_the_previous_one`、起点の知らせを当てない → `a_moved_talk_origin_moves_the_pose_and_the_wake`、`finish_fades` を空にする → `finishing_puts_every_arrived_glyph_at_home_on_the_next_frame`、探す範囲を片方の長さだけにする／押し出しの行を数えない → `fading_moving_and_scrolled_out_text_wakes_until_the_last_of_the_three_ends` が赤。
+- 3.2 の申し送り: 落ち着いた回の `line_records` は +1 で固定した。4.2 の焼き分けも 1 回と数える。
