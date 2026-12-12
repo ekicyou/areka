@@ -275,13 +275,13 @@ balloon_faces: BTreeMap<ActorKey, BTreeSet<u32>>, // 無いスコープは「ま
 balloon_asks: BTreeMap<ActorKey, BalloonAsk>,
 
 // state_balloon_face.rs
-struct BalloonAsk { requested: u32, selected: u32, hidden: bool }
+pub(super) struct BalloonAsk { pub(super) requested: u32, pub(super) selected: u32, pub(super) hidden: bool }
 
 /// 切り替えで頼んだ面の代わりを選んだ 1 スコープ分。
-pub(crate) struct BalloonFaceFallback { scope: ActorKey, missing: u32, to: u32 }
+pub(crate) struct BalloonFaceFallback { pub(crate) scope: ActorKey, pub(crate) missing: u32, pub(crate) to: u32 }
 
 impl ScopeStates {
-    /// 届いた集まりで前の面を選び直し、集まりを入れ替える。
+    /// 届いた集まりで前の面を選び直し、集まりを丸ごと入れ替える（届かなかったスコープは「まだ知らない」に戻る）。
     pub(crate) fn install_balloon_faces(&mut self, faces: BTreeMap<ActorKey, BTreeSet<u32>>) -> Vec<BalloonFaceFallback>;
     /// 切り替え: 選び直した上で、最後が `\b[-1]` でないスコープの面を選んだ面にする。
     pub(crate) fn rebase_balloon_faces(&mut self, faces: BTreeMap<ActorKey, BTreeSet<u32>>) -> Vec<BalloonFaceFallback>;
@@ -317,7 +317,7 @@ impl ScopeStates {
 | 無い `\b` | `requested` だけ | `requested` だけ |
 | `\b[-1]` | 書かない | h だけ |
 | 切り替え・追加 | `[requested, selected, 0]` の最初に在る物 | 同じ |
-| 忘れる | `forget` で両方 | `retain_scopes` で両方 |
+| 忘れる | `forget`＝窓を外した時・スコープの追加に失敗した時 | `retain_scopes`＝差し替えで残さない時（作成待ちのスコープも含む） |
 
 2 つは別のスレッドに在り、表は合図の瞬間に、seriko は列の順で書く。1 つにまとめると、絵の順が表の時点に引きずられるか、プロパティがフレームを待つことになるので、まとめない。ずれはテスト C が捕まえる。
 
@@ -369,7 +369,7 @@ impl ScopeStates {
 
 ### テスト C の作り
 
-1 つの seriko（`spawn_seriko`＋`MockSurfaceOutput`）と 1 つの `BalloonPropsTable` を使い、1 つの筋書きに 1 スコープを割り当てる。筋書きは「面の集まり 3 種 `{0}`・`{0,2}`・`{0,2,4}` から 3 つ（最初・1 回目・2 回目の切り替え）」×「装着の後の `\b` を 0〜2 個」×「1 回目の切り替えの後の `\b` を 0〜1 個」。`\b` は 2・4・9・-1 の 4 種で、計 27×21×5＝2,835 通り。同じ `TalkCue` を `BalloonFaceCueSink` と `SerikoSink` の両方へ渡し、切り替えのたびに `install` と `send_replace` を同じ集まりで呼ぶ。seriko を閉じて待ち合わせてから、各 `Rebased` の面と、その時点で控えた `num` を比べる。要件 2.3 の途中の並びは、`send_replace` と `install` の間に `\b` を挟む別のテストで確かめる。
+1 つの seriko（`spawn_seriko`＋`MockSurfaceOutput`）と 1 つの `BalloonPropsTable` を使い、1 つの筋書きに 1 スコープを割り当てる。筋書きは「面の集まり 3 種 `{0}`・`{0,2}`・`{0,2,4}` から 3 つ（最初・1 回目・2 回目の切り替え）」×「装着の後の `\b` を 0〜2 個」×「1 回目の切り替えの後の `\b` を 0〜1 個」。`\b` は 2・4・9・-1 の 4 種で、計 27×21×5＝2,835 通り。同じ `TalkCue` を `BalloonFaceCueSink` と `SerikoSink` の両方へ渡し、切り替えのたびに `install` と `send_replace` を同じ集まりで呼ぶ。seriko を閉じて待ち合わせてから、各 `Rebased` の面と、その時点で控えた `num` を比べる。要件 2.3 の途中の並びは、`send_replace` と `install` の間に `\b` を挟む別のテストで確かめる。窓ができる前に `\b` を 0〜2 個受けてから足されたスコープの並びも、同じ比べ方で別のテストにする（表は `install` が後から届くので最後の番号だけを覚え、seriko も同じになる）。
 
 ### テスト D の作り（要件 5.2）
 

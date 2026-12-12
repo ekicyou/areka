@@ -61,7 +61,7 @@ areka は完了 spec `currentghost-property-tree`（要件 8.9）で、切り替
   - バルーンの出る・隠れるの決まり（`\b[-1]`・時間切れ・次の台詞での再表示）。
   - `\b[ID1,--fallback=ID2]`（ukadoc にある SSP 2.6.34 の書き方）の対応。
   - シェルの切り替えでのキャラクターの面の戻り先（`descript-window-keys` で済み）と、台本の `\s[n]` が無い面を指したときの既定（`seriko-missing-surface-default`）。
-  - 面 0 の無いバルーン（読み込みの段で断られ、切り替わらない）と、面 0 の絵が外形の上限（一辺 16384 画素か面積 2^25 画素）を越えるバルーン。
+  - 面 0 の無いバルーン（読み込みの段で断られ、切り替わらない）と、外形の上限（一辺 16384 画素か面積 2^25 画素）を越える絵の面を持つバルーン（プロパティはその面を在る面に数えず、絵の側は数える）。
 - **Adjacent expectations**:
   - プロパティと面の定義は、今と同じく「頼んだ面 → 前の面 → 面 0」で選ばれる。本 spec はこれを前提にし、変えない。
   - C42 の約束（`.kiro/steering/roadmap.md`「ウェーブ編成」）: 触るのは `crates/areka-seriko/src/` の `actor.rs`・`state.rs`・`actor_shell_arm.rs`（決めしだいで `shell_fallback.rs`・`skin_facts.rs`・`lib.rs`）とテスト。`crates/areka-runtime/src/frame/switch.rs`（`resident-ghost-rotation` と並べるため）と `crates/areka-emo-present/src/presenter/replace.rs`（`shell-balloon-scale-setting` の持ち場）に触らない。`seriko-interval-combinations` の持ち場（seriko の `looper.rs`・`table.rs`・`parts.rs` ほか）にも触らない。`Cargo.toml`・`Cargo.lock` を触らない。
