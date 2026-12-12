@@ -4,6 +4,7 @@ use super::LineKey;
 use crate::layout::PositionedGlyph;
 
 /// 動いている字の姿（定位置からのずれ image px・時計回りの傾き 度・傾ける中心 image px）。
+/// 中心は行を記録する座標（文字の領域の左上が原点・送りの位置を含まない）で表す。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct GlyphPose {
     pub offset: (f32, f32),

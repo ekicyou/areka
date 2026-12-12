@@ -51,7 +51,7 @@
 - `crates/areka-emo-text` の中: 純粋な層 → COM の層 → 結線の層の今の向きを守る。純粋な層は `windows` と `wintf::com` に触らない。
 - `crates/wintf` の今ある公開の部品だけ（`Arrangement`・`OwnSurface`・`HitTest`・`ChildOf`・`VisualDrawContent`・`DrawRangeIndependent`・`draw_bitmap` の元の矩形の引数）。wintf は変えない。
 - `crates/areka` は `src/mcp/dump_balloon.rs`（文字の面の左上の読み方 1 か所）と `src/mcp/check_script_judge_tests.rs`（見本）だけ。
-- `crates/tool-bindings/src/areka-emo-text.txt` へのメソッド 1 つの追加と、`bindings.rs` の作り直し（字の枠のインクの測り）。
+- `crates/tool-bindings/src/areka-emo-text.txt` へのメソッド 2 つの追加と、`bindings.rs` の作り直し（字の枠のインクの測りと、区切りをまたぐ字の継ぎ目の縁の切り替え）。
 - 触らない: `crates/areka-parsers`・`areka-runtime`・`areka-emo-present`・`areka-seriko`・`areka-placement`・`Cargo.toml`・`Cargo.lock`。
 
 ### Revalidation Triggers
@@ -199,7 +199,7 @@ graph TB
 |-------|------------------|-----------------|-------|
 | 描画 | Direct2D（今の `areka-emo-text` の束） | 字の絵を元の矩形と変形つきで置く | 新しい依存は 0 |
 | 描画の木 | `crates/wintf`（今のまま） | 面の持ち主・送りの節・行の節 | 変更は 0 |
-| 束ね | `crates/tool-bindings` の一覧 | `ID2D1DeviceContext::GetGlyphRunWorldBounds` を 1 つ足す | 字の枠のインクの測りに使う |
+| 束ね | `crates/tool-bindings` の一覧 | `ID2D1DeviceContext::GetGlyphRunWorldBounds` と `SetAntialiasMode` の 2 つを足す | 字の枠のインクの測りと、区切りの継ぎ目に使う |
 
 ## File Structure Plan
 
@@ -422,7 +422,7 @@ pub(super) fn share_pictures(cells: &[PxRect]) -> Vec<usize>;
 - **姿 0**: 変形なし・最近傍・切り抜きあり。落ち着いた字と同じ置き方になる（7.4・12.3）。
 - **ずれだけ**: ずれ×拡大率を整数へ丸めて最近傍。切り抜きなし。
 - **傾きあり**: 字の中心（＋ずれ）のまわりの回転・線形の補間・切り抜きなし。置いた後に変形を必ず戻す。
-- 行が装置の絵の最大の寸を越えて絵が区切り（`row_tiles`）に分かれているときは、字の枠と交わる区切りごとに、交わる分を元の矩形にして同じ姿で置く。
+- 行が装置の絵の最大の寸を越えて絵が区切り（`row_tiles`）に分かれているときは、字の枠と交わる区切りごとに、交わる分を元の矩形にして同じ姿で置く。このときだけ縁を滑らかにせずに置き（`SetAntialiasMode`）、置いた後に戻す。滑らかにすると、傾いた継ぎ目の両側が薄くなり線が見えるため。
 - 記録に傾きのある字が 1 つでもあれば `DrawRangeIndependent` を外す。
 - **中身の範囲**: 「行の範囲 ∩ 切り抜き」と、姿を掛けた字の枠の外接矩形（外向きに整数へ丸め、1 物理ピクセル足す）の和。姿の値から求め、3 割や 15 度といった数を描く側に書かない。
 

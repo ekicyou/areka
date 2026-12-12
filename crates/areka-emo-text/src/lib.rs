@@ -515,6 +515,7 @@ mod tests {
         "viewbox_draw_fade_tests.rs",
         "viewbox_draw_pose.rs",
         "viewbox_draw_pose_tests.rs",
+        "viewbox_draw_pose_place_tests.rs",
         "viewbox_draw_glyphs_split_tests.rs",
         "actor.rs",
         "actor_box.rs",

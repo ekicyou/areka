@@ -62,7 +62,7 @@ pub(super) fn line_fades(
     out
 }
 
-/// 字の大きさに対する割合の姿を、行の配置から image px のずれと中心へ直す。
+/// 字の大きさに対する割合の姿を、行の配置から image px のずれと、文字の領域の左上を原点とする中心へ直す。
 fn glyph_pose(
     pose: Pose,
     line: &PositionedLine,
@@ -75,16 +75,17 @@ fn glyph_pose(
         .resolve(glyph.style, &resolved.font.looks.default)
         .height;
     let inline = glyph.inline_pos + glyph.advance / 2.0;
+    let (x, y) = match resolved.mode {
+        // 違う大きさの字は下端がほぼそろうので、行の真ん中では小さい字の軸が字から外れる。
+        WritingMode::HorizontalTb => (inline, line.rect.bottom - size / 2.0),
+        WritingMode::VerticalRl | WritingMode::VerticalLr => {
+            ((line.rect.left + line.rect.right) / 2.0, inline)
+        }
+    };
     let posed = GlyphPose {
         offset: (pose.dx * size, pose.dy * size),
         tilt: pose.tilt,
-        center: match resolved.mode {
-            // 違う大きさの字は下端がほぼそろうので、行の真ん中では小さい字の軸が字から外れる。
-            WritingMode::HorizontalTb => (inline, line.rect.bottom - size / 2.0),
-            WritingMode::VerticalRl | WritingMode::VerticalLr => {
-                ((line.rect.left + line.rect.right) / 2.0, inline)
-            }
-        },
+        center: (x - resolved.region.left(), y - resolved.region.top()),
     };
     let values = [
         posed.offset.0,

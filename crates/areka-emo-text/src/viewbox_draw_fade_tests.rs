@@ -236,7 +236,7 @@ fn record_fading(
 
 /// [`record_fading`] の、書字の向きと動いている字も渡す形。
 #[allow(clippy::too_many_arguments)]
-fn record_row(
+pub(super) fn record_row(
     exec: &mut ViewboxExecutor,
     font: &ResolvedFont,
     styles: &StyleTable,
@@ -484,10 +484,21 @@ fn replay(
     mode: ComposeMode,
     list: &D2D1CommandList,
 ) -> Vec<u8> {
+    replay_at(exec, size, mode, list, (PAD, PAD))
+}
+
+/// [`replay`] の、ずらす量も渡す形。
+pub(super) fn replay_at(
+    exec: &ViewboxExecutor,
+    size: (u32, u32),
+    mode: ComposeMode,
+    list: &D2D1CommandList,
+    at: (f32, f32),
+) -> Vec<u8> {
     let wrapped = exec.dc.clone();
     let dc = wrapped.as_interface::<ID2D1DeviceContext>();
     draw_offscreen_in(dc, size, mode, || {
-        wrapped.set_transform(&Matrix3x2::translation(PAD, PAD));
+        wrapped.set_transform(&Matrix3x2::translation(at.0, at.1));
         // SAFETY: 同じ DC で記録して閉じた命令の列を、BeginDraw の中で描く。
         unsafe {
             dc.DrawImage(

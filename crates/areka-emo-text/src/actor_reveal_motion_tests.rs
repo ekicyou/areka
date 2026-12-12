@@ -2,7 +2,7 @@
 
 use std::f32::consts::PI;
 
-use areka_parsers::balloon::BalloonModel;
+use areka_parsers::balloon::{BalloonModel, Font, FontColor, Origin, ValidRect};
 use areka_sakura::contract::{ActorKey, CueCommand};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::Children;
@@ -18,12 +18,13 @@ use super::super::region_collapse_tests::{
     COLLAPSED_BALLOON, HEALTHY_BALLOON, IMAGE, model as parsed_model,
 };
 use super::super::test_support::{
-    balloon, box_layout, box_name, com_world, cue, cue_at, emote, fake_resolver, geo_model,
-    instant, physical, spawn_reserved_slot,
+    balloon, balloon_model_of, box_layout, box_name, com_world, cue, cue_at, emote, fake_resolver,
+    geo_model, instant, physical, spawn_reserved_slot,
 };
 use super::super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding};
 use super::fade::{gate_time, line_fades, slot_visible};
 use super::present_frame;
+use crate::canvas::{ContentCanvas, ResidentContent};
 use crate::layout::{FixedMetrics, PositionedLine};
 use crate::place::{PlaceKey, TextPlace};
 use crate::reveal_fade::{REVEAL_ARG, RevealMode, TEXT_COMMAND};
@@ -255,6 +256,50 @@ fn vertical_center_is_the_middle_of_the_line_and_hop_still_goes_up() {
         let first = rows[0].moving[0].pose;
         assert_hop(first, 130.0 / 300.0, 20.0);
         assert!(first.offset.1 < 0.0, "{mode}: 画面の上へ");
+    }
+}
+
+/// 文字の領域が画像の左上から離れていても、中心は行を記録する座標（文字の領域の左上が原点）で、行の節の変形と行の中の字の真ん中の和に等しい。
+#[test]
+fn the_center_is_in_the_space_of_the_recorded_line_when_the_text_region_is_inset() {
+    for mode in [None, Some("vertical_rl"), Some("vertical_lr")] {
+        let model = balloon_model_of(
+            Origin::new(Some(0), Some(0)),
+            ValidRect::new(Some(50), None, Some(30), None),
+            Font::new(None, Some(20), FontColor::new(None, None, None)),
+            mode,
+            None,
+        )
+        .with_text_reveal_raw(Some("swing,300".into()));
+        let (lines, rows) = play_at(&model, "\\0あ\\f[height,40]い\\nう", ms(130));
+        let resolved = ResolvedBalloonText::resolve(&model, NINE_WIDE);
+        assert_eq!(
+            (resolved.region.left(), resolved.region.top()),
+            (30.0, 50.0),
+            "前提: 文字の領域の左上"
+        );
+        let canvas = ContentCanvas::from_layout(&lines, &resolved.region, resolved.mode);
+        let mut sizes = [20.0, 40.0, 40.0].into_iter();
+        for row in &rows {
+            let resident = &canvas.residents[row.line];
+            let ResidentContent::GlyphRun(run) = &resident.content else {
+                panic!("字の行: {resident:?}");
+            };
+            let (dx, dy) = resident.transform.offset();
+            let rect = &lines[row.line].rect;
+            assert_eq!((rect.left - dx, rect.top - dy), (30.0, 50.0), "{mode:?}");
+            for g in &row.moving {
+                let glyph = &run.glyphs[g.glyph as usize];
+                let size: f32 = sizes.next().expect("動いている字は 3 つ");
+                let inline = glyph.inline_pos + glyph.advance / 2.0;
+                let local = match mode {
+                    None => (inline, run.size.1 - size / 2.0),
+                    Some(_) => (run.size.0 / 2.0, inline),
+                };
+                assert_eq!(g.pose.center, (dx + local.0, dy + local.1), "{mode:?}");
+            }
+        }
+        assert_eq!(sizes.next(), None, "{mode:?}: 3 字とも動いている");
     }
 }
 

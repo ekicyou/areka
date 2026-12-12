@@ -405,6 +405,9 @@ mod nodes_tests;
 mod nodes_scroll_fade_tests;
 
 #[cfg(test)]
+#[path = "viewbox_draw_pose_place_tests.rs"]
+mod pose_place_tests;
+#[cfg(test)]
 #[path = "viewbox_draw_record_tests.rs"]
 mod record_tests;
 #[cfg(test)]

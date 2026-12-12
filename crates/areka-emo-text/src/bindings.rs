@@ -50,6 +50,9 @@ unsafe impl Send for Compositor {}
 unsafe impl Sync for Compositor {}
 pub type D2D1_ALPHA_MODE = i32;
 pub const D2D1_ALPHA_MODE_PREMULTIPLIED: D2D1_ALPHA_MODE = 1;
+pub type D2D1_ANTIALIAS_MODE = i32;
+pub const D2D1_ANTIALIAS_MODE_ALIASED: D2D1_ANTIALIAS_MODE = 1;
+pub const D2D1_ANTIALIAS_MODE_PER_PRIMITIVE: D2D1_ANTIALIAS_MODE = 0;
 pub type D2D1_BITMAP_OPTIONS = i32;
 pub const D2D1_BITMAP_OPTIONS_CANNOT_DRAW: D2D1_BITMAP_OPTIONS = 2;
 pub const D2D1_BITMAP_OPTIONS_CPU_READ: D2D1_BITMAP_OPTIONS = 4;
@@ -1266,6 +1269,14 @@ impl ID2D1RenderTarget {
             );
         }
     }
+    pub(crate) unsafe fn SetAntialiasMode(&self, antialiasmode: D2D1_ANTIALIAS_MODE) {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetAntialiasMode)(
+                windows_core::Interface::as_raw(self),
+                antialiasmode,
+            );
+        }
+    }
     pub(crate) unsafe fn Clear(&self, clearcolor: Option<*const D2D1_COLOR_F>) {
         unsafe {
             (windows_core::Interface::vtable(self).Clear)(
@@ -1359,7 +1370,7 @@ pub struct ID2D1RenderTarget_Vtbl {
         unsafe extern "system" fn(*mut core::ffi::c_void, *const windows_numerics::Matrix3x2),
     pub GetTransform:
         unsafe extern "system" fn(*mut core::ffi::c_void, *mut windows_numerics::Matrix3x2),
-    SetAntialiasMode: usize,
+    pub SetAntialiasMode: unsafe extern "system" fn(*mut core::ffi::c_void, D2D1_ANTIALIAS_MODE),
     GetAntialiasMode: usize,
     SetTextAntialiasMode: usize,
     GetTextAntialiasMode: usize,

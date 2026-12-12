@@ -1,4 +1,4 @@
-//! 薄れている途中の字の絵の覚え・焼き分け・見分けの筆の差し外し。
+//! 途中の字の絵の覚え・焼き分け・見分けの筆の差し外し。
 
 use std::collections::BTreeMap;
 
@@ -99,12 +99,12 @@ impl ViewboxExecutor {
         )
     }
 
-    /// このフレームの行ごとの薄れている途中の字を渡す（空なら今と同じ道）。
+    /// このフレームの行ごとの途中の字を渡す（空なら今と同じ道）。
     pub(crate) fn set_line_fades(&mut self, fades: Vec<LineGlyphFade>) {
         self.line_fades = fades;
     }
 
-    /// 集めた行の鍵に薄れている途中の字の欄を入れる。
+    /// 集めた行の鍵に途中の字の欄を入れる。
     pub(super) fn apply_fades(&mut self, specs: &mut [LineSpec]) {
         for spec in specs {
             let fade = self
@@ -275,7 +275,8 @@ impl ViewboxExecutor {
             let row = self.bake_fade_row(spec, input, pull, fade, old)?;
             self.fade_pictures.rows.insert(spec.index, row);
         }
-        place(&self.dc, &self.fade_pictures.rows[&spec.index], fade)
+        let row = &self.fade_pictures.rows[&spec.index];
+        place(&self.dc, row, fade, input.contract.scale)
     }
 
     fn bake_fade_row(

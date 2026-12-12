@@ -107,6 +107,34 @@ fn a_cell_is_cut_at_the_edges_of_each_tile() {
     assert_eq!(parts, [part(8, 10), part(10, 20), part(20, 22), None]);
 }
 
+#[test]
+fn only_a_tilted_pose_is_interpolated_and_the_rest_moves_by_whole_pixels() {
+    let at = |offset, tilt| {
+        let center = (20.0, 12.0);
+        posed(
+            &GlyphPose {
+                offset,
+                tilt,
+                center,
+            },
+            1.25,
+        )
+    };
+    let nearest = D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR;
+    assert_eq!(at((0.0, 0.0), 0.0), (Matrix3x2::identity(), nearest));
+    assert_eq!(
+        at((3.0, -3.0), 0.0),
+        (Matrix3x2::translation(4.0, -4.0), nearest)
+    );
+    let (turned, how) = at((3.0, -3.0), 90.0);
+    assert_eq!(how, D2D1_INTERPOLATION_MODE_LINEAR);
+    // 中心 (25, 15) の 10 右の点は、時計回りの 90 度で 10 下へ回り、(3.75, -3.75) ずれる。
+    let (x, y) = (35.0, 15.0);
+    let x_to = x * turned.m11 + y * turned.m21 + turned.m31;
+    let y_to = x * turned.m12 + y * turned.m22 + turned.m32;
+    assert!((x_to - 28.75).abs() < 1e-3 && (y_to - 21.25).abs() < 1e-3);
+}
+
 #[derive(Clone, Copy)]
 struct Sample {
     font: &'static str,

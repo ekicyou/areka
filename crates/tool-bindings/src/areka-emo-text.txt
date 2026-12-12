@@ -8,6 +8,7 @@
   COINIT_MULTITHREADED
   CoInitializeEx
   D2D1_ALPHA_MODE_PREMULTIPLIED
+  D2D1_ANTIALIAS_MODE::{D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE}
   D2D1_BITMAP_OPTIONS_CANNOT_DRAW
   D2D1_BITMAP_OPTIONS_CPU_READ
   D2D1_BITMAP_OPTIONS_NONE
@@ -70,7 +71,7 @@
   ID2D1DeviceContext4::{DrawColorBitmapGlyphRun, DrawSvgGlyphRun}
   ID2D1DeviceContext7::{GetPaintFeatureLevel, DrawPaintGlyphRun}
   ID2D1Image
-  ID2D1RenderTarget::{CreateSolidColorBrush, FillRectangle, DrawTextLayout, SetTransform, GetTransform, Clear, BeginDraw, EndDraw, GetDpi, GetMaximumBitmapSize}
+  ID2D1RenderTarget::{CreateSolidColorBrush, FillRectangle, DrawTextLayout, SetTransform, GetTransform, SetAntialiasMode, Clear, BeginDraw, EndDraw, GetDpi, GetMaximumBitmapSize}
   ID2D1SolidColorBrush::{GetColor}
   ID2D1SvgGlyphStyle::{}
   IDWriteColorGlyphRunEnumerator::{MoveNext}

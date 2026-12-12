@@ -1,6 +1,6 @@
 //! 動く字の置き方と切り抜き（COM 層）。
 
-use windows_numerics::Matrix3x2;
+use windows_numerics::{Matrix3x2, Vector2};
 use wintf::com::shared::{D2D1Bitmap1, D2D1CommandList, D2D1DeviceContext};
 use wintf::numerics::RectF;
 
@@ -11,10 +11,11 @@ use super::render::LineDraw;
 use super::underline::{GlyphInk, glyph_inks};
 use crate::TextLayerError;
 use crate::bindings::{
+    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_INTERPOLATION_MODE_LINEAR,
     D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1Image,
     ID2D1SolidColorBrush, IDWriteFactory2,
 };
-use crate::viewbox::{LineFade, PxRect};
+use crate::viewbox::{GlyphPose, LineFade, PxRect};
 use crate::writing::WritingMode;
 
 /// 枠を測る字 1 つ（その字だけに差した見分けの筆と、行の中の向きの送りの区間（`LineDraw::origin` 込みの image px））。
@@ -212,11 +213,28 @@ fn within_tile(cell: PxRect, tile: PxRect) -> Option<PxRect> {
     (part.left < part.right && part.top < part.bottom).then_some(part)
 }
 
-/// 焼いた絵を 1:1 に置く命令の列（残りの絵 → 薄れの組の並びの順 → 動いている字の番号の順。どの字も今の不透明度で、0 なら置かない）。
+/// 定位置の字の絵を姿の所へ運ぶ変形と補間（ずれだけなら整数の物理ピクセルの平行移動、傾きがあれば中心のまわりに回してからずらす）。
+fn posed(pose: &GlyphPose, k: f32) -> (Matrix3x2, i32) {
+    let (dx, dy) = (pose.offset.0 * k, pose.offset.1 * k);
+    if pose.tilt == 0.0 {
+        let whole = Matrix3x2::translation(dx.round(), dy.round());
+        return (whole, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+    }
+    let center = Vector2 {
+        x: pose.center.0 * k,
+        y: pose.center.1 * k,
+    };
+    let turned = Matrix3x2::rotation_around(pose.tilt, center) * Matrix3x2::translation(dx, dy);
+    (turned, D2D1_INTERPOLATION_MODE_LINEAR)
+}
+
+/// 焼いた絵を置く命令の列（残りの絵 → 薄れの組の並びの順 → 動いている字の番号の順。どの字も今の不透明度で、0 なら置かない）。
+/// 動いている字のほかは 1:1 で、動いている字は拡大率 `k` の今の姿で置く。
 pub(super) fn place(
     dc: &D2D1DeviceContext,
     row: &FadeRow,
     fade: &LineFade,
+    k: f32,
 ) -> Result<RecordedLine, TextLayerError> {
     let raw = dc.as_interface::<ID2D1DeviceContext>();
     // SAFETY: 生きている DC から命令の列を作るだけ。
@@ -228,7 +246,7 @@ pub(super) fn place(
         raw.BeginDraw();
     }
     dc.set_transform(&Matrix3x2::identity());
-    let put = |at: PxRect, tile: PxRect, bitmap: &ID2D1Bitmap1, opacity: f32| {
+    let put = |at: PxRect, tile: PxRect, bitmap: &ID2D1Bitmap1, opacity: f32, how: i32| {
         let rect = |r: PxRect| RectF {
             left: r.left as f32,
             top: r.top as f32,
@@ -239,12 +257,18 @@ pub(super) fn place(
             D2D1Bitmap1::from_ref(bitmap),
             Some(&rect(at)),
             opacity,
-            D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+            how,
             Some(&rect(at.translate(-tile.left, -tile.top))),
         );
     };
     for (tile, bitmap) in &row.rest {
-        put(*tile, *tile, bitmap, 1.0);
+        put(
+            *tile,
+            *tile,
+            bitmap,
+            1.0,
+            D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+        );
     }
     for ((bits, _), (_, pictures)) in fade.groups().iter().zip(&row.glyphs.groups) {
         let opacity = f32::from_bits(*bits);
@@ -252,18 +276,37 @@ pub(super) fn place(
             continue;
         }
         for ((tile, _), picture) in row.rest.iter().zip(pictures) {
-            put(*tile, *tile, picture, opacity);
+            put(
+                *tile,
+                *tile,
+                picture,
+                opacity,
+                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+            );
         }
+    }
+    let split = row.rest.len() > 1;
+    if split {
+        // 縁をなめらかにしたままでは、傾いた字の区切りの境が両側とも薄まり、すき間の線が出る。
+        // SAFETY: 描いている最中の DC の縁の描き方を替えるだけ。ループの後で戻す。
+        unsafe { raw.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED) };
     }
     for g in fade.moving().iter().filter(|g| g.opacity > 0.0) {
         let Some((_, at)) = row.glyphs.moving.iter().find(|(n, _)| *n == g.glyph) else {
             continue;
         };
+        let (transform, how) = posed(&g.pose, k);
+        dc.set_transform(&transform);
         for ((tile, _), picture) in row.rest.iter().zip(&row.glyphs.shared[at.picture]) {
             if let Some(part) = within_tile(at.cell, *tile) {
-                put(part, *tile, picture, g.opacity);
+                put(part, *tile, picture, g.opacity, how);
             }
         }
+    }
+    dc.set_transform(&Matrix3x2::identity());
+    if split {
+        // SAFETY: 描いている最中の DC の縁の描き方を既定へ戻すだけ。
+        unsafe { raw.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE) };
     }
     // SAFETY: BeginDraw と対の EndDraw。的は成否によらず外す。
     let end = unsafe { raw.EndDraw(None, None) }.ok();
@@ -275,7 +318,8 @@ pub(super) fn place(
         .map_err(device_err("Close(途中の字のある行の記録)"))?;
     Ok(RecordedLine {
         list,
-        range_independent: row.range_independent,
+        range_independent: row.range_independent
+            && fade.moving().iter().all(|g| g.pose.tilt == 0.0),
     })
 }
 
