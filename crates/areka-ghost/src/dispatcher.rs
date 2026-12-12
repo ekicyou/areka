@@ -19,14 +19,17 @@ use std::sync::mpsc::Sender;
 use areka_actor::{ActorCarriers, ActorHandle, reply_channel, run_inbox, spawn_actor};
 use areka_kanade::{AnchorInput, ChoiceInput, KanadeMsg};
 use areka_sakura::contract::{
-    ChoiceWaiting, CueSink, SakuraMsg, StartTalk, TalkCommand, TalkDone, TalkHandle, TalkId,
+    ChoiceWaiting, CueSink, SakuraMsg, StartTalk, TalkCommand, TalkDone, TalkEndReason, TalkHandle,
+    TalkId,
 };
 use areka_sakura::drive::spawn_talk_on;
 use areka_sakura::strict::StrictHooks;
 use dola::TimePoint;
 
+use crate::dispatcher_hold::TalkHold;
 use crate::runtime::SystemVarSource;
 use crate::sink::BootCueSink;
+use crate::talk_gate::TalkGate;
 
 /// dispatcher の inbox（1 アクター 1 enum・areka-actor inbox 規約）。
 pub enum DispatcherMsg {
@@ -48,6 +51,13 @@ pub enum DispatcherMsg {
     Choice(ChoiceInput),
     /// UI の押下の選択（アンカー）。判断せず `KanadeMsg::Anchor` としてそのまま送る。
     Anchor(AnchorInput),
+    /// 持っている開始を再生する。`talk_id` が持っている開始と違えば記録して捨てる。
+    ReleaseHeld { talk_id: TalkId },
+    /// 持っている開始を捨て、kanade へ中断の完了を送る。`talk_id` が違えば記録して捨てる。
+    DropHeld {
+        talk_id: TalkId,
+        reason: &'static str,
+    },
 }
 
 impl From<StartTalk> for DispatcherMsg {
@@ -103,6 +113,8 @@ struct ActiveTalk {
 /// dispatcher body の状態（`Option<ActiveTalk>` が単一 slot）。
 struct DispatcherState {
     active: Option<ActiveTalk>,
+    /// 開始の門と、門が持たせた開始。
+    hold: TalkHold,
     kanade: Sender<KanadeMsg>,
     /// 構築時注入の sink 列（登録順＝broadcast 順）。talk 起動ごとに各要素を `clone_box` して
     /// `spawn_talk_on` へ渡す。
@@ -139,6 +151,8 @@ impl DispatcherState {
                 KanadeMsg::Anchor(input),
                 "anchor_forward_failed",
             ),
+            DispatcherMsg::ReleaseHeld { talk_id } => self.on_release_held(talk_id),
+            DispatcherMsg::DropHeld { talk_id, reason } => self.on_drop_held(talk_id, reason),
         }
     }
 
@@ -279,10 +293,39 @@ impl DispatcherState {
     }
 
     /// `Start` 受領: 既存 active があれば Close funnel（Close→join）で終了させてから、
-    /// 新規 talk を spawn して差し替える。
+    /// 門が通した開始だけを再生する（持つ答えでも今のトークは先に閉じる）。
     fn on_start(&mut self, start: StartTalk) -> ControlFlow<()> {
         self.close_active_if_any();
+        if let Some(start) = self.hold.admit(start) {
+            self.play(start);
+        }
+        ControlFlow::Continue(())
+    }
 
+    /// `ReleaseHeld` 受領: 番号が合えば、持っている開始を今の再生の道へ渡す。
+    ///
+    /// 開始を持つ前に active は必ず閉じているので、ここで slot は空いている。
+    fn on_release_held(&mut self, talk_id: TalkId) -> ControlFlow<()> {
+        if let Some(start) = self.hold.release(talk_id) {
+            self.play(start);
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// `DropHeld` 受領: 番号が合えば、持っている開始を捨てて中断の完了を kanade へ送る。
+    fn on_drop_held(&mut self, talk_id: TalkId, reason: &'static str) -> ControlFlow<()> {
+        if self.hold.discard(talk_id, reason) {
+            self.forward_done(TalkDone {
+                talk_id,
+                reason: TalkEndReason::Interrupted,
+                quit_reserved: false,
+            });
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// 新規 talk を spawn して slot へ据える。
+    fn play(&mut self, start: StartTalk) {
         let talk_id = start.talk_id;
         let origin = start.origin;
 
@@ -313,7 +356,16 @@ impl DispatcherState {
             strict,
         );
         self.active = Some(ActiveTalk { talk_id, handle });
-        ControlFlow::Continue(())
+    }
+
+    /// 完了を kanade へ送る（停止後の送出失敗は debug で記録して続ける）。
+    fn forward_done(&self, done: TalkDone) {
+        if self.kanade.send(KanadeMsg::TalkDone(done)).is_err() {
+            tracing::debug!(
+                talk_id = done.talk_id.0,
+                "kanade already stopped; dropping TalkDone forward (expected during shutdown)"
+            );
+        }
     }
 
     /// `Done` 受領: 現 slot と `talk_id` が一致する場合のみ kanade へ転送して slot を解放する。
@@ -327,13 +379,9 @@ impl DispatcherState {
         let is_current = matches!(&self.active, Some(active) if active.talk_id == done.talk_id);
 
         if is_current {
-            if self.kanade.send(KanadeMsg::TalkDone(done)).is_err() {
-                tracing::debug!(
-                    talk_id = done.talk_id.0,
-                    "kanade already stopped; dropping TalkDone forward (expected during shutdown)"
-                );
-            }
+            self.forward_done(done);
             self.close_active_if_any();
+            self.hold.ended(done.talk_id);
         } else {
             tracing::info!(
                 event = "talk_done_stale",
@@ -358,9 +406,11 @@ impl DispatcherState {
         ControlFlow::Continue(())
     }
 
-    /// `Close` 受領: 稼働中の active があれば終了させてから、dispatcher 自身を停止する。
+    /// `Close` 受領: 稼働中の active があれば終了させ、持っている開始を手放してから、
+    /// dispatcher 自身を停止する。
     fn on_close(&mut self) -> ControlFlow<()> {
         self.close_active_if_any();
+        self.hold.close();
         ControlFlow::Break(())
     }
 
@@ -412,6 +462,17 @@ pub fn spawn_dispatcher(
     system_vars: SystemVarSource,
     strict: Option<StrictHooks>,
 ) -> (Sender<DispatcherMsg>, ActorHandle) {
+    spawn_dispatcher_with_gate(kanade, sinks, system_vars, strict, None)
+}
+
+/// [`spawn_dispatcher`] の派生。開始を通すか持つかを `gate` に問う（`None` は門なし＝全部通す）。
+pub fn spawn_dispatcher_with_gate(
+    kanade: Sender<KanadeMsg>,
+    sinks: Vec<Box<dyn BootCueSink>>,
+    system_vars: SystemVarSource,
+    strict: Option<StrictHooks>,
+    gate: Option<Box<dyn TalkGate>>,
+) -> (Sender<DispatcherMsg>, ActorHandle) {
     let (self_tx_reply, self_tx_recv) = reply_channel::<Sender<DispatcherMsg>>();
 
     let (tx, handle) = spawn_actor::<DispatcherMsg, _>("ghost-dispatcher", move |rx| {
@@ -421,6 +482,7 @@ pub fn spawn_dispatcher(
 
         let mut state = DispatcherState {
             active: None,
+            hold: TalkHold::new(gate),
             kanade,
             sinks,
             system_vars,
@@ -450,6 +512,9 @@ mod choice_timeout_tests;
 #[cfg(test)]
 #[path = "dispatcher_choice_waiting_tests.rs"]
 mod choice_waiting_tests;
+#[cfg(test)]
+#[path = "dispatcher_hold_tests.rs"]
+mod hold_tests;
 #[cfg(test)]
 #[path = "dispatcher_selection_tests.rs"]
 mod selection_tests;
