@@ -214,6 +214,12 @@ fn next_window_set_counts_only_areka_deferrals_after_all_shown() {
     // 走査が scope 0 で先に止まり、この区間が areka 自身の待ちとして数えられてしまう。
     let _gw2 = spawn_resnap_windows(&mut world);
     let unshown = PerTargetSizes::new([(0, Some(SPAWN_SIZE_0)), (1, None)]);
+    // 本体の既定位置の解き直しは最初の巡の一度だけ。その記録は待ちの記録に数えない。
+    finalize_chain_once_with(
+        &unshown,
+        areka_placement::seat::GhostSeatId::FIRST,
+        &mut world,
+    );
     let partner_unshown = capture_lines(LineFormat::LevelTargetFields, || {
         for _ in 0..CHAIN_FINALIZE_STALL_FRAMES {
             finalize_chain_once_with(

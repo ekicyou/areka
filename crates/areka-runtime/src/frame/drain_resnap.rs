@@ -568,8 +568,12 @@ pub(super) fn finalize_chain_once(presenter: &EmoPresenter, seat: GhostSeatId, w
 ///   見送る（次フレームで再挑戦する）。この条件により「resize の反映を待たずに古い位置で連鎖を
 ///   解く」取り違えが構造的に起こらない。
 ///
-/// いずれか 1 つでも欠ける scope があれば**確定させずに戻る**（部分適用しない）。窓破棄後の
+/// いずれか 1 つでも欠ける scope があれば**確定させずに戻る**。窓破棄後の
 /// フレームでも `WindowPos` 不在で見送るだけで、panic もログ汚染もしない。
+///
+/// 例外はスコープ 0 だけで、スコープ 1 の初めての表示を待つ間に絵が出たら、その巡に一度だけ
+/// 既定位置を解き直す（[`first_show::settle_shown_head`]）。相方が現れる瞬間に、もう見えている本体を
+/// 動かさないため。確定はその本体を動かさず、後ろのスコープの基準にする。
 ///
 /// # 見送りの可観測性
 ///
@@ -606,32 +610,31 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
     if seat_state::<ChainFinalized>(world, seat).is_some() {
         return;
     }
-    let (states, targets) = match collect_chain_states(source, world, seat) {
-        Ok(scan) => scan,
-        Err(reason) => {
-            match reason {
-                // ゴースト待ち: 数えない（長さはゴーストの台本しだい）。
-                ChainDeferReason::NoGhostWindows
-                | ChainDeferReason::NoScopes
-                | ChainDeferReason::NotShownYet { .. } => {
-                    trace!(
-                        scope = ?reason.scope(),
-                        reason = %reason,
-                        "chain_finalize: ゴースト待ちのため見送りを数えない（窓が無い・まだ一度も表示されていない）"
-                    );
-                }
-                // areka 自身の待ち: 今日どおり数える。
-                ChainDeferReason::NoCharWindow { .. }
-                | ChainDeferReason::UnusableShownSize { .. }
-                | ChainDeferReason::NoWindowPos { .. }
-                | ChainDeferReason::IncompleteWindowPos { .. }
-                | ChainDeferReason::ResnapNotLanded { .. }
-                // `collect_chain_states` は返さない（解き直し専用・網羅のため置く）。
-                | ChainDeferReason::DpiSyncHeld { .. } => defer_chain_finalize(world, seat, reason),
+    let (mut states, mut targets) = ChainScan::default();
+    if let Err(reason) = scan_chain_states(source, world, seat, &mut states, &mut targets) {
+        match reason {
+            // ゴースト待ち: 数えない（長さはゴーストの台本しだい）。
+            ChainDeferReason::NoGhostWindows
+            | ChainDeferReason::NoScopes
+            | ChainDeferReason::NotShownYet { .. } => {
+                trace!(
+                    scope = ?reason.scope(),
+                    reason = %reason,
+                    "chain_finalize: ゴースト待ちのため見送りを数えない（窓が無い・まだ一度も表示されていない）"
+                );
+                first_show::settle_shown_head(world, seat, &states, &targets);
             }
-            return;
+            // areka 自身の待ち: 今日どおり数える。
+            ChainDeferReason::NoCharWindow { .. }
+            | ChainDeferReason::UnusableShownSize { .. }
+            | ChainDeferReason::NoWindowPos { .. }
+            | ChainDeferReason::IncompleteWindowPos { .. }
+            | ChainDeferReason::ResnapNotLanded { .. }
+            // `collect_chain_states` は返さない（解き直し専用・網羅のため置く）。
+            | ChainDeferReason::DpiSyncHeld { .. } => defer_chain_finalize(world, seat, reason),
         }
-    };
+        return;
+    }
 
     // 組ごとの決め。記憶に位置の無い
     // スコープ（既定の位置がある）は、既定のままなら resolver と同じ揃え方の規則で解き直し
@@ -644,12 +647,13 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
     // descript か窓の今の揃え方が左右の辺のスコープは resolver と同じく横の連なりの外
     // （動かさず、次のスコープの基準にもしない）。
     let scopes = states.len();
+    let resolve_from = first_show::first_unsettled_scope(world, &targets);
     let BootChain {
         mut slots,
         states,
         targets,
         resolved,
-    } = boot_chain(world, seat, &states, &targets, 0);
+    } = boot_chain(world, seat, &states, &targets, resolve_from);
 
     mark_non_positive_widths(&mut slots);
     // 解いた鎖を基準の窓のモニタの作業領域の中に置く。
@@ -775,19 +779,29 @@ mod test_open {
 /// 現在位置を持ち回るのは Y を据え置くため。
 type ChainScan = (Vec<ScopeChainState>, Vec<(usize, Entity, PointPx)>);
 
-/// 確定に要る入力を集める。駆動条件を 1 つでも欠くスコープがあればその場で打ち切り、
-/// **見送った理由**を返す（部分適用しない）。
+/// [`scan_chain_states`] の全スコープがそろった結果だけを返す形（部分適用しない）。
 fn collect_chain_states<S: PhysicalSizeSource + ?Sized>(
     source: &S,
     world: &World,
     seat: GhostSeatId,
 ) -> Result<ChainScan, ChainDeferReason> {
+    let (mut states, mut targets) = ChainScan::default();
+    scan_chain_states(source, world, seat, &mut states, &mut targets)?;
+    Ok((states, targets))
+}
+
+/// 確定に要る入力をスコープの昇順に `states` と `targets` へ積む。駆動条件を 1 つでも欠くスコープが
+/// あればその場で打ち切り、**見送った理由**を返す（それより前のスコープの分は積んだまま残る）。
+fn scan_chain_states<S: PhysicalSizeSource + ?Sized>(
+    source: &S,
+    world: &World,
+    seat: GhostSeatId,
+    states: &mut Vec<ScopeChainState>,
+    targets: &mut Vec<(usize, Entity, PointPx)>,
+) -> Result<(), ChainDeferReason> {
     let Some(ghost_windows) = seat_windows(world, seat) else {
         return Err(ChainDeferReason::NoGhostWindows);
     };
-
-    let mut states: Vec<ScopeChainState> = Vec::new();
-    let mut targets: Vec<(usize, Entity, PointPx)> = Vec::new();
 
     for scope in ghost_windows.scopes() {
         let Some(char_window) = ghost_windows.char_window(scope) else {
@@ -845,7 +859,7 @@ fn collect_chain_states<S: PhysicalSizeSource + ?Sized>(
         // 窓がまだ生えていない。確定させずに次フレームへ。
         return Err(ChainDeferReason::NoScopes);
     }
-    Ok((states, targets))
+    Ok(())
 }
 
 #[cfg(test)]
