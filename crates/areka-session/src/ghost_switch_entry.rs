@@ -1,6 +1,8 @@
 //! ゴーストの切替の入口（受け口・予約の判定・行き先の解き・受け入れ）。
 
 use super::*;
+use crate::ghost_swap::board::{HandoverRefusal, SwitchCause};
+use crate::ghost_swap::{displayed_seat, handover};
 
 /// 台本からの切替要求の受信端（席の表に席ごと・ゴーストごとに新品）。
 pub(crate) struct ChangeRx(pub(crate) Receiver<ChangeRequestRaw>);
@@ -115,6 +117,8 @@ pub fn request_ghost_switch(
 /// 名前の要求は特別な名前を解いてから目録と突き合わせ（解けたら `info!(ghost_switch_resolved)`）、切替先が決まらない（該当なし・特別な名前が解けない）
 /// ときは `warn!(ghost_switch_unknown)` を `reason` つきで 1 件（降ろさず kanade へ何も送らない）。特別な名前はほかの席で動いているゴーストを候補から外して解き、
 /// 決まった切替先がほかの席で動いていれば `warn!(ghost_switch_refused)` で断る（何も送らない）。決まったら [`accept_switch`] へ。
+/// 交代モードの間は、動いているゴーストも候補に残し、断る代わりに表示の切り替えを予約する。隠れている席からの、
+/// 別のゴーストへの要求は断る。
 /// 呼ばれて起動の台詞を終えていない席の要求は、何より先に `warn!(ghost_switch_refused{reason: call_booting})` で断る。
 pub(super) fn request_ghost_switch_with(
     world: &mut World,
@@ -160,9 +164,12 @@ pub(super) fn request_ghost_switch_with(
             let last = world
                 .get_resource::<LastInstalledGhost>()
                 .map(|r| r.0.as_str());
+            let swapping = displayed_seat(world).is_some();
             let candidates: Vec<GhostEntry> = entries
                 .iter()
-                .filter(|e| seat_running(world, &e.identity.folder, Some(seat)).is_none())
+                .filter(|e| {
+                    swapping || seat_running(world, &e.identity.folder, Some(seat)).is_none()
+                })
                 .cloned()
                 .collect();
             match resolve_special_name(name, &candidates, current_folder.as_deref(), last, pick) {
@@ -211,6 +218,12 @@ pub(super) fn request_ghost_switch_with(
         None => target,
     };
     if let Some(other) = seat_running(world, &target.folder, Some(seat)) {
+        match handover::to_running(world, seat, other, SwitchCause::GhostSwitch) {
+            Ok(()) => return SwitchVerdict::DisplaySwitched,
+            Err(HandoverRefusal::NotDisplayed) => return SwitchVerdict::NotDisplayed,
+            Err(HandoverRefusal::ModeOff) => {}
+            Err(_) => return SwitchVerdict::RunningInOtherSeat { seat: other },
+        }
         tracing::warn!(
             event = "ghost_switch_refused",
             seat = %seat,
@@ -221,6 +234,12 @@ pub(super) fn request_ghost_switch_with(
             "切替先がほかの席で動いているので切替を断る（何も送らず、どの席も降ろさない）"
         );
         return SwitchVerdict::RunningInOtherSeat { seat: other };
+    }
+    // 求めた席で動いている（同じゴーストへの切替）なら、隠れていても普通の道で読み直す。
+    if seat_running(world, &target.folder, None).is_none()
+        && handover::refuse_hidden(world, seat, SwitchCause::GhostSwitch)
+    {
+        return SwitchVerdict::NotDisplayed;
     }
     // 受理の後の要求は予約が先に退けるので備え: 予約が同じ取り出しの中で下りても、切替の前に読んだ目録を使わせない。
     *catalog = None;

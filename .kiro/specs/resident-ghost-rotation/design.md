@@ -245,7 +245,7 @@ graph TB
 | 物 | 名前 |
 |---|---|
 | 本体のモジュール | `areka_session::ghost_swap`（`board`・`gate`・`director`・`windows`・`handover`・`memory`） |
-| 記録の `event` | `ghost_swap_entered`・`ghost_swap_left`・`ghost_swap_queued`・`ghost_swap_released`・`ghost_swap_dropped`・`ghost_swap_superseded`・`ghost_swap_switched`・`ghost_swap_switch_refused`・`ghost_swap_turn_blocked`・`ghost_swap_event_withheld`・`ghost_swap_suspended`（文の頭は `[ghost_swap]`） |
+| 記録の `event` | `ghost_swap_entered`・`ghost_swap_left`・`ghost_swap_queued`・`ghost_swap_released`・`ghost_swap_dropped`・`ghost_swap_superseded`・`ghost_swap_switched`・`ghost_swap_switch_reserved`・`ghost_swap_switch_refused`・`ghost_swap_turn_blocked`・`ghost_swap_event_withheld`・`ghost_swap_suspended`（文の頭は `[ghost_swap]`） |
 | メニュー | `Frame::GhostSwap`・`crates/areka/src/menu/ghost_swap_frame.rs` |
 | 記憶の鍵 | `PersistKey::GhostSwapMode`／`areka.ghost_swap.mode` |
 | 交代モードを知らない汎用の口 | `areka_ghost::talk_gate`（`TalkGate`・`Admission`）・`areka_talk::StartKind`・`wintf::ecs::WindowHidden` |
@@ -792,6 +792,8 @@ impl MouseWiring { pub fn set_muted(&mut self, muted: bool); }
 | 表示中でない席からの切り替え・「呼ぶ」の求め | 断る・表示を替えない | `ghost_swap_switch_refused`（`reason="not_displayed"`） |
 | 切り替え先・呼ぶ相手が見つからない・起こせない | 表示を替えない・表示中のゴーストは動き続ける | 今の `ghost_switch_unknown`・`ghost_call_unknown`・`extra_seat_*`（7.5） |
 | 予約の相手が切り替えの前に止まった | 予約を外す | `ghost_swap_switch_refused`（`reason="target_stopped"`） |
+| 予約が新しい予約に置き換えられた | 前の予約を外す | `ghost_swap_switch_refused`（`reason="replaced"`） |
+| 表示中の席に門が無い（倒れ先の起動）時の予約 | 断る（番が来ないため） | `ghost_swap_switch_refused`（`reason="no_gate"`） |
 | 順番待ちの相手へのイベント | 送らない | `ghost_swap_event_withheld`（`seat`・`ghost`・イベントの名前） |
 | 全員の終了の最中の入り切り | 断る | `ghost_swap_switch_refused`（`reason="closing"`） |
 | 門の無い席（倒れ先の起動）からの入り | 断る | `ghost_swap_switch_refused`（`reason="no_gate"`） |

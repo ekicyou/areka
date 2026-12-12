@@ -126,7 +126,9 @@ fn request(world: &mut World) {
         | SwitchVerdict::NoContext
         | SwitchVerdict::Updating
         | SwitchVerdict::RunningInOtherSeat { .. }
-        | SwitchVerdict::CallBooting => {
+        | SwitchVerdict::CallBooting
+        | SwitchVerdict::DisplaySwitched
+        | SwitchVerdict::NotDisplayed => {
             tracing::warn!(
                 event = "install_overwrite_unavailable",
                 verdict = ?verdict,

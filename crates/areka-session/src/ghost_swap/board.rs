@@ -100,6 +100,10 @@ pub enum HandoverRefusal {
     TargetStopped,
     /// 相手はもう表示中。
     AlreadyDisplayed,
+    /// 求めた席が表示中でない。
+    NotDisplayed,
+    /// 求めた席か相手に門が無い（SHIORI へ結べずに起きたゴースト）。
+    NoGate,
 }
 
 /// 鍵 1 つぶんの状態。
