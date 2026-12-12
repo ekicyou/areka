@@ -32,14 +32,7 @@ pub(crate) fn sync_seat(world: &mut World, seat: GhostSeatId) {
     }
     let hidden = hidden && gated;
 
-    let stale: Vec<Entity> = seat_windows(world, seat)
-        .into_iter()
-        .flat_map(|windows| {
-            windows
-                .scopes()
-                .flat_map(|scope| [windows.char_window(scope), windows.balloon_window(scope)])
-        })
-        .flatten()
+    let stale: Vec<Entity> = window_entities(world, seat)
         .filter(|&window| {
             world
                 .get_entity(window)
@@ -70,6 +63,18 @@ pub(crate) fn sync_seat(world: &mut World, seat: GhostSeatId) {
     }
 }
 
+/// 席の窓の全部（スコープごとのキャラクターとバルーン）。
+pub(super) fn window_entities(world: &World, seat: GhostSeatId) -> impl Iterator<Item = Entity> {
+    seat_windows(world, seat)
+        .into_iter()
+        .flat_map(|windows| {
+            windows
+                .scopes()
+                .flat_map(|scope| [windows.char_window(scope), windows.balloon_window(scope)])
+        })
+        .flatten()
+}
+
 fn set_muted(world: &mut World, seat: GhostSeatId, muted: bool) {
     if let Some(mouse) = in_seat_map_mut::<MouseWiring>(world, seat) {
         mouse.set_muted(muted);
@@ -78,4 +83,4 @@ fn set_muted(world: &mut World, seat: GhostSeatId, muted: bool) {
 
 #[cfg(test)]
 #[path = "windows_tests.rs"]
-mod tests;
+pub(super) mod tests;

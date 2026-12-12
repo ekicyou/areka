@@ -156,4 +156,4 @@ fn record_removed(removed: &Removed, seat: Option<GhostSeatId>, ghost: &str) {
 
 #[cfg(test)]
 #[path = "gate_tests.rs"]
-mod tests;
+pub(super) mod tests;

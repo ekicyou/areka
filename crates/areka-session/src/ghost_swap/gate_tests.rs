@@ -31,7 +31,7 @@ fn watched<R>(f: impl FnOnce() -> R) -> (R, usize, Vec<CapturedEvent>) {
 }
 
 /// 時刻を差し替えた置き場。
-fn world_at(now: &Arc<Mutex<TimePoint>>) -> World {
+pub(in crate::ghost_swap) fn world_at(now: &Arc<Mutex<TimePoint>>) -> World {
     let mut world = World::new();
     super::super::install(&mut world);
     let now = Arc::clone(now);
@@ -60,7 +60,7 @@ fn board_of(world: &World) -> MutexGuard<'_, Board> {
     lock(&world.resource::<GhostSwap>().board)
 }
 
-fn start(talk_id: u64, ghost: &str, kind: StartKind) -> StartTalk {
+pub(in crate::ghost_swap) fn start(talk_id: u64, ghost: &str, kind: StartKind) -> StartTalk {
     let mut start = StartTalk {
         kind,
         ..StartTalk::new(TalkId(talk_id), "x")
@@ -70,7 +70,10 @@ fn start(talk_id: u64, ghost: &str, kind: StartKind) -> StartTalk {
 }
 
 /// 記録の欄の綴り（数の欄も読む・無い欄は `None`）。
-fn fields<const N: usize>(event: &CapturedEvent, names: [&str; N]) -> [Option<String>; N] {
+pub(in crate::ghost_swap) fn fields<const N: usize>(
+    event: &CapturedEvent,
+    names: [&str; N],
+) -> [Option<String>; N] {
     names.map(|name| {
         event
             .field_str(name)
@@ -79,7 +82,7 @@ fn fields<const N: usize>(event: &CapturedEvent, names: [&str; N]) -> [Option<St
     })
 }
 
-fn some<const N: usize>(values: [&str; N]) -> [Option<String>; N] {
+pub(in crate::ghost_swap) fn some<const N: usize>(values: [&str; N]) -> [Option<String>; N] {
     values.map(|v| Some(v.to_owned()))
 }
 

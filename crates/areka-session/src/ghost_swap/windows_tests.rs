@@ -35,17 +35,17 @@ use crate::ghost_session::{
 };
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
 
-struct Seat {
-    id: GhostSeatId,
-    input: FakeInputEnds,
-    _gate: Box<dyn TalkGate>,
+pub(in crate::ghost_swap) struct Seat {
+    pub(in crate::ghost_swap) id: GhostSeatId,
+    pub(in crate::ghost_swap) input: FakeInputEnds,
+    pub(in crate::ghost_swap) gate: Box<dyn TalkGate>,
     _wiring: FakeWiringEnds,
-    _kanade: mpsc::Receiver<KanadeMsg>,
+    pub(in crate::ghost_swap) kanade: mpsc::Receiver<KanadeMsg>,
     _notices: mpsc::Sender<KanadeNotice>,
 }
 
 /// 窓（HWND は偽）と入力の結線と門を持つ席。
-fn seat(world: &mut World, name: &str) -> Seat {
+pub(in crate::ghost_swap) fn seat(world: &mut World, name: &str) -> Seat {
     let (kanade, session_kanade) = mpsc::channel();
     let (notice_tx, notices) = mpsc::channel();
     let id = add_seat_for_test(
@@ -68,9 +68,9 @@ fn seat(world: &mut World, name: &str) -> Seat {
     Seat {
         id,
         input,
-        _gate: gate,
+        gate,
         _wiring: wiring,
-        _kanade: session_kanade,
+        kanade: session_kanade,
         _notices: notice_tx,
     }
 }
@@ -107,7 +107,7 @@ fn switch(world: &mut World, from: GhostSeatId, to: GhostSeatId) {
 }
 
 /// 席の窓（スコープの昇順・キャラクターとバルーン）に印が付いているか。
-fn marks(world: &World, seat: GhostSeatId) -> Vec<bool> {
+pub(in crate::ghost_swap) fn marks(world: &World, seat: GhostSeatId) -> Vec<bool> {
     let windows = seat_windows(world, seat).expect("席の窓");
     windows
         .scopes()

@@ -214,7 +214,7 @@ impl GhostRuntime {
         &self.kanade_tx
     }
 
-    /// dispatcher inbox への投函端（テストの Tick 注入点）。
+    /// dispatcher inbox への投函端（門が持たせた開始を放す・捨てる口、テストの Tick 注入点）。
     pub fn dispatcher(&self) -> &Sender<DispatcherMsg> {
         &self.dispatcher_tx
     }

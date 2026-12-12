@@ -1,6 +1,7 @@
 //! 交代モード（起きているゴーストのうち 1 体だけを出し、台本の順に入れ替える）。
 
 pub mod board;
+mod director;
 pub(crate) mod gate;
 pub(crate) mod windows;
 
@@ -20,13 +21,14 @@ struct GhostSwap {
     pending: Option<GateKey>,
 }
 
-/// 交代モードの置き場を据える（切で始まる・系の登録のときに 1 回）。
+/// 交代モードの置き場を据え、進行役の系を登録する（切で始まる・系の登録のときに 1 回）。
 pub fn install(world: &mut World) {
     world.insert_resource(GhostSwap {
         board: Arc::default(),
         clock: TalkClock::new(Arc::new(dola::now)),
         pending: None,
     });
+    director::register(world);
 }
 
 fn lock(board: &Mutex<Board>) -> MutexGuard<'_, Board> {

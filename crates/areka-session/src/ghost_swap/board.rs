@@ -399,6 +399,11 @@ impl Board {
         self.queue.iter().find(|held| held.key == key).copied()
     }
 
+    /// 待ち行列の開始（届いた順）。
+    pub fn waiting(&self) -> Vec<Held> {
+        self.queue.iter().copied().collect()
+    }
+
     /// 交代モードの入り切り。
     pub fn mode(&self) -> Mode {
         self.mode
