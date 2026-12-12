@@ -128,7 +128,7 @@
   - _Dispatch: standard — 今の画素のテストの形で組を回す_
   - _Requirements: 5.2, 6.2, 11.3, 12.1, 12.2, 12.3, 12.4, 12.5_
 
-- [ ] 5.2 跳ねの高さと、字に付くもの・ホバーの帯を固定する
+- [x] 5.2 跳ねの高さと、字に付くもの・ホバーの帯を固定する
   - G3（`hop` の真ん中で期待の整数だけ上に在る・拡大率が変わっても割合が同じ・下線と打ち消し線・ZWJ の絵文字・選択肢とアンカーの字・印も同じに動く・縦書きでも画面の上へ）と G4（帯と、その上の落ち着いた字が動かない）が較正を赤にしてから緑
   - _Dispatch: mechanical — 5.1 の土台と設計の期待の値を使う_
   - _Requirements: 4.5, 4.9, 6.1, 6.2, 6.3, 6.4, 6.5, 12.5_
@@ -267,3 +267,4 @@
 - 5.1 の較正（実 GPU）: 落ち着いた回の焼き直しを飛ばす → `relocated_glyphs_keep_the_clock_and_settle_like_a_fresh_composite`、字の絵を 1px ずらした変形で焼く／字を定位置にも残す → `moving_glyphs_leave_every_other_pixel_alone`、濃さを掛けない → `a_fade_and_a_motion_each_follow_their_own_length` が赤。
 - 5.1 の測り: 4.2 の裁きを画素で確かめた。動きなしと違ったのは、縦書きの絵文字・F16・3 字が同じ時刻に現れる所だけで、8 画素（最大 19 階調）。どれも 2 字のインクが実際に重なる画素（24・28 画素）の中。U8 と、ほかの見本は 0。
 - 5.1 の申し送り（6.5）: 面から文字の領域を取り出すのは `text_regions()`（と `region_width`）の 1 か所。
+- 5.2 の較正（実 GPU）: ずれの丸めをやめる → `a_hopping_glyph_is_exactly_the_rounded_height_above_home_at_the_middle`（1 画素・最大 4〜7 階調、縦書きの線は 51〜102 階調）、帯を字の絵にも入れる → `the_hover_band_and_the_settled_glyphs_on_it_stay_home_while_glyphs_hop`、下線と打ち消し線を残りの絵に残す → 前者（見本の「重ならない」の前提が先に赤）が赤。

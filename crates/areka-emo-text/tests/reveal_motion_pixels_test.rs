@@ -6,161 +6,18 @@ mod support;
 #[path = "reveal_fade_pixels/mod.rs"]
 mod pixels;
 
-use areka_emo_text::reveal_fade::{REVEAL_ARG, TEXT_COMMAND};
+#[path = "reveal_motion_pixels/mod.rs"]
+mod motion;
+
 use areka_emo_text::scroll_marker::{ScrollChange, ScrollDir};
-use areka_sakura::cluster::clusters;
-use areka_sakura::contract::{CueCommand, TalkCue, TimePoint};
-use dola::time::testing::ms;
+use areka_sakura::contract::TalkCue;
 use wintf::ecs::color::ComposeMode;
 
-use pixels::{Axes, Bench, GLYPH_MS, Sample, Script, cases};
-use support::cue;
-
-type Px = [u8; 4];
-type Reveal = &'static [&'static str];
-
-const NONE: Reveal = &["none"];
-/// 配置には数えられるが、測る間ずっと画素に出ない現れ方（いちばん長いフェードの始まり）。
-const HIDDEN: Reveal = &["fade", "4294967295"];
-const HOP: Reveal = &["hop", "300"];
-const FADED_SWING: Reveal = &["fade", "150", "swing", "300"];
-const MOTION_MS: u32 = 300;
-const STEP_MS: u32 = 25;
-/// バルーンの字の大きさ（`font.height`）。
-const FONT_PX: f32 = 24.0;
-
-/// 合図 1 つ。文字の合図は 1 字ずつに分け、どの字にも現れ方の指示を差せるようにする。
-struct Piece {
-    at: u32,
-    command: CueCommand,
-    /// 字なら、動かす字か（字でない合図は `None`）。
-    moving: Option<bool>,
-}
-
-#[derive(Default)]
-struct Stage {
-    pieces: Vec<Piece>,
-    at: u32,
-}
-
-impl Stage {
-    /// `write` の台本を今の時刻から、字の間隔を `tempo` 倍にして積む（0 なら全部が同じ時刻）。
-    fn add(&mut self, moving: bool, tempo: f32, write: impl FnOnce(&mut Script)) {
-        let mut script = Script {
-            at: self.at,
-            ..Script::default()
-        };
-        write(&mut script);
-        let from = self.at;
-        let paced = |at: u32| from + ((at - from) as f32 * tempo) as u32;
-        for c in &script.cues {
-            let start = millis(c.fire_time);
-            let mut push = |after: u32, command, glyph: bool| {
-                self.pieces.push(Piece {
-                    at: paced(start + after),
-                    command,
-                    moving: glyph.then_some(moving),
-                });
-            };
-            match &c.command {
-                CueCommand::Text(text) => {
-                    let total = millis(TimePoint::ZERO + c.duration);
-                    let count = clusters(text).count() as u32;
-                    for (i, cluster) in clusters(text).enumerate() {
-                        let after = total * i as u32 / count;
-                        push(after, CueCommand::Text(cluster.to_owned()), true);
-                    }
-                }
-                command => {
-                    let tag = matches!(command, CueCommand::NewLine { .. })
-                        || command.as_command_carrier().is_some_and(|(name, _)| {
-                            name == areka_sakura::contract::FONT_TAG_CARRIER
-                        });
-                    push(0, command.clone(), !tag);
-                }
-            }
-        }
-        self.at = paced(script.at);
-    }
-
-    fn newline(&mut self) {
-        self.add(false, 0.0, |s| s.push(CueCommand::NewLine { ratio: 1.0 }));
-    }
-
-    /// 字ごとの現れ方を `reveal`（字の番号, 動かす字か）で決めた合図の列。
-    fn cues(&self, reveal: impl Fn(usize, bool) -> Reveal) -> Vec<TalkCue> {
-        let mut out = Vec::new();
-        let mut glyph = 0;
-        for piece in &self.pieces {
-            let mut push = |command| out.push(cue("0", ms(piece.at), command, ms(0)));
-            if let Some(moving) = piece.moving {
-                let args = std::iter::once(&REVEAL_ARG).chain(reveal(glyph, moving));
-                push(CueCommand::command_carrier(
-                    TEXT_COMMAND,
-                    args.map(|a| (*a).to_owned()).collect(),
-                ));
-                glyph += 1;
-            }
-            push(piece.command.clone());
-        }
-        out
-    }
-}
-
-fn millis(at: TimePoint) -> u32 {
-    let ticks = at.span_since(TimePoint::ZERO).expect("起点の後").as_ticks();
-    (ticks / ms(1).as_ticks()) as u32
-}
-
-/// 場面ごとの合図の列を全部積んだ台。
-fn bench(axes: &Axes, font: &str, scenes: &[Vec<TalkCue>]) -> Bench {
-    let mut bench = Bench::with_script(axes, font, &Script::default(), &vec![None; scenes.len()]);
-    for (scene, cues) in bench.scenes.iter_mut().zip(scenes) {
-        for c in cues {
-            scene.rt.apply_cue(c);
-        }
-    }
-    bench
-}
-
-/// 場面ごとの文字の領域の画素（premultiplied BGRA）。面どうしの比べは、必ずここで取り出した画素で行う。
-///
-/// 今の文字の面は文字の領域ちょうどなので、面の全部がそのまま文字の領域になる。
-fn text_regions(bench: &Bench) -> Vec<Vec<Px>> {
-    bench
-        .read_all()
-        .iter()
-        .map(|bytes| bytes.as_chunks::<4>().0.to_vec())
-        .collect()
-}
-
-/// 文字の領域の幅（物理ピクセル）。
-fn region_width(bench: &Bench) -> usize {
-    bench.scenes[0].size().0 as usize
-}
-
-fn differing(a: &[Px], b: &[Px]) -> Vec<usize> {
-    assert_eq!(a.len(), b.len(), "文字の領域の大きさ");
-    (0..a.len()).filter(|&p| a[p] != b[p]).collect()
-}
-
-fn max_step(a: Px, b: Px) -> u8 {
-    (0..4).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0)
-}
-
-/// `near` の画素から縦横 `reach` 以内の画素の印。
-fn grown(near: &[usize], len: usize, width: usize, reach: usize) -> Vec<bool> {
-    let mut out = vec![false; len];
-    let height = len / width;
-    for &p in near {
-        let (x, y) = (p % width, p / width);
-        for y in y.saturating_sub(reach)..(y + reach + 1).min(height) {
-            let row = y * width;
-            out[row + x.saturating_sub(reach)..row + (x + reach + 1).min(width)].fill(true);
-        }
-    }
-    out
-}
+use motion::{
+    FADED_SWING, FONT_PX, HIDDEN, HOP, MOTION_MS, NONE, Piece, Px, Reveal, STEP_MS, Stage, bench,
+    differing, grown, max_step, millis, region_width, text_regions,
+};
+use pixels::{Axes, Bench, GLYPH_MS, Sample, cases};
 
 /// 落ち着いた見本の行の次の行で、見本の字が動いて現れる台本と、読む時刻。
 struct Around {
@@ -361,6 +218,7 @@ fn a_fade_and_a_motion_each_follow_their_own_length() {
         for elapsed in [35, 110, 185, 260, 300] {
             bench.advance(GLYPH_MS + elapsed);
             let regions = text_regions(&bench);
+            assert!(regions[0].iter().any(|px| px[3] != 0), "見本に字が描かれる");
             for ((both, _, fade), pair) in PAIRS.iter().zip(regions[1..].chunks(2)) {
                 let what = format!("{} {both:?} 経過 {elapsed}ms", axes.name());
                 let opacity = (elapsed as f32 / *fade as f32).min(1.0);
@@ -488,6 +346,7 @@ fn relocated_glyphs_keep_the_clock_and_settle_like_a_fresh_composite() {
         }
         fresh_matches(&history, end, false, "落ち着いた後");
         let regions = text_regions(&history);
+        assert!(regions[1].iter().any(|px| px[3] != 0), "見本に字が描かれる");
         let n = differing(&regions[0], &regions[1]).len();
         if n != 0 {
             red.push(format!(
