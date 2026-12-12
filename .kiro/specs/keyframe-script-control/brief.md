@@ -1,0 +1,63 @@
+# Brief: keyframe-script-control
+
+> 文法の正本は [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md)。この spec は 5 章の台本の側と 6 章（割り込みと終わり方）を作る。
+
+## Problem
+
+ゴーストの作者は、話の中身に合わせてキャラクターを動かしたい。「はーい」と言いながら腕を上げる、驚いて跳ねる、呼吸を止める。シェルの側に書いた動きは表情に付いてくるだけで、台本からは始めることも止めることもできない。
+
+## Current State
+
+- `\!` の命令は、台本の組み立てでは長さ 0 の合図になり、時刻を進めない（`crates/areka-sakura/src/compile.rs:281-287`）。受け手は名前で自分の物を選ぶ（`\![move]` の例: `crates/areka-runtime/src/move_cue.rs:226-401`）。
+- `\s` の指令と `\![…]` の指令は別の線で UI へ届き、別のフレームに割れうる（`crates/areka-runtime/src/frame.rs:273-274`）。
+- **`--wait` の前例が無い**。台本の時刻を進めるのは `\_w` と文字だけ。待ちの区切りは 2 種類（`\x` と選択肢・`crates/dola/src/cue/runtime.rs:218-219`）。キーフレームの長さはシェルの定義に在り、台本の組み立ては知らない。間が無作為なら先に決まらない。
+- 字句解析はカンマで必ず割り、守れるのは引数ごと `"…"` で包んだ形だけ（`crates/areka-parsers/src/sakura/lexer.rs` の `scan_bracket_args`）。
+- 読み手が台本を先へ進める機能はまだ無い（`talk-fast-forward`）。dola の `conclude_tagged` は areka の使い手が 0。
+- シェルの切り替えは `finish_shell`（`crates/areka-runtime/src/frame/switch.rs:654-768`）、ゴーストの切り替えは結線ごとの作り直し。
+- `check_script` の表は `CANONICAL_ROWS`（`crates/areka-runtime/src/consumer_ledger.rs:339-411`）。
+
+## Desired Outcome
+
+`\![keyframe,start,…]` と `\![keyframe,stop,…]` が文法のとおりに働く。キーフレームを 1 つも書いていない今までのシェルでも、`\![keyframe,start,,hop]` でキャラクターが跳ねる。無い名前を書いても台詞は止まらない。
+
+## Approach
+
+受け手を 1 つ足し、UI スレッドで名前を解いて、`element-keyframe-motion` の台帳に「台本が当てた動き」を足す・消す。値とオプションの読み手は `keyframe-definition` の物を使う。待ちは、合図を受けた側が「終わった」を台本の再生へ返す新しい区切りとして作る（長さを先に計算しない。無作為の間や途中の `stop` でも正しく終わる）。
+
+## Scope
+
+- **In**: `start`・`stop` の読み取り・相手の探し方（固有名・アニメーションの名前・空欄）・サーフェス全体に当てること・再生のオプションと `--transform-origin`・始め直し・ゆっくり止める・シェルの側の動きを止めて止めたままにする・同じ名前の絵への引き継ぎ・相手が見えない間の時計・`--wait`・台本の終わりをまたぐこと・シェルとゴーストの切り替えで消すこと・`\s` と同じ台本の中の順（`\s[5]\![keyframe,start,腕,…]` が新しい表情の腕に当たること）・始めた台本の印（先へ進めたときに終わりの姿へ飛ばすための口）・`check_script` の表・§8 の行・決定論のテスト・実機の確かめ。
+- **Out**: 相手 `balloon`（`balloon-window-keyframe`）・先へ進める機能そのもの（`talk-fast-forward`）・正典のタグの `--easing`（`window-timed-directives`）・`\![anim,…]` と `\![bind,…]`。
+
+## Boundary Candidates
+
+- 命令の受け手と名前の解決（`areka-runtime`）。
+- 待ちの区切り（`dola` の cue・`areka-sakura` の再生）。
+- 台帳への出し入れと終わり方。
+
+## Out of Boundary
+
+- 動きの計算と描画。新しいイベント（終わりの知らせは `--wait` と `\![raise,…]` で書く）。
+
+## Upstream / Downstream
+
+- **Upstream**: `element-keyframe-motion`。
+- **Downstream**: `balloon-window-keyframe`。
+
+## Existing Spec Touchpoints
+
+- **Extends**: なし。
+- **Adjacent**: `window-timed-directives`（`--wait` を先に作るなら、同じ待ちの区切りを使う。先に着いた方が作る）・`talk-fast-forward`・`parallel-visual-script`（パラレルの台本から当てられるか）・`seriko-script-triggers`（`\![anim,…]`・名前で指すこと）・`check-script-arg-checks`。
+
+## Constraints
+
+- 無い名前・読めない値で、台詞を止めない。必ず記録する。
+- `--wait` で台本が永久に止まる道を作らない（`infinite`・途中の `stop`・シェルの切り替え・相手が消えたとき）。
+- 1 フレーム遅らせない。
+- 規模の見立て: 20〜26 タスク。30 を越えるなら、`--wait` を要件で切り出す。
+
+## 要件の段で決めること
+
+1. `--wait` の間に読み手がバルーンをクリックしたとき（今の割り込みの決まりに従うか）。
+2. `\s[-1]` で隠したキャラクターに当てた `--wait`（推し: 時計は進むので、そのまま終わりまで待つ）。
+3. パラレルの台本（`parallel-visual-script`）から当てた動きの印（どの流れが始めたか）。
