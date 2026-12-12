@@ -53,7 +53,7 @@ areka は完了 spec `currentghost-property-tree`（要件 8.9）で、切り替
 | 9 | `\b[-1]` で隠した後、台詞の文字で現れたバルーンへの 2 度目の `\b[-1]` が効かない今の不具合 | 本 spec で直す（毎回隠す） | 3.6 |
 | 10 | `\b[-1]` の後の無い面の `\b[ID]` を、隠したことの取り消しと数えるか | 数えない（無い面の `\b[ID]` は見た目を何も変えない） | 3.3 |
 | 11 | 窓を作っている途中のスコープが切り替えで取り消されたとき、頼んだ面を忘れるか | 絵もプロパティも忘れる（今はプロパティだけが覚えている） | 2.7 |
-| 12 | C42 の約束の一覧に無いファイルを触ってよいか | よい（seriko の新しいファイルと、`crates/areka-runtime/src/` の `lib.rs`・`frame/scope_add.rs`。並ぶ 5 本の一覧に無い） | Boundary Context |
+| 12 | C42 の約束の一覧に無いファイルを触ってよいか | よい（seriko の新しいファイルと、`crates/areka-runtime/src/` の `lib.rs`・`frame/scope_add.rs`。後の 2 つは `shell-balloon-scale-setting` も別の所を触る） | Boundary Context |
 
 直す場所は、台本の面を覚えている seriko が、出し直す前に在る面を選ぶ形を見込む（`roadmap.md` の C42 の約束がこの形を前提にしている）。細部は設計で決める。
 
@@ -77,7 +77,7 @@ areka は完了 spec `currentghost-property-tree`（要件 8.9）で、切り替
   - 面 0 の無いバルーン（読み込みの段で断られ、切り替わらない）と、外形の上限（一辺 16384 画素か面積 2^25 画素）を越える絵の面を持つバルーン（プロパティはその面を在る面に数えず、絵の側は数える）。
 - **Adjacent expectations**:
   - プロパティと面の定義は、今と同じく「頼んだ面 → 前の面 → 面 0」で選ばれる。本 spec はこれを前提にし、変えない。
-  - C42 の約束（`.kiro/steering/roadmap.md`「ウェーブ編成」）: 触るのは `crates/areka-seriko/src/` の `actor.rs`・`state.rs`・`actor_shell_arm.rs`（決めしだいで `shell_fallback.rs`・`skin_facts.rs`・`lib.rs`）とテスト。これに、並ぶ 5 本の一覧に無い seriko の新しいファイルと、`crates/areka-runtime/src/` の `lib.rs`・`frame/scope_add.rs` を足す（決め 12）。`crates/areka-runtime/src/frame/switch.rs`（`resident-ghost-rotation` と並べるため）と `crates/areka-emo-present/src/presenter/replace.rs`（`shell-balloon-scale-setting` の持ち場）に触らない。`seriko-interval-combinations` の持ち場（seriko の `looper.rs`・`table.rs`・`parts.rs` ほか）にも触らない。`Cargo.toml`・`Cargo.lock` を触らない。
+  - C42 の約束（`.kiro/steering/roadmap.md`「ウェーブ編成」）: 触るのは `crates/areka-seriko/src/` の `actor.rs`・`state.rs`・`actor_shell_arm.rs`（決めしだいで `shell_fallback.rs`・`skin_facts.rs`・`lib.rs`）とテスト。これに、seriko の新しいファイルと、`crates/areka-runtime/src/` の `lib.rs`・`frame/scope_add.rs` を足す（決め 12）。`crates/areka-runtime/src/frame/switch.rs`（`resident-ghost-rotation` と並べるため）と `crates/areka-emo-present/src/presenter/replace.rs`（`shell-balloon-scale-setting` の持ち場）に触らない。`seriko-interval-combinations` の持ち場（seriko の `looper.rs`・`table.rs`・`parts.rs` ほか）にも触らない。`Cargo.toml`・`Cargo.lock` を触らない。
 
 ## Requirements
 

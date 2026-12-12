@@ -109,7 +109,7 @@ crates/areka-runtime/src/
 └── balloon_face_agreement_tests.rs # テスト C: 表と seriko へ同じ入力を流して比べる
 ```
 
-`state_balloon_face.rs` は `state.rs` に `#[path]` で足す子モジュール（`actor_scope.rs`・`looper_stage.rs` と同じ形）。C42 の約束に名指しは無いが、並ぶ 5 本のどれも触らない新しいファイルである。
+`state_balloon_face.rs` は `state.rs` に `#[path]` で足す子モジュール（`actor_scope.rs`・`looper_stage.rs` と同じ形）。C42 の約束に名指しは無いが、並ぶ 5 本のどれも触らない新しいファイルである。`areka-runtime` の `lib.rs` と `frame/scope_add.rs` は `shell-balloon-scale-setting` も別の所を触る（「設計ディスカッションの決め」の 5）。
 
 ### Modified Files
 
@@ -430,4 +430,4 @@ impl ScopeStates {
 2. 2 度目の `\b[-1]` が捨てられる今の不具合を本 spec で直す。
 3. `\b[-1]` の後の無い面の `\b[ID]` は、隠したことの取り消しと数えない。控えに隠した印を持たない。
 4. 作成待ちを取り消したスコープの頼んだ面を、プロパティの表にも忘れさせる。
-5. C42 の約束の一覧に無い `state_balloon_face.rs`（新しいファイル）と、`crates/areka-runtime/src/` の `lib.rs`・`frame/scope_add.rs` を触る。並ぶ 5 本の一覧に無く、`frame/switch.rs` と `presenter/replace.rs` には触らない。
+5. C42 の約束の一覧に無い `state_balloon_face.rs`（新しいファイル）と、`crates/areka-runtime/src/` の `lib.rs`・`frame/scope_add.rs` を触る。`shell-balloon-scale-setting` の設計も `areka-runtime` の `lib.rs`（モジュールの宣言）と `frame/scope_add.rs`（窓を足す時の採寸の依頼）を触るが、こちらの `prefill_boot_props` の隣と `cancel_pending` とは別の所である。後に着地する側が取り込みの時に両方の直しが残っているのを確かめる。`frame/switch.rs` と `presenter/replace.rs` には触らない。
