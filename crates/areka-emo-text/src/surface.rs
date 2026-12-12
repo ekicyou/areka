@@ -296,6 +296,11 @@ impl TextSurface {
         self.area.region_size
     }
 
+    /// 余白つきで作ったか（今の幅が 0 でも、余白つきで作った面には後から余白を付けられる）。
+    pub(crate) fn is_margined(&self) -> bool {
+        self.margined
+    }
+
     /// 文字の領域の外の余白（面の左上から文字の領域の左上までが左と上）。
     pub fn margin(&self) -> Margin {
         self.area.margin

@@ -516,6 +516,7 @@ mod tests {
         "viewbox_draw_pose.rs",
         "viewbox_draw_pose_tests.rs",
         "viewbox_draw_pose_place_tests.rs",
+        "actor_reveal_motion_margin_tests.rs",
         "actor_reveal_motion_range_tests.rs",
         "viewbox_draw_glyphs_split_tests.rs",
         "actor.rs",

@@ -167,7 +167,7 @@
   - _Dispatch: standard — 面の大きさを読んでいる呼び口を選び分ける_
   - _Requirements: 8.3, 10.2, 10.3_
 
-- [ ] 6.5 提示で余白を付け、要るのに無い面を同じ回に作り直す
+- [x] 6.5 提示で余白を付け、要るのに無い面を同じ回に作り直す
   - 提示のたびに余白が要るか（または今の面がすでに余白つきか）から幅を計算して面に合わせる。幅が 0 でないのに面が余白なしのときだけ、今ある「描き手を捨てて同じ回に作り直す」枝を通す。余白つきの面は戻さない
   - 上限を越えた場所は余白 0 で描き続け、警告を判断が変わった回に 1 度だけ残す。毎フレーム作り直さない
   - 余白の幅か文字の領域が変わった回に、行の鍵を忘れ、箱の当たりのマスクを作り直す
@@ -278,3 +278,6 @@
 - 6.3 で見つけた欠陥（6.4 が直す）: 1 回のコマに送りが 2 段以上入ると、後の段で押し出された行は台帳の位置 `steps[i-1].committed` に置かれるが、切り抜きは最後に描いた送りの位置のもの。余白つきの面で、落ち着いた字が領域の外に見えうる。6.4 の行と設計の LineNodes に直し方を書き足した。
 - 6.4 の較正: 箱の字の矩形を切らずずらさない → `a_margined_box_receives_the_same_pixels_as_a_flat_one`、面の持ち主を見張る → `a_slot_moved_from_outside_is_placed_again_under_a_margined_surface`、押し出しの判定に面の大きさを渡す → `the_push_is_judged_by_the_text_region_whatever_the_margin`、切り抜きを直さない → `lines_pushed_at_a_later_step_are_cut_again_once_where_they_stay` ほか 2 本が赤。実 GPU では、切り抜きを直さない／直すときに線の寄せを捨てる／今の本文から焼く → `lines_pushed_at_a_later_step_match_a_flat_region_and_stay_inside_it` が赤（後の 2 つはこの実 GPU のテストだけが守る）。
 - 6.4 の受け入れた限界: 行の鍵を忘れた直後（余白や領域が変わった・記録に失敗した）の次の回に、複数段の送りで押し出された行は、最後に描いた切り抜きのまま薄れる。
+- 6.5 の較正: 余白をいつも付ける → `a_talk_without_motion_keeps_the_flat_surface_and_its_records` ほか 12 本、全文の条件を外す → `a_motion_in_the_full_text_rebuilds_the_surface_once_no_later_than_the_first_glyph` ほか 4 本、警告を覚えない／幅でなく条件で作り直す → `a_margin_over_the_limit_is_dropped_with_one_warning_and_no_rebuild`、動きの後に余白を戻す → `a_motion_in_the_full_text_...`、余白だけが変わった回に鍵を残す → `a_kept_surface_follows_the_image_and_a_new_scale_makes_it_once` ほか 2 本、作り直しを次の回へ延ばす → 5 本が赤。実 GPU では、線を残りの絵に残す → `a_hopping_glyph_is_exactly_the_rounded_height_above_home_at_the_middle` が赤。
+- 6.5 の受け入れた限界: 余白つきに作り直した回に押し出された行は、薄れずにその回に消える（新しい描き手は前の回を覚えていない）。要件 8.4 の例外「作り直しの回に薄れている途中の行は消える」と同じ種類。7.2 の見本は、その行が薄れることを当てにしない。
+- `actor_present.rs` は 962 行（この spec の差し引き +1）。

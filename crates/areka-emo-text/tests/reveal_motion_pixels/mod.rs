@@ -4,11 +4,12 @@
 #![allow(dead_code)]
 
 use areka_emo_text::reveal_fade::{REVEAL_ARG, TEXT_COMMAND};
+use areka_emo_text::surface::TextSurface;
 use areka_sakura::cluster::clusters;
 use areka_sakura::contract::{CueCommand, TalkCue, TimePoint};
 use dola::time::testing::ms;
 
-use crate::pixels::{Axes, Bench, Script};
+use crate::pixels::{Axes, Bench, Scene, Script};
 use crate::support::cue;
 
 pub type Px = [u8; 4];
@@ -120,18 +121,34 @@ pub fn bench(axes: &Axes, font: &str, scenes: &[Vec<TalkCue>]) -> Bench {
 
 /// 場面ごとの文字の領域の画素（premultiplied BGRA）。面どうしの比べは、必ずここで取り出した画素で行う。
 ///
-/// 今の文字の面は文字の領域ちょうどなので、面の全部がそのまま文字の領域になる。
+/// 動く字の在る場面の面だけが文字の領域の外に余白を持つので、余白を除いた画素を返す。
 pub fn text_regions(bench: &Bench) -> Vec<Vec<Px>> {
     bench
-        .read_all()
+        .scenes
         .iter()
-        .map(|bytes| bytes.as_chunks::<4>().0.to_vec())
+        .zip(bench.read_all())
+        .map(|(scene, bytes)| {
+            let margin = surface(scene).margin();
+            let (w, h) = scene.size();
+            let columns = margin.left as usize..(w - margin.right) as usize;
+            let rows = margin.top as usize..(h - margin.bottom) as usize;
+            let pixels = bytes.as_chunks::<4>().0;
+            rows.flat_map(|y| &pixels[y * w as usize..][columns.clone()])
+                .copied()
+                .collect()
+        })
         .collect()
 }
 
 /// 文字の領域の幅（物理ピクセル）。
 pub fn region_width(bench: &Bench) -> usize {
-    bench.scenes[0].size().0 as usize
+    let scene = &bench.scenes[0];
+    let margin = surface(scene).margin();
+    (scene.size().0 - margin.left - margin.right) as usize
+}
+
+fn surface(scene: &Scene) -> &TextSurface {
+    scene.rt.surface_at(&scene.place).expect("文字の面")
 }
 
 pub fn differing(a: &[Px], b: &[Px]) -> Vec<usize> {

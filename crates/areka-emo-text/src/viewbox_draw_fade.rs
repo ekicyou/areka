@@ -294,7 +294,7 @@ impl ViewboxExecutor {
         old: Option<FadeRow>,
     ) -> Result<FadeRow, TextLayerError> {
         let k = input.contract.scale;
-        let resident = &input.canvas.residents[spec.index];
+        let resident = &spec.key.resident();
         let draw = self
             .line_draw(
                 spec.index,

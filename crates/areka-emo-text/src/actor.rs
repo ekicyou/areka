@@ -184,6 +184,8 @@ struct ActorRender {
     markers: Option<MarkerSurface>,
     /// 作らなかった印の面の（物理寸, WUC の資源の変わった時刻）（上限越え＝入力で答えが決まる失敗だけ）。同じなら作り直さない（`actor_present.rs` の `present_markers`）。
     markers_failed: Option<((u32, u32), Option<bevy_ecs::change_detection::Tick>)>,
+    /// 余白込みの大きさの上限越えを警告したか（同じ面では繰り返さない・`actor_margin.rs`）。
+    margin_limit_warned: bool,
     /// 前のフレームの配置の覚え（鍵と、行・区切り・帯・キャンバス・`actor_present.rs` の
     /// `FrameMemo`）。拡大率と装置の作り直しでは `ActorRender` ごと捨てるので、覚えも一緒に消える。
     frame_memo: Option<present::FrameMemo>,

@@ -187,13 +187,22 @@ fn a_hopping_glyph_is_exactly_the_rounded_height_above_home_at_the_middle() {
             rig.advance(at + HALF_MS);
             let regions = text_regions(&rig);
             let width = region_width(&rig);
-            if let Err(why) = shifted_by(
-                &regions[0],
-                &regions[1],
-                &regions[2],
-                width,
-                raised(axes.scale),
-            ) {
+            let em = (FONT_PX * axes.scale).ceil() as usize;
+            let in_first_line = |p: usize| match axes.vertical {
+                true => p % width + em >= width,
+                false => p / width < em,
+            };
+            let hidden = &regions[1];
+            if (0..hidden.len()).any(|p| hidden[p] != [0; 4] && !in_first_line(p)) {
+                red.push(format!(
+                    "{} {}: 字を隠した面の、字の行にインクが残る",
+                    target.name,
+                    axes.name()
+                ));
+            }
+            if let Err(why) =
+                shifted_by(&regions[0], hidden, &regions[2], width, raised(axes.scale))
+            {
                 red.push(format!("{} {}: {why}", target.name, axes.name()));
             }
         }
@@ -293,11 +302,15 @@ fn the_hover_band_and_the_settled_glyphs_on_it_stay_home_while_glyphs_hop() {
 
         let (stage, at) = lone(|s| s.text("あ"), Some(|s| s.choice("はい")));
         let cues = |moving| stage.cues(|_, is_moving| if is_moving { moving } else { NONE });
-        let mut rig = bench(&axes, FONT, &[cues(NONE), cues(HIDDEN), cues(HOP)]);
+        let scenes = [cues(NONE), cues(HIDDEN), cues(HOP), cues(NONE)];
+        let mut rig = bench(&axes, FONT, &scenes);
         hover_first(&mut rig, 3);
         rig.advance(at + HALF_MS);
         let regions = text_regions(&rig);
         let (home, absent, seen) = (&regions[0], &regions[1], &regions[2]);
+        if !band_of(home, &regions[3]).contains(&true) || differing(home, seen).is_empty() {
+            red.push(format!("{name}: 帯が無いか、隣の字が動いていない"));
+        }
         let mut allowed = vec![false; home.len()];
         for p in differing(home, absent) {
             allowed[p] = true;

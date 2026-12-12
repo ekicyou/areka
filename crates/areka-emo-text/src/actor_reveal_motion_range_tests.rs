@@ -2,7 +2,6 @@
 
 use areka_parsers::balloon::{Font, FontColor, Origin, ValidRect};
 use areka_sakura::contract::{ActorKey, CueCommand, FONT_TAG_CARRIER};
-use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
 use dola::time::testing::{at_ms, ms};
 
@@ -44,7 +43,6 @@ const SLACK: f32 = 6.0;
 struct Stage {
     world: World,
     rt: TextLayerRuntime,
-    slot: Entity,
 }
 
 impl Stage {
@@ -81,25 +79,40 @@ impl Stage {
             send(CueCommand::command_carrier(FONT_TAG_CARRIER, tokens));
             send(CueCommand::Text(text.into()));
         }
-        Stage { world, rt, slot }
+        Stage { world, rt }
     }
 
-    /// 時刻 `t` のフレームを描いた画素と、面を描き直した範囲の種類。
+    /// 時刻 `t` のフレームを描いた文字の領域の画素と、面を描き直した範囲の種類。領域の外には何も無いこと。
     fn frame(&mut self, t: u32) -> (Vec<[f32; 4]>, String) {
         let now = at_ms(i64::from(t));
         set_frame_time(&mut self.world, now);
         present_frame(&mut self.rt, &mut self.world, now).expect("提示");
         let events = render_frame(&mut self.world);
-        let row = damage_row(&self.world, &events, self.slot);
+        let surface = self.rt.surface(&ActorKey::from("0")).expect("文字の面");
+        let (owner, margin, width) = (surface.owner(), surface.margin(), surface.size().0);
+        let row = damage_row(&self.world, &events, owner);
         let mode = row.and_then(|row| row.field_str("mode"));
         let mode = mode.unwrap_or_default().to_owned();
-        (floats(&read_container(&self.world, self.slot)), mode)
+        let (w, h) = self.size();
+        let columns = margin.left..margin.left + w;
+        let rows = margin.top..margin.top + h;
+        let (mut region, mut outside) = (Vec::new(), 0);
+        let pixels = floats(&read_container(&self.world, owner));
+        for (i, px) in (0..).zip(pixels) {
+            if columns.contains(&(i % width)) && rows.contains(&(i / width)) {
+                region.push(px);
+            } else {
+                outside += usize::from(px != [0.0; 4]);
+            }
+        }
+        assert_eq!(outside, 0, "{t}ms: 文字の領域の外の画素");
+        (region, mode)
     }
 
-    /// 面の物理寸。
+    /// 文字の領域の物理寸。
     fn size(&self) -> (u32, u32) {
         let actor = ActorKey::from("0");
-        self.rt.surface(&actor).expect("文字の面").size()
+        self.rt.surface(&actor).expect("文字の面").region_size()
     }
 
     fn lines(&mut self) -> Vec<PositionedLine> {

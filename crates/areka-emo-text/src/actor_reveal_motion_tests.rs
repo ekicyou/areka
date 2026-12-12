@@ -33,6 +33,8 @@ use crate::reveal_motion::{Motion, MotionKind};
 use crate::state::TextLayerConfig;
 use crate::viewbox::{GlyphPose, LineGlyphFade, PosedGlyph};
 
+#[path = "actor_reveal_motion_margin_tests.rs"]
+mod margin_tests;
 #[path = "actor_reveal_motion_range_tests.rs"]
 mod range_tests;
 
