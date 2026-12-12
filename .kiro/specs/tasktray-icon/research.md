@@ -276,3 +276,75 @@
 - 設計の初めに、6 章の 1・3・4・5・10 を短い試しの走りで確かめる。とくに 10（受ける窓の差し替えと停止の順）は、案 C が成り立つかを決める。
 - 純粋な関数に分けられる所（文言・席の一覧とアイコンの一覧の差・受けるか断るかの判定・知らせの読み取り）を先に切り出すと、9.3 のテストが本物の通知領域なしで書ける。
 - 上流の版上げで受ける窓の題や作りが変わったときに気付くテストか記録を 1 つ置く。
+
+## 11. 設計の段の調べと決め
+
+- 種類: 既存の仕組みへの足しの調べ（light）に、上流の窓の試しの走りを加えた。
+- 使ったスキルと決まり: `kiro-spec-design`（`design-discovery-light.md`・`design-synthesis.md`・`design-principles.md`・`design-review-gate.md`）・`ponytail`（全部を満たす一番小さい設計・在る物を使う）。
+- 決めの全部は `design.md` の「設計の決め」の表に在る。この章は、その根拠と測りだけを残す。
+
+### 11.1 試しの走り（測ったこと）
+
+使い捨ての走りを、このワークツリーの `target\tray-probe` に置いて回した（コミットしない・リポジトリの `Cargo` のファイルには触れない）。`crates/areka-reactor` の写しの `build_host` に手当てを差し込み、上流 0.101.0・Windows 11（10.0.26300）・表示の拡大率 200% で、起こして止める走りを 6 回行った。エクスプローラーは立ち上げ直さず、`TaskbarCreated` は自分の窓へだけ送った。
+
+| 確かめたこと | 結果 |
+|---|---|
+| 同じスレッドの窓から題名 `windows-notifyicon` を探す（`build_host` の中） | ちょうど 1 つ |
+| `SetWindowLongPtrW(GWLP_WNDPROC)` での差し替え | できた。受け持たない知らせは元の処理へ渡り、`WM_DESTROY`・`WM_NCDESTROY` も渡った |
+| 上流のアイコン（番号 1）を `NIS_HIDDEN` で隠す | `NIM_MODIFY` は成功。問い合わせ（`Shell_NotifyIconGetRect`）は、土台が使えるようになった後は `S_FALSE`・0 の矩形 |
+| 上流のアイコンが見えていた長さ（別のスレッドから問い合わせ続けて測った） | 1.9・0.8・1.0・1.4・1.5・0.9 ミリ秒 |
+| 同じ窓に番号 2・3 のアイコンを足し、版 4 にする | どちらも成功。番号ごとに別の知らせの番号を付けられた |
+| 版 4 の形の知らせを自分で送る | 差し替えた処理に、イベントと番号が読める形で届いた |
+| `WM_CLOSE` を送って呑み込む | 窓は生きたまま・アイコンも残る |
+| `TaskbarCreated` を送って呑み込む（届いた時にアイコン 3 つを消し、2・3 だけ足し直した） | 上流の番号 1 は戻らない |
+| 比べ: 同じ知らせを上流へ渡す | 番号 1 が見える形で戻った＝渡してはいけない |
+| `SetTimer` の時計を同じ窓で受ける | 届いた |
+| 差し替えを戻さずに `Foundation::stop` | 45〜60 ミリ秒で「止まった」・窓は消えた・アイコンの残り 0（この 3 つは 3 回分を見た）・終了コード 0（1 回分を見た） |
+| `LoadImageW(IMAGE_ICON, LR_LOADFROMFILE)` に ANI・CUR | 読めた |
+| 同じ呼び出しに PNG・GIF・WebP | 断られた（中身で分かれる） |
+| `GetDpiForWindow(Shell_TrayWnd)` と `GetSystemMetricsForDpi(SM_CXSMICON)` | 192 と 32 |
+| `bevy_ecs` 0.20.1 の observer（リソースの挿入・部品の入れ直し・entity の破棄） | どれも動く。`Insert<(A, B)>` は入れ直し 1 回に 1 回だけ動く。`Commands::queue` に積んだ仕事は、呼び出しが戻る前に行われる。`NonSend` の資源も引数に取れる |
+
+6 章の項のうち、5（見える長さ）と 10（差し替えと停止）は片付いた。6 は、Microsoft の文書（The Taskbar の「Taskbar Creation Notification」）に「Windows 10 では主モニターの DPI が変わったときにもタスクバーがこの知らせを送る」と在ることを確かめた（**読んだだけ**で、拡大率を替えて測ってはいない）。
+
+**測っていないこと**: 本物のクリックで届く知らせの数と順（6 章の 1・2）・右クリックの後の前面の権利と戻り先（3・4）・文言の `&`（7）・番号を替えたときの「常に出す」の引き継ぎ（8）・2 体での `taskkill` の当たり先（9）・本物のエクスプローラーの立ち上げ直し・ANI のアイコンが通知領域で 1 コマ目に止まって見えるか・拡大率 100% と 150% の見え方。どれも `design.md` の E2E に入れた。
+
+### 11.2 設計のために読んで確かめたこと
+
+| 事実 | 場所 |
+|---|---|
+| 仕事と知らせの線・起動の途中の仕事は待ち、使えるようになった時に起こす | `crates/areka-reactor/src/foundation.rs:180-206`・`bridge.rs` |
+| 土台の窓は `create` の時に予約した仕事で作る（上流のはじめの登録の後に走る） | `reactor_thread/app.rs`（`arm`）・`reactor_thread/mod.rs`（`build_host`） |
+| 今の閉鎖要求は、見えている一番上の窓を選んで回す | `reactor_thread/host.rs`（`forward_close`・`close_target`） |
+| 起動の席は土台より先に据わる | `crates/areka/src/main.rs:251`・`:264` |
+| 本体の系の登録の口（`main.rs` を触らずに observer を足せる） | `crates/areka/src/main.rs:393-399` |
+| 席の名前と今のゴーストは入れ直しで書かれる | `crates/areka-session/src/ghost_seats.rs:171`（起動）・`:203`（切り替え・代わりの起動。呼び手 `ghost_switch_boot.rs:420`）・`:226`（読み直し。呼び手 `reload.rs:736`） |
+| ネットワーク更新は読み直しを頼む | `crates/areka/src/update/procedure.rs:181` |
+| 1 席の終わりは、窓を閉じてから同じ呼び出しの中で席の entity を壊す | `ghost_seats.rs:254` |
+| 最後の 1 体は、窓を消した直後に `FirstExit` を挿す（席の entity は残る） | `crates/areka-session/src/app_exit.rs:112-130` |
+| 「居ない間」はセッションが無い。結線（`MenuWiring`）は残っていることがあるので、セッションを先に見る | `crates/areka-session/src/seat_closing.rs:444-449`・`crates/areka/src/menu/mod.rs` の `MenuWiring` |
+| タスクバーの閉鎖要求の受け手は第 2 引数を使わない | `app_exit.rs:351` |
+| 窓の組の世代 | `crates/areka-placement/src/seat_windows.rs:102-111` |
+| 手前へ出す（`\v`）の窓の集め方と列 | `crates/areka-runtime/src/frame/window_state.rs:79-91`・`crates/wintf/src/ecs/window/window_band.rs:43-60` |
+| 窓のハンドルの有無でメニューの生き死にを見る 3 か所 | `crates/areka/src/menu/trigger.rs:360`・`:598`・`reactor_show.rs:192` |
+| 記録を出す関数の呼び手は `trigger.rs`・`reactor_show.rs` と `trigger_show_tests.rs:242` だけ | grep |
+| 相対パスの解き方は絶対パスと `..` を通す | `crates/areka-sakura/src/talk_path.rs:48-76` |
+| 動く絵の 1 コマ目と、読めないときの普通の読み | `crates/areka-emo-atlas/src/animated.rs:125-178`・`decode/wic_arm.rs:163-225` |
+| 上流の定数表に `NIN_SELECT`・`NIN_KEYSELECT`・`NOTIFYICON_VERSION_4` が在る＝関数の表に足せる | `windows-reactor-0.101.0/src/native/notifyicon/bindings.rs:47`・`:48`・`:143` |
+
+### 11.3 まとめ直し（synthesis）
+
+- **一般化**: ⑴ はじめの登録・書き直し・立ち上げ直し・試し直し・DPI の変化は、どれも「表の 1 つを通知領域に当てる」の同じ手順にまとまる。⑵ 起動・切り替え・代わりの起動・読み直し・更新は、どれも「席の部品が入れ直された」の 1 つのきっかけにまとまる。⑶ 窓とアイコンのメニューの違いは、開き元の 1 つの型（生き死に・持ち主の窓・記録の欄）に閉じる。
+- **作るか使うか**: 上流の公開のアイコンの口は、断られると落ちる・位置と番号を選べないので使わない。`.ico` と ANI の読みは Windows、ほかの絵は `areka-emo-atlas`、相対パスは `talk_path`、手前へ出すのは `WindowBandQueue`、全部を閉じるのは `on_taskbar_close` をそのまま使う。足す依存は 0。
+- **削ったもの**: areka の見えない窓をもう 1 つ作ること（上流の窓を共有）・差し替えた処理を元へ戻す手順・立ち上げ直しのまとめ方の仕組み・寸法ごとの絵の控え・拡張子の表・交代モードの特別な扱い・後の spec のための腕。
+- **比べて採らなかった形**: 変化の検出つきの system（毎刻み走る。消えた席は別に拾う必要が在る）・席の消し方の表への登録（observer 1 つで足りる）・絵を UI スレッドで読むこと（大きい絵でゴーストの動きが止まる）。
+
+### 11.4 危険と受け方
+
+- 上流の窓の題名・番号 1・窓の処理の作りに頼る → 版は `=0.101.0` で固定済み。実機の走りで「1 つ見つかる・隠れている」を見る。見つからなければ記録を残してアイコンなしで続ける。
+- `Shell_NotifyIconW` の中で窓の処理が入れ子に走る → 窓の処理は列に積むだけにする。
+- 起動の一瞬（上流のはじめの登録から差し替えまで）に `WM_CLOSE` や `TaskbarCreated` が届くと、上流の処理が走る → 測った長さは 2 ミリ秒未満。0 にはできない。
+
+### 11.5 規模
+
+固まりごとの見立ては `design.md` の Components の表。計 24（上限 30）。
