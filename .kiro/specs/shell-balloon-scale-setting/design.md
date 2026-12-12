@@ -138,14 +138,16 @@ graph TB
 | `crates/areka-placement/src/spawn.rs` | `BalloonFollow` を「基準」と「今のずれ」の 2 つから作る（`BalloonFollow::placed`・`reseed.rs` と同じ口） |
 | `crates/areka-placement/src/reseed.rs` | `resolve_scopes` の k を共通の関数から引く・大きさの出どころを選べるようにする・`reinstall_balloon` も `BalloonFollow::placed` を使い、`StandardSizes` を書く（書かない内側の口 `install_balloon` を分ける）・`apply_shell_descript` の台本の分の足し方 |
 | `crates/areka-placement/src/scope_add.rs` | 元の大きさを受け、席の今の値で掛ける・足した窓に `NativeExtent` と `StandardSizes` を据える |
-| `crates/areka-placement/src/follow/offset_space.rs` | `OffsetBase` に表示倍率。比を描く倍率の比にする |
+| `crates/areka-placement/src/resolver.rs` | `OffsetBase`（この型はここに在る）に表示倍率の欄と `with_zoom`。標準の位置を解く所は `FULL` を刻む 1 行だけで、式は変えない |
+| `crates/areka-placement/src/follow/offset_space.rs` | 比を描く倍率の比にする・`reestablish` が表示倍率を受ける |
 | `crates/areka-placement/src/follow/{balloon_drag,keyword_base}.rs`・`script_balloon.rs` | ずれの基準を確立するとき、席の表示倍率を添える。ドラッグの終わりに `scaling` の鍵も書く。言葉で決めた位置の解き直しが `StandardSizes` を書く |
 | `crates/areka-placement/src/persist.rs` | `balloon_offset_entries` に表示倍率・`merge_scope` が覚えた倍率から今のずれを出す |
 | `crates/areka-placement/src/reset_balloon_pos.rs` | ずれと一緒に `scaling` の鍵も消す |
 | `crates/areka-placement/src/diag.rs` | `PlacementRoute::DisplayScaleChange` |
 | `crates/areka-placement/src/follow/window_move.rs` | `deferral_covers_route` の網羅に 1 腕（919 行なのでほかは足さない） |
 | `crates/areka-runtime/src/frame.rs` | 相を 1 つ挟む・頭の説明の相の数（21 → 22）と並びを直す |
-| `crates/areka-runtime/src/frame/dpi.rs` | 第 2 巡を `rescale.rs` へ移し、呼ぶ・終わりに `resolve_after_dpi` を呼ぶ |
+| `crates/areka-runtime/src/frame/phase_cost.rs` | 相の名前の列に、DPI の相のすぐ後で 1 つ足す（21 → 22） |
+| `crates/areka-runtime/src/frame/dpi.rs` | 第 2 巡を `rescale.rs` へ移し、呼ぶ・終わりに `resolve_after_dpi` と `note_capped` を呼ぶ |
 | `crates/areka-runtime/src/switch_assets.rs`・`skin_switch.rs` | 差し替える側の採寸の大きさを測り、`SwapFinish` に載せる |
 | `crates/areka-placement/src/script_balloon.rs` の `ScriptBalloonUnsettled` | 仮の標準を比で直す口 |
 | `crates/areka-runtime/src/frame/balloon_offset_follow.rs` | 今の DPI と今の表示倍率の 2 つで付け直す・経路の印を受け取る |
@@ -161,7 +163,7 @@ graph TB
 | `doc/ssp-mcp/areka-tools.md`・`doc/COMPAT_ARCHITECTURE.md`・`dist/README.txt`・`doc/ukadoc-coverage/ledger/{property,shiori,assets}.toml` | 要件 9.4 の文書 |
 | `.kiro/specs/reactor-settings-window/brief.md` | 要件 9.6 の書き添え |
 
-`crates/areka-placement/src/{config,resolver}.rs`・`crates/areka-session/src/boot_seam.rs`・`crates/areka-runtime/src/frame/drain_resnap.rs` は触らない。
+`crates/areka-placement/src/config.rs`・`crates/areka-session/src/boot_seam.rs`・`crates/areka-runtime/src/frame/drain_resnap.rs` は触らない。
 
 ### ウェーブ C42 のほかの spec との重なり
 - `resident-ghost-rotation`: `crates/areka-session/src/ghost_session.rs`。あちらは `register_systems` の頭と窓を作った直後に行を足す。こちらは `register_systems` の中の 1 行を外し、`prepare_ghost_windows` の中で 1 欄を運ぶ。`keytable.rs`・`persist/mod.rs` は、あちらが鍵を足すなら別々の行に足し、後に着地する側が `keytable_tests.rs` の行数を数え直す。`dist/README.txt` は別の行。
@@ -449,7 +451,7 @@ pub fn read_balloon_syncscale(ghost_kv: &BTreeMap<String, String>, shell_kv: &BT
 pub fn scope_scaling(window_dpi: u32, author: AuthorDpi, zooms: ScopeZooms) -> MeasureScaling;
 
 pub struct MeasuredSizes { pub scopes: Vec<ScopeInput>, pub natives: BTreeMap<usize, StandardSizes> }
-pub(crate) fn measure_scope_sizes(/* 今の引数 */, scaling: &dyn Fn(usize) -> MeasureScaling) -> Result<MeasuredSizes, PlacementError>;
+pub fn measure_scope_sizes(/* 今の引数 */, scaling: &dyn Fn(usize) -> MeasureScaling) -> Result<MeasuredSizes, PlacementError>;
 pub(crate) fn scale_then_merge(cfg: &mut PlacementConfig, windowpositions: &ScopeWindowPositions, scope_ids: &[usize], scaling: &dyn Fn(usize) -> MeasureScaling);
 ```
 
@@ -457,7 +459,7 @@ pub(crate) fn scale_then_merge(cfg: &mut PlacementConfig, windowpositions: &Scop
 - `PreparedPlacement` と `SeatWindowsSeed` には 1 欄ずつ `scaling: DisplayScalingSeed { scaling, natives }` を足す。`seed_seat_windows_state` が席へ `DisplayScaling`、窓へ `NativeExtent` と `StandardSizes` を据える。`ScopePlacement` には欄を足さない。
 - 後から足す窓: `AddedScope.sizes` を元の大きさに替え、`add_scope_windows` が席の `DisplayScaling` から `scope_scaling` を作って掛ける。足した窓は `seed_seat_windows_state` を通らないので、`NativeExtent` と `StandardSizes` もここで据える。裏のスレッドは倍率を知らない。主モニタが無いときの断り（`no_primary_monitor`）は、組み立てを頼む時（`ensure_scope`）と窓を作る時（`add_scope_windows`）の今の 2 か所に残す。
 
-#### OffsetBase（`follow/offset_space.rs`）
+#### OffsetBase（`resolver.rs`・`follow/offset_space.rs`）
 
 ずれの基準に、測ったときの表示倍率（覚えた％）を足す。
 
@@ -481,7 +483,7 @@ pub fn rescale_follow_offset(base: &OffsetBase, current_dpi: DPI, current_zoom: 
 - 使う表示倍率はキャラクターの窓の `ScopeZooms.shell`。
 - 記憶から戻したずれは「基準＝覚えた量と覚えた％」と「今のずれ＝今の描く倍率に直した量」の 2 つに分かれる。窓を作る時だけでなく、シェルの差し替えの据え直し（`reinstall_balloon`）も `placed` に 2 つとも渡す。基準だけから作ると、100% で −200 にずらした物が 150% でのシェルの差し替えで −300 から −200 へ跳ぶ。
 - シェルの差し替えで台本の分を足すとき（`apply_shell_descript`）: 台本の分は今の描く倍率の px なので、覚えた％の基準には足さない。今のずれに足し、その結果を今の DPI と今の表示倍率を添えた新しい基準にする。基準に DPI が付くと `mark_by_base` が「利用者が動かした」印を外すので、`reinstall_balloon` の後に `mark_user_moved` で付け直す（`script_balloon.rs` の `reseat` と同じ順）。
-- 標準の位置の基準には、解いた後に `with_zoom` で席の表示倍率を刻む（起動・位置の解き直し・後から足す窓の 3 か所）。`config.rs`・`resolver.rs` は変えない。
+- 標準の位置の基準には、解いた後に `with_zoom` で席の表示倍率を刻む（起動・位置の解き直し・後から足す窓の 3 か所）。`resolver.rs` は型の欄と `FULL` を刻む行だけを足し、`config.rs` は変えない。
 - モジュールの説明文（単位の契約）を「今の描く倍率での物理 px」に直す。
 
 #### StandardSizes・reseed_for_scaling（`display_scaling.rs`・`reseed.rs`・`reseed_scaling.rs`）
@@ -572,8 +574,8 @@ pub(super) fn note_capped(capped: &mut BTreeSet<TargetId>, seat: GhostSeatId, wo
 ```
 
 - `relink_after_shell_switch` は `finish_shell` の中で、新しいシェルの窓の大きさを合わせた後・`apply_shell_descript` の前に呼ぶ。バルーンの大きさが決まってから標準の位置を解くため。台本のバルーンの付け直しは呼ばない（続く `apply_shell_descript` が解く）。倍率の変わったバルーンのイベントは表示層の記録から 1 回送られる（7.7）。
-- `note_capped` は表示倍率の相の終わりと、倍率の記録を取り出す相（`scale_notice`）から呼ぶ。`capped` は `RuntimeWiring` が持つ target の集合で、下げ始めに入り、下げなくなったら出る。毎フレームは走らない。
-- 決定論のテストから走らせるため、今の `FrameHarness` にこの相の口を足す。
+- `note_capped` は表示倍率の相の終わり・DPI の相の終わり（そのフレームで扱った窓）・倍率の記録を取り出す相（`scale_notice`）から呼ぶ。DPI の相からも呼ぶのは、400% で DPI 96 → 192 と移ると、下げ始めても描く倍率は 4 倍のままで、倍率の記録が出ないため。`capped` は `RuntimeWiring` が持つ target の集合で、下げ始めに入り、下げなくなったら出る。毎フレームは走らない。
+- 決定論のテストから走らせるため、今の `FrameHarness` にこの相の口を足す（`frame_test_support.rs` は 958 行なので、足す物は新しいファイルに置く）。
 
 ### areka
 
