@@ -25,9 +25,9 @@ element1,overlay,透明.png,60,40,--keyframe,まばたき
 keyframe.まばたき
 {
 target,image
-time,150
+time,150ms
 iteration-count,infinite
-iteration-delay,2000-6000
+iteration-delay,2s-6s
 frame,0%,目_半.png
 frame,33%,目_閉.png
 frame,66%,目_半.png
