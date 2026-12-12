@@ -70,13 +70,15 @@
 - **採るのに要るもの**: カーソルをキャラ窓の上に置いた A/B の走り。`tools/perf` の A/B と最終判定はカーソルを窓の外（(8,8)）に置いて走るので、この差を見られない。カーソルを置く場所を選ぶ口（例 `-CursorAt client:<x>,<y>`）は今の道具に無い。
 - **この spec との関わり**: 静止の判定は、止まっている間も「今どの当たり判定の上か」を要る。この直しを採るなら、止まっている間は最初に解いた結果（間引きが覚えている当たり）を読み、毎 tick 解き直さない形で組める。
 
-## 2026-12-09 棚卸54の再測定（main 57d06c26）
-- **前提の変化**: `windows-rs-migration` が着地した（`areka-input` も束縛 `bindings.rs` へ移り、`lib.rs` に 9 行足された）。「移行の着地の後」の待ちは消えた。触るファイルの中身は変わっていない。`on_char_pointer_moved` は `crates/areka-input/src/lib.rs:463`（前は 454）。`deferred-hit-test.patch` は今の main にそのまま当たる（`lib.rs` は 24 行ずれ）。
-- **触るファイル**: `crates/areka-input/src/{char_watch.rs（326）, hover_region.rs（120）}`（静止の時計・待ちの起床）・`crates/areka-kanade/src/msg.rs`（675・`HoverEdge` に 1 値・`schedule/mouse_events.rs` に腕 1 つ＝組み立ての関数は増えない・`MouseEventKind` の照合〔`areka-input/src/user_response.rs`・`areka/src/mcp/wait_user_response.rs`〕は `Hover(_)` でまとめて受けるので直さない）・`schedule/mouse_events.rs`（252）・`schedule/events.rs`（986・許す名前の表 `ALLOWED_EVENT_IDS` に 1 語＝行は増やさない）・兄弟のテスト（新しいファイル）・網羅台帳 `shiori.toml` の行・`doc/COMPAT_ARCHITECTURE.md` §8。直し（`deferred-hit-test.patch`）を採るなら `crates/areka-input/src/{lib,throttle}.rs`・`char_pointer_tests.rs` も。クレートの依存は増えない。
-- **規模**: 5〜7 タスク（直しを採るなら +1）。
-- **先に要るもの**: 働きは無し。SSP の測りは開発者の機械の SSP で、カーソルを当たり判定の上に置く画面の操作が要る（排他テストの机で順を取る・`idle-talk-growth` の 1 時間の走りの窓の上を避ける）。
-- **静かな机・全体テストの比べ・長い走り**: 本体は要らない。直しの採否をアイドルの CPU で決めるなら、カーソルを窓の上に置いた A/B の走り（静かな机）が要る＝この spec では、振る舞いが同じことをテストで示して CPU の比べなしで採るか、採らずに残すかを要件で決める。
-- **重なり**: v0.3.0 の 6 本と、`idle-talk-growth` の直しの見込みの場所（kanade の `shiori/real.rs`・`actor.rs`・`schedule/choice.rs`・`schedule/balloon_events.rs` ほか）とは重ならない。同じウェーブに置かない相手: `char_watch.rs`・`hover_region.rs` を触る `shell-hover-animation`・`shell-tooltip`、`events.rs` の表を触る起票（`inputbox-user-input`・`dressup-change-events` など）、`key-press-event`（`msg.rs`・`events.rs`）。
+## 2026-12-12 棚卸56の再測定（main 8db2be08）
+
+- **前提の変化**: `reactor-popup-menu` の着地で、メニューが開いている間は `MouseWiring::send_mouse` がマウスの知らせを送らずに false を返す（`crates/areka-input/src/hold.rs`・`lib.rs:305`）。メニューを開いたままカーソルが止まっているときに時間が来ても届かない＝「送った」と覚えて 1 回ぶんを失わないか、閉じた後に数え直すかを要件で決める。ほかに `areka-input` の中身は変わっていない。
+- **見つけた穴（止まったと見なす時間には前例が在る）**: `shell-mouse-cursor` が、カーソルの形 `mousehover*` のために「止まった」を OS の通知（`WM_MOUSEHOVER`・利用者の設定の時間・既定 400 ミリ秒）で決めている（`crates/wintf/src/ecs/cursor/answer.rs` の `on_mouse_hover`・`crates/areka-input/src/cursor_pick.rs` の `CursorTrigger::Hover`・`doc/COMPAT_ARCHITECTURE.md` §8 466 行目・SSP の時間は測れていない）。この通知に乗るか、見張りに自分の時計を足すかを、SSP の測りの後に決める。2 つの「止まった」が食い違わないようにする。
+- **触るファイル**: `crates/areka-input/src/{char_watch.rs（326）, hover_region.rs（120）}`・`crates/areka-kanade/src/msg.rs`（675・`HoverEdge` に 1 値。`MouseEventKind` の照合は `Hover(_)` でまとめて受けるので直さない）・`schedule/mouse_events.rs`（252・腕 1 つ）・`schedule/events.rs`（986・`ALLOWED_EVENT_IDS` に 1 語と冒頭の表＝1,000 行の手前）・兄弟のテスト・網羅台帳 `shiori.toml` の行・`doc/COMPAT_ARCHITECTURE.md` §8。依存は増えない。
+- **決めしだいで触るファイル**: OS の通知に乗るなら `crates/wintf/src/ecs/cursor/answer.rs`（273）・`crates/areka-input/src/cursor_answer.rs`（224）。見送った直しを採るなら `crates/areka-input/src/{lib.rs（629）, throttle.rs（212）}`・`char_pointer_tests.rs`（390）。`deferred-hit-test.patch` は今の main にもそのまま当たる（`lib.rs` は 29 行ずれ・`on_char_pointer_moved` は 468 行目）。
+- **規模**: 5〜7 タスク（直しを採るなら +1）。**分割の案**: 無し。**まとめ**: 無し。
+- **先に要るもの**: 働きは無し。SSP の測りは開発者の機械の SSP で、カーソルを当たり判定の上に置く画面の操作が要る（排他テストの机で順を取る）。
+- **静かな机・全体テストの比べ・長い走り**: 本体は要らない。見送った直しは、振る舞いが同じことをテストで示して CPU の比べなしで採るか、採らずに残すかを要件で決める。
+- **重なり**: `shell-hover-animation`・`shell-tooltip`（`char_watch.rs`・`hover_region.rs`）、`other-ghost-talk`（kanade の `msg.rs`・`schedule/events.rs`）、`parallel-visual-script`（`schedule/events.rs`）、`talk-fast-forward`・`key-press-event`（`msg.rs`）、`dressup-change-events`・`inputbox-user-input`（`events.rs`）とは同じウェーブに置けない。seriko の spec とは重ならない。
 - **優先度の区分**: A（開発者が起票を頼んだ）。**要件定義のモデル**: Opus（先例＝出入りの見張りとホイールの待ち）。
-- **分割の案**: 無し。**まとめ**: 無し。
 - **古くなった記述**: Current State の `crates/areka/src/input_events/`（作業中）は着地して `crates/areka-input/src/{hover_region,char_watch}.rs`。Out of Boundary の `emo2_boot/hit_region.rs` は `crates/areka-runtime/src/hit_region.rs`。網羅台帳 `shiori.toml` の `OnMouseHover` の項目（3910 行目）は持ち主が空＝この spec の名を書く。
