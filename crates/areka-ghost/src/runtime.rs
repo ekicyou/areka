@@ -24,15 +24,17 @@ use areka_sylphya::{
 };
 
 use crate::config::resolve_kanade_config;
-use crate::dispatcher::{DispatcherMsg, spawn_dispatcher};
+use crate::dispatcher::{DispatcherMsg, spawn_dispatcher_with_gate};
 use crate::host_request_sink::GhostHostSink;
 use crate::prop_get_sink::PropGetCueSink;
 use crate::prop_set_script_sink::ScriptPropSetCueSink;
 use crate::prop_sink::PropSetCueSink;
 use crate::prop_write_queue::{ghost_layer_port, settled_source, spawn_prop_write_queue};
 use crate::relay::spawn_relay;
+pub use crate::runtime_gate::{boot_with_balloon, boot_with_gate};
 use crate::script_raise_sink::ScriptRaiseCueSink;
 use crate::sink::BootCueSink;
+use crate::talk_gate::TalkGate;
 use crate::ticker::{TickerConfig, TickerMsg, spawn_ticker};
 
 /// 起動失敗。
@@ -617,18 +619,15 @@ pub fn boot_with_origin(
     boot_with_balloon(options, kanade_stop, origin, shell, None, persist_failures)
 }
 
-/// バルーンのフォルダつきで ghost を起動する。
-///
-/// [`boot_with_origin`] に `balloon_dir` が 1 つ増えるだけの派生（[`boot_with_origin`] は `None` を渡す）。
-/// `Some(フォルダ)` なら sylphya のバルーンの層の置き場を `<フォルダ>/profile/areka/` にする。
-/// `None` ならバルーンの層の置き場は無い。
-pub fn boot_with_balloon(
+/// 起こす入口の共通の中身（入口は `runtime_gate` の 2 つ）。
+pub(crate) fn boot_wired(
     mut options: GhostBootOptions,
     kanade_stop: Option<Sender<KanadeNotice>>,
     origin: BootOrigin,
     shell: Option<&str>,
     balloon_dir: Option<&Path>,
     persist_failures: Option<Sender<areka_sylphya::PersistFailure>>,
+    gate: Option<Box<dyn TalkGate>>,
 ) -> Result<GhostRuntime, GhostBootError> {
     let mount = match resolve_with_shell(&options.ghost_root, options.default_encoding, shell) {
         Ok(mount) => mount,
@@ -780,26 +779,21 @@ pub fn boot_with_balloon(
         seams,
     );
 
-    // 起動記録 SET sink の登録点。`spawn_dispatcher` の直前の 1 か所なので、wired／fallback の
+    // 起動記録 SET sink の登録点。dispatcher を起こす直前の 1 か所なので、wired／fallback の
     // 両ブート経路がここを通る。
-    options
-        .sinks
-        .push(Box::new(PropSetCueSink::new(sylphya_publisher.clone())));
+    let mut sinks = options.sinks;
+    sinks.push(Box::new(PropSetCueSink::new(sylphya_publisher.clone())));
     // `\![get,property]` の受け口も同じ所で足す（MCP と同じ問い手）。
-    options.sinks.push(Box::new(PropGetCueSink::new(
+    sinks.push(Box::new(PropGetCueSink::new(
         sylphya_reader.clone(),
         ghost_asker.clone(),
         kanade_tx.clone(),
         prop_writes.clone(),
     )));
-    options
-        .sinks
-        .push(Box::new(ScriptRaiseCueSink::new(kanade_tx.clone())));
-    options
-        .sinks
-        .push(Box::new(ScriptPropSetCueSink::new(prop_writes)));
+    sinks.push(Box::new(ScriptRaiseCueSink::new(kanade_tx.clone())));
+    sinks.push(Box::new(ScriptPropSetCueSink::new(prop_writes)));
     let (dispatcher_tx, dispatcher_handle) =
-        spawn_dispatcher(kanade_tx.clone(), options.sinks, system_var_source, strict);
+        spawn_dispatcher_with_gate(kanade_tx.clone(), sinks, system_var_source, strict, gate);
 
     let start_relay_handle = spawn_relay::<areka_kanade::TalkCommand, DispatcherMsg>(
         "start-relay",

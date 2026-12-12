@@ -20,7 +20,7 @@
   - _Dispatch: standard — 設計の口に沿って手放しの道ごとの分岐を組む_
   - _Requirements: 3.3, 5.8, 8.3, 12.2_
 
-- [ ] 1.3 ゴーストの実行系を門つきで起こす入口を足す
+- [x] 1.3 ゴーストの実行系を門つきで起こす入口を足す
   - 今の起こす入口は残し、門を渡せる派生を新しいファイルに置く（`runtime.rs` の行を増やさない）。門は dispatcher を起こす時に渡し、起動の台本が門より先に着かないようにする
   - 台本つきの偽の SHIORI と、持つだけの偽の門で、開始を持っている間の `OnSecondChange` が NOTIFY・Reference3＝0、放して再生が終わると GET・Reference3＝1 に戻ること、持っている間は隠れているゴーストへの毎秒の刻みが間引かれないことが緑
   - _Boundary: TalkGate_
@@ -280,3 +280,4 @@
 - 1.2: `Board::admit` は `Hold` を返すときも、その鍵の再生中を外して終わりの時刻を書く（dispatcher は閉じた古いトークの `ended` を呼ばない）。2.1 でテストも 1 本。
 - 1.2: 1.3 が使う口は `dispatcher::spawn_dispatcher_with_gate(kanade, sinks, system_vars, strict, gate)`。
 - 1.2: 番号の分からない利用者の中断が、持っている開始しか無い時に来ると `cancel_choice_stale` で捨てられ、kanade に中断の控えが残る（まれ）。
+- 1.3: `boot_with_balloon` は `runtime_gate.rs` へ移し、`runtime.rs` から再輸出した（行を増やさないため）。共通の中身は `runtime::boot_wired`。
