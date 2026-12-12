@@ -1,4 +1,4 @@
-//! 字ごとの現れ方の列・台本の指示・フェードさせない入切・薄れている字の列。
+//! 字ごとの現れ方の列・台本の指示・フェードさせない入切・途中の字の列。
 
 use std::ops::Range;
 
@@ -6,6 +6,7 @@ use areka_sakura::contract::{ActorKey, CueCommand, TimePoint, TimeSpan};
 
 use super::{RevealSchedule, TextLayerState};
 use crate::reveal_fade::{REVEAL_ARG, RevealMode, TEXT_COMMAND, fade_opacity, parse_reveal};
+use crate::reveal_motion::Motion;
 
 /// 字ごとの現れ方（足された時点の台本の指示）の列と不透明の境目（`RevealSchedule` と同じ寿命）。
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -14,6 +15,19 @@ pub(super) struct GlyphFades {
     runs: Vec<(usize, Option<RevealMode>)>,
     /// この序数より前の字は、現れた時点で不透明。
     opaque_until: usize,
+}
+
+/// フェードか動きの途中の字 1 つ。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FadingGlyph {
+    /// グリフ序数。
+    pub ordinal: usize,
+    /// 不透明度（フェードが無いか終わっていれば 1）。
+    pub opacity: f32,
+    /// 動き（無いか終わっていれば `None`）。
+    pub motion: Option<Motion>,
+    /// 現れてからの経過。
+    pub elapsed: TimeSpan,
 }
 
 impl GlyphFades {
@@ -39,42 +53,59 @@ impl RevealSchedule {
         self.fades.directive_at(ordinal).unwrap_or(default)
     }
 
-    /// 薄れている途中の字（序数, 不透明度）を序数の昇順で返す。`default` はその場所の既定。
+    /// 途中の字（経過がフェードか動きの長さより短い字）を序数の昇順で返す。`default` はその場所の既定。
     pub fn fading(
         &self,
         frame_now: TimePoint,
         default: RevealMode,
-    ) -> impl Iterator<Item = (usize, f32)> + '_ {
-        // どの字もいきなりなら時刻の列を読まずに空を返す。
-        let window = match self.longest_fade(default) {
-            Some(longest) => self.fade_window(longest, frame_now),
-            None => 0..0,
-        };
-        window.filter_map(move |i| {
-            self.opacity_of(i, frame_now, default)
-                .filter(|&opacity| opacity < 1.0)
-                .map(|opacity| (i, opacity))
-        })
+    ) -> impl Iterator<Item = FadingGlyph> + '_ {
+        self.fade_window(frame_now, default)
+            .filter_map(move |ordinal| {
+                let mode = self.mode_of(ordinal, default);
+                let reveal_at = self.times[ordinal];
+                let elapsed = frame_now.span_since(reveal_at)?;
+                let motion = mode.motion.filter(|motion| elapsed < motion.length);
+                if motion.is_none() && mode.fade.is_none_or(|length| elapsed >= length) {
+                    return None;
+                }
+                Some(FadingGlyph {
+                    ordinal,
+                    opacity: fade_opacity(frame_now, reveal_at, mode)?,
+                    motion,
+                    elapsed,
+                })
+            })
     }
 
-    /// 場所の既定と台本の指示のうち、いちばん長いフェードの長さ（どれもいきなりなら `None`）。
-    fn longest_fade(&self, default: RevealMode) -> Option<TimeSpan> {
-        std::iter::once(default)
+    /// 途中でありうる序数の範囲（見えている字の末尾から、場所の既定と台本の指示のいちばん長い長さだけ前まで）。
+    pub(super) fn fade_window(&self, frame_now: TimePoint, default: RevealMode) -> Range<usize> {
+        let longest = std::iter::once(default)
             .chain(self.fades.runs.iter().map(|&(_, d)| d.unwrap_or(default)))
-            .filter_map(|mode| mode.fade)
-            .max()
-    }
-
-    /// 薄れている途中でありうる序数の範囲（見えている字の末尾から、いちばん長いフェードの長さだけ前まで）。
-    fn fade_window(&self, longest: TimeSpan, frame_now: TimePoint) -> Range<usize> {
+            .filter_map(|mode| mode.fade.max(mode.motion.map(|motion| motion.length)))
+            .max();
+        // どの字もいきなりなら時刻の列を読まずに空を返す。
+        let Some(longest) = longest else {
+            return 0..0;
+        };
         let visible = self.visible(frame_now);
         let settled = self.times[..visible].partition_point(|&r| r + longest <= frame_now);
         settled.max(self.fades.opaque_until)..visible
     }
 
-    /// 薄れている途中の字が 1 つでもあるか。
+    /// 途中の字が 1 つでもあるか。
     pub fn has_fading(&self, frame_now: TimePoint, default: RevealMode) -> bool {
         self.fading(frame_now, default).next().is_some()
+    }
+
+    /// 届いている字（まだ現れていない字と動き終わった字を含む）のどれかに動きが在るか。
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) fn has_motion(&self, default: RevealMode) -> bool {
+        let first = self.fades.opaque_until;
+        let later_runs = self.fades.runs.iter().filter(|&&(start, _)| start > first);
+        first < self.times.len()
+            && std::iter::once(self.mode_of(first, default))
+                .chain(later_runs.map(|&(_, d)| d.unwrap_or(default)))
+                .any(|mode| mode.motion.is_some())
     }
 
     /// 字 `ordinal` の不透明度（まだ現れていなければ `None`）。ルビなど、親の字に従う描きが読む。

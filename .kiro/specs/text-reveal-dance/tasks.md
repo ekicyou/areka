@@ -45,7 +45,7 @@
   - _Dispatch: standard — 型の替えが状態と結線の呼び口に及ぶ_
   - _Requirements: 1.3, 2.1, 2.2, 2.3, 2.6, 2.7, 2.8, 2.9, 3.5, 5.1, 5.4, 8.1, 8.2_
 
-- [ ] 2.3 途中の字を 2 つの長さだけから選び、動きと経過つきで返す
+- [x] 2.3 途中の字を 2 つの長さだけから選び、動きと経過つきで返す
   - 途中の字の判定を「経過がフェードの長さか動きの長さより短い」だけにし、番号・不透明度・動き・経過を番号順に返す。期限と探す範囲は 2 つの長さの長い方から求める
   - 区間に動きが在るかを答える読み口を足す。即座に落ち着かせた後の字と、フェードさせない区間の字は、動き無しと答える
   - 台本の指示は現れ方を丸ごと置き換え、すでに足された字は変えない
@@ -241,3 +241,5 @@
 - 1.1: `actor_present.rs` は 966 行（この spec の差し引き +5・残り 10 行）。足りなくなったら `reveal_motion_tests` の宣言 3 行を `actor_fade_tests.rs` へ移せる（`actor_scroll_fade_tests.rs` と同じ形）。`margin` は `actor::present` の中の非公開のモジュールなので、`surface.rs` などから `Margin` を使うタスクは `pub(super) mod margin;` と `actor.rs` からの再公開に変える（行は増えない・`lib.rs` に触らない）。
 - 2.1 の較正: 端を 0 にする 1 行を外す → `ends_are_zero_for_every_kind`・`zero_length_is_zero_pose` が赤。`swing` の符号を逆にする → `swing_first_peak_is_clockwise_and_four_peaks_shrink` が赤。
 - 2.2 の較正: `text_scroll_out` に `parse_reveal` を呼ばせる → `motions_are_unreadable_and_warn_once_without_being_offered` が赤。キー・押し出し・台本の警告 3 つを外す → `resolve_warns_once_about_an_unreadable_motion_and_names_the_motions`・`resolve_warns_once_with_the_value_and_falls_back_to_instant`・`invalid_values_warn_once_with_key_and_value`・`motions_are_unreadable_and_warn_once_without_being_offered`・`bad_arguments_keep_the_directive_and_warn_once`・`unreadable_motions_keep_the_directive_and_warn_once_with_the_arguments` が赤。
+- 2.3 の較正: 途中の判定を「不透明度 < 1」に戻す → `a_glyph_is_in_progress_until_the_longer_length_ends`・`finish_fades_stops_motions_of_arrived_glyphs_only`・`moving_glyphs_come_in_order_with_their_own_elapsed_time` が赤。期限に 300ms を足す → `modes_without_a_motion_keep_the_search_range_and_the_glyphs_of_the_fade_alone` が赤。
+- 2.3 の申し送り: `line_fades` は 3.1 まで、不透明度 1 の字を除いている（3.1 が外す）。`FadingGlyph::motion` は動きが終わると `None` になるので、動いている字と薄れているだけの字は `motion.is_some()` で分ける。`has_motion` の `expect(dead_code)` は 6.1 が外す。

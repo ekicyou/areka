@@ -9,7 +9,7 @@ use super::whole::balloon_places;
 use crate::layout::PositionedLine;
 use crate::place::PlaceKey;
 use crate::reveal_fade::RevealMode;
-use crate::state::ActorTextState;
+use crate::state::{ActorTextState, FadingGlyph};
 use crate::viewbox::LineGlyphFade;
 
 /// 薄れている途中の字を、配置の行ごとの（行の中の字の番号, 不透明度）の組へ直す。
@@ -22,7 +22,15 @@ pub(super) fn line_fades(
     // 配置は見えている字を項目の順に置き、行を閉じた順に出すので、序数は行の字を行の順に並べた位置に等しい。
     let mut out: Vec<LineGlyphFade> = Vec::new();
     let (mut line, mut start) = (0, 0);
-    for (ordinal, opacity) in state.reveal().fading(frame_now, default) {
+    // 動きだけが残る字は、今の描き方では落ち着いた字と同じ絵なので渡さない。
+    let fading = state
+        .reveal()
+        .fading(frame_now, default)
+        .filter(|g| g.opacity < 1.0);
+    for FadingGlyph {
+        ordinal, opacity, ..
+    } in fading
+    {
         while let Some(positioned) = lines.get(line)
             && ordinal >= start + positioned.glyphs.len()
         {
@@ -54,7 +62,7 @@ pub(super) fn slot_visible(
     world.get::<Visual>(binding.slot).map(|v| v.is_visible)
 }
 
-/// 場所の門の鍵の時刻。描き手を持ち、差し込み口が見えていて、薄れている途中の字か、消去の要求の無いときに押し出されて薄れている途中の行があれば `frame_now`。
+/// 場所の門の鍵の時刻。描き手を持ち、差し込み口が見えていて、途中の字（動きだけの字を含む）か、消去の要求の無いときに押し出されて薄れている途中の行があれば `frame_now`。
 pub(super) fn gate_time(
     runtime: &TextLayerRuntime,
     place: &PlaceKey,

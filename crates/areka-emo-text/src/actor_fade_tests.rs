@@ -72,7 +72,7 @@ fn line_fades_point_at_the_glyph_of_each_ordinal() {
         let expected: Vec<(Arc<str>, f32)> = state
             .reveal()
             .fading(now, default)
-            .map(|(ordinal, opacity)| (Arc::clone(&glyphs[ordinal]), opacity))
+            .map(|g| (Arc::clone(&glyphs[g.ordinal]), g.opacity))
             .collect();
         let fades = line_fades(state, default, now, &lines);
         assert_eq!(pointed(&fades, &lines), expected, "時刻 {t:?}");
@@ -370,10 +370,7 @@ fn fading_does_not_change_visible_counts_or_choice_hits() {
         let state = faded.state().place_state(&balloon).expect("届いた場所");
         let default = faded.layout_input[&balloon].reveal;
         // 地の文の 3 字の後の序数が選択肢の字。
-        let choice_fading = state
-            .reveal()
-            .fading(now, default)
-            .any(|(ordinal, _)| ordinal >= 3);
+        let choice_fading = state.reveal().fading(now, default).any(|g| g.ordinal >= 3);
         fading_choice_hit |= choice_fading && !answer.2.is_empty();
     }
     assert!(
