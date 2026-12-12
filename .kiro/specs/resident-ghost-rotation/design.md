@@ -793,6 +793,9 @@ impl MouseWiring { pub fn set_muted(&mut self, muted: bool); }
 | 予約の相手が切り替えの前に止まった | 予約を外す | `ghost_swap_switch_refused`（`reason="target_stopped"`） |
 | 順番待ちの相手へのイベント | 送らない | `ghost_swap_event_withheld`（`seat`・`ghost`・イベントの名前） |
 | 全員の終了の最中の入り切り | 断る | `ghost_swap_switch_refused`（`reason="closing"`） |
+| 門の無い席（倒れ先の起動）からの入り | 断る | `ghost_swap_switch_refused`（`reason="no_gate"`） |
+| 切った時に予約が残っていた | 予約を外す | `ghost_swap_switch_refused`（`reason="mode_left"`） |
+| 放す相手の実行系が無い | 再生されない（門が落ちて鍵が退く） | `ghost_swap_release_undelivered`（warn） |
 | 隠した席のマウスの知らせ | 捨てる | `mouse_muted`（trace） |
 | 入り切りの記憶を書けない | 今の書き手の失敗の道（告知して終わる） | 今の記録 |
 | 番が来ているが塞がっている | 待つ | `ghost_swap_turn_blocked`（理由が変わった時だけ・debug） |

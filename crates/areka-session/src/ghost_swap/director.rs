@@ -6,7 +6,7 @@ use std::time::Duration;
 use areka_ghost::dispatcher::DispatcherMsg;
 use areka_kanade::talk::TalkId;
 use areka_placement::follow::CharDragSession;
-use areka_placement::seat::{GhostSeatId, GhostSeatIndex, in_seat_map, seat_ghost_name};
+use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_runtime::frame::frame_system;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use bevy_ecs::prelude::*;
@@ -17,7 +17,7 @@ use wintf::ecs::world::TickWaker;
 
 use super::board::{Board, Mode, Turn};
 use super::windows::{sync_seat, window_entities};
-use super::{GhostSwap, lock};
+use super::{GhostSwap, lock, seats};
 use crate::body_systems::BodySystems;
 use crate::ghost_call::CallInFlight;
 use crate::ghost_quit::ghost_quit_system;
@@ -54,11 +54,7 @@ fn advance(world: &mut World, mut blocked_by: Local<Option<&'static str>>) {
     let (board, clock) = (Arc::clone(&swap.board), swap.clock.clone());
 
     if displayed.is_none() {
-        let seats: Vec<GhostSeatId> = world
-            .get_resource::<GhostSeatIndex>()
-            .into_iter()
-            .flat_map(|index| index.in_boot_order())
-            .collect();
+        let seats = seats(world);
         take(world, &board, |board| {
             let earliest = seats.iter().find_map(|&seat| board.key_at(seat));
             board.fill_vacancy(earliest, clock.now())
@@ -173,26 +169,32 @@ fn take(world: &mut World, board: &Mutex<Board>, decide: impl FnOnce(&mut Board)
         );
     }
     if let Some((talk_id, position)) = release {
-        release_held(world, to, talk_id, position);
+        release_held(world, Some(to), talk_id, position);
     }
 }
 
-/// 席の dispatcher へ、持っている台本を放させる。
-fn release_held(world: &World, seat: GhostSeatId, talk_id: TalkId, position: usize) {
-    let sent = world
+/// 席の dispatcher へ指示を送る（席か実行系が無ければ偽）。
+pub(super) fn send(world: &World, seat: Option<GhostSeatId>, msg: DispatcherMsg) -> bool {
+    world
         .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(seat)?.runtime())
-        .is_some_and(|runtime| {
-            runtime
-                .dispatcher()
-                .send(DispatcherMsg::ReleaseHeld { talk_id })
-                .is_ok()
-        });
-    let ghost = seat_ghost_name(world, seat);
+        .and_then(|seats| seats.get(seat?)?.runtime())
+        .is_some_and(|runtime| runtime.dispatcher().send(msg).is_ok())
+}
+
+/// 席の dispatcher へ、持っている台本を放させる（送れたら真）。
+pub(super) fn release_held(
+    world: &World,
+    seat: Option<GhostSeatId>,
+    talk_id: TalkId,
+    position: usize,
+) -> bool {
+    let sent = send(world, seat, DispatcherMsg::ReleaseHeld { talk_id });
+    let ghost = seat.map_or("", |seat| seat_ghost_name(world, seat));
+    let seat = seat.map(GhostSeatId::get);
     if sent {
         tracing::info!(
             event = "ghost_swap_released",
-            seat = seat.get(),
+            seat,
             ghost,
             talk_id = talk_id.0,
             position,
@@ -201,7 +203,7 @@ fn release_held(world: &World, seat: GhostSeatId, talk_id: TalkId, position: usi
     } else {
         tracing::warn!(
             event = "ghost_swap_release_undelivered",
-            seat = seat.get(),
+            seat,
             ghost,
             talk_id = talk_id.0,
             position,
@@ -209,6 +211,7 @@ fn release_held(world: &World, seat: GhostSeatId, talk_id: TalkId, position: usi
             "[ghost_swap] 席の実行系が止まっているので、待っていた台本を再生できない"
         );
     }
+    sent
 }
 
 #[cfg(test)]

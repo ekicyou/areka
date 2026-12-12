@@ -478,7 +478,8 @@ fn app_ending(world: &World) -> bool {
             .is_some_and(|c| c.app_ending)
 }
 
-fn refusal_all(world: &World) -> Option<&'static str> {
+/// 全員の終了（「すべて終了」・アプリの終わり）の最中なら、その名前。
+pub(crate) fn refusal_all(world: &World) -> Option<&'static str> {
     if app_ending(world) {
         Some("app_ending")
     } else if world

@@ -7,7 +7,7 @@ use bevy_ecs::prelude::*;
 use wintf::ecs::world::TickWaker;
 use wintf::ecs::{WindowHandle, WindowHidden};
 
-use super::{GhostSwap, lock};
+use super::{GhostSwap, lock, seats};
 
 /// 席の窓の全部を今の状態どおりに隠すか出す（何度呼んでも同じ・刻みの `UISetup` より前に呼ぶ）。
 ///
@@ -60,6 +60,13 @@ pub(crate) fn sync_seat(world: &mut World, seat: GhostSeatId) {
     }
     if !stale.is_empty() {
         TickWaker::new().wake();
+    }
+}
+
+/// 席の全部を [`sync_seat`] する（入り切りの直後に呼ぶ）。
+pub(super) fn sync_all(world: &mut World) {
+    for seat in seats(world) {
+        sync_seat(world, seat);
     }
 }
 

@@ -10,7 +10,7 @@ use areka_runtime::talk_clock::TalkClock;
 use bevy_ecs::world::World;
 use dola::TimePoint;
 
-use super::board::{Admitted, Board, GateKey, Removed};
+use super::board::{Admitted, Board, GateKey, Removed, SwitchCause};
 use super::{GhostSwap, lock};
 
 /// 実行系 1 つぶんの門（dispatcher のスレッドが持ち、落ちる時に鍵を退かせる）。
@@ -143,15 +143,25 @@ fn record_removed(removed: &Removed, seat: Option<GhostSeatId>, ghost: &str) {
         );
     }
     if let Some((_, cause)) = removed.handover {
-        tracing::info!(
-            event = "ghost_swap_switch_refused",
-            seat = seat.map(GhostSeatId::get),
-            ghost,
-            cause = ?cause,
-            reason = "target_stopped",
-            "[ghost_swap] 相手が止まったので、表示の切り替えの予約を外した"
-        );
+        record_handover_removed(cause, seat, ghost, "target_stopped");
     }
+}
+
+/// 外れた表示の切り替えの予約を記録する（`seat`・`ghost` は予約の相手）。
+pub(super) fn record_handover_removed(
+    cause: SwitchCause,
+    seat: Option<GhostSeatId>,
+    ghost: &str,
+    reason: &'static str,
+) {
+    tracing::info!(
+        event = "ghost_swap_switch_refused",
+        seat = seat.map(GhostSeatId::get),
+        ghost,
+        cause = ?cause,
+        reason,
+        "[ghost_swap] 表示の切り替えの予約を外した"
+    );
 }
 
 #[cfg(test)]

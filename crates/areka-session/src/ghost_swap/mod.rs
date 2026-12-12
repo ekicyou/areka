@@ -7,10 +7,14 @@ pub(crate) mod windows;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use areka_ghost::dispatcher::DispatcherMsg;
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_runtime::talk_clock::TalkClock;
 use bevy_ecs::prelude::*;
+use wintf::ecs::world::TickWaker;
 
-use board::{Board, GateKey};
+use crate::seat_closing::{is_closing, refusal_all};
+use board::{Board, GateKey, Mode};
 
 /// 交代モードの置き場（ゴーストごとの門と状態機械を分け合う）。
 #[derive(Resource)]
@@ -34,6 +38,146 @@ pub fn install(world: &mut World) {
 fn lock(board: &Mutex<Board>) -> MutexGuard<'_, Board> {
     board.lock().unwrap_or_else(PoisonError::into_inner)
 }
+
+/// 起きた順の席の全部。
+fn seats(world: &World) -> Vec<GhostSeatId> {
+    world
+        .get_resource::<GhostSeatIndex>()
+        .into_iter()
+        .flat_map(|index| index.in_boot_order())
+        .collect()
+}
+
+/// 交代モードを入り切りし、入ったら真を返す。入る時は操作した席 `operated` を表示中にする。
+///
+/// 全員の終了の最中と、門の無い席からの入りは、記録して断る。
+pub fn toggle(world: &mut World, operated: GhostSeatId) -> bool {
+    let Some(board) = world
+        .get_resource::<GhostSwap>()
+        .map(|s| Arc::clone(&s.board))
+    else {
+        refuse(world, operated, "not_installed");
+        return false;
+    };
+    let mode = lock(&board).mode();
+    let entered = match mode {
+        Mode::Suspended { .. } => Err("closing"),
+        _ if refusal_all(world).is_some() => Err("closing"),
+        Mode::Off => enter(world, &board, operated).map(|()| true),
+        Mode::On => {
+            leave(world, &board, operated);
+            Ok(false)
+        }
+    };
+    match entered {
+        Ok(entered) => {
+            TickWaker::new().wake();
+            entered
+        }
+        Err(reason) => {
+            refuse(world, operated, reason);
+            false
+        }
+    }
+}
+
+fn refuse(world: &World, operated: GhostSeatId, reason: &'static str) {
+    tracing::info!(
+        event = "ghost_swap_switch_refused",
+        seat = operated.get(),
+        ghost = seat_ghost_name(world, operated),
+        reason,
+        "[ghost_swap] 交代モードの入り切りを断った"
+    );
+}
+
+/// 操作した席を表示中にして入り、隠す側のトークを止めて窓を隠す。
+fn enter(
+    world: &mut World,
+    board: &Mutex<Board>,
+    operated: GhostSeatId,
+) -> Result<(), &'static str> {
+    let seats = seats(world);
+    let closing: Vec<_> = seats.iter().filter(|&&s| is_closing(world, s)).collect();
+    let (talking, hidden) = {
+        let mut board = lock(board);
+        let shown = board.key_at(operated).ok_or("no_gate")?;
+        for &&seat in &closing {
+            if let Some(key) = board.key_at(seat) {
+                // 切の間は待ち行列も予約も空なので、外れる物は無い。
+                let _ = board.mark_closing(key);
+            }
+        }
+        let talking: Vec<_> = board
+            .enter(shown)
+            .into_iter()
+            .map(|(key, talk_id)| (board.seat_of(key), talk_id))
+            .collect();
+        let hidden = seats
+            .iter()
+            .filter(|&&seat| board.is_hidden(seat) && board.key_at(seat).is_some())
+            .count();
+        (talking, hidden)
+    };
+    tracing::info!(
+        event = "ghost_swap_entered",
+        seat = operated.get(),
+        ghost = seat_ghost_name(world, operated),
+        hidden,
+        "[ghost_swap] 交代モードに入った"
+    );
+    for (seat, talk_id) in talking {
+        let delivered = director::send(world, seat, DispatcherMsg::CancelChoice { talk_id });
+        tracing::info!(
+            event = "ghost_swap_dropped",
+            seat = seat.map(GhostSeatId::get),
+            ghost = seat.map_or("", |seat| seat_ghost_name(world, seat)),
+            talk_id = talk_id.0,
+            delivered,
+            reason = "hidden_on_enter",
+            "[ghost_swap] 隠すゴーストの再生中のトークを止めた"
+        );
+    }
+    windows::sync_all(world);
+    Ok(())
+}
+
+/// 切り、全員の窓を出してから、待っていた台本を届いた順に放す。
+fn leave(world: &mut World, board: &Mutex<Board>, operated: GhostSeatId) {
+    let (waiting, handover) = {
+        let mut board = lock(board);
+        let removed = board.leave();
+        let waiting: Vec<_> = removed
+            .held
+            .iter()
+            .map(|held| (board.seat_of(held.key), held.talk_id))
+            .collect();
+        let handover = removed
+            .handover
+            .map(|(to, cause)| (board.seat_of(to), cause));
+        (waiting, handover)
+    };
+    if let Some((seat, cause)) = handover {
+        let ghost = seat.map_or("", |seat| seat_ghost_name(world, seat));
+        gate::record_handover_removed(cause, seat, ghost, "mode_left");
+    }
+    windows::sync_all(world);
+    let mut released = 0;
+    for (i, (seat, talk_id)) in waiting.into_iter().enumerate() {
+        released += usize::from(director::release_held(world, seat, talk_id, i + 1));
+    }
+    tracing::info!(
+        event = "ghost_swap_left",
+        seat = operated.get(),
+        ghost = seat_ghost_name(world, operated),
+        released,
+        "[ghost_swap] 交代モードを切った"
+    );
+}
+
+#[cfg(test)]
+#[path = "enter_tests.rs"]
+mod enter_tests;
 
 #[cfg(test)]
 #[path = "rebind_tests.rs"]
