@@ -17,6 +17,7 @@ use wintf::ecs::world::TickWaker;
 
 use crate::seat_closing::{is_closing, refusal_all};
 use board::{Board, GateKey, Held, Mode};
+pub use handover::name_candidate;
 pub use memory::{read_remembered, set_remembered};
 
 /// 交代モードの置き場（ゴーストごとの門と状態機械を分け合う）。
@@ -352,6 +353,12 @@ pub fn hold_for_test(world: &mut World, seat: GhostSeatId) {
     let key = board.key_at(seat).expect("席に鍵が結ばれている");
     let admitted = board.admit(key, &StartTalk::new(TalkId(1), "x"), dola::now());
     assert!(matches!(admitted, board::Admitted::Hold { .. }));
+}
+
+/// 試験用: 席を止まりかけにする（`mark_closing` の口）。
+#[cfg(any(test, feature = "test-support"))]
+pub fn mark_closing_for_test(world: &World, seat: GhostSeatId) {
+    mark_closing(world, seat);
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::ghost_swap::board::{HandoverRefusal, SwitchCause};
-use crate::ghost_swap::{displayed_seat, handover};
+use crate::ghost_swap::handover;
 
 /// 台本からの切替要求の受信端（席の表に席ごと・ゴーストごとに新品）。
 pub(crate) struct ChangeRx(pub(crate) Receiver<ChangeRequestRaw>);
@@ -164,12 +164,9 @@ pub(super) fn request_ghost_switch_with(
             let last = world
                 .get_resource::<LastInstalledGhost>()
                 .map(|r| r.0.as_str());
-            let swapping = displayed_seat(world).is_some();
             let candidates: Vec<GhostEntry> = entries
                 .iter()
-                .filter(|e| {
-                    swapping || seat_running(world, &e.identity.folder, Some(seat)).is_none()
-                })
+                .filter(|e| handover::name_candidate(world, &e.identity.folder, seat, true))
                 .cloned()
                 .collect();
             match resolve_special_name(name, &candidates, current_folder.as_deref(), last, pick) {

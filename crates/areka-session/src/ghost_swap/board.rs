@@ -424,6 +424,13 @@ impl Board {
             && self.displayed != Some(seat)
     }
 
+    /// その席が止まりかけか。
+    pub fn is_closing(&self, seat: GhostSeatId) -> bool {
+        self.slots
+            .values()
+            .any(|slot| slot.seat == Some(seat) && slot.closing)
+    }
+
     /// 席に結ばれている鍵。
     pub fn key_at(&self, seat: GhostSeatId) -> Option<GateKey> {
         self.slots

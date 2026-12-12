@@ -717,6 +717,33 @@ fn special_names_include_hidden_ghosts_while_swapping() {
     assert_eq!(answers, [hidden.clone(), hidden.clone(), hidden]);
 }
 
+/// 交代モードの間でも、止まりかけの隠れたゴーストは特別な名前の候補に入らない。
+#[test]
+fn special_names_leave_out_a_closing_hidden_ghost_while_swapping() {
+    let answers = ["random", "sequential", "lastinstalled"].map(|name| {
+        let (mut rig, a, b) = trio();
+        crate::ghost_swap::enter_for_test(&mut rig.world, a);
+        crate::ghost_swap::mark_closing(&rig.world, b);
+        super::record_last_installed(&mut rig.world, "B".to_owned());
+        let name = GhostSpec::Name(name.to_owned());
+        let (verdict, events) = switch_a(&mut rig, a, name, ChangeOrigin::Automatic, |_| 0);
+        let resolved = events
+            .iter()
+            .find(|e| e.field_str("event") == Some("ghost_switch_resolved"))
+            .and_then(|e| e.field("to").map(str::to_owned));
+        let stage = switch_in_flight(&rig.world, a).is_some();
+        if stage {
+            finish_switch(&mut rig, a);
+        }
+        shut_down_pair(&mut rig, a, b);
+        (verdict, resolved)
+    });
+
+    let to_c = (SwitchVerdict::Accepted, Some("C".to_owned()));
+    assert_eq!(answers[..2], [to_c.clone(), to_c]);
+    assert_eq!(answers[2], (SwitchVerdict::NotFound, None));
+}
+
 /// B を降ろすと B の席の受信端に残った知らせだけを B の席の行で汲み、A の席の受信端の知らせは残る。
 #[test]
 fn taking_b_down_drains_only_b_notices() {

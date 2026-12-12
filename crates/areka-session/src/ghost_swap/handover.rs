@@ -5,8 +5,9 @@ use bevy_ecs::world::World;
 use wintf::ecs::world::TickWaker;
 
 use super::board::{HandoverRefusal, Mode, SwitchCause};
-use super::{GhostSwap, gate, is_hidden, lock};
+use super::{GhostSwap, displayed_seat, gate, is_hidden, lock};
 use crate::ghost_session::ghost_seats::unseating_ghost_name;
+use crate::ghost_session::seat_running;
 
 /// 表示中の席 `from` の求めで、ほかの席 `to` で動いているゴーストへの表示の切り替えを予約する。
 ///
@@ -52,6 +53,20 @@ pub(crate) fn to_running(
     );
     TickWaker::new().wake();
     Ok(())
+}
+
+/// 特別な名前の候補に残すか（`own_counts` は `caller` の席で動いているものを残すか）。
+///
+/// 交代モードの間は、ほかの席で動いている隠れたゴーストも残す。止まりかけの席のゴーストは外す。
+pub fn name_candidate(world: &World, folder: &str, caller: GhostSeatId, own_counts: bool) -> bool {
+    let Some(running) = seat_running(world, folder, own_counts.then_some(caller)) else {
+        return true;
+    };
+    running != caller
+        && displayed_seat(world).is_some()
+        && !world
+            .get_resource::<GhostSwap>()
+            .is_some_and(|swap| lock(&swap.board).is_closing(running))
 }
 
 /// 隠れている席からの求めなら、記録して真を返す（起きていない相手を起こす前に呼ぶ）。

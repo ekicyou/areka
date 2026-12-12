@@ -5,7 +5,9 @@ use std::sync::mpsc;
 use areka_ghost::Admission;
 use areka_kanade::ChangeOrigin;
 use areka_kanade::talk::{StartKind, TalkId};
+use areka_placement::seat::in_seat_map;
 use areka_runtime::change_cue::ChangeRequestRaw;
+use areka_runtime::special_name::catalog_entry;
 use areka_runtime::spine::RecordedCall;
 use dola::time::testing::at_ms;
 use log_capture_kit::{CapturedEvent, capture};
@@ -18,6 +20,10 @@ use super::super::gate::tests::{admit_at, some, start};
 use super::super::operation_tests::{ghost, rig, settled};
 use super::super::{displayed_seat, mark_closing, suspend, toggle};
 use super::*;
+use crate::ghost_call::{
+    CallInFlight, CallRequest, CallVerdict, request_ghost_call, request_ghost_call_with,
+};
+use crate::ghost_session::seat_running;
 use crate::ghost_switch::{
     ChangeRx, GhostSpec, SwitchRequest, SwitchVerdict, drain_change_requests, request_ghost_switch,
     switch_in_flight,
@@ -226,4 +232,138 @@ fn reservation_is_refused_with_its_reason() {
     let (closing, events) = ask(b.id);
     assert_eq!(closing, Err(HandoverRefusal::ModeOff));
     assert!(refusals(&events).is_empty());
+}
+
+fn call_for(world: &mut World, seat: GhostSeatId, ghost: GhostSpec) -> CallVerdict {
+    let request = CallRequest {
+        ghost,
+        raise_event: true,
+        origin: ChangeOrigin::Manual,
+    };
+    request_ghost_call(world, seat, request)
+}
+
+/// 隠れている相手を呼ぶと、トークの切れ目で待ち行列より先に表示が替わる。呼ぶ側の控えも「呼ぶ」のイベントも無く、
+/// どの SHIORI も降りない。
+#[test]
+fn calling_a_hidden_ghost_swaps_the_display_before_the_queue() {
+    let (mut rig, a, [b, c]) = swapping(["B", "C"]);
+    let (playing, _) = admit_at(&rig.world, a, &start(90, "A", StartKind::Replacing));
+    let (queued, _) = admit_at(&rig.world, b, &start(91, "B", StartKind::Replacing));
+
+    let (verdict, requested) = capture(|| call_for(&mut rig.world, a, folder("C")));
+    tick(&mut rig.world);
+    let during = displayed_seat(&rig.world);
+    {
+        let mut board = board(&rig.world);
+        let key = board.key_at(a).expect("結んだ鍵");
+        assert!(board.ended(key, TalkId(90), dola::now()));
+    }
+    let events = tick(&mut rig.world);
+    let after = displayed_seat(&rig.world);
+    let waiting = {
+        let board = board(&rig.world);
+        board.key_at(b).and_then(|key| board.held_by(key)).is_some()
+    };
+    let in_flight = [a, b, c].map(|seat| in_seat_map::<CallInFlight>(&rig.world, seat).is_some());
+    assert!([a, b, c].iter().all(|&seat| until_idle(&rig, seat)));
+    let calls = ["A", "B", "C"].map(|folder| rig.calls(folder));
+    finish(&mut rig);
+
+    assert_eq!((playing, queued), (Admission::Pass, Admission::Hold));
+    assert_eq!(verdict, CallVerdict::DisplaySwitched);
+    assert_eq!((during, after), (Some(a), Some(c)));
+    assert!(waiting, "待ち行列の台本は残る");
+    assert_eq!(in_flight, [false; 3]);
+    assert!(
+        named(&requested, "ghost_call_requested", ["seat"]).is_empty(),
+        "呼び出しを受け付けていない"
+    );
+    assert_eq!(
+        named(&events, "ghost_swap_switched", ["to_seat", "cause"]),
+        [some([&c.to_string(), "GhostCall"])]
+    );
+    for calls in calls {
+        assert_eq!(calls.len(), 1, "読み直さない");
+        let told = calls.concat().into_iter().any(|call| match call {
+            RecordedCall::Get { id, .. } | RecordedCall::Notify { id, .. } => {
+                id.starts_with("OnGhostCall") || id.starts_with("OnOtherGhost")
+            }
+            RecordedCall::Unload => true,
+        });
+        assert!(!told, "降ろさず、「呼ぶ」のイベントを送らない");
+    }
+}
+
+/// 隠れている席からの呼び出しは、相手が動いていてもいなくても断り、表示も予約も席も変えない。
+#[test]
+fn calling_from_a_hidden_seat_is_refused() {
+    let (mut rig, a, [b]) = swapping(["B"]);
+
+    let (verdicts, events) =
+        capture(|| ["A", "C"].map(|to| call_for(&mut rig.world, b, folder(to))));
+    let calling = in_seat_map::<CallInFlight>(&rig.world, b).is_some();
+    tick(&mut rig.world);
+    let displayed = displayed_seat(&rig.world);
+    let reserved = [a, b].map(|seat| switch_in_flight(&rig.world, seat).is_some());
+    let started = seat_running(&rig.world, "C", None);
+    finish(&mut rig);
+
+    assert_eq!(verdicts, [CallVerdict::NotDisplayed; 2]);
+    let refused = some([&b.to_string(), "B", "GhostCall", "not_displayed"]);
+    assert_eq!(refusals(&events), [refused.clone(), refused]);
+    assert!(named(&events, "ghost_call_requested", ["caller"]).is_empty());
+    assert!(!calling, "呼び出しの控えを残さない");
+    assert_eq!(started, None, "相手の席を作らない");
+    assert_eq!((displayed, reserved), (Some(a), [false; 2]));
+}
+
+/// 特別な名前の候補は呼ぶ側のほかの全部で、止まりかけの隠れた席のゴーストは入らない。
+#[test]
+fn special_names_for_a_call_leave_out_a_closing_hidden_ghost() {
+    let (mut rig, a, [b, c]) = swapping(["B", "C"]);
+    let entries: Vec<_> = ["A", "B", "C"]
+        .map(|folder| catalog_entry(folder, None))
+        .into();
+    let ask = |rig: &mut SwitchRig, name: &str| {
+        let offered = std::cell::Cell::new(0);
+        let request = CallRequest {
+            ghost: GhostSpec::Name(name.to_owned()),
+            raise_event: true,
+            origin: ChangeOrigin::Manual,
+        };
+        let entries = entries.clone();
+        let (verdict, events) = capture(|| {
+            request_ghost_call_with(
+                &mut rig.world,
+                a,
+                request,
+                |n| {
+                    offered.set(n);
+                    0
+                },
+                |_| entries,
+            )
+        });
+        let reserved = named(&events, "ghost_swap_switch_reserved", ["to_seat"]);
+        (offered.get(), verdict, reserved)
+    };
+
+    let open = ask(&mut rig, "random");
+    let open_next = ask(&mut rig, "sequential");
+    mark_closing(&rig.world, b);
+    let closing = ask(&mut rig, "random");
+    let closing_next = ask(&mut rig, "sequential");
+    finish(&mut rig);
+
+    let reserved = |seat: GhostSeatId| vec![some([&seat.to_string()])];
+    let swapped = CallVerdict::DisplaySwitched;
+    assert_eq!(open, (2, swapped, reserved(b)));
+    assert_eq!(open_next.2, reserved(b));
+    assert_eq!(
+        closing,
+        (1, swapped, reserved(c)),
+        "止まりかけの B は候補に入らない"
+    );
+    assert_eq!(closing_next.2, reserved(c));
 }

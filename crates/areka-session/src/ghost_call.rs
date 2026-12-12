@@ -14,6 +14,8 @@ use bevy_ecs::world::World;
 use crate::boot_config::BootContext;
 use crate::boot_resolve::pick_index;
 use crate::ghost_session::{GhostSeats, seat_running};
+use crate::ghost_swap::board::{HandoverRefusal, SwitchCause};
+use crate::ghost_swap::handover;
 use crate::ghost_switch::{GhostSpec, resolve_switch_target, switch_in_flight};
 use crate::other_ghost_notice::calling_refs;
 use crate::reload::ReloadInFlight;
@@ -66,6 +68,10 @@ pub enum CallVerdict {
     RunningInOtherSeat {
         seat: GhostSeatId,
     },
+    /// 交代モードの間に相手がほかの席で動いていたので、表示の切り替えを予約した（どの席も降ろさない）。
+    DisplaySwitched,
+    /// 交代モードの間の、表示中でない席からの呼び出しなので断った。
+    NotDisplayed,
 }
 
 /// 受け付けた時点の呼ぶ側。
@@ -136,6 +142,12 @@ pub(crate) fn request_ghost_call_with(
         return CallVerdict::NotFound;
     };
     if let Some(other) = seat_running(world, &target.folder, None) {
+        match handover::to_running(world, caller, other, SwitchCause::GhostCall) {
+            Ok(()) => return CallVerdict::DisplaySwitched,
+            Err(HandoverRefusal::NotDisplayed) => return CallVerdict::NotDisplayed,
+            Err(HandoverRefusal::ModeOff) => {}
+            Err(_) => return CallVerdict::RunningInOtherSeat { seat: other },
+        }
         tracing::warn!(
             event = "ghost_call_refused",
             caller = %caller,
@@ -147,6 +159,9 @@ pub(crate) fn request_ghost_call_with(
             "呼ぶ相手がもう動いているので呼び出しを断る（何も送らない）"
         );
         return CallVerdict::RunningInOtherSeat { seat: other };
+    }
+    if handover::refuse_hidden(world, caller, SwitchCause::GhostCall) {
+        return CallVerdict::NotDisplayed;
     }
     let roots = ctx.roots.clone();
     let Some((kanade, dir)) = world
@@ -230,7 +245,7 @@ pub(crate) fn request_ghost_call_with(
     }
 }
 
-/// 名前を目録の項目へ解く（切り替えと同じ決まり・特別な名前は動いていない項目だけから選ぶ）。
+/// 名前を目録の項目へ解く（切り替えと同じ決まり・特別な名前は動いていない項目（交代モードの間は止まりかけでない隠れた項目も）から選ぶ）。
 /// 決まらなければ `warn!(ghost_call_unknown)` を 1 件残して `None`。
 fn resolve_call_target(
     world: &World,
@@ -282,13 +297,14 @@ fn resolve_call_target(
 
 /// 特別な名前の候補（特別な名前でなければ `None`）。`random` は動いていない項目、`sequential` は
 /// 呼ぶ側の次から回した並びの動いていない項目（先頭が選ばれる）、`lastinstalled` は目録の全部。
+/// 交代モードの間は、動いていない項目に止まりかけでない隠れた項目も入る。
 fn special_candidates(
     world: &World,
     caller: GhostSeatId,
     name: &str,
     entries: &[GhostEntry],
 ) -> Option<Vec<GhostEntry>> {
-    let idle = |e: &&GhostEntry| seat_running(world, &e.identity.folder, None).is_none();
+    let idle = |e: &&GhostEntry| handover::name_candidate(world, &e.identity.folder, caller, false);
     match name {
         "lastinstalled" => Some(entries.to_vec()),
         "random" => Some(entries.iter().filter(idle).cloned().collect()),
