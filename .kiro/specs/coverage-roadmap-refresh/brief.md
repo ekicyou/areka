@@ -301,3 +301,10 @@ ukadoc 網羅調査の文書（`doc/ukadoc-coverage/roadmap-draft.md`・`briefin
 `shiori4-com-retire` が COM の SHIORI の面（`shiori-abi`）と、本体のプロセスに SHIORI の DLL を読む道（`ShioriWiring::InProc`）を消す。SHIORI の実体はどの版でも別プロセスの helper で動く。
 
 - **件: 調査文書の「`IShiori` の in-proc 化」**。`doc/ukadoc-coverage/briefing.md`（技術選定 4 つの表）・`linkage.md`・`roadmap-draft.md`（予約の項目 `name = "IShiori の in-proc 化"` と技術選定 4 つの表）が、この技術選定を残っているものとして並べる。宿題そのものが無くなったので、項目を外すか「取りやめ」と書くかを本 spec で決める。`roadmap-draft.md` は `ukadoc-survey` が読む形なので、直すときは読み手の試験も通す。
+
+## 申し送り（`seriko-interval-combinations` より・2026-12-12 の完了時の棚卸）
+
+- 台帳の `always`・`bind` の行と、`animation*.interval`・`runonce`・`periodic,数値`・`talk,数値`・`random,数値`・`sometimes`・`rarely`・`endtalk`・`starttalk`・`yen-e`・`don't need seriko talk` の行の備考、`briefing-assets.md` の注記 ⑴⑵ と記録の段は、今の動きに合わせてある。上の「`areka-P0-seriko-trigger-intervals` からの申し送り」の 4 の、注記 ⑵ と 4 行の備考の件は済んでいる。
+- `briefing-assets.md` の、定義ファイル 9 種の節の「台帳の内訳」の数は 2026-09-06 に測ったままで、今の台帳と合わない（例: surfaces.txt は「実装済み 10・語彙のみ 50」、ゴーストの descript は「実装済み 7」）。ページごとの数の表は台帳と合っている。
+- 台帳の束の名「静かな記録だけが残る」などは、仕分けた当時の綴りのまま残してある。束の名と順位を今の状態に合わせて付け直すかは、この spec で決める。
+- 参照先: `completed/seriko-interval-combinations/design.md` の「読む所」「再生の表」「着せ替えの時刻」の節。
