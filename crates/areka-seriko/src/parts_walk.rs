@@ -78,6 +78,7 @@ fn edge_holds(edge: NestEdge, anim: &LoopAnimation, target: u32, v: CellView) ->
 /// 無ければ、時計の無い欄と同じく「載っていない」が続いていると読む。
 #[allow(clippy::too_many_arguments)]
 fn edge_origin(
+    nest: &NestTable,
     table: &AnimationTable,
     top: u32,
     surface: u32,
@@ -108,6 +109,13 @@ fn edge_origin(
     // 着せ替えの先の辺は、着せ替えが有効になった時刻より前には成り立たない。
     let held = match edge {
         NestEdge::Bind { animation } => held.max(
+            inputs
+                .top
+                .binds_on
+                .and_then(|on| on.get(&animation))
+                .map(|on| on.at),
+        ),
+        NestEdge::AlwaysRest { animation } if nest.is_gated_bind(surface, animation) => held.max(
             inputs
                 .top
                 .binds_on
@@ -244,7 +252,7 @@ pub(super) fn rebuild(
             }
             let origin = if has_triggers {
                 edge_origin(
-                    table, surface_id, surface, target, edge, parent, &inputs, &view,
+                    nest, table, surface_id, surface, target, edge, parent, &inputs, &view,
                 )
             } else {
                 inputs.floor

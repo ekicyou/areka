@@ -384,3 +384,39 @@ fn a_call_in_an_undressed_part_is_never_drawn() {
     st.tick(50);
     assert_eq!(five(&st), (None, None));
 }
+
+// ── 静止の bind+always の先 ─────────────────────────────────────────────
+
+/// 一番上の面 0 は待ちの合計 0 の `interval` の `always` で部品 100 を指し、部品 100 は自分の `runonce` を持つ舞台。
+fn rest_stage(interval: &str, binds: &[u32]) -> Stage {
+    bare_stage(
+        &format!(
+            "surface0\n{{\nanimation5.interval,{interval}\nanimation5.pattern0,overlay,100,0\n}}\n\
+             surface100\n{{\nanimation6.interval,runonce\nanimation6.pattern0,overlay,101,0\n\
+             animation6.pattern1,overlay,102,9000\n}}\n\
+             surface101\n{{\n}}\nsurface102\n{{\n}}\n"
+        ),
+        binds,
+    )
+}
+
+/// 静止の `bind+always` の先の部品の animation は、着せ替えが有効になった時刻（付け直せばその時刻）から始まり、
+/// 単独の `always` の先は面が見えた時刻のまま。
+#[test]
+fn a_part_behind_a_resting_bound_always_starts_from_the_dress() {
+    for (interval, first, second) in [
+        ("bind+always", Some(at_ms(1500)), Some(at_ms(2600))),
+        ("always", Some(at_ms(0)), Some(at_ms(0))),
+    ] {
+        let mut st = rest_stage(interval, &[]);
+        st.show(0, 0);
+        st.tick(500);
+        dress(&mut st, true, 1500);
+        st.tick(1600);
+        assert_eq!(play(&st, 6).0, first, "{interval}");
+        dress(&mut st, false, 2000);
+        dress(&mut st, true, 2600);
+        st.tick(2700);
+        assert_eq!(play(&st, 6).0, second, "{interval}");
+    }
+}
