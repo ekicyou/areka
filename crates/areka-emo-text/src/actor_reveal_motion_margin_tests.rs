@@ -10,6 +10,7 @@ use log_capture_kit::CapturedEvent;
 use wintf::ecs::{AlphaMaskResource, Arrangement, OwnSurface};
 
 use super::super::super::box_sync_tests::SHELL_IMAGE;
+use super::super::super::held::receive_msg;
 use super::super::super::lookahead_tests::{ANCHOR, Delivery, Rig};
 use super::super::super::test_support::{
     add_child_slot, balloon, balloon_model_of, box_layout, box_name, capture_checked, com_world,
@@ -18,8 +19,12 @@ use super::super::super::test_support::{
 use super::super::super::{Margin, ResolvedBalloonText, TextSlotBinding};
 use super::super::margin::MARGIN_LIMIT_MESSAGE;
 use super::super::{SURFACE_LIMIT_MESSAGE, present_frame};
+use crate::actor::{ChoiceHitRow, ShownBox};
+use crate::layout::PositionedLine;
 use crate::place::{PlaceKey, TextPlace};
 use crate::reveal_fade::{REVEAL_ARG, TEXT_COMMAND};
+use crate::sink::TextMsg;
+use crate::viewbox::ScrollState;
 
 /// バルーンの画像と、その内側の文字の領域（(30, 50) から (200, 220) の手前まで）・余白。
 const IMAGE: (u32, u32) = (230, 250);
@@ -544,5 +549,233 @@ fn a_box_gets_the_margin_by_the_same_rules_and_keeps_its_order_and_hits() {
             "{delivery:?}"
         );
         assert_eq!(settled_hits, hits, "{delivery:?}: 動いても当たりは定位置");
+    }
+}
+
+/// 動きの有無だけが違う同じ台本を提示の道で流した、1 フレームの値。
+#[derive(Debug, PartialEq)]
+struct Trace {
+    lines: Vec<PositionedLine>,
+    scroll: Option<ScrollState>,
+    pushed: Vec<usize>,
+    drawn: usize,
+    slot: Option<Arrangement>,
+    corner: Option<(f32, f32)>,
+    hits: Vec<(u32, u32)>,
+    visible: (usize, usize),
+    shown: Vec<ShownBox>,
+    rows: Vec<ChoiceHitRow>,
+}
+
+impl Trace {
+    fn differing(&self, other: &Trace) -> Vec<&'static str> {
+        [
+            ("lines", self.lines == other.lines),
+            ("scroll", self.scroll == other.scroll),
+            ("pushed", self.pushed == other.pushed),
+            ("drawn", self.drawn == other.drawn),
+            ("slot", self.slot == other.slot),
+            ("corner", self.corner == other.corner),
+            ("hits", self.hits == other.hits),
+            ("visible", self.visible == other.visible),
+            ("shown", self.shown == other.shown),
+            ("rows", self.rows == other.rows),
+        ]
+        .into_iter()
+        .filter_map(|(name, same)| (!same).then_some(name))
+        .collect()
+    }
+}
+
+struct Walk {
+    traces: Vec<Trace>,
+    margins: Vec<Margin>,
+    /// トークの終わりの印を当てる直前と直後の（済んでいない選択肢か・先渡しの欄が空か）。
+    around_end: [(bool, bool); 2],
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Site {
+    Balloon,
+    Box,
+}
+
+const WALK_TALK: &str = "\\_a[x]あいう\\_a\\nえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろ\\_a[y]わをん\\_a\\nあいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよ\\n\\q[ええと、,c1]";
+const WALK_FRAME_MS: u32 = 40;
+
+/// `motion` を台本の頭に置いた（空なら置かない）同じ台本を、`site` の場所へ提示の道で最後まで流す。
+fn walk(site: Site, scroll_out: Option<&str>, motion: &str) -> Walk {
+    let actor = ActorKey::from("0");
+    let scroll_out = scroll_out.map(str::to_string);
+    let (mut rig, place, shell, slot, head) = match site {
+        Site::Balloon => {
+            let model = inset("none").with_text_scroll_out_raw(scroll_out);
+            let (rig, binding) = stage(&model, IMAGE);
+            (rig, balloon("0"), None, Some(binding.slot), "")
+        }
+        Site::Box => {
+            let key = scroll_out.map_or(String::new(), |v| format!("text_scroll_out,{v}\n"));
+            let source =
+                SHELL_WITH_INSET_BOX.replacen("size,100,80\n", &format!("size,100,80\n{key}"), 1);
+            let (world, window, slot) = com_world();
+            let mut rig = Rig::new();
+            rig.world = world;
+            let layout = box_layout(&source);
+            rig.runtime.borrow_mut().set_box_layout(
+                &mut rig.world,
+                layout.clone(),
+                fake_resolver(),
+                vec![],
+            );
+            let shell = TextSlotBinding::new(slot, window, 1.0, SHELL_IMAGE, SHELL_IMAGE);
+            let place = PlaceKey {
+                actor: actor.clone(),
+                place: TextPlace::Box(box_name(&layout, 0, "a")),
+            };
+            (rig, place, Some(shell), None, "\\s[0]")
+        }
+    };
+    let script = format!("\\0{head}{motion}{WALK_TALK}");
+    let mut talk = rig.play(&script, ANCHOR, Delivery::Staged);
+    let last = talk
+        .times
+        .last()
+        .map_or(0, |t| t.to_std().as_millis() as u32);
+    let sheet = (matches!(site, Site::Box)).then_some(0);
+    let mut walk = Walk {
+        traces: Vec::new(),
+        margins: Vec::new(),
+        around_end: [(false, false); 2],
+    };
+    for t in (0..=last + 600).step_by(WALK_FRAME_MS as usize) {
+        talk.tick(ms(t));
+        let now = talk.at(ms(t));
+        if let Some(shell) = shell {
+            let mut rt = rig.runtime.borrow_mut();
+            rt.advance(now);
+            rt.sync_box_bindings(&mut rig.world, &[(actor.clone(), Some((shell, 0)))]);
+        }
+        let lines = rig.lines(&place, now);
+        let seen = frame(&mut rig, &place, now);
+        let mut rt = rig.runtime.borrow_mut();
+        let mut trace = Trace {
+            lines,
+            scroll: None,
+            pushed: Vec::new(),
+            drawn: 0,
+            slot: slot.and_then(|slot| rig.world.get::<Arrangement>(slot).copied()),
+            corner: None,
+            hits: Vec::new(),
+            visible: (
+                rt.balloon_shown_glyphs(&actor, sheet, now),
+                rt.state
+                    .place_state(&place)
+                    .map_or(0, |s| s.reveal().visible(now)),
+            ),
+            shown: rt.shown_boxes(&actor).to_vec(),
+            rows: rt.choice_hit_rows_at(&place).to_vec(),
+        };
+        if let Some(seen) = seen {
+            walk.margins.push(seen.margin);
+            trace.drawn = seen.lines;
+            let render = rt.surfaces.get_mut(&place).expect("文字の面");
+            trace.scroll = Some(render.executor.scroll_state());
+            trace.pushed = render.surface.lines_mut().fade_ordinals().collect();
+            if shell.is_some() {
+                let owner = render.surface.owner();
+                let at = rig.world.get::<Arrangement>(owner).expect("配置").offset;
+                let margin = render.surface.margin();
+                trace.corner = Some((at.x + margin.left as f32, at.y + margin.top as f32));
+                let mask = rig.world.get::<AlphaMaskResource>(owner);
+                let mask = mask.and_then(AlphaMaskResource::mask).expect("当たり");
+                let (w, h) = render.surface.size();
+                trace.hits = (0..h)
+                    .flat_map(|y| (0..w).map(move |x| (x, y)))
+                    .filter(|&(x, y)| mask.is_hit(x, y))
+                    .map(|(x, y)| (x - margin.left, y - margin.top))
+                    .collect();
+            }
+        }
+        walk.traces.push(trace);
+    }
+    let state_of = |rig: &Rig| {
+        let rt = rig.runtime.borrow();
+        (rt.choice_active(&actor), rt.lookahead.talk.is_empty())
+    };
+    walk.around_end[0] = state_of(&rig);
+    let _ = receive_msg(&rig.runtime, TextMsg::TalkEnded).expect("終わりの印");
+    walk.around_end[1] = state_of(&rig);
+    walk
+}
+
+/// 動きの有無で、配置・見える行・送りの位置・押し出しの時刻と行・見えている字の数・トークの終わり・差し込み口と
+/// 箱の当たり・選択肢とアンカーの矩形が、フレームごとに同じ。余白は動きのある走りだけに付く。
+#[test]
+fn motions_change_neither_placement_pushes_hits_nor_counts() {
+    for site in [Site::Balloon, Site::Box] {
+        for scroll_out in [Some("fade,5000"), None] {
+            let plain = walk(site, scroll_out, "");
+            let case = format!("{site:?} {scroll_out:?}");
+            assert!(
+                plain.margins.iter().all(|m| *m == Margin::default()),
+                "{case}"
+            );
+            let scrolled = |walk: &Walk| {
+                walk.traces
+                    .iter()
+                    .any(|t| t.scroll.is_some_and(|s| s.committed != 0))
+            };
+            assert!(scrolled(&plain), "{case}: 前提: 送りが進む");
+            if scroll_out.is_some() {
+                assert!(
+                    plain.traces.iter().any(|t| !t.pushed.is_empty()),
+                    "{case}: 前提: 行が押し出される"
+                );
+            }
+            assert!(plain.traces.iter().any(|t| t.visible.1 > 0), "{case}");
+            match site {
+                Site::Balloon => assert!(
+                    plain.traces.iter().any(|t| !t.rows.is_empty()),
+                    "{case}: 前提: 当たりの矩形"
+                ),
+                Site::Box => assert!(
+                    plain
+                        .traces
+                        .iter()
+                        .any(|t| !t.hits.is_empty() && !t.shown.is_empty()),
+                    "{case}: 前提: 箱の当たり"
+                ),
+            }
+            assert_ne!(
+                plain.around_end[0], plain.around_end[1],
+                "{case}: 前提: 終わりの印が効く"
+            );
+
+            for motion in [
+                "\\![text,reveal,hop,4000]",
+                "\\![text,reveal,swing,4000]",
+                "\\![text,reveal,fade,150,hop,4000]",
+            ] {
+                let moved = walk(site, scroll_out, motion);
+                let case = format!("{case} {motion}");
+                assert_eq!(moved.traces.len(), plain.traces.len(), "{case}");
+                let margin = match site {
+                    Site::Balloon => MARGIN,
+                    Site::Box => BOX_MARGIN,
+                };
+                assert!(
+                    moved.margins.iter().all(|m| *m == margin),
+                    "{case}: 余白が付く"
+                );
+                for (i, (a, b)) in plain.traces.iter().zip(&moved.traces).enumerate() {
+                    assert_eq!(
+                        a.differing(b),
+                        Vec::<&str>::new(),
+                        "{case}: {i} 番目のフレーム"
+                    );
+                }
+                assert_eq!(moved.around_end, plain.around_end, "{case}");
+            }
+        }
     }
 }

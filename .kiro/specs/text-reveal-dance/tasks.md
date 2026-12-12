@@ -176,7 +176,7 @@
   - _Dispatch: standard, effort high — 作り直しの条件を今の枝に足し、繰り返さないことを保つ_
   - _Requirements: 1.1, 1.2, 7.1, 7.8, 13.2, 13.4_
 
-- [ ] 6.6 動きの有無で、配置・押し出し・当たり・数が変わらないことを固定する
+- [x] 6.6 動きの有無で、配置・押し出し・当たり・数が変わらないことを固定する
   - W5（配置・見える行・送りの位置・押し出しの時刻と行・見えている字の数の 3 か所・トークの終わり・定位置で見えない行は描かない）と W8（差し込み口の矩形と当たり・箱のマスク・選択肢とアンカーの矩形）を、同じ台本の動きありと動きなしで比べ、較正を赤にしてから緑
   - _Dispatch: mechanical — 設計が比べる値を挙げている_
   - _Requirements: 7.6, 7.7, 8.3, 10.1, 10.2, 10.3, 10.4_
@@ -281,3 +281,4 @@
 - 6.5 の較正: 余白をいつも付ける → `a_talk_without_motion_keeps_the_flat_surface_and_its_records` ほか 12 本、全文の条件を外す → `a_motion_in_the_full_text_rebuilds_the_surface_once_no_later_than_the_first_glyph` ほか 4 本、警告を覚えない／幅でなく条件で作り直す → `a_margin_over_the_limit_is_dropped_with_one_warning_and_no_rebuild`、動きの後に余白を戻す → `a_motion_in_the_full_text_...`、余白だけが変わった回に鍵を残す → `a_kept_surface_follows_the_image_and_a_new_scale_makes_it_once` ほか 2 本、作り直しを次の回へ延ばす → 5 本が赤。実 GPU では、線を残りの絵に残す → `a_hopping_glyph_is_exactly_the_rounded_height_above_home_at_the_middle` が赤。
 - 6.5 の受け入れた限界: 余白つきに作り直した回に押し出された行は、薄れずにその回に消える（新しい描き手は前の回を覚えていない）。要件 8.4 の例外「作り直しの回に薄れている途中の行は消える」と同じ種類。7.2 の見本は、その行が薄れることを当てにしない。
 - `actor_present.rs` は 962 行（この spec の差し引き +1）。
+- 6.6 の較正: 節が中身の範囲を覚える → `motions_change_neither_placement_pushes_hits_nor_counts`（`swing` の 68 番目のフレーム。`hop` は押し出しの縁の反対へ延びるので赤にならない）、差し込み口を面の大きさにする → 同じテスト（0 番目のフレーム）が赤。
