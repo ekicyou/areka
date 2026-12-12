@@ -184,9 +184,9 @@ fn window(world: &World, seat: GhostSeatId, balloon: bool) -> Entity {
     pick.expect("窓")
 }
 
-fn call() -> CallInFlight {
+fn call(purpose: CallPurpose) -> CallInFlight {
     CallInFlight {
-        purpose: CallPurpose::Call,
+        purpose,
         target: CallTarget {
             dir: "ghost/X".into(),
             folder: "X".into(),
@@ -205,7 +205,7 @@ fn call() -> CallInFlight {
     }
 }
 
-const SEAT_BLOCKS: [Block; 6] = [
+const SEAT_BLOCKS: [Block; 7] = [
     (
         "drag",
         |world, seat| begin_char_drag(world, window(world, seat, false)),
@@ -266,7 +266,14 @@ const SEAT_BLOCKS: [Block; 6] = [
     ),
     (
         "ghost_call",
-        |world, seat| put_in_seat_map(world, seat, call()),
+        |world, seat| put_in_seat_map(world, seat, call(CallPurpose::Call)),
+        |world, seat| {
+            take_from_seat_map::<CallInFlight>(world, seat);
+        },
+    ),
+    (
+        "ghost_switch",
+        |world, seat| put_in_seat_map(world, seat, call(CallPurpose::GhostSwap)),
         |world, seat| {
             take_from_seat_map::<CallInFlight>(world, seat);
         },
@@ -349,6 +356,7 @@ fn start_held_after_an_operation_was_accepted_is_dropped() {
             let gate = enroll(&mut world).expect("置き場が在る");
             assert_eq!(gate.admit(&start(2, "A", kind)), Admission::Hold);
             bind_pending(&mut world, a.id);
+            let sending_off = in_seat_map::<SwitchInFlight>(&world, a.id).is_some();
 
             let events = tick(&mut world);
 
@@ -356,7 +364,7 @@ fn start_held_after_an_operation_was_accepted_is_dropped() {
                 .into_iter()
                 .map(|e| fields(e, ["seat", "talk_id", "reason", "operation"]))
                 .collect();
-            if kind == StartKind::WhenIdle || reason == "ghost_switch" {
+            if kind == StartKind::WhenIdle || sending_off {
                 let seat = a.id.to_string();
                 let expected = some([&seat, "2", "operation_started", reason]);
                 assert_eq!(dropped, [expected], "{reason} {kind:?}");

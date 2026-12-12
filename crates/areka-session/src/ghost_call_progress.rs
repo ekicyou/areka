@@ -252,7 +252,7 @@ fn cancelled(world: &World, caller: GhostSeatId, flight: &CallInFlight, reason: 
             purpose = ?flight.purpose,
             origin = flight.origin.as_ref_str(),
             reason,
-            "切り替えを求めたゴーストが表示中でなくなったので、切り替え先を起こさない"
+            "切り替え先を起こす前に、切り替えを続けられなくなったので取りやめる"
         );
     } else {
         tracing::warn!(

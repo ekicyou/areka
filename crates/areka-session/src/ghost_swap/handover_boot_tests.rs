@@ -10,13 +10,13 @@ use areka_runtime::spine::RecordedCall;
 use log_capture_kit::capture;
 
 use super::super::director::tests::{clock, on_with, play_out, tick};
-use super::super::enter_tests::{board, boot_extra, named};
+use super::super::enter_tests::{board, boot_extra, named, until_idle};
 use super::super::gate::tests::{admit_at, some, start};
 use super::super::operation_tests::{ghost, rig, run, settled};
 use super::super::{displayed_seat, seats, toggle};
 use super::tests::{ask, call_for, folder, refusals};
 use super::*;
-use crate::boot_resolve::read_last_ghost;
+use crate::boot_resolve::{read_last_ghost, read_session_mark};
 use crate::ghost_call::{CallGap, CallInFlight, CallPurpose, CallTarget, CallerFace};
 use crate::ghost_call_progress::advance;
 use crate::ghost_session::{GhostSeatOrigin, ghost_seats::seat_origin};
@@ -74,6 +74,8 @@ fn told(rig: &SwitchRig, folder: &str) -> Vec<String> {
 /// 前のゴーストは降りずに隠れる。切り替えの道は「呼ぶ」のイベントを 1 つも送らない。
 #[test]
 fn sleeping_ghost_boots_hidden_and_takes_the_display_with_its_boot_script() {
+    // B は名簿に載らない検査用の入口で起きている。
+    const LINEUP: &str = "A|C";
     for cause in CAUSES {
         let (mut rig, a, b) = sleeping(ghost(r"\0hello\e", &[]));
         admit_at(&rig.world, a, &start(90, "A", StartKind::Replacing));
@@ -103,8 +105,11 @@ fn sleeping_ghost_boots_hidden_and_takes_the_display_with_its_boot_script() {
         let played = play_out(&rig, c);
         let spread = run(&mut rig, |rig| {
             told(rig, "B").contains(&"OnOtherGhostBooted".to_owned())
-                && read_last_ghost(&rig.app_dir()).is_some_and(|last| last.ends_with('C'))
+                && read_last_ghost(&rig.app_dir()).as_deref() == Some(LINEUP)
         });
+        // 知らせは席ごとの kanade へ送られる。状態の答えを待てば、全部の席の SHIORI へ届いている。
+        assert!([a, b, c].iter().all(|&seat| until_idle(&rig, seat)));
+        let remembered = [read_last_ghost, read_session_mark].map(|read| read(&rig.app_dir()));
         let told = ["A", "B", "C"].map(|folder| told(&rig, folder));
         let left = seats(&rig.world);
         let origin = seat_origin(&rig.world, c);
@@ -134,7 +139,15 @@ fn sleeping_ghost_boots_hidden_and_takes_the_display_with_its_boot_script() {
             named(&events, "ghost_swap_released", ["seat"]),
             [some([&c.to_string()])]
         );
-        assert!(spread, "{cause:?}: 周りへの知らせと並びの記憶 {told:?}");
+        assert!(
+            spread,
+            "{cause:?}: 周りへの知らせ {told:?}・最後に使ったゴースト {remembered:?}"
+        );
+        assert_eq!(
+            remembered.each_ref().map(Option::as_deref),
+            [Some(LINEUP); 2],
+            "{cause:?}: 最後に使ったゴーストと起動中の印の並び"
+        );
         let (a_told, c_told, want_origin): (&[&str], &[&str], _) = match cause {
             SwitchCause::GhostSwitch => (
                 &["OnBoot", "OnOtherGhostBooted"],
@@ -169,6 +182,7 @@ fn failed_boot_leaves_the_display_and_the_ghost_alone() {
         tick(&mut rig.world);
         let left = (displayed_seat(&rig.world), seats(&rig.world));
         let (talks, _) = admit_at(&rig.world, a, &start(90, "A", StartKind::WhenIdle));
+        assert!(until_idle(&rig, a));
         let a_told = told(&rig, "A");
         finish(&mut rig);
 

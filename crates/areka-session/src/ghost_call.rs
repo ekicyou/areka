@@ -90,6 +90,14 @@ impl CallPurpose {
             Self::GhostSwap => SwitchCause::GhostSwitch,
         }
     }
+
+    /// 記録に載せる操作の名前。
+    pub(crate) fn operation(self) -> &'static str {
+        match self {
+            Self::Call => "ghost_call",
+            Self::GhostSwap => "ghost_switch",
+        }
+    }
 }
 
 /// 受け付けた時点の呼ぶ側。
@@ -267,11 +275,7 @@ pub(crate) fn start_call(
             copy,
         },
     );
-    let operation = match purpose {
-        CallPurpose::Call => "ghost_call",
-        CallPurpose::GhostSwap => "ghost_switch",
-    };
-    crate::ghost_swap::drop_own_held(world, caller, operation);
+    crate::ghost_swap::drop_own_held(world, caller, purpose.operation());
     if raise_event {
         return CallVerdict::Accepted;
     }

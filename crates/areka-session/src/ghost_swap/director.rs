@@ -142,22 +142,14 @@ fn blocked(world: &World, seat: GhostSeatId) -> Option<&'static str> {
 /// 席で進んでいる、トークの完了を待つ操作。
 fn operation(world: &World, seat: GhostSeatId) -> Option<&'static str> {
     [
-        (
-            "skin_switch",
-            in_seat_map::<SkinSwitchInFlight>(world, seat).is_some(),
-        ),
-        (
-            "reload",
-            in_seat_map::<ReloadInFlight>(world, seat).is_some(),
-        ),
-        ("ghost_switch", switch_in_flight(world, seat).is_some()),
-        (
-            "ghost_call",
-            in_seat_map::<CallInFlight>(world, seat).is_some(),
-        ),
+        in_seat_map::<SkinSwitchInFlight>(world, seat).map(|_| "skin_switch"),
+        in_seat_map::<ReloadInFlight>(world, seat).map(|_| "reload"),
+        switch_in_flight(world, seat).map(|_| "ghost_switch"),
+        in_seat_map::<CallInFlight>(world, seat).map(|flight| flight.purpose.operation()),
     ]
     .into_iter()
-    .find_map(|(name, busy)| busy.then_some(name))
+    .flatten()
+    .next()
 }
 
 /// 席の窓をドラッグしているか（キャラクターの窓は控え、バルーンの窓は wintf の印で見る）。
