@@ -115,9 +115,16 @@ pub fn millis(at: TimePoint) -> u32 {
 
 /// 場面ごとの合図の列を全部積んだ台。
 pub fn bench(axes: &Axes, font: &str, scenes: &[Vec<TalkCue>]) -> Bench {
-    let mut bench = Bench::with_script(axes, font, &Script::default(), &vec![None; scenes.len()]);
-    for (scene, cues) in bench.scenes.iter_mut().zip(scenes) {
-        for c in cues {
+    let keyed: Vec<_> = scenes.iter().map(|cues| (None, cues.as_slice())).collect();
+    bench_with(axes, font, &keyed)
+}
+
+/// 現れ方のキーの値と合図の列を、場面ごとに決めた台。
+pub fn bench_with(axes: &Axes, font: &str, scenes: &[(Option<&str>, &[TalkCue])]) -> Bench {
+    let keys: Vec<_> = scenes.iter().map(|(key, _)| *key).collect();
+    let mut bench = Bench::with_script(axes, font, &Script::default(), &keys);
+    for (scene, (_, cues)) in bench.scenes.iter_mut().zip(scenes) {
+        for c in *cues {
             scene.rt.apply_cue(c);
         }
     }

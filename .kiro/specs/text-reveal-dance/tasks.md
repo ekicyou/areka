@@ -197,7 +197,7 @@
   - _Dispatch: standard — 領域の縁に掛かる見本を組む_
   - _Requirements: 4.13, 7.1, 7.2, 7.3, 7.4, 12.5_
 
-- [ ] 7.2 途中で動きが付いた回と、動いている途中の押し出しの画素を固定する
+- [x] 7.2 途中で動きが付いた回と、動いている途中の押し出しの画素を固定する
   - M3（先渡しの無い台本の途中で動きを付けた回と、最後の動きの後の回で、落ち着いた字の画素が変わらず、描かれない回も無い）が較正を赤にしてから緑
   - M4（動いている途中に押し出された行が、最後の姿のまま領域の外の分も含めて薄れる・薄れている間に進める働きの口が呼ばれても切れない・薄れが無効なら押し出しの回に消える）が較正を赤にしてから緑
   - _Dispatch: standard — 作り直しと押し出しの回を模擬時刻で組む_
@@ -285,3 +285,5 @@
 - 6.7 の較正: 余白を引かない（`answer` が `Margin::default()` を渡す）→ `balloon_text_stays_in_place_when_the_text_surface_has_a_margin`（2,826 画素）、計算で引かない → `margined_text_surface_lands_where_the_unmargined_one_does`・`margin_beyond_the_balloon_edge_is_clipped_not_a_panic` が赤。
 - 7.1 の較正（実 GPU）: 余白を 0 にする → `a_first_line_glyph_hops_out_of_the_text_region_and_is_cut_only_by_the_image`・`everything_but_a_hopping_glyph_is_cut_at_the_region_edge_like_a_talk_without_motion`、切り抜きを全部外す／薄れの組だけ外す／姿 0 の字だけ外す → 後者と `glyphs_swinging_beyond_the_text_region_are_cut_only_by_the_image`、姿の在る字も切る → 最後のもの、中身の範囲に 3 割の決め打ちを使う → 最後のものと `glyphs_swinging_far_beyond_their_lines_are_whole_and_leave_nothing_behind` が赤。
 - 7.1 で画素にしていない所: 箱の `Probe`（crate の中だけの動きなので、箱は `hop` の 2 本で見る）、区切りに分かれた行と切り抜きの組（1 行が 16,384px を越える時だけ）。
+- 7.2 の較正（実 GPU）: 作り直した回の描きを飛ばす → `settled_glyphs_keep_every_pixel_when_a_motion_joins_and_when_the_last_one_ends`、中身の範囲を行の範囲にする／動きが終わったら余白を外す → `a_line_pushed_while_moving_fades_whole_in_its_last_pose` が赤。
+- 7.2 で画素にしていない所: 新しい行と薄れている行が重なる画素（F16 の重ねが 8bit の式に乗らない）、動いている字のインクの下に在る落ち着いた字の画素。
