@@ -600,7 +600,7 @@ pub struct WindowHidden;
 ```
 
 - State model: 印あり＝隠れている／印なし＝出ている。反映は `Added<WindowHidden>`（ハンドルの在る窓）と印の外れを見る 1 つの系で、指令の列へ表示の旗だけの指令を積む。
-- 出したとき、`KeepDirectlyAbove` を持つ窓へ `ReassertZOrder` を入れる。
+- 出したとき、`KeepDirectlyAbove` を持つ窓へ `ReassertZOrder` を入れる。入れるのは、出す指令が OS に流れた後の次の回（同じ回だと、まだ見えていない窓を飛ばした並びで判断する）。窓を出す時刻は遅れない。
 - 重なりの維持の系は、組のどちらかに印が在る頼みを `SkipReason::Hidden` で落とす（指令を積まない・記録 1 件）。
 
 **Implementation Notes**

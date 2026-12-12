@@ -63,7 +63,7 @@ pub(crate) fn tristate_field(value: Option<bool>) -> String {
 impl SkipReason {
     /// 記録に載る理由語（サインオフの grep 判定語）。
     ///
-    /// 6 種が互いに異なる語であることが「理由を伴う見送り」の実質になる——
+    /// 7 種が互いに異なる語であることが「理由を伴う見送り」の実質になる——
     /// 1 語へ潰れると記録があっても理由が読めない。
     pub(crate) fn as_str(&self) -> &'static str {
         match self {
@@ -73,6 +73,7 @@ impl SkipReason {
             SkipReason::EchoOrIrrelevant => "EchoOrIrrelevant",
             SkipReason::StrategyDisabled => "StrategyDisabled",
             SkipReason::ReleasedByChain => "ReleasedByChain",
+            SkipReason::Hidden => "Hidden",
         }
     }
 }
