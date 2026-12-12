@@ -139,7 +139,7 @@
   - _Dispatch: standard — 書き出しと再生の表にまたがる_
   - _Requirements: 7.6, 8.1, 9.1_
 
-- [ ] 6. 台帳と互換の文書
+- [x] 6. 台帳と互換の文書
 - [x] 6.1 (P) 網羅台帳の行と報告を今の動きへ直す
   - `always` の行を「実装済み」へ移し、`animation*.interval`・`runonce`・`periodic,数値`・`talk,数値`・`random,数値`・`sometimes`・`rarely`・`endtalk`・`starttalk`・`yen-e` の備考の古い記述を今の動きへ直す。`endtalk`・`starttalk`・`yen-e` の状態と持ち主は変えない
   - 報告は手で直さず `cargo run -p ukadoc-survey -- report` と `report-summary` で作り直す
@@ -149,7 +149,7 @@
   - _Dispatch: mechanical — 設計が行と書き換えの中身を与える_
   - _Requirements: 9.4, 9.5_
 
-- [ ] 6.2 (P) 互換の文書に、正典が黙っている所の決めを載せる
+- [x] 6.2 (P) 互換の文書に、正典が黙っている所の決めを載せる
   - `doc/COMPAT_ARCHITECTURE.md` §8 に、語の順・組める範囲・動かさない組み合わせの記録・外形・2 つ目からの `base`・`stop` の後の入れ直し・見えない間に付け外しした部品の起点を、正典の 2 つの節の出どころと一緒に載せる
   - 同じ文書の「`bind+always` は駆動しない」「止めた `always` は面を出し直すまで止まったまま」と、消した見分けの名前の記述を直す
   - 台帳（6.1）とは別のファイルなので並べて進めてよい
