@@ -222,7 +222,7 @@
   - _Dispatch: mechanical — 書く中身を要件が決めている_
   - _Requirements: 15.1, 15.2, 15.3_
 
-- [ ] 9.2 (P) 台本の検査の見本に動きの指示を足す
+- [x] 9.2 (P) 台本の検査の見本に動きの指示を足す
   - `hop`・`swing,300`・`fade,150,hop,300` の付いた `\![text,reveal,…]` を見本に足し、「知らない命令」と答えないテストが緑
   - _Boundary: areka の mcp/check_script の見本_
   - _Depends: 2.2_
@@ -287,3 +287,4 @@
 - 7.1 で画素にしていない所: 箱の `Probe`（crate の中だけの動きなので、箱は `hop` の 2 本で見る）、区切りに分かれた行と切り抜きの組（1 行が 16,384px を越える時だけ）。
 - 7.2 の較正（実 GPU）: 作り直した回の描きを飛ばす → `settled_glyphs_keep_every_pixel_when_a_motion_joins_and_when_the_last_one_ends`、中身の範囲を行の範囲にする／動きが終わったら余白を外す → `a_line_pushed_while_moving_fades_whole_in_its_last_pose` が赤。
 - 7.2 で画素にしていない所: 新しい行と薄れている行が重なる画素（F16 の重ねが 8bit の式に乗らない）、動いている字のインクの下に在る落ち着いた字の画素。
+- 9.2 の較正: 見本の命令の名前を `reveel` に変える → `text_reveal_is_owned_by_the_text_layer_and_known` が赤。
