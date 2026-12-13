@@ -1,7 +1,6 @@
 # Implementation Plan
 
 ## 進め方の決まり（この spec の中だけ）
-- 実装を始めるとき（`/kiro-impl` を新しく起こすたび）、最初のタスクより前に `git fetch origin main` と `git merge --no-edit origin/main` で `main` を取り込む。`.kiro/steering/roadmap.md` がぶつかったら両方の行を残し、spec の数を数え直す。取り込めないぶつかりは止めて知らせる。
 - `Cargo.toml`・`Cargo.lock`・`crates/areka/src/{main.rs,taskbar_button.rs,mcp/resolve.rs}`・`areka-session` の終了の判定（`seat_closing`・`app_exit`）に触らない。依存のクレートを足さず、上流の `windows-reactor` を改造しない。触らないと組めないと分かったら止めて知らせる。
 - `crates/areka/src/menu/mod.rs` は、module の行と頭の説明の 1 行と、`register_menu_poll` の 1 行だけを足す。同じファイルへは `resident-ghost-rotation` が先に書く（枠 `Frame::GhostSwap` と並びの数）。メニューのファイルと `dist/README.txt` に書く前に、その着地を確かめて `main` を取り込み、相手の行・枠の数を固定するテスト・説明書のメニューの項目数はそのまま残す。まだ着地していなければ、重ならないタスクを先に進める。
 - 3 は、設計がまだ測っていない「右クリックを受けた時点で前面を取れるか」と「メニューの開く位置」を、メニューの結線（5）より前に実機で確かめる段。満たせなければ 5 へ進まずに止めて開発者へ戻す。4.1〜4.3 は 3 の答えで形が変わらないので、3 を待たずに進めてよい（4.4 は、席のアイコンが 3 の走りに混ざらないよう 3 の後）。
