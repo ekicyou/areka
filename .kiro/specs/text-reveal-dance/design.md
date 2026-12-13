@@ -50,7 +50,7 @@
 
 - `crates/areka-emo-text` の中: 純粋な層 → COM の層 → 結線の層の今の向きを守る。純粋な層は `windows` と `wintf::com` に触らない。
 - `crates/wintf` の今ある公開の部品だけ（`Arrangement`・`OwnSurface`・`HitTest`・`ChildOf`・`VisualDrawContent`・`DrawRangeIndependent`・`draw_bitmap` の元の矩形の引数）。wintf は変えない。
-- `crates/areka` は `src/mcp/dump_balloon.rs`（文字の面の左上の読み方 1 か所）と `src/mcp/check_script_judge_tests.rs`（見本）だけ。
+- `crates/areka` は `src/mcp/dump_balloon.rs`・`dump_balloon_overlay.rs`（文字の面の左上の読み方 1 か所）とそのテスト、 `src/mcp/check_script_judge_tests.rs`（見本）だけ。
 - `crates/tool-bindings/src/areka-emo-text.txt` へのメソッド 2 つの追加と、`bindings.rs` の作り直し（字の枠のインクの測りと、区切りをまたぐ字の継ぎ目の縁の切り替え）。
 - 触らない: `crates/areka-parsers`・`areka-runtime`・`areka-emo-present`・`areka-seriko`・`areka-placement`・`Cargo.toml`・`Cargo.lock`。
 
@@ -213,10 +213,16 @@ crates/areka-emo-text/src/
 ├── actor_margin_tests.rs
 ├── viewbox_draw_pose.rs          # COM: 字の枠・枠分け・姿を掛けた置き方・切り抜き（約 320 行）
 ├── viewbox_draw_pose_tests.rs    # crate の中の GPU のテスト（Probe を使う）
-└── actor_reveal_motion_tests.rs  # 結線の決定論テスト（門・途中の判定・口・余白の有無）
+├── viewbox_draw_pose_place_tests.rs # 姿を掛けた置き方の GPU のテスト
+├── actor_reveal_motion_tests.rs  # 結線の決定論テスト（門・途中の判定・口・余白の要否）
+├── actor_reveal_motion_margin_tests.rs # 余白の付け方・動きの有無で変わらない値
+└── actor_reveal_motion_range_tests.rs  # 行の範囲と領域の外へ出る振れの GPU のテスト
 crates/areka-emo-text/tests/
 ├── reveal_motion_pixels_test.rs       # 実 GPU: 落ち着いた後・姿 0・周りの字
-└── reveal_motion_margin_pixels_test.rs # 実 GPU: 文字の領域の外・当たり・途中の指示・押し出し
+├── reveal_motion_hop_pixels_test.rs   # 実 GPU: 跳ねの高さ・字に付くもの・ホバーの帯
+├── reveal_motion_margin_pixels_test.rs # 実 GPU: 文字の領域の外と縁
+├── reveal_motion_midway_pixels_test.rs # 実 GPU: 途中の指示・押し出し
+└── reveal_motion_pixels/mod.rs        # 上の 4 本が共有する見本と読み取り
 ```
 
 ### Modified Files
@@ -241,7 +247,7 @@ crates/areka-emo-text/tests/
 | `actor.rs`・`actor_decoration.rs` | 888・359 | `scroll_out` の型。警告の文 |
 | `lib.rs` | 663 | `src/` に足す 7 つの新しいファイル（テストを含む）を、純粋な一覧か走査の外の一覧のどちらかに載せ、数の行を合わせる |
 
-ほか: `crates/areka/src/mcp/dump_balloon.rs`（左上から余白を引く 1 か所）、`crates/areka/src/mcp/check_script_judge_tests.rs`（見本）、`doc/COMPAT_ARCHITECTURE.md`、`crates/tool-bindings/src/areka-emo-text.txt` と `crates/areka-emo-text/src/bindings.rs`。
+ほか: `crates/areka/src/mcp/dump_balloon.rs`・`dump_balloon_overlay.rs`（左上から余白を引く 1 か所）とそのテスト、`crates/areka/src/mcp/check_script_judge_tests.rs`（見本）、`doc/COMPAT_ARCHITECTURE.md`、`crates/tool-bindings/src/areka-emo-text.txt` と `crates/areka-emo-text/src/bindings.rs`。
 
 同じウェーブの他の 5 本が触るファイルとの重なりは 0（`crates/tool-bindings/src/` は別のファイル、`dump_balloon.rs` を挙げている spec は無い）。
 

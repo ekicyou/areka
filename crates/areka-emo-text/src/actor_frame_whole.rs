@@ -56,7 +56,7 @@ struct PlaceFrame<'a> {
     markers: [Option<Cow<'a, Arc<MarkerImage>>>; 2],
     render: Option<RenderFrame>,
     boxed: Option<BoxFrame>,
-    /// 薄れている途中の字があればそのフレームの時刻（薄れている間は毎フレーム提示する）。
+    /// 途中の字（薄れている字・動いている字）があればそのフレームの時刻（途中の間は毎フレーム提示する）。
     fade: Option<dola::TimePoint>,
 }
 

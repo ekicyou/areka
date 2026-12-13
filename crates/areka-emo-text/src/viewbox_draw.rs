@@ -137,9 +137,9 @@ pub struct ViewboxExecutor {
     forget_lines: bool,
     /// 文字を焼く絵の形式と DC の精度を決める合成の色空間。
     compose: ComposeMode,
-    /// このフレームの行ごとの薄れている途中の字（渡されなかったフレームは空）。
+    /// このフレームの行ごとの途中の字（渡されなかったフレームは空）。
     line_fades: Vec<crate::viewbox::LineGlyphFade>,
-    /// 薄れている途中の字のある行の焼いた絵の覚え。
+    /// 途中の字のある行の焼いた絵の覚え。
     fade_pictures: fade::FadePictures,
     /// テスト観測用: 塗りブラシを実際に作った回数。
     #[cfg(test)]
@@ -297,7 +297,7 @@ impl ViewboxExecutor {
     ///
     /// ここが台詞の切れ目（`\c` と台詞の頭の `ClearAll`）でもあるので、書体の台帳の台詞を進め
     /// （[`FontCatalog::forget_talk`]・台帳を共有する計測器も表を空にする）、ブラシと丸の印の絵の記憶を空にする
-    /// （表の寿命を 1 つの台詞のあいだに揃える）。薄れている途中の字の絵の覚えも捨てる。
+    /// （表の寿命を 1 つの台詞のあいだに揃える）。途中の字の絵の覚えも捨てる。
     pub fn request_clear(&mut self) {
         self.planner.request_clear();
         self.line_store.clear();

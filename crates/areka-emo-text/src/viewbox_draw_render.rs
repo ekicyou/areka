@@ -585,7 +585,7 @@ pub(super) struct LineDraw {
     pub(super) strokes: Vec<(RectF, Option<ID2D1Brush>)>,
     /// 塗る印（目印の字ごと・印の無い行は空）。
     pub(super) markers: Vec<MarkerPaint>,
-    /// 薄れている途中の字に差した見分けの筆（その字の無い行は空）。
+    /// 途中の字に差した見分けの筆（その字の無い行は空）。
     pub(super) marks: Vec<super::fade::FadeMark>,
     /// 見分けの筆を差して動いた字を差す前の位置へ戻すずれ（動かなかった行は空）。
     pub(super) shift: MarkShift,
