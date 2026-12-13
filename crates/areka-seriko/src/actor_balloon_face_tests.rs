@@ -236,21 +236,31 @@ fn played(
     (cmds, events)
 }
 
-/// 警告と誤りの記録を出た順に（スコープ, 頼んだ面, 出した面）で開く。面を替えた警告のほかは 0 件のはず。
-fn fell_back(events: &[CapturedEvent]) -> Vec<(&str, &str, &str)> {
+/// 警告と誤りの記録を出た順に（スコープ, 頼んだ面, 出した面）で開く。出した面は、切り替えで替えた警告
+/// だけが持ち、無い面の `\b` の警告では `None`。この 2 種のほかは 0 件のはず。
+fn warned(events: &[CapturedEvent]) -> Vec<(&str, &str, Option<&str>)> {
     events
         .iter()
         .filter(|e| e.level <= tracing::Level::WARN)
         .map(|e| {
             assert_eq!(e.level, tracing::Level::WARN, "誤りの水準は 0 件: {e:?}");
-            assert_eq!(
-                e.field_str("event"),
-                Some("balloon_switch_face_fell_back"),
-                "ほかの警告は 0 件: {e:?}"
-            );
             let field = |name| e.field(name).expect("欄が在る");
-            (field("scope"), field("missing"), field("to"))
+            match e.field_str("event") {
+                Some("balloon_switch_face_fell_back") => {
+                    (field("scope"), field("missing"), Some(field("to")))
+                }
+                Some("balloon_face_missing") => (field("scope"), field("face"), None),
+                _ => panic!("ほかの警告は 0 件のはず: {e:?}"),
+            }
         })
+        .collect()
+}
+
+/// [`warned`] のうち、切り替えで面を替えた警告だけのはずの物。
+fn fell_back(events: &[CapturedEvent]) -> Vec<(&str, &str, &str)> {
+    warned(events)
+        .into_iter()
+        .map(|(scope, missing, to)| (scope, missing, to.expect("無い面の `\\b` の警告は 0 件")))
         .collect()
 }
 
@@ -437,4 +447,222 @@ fn shell_replace_ignores_the_attached_balloon_faces() {
     assert_eq!(shows.len(), 1);
     assert_eq!(shows[0].surface_id, Some(4));
     assert_eq!(fell_back(&events), []);
+}
+
+/// 無い面の `\b` は、続けて出た在る面の表示を変えず、1 つにつき警告を 1 件残す（同じ番号の繰り返しも）。
+#[test]
+fn a_missing_face_cue_shows_nothing_and_warns_once_each() {
+    for missing in [&["9"][..], &["9", "8"], &["9", "9"]] {
+        let (cmds, events) = played(&[(0, &[0, 2])], |sink, _| {
+            sink.emit(balloon_cue("2"));
+            for key in missing {
+                sink.emit(balloon_cue(key));
+            }
+        });
+
+        assert_eq!(balloon_frames(&cmds), [("0", 2, None)]);
+        let want: Vec<_> = missing.iter().map(|face| ("0", *face, None)).collect();
+        assert_eq!(warned(&events), want);
+        for e in events.iter().filter(|e| e.level == tracing::Level::WARN) {
+            assert!(
+                e.message().contains("今のバルーンに無い面"),
+                "日本語の文: {e:?}"
+            );
+        }
+    }
+}
+
+/// 在る面をまだ知らないスコープの `\b` は、どの番号でもそのまま出し、警告しない。
+#[test]
+fn a_scope_with_unknown_faces_shows_any_requested_face_without_warning() {
+    let (cmds, events) = played(&[(0, &[0])], |sink, _| {
+        sink.emit(balloon_cue_of("1", "9"));
+    });
+    assert_eq!(balloon_frames(&cmds), [("1", 9, None)]);
+    assert_eq!(warned(&events), []);
+}
+
+/// 面 2: animation0 は `always`（101→102・周期 100）、animation1 は `runonce` で 100 ms 後に 120 を出して
+/// animation0 を止め、300 ms に 121、500 ms に 122 を出す。
+const RUNONCE_STOPS_ALWAYS: &str = "surface2\n{\n\
+    animation0.interval,always\n\
+    animation0.pattern0,overlay,101,0,0,0\n\
+    animation0.pattern1,overlay,102,50,0,0\n\
+    animation0.pattern2,overlay,101,50,0,0\n\
+    animation1.interval,runonce\n\
+    animation1.pattern0,overlay,120,100,0,0\n\
+    animation1.pattern1,stop,0\n\
+    animation1.pattern2,overlay,121,200,0,0\n\
+    animation1.pattern3,overlay,122,200,0,0\n}\n\
+    surface101\n{\n}\nsurface102\n{\n}\nsurface120\n{\n}\nsurface121\n{\n}\nsurface122\n{\n}\n";
+
+/// 再生中の `runonce` と止まった `always` の在る面で、コマの替わり目 300 をまたぐ時刻 350 に無い面を
+/// 頼んでも、その合図では指令が出ず、次からの刻みのコマは頼まない時と同じ。
+#[test]
+fn a_missing_face_cue_leaves_running_and_stopped_animations_alone() {
+    // 刻み 60・150・250 の後に `missing` を頼み、刻み 400・450・600 の指令を返す。
+    let after = |missing: Option<&str>| {
+        let mut config = cfg(AnimationTable::empty(), always_fire());
+        config.balloon_tables =
+            BTreeMap::from([(ActorKey::from("0"), table_of(RUNONCE_STOPS_ALWAYS))]);
+        let mut rig = ActorRig::with_config(config);
+        rig.send(SerikoMsg::BalloonFaces(faces(&[("0", &[0, 2])])));
+        rig.tick(at_ms(0));
+        rig.hear(balloon_cue("2"));
+        let cell = |rig: &ActorRig, anim| {
+            let pattern = rig
+                .states
+                .current_pattern(&ActorKey::from("0"), Slot::Balloon);
+            pattern.get(anim).map(|f| f.surface_id)
+        };
+        rig.tick(at_ms(60));
+        assert_eq!(cell(&rig, 0), Some(102), "前提: `always` が動いている");
+        rig.tick(at_ms(150));
+        rig.tick(at_ms(250));
+        assert_eq!(
+            (cell(&rig, 0), cell(&rig, 1)),
+            (None, Some(120)),
+            "前提: `always` は止まり `runonce` は再生中"
+        );
+        if let Some(key) = missing {
+            let cmds = rig.hear_fired(at_ms(350), balloon_cue(key));
+            assert_eq!(cmds, [], "無い面の合図では何も出ない");
+        }
+        [400, 450, 600].map(|t| rig.tick(at_ms(t)))
+    };
+
+    let untouched = after(None);
+    let seen: Vec<_> = untouched
+        .iter()
+        .flatten()
+        .map(|cmd| top_frames(pattern_of(cmd)))
+        .collect();
+    assert_eq!(seen, [[(1, 121)], [(1, 122)]], "前提: コマが進む");
+    assert_eq!(after(Some("9")), untouched);
+}
+
+/// 依頼の後に並んだ `\b[4]` は、新しいバルーンで判定される: 前のバルーンにだけ在れば除き、新しいバルーンに
+/// だけ在れば出す。
+#[test]
+fn a_cue_queued_after_the_request_is_judged_by_the_new_balloon() {
+    let (cmds, events) = played(&[(0, &[0, 2, 4]), (1, &[0, 2])], |sink, records| {
+        // 指令の記録の鍵を持つ間、seriko は最初の指令で止まる＝後の 4 通は必ず列に積まれる。
+        let held = records.lock().unwrap();
+        sink.emit(balloon_cue_of("0", "2"));
+        sink.emit(balloon_cue_of("1", "2"));
+        switch_to(sink, &[(0, &[0, 2]), (1, &[0, 2, 4])]);
+        sink.emit(fired(at_ms(1000), balloon_cue_of("0", "4")));
+        sink.emit(fired(at_ms(1000), balloon_cue_of("1", "4")));
+        drop(held);
+        sink.send_tick(at_ms(1100));
+    });
+
+    let (before, shows, after) = around_switch(&cmds);
+    assert_eq!(balloon_frames(before), [("0", 2, None), ("1", 2, None)]);
+    assert_eq!(shows, [("0", Some(2)), ("1", Some(2))]);
+    assert_eq!(
+        balloon_frames(after),
+        [("1", 4, None), ("0", 2, Some(122)), ("1", 4, Some(142))]
+    );
+    assert_eq!(warned(&events), [("0", "4", None)]);
+}
+
+/// 依頼の前に並んだ `\b[4]` は、新しいバルーンに在っても前のバルーンで判定されて除かれ、覚えた番号が
+/// 切り替えで出る。
+#[test]
+fn a_missing_cue_queued_before_the_request_is_judged_by_the_old_balloon() {
+    let (cmds, events) = played(&[(0, &[0, 2])], |sink, records| {
+        // 指令の記録の鍵を持つ間、seriko は最初の指令で止まる＝後の 2 通は必ず列に積まれる。
+        let held = records.lock().unwrap();
+        sink.emit(balloon_cue("2"));
+        sink.emit(balloon_cue("4"));
+        switch_to(sink, &[(0, &[0, 2, 4])]);
+        drop(held);
+        sink.send_tick(at_ms(1100));
+    });
+
+    let (before, shows, after) = around_switch(&cmds);
+    assert_eq!(balloon_frames(before), [("0", 2, None)]);
+    assert_eq!(shows, [("0", Some(4))]);
+    assert_eq!(balloon_frames(after), [("0", 4, Some(142))]);
+    assert_eq!(warned(&events), [("0", "4", None)]);
+}
+
+/// 切り替えで面 0 に替わった後、まだ無い `\b[4]` は面 0 のアニメーションを続けさせて警告だけを残し、
+/// 在る `\b[2]` はその面を出して、その面の定義で動かす。
+#[test]
+fn after_a_switch_missing_cues_are_refused_and_existing_ones_show() {
+    let (cmds, events) = played(&[(0, &[0, 2, 4])], |sink, _| {
+        sink.emit(balloon_cue("4"));
+        switch_to(sink, &[(0, &[0, 2])]);
+        sink.emit(fired(at_ms(1050), balloon_cue("4")));
+        sink.send_tick(at_ms(1100));
+        sink.emit(fired(at_ms(1100), balloon_cue("2")));
+        sink.send_tick(at_ms(1200));
+    });
+
+    let (_, shows, after) = around_switch(&cmds);
+    assert_eq!(shows, [("0", Some(0))]);
+    assert_eq!(
+        balloon_frames(after),
+        [("0", 0, Some(102)), ("0", 2, None), ("0", 2, Some(122))]
+    );
+    assert_eq!(warned(&events), [("0", "4", Some("0")), ("0", "4", None)]);
+}
+
+/// 在る面と無い面を続けて頼んだ後の切り替えは、頼んだ面が新しいバルーンにも無いので、前の面を出す。
+#[test]
+fn a_switch_after_a_missing_cue_falls_back_to_the_previous_face() {
+    let (cmds, events) = played(&[(0, &[0, 2, 4])], |sink, _| {
+        sink.emit(balloon_cue("2"));
+        sink.emit(balloon_cue("9"));
+        switch_to(sink, &[(0, &[0, 2])]);
+        sink.send_tick(at_ms(1100));
+    });
+
+    let (before, shows, after) = around_switch(&cmds);
+    assert_eq!(balloon_frames(before), [("0", 2, None)]);
+    assert_eq!(shows, [("0", Some(2))]);
+    assert_eq!(balloon_frames(after), [("0", 2, Some(122))]);
+    assert_eq!(warned(&events), [("0", "9", None), ("0", "9", Some("2"))]);
+}
+
+/// `\b[-1]` は続けて出ても毎回隠す指令になる。
+#[test]
+fn every_hide_cue_emits_a_hide() {
+    let (cmds, events) = played(&[(0, &[0])], |sink, _| {
+        sink.emit(balloon_cue("-1"));
+        sink.emit(balloon_cue("-1"));
+    });
+    let hide = DisplayCommand::HideBalloon {
+        scope: ActorKey::from("0"),
+    };
+    assert_eq!(cmds, [hide.clone(), hide]);
+    assert_eq!(warned(&events), []);
+}
+
+/// `\b[-1]` の後の無い面は隠れを解かない: 見せる指令は出ず、切り替えの合図には前の面が載り、その後も
+/// アニメーションの指令は出ない。
+#[test]
+fn a_missing_face_cue_after_a_hide_stays_hidden_through_a_switch() {
+    let (cmds, events) = played(&[(0, &[0, 2])], |sink, _| {
+        sink.emit(balloon_cue("2"));
+        sink.emit(balloon_cue("-1"));
+        sink.emit(balloon_cue("9"));
+        sink.send_tick(at_ms(100));
+        switch_to(sink, &[(0, &[0, 2])]);
+        sink.send_tick(at_ms(1100));
+    });
+
+    let (before, shows, after) = around_switch(&cmds);
+    let [shown, DisplayCommand::HideBalloon { .. }] = before else {
+        panic!("面 2 を出して隠すだけのはず: {before:?}");
+    };
+    assert_eq!(
+        balloon_frames(std::slice::from_ref(shown)),
+        [("0", 2, None)]
+    );
+    assert_eq!(shows, [("0", Some(2))]);
+    assert_eq!(after, [], "見せる指令もアニメーションの指令も 0 件");
+    assert_eq!(warned(&events), [("0", "9", None), ("0", "9", Some("2"))]);
 }

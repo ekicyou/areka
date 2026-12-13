@@ -1,4 +1,4 @@
-//! 差し替えの記録・差し替え後の最初の表示・窓の知らせ・面を出した後始末の腕。
+//! 差し替えと無い面の `\b` の記録・差し替え後の最初の表示・窓の知らせ・面を出した後始末の腕。
 
 use std::collections::BTreeMap;
 
@@ -44,6 +44,16 @@ pub(super) fn log_balloon_fallback(fallback: &BalloonFaceFallback) {
         missing,
         to,
         "バルーンの切替で頼んだ面が新しいバルーンに無い——在る面へ替えた"
+    );
+}
+
+/// 今のバルーンに無い面 `face` を頼んだ `\b` 1 つぶんの記録。
+pub(super) fn log_balloon_missing(scope: &ActorKey, face: u32) {
+    tracing::warn!(
+        event = "balloon_face_missing",
+        scope = %scope,
+        face,
+        "今のバルーンに無い面を `\\b` で頼まれた——表示は変えず、番号だけを次の切替のために覚えた"
     );
 }
 

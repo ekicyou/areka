@@ -14,7 +14,8 @@
 //! 一本経路を通る。状態確定から表示指令発行までは単一関数 [`emit_display`] に集約され、時間駆動ループ（`seriko-loop`）の刻みも
 //! 同じ発行点を使う。broadcast で seriko は全 cue を受け取るため、担当外
 //! （非 Shell）・純粋 Wait の受信は「正常な担当外受信」＝良性 `debug!`＋skip（action を無視し
-//! duration を honor）、名前形バルーン key（NameForm）は文字の層が読むので `debug!`＋skip、
+//! duration を honor）、名前形バルーン key（NameForm）は文字の層が読むので `debug!`＋skip、今のバルーンに
+//! 無い面の `\b` は番号だけ覚えて `warn!`＋skip、
 //! 破損入力（Unresolved/Invalid=`error!`）などが真の異常（着せ替えの腕の記録は
 //! `actor_bind.rs`）。いずれもループは継続する。停止は Close 受領・全 Sender drop の 2 経路。
 //!
@@ -400,7 +401,7 @@ impl<O: SurfaceOutput> SurfaceOutput for TalkLane<'_, O> {
 ///
 /// 真の異常——解決不能（[`SurfaceTarget::Unresolved`]）・破損バルーン数値（`Invalid`）は
 /// `error!`＋skip など（着せ替えの腕の記録は `actor_bind.rs`）。名前形バルーン key（`NameForm`）は文字の層が
-/// 読むので `debug!`＋skip。
+/// 読むので `debug!`＋skip。今のバルーンに無い面の `\b` は番号だけ覚えて `warn!`＋skip。
 /// 対して broadcast の担当外受信——非 Shell（Balloon 系）・純粋 Wait は「正常経路」ゆえ良性
 /// `debug!`＋skip（action 無視・duration honor・新ローカル遅延なし）。いずれも
 /// ループを殺さず継続する（silent failure 禁止・入力起因では panic しない）。
@@ -772,6 +773,13 @@ fn dispatch_message<O: SurfaceOutput>(
                 return ControlFlow::Continue(());
             }
         };
+        // `catch_up` より前に除く: その返す指令は、ここで戻ると誰も出さない。
+        if let SurfaceTarget::Show(id) = target
+            && states.refuse_missing_balloon(&cue.actor, id)
+        {
+            log_balloon_missing(&cue.actor, id);
+            return ControlFlow::Continue(());
+        }
         // 出来事の時刻は合図の発火時刻。そこまでの区切りを今の面で判定してから替える。
         let at = cue.fire_time;
         let caught = loop_runtime.catch_up(&cue.actor, Slot::Balloon, at, states);
@@ -894,7 +902,10 @@ pub use scope_arm::NamingDefaults;
 
 #[path = "actor_shell_arm.rs"]
 mod shell_arm;
-use shell_arm::{log_balloon_fallback, log_shell_fallback, on_stage, on_surface_shown, rebased};
+use shell_arm::{
+    log_balloon_fallback, log_balloon_missing, log_shell_fallback, on_stage, on_surface_shown,
+    rebased,
+};
 #[cfg(test)]
 #[path = "actor_balloon_face_tests.rs"]
 mod balloon_face_tests;

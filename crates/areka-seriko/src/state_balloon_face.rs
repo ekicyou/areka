@@ -27,7 +27,6 @@ pub(crate) struct BalloonFaceFallback {
     pub(crate) to: u32,
 }
 
-#[cfg_attr(not(test), expect(dead_code))]
 impl ScopeStates {
     /// 届いた集まりで前の面を選び直し（頼んだ面 → 前の面 → 面 0）、集まりを丸ごと入れ替える。
     ///
