@@ -190,7 +190,7 @@ fn unreadable_motions_keep_the_directive_and_warn_once_with_the_arguments() {
                 fade: Some(ms(80)),
                 motion: Some(Motion {
                     kind: MotionKind::Hop,
-                    length: ms(300),
+                    length: ms(200),
                 }),
             }],
             "args = {args:?}"
@@ -484,7 +484,7 @@ fn a_later_directive_replaces_the_whole_mode_and_keeps_earlier_glyphs() {
     let mut state = TextLayerState::default();
     for args in [
         &["fade", "80", "swing", "400"][..],
-        &["hop"],
+        &["hop", "300"],
         &["fade"],
         &["none"],
     ] {

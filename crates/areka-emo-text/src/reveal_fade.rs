@@ -11,8 +11,10 @@ pub const TEXT_COMMAND: &str = "text";
 pub const REVEAL_ARG: &str = "reveal";
 /// 長さを書かない `fade` のフェードの長さ。
 pub const DEFAULT_FADE: TimeSpan = TimeSpan::from_millis(150);
-/// 長さを書かない動きの長さ。
-const DEFAULT_MOTION: TimeSpan = TimeSpan::from_millis(300);
+/// 長さを書かない `hop` の長さ。
+const DEFAULT_HOP: TimeSpan = TimeSpan::from_millis(200);
+/// 長さを書かない `swing` の長さ。
+const DEFAULT_SWING: TimeSpan = TimeSpan::from_millis(300);
 
 const NAME_FADE: &str = "fade";
 const NAME_NONE: &str = "none";
@@ -39,7 +41,7 @@ pub enum RevealParseError {
 
 /// 現れ方の名前から後ろの引数（`["fade", "150", "hop"]` など）を読む。
 pub(crate) fn parse_reveal(args: &[&str]) -> Result<RevealMode, RevealParseError> {
-    let Some((at, kind)) = args
+    let Some((at, (kind, default_length))) = args
         .iter()
         .enumerate()
         .find_map(|(i, name)| Some((i, motion_kind(name)?)))
@@ -55,7 +57,7 @@ pub(crate) fn parse_reveal(args: &[&str]) -> Result<RevealMode, RevealParseError
         fade => parse_fade(fade)?,
     };
     let length = match &args[at + 1..] {
-        [] => Some(DEFAULT_MOTION),
+        [] => Some(default_length),
         [length] => parse_length(length)?,
         _ => return Err(RevealParseError::ExtraArgs),
     };
@@ -65,10 +67,11 @@ pub(crate) fn parse_reveal(args: &[&str]) -> Result<RevealMode, RevealParseError
     })
 }
 
-fn motion_kind(name: &str) -> Option<MotionKind> {
+/// 動きの種類と、長さを書かないときの長さ。
+fn motion_kind(name: &str) -> Option<(MotionKind, TimeSpan)> {
     match name {
-        NAME_HOP => Some(MotionKind::Hop),
-        NAME_SWING => Some(MotionKind::Swing),
+        NAME_HOP => Some((MotionKind::Hop, DEFAULT_HOP)),
+        NAME_SWING => Some((MotionKind::Swing, DEFAULT_SWING)),
         _ => None,
     }
 }

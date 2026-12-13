@@ -334,7 +334,7 @@ fn glyphs_swinging_far_beyond_their_lines_are_whole_and_leave_nothing_behind() {
                 let edge = (0..size.0).flat_map(|x| [(x, 0), (x, size.1 - 1)]);
                 let edge = edge.chain((0..size.1).flat_map(|y| [(0, y), (size.0 - 1, y)]));
                 assert!(!edge.into_iter().any(inked), "前提: 文字の領域に収まる");
-                let hop = (((sample.start.1 - sample.corner.1) as f32 - 0.3 * PX) * k) as u32 - 2;
+                let hop = (((sample.start.1 - sample.corner.1) as f32 - 0.15 * PX) * k) as u32 - 2;
                 far += (0..hop)
                     .flat_map(|y| (0..size.0).map(move |x| (x, y)))
                     .filter(|at| inked(*at))

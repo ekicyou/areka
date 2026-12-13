@@ -61,8 +61,8 @@ fn a_first_line_glyph_hops_out_of_the_text_region_and_is_cut_only_by_the_image()
     for axes in axes() {
         for (sample, height, beyond) in [
             ("国国", "24", false),
-            ("国国", "64", true),
-            ("😀", "64", axes.vertical),
+            ("国", "128", true),
+            ("😀", "128", axes.vertical),
         ] {
             if sample == "😀" && !support::fixture::font_is_installed(EMOJI_FONT) {
                 eprintln!("{EMOJI_FONT} がこの機械に無いので比べない");
@@ -80,7 +80,7 @@ fn a_first_line_glyph_hops_out_of_the_text_region_and_is_cut_only_by_the_image()
             rig.advance(HALF_MS);
             let sheets = sheets(&rig);
             let em: f32 = height.parse().expect("字の大きさ");
-            let d = (0.3 * em * axes.scale).round() as usize;
+            let d = (0.15 * em * axes.scale).round() as usize;
             let (wrong, outside, lost) = raised(&sheets[0], &sheets[1], d);
             let what = format!("{} {sample} {height}px", axes.name());
             println!("{what}: 領域の外 {outside}・画像の外 {lost}");
