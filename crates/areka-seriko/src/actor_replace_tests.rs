@@ -284,12 +284,15 @@ fn replace_reaching_handle_message_directly_logs_error_and_is_dropped() {
             &mut states,
             &mut loop_runtime,
             &mut out,
-            SerikoMsg::Replace(Box::new(SerikoReplace::Balloon {
-                epoch: 1,
-                at: at_ms(0),
-                balloon_tables: BTreeMap::new(),
-                keep: super::test_support::keep_both(),
-            })),
+            SerikoMsg::Replace {
+                replace: Box::new(SerikoReplace::Balloon {
+                    epoch: 1,
+                    at: at_ms(0),
+                    balloon_tables: BTreeMap::new(),
+                    keep: super::test_support::keep_both(),
+                }),
+                balloon_faces: BTreeMap::new(),
+            },
         )
     });
 

@@ -79,7 +79,13 @@ pub enum SerikoMsg {
     /// 定義の差し替えの依頼。
     ///
     /// [`spawn_seriko`] の受信の閉包が `handle_message` より先に捌く（定義を所有する殻の仕事）。
-    Replace(Box<SerikoReplace>),
+    Replace {
+        replace: Box<SerikoReplace>,
+        /// 差し替えの後のバルーンに在る面の集まり（[`SerikoMsg::BalloonFaces`] と同じ形）。
+        balloon_faces: BTreeMap<ActorKey, BTreeSet<u32>>,
+    },
+    /// 今のバルーンに在る、スコープごとの面の集まり（[`SerikoSink::send_balloon_faces`]）。
+    BalloonFaces(BTreeMap<ActorKey, BTreeSet<u32>>),
     /// 表示層からの窓の知らせ。
     ///
     /// `at` は送り手がその事実を見た時刻で、出来事の時刻になる。[`SerikoSink::send_stage`] が橋渡しする。
@@ -265,22 +271,6 @@ impl SerikoSink {
         }
     }
 
-    /// 装着の時に、判定に使う事実を入れる。
-    pub fn set_facts(&self, facts: SkinFacts) {
-        // 毒は前の持ち主の panic で、置き場そのものは壊れていない。
-        *self.facts.write().unwrap_or_else(PoisonError::into_inner) = Some(facts);
-    }
-
-    /// 定義の差し替えの依頼を inbox へ送る。
-    ///
-    /// 書き込みの鍵の中で事実を `facts` へ替えてから送る。
-    /// 受信端が消えていれば `false` を返す（呼び手が `error!` を残す）。
-    pub fn send_replace(&self, replace: SerikoReplace, facts: SkinFacts) -> bool {
-        let mut cell = self.facts.write().unwrap_or_else(PoisonError::into_inner);
-        *cell = Some(facts);
-        self.tx.send(SerikoMsg::Replace(Box::new(replace))).is_ok()
-    }
-
     /// 足したスコープのバルーンのアニメ表を inbox へ送る。受信端が消えていれば `false` を返す
     /// （呼び手が `error!` を残す）。
     pub fn send_scope_added(&self, actor: ActorKey, balloon_table: AnimationTable) -> bool {
@@ -450,7 +440,7 @@ where
                 }
                 return ControlFlow::Continue(());
             }
-            if let SerikoMsg::Replace(replace) = msg {
+            if let SerikoMsg::Replace { replace, .. } = msg {
                 let keep = match &*replace {
                     SerikoReplace::Shell { keep, .. } | SerikoReplace::Balloon { keep, .. } => {
                         keep.clone()
@@ -615,7 +605,7 @@ fn dispatch_message<O: SurfaceOutput>(
             return ControlFlow::Continue(());
         }
         // 差し替えの依頼は spawn_seriko の殻が先に捌く。ここへ届くのは殻を経ない誤配だけ。
-        SerikoMsg::Replace(replace) => {
+        SerikoMsg::Replace { replace, .. } => {
             tracing::error!(
                 ?replace,
                 "seriko: 差し替えの依頼が殻を経ずに届いたので捨てる（定義は不変）"
@@ -627,6 +617,11 @@ fn dispatch_message<O: SurfaceOutput>(
                 at = %at,
                 "seriko: 箱の表が効いた知らせが殻を経ずに届いたので捨てる（箱の材料は不変）"
             );
+            return ControlFlow::Continue(());
+        }
+        // 切り替えではないので、代わりの面を選んでも記録しない。
+        SerikoMsg::BalloonFaces(faces) => {
+            states.install_balloon_faces(faces);
             return ControlFlow::Continue(());
         }
         SerikoMsg::Stage { note, at } => {
@@ -892,6 +887,9 @@ pub use scope_arm::NamingDefaults;
 #[path = "actor_shell_arm.rs"]
 mod shell_arm;
 use shell_arm::{log_shell_fallback, on_stage, on_surface_shown, rebased};
+#[cfg(test)]
+#[path = "actor_balloon_face_tests.rs"]
+mod balloon_face_tests;
 #[cfg(test)]
 #[path = "actor_bind_loop_tests.rs"]
 mod bind_loop_tests;
