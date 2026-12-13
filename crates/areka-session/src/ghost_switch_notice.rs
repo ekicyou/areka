@@ -173,6 +173,11 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
             (BodySystems::of(world).on_steady)(world);
         }
         KanadeNotice::ChangeCancelled { reason } => {
+            // 起動の途中に入った切替が中止されると、`BootTalkEnded` は届かない。受理されなかった要求は
+            // 起動を止めないので、`BootTalkEnded` が後から届く。
+            if reason != areka_kanade::CancelReason::Rejected {
+                crate::ghost_swap::boot_ended(world, seat);
+            }
             if switch_in_flight(world, seat).is_some() {
                 end_switch(world, seat, SwitchEnd::Cancelled);
                 tracing::info!(
@@ -203,6 +208,7 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
         }
         KanadeNotice::Stopped(stopped) => on_ghost_stopped(world, seat, stopped),
         KanadeNotice::BootTalkEnded { script } => {
+            crate::ghost_swap::boot_ended(world, seat);
             crate::seat_arrival::on_boot_talk_ended(world, seat, script)
         }
         KanadeNotice::DefaultPositions { values } => {

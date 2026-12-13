@@ -49,11 +49,27 @@ pub(super) fn run_scale_notice_phase(wiring: &mut RuntimeWiring, seat: GhostSeat
     if plan.events.is_empty() {
         return;
     }
+    raise_scale_events(world, seat, plan.events);
+}
+
+fn raise_scale_events(world: &World, seat: GhostSeatId, events: Vec<ScaleEvent>) {
+    if (SessionHooks::of(world).events_withheld)(world, seat) {
+        for event in &events {
+            info!(
+                event = "ghost_swap_event_withheld",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                name = event.id,
+                "[ghost_swap] 席へのイベントを止めているので倍率の変わりのイベントを送らない（表は書いた）"
+            );
+        }
+        return;
+    }
     let kanade = match world.get_resource::<ScaleEventSeam>() {
         Some(seam) => Some(seam.0.clone()),
         None => (SessionHooks::of(world).kanade)(world, seat).cloned(),
     };
-    for event in plan.events {
+    for event in events {
         let (id, scope) = (event.id, event.scope);
         let (after, before) = (event.references[0].clone(), event.references[1].clone());
         let msg = KanadeMsg::RaiseEvent {

@@ -6,6 +6,7 @@
 
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use areka_session::ghost_seats_test_support::seat_for_test;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
@@ -683,6 +684,49 @@ fn run_between_answers_down_only_on_the_switch_to_the_held_destination() {
         _ => panic!("「降ろした」を返す"),
     }
     assert!(!marker.exists(), "窓口は展開しない");
+}
+
+/// 席を持たない注文の宛先は交代モードの入り切りで替わるが、頼んだ後に替わっても、頼んだ席の切替の
+/// 途中で「降ろした」と答える。
+#[test]
+fn toggling_the_ghost_swap_does_not_lose_the_overwrite_in_progress() {
+    let tmp = TempPath::new("desk-overwrite-ghost-swap");
+    let root = root_with_ghost(&tmp, "A");
+    let mut rig = Rig::new();
+    rig.world
+        .insert_resource(areka_session::reload::test_support::boot_context(
+            root.dir(),
+            &root,
+        ));
+    let _kanade = rig.put_ghost(root.ghost_dir("A"));
+    let answer = rig.ask_overwrite(ghost_archive(&tmp, "A"));
+    rig.drain();
+
+    let (kanade, _kanade_b) = mpsc::channel();
+    let (_notices_b, notices) = mpsc::channel();
+    let b = add_seat_for_test(
+        &mut rig.world,
+        SeatFixture {
+            name: "B".to_owned(),
+            sakura_name: String::new(),
+            ghost_dir: PathBuf::from("ghost/B"),
+            kanade,
+            notices,
+            scopes: vec![0],
+        },
+    );
+    areka_session::ghost_swap::install(&mut rig.world);
+    areka_session::ghost_swap::enter_for_test(&mut rig.world, b);
+    assert_eq!(order_seat(&rig.world), Some(b), "注文の宛先は B へ替わった");
+    rig.drain();
+    run_overwrite_between(&mut rig.world);
+
+    match answer.try_recv() {
+        Ok(Some(OverwriteAnswer::Down { running, .. })) => {
+            assert_eq!(running, Some(root.ghost_dir("A")));
+        }
+        _ => panic!("「降ろした」を返す"),
+    }
 }
 
 /// 窓口が忙しいか: 実行中・待ち行列・預かった上書きのどれかで真、どれも無ければ偽。

@@ -10,6 +10,7 @@ pub mod transition_diag;
 /// 帯の働き（窓の印・帯の指令の列・常に手前の帯を書く唯一の所）。
 mod window_band;
 mod window_handle;
+mod window_hidden;
 mod window_pos;
 pub(crate) mod window_system;
 /// 鎖の受け口・帳簿・差分の純判断・後押しの選定・記録の唯一の出口。
@@ -32,6 +33,7 @@ pub use components::*;
 pub use dpi::*;
 pub use window_band::*;
 pub use window_handle::*;
+pub use window_hidden::*;
 pub use window_pos::*;
 pub use zorder_chain::*;
 pub use zorder_chain_apply::*;

@@ -31,6 +31,7 @@ fn all_families() -> Vec<PersistKey> {
         PersistKey::LastShell,
         PersistKey::LastRunning,
         PersistKey::BasewareRoots,
+        PersistKey::GhostSwapMode,
         PersistKey::WindowAdjacent { scope: 1 },
     ]
 }
@@ -76,6 +77,7 @@ fn canonical_key_exact_strings() {
         "areka.last.shell",
         "areka.last.running",
         "areka.baseware.roots",
+        "areka.ghost_swap.mode",
         "areka.window.scope(1).adjacent",
     ];
     let names: Vec<String> = all_families()

@@ -3,16 +3,20 @@
 //! 本物の窓を作るテストは、作った直後に `ShowWindow(SW_HIDE)` で隠してから確かめる。
 
 use super::*;
+use crate::api::is_window_visible;
 use crate::ecs::types::Point;
 use crate::ecs::window::window_system::create_windows;
+use crate::ecs::window::{apply_window_hidden, flush_window_pos_commands};
 use crate::ecs::world::EcsWorldSelfRef;
+use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
 use bevy_ecs::system::RunSystemOnce;
 use log_capture_kit::count_levels;
 use std::rc::Rc;
 use windows_core::w;
 
-use crate::bindings::{CreateWindowExW, DestroyWindow, GetWindowRect, RECT, SW_HIDE, WS_POPUP};
-use crate::{WindowExStyleFlags, WindowStyleFlags};
+use crate::bindings::{
+    CreateWindowExW, DestroyWindow, GetWindowRect, RECT, SW_HIDE, WS_POPUP, WS_VISIBLE,
+};
 
 fn shared_world() -> Rc<RefCell<EcsWorld>> {
     Rc::new(RefCell::new(EcsWorld::new()))
@@ -187,4 +191,76 @@ fn missing_registry_logs_one_error() {
         "その場で作った登録簿に入る"
     );
     assert_eq!(counts.error, 1);
+}
+
+/// 見えるスタイルを持つ窓を作る。`hidden` なら隠す印を付けてから作る。
+fn create_visible_style_window(world: &mut World, hidden: bool) -> Entity {
+    let shared = shared_world();
+    world.insert_non_send(WindowRegistry::<LibWindow<WndState>>::new());
+    let pos = WindowPos {
+        position: Some(Point { x: 123, y: 77 }),
+        ..Default::default()
+    };
+    let (window, mut style, pos) = popup("Hidden", None, pos);
+    style.style = WindowStyleFlags(WS_POPUP | WS_VISIBLE as u32);
+    let entity = world.spawn((window, style, pos)).id();
+    if hidden {
+        world.entity_mut(entity).insert(WindowHidden);
+    }
+    EcsWindowFactory::create_window(world, entity, Rc::downgrade(&shared));
+    entity
+}
+
+fn hwnd_of(world: &World, entity: Entity) -> HWND {
+    world.get::<WindowHandle>(entity).expect("handle").hwnd()
+}
+
+/// 隠す印の無い窓は作った時点で見え、印の付いた窓は見えない。
+#[test]
+fn only_the_marked_window_is_created_invisible() {
+    let mut plain = World::new();
+    let shown = create_visible_style_window(&mut plain, false);
+    let was_visible = is_window_visible(hwnd_of(&plain, shown));
+    hide(&plain, shown);
+    assert!(was_visible, "印の無い窓は今までどおり見える");
+
+    let mut marked = World::new();
+    let hidden = create_visible_style_window(&mut marked, true);
+    assert!(!is_window_visible(hwnd_of(&marked, hidden)));
+}
+
+/// 隠して作った本物の窓は、印を外すと同じ矩形で見え、付け直すと隠れる。
+#[test]
+fn toggling_the_marker_shows_and_hides_the_window_in_place() {
+    let mut world = World::new();
+    let entity = create_visible_style_window(&mut world, true);
+    let hwnd = hwnd_of(&world, entity);
+    let rect = || {
+        let mut rect = RECT::default();
+        // SAFETY: 生きた自分の窓の矩形を、スタックの RECT へ書かせるだけ。
+        unsafe { GetWindowRect(hwnd, &mut rect) }
+            .ok()
+            .expect("GetWindowRect");
+        (rect.left, rect.top, rect.right, rect.bottom)
+    };
+    let created_at = rect();
+    let mut schedule = Schedule::default();
+    // 指令の列はスレッドごとなので、流すこのスレッドで系を回す。
+    schedule.set_executor(SingleThreadedExecutor::new());
+    schedule.add_systems(apply_window_hidden);
+    schedule.run(&mut world);
+    flush_window_pos_commands();
+
+    world.entity_mut(entity).remove::<WindowHidden>();
+    schedule.run(&mut world);
+    flush_window_pos_commands();
+    let (shown, shown_at) = (is_window_visible(hwnd), rect());
+
+    world.entity_mut(entity).insert(WindowHidden);
+    schedule.run(&mut world);
+    flush_window_pos_commands();
+
+    assert!(shown, "印を外すと見える");
+    assert_eq!(shown_at, created_at, "位置も大きさも変えない");
+    assert!(!is_window_visible(hwnd), "付け直すと隠れる");
 }

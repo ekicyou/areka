@@ -1,4 +1,4 @@
-//! talk 授受契約の物理正本クレート（[`TalkId`] / [`StartTalk`] / [`TalkDone`] / [`TalkEndReason`]
+//! talk 授受契約の物理正本クレート（[`TalkId`] / [`StartTalk`] / [`StartKind`] / [`TalkDone`] / [`TalkEndReason`]
 //! ／[`TalkCommand`] / [`ChoiceWaiting`]）。
 //!
 //! kanade（③運行）と sakura（④再生）の間で交わす talk 起動〜完了契約の唯一の物理定義。
@@ -22,6 +22,16 @@ pub use origin::{ScriptOrigin, SecurityLevel, SenderHead, SenderType, SenderWord
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TalkId(pub u64);
 
+/// 再生の開始の種類（決めるのは kanade・再生の層は運ぶだけで解釈しない）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StartKind {
+    /// 再生中のトークが在れば置き換える。
+    #[default]
+    Replacing,
+    /// 話していないときにだけ始める（置き換えない出どころの返事・1 体の中の待ちの列の先頭）。
+    WhenIdle,
+}
+
 /// talk 起動要求（kanade → dispatcher → sakura）。reply を同梱しない。
 ///
 /// `origin` は台本 1 つの出どころと実効のレベル。kanade が送った後は誰も書き換えず、
@@ -36,10 +46,11 @@ pub struct StartTalk {
     pub origin: ScriptOrigin,
     pub strict: bool,
     pub meta: TalkMeta,
+    pub kind: StartKind,
 }
 
 impl StartTalk {
-    /// 出どころはゴースト自身・strict は偽の従来形コンストラクタ。
+    /// 出どころはゴースト自身・strict は偽・種類は「置き換える」の従来形コンストラクタ。
     pub fn new(talk_id: TalkId, script: impl Into<String>) -> Self {
         Self {
             talk_id,
@@ -47,6 +58,7 @@ impl StartTalk {
             origin: ScriptOrigin::GHOST,
             strict: false,
             meta: TalkMeta::default(),
+            kind: StartKind::default(),
         }
     }
 }

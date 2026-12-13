@@ -104,12 +104,14 @@ pub fn writes_app_scope(world: &World, seat: Option<GhostSeatId>) -> bool {
         .is_none_or(GhostSeatOrigin::writes_app_scope)
 }
 
-/// 席を持たない注文の宛先（残っている席のうち最も先に起きた席・由来を問わない）。
+/// 席を持たない注文の宛先（交代モードの表示中の席 → 残っている席のうち最も先に起きた席・由来を問わない）。
 pub fn orderless_target_seat(world: &World) -> Option<GhostSeatId> {
-    world
-        .get_resource::<GhostSeatIndex>()?
-        .in_boot_order()
-        .next()
+    crate::ghost_swap::displayed_seat(world).or_else(|| {
+        world
+            .get_resource::<GhostSeatIndex>()?
+            .in_boot_order()
+            .next()
+    })
 }
 
 /// App スコープの記憶の書き手の席（記憶を書く席のうち最も先に起きた席・検査用の入口の席は除く）。
@@ -244,6 +246,7 @@ pub(crate) fn put_session(world: &mut World, seat: GhostSeatId, mut session: Gho
     }
     crate::body_systems::bind_seat_wiring(world, seat);
     crate::switch_seat::bind_pending_switch_lines(world, seat);
+    crate::ghost_swap::gate::bind_pending(world, seat);
     if !world.contains_non_send::<GhostSeats>() {
         world.insert_non_send(GhostSeats::default());
     }
@@ -290,6 +293,7 @@ pub(crate) fn install(world: &mut World) {
     forgetters.register(crate::body_systems::forget_body_seat);
     forgetters.register(crate::seat_closing::forget_closing_seat);
     forgetters.register(crate::seat_arrival::forget_arrival);
+    forgetters.register(crate::ghost_swap::handover::forget_seat);
     world.init_resource::<crate::seat_closing::SeatClosing>();
 }
 
