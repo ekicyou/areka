@@ -91,6 +91,7 @@
 
 ## Implementation Notes
 
-- **直さずに残した稀な競合（範囲の外・起票の要否は完了の棚卸で決める）**: 切り替えの確定と同じフレームの、取り出しの相の後から確定までの短い間に `\p[2]\b[4]` が割り込むと、スコープ 2 の絵の面と `num` がずれうる（⑴ 既に作成待ちなら、先に出た面 4 の指令が取り消しの後に預かられ、絵が面 4・`num` が面 0。⑵ 名指しがまだ線の上なら、表だけが面 4 を覚え続ける）。次に在る面を `\b` で頼めば揃う。コードを読んでの見立てで、再現はしていない。防ぐには切り替えの相と預かりの仕組みに手が要る（`crates/areka-runtime/src/frame/scope_add.rs` の `cancel_pending`）。
-- **範囲の外**: `cargo test -p areka-runtime` のとき、`sample-ghost-kit: cleanup failed`（`target\nar-samples\work` の古いフォルダの片付けがアクセス拒否・os error 5）が出る。テストは落ちない。原因は調べていない。
-- **合流の注意**: `shell-balloon-scale-setting` も `areka-runtime` の `lib.rs` と `frame/scope_add.rs` の別の所を触る。後に着地する側が、両方の直しが残っているのを確かめる。
+- **完了時の棚卸**: その場で解決 0 件・申し送り 1 件（`shell-hover-animation` の brief へ、seriko の受け箱の形と `actor.rs` の行数）・起票 0 件。
+- **範囲の外と裁定済みの稀な競合**（requirements.md の Out of scope「切り替えで捨てるスコープへ切り替えの途中に `\b[ID]` が出た後」に当たるので直さず、起票もしない）: 切り替えの確定と同じフレームの、取り出しの相の後から確定までの短い間に `\p[2]\b[4]` が割り込むと、スコープ 2 の絵の面と `num` がずれうる。次に在る面を `\b` で頼めば揃う。コードを読んでの見立てで、再現はしていない（`crates/areka-runtime/src/frame/scope_add.rs` の `cancel_pending`）。
+- **`sample-ghost-kit: cleanup failed` の出力**: 後始末の失敗は次の走行が回収する作りで、完了時には `target\nar-samples\work` に残りは 0 件だった。直す物は無い。
+- **合流の注意**: `shell-balloon-scale-setting` も `areka-runtime` の `lib.rs` と `frame/scope_add.rs` の別の所を触る。本 spec の側の直しは `wire_tests.rs` と `frame/scope_delta_tests.rs` のテストが守る（落ちれば赤になる）。
