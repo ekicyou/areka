@@ -113,3 +113,10 @@ SHIORI を通す形には、トークの最中に動かせないという穴が�
 - 「条件が成り立つ間だけ動く」は `bind` の組み合わせで作ってある: 再生の表の印 `needs_bind`・`LoopAnimation::dressed`、成り立った時刻の控え `BindOn`（`trigger.rs`）、始め直しの後始末 `renew_dressed`（`looper_bind.rs`）、部品の門 `gate`（`parts_drop.rs`）。hover の成り立ちを同じ所へ足すか、別の控えにするかが設計の論点になる。
 - 先の 1 回は印 `once_first` で、`runonce` が別の語とつながったときだけ立つ（`bind+runonce` は立たず、引き金が `Runonce`）。
 - 参照先: `completed/seriko-interval-combinations/design.md` の「読む所」「再生の表」「着せ替えの時刻」の節。
+
+## 申し送り（balloon-switch-missing-face より）
+
+- seriko の受け箱 `SerikoMsg` に `BalloonFaces`（今のバルーンに在る面の集まり）が加わり、`Replace` は `{ replace, balloon_faces }` の形になった。送り口 `set_facts`・`send_replace`・`send_balloon_faces` は `actor_scope.rs` に在る。
+- `\b[ID]` は、今のバルーンに無い面なら時計を進める前に除かれ（動いているアニメーションに触らない）、`\b[-1]` は毎回 `HideBalloon` を出す。
+- `actor.rs` は 965 行（上限 1,000 行）。知らせの腕を足すなら、中身は外のファイルに置く。
+- 参照: `.kiro/specs/completed/balloon-switch-missing-face/design.md` の「面の集まりの知らせ」「無い面の `\b[ID]` が乱さないもの」。

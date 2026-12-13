@@ -306,9 +306,9 @@ fn apply_balloon_hide_transition_from_shown() {
     assert_eq!(states.balloon.get(&scope), Some(&ScopeState::Hidden));
 }
 
-/// 冪等な再非表示: 既に Hidden な状態への Hide は Unchanged（再発行しない）。
+/// 続けて隠す: 既に Hidden でも Hide のたびに HideBalloon を発行する。
 #[test]
-fn apply_balloon_hide_when_already_hidden_is_unchanged() {
+fn apply_balloon_hide_when_already_hidden_emits_again() {
     let mut states = fresh_states();
     let scope = ActorKey::from("0");
 
@@ -320,7 +320,9 @@ fn apply_balloon_hide_when_already_hidden_is_unchanged() {
 
     assert_eq!(
         states.apply_balloon(&scope, SurfaceTarget::Hide),
-        ApplyOutcome::Unchanged
+        ApplyOutcome::Changed(DisplayCommand::HideBalloon {
+            scope: scope.clone(),
+        })
     );
     assert_eq!(states.balloon.get(&scope), Some(&ScopeState::Hidden));
 }
@@ -347,9 +349,9 @@ fn apply_balloon_recovery_from_hidden_to_shown() {
     assert_eq!(states.balloon.get(&scope), Some(&ScopeState::Shown(6)));
 }
 
-/// 未知 scope への Hide は「変化」とみなし HideBalloon を 1 度発行、以後は保持。
+/// 未知 scope への Hide も、続けての Hide も、そのたびに HideBalloon を発行する。
 #[test]
-fn apply_balloon_hide_on_unknown_scope_emits_once_then_holds() {
+fn apply_balloon_hide_on_unknown_scope_emits_every_time() {
     let mut states = fresh_states();
     let scope = ActorKey::from("3");
 
@@ -362,10 +364,7 @@ fn apply_balloon_hide_on_unknown_scope_emits_once_then_holds() {
     );
     assert_eq!(states.balloon.get(&scope), Some(&ScopeState::Hidden));
 
-    assert_eq!(
-        states.apply_balloon(&scope, SurfaceTarget::Hide),
-        ApplyOutcome::Unchanged
-    );
+    assert_eq!(states.apply_balloon(&scope, SurfaceTarget::Hide), first);
 }
 
 /// Unresolved は no-op（防御・正規経路は actor が手前で skip）: 状態不変・発行なし。

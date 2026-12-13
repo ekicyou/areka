@@ -22,6 +22,11 @@ pub(crate) fn seated_sink(world: &World, _: GhostSeatId) -> Option<&SerikoSink> 
     world.get_resource::<TestSeriko>().map(|t| &t.0)
 }
 
+/// 呼び手が立てた seriko の受け口を、[`seated_sink`] が返すように World へ据える。
+pub(crate) fn seat_sink(world: &mut World, sink: SerikoSink) {
+    world.insert_resource(TestSeriko(sink));
+}
+
 /// World に据えた、別名も着せ替えも空の seriko。
 pub(crate) struct SeatedSeriko {
     pub sink: SerikoSink,
@@ -41,7 +46,7 @@ impl SeatedSeriko {
             config,
             out,
         );
-        world.insert_resource(TestSeriko(sink.clone()));
+        seat_sink(world, sink.clone());
         Self {
             sink,
             actor,

@@ -1,5 +1,6 @@
 use super::*;
 use crate::sample_test_support::{emo2_balloon_root, emo2_root};
+use dola::cue::{CueCommand, CueSink, TalkCue};
 use log_capture_kit::{ExpectField, capture, expect_one};
 use temp_path_kit::TempPath;
 
@@ -91,6 +92,73 @@ fn wire_runtime_falls_back_to_unwired_on_missing_ghost_root() {
     assert!(
         outcome.seriko.is_none(),
         "不成立時は seriko アクターを起こさない（None）"
+    );
+}
+
+/// 実行系を起こす時点で、起動のスコープの面の集まりはもう seriko に届いている: 起動の関数が流した
+/// 無い面の `\b` に警告が 1 件残り、在る面の `\b` には残らない。
+#[test]
+fn boot_balloon_faces_reach_seriko_before_the_first_script() {
+    /// `\b[0]\b[99]` を流し、seriko が捌き終えて受け口を閉じるまで待ってから失敗で返す。
+    fn script_then_fail(
+        _: &mut World,
+        _: RuntimeInputs,
+        sources: &CueSinkSources,
+        _: Sender<KanadeNotice>,
+        _: Option<&str>,
+    ) -> Result<areka_ghost::GhostRuntime, GhostBootError> {
+        let mut sink = sources.surface.clone();
+        for key in ["0", "99"] {
+            sink.emit(TalkCue::scheduled(
+                dola::TimePoint::ZERO,
+                dola::TimeSpan::ZERO,
+                ActorKey::from("0"),
+                CueCommand::BalloonSurface { key: key.into() },
+                dola::TimeSpan::ZERO,
+            ));
+        }
+        while sink.close().is_ok() {
+            std::thread::yield_now();
+        }
+        Err(GhostBootError::Mount(MountError::StartPointMissing {
+            expected: PathBuf::new(),
+        }))
+    }
+
+    let inputs = RuntimeInputs {
+        ghost_root: emo2_root(),
+        balloon_root: emo2_balloon_root(),
+        shiori: ShioriWiring::Helper {
+            helper_dir: PathBuf::from("helper"),
+        },
+        ticker: TickerMode::Disabled,
+        app_profile_dir: None,
+        boot_origin: BootOrigin::Plain,
+    };
+    let (outcome, events) = capture(|| {
+        wire_runtime(
+            &mut World::new(),
+            inputs,
+            &[0, 1],
+            AuthorDpi::DEFAULT,
+            None,
+            std::sync::mpsc::channel().0,
+            None,
+            &DefaultSurfaces::builtin(),
+            script_then_fail,
+        )
+    });
+
+    assert!(!outcome.wired);
+    let missing: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("balloon_face_missing"))
+        .map(|e| (e.level, e.field("scope"), e.field("face")))
+        .collect();
+    assert_eq!(
+        missing,
+        [(tracing::Level::WARN, Some("0"), Some("99"))],
+        "無い面の警告はちょうど 1 件"
     );
 }
 

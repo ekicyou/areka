@@ -54,3 +54,7 @@ impl CueSink for BalloonFaceCueSink {
 #[cfg(test)]
 #[path = "balloon_face_cue_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "balloon_face_agreement_tests.rs"]
+mod agreement_tests;

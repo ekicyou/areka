@@ -8,7 +8,7 @@ use crate::consumer_ledger::test_support::{broken_custom_cue, carrier_cue};
 use dola::cue::ActorKey;
 use log_capture_kit::capture;
 
-fn props() -> FaceProps {
+pub(super) fn props() -> FaceProps {
     FaceProps {
         validwidth: 10,
         validwidth_initial: 9,

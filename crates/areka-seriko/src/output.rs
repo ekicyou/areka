@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 /// - [`DisplayCommand::ShowBalloon`]：あるバルーンスコープの面が表示面へ確定した。
 ///   シェルの [`DisplayCommand::Show`] と異なり `binds` を持たない（バルーンに着せ替えは
 ///   無い＝adapter 側で `PresentCommand::ShowSurface{binds: BindSet::default()}` を組む）。
-/// - [`DisplayCommand::HideBalloon`]: あるバルーンスコープが非表示へ遷移した（`\b[-1]` 相当）。
+/// - [`DisplayCommand::HideBalloon`]: あるバルーンスコープがバルーンを隠す（`\b[-1]` 相当。既に隠れていても出る）。
 ///
 /// `ActorKey`（`String` 内包）・`u32`・`BindSet`（`Vec<u32>` 内包）はいずれも `Send` ゆえ、
 /// `DisplayCommand` は自動的に `Send`（test の `_assert_send` でコンパイル時固定）。
