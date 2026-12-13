@@ -219,6 +219,36 @@ fn ready_ghost_fills_in_until_the_booting_target_is_ready() {
     }
 }
 
+/// 起動の途中の相手を待つ間に出すのは、先に起きたゴーストより、待ち行列の先頭の持ち主が先。
+#[test]
+fn owner_of_the_first_waiting_script_fills_in_before_an_earlier_ghost() {
+    let (mut board, [shown, earlier, waiting]) = board_on();
+    let booting = board.enroll();
+    let _ = board.bind(booting, crate::seat_roster::tests::seats(4)[3]);
+    assert_eq!(board.admit(waiting, &idle(1), at_ms(0)), hold(1));
+    assert_eq!(
+        board.request_handover(booting, SwitchCause::GhostCall),
+        Ok(None)
+    );
+    let _ = board.vacate(board.seat_of(shown).expect("席"));
+
+    assert_eq!(
+        board.fill_vacancy([earlier, waiting, booting], at_ms(0)),
+        Turn::Switch {
+            from: None,
+            to: waiting,
+            release: None,
+            cause: SwitchCause::Vacancy,
+        }
+    );
+    assert_eq!(board.waiting().len(), 1);
+    board.booted(booting);
+    assert_eq!(
+        board.take_turn(at_ms(0)),
+        reserved(Some(waiting), booting, None)
+    );
+}
+
 /// 起動の途中の相手のほかに出せるゴーストが居なければ、相手をそのまま出して予約を済ませる。
 #[test]
 fn booting_target_fills_the_vacancy_when_nobody_else_can() {
