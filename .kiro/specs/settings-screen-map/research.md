@@ -314,3 +314,4 @@
 - **音の大きさ**: ゴーストごとの項目として「後で持つ」に足す。Windows の音量は areka 全体にしか効かない。置く項目は 30、「後で持つ」は 24 になる。
 - **ページの名前**: 「更新」。追加に当たる操作はメニューだけにある。
 - **areka の新しい版の知らせ**: 後で持つ。確かめて知らせるだけで、更新そのものは winget に任せる。GitHub の公開の口 `https://api.github.com/repos/ekicyou/areka/releases/latest` は、ログイン無しで最新の版（下書きと試しの版を除く）の名前とページの URL を返す（2026-12-13 に `v0.3.0` を確かめた）。同じ IP から 1 時間に 60 回まで。winget に載るのはリリースの数時間後なので、知らせが先に出る。
+- **正典の ID**: 読み替えるのは用事のはっきり重なる 5 個（`ghost2`・`display`・`talk`・`network2`・`developer`）だけ。`\![open,configurationdialog]` は Materia・SSP・CROW・Ninix が受ける命令だが、ID の 15 個は SSP の画面の区切りそのものなので、迷うものは読み替えず、省略と同じに扱う。
