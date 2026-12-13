@@ -1,4 +1,4 @@
-//! 動く絵の子の鍵と、`always` の見分け・経過 0 の求め方。
+//! 動く絵の子の鍵と、経過 0 の求め方。
 //!
 //! `NestReport::from_world` の振り分けは `_` の腕で「無い番号」に落ちるので、`ElementKind::Film`
 //! の扱いを書き漏らしてもコンパイラは教えない。ここを檻にする。
@@ -9,11 +9,9 @@
 use std::path::Path;
 
 use areka_emo_atlas::{AtlasTable, MemoryDecoder, SetId};
-use areka_parsers::shell::{ElementPath, Interval, parse};
+use areka_parsers::shell::{ElementPath, parse};
 
-use super::{
-    ElementKind, FilmId, NestTable, SurfaceParts, element_kind, is_always_interval, rest_index,
-};
+use super::{ElementKind, FilmId, NestTable, SurfaceParts, element_kind, rest_index};
 use crate::bind::BindSet;
 use crate::normalized::SurfaceMaster;
 use crate::pattern::PatternState;
@@ -22,29 +20,6 @@ use crate::plan_test_support::{
     visible_parts_of,
 };
 use crate::world::{EmoWorld, SurfaceIndex};
-
-fn other(s: &str) -> Interval {
-    Interval::Other(s.into())
-}
-
-/// `always` の単独・小文字の完全一致だけが真。
-#[test]
-fn only_exact_lowercase_always_is_always() {
-    assert!(is_always_interval(&other("always")));
-    for s in [
-        "bind+always",
-        "always+bind",
-        "Always",
-        "always ",
-        " always",
-        "",
-    ] {
-        assert!(!is_always_interval(&other(s)), "{s:?} は always ではない");
-    }
-    assert!(!is_always_interval(&Interval::Bind));
-    assert!(!is_always_interval(&Interval::Random { k: 2 }));
-    assert!(!is_always_interval(&Interval::BindRandom { k: 2 }));
-}
 
 /// 経過 0 のコマ＝待ち時間の累積が 0 の最後の番号。先頭から待つなら無い。
 #[test]
@@ -92,7 +67,16 @@ const BASE: &str = "shell";
 
 /// 見える部品と見える子（着せ替えは無し）。
 fn visible(table: &NestTable, top: u32, pattern: &PatternState) -> (Vec<u32>, Vec<FilmId>) {
-    let parts = visible_parts_of(table, top, &BindSet::default(), pattern);
+    visible_with(table, top, &BindSet::default(), pattern)
+}
+
+fn visible_with(
+    table: &NestTable,
+    top: u32,
+    binds: &BindSet,
+    pattern: &PatternState,
+) -> (Vec<u32>, Vec<FilmId>) {
+    let parts = visible_parts_of(table, top, binds, pattern);
     let mut films = vec![FilmId(u32::MAX)]; // 先に空にすることも確かめる。
     table.visible_films(top, &parts, &mut films);
     (parts, films)
@@ -150,8 +134,8 @@ fn films_of(atlas: &AtlasTable, rels: &[&str]) -> Vec<FilmId> {
 
 /// 検体の各サーフェスを一番上にしたとき（コマの欄は空＝全部が経過 0）の見える部品と
 /// 見える子。子は一番上（0・1・3）にも部品（0 の element4 が置く 20 の rgb.webp）にも数える。
-/// 経過 0 の先は、待ち 0 で始まる `always` の 10 だけ（0・20 の `always` は先頭から待つので無い・
-/// 11 の `bind+always` は `always` ではない）。
+/// 経過 0 の先は、待ち 0 で始まる `always` の 10 だけ（0・20 の `always` と 11 の `bind+always` は
+/// 先頭から待つので無い）。
 #[test]
 fn fixture_visible_parts_and_films_at_rest() {
     let (world, atlas) = fixture_world();
@@ -241,8 +225,16 @@ fn fixture_rows_for_films_only_and_always_rest_only() {
         table.parts(0).map(|p| p.films.clone()),
         Some(films_of(&atlas, &["rgb.apng", "alpha.webp"]))
     );
+    // 11 の `bind+always` は先頭から待つので経過 0 の先は無く、着せ替えに従う番号だけが載る。
+    assert_eq!(
+        table.parts(11),
+        Some(&SurfaceParts {
+            gated_bind_ids: vec![0],
+            ..Default::default()
+        })
+    );
     // 動く絵も入れ子も always の経過 0 の先も無い番号は載らない。
-    for id in [2, 11, 30, 31] {
+    for id in [2, 30, 31] {
         assert_eq!(table.parts(id), None, "面 {id}");
     }
 }
@@ -348,7 +340,8 @@ fn walk_patterns(world: &EmoWorld) -> Vec<(&'static str, PatternState)> {
     rows
 }
 
-/// 合成がたどったサーフェスと子の集合＝`visible_parts`＋`visible_films` の答え。
+/// 合成がたどったサーフェスと子の集合＝`visible_parts`＋`visible_films` の答え。着せ替え 0 の有効・無効の
+/// 両方で比べる（検体の 11 と、足した 12 の `bind+always`。12 は待ち 0 で始まるので経過 0 の先を持つ）。
 #[test]
 fn compose_walk_equals_visible_parts_and_films() {
     let marker = format!(
@@ -356,6 +349,12 @@ fn compose_walk_equals_visible_parts_and_films() {
 surface{MARKER}
 {{
 element0,overlay,marker.png,0,0
+}}
+surface12
+{{
+element0,overlay,body.png,0,0
+animation0.interval,bind+always
+animation0.pattern0,overlay,20,0,0,0
 }}
 "
     );
@@ -365,17 +364,24 @@ element0,overlay,marker.png,0,0
     let films: Vec<FilmId> = world.film_sheets().map(|s| s.id).collect();
     assert_eq!(films.len(), 4, "検体の動く絵は 4 つ");
     let (mut seen, mut unseen) = ([0; 2], [0; 2]);
-    for (name, pattern) in walk_patterns(&world) {
+    let cases = [BindSet::default(), BindSet::from_ids([0])]
+        .into_iter()
+        .flat_map(|binds| {
+            walk_patterns(&world)
+                .into_iter()
+                .map(move |(name, pattern)| (name, pattern, binds.clone()))
+        });
+    for (name, pattern, binds) in cases {
         for &top in &ids {
-            let base = ops(&world, &atlas, top, &BindSet::default(), &pattern);
-            let (parts, visible_films) = visible(&table, top, &pattern);
+            let base = ops(&world, &atlas, top, &binds, &pattern);
+            let (parts, visible_films) = visible_with(&table, top, &binds, &pattern);
             let at = format!(
-                "欄 {name}・一番上 {top}・見える部品 {parts:?}・見える子 {visible_films:?}"
+                "欄 {name}・着せ替え {binds:?}・一番上 {top}・見える部品 {parts:?}・見える子 {visible_films:?}"
             );
             for &x in &ids {
                 let mut marked = pattern.clone();
                 marked.set_part(x, MARK_ANIM, frame(MARKER, 0, 0));
-                let walked = ops(&world, &atlas, top, &BindSet::default(), &marked) != base;
+                let walked = ops(&world, &atlas, top, &binds, &marked) != base;
                 let listed = parts.binary_search(&x).is_ok();
                 assert_eq!(walked, listed, "{at}・部品 {x}");
                 if listed { seen[0] += 1 } else { unseen[0] += 1 }
@@ -384,7 +390,7 @@ element0,overlay,marker.png,0,0
                 let walked = world.film_sheet(f).unwrap().frames.iter().any(|&p| {
                     let mut marked = pattern.clone();
                     marked.set_film(f, p);
-                    ops(&world, &atlas, top, &BindSet::default(), &marked) != base
+                    ops(&world, &atlas, top, &binds, &marked) != base
                 });
                 let listed = visible_films.binary_search(&f).is_ok();
                 assert_eq!(walked, listed, "{at}・子 {f:?}");

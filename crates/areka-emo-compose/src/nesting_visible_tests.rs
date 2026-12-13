@@ -213,7 +213,7 @@ element0,overlay,eye.png,0,0
         Some(&SurfaceParts {
             children: vec![],
             bind_targets: vec![],
-            bind_random_ids: vec![7],
+            gated_bind_ids: vec![7],
             ..Default::default()
         })
     );
@@ -726,11 +726,7 @@ fn inactive_bind_random_frames_change_neither_ops_nor_parts() {
                         let Some(parts) = case.table.parts(s) else {
                             continue;
                         };
-                        for &b in parts
-                            .bind_random_ids
-                            .iter()
-                            .filter(|&&b| !binds.contains(b))
-                        {
+                        for &b in parts.gated_bind_ids.iter().filter(|&&b| !binds.contains(b)) {
                             let mut added = pattern.clone();
                             added.set_part(s, b, frame(MARKER, 0, 0));
                             if s == top {

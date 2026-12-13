@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use areka_emo_compose::BindSet;
 
 use super::test_support::{cell, note_balloon, shell_runtime, started, switch};
-use super::tests::{always_fire, cfg, counting_rng, pattern_of};
+use super::tests::{always_fire, cfg, counting_rng, pattern_of, shown_shell};
 use super::*;
 use crate::resolve::SurfaceTarget;
 use crate::state::BindApplyOutcome;
@@ -85,6 +85,70 @@ fn runonce_plays_once_from_the_event_time_on_first_show() {
         "2 回目は鳴らない（鳴らしてすぐ捨てる再生も無い）"
     );
     assert_eq!(probe.lock().unwrap().calls, 0, "3 語は乱数を引かない");
+}
+
+/// 先の 1 回をつないだ周期と抽選: 面に入った時刻に 1 回ずつ始まり、抽選はその再生中は乱数を引かず、終わって
+/// から引く。周期は入った時刻から数えた境目で鳴る。記録は始めた語で残る。
+#[test]
+fn first_start_then_the_joined_word_on_the_top_surface() {
+    let (rng, probe) = counting_rng(&[1, 0]);
+    let text = "surface0\n{\n\
+        animation0.interval,runonce+random,5\n\
+        animation0.pattern0,overlay,301,0,0,0\n\
+        animation0.pattern1,overlay,-1,1500,0,0\n\
+        animation1.interval,runonce+periodic,2\n\
+        animation1.pattern0,overlay,401,0,0,0\n\
+        animation1.pattern1,overlay,-1,100,0,0\n}\n\
+        surface301\n{\n}\nsurface401\n{\n}\n";
+    let mut rt = LoopRuntime::new(cfg(table_of(text), rng));
+    let mut states = empty_states();
+    let both = |rt: &LoopRuntime| [0, 1].map(|id| started(rt, Slot::Shell, id));
+    let logs = capture_logs(|| {
+        rt.on_tick(at_ms(100), &mut states);
+        switch(&mut rt, &mut states, SurfaceTarget::Show(0), at_ms(130)).expect("Show");
+        assert_eq!(both(&rt), [Some(at_ms(130)); 2], "面に入った時刻");
+
+        rt.on_tick(at_ms(1010), &mut states);
+        assert_eq!(both(&rt), [Some(at_ms(130)), None]);
+        assert_eq!(probe.lock().unwrap().calls, 0, "再生中は引かない");
+
+        rt.on_tick(at_ms(2010), &mut states);
+        assert_eq!(both(&rt), [None, None], "抽選は外れ");
+        rt.on_tick(at_ms(2150), &mut states);
+        assert_eq!(both(&rt), [None, Some(at_ms(2130))], "周期は入った時刻から");
+        rt.on_tick(at_ms(3010), &mut states);
+        assert_eq!(both(&rt), [Some(at_ms(3010)), None], "抽選は当たり");
+    });
+    assert_eq!(probe.lock().unwrap().calls, 2);
+    assert_eq!(count(&logs, "trigger runonce を鳴らした"), 2, "{logs:#?}");
+    assert_eq!(count(&logs, "trigger periodic を鳴らした"), 1, "{logs:#?}");
+}
+
+/// 一番上が先の 1 回をつないだ抽選だけの面（ほかに 3 語は無い）。
+const ONLY_FIRST_THEN_RANDOM: &str = "surface0\n{\n\
+    animation0.interval,runonce+random,5\n\
+    animation0.pattern0,overlay,301,0,0,0\n\
+    animation0.pattern1,overlay,-1,300,0,0\n}\n\
+    surface301\n{\n}\n";
+
+/// 先の 1 回をつないだ抽選だけの面でも、面に入った時刻に始まる。
+#[test]
+fn first_start_before_a_lottery_fires_without_any_other_trigger_word() {
+    let (mut rt, mut states) = shell_runtime(ONLY_FIRST_THEN_RANDOM);
+    rt.on_tick(at_ms(100), &mut states);
+    switch(&mut rt, &mut states, SurfaceTarget::Show(0), at_ms(130)).expect("Show");
+    assert_eq!(started(&rt, Slot::Shell, 0), Some(at_ms(130)));
+}
+
+/// 面の切り替えの評価を通らずに出ている面では、最初の刻みが先の 1 回を始める（抽選は引かない）。
+#[test]
+fn first_start_before_a_lottery_is_judged_by_a_tick() {
+    let (rng, probe) = counting_rng(&[]);
+    let mut rt = LoopRuntime::new(cfg(table_of(ONLY_FIRST_THEN_RANDOM), rng));
+    let (mut states, _) = shown_shell(0);
+    rt.on_tick(at_ms(1050), &mut states);
+    assert_eq!(started(&rt, Slot::Shell, 0), Some(at_ms(1050)));
+    assert_eq!(probe.lock().unwrap().calls, 0);
 }
 
 /// 同じ面の再指定と、着せ替えだけの変化では `runonce` は鳴らない。
