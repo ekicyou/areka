@@ -94,8 +94,8 @@ unsafe impl Send for ExpectedOrder {}
 unsafe impl Sync for ExpectedOrder {}
 
 /// 重なりの再断行の一時要求（one-shot）。本番で挿すのは `establish_owner_links`
-/// （owner を張った巡の初期隣接の確定）だけで、再表示の口と z の変化の検知は
-/// 挿す側が無い（下記）。維持系が消費し、適用→検証の完了で remove する。
+/// （owner を張った巡の初期隣接の確定）と `apply_window_hidden`（隠した窓を出した次の巡）で、
+/// z の変化の検知は挿す側が無い（下記）。維持系が消費し、適用→検証の完了で remove する。
 ///
 /// 段階は `pending_verify` が表す——`None` は「挿入済み・未適用」、`Some(_)` は
 /// 「適用済みで実測検証待ち」。検証を次巡へ遅らせるのは、適用（`SetWindowPosCommand`）の
@@ -104,14 +104,12 @@ unsafe impl Sync for ExpectedOrder {}
 ///
 /// 他クレートからも挿せるよう公開到達性を持つ（今は挿す呼び手が無い）。
 ///
-/// # 再表示の口——決定論的テストのみで受け入れる
+/// # 再表示の口
 ///
-/// 非表示から表示へ戻った窓を隣へ戻す経路は、**決定論的テストによる判断
-/// ロジックの検証をもって受け入れる**。実機での重なりの確認は行わない——areka の
-/// 表示の切り替えはこの要求を挿さず、発火経路が存在しないためである。
+/// 隠す印 [`WindowHidden`](super::WindowHidden) を外して出した窓の組には、`apply_window_hidden` が
+/// この要求を挿す。印の付いている間の要求は [`SkipReason::Hidden`] で落ちる。固定するテストは次のとおり。
 ///
-/// 受け入れの根拠となる決定論的テストは 2 本立てである。
-///
+/// - 隠れている間は落ち、出した後に頼み直されて直ること: `zorder_pair_maintain_hidden_tests.rs`
 /// - 別クレートからこの要求を実体へ付けられること（公開到達性）:
 ///   areka-placement 側 `spawn_zorder_pair_wiring_tests.rs` の `use wintf::ecs::{...}` と
 ///   `request_was_consumed`（公開エクスポート面の import が組め、付いた要求を読めること）
@@ -239,6 +237,9 @@ pub(crate) enum SkipReason {
     /// 望む鎖が組の 2 枚を連続させないため、結び目を外している（組の系は触れない）。
     /// [`decide_pair_fix`] はこの理由を返さない——判断の表は変えない。
     ReleasedByChain,
+    /// 組のどちらかに隠す印（[`WindowHidden`](super::WindowHidden)）が付いている（出した後に
+    /// 頼み直される）。[`decide_pair_fix`] はこの理由を返さない。
+    Hidden,
 }
 
 /// 是正判断の入力。実測値は呼出側（維持系）が同一巡で採取したものを渡す。
@@ -827,11 +828,11 @@ pub(crate) fn log_sink_observed(
 /// フィールド非公開の包み）で返せば構造保証になるが、採らない。判断関数の署名
 /// `fn decide_pair_fix(obs: &PairObservation) -> PairFixDecision` を、診断語彙の都合で
 /// 変えるのは、変更の理由と場所が食い違う。規約側で守り、逸脱はテスト
-/// （見送り 6 種が理由つきで記録されること）とレビューで検出する。
+/// （見送り 7 種が理由つきで記録されること）とレビューで検出する。
 ///
 /// 確立系（[`establish_owner_links`](super::establish_owner_links)）も見送りをここへ通す
 /// ——確立は [`decide_pair_fix`] を経由しない判断だが、**見送りの記録語彙は 1 つ**であり、
-/// 理由も [`SkipReason`] の 6 種で尽きるため、入口を分けない（鎖のための見送り
+/// 理由も [`SkipReason`] の 7 種で尽きるため、入口を分けない（鎖のための見送り
 /// [`SkipReason::ReleasedByChain`] も組の系の 3 つの system がここへ通す）。
 pub(crate) fn record_decision(
     entity: Entity,

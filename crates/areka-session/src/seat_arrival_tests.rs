@@ -200,6 +200,35 @@ fn no_hit(scope: u32, _x: i64, _y: i64) -> HitRegion {
 }
 
 #[test]
+fn a_seat_booted_for_a_swap_tells_everyone_else_that_it_booted() {
+    let (mut world, seats) = world_with(&["A", "B", "C"]);
+    put_in_seat_map(&mut world, seats[2].id, ArrivalPending::Booted);
+    assert!(!is_call_booting(&world, seats[2].id));
+
+    boot_talk_ended(&mut world, seats[2].id, Some("hello"));
+
+    let refs = arrived_refs(&face_of("C"), Some("hello"));
+    let told = vec![("OnOtherGhostBooted".into(), refs)];
+    assert_eq!(got(&seats[0]), told);
+    assert_eq!(got(&seats[1]), told);
+    assert!(got(&seats[2]).is_empty());
+}
+
+#[test]
+fn a_seat_booted_for_a_swap_drops_its_record_when_it_is_rebooted_or_forgotten() {
+    let (mut world, seats) = world_with(&["A", "B"]);
+    put_in_seat_map(&mut world, seats[1].id, ArrivalPending::Booted);
+    let (_, events) = capture(|| on_seat_booted(&mut world, seats[1].id, None));
+    assert_eq!(count_event(&events, "arrival_dropped"), 1);
+    boot_talk_ended(&mut world, seats[1].id, None);
+    assert!(got(&seats[0]).is_empty());
+
+    let (_, _, events) = forget_with_arrival(ArrivalPending::Booted);
+    assert_eq!(count_event(&events, "arrival_dropped"), 1);
+    assert_eq!(count_event(&events, "ghost_call_failed"), 0);
+}
+
+#[test]
 fn a_changed_seat_tells_the_others_with_both_faces() {
     let (mut world, seats) = world_with(&["A", "B", "C"]);
     let prev = face_of("P");

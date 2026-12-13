@@ -41,7 +41,9 @@ pub struct TalkHandle {
 
 // ── kanade との授受（正本=areka-talk・re-export） ──
 
-pub use areka_talk::{ChoiceWaiting, StartTalk, TalkCommand, TalkDone, TalkEndReason, TalkId};
+pub use areka_talk::{
+    ChoiceWaiting, StartKind, StartTalk, TalkCommand, TalkDone, TalkEndReason, TalkId,
+};
 
 // 出どころの語彙（正本=areka-talk・受け口の areka が直接の依存なしで使う）。
 pub use areka_talk::{ScriptOrigin, SecurityLevel, SstpKind};

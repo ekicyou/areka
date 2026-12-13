@@ -48,7 +48,7 @@ pub use bind::BindSet;
 pub use composed::ComposedSurface;
 pub use nesting::{
     ElementKind, FilmId, NestEdge, NestIssue, NestReport, NestTable, PartKey, SurfaceParts,
-    element_kind, is_always_interval, rest_index,
+    element_kind, rest_index,
 };
 pub use normalized::{NormalizedElement, SurfaceMaster, Transform};
 pub use pattern::{Cell, ImportFrame, PatternFrame, PatternState};
@@ -214,6 +214,10 @@ mod golden_tests;
 
 #[cfg(test)]
 mod composer_tests;
+
+// interval の `+` の組み合わせ（静止の絵・外形・`base`）。
+#[cfg(test)]
+mod combination_tests;
 
 #[cfg(test)]
 mod surface_keys_tests;

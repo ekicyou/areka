@@ -93,6 +93,8 @@ pub(crate) fn child_animations(world: &EmoWorld) -> BTreeMap<ImportKey, LoopAnim
                         lap: LapLength::Fixed(period),
                         laps: None,
                     },
+                    needs_bind: false,
+                    once_first: false,
                     frames,
                 },
             ))

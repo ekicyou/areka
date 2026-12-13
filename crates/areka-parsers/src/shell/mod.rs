@@ -18,6 +18,12 @@ mod lexer_tests;
 
 mod decode;
 
+// interval の欄の読み（単独の語と `+` の組み合わせ）。
+mod interval;
+
+#[cfg(test)]
+mod interval_combination_tests;
+
 // 旧 SERIKO 1.x の書式の見分けと写し・新旧の行と版の宣言の控え。
 mod legacy;
 
@@ -100,9 +106,10 @@ pub use element_method_words::{BLEND_ELEMENT_WORDS, D2D_ELEMENT_WORDS};
 pub use element_options::ElementClip;
 pub use model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
-    CollisionName, CollisionRegion, CollisionShape, DeclaredVersion, DefRef, DrawMethod, Element,
-    ElementOptionFault, ElementOptions, ElementPath, Interval, Pattern, PatternWait, Shell,
-    ShellIssue, SortOrder, SourceLine, Surface, SurfaceAlias, SurfaceAppend,
+    CollisionName, CollisionRegion, CollisionShape, CombinationFault, CombinedInterval,
+    DeclaredVersion, DefRef, DrawMethod, Element, ElementOptionFault, ElementOptions, ElementPath,
+    Interval, Pattern, PatternWait, RefusedCombination, Shell, ShellIssue, SortOrder, SourceLine,
+    Surface, SurfaceAlias, SurfaceAppend,
 };
 pub use parse::{ShellText, parse, parse_all};
 pub use pattern_word::{PatternWord, canonical_method_name, pattern_word, same_canonical};

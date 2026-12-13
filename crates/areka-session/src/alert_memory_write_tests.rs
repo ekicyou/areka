@@ -93,6 +93,7 @@ fn remembered_text_covers_every_key() {
         (PersistKey::LastBalloon, "最後に使ったバルーン"),
         (PersistKey::LastShell, "最後に使ったシェル"),
         (PersistKey::BasewareRoots, "置き場の並び"),
+        (PersistKey::GhostSwapMode, "交代モードの入り切り"),
         (
             PersistKey::WindowPos {
                 scope: 0,

@@ -100,6 +100,7 @@ fn group_of(frame: Frame) -> u8 {
     match frame {
         Frame::Ghost
         | Frame::CallGhost
+        | Frame::GhostSwap
         | Frame::Shell
         | Frame::Balloon
         | Frame::ResetPosition

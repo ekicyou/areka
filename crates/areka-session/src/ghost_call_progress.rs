@@ -19,9 +19,10 @@ use wintf::ecs::pointer::dispatch_pointer_events;
 
 use crate::boot_resolve::pick_index;
 use crate::exit_wait::{self, WorkGate};
-use crate::ghost_call::{CallGap, CallInFlight, CallRequest, request_ghost_call_with};
+use crate::ghost_call::{CallGap, CallInFlight, CallPurpose, CallRequest, request_ghost_call_with};
 use crate::ghost_seat_extra::{ExtraSeatRefusal, boot_extra_seat_with};
 use crate::ghost_session::{GhostSeatOrigin, GhostSeats};
+use crate::ghost_swap::handover;
 use crate::ghost_switch::GhostSpec;
 use crate::seat_arrival::ArrivalPending;
 use crate::seat_closing::is_closing;
@@ -89,15 +90,19 @@ pub(crate) fn advance(
     world: &mut World,
     caller: GhostSeatId,
 ) -> Option<Result<GhostSeatId, &'static str>> {
-    let closing = is_closing(world, caller);
+    let purpose = in_seat_map::<CallInFlight>(world, caller)?.purpose;
+    let cancel = match purpose {
+        _ if is_closing(world, caller) => Some("closing"),
+        CallPurpose::Call => None,
+        CallPurpose::GhostSwap => handover::cannot_hand_over(world, caller),
+    };
     let has_session = world
         .get_non_send::<GhostSeats>()
         .is_some_and(|seats| seats.get(caller).is_some());
     let flight = in_seat_map_mut::<CallInFlight>(world, caller)?;
-    let step = if closing {
-        Step::Cancel("closing")
-    } else {
-        step(flight, has_session)
+    let step = match cancel {
+        Some(reason) => Step::Cancel(reason),
+        None => step(flight, has_session),
     };
     match step {
         Step::Wait => None,
@@ -157,44 +162,50 @@ fn boot(
     flight: CallInFlight,
     dir: PathBuf,
 ) -> Result<GhostSeatId, &'static str> {
-    let script = match flight.gap {
-        CallGap::Done { script } => script,
-        CallGap::NotRaised | CallGap::Waiting(_) => None,
+    let purpose = flight.purpose;
+    let (seat_origin, boot_origin, arrival) = match purpose {
+        CallPurpose::Call => {
+            let script = match flight.gap {
+                CallGap::Done { script } => script,
+                CallGap::NotRaised | CallGap::Waiting(_) => None,
+            };
+            let from = ChangedFrom {
+                sakura_name: flight.caller.sakura_name,
+                script: script.unwrap_or_default(),
+                name: flight.caller.name,
+                dir: std::path::absolute(&flight.caller.dir)
+                    .unwrap_or(flight.caller.dir)
+                    .display()
+                    .to_string(),
+            };
+            let arrival = ArrivalPending::Called {
+                caller,
+                caller_folder: flight.caller.folder,
+            };
+            (GhostSeatOrigin::Called, BootOrigin::Called(from), arrival)
+        }
+        CallPurpose::GhostSwap => (
+            GhostSeatOrigin::Startup,
+            BootOrigin::Plain,
+            ArrivalPending::Booted,
+        ),
     };
-    let from = ChangedFrom {
-        sakura_name: flight.caller.sakura_name,
-        script: script.unwrap_or_default(),
-        name: flight.caller.name,
-        dir: std::path::absolute(&flight.caller.dir)
-            .unwrap_or(flight.caller.dir)
-            .display()
-            .to_string(),
-    };
-    match boot_extra_seat_with(
-        world,
-        &dir,
-        GhostSeatOrigin::Called,
-        BootOrigin::Called(from),
-    ) {
+    match boot_extra_seat_with(world, &dir, seat_origin, boot_origin) {
         Ok(seat) => {
-            put_in_seat_map(
-                world,
-                seat,
-                ArrivalPending::Called {
-                    caller,
-                    caller_folder: flight.caller.folder,
-                },
-            );
+            put_in_seat_map(world, seat, arrival);
             tracing::info!(
                 event = "ghost_call_booted",
                 caller = %caller,
                 ghost = seat_ghost_name(world, caller),
                 to = %flight.target.name,
+                purpose = ?purpose,
                 origin = flight.origin.as_ref_str(),
                 seat = %seat,
                 dir = %dir.display(),
                 "呼ばれたゴーストを起こした"
             );
+            // 断りは予約の口が記録する（交代モードでなければ、呼ばれたゴーストは並んで出る）。
+            let _ = handover::to_running(world, caller, seat, purpose.cause());
             Ok(seat)
         }
         Err(refusal) => {
@@ -209,6 +220,7 @@ fn boot(
                 caller = %caller,
                 ghost = seat_ghost_name(world, caller),
                 to = %flight.target.name,
+                purpose = ?purpose,
                 dir = %dir.display(),
                 reason,
                 "呼ばれたゴーストを起こせなかった（席を残さない・既定へ戻さない）"
@@ -230,6 +242,17 @@ fn cancelled(world: &World, caller: GhostSeatId, flight: &CallInFlight, reason: 
             origin = flight.origin.as_ref_str(),
             reason,
             "OnGhostCalling を送れなかったので呼び出しを取りやめる"
+        );
+    } else if flight.purpose == CallPurpose::GhostSwap {
+        tracing::warn!(
+            event = "ghost_call_cancelled",
+            caller = %caller,
+            ghost,
+            to = %to,
+            purpose = ?flight.purpose,
+            origin = flight.origin.as_ref_str(),
+            reason,
+            "切り替え先を起こす前に、切り替えを続けられなくなったので取りやめる"
         );
     } else {
         tracing::warn!(
@@ -266,6 +289,7 @@ fn dropped(caller: GhostSeatId, flight: &CallInFlight, reason: &'static str) {
         caller = %caller,
         ghost = %flight.caller.name,
         to = %flight.target.name,
+        purpose = ?flight.purpose,
         reason,
         "呼び出しの控えを捨てた（呼ばない）"
     );

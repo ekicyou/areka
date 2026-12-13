@@ -12,8 +12,9 @@
 //   ⑷ 起動の途中（定常の前）は継ぎ目でなく本物の kanade へ届き、`raise_event_not_steady` で捨てられ、
 //      表は書かれている。
 //   ⑸ 継ぎ目も置き場のゴーストも無いときは送れず、表は書かれたまま警告が 1 件残る。
+//   ⑹ 席へのイベントを止めているときは知らせ 0 件で記録が 1 件残り、表は書かれる。
 //
-// 送り先は ⑴〜⑶ が継ぎ目（`ScaleEventSeam`）、⑷ が置き場のゴーストの本物の kanade、⑸ は送り先なし。
+// 送り先は ⑴〜⑶ と ⑹ が継ぎ目（`ScaleEventSeam`）、⑷ が置き場のゴーストの本物の kanade、⑸ は送り先なし。
 // =============================================================================
 
 use areka_emo_compose::{BindSet, PatternState};
@@ -21,6 +22,7 @@ use areka_kanade::{KanadeConfig, KanadeMsg};
 use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 
 use areka_runtime::scope_scale::scaling_text;
+use areka_runtime::session_hooks::SessionHooks;
 use areka_runtime::target_map::{TargetWindow, shell_target};
 
 use super::super::scale_notice::ScaleEventSeam;
@@ -294,4 +296,31 @@ fn notice_without_kanade_warns_once_and_keeps_the_table_written() {
         "送れない記録は警告の段"
     );
     assert_eq!(count_event(&events, "scale_event_raised"), 0);
+}
+
+/// ⑹ 席へのイベントを止めているときは、送らずに記録を 1 件残し、表は書く。
+#[test]
+fn withheld_seat_gets_no_notice_but_the_table_is_written() {
+    let mut cage = Cage::new(144);
+    let rx = cage.seam();
+    cage.boot_and_show_shell();
+    let hooks = *cage.world.resource::<SessionHooks>();
+    cage.world.insert_resource(SessionHooks {
+        events_withheld: |_, _| true,
+        ..hooks
+    });
+    cage.set_shell_dpi(192);
+    let ((), events) = capture(|| cage.frame());
+    assert_eq!(
+        cage.shell_scaling().as_deref(),
+        Some("200,200"),
+        "送らなくても表は書かれている"
+    );
+    assert_eq!(notices(&rx), vec![], "止めている席へは知らせない");
+    assert_eq!(
+        count_event(&events, "ghost_swap_event_withheld"),
+        1,
+        "送らなかった記録が 1 件: {events:?}"
+    );
+    assert_eq!(count_event(&events, "scale_event_not_sent"), 0);
 }

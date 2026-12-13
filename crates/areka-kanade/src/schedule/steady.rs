@@ -793,8 +793,11 @@ fn on_reply(
                 // origin は応答の出所（動的化）。pump なら "OnSecondChange"、マウスなら
                 // 当該マウスイベント名がそのまま ActiveTalk のラベルに載る。script は起動値の
                 // 保持（`OnChoiceTimeout` Ref0 の供給源。新しい情報源を作らない）。
-                let (talk_id, start) =
+                let (talk_id, mut start) =
                     super::start_talk(&mut state, origin, script, ScriptOrigin::GHOST);
+                if let Action::StartTalk(start) = &mut start {
+                    start.kind = super::start_kind::of_reply(origin);
+                }
                 tracing::info!(target: "kanade", event = "steady_talk", talk_id = talk_id.0, origin = origin, "応答にスクリプト——再生起動");
                 (state, vec![start])
             }
