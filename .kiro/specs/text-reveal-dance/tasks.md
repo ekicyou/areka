@@ -288,3 +288,4 @@
 - 7.2 の較正（実 GPU）: 作り直した回の描きを飛ばす → `settled_glyphs_keep_every_pixel_when_a_motion_joins_and_when_the_last_one_ends`、中身の範囲を行の範囲にする／動きが終わったら余白を外す → `a_line_pushed_while_moving_fades_whole_in_its_last_pose` が赤。
 - 7.2 で画素にしていない所: 新しい行と薄れている行が重なる画素（F16 の重ねが 8bit の式に乗らない）、動いている字のインクの下に在る落ち着いた字の画素。
 - 9.2 の較正: 見本の命令の名前を `reveel` に変える → `text_reveal_is_owned_by_the_text_layer_and_known` が赤。
+- 8 の測り（`research.md` §10.7）: 3 回目（両方の机）で、CPU 時間の最大は 14.1＝2.5ms・14.2＝5.4ms・14.3＝8.8ms。実時間の最大は 23.4・24.4・43.4ms で、優先度を高くした回だけなら 2.5・3.8・8.0ms（ほかのプロセスの横取りが原因で、描き方の直しでは縮まない）。絵の使い回しは入れていない。**要件 14.4 の数え方は実時間なので、CPU 時間での判定を認めるかは開発者の裁定待ち。認められるまで 8 に印を付けない。**
