@@ -40,8 +40,8 @@ fn zero_length_is_zero_pose() {
 }
 
 #[test]
-fn hop_peaks_at_three_tenths_and_is_monotone_on_each_half() {
-    assert!((at_p(MotionKind::Hop, 4).dy + 0.3).abs() < 1e-6);
+fn hop_peaks_at_fifteen_hundredths_and_is_monotone_on_each_half() {
+    assert!((at_p(MotionKind::Hop, 4).dy + 0.15).abs() < 1e-6);
     let dys: Vec<f32> = (1..LEN)
         .step_by(20)
         .map(|e| at(MotionKind::Hop, e).dy)

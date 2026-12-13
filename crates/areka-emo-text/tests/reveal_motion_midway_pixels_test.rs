@@ -185,7 +185,7 @@ const SCROLL_OUT: &str = "none\ntext_scroll_out,fade,400";
 fn pushing(vertical: bool) -> Stage {
     let mut stage = Stage::default();
     stage.add(true, 0.0, |s| {
-        start_back(s, vertical, 4);
+        start_back(s, vertical, 6);
         s.tag(&["underline", "1"]);
         s.text("国😀");
         s.tag(&["default"]);

@@ -112,7 +112,7 @@ fn moving_glyphs_leave_every_other_pixel_alone() {
             scenes.extend([pair(NONE, motion), pair(HIDDEN, motion)]);
         }
         let mut bench = bench(&case.axes, font, &scenes);
-        let reach = (0.3 * FONT_PX * case.axes.scale).ceil() as usize + 1;
+        let reach = (0.15 * FONT_PX * case.axes.scale).ceil() as usize + 1;
         for t in std::iter::once(home).chain(midway).chain([settled]) {
             bench.advance(t);
             let regions = text_regions(&bench);

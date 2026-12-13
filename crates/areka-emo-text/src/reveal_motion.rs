@@ -37,7 +37,7 @@ pub(crate) fn pose(motion: Motion, elapsed: TimeSpan) -> Pose {
     let wave = (4.0 * std::f32::consts::PI * p).sin();
     match motion.kind {
         MotionKind::Hop => Pose {
-            dy: -0.3 * arch,
+            dy: -0.15 * arch,
             ..Pose::default()
         },
         MotionKind::Swing => Pose {

@@ -121,20 +121,20 @@ fn a_motion_without_a_fade_is_opaque_from_the_reveal_time() {
 fn motions_are_read_alone_or_after_a_fade() {
     use MotionKind::{Hop, Swing};
     let table: &[(&[&str], RevealMode)] = &[
-        (&["hop"], motion(Hop, 300)),
+        (&["hop"], motion(Hop, 200)),
         (&["swing"], motion(Swing, 300)),
         (&["hop", "400"], motion(Hop, 400)),
         (&["swing", "1"], motion(Swing, 1)),
         (&["hop", "4294967295"], motion(Hop, u32::MAX)),
-        (&["fade", "hop"], fade_and_motion(150, Hop, 300)),
-        (&["fade", "80", "hop"], fade_and_motion(80, Hop, 300)),
+        (&["fade", "hop"], fade_and_motion(150, Hop, 200)),
+        (&["fade", "80", "hop"], fade_and_motion(80, Hop, 200)),
         (&["fade", "hop", "400"], fade_and_motion(150, Hop, 400)),
         (
             &["fade", "80", "swing", "400"],
             fade_and_motion(80, Swing, 400),
         ),
         (&["hop", "0"], RevealMode::default()),
-        (&["fade", "0", "hop"], motion(Hop, 300)),
+        (&["fade", "0", "hop"], motion(Hop, 200)),
         (&["fade", "80", "hop", "0"], fade(ms(80))),
         (&["fade", "0", "swing", "0"], RevealMode::default()),
     ];
