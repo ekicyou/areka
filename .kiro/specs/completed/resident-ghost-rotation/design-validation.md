@@ -1,6 +1,6 @@
 # 設計レビュー: resident-ghost-rotation
 
-対象: `.kiro/specs/resident-ghost-rotation/design.md`（要件は `requirements.md`）。
+対象: `.kiro/specs/completed/resident-ghost-rotation/design.md`（要件は `requirements.md`）。
 設計の引用ではなく、今の作業ツリーのコードを読んで確かめた。
 
 ## 総評
