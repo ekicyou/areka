@@ -346,7 +346,7 @@ pub(crate) fn on_ghost_os_close(world: &mut World, entity: Entity) {
 /// タスクバー用の窓への OS の閉鎖要求（「ウィンドウを閉じる」・`taskkill`・「タスクの終了」）の受け手。
 ///
 /// 席の表の先頭（[`lead_seat`](crate::ghost_seats_shutdown::lead_seat)）をスコープ 0 で
-/// [`request_close_all`](crate::seat_closing::request_close_all) へ渡し、全部の席を別れの台詞つきで閉じる。
+/// [`request_close_all`](crate::seat_closing::request_close_all) へ渡し、全部の席を閉じる。
 /// 席が 1 つも無ければ [`quit_app`] で直ちに閉じる。**窓は消さない**。
 pub fn on_taskbar_close(world: &mut World, _entity: Entity) {
     let Some(seat) = crate::ghost_seats_shutdown::lead_seat(world) else {

@@ -139,7 +139,7 @@ pub const MSG_ALL: &[&str] = &[MSG_DPICHANGED, MSG_WINDOWPOSCHANGED, MSG_DISPLAY
 // ---------------------------------------------------------------------------
 //
 // 配置経路語彙（`PlacementRoute`）は areka-placement が定義し、wintf は `&'static str` として
-// 受け取るだけである（依存方向 wintf ← areka-placement）。以下の 2 語は表示基盤自身が積む書込の
+// 受け取るだけである（依存方向 wintf ← areka-placement）。以下の語は表示基盤自身が積む書込の
 // 出所であり、areka-placement の経路語彙とは交わらない。定義元をここ 1 箇所にするのは、積み上げ元
 // （`zorder_pair_maintain`／`graphics::systems::window_pos`）と判定側が同じ語を見るためである。
 
@@ -147,9 +147,11 @@ pub const MSG_ALL: &[&str] = &[MSG_DPICHANGED, MSG_WINDOWPOSCHANGED, MSG_DISPLAY
 pub const ORIGIN_ZORDER_PAIR: &str = "zorder-pair";
 /// 汎用の位置反映（`graphics::systems::window_pos::apply_window_pos_changes`）が積む書込。
 pub const ORIGIN_WINDOW_POS: &str = "window-pos";
+/// 窓を隠す印の反映（`window_hidden::apply_window_hidden`）が積む表示の旗だけの書込。
+pub const ORIGIN_WINDOW_HIDDEN: &str = "window-hidden";
 /// OS 提案位置を採ったときの同期書込（`window_proc/window_pos.rs` の `WM_DPICHANGED`）。
 ///
-/// 上 2 語と違い、この経路は**キューへ積まない**——受理の内側で直に撃つ（経路 A）。
+/// 上の語と違い、この経路は**キューへ積まない**——受理の内側で直に撃つ（経路 A）。
 /// `stage=sync` でも見分けは付くが、`origin` は「どの経路が書込を要求したか」を運ぶ
 /// フィールドであり、実在する要求元を番兵で埋めると
 /// [`WriteTag::UNTAGGED`]（＝タグの付け忘れ）と区別が付かなくなる。

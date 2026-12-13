@@ -14,6 +14,8 @@ use bevy_ecs::world::World;
 use crate::boot_config::BootContext;
 use crate::boot_resolve::pick_index;
 use crate::ghost_session::{GhostSeats, seat_running};
+use crate::ghost_swap::board::{HandoverRefusal, SwitchCause};
+use crate::ghost_swap::handover;
 use crate::ghost_switch::{GhostSpec, resolve_switch_target, switch_in_flight};
 use crate::other_ghost_notice::calling_refs;
 use crate::reload::ReloadInFlight;
@@ -66,6 +68,36 @@ pub enum CallVerdict {
     RunningInOtherSeat {
         seat: GhostSeatId,
     },
+    /// 交代モードの間に相手がほかの席で動いていたので、表示の切り替えを予約した（どの席も降ろさない）。
+    DisplaySwitched,
+    /// 交代モードの間の、表示中でない席からの呼び出しなので断った。
+    NotDisplayed,
+}
+
+/// 相手を起こす用途。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CallPurpose {
+    /// 「他のゴーストを呼ぶ」。
+    Call,
+    /// 交代モードの間の、起きていない相手への切り替え（普通の起動のイベントで起こす）。
+    GhostSwap,
+}
+
+impl CallPurpose {
+    pub(crate) fn cause(self) -> SwitchCause {
+        match self {
+            Self::Call => SwitchCause::GhostCall,
+            Self::GhostSwap => SwitchCause::GhostSwitch,
+        }
+    }
+
+    /// 記録に載せる操作の名前。
+    pub(crate) fn operation(self) -> &'static str {
+        match self {
+            Self::Call => "ghost_call",
+            Self::GhostSwap => "ghost_switch",
+        }
+    }
 }
 
 /// 受け付けた時点の呼ぶ側。
@@ -89,6 +121,7 @@ pub(crate) enum CallGap {
 
 /// 呼ぶ側の席の呼び出しの控え（1 席に 1 つ）。
 pub(crate) struct CallInFlight {
+    pub purpose: CallPurpose,
     pub target: CallTarget,
     pub caller: CallerFace,
     pub origin: ChangeOrigin,
@@ -132,10 +165,16 @@ pub(crate) fn request_ghost_call_with(
         return CallVerdict::NoContext;
     };
     let entries = read(&ctx.roots);
-    let Some(mut target) = resolve_call_target(world, caller, &req.ghost, &entries, pick) else {
+    let Some(target) = resolve_call_target(world, caller, &req.ghost, &entries, pick) else {
         return CallVerdict::NotFound;
     };
     if let Some(other) = seat_running(world, &target.folder, None) {
+        match handover::to_running(world, caller, other, SwitchCause::GhostCall) {
+            Ok(()) => return CallVerdict::DisplaySwitched,
+            Err(HandoverRefusal::NotDisplayed) => return CallVerdict::NotDisplayed,
+            Err(HandoverRefusal::ModeOff) => {}
+            Err(_) => return CallVerdict::RunningInOtherSeat { seat: other },
+        }
         tracing::warn!(
             event = "ghost_call_refused",
             caller = %caller,
@@ -148,7 +187,22 @@ pub(crate) fn request_ghost_call_with(
         );
         return CallVerdict::RunningInOtherSeat { seat: other };
     }
+    if handover::refuse_hidden(world, caller, SwitchCause::GhostCall) {
+        return CallVerdict::NotDisplayed;
+    }
     let roots = ctx.roots.clone();
+    start_call(world, caller, target, req, CallPurpose::Call, &roots)
+}
+
+/// 決まった相手を起こす手順を始める（控えを置き、待つものが無ければその場で起こす）。
+pub(crate) fn start_call(
+    world: &mut World,
+    caller: GhostSeatId,
+    mut target: CallTarget,
+    req: CallRequest,
+    purpose: CallPurpose,
+    roots: &BasewareRoots,
+) -> CallVerdict {
     let Some((kanade, dir)) = world
         .get_non_send::<GhostSeats>()
         .and_then(|s| s.get(caller))
@@ -163,6 +217,7 @@ pub(crate) fn request_ghost_call_with(
         caller = %caller,
         ghost = seat_ghost_name(world, caller),
         to = %target.name,
+        purpose = ?purpose,
         raise_event = req.raise_event,
         origin = req.origin.as_ref_str(),
         "呼び出しを受け付けた"
@@ -204,7 +259,7 @@ pub(crate) fn request_ghost_call_with(
     let exe_dir = crate::roots::user_root::exe_dir();
     let copy = crate::switch_copy::start(
         crate::readonly::of(world),
-        &roots,
+        roots,
         exe_dir.as_deref(),
         &target.dir,
     );
@@ -212,6 +267,7 @@ pub(crate) fn request_ghost_call_with(
         world,
         caller,
         CallInFlight {
+            purpose,
             target,
             caller: caller_face,
             origin: req.origin,
@@ -219,6 +275,7 @@ pub(crate) fn request_ghost_call_with(
             copy,
         },
     );
+    crate::ghost_swap::drop_own_held(world, caller, purpose.operation());
     if raise_event {
         return CallVerdict::Accepted;
     }
@@ -229,7 +286,7 @@ pub(crate) fn request_ghost_call_with(
     }
 }
 
-/// 名前を目録の項目へ解く（切り替えと同じ決まり・特別な名前は動いていない項目だけから選ぶ）。
+/// 名前を目録の項目へ解く（切り替えと同じ決まり・特別な名前は動いていない項目（交代モードの間は止まりかけでない隠れた項目も）から選ぶ）。
 /// 決まらなければ `warn!(ghost_call_unknown)` を 1 件残して `None`。
 fn resolve_call_target(
     world: &World,
@@ -281,13 +338,14 @@ fn resolve_call_target(
 
 /// 特別な名前の候補（特別な名前でなければ `None`）。`random` は動いていない項目、`sequential` は
 /// 呼ぶ側の次から回した並びの動いていない項目（先頭が選ばれる）、`lastinstalled` は目録の全部。
+/// 交代モードの間は、動いていない項目に止まりかけでない隠れた項目も入る。
 fn special_candidates(
     world: &World,
     caller: GhostSeatId,
     name: &str,
     entries: &[GhostEntry],
 ) -> Option<Vec<GhostEntry>> {
-    let idle = |e: &&GhostEntry| seat_running(world, &e.identity.folder, None).is_none();
+    let idle = |e: &&GhostEntry| handover::name_candidate(world, &e.identity.folder, caller, false);
     match name {
         "lastinstalled" => Some(entries.to_vec()),
         "random" => Some(entries.iter().filter(idle).cloned().collect()),

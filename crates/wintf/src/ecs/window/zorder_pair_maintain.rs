@@ -83,7 +83,7 @@ use super::zorder_pair::{
 use super::zorder_pair_sink::{SinkMarkQuery, observe_marked_pair_sinks};
 use super::{
     ExpectedOrder, KeepDirectlyAbove, OwnerLink, ReassertZOrder, SetWindowPosCommand, WindowHandle,
-    WindowPos, ZOrder, ZOrderChainPlan, ZOrderPairStrategy,
+    WindowHidden, WindowPos, ZOrder, ZOrderChainPlan, ZOrderPairStrategy,
 };
 use crate::api::clear_window_owner;
 use crate::bindings::HWND;
@@ -336,6 +336,12 @@ fn detach_owner_links_for_lost_peers(
 /// 要求は、未適用でも検証待ちでも判断・照合をせずに `ReleasedByChain` を記録して落とす
 /// （直上へ直す指令を 1 本も積まない）。沈降の観測にも同じ鎖を渡す。
 ///
+/// # 隠れている組の要求
+///
+/// 組のどちらかに隠す印 [`WindowHidden`] が付いていれば、未適用でも検証待ちでも `Hidden` を
+/// 記録して落とす。実測は見えない窓を読み飛ばすので、進めれば照合が必ず食い違う。
+/// 出した後の頼み直しは `apply_window_hidden` が行う。
+///
 /// # 相手が居ない巡
 ///
 /// 検証待ちであっても、相手の実体やハンドルが先に消えていれば実測照合へは進まない
@@ -352,6 +358,7 @@ fn detach_owner_links_for_lost_peers(
 /// [`NonSendMarker`] を取るのは Win32（`GetWindow` 走査）を呼ぶためである。この印が付いた
 /// system をスケジュール実行器はメインスレッド以外で走らせない
 /// （[`SetWindowPosCommand`] のキューもスレッドローカルで UI スレッドを前提とする）。
+#[allow(clippy::too_many_arguments)]
 pub fn apply_zorder_pair_maintenance(
     _ui_thread: NonSendMarker,
     mut commands: Commands,
@@ -374,6 +381,7 @@ pub fn apply_zorder_pair_maintenance(
     // 「実体はあるがハンドルがまだ無い」——見送りの理由を分けるためこの形にする
     // （確立系 `establish_owner_links` と同じ形）。
     handles: HandleQuery,
+    hidden: Query<(), With<WindowHidden>>,
 ) {
     // 要求が 1 つでも残っている巡は、次の画面更新も回す。是正の指令は tick 後の flush で
     // 書かれ、実測照合は**次の巡**で行うため、ここで立て直さないと検証待ちの要求が省略された
@@ -413,6 +421,13 @@ pub fn apply_zorder_pair_maintenance(
 
     for (entity, declaration, mut request, issued) in requests.iter_mut() {
         let peer = declaration.peer;
+        if hidden.contains(entity) || hidden.contains(peer) {
+            record_decision(entity, peer, PairFixDecision::Skip(SkipReason::Hidden));
+            commands
+                .entity(entity)
+                .remove::<(ReassertZOrder, IssuedPairFix)>();
+            continue;
+        }
         if chain.is_some_and(|plan| pair_released_by_any_chain(plan, entity, peer)) {
             // 鎖が結び目を外している組。直上へ直せば書かれた並びを崩す。
             record_decision(
@@ -567,3 +582,7 @@ mod always_on_top_tests;
 #[cfg(test)]
 #[path = "zorder_pair_maintain_release_tests.rs"]
 mod release_tests;
+
+#[cfg(test)]
+#[path = "zorder_pair_maintain_hidden_tests.rs"]
+mod hidden_tests;

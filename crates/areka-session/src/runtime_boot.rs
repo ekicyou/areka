@@ -114,8 +114,8 @@ fn runtime_sinks(
     (sinks, lines)
 }
 
-/// 実行系の側の起動: 束の複製から sink（並びは [`runtime_sinks`]）を組んで `boot_with_balloon` を
-/// 呼び、成立したら受信端を World へ据える。`Err` のとき World は変わっていない。
+/// 実行系の側の起動: 束の複製から sink（並びは [`runtime_sinks`]）を組み、交代モードの門つきで
+/// （置き場が在れば）起こし、成立したら受信端を World へ据える。`Err` のとき World は変わっていない。
 ///
 /// 停止通知の送出端は引数 `kanade_stop` をそのまま kanade へ渡す（ここでは channel を作らない）。
 /// 起動の由来は kanade の起動の根（`OnBoot`／`OnGhostChanged`／読み直し）の選択へ渡る。
@@ -137,16 +137,19 @@ pub fn boot_runtime(
     let (sinks, lines) = runtime_sinks(world, sources);
     let boot_options =
         runtime_boot_options(ghost_root.clone(), shiori, sinks, app_profile_dir, ticker);
-    let runtime = match areka_ghost::boot_with_balloon(
+    let gate = crate::ghost_swap::gate::enroll(world);
+    let runtime = match areka_ghost::boot_with_gate(
         boot_options,
         Some(kanade_stop),
         boot_origin,
         shell,
         Some(&balloon_root),
         crate::write_failure::sender(world),
+        gate,
     ) {
         Ok(runtime) => runtime,
         Err(err) => {
+            crate::ghost_swap::gate::discard_pending(world);
             if crate::boot_config::is_benign_boot_error(&err) {
                 warn!(
                     event = "runtime_boot_origin_missing",

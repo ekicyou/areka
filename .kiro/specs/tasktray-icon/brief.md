@@ -142,3 +142,7 @@ areka は通知領域（タスクトレイ）にアイコンを出さない。�
 - 先に要るもの: 無し。同じウェーブに置けない: `reactor-settings-window`（`api.rs`・`lib.rs`・`app.rs`・`reactor_thread/mod.rs`・`menu/mod.rs`）・`reactor-popup-menu-followup`・`menu-thumbnail-preview`・`popup-menu-shell-look`。`taskbar-thumbnail` と `resident-ghost-rotation` とは 0（後の方は裏のゴーストのアイコンを出すかの決めだけ合わせる）。後ろに `tasktray-ghost-icon`・`tasktray-balloon`・`tasktray-minimize`。
 - 優先度の区分: A。要件定義のモデル: Opus（受け方の分かれ道は残るが、どちらも `areka-reactor` の中に収まり、自前の束縛と自前の窓の先例〔`host.rs`・`menu.rs`〕がある）。
 - 見つけた穴: 文言は 127 字を超えるか NUL を含むと上流が panic する＝ゴースト名を入れる前に切り詰める。絵のファイルは起動の後に消してあるので、ゴーストごとに 2 つめのアイコンを足すなら消す時期も直す（読めないと panic）。
+
+## 申し送り（resident-ghost-rotation より）
+- 交代モードが先に着地した（着地の順は開発者の承認で入れ替え）。`crates/areka/src/menu/mod.rs` には枠 `Frame::GhostSwap` が入り、枠は 15 になった。`register_menu_poll`・`trigger.rs`・`reactor_show.rs` には触れていない。
+- 隠れているゴーストかは `areka_session::ghost_swap` の問いで分かる（`is_on`・`displayed_seat`）。隠れているゴーストの窓には `wintf::ecs::WindowHidden` が付いていて、手前へ出す操作をしても見えない。左クリックの扱い（表示を替えるか）を決める（論点）。

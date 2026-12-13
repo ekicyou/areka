@@ -25,17 +25,17 @@ use bevy_ecs::world::World;
 use tracing::{debug, error};
 use windows_core::HSTRING;
 
-use crate::WindowExStyleFlags;
 use crate::bindings::{
     CW_USEDEFAULT, GWL_STYLE, GetDpiForSystem, HWND, SW_SHOW, SW_SHOWNA, SWP_FRAMECHANGED,
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetParent, SetWindowLongPtrW,
     SetWindowPos, SetWindowTextW, ShowWindow, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP,
-    WS_EX_TOPMOST,
+    WS_EX_TOPMOST, WS_VISIBLE,
 };
+use crate::{WindowExStyleFlags, WindowStyleFlags};
 
 use crate::ecs::HasGraphicsResources;
 use crate::ecs::window::{
-    ShowWithoutActivation, StayOnTop, Window, WindowHandle, WindowPos, WindowStyle,
+    ShowWithoutActivation, StayOnTop, Window, WindowHandle, WindowHidden, WindowPos, WindowStyle,
 };
 use crate::ecs::world::EcsWorld;
 use crate::runtime::window_registry::WindowRegistry;
@@ -127,10 +127,14 @@ impl EcsWindowFactory {
         };
         let title = window.title.clone();
         let parent = window.parent;
-        let style = entity_ref.get::<WindowStyle>().copied().unwrap_or_default();
+        let mut style = entity_ref.get::<WindowStyle>().copied().unwrap_or_default();
         let pos = entity_ref.get::<WindowPos>().copied().unwrap_or_default();
         let stay_on_top = entity_ref.contains::<StayOnTop>();
         let show_command = initial_show_command(entity_ref.contains::<ShowWithoutActivation>());
+        let hidden = entity_ref.contains::<WindowHidden>();
+        if hidden {
+            style.style = WindowStyleFlags(style.style.0 & !(WS_VISIBLE as u32));
+        }
 
         let ex_style = creation_ex_style(&style, stay_on_top);
 
@@ -168,13 +172,15 @@ impl EcsWindowFactory {
             }
         }
 
-        // ライブラリは `WINDOW_STYLE(0)`（WS_VISIBLE なし）で生成するので、スタイルに
-        // WS_VISIBLE を持たない窓はこれが無いと不可視のままになる。
-        // SAFETY: Win32 境界。生成直後の有効 HWND に対する表示要求のみ。
-        // 同期発火する WM_WINDOWPOSCHANGED は tick の World 借用中ゆえ wndproc closure の
-        // try_borrow 失敗で安全スキップされる（生成時メッセージは ECS 更新不要）。
-        unsafe {
-            let _ = ShowWindow(hwnd, show_command);
+        if !hidden {
+            // ライブラリは `WINDOW_STYLE(0)`（WS_VISIBLE なし）で生成するので、スタイルに
+            // WS_VISIBLE を持たない窓はこれが無いと不可視のままになる。
+            // SAFETY: Win32 境界。生成直後の有効 HWND に対する表示要求のみ。
+            // 同期発火する WM_WINDOWPOSCHANGED は tick の World 借用中ゆえ wndproc closure の
+            // try_borrow 失敗で安全スキップされる（生成時メッセージは ECS 更新不要）。
+            unsafe {
+                let _ = ShowWindow(hwnd, show_command);
+            }
         }
 
         if let Some(mut registry) = world.get_non_send_mut::<WindowRegistry<LibWindow<WndState>>>()
@@ -191,7 +197,7 @@ impl EcsWindowFactory {
 
         world
             .entity_mut(entity)
-            .insert((handle, HasGraphicsResources::default()));
+            .insert((handle, HasGraphicsResources));
 
         debug!(entity = ?entity, hwnd = ?hwnd, "EcsWindowFactory: ウィンドウ生成・登録完了");
     }
@@ -282,7 +288,6 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use crate::WindowStyleFlags;
     use crate::bindings::{GetWindowLongPtrW, GetWindowTextW, SW_HIDE, WS_POPUP};
 
     fn ex_flag(flag: i32) -> WindowExStyleFlags {

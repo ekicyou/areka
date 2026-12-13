@@ -188,6 +188,7 @@ pub fn rebuild_runtime_in_place(
     );
     crate::body_systems::bind_seat_wiring(world, seat);
     crate::switch_seat::bind_pending_switch_lines(world, seat);
+    crate::ghost_swap::gate::bind_pending(world, seat);
     let mut slot = world.get_non_send_mut::<GhostSeats>();
     if let Some(session) = slot.as_mut().and_then(|slot| slot.get_mut(seat)) {
         session.drain_notices_on_remove(seat);

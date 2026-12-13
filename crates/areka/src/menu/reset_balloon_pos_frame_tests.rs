@@ -124,5 +124,5 @@ fn select_resets_with_menu_trigger_and_sends_nothing_to_ghost() {
 
 #[test]
 fn frame_is_reset_balloon_position() {
-    assert_eq!(Frame::ORDER[5], Frame::ResetBalloonPosition);
+    assert_eq!(Frame::ORDER[6], Frame::ResetBalloonPosition);
 }

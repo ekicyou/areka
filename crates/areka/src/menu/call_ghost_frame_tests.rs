@@ -5,7 +5,9 @@
 //! 子を選ぶとフォルダ名で指す「手動」で `OnGhostCalling` を送る呼び出しが入口を通ること・
 //! 起動の文脈が無ければ選べない見出しだけが出ること。
 
+use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use areka_session::ghost_seats_test_support::seat_for_test;
+use areka_session::ghost_swap;
 use std::sync::mpsc::{self, Receiver};
 
 use areka_ghost::BasewareRoot;
@@ -213,6 +215,79 @@ fn selecting_a_child_requests_a_manual_call_through_the_entrance() {
             )],
             1
         ),
+        "{events:?}"
+    );
+}
+
+/// A（メニューの席・表示中）と、隠れて動いている B で交代モードに入った World。
+fn swapping_world(tmp: &TempPath) -> (World, Receiver<KanadeMsg>) {
+    let root = fixture_root(tmp);
+    let (mut world, rx) = wired_world(Some(boot_context(&root, "A")));
+    let (kanade, _hidden_rx) = mpsc::channel();
+    let (_notice_tx, notices) = mpsc::channel();
+    add_seat_for_test(
+        &mut world,
+        SeatFixture {
+            name: "B".to_owned(),
+            sakura_name: String::new(),
+            ghost_dir: root.ghost_dir("B"),
+            kanade,
+            notices,
+            scopes: vec![0],
+        },
+    );
+    ghost_swap::install(&mut world);
+    ghost_swap::enter_for_test(&mut world, menu().seat);
+    (world, rx)
+}
+
+fn children_of(world: &World) -> Vec<(String, bool, Option<bool>)> {
+    shape(&item_of(world, Frame::CallGhost).expect("枠")).3
+}
+
+/// 交代モードの間は、隠れて動いている B も選べる（印は付いたまま）。呼ぶ側の A は灰色、止まりかけの B も灰色。
+#[test]
+fn hidden_running_ghost_is_selectable_while_swapping_unless_it_is_closing() {
+    let tmp = TempPath::new("call-ghost-frame-swapping");
+    let (world, _rx) = swapping_world(&tmp);
+    let seats: Vec<_> = world
+        .resource::<areka_placement::seat::GhostSeatIndex>()
+        .in_boot_order()
+        .collect();
+
+    let open = children_of(&world);
+    ghost_swap::mark_closing_for_test(&world, seats[1]);
+    let closing = children_of(&world);
+
+    let alice = ("Alice".to_owned(), false, Some(true));
+    assert_eq!(
+        open,
+        [
+            alice.clone(),
+            ("B".to_owned(), true, Some(true)),
+            ("Carol".to_owned(), true, Some(false)),
+        ]
+    );
+    assert_eq!(closing[..2], [alice, ("B".to_owned(), false, Some(true))]);
+}
+
+/// 隠れて動いている B を選ぶと、呼び出しにならず表示の切り替えの予約になる（A へは何も送らない）。
+#[test]
+fn selecting_a_hidden_running_ghost_reserves_a_display_switch() {
+    let tmp = TempPath::new("call-ghost-frame-swap-select");
+    let (mut world, rx) = swapping_world(&tmp);
+    let action = child_action(&item_of(&world, Frame::CallGhost).expect("枠"), "B");
+
+    let ((), events) = capture(|| action(&mut world, &menu()));
+
+    let selected: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("menu_call_ghost_selected"))
+        .map(|e| e.field("verdict").map(str::to_owned))
+        .collect();
+    assert_eq!(
+        (rx.try_iter().count(), selected),
+        (0, vec![Some("DisplaySwitched".to_owned())]),
         "{events:?}"
     );
 }

@@ -118,7 +118,8 @@ fn single_match_records_nothing_about_overlap() {
 }
 
 /// 2 体の World に偽の kanade を持つ席を据え、宛先の値の列とそれぞれの受け端を返す。
-fn two_seat_world() -> (World, Vec<ActiveGhost>, Vec<mpsc::Receiver<KanadeMsg>>) {
+pub(in crate::mcp) fn two_seat_world() -> (World, Vec<ActiveGhost>, Vec<mpsc::Receiver<KanadeMsg>>)
+{
     let mut world = World::new();
     let (_inbox_tx, inbox_rx) = mpsc::channel();
     install(&mut world, inbox_rx);
@@ -210,7 +211,62 @@ fn status_answer_of_a_seat_ignores_the_other_seat_being_busy() {
     );
 }
 
+fn script_targets(
+    world: &mut World,
+    actives: &[ActiveGhost],
+    kanades: &[mpsc::Receiver<KanadeMsg>],
+) -> Vec<bool> {
+    send_script(world, actives, None);
+    kanades.iter().map(got_script).collect()
+}
+
+/// 交代モードが入の間、省いた宛先は表示中の席で、替われば新しい席になる。
+#[test]
+fn omitted_script_follows_the_displayed_seat_while_swapping() {
+    let (mut world, actives, kanades) = two_seat_world();
+    areka_session::ghost_swap::install(&mut world);
+    let (first, last) = (actives[0].seat, actives[1].seat);
+
+    areka_session::ghost_swap::enter_for_test(&mut world, first);
+    let on_first = script_targets(&mut world, &actives, &kanades);
+    areka_session::ghost_swap::enter_for_test(&mut world, last);
+    let on_last = script_targets(&mut world, &actives, &kanades);
+
+    assert_eq!(
+        (on_first, on_last),
+        (vec![true, false], vec![false, true]),
+        "(表示中が先の席の宛先, 替わった後の宛先)"
+    );
+}
+
+/// 交代モードを切った後は、省いた宛先が普通のモードと同じ最も後の席へ戻る。
+#[test]
+fn omitted_script_returns_to_the_latest_seat_after_swapping_is_turned_off() {
+    let (mut world, actives, kanades) = two_seat_world();
+    areka_session::ghost_swap::install(&mut world);
+    let first = actives[0].seat;
+    areka_session::ghost_swap::enter_for_test(&mut world, first);
+    assert!(!areka_session::ghost_swap::toggle(&mut world, first));
+
+    let got = script_targets(&mut world, &actives, &kanades);
+
+    assert_eq!(got, vec![false, true]);
+}
+
+/// 表示中の席が起動中の一覧に無ければ、省いた宛先は今までと同じ最も後の席。
+#[test]
+fn omitted_script_falls_back_to_the_latest_when_the_displayed_seat_is_not_listed() {
+    let (mut world, actives, kanades) = two_seat_world();
+    areka_session::ghost_swap::install(&mut world);
+    areka_session::ghost_swap::enter_for_test(&mut world, actives[0].seat);
+
+    let got = script_targets(&mut world, &actives[1..], &kanades);
+
+    assert_eq!(got, vec![false, true]);
+}
+
 /// 実際に起こした 2 体の World では、起動中のゴーストは A・B の 2 件が起きた順に、それぞれの席と根で並ぶ。
+/// 交代モードに入って B が隠れても変わらない。
 #[test]
 fn active_lists_both_running_seats_in_boot_order() {
     use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
@@ -241,20 +297,24 @@ fn active_lists_both_running_seats_in_boot_order() {
     .expect("B を起こす");
     assert!(rig.pump_until(|rig| booted(rig, "B")), "B が起きない");
 
-    let listed: Vec<_> = active(&rig.world)
-        .into_iter()
-        .map(|g| (g.seat, g.root))
-        .collect();
+    let list = |world: &World| -> Vec<_> {
+        active(world)
+            .into_iter()
+            .map(|g| (g.seat, g.root))
+            .collect()
+    };
+    let listed = list(&rig.world);
+    let entered = areka_session::ghost_swap::toggle(&mut rig.world, a);
+    let displayed = areka_session::ghost_swap::displayed_seat(&rig.world);
+    let listed_while_on = list(&rig.world);
     let down = [b, a].map(|seat| shut_down(&mut rig, seat));
 
     let root = |dir: PathBuf| std::path::absolute(&dir).unwrap_or(dir);
+    let both = vec![(a, root(rig.root.ghost_dir("A"))), (b, root(b_dir))];
     assert_eq!(
-        (listed, down),
-        (
-            vec![(a, root(rig.root.ghost_dir("A"))), (b, root(b_dir))],
-            [true, true]
-        ),
-        "起動中のゴースト（席・根）・降りたか（B・A）"
+        (listed, entered, displayed, listed_while_on, down),
+        (both.clone(), true, Some(a), both, [true, true]),
+        "起動中のゴースト（席・根）・交代モードに入ったか・表示中の席・入の間の起動中のゴースト・降りたか（B・A）"
     );
 }
 

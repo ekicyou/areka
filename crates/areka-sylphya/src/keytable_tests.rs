@@ -15,6 +15,7 @@ const FIXED_WRITER_NAMES: &[&str] = &[
     "areka.last.shell",
     "areka.last.running",
     "areka.baseware.roots",
+    "areka.ghost_swap.mode",
     "currentghost.scope(0).scaling",
     "currentghost.balloon.scope(1).scaling",
     "currentghost.scope(0).currentmonitor.dpi",
@@ -33,6 +34,7 @@ fn every_persist_key() -> Vec<PersistKey> {
         | PersistKey::LastShell
         | PersistKey::LastRunning
         | PersistKey::BasewareRoots
+        | PersistKey::GhostSwapMode
         | PersistKey::WindowAdjacent { .. } => key,
     };
     let mut keys = Vec::new();
@@ -52,6 +54,7 @@ fn every_persist_key() -> Vec<PersistKey> {
             PersistKey::LastShell,
             PersistKey::LastRunning,
             PersistKey::BasewareRoots,
+            PersistKey::GhostSwapMode,
         ]
         .map(witness),
     );
@@ -64,14 +67,14 @@ fn production_table_validates() {
 }
 
 #[test]
-fn production_table_has_15_file_rows_and_4_fast_rows() {
+fn production_table_has_16_file_rows_and_4_fast_rows() {
     let shapes = |home| {
         KEY_TABLE
             .iter()
             .filter(|r| matches!(r.matches, KeyMatch::Shape(_)) && r.home == Some(home))
             .count()
     };
-    assert_eq!(shapes(Home::File), 15);
+    assert_eq!(shapes(Home::File), 16);
     assert_eq!(shapes(Home::Fast), 4);
 }
 

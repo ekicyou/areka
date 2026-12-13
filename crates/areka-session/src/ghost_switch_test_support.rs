@@ -47,7 +47,8 @@ use crate::boot_config::{BootContext, CurrentGhost};
 use crate::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
 use crate::ghost_quit::run_ghost_quit_phase;
 use crate::ghost_session::{
-    GhostBootInputs, GhostBootInputsSource, StartupDescriptValues, boot_ghost, register_systems,
+    GhostBootInputs, GhostBootInputsSource, GhostSession, StartupDescriptValues, boot_ghost,
+    register_systems,
 };
 use areka_placement::AuthorDpi;
 use areka_runtime::RuntimeInputs;
@@ -525,6 +526,12 @@ impl SwitchRig {
 
     /// [`SwitchRig::boot`] の、起動のバルーンを `balloon` に決めた形（構成入力のバルーンもその場所）。
     pub(crate) fn boot_with_balloon(&mut self, folder: &str, balloon: BalloonDecision) {
+        let session = self.boot_unseated(folder, balloon);
+        seat_for_test(&mut self.world, session);
+    }
+
+    /// [`SwitchRig::boot_with_balloon`] の、席を据える手前まで（据えるのは呼び手）。
+    pub(crate) fn boot_unseated(&mut self, folder: &str, balloon: BalloonDecision) -> GhostSession {
         let mut cfg = self.cfg(folder);
         cfg.balloon_root = balloon.dir.clone();
         let ghost = GhostDecision {
@@ -551,8 +558,7 @@ impl SwitchRig {
             zorder_raw: None,
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),
         };
-        let session = boot_ghost(&mut self.world, inputs, &descript, &ghost, &balloon);
-        seat_for_test(&mut self.world, session);
+        boot_ghost(&mut self.world, inputs, &descript, &ghost, &balloon)
     }
 
     /// `folder` を起こした回ごとの呼出列（状態の問い合わせと、定常到達で更新の窓口が飛ばす

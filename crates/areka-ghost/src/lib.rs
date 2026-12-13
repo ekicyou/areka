@@ -13,19 +13,22 @@
 //! - [`catalog_roots`] — 根の並び（上ほど先に探す）と、フォルダ名・根の比べ方。
 //! - [`config`] — 運行設定の値源解決（`KanadeConfig` 値源・shell descript 読解）。
 //! - [`dispatcher`] — 永続的な要求元と一時的な再生アクターの非対称吸収。
+//! - `dispatcher_hold`（crate 内） — dispatcher が持っている開始の扱い。
 //! - [`prop_get_sink`] — `\![get,property,…]` の受け口（値を引いて kanade へ返す）。
 //! - [`prop_sink`] — 汎用プロパティ SET キュー（`areka.prop.set`）の受け口。
 //! - [`prop_set_script_sink`] — `\![set,property,名前,値]` の受け口（書きの列へ積む）。
 //! - [`prop_write_queue`] — `\![set,property]` の書きを届いた順に書く書きの列。
 //! - [`relay`] — 相互依存の循環を解く汎用転送コンポーネント。
+//! - `runtime_gate`（crate 内） — バルーンのフォルダつき・再生の開始の門つきの起こす入口（`runtime` から公開）。
 //! - [`script_raise_sink`] — `\![raise]`・`\![notify]` の受け口（台本が名前を書いたイベントを kanade へ頼む）。
 //! - [`shiori_wiring`] — 本番の SHIORI 接続手続き（i686 helper 経由）。
 //! - [`sink`] — 本番既定の記録先コンポーネント（`LogSink`）。
 //! - [`sylphya_wiring`] — 統一プロパティシステム sylphya の起動と結線。
+//! - [`talk_gate`] — 再生の開始を通すか持つかを外へ問う門の口。
 //! - [`ticker`] — 差し替え可能な時刻供給コンポーネント。
 //! - `translate_wiring`（crate 内） — 翻訳（`OnTranslate`）のための写しの源の結線。
 //!
-//! 公開 facade: `boot`／`boot_with_kanade_stop`／`boot_with_origin`／`boot_with_balloon`／`GhostRuntime`／
+//! 公開 facade: `boot`／`boot_with_kanade_stop`／`boot_with_origin`／`boot_with_balloon`／`boot_with_gate`／`GhostRuntime`／
 //! `GhostBootOptions`／`ShioriWiring`／`TickerMode`／`GhostBootError`／`GhostParts`／
 //! `GhostHandles`／`GhostShutdownError`／`SystemVarSource`／`SystemVarWiring` を re-export する。
 
@@ -33,6 +36,7 @@ pub mod catalog;
 pub mod catalog_roots;
 pub mod config;
 pub mod dispatcher;
+mod dispatcher_hold;
 mod host_post_parse;
 mod host_request_sink;
 pub mod prop_get_sink;
@@ -41,10 +45,12 @@ pub mod prop_sink;
 pub mod prop_write_queue;
 pub mod relay;
 pub mod runtime;
+mod runtime_gate;
 pub mod script_raise_sink;
 pub mod shiori_wiring;
 pub mod sink;
 pub mod sylphya_wiring;
+pub mod talk_gate;
 pub mod ticker;
 mod translate_wiring;
 
@@ -59,8 +65,10 @@ mod test_support;
 pub use runtime::{
     GhostBootError, GhostBootOptions, GhostHandles, GhostParts, GhostRuntime, GhostShutdownError,
     ShioriWiring, SystemVarSource, SystemVarWiring, TickerMode, boot, boot_with_balloon,
-    boot_with_kanade_stop, boot_with_origin,
+    boot_with_gate, boot_with_kanade_stop, boot_with_origin,
 };
+// 再生の開始の門。
+pub use talk_gate::{Admission, TalkGate};
 // 根の目録（列挙と素性）。
 pub use catalog::{
     BalloonDescriptNames, BalloonEntry, BasewareRoot, GhostEntry, Identity, RootMark, ShellEntry,

@@ -139,6 +139,7 @@ pub static KEY_TABLE: &[KeyRow] = &[
     file("areka.last.shell"),
     file("areka.last.running"),
     file("areka.baseware.roots"),
+    file("areka.ghost_swap.mode"),
     file("areka.alias.ghost"),
     file("areka.alias.balloon"),
     file("areka.alias.shell"),

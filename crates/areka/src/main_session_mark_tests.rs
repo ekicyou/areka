@@ -623,6 +623,8 @@ fn argv_session_neither_reads_writes_nor_clears_mark() {
 
 #[path = "main_session_mark_fallback_tests.rs"]
 mod fallback;
+#[path = "main_ghost_swap_memory_tests.rs"]
+mod ghost_swap_memory;
 #[path = "main_session_mark_write_tests.rs"]
 mod write;
 
