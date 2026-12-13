@@ -94,3 +94,8 @@
   - 出た文: `Case { sample: Emo2, vertical: false, k: 2.0 } タイプライター t=TimeSpan(37000000): 区画 0 と 19 の画素が 6 個違う（最初は x=96 y=83: [0, 0, 0, 255] と [0, 0, 0, 0]）`。読み戻しの片方で描いた画素が無い形で、Current State の `emit_promotion_tests.rs` の `[0, 0, 0, 0]` の赤と同じ向き。
   - 触る場所は `wintf` の外（`areka-emo-text` の試験）だが、GPU の描画の読み戻しが負荷の下で欠ける同じ根の疑いがあるので、ここで一緒に見る。根が別と分かったら分けてよい。
 - **件 2**（dwrite-metrics-cache-cap より）: 同じ `visual_tree_answer_test.rs` の `emo2_horizontal_phrase_wrap_with_scroll_matches_a_fresh_region` が、全体テストの中でだけ 1 回赤になった（2026-12-08・`dwrite-metrics-cache-cap` の最終検証）。出た文は k=2.0・12 字目・区画 0 と 1 の画素が 14 個違う（最初は `[0, 0, 0, 0]` と `[0, 0, 0, 255]`）。単独に回すと 20 本とも緑。main と枝の同じバイナリを 3 本ずつ同時に 10 回（各 30 本）回しても両方とも赤は 0 本で、件 1 と同じ根（負荷の下の読み戻しの欠け）の疑い。
+
+## 申し送り（text-reveal-dance より・2026-12-13）
+
+- 完了前の全体テスト（コミット `ddf9255c2`・ほかのセッションの作業と重なっていた）で、`wintf` の lib の試験が 34 本赤になった。族は `emit_tests`・`emit_read_tests`・`emit_read_layer_tests`・`emit_layer_tests`・`emit_promotion_tests`・`emit_blend_tests`・`emit_precision_tests`・`composite_damage_bitmap_tests`・`promotion_round_tests`・`promotion_round_log_tests`。直後の `cargo test -p wintf` は全部緑（lib 1,892 本）。
+- 失敗の文は 2 種類。ほとんどが `0x8899000C`（`D2DERR_RECREATE_TARGET`・`EndDraw`・ビットマップの作成・合成）、3 件が `CreateDrawingSurface` の `0x887A0005`（`DXGI_ERROR_DEVICE_REMOVED`）。1 度の装置の喪失が、同じ装置を使う試験へ続けて広がった形に見える（原因は調べていない）。論点: 失った装置を次の試験が使い続けていないか、`GetDeviceRemovedReason` を失敗の文に残せないか。

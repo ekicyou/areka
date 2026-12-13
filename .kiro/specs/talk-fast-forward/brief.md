@@ -114,3 +114,9 @@
 - 要件定義のモデル: 前半・後半とも Opus に下げる（Fable の根拠だった「止まる点の後ろの時刻の付け替え」は dola に在り、UI からトークのスレッドへの頼みは選択肢の解決・中断と同じ 1 本の線に乗る）。Fable に戻す条件＝要件の段で、その線に乗らない新しい順の約束が要ると分かったとき。
 - 議題（持ち越し）: ⑴ ダブルクリックの 1 打目が進める操作として食われる順 ⑵ 印を文字の面の中で描くか emo-present で重ねるか ⑶ 箱の上で押して動かしたとき、進めることとドラッグの開始を両方起こすか。（`\x` の後ろの時刻をどう付け替えるかは、dola の `reanchor` で答えが出た。）
 - 古くなった記述: 本文の `crates/areka/src/emo2_boot/talk_clock.rs` は `crates/areka-runtime/src/talk_clock.rs`、`crates/areka/src/input_events/` と件 A の `user_break.rs` は `crates/areka-input/src/`。本文の「箱のクリックで `OnMouseClick` を送らない」は 11-20 の決め⑵（箱のクリックは今のまま SHIORI へ送る）と食い違う＝決めが正。
+
+## 申し送り（text-reveal-dance より）
+
+- `TextLayerRuntime::finish_fades` は、フェードに加えて字の動き（跳ねる・揺れる）も止める。呼んだ次のフレームで、届いている字は定位置に不透明で出る。呼び口と呼ぶ順は変わらない。
+- `RevealMode` はフェードの長さと動きの組になった（どちらも無ければ「いきなり」）。動きの付いた文字の面は、文字の領域の外へ余白を持つことがある。余白は進めた後も外さないので、呼ぶ側が気にすることは無い。
+- 根拠は `.kiro/specs/completed/text-reveal-dance/design.md` の Revalidation Triggers と `tasks.md` の Implementation Notes。
