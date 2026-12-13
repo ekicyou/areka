@@ -576,6 +576,9 @@ fn text_reveal_is_owned_by_the_text_layer_and_known() {
     );
     silent(r"\![text,reveal,fade,150]");
     silent(r"\![text,reveal,none]");
+    silent(r"\![text,reveal,hop]");
+    silent(r"\![text,reveal,swing,300]");
+    silent(r"\![text,reveal,fade,150,hop,300]");
     fires(
         r"\![text,nosuch]",
         Kind::UnknownCommand,

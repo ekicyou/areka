@@ -15,7 +15,8 @@ use super::nodes::RecordedLine;
 use super::record::LineInput;
 use super::render::LineDraw;
 use super::test_support::{
-    Rig, build, choice_canvas_from, draw_offscreen_in, geo_model, glyph_items, table_with,
+    Rig, build, choice_canvas_from, draw_offscreen_in, geo_model, glyph_items,
+    live_diff_model_font, table_with,
 };
 use crate::actor::test_support::physical;
 use crate::bindings::{
@@ -26,13 +27,16 @@ use crate::canvas::{
     ChoiceLineContent, ChoiceRowSegment, ContentCanvas, HighlightPaint, ResidentContent,
 };
 use crate::draw::ResolvedFont;
+use crate::inline_marker::MARKER_GLYPH;
 use crate::layout::VisibleWindow;
 use crate::look::StyleTable;
 use crate::region::{ScaleContract, TextRegion};
-use crate::viewbox::{LineFade, LineGlyphFade, collect_lines};
+use crate::viewbox::{GlyphPose, LineFade, LineGlyphFade, PosedGlyph, collect_lines};
 use crate::writing::WritingMode;
 
 const MODE: WritingMode = WritingMode::HorizontalTb;
+/// 書き始めが区画の左上（[`geo_model`]）でも行が区画に入る縦書き。
+const VERTICAL: WritingMode = WritingMode::VerticalLr;
 
 /// 既定の見た目が下線つきの書体（既定だけの行でも線を集める＝下線の集めの失敗の仕掛けが効く）。
 fn underlined_font() -> ResolvedFont {
@@ -43,9 +47,37 @@ fn underlined_font() -> ResolvedFont {
 
 const IMAGE: (u32, u32) = (60, 20);
 
+fn image_of(mode: WritingMode) -> (u32, u32) {
+    match mode {
+        WritingMode::HorizontalTb => IMAGE,
+        _ => (IMAGE.1, IMAGE.0),
+    }
+}
+
 fn canvas_of(text: &str) -> (ContentCanvas, VisibleWindow) {
-    let region = TextRegion::resolve(&geo_model(Some(10)), IMAGE, MODE);
-    build(&glyph_items(text), &region, MODE, 10.0)
+    row_of(text, MODE)
+}
+
+fn row_of(text: &str, mode: WritingMode) -> (ContentCanvas, VisibleWindow) {
+    let region = TextRegion::resolve(&geo_model(Some(10)), image_of(mode), mode);
+    build(&glyph_items(text), &region, mode, 10.0)
+}
+
+/// 定位置に居る動いている字。
+fn at_home(glyphs: &[(u32, f32)]) -> Vec<PosedGlyph> {
+    let pose = GlyphPose {
+        offset: (0.0, 0.0),
+        tilt: 0.0,
+        center: (0.0, 0.0),
+    };
+    glyphs
+        .iter()
+        .map(|&(glyph, opacity)| PosedGlyph {
+            glyph,
+            opacity,
+            pose,
+        })
+        .collect()
 }
 
 /// 「あいう」1 行の住人を `exec` で組んだ描きの部品。
@@ -70,7 +102,11 @@ fn draw_line(
 }
 
 fn fade_of(glyphs: Vec<(usize, f32)>) -> Vec<LineGlyphFade> {
-    vec![LineGlyphFade { line: 0, glyphs }]
+    vec![LineGlyphFade {
+        line: 0,
+        glyphs,
+        moving: Vec::new(),
+    }]
 }
 
 /// 同じ不透明度の字は 1 本の見分けの筆を共にし、差した字の境で下線が割れる。薄れている途中の字の無い行は筆を持たない。
@@ -191,32 +227,52 @@ fn record_fading(
     exec: &mut ViewboxExecutor,
     font: &ResolvedFont,
     styles: &StyleTable,
-    (canvas, window): &(ContentCanvas, VisibleWindow),
+    row: &(ContentCanvas, VisibleWindow),
     k: f32,
     fades: Vec<(usize, f32)>,
 ) -> RecordedLine {
+    record_row(exec, font, styles, row, MODE, k, fades, Vec::new())
+}
+
+/// [`record_fading`] の、書字の向きと動いている字も渡す形。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn record_row(
+    exec: &mut ViewboxExecutor,
+    font: &ResolvedFont,
+    styles: &StyleTable,
+    (canvas, window): &(ContentCanvas, VisibleWindow),
+    mode: WritingMode,
+    k: f32,
+    glyphs: Vec<(usize, f32)>,
+    moving: Vec<PosedGlyph>,
+) -> RecordedLine {
     let contract = ScaleContract::new(k, None);
-    let format = exec.ensure_format(font, MODE).expect("書式が作れる");
+    let format = exec.ensure_format(font, mode).expect("書式が作れる");
     let overhangs: Vec<_> = canvas
         .residents
         .iter()
         .enumerate()
         .map(|(i, r)| {
-            exec.line_overhang(i, r, &format, font, MODE, styles, k)
+            exec.line_overhang(i, r, &format, font, mode, styles, k)
                 .expect("はみ出し")
         })
         .collect();
-    let size = physical(IMAGE, k);
-    let mut spec = collect_lines(canvas, k, &overhangs, 0, MODE, size).swap_remove(0);
-    spec.key.set_fade(LineFade::new(&fades));
-    exec.set_line_fades(fade_of(fades));
+    let size = physical(image_of(mode), k);
+    let mut spec = collect_lines(canvas, k, &overhangs, 0, mode, size).swap_remove(0);
+    spec.key.set_fade(LineFade::new(&glyphs, &moving));
+    exec.set_line_fades(vec![LineGlyphFade {
+        line: 0,
+        glyphs,
+        moving,
+    }]);
     let input = LineInput {
         canvas,
         window,
         font,
-        mode: MODE,
+        mode,
         contract: &contract,
         size,
+        margined: false,
         format: &format,
         overhangs: &overhangs,
         styles,
@@ -279,6 +335,107 @@ fn pictures_are_baked_only_when_the_line_or_its_groups_change() {
     rig.keep(exec);
 }
 
+/// 動いている字は、姿も不透明度も焼く判断に効かない。落ち着いただけなら残りの絵だけを焼き、薄れているだけの字に
+/// なったときと新しく現れたときは全部焼く。字の絵は、枠の重ならない字で共にする。
+#[test]
+fn moving_glyphs_are_baked_only_when_their_set_changes() {
+    let mut rig = Rig::new();
+    let font = ResolvedFont::resolve(&geo_model(Some(10)));
+    for mode in [MODE, VERTICAL] {
+        let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+        let mut bakes = |text: &str, fades: &[(usize, f32)], moving: Vec<PosedGlyph>| {
+            let before = exec.fade_bakes();
+            let styles = StyleTable::default();
+            let row = row_of(text, mode);
+            record_row(
+                &mut exec,
+                &font,
+                &styles,
+                &row,
+                mode,
+                1.0,
+                fades.to_vec(),
+                moving,
+            );
+            let after = exec.fade_bakes();
+            (after.0 - before.0, after.1 - before.1)
+        };
+        assert_eq!(
+            bakes("あいう", &[], at_home(&[(0, 1.0), (1, 1.0), (2, 1.0)])),
+            (1, 2),
+            "残りの絵 1 と、隣だけが重なる 3 字の絵 2"
+        );
+        let mut posed = at_home(&[(0, 0.2), (1, 0.3), (2, 0.4)]);
+        for g in &mut posed {
+            g.pose.offset = (3.0, -2.5);
+            g.pose.tilt = 12.0;
+        }
+        assert_eq!(
+            bakes("あいう", &[], posed),
+            (0, 0),
+            "姿と濃さだけのフレーム"
+        );
+        assert_eq!(
+            bakes("あいう", &[], at_home(&[(1, 1.0), (2, 1.0)])),
+            (1, 0),
+            "先頭の字が落ち着いたフレームは残りの絵だけ"
+        );
+        assert_eq!(
+            bakes("あいう", &[(1, 0.5)], at_home(&[(2, 1.0)])),
+            (1, 2),
+            "動きだけが終わった字は薄れの組の絵へ移る"
+        );
+        assert_eq!(
+            bakes("あいうえ", &[(1, 0.5)], at_home(&[(2, 1.0), (3, 1.0)])),
+            (1, 3),
+            "字が足されたフレームは全部焼く"
+        );
+        assert_eq!(
+            bakes("あいうえ", &[], at_home(&[(3, 1.0)])),
+            (1, 0),
+            "薄れの組と動いている字が同時に落ち着いたフレームも残りの絵だけ"
+        );
+        rig.keep(exec);
+    }
+}
+
+/// 動いている字は、不透明度も差す前の効果も同じでも 1 字ずつ別の見分けの筆を持ち、番号は薄れの組の後ろに続く。
+/// 記録から戻った行には残らない。
+#[test]
+fn every_moving_glyph_has_its_own_marker_brush_until_recorded() {
+    let mut rig = Rig::new();
+    let font = underlined_font();
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    exec.set_line_fades(vec![LineGlyphFade {
+        line: 0,
+        glyphs: vec![(2, 1.0)],
+        moving: at_home(&[(0, 1.0), (1, 1.0)]),
+    }]);
+    let marked = draw_line(&mut exec, &font).expect("描きの部品");
+    let parts: Vec<_> = marked.marks.iter().map(|m| m.group).collect();
+    assert_eq!(parts, [0, 1, 2]);
+    assert_eq!(marked.strokes.len(), 3, "字の境で下線が割れる");
+    assert_ne!(marked.marks[1].brush, marked.marks[2].brush);
+
+    let styles = StyleTable::default();
+    let moving = at_home(&[(0, 1.0), (1, 1.0)]);
+    let row = canvas_of("あいう");
+    record_row(
+        &mut exec,
+        &font,
+        &styles,
+        &row,
+        MODE,
+        1.0,
+        vec![(2, 1.0)],
+        moving,
+    );
+    exec.set_line_fades(Vec::new());
+    let next = draw_line(&mut exec, &font).expect("描きの部品");
+    assert_eq!(next.strokes.len(), 1, "見分けの筆が行に残らない");
+    rig.keep(exec);
+}
+
 /// 同じ時刻にまとめて現れた字の行は字の絵 1 枚。
 #[test]
 fn a_zero_length_chunk_bakes_one_glyph_picture() {
@@ -328,10 +485,21 @@ fn replay(
     mode: ComposeMode,
     list: &D2D1CommandList,
 ) -> Vec<u8> {
+    replay_at(exec, size, mode, list, (PAD, PAD))
+}
+
+/// [`replay`] の、ずらす量も渡す形。
+pub(super) fn replay_at(
+    exec: &ViewboxExecutor,
+    size: (u32, u32),
+    mode: ComposeMode,
+    list: &D2D1CommandList,
+    at: (f32, f32),
+) -> Vec<u8> {
     let wrapped = exec.dc.clone();
     let dc = wrapped.as_interface::<ID2D1DeviceContext>();
     draw_offscreen_in(dc, size, mode, || {
-        wrapped.set_transform(&Matrix3x2::translation(PAD, PAD));
+        wrapped.set_transform(&Matrix3x2::translation(at.0, at.1));
         // SAFETY: 同じ DC で記録して閉じた命令の列を、BeginDraw の中で描く。
         unsafe {
             dc.DrawImage(
@@ -343,6 +511,21 @@ fn replay(
             );
         }
     })
+}
+
+/// 読み戻しの違う画素の数（ホバーの帯 `band` の上の字のインクの画素だけ 1 階調まで同じとみなす）。
+fn differing(want: &[u8], got: &[u8], band: &[u8]) -> usize {
+    let pixels = |bytes: &[u8]| bytes.as_chunks::<4>().0.to_vec();
+    pixels(want)
+        .iter()
+        .zip(pixels(got))
+        .zip(pixels(band))
+        .filter(|((want, got), band)| {
+            let ink_on_band = band.iter().any(|b| *b != 0) && *want != band;
+            let slack = u8::from(ink_on_band);
+            want.iter().zip(got).any(|(a, b)| a.abs_diff(*b) > slack)
+        })
+        .count()
 }
 
 const PAD: f32 = 8.0;
@@ -443,19 +626,93 @@ fn stacked_pictures_match_the_unmarked_bake_for_each_marker_color() {
                     replay(&exec, size, compose, &want),
                     replay(&exec, size, compose, &got),
                 );
-                let pixel = want.len() / (size.0 * size.1) as usize;
-                let over = want
-                    .chunks(pixel)
-                    .zip(got.chunks(pixel))
-                    .zip(band.chunks(pixel))
-                    .filter(|((want, got), band)| {
-                        let ink_on_band = band.iter().any(|b| *b != 0) && want != band;
-                        let slack = u8::from(ink_on_band);
-                        want.iter().zip(*got).any(|(a, b)| a.abs_diff(*b) > slack)
-                    })
-                    .count();
+                let over = differing(&want, &got, &band);
                 if over != 0 {
                     failed.push(format!("{compose:?} k={k} {what}: {over} 画素が違う"));
+                }
+                rig.keep(exec);
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 定位置に居る動いている字の行は、不透明なら見分けの筆を差さずに焼いた行と、薄れていれば同じ濃さの薄れているだけの字の行と、
+/// バイトで同じ（不透明な行の、ホバーの帯の上の字のインクの画素だけ 1 階調以内）。線・印・色つきの字・ホバーの帯も含む。
+#[test]
+#[ignore = "real GPU"]
+fn moving_glyphs_at_home_match_the_same_line_without_motion() {
+    let mut rig = Rig::new();
+    let mut lined = underlined_font();
+    lined.looks.default.strike = true;
+    let emoji = ResolvedFont::resolve(&live_diff_model_font(Some("Segoe UI Emoji"), Some(10)));
+    let marked = format!("あ{MARKER_GLYPH}いう");
+    let rows = [
+        ("線つき", &lined, row_of("あいうえ", MODE), MODE),
+        (
+            "線つき・縦書き",
+            &lined,
+            row_of("あいうえ", VERTICAL),
+            VERTICAL,
+        ),
+        ("印", &lined, row_of(&marked, MODE), MODE),
+        ("印・縦書き", &lined, row_of(&marked, VERTICAL), VERTICAL),
+        (
+            "色つきの字",
+            &emoji,
+            row_of("\u{1f600}\u{1f34e}AB", MODE),
+            MODE,
+        ),
+        (
+            "ホバーの帯",
+            &lined,
+            hovered_over(&row_of("あいうえ", MODE), 0..=1, HOVER),
+            MODE,
+        ),
+    ];
+    let styles = StyleTable::default();
+    let mut failed = Vec::new();
+    for compose in [ComposeMode::U8, ComposeMode::F16] {
+        for k in [1.0, 1.25] {
+            for (what, font, row, mode) in &rows {
+                let (font, mode) = (*font, *mode);
+                let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+                exec.set_compose_mode(compose);
+                let format = exec.ensure_format(font, mode).expect("書式");
+                let resident = &row.0.residents[0];
+                let overhang = exec
+                    .line_overhang(0, resident, &format, font, mode, &styles, k)
+                    .expect("はみ出し");
+                let range = crate::viewbox::line_range(resident, k, overhang).expect("行の範囲");
+                let draw = exec
+                    .line_draw(0, resident, &format, font, mode, &styles, k, 0.0, None)
+                    .expect("描きの部品")
+                    .expect("字のある行");
+                let plain = exec.record_line(&draw, range, k).expect("記録").list;
+                let image = image_of(mode);
+                let size = physical((image.0 + 16, image.1 + 16), k);
+                let band = band_only(&exec, size, compose, &draw, k);
+                let clear = vec![0; band.len()];
+                let plain = replay(&exec, size, compose, &plain);
+                assert!(plain.iter().any(|b| *b != 0), "前提: {what} に画素が在る");
+                for (opacities, at) in [([1.0; 3], "不透明"), ([0.5, 0.25, 0.75], "途中")] {
+                    let moving = [0, 1, 2].map(|i| (i as u32, opacities[i]));
+                    let mut record = |glyphs, moving| {
+                        let list =
+                            record_row(&mut exec, font, &styles, row, mode, k, glyphs, moving).list;
+                        replay(&exec, size, compose, &list)
+                    };
+                    let got = record(Vec::new(), at_home(&moving));
+                    let over = if opacities == [1.0; 3] {
+                        differing(&plain, &got, &band)
+                    } else {
+                        let faded = record(opacities.into_iter().enumerate().collect(), Vec::new());
+                        assert_ne!(faded, plain, "前提: {what} が薄れている");
+                        differing(&faded, &got, &clear)
+                    };
+                    if over != 0 {
+                        failed.push(format!("{compose:?} k={k} {what} {at}: {over} 画素が違う"));
+                    }
                 }
                 rig.keep(exec);
             }

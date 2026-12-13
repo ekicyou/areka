@@ -18,6 +18,7 @@ use tracing::{debug, warn};
 
 use crate::actor::SurfaceRef;
 use crate::place::{PlaceKey, TextPlace};
+use crate::reveal_fade::RevealMode;
 use crate::segment::{SegmentPlan, segment_plan};
 use crate::state::{ActorTextState, SurfaceKeyOutcome, TextLayerState};
 use crate::talk_owner::TalkOwner;
@@ -287,6 +288,21 @@ impl TalkLookahead {
             };
             self.sections.insert((place, n), section);
         }
+    }
+
+    /// 場所の今の区間の全文のどこかに動きが在るか（全文が無いか、届いた内容と食い違えば偽）。
+    pub(crate) fn has_motion(
+        &self,
+        place: &PlaceKey,
+        arrived: &ActorTextState,
+        default: RevealMode,
+    ) -> bool {
+        self.sections
+            .get(&(place.clone(), self.counts.number(place)))
+            .is_some_and(|section| {
+                section.content.reveal().has_motion(default)
+                    && begins_with(&section.content, arrived)
+            })
     }
 
     /// 配置に使う字の列を答える。全文が無い・食い違うときは [`Basis::Arrived`] を返し、

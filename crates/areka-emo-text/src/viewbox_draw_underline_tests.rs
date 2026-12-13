@@ -928,6 +928,7 @@ fn recorder() -> UnderlineRecorder {
         recorded: Default::default(),
         failure: Default::default(),
         bitmap_faces: Default::default(),
+        probe: None,
     }
 }
 

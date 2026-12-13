@@ -76,6 +76,7 @@ pub(super) fn build_actor_render(
         metrics,
         markers: None,
         markers_failed: None,
+        margin_limit_warned: false,
         frame_memo: None,
         break_memo: Default::default(),
         #[cfg(test)]

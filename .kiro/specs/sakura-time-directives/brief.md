@@ -161,3 +161,8 @@ compile の汎用キャリアアームへ allowlist 判定を追加（純関数�
 
 - `\_q` の区間の入りと出で `TextLayerState::set_instant_section` を立てて下ろすと、区間の字はフェードせず現れる時刻に不透明で出る。区間の外の長さ 0 の塊（瞬間に出る字）はフェードの対象のまま。口は text-reveal-fade が用意して試験済み。`\_q` の腕（`apply_cue`）から呼ぶ結線はこの spec の持ち分。
 - 根拠は `.kiro/specs/completed/text-reveal-fade/design.md` の Revalidation Triggers。
+
+## 申し送り（text-reveal-dance より）
+
+- `TextLayerState::set_instant_section` の区間の字は、フェードに加えて字の動き（跳ねる・揺れる）もしない。現れる時刻に定位置へ不透明で出る。立てて下ろす使い方は変わらない。
+- 根拠は `.kiro/specs/completed/text-reveal-dance/design.md` の Revalidation Triggers と `tasks.md` の Implementation Notes。

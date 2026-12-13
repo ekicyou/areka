@@ -38,6 +38,7 @@ fn one_line_node_is_logged_and_read_back_from_the_container() {
         .sync(world, (0, 0), &[line], &mut |_| {
             Ok(RecordedLine {
                 list: list.clone(),
+                content: FILL,
                 range_independent: true,
             })
         })

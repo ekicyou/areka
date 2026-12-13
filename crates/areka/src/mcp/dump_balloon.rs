@@ -114,7 +114,10 @@ fn answer(world: &World, seat: GhostSeatId, args: &Args) -> Option<Step> {
         Some((Ok(None), _)) => return None,
         Some((Err(e), _)) => return failed(&e.to_string()),
     };
-    let offset = (arrangement.offset.x, arrangement.offset.y);
+    let offset = overlay::text_origin(
+        (arrangement.offset.x, arrangement.offset.y),
+        surface.margin(),
+    );
     Some(Step::Read(
         scope,
         reader(
@@ -187,7 +190,7 @@ fn read_into(
     Ok(true)
 }
 
-/// 文字の面の読み出し（物理の大きさ, 密な BGRA, 面の大きさ, 文字の領域の原点）。
+/// 文字の面の読み出し（物理の大きさ, 密な BGRA, 面の大きさ, 余白を含む文字の面の左上）。
 type TextLayer = ((u32, u32), Vec<u8>, (u32, u32), (f32, f32));
 
 /// 印の面の読み出し（密な BGRA, 面の大きさ）。面はバルーンの絵全体の物理寸で窓の原点に在る。

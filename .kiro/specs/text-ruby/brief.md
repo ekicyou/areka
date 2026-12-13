@@ -120,3 +120,9 @@
 - ルビの字は親文字の序数の不透明度（`RevealSchedule::opacity_of`）を読み、親文字と同じ字の絵に描く（ルビの区間に親文字と同じ見分けの筆を差す）。
 - 行の TextLayout に効果を差すと DirectWrite が効果の境でカーニングを切る。text-reveal-fade はこれを字の位置の戻し（`MarkShift`）で戻している。ルビで効果を足して字の位置が動くなら同じ戻しを通す。
 - 根拠は `.kiro/specs/completed/text-reveal-fade/design.md` の Revalidation Triggers。
+
+## 申し送り（text-reveal-dance より）
+
+- 字が跳ねる・揺れるようになった。字に付くもの（下線・打ち消し線・印）は字と同じ絵に焼かれて一緒に動く。論点: ルビを親文字と一緒に動かすか、ルビを途中の字として数えるか。
+- 動いている字の枠は「送りの幅と測ったインクの和 × 行の範囲の全部」で作る（`viewbox_draw_pose.rs` の `glyph_cell`）。ルビを行の範囲の中に描くなら、親文字の枠に入るかを確かめる。傾きの中心は、横書きでは行の下端から字の大きさの半分だけ上なので、行の高さがルビで変わっても軸は動かない。
+- 根拠は `.kiro/specs/completed/text-reveal-dance/design.md` の Revalidation Triggers と `tasks.md` の Implementation Notes。

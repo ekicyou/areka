@@ -133,6 +133,36 @@ fn overlapping_reveal_and_scroll_out_fades_wake_until_the_later_end() {
     }
 }
 
+/// 字の薄れ・字の動き・押し出された行の薄れが重なると、どれが最後に終わっても、その終わりまで毎フレーム起こす。
+#[test]
+fn fading_moving_and_scrolled_out_text_wakes_until_the_last_of_the_three_ends() {
+    const FIRST_REVEAL: i64 = 5;
+    const LAST_REVEAL: i64 = FIRST_REVEAL + GLYPH_INTERVAL_MS as i64 * 79;
+    for (fade, motion, scroll_out, last) in [
+        (1_500, 100, 100, [true, false, false]),
+        (100, 1_500, 100, [false, true, false]),
+        (100, 100, 2_000, [false, false, true]),
+    ] {
+        let model = talk_model(Some(&format!("fade,{scroll_out}")))
+            .with_text_reveal_raw(Some(format!("fade,{fade},swing,{motion}")));
+        let frames = frames_of(&model, 3_500, 10);
+        let going = |f: &Frame| {
+            let glyph = |length: i64| (FIRST_REVEAL..LAST_REVEAL + length).contains(&f.t);
+            [glyph(fade), glyph(motion), f.fades > 0]
+        };
+        assert!(
+            frames.iter().any(|f| going(f) == [true; 3]),
+            "前提: 3 つが同時に在る"
+        );
+        for f in &frames {
+            assert_eq!(f.wants, going(f).contains(&true), "{last:?} {f:?}");
+        }
+        let ending = frames.iter().rfind(|f| f.wants).expect("起こす");
+        assert_eq!(going(ending), last, "前提: 最後に残るもの");
+        assert!(frames.last().is_some_and(|f| !f.wants));
+    }
+}
+
 /// 無効（キー無し・`none`・`fade,0`）なら、起こす時刻と門で抜けた数が同じで、起こしは字のフェードだけで決まる。
 /// 薄れる定義は違う答えになる。
 #[test]

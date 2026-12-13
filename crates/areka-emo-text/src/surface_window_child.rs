@@ -8,10 +8,12 @@ use wintf::ecs::color::ComposeMode;
 use wintf::ecs::widget::bitmap_source::AlphaMask;
 use wintf::ecs::{AlphaMaskResource, HitTest, OwnSurface, Visual};
 
-use super::{FixedOverlaySeam, Kind, TextSurface, physical_arrangement, spawn_scroll_node};
+use super::{
+    FixedOverlaySeam, Kind, TextSurface, line_nodes, spawn_scroll_node, surface_arrangement,
+};
 use crate::TextLayerError;
+use crate::actor::{Margin, TextArea};
 use crate::choice::HitRectPx;
-use crate::viewbox_draw::nodes::LineNodes;
 
 /// 字の矩形の集まり（面の左上を原点とする物理 px）を、面の大きさ `size` の当たりのマスクへ焼く。矩形 `[left, right) × [top, bottom)` を外側へ丸めた画素が内で、面の外は切る。
 /// マスクは面と同じ物理寸なので、wintf の bounds 相対の比例写像は 1:1 になる。
@@ -129,7 +131,7 @@ impl TextSurface {
     ///
     /// 持ち主の名前は `emo-text-box-surface:{box_name}`（`wintf::damage` の行で箱どうしを見分ける）。
     ///
-    /// 持ち主は物理 px の `Arrangement` と字の矩形のマスクの当たり（装着の時は 0 個＝何も受けない）を持つ。
+    /// 持ち主は余白込みの物理 px の `Arrangement` と字の矩形のマスクの当たり（装着の時は 0 個＝何も受けない）を持つ。
     /// 提示が [`Self::set_hit_cells`] で字の矩形へ合わせ、[`Self::release`] が部分木ごと消す。
     pub fn attach_window_child(
         world: &mut World,
@@ -137,8 +139,7 @@ impl TextSurface {
         compose: ComposeMode,
         box_name: &str,
         index: usize,
-        physical_size: (u32, u32),
-        physical_offset: (f32, f32),
+        area: &TextArea,
     ) -> Result<TextSurface, TextLayerError> {
         if world.get_entity(window).is_err() {
             tracing::error!(
@@ -159,8 +160,8 @@ impl TextSurface {
                 Visual::default(),
                 OwnSurface,
                 compose,
-                physical_arrangement(physical_size, physical_offset),
-                box_hit_components(physical_size),
+                surface_arrangement(area, area.offset),
+                box_hit_components(area.surface_size()),
                 ChildOf(window),
             ))
             .id();
@@ -169,9 +170,10 @@ impl TextSurface {
         world.flush();
         Ok(TextSurface {
             owner,
-            size: physical_size,
+            area: *area,
+            margined: area.margin != Margin::default(),
             compose,
-            kind: Kind::Box(LineNodes::new(scroll), HitMaskCache::default()),
+            kind: Kind::Box(line_nodes(scroll, area.margin), HitMaskCache::default()),
             fixed_overlay: FixedOverlaySeam::default(),
         })
     }

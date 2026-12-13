@@ -13,34 +13,37 @@ use super::super::test_support::{
     balloon, balloon_model_of, box_layout, box_name, com_world, cue, cue_at, emote, fake_resolver,
     geo_model, physical,
 };
-use super::super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding};
+use super::super::{Margin, ResolvedBalloonText, TextArea, TextLayerRuntime, TextSlotBinding};
 use super::scroll_fade::{
-    Facts, PreviousFrame, position_at, previous, push_steps, scroll_position,
+    Facts, PreviousFrame, position_at, prepare, previous, push_steps, scroll_position,
 };
-use super::{BreakMemo, present_frame};
+use super::{BreakMemo, arrange_lines, present_frame};
 use crate::canvas::ContentCanvas;
 use crate::draw::DEFAULT_BALLOON_BACKGROUND;
 use crate::layout::{FixedMetrics, LayoutEngine};
 use crate::place::{PlaceKey, TextPlace};
 use crate::region::{ImagePx, ScaleContract};
-use crate::reveal_fade::RevealMode;
 use crate::scroll_fade::{PushPermit, PushStep, push_cause, scroll_out_opacity};
 use crate::scroll_marker::{ScrollChange, ScrollDir};
 use crate::state::TextLayerConfig;
+use crate::surface::TextSurface;
 use crate::viewbox::{LineSpec, collect_lines};
 use crate::viewbox_draw::DrawStats;
 use crate::wrap::WrapMode;
 
-const BALLOON_FADE: RevealMode = RevealMode::Fade(dola::time::TimeSpan::from_millis(300));
+const BALLOON_FADE: Option<TimeSpan> = Some(ms(300));
 
 /// 普通のバルーン（スコープ 1）が `fade,300`、箱 a（スコープ 0）が `none` の定義で、同じ台本を出した 2 つの場所の解いた値。
 /// 返すのは（普通のバルーンの値, 箱の値, 箱の定義を普通のバルーンの定義で解いた値）。
-fn resolved_per_place() -> (RevealMode, RevealMode, RevealMode) {
+fn resolved_per_place() -> (Option<TimeSpan>, Option<TimeSpan>, Option<TimeSpan>) {
     resolved_per_place_of("fade,300", "none")
 }
 
 /// 普通のバルーン（スコープ 1）が `balloon_raw`、箱 a（スコープ 0）が `box_raw` の定義での [`resolved_per_place`]。
-fn resolved_per_place_of(balloon_raw: &str, box_raw: &str) -> (RevealMode, RevealMode, RevealMode) {
+fn resolved_per_place_of(
+    balloon_raw: &str,
+    box_raw: &str,
+) -> (Option<TimeSpan>, Option<TimeSpan>, Option<TimeSpan>) {
     let balloon_model = geo_model().with_text_scroll_out_raw(Some(balloon_raw.into()));
     let source = format!(
         "balloon.a\n{{\nsize,100,50\ntext_scroll_out,{box_raw}\n}}\nsurface0\n{{\nelement1,balloon,a,10,20\n}}\n"
@@ -90,7 +93,7 @@ fn resolved_per_place_of(balloon_raw: &str, box_raw: &str) -> (RevealMode, Revea
 fn scroll_out_resolves_per_place_from_each_definition() {
     let (balloon_value, box_value, box_with_balloon_rule) = resolved_per_place();
     assert_eq!(balloon_value, BALLOON_FADE);
-    assert_eq!(box_value, RevealMode::Instant);
+    assert_eq!(box_value, None);
     assert_ne!(box_value, box_with_balloon_rule);
 }
 
@@ -99,8 +102,8 @@ fn scroll_out_resolves_per_place_from_each_definition() {
 fn scroll_out_resolves_per_place_in_the_reverse_pair() {
     let (balloon_value, box_value, box_with_balloon_rule) =
         resolved_per_place_of("none", "fade,500");
-    assert_eq!(balloon_value, RevealMode::Instant);
-    assert_eq!(box_value, RevealMode::Fade(ms(500)));
+    assert_eq!(balloon_value, None);
+    assert_eq!(box_value, Some(ms(500)));
     assert_ne!(box_value, box_with_balloon_rule);
 }
 
@@ -112,7 +115,7 @@ fn scroll_out_defaults_to_instant_without_the_key() {
         (100, 50),
         DEFAULT_BALLOON_BACKGROUND,
     );
-    assert_eq!(resolved.scroll_out, RevealMode::Instant);
+    assert_eq!(resolved.scroll_out, None);
 }
 
 // ── 送りの段の表 ──
@@ -518,10 +521,7 @@ fn facts_before(rt: &TextLayerRuntime, place: &PlaceKey, now: TimePoint) -> Opti
     let render = rt.surfaces.get(place)?;
     let resolved = &rt.layout_input[place];
     Some(Facts {
-        length: match resolved.scroll_out {
-            RevealMode::Fade(length) => Some(length),
-            RevealMode::Instant => None,
-        },
+        length: resolved.scroll_out,
         previous: previous(render.frame_memo.as_ref(), resolved),
         visible: rt.state.place_state(place)?.reveal().visible(now),
         clears: rt.state.clears_at(place),
@@ -567,6 +567,77 @@ fn only_auto_frames_that_advance_the_scroll_push_lines_into_the_fades() {
         t += FRAME_MS;
     }
     assert!(pushes >= 2, "押し出しが起きる台本: {pushes}");
+}
+
+/// 押し出しの判定へ渡す入力は、面に余白が在っても無くても同じ（面の大きさでなく文字の領域の大きさを渡す）。
+#[test]
+fn the_push_is_judged_by_the_text_region_whatever_the_margin() {
+    let model = talk_model(Some(LONG_FADE));
+    let (mut world, mut rt, place, _) = talk_rig(&model);
+    let t = present_until_pushed(&mut rt, &mut world, &place);
+    let judged = |margin: Margin| {
+        let (mut world, mut rt, place, window) = talk_rig(&model);
+        for t in (0..t).step_by(FRAME_MS as usize) {
+            present(&mut rt, &mut world, t);
+        }
+        let now = at_ms(t);
+        let render = rt.surfaces.get_mut(&place).expect("描き手");
+        let region = render.surface.region_size();
+        let slot = world.spawn_empty().id();
+        let binding = TextSlotBinding::new(slot, window, 1.0, TALK_IMAGE, TALK_IMAGE);
+        let area = TextArea {
+            margin,
+            ..TextArea::flat(region, (0.0, 0.0))
+        };
+        render.surface = TextSurface::attach(&mut world, &binding, &area).expect("付ける");
+        let resolved = &rt.layout_input[&place];
+        let contract = ScaleContract::new(1.0, None);
+        let lines = arrange_lines(
+            &rt.state,
+            &mut rt.lookahead,
+            &mut rt.cursor_warn,
+            &place,
+            resolved,
+            &render.metrics,
+            &mut render.break_memo,
+            now,
+        )
+        .expect("配置");
+        let window =
+            LayoutEngine::visible_window_scaled(&lines, &resolved.region, resolved.mode, &contract);
+        let previous = previous(render.frame_memo.as_ref(), resolved);
+        prepare(
+            &rt.state,
+            &mut rt.lookahead,
+            &mut rt.cursor_warn,
+            render,
+            &place,
+            resolved,
+            &contract,
+            previous,
+            rt.state
+                .place_state(&place)
+                .expect("状態")
+                .reveal()
+                .visible(now),
+            rt.state.clears_at(&place),
+            false,
+            &window,
+            now,
+        );
+        let frame = render.surface.lines().scroll_out().cloned();
+        (frame.expect("押し出しの入力"), region)
+    };
+    let (flat, region) = judged(Margin::default());
+    assert!(flat.push.is_some(), "前提: 押し出しの起きるフレーム");
+    assert_eq!(flat.size, region);
+    let (margined, _) = judged(Margin {
+        left: 4,
+        top: 60,
+        right: 2,
+        bottom: 60,
+    });
+    assert_eq!(margined, flat);
 }
 
 /// 手動の位置が在るフレームで台帳が空になり、字が増えて手動を捨てて自動へ戻るフレームでも、送りは進むが

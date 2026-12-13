@@ -62,3 +62,11 @@
 - 要件定義のモデル: Opus（UI スレッドの中の控えで、上限と回収の形は wintf の `SurfaceCompositePool` が先例）。
 - 見つけた穴: 命令の列は焼いた絵を参照で持つ。前の列が描かれうる間（薄れている途中の押し出された行・ほかの行の描き直し）に同じ絵へ描くと、前の行の画素まで変わる（`completed/text-reveal-fade/research.md` 4.2 の危険・`completed/balloon-scroll-fade/design.md` の見直しの条件）。「その列を持つ節が無くなってから戻す」を要件と檻に置く。
 - 速さの測りは `text-reveal-fade` の research.md §9.2 と同じ見本で、1 つの実行体の中で入り替えに比べる短い形（長い負荷の走りと静かな机は使わない）。
+
+## 申し送り（text-reveal-dance より）
+
+- 字の絵の分け方（`FadeRow`）が変わった。薄れているだけの字の組の絵に加えて、動いている字の絵が在る。1 枚に、枠の重ならない複数の字が入る（`viewbox_draw_pose.rs` の `glyph_pictures`・`share_pictures`）。落ち着くだけの回は残りの絵だけを焼き直し、字の絵は使い回す（`GlyphBitmaps::reuse`）。絵を控えへ戻す時期は、この 3 種類の絵で考え直す。
+- 測り（release・`research.md` §10.7）: 色つきの 100 字が同時に現れる最初のフレームは、動きもフェードも無くて中央値 39ms。落ち着いたフレームの焼き直しは 27〜29ms で、動きかフェードを使うときだけ出る。単色の 100 字では、絵を作る時間は 1.0〜1.7ms。
+- `viewbox_draw_record.rs`・`viewbox_draw_fade.rs`（742 行）・`viewbox_draw_nodes.rs` は場所も形も変わったので読み直す。`viewbox_draw_glyphs.rs` は変えていない。`viewbox_draw_underline_tests.rs` は 999 行なので、足すときはファイルを分ける。
+- 縦書きで隣り合う絵文字どうしは、ふつうの字間でもインクの画素を少し共有し、`F16` では分けて焼くとその数画素が変わる（`doc/COMPAT_ARCHITECTURE.md` §8 の限界 (2)）。画素の檻はこの画素だけを除いている。
+- 根拠は `.kiro/specs/completed/text-reveal-dance/design.md` の Revalidation Triggers と `tasks.md` の Implementation Notes。
