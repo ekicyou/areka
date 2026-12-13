@@ -235,7 +235,8 @@ graph LR
 - 開発と検査: `AREKA_APP_SMOKE_EXIT_MS`・`AREKA_CHOICE_HOVER_INJECT`・`AREKA_NO_ALERT`・`AREKA_REACTOR_RUNTIME`・`AREKA_REACTOR_TRIAL`・`WINTF_CROSSHAIR`・`AREKA_PERF_THREAD_REPORT_SEC`・`AREKA_TICK_GATE`・`RUST_LOG`・`AREKA_SHIORI_REQUEST_TIMEOUT_MS`・`AREKA_BALLOON_TIMEOUT_MS`・`--offline-dump` と `--dump-*`。
 - 親から補助のプログラムへの受け渡し: `AREKA_SHIORI_PARENT_HWND`・`AREKA_SHIORI_LOAD_DIR`・`AREKA_SHIORI_NAME`。
 - 1 回の起動だけの操作で、覚える値が無い: `--ghost`・位置の引数・`--install`・`--option callghost`・`--option deletesource`・`--help`。
-- 書き写すときに `crates/` の本番のソースと `dist/README.txt` を引き直し、この表に無い名前が出たら同じ 4 つの理由のどれかに入れる。どれにも入らないものは項目として載せる。
+- 受け取るが今の areka では何も変わらない: `--option` の `bootunlock`・`standalone`・`layered`・`region`・`dpiaware`・`kiosk`、`--fmo-name`・`--ssf`・`--windowmode` など。
+- 書き写すときに `crates/` の本番のソースと `dist/README.txt` を引き直し、この表に無い名前が出たら同じ 5 つの理由のどれかに入れる。どれにも入らないものは項目として載せる。
 
 ### 全体像
 
@@ -369,6 +370,8 @@ graph LR
 | アイコン化（`tasktray-minimize`） | 操作 | メニューだけ |
 | 着せ替え（`popup-menu-shell-look`） | 選ぶ操作 | メニューだけ |
 | 演劇の窓の全画面（`fullscreen-consent`） | 窓の操作 | メニューだけ |
+| 劇（`play-package`） | 選ぶ操作（劇を始める） | メニューだけ |
+| 作者の配布の場所・支援先への案内（`ghost-material-metadata`） | 操作（開く） | メニューだけ |
 
 地図では、今の 15 項目と予定の項目を 1 項目 1 行に割り、理由の列を付ける。通知領域のアイコンは右クリックと同じメニューを出すので、別に数えないと 1 行書く。P01〜P30 のうちメニューにも置くのは P18 だけで、残りは「設定画面だけ」と 1 行で書く。
 
@@ -433,7 +436,7 @@ graph LR
 
 #### roadmap の直し
 
-行の番号は動くので、書く直前に「設定画面」「設定の窓」「`sylphya.toml`」「fullscreen-consent」で引き直す。直すのは次の文言だけで、経緯は書き足さない。
+行の番号は動くので、書く直前に「設定画面」「設定の窓」「`sylphya.toml`」「fullscreen-consent」「全画面」「許可の設定」で引き直す。直すのは次の文言と、引き直しで見つかった同じ前提の文言だけで、経緯は書き足さない。
 
 | 所 | 直し |
 |---|---|
@@ -442,6 +445,7 @@ graph LR
 | `shell-balloon-scale-setting` の行と、その決めたことの節 | 「`sylphya.toml` を手で書く」を「MCP の `set_property`」に直し、置き場所（このゴースト › 大きさ）を足す |
 | `areka-usage-stats`・`log-file-retention`・`menu-thumbnail-preview` の設定画面に触れた所 | 置き場所と段を、brief への申し送りと同じ形で 1 文に書く |
 | `fullscreen-consent` の行（版の表・一覧・Specs） | 「3 つの設定」「確認のダイアログ」の部分を「窓の操作・台本の指示はいつも許可・設定画面の項目は無い」に直す |
+| 「劇の動き方」の項 | 「台本の指示は劇・ゴーストごとの許可の設定で受ける」を「台本の指示はいつも許可する」に直す |
 | 予約「設定画面と設定ファイル」の行 | 「置き場所は `doc/settings-map.md`」を足し、新しい設定ファイルを前提にした言い方だけを今の記憶の形に合わせる |
 
 `settings-screen-map` 自身の行と完了の印は、完了の手続きが直すので触らない。`roadmap-history.md` と完了した spec の文書は直さない。
