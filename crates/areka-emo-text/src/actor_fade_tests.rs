@@ -72,9 +72,9 @@ fn line_fades_point_at_the_glyph_of_each_ordinal() {
         let expected: Vec<(Arc<str>, f32)> = state
             .reveal()
             .fading(now, default)
-            .map(|(ordinal, opacity)| (Arc::clone(&glyphs[ordinal]), opacity))
+            .map(|g| (Arc::clone(&glyphs[g.ordinal]), g.opacity))
             .collect();
-        let fades = line_fades(state, default, now, &lines);
+        let fades = line_fades(state, &rt.layout_input[&place], now, &lines);
         assert_eq!(pointed(&fades, &lines), expected, "時刻 {t:?}");
         assert!(
             fades.windows(2).all(|w| w[0].line < w[1].line),
@@ -109,7 +109,7 @@ fn line_fades_are_empty_without_fading_glyphs() {
     let lines = rig.lines(&place, talk.at(end));
     let rt = rig.runtime.borrow();
     let state = rt.state().place_state(&place).expect("届いた場所");
-    let fades = line_fades(state, rt.layout_input[&place].reveal, talk.at(end), &lines);
+    let fades = line_fades(state, &rt.layout_input[&place], talk.at(end), &lines);
     assert!(fades.is_empty() && fades.capacity() == 0);
 }
 
@@ -173,9 +173,8 @@ fn each_place_follows_its_own_definition() {
         let lines = rt
             .arrange_for_test(place, &FixedMetrics, now)
             .expect("配置の入力と状態のある場所");
-        let default = rt.layout_input[place].reveal;
         let state = rt.state().place_state(place).expect("届いた場所");
-        line_fades(state, default, now, &lines)
+        line_fades(state, &rt.layout_input[place], now, &lines)
             .iter()
             .map(|fade| fade.glyphs.len())
             .sum()
@@ -370,10 +369,7 @@ fn fading_does_not_change_visible_counts_or_choice_hits() {
         let state = faded.state().place_state(&balloon).expect("届いた場所");
         let default = faded.layout_input[&balloon].reveal;
         // 地の文の 3 字の後の序数が選択肢の字。
-        let choice_fading = state
-            .reveal()
-            .fading(now, default)
-            .any(|(ordinal, _)| ordinal >= 3);
+        let choice_fading = state.reveal().fading(now, default).any(|g| g.ordinal >= 3);
         fading_choice_hit |= choice_fading && !answer.2.is_empty();
     }
     assert!(

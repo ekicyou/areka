@@ -7,7 +7,7 @@
 
 use super::*;
 
-use wintf::ecs::{PointF, hit_test_in_window};
+use wintf::ecs::{Arrangement, PointF, hit_test_in_window};
 
 use crate::actor::test_support::{arranged, spawn_hit_window, spawn_picture};
 
@@ -163,4 +163,54 @@ fn hit_mask_cache_skips_same_cells_and_reuses_the_spare() {
     cache.invalidate();
     cache.update(&mut world, box_entity, BOX_SIZE, a);
     assert_ne!(live(&cache), first, "寸が変わった後は同じ矩形でも焼き直す");
+}
+
+/// 余白つきの箱の面でも、窓の中でポインタを受ける画素が余白なしと同じ（縁をまたぐ字の矩形は文字の領域で切れ、
+/// 縁の外の矩形は受けず、画素の境のごく近くの端も同じ側へ丸まる）。
+#[test]
+fn a_margined_box_receives_the_same_pixels_as_a_flat_one() {
+    let margin = Margin {
+        left: 18,
+        top: 15,
+        right: 30,
+        bottom: 25,
+    };
+    let cells = [
+        cell(-6.0, -4.0, 10.5, 9.25),
+        cell(20.0, 12.0, 30.000002, 22.000002),
+        cell(50.5, 8.0, 50.5, 18.0),
+        cell(110.0, 30.0, 135.0, 55.0),
+        cell(60.0, 44.0, 70.0, 54.0),
+    ];
+    let received = |margin: Margin| {
+        let mut world = World::new();
+        let window = spawn_hit_window(&mut world, WINDOW);
+        let area = TextArea {
+            margin,
+            ..TextArea::flat(BOX_SIZE, BOX_AT)
+        };
+        let mut surface =
+            TextSurface::attach_window_child(&mut world, window, ComposeMode::U8, "box", 0, &area)
+                .expect("attach_window_child 失敗");
+        surface.set_hit_cells(&mut world, cells.to_vec());
+        let owner = surface.owner();
+        let at = world.get::<Arrangement>(owner).expect("配置").offset;
+        world
+            .entity_mut(owner)
+            .insert(arranged(at.x, at.y, surface.size()));
+        let mut received = Vec::new();
+        for y in 0..WINDOW.1 {
+            for x in 0..WINDOW.0 {
+                if hit(&world, window, x as f32 + 0.5, y as f32 + 0.5).is_some() {
+                    received.push((x, y));
+                }
+            }
+        }
+        received
+    };
+    let flat = received(Margin::default());
+    for at in [(20, 20), (50, 42), (70, 30), (139, 59)] {
+        assert!(flat.contains(&at), "前提: {at:?} は受ける");
+    }
+    assert_eq!(received(margin), flat);
 }

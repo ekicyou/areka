@@ -18,6 +18,7 @@ use areka_emo_present::balloon_marker::{MarkerImage, MarkerPair};
 use areka_parsers::balloon::BalloonModel;
 use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use bevy_ecs::entity::Entity;
+use dola::time::TimeSpan;
 use tracing::debug;
 use wintf::ecs::color::ComposeMode;
 
@@ -133,8 +134,8 @@ pub struct ResolvedBalloonText {
     pub markers: ResolvedMarkerPlacement,
     /// 字の現れ方の場所の既定（キー `text_reveal`・台本の指示の無い字が描く時点で従う）。
     pub reveal: RevealMode,
-    /// 押し出された行の薄れ方（キー `text_scroll_out`）。
-    pub scroll_out: RevealMode,
+    /// 押し出された行の薄れの長さ（キー `text_scroll_out`・`None` は薄れさせない）。
+    pub scroll_out: Option<TimeSpan>,
 }
 
 impl ResolvedBalloonText {
@@ -183,6 +184,8 @@ struct ActorRender {
     markers: Option<MarkerSurface>,
     /// 作らなかった印の面の（物理寸, WUC の資源の変わった時刻）（上限越え＝入力で答えが決まる失敗だけ）。同じなら作り直さない（`actor_present.rs` の `present_markers`）。
     markers_failed: Option<((u32, u32), Option<bevy_ecs::change_detection::Tick>)>,
+    /// 余白込みの大きさの上限越えを警告したか（同じ面では繰り返さない・`actor_margin.rs`）。
+    margin_limit_warned: bool,
     /// 前のフレームの配置の覚え（鍵と、行・区切り・帯・キャンバス・`actor_present.rs` の
     /// `FrameMemo`）。拡大率と装置の作り直しでは `ActorRender` ごと捨てるので、覚えも一緒に消える。
     frame_memo: Option<present::FrameMemo>,
@@ -757,6 +760,8 @@ fn is_settled_ordinal(state: &crate::state::ActorTextState, ordinal: usize) -> b
 pub use boxes::ShownBox;
 #[cfg(test)]
 pub(crate) use present::choice_ranges;
+pub(crate) use present::margin::clip_shift;
+pub use present::margin::{Margin, TextArea};
 pub use present::present_frame;
 
 #[cfg(test)]

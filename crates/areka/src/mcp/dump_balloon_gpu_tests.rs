@@ -12,6 +12,7 @@ use std::time::Duration;
 use std::sync::Arc;
 
 use areka_emo_present::balloon_marker::{MarkerImage, MarkerPair};
+use areka_emo_text::actor::Margin;
 use areka_kanade::RaiseOutcome;
 use areka_mcp::tools::dump_balloon::{Args, HideItem};
 use areka_mcp::tools::outcome;
@@ -34,6 +35,8 @@ use areka_runtime::target_map::balloon_target;
 const WORDS: &str = "表示の確かめ";
 /// スコープ 0 だけが話す台詞（surface は検体の `element0` 1 枚の 1101・`dump_surface` の側と同じ）。
 const LINE: &str = r"\0\s[1101]表示の確かめ\e";
+/// [`LINE`] の字に 1 ms で終わる動きを付けた台詞（文字の面が余白つきになる）。
+const MOVING_LINE: &str = r"\0\s[1101]\![text,reveal,hop,1]表示の確かめ\e";
 /// [`LINE`] の後、Tick の時刻で 1.5 秒待ってバルーンを隠す台詞（Tick を実時間ほどで刻めば、
 /// 字が実時間で現れ切った後に隠れる。先に隠すと、後から現れた字で表示が戻る）。
 const LINE_THEN_HIDE: &str = r"\0\s[1101]表示の確かめ\_w[1500]\b[-1]\e";
@@ -195,6 +198,61 @@ fn balloon_text_lies_on_the_background_at_the_text_area_origin() {
         ),
         "（字が現れ切った, 降ろせた, isError, 本文, MIME, 期待の絵と食い違った画素の数）"
     );
+}
+
+/// 動きの在る台詞で文字の面に余白が付いても、動きが終わった後の `dump_balloon` の画素は、
+/// 動きの無い同じ台詞のものと一致する。
+///
+/// # 非空虚性
+/// 動きの在る方だけ面の左と上に余白が在ることと、動きの無い方の絵に文字が載っていることを
+/// 先に確かめる。余白を引かずに重ねると、文字が右下へずれて赤。
+#[test]
+fn balloon_text_stays_in_place_when_the_text_surface_has_a_margin() {
+    let run = |line: &str| {
+        let mut gpu = GpuRig::new(line, 96);
+        let settled = gpu.frames_until(100, |world| {
+            reveals(world)
+                .filter(|&(n, _)| n == WORDS.chars().count())
+                .is_some_and(|(_, last)| {
+                    world.resource::<FrameTime>().0 > last + dola::TimeSpan::from_millis(1)
+                })
+        });
+        let margin = gpu
+            .rig
+            .world
+            .first_seat_map::<RuntimeWiring>()
+            .expect("最初の席の結線")
+            .runtime()
+            .borrow()
+            .surface(&ActorKey::from("0".to_owned()))
+            .map(|surface| surface.margin());
+        let pending = gpu.dump_balloon(None);
+        let answer = gpu.answer_of(&pending);
+        let background = gpu.balloon_composed(0);
+        let down = gpu.shutdown();
+        let answer = answer.expect("装着の後は上限のうちに答えが届く");
+        let (is_error, body, _, picture) = read_picture(&answer.outcome);
+        assert_eq!(
+            (settled, down, is_error, body),
+            (true, true, false, ok_text(0)),
+            "（動きが終わった, 降ろせた, isError, 本文）: {line}"
+        );
+        let background = (background.0, background.1, unpremultiply(&background.2));
+        (margin.expect("文字の面"), picture, background)
+    };
+    let (flat, plain, background) = run(LINE);
+    let (margin, moved, _) = run(MOVING_LINE);
+
+    assert_eq!(flat, Margin::default(), "動きの無い台詞の面に余白は無い");
+    assert!(
+        margin.left > 0 && margin.top > 0,
+        "動きの在る台詞の面は左と上に余白を持つ: {margin:?}"
+    );
+    assert!(
+        bbox_against(&plain, &background).is_some(),
+        "動きの無い台詞の絵に文字が載っている"
+    );
+    assert_eq!(differing(&moved, &plain), Some(0));
 }
 
 /// 拡大率が 1 でない: 窓の `DPI` を 144 にすると、大きさは原寸（背景の合成と

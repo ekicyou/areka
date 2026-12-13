@@ -1,6 +1,14 @@
 //! バルーンの文字の面（物理寸）を原寸へ縮めて、背景（原寸）の上へ重ねる。
 //! 窓も GPU も要らない純粋な関数だけを置く。
 
+use areka_emo_text::actor::Margin;
+
+/// 文字の面の左上の物理座標。余白つきの面は差し込み口から左と上の余白だけはみ出すので、
+/// 差し込み口の位置からそれを引く（背景の外へ出る分は `overlay_text` が切る）。
+pub(super) fn text_origin(slot: (f32, f32), margin: Margin) -> (f32, f32) {
+    (slot.0 - margin.left as f32, slot.1 - margin.top as f32)
+}
+
 /// `canvas`（背景・乗算済み BGRA・原寸）へ、文字の面を重ねて書き換える。
 ///
 /// 原寸の画素 `(x, y)` が画面で占める範囲（横 `[x×pw÷nw, (x+1)×pw÷nw)`・縦も同じ）から

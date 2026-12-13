@@ -31,6 +31,8 @@ struct Fixture {
     scroll: Entity,
     nodes: LineNodes,
     records: usize,
+    /// 記録の答えの描く範囲を、行の範囲から 4 辺へ広げる幅。
+    spill: i32,
 }
 
 impl Fixture {
@@ -52,6 +54,7 @@ impl Fixture {
             scroll,
             nodes: LineNodes::new(scroll),
             records: 0,
+            spill: 0,
         }
     }
 
@@ -70,17 +73,20 @@ impl Fixture {
             self.nodes.set_scroll_out(frame);
         }
         let list = self.list();
+        let lines = specs(indices);
+        let content = spilled(&lines, self.spill);
         let mut records = 0;
-        let mut record = |_: usize| {
+        let mut record = |line: &LineSpec| {
             records += 1;
             Ok(RecordedLine {
                 list: list.clone(),
+                content: content(line.index),
                 range_independent: true,
             })
         };
         let outcome = self
             .nodes
-            .sync(&mut self.world, (0, block), &specs(indices), &mut record)
+            .sync(&mut self.world, (0, block), &lines, &mut record)
             .unwrap();
         self.records += records;
         outcome
@@ -130,6 +136,19 @@ fn resident(top: f32) -> Resident {
         }),
         transform: RegionTransform::translation(0.0, top),
         effects: TextEffects::default(),
+    }
+}
+
+/// `lines` の行の番号から、行の範囲を 4 辺へ `spill` 広げた描く範囲を引く。
+fn spilled(lines: &[LineSpec], spill: i32) -> impl Fn(usize) -> PxRect + '_ {
+    move |index| {
+        let range = lines.iter().find(|l| l.index == index).unwrap().range;
+        PxRect {
+            left: range.left - spill,
+            top: range.top - spill,
+            right: range.right + spill,
+            bottom: range.bottom + spill,
+        }
     }
 }
 
@@ -500,11 +519,13 @@ impl Fixture {
             self.nodes.set_scroll_out(frame);
         }
         let dc = self.dc.clone();
+        let content = spilled(specs, self.spill);
         let mut records = 0;
-        let mut record = |_: usize| {
+        let mut record = |line: &LineSpec| {
             records += 1;
             Ok(RecordedLine {
                 list: empty_list(&dc),
+                content: content(line.index),
                 range_independent: true,
             })
         };
@@ -560,6 +581,44 @@ fn empty_list(dc: &ID2D1DeviceContext) -> D2D1CommandList {
 
 fn add((ax, ay): (i32, i32), (bx, by): (i32, i32)) -> (i32, i32) {
     (ax + bx, ay + by)
+}
+
+/// 描く範囲が行の範囲より広くても、押し出される行と段は行の範囲から決まる（描く範囲では面に残って見える行も押し出す）。
+#[test]
+fn a_line_drawn_beyond_its_range_is_pushed_at_the_same_step() {
+    for mode in [
+        WritingMode::HorizontalTb,
+        WritingMode::VerticalLr,
+        WritingMode::VerticalRl,
+    ] {
+        let s = sign(mode);
+        let play = |spill: i32| {
+            let lines = |of: &[usize]| -> Vec<LineSpec> {
+                of.iter().map(|&i| plain_spec(mode, i)).collect()
+            };
+            let mut f = Fixture::new();
+            f.spill = spill;
+            f.sync_specs(mode, 0, &lines(&[0, 1]), None);
+            let first = f.children()[0];
+            let mut frame = push_in(mode, 0, 2, 0, 10, s * 20);
+            let permit = frame.push.as_mut().unwrap();
+            permit.steps.push(PushStep {
+                ordinal: 20,
+                at: at_ms(0),
+                committed: s * 40,
+            });
+            f.sync_specs(mode, s * 40, &lines(&[2, 3]), Some(frame));
+            let places: Vec<_> = f.children().iter().map(|e| f.offset_of(*e)).collect();
+            (f.children()[0] == first, f.ordinals(), places)
+        };
+        let plain = play(0);
+        assert_eq!(
+            (plain.0, &plain.1[..]),
+            (true, &[10, 20][..]),
+            "前提: {mode:?}"
+        );
+        assert_eq!(play(LINE_PX + 5), plain, "{mode:?}");
+    }
 }
 
 #[test]
@@ -625,7 +684,7 @@ enum Kind {
 fn varying_spec(kind: Kind, frame: usize) -> LineSpec {
     let mut spec = plain_spec(WritingMode::HorizontalTb, 0);
     let mut resident = resident(0.0);
-    let fading = LineFade::new(&[(2, 0.1 + 0.1 * frame as f32)]);
+    let fading = LineFade::new(&[(2, 0.1 + 0.1 * frame as f32)], &[]);
     match kind {
         Kind::RevealFade => spec.key.set_fade(fading),
         Kind::HoverBand => {
