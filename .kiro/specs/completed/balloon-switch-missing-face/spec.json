@@ -1,9 +1,9 @@
 {
   "feature_name": "balloon-switch-missing-face",
   "created_at": "2026-12-12T03:55:44Z",
-  "updated_at": "2026-12-12T05:09:13Z",
+  "updated_at": "2026-12-13T05:15:55Z",
   "language": "ja",
-  "phase": "tasks-generated",
+  "phase": "completed",
   "approvals": {
     "requirements": {
       "generated": true,
