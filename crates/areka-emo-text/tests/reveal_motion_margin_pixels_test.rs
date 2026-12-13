@@ -59,10 +59,11 @@ fn a_first_line_glyph_hops_out_of_the_text_region_and_is_cut_only_by_the_image()
     }
     let mut red = Vec::new();
     for axes in axes() {
-        for (sample, height, beyond) in [
-            ("国国", "24", false),
-            ("国", "128", true),
-            ("😀", "128", axes.vertical),
+        // 横書きの絵文字は行の上の空きが跳ねより高く、領域の外へ届かない。
+        for (sample, height, leaves, beyond) in [
+            ("国国", "24", true, false),
+            ("国", "180", true, true),
+            ("😀", "128", axes.vertical, axes.vertical),
         ] {
             if sample == "😀" && !support::fixture::font_is_installed(EMOJI_FONT) {
                 eprintln!("{EMOJI_FONT} がこの機械に無いので比べない");
@@ -91,7 +92,7 @@ fn a_first_line_glyph_hops_out_of_the_text_region_and_is_cut_only_by_the_image()
             if wrong != 0 {
                 red.push(format!("{what}: {d} 上へ運んだ絵と違う画素 {wrong}"));
             }
-            if outside == 0 || (lost > 0) != beyond {
+            if (outside > 0, lost > 0) != (leaves, beyond) {
                 red.push(format!("{what}: 前提の領域の外 {outside}・画像の外 {lost}"));
             }
         }
