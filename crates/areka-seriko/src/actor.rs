@@ -440,7 +440,11 @@ where
                 }
                 return ControlFlow::Continue(());
             }
-            if let SerikoMsg::Replace { replace, .. } = msg {
+            if let SerikoMsg::Replace {
+                replace,
+                balloon_faces,
+            } = msg
+            {
                 let keep = match &*replace {
                     SerikoReplace::Shell { keep, .. } | SerikoReplace::Balloon { keep, .. } => {
                         keep.clone()
@@ -485,6 +489,10 @@ where
                         loop_runtime.stop_slot_kind(Slot::Balloon, &states);
                         let scopes: Vec<ActorKey> = balloon_tables.keys().cloned().collect();
                         states.rebase_balloon();
+                        // 合図の前に今の面を選んだ面へ替える＝最初から選んだ面を出す。
+                        for fallback in states.rebase_balloon_faces(balloon_faces) {
+                            log_balloon_fallback(&fallback);
+                        }
                         if loop_runtime.replace_balloon_tables(balloon_tables) {
                             loop_runtime.seed_talk_routes(&states);
                         }
@@ -886,7 +894,7 @@ pub use scope_arm::NamingDefaults;
 
 #[path = "actor_shell_arm.rs"]
 mod shell_arm;
-use shell_arm::{log_shell_fallback, on_stage, on_surface_shown, rebased};
+use shell_arm::{log_balloon_fallback, log_shell_fallback, on_stage, on_surface_shown, rebased};
 #[cfg(test)]
 #[path = "actor_balloon_face_tests.rs"]
 mod balloon_face_tests;

@@ -1,4 +1,4 @@
-//! シェル差し替えの記録・差し替え後の最初の表示・窓の知らせ・面を出した後始末の腕。
+//! 差し替えの記録・差し替え後の最初の表示・窓の知らせ・面を出した後始末の腕。
 
 use std::collections::BTreeMap;
 
@@ -8,7 +8,7 @@ use dola::TimePoint;
 use super::emit_display;
 use crate::looper::LoopRuntime;
 use crate::output::{DisplayCommand, RebaseKind, RebasedShow, SurfaceOutput};
-use crate::state::{ApplyOutcome, ScopeStates, Slot, StageFace, StageNote};
+use crate::state::{ApplyOutcome, BalloonFaceFallback, ScopeStates, Slot, StageFace, StageNote};
 use crate::stop_log::StopCause;
 
 /// シェルの差し替えで今の面を替えたスコープ 1 つぶんの記録。
@@ -35,11 +35,24 @@ pub(super) fn log_shell_fallback(outcome: &crate::ShellFallbackOutcome) {
     }
 }
 
+/// バルーンの差し替えで頼んだ面の代わりを選んだスコープ 1 つぶんの記録。
+pub(super) fn log_balloon_fallback(fallback: &BalloonFaceFallback) {
+    let BalloonFaceFallback { scope, missing, to } = fallback;
+    tracing::warn!(
+        event = "balloon_switch_face_fell_back",
+        scope = %scope,
+        missing,
+        to,
+        "バルーンの切替で頼んだ面が新しいバルーンに無い——在る面へ替えた"
+    );
+}
+
 /// 差し替えの後の最初の表示を載せた合図。
 ///
 /// シェルは各スコープの今の面（無ければ `None`）と新しい既定の着せ替え、バルーンは各スコープの
-/// バルーンの今の面（無ければ既定の 0）と空の着せ替えを載せる。スコープは seriko が見た
-/// スコープと `extra` の和（`\s`・`\b` の届いていないスコープも起動時に面 0 で確立されている）。
+/// 選んだ面（[`ScopeStates::selected_balloon_face`]・隠れたスコープにも載せる）と空の着せ替えを載せる。
+/// スコープは seriko が見たスコープと `extra` の和（`\s`・`\b` の届いていないスコープも起動時に面 0 で
+/// 確立されている）。
 pub(super) fn rebased(
     epoch: u64,
     kind: RebaseKind,
@@ -62,11 +75,11 @@ pub(super) fn rebased(
             binds: binds
                 .map(|defaults| defaults.for_scope(&scope).clone())
                 .unwrap_or_default(),
-            scope,
             surface_id: match kind {
                 RebaseKind::Shell => surface_id,
-                RebaseKind::Balloon => surface_id.or(Some(0)),
+                RebaseKind::Balloon => Some(states.selected_balloon_face(&scope)),
             },
+            scope,
         })
         .collect();
     DisplayCommand::Rebased { epoch, kind, shows }

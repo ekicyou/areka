@@ -23,6 +23,7 @@ use crate::shell_fallback::{ShellFallbackOutcome, ShellSurfaceFallback, SurfaceK
 #[path = "state_balloon_face.rs"]
 mod balloon_face;
 use balloon_face::BalloonAsk;
+pub(crate) use balloon_face::BalloonFaceFallback;
 
 /// あるスコープの現 surface 状態。
 #[derive(Clone, Debug, PartialEq, Eq)]

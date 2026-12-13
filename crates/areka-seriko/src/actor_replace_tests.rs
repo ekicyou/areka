@@ -140,7 +140,7 @@ fn shell_replace_emits_one_rebased_with_same_surface_and_new_default_binds() {
 }
 
 /// バルーンの差し替え: シェル側（面・着せ替え・ループの進行）は変えず、各スコープのバルーンの
-/// 今の面（無ければ 0）を `Rebased` で 1 件出す。
+/// 選んだ面（`\b` が無ければ 0）を `Rebased` で 1 件出す。
 #[test]
 fn balloon_replace_keeps_shell_side_and_reports_balloon_surfaces() {
     let shell = table_single(
@@ -208,7 +208,7 @@ fn balloon_replace_keeps_shell_side_and_reports_balloon_surfaces() {
                 },
             ],
         },
-        "バルーンの今の面（無ければ 0）"
+        "バルーンの選んだ面（`\\b` が無ければ 0）"
     );
     // シェル側は不変: 古い表のループが続き、動的な着せ替えも保たれる。
     let after = &recorded[at[0] + 1..];
