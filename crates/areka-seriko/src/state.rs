@@ -20,6 +20,10 @@ use crate::output::DisplayCommand;
 use crate::resolve::SurfaceTarget;
 use crate::shell_fallback::{ShellFallbackOutcome, ShellSurfaceFallback, SurfaceKeep, decide};
 
+#[path = "state_balloon_face.rs"]
+mod balloon_face;
+use balloon_face::BalloonAsk;
+
 /// あるスコープの現 surface 状態。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ScopeState {
@@ -109,7 +113,7 @@ pub enum StageFace {
     Same,
     /// 前に覚えた面の番号 `left` から替わった（バルーンの欄は消した）。
     Changed { left: u32 },
-    /// スコープが `\b[番号]` を受けている（知らせの面の番号は使わない）。
+    /// seriko 自身がバルーンの面を持っている（知らせの面の番号は使わない）。
     Explicit,
 }
 
@@ -138,8 +142,13 @@ pub struct ScopeStates {
     /// 話者スコープごとの現 surface 状態（スコープの昇順に並ぶ・[`ScopeStates::shown_slots`] の順）。
     scopes: BTreeMap<ActorKey, ScopeState>,
     /// バルーン面のスコープごとの現 surface 状態。同型 [`ScopeState`] だが `scopes` とは別 map で、
-    /// `apply_balloon` のみが変更する（`apply()` は触らない・`static_binds` はバルーンでは使わない）。
+    /// `\b` の適用（`apply_balloon`）とバルーンの切り替え（`rebase_balloon_faces`）が書く
+    /// （`apply()` は触らない・`static_binds` はバルーンでは使わない）。
     balloon: BTreeMap<ActorKey, ScopeState>,
+    /// 今のバルーンに在る面の集まり。載っていないスコープは「まだ知らない」。
+    balloon_faces: BTreeMap<ActorKey, BTreeSet<u32>>,
+    /// `\b[番号]` の頼まれ方の控え（最初の `\b[番号]` で作る）。
+    balloon_asks: BTreeMap<ActorKey, BalloonAsk>,
     /// 静的 bind 集合（起動時に解決・シェルの差し替え [`ScopeStates::rebase_shell`] でだけ替わる）。
     ///
     /// 動的 bind 未適用の scope に対する既定（初期値）供給源でもある
@@ -178,6 +187,8 @@ impl ScopeStates {
         Self {
             scopes: BTreeMap::new(),
             balloon: BTreeMap::new(),
+            balloon_faces: BTreeMap::new(),
+            balloon_asks: BTreeMap::new(),
             static_binds,
             // 空で起動。既定 on/off は pre-populate せず current_binds のフォールバックで実現する。
             dynamic_binds: HashMap::new(),
@@ -267,26 +278,33 @@ impl ScopeStates {
 
     /// 1 つの解決済みバルーン面指令を対象スコープへ適用する（[`apply`](Self::apply) の鏡映）。
     ///
-    /// シェル面 `scopes` とは独立した `balloon` map のみを触り、`scopes`・`static_binds` には
-    /// 干渉しない。`Show` は今の面が替わったときだけ、`Hide` は毎回、発行すべき [`DisplayCommand`] を
-    /// [`ApplyOutcome::Changed`] で返す。
+    /// シェル面 `scopes` とは独立した `balloon` map と頼まれ方の控え `balloon_asks` を触り、
+    /// `scopes`・`static_binds` には干渉しない。`Show` は今の面が替わったときだけ、`Hide` は毎回、
+    /// 発行すべき [`DisplayCommand`] を [`ApplyOutcome::Changed`] で返す。
     ///
     /// 発行する指令は [`DisplayCommand::ShowBalloon`]／[`DisplayCommand::HideBalloon`] で、シェル面
     /// [`DisplayCommand::Show`] と異なり **bind を同梱しない**（バルーンに着せ替えは無い）。
     ///
-    /// - [`SurfaceTarget::Show`]`(id)`:
-    ///   - 今の面（`\b` の記録が無ければ窓の知らせの面）が既に `id` → `\b` の記録だけ入れて
+    /// - [`SurfaceTarget::Show`]`(id)`（頼んだ面・前の面の控えは、どちらの道でも `id` にする）:
+    ///   - 今の面（`balloon` に無ければ窓の知らせの面）が既に `id` → 状態だけ `Shown(id)` に設定し
     ///     [`ApplyOutcome::Unchanged`]（格納 pattern は消さない）。
     ///   - それ以外（未知 scope・`Hidden`・別 id を表示中）→ 状態を `Shown(id)` に設定し
     ///     [`ApplyOutcome::Changed`]`(DisplayCommand::ShowBalloon { scope, surface_id: id })` を返す。
     /// - [`SurfaceTarget::Hide`]:
     ///   - 現状にかかわらず（既に `Hidden` でも）状態を `Hidden` に設定し、毎回
-    ///     [`ApplyOutcome::Changed`]`(DisplayCommand::HideBalloon { scope })` を返す。
+    ///     [`ApplyOutcome::Changed`]`(DisplayCommand::HideBalloon { scope })` を返す。控えは書かない。
     /// - [`SurfaceTarget::Unresolved`]: 呼び手（actor）が `NameForm`／`Invalid` を手前で log＋skip
     ///   するのが正規経路。防御的に、状態を変更せず [`ApplyOutcome::Unchanged`] を返す。
     pub fn apply_balloon(&mut self, scope: &ActorKey, target: SurfaceTarget) -> ApplyOutcome {
         match target {
             SurfaceTarget::Show(id) => {
+                self.balloon_asks.insert(
+                    scope.clone(),
+                    BalloonAsk {
+                        requested: id,
+                        selected: id,
+                    },
+                );
                 if self.balloon_face(scope) == Some(id) {
                     // 後続の窓の知らせが、この scope は `\b` を受けたものとして扱えるようにする。
                     self.balloon.insert(scope.clone(), ScopeState::Shown(id));
@@ -607,7 +625,7 @@ impl ScopeStates {
     /// 1. `new` が現在 pattern（[`current_pattern`]・不在は空）と同値なら状態を書き込まず
     ///    [`PatternApplyOutcome::Unchanged`] を返す。
     /// 2. `pattern_states` へ `new` を書き込む（bind／表示状態機械には干渉しない）。
-    /// 3. 対象 slot の面（Shell は `scopes`、Balloon は `balloon_face`＝台本で受けた面か知らせの面）を
+    /// 3. 対象 slot の面（Shell は `scopes`、Balloon は `balloon_face`＝seriko 自身の面か知らせの面）を
     ///    見て、
     ///    - 面が在る → [`PatternApplyOutcome::Changed`]。Shell は現在 bind 集合を同梱した
     ///      [`DisplayCommand::Show`]、Balloon は binds 非同梱の [`DisplayCommand::ShowBalloon`] を、
@@ -653,7 +671,7 @@ impl ScopeStates {
 
     /// `scope` の `slot` 側の今の面の番号（非表示・未知は `None`）。
     ///
-    /// バルーンは [`ScopeStates::stage_slots`] と同じ番号（`\b` を受けていなければ知らせの面）。
+    /// バルーンは [`ScopeStates::stage_slots`] と同じ番号（seriko 自身の面が無ければ知らせの面）。
     pub(crate) fn surface_of(&self, scope: &ActorKey, slot: Slot) -> Option<u32> {
         match slot {
             Slot::Shell => match self.scopes.get(scope) {
@@ -664,15 +682,19 @@ impl ScopeStates {
         }
     }
 
-    /// `keep` に無いスコープの面・着せ替え・pattern・窓・`\s` の控えを捨て、捨てたスコープ（昇順）を返す。
+    /// `keep` に無いスコープの面・着せ替え・pattern・窓・`\s` の控え・在るバルーンの面の集まり・`\b` の
+    /// 控えを捨て、捨てたスコープのうち面か `\b` の控えを持っていたもの（昇順）を返す。
     pub(crate) fn retain_scopes(&mut self, keep: &BTreeSet<ActorKey>) -> BTreeSet<ActorKey> {
         let forgotten: BTreeSet<ActorKey> = (self.scopes.keys())
             .chain(self.balloon.keys())
+            .chain(self.balloon_asks.keys())
             .filter(|scope| !keep.contains(*scope))
             .cloned()
             .collect();
         self.scopes.retain(|scope, _| keep.contains(scope));
         self.balloon.retain(|scope, _| keep.contains(scope));
+        self.balloon_faces.retain(|scope, _| keep.contains(scope));
+        self.balloon_asks.retain(|scope, _| keep.contains(scope));
         self.dynamic_binds.retain(|scope, _| keep.contains(scope));
         self.pattern_states
             .retain(|(scope, _), _| keep.contains(scope));
@@ -712,7 +734,7 @@ impl ScopeStates {
     }
 
     /// 窓の知らせを覚え、面の番号の動きを返す。窓の開け閉めは
-    /// いつも知らせに従い、面の番号は `\b[番号]` を受けていないスコープでだけ使う
+    /// いつも知らせに従い、面の番号は seriko 自身の面が無いスコープでだけ使う
     /// （[`ScopeStates::stage_slots`]）。出番の世代は大きい方を覚える（古い知らせで戻さない）。
     /// 番号が替わったらバルーンの欄を消す（`\b[番号]` で替えたのと同じ）。
     pub fn note_stage(&mut self, note: &StageNote) -> StageFace {
@@ -750,8 +772,8 @@ impl ScopeStates {
         self.balloon_windows.get(scope).map_or(0, |w| w.generation)
     }
 
-    /// `scope` のバルーンの面の番号: `\b[番号]` を受けていればその番号（`\b[-1]` なら面なし）、
-    /// 受けていなければ知らせの面（seriko 自身の状態が在れば古い知らせで上書きしない）。
+    /// `scope` のバルーンの面の番号: seriko 自身の面（`\b` で出した面か、切り替えで選んだ面。`\b[-1]` なら
+    /// 面なし）が在ればそれ、無ければ知らせの面（自身の面が在れば古い知らせで上書きしない）。
     fn balloon_face(&self, scope: &ActorKey) -> Option<u32> {
         match self.balloon.get(scope) {
             Some(ScopeState::Shown(id)) => Some(*id),
@@ -763,8 +785,8 @@ impl ScopeStates {
     /// 進行の対象の面。4 つ目は「画面に見えているか」。
     ///
     /// シェルは [`ScopeStates::shown_slots`] と同じ（見えている＝真）。バルーンは面の番号が分かる
-    /// スコープの全部で、見えているかは知らせの窓（知らせが 1 度も無ければ、`\b` で
-    /// 表示中の面を開いた窓とみなす）。並びはスコープの昇順 → シェル → バルーン。
+    /// スコープの全部で、見えているかは知らせの窓（知らせが 1 度も無ければ、seriko 自身の
+    /// 面を開いた窓とみなす）。並びはスコープの昇順 → シェル → バルーン。
     pub fn stage_slots(&self) -> Vec<StageSlot> {
         let mut out = Vec::new();
         self.fill_stage_slots(&mut out);
