@@ -332,7 +332,7 @@ Opus
 | `element-keyframe-image`（**12-12 起票**・`/kiro-discovery`） | その他・区分 A | 動かす値 `image`＝element が見せる画像か子エレメントを、つながずに差し替える。まばたき。キーフレームに書いた画像の読み込み・全透明の element の受け手と警告 | M（10〜14） | v0.4.5・`areka-emo-present` の `shell_target.rs`・`areka-emo-compose` の `nesting.rs`・`plan_extent.rs` | `element-keyframe-motion` | − |
 | `keyframe-script-control`（**12-12 起票**・`/kiro-discovery`） | その他・区分 A | 台本の `\![keyframe,start]`・`\![keyframe,stop]` と、行き先だけを書く `\![transition]`。固有名で相手を探す・サーフェス全体・始め直し・ゆっくり止める・`--wait`・台本をまたぐこと | L（23〜29・30 を越えるなら `--wait` を切り出す） | v0.4.5・台本の受け手の席（`areka-runtime` の `consumer_ledger.rs`・`frame.rs`）と dola の cue | `element-keyframe-motion`（`--wait` の区切りは `window-timed-directives` と先に着いた方が作る） | − |
 | `balloon-window-keyframe`（**12-12 起票**・`/kiro-discovery`） | その他・区分 A | 相手 `balloon`＝バルーンの窓を、位置のずれ・倍率・透過度で動かす（震える・ふわっと現れる）。位置の記憶に途中の値を混ぜない | M（10〜14） | v0.4.5・`areka-placement` の `follow/move_shift.rs`・`areka-emo-present` の `mount.rs` | `keyframe-script-control`・`surface-overflow-draw` | − |
-| `user-manual-book`（**12-13 起票**・`/kiro-discovery`） | その他・区分 A | 利用者向けのマニュアルを mdBook で作り、GitHub Pages（`https://ekicyou.github.io/areka/`）で公開する。詳しい説明の正本をブックへ移し、`dist/README.txt` は起動・終了・困ったとき・ライセンスとブックの URL の短い文にする。入れ方の章に winget の管理者の端末と `--scope machine` を書く。未公開の機能には版の印を付ける | M（12〜16） | v0.4.5（v0.4.0 の空いた席で先に取ってよい）・配布と公開の列・`dist/README.txt` の節を書き替える spec と同じウェーブに置かない | なし | − |
+| `user-manual-book`（**12-13 起票**・`/kiro-discovery`） | その他・区分 A | 利用者向けのマニュアルを mdBook で作り、GitHub Pages（`https://ekicyou.github.io/areka/`）で公開する。詳しい説明の正本をブックへ移し、`dist/README.txt` は起動・終了・困ったとき・ライセンスとブックの URL の短い文にする。入れ方の章に winget の管理者の端末と `--scope machine` を書く。未公開の機能には版の印を付ける | M（12〜16） | v0.4.5（公開日は 12-24 か 12-25＝その前のウェーブの空いた席で先に取る）・配布と公開の列・`dist/README.txt` の節を書き替える spec と同じウェーブに置かない | なし | − |
 | `resident-ghost-rotation`（**10-21 起票**・開発者「裏でSHIORIだけ常駐維持しておいて、さくらスクリプト投げてきたゴーストを取っ替え引っ替え切り替えるモード」） | その他・区分 A | 裏で何体ものゴーストの SHIORI を動かし続け、画面には 1 体だけを出すモード（SSP に無い areka 独自）。裏のゴーストへは時刻のイベント（今は `OnSecondChange`）だけを送り、台本を返したゴーストへ SHIORI を降ろさずに表示を替えて再生する。複数が返したら、表示中のゴーストの再生が終わるまで次を待たせ、届いた順に出す | M〜L（18〜24） | v0.4.0・`areka-session` の席の集まり（`ghost_seats.rs` ほか）・`areka-ghost` の `runtime.rs`・`dispatcher.rs`・`areka` の `mcp/resolve.rs` | なし（`multi-ghost-runtime`・`ghost-call`・`multi-ghost-closing`・v0.2.0 の基幹は着地済み） | ○ |
 | `parallel-visual-script`（**10-21 起票**・`/kiro-discovery`・開発者「マウスホバーの方向性」の 2 つ目「トークを止めない即時再生モードでさくらスクリプトを割り込ませる」） | その他・区分 A | 台本の冒頭に areka 独自の印のタグがあるとき、今のトークを止めずにパラレルで再生する（ukadoc に無い・PLUGIN の `ScriptOption: nobreak` は待ち行列で別物）。パラレルの流れでしてよいのは見た目と音だけ（面・`\![bind]`・`\i`・`\![anim]`・音・時間の待ち）で、文字・バルーン・選択肢・`\x` は読み捨てて記録に出す。本数は縛らない。印の無い台本は今どおり置き換え | M〜L（18〜24） | v0.4.0・トークの列（kanade の `steady.rs`・`events.rs`・`types.rs`、ghost の `dispatcher.rs`、sakura の `drive.rs`・`compile.rs`、seriko の `looper.rs`・`actor.rs`、`emo2_boot/talk_lifecycle.rs`） | なし（✅ `dola-interrupt-ticks`・✅ `talk-thread-count-growth`。再生の制御の土台は待たない＝dola に要る口が在り、足りない 1 つは自分で足す） | ○ |
 | `sakura-time-critical`（**10-03 起票**・`emo-text-file-split` の実機の観測から） | その他・区分 C | 台本の `\t`（タイムクリティカル）を読み、台本の終わりか中断・選択まで、マウス系などの通知を止めて `Status` に `timecritical` を載せる（今は読まない＝`\t` を書いたメニューもなでなでの返事に置き換わる） | S〜M（8〜11） | kanade の列・台本のコンパイルの列（`sakura/decode.rs`） | `status-execution-states` | − |
@@ -2216,9 +2216,9 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 > 利用者向けの説明は配布の zip の `README.txt` 1 枚に集まり、探しにくい。pasta と同じ mdBook と GitHub Pages でマニュアルを公開し、詳しい説明の正本にする。
 
 - **正本**: ブックの 1 か所。`dist/README.txt` は、ネットにつながらなくても要る説明とライセンスだけを残す。
-- **公開**: main に入ったら出す。未公開の機能には「0.4.5 から」のような印を付ける。
+- **公開**: 最初の公開日は 2026-12-24 か 12-25。その後は main に入ったら出す。未公開の機能には「0.4.0 から」のような印を付ける。
 - **範囲外**: キーフレームの文法の頁・ukadoc との互換の表・内部設計・英語版。
-- **版と取り方**: 目標は v0.4.5。v0.4.0 は遅らせず、空いた席に割り込みで入れる。
+- **版と取り方**: 版の列は v0.4.5。v0.4.0 は遅らせず、公開日に間に合うように、12-24 より前のウェーブの空いた席に割り込みで入れる。
 
 #### Specs (dependency order)
 
