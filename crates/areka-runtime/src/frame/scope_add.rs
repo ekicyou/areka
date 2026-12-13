@@ -521,7 +521,7 @@ fn fail_scope(
 }
 
 /// シェルとバルーンの切り替えの確定で、作成待ちを取り消す（作成待ちごとの組み立ての受信端・預かり・位置の
-/// 預かりを捨て、文字の層に忘れさせる。名指しの線は空にしない）。預かりは古い材料の指令で、名指しの窓は次の
+/// 預かりを捨て、文字の層とバルーンの値の表に忘れさせる。名指しの線は空にしない）。預かりは古い材料の指令で、名指しの窓は次の
 /// 名指しで作る。走っている台本にも名指しし直させる。
 pub(super) fn cancel_pending(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
     wiring
@@ -535,6 +535,7 @@ pub(super) fn cancel_pending(wiring: &mut RuntimeWiring, seat: GhostSeatId, worl
             .runtime
             .borrow_mut()
             .forget_actor(world, &ActorKey::from(scope.to_string()));
+        forget_scope_props(wiring, world, seat, scope);
         debug!(
             seat = %seat,
             scope,
