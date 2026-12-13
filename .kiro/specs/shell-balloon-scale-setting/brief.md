@@ -93,3 +93,7 @@
 - 静かな机・全体テストの前後の比べ・長い走りは要らない（実機は実 emo2・DPI ≠ 96 の確かめだけ）。
 - 見つけた穴: ⑴ 棚卸55の一覧に 3 つ抜けがあった。窓の大きさの倍率を求める `measure_scaling` は、起動（`lib.rs:447`）のほかに、後から足すキャラクターの窓（`scope_add.rs:158`・`scope_build.rs:181`）からも呼ばれる。シェルの差し替え（`presenter/replace.rs:100`）は `attach_target` を呼び直すので、倍率を引き継がないと 1 倍に戻る。⑵ `attach_target` の引数を増やすと試験の 50 ファイル近くに広がる＝倍率だけを入れる別の口にするほうが小さい。
 - 古くなった記述: Current State の `placement/mod.rs:330-362` は今 `crates/areka-placement/src/lib.rs:353`・`374`、`emo2_boot/frame/dpi.rs` は `crates/areka-runtime/src/frame/dpi.rs`、`emo2_boot/move_cue.rs:585` は `crates/areka-runtime/src/{move_cue_geometry,move_cue_place}.rs`。`author_dpi` の申し送りの `crates/areka/src/input_events/balloon_pure_core_tests.rs` はもう無く、呼び手は emo-text の中だけ。
+
+## 申し送り（resident-ghost-rotation より）
+- 記憶の鍵の表に `areka.ghost_swap.mode`（`PersistKey::GhostSwapMode`）が入り、ファイルの行は 16 になった。行の数を固定するテスト（`crates/areka-sylphya/src/keytable_tests.rs`・`store/table_rows_tests.rs`）は、鍵を足した後の実際の行で数え直す。
+- 告知の語の一覧（`crates/areka-session/src/alert.rs`）にも同じ形で 1 行が要る。
