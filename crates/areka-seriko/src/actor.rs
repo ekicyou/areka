@@ -773,7 +773,7 @@ fn dispatch_message<O: SurfaceOutput>(
         let at = cue.fire_time;
         let caught = loop_runtime.catch_up(&cue.actor, Slot::Balloon, at, states);
         let (left, cause) = leaving(states, &cue.actor, Slot::Balloon, &target);
-        // 状態更新＋発行: 状態が実際に変化したときだけ単一発行点から発行する（冪等）。
+        // 状態更新＋発行: `Changed` のときだけ単一発行点から発行する（`Hide` は毎回 `Changed`）。
         let outcome = states.apply_balloon(&cue.actor, target);
         on_surface_shown(
             states,

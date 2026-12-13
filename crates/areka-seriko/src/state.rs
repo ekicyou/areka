@@ -29,13 +29,14 @@ pub(crate) enum ScopeState {
     Hidden,
 }
 
-/// `apply` の適用結果（状態変化の有無を発行層へ伝える冪等ガード用）。
+/// `apply`・`apply_balloon` の適用結果（指令を発行すべきかを発行層へ伝える）。
 ///
-/// - [`ApplyOutcome::Changed`]: 今の面が替わった。同梱の [`DisplayCommand`] を発行すべき。
+/// - [`ApplyOutcome::Changed`]: 同梱の [`DisplayCommand`] を発行すべき（今の面が替わった、または
+///   バルーンを隠す指定）。
 /// - [`ApplyOutcome::Unchanged`]：状態不変＝再発行不要。
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApplyOutcome {
-    /// 発行すべき指令（状態が変化した）。
+    /// 発行すべき指令。
     Changed(DisplayCommand),
     /// 状態不変＝発行しない（冪等）。
     Unchanged,
@@ -267,7 +268,7 @@ impl ScopeStates {
     /// 1 つの解決済みバルーン面指令を対象スコープへ適用する（[`apply`](Self::apply) の鏡映）。
     ///
     /// シェル面 `scopes` とは独立した `balloon` map のみを触り、`scopes`・`static_binds` には
-    /// 干渉しない。今の面が替わったときだけ発行すべき [`DisplayCommand`] を
+    /// 干渉しない。`Show` は今の面が替わったときだけ、`Hide` は毎回、発行すべき [`DisplayCommand`] を
     /// [`ApplyOutcome::Changed`] で返す。
     ///
     /// 発行する指令は [`DisplayCommand::ShowBalloon`]／[`DisplayCommand::HideBalloon`] で、シェル面
@@ -279,8 +280,7 @@ impl ScopeStates {
     ///   - それ以外（未知 scope・`Hidden`・別 id を表示中）→ 状態を `Shown(id)` に設定し
     ///     [`ApplyOutcome::Changed`]`(DisplayCommand::ShowBalloon { scope, surface_id: id })` を返す。
     /// - [`SurfaceTarget::Hide`]:
-    ///   - 現状が既に `Hidden` → [`ApplyOutcome::Unchanged`]。
-    ///   - それ以外（表示中、または未知 scope）→ 状態を `Hidden` に設定し
+    ///   - 現状にかかわらず（既に `Hidden` でも）状態を `Hidden` に設定し、毎回
     ///     [`ApplyOutcome::Changed`]`(DisplayCommand::HideBalloon { scope })` を返す。
     /// - [`SurfaceTarget::Unresolved`]: 呼び手（actor）が `NameForm`／`Invalid` を手前で log＋skip
     ///   するのが正規経路。防御的に、状態を変更せず [`ApplyOutcome::Unchanged`] を返す。
@@ -305,9 +305,6 @@ impl ScopeStates {
                 })
             }
             SurfaceTarget::Hide => {
-                if self.balloon.get(scope) == Some(&ScopeState::Hidden) {
-                    return ApplyOutcome::Unchanged;
-                }
                 self.balloon.insert(scope.clone(), ScopeState::Hidden);
                 self.touch_stage();
                 ApplyOutcome::Changed(DisplayCommand::HideBalloon {
