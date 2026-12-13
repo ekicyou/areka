@@ -17,8 +17,9 @@ use crate::ghost_switch::{GhostSpec, SwitchTarget, SwitchVerdict};
 
 /// 表示中の席 `from` の求めで、ほかの席 `to` で動いているゴーストへの表示の切り替えを予約する。
 ///
-/// 待ち行列より先に、表示中のゴーストのトークの切れ目で替わる。断った理由は記録するが、交代モードが
-/// 入でない時（`ModeOff`）だけは記録せずに返す（呼び手が普通のモードの断りへ進む）。
+/// 待ち行列より先に、表示中のゴーストのトークの切れ目で替わる（相手が起動の途中なら、起動の台本が届くか
+/// 起動を終えてから）。断った理由は記録するが、交代モードが入でない時（`ModeOff`）だけは記録せずに返す
+/// （呼び手が普通のモードの断りへ進む）。
 pub(crate) fn to_running(
     world: &World,
     from: GhostSeatId,
@@ -36,14 +37,16 @@ pub(crate) fn to_running(
         if board.displayed_seat() != Some(from) {
             Err(HandoverRefusal::NotDisplayed)
         } else if let (Some(_), Some(key)) = (board.key_at(from), board.key_at(to)) {
-            board
-                .request_handover(key, cause)
-                .map(|old| old.map(|(key, cause)| (board.seat_of(key), cause)))
+            board.request_handover(key, cause).map(|old| {
+                let replaced = old.map(|(key, cause)| (board.seat_of(key), cause));
+                (replaced, board.is_booting(key))
+            })
         } else {
             Err(HandoverRefusal::NoGate)
         }
     };
-    let replaced = asked.inspect_err(|&refusal| refused(world, from, Some(to), cause, refusal))?;
+    let (replaced, booting) =
+        asked.inspect_err(|&refusal| refused(world, from, Some(to), cause, refusal))?;
     if let Some((seat, cause)) = replaced {
         let ghost = seat.map_or("", |seat| seat_ghost_name(world, seat));
         gate::record_handover_removed(cause, seat, ghost, "replaced");
@@ -55,7 +58,8 @@ pub(crate) fn to_running(
         to_seat = to.get(),
         to_ghost = seat_ghost_name(world, to),
         cause = ?cause,
-        "[ghost_swap] 表示の切り替えを予約した"
+        booting,
+        "[ghost_swap] 表示の切り替えを予約した（相手が起動の途中なら、起動の台本が届くか起動を終えるまで替えない）"
     );
     TickWaker::new().wake();
     Ok(())

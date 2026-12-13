@@ -230,6 +230,21 @@ fn leave(world: &mut World, board: &Mutex<Board>, operated: GhostSeatId) {
     );
 }
 
+/// 席のゴーストが起動を終えたことを伝え、進行役を起こす（この相手への予約の番が来る）。
+pub(crate) fn boot_ended(world: &World, seat: GhostSeatId) {
+    let Some(swap) = world.get_resource::<GhostSwap>() else {
+        return;
+    };
+    {
+        let mut board = lock(&swap.board);
+        let Some(key) = board.key_at(seat) else {
+            return;
+        };
+        board.booted(key);
+    }
+    TickWaker::new().wake();
+}
+
 /// 1 体の終了を受け付けた席を止まりかけにし、待っていた開始と予約を捨てる（終了の指示を送る前に呼ぶ）。
 ///
 /// 以後その席の開始（別れの台詞）は待たされず、表示中の席なら降りるまで表示を替えない。

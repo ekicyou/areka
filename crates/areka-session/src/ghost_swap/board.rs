@@ -113,6 +113,8 @@ struct Slot {
     playing: Option<TalkId>,
     rested_at: Option<TimePoint>,
     closing: bool,
+    /// 台本を渡したか、起動を終えた（それまでは出しても何も見えない）。
+    booted: bool,
 }
 
 /// 交代モードの順番・占有・番を決める状態機械。
@@ -242,7 +244,21 @@ impl Board {
         self.drain()
     }
 
+    /// 起動を終えた（起動の台本を返さなかったゴーストも、ここで表示の切り替えの相手になれる）。
+    pub(crate) fn booted(&mut self, key: GateKey) {
+        if let Some(slot) = self.slots.get_mut(&key) {
+            slot.booted = true;
+        }
+    }
+
+    /// 起動の途中で、まだ台本も渡していないか（知らない鍵は偽）。
+    pub(crate) fn is_booting(&self, key: GateKey) -> bool {
+        self.slots.get(&key).is_some_and(|slot| !slot.booted)
+    }
+
     /// 切り替え・「呼ぶ」による表示の切り替えを予約し、置き換えた前の予約を返す。
+    ///
+    /// 起動の途中の相手へは、起動の台本が届くか起動を終えるまで番が来ない。
     pub(crate) fn request_handover(
         &mut self,
         to: GateKey,
@@ -269,11 +285,13 @@ impl Board {
     /// 閉じたトークの `ended` は来ないので、ここで再生中と待ち行列をそれに合わせる。
     pub(crate) fn admit(&mut self, key: GateKey, start: &StartTalk, now: TimePoint) -> Admitted {
         let shown = self.shown().is_some_and(|(shown, _)| shown == key);
-        let contended = !self.queue.is_empty() || self.handover.is_some();
+        let contended =
+            !self.queue.is_empty() || self.handover.is_some_and(|(to, _)| !self.is_booting(to));
         let Some(slot) = self.slots.get_mut(&key) else {
             return Admitted::Pass { superseded: None };
         };
         let silent = start.script.is_empty();
+        slot.booted |= !silent;
         let hold = self.mode == Mode::On
             && !slot.closing
             && !silent
@@ -339,7 +357,12 @@ impl Board {
             return Turn::Idle;
         }
         if let Some((to, cause)) = self.handover {
-            return self.switch(Some(shown), to, cause);
+            // 起動の途中の相手は出しても見えないので、替えずに待つ。待ち行列にも追い越させない。
+            return if self.is_booting(to) {
+                Turn::Idle
+            } else {
+                self.switch(Some(shown), to, cause)
+            };
         }
         let Some(&Held { key, talk_id, .. }) = self.queue.front() else {
             return Turn::Idle;
@@ -368,25 +391,37 @@ impl Board {
 
     /// 表示中が居なければ次の 1 体を選んで表示中にする。
     ///
-    /// 予約の相手・待ち行列の先頭の持ち主・`earliest`（最も先に起きたゴースト）の順に選ぶ。
-    pub(crate) fn fill_vacancy(&mut self, earliest: Option<GateKey>, now: TimePoint) -> Turn {
+    /// 予約の相手・待ち行列の先頭の持ち主・`boot_order`（起きた順）の先頭の順に選ぶ。予約の相手が起動の
+    /// 途中なら、起動を終えたゴーストを後ろの 2 つの順で選び、台本を放さず、予約を残す（相手は起動の後に
+    /// 出る）。ほかに出せるゴーストが居なければ、相手を出す。
+    pub(crate) fn fill_vacancy(
+        &mut self,
+        boot_order: impl IntoIterator<Item = GateKey>,
+        now: TimePoint,
+    ) -> Turn {
         if self.mode != Mode::On || self.displayed.is_some() {
             return Turn::Idle;
         }
         let seated = |key: &GateKey| self.seat_of(*key).is_some();
-        let turn = if let Some((to, cause)) = self.handover {
-            self.switch(None, to, cause)
-        } else if let Some(head) = self.queue.front().map(|held| held.key).filter(seated) {
-            self.switch(None, head, SwitchCause::Vacancy)
-        } else if let Some(to) = earliest.filter(seated) {
-            Turn::Switch {
-                from: None,
-                to,
-                release: None,
-                cause: SwitchCause::Vacancy,
-            }
-        } else {
-            Turn::Idle
+        let ready = |key: &GateKey| seated(key) && !self.is_booting(*key);
+        let fill = |to| Turn::Switch {
+            from: None,
+            to,
+            release: None,
+            cause: SwitchCause::Vacancy,
+        };
+        let head = self.queue.front().map(|held| held.key);
+        let mut boot_order = boot_order.into_iter();
+        let turn = match self.handover {
+            Some((to, cause)) if self.is_booting(to) => head
+                .filter(ready)
+                .or_else(|| boot_order.find(ready))
+                .map_or_else(|| self.switch(None, to, cause), fill),
+            Some((to, cause)) => self.switch(None, to, cause),
+            None => match head.filter(seated) {
+                Some(head) => self.switch(None, head, SwitchCause::Vacancy),
+                None => boot_order.find(seated).map_or(Turn::Idle, fill),
+            },
         };
         self.commit(turn, now);
         turn
@@ -469,7 +504,8 @@ impl Board {
             Turn::PlayOwn { key, talk_id } => (key, Some(talk_id), false),
             Turn::Idle | Turn::Playing | Turn::Until(_) => return,
         };
-        self.handover = None;
+        // 予約は、その相手を出した時に済む（起動の途中の相手の代わりに別のゴーストを出した時は残す）。
+        self.handover.take_if(|(to, _)| *to == key);
         if release.is_some() {
             self.drop_held(key);
         }

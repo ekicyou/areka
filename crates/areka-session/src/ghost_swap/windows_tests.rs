@@ -44,7 +44,7 @@ pub(in crate::ghost_swap) struct Seat {
     _notices: mpsc::Sender<KanadeNotice>,
 }
 
-/// 窓（HWND は偽）と入力の結線と門を持つ席。
+/// 窓（HWND は偽）と入力の結線と門を持ち、起動を終えた席。
 pub(in crate::ghost_swap) fn seat(world: &mut World, name: &str) -> Seat {
     let (kanade, session_kanade) = mpsc::channel();
     let (notice_tx, notices) = mpsc::channel();
@@ -65,6 +65,7 @@ pub(in crate::ghost_swap) fn seat(world: &mut World, name: &str) -> Seat {
     let input = put_fake_input_for_test(world, id);
     let gate = enroll(world).expect("置き場が在る");
     bind_pending(world, id);
+    crate::ghost_swap::boot_ended(world, id);
     Seat {
         id,
         input,

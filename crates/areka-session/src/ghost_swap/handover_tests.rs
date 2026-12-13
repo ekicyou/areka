@@ -3,8 +3,8 @@
 use std::sync::mpsc;
 
 use areka_ghost::Admission;
-use areka_kanade::ChangeOrigin;
 use areka_kanade::talk::{StartKind, TalkId};
+use areka_kanade::{CancelReason, ChangeOrigin, KanadeNotice};
 use areka_placement::seat::in_seat_map;
 use areka_runtime::change_cue::ChangeRequestRaw;
 use areka_runtime::special_name::catalog_entry;
@@ -17,6 +17,7 @@ use super::super::board::Turn;
 use super::super::director::tests::{clock, on_with, shown, tick};
 use super::super::enter_tests::{board, boot_extra, named, until_idle};
 use super::super::gate::tests::{admit_at, some, start};
+use super::super::gate::{bind_pending, enroll};
 use super::super::operation_tests::{ghost, rig, settled};
 use super::super::{displayed_seat, mark_closing, suspend, toggle};
 use super::*;
@@ -25,8 +26,8 @@ use crate::ghost_call::{
 };
 use crate::ghost_session::seat_running;
 use crate::ghost_switch::{
-    ChangeRx, GhostSpec, SwitchRequest, SwitchVerdict, drain_change_requests, request_ghost_switch,
-    switch_in_flight,
+    ChangeRx, GhostSpec, SwitchRequest, SwitchVerdict, drain_change_requests, on_notice,
+    request_ghost_switch, switch_in_flight,
 };
 use crate::ghost_switch_test_support::SwitchRig;
 use crate::seat_closing::stop_tests::finish;
@@ -186,6 +187,56 @@ fn reservation_wakes_the_director_and_replaces_the_previous_one() {
         [&a, &b, &c].map(|seat| shown(&world, seat)),
         [Some(false), Some(false), Some(true)]
     );
+}
+
+/// 起動の途中の相手への予約は、起動を終えた知らせか、切り替えの中止の知らせが進行役を起こして替わる。
+#[test]
+fn boot_end_of_the_target_wakes_the_director() {
+    let _lock = testing::lock();
+    let notices = [
+        KanadeNotice::BootTalkEnded { script: None },
+        KanadeNotice::ChangeCancelled {
+            reason: CancelReason::CloseRequest,
+        },
+    ];
+    for notice in notices {
+        let label = format!("{notice:?}");
+        let (mut world, [a, b]) = on_with(&clock(), ["A", "B"]);
+        let _gate = enroll(&mut world).expect("置き場が在る");
+        bind_pending(&mut world, b.id);
+        to_running(&world, a.id, b.id, SwitchCause::GhostSwitch).expect("予約できる");
+        tick(&mut world);
+        assert_eq!(shown(&world, &a), Some(true), "{label}");
+
+        testing::clear();
+        on_notice(&mut world, b.id, notice);
+        assert!(testing::woken(), "{label}");
+        tick(&mut world);
+        assert_eq!(shown(&world, &b), Some(true), "{label}");
+    }
+}
+
+/// 起動の途中の席が切り替えの要求を受けなかった知らせでは、起動を終えたことにしない（起動を終えた知らせは
+/// 後から届く）。
+#[test]
+fn refused_switch_request_does_not_end_the_boot_of_the_target() {
+    let (mut world, [a, b]) = on_with(&clock(), ["A", "B"]);
+    let _gate = enroll(&mut world).expect("置き場が在る");
+    bind_pending(&mut world, b.id);
+    to_running(&world, a.id, b.id, SwitchCause::GhostSwitch).expect("予約できる");
+
+    let reason = CancelReason::Rejected;
+    on_notice(&mut world, b.id, KanadeNotice::ChangeCancelled { reason });
+    tick(&mut world);
+    assert_eq!(shown(&world, &a), Some(true));
+
+    on_notice(
+        &mut world,
+        b.id,
+        KanadeNotice::BootTalkEnded { script: None },
+    );
+    tick(&mut world);
+    assert_eq!(shown(&world, &b), Some(true));
 }
 
 /// 予約の相手が替わる前に終了に入ると、予約を外して記録し、表示中のゴーストが出たままになる。

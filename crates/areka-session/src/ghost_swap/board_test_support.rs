@@ -8,13 +8,14 @@ use crate::seat_roster::tests::seats;
 
 pub(super) const PASS: Admitted = Admitted::Pass { superseded: None };
 
-/// 交代モードが切の Board と、別々の席に結んだ鍵。
+/// 交代モードが切の Board と、別々の席に結んだ、起動を終えた鍵。
 pub(super) fn board_off<const N: usize>() -> (Board, [GateKey; N]) {
     let mut board = Board::default();
     let seats = seats(N);
     let keys = std::array::from_fn(|i| {
         let key = board.enroll();
         let _ = board.bind(key, seats[i]);
+        board.booted(key);
         key
     });
     (board, keys)

@@ -123,7 +123,14 @@ pub(super) fn settled(rig: &mut SwitchRig, seats: &[GhostSeatId]) -> bool {
             notices.any(|notice| matches!(notice, KanadeNotice::Steady))
         })
     });
-    steady && run(rig, |rig| seats.iter().all(|&seat| idle(rig, seat)))
+    steady
+        && run(rig, |rig| {
+            let booted = |seat| {
+                let board = board(&rig.world);
+                board.key_at(seat).is_none_or(|key| !board.is_booting(key))
+            };
+            seats.iter().all(|&seat| idle(rig, seat) && booted(seat))
+        })
 }
 
 fn idle(rig: &SwitchRig, seat: GhostSeatId) -> bool {

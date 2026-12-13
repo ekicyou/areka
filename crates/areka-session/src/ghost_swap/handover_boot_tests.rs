@@ -6,8 +6,9 @@ use std::sync::mpsc;
 use areka_ghost::Admission;
 use areka_kanade::talk::{StartKind, TalkId};
 use areka_placement::seat::{in_seat_map, put_in_seat_map};
-use areka_runtime::spine::RecordedCall;
-use log_capture_kit::capture;
+use areka_runtime::spine::{RecordedCall, ScriptedShioriBackend};
+use areka_shiori_client::{ExitKind, RequestError};
+use log_capture_kit::{CapturedEvent, capture};
 
 use super::super::director::tests::{clock, on_with, play_out, tick};
 use super::super::enter_tests::{board, boot_extra, named, until_idle};
@@ -16,11 +17,12 @@ use super::super::operation_tests::{ghost, rig, run, settled};
 use super::super::{displayed_seat, seats, toggle};
 use super::tests::{ask, call_for, folder, refusals};
 use super::*;
-use crate::boot_resolve::{read_last_ghost, read_session_mark};
+use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, read_last_ghost, read_session_mark};
 use crate::ghost_call::{CallGap, CallInFlight, CallPurpose, CallTarget, CallerFace};
 use crate::ghost_call_progress::advance;
 use crate::ghost_session::{GhostSeatOrigin, ghost_seats::seat_origin};
-use crate::ghost_switch_test_support::{FakeShiori, SwitchRig};
+use crate::ghost_switch_test_support::{FakeShiori, Stall, SwitchRig};
+use crate::seat_arrival::ArrivalPending;
 use crate::seat_closing::stop_tests::finish;
 use crate::seat_closing::{SeatClosing, begin_app_ending, request_close};
 use crate::switch_copy::SwitchCopy;
@@ -29,7 +31,13 @@ const CAUSES: [SwitchCause; 2] = [SwitchCause::GhostSwitch, SwitchCause::GhostCa
 
 /// A・B を起こして A を表示中にした足場。C は目録に在るが起きていない。
 fn sleeping(c: FakeShiori) -> (SwitchRig, GhostSeatId, GhostSeatId) {
-    let mut rig = rig(vec![("A", ghost("", &[])), ("B", ghost("", &[])), ("C", c)]);
+    let mut rig = rig(vec![
+        ("A", ghost("", &[])),
+        ("B", ghost("", &[])),
+        ("C", c),
+        (DEFAULT_GHOST_FOLDER, ghost("", &[])),
+    ]);
+    rig.plant_boot_record(DEFAULT_GHOST_FOLDER);
     rig.add_ghost_copy("C");
     rig.plant_boot_record("C");
     rig.boot("A");
@@ -327,4 +335,191 @@ fn switch_while_another_ghost_is_being_booted_is_busy() {
     let busy = named(&events, "ghost_switch_busy", ["seat", "reason"]);
     assert_eq!(busy, [some([&a.to_string(), "call_in_flight"])]);
     assert!(matches!(booted, Some(Ok(_))), "先の控えで起きる");
+}
+
+/// `OnBoot` で止まり、解くと `on_boot` の返事をするゴースト。
+fn slow(on_boot: OnBoot) -> (FakeShiori, Stall) {
+    let stall = Stall::at("OnBoot");
+    let script = move || {
+        ScriptedShioriBackend::builder()
+            .notify("OnInitialize", Ok(()))
+            .get("OnGhostCalled", Ok(None))
+            .get("OnBoot", on_boot())
+            .get("OnOtherGhostClosed", Ok(None))
+            .notify("basewareversion", Ok(()))
+            .notify("OnCloseAll", Ok(()))
+            .notify("OnClose", Ok(()))
+            .unload(Ok(ExitKind::Clean))
+    };
+    let slow = FakeShiori::ScriptedStalled(Box::new(script), stall.clone());
+    (slow, stall)
+}
+
+type OnBoot = fn() -> Result<Option<String>, RequestError>;
+
+/// C を選び、C が `OnBoot` の返事をする前まで進める。返すのは C の席。
+fn until_stalled(
+    rig: &mut SwitchRig,
+    from: GhostSeatId,
+    cause: SwitchCause,
+    stall: &Stall,
+) -> GhostSeatId {
+    request(rig, from, cause, SwitchVerdict::DisplaySwitched);
+    let booting = run(rig, |rig| {
+        seat_running(&rig.world, "C", None).is_some() && stall.entered()
+    });
+    assert!(booting, "{cause:?}");
+    seat_running(&rig.world, "C", None).expect("C の席")
+}
+
+fn switches(events: &[CapturedEvent]) -> Vec<[Option<String>; 2]> {
+    named(events, "ghost_swap_switched", ["from_seat", "to_seat"])
+}
+
+/// 黙っているゴーストは、選んだ相手が起動の返事をするまで出たままで、話したければ待たされずに話せる。相手が
+/// 台本を返せばそれと一緒に、返さなければ起動を終えた時に、1 度で替わる。
+#[test]
+fn silent_display_stays_until_the_sleeping_target_answers_its_boot() {
+    for cause in CAUSES {
+        let answers: [(bool, OnBoot); 2] = [
+            (true, || Ok(Some(r"\0hello\e".to_owned()))),
+            (false, || Ok(None)),
+        ];
+        for (has_script, on_boot) in answers {
+            let (slow, stall) = slow(on_boot);
+            let (mut rig, a, _) = sleeping(slow);
+            let c = until_stalled(&mut rig, a, cause, &stall);
+
+            let early = tick(&mut rig.world);
+            let during = [a, c].map(|seat| is_hidden(&rig.world, seat));
+            let (own, _) = admit_at(&rig.world, a, &start(90, "A", StartKind::WhenIdle));
+            let own_ended = {
+                let mut board = board(&rig.world);
+                let key = board.key_at(a).expect("結んだ鍵");
+                board.ended(key, TalkId(90), dola::now())
+            };
+            let still = tick(&mut rig.world);
+
+            stall.release();
+            let answered = run(&mut rig, |rig| {
+                if has_script {
+                    let board = board(&rig.world);
+                    let key = board.key_at(c).expect("結んだ鍵");
+                    board.held_by(key).is_some()
+                } else {
+                    in_seat_map::<ArrivalPending>(&rig.world, c).is_none()
+                }
+            });
+            let before = displayed_seat(&rig.world);
+            let events = tick(&mut rig.world);
+            let after = [a, c].map(|seat| is_hidden(&rig.world, seat));
+            let played = play_out(&rig, c);
+            finish(&mut rig);
+
+            let label = format!("{cause:?} 台本={has_script}");
+            assert_eq!(switches(&early).len(), 0, "{label}: 起動の返事の前");
+            assert_eq!(during, [false, true], "{label}");
+            assert_eq!(own, Admission::Pass, "{label}");
+            assert_eq!(switches(&still).len(), 0, "{label}: 自分の台詞の後");
+            assert!(own_ended && answered && played, "{label}");
+            assert_eq!(before, Some(a), "{label}");
+            assert_eq!(
+                switches(&events),
+                [some([&a.to_string(), &c.to_string()])],
+                "{label}"
+            );
+            assert_eq!(after, [true, false], "{label}");
+            assert_eq!(
+                named(&events, "ghost_swap_released", ["seat"]).len(),
+                usize::from(has_script),
+                "{label}"
+            );
+        }
+    }
+}
+
+/// 席ができた後に相手の SHIORI が止まっても、表示中のゴーストは出たままで、話し続けられる。切り替えでは、
+/// 相手の席に起きた既定のゴーストは隠れたままになる。
+#[test]
+fn target_failing_after_its_seat_appeared_leaves_the_display_alone() {
+    for cause in CAUSES {
+        let (slow, stall) = slow(|| Err(RequestError::Timeout));
+        let (mut rig, a, b) = sleeping(slow);
+        until_stalled(&mut rig, a, cause, &stall);
+        let early = tick(&mut rig.world);
+
+        stall.release();
+        let (gone, events) = capture(|| {
+            run(&mut rig, |rig| match cause {
+                SwitchCause::GhostSwitch => {
+                    told(rig, "B").contains(&"OnOtherGhostChanged".to_owned())
+                }
+                _ => seats(&rig.world) == [a, b],
+            })
+        });
+        let late = tick(&mut rig.world);
+        let left = seats(&rig.world);
+        let hidden: Vec<_> = left.iter().map(|&s| is_hidden(&rig.world, s)).collect();
+        let (own, _) = admit_at(&rig.world, a, &start(90, "A", StartKind::WhenIdle));
+        finish(&mut rig);
+
+        assert!(gone, "{cause:?}");
+        assert_eq!(switches(&early).len() + switches(&late).len(), 0);
+        assert_eq!(own, Admission::Pass, "{cause:?}");
+        let (still_hidden, record): (&[bool], _) = match cause {
+            SwitchCause::GhostSwitch => (&[false, true, true], "seat_fault_fall_back"),
+            _ => (&[false, true], "ghost_call_failed"),
+        };
+        assert_eq!(hidden, still_hidden, "{cause:?}");
+        assert_eq!(named(&events, record, ["seat"]).len(), 1, "{cause:?}");
+    }
+}
+
+/// 相手が起動の返事をする前に表示中のゴーストが終わると、起動を終えているゴーストが先に出る。相手は、起動の
+/// 台本が届いてから、それと一緒に出る。
+#[test]
+fn display_leaving_before_the_target_answers_its_boot_shows_a_ready_ghost_first() {
+    for cause in CAUSES {
+        let (slow, stall) = slow(|| Ok(Some(r"\0hello\e".to_owned())));
+        let (mut rig, a, b) = sleeping(slow);
+        let c = until_stalled(&mut rig, a, cause, &stall);
+
+        request_close(&mut rig.world, a, 0);
+        let left = run(&mut rig, |rig| !seats(&rig.world).contains(&a));
+        let interim = tick(&mut rig.world);
+        let during = [b, c].map(|seat| is_hidden(&rig.world, seat));
+        let again = tick(&mut rig.world);
+
+        stall.release();
+        let answered = run(&mut rig, |rig| {
+            let board = board(&rig.world);
+            board
+                .key_at(c)
+                .is_some_and(|key| board.held_by(key).is_some())
+        });
+        let events = tick(&mut rig.world);
+        let after = [b, c].map(|seat| is_hidden(&rig.world, seat));
+        let played = play_out(&rig, c);
+        finish(&mut rig);
+
+        assert!(left && answered && played, "{cause:?}");
+        assert_eq!(
+            named(&interim, "ghost_swap_switched", ["to_seat", "cause"]),
+            [some([&b.to_string(), "Vacancy"])],
+            "{cause:?}"
+        );
+        assert_eq!(during, [false, true], "{cause:?}");
+        assert_eq!(switches(&again).len(), 0, "{cause:?}: 相手の起動の返事の前");
+        assert_eq!(
+            switches(&events),
+            [some([&b.to_string(), &c.to_string()])],
+            "{cause:?}"
+        );
+        assert_eq!(after, [true, false], "{cause:?}");
+        assert_eq!(
+            named(&events, "ghost_swap_released", ["seat"]),
+            [some([&c.to_string()])],
+            "{cause:?}"
+        );
+    }
 }

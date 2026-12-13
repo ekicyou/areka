@@ -65,10 +65,11 @@ pub(in crate::ghost_swap) fn world_at(now: &Arc<Mutex<TimePoint>>) -> World {
     world
 }
 
-/// 鍵を発行して席へ結ぶ。
+/// 鍵を発行して席へ結び、起動を終えたことにする。
 fn gate_at(world: &mut World, seat: GhostSeatId) -> Box<dyn TalkGate> {
     let gate = enroll(world).expect("置き場が在る");
     bind_pending(world, seat);
+    crate::ghost_swap::boot_ended(world, seat);
     gate
 }
 

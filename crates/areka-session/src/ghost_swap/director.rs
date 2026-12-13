@@ -58,8 +58,8 @@ fn advance(world: &mut World, mut blocked_by: Local<Option<&'static str>>) {
         let mut seats = seats(world);
         seats.retain(|&seat| !is_closing(world, seat));
         take(world, &board, |board| {
-            let earliest = seats.iter().find_map(|&seat| board.key_at(seat));
-            board.fill_vacancy(earliest, clock.now())
+            let boot_order: Vec<_> = seats.iter().filter_map(|&s| board.key_at(s)).collect();
+            board.fill_vacancy(boot_order, clock.now())
         });
     }
 
