@@ -161,6 +161,120 @@ pub enum Interval {
     /// `talk`／`periodic` で数値が 1 以上の整数として読めないとき（欠落・0・非数値）は
     /// 第 2 欄以降を `,` で繋いだ原文（例 `talk,abc`・`periodic`）を運ぶ。
     Other(Box<str>),
+    /// `+` でつないだ動く組み合わせ（`bind+random,K` は `BindRandom` のまま）。
+    Combined(Box<CombinedInterval>),
+    /// 動かさない組み合わせ（元の綴りと理由を運ぶ。記録は下流が出す）。
+    RefusedCombination(Box<RefusedCombination>),
+}
+
+impl Interval {
+    /// 着せ替えが有効な間だけ成り立つか。
+    pub fn needs_bind(&self) -> bool {
+        match self {
+            Interval::Bind | Interval::BindRandom { .. } => true,
+            Interval::Combined(combined) => combined.bind,
+            Interval::RefusedCombination(refused) => refused.is_bind_random(),
+            Interval::Random { .. }
+            | Interval::Runonce
+            | Interval::Periodic { .. }
+            | Interval::Talk { .. }
+            | Interval::Other(_) => false,
+        }
+    }
+
+    /// 見えている間ずっと再生中か（`always`・`bind+always`）。
+    pub fn is_always(&self) -> bool {
+        match self {
+            Interval::Other(word) => &**word == "always",
+            Interval::Combined(combined) => combined.word.is_always(),
+            Interval::Bind
+            | Interval::Random { .. }
+            | Interval::BindRandom { .. }
+            | Interval::Runonce
+            | Interval::Periodic { .. }
+            | Interval::Talk { .. }
+            | Interval::RefusedCombination(_) => false,
+        }
+    }
+
+    /// 着せ替えと抽選の語だけか（外形に最小の番号の pattern 1 つだけを数える種類）。
+    pub fn is_bind_lottery(&self) -> bool {
+        match self {
+            Interval::BindRandom { .. } => true,
+            Interval::Combined(combined) => {
+                combined.bind && !combined.once && combined.word.is_lottery()
+            }
+            Interval::RefusedCombination(refused) => refused.is_bind_random(),
+            Interval::Bind
+            | Interval::Random { .. }
+            | Interval::Runonce
+            | Interval::Periodic { .. }
+            | Interval::Talk { .. }
+            | Interval::Other(_) => false,
+        }
+    }
+
+    fn is_lottery(&self) -> bool {
+        match self {
+            Interval::Random { .. } => true,
+            Interval::Other(word) => matches!(&**word, "sometimes" | "rarely"),
+            Interval::Bind
+            | Interval::BindRandom { .. }
+            | Interval::Runonce
+            | Interval::Periodic { .. }
+            | Interval::Talk { .. }
+            | Interval::Combined(_)
+            | Interval::RefusedCombination(_) => false,
+        }
+    }
+}
+
+/// `+` でつないだ interval の、動く組み合わせ。
+#[derive(Clone, Debug, PartialEq)]
+pub struct CombinedInterval {
+    /// `bind` を含むか。
+    pub bind: bool,
+    /// 繰り返し始める語の前に 1 回だけ再生するか（`runonce` と繰り返し始める語をつないだとき）。
+    pub once: bool,
+    /// 始める語を単独で書いたときと同じ値（`Combined`・`RefusedCombination` は入らない）。
+    pub word: Interval,
+}
+
+/// 動かさない interval の組み合わせの、元の綴りと理由。
+#[derive(Clone, Debug, PartialEq)]
+pub struct RefusedCombination {
+    /// `interval` の語の後ろの欄を全部 `,` でつないだ元の綴り（数値の欄を含む）。
+    pub spelling: String,
+    /// 動かさない理由。
+    pub fault: CombinationFault,
+}
+
+impl RefusedCombination {
+    /// 語の欄がちょうど `bind+random` か（数値が読めず動かないが、外形と読み込みの警告には数える）。
+    fn is_bind_random(&self) -> bool {
+        self.spelling.split(',').next() == Some("bind+random")
+    }
+}
+
+/// interval の組み合わせを動かさない理由（複数に当たるときは並びの先のものを採る）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CombinationFault {
+    /// 空の語を含む（`bind+`）。
+    EmptyWord,
+    /// 組み合わせに使えない語か知らない語を含む（`bind+never`）。
+    UnknownWord,
+    /// 同じ語を 2 度書いた。
+    DuplicateWord,
+    /// `always` に `bind` のほかの語をつないだ。
+    AlwaysWithOther,
+    /// 数値を取る語（`random`・`periodic`・`talk`）が 2 つ以上在る。
+    NumberedWordsTwice,
+    /// `runonce` でない始める語が 2 つ以上在る。
+    StartWordsTwice,
+    /// 数値の欄に `+` と語が続く（`random,5+bind`）。
+    WordAfterNumber,
+    /// 数値が無い・0・数字でない。
+    BadNumber,
 }
 
 /// animationN.patternM,描画メソッド,SURFACE_ID,WAIT,X,Y。

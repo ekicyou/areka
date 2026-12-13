@@ -1,11 +1,11 @@
 //! キャンバス外形（[`Extent`]）の表の算出（束縛のときに 1 度だけ・`plan.rs` の下の module）。
 
 use areka_emo_atlas::AtlasTable;
-use areka_parsers::shell::{Animation, Interval};
+use areka_parsers::shell::Animation;
 
-use super::{Extent, is_bind_interval, surface_and_binding};
+use super::{Extent, surface_and_binding};
 use crate::import::{ImportKey, ImportUse};
-use crate::nesting::{ElementKind, is_always_interval};
+use crate::nesting::ElementKind;
 use crate::outline_walk::{Memo, Outline, Scratch, Step, walk};
 use crate::pattern_word::{PatternWord, pattern_word};
 use crate::world::{EmoWorld, SurfaceExtents};
@@ -23,8 +23,8 @@ pub(crate) const MAX_AREA: u64 = 1 << 25;
 
 /// キャンバス外形（[`Extent`]）を**有効 bind 集合に依存せず静的に**算出する。
 ///
-/// 母集合は **surface の全定義層**＝全 element ＋**全 bind・`always` animation の描くコマ**（`always` と
-/// 純 `bind` は全部の pattern・`bind+random` は番号の最も小さい 1 つ・`binds` に含まれるか否かに関係なく全部）。
+/// 母集合は **surface の全定義層**＝全 element ＋**全 bind・`always` animation の描くコマ**（全部の pattern。
+/// `bind` と抽選の語だけの組み合わせは番号の最も小さい 1 つ・`binds` に含まれるか否かに関係なく全部）。
 /// 各層 element の「累積配置オフセット（入れ子の面の X,Y に element 自身の X,Y を足したもの）＋原寸
 /// （[`AtlasEntry::original`]）」の和集合を、原点 (0,0) 固定・負オフセット分は原点でクリップして取る。
 /// `extent = (max_x, max_y)`、各層で `max_x = max(max_x, max(0, offset_x + original.w))`・同様に `max_y`。**`placement: None`
@@ -176,18 +176,16 @@ pub(crate) fn compute_extent_limited(
             let mut anims: Vec<&Animation> = master
                 .animations
                 .iter()
-                .filter(|a| is_bind_interval(&a.interval) || is_always_interval(&a.interval))
+                .filter(|a| a.interval.needs_bind() || a.interval.is_always())
                 .collect();
             anims.sort_by_key(|a| a.id);
             anims.dedup_by_key(|a| a.id);
 
             for anim in anims {
-                // `always` と純 `bind` は全部の pattern（着せ替えの手順と同じ）。
-                // `bind+random` は今のまま番号の最も小さい 1 つ（pattern0 の無い再生のコマも大きさに数える）。
-                let all =
-                    is_always_interval(&anim.interval) || matches!(anim.interval, Interval::Bind);
+                // `bind` と抽選の語だけの組み合わせは番号の最も小さい 1 つ（pattern0 の無い再生のコマも
+                // 大きさに数える）。ほかは最後の pattern に残したい絵を置けるので全部。
                 let mut patterns: Vec<_> = anim.patterns.iter().enumerate().collect();
-                if !all {
+                if anim.interval.is_bind_lottery() {
                     patterns.retain(|(i, _)| {
                         anim.patterns
                             .iter()

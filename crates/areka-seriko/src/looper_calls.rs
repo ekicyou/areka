@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use areka_emo_compose::PatternState;
+use areka_emo_compose::{BindSet, PatternState};
 use areka_sakura::ActorKey;
 use dola::{TimePoint, TimeSpan};
 
@@ -301,12 +301,13 @@ pub(super) fn put_top_always(
 
 /// 一番上 `surface_id` の `always` に再生が無ければ `at` で作る（抽選の乱数は引かない・範囲を持てば
 /// 待ちの乱数 `wait` を 1 回引く）。
-/// 呼び出しで止めた印のあるものは作らない。作った時計は `history` に足す。
+/// 呼び出しで止めた印のあるものと、着せ替え `binds` の条件を満たさないものは作らない。作った時計は `history` に足す。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn start_top_always(
     playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
     stopped: &StoppedAlways,
     table: &AnimationTable,
+    binds: &BindSet,
     scope: &ActorKey,
     slot: Slot,
     surface_id: u32,
@@ -316,6 +317,7 @@ pub(super) fn start_top_always(
 ) {
     for anim in table.animations(surface_id) {
         if !matches!(anim.trigger, LoopTrigger::Always { .. })
+            || !anim.dressed(binds)
             || stopped.contains(&(scope.clone(), slot, anim.id))
         {
             continue;

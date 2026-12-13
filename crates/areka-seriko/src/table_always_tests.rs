@@ -52,11 +52,11 @@ fn exact_always_is_adopted_with_period_and_no_laps() {
     assert_eq!(table.part_animations(PartKey::Surface(0)), anims);
 }
 
-/// 組み合わせ・大文字・ほかの語は採らず、元の綴りつきの `debug!` を残す。
+/// 大文字・ほかの語は採らず、元の綴りつきの `debug!` を残す。
 /// `never` は呼ばれるだけとして採る（`table_calls_tests.rs`）。
 #[test]
-fn combinations_and_other_words_keep_the_debug_arm() {
-    for word in ["bind+always", "always+bind", "Always", "yen-e"] {
+fn other_words_keep_the_debug_arm() {
+    for word in ["Always", "yen-e"] {
         let (table, logs) = table_and_logs(&surface0_with(word));
         assert!(table.animations(0).is_empty(), "{word}: {logs:?}");
         assert!(!table.is_continuous(), "{word}");
@@ -111,7 +111,8 @@ fn random_only_is_not_continuous_always_is() {
     assert!(always.is_continuous(), "always を採ったので真");
 }
 
-/// 完了の姿: 検体の表に手書きの `always`（0・20）が載り、合計 0（10）と `bind+always`（11）は載らない。
+/// 完了の姿: 検体の表に手書きの `always`（0・20）と、着せ替えが要る印の付いた `bind+always`（11）が載り、
+/// 合計 0（10）は載らない。
 /// 記録は表を作るときだけ、合計 0 の 1 件が 1 回。
 #[test]
 fn fixture_table_carries_hand_written_always() {
@@ -136,7 +137,9 @@ fn fixture_table_carries_hand_written_always() {
     assert_eq!(always_of(0), vec![(0, endless(200), vec![30, 31])]);
     assert_eq!(always_of(20), vec![(0, endless(100), vec![30, 31])]);
     assert!(always_of(10).is_empty(), "合計 0 は採らない");
-    assert!(always_of(11).is_empty(), "bind+always は採らない");
+    assert_eq!(always_of(11), vec![(0, endless(200), vec![30, 31])]);
+    let bound = |s: u32| table.animations(s)[0].needs_bind;
+    assert!(bound(11) && !bound(0) && !bound(20));
     assert!(table.is_continuous());
 
     let w = warns(&logs);

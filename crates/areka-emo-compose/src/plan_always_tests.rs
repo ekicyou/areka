@@ -121,10 +121,20 @@ fn compose(
     top: u32,
     pattern: &PatternState,
 ) -> (Vec<(String, i64, i64)>, Vec<BlitOp>, String) {
+    compose_dressed(world, atlas, top, &BindSet::default(), pattern)
+}
+
+/// [`compose`] の、有効な着せ替え `binds` を渡す形。
+fn compose_dressed(
+    world: &EmoWorld,
+    atlas: &AtlasTable,
+    top: u32,
+    binds: &BindSet,
+    pattern: &PatternState,
+) -> (Vec<(String, i64, i64)>, Vec<BlitOp>, String) {
     let mut ops = Vec::new();
-    let logs = capture_logs(|| {
-        ops = crate::plan_test_support::ops(world, atlas, top, &BindSet::default(), pattern)
-    });
+    let logs =
+        capture_logs(|| ops = crate::plan_test_support::ops(world, atlas, top, binds, pattern));
     let named = ops
         .iter()
         .map(|op| {
@@ -347,16 +357,17 @@ fn film_without_sheet_is_not_drawn_and_logs_error() {
     assert_eq!(errors(&logs, "動く絵の子の定義が無い"), 1, "{logs}");
 }
 
-/// `always` でない animation（組み合わせ・大文字・ほかの語）は欄が空でも何も足さない。
-/// 命令列は animation の行を消した文面と同じ。
+/// `always` の働かない animation（動かさない組み合わせ・大文字・ほかの語）は、着せ替えが有効でも欄が
+/// 空なら何も足さない。命令列は animation の行を消した文面と同じ。
 #[test]
 fn surfaces_without_always_keep_their_ops() {
     let plain = format!("surface0\n{{\nelement0,overlay,body.png,0,0\n}}\n{TARGETS}");
     let expected = ops_of(&plain, 0, &PatternState::default());
     assert_eq!(expected, vec![op("body.png", 0, 0)]);
     for interval in [
-        "bind+always",
-        "always+bind",
+        "bind+always+random,5",
+        "always+runonce",
+        "Bind+always",
         "Always",
         "sometimes",
         "runonce",
@@ -365,18 +376,21 @@ fn surfaces_without_always_keep_their_ops() {
             "surface0\n{{\nelement0,overlay,body.png,0,0\nanimation0.interval,{interval}\n\
              animation0.pattern0,overlay,5,0,0,0\nanimation0.pattern1,overlay,6,0,0,0\n}}\n{TARGETS}"
         );
-        assert_eq!(
-            ops_of(&text, 0, &PatternState::default()),
-            expected,
-            "{interval}"
-        );
+        let (world, atlas) = build(&text);
+        for binds in [BindSet::default(), BindSet::from_ids([0])] {
+            assert_eq!(
+                compose_dressed(&world, &atlas, 0, &binds, &PatternState::default()).0,
+                expected,
+                "{interval}"
+            );
+        }
     }
 }
 
 /// 完了の姿: 検体のシェルをコマの欄が空の `PatternState` で合成すると、経過 0 の絵が出る。
 /// 動く絵の子は経過 0 のコマ（どれも 1 枚目の待ちが 1 以上なのでコマ 0）を 1 枚だけ、合計 0 の
 /// 手書きの `always`（10）は 1 周だけ評価した絵（31 の cyan）、先頭から待つ `always`（0・20）と
-/// `bind+always`（11）は何も足さない。
+/// 無効の `bind+always`（11）は何も足さない。
 #[test]
 fn fixture_surfaces_at_rest_show_rest_pictures() {
     let text = include_str!("../tests/fixtures/animated-playback/shell/surfaces.txt");

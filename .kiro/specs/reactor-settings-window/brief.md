@@ -78,3 +78,8 @@ areka には設定画面が無い。利用者が変えたい値は、記憶の�
 - 同じウェーブに置けない: `tasktray-icon`（`areka-reactor` の 7 ファイルほど・`menu/mod.rs`）・`reactor-popup-menu-followup`・`menu-thumbnail-preview`・`popup-menu-shell-look`。`main.rs` を触る spec（`taskbar-thumbnail` が触るなら）とも分ける。
 - 優先度の区分: A。要件定義のモデル: Opus（値の持ち主と窓の土台は決まっていて、足す口は今の `Foundation` の続き。窓の作り方の 2 つの案は上流のソースで比べられる）。
 - 見つけた穴: ⑴ 今の結果の受け口は 1 つの部品に 1 回だけ答える形（`Outcome`）。値をすぐ反映するなら何度も届く形が要る＝議題 6（すぐ反映か「適用」か）が口の形を決める。⑵ 土台の窓への外からの閉じる知らせは「reactor のスレッドの外の見えている窓」へ回る（`host.rs` の `close_target`）。設定画面の窓が自分で `WM_CLOSE` を受けたときは画面だけを閉じる、を要件に書く。⑶ 後に続く `readme-viewer`・`backlog-viewer`・`areka-usage-stats`・`fullscreen-consent`・`script-impact-tiers` が同じ窓の口に乗る。
+
+## 2026-12-13 `version-info-menu` の起票に伴う申し送り
+- 順は `tasktray-icon` → `version-info-menu` → この spec。`areka-reactor` の窓を開く・前へ出す・閉じる口は `version-info-menu` が作るので、この spec はそれに乗り、値の受け渡しを足す。窓の作り方（上流の口か自前の束縛か）もそちらの答えに従う。
+- Windows App Runtime の無い PC の扱いは、`version-info-menu` では「押したら今あるランタイムの案内を出す」。「設定…」もそろえるかを要件で決める。
+- 規模（16〜22 タスク）は窓を開く道を含む見積もり。`version-info-menu` の着地の後に測り直す。

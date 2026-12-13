@@ -395,7 +395,8 @@ fn load_shell_target_with(
         cursor_braces,
         issues,
     } = areka_parsers::shell::parse_all(&content);
-    let shell = alias_file::merge_shell_alias_file(shell_dir, shell, records);
+    let mut shell = alias_file::merge_shell_alias_file(shell_dir, shell, records);
+    let digit_images = digit_image::resolve_digit_images(&mut shell, &names);
     let image_only = shell.surfaces.is_empty();
     if image_only && selection.images.is_empty() {
         tracing::error!(
@@ -449,7 +450,10 @@ fn load_shell_target_with(
     }
 
     if records.emits() {
-        for issue in &issues {
+        for issue in issues
+            .iter()
+            .filter(|i| !digit_image::is_stale_issue(&digit_images, i))
+        {
             if issue.severity() == tracing::Level::ERROR {
                 tracing::error!("{}", issue.message());
             } else {
@@ -486,6 +490,7 @@ fn load_shell_target_with(
         }
         if let Some(world) = &target.world {
             log_shape_issues(&shape_issues(world));
+            digit_image::log_shadowed_surfaces(&digit_images, world);
         }
         for issue in &target.box_report.issues {
             log_box_issue(issue);
@@ -603,7 +608,7 @@ fn build_core(
     let region_masks = regions::load_region_masks(&probe, shell_dir, decoder, records);
     probe.set_region_masks(region_masks.clone());
 
-    // 数字だけの element定義はサーフェスを置くもので画像ではない。焼く一覧に入れると
+    // ここまで数字だけで残った element定義はサーフェスを置くもので画像ではない。焼く一覧に入れると
     // その名前の絵を読みに行って脱落の `error!` になるので外す。
     let mut surfaces = shell.surfaces.clone();
     let appends_start = surfaces.len();
@@ -928,6 +933,9 @@ mod regions;
 
 #[path = "shell_target_alias_file.rs"]
 mod alias_file;
+
+#[path = "shell_target_digit_image.rs"]
+mod digit_image;
 
 #[cfg(test)]
 #[path = "shell_target_test_support.rs"]

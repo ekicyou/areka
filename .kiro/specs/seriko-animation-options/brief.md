@@ -73,3 +73,10 @@
 - **優先度の区分**: C（ukadoc の拾い残し）。**要件定義のモデル**: Opus（今の seriko の再生の門と合成の計画の上に足す・新しい境界も並行の保証も作らない）。
 - **分割の案**: 無し。**まとめ**: 無し。
 - **見つけた穴**: 網羅台帳 `assets.toml` の option の 4 行（今は 6124・6137・6150・6163 行目の項目）の持ち主が空＝この spec の名を書く。
+
+## 申し送り（`seriko-interval-combinations` より・2026-12-12 の完了時の棚卸）
+
+- interval の読み方は `crates/areka-parsers/src/shell/interval.rs` へ移り、seriko の部品の門と捨てる処理は `parts.rs` から `parts_drop.rs` へ、着せ替えの時刻は `looper_bind.rs` へ分かれた。`looper.rs` は 928 行なので、足す前に行数を確かめる。
+- `exclusive` の抑止を足すときは、`bind` の組み合わせの門と重なる: 無効の間は始めない・有効になった時刻から始める・先の 1 回（`once_first`）の後につないだ語、の 3 つが既に在る。抑止が解けた時に「有効になった時刻」と同じ扱いをするか、ためずに飛ばすかが論点になる。
+- 合成の `bind_random_ids` は `gated_bind_ids`（`nesting.rs`）に替わり、着せ替えが有効な間だけ成り立つ番号の全部を持つ。問い合わせは `NestTable::is_gated_bind`。
+- 参照先: `completed/seriko-interval-combinations/design.md` の「読む所」「再生の表」「着せ替えの時刻」の節。

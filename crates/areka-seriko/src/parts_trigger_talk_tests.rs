@@ -158,6 +158,49 @@ fn part_talk_crossed_in_the_revealing_tick_starts_at_the_reveal() {
     assert_eq!(part_frames(&p, 100), vec![(0, 101)]);
 }
 
+/// 先の 1 回をつないだ口が、区切りを越えた刻みに見えたら、起点へ丸めた区切りは先の 1 回と同じ時刻なので、
+/// 始まりの記録は `runonce` の 1 行だけ。次の区切りは `talk` で鳴る。
+#[test]
+fn part_first_start_and_clamped_boundary_leave_one_line() {
+    let mut rig = Rig::new(&LATE_MOUTH.replace("talk,3", "runonce+talk,3"), &[]);
+    let mut shows_100 = PatternState::default();
+    shows_100.set(7, overlay(100));
+
+    let lines = capture_logs(|| {
+        rig.talk_tick(0, at_ms(1010), &PatternState::default());
+        rig.talk_tick(0, at_ms(1160), &shows_100);
+    });
+    assert_eq!(rig.clock(100, 0), playing(at_ms(1160)));
+    assert_eq!(count(&lines, &["を鳴らした"]), 1, "{lines:#?}");
+    assert_eq!(
+        count(&lines, &["level=INFO", "part trigger runonce を鳴らした"]),
+        1,
+        "{lines:#?}"
+    );
+
+    let lines = capture_logs(|| {
+        rig.talk_tick(0, at_ms(1260), &shows_100);
+    });
+    assert_eq!(rig.clock(100, 0), playing(at_ms(1250)), "6 文字目");
+    assert_eq!(
+        count(&lines, &["level=DEBUG", "part trigger talk を鳴らした"]),
+        1,
+        "{lines:#?}"
+    );
+}
+
+/// 先の 1 回をつないだ抽選だけの部品も、見えた刻みに始まる。
+#[test]
+fn part_first_start_before_a_lottery_fires_when_revealed() {
+    let mut rig = Rig::new(&LATE_MOUTH.replace("talk,3", "runonce+random,3"), &[]);
+    let mut shows_100 = PatternState::default();
+    shows_100.set(7, overlay(100));
+
+    rig.talk_tick(0, at_ms(1010), &PatternState::default());
+    rig.talk_tick(0, at_ms(1160), &shows_100);
+    assert_eq!(rig.clock(100, 0), playing(at_ms(1160)));
+}
+
 /// 子 100 の `talk,3` が 2 本: animation 0 は長さが区切りの間隔（3 文字＝150ms）ちょうど（101 →
 /// 150ms で `-1`）、animation 1 は間隔より長い（111 → 200ms で `-1`）。
 const MOUTH_GAPS: &str = "surface0\n{\nelement0,overlay,100,0,0\n}\n\
