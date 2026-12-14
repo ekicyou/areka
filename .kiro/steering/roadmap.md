@@ -406,8 +406,8 @@ Opus
 | `sound-canon-tags`（**10-28 起票**・`/kiro-discovery`・N3「音の層」の前半・議題 8） | その他・区分 C | 正典の音のタグ（`\_v`・`\_V`・`\8`・`\![sound,play／loop／stop／pause／resume／wait／load／option…]`）と音のプロパティ 18 葉の値を、OS の Media Foundation で鳴らす（効果音の重ねに XAudio2 を併せるかは設計）。相対パスは `talk-script-metadata` の関数で解く。音楽 CD・動画・ノベルの音の拡張は外す | M〜L（20〜26） | ノベルゲーム基盤の先頭 | `talk-script-metadata`・v0.2.0 の時刻の土台 | − |
 | `freeshell-install`（**12-14 起票**・`/kiro-discovery`） | その他・区分 A | 配布中のフリーシェルの書庫（`type,freeshell`・`accept` の無い `type,shell`・`install.txt` は無いがシェルと分かるもの）を、無改変のまま最上位の `shell/` へ入れる。ゴーストの中 → 最上位の順に探し、シェル自身の `homeurl` で更新する。`accept` のある `type,shell` は今のまま。細部は brief | M（12〜18） | ノベルゲーム基盤の先頭の側（`install-package-type`・`network-update-canon-order`・`master-folder-resolve` とファイルを分け合う） | なし | − |
 | `ghost-material-metadata`（**10-28 起票**・`/kiro-discovery`・M1「素材 ID とメタデータ契約」・議題 5〜7・11） | その他・区分 A | 素材 ID（`種別:id`・同梱は親を前置・元は descript の `id`、空ならフォルダ名）と探す順（叩き台＝`/play/{play}/shell/{shell}/` → `/free-shell/{shell}/` → `/ghost/{shell}/shell/master/`）・正典のキー（`craftmanurl` など）を使い、足りない分（ライセンス・支援先・role・借りないで・演劇である・席の要件）だけ areka の独自キーで descript に足す・借用はオプトアウト・目録の素性の拡張（完了 `baseware-root-layout` の要件 2.9 を改める）。フリーシェルのインストールと最上位の `shell/` は `freeshell-install` が持つ。要件の段の最初に pasta のセッションへ相談して P2（`pasta_check validate`）を決める | M〜L（19〜25） | ノベルゲーム基盤 | `freeshell-install` | − |
-| `composite-shell`（**12-14 起票**・`/kiro-discovery`） | その他・区分 A | 合成シェル＝`surface.alias`・element・`surface.append` から、ほかのシェルのサーフェスを名前を付けて借りる。読み込みのときに 1 つのシェルへ畳む。自前の定義が借りたものに勝つ・借りるのは 1 段だけ・着せ替えの身元は名前。sakura と kero に別のシェルを使うことも、シェルの派生も、これ 1 つで書ける。細部は brief | M〜L（18〜26） | ノベルゲーム基盤（シェルの element の列） | なし | − |
-| `shell-multi-compose`（**10-28 起票**・`/kiro-discovery`・N1「ノベルゲーム向けの画面構成」・議題 3・4） | その他・区分 A | 1 つの舞台の窓に背景・役者・トークの場所のシェルを何枚も重ねる・3 体以上の役者に任意のゴーストの任意のシェルを割り当てる・普通の窓と全画面・レターボックスとクロップ・場面転換とサーフェスの替わり方・揺れ・フラッシュ・色調・性能の目標。命令の名前は pasta の依頼書が決める | L 超（要件で切る＝舞台の窓と席／窓の形／転換） | ノベルゲーム基盤（v0.2.0 の新しい描画の層の上） | `wintf-visual-damage-redraw`・`ghost-material-metadata`・`element-animation-easing` | ○ |
+| `composite-shell`（**12-14 起票**・`/kiro-discovery`） | その他・区分 A | 合成シェル＝`surface.alias`・element・`surface.append` から、ほかのシェル（ほかのゴーストの中のシェルも）のサーフェスを名前を付けて借りる。劇のシェルの根幹。読み込みのときに 1 つのシェルへ畳む。自前の定義が借りたものに勝つ・借りるのは 1 段だけ・着せ替えの身元は名前。sakura と kero に別のシェルを使うことも、シェルの派生も、これ 1 つで書ける。細部は brief | M〜L（20〜28） | ノベルゲーム基盤（シェルの element の列） | なし | − |
+| `shell-multi-compose`（**10-28 起票**・`/kiro-discovery`・N1「ノベルゲーム向けの画面構成」・議題 3・4） | その他・区分 A | 1 つの舞台の窓に背景・役者・トークの場所のシェルを何枚も重ねる・3 体以上の役者に任意のゴーストの任意のシェルを割り当てる・普通の窓と全画面・レターボックスとクロップ・場面転換とサーフェスの替わり方・揺れ・フラッシュ・色調・性能の目標。命令の名前は pasta の依頼書が決める | L 超（要件で切る＝舞台の窓と席／窓の形／転換） | ノベルゲーム基盤（v0.2.0 の新しい描画の層の上） | `wintf-visual-damage-redraw`・`ghost-material-metadata`・`composite-shell`・`element-animation-easing` | ○ |
 | `master-folder-resolve`（**11-28 起票**・`/kiro-discovery`・play 層と根のフォルダ階層） | その他・区分 A | master フォルダを `<入れ物>/master` → `<入れ物>/ghost/master` の順に解く関数を 1 つ作り、本番の約 50 ファイルに散らばる `ghost/master` の道筋と記憶の根をそこへ寄せる（ゴーストにも劇にも・両方あれば `/master` を採って記録・SSP のゴーストは今と同じ）。細部は brief | M（8〜12） | ノベルゲーム基盤（劇を待たずに作れる） | なし | − |
 | `play-package`（**11-28 起票**・`/kiro-discovery`・同） | その他・区分 A | 劇の入れ物: `type,play` → `play/<directory>/`・目録・中の `master/`・`ghost/`（配下・SHIORI は起こさない）・`shell/`・`balloon/`・既定がウィンドウモード・デスクトップのゴーストと並んで動く・同じ劇は 1 つ・窓を閉じたら `OnClose` で終える・劇も「1 体」・入口 3 つ（メニューの「劇」・インストールの直後・起動の引数）。細部は brief | M〜L（14〜20） | ノベルゲーム基盤 | `master-folder-resolve`・`multi-ghost-runtime`・`ghost-material-metadata`・`shell-multi-compose` | ○ |
 | `play-open-directive`（**11-28 起票**・`/kiro-discovery`・同） | その他・区分 A | ゴーストの台本の areka だけの命令 `\![play,open,識別子]`（pasta の取り決め 1）で劇を開く。命令は本体の側で受け（ghost 層は play 層を引かない）、どのゴーストがどの劇を開いてよいかの許諾を決める | S（5〜8） | ノベルゲーム基盤（入口 ①〜③ の後） | `play-package` | − |
@@ -1678,7 +1678,7 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 - [x] doc-tree-tidy -- `doc/` と `docs/` の置き場をまとめ、名前の書き方をそろえ、案内の表と実物の突き合わせを試験にする（v0.2.0・区分 A）。Dependencies: none
 - [ ] sound-canon-tags -- 正典の音のタグとプロパティを Media Foundation で鳴らす（ノベルゲーム基盤の先頭・区分 C）。Dependencies: talk-script-metadata
 - [ ] ghost-material-metadata -- 素材 ID・探す順・descript の独自キー・借りないでの印・単体のフリーシェル（ノベルゲーム基盤・区分 A）。Dependencies: none
-- [ ] shell-multi-compose -- 1 つの舞台の窓に何枚ものシェル・役者の割り当て・普通の窓と全画面・場面転換（ノベルゲーム基盤・区分 A）。Dependencies: wintf-visual-damage-redraw, ghost-material-metadata, element-animation-easing
+- [ ] shell-multi-compose -- 1 つの舞台の窓に何枚ものシェル・役者の割り当て・普通の窓と全画面・場面転換（ノベルゲーム基盤・区分 A）。Dependencies: wintf-visual-damage-redraw, ghost-material-metadata, composite-shell, element-animation-easing
 - [ ] areka-usage-stats -- 同意したときだけ使った素材の ID を 1 日 1 回外の発信器へ渡す（利用統計・区分 A）。Dependencies: ghost-material-metadata
 
 ### 本体の crate 分け（2026-10-28 `/kiro-discovery` で起票）
@@ -2250,7 +2250,8 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 - **合成シェル**: ほかのシェルのサーフェスを名前を付けて借りるシェル。読み込みのときに 1 つのシェルへ畳むので、「1 ゴーストに今のシェルは 1 つ」は変わらない。自前の定義が勝ち、借りるのは 1 段だけ。元のシェルの派生も、両側とも同じシェルを借りて書ける。作る順は、段 1＝別名で借りる、段 2＝合成シェルの `surfaces.txt` で上書きする。上書きの起点は合成シェルだけ。
 - **着せ替え**: 身元は「scope・カテゴリ名・パーツ名」。番号はそれぞれのシェルの中だけで使い、振り直さない。
 - **作らないもの**: ゴーストの側に置く全シェル共通の `surfaces.txt`・合成シェルの入れ子・scope ごとに今のシェルを持つこと。
-- **順**: 2 本は互いを待たない。最上位の `shell/` から借りる分は、後に着地する方が受け持つ。
+- **劇とのつながり**: 合成シェルは、ほかのゴーストの中のシェルまで借りられる。劇のマスターシェルを合成シェルにして、任意のゴーストのシェルを役者に使う。劇の入れ物に `surfaces.txt` は置かない。
+- **順**: 2 本は互いを待たない。最上位の `shell/` から借りる分は、後に着地する方が受け持つ。 `shell-multi-compose` は `composite-shell` の後。
 
 #### Existing Spec Updates
 
