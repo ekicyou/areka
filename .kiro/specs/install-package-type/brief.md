@@ -76,3 +76,5 @@
 - **議題の候補**: ⑴ 中身の 1 つが断られたときに残りを入れるか（SSP で測る）。⑵ 結果をどのイベントに載せるか（中身ごとに `OnInstallComplete` を出すか、1 回の `OnInstallCompleteEx` にまとめるか）。⑶ 中身の同意（`accept`）と上書きの確かめを中身ごとに聞くか。⑷ 中身の中にまたパッケージがあるとき（断るか）。
 
 > **2026-10-28 `/kiro-discovery`（ノベルゲーム基盤）の申し送り**: 新しい `ghost-material-metadata`（ノベルゲーム基盤の段）が、シェルをゴーストに入れずに単体で置く場所（叩き台は `/free-shell/{shell}/`）と、そのインストールを持つ。areka 独自の置き場を足す点がこの spec と近いので、先に着手する方の要件の段で、インストールの種別の決め方を突き合わせる。
+
+> **2026-12-14 申し送り**: フリーシェルのインストール（最上位の `shell/`・種別 `type,freeshell`・`accept` の無い `type,shell`）は `freeshell-install` が持つ。上の「`ghost-material-metadata` が持つ」は、こちらに読み替える。`areka-nar` の `manifest.rs`・`plan.rs` と `crates/areka/src/install/` を分け合うので、同時に走らせない。
