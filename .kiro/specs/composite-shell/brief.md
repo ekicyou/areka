@@ -41,6 +41,8 @@ main `dac22596d` でコードと ukadoc を読んで確かめた。試作はし�
 
 段 1 で足りる作者は、段 2 を知らなくてよい。
 
+**劇も同じ形で使う。** 劇の入れ物に `surfaces.txt` は置かない。劇が自分の `shell/` に持つマスターシェルを合成シェルにして、それを起点にする。ゴーストと劇で決まりを分けない。
+
 書き方の例（記法は仮。要件の段で決める）:
 
 ```
@@ -97,7 +99,7 @@ animation900.pattern0,add,500,0,40,12
 
 ## Scope
 
-- **In**: ほかのシェルのサーフェスを指す記法（別名・まとめ書き・element の画像・`surface.append` の相手）と読み手・読み込みのときの取り込みと内部の番号・出どころのシェルごとの透過の設定と色空間・着せ替えの 7 つの決まり・台本から見た番号を返すこと・ゴーストの `shell/` の中の相手を探すこと・記録・作者向けの文書・決定論のテスト・実機の確かめ。
+- **In**: ほかのシェルのサーフェスを指す記法（別名・まとめ書き・element の画像・`surface.append` の相手）と読み手・読み込みのときの取り込みと内部の番号・出どころのシェルごとの透過の設定と色空間・着せ替えの 7 つの決まり・台本から見た番号を返すこと・自分の入れ物（ゴースト。劇も同じ決まり）の `shell/` の中の相手を探すこと・記録・作者向けの文書・決定論のテスト・実機の確かめ。
 - **Out**: ゴーストの側に置く `surfaces.txt`・合成シェルの入れ子・利用者がメニューで組み合わせを選ぶこと・着せ替えのメニュー（`popup-menu-shell-look`）・`bindgroup*.addid`（今の areka はどの綴りも読まない。roadmap の覚え書き）・1 つの窓に何枚ものシェルを重ねること（`shell-multi-compose`）。
 
 ## Boundary Candidates
@@ -115,7 +117,7 @@ animation900.pattern0,add,500,0,40,12
 ## Upstream / Downstream
 
 - **Upstream**: 働きの上の前提は無い。
-- **Downstream**: `shell-multi-compose`（合成シェルも役者のシェルとして使える）・`popup-menu-shell-look`（混ぜた後の着せ替えの一覧を渡す）。
+- **Downstream**: `shell-multi-compose`（合成シェルも役者のシェルとして使える）・`play-package`（劇のマスターシェルを合成シェルにできる）・`popup-menu-shell-look`（混ぜた後の着せ替えの一覧を渡す）。
 
 ## Existing Spec Touchpoints
 
@@ -129,7 +131,7 @@ animation900.pattern0,add,500,0,40,12
 - 記法は `surface.alias` と `surface.append` の自然な延長に留める。既にある書き方の意味は変えない。
 - SSP では、合成シェルは正しく出ない。SSP で動かす作者向けには、その旨を文書に書く。
 - 触る見込みのファイル: `crates/areka-parsers/src/shell/{decode 828, model 752}.rs`・`crates/areka-emo-present/src/shell_target.rs`（994 行＝1,000 行の上限に届くので、取り込みは新しいファイルへ）・`crates/areka-parsers/src/package/resolve_bind.rs`・`crates/areka-seriko/src/{bind 558, state 885, actor 965}.rs`・`crates/areka-runtime/src/{assets 702, switch_assets 307}.rs`・番号を返すイベントとプロパティの所。シェルの element の列の spec と同時に走らせない。
-- 利用者のゴーストが持つほかのシェルのフォルダの外へ出る相手の名前（`..`・絶対パス）は断る。
+- 探す置き場の外へ出る相手の名前（`..`・絶対パス）は断る。
 - 決定論のテストは必達。見本のシェルはテスト用に自作する（配布中のフリーシェルをリポジトリに入れない）。
 
 ## 要件の段で決めること
@@ -141,3 +143,4 @@ animation900.pattern0,add,500,0,40,12
 5. 相手の `surfaces.txt` のカーソル・ツールチップ・箱（`balloon.名前` ブレス）を引き継ぐか。
 6. 開発中の読み直し（`\![reload,shell]`）で、借りた相手の変更も読み直すか。
 7. 段 2 で、自前の `surface0` が何を置き換えるか。まとめ書きで sakura 側と kero 側に別のシェルを借りると、両方の相手に 0 番があり、番号だけでは片方を指せない。候補: 自前の `surface0` は両側の 0 番に勝ち、片側だけを変えるときは `surface.append` と同じに相手の名前を付けて書く。
+8. 合成シェルから、ほかのゴーストの中のシェルを借りられるようにするか。劇の役者の命令 `\![play,cast,set,…]` はゴーストを指定して借りられるが、合成シェルが探すのは自分の入れ物の `shell/` と最上位の `shell/` だけ。
