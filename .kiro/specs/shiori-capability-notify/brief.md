@@ -1,0 +1,67 @@
+# Brief: shiori-capability-notify
+
+## Problem
+
+- **ゴーストの作者・SHIORI の作者**: ベースウェアがどの見出しを送り、どの見出しを読めるかを、正典の `capability` で知る。YAYA のシステム辞書は、これを `SHIORI3FW.Capability` に受けている。areka は送らないので、辞書は areka の対応状況が分からない。記録も出ず、「知らせが来ないまま進む」形でだけ現れる。
+- **areka の開発者**: 後で新しい見出しを足すとき（`areka-script` の `ArekaScript:` など）、相手へ「読める」と伝える道が要る。
+
+## Current State
+
+main `436b5074` で確かめた。
+
+- **正典（ukadoc）**:
+  - `capability`（https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#capability ）: 「SHIORI拡張実装状態を通知。[NOTIFY]」。Reference* に 1 つずつ、`request.(見出しの名前の小文字)`（例 `request.status`）と `response.(見出しの名前の小文字)`（例 `response.marker`）を送る。対応は SSP。
+  - SHIORI/3.0 の仕様の「実装対応状況の検知」: 「拡張ヘッダの実装対応状況については、ID: capabilityでSHIORI実行の初期に通知される。」
+- **areka は送らない**: 網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の `capability` の行は absent・持ち主なし。kanade が送ってよい名前の表 `ALLOWED_EVENT_IDS` にも無い。
+- **同じ形の手本**: `basewareversion`（NOTIFY）。組み立ては `crates/areka-kanade/src/schedule/events.rs` の `baseware_version`、送る所は `schedule/boot.rs` で、起動の知らせの後。
+- **今の見出し**（`crates/areka-shiori-client/src/shiori3.rs`）:
+  - 要求に書く物: `Charset`・`SecurityLevel`・`SecurityOrigin`・`Sender`・`SenderType`・`Status`・`ID`・`Reference*`。
+  - 返事から読む物: `Charset`・`Value`・`ErrorLevel`・`ErrorDescription`・`SecurityLevel`。`Marker`・`ValueNotify`・`BalloonOffset`・`Age` などは読み飛ばす。
+- **SSP の測り**（`doc/COMPAT_ARCHITECTURE.md` の SHIORI/2.x の節）: SSP は `capability` を 3.0 の相手へ送り、2.x の相手へは送らない。
+
+## Desired Outcome
+
+- SHIORI/3.0 のゴーストに、起動の始めに 1 度、`capability` が [NOTIFY] で届く。
+- 並ぶのは、areka が実際に送る・読む見出しだけ。読み飛ばしている見出しは載せない。
+- 見出しを足したり外したりしたとき、一覧が実物とずれたらテストが赤になる。
+- SHIORI/2.x の相手へは送らない。
+
+## Approach
+
+- `basewareversion` と同じ組み立てと送り方にする。
+- 一覧は、見出しを読み書きする所のそば（`areka-shiori-client`）に 1 つだけ持ち、kanade はそれを写して送る。一覧を 2 か所で手書きしない。
+
+## Scope
+
+- **In**: `capability` の組み立てと送出・見出しの一覧・一覧と実物の突き合わせのテスト・2.x へ送らないこと・網羅台帳の行・`doc/COMPAT_ARCHITECTURE.md` の該当の記述。
+- **Out**: 今読んでいない見出しの対応（`Marker`・`ValueNotify` など）・`ArekaScript:` の読み取り（`areka-script`）・ゴーストの側の対応状況を調べること。
+
+## Boundary Candidates
+
+- 見出しの一覧（`areka-shiori-client`）と、通知の組み立てと順（kanade）。
+
+## Out of Boundary
+
+- 見出しの読み書きそのもの。
+
+## Upstream / Downstream
+
+- **Upstream**: なし。
+- **Downstream**: `areka-script`（`response.arekascript` を足す。据え置き）・見出しを足す spec の全部（一覧に 1 行足す）。
+
+## Existing Spec Touchpoints
+
+- **Extends**: なし。
+- **Adjacent**: `balloon-markers`（`Marker` の見出しを読むなら、一覧に足す）・kanade の進行の列の spec（`schedule/{boot,events}.rs` を分け合う）。
+
+## Constraints
+
+- 区分 C・版は「いつか」。規模の見立て XS〜S（2〜4 タスク）。Opus。
+- `schedule/events.rs` は 986 行で、1,000 行の上限に近い。組み立ては新しいファイルへ置く。
+- kanade の進行の列の spec と同時に走らせない。
+
+## 要件の段で決めること
+
+1. 起動のどの時点で送るか。正典は「SHIORI実行の初期」。SSP で、起動の知らせ（`OnBoot` など）と `basewareversion` との前後を測る。
+2. 一覧に、拡張でない見出し（`ID`・`Reference` など）を含めるか。SSP が実際に並べる中身を測って合わせる。
+3. ゴーストの切り替えと読み直しのときにも送るか。SSP に合わせる。
