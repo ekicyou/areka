@@ -46,7 +46,7 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 
 ## Upstream / Downstream
 
-- **Upstream**: なし。
+- **Upstream**: `crate-tangle-survey`（着地の前後で数を比べる道具）。
 - **Downstream**: `crate-tangle-interface`（型の入口が 1 つに揃っていると、状態の型を降ろすときの `use` の書き直しが機械的に済む）。
 
 ## Existing Spec Touchpoints
@@ -56,8 +56,9 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 
 ## Constraints
 
+- 着地の前後で `crate-tangle-survey` の数を比べて報告し、ほどいた所の門の表を締める。
 - 区分 A・版に縛らない列。規模の見立て S〜M（5〜8 タスク）。Opus。
-- 時期: v0.4.0 の C43 か C44 の割り込み。emo-text を 23 ファイル触るので、emo-text を触る spec（C45 の `emo-text-color-glyph-reuse` など）と同じウェーブに置かない。着手のときに、走っている spec と触るファイルの重なりを数え直す。
+- 時期: v0.4.0 の C43 か C44 の割り込み。`crate-tangle-survey` の着地の後。emo-text を 23 ファイル触るので、emo-text を触る spec（C45 の `emo-text-color-glyph-reuse` など）と同じウェーブに置かない。着手のときに、走っている spec と触るファイルの重なりを数え直す。
 - 振る舞いを変えない。`use` の道と `Cargo.toml` の依存の行だけを変える。
 
 ## 要件の段で決めること

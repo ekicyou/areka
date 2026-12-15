@@ -53,7 +53,7 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 
 ## Upstream / Downstream
 
-- **Upstream**: `crate-tangle-owners`（型の入口が持ち主に揃っていること）。
+- **Upstream**: `crate-tangle-owners`（型の入口が持ち主に揃っていること）・`crate-tangle-survey`。
 - **Downstream**: `crate-tangle-tests-home`（輪がほどけると、本体の中のテストを持ち主のクレートへ戻せる）・`crate-tangle-src-folders`。
 
 ## Existing Spec Touchpoints
@@ -63,6 +63,7 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 
 ## Constraints
 
+- 着地の前後で `crate-tangle-survey` の数を比べて報告し、ほどいた所の門の表を締める。
 - 区分 A・版に縛らない列。規模の見立て L（20〜28 タスク）。Opus。
 - 時期: `/release 0.4.0` の直後、この spec だけのウェーブで走らせる。背骨は v0.4.0 の spec のほぼ全部が触る場所なので、ほかの spec と並べない。
 - 外部クレートはそのまま使う（フォークも `[patch]` もしない）。bevy_ecs の公開の型で組む。
