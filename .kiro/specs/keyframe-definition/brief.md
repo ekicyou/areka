@@ -26,7 +26,7 @@
 
 ## Scope
 
-- **In**: `keyframe.*` ブレスの読み取り・2 章の全部の行・3 章の 13 個の `target` の値と単位（`offset-distance`・`offset-distance-rotate` と `offset-path` は書き方だけ決まっていて作るのは後の段。ここでは「まだ使えない」と記録する）・点の並べ替えと後勝ち・`default`・CSS の形（dola の読み手を使う）・合成と循環・`hop` と `swing`・element の行の `--name`・`--keyframe`・`--transform-origin`・再生のオプション（効く範囲の決まり）・サーフェスブレスの `keyframe,名前`（サーフェス自身に当てる）・`animation*.keyframe`（どちらも `--transform-origin` を含む）・`animation*.name`（`seriko-script-triggers` が先に読んでいなければ）・固有名の重なり・7 章の記録・`NormalizedElement` と面の型への受け渡し・`doc/COMPAT_ARCHITECTURE.md` §8 の行・決定論のテスト。
+- **In**: `keyframe.*` ブレスの読み取り・2 章の全部の行・3 章の 13 個の `target` の値と単位（`offset-distance`・`offset-distance-rotate` と `offset-path` は書き方だけ決まっていて作るのは後の段。ここでは「まだ使えない」と記録する）・点の並べ替えと後勝ち・`default`・CSS の形（dola の読み手を使う）・`option,shared-index`（`infinite` でない定義では行を無視して記録。定義に「分け合う」の印を持たせて渡す）・合成と循環・`hop` と `swing`・element の行の `--name`・`--keyframe`・`--transform-origin`・再生のオプション（効く範囲の決まり。`shared-index` の定義に当てた再生のオプションは無視して記録）・サーフェスブレスの `keyframe,名前`（サーフェス自身に当てる）・`animation*.keyframe`（どちらも `--transform-origin` を含む）・`animation*.name`（`seriko-script-triggers` が先に読んでいなければ）・固有名の重なり・7 章の記録・`NormalizedElement` と面の型への受け渡し・`doc/COMPAT_ARCHITECTURE.md` §8 の行・決定論のテスト。
 - **Out**: 動かすこと・描くこと・画像の読み込み・台本の命令・台本の引数の読み。ただし、値と再生のオプションの読み手は、台本の側（`keyframe-script-control`）からも呼べる形に置く。
 
 ## Boundary Candidates
@@ -54,7 +54,7 @@
 - 今あるシェルの読みと記録を変えない（キーフレームを書いていないシェルで差が 0）。
 - 記録の無い失敗を作らない。
 - `decode.rs` は 861 行なので、新しい読み手は別のファイルに置く。
-- 規模の見立て: 16〜20 タスク。
+- 規模の見立て: 17〜21 タスク。
 
 ## 要件の段で決めること
 
