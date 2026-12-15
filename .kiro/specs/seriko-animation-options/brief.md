@@ -60,6 +60,7 @@
 ## Constraints
 
 - 正典は ukadoc。読めない点は SSP の MCP で測る（SSP は参考の 1 つ）。
+- SERIKO の再生とキーフレームの動きは、型も台帳も別に持つ（コマが替われば合成の計画を作り直し、キーフレームの値は計画を作り直さずに毎フレーム節に当てるため）。揃えるのは 3 つ: 時刻は同じ 1 つのフレームの時刻から決める・値を時間で変える式は dola に置く（SERIKO のコマの待ちは移さない）・`\s` をまたいで続く物（SERIKO の `shared-index` とキーフレームの `option,shared-index`）はスコープごとに持ち、シェルかゴーストが替わったら消す。
 - 決定論のテスト必達。待機の毎フレームの確保 0（`crates/areka-seriko/src/looper_alloc_tests.rs`・`tests/alloc_count.rs`）を赤にしない。
 - 優先度の区分は C（ukadoc の拾い残し）の見込み。規模は M の見込み（3 つの働きが読み手・seriko・合成に分かれる）。版の段は次の棚卸で決める。
 
