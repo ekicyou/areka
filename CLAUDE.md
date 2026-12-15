@@ -74,6 +74,7 @@ Skills are located in `.claude/skills/*/SKILL.md` (mostly `kiro-*`)
 - `pasta-ghost-authoring` — Pasta DSL grammar and dictionary-writing patterns for a ghost's `.pasta` files
 - `pasta-lua-coding` — pasta.dll Lua runtime API reference and coding conventions (ghost `scripts/`, Lua blocks in Pasta DSL)
 - `comment-cleanup` — comment-only cleanup pass (`## Comments` rules, post-hoc half); with no target it works on the current uncommitted diff, never the whole repository
+- `japanese-writing` — rules for writing Japanese prose (manuals, `doc/`, spec documents, commit messages, PR bodies, chat answers); write with these rules first, then proofread with the yomiyasu plugin skill
 - Use skills explicitly requested by the user and skills relevant to the task's domain, including design, accessibility, and UX.
 - Select skills from their descriptions or metadata first, then read only the selected skills and the references needed for the task.
 - Follow explicit host and project rules and retain required workflow checks. Do not skip relevant skills just because the task is small.
