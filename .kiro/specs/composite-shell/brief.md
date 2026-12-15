@@ -30,7 +30,7 @@ main `dac22596d` でコードと ukadoc を読んで確かめた。試作はし�
 
 ## Approach
 
-**areka が持つのは、別名 → 実体のサーフェスの参照だけ。** 誰がどこに立つか、立つ人が替わったときに表情と着せ替えをどう出し直すかは、SHIORI の仕事のまま。areka にアクターの概念は入れない（pasta では pasta.dll に閉じる）。
+**合成シェルが持つのは、別名 → 実体のサーフェスの参照だけ。** 誰がどこに立つかは SHIORI が決める。areka が持つアクターは、着せ替えのしまい先の名札だけで、`actor-enter` が持つ（`\p`・`\s`・`\![bind]` の意味は変えない）。
 
 **読み込みのときに 1 つのシェルへ畳む。** `parse_all` の後・`build_core` の前で、借りる相手を読み、使うサーフェスに内部の番号を振って取り込む。後ろの「今のシェルは 1 つ」の仕組みはそのまま使う。
 
@@ -81,7 +81,7 @@ animation900.pattern0,add,500,0,40,12
 
 採らなかった案:
 
-- **areka がアクターを持つ**（スコープに誰が居るかを覚え、`\s[微笑み]` をその人の別名で引く）: 誰がどこに立つかを SHIORI と areka の 2 か所で持つことになる。pasta は SSP のために自分で持ち続けるので、減る物が無い。アクターを入れるなら、さくらスクリプトでなく新しいスクリプトで入れる（`areka-script`・据え置き）。
+- **areka がアクターの定義を持つ**（どのシェルを着るか・別名を人ごとに持ち、`\s[微笑み]` をスコープに居る人の別名で引く）: 誰がどこに立つかを SHIORI と areka の 2 か所で持つことになる。人の入れ替えで要るのは着せ替えの出し入れだけで、それは `actor-enter` の名札で足りる。
 - **scope ごとに今のシェルを持つ**: 約 8 つのクレートの「今のシェルは 1 つ」を崩す。サーフェス単位の組み合わせも、派生もできない。
 - **ゴーストの側に `surfaces.txt` を置き、全シェル共通の既定にする**: `surfaces.txt` はシェルの領域なので作らない。
 
@@ -137,7 +137,7 @@ animation900.pattern0,add,500,0,40,12
 ## Scope
 
 - **In**: どのスコープからも引ける別名の表・ほかのシェルのサーフェスを指す記法（別名・まとめ書き・element の画像・`surface.append` の相手）と読み手・読み込みのときの取り込みと内部の番号・出どころのシェルごとの透過の設定と色空間・着せ替えを名前で覚える形への改め・`\s[…]` にそのまま渡せる番号を返すこと・自分の入れ物の `shell/` とほかのゴーストの中のシェルから相手を探すこと・記録・作者向けの文書・決定論のテスト・実機の確かめ。
-- **Out**: アクターの概念（SHIORI の持ち物）・ゴーストの側に置く `surfaces.txt`・利用者がメニューで組み合わせを選ぶこと・着せ替えのメニュー（`popup-menu-shell-look`）・`bindgroup*.addid`（今の areka はどの綴りも読まない。roadmap の覚え書き）・1 つの窓に何枚ものシェルを重ねること（`shell-multi-compose`）。
+- **Out**: 着せ替えのしまい先の名札（`actor-enter`）・ゴーストの側に置く `surfaces.txt`・利用者がメニューで組み合わせを選ぶこと・着せ替えのメニュー（`popup-menu-shell-look`）・`bindgroup*.addid`（今の areka はどの綴りも読まない。roadmap の覚え書き）・1 つの窓に何枚ものシェルを重ねること（`shell-multi-compose`）。
 
 ## Boundary Candidates
 
@@ -154,7 +154,7 @@ animation900.pattern0,add,500,0,40,12
 ## Upstream / Downstream
 
 - **Upstream**: 働きの上の前提は無い。
-- **Downstream**: `shell-multi-compose`（役者のシェルの割り当ての土台）・`play-package`（劇のマスターシェル）・`popup-menu-shell-look`（混ぜた後の着せ替えの一覧を渡す）。
+- **Downstream**: `actor-enter`（着せ替えを名前で覚える形の上に、しまい先を作る）・`shell-multi-compose`（役者のシェルの割り当ての土台）・`play-package`（劇のマスターシェル）・`popup-menu-shell-look`（混ぜた後の着せ替えの一覧を渡す）。
 
 ## Existing Spec Touchpoints
 
