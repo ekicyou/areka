@@ -1071,7 +1071,7 @@ Opus
 
 - [x] window-timed-directives -- `--easing` の名前・値の書き方・読めない値の扱いを決定に直し、`--wait` の継ぎ目を申し送った。Dependencies: none
 - [x] seriko-script-triggers -- `animation*.name` の読み取りを分け合うことを申し送った。Dependencies: none
-- [x] keyframe-definition・element-keyframe-motion・element-keyframe-image・keyframe-script-control -- `option,shared-index`（`infinite` の定義の動きをスコープで 1 つにし、当てた絵の全部で分け合う。サーフェスが替わっても頭に戻らない）を正本の 2 章・5 章・6 章・7 章に足し、4 本の brief の範囲に入れた。Dependencies: none
+- [x] keyframe-definition・element-keyframe-motion・element-keyframe-image・keyframe-script-control -- `option,shared`（`infinite` の定義の動きをスコープで 1 つにし、当てた絵の全部で分け合う。サーフェスが替わっても頭に戻らない）を正本の 2 章・5 章・6 章・7 章に足し、4 本の brief の範囲に入れた。Dependencies: none
 
 #### Specs (dependency order)
 

@@ -43,7 +43,7 @@ frame,100%,default
 
 ## Scope
 
-- **In**: 画像の一覧・入れ子の表・外形への追加・全透明の element が動きの受け手になること・その element の警告を出さないこと・差し替えの時刻・`default`・`fill-mode`・子エレメントの中の動き・循環する番号・無い画像の点・element のほかに当てたときの記録・決定論のテスト・`option,shared-index` の定義の `image`（まばたきを分け合い、表情を替えても拍子が揃ったまま続く。分け合う仕組みは `element-keyframe-motion` が作り、ここでは画像の差し替えがそれに乗ることを確かめる）・実機の確かめ（まばたき）。
+- **In**: 画像の一覧・入れ子の表・外形への追加・全透明の element が動きの受け手になること・その element の警告を出さないこと・差し替えの時刻・`default`・`fill-mode`・子エレメントの中の動き・循環する番号・無い画像の点・element のほかに当てたときの記録・決定論のテスト・`option,shared` の定義の `image`（まばたきを分け合い、表情を替えても拍子が揃ったまま続く。分け合う仕組みは `element-keyframe-motion` が作り、ここでは画像の差し替えがそれに乗ることを確かめる）・実機の確かめ（まばたき）。
 - **Out**: 絵を溶かして替える（`cross-fade()`）・台本から当てる命令（`keyframe-script-control`。値の種類としては受けられる形にする）。
 
 ## Boundary Candidates
