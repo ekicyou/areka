@@ -41,51 +41,51 @@ fn add_carries_message_icon_and_tip_shown_as_the_standard_tip() {
     let icon = picture();
     let data = built(ShellOp::Add, 3, 0x8005, Some(&icon), "emo2");
     assert_eq!(data.cbSize as usize, size_of::<NOTIFYICONDATAW>());
-    assert_eq!(data.hWnd, WINDOW);
-    assert_eq!(data.uID, 3);
-    assert_eq!(data.uFlags, SHOWN);
-    assert_eq!(data.uCallbackMessage, 0x8005);
-    assert_eq!(data.hIcon, icon.handle());
-    assert_eq!(data.szTip, tip_units("emo2"));
+    assert_eq!({ data.hWnd }, WINDOW);
+    assert_eq!({ data.uID }, 3);
+    assert_eq!({ data.uFlags }, SHOWN);
+    assert_eq!({ data.uCallbackMessage }, 0x8005);
+    assert_eq!({ data.hIcon }, icon.handle());
+    assert_eq!({ data.szTip }, tip_units("emo2"));
 }
 
 #[test]
 fn modify_always_retargets_the_callback_message() {
     let icon = picture();
     let data = built(ShellOp::Modify, 2, 0x8011, Some(&icon), "ぱすたさん");
-    assert_eq!(data.uID, 2);
-    assert_eq!(data.uFlags, SHOWN);
-    assert_eq!(data.uCallbackMessage, 0x8011);
-    assert_eq!(data.hIcon, icon.handle());
-    assert_eq!(data.szTip, tip_units("ぱすたさん"));
+    assert_eq!({ data.uID }, 2);
+    assert_eq!({ data.uFlags }, SHOWN);
+    assert_eq!({ data.uCallbackMessage }, 0x8011);
+    assert_eq!({ data.hIcon }, icon.handle());
+    assert_eq!({ data.szTip }, tip_units("ぱすたさん"));
 }
 
 #[test]
 fn delete_names_only_the_window_and_number() {
     let data = built(ShellOp::Delete, 4, 0x8002, None, "");
-    assert_eq!(data.hWnd, WINDOW);
-    assert_eq!(data.uID, 4);
-    assert_eq!(data.uFlags, 0);
-    assert_eq!(data.uCallbackMessage, 0);
+    assert_eq!({ data.hWnd }, WINDOW);
+    assert_eq!({ data.uID }, 4);
+    assert_eq!({ data.uFlags }, 0);
+    assert_eq!({ data.uCallbackMessage }, 0);
     assert!(data.hIcon.is_null());
 }
 
 #[test]
 fn hide_sets_only_the_hidden_state() {
     let data = built(ShellOp::Hide, 1, 0, None, "");
-    assert_eq!(data.uID, 1);
-    assert_eq!(data.uFlags, NIF_STATE as u32);
-    assert_eq!(data.dwState, NIS_HIDDEN as u32);
-    assert_eq!(data.dwStateMask, NIS_HIDDEN as u32);
-    assert_eq!(data.uCallbackMessage, 0);
+    assert_eq!({ data.uID }, 1);
+    assert_eq!({ data.uFlags }, NIF_STATE as u32);
+    assert_eq!({ data.dwState }, NIS_HIDDEN as u32);
+    assert_eq!({ data.dwStateMask }, NIS_HIDDEN as u32);
+    assert_eq!({ data.uCallbackMessage }, 0);
 }
 
 #[test]
 fn set_version_asks_for_version_4() {
     let icon = picture();
     let data = built(ShellOp::SetVersion, 2, 0x8001, Some(&icon), "emo2");
-    assert_eq!(data.uID, 2);
-    assert_eq!(data.uFlags, 0);
+    assert_eq!({ data.uID }, 2);
+    assert_eq!({ data.uFlags }, 0);
     // SAFETY: notify_data writes the uVersion arm of the union.
     assert_eq!(
         unsafe { data.Anonymous.uVersion },
