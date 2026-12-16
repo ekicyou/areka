@@ -237,7 +237,7 @@ fn icon_callbacks_are_queued_in_order_and_never_reach_the_original() {
     adopted_with_doubles();
     let answers = [
         send(ICON_MESSAGE, anchor(1, 1), event(NIN_SELECT, 2)),
-        // Enter arrives twice; both are taken.
+        // A shell that sends Enter twice gets both taken.
         send(ICON_MESSAGE, 0, event(NIN_KEYSELECT, 2)),
         send(ICON_MESSAGE, 0, event(NIN_KEYSELECT, 2)),
         send(ICON_MESSAGE, anchor(1, 1), event(WM_LBUTTONDBLCLK, 2)),

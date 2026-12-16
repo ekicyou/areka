@@ -43,7 +43,6 @@ windows_core::link!("user32.dll" "system" fn SendMessageW(hwnd : HWND, msg : UIN
 windows_core::link!("user32.dll" "system" fn SetThreadDpiAwarenessContext(dpicontext : DPI_AWARENESS_CONTEXT) -> DPI_AWARENESS_CONTEXT);
 windows_core::link!("user32.dll" "system" fn SetWindowPos(hwnd : HWND, hwndinsertafter : HWND, x : i32, y : i32, cx : i32, cy : i32, uflags : UINT) -> windows_core::BOOL);
 windows_core::link!("shell32.dll" "system" fn Shell_NotifyIconGetRect(identifier : *const NOTIFYICONIDENTIFIER, iconlocation : *mut RECT) -> windows_core::HRESULT);
-windows_core::link!("shell32.dll" "system" fn Shell_NotifyIconW(dwmessage : DWORD, lpdata : PNOTIFYICONDATAW) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn SizeofResource(hmodule : HMODULE, hresinfo : HRSRC) -> DWORD);
 windows_core::link!("user32.dll" "system" fn SystemParametersInfoW(uiaction : UINT, uiparam : UINT, pvparam : PVOID, fwinini : UINT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn TranslateMessage(lpmsg : *const MSG) -> windows_core::BOOL);
@@ -212,101 +211,6 @@ impl Default for MSG {
         unsafe { core::mem::zeroed() }
     }
 }
-pub const NIM_SETFOCUS: i32 = 3;
-#[repr(C, packed(1))]
-#[cfg(target_arch = "x86")]
-#[derive(Clone, Copy)]
-pub struct NOTIFYICONDATAW {
-    pub cbSize: DWORD,
-    pub hWnd: HWND,
-    pub uID: UINT,
-    pub uFlags: UINT,
-    pub uCallbackMessage: UINT,
-    pub hIcon: HICON,
-    pub szTip: [WCHAR; 128],
-    pub dwState: DWORD,
-    pub dwStateMask: DWORD,
-    pub szInfo: [WCHAR; 256],
-    pub Anonymous: NOTIFYICONDATAW_0,
-    pub szInfoTitle: [WCHAR; 64],
-    pub dwInfoFlags: DWORD,
-    pub guidItem: windows_core::GUID,
-    pub hBalloonIcon: HICON,
-}
-#[cfg(target_arch = "x86")]
-impl Default for NOTIFYICONDATAW {
-    fn default() -> Self {
-        unsafe { core::mem::zeroed() }
-    }
-}
-#[repr(C, packed(1))]
-#[cfg(target_arch = "x86")]
-#[derive(Clone, Copy)]
-pub union NOTIFYICONDATAW_0 {
-    pub uTimeout: UINT,
-    pub uVersion: UINT,
-}
-#[cfg(target_arch = "x86")]
-impl Default for NOTIFYICONDATAW_0 {
-    fn default() -> Self {
-        unsafe { core::mem::zeroed() }
-    }
-}
-#[repr(C)]
-#[cfg(any(
-    target_arch = "aarch64",
-    target_arch = "arm64ec",
-    target_arch = "x86_64"
-))]
-#[derive(Clone, Copy)]
-pub struct NOTIFYICONDATAW {
-    pub cbSize: DWORD,
-    pub hWnd: HWND,
-    pub uID: UINT,
-    pub uFlags: UINT,
-    pub uCallbackMessage: UINT,
-    pub hIcon: HICON,
-    pub szTip: [WCHAR; 128],
-    pub dwState: DWORD,
-    pub dwStateMask: DWORD,
-    pub szInfo: [WCHAR; 256],
-    pub Anonymous: NOTIFYICONDATAW_0,
-    pub szInfoTitle: [WCHAR; 64],
-    pub dwInfoFlags: DWORD,
-    pub guidItem: windows_core::GUID,
-    pub hBalloonIcon: HICON,
-}
-#[cfg(any(
-    target_arch = "aarch64",
-    target_arch = "arm64ec",
-    target_arch = "x86_64"
-))]
-impl Default for NOTIFYICONDATAW {
-    fn default() -> Self {
-        unsafe { core::mem::zeroed() }
-    }
-}
-#[repr(C)]
-#[cfg(any(
-    target_arch = "aarch64",
-    target_arch = "arm64ec",
-    target_arch = "x86_64"
-))]
-#[derive(Clone, Copy)]
-pub union NOTIFYICONDATAW_0 {
-    pub uTimeout: UINT,
-    pub uVersion: UINT,
-}
-#[cfg(any(
-    target_arch = "aarch64",
-    target_arch = "arm64ec",
-    target_arch = "x86_64"
-))]
-impl Default for NOTIFYICONDATAW_0 {
-    fn default() -> Self {
-        unsafe { core::mem::zeroed() }
-    }
-}
 #[repr(C, packed(1))]
 #[cfg(target_arch = "x86")]
 #[derive(Clone, Copy)]
@@ -345,7 +249,6 @@ impl Default for NOTIFYICONIDENTIFIER {
         unsafe { core::mem::zeroed() }
     }
 }
-pub type PNOTIFYICONDATAW = *mut NOTIFYICONDATAW;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct POINT {
@@ -375,13 +278,14 @@ pub const SWP_NOSIZE: i32 = 1;
 pub type UINT = u32;
 pub type ULONG_PTR = usize;
 pub const VK_CONTROL: i32 = 17;
+pub const VK_DOWN: i32 = 40;
 pub const VK_ESCAPE: i32 = 27;
 pub const VK_F10: i32 = 121;
 pub const VK_F12: i32 = 123;
 pub const VK_LWIN: i32 = 91;
 pub const VK_RETURN: i32 = 13;
+pub const VK_RIGHT: i32 = 39;
 pub const VK_SHIFT: i32 = 16;
-pub type WCHAR = u16;
 pub const WM_CLOSE: i32 = 16;
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]

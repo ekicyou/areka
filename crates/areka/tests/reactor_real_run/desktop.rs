@@ -199,6 +199,14 @@ impl Records {
         self.lines.push(line);
     }
 
+    /// 走りの名を頭に付けたファイルへ、`text` をそのまま残す。
+    pub fn save(&self, label: &str, text: &str) {
+        let path = self.dir.join(format!("{}-{label}", self.name));
+        if let Err(e) = std::fs::write(&path, text) {
+            eprintln!("[{}] {} を書けません: {e}", self.name, path.display());
+        }
+    }
+
     /// 画面の矩形を PNG へ写す（`tools/mouse-input.ps1 -Action shot`・窓を出さずに起こす）。
     pub fn shot(&self, label: &str, r: [i32; 4]) -> Result<PathBuf, String> {
         let out = self.dir.join(format!("{}-{label}.png", self.name));

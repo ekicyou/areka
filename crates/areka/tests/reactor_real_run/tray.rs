@@ -2,9 +2,13 @@
 //!
 //! 点ごとの答えを 1 行（`<点の名> <欄>=<値> ... answer=<答え>`）にして `target\reactor-tray\<走り>.txt` へ書く。
 //! 答えは `met`・`not_met`・`unmeasured(<理由>)`・`recorded`（数・順・長さ・矩形を残すだけの点）。
-//! 新しいアイコンは Windows 11 が隠れているインジケーター（時計の左の `^`）に入れる。開き方は、アイコンの矩形の
-//! 中ほどがタスクバーの上なら（`^` の矩形が返る場合を含む）そこを左クリック、そうでなければ Win+B で通知領域へ
-//! 移って Enter。キーボードの選びは、走りの側から `NIM_SETFOCUS` でアイコンに焦点を置いてから送る。
+//! 新しいアイコンは Windows 11 が隠れているインジケーター（時計の左の `^`）に入れる。開き方は、アイコンの矩形が
+//! 開いたインジケーターの中に入るまで、タスクバーの上の矩形（閉じている間は `^` の矩形が返る）を左クリック、
+//! 開いているのに外なら Escape、どちらでもなければ Win+B で通知領域へ移って Enter、を数回まで繰り返す。
+//! キーボードは、Win+B で通知領域へ移って Enter を送り、インジケーターが開いてアイコンがその中に見えたときだけ、
+//! 矢印でアイコンまで進んでから送る（焦点がすでにアイコンに在ると、その Enter がアイコンに当たることがある）。
+//! 選んだのが別のアプリのアイコンだと Enter はそれを起こすので、Shift+F10 の知らせで選びを確かめてから Enter を送る。
+//! 子の出力の全部は `target\reactor-tray\<走り>-child.log` に残す。
 //! 測ることが目的なので答えが外れても落とさず、子が起きない・受ける窓やアイコンが無いときだけ落とす。
 
 use std::sync::Arc;
@@ -21,8 +25,8 @@ use super::{
 use crate::bindings::{
     FindWindowW, GetClassNameW, GetMonitorInfoW, GetWindowRect, HWND, IsWindowVisible,
     MONITOR_DEFAULTTONULL, MONITORINFO, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
-    MonitorFromPoint, NIM_SETFOCUS, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER, POINT, RECT,
-    Shell_NotifyIconGetRect, Shell_NotifyIconW, VK_ESCAPE, VK_F10, VK_LWIN, VK_RETURN, VK_SHIFT,
+    MonitorFromPoint, NOTIFYICONIDENTIFIER, POINT, RECT, Shell_NotifyIconGetRect, VK_DOWN,
+    VK_ESCAPE, VK_F10, VK_LWIN, VK_RETURN, VK_RIGHT, VK_SHIFT,
 };
 use crate::common::{lines_with, mouse, per_monitor, wait_new};
 use crate::desktop::{
@@ -35,6 +39,7 @@ const OUT_DIR: &str = "reactor-tray";
 const DELAY_MS: u64 = 1500;
 const ANSWER_SECS: u64 = 3;
 const SETTLE: Duration = Duration::from_millis(600);
+const REVEAL_TRIES: usize = 4;
 
 const NOTICE: &str = "event=\"reactor_trial_notice\"";
 const MENU_NOTICE: &str = "icon menu notice";
@@ -83,6 +88,36 @@ fn placement(
     }
 }
 
+/// インジケーターを開く次の一手。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reveal {
+    Ready,
+    LeftClick,
+    Escape,
+    WinB,
+}
+
+/// 閉じたまま押しても開かなかったタスクバーの上の矩形は、`^` でなくアイコンそのもの。
+fn reveal_step(place: Option<&str>, overflow_open: bool, clicked_while_closed: bool) -> Reveal {
+    match place {
+        Some("overflow") => Reveal::Ready,
+        Some("taskbar") if !overflow_open && clicked_while_closed => Reveal::Ready,
+        Some("taskbar") => Reveal::LeftClick,
+        _ if overflow_open => Reveal::Escape,
+        _ => Reveal::WinB,
+    }
+}
+
+/// インジケーターの左上の升からアイコンまでの（下, 右）の矢印の数。
+fn grid_steps(icon: [i32; 4], area: [i32; 4]) -> (u32, u32) {
+    // The overflow lays icons out in icon-sized cells after a margin narrower than one cell.
+    let (w, h) = ((icon[2] - icon[0]).max(1), (icon[3] - icon[1]).max(1));
+    (
+        ((icon[1] - area[1]).max(0) / h) as u32,
+        ((icon[0] - area[0]).max(0) / w) as u32,
+    )
+}
+
 /// `<name>=` の値を数として読む（前に空白のある欄だけ）。
 fn field_i32(line: &str, name: &str) -> Option<i32> {
     field_text(line, &format!(" {name}"))?.parse().ok()
@@ -114,18 +149,6 @@ fn icon_rect(receiver: isize, uid: u32) -> Option<[i32; 4]> {
     let hr = unsafe { Shell_NotifyIconGetRect(&id, &mut r) };
     (hr.is_ok() && r.right > r.left && r.bottom > r.top)
         .then_some([r.left, r.top, r.right, r.bottom])
-}
-
-/// 走りの側からアイコンにキーボードの焦点を置く。
-fn set_focus(receiver: isize, uid: u32) -> bool {
-    let mut data = NOTIFYICONDATAW {
-        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
-        hWnd: receiver as HWND,
-        uID: uid,
-        ..Default::default()
-    };
-    // SAFETY: data はローカルの値で、cbSize を埋めてから渡す。
-    unsafe { Shell_NotifyIconW(NIM_SETFOCUS as u32, &mut data) }.as_bool()
 }
 
 fn class_of(h: isize) -> String {
@@ -283,38 +306,45 @@ impl Tray {
     /// 隠れているインジケーターを開き、アイコンの矩形と押す点を残す。押せなければ None。
     fn reveal(&self, rec: &mut Records) -> Option<(i32, i32)> {
         let taskbar = shown_window(TASKBAR_CLASS);
-        let before = icon_rect(self.receiver, self.uid);
-        let opened_by = match before {
-            Some(r) if taskbar.is_some_and(|t| contains(t, center(r))) => {
-                let (x, y) = center(r);
-                click(x, y);
-                "left_click"
+        let mut steps = Vec::new();
+        let mut clicked_while_closed = false;
+        for _ in 0..REVEAL_TRIES {
+            let shown = overflow();
+            let rect = icon_rect(self.receiver, self.uid);
+            let place = placement(rect, shown, taskbar);
+            let step = reveal_step(place, shown.is_some(), clicked_while_closed);
+            steps.push(format!("{step:?}@{rect:?}"));
+            clicked_while_closed = false;
+            match step {
+                Reveal::Ready => {
+                    rec.add(format!(
+                        "position taskbar={taskbar:?} overflow={shown:?} rect={rect:?} place={} steps={steps:?} answer=recorded",
+                        place.unwrap_or("none")
+                    ));
+                    return rect.map(center);
+                }
+                Reveal::LeftClick => {
+                    let (x, y) = center(rect.expect("a placed icon has a rect"));
+                    click(x, y);
+                    clicked_while_closed = shown.is_none();
+                }
+                Reveal::Escape => tap(VK_ESCAPE),
+                Reveal::WinB => {
+                    press(&[
+                        (VK_LWIN, false),
+                        (KEY_B, false),
+                        (KEY_B, true),
+                        (VK_LWIN, true),
+                    ]);
+                    tap(VK_RETURN);
+                }
             }
-            _ => {
-                press(&[
-                    (VK_LWIN, false),
-                    (KEY_B, false),
-                    (KEY_B, true),
-                    (VK_LWIN, true),
-                ]);
-                tap(VK_RETURN);
-                "win_b_enter"
-            }
-        };
-        sleep(SETTLE);
-        let shown = overflow();
-        let after = icon_rect(self.receiver, self.uid);
-        let place = placement(after, shown, taskbar);
+            sleep(SETTLE);
+        }
         rec.add(format!(
-            "position before={before:?} taskbar={taskbar:?} opened_by={opened_by} overflow={shown:?} after={after:?} place={} answer={}",
-            place.unwrap_or("none"),
-            if place.is_some() {
-                "recorded"
-            } else {
-                "unmeasured(icon_not_reachable)"
-            }
+            "position taskbar={taskbar:?} steps={steps:?} answer=unmeasured(icon_not_reachable)"
         ));
-        place.and(after).map(center)
+        None
     }
 
     fn right_click(&self, (x, y): (i32, i32)) {
@@ -365,31 +395,51 @@ impl Tray {
         ));
     }
 
-    /// 焦点を置いて Enter と Shift+F10 を送り、届く知らせと開いたメニューを残す。`opened` は今までに開いた数。
-    fn keyboard(&self, rec: &mut Records, opened: usize) {
-        let activates = lines_with(&self.run, ACTIVATE_NOTICE).len();
-        let focused = set_focus(self.receiver, self.uid);
+    /// Win+B で通知領域へ移り、Enter で開いたインジケーターの中を矢印でアイコンまで進む。進めなければ偽。
+    fn select_by_keys(&self, rec: &mut Records, label: &str) -> bool {
+        if overflow().is_some() {
+            tap(VK_ESCAPE);
+            sleep(SETTLE);
+        }
+        press(&[
+            (VK_LWIN, false),
+            (KEY_B, false),
+            (KEY_B, true),
+            (VK_LWIN, true),
+        ]);
         tap(VK_RETURN);
-        sleep(Duration::from_secs(1));
-        let enter = lines_with(&self.run, ACTIVATE_NOTICE).len() - activates;
+        sleep(SETTLE);
+        let shown = overflow();
+        let rect = icon_rect(self.receiver, self.uid);
+        let steps = shown
+            .zip(rect)
+            .filter(|&(o, r)| contains(o, center(r)))
+            .map(|(o, r)| grid_steps(r, o));
         rec.add(format!(
-            "enter focused={focused} activate_notices={enter} answer={}",
-            if enter > 0 {
-                "recorded"
-            } else {
-                "unmeasured(no_notice)"
-            }
+            "# {label}_select overflow={shown:?} rect={rect:?} steps={steps:?}"
         ));
+        let Some((down, right)) = steps else {
+            return false;
+        };
+        (0..down).for_each(|_| tap(VK_DOWN));
+        (0..right).for_each(|_| tap(VK_RIGHT));
+        true
+    }
 
+    /// 矢印で選んで Shift+F10、届いたら選び直して Enter を送り、届く知らせと開いたメニューを残す。`opened` は今までに開いた数。
+    fn keyboard(&self, rec: &mut Records, opened: usize) {
         let menus = lines_with(&self.run, MENU_NOTICE).len();
-        let focused = set_focus(self.receiver, self.uid);
+        if !self.select_by_keys(rec, "shift_f10") {
+            rec.add("keys_open answer=unmeasured(icon_not_selected)".into());
+            rec.add("enter answer=unmeasured(icon_not_selected)".into());
+            return;
+        }
         press(&[
             (VK_SHIFT, false),
             (VK_F10, false),
             (VK_F10, true),
             (VK_SHIFT, true),
         ]);
-        rec.add(format!("# shift_f10 focused={focused}"));
         let notice = self.foreground_at_notice(rec, "keys", menus);
         let line = wait_new(&self.run, OPENED, opened, DELAY_MS / 1000 + ANSWER_SECS);
         self.record_open(rec, "keys", notice.as_deref(), line.as_deref());
@@ -401,6 +451,34 @@ impl Tray {
                 "keys_escape outcome={word} answer={}",
                 verdict(word == "dismissed")
             ));
+        }
+        if notice.is_none() {
+            // The keys may have selected another application's icon, which Enter would start.
+            tap(VK_ESCAPE);
+            rec.add("enter answer=unmeasured(selection_unconfirmed)".into());
+            return;
+        }
+
+        let activates = lines_with(&self.run, ACTIVATE_NOTICE).len();
+        let menus = lines_with(&self.run, MENU_NOTICE).len();
+        if !self.select_by_keys(rec, "enter") {
+            rec.add("enter answer=unmeasured(icon_not_selected)".into());
+            return;
+        }
+        tap(VK_RETURN);
+        sleep(Duration::from_secs(1));
+        let enter = lines_with(&self.run, ACTIVATE_NOTICE).len() - activates;
+        let menu = lines_with(&self.run, MENU_NOTICE).len() - menus;
+        rec.add(format!(
+            "enter activate_notices={enter} menu_notices={menu} answer={}",
+            if enter > 0 {
+                "recorded"
+            } else {
+                "unmeasured(no_notice)"
+            }
+        ));
+        if overflow().is_some() {
+            tap(VK_ESCAPE);
         }
     }
 
@@ -425,6 +503,7 @@ impl Tray {
             verdict(left == (None, None))
         ));
         let all = self.run.output();
+        rec.save("child.log", &all);
         let failures: Vec<&str> = FAILURES
             .iter()
             .filter(|f| all.contains(**f))

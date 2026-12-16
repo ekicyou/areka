@@ -30,6 +30,31 @@ fn an_icon_elsewhere_or_without_a_rect_cannot_be_pressed() {
 }
 
 #[test]
+fn the_overflow_is_opened_from_the_chevron_until_the_icon_sits_inside_it() {
+    assert_eq!(
+        reveal_step(Some("taskbar"), false, false),
+        Reveal::LeftClick
+    );
+    assert_eq!(reveal_step(Some("overflow"), true, true), Reveal::Ready);
+    assert_eq!(reveal_step(Some("taskbar"), true, false), Reveal::LeftClick);
+    assert_eq!(reveal_step(None, true, false), Reveal::Escape);
+    assert_eq!(reveal_step(None, false, false), Reveal::WinB);
+}
+
+#[test]
+fn a_taskbar_rect_that_a_click_did_not_open_is_the_icon_itself() {
+    assert_eq!(reveal_step(Some("taskbar"), false, true), Reveal::Ready);
+}
+
+#[test]
+fn arrow_counts_follow_the_icon_cells_from_the_top_left_of_the_overflow() {
+    let area = [2073, 1476, 2541, 1704];
+    assert_eq!(grid_steps([2107, 1510, 2187, 1590], area), (0, 0));
+    assert_eq!(grid_steps([2187, 1510, 2267, 1590], area), (0, 1));
+    assert_eq!(grid_steps([2267, 1590, 2347, 1670], area), (1, 2));
+}
+
+#[test]
 fn the_rect_reader_checks_the_whole_rect_against_the_work_area() {
     let work = [0, 0, 1920, 1040];
     assert!(inside([1700, 800, 1900, 1040], work));

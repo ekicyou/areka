@@ -12,7 +12,8 @@ use crate::bindings::{
     CallWindowProcW, DefWindowProcW, EnumThreadWindows, GWLP_WNDPROC, GetCurrentThreadId,
     GetMonitorInfoW, GetWindowTextW, HWND, LPARAM, LRESULT, MONITOR_DEFAULTTONEAREST, MONITORINFO,
     MonitorFromPoint, NIN_KEYSELECT, NIN_SELECT, POINT, RECT, RegisterWindowMessageW,
-    SetWindowLongPtrW, UINT, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_TIMER, WNDPROC, WPARAM,
+    SetWindowLongPtrW, UINT, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_MOUSEMOVE, WM_TIMER, WNDPROC,
+    WPARAM,
 };
 use crate::reactor_thread::tray::{self, Click, RETRY_TIMER, TrayInput};
 
@@ -107,7 +108,7 @@ fn titled_windows() -> Vec<HWND> {
 /// 版 4 の知らせを読む。受け持たないもの（ダブルクリックや生のマウスの知らせ）は `None`。
 pub(crate) fn read_click(wparam: WPARAM, lparam: LPARAM) -> Option<Click> {
     match lparam as u16 as i32 {
-        // Enter arrives as two NIN_KEYSELECT; raising twice ends in the same state.
+        // Some shells send NIN_KEYSELECT twice for Enter; raising twice ends in the same state.
         NIN_SELECT | NIN_KEYSELECT => Some(Click::Activate),
         WM_CONTEXTMENU => Some(Click::Menu(ScreenPoint {
             x: wparam as u16 as i16 as i32,
@@ -176,7 +177,17 @@ unsafe extern "system" fn receiver_proc(
                 message: msg,
                 click: settle(click),
             },
-            None => return 0,
+            None => {
+                if lparam as u16 as i32 != WM_MOUSEMOVE {
+                    debug!(
+                        event = "tray_callback_dropped",
+                        callback = msg,
+                        code = lparam as u16,
+                        uid = (lparam >> 16) as u16,
+                    );
+                }
+                return 0;
+            }
         }
     } else if msg == adopted.taskbar_created {
         // Upstream's own handling re-registers its icon and fails the thread when refused.

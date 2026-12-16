@@ -120,7 +120,7 @@
   - _Dispatch: standard, effort high — 通知領域の操作と前面と窓の矩形の読みを組み合わせる実機の走り_
   - _Requirements: 3.4, 3.5, 3.8, 9.4, 9.5_
 
-- [ ] 3.2 排他テストの机で測り、答えを記録して進むか決める
+- [x] 3.2 排他テストの机で測り、答えを記録して進むか決める
   - 机を短く取って 3.1 の走りを回し、`.kiro/specs/tasktray-icon/measurements.md` に書く: 受けた時点で前面を取れたか・遅らせて開いたメニューが外を押して閉じたか・開いた矩形が作業域の内か・開かずに終わったときの前面の戻り・クリックと Enter で届く知らせの数と順・上流のアイコンが見えていた長さ
   - 前面が取れないか、外を押しても閉じないか、位置が作業域を出るなら、直せる所（2.6・2.7 の内）を直して測り直す。設計の形では満たせないと分かったら、5 へ進まずに開発者へ戻す
   - `measurements.md` に上の全部の答えが並び、前面・閉じ方・位置の 3 つが「満たした」になっている
@@ -279,3 +279,4 @@
 - 2.7: `menu::hold_foreground(host)` は `#[expect(dead_code)]`（cfg_attr なし）＝2.8 で結線するときに外す。`open` が開かずに終わる早い失敗の道でも控えを戻す。
 - 2.8: 起こす順は `build_stage`（受ける窓 → 表 → 土台の窓）、畳む順は `close_stage`（アイコンの全消し → 部品と窓 → 終了の頼み）。右クリックの前面の控え（`send_notice` の `hold_foreground`）は試験が無い＝3.2 の実機で見る。受ける窓が残ったまま思わぬ巻き戻りで `teardown` に入るとアイコンが残りうる（設計の範囲の内）。
 - 3.1: 筋書きは `AREKA_REACTOR_TRIAL=tray:<ミリ秒>,<open|release>`。答えは `target\reactor-tray\{open,release}.txt`。`after_stop` は死んだ受ける窓への位置の問いだけで見ている＝3.2 では子の記録の片付けの行か目視と合わせる。
+- 3.2: 答えは `measurements.md`（前面・閉じ方・位置の 3 つとも満たした）。受ける窓に届いても受け持たない知らせ（マウスの移動を除く）を残す記録の語 `tray_callback_dropped`（debug・`callback`・`code`・`uid`）を足した＝完了の文書の段で設計の Monitoring に足す。Windows 11 のインジケーターはキーボードもマウスの知らせで送る（Shift+F10 は右ボタンの押し離しの後に `WM_CONTEXTMENU`、点はアイコンの中ほど／Enter は左ボタンの押し離しの後に左クリック 1 件）＝`receiver.rs` の「Enter は `NIN_KEYSELECT` が 2 回」の注は実機では起きていない（2 回でも同じ結果なので働きは変えない）。走りの子は閉鎖要求で終わらず保険の自動終了で終わる（5.6 で直る）。走りの側の試験の束縛は `NIM_SETFOCUS`・`NOTIFYICONDATAW`・`Shell_NotifyIconW` を外し `VK_DOWN`・`VK_RIGHT` を足した。走りは子の出力を `target\reactor-tray\<走り>-child.log` に残す。

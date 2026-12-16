@@ -2341,6 +2341,7 @@ pub const WM_APP: i32 = 32768;
 pub const WM_CLOSE: i32 = 16;
 pub const WM_CONTEXTMENU: i32 = 123;
 pub const WM_DESTROY: i32 = 2;
+pub const WM_MOUSEMOVE: i32 = 512;
 pub const WM_TIMER: i32 = 275;
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
