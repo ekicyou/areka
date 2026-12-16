@@ -597,7 +597,10 @@ fn apply_warns_once_per_unusable_key_and_keeps_default() {
         "鍵ごとに 1 行: {events:?}"
     );
 
-    // そろった記憶は警告を出さない。
+    // そろった記憶は警告を出さない（起動の配置と同じく、標準の基準に採寸 DPI を刻む）。
+    let mut placements = placements;
+    placements[0].balloon_offset_base.dpi =
+        Some(super::balloon_offset_persist_roundtrip_tests::MEASURE_DPI);
     let good = vec![
         wp(0, Axis::X, "800"),
         wp(0, Axis::Y, "500"),

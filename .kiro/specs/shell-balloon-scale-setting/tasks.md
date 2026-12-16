@@ -95,7 +95,7 @@
   - _Dispatch: standard, effort high — 基準と今の値の分け方と、基準の DPI が無いときの決まりが細かい_
   - _Requirements: 5.6, 6.5, 6.9, 8.6_
 
-- [ ] 3.5 ずらしたバルーンの量と一緒に、測ったときの表示倍率を覚えて戻す
+- [x] 3.5 ずらしたバルーンの量と一緒に、測ったときの表示倍率を覚えて戻す
   - ドラッグの終わりの書きに、合計の上限で下げる前の表示倍率の鍵を、ずれの縦横と同じ束で足す。「バルーン位置初期化」は 3 つを一緒に消す
   - 記憶からの戻しは、基準（覚えた量・DPI なし・覚えた％）と、今の描く倍率に直した今のずれの 2 つに分け、起動で作る追従に両方を渡す。鍵が無ければ 100%、読めない値は `persist_value_unusable` の警告を残して 100% とする
   - 鍵なしが今と同じ位置に出る・100% で覚えた −200 が 150% の起動で −300 に出る・DPI 96 の 400% で覚えたずれが DPI 192 の起動で変わらない・初期化で 3 つとも消える、を見るテストが緑
@@ -267,3 +267,4 @@
 - 3.2: スコープの倍率の組は `areka_placement::scope_scaling(window_dpi, AuthorDpi, ScopeZooms)`（中で `derive_scale`）。主モニタの DPI は `measure_dpi`（0 は `error!` で 96）。今の本番の呼び手は `ScopeZooms::FULL` を返す閉包を渡している（3.3・3.8 で席の値に替える）。`reseed.rs` の `resolve_scopes` はまだ自前の `ScaleRatio::new(dpi_x, author)` を持つ（3.6 で共通の関数へ）。`measure_scope_in_tables`（後から足すスコープ）はまだ単一の倍率で元の大きさを返さない（3.8）。
 - 3.3: 起動の席と窓には `DisplayScalingSeed` で `DisplayScaling`・`NativeExtent`・`StandardSizes` が据わる。`resize_hidden` の `NativeExtent` 無しは、後から足す窓に 3.8 で据えるまで `debug!` のまま。3.8 で `error!` に上げる。`areka` は bin だけのクレートなので `cargo test -p areka --lib` は使えない（`cargo test -p areka`）。
 - 3.4: `OffsetBase.zoom` を刻むのは今、ドラッグ・言葉の位置の解き直し・台本の置き直し・起動の標準の位置。残りは `persist.rs` の `unpinned(saved)`（3.5 で覚えた％と `BalloonFollow::placed`）、`reseed.rs` の `BalloonFollow::new`（3.6）、後から足す窓（3.8）で、それぞれ `with_zoom` を足す。付け直しの比は `offset_space.rs` の `draw_ratio`（`derive_scale` の比）。
+- 3.5: 3.6 の確かめどころ: `reseed.rs` の `reinstall_balloon` を `BalloonFollow::placed(base, 今のずれ)` にし、reseed の標準の基準に `with_zoom` を刻む。それまでは 100% でない席でシェルを差し替えると、バルーンが一度だけ跳ぶ。

@@ -1,6 +1,7 @@
 //! バルーン単独ドラッグ（[`on_balloon_drag`]・[`on_balloon_drag_end`] ほか）。`drag_follow` から分けた塊。
 
 use crate::bindings::CW_USEDEFAULT;
+use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::*;
 use tracing::{debug, info, warn};
 use wintf::ecs::drag::{DragEndEvent, DragEvent};
@@ -324,7 +325,13 @@ pub(crate) fn on_balloon_drag_end(
                     ?anchor,
                     "balloon DragEnd 保存"
                 );
-                let entries = balloon_offset_entries(scope as u32, persist);
+                let mut entries = balloon_offset_entries(scope as u32, persist);
+                entries.push((
+                    PersistKey::BalloonOffsetZoom {
+                        scope: scope as u32,
+                    },
+                    char_window_zoom(world, char_window).percent().to_string(),
+                ));
                 persist_entries(world, seat, entries);
             }
 
