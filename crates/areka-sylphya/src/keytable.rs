@@ -92,6 +92,13 @@ const fn file(shape: &'static str) -> KeyRow {
     }
 }
 
+const fn file_default(shape: &'static str, default: &'static str) -> KeyRow {
+    KeyRow {
+        default: Some(default),
+        ..file(shape)
+    }
+}
+
 const fn fast(shape: &'static str) -> KeyRow {
     KeyRow {
         matches: KeyMatch::Shape(shape),
@@ -131,6 +138,7 @@ pub static KEY_TABLE: &[KeyRow] = &[
     file("areka.window.scope(*).y"),
     file("areka.balloon.offset.scope(*).x"),
     file("areka.balloon.offset.scope(*).y"),
+    file("areka.balloon.offset.scope(*).scaling"),
     file("areka.window.scope(*).adjacent"),
     file("areka.boot.count"),
     file("areka.vanish.count"),
@@ -143,6 +151,8 @@ pub static KEY_TABLE: &[KeyRow] = &[
     file("areka.alias.ghost"),
     file("areka.alias.balloon"),
     file("areka.alias.shell"),
+    file_default("areka.scaling.shell", "100"),
+    file_default("areka.scaling.balloonsync", "true"),
     fast("currentghost.scope(*).scaling"),
     fast("currentghost.balloon.scope(*).scaling"),
     fast("currentghost.scope(*).currentmonitor.dpi"),
