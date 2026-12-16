@@ -1,16 +1,17 @@
 //! 台本のバルーン位置の値（ずらし・向き）の型と引数の読み。
 
+use areka_emo_present::DisplayZoom;
 use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::prelude::*;
 use bevy_ecs::world::DeferredWorld;
 use tracing::{debug, info, warn};
-use wintf::ecs::SizeI;
 use wintf::ecs::drag::WindowDragging;
+use wintf::ecs::{DPI, SizeI};
 
 use crate::config::{BalloonSide, BalloonXMode, ScopeConfig};
 use crate::display_scaling::char_window_zoom;
 use crate::face_windowposition::{BalloonUserMoved, mark_user_moved};
-use crate::follow::BalloonFollow;
+use crate::follow::{BalloonFollow, OffsetRescale, rescale_follow_offset};
 use crate::reseed::{
     Layer, SizeSource, StandardScope, reinstall_balloon, resolve_descript_scopes, resolve_scopes,
     resolve_standard_scopes,
@@ -555,6 +556,50 @@ pub fn resettle_script_balloons(
     }
 }
 
+/// 着地の前のキャラクターの窓の、控えてある仮の標準を、表示倍率 `from` から `to` への描く倍率の比で直す。
+///
+/// 直さないと、着地の時に古い倍率の仮の標準との差が利用者のずらしに足される。印の無い窓は何もしない。
+pub fn rescale_unsettled_standard(
+    world: &mut World,
+    char_window: Entity,
+    from: DisplayZoom,
+    to: DisplayZoom,
+) {
+    let Some(marker) = world.get::<ScriptBalloonUnsettled>(char_window).copied() else {
+        return;
+    };
+    let Some(dpi) = world.get::<DPI>(char_window).copied() else {
+        warn!(
+            event = "script_balloon_provisional_unscaled",
+            entity = ?char_window,
+            reason = "char_dpi_unknown",
+            "窓の DPI が無いので着地の前の仮の標準を直さない"
+        );
+        return;
+    };
+    let base = OffsetBase {
+        offset: marker.provisional,
+        dpi: Some(dpi),
+        zoom: from,
+    };
+    match rescale_follow_offset(&base, dpi, to) {
+        OffsetRescale::Rescaled { offset, .. } => {
+            world
+                .entity_mut(char_window)
+                .insert(ScriptBalloonUnsettled {
+                    provisional: offset,
+                });
+        }
+        OffsetRescale::Unchanged | OffsetRescale::Anchored { .. } => {}
+        OffsetRescale::Unresolved { reason } => warn!(
+            event = "script_balloon_provisional_unscaled",
+            entity = ?char_window,
+            reason = ?reason,
+            "描く倍率の比を組めないので着地の前の仮の標準を直さない"
+        ),
+    }
+}
+
 /// バルーン窓の寸が `before` から `after` へ変わった直後に呼び、台本の値のあるスコープだけ寸の前後の標準の差を追従の値に足して据え直す。
 ///
 /// 台本の値の無いスコープは何もしない。
@@ -652,6 +697,10 @@ mod overlay_tests;
 #[cfg(test)]
 #[path = "script_balloon_user_shift_tests.rs"]
 mod user_shift_tests;
+
+#[cfg(test)]
+#[path = "script_balloon_scaling_tests.rs"]
+mod scaling_tests;
 
 #[cfg(test)]
 #[path = "script_balloon_test_support.rs"]

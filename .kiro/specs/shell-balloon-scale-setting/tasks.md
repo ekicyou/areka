@@ -112,7 +112,7 @@
   - _Dispatch: standard, effort high — 据え直しの 3 つの呼び手で基準・今のずれ・印の順を保つ_
   - _Requirements: 4.2, 6.5, 6.6, 8.3_
 
-- [ ] 3.7 表示倍率の変わりで標準の位置を解き直す口を作る
+- [x] 3.7 表示倍率の変わりで標準の位置を解き直す口を作る
   - 与えられたスコープだけ、解いたときの元の大きさ × 今の倍率から、descript と台本の値の層で標準の位置を解き、材料を書き換えない内側の口で据える。ほかのスコープには触らない
   - 言葉で決めた位置の材料を一時に外す口と、まだ使われていなかったスコープにだけ新しい値で戻す口を足す。台本の面がまだ着地していないスコープの、控えてある仮の標準を比で直す口を足す
   - 採寸の面と表示した面の大きさが違っても起動と同じ相対の位置になる・言葉で決めた位置の 1 回の解き直しの権利が残る・着地の前の変わりで着地の後の位置が新しい倍率の値になる、を見るテストが緑
@@ -269,3 +269,4 @@
 - 3.4: `OffsetBase.zoom` を刻むのは今、ドラッグ・言葉の位置の解き直し・台本の置き直し・起動の標準の位置。残りは `persist.rs` の `unpinned(saved)`（3.5 で覚えた％と `BalloonFollow::placed`）、`reseed.rs` の `BalloonFollow::new`（3.6）、後から足す窓（3.8）で、それぞれ `with_zoom` を足す。付け直しの比は `offset_space.rs` の `draw_ratio`（`derive_scale` の比）。
 - 3.5: 3.6 の確かめどころ: `reseed.rs` の `reinstall_balloon` を `BalloonFollow::placed(base, 今のずれ)` にし、reseed の標準の基準に `with_zoom` を刻む。それまでは 100% でない席でシェルを差し替えると、バルーンが一度だけ跳ぶ。
 - 3.6: `SizeSource` は `Standard` の呼び手が無い間 `pub`（設計は `pub(crate)`）。3.7 で `reseed_for_scaling` が `SizeSource::Standard` を使ったら `pub(crate)` に戻し、`standard_input` と `no_standard_sizes` → `reseed_skipped` の warn をテストする。`write_standard_sizes` の `NativeExtent` 無しも `debug!`（`standard_sizes_unwritten`）。3.8 で `resize_hidden` と一緒に `error!` に上げる。
+- 3.7: 表示倍率の相（4.4）は `take_keyword_bases` → 共通の段 → `reseed_for_scaling(返った集合)` の順で呼び、`ScriptBalloonUnsettled` のスコープには `rescale_unsettled_standard` を呼ぶ。`StandardSizes` の無い走っているスコープは鎖の入力から落ちるので、3.8 で後から足す窓にも必ず据える。新しい warn の名 `script_balloon_provisional_unscaled` は設計の誤りの表に無い（7.1 で文書に足すかを見る）。

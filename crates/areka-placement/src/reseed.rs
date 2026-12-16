@@ -278,7 +278,7 @@ pub(crate) enum Layer {
 
 /// 標準の位置を解くときの窓の大きさの出どころ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SizeSource {
+pub(crate) enum SizeSource {
     /// 窓の今の大きさ。
     Window,
     /// 窓の今の大きさで、1 つのスコープのバルーンだけ与えた大きさにする。

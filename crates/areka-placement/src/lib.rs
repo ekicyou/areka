@@ -66,6 +66,8 @@ pub mod measure;
 pub mod persist;
 /// シェルの差し替えで、新しいシェルの見た目の値を走っている窓の部品へ入れ直す。
 pub mod reseed;
+/// 表示倍率の変わりで、スコープのバルーンの標準の位置を解き直す。
+pub mod reseed_scaling;
 /// バルーン位置初期化。
 pub mod reset_balloon_pos;
 /// 既定の位置への並べ直し。
