@@ -78,7 +78,7 @@
   - _Dispatch: standard — 呼び手の多い採寸の口をスコープごとに変える_
   - _Requirements: 1.5, 2.3, 6.4, 8.6_
 
-- [ ] 3.3 起動の準備が表示倍率を読み、席と窓に据える
+- [x] 3.3 起動の準備が表示倍率を読み、席と窓に据える
   - 起動の準備が、採寸より前に 2 つの値と連動の強制を読み、採寸に使う。席の設定と窓ごとの元の大きさを、窓を作る所まで 1 欄で運び、席へ設定、窓へ元の大きさと「標準の位置を解いたときの元の大きさ」を据える
   - 読み手の無い今の `balloon.syncscale` の席の部品とその系・登録の行を消す。セッションの側は、1 欄を運ぶ行と登録の行の削除だけにする
   - 150% を覚えた根から準備すると、窓の大きさと標準の位置が初めから 150% で出て、席の設定と窓の 2 つの部品がそろう。画面の下端に付くキャラクターは覚えた下端の中央に新しい大きさで、付かないキャラクターは覚えた左上に出ることを見るテストが、DPI 96 と 144 で緑
@@ -265,3 +265,4 @@
 - 2.2: `resize_hidden` は窓の `NativeExtent` が無いと `debug!` で None を返す（窓を作るときに据える前は普通の状態）。3.3 / 3.8 で窓を作るときに据えた後は `error!` に上げるかを見直す。前の大きさとの比較は `window_scale × target.native_size`、`resize_hidden` は `window_scale × NativeExtent` なので、表示の成立の外で `NativeExtent` を書くタスク（3.6・3.7・4.6）は 2 つがそろうことを確かめる。
 - 3.1: 既定の `DisplayScaling` を据えるのは `ensure_first_seat`・`add_seat_for_test`・`seat_slot_for_test`。`GhostSeatIndex::allocate` を直に呼ぶ 25 ほどのテストは据えていない。本番の読み手（`seat_display_scaling`）がその道に入ったら、`display_scaling_missing` の error が出ないよう据える。`load_display_scaling` は呼び手が無い間 `pub`（設計は `pub(crate)`）。3.3 で呼び手が入ったら `pub(crate)` に戻す。
 - 3.2: スコープの倍率の組は `areka_placement::scope_scaling(window_dpi, AuthorDpi, ScopeZooms)`（中で `derive_scale`）。主モニタの DPI は `measure_dpi`（0 は `error!` で 96）。今の本番の呼び手は `ScopeZooms::FULL` を返す閉包を渡している（3.3・3.8 で席の値に替える）。`reseed.rs` の `resolve_scopes` はまだ自前の `ScaleRatio::new(dpi_x, author)` を持つ（3.6 で共通の関数へ）。`measure_scope_in_tables`（後から足すスコープ）はまだ単一の倍率で元の大きさを返さない（3.8）。
+- 3.3: 起動の席と窓には `DisplayScalingSeed` で `DisplayScaling`・`NativeExtent`・`StandardSizes` が据わる。`resize_hidden` の `NativeExtent` 無しは、後から足す窓に 3.8 で据えるまで `debug!` のまま。3.8 で `error!` に上げる。`areka` は bin だけのクレートなので `cargo test -p areka --lib` は使えない（`cargo test -p areka`）。

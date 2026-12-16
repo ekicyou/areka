@@ -1,5 +1,6 @@
 //! 席の表示倍率の設定（表示倍率・バルーンも連携する・連動の強制）と、その値の読み。
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use areka_emo_present::DisplayZoom;
@@ -41,6 +42,13 @@ impl ScopeZooms {
 pub struct StandardSizes {
     pub char: NativeExtent,
     pub balloon: NativeExtent,
+}
+
+/// 起動の準備から窓を作る所まで運ぶ、席の表示倍率の設定とスコープごとの元の大きさ。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DisplayScalingSeed {
+    pub scaling: DisplayScaling,
+    pub natives: BTreeMap<usize, StandardSizes>,
 }
 
 impl DisplayScaling {
@@ -89,7 +97,7 @@ pub fn parse_balloon_sync(text: &str) -> Option<bool> {
 }
 
 /// 記憶と descript から席の表示倍率の設定を読む（起動の前・採寸の前）。
-pub fn load_display_scaling(ghost_root: &Path, src: &DescriptSource) -> DisplayScaling {
+pub(crate) fn load_display_scaling(ghost_root: &Path, src: &DescriptSource) -> DisplayScaling {
     display_scaling_from_entries(&load_restored_state(ghost_root), src)
 }
 
@@ -139,6 +147,28 @@ fn read_entry<T>(
         );
     }
     parsed
+}
+
+/// 窓を作った直後に、席へ設定を、窓へ採寸の元の大きさと標準の位置の材料を据える。
+pub(crate) fn seed_display_scaling(world: &mut World, seat: GhostSeatId, seed: DisplayScalingSeed) {
+    crate::seat_windows::put_seat_state(world, seat, seed.scaling);
+    let Some(windows) = crate::seat_windows::seat_windows(world, seat).cloned() else {
+        error!(
+            target: "areka::placement::display_scaling",
+            event = "display_scaling_seed_no_windows",
+            seat = seat.get(),
+            "席に窓が無いので元の大きさを据えられない"
+        );
+        return;
+    };
+    for (scope, sizes) in seed.natives {
+        if let Some(char_window) = windows.char_window(scope) {
+            world.entity_mut(char_window).insert((sizes.char, sizes));
+        }
+        if let Some(balloon_window) = windows.balloon_window(scope) {
+            world.entity_mut(balloon_window).insert(sizes.balloon);
+        }
+    }
 }
 
 /// 席の表示倍率の設定。席に部品が無ければ error を残して既定。

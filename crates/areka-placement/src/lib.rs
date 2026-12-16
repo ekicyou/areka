@@ -32,7 +32,6 @@
 pub mod balloon_limit;
 /// バルーンの動かせない指定の帳簿と、バルーンの窓の `DragConfig.move_window` の書き手。
 pub mod balloon_lock;
-pub mod balloon_syncscale;
 #[allow(
     non_snake_case,
     non_camel_case_types,
@@ -271,6 +270,8 @@ pub struct PreparedPlacement {
     pub default_surfaces: DefaultSurfaces,
     /// descript の段がドラッグを禁止するスコープ（窓を作る閉包が帳簿へ据える）。
     pub balloon_dontmove: BTreeSet<u32>,
+    /// 採寸に使った席の表示倍率の設定と元の大きさ（窓を作る閉包が席と窓へ据える）。
+    pub scaling: display_scaling::DisplayScalingSeed,
 }
 
 /// 準備パイプラインの中間結果（load→config→measure まで・work area 非依存部）。
@@ -295,6 +296,8 @@ struct PreparedStages {
     default_surfaces: DefaultSurfaces,
     /// descript の段の動かせない指定（[`PreparedPlacement::balloon_dontmove`]）。
     balloon_dontmove: BTreeSet<u32>,
+    /// 採寸に使った席の表示倍率の設定（[`PreparedPlacement::scaling`]）。
+    display_scaling: display_scaling::DisplayScaling,
 }
 
 impl PreparedStages {
@@ -324,6 +327,10 @@ impl PreparedStages {
             default_basis: self.default_basis,
             default_surfaces: self.default_surfaces,
             balloon_dontmove: self.balloon_dontmove,
+            scaling: display_scaling::DisplayScalingSeed {
+                scaling: self.display_scaling,
+                natives: self.sizes.natives,
+            },
         }
     }
 }
@@ -433,9 +440,13 @@ fn prepare_stages_for_shell(
         shell: src.shell_author_dpi(),
         balloon: source::load_balloon_author_dpi(balloon_root),
     };
+    // 表示倍率と連動の強制は採寸の前に読む（採寸・作者のずれ・標準の位置が同じ値を使う）。
+    let display_scaling = display_scaling::load_display_scaling(ghost_root, &src);
     // 窓寸の k 倍は採寸の源で吸収され、`spawn.rs` は k 倍済み `SizePx` を consume するのみ。
-    let (scaling, measure_dpi) = build_measure_scaling(primary_dpi, author_dpi);
-    let scaling_of = |_scope: usize| scaling;
+    let (_, measure_dpi) = build_measure_scaling(primary_dpi, author_dpi);
+    // スコープの番号は窓の上限（`MAX_WINDOW_SCOPE`）の内なので u32 に収まる。
+    let scaling_of =
+        |scope: usize| scope_scaling(measure_dpi, author_dpi, display_scaling.zooms(scope as u32));
     let sizes = measure::measure_scope_sizes(
         &src.shell_dir,
         balloon_root,
@@ -446,8 +457,10 @@ fn prepare_stages_for_shell(
     // 窓生成へ渡る k₀ 倍後の物理寸を載せる。非 96 環境では k_shell/k_balloon が 1.0 以外になり、
     // scopes の寸が原寸の k₀ 倍であることを RUST_LOG の grep だけで判定できる。
     info!(
-        k_shell = scaling.shell.as_f32(),
-        k_balloon = scaling.balloon.as_f32(),
+        k_shell = scaling_of(0).shell.as_f32(),
+        k_balloon = scaling_of(0).balloon.as_f32(),
+        display_zoom = display_scaling.shell.percent(),
+        balloon_sync = display_scaling.balloon_sync,
         scopes = ?sizes.scopes,
         "placement: k₀ 倍後の物理窓寸で窓を生成する（起動採寸・要件 3.3）"
     );
@@ -478,6 +491,7 @@ fn prepare_stages_for_shell(
         measure_dpi: square_dpi(measure_dpi),
         default_surfaces,
         balloon_dontmove,
+        display_scaling,
     })
 }
 
@@ -620,6 +634,9 @@ mod monitor_tests;
 #[cfg(test)]
 #[path = "placement_prepare_descript_keys_tests.rs"]
 mod prepare_descript_keys_tests;
+#[cfg(test)]
+#[path = "placement_prepare_scaling_tests.rs"]
+mod prepare_scaling_tests;
 #[cfg(test)]
 #[path = "placement_prepare_tests.rs"]
 mod prepare_tests;

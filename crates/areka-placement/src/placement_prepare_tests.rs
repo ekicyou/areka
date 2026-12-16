@@ -604,6 +604,7 @@ fn stages_with_shell(shell_kv_text: &str) -> PreparedStages {
         measure_dpi: DPI::from_dpi(96, 96),
         default_surfaces: DefaultSurfaces::builtin(),
         balloon_dontmove: Default::default(),
+        display_scaling: Default::default(),
     }
 }
 

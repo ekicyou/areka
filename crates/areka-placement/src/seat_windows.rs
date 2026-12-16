@@ -7,6 +7,7 @@ use bevy_ecs::world::DeferredWorld;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::chain_finalize::AdjacencyMark;
+use crate::display_scaling::DisplayScalingSeed;
 use crate::persist::RestoredPositionsClamped;
 use crate::reset_pos::DefaultPlacementBasis;
 use crate::seat::{GhostSeatId, GhostSeatIndex};
@@ -121,6 +122,7 @@ pub struct SeatWindowsSeed<'a> {
     pub sticky_window_raw: Option<&'a str>,
     pub balloon_dontmove: &'a BTreeSet<u32>,
     pub restored_scopes: &'a BTreeMap<usize, Option<AdjacencyMark>>,
+    pub scaling: DisplayScalingSeed,
 }
 
 /// 窓を作った直後に、窓の一式ごとの状態を席の entity へ上書きで据える（切り替えで古い値を残さない）。
@@ -130,6 +132,7 @@ pub fn seed_seat_windows_state(world: &mut World, seat: GhostSeatId, seed: SeatW
         seat,
         (RestoredPositionsClamped(seed.clamped), seed.default_basis),
     );
+    crate::display_scaling::seed_display_scaling(world, seat, seed.scaling);
     // 帳簿は窓を作った後に据える（据える前に作った窓へ書き手が届く）。
     crate::sticky_group_ledger::seed_sticky_descript(world, seat, seed.sticky_window_raw);
     crate::balloon_lock::seed_balloon_lock(world, seat, seed.balloon_dontmove);
