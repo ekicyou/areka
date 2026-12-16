@@ -5,6 +5,7 @@
 //! `super::read`、当たり判定は `super::hit` に分かれる（いずれも同一型の別 `impl` ブロック）。
 
 use crate::hit_shapes::HitMasks;
+use crate::scale::DisplayZoom;
 
 use super::budget::FrameBudget;
 use super::hit_picture::HitNotes;
@@ -13,7 +14,7 @@ use super::visibility::strip_finite_films;
 use super::{
     AtlasTable, BindSet, ComposeCache, Composer, EmoWorld, Entity, HashMap, NeverShown,
     PatternState, PhantomData, PresentCommand, PresentError, PresentOutcome, PresentTarget,
-    ReplySender, ScalePolicy, ScaleRatio, TargetId, VisibilityOwnership, World,
+    ReplySender, ScalePolicy, TargetId, VisibilityOwnership, World,
 };
 
 /// 指令適用の統括ハブ（合成・キャッシュ・表示・当たり判定の一点結線・UI スレッド専有）。
@@ -79,8 +80,7 @@ impl EmoPresenter {
                 // `set_visibility_ownership` で明示する。
                 ownership: VisibilityOwnership::default(),
                 current_surface_id: None,
-                // アプリ管理拡大率は ONE 固定の縮退シーム。
-                policy: ScalePolicy::new(author_dpi, ScaleRatio::ONE),
+                policy: ScalePolicy::new(author_dpi, DisplayZoom::FULL),
                 applied: None,
                 never_shown: None,
                 surface_requested: false,

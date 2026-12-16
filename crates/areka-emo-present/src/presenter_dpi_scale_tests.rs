@@ -1,4 +1,5 @@
 use super::*;
+use crate::scale::DisplayZoom;
 
 use areka_emo_compose::BindSet;
 
@@ -40,15 +41,15 @@ fn attach_target_keeps_scale_policy_per_window() {
 
     let p0 = presenter.targets.get(&TargetId(0)).unwrap().policy;
     let p1 = presenter.targets.get(&TargetId(1)).unwrap().policy;
-    // 欄は私有ゆえ、政策の全体を「正規の入口で作った値」と比べる（アプリ管理拡大率は ONE 固定シーム）。
+    // 欄は私有ゆえ、政策の全体を「正規の入口で作った値」と比べる（表示倍率は 100%）。
     assert_eq!(
         p0,
-        ScalePolicy::new(96, ScaleRatio::ONE),
+        ScalePolicy::new(96, DisplayZoom::FULL),
         "target 0 は自分の author_dpi を保つ"
     );
     assert_eq!(
         p1,
-        ScalePolicy::new(144, ScaleRatio::ONE),
+        ScalePolicy::new(144, DisplayZoom::FULL),
         "target 1 は自分の author_dpi を保つ"
     );
     assert_eq!(

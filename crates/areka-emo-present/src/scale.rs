@@ -1,4 +1,4 @@
-//! k の**政策**（`ScalePolicy`・[`derive_scale`]）＝ 作者基準 DPI・アプリ管理拡大率シーム・
+//! k の**政策**（`ScalePolicy`・[`derive_scale`]）＝ 作者基準 DPI・表示倍率（[`DisplayZoom`]）と合計の上限・
 //! DPI 取得不能時の縮退を、提示段（`presenter`）の外へ純関数として括り出した層。
 //!
 //! 責務分界: k の**数学**（既約有理表現・寸法の丸め・座標の縮約）は
@@ -6,14 +6,14 @@
 //! 「どの数を掛けるか」という**政策**のみを決める。k の**適用点**は `presenter` の表示経路 1 箇所、
 //! k の**時間軸**（DPI 変化・初期 k₀）は上位アプリ（`areka`）の領分である。
 //!
-//! - **導出規約**: k ＝ アプリ管理拡大率 × `窓 dpi_x ÷ author_dpi`。
+//! - **導出規約**: k ＝ 上限で下げた表示倍率 × `窓 dpi_x ÷ author_dpi`。
 //!   整数段階へ量子化せず**連続**（既約有理数）で保持する——125% 表示スケール（120/96＝5/4）が
 //!   段階丸めで潰れないため。
-//! - **2 因子モデル**: 最終拡大率はアプリ管理拡大率と DPI 由来 k の**乗算合成**である。
-//!   アプリ管理拡大率は [`ScaleRatio::ONE`] 固定の**縮退シーム**（実設定手段は未実装）
-//!   だが、乗算そのものは実在の経路として実装・テストされる（席を潰さない）。
+//! - **2 因子モデル**: 最終拡大率は表示倍率と DPI 由来 k の**乗算合成**である。表示倍率 × 窓の
+//!   DPI 倍率の合計は 400%（`384/96`）を上限とし、超える分は表示倍率の側だけを下げる
+//!   （[`DisplayZoom::applied`]）。上限は作者の基準 DPI を見ないので、シェルとバルーンで同じ値に下がる。
 //! - **表示を失わない縮退**: DPI 取得不能・窓 DPI 不正・author_dpi 不正のいずれでも
-//!   パニックせず、最悪でも `app_scale × 1/1`（＝等倍表示）へ落として表示を継続する。
+//!   パニックせず、最悪でも `表示倍率 × 1/1` へ落として表示を継続する（表示倍率は下げない）。
 //! - **log-first・無言縮退の禁止**: 上記の縮退分岐はすべて
 //!   `error!`／`warn!` で観測可能にする。ログ無しで静かに 1.0 へ落ちる経路を作らない。
 //!
@@ -26,6 +26,61 @@ use areka_emo_compose::ScaleRatio;
 /// この値を採る（読み取り側＝`areka` の placement source が担い、本モジュールは受け取った値の
 /// **最終防衛**として 0 をここへ正規化する）。
 pub const DEFAULT_AUTHOR_DPI: u16 = 96;
+
+/// 利用者がゴーストごとに決める表示倍率（％・25〜400）。
+///
+/// 覚えた値だけを持ち、合計の上限で下げた値は持たない（DPI が分かるたびに [`DisplayZoom::applied`] が決める）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DisplayZoom(u16);
+
+/// 表示倍率 × 窓の DPI の合計の上限（％ × DPI）。400% を 96 DPI で表した値。
+const TOTAL_CAP: u32 = 400 * 96;
+/// 合計の上限に当たる窓の DPI。これを超える画面では表示倍率を 1 まで下げる（DPI の倍率は下げない）。
+const CAP_DPI: u32 = 384;
+
+impl DisplayZoom {
+    /// 等倍（100%）。
+    pub const FULL: Self = DisplayZoom(100);
+    /// 覚えられる最小の％。
+    pub const MIN_PERCENT: u16 = 25;
+    /// 覚えられる最大の％。
+    pub const MAX_PERCENT: u16 = 400;
+
+    /// 25〜400 の％から作る（範囲の外は `None`）。
+    pub fn new(percent: u16) -> Option<Self> {
+        (Self::MIN_PERCENT..=Self::MAX_PERCENT)
+            .contains(&percent)
+            .then_some(DisplayZoom(percent))
+    }
+
+    /// 覚えた％。
+    pub fn percent(self) -> u16 {
+        self.0
+    }
+
+    /// 合計の上限で下げる前の倍率（`％/100`）。
+    fn ratio(self) -> ScaleRatio {
+        // 0 は `new` が作らせないので `None` にならない。
+        ScaleRatio::new(u32::from(self.0), 100).unwrap_or(ScaleRatio::ONE)
+    }
+
+    /// 合計の上限で下げた後の、掛ける表示倍率。
+    pub fn applied(self, window_dpi: u32) -> ScaleRatio {
+        if !self.is_capped(window_dpi) {
+            self.ratio()
+        } else if window_dpi > CAP_DPI {
+            ScaleRatio::ONE
+        } else {
+            // 上限に掛かるのは window_dpi > TOTAL_CAP / 400 > 0 のときだけ。
+            ScaleRatio::new(CAP_DPI, window_dpi).unwrap_or(ScaleRatio::ONE)
+        }
+    }
+
+    /// この DPI の画面で合計の上限に掛かるか。
+    pub fn is_capped(self, window_dpi: u32) -> bool {
+        self.0 > 100 && u32::from(self.0).saturating_mul(window_dpi) > TOTAL_CAP
+    }
+}
 
 /// target（窓）ごとの拡大政策（attach 時に確定・以後不変）。
 ///
@@ -41,31 +96,32 @@ pub const DEFAULT_AUTHOR_DPI: u16 = 96;
 pub struct ScalePolicy {
     /// 作者基準 DPI（既定 [`DEFAULT_AUTHOR_DPI`]・k の分母）。
     author_dpi: u16,
-    /// アプリ管理拡大率（[`ScaleRatio::ONE`] 固定の縮退シーム）。
-    app_scale: ScaleRatio,
+    /// 利用者の表示倍率（上限で下げる前）。
+    zoom: DisplayZoom,
 }
 
 impl Default for ScalePolicy {
-    /// 既定政策＝作者基準 DPI 96・アプリ管理拡大率 1/1（＝窓 DPI 96 で恒等 k）。
+    /// 既定政策＝作者基準 DPI 96・表示倍率 100%（＝窓 DPI 96 で恒等 k）。
     fn default() -> Self {
         ScalePolicy {
             author_dpi: DEFAULT_AUTHOR_DPI,
-            app_scale: ScaleRatio::ONE,
+            zoom: DisplayZoom::FULL,
         }
     }
 }
 
 impl ScalePolicy {
     /// 政策を構築する（`author_dpi == 0` は [`DEFAULT_AUTHOR_DPI`] へ正規化＋`warn!`）。
-    ///
-    /// 呼び手（`attach_target`）は `app_scale` に [`ScaleRatio::ONE`] を渡す
-    /// （アプリ管理拡大率 1.0 固定シーム）。将来アプリ管理拡大率を導入する際は
-    /// ここへ非 ONE を渡すだけで 2 因子乗算が成立する。
-    pub fn new(author_dpi: u16, app_scale: ScaleRatio) -> ScalePolicy {
+    pub fn new(author_dpi: u16, zoom: DisplayZoom) -> ScalePolicy {
         ScalePolicy {
             author_dpi: normalize_author_dpi(author_dpi),
-            app_scale,
+            zoom,
         }
+    }
+
+    /// 利用者の表示倍率（上限で下げる前）。
+    pub fn zoom(&self) -> DisplayZoom {
+        self.zoom
     }
 
     /// 作者基準 DPI（正規化済み・必ず 0 でない）。
@@ -118,12 +174,12 @@ struct ScaleDecision {
 /// 政策と窓 DPI から k と縮退分岐を決める**ログ無しの純粋関数**。
 ///
 /// 縮退の事後条件: どの分岐でも `scale` は有効な有理数であり、最悪でも
-/// `policy.app_scale`（＝アプリ管理拡大率のみ・DPI 由来 k は 1/1）へ落ちる。表示は失われない。
+/// 下げない表示倍率（DPI 由来 k は 1/1）へ落ちる。表示は失われない。
 fn classify(policy: ScalePolicy, dpi: Option<(u16, u16)>) -> ScaleDecision {
     let Some((dpi_x, dpi_y)) = dpi else {
         // DPI component 不在＝取得不能: DPI 由来 k を 1/1 とみなす。
         return ScaleDecision {
-            scale: policy.app_scale,
+            scale: policy.zoom.ratio(),
             dpi_missing: true,
             window_dpi_invalid: false,
             anisotropic: false,
@@ -134,17 +190,17 @@ fn classify(policy: ScalePolicy, dpi: Option<(u16, u16)>) -> ScaleDecision {
     let anisotropic = dpi_x != dpi_y;
 
     match ScaleRatio::new(dpi_x as u32, policy.author_dpi as u32) {
-        // 正常経路: 最終拡大率＝アプリ管理拡大率 × DPI 由来 k。
+        // 正常経路: 最終拡大率＝上限で下げた表示倍率 × DPI 由来 k。
         Some(k) => ScaleDecision {
-            scale: policy.app_scale.mul(k),
+            scale: policy.zoom.applied(u32::from(dpi_x)).mul(k),
             dpi_missing: false,
             window_dpi_invalid: false,
             anisotropic,
         },
         // 分母は `new` で正規化済みゆえ非ゼロ——ここへ来るのは dpi_x == 0（窓 DPI の値そのものが不正）。
-        // 比を構築できないため DPI 不在と同じ縮退（app_scale × 1/1）を採る。
+        // 比を構築できないため DPI 不在と同じ縮退（表示倍率 × 1/1）を採る。
         None => ScaleDecision {
-            scale: policy.app_scale,
+            scale: policy.zoom.ratio(),
             dpi_missing: false,
             window_dpi_invalid: true,
             anisotropic,
@@ -155,11 +211,11 @@ fn classify(policy: ScalePolicy, dpi: Option<(u16, u16)>) -> ScaleDecision {
 /// 実適用 k を導出する（表示 show 適用ごとに呼ぶ・数命令）。
 ///
 ///
-/// - **正常**: `app_scale × ScaleRatio::new(dpi_x, author_dpi)`。
-/// - **`dpi == None`**（`DPI` component 不在＝窓 DPI 取得不能）: `error!` ＋ `app_scale × 1/1`
-///   （k=1.0 縮退・表示を失わない）。
+/// - **正常**: `zoom.applied(dpi_x) × ScaleRatio::new(dpi_x, author_dpi)`。
+/// - **`dpi == None`**（`DPI` component 不在＝窓 DPI 取得不能）: `error!` ＋ `表示倍率 × 1/1`
+///   （DPI 由来 k=1.0 の縮退・表示倍率は下げない・表示を失わない）。
 /// - **`dpi_x != dpi_y`**: `warn!` ＋ `dpi_x` 採用（単一スカラー規約）。
-/// - **`dpi_x == 0`**（窓 DPI の値が不正）: `error!` ＋ `app_scale × 1/1`。
+/// - **`dpi_x == 0`**（窓 DPI の値が不正）: `error!` ＋ `表示倍率 × 1/1`。
 ///
 /// # 不変条件
 ///
@@ -167,7 +223,7 @@ fn classify(policy: ScalePolicy, dpi: Option<(u16, u16)>) -> ScaleDecision {
 ///   持たない。`dpi_x != dpi_y` の `warn!` を初回だけにすると抑止状態が
 ///   純関数性と両立しないため**毎回警告する**。異軸 DPI は稀環境ゆえ実害は小さく、
 ///   「無言で dpi_y を捨てた」痕跡が必ず残る方が log-first に適う）。
-/// - **恒等**: `author_dpi == dpi_x` かつ `app_scale == ONE` なら
+/// - **恒等**: `author_dpi == dpi_x` かつ表示倍率 100% なら
 ///   [`ScaleRatio::is_identity`] が真（＝既存の等倍表示と同一寸・同一バイト）。
 /// - **非パニック**: あらゆる入力（0・`u16::MAX`）でパニックしない。
 pub fn derive_scale(policy: ScalePolicy, dpi: Option<(u16, u16)>) -> ScaleRatio {
@@ -176,9 +232,9 @@ pub fn derive_scale(policy: ScalePolicy, dpi: Option<(u16, u16)>) -> ScaleRatio 
     if decision.dpi_missing {
         tracing::error!(
             author_dpi = policy.author_dpi,
-            app_scale = policy.app_scale.as_f32(),
+            app_scale = policy.zoom.ratio().as_f32(),
             k = decision.scale.as_f32(),
-            "derive_scale: 窓 DPI を取得できない（DPI component 不在）: k=アプリ管理拡大率×1/1 へ縮退して表示を継続"
+            "derive_scale: 窓 DPI を取得できない（DPI component 不在）: k=表示倍率×1/1 へ縮退して表示を継続"
         );
     }
     // 以降の 2 分岐は窓 DPI が存在するときにのみ立つ（`classify` の `Some` 経路）。
@@ -189,7 +245,7 @@ pub fn derive_scale(policy: ScalePolicy, dpi: Option<(u16, u16)>) -> ScaleRatio 
                 dpi_y,
                 author_dpi = policy.author_dpi,
                 k = decision.scale.as_f32(),
-                "derive_scale: 窓 DPI が不正（0）で比を構築できない: k=アプリ管理拡大率×1/1 へ縮退して表示を継続"
+                "derive_scale: 窓 DPI が不正（0）で比を構築できない: k=表示倍率×1/1 へ縮退して表示を継続"
             );
         }
         if decision.anisotropic {

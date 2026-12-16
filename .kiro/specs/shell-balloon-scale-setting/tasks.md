@@ -10,7 +10,7 @@
 - `resident-ghost-rotation` が先に着地していたら、`keytable.rs`・`persist/mod.rs` は別々の行にし、`keytable_tests.rs` の行数を数え直す。`balloon-switch-missing-face` が先に着地していたら、`areka-runtime` の `lib.rs` と `frame/scope_add.rs` に両方の直しが残っているのを確かめる。
 
 - [ ] 1. 土台: 倍率の関数・覚える鍵・連動の強制の読み・共通の段
-- [ ] 1.1 描く倍率の関数に、利用者の表示倍率と合計の上限を入れる
+- [x] 1.1 描く倍率の関数に、利用者の表示倍率と合計の上限を入れる
   - 表示倍率の型（25〜400 の％・下げる前の値だけを持つ）を足し、1 に固定されていた倍率をこの型に置き換える。描く倍率を決める関数が、窓の DPI から合計の上限を毎回求めて掛ける。式と境目は設計の DisplayZoom の表のとおりで、有理数のまま掛けて途中で丸めない
   - 窓の DPI が無い・0 のときは今と同じ縮退（DPI の倍率を 1 とみなして `error!`）にし、表示倍率は下げずに掛ける
   - 今の作り手（本番・テスト・例）は 100% を渡す形に追随させる。`attach_target` の引数は変えない
@@ -259,3 +259,6 @@
   - _Depends: 7.1, 7.2_
   - _Dispatch: standard — 全体テストと約束の検査の判定_
   - _Requirements: 1.2, 8.6, 9.5_
+
+## Implementation Notes
+- 1.1: `cargo clippy -D warnings` は生成した `bindings.rs` の死んだコードと触っていないテストのファイルの lint で前から赤い。変えたファイルの警告だけで判断する。missing-DPI の `error!` の欄名 `app_scale` は既存のテストが見ているので残した（中身は下げる前の表示倍率）。

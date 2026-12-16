@@ -1,7 +1,7 @@
 use super::{
-    AUTHOR_DPI, CYCLE_INTERVAL, ComposedSurface, DPI, EmoBoot, EmoPresenter, Entity, FrameTime,
-    Point, PresentError, SHELL_INITIAL_X, SHELL_INITIAL_Y, ScalePolicy, ScaleRatio, SizeI,
-    TargetId, WindowPos, World, compute_balloon_pos, derive_scale,
+    AUTHOR_DPI, CYCLE_INTERVAL, ComposedSurface, DPI, DisplayZoom, EmoBoot, EmoPresenter, Entity,
+    FrameTime, Point, PresentError, SHELL_INITIAL_X, SHELL_INITIAL_Y, ScalePolicy, SizeI, TargetId,
+    WindowPos, World, compute_balloon_pos, derive_scale,
 };
 
 // ---------------------------------------------------------------------------
@@ -234,7 +234,7 @@ pub(super) fn assert_startup_golden(
     // presenter と同一経路・同一入力で k を導出する。`DPI` component 不在は `None` のまま渡し、
     // [`derive_scale`] 側の縮退へ落とす（96 を捏造しない）。
     let window_dpi = world.get::<DPI>(window).map(|d| (d.dpi_x, d.dpi_y));
-    let scale = derive_scale(ScalePolicy::new(AUTHOR_DPI, ScaleRatio::ONE), window_dpi);
+    let scale = derive_scale(ScalePolicy::new(AUTHOR_DPI, DisplayZoom::FULL), window_dpi);
 
     let (native_w, native_h) = (golden.width(), golden.height());
     // 窓寸の照合に使う物理寸は丸め単一権威だけで導く（`as_f32` の掛け算で復元しない）。
