@@ -56,7 +56,6 @@ impl ForegroundHold {
 }
 
 /// 今の前面の窓を控えてから、土台の窓を前面にする。前面が reactor のスレッドの窓なら前の控えのまま。
-#[expect(dead_code)]
 pub(super) fn hold_foreground(host: HWND) {
     let now = foreground_now();
     PARTS.with_borrow_mut(|parts| parts.held.hold(now, is_reactor_window(now)));

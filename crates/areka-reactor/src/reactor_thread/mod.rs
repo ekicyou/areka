@@ -18,12 +18,14 @@ use tracing::{error, info, warn};
 
 use crate::api::{
     FoundationConfig, HiddenWindow, Notice, NotifyIconSource, PartDescription, REQUIRED_RUNTIME,
-    RuntimeCheck, StartFailure, UnavailableReason,
+    RuntimeCheck, StartFailure, TraySource, UnavailableReason,
 };
+use crate::bindings::HWND;
 use crate::bridge::{EndCause, Event, Job, PartEnd, Ticket};
 use crate::runtime_check::{self, RuntimeReport};
 use host::XamlHost;
 use menu::MenuPart;
+use tray::{OsShell, TrayIcons, TrayInput};
 
 /// 主スレッドから reactor のスレッドを起こす口（どのスレッドから呼んでもよい）。
 pub(crate) type Waker = Box<dyn Fn() + Send + Sync>;
@@ -124,6 +126,7 @@ pub(crate) fn run(config: FoundationConfig, link: BodyLink) -> EndCause {
         stop: link.stop,
         waker: Arc::clone(&link.waker),
         icon: config.notify_icon.clone(),
+        tray: config.tray.clone(),
         startup: None,
         ready: false,
         exiting: false,
@@ -287,6 +290,7 @@ struct Body {
     stop: Arc<AtomicBool>,
     waker: Arc<OnceLock<Waker>>,
     icon: NotifyIconSource,
+    tray: TraySource,
     startup: Option<Startup>,
     ready: bool,
     exiting: bool,
@@ -345,6 +349,7 @@ impl Ports for OsPorts {
 
     fn teardown(&mut self) {
         drop(STAGE.take());
+        tray::uninstall();
         drop(BODY.take());
         notify_icon::discard(&self.config.notify_icon);
     }
@@ -359,15 +364,90 @@ fn build_host() {
         shut_down();
         return;
     }
-    match XamlHost::create(on_ready) {
-        Ok(host) => STAGE.set(Some(Stage {
+    if let Err(e) = build_stage(&mut OsStage) {
+        with_body(|body| body.failure = Some(e));
+        shut_down();
+    }
+}
+
+/// 土台を起こす・畳むときに順に呼ぶ口（本番は受ける窓・アイコンの表・土台の窓と部品・上流の入口）。
+trait StageSteps {
+    /// 上流の受ける窓の処理を差し替える。無ければ `None`。
+    fn adopt_receiver(&mut self) -> Option<HWND>;
+    /// アイコンの表を据え、上流のアイコンを隠す。
+    fn install_tray(&mut self, receiver: HWND);
+    fn create_host(&mut self) -> Result<(), String>;
+    /// 畳みに入る印を立てる。前から立っていたら true。
+    fn begin_exit(&mut self) -> bool;
+    /// 全部のアイコンを消し、試し直しの時計を止める。
+    fn clear_icons(&mut self);
+    fn drop_stage(&mut self);
+    fn request_exit(&mut self);
+}
+
+/// 起こす順。受ける窓が無くても土台の窓は作る（メニューは働く）。
+fn build_stage(steps: &mut impl StageSteps) -> Result<(), String> {
+    if let Some(receiver) = steps.adopt_receiver() {
+        steps.install_tray(receiver);
+    }
+    steps.create_host()
+}
+
+/// 畳む順（2 回目からは何もしない）。
+fn close_stage(steps: &mut impl StageSteps) {
+    if steps.begin_exit() {
+        return;
+    }
+    steps.clear_icons();
+    steps.drop_stage();
+    steps.request_exit();
+}
+
+struct OsStage;
+
+impl StageSteps for OsStage {
+    fn adopt_receiver(&mut self) -> Option<HWND> {
+        receiver::adopt().ok()
+    }
+
+    fn install_tray(&mut self, receiver: HWND) {
+        let Some(source) = with_body(|body| body.tray.clone()) else {
+            return;
+        };
+        let mut icons = TrayIcons::new(OsShell::new(receiver, source));
+        tray::install(move |input| {
+            if let Some(notice) = icons.handle(input) {
+                send_notice(notice);
+            }
+        });
+        tray::push(TrayInput::HideUpstream);
+        tray::drain();
+    }
+
+    fn create_host(&mut self) -> Result<(), String> {
+        let host = XamlHost::create(on_ready).map_err(|e| format!("XamlHost::create: {e}"))?;
+        STAGE.set(Some(Stage {
             menu: MenuPart::new(report_part),
             host,
-        })),
-        Err(e) => {
-            with_body(|body| body.failure = Some(format!("XamlHost::create: {e}")));
-            shut_down();
-        }
+        }));
+        Ok(())
+    }
+
+    fn begin_exit(&mut self) -> bool {
+        with_body(|body| std::mem::replace(&mut body.exiting, true)).unwrap_or(true)
+    }
+
+    fn clear_icons(&mut self) {
+        tray::push(TrayInput::Clear);
+        tray::drain();
+    }
+
+    fn drop_stage(&mut self) {
+        drop(STAGE.take());
+    }
+
+    fn request_exit(&mut self) {
+        app::request_exit();
     }
 }
 
@@ -419,7 +499,25 @@ fn drain() {
 }
 
 fn run_job(job: Job) {
-    STAGE.with_borrow(|stage| match (job, stage) {
+    let input = match job {
+        Job::SetIcon { id, icon } => TrayInput::Set { id, icon },
+        Job::RemoveIcon { id } => TrayInput::Remove { id },
+        Job::ClearIcons => TrayInput::Clear,
+        Job::ReleaseForeground => {
+            menu::release_foreground();
+            return;
+        }
+        Job::Open { .. } | Job::Close { .. } | Job::Stop => {
+            STAGE.with_borrow(|stage| run_part_job(job, stage.as_ref()));
+            return;
+        }
+    };
+    tray::push(input);
+    tray::drain();
+}
+
+fn run_part_job(job: Job, stage: Option<&Stage>) {
+    match (job, stage) {
         (
             Job::Open {
                 ticket,
@@ -440,16 +538,18 @@ fn run_job(job: Job) {
             report_part(ticket, PartEnd::Failed { detail });
         }
         (Job::Close { ticket }, Some(stage)) => stage.menu.close(ticket),
-        (
-            Job::Close { .. }
-            | Job::SetIcon { .. }
-            | Job::RemoveIcon { .. }
-            | Job::ClearIcons
-            | Job::ReleaseForeground
-            | Job::Stop,
-            _,
-        ) => {}
-    });
+        _ => {}
+    }
+}
+
+/// 右クリックの知らせは、前面を取る権利の在るうちに前面を控えて取ってから送る。
+fn send_notice(notice: Notice) {
+    if let Notice::IconMenu { .. } = notice
+        && let Some(host) = STAGE.with_borrow(|stage| stage.as_ref().map(|s| s.host.hwnd()))
+    {
+        menu::hold_foreground(host);
+    }
+    with_body(|body| body.events.send(Event::Notice(notice)));
 }
 
 fn report_part(ticket: Ticket, end: PartEnd) {
@@ -460,13 +560,9 @@ fn report_part(ticket: Ticket, end: PartEnd) {
     });
 }
 
-/// 部品と土台の窓を畳み、上流の入口に戻るよう頼む（2 回目からは何もしない）。
+/// アイコン・部品・土台の窓を畳み、上流の入口に戻るよう頼む（2 回目からは何もしない）。
 fn shut_down() {
-    if with_body(|body| std::mem::replace(&mut body.exiting, true)).unwrap_or(true) {
-        return;
-    }
-    drop(STAGE.take());
-    app::request_exit();
+    close_stage(&mut OsStage);
 }
 
 #[cfg(test)]

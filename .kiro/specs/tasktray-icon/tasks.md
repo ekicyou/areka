@@ -100,7 +100,7 @@
   - _Dispatch: standard — 今の前面の戻しの決まりへの控えの足し_
   - _Requirements: 3.8, 3.13, 9.3_
 
-- [ ] 2.8 reactor のスレッドへ、表・受ける窓・前面の控えを結線する
+- [x] 2.8 reactor のスレッドへ、表・受ける窓・前面の控えを結線する
   - 土台の窓を作る直前に受ける窓を手当てし、上流のアイコンを隠す。仕事 4 種を表と前面の戻しへつなぎ、2.5 の本物の口を渡す。右クリックの知らせを主スレッドへ送る前に前面を控える
   - 受ける窓が無いときはアイコンなしで土台とメニューを続け、アイコンの仕事は記録だけにする
   - 畳む順の先頭で全部のアイコンを消して時計を止め、その後は今の順を保つ。思わぬ終わり方でも、受ける窓が壊される知らせの時点で残りを消す
@@ -277,3 +277,4 @@
 - 2.5: 試験は `tray_shell_tests.rs`（`tray_tests.rs` が 1,000 行に近い）。時計の番号は `RETRY_TIMER = 1`（上流は時計を使わない）。「アイコンが無い」の断りは見分けない＝上流の番号 1 が無ければ隠すのを 2 秒ごとに試し続ける→実機（3.2・6.3）で見る。足した記録の語 `tray_message_filter_failed`・`tray_retry_timer_failed`（warn）も完了の文書の段で Monitoring に足す。
 - 2.6: 表の据え方は「閉じた関数を `tray::install` に渡す」形（2.8 はその中で `TrayIcons::handle` を呼び、右クリックの `Notice` を送る前に前面を控える）。上流の `TaskbarCreated` は上流へ渡さない（上流は `recover().unwrap()` で落ちうる）。足した記録の語 `tray_input_dropped`・`tray_work_area_unknown`（debug）も完了の文書の段で Monitoring に足す。2.8 で畳みの先頭の `Clear` が `WM_DESTROY` より先に走ることを確かめる。`NOTIFYICONDATAW` は i686 で packed＝試験で欄を参照で比べない。
 - 2.7: `menu::hold_foreground(host)` は `#[expect(dead_code)]`（cfg_attr なし）＝2.8 で結線するときに外す。`open` が開かずに終わる早い失敗の道でも控えを戻す。
+- 2.8: 起こす順は `build_stage`（受ける窓 → 表 → 土台の窓）、畳む順は `close_stage`（アイコンの全消し → 部品と窓 → 終了の頼み）。右クリックの前面の控え（`send_notice` の `hold_foreground`）は試験が無い＝3.2 の実機で見る。受ける窓が残ったまま思わぬ巻き戻りで `teardown` に入るとアイコンが残りうる（設計の範囲の内）。

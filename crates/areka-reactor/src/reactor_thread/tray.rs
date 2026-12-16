@@ -1,5 +1,4 @@
 //! 通知領域のアイコンの表（番号・登録・書き直し・出し直し・試し直し・消す）と文言の形。
-#![cfg_attr(not(test), expect(dead_code))]
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};

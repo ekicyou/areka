@@ -1,5 +1,4 @@
 //! 通知領域の知らせを受ける窓の処理を差し替え、知らせを仕分けて列へ積む。
-#![cfg_attr(not(test), expect(dead_code))]
 
 use std::cell::Cell;
 use std::io;

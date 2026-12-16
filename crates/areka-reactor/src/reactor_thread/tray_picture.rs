@@ -1,5 +1,4 @@
 //! 通知領域のアイコンの絵の読み・寸法合わせ・アイコンの取っ手。
-#![cfg_attr(not(test), expect(dead_code))]
 
 use std::iter::once;
 use std::os::windows::ffi::OsStrExt;
