@@ -36,7 +36,7 @@ pub enum StopHow {
     ScriptEnd,
     Fault,
     Forced,
-    /// kanade と結線していない席を閉じた。
+    /// 握手をせずに閉じた（kanade と結線していない席・「すべて終了」の時に隠れていた席）。
     Unwired,
     /// 既定へ戻せなかった。
     Lost,
@@ -106,12 +106,17 @@ pub fn request_close(world: &mut World, seat: GhostSeatId, scope: u32) {
     } else {
         CloseReason::UserAll { scope }
     };
+    if in_seat_map::<MouseWiring>(world, seat).is_some() {
+        crate::ghost_swap::mark_closing(world, seat);
+    }
     if send(world, seat, reason) {
         accept(world, seat, reason, scope);
     }
 }
 
 /// メニューの「すべて終了」の受け付け。止まりかけでない席へ起きた順に同じスコープで送る。
+///
+/// 交代モードで隠れている席は、握手をせず、窓を出さないまま降ろす。
 pub fn request_close_all(world: &mut World, seat: GhostSeatId, scope: u32) {
     if let Some(why) = refusal_all(world) {
         let first = world
@@ -130,6 +135,7 @@ pub fn request_close_all(world: &mut World, seat: GhostSeatId, scope: u32) {
         return;
     }
     world.get_resource_or_init::<SeatClosing>().all = Some(AllClose { seat, scope });
+    crate::ghost_swap::suspend(world, "close_all");
     let open: Vec<GhostSeatId> = match world.get_resource::<GhostSeatIndex>() {
         Some(index) => index
             .in_boot_order()
@@ -150,7 +156,11 @@ pub fn request_close_all(world: &mut World, seat: GhostSeatId, scope: u32) {
     }
     let reason = CloseReason::UserAll { scope };
     for target in open {
-        if between_ghosts(world, target) || in_seat_map::<MouseWiring>(world, target).is_none() {
+        if crate::ghost_swap::is_hidden(world, target) {
+            close_hidden(world, target, scope);
+        } else if between_ghosts(world, target)
+            || in_seat_map::<MouseWiring>(world, target).is_none()
+        {
             close_unwired(world, target, scope, CloseScope::All);
         } else if send(world, target, reason) {
             accept(world, target, reason, scope);
@@ -176,6 +186,7 @@ pub(crate) fn boot_withheld_for_close(world: &World, seat: GhostSeatId) -> bool 
 /// アプリの終わりの最中を立てる（OS のセッションの終了を捌く前に呼ぶ）。
 pub fn begin_app_ending(world: &mut World) {
     world.get_resource_or_init::<SeatClosing>().app_ending = true;
+    crate::ghost_swap::suspend(world, "app_ending");
 }
 
 /// 席の kanade の止まり（予約の無い止まり・切り替えを続けない止まり）を「その席を降ろす」と「アプリを終える」に振り分ける。
@@ -361,6 +372,35 @@ pub fn wait_reaping(
     failed
 }
 
+/// 「すべて終了」で隠れている席を降ろす: 終了のイベントは知らせるだけで、返事の台本は再生しない。
+fn close_hidden(world: &mut World, seat: GhostSeatId, scope: u32) {
+    let others = has_other_seat(world, seat);
+    tracing::info!(
+        event = "close_hidden",
+        seat = %seat,
+        ghost = %seat_ghost_name(world, seat),
+        scope,
+        others,
+        "[seat_closing] 隠れている席を別れの台詞なしで閉じる"
+    );
+    let end = if crate::seat_arrival::take_stopped_call(world, seat, StopHow::Unwired) {
+        SeatEnd::CallBooting
+    } else {
+        SeatEnd::Closed(None)
+    };
+    take_down_seat(
+        world,
+        seat,
+        StopHow::Unwired,
+        CloseScope::All,
+        CloseReason::UserAll { scope },
+        end,
+    );
+    if !others {
+        quit_app(world, ExitOrigin::OsClose);
+    }
+}
+
 fn close_unwired(world: &mut World, seat: GhostSeatId, scope: u32, close: CloseScope) {
     let others = has_other_seat(world, seat);
     tracing::info!(
@@ -478,7 +518,8 @@ fn app_ending(world: &World) -> bool {
             .is_some_and(|c| c.app_ending)
 }
 
-fn refusal_all(world: &World) -> Option<&'static str> {
+/// 全員の終了（「すべて終了」・アプリの終わり）の最中なら、その名前。
+pub(crate) fn refusal_all(world: &World) -> Option<&'static str> {
     if app_ending(world) {
         Some("app_ending")
     } else if world
@@ -540,7 +581,7 @@ mod tests;
 
 #[cfg(test)]
 #[path = "seat_closing_stop_tests.rs"]
-mod stop_tests;
+pub(crate) mod stop_tests;
 
 #[cfg(test)]
 #[path = "seat_closing_switch_tests.rs"]

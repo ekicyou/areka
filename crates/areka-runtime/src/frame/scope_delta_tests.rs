@@ -223,6 +223,41 @@ fn the_pending_at_commit_is_cancelled_and_its_late_result_makes_no_window() {
 }
 
 #[test]
+fn a_cancelled_pending_scope_forgets_the_face_it_asked_for() {
+    use crate::balloon_props::{BalloonQuantity, FaceProps};
+
+    let mut rig = Rig::new();
+    rig.name(3);
+    rig.phase();
+    rig.wiring.balloon_props.note_requested(3, 4);
+
+    cancel_pending(&mut rig.wiring, SEAT, &mut rig.world);
+
+    let face = FaceProps {
+        validwidth: 100,
+        validwidth_initial: 99,
+        validheight: 110,
+        validheight_initial: 109,
+        lines: 7,
+        lines_initial: 6,
+        basepos: (0, 0),
+        char_width: Some(10),
+        background: None,
+        vertical: false,
+    };
+    let faces = (0..=4).map(|id| (id, face)).collect();
+    rig.wiring.balloon_props.install(3, faces, 5);
+    assert_eq!(
+        rig.wiring
+            .balloon_props
+            .scope_text(3, BalloonQuantity::Num)
+            .as_deref(),
+        Some("0"),
+        "取り消した前の頼みは、次の束に持ち越さない"
+    );
+}
+
+#[test]
 fn a_naming_after_commit_stays_on_the_line_until_the_finish_and_is_made_with_the_new_materials() {
     let mut rig = Rig::new();
     put_in_seat_map(

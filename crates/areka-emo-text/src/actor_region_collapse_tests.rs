@@ -415,8 +415,8 @@ mod release {
     use log_capture_kit::capture;
     use wintf::ecs::{Arrangement, OwnSurface, Visual};
 
-    use super::super::TextSlotBinding;
     use super::super::test_support::{add_child_slot, com_world, window_children};
+    use super::super::{TextArea, TextSlotBinding};
     use super::IMAGE;
     use crate::surface::TextSurface;
 
@@ -440,7 +440,9 @@ mod release {
         let (mut world, window, slot, frame) = window_with_frame();
         let binding = TextSlotBinding::new(slot, window, 1.0, IMAGE, IMAGE);
 
-        let surface = TextSurface::attach(&mut world, &binding, (4, 3), (2.0, 1.0)).expect("装着");
+        let surface =
+            TextSurface::attach(&mut world, &binding, &TextArea::flat((4, 3), (2.0, 1.0)))
+                .expect("装着");
         let scroll = surface.scroll_node();
         assert!(world.get::<OwnSurface>(slot).is_some());
 
@@ -462,8 +464,8 @@ mod release {
         );
         assert_eq!(window_children(&world, window), vec![slot, frame]);
 
-        let again =
-            TextSurface::attach(&mut world, &binding, (4, 3), (2.0, 1.0)).expect("付け直し");
+        let again = TextSurface::attach(&mut world, &binding, &TextArea::flat((4, 3), (2.0, 1.0)))
+            .expect("付け直し");
         assert_eq!(
             window_children(&world, window),
             vec![slot, frame],
@@ -482,8 +484,7 @@ mod release {
             wintf::ecs::color::ComposeMode::U8,
             "box",
             1,
-            (4, 3),
-            (0.0, 0.0),
+            &TextArea::flat((4, 3), (0.0, 0.0)),
         )
         .expect("窓の子の装着");
         let child = surface.window_child().expect("窓の子");
@@ -500,7 +501,9 @@ mod release {
     fn releasing_into_a_missing_slot_warns_and_does_nothing() {
         let (mut world, window, slot, frame) = window_with_frame();
         let binding = TextSlotBinding::new(slot, window, 1.0, IMAGE, IMAGE);
-        let surface = TextSurface::attach(&mut world, &binding, (4, 3), (2.0, 1.0)).expect("装着");
+        let surface =
+            TextSurface::attach(&mut world, &binding, &TextArea::flat((4, 3), (2.0, 1.0)))
+                .expect("装着");
         world.despawn(slot);
 
         let ((), events) = capture(|| surface.release(&mut world));

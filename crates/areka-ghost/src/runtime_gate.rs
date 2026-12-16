@@ -1,0 +1,62 @@
+//! ゴーストの実行系を起こす入口のうち、バルーンのフォルダつきと、再生の開始の門つきの派生。
+
+use std::path::Path;
+use std::sync::mpsc::Sender;
+
+use areka_kanade::{BootOrigin, KanadeNotice};
+
+use crate::runtime::{GhostBootError, GhostBootOptions, GhostRuntime, boot_wired};
+use crate::talk_gate::TalkGate;
+
+/// バルーンのフォルダつきで ghost を起動する。
+///
+/// [`boot_with_origin`](crate::boot_with_origin) に `balloon_dir` が 1 つ増えるだけの派生
+/// （`boot_with_origin` は `None` を渡す）。
+/// `Some(フォルダ)` なら sylphya のバルーンの層の置き場を `<フォルダ>/profile/areka/` にする。
+/// `None` ならバルーンの層の置き場は無い。
+pub fn boot_with_balloon(
+    options: GhostBootOptions,
+    kanade_stop: Option<Sender<KanadeNotice>>,
+    origin: BootOrigin,
+    shell: Option<&str>,
+    balloon_dir: Option<&Path>,
+    persist_failures: Option<Sender<areka_sylphya::PersistFailure>>,
+) -> Result<GhostRuntime, GhostBootError> {
+    boot_with_gate(
+        options,
+        kanade_stop,
+        origin,
+        shell,
+        balloon_dir,
+        persist_failures,
+        None,
+    )
+}
+
+/// 再生の開始の門つきで ghost を起動する。
+///
+/// [`boot_with_balloon`] の末尾に `gate` が 1 つ増えるだけの派生（[`boot_with_balloon`] は `None` を渡す）。
+/// 門は dispatcher を起こす時に渡るので、起動の台本の開始から門に問う。`None` なら全部通す。
+pub fn boot_with_gate(
+    options: GhostBootOptions,
+    kanade_stop: Option<Sender<KanadeNotice>>,
+    origin: BootOrigin,
+    shell: Option<&str>,
+    balloon_dir: Option<&Path>,
+    persist_failures: Option<Sender<areka_sylphya::PersistFailure>>,
+    gate: Option<Box<dyn TalkGate>>,
+) -> Result<GhostRuntime, GhostBootError> {
+    boot_wired(
+        options,
+        kanade_stop,
+        origin,
+        shell,
+        balloon_dir,
+        persist_failures,
+        gate,
+    )
+}
+
+#[cfg(test)]
+#[path = "runtime_gate_tests.rs"]
+mod tests;

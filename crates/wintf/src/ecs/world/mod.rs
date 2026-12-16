@@ -232,6 +232,14 @@ impl EcsWorld {
             // WindowPos変更をSetWindowPosに反映（メインスレッド固定が必要）
             schedules.add_systems(UISetup, crate::ecs::graphics::apply_window_pos_changes);
 
+            // 窓を隠す印の付け外しを指令へ写す。位置の反映の後に置き、出す窓は新しい位置で出す。
+            schedules.add_systems(
+                UISetup,
+                crate::ecs::window::apply_window_hidden
+                    .after(crate::ecs::window::window_system::create_windows)
+                    .after(crate::ecs::graphics::apply_window_pos_changes),
+            );
+
             // Updateスケジュールにディスプレイ構成変更検知とモニター階層管理を登録
             schedules.add_systems(
                 Update,

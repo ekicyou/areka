@@ -2,7 +2,7 @@
 
 use super::fade::LineFade;
 use super::{LineOverhang, block_axis_vector};
-use crate::canvas::{ContentCanvas, Resident, ResidentContent, TextEffects};
+use crate::canvas::{ContentCanvas, RegionTransform, Resident, ResidentContent, TextEffects};
 use crate::writing::WritingMode;
 
 /// 行の範囲（送りを含まない区画の座標・整数の物理ピクセル・面で切らない）。
@@ -24,6 +24,17 @@ impl PxRect {
         }
     }
 
+    /// 重なる所（無ければ `None`）。
+    pub(crate) fn intersect(self, other: PxRect) -> Option<PxRect> {
+        let part = PxRect {
+            left: self.left.max(other.left),
+            top: self.top.max(other.top),
+            right: self.right.min(other.right),
+            bottom: self.bottom.min(other.bottom),
+        };
+        (part.left < part.right && part.top < part.bottom).then_some(part)
+    }
+
     pub(crate) fn meets(&self, surface_size: (u32, u32)) -> bool {
         let (w, h) = (surface_size.0 as i64, surface_size.1 as i64);
         (self.left as i64) < w && self.right > 0 && (self.top as i64) < h && self.bottom > 0
@@ -43,8 +54,10 @@ pub(crate) struct LineKey {
     pub(super) k_bits: u32,
     /// 下線を面の内側へ寄せうる行の、その回の面の範囲（寄せの答えが変われば記録し直す）。
     pub(super) pull: Option<(u32, u32)>,
-    /// 薄れている途中の字（操作は `viewbox_fade.rs`）。
+    /// 途中の字（操作は `viewbox_fade.rs`）。
     pub(super) fade: Option<LineFade>,
+    /// 落ち着いた字を切り抜く矩形（行の範囲の座標）。
+    pub(super) clip: Option<PxRect>,
 }
 
 impl LineKey {
@@ -58,12 +71,33 @@ impl LineKey {
             k_bits: k.to_bits(),
             pull: None,
             fade: None,
+            clip: None,
         }
     }
 
     /// 下線の寄せの答え（[`crate::underline::pull_window`]）を鍵に入れる。
     pub(crate) fn set_pull(&mut self, pull: Option<(u32, u32)>) {
         self.pull = pull;
+    }
+
+    /// 下線を寄せうる行を寄せたときの、送りのずらし（image px）。
+    pub(crate) fn pull_shift(&self) -> Option<f32> {
+        self.pull.map(|(near, _)| -f32::from_bits(near))
+    }
+
+    /// 鍵の中身から組んだ住人。
+    pub(crate) fn resident(&self) -> Resident {
+        let (dx, dy) = self.origin_bits;
+        Resident {
+            content: self.content.clone(),
+            transform: RegionTransform::translation(f32::from_bits(dx), f32::from_bits(dy)),
+            effects: self.effects,
+        }
+    }
+
+    /// 落ち着いた字を切り抜く矩形を鍵に入れる。
+    pub(crate) fn set_clip(&mut self, clip: Option<PxRect>) {
+        self.clip = clip;
     }
 }
 
@@ -73,6 +107,27 @@ pub(crate) struct LineSpec {
     pub index: usize,
     pub key: LineKey,
     pub range: PxRect,
+}
+
+impl LineSpec {
+    /// 落ち着いた字を、送り `scroll`（物理ピクセルのベクトル）で置いたときに寸 `region` の文字の領域の中に入る所で切る
+    /// （丸ごと入る行は切り抜きを持たない）。
+    pub(crate) fn cut_to(&mut self, region: (u32, u32), scroll: (i32, i32)) {
+        let region = PxRect {
+            left: 0,
+            top: 0,
+            right: region.0 as i32,
+            bottom: region.1 as i32,
+        };
+        let seen = region.translate(-scroll.0, -scroll.1);
+        let cut = self.range.intersect(seen).filter(|cut| *cut != self.range);
+        self.key.set_clip(cut);
+    }
+
+    /// 落ち着いた字を描く範囲（切り抜きが在ればその中だけ）。
+    pub(crate) fn settled_range(&self) -> PxRect {
+        self.key.clip.unwrap_or(self.range)
+    }
 }
 
 /// 行の範囲＝字の箱 ∪ 測ったはみ出し（下線・帯の広げを合わせた値）を ×k して外向きに丸めた矩形。

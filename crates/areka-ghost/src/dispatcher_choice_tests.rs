@@ -62,6 +62,7 @@ pub(super) fn state_fixture() -> StateFixture {
     StateFixture {
         state: DispatcherState {
             active: None,
+            hold: TalkHold::new(None),
             kanade: kanade_tx,
             sinks: Vec::new(),
             system_vars: test_system_vars(),

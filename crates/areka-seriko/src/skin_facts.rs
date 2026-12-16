@@ -68,6 +68,15 @@ impl SkinFacts {
             ..self.clone()
         }
     }
+
+    /// スコープごとのバルーンの面の集まり（空の集まりは入れない）。
+    pub(crate) fn balloon_faces(&self) -> BTreeMap<ActorKey, BTreeSet<u32>> {
+        self.balloons
+            .iter()
+            .filter(|(_, ids)| !ids.is_empty())
+            .map(|(scope, ids)| (ActorKey::from(scope.to_string()), ids.clone()))
+            .collect()
+    }
 }
 
 impl SkinLookup for SkinFacts {

@@ -81,6 +81,12 @@ pub enum SwitchVerdict {
     },
     /// 呼ばれて起動の台詞を終えていない席なので断った。
     CallBooting,
+    /// 交代モードの間なので表示の切り替えにした（どの席も降ろさない・起きていない相手は起こしてから替える）。
+    DisplaySwitched,
+    /// 交代モードの間に、起きていない相手を起こせなかった（表示は替わらない）。
+    BootFailed,
+    /// 交代モードの間の、表示中でない席からの要求なので断った。
+    NotDisplayed,
 }
 
 /// 切替先（`OnGhostChanging` の Ref0〜3 の材料）。

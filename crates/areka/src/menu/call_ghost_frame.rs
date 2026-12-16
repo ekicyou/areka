@@ -1,7 +1,7 @@
 //! 右クリックメニューの「他のゴーストを呼ぶ」枠。
 //!
 //! 子は「ゴースト」枠と同じ一覧（[`ghost_entries`]）で、どこかの席で動いているゴースト（[`seat_running`]）は
-//! 印つきの灰色で出す。子を選ぶとメニューを出した席を呼ぶ側に、フォルダ名で指す「手動」の呼び出しを
+//! 印つきで出し、普通のモードの間は灰色にする（交代モードの間は、止まりかけでない隠れているゴーストを選べる）。子を選ぶとメニューを出した席を呼ぶ側に、フォルダ名で指す「手動」の呼び出しを
 //! 呼び出しの唯一の入口（[`request_ghost_call`]）へ出す。
 
 use std::rc::Rc;
@@ -15,6 +15,7 @@ use areka_placement::seat::seat_ghost_name;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_call::{CallRequest, request_ghost_call};
 use areka_session::ghost_session::seat_running;
+use areka_session::ghost_swap;
 use areka_session::ghost_switch::GhostSpec;
 
 /// 「他のゴーストを呼ぶ」枠の供給関数を登記する。呼び手は [`super::ghost_frame::register`]。
@@ -47,7 +48,7 @@ fn call_ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
             MenuItem {
                 label,
                 caption_resource: None,
-                enabled: !running,
+                enabled: ghost_swap::name_candidate(world, &folder, menu.seat, false),
                 checked: Some(running),
                 body: ItemBody::Action(Rc::new(move |world: &mut World, menu: &MenuContext| {
                     let verdict = request_ghost_call(

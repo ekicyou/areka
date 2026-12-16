@@ -9,7 +9,6 @@ use crate::layout::{GlyphMetrics, LayoutEngine, VisibleWindow};
 use crate::lookahead::TalkLookahead;
 use crate::place::PlaceKey;
 use crate::region::ScaleContract;
-use crate::reveal_fade::RevealMode;
 use crate::scroll_fade::{PushPermit, PushStep, ScrollOutFrame};
 use crate::state::TextLayerState;
 use crate::viewbox::ScrollPlanner;
@@ -89,10 +88,7 @@ pub(super) fn prepare(
     window: &VisibleWindow,
     frame_now: TimePoint,
 ) {
-    let length = match resolved.scroll_out {
-        RevealMode::Fade(length) => Some(length),
-        RevealMode::Instant => None,
-    };
+    let length = resolved.scroll_out;
     if length.is_none() && !render.surface.lines_mut().is_fading() {
         return;
     }
@@ -135,7 +131,7 @@ pub(super) fn prepare(
             length,
         })
     });
-    let size = render.surface.size();
+    let size = render.surface.region_size();
     let lines = render.surface.lines_mut();
     lines.retime_fades(|ordinal| times.get(ordinal).copied());
     lines.set_scroll_out(ScrollOutFrame {

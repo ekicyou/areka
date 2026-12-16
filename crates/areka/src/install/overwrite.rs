@@ -11,6 +11,7 @@ use areka_actor::ReplySender;
 use areka_ghost::same_folder_name;
 use areka_kanade::ChangeOrigin;
 use areka_nar::NarArchive;
+use areka_placement::seat::GhostSeatId;
 use bevy_ecs::world::World;
 
 use super::{InstallDesk, reply_to};
@@ -28,8 +29,12 @@ enum Stage {
     Held(NarArchive, ReplySender<OverwriteAnswer>),
     /// 預かったが別の切替の最中だった（その予約が下りた tick か次の定常到達で頼み直す）。
     Busy(NarArchive, ReplySender<OverwriteAnswer>),
-    /// 切替を頼んだ（切替の入口が受理した）。
-    Requested(NarArchive, ReplySender<OverwriteAnswer>),
+    /// この席へ切替を頼んだ（切替の入口が受理した）。席を持たない注文の席は途中で替わりうるので、頼んだ席を持つ。
+    Requested(
+        NarArchive,
+        ReplySender<OverwriteAnswer>,
+        Option<GhostSeatId>,
+    ),
     /// 降ろしたと返した（背景のスレッドが展開している・切替は起こす前で待っている）。
     Extracting,
     /// 展開の答えを受けて起こし直した（定常到達で背景のスレッドへ返事をする）。
@@ -118,7 +123,7 @@ fn request(world: &mut World) {
                 folder = %pending.folder,
                 "[install] 起動中のゴーストを降ろして入れるために、同じゴーストへの切替を頼みました"
             );
-            Stage::Requested(archive, reply)
+            Stage::Requested(archive, reply, seat)
         }
         // 別の切替の最中: 預かったまま、その予約が下りた tick か次の定常到達で頼み直す。
         SwitchVerdict::Busy => Stage::Busy(archive, reply),
@@ -126,7 +131,10 @@ fn request(world: &mut World) {
         | SwitchVerdict::NoContext
         | SwitchVerdict::Updating
         | SwitchVerdict::RunningInOtherSeat { .. }
-        | SwitchVerdict::CallBooting => {
+        | SwitchVerdict::CallBooting
+        | SwitchVerdict::DisplaySwitched
+        | SwitchVerdict::BootFailed
+        | SwitchVerdict::NotDisplayed => {
             tracing::warn!(
                 event = "install_overwrite_unavailable",
                 verdict = ?verdict,
@@ -144,7 +152,7 @@ fn request(world: &mut World) {
 /// 切替先が預かった宛先と同じ（フォルダ名の 1 つの規則）ときだけ、「降ろした」を背景のスレッドへ
 /// 返して起こすのを待たせる。返せなければ待たせない（`switch_to` がそのまま起こす）。
 pub(super) fn run_between(world: &mut World) {
-    let seat = super::order_seat(world);
+    let seat = requested_seat(world);
     let target = seat
         .and_then(|seat| switch_in_flight(world, seat))
         .map(|f| f.target.folder.clone());
@@ -175,7 +183,7 @@ pub(super) fn run_between(world: &mut World) {
     };
     let Some(Pending {
         folder,
-        stage: Stage::Requested(archive, reply),
+        stage: Stage::Requested(archive, reply, _),
     }) = desk.overwrite.take()
     else {
         return;
@@ -302,7 +310,7 @@ fn requeue_if_cancelled(world: &mut World) {
         return;
     };
     let stage = match pending.stage {
-        Stage::Requested(archive, reply) => {
+        Stage::Requested(archive, reply, _) => {
             tracing::info!(
                 event = "install_overwrite_requeued",
                 folder = %pending.folder,
@@ -315,6 +323,18 @@ fn requeue_if_cancelled(world: &mut World) {
     desk.overwrite = Some(Pending { stage, ..pending });
 }
 
+/// 切替を頼んだ席（頼む前は注文の席）。
+fn requested_seat(world: &World) -> Option<GhostSeatId> {
+    let requested =
+        world
+            .get_non_send::<InstallDesk>()
+            .and_then(|desk| match desk.overwrite.as_ref()?.stage {
+                Stage::Requested(_, _, seat) => seat,
+                _ => None,
+            });
+    requested.or_else(|| super::order_seat(world))
+}
+
 fn order_seat_switching(world: &World) -> bool {
-    super::order_seat(world).is_some_and(|seat| switch_in_flight(world, seat).is_some())
+    requested_seat(world).is_some_and(|seat| switch_in_flight(world, seat).is_some())
 }

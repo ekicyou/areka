@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use areka_emo_compose::{BindSet, EmoWorld};
 use areka_sakura::{
-    ActorKey, ChoiceWaiting, CueCommand, CueSink, SakuraMsg, ScriptOrigin, StartTalk,
+    ActorKey, ChoiceWaiting, CueCommand, CueSink, SakuraMsg, ScriptOrigin, StartKind, StartTalk,
     SystemVarSnapshot, TalkCue, TalkDone, TalkEndReason, TalkId, TalkMeta, TimePoint, TimeSpan,
     spawn_talk,
 };
@@ -142,6 +142,7 @@ pub fn run_core(
             origin: ScriptOrigin::GHOST,
             strict: false,
             meta: TalkMeta::default(),
+            kind: StartKind::default(),
         },
         done_tx,
         vec![Box::new(seriko_sink), text_sink],

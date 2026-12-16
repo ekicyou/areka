@@ -121,3 +121,8 @@
 - 順: `resident-ghost-rotation` の後に置く（本文の「順はどちらでもよく」を改める）。裏の席を知らせの受け手に入れるかの決まりが先に在れば、この spec はそれに乗るだけで済む。逆の順だと、あちらが raiseother の一族の宛先をもう一度見直すことになる。
 - 同じウェーブに置かない相手（v0.4.0）: `resident-ghost-rotation`（`other_ghost_notice.rs`・`runtime_boot.rs`・`ghost_seats.rs`）・`parallel-visual-script`（kanade の `steady.rs`・`mod.rs`・`types.rs`・`actor.rs`、`consumer_ledger.rs`）・`end-task-helper-tree`（`schedule/mod.rs`）・`mouse-hover-event`（`msg.rs`・`events.rs`）・`window-timed-directives`（`consumer_ledger.rs`）。
 - 規模 22〜27・先に要るもの（働きの上）無し・区分 C・要件定義のモデル Opus・分割の案なし・議題 1〜7 は、上の起票の見積もりのまま。
+
+## 申し送り（resident-ghost-rotation より）
+- 交代モード（1 体だけ窓を出し、ほかは窓を隠して動かす）が入った。隠れているゴーストへもほかのゴーストの知らせを普通の決まりで送り、返った台本は待ち行列に並ぶ。台本が順番待ちの間だけ、時刻のほかのイベントを送らず `ghost_swap_event_withheld` を記録する。
+- 判定は 1 つの問い `ghost_swap::withhold_event(world, seat, name)`（問いと記録）で、今は `other_ghost_notice::send_get` と MCP の振り分けが通る。`raiseother` の一族の新しい送り口も同じ問いを通すかを決める（論点）。
+- 参照: `.kiro/specs/completed/resident-ghost-rotation/design.md` の「決め d」。

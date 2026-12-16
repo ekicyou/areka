@@ -28,8 +28,8 @@ use crate::writing::WritingMode;
 use super::decoration;
 use super::scroll;
 use super::{
-    ActorRender, ChoiceHitRow, MarkerSurface, PlacedMarker, ResolvedBalloonText, TextLayerRuntime,
-    is_settled_ordinal,
+    ActorRender, ChoiceHitRow, Margin, MarkerSurface, PlacedMarker, ResolvedBalloonText,
+    TextLayerRuntime, is_settled_ordinal,
 };
 
 /// 文字の面の物理寸の一辺の上限（Direct3D 11 の機能水準 11 の 2D テクスチャの一辺の最大）。
@@ -272,19 +272,8 @@ fn present_actor(
     // 場所の左上の窓の中の位置（image px）: 箱は置き場所の (X,Y)、普通のバルーンは (0,0)。
     let origin = runtime.box_origin(place);
 
-    // 物理寸＝ceil(切った validrect 寸 × k)・offset＝validrect 原点 × k（DPI/スケール契約）。
-    let physical_size = (
-        contract.physical_extent(ImagePx(clip.0 - region.left())),
-        contract.physical_extent(ImagePx(clip.1 - region.top())),
-    );
-    // 箱の面は `(箱の X + 領域の左, 箱の Y + 領域の上) × k`（シェルの窓の中の位置）。
-    let physical_offset = (
-        contract.to_physical(ImagePx(origin.0 + region.left())).0,
-        contract.to_physical(ImagePx(origin.1 + region.top())).0,
-    );
-    // 付けた区画は位置と寸だけを合わせる。上限を越える寸は外して、作る門に記録させる。合成の色空間が
-    // 違うか、差し込み口が替わった（古い差し込み口に前の字を残さない）なら描き手ごと作り直す。
-    if let Some(render) = runtime.surfaces.get_mut(place) {
+    // 合成の色空間が違うか、差し込み口が替わった（古い差し込み口に前の字を残さない）なら描き手ごと作り直す。
+    if let Some(render) = runtime.surfaces.get(place) {
         let moved = render
             .surface
             .slot_owner()
@@ -298,16 +287,24 @@ fn present_actor(
                 "present_frame: 文字の区画の差し込み口が替わった——古い差し込み口から外して作り直す"
             );
         }
-        if moved.is_some()
-            || over_surface_limit(physical_size)
-            || render.surface.compose() != binding.compose
+        if (moved.is_some() || render.surface.compose() != binding.compose)
+            && let Some(render) = runtime.surfaces.remove(place)
         {
+            render.discard(world);
+        }
+    }
+    let area = margin::place_area(runtime, place, resolved, clip, lim, origin, &contract);
+    let (physical_size, physical_offset) = (area.region_size, area.offset);
+    // 付けた区画は位置・寸・余白の幅だけを合わせる。上限を越える寸は外して、作る門に記録させる。
+    // 余白が要るのに余白なしで作った面も外し、この回のうちに余白つきで作り直す。
+    if let Some(render) = runtime.surfaces.get_mut(place) {
+        let lacks_margin = area.margin != Margin::default() && !render.surface.is_margined();
+        if over_surface_limit(physical_size) || lacks_margin {
             if let Some(render) = runtime.surfaces.remove(place) {
                 render.discard(world);
             }
         } else {
-            render.surface.set_offset(world, physical_offset);
-            render.surface.set_size(world, physical_size);
+            render.surface.set_area(world, &area);
         }
     }
 
@@ -381,17 +378,14 @@ fn present_actor(
             |world, core| -> Result<ActorRender, TextLayerError> {
                 let attach = || {
                     match &child {
-                        None => {
-                            TextSurface::attach(world, &binding, physical_size, physical_offset)
-                        }
+                        None => TextSurface::attach(world, &binding, &area),
                         Some((index, box_name)) => TextSurface::attach_window_child(
                             world,
                             binding.window,
                             binding.compose,
                             box_name,
                             *index,
-                            physical_size,
-                            physical_offset,
+                            &area,
                         ),
                     }
                     .inspect_err(|_| attach_failed = true)
@@ -419,6 +413,7 @@ fn present_actor(
             place = ?place.place,
             slot = ?binding.slot,
             ?physical_size,
+            margin = ?area.margin,
             wrap = ?resolved.wrap,
             "テキスト供給面を予約スロットへ装着した（ActorRender 不在時のみ・以降は Present のみ）"
         );
@@ -434,6 +429,7 @@ fn present_actor(
             context: "ActorRender missing after attach",
         });
     };
+    margin::warn_over_limit(render, place, &area);
     let (Some(actor_state), Some(key)) = (runtime.state.place_state(place), key) else {
         // present_frame は state 由来の場所だけを渡す——防御的に空フレーム扱い。
         return Ok(true);
@@ -550,7 +546,7 @@ fn present_actor(
     render.executor.set_compose_mode(render.surface.compose());
     render.executor.set_line_fades(fade::line_fades(
         actor_state,
-        resolved.reveal,
+        resolved,
         frame_now,
         &memo.lines,
     ));
@@ -804,6 +800,8 @@ mod whole;
 
 #[path = "actor_fade.rs"]
 mod fade;
+#[path = "actor_margin.rs"]
+pub(super) mod margin;
 #[path = "actor_scroll_fade.rs"]
 mod scroll_fade;
 
@@ -955,6 +953,9 @@ impl ChoiceRanges<'_> {
 #[cfg(test)]
 #[path = "actor_fade_tests.rs"]
 mod fade_tests;
+#[cfg(test)]
+#[path = "actor_reveal_motion_tests.rs"]
+mod reveal_motion_tests;
 
 #[cfg(test)]
 #[path = "actor_scroll_fade_tests.rs"]

@@ -47,6 +47,7 @@ use crate::place::{PlaceKey, TextPlace};
 use crate::reveal_fade::RevealMode;
 use decoration::font_tag_tokens;
 pub use decoration::{BoxTraits, Decoration};
+pub use fades::FadingGlyph;
 use fades::is_reveal_carrier;
 pub use route::{SurfaceFallback, SurfaceKeyOutcome};
 

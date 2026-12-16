@@ -156,7 +156,7 @@ fn count(events: &[CapturedEvent], name: &str) -> usize {
 }
 
 /// 背景で降ろし中の席を待ち切り、残った席を有界に降ろす。
-pub(super) fn finish(rig: &mut SwitchRig) {
+pub(crate) fn finish(rig: &mut SwitchRig) {
     if let Some(mut reaper) = rig.world.get_non_send_mut::<SeatReaper>() {
         let waited = reaper.wait(WaitBudget {
             started: Instant::now(),

@@ -376,8 +376,7 @@ fn failing_build_never_attaches_and_leaves_no_window_child() {
                 ComposeMode::U8,
                 "box",
                 0,
-                (4, 4),
-                (0.0, 0.0),
+                &crate::actor::TextArea::flat((4, 4), (0.0, 0.0)),
             )
         },
         &resolved.font,

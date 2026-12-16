@@ -50,11 +50,12 @@ impl SeatsDown {
     }
 }
 
-/// 後始末が名前を読む席（終わりを起こした席 → 残りの最も先に起きた席・由来を問わない）。
+/// 後始末が名前を読む席（終わりを起こした席 → 交代モードの表示中の席 → 残りの最も先に起きた席・由来を問わない）。
 pub fn lead_seat(world: &World) -> Option<GhostSeatId> {
     let index = world.get_resource::<GhostSeatIndex>()?;
     let quit = world.get_resource::<QuitSeat>().map(|q| q.0);
     quit.filter(|&q| index.in_boot_order().any(|seat| seat == q))
+        .or_else(|| crate::ghost_swap::displayed_seat(world))
         .or_else(|| index.in_boot_order().next())
 }
 

@@ -331,6 +331,7 @@ fn accept_skin_with(
         );
         return SkinVerdict::NoContext;
     }
+    crate::ghost_swap::drop_own_held(world, seat, "skin_switch");
     let build = spawn(match kind {
         SkinKind::Shell => SwitchBuildRequest::Shell {
             ghost_root: ctx.ghost_dir.clone(),
