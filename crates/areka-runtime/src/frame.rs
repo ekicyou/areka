@@ -530,6 +530,10 @@ mod balloon_offset_follow_tests;
 #[path = "frame_balloon_offset_roundtrip_tests.rs"]
 mod balloon_offset_roundtrip_tests;
 
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "frame_balloon_offset_zoom_tests.rs"]
+mod balloon_offset_zoom_tests;
+
 #[cfg(test)]
 #[path = "frame_diag_route_tests.rs"]
 mod diag_route_tests;

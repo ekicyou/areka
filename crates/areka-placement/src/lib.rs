@@ -309,13 +309,18 @@ impl PreparedStages {
 
     /// 全モニタの作業領域（物理 px）を与えて配置を確定する（純粋・resolver P1〜P5）。
     fn resolve_in(self, areas: &default_pos::DesktopAreas) -> PreparedPlacement {
-        let placements = resolver::resolve_placement_in(
+        let mut placements = resolver::resolve_placement_in(
             &self.cfg,
             areas,
             &self.sizes.scopes,
             self.measure_dpi,
             resolver::ChainSeed::default(),
         );
+        for p in &mut placements {
+            // スコープの番号は窓の上限の内なので u32 に収まる。
+            let zoom = self.display_scaling.zooms(p.scope as u32).shell;
+            p.balloon_offset_base = p.balloon_offset_base.with_zoom(zoom);
+        }
         PreparedPlacement {
             scopes: self.sizes.scopes.iter().map(|input| input.scope).collect(),
             placements,

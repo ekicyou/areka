@@ -8,6 +8,7 @@ use wintf::ecs::SizeI;
 use wintf::ecs::drag::WindowDragging;
 
 use crate::config::{BalloonSide, BalloonXMode, ScopeConfig};
+use crate::display_scaling::char_window_zoom;
 use crate::face_windowposition::{BalloonUserMoved, mark_user_moved};
 use crate::follow::BalloonFollow;
 use crate::reseed::{
@@ -491,6 +492,7 @@ fn reseat(world: &mut World, solved: StandardScope, prev: Option<PointPx>) -> bo
     placement.balloon_offset_base = OffsetBase {
         offset,
         dpi: Some(running.dpi),
+        zoom: char_window_zoom(world, running.char_window),
     };
     placement.balloon_keyword_base = None;
     reinstall_balloon(world, &running, &placement);

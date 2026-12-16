@@ -8,6 +8,7 @@ use wintf::ecs::pointer::Phase;
 use wintf::ecs::{DPI, Point, WindowPos};
 
 use super::super::balloon_lock::{balloon_drag_held, end_balloon_drag};
+use super::super::display_scaling::char_window_zoom;
 use super::super::script_balloon::{ScriptShare, is_script_placed, script_share};
 use super::super::seat::{GhostSeatId, seat_ghost_name};
 use super::super::spawn::GhostWindowMarker;
@@ -111,19 +112,21 @@ fn reestablish_balloon_follow(world: &mut World, balloon: Entity, balloon_pos: P
         super::super::face_windowposition::mark_user_moved(world, char_window);
         // 同時借用を避けるため表示 DPI を先に読んでから追従 Component を可変で借りる。
         let current_dpi = world.get::<DPI>(char_window).copied();
+        let zoom = char_window_zoom(world, char_window);
         let Some(mut follow) = world.get_mut::<BalloonFollow>(char_window) else {
             continue;
         };
         match current_dpi {
             // ドラッグで決まった相対位置を新しい**基準**として焼き直す。
             // 作者指定と同一の追随規則がここから効く。
-            Some(dpi) => follow.reestablish(new_offset, dpi),
+            Some(dpi) => follow.reestablish(new_offset, dpi, zoom),
             None => {
                 // 表示 DPI を読めない窓（DPI component 未付与）。値は確定して
                 // いるが「どの表示 DPI に属するか分からない」ので、永続値の腕と
                 // 同じ**未係留**の基準として確立する——基準 DPI を発明すると
                 // 次の遷移で二重に拡大する。最初の観測で値を変えずに係留される。
-                *follow = BalloonFollow::new(balloon, OffsetBase::unpinned(new_offset));
+                *follow =
+                    BalloonFollow::new(balloon, OffsetBase::unpinned(new_offset).with_zoom(zoom));
                 warn!(
                     entity = ?char_window,
                     balloon = ?balloon,

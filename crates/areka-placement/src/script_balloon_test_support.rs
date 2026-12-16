@@ -1,6 +1,7 @@
 //! 台本のバルーン位置のテストが共に使う headless の World の組み立て。
 
 use crate::seat_windows::SeatStateForTest as _;
+use areka_emo_present::DisplayZoom;
 use std::path::PathBuf;
 
 use bevy_ecs::prelude::*;
@@ -73,6 +74,7 @@ pub(super) fn script_world(extra: &[(&str, &str)]) -> ScriptWorld {
                 balloon_offset_base: OffsetBase {
                     offset,
                     dpi: Some(DPI::from_dpi(dpi, dpi)),
+                    zoom: DisplayZoom::FULL,
                 },
                 balloon_limit: true,
                 anchor: Anchor::Bottom,

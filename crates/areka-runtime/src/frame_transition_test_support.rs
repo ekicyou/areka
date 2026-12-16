@@ -1,6 +1,7 @@
 //! 拡大率の遷移と追従オフセットのテストが共有する補助（書込の選り分け・整地・遷移の駆動・
 //! 観測行の拾い出し）。`frame_test_support.rs` は 1,000 行の上限に近いので兄弟のファイルに置く。
 
+use areka_emo_present::DisplayZoom;
 use bevy_ecs::entity::Entity;
 use log_capture_kit::CapturedEvent;
 use wintf::ecs::window::SetWindowPosCommand;
@@ -117,6 +118,7 @@ pub fn settle_at(harness: &mut FrameHarness, source: &mut FakeReports, dpi: u16)
             OffsetBase {
                 offset: BASE_OFFSETS[scope],
                 dpi: Some(DPI::from_dpi(dpi, dpi)),
+                zoom: DisplayZoom::FULL,
             },
             "前提が崩れている: scope={scope} の基準対が「fixture 値 × 係留済み {dpi}」になっていない"
         );

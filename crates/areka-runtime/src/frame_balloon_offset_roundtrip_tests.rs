@@ -36,6 +36,7 @@
 //!
 //! 置き場所を兄弟ファイルにしたのは、行列側が 1,000 行制限に近いためである。
 
+use areka_emo_present::DisplayZoom;
 use wintf::ecs::{DPI, Point};
 
 use areka_placement::diag::WindowKind;
@@ -102,11 +103,12 @@ fn the_identity_ratio_rederives_from_the_base_after_a_return_transition() {
     let base = OffsetBase {
         offset: UNIT_BASE_OFFSET,
         dpi: Some(dpi(UNIT_LOW_DPI)),
+        zoom: DisplayZoom::FULL,
     };
     let (mut world, char_window) = unit_world(base, UNIT_HIGH_DPI);
 
     // ⑴ 上りの遷移（144 → 192）——現在値だけが動き、基準対は残る。
-    let up = rescale_balloon_follow_offset(&mut world, char_window, 0);
+    let up = rescale_balloon_follow_offset(&mut world, char_window, 0, DisplayZoom::FULL);
     assert_eq!(up, OffsetFollowOutcome::Changed);
     assert_eq!(
         follow_at(&world, char_window).offset(),
@@ -122,7 +124,7 @@ fn the_identity_ratio_rederives_from_the_base_after_a_return_transition() {
     // ⑵ 戻りの遷移（192 → 144）——比は恒等だが、現在値は基準から**離れている**。
     world.entity_mut(char_window).insert(dpi(UNIT_LOW_DPI));
     let logs = capture_logs(|| {
-        let back = rescale_balloon_follow_offset(&mut world, char_window, 0);
+        let back = rescale_balloon_follow_offset(&mut world, char_window, 0, DisplayZoom::FULL);
         assert_eq!(
             back,
             OffsetFollowOutcome::Changed,
@@ -155,11 +157,12 @@ fn a_genuine_identity_transition_keeps_the_unchanged_word() {
     let base = OffsetBase {
         offset: UNIT_BASE_OFFSET,
         dpi: Some(dpi(UNIT_LOW_DPI)),
+        zoom: DisplayZoom::FULL,
     };
     let (mut world, char_window) = unit_world(base, UNIT_LOW_DPI);
 
     let logs = capture_logs(|| {
-        let outcome = rescale_balloon_follow_offset(&mut world, char_window, 0);
+        let outcome = rescale_balloon_follow_offset(&mut world, char_window, 0, DisplayZoom::FULL);
         assert_eq!(outcome, OffsetFollowOutcome::Unchanged);
     });
 
@@ -181,11 +184,12 @@ fn the_zero_dpi_arm_stays_an_unchanged_no_op() {
     let base = OffsetBase {
         offset: UNIT_BASE_OFFSET,
         dpi: Some(DPI::from_dpi(0, 0)),
+        zoom: DisplayZoom::FULL,
     };
     let (mut world, char_window) = unit_world(base, 0);
 
     let logs = capture_logs(|| {
-        let outcome = rescale_balloon_follow_offset(&mut world, char_window, 0);
+        let outcome = rescale_balloon_follow_offset(&mut world, char_window, 0, DisplayZoom::FULL);
         assert_eq!(outcome, OffsetFollowOutcome::Unchanged);
     });
 

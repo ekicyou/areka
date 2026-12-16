@@ -11,7 +11,7 @@ use tracing::{error, info, warn};
 
 use crate::descript_window_keys::{BalloonSyncScale, read_balloon_syncscale};
 use crate::persist::load_restored_state;
-use crate::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
+use crate::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name, seat_scope};
 use crate::source::DescriptSource;
 
 /// 席の表示倍率の設定（席の entity の Component）。
@@ -188,6 +188,27 @@ pub fn seat_display_scaling(world: &World, seat: GhostSeatId) -> DisplayScaling 
                 "席に表示倍率の設定が無いので既定で計算する"
             );
             DisplayScaling::default()
+        }
+    }
+}
+
+/// キャラクターの窓のスコープのシェルに掛ける表示倍率（ずれの基準に添える値）。
+///
+/// 席とスコープの印が無い窓は警告を残して 100%。
+pub fn char_window_zoom(world: &World, char_window: Entity) -> DisplayZoom {
+    match seat_scope(world, char_window) {
+        Some((seat, scope)) => {
+            // スコープの番号は窓の上限の内なので u32 に収まる。
+            seat_display_scaling(world, seat).zooms(scope as u32).shell
+        }
+        None => {
+            warn!(
+                target: "areka::placement::display_scaling",
+                event = "display_scaling_window_unseated",
+                entity = ?char_window,
+                "窓に席とスコープの印が無いので、ずれの基準の表示倍率を 100% とする"
+            );
+            DisplayZoom::FULL
         }
     }
 }

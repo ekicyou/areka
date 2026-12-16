@@ -13,13 +13,14 @@
 //! `saturating_sub` で行う（極端値でも debug オーバーフロー panic しない＝
 //! 「パニックしない」契約の防波堤。通常入力では通常の加減算と同値）。
 
+use areka_emo_present::DisplayZoom;
 use tracing::warn;
 use wintf::ecs::DPI;
 
 use super::config::{Alignment, BalloonSide, BalloonXMode, PlacementConfig, ScopeConfig};
 use super::default_pos::{Axis, DefaultCoord, DefaultPos, DesktopAreas, resolve_axis};
 
-/// 追従オフセットの基準対——値と、その値が属する表示 DPI。
+/// 追従オフセットの基準対——値と、その値が属する表示 DPI と表示倍率。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OffsetBase {
     /// 基準値（キャラ窓左上相対・物理 px）。
@@ -27,6 +28,8 @@ pub struct OffsetBase {
     /// 基準値が属する表示 DPI。`None` は**未係留**＝
     /// 「最初に観測した表示 DPI の空間に属する」と読む（永続値の腕）。
     pub dpi: Option<DPI>,
+    /// 基準値を測ったときの表示倍率（合計の上限で下げる前の値）。
+    pub zoom: DisplayZoom,
 }
 
 impl OffsetBase {
@@ -36,7 +39,16 @@ impl OffsetBase {
     /// `ScopePlacement` を組むときの既定でもある——「どの表示 DPI に属するか分からない」
     /// を正直に表す 1 ビットであり、最初の観測で値を変えずに係留される。
     pub fn unpinned(offset: PointPx) -> Self {
-        Self { offset, dpi: None }
+        Self {
+            offset,
+            dpi: None,
+            zoom: DisplayZoom::FULL,
+        }
+    }
+
+    /// 測ったときの表示倍率を刻む。
+    pub fn with_zoom(self, zoom: DisplayZoom) -> Self {
+        Self { zoom, ..self }
     }
 }
 
@@ -111,7 +123,7 @@ pub struct ScopePlacement {
     pub balloon_offset: PointPx,
     /// 追従オフセットの**基準対**——値と、その値が属する表示 DPI。
     ///
-    /// 本関数の出力では常に `OffsetBase { offset: balloon_offset, dpi: Some(採寸 DPI) }`
+    /// 本関数の出力では常に `OffsetBase { offset: balloon_offset, dpi: Some(採寸 DPI), zoom: DisplayZoom::FULL }`
     /// ——配置式が出した既定のオフセットは、採寸に使った表示 DPI の空間の値だからである。
     /// 保存値を採用した scope だけが未係留（`dpi: None`）になる（`persist::merge_scope`）。
     ///
@@ -503,6 +515,7 @@ pub fn resolve_placement_in(
             balloon_offset_base: OffsetBase {
                 offset: balloon_offset,
                 dpi: Some(measure_dpi),
+                zoom: DisplayZoom::FULL,
             },
             // limit は判定せず転記するだけ（下流の関門が所有する）
             balloon_limit: sc.balloon_limit,

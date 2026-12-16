@@ -8,6 +8,7 @@ use wintf::ecs::WindowPos;
 use areka_placement::chain_finalize::ChainRect;
 use areka_placement::chain_realign;
 use areka_placement::diag::PlacementRoute;
+use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::script_balloon::reanchor_after_balloon_resize;
 use areka_placement::seat::GhostSeatId;
 
@@ -64,7 +65,10 @@ pub(super) fn rescale_windows<S: ScaleReportSource>(
         // `resize_window_to` 手順 6 の随伴追従は必ず新しいオフセットで書かれる。対象はキャラ窓だけ
         // ——追従 Component はキャラ窓が持つ。
         let offset_outcome = match kind {
-            GhostWindowKind::Char => rescale_balloon_follow_offset(world, window, scope),
+            GhostWindowKind::Char => {
+                let zoom = seat_display_scaling(world, seat).zooms(scope).shell;
+                rescale_balloon_follow_offset(world, window, scope, zoom)
+            }
             GhostWindowKind::Balloon => OffsetFollowOutcome::Unchanged,
         };
         // 再導出→（差分があれば）再表示。`None` は「**窓寸**を触らない」が正しい（前表示・前寸の維持）。

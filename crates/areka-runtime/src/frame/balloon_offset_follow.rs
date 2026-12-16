@@ -3,7 +3,7 @@
 //! # 何をする相か
 //!
 //! キャラ窓 1 つについて、追従 Component（[`BalloonFollow`]）が持つ**基準対**と、その窓の
-//! 現在の表示 DPI（[`DPI`]）を読み、変換規則の純関数 [`rescale_follow_offset`] へ委ね、
+//! 現在の表示 DPI（[`DPI`]）と呼び手が渡す今の表示倍率を読み、変換規則の純関数 [`rescale_follow_offset`] へ委ね、
 //! 返ってきた腕どおりに**係留**（[`BalloonFollow::anchor_base_dpi`]）または**追随の適用**
 //! （[`BalloonFollow::apply_rescaled`]）を書き、遷移観測を 1 行出す。
 //! 値の決め方は本モジュールに 1 つも無い（丸めも比の組み方も純関数側の権威に閉じる）。
@@ -34,8 +34,9 @@
 //! 次の 3 つは縮退ではないので警告しない:
 //!
 //! - **追従先が無い**: 記録もしない（上記 1）。
-//! - **係留**（[`OffsetRescale::Anchored`]）: 永続値の腕が正規の口を通っただけ。
-//! - **無遷移**（[`OffsetRescale::Unchanged`]）: 基準 DPI と現在 DPI が同一。
+//! - **係留**（[`OffsetRescale::Anchored`]）: 永続値の腕が正規の口を通っただけ。表示倍率が基準と違えば
+//!   値は動き、[`OffsetFollowOutcome::Changed`] を返す（窓の大きさが変わらなくてもバルーンを寄せるため）。
+//! - **無遷移**（[`OffsetRescale::Unchanged`]）: 描く倍率の比が恒等。
 //!
 //! ## 恒等比の腕も**基準から引き直す**
 //!
@@ -86,6 +87,7 @@
 //! （切り分けは警告本文が持つ）。見送りの腕（`verdict=keyword-pending`）も、門が [`DPI`] の読取より
 //! **前**に立つため `new_dpi=0` になるが、判定語が違うので縮退の 2 腕とは行の上で区別が付く。
 
+use areka_emo_present::DisplayZoom;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use tracing::{debug, warn};
@@ -124,6 +126,7 @@ pub(super) fn rescale_balloon_follow_offset(
     world: &mut World,
     char_window: Entity,
     scope: u32,
+    zoom: DisplayZoom,
 ) -> OffsetFollowOutcome {
     // 追従先が無い窓＝データ駆動の非該当。何もせず、**記録も残さない**。
     let Some(follow) = world.get::<BalloonFollow>(char_window).copied() else {
@@ -171,13 +174,27 @@ pub(super) fn rescale_balloon_follow_offset(
         return OffsetFollowOutcome::Unchanged;
     };
 
-    let (new_offset, verdict) = match rescale_follow_offset(base, current) {
-        OffsetRescale::Anchored { base_dpi } => {
-            // 永続値の腕。**値は 1 bit も変えず**基準へ現在の表示 DPI を刻む。
+    let (new_offset, verdict) = match rescale_follow_offset(&base, current, zoom) {
+        OffsetRescale::Anchored {
+            base_dpi,
+            offset,
+            saturated,
+        } => {
+            // 永続値の腕。基準へ現在の表示 DPI を刻み、表示倍率の違いだけを掛けた値を書く。
             if let Some(mut f) = world.get_mut::<BalloonFollow>(char_window) {
                 f.anchor_base_dpi(base_dpi);
+                f.apply_rescaled(offset);
             }
-            (old_offset, OFFSET_VERDICT_ANCHORED)
+            if saturated {
+                warn!(
+                    entity = ?char_window,
+                    scope,
+                    base = ?base.offset,
+                    offset = ?offset,
+                    "balloon offset: 係留の換算が i32 域で飽和した（回り込ませず飽和値を採用）"
+                );
+            }
+            (offset, OFFSET_VERDICT_ANCHORED)
         }
         OffsetRescale::Unchanged => {
             // 恒等比の腕。**現在値を据え置くのではなく基準から引き直す**（一度追随した後に元の表示 DPI へ

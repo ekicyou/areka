@@ -16,6 +16,7 @@
 
 use super::*;
 use crate::follow::OffsetBase;
+use areka_emo_present::DisplayZoom;
 
 use super::balloon_offset_persist_roundtrip_tests::{MEASURE_DPI, pinned_placement};
 use super::restore_tests::bo;
@@ -37,6 +38,7 @@ fn restored_default_arm_carries_placement_base_unchanged() {
         OffsetBase {
             offset: default_offset,
             dpi: Some(MEASURE_DPI),
+            zoom: DisplayZoom::FULL,
         },
         "保存値が無い腕は配置式の基準対を素通しする（未係留へ落とさない）"
     );
@@ -61,6 +63,7 @@ fn restored_single_axis_saved_value_keeps_placement_base() {
         OffsetBase {
             offset: default_offset,
             dpi: Some(MEASURE_DPI),
+            zoom: DisplayZoom::FULL,
         },
         "片軸のみの保存値では採用腕へ入らない＝基準対も既定のまま"
     );

@@ -2,6 +2,7 @@
 
 use crate::seat_windows::SeatStateForTest as _;
 use areka_emo_compose::ScaleRatio;
+use areka_emo_present::DisplayZoom;
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use log_capture_kit::{CapturedEvent, ExpectField, capture, expect_one};
 use std::time::Instant;
@@ -502,14 +503,14 @@ fn dpi_change_rederives_from_the_seated_basis() {
 
     let k = ScaleRatio::new(144, 96).unwrap();
     assert_eq!(
-        rescale_follow_offset(base, DPI::from_dpi(144, 144)),
+        rescale_follow_offset(&base, DPI::from_dpi(144, 144), DisplayZoom::FULL),
         OffsetRescale::Rescaled {
             offset: point(scale_signed(script.x, k), scale_signed(script.y, k)),
             saturated: false,
         }
     );
     assert_eq!(
-        rescale_follow_offset(base, DPI::from_dpi(96, 96)),
+        rescale_follow_offset(&base, DPI::from_dpi(96, 96), DisplayZoom::FULL),
         OffsetRescale::Unchanged,
         "戻れば据えた基準のまま"
     );

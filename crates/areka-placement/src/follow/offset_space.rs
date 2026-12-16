@@ -2,7 +2,7 @@
 //!
 //! # 単位空間契約（唯一の権威）
 //!
-//! **実行時の合流欄と追従オフセットが保持する値は「現在の表示 DPI における物理 px」である。**
+//! **実行時の合流欄と追従オフセットが保持する値は「今の描く倍率（表示倍率 × 表示 DPI）における物理 px」である。**
 //!
 //! 対象は `ScopeConfig.balloon_offset`／`ScopePlacement.balloon_offset`／
 //! 追従 Component が持つオフセットの 3 つで、すべて同じ空間の値として合流する。
@@ -22,17 +22,17 @@
 //! | 移動台本 `\![move]` の `dx`／`dy` | **シェル軸** | 既存の互換記録どおり |
 //!
 //! **遷移の追随には軸の選択が生じない**。
-//! `k_axis(d) = app_scale × (d ÷ author_dpi_axis)` ゆえ
-//! `k_axis(d₁) ÷ k_axis(d₀) = d₁ ÷ d₀` となり、作者基準 DPI が約分で消えるからである。
-//! [`rescale_follow_offset`] は表示 DPI の整数 2 つから比を直に組む。
+//! 描く倍率は `表示倍率（合計の上限で下げた値） × (d ÷ author_dpi_axis)` ゆえ、2 つの描く倍率の比では
+//! 作者基準 DPI が約分で消えるからである。[`rescale_follow_offset`] は基準と今の
+//! （表示倍率・表示 DPI）の組から共通の関数で描く倍率を引き、その比を組む。
 //!
 //! # 永続値は契約の明示の例外
 //!
-//! 永続化されるバルーンオフセットは物理 px の生値のみで、**保存時の表示 DPI を記録しない**。
-//! 保存値は換算せずそのまま採用する（拡大率をまたぐ保存位置の追従はしない）。
+//! 永続化されるバルーンオフセットは物理 px の生値と測ったときの表示倍率で、**保存時の表示 DPI を記録しない**。
+//! 表示 DPI の違いは直さない（DPI をまたぐ保存位置の追従はしない）。
 //! この「どの表示 DPI に属するか分からない」状態は [`OffsetBase::dpi`] の `None`＝**未係留**
-//! として表現する。未係留の基準は最初の観測で**値を変えずに**その時の表示 DPI へ係留され、
-//! 以後は通常の追随規則が効く。
+//! として表現する。未係留の基準は最初の観測でその時の表示 DPI へ係留され、表示倍率の違いだけが
+//! 掛かる（同じ表示倍率なら値は変わらない）。以後は通常の追随規則が効く。
 //!
 //! # 丸めと記録の規律
 //!
@@ -48,6 +48,7 @@
 // 属性を貼るのではなく減った理由を先に疑うこと。
 
 use areka_emo_compose::ScaleRatio;
+use areka_emo_present::{DEFAULT_AUTHOR_DPI, DisplayZoom, ScalePolicy, derive_scale};
 use bevy_ecs::prelude::{Component, Entity};
 use wintf::ecs::DPI;
 
@@ -63,8 +64,9 @@ use crate::scale_signed;
 /// | 種別 | メソッド | 基準対の扱い |
 /// |---|---|---|
 /// | 確立 | [`BalloonFollow::new`]（配置解決の既定／保存値の復元） | 与えられた基準対を置く |
+/// | 確立 | [`BalloonFollow::placed`]（基準と今のずれを分けて置く） | 与えられた基準対を置く |
 /// | 確立 | [`BalloonFollow::reestablish`]（ドラッグ結果／キーワード再導出） | 新しい値で焼き直す |
-/// | 追随 | [`BalloonFollow::anchor_base_dpi`]（未係留の基準を係留する） | 値は不変・表示 DPI だけ刻む |
+/// | 追随 | [`BalloonFollow::anchor_base_dpi`]（未係留の基準を係留する） | 表示 DPI だけ刻む |
 /// | 追随 | [`BalloonFollow::apply_rescaled`]（基準から引き直した値を反映） | **変えない** |
 ///
 /// 欄を私有にする目的は、「基準対の書き手を 1 つでも取りこぼすと基準が古いまま残り、
@@ -99,6 +101,15 @@ impl BalloonFollow {
         }
     }
 
+    /// **確立点**——基準と、今の描く倍率に直したずれの 2 つから組む（起動・据え直しの共通の口）。
+    pub fn placed(balloon: Entity, base: OffsetBase, offset: PointPx) -> Self {
+        Self {
+            balloon,
+            offset,
+            base,
+        }
+    }
+
     /// 現在の相対位置（キャラ窓左上相対・物理 px・読取専用）。
     pub fn offset(&self) -> PointPx {
         self.offset
@@ -112,13 +123,14 @@ impl BalloonFollow {
     /// **確立点**——新しい相対位置を基準として焼き直す（ドラッグ結果・キーワード再導出）。
     ///
     /// 現在値と基準値の双方が `offset` になり、基準 DPI はその時点の表示 DPI へ
-    /// **係留済み**（`Some(dpi)`）になる。利用者のドラッグ由来にも作者指定と同一の
+    /// **係留済み**（`Some(dpi)`）、基準の表示倍率は `zoom` になる。利用者のドラッグ由来にも作者指定と同一の
     /// 追随規則が効くのは、この 1 本が基準を確立するからである。
-    pub fn reestablish(&mut self, offset: PointPx, dpi: DPI) {
+    pub fn reestablish(&mut self, offset: PointPx, dpi: DPI, zoom: DisplayZoom) {
         self.offset = offset;
         self.base = OffsetBase {
             offset,
             dpi: Some(dpi),
+            zoom,
         };
     }
 
@@ -160,12 +172,16 @@ pub enum UnresolvedScale {
 /// 追随の判定結果。呼び手はこの 4 腕を網羅して書込と記録を決める。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OffsetRescale {
-    /// 未係留の基準を現在の DPI へ係留した——**値は変えない**。
+    /// 未係留の基準を現在の DPI へ係留した。値は表示倍率の違いだけが掛かる。
     Anchored {
         /// 係留した表示 DPI（＝観測した現在値）。
         base_dpi: DPI,
+        /// その DPI で計算したずれ（表示倍率が基準と同じなら基準値のまま）。
+        offset: PointPx,
+        /// いずれかの軸が飽和したか。
+        saturated: bool,
     },
-    /// 基準 DPI と現在 DPI が同一——比が恒等。呼び手は [`BalloonFollow::apply_rescaled`] で
+    /// 描く倍率の比が恒等。呼び手は [`BalloonFollow::apply_rescaled`] で
     /// `base.offset` を書き戻す（144→192→144 で高い DPI の値が残らないように）。
     Unchanged,
     /// 追随した。
@@ -184,20 +200,46 @@ pub enum OffsetRescale {
 
 /// 遷移時の唯一の変換規則（純関数）。
 ///
-/// 入力は**基準対と現在の表示 DPI だけ**であり、前回の結果を入力にしない。出力が入力へ
-/// 戻らないため誤差が連鎖せず、一度訪れた表示 DPI へ戻れば常に同じ値になる（往復無誤差）。
+/// 入力は**基準と今の表示 DPI・今の表示倍率だけ**であり、前回の結果を入力にしない。出力が入力へ
+/// 戻らないため誤差が連鎖せず、一度訪れた表示 DPI と表示倍率へ戻れば常に同じ値になる（往復無誤差）。
 ///
-/// 比は表示 DPI の整数 2 つから直接組む——`k(d) = app_scale × (d ÷ author_dpi)` ゆえ
-/// `k(d₁) ÷ k(d₀) = d₁ ÷ d₀` で作者基準 DPI が約分で消え、シェル軸／バルーン軸の選択が
-/// 生じない。
+/// 比は軸ごとに「今の描く倍率 ÷ 基準の描く倍率」。描く倍率は共通の関数（[`derive_scale`]）が
+/// 合計の上限まで含めて決め、作者基準 DPI は比で約分して消えるので、シェル軸／バルーン軸の選択が
+/// 生じない。表示倍率が同じで上限に掛からなければ、比は表示 DPI の比と同じになる。
+///
+/// 未係留の基準は今の表示 DPI を基準の DPI とみなし（DPI の違いは直さない）、表示倍率の違いだけを掛ける。
 ///
 /// `base` は変更しない（純関数）。基準が変わるのは確立点と係留だけである。
-pub fn rescale_follow_offset(base: OffsetBase, current: DPI) -> OffsetRescale {
+pub fn rescale_follow_offset(
+    base: &OffsetBase,
+    current: DPI,
+    current_zoom: DisplayZoom,
+) -> OffsetRescale {
     let Some(base_dpi) = base.dpi else {
-        // 未係留＝保存値の腕。値を 1 bit も動かさずに現在の表示 DPI へ係留する。
-        return OffsetRescale::Anchored { base_dpi: current };
+        if base.zoom == current_zoom {
+            return OffsetRescale::Anchored {
+                base_dpi: current,
+                offset: base.offset,
+                saturated: false,
+            };
+        }
+        if current.dpi_x == 0 || current.dpi_y == 0 {
+            return OffsetRescale::Unresolved {
+                reason: UnresolvedScale::ZeroCurrentDpi,
+            };
+        }
+        let (offset, saturated) = scale_point(
+            base.offset,
+            draw_ratio(base.zoom, current.dpi_x, current_zoom, current.dpi_x),
+            draw_ratio(base.zoom, current.dpi_y, current_zoom, current.dpi_y),
+        );
+        return OffsetRescale::Anchored {
+            base_dpi: current,
+            offset,
+            saturated,
+        };
     };
-    if base_dpi == current {
+    if base_dpi == current && base.zoom == current_zoom {
         // 比が恒等。呼び手は `apply_rescaled` で `base.offset` を書き戻す。
         return OffsetRescale::Unchanged;
     }
@@ -211,25 +253,41 @@ pub fn rescale_follow_offset(base: OffsetBase, current: DPI) -> OffsetRescale {
             reason: UnresolvedScale::ZeroCurrentDpi,
         };
     }
-    // 0 は上で弾いたので `ScaleRatio::new` は必ず `Some`——それでも `unwrap` せず、
-    // 万一の縮退にも語を与える（記録の無い縮退経路を作らない）。
-    let (Some(kx), Some(ky)) = (
-        ScaleRatio::new(current.dpi_x as u32, base_dpi.dpi_x as u32),
-        ScaleRatio::new(current.dpi_y as u32, base_dpi.dpi_y as u32),
-    ) else {
-        return OffsetRescale::Unresolved {
-            reason: UnresolvedScale::ZeroCurrentDpi,
-        };
-    };
-    let x = scale_axis(base.offset.x, kx);
-    let y = scale_axis(base.offset.y, ky);
-    OffsetRescale::Rescaled {
-        offset: PointPx {
+    let kx = draw_ratio(base.zoom, base_dpi.dpi_x, current_zoom, current.dpi_x);
+    let ky = draw_ratio(base.zoom, base_dpi.dpi_y, current_zoom, current.dpi_y);
+    if kx.is_identity() && ky.is_identity() {
+        return OffsetRescale::Unchanged;
+    }
+    let (offset, saturated) = scale_point(base.offset, kx, ky);
+    OffsetRescale::Rescaled { offset, saturated }
+}
+
+/// 1 軸の描く倍率の比（`from` の描く倍率から `to` の描く倍率へ）。DPI は 0 でないこと。
+fn draw_ratio(
+    from_zoom: DisplayZoom,
+    from_dpi: u16,
+    to_zoom: DisplayZoom,
+    to_dpi: u16,
+) -> ScaleRatio {
+    let draw_scale =
+        |zoom, dpi| derive_scale(ScalePolicy::new(DEFAULT_AUTHOR_DPI, zoom), Some((dpi, dpi)));
+    let (num, den) = draw_scale(from_zoom, from_dpi).parts();
+    // 既約の比は 0 を持たないので逆数は必ず組める。
+    let inverse = ScaleRatio::new(den, num).unwrap_or(ScaleRatio::ONE);
+    draw_scale(to_zoom, to_dpi).mul(inverse)
+}
+
+/// 点を軸ごとの比で換算し、いずれかの軸が飽和したかと一緒に返す。
+fn scale_point(p: PointPx, kx: ScaleRatio, ky: ScaleRatio) -> (PointPx, bool) {
+    let x = scale_axis(p.x, kx);
+    let y = scale_axis(p.y, ky);
+    (
+        PointPx {
             x: x.value,
             y: y.value,
         },
-        saturated: x.saturated || y.saturated,
-    }
+        x.saturated || y.saturated,
+    )
 }
 
 /// 作者空間のオフセットを合流欄の空間（物理 px）へ換算する。

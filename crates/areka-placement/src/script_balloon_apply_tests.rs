@@ -1,5 +1,6 @@
 use crate::seat::GhostSeatId;
 use crate::seat_windows::SeatStateForTest as _;
+use areka_emo_present::DisplayZoom;
 use log_capture_kit::capture;
 use wintf::ecs::drag::WindowDragging;
 use wintf::ecs::{Point, SizeI, WindowPos};
@@ -543,9 +544,14 @@ fn shift_by_user(w: &mut ScriptWorld) {
         x: base.x + SHIFT.x,
         y: base.y + SHIFT.y,
     };
-    w.world
-        .entity_mut(c)
-        .insert(BalloonFollow::new(b, OffsetBase { offset, dpi: None }));
+    w.world.entity_mut(c).insert(BalloonFollow::new(
+        b,
+        OffsetBase {
+            offset,
+            dpi: None,
+            zoom: DisplayZoom::FULL,
+        },
+    ));
     mark_user_moved(&mut w.world, c);
 }
 

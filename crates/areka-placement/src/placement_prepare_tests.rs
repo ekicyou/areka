@@ -1,3 +1,4 @@
+use areka_emo_present::DisplayZoom;
 use std::fs;
 
 use areka_emo_compose::ScaleRatio;
@@ -744,6 +745,7 @@ fn prepare_stamps_measure_dpi_onto_balloon_offset_base() {
                     OffsetBase {
                         offset: p.balloon_offset,
                         dpi: Some(DPI::from_dpi(expected_dpi as u16, expected_dpi as u16)),
+                        zoom: DisplayZoom::FULL,
                     },
                     "scope {} の基準対＝(配置式の既定 offset, 採寸 DPI)（primary_dpi={primary_dpi:?}）",
                     p.scope

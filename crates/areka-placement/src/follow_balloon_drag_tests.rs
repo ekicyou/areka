@@ -1,4 +1,5 @@
 use crate::follow::OffsetBase;
+use areka_emo_present::DisplayZoom;
 use bevy_ecs::prelude::*;
 use wintf::ecs::pointer::Phase;
 use wintf::ecs::window::drain_window_pos_commands;
@@ -89,7 +90,8 @@ fn on_balloon_drag_updates_offset_and_char_window_is_unmoved() {
         world.get::<BalloonFollow>(char_w).unwrap().base(),
         OffsetBase {
             offset: derived,
-            dpi: Some(char_dpi)
+            dpi: Some(char_dpi),
+            zoom: DisplayZoom::FULL
         },
         "ドラッグ確立点が基準対（値・係留 DPI）を更新していない"
     );
@@ -358,7 +360,8 @@ fn on_balloon_drag_without_display_dpi_establishes_unpinned_base_and_warns() {
         follow.base(),
         OffsetBase {
             offset: derived,
-            dpi: None
+            dpi: None,
+            zoom: DisplayZoom::FULL
         },
         "未係留で確立していない（基準 DPI を発明した／基準を焼き直していない）"
     );
@@ -454,7 +457,8 @@ fn releasing_at_a_position_past_the_last_drag_reestablishes_the_follow_from_the_
         follow.base(),
         OffsetBase {
             offset: saved,
-            dpi: Some(char_dpi)
+            dpi: Some(char_dpi),
+            zoom: DisplayZoom::FULL
         },
         "出し直した基準がキャラ窓の表示 DPI へ係留されていない"
     );

@@ -14,10 +14,11 @@ use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, save_scope};
 use bevy_ecs::prelude::*;
+use wintf::ecs::DPI;
 
 use super::*;
 use crate::display_scaling::{DisplayScaling, StandardSizes};
-use crate::follow::MonitorSnapshot;
+use crate::follow::{MonitorSnapshot, OffsetBase};
 use crate::persist::{char_pos_entries, load_restored_state, restore_and_judge};
 use crate::resolver::{PointPx, SizePx};
 use crate::sample_test_support::{
@@ -249,4 +250,25 @@ fn restored_characters_keep_bottom_center_or_top_left_at_dpi_96() {
 #[test]
 fn restored_characters_keep_bottom_center_or_top_left_at_dpi_144() {
     check_restored_positions(144, ScaleRatio::new(9, 4).unwrap());
+}
+
+#[test]
+fn the_standard_offset_base_carries_the_remembered_zoom() {
+    with_com_initialized(|| {
+        let temp = unique_temp_dir("prepare-scaling-offset-base");
+        let (root, balloon) = ghost(temp.path(), remembered_150());
+        let prepared = prepare(&root, &balloon, 144);
+        for p in &prepared.placements {
+            assert_eq!(
+                p.balloon_offset_base,
+                OffsetBase {
+                    offset: p.balloon_offset,
+                    dpi: Some(DPI::from_dpi(144, 144)),
+                    zoom: DisplayZoom::new(150).unwrap(),
+                },
+                "scope {}",
+                p.scope
+            );
+        }
+    });
 }

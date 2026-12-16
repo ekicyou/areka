@@ -1,5 +1,6 @@
 //! キーワード由来のバルーン基本位置の一度きりの再導出（[`rederive_keyword_balloon_offset`]）。
 
+use crate::display_scaling::char_window_zoom;
 use bevy_ecs::prelude::*;
 use tracing::{info, warn};
 use wintf::ecs::{DPI, WindowPos};
@@ -140,15 +141,16 @@ pub(super) fn rederive_keyword_balloon_offset(
     // 再導出した基本位置を新しい基準として焼き直す。
     // 追従 Component を借りる前に表示 DPI を読む（同時借用を避ける順序）。
     let current_dpi = world.get::<DPI>(char_window).copied();
+    let zoom = char_window_zoom(world, char_window);
     if let Some(mut f) = world.get_mut::<BalloonFollow>(char_window) {
         match current_dpi {
-            Some(dpi) => f.reestablish(new_offset, dpi),
+            Some(dpi) => f.reestablish(new_offset, dpi, zoom),
             None => {
                 // 表示 DPI を読めない窓。値は確定しているが属する空間が分からないので
                 // 永続値の腕と同じ**未係留**で確立する（最初の観測で値を変えずに係留）。
                 // 基準 DPI を発明すると次の遷移で二重に拡大する。
                 let balloon = f.balloon;
-                *f = BalloonFollow::new(balloon, OffsetBase::unpinned(new_offset));
+                *f = BalloonFollow::new(balloon, OffsetBase::unpinned(new_offset).with_zoom(zoom));
                 // 再導出そのものは**成立している**ので [`KEYWORD_UNRESOLVED_TAG`] は
                 // 使わない（実機サインオフの grep 判定語を汚さない）。
                 warn!(

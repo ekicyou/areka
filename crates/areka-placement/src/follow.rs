@@ -225,6 +225,9 @@ mod offset_residual_tests;
 #[path = "follow_offset_space_tests.rs"]
 mod offset_space_tests;
 #[cfg(test)]
+#[path = "follow_offset_zoom_tests.rs"]
+mod offset_zoom_tests;
+#[cfg(test)]
 #[path = "follow_other_chars_tests.rs"]
 mod other_chars_tests;
 #[cfg(test)]

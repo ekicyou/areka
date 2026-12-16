@@ -13,6 +13,7 @@
 //! 判断分岐の網羅そのものは兄弟ファイル `follow_offset_space_tests.rs` が持つ。
 //! ここを分けているのは 1,000 行制限に収めるためである。
 
+use areka_emo_present::DisplayZoom;
 use wintf::ecs::DPI;
 
 use super::test_support::{dpi, k_axis};
@@ -77,9 +78,14 @@ fn center_alignment_residual_stays_within_d8_bound() {
                             let base = OffsetBase {
                                 offset: PointPx { x: before, y: 0 },
                                 dpi: Some(DPI::from_dpi(d0 as u16, d0 as u16)),
+                                zoom: DisplayZoom::FULL,
                             };
                             let OffsetRescale::Rescaled { offset, saturated } =
-                                rescale_follow_offset(base, DPI::from_dpi(d1 as u16, d1 as u16))
+                                rescale_follow_offset(
+                                    &base,
+                                    DPI::from_dpi(d1 as u16, d1 as u16),
+                                    DisplayZoom::FULL,
+                                )
                             else {
                                 panic!("{d0} → {d1}: 追随の腕に入らなかった");
                             };
@@ -109,11 +115,13 @@ fn center_alignment_residual_worst_case_is_pinned_verbatim() {
     assert_eq!((before, after), (-244, -490));
     assert_eq!(
         rescale_follow_offset(
-            OffsetBase {
+            &OffsetBase {
                 offset: PointPx { x: before, y: 0 },
                 dpi: Some(dpi(96)),
+                zoom: DisplayZoom::FULL,
             },
-            dpi(192)
+            dpi(192),
+            DisplayZoom::FULL
         ),
         OffsetRescale::Rescaled {
             offset: PointPx { x: -488, y: 0 },

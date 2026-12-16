@@ -86,7 +86,7 @@
   - _Dispatch: standard — 準備から窓を作る所までの配線_
   - _Requirements: 4.1, 6.2, 6.10, 8.3_
 
-- [ ] 3.4 ずれの基準に表示倍率を持たせ、比を描く倍率の比にする
+- [x] 3.4 ずれの基準に表示倍率を持たせ、比を描く倍率の比にする
   - ずれの基準の型に、測ったときの表示倍率（覚えた％）を足す。付け直しの比は、縦と横それぞれで「今の描く倍率 ÷ 基準の描く倍率」にする。基準の DPI が無いときは今の DPI を使い、表示倍率の違いだけを掛け、刻む DPI とそのずれの両方を返す
   - 「基準」と「今のずれ」の 2 つからバルーンの追従を作る口を足す。ずれの基準を確立する所（ドラッグ・言葉で決めた位置の解き直し・台本の置き直し・標準の位置）は、席の表示倍率を添える
   - 付け直しの系は、今の DPI と今の表示倍率の 2 つで計算し、ずれの値が変わったら、窓の大きさが変わらなくてもバルーンを寄せる
@@ -266,3 +266,4 @@
 - 3.1: 既定の `DisplayScaling` を据えるのは `ensure_first_seat`・`add_seat_for_test`・`seat_slot_for_test`。`GhostSeatIndex::allocate` を直に呼ぶ 25 ほどのテストは据えていない。本番の読み手（`seat_display_scaling`）がその道に入ったら、`display_scaling_missing` の error が出ないよう据える。`load_display_scaling` は呼び手が無い間 `pub`（設計は `pub(crate)`）。3.3 で呼び手が入ったら `pub(crate)` に戻す。
 - 3.2: スコープの倍率の組は `areka_placement::scope_scaling(window_dpi, AuthorDpi, ScopeZooms)`（中で `derive_scale`）。主モニタの DPI は `measure_dpi`（0 は `error!` で 96）。今の本番の呼び手は `ScopeZooms::FULL` を返す閉包を渡している（3.3・3.8 で席の値に替える）。`reseed.rs` の `resolve_scopes` はまだ自前の `ScaleRatio::new(dpi_x, author)` を持つ（3.6 で共通の関数へ）。`measure_scope_in_tables`（後から足すスコープ）はまだ単一の倍率で元の大きさを返さない（3.8）。
 - 3.3: 起動の席と窓には `DisplayScalingSeed` で `DisplayScaling`・`NativeExtent`・`StandardSizes` が据わる。`resize_hidden` の `NativeExtent` 無しは、後から足す窓に 3.8 で据えるまで `debug!` のまま。3.8 で `error!` に上げる。`areka` は bin だけのクレートなので `cargo test -p areka --lib` は使えない（`cargo test -p areka`）。
+- 3.4: `OffsetBase.zoom` を刻むのは今、ドラッグ・言葉の位置の解き直し・台本の置き直し・起動の標準の位置。残りは `persist.rs` の `unpinned(saved)`（3.5 で覚えた％と `BalloonFollow::placed`）、`reseed.rs` の `BalloonFollow::new`（3.6）、後から足す窓（3.8）で、それぞれ `with_zoom` を足す。付け直しの比は `offset_space.rs` の `draw_ratio`（`derive_scale` の比）。
