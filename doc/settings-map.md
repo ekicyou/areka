@@ -76,7 +76,7 @@ areka の設定画面に、どの項目をどのページのどの見出しに�
 | P15 | あなたのこと（名前・呼ばれ方・誕生日・性別） | 会話 › あなたのこと | areka 全体 | 3 | まだ無い | 無い。ゴーストが答える利用者の呼び名を読むだけ | 手段なし |
 | P16 | 起動するゴースト（前回と同じ・おまかせ・毎回選ぶ） | 起動と常駐 › 起動するとき | areka 全体 | 3 | まだ無い | 在る。ふだんは前回と同じゴーストで起動し、おまかせは起動オプションで選べる。毎回選ぶ働きは無い | 起動オプション `--random`（`--ghost` で名指しもできる） |
 | P17 | 起動したときはほかの窓の後ろに出す | 起動と常駐 › 起動するとき | areka 全体 | 3 | まだ無い | 無い | 手段なし |
-| P18 | 交代モード | 起動と常駐 › ゴーストの出し方 | areka 全体 | 3 | まだ無い | 在る。入り切りは areka 全体で覚え、次の起動でも効く | 右クリックメニューの「交代モード」 |
+| P18 | 交代モード | 起動と常駐 › ゴーストの出し方 | areka 全体 | 3 | まだ無い | 在る（`resident-ghost-rotation`）。入り切りは areka 全体で覚え、次の起動でも効く | 右クリックメニューの「交代モード」 |
 | P19 | 全画面のアプリを使う間は隠す | 起動と常駐 › ほかのアプリを使う間 | areka 全体 | 3 | まだ無い | 無い。作る spec もまだ無い。`tasktray-minimize` は最小化を作るが、全画面のアプリを見て隠す働きは範囲の外に置く | 手段なし |
 | P20 | すべての仮想デスクトップに出す | 起動と常駐 › ほかのアプリを使う間 | areka 全体 | 3 | まだ無い | 無い。仮想デスクトップを扱う働きが無い | 手段なし |
 | P21 | 起動したときにゴーストを自動で更新する | 更新 › ゴーストの更新 | areka 全体 | 3 | まだ無い | 無い。手で行う更新（右クリックメニューと台本の指示）だけが在る | 手段なし |
@@ -231,7 +231,49 @@ areka の設定画面に、どの項目をどのページのどの見出しに�
 
 ### 7.4 areka だけの項目と 5 つの出どころ
 
+SSP に無い areka だけの項目のうち、画面に置くもの（P18・P24〜P30）は 7.2 の行で扱う。ここには、置かない項目の行と、areka だけの項目を探した 5 つの出どころを書く。
+
+| 番号 | 名前 | 扱い | 理由 | 今の変え方 | 働きの持ち主 |
+|---|---|---|---|---|---|
+| N65 | 開発用のエイリアス（`areka.alias.ghost`・`areka.alias.balloon`・`areka.alias.shell`） | 持たない | ゴーストの作者が作業中のフォルダをそのまま動かすための仕組み。登録は `set_property` で書くか環境変数で渡し、画面にもメニューにも置かない、という決めごと | 環境変数 `AREKA_ALIAS_GHOST`・`AREKA_ALIAS_BALLOON`・`AREKA_ALIAS_SHELL`、MCP の `set_property` | `dev-folder-alias` |
+
+**5 つの出どころ**
+
+| 出どころ | 調べたもの | 載せた行 | 数 |
+|---|---|---|---|
+| ⑴ 右クリックメニューの今の項目 | 今の 15 項目（ゴースト・他のゴーストを呼ぶ・交代モード・シェル・バルーン・シェル位置初期化・バルーン位置初期化・ネットワーク更新・インストール…・置き場を追加…・置き場を先頭へ・置き場を外す・説明書・終了・すべて終了）。値を決めるのは交代モードと置き場の 3 項目で、ほかは今すぐ行う操作か、7.1 のとおり数えない選ぶ操作 | P18・N19 | 2 |
+| ⑵ 製品が読む環境変数 | 本番のソース（範囲は 7.5 に書く）が名前を決めて読む環境変数 | P24（`AREKA_MCP_PORT`）・P26（`AREKA_ANIMATED_IMAGE_MAX_FRAMES`）・P27（`AREKA_ANIMATED_IMAGE_MAX_PIXELS`）・P28（`AREKA_ANIMATED_IMAGE_MAX_TOTAL_PIXELS`）・N19（`AREKA_ROOT`）・N65（エイリアスの 3 つ） | 6 |
+| ⑶ `set_property` で書ける覚える値 | MCP の `set_property` で書けて、次の起動でも効く鍵。areka が読む覚える値の鍵はふつう名前では書けず、例外はエイリアスの 3 つだけ | N65 | 1 |
+| ⑷ 未完了の spec | brief のうち、設定画面を待つものと、利用者が変える値を足すもの | P01・P02（`shell-balloon-scale-setting`）・P09（`menu-thumbnail-preview`）・P25（`areka-usage-stats`）・P29（`log-file-retention`）・P30（`sound-canon-tags` が範囲の外に置いた音量）。P06 と P24 は働きの持ち主（`sound-canon-tags`・`sstp-receive`）だけを書く | 6 |
+| ⑸ 起動オプション | `dist/README.txt` に載っているすべての起動オプション | P16（`--random`）・P24（`--sstp-listen`） | 2 |
+
+⑷ で調べて載せる項目が 0 件だった spec:
+
+- `script-impact-tiers`・`fullscreen-consent`・`start-menu-entry`・`tasktray-minimize`: 0 件。
+- `shell-multi-compose`・`play-package` の窓の形と、`ghost-material-metadata` の役者の差し替え: 0 件。どれも演劇の窓の中で行う操作で、選んだ結果を areka が覚えるだけ。
+
+**置き場の並び（N19）**: 今の変え方は、右クリックメニューの「置き場を追加…」「置き場を先頭へ」「置き場を外す」と、環境変数 `AREKA_ROOT`。`AREKA_ROOT` で渡して起動したときは、メニューの 3 項目は選べない。働きの持ち主は `areka-P0-baseware-root-list`。
+
+**演劇の窓の全画面**: 項目の一覧に載せない。全画面は、窓そのものの操作（通常の窓と全画面の切り替え）で、台本の指示はいつも許可する。そのため利用者の決める値が無い。
+
 ### 7.5 載せなかった環境変数と起動オプション
+
+**引き直した範囲**
+
+- 環境変数は、本番のソースが名前を決めて読むものを引いた。本番のソースは、配る実行ファイル（`areka.exe`・`areka-mcp-bridge.exe`・CPU ごとに 3 つある `areka-shiori-host`）とそれらがふだん使う `crates/` のクレートの、テストでないコードとする。テストのファイル・`#[cfg(test)]` の中・`examples/`・ビルドのときだけ動く `build.rs`、テストと道具のためのクレート（`log-capture-kit`・`real-run-kit`・`sample-ghost-kit`・`ukadoc-survey`・`areka-impl-watch`・`areka-shiori-testdll` ほか）は外した。説明書の場所に書かれた `%名前%` を展開する読み取りは、決まった名前を持たないので数えない。
+- 起動オプションは、`dist/README.txt` に載っているものをすべて引いた。短い形（`/o`・`/r`・`/g`・`/i`・`-i`・`/?`）は長い形と同じものとして数えない。
+
+**載せなかったものと理由**
+
+| 理由 | 名前 |
+|---|---|
+| 設定を読むより先に効くので、画面から変えられない | `AREKA_USER_ROOT`・`AREKA_PROFILE_DIR`・`LOCALAPPDATA`（Windows の変数で、利用者ごとの置き場の場所を決める）・`--option readonly`・`--option nobootcheck`・`--option dontloadmodule` |
+| 開発と検査のためだけのもの | `AREKA_APP_SMOKE_EXIT_MS`・`AREKA_CHOICE_HOVER_INJECT`・`AREKA_NO_ALERT`・`AREKA_REACTOR_RUNTIME`・`AREKA_REACTOR_TRIAL`・`WINTF_CROSSHAIR`・`AREKA_PERF_THREAD_REPORT_SEC`・`AREKA_TICK_GATE`・`RUST_LOG`・`AREKA_SHIORI_REQUEST_TIMEOUT_MS`・`AREKA_BALLOON_TIMEOUT_MS`・`--offline-dump`・`--dump-shell`・`--dump-scope`・`--dump-surface-list`・`--dump-output-dir`・`--dump-output-prefix`・`--dump-error-log`・`--dump-bind`・`--dump-surface-option`・`--dump-animation` |
+| 親のプログラムから補助のプログラムへ値を渡すためのもの | `AREKA_SHIORI_PARENT_HWND`・`AREKA_SHIORI_LOAD_DIR`・`AREKA_SHIORI_NAME` |
+| 1 回の起動だけの操作で、覚える値が無い | `--ghost`・位置の引数（ゴーストとバルーン）・`--install`・`--option callghost`・`--option deletesource`・`--help` |
+| 受け取るが、今の areka では何も変わらない | `--option` の `bootunlock`・`standalone`・`layered`・`region`・`dpiaware`・`kiosk`、`--fmo-name`・`--ssf`・`--windowmode` |
+
+`AREKA_BALLOON_TIMEOUT_MS` は、閉じるのを確かめる検査のために置いたもので、値の意味は P12 の「話し終えてから閉じるまでの時間」と同じ。4 節の P12 の行に、今の変え方として書いてある。
 
 ### 7.6 数
 
