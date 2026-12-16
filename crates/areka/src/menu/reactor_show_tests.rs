@@ -15,7 +15,7 @@ use tracing::Level;
 use super::*;
 use crate::menu::captions::CaptionMap;
 use crate::menu::plan::{self, MenuPlan, PlanEntry};
-use crate::menu::trigger::{InFlightGuard, MenuRequest};
+use crate::menu::trigger::{InFlightGuard, MenuOrigin, MenuRequest};
 use crate::menu::{Frame, ItemBody, MenuItem, desk, use_spawn_win32_for_test};
 
 #[test]
@@ -147,9 +147,11 @@ pub(super) fn ready(world: &mut World, called: &Rc<Cell<bool>>) -> ReadyMenu {
     ReadyMenu {
         request: MenuRequest {
             scope: 1,
-            entity,
             seat: GhostSeatId::FIRST,
-            hwnd: fake_hwnd(),
+            origin: MenuOrigin::Window {
+                entity,
+                hwnd: fake_hwnd(),
+            },
             screen_pos: (1030, 2040),
         },
         plan: plan_of(called),

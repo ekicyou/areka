@@ -15,7 +15,7 @@ use std::rc::{Rc, Weak};
 use std::time::Instant;
 
 use areka_actor::ReplyReceiver;
-use bevy_ecs::prelude::{Entity, World};
+use bevy_ecs::prelude::{Entity, With, World};
 use wintf::ecs::WindowHandle;
 use wintf::ecs::drag::snapshot_drag_state;
 use wintf::ecs::pointer::{Phase, PointerState};
@@ -24,25 +24,77 @@ use wintf::ecs::world::{EcsWorld, EcsWorldSelfRef, TickWaker};
 use areka_input::seat_route::seat_wiring;
 use areka_input::{MouseWiring, PendingDoubleClick, char_scope};
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_scope};
+use areka_placement::seat_windows::seat_windows_epoch;
 
 use crate::bindings::HWND;
+use crate::taskbar_button::TaskbarButtonWindow;
 
 use super::captions::{self, QUERY_TIMEOUT, QueryFailure, QueryReply, Visibility};
 use super::plan::{self, MenuPlan};
 use super::{Frame, MenuAction, MenuContext, MenuDesk, MenuItem, MenuWiring, desk, win32};
 
+/// メニューの開き元。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MenuOrigin {
+    /// キャラクターの窓（操作した窓の entity と、メニューの持ち主にする窓ハンドル）。
+    Window { entity: Entity, hwnd: HWND },
+    /// 通知領域のアイコン（開いた時の窓の組の世代）。
+    #[cfg_attr(not(test), expect(dead_code))]
+    TrayIcon { windows_epoch: u64 },
+}
+
 /// メニューを 1 枚出すための要求（右ボタンを離した時点の材料）。
 pub(crate) struct MenuRequest {
     /// 操作した窓のスコープ番号（本体側 0・相方側 1）。
     pub scope: u32,
-    /// 操作した窓の entity。表示の直前に窓がまだ在るか確かめるのに使う。
-    pub entity: Entity,
-    /// 操作した窓の席（窓が消えた後も預かりの右ダブルクリックを取り出せるよう控える）。
+    /// 開き元の席（窓が消えた後も預かりの右ダブルクリックを取り出せるよう控える）。
     pub seat: GhostSeatId,
-    /// メニューの持ち主にする窓ハンドル（メニュー用の窓は作らない）。
-    pub hwnd: HWND,
+    /// 開き元。
+    pub origin: MenuOrigin,
     /// メニューを出す画面座標。
     pub screen_pos: (i32, i32),
+}
+
+impl MenuRequest {
+    /// 開き元のゴーストがまだ同じか。
+    ///
+    /// アイコンの開き元は窓の見え方では死なない。世代はゴーストの終わり・切り替え・終了でだけ進む。
+    pub(crate) fn alive(&self, world: &World) -> bool {
+        match self.origin {
+            MenuOrigin::Window { entity, .. } => world.get::<WindowHandle>(entity).is_some(),
+            MenuOrigin::TrayIcon { windows_epoch } => {
+                seat_windows_epoch(world, self.seat) == Some(windows_epoch)
+            }
+        }
+    }
+
+    /// Windows の標準のメニューの持ち主の窓。アイコンからはタスクバーのボタンの窓。
+    pub(crate) fn owner(&self, world: &mut World) -> Option<HWND> {
+        match self.origin {
+            MenuOrigin::Window { hwnd, .. } => Some(hwnd),
+            MenuOrigin::TrayIcon { .. } => world
+                .query_filtered::<&WindowHandle, With<TaskbarButtonWindow>>()
+                .iter(world)
+                .next()
+                .map(|handle| crate::handle_from_raw(handle.as_raw())),
+        }
+    }
+
+    /// 開き元の窓の entity（アイコンなら無し）。
+    pub(crate) fn window_entity(&self) -> Option<Entity> {
+        match self.origin {
+            MenuOrigin::Window { entity, .. } => Some(entity),
+            MenuOrigin::TrayIcon { .. } => None,
+        }
+    }
+
+    /// 記録の欄。窓なら無し（今の行を変えない）。
+    pub(crate) fn origin_field(&self) -> Option<&'static str> {
+        match self.origin {
+            MenuOrigin::Window { .. } => None,
+            MenuOrigin::TrayIcon { .. } => Some("tray_icon"),
+        }
+    }
 }
 
 /// 表示が 1 枚だけであることを保つ旗の持ち主。
@@ -255,9 +307,8 @@ fn handle_release(world: &mut World, entity: Entity, state: &PointerState, now: 
 
     let request = MenuRequest {
         scope,
-        entity,
         seat,
-        hwnd,
+        origin: MenuOrigin::Window { entity, hwnd },
         screen_pos,
     };
     world.non_send_mut::<MenuDesk>().pending = Some(PendingQuery::new(
@@ -314,6 +365,15 @@ pub(crate) fn poll_menu_query(world: &mut World) {
 /// 実行器へ載せたタスクが最初に進むのは tick が返って借用が解けた後である。
 /// 外側の World への弱い参照は、wintf が起動時に入れる [`EcsWorldSelfRef`] から複製する。
 pub(crate) fn spawn_win32(world: &mut World, ready: ReadyMenu) {
+    let Some(owner) = ready.request.owner(world) else {
+        tracing::error!(
+            event = "menu_display_failed",
+            scope = ready.request.scope,
+            origin = ready.request.origin_field(),
+            "[menu] no owner window for the Win32 menu: the request is dropped"
+        );
+        return;
+    };
     let Some(outer) = world
         .get_non_send::<EcsWorldSelfRef>()
         .map(|self_ref| self_ref.0.clone())
@@ -332,7 +392,7 @@ pub(crate) fn spawn_win32(world: &mut World, ready: ReadyMenu) {
     } = ready;
     // 返ってくる取っ手は捨ててよい（捨ててもタスクは最後まで進む）。
     drop(wintf::executor::spawn_local(show_task(
-        outer, request, plan, guard,
+        outer, request, owner, plan, guard,
     )));
 }
 
@@ -357,11 +417,12 @@ fn poll_once(world: &mut World, now: Instant) -> Option<ReadyMenu> {
     // 返事を待っている間に届いた右ダブルクリック（2 度目の押下）もここで拾われる。
     let deferred = take_deferred_double_click(world, request.seat);
 
-    if world.get::<WindowHandle>(request.entity).is_none() {
+    if !request.alive(world) {
         tracing::debug!(
             event = "menu_window_gone_while_waiting",
             scope = request.scope,
-            entity = ?request.entity,
+            origin = request.origin_field(),
+            entity = request.window_entity().map(tracing::field::debug),
             "[menu] window gone while waiting for the reply: the request is dropped"
         );
         return None;
@@ -419,6 +480,7 @@ pub(crate) type ShowResult = std::result::Result<Option<u32>, win32::ShowError>;
 async fn show_task(
     outer: Weak<RefCell<EcsWorld>>,
     request: MenuRequest,
+    owner: HWND,
     plan: MenuPlan,
     guard: InFlightGuard,
 ) {
@@ -427,7 +489,7 @@ async fn show_task(
         plan,
         guard,
     };
-    run_show(&outer, ready, win32::show);
+    run_show(&outer, ready, owner, win32::show);
 }
 
 /// メニュー 1 枚分の仕事: 表示（[`display`]）→ 後始末と動作（[`finish`]）。表示の関数は引数で
@@ -438,6 +500,7 @@ async fn show_task(
 fn run_show(
     outer: &Weak<RefCell<EcsWorld>>,
     ready: ReadyMenu,
+    owner: HWND,
     show: impl FnOnce(HWND, (i32, i32), &MenuPlan) -> ShowResult,
 ) {
     let ReadyMenu {
@@ -446,7 +509,7 @@ fn run_show(
         guard: _guard,
     } = ready;
     let _hold = areka_input::hold::engage();
-    let outcome = display(&request, &plan, show);
+    let outcome = display(&request, owner, &plan, show);
     finish(outer, &request, &plan, outcome);
 }
 
@@ -458,11 +521,12 @@ fn run_show(
 /// メニューが出ているかどうかが分からない。表示に失敗したときは、この行の後に失敗の行が続く。
 fn display(
     request: &MenuRequest,
+    owner: HWND,
     plan: &MenuPlan,
     show: impl FnOnce(HWND, (i32, i32), &MenuPlan) -> ShowResult,
 ) -> ShowResult {
-    log_shown(request.scope, plan.item_count(), Via::Win32);
-    show(request.hwnd, request.screen_pos, plan)
+    log_shown(request, plan.item_count(), Via::Win32);
+    show(owner, request.screen_pos, plan)
 }
 
 /// メニューの出し方。
@@ -482,10 +546,11 @@ impl Via {
 }
 
 /// メニューを出したことを記録する。
-pub(crate) fn log_shown(scope: u32, items: usize, via: Via) {
+pub(crate) fn log_shown(request: &MenuRequest, items: usize, via: Via) {
     tracing::info!(
         event = "menu_shown",
-        scope = scope,
+        scope = request.scope,
+        origin = request.origin_field(),
         items = items,
         via = via.as_str(),
         "[menu] shown"
@@ -516,7 +581,7 @@ fn finish(
     outcome: ShowResult,
 ) {
     let scope = request.scope;
-    let selected = record_result(scope, plan, outcome);
+    let selected = record_result(request, plan, outcome);
     let Some(outer) = outer.upgrade() else {
         return world_unavailable(scope, "world dropped");
     };
@@ -528,15 +593,17 @@ fn finish(
 
 /// 閉じた結果を記録し、選ばれた項目の動作を引き当てる。
 pub(crate) fn record_result(
-    scope: u32,
+    request: &MenuRequest,
     plan: &MenuPlan,
     outcome: ShowResult,
 ) -> Option<(u32, MenuAction)> {
+    let (scope, origin) = (request.scope, request.origin_field());
     match outcome {
         Err(win32::ShowError::Build(error)) => {
             tracing::error!(
                 event = "menu_build_failed",
                 scope = scope,
+                origin = origin,
                 error = %error,
                 hresult = format_args!("{:#010X}", error.code().0),
                 "[menu] building the menu failed"
@@ -547,6 +614,7 @@ pub(crate) fn record_result(
             tracing::error!(
                 event = "menu_display_failed",
                 scope = scope,
+                origin = origin,
                 error = %error,
                 hresult = format_args!("{:#010X}", error.code().0),
                 "[menu] TrackPopupMenuEx failed"
@@ -554,7 +622,12 @@ pub(crate) fn record_result(
             None
         }
         Ok(None) => {
-            tracing::debug!(event = "menu_dismissed", scope = scope, "[menu] dismissed");
+            tracing::debug!(
+                event = "menu_dismissed",
+                scope = scope,
+                origin = origin,
+                "[menu] dismissed"
+            );
             None
         }
         Ok(Some(id)) => match plan.action(id) {
@@ -562,6 +635,7 @@ pub(crate) fn record_result(
                 tracing::info!(
                     event = "menu_selected",
                     scope = scope,
+                    origin = origin,
                     frame = ?frame,
                     id = id,
                     "[menu] selected"
@@ -595,10 +669,11 @@ pub(crate) fn act(world: &mut World, request: &MenuRequest, selected: Option<(u3
     let Some((id, action)) = selected else {
         return;
     };
-    if world.get::<WindowHandle>(request.entity).is_none() {
+    if !request.alive(world) {
         tracing::debug!(
             event = "menu_window_gone",
             scope = scope,
+            origin = request.origin_field(),
             id = id,
             "[menu] window gone after menu"
         );
@@ -638,3 +713,7 @@ mod trigger_show_tests;
 #[cfg(test)]
 #[path = "trigger_wired_tests.rs"]
 mod trigger_wired_tests;
+
+#[cfg(test)]
+#[path = "trigger_origin_tests.rs"]
+mod trigger_origin_tests;

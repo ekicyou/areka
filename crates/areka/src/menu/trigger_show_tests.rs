@@ -75,8 +75,10 @@ impl Fixture {
         MenuRequest {
             seat: areka_placement::seat::GhostSeatId::FIRST,
             scope: 1,
-            entity: self.window,
-            hwnd: fake_hwnd(),
+            origin: MenuOrigin::Window {
+                entity: self.window,
+                hwnd: fake_hwnd(),
+            },
             screen_pos: (1030, 2040),
         }
     }
@@ -219,7 +221,7 @@ fn display_logs_shown_once_and_calls_the_os_function_with_the_request() {
     let mut seen = Vec::new();
 
     let (outcome, lines) = capture_lines(LineFormat::LevelFields, || {
-        display(&request, &plan, |hwnd, pos, plan| {
+        display(&request, fake_hwnd(), &plan, |hwnd, pos, plan| {
             seen.push((hwnd, pos, plan.item_count()));
             Ok(Some(2))
         })
@@ -238,9 +240,12 @@ fn display_logs_shown_once_and_calls_the_os_function_with_the_request() {
 /// 「出した」の行は出し方の欄に WinUI3 と Win32 を書き分ける。
 #[test]
 fn log_shown_names_how_the_menu_was_shown() {
+    let f = fixture();
+    let (mut first, second) = (f.request(), f.request());
+    first.scope = 0;
     let (_, lines) = capture_lines(LineFormat::LevelFields, || {
-        log_shown(0, 3, Via::WinUi3);
-        log_shown(1, 2, Via::Win32);
+        log_shown(&first, 3, Via::WinUi3);
+        log_shown(&second, 2, Via::Win32);
     });
     let shown = menu_lines(&lines, "INFO");
     assert_eq!(shown.len(), 2, "{lines:?}");
@@ -269,7 +274,7 @@ fn the_input_hold_is_engaged_during_display_and_released_after() {
         );
         let mut held_in_show = None;
 
-        run_show(&f.weak(), f.ready(), |_, _, _| {
+        run_show(&f.weak(), f.ready(), fake_hwnd(), |_, _, _| {
             held_in_show = Some(areka_input::hold::is_held());
             outcome()
         });
@@ -289,7 +294,7 @@ fn the_input_hold_is_released_when_the_outer_world_is_gone() {
     let (ready, weak) = (f.ready(), f.weak());
     drop(f.outer);
 
-    run_show(&weak, ready, |_, _, _| {
+    run_show(&weak, ready, fake_hwnd(), |_, _, _| {
         assert!(areka_input::hold::is_held());
         Ok(Some(2))
     });
@@ -487,7 +492,7 @@ fn the_in_flight_flag_covers_display_and_action_and_always_lowers() {
         assert!(f.flag.get(), "{name}: 準備ができた時点で印は立っている");
         let mut shows = 0;
 
-        run_show(&f.weak(), ready, |_, _, _| {
+        run_show(&f.weak(), ready, fake_hwnd(), |_, _, _| {
             shows += 1;
             assert!(f.flag.get(), "{name}: 表示の間も印は立っている");
             assert!(
@@ -518,7 +523,7 @@ fn the_in_flight_flag_lowers_when_the_outer_world_is_gone() {
     } = f;
     drop(outer);
 
-    run_show(&weak, ready, |_, _, _| Ok(Some(2)));
+    run_show(&weak, ready, fake_hwnd(), |_, _, _| Ok(Some(2)));
 
     assert!(!flag.get());
     assert!(calls.borrow().is_empty());
@@ -531,7 +536,7 @@ fn a_failed_display_logs_shown_then_the_error() {
     let (ready, weak) = (f.ready(), f.weak());
 
     let (_, lines) = capture_lines(LineFormat::LevelFields, || {
-        run_show(&weak, ready, |_, _, _| access_denied())
+        run_show(&weak, ready, fake_hwnd(), |_, _, _| access_denied())
     });
 
     let menu: Vec<&String> = lines.iter().filter(|l| l.contains("[menu]")).collect();
@@ -554,7 +559,7 @@ fn a_show_task_dropped_before_it_runs_lowers_the_flag() {
         guard,
     } = f.ready();
 
-    let task = show_task(f.weak(), request, plan, guard);
+    let task = show_task(f.weak(), request, fake_hwnd(), plan, guard);
     assert!(f.flag.get());
     drop(task);
 
@@ -584,8 +589,10 @@ fn a_ready_plan_without_the_outer_world_reference_is_dropped_with_one_warning() 
         MenuRequest {
             seat: areka_placement::seat::GhostSeatId::FIRST,
             scope: 1,
-            entity: window,
-            hwnd: fake_hwnd(),
+            origin: MenuOrigin::Window {
+                entity: window,
+                hwnd: fake_hwnd(),
+            },
             screen_pos: (1030, 2040),
         },
         Vec::new(),
