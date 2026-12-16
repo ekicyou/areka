@@ -8,7 +8,6 @@ use areka_sakura::contract::GhostPlace;
 use areka_sakura::talk_path::{self, SearchOrder, Unresolved};
 
 /// `icon` を使えない理由（どれも最後に見た場所つき）。
-#[cfg_attr(not(test), expect(dead_code))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum IconUnusable {
     NotFound { last_tried: PathBuf },
@@ -17,7 +16,6 @@ pub(crate) enum IconUnusable {
 }
 
 /// descript の `icon` を、ゴーストのフォルダの中の在るファイルに解く。
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn resolve(ghost_dir: &Path, written: &str) -> Result<PathBuf, IconUnusable> {
     let place = GhostPlace {
         master: ghost_dir.join("ghost").join("master"),

@@ -128,7 +128,7 @@
   - _Dispatch: standard, effort high — 実機の答えを読んで直すか戻すかを選ぶ_
   - _Requirements: 1.2, 3.4, 3.5, 3.8, 5.5, 9.4, 9.5_
 
-- [ ] 4. 本体の側: ゴーストの絵と席の同期
+- [x] 4. 本体の側: ゴーストの絵と席の同期
 - [x] 4.1 (P) descript から `icon` と `icon.interval` を読む
   - ゴーストのフォルダの descript から 2 つの鍵の値を読む口を、今の descript の読みに足す。空の値は無しとして返す
   - `areka-ghost` の今の隣の試験のファイルに、在る・無い・空・`icon.interval` だけ在る、の試験が緑
@@ -154,7 +154,7 @@
   - _Dispatch: standard — 席の部品から仕事を組む新しい道と代役_
   - _Requirements: 1.1, 1.7, 1.9, 2.1, 2.2, 9.3, 11.1, 11.2, 11.6, 11.11_
 
-- [ ] 4.4 席の増減・入れ直し・終了を拾って同期する
+- [x] 4.4 席の増減・入れ直し・終了を拾って同期する
   - 設計の表のきっかけ（名前か今のゴーストの入れ直し・席の消滅・終了の決まり）の observer を登録し、土台を起こした直後に在る席を起きた順に 1 度だけ全部写す。observer は仕事を積むだけにする
   - `seat_icons_tests.rs` に、席を足す・1 席だけ降ろす・切り替える・読み直す・代わりが起きる・終了が始まる、のそれぞれで代役に届いた仕事が対象の席だけであること／切り替えの間は仕事が出ず前の文言と絵が残ること／土台より前の席も後の席も写ること／何も変わらない刻みでは仕事が 0 であること／使えない土台では何も起きないこと、の試験が緑
   - `AREKA_REACTOR_RUNTIME=absent` の今の試験が全部緑で、`expect(dead_code)` が `seat_icons`・`icon_image` に残っていない
@@ -280,3 +280,4 @@
 - 2.8: 起こす順は `build_stage`（受ける窓 → 表 → 土台の窓）、畳む順は `close_stage`（アイコンの全消し → 部品と窓 → 終了の頼み）。右クリックの前面の控え（`send_notice` の `hold_foreground`）は試験が無い＝3.2 の実機で見る。受ける窓が残ったまま思わぬ巻き戻りで `teardown` に入るとアイコンが残りうる（設計の範囲の内）。
 - 3.1: 筋書きは `AREKA_REACTOR_TRIAL=tray:<ミリ秒>,<open|release>`。答えは `target\reactor-tray\{open,release}.txt`。`after_stop` は死んだ受ける窓への位置の問いだけで見ている＝3.2 では子の記録の片付けの行か目視と合わせる。
 - 3.2: 答えは `measurements.md`（前面・閉じ方・位置の 3 つとも満たした）。受ける窓に届いても受け持たない知らせ（マウスの移動を除く）を残す記録の語 `tray_callback_dropped`（debug・`callback`・`code`・`uid`）を足した＝完了の文書の段で設計の Monitoring に足す。Windows 11 のインジケーターはキーボードもマウスの知らせで送る（Shift+F10 は右ボタンの押し離しの後に `WM_CONTEXTMENU`、点はアイコンの中ほど／Enter は左ボタンの押し離しの後に左クリック 1 件）＝`receiver.rs` の「Enter は `NIN_KEYSELECT` が 2 回」の注は実機では起きていない（2 回でも同じ結果なので働きは変えない）。走りの子は閉鎖要求で終わらず保険の自動終了で終わる（5.6 で直る）。走りの側の試験の束縛は `NIM_SETFOCUS`・`NOTIFYICONDATAW`・`Shell_NotifyIconW` を外し `VK_DOWN`・`VK_RIGHT` を足した。走りは子の出力を `target\reactor-tray\<走り>-child.log` に残す。
+- 4.4: `smoke_boot_loop_exit` の `fault_direction_*` は i686 の `areka-shiori-testdll-loadu` を先に組まないと前提の検査で落ちる（`cargo build -p areka-shiori-testdll-loadu --target i686-pc-windows-msvc`）。全体テストと 6.3 の前に組む
