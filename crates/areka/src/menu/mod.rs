@@ -19,6 +19,7 @@
 //! [`roots_frame`]（「置き場を追加…」「置き場を外す」枠の供給関数）・
 //! [`reset_pos_frame`]（「シェル位置初期化」枠の供給関数）・
 //! [`reset_balloon_pos_frame`]（「バルーン位置初期化」枠の供給関数）・
+//! [`tray_open`]（通知領域のアイコンの右クリックからメニューを開く入口）・
 //! [`close_all_frame`]（「すべて終了」枠の供給関数）。
 
 pub(crate) mod balloon_frame;
@@ -37,6 +38,7 @@ pub(crate) mod roots_frame;
 pub(crate) mod runtime_guide;
 pub(crate) mod shell_frame;
 pub(crate) mod shortcut;
+pub(crate) mod tray_open;
 pub(crate) mod trigger;
 pub(crate) mod update_frame;
 pub(crate) mod win32;
