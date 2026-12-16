@@ -133,3 +133,10 @@ MCP のエージェントは `sakurascript` と `raise_event` で、正典のタ
 - **優先度の区分**: A（開発者が段の分け方を示した）。**要件定義のモデル**: Opus（`script_restriction.rs` が先例・開く入口は 1 か所）。**分割の案**: 無し。
 - **見つけた穴・古くなった記述**: Current State の `emo2_boot/consumer_ledger.rs` と 10-05 の節の `open_external(kind, target, origin)` は古い（今は `crates/areka-runtime/src/consumer_ledger.rs`・`opener.rs` の `submit`）。「高」の候補の `\![execute,dumpsurface]`・`\![execute,dumpballoon]` は受け手が無い＝表には載せるが止める実物は無い。
 - **v0.2.0 の間の割り込み**: 可（段の表を `areka-session` に置く形なら、`windows` を使うファイルにも `Cargo.toml` にも触れない）。
+
+## `settings-screen-map` の決まり（申し送り）
+
+正本は `doc/settings-map.md`。
+
+- 設定画面に置く項目は 0 件。利用者が覚えさせる値が無く、同意を尋ねる窓は設定画面ではないため。
+- 覚える値を足すことになったら、地図の 5 節の手順で置き場所を決め、地図の行も一緒に足す。
