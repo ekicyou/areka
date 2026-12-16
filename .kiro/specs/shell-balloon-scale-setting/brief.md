@@ -97,3 +97,12 @@
 ## 申し送り（resident-ghost-rotation より）
 - 記憶の鍵の表に `areka.ghost_swap.mode`（`PersistKey::GhostSwapMode`）が入り、ファイルの行は 16 になった。行の数を固定するテスト（`crates/areka-sylphya/src/keytable_tests.rs`・`store/table_rows_tests.rs`）は、鍵を足した後の実際の行で数え直す。
 - 告知の語の一覧（`crates/areka-session/src/alert.rs`）にも同じ形で 1 行が要る。
+
+## `settings-screen-map` の決まり（申し送り）
+
+正本は `doc/settings-map.md`。
+
+- 「表示倍率」（P01）と「バルーンも連携する」（P02）の置き場所は、このゴースト › 大きさ。値の単位はゴーストごと、初めて見える段は 1。
+- シェルごとの値と、全体の既定は持たない。倍率の値はゴーストごとの 1 段だけ。バルーンだけの倍率も持たない。バルーンの大きさは、P02 の連携の入り切りで決める。
+- この spec が値と働きを持つ。画面の項目は `reactor-settings-window` が足す。
+- 食い違い: この brief の冒頭は `sylphya.toml` を手で書くとしている。今の記憶は `sylphya.sqlite` で、手では書けない。画面ができるまでの入口は、本文のとおり MCP の `set_property`。
