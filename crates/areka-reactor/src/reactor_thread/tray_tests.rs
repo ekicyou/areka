@@ -23,14 +23,20 @@ impl Drop for Pic {
     }
 }
 
-/// 通知領域の代役。持っている番号を覚え、書き直しは在るときだけ・登録は無いときだけ通す。
+/// 通知領域の代役。持っている番号を覚え、書き直しと隠すのは在るときだけ・登録は無いときだけ通す。
 #[derive(Default)]
 struct FakeShell {
     journal: Journal,
     present: BTreeSet<u32>,
     refuse: Vec<(ShellOp, u32)>,
+    time_out: Vec<(ShellOp, u32)>,
     unusable: Vec<PathBuf>,
     standard_broken: bool,
+    size: u32,
+    /// 読んだ寸法を読んだ順に。
+    loads: Vec<u32>,
+    timer: bool,
+    arms: usize,
 }
 
 impl IconShell for FakeShell {
@@ -45,16 +51,23 @@ impl IconShell for FakeShell {
             entry.uid,
             entry.message
         ));
+        if self.time_out.contains(&(op, entry.uid)) {
+            return Err(ShellRefusal {
+                error: format!("timed out {}", op.name()),
+                timed_out: true,
+            });
+        }
         let refused = self.refuse.contains(&(op, entry.uid))
             || match op {
                 ShellOp::Add => self.present.contains(&entry.uid),
-                ShellOp::Modify | ShellOp::Delete | ShellOp::SetVersion => {
+                ShellOp::Modify | ShellOp::Delete | ShellOp::SetVersion | ShellOp::Hide => {
                     !self.present.contains(&entry.uid)
                 }
             };
         if refused {
             return Err(ShellRefusal {
                 error: format!("refused {}", op.name()),
+                timed_out: false,
             });
         }
         match op {
@@ -64,16 +77,17 @@ impl IconShell for FakeShell {
             ShellOp::Delete => {
                 self.present.remove(&entry.uid);
             }
-            ShellOp::Modify | ShellOp::SetVersion => {}
+            ShellOp::Modify | ShellOp::SetVersion | ShellOp::Hide => {}
         }
         Ok(())
     }
 
     fn icon_size(&mut self) -> u32 {
-        20
+        self.size
     }
 
-    fn load(&mut self, image: Option<&Path>, _size: u32) -> Result<Pic, String> {
+    fn load(&mut self, image: Option<&Path>, size: u32) -> Result<Pic, String> {
+        self.loads.push(size);
         let broken = match image {
             Some(file) => self.unusable.iter().any(|u| u == file),
             None => self.standard_broken,
@@ -86,10 +100,22 @@ impl IconShell for FakeShell {
             journal: self.journal.clone(),
         })
     }
+
+    fn arm_retry(&mut self) {
+        self.timer = true;
+        self.arms += 1;
+    }
+
+    fn disarm_retry(&mut self) {
+        self.timer = false;
+    }
 }
 
 fn table() -> TrayIcons<FakeShell> {
-    TrayIcons::new(FakeShell::default())
+    TrayIcons::new(FakeShell {
+        size: 20,
+        ..FakeShell::default()
+    })
 }
 
 fn icon(name: &str, image: Option<&str>) -> TrayIcon {
@@ -478,4 +504,354 @@ fn control_characters_are_removed_from_the_tip() {
 fn an_empty_name_still_gives_a_tip() {
     assert_eq!(String::from_utf16(&shown("areka/")).unwrap(), "areka/");
     assert_eq!(tip_units(""), [0; TIP_LEN]);
+}
+
+fn ops(journal: &[String]) -> Vec<String> {
+    journal
+        .iter()
+        .filter(|l| !l.starts_with("drop"))
+        .map(|l| l.split(" msg=").next().unwrap().to_string())
+        .collect()
+}
+
+fn handle(t: &mut TrayIcons<FakeShell>, input: TrayInput) {
+    assert_eq!(t.handle(input), None);
+}
+
+#[test]
+fn only_refused_icons_are_retried_on_a_single_timer_that_stops_when_all_are_back() {
+    let mut t = table();
+    set(&mut t, 10, "a", None);
+    set(&mut t, 11, "b", None);
+    assert!(!t.shell.timer);
+    t.shell.refuse.push((ShellOp::Add, 4));
+    t.shell.refuse.push((ShellOp::Add, 5));
+    set(&mut t, 12, "c", None);
+    set(&mut t, 13, "d", None);
+    assert!(t.shell.timer);
+    assert_eq!(t.shell.arms, 1);
+
+    t.shell.refuse.clear();
+    take_journal(&t);
+    let ((), events) = capture(|| handle(&mut t, TrayInput::RetryDue));
+
+    assert_eq!(
+        ops(&take_journal(&t)),
+        [
+            "modify 4",
+            "add 4",
+            "set_version 4",
+            "modify 5",
+            "add 5",
+            "set_version 5"
+        ]
+    );
+    assert!(!t.shell.timer);
+    let shown = events_named(&events, "tray_icon_shown");
+    assert_eq!(shown.len(), 2, "{events:?}");
+    assert_eq!(shown[0].field("seat"), Some("12"));
+    assert_eq!(shown[0].field_str("why"), Some("retry"));
+    assert_eq!(shown[0].field("attempts"), Some("2"));
+
+    handle(&mut t, TrayInput::RetryDue);
+    assert!(take_journal(&t).is_empty());
+}
+
+#[test]
+fn removing_the_last_refused_icon_stops_the_timer() {
+    let mut t = table();
+    t.shell.refuse.push((ShellOp::Add, 2));
+    set(&mut t, 10, "a", None);
+    assert!(t.shell.timer);
+
+    handle(&mut t, TrayInput::Remove { id: IconId(10) });
+
+    assert!(!t.shell.timer);
+}
+
+#[test]
+fn a_retry_reuses_the_loaded_picture() {
+    let mut t = table();
+    t.shell.unusable.push(PathBuf::from("broken.png"));
+    t.shell.refuse.push((ShellOp::Add, 2));
+    set(&mut t, 10, "emo2", Some("broken.png"));
+    let loads = t.shell.loads.len();
+    take_journal(&t);
+
+    let ((), events) = capture(|| {
+        handle(&mut t, TrayInput::RetryDue);
+        t.shell.refuse.clear();
+        handle(&mut t, TrayInput::RetryDue);
+    });
+
+    assert_eq!(t.shell.loads.len(), loads);
+    assert!(events_named(&events, "tray_icon_image_unusable").is_empty());
+    let journal = take_journal(&t);
+    assert!(
+        journal.iter().all(|l| !l.starts_with("drop")),
+        "{journal:?}"
+    );
+    assert!(
+        journal
+            .iter()
+            .any(|l| l.starts_with("add 2") && l.contains("pic=standard"))
+    );
+    assert!(!t.shell.timer);
+}
+
+#[test]
+fn continued_refusals_warn_once_then_debug_and_recovery_logs_the_attempts() {
+    let mut t = table();
+    t.shell.refuse.push((ShellOp::Add, 2));
+
+    let ((), events) = capture(|| {
+        set(&mut t, 10, "a", None);
+        handle(&mut t, TrayInput::RetryDue);
+        handle(&mut t, TrayInput::RetryDue);
+        t.shell.refuse.clear();
+        handle(&mut t, TrayInput::RetryDue);
+    });
+
+    let refused = events_named(&events, "tray_icon_refused");
+    let levels: Vec<_> = refused.iter().map(|e| e.level).collect();
+    assert_eq!(
+        levels,
+        [
+            tracing::Level::WARN,
+            tracing::Level::DEBUG,
+            tracing::Level::DEBUG
+        ]
+    );
+    let shown = events_named(&events, "tray_icon_shown");
+    assert_eq!(shown.len(), 1, "{events:?}");
+    assert_eq!(shown[0].level, tracing::Level::INFO);
+    assert_eq!(shown[0].field("attempts"), Some("4"));
+    assert_eq!(shown[0].field_str("why"), Some("retry"));
+}
+
+#[test]
+fn a_timed_out_refusal_ends_the_round_and_the_next_round_resumes_after_it() {
+    let mut t = table();
+    for uid in [2, 3, 4] {
+        t.shell.refuse.push((ShellOp::Add, uid));
+    }
+    set(&mut t, 10, "a", None);
+    set(&mut t, 11, "b", None);
+    set(&mut t, 12, "c", None);
+    t.shell.refuse.clear();
+    t.shell.time_out.push((ShellOp::Modify, 3));
+    take_journal(&t);
+    let arms = t.shell.arms;
+
+    handle(&mut t, TrayInput::RetryDue);
+
+    assert_eq!(
+        ops(&take_journal(&t)),
+        ["modify 2", "add 2", "set_version 2", "modify 3"]
+    );
+    assert!(t.shell.timer);
+    assert_eq!(t.shell.arms, arms + 1, "re-armed after the call returned");
+
+    t.shell.time_out.clear();
+    handle(&mut t, TrayInput::RetryDue);
+
+    assert_eq!(
+        ops(&take_journal(&t)),
+        [
+            "modify 4",
+            "add 4",
+            "set_version 4",
+            "modify 3",
+            "add 3",
+            "set_version 3"
+        ]
+    );
+    assert!(!t.shell.timer);
+}
+
+#[test]
+fn an_immediate_refusal_does_not_end_the_round() {
+    let mut t = table();
+    for uid in [2, 3, 4] {
+        t.shell.refuse.push((ShellOp::Add, uid));
+    }
+    set(&mut t, 10, "a", None);
+    set(&mut t, 11, "b", None);
+    set(&mut t, 12, "c", None);
+    t.shell.refuse.retain(|&(_, uid)| uid == 3);
+    take_journal(&t);
+
+    handle(&mut t, TrayInput::RetryDue);
+
+    let journal = ops(&take_journal(&t));
+    assert!(
+        journal.contains(&"set_version 4".to_string()),
+        "{journal:?}"
+    );
+    assert!(t.shell.timer);
+}
+
+#[test]
+fn clearing_stops_after_one_timed_out_removal_and_records_it() {
+    let mut t = table();
+    set(&mut t, 10, "a", None);
+    set(&mut t, 11, "b", None);
+    set(&mut t, 12, "c", None);
+    t.shell.time_out.push((ShellOp::Delete, 3));
+    take_journal(&t);
+
+    let ((), events) = capture(|| handle(&mut t, TrayInput::Clear));
+
+    assert_eq!(ops(&take_journal(&t)), ["delete 2", "delete 3"]);
+    assert!(t.slots.is_empty());
+    assert!(!t.shell.timer);
+    let stopped = events_named(&events, "tray_icons_clear_stopped");
+    assert_eq!(stopped.len(), 1, "{events:?}");
+    assert_eq!(stopped[0].level, tracing::Level::WARN);
+    assert_eq!(stopped[0].field("left"), Some("1"));
+}
+
+#[test]
+fn a_registration_that_timed_out_is_still_deleted() {
+    let mut t = table();
+    t.shell.time_out.push((ShellOp::Add, 2));
+    set(&mut t, 10, "a", None);
+    take_journal(&t);
+
+    handle(&mut t, TrayInput::Remove { id: IconId(10) });
+
+    assert_eq!(ops(&take_journal(&t)), ["delete 2"]);
+}
+
+#[test]
+fn a_shell_restart_restores_every_icon_with_the_current_picture_and_tip() {
+    let mut t = table();
+    t.shell.present.insert(1);
+    handle(&mut t, TrayInput::HideUpstream);
+    set(&mut t, 10, "emo2", Some("old.ico"));
+    set(&mut t, 10, "emily4", Some("new.ico"));
+    set(&mut t, 11, "pasta", None);
+    t.shell.present.clear();
+    take_journal(&t);
+    let loads = t.shell.loads.len();
+
+    let ((), events) = capture(|| handle(&mut t, TrayInput::ShellRestarted));
+
+    let journal = take_journal(&t);
+    assert_eq!(
+        ops(&journal),
+        [
+            "modify 2",
+            "add 2",
+            "set_version 2",
+            "modify 3",
+            "add 3",
+            "set_version 3"
+        ]
+    );
+    assert!(journal.iter().any(|l| l.starts_with("add 2")
+        && l.contains("pic=new.ico")
+        && l.ends_with("tip=areka/emily4")));
+    assert!(journal.iter().any(|l| l.starts_with("add 3")
+        && l.contains("pic=standard")
+        && l.ends_with("tip=areka/pasta")));
+    assert_eq!(t.shell.loads.len(), loads + 2);
+    assert!(!t.shell.present.contains(&1));
+    let shown = events_named(&events, "tray_icon_shown");
+    assert_eq!(shown.len(), 2, "{events:?}");
+    assert_eq!(shown[0].field_str("why"), Some("shell_restarted"));
+    assert!(!t.shell.timer);
+}
+
+#[test]
+fn a_pending_upstream_hide_is_dropped_by_a_shell_restart_and_number_one_is_never_registered() {
+    let mut t = table();
+    handle(&mut t, TrayInput::HideUpstream);
+    assert!(t.shell.timer);
+    set(&mut t, 10, "a", None);
+    t.shell.present.clear();
+    take_journal(&t);
+
+    handle(&mut t, TrayInput::ShellRestarted);
+    handle(&mut t, TrayInput::RetryDue);
+
+    let journal = ops(&take_journal(&t));
+    assert!(journal.iter().all(|l| !l.ends_with(" 1")), "{journal:?}");
+    assert!(journal.contains(&"add 2".to_string()));
+    assert!(!t.shell.timer);
+}
+
+#[test]
+fn the_upstream_hide_is_retried_on_the_same_timer() {
+    let mut t = table();
+    let ((), events) = capture(|| handle(&mut t, TrayInput::HideUpstream));
+    assert_eq!(ops(&take_journal(&t)), ["hide 1"]);
+    assert!(t.shell.timer);
+    let refused = events_named(&events, "tray_icon_refused");
+    assert_eq!(refused.len(), 1, "{events:?}");
+    assert_eq!(refused[0].field("uid"), Some("1"));
+    assert_eq!(refused[0].field_str("op"), Some("hide"));
+
+    t.shell.present.insert(1);
+    handle(&mut t, TrayInput::RetryDue);
+
+    assert_eq!(ops(&take_journal(&t)), ["hide 1"]);
+    assert!(!t.shell.timer);
+}
+
+#[test]
+fn a_size_change_rewrites_in_place_without_registering() {
+    let mut t = table();
+    set(&mut t, 10, "a", None);
+    set(&mut t, 11, "b", None);
+    take_journal(&t);
+    t.shell.size = 30;
+
+    let ((), events) = capture(|| handle(&mut t, TrayInput::ShellRestarted));
+
+    assert_eq!(ops(&take_journal(&t)), ["modify 2", "modify 3"]);
+    assert_eq!(t.shell.loads[t.shell.loads.len() - 2..], [30, 30]);
+    let updated = events_named(&events, "tray_icon_updated");
+    assert_eq!(updated.len(), 2, "{events:?}");
+    assert_eq!(updated[0].field("size"), Some("30"));
+    assert_eq!(updated[0].field_str("why"), Some("shell_restarted"));
+}
+
+#[test]
+fn a_slot_without_any_picture_reloads_on_retry_but_logs_the_unusable_picture_loudly_once() {
+    let mut t = table();
+    t.shell.unusable.push(PathBuf::from("broken.png"));
+    t.shell.standard_broken = true;
+    let ((), first) = capture(|| set(&mut t, 10, "emo2", Some("broken.png")));
+    let loads = t.shell.loads.len();
+
+    let ((), repeats) = capture(|| {
+        handle(&mut t, TrayInput::RetryDue);
+        handle(&mut t, TrayInput::RetryDue);
+    });
+
+    let levels = |events: &[log_capture_kit::CapturedEvent]| {
+        events_named(events, "tray_icon_image_unusable")
+            .iter()
+            .map(|e| e.level)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        levels(&first),
+        [tracing::Level::WARN, tracing::Level::ERROR]
+    );
+    assert_eq!(t.shell.loads.len(), loads + 4);
+    assert_eq!(levels(&repeats), [tracing::Level::DEBUG; 4]);
+    assert!(
+        repeats
+            .iter()
+            .all(|e| e.level != tracing::Level::WARN && e.level != tracing::Level::ERROR),
+        "{repeats:?}"
+    );
+
+    let ((), again) = capture(|| set(&mut t, 10, "emo2", Some("broken.png")));
+    assert_eq!(
+        levels(&again),
+        [tracing::Level::WARN, tracing::Level::ERROR]
+    );
 }

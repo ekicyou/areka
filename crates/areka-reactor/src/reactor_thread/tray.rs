@@ -4,13 +4,14 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::api::{IconId, Notice, ScreenPoint, TrayIcon};
 use crate::bindings::WM_APP;
 
-/// 上流のアイコンは番号 1 を使う。
-const FIRST_UID: u32 = 2;
+/// 上流のアイコンの番号。
+const UPSTREAM_UID: u32 = 1;
+const FIRST_UID: u32 = UPSTREAM_UID + 1;
 /// 上流の知らせの番号は `WM_USER` の側に在るので、`WM_APP` の側だけを配る。
 const FIRST_MESSAGE: u32 = WM_APP as u32 + 1;
 const LAST_MESSAGE: u32 = 0xBFFF;
@@ -28,6 +29,12 @@ pub(crate) enum TrayInput {
         id: IconId,
     },
     Clear,
+    /// 上流のアイコン（番号 1）を隠す。
+    HideUpstream,
+    /// `TaskbarCreated`（エクスプローラーの立ち上げ直し・主モニターの拡大率の変化）。
+    ShellRestarted,
+    /// 試し直しの時計。
+    RetryDue,
     /// 通知領域の知らせ（登録ごとの番号と種類）。
     Callback {
         message: u32,
@@ -51,6 +58,8 @@ pub(crate) enum ShellOp {
     Modify,
     Delete,
     SetVersion,
+    /// 上流のアイコンを `NIS_HIDDEN` にする。
+    Hide,
 }
 
 impl ShellOp {
@@ -60,6 +69,7 @@ impl ShellOp {
             ShellOp::Modify => "modify",
             ShellOp::Delete => "delete",
             ShellOp::SetVersion => "set_version",
+            ShellOp::Hide => "hide",
         }
     }
 }
@@ -78,9 +88,11 @@ pub(crate) struct Entry<'a, P> {
 pub(crate) struct ShellRefusal {
     /// 記録に載せる理由（`GetLastError` の文と番号）。
     pub(crate) error: String,
+    /// エクスプローラーの返事を待ちきれずに断られた（`ERROR_TIMEOUT`）。
+    pub(crate) timed_out: bool,
 }
 
-/// 通知領域・絵の読みの口（試験では代役に替える）。
+/// 通知領域・絵の読み・時計の口（試験では代役に替える）。
 pub(crate) trait IconShell {
     type Picture;
     /// `Shell_NotifyIconW`。
@@ -89,6 +101,9 @@ pub(crate) trait IconShell {
     fn icon_size(&mut self) -> u32;
     /// 絵を一辺 `size` で読む（`None` は標準のアイコン）。
     fn load(&mut self, image: Option<&Path>, size: u32) -> Result<Self::Picture, String>;
+    /// 2 秒の試し直しの時計を置く（置いてあれば数え直す）。
+    fn arm_retry(&mut self);
+    fn disarm_retry(&mut self);
 }
 
 struct Slot<P> {
@@ -97,11 +112,17 @@ struct Slot<P> {
     message: u32,
     picture: Option<P>,
     standard: bool,
-    /// 通知領域が持っている見込み（登録か書き直しが通った）。
+    /// 通知領域が持っている見込み（登録か書き直しが通った・登録が時間切れで断られた）。
     registered: bool,
     versioned: bool,
     /// 当てきれていない（断られた・絵が無い）。
     pending: bool,
+    /// 次に当てる前に絵を読む（中身の変化・寸法の変化・立ち上げ直し）。
+    reload: bool,
+    /// 前の読みで絵が 1 つも作れなかった（次からの記録は `debug`）。
+    unloadable: bool,
+    /// 続けて断られた回数。
+    refusals: u32,
 }
 
 /// 通知領域のアイコンの表。
@@ -110,6 +131,12 @@ pub(crate) struct TrayIcons<S: IconShell> {
     size: u32,
     slots: BTreeMap<IconId, Slot<S::Picture>>,
     next_message: u32,
+    /// 上流のアイコンを隠すのが済んでいない。
+    hide_pending: bool,
+    hide_refusals: u32,
+    retry_armed: bool,
+    /// 前の回が時間切れで終わった番号（次の回はその次から始める）。
+    resume_after: Option<u32>,
 }
 
 impl<S: IconShell> TrayIcons<S> {
@@ -120,29 +147,88 @@ impl<S: IconShell> TrayIcons<S> {
             size,
             slots: BTreeMap::new(),
             next_message: FIRST_MESSAGE,
+            hide_pending: false,
+            hide_refusals: 0,
+            retry_armed: false,
+            resume_after: None,
         }
     }
 
     /// 列の 1 つを行い、主スレッドへ送る知らせが在れば返す。
     pub(crate) fn handle(&mut self, input: TrayInput) -> Option<Notice> {
+        let mut fired = false;
         match input {
             TrayInput::Set { id, icon } => self.set(id, icon),
-            TrayInput::Remove { id } => self.remove(id),
-            TrayInput::Clear => {
-                let ids: Vec<IconId> = self.slots.keys().copied().collect();
-                for id in ids {
-                    self.remove(id);
+            TrayInput::Remove { id } => {
+                self.remove(id);
+            }
+            TrayInput::Clear => self.clear(),
+            TrayInput::HideUpstream => {
+                self.hide_upstream();
+            }
+            TrayInput::ShellRestarted => {
+                // 下ろすのは本当の立ち上げ直しの後に試し直しが終わらなくなるのを避けるため。拡大率の変化の直前に隠すのを断られていると番号 1 が見えたまま残りうる。
+                self.hide_pending = false;
+                self.size = self.shell.icon_size();
+                for slot in self.slots.values_mut() {
+                    slot.pending = true;
+                    slot.reload = true;
                 }
+                self.resume_after = None;
+                self.round("shell_restarted");
+            }
+            TrayInput::RetryDue => {
+                fired = true;
+                self.round("retry");
             }
             TrayInput::Callback { message, click } => return self.callback(message, click),
         }
+        self.sync_timer(fired);
         None
     }
 
+    /// 時計は呼び出しが戻ってから置き直す（遅い呼び出しの間に次の回が溜まらない）。
+    fn sync_timer(&mut self, fired: bool) {
+        let needed = self.hide_pending || self.slots.values().any(|s| s.pending);
+        if needed && (fired || !self.retry_armed) {
+            self.shell.arm_retry();
+            self.retry_armed = true;
+        } else if !needed && self.retry_armed {
+            self.shell.disarm_retry();
+            self.retry_armed = false;
+        }
+    }
+
+    /// 当てきれていないものを番号の順に当てる。時間切れで断られたら、残りは次の回へ回す。
+    fn round(&mut self, why: &'static str) {
+        let mut order: Vec<(u32, Option<IconId>)> = self
+            .slots
+            .iter()
+            .filter(|(_, s)| s.pending)
+            .map(|(&id, s)| (s.uid, Some(id)))
+            .collect();
+        if self.hide_pending {
+            order.push((UPSTREAM_UID, None));
+        }
+        let resume_after = self.resume_after.take();
+        order.sort_by_key(|&(uid, _)| (resume_after.is_some_and(|r| uid <= r), uid));
+        for (uid, id) in order {
+            let timed_out = match id {
+                Some(id) => self.refresh(id, why),
+                None => self.hide_upstream(),
+            };
+            if timed_out {
+                self.resume_after = Some(uid);
+                return;
+            }
+        }
+    }
+
     fn set(&mut self, id: IconId, icon: TrayIcon) {
-        let loaded = self.load(id, &icon);
         let why = if let Some(slot) = self.slots.get_mut(&id) {
             slot.icon = icon;
+            slot.reload = true;
+            slot.unloadable = false;
             "changed"
         } else {
             let uid = self.free_uid();
@@ -158,59 +244,47 @@ impl<S: IconShell> TrayIcons<S> {
                     registered: false,
                     versioned: false,
                     pending: true,
+                    reload: true,
+                    unloadable: false,
+                    refusals: 0,
                 },
             );
             "new"
         };
-        let slot = self.slots.get_mut(&id).expect("inserted above");
-        // The previous picture stays alive until the shell has been told about the new one.
-        let previous = match loaded {
-            Some((picture, standard)) => {
-                slot.standard = standard;
-                slot.picture.replace(picture)
-            }
-            None => None,
-        };
-        self.apply(id, why);
-        drop(previous);
+        self.refresh(id, why);
     }
 
-    fn load(&mut self, id: IconId, icon: &TrayIcon) -> Option<(S::Picture, bool)> {
-        if let Some(file) = &icon.image {
-            match self.shell.load(Some(file), self.size) {
-                Ok(picture) => return Some((picture, false)),
-                Err(reason) => warn!(
-                    event = "tray_icon_image_unusable",
-                    seat = id.0,
-                    ghost = icon.label.as_str(),
-                    file = %file.display(),
-                    reason = reason.as_str(),
-                ),
-            }
-        }
-        match self.shell.load(None, self.size) {
-            Ok(picture) => Some((picture, true)),
-            Err(reason) => {
-                error!(
-                    event = "tray_icon_image_unusable",
-                    seat = id.0,
-                    ghost = icon.label.as_str(),
-                    file = "standard",
-                    reason = reason.as_str(),
-                );
-                None
-            }
-        }
-    }
-
-    /// 当てる手順: 書き直し → 断られたら登録 → 版の指定。
-    fn apply(&mut self, id: IconId, why: &'static str) {
+    /// 要るときだけ絵を読んでから当てる。時間切れで断られたら true。
+    fn refresh(&mut self, id: IconId, why: &'static str) -> bool {
         let Some(slot) = self.slots.get_mut(&id) else {
-            return;
+            return false;
+        };
+        let mut previous = None;
+        if slot.reload || slot.picture.is_none() {
+            slot.reload = false;
+            // The previous picture stays alive until the shell has been told about the new one.
+            match load(&mut self.shell, self.size, id, &slot.icon, slot.unloadable) {
+                Some((picture, standard)) => {
+                    slot.unloadable = false;
+                    slot.standard = standard;
+                    previous = slot.picture.replace(picture);
+                }
+                None => slot.unloadable = true,
+            }
+        }
+        let timed_out = self.apply(id, why);
+        drop(previous);
+        timed_out
+    }
+
+    /// 当てる手順: 書き直し → 断られたら登録 → 版の指定。時間切れで断られたら true。
+    fn apply(&mut self, id: IconId, why: &'static str) -> bool {
+        let Some(slot) = self.slots.get_mut(&id) else {
+            return false;
         };
         let Some(picture) = slot.picture.as_ref() else {
             slot.pending = true;
-            return;
+            return false;
         };
         let tip = tip_units(&slot.icon.tip);
         let entry = Entry {
@@ -221,16 +295,25 @@ impl<S: IconShell> TrayIcons<S> {
         };
         let shell = &mut self.shell;
         let mut run = || {
-            let event = if shell.shell(ShellOp::Modify, &entry).is_ok() {
-                slot.registered = true;
-                "tray_icon_updated"
-            } else {
-                shell
-                    .shell(ShellOp::Add, &entry)
-                    .map_err(|e| (ShellOp::Add, e))?;
-                slot.registered = true;
-                slot.versioned = false;
-                "tray_icon_shown"
+            let event = match shell.shell(ShellOp::Modify, &entry) {
+                Ok(()) => {
+                    slot.registered = true;
+                    "tray_icon_updated"
+                }
+                Err(refusal) if refusal.timed_out => return Err((ShellOp::Modify, refusal)),
+                Err(_) => {
+                    if let Err(refusal) = shell.shell(ShellOp::Add, &entry) {
+                        if refusal.timed_out {
+                            // The shell may have registered it anyway; keep it so removal deletes it.
+                            slot.registered = true;
+                            slot.versioned = false;
+                        }
+                        return Err((ShellOp::Add, refusal));
+                    }
+                    slot.registered = true;
+                    slot.versioned = false;
+                    "tray_icon_shown"
+                }
             };
             if !slot.versioned {
                 shell
@@ -243,7 +326,14 @@ impl<S: IconShell> TrayIcons<S> {
         let result = run();
         match result {
             Ok(event) => {
+                let attempts = slot.refusals + 1;
+                let event = if slot.refusals > 0 {
+                    "tray_icon_shown"
+                } else {
+                    event
+                };
                 slot.pending = false;
+                slot.refusals = 0;
                 info!(
                     event,
                     seat = id.0,
@@ -252,29 +342,101 @@ impl<S: IconShell> TrayIcons<S> {
                     picture = if slot.standard { "standard" } else { "ghost" },
                     size = self.size,
                     why,
+                    attempts,
                 );
+                false
             }
             Err((op, refusal)) => {
                 slot.pending = true;
-                warn!(
-                    event = "tray_icon_refused",
-                    seat = id.0,
-                    ghost = slot.icon.label.as_str(),
-                    uid = slot.uid,
-                    op = op.name(),
-                    error = refusal.error.as_str(),
-                );
+                slot.refusals += 1;
+                if slot.refusals == 1 {
+                    warn!(
+                        event = "tray_icon_refused",
+                        seat = id.0,
+                        ghost = slot.icon.label.as_str(),
+                        uid = slot.uid,
+                        op = op.name(),
+                        error = refusal.error.as_str(),
+                    );
+                } else {
+                    debug!(
+                        event = "tray_icon_refused",
+                        seat = id.0,
+                        ghost = slot.icon.label.as_str(),
+                        uid = slot.uid,
+                        op = op.name(),
+                        error = refusal.error.as_str(),
+                    );
+                }
+                refusal.timed_out
             }
         }
     }
 
-    /// 表から外す。通知領域に断られても外す（持ち主の窓が壊れると Windows が片付ける）。
-    fn remove(&mut self, id: IconId) {
+    /// 上流のアイコンを隠す（登録はしない）。時間切れで断られたら true。
+    fn hide_upstream(&mut self) -> bool {
+        let tip = [0; TIP_LEN];
+        let entry = Entry {
+            uid: UPSTREAM_UID,
+            message: 0,
+            picture: None,
+            tip: &tip,
+        };
+        match self.shell.shell(ShellOp::Hide, &entry) {
+            Ok(()) => {
+                info!(
+                    event = "tray_upstream_hidden",
+                    uid = UPSTREAM_UID,
+                    attempts = self.hide_refusals + 1,
+                );
+                self.hide_pending = false;
+                self.hide_refusals = 0;
+                false
+            }
+            Err(refusal) => {
+                self.hide_pending = true;
+                self.hide_refusals += 1;
+                if self.hide_refusals == 1 {
+                    warn!(
+                        event = "tray_icon_refused",
+                        uid = UPSTREAM_UID,
+                        op = ShellOp::Hide.name(),
+                        error = refusal.error.as_str(),
+                    );
+                } else {
+                    debug!(
+                        event = "tray_icon_refused",
+                        uid = UPSTREAM_UID,
+                        op = ShellOp::Hide.name(),
+                        error = refusal.error.as_str(),
+                    );
+                }
+                refusal.timed_out
+            }
+        }
+    }
+
+    /// 全部を消す。時間切れが 1 回出たら残りは通知領域へ頼まない（持ち主の窓が壊れると Windows が片付ける）。
+    fn clear(&mut self) {
+        self.hide_pending = false;
+        let ids: Vec<IconId> = self.slots.keys().copied().collect();
+        let total = ids.len();
+        for (done, id) in ids.into_iter().enumerate() {
+            if self.remove(id) {
+                warn!(event = "tray_icons_clear_stopped", left = total - done - 1);
+                self.slots.clear();
+                return;
+            }
+        }
+    }
+
+    /// 表から外す。通知領域に断られても外す（持ち主の窓が壊れると Windows が片付ける）。時間切れで断られたら true。
+    fn remove(&mut self, id: IconId) -> bool {
         let Some(slot) = self.slots.remove(&id) else {
-            return;
+            return false;
         };
         if !slot.registered {
-            return;
+            return false;
         }
         let tip = [0; TIP_LEN];
         let entry = Entry {
@@ -284,22 +446,28 @@ impl<S: IconShell> TrayIcons<S> {
             tip: &tip,
         };
         match self.shell.shell(ShellOp::Delete, &entry) {
-            Ok(()) => info!(
-                event = "tray_icon_removed",
-                seat = id.0,
-                ghost = slot.icon.label.as_str(),
-                uid = slot.uid,
-                picture = if slot.standard { "standard" } else { "ghost" },
-                size = self.size,
-            ),
-            Err(refusal) => warn!(
-                event = "tray_icon_remove_failed",
-                seat = id.0,
-                ghost = slot.icon.label.as_str(),
-                uid = slot.uid,
-                op = ShellOp::Delete.name(),
-                error = refusal.error.as_str(),
-            ),
+            Ok(()) => {
+                info!(
+                    event = "tray_icon_removed",
+                    seat = id.0,
+                    ghost = slot.icon.label.as_str(),
+                    uid = slot.uid,
+                    picture = if slot.standard { "standard" } else { "ghost" },
+                    size = self.size,
+                );
+                false
+            }
+            Err(refusal) => {
+                warn!(
+                    event = "tray_icon_remove_failed",
+                    seat = id.0,
+                    ghost = slot.icon.label.as_str(),
+                    uid = slot.uid,
+                    op = ShellOp::Delete.name(),
+                    error = refusal.error.as_str(),
+                );
+                refusal.timed_out
+            }
         }
     }
 
@@ -336,6 +504,64 @@ impl<S: IconShell> TrayIcons<S> {
             if self.slots.values().all(|s| s.message != message) {
                 return message;
             }
+        }
+    }
+}
+
+/// 絵を読む。使えなければ標準のアイコン、それも作れなければ `None`（前の絵を持ち続ける）。`quiet` なら記録は `debug`。
+fn load<S: IconShell>(
+    shell: &mut S,
+    size: u32,
+    id: IconId,
+    icon: &TrayIcon,
+    quiet: bool,
+) -> Option<(S::Picture, bool)> {
+    if let Some(file) = &icon.image {
+        match shell.load(Some(file), size) {
+            Ok(picture) => return Some((picture, false)),
+            Err(reason) => {
+                let file = file.display();
+                if quiet {
+                    debug!(
+                        event = "tray_icon_image_unusable",
+                        seat = id.0,
+                        ghost = icon.label.as_str(),
+                        file = %file,
+                        reason = reason.as_str(),
+                    );
+                } else {
+                    warn!(
+                        event = "tray_icon_image_unusable",
+                        seat = id.0,
+                        ghost = icon.label.as_str(),
+                        file = %file,
+                        reason = reason.as_str(),
+                    );
+                }
+            }
+        }
+    }
+    match shell.load(None, size) {
+        Ok(picture) => Some((picture, true)),
+        Err(reason) => {
+            if quiet {
+                debug!(
+                    event = "tray_icon_image_unusable",
+                    seat = id.0,
+                    ghost = icon.label.as_str(),
+                    file = "standard",
+                    reason = reason.as_str(),
+                );
+            } else {
+                error!(
+                    event = "tray_icon_image_unusable",
+                    seat = id.0,
+                    ghost = icon.label.as_str(),
+                    file = "standard",
+                    reason = reason.as_str(),
+                );
+            }
+            None
         }
     }
 }
