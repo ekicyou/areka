@@ -7,7 +7,7 @@ use areka_emo_present::DisplayZoom;
 use areka_emo_present::presenter::NativeExtent;
 use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::*;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::descript_window_keys::{BalloonSyncScale, read_balloon_syncscale};
 use crate::persist::load_restored_state;
@@ -196,21 +196,47 @@ pub fn seat_display_scaling(world: &World, seat: GhostSeatId) -> DisplayScaling 
 ///
 /// 席とスコープの印が無い窓は警告を残して 100%。
 pub fn char_window_zoom(world: &World, char_window: Entity) -> DisplayZoom {
+    char_window_zooms(world, char_window).shell
+}
+
+/// キャラクターの窓のスコープのシェルとバルーンに掛ける表示倍率。
+///
+/// 席とスコープの印が無い窓は警告を残して 100%。
+pub fn char_window_zooms(world: &World, char_window: Entity) -> ScopeZooms {
     match seat_scope(world, char_window) {
         Some((seat, scope)) => {
             // スコープの番号は窓の上限の内なので u32 に収まる。
-            seat_display_scaling(world, seat).zooms(scope as u32).shell
+            seat_display_scaling(world, seat).zooms(scope as u32)
         }
         None => {
             warn!(
                 target: "areka::placement::display_scaling",
                 event = "display_scaling_window_unseated",
                 entity = ?char_window,
-                "窓に席とスコープの印が無いので、ずれの基準の表示倍率を 100% とする"
+                "窓に席とスコープの印が無いので、表示倍率を 100% とする"
             );
-            DisplayZoom::FULL
+            ScopeZooms::FULL
         }
     }
+}
+
+/// キャラクターの窓とバルーンの窓の元の大きさを、標準の位置の材料としてキャラクターの窓に書く。
+///
+/// どちらかの窓にまだ元の大きさが無ければ（表示の前）、材料を今のまま残す。
+pub(crate) fn write_standard_sizes(world: &mut World, char_window: Entity, balloon_window: Entity) {
+    let native = |entity| world.get::<NativeExtent>(entity).copied();
+    let (Some(char), Some(balloon)) = (native(char_window), native(balloon_window)) else {
+        debug!(
+            target: "areka::placement::display_scaling",
+            event = "standard_sizes_unwritten",
+            entity = ?char_window,
+            "窓の元の大きさがまだ無いので、標準の位置の材料を今のまま残す"
+        );
+        return;
+    };
+    world
+        .entity_mut(char_window)
+        .insert(StandardSizes { char, balloon });
 }
 
 #[cfg(test)]

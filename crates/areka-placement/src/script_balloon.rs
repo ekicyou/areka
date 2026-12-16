@@ -12,7 +12,7 @@ use crate::display_scaling::char_window_zoom;
 use crate::face_windowposition::{BalloonUserMoved, mark_user_moved};
 use crate::follow::BalloonFollow;
 use crate::reseed::{
-    Layer, StandardScope, reinstall_balloon, resolve_descript_scopes, resolve_scopes,
+    Layer, SizeSource, StandardScope, reinstall_balloon, resolve_descript_scopes, resolve_scopes,
     resolve_standard_scopes,
 };
 use crate::reset_pos::DefaultPlacementBasis;
@@ -460,7 +460,7 @@ fn solve_script_scope(
         &basis.source,
         &basis.balloon,
         Layer::Script,
-        balloon_size.map(|size| (scope, size)),
+        balloon_size.map_or(SizeSource::Window, |size| SizeSource::Balloon(scope, size)),
     )
     .into_iter()
     .find(|s| s.placement.scope == scope)

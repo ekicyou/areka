@@ -298,7 +298,11 @@ fn shell_switch_adds_the_share_to_a_restored_offset() {
     let f = follow_of(&w, 0);
     assert_eq!(f.offset(), add(persisted, share));
     assert_eq!(f.base().offset, add(persisted, share));
-    assert_eq!(f.base().dpi, None, "記憶から戻した値は未係留のまま");
+    assert_eq!(
+        f.base().dpi,
+        Some(DPI::from_dpi(MONITORS[1].1, MONITORS[1].1)),
+        "台本の分を足した値は今の DPI の新しい基準"
+    );
     assert!(user_moved(&w));
     assert_balloon_at(&w, add(persisted, share));
     assert_eq!(

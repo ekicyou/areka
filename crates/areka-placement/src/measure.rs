@@ -404,7 +404,7 @@ fn apply_scaling(
 ///
 /// 2 軸は独立で、一方の k が他方へ漏れない（shell/balloon の author_dpi は
 /// 別々に宣言され得る）。`scope` は入力の転記。
-fn scale_scope_input(
+pub(crate) fn scale_scope_input(
     input: ScopeInput,
     scaling: &MeasureScaling,
 ) -> Result<ScopeInput, PlacementError> {

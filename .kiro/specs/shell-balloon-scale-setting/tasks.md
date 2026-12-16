@@ -103,7 +103,7 @@
   - _Dispatch: standard — 覚え方と戻しの 2 つの値の受け渡し_
   - _Requirements: 6.5, 6.6, 6.11, 8.3_
 
-- [ ] 3.6 位置の初期化とシェルの差し替えの据え直しに、表示倍率を入れる
+- [x] 3.6 位置の初期化とシェルの差し替えの据え直しに、表示倍率を入れる
   - 標準の位置を解き直す所の倍率を共通の関数から引く。大きさの出どころを「窓の今の大きさ・1 つのバルーンだけ与える・解いたときの元の大きさ × 今の倍率」から選べるようにする
   - 据え直しは基準と今のずれの 2 つを渡す口で作り、標準の位置の材料（元の大きさ）を書く。材料を書かない内側の口を分ける。言葉で決めた位置の 1 回の解き直しも材料を書く
   - シェルの差し替えで台本の分を足すときは、今のずれに足してから今の DPI と今の表示倍率の新しい基準にし、「利用者が動かした」印を付け直す
@@ -268,3 +268,4 @@
 - 3.3: 起動の席と窓には `DisplayScalingSeed` で `DisplayScaling`・`NativeExtent`・`StandardSizes` が据わる。`resize_hidden` の `NativeExtent` 無しは、後から足す窓に 3.8 で据えるまで `debug!` のまま。3.8 で `error!` に上げる。`areka` は bin だけのクレートなので `cargo test -p areka --lib` は使えない（`cargo test -p areka`）。
 - 3.4: `OffsetBase.zoom` を刻むのは今、ドラッグ・言葉の位置の解き直し・台本の置き直し・起動の標準の位置。残りは `persist.rs` の `unpinned(saved)`（3.5 で覚えた％と `BalloonFollow::placed`）、`reseed.rs` の `BalloonFollow::new`（3.6）、後から足す窓（3.8）で、それぞれ `with_zoom` を足す。付け直しの比は `offset_space.rs` の `draw_ratio`（`derive_scale` の比）。
 - 3.5: 3.6 の確かめどころ: `reseed.rs` の `reinstall_balloon` を `BalloonFollow::placed(base, 今のずれ)` にし、reseed の標準の基準に `with_zoom` を刻む。それまでは 100% でない席でシェルを差し替えると、バルーンが一度だけ跳ぶ。
+- 3.6: `SizeSource` は `Standard` の呼び手が無い間 `pub`（設計は `pub(crate)`）。3.7 で `reseed_for_scaling` が `SizeSource::Standard` を使ったら `pub(crate)` に戻し、`standard_input` と `no_standard_sizes` → `reseed_skipped` の warn をテストする。`write_standard_sizes` の `NativeExtent` 無しも `debug!`（`standard_sizes_unwritten`）。3.8 で `resize_hidden` と一緒に `error!` に上げる。

@@ -1,6 +1,6 @@
 //! キーワード由来のバルーン基本位置の一度きりの再導出（[`rederive_keyword_balloon_offset`]）。
 
-use crate::display_scaling::char_window_zoom;
+use crate::display_scaling::{char_window_zoom, write_standard_sizes};
 use bevy_ecs::prelude::*;
 use tracing::{info, warn};
 use wintf::ecs::{DPI, WindowPos};
@@ -163,6 +163,8 @@ pub(super) fn rederive_keyword_balloon_offset(
     // 素材を消費して除去する。これ以降のリサイズは `Side` と同じく
     // 配置時確定の静的 offset として振る舞う。
     world.entity_mut(char_window).remove::<BalloonKeywordBase>();
+    // 解き直した位置の大きさを、表示倍率の変わりで解き直すときの材料にする。
+    write_standard_sizes(world, char_window, follow.balloon);
 
     info!(
         scope,
