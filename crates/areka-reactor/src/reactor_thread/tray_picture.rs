@@ -1,1 +1,161 @@
 //! 通知領域のアイコンの絵の読み・寸法合わせ・アイコンの取っ手。
+#![cfg_attr(not(test), expect(dead_code))]
+
+use tracing::warn;
+
+use crate::api::IconPixels;
+use crate::bindings::{CreateIconFromResourceEx, DestroyIcon, HICON};
+
+const ICON_RESOURCE_VERSION: u32 = 0x0003_0000;
+const BITMAP_INFO_HEADER_LEN: u32 = 40;
+
+/// 絵を縦横の比を保って一辺 `size` の正方形の中央に収め、α を掛けない BGRA8 で返す。
+///
+/// 余りは透明。色は α を掛けたまま面積平均し、最後に α で割り戻す。
+pub(crate) fn fit(pixels: &IconPixels, size: u32) -> Result<Vec<u8>, String> {
+    let (w, h) = (pixels.width, pixels.height);
+    if w == 0 || h == 0 || size == 0 {
+        return Err(format!("empty picture or square: {w}x{h} into {size}"));
+    }
+    if pixels.bgra.len() as u64 != u64::from(w) * u64::from(h) * 4 {
+        return Err(format!(
+            "pixel buffer is {} bytes, expected {w}x{h}x4",
+            pixels.bgra.len()
+        ));
+    }
+    let (fw, fh) = if w >= h {
+        (size, scaled(h, size, w))
+    } else {
+        (scaled(w, size, h), size)
+    };
+    let (left, top) = ((size - fw) / 2, (size - fh) / 2);
+    let columns: Vec<_> = (0..fw).map(|x| coverage(x, fw, w)).collect();
+    let rows: Vec<_> = (0..fh).map(|y| coverage(y, fh, h)).collect();
+
+    let mut out = vec![0u8; size as usize * size as usize * 4];
+    for (y, row) in rows.iter().enumerate() {
+        for (x, column) in columns.iter().enumerate() {
+            let mut sum = [0f64; 4];
+            let mut area = 0f64;
+            for &(sy, wy) in row {
+                for &(sx, wx) in column {
+                    let i = (sy as usize * w as usize + sx as usize) * 4;
+                    let weight = wx * wy;
+                    for (s, &c) in sum.iter_mut().zip(&pixels.bgra[i..i + 4]) {
+                        *s += f64::from(c) * weight;
+                    }
+                    area += weight;
+                }
+            }
+            let alpha = sum[3] / area;
+            let o = ((top as usize + y) * size as usize + left as usize + x) * 4;
+            let a = alpha.round() as u8;
+            if a == 0 {
+                continue;
+            }
+            for k in 0..3 {
+                out[o + k] = (sum[k] / area * 255.0 / alpha).round().min(255.0) as u8;
+            }
+            out[o + 3] = a;
+        }
+    }
+    Ok(out)
+}
+
+fn scaled(short: u32, size: u32, long: u32) -> u32 {
+    let n = (u64::from(short) * u64::from(size) + u64::from(long) / 2) / u64::from(long);
+    (n as u32).max(1)
+}
+
+/// 出力の `i` 番目が覆う元の画素と、その覆う長さ。
+fn coverage(i: u32, out_len: u32, src_len: u32) -> Vec<(u32, f64)> {
+    let ratio = f64::from(src_len) / f64::from(out_len);
+    let (lo, hi) = (f64::from(i) * ratio, f64::from(i + 1) * ratio);
+    let last = (hi.ceil() as u32).min(src_len);
+    (lo.floor() as u32..last)
+        .map(|j| (j, hi.min(f64::from(j + 1)) - lo.max(f64::from(j))))
+        .filter(|&(_, w)| w > 0.0)
+        .collect()
+}
+
+/// 持ち主が落ちるときに壊すアイコンの取っ手。
+pub(crate) struct OwnedIcon(HICON);
+
+impl OwnedIcon {
+    pub(crate) fn handle(&self) -> HICON {
+        self.0
+    }
+}
+
+impl Drop for OwnedIcon {
+    fn drop(&mut self) {
+        // SAFETY: self.0 came from CreateIconFromResourceEx, is owned only here, and is destroyed once.
+        if !unsafe { DestroyIcon(self.0) }.as_bool() {
+            warn!(error = %windows_core::Error::from_thread(), "[tray_picture] DestroyIcon failed");
+        }
+    }
+}
+
+/// α を掛けない BGRA8 の一辺 `size` の正方形から、32 ビットのアイコンの取っ手を作る。
+pub(crate) fn create_icon(bgra: &[u8], size: u32) -> Result<OwnedIcon, String> {
+    if size == 0 || bgra.len() as u64 != u64::from(size) * u64::from(size) * 4 {
+        return Err(format!(
+            "icon pixels are {} bytes for a {size} square",
+            bgra.len()
+        ));
+    }
+    let mut bits = icon_resource_bits(bgra, size);
+    let len =
+        u32::try_from(bits.len()).map_err(|_| format!("icon of {size} square is too large"))?;
+    let side = size as i32;
+    // SAFETY: bits is a complete BITMAPINFOHEADER + 32-bit XOR image + AND mask of `len` bytes,
+    // alive for the call; the function copies it and does not keep the pointer.
+    let icon = unsafe {
+        CreateIconFromResourceEx(
+            bits.as_mut_ptr(),
+            len,
+            true.into(),
+            ICON_RESOURCE_VERSION,
+            side,
+            side,
+            0,
+        )
+    };
+    if icon.is_null() {
+        return Err(format!(
+            "CreateIconFromResourceEx refused a {size} square: {}",
+            windows_core::Error::from_thread()
+        ));
+    }
+    Ok(OwnedIcon(icon))
+}
+
+/// アイコンのリソースの形（下の行から並ぶ色と、透明を 1 とする AND の面）。
+fn icon_resource_bits(bgra: &[u8], size: u32) -> Vec<u8> {
+    let side = size as usize;
+    let mask_stride = side.div_ceil(32) * 4;
+    let mut bits = Vec::with_capacity(40 + side * side * 4 + mask_stride * side);
+    for v in [BITMAP_INFO_HEADER_LEN, size, size * 2] {
+        bits.extend_from_slice(&v.to_le_bytes());
+    }
+    bits.extend_from_slice(&1u16.to_le_bytes());
+    bits.extend_from_slice(&32u16.to_le_bytes());
+    bits.extend_from_slice(&[0; 24]);
+    for row in bgra.chunks_exact(side * 4).rev() {
+        bits.extend_from_slice(row);
+    }
+    for row in bgra.chunks_exact(side * 4).rev() {
+        let mut mask = vec![0u8; mask_stride];
+        for (x, px) in row.as_chunks::<4>().0.iter().enumerate() {
+            if px[3] == 0 {
+                mask[x / 8] |= 0x80 >> (x % 8);
+            }
+        }
+        bits.extend_from_slice(&mask);
+    }
+    bits
+}
+
+#[cfg(test)]
+#[path = "tray_picture_tests.rs"]
+mod tests;
