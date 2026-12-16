@@ -1,10 +1,12 @@
 //! 通知領域のアイコンの表（番号・登録・書き直し・出し直し・試し直し・消す）と文言の形。
 #![cfg_attr(not(test), expect(dead_code))]
 
-use std::collections::BTreeMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, VecDeque};
 use std::io;
 use std::path::Path;
 use std::ptr::null_mut;
+use std::rc::Rc;
 
 use tracing::{debug, error, info, warn};
 
@@ -713,6 +715,51 @@ fn refusal(error: io::Error) -> ShellRefusal {
         timed_out: error.raw_os_error() == Some(ERROR_TIMEOUT),
         error: error.to_string(),
     }
+}
+
+/// 知らせの番号が、表の配る範囲に在るか。
+pub(crate) fn is_callback(message: u32) -> bool {
+    (FIRST_MESSAGE..=LAST_MESSAGE).contains(&message)
+}
+
+type Run = Rc<RefCell<dyn FnMut(TrayInput)>>;
+
+thread_local! {
+    static QUEUE: RefCell<VecDeque<TrayInput>> = const { RefCell::new(VecDeque::new()) };
+    static RUN: RefCell<Option<Run>> = const { RefCell::new(None) };
+    static DRAINING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// 列を汲んだ 1 つずつを受ける先（このスレッドの表）を据える。
+pub(crate) fn install(run: impl FnMut(TrayInput) + 'static) {
+    let run: Run = Rc::new(RefCell::new(run));
+    RUN.set(Some(run));
+}
+
+/// 受ける先を外し、列の残りを捨てる。
+pub(crate) fn uninstall() {
+    RUN.set(None);
+    QUEUE.with_borrow_mut(VecDeque::clear);
+}
+
+/// 列へ積む（主スレッドからの仕事も、受ける窓の知らせも同じ列を通る）。
+pub(crate) fn push(input: TrayInput) {
+    QUEUE.with_borrow_mut(|queue| queue.push_back(input));
+}
+
+/// 列を汲む。`Shell_NotifyIconW` の待ちの間に入れ子で呼ばれたら何もせず、走っている側が列の残りを取る。
+pub(crate) fn drain() {
+    if DRAINING.replace(true) {
+        return;
+    }
+    while let Some(input) = QUEUE.with_borrow_mut(VecDeque::pop_front) {
+        // Cloned out so that a run that installs or uninstalls does not meet a held borrow.
+        match RUN.with_borrow(Clone::clone) {
+            Some(run) => (run.borrow_mut())(input),
+            None => debug!(event = "tray_input_dropped", input = ?input),
+        }
+    }
+    DRAINING.set(false);
 }
 
 #[cfg(test)]

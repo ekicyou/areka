@@ -81,7 +81,7 @@
   - _Dispatch: standard — OS の呼び出しの中身の組み立てと理由の読み_
   - _Requirements: 1.1, 1.2, 2.1, 6.2, 6.4, 9.1, 11.7_
 
-- [ ] 2.6 上流の受ける窓を見つけて処理を差し替え、知らせを読み取る
+- [x] 2.6 上流の受ける窓を見つけて処理を差し替え、知らせを読み取る
   - 同じスレッドの最上位の窓から題名 `windows-notifyicon` の 1 つを見つけ、静的な処理に差し替える。戻さず、受け持たない知らせは窓が壊されるまで元の処理へ渡す。1 つでないか差し替えられなければ `tray_receiver_missing` を `error` で残し、その結果を呼び手へ返す
   - 受け持つ知らせ（アイコンの知らせ・`TaskbarCreated`・時計・`WM_CLOSE`・`WM_DESTROY`）は設計の表のとおり。列と、列を汲む関数（`tray::drain`）もここで `tray.rs` に書く。窓の処理は読み取った形を列に積んで汲む関数を呼ぶだけにし、入れ子で走っても走っている側が列の残りを取る
   - 右クリックの位置は、その点のモニターの作業域の一番近い点へ寄せる（純粋な関数）。ダブルクリックの知らせは捨てる
@@ -275,3 +275,4 @@
 - 2.3 → 2.5: 番号を継いだアイコンは消しそびれた古いアイコンを NIM_MODIFY で書き直して通ることがある＝書き直しでも `NIF_MESSAGE` を必ず立てて新しい知らせの番号へ替える。
 - 2.4 → 2.5: 本物の `arm_retry` は置いてある時計を数え直す（同じ番号の `SetTimer`）。上流の番号 1 を隠すのが断られ続けると立ち上げ直しの知らせまで 2 秒ごとに試し直す＝「アイコンが無い」で断られたのを本物の口で見分けられるなら済んだ扱いにしてよい。記録の語 `tray_icons_clear_stopped`（warn・left）と `tray_upstream_hidden`（info・uid・attempts）を足した＝完了の文書の段で設計の Monitoring に足す。
 - 2.5: 試験は `tray_shell_tests.rs`（`tray_tests.rs` が 1,000 行に近い）。時計の番号は `RETRY_TIMER = 1`（上流は時計を使わない）。「アイコンが無い」の断りは見分けない＝上流の番号 1 が無ければ隠すのを 2 秒ごとに試し続ける→実機（3.2・6.3）で見る。足した記録の語 `tray_message_filter_failed`・`tray_retry_timer_failed`（warn）も完了の文書の段で Monitoring に足す。
+- 2.6: 表の据え方は「閉じた関数を `tray::install` に渡す」形（2.8 はその中で `TrayIcons::handle` を呼び、右クリックの `Notice` を送る前に前面を控える）。上流の `TaskbarCreated` は上流へ渡さない（上流は `recover().unwrap()` で落ちうる）。足した記録の語 `tray_input_dropped`・`tray_work_area_unknown`（debug）も完了の文書の段で Monitoring に足す。2.8 で畳みの先頭の `Clear` が `WM_DESTROY` より先に走ることを確かめる。`NOTIFYICONDATAW` は i686 で packed＝試験で欄を参照で比べない。
