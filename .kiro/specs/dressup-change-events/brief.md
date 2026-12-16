@@ -88,3 +88,5 @@
 
 - 着せ替えの命令（`actor_bind.rs` の `on_bind`）は、当てる前の絵を控え（`before_dressing`）、全部のパーツを当てた後に `note_dressed` を呼ぶ形になった。1 つの命令の途中で外れてまた入った番号は、付け外しが無かったものとして扱う（`looper_bind.rs`）。知らせを出すときに、途中の外れと入りを数えるか、命令の前後だけを比べるかが論点になる。
 - 参照先: `completed/seriko-interval-combinations/design.md` の「読む所」「再生の表」「着せ替えの時刻」の節。
+
+> **2026-12-14 申し送り**: `OnNotifyDressupInfo` は、SHIORI がスコープの今の着せ替えを知る唯一の正典の道（着せ替えの状態を読むプロパティは無い）。同じ立ち位置で人を入れ替える SHIORI（pasta など）が、初期状態・`multiple` と `mustselect`・利用者がメニューで替えた分を知るのに使える。`composite-shell` は着せ替えを名前で覚える形に改めるので、どちらが先に着地しても、着せ替えの結果を返す所を突き合わせる。
