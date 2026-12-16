@@ -2,12 +2,19 @@
 #![cfg_attr(not(test), expect(dead_code))]
 
 use std::collections::BTreeMap;
+use std::io;
 use std::path::Path;
+use std::ptr::null_mut;
 
 use tracing::{debug, error, info, warn};
 
-use crate::api::{IconId, Notice, ScreenPoint, TrayIcon};
-use crate::bindings::WM_APP;
+use crate::api::{IconId, Notice, ScreenPoint, TrayIcon, TraySource};
+use crate::bindings::{
+    ChangeWindowMessageFilterEx, ERROR_TIMEOUT, HWND, KillTimer, MSGFLT_ALLOW, NIF_ICON,
+    NIF_MESSAGE, NIF_SHOWTIP, NIF_STATE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION,
+    NIS_HIDDEN, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, SetTimer, Shell_NotifyIconW, WM_APP,
+};
+use crate::reactor_thread::tray_picture::{OwnedIcon, load_file, load_standard, tray_icon_side};
 
 /// 上流のアイコンの番号。
 const UPSTREAM_UID: u32 = 1;
@@ -590,6 +597,128 @@ pub(crate) fn tip_units(tip: &str) -> [u16; TIP_LEN] {
     out
 }
 
+/// 試し直しの時計の番号（受ける窓の `WM_TIMER` で見分ける）。
+pub(crate) const RETRY_TIMER: usize = 1;
+const RETRY_INTERVAL_MS: u32 = 2_000;
+
+/// 通知領域・絵・時計を本物で呼ぶ口（受ける窓のスレッドで使う）。
+pub(crate) struct OsShell {
+    window: HWND,
+    source: TraySource,
+}
+
+impl OsShell {
+    pub(crate) fn new(window: HWND, source: TraySource) -> Self {
+        Self { window, source }
+    }
+
+    /// 管理者で動かしたときも、低い権限のエクスプローラーから知らせが届くようにする。
+    fn allow(&self, message: u32) {
+        // SAFETY: `window` is the receiving window owned by this thread; a null filter struct is allowed.
+        let allowed = unsafe {
+            ChangeWindowMessageFilterEx(self.window, message, MSGFLT_ALLOW as u32, null_mut())
+        };
+        if !allowed.as_bool() {
+            let error = io::Error::last_os_error();
+            warn!(
+                event = "tray_message_filter_failed",
+                message,
+                error = %error,
+            );
+        }
+    }
+}
+
+impl IconShell for OsShell {
+    type Picture = OwnedIcon;
+
+    fn shell(&mut self, op: ShellOp, entry: &Entry<'_, OwnedIcon>) -> Result<(), ShellRefusal> {
+        if matches!(op, ShellOp::Add | ShellOp::Modify) {
+            self.allow(entry.message);
+        }
+        let mut data = notify_data(self.window, op, entry);
+        let command = match op {
+            ShellOp::Add => NIM_ADD,
+            ShellOp::Modify | ShellOp::Hide => NIM_MODIFY,
+            ShellOp::Delete => NIM_DELETE,
+            ShellOp::SetVersion => NIM_SETVERSION,
+        };
+        // SAFETY: `data` is a fully initialised NOTIFYICONDATAW with the right cbSize; the icon
+        // handle in it outlives the call and the shell only reads the struct during the call.
+        if unsafe { Shell_NotifyIconW(command as u32, &mut data) }.as_bool() {
+            Ok(())
+        } else {
+            Err(refusal(io::Error::last_os_error()))
+        }
+    }
+
+    fn icon_size(&mut self) -> u32 {
+        tray_icon_side()
+    }
+
+    fn load(&mut self, image: Option<&Path>, size: u32) -> Result<OwnedIcon, String> {
+        match image {
+            Some(file) => load_file(file, self.source.decode, size),
+            None => load_standard(self.source.standard_icon, size),
+        }
+    }
+
+    fn arm_retry(&mut self) {
+        // SAFETY: `window` is owned by this thread; reusing the id restarts the existing timer.
+        if unsafe { SetTimer(self.window, RETRY_TIMER, RETRY_INTERVAL_MS, None) } == 0 {
+            let error = io::Error::last_os_error();
+            warn!(event = "tray_retry_timer_failed", op = "arm", error = %error);
+        }
+    }
+
+    fn disarm_retry(&mut self) {
+        // SAFETY: `window` is owned by this thread; the id names the timer `arm_retry` set.
+        if !unsafe { KillTimer(self.window, RETRY_TIMER) }.as_bool() {
+            let error = io::Error::last_os_error();
+            warn!(event = "tray_retry_timer_failed", op = "disarm", error = %error);
+        }
+    }
+}
+
+/// `op` で通知領域へ渡す中身を組む。書き直しでも知らせの番号を必ず渡す（番号を継いだ古い登録の知らせを替える）。
+fn notify_data(window: HWND, op: ShellOp, entry: &Entry<'_, OwnedIcon>) -> NOTIFYICONDATAW {
+    let mut data = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: window,
+        uID: entry.uid,
+        ..Default::default()
+    };
+    match op {
+        ShellOp::Add | ShellOp::Modify => {
+            // Version 4 shows the standard tooltip only with NIF_SHOWTIP.
+            data.uFlags = (NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP) as u32;
+            data.uCallbackMessage = entry.message;
+            data.hIcon = entry.picture.map_or(null_mut(), OwnedIcon::handle);
+            data.szTip = *entry.tip;
+        }
+        ShellOp::SetVersion => data.Anonymous.uVersion = NOTIFYICON_VERSION_4 as u32,
+        ShellOp::Hide => {
+            data.uFlags = NIF_STATE as u32;
+            data.dwState = NIS_HIDDEN as u32;
+            data.dwStateMask = NIS_HIDDEN as u32;
+        }
+        ShellOp::Delete => {}
+    }
+    data
+}
+
+/// 断られた理由を読む。時間切れと見るのは `ERROR_TIMEOUT` だけ。
+fn refusal(error: io::Error) -> ShellRefusal {
+    ShellRefusal {
+        timed_out: error.raw_os_error() == Some(ERROR_TIMEOUT),
+        error: error.to_string(),
+    }
+}
+
 #[cfg(test)]
 #[path = "tray_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tray_shell_tests.rs"]
+mod shell_tests;
