@@ -59,7 +59,7 @@
   - _Requirements: 5.3, 5.4, 7.4_
 
 - [ ] 3. 配置: 採寸・ずれ・標準の位置に表示倍率を入れる
-- [ ] 3.1 席の表示倍率の設定と、その読みを作る
+- [x] 3.1 席の表示倍率の設定と、その読みを作る
   - 席の部品（表示倍率・連携・連動の強制）と、スコープごとにシェルとバルーンへ掛ける表示倍率を答える関数を足す。連携が切で強制も無いスコープのバルーンは 100%
   - 2 つの値の書式の読みを足す（表示倍率は 2〜3 桁の半角の数字だけ・先頭の 0 なし・25〜400、連携は `true`・`false` だけ）。起動の前に記憶と descript から読む関数は、読めない値を警告 `display_scaling_unusable` で残して既定にし、使う値を info `display_scaling_loaded` で残す
   - 席に部品が無いときは error `display_scaling_missing` を残して既定で答える。テストの席を作る共通の口（`ensure_first_seat`）が既定の部品を据え、席を自前で作るテストの組み立ても、要る所は同じにする（後のタスクでこの error が今ある「ERROR が 0 件」のテストを赤くしないため）。部品が無い道のテストは、部品を外して見る
@@ -263,3 +263,4 @@
 ## Implementation Notes
 - 1.1: `cargo clippy -D warnings` は生成した `bindings.rs` の死んだコードと触っていないテストのファイルの lint で前から赤い。変えたファイルの警告だけで判断する。missing-DPI の `error!` の欄名 `app_scale` は既存のテストが見ているので残した（中身は下げる前の表示倍率）。
 - 2.2: `resize_hidden` は窓の `NativeExtent` が無いと `debug!` で None を返す（窓を作るときに据える前は普通の状態）。3.3 / 3.8 で窓を作るときに据えた後は `error!` に上げるかを見直す。前の大きさとの比較は `window_scale × target.native_size`、`resize_hidden` は `window_scale × NativeExtent` なので、表示の成立の外で `NativeExtent` を書くタスク（3.6・3.7・4.6）は 2 つがそろうことを確かめる。
+- 3.1: 既定の `DisplayScaling` を据えるのは `ensure_first_seat`・`add_seat_for_test`・`seat_slot_for_test`。`GhostSeatIndex::allocate` を直に呼ぶ 25 ほどのテストは据えていない。本番の読み手（`seat_display_scaling`）がその道に入ったら、`display_scaling_missing` の error が出ないよう据える。`load_display_scaling` は呼び手が無い間 `pub`（設計は `pub(crate)`）。3.3 で呼び手が入ったら `pub(crate)` に戻す。

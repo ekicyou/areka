@@ -39,7 +39,10 @@ pub fn add_seat_for_test(world: &mut World, fixture: SeatFixture) -> GhostSeatId
     } = fixture;
     let title = name.clone();
     let (seat, entity) = GhostSeatIndex::allocate(world, GhostSeatNames { name, sakura_name });
-    world.entity_mut(entity).insert(GhostSeatOrigin::TestEntry);
+    world.entity_mut(entity).insert((
+        GhostSeatOrigin::TestEntry,
+        areka_placement::display_scaling::DisplayScaling::default(),
+    ));
     if let Some(ctx) = world.get_resource::<BootContext>() {
         let current = GhostSeatCurrent(ctx.startup.clone());
         world.entity_mut(entity).insert(current);
