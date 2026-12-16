@@ -165,3 +165,36 @@ fn foreground_is_not_restored_when_there_was_no_window_before() {
 fn foreground_moved_to_another_app_is_not_taken_back() {
     assert_eq!(restore_wanted(true, false), Err("not_reactor_window"));
 }
+
+fn window(n: usize) -> HWND {
+    n as HWND
+}
+
+#[test]
+fn releasing_without_a_hold_restores_nothing() {
+    let mut held = ForegroundHold::default();
+    assert_eq!(held.release(), None);
+}
+
+#[test]
+fn a_reactor_window_in_front_keeps_the_earlier_hold() {
+    let mut held = ForegroundHold::default();
+    held.hold(window(1), false);
+    held.hold(window(2), true);
+    assert_eq!(held.release(), Some(window(1)));
+    assert_eq!(held.release(), None);
+}
+
+#[test]
+fn a_held_window_is_the_restore_target_when_the_menu_opens() {
+    let mut held = ForegroundHold::default();
+    held.hold(window(1), false);
+    assert_eq!(held.take_for_open(window(2)), window(1));
+    assert_eq!(held.release(), None);
+}
+
+#[test]
+fn without_a_hold_the_menu_restores_the_window_in_front_when_it_opens() {
+    let mut held = ForegroundHold::default();
+    assert_eq!(held.take_for_open(window(2)), window(2));
+}

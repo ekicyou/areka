@@ -91,7 +91,7 @@
   - _Dispatch: judgment — 上流の窓の処理の差し替えと、入れ子で走る呼び出しの順の守りを新しく書く_
   - _Requirements: 1.2, 3.4, 3.5, 4.5, 5.4, 5.5, 6.1, 7.1, 7.5, 7.6, 8.3, 9.3_
 
-- [ ] 2.7 (P) メニューの部品に、前面の控えと戻しを足す
+- [x] 2.7 (P) メニューの部品に、前面の控えと戻しを足す
   - アイコンの右クリックを受けた時点で、今の前面の窓を控えて土台の窓を前面にする口と、開かずに終わったときに控えた窓へ戻す口を足す。前面がすでに reactor のスレッドの窓なら前の控えのまま、断られたら今と同じに `debug` を残して続ける
   - メニューを開くときは、控えが在ればそれを取り出して戻し先に使い、無ければ今と同じに開く直前の前面を控える。戻すかどうかは今の決まり（別のアプリへ移っていれば触らない）を使う
   - `menu_tests.rs` に、控えが無いときの戻しは何もしない／前面が reactor の窓なら控えを替えない／控えが在れば開くときの戻し先になる／控えが無いときは今と同じ、の試験が緑
@@ -276,3 +276,4 @@
 - 2.4 → 2.5: 本物の `arm_retry` は置いてある時計を数え直す（同じ番号の `SetTimer`）。上流の番号 1 を隠すのが断られ続けると立ち上げ直しの知らせまで 2 秒ごとに試し直す＝「アイコンが無い」で断られたのを本物の口で見分けられるなら済んだ扱いにしてよい。記録の語 `tray_icons_clear_stopped`（warn・left）と `tray_upstream_hidden`（info・uid・attempts）を足した＝完了の文書の段で設計の Monitoring に足す。
 - 2.5: 試験は `tray_shell_tests.rs`（`tray_tests.rs` が 1,000 行に近い）。時計の番号は `RETRY_TIMER = 1`（上流は時計を使わない）。「アイコンが無い」の断りは見分けない＝上流の番号 1 が無ければ隠すのを 2 秒ごとに試し続ける→実機（3.2・6.3）で見る。足した記録の語 `tray_message_filter_failed`・`tray_retry_timer_failed`（warn）も完了の文書の段で Monitoring に足す。
 - 2.6: 表の据え方は「閉じた関数を `tray::install` に渡す」形（2.8 はその中で `TrayIcons::handle` を呼び、右クリックの `Notice` を送る前に前面を控える）。上流の `TaskbarCreated` は上流へ渡さない（上流は `recover().unwrap()` で落ちうる）。足した記録の語 `tray_input_dropped`・`tray_work_area_unknown`（debug）も完了の文書の段で Monitoring に足す。2.8 で畳みの先頭の `Clear` が `WM_DESTROY` より先に走ることを確かめる。`NOTIFYICONDATAW` は i686 で packed＝試験で欄を参照で比べない。
+- 2.7: `menu::hold_foreground(host)` は `#[expect(dead_code)]`（cfg_attr なし）＝2.8 で結線するときに外す。`open` が開かずに終わる早い失敗の道でも控えを戻す。
