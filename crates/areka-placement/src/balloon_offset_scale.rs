@@ -5,6 +5,7 @@ use tracing::warn;
 
 use crate::config::PlacementConfig;
 use crate::follow;
+use crate::measure::MeasureScaling;
 use crate::scope_windowposition::{ScopeWindowPositions, merge_scope_windowpositions};
 
 /// 供給時の飽和を記録する語。
@@ -92,8 +93,8 @@ fn warn_if_saturated(scope: usize, axis: &'static str, raw: i32, scaled: follow:
     );
 }
 
-/// 作者の空間のバルーンのずらしをシェル軸で物理 px へ換算し（[`apply_author_balloon_offset_scale`]）、
-/// 続けてバルーンの `windowposition` を合流する（[`merge_scope_windowpositions`]）。起動の準備と
+/// 作者の空間のバルーンのずらしをそのスコープのシェル軸で物理 px へ換算し（[`apply_author_balloon_offset_scale`]）、
+/// 続けてそのスコープのバルーン軸でバルーンの `windowposition` を合流する（[`merge_scope_windowpositions`]）。起動の準備と
 /// `reseed` の `resolve_standard_scopes` の 2 か所が呼ぶ（後者はシェルの切り替え・面の `windowposition`
 /// の置き直し・バルーン位置初期化が通る。順の決まりを書く所はここだけ）。
 ///
@@ -103,9 +104,12 @@ pub(crate) fn scale_then_merge(
     cfg: &mut PlacementConfig,
     windowpositions: &ScopeWindowPositions,
     scope_ids: &[usize],
-    k_shell: ScaleRatio,
-    k_balloon: ScaleRatio,
+    scaling: &dyn Fn(usize) -> MeasureScaling,
 ) {
-    apply_author_balloon_offset_scale(cfg, scope_ids, k_shell);
-    merge_scope_windowpositions(cfg, windowpositions, scope_ids, k_balloon);
+    for &scope in scope_ids {
+        apply_author_balloon_offset_scale(cfg, &[scope], scaling(scope).shell);
+    }
+    for &scope in scope_ids {
+        merge_scope_windowpositions(cfg, windowpositions, &[scope], scaling(scope).balloon);
+    }
 }

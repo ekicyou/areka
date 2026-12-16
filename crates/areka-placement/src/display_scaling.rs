@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use areka_emo_present::DisplayZoom;
+use areka_emo_present::presenter::NativeExtent;
 use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::*;
 use tracing::{error, info, warn};
@@ -25,6 +26,21 @@ pub struct DisplayScaling {
 pub struct ScopeZooms {
     pub shell: DisplayZoom,
     pub balloon: DisplayZoom,
+}
+
+impl ScopeZooms {
+    /// シェルもバルーンも 100%。
+    pub const FULL: ScopeZooms = ScopeZooms {
+        shell: DisplayZoom::FULL,
+        balloon: DisplayZoom::FULL,
+    };
+}
+
+/// 標準の位置を解いたときの元の大きさ（キャラクターの窓の Component）。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StandardSizes {
+    pub char: NativeExtent,
+    pub balloon: NativeExtent,
 }
 
 impl DisplayScaling {

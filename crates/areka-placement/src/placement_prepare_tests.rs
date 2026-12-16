@@ -1,5 +1,6 @@
 use std::fs;
 
+use areka_emo_compose::ScaleRatio;
 use areka_ghost::sylphya_wiring::profile_areka_root;
 use wintf::ecs::DPI;
 
@@ -585,7 +586,10 @@ fn stages_with_shell(shell_kv_text: &str) -> PreparedStages {
     };
     PreparedStages {
         cfg: config::build_placement_config(&source.ghost_kv, &source.shell_kv),
-        sizes: MeasuredSizes { scopes: Vec::new() },
+        sizes: MeasuredSizes {
+            scopes: Vec::new(),
+            natives: Default::default(),
+        },
         titles: GhostTitles::from_scope_titles(Vec::new()),
         author_dpi: AuthorDpi::DEFAULT,
         default_basis: reset_pos::DefaultPlacementBasis {

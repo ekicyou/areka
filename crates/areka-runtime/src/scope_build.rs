@@ -11,11 +11,13 @@ use areka_emo_present::BalloonLoadError;
 use areka_emo_present::balloon_marker::MarkerPair;
 use areka_emo_present::shell_target::ShellTarget;
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
+use areka_placement::display_scaling::ScopeZooms;
 use areka_placement::measure::measure_scope_in_tables;
 use areka_placement::persist::load_restored_state;
 use areka_placement::resolver::ScopeInput;
 use areka_placement::{
-    AuthorDpi, DefaultSurfaces, PlacementError, load_scope_windowpositions, measure_scaling,
+    AuthorDpi, DefaultSurfaces, PlacementError, load_scope_windowpositions, measure_dpi,
+    scope_scaling,
 };
 use areka_sakura::ActorKey;
 use areka_seriko::AnimationTable;
@@ -178,7 +180,11 @@ fn build_scope_inner(request: &ScopeBuildRequest) -> Result<ScopeBuilt, ScopeBui
         .into());
     };
 
-    let (scaling, _) = measure_scaling(Some(request.measure_dpi), request.author_dpi);
+    let scaling = scope_scaling(
+        measure_dpi(Some(request.measure_dpi), request.author_dpi),
+        request.author_dpi,
+        ScopeZooms::FULL,
+    );
     let sizes = measure_scope_in_tables(
         scope as usize,
         (&shell.emo_world, &shell.atlas),

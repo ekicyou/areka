@@ -31,6 +31,7 @@ use super::follow::{
     AnchorSource, Anchored, BalloonFollow, BalloonFollowTrigger, MonitorSnapshot, follow_balloon,
     rect_at, resize_window_to, sync_drag_writer, work_area_for_window,
 };
+use super::measure::MeasureScaling;
 use super::persist::apply_restored_placements;
 use super::resolver::{
     Anchor, PointPx, RectPx, ScopeInput, ScopePlacement, SizePx, resolve_placement,
@@ -292,13 +293,11 @@ pub(crate) fn resolve_scopes(
             ScaleRatio::new(u32::from(running.dpi.dpi_x), u32::from(author))
                 .unwrap_or(ScaleRatio::ONE)
         };
-        scale_then_merge(
-            &mut cfg,
-            &balloon.windowpositions,
-            &[scope],
-            k(shell_author_dpi),
-            k(balloon.author_dpi),
-        );
+        let scaling = MeasureScaling {
+            shell: k(shell_author_dpi),
+            balloon: k(balloon.author_dpi),
+        };
+        scale_then_merge(&mut cfg, &balloon.windowpositions, &[scope], &|_| scaling);
         if let Some(align) = script.and_then(|s| s.align.as_ref())
             && let Some(sc) = cfg.scopes.get_mut(&scope)
         {

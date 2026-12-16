@@ -128,13 +128,14 @@ pub(crate) mod zorder_test_support;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use areka_emo_compose::ScaleRatio;
 use areka_emo_present::balloon::load_scope_balloon_model_quiet;
+use areka_emo_present::{ScalePolicy, derive_scale};
 use tracing::{error, info, warn};
 use wintf::ecs::DPI;
 use wintf::ecs::window::monitor::{Monitor, enumerate_monitors};
 
 use self::config::PlacementConfig;
+use self::display_scaling::ScopeZooms;
 use self::measure::{MeasureScaling, MeasuredSizes};
 use self::resolver::{RectPx, ScopePlacement};
 use self::source::GhostTitles;
@@ -353,7 +354,8 @@ impl PreparedStages {
 /// 追従オフセットの基準 DPI を作る側が同じ判断をもう一度書くことになり、片方だけ直した
 /// ときに採寸 k₀ と基準 DPI が静かに食い違う。単一の決定点をここに置く。
 fn build_measure_scaling(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> (MeasureScaling, u32) {
-    let (scaling, dpi) = measure_scaling(primary_dpi, author_dpi);
+    let dpi = measure_dpi(primary_dpi, author_dpi);
+    let scaling = scope_scaling(dpi, author_dpi, ScopeZooms::FULL);
     // 起動時 k₀ の観測点（表示成立点ログと同じ語彙・RUST_LOG grep 対象）。
     // `k_shell`/`k_balloon`（f32）は grep 用の出口ビューで、寸法計算には用いない。
     info!(
@@ -369,21 +371,22 @@ fn build_measure_scaling(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> (Me
     (scaling, dpi)
 }
 
-/// 採寸の倍率（主モニタの DPI ÷ 軸ごとの作者基準 DPI）と、分子に採った DPI。
+/// 1 スコープの描く倍率の組（起動の採寸・後から足す窓・位置の解き直しの共通の口）。
 ///
-/// 起動の採寸とスコープの追加が同じ判断で倍率を決めるための唯一の口。縮退は
-/// [`build_measure_scaling`] の「縮退」と同じ（取れない DPI は error を残して 96 相当）。
-pub fn measure_scaling(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> (MeasureScaling, u32) {
-    let dpi = measure_dpi(primary_dpi, author_dpi);
-    let scaling = MeasureScaling {
-        shell: author_scale(dpi, author_dpi.shell, "shell"),
-        balloon: author_scale(dpi, author_dpi.balloon, "balloon"),
-    };
-    (scaling, dpi)
+/// 軸ごとに自分の作者基準 DPI と表示倍率で [`derive_scale`] を呼ぶ（shell の値を balloon へ漏らさない）。
+/// `window_dpi` は 0 でない DPI（主モニタの DPI の縮退は [`measure_dpi`] が持つ）。
+pub fn scope_scaling(window_dpi: u32, author: AuthorDpi, zooms: ScopeZooms) -> MeasureScaling {
+    let dpi = u16::try_from(window_dpi).unwrap_or(u16::MAX);
+    let axis =
+        |author_dpi: u16, zoom| derive_scale(ScalePolicy::new(author_dpi, zoom), Some((dpi, dpi)));
+    MeasureScaling {
+        shell: axis(author.shell, zooms.shell),
+        balloon: axis(author.balloon, zooms.balloon),
+    }
 }
 
 /// 採寸の DPI（主モニタの DPI が取れなければ error を残して [`FALLBACK_PRIMARY_DPI`]）。
-fn measure_dpi(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> u32 {
+pub fn measure_dpi(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> u32 {
     match primary_dpi {
         Some(dpi) if dpi > 0 => dpi,
         unobtainable => {
@@ -398,21 +401,6 @@ fn measure_dpi(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> u32 {
             FALLBACK_PRIMARY_DPI
         }
     }
-}
-
-/// 軸ごとに自分の作者基準 DPI で割る（shell の k を balloon へ漏らさない）。
-fn author_scale(dpi: u32, author: u16, axis: &'static str) -> ScaleRatio {
-    ScaleRatio::new(dpi, u32::from(author)).unwrap_or_else(|| {
-        // 到達＝上流の縮退梯子（`parse_author_dpi` は常に非ゼロを返す）が破れた場合のみ。
-        // 無言で落とさず観測可能にしたうえで恒等へ縮退する（log-first・表示を失わない）。
-        error!(
-            axis,
-            primary_dpi = dpi,
-            author_dpi = author,
-            "placement: k₀ を有理数化できない（0 を含む入力）——恒等 k=1/1 へ縮退する"
-        );
-        ScaleRatio::ONE
-    })
 }
 
 /// 準備パイプラインの work area 非依存部を同期実行する:
@@ -447,12 +435,13 @@ fn prepare_stages_for_shell(
     };
     // 窓寸の k 倍は採寸の源で吸収され、`spawn.rs` は k 倍済み `SizePx` を consume するのみ。
     let (scaling, measure_dpi) = build_measure_scaling(primary_dpi, author_dpi);
+    let scaling_of = |_scope: usize| scaling;
     let sizes = measure::measure_scope_sizes(
         &src.shell_dir,
         balloon_root,
         &scope_ids,
         &default_surfaces,
-        &scaling,
+        &scaling_of,
     )?;
     // 窓生成へ渡る k₀ 倍後の物理寸を載せる。非 96 環境では k_shell/k_balloon が 1.0 以外になり、
     // scopes の寸が原寸の k₀ 倍であることを RUST_LOG の grep だけで判定できる。
@@ -469,13 +458,7 @@ fn prepare_stages_for_shell(
     // 2 層マージの記録は、同じ定義を組む起動時資産構築が出すので、ここでは出さない。
     let windowpositions =
         load_scope_windowpositions_with(balloon_root, &scope_ids, load_scope_balloon_model_quiet);
-    scale_then_merge(
-        &mut cfg,
-        &windowpositions,
-        &scope_ids,
-        scaling.shell,
-        scaling.balloon,
-    );
+    scale_then_merge(&mut cfg, &windowpositions, &scope_ids, &scaling_of);
     let titles = src.titles.clone();
     Ok(PreparedStages {
         cfg,

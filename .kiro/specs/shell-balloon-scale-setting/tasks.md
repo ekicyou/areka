@@ -68,7 +68,7 @@
   - _Dispatch: standard — 組み合わせの決めと読めない値の扱いを含む新しい部品_
   - _Requirements: 1.3, 1.4, 1.8, 2.1, 2.2, 2.3, 2.4, 2.6, 4.4, 4.5, 4.6, 8.1, 8.2_
 
-- [ ] 3.2 採寸と作者のずれの倍率を、スコープごとに共通の関数から引く
+- [x] 3.2 採寸と作者のずれの倍率を、スコープごとに共通の関数から引く
   - 「標準の位置を解いたときの元の大きさ」の部品（`StandardSizes`）の型をここで作る
   - 1 スコープの描く倍率の組を作る関数を 1 つにし、中で共通の倍率の関数を呼ぶ。主モニタの DPI が取れないときの縮退（96 とみなして `error!`）は今の決めを保つ
   - 採寸は、スコープから倍率の組を引く関数を受け、掛けた大きさと一緒に元の大きさも返す。作者のずれにはそのスコープのキャラクターの窓の倍率、バルーンの `windowposition` にはそのスコープのバルーンの倍率を掛ける
@@ -264,3 +264,4 @@
 - 1.1: `cargo clippy -D warnings` は生成した `bindings.rs` の死んだコードと触っていないテストのファイルの lint で前から赤い。変えたファイルの警告だけで判断する。missing-DPI の `error!` の欄名 `app_scale` は既存のテストが見ているので残した（中身は下げる前の表示倍率）。
 - 2.2: `resize_hidden` は窓の `NativeExtent` が無いと `debug!` で None を返す（窓を作るときに据える前は普通の状態）。3.3 / 3.8 で窓を作るときに据えた後は `error!` に上げるかを見直す。前の大きさとの比較は `window_scale × target.native_size`、`resize_hidden` は `window_scale × NativeExtent` なので、表示の成立の外で `NativeExtent` を書くタスク（3.6・3.7・4.6）は 2 つがそろうことを確かめる。
 - 3.1: 既定の `DisplayScaling` を据えるのは `ensure_first_seat`・`add_seat_for_test`・`seat_slot_for_test`。`GhostSeatIndex::allocate` を直に呼ぶ 25 ほどのテストは据えていない。本番の読み手（`seat_display_scaling`）がその道に入ったら、`display_scaling_missing` の error が出ないよう据える。`load_display_scaling` は呼び手が無い間 `pub`（設計は `pub(crate)`）。3.3 で呼び手が入ったら `pub(crate)` に戻す。
+- 3.2: スコープの倍率の組は `areka_placement::scope_scaling(window_dpi, AuthorDpi, ScopeZooms)`（中で `derive_scale`）。主モニタの DPI は `measure_dpi`（0 は `error!` で 96）。今の本番の呼び手は `ScopeZooms::FULL` を返す閉包を渡している（3.3・3.8 で席の値に替える）。`reseed.rs` の `resolve_scopes` はまだ自前の `ScaleRatio::new(dpi_x, author)` を持つ（3.6 で共通の関数へ）。`measure_scope_in_tables`（後から足すスコープ）はまだ単一の倍率で元の大きさを返さない（3.8）。

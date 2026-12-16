@@ -37,6 +37,7 @@
 //! （動く絵を 1 枚目だけで読む [`first_frame::FirstFrameDecoder`] で包む・数える読み手の
 //! 差し込み口）→ [`measure_baked`]（受けた読み手で焼いて測る）の 3 段で渡る。
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use areka_emo_atlas::{AtlasTable, ElementDecoder, WicDecoderArm};
@@ -45,10 +46,12 @@ use areka_emo_present::balloon::{
     BalloonDeclarations, ResolvedFace, build_balloon_target_from_faces_quiet,
     load_balloon_declarations_quiet, resolve_balloon_faces_quiet,
 };
+use areka_emo_present::presenter::NativeExtent;
 use areka_emo_present::shell_target::load_shell_target_quiet;
 use tracing::{error, warn};
 
 use super::descript_window_keys::DefaultSurfaces;
+use super::display_scaling::StandardSizes;
 use super::resolver::{ScopeInput, SizePx};
 use crate::error::PlacementError;
 
@@ -64,9 +67,11 @@ mod first_frame;
 pub struct MeasuredSizes {
     /// スコープごとの採寸入力（`scope_ids` と同順。採寸で外したスコープは含まない）。
     pub scopes: Vec<ScopeInput>,
+    /// スコープごとの倍率を掛ける前の大きさ（`scopes` と同じスコープだけ）。
+    pub natives: BTreeMap<usize, StandardSizes>,
 }
 
-/// 採寸時の表示スケール（配置の準備が構築する: primary モニタ DPI ÷ 各 author_dpi）。
+/// 1 スコープの採寸時の表示スケール（[`crate::scope_scaling`] が作る）。
 ///
 /// シェル（キャラ surface）とバルーンは作者基準 DPI（`seriko.dpi`／`dpi`）が別々に
 /// 宣言され得るため、k も別軸で持つ。
@@ -128,11 +133,11 @@ impl SizeKind {
 /// # 2 段構成
 ///
 /// 1. native 採寸 [`measure_native_scope_sizes`]（per-scope ループで [`ScopeInput`] を組む）
-/// 2. k 適用 [`apply_scaling`]（`scaled_extent` 経由で char=`scaling.shell`・
-///    balloon=`scaling.balloon` を各 `ScopeInput` へ個別に写像）
+/// 2. k 適用（そのスコープの `scaling(scope)` を `scaled_extent` 経由で char=`shell`・
+///    balloon=`balloon` として各 `ScopeInput` へ個別に写像）。掛ける前の大きさは `natives` に残す
 ///
 /// `balloon_size` は scope 別値。`MeasureScaling::IDENTITY`
-/// 指定時は `ScaleRatio::scale_len` が素通しなので native 採寸の出力と厳密に同一になる。
+/// を返す `scaling` では `ScaleRatio::scale_len` が素通しなので native 採寸の出力と厳密に同一になる。
 ///
 /// 失敗の scope 帰属は native 段・k 適用段のいずれでも実スコープ番号で一貫する。
 pub fn measure_scope_sizes(
@@ -140,15 +145,29 @@ pub fn measure_scope_sizes(
     balloon_root: &Path,
     scope_ids: &[usize],
     default_surfaces: &DefaultSurfaces,
-    scaling: &MeasureScaling,
+    scaling: &dyn Fn(usize) -> MeasureScaling,
 ) -> Result<MeasuredSizes, PlacementError> {
-    let natives = measure_native_scope_sizes(shell_dir, balloon_root, scope_ids, default_surfaces)?;
-    let scopes = keep_measured(
-        natives
-            .into_iter()
-            .map(|input| scale_scope_input(input, scaling)),
-    )?;
-    Ok(MeasuredSizes { scopes })
+    let measured =
+        measure_native_scope_sizes(shell_dir, balloon_root, scope_ids, default_surfaces)?;
+    let mut natives = BTreeMap::new();
+    let scopes = keep_measured(measured.into_iter().map(|input| {
+        let scaled = scale_scope_input(input, &scaling(input.scope))?;
+        natives.insert(input.scope, standard_sizes(input));
+        Ok(scaled)
+    }))?;
+    Ok(MeasuredSizes { scopes, natives })
+}
+
+/// 採寸した元の大きさ（`compose_size` が正の値だけを返す）。
+fn standard_sizes(input: ScopeInput) -> StandardSizes {
+    let extent = |size: SizePx| NativeExtent {
+        w: size.w.unsigned_abs(),
+        h: size.h.unsigned_abs(),
+    };
+    StandardSizes {
+        char: extent(input.char_size),
+        balloon: extent(input.balloon_size),
+    }
 }
 
 /// 採寸の失敗をスコープに閉じて外せる最初のスコープ番号（0・1 の失敗は採寸全体の失敗）。

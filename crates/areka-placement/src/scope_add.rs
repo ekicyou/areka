@@ -11,6 +11,7 @@ use crate::balloon_limit::apply_balloon_limit;
 use crate::balloon_lock::{BalloonLockLedger, sync_balloon_drag_writer};
 use crate::default_pos::DesktopAreas;
 use crate::descript_window_keys::read_balloon_dontmove;
+use crate::display_scaling::ScopeZooms;
 use crate::follow::{Anchored, MonitorSnapshot, sync_drag_writer};
 use crate::persist::{
     char_pos_entries, char_pos_to_origin_x, persist_entries, restore_and_judge,
@@ -22,7 +23,7 @@ use crate::scale_then_merge;
 use crate::seat::{GhostSeatId, seat_ghost_name};
 use crate::seat_windows::{seat_state, seat_state_mut, seat_windows, seat_windows_mut};
 use crate::spawn::{ScopeOrigin, ScopeWindows, spawn_scope_windows};
-use crate::{AuthorDpi, measure_scaling, primary_monitor, square_dpi, work_area_px};
+use crate::{AuthorDpi, measure_dpi, primary_monitor, scope_scaling, square_dpi, work_area_px};
 
 /// 足す 1 スコープの材料（背景のスレッドが読んで UI へ運ぶ）。
 #[derive(Debug, Clone)]
@@ -155,14 +156,11 @@ fn add_scope_windows_inner(
         shell: basis.source.shell_author_dpi(),
         balloon: basis.balloon.author_dpi,
     };
-    let (scaling, dpi) = measure_scaling(Some(primary.dpi), author_dpi);
-    scale_then_merge(
-        &mut cfg,
-        &basis.balloon.windowpositions,
-        &[scope],
-        scaling.shell,
-        scaling.balloon,
-    );
+    let dpi = measure_dpi(Some(primary.dpi), author_dpi);
+    let scaling = scope_scaling(dpi, author_dpi, ScopeZooms::FULL);
+    scale_then_merge(&mut cfg, &basis.balloon.windowpositions, &[scope], &|_| {
+        scaling
+    });
     let areas = DesktopAreas {
         primary: work_area_px(primary),
         monitors: snapshot.clone(),

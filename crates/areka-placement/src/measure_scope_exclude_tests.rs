@@ -35,7 +35,7 @@ fn measure(balloon: &Path, ids: &[usize]) -> Result<MeasuredSizes, PlacementErro
         balloon,
         ids,
         &DefaultSurfaces::builtin(),
-        &MeasureScaling::IDENTITY,
+        &|_| MeasureScaling::IDENTITY,
     )
 }
 
@@ -159,7 +159,7 @@ fn measure_in_tables_matches_the_boot_measure_for_scope2() {
             &balloon_root(),
             &[0, 1, 2],
             &DefaultSurfaces::builtin(),
-            &scaling,
+            &|_| scaling,
         )
         .expect("起動の採寸");
         assert_eq!(one, boot.scopes[2]);
