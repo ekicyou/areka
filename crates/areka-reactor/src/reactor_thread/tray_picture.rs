@@ -1,10 +1,21 @@
 //! 通知領域のアイコンの絵の読み・寸法合わせ・アイコンの取っ手。
 #![cfg_attr(not(test), expect(dead_code))]
 
+use std::iter::once;
+use std::os::windows::ffi::OsStrExt;
+use std::path::Path;
+use std::ptr::null_mut;
+
+use windows_core::{PCWSTR, w};
+
 use tracing::warn;
 
 use crate::api::IconPixels;
-use crate::bindings::{CreateIconFromResourceEx, DestroyIcon, HICON};
+use crate::bindings::{
+    CreateIconFromResourceEx, DestroyIcon, FindWindowW, GetDpiForWindow, GetModuleHandleW,
+    GetSystemMetrics, GetSystemMetricsForDpi, HICON, HINSTANCE, IMAGE_ICON, LR_LOADFROMFILE,
+    LoadImageW, SM_CXSMICON,
+};
 
 const ICON_RESOURCE_VERSION: u32 = 0x0003_0000;
 const BITMAP_INFO_HEADER_LEN: u32 = 40;
@@ -89,7 +100,8 @@ impl OwnedIcon {
 
 impl Drop for OwnedIcon {
     fn drop(&mut self) {
-        // SAFETY: self.0 came from CreateIconFromResourceEx, is owned only here, and is destroyed once.
+        // SAFETY: self.0 came from CreateIconFromResourceEx or LoadImageW without LR_SHARED, is owned
+        // only here, and is destroyed once.
         if !unsafe { DestroyIcon(self.0) }.as_bool() {
             warn!(error = %windows_core::Error::from_thread(), "[tray_picture] DestroyIcon failed");
         }
@@ -154,6 +166,74 @@ fn icon_resource_bits(bgra: &[u8], size: u32) -> Vec<u8> {
         bits.extend_from_slice(&mask);
     }
     bits
+}
+
+/// 通知領域のアイコンの一辺（通知領域の在る窓の DPI・窓が無ければ既定の DPI）。
+pub(crate) fn tray_icon_side() -> u32 {
+    // SAFETY: both arguments are a static NUL-terminated string or null.
+    let tray = unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) };
+    let dpi = if tray.is_null() {
+        0
+    } else {
+        // SAFETY: GetDpiForWindow only reads the window; a window gone meanwhile yields 0.
+        unsafe { GetDpiForWindow(tray) }
+    };
+    icon_side_at(dpi)
+}
+
+fn icon_side_at(dpi: u32) -> u32 {
+    // SAFETY: both functions only read a system value.
+    let side = unsafe {
+        if dpi == 0 {
+            GetSystemMetrics(SM_CXSMICON)
+        } else {
+            GetSystemMetricsForDpi(SM_CXSMICON, dpi)
+        }
+    };
+    side.max(1) as u32
+}
+
+/// exe のリソースの組 `group` の標準のアイコンを、一辺 `size` で読む。
+pub(crate) fn load_standard(group: u16, size: u32) -> Result<OwnedIcon, String> {
+    // SAFETY: a null name gives this exe's module handle, which is never freed.
+    let module = unsafe { GetModuleHandleW(PCWSTR::null()) };
+    // An integer resource id travels in the low word of the name pointer (MAKEINTRESOURCEW).
+    let name = PCWSTR(usize::from(group) as *const u16);
+    load_image(module, name, size, 0)
+        .map_err(|e| format!("standard icon group {group} at {size}: {e}"))
+}
+
+/// ファイルをアイコンとして読み、断られたら `decode` の絵を一辺 `size` に収めて取っ手にする。
+pub(crate) fn load_file(
+    path: &Path,
+    decode: fn(&Path) -> Result<IconPixels, String>,
+    size: u32,
+) -> Result<OwnedIcon, String> {
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(once(0)).collect();
+    let refused = match load_image(
+        null_mut(),
+        PCWSTR(wide.as_ptr()),
+        size,
+        LR_LOADFROMFILE as u32,
+    ) {
+        Ok(icon) => return Ok(icon),
+        Err(e) => e,
+    };
+    let pixels = decode(path).map_err(|e| {
+        format!("not a Windows icon ({refused}) and the picture reader refused it: {e}")
+    })?;
+    create_icon(&fit(&pixels, size)?, size)
+}
+
+fn load_image(module: HINSTANCE, name: PCWSTR, size: u32, flags: u32) -> Result<OwnedIcon, String> {
+    let side = size as i32;
+    // SAFETY: `name` is a NUL-terminated path that outlives the call (LR_LOADFROMFILE) or an
+    // integer resource id in `module`; without LR_SHARED the returned icon is owned by the caller.
+    let icon = unsafe { LoadImageW(module, name, IMAGE_ICON as u32, side, side, flags) };
+    if icon.is_null() {
+        return Err(windows_core::Error::from_thread().to_string());
+    }
+    Ok(OwnedIcon(icon.cast()))
 }
 
 #[cfg(test)]
