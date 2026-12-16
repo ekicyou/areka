@@ -397,3 +397,35 @@ fn icon_jobs_do_nothing_on_the_reactor_thread_yet() {
     });
     assert!(events.is_empty(), "{events:?}");
 }
+
+fn not_delivered(events: &[CapturedEvent]) -> Vec<&CapturedEvent> {
+    named(events, "reactor_close_not_delivered")
+}
+
+#[test]
+fn a_close_request_goes_out_once_as_a_notice() {
+    let (tx, rx) = mpsc::channel();
+    let ((), events) =
+        capture(|| send_close_requested(Some(&EventSender(tx)), HiddenWindow::IconReceiver));
+    assert_eq!(
+        rx.try_recv().ok(),
+        Some(Event::Notice(Notice::CloseRequested {
+            window: HiddenWindow::IconReceiver
+        }))
+    );
+    assert!(rx.try_recv().is_err());
+    assert!(events.is_empty(), "{events:?}");
+}
+
+#[test]
+fn a_close_request_to_a_closed_receiver_is_recorded_with_window_and_reason() {
+    let (tx, rx) = mpsc::channel();
+    drop(rx);
+    let ((), events) =
+        capture(|| send_close_requested(Some(&EventSender(tx)), HiddenWindow::IconReceiver));
+    let hit = not_delivered(&events);
+    assert_eq!(hit.len(), 1, "{events:?}");
+    assert_eq!(hit[0].level, Level::WARN);
+    assert_eq!(hit[0].field_str("window"), Some("icon_receiver"));
+    assert_eq!(hit[0].field_str("reason"), Some("receiver_closed"));
+}

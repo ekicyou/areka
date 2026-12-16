@@ -35,15 +35,9 @@ pub(crate) enum Job {
 /// reactor のスレッド → 主スレッド（出た順）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Event {
-    Ready {
-        startup: Duration,
-    },
-    PartOutcome {
-        ticket: Ticket,
-        end: PartEnd,
-    },
+    Ready { startup: Duration },
+    PartOutcome { ticket: Ticket, end: PartEnd },
     Ended(EndCause),
-    #[cfg_attr(not(test), expect(dead_code))]
     Notice(Notice),
 }
 

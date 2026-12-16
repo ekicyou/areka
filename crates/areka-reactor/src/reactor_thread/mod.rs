@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 use tracing::{error, info, warn};
 
 use crate::api::{
-    FoundationConfig, NotifyIconSource, PartDescription, REQUIRED_RUNTIME, RuntimeCheck,
-    StartFailure, UnavailableReason,
+    FoundationConfig, HiddenWindow, Notice, NotifyIconSource, PartDescription, REQUIRED_RUNTIME,
+    RuntimeCheck, StartFailure, UnavailableReason,
 };
 use crate::bridge::{EndCause, Event, Job, PartEnd, Ticket};
 use crate::runtime_check::{self, RuntimeReport};
@@ -44,9 +44,39 @@ pub(crate) struct EventSender(pub(crate) Sender<Event>);
 impl EventSender {
     pub(crate) fn send(&self, event: Event) {
         // A closed line means the main thread dropped the Foundation; nobody is left to tell.
-        let _ = self.0.send(event);
-        areka_actor::delivered();
+        let _ = self.try_send(event);
     }
+
+    fn try_send(&self, event: Event) -> bool {
+        let sent = self.0.send(event).is_ok();
+        areka_actor::delivered();
+        sent
+    }
+}
+
+/// 見えない窓に届いた閉鎖要求を、主スレッドへの知らせにして送る（土台の窓も受ける窓も使う）。
+pub(crate) fn send_close_requested(events: Option<&EventSender>, window: HiddenWindow) {
+    let reason = match events {
+        None => "reactor_thread_gone",
+        Some(events) if events.try_send(Event::Notice(Notice::CloseRequested { window })) => {
+            return;
+        }
+        Some(_) => "receiver_closed",
+    };
+    warn!(
+        event = "reactor_close_not_delivered",
+        window = match window {
+            HiddenWindow::Host => "host",
+            HiddenWindow::IconReceiver => "icon_receiver",
+        },
+        reason,
+        "[reactor_thread::send_close_requested] the close request reached no one"
+    );
+}
+
+fn notify_close_requested(window: HiddenWindow) {
+    let events = with_body(|body| body.events.clone());
+    send_close_requested(events.as_ref(), window);
 }
 
 /// 起動に掛かった時間の内訳。
