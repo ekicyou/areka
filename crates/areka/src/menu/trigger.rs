@@ -15,6 +15,7 @@ use std::rc::{Rc, Weak};
 use std::time::Instant;
 
 use areka_actor::ReplyReceiver;
+use areka_kanade::resources::ResourceId;
 use bevy_ecs::prelude::{Entity, With, World};
 use wintf::ecs::WindowHandle;
 use wintf::ecs::drag::snapshot_drag_state;
@@ -84,6 +85,14 @@ impl MenuRequest {
     pub(crate) fn window_entity(&self) -> Option<Entity> {
         match self.origin {
             MenuOrigin::Window { entity, .. } => Some(entity),
+            MenuOrigin::TrayIcon { .. } => None,
+        }
+    }
+
+    /// 問い合わせる表示可否の名前。アイコンからは抑止を当てないので問わない。
+    fn visible_resource(&self) -> Option<ResourceId> {
+        match self.origin {
+            MenuOrigin::Window { .. } => Some(captions::visible_resource_for(self.scope)),
             MenuOrigin::TrayIcon { .. } => None,
         }
     }
@@ -282,35 +291,51 @@ fn handle_release(world: &mut World, entity: Entity, state: &PointerState, now: 
     else {
         return ignore_release(world, entity, "no window handle");
     };
-    // ここから先の読み取りはどれも共有借用で足りる。供給関数は `&World` を受け取り、自分でも
-    // World の資源（説明書の結線など）を読むので、机や結線を可変で借りたままでは写しを
-    // 取れない。共有借用どうしなら両立するので、可変で借りるのは最後に預けるときだけにする。
-    let desk = world.non_send::<MenuDesk>();
-    let Some(screen_pos) = (desk.to_screen)(hwnd, state.client_point.x, state.client_point.y)
+    let Some(screen_pos) =
+        (world.non_send::<MenuDesk>().to_screen)(hwnd, state.client_point.x, state.client_point.y)
     else {
         return ignore_release(world, entity, "client_to_screen failed");
     };
-    let (Some(scope), Some((seat, _, wiring))) = (
+    let (Some(scope), Some((seat, _, _))) = (
         char_scope(world, entity),
         seat_wiring::<MenuWiring>(world, entity),
     ) else {
         return ignore_release(world, entity, "not wired");
     };
-
-    let snapshot = wiring
-        .registry
-        .snapshot(world, &MenuContext { seat, scope });
-    // 送れなかった理由はここでは記録しない。受け口の無い返事待ちとして預け、次の tick の
-    // `interpret` が「全件既定名」の警告 1 行にまとめる。
-    let rx = captions::send_query(&wiring.kanade, captions::query_ids(&snapshot, scope)).ok();
-    let guard = InFlightGuard::engage(&desk.in_flight);
-
     let request = MenuRequest {
         scope,
         seat,
         origin: MenuOrigin::Window { entity, hwnd },
         screen_pos,
     };
+    if !ask(world, request, now) {
+        return ignore_release(world, entity, "not wired");
+    }
+    true
+}
+
+/// 要求の席の登記を写し、項目名を問い合わせ、返事待ちを机に預けて表示 1 枚の旗を立てる。
+///
+/// 返事は待たない。席にメニューの結線が無ければ何もせず `false`。返事を待つ期限は `now` から数える。
+pub(crate) fn ask(world: &mut World, request: MenuRequest, now: Instant) -> bool {
+    let in_flight = Rc::clone(&desk(world).in_flight);
+    // 供給関数は `&World` を受け取り自分でも World の資源を読むので、結線は共有借用のまま写しを取り、
+    // 可変で借りるのは最後に預けるときだけにする。
+    let Some(wiring) = in_seat_map::<MenuWiring>(world, request.seat) else {
+        return false;
+    };
+    let snapshot = wiring.registry.snapshot(
+        world,
+        &MenuContext {
+            seat: request.seat,
+            scope: request.scope,
+        },
+    );
+    // 送れなかった理由はここでは記録しない。受け口の無い返事待ちとして預け、次の tick の
+    // `interpret` が「全件既定名」の警告 1 行にまとめる。
+    let ids = captions::query_ids(&snapshot, request.visible_resource());
+    let rx = captions::send_query(&wiring.kanade, ids).ok();
+    let guard = InFlightGuard::engage(&in_flight);
     world.non_send_mut::<MenuDesk>().pending = Some(PendingQuery::new(
         request,
         snapshot,
@@ -425,6 +450,9 @@ fn poll_once(world: &mut World, now: Instant) -> Option<ReadyMenu> {
             entity = request.window_entity().map(tracing::field::debug),
             "[menu] window gone while waiting for the reply: the request is dropped"
         );
+        if request.window_entity().is_none() {
+            super::reactor_show::release_foreground(world);
+        }
         return None;
     }
 
@@ -442,7 +470,7 @@ fn poll_once(world: &mut World, now: Instant) -> Option<ReadyMenu> {
         }
         same_window
     });
-    let interpreted = captions::interpret(result, captions::visible_resource_for(scope), scope);
+    let interpreted = captions::interpret(result, request.visible_resource(), scope);
     match decide(interpreted.visibility, deferred.as_ref()) {
         // 抑止の記録（`info!`）は `interpret` が出している。
         Decision::Suppress { send_double_click } => {

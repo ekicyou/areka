@@ -122,11 +122,14 @@ pub(crate) fn visible_resource_for(scope: u32) -> ResourceId {
 
 /// 1 回の表示で問い合わせる名前を並べる。
 ///
-/// 先頭が表示可否の名前、続いて写しに現れた `caption_resource` を出た順に並べる
+/// 先頭が表示可否の名前（問うときだけ）、続いて写しに現れた `caption_resource` を出た順に並べる
 /// （サブメニューの子も辿る）。同じ名前は 1 つに潰す——往復を無駄に増やさないためで、
 /// 返り値は名前で引くので 1 件あれば足りる。
-pub(crate) fn query_ids(snapshot: &[(Frame, MenuItem)], scope: u32) -> Vec<ResourceId> {
-    let mut ids = vec![visible_resource_for(scope)];
+pub(crate) fn query_ids(
+    snapshot: &[(Frame, MenuItem)],
+    visible: Option<ResourceId>,
+) -> Vec<ResourceId> {
+    let mut ids: Vec<ResourceId> = visible.into_iter().collect();
     for (_, item) in snapshot {
         collect_caption_resources(item, &mut ids);
     }
@@ -247,7 +250,7 @@ pub(crate) fn send_query(
 /// すべて「出す」。この名前は項目名ではないので文言の表には入れない。
 pub(crate) fn interpret(
     result: Result<QueryReply, QueryFailure>,
-    visible_id: ResourceId,
+    visible_id: Option<ResourceId>,
     scope: u32,
 ) -> Interpreted {
     let reply = match result {
@@ -273,7 +276,7 @@ pub(crate) fn interpret(
     let mut failed: Vec<(String, String)> = Vec::new();
 
     for (id, outcome) in reply {
-        if id == visible_id {
+        if visible_id.as_ref() == Some(&id) {
             if let ResourceOutcome::Value(value) = &outcome
                 && value == "0"
             {

@@ -107,6 +107,7 @@ pub(crate) struct FakeFoundation {
     pub outcome: Option<Outcome>,
     pub opened: Vec<(ScreenPoint, PartDescription)>,
     pub closes: usize,
+    pub releases: usize,
 }
 
 fn foundation_state(world: &mut World) -> Option<FoundationState> {
@@ -127,6 +128,18 @@ fn open_part(world: &mut World, at: ScreenPoint, part: PartDescription) -> Optio
     }
     let mut reactor = world.get_non_send_mut::<ReactorDesk>()?;
     Some(OutcomeSource::Reactor(reactor.foundation().open(at, part)))
+}
+
+/// アイコンの右クリックで取った前面を、メニューを開かずに戻す。
+pub(crate) fn release_foreground(world: &mut World) {
+    #[cfg(test)]
+    if let Some(fake) = world.get_non_send::<Rc<RefCell<FakeFoundation>>>() {
+        fake.borrow_mut().releases += 1;
+        return;
+    }
+    if let Some(mut reactor) = world.get_non_send_mut::<ReactorDesk>() {
+        reactor.foundation().release_foreground();
+    }
 }
 
 /// 送った時点で入力の門を閉じるか（起動中はメニューがまだ見えないので閉じない）。

@@ -1,13 +1,21 @@
 //! メニューの要求の開き元（キャラクターの窓・通知領域のアイコン）の決定論テスト。
 
 use std::cell::Cell;
+use std::sync::mpsc::{Receiver, channel};
 
-use areka_placement::seat::{GhostSeatIndex, GhostSeatNames, forget_seat};
+use areka_input::{MouseWiring, RegionSource};
+use areka_kanade::KanadeMsg;
+use areka_kanade::resources::ResourceOutcome;
+use areka_placement::seat::{GhostSeatIndex, GhostSeatNames, forget_seat, put_in_seat_map};
 use areka_placement::seat_windows::{advance_seat_windows_epoch, seat_windows_epoch};
+use areka_reactor::FoundationState;
+use areka_runtime::hit_region::HitRegion;
 use log_capture_kit::{LineFormat, capture_lines};
 
 use super::*;
 use crate::menu::captions::CaptionMap;
+use crate::menu::reactor_show::FakeFoundation;
+use crate::menu::{ItemBody, MenuItem};
 
 fn seat(world: &mut World) -> GhostSeatId {
     let names = GhostSeatNames {
@@ -153,4 +161,146 @@ fn a_tray_request_without_an_owner_is_dropped_as_display_failed() {
         failed[0]
     );
     assert!(!flag.get(), "要求を捨てたら印は降りる");
+}
+
+fn no_region(scope: u32, x: i64, y: i64) -> HitRegion {
+    HitRegion {
+        scope,
+        region: None,
+        surface_point: (x, y),
+    }
+}
+
+/// 説明書だけを登記し、入力とメニューの結線が済んだ席。
+fn wired_seat(world: &mut World) -> (GhostSeatId, Receiver<KanadeMsg>) {
+    let seat = seat(world);
+    let (tx, kanade) = channel::<KanadeMsg>();
+    put_in_seat_map(
+        world,
+        seat,
+        MouseWiring::new(tx.clone(), RegionSource::Mock(no_region)),
+    );
+    let mut wiring = MenuWiring::new(tx);
+    wiring.registry.register(
+        Frame::Readme,
+        Rc::new(|_, _| MenuItem {
+            label: "説明書".to_string(),
+            caption_resource: Some("readmebutton.caption"),
+            enabled: true,
+            checked: None,
+            body: ItemBody::Action(Rc::new(|_, _| {})),
+        }),
+    );
+    put_in_seat_map(world, seat, wiring);
+    (seat, kanade)
+}
+
+/// 照会を受け取り、問われた名前を返して「表示しない」を含む返事を送る。
+fn answer_hidden(kanade: &Receiver<KanadeMsg>) -> Vec<ResourceId> {
+    let KanadeMsg::ResourceQuery { ids, reply } = kanade.try_recv().expect("照会が 1 件届く")
+    else {
+        panic!("ResourceQuery を期待");
+    };
+    reply
+        .send(vec![(
+            ResourceId::Fixed("sakura.popupmenu.visible"),
+            ResourceOutcome::Value("0".to_string()),
+        )])
+        .expect("受け口は生きている");
+    ids
+}
+
+fn defer_double_click(world: &mut World, seat: GhostSeatId) {
+    in_seat_map_mut::<MouseWiring>(world, seat)
+        .expect("MouseWiring は在る")
+        .defer_right_double_click(PendingDoubleClick {
+            scope: 0,
+            surface_pos: (7, 4),
+            region: None,
+        });
+}
+
+fn fake_foundation(world: &mut World) -> Rc<RefCell<FakeFoundation>> {
+    let fake = Rc::new(RefCell::new(FakeFoundation {
+        state: FoundationState::Usable,
+        outcome: None,
+        opened: Vec::new(),
+        closes: 0,
+        releases: 0,
+    }));
+    world.insert_non_send(Rc::clone(&fake));
+    fake
+}
+
+#[test]
+fn a_tray_request_asks_no_visibility_and_is_never_suppressed() {
+    let mut world = World::new();
+    let (seat, kanade) = wired_seat(&mut world);
+    let now = Instant::now();
+    let request = tray_request(&world, seat);
+    assert!(ask(&mut world, request, now));
+
+    let ids = answer_hidden(&kanade);
+    let (ready, lines) = capture_lines(LineFormat::LevelFields, || poll_once(&mut world, now));
+
+    assert_eq!(ids, [ResourceId::Fixed("readmebutton.caption")]);
+    assert!(ready.is_some(), "アイコンからは抑止しない");
+    assert!(
+        !lines
+            .iter()
+            .any(|l| l.contains("menu_suppressed_by_visible")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn a_tray_settlement_sends_no_mouse_event() {
+    let mut world = World::new();
+    let (seat, kanade) = wired_seat(&mut world);
+    let now = Instant::now();
+    let request = tray_request(&world, seat);
+    assert!(ask(&mut world, request, now));
+    defer_double_click(&mut world, seat);
+
+    answer_hidden(&kanade);
+    poll_once(&mut world, now);
+
+    assert!(kanade.try_recv().is_err(), "マウスのイベントは送らない");
+    assert!(
+        take_deferred_double_click(&mut world, seat).is_none(),
+        "預かりは捨てる"
+    );
+}
+
+#[test]
+fn a_tray_request_whose_ghost_ends_while_waiting_releases_the_foreground_once() {
+    let mut world = World::new();
+    let (seat, kanade) = wired_seat(&mut world);
+    let fake = fake_foundation(&mut world);
+    let now = Instant::now();
+    let request = tray_request(&world, seat);
+    assert!(ask(&mut world, request, now));
+
+    advance_seat_windows_epoch(&mut world, seat);
+    answer_hidden(&kanade);
+    let ready = poll_once(&mut world, now);
+
+    assert!(ready.is_none(), "開かない");
+    assert_eq!(fake.borrow().releases, 1);
+    assert!(!desk(&mut world).in_flight.get(), "印は降りる");
+}
+
+#[test]
+fn a_window_request_whose_window_is_gone_does_not_release_the_foreground() {
+    let mut world = World::new();
+    let (seat, kanade) = wired_seat(&mut world);
+    let fake = fake_foundation(&mut world);
+    let window = world.spawn_empty().id();
+    let now = Instant::now();
+    assert!(ask(&mut world, window_request(window, seat), now));
+
+    answer_hidden(&kanade);
+    assert!(poll_once(&mut world, now).is_none());
+
+    assert_eq!(fake.borrow().releases, 0);
 }

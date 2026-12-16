@@ -79,7 +79,7 @@ fn lines_at<'a>(lines: &'a [String], level: &str) -> Vec<&'a String> {
 /// 本体側（スコープ 0）の写しを取りつつ、記録された行も返す。
 fn interpret_capturing(reply: Result<QueryReply, QueryFailure>) -> (Interpreted, Vec<String>) {
     capture_lines(LineFormat::LevelFields, || {
-        interpret(reply, ResourceId::popupmenu_visible(0), 0)
+        interpret(reply, Some(ResourceId::popupmenu_visible(0)), 0)
     })
 }
 
@@ -227,7 +227,7 @@ fn unqueried_resources_are_absent_from_the_real_allow_table() {
 fn query_ids_puts_the_visible_name_first_then_the_snapshot_order() {
     let snapshot = readme_and_close_snapshot();
     assert_eq!(
-        names(&query_ids(&snapshot, 0)),
+        names(&query_ids(&snapshot, Some(visible_resource_for(0)))),
         [
             "sakura.popupmenu.visible",
             "readmebutton.caption",
@@ -235,7 +235,7 @@ fn query_ids_puts_the_visible_name_first_then_the_snapshot_order() {
         ]
     );
     assert_eq!(
-        names(&query_ids(&snapshot, 1)),
+        names(&query_ids(&snapshot, Some(visible_resource_for(1)))),
         [
             "kero.popupmenu.visible",
             "readmebutton.caption",
@@ -267,7 +267,7 @@ fn query_ids_collects_submenu_children_and_collapses_duplicates() {
         (Frame::Close, leaf("終了", Some("closebutton.caption"))),
     ];
     assert_eq!(
-        names(&query_ids(&snapshot, 0)),
+        names(&query_ids(&snapshot, Some(visible_resource_for(0)))),
         [
             "sakura.popupmenu.visible",
             "ghostrootbutton.caption",
@@ -295,7 +295,7 @@ fn query_ids_puts_the_legacy_name_just_before_the_new_name_once() {
         (Frame::Close, leaf("終了", Some("closebutton.caption"))),
     ];
     assert_eq!(
-        names(&query_ids(&snapshot, 0)),
+        names(&query_ids(&snapshot, Some(visible_resource_for(0)))),
         [
             "sakura.popupmenu.visible",
             "readmebutton.caption",
@@ -309,7 +309,7 @@ fn query_ids_puts_the_legacy_name_just_before_the_new_name_once() {
 /// 「ネットワーク更新」の項目が無い写しでは古い名前を問わない。
 #[test]
 fn query_ids_omits_the_legacy_name_without_the_update_item() {
-    let ids = query_ids(&readme_and_close_snapshot(), 0);
+    let ids = query_ids(&readme_and_close_snapshot(), Some(visible_resource_for(0)));
     assert!(!names(&ids).contains(&"updatebuttoncaption"), "{ids:?}");
 }
 
