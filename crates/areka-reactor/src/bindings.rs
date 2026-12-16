@@ -1,4 +1,7 @@
 windows_core::link!("api-ms-win-appmodel-runtime-l1-1-5.dll" "system" fn AddPackageDependency(packagedependencyid : windows_core::PCWSTR, rank : INT32, options : AddPackageDependencyOptions, packagedependencycontext : *mut PACKAGEDEPENDENCY_CONTEXT, packagefullname : *mut windows_core::PWSTR) -> windows_core::HRESULT);
+windows_core::link!("user32.dll" "system" fn CallWindowProcW(lpprevwndfunc : WNDPROC, hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
+windows_core::link!("user32.dll" "system" fn ChangeWindowMessageFilterEx(hwnd : HWND, message : UINT, action : DWORD, pchangefilterstruct : PCHANGEFILTERSTRUCT) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn CreateIconFromResourceEx(presbits : PBYTE, dwressize : DWORD, ficon : windows_core::BOOL, dwver : DWORD, cxdesired : i32, cydesired : i32, flags : UINT) -> HICON);
 windows_core::link!("user32.dll" "system" fn CreateWindowExW(dwexstyle : DWORD, lpclassname : windows_core::PCWSTR, lpwindowname : windows_core::PCWSTR, dwstyle : DWORD, x : i32, y : i32, nwidth : i32, nheight : i32, hwndparent : HWND, hmenu : HMENU, hinstance : HINSTANCE, lpparam : LPVOID) -> HWND);
 windows_core::link!("user32.dll" "system" fn DefWindowProcW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
 windows_core::link!("user32.dll" "system" fn DestroyIcon(hicon : HICON) -> windows_core::BOOL);
@@ -7,22 +10,38 @@ windows_core::link!("user32.dll" "system" fn EnumThreadWindows(dwthreadid : DWOR
 windows_core::link!("user32.dll" "system" fn EnumWindows(lpenumfunc : WNDENUMPROC, lparam : LPARAM) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn FindWindowW(lpclassname : windows_core::PCWSTR, lpwindowname : windows_core::PCWSTR) -> HWND);
 windows_core::link!("kernel32.dll" "system" fn GetCurrentThreadId() -> DWORD);
+windows_core::link!("user32.dll" "system" fn GetDpiForWindow(hwnd : HWND) -> UINT);
 windows_core::link!("user32.dll" "system" fn GetForegroundWindow() -> HWND);
 windows_core::link!("kernel32.dll" "system" fn GetModuleHandleW(lpmodulename : windows_core::PCWSTR) -> HMODULE);
+windows_core::link!("user32.dll" "system" fn GetMonitorInfoW(hmonitor : HMONITOR, lpmi : LPMONITORINFO) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn GetPackagesByPackageFamily(packagefamilyname : windows_core::PCWSTR, count : *mut UINT32, packagefullnames : *mut windows_core::PWSTR, bufferlength : *mut UINT32, buffer : *mut WCHAR) -> LONG);
 windows_core::link!("kernel32.dll" "system" fn GetProcessHeap() -> HANDLE);
 windows_core::link!("user32.dll" "system" fn GetSystemMetrics(nindex : i32) -> i32);
+windows_core::link!("user32.dll" "system" fn GetSystemMetricsForDpi(nindex : i32, dpi : UINT) -> i32);
 windows_core::link!("user32.dll" "system" fn GetWindowRect(hwnd : HWND, lprect : LPRECT) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn GetWindowTextW(hwnd : HWND, lpstring : windows_core::PWSTR, nmaxcount : i32) -> i32);
 windows_core::link!("user32.dll" "system" fn GetWindowThreadProcessId(hwnd : HWND, lpdwprocessid : LPDWORD) -> DWORD);
 windows_core::link!("kernel32.dll" "system" fn HeapFree(hheap : HANDLE, dwflags : DWORD, lpmem : LPVOID) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn IsWindow(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn IsWindowVisible(hwnd : HWND) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn KillTimer(hwnd : HWND, uidevent : UINT_PTR) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn LoadImageW(hinst : HINSTANCE, name : windows_core::PCWSTR, r#type : UINT, cx : i32, cy : i32, fuload : UINT) -> HANDLE);
+windows_core::link!("user32.dll" "system" fn MonitorFromPoint(pt : POINT, dwflags : DWORD) -> HMONITOR);
 windows_core::link!("user32.dll" "system" fn PostMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> windows_core::BOOL);
 windows_core::link!("advapi32.dll" "system" fn RegGetValueW(hkey : HKEY, lpsubkey : windows_core::PCWSTR, lpvalue : windows_core::PCWSTR, dwflags : DWORD, pdwtype : LPDWORD, pvdata : PVOID, pcbdata : LPDWORD) -> LSTATUS);
 windows_core::link!("user32.dll" "system" fn RegisterClassExW(param0 : *const WNDCLASSEXW) -> ATOM);
+windows_core::link!("user32.dll" "system" fn RegisterWindowMessageW(lpstring : windows_core::PCWSTR) -> UINT);
 windows_core::link!("user32.dll" "system" fn SetForegroundWindow(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn SetLayeredWindowAttributes(hwnd : HWND, crkey : COLORREF, balpha : BYTE, dwflags : DWORD) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn SetTimer(hwnd : HWND, nidevent : UINT_PTR, uelapse : UINT, lptimerfunc : TIMERPROC) -> UINT_PTR);
+#[cfg(target_arch = "x86")]
+windows_core::link!("user32.dll" "system" "SetWindowLongW" fn SetWindowLongPtrW(hwnd : HWND, nindex : i32, dwnewlong : LONG) -> LONG);
+#[cfg(any(
+    target_arch = "aarch64",
+    target_arch = "arm64ec",
+    target_arch = "x86_64"
+))]
+windows_core::link!("user32.dll" "system" fn SetWindowLongPtrW(hwnd : HWND, nindex : i32, dwnewlong : LONG_PTR) -> LONG_PTR);
 windows_core::link!("user32.dll" "system" fn SetWindowPos(hwnd : HWND, hwndinsertafter : HWND, x : i32, y : i32, cx : i32, cy : i32, uflags : UINT) -> windows_core::BOOL);
 windows_core::link!("shell32.dll" "system" fn Shell_NotifyIconW(dwmessage : DWORD, lpdata : PNOTIFYICONDATAW) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn ShowWindow(hwnd : HWND, ncmdshow : i32) -> windows_core::BOOL);
@@ -31,6 +50,12 @@ windows_core::link!("user32.dll" "system" fn UnregisterClassW(lpclassname : wind
 pub type ATOM = u16;
 pub type AddPackageDependencyOptions = i32;
 pub type BYTE = u8;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CHANGEFILTERSTRUCT {
+    pub cbSize: DWORD,
+    pub ExtStatus: DWORD,
+}
 pub type COLORREF = u32;
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -314,6 +339,7 @@ impl<F: Fn() + Send + Sync + 'static> DispatcherQueueHandlerBox<F> {
     }
 }
 pub const ERROR_FILE_NOT_FOUND: i32 = 2;
+pub const ERROR_TIMEOUT: i32 = 1460;
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ElementTheme(pub i32);
@@ -472,6 +498,7 @@ impl windows_core::RuntimeName for FrameworkElement {
 }
 unsafe impl Send for FrameworkElement {}
 unsafe impl Sync for FrameworkElement {}
+pub const GWLP_WNDPROC: i32 = -4;
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Grid(windows_core::IUnknown);
@@ -552,6 +579,12 @@ pub struct HMENU__ {
     pub unused: i32,
 }
 pub type HMODULE = *mut HINSTANCE__;
+pub type HMONITOR = *mut HMONITOR__;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HMONITOR__ {
+    pub unused: i32,
+}
 pub type HWND = *mut HWND__;
 pub const HWND_TOPMOST: HWND = -1 as _;
 #[repr(C)]
@@ -1595,14 +1628,27 @@ pub struct IXamlRoot_Vtbl {
     pub base__: windows_core::IInspectable_Vtbl,
 }
 pub type LONG = i32;
+#[cfg_attr(target_arch = "x86", allow(dead_code))]
+pub type LONG_PTR = isize;
 pub type LPARAM = isize;
 pub type LPDWORD = *mut u32;
+pub type LPMONITORINFO = *mut MONITORINFO;
 pub type LPRECT = *mut RECT;
 pub type LPVOID = *mut core::ffi::c_void;
 pub type LRESULT = isize;
 pub const LR_LOADFROMFILE: i32 = 16;
 pub type LSTATUS = i32;
 pub const LWA_ALPHA: i32 = 2;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct MONITORINFO {
+    pub cbSize: DWORD,
+    pub rcMonitor: RECT,
+    pub rcWork: RECT,
+    pub dwFlags: DWORD,
+}
+pub const MONITOR_DEFAULTTONEAREST: i32 = 2;
+pub const MSGFLT_ALLOW: i32 = 1;
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MenuFlyout(windows_core::IUnknown);
@@ -1860,9 +1906,17 @@ impl windows_core::RuntimeName for MenuFlyoutSubItem {
 }
 unsafe impl Send for MenuFlyoutSubItem {}
 unsafe impl Sync for MenuFlyoutSubItem {}
+pub const NIF_ICON: i32 = 2;
+pub const NIF_MESSAGE: i32 = 1;
+pub const NIF_SHOWTIP: i32 = 128;
 pub const NIF_STATE: i32 = 8;
+pub const NIF_TIP: i32 = 4;
 pub const NIM_ADD: i32 = 0;
 pub const NIM_DELETE: i32 = 2;
+pub const NIM_MODIFY: i32 = 1;
+pub const NIM_SETVERSION: i32 = 4;
+pub const NIN_KEYSELECT: i32 = 1025;
+pub const NIN_SELECT: i32 = 1024;
 pub const NIS_HIDDEN: i32 = 1;
 #[repr(C, packed(1))]
 #[cfg(target_arch = "x86")]
@@ -1993,7 +2047,15 @@ pub struct PACKAGE_VERSION_0_0 {
     pub Minor: USHORT,
     pub Major: USHORT,
 }
+pub type PBYTE = *mut u8;
+pub type PCHANGEFILTERSTRUCT = *mut CHANGEFILTERSTRUCT;
 pub type PNOTIFYICONDATAW = *mut NOTIFYICONDATAW;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct POINT {
+    pub x: LONG,
+    pub y: LONG,
+}
 pub type PSID = *mut core::ffi::c_void;
 pub type PVOID = *mut core::ffi::c_void;
 pub type PackageDependencyLifetimeKind = i32;
@@ -2130,6 +2192,8 @@ pub const SWP_NOACTIVATE: i32 = 16;
 pub const SWP_NOMOVE: i32 = 2;
 pub const SWP_NOSIZE: i32 = 1;
 pub const SW_SHOWNOACTIVATE: i32 = 4;
+pub type TIMERPROC =
+    Option<unsafe extern "system" fn(param0: HWND, param1: UINT, param2: UINT_PTR, param3: DWORD)>;
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ToggleMenuFlyoutItem(windows_core::IUnknown);
@@ -2256,6 +2320,7 @@ unsafe impl Sync for UIElementCollection {}
 pub type UINT = u32;
 pub type UINT32 = u32;
 pub type UINT64 = u64;
+pub type UINT_PTR = usize;
 pub type USHORT = u16;
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -2273,7 +2338,11 @@ impl windows_core::RuntimeType for VerticalAlignment {
         windows_core::imp::ConstBuffer::from_slice(b"Microsoft.UI.Xaml.VerticalAlignment");
 }
 pub type WCHAR = u16;
+pub const WM_APP: i32 = 32768;
 pub const WM_CLOSE: i32 = 16;
+pub const WM_CONTEXTMENU: i32 = 123;
+pub const WM_DESTROY: i32 = 2;
+pub const WM_TIMER: i32 = 275;
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct WNDCLASSEXW {

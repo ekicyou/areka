@@ -97,3 +97,31 @@
   Microsoft.UI.Xaml.IUIElement::put_AccessKey
   Microsoft.UI.Xaml.IFrameworkElement::put_RequestedTheme
   Microsoft.UI.Xaml.ElementTheme::{Default, Light, Dark}
+  SetWindowLongPtrW
+  CallWindowProcW
+  GWLP_WNDPROC
+  GetWindowTextW
+  RegisterWindowMessageW
+  ChangeWindowMessageFilterEx
+  SetTimer
+  KillTimer
+  GetDpiForWindow
+  GetSystemMetricsForDpi
+  CreateIconFromResourceEx
+  NIM_MODIFY
+  NIM_SETVERSION
+  NIF_MESSAGE
+  NIF_ICON
+  NIF_TIP
+  NIF_SHOWTIP
+  NIN_SELECT
+  NIN_KEYSELECT
+  WM_CONTEXTMENU
+  WM_TIMER
+  WM_APP
+  MonitorFromPoint
+  GetMonitorInfoW
+  ERROR_TIMEOUT
+  WM_DESTROY
+  MSGFLT_ALLOW
+  MONITOR_DEFAULTTONEAREST

@@ -106,3 +106,6 @@
   WS_POPUP
   WS_VISIBLE
   WindowFromPoint
+  Shell_NotifyIconGetRect
+  VK_RETURN
+  VK_LWIN
