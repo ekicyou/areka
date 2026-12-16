@@ -109,3 +109,6 @@
   Shell_NotifyIconGetRect
   VK_RETURN
   VK_LWIN
+  NIM_SETFOCUS
+  NOTIFYICONDATAW
+  Shell_NotifyIconW

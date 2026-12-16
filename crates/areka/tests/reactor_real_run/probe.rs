@@ -64,7 +64,7 @@ const LIGHT_ABOVE: f64 = 205.0;
 /// メニューの地と同じ色と見る明るさの幅（影と背の灰色を外す）。
 const BODY_TOLERANCE: f64 = 35.0;
 
-fn verdict(ok: bool) -> &'static str {
+pub(crate) fn verdict(ok: bool) -> &'static str {
     if ok { "met" } else { "not_met" }
 }
 
@@ -288,7 +288,7 @@ fn other_monitor_point() -> Option<((i32, i32), [i32; 4])> {
 }
 
 /// 押されるための別のアプリの窓（既定の窓手続きだけ）を自分のスレッドで出す。
-fn spawn_other_window(rect: [i32; 4]) -> isize {
+pub(crate) fn spawn_other_window(rect: [i32; 4]) -> isize {
     spawn_window(rect, false)
 }
 
@@ -297,7 +297,7 @@ fn spawn_backdrop(rect: [i32; 4]) -> isize {
     spawn_window(rect, true)
 }
 
-fn close_window(h: isize) {
+pub(crate) fn close_window(h: isize) {
     // SAFETY: 自分が出した窓へ閉じる知らせを送るだけ。
     let _ = unsafe { PostMessageW(h as HWND, WM_CLOSE as u32, 0, 0) };
 }

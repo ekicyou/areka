@@ -1,6 +1,7 @@
 //! 確かめの走りの入口（`AREKA_REACTOR_RUNTIME`・`AREKA_REACTOR_TRIAL`）の読み。
 
 use std::ffi::OsStr;
+use std::time::Duration;
 
 use areka_reactor::{RuntimeCheck, ScreenPoint};
 use tracing::{info, warn};
@@ -24,11 +25,20 @@ pub(crate) struct TrialSpec {
     pub(crate) point: ScreenPoint,
 }
 
+/// 通知領域のアイコンの筋書きの指定（`tray:<遅らせるミリ秒>,<open|release>`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TrayTrialSpec {
+    pub(crate) delay: Duration,
+    /// 偽なら開かずに前面を戻す。
+    pub(crate) open: bool,
+}
+
 /// 2 つの環境変数を読み解いた結果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ReactorEnv {
     pub(crate) runtime_check: RuntimeCheck,
     pub(crate) trial: Option<TrialSpec>,
+    pub(crate) tray: Option<TrayTrialSpec>,
 }
 
 /// 環境変数を読む。
@@ -57,31 +67,31 @@ pub(crate) fn resolve(runtime: Option<&OsStr>, trial: Option<&OsStr>) -> Reactor
         }
         None => RuntimeCheck::Os,
     };
-    let trial = match text(trial) {
-        Some(Some(value)) => match parse_trial(value) {
-            Some(spec) => {
+    let (trial, tray) = match text(trial) {
+        Some(Some(value)) => {
+            let (trial, tray) = (parse_trial(value), parse_tray(value));
+            if trial.is_some() || tray.is_some() {
                 info!(
                     event = "reactor_env",
                     name = TRIAL_ENV,
                     value,
                     "[reactor::env::resolve] trial run requested"
                 );
-                Some(spec)
-            }
-            None => {
+            } else {
                 warn_unreadable(TRIAL_ENV, Some(value));
-                None
             }
-        },
+            (trial, tray)
+        }
         Some(None) => {
             warn_unreadable(TRIAL_ENV, None);
-            None
+            (None, None)
         }
-        None => None,
+        None => (None, None),
     };
     ReactorEnv {
         runtime_check,
         trial,
+        tray,
     }
 }
 
@@ -120,6 +130,19 @@ fn parse_trial(value: &str) -> Option<TrialSpec> {
             x: x.trim().parse().ok()?,
             y: y.trim().parse().ok()?,
         },
+    })
+}
+
+fn parse_tray(value: &str) -> Option<TrayTrialSpec> {
+    let (delay, then) = value.strip_prefix("tray:")?.split_once(',')?;
+    let open = match then.trim() {
+        "open" => true,
+        "release" => false,
+        _ => return None,
+    };
+    Some(TrayTrialSpec {
+        delay: Duration::from_millis(delay.trim().parse().ok()?),
+        open,
     })
 }
 
