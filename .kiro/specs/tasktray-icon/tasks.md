@@ -129,7 +129,7 @@
   - _Requirements: 1.2, 3.4, 3.5, 3.8, 5.5, 9.4, 9.5_
 
 - [ ] 4. 本体の側: ゴーストの絵と席の同期
-- [ ] 4.1 (P) descript から `icon` と `icon.interval` を読む
+- [x] 4.1 (P) descript から `icon` と `icon.interval` を読む
   - ゴーストのフォルダの descript から 2 つの鍵の値を読む口を、今の descript の読みに足す。空の値は無しとして返す
   - `areka-ghost` の今の隣の試験のファイルに、在る・無い・空・`icon.interval` だけ在る、の試験が緑
   - _Boundary: areka-ghost catalog_
