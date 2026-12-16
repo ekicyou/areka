@@ -130,13 +130,13 @@ pub fn move_window_with_route(
 /// 窓移動レコードへ透過させる（ラッパ関数を乱立させない）。
 ///
 /// route は観測語彙であると同時に挙動の入力でもある——可視性の遷移
-/// ガード（手順 3c・[`apply_visibility_guard`]）は非ドラッグのシステム由来の 7 経路
+/// ガード（手順 3c・[`apply_visibility_guard`]）は非ドラッグのシステム由来の 8 経路
 /// （内訳は `PlacementRoute::is_system_reanchor` が正本）でのみ発火する
 /// （同じ幾何でも由来が明示操作なら引き戻さない）。
 ///
 /// route は随伴バルーンの発火条件でもある——手順 6 の
 /// [`follow_balloon`] へ [`BalloonFollowTrigger::Placement`]`(route)` として渡され、
-/// バルーン矩形への遷移ガードが同じ 7 経路でのみ発火する。
+/// バルーン矩形への遷移ガードが同じ 8 経路でのみ発火する。
 ///
 /// # バルーン追従はリサイズで補正しない（**全アンカー共通**）
 ///
@@ -479,6 +479,7 @@ pub(super) const fn deferral_covers_route(route: Option<PlacementRoute>) -> bool
         //
         // 拡大率の相（`frame/dpi.rs` の `apply_dpi_phase_gate`）。
         PlacementRoute::DpiReproject
+        | PlacementRoute::DisplayScaleChange
         // 報告寸の突合（`frame/scale_text.rs` の `defers_window_write(.., Reconcile)`）。
         | PlacementRoute::ReportedSizeReconcile
         // 実表示寸の再スナップ（`frame/drain_resnap.rs` の同 `Resnap`）。

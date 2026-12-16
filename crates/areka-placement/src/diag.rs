@@ -225,6 +225,10 @@ pub enum PlacementRoute {
     /// 置き直し**である。ゆえに「利用者が動かした」と数えず（既定の位置もずれに従う）、見える範囲の
     /// 守りを当て、窓の書き込みの見送りが覆う経路に入れる。
     PatternMove,
+    /// 利用者の表示倍率の変わりに伴う位置の再射影。
+    ///
+    /// 判断は [`DpiReproject`](Self::DpiReproject) と同じで、記録で原因を見分けるためだけに語を分ける。
+    DisplayScaleChange,
 }
 
 impl PlacementRoute {
@@ -236,7 +240,7 @@ impl PlacementRoute {
     /// 列の番号が 0〜N−1 をちょうど 1 度ずつ埋めることを確かめる。
     // 消費者は in-source 檻（`#[cfg(test)]`）だけである。檻専用の列であることが存在理由
     // そのもの（語彙の網羅・一意性の単一の錨）。
-    pub const ALL: [PlacementRoute; 13] = [
+    pub const ALL: [PlacementRoute; 14] = [
         PlacementRoute::SpawnInitial,
         PlacementRoute::Restore,
         PlacementRoute::AnchorChange,
@@ -250,6 +254,7 @@ impl PlacementRoute {
         PlacementRoute::WorkAreaResnap,
         PlacementRoute::ChainRealign,
         PlacementRoute::PatternMove,
+        PlacementRoute::DisplayScaleChange,
     ];
 
     /// ログ上の表示語（診断手順書の grep 判定語と 1:1）。
@@ -268,6 +273,7 @@ impl PlacementRoute {
             PlacementRoute::WorkAreaResnap => "WorkAreaResnap",
             PlacementRoute::ChainRealign => "ChainRealign",
             PlacementRoute::PatternMove => "PatternMove",
+            PlacementRoute::DisplayScaleChange => "DisplayScaleChange",
         }
     }
 
@@ -281,8 +287,8 @@ impl PlacementRoute {
     /// この区分は 2 つの判断で読まれる——既定位置の追跡（単一の窓書込口
     /// `follow::window_move::enqueue_window_set_pos` が既定位置を書込先へ追随させるか）と、
     /// 可視性の遷移ガード（`follow::visibility::route_applies_visibility_guard` が
-    /// 「可視 → 全 work area 非交差」を阻止するか）。両者は**同一の区分**（同じ集合・今は `PatternMove` を足した
-    /// 7 経路）なので、列を 2 本持つと片方だけを直したときに静かに食い違う。ゆえに定義をここ
+    /// 「可視 → 全 work area 非交差」を阻止するか）。両者は**同一の区分**（同じ集合・今は `PatternMove`・`DisplayScaleChange` を足した
+    /// 8 経路）なので、列を 2 本持つと片方だけを直したときに静かに食い違う。ゆえに定義をここ
     /// 1 本にし、可視性側は本関数へ委譲する。
     ///
     /// 将来この 2 つの区分を**意図的に**割るなら、列を割ったうえで理由を残すこと
@@ -296,10 +302,11 @@ impl PlacementRoute {
     /// （`placement_route_answers_match_the_table`）。
     pub const fn is_system_reanchor(self) -> bool {
         match self {
-            // 表示環境の変化を受けた基盤側の置き直し（下の `PatternMove` と合わせて 7 経路）。
+            // 表示環境の変化を受けた基盤側の置き直し（下の `PatternMove`・`DisplayScaleChange` と合わせて 8 経路）。
             PlacementRoute::AnchorChange
             | PlacementRoute::Resnap
             | PlacementRoute::DpiReproject
+            | PlacementRoute::DisplayScaleChange
             | PlacementRoute::ReportedSizeReconcile
             | PlacementRoute::WorkAreaResnap
             | PlacementRoute::ChainRealign

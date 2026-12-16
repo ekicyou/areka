@@ -138,7 +138,7 @@ fn a_system_reanchor_carries_the_default_position_to_the_written_spot() {
     );
 }
 
-/// **システム由来の 7 経路（6 経路＋面の `move` のずれ＝`PatternMove`）すべて**で追随する（1 経路だけ配線した実装を弾く）。
+/// **システム由来の 8 経路（6 経路＋面の `move` のずれ＝`PatternMove`＋表示倍率の変わり＝`DisplayScaleChange`）すべて**で追随する（1 経路だけ配線した実装を弾く）。
 #[test]
 fn every_system_route_carries_the_default_position() {
     for route in PlacementRoute::ALL
@@ -150,7 +150,7 @@ fn every_system_route_carries_the_default_position() {
         assert_eq!(
             default_pos(&world),
             Some(REANCHORED),
-            "route={route} で既定位置が追随していない（システム由来 7 経路＝D9 の 6＋PatternMove）"
+            "route={route} で既定位置が追随していない（システム由来 8 経路＝D9 の 6＋PatternMove＋DisplayScaleChange）"
         );
     }
 }
@@ -303,9 +303,9 @@ fn a_restored_scope_stays_marked_as_not_default_placed() {
 // 区分そのもの（定義元が 1 本であること）
 // ---------------------------------------------------------------------------
 
-/// システム由来の再アンカーは 6 経路と、面の `move` のずれ（PatternMove）**ちょうど**である。
+/// システム由来の再アンカーは 6 経路と、面の `move` のずれ（PatternMove）と、表示倍率の変わり（DisplayScaleChange）**ちょうど**である。
 #[test]
-fn the_system_reanchor_partition_is_exactly_the_six_routes_named_by_d9_and_pattern_move() {
+fn system_reanchor_routes_are_exactly_the_d9_six_pattern_move_and_display_scale_change() {
     let system: Vec<PlacementRoute> = PlacementRoute::ALL
         .into_iter()
         .filter(|r| r.is_system_reanchor())
@@ -321,8 +321,9 @@ fn the_system_reanchor_partition_is_exactly_the_six_routes_named_by_d9_and_patte
             PlacementRoute::ChainRealign,
             // 面の `move` のずれ（表示の側の置き直し）。
             PlacementRoute::PatternMove,
+            PlacementRoute::DisplayScaleChange,
         ],
-        "システム由来の経路集合が D9 の 6 経路＋PatternMove と食い違う"
+        "システム由来の経路集合が D9 の 6 経路＋PatternMove＋DisplayScaleChange と食い違う"
     );
 }
 

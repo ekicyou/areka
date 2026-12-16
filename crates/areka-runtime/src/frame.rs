@@ -47,6 +47,7 @@ mod move_base_wait;
 mod move_hold;
 mod move_shift;
 mod phase_cost;
+mod rescale;
 #[cfg(feature = "test-support")]
 pub mod scale_notice;
 #[cfg(not(feature = "test-support"))]

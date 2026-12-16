@@ -10,7 +10,7 @@
 //!
 //! # 発火条件は `Changed<DPI>` **だけ**
 //!
-//! 本相の唯一の呼び手は [`dpi_phase_with`](super::dpi::dpi_phase_with) の第 2 巡で、
+//! 本相の唯一の呼び手は [`dpi_phase_with`](super::dpi::dpi_phase_with) の第 2 巡（[`rescale_windows`](super::rescale::rescale_windows)）で、
 //! その対象集合は `Changed<DPI>`（＋整合待ちの札を持つ窓の和集合）である。面の切替・
 //! 作業領域の再スナップ・`\![move]` は本相を通らないため、「拡大率が変わらない寸法変化では
 //! オフセットを 1 bit も動かさない」が**構造的に**保たれる。寸法差を発火条件に採らないのは、
@@ -103,7 +103,7 @@ use areka_placement::transition_diag::{
     log_offset_rescale,
 };
 
-/// 追随の適用結果（呼び手＝`dpi_phase_with` が収束の要否を決めるために読む）。
+/// 追随の適用結果（呼び手＝`rescale_windows` が収束の要否を決めるために読む）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum OffsetFollowOutcome {
     /// offset が実際に変わった——窓書込が起きなければ収束が要る（呼び手の収束の腕が消費する）。
@@ -262,7 +262,7 @@ pub(super) fn rescale_balloon_follow_offset(
 ///
 /// # 呼出契約
 ///
-/// 呼び手（[`dpi_phase_with`](super::dpi::dpi_phase_with)）は、当該窓について
+/// 呼び手（[`rescale_windows`](super::rescale::rescale_windows)）は、当該窓について
 /// ⑴ 本モジュールの追随が [`OffsetFollowOutcome::Changed`] を返し、かつ
 /// ⑵ 続く反映（`reconcile_window_size`／`reproject_char_window_at_current_size`）が
 /// `false` を返した——の 2 条件が揃ったときだけ、**1 遷移・1 スコープにつき 1 度**呼ぶ。
@@ -271,7 +271,11 @@ pub(super) fn rescale_balloon_follow_offset(
 ///
 /// - **entity 破棄済み**: 終了処理の正常終了系ゆえ [`DESPAWNED_SKIP_TAG`] の `debug!`。
 /// - **実在するが `WindowPos.position` 不在**（窓生成前）: 真の異常ゆえ `warn!`。
-pub(super) fn converge_balloon_after_skipped_write(world: &mut World, char_window: Entity) {
+pub(super) fn converge_balloon_after_skipped_write(
+    world: &mut World,
+    char_window: Entity,
+    route: PlacementRoute,
+) {
     let Some(pos) = world
         .get::<WindowPos>(char_window)
         .and_then(|wp| wp.position)
@@ -289,7 +293,7 @@ pub(super) fn converge_balloon_after_skipped_write(world: &mut World, char_windo
         }
         return;
     };
-    // 引き金はキャラ窓を動かす**はずだった**経路そのもの（`Changed<DPI>` エッジ）。通常腕
+    // 引き金はキャラ窓を動かす**はずだった**経路そのもの（呼び手が渡す `route`）。通常腕
     // （`resize_window_to` 手順 6）と**同一の引き金**にすることで、書込が起きた腕と起きなかった腕で
     // バルーンの落ち着き先が食い違わない（書込自身の route は定義上つねに `BalloonFollow` ゆえ、
     // 可視性の遷移ガードの発火可否はここでしか決まらない）。
@@ -297,6 +301,6 @@ pub(super) fn converge_balloon_after_skipped_write(world: &mut World, char_windo
         world,
         char_window,
         Point { x: pos.x, y: pos.y },
-        BalloonFollowTrigger::Placement(PlacementRoute::DpiReproject),
+        BalloonFollowTrigger::Placement(route),
     );
 }

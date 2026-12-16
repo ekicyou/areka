@@ -178,7 +178,7 @@ use super::transition_diag;
 // 見張る相手は**見送りが覆うべき経路**に限る——利用者のドラッグ（route 無し）や
 // `\![move]`・ドラッグ解放時の補正といった**明示操作**は見送らないので、鳴らせば
 // 偽の警報になる（debug ビルドではドラッグ 1 回で落ちていた）。どの経路語で鳴るかの分類は
-// `window_move::deferral_covers_route` が 13 語＋route 無しの網羅 match で 1 本に持つ。
+// `window_move::deferral_covers_route` が 14 語＋route 無しの網羅 match で 1 本に持つ。
 use super::dpi_sync::DpiSyncHold;
 
 // =============================================================================
