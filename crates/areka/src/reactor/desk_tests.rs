@@ -90,8 +90,29 @@ fn no_stop_answer_changes_the_exit_code() {
 }
 
 #[test]
-fn config_takes_the_tray_group_for_the_standard_icon_and_refuses_other_pictures() {
+fn config_takes_the_tray_group_for_the_standard_icon_and_reads_other_pictures() {
+    // SAFETY: テストスレッドの COM 初期化。結果は既初期化でも続けてよいので捨てる。
+    unsafe {
+        let _ = crate::bindings::CoInitializeEx(
+            std::ptr::null_mut(),
+            crate::bindings::COINIT_MULTITHREADED as u32,
+        );
+    }
+    let tmp = temp_path_kit::TempPath::under_target("reactor-desk-picture");
+    let path = tmp.child("icon.png");
+    image::save_buffer(
+        &path,
+        &[0, 0, 255, 255],
+        1,
+        1,
+        image::ExtendedColorType::Rgba8,
+    )
+    .unwrap();
     let config = config(RuntimeCheck::PretendAbsent);
     assert_eq!(config.tray.standard_icon, 2);
-    assert!((config.tray.decode)(std::path::Path::new("icon.png")).is_err());
+    let got = (config.tray.decode)(&path).unwrap();
+    assert_eq!(
+        (got.width, got.height, got.bgra),
+        (1, 1, vec![255, 0, 0, 255])
+    );
 }

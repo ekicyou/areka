@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use areka_kanade::WaitBudget;
 use areka_reactor::{
-    Foundation, FoundationConfig, FoundationState, IconPixels, NotifyIconSource, RuntimeCheck,
-    StopReport, TraySource,
+    Foundation, FoundationConfig, FoundationState, NotifyIconSource, RuntimeCheck, StopReport,
+    TraySource,
 };
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules, SystemSet};
 use bevy_ecs::world::World;
@@ -114,15 +114,11 @@ fn config(runtime_check: RuntimeCheck) -> FoundationConfig {
         },
         tray: TraySource {
             standard_icon: TRAY_ICON_GROUP,
-            decode: refuse_picture,
+            decode: super::icon_image::decode,
         },
         runtime_check,
         start_limit: START_LIMIT,
     }
-}
-
-fn refuse_picture(path: &std::path::Path) -> Result<IconPixels, String> {
-    Err(format!("no picture reader for {}", path.display()))
 }
 
 #[cfg(test)]
