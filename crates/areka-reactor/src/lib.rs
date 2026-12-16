@@ -17,9 +17,10 @@ mod reactor_thread;
 mod runtime_check;
 
 pub use api::{
-    FoundationConfig, FoundationState, ItemId, MenuDescription, MenuEntry, MenuItemDescription,
-    MenuLabel, NotifyIconSource, Outcome, PartDescription, PopupBounds, REQUIRED_RUNTIME,
-    RuntimeCheck, RuntimeVersion, ScreenPoint, StartFailure, SubmenuDescription, UnavailableReason,
+    FoundationConfig, FoundationState, HiddenWindow, IconId, IconPixels, ItemId, MenuDescription,
+    MenuEntry, MenuItemDescription, MenuLabel, Notice, NotifyIconSource, Outcome, PartDescription,
+    PopupBounds, REQUIRED_RUNTIME, RuntimeCheck, RuntimeVersion, ScreenPoint, StartFailure,
+    SubmenuDescription, TrayIcon, TraySource, UnavailableReason,
 };
 pub use foundation::{Foundation, PendingOutcome, StopReport};
 

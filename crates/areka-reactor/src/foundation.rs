@@ -9,11 +9,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use areka_actor::{ActorHandle, spawn_actor};
-use tracing::{error, info};
+use tracing::{debug, error, info};
 
 use crate::api::{
-    FoundationConfig, FoundationState, Outcome, PartDescription, ScreenPoint, StartFailure,
-    UnavailableReason,
+    FoundationConfig, FoundationState, IconId, Notice, Outcome, PartDescription, ScreenPoint,
+    StartFailure, TrayIcon, UnavailableReason,
 };
 use crate::bridge::{EndCause, Event, Job, Ticket};
 use crate::ledger::{Admission, Ledger, Resolved};
@@ -33,6 +33,7 @@ pub struct Foundation {
     stop_flag: Arc<AtomicBool>,
     waker: Arc<OnceLock<Waker>>,
     slots: HashMap<Ticket, Weak<Slot>>,
+    notices: Vec<Notice>,
     _main_thread_only: PhantomData<*const ()>,
 }
 
@@ -124,6 +125,7 @@ impl Foundation {
             stop_flag,
             waker,
             slots: HashMap::new(),
+            notices: Vec::new(),
             _main_thread_only: PhantomData,
         }
     }
@@ -142,6 +144,7 @@ impl Foundation {
             stop_flag: Arc::new(AtomicBool::new(true)),
             waker: Arc::new(OnceLock::new()),
             slots: HashMap::new(),
+            notices: Vec::new(),
             _main_thread_only: PhantomData,
         }
     }
@@ -176,10 +179,39 @@ impl Foundation {
         }
     }
 
+    /// 在れば中身を替え、無ければ足す。
+    pub fn set_icon(&mut self, id: IconId, icon: TrayIcon) {
+        self.send_if_open(Job::SetIcon { id, icon });
+    }
+
+    /// アイコンを 1 つ消す。
+    pub fn remove_icon(&mut self, id: IconId) {
+        self.send_if_open(Job::RemoveIcon { id });
+    }
+
+    /// 全部を消す。
+    pub fn clear_icons(&mut self) {
+        self.send_if_open(Job::ClearIcons);
+    }
+
+    /// アイコンの右クリックで取った前面を、メニューを開かずに戻す。
+    pub fn release_foreground(&mut self) {
+        self.send_if_open(Job::ReleaseForeground);
+    }
+
+    /// `pump` が受け取った知らせを、届いた順に取り出す。
+    pub fn take_notices(&mut self) -> Vec<Notice> {
+        std::mem::take(&mut self.notices)
+    }
+
     /// 届いた知らせを帳簿に通し、結果を受け口へ置く。起動の上限も `now` で見る。
     pub fn pump(&mut self, now: Instant) {
         let was_usable = self.ledger.state() == FoundationState::Usable;
         while let Ok(event) = self.events.try_recv() {
+            if let Event::Notice(notice) = event {
+                self.notices.push(notice);
+                continue;
+            }
             self.ended |= matches!(event, Event::Ended(_));
             let resolved = self.ledger.on_event(event);
             self.place(resolved);
@@ -223,6 +255,11 @@ impl Foundation {
                 .events
                 .recv_timeout(wait_limit.saturating_sub(began.elapsed()))
             {
+                Ok(Event::Notice(notice)) => debug!(
+                    event = "reactor_notice_discarded",
+                    notice = ?notice,
+                    "[Foundation::stop] a notice arrived while stopping"
+                ),
                 Ok(event) => self.ended = matches!(event, Event::Ended(_)),
                 Err(RecvTimeoutError::Disconnected) => self.ended = true,
                 Err(RecvTimeoutError::Timeout) => return timed_out(),
@@ -246,6 +283,15 @@ impl Foundation {
         let _ = self.jobs.send(job);
         if self.ledger.state() == FoundationState::Usable {
             self.wake();
+        }
+    }
+
+    fn send_if_open(&self, job: Job) {
+        if matches!(
+            self.ledger.state(),
+            FoundationState::Starting | FoundationState::Usable
+        ) {
+            self.send(job);
         }
     }
 

@@ -1,7 +1,7 @@
 //! 土台の公開の型。
 
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// 土台の状態。
@@ -136,9 +136,10 @@ pub enum Outcome {
 }
 
 /// 土台を起こすときの指定。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct FoundationConfig {
     pub notify_icon: NotifyIconSource,
+    pub tray: TraySource,
     pub runtime_check: RuntimeCheck,
     pub start_limit: Duration,
 }
@@ -160,4 +161,56 @@ pub enum RuntimeCheck {
     Os,
     /// 確かめの走りだけで使う。
     PretendAbsent,
+}
+
+/// アイコン 1 つの鍵（呼び手が決める・使い回さない）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct IconId(pub u32);
+
+/// 通知領域に出すアイコン 1 つの中身。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayIcon {
+    /// 重ねたときの文言（長さと制御文字は受け手が整える）。
+    pub tip: String,
+    /// 記録に載せる名前。
+    pub label: String,
+    /// 絵のファイル。`None` は標準のアイコン。
+    pub image: Option<PathBuf>,
+}
+
+/// 左上から隙間なく並ぶ、α を掛けた BGRA8 の画素（行の余りは読み手が詰める）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IconPixels {
+    pub width: u32,
+    pub height: u32,
+    pub bgra: Vec<u8>,
+}
+
+/// 通知領域のアイコンの元。
+#[derive(Debug, Clone)]
+pub struct TraySource {
+    /// 標準のアイコンの、exe のリソースの組の番号。
+    pub standard_icon: u16,
+    /// Windows のアイコンとして読めないファイルの読み手（reactor のスレッドで呼ぶ・COM は初期化済み）。
+    pub decode: fn(&Path) -> Result<IconPixels, String>,
+}
+
+/// 結果を待つ相手の居ない知らせ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Notice {
+    /// 左クリック・Enter・スペース。
+    IconActivated { id: IconId },
+    /// 右クリック・メニューを開くキー。
+    IconMenu { id: IconId, at: ScreenPoint },
+    /// 見えない窓に届いた閉鎖要求。
+    CloseRequested { window: HiddenWindow },
+}
+
+/// 閉鎖要求を受ける見えない窓。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HiddenWindow {
+    /// 土台の窓。
+    Host,
+    /// 通知領域の知らせを受ける窓。
+    IconReceiver,
 }

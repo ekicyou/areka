@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
-use crate::api::{ItemId, PartDescription, ScreenPoint, UnavailableReason};
+use crate::api::{
+    IconId, ItemId, Notice, PartDescription, ScreenPoint, TrayIcon, UnavailableReason,
+};
 
 /// 結果の受け口を引く番号。
 pub(crate) type Ticket = u64;
@@ -18,15 +20,31 @@ pub(crate) enum Job {
     Close {
         ticket: Ticket,
     },
+    SetIcon {
+        id: IconId,
+        icon: TrayIcon,
+    },
+    RemoveIcon {
+        id: IconId,
+    },
+    ClearIcons,
+    ReleaseForeground,
     Stop,
 }
 
 /// reactor のスレッド → 主スレッド（出た順）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Event {
-    Ready { startup: Duration },
-    PartOutcome { ticket: Ticket, end: PartEnd },
+    Ready {
+        startup: Duration,
+    },
+    PartOutcome {
+        ticket: Ticket,
+        end: PartEnd,
+    },
     Ended(EndCause),
+    #[cfg_attr(not(test), expect(dead_code))]
+    Notice(Notice),
 }
 
 /// 部品の終わり。

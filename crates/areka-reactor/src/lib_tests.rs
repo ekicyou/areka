@@ -26,6 +26,12 @@ fn api_types_are_send_and_owned() {
     assert_owned::<FoundationConfig>();
     assert_owned::<NotifyIconSource>();
     assert_owned::<RuntimeCheck>();
+    assert_owned::<IconId>();
+    assert_owned::<TrayIcon>();
+    assert_owned::<IconPixels>();
+    assert_owned::<TraySource>();
+    assert_owned::<Notice>();
+    assert_owned::<HiddenWindow>();
 }
 
 #[test]

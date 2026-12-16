@@ -88,3 +88,10 @@ fn no_stop_answer_changes_the_exit_code() {
         assert!(out.is_ok(), "{report:?}");
     }
 }
+
+#[test]
+fn config_takes_the_tray_group_for_the_standard_icon_and_refuses_other_pictures() {
+    let config = config(RuntimeCheck::PretendAbsent);
+    assert_eq!(config.tray.standard_icon, 2);
+    assert!((config.tray.decode)(std::path::Path::new("icon.png")).is_err());
+}

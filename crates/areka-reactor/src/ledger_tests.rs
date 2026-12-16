@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use super::*;
-use crate::api::{ItemId, StartFailure};
+use crate::api::{HiddenWindow, IconId, ItemId, Notice, StartFailure};
 use crate::bridge::{EndCause, PartEnd};
 
 const LIMIT: Duration = Duration::from_secs(5);
@@ -306,4 +306,24 @@ fn events_after_stop_are_dropped() {
     );
     assert!(ledger.on_event(Event::Ended(EndCause::Returned)).is_empty());
     assert_eq!(ledger.state(), FoundationState::Stopped);
+}
+
+#[test]
+fn a_notice_resolves_no_ticket_and_leaves_the_state() {
+    let mut ledger = usable();
+    let tickets = open_three(&mut ledger);
+    for notice in [
+        Notice::IconActivated { id: IconId(0) },
+        Notice::CloseRequested {
+            window: HiddenWindow::IconReceiver,
+        },
+    ] {
+        assert!(ledger.on_event(Event::Notice(notice)).is_empty());
+    }
+    assert_eq!(ledger.state(), FoundationState::Usable);
+    assert_eq!(
+        ledger.request_stop(),
+        all_with(&tickets, Outcome::Stopped),
+        "the notices answered none of the pending tickets"
+    );
 }

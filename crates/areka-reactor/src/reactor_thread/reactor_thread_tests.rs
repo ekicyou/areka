@@ -373,3 +373,27 @@ fn the_stop_flag_skips_the_remaining_jobs() {
     tx.send(Job::Stop).unwrap();
     assert_eq!(next_step(false, true, || rx.try_recv().ok()), Step::Stop);
 }
+
+#[test]
+fn icon_jobs_do_nothing_on_the_reactor_thread_yet() {
+    let ((), events) = capture(|| {
+        for job in [
+            Job::SetIcon {
+                id: crate::api::IconId(1),
+                icon: crate::api::TrayIcon {
+                    tip: "a".to_string(),
+                    label: "a".to_string(),
+                    image: None,
+                },
+            },
+            Job::RemoveIcon {
+                id: crate::api::IconId(1),
+            },
+            Job::ClearIcons,
+            Job::ReleaseForeground,
+        ] {
+            run_job(job);
+        }
+    });
+    assert!(events.is_empty(), "{events:?}");
+}

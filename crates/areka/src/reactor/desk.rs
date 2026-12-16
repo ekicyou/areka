@@ -4,7 +4,8 @@ use std::time::{Duration, Instant};
 
 use areka_kanade::WaitBudget;
 use areka_reactor::{
-    Foundation, FoundationConfig, FoundationState, NotifyIconSource, RuntimeCheck, StopReport,
+    Foundation, FoundationConfig, FoundationState, IconPixels, NotifyIconSource, RuntimeCheck,
+    StopReport, TraySource,
 };
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules, SystemSet};
 use bevy_ecs::world::World;
@@ -18,6 +19,8 @@ pub(crate) const START_LIMIT: Duration = Duration::from_secs(10);
 pub(crate) const STOP_LIMIT: Duration = Duration::from_secs(3);
 
 const TRAY_ICO: &[u8] = include_bytes!("../../icon/tray.ico");
+/// `icon/README.md` の資源の番号の表の、通知領域用のアイコンの組。
+const TRAY_ICON_GROUP: u16 = 2;
 
 /// 汲む系の組。土台の結果を読む系はこの組の後に並べる。
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
@@ -109,9 +112,17 @@ fn config(runtime_check: RuntimeCheck) -> FoundationConfig {
                 .join(format!("notify-icon-{}.ico", std::process::id())),
             tooltip: "areka".to_owned(),
         },
+        tray: TraySource {
+            standard_icon: TRAY_ICON_GROUP,
+            decode: refuse_picture,
+        },
         runtime_check,
         start_limit: START_LIMIT,
     }
+}
+
+fn refuse_picture(path: &std::path::Path) -> Result<IconPixels, String> {
+    Err(format!("no picture reader for {}", path.display()))
 }
 
 #[cfg(test)]

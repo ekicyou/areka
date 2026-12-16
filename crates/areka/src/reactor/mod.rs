@@ -2,6 +2,9 @@
 
 mod desk;
 mod env;
+mod icon_actions;
+mod icon_image;
+mod seat_icons;
 mod trial;
 
 use bevy_ecs::world::World;

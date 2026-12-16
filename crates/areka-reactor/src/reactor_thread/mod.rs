@@ -4,6 +4,9 @@ mod app;
 mod host;
 mod menu;
 mod notify_icon;
+mod receiver;
+mod tray;
+mod tray_picture;
 
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -407,7 +410,15 @@ fn run_job(job: Job) {
             report_part(ticket, PartEnd::Failed { detail });
         }
         (Job::Close { ticket }, Some(stage)) => stage.menu.close(ticket),
-        (Job::Close { .. } | Job::Stop, _) => {}
+        (
+            Job::Close { .. }
+            | Job::SetIcon { .. }
+            | Job::RemoveIcon { .. }
+            | Job::ClearIcons
+            | Job::ReleaseForeground
+            | Job::Stop,
+            _,
+        ) => {}
     });
 }
 
