@@ -38,6 +38,8 @@ pub struct DetachedState {
     pub acked_generation: u64,
     /// 利用者の表示倍率（差し替えの前後で変わらない）。
     pub zoom: DisplayZoom,
+    /// 見えていない間に窓の大きさだけを先に合わせた倍率（窓が同じなので引き継ぐ）。
+    pub window_scale: Option<ScaleRatio>,
 }
 
 impl EmoPresenter {
@@ -70,6 +72,7 @@ impl EmoPresenter {
             stage_generation: old.stage_generation,
             acked_generation: old.acked_generation,
             zoom: old.policy.zoom(),
+            window_scale: old.window_scale,
         })
     }
 }
@@ -114,6 +117,7 @@ impl EmoPresenter {
         target.stage_generation = carried.stage_generation;
         target.acked_generation = carried.acked_generation;
         target.policy = ScalePolicy::new(target.policy.author_dpi(), carried.zoom);
+        target.window_scale = carried.window_scale;
         tracing::info!(
             ?target_id,
             author_dpi,

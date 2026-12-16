@@ -10,7 +10,7 @@ use super::transition_record::{
     SURFACE_REASON_INVISIBLE, SURFACE_REASON_K_UNCHANGED, SurfaceRecord, SurfaceStage, stamp_of,
     surface_line,
 };
-use super::{DPI, EmoPresenter, PresentCommand, TargetId, World, derive_scale};
+use super::{DPI, EmoPresenter, NativeExtent, PresentCommand, TargetId, World, derive_scale};
 
 /// presenter が最後に見た `GraphicsCore` の変化の印（[`EmoPresenter::refresh_after_device_change`] の控え）。
 ///
@@ -147,6 +147,27 @@ impl EmoPresenter {
         // 成立: 状態照合が積んだ要求をここで消費して返す（drain フェーズと二重に出さない）。物理寸が
         // 変わらなければ `None`（k だけ変わって丸め後の寸が同じ場合が実在する）。
         self.take_pending_resize(target_id)
+    }
+
+    /// 見えていない target の窓の大きさだけを今の倍率で出す。絵・`applied`・倍率の記録は変えない。
+    ///
+    /// 窓の [`NativeExtent`] × 今の描く倍率を返し、その倍率を控える。見えている・未登録・元の大きさが
+    /// まだ無い target は `None`（見えている target は [`Self::refresh_scale`] が描き直す）。
+    pub fn resize_hidden(&mut self, world: &World, target: TargetId) -> Option<(u32, u32)> {
+        let t = self.targets.get_mut(&target)?;
+        if t.visible {
+            return None;
+        }
+        let Some(native) = world.get::<NativeExtent>(t.window) else {
+            tracing::debug!(?target, "resize_hidden: 窓の元の大きさがまだ無い");
+            return None;
+        };
+        let window_dpi = world.get::<DPI>(t.window).map(|d| (d.dpi_x, d.dpi_y));
+        let scale = derive_scale(t.policy, window_dpi);
+        t.window_scale = Some(scale);
+        let size = scale.scaled_extent(native.w, native.h);
+        tracing::debug!(?target, k_ratio = ?scale, ?size, "resize_hidden: 窓の大きさだけを合わせる");
+        Some(size)
     }
 
     /// 装置の作り直し・失いへの追従。毎フレーム呼ぶ。
