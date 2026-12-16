@@ -175,6 +175,9 @@ pub(crate) mod test_support;
 #[cfg(test)]
 #[path = "presenter_visibility_tests.rs"]
 mod visibility_tests;
+#[cfg(test)]
+#[path = "presenter_zoom_tests.rs"]
+mod zoom_tests;
 
 #[cfg(test)]
 #[path = "presenter_budget_equivalence_tests.rs"]

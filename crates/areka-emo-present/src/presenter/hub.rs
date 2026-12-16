@@ -104,6 +104,22 @@ impl EmoPresenter {
         );
     }
 
+    /// 表示倍率を渡す（描き直しはしない）。変わったら `true`。未装着は `error!` を残して `false`。
+    pub fn set_target_zoom(&mut self, target: TargetId, zoom: DisplayZoom) -> bool {
+        let Some(t) = self.targets.get_mut(&target) else {
+            tracing::error!(?target, "set_target_zoom: 未装着ターゲット");
+            return false;
+        };
+        let changed = t.policy.zoom() != zoom;
+        t.policy = ScalePolicy::new(t.policy.author_dpi(), zoom);
+        changed
+    }
+
+    /// target が今持つ表示倍率（未装着は `None`）。
+    pub fn target_zoom(&self, target: TargetId) -> Option<DisplayZoom> {
+        Some(self.targets.get(&target)?.policy.zoom())
+    }
+
     /// 指令を適用する（UI スレッド上で呼ぶ）。reply 同梱時は完了/失敗を高々 1 回返信する。
     ///
     /// 戻り値は持たず、結果は各 variant の `reply`（`Some` のとき）へ送る。失敗経路も含め、全分岐が
