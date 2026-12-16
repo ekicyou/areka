@@ -14,7 +14,8 @@
 //! 一本経路を通る。状態確定から表示指令発行までは単一関数 [`emit_display`] に集約され、時間駆動ループ（`seriko-loop`）の刻みも
 //! 同じ発行点を使う。broadcast で seriko は全 cue を受け取るため、担当外
 //! （非 Shell）・純粋 Wait の受信は「正常な担当外受信」＝良性 `debug!`＋skip（action を無視し
-//! duration を honor）、名前形バルーン key（NameForm）は文字の層が読むので `debug!`＋skip、
+//! duration を honor）、名前形バルーン key（NameForm）は文字の層が読むので `debug!`＋skip、今のバルーンに
+//! 無い面の `\b` は番号だけ覚えて `warn!`＋skip、
 //! 破損入力（Unresolved/Invalid=`error!`）などが真の異常（着せ替えの腕の記録は
 //! `actor_bind.rs`）。いずれもループは継続する。停止は Close 受領・全 Sender drop の 2 経路。
 //!
@@ -79,7 +80,13 @@ pub enum SerikoMsg {
     /// 定義の差し替えの依頼。
     ///
     /// [`spawn_seriko`] の受信の閉包が `handle_message` より先に捌く（定義を所有する殻の仕事）。
-    Replace(Box<SerikoReplace>),
+    Replace {
+        replace: Box<SerikoReplace>,
+        /// 差し替えの後のバルーンに在る面の集まり（[`SerikoMsg::BalloonFaces`] と同じ形）。
+        balloon_faces: BTreeMap<ActorKey, BTreeSet<u32>>,
+    },
+    /// 今のバルーンに在る、スコープごとの面の集まり（[`SerikoSink::send_balloon_faces`]）。
+    BalloonFaces(BTreeMap<ActorKey, BTreeSet<u32>>),
     /// 表示層からの窓の知らせ。
     ///
     /// `at` は送り手がその事実を見た時刻で、出来事の時刻になる。[`SerikoSink::send_stage`] が橋渡しする。
@@ -265,22 +272,6 @@ impl SerikoSink {
         }
     }
 
-    /// 装着の時に、判定に使う事実を入れる。
-    pub fn set_facts(&self, facts: SkinFacts) {
-        // 毒は前の持ち主の panic で、置き場そのものは壊れていない。
-        *self.facts.write().unwrap_or_else(PoisonError::into_inner) = Some(facts);
-    }
-
-    /// 定義の差し替えの依頼を inbox へ送る。
-    ///
-    /// 書き込みの鍵の中で事実を `facts` へ替えてから送る。
-    /// 受信端が消えていれば `false` を返す（呼び手が `error!` を残す）。
-    pub fn send_replace(&self, replace: SerikoReplace, facts: SkinFacts) -> bool {
-        let mut cell = self.facts.write().unwrap_or_else(PoisonError::into_inner);
-        *cell = Some(facts);
-        self.tx.send(SerikoMsg::Replace(Box::new(replace))).is_ok()
-    }
-
     /// 足したスコープのバルーンのアニメ表を inbox へ送る。受信端が消えていれば `false` を返す
     /// （呼び手が `error!` を残す）。
     pub fn send_scope_added(&self, actor: ActorKey, balloon_table: AnimationTable) -> bool {
@@ -410,7 +401,7 @@ impl<O: SurfaceOutput> SurfaceOutput for TalkLane<'_, O> {
 ///
 /// 真の異常——解決不能（[`SurfaceTarget::Unresolved`]）・破損バルーン数値（`Invalid`）は
 /// `error!`＋skip など（着せ替えの腕の記録は `actor_bind.rs`）。名前形バルーン key（`NameForm`）は文字の層が
-/// 読むので `debug!`＋skip。
+/// 読むので `debug!`＋skip。今のバルーンに無い面の `\b` は番号だけ覚えて `warn!`＋skip。
 /// 対して broadcast の担当外受信——非 Shell（Balloon 系）・純粋 Wait は「正常経路」ゆえ良性
 /// `debug!`＋skip（action 無視・duration honor・新ローカル遅延なし）。いずれも
 /// ループを殺さず継続する（silent failure 禁止・入力起因では panic しない）。
@@ -450,7 +441,11 @@ where
                 }
                 return ControlFlow::Continue(());
             }
-            if let SerikoMsg::Replace(replace) = msg {
+            if let SerikoMsg::Replace {
+                replace,
+                balloon_faces,
+            } = msg
+            {
                 let keep = match &*replace {
                     SerikoReplace::Shell { keep, .. } | SerikoReplace::Balloon { keep, .. } => {
                         keep.clone()
@@ -495,6 +490,10 @@ where
                         loop_runtime.stop_slot_kind(Slot::Balloon, &states);
                         let scopes: Vec<ActorKey> = balloon_tables.keys().cloned().collect();
                         states.rebase_balloon();
+                        // 合図の前に今の面を選んだ面へ替える＝最初から選んだ面を出す。
+                        for fallback in states.rebase_balloon_faces(balloon_faces) {
+                            log_balloon_fallback(&fallback);
+                        }
                         if loop_runtime.replace_balloon_tables(balloon_tables) {
                             loop_runtime.seed_talk_routes(&states);
                         }
@@ -615,7 +614,7 @@ fn dispatch_message<O: SurfaceOutput>(
             return ControlFlow::Continue(());
         }
         // 差し替えの依頼は spawn_seriko の殻が先に捌く。ここへ届くのは殻を経ない誤配だけ。
-        SerikoMsg::Replace(replace) => {
+        SerikoMsg::Replace { replace, .. } => {
             tracing::error!(
                 ?replace,
                 "seriko: 差し替えの依頼が殻を経ずに届いたので捨てる（定義は不変）"
@@ -627,6 +626,11 @@ fn dispatch_message<O: SurfaceOutput>(
                 at = %at,
                 "seriko: 箱の表が効いた知らせが殻を経ずに届いたので捨てる（箱の材料は不変）"
             );
+            return ControlFlow::Continue(());
+        }
+        // 切り替えではないので、代わりの面を選んでも記録しない。
+        SerikoMsg::BalloonFaces(faces) => {
+            states.install_balloon_faces(faces);
             return ControlFlow::Continue(());
         }
         SerikoMsg::Stage { note, at } => {
@@ -769,11 +773,18 @@ fn dispatch_message<O: SurfaceOutput>(
                 return ControlFlow::Continue(());
             }
         };
+        // `catch_up` より前に除く: その返す指令は、ここで戻ると誰も出さない。
+        if let SurfaceTarget::Show(id) = target
+            && states.refuse_missing_balloon(&cue.actor, id)
+        {
+            log_balloon_missing(&cue.actor, id);
+            return ControlFlow::Continue(());
+        }
         // 出来事の時刻は合図の発火時刻。そこまでの区切りを今の面で判定してから替える。
         let at = cue.fire_time;
         let caught = loop_runtime.catch_up(&cue.actor, Slot::Balloon, at, states);
         let (left, cause) = leaving(states, &cue.actor, Slot::Balloon, &target);
-        // 状態更新＋発行: 状態が実際に変化したときだけ単一発行点から発行する（冪等）。
+        // 状態更新＋発行: `Changed` のときだけ単一発行点から発行する（`Hide` は毎回 `Changed`）。
         let outcome = states.apply_balloon(&cue.actor, target);
         on_surface_shown(
             states,
@@ -891,7 +902,13 @@ pub use scope_arm::NamingDefaults;
 
 #[path = "actor_shell_arm.rs"]
 mod shell_arm;
-use shell_arm::{log_shell_fallback, on_stage, on_surface_shown, rebased};
+use shell_arm::{
+    log_balloon_fallback, log_balloon_missing, log_shell_fallback, on_stage, on_surface_shown,
+    rebased,
+};
+#[cfg(test)]
+#[path = "actor_balloon_face_tests.rs"]
+mod balloon_face_tests;
 #[cfg(test)]
 #[path = "actor_bind_loop_tests.rs"]
 mod bind_loop_tests;

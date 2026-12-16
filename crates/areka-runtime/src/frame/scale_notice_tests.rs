@@ -150,3 +150,42 @@ fn five_references_are_after_before_after_before_scope() {
         }]
     );
 }
+
+fn world_with_seam(
+    withheld: fn(&World, GhostSeatId) -> bool,
+) -> (World, GhostSeatId, std::sync::mpsc::Receiver<KanadeMsg>) {
+    let mut world = World::new();
+    let seat = areka_placement::test_support::ensure_first_seat(&mut world);
+    let (tx, rx) = std::sync::mpsc::channel();
+    world.insert_resource(ScaleEventSeam(tx));
+    world.insert_resource(SessionHooks {
+        events_withheld: withheld,
+        ..crate::session_hooks::NO_BODY
+    });
+    (world, seat, rx)
+}
+
+fn one_event() -> Vec<ScaleEvent> {
+    plan_scale_notices(&[change(0, Some(scale(1, 1, 96)), scale(2, 1, 192))]).events
+}
+
+#[test]
+fn scale_event_is_withheld_when_the_hook_says_so() {
+    let (world, seat, rx) = world_with_seam(|_, _| true);
+    let ((), events) = log_capture_kit::capture(|| raise_scale_events(&world, seat, one_event()));
+    assert_eq!(rx.try_iter().count(), 0);
+    assert!(
+        events.iter().any(
+            |e| e.field_str("event") == Some("ghost_swap_event_withheld")
+                && e.field_str("name") == Some("OnShellScaling")
+        ),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn scale_event_is_sent_when_the_hook_does_not_withhold() {
+    let (world, seat, rx) = world_with_seam(|_, _| false);
+    raise_scale_events(&world, seat, one_event());
+    assert_eq!(rx.try_iter().count(), 1);
+}

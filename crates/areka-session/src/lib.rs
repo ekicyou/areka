@@ -19,6 +19,9 @@ pub mod ghost_quit;
 /// ゴーストの切替の入口。
 pub mod ghost_switch;
 
+/// 交代モード（起きているゴーストのうち 1 体だけを出し、台本の順に入れ替える）。
+pub mod ghost_swap;
+
 /// 読み直しの窓口。
 pub mod reload;
 

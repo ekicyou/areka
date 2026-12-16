@@ -123,6 +123,9 @@ pub enum PersistKey {
     /// （中身の意味は呼び手が持ち、ここは運ぶだけ）。空文字は空文字のまま（「無し」に潰さない）。
     /// 書けば並び全体を 1 回で置き換える。載せるスコープは呼び手の契約（本番は App）。
     BasewareRoots,
+    /// 交代モードの入り切り → 正準 key `areka.ghost_swap.mode`。値は入＝`on`・切＝空文字（空文字は空文字のまま）。
+    /// 載せるスコープは呼び手の契約（本番は App）。
+    GhostSwapMode,
     /// 隣り合いの印（キャラクタースコープ別）→ 正準 key `areka.window.scope(ID).adjacent`・
     /// TOML `[window-adjacent]` の `"ID" = "left" | "right" | "none"`。値の意味は呼び手（areka）が持つ。
     WindowAdjacent {
@@ -151,6 +154,7 @@ impl PersistKey {
             PersistKey::LastShell => "areka.last.shell".to_string(),
             PersistKey::LastRunning => "areka.last.running".to_string(),
             PersistKey::BasewareRoots => "areka.baseware.roots".to_string(),
+            PersistKey::GhostSwapMode => "areka.ghost_swap.mode".to_string(),
             PersistKey::WindowAdjacent { scope } => format!("areka.window.scope({scope}).adjacent"),
         }
     }
@@ -182,6 +186,7 @@ impl PersistKey {
                 PersistKey::LastShell,
                 PersistKey::LastRunning,
                 PersistKey::BasewareRoots,
+                PersistKey::GhostSwapMode,
             ]
             .into_iter()
             .find(|k| k.to_canonical_key() == key)

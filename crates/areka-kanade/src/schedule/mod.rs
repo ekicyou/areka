@@ -66,6 +66,8 @@ pub mod script_log;
 pub(crate) mod script_raise;
 /// SSTP の入口（外からの台本・外から頼まれたイベント）。
 pub(crate) mod sstp;
+/// 返事の出どころから決める再生の開始の種類。
+mod start_kind;
 pub(crate) mod steady;
 pub(crate) mod talk_gap;
 /// トークの付帯情報（実行するゴーストの出口の付与）。

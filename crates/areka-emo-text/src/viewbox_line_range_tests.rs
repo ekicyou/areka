@@ -219,3 +219,43 @@ fn same_input_gives_the_same_key_and_each_input_changes_it() {
     let marked = choice_resident("は\u{FFFC}", 12.0, &[], None);
     assert_ne!(key, LineKey::new(3, &marked, 1.5), "行の中の印");
 }
+
+/// 切り抜きは、送りで置いた行が文字の領域の 4 辺からはみ出す分だけを落とす。丸ごと入る行は持たない。
+#[test]
+fn a_line_is_cut_only_where_its_scrolled_range_leaves_the_region() {
+    let rows = canvas(vec![glyph_resident("あいう", 12.0, &[])]);
+    let overhang = LineOverhang {
+        top: 1.0,
+        bottom: 2.0,
+        left: 3.0,
+        right: 4.0,
+    };
+    // 行の範囲は (-3, 11)〜(34, 24)。
+    let rect = |left, top, right, bottom| PxRect {
+        left,
+        top,
+        right,
+        bottom,
+    };
+    for (what, region, scroll, want) in [
+        ("左", (40, 40), (0, 0), Some(rect(0, 11, 34, 24))),
+        ("丸ごと入る", (40, 40), (3, 0), None),
+        ("右", (36, 40), (3, 0), Some(rect(-3, 11, 33, 24))),
+        ("上", (40, 40), (3, -15), Some(rect(-3, 15, 34, 24))),
+        (
+            "上をさらに送る",
+            (40, 40),
+            (3, -20),
+            Some(rect(-3, 20, 34, 24)),
+        ),
+        ("下", (40, 20), (3, 0), Some(rect(-3, 11, 34, 20))),
+        ("横へ送る", (40, 40), (-7, 0), Some(rect(7, 11, 34, 24))),
+        ("3 辺", (20, 10), (0, -13), Some(rect(0, 13, 20, 23))),
+    ] {
+        let mode = WritingMode::HorizontalTb;
+        let mut line = collect_lines(&rows, 1.0, &[overhang], 0, mode, (400, 100)).swap_remove(0);
+        line.cut_to(region, scroll);
+        assert_eq!(line.key.clip, want, "{what}");
+        assert_eq!(line.settled_range(), want.unwrap_or(line.range), "{what}");
+    }
+}

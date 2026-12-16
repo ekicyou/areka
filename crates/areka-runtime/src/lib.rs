@@ -140,7 +140,7 @@ mod wire_tests;
 mod placement_tests;
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -639,8 +639,16 @@ pub fn wire_runtime(
     // セッションへ返す複製（シェル・バルーンの差し替えの口）。
     // 持ち主は `GhostSession` だけで、降ろす最初の段で落ちる。boot 失敗時は下で tick_sink と一緒に落とす。
     let session_sink = surface_sink.clone();
-    // 起動の最初の台本は装着より先に流れ得るので、起動のスコープの値を実行系を起こす前に入れる。
+    // 起動の最初の台本は装着より先に流れ得るので、起動のスコープの値を表へ、面の集まりを seriko へ、
+    // 実行系を起こす前に入れる。`set_facts` は strict の判定まで装着の前から始めてしまうので呼ばない。
     frame::prefill_boot_props(&balloon_props, &wiring_assets.balloons, &line_config);
+    surface_sink.send_balloon_faces(
+        (wiring_assets.balloons.iter())
+            .map(|b| (b.scope, b.emo_world.surface_ids().collect::<BTreeSet<_>>()))
+            .filter(|(_, ids)| !ids.is_empty())
+            .map(|(scope, ids)| (ActorKey::from(scope.to_string()), ids))
+            .collect(),
+    );
     // 受け口の送出端の束: 窓の側がここで 1 度組み、実行系を
     // 起こすたびに複製から sink を組む。
     let sources = CueSinkSources {

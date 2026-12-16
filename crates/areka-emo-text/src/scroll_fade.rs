@@ -3,32 +3,30 @@
 use areka_parsers::balloon::BalloonModel;
 use dola::time::{TimePoint, TimeSpan};
 
-use crate::reveal_fade::{RevealMode, parse_reveal};
+use crate::reveal_fade::parse_fade;
 use crate::viewbox::{PxRect, block_axis_vector};
 use crate::writing::WritingMode;
 
 /// バルーンのキーの名前。
 pub(crate) const SCROLL_OUT_KEY: &str = "text_scroll_out";
 
-/// バルーンのキー `text_scroll_out` の生文字列（`fade,300` など）を読む。キーが無ければ記録なしで `Instant`、読めなければ警告して `Instant`。
-pub(crate) fn resolve_scroll_out_raw(raw: Option<&str>) -> RevealMode {
-    let Some(raw) = raw else {
-        return RevealMode::Instant;
-    };
+/// バルーンのキー `text_scroll_out` の生文字列（`fade,300` など）の、薄れの長さを読む。`None` は薄れさせない。キーが無ければ記録なしで `None`、読めなければ警告して `None`。
+pub(crate) fn resolve_scroll_out_raw(raw: Option<&str>) -> Option<TimeSpan> {
+    let raw = raw?;
     let args: Vec<&str> = raw.split(',').collect();
-    parse_reveal(&args).unwrap_or_else(|reason| {
+    parse_fade(&args).unwrap_or_else(|reason| {
         tracing::warn!(
             key = SCROLL_OUT_KEY,
             value = raw,
             ?reason,
             "text_scroll_out の値を読めないため、押し出された行を薄れさせない（受け付ける形: fade / fade,ミリ秒 / none）"
         );
-        RevealMode::Instant
+        None
     })
 }
 
-/// バルーンのキー `text_scroll_out` を読む。読めなければ警告して `Instant`。
-pub(crate) fn resolve_scroll_out(model: &BalloonModel) -> RevealMode {
+/// バルーンのキー `text_scroll_out` の、薄れの長さを読む。読めなければ警告して `None`。
+pub(crate) fn resolve_scroll_out(model: &BalloonModel) -> Option<TimeSpan> {
     resolve_scroll_out_raw(model.text_scroll_out_raw())
 }
 
@@ -78,7 +76,7 @@ pub(crate) struct PushPermit {
 pub(crate) struct ScrollOutFrame {
     pub frame_now: TimePoint,
     pub mode: WritingMode,
-    /// 文字の描画面の物理寸。
+    /// 文字の領域の物理寸（余白を含まない）。
     pub size: (u32, u32),
     /// 台帳の行を全部そのフレームで消す（消去の要求・手動の位置）。
     pub drop_all: bool,

@@ -1,0 +1,82 @@
+# Brief: msix-store-release
+
+> 起票: 2026-12-16。MSIX 版とストア公開の 4 本の 4 本目（CI・ストア申請・文書）。区分 A・版 v0.4.1。初回の zip 版と MSIX 版を `/release 0.4.1` で揃えて出す。
+
+## Problem
+MSIX 版をストアへ出す道と、ストアに載せるための材料が無い。リリースの流れも、zip 版の GitHub Releases と winget の更新が CI と手元のスキルに分かれていて、MSIX 版を足す場所が決まっていない。
+
+## Current State
+- `.github/workflows/release.yml`: `v*` のタグの push（と試しの `workflow_dispatch`）で、版の確かめ → `tools/package.ps1 -Arch all` → 検査 → `gh release create`（下書き）。`crates-io.yml` は同じ SHA の Release を待ってから crates.io へ出す。
+- winget（`Areka.Areka.Portable`）の更新は CI でなく、`/release` のスキルが手元で行う（`.claude/skills/release/procedure.md` の 6.4・雛形は `dist/winget/`・fork `ekicyou/winget-pkgs` へ GraphQL でコミットして `microsoft/winget-pkgs` へ PR）。
+- PR では CI が何も走らない（配布と公開の決め「きっかけはタグ」）。
+- ストアの掲載情報・プライバシーポリシー・認定の注意書きは無い。README のインストール方法は winget の Portable 版だけ。
+- ストアの決まり（Microsoft Learn・2026-12-16 調べ）:
+  - CLI（`msstore publish`）で出せるのは公開済みのアプリの更新だけ。初回は Partner Center で手作業。
+  - CLI には Entra ID のアプリ（Partner Center で Manager の役割）の Tenant ID・Client ID・Client Secret と Seller ID が要る。GitHub Action は `microsoft/microsoft-store-apppublisher`。
+  - ストアが署名するので CI に証明書は要らない。
+  - `runFullTrust` は制限付きの capability で、提出のときに理由を書く。`userNotificationListener` は一般の capability。
+  - ストアの版は 1 つ目が 0 だと断られる、とページに書かれている（UWP の節。デスクトップの MSIX に当たるかは初回の提出で確かめる）。
+  - 個人の開発者登録は無料。
+  - `winget install -s msstore` は表示名の完全一致でも引けるが、製品 ID で引くのが確実。
+
+## Desired Outcome
+- タグの push で、次が CI で走る:
+  - zip 版を GitHub Releases に出す（今のまま）。
+  - `.msixupload` を作り（`msix-package-build` のスクリプト）、`msstore publish` でストアへ出す。リポジトリの変数で止めておけ、初回の公開が済むまでは止めておく。
+  - winget（Portable 版）の更新の PR を出す（`/release` のスキルの 6.4 から移す）。
+- PR では、zip と MSIX のビルドが通るかだけを確かめる（公開も提出もしない）。
+- `/release` のスキルの手順を新しい流れに合わせて直す（6.4 をやめ、CI の結果を見る段にする）。
+- ストア申請の材料が `dist/` か `doc/` にある:
+  - 掲載情報（日本語・英語・アプリ名 `areka`）。
+  - プライバシーポリシー（通知の内容を外部へ送らず保存しないこと・その他に集めるもの・公開の URL で読めること）。
+  - 認定の注意書き（`runFullTrust` が要る理由・`userNotificationListener` を使う理由・審査の人が動きを確かめる手順）。
+- 文書:
+  - パッケージ化の手順（`msix-package-build` の文書を参照）。
+  - リリースの流れの全体（タグ → zip・MSIX・winget → 初回だけの手作業）。
+  - README のインストール方法: `winget install -e --name areka -s msstore` と `winget install -e --id Areka.Areka.Portable`、両者の違い（自動の更新・保存先・アンインストールで記憶が消えるか・通知のイベントの拾い方）。製品 ID が決まったら `--id <製品 ID> -s msstore` を足す。
+- 開発者の手で行う作業がチェックリストで示され、その手前で止まる。
+
+## Approach
+`release.yml` に MSIX の段とストアへの提出の段（変数で止める）と winget の段を足し、PR 用のワークフローを別に足す。winget の段は今のスキルの手順（雛形の埋め込み・`winget validate`・fork へのコミット・PR）を CI に写す。ストアの提出は `msstore` の CLI か公式の Action を使い、資格情報は GitHub Secrets から読む。
+
+決めたこと:
+- **winget の更新は CI へ移す**。fork へ書き込める PAT を Secrets に入れる。
+- **ストアへの提出は変数で止めておける**。初回の公開が済んでから開ける。
+- **PR ではビルドの確かめだけ**（「きっかけはタグ」の決めは公開と提出について残る）。
+- **初回のリリースは `/release 0.4.1`**（zip 版と MSIX 版を揃えて出す）。ストアの版は本命 `0.4.1.0`、断られたら `1.4.1.0`（`msix-package-build` の版の変換）。
+
+採らなかった案:
+- **0.4.0 の MSIX を後から作る**: タグ `v0.4.0` の中身にこの 4 本のアプリ側の直しが入らず、版と中身が食い違う。
+- **0.3.9 で出す**: 公開済みの zip 0.4.0 より版が下がって紛らわしく、得るものが無い。
+- **winget-pkgs に MSIX 版を登録する**: ストア版は winget の msstore のソースから入れてもらう。
+
+## Scope
+- **In**: `release.yml` の MSIX・ストア・winget の段・PR のビルドの確かめのワークフロー・`/release` のスキル（`SKILL.md`・`procedure.md`）の直し・掲載情報（ja・en）・プライバシーポリシー（置き場と公開の URL）・認定の注意書き・`doc/` のリリースの流れとパッケージ化の手順の参照・`README.md` と `dist/README.txt` のインストール方法・`.kiro/steering/roadmap.md` の配布と公開の決めの更新・開発者の手の作業のチェックリスト。
+- **Out**: 包みを作るスクリプト（`msix-package-build`）・アプリ側（`msix-app-identity`・`msix-notification-listener`）・コード署名（`release-code-signing`）・winget-pkgs への MSIX の登録・ストアの有料の機能。
+
+## Boundary Candidates
+- タグのワークフロー（MSIX・ストア・winget の段）。
+- PR のワークフロー。
+- `/release` のスキルの手順。
+- ストア申請の文（掲載情報・プライバシーポリシー・認定の注意書き）。
+- 利用者向けの文書（README・`dist/README.txt`・`doc/`）。
+
+## Out of Boundary
+- MSIX のマニフェストと包み。
+- アプリのコード。
+
+## Upstream / Downstream
+- **Upstream**: `msix-package-build`（CI が呼ぶスクリプト）・`msix-app-identity`・`msix-notification-listener`（申請の文と README が書く動き）。✅ `release-ci-workflow`・✅ `winget-manifest-submission`・✅ `release-cycle`。
+- **Downstream**: `/release 0.4.1`。製品 ID が決まった後の README の追記。
+
+## Existing Spec Touchpoints
+- **Extends**: 完了 `release-ci-workflow`（`release.yml`）・完了 `winget-manifest-submission`（winget の更新の置き場を CI へ）・`/release` のスキル。
+- **Adjacent**: `release-code-signing`・`user-manual-book`（説明書のインストールの章と食い違わないように）。
+
+## Constraints
+- 開発者の手で行う作業（この spec はその手前で止まり、チェックリストで示す）:
+  - Partner Center: 開発者登録・アプリ名「areka」の予約・Identity の値（Name・Publisher・PublisherDisplayName）と製品 ID の取得・初回の提出（`.msixupload` を上げ、版 `0.4.1.0` が通るかを見る・`runFullTrust` の理由と認定の注意書きを書く・掲載情報とプライバシーポリシーの URL を入れる）。
+  - Entra ID: アプリの登録と Partner Center での Manager の役割・Tenant ID・Client ID・Client Secret・Seller ID。
+  - GitHub Secrets と変数: 上の 4 つ・winget の fork へ書き込める PAT・ストアへの提出を開ける変数。
+- 秘密の値はリポジトリにもログにも出さない。
+- PR のワークフローは Rust のビルドに時間が掛かる＝並びと手間の見積もりを設計の段で示す。

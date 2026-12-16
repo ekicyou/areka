@@ -210,10 +210,25 @@ pub(crate) fn resolve<'a>(
     ghost_name: Option<&str>,
     omitted: Omitted,
 ) -> Result<&'a ActiveGhost, &'static str> {
+    resolve_displayed(actives, ghost_name, omitted, None)
+}
+
+/// [`resolve`] に、交代モードの表示中の席を足したもの。省いたときだけ、その席が `actives` に
+/// 在れば最も後の席より先に宛先にする（無ければ最も後の席）。
+pub(crate) fn resolve_displayed<'a>(
+    actives: &'a [ActiveGhost],
+    ghost_name: Option<&str>,
+    omitted: Omitted,
+    displayed: Option<GhostSeatId>,
+) -> Result<&'a ActiveGhost, &'static str> {
     let Some(given) = ghost_name else {
         return match omitted {
             Omitted::Reject => Err(NOT_ACTIVE),
-            Omitted::UseActive => actives.last().ok_or(NOT_ACTIVE),
+            Omitted::UseActive => actives
+                .iter()
+                .find(|g| Some(g.seat) == displayed)
+                .or_else(|| actives.last())
+                .ok_or(NOT_ACTIVE),
         };
     };
     let trimmed = given.trim();
@@ -255,4 +270,4 @@ mod resolve_tests;
 
 #[cfg(test)]
 #[path = "resolve_seats_tests.rs"]
-mod resolve_seats_tests;
+pub(super) mod resolve_seats_tests;

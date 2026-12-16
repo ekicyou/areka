@@ -56,7 +56,7 @@ struct PlaceFrame<'a> {
     markers: [Option<Cow<'a, Arc<MarkerImage>>>; 2],
     render: Option<RenderFrame>,
     boxed: Option<BoxFrame>,
-    /// 薄れている途中の字があればそのフレームの時刻（薄れている間は毎フレーム提示する）。
+    /// 途中の字（薄れている字・動いている字）があればそのフレームの時刻（途中の間は毎フレーム提示する）。
     fade: Option<dola::TimePoint>,
 }
 
@@ -141,7 +141,9 @@ fn place_frame<'a>(
     let render = runtime.surfaces.get(place).map(|r| RenderFrame {
         memo: r.frame_memo.is_some(),
         clear_pending: r.executor.clear_pending(),
-        arrangement: world.get::<Arrangement>(r.surface.owner()).copied(),
+        arrangement: world
+            .get::<Arrangement>(r.surface.slot_owner().unwrap_or(r.surface.owner()))
+            .copied(),
     });
     let boxed = match &place.place {
         TextPlace::Balloon => None,

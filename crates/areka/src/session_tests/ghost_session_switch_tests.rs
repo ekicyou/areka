@@ -404,6 +404,7 @@ fn script_change_tag_switches_a_to_b_and_reaches_steady() {
                 Some(vec![
                     Frame::Ghost,
                     Frame::CallGhost,
+                    Frame::GhostSwap,
                     Frame::Shell,
                     Frame::Balloon,
                     Frame::ResetPosition,

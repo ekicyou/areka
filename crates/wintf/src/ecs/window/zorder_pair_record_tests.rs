@@ -43,14 +43,15 @@ const DEFAULT_DIRECTIVES: &str = "info";
 /// 照らすので、`zorder_pair_sink` などの兄弟の出力先へ出た行は一致しない。
 const LOG_TARGET: &str = "wintf::ecs::window::zorder_pair:";
 
-/// 見送りの理由の 6 種と、その記録に載る理由語（7 種目を足すときはここだけを直す）。
-const ALL_REASONS: [(SkipReason, &str); 6] = [
+/// 見送りの理由の 7 種と、その記録に載る理由語（8 種目を足すときはここだけを直す）。
+const ALL_REASONS: [(SkipReason, &str); 7] = [
     (SkipReason::AlreadyAdjacent, "AlreadyAdjacent"),
     (SkipReason::PeerMissing, "PeerMissing"),
     (SkipReason::HandleMissing, "HandleMissing"),
     (SkipReason::EchoOrIrrelevant, "EchoOrIrrelevant"),
     (SkipReason::StrategyDisabled, "StrategyDisabled"),
     (SkipReason::ReleasedByChain, "ReleasedByChain"),
+    (SkipReason::Hidden, "Hidden"),
 ];
 
 fn balloon() -> HWND {
@@ -231,7 +232,7 @@ fn fix_line_carries_the_command_and_the_measurement_on_one_line() {
     );
 }
 
-/// 見送りの記録は必ず理由を名乗り、6 種の理由が互いに区別できる。
+/// 見送りの記録は必ず理由を名乗り、7 種の理由が互いに区別できる。
 #[test]
 fn skip_line_names_a_distinct_reason_for_every_skip() {
     let (balloon_entity, char_entity) = pair_entities();

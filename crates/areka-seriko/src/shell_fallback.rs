@@ -37,15 +37,17 @@ pub enum ShellFallbackOutcome {
 /// 1 スコープ分の答え。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SurfaceKeep {
-    /// 今の面が新しいシェルに在る（替えない）。
+    /// 今の面が在る（替えない）。
     Keep,
     /// 候補のこの面へ替える。
     FallBack(u32),
-    /// 今の面も候補も無い（出さない）。
+    /// 今の面も候補も無い（シェルでは出さない）。
     Hide,
 }
 
 /// 1 スコープ分の決め方（純粋）: 今の面が在れば `Keep`、無ければ候補の最初に在る面、どれも無ければ `Hide`。
+///
+/// バルーンの面の選び直しも使う（今の面＝頼んだ面、候補＝前の面 → 面 0。`Hide` でも隠さず前の面のまま）。
 pub fn decide(current: u32, candidates: &[u32], surface_ids: &BTreeSet<u32>) -> SurfaceKeep {
     if surface_ids.contains(&current) {
         return SurfaceKeep::Keep;

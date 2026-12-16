@@ -7,7 +7,8 @@
 //!
 //! - 受け手は `#[implement(IDWriteTextRenderer1)]`（縦書きの行は `IDWriteTextRenderer1` を持たない
 //!   受け手を `DWRITE_E_TEXTRENDERERINCOMPATIBLE` で断るため）。`DrawUnderline` を記録し、
-//!   字は書体の顔が絵の形の字形を持つかだけを見る（[`draws_bitmap_glyphs`]）。打ち消し線・埋め込み物は何もしない。画素への寄せの問いには D2D の描画と同じ条件（拡大率 k の変換・
+//!   字は書体の顔が絵の形の字形を持つかを見て（[`draws_bitmap_glyphs`]）、頼まれれば見分けの筆の字のインクの範囲を
+//!   測る（[`glyph_inks`]）。打ち消し線・埋め込み物は何もしない。画素への寄せの問いには D2D の描画と同じ条件（拡大率 k の変換・
 //!   1 DIP＝1 画像画素・寄せは有効＝描画は `D2D1_DRAW_TEXT_OPTIONS_NO_SNAP` を使わない）を答える。
 //! - [`collect_underlines`] は区間に下線を立てて `IDWriteTextLayout::Draw` で集め、集めるのが
 //!   失敗しても区間の下線を立てる前の状態へ必ず戻す。失敗は `error!`＋`Err`（当該フレームを見送る）。
@@ -17,18 +18,23 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use windows_core::{BOOL, HRESULT, IUnknown, Interface, Ref, implement};
+use windows_numerics::{Matrix3x2, Vector2};
 
 use super::device_err;
+use super::glyphs::MarkShift;
 use crate::TextLayerError;
 use crate::bindings::{
-    DWRITE_GLYPH_IMAGE_FORMATS, DWRITE_GLYPH_IMAGE_FORMATS_JPEG, DWRITE_GLYPH_IMAGE_FORMATS_PNG,
-    DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8, DWRITE_GLYPH_IMAGE_FORMATS_TIFF,
+    D2D_RECT_F, DWRITE_GLYPH_IMAGE_FORMATS, DWRITE_GLYPH_IMAGE_FORMATS_COLR,
+    DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE, DWRITE_GLYPH_IMAGE_FORMATS_JPEG,
+    DWRITE_GLYPH_IMAGE_FORMATS_PNG, DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8,
+    DWRITE_GLYPH_IMAGE_FORMATS_SVG, DWRITE_GLYPH_IMAGE_FORMATS_TIFF,
     DWRITE_GLYPH_ORIENTATION_ANGLE, DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES,
     DWRITE_GLYPH_ORIENTATION_ANGLE_90_DEGREES, DWRITE_GLYPH_RUN, DWRITE_GLYPH_RUN_DESCRIPTION,
     DWRITE_MATRIX, DWRITE_MEASURING_MODE, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT,
     DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_READING_DIRECTION_TOP_TO_BOTTOM,
     DWRITE_STRIKETHROUGH, DWRITE_TEXT_RANGE, DWRITE_UNDERLINE, E_FAIL, E_INVALIDARG, ID2D1Brush,
-    IDWriteInlineObject, IDWritePixelSnapping_Impl, IDWriteTextLayout, IDWriteTextRenderer_Impl,
+    ID2D1DeviceContext, ID2D1SolidColorBrush, IDWriteFactory2, IDWriteInlineObject,
+    IDWritePixelSnapping_Impl, IDWriteTextAnalyzer2, IDWriteTextLayout, IDWriteTextRenderer_Impl,
     IDWriteTextRenderer1, IDWriteTextRenderer1_Impl,
 };
 use crate::bindings_font_face4::IDWriteFontFace4;
@@ -88,29 +94,87 @@ pub(crate) fn draws_bitmap_glyphs(
     scale: f32,
     origin: (f32, f32),
 ) -> Result<bool, TextLayerError> {
-    let bitmap_faces = Arc::new(AtomicBool::new(false));
-    let renderer: IDWriteTextRenderer1 = UnderlineRecorder {
-        scale,
-        recorded: Arc::default(),
-        failure: Arc::default(),
-        bitmap_faces: Arc::clone(&bitmap_faces),
-    }
-    .into();
-    // SAFETY: 生きている行と受け手。受け手は呼び出しの間だけ使われる。
-    unsafe { layout.Draw(None, &renderer, origin.0, origin.1) }
-        .ok()
-        .map_err(device_err("IDWriteTextLayout::Draw(字形の顔の形を見る)"))?;
+    let recorder = UnderlineRecorder::new(scale, None);
+    let bitmap_faces = Arc::clone(&recorder.bitmap_faces);
+    walk(
+        layout,
+        recorder,
+        origin,
+        "IDWriteTextLayout::Draw(字形の顔の形を見る)",
+        "DrawGlyphRun(字形の顔の形を見る)",
+    )?;
     Ok(bitmap_faces.load(Ordering::Relaxed))
+}
+
+/// 見分けの筆 1 本の字の、測ったインク（`Draw` の原点込み・拡大率を掛けた物理ピクセル）。
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct GlyphInk {
+    /// インクの範囲（空白の字のようにインクが無ければ `None`）。
+    pub bounds: Option<D2D_RECT_F>,
+    /// 色つきの字形を持つ顔の字の大きさ（image px・色つきの字形を持たない顔なら 0）。
+    pub color_em: f32,
+}
+
+/// [`draws_bitmap_glyphs`] と同じ 1 回の走査で、見分けの筆 `marks` ごとの字のインクも測る。
+///
+/// 字の変換（縦書きの回転）と、差して動いた字を戻すずれ `shift` は、描くときと同じに掛ける。`dc` の変換は
+/// 呼ぶ前の値へ戻す。測れなければ `error!`＋`Err`。
+pub(crate) fn glyph_inks(
+    dc: &ID2D1DeviceContext,
+    factory: &IDWriteFactory2,
+    layout: &IDWriteTextLayout,
+    scale: f32,
+    origin: (f32, f32),
+    shift: &MarkShift,
+    marks: &[&ID2D1SolidColorBrush],
+) -> Result<(Vec<GlyphInk>, bool), TextLayerError> {
+    let ids: windows_core::Result<_> = marks.iter().map(|m| m.cast::<IUnknown>()).collect();
+    // SAFETY: 生きている工場から作るだけ。
+    let analyzer = unsafe { factory.CreateTextAnalyzer() }.and_then(|a| a.cast());
+    let probe = Arc::new(InkProbe {
+        dc: dc.clone(),
+        analyzer: analyzer.map_err(device_err("CreateTextAnalyzer(字のインク)"))?,
+        shift: shift.clone(),
+        marks: ids.map_err(device_err("見分けの筆の同一性(字のインク)"))?,
+        inks: Mutex::new(vec![GlyphInk::default(); marks.len()]),
+    });
+    let recorder = UnderlineRecorder::new(scale, Some(Arc::clone(&probe)));
+    let bitmap_faces = Arc::clone(&recorder.bitmap_faces);
+    let mut before = Matrix3x2::identity();
+    // SAFETY: 生きている DC の変換を局所の値へ写すだけ。
+    unsafe { dc.GetTransform(&mut before) };
+    let walked = walk(
+        layout,
+        recorder,
+        origin,
+        "IDWriteTextLayout::Draw(字のインクを測る)",
+        "GetGlyphRunWorldBounds(字のインク)",
+    );
+    // SAFETY: 生きている DC の変換を戻すだけ。
+    unsafe { dc.SetTransform(&before) };
+    walked?;
+    let inks = std::mem::take(
+        &mut *probe
+            .inks
+            .try_lock()
+            .map_err(|_| device_err("字のインクを読む錠(毒か再入)")(E_FAIL.into()))?,
+    );
+    Ok((inks, bitmap_faces.load(Ordering::Relaxed)))
 }
 
 /// 絵の形（PNG・JPEG・TIFF・α 掛けの BGRA）の字形を含む形の組か。
 pub(crate) fn has_bitmap_formats(formats: DWRITE_GLYPH_IMAGE_FORMATS) -> bool {
-    let bitmaps = DWRITE_GLYPH_IMAGE_FORMATS_PNG
-        | DWRITE_GLYPH_IMAGE_FORMATS_JPEG
-        | DWRITE_GLYPH_IMAGE_FORMATS_TIFF
-        | DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8;
-    formats & bitmaps != 0
+    formats & BITMAP_FORMATS != 0
 }
+
+const BITMAP_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS_PNG
+    | DWRITE_GLYPH_IMAGE_FORMATS_JPEG
+    | DWRITE_GLYPH_IMAGE_FORMATS_TIFF
+    | DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8;
+const COLOR_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS_COLR
+    | DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE
+    | DWRITE_GLYPH_IMAGE_FORMATS_SVG
+    | BITMAP_FORMATS;
 
 /// 区間の中の下線の有無を、切れ目ごとの `(有無, 区間)` として `out` へ足す。
 fn underline_runs(
@@ -157,12 +221,7 @@ fn set_and_draw(
             .ok()
             .map_err(device_err("SetUnderline(下線を集める区間)"))?;
     }
-    let recorder = UnderlineRecorder {
-        scale,
-        recorded: Arc::default(),
-        failure: Arc::default(),
-        bitmap_faces: Arc::default(),
-    };
+    let recorder = UnderlineRecorder::new(scale, None);
     draw_recording(layout, recorder, origin)
 }
 
@@ -173,24 +232,41 @@ fn draw_recording(
     origin: (f32, f32),
 ) -> Result<Vec<RecordedUnderline>, TextLayerError> {
     let recorded = Arc::clone(&recorder.recorded);
+    walk(
+        layout,
+        recorder,
+        origin,
+        "IDWriteTextLayout::Draw(下線を集める)",
+        "DrawUnderline(下線を記録する)",
+    )?;
+    Ok(std::mem::take(&mut *recorded.try_lock().map_err(|_| {
+        device_err("下線の記録を読む錠(毒か再入)")(E_FAIL.into())
+    })?))
+}
+
+/// `recorder` を受け手に `Draw` を 1 回通す（`drawing` は `Draw` の・`receiving` は受け手の中の失敗の記録の文脈）。
+fn walk(
+    layout: &IDWriteTextLayout,
+    recorder: UnderlineRecorder,
+    origin: (f32, f32),
+    drawing: &'static str,
+    receiving: &'static str,
+) -> Result<(), TextLayerError> {
     let failure = Arc::clone(&recorder.failure);
     let renderer: IDWriteTextRenderer1 = recorder.into();
     // SAFETY: 生きている行と受け手。受け手は呼び出しの間だけ使われる。
     unsafe { layout.Draw(None, &renderer, origin.0, origin.1) }
         .ok()
-        .map_err(device_err("IDWriteTextLayout::Draw(下線を集める)"))?;
-    // DirectWrite は `DrawUnderline` の失敗を `Draw` の戻り値へ伝えないので、受け手の側で見張る。
-    let failure = failure.try_lock().map(|failure| *failure).map_err(|_| {
-        device_err("下線の記録の失敗を読む錠(毒か再入)")(E_FAIL.into())
-    })?;
-    if let Some(hresult) = failure {
-        return Err(device_err("DrawUnderline(下線を記録する)")(
-            hresult.into(),
-        ));
+        .map_err(device_err(drawing))?;
+    // DirectWrite は受け手の失敗を `Draw` の戻り値へ伝えないので、受け手の側で見張る。
+    let failure = failure
+        .try_lock()
+        .map(|failure| *failure)
+        .map_err(|_| device_err("受け手の失敗を読む錠(毒か再入)")(E_FAIL.into()))?;
+    match failure {
+        Some(hresult) => Err(device_err(receiving)(hresult.into())),
+        None => Ok(()),
     }
-    Ok(std::mem::take(&mut *recorded.try_lock().map_err(|_| {
-        device_err("下線の記録を読む錠(毒か再入)")(E_FAIL.into())
-    })?))
 }
 
 /// 写した状態へ戻す。1 つ失敗しても残りを戻し、最初の失敗を返す。
@@ -226,11 +302,170 @@ struct UnderlineRecorder {
     failure: Arc<Mutex<Option<HRESULT>>>,
     /// 字形の走りの書体の顔のどれかが絵の形の字形を持つ（か形が読めない）とき真。
     bitmap_faces: Arc<AtomicBool>,
+    /// 見分けの筆の字のインクの測り（呼び手と共有・測らない走査は `None`）。
+    probe: Option<Arc<InkProbe>>,
+}
+
+/// 見分けの筆の字のインクを測る部品。
+struct InkProbe {
+    dc: ID2D1DeviceContext,
+    analyzer: IDWriteTextAnalyzer2,
+    shift: MarkShift,
+    /// 見分けの筆の同一性。
+    marks: Vec<IUnknown>,
+    /// 見分けの筆ごとの測ったインク。
+    inks: Mutex<Vec<GlyphInk>>,
+}
+
+// SAFETY: InkProbe は D2D のコンテキスト・DirectWrite の解析器・筆の同一性を持つ。
+// 作る: `glyph_inks` を呼んだスレッド。使う: 同じスレッドの `IDWriteTextLayout::Draw`（呼んだスレッドの上で
+// 同期に受け手を呼ぶ）。捨てる: 同じスレッドで、`glyph_inks` から戻るとき。
+// 健全な理由: `Send` が要るのは受け手の欄 `Arc<InkProbe>` の型の上の制約のためで、部品は `Draw` の 1 回の間に
+// 作ったスレッドの外へ出ず、D2D のコンテキストが別のスレッドから触られることは無い。
+unsafe impl Send for InkProbe {}
+// SAFETY: 共有の参照 `&InkProbe` を持つのは `glyph_inks` を呼んだスレッドだけ（`Draw` は同期に受け手を呼ぶ）。同時の読みは起きない。
+unsafe impl Sync for InkProbe {}
+
+impl InkProbe {
+    /// 見分けの筆の走りなら、インクの範囲を測ってその筆の分へ足す。
+    #[allow(clippy::too_many_arguments)]
+    fn measure(
+        &self,
+        scale: f32,
+        at: Vector2,
+        angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
+        mode: DWRITE_MEASURING_MODE,
+        run: *const DWRITE_GLYPH_RUN,
+        description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
+        effect: Option<&IUnknown>,
+        color: bool,
+    ) -> windows_core::Result<()> {
+        let effect = effect.map(|e| e.cast::<IUnknown>()).transpose()?;
+        let Some(mark) = effect.and_then(|id| self.marks.iter().position(|m| *m == id)) else {
+            return Ok(());
+        };
+        #[cfg(test)]
+        if FAIL_MEASURING.get() {
+            return Err(E_FAIL.into());
+        }
+        // SAFETY: DirectWrite が `Draw` の間だけ渡す走り（null は弾く）。
+        let run = unsafe { run.as_ref() }.ok_or(E_INVALIDARG)?;
+        // SAFETY: DirectWrite が `Draw` の間だけ渡す走りの説明（null は動かさない）。
+        let at = match unsafe { description.as_ref() } {
+            Some(description) => at + self.shift.at(description.textPosition),
+            None => at,
+        };
+        let world = self.world(scale, at, angle, run.isSideways.as_bool())?;
+        let mut b = D2D_RECT_F::default();
+        // DC の DPI は 96 のままなので、変換を掛けた後の範囲がそのまま物理ピクセルになる。
+        // SAFETY: 生きている DC と走り。書き込み先は生きている局所の値。
+        unsafe {
+            self.dc.SetTransform(&world);
+            self.dc.GetGlyphRunWorldBounds(at, run, mode, &mut b).ok()?;
+        }
+        if [b.left, b.top, b.right, b.bottom]
+            .iter()
+            .any(|v| v.is_nan())
+        {
+            return Err(E_FAIL.into());
+        }
+        let mut inks = self.inks.try_lock().map_err(|_| {
+            tracing::error!("字のインクの錠を取れない(毒か再入)");
+            windows_core::Error::from(E_FAIL)
+        })?;
+        let ink = &mut inks[mark];
+        if color {
+            ink.color_em = ink.color_em.max(run.fontEmSize);
+        }
+        if b.left < b.right && b.top < b.bottom {
+            ink.bounds = Some(ink.bounds.map_or(b, |had| D2D_RECT_F {
+                left: had.left.min(b.left),
+                top: had.top.min(b.top),
+                right: had.right.max(b.right),
+                bottom: had.bottom.max(b.bottom),
+            }));
+        }
+        Ok(())
+    }
+
+    /// 走りを描くときの変換（縦書きの向きへの回転 → 拡大率）。
+    fn world(
+        &self,
+        scale: f32,
+        at: Vector2,
+        angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
+        sideways: bool,
+    ) -> windows_core::Result<Matrix3x2> {
+        let scale = Matrix3x2 {
+            m11: scale,
+            m22: scale,
+            ..Matrix3x2::identity()
+        };
+        if angle == DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES && !sideways {
+            return Ok(scale);
+        }
+        let mut m = DWRITE_MATRIX::default();
+        // SAFETY: 生きている解析器が、生きている行列へ書くだけ。
+        unsafe {
+            self.analyzer
+                .GetGlyphOrientationTransform(angle, sideways, at.x, at.y, &mut m)
+                .ok()?;
+        }
+        let turn = Matrix3x2 {
+            m11: m.m11,
+            m12: m.m12,
+            m21: m.m21,
+            m22: m.m22,
+            m31: m.dx,
+            m32: m.dy,
+        };
+        Ok(turn * scale)
+    }
 }
 
 impl UnderlineRecorder {
-    /// 字形の走りの書体の顔が絵の形の字形を持つか（顔の形が読めなければ持つ側に倒す）を覚える。
-    fn note_face(&self, run: *const DWRITE_GLYPH_RUN) {
+    fn new(scale: f32, probe: Option<Arc<InkProbe>>) -> UnderlineRecorder {
+        UnderlineRecorder {
+            scale,
+            recorded: Arc::default(),
+            failure: Arc::default(),
+            bitmap_faces: Arc::default(),
+            probe,
+        }
+    }
+
+    /// 字形の走りの顔の形を覚え、頼まれていればインクを測る。
+    fn glyph_run(
+        &self,
+        at: Vector2,
+        angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
+        mode: DWRITE_MEASURING_MODE,
+        run: *const DWRITE_GLYPH_RUN,
+        description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
+        effect: Option<&IUnknown>,
+    ) -> HRESULT {
+        let color = self.note_face(run);
+        let Some(probe) = &self.probe else {
+            return HRESULT(0);
+        };
+        match probe.measure(self.scale, at, angle, mode, run, description, effect, color) {
+            Ok(()) => HRESULT(0),
+            Err(e) => self.fail(e.code()),
+        }
+    }
+
+    /// 受け手の失敗を呼び手へ残す。
+    fn fail(&self, hresult: HRESULT) -> HRESULT {
+        match self.failure.try_lock() {
+            Ok(mut failure) => *failure = Some(hresult),
+            // 呼び手も同じ錠を取れずに `error!`＋`Err` を返す。
+            Err(_) => tracing::error!("受け手の失敗を残す錠を取れない(毒か再入)"),
+        }
+        hresult
+    }
+
+    /// 字形の走りの書体の顔が絵の形の字形を持つかを覚え、色つきの字形を持つかを返す（顔の形が読めなければ持つ側に倒す）。
+    fn note_face(&self, run: *const DWRITE_GLYPH_RUN) -> bool {
         // SAFETY: DirectWrite が `Draw` の間だけ渡す字形の走り（null は弾く）。
         let face = unsafe { run.as_ref() }.and_then(|run| run.fontFace.as_ref());
         let formats = face
@@ -240,6 +475,7 @@ impl UnderlineRecorder {
         if formats.is_none_or(has_bitmap_formats) {
             self.bitmap_faces.store(true, Ordering::Relaxed);
         }
+        formats.is_none_or(|formats| formats & COLOR_FORMATS != 0)
     }
 
     /// `DrawUnderline` の値を線の材料へ写す。
@@ -360,15 +596,16 @@ impl IDWriteTextRenderer_Impl for UnderlineRecorder_Impl {
     fn DrawGlyphRun(
         &self,
         _context: *const core::ffi::c_void,
-        _x: f32,
-        _y: f32,
-        _mode: DWRITE_MEASURING_MODE,
+        x: f32,
+        y: f32,
+        mode: DWRITE_MEASURING_MODE,
         run: *const DWRITE_GLYPH_RUN,
-        _description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
-        _effect: Ref<IUnknown>,
+        description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
+        effect: Ref<IUnknown>,
     ) -> HRESULT {
-        self.note_face(run);
-        HRESULT(0)
+        let angle = DWRITE_GLYPH_ORIENTATION_ANGLE_0_DEGREES;
+        let at = Vector2 { x, y };
+        self.glyph_run(at, angle, mode, run, description, effect.as_ref())
     }
 
     fn DrawUnderline(
@@ -420,16 +657,16 @@ impl IDWriteTextRenderer1_Impl for UnderlineRecorder_Impl {
     fn DrawGlyphRun(
         &self,
         _context: *const core::ffi::c_void,
-        _x: f32,
-        _y: f32,
-        _angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
-        _mode: DWRITE_MEASURING_MODE,
+        x: f32,
+        y: f32,
+        angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
+        mode: DWRITE_MEASURING_MODE,
         run: *const DWRITE_GLYPH_RUN,
-        _description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
-        _effect: Ref<IUnknown>,
+        description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
+        effect: Ref<IUnknown>,
     ) -> HRESULT {
-        self.note_face(run);
-        HRESULT(0)
+        let at = Vector2 { x, y };
+        self.glyph_run(at, angle, mode, run, description, effect.as_ref())
     }
 
     fn DrawUnderline(
@@ -455,14 +692,7 @@ impl IDWriteTextRenderer1_Impl for UnderlineRecorder_Impl {
             });
         match stored {
             Ok(()) => HRESULT(0),
-            Err(hresult) => {
-                match self.failure.try_lock() {
-                    Ok(mut failure) => *failure = Some(hresult),
-                    // 呼び手も同じ錠を取れずに `error!`＋`Err` を返す。
-                    Err(_) => tracing::error!("下線の記録の失敗を残す錠を取れない(毒か再入)"),
-                }
-                hresult
-            }
+            Err(hresult) => self.fail(hresult),
         }
     }
 
@@ -499,6 +729,8 @@ thread_local! {
     pub(crate) static FAIL_RECORDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 真のとき戻しが区間の下線を戻さずに失敗する（戻せなかった行を保持庫から外す檻だけが使う）。
     static FAIL_RESTORE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 真のとき見分けの筆の字のインクの測りが失敗する。
+    pub(super) static FAIL_MEASURING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]

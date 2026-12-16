@@ -1,0 +1,26 @@
+{
+  "feature_name": "text-reveal-dance",
+  "created_at": "2026-12-12T03:54:18Z",
+  "updated_at": "2026-12-13T02:47:55Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-13T02:47:55Z"
+    }
+  },
+  "ready_for_implementation": true
+}

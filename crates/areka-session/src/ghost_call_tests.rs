@@ -399,6 +399,7 @@ fn plant_busy(rig: &mut Rig) {
         &mut rig.world,
         caller,
         CallInFlight {
+            purpose: CallPurpose::Call,
             target: CallTarget {
                 dir: ghost_dir("Y"),
                 folder: "Y".into(),

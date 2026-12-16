@@ -310,6 +310,7 @@ pub fn request_reload(world: &mut World, seat: GhostSeatId, req: ReloadRequest) 
         dir = %ghost_dir(world, seat),
         "読み直しを始める"
     );
+    crate::ghost_swap::drop_own_held(world, seat, "reload");
     start(world, seat, req.target, req.origin, ghost);
     ReloadVerdict::Accepted
 }

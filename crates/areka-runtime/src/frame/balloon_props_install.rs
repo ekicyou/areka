@@ -65,7 +65,7 @@ pub(super) fn install_scope_props(
     selected
 }
 
-/// スコープの値を表から忘れる（外す・足すのに失敗した時）。
+/// スコープの値を表から忘れる（外す・足すのに失敗した・作成待ちを取り消した時）。
 pub(super) fn forget_scope_props(
     wiring: &RuntimeWiring,
     world: &World,

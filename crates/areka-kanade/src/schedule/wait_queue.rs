@@ -3,7 +3,7 @@
 use super::translate::{self, ScriptSource};
 use super::{Action, State};
 use crate::host_post::PostTicket;
-use crate::talk::{ScriptOrigin, TalkSender};
+use crate::talk::{ScriptOrigin, StartKind, TalkSender};
 use std::collections::VecDeque;
 
 /// 待つ台本 1 つ（入れる側が、始めるのに要る物を全部そろえて渡す）。
@@ -70,6 +70,7 @@ pub(super) fn start_next(state: &mut State) -> Option<(Vec<Action>, ScriptSource
     if let Action::StartTalk(start) = &mut start {
         start.strict = waiting.strict;
         start.meta.sender = waiting.sender;
+        start.kind = StartKind::WhenIdle;
     }
     if let Some(ticket) = waiting.ticket {
         state.completes.playing = Some((talk_id, ticket));

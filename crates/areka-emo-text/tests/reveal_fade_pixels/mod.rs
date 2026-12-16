@@ -130,6 +130,8 @@ pub struct Axes {
     pub scale: f32,
     pub compose: ComposeMode,
     pub place: Place,
+    /// 文節の切れ目で折り返す（届いた字で文節が伸びると、行の末尾の字が次の行へ移る）。
+    pub word_wrap: bool,
 }
 
 /// 横書きと縦書き × 拡大率 1.0 と 1.25 × `U8` と `F16` × 普通のバルーンと箱。
@@ -144,6 +146,7 @@ pub fn axes() -> Vec<Axes> {
                         scale,
                         compose,
                         place,
+                        word_wrap: false,
                     });
                 }
             }
@@ -179,6 +182,9 @@ impl Axes {
         ];
         if self.vertical {
             lines.push("writing_mode,vertical_rl".to_owned());
+        }
+        if self.word_wrap {
+            lines.push("budoux_newline,1".to_owned());
         }
         if let Some(reveal) = reveal {
             lines.push(format!("text_reveal,{reveal}"));

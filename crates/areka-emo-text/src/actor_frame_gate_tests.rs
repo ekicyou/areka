@@ -22,10 +22,14 @@ use super::test_support::{
     balloon, choice, com_world, cue, cursor_model, emote, fake_resolver, geo_model, instant,
     physical, render_frame, text,
 };
-use super::{ChoiceHitRow, ResolvedBalloonText, ShownBox, TextLayerRuntime, TextSlotBinding};
+use super::{
+    ChoiceHitRow, Margin, ResolvedBalloonText, ShownBox, TextArea, TextLayerRuntime,
+    TextSlotBinding,
+};
 use crate::place::{PlaceKey, TextPlace};
 use crate::scroll_marker::{MarkerKind, PlaceScroll, ScrollDir};
 use crate::state::TextLayerConfig;
+use crate::surface::TextSurface;
 
 /// 既定の 12px の字で 2〜3 行しか入らないバルーン。
 const IMAGE: (u32, u32) = (120, 40);
@@ -286,6 +290,44 @@ fn gated_balloon_frames_answer_the_same_as_full_frames() {
         ("消す", LATE, clear),
     ];
     watch(balloon_rig, &[balloon("0")], steps);
+}
+
+/// 余白つきの面でも、差し込み口の位置が外で動けば次のフレームに元の所へ置き直す。
+#[test]
+fn a_slot_moved_from_outside_is_placed_again_under_a_margined_surface() {
+    let mut rig = balloon_rig(false);
+    rig.frame(LATE);
+    let place = balloon("0");
+    let home = *rig.world.get::<Arrangement>(rig.slot).expect("差し込み口");
+    let render = rig.rt.surfaces.get_mut(&place).expect("描き手");
+    let area = TextArea {
+        margin: Margin {
+            left: 4,
+            top: 3,
+            right: 2,
+            bottom: 1,
+        },
+        ..TextArea::flat(render.surface.region_size(), (home.offset.x, home.offset.y))
+    };
+    let binding = TextSlotBinding::new(rig.slot, rig.window, 1.0, IMAGE, IMAGE);
+    let margined = TextSurface::attach(&mut rig.world, &binding, &area).expect("付ける");
+    std::mem::replace(&mut render.surface, margined).release(&mut rig.world);
+    rig.frame(LATE);
+    let owner = rig.rt.surfaces[&place].surface.owner();
+    assert_ne!(owner, rig.slot, "前提: 面の持ち主は差し込み口の子");
+    let hits = rig.rt.frame_gate_hits;
+    rig.frame(LATE);
+    assert_eq!(rig.rt.frame_gate_hits, hits + 1, "何も変わらなければ抜ける");
+
+    let slot = rig.slot;
+    rig.world
+        .get_mut::<Arrangement>(slot)
+        .expect("差し込み口")
+        .offset
+        .x += 3.0;
+    rig.frame(LATE);
+    assert_eq!(rig.rt.frame_gate_hits, hits + 1, "位置が動けば抜けない");
+    assert_eq!(rig.world.get::<Arrangement>(slot), Some(&home));
 }
 
 /// サーフェス 0 の箱 a（(10,20)）と b（(0,100)）に文字を書いて拡大率 1 で登録した組。

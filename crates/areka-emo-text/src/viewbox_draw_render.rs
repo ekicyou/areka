@@ -115,7 +115,7 @@ impl ViewboxExecutor {
         styles: &StyleTable,
         scratch: &mut RecordScratch,
     ) -> Result<bool, TextLayerError> {
-        let size = surface.size();
+        let size = surface.region_size();
         let format = self.ensure_format(font, mode)?;
 
         // 全住人の行レイアウトを確保し**実測インクはみ出し**を集める。行レイアウトの生成は
@@ -138,6 +138,7 @@ impl ViewboxExecutor {
             mode,
             contract,
             size,
+            margined: surface.size() != size,
             format: &format,
             overhangs: &overhangs,
             styles,
@@ -584,7 +585,7 @@ pub(super) struct LineDraw {
     pub(super) strokes: Vec<(RectF, Option<ID2D1Brush>)>,
     /// 塗る印（目印の字ごと・印の無い行は空）。
     pub(super) markers: Vec<MarkerPaint>,
-    /// 薄れている途中の字に差した見分けの筆（その字の無い行は空）。
+    /// 途中の字に差した見分けの筆（その字の無い行は空）。
     pub(super) marks: Vec<super::fade::FadeMark>,
     /// 見分けの筆を差して動いた字を差す前の位置へ戻すずれ（動かなかった行は空）。
     pub(super) shift: MarkShift,

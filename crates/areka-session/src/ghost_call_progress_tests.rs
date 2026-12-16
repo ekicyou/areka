@@ -80,6 +80,7 @@ impl Rig {
             &mut self.world,
             caller,
             CallInFlight {
+                purpose: CallPurpose::Call,
                 target: CallTarget {
                     dir: ghost_dir("X"),
                     folder: "X".into(),
@@ -512,6 +513,7 @@ fn the_reached_gap_hands_its_script_to_on_ghost_called() {
         &mut rig.world,
         a,
         CallInFlight {
+            purpose: CallPurpose::Call,
             target: CallTarget {
                 dir: rig.root.ghost_dir("B"),
                 folder: "B".into(),

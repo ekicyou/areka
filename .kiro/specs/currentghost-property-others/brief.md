@@ -107,3 +107,5 @@
 - `currentghost.balloon.scope(ID).*` の 13 項目と `currentghost.balloon.` の名前の値 6 つの読み手は、`areka-session` の `ghost_session_balloon_props.rs` が `currentghost.balloon.scope(*).<項目>` などの形で登録した。本 spec が `currentghost.balloon.mousecursor.*` など `currentghost.balloon.*` の下に読み手を足すときは、形が重ならないことを確かめる（`currentghost-property-tree` の design.md の Revalidation Triggers の最後の行）。
 - 面ごとの値の表は `areka-runtime` の `BalloonPropsTable` で、読み手は `RuntimeWiring::property_tables()` から複製を受ける。scope の幾何など、本 spec が UI の事実を読む値を足すときの持ち方の例になる（読みは UI も seriko も待たない）。
 - 網羅台帳 `property.toml` で本 spec が持ち主の行は 38 行に直した（`currentghost-property-tree` の着地時）。
+
+> **2026-12-14 申し送り**: `currentghost.scope(ID).surface.num` は、同じ立ち位置で人を入れ替える SHIORI が今のサーフェスを写すのに使う。返した値をそのまま `\s[…]` に渡せば同じ絵になることを条件にする（`composite-shell` の借りたサーフェスでも）。

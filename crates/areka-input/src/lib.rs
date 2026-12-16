@@ -56,9 +56,10 @@ use throttle::{MouseMoveThrottle, plan_mouse_move};
 /// 送出ヘルパを呼ぶのはこの crate のハンドラ（移動・押下・解放・ドラッグ）と見張りの系（`char_watch`）。
 /// `wire_mouse_input` が World へ挿入する（本体がゴーストの起動に成功するごとに呼ぶ）。
 ///
-/// crate の外の本番のコードが呼ぶ操作は 3 つである: メニュー側が使う右ダブルクリックの預かりの取り出しと送出
+/// crate の外の本番のコードが呼ぶ操作は 4 つである: メニュー側が使う右ダブルクリックの預かりの取り出しと送出
 /// （`take_pending_right_double_click`／`send_pending_right_double_click`・[`PendingDoubleClick`] の
-/// 不変条件）と、メニューの「終了」と OS の窓の閉鎖要求の受け口が呼ぶ `send_close_request`。
+/// 不変条件）と、メニューの「終了」と OS の窓の閉鎖要求の受け口が呼ぶ `send_close_request` と、席の窓を
+/// 隠す側が呼ぶ `set_muted`。
 pub struct MouseWiring {
     /// `GhostRuntime::kanade()` クローン（std mpsc）。
     sender: Sender<KanadeMsg>,
@@ -78,6 +79,8 @@ pub struct MouseWiring {
     wheel: HashMap<Entity, wheel::WheelAccum>,
     /// 応答の履歴に載せるゴースト名（一覧の値を切り詰めたもの・試験の構築子では空）。
     ghost: Arc<str>,
+    /// マウスの知らせを閉じているか（[`MouseWiring::set_muted`]）。
+    muted: bool,
 }
 
 /// 押下ハンドラが預かる右ダブルクリック 1 件分の材料。
@@ -128,6 +131,7 @@ impl MouseWiring {
             hover: HashMap::new(),
             wheel: HashMap::new(),
             ghost: Arc::from(""),
+            muted: false,
         }
     }
 
@@ -148,6 +152,7 @@ impl MouseWiring {
             hover: HashMap::new(),
             wheel: HashMap::new(),
             ghost: Arc::from(""),
+            muted: false,
         }
     }
 
@@ -300,6 +305,13 @@ impl MouseWiring {
         );
     }
 
+    /// 席のマウスの知らせを閉じる（真）・開く（偽）。閉じている間の知らせは trace で記録して捨てる。
+    ///
+    /// 終了指示（[`send_close_request`](Self::send_close_request)）は閉じていても送る。
+    pub fn set_muted(&mut self, muted: bool) {
+        self.muted = muted;
+    }
+
     /// マウスの知らせを 1 件送り、送れたら応答の履歴に積む。失敗は warn＋何もしない。返り値は送れたか。
     fn send_mouse(&self, input: MouseInput, kind_name: &'static str) -> bool {
         if hold::is_held() {
@@ -307,6 +319,16 @@ impl MouseWiring {
             return false;
         }
         let scope = input.scope;
+        if self.muted {
+            tracing::trace!(
+                event = "mouse_muted",
+                ghost = %self.ghost,
+                scope,
+                kind = kind_name,
+                "席のマウスの知らせを閉じている: 捨てる"
+            );
+            return false;
+        }
         let record = input.clone();
         if self.sender.send(KanadeMsg::Mouse(input)).is_err() {
             tracing::warn!(

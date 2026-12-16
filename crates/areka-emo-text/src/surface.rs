@@ -5,6 +5,7 @@
 //! 印の面の `marker_surface` だけ。失敗は log-first（`tracing::error!`＋`Err`）で扱い panic しない。
 //!
 //! 普通のバルーンの区画は差し込み口の実体を wintf の描画面の持ち主にし、その子の送りの節の下へ行の節を置く。
+//! 余白つきの区画だけは、差し込み口を文字の領域のまま残し、ポインタを受けない子を描画面の持ち主にする。
 //! 箱の文字の面はシェルの窓の子を描画面の持ち主にし、中の形は普通のバルーンと同じ。
 //! 描画面そのもの（寸・入れ物・WUC の描画面）は wintf が持つ。
 
@@ -18,7 +19,7 @@ use wintf::ecs::{
 };
 
 use crate::TextLayerError;
-use crate::actor::TextSlotBinding;
+use crate::actor::{Margin, TextArea, TextSlotBinding, clip_shift};
 use crate::choice::HitRectPx;
 use crate::viewbox_draw::nodes::LineNodes;
 
@@ -106,8 +107,8 @@ pub struct FixedOverlaySeam {}
 
 /// 区画の描き先の種類。
 enum Kind {
-    /// 差し込み口を描画面の持ち主にした区画（送りの節と行の節の同期の部品を持つ）。
-    Slot(LineNodes),
+    /// 差し込み口に付けた区画（送りの節と行の節の同期の部品と、差し込み口）。
+    Slot(LineNodes, Entity),
     /// シェルの窓の子の箱の文字の描画面の持ち主（送りの節と行の節・字の矩形の当たり）。
     Box(LineNodes, HitMaskCache),
 }
@@ -117,10 +118,12 @@ enum Kind {
 /// slot の可視性・当たり・寿命は emo-present（`VisualMount`）の領分——差し込み口の `Name`・`Visual`・
 /// `HitTest` には触らない。UI スレッド専有。
 pub struct TextSurface {
-    /// 区画の描画面の持ち主（差し込み口か、箱の窓の子）。
+    /// 区画の描画面の持ち主（差し込み口か、差し込み口の子の余白つきの面か、箱の窓の子）。
     owner: Entity,
-    /// 区画の物理寸（物理 px＝`ceil(validrect 寸 × k)`）。
-    size: (u32, u32),
+    /// 文字の領域の物理寸（物理 px＝`ceil(validrect 寸 × k)`）・位置と余白。
+    area: TextArea,
+    /// 余白つきで作ったか（後から変えない）。
+    margined: bool,
     /// 描画面の合成の色空間（この値で行を焼く）。
     compose: ComposeMode,
     kind: Kind,
@@ -143,16 +146,34 @@ pub(crate) fn physical_arrangement(size: (u32, u32), offset: (f32, f32)) -> Arra
     }
 }
 
+/// 余白込みの面の `Arrangement`（`region_offset` は親から見た文字の領域の左上）。
+fn surface_arrangement(area: &TextArea, region_offset: (f32, f32)) -> Arrangement {
+    physical_arrangement(
+        area.surface_size(),
+        (
+            region_offset.0 - area.margin.left as f32,
+            region_offset.1 - area.margin.top as f32,
+        ),
+    )
+}
+
+/// 送りの節 `scroll` の下の行の節の同期の部品を、余白の分ずらして置く形で作る。
+fn line_nodes(scroll: Entity, margin: Margin) -> LineNodes {
+    let mut lines = LineNodes::new(scroll);
+    lines.set_margin(margin);
+    lines
+}
+
 impl TextSurface {
-    /// 差し込み口 `binding.slot` に `OwnSurface`・合成の色空間・物理 px の `Arrangement` を足し、子に送りの節を 1 つ作る。
+    /// 差し込み口 `binding.slot` に文字の領域 `area` の `Arrangement` を書き、描画面の持ち主に `OwnSurface` と
+    /// 合成の色空間を足して、その子に送りの節を 1 つ作る（上限は呼び手が確かめた後）。
     ///
-    /// - `physical_size`: `ceil(validrect 寸 × k)`（上限は呼び手が確かめた後）
-    /// - `physical_offset`: validrect 原点 × k（窓クライアント原点基準の物理 px）
+    /// 持ち主は差し込み口。余白が在れば、ポインタを受けない子を余白込みの寸で作って持ち主にする。差し込み口は
+    /// 矩形全体でポインタを受けるので広げない。
     pub fn attach(
         world: &mut World,
         binding: &TextSlotBinding,
-        physical_size: (u32, u32),
-        physical_offset: (f32, f32),
+        area: &TextArea,
     ) -> Result<TextSurface, TextLayerError> {
         let slot = binding.slot;
         let Ok(mut entity) = world.get_entity_mut(slot) else {
@@ -165,75 +186,93 @@ impl TextSurface {
                 context: "text_slot entity not found",
             });
         };
-        entity.insert((
-            OwnSurface,
-            binding.compose,
-            physical_arrangement(physical_size, physical_offset),
-        ));
-        let scroll = spawn_scroll_node(world, slot);
+        entity.insert(physical_arrangement(area.region_size, area.offset));
+        let margined = area.margin != Margin::default();
+        let owner = if margined {
+            world
+                .spawn((
+                    Name::new("emo-text-margin-surface"),
+                    Visual::default(),
+                    OwnSurface,
+                    binding.compose,
+                    surface_arrangement(area, (0.0, 0.0)),
+                    HitTest::none(),
+                    ChildOf(slot),
+                ))
+                .id()
+        } else {
+            entity.insert((OwnSurface, binding.compose));
+            slot
+        };
+        let scroll = spawn_scroll_node(world, owner);
         world.flush();
         Ok(TextSurface {
-            owner: slot,
-            size: physical_size,
+            owner,
+            area: *area,
+            margined,
             compose: binding.compose,
-            kind: Kind::Slot(LineNodes::new(scroll)),
+            kind: Kind::Slot(line_nodes(scroll, area.margin), slot),
             fixed_overlay: FixedOverlaySeam::default(),
         })
     }
 
-    /// 区画の位置だけを書く（差があるときだけ・寸は変えない）。
-    pub(crate) fn set_offset(&mut self, world: &mut World, physical_offset: (f32, f32)) {
-        if let Some(mut arrangement) = world.get_mut::<Arrangement>(self.owner)
-            && (arrangement.offset.x, arrangement.offset.y) != physical_offset
-        {
-            arrangement.offset = Offset {
-                x: physical_offset.0,
-                y: physical_offset.1,
-            };
+    /// 区画の位置・寸・余白の幅を `area` へ合わせる（差がある部品だけ書く）。
+    ///
+    /// 寸か余白の幅が変わったら、行の鍵を忘れて次の回に全部の行を記録し直させる（箱は当たりも焼き直させる）。
+    /// 余白の有無は作るときに決まる——余白なしで作った面に余白を渡すと `error!` を残し、余白 0 として合わせる。
+    pub(crate) fn set_area(&mut self, world: &mut World, area: &TextArea) {
+        let mut area = *area;
+        if !self.margined && area.margin != Margin::default() {
+            tracing::error!(
+                owner = ?self.owner,
+                margin = ?area.margin,
+                "余白なしで作った文字の面に余白を付けられない——作り直しが要る（余白 0 のまま描く）"
+            );
+            area.margin = Margin::default();
         }
-    }
-
-    /// 区画の寸を書き（差があるときだけ）、行の鍵を忘れて次の回に全部の行を記録し直させる（箱は当たりも
-    /// 焼き直させる）。
-    pub(crate) fn set_size(&mut self, world: &mut World, physical_size: (u32, u32)) {
-        if self.size == physical_size {
-            return;
-        }
-        match &mut self.kind {
-            Kind::Slot(lines) => lines.forget(),
-            Kind::Box(lines, hit) => {
-                lines.forget();
+        if (self.area.region_size, self.area.margin) != (area.region_size, area.margin) {
+            let lines = self.lines_mut();
+            lines.forget();
+            lines.set_margin(area.margin);
+            if let Kind::Box(_, hit) = &mut self.kind {
                 hit.invalidate();
             }
         }
-        if let Some(mut arrangement) = world.get_mut::<Arrangement>(self.owner) {
-            arrangement.size = Size {
-                width: physical_size.0 as f32,
-                height: physical_size.1 as f32,
-            };
-        }
-        self.size = physical_size;
+        let mut place = |entity: Entity, next: Arrangement| {
+            if let Some(mut arrangement) = world.get_mut::<Arrangement>(entity) {
+                arrangement.set_if_neq(next);
+            }
+        };
+        let region_offset = match self.slot_owner() {
+            Some(slot) if slot != self.owner => {
+                place(slot, physical_arrangement(area.region_size, area.offset));
+                (0.0, 0.0)
+            }
+            _ => area.offset,
+        };
+        place(self.owner, surface_arrangement(&area, region_offset));
+        self.area = area;
     }
 
     /// 送りの節。
     #[cfg(test)]
     pub(crate) fn scroll_node(&self) -> Entity {
         match &self.kind {
-            Kind::Slot(lines) | Kind::Box(lines, _) => lines.scroll(),
+            Kind::Slot(lines, _) | Kind::Box(lines, _) => lines.scroll(),
         }
     }
 
     /// 行の節の同期の部品の読み口。
     pub(crate) fn lines(&self) -> &LineNodes {
         match &self.kind {
-            Kind::Slot(lines) | Kind::Box(lines, _) => lines,
+            Kind::Slot(lines, _) | Kind::Box(lines, _) => lines,
         }
     }
 
     /// 送りの節と行の節の同期の部品。
     pub(crate) fn lines_mut(&mut self) -> &mut LineNodes {
         match &mut self.kind {
-            Kind::Slot(lines) | Kind::Box(lines, _) => lines,
+            Kind::Slot(lines, _) | Kind::Box(lines, _) => lines,
         }
     }
 
@@ -247,9 +286,24 @@ impl TextSurface {
         self.compose
     }
 
-    /// 区画の物理寸。
+    /// 面の物理寸（余白込み・読み戻しの画素の寸）。
     pub fn size(&self) -> (u32, u32) {
-        self.size
+        self.area.surface_size()
+    }
+
+    /// 文字の領域の物理寸（余白を含まない）。
+    pub(crate) fn region_size(&self) -> (u32, u32) {
+        self.area.region_size
+    }
+
+    /// 余白つきで作ったか（今の幅が 0 でも、余白つきで作った面には後から余白を付けられる）。
+    pub(crate) fn is_margined(&self) -> bool {
+        self.margined
+    }
+
+    /// 文字の領域の外の余白（面の左上から文字の領域の左上までが左と上）。
+    pub fn margin(&self) -> Margin {
+        self.area.margin
     }
 
     /// 区画の画素の写しを積む（待たない）。まだ一度も合成されていなければ `Ok(None)`。
@@ -267,41 +321,67 @@ impl TextSurface {
         read_owner(world, self.owner)
     }
 
-    /// 片付け: 差し込み口の区画は送りの節を部分木ごと消し、差し込み口から `OwnSurface` と合成の色空間を外して `Arrangement` を
+    /// 片付け: 差し込み口の区画は送りの節（余白つきなら余白つきの面）を部分木ごと消し、差し込み口から `OwnSurface` と合成の色空間を外して `Arrangement` を
     /// 既定へ戻す（差し込み口の entity と窓の `Children` の並びは残る）。差し込み口が先に消えていれば
     /// `warn!` して何もしない。箱の文字の面は持ち主を部分木ごと消す。
     pub fn release(self, world: &mut World) {
-        let lines = match self.kind {
+        let (lines, slot) = match self.kind {
             Kind::Box(..) => return despawn_box_owner(world, self.owner),
-            Kind::Slot(lines) => lines,
+            Kind::Slot(lines, slot) => (lines, slot),
         };
-        let Ok(mut slot) = world.get_entity_mut(self.owner) else {
+        let part = if self.owner == slot {
+            lines.scroll()
+        } else {
+            self.owner
+        };
+        let Ok(mut slot) = world.get_entity_mut(slot) else {
             tracing::warn!(
-                slot = ?self.owner,
+                ?slot,
                 "release: 差し込み口の entity が居ない——文字の区画を外せない"
             );
             return;
         };
         slot.remove::<(OwnSurface, ComposeMode)>();
         slot.insert(Arrangement::default());
-        if let Ok(scroll) = world.get_entity_mut(lines.scroll()) {
-            scroll.despawn();
+        if let Ok(part) = world.get_entity_mut(part) {
+            part.despawn();
         }
         world.flush();
     }
 
-    /// 箱の文字の面の当たり判定を字の矩形の集まりへ合わせる（差し込み口の区画は何もしない）。
-    pub fn set_hit_cells(&mut self, world: &mut World, cells: Vec<HitRectPx>) {
+    /// 箱の文字の面の当たり判定を字の矩形の集まり（文字の領域の左上を原点とする物理 px）へ合わせる（差し込み口の区画は何もしない）。
+    pub fn set_hit_cells(&mut self, world: &mut World, mut cells: Vec<HitRectPx>) {
+        let size = self.size();
+        let TextArea {
+            region_size,
+            margin,
+            ..
+        } = self.area;
+        if margin != Margin::default() {
+            cells = cells
+                .into_iter()
+                .filter_map(|cell| {
+                    // ずらした後に丸めると、f32 の桁落ちで画素が 1 つ変わりうる。
+                    let outward = HitRectPx {
+                        left: cell.left.floor(),
+                        top: cell.top.floor(),
+                        right: cell.right.ceil(),
+                        bottom: cell.bottom.ceil(),
+                    };
+                    clip_shift(outward, region_size, &margin)
+                })
+                .collect();
+        }
         match &mut self.kind {
-            Kind::Box(_, hit) => hit.update(world, self.owner, self.size, cells),
-            Kind::Slot(_) => {}
+            Kind::Box(_, hit) => hit.update(world, self.owner, size, cells),
+            Kind::Slot(..) => {}
         }
     }
 
     /// 差し込み口に付けた区画ならその差し込み口（箱の区画は `None`）。
     pub(crate) fn slot_owner(&self) -> Option<Entity> {
         match &self.kind {
-            Kind::Slot(_) => Some(self.owner),
+            Kind::Slot(_, slot) => Some(*slot),
             Kind::Box(..) => None,
         }
     }
@@ -309,7 +389,7 @@ impl TextSurface {
     /// 窓の子として装着した面の entity（差し込み口の区画は `None`）。
     pub fn window_child(&self) -> Option<Entity> {
         match &self.kind {
-            Kind::Slot(_) => None,
+            Kind::Slot(..) => None,
             Kind::Box(..) => Some(self.owner),
         }
     }

@@ -1,4 +1,4 @@
-//! [`StartTalk::new`] の既定（出どころがゴースト・厳しくない）を見るテスト。
+//! [`StartTalk::new`] の既定（出どころがゴースト・厳しくない・置き換える）を見るテスト。
 
 use super::*;
 
@@ -15,4 +15,11 @@ fn start_talk_new_origin_is_ghost() {
 fn start_talk_new_is_not_strict() {
     let msg = StartTalk::new(TalkId(1), "hi");
     assert!(!msg.strict);
+}
+
+/// 従来形コンストラクタ `StartTalk::new` の種類は「置き換える」。
+#[test]
+fn start_talk_new_is_replacing() {
+    let msg = StartTalk::new(TalkId(1), "hi");
+    assert_eq!(msg.kind, StartKind::Replacing);
 }
