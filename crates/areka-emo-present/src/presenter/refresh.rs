@@ -152,14 +152,17 @@ impl EmoPresenter {
     /// 見えていない target の窓の大きさだけを今の倍率で出す。絵・`applied`・倍率の記録は変えない。
     ///
     /// 窓の [`NativeExtent`] × 今の描く倍率を返し、その倍率を控える。見えている・未登録・元の大きさが
-    /// まだ無い target は `None`（見えている target は [`Self::refresh_scale`] が描き直す）。
+    /// 無い target は `None`（見えている target は [`Self::refresh_scale`] が描き直す）。
     pub fn resize_hidden(&mut self, world: &World, target: TargetId) -> Option<(u32, u32)> {
         let t = self.targets.get_mut(&target)?;
         if t.visible {
             return None;
         }
         let Some(native) = world.get::<NativeExtent>(t.window) else {
-            tracing::debug!(?target, "resize_hidden: 窓の元の大きさがまだ無い");
+            tracing::error!(
+                ?target,
+                "resize_hidden: 窓の元の大きさが無いので大きさを合わせない"
+            );
             return None;
         };
         let window_dpi = world.get::<DPI>(t.window).map(|d| (d.dpi_x, d.dpi_y));

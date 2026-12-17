@@ -120,7 +120,7 @@
   - _Dispatch: standard — 材料の取り外しと戻しを含む新しい口_
   - _Requirements: 5.5, 5.6, 5.9, 8.4_
 
-- [ ] 3.8 起動の後に足すキャラクターの窓を、席の今の倍率で作る
+- [x] 3.8 起動の後に足すキャラクターの窓を、席の今の倍率で作る
   - 裏の採寸は元の大きさだけを返し、依頼から採寸の DPI を消す。窓を作るフレームに席の今の値を掛け、足した窓にも元の大きさと標準の位置の材料を据える。主モニタが無いときの断りは、頼む時と作る時の今の 2 か所に残す
   - 150% の席で足した窓とバルーンが、起動のときから居た場合と同じ大きさと相対の位置で出て、採寸の途中に値が変わっても新しい値の大きさで作られることを見るテストが、DPI 96 と 144 で緑
   - _Depends: 3.6_
@@ -270,3 +270,4 @@
 - 3.5: 3.6 の確かめどころ: `reseed.rs` の `reinstall_balloon` を `BalloonFollow::placed(base, 今のずれ)` にし、reseed の標準の基準に `with_zoom` を刻む。それまでは 100% でない席でシェルを差し替えると、バルーンが一度だけ跳ぶ。
 - 3.6: `SizeSource` は `Standard` の呼び手が無い間 `pub`（設計は `pub(crate)`）。3.7 で `reseed_for_scaling` が `SizeSource::Standard` を使ったら `pub(crate)` に戻し、`standard_input` と `no_standard_sizes` → `reseed_skipped` の warn をテストする。`write_standard_sizes` の `NativeExtent` 無しも `debug!`（`standard_sizes_unwritten`）。3.8 で `resize_hidden` と一緒に `error!` に上げる。
 - 3.7: 表示倍率の相（4.4）は `take_keyword_bases` → 共通の段 → `reseed_for_scaling(返った集合)` の順で呼び、`ScriptBalloonUnsettled` のスコープには `rescale_unsettled_standard` を呼ぶ。`StandardSizes` の無い走っているスコープは鎖の入力から落ちるので、3.8 で後から足す窓にも必ず据える。新しい warn の名 `script_balloon_provisional_unscaled` は設計の誤りの表に無い（7.1 で文書に足すかを見る）。
+- 3.8: 窓を作る道（起動・ゴーストの切り替え・後から足す窓）は全部 `NativeExtent` と `StandardSizes` を据えるので、`resize_hidden` と `write_standard_sizes` の欠けは `error!` に上げた。新しく窓を作る道を足すときは据えること。後から足す窓の倍率は窓を作るフレームの席の値（`add_scope_windows_inner`）。

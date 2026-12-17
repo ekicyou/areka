@@ -159,7 +159,7 @@ pub fn measure_scope_sizes(
 }
 
 /// 採寸した元の大きさ（`compose_size` が正の値だけを返す）。
-fn standard_sizes(input: ScopeInput) -> StandardSizes {
+pub(crate) fn standard_sizes(input: ScopeInput) -> StandardSizes {
     let extent = |size: SizePx| NativeExtent {
         w: size.w.unsigned_abs(),
         h: size.h.unsigned_abs(),
@@ -205,14 +205,13 @@ fn keep_measured(
 ///
 /// キャラクターの面は `default_surfaces` の候補の並びからシェルに在る最初の面で測り、合成に
 /// 失敗したらスコープ 0 の既定の面の大きさで代える（起動と同じ）。バルーンは面 0 で測る。
-/// `scaling` の k を掛けた物理 px を返す。スコープ 2 以降の失敗は記録せずに `Err` を返す
-/// （記録は呼び手が 1 件残す）。
+/// 倍率を掛ける前の元の大きさを返す（倍率は窓を作る時に席の今の値で掛ける）。スコープ 2 以降の失敗は
+/// 記録せずに `Err` を返す（記録は呼び手が 1 件残す）。
 pub fn measure_scope_in_tables(
     scope: usize,
     shell: (&EmoWorld, &AtlasTable),
     balloon: (&EmoWorld, &AtlasTable),
     default_surfaces: &DefaultSurfaces,
-    scaling: &MeasureScaling,
 ) -> Result<ScopeInput, PlacementError> {
     let (shell_world, shell_atlas) = shell;
     let mut composer = Composer::new();
@@ -237,14 +236,11 @@ pub fn measure_scope_in_tables(
             reason: format!("{}{reason}", SizeKind::Balloon.reason_prefix()),
         }
     })?;
-    scale_scope_input(
-        ScopeInput {
-            scope,
-            char_size,
-            balloon_size,
-        },
-        scaling,
-    )
+    Ok(ScopeInput {
+        scope,
+        char_size,
+        balloon_size,
+    })
 }
 
 /// 候補の並びのうちシェルに在る最初の面。どれも無ければ組み込みの面で合成し、

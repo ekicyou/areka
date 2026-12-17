@@ -146,14 +146,8 @@ fn measure_in_tables_matches_the_boot_measure_for_scope2() {
             shell: k(5, 4),
             balloon: k(3, 2),
         };
-        let one = measure_scope_in_tables(
-            2,
-            (&sw, &sa),
-            (&bw, &ba),
-            &DefaultSurfaces::builtin(),
-            &scaling,
-        )
-        .expect("スコープ 2 を測る");
+        let one = measure_scope_in_tables(2, (&sw, &sa), (&bw, &ba), &DefaultSurfaces::builtin())
+            .expect("スコープ 2 を測る");
         let boot = measure_scope_sizes(
             &shell_dir,
             &balloon_root(),
@@ -162,7 +156,11 @@ fn measure_in_tables_matches_the_boot_measure_for_scope2() {
             &|_| scaling,
         )
         .expect("起動の採寸");
-        assert_eq!(one, boot.scopes[2]);
+        assert_eq!(standard_sizes(one), boot.natives[&2]);
+        assert_eq!(
+            scale_scope_input(one, &scaling).expect("倍率を掛けられる"),
+            boot.scopes[2]
+        );
     });
 }
 
@@ -190,13 +188,7 @@ fn measure_in_tables_balloon_failure_is_silent_err() {
         let bw = target.take_world();
 
         let (res, events) = capture(|| {
-            measure_scope_in_tables(
-                2,
-                (&sw, &sa),
-                (&bw, &ba),
-                &DefaultSurfaces::builtin(),
-                &MeasureScaling::IDENTITY,
-            )
+            measure_scope_in_tables(2, (&sw, &sa), (&bw, &ba), &DefaultSurfaces::builtin())
         });
         match res {
             Err(PlacementError::Measure { scope: 2, reason }) => {

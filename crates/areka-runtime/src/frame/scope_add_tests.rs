@@ -813,3 +813,6 @@ mod delta;
 
 #[path = "balloon_props_display_tests.rs"]
 mod props_display;
+
+#[path = "scope_add_scaling_tests.rs"]
+mod scaling;

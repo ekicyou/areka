@@ -7,7 +7,7 @@ use areka_emo_present::DisplayZoom;
 use areka_emo_present::presenter::NativeExtent;
 use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::*;
-use tracing::{debug, error, info, warn};
+use tracing::{error, info, warn};
 
 use crate::descript_window_keys::{BalloonSyncScale, read_balloon_syncscale};
 use crate::persist::load_restored_state;
@@ -222,15 +222,15 @@ pub fn char_window_zooms(world: &World, char_window: Entity) -> ScopeZooms {
 
 /// キャラクターの窓とバルーンの窓の元の大きさを、標準の位置の材料としてキャラクターの窓に書く。
 ///
-/// どちらかの窓にまだ元の大きさが無ければ（表示の前）、材料を今のまま残す。
+/// どちらかの窓に元の大きさが無ければ（窓を作る所が据え損ねた）、error を残して材料を今のまま残す。
 pub(crate) fn write_standard_sizes(world: &mut World, char_window: Entity, balloon_window: Entity) {
     let native = |entity| world.get::<NativeExtent>(entity).copied();
     let (Some(char), Some(balloon)) = (native(char_window), native(balloon_window)) else {
-        debug!(
+        error!(
             target: "areka::placement::display_scaling",
             event = "standard_sizes_unwritten",
             entity = ?char_window,
-            "窓の元の大きさがまだ無いので、標準の位置の材料を今のまま残す"
+            "窓の元の大きさが無いので、標準の位置の材料を今のまま残す"
         );
         return;
     };

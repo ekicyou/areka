@@ -313,3 +313,23 @@ fn missing_component_logs_error_and_answers_default() {
         Some("display_scaling_missing")
     );
 }
+
+#[test]
+fn standard_sizes_without_native_extent_log_error_and_stay() {
+    let mut world = World::new();
+    let char_window = world.spawn(()).id();
+    let balloon_window = world.spawn(NativeExtent { w: 200, h: 100 }).id();
+
+    let ((), events) = capture(|| write_standard_sizes(&mut world, char_window, balloon_window));
+
+    assert_eq!(world.get::<StandardSizes>(char_window), None);
+    let errors: Vec<_> = events
+        .iter()
+        .filter(|e| e.level == tracing::Level::ERROR)
+        .collect();
+    assert_eq!(errors.len(), 1, "{events:?}");
+    assert_eq!(
+        errors[0].field_str("event"),
+        Some("standard_sizes_unwritten")
+    );
+}

@@ -163,6 +163,17 @@ fn hidden_resize_refuses_visible_target() {
 }
 
 #[test]
+fn hidden_resize_without_native_extent_answers_none() {
+    let mut world = make_world_with_gpu();
+    let mut presenter = EmoPresenter::new();
+    let window = spawn_window_with_dpi(&mut world, 96);
+    let (e, a, _) = build_target_assets(6, 5, 0x73);
+    presenter.attach_target(T, window, e, a, 96);
+    presenter.set_target_zoom(T, zoom(200));
+    assert_eq!(presenter.resize_hidden(&world, T), None);
+}
+
+#[test]
 fn rechecked_size_after_hidden_resize_does_not_revert() {
     let mut world = make_world_with_gpu();
     let mut presenter = EmoPresenter::new();
