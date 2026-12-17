@@ -751,7 +751,7 @@ pub(crate) fn poll(world: &mut World);
 - `on_send`: `resolve` の結果ごとに、`Seat` なら受け手の kanade へ `KanadeMsg::OtherGhostEvent`（`from` = 送り手の本体側名・返信端つき）を送って `Waiting`、`Missing`・`Unacceptable` は `Failed(NotFound)`。kanade へ送れなかった（送信端が落ちた）宛先も `Failed(NotFound)` にする。`ghost_swap::withhold_event` は呼ばない（要件 4.3）。控えを送り手の席の `OtherGhostLink.pending` に入れる。
 - `poll`: 毎フレーム、各席の控えの `Waiting` を `try_recv` で覗き、結果を `Done`・`Failed` へ写す（写しは OtherGhostFailure の `reason_of`）。すべての宛先が決まった控えは取り出し、`Failed` が 1 つ以上あれば失敗のイベントを組んで送る。
 - 失敗のイベントの宛先: 送り手の席が受け付けられない席なら送らず `info other_ghost_failure_withheld`（要件 3.11）。受け付けられる席なら `KanadeMsg::RaiseEvent { id: "OnRaiseOtherFailure"|"OnNotifyOtherFailure", method: Get, reply: None }`。
-- 失敗のイベントは交代モードの順番待ちの問い（`withhold_event`）を通す。送り手の台本が順番待ちなら、今の決まりどおり送らずに記録が残る。（仮定。Open Questions の 7）
+- 失敗のイベントは交代モードの順番待ちの問い（`withhold_event`）を通さない。送り手自身が頼んだことの続きなので、交代モードの設計の「そのゴースト自身が頼んだ操作の続きは止めない」と同じ扱いにする。送り手が順番待ちでも送り、返事の台本は kanade の待ちの列（要件 3.12）で今の台本の後に並ぶので、待っていた台本は消えない（設計の議論の議題 7）。
 
 #### OtherGhostFailure（`other_ghost_failure.rs`）
 
@@ -828,7 +828,7 @@ struct Held { key: GateKey, talk_id: TalkId, kind: StartKind, lane: Lane }
 - `admit`: 持つと決めた開始の `start.meta.sender` が `TalkSender::Ghost(_)` なら `Lane::Answer`、ほかは `Lane::Ordinary`。
   - `Answer`: 同じ持ち主の持っている開始があれば列から外し（入れ替えて捨てる・要件 4.6）、列の `Answer` の最後の後（`Ordinary` の前）に入れる。`info ghost_swap_answer_queued`（位置・捨てた番号）を残す。dispatcher は今どおり `superseded` で古い開始を捨て、`talk_held_superseded` を残す。
   - `Ordinary`: 今の決まりのまま（同じ持ち主なら場所を保って入れ替え、無ければ後ろへ）。
-- `turn_due`: 切り替え・「他のゴーストを呼ぶ」の予約は今どおり列より先。列の先頭が `Answer` なら居座りの待ち（`OCCUPANCY`）を飛ばし、表示中のトークが終わった時点で番にする（仮定。Open Questions の 4）。
+- `turn_due`: 切り替え・「他のゴーストを呼ぶ」の予約は今どおり列より先。列の先頭が `Answer` なら居座りの待ち（`OCCUPANCY`）を飛ばし、表示中のトークが終わった時点で番にする（設計の議論の議題 4）。
 - 1 体の持ち主が列に持つ開始は 1 つのまま。
 
 ### 文書と台帳
@@ -841,7 +841,7 @@ struct Held { key: GateKey, talk_id: TalkId, kind: StartKind, lane: Lane }
   - UUID の宛先を外したこと。
   - 交代モードで、順番待ちの隠れているゴーストへも raiseother・notifyother を送り、返事を待ち行列の先頭側へ置くこと。
   - SSP/2.9.46 が扱わないバイト値 1 区切りの宛先を、ukadoc どおりに扱うこと。
-  - 本設計の仮定（Open Questions の 1〜11 のうち議論で決まった結果）。
+  - 設計の議論で決めた事項（下の「決めた事項」の 1〜11）。
 
 ## Data Models
 
@@ -949,11 +949,11 @@ struct Held { key: GateKey, talk_id: TalkId, kind: StartKind, lane: Lane }
 
 - 外から来た台本（`SecurityLevel: external`）が書いた raiseother・notifyother は、受け手へ `external` で送る（要件 2.5）。安全度は下げることしかしない（`lowered_by`）。
 - 名前で絞らない（要件 2.3）ので、受け手の SHIORI は任意の名前のイベントを受ける。areka の側では名前の空・制御文字だけを断る。
-- `OnOtherGhostTalk` は areka が送る知らせなので `local` で送る。外の台本の中身が Reference4 に入ることは、`Sender` と `SenderType` の値で見分けられない。（Open Questions の 9）
+- `OnOtherGhostTalk` は areka が送る知らせなので `local` で送る。外の台本の中身が Reference4 に入ることは、`Sender` と `SenderType` の値で見分けられない。出どころは Reference2 の種類で見分ける（決めた事項の 9）。
 
-## Open Questions
+## 決めた事項（設計の議論）
 
-要件と測りで決まらず、設計で仮に決めた所。設計の議論で決める。
+要件と測りで決まらず、設計の議論（2026-12-18）で推奨案のとおりに決めた所。
 
 1. **Reference4 の台本は翻訳の後**: 窓に出た台本（翻訳の後）を入れる。翻訳の前の台本は kanade が今は残していない。SSP の測りでは `OnTranslate` が 400 を返したので見分けられなかった。
 2. **200 で中身の無い返事の理由は `204`**: 空の台本・Value の無い 200 は、今の口では 204 と見分けられないので `204` を理由にする。見分けて `200` を出すなら、GET の結果に状態の番号を足す変更が要る。
@@ -961,7 +961,7 @@ struct Held { key: GateKey, talk_id: TalkId, kind: StartKind, lane: Lane }
 4. **返事の列は居座りの待ち（`OCCUPANCY` 15 秒）を飛ばす**: 要件 4.4 の「表示中のゴーストの今のトークが終わったら」を、終わった時点で切り替えると読んだ。待ちを守ると、掛け合いの 1 往復ごとに最大 15 秒の間が空く。
 5. **`sstp-send,owned` は MCP の `sakurascript` の台本だけ**: `TalkSender::Tool("sakurascript")` で決める。SHIORI の post（`HOST_POST`）と MCP の `raise_event` の返事には付けない。
 6. **受け手の kanade が Steady でない時は `notfound`**: 起動の台詞の最中（`BootVersion`）・終了や切り替えの保留中の受け手は断り、`notfound` にする（`change::drop_reason` と同じ）。SSP は測っていない。
-7. **失敗のイベントは順番待ちの問いを通す**: 送り手の台本が交代モードで順番待ちなら、失敗のイベントは今の決まりどおり送らず記録だけ残す。要件 4.3 の例外は raiseother・notifyother のイベントだけと読んだ。
+7. **失敗のイベントは順番待ちの問いを通さない**: 送り手自身が頼んだことの続きなので、交代モードの「そのゴースト自身が頼んだ操作の続きは止めない」の決まりに合わせ、送り手が順番待ちでも送る。返事は kanade の待ちの列で今の台本の後に並ぶ。
 8. **Reference の改行・NUL は取り除いて送る**: 自分宛ての `\![raise]` は断るが、ほかのゴーストへの道は今の `clean_references` で取り除いて `warn` を残す。`OnOtherGhostTalk` の Reference4 に台本を入れるため、断ると知らせが欠ける。
 9. **`OnOtherGhostTalk` の安全度**: いつも `local` で送る。外から来た台本を喋ったときに Reference4 を受け手が見分ける手段は作らない。
 10. **窓に何も出ないまま止められたトークにも after を送る**: `begin_talk` の後、最初の cue の前に `Close` されたトークにも、before を送ったので after を送る。

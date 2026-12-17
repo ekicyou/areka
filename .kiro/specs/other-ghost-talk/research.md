@@ -325,3 +325,8 @@ SSP の MCP で測るもの（要件の【SSP に合わせる】と §6 の議�
 - `TalkMeta` の `PartialEq` を手で書く → `spoken` は中身で比べ、中断の印は比べない。試験で固定する。
 - `StartTalk` を出す道が step の出口を通らなければ `spoken` が付かない → 受け口が `debug` で記録し、運行表の試験で 7 通りを覆う。
 - 交代モードで返事の列が `OCCUPANCY` を飛ばすと、表示中のゴーストの見せる時間が短くなる → 設計の議論で決める（Open Question 4）。
+
+## 14. 設計の議論の結果（2026-12-18）
+
+- 設計の検証（GO）の重大な問題 3 つは、自明な直しとして design.md に反映した: 翻訳の `read_reply` が `ShioriFailure::Status` を `Shiori` と同じに受ける・状態を読む NOTIFY の口は他のゴーストへの NOTIFY だけに使い、今の NOTIFY は変えない・`Sender` は `SenderName::Ghost(Arc<str>)` の 1 か所から線のヘッダと記録の両方へ出す。
+- 設計の 11 の議題はすべて推奨案で確定した（design.md の「決めた事項」）。設計の下書きから変えたのは 1 つだけ: 失敗のイベントは交代モードの順番待ちの問いを通さない（`resident-ghost-rotation` の決め d の「そのゴースト自身が頼んだ操作の続きは止めない」と同じ扱い）。
