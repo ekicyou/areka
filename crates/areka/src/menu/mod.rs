@@ -334,8 +334,8 @@ pub(crate) fn wire_first_seat_menu(
 }
 
 /// 照会の返事の取り出し・「シェル位置初期化」の答えの見張り（[`reset_pos_frame::poll_reset_raise`]）・
-/// WinUI3 のメニューの結果の読み（[`reactor_show::poll_menu_outcome`]）を
-/// 毎 tick の入力の段へ登録する（登録だけ・持ち物は置かない）。
+/// WinUI3 のメニューの結果の読み（[`reactor_show::poll_menu_outcome`]）・通知領域のアイコンの知らせの
+/// 振り分け（[`crate::reactor::icon_actions::run`]）を毎 tick の入力の段へ登録する（登録だけ・持ち物は置かない）。
 ///
 /// 返事の取り出しは `dispatch_pointer_events` の後——解放ハンドラが同じ tick に預けた返事待ちを、
 /// その tick のうちに 1 度覗けるようにする。結果の読みは汲む系と返事の取り出しの後——同じ tick に

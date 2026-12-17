@@ -5,7 +5,8 @@ use std::time::Instant;
 
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
-use areka_reactor::{IconId, Notice};
+use areka_reactor::{FoundationState, HiddenWindow, IconId, Notice};
+use areka_session::app_exit::{FirstExit, on_taskbar_close};
 use bevy_ecs::prelude::*;
 use wintf::ecs::window::{BandOp, WindowBandQueue};
 use wintf::ecs::{WindowHandle, WindowHidden};
@@ -16,11 +17,24 @@ use crate::menu::reactor_show::release_foreground;
 use crate::menu::tray_open::open_from_tray;
 
 /// 土台が受け取った知らせを、届いた順にこの刻みの中で行う系（メニューの結果を読む系の後）。
-pub(crate) fn run(world: &mut World) {
+pub(crate) fn run(world: &mut World, mut was_usable: Local<bool>) {
     let Some(mut desk) = world.get_non_send_mut::<ReactorDesk>() else {
         return;
     };
-    let notices = desk.foundation().take_notices();
+    let foundation = desk.foundation();
+    let state = foundation.state();
+    let notices = foundation.take_notices();
+    watch_foundation(world, &mut was_usable, &state);
+    if state == FoundationState::Stopped {
+        for notice in notices {
+            tracing::debug!(
+                event = "reactor_notice_discarded",
+                notice = ?notice,
+                "[icon_actions] a notice arrived after the stop"
+            );
+        }
+        return;
+    }
     let now = Instant::now();
     for notice in notices {
         dispatch(world, notice, now);
@@ -42,12 +56,38 @@ fn dispatch(world: &mut World, notice: Notice, now: Instant) {
                 release_foreground(world);
             }
         },
-        Notice::CloseRequested { window } => tracing::info!(
-            event = "reactor_close_requested",
-            window = ?window,
-            "[icon_actions] close requested on a hidden window"
-        ),
+        Notice::CloseRequested { window } => {
+            tracing::info!(
+                event = "reactor_close_requested",
+                window = match window {
+                    HiddenWindow::Host => "host",
+                    HiddenWindow::IconReceiver => "icon_receiver",
+                },
+                "[icon_actions] close requested on a hidden window"
+            );
+            on_taskbar_close(world, Entity::PLACEHOLDER);
+        }
     }
+}
+
+/// 土台が使えるから使えないへ移った刻みに、消えたアイコンの数を 1 回だけ残す。
+fn watch_foundation(world: &World, was_usable: &mut bool, state: &FoundationState) {
+    if *was_usable && let FoundationState::Unavailable(reason) = state {
+        let icons = if world.contains_resource::<FirstExit>() {
+            0
+        } else {
+            world
+                .get_resource::<GhostSeatIndex>()
+                .map_or(0, |index| index.in_boot_order().count())
+        };
+        tracing::error!(
+            event = "tray_icons_lost",
+            icons,
+            reason = ?reason,
+            "[icon_actions] the reactor ended while running; tray icons are gone"
+        );
+    }
+    *was_usable = *state == FoundationState::Usable;
 }
 
 /// アイコンの番号は席の番号なので、今ある席の一覧から同じ番号を探す。

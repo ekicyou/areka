@@ -150,28 +150,36 @@ mod dispatching {
     use std::rc::Rc;
     use std::sync::mpsc::{self, Receiver};
 
-    use areka_kanade::KanadeMsg;
     use areka_kanade::resources::{ResourceId, ResourceOutcome};
+    use areka_kanade::{CloseReason, KanadeMsg};
     use areka_placement::seat::{forget_seat, put_in_seat_map};
-    use areka_reactor::{FoundationState, HiddenWindow, Outcome, ScreenPoint};
-    use areka_session::ghost_seats_pair_input_test_support::put_fake_input_for_test;
+    use areka_reactor::{
+        FoundationState, HiddenWindow, Outcome, ScreenPoint, StartFailure, UnavailableReason,
+    };
+    use areka_session::app_exit::ExitOrigin;
+    use areka_session::ghost_seats_pair_input_test_support::{
+        FakeInputEnds, put_fake_input_for_test,
+    };
     use log_capture_kit::{LineFormat, capture_lines};
 
     use super::super::*;
-    use super::{queued, seat as bare_seat};
-    use crate::menu::reactor_show::{FakeFoundation, poll_menu_outcome};
+    use super::{give_handles, queued, seat as bare_seat, windows_of};
+    use crate::menu::reactor_show::{
+        FakeFoundation, FallbackReason, Route, poll_menu_outcome, route,
+    };
     use crate::menu::trigger::poll_menu_query;
     use crate::menu::{Frame, ItemBody, MenuItem, MenuWiring};
 
     struct Seat {
         id: GhostSeatId,
         menu: Receiver<KanadeMsg>,
+        input: FakeInputEnds,
         _shiori: Receiver<KanadeMsg>,
     }
 
     fn seat(world: &mut World, ghost: &str) -> Seat {
         let (id, shiori) = bare_seat(world, ghost);
-        let _input = put_fake_input_for_test(world, id);
+        let input = put_fake_input_for_test(world, id);
         let (tx, menu) = mpsc::channel();
         let mut wiring = MenuWiring::new(tx);
         let label = ghost.to_owned();
@@ -189,6 +197,7 @@ mod dispatching {
         Seat {
             id,
             menu,
+            input,
             _shiori: shiori,
         }
     }
@@ -351,24 +360,145 @@ mod dispatching {
         assert_eq!(fake.borrow().releases, 1);
     }
 
+    fn close_requests(seat: &Seat) -> Vec<String> {
+        seat.input
+            .kanade
+            .try_iter()
+            .filter_map(|m| match m {
+                KanadeMsg::CloseRequest { reason } => Some(format!("{reason:?}")),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn close_notice(window: HiddenWindow) -> Notice {
+        Notice::CloseRequested { window }
+    }
+
     #[test]
-    fn a_close_request_is_only_logged() {
-        let (mut world, a, b, fake) = two_seats();
+    fn a_close_request_closes_every_seat_whichever_windows_are_visible() {
+        let mut results = Vec::new();
+        for (window, word) in [
+            (HiddenWindow::Host, "host"),
+            (HiddenWindow::IconReceiver, "icon_receiver"),
+        ] {
+            for hidden in [0, 2, 4] {
+                let (mut world, a, b, fake) = two_seats();
+                let wa = windows_of(&world, a.id);
+                give_handles(&mut world, &wa, 0x100);
+                for &w in &wa[..hidden] {
+                    world.entity_mut(w).insert(WindowHidden);
+                }
 
-        let lines = deliver(
-            &mut world,
-            Notice::CloseRequested {
-                window: HiddenWindow::IconReceiver,
-            },
+                let lines = deliver(&mut world, close_notice(window));
+
+                let requested = lines_of(&lines, "reactor_close_requested");
+                assert_eq!(requested.len(), 1, "{lines:?}");
+                assert!(
+                    requested[0].contains(&format!("window=\"{word}\"")),
+                    "{:?}",
+                    requested[0]
+                );
+                assert_eq!((opened(&fake), fake.borrow().releases), (0, 0));
+                assert!(queued(&world).is_none());
+                results.push((
+                    close_requests(&a),
+                    close_requests(&b),
+                    world.contains_resource::<FirstExit>(),
+                ));
+            }
+        }
+        let all = format!("{:?}", CloseReason::UserAll { scope: 0 });
+        assert!(
+            results
+                .iter()
+                .all(|r| *r == (vec![all.clone()], vec![all.clone()], false)),
+            "{results:?}"
         );
+    }
 
+    #[test]
+    fn a_close_request_during_the_exit_does_not_resend() {
+        let (mut world, a, b, _fake) = two_seats();
+        deliver(&mut world, close_notice(HiddenWindow::IconReceiver));
+        assert_eq!((close_requests(&a).len(), close_requests(&b).len()), (1, 1));
+
+        let lines = deliver(&mut world, close_notice(HiddenWindow::Host));
+
+        assert_eq!((close_requests(&a).len(), close_requests(&b).len()), (0, 0));
         assert_eq!(
-            lines_of(&lines, "reactor_close_requested").len(),
+            lines_of(&lines, "close_all_duplicate").len(),
             1,
             "{lines:?}"
         );
-        assert!(a.menu.try_recv().is_err() && b.menu.try_recv().is_err());
-        assert_eq!((opened(&fake), fake.borrow().releases), (0, 0));
-        assert!(queued(&world).is_none());
+    }
+
+    #[test]
+    fn a_close_request_with_no_seat_ends_at_once() {
+        let mut world = World::new();
+
+        let lines = deliver(&mut world, close_notice(HiddenWindow::Host));
+
+        assert_eq!(lines_of(&lines, "reactor_close_requested").len(), 1);
+        assert!(matches!(
+            world.get_resource::<FirstExit>().map(|f| &f.0),
+            Some(ExitOrigin::OsClose)
+        ));
+    }
+
+    fn watch_through(world: &World, states: &[FoundationState]) -> Vec<String> {
+        capture_lines(LineFormat::LevelFields, || {
+            let mut was_usable = false;
+            for state in states {
+                watch_foundation(world, &mut was_usable, state);
+            }
+        })
+        .1
+    }
+
+    #[test]
+    fn the_reactor_ending_midway_is_logged_once_and_the_character_menu_still_works() {
+        let (world, _a, _b, _fake) = two_seats();
+        let ended = FoundationState::Unavailable(UnavailableReason::EndedWhileRunning);
+
+        let lines = watch_through(
+            &world,
+            &[
+                FoundationState::Starting,
+                FoundationState::Usable,
+                ended.clone(),
+                ended.clone(),
+            ],
+        );
+
+        let lost = lines_of(&lines, "tray_icons_lost");
+        assert_eq!(lost.len(), 1, "{lines:?}");
+        assert!(lost[0].contains("ERROR"), "{:?}", lost[0]);
+        assert!(lost[0].contains("icons=2"), "{:?}", lost[0]);
+        assert_eq!(
+            route(Some(&ended)),
+            Route::Win32(FallbackReason::Unavailable(
+                UnavailableReason::EndedWhileRunning
+            ))
+        );
+    }
+
+    #[test]
+    fn stopping_or_failing_to_start_is_not_a_loss() {
+        let (world, _a, _b, _fake) = two_seats();
+        let failed =
+            FoundationState::Unavailable(UnavailableReason::StartFailed(StartFailure::TimedOut));
+
+        let lines = watch_through(
+            &world,
+            &[
+                FoundationState::Starting,
+                failed,
+                FoundationState::Usable,
+                FoundationState::Stopped,
+            ],
+        );
+
+        assert!(lines_of(&lines, "tray_icons_lost").is_empty(), "{lines:?}");
     }
 }
