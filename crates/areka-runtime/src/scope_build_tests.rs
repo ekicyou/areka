@@ -51,7 +51,6 @@ fn request(scope: u32, balloon_root: PathBuf) -> ScopeBuildRequest {
         balloon_root,
         author_dpi: AuthorDpi::DEFAULT,
         compose_mode: ComposeMode::U8,
-        measure_dpi: 96,
     }
 }
 
@@ -124,24 +123,31 @@ fn missing_balloon_fails_with_one_error_and_err() {
 }
 
 #[test]
-fn unobtainable_measure_dpi_follows_the_boot_rule_error_and_96_equivalent() {
-    let at_96 = build_scope(&request(2, emo2_balloon_root())).expect("DPI 96 で組める");
-    let mut zero = request(2, emo2_balloon_root());
-    zero.measure_dpi = 0;
-
-    let (built, lines) = capture_lines(LineFormat::LevelTargetFields, || build_scope(&zero));
-    let built = built.expect("DPI 0 は 96 相当へ縮退して組める");
-    let fallback: Vec<_> = lines
-        .iter()
-        .filter(|l| l.contains("level=ERROR") && l.contains("fallback_dpi=96"))
-        .collect();
+fn the_worker_returns_the_native_sizes_of_the_boot_measure() {
+    let built = build_scope(&request(2, emo2_balloon_root())).expect("組める");
+    let boot = areka_placement::measure::measure_scope_sizes(
+        &emo2_root().join("shell/master"),
+        &emo2_balloon_root(),
+        &[0, 1, 2],
+        &DefaultSurfaces::builtin(),
+        &|_| areka_placement::measure::MeasureScaling::IDENTITY,
+    )
+    .expect("起動の採寸");
+    let native = boot.natives[&2];
     assert_eq!(
-        fallback.len(),
-        1,
-        "起動と同じ縮退の error が 1 件: {lines:?}"
+        (built.sizes.char_size, built.sizes.balloon_size),
+        (
+            SizePx {
+                w: native.char.w as i32,
+                h: native.char.h as i32,
+            },
+            SizePx {
+                w: native.balloon.w as i32,
+                h: native.balloon.h as i32,
+            },
+        ),
+        "倍率を掛ける前の大きさ"
     );
-    assert_eq!(built.sizes.char_size, at_96.sizes.char_size);
-    assert_eq!(built.sizes.balloon_size, at_96.sizes.balloon_size);
 }
 
 #[test]

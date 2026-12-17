@@ -13,6 +13,7 @@
 //! 私有欄への直接代入がコンパイルエラーになる性質は通常の `#[test]` では表現できない。
 //! 代わりに、私有化が守る不変量——基準対を置き換える書込と置き換えない書込が混ざらない——を固定する。
 
+use areka_emo_present::DisplayZoom;
 use bevy_ecs::prelude::*;
 
 use super::offset_space::{OffsetRescale, rescale_follow_offset};
@@ -27,7 +28,7 @@ fn some_entity() -> Entity {
 
 /// 本番の追随と同じ手順で表示 DPI `d` へ追随させる（基準対から引き直して現在値へ書く）。
 fn follow_to(follow: &mut BalloonFollow, d: u16) {
-    match rescale_follow_offset(follow.base(), dpi(d)) {
+    match rescale_follow_offset(&follow.base(), dpi(d), DisplayZoom::FULL) {
         OffsetRescale::Rescaled { offset, .. } => follow.apply_rescaled(offset),
         OffsetRescale::Unchanged => follow.apply_rescaled(follow.base().offset),
         other => panic!("係留済みの基準からの追随のはずが {other:?}"),
@@ -40,6 +41,7 @@ fn new_takes_the_base_pair_and_starts_at_the_base_value() {
     let base = OffsetBase {
         offset: point(11, 22),
         dpi: Some(dpi(120)),
+        zoom: DisplayZoom::FULL,
     };
     let follow = BalloonFollow::new(e, base);
 
@@ -64,10 +66,11 @@ fn reestablish_stamps_the_current_display_dpi_as_the_new_base() {
         OffsetBase {
             offset: point(10, 20),
             dpi: Some(dpi(96)),
+            zoom: DisplayZoom::FULL,
         },
     );
 
-    follow.reestablish(point(33, -44), dpi(192));
+    follow.reestablish(point(33, -44), dpi(192), DisplayZoom::FULL);
 
     assert_eq!(follow.offset(), point(33, -44));
     assert_eq!(
@@ -75,6 +78,7 @@ fn reestablish_stamps_the_current_display_dpi_as_the_new_base() {
         OffsetBase {
             offset: point(33, -44),
             dpi: Some(dpi(192)),
+            zoom: DisplayZoom::FULL,
         },
         "確立点は現在値と基準値の双方を新しい値で焼き直し、基準 DPI をその時の表示 DPI へ係留する"
     );
@@ -84,7 +88,7 @@ fn reestablish_stamps_the_current_display_dpi_as_the_new_base() {
 fn reestablish_pins_a_previously_unpinned_base() {
     let mut follow = BalloonFollow::new(some_entity(), OffsetBase::unpinned(point(1, 2)));
 
-    follow.reestablish(point(3, 4), dpi(144));
+    follow.reestablish(point(3, 4), dpi(144), DisplayZoom::FULL);
 
     assert_eq!(follow.base().dpi, Some(dpi(144)));
 }
@@ -113,6 +117,7 @@ fn apply_rescaled_moves_the_value_but_never_the_base() {
     let base = OffsetBase {
         offset: point(100, -50),
         dpi: Some(dpi(96)),
+        zoom: DisplayZoom::FULL,
     };
     let mut follow = BalloonFollow::new(some_entity(), base);
 
@@ -131,6 +136,7 @@ fn repeated_apply_rescaled_always_derives_from_the_same_base() {
     let base = OffsetBase {
         offset: point(64, 32),
         dpi: Some(dpi(96)),
+        zoom: DisplayZoom::FULL,
     };
     let mut follow = BalloonFollow::new(some_entity(), base);
 
@@ -155,10 +161,11 @@ fn apply_rescaled_after_reestablish_derives_from_the_reestablished_base() {
         OffsetBase {
             offset: point(10, 10),
             dpi: Some(dpi(96)),
+            zoom: DisplayZoom::FULL,
         },
     );
 
-    follow.reestablish(point(70, 70), dpi(120));
+    follow.reestablish(point(70, 70), dpi(120), DisplayZoom::FULL);
     follow_to(&mut follow, 240);
 
     assert_eq!(
@@ -171,6 +178,7 @@ fn apply_rescaled_after_reestablish_derives_from_the_reestablished_base() {
         OffsetBase {
             offset: point(70, 70),
             dpi: Some(dpi(120)),
+            zoom: DisplayZoom::FULL,
         },
         "ドラッグ由来の基準が確立したあとの追随は、その新しい基準を起点にする（`areka-P0-balloon-offset-dpi` 要件 3.5）"
     );
@@ -181,7 +189,7 @@ fn the_follow_target_entity_survives_every_write() {
     let e = some_entity();
     let mut follow = BalloonFollow::new(e, OffsetBase::unpinned(point(0, 0)));
 
-    follow.reestablish(point(1, 1), dpi(96));
+    follow.reestablish(point(1, 1), dpi(96), DisplayZoom::FULL);
     follow.anchor_base_dpi(dpi(120));
     follow.apply_rescaled(point(2, 2));
 

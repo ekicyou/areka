@@ -20,7 +20,7 @@ use super::scope_build::ShellWorldSource;
 use super::shell_balloon_resolve::SkinCandidate;
 use super::shell_box_assets::ShellBoxAssets;
 use super::shell_cursor_assets::ShellCursorAssets;
-use super::switch_assets::{SwapBuilt, SwitchBuildError};
+use super::switch_assets::{SwapBuilt, SwapNatives, SwitchBuildError};
 
 /// 切替の種別。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,7 +127,7 @@ pub enum SkinSwitchStage {
 /// 使う残り。
 pub enum SwapFinish {
     /// シェル: 新しいシェルの配置の値・走っているバルーンの配置の値・位置の記憶・箱の束・カーソル・
-    /// 新しい descript から導いたスコープの集まり・新しいシェルの面の表の元。
+    /// 新しい descript から導いたスコープの集まり・新しいシェルの面の表の元・起動と同じ面で測った元の大きさ。
     Shell {
         source: DescriptSource,
         balloon: BalloonPlacementInputs,
@@ -136,11 +136,13 @@ pub enum SwapFinish {
         cursors: ShellCursorAssets,
         declared: BTreeSet<usize>,
         shell_source: Option<ShellWorldSource>,
+        natives: SwapNatives,
     },
-    /// バルーン: scope ごとの面ごとの定義の束と背景色とプロパティの材料・新しいバルーンの作者の DPI（`dpi`）。
+    /// バルーン: scope ごとの面ごとの定義の束と背景色とプロパティの材料・新しいバルーンの作者の DPI（`dpi`）・面 0 の元の大きさ。
     Balloon {
         scopes: Vec<BalloonSwapScope>,
         author_dpi: u16,
+        natives: SwapNatives,
     },
 }
 

@@ -14,9 +14,7 @@ use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use areka_placement::measure::measure_scope_in_tables;
 use areka_placement::persist::load_restored_state;
 use areka_placement::resolver::ScopeInput;
-use areka_placement::{
-    AuthorDpi, DefaultSurfaces, PlacementError, load_scope_windowpositions, measure_scaling,
-};
+use areka_placement::{AuthorDpi, DefaultSurfaces, PlacementError, load_scope_windowpositions};
 use areka_sakura::ActorKey;
 use areka_seriko::AnimationTable;
 use areka_sylphya::PersistKey;
@@ -55,8 +53,6 @@ pub struct ScopeBuildRequest {
     pub balloon_root: PathBuf,
     pub author_dpi: AuthorDpi,
     pub compose_mode: ComposeMode,
-    /// 採寸の倍率の分子（主モニタの DPI）。
-    pub measure_dpi: u32,
 }
 
 /// 1 スコープぶんの組み立ての結果。
@@ -66,6 +62,7 @@ pub struct ScopeBuilt {
     pub balloon: BalloonScopeAssets,
     pub balloon_table: AnimationTable,
     pub box_markers: BTreeMap<BoxName, MarkerPair>,
+    /// 倍率を掛ける前の元の大きさ。
     pub sizes: ScopeInput,
     pub windowposition: Option<(WindowPosition, WindowPositionRaw)>,
     pub restored: Vec<(PersistKey, String)>,
@@ -178,13 +175,11 @@ fn build_scope_inner(request: &ScopeBuildRequest) -> Result<ScopeBuilt, ScopeBui
         .into());
     };
 
-    let (scaling, _) = measure_scaling(Some(request.measure_dpi), request.author_dpi);
     let sizes = measure_scope_in_tables(
         scope as usize,
         (&shell.emo_world, &shell.atlas),
         (&balloon.emo_world, &balloon.atlas),
         &request.default_surfaces,
-        &scaling,
     )?;
     let windowposition = load_scope_windowpositions(&request.balloon_root, &[scope as usize])
         .remove(&(scope as usize));

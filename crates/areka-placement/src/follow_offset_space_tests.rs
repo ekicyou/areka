@@ -8,6 +8,7 @@
 //! 揃えの残差の許容量の実測だけは、1,000 行制限に収めるため兄弟ファイル `follow_offset_residual_tests.rs` へ分けてある。
 
 use areka_emo_compose::ScaleRatio;
+use areka_emo_present::DisplayZoom;
 use wintf::ecs::DPI;
 
 use super::OffsetBase;
@@ -22,6 +23,7 @@ fn base_at(x: i32, y: i32, d: u16) -> OffsetBase {
     OffsetBase {
         offset: PointPx { x, y },
         dpi: Some(dpi(d)),
+        zoom: DisplayZoom::FULL,
     }
 }
 
@@ -61,7 +63,7 @@ fn roundtrip_over_dpi_chain_is_bit_identical() {
     let base = base_at(10, -20, 96);
     let mut seen: Vec<(u16, OffsetRescale)> = Vec::new();
     for step in [96u16, 120, 192, 120, 96] {
-        let verdict = rescale_follow_offset(base, dpi(step));
+        let verdict = rescale_follow_offset(&base, dpi(step), DisplayZoom::FULL);
         if let Some((_, first)) = seen.iter().find(|(d, _)| *d == step) {
             assert_eq!(&verdict, first, "同じ表示 DPI {step} へ戻ったのに値が違う");
         } else {
@@ -95,10 +97,10 @@ fn roundtrip_over_dpi_chain_is_bit_identical() {
 #[test]
 fn roundtrip_over_non_multiple_dpi_chain_is_bit_identical() {
     let base = base_at(37, -83, 96);
-    let first_192 = rescale_follow_offset(base, dpi(192));
+    let first_192 = rescale_follow_offset(&base, dpi(192), DisplayZoom::FULL);
     let walked: Vec<OffsetRescale> = [96u16, 120, 192, 168, 144, 96]
         .into_iter()
-        .map(|step| rescale_follow_offset(base, dpi(step)))
+        .map(|step| rescale_follow_offset(&base, dpi(step), DisplayZoom::FULL))
         .collect();
     assert_eq!(
         walked.first(),
@@ -110,7 +112,10 @@ fn roundtrip_over_non_multiple_dpi_chain_is_bit_identical() {
         Some(&OffsetRescale::Unchanged),
         "起点 DPI へ戻れば恒等"
     );
-    assert_eq!(rescale_follow_offset(base, dpi(192)), first_192);
+    assert_eq!(
+        rescale_follow_offset(&base, dpi(192), DisplayZoom::FULL),
+        first_192
+    );
     assert_eq!(
         first_192,
         OffsetRescale::Rescaled {
@@ -119,14 +124,14 @@ fn roundtrip_over_non_multiple_dpi_chain_is_bit_identical() {
         }
     );
     assert_eq!(
-        rescale_follow_offset(base, dpi(168)),
+        rescale_follow_offset(&base, dpi(168), DisplayZoom::FULL),
         OffsetRescale::Rescaled {
             offset: PointPx { x: 65, y: -145 },
             saturated: false,
         }
     );
     assert_eq!(
-        rescale_follow_offset(base, dpi(144)),
+        rescale_follow_offset(&base, dpi(144), DisplayZoom::FULL),
         OffsetRescale::Rescaled {
             offset: PointPx { x: 56, y: -125 },
             saturated: false,
@@ -152,8 +157,9 @@ fn identity_dpi_never_moves_any_value() {
                     y: v.wrapping_neg(),
                 },
                 dpi: Some(dpi(d)),
+                zoom: DisplayZoom::FULL,
             };
-            let verdict = rescale_follow_offset(base, dpi(d));
+            let verdict = rescale_follow_offset(&base, dpi(d), DisplayZoom::FULL);
             assert_eq!(verdict, OffsetRescale::Unchanged, "v={v} dpi={d}");
         }
     }
@@ -165,8 +171,9 @@ fn identity_holds_for_anisotropic_dpi() {
     let base = OffsetBase {
         offset: PointPx { x: 11, y: -22 },
         dpi: Some(DPI::from_dpi(120, 144)),
+        zoom: DisplayZoom::FULL,
     };
-    let verdict = rescale_follow_offset(base, DPI::from_dpi(120, 144));
+    let verdict = rescale_follow_offset(&base, DPI::from_dpi(120, 144), DisplayZoom::FULL);
     assert_eq!(verdict, OffsetRescale::Unchanged);
 }
 
@@ -360,7 +367,7 @@ fn rescale_matrix_pins_rounding_verbatim() {
     for &(base_dpi, current, v, expected) in RESCALE_MATRIX {
         let base = base_at(v, -v, base_dpi);
         assert_eq!(
-            rescale_follow_offset(base, dpi(current)),
+            rescale_follow_offset(&base, dpi(current), DisplayZoom::FULL),
             OffsetRescale::Rescaled {
                 offset: PointPx {
                     x: expected,
@@ -405,9 +412,10 @@ fn anisotropic_dpi_scales_each_axis_independently() {
     let base = OffsetBase {
         offset: PointPx { x: 100, y: -100 },
         dpi: Some(DPI::from_dpi(120, 144)),
+        zoom: DisplayZoom::FULL,
     };
     assert_eq!(
-        rescale_follow_offset(base, DPI::from_dpi(168, 96)),
+        rescale_follow_offset(&base, DPI::from_dpi(168, 96), DisplayZoom::FULL),
         OffsetRescale::Rescaled {
             // x: 100 × 168/120 = 140（厳密）／y: −100 × 96/144 = −66.67 → −67
             offset: PointPx { x: 140, y: -67 },
@@ -424,7 +432,7 @@ fn anisotropic_dpi_scales_each_axis_independently() {
 fn shrinking_below_half_pixel_keeps_minimum_one_px() {
     for (v, expected) in [(1, 1), (-1, -1), (2, 1), (-2, -1), (5, 2), (-5, -2)] {
         assert_eq!(
-            rescale_follow_offset(base_at(v, -v, 300), dpi(96)),
+            rescale_follow_offset(&base_at(v, -v, 300), dpi(96), DisplayZoom::FULL),
             OffsetRescale::Rescaled {
                 offset: PointPx {
                     x: expected,
@@ -442,7 +450,8 @@ fn shrinking_below_half_pixel_keeps_minimum_one_px() {
 fn saturates_on_both_signs_without_wrapping() {
     for (base_dpi, current) in [(96u16, 192u16), (96, 120), (96, 144)] {
         for v in [i32::MAX, -i32::MAX, i32::MIN, i32::MAX - 1] {
-            let verdict = rescale_follow_offset(base_at(v, 0, base_dpi), dpi(current));
+            let verdict =
+                rescale_follow_offset(&base_at(v, 0, base_dpi), dpi(current), DisplayZoom::FULL);
             let OffsetRescale::Rescaled { offset, saturated } = verdict else {
                 panic!("{base_dpi} → {current}, v={v}: 追随の腕に入らなかった: {verdict:?}");
             };
@@ -461,7 +470,11 @@ fn saturates_on_both_signs_without_wrapping() {
 #[test]
 fn i32_min_shrinks_into_range_without_saturating() {
     assert_eq!(
-        rescale_follow_offset(base_at(i32::MIN, i32::MAX, 192), dpi(96)),
+        rescale_follow_offset(
+            &base_at(i32::MIN, i32::MAX, 192),
+            dpi(96),
+            DisplayZoom::FULL
+        ),
         OffsetRescale::Rescaled {
             // |i32::MIN| = 2_147_483_648 → 半分 1_073_741_824（i32 域内）
             offset: PointPx {
@@ -476,7 +489,7 @@ fn i32_min_shrinks_into_range_without_saturating() {
 /// 飽和は 1 軸で起きても判定結果には**まとめて**現れる。
 #[test]
 fn saturation_flag_is_the_or_of_both_axes() {
-    let verdict = rescale_follow_offset(base_at(i32::MAX, 10, 96), dpi(192));
+    let verdict = rescale_follow_offset(&base_at(i32::MAX, 10, 96), dpi(192), DisplayZoom::FULL);
     assert_eq!(
         verdict,
         OffsetRescale::Rescaled {
@@ -555,7 +568,11 @@ fn author_dpi_axes_split_on_supply_but_cancel_on_transition() {
         ("balloon", balloon_at_96, balloon_at_192),
     ] {
         assert_eq!(
-            rescale_follow_offset(base_at(supplied_at_96.0, supplied_at_96.1, 96), dpi(192)),
+            rescale_follow_offset(
+                &base_at(supplied_at_96.0, supplied_at_96.1, 96),
+                dpi(192),
+                DisplayZoom::FULL
+            ),
             OffsetRescale::Rescaled {
                 offset: PointPx {
                     x: supplied_at_192.0,
@@ -572,7 +589,7 @@ fn author_dpi_axes_split_on_supply_but_cancel_on_transition() {
 /// 入れ替わるだけで値は同じ（片方の軸の値が他方の軸へ漏れない）。
 #[test]
 fn transition_verdict_is_axis_independent() {
-    let rescaled = |x, y| rescale_follow_offset(base_at(x, y, 96), dpi(144));
+    let rescaled = |x, y| rescale_follow_offset(&base_at(x, y, 96), dpi(144), DisplayZoom::FULL);
     assert_eq!(
         rescaled(33, -7),
         OffsetRescale::Rescaled {
@@ -599,9 +616,20 @@ fn all_three_degenerate_paths_leave_the_value_untouched() {
     let offset = PointPx { x: 10, y: -20 };
 
     // ⑴ 未係留（永続値の腕）。
-    let unpinned = OffsetBase { offset, dpi: None };
-    let verdict = rescale_follow_offset(unpinned, dpi(192));
-    assert_eq!(verdict, OffsetRescale::Anchored { base_dpi: dpi(192) });
+    let unpinned = OffsetBase {
+        offset,
+        dpi: None,
+        zoom: DisplayZoom::FULL,
+    };
+    let verdict = rescale_follow_offset(&unpinned, dpi(192), DisplayZoom::FULL);
+    assert_eq!(
+        verdict,
+        OffsetRescale::Anchored {
+            base_dpi: dpi(192),
+            offset,
+            saturated: false,
+        }
+    );
 
     // ⑵ 基準 DPI が 0（軸ごとに独立して縮退する）。
     for zero_base in [
@@ -612,8 +640,9 @@ fn all_three_degenerate_paths_leave_the_value_untouched() {
         let base = OffsetBase {
             offset,
             dpi: Some(zero_base),
+            zoom: DisplayZoom::FULL,
         };
-        let verdict = rescale_follow_offset(base, dpi(192));
+        let verdict = rescale_follow_offset(&base, dpi(192), DisplayZoom::FULL);
         assert_eq!(
             verdict,
             OffsetRescale::Unresolved {
@@ -630,7 +659,7 @@ fn all_three_degenerate_paths_leave_the_value_untouched() {
         DPI::from_dpi(96, 0),
     ] {
         let base = base_at(offset.x, offset.y, 192);
-        let verdict = rescale_follow_offset(base, zero_current);
+        let verdict = rescale_follow_offset(&base, zero_current, DisplayZoom::FULL);
         assert_eq!(
             verdict,
             OffsetRescale::Unresolved {
@@ -647,11 +676,16 @@ fn anchoring_adopts_the_observed_dpi_verbatim() {
     let base = OffsetBase {
         offset: PointPx { x: 10, y: -20 },
         dpi: None,
+        zoom: DisplayZoom::FULL,
     };
     let current = DPI::from_dpi(120, 144);
     assert_eq!(
-        rescale_follow_offset(base, current),
-        OffsetRescale::Anchored { base_dpi: current }
+        rescale_follow_offset(&base, current, DisplayZoom::FULL),
+        OffsetRescale::Anchored {
+            base_dpi: current,
+            offset: PointPx { x: 10, y: -20 },
+            saturated: false,
+        }
     );
 }
 
@@ -664,12 +698,15 @@ fn unpinned_base_anchors_before_any_zero_check() {
     let base = OffsetBase {
         offset: PointPx { x: 10, y: -20 },
         dpi: None,
+        zoom: DisplayZoom::FULL,
     };
-    let verdict = rescale_follow_offset(base, DPI::from_dpi(0, 0));
+    let verdict = rescale_follow_offset(&base, DPI::from_dpi(0, 0), DisplayZoom::FULL);
     assert_eq!(
         verdict,
         OffsetRescale::Anchored {
-            base_dpi: DPI::from_dpi(0, 0)
+            base_dpi: DPI::from_dpi(0, 0),
+            offset: PointPx { x: 10, y: -20 },
+            saturated: false,
         }
     );
 }
@@ -691,8 +728,9 @@ fn zero_on_both_sides_is_unchanged_not_unresolved() {
     let base = OffsetBase {
         offset: PointPx { x: 10, y: -20 },
         dpi: Some(DPI::from_dpi(0, 0)),
+        zoom: DisplayZoom::FULL,
     };
-    let verdict = rescale_follow_offset(base, DPI::from_dpi(0, 0));
+    let verdict = rescale_follow_offset(&base, DPI::from_dpi(0, 0), DisplayZoom::FULL);
     assert_eq!(verdict, OffsetRescale::Unchanged);
 }
 
@@ -702,9 +740,10 @@ fn zero_base_dpi_wins_over_zero_current_dpi() {
     let base = OffsetBase {
         offset: PointPx { x: 10, y: -20 },
         dpi: Some(DPI::from_dpi(0, 96)),
+        zoom: DisplayZoom::FULL,
     };
     assert_eq!(
-        rescale_follow_offset(base, DPI::from_dpi(96, 0)),
+        rescale_follow_offset(&base, DPI::from_dpi(96, 0), DisplayZoom::FULL),
         OffsetRescale::Unresolved {
             reason: UnresolvedScale::ZeroBaseDpi
         }

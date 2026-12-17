@@ -47,7 +47,7 @@ fn rows() -> Vec<Vec<String>> {
 }
 
 /// 「場合」の欄で行を引き、`(isError, 本文)` を返す。本文の `<layer>` は層の名前に置き換える。
-fn documented(case: &str, layer: Layer) -> (bool, String) {
+pub(super) fn documented(case: &str, layer: Layer) -> (bool, String) {
     let rows = rows();
     let row = rows
         .iter()
@@ -62,7 +62,7 @@ fn documented(case: &str, layer: Layer) -> (bool, String) {
     (is_error, text)
 }
 
-fn text_of(answer: &ToolOutcome) -> (bool, String) {
+pub(super) fn text_of(answer: &ToolOutcome) -> (bool, String) {
     match answer.content.as_slice() {
         [ToolContent::Text(text)] => (answer.is_error, text.clone()),
         other => panic!("本文 1 つの答えでない: {other:?}"),

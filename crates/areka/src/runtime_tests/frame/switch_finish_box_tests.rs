@@ -90,6 +90,7 @@ fn shell_switch_hands_the_new_box_bundle_to_the_text_layer() {
         unreachable!("shell_finish はシェルの残り")
     };
     let finish = SwapFinish::Shell {
+        natives: Default::default(),
         source,
         balloon,
         restored,
@@ -161,6 +162,7 @@ fn shell_switch_falls_the_text_layer_back_to_the_bundle_candidates() {
     let mut boxes = box_bundle(NEW_SHELL);
     boxes.fallback_candidates = BTreeMap::from([(actor.clone(), vec![5, 10])]);
     let finish = SwapFinish::Shell {
+        natives: Default::default(),
         source,
         balloon,
         restored,
@@ -227,6 +229,7 @@ fn shell_switch_replaces_the_kept_copy_of_the_box_markers() {
     )]);
     boxes.markers = markers.clone();
     let finish = SwapFinish::Shell {
+        natives: Default::default(),
         source,
         balloon,
         restored,

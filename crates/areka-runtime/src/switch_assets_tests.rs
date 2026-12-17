@@ -195,7 +195,7 @@ fn balloon_build_runs_on_worker_and_builds_every_scope() {
         .expect("背景のスレッドは結果を 1 件送る")
         .expect("emo2 のバルーンの資産づくりは成功する");
 
-    let SwapBuilt::Balloon { assets } = built else {
+    let SwapBuilt::Balloon { assets, .. } = built else {
         panic!("バルーンの依頼にはバルーンの結果が返る");
     };
     assert_eq!(
@@ -461,4 +461,64 @@ fn worker_enters_the_mta_itself_instead_of_riding_an_implicit_one() {
         matches!(received, Ok(Err(SwitchBuildError::ShellUndecodable { .. }))),
         "閉包が倒れずに結果が届く"
     );
+}
+
+/// 裏のスレッドが測る差し替えの絵の元の大きさは、起動の採寸（キャラクターは既定の面・バルーンは面 0）と等しい。
+#[test]
+fn swap_measures_the_same_faces_as_boot() {
+    enter_mta();
+    let rpost =
+        sample_ghost_kit::SampleRoot::acquire("R_POST_and_KOMAINU").expect("登記済みの検体");
+    let ghost_root = rpost.folder().to_path_buf();
+    let shell = build_swap(&SwitchBuildRequest::Shell {
+        ghost_root: ghost_root.clone(),
+        folder: "master".to_string(),
+        balloon_dir: emo2_balloon_root(),
+        compose_mode: areka_emo_compose::ComposeMode::U8,
+        scopes: vec![0, 1],
+    })
+    .expect("シェルの資産づくりは成功する");
+    let balloon = build_swap(&SwitchBuildRequest::Balloon {
+        dir: emo2_balloon_root(),
+        compose_mode: areka_emo_compose::ComposeMode::U8,
+        scopes: vec![0, 1],
+    })
+    .expect("バルーンの資産づくりは成功する");
+    let SwapBuilt::Shell {
+        source,
+        natives: shell_natives,
+        ..
+    } = shell
+    else {
+        panic!("シェルの結果");
+    };
+    let SwapBuilt::Balloon {
+        natives: balloon_natives,
+        ..
+    } = balloon
+    else {
+        panic!("バルーンの結果");
+    };
+
+    let booted = areka_placement::measure::measure_scope_sizes(
+        &source.shell_dir,
+        &emo2_balloon_root(),
+        &[0, 1],
+        &read_default_surfaces(&source.ghost_kv),
+        &|_| areka_placement::measure::MeasureScaling::IDENTITY,
+    )
+    .expect("起動の採寸は成功する")
+    .natives;
+    for scope in [0, 1] {
+        assert_eq!(
+            shell_natives.get(&scope),
+            Some(&booted[&scope].char),
+            "scope {scope}"
+        );
+        assert_eq!(
+            balloon_natives.get(&scope),
+            Some(&booted[&scope].balloon),
+            "scope {scope}"
+        );
+    }
 }

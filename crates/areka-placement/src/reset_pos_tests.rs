@@ -588,3 +588,82 @@ fn shiori_layer_of_the_basis_decides_the_realign_position() {
     assert_eq!(rig.char_pos(0).y, EXPECTED[0].y, "Y は今のまま");
     rig.finish();
 }
+
+/// 150% の席で、元の大きさを 150% で描いた窓を並べ直すと、その大きさの標準の位置（下端・右から隙間なく）へ置き、
+/// バルーンは 150% の大きさから決めたずらし（本体の左に接する）のまま付いて動く。
+#[test]
+fn reset_at_seat_zoom_150_places_windows_drawn_at_that_zoom_on_the_standard_positions() {
+    use crate::display_scaling::{DisplayScaling, ScopeZooms};
+    use areka_emo_present::DisplayZoom;
+    use wintf::ecs::SizeI;
+
+    let zoom = DisplayZoom::new(150).unwrap();
+    let scaling = crate::scope_scaling(
+        96,
+        crate::AuthorDpi::DEFAULT,
+        ScopeZooms {
+            shell: zoom,
+            balloon: zoom,
+        },
+    );
+    let scaled = |k: ScaleRatio, size: SizePx| {
+        let (w, h) = k.scaled_extent(size.w as u32, size.h as u32);
+        SizePx {
+            w: w as i32,
+            h: h as i32,
+        }
+    };
+    let balloon = scaled(scaling.balloon, SizePx { w: 223, h: 158 });
+    let chars = SCOPES.map(|(_, _, native)| scaled(scaling.shell, native));
+    assert_ne!(chars[0], SCOPES[0].2, "前提: 窓は元の大きさと違う");
+    let offset = PointPx {
+        x: -balloon.w,
+        y: 0,
+    };
+
+    let mut rig = Rig::with_balloon(offset, false);
+    rig.world.put_first_seat_state(DisplayScaling {
+        shell: zoom,
+        ..Default::default()
+    });
+    let gw = rig.gw().clone();
+    for (scope, char_size) in chars.iter().enumerate() {
+        for (window, size) in [
+            (gw.char_window(scope).unwrap(), *char_size),
+            (gw.balloon_window(scope).unwrap(), balloon),
+        ] {
+            rig.world.get_mut::<WindowPos>(window).unwrap().size = Some(SizeI {
+                width: size.w,
+                height: size.h,
+            });
+        }
+    }
+
+    assert!(reset_window_positions(
+        &mut rig.world,
+        crate::seat::GhostSeatId::FIRST
+    ));
+
+    let expected = [
+        PointPx {
+            x: WORK.2 - chars[0].w,
+            y: WORK.3 - chars[0].h,
+        },
+        PointPx {
+            x: WORK.2 - chars[0].w - chars[1].w,
+            y: WORK.3 - chars[1].h,
+        },
+    ];
+    for (scope, expected) in expected.iter().enumerate() {
+        assert_eq!(rig.char_pos(scope), *expected, "scope {scope} の位置");
+        assert_eq!(
+            rig.balloon_pos(scope),
+            PointPx {
+                x: expected.x + offset.x,
+                y: expected.y + offset.y,
+            },
+            "scope {scope} のバルーン"
+        );
+    }
+    rig.finish();
+}

@@ -133,8 +133,8 @@ pub(crate) use self::window_move::move_window_with_route;
 
 // 私有・crate 内の再束縛と、`areka_runtime::…` などが呼ぶ公開の口（呼び手は下の各行の注）。
 // サブモジュール間の相互参照とテストモジュールからの `super::` 参照は、いずれもここを経由する。
-// 追随相（`areka_runtime::…`）が収束の保証で `follow_balloon` を呼ぶため、次の 2 項目は公開する。
-pub use self::drag_follow::{BalloonFollowTrigger, follow_balloon};
+// 追随相（`areka_runtime::…`）が収束の保証と倍率をそろえる段で呼ぶため、次の 3 項目は公開する。
+pub use self::drag_follow::{BalloonFollowTrigger, follow_balloon, refollow_balloon};
 // キーワード由来のバルーン基本位置の一度きりの再導出（`resize_window_to` が使う）。
 use self::keyword_base::rederive_keyword_balloon_offset;
 // 面の `move` のずれ。当てる口の呼び手は毎フレームのずれの相
@@ -178,7 +178,7 @@ use super::transition_diag;
 // 見張る相手は**見送りが覆うべき経路**に限る——利用者のドラッグ（route 無し）や
 // `\![move]`・ドラッグ解放時の補正といった**明示操作**は見送らないので、鳴らせば
 // 偽の警報になる（debug ビルドではドラッグ 1 回で落ちていた）。どの経路語で鳴るかの分類は
-// `window_move::deferral_covers_route` が 13 語＋route 無しの網羅 match で 1 本に持つ。
+// `window_move::deferral_covers_route` が 14 語＋route 無しの網羅 match で 1 本に持つ。
 use super::dpi_sync::DpiSyncHold;
 
 // =============================================================================
@@ -224,6 +224,9 @@ mod offset_residual_tests;
 #[cfg(test)]
 #[path = "follow_offset_space_tests.rs"]
 mod offset_space_tests;
+#[cfg(test)]
+#[path = "follow_offset_zoom_tests.rs"]
+mod offset_zoom_tests;
 #[cfg(test)]
 #[path = "follow_other_chars_tests.rs"]
 mod other_chars_tests;

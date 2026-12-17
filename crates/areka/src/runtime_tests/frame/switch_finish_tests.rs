@@ -110,6 +110,7 @@ fn abs(dir: &Path) -> String {
 /// 新しいシェルの後始末の残り（`seriko.zorder` は `1,0`）。
 fn shell_finish() -> SwapFinish {
     SwapFinish::Shell {
+        natives: Default::default(),
         source: DescriptSource {
             ghost_kv: BTreeMap::new(),
             shell_kv: [("seriko.zorder".to_owned(), "1,0".to_owned())].into(),
@@ -131,6 +132,7 @@ fn shell_finish() -> SwapFinish {
 /// 新しいバルーンの後始末の残り（scope 0・1 の面ごとの定義の束と背景色）。
 fn balloon_finish() -> SwapFinish {
     SwapFinish::Balloon {
+        natives: Default::default(),
         scopes: [0, 1]
             .map(|scope| {
                 (
@@ -597,6 +599,7 @@ fn shell_finish_moves_char_windows_to_the_new_alignment() {
     let (world, windows) = reseed_tests::booted_world(96);
     let before = reseed_tests::char_positions(&world, &windows);
     let finish = SwapFinish::Shell {
+        natives: Default::default(),
         source: reseed_tests::new_shell(&[("seriko.alignmenttodesktop", "top")]),
         balloon: BalloonPlacementInputs {
             author_dpi: 96,
@@ -705,6 +708,7 @@ fn shell_finish_keeps_the_shiori_layer_and_does_not_move_windows() {
 #[test]
 fn shell_finish_replaces_only_the_descript_sticky_group() {
     let finish = |sticky: Option<&str>| SwapFinish::Shell {
+        natives: Default::default(),
         source: reseed_tests::new_shell(
             &sticky
                 .map(|v| vec![("seriko.sticky-window", v)])
@@ -788,6 +792,7 @@ fn shell_finish_replaces_only_the_descript_balloon_lock() {
     seed_balloon_lock(&mut world, GhostSeatId::FIRST, &[0].into());
     apply_script_balloon_lock(&mut world, GhostSeatId::FIRST, 1, true);
     let finish = SwapFinish::Shell {
+        natives: Default::default(),
         source: reseed_tests::new_shell(&[("kero.balloon.dontmove", "1")]),
         balloon: BalloonPlacementInputs {
             author_dpi: 96,
@@ -856,8 +861,10 @@ fn balloon_switch_renames_the_balloon_warning_field() {
 /// 切り替えの分け方は、スコープごとの面の事実と名前の値を後始末の組へ運ぶ。
 #[test]
 fn balloon_split_carries_each_scope_props_into_the_finish() {
-    let areka_runtime::switch_assets::SwapBuilt::Balloon { mut assets } =
-        super::tests::balloon_built()
+    let areka_runtime::switch_assets::SwapBuilt::Balloon {
+        mut assets,
+        natives,
+    } = super::tests::balloon_built()
     else {
         unreachable!("balloon_built はバルーンの資産")
     };
@@ -869,7 +876,7 @@ fn balloon_split_carries_each_scope_props_into_the_finish() {
         b.props.facts.image_count = b.scope + 7;
         b.props.names = Arc::clone(&names);
     }
-    let built = areka_runtime::switch_assets::SwapBuilt::Balloon { assets };
+    let built = areka_runtime::switch_assets::SwapBuilt::Balloon { assets, natives };
     let (_, _, finish) = super::split(built, 1, dola::time::testing::at_ms(1_000));
     let SwapFinish::Balloon { scopes, .. } = finish else {
         unreachable!("バルーンの後始末")

@@ -198,52 +198,59 @@ fn insert_readable(written: &mut BTreeMap<usize, u32>, scope: usize, key: &str, 
 /// バルーンの倍率をシェルに連動させる指定のキーのスコープの後ろの綴り（ゴーストの段はこの綴りそのもの）。
 const BALLOON_SYNCSCALE: &str = "balloon.syncscale";
 
-/// `balloon.syncscale` の指定: ゴーストの段の真偽と、シェルの段で連動するスコープ。
+/// `balloon.syncscale` の指定: スコープの付かない値と、スコープつきの値（シェルがゴーストに重なった後の値）。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BalloonSyncScale {
-    ghost: bool,
-    shell_scopes: BTreeSet<u32>,
+    unscoped: Option<bool>,
+    scoped: BTreeMap<u32, bool>,
 }
 
 impl BalloonSyncScale {
-    /// スコープのバルーンの倍率をシェルに連動させるか（ゴーストの段かシェルの段のどちらかが `true`）。
+    /// スコープのバルーンの倍率をシェルに連動させるか（スコープつきの値、無ければスコープの付かない値、どちらも無ければ連動させない）。
     pub fn is_synced(&self, scope: u32) -> bool {
-        self.ghost || self.shell_scopes.contains(&scope)
+        self.scoped
+            .get(&scope)
+            .copied()
+            .or(self.unscoped)
+            .unwrap_or(false)
     }
 }
 
-/// ゴーストの `balloon.syncscale` と、シェルの `sakura.`＞`char0.`・`kero.`＞`char1.`・`char<n>.`（n≥2）の
-/// `balloon.syncscale` を読む。値は前後の空白を除き、大文字小文字を問わず `true` のときだけ有効。
+/// ゴーストとシェルの `balloon.syncscale`・`sakura.`＞`char0.`・`kero.`＞`char1.`・`char<n>.`（n≥2）の
+/// 4 つの綴りを読む。同じ綴りが両方に書かれていればシェルの値を使う。値は前後の空白を除き、大文字小文字を問わず
+/// `true` のときだけ有効。
 pub fn read_balloon_syncscale(
     ghost_kv: &BTreeMap<String, String>,
     shell_kv: &BTreeMap<String, String>,
 ) -> BalloonSyncScale {
-    let ghost = ghost_kv
+    let mut merged: BTreeMap<String, String> = BTreeMap::new();
+    for (key, raw) in ghost_kv.iter().chain(shell_kv) {
+        if key.ends_with(BALLOON_SYNCSCALE) {
+            merged.insert(key.clone(), raw.clone());
+        }
+    }
+    let unscoped = merged
         .get(BALLOON_SYNCSCALE)
-        .is_some_and(|raw| read_syncscale("all", BALLOON_SYNCSCALE, raw));
-    let mut shell_scopes = BTreeSet::new();
+        .map(|raw| read_syncscale("all", BALLOON_SYNCSCALE, raw));
+    let mut scoped = BTreeMap::new();
     let mut read = |scope: usize, key: &str, raw: &str| {
-        // 収まらない番号の窓は在り得ないので、読んだ記録だけ残して集合には入れない。
-        if read_syncscale(scope, key, raw)
-            && let Ok(scope) = u32::try_from(scope)
-        {
-            shell_scopes.insert(scope);
+        // 収まらない番号の窓は在り得ないので、読んだ記録だけ残して表には入れない。
+        let synced = read_syncscale(scope, key, raw);
+        if let Ok(scope) = u32::try_from(scope) {
+            scoped.insert(scope, synced);
         }
     };
     for scope in [0usize, 1] {
-        if let Some((key, raw)) = scoped_entry(shell_kv, scope, BALLOON_SYNCSCALE) {
+        if let Some((key, raw)) = scoped_entry(&merged, scope, BALLOON_SYNCSCALE) {
             read(scope, &key, raw);
         }
     }
-    for (key, raw) in shell_kv {
+    for (key, raw) in &merged {
         if let Some(scope) = numbered_scope(key, BALLOON_SYNCSCALE) {
             read(scope, key, raw);
         }
     }
-    BalloonSyncScale {
-        ghost,
-        shell_scopes,
-    }
+    BalloonSyncScale { unscoped, scoped }
 }
 
 /// 連動の指定の値を読み、鍵ごとに警告より下の段の記録を 1 件残す（`true` 以外は指定なし）。

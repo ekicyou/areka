@@ -49,7 +49,7 @@ pub(crate) fn swapped(presenter: &EmoPresenter, scopes: &[u32], built: &SwapBuil
                 .collect();
             now.with_shells(aliases, shells)
         }
-        SwapBuilt::Balloon { assets } => now.with_balloons(
+        SwapBuilt::Balloon { assets, .. } => now.with_balloons(
             assets
                 .balloons
                 .iter()

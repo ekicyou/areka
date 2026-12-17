@@ -46,6 +46,7 @@ fn expected(route: PlacementRoute) -> (usize, &'static str, bool) {
         PlacementRoute::WorkAreaResnap => (10, "WorkAreaResnap", true),
         PlacementRoute::ChainRealign => (11, "ChainRealign", true),
         PlacementRoute::PatternMove => (12, "PatternMove", true),
+        PlacementRoute::DisplayScaleChange => (13, "DisplayScaleChange", true),
     }
 }
 

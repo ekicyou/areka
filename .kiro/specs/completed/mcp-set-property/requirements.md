@@ -46,7 +46,7 @@
   - 書きの待ちのあいだ areka の画面と他の要求を止めないこと。
   - stdio の橋渡し（`areka-mcp-bridge`）が返す道具の一覧に `set_property` が入ること。
   - `doc/ssp-mcp/areka-tools.md` の `set_property` の節と、独自のツールの本数を書いた行。
-  - `.kiro/specs/shell-balloon-scale-setting/brief.md` の手書きの記述の改め。
+  - `.kiro/specs/completed/shell-balloon-scale-setting/brief.md` の手書きの記述の改め。
   - 決定論の試験と、実機（実 emo2）での確かめ。
 - **Out of scope**:
   - 鍵の表の中身と住み場所の判断（どの鍵を名前で書けるか・どの鍵を覚えるか）。sylphya（`crates/areka-sylphya/`）は呼ぶだけで直さない。
@@ -143,7 +143,7 @@
 #### Acceptance Criteria
 1. The areka shall `doc/ssp-mcp/areka-tools.md` に `set_property` の節を足し、引数・層の名前と既定・答えの文（書けた・断った・書けなかった・控えた・引数の誤り・宛先の誤り）・層ごとの寿命と見え方（`app` はすべてのゴーストから見え areka を終えるまで残る・ほかの 3 つは宛先のゴーストの再読み込みか切り替えで消える）・重ねて読むことと読み返しの関係・書ける名前と覚える名前は鍵の表が決めること・SSP との違いを書く。
 2. The areka shall 同じ文書の独自のツールの本数を述べた箇所（冒頭の「今は `check_script` の 1 本」・「今は 11 本」・⑴ の「11 本に無い名前も」・⑸ の「11 本目」と「11 本目が増えた」・⑹ の本数）を `set_property` を足した後の数に改め、`property-query-channels` が触る行には触らない。
-3. The areka shall `.kiro/specs/shell-balloon-scale-setting/brief.md` の手順の記述（「`sylphya.toml` の値を手で書いて起動すれば効く」）を「`set_property` で書く」に改め（冒頭の出どころの引用の行は改めない）、表示倍率の鍵が `set_property` で書けて次の起動でも効くには、その鍵を鍵の表で「名前で書いてよく、覚える値のファイルに住む」と定める必要があることを添える。
+3. The areka shall `.kiro/specs/completed/shell-balloon-scale-setting/brief.md` の手順の記述（「`sylphya.toml` の値を手で書いて起動すれば効く」）を「`set_property` で書く」に改め（冒頭の出どころの引用の行は改めない）、表示倍率の鍵が `set_property` で書けて次の起動でも効くには、その鍵を鍵の表で「名前で書いてよく、覚える値のファイルに住む」と定める必要があることを添える。
 4. The areka shall 同じ brief で覚える場所を `<root>/sylphya.toml` としている記述を、今の置き場（各層の `profile\areka\sylphya.sqlite`）に改める。
 
 ### Requirement 8: 試験と実機での確かめ

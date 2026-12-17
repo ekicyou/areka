@@ -327,9 +327,76 @@ fn shell_syncscale_ignores_scope_beyond_u32() {
     assert_eq!(sync, BalloonSyncScale::default());
 }
 
-/// ゴーストとシェルの両方が書けば論理和。ゴーストが `false` でもシェルの `true` が効く。
+/// 4 つの綴りはゴーストの descript でも同じに読む（スコープの付かない綴りはすべてのスコープへ落ちる）。
 #[test]
-fn ghost_and_shell_syncscale_combine_by_or() {
+fn ghost_syncscale_reads_all_four_spellings() {
+    for (key, scope) in [
+        ("sakura.balloon.syncscale", 0u32),
+        ("kero.balloon.syncscale", 1),
+        ("char0.balloon.syncscale", 0),
+        ("char1.balloon.syncscale", 1),
+        ("char3.balloon.syncscale", 3),
+    ] {
+        let sync = read_balloon_syncscale(&kv(&[(key, "true")]), &kv(&[]));
+        for other in 0..5u32 {
+            assert_eq!(
+                sync.is_synced(other),
+                other == scope,
+                "key={key} scope={other}"
+            );
+        }
+    }
+    let unscoped = read_balloon_syncscale(&kv(&[("balloon.syncscale", "true")]), &kv(&[]));
+    assert!((0..5u32).all(|scope| unscoped.is_synced(scope)));
+}
+
+/// 同じ綴りが両方に書かれていればシェルの値を使う: シェルの `false` はゴーストの `true` に勝つ。
+#[test]
+fn shell_false_beats_ghost_true_for_the_same_spelling() {
+    let unscoped = read_balloon_syncscale(
+        &kv(&[("balloon.syncscale", "true")]),
+        &kv(&[("balloon.syncscale", "false")]),
+    );
+    assert!(!unscoped.is_synced(0) && !unscoped.is_synced(2));
+
+    let scoped = read_balloon_syncscale(
+        &kv(&[("kero.balloon.syncscale", "true")]),
+        &kv(&[("kero.balloon.syncscale", "false")]),
+    );
+    assert!(!scoped.is_synced(1));
+
+    let numbered = read_balloon_syncscale(
+        &kv(&[("char2.balloon.syncscale", "true")]),
+        &kv(&[("char2.balloon.syncscale", "false")]),
+    );
+    assert!(!numbered.is_synced(2));
+}
+
+/// スコープつきの指定は、スコープの付かない指定に勝つ（どちらの段に書かれていても）。
+#[test]
+fn scoped_syncscale_beats_unscoped() {
+    let scoped_false = read_balloon_syncscale(
+        &kv(&[("balloon.syncscale", "true")]),
+        &kv(&[
+            ("sakura.balloon.syncscale", "false"),
+            ("char2.balloon.syncscale", "false"),
+        ]),
+    );
+    assert!(!scoped_false.is_synced(0));
+    assert!(scoped_false.is_synced(1));
+    assert!(!scoped_false.is_synced(2));
+
+    let ghost_scoped = read_balloon_syncscale(
+        &kv(&[("kero.balloon.syncscale", "false")]),
+        &kv(&[("balloon.syncscale", "true")]),
+    );
+    assert!(ghost_scoped.is_synced(0));
+    assert!(!ghost_scoped.is_synced(1));
+}
+
+/// ゴーストとシェルの別々の綴りは重なって効く。
+#[test]
+fn ghost_and_shell_syncscale_layer_by_spelling() {
     let both = read_balloon_syncscale(
         &kv(&[("balloon.syncscale", "true")]),
         &kv(&[("kero.balloon.syncscale", "true")]),

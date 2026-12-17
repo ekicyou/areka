@@ -242,8 +242,8 @@ SSP では 1 つの用事の項目がいくつものページに散らばって�
 
 | 番号 | 項目 | ページ › 見出し | 値の単位 | 初めて見える段 | 足す spec | 働きの有無と持ち主 | 今の変え方 |
 |---|---|---|---|---|---|---|---|
-| P01 | 表示倍率 | このゴースト › 大きさ | ゴーストごと | 1 | `reactor-settings-window`（値と働きは `shell-balloon-scale-setting`） | 無い。大きさは画面の DPI だけで決まる。持ち主は `shell-balloon-scale-setting` | 手段なし |
-| P02 | バルーンも連携する | このゴースト › 大きさ | ゴーストごと | 1 | `reactor-settings-window`（値と働きは `shell-balloon-scale-setting`） | 無い。持ち主は `shell-balloon-scale-setting` | 手段なし |
+| P01 | 表示倍率 | このゴースト › 大きさ | ゴーストごと | 1 | `reactor-settings-window`（値と働きは `shell-balloon-scale-setting`） | 在る。持ち主は `shell-balloon-scale-setting` | MCP の `set_property`（`areka.scaling.shell`・`areka.scaling.balloonsync`） |
+| P02 | バルーンも連携する | このゴースト › 大きさ | ゴーストごと | 1 | `reactor-settings-window`（値と働きは `shell-balloon-scale-setting`） | 在る。持ち主は `shell-balloon-scale-setting` | MCP の `set_property`（`areka.scaling.shell`・`areka.scaling.balloonsync`） |
 | P03 | いつも手前に出す | このゴースト › 置き方 | ゴーストごと | 3 | まだ無い | 台本の指示で手前に出し続ける働きは在る。利用者の決める値は無い | 手段なし |
 | P04 | 話すときに手前に出る | このゴースト › 置き方 | ゴーストごと | 3 | まだ無い | 無い。話し始めに自分から手前へ出る働きは無く、台本の指示で手前へ出るだけ | 手段なし |
 | P05 | 好きな高さに置けるようにする | このゴースト › 置き方 | ゴーストごと | 3 | まだ無い | 在る。下端に付けるか好きな高さに置くかは、ゴーストの作者の定めと台本の指示が決める。下端に付けるゴーストは、ドラッグしても高さが下端のまま | 手段なし |

@@ -5,9 +5,11 @@
 //! 装着の子 2 つを消して、新しい装着へ引き継ぐ値（[`DetachedState`]）を返す。呼び手は置き換えの
 //! 手順と、ゴーストを動かしたまま 1 つの窓を外す結線。
 
+use crate::scale::DisplayZoom;
+
 use super::{
     AtlasTable, BindSet, EmoPresenter, EmoWorld, Entity, NeverShown, PatternState, PresentError,
-    PresentOutcome, ReplySender, ScaleRatio, TargetId, VisibilityOwnership, World,
+    PresentOutcome, ReplySender, ScalePolicy, ScaleRatio, TargetId, VisibilityOwnership, World,
 };
 
 /// 登録を消したときに、新しい装着へ引き継ぐ値。
@@ -34,6 +36,10 @@ pub struct DetachedState {
     pub stage_generation: u64,
     /// 追い付いた世代（同上）。
     pub acked_generation: u64,
+    /// 利用者の表示倍率（差し替えの前後で変わらない）。
+    pub zoom: DisplayZoom,
+    /// 見えていない間に窓の大きさだけを先に合わせた倍率（窓が同じなので引き継ぐ）。
+    pub window_scale: Option<ScaleRatio>,
 }
 
 impl EmoPresenter {
@@ -65,6 +71,8 @@ impl EmoPresenter {
             pending_resize: old.pending_resize,
             stage_generation: old.stage_generation,
             acked_generation: old.acked_generation,
+            zoom: old.policy.zoom(),
+            window_scale: old.window_scale,
         })
     }
 }
@@ -108,6 +116,8 @@ impl EmoPresenter {
         target.pending_resize = carried.pending_resize;
         target.stage_generation = carried.stage_generation;
         target.acked_generation = carried.acked_generation;
+        target.policy = ScalePolicy::new(target.policy.author_dpi(), carried.zoom);
+        target.window_scale = carried.window_scale;
         tracing::info!(
             ?target_id,
             author_dpi,

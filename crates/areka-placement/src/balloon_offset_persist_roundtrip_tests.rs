@@ -66,6 +66,7 @@ use super::restore_tests::{ALL_ANCHORS, BSZ, CSZ, placement};
 use super::*;
 use crate::follow::{BalloonFollow, OffsetBase, OffsetRescale, rescale_follow_offset};
 use crate::resolver::RectPx;
+use areka_emo_present::DisplayZoom;
 use bevy_ecs::entity::Entity;
 use wintf::ecs::DPI;
 
@@ -161,6 +162,7 @@ pub(super) fn pinned_placement(
         balloon_offset_base: OffsetBase {
             offset: balloon_offset,
             dpi: Some(MEASURE_DPI),
+            zoom: DisplayZoom::FULL,
         },
         ..placement(
             scope,
@@ -194,9 +196,14 @@ fn roundtrip(anchor: Anchor, saved: PointPx) -> ScopePlacement {
 /// 固定している（恒等比の腕は 3 ファイル目の戻りの遷移が固定する）。本ファイルは
 /// **腕そのものを毎回 assert する**ことで、写し取った対応が黙ってずれないようにする。
 fn observe(follow: &mut BalloonFollow, current: DPI) -> OffsetRescale {
-    let verdict = rescale_follow_offset(follow.base(), current);
+    let verdict = rescale_follow_offset(&follow.base(), current, DisplayZoom::FULL);
     match verdict {
-        OffsetRescale::Anchored { base_dpi } => follow.anchor_base_dpi(base_dpi),
+        OffsetRescale::Anchored {
+            base_dpi, offset, ..
+        } => {
+            follow.anchor_base_dpi(base_dpi);
+            follow.apply_rescaled(offset);
+        }
         OffsetRescale::Rescaled { offset, .. } => follow.apply_rescaled(offset),
         // 恒等比の腕も**基準から引き直す**（本番と同じ写し）。
         OffsetRescale::Unchanged => {
@@ -262,7 +269,11 @@ fn the_first_observation_anchors_without_moving_the_value_at_any_restore_dpi() {
 
             assert_eq!(
                 verdict,
-                OffsetRescale::Anchored { base_dpi: dpi(d) },
+                OffsetRescale::Anchored {
+                    base_dpi: dpi(d),
+                    offset: SAVED,
+                    saturated: false,
+                },
                 "{anchor:?}/{d}: 未係留の基準は観測した表示 DPI を逐語で採る"
             );
             assert_eq!(
@@ -275,6 +286,7 @@ fn the_first_observation_anchors_without_moving_the_value_at_any_restore_dpi() {
                 OffsetBase {
                     offset: SAVED,
                     dpi: Some(dpi(d)),
+                    zoom: DisplayZoom::FULL,
                 },
                 "{anchor:?}/{d}: ⑵ の基準は値そのままで表示 DPI だけが刻まれる"
             );
@@ -293,9 +305,10 @@ fn converting_the_saved_value_at_restore_would_move_it() {
         let converted_base = OffsetBase {
             offset: SAVED,
             dpi: Some(MEASURE_DPI),
+            zoom: DisplayZoom::FULL,
         };
         assert_eq!(
-            rescale_follow_offset(converted_base, dpi(d)),
+            rescale_follow_offset(&converted_base, dpi(d), DisplayZoom::FULL),
             OffsetRescale::Rescaled {
                 offset: expected,
                 saturated: false,
@@ -340,7 +353,9 @@ fn restore_then_anchor_then_follow_runs_as_three_distinct_stages() {
     assert_eq!(
         anchored,
         OffsetRescale::Anchored {
-            base_dpi: dpi(STAGE_ANCHOR_DPI)
+            base_dpi: dpi(STAGE_ANCHOR_DPI),
+            offset: SAVED,
+            saturated: false,
         },
         "⑵ の腕は係留である（追随ではない）"
     );
@@ -354,6 +369,7 @@ fn restore_then_anchor_then_follow_runs_as_three_distinct_stages() {
         OffsetBase {
             offset: SAVED,
             dpi: Some(dpi(STAGE_ANCHOR_DPI)),
+            zoom: DisplayZoom::FULL,
         },
         "⑵ 係留後の基準は「保存値 @ その時の表示 DPI」"
     );
@@ -382,6 +398,7 @@ fn restore_then_anchor_then_follow_runs_as_three_distinct_stages() {
         OffsetBase {
             offset: SAVED,
             dpi: Some(dpi(STAGE_ANCHOR_DPI)),
+            zoom: DisplayZoom::FULL,
         },
         "⑶ は基準対を動かさない（出力を入力へ戻さない＝往復無誤差の前提）"
     );
@@ -399,7 +416,9 @@ fn the_follow_never_precedes_the_anchoring() {
     assert_eq!(
         first,
         OffsetRescale::Anchored {
-            base_dpi: dpi(STAGE_NEXT_DPI)
+            base_dpi: dpi(STAGE_NEXT_DPI),
+            offset: SAVED,
+            saturated: false,
         },
         "未係留の基準は、表示 DPI が保存側と違っても、まず係留される"
     );

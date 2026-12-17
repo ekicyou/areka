@@ -34,9 +34,9 @@ fn an_on_timer_counts_each_phase() {
 fn the_window_closes_after_one_second_with_the_sums() {
     let t0 = Instant::now();
     let mut window = FrameCostWindow::default();
-    let mut one = [0u64; 21];
+    let mut one = [0u64; 22];
     one[0] = 3_000;
-    one[18] = 40_000;
+    one[19] = 40_000;
 
     assert!(window.record(t0, &one).is_none());
     assert!(
@@ -66,14 +66,14 @@ fn the_window_closes_after_one_second_with_the_sums() {
 /// 1 µs に満たない相も ns の和で積もり、窓の行に出る。
 #[test]
 fn sub_microsecond_phases_add_up_in_the_window() {
-    let line = format_window_line(1000, 120, &[400; 21]);
+    let line = format_window_line(1000, 120, &[400; 22]);
     let f = fields(&line);
     assert!(f.contains(&("text_advance_us", "0")), "{line}");
     assert!(f.contains(&("total_us", "8")), "{line}");
     let mut window = FrameCostWindow::default();
     let t0 = Instant::now();
-    let mut one = [0u64; 21];
-    one[6] = 400;
+    let mut one = [0u64; 22];
+    one[7] = 400;
     for i in 0..10 {
         let _ = window.record(t0 + Duration::from_millis(i), &one);
     }
@@ -86,7 +86,7 @@ fn sub_microsecond_phases_add_up_in_the_window() {
 /// 行は `[frame_cost]` で始まり、相のフィールドは実行順に 1 度ずつ出る。
 #[test]
 fn the_line_names_every_phase_once_in_order() {
-    let line = format_window_line(1000, 1, &[1_000; 21]);
+    let line = format_window_line(1000, 1, &[1_000; 22]);
     assert!(line.starts_with("[frame_cost] kind=window "), "{line}");
     let names: Vec<&str> = fields(&line).into_iter().map(|(k, _)| k).collect();
     let mut seen = std::collections::HashSet::new();
@@ -112,4 +112,52 @@ fn run_seat_phases_laps_once_per_phase() {
     let body = &body[..end];
     assert_eq!(body.matches("laps.lap();").count(), PHASE_NAMES.len());
     assert!(index_of(body, "phase_cost::finish(&laps)") > body.rfind("laps.lap();").unwrap());
+}
+
+/// 名前の並びが `run_seat_phases` の相の呼び出しの順と合い、相と相の間で区間を 1 つずつ閉じる。
+#[test]
+fn phase_names_follow_the_order_of_run_seat_phases() {
+    const CALLS: [(&str, &str); 22] = [
+        ("text_advance", "run_text_advance_phase("),
+        ("attach", "run_attach_phase("),
+        ("scope_add", "run_scope_add_phase("),
+        ("device_refresh", "refresh_after_device_change("),
+        ("dpi", "run_dpi_phase("),
+        ("display_scaling", "run_display_scaling_phase("),
+        ("work_area_resnap", "resnap_for_work_area_change("),
+        ("drain", "run_drain_phase("),
+        ("switch", "run_switch_phase("),
+        ("balloon_visibility", "run_balloon_visibility_phase("),
+        ("reconcile_sizes", "reconcile_reported_sizes("),
+        ("zorder_drain", "run_zorder_drain_phase("),
+        ("window_state", "run_window_state_phase("),
+        ("resnap_shell", "resnap_shell_targets("),
+        ("move_drain", "run_move_drain_phase("),
+        ("move_shift", "run_move_shift_phase("),
+        ("finalize_chain", "finalize_chain_once("),
+        ("realign_chain", "realign_chain_once("),
+        ("text_scale", "run_text_scale_phase("),
+        ("text", "run_text_phase("),
+        ("status_report", "run_status_report_phase("),
+        ("scale_notice", "run_scale_notice_phase("),
+    ];
+    assert_eq!(
+        PHASE_NAMES.to_vec(),
+        CALLS.iter().map(|(name, _)| *name).collect::<Vec<_>>()
+    );
+    let code = code_only(include_str!("../frame.rs"));
+    let start = index_of(&code, "fn run_seat_phases(");
+    let body = &code[start..];
+    let body = &body[..index_of(body, "\n}\n")];
+    let mut rest = body;
+    for (name, call) in CALLS {
+        let at = index_of(rest, call);
+        assert_eq!(
+            rest[..at].matches("laps.lap();").count(),
+            usize::from(name != "text_advance"),
+            "{name} の前で区間がちょうど 1 つ閉じていない"
+        );
+        rest = &rest[at..];
+    }
+    assert_eq!(rest.matches("laps.lap();").count(), 1);
 }

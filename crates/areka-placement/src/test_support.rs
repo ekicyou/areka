@@ -125,7 +125,7 @@ pub fn spawn_first_seat_windows(
     spawn_ghost_windows(world, seat, placements, titles)
 }
 
-/// テストの World に最初の席を据えて返す（一度でも席を振った World では最初の識別子を返すだけ）。
+/// テストの World に最初の席を既定の表示倍率の設定つきで据えて返す（一度でも席を振った World では最初の識別子を返すだけ）。
 pub fn ensure_first_seat(world: &mut World) -> GhostSeatId {
     if !world
         .get_resource::<GhostSeatIndex>()
@@ -135,7 +135,10 @@ pub fn ensure_first_seat(world: &mut World) -> GhostSeatId {
             name: String::new(),
             sakura_name: String::new(),
         };
-        GhostSeatIndex::allocate(world, names);
+        let (_, entity) = GhostSeatIndex::allocate(world, names);
+        world
+            .entity_mut(entity)
+            .insert(crate::display_scaling::DisplayScaling::default());
     }
     GhostSeatId::FIRST
 }

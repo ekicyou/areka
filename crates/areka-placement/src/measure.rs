@@ -37,6 +37,7 @@
 //! （動く絵を 1 枚目だけで読む [`first_frame::FirstFrameDecoder`] で包む・数える読み手の
 //! 差し込み口）→ [`measure_baked`]（受けた読み手で焼いて測る）の 3 段で渡る。
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use areka_emo_atlas::{AtlasTable, ElementDecoder, WicDecoderArm};
@@ -45,10 +46,12 @@ use areka_emo_present::balloon::{
     BalloonDeclarations, ResolvedFace, build_balloon_target_from_faces_quiet,
     load_balloon_declarations_quiet, resolve_balloon_faces_quiet,
 };
+use areka_emo_present::presenter::NativeExtent;
 use areka_emo_present::shell_target::load_shell_target_quiet;
 use tracing::{error, warn};
 
 use super::descript_window_keys::DefaultSurfaces;
+use super::display_scaling::StandardSizes;
 use super::resolver::{ScopeInput, SizePx};
 use crate::error::PlacementError;
 
@@ -64,9 +67,11 @@ mod first_frame;
 pub struct MeasuredSizes {
     /// スコープごとの採寸入力（`scope_ids` と同順。採寸で外したスコープは含まない）。
     pub scopes: Vec<ScopeInput>,
+    /// スコープごとの倍率を掛ける前の大きさ（`scopes` と同じスコープだけ）。
+    pub natives: BTreeMap<usize, StandardSizes>,
 }
 
-/// 採寸時の表示スケール（配置の準備が構築する: primary モニタ DPI ÷ 各 author_dpi）。
+/// 1 スコープの採寸時の表示スケール（[`crate::scope_scaling`] が作る）。
 ///
 /// シェル（キャラ surface）とバルーンは作者基準 DPI（`seriko.dpi`／`dpi`）が別々に
 /// 宣言され得るため、k も別軸で持つ。
@@ -128,11 +133,11 @@ impl SizeKind {
 /// # 2 段構成
 ///
 /// 1. native 採寸 [`measure_native_scope_sizes`]（per-scope ループで [`ScopeInput`] を組む）
-/// 2. k 適用 [`apply_scaling`]（`scaled_extent` 経由で char=`scaling.shell`・
-///    balloon=`scaling.balloon` を各 `ScopeInput` へ個別に写像）
+/// 2. k 適用（そのスコープの `scaling(scope)` を `scaled_extent` 経由で char=`shell`・
+///    balloon=`balloon` として各 `ScopeInput` へ個別に写像）。掛ける前の大きさは `natives` に残す
 ///
 /// `balloon_size` は scope 別値。`MeasureScaling::IDENTITY`
-/// 指定時は `ScaleRatio::scale_len` が素通しなので native 採寸の出力と厳密に同一になる。
+/// を返す `scaling` では `ScaleRatio::scale_len` が素通しなので native 採寸の出力と厳密に同一になる。
 ///
 /// 失敗の scope 帰属は native 段・k 適用段のいずれでも実スコープ番号で一貫する。
 pub fn measure_scope_sizes(
@@ -140,15 +145,47 @@ pub fn measure_scope_sizes(
     balloon_root: &Path,
     scope_ids: &[usize],
     default_surfaces: &DefaultSurfaces,
-    scaling: &MeasureScaling,
+    scaling: &dyn Fn(usize) -> MeasureScaling,
 ) -> Result<MeasuredSizes, PlacementError> {
-    let natives = measure_native_scope_sizes(shell_dir, balloon_root, scope_ids, default_surfaces)?;
-    let scopes = keep_measured(
-        natives
-            .into_iter()
-            .map(|input| scale_scope_input(input, scaling)),
-    )?;
-    Ok(MeasuredSizes { scopes })
+    let measured =
+        measure_native_scope_sizes(shell_dir, balloon_root, scope_ids, default_surfaces)?;
+    let mut natives = BTreeMap::new();
+    let scopes = keep_measured(measured.into_iter().map(|input| {
+        let scaled = scale_scope_input(input, &scaling(input.scope))?;
+        natives.insert(input.scope, standard_sizes(input));
+        Ok(scaled)
+    }))?;
+    Ok(MeasuredSizes { scopes, natives })
+}
+
+/// 採寸した元の大きさ（`compose_size` が正の値だけを返す）。
+pub(crate) fn standard_sizes(input: ScopeInput) -> StandardSizes {
+    StandardSizes {
+        char: native_extent(input.char_size),
+        balloon: native_extent(input.balloon_size),
+    }
+}
+
+fn native_extent(size: SizePx) -> NativeExtent {
+    NativeExtent {
+        w: size.w.unsigned_abs(),
+        h: size.h.unsigned_abs(),
+    }
+}
+
+/// 組んだシェルの面の表から、起動と同じ面（既定の面の候補のうちシェルに在る最初の面）の元の大きさを測る。
+pub fn measure_char_native(
+    scope: usize,
+    shell: (&EmoWorld, &AtlasTable),
+    default_surfaces: &DefaultSurfaces,
+) -> Result<NativeExtent, String> {
+    let surface_id = initial_surface_of(shell.0, default_surfaces, scope);
+    compose_size(&mut Composer::new(), shell.0, shell.1, surface_id).map(native_extent)
+}
+
+/// 組んだバルーンの面の表から、起動と同じ面 0 の元の大きさを測る。
+pub fn measure_balloon_native(balloon: (&EmoWorld, &AtlasTable)) -> Result<NativeExtent, String> {
+    compose_size(&mut Composer::new(), balloon.0, balloon.1, 0).map(native_extent)
 }
 
 /// 採寸の失敗をスコープに閉じて外せる最初のスコープ番号（0・1 の失敗は採寸全体の失敗）。
@@ -186,14 +223,13 @@ fn keep_measured(
 ///
 /// キャラクターの面は `default_surfaces` の候補の並びからシェルに在る最初の面で測り、合成に
 /// 失敗したらスコープ 0 の既定の面の大きさで代える（起動と同じ）。バルーンは面 0 で測る。
-/// `scaling` の k を掛けた物理 px を返す。スコープ 2 以降の失敗は記録せずに `Err` を返す
-/// （記録は呼び手が 1 件残す）。
+/// 倍率を掛ける前の元の大きさを返す（倍率は窓を作る時に席の今の値で掛ける）。スコープ 2 以降の失敗は
+/// 記録せずに `Err` を返す（記録は呼び手が 1 件残す）。
 pub fn measure_scope_in_tables(
     scope: usize,
     shell: (&EmoWorld, &AtlasTable),
     balloon: (&EmoWorld, &AtlasTable),
     default_surfaces: &DefaultSurfaces,
-    scaling: &MeasureScaling,
 ) -> Result<ScopeInput, PlacementError> {
     let (shell_world, shell_atlas) = shell;
     let mut composer = Composer::new();
@@ -218,14 +254,11 @@ pub fn measure_scope_in_tables(
             reason: format!("{}{reason}", SizeKind::Balloon.reason_prefix()),
         }
     })?;
-    scale_scope_input(
-        ScopeInput {
-            scope,
-            char_size,
-            balloon_size,
-        },
-        scaling,
-    )
+    Ok(ScopeInput {
+        scope,
+        char_size,
+        balloon_size,
+    })
 }
 
 /// 候補の並びのうちシェルに在る最初の面。どれも無ければ組み込みの面で合成し、
@@ -385,7 +418,7 @@ fn apply_scaling(
 ///
 /// 2 軸は独立で、一方の k が他方へ漏れない（shell/balloon の author_dpi は
 /// 別々に宣言され得る）。`scope` は入力の転記。
-fn scale_scope_input(
+pub(crate) fn scale_scope_input(
     input: ScopeInput,
     scaling: &MeasureScaling,
 ) -> Result<ScopeInput, PlacementError> {

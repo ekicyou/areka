@@ -703,3 +703,75 @@ fn char_drag_end_with_sentinel_size_persists_top_left_x() {
     );
     rig.close();
 }
+
+/// バルーンのドラッグの終わりは、ずれの縦横と同じ束に、席の表示倍率（合計の上限で下げる前の％）を書く。
+#[test]
+fn on_balloon_drag_end_persists_the_seat_zoom_with_the_offset() {
+    use areka_emo_present::DisplayZoom;
+    use areka_sylphya::{Axis, PersistKey};
+
+    use super::on_balloon_drag_end;
+    use crate::display_scaling::DisplayScaling;
+    use crate::seat::{GhostSeatId, GhostSeatIndex};
+    use crate::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
+
+    let rig = SylphyaRig::fake();
+    let mut world = World::new();
+    rig.wire(&mut world);
+    let seat = crate::test_support::ensure_first_seat(&mut world);
+    let seat_entity = world.resource::<GhostSeatIndex>().entity(seat).unwrap();
+    world.entity_mut(seat_entity).insert(DisplayScaling {
+        shell: DisplayZoom::new(400).expect("範囲の内の％"),
+        ..DisplayScaling::default()
+    });
+
+    let balloon = world
+        .spawn((
+            fake_handle(0x2000),
+            window_pos_at(1071, 708),
+            BalloonWindowMarker { scope: 1 },
+            GhostWindowMarker {
+                seat: GhostSeatId::FIRST,
+            },
+        ))
+        .id();
+    world.spawn((
+        fake_handle(0x1000),
+        window_pos_sized(1483, 733, 434, 687),
+        Anchored(Anchor::Bottom),
+        BalloonFollow::new(balloon, OffsetBase::unpinned(PointPx { x: 1, y: 2 })),
+        CharWindowMarker { scope: 1 },
+        GhostWindowMarker {
+            seat: GhostSeatId::FIRST,
+        },
+    ));
+
+    let ev = Phase::Bubble(drag_end_event_at(balloon, (0, 0)));
+    assert!(!on_balloon_drag_end(&mut world, balloon, balloon, &ev));
+
+    let loaded = rig.saved();
+    for (key, value) in [
+        (
+            PersistKey::BalloonOffset {
+                scope: 1,
+                axis: Axis::X,
+            },
+            "-412",
+        ),
+        (
+            PersistKey::BalloonOffset {
+                scope: 1,
+                axis: Axis::Y,
+            },
+            "-25",
+        ),
+        (PersistKey::BalloonOffsetZoom { scope: 1 }, "400"),
+    ] {
+        assert!(
+            loaded.contains(&(key, value.to_string())),
+            "{key:?}={value} が記憶に無い: {loaded:?}"
+        );
+    }
+    assert_eq!(rig.commit_count(), 1, "1 つの束で書く");
+    rig.close();
+}

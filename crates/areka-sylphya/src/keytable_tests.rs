@@ -16,6 +16,9 @@ const FIXED_WRITER_NAMES: &[&str] = &[
     "areka.last.running",
     "areka.baseware.roots",
     "areka.ghost_swap.mode",
+    "areka.scaling.shell",
+    "areka.scaling.balloonsync",
+    "areka.balloon.offset.scope(0).scaling",
     "currentghost.scope(0).scaling",
     "currentghost.balloon.scope(1).scaling",
     "currentghost.scope(0).currentmonitor.dpi",
@@ -35,6 +38,9 @@ fn every_persist_key() -> Vec<PersistKey> {
         | PersistKey::LastRunning
         | PersistKey::BasewareRoots
         | PersistKey::GhostSwapMode
+        | PersistKey::DisplayZoom
+        | PersistKey::BalloonSync
+        | PersistKey::BalloonOffsetZoom { .. }
         | PersistKey::WindowAdjacent { .. } => key,
     };
     let mut keys = Vec::new();
@@ -44,6 +50,7 @@ fn every_persist_key() -> Vec<PersistKey> {
             keys.push(witness(PersistKey::BalloonOffset { scope, axis }));
         }
         keys.push(witness(PersistKey::WindowAdjacent { scope }));
+        keys.push(witness(PersistKey::BalloonOffsetZoom { scope }));
     }
     keys.extend(
         [
@@ -55,6 +62,8 @@ fn every_persist_key() -> Vec<PersistKey> {
             PersistKey::LastRunning,
             PersistKey::BasewareRoots,
             PersistKey::GhostSwapMode,
+            PersistKey::DisplayZoom,
+            PersistKey::BalloonSync,
         ]
         .map(witness),
     );
@@ -67,14 +76,14 @@ fn production_table_validates() {
 }
 
 #[test]
-fn production_table_has_16_file_rows_and_4_fast_rows() {
+fn production_table_has_19_file_rows_and_4_fast_rows() {
     let shapes = |home| {
         KEY_TABLE
             .iter()
             .filter(|r| matches!(r.matches, KeyMatch::Shape(_)) && r.home == Some(home))
             .count()
     };
-    assert_eq!(shapes(Home::File), 16);
+    assert_eq!(shapes(Home::File), 19);
     assert_eq!(shapes(Home::Fast), 4);
 }
 
@@ -112,7 +121,12 @@ fn every_persist_key_canonical_name_hits_a_file_row() {
             ByName::Refused(Refusal::FixedWriterOnly),
             "{name}"
         );
-        assert_eq!(row.default, None, "{name}");
+        let default = match key {
+            PersistKey::DisplayZoom => Some("100"),
+            PersistKey::BalloonSync => Some("true"),
+            _ => None,
+        };
+        assert_eq!(row.default, default, "{name}");
     }
 }
 
@@ -260,7 +274,7 @@ fn injected_table_with_an_added_row_resolves_it() {
 }
 
 #[test]
-fn classify_set_answers_not_settable_for_the_16_fixed_writer_names() {
+fn classify_set_answers_not_settable_for_the_fixed_writer_names() {
     for name in FIXED_WRITER_NAMES {
         assert_eq!(classify_set(name), SetClass::NotSettable, "{name}");
         assert_eq!(

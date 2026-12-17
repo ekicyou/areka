@@ -4,17 +4,19 @@
 //! `OnShellScaling`／`OnBalloonScaling` を送る。判断は純粋な計画 [`plan_scale_notices`] にだけ置き、
 //! 書き込みと送出の殻は計画をそのまま実行する。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::mpsc::Sender;
 
-use areka_emo_present::{AppliedScale, ScaleChange};
+use areka_emo_present::{AppliedScale, DisplayZoom, ScaleChange, TargetId};
 use areka_kanade::{KanadeMsg, ShioriMethod};
+use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
 
 use super::RuntimeWiring;
+use super::display_scaling::note_capped;
 use crate::scope_scale::{percent_text, scaling_text};
 use crate::session_hooks::SessionHooks;
 use crate::target_map::{TargetWindow, target_scope};
@@ -32,6 +34,7 @@ pub(super) fn run_scale_notice_phase(wiring: &mut RuntimeWiring, seat: GhostSeat
     if changes.is_empty() {
         return;
     }
+    note_scale_caps(&mut wiring.capped, seat, world, &changes);
     let plan = plan_scale_notices(&changes);
     for &(scope, window, value) in &plan.writes {
         wiring.scope_scale.set(scope, window, value);
@@ -50,6 +53,30 @@ pub(super) fn run_scale_notice_phase(wiring: &mut RuntimeWiring, seat: GhostSeat
         return;
     }
     raise_scale_events(world, seat, plan.events);
+}
+
+/// 記録の窓について、合計の上限で下げ始めたかを記録する（起動のときから下げている窓もここで拾う）。
+pub(super) fn note_scale_caps(
+    capped: &mut HashSet<TargetId>,
+    seat: GhostSeatId,
+    world: &World,
+    changes: &[ScaleChange],
+) {
+    let scaling = seat_display_scaling(world, seat);
+    let shown: Vec<(TargetId, DisplayZoom, u32)> = changes
+        .iter()
+        .filter_map(|change| {
+            let dpi = u32::from(change.after.dpi_x?);
+            let (scope, window) = target_scope(change.target);
+            let zooms = scaling.zooms(scope);
+            let zoom = match window {
+                TargetWindow::Shell => zooms.shell,
+                TargetWindow::Balloon => zooms.balloon,
+            };
+            Some((change.target, zoom, dpi))
+        })
+        .collect();
+    note_capped(capped, seat, world, &shown);
 }
 
 fn raise_scale_events(world: &World, seat: GhostSeatId, events: Vec<ScaleEvent>) {

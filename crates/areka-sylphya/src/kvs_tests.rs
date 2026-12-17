@@ -114,3 +114,29 @@ fn a_failed_file_write_carries_the_typed_keys_of_the_canonical_names() {
         "型つきの鍵の無い名前は載らない"
     );
 }
+
+#[test]
+fn the_display_zoom_keys_answer_their_defaults_until_a_fixed_writer_writes_them() {
+    const SHELL: &str = "areka.scaling.shell";
+    const SYNC: &str = "areka.scaling.balloonsync";
+    const OFFSET: &str = "areka.balloon.offset.scope(0).scaling";
+    let mem = MemBackend::new();
+    let kvs = open(&mem);
+
+    assert_eq!(kvs.get(SHELL).as_deref(), Some("100"));
+    assert_eq!(kvs.get(SYNC).as_deref(), Some("true"));
+    assert_eq!(kvs.get(OFFSET), None);
+
+    for value in ["abc", "0100"] {
+        assert_eq!(
+            kvs.put(
+                PersistScope::Ghost,
+                &[(SHELL, value), (SYNC, value), (OFFSET, value)]
+            ),
+            WriteOutcome::Written
+        );
+        for key in [SHELL, SYNC, OFFSET] {
+            assert_eq!(kvs.get(key).as_deref(), Some(value), "{key}");
+        }
+    }
+}

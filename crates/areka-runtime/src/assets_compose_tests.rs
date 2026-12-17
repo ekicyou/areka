@@ -88,7 +88,10 @@ fn switched_modes(ghost_root: &Path, boot: ComposeMode) -> (Vec<ComposeMode>, Ve
         scopes: vec![0, 1],
     })
     .expect("バルーンの切り替えの資産づくりは成功する");
-    let SwapBuilt::Balloon { assets: balloon } = balloon else {
+    let SwapBuilt::Balloon {
+        assets: balloon, ..
+    } = balloon
+    else {
         panic!("バルーンの依頼にはバルーンの結果が返る");
     };
     (

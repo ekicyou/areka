@@ -7,7 +7,7 @@
 //! の doc が「スクリプトの明示操作ゆえ遷移ガードは適用しない」と述べる）。
 //!
 //! 2 種類の証拠を置く。
-//! ⑴ 経路語ごとの分類（13 語＋route 無し）を純関数に対して総当たりで確かめる。
+//! ⑴ 経路語ごとの分類（14 語＋route 無し）を純関数に対して総当たりで確かめる。
 //! ⑵ 本物の書込口を通して、免除側は鳴らず・鳴る側は落ちることを実行で示す。
 //! ⑵ の対は同じ土台・同じ札で組み、変えるのは経路語 1 点だけ。
 
@@ -21,8 +21,9 @@ use super::test_support::{
 };
 use super::window_move::deferral_covers_route;
 use super::{
-    Anchored, DpiSyncHold, PlacementRoute, move_window_to, move_window_with_route, on_char_drag,
-    resize_window_keep_position,
+    Anchored, BalloonFollowTrigger, DpiSyncHold, PlacementRoute, move_window_to,
+    move_window_with_route, on_char_drag, resize_window_keep_position,
+    route_applies_visibility_guard,
 };
 use crate::resolver::{Anchor, SizePx};
 use log_capture_kit::{CapturedEvent, capture};
@@ -61,15 +62,16 @@ fn drop_queued_writes() {
 }
 
 // -------------------------------------------------------------------------
-// ⑴ 経路語ごとの分類（13 語＋route 無しを 1 つも落とさない）
+// ⑴ 経路語ごとの分類（14 語＋route 無しを 1 つも落とさない）
 // -------------------------------------------------------------------------
 
 /// 各経路語について「監視が鳴るか」をテスト側にも独立に書き下し、本番の網羅 match と突き合わせる（二重記帳）。
-const EXPECTED: [(PlacementRoute, bool); 13] = [
+const EXPECTED: [(PlacementRoute, bool); 14] = [
     // 見送りが覆う経路（鳴る）
     (PlacementRoute::AnchorChange, true),
     (PlacementRoute::Resnap, true),
     (PlacementRoute::DpiReproject, true),
+    (PlacementRoute::DisplayScaleChange, true),
     (PlacementRoute::KeepPositionResize, true),
     (PlacementRoute::ReportedSizeReconcile, true),
     (PlacementRoute::WorkAreaResnap, true),
@@ -83,7 +85,7 @@ const EXPECTED: [(PlacementRoute, bool); 13] = [
     (PlacementRoute::BalloonLimitRelease, false),
 ];
 
-/// 13 語すべてが分類され、期待と一致する（語の取りこぼしが無い）。
+/// 14 語すべてが分類され、期待と一致する（語の取りこぼしが無い）。
 #[test]
 fn every_placement_route_is_classified_for_the_hold_watch() {
     assert_eq!(
@@ -103,6 +105,26 @@ fn every_placement_route_is_classified_for_the_hold_watch() {
             "{route} の分類が期待と食い違う"
         );
     }
+}
+
+/// 表示倍率の変わりは、経路を分ける判断のどれでも DPI の変わりと同じ答えになる。
+#[test]
+fn display_scale_change_is_judged_like_dpi_reproject() {
+    let dpi = PlacementRoute::DpiReproject;
+    let zoom = PlacementRoute::DisplayScaleChange;
+    assert_eq!(
+        deferral_covers_route(Some(zoom)),
+        deferral_covers_route(Some(dpi))
+    );
+    assert_eq!(zoom.is_system_reanchor(), dpi.is_system_reanchor());
+    assert_eq!(
+        route_applies_visibility_guard(zoom),
+        route_applies_visibility_guard(dpi)
+    );
+    assert_eq!(
+        BalloonFollowTrigger::Placement(zoom).applies_visibility_guard(),
+        BalloonFollowTrigger::Placement(dpi).applies_visibility_guard()
+    );
 }
 
 /// route を名乗らない書込（＝ドラッグ経路のキャラ窓書込）は鳴らない。

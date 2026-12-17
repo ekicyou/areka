@@ -3,6 +3,7 @@ use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 
 use super::*;
 use crate::config::{BalloonSide, BalloonXMode, PlacementConfig, ScopeConfig};
+use crate::measure::MeasureScaling;
 use crate::shared_test_support::{cfg_of, k};
 
 fn abs(x: i32, y: i32) -> ScriptOffset {
@@ -46,7 +47,11 @@ fn merged(
         ),
     )]
     .into();
-    crate::scale_then_merge(&mut cfg, &wps, &[0], k_shell, ScaleRatio::ONE);
+    let scaling = crate::measure::MeasureScaling {
+        shell: k_shell,
+        balloon: ScaleRatio::ONE,
+    };
+    crate::scale_then_merge(&mut cfg, &wps, &[0], &|_| scaling);
     cfg
 }
 
@@ -133,11 +138,11 @@ fn align_before_merge_is_overwritten_after_is_not() {
 
     let mut before = cfg_of(vec![(0, ScopeConfig::default())]);
     overlay_align(before.scopes.get_mut(&0).unwrap(), &ScriptAlign::Left);
-    crate::scale_then_merge(&mut before, &wps, &[0], ScaleRatio::ONE, ScaleRatio::ONE);
+    crate::scale_then_merge(&mut before, &wps, &[0], &|_| MeasureScaling::IDENTITY);
     assert_eq!(before.scopes[&0].balloon_x_mode, BalloonXMode::CenterTop);
 
     let mut after = cfg_of(vec![(0, ScopeConfig::default())]);
-    crate::scale_then_merge(&mut after, &wps, &[0], ScaleRatio::ONE, ScaleRatio::ONE);
+    crate::scale_then_merge(&mut after, &wps, &[0], &|_| MeasureScaling::IDENTITY);
     assert_eq!(after.scopes[&0].balloon_x_mode, BalloonXMode::CenterTop);
     overlay_align(after.scopes.get_mut(&0).unwrap(), &ScriptAlign::Left);
     assert_eq!(after.scopes[&0].balloon_x_mode, BalloonXMode::Side);

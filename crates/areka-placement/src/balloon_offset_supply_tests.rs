@@ -122,6 +122,41 @@ fn unknown_scope_does_not_create_a_scope_entry() {
     assert_eq!(cfg.scopes[&0].balloon_offset, Some((10, 10)));
 }
 
+/// 片方のスコープだけ連動の強制が在るとき、作者のずれはそのスコープのキャラクターの窓の倍率、
+/// `windowposition` はそのスコープのバルーンの倍率で換算される。
+#[test]
+fn per_scope_scaling_converts_offset_and_windowposition_with_each_scope_zooms() {
+    use crate::descript_window_keys::read_balloon_syncscale;
+    use crate::display_scaling::DisplayScaling;
+    use crate::test_support::kv;
+    use areka_emo_present::DisplayZoom;
+    use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
+
+    let seat = DisplayScaling {
+        shell: DisplayZoom::new(200).expect("範囲の内の％"),
+        balloon_sync: false,
+        forced: read_balloon_syncscale(&kv(&[]), &kv(&[("kero.balloon.syncscale", "true")])),
+    };
+    let scaling = |scope: usize| scope_scaling(96, AuthorDpi::DEFAULT, seat.zooms(scope as u32));
+    let offset = ScopeConfig {
+        balloon_offset: Some((10, 20)),
+        ..ScopeConfig::default()
+    };
+    let mut cfg = cfg_of(vec![(0, offset.clone()), (1, offset)]);
+    let wp = (
+        WindowPosition::new(None, Some(7)),
+        WindowPositionRaw::new(None, None),
+    );
+    let wps = [(0, wp.clone()), (1, wp)].into();
+
+    scale_then_merge(&mut cfg, &wps, &[0, 1], &scaling);
+
+    // scope 0: ずれ (10,20)×2 に windowposition 7×1 を足す。
+    assert_eq!(cfg.scopes[&0].balloon_offset, Some((20, 47)));
+    // scope 1: ずれ (10,20)×2 に windowposition 7×2 を足す。
+    assert_eq!(cfg.scopes[&1].balloon_offset, Some((20, 54)));
+}
+
 // -------------------------------------------------------------------------
 // 4. 飽和
 // -------------------------------------------------------------------------

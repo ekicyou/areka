@@ -33,6 +33,9 @@ fn all_families() -> Vec<PersistKey> {
         PersistKey::BasewareRoots,
         PersistKey::GhostSwapMode,
         PersistKey::WindowAdjacent { scope: 1 },
+        PersistKey::DisplayZoom,
+        PersistKey::BalloonSync,
+        PersistKey::BalloonOffsetZoom { scope: 1 },
     ]
 }
 
@@ -79,6 +82,9 @@ fn canonical_key_exact_strings() {
         "areka.baseware.roots",
         "areka.ghost_swap.mode",
         "areka.window.scope(1).adjacent",
+        "areka.scaling.shell",
+        "areka.scaling.balloonsync",
+        "areka.balloon.offset.scope(1).scaling",
     ];
     let names: Vec<String> = all_families()
         .into_iter()
@@ -101,6 +107,9 @@ fn canonical_name_turns_back_into_the_typed_key() {
         "areka.window.scope(1).z",
         "areka.window.scope(x).x",
         "areka.balloon.offset.scope(1).adjacent",
+        "areka.balloon.offset.scope(01).scaling",
+        "areka.scaling.shell.x",
+        "areka.scaling.balloon",
         "areka.boot.count.x",
         "areka.window.scope(4294967296).x",
         "free.key",
