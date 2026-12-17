@@ -242,7 +242,7 @@
   - _Dispatch: mechanical — 書く中身を設計と要件が決めている_
   - _Requirements: 9.4, 9.6_
 
-- [ ] 7.2 実機で大きさの変わりを確かめる
+- [x] 7.2 実機で大きさの変わりを確かめる
   - 排他テストの机を取り、実の emo2 を DPI が 96 でない画面で起こす。MCP で 100% → 150% → 100% と変え、150% のまま起動し直し、窓の大きさ・立つ位置・バルーンの位置と文字・なでた所の名前・`scaling` の値・2 つのイベントを、記録と画面の写しで確かめる
   - 連携を切ってシェルだけが変わること、バルーンをドラッグした後の変わりと次の起動の位置、値の上限に近い大きい絵で落ちずに値を下げると戻ることを確かめる
   - 見つけた食い違いは直してから確かめ直す。DPI が 96 でない画面が無いときは、そこで止めて開発者に頼む
@@ -276,4 +276,4 @@
 - 4.6 の時点: `TickWaker` や `waking_channel` を新しく使う本番ファイルは、`crates/areka/src/tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` に 1 行足す（足さないと `-p areka --bin areka` が赤）。crate のテストだけでは気づかない。
 - 6.1: 起動と変えた席を比べる組み立ては `frame_display_scaling_boot_test_support.rs`（`boot`・`change_zoom`・`swap_shell`・`swap_balloon`・`assert_same_looks`）。差し替えは `finish_*` を呼ばず、World への効果を本番の関数で同じ順に再現している。6.2〜6.4 はこれを使う。
 - 6.2: 縮むバルーンが、キャラクターの追従の書きで縮む前の大きさのまま画面の端へ寄せられて残る穴があった（表示倍率の相と DPI の相の両方）。共通の段 `rescale_windows` のバルーンの腕で、縮んだら `areka_placement::follow::refollow_balloon` で付け直す形で直した。DPI の相の窓の並びは archetype 次第で、ドラッグした組はバルーンが先に来るので穴が隠れる。
-- 7.2 の 1 回目（12-17）: 192 DPI の主画面で、100→150→100・150 の記憶での起動・連携の切・400 の上限は要件どおり（measurements.md）。画面の写しと SendInput が lasterr=5 で断られた（デスクトップがロック中）ため、なでた所の名前（6.7）・バルーンのドラッグの後の変わりと次の起動（6.5）・実の画面の写しが未測定。ロックを解いた机で約 10 分の走り直しが要る。表示倍率の記憶はゴーストの `ghost\master\profile\areka` に住む（`AREKA_PROFILE_DIR` ではない）。
+- 7.2（12-17）: 192 DPI の主画面で run1〜run5。run1〜run3 はデスクトップのロック中で MCP だけ、run4〜run5 はロックを解いて `tools/mouse-input.ps1` の操作と画面の写しまで確かめ、食い違いは無かった（measurements.md）。表示倍率の記憶はゴーストの `ghost\master\profile\areka` に住む（`AREKA_PROFILE_DIR` ではない）。ロック中の机では画面の写しと SendInput が lasterr=5 で断られる。
