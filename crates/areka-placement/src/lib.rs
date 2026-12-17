@@ -388,7 +388,7 @@ fn build_measure_scaling(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> (Me
 /// 1 スコープの描く倍率の組（起動の採寸・後から足す窓・位置の解き直しの共通の口）。
 ///
 /// 軸ごとに自分の作者基準 DPI と表示倍率で [`derive_scale`] を呼ぶ（shell の値を balloon へ漏らさない）。
-/// `window_dpi` は 0 でない DPI（主モニタの DPI の縮退は [`measure_dpi`] が持つ）。
+/// `window_dpi` は 0 でない DPI（主モニタの DPI の縮退は `measure_dpi` が持つ）。
 pub fn scope_scaling(window_dpi: u32, author: AuthorDpi, zooms: ScopeZooms) -> MeasureScaling {
     let dpi = u16::try_from(window_dpi).unwrap_or(u16::MAX);
     let axis =
@@ -400,7 +400,7 @@ pub fn scope_scaling(window_dpi: u32, author: AuthorDpi, zooms: ScopeZooms) -> M
 }
 
 /// 採寸の DPI（主モニタの DPI が取れなければ error を残して [`FALLBACK_PRIMARY_DPI`]）。
-pub fn measure_dpi(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> u32 {
+pub(crate) fn measure_dpi(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> u32 {
     match primary_dpi {
         Some(dpi) if dpi > 0 => dpi,
         unobtainable => {
