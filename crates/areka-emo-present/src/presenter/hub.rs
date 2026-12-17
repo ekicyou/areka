@@ -5,6 +5,7 @@
 //! `super::read`、当たり判定は `super::hit` に分かれる（いずれも同一型の別 `impl` ブロック）。
 
 use crate::hit_shapes::HitMasks;
+use crate::scale::DisplayZoom;
 
 use super::budget::FrameBudget;
 use super::hit_picture::HitNotes;
@@ -13,7 +14,7 @@ use super::visibility::strip_finite_films;
 use super::{
     AtlasTable, BindSet, ComposeCache, Composer, EmoWorld, Entity, HashMap, NeverShown,
     PatternState, PhantomData, PresentCommand, PresentError, PresentOutcome, PresentTarget,
-    ReplySender, ScalePolicy, ScaleRatio, TargetId, VisibilityOwnership, World,
+    ReplySender, ScalePolicy, TargetId, VisibilityOwnership, World,
 };
 
 /// 指令適用の統括ハブ（合成・キャッシュ・表示・当たり判定の一点結線・UI スレッド専有）。
@@ -79,8 +80,7 @@ impl EmoPresenter {
                 // `set_visibility_ownership` で明示する。
                 ownership: VisibilityOwnership::default(),
                 current_surface_id: None,
-                // アプリ管理拡大率は ONE 固定の縮退シーム。
-                policy: ScalePolicy::new(author_dpi, ScaleRatio::ONE),
+                policy: ScalePolicy::new(author_dpi, DisplayZoom::FULL),
                 applied: None,
                 never_shown: None,
                 surface_requested: false,
@@ -93,6 +93,7 @@ impl EmoPresenter {
                 acked_generation: 0,
                 move_shift: (0, 0),
                 pending_resize: None,
+                window_scale: None,
                 gpu: Default::default(),
                 nodes: None,
                 failure_note: None,
@@ -102,6 +103,22 @@ impl EmoPresenter {
                 hit_notes: HitNotes::default(),
             },
         );
+    }
+
+    /// 表示倍率を渡す（描き直しはしない）。変わったら `true`。未装着は `error!` を残して `false`。
+    pub fn set_target_zoom(&mut self, target: TargetId, zoom: DisplayZoom) -> bool {
+        let Some(t) = self.targets.get_mut(&target) else {
+            tracing::error!(?target, "set_target_zoom: 未装着ターゲット");
+            return false;
+        };
+        let changed = t.policy.zoom() != zoom;
+        t.policy = ScalePolicy::new(t.policy.author_dpi(), zoom);
+        changed
+    }
+
+    /// target が今持つ表示倍率（未装着は `None`）。
+    pub fn target_zoom(&self, target: TargetId) -> Option<DisplayZoom> {
+        Some(self.targets.get(&target)?.policy.zoom())
     }
 
     /// 指令を適用する（UI スレッド上で呼ぶ）。reply 同梱時は完了/失敗を高々 1 回返信する。

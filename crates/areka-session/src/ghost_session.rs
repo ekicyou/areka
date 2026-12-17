@@ -88,7 +88,6 @@ pub fn register_systems(world: &mut World, body: BodySystems) {
     areka_placement::spawn::wire_zorder_pair(world);
     // スコープ → 窓の印の表を出す系。
     ghost_session_scope_rect::register(world);
-    areka_placement::balloon_syncscale::register(world);
     // 全スコープのバルーンの判定し直しの系。
     areka_placement::follow::register_balloon_rejudge(world);
 }
@@ -225,6 +224,7 @@ pub fn prepare_ghost_windows(
     let balloon_dontmove = prepared.balloon_dontmove.clone();
     // 標準の位置の材料（descript の値＋バルーンの配置の値）も同じ読取から取り出し、窓の組と一緒に置く。
     let default_basis = prepared.default_basis;
+    let scaling = prepared.scaling;
     // 復元は**起動時の作業領域源を 1 度だけ**読む。以後の同期段はこの判定へ効かせない——拡大率を
     // またぐ保存位置の追従は行わない。
     let (placements, restored_scopes, restored_clamped) =
@@ -256,6 +256,7 @@ pub fn prepare_ghost_windows(
                 sticky_window_raw: sticky_window_raw.as_deref(),
                 balloon_dontmove: &balloon_dontmove,
                 restored_scopes: &restored_scopes,
+                scaling,
             },
         );
         // spawn 直後の同一クロージャ内で同期実行するので、窓は既に在り async race はない。

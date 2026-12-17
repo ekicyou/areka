@@ -68,7 +68,25 @@ fn booted(balloon: &Path) -> (Rig, RetainedSender<PresentCommand>) {
             .expect("線は生きている");
     }
     settle(&mut rig);
+    seed_standard_sizes(&mut rig);
     (rig, present)
+}
+
+/// 窓を作る道が据える標準の位置の材料を、檻の席の窓にも据える。
+fn seed_standard_sizes(rig: &mut Rig) {
+    let windows = areka_placement::seat_windows::seat_windows(&rig.world, SEAT)
+        .cloned()
+        .expect("席の窓");
+    let extent = areka_emo_present::presenter::NativeExtent { w: 100, h: 100 };
+    for scope in windows.scopes() {
+        let char_window = windows.char_window(scope).expect("キャラクターの窓");
+        rig.world
+            .entity_mut(char_window)
+            .insert(areka_placement::display_scaling::StandardSizes {
+                char: extent,
+                balloon: extent,
+            });
+    }
 }
 
 fn face_cue(scope: u32, face: u32) -> TalkCue {
@@ -162,6 +180,7 @@ fn request_switch(
             replies,
             kept: [0, 1].into(),
             finish: SwapFinish::Balloon {
+                natives: Default::default(),
                 scopes,
                 author_dpi: 96,
             },
@@ -382,7 +401,10 @@ impl Live {
         .expect("受け手は在る");
         let (build, build_rx) = mpsc::channel();
         build
-            .send(Ok(SwapBuilt::Balloon { assets }))
+            .send(Ok(SwapBuilt::Balloon {
+                assets,
+                natives: Default::default(),
+            }))
             .expect("受け手は在る");
         put_flight(
             &mut self.rig,

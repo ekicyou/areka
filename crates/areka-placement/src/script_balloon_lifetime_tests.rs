@@ -2,6 +2,7 @@
 
 use crate::seat_windows::SeatStateForTest as _;
 use areka_emo_compose::ScaleRatio;
+use areka_emo_present::DisplayZoom;
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use log_capture_kit::{CapturedEvent, ExpectField, capture, expect_one};
 use std::time::Instant;
@@ -297,7 +298,11 @@ fn shell_switch_adds_the_share_to_a_restored_offset() {
     let f = follow_of(&w, 0);
     assert_eq!(f.offset(), add(persisted, share));
     assert_eq!(f.base().offset, add(persisted, share));
-    assert_eq!(f.base().dpi, None, "記憶から戻した値は未係留のまま");
+    assert_eq!(
+        f.base().dpi,
+        Some(DPI::from_dpi(MONITORS[1].1, MONITORS[1].1)),
+        "台本の分を足した値は今の DPI の新しい基準"
+    );
     assert!(user_moved(&w));
     assert_balloon_at(&w, add(persisted, share));
     assert_eq!(
@@ -502,14 +507,14 @@ fn dpi_change_rederives_from_the_seated_basis() {
 
     let k = ScaleRatio::new(144, 96).unwrap();
     assert_eq!(
-        rescale_follow_offset(base, DPI::from_dpi(144, 144)),
+        rescale_follow_offset(&base, DPI::from_dpi(144, 144), DisplayZoom::FULL),
         OffsetRescale::Rescaled {
             offset: point(scale_signed(script.x, k), scale_signed(script.y, k)),
             saturated: false,
         }
     );
     assert_eq!(
-        rescale_follow_offset(base, DPI::from_dpi(96, 96)),
+        rescale_follow_offset(&base, DPI::from_dpi(96, 96), DisplayZoom::FULL),
         OffsetRescale::Unchanged,
         "戻れば据えた基準のまま"
     );

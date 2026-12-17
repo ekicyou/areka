@@ -1,8 +1,8 @@
 use super::*;
 
-/// 既定政策（作者基準 DPI 96・アプリ管理拡大率 1/1 固定シーム）。
+/// 既定政策（作者基準 DPI 96・表示倍率 100%）。
 fn policy_96() -> ScalePolicy {
-    ScalePolicy::new(DEFAULT_AUTHOR_DPI, ScaleRatio::ONE)
+    ScalePolicy::new(DEFAULT_AUTHOR_DPI, DisplayZoom::FULL)
 }
 
 /// 縮退フラグが 1 つも立っていない（＝正常経路を通った）ことを主張する。
@@ -45,7 +45,7 @@ fn derive_scale_follows_dpi_table() {
 /// author_dpi は k の分母として実際に効く（96 ハードコードでない証拠）。
 #[test]
 fn derive_scale_uses_declared_author_dpi_as_denominator() {
-    let p = ScalePolicy::new(120, ScaleRatio::ONE);
+    let p = ScalePolicy::new(120, DisplayZoom::FULL);
     assert_eq!(
         derive_scale(p, Some((240, 240))),
         ScaleRatio::new(2, 1).unwrap(),
@@ -58,33 +58,34 @@ fn derive_scale_uses_declared_author_dpi_as_denominator() {
     );
 }
 
-/// 窓 DPI ＝ author_dpi かつ app_scale=ONE のとき恒等（k=1.0・等倍表示と同一）。
+/// 窓 DPI ＝ author_dpi かつ表示倍率 100% のとき恒等（k=1.0・等倍表示と同一）。
 #[test]
 fn derive_scale_is_identity_when_window_dpi_equals_author_dpi() {
     assert!(derive_scale(policy_96(), Some((96, 96))).is_identity());
     // 作者が 144 を宣言していれば恒等点も 144 へ移る（恒等は 96 固定ではない）。
-    let p144 = ScalePolicy::new(144, ScaleRatio::ONE);
+    let p144 = ScalePolicy::new(144, DisplayZoom::FULL);
     assert!(derive_scale(p144, Some((144, 144))).is_identity());
     assert!(!derive_scale(p144, Some((96, 96))).is_identity());
     assert!(!derive_scale(policy_96(), Some((192, 192))).is_identity());
 }
 
-/// DPI 不在（`DPI` component 取得不能）は `app_scale × 1/1` へ縮退する。
+/// DPI 不在（`DPI` component 取得不能）は `表示倍率 × 1/1` へ縮退する。
 ///
-/// アプリ管理拡大率が非 ONE でも「DPI 由来 k のみ 1/1 になる」ことまで固定する
-/// （app_scale ごと捨てる実装との差を検出する）。
+/// 表示倍率が 100% でなくても「DPI 由来 k のみ 1/1 になる」ことまで固定する
+/// （表示倍率ごと捨てる実装との差を検出する）。
 #[test]
-fn derive_scale_without_dpi_degrades_to_app_scale() {
+fn derive_scale_without_dpi_degrades_to_zoom() {
     assert_eq!(
         derive_scale(policy_96(), None),
         ScaleRatio::ONE,
         "app=ONE なら k=1.0（表示を失わない）"
     );
     let app2 = ScaleRatio::new(2, 1).unwrap();
+    let zoom200 = DisplayZoom::new(200).unwrap();
     assert_eq!(
-        derive_scale(ScalePolicy::new(96, app2), None),
+        derive_scale(ScalePolicy::new(96, zoom200), None),
         app2,
-        "DPI 由来 k のみ 1/1 へ縮退し、アプリ管理拡大率は保たれる"
+        "DPI 由来 k のみ 1/1 へ縮退し、表示倍率は下げずに保たれる"
     );
 
     let d = classify(policy_96(), None);
@@ -128,9 +129,9 @@ fn derive_scale_adopts_dpi_x_when_axes_differ() {
 /// （分母ゼロで表示を失わない）。欄は私有ゆえ、正規化を迂回した政策は作れない。
 #[test]
 fn derive_scale_normalizes_zero_author_dpi() {
-    let zero = ScalePolicy::new(0, ScaleRatio::ONE);
+    let zero = ScalePolicy::new(0, DisplayZoom::FULL);
     assert_eq!(zero.author_dpi(), DEFAULT_AUTHOR_DPI);
-    assert_eq!(ScalePolicy::new(120, ScaleRatio::ONE).author_dpi(), 120);
+    assert_eq!(ScalePolicy::new(120, DisplayZoom::FULL).author_dpi(), 120);
     assert_eq!(ScalePolicy::default(), policy_96());
     for dpi in [96u16, 120, 192] {
         assert_eq!(
@@ -141,15 +142,16 @@ fn derive_scale_normalizes_zero_author_dpi() {
     }
 }
 
-/// 窓 DPI が 0（不正値）でも比を構築せず `app_scale × 1/1` へ縮退する。
+/// 窓 DPI が 0（不正値）でも比を構築せず `表示倍率 × 1/1` へ縮退する。
 #[test]
 fn derive_scale_degrades_on_zero_window_dpi() {
     assert_eq!(derive_scale(policy_96(), Some((0, 0))), ScaleRatio::ONE);
     let app2 = ScaleRatio::new(2, 1).unwrap();
+    let zoom200 = DisplayZoom::new(200).unwrap();
     assert_eq!(
-        derive_scale(ScalePolicy::new(96, app2), Some((0, 0))),
+        derive_scale(ScalePolicy::new(96, zoom200), Some((0, 0))),
         app2,
-        "アプリ管理拡大率は保たれる"
+        "表示倍率は下げずに保たれる"
     );
 
     let d = classify(policy_96(), Some((0, 96)));
@@ -161,25 +163,27 @@ fn derive_scale_degrades_on_zero_window_dpi() {
     );
 }
 
-/// 最終拡大率＝アプリ管理拡大率 × DPI 由来 k（2 因子乗算が実在する証拠）。
+/// 最終拡大率＝表示倍率 × DPI 由来 k（2 因子乗算が実在する証拠）。
 ///
-/// 本番値は `app_scale == ONE` 固定だが、非 ONE が正しく乗るかを固定しておかないと
+/// 100% でない表示倍率が正しく乗るかを固定しておかないと
 /// 「シームがある」という主張は空虚になる（導入した瞬間に壊れる）。
 #[test]
-fn derive_scale_multiplies_app_scale_seam() {
-    let app2 = ScaleRatio::new(2, 1).unwrap();
+fn derive_scale_multiplies_zoom_seam() {
+    let zoom200 = DisplayZoom::new(200).unwrap();
     assert_eq!(
-        derive_scale(ScalePolicy::new(96, app2), Some((120, 120))),
+        derive_scale(ScalePolicy::new(96, zoom200), Some((120, 120))),
         ScaleRatio::new(5, 2).unwrap(),
-        "アプリ 2.0 × DPI 1.25 = 2.5"
+        "表示倍率 2.0 × DPI 1.25 = 2.5"
     );
-    let half = ScaleRatio::new(1, 2).unwrap();
     assert_eq!(
-        derive_scale(ScalePolicy::new(96, half), Some((192, 192))),
+        derive_scale(
+            ScalePolicy::new(96, DisplayZoom::new(50).unwrap()),
+            Some((192, 192))
+        ),
         ScaleRatio::ONE,
-        "アプリ 0.5 × DPI 2.0 = 1.0（相殺）"
+        "表示倍率 0.5 × DPI 2.0 = 1.0（相殺）"
     );
-    // ONE 固定シームは DPI 由来 k をそのまま通す（恒等元）。
+    // 100% は DPI 由来 k をそのまま通す（恒等元）。
     assert_eq!(
         derive_scale(policy_96(), Some((120, 120))),
         ScaleRatio::new(5, 4).unwrap()
@@ -192,7 +196,7 @@ fn derive_scale_multiplies_app_scale_seam() {
 /// 反復して `ScaleDecision` ごと一致することで、そのような状態が無いことを固定する。
 #[test]
 fn derive_scale_is_deterministic() {
-    let p = ScalePolicy::new(96, ScaleRatio::new(3, 2).unwrap());
+    let p = ScalePolicy::new(96, DisplayZoom::new(150).unwrap());
     for dpi in [
         None,
         Some((96u16, 96u16)),
@@ -224,7 +228,7 @@ fn derive_scale_never_panics_and_always_yields_usable_scale() {
             Some((1, u16::MAX)),
             Some((u16::MAX, u16::MAX)),
         ] {
-            let policy = ScalePolicy::new(author, ScaleRatio::ONE);
+            let policy = ScalePolicy::new(author, DisplayZoom::FULL);
             let k = derive_scale(policy, dpi);
             assert!(
                 k.as_f32() > 0.0 && k.as_f32().is_finite(),
@@ -250,7 +254,7 @@ use log_capture_kit::{capture, expect_one};
 /// DPI 不在縮退は **`error!`** を発火する。
 ///
 /// レベル（error）とメッセージ識別子・構造化フィールド（`author_dpi`/`app_scale`/`k`）を
-/// 契約として固定する。`k` フィールドには**実適用値**が載る（app_scale 非 ONE で `1.0` 固定
+/// 契約として固定する。`k` フィールドには**実適用値**が載る（表示倍率が 100% でないとき `1.0` 固定
 /// でないことまで見るので、ログ値を定数直書きへ変異させると落ちる）。
 #[test]
 fn derive_scale_missing_dpi_emits_error_log() {
@@ -273,8 +277,8 @@ fn derive_scale_missing_dpi_emits_error_log() {
         "他分岐のログを巻き添えで出さない: {events:?}"
     );
 
-    // app_scale 非 ONE では k フィールドもそれに追随する（定数 1.0 直書きでない証拠）。
-    let app2 = ScalePolicy::new(96, ScaleRatio::new(2, 1).expect("2/1"));
+    // 表示倍率が 100% でなければ k フィールドもそれに追随する（定数 1.0 直書きでない証拠）。
+    let app2 = ScalePolicy::new(96, DisplayZoom::new(200).expect("200%"));
     let (k2, events2) = capture(|| derive_scale(app2, None));
     assert_eq!(k2.as_f32(), 2.0);
     let ev2 = expect_one(&events2, "窓 DPI を取得できない");
@@ -335,7 +339,7 @@ fn derive_scale_anisotropic_dpi_emits_warn_log() {
 /// 正規化はこの 1 か所だけ（[`derive_scale`] は分母を正規化し直さない）。
 #[test]
 fn scale_policy_new_zero_author_dpi_emits_warn_log() {
-    let (p, events) = capture(|| ScalePolicy::new(0, ScaleRatio::ONE));
+    let (p, events) = capture(|| ScalePolicy::new(0, DisplayZoom::FULL));
     assert_eq!(p.author_dpi(), DEFAULT_AUTHOR_DPI);
 
     let ev = expect_one(&events, "ScalePolicy: author_dpi=0");
@@ -345,7 +349,7 @@ fn scale_policy_new_zero_author_dpi_emits_warn_log() {
     assert_eq!(events.len(), 1, "1 分岐 1 ログ: {events:?}");
 
     // 非ゼロ構築は無言（「常に warn」変異の非空虚性）。
-    let (p2, events2) = capture(|| ScalePolicy::new(120, ScaleRatio::ONE));
+    let (p2, events2) = capture(|| ScalePolicy::new(120, DisplayZoom::FULL));
     assert_eq!(p2.author_dpi(), 120);
     assert!(events2.is_empty(), "正常構築は無言: {events2:?}");
 }
@@ -361,8 +365,8 @@ fn derive_scale_normal_path_is_silent() {
         let (_, events) = capture(|| derive_scale(p, Some((dpi, dpi))));
         assert!(events.is_empty(), "正常経路は無言（dpi={dpi}）: {events:?}");
     }
-    // 非 ONE の app_scale でも同様（2 因子合成は縮退ではない）。
-    let app = ScalePolicy::new(144, ScaleRatio::new(3, 2).expect("3/2"));
+    // 100% でない表示倍率でも同様（2 因子合成は縮退ではない）。
+    let app = ScalePolicy::new(144, DisplayZoom::new(150).expect("150%"));
     let (_, events) = capture(|| derive_scale(app, Some((168, 168))));
     assert!(events.is_empty(), "2 因子合成も無言: {events:?}");
 }
@@ -407,4 +411,115 @@ fn derive_scale_repeats_degradation_log_on_every_call() {
         3,
         "{events:?}"
     );
+}
+
+// ── 表示倍率と合計の上限 ─────────────────────────────
+
+fn zoom(percent: u16) -> DisplayZoom {
+    DisplayZoom::new(percent).expect("25〜400")
+}
+
+fn ratio(num: u32, den: u32) -> ScaleRatio {
+    ScaleRatio::new(num, den).expect("非ゼロ")
+}
+
+#[test]
+fn display_zoom_accepts_only_25_to_400_percent() {
+    assert_eq!(DisplayZoom::new(24), None);
+    assert_eq!(DisplayZoom::new(401), None);
+    assert_eq!(DisplayZoom::new(0), None);
+    assert_eq!(zoom(25).percent(), DisplayZoom::MIN_PERCENT);
+    assert_eq!(zoom(400).percent(), DisplayZoom::MAX_PERCENT);
+    assert_eq!(DisplayZoom::FULL.percent(), 100);
+    assert_eq!(ScalePolicy::default().zoom(), DisplayZoom::FULL);
+    assert_eq!(ScalePolicy::new(96, zoom(33)).zoom(), zoom(33));
+}
+
+#[test]
+fn derive_scale_multiplies_zoom_without_intermediate_rounding() {
+    let at = |p: u16, dpi: u16| derive_scale(ScalePolicy::new(96, zoom(p)), Some((dpi, dpi)));
+    assert_eq!(at(100, 120), ratio(5, 4), "100% は今と同じ");
+    assert_eq!(at(25, 96), ratio(1, 4));
+    assert_eq!(at(25, 144), ratio(3, 8));
+    assert_eq!(at(33, 96), ratio(33, 100), "割り切れない％も有理数のまま");
+    assert_eq!(at(33, 120), ratio(33 * 5, 100 * 4));
+    assert_eq!(at(400, 96), ratio(4, 1), "ちょうど 400% は上限に掛からない");
+    assert!(!zoom(400).is_capped(96));
+}
+
+#[test]
+fn display_zoom_applied_follows_total_cap_table() {
+    // v ≤ 100 は DPI に関わらず下げない（DPI が 384 を超えても）。
+    for (p, dpi) in [(25u16, 96u32), (100, 384), (100, 480), (50, 768)] {
+        assert_eq!(
+            zoom(p).applied(dpi),
+            ratio(u32::from(p), 100),
+            "{p}% dpi={dpi}"
+        );
+        assert!(!zoom(p).is_capped(dpi));
+    }
+    // v > 100 で v × d ≤ 400 × 96 なら下げない（境目ちょうどを含む）。
+    assert_eq!(zoom(200).applied(192), ratio(2, 1));
+    assert!(!zoom(200).is_capped(192));
+    // v > 100 で合計が上限を超え d ≤ 384 なら 384/d。
+    assert_eq!(zoom(200).applied(193), ratio(384, 193));
+    assert!(zoom(200).is_capped(193));
+    assert_eq!(zoom(400).applied(120), ratio(16, 5));
+    assert_eq!(zoom(150).applied(384), ratio(1, 1));
+    assert!(zoom(150).is_capped(384));
+    // v > 100 で d > 384 なら 1（DPI の倍率は下げない）。
+    assert_eq!(zoom(150).applied(480), ScaleRatio::ONE);
+    assert!(zoom(150).is_capped(480));
+}
+
+#[test]
+fn derive_scale_caps_total_at_400_percent() {
+    let at = |p: u16, dpi: u16| derive_scale(ScalePolicy::new(96, zoom(p)), Some((dpi, dpi)));
+    assert_eq!(at(400, 120), ratio(4, 1), "超える値は合計 400% へ下がる");
+    assert_eq!(at(300, 192), ratio(4, 1));
+    assert_eq!(
+        at(150, 480),
+        ratio(5, 1),
+        "DPI が 384 を超えると DPI の倍率だけ"
+    );
+    assert_eq!(at(400, 384), ratio(4, 1));
+}
+
+#[test]
+fn capped_zoom_is_same_for_any_author_dpi() {
+    for dpi in [120u16, 192, 288, 480] {
+        let shell = ScalePolicy::new(96, zoom(400));
+        let balloon = ScalePolicy::new(144, zoom(400));
+        let k_shell = derive_scale(shell, Some((dpi, dpi)));
+        let k_balloon = derive_scale(balloon, Some((dpi, dpi)));
+        let applied = zoom(400).applied(u32::from(dpi));
+        assert_eq!(k_shell, applied.mul(ratio(u32::from(dpi), 96)), "dpi={dpi}");
+        assert_eq!(
+            k_balloon,
+            applied.mul(ratio(u32::from(dpi), 144)),
+            "dpi={dpi}"
+        );
+    }
+}
+
+#[test]
+fn derive_scale_without_dpi_applies_zoom_uncapped() {
+    for (p, expect) in [
+        (400u16, ratio(4, 1)),
+        (33, ratio(33, 100)),
+        (100, ScaleRatio::ONE),
+    ] {
+        let policy = ScalePolicy::new(96, zoom(p));
+        let (k, events) = capture(|| derive_scale(policy, None));
+        assert_eq!(
+            k, expect,
+            "{p}%: DPI なしは DPI の倍率を 1 とみなし表示倍率は下げない"
+        );
+        assert_eq!(count_message(&events, "窓 DPI を取得できない"), 1);
+        assert_eq!(
+            derive_scale(policy, Some((0, 0))),
+            expect,
+            "{p}%: 窓 DPI 0 も同じ"
+        );
+    }
 }

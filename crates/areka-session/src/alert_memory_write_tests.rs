@@ -109,6 +109,9 @@ fn remembered_text_covers_every_key() {
             "窓の位置",
         ),
         (PersistKey::WindowAdjacent { scope: 1 }, "窓の位置"),
+        (PersistKey::BalloonOffsetZoom { scope: 1 }, "窓の位置"),
+        (PersistKey::DisplayZoom, "表示倍率"),
+        (PersistKey::BalloonSync, "表示倍率"),
         (PersistKey::BootCount, "ゴーストのプロパティ"),
         (PersistKey::VanishCount, "ゴーストのプロパティ"),
     ];

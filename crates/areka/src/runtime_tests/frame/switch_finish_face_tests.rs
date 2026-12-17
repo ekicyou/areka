@@ -81,6 +81,7 @@ fn balloon_switch_resolves_the_face_windowposition_with_the_new_author_dpi() {
             },
         });
         let finish = SwapFinish::Balloon {
+            natives: Default::default(),
             scopes: [0, 1]
                 .map(|scope| (scope, definitions(scope), (10, 20, 30), Default::default()))
                 .into(),
@@ -190,6 +191,7 @@ fn shell_switch_resolves_with_the_current_face_windowposition() {
     let run = |loaded: BTreeMap<usize, _>| {
         let (world, windows) = reseed_tests::booted_world(96);
         let finish = SwapFinish::Shell {
+            natives: Default::default(),
             source: reseed_tests::new_shell(&[]),
             balloon: BalloonPlacementInputs {
                 author_dpi: 96,

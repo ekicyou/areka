@@ -679,6 +679,8 @@ pub struct FrameHarness {
     dpi_state: Option<SystemState<DpiChangedQuery>>,
     /// 実行時のモニタ表として spawn した entity 群（差替時に消す対象）。
     monitors: Vec<Entity>,
+    /// 合計の上限で下げている target（下げ始めの記録の覚え）。
+    pub capped: std::collections::HashSet<areka_emo_present::TargetId>,
 }
 
 impl FrameHarness {
@@ -698,6 +700,7 @@ impl FrameHarness {
             frame: 0,
             dpi_state: None,
             monitors: Vec::new(),
+            capped: Default::default(),
         }
     }
 
@@ -814,9 +817,10 @@ impl FrameHarness {
 
     /// DPI 相を 1 回回す（`SystemState` はハーネスが run を跨いで保持する）。
     pub fn run_dpi_phase<S: ScaleReportSource>(&mut self, source: &mut S) {
-        dpi_phase_with(
+        dpi_phase_noting(
             source,
             &mut self.dpi_state,
+            &mut self.capped,
             GhostSeatId::FIRST,
             &mut self.world,
         );

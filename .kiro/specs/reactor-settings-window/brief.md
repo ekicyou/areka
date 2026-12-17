@@ -8,7 +8,12 @@ areka には設定画面が無い。利用者が変えたい値は、記憶の�
 ## Current State
 - 右クリックメニューの枠は `crates/areka/src/menu/mod.rs` の `Frame`（14 種・並びは `Frame::ORDER`）。項目名は `menu/captions.rs` の表（SHIORI のリソース `*.caption` と既定の文）。項目を足すには枠を 1 つ足し、動作を `menu/*_frame.rs` に置く（前例: `readme`＝説明書）。
 - 正典（ukadoc MCP で確かめた）: SHIORI のリソース `configurationbutton.caption`（「設定の名称」・オーナードローメニュー項目名）。さくらスクリプト `\![open,configurationdialog,ダイアログID]`（本体設定のダイアログを開く・ID で初めの画面を選ぶ）と、イベント `OnConfigurationDialogHelp`（ヘルプのボタン）。SSP の画面の区分（setup・ghost・display・talk ほか）は Reference0 の一覧に在る。
-- 表示倍率: `shell-balloon-scale-setting`（v0.4.0・未着手）が、値を sylphya の `Ghost` scope の鍵として覚える形で作る（`crates/areka-sylphya/`・各層の `profile\areka\` の下）。値を書く入口はそれまで MCP の `set_property`。値が途中で変わったときに走り直す道をどちらの spec で作るかは、向こうの要件の段の議題。
+- 表示倍率: `shell-balloon-scale-setting` が、値を sylphya の `Ghost` scope の鍵として覚える形で作る（`crates/areka-sylphya/`・各層の `profile\areka\` の下）。設定画面ができるまで、値を書く入口は MCP の `set_property`。値が途中で変わったときに走り直す道も `shell-balloon-scale-setting` が作る（下の 2 つ目の項）。
+  - 2 つの値（`shell-balloon-scale-setting` の決め）: 表示倍率は名前 `areka.scaling.shell`・書式は 25〜400 の整数の文字（半角の数字だけ・単位の `%`・空白・符号・先頭の 0 は付けない）・範囲 25〜400・既定 `100`。「バルーンも連携する」は名前 `areka.scaling.balloonsync`・値は `true`／`false`（小文字だけ）・既定 `true`。どちらもゴーストの層の値で、ゴーストごとに覚える。
+  - 書けばその場で効く（動いているゴーストの窓の大きさと位置が変わる。起動し直しは要らない）。画面は値を書くだけでよく、描き直しの道を作らない。
+  - 書く口は共通の関数 `areka_runtime::scaling_write::write_scaling` 1 つ（置き場へ書き、書けたときだけ動いている席へ知らせる）。MCP の `set_property` と同じ口を使い、値を直に置き場へ書かない。値の検査（`parse_zoom`・`parse_balloon_sync`）も同じ物を使う。
+  - 書く順番: 席は知らせに載った値を使い、置き場を読み直さない。今の書き手は MCP の書きのスレッド 1 つだけなので順番がそろう。画面から書くときも MCP と同じ書きの列に載せる。別の列から書くなら、知らせを受けた側が置き場を読み直す形に変える。そうしないと、覚えた値と描いている値が食い違うことがある。
+  - 合計の上限（表示倍率 × 画面の拡大率が 400% を超えないように下げる・100% 以下は下げない）で、画面ごとに実際に効く値が変わる。覚えた値は変わらないので、画面の項目には覚えた値を出し、下げて効いている画面があることは別に示すかを決める。複数の画面で同じ値でも、窓の居る画面で見え方が違う。
 - 動く絵の上限: `crates/areka-emo-atlas/src/limits.rs` の `AnimationLimits` が環境変数 `AREKA_ANIMATED_IMAGE_MAX_FRAMES`・`AREKA_ANIMATED_IMAGE_MAX_PIXELS`・`AREKA_ANIMATED_IMAGE_MAX_TOTAL_PIXELS` をプロセスで 1 回だけ読む（`from_env`）。使う所は `areka-emo-atlas` の `bake`・`areka-emo-present` の `balloon.rs`・`shell_target.rs`。値は `bake_with_limits` へ渡す `AnimationLimits` をそのまま使える（完了 `animated-image-decode` の要件 6.9〜6.12）。
 - 書ける根（利用者ごとの置き場）は `crates/areka-user-data/` が決める（`app_profile_dir`）。ゴーストに属さない areka 全体の設定のファイルは、まだ無い。
 
@@ -88,3 +93,20 @@ areka には設定画面が無い。利用者が変えたい値は、記憶の�
 - 設定画面の全体像と段階ごとの中間像は `settings-screen-map`（計画だけの spec・コードは触らない）が先に決める。この spec はその段 1 を作る＝依存に `settings-screen-map` を足す。
 - 議題 4（ゴーストごとの項目と全体の項目の並べ方・どのゴーストの値を出すか）と、画面の骨組み（ページの一覧を出すか）は、向こうの答えに従う。議題 5 のうち、正典の ID と areka のページの対応は向こうが決め、働きを入れるかはこの spec が決める。
 - 設定のファイル・環境変数との関係・値の反映の仕方（議題 1〜3・6）は、この spec の持ち物のまま。
+
+## `settings-screen-map` の決まり（申し送り）
+
+正本は `doc/settings-map.md`。ページと見出しの名前、項目の名前、値の単位は、この文書のとおりにする。
+
+- 段 1 で足す項目: 「表示倍率」（P01）と「バルーンも連携する」（P02）は、このゴースト › 大きさ・ゴーストごと。値と働きは `shell-balloon-scale-setting` が持つ。「動く絵のコマ数の上限」（P26）・「動く絵 1 枚の大きさの上限」（P27）・「動く絵全体の大きさの上限」（P28）は、詳しい設定 › 動く絵の上限・areka 全体。
+- 骨組み: 窓の左にページの一覧、右に選んだページの中身を出す。一覧には、働く項目のあるページだけを並べる。段 1 で見えるのは「このゴースト」と「詳しい設定」の 2 ページ。
+- 「このゴースト」のページの決まり:
+  - ゴーストごとの項目はこのページだけに置く。別の窓は作らない。
+  - ページの上に、値を出しているゴーストの名前を出す。
+  - 初めに出すのは、右クリックメニューから開いたときはそのメニューの持ち主、台本から開いたときは台本を流したゴースト。
+  - 2 体以上が起きているときは、ページの上で別のゴーストに選び替えられる。
+  - 出しているゴーストが終わったら、起きている別のゴーストへ移る。
+  - 値はそのゴーストの分だけ。全体の既定も、シェルごとの値も持たない。
+- 台本の指示が開くページを選ぶ ID の対応は、地図の 6 節に従う。段 1 の時点で行き先の見える ID は `ghost2`（このゴースト）と `developer`（詳しい設定）だけ。ほかの ID は、ID を省略したときと同じに扱う。働きを入れるかはこの spec が決める。
+- これから足す項目は、地図の 5 節の手順で置き場所を決める。働かない項目は先に画面へ出さない。
+- 食い違い: この brief は、`fullscreen-consent` と `script-impact-tiers` が後で設定画面に項目を足すと書いている。地図では、どちらも設定画面に置く項目は 0 件。

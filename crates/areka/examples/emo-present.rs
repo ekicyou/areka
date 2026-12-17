@@ -119,10 +119,10 @@ mod bindings;
 use bindings::{WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE};
 
 use areka_emo_atlas::{AtlasTable, WicDecoderArm};
-use areka_emo_compose::{BindSet, ComposedSurface, Composer, EmoWorld, PatternState, ScaleRatio};
+use areka_emo_compose::{BindSet, ComposedSurface, Composer, EmoWorld, PatternState};
 use areka_emo_present::{
-    EmoPresenter, OffscreenRenderer, PresentCommand, PresentError, ScalePolicy, TargetId,
-    build_balloon_target, derive_scale, load_shell_target,
+    DisplayZoom, EmoPresenter, OffscreenRenderer, PresentCommand, PresentError, ScalePolicy,
+    TargetId, build_balloon_target, derive_scale, load_shell_target,
 };
 
 // `#[path]` 必須: 素の `mod fixture;` は `examples/fixture.rs` を探しに行き、そこにファイルがあれば

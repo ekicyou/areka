@@ -16,7 +16,7 @@
 //! ファイルは読まない（新しいシェルの値・走っているバルーンの `windowposition` と作者の DPI・
 //! 位置の記憶は、背景の資産づくりが読んでおいたもの）。
 
-use areka_emo_compose::ScaleRatio;
+use areka_emo_present::presenter::NativeExtent;
 use areka_sylphya::PersistKey;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
@@ -25,22 +25,24 @@ use wintf::ecs::{DPI, Point, SizeI, WindowPos};
 
 use super::config::build_placement_config;
 use super::diag::PlacementRoute;
+use super::display_scaling::{ScopeZooms, StandardSizes, char_window_zooms, write_standard_sizes};
 use super::dpi_sync::DpiSyncHold;
-use super::face_windowposition::mark_by_base;
+use super::face_windowposition::{mark_by_base, mark_user_moved};
 use super::follow::{
     AnchorSource, Anchored, BalloonFollow, BalloonFollowTrigger, MonitorSnapshot, follow_balloon,
     rect_at, resize_window_to, sync_drag_writer, work_area_for_window,
 };
+use super::measure::{MeasureScaling, scale_scope_input};
 use super::persist::apply_restored_placements;
 use super::resolver::{
-    Anchor, PointPx, RectPx, ScopeInput, ScopePlacement, SizePx, resolve_placement,
+    Anchor, OffsetBase, PointPx, RectPx, ScopeInput, ScopePlacement, SizePx, resolve_placement,
 };
 use super::script_balloon::{
     ScriptBalloonPlacement, is_script_placed, overlay_align, overlay_offset,
 };
 use super::source::DescriptSource;
 use super::spawn::{BalloonKeywordBase, BalloonLimit, GhostWindows};
-use super::{ScopeWindowPositions, scale_then_merge};
+use super::{AuthorDpi, ScopeWindowPositions, scale_then_merge, scope_scaling};
 
 /// 走っているバルーンの配置の値（背景の資産づくりがバルーンのフォルダから読んでおいたもの）。
 ///
@@ -92,6 +94,8 @@ pub fn apply_shell_descript(
             continue;
         };
         // 記憶は「descript の標準＋利用者のずらし」なので、台本の値の分を足して新しいシェルの台本の基準点に乗せる。
+        // 台本の分は今の描く倍率の px なので、覚えた％の基準には足さず、足した今のずれを新しい基準にする。
+        let mut reshifted = false;
         if p.balloon_offset_base.dpi.is_none() && is_script_placed(world, running.char_window) {
             match descript.iter().find(|d| d.placement.scope == scope) {
                 Some(d) => {
@@ -109,9 +113,14 @@ pub fn apply_shell_descript(
                         x: v.x.saturating_add(share.x),
                         y: v.y.saturating_add(share.y),
                     };
-                    p.balloon_offset_base.offset = shift(p.balloon_offset_base.offset);
                     p.balloon_offset = shift(p.balloon_offset);
                     p.balloon_pos = shift(p.balloon_pos);
+                    p.balloon_offset_base = OffsetBase {
+                        offset: p.balloon_offset,
+                        dpi: Some(running.dpi),
+                        zoom: running.zooms.shell,
+                    };
+                    reshifted = true;
                 }
                 None => warn!(
                     event = "reseed_script_share_unresolved",
@@ -122,6 +131,10 @@ pub fn apply_shell_descript(
 
         replace_anchor(world, running.char_window, scope, p.anchor);
         reinstall_balloon(world, &running, &p);
+        if reshifted {
+            // 基準に DPI が付くと据え直しが印を外すので付け直す。
+            mark_user_moved(world, running.char_window);
+        }
     }
     // ドラッグで窓を書くのは誰かを、取り替えた向きと組から付け直す。
     sync_drag_writer(world);
@@ -136,16 +149,31 @@ pub fn apply_shell_descript(
 /// 所はここだけ）。
 ///
 /// 置き直しは記憶の復元と同じ明示の配置として扱う（可視性の遷移ガードは掛けない）。
+/// 据えた後に、窓の元の大きさを標準の位置の材料（`StandardSizes`）へ書く。
 pub(crate) fn reinstall_balloon(
+    world: &mut World,
+    running: &RunningScope,
+    placement: &ScopePlacement,
+) {
+    install_balloon(world, running, placement);
+    write_standard_sizes(world, running.char_window, running.balloon_window);
+}
+
+/// [`reinstall_balloon`] から標準の位置の材料の書きを除いた据え直し。
+///
+/// 追従は基準（`balloon_offset_base`）と今のずれ（`balloon_offset`）の 2 つから作る。
+pub(crate) fn install_balloon(
     world: &mut World,
     running: &RunningScope,
     placement: &ScopePlacement,
 ) {
     let c = running.char_window;
     let base = placement.balloon_offset_base;
-    world
-        .entity_mut(c)
-        .insert(BalloonFollow::new(running.balloon_window, base));
+    world.entity_mut(c).insert(BalloonFollow::placed(
+        running.balloon_window,
+        base,
+        placement.balloon_offset,
+    ));
     match placement.balloon_keyword_base {
         Some((mode, adjust)) => {
             world
@@ -215,7 +243,14 @@ pub(crate) fn resolve_standard_scopes(
     src: &DescriptSource,
     balloon: &BalloonPlacementInputs,
 ) -> Vec<StandardScope> {
-    resolve_scopes(world, windows, src, balloon, Layer::Script, None)
+    resolve_scopes(
+        world,
+        windows,
+        src,
+        balloon,
+        Layer::Script,
+        SizeSource::Window,
+    )
 }
 
 /// descript の値だけで標準の位置を解く（台本の値を重ねない）。
@@ -225,7 +260,14 @@ pub(crate) fn resolve_descript_scopes(
     src: &DescriptSource,
     balloon: &BalloonPlacementInputs,
 ) -> Vec<StandardScope> {
-    resolve_scopes(world, windows, src, balloon, Layer::DescriptOnly, None)
+    resolve_scopes(
+        world,
+        windows,
+        src,
+        balloon,
+        Layer::DescriptOnly,
+        SizeSource::Window,
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -234,14 +276,25 @@ pub(crate) enum Layer {
     DescriptOnly,
 }
 
-/// 標準の位置を `layer` で解く。`balloon_size` はそのスコープのバルーンの寸を `WindowPos` の寸の代わりに使う。
+/// 標準の位置を解くときの窓の大きさの出どころ。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SizeSource {
+    /// 窓の今の大きさ。
+    Window,
+    /// 窓の今の大きさで、1 つのスコープのバルーンだけ与えた大きさにする。
+    Balloon(usize, SizeI),
+    /// 標準の位置を解いたときの元の大きさ（`StandardSizes`）× 今の描く倍率。
+    Standard,
+}
+
+/// 標準の位置を `layer` で、大きさを `sizes` から取って解く。
 pub(crate) fn resolve_scopes(
     world: &World,
     windows: &GhostWindows,
     src: &DescriptSource,
     balloon: &BalloonPlacementInputs,
     layer: Layer,
-    balloon_size: Option<(usize, SizeI)>,
+    sizes: SizeSource,
 ) -> Vec<StandardScope> {
     let mut cfg = build_placement_config(&src.ghost_kv, &src.shell_kv);
     for &scope in cfg.scopes.keys() {
@@ -271,11 +324,34 @@ pub(crate) fn resolve_scopes(
                 continue;
             }
         };
-        if let Some((_, size)) = balloon_size.filter(|(s, _)| *s == scope) {
-            running.input.balloon_size = SizePx {
-                w: size.width,
-                h: size.height,
-            };
+        // 窓の DPI は 0 を弾いてある。順序（シェル軸の換算 → 合流）は起動の準備と同じ関数が持つ。
+        let author = AuthorDpi {
+            shell: shell_author_dpi,
+            balloon: balloon.author_dpi,
+        };
+        let scaling = scope_scaling(u32::from(running.dpi.dpi_x), author, running.zooms);
+        match sizes {
+            SizeSource::Window => {}
+            SizeSource::Balloon(s, size) => {
+                if s == scope {
+                    running.input.balloon_size = SizePx {
+                        w: size.width,
+                        h: size.height,
+                    };
+                }
+            }
+            SizeSource::Standard => match standard_input(world, &running, &scaling) {
+                Ok(input) => running.input = input,
+                Err(reason) => {
+                    warn!(
+                        event = "reseed_skipped",
+                        scope,
+                        reason,
+                        "reseed: 標準の位置の材料から大きさを出せないので見た目の値を入れ直さない（古い値のまま）"
+                    );
+                    continue;
+                }
+            },
         }
         // 新しい設定に無い走っているスコープは、解決が使うのと同じ既定の構成を置いて合流先にする
         // （起動では設定の全スコープに窓があるので、合流先が無いことは起きない）。
@@ -286,19 +362,7 @@ pub(crate) fn resolve_scopes(
         if let Some(offset) = script.and_then(|s| s.offset.as_ref()) {
             overlay_offset(sc, offset);
         }
-        // 窓の DPI は 0 を弾いてあり、作者の DPI は縮退梯子が常に非 0 を返すので `ONE` へは
-        // 落ちない。順序（シェル軸の換算 → 合流）は起動の準備と同じ関数が持つ。
-        let k = |author: u16| {
-            ScaleRatio::new(u32::from(running.dpi.dpi_x), u32::from(author))
-                .unwrap_or(ScaleRatio::ONE)
-        };
-        scale_then_merge(
-            &mut cfg,
-            &balloon.windowpositions,
-            &[scope],
-            k(shell_author_dpi),
-            k(balloon.author_dpi),
-        );
+        scale_then_merge(&mut cfg, &balloon.windowpositions, &[scope], &|_| scaling);
         if let Some(align) = script.and_then(|s| s.align.as_ref())
             && let Some(sc) = cfg.scopes.get_mut(&scope)
         {
@@ -333,7 +397,7 @@ pub(crate) fn resolve_scopes(
                 solved.len() - 1
             });
         // 自分の要素はちょうど 1 件（resolver・merge の事後条件）。破れたら黙って進めない。
-        let Some(placement) = solved[at].2.iter().rfind(|p| p.scope == scope).copied() else {
+        let Some(mut placement) = solved[at].2.iter().rfind(|p| p.scope == scope).copied() else {
             warn!(
                 event = "reseed_skipped",
                 scope,
@@ -342,6 +406,8 @@ pub(crate) fn resolve_scopes(
             );
             continue;
         };
+        placement.balloon_offset_base =
+            placement.balloon_offset_base.with_zoom(running.zooms.shell);
         resolved.push(StandardScope { running, placement });
     }
     resolved
@@ -411,6 +477,28 @@ pub(crate) struct RunningScope {
     pub char_rect: RectPx,
     pub input: ScopeInput,
     pub dpi: DPI,
+    pub zooms: ScopeZooms,
+}
+
+/// 標準の位置の材料（`StandardSizes`）を今の描く倍率で掛けた解決の入力。
+fn standard_input(
+    world: &World,
+    running: &RunningScope,
+    scaling: &MeasureScaling,
+) -> Result<ScopeInput, &'static str> {
+    let sizes = world
+        .get::<StandardSizes>(running.char_window)
+        .ok_or("no_standard_sizes")?;
+    let px = |e: NativeExtent| SizePx {
+        w: i32::try_from(e.w).unwrap_or(i32::MAX),
+        h: i32::try_from(e.h).unwrap_or(i32::MAX),
+    };
+    let native = ScopeInput {
+        scope: running.input.scope,
+        char_size: px(sizes.char),
+        balloon_size: px(sizes.balloon),
+    };
+    scale_scope_input(native, scaling).map_err(|_| "standard_size_unscalable")
 }
 
 /// スコープの窓の部品を読む。揃わなければその理由を返す。
@@ -462,6 +550,7 @@ fn running_scope(
             },
         },
         dpi,
+        zooms: char_window_zooms(world, char_window),
     })
 }
 
@@ -472,3 +561,6 @@ pub mod test_support;
 #[cfg(test)]
 #[path = "reseed_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "reseed_zoom_tests.rs"]
+mod zoom_tests;

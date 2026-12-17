@@ -2,6 +2,7 @@
 //! `char_positions`）と、それらが中で使う補助。
 //! テストだけが使う補助は `reseed_tests.rs` に残す。
 
+use areka_emo_present::DisplayZoom;
 use std::path::PathBuf;
 
 use bevy_ecs::prelude::*;
@@ -38,6 +39,7 @@ fn boot_placements() -> Vec<ScopePlacement> {
             balloon_offset_base: OffsetBase {
                 offset,
                 dpi: Some(DPI::from_dpi(96, 96)),
+                zoom: DisplayZoom::FULL,
             },
             balloon_limit: true,
             anchor: Anchor::Bottom,

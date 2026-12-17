@@ -1,5 +1,7 @@
+use areka_emo_present::DisplayZoom;
 use std::fs;
 
+use areka_emo_compose::ScaleRatio;
 use areka_ghost::sylphya_wiring::profile_areka_root;
 use wintf::ecs::DPI;
 
@@ -585,7 +587,10 @@ fn stages_with_shell(shell_kv_text: &str) -> PreparedStages {
     };
     PreparedStages {
         cfg: config::build_placement_config(&source.ghost_kv, &source.shell_kv),
-        sizes: MeasuredSizes { scopes: Vec::new() },
+        sizes: MeasuredSizes {
+            scopes: Vec::new(),
+            natives: Default::default(),
+        },
         titles: GhostTitles::from_scope_titles(Vec::new()),
         author_dpi: AuthorDpi::DEFAULT,
         default_basis: reset_pos::DefaultPlacementBasis {
@@ -600,6 +605,7 @@ fn stages_with_shell(shell_kv_text: &str) -> PreparedStages {
         measure_dpi: DPI::from_dpi(96, 96),
         default_surfaces: DefaultSurfaces::builtin(),
         balloon_dontmove: Default::default(),
+        display_scaling: Default::default(),
     }
 }
 
@@ -739,6 +745,7 @@ fn prepare_stamps_measure_dpi_onto_balloon_offset_base() {
                     OffsetBase {
                         offset: p.balloon_offset,
                         dpi: Some(DPI::from_dpi(expected_dpi as u16, expected_dpi as u16)),
+                        zoom: DisplayZoom::FULL,
                     },
                     "scope {} の基準対＝(配置式の既定 offset, 採寸 DPI)（primary_dpi={primary_dpi:?}）",
                     p.scope

@@ -399,6 +399,21 @@ fn apply_write_by_name_of_refused_names_writes_nothing_and_warns() {
             Refusal::FixedWriterOnly,
             "only fixed writers",
         ),
+        (
+            "areka.scaling.shell",
+            Refusal::FixedWriterOnly,
+            "only fixed writers",
+        ),
+        (
+            "areka.scaling.balloonsync",
+            Refusal::FixedWriterOnly,
+            "only fixed writers",
+        ),
+        (
+            "areka.balloon.offset.scope(0).scaling",
+            Refusal::FixedWriterOnly,
+            "only fixed writers",
+        ),
     ] {
         let mut effects = Vec::new();
         let events = capture(|| effects = write(Writer::ByName, &[("free.key", "1")], &[key]));

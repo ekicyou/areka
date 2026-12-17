@@ -47,7 +47,7 @@
 | 5.4 終了の途中 | `mcp::close` が `McpLater` を落とす → 預けた `ReplyTo` が落ちて "shutting down" | 未知 | 別のスレッドが `ReplyTo` を握っている形（`check_script` の符号化と同じ）だと、`close` で落ちず、番人が止まった後の `Failed(Stopped)` の答え（`NG:failed to write…`）になりうる。`later` で受けるなら "shutting down" になる |
 | 6.1〜6.3 橋渡し | `service.rs` の `builtin_tools()` は `all_specs()` から毎回組む。areka から `tools/list` が届くたび `cache.save_tools` で `tools.json` を置き換える（`service.rs` 244 行）。`cache.rs` は中身を見ない | 在る | コードは直さない（steering `structure.md` の橋渡しの規律 ⑵ と同じ）。ただし開発者の机の `areka-mcp-bridge.exe` は `tools/mcp-bridge-install.ps1` で入れ替えるまで古い組み込みの一覧のまま。橋渡しの試験は本数を数えていない（`all_specs()` から期待を組む） |
 | 7.1〜7.2 文書 | `doc/ssp-mcp/areka-tools.md`: 3 行目「今は `check_script` の 1 本」・11 行目「今は 11 本」・13 行目「11 本に無い名前も」・153 行目「11 本目」・158 行目「11 本目が増えた」・⑹ の表の「本数（11 → 12）」 | 足す | 要件 7.2 が挙げる 3 か所のほかに、⑴ の 13 行目と ⑸ の 153・158 行目にも本数がある。⑹ の「触らない」の列に `check.rs` は無いが、`enum` を足すなら触る |
-| 7.3〜7.4 下流の brief | `.kiro/specs/shell-balloon-scale-setting/brief.md`: 4 行目（開発者の答えの引用「`sylphya.toml` を手で書く形だけ」）・16 行目（`<root>/sylphya.toml`）・24 行目（「`sylphya.toml` の値を手で書いて起動すれば効く」） | 足す | 4 行目は出どころの引用。改めるかどうかは決め（下の 5 節） |
+| 7.3〜7.4 下流の brief | `.kiro/specs/completed/shell-balloon-scale-setting/brief.md`: 4 行目（開発者の答えの引用「`sylphya.toml` を手で書く形だけ」）・16 行目（`<root>/sylphya.toml`）・24 行目（「`sylphya.toml` の値を手で書いて起動すれば効く」） | 足す | 4 行目は出どころの引用。改めるかどうかは決め（下の 5 節） |
 | 8.1〜8.5 決定論の試験 | 前例: `tools_own_tests.rs`・`tools_own_socket_tests.rs`（本数 11 を数える）・`get_property_tests.rs`（本物の実行系を 1 回起こして `handle` を直に呼ぶ）・`mcp_tests.rs` | 足す／**欠け** | 本番の表で起こせる結果: 書けた（自由な鍵）・断った 3 種（`surface.num`＝運行の命令・`areka.boot.count`＝決まった書き手だけ・根か葉の正準の語彙）・書けなかった（番人を止めてから書く＝`Stopped`）。起こせない結果: 控えた・覚える鍵の起動し直し |
 | 8.6 実機 | `get_property` の実機の前例・`areka.boot.count` は表の `file()` 行 | 在る | 実機の確かめは揮発の書きと断りまで |
 

@@ -35,6 +35,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use areka_emo_present::DisplayZoom;
 use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::{read_ghost_names, shiori_dir};
@@ -46,9 +47,10 @@ use tracing::warn;
 
 use super::chain_finalize::{AdjacencyMark, ChainRect};
 use super::chain_rule::{ChainRule, ChainTerms};
+use super::display_scaling::parse_zoom;
 use super::follow::{
-    AnchorSource, Anchored, MonitorSnapshot, OffsetBase, RestoredWindow, keep_restored_groups,
-    project_anchor, rect_at, work_area_for_window,
+    AnchorSource, Anchored, MonitorSnapshot, OffsetBase, OffsetRescale, RestoredWindow,
+    keep_restored_groups, project_anchor, rect_at, rescale_follow_offset, work_area_for_window,
 };
 use super::resolver::{Anchor, PointPx, ScopePlacement, SizePx, clamp_axis};
 
@@ -550,17 +552,49 @@ fn merge_scope(
     // ユーザーの保存した相対位置をキーワード既定へ上書きし、保存値優先の順位が静かに反転する。
     // offset 欠損側（resolver 既定を保持する腕）は素材をそのまま運ぶ。
     // 基準対も同じ腕で決まる。保存値は**保存時の表示 DPI を記録していない**ので基準 DPI は
-    // 発明できず、`OffsetBase::unpinned`＝未係留（`dpi: None`）として運び、最初の観測で
-    // 値を変えずに係留させる（換算せずそのまま採用）。採寸 DPI を継ぐと、主モニタと違う
+    // 発明できず、`OffsetBase::unpinned`＝未係留（`dpi: None`）として運ぶ（DPI の違いは換算せず、
+    // 表示倍率の違いだけを掛ける）。採寸 DPI を継ぐと、主モニタと違う
     // 拡大率へ復元されたとき保存値を二重に拡大する。
     let (balloon_offset, balloon_offset_base, balloon_keyword_base) = match (saved_bx, saved_by) {
         // 保存 offset は**char 左上基準**（ランタイム BalloonFollow.offset と同一基準）ゆえ
         // 基準変換なしで採用する（[`balloon_offset_entries`] の基準記述）。
         // 未係留の基準は「記憶から戻した」の印の源でもある（窓を組むときに
         // `face_windowposition::BalloonUserMoved` を付ける）。
+        // 基準は覚えた量と覚えた％、今のずれは標準の基準に刻まれた DPI と表示倍率の描く倍率へ直した量。
         (Some(x), Some(y)) => {
             let saved = PointPx { x, y };
-            (saved, OffsetBase::unpinned(saved), None)
+            let base = OffsetBase::unpinned(saved).with_zoom(saved_zoom(entries, scope));
+            let current = placement.balloon_offset_base;
+            let offset = match current
+                .dpi
+                .map(|dpi| rescale_follow_offset(&base, dpi, current.zoom))
+            {
+                Some(
+                    OffsetRescale::Anchored { offset, .. } | OffsetRescale::Rescaled { offset, .. },
+                ) => offset,
+                Some(OffsetRescale::Unchanged) => saved,
+                Some(OffsetRescale::Unresolved { reason }) => {
+                    warn!(
+                        target: "areka::persist::restore",
+                        scope,
+                        ?reason,
+                        ?saved,
+                        "記憶のずれを今の描く倍率へ直せないので覚えた量のまま"
+                    );
+                    saved
+                }
+                None => {
+                    warn!(
+                        target: "areka::persist::restore",
+                        scope,
+                        reason = "base_dpi_missing",
+                        ?saved,
+                        "記憶のずれを今の描く倍率へ直せないので覚えた量のまま"
+                    );
+                    saved
+                }
+            };
+            (offset, base, None)
         }
         // offset 欠損 → resolver 既定 offset（左上基準）を保持。基準対も配置式が
         // 出したもの（`Some(採寸 DPI)`）をそのまま運ぶ。
@@ -605,6 +639,26 @@ fn merge_scope(
         balloon_keyword_base,
     };
     (merged, restored_parts)
+}
+
+/// スコープのずれを測ったときの表示倍率。鍵が無ければ 100%、読めなければ `warn!` を残して 100%。
+fn saved_zoom(entries: &[(PersistKey, String)], scope: u32) -> DisplayZoom {
+    let key = PersistKey::BalloonOffsetZoom { scope };
+    let Some(value) = entry_value(entries, key) else {
+        return DisplayZoom::FULL;
+    };
+    parse_zoom(value).unwrap_or_else(|| {
+        warn!(
+            target: "areka::persist::restore",
+            event = "persist_value_unusable",
+            scope,
+            key = %key.to_canonical_key(),
+            value,
+            reason = "表示倍率として読めない",
+            "記憶の表示倍率が使えないので 100% とする"
+        );
+        DisplayZoom::FULL
+    })
 }
 
 /// x・y の組の鍵のうち、在るが読めない鍵と、相方の鍵が無い鍵に `warn!` を 1 行ずつ出す。

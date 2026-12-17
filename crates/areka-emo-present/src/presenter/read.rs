@@ -133,7 +133,7 @@ impl EmoPresenter {
     /// [`applied_scale`]: Self::applied_scale
     pub fn target_physical_size(&self, target: TargetId) -> Option<(u32, u32)> {
         let t = self.targets.get(&target)?;
-        let applied = t.applied?;
+        let applied = t.window_scale.or(t.applied)?;
         let native = t.native_size?;
         Some(applied.scaled_extent(native.0, native.1))
     }

@@ -555,7 +555,7 @@ pub(crate) fn spawn_scope_windows(
             },
             OnDrag(on_char_drag),
             // 基準対ごと確立する（欄が私有ゆえ構築子が唯一の口）。
-            BalloonFollow::new(balloon_window, p.balloon_offset_base),
+            BalloonFollow::placed(balloon_window, p.balloon_offset_base, p.balloon_offset),
             // キャラ窓のポインタ移動／押下を kanade へ配信する `OnPointerMoved`／
             // `OnPointerPressed` はここでは付けない。依存方向は areka_input→placement ゆえ、
             // ハンドラ装着は spawn 直後に `areka_input::attach_char_pointer_handlers` が行う。

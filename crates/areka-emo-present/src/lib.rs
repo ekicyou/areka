@@ -68,7 +68,7 @@ pub(crate) mod mount;
 pub mod offscreen;
 /// 提示統括（`EmoPresenter`）。計画・キャッシュ・節の写し・窓装着・当たり判定を UI スレッド上で結線する統括ハブ。
 pub mod presenter;
-/// k の政策（`ScalePolicy`・`derive_scale`）。author_dpi・アプリ管理拡大率シーム・DPI 不在縮退を
+/// k の政策（`ScalePolicy`・`derive_scale`）。author_dpi・表示倍率と合計の上限・DPI 不在縮退を
 /// presenter の外で純関数化する層（k の**数学**は上流 `areka-emo-compose` の `scale` が担う）。
 pub mod scale;
 /// 透過の宣言の読み（`read_use_self_alpha`）。descript.txt の本文から `use_self_alpha` 系の値を読み、
@@ -90,8 +90,10 @@ pub use balloon::{BalloonLoadError, build_balloon_target, build_balloon_target_f
 pub use command::{PresentCommand, PresentError, PresentOutcome, TargetId};
 pub use gpu_atlas::LeafTone;
 pub use offscreen::OffscreenRenderer;
-pub use presenter::{AppliedScale, ClientHit, EmoPresenter, NeverShown, ScaleChange, TextSlotView};
-pub use scale::{DEFAULT_AUTHOR_DPI, ScalePolicy, derive_scale};
+pub use presenter::{
+    AppliedScale, ClientHit, EmoPresenter, NativeExtent, NeverShown, ScaleChange, TextSlotView,
+};
+pub use scale::{DEFAULT_AUTHOR_DPI, DisplayZoom, ScalePolicy, derive_scale};
 pub use shell_target::{ShellLoadError, ShellTarget, load_shell_target, load_shell_target_quiet};
 
 #[cfg(test)]

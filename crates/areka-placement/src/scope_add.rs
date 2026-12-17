@@ -11,7 +11,9 @@ use crate::balloon_limit::apply_balloon_limit;
 use crate::balloon_lock::{BalloonLockLedger, sync_balloon_drag_writer};
 use crate::default_pos::DesktopAreas;
 use crate::descript_window_keys::read_balloon_dontmove;
+use crate::display_scaling::seat_display_scaling;
 use crate::follow::{Anchored, MonitorSnapshot, sync_drag_writer};
+use crate::measure::{scale_scope_input, standard_sizes};
 use crate::persist::{
     char_pos_entries, char_pos_to_origin_x, persist_entries, restore_and_judge,
     restored_scope_marks,
@@ -22,14 +24,14 @@ use crate::scale_then_merge;
 use crate::seat::{GhostSeatId, seat_ghost_name};
 use crate::seat_windows::{seat_state, seat_state_mut, seat_windows, seat_windows_mut};
 use crate::spawn::{ScopeOrigin, ScopeWindows, spawn_scope_windows};
-use crate::{AuthorDpi, measure_scaling, primary_monitor, square_dpi, work_area_px};
+use crate::{AuthorDpi, measure_dpi, primary_monitor, scope_scaling, square_dpi, work_area_px};
 
 /// 足す 1 スコープの材料（背景のスレッドが読んで UI へ運ぶ）。
 #[derive(Debug, Clone)]
 pub struct AddedScope {
     pub scope: usize,
     pub origin: ScopeOrigin,
-    /// 倍率を掛けた後の窓の大きさ。
+    /// 倍率を掛ける前の元の大きさ（窓を作る時に席の今の表示倍率で掛ける）。
     pub sizes: ScopeInput,
     /// バルーンの `windowposition`（読めなかったら `None`）。
     pub windowposition: Option<(WindowPosition, WindowPositionRaw)>,
@@ -50,6 +52,8 @@ pub enum ScopeAddError {
     NoMonitorSnapshot,
     #[error("そのスコープの窓はもうある")]
     AlreadyOpen,
+    #[error("元の大きさに倍率を掛けられない")]
+    Unscalable,
 }
 
 impl ScopeAddError {
@@ -60,6 +64,7 @@ impl ScopeAddError {
             Self::NoPrimaryMonitor => "no_primary_monitor",
             Self::NoMonitorSnapshot => "no_monitor_snapshot",
             Self::AlreadyOpen => "already_open",
+            Self::Unscalable => "unscalable",
         }
     }
 }
@@ -155,25 +160,28 @@ fn add_scope_windows_inner(
         shell: basis.source.shell_author_dpi(),
         balloon: basis.balloon.author_dpi,
     };
-    let (scaling, dpi) = measure_scaling(Some(primary.dpi), author_dpi);
-    scale_then_merge(
-        &mut cfg,
-        &basis.balloon.windowpositions,
-        &[scope],
-        scaling.shell,
-        scaling.balloon,
-    );
+    let dpi = measure_dpi(Some(primary.dpi), author_dpi);
+    // スコープの番号は窓の上限の内なので u32 に収まる。
+    let zooms = seat_display_scaling(world, seat).zooms(scope as u32);
+    let scaling = scope_scaling(dpi, author_dpi, zooms);
+    let sizes = scale_scope_input(added.sizes, &scaling).map_err(|_| ScopeAddError::Unscalable)?;
+    scale_then_merge(&mut cfg, &basis.balloon.windowpositions, &[scope], &|_| {
+        scaling
+    });
     let areas = DesktopAreas {
         primary: work_area_px(primary),
         monitors: snapshot.clone(),
     };
-    let placements = resolve_placement_in(
+    let mut placements = resolve_placement_in(
         &cfg,
         &areas,
-        &[added.sizes],
+        &[sizes],
         square_dpi(dpi),
         ChainSeed::before(scope, below, &areas),
     );
+    for p in &mut placements {
+        p.balloon_offset_base = p.balloon_offset_base.with_zoom(zooms.shell);
+    }
     // 渡す配置はこのスコープだけなので組の寄せは 1 窓の束になり、ほかの窓の記憶とは組まない。
     let restored = added.restored;
     let (merged, _) = restore_and_judge(placements, &restored, &snapshot);
@@ -190,6 +198,13 @@ fn add_scope_windows_inner(
         stored.balloon.windowpositions = basis.balloon.windowpositions;
     }
     let mut windows = spawn_scope_windows(world, seat, &p, &title, added.origin);
+    let natives = standard_sizes(added.sizes);
+    world
+        .entity_mut(windows.char_window)
+        .insert((natives.char, natives));
+    world
+        .entity_mut(windows.balloon_window)
+        .insert(natives.balloon);
     if let Some(&mark) = marks.get(&scope) {
         windows.default_char_pos = None;
         windows.remembered_adjacency = mark;
@@ -272,3 +287,7 @@ mod tests;
 #[cfg(test)]
 #[path = "scope_add_scenes_tests.rs"]
 mod scenes_tests;
+
+#[cfg(test)]
+#[path = "scope_add_scaling_tests.rs"]
+mod scaling_tests;

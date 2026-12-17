@@ -6,6 +6,7 @@
 
 use crate::seat_windows::SeatStateForTest as _;
 use crate::seat_windows::SeatWindowsForTest as _;
+use areka_emo_present::DisplayZoom;
 use std::time::Instant;
 
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
@@ -341,7 +342,7 @@ fn balloon_followed_from_96_to_144_moves_to_the_new_face_position() {
                 world.entity_mut(e).insert(DPI::from_dpi(144, 144));
             }
             let mut f = world.get_mut::<BalloonFollow>(c).unwrap();
-            match rescale_follow_offset(f.base(), DPI::from_dpi(144, 144)) {
+            match rescale_follow_offset(&f.base(), DPI::from_dpi(144, 144), DisplayZoom::FULL) {
                 OffsetRescale::Rescaled { offset, .. } => f.apply_rescaled(offset),
                 other => panic!("96 の基準は 144 へ追随する: {other:?}"),
             }

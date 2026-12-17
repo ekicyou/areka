@@ -1,4 +1,5 @@
 use crate::follow::OffsetBase;
+use areka_emo_present::DisplayZoom;
 use bevy_ecs::prelude::*;
 use wintf::ecs::pointer::Phase;
 use wintf::ecs::{DPI, Point, SizeI, WindowPos};
@@ -267,7 +268,8 @@ fn reported_size_reconcile_rederives_the_keyword_offset_from_the_displayed_size(
                 .base(),
             OffsetBase {
                 offset: fresh,
-                dpi: Some(char_dpi)
+                dpi: Some(char_dpi),
+                zoom: DisplayZoom::FULL
             },
             "mode={mode:?}: キーワード再導出が基準対（値・係留 DPI）を更新していない"
         );
@@ -790,7 +792,8 @@ fn rederive_without_display_dpi_establishes_unpinned_base_and_warns() {
             .base(),
         OffsetBase {
             offset: fresh,
-            dpi: None
+            dpi: None,
+            zoom: DisplayZoom::FULL
         },
         "未係留で確立していない（基準 DPI を発明した／基準を焼き直していない）"
     );

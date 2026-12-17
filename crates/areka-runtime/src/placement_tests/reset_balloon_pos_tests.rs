@@ -552,3 +552,40 @@ fn unresolved_scope_is_skipped_with_scope_and_the_rest_reset() {
     );
     rig.finish();
 }
+
+/// 初期化は、ずらしの縦横と、測ったときの表示倍率の 3 つの鍵を一緒に消す。
+#[test]
+fn reset_forgets_the_offset_and_its_zoom_together() {
+    let mut rig = Rig::new(&emo2_root(), &emo2_balloon_root(), None);
+    rig.drag_balloons();
+    let mut entries = balloon_offset_entries(0, DRAGGED);
+    entries.push((
+        PersistKey::BalloonOffsetZoom { scope: 0 },
+        "150".to_string(),
+    ));
+    persist_entries(
+        &rig.world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        entries,
+    );
+    assert_eq!(
+        rig.load().get(&PersistKey::BalloonOffsetZoom { scope: 0 }),
+        Some(&"150".to_string()),
+        "前提: 表示倍率の鍵が記憶に在る"
+    );
+
+    assert!(reset_balloon_positions(
+        &mut rig.world,
+        areka_placement::seat::GhostSeatId::FIRST,
+        BalloonResetTrigger::Menu,
+    ));
+
+    let store = rig.load();
+    assert_eq!(saved_offset(&store, 0), None, "{store:?}");
+    assert_eq!(
+        store.get(&PersistKey::BalloonOffsetZoom { scope: 0 }),
+        None,
+        "{store:?}"
+    );
+    rig.finish();
+}

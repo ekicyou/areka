@@ -183,6 +183,7 @@ impl RuntimeWiring {
         reason: &'static str,
     ) {
         for target in [shell_target(scope), balloon_target(scope)] {
+            self.capped.remove(&target);
             if self.presenter.target_visible(target).is_some() {
                 let _ = self.presenter.detach_target(world, target);
             }
@@ -316,9 +317,9 @@ pub(super) fn ensure_scope(
         return fail_scope(wiring, seat, world, scope, 0, false, "no_sources");
     };
     let monitors: Vec<Monitor> = world.query::<&Monitor>().iter(world).cloned().collect();
-    let Some(measure_dpi) = primary_monitor(&monitors).map(|m| m.dpi) else {
+    if primary_monitor(&monitors).is_none() {
         return fail_scope(wiring, seat, world, scope, 0, false, "no_primary_monitor");
-    };
+    }
     let build = (adds.builder)(ScopeBuildRequest {
         scope,
         shell: sources.shell.clone(),
@@ -327,7 +328,6 @@ pub(super) fn ensure_scope(
         balloon_root: sources.balloon_root.clone(),
         author_dpi: sources.author_dpi,
         compose_mode: sources.compose_mode,
-        measure_dpi,
     });
     adds.pending.insert(
         scope,

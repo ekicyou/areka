@@ -29,7 +29,10 @@ pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
                 sakura_name: String::new(),
             });
         let (seat, entity) = GhostSeatIndex::allocate(world, names);
-        world.entity_mut(entity).insert(GhostSeatOrigin::Startup);
+        world.entity_mut(entity).insert((
+            GhostSeatOrigin::Startup,
+            areka_placement::display_scaling::DisplayScaling::default(),
+        ));
         add_to_roster(world, seat, booted);
         seat
     });

@@ -17,8 +17,11 @@ use areka_sylphya::keytable::{ByName, KEY_TABLE, Refusal, rule_of};
 use areka_sylphya::persist::PersistScope;
 use bevy_ecs::world::World;
 
+use areka_runtime::scaling_write::{seat_scaling_sender, write_scaling};
+
 use super::get_property::UNAVAILABLE;
 use super::resolve::{self, ActiveGhost, listed_value};
+use super::set_property_scaling::{check_and_log, scaling_key};
 
 const FAILED: &str = "failed to write the property";
 const REFUSED: &str = "this property cannot be written by name";
@@ -255,6 +258,30 @@ fn handle_with_env(
         Layer::Shell => PersistScope::Shell,
         Layer::Balloon => PersistScope::Balloon,
     };
+    if let Some(key) = scaling_key(&property_name) {
+        let label = listed_value(ghost);
+        let change = match check_and_log(key, layer, &value, &label, &property_name) {
+            Ok(change) => change,
+            Err(refused) => {
+                reply.send(refused);
+                return;
+            }
+        };
+        let seat = seat_scaling_sender(world, ghost.seat);
+        let (tx, rx) = mpsc::channel();
+        let job: Job = Box::new(move || {
+            let _ = tx.send(write_scaling(&kvs, &seat, change));
+        });
+        if push(world, job).is_err() {
+            reply.send(outcome::ng(FAILED));
+            return;
+        }
+        let ghost = ghost.clone();
+        super::later(world, reply, move |w| {
+            peek(w, &ghost, &rx, layer, &property_name)
+        });
+        return;
+    }
     if let Some(spec) = alias_spec(layer, &property_name) {
         if let Some(refused) = alias_env_lock(spec, env_set) {
             reply.send(refused);
@@ -351,3 +378,7 @@ mod set_property_tests;
 #[cfg(test)]
 #[path = "set_property_alias_tests.rs"]
 mod set_property_alias_tests;
+
+#[cfg(test)]
+#[path = "set_property_scaling_tests.rs"]
+mod set_property_scaling_tests;

@@ -407,13 +407,9 @@ fn public_measure_emits_no_load_records_and_same_own_records() {
         let balloon_dir = ghost.path().join("balloon");
         let defaults = DefaultSurfaces::builtin();
         let (sizes, events) = capture(|| {
-            measure_scope_sizes(
-                &shell_dir,
-                &balloon_dir,
-                &SCOPES,
-                &defaults,
-                &MeasureScaling::IDENTITY,
-            )
+            measure_scope_sizes(&shell_dir, &balloon_dir, &SCOPES, &defaults, &|_| {
+                MeasureScaling::IDENTITY
+            })
         });
         sizes.expect("採寸は通る");
         assert_eq!(
@@ -460,13 +456,9 @@ fn unreadable_shell_or_balloon_face0_errors_once_and_fails() {
         let defaults = DefaultSurfaces::builtin();
         let measure = |shell: &Path, balloon: &Path| {
             capture(|| {
-                measure_scope_sizes(
-                    shell,
-                    balloon,
-                    &SCOPES,
-                    &defaults,
-                    &MeasureScaling::IDENTITY,
-                )
+                measure_scope_sizes(shell, balloon, &SCOPES, &defaults, &|_| {
+                    MeasureScaling::IDENTITY
+                })
             })
         };
 

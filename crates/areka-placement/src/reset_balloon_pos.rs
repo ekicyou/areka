@@ -90,6 +90,7 @@ pub fn reset_balloon_positions(
             scope: scope_u32,
             axis,
         }));
+        forget.push(PersistKey::BalloonOffsetZoom { scope: scope_u32 });
         let to = world
             .get::<WindowPos>(running.balloon_window)
             .and_then(|wp| wp.position);

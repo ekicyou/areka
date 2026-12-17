@@ -47,6 +47,7 @@
 //! 同じ関数が担うためである。追随の是正対を確かめたいときは `apply_rescaled` の側を潰す
 //! こと。相ごと潰した結果を「行列が効いている」証拠に使うと帰属を取り違える。
 
+use areka_emo_present::DisplayZoom;
 use wintf::ecs::drag::DragEvent;
 use wintf::ecs::pointer::Phase;
 use wintf::ecs::{DPI, Point, WindowPos};
@@ -720,6 +721,7 @@ fn a_balloon_only_drag_establishes_the_base_at_the_current_display_dpi() {
             areka_placement::follow::OffsetBase {
                 offset: DRAG_OFFSET,
                 dpi: Some(DPI::from_dpi(LOW_DPI, LOW_DPI)),
+                zoom: DisplayZoom::FULL,
             },
             "scope={scope}: ドラッグの確立が「決めた相対位置 × その時点の表示 DPI」を基準にしていない"
         );
@@ -768,6 +770,7 @@ fn a_drag_established_offset_follows_by_the_same_rule_as_an_author_specified_one
             areka_placement::follow::OffsetBase {
                 offset: DRAG_OFFSET,
                 dpi: Some(DPI::from_dpi(LOW_DPI, LOW_DPI)),
+                zoom: DisplayZoom::FULL,
             },
             "scope={scope}: 追随がドラッグ由来の基準対を書き換えた"
         );

@@ -129,7 +129,9 @@ pub(crate) fn remembered_text(failure: &PersistFailure) -> String {
             PersistKey::GhostSwapMode => "交代モードの入り切り",
             PersistKey::WindowPos { .. }
             | PersistKey::BalloonOffset { .. }
+            | PersistKey::BalloonOffsetZoom { .. }
             | PersistKey::WindowAdjacent { .. } => "窓の位置",
+            PersistKey::DisplayZoom | PersistKey::BalloonSync => "表示倍率",
             PersistKey::BootCount | PersistKey::VanishCount => "ゴーストのプロパティ",
         };
         if !words.contains(&word) {

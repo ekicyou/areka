@@ -52,6 +52,7 @@ fn presenter() -> EmoPresenter {
 /// scope 0・1・2 の新しいシェルの荷物（scope 2 は窓を持たない）。
 fn shell_built() -> SwapBuilt {
     SwapBuilt::Shell {
+        natives: Default::default(),
         assets: ShellAssets {
             shells: [0, 1, 2]
                 .map(|scope| ScopeAssets {
@@ -89,6 +90,7 @@ fn shell_built() -> SwapBuilt {
 /// scope 0・1・2 の新しいバルーンの荷物（scope 2 は窓を持たない）。
 fn balloon_built() -> SwapBuilt {
     SwapBuilt::Balloon {
+        natives: Default::default(),
         assets: BalloonAssets {
             balloons: [0, 1, 2]
                 .map(|scope| BalloonScopeAssets {

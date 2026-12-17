@@ -132,6 +132,15 @@ pub enum PersistKey {
         /// キャラクタースコープ ID。
         scope: u32,
     },
+    /// シェルの表示倍率（％）→ 正準 key `areka.scaling.shell`。値は 25〜400 の数字（既定 100）。
+    DisplayZoom,
+    /// バルーンも表示倍率に連携するか → 正準 key `areka.scaling.balloonsync`。値は `true`／`false`（既定 `true`）。
+    BalloonSync,
+    /// バルーンのずれを測ったときの表示倍率（スコープ別）→ `areka.balloon.offset.scope(ID).scaling`。
+    BalloonOffsetZoom {
+        /// キャラクタースコープ ID。
+        scope: u32,
+    },
 }
 
 impl PersistKey {
@@ -156,6 +165,11 @@ impl PersistKey {
             PersistKey::BasewareRoots => "areka.baseware.roots".to_string(),
             PersistKey::GhostSwapMode => "areka.ghost_swap.mode".to_string(),
             PersistKey::WindowAdjacent { scope } => format!("areka.window.scope({scope}).adjacent"),
+            PersistKey::DisplayZoom => "areka.scaling.shell".to_string(),
+            PersistKey::BalloonSync => "areka.scaling.balloonsync".to_string(),
+            PersistKey::BalloonOffsetZoom { scope } => {
+                format!("areka.balloon.offset.scope({scope}).scaling")
+            }
         }
     }
 
@@ -176,7 +190,10 @@ impl PersistKey {
                 _ => axis(field).map(|axis| PersistKey::WindowPos { scope, axis }),
             }
         } else if let Some((scope, field)) = scoped("areka.balloon.offset.scope(") {
-            axis(field).map(|axis| PersistKey::BalloonOffset { scope, axis })
+            match field {
+                "scaling" => Some(PersistKey::BalloonOffsetZoom { scope }),
+                _ => axis(field).map(|axis| PersistKey::BalloonOffset { scope, axis }),
+            }
         } else {
             [
                 PersistKey::BootCount,
@@ -187,6 +204,8 @@ impl PersistKey {
                 PersistKey::LastRunning,
                 PersistKey::BasewareRoots,
                 PersistKey::GhostSwapMode,
+                PersistKey::DisplayZoom,
+                PersistKey::BalloonSync,
             ]
             .into_iter()
             .find(|k| k.to_canonical_key() == key)

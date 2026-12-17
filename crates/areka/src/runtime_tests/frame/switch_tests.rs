@@ -147,6 +147,7 @@ fn empty_atlas() -> AtlasTable {
 /// 本体の切り替えのテスト 4 本も同じ資産を使うので、純関数を確かめるテストの土台でもここに置く。
 fn shell_built() -> SwapBuilt {
     SwapBuilt::Shell {
+        natives: Default::default(),
         assets: ShellAssets {
             shells: [0, 1]
                 .map(|scope| ScopeAssets {
@@ -184,6 +185,7 @@ fn shell_built() -> SwapBuilt {
 /// scope 0・1 の新しいバルーンの資産（作者の DPI は 144）。
 pub(super) fn balloon_built() -> SwapBuilt {
     SwapBuilt::Balloon {
+        natives: Default::default(),
         assets: BalloonAssets {
             balloons: [0, 1]
                 .map(|scope| BalloonScopeAssets {
@@ -848,9 +850,11 @@ fn a_shell_replace_moves_the_wiring_static_binds_but_a_balloon_replace_does_not(
                 balloon,
                 restored,
                 declared,
+                natives,
             } => {
                 assets.static_binds = areka_seriko::DefaultBinds::uniform(BindSet::from_ids([100]));
                 SwapBuilt::Shell {
+                    natives,
                     assets,
                     source,
                     balloon,
@@ -896,6 +900,7 @@ fn shell_split_builds_the_seriko_fallback_from_the_same_values_as_the_box_bundle
         balloon,
         restored,
         declared,
+        natives,
     } = shell_built()
     else {
         unreachable!("shell_built はシェルの資産")
@@ -906,6 +911,7 @@ fn shell_split_builds_the_seriko_fallback_from_the_same_values_as_the_box_bundle
         (areka_sakura::ActorKey::from("1"), vec![10]),
     ]);
     let built = SwapBuilt::Shell {
+        natives,
         assets,
         source,
         balloon,

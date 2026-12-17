@@ -377,18 +377,7 @@ pub fn follow_balloon(
         "char window position out of virtual-screen range: {pos:?} + {:?}",
         follow.offset()
     );
-    // 相対位置の恒等式（`balloon_pos − char_pos ≡ offset`）に面の `move` のずれを足した提案位置。
-    let shift = balloon_shift(world, follow.balloon);
-    let proposed = PointPx {
-        x: pos
-            .x
-            .saturating_add(follow.offset().x)
-            .saturating_add(shift.x),
-        y: pos
-            .y
-            .saturating_add(follow.offset().y)
-            .saturating_add(shift.y),
-    };
+    let proposed = follow_proposal(world, &follow, pos);
     // 適用外の引き金では 1 bit も触らない。
     let decided = if trigger.applies_visibility_guard() {
         guard_balloon_position(world, follow.balloon, proposed)
@@ -402,6 +391,49 @@ pub fn follow_balloon(
         decided.y,
         None,
         Some(PlacementRoute::BalloonFollow),
+    );
+}
+
+/// 相対位置の恒等式（`balloon_pos − char_pos ≡ offset`）に面の `move` のずれを足した提案位置。
+fn follow_proposal(world: &World, follow: &BalloonFollow, pos: Point) -> PointPx {
+    let shift = balloon_shift(world, follow.balloon);
+    PointPx {
+        x: pos
+            .x
+            .saturating_add(follow.offset().x)
+            .saturating_add(shift.x),
+        y: pos
+            .y
+            .saturating_add(follow.offset().y)
+            .saturating_add(shift.y),
+    }
+}
+
+/// 随伴バルーンが提案位置から外れているときだけ、キャラ窓の今の位置で付け直す。
+///
+/// 大きさの変わりでキャラ窓を先に動かすと、その随伴は変わる前のバルーンの大きさで画面の内へ寄せる。
+/// 縮んだ後もその位置に置いたままだと、倍率を元へ戻してもバルーンは元の位置へ戻らない。
+pub fn refollow_balloon(world: &mut World, char_window: Entity, route: PlacementRoute) {
+    let (Some(follow), Some(pos)) = (
+        world.get::<BalloonFollow>(char_window).copied(),
+        world
+            .get::<WindowPos>(char_window)
+            .and_then(|wp| wp.position),
+    ) else {
+        return;
+    };
+    let proposed = follow_proposal(world, &follow, pos);
+    let at = world
+        .get::<WindowPos>(follow.balloon)
+        .and_then(|wp| wp.position);
+    if at == Some(Point::new(proposed.x, proposed.y)) {
+        return;
+    }
+    follow_balloon(
+        world,
+        char_window,
+        pos,
+        BalloonFollowTrigger::Placement(route),
     );
 }
 

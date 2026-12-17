@@ -13,8 +13,8 @@ use super::scale_change::{AppliedScale, ScaleChange};
 use super::timing::{EmitContext, FrameTiming, Stage, compose_key_hash};
 use super::transition_record::{SurfaceRecord, SurfaceStage, stamp_of, surface_line};
 use super::{
-    BindSet, ComposeError, DPI, EmoPresenter, GraphicsCore, PatternState, PresentError,
-    PresentOutcome, TargetId, VisibilityOwnership, VisualMount, World, derive_scale,
+    BindSet, ComposeError, DPI, EmoPresenter, GraphicsCore, NativeExtent, PatternState,
+    PresentError, PresentOutcome, TargetId, VisibilityOwnership, VisualMount, World, derive_scale,
 };
 
 impl EmoPresenter {
@@ -257,7 +257,8 @@ impl EmoPresenter {
         // 生成されており実窓 DPI 由来の k と一致する保証がないため、初回を黙らせると k₀ 補正が永久に走らない。
         let resized = target.native_size != Some(native);
         let prev_physical = target
-            .applied
+            .window_scale
+            .or(target.applied)
             .zip(target.native_size)
             .map(|(k, (nw, nh))| k.scaled_extent(nw, nh));
         let size_changed = prev_physical != Some(physical);
@@ -340,6 +341,23 @@ impl EmoPresenter {
         }
 
         target.applied = Some(scale);
+        target.window_scale = None;
+        let extent = NativeExtent {
+            w: native.0,
+            h: native.1,
+        };
+        if world.get::<NativeExtent>(window) != Some(&extent) {
+            match world.get_entity_mut(window) {
+                Ok(mut entity) => {
+                    entity.insert(extent);
+                }
+                Err(e) => tracing::error!(
+                    ?target_id,
+                    error = %e,
+                    "apply(ShowSurface): 窓が無く元の大きさを書けない"
+                ),
+            }
+        }
         // 倍率の記録は `applied` を書くこの点だけで積む（装着ごとの起点と比べる）。
         let now = AppliedScale {
             ratio: scale,

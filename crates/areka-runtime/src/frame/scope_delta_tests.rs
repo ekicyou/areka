@@ -83,6 +83,7 @@ impl Rig {
             titles: GhostTitles::from_scope_titles((0..5).map(|s| (s, format!("s{s}")))),
         };
         let finish = SwapFinish::Shell {
+            natives: Default::default(),
             declared: declared_scopes(&source.ghost_kv, &source.shell_kv),
             shell_source: Some(self.shell_source()),
             source,
@@ -99,6 +100,7 @@ impl Rig {
 
     fn switch_balloon(&mut self, kept: &[u32]) -> Vec<String> {
         let finish = SwapFinish::Balloon {
+            natives: Default::default(),
             scopes: Vec::new(),
             author_dpi: 192,
         };
@@ -271,6 +273,7 @@ fn a_naming_after_commit_stays_on_the_line_until_the_finish_and_is_made_with_the
                 replies: vec![(0, reply_channel::<PresentOutcome>().1)],
                 kept: [0, 1].into(),
                 finish: SwapFinish::Balloon {
+                    natives: Default::default(),
                     scopes: Vec::new(),
                     author_dpi: 192,
                 },
@@ -338,6 +341,7 @@ fn a_new_scope_surface_between_commit_and_finish_is_held_quietly_and_reshown_aft
                 replies: vec![(0, reply_channel::<PresentOutcome>().1)],
                 kept: [0, 1].into(),
                 finish: SwapFinish::Balloon {
+                    natives: Default::default(),
                     scopes: Vec::new(),
                     author_dpi: 192,
                 },
@@ -423,4 +427,20 @@ fn scope_one_of_a_ghost_with_kero_name_stays_across_shells() {
         assert_eq!(rig.window_scopes(), vec![0, 1]);
         assert!(rig.requested().is_empty());
     }
+}
+
+#[test]
+fn a_shell_switch_puts_the_new_shells_forced_balloon_sync_on_the_seat_keeping_the_remembered_sync()
+{
+    use areka_placement::display_scaling::seat_display_scaling;
+    let mut rig = Rig::new();
+    let remembered = seat_display_scaling(&rig.world, SEAT).balloon_sync;
+    rig.switch_shell(&[], &[("sakura.balloon.syncscale", "true")], &[0, 1]);
+    let scaling = seat_display_scaling(&rig.world, SEAT);
+    assert!(scaling.forced.is_synced(0));
+    assert!(!scaling.forced.is_synced(1));
+    assert_eq!(scaling.balloon_sync, remembered);
+
+    rig.switch_shell(&[], &[], &[0, 1]);
+    assert!(!seat_display_scaling(&rig.world, SEAT).forced.is_synced(0));
 }

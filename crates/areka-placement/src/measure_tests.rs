@@ -15,7 +15,73 @@ use log_capture_kit::{ExpectField, capture, expect_one};
 type Measured = Result<MeasuredSizes, PlacementError>;
 /// 組み込みの既定の面で測る（今の期待値はどれも組み込みの面 0／10 の大きさ）。
 fn measure_builtin(s: &Path, b: &Path, ids: &[usize], k: &MeasureScaling) -> Measured {
-    measure_scope_sizes(s, b, ids, &DefaultSurfaces::builtin(), k)
+    measure_scope_sizes(s, b, ids, &DefaultSurfaces::builtin(), &|_| *k)
+}
+
+/// 片方のスコープだけ連動の強制が在るとき、大きさはそれぞれのスコープの倍率で出て、
+/// 元の大きさは倍率を掛けない採寸の値になる。
+#[test]
+fn measure_scales_each_scope_with_its_own_zooms_and_returns_native_sizes() {
+    use crate::descript_window_keys::read_balloon_syncscale;
+    use crate::display_scaling::{DisplayScaling, StandardSizes};
+    use crate::test_support::kv;
+    use crate::{AuthorDpi, scope_scaling};
+    use areka_emo_present::DisplayZoom;
+    use areka_emo_present::presenter::NativeExtent;
+
+    let seat = DisplayScaling {
+        shell: DisplayZoom::new(200).expect("範囲の内の％"),
+        balloon_sync: false,
+        forced: read_balloon_syncscale(&kv(&[]), &kv(&[("kero.balloon.syncscale", "true")])),
+    };
+    let scaling = |scope: usize| scope_scaling(96, AuthorDpi::DEFAULT, seat.zooms(scope as u32));
+    with_com_initialized(|| {
+        let out = measure_scope_sizes(
+            &emo2("shell/master"),
+            &balloon_root(),
+            &[0, 1],
+            &DefaultSurfaces::builtin(),
+            &scaling,
+        )
+        .expect("emo2 fixture の採寸は成功する");
+
+        let size = |i: usize| {
+            let s = out.scopes[i];
+            (
+                (s.char_size.w, s.char_size.h),
+                (s.balloon_size.w, s.balloon_size.h),
+            )
+        };
+        assert_eq!(
+            size(0),
+            ((SCOPE0_W * 2, SCOPE0_H * 2), (BALLOON0_W, BALLOON0_H))
+        );
+        assert_eq!(
+            size(1),
+            (
+                (SCOPE1_W * 2, SCOPE1_H * 2),
+                (BALLOON1_W * 2, BALLOON1_H * 2)
+            )
+        );
+        let extent = |w: i32, h: i32| NativeExtent {
+            w: w as u32,
+            h: h as u32,
+        };
+        assert_eq!(
+            out.natives[&0],
+            StandardSizes {
+                char: extent(SCOPE0_W, SCOPE0_H),
+                balloon: extent(BALLOON0_W, BALLOON0_H),
+            }
+        );
+        assert_eq!(
+            out.natives[&1],
+            StandardSizes {
+                char: extent(SCOPE1_W, SCOPE1_H),
+                balloon: extent(BALLOON1_W, BALLOON1_H),
+            }
+        );
+    });
 }
 
 /// emo2 検体のゴーストフォルダ配下を `rel` で引く。

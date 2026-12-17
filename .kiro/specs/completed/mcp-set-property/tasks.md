@@ -87,7 +87,7 @@
 
 - [x] 5. 文書の本数と下流の brief を改める
   - `doc/ssp-mcp/areka-tools.md` の独自のツールの本数を述べた箇所（3・11・13・153・158 行目と ⑹）を 12 本の形に改め、13 行目に「決まった値のどれでもない」を足し、⑸ の表に `set_property` の行を足す。`property-query-channels` の持ち場（112 行目付近）には触らない
-  - `.kiro/specs/shell-balloon-scale-setting/brief.md` の置き場の行を各層の `profile\areka\sylphya.sqlite` に、手順の行を `set_property` で書く形と鍵の表の行を変える必要の注に改め、冒頭の出どころの引用は残す
+  - `.kiro/specs/completed/shell-balloon-scale-setting/brief.md` の置き場の行を各層の `profile\areka\sylphya.sqlite` に、手順の行を `set_property` で書く形と鍵の表の行を変える必要の注に改め、冒頭の出どころの引用は残す
   - 完了の状態: 両方の文書から「11 本」「`check_script` の 1 本」「`sylphya.toml` を手で書く」の記述が消え、逆斜線が 1 つのまま残っていることをバイトで確かめてある
   - _Dispatch: mechanical — 書き換えの文を設計が与える_
   - _Requirements: 4.5, 7.2, 7.3, 7.4_

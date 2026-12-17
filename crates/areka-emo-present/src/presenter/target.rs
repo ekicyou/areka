@@ -6,6 +6,8 @@
 
 use std::cell::RefCell;
 
+use bevy_ecs::component::Component;
+
 use super::budget::FrameBudget;
 use super::hit_picture::{HitNotes, HitPicture};
 use super::scale_change::AppliedScale;
@@ -17,6 +19,13 @@ use super::{
     AtlasTable, BindSet, ComposeCache, Composer, EmoWorld, Entity, NeverShown, PatternState,
     ScalePolicy, ScaleRatio, VisualMount,
 };
+
+/// 窓が最後に表示した面（まだ無ければ採寸した面）の元の大きさ（窓の entity に載る）。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NativeExtent {
+    pub w: u32,
+    pub h: u32,
+}
 
 /// target の可視性を**誰が確定するか**。既定は [`Self::CommandDriven`]。
 ///
@@ -97,11 +106,11 @@ pub(super) struct PresentTarget {
     ///
     /// [`EmoPresenter::target_visible`]: super::EmoPresenter::target_visible
     pub(super) current_surface_id: Option<u32>,
-    /// 拡大政策（`attach_target` で確定・以後不変）。
+    /// 拡大政策（作者基準 DPI は `attach_target` で確定・表示倍率は `set_target_zoom` で替わる）。
     ///
     /// k は target（＝窓）ごとの `policy` と**その窓の** `DPI` component から導出されるため、DPI の異なる
-    /// 複数モニタに窓が同時に存在しても各窓が自窓の k で表示される。政策自体は時間で変わらず、変わるのは
-    /// 窓 DPI の側である。
+    /// 複数モニタに窓が同時に存在しても各窓が自窓の k で表示される。政策が替わるのは表示倍率が
+    /// 変わったときだけで、それ以外に k を動かすのは窓 DPI の側である。
     pub(super) policy: ScalePolicy,
     /// **実際に表示へ適用中の** k（照会契約の単一真実源）。
     ///
@@ -190,6 +199,11 @@ pub(super) struct PresentTarget {
     /// 同寸の再表示では何も置かない。`None` を書き戻して既存の未消費要求を消すこともしない（同寸でも
     /// 「まだ窓へ反映していない要求」は生きているため）。
     pub(super) pending_resize: Option<(u32, u32)>,
+    /// 見えていない間に窓の大きさだけを先に合わせた倍率（[`EmoPresenter::resize_hidden`] が置き、表示の
+    /// 成立で消え、差し替えで引き継ぐ）。窓の今の物理の大きさは `applied` でなくこれから出る。
+    ///
+    /// [`EmoPresenter::resize_hidden`]: super::EmoPresenter::resize_hidden
+    pub(super) window_scale: Option<ScaleRatio>,
     /// 装置ごとの頁の絵と葉の控え（最初の表示か書き出しで作り、装置が替わったら捨てる）。
     ///
     /// `&self` の書き出しの口も画面の外の描画で葉を記録するので `RefCell` に入れる。
