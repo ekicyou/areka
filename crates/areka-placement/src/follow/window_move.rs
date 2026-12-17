@@ -385,7 +385,7 @@ pub fn resize_window_to(
 /// [`resize_window_to`] を呼んで**新しいアンカー**（変化後の [`Anchored`]）に対応する
 /// 射影 T を再適用する——新しいアンカー辺を work area の対応辺へ合わせる。
 /// アンカー値の解決（`seriko.alignmenttodesktop` 優先度チェーン）と
-/// `\![set,alignmenttodesktop]` の cue routing は上流（parsers／seriko）の領分。
+/// `\![set,alignmenttodesktop]` の cue routing は上流（areka-runtime の `move_cue`・`frame/drain_resnap`）の領分。
 /// 本 system は `Anchored` の変化に反応する **consumer** に徹する。
 ///
 /// 本番のアンカーの変化は `reseed` から [`resize_window_to`] で書く。この system は schedule に

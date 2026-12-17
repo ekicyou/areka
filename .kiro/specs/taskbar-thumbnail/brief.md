@@ -61,13 +61,12 @@
 - 新しい依存は要らない見込み。DWM の関数は、今の bindgen の束（`*bindings*`）に足す。
 - 規模の見立ては S〜M（5〜10 タスク）。
 
-## 2026-12-12 棚卸56の再測定（main 8db2be08）
-- 前提の変化: `taskbar-button` が着地した（PR#598）＝先に要るものは無くなり先頭になった。窓は `crates/areka/src/taskbar_button.rs` が作り、印 `TaskbarButtonWindow` で引ける。wintf の普通の窓なので、縮小図を頼む知らせは「窓に関数を差す部品」（`OnCloseRequest`・`OnFilesDropped` と同じ形）を wintf に 1 つ足せば受けられる（`completed/taskbar-button/design.md` の申し送り）。
-- 触るファイル（必ず・行数は今）: `crates/areka/src/taskbar_button.rs`（227・印を立てる・題名）＋縮小図の新しいファイルと試験・`crates/tool-bindings/src/areka.txt` と `crates/areka/src/bindings.rs`（DWM の関数と絵の入れ物）・wintf の `ecs/window_proc/mod.rs`（393）＋新しい受け手のファイル・`ecs/window/components.rs`（383）・`ecs/window/mod.rs`（42）・`ecs/mod.rs`・`crates/tool-bindings/src/wintf.txt` と `crates/wintf/src/bindings.rs`。
-- 触るファイル（決め次第）: 絵が変わった知らせを表示の層から出すなら `crates/areka-emo-present/src/presenter/show.rs` か `snapshot.rs`。縮める処理を GPU でするなら表示の層か wintf に口を 1 つ。`crates/areka/src/main.rs` は触らない見込み（登録は `taskbar_button::install` の中）。クレートの依存は増えない。
-- 規模: S〜M（7〜10 タスク）。優先度の区分: A（12-10 開発者が起票を頼んだ）。要件定義のモデル: Opus（窓に関数を差す部品と `dump_surface` の絵の取り出しが先例）。分割の案: なし。まとめ: なし。
-- 重なり: `window-snap` の後半（ほかの窓に座る側・wintf の `window/mod.rs` と束縛）とは同じウェーブに置かない。`shell-balloon-scale-setting`・`window-timed-directives` とは、絵が変わった知らせを `show.rs`・`snapshot.rs` に置くかぎり 0。`scope-currentmonitor-property`・`end-task-helper-tree`・`tasktray-icon` とは 0（`end-task-helper-tree` は閉じる道の側で、窓のファイルを触らない）。
-- 見つけた穴: ⑴ ゴーストは同時に何体も動くが、ボタンは areka 全体で 1 つ。「起動中のゴースト名」と `\0` の絵をどのゴーストから取るか（推し: 起きた順の先頭）と、そのゴーストが先に終わったときの切り替えを要件で決める。
-  ⑵ ゴーストの名前は席の部品 `GhostSeatNames` に在り、切り替えのたびに書き直される＝その変化を見れば題名を押し出せる（切り替えの側のファイルは触らなくてよい）。ただし wintf の `Window.title` は窓を作るときに 1 度読むだけなので、後から題名を変える口は自分で足す。
-  ⑶ 表示の絵は、まばたきなどの動く絵でも変わり続ける。今見えている間だけ作り直す形にし、毎フレーム絵を取り出さない。`last_shown` の絵が在ればそれを使い、無いときだけ `compose_last_shown` で描き直す（`dump_surface` と同じ順）。
+## 2026-12-18 棚卸57の再測定（main 94a0b0fa3）
+- 前提の変化: `tasktray-icon`（PR#643）が、ゴーストごとの通知領域のアイコンを `crates/areka/src/reactor/seat_icons.rs` に作った。席の名前（`GhostSeatNames`・`GhostSeatCurrent`）が差し込まれたときに observer で受けて仕事を積む形＝題名をゴースト名に書き換える所の先例になる。窓を手前へ出す口 `raise_seat_windows`（`reactor/icon_actions.rs`）も在る（ボタンの左クリックは Out のまま）。`tasktray-icon` は `crates/tool-bindings/src/areka.txt` と `crates/areka/src/bindings.rs` に 1 行ずつ足しただけで、タスクバー用の窓（`taskbar_button.rs`）は触っていない。`resident-ghost-rotation`（PR#623）の交代モードでは画面に出るゴーストは 1 体だけで、ほかは `WindowHidden` で隠れる。
+- 触るファイル（必ず・行数は今）: `crates/areka/src/taskbar_button.rs`(227)＋縮小図の新しいファイルと試験・`crates/tool-bindings/src/areka.txt`(97) と `crates/areka/src/bindings.rs`(736)・wintf の `ecs/window_proc/mod.rs`(393)＋新しい受け手のファイル・`ecs/window/components.rs`(383)・`ecs/window/mod.rs`(44)・`ecs/mod.rs`(63)・`crates/tool-bindings/src/wintf.txt`(608) と `crates/wintf/src/bindings.rs`。決め次第: `crates/areka-emo-present/src/presenter/show.rs`(505) か `snapshot.rs`(171)。`crates/areka/src/main.rs` は触らない見込み。クレートの依存は増えない。
+- 規模: S〜M（7〜10 タスク）。優先度の区分: A（12-10 開発者が起票を頼んだ）。要件定義のモデル: Opus（窓に関数を差す部品と `dump_surface` の絵の取り出しと `seat_icons.rs` の observer が先例）。分割の案: なし。まとめ: なし。先に要るもの: 無し（先頭）。
+- 重なり: `window-snap-other-windows`（wintf の `window/mod.rs` と束縛）とは同じウェーブに置かない。brief によると `window_proc/mod.rs` は `menu-thumbnail-preview`・`popup-menu-shell-look` が、`areka.txt`・`bindings.rs` は `double-boot-guard`・`start-menu-entry` も触る。`window-snap`・`scope-currentmonitor-property`・`other-ghost-talk`・`shell-hover-animation`・`window-timed-directives`（絵が変わった知らせを `show.rs`・`snapshot.rs` に置くかぎり）・`version-info-menu`・`tasktray-ghost-icon`・`end-task-helper-tree` とは 0。
+- 見つけた穴: ⑴ ボタンは areka 全体で 1 つ。題名と `\0` の絵をどのゴーストから取るか（推し: 起きた順の先頭）と、そのゴーストが先に終わったときの切り替えを要件で決める。交代モードでは今画面に出ているゴーストを取るのが自然で、隠れたゴーストの絵は出さない。
+  ⑵ wintf の `Window.title` は窓を作るときに 1 度読むだけ＝後から題名を変える口は自分で足す（`SetWindowTextW` は wintf の束縛に在る）。
+  ⑶ 表示の絵はまばたきなどでも変わり続ける。見えている間だけ作り直し、毎フレーム取り出さない。`last_shown` の絵が在ればそれを使い、無いときだけ `compose_last_shown` で描き直す（`dump_surface` と同じ順）。
 - 静かな机・長い走りは要らない。実機の確かめはタスクバーへマウスを重ねる画面の操作＝排他テストの机で順を取る。

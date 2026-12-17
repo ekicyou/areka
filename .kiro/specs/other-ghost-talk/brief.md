@@ -115,14 +115,17 @@
   6. 失敗の理由: 止まりかけ・切り替え中・呼ばれて起動中の席に送ったときの Reference0（推し: `notfound`。実行状態の出どころが着地したら、その状態の語を返す）。
   7. `otherghosttalk` の値を持つ所と寿命（推し: UI 側の席ごとに持ち、ゴーストの終了・切り替え・読み直しで false に戻す＝ukadoc の「ゴースト終了まで有効」）。
 
-## 2026-12-12 棚卸56の再測定（main 8db2be08）
-- 前提の変化: 起票の後に着地した spec は、この spec の前提を動かしていない（`ghost_call.rs` は受け付けの記録を kanade へ頼む前に出すようにしただけ・`seat_closing.rs` は切り替えの途中の席の閉じ方を足しただけで、受け手の絞り `recipients` は同じ）。`text-reveal-fade` は着地したので、並べない相手から外れる。台本の受け口の並び（`crates/areka-session/src/runtime_boot.rs` の `runtime_sinks`）は 16 個になった＝新しい受け口は末尾に足す。
-- 触るファイルの足りない分: kanade に新しい `KanadeMsg` の腕を足すと、上の一覧のほかに `crates/areka-kanade/src/{actor.rs(896), lib.rs}`・`schedule/{mod.rs(758), types.rs(433)}` も必ず触る（`AwaitTalkGap` と同じ通り道）。行数の近いものは `schedule/events.rs`（986）・`schedule/steady.rs`（924）＝足す分は新しいファイルへ。`consumer_ledger.rs` は 424 行。
-- 順: `resident-ghost-rotation` の後に置く（本文の「順はどちらでもよく」を改める）。裏の席を知らせの受け手に入れるかの決まりが先に在れば、この spec はそれに乗るだけで済む。逆の順だと、あちらが raiseother の一族の宛先をもう一度見直すことになる。
-- 同じウェーブに置かない相手（v0.4.0）: `resident-ghost-rotation`（`other_ghost_notice.rs`・`runtime_boot.rs`・`ghost_seats.rs`）・`parallel-visual-script`（kanade の `steady.rs`・`mod.rs`・`types.rs`・`actor.rs`、`consumer_ledger.rs`）・`end-task-helper-tree`（`schedule/mod.rs`）・`mouse-hover-event`（`msg.rs`・`events.rs`）・`window-timed-directives`（`consumer_ledger.rs`）。
-- 規模 22〜27・先に要るもの（働きの上）無し・区分 C・要件定義のモデル Opus・分割の案なし・議題 1〜7 は、上の起票の見積もりのまま。
-
 ## 申し送り（resident-ghost-rotation より）
 - 交代モード（1 体だけ窓を出し、ほかは窓を隠して動かす）が入った。隠れているゴーストへもほかのゴーストの知らせを普通の決まりで送り、返った台本は待ち行列に並ぶ。台本が順番待ちの間だけ、時刻のほかのイベントを送らず `ghost_swap_event_withheld` を記録する。
 - 判定は 1 つの問い `ghost_swap::withhold_event(world, seat, name)`（問いと記録）で、今は `other_ghost_notice::send_get` と MCP の振り分けが通る。`raiseother` の一族の新しい送り口も同じ問いを通すかを決める（論点）。
 - 参照: `.kiro/specs/completed/resident-ghost-rotation/design.md` の「決め d」。
+
+## 2026-12-18 棚卸57の再測定（main 94a0b0fa3）
+
+- **前提の変化**: 先に置いた `resident-ghost-rotation` が着地した。⑴ ほかのゴーストの知らせの送り口 `other_ghost_notice::send_get` は、台本が順番待ちの隠れている席へは送らない（問い `ghost_swap::withhold_event`・`crates/areka-session/src/ghost_swap/mod.rs` 91 行目）＝raiseother の一族の新しい送り口も同じ問いを通すか、通して止めたときに送った側へ `OnRaiseOtherFailure` を返すか（理由の語）を要件で決める。⑵ 交代モードでは、隠れている席の再生は dispatcher の門（`crates/areka-ghost/src/talk_gate.rs` の `TalkGate::admit` が `Hold`）で番が来るまで持たれる＝kanade が再生を始めた時と画面で喋った時がずれる。`OnOtherGhostTalk` の before／after を kanade の開始と終わりで出すか、門を通った時で出すかを要件で決める。⑶ 返事の台本の始め方に種類が入った（`crates/areka-kanade/src/schedule/start_kind.rs`・`StartKind::{Replacing, WhenIdle}`）。名前の決まっていないイベントの返事は `events::value_replaces_active_talk` で今のトークを置き換える側に入る＝raiseother で届いたイベントの返事をどちらにするかを SSP で測って決める。⑷ 席を持たない注文の宛先 `orderless_target_seat` は交代モードの表示中の席が先になった。
+- **触るファイル**: 棚卸54の見積もりのとおり（`crates/areka-session/src/{ghost_seats.rs(318), other_ghost_notice.rs(142), runtime_boot.rs(229), switch_seat.rs, ghost_session_handle.rs, ghost_switch_notice.rs}`・kanade の `msg.rs`(675)・`change.rs`・`request_origin.rs`・`schedule/{events.rs(986), steady.rs(927)}`・`consumer_ledger.rs`(424)）。kanade に `KanadeMsg` の腕を足すので `crates/areka-kanade/src/{actor.rs(896), lib.rs}`・`schedule/{mod.rs(760), types.rs(433)}` も必ず触る。新しい受け口は `runtime_sinks` の末尾に足し、新しいモジュールは `crates/areka-session/src/lib.rs` で宣べる（`ghost_session.rs` は触らない）。⑴ は `ghost_swap/mod.rs` の問いを呼ぶだけ。`events.rs`・`steady.rs` は 1,000 行の手前＝足す分は新しいファイルへ。
+- **規模**: 23〜29 タスク（宛先の門・知らせの時・返事の始め方の決めで 1〜2 増えた）。30 の内。**分割の案**: 無し（UUID は議題 1 で外に出す案のまま）。**まとめ**: 無し。
+- **先に要るもの**: 無し（先頭）。
+- **重なり**（同じウェーブに置けない）: `end-task-helper-tree`（`schedule/mod.rs`＝今も重なる・こちらは `route` に腕を足し、あちらは `to_unloading_fault` を直す）・`parallel-visual-script`（kanade の `steady.rs`・`mod.rs`・`types.rs`・`actor.rs`、`consumer_ledger.rs`・`runtime_boot.rs`）・`mouse-hover-event`（`msg.rs`・`events.rs`）・`window-timed-directives`（`consumer_ledger.rs`）。`window-snap`・`taskbar-thumbnail`・`scope-currentmonitor-property`・`version-info-menu` とは 0。
+- **優先度の区分**: C（網羅の台帳の 6 行が absent・owner 無し）。**要件定義のモデル**: Opus（体をまたいで配る形は `other_ghost_notice.rs`、順番待ちの判定は `withhold_event` が先例）。Fable に上がるのは、before で「喋る側が受け手の返事まで自分の再生を待つ」と決めたときだけ。
+- **議題**: 棚卸54の 1〜7 に、上の ⑴ 宛先の門・⑵ 知らせの時・⑶ 返事の始め方の 3 つを足す。

@@ -92,3 +92,13 @@
   2. 埋め込む全文と配布物のずれ: リポジトリの根のファイルと、`package.ps1` が zip に入れるファイルの中身が同じかを確かめる。推し＝根のファイルを埋め込み、違いが出るなら組み立ての検査で止める。
   3. 版と一緒に出すもの: 推し＝版・CPU の種別・本体のライセンス・リポジトリの URL だけ。写せるように文字を選べる形にする。OS の版やランタイムの版までは出さない。
   4. 相方側（スコープ 1 以降）のメニュー: 推し＝今の「説明書」と同じで、どのキャラクターのメニューにも出す。
+
+## 2026-12-18 棚卸57の再測定（main 94a0b0fa3）
+- 前提の変化: `tasktray-icon`（PR#643）が着地した＝先頭になった。窓を開く道はまだ無く、`PartDescription` はメニューだけ＝この spec が最初の窓のまま。`tasktray-icon` は reactor から呼び手へ知らせる口（`api.rs` の `Notice`・`HiddenWindow`）を足した。窓が閉じたことを呼び手へ返すなら、この口に腕を足す形が先例になる。通知領域のアイコンの右クリックも同じメニュー（`menu/tray_open.rs` → `trigger::ask`）を開くので、「情報」はそこにも出る。
+- 本文の古い所: 枠は 15 種（`resident-ghost-rotation` が「交代モード」の `Frame::GhostSwap` を足した）。Constraints の `reactor_thread/host.rs` の `close_target` はもう無い＝外からの `WM_CLOSE` は、土台の窓（`host.rs` の `host_window_proc`）とアイコンの受け窓（`receiver.rs`）が `notify_close_requested` で `Notice::CloseRequested` として呼び手へ回す。新しい窓が自分の `WM_CLOSE` で自分だけを閉じる決まりは変わらない。
+- 触るファイル: `crates/areka-reactor/src/{api.rs(216), lib.rs(28), bridge.rs(63), ledger.rs(134), foundation.rs(345), lib_tests.rs(554)}`・`reactor_thread/{app.rs(111), mod.rs(570)}`＋窓の新しいファイル・`crates/areka/src/menu/{mod.rs(495), captions.rs(350), plan.rs(164), runtime_guide.rs(129)}`＋新しい `info_frame.rs`・枠の並びのテスト・`crates/areka-kanade/src/schedule/resources.rs`(324)・`doc/ukadoc-coverage/ledger/shiori.toml`・`dist/README.txt`。決め次第: `Notice` に腕を足すなら `crates/areka/src/reactor/icon_actions.rs`(176)、自前の束縛なら `areka-reactor/src/bindings.rs`（生成物）と `crates/tool-bindings/src/areka-reactor.txt`。`Cargo.lock` は使わない（依存を足さない・`windows-reactor` に機能の指定も無い）。
+- 規模: 8〜12 タスク（`Notice` の腕の 1 を足した）。分割の案: なし。畳む候補: なし。
+- 先に要るもの: 無し（先頭）。後ろに待つのは `reactor-settings-window`・`readme-viewer`（窓を開く口に乗る）。
+- 同じウェーブに置けない相手: `reactor-settings-window`・`readme-viewer`・`start-menu-entry`・`ghost-material-metadata`（`menu/mod.rs`）・`shell-multi-compose`（`menu/captions.rs`）・`msix-app-identity`・`msix-package-build`（`areka-reactor` の `api.rs`・`reactor_thread/mod.rs`）・`menu-thumbnail-preview`・`popup-menu-shell-look`・`reactor-popup-menu-followup`。v0.4.0 の `other-ghost-talk`・`window-snap`・`shell-hover-animation`・`taskbar-thumbnail`・`scope-currentmonitor-property` とは重なり 0。`tasktray-ghost-icon` とは、新しいファイルを `crates/areka/src/reactor/` に置かない（`reactor/mod.rs` を触らない）なら重なり 0。
+- 優先度の区分: A。要件定義のモデル: Opus（窓の口は `areka-reactor` の今の公開の口に足す形・知らせは `Notice` が先例）。
+- 見つけた穴: `crates/areka/src/menu/mod.rs` の 63 行目、枠の注釈「①・①'・②〜⑬」に ①''（交代モード）が抜けている。

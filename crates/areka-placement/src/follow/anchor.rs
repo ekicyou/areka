@@ -137,8 +137,8 @@ pub fn project_anchor(
 /// 全 char 窓へ 1 つだけ付与される 5 値アンカー表現（二つ目の格納表現を作らない）。
 /// 値は spawn 時に `config.alignment` 由来（`ScopePlacement.anchor`＝
 /// `Anchor::from_alignment` の解決結果）で焼き込まれ（付与は spawn の領分）、
-/// runtime は seriko（`\![set,alignmenttodesktop]` の routing）が
-/// 書き換える。本番のアンカーの変化は `reseed` が書き換えた後に `resize_window_to` で書く
+/// runtime は `\![set,alignmenttodesktop]`（areka-runtime の `move_cue` → `frame/drain_resnap` →
+/// [`crate::script_alignment`]）が書き換える。本番のアンカーの変化は `reseed` が書き換えた後に `resize_window_to` で書く
 /// （`Changed<Anchored>` に反応する `anchor_changed_system` は schedule に登録しない書き方の見本）。
 ///
 /// ドラッグ（`on_char_drag`）とリサイズ（`resize_window_to`）の**両者がこの値を読んで**

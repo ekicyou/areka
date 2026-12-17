@@ -79,10 +79,11 @@
 - `EVENT_OBJECT_LOCATIONCHANGE` は文字のカーソルやポインタでも大量に届く＝窓そのもの（`OBJID_WINDOW`）と、相手の窓だけに絞る。
 - 外部クレートはそのまま使う。新しい束縛は `crates/tool-bindings/src/wintf.txt` に足して作り直す。1 ファイル 1,000 行以下。
 
-## 2026-12-12 棚卸56の測定（main 8db2be08）
+## 2026-12-18 棚卸57の再測定（main 94a0b0fa3）
 
-- 触るファイル（見込み）: `crates/wintf/src/ecs/window/`（`mod.rs` と新しいファイル）・`crates/tool-bindings/src/wintf.txt`・`crates/wintf/src/bindings.rs`・`window-snap` が足すファイル・`crates/areka-runtime/src/frame.rs`・`crates/areka-parsers/src/shell/{decode.rs(861),model.rs(638)}`・`doc/COMPAT_ARCHITECTURE.md` §8。依存のクレートは増えない。emo-text に触らない。
-- 規模: 16〜20 タスク。先に要るもの: `window-snap`。
-- 同じウェーブに置かない相手: `window-snap`・`window-timed-directives`・`taskbar-thumbnail`・`seriko-animation-options`・`shell-hover-animation`。
-- 優先度の区分: A（切り出し元の開発者の依頼を引き継ぐ）。版: v0.4.0。
-- 要件定義のモデル: Opus（動きの決まりは正典が細かく書いている。OS の知らせは UI スレッドに届くので、新しい並行の約束を作らない）。
+- 前提の変化: `resident-ghost-rotation`（PR#623）が wintf に窓を隠す印 `WindowHidden`（`crates/wintf/src/ecs/window/window_hidden.rs`）を足し、組の重なりを直す所（`zorder_pair_maintain.rs`）が隠れた窓を読み飛ばすようにした。重なりには、頼まれたときだけ測って直す口 `ReassertZOrder`（`zorder_pair.rs`）が在る＝`--zorder=back` の「次の位置確認で戻す」は、見張りの知らせからこの口に頼む形が先例になる。`shell-balloon-scale-setting`（PR#642）の表示倍率が入り、`point.osuwaripos` は「表示倍率 × DPI」の描く倍率に合わせて変える（正典の「サーフェスの拡大縮小に合わせて変わる」）。
+- 触るファイル（見込み・行数は今）: `crates/wintf/src/ecs/window/`（`mod.rs`(44) と新しいファイル）・`crates/tool-bindings/src/wintf.txt`(608)・`crates/wintf/src/bindings.rs`（生成物）・`window-snap` が足すファイル・`crates/areka-runtime/src/frame.rs`(575)・`crates/areka-parsers/src/shell/{decode.rs(828),model.rs(752)}`・`doc/COMPAT_ARCHITECTURE.md` §8。依存のクレートは増えない。emo-text に触らない。
+- 規模: 16〜20 タスク。先に要るもの: `window-snap`。分割・まとめ: なし。
+- 同じウェーブに置かない相手: `window-snap`・`window-timed-directives`（`frame.rs`）・`taskbar-thumbnail`（wintf の `window/mod.rs` と束縛）・`seriko-animation-options`・`shell-hover-animation`（`shell/decode.rs`・`model.rs`）。
+- 優先度の区分: A（切り出し元の開発者の依頼を引き継ぐ）。版: v0.4.0。要件定義のモデル: Opus（動きの決まりは正典が細かく書いている。OS の知らせは UI スレッドに届くので、新しい並行の約束を作らない）。
+- 見つけた穴: ⑴ 交代モードで隠れたゴーストが座っている間も見張りを続けるか（配置は隠れている間も書く決まり・Desired Outcome の「座っていないゴーストには負荷を足さない」と並べて）を要件で決める。⑵ Current State の「重なりの順は `zorder_chain*` が持つ」に、組の重なりを頼まれたときに直す `zorder_pair*` が抜けている。
