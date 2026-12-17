@@ -1,0 +1,22 @@
+{
+  "feature_name": "shell-hover-animation",
+  "created_at": "2026-12-17T22:31:30Z",
+  "updated_at": "2026-12-17T22:33:38Z",
+  "language": "ja",
+  "phase": "requirements-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": false
+    },
+    "design": {
+      "generated": false,
+      "approved": false
+    },
+    "tasks": {
+      "generated": false,
+      "approved": false
+    }
+  },
+  "ready_for_implementation": false
+}
