@@ -73,7 +73,7 @@ brief が決めきっていない所は、次の仮定で要件を書いた。�
   - 乗る・離れるの判定は、`mouse-click-wheel-events` が作った窓ごとの見張りの答えを使う。SHIORI へ送る出入りと同じ当たり判定の出入りを見る。
   - `mouse-hover-event` も同じ見張りのファイルを触る。同じウェーブには置かない（ロードマップのウェーブ C43／C44）。
   - 本書に書いていない再生の細部（コマの進み・待ち・`-1`・pattern定義からの呼び出し・`stop`）は、ループの形は単独の `always`、1 回の形は単独の `runonce` の決まりに従う。
-  - ロードマップのウェーブ C43 の表で、この spec が触ってよいのは入力（`crates/areka-input` の見張りの 2 ファイルと `Cargo.toml`）・シェルの読み手（`areka-parsers` の interval と bindgroup の読み）・seriko の表と再生のファイル群・`doc/COMPAT_ARCHITECTURE.md` §8 である。同じウェーブのほかの 5 本とは触るファイルが重ならない。
+  - ロードマップのウェーブ C43 の表で、この spec が触ってよいのは入力（`crates/areka-input` の見張りの 2 ファイルと `Cargo.toml`）・シェルの読み手（`areka-parsers` の interval と bindgroup の読み）・seriko の表と再生のファイル群・`doc/COMPAT_ARCHITECTURE.md` §8 である。同じウェーブのほかの 5 本とは触るファイルが重ならない。ギャップ分析は、この一覧の外に手が届く所を 3 つ挙げた（外形の数え方 `crates/areka-emo-compose/src/plan_extent.rs`・hover の鍵を seriko へ運ぶ `crates/areka-seriko/src/bind.rs`・読み直しの持ち越し `crates/areka-runtime/src/shell_carry.rs`）。どれも同じウェーブのほかの 5 本とは重ならない。触るかどうかは設計の段で決め、触るならロードマップのウェーブの表の触るファイルの欄も直す。
 
 ## Requirements
 
@@ -128,7 +128,7 @@ brief が決めきっていない所は、次の仮定で要件を書いた。�
 2. While カーソルがその当たり判定に乗っている間, the areka shall 着せ替えの組 N を着ていないときでも、`bind` を含む interval（`bind` 単独と `bind` の組み合わせ）の animation N を、着ているときと同じに動かす。
 3. When カーソルがその当たり判定から離れたとき, the areka shall animation N の見た目を、着せ替えの組 N の着ている・着ていないの状態どおりに戻す。
 4. While 着せ替えの組 N を着ている間, the areka shall 乗っている・乗っていないに関係なく、animation N を着ているときと同じに動かす（仮定 A3）。
-5. The areka shall hover の鍵による ON を、着せ替えの組の着ている・着ていないの状態・右クリックメニューの着せ替えの項目の印・保存する着せ替えの状態のどれにも反映しない（仮定 A3）。
+5. The areka shall hover の鍵による ON を、着せ替えの組の着ている・着ていないの状態と、ゴーストを読み直したときに持ち越す着せ替えの状態のどちらにも反映しない（右クリックメニューの着せ替えの項目と着せ替えの保存は今は無い。作られたときも hover の鍵の ON を含めない）（仮定 A3）。
 6. The areka shall hover の鍵による ON・OFF を、着せ替えの変化として SHIORI へ知らせない。
 7. The areka shall hover の鍵による ON に、bindoption の `exclusive`・`mustselect` を当てない（同じカテゴリのほかの組を外さない）（仮定 A9）。
 8. If hover の鍵の名前が空なら, then the areka shall その行を読まず、要件 6.1 の `warn!` を出す。
@@ -144,7 +144,7 @@ brief が決めきっていない所は、次の仮定で要件を書いた。�
 2. When 当たり判定が変わるカーソルの動きを受けたとき, the areka shall その動きを受けた処理の中で乗る・離れるを決めてアニメーションの側へ知らせ、次の入力・次のフレームを待たない。
 3. The areka shall SHIORI へ送るマウスの知らせの間引き（止まっている間の動きを落とす仕組み）で、乗る・離れるの知らせを落とさない。
 4. When カーソルが窓の外へ出たとき, the areka shall その窓で乗っていたすべての当たり判定から離れたとして扱う。
-5. When マウスを止めたまま面が替わったとき, the areka shall 最後に見たカーソルの位置で新しい面の当たり判定を見直し、名前が変わっていれば離れる・乗るとして扱う（仮定 A2）。
+5. When マウスを止めたまま面が替わったとき, the areka shall 最後に見たカーソルの位置で新しい面の当たり判定を見直し、名前が変わっていれば離れる・乗るとして扱う。この見直しはアニメーションの側だけに効かせ、SHIORI へ送る出入り（カーソルが動いたときだけ確かめる・`mouse-click-wheel-events` の決まり）の控えを書き換えない（仮定 A2）。
 6. When カーソルが乗っている間にその窓が隠れたとき（交代モードで隠れた窓を含む）, the areka shall 離れたとして扱い、乗っている間の絵を消す（仮定 A6）。
 7. While 右クリックメニューが開いている間, the areka shall 乗る・離れるの判定を止めない（メニューを開いたまま離れても、乗っている間の絵を残さない）。
 8. The areka shall 乗る・離れるを窓ごとに分けて扱い、ある窓の当たり判定に乗ったことで、ほかの窓（ほかのスコープ・バルーン）の絵を変えない。
@@ -192,7 +192,7 @@ brief が決めきっていない所は、次の仮定で要件を書いた。�
 1. The areka shall hover の語・hover の鍵を含むシェルを読んでも、同じファイルのほかの行の読み方を変えない。
 2. The areka shall SSP（2.9 系）に hover の語・hover の鍵を含むシェルを読ませたときの見え方（その行を読み飛ばしてほかの行を生かすか）を測り、結果を `doc/COMPAT_ARCHITECTURE.md` §8 の行に書く。
 3. The areka shall `doc/COMPAT_ARCHITECTURE.md` §8 に、hover の語・hover の鍵の書き方・動き・記録を「areka が決めた点」として、シェルの作者が書き方を引ける例（ぱすたの × の例を含む）を添えて登記する。
-4. The areka shall 網羅台帳（ukadoc の項目ごとの対応表）の行を変えない（ukadoc に無い書き方なので台帳の項目は無い）。
+4. The areka shall 網羅台帳（ukadoc の項目ごとの対応表）に新しい行を足さない（ukadoc に無い書き方なので台帳の項目は無い）。ただし、interval の組み合わせで使える語を列挙している既存の行（`doc/ukadoc-coverage/ledger/assets.toml`）と `doc/COMPAT_ARCHITECTURE.md` §8 の「組める範囲」の文は、hover の語を足した後の範囲に合わせて直し、台帳の報告を作り直す。
 
 ### 要件 10: 確かめ
 
