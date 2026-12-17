@@ -198,7 +198,7 @@ sequenceDiagram
         Answer->>Presenter: compose last shown within 上限
         Presenter-->>Answer: 縮めた乗算済み BGRA
     else 空
-        Answer->>Answer: 1x1 の全部透けた絵
+        Answer->>Answer: 上限の大きさの全部透けた絵
     end
     Answer->>Calls: hand over 絵
     Calls->>DWM: DwmSetIconicThumbnail 枠なし
@@ -254,7 +254,7 @@ graph LR
 | 3.2 | コマを全部は写さない | ThumbnailSync | 1 刻みに高々 1 回の無効化・要求のたびに今の絵を描く | 無効化 |
 | 3.3 | 出していない間は作らない | ThumbnailSync・ThumbnailAnswer | 描くのは要求の中だけ。系は描かない | 要求に答える |
 | 3.4 | 後で重ねたら今の絵 | ThumbnailAnswer | 要求のたびに `last_show` を描き直す（控えを使わない） | 要求に答える |
-| 3.5 | 絵が無いときは空（透けた絵を渡す） | ThumbnailDecision・ThumbnailAnswer | `decide_picture` → `Empty(理由)` → 1×1 の全部透けた絵 | 要求に答える |
+| 3.5 | 絵が無いときは空（透けた絵を渡す） | ThumbnailDecision・ThumbnailAnswer | `decide_picture` → `Empty(理由)` → 上限の大きさの全部透けた絵 | 要求に答える |
 | 3.6 | 次に絵を出したら出す | PictureChangedNotice | 成立点の知らせ | 無効化 |
 | 3.7 | 別れの台詞の間は前の絵 | ThumbnailSelection | 席と結線は台詞の間も残る（今の作り） | — |
 | 4.1 | 題名は名前だけ | ThumbnailTitle | `thumbnail_title` | 題名 |
@@ -497,6 +497,9 @@ pub(crate) struct ThumbnailWatch {
     pub reselect: bool,
     /// この刻みに絵が替わった窓（積んだ順・刻みの終わりに空にする・容量は使い回す）。
     pub changed_windows: Vec<Entity>,
+    /// 前に無効化した後、DWM が縮小図の絵を求めてきたか（最初は真）。
+    /// 偽の間は DWM が絵の控えを捨てたままなので、もう無効化しない（次に縮小図を出すとき必ず求めてくる）。
+    pub requested_since_invalidate: bool,
     /// 最後に OS へ書いた題名（同じ題名を書き直さない）。
     pub title: Option<String>,
 }
@@ -525,7 +528,7 @@ pub(crate) struct ThumbnailWatch {
   2. `reselect` を取り出して偽に戻す。`changed_windows` は 5 の判断の後に空にする（どの道で戻るときも空にする）。
   3. `FirstExit` が在れば戻る。タスクバー用の窓の `WindowHandle` が無ければ戻る（作れたときに `ThumbnailAttributes` が `reselect` を立て直す）。
   4. `thumbnail_ghost(world)` を 1 回求める。
-  5. `reselect`、または積んだ窓に縮小図のゴーストの本体側の窓が在れば、`invalidate` を 1 回呼ぶ。失敗は `warn!(event = "taskbar_thumbnail_invalidate_failed")`。
+  5. `reselect`、または積んだ窓に縮小図のゴーストの本体側の窓が在り、かつ `requested_since_invalidate` が真なら、`invalidate` を 1 回呼び、成功したら `requested_since_invalidate` を偽にする。偽の間は呼ばない（縮小図を見ていない間の無効化は 1 回で止まる）。失敗は `warn!(event = "taskbar_thumbnail_invalidate_failed")` で、印は真のまま（次の変化でもう 1 度呼ぶ）。
   6. `reselect` で縮小図のゴーストが在れば `thumbnail_title(name)` を求め、`ThumbnailWatch.title` と違えば `set_title`。成功は `info!(event = "taskbar_title_set")` と控えの更新、失敗は `warn!(event = "taskbar_title_failed")`（控えは更新しない＝次の選び直しで書き直す）。縮小図のゴーストが無いときは題名を書かない（2.9）。
 - 冪等: 同じ刻みに何件積まれても無効化は 1 回。同じ題名は書かない。
 - 絵は描かない（要件 3.3）。
@@ -571,7 +574,7 @@ pub(crate) fn answer_thumbnail<C: ThumbnailCalls>(
      - `Some(Ok(絵))` → その絵を渡す。
      - `Some(Err(e))` → `warn!(event = "taskbar_thumbnail_failed", stage = "render", seat, ghost, error)` を残し、空の絵を渡す。
      - `None` → 空（`NotShownYet`）。
-  5. `Empty(理由)` なら 1×1 の全部透けた絵（4 バイトとも 0）を渡す。
+  5. `Empty(理由)` なら、求められた上限の大きさの全部透けた絵（バイトは全部 0）を渡す。DWM が絵の縦横の比で縮小図の箱を作っても、箱の形が描いた絵のときと変わらないようにするため。作るのは空のときだけ（上限の箱 1 枚ぶん・100 KB 前後）。
   6. 渡せたら `debug!(event = "taskbar_thumbnail_handed", seat, ghost, width, height, empty, reason)`。
   7. 渡せなければ `warn!(event = "taskbar_thumbnail_failed", stage = "bitmap" | "hand_over", seat, ghost, error)` を残す。渡せなかったのが描いた絵なら、空の絵を 1 回だけ渡し直す（渡し直しの失敗も同じ語で記録し、それ以上は試さない）。
 - 終了中（`FirstExit`）は GPU を使わず空の絵を渡す（`Exiting`）。
@@ -660,15 +663,25 @@ pub(crate) struct Win32Thumbnail;
 
 - 選び方（2.2, 2.3, 2.4, 2.5, 2.9）: 席 1 つ → その席／席 2 つ → 起きた順の先頭／先頭の席の本体側の窓に `WindowHidden` → `None`・題名を書かない／先頭の席を外す → 次の席の名前で題名を書き直す。
 - 無効化のまとめ（3.1, 3.2, 3.3）: 同じ刻みに縮小図のゴーストの本体側の窓の知らせを 3 件 → `invalidate` 1 回・`hand_over` 0 回／ほかの席の窓の知らせだけ → 0 回／印の無い刻み → 呼び出し 0。
+- 求められるまで無効化しない（3.1, 3.3）: 無効化した後、`answer_thumbnail` が呼ばれないまま次の刻みにまた絵が替わる → `invalidate` 0 回／`answer_thumbnail` が呼ばれた後に絵が替わる → `invalidate` 1 回／`invalidate` の失敗の後は、次の変化でもう 1 度呼ぶ。
 - 題名（4.3, 6.2）: 名前の入れ直し → `set_title` 1 回／同じ名前でもう 1 度 → 書かない／`set_title` の失敗 → 控えを更新せず、次の選び直しで書き直す。
 - 窓と終了（6.3, 6.6）: タスクバー用の窓が無い → 呼び出し 0／`FirstExit` の後 → 呼び出し 0、`answer_thumbnail` は空の絵を渡し描かない。
 - 属性（5.1, 5.2）: 窓ができた刻みに 3 つの属性を 1 回ずつ、タスクバー用の窓へだけ立てる・ほかの窓には立てない／1 つ失敗しても残りを試す。
-- 答え（3.5, 6.1）: 縮小図のゴーストが無い → 1×1 の全部透けた絵を渡す／`hand_over` が描いた絵で失敗 → 空の絵を 1 回だけ渡し直す／上限 0 → 渡さない。
+- 答え（3.5, 6.1）: 縮小図のゴーストが無い → 上限の大きさの全部透けた絵を渡す／`hand_over` が描いた絵で失敗 → 空の絵を 1 回だけ渡し直す／上限 0 → 渡さない。
 - 部品の結線: タスクバー用の窓の束の `OnIconicThumbnail` の関数が `answer_thumbnail::<Win32Thumbnail>` であること（`taskbar_button_tests.rs` の閉じる部品の試験と同じ形）。
 - wintf の配送: 部品を持つ窓 → 関数が上限つきで 1 回呼ばれ `Some(0)`／部品の無い窓 → `None`。
 - 知らせ（3.1, 3.5, 3.6）: presenter の試験の World に observer を置き、表示成立・コマ送り・`Hide`・全透明の縮退でそれぞれ 1 件、的の窓の entity つきで届く／解決できない ID の失敗では届かない。
 - 縮めて描く（1.2, 1.3, 1.4, 1.6）: WARP の装置で、上限より大きい面を描くと `fit_within` の大きさになり上限を超えない／上限より小さい面は原寸と同じバイト列（`compose_last_shown` と一致）／角の透けた画素は α 0 のまま／未表示の的は `None`。
 - 表示の道の確保: 既存の `show_alloc_tests` が緑のまま（知らせを足しても確保が増えない）。
+
+### DWM の振る舞いの先の確かめ（タスクの先頭・排他テストの机）
+
+0×0・`WS_EX_NOREDIRECTIONBITMAP` の窓に DWM がどう答えるかは文書に無い。最後の実機の確かめまで待つと、外れたときに作り直しになる。そこでタスクの先頭に、記録を読むだけの小さな確かめを置く（属性を立て、要求に答える最小の道を先に通す）。
+
+- 確かめること: ⑴ `WM_DWMSENDICONICTHUMBNAIL` の上限の幅と高さ（0 にならないか）、⑵ 乗算済みの絵を渡したときの半透明の縁の見え方、⑶ `DWMWA_DISALLOW_PEEK` で縮小図に重ねてもプレビューが出ないか。
+- 上限が 0 で届いたら、この spec の中で `taskbar_button.rs` のタスクバー用の窓の大きさを直す（窓は見えないまま・ボタンが 1 つであることは変えない）。
+- α がずれていたら、渡す前の形の変え方をその場で決め、設計に書き足す。
+- 結果は spec の記録に残し、後のタスクはそれを前提に進める。
 
 ### 実機の確かめ（7.2・排他テストの机・各 1 回・結果を spec の記録に残す）
 
@@ -686,8 +699,8 @@ pub(crate) struct Win32Thumbnail;
 
 ## Open Questions / Risks
 
-- **DWM の α の読み方**: 乗算済みのまま渡す。実機の確かめ 1 で縁の見え方が崩れたら、受け渡しの形を議論する（設計の段の未決事項）。
+- **DWM の α の読み方**: 乗算済みのまま渡す。タスクの先頭の「DWM の振る舞いの先の確かめ」で縁の見え方を見て、崩れたらその場で渡す前の形の変え方を決める。
 - **縮めの画質**: 変換の行列で縮めるので、葉の補間は画面で倍率 k を掛けるときと同じ。大きく縮めたときのギザギザは実機の確かめ 1 で見る。
 - **World の借用中の要求**: その回は DWM の既定の絵になり、次の無効化まで求め直されない。刻みの中で窓の知らせを汲む所は少なく、起きたら `iconic_thumbnail_world_busy` で分かる。
-- **無効化の頻度**: アニメーションの続く間は刻みごとに無効化する。文書は「頻繁に呼ばない」と注意している。間引くかは設計の議論の議題にする。
+- **無効化の頻度**: 設計の議論で決めた。無効化は「前の無効化の後に DWM が絵を求めてきた」ときだけ出す。見ていない間は 1 回で止まり、見ている間は絵の替わりの回数（アニメーションのコマの間隔）までしか出ない。時刻で間引くタイマーは置かない。
 - **0×0・`WS_EX_NOREDIRECTIONBITMAP` の窓での Windows 11 の見え方**（Alt+Tab・縮小図を押したときの動き）: 実機の確かめ 4・5 で確かめる。

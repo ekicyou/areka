@@ -261,3 +261,12 @@
 - World の借用中の要求 → `iconic_thumbnail_world_busy` を残す。その回は DWM の既定の絵で、次の無効化で求め直される。
 - アニメーションの続く間の無効化の頻度 → 1 刻みに 1 回。文書の「頻繁に呼ばない」に当たるかは議題に残す。
 - 表示の道の確保 → `World::trigger` は observer が無いと何もしない。既存の `show_alloc_tests` を緑のまま保つことで見張る。
+
+## 10. 設計の議論で決めたこと（2026-12-18・全議題を推奨案で確定）
+
+1. 無効化は「前の無効化の後に DWM が絵を求めてきた」ときだけ出す（`ThumbnailWatch.requested_since_invalidate`）。見ていない間は 1 回で止まり、見ている間は遅れなく替わる。時刻で間引く案はタイマーと遅れが要るので取らない。
+2. DWM の振る舞い（上限の値・α の読み方・プレビュー止めの効き目）は、タスクの先頭で記録を読むだけの小さな確かめで先に確かめる。上限が 0 なら、この spec の中で `taskbar_button.rs` の窓の大きさを直す。
+3. 空の縮小図は、求められた上限の大きさの全部透けた絵にする（1×1 だと DWM が箱の形を変えるおそれがある）。
+4. 記録の水準: `taskbar_thumbnail_handed` は `debug`、`taskbar_title_set` は `info`。
+5. World の借用中の要求は `iconic_thumbnail_world_busy` を `warn` で残し、その回は DWM の既定の絵に任せる。絵を受け取っていない DWM は次に縮小図を出すとき求め直す。
+6. C43 の ④ の行と違う触るファイル（presenter の 6 本・wintf の `runtime/wndproc_bridge.rs` と `window_proc/iconic_thumbnail.rs` が増え、wintf の `ecs/window/mod.rs`・`ecs/mod.rs` が減る）はこのまま進め、roadmap の行は `/kiro-complete` のときに実際に触ったファイルで直す。
