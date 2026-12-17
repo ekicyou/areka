@@ -633,7 +633,7 @@ pub(super) fn check_scaling(key: ScalingKey, layer: Layer, value: &str) -> Resul
 | 覚えた値が読めない | warn `display_scaling_unusable`（`ghost`・`key`・`value`） | 100%・入 |
 | 使う値 | info `display_scaling_loaded`（`ghost`・`shell`・`balloon_sync`） | — |
 | 値が変わった | info `display_scaling_changed`（`seat`・`ghost`・前後の値） | 相が走る |
-| 合計の上限で下げ始めた | info `display_zoom_capped`（`ghost`・`scope`・覚えた値・下げた値・画面の拡大率） | 下げて描く |
+| 合計の上限で下げ始めた | info `display_zoom_capped`（`ghost`・`scope`・`window`（シェルかバルーンか）・覚えた値・下げた値・画面の拡大率） | 下げて描く |
 | 書きの断り | warn `mcp_set_property_scaling_refused`（`ghost`・`property_name`・`layer`・`value`） | 何も書かない |
 | 知らせ先の席が無い | debug `scaling_notice_dropped` | 次の起動で効く |
 | 席の部品が無い | error `display_scaling_missing` | 100%・入で計算する |

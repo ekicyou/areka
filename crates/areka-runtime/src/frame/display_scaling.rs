@@ -219,6 +219,7 @@ pub(super) fn note_capped(
                 seat = %seat,
                 ghost = seat_ghost_name(world, seat),
                 scope = target_scope(target).0,
+                window = ?target_scope(target).1,
                 remembered = zoom.percent(),
                 applied = %percent_text(zoom.applied(dpi)),
                 screen_scale = %percent_text(screen),

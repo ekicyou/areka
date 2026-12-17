@@ -69,6 +69,7 @@ fn the_first_cap_leaves_one_info_line_with_the_fields() {
     assert!(line.starts_with("level=INFO "), "{line}");
     for field in [
         "ghost=",
+        "window=Shell",
         "remembered=400",
         "applied=200",
         "screen_scale=200",
