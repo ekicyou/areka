@@ -8,12 +8,37 @@ use std::collections::BTreeSet;
 
 use bevy_ecs::world::World;
 use tracing::warn;
+use wintf::ecs::WindowDragging;
 
+use super::face_windowposition::BalloonUserMoved;
 use super::reseed::{Layer, SizeSource, StandardScope, install_balloon, resolve_scopes};
 use super::reset_pos::DefaultPlacementBasis;
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{seat_state, seat_windows};
 use super::spawn::BalloonKeywordBase;
+
+/// `scopes` のうち、表示倍率の変わりで標準の位置を解き直すスコープ（利用者がバルーンを動かしておらず、ドラッグの最中でもないもの）を返す。
+pub fn scaling_reseed_scopes(
+    world: &World,
+    seat: GhostSeatId,
+    scopes: &BTreeSet<usize>,
+) -> BTreeSet<usize> {
+    let Some(windows) = seat_windows(world, seat) else {
+        return BTreeSet::new();
+    };
+    scopes
+        .iter()
+        .copied()
+        .filter(|&scope| {
+            windows
+                .char_window(scope)
+                .is_some_and(|c| !world.entity(c).contains::<BalloonUserMoved>())
+                && windows
+                    .balloon_window(scope)
+                    .is_some_and(|b| !world.entity(b).contains::<WindowDragging>())
+        })
+        .collect()
+}
 
 /// 言葉で決めた位置の材料（`BalloonKeywordBase`）を `scopes` のキャラクターの窓から外し、在ったスコープを返す。
 ///

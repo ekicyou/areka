@@ -1,5 +1,6 @@
 //! 表示倍率の相（[`run_display_scaling_phase`]）。届いた知らせを席の値に畳み、描く倍率の変わる窓を同じフレームでそろえる。
 
+use std::collections::BTreeSet;
 use std::sync::mpsc::Receiver;
 
 use bevy_ecs::entity::Entity;
@@ -14,6 +15,10 @@ use areka_emo_present::{
 use areka_placement::diag::PlacementRoute;
 use areka_placement::display_scaling::{DisplayScaling, seat_display_scaling};
 use areka_placement::dpi_sync::DpiSyncHold;
+use areka_placement::reseed_scaling::{
+    reseed_for_scaling, scaling_reseed_scopes, take_keyword_bases,
+};
+use areka_placement::script_balloon::rescale_unsettled_standard;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::{put_seat_state, seat_windows};
 
@@ -119,6 +124,10 @@ pub(super) fn display_scaling_phase_with<S: ZoomSource>(
     if windows.is_empty() {
         return;
     }
+    let changed: BTreeSet<usize> = windows.iter().map(|w| w.scope).collect();
+    let reseed = scaling_reseed_scopes(world, seat, &changed);
+    // 材料はキャラクターの最初の大きさの変わりで使い切られるので、窓の大きさを変える前に外す。
+    let keyword_pending = take_keyword_bases(world, seat, &reseed);
     // 台本が置いたバルーンを付け直すと、比を掛けたずれに標準の差が二重に足される。
     rescale_windows(
         &mut VisibleOrHidden(source),
@@ -128,6 +137,26 @@ pub(super) fn display_scaling_phase_with<S: ZoomSource>(
         PlacementRoute::DisplayScaleChange,
         false,
     );
+    rescale_unsettled(world, seat, &changed, &before, &after);
+    reseed_for_scaling(world, seat, &reseed, &keyword_pending);
+}
+
+/// 着地の前の台本のバルーンの仮の標準を、キャラクターの窓と同じ比で直す。
+fn rescale_unsettled(
+    world: &mut World,
+    seat: GhostSeatId,
+    scopes: &BTreeSet<usize>,
+    before: &DisplayScaling,
+    after: &DisplayScaling,
+) {
+    let Some(windows) = seat_windows(world, seat).cloned() else {
+        return;
+    };
+    for &scope in scopes {
+        if let (Some(id), Some(c)) = (window_scope(scope), windows.char_window(scope)) {
+            rescale_unsettled_standard(world, c, before.zooms(id).shell, after.zooms(id).shell);
+        }
+    }
 }
 
 fn fold_change(mut scaling: DisplayScaling, change: ScalingChange) -> DisplayScaling {
@@ -214,3 +243,7 @@ fn draw_scale_changes(world: &World, window: Entity, old: DisplayZoom, new: Disp
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "display_scaling_tests.rs"]
 mod tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "display_scaling_reseed_tests.rs"]
+mod reseed_tests;
