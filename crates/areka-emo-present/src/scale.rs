@@ -82,7 +82,7 @@ impl DisplayZoom {
     }
 }
 
-/// target（窓）ごとの拡大政策（attach 時に確定・以後不変）。
+/// target（窓）ごとの拡大政策（作者基準 DPI は attach 時に確定・表示倍率は `set_target_zoom` で替わる）。
 ///
 /// 窓ごとに保持される（`presenter` の `PresentTarget`）ので、DPI の異なる複数モニタに窓が同時に存在しても
 /// 各窓が自窓の DPI 由来 k で表示される。

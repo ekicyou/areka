@@ -209,7 +209,7 @@ pub fn monitor_records(monitors: &[Monitor]) -> Vec<diag::MonitorRecord> {
 /// `DescriptSource::shell_author_dpi()`・balloon＝[`source::load_balloon_author_dpi`]）、
 /// その値を本型に束ねて 2 つの消費者へ配る:
 ///
-/// 1. 採寸の k₀（[`build_measure_scaling`] → `measure_scope_sizes`）
+/// 1. 採寸の DPI と、スコープごとの表示倍率を掛けた倍率（[`build_measure_scaling`]・[`scope_scaling`] → `measure_scope_sizes`）
 /// 2. attach の target 政策（[`PreparedPlacement::author_dpi`] → 本体の `ghost_session` →
 ///    `areka_runtime::wire_runtime` → `build_boot_assets` → `attach_target`）
 ///
@@ -380,7 +380,7 @@ fn build_measure_scaling(primary_dpi: Option<u32>, author_dpi: AuthorDpi) -> (Me
         k_balloon = scaling.balloon.as_f32(),
         k_shell_ratio = ?scaling.shell,
         k_balloon_ratio = ?scaling.balloon,
-        "placement: 起動時 k₀ を導出（primary モニタ DPI ÷ 作者基準 DPI・D7）"
+        "placement: 起動時 k₀ を導出（primary モニタ DPI ÷ 作者基準 DPI・表示倍率を掛ける前）"
     );
     (scaling, dpi)
 }

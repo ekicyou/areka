@@ -146,7 +146,9 @@ pub(super) fn display_scaling_phase_with<S: ZoomSource>(
         false,
     );
     rescale_unsettled(world, seat, &changed, &before, &after);
-    reseed_for_scaling(world, seat, &reseed, &keyword_pending);
+    if !reseed.is_empty() {
+        reseed_for_scaling(world, seat, &reseed, &keyword_pending);
+    }
 }
 
 /// 席の全窓について、合計の上限で下げ始めた窓を 1 回ずつ記録する。

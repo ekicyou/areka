@@ -12,6 +12,7 @@ areka には設定画面が無い。利用者が変えたい値は、記憶の�
   - 2 つの値（`shell-balloon-scale-setting` の決め）: 表示倍率は名前 `areka.scaling.shell`・書式は 25〜400 の整数の文字（半角の数字だけ・単位の `%`・空白・符号・先頭の 0 は付けない）・範囲 25〜400・既定 `100`。「バルーンも連携する」は名前 `areka.scaling.balloonsync`・値は `true`／`false`（小文字だけ）・既定 `true`。どちらもゴーストの層の値で、ゴーストごとに覚える。
   - 書けばその場で効く（動いているゴーストの窓の大きさと位置が変わる。起動し直しは要らない）。画面は値を書くだけでよく、描き直しの道を作らない。
   - 書く口は共通の関数 `areka_runtime::scaling_write::write_scaling` 1 つ（置き場へ書き、書けたときだけ動いている席へ知らせる）。MCP の `set_property` と同じ口を使い、値を直に置き場へ書かない。値の検査（`parse_zoom`・`parse_balloon_sync`）も同じ物を使う。
+  - 書く順番: 席は知らせに載った値を使い、置き場を読み直さない。今の書き手は MCP の書きのスレッド 1 つだけなので順番がそろう。画面から書くときも MCP と同じ書きの列に載せる。別の列から書くなら、知らせを受けた側が置き場を読み直す形に変える。そうしないと、覚えた値と描いている値が食い違うことがある。
   - 合計の上限（表示倍率 × 画面の拡大率が 400% を超えないように下げる・100% 以下は下げない）で、画面ごとに実際に効く値が変わる。覚えた値は変わらないので、画面の項目には覚えた値を出し、下げて効いている画面があることは別に示すかを決める。複数の画面で同じ値でも、窓の居る画面で見え方が違う。
 - 動く絵の上限: `crates/areka-emo-atlas/src/limits.rs` の `AnimationLimits` が環境変数 `AREKA_ANIMATED_IMAGE_MAX_FRAMES`・`AREKA_ANIMATED_IMAGE_MAX_PIXELS`・`AREKA_ANIMATED_IMAGE_MAX_TOTAL_PIXELS` をプロセスで 1 回だけ読む（`from_env`）。使う所は `areka-emo-atlas` の `bake`・`areka-emo-present` の `balloon.rs`・`shell_target.rs`。値は `bake_with_limits` へ渡す `AnimationLimits` をそのまま使える（完了 `animated-image-decode` の要件 6.9〜6.12）。
 - 書ける根（利用者ごとの置き場）は `crates/areka-user-data/` が決める（`app_profile_dir`）。ゴーストに属さない areka 全体の設定のファイルは、まだ無い。

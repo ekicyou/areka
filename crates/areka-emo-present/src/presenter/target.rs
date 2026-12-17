@@ -106,11 +106,11 @@ pub(super) struct PresentTarget {
     ///
     /// [`EmoPresenter::target_visible`]: super::EmoPresenter::target_visible
     pub(super) current_surface_id: Option<u32>,
-    /// 拡大政策（`attach_target` で確定・以後不変）。
+    /// 拡大政策（作者基準 DPI は `attach_target` で確定・表示倍率は `set_target_zoom` で替わる）。
     ///
     /// k は target（＝窓）ごとの `policy` と**その窓の** `DPI` component から導出されるため、DPI の異なる
-    /// 複数モニタに窓が同時に存在しても各窓が自窓の k で表示される。政策自体は時間で変わらず、変わるのは
-    /// 窓 DPI の側である。
+    /// 複数モニタに窓が同時に存在しても各窓が自窓の k で表示される。政策が替わるのは表示倍率が
+    /// 変わったときだけで、それ以外に k を動かすのは窓 DPI の側である。
     pub(super) policy: ScalePolicy,
     /// **実際に表示へ適用中の** k（照会契約の単一真実源）。
     ///
