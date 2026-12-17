@@ -10,7 +10,7 @@
 //!
 //! # 発火条件は `Changed<DPI>` **だけ**
 //!
-//! 本相の唯一の呼び手は [`dpi_phase_with`](super::dpi::dpi_phase_with) の第 2 巡（[`rescale_windows`](super::rescale::rescale_windows)）で、
+//! 本相の唯一の呼び手は [`dpi_phase_noting`](super::dpi::dpi_phase_noting) の第 2 巡（[`rescale_windows`](super::rescale::rescale_windows)）で、
 //! その対象集合は `Changed<DPI>`（＋整合待ちの札を持つ窓の和集合）である。面の切替・
 //! 作業領域の再スナップ・`\![move]` は本相を通らないため、「拡大率が変わらない寸法変化では
 //! オフセットを 1 bit も動かさない」が**構造的に**保たれる。寸法差を発火条件に採らないのは、

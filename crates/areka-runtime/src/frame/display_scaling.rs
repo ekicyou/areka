@@ -1,6 +1,6 @@
 //! 表示倍率の相（[`run_display_scaling_phase`]）。届いた知らせを席の値に畳み、描く倍率の変わる窓を同じフレームでそろえる。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::mpsc::Receiver;
 
 use bevy_ecs::entity::Entity;
@@ -11,7 +11,7 @@ use wintf::ecs::world::TickWaker;
 
 use areka_emo_present::presenter::NativeExtent;
 use areka_emo_present::{
-    DEFAULT_AUTHOR_DPI, DisplayZoom, EmoPresenter, ScalePolicy, TargetId, derive_scale,
+    DEFAULT_AUTHOR_DPI, DisplayZoom, EmoPresenter, ScalePolicy, ScaleRatio, TargetId, derive_scale,
 };
 use areka_placement::descript_window_keys::BalloonSyncScale;
 use areka_placement::diag::PlacementRoute;
@@ -28,9 +28,10 @@ use super::dpi::{GhostWindowKind, ScaleReportSource};
 use super::rescale::{RescaleWindow, rescale_windows};
 use super::{RuntimeWiring, balloon_target, shell_target};
 use crate::scaling_write::ScalingChange;
+use crate::scope_scale::percent_text;
 use crate::skin_switch::SkinKind;
 use crate::switch_assets::SwapNatives;
-use crate::target_map::window_scope;
+use crate::target_map::{target_scope, window_scope};
 
 /// 表示倍率の相が表示層へ求める口（本番は [`EmoPresenter`]・テストは偽の表示層）。
 // 公開の `FrameHarness::run_display_scaling_phase` が名指すので開ける
@@ -86,15 +87,17 @@ pub(super) fn run_display_scaling_phase(
     let RuntimeWiring {
         presenter,
         scaling_rx,
+        capped,
         ..
     } = wiring;
-    display_scaling_phase_with(presenter, scaling_rx, seat, world);
+    display_scaling_phase_with(presenter, scaling_rx, capped, seat, world);
 }
 
 /// 表示倍率の相の本体（表示層を抽象化した中核）。
 pub(super) fn display_scaling_phase_with<S: ZoomSource>(
     source: &mut S,
     notices: &Receiver<ScalingChange>,
+    capped: &mut HashSet<TargetId>,
     seat: GhostSeatId,
     world: &mut World,
 ) {
@@ -125,6 +128,7 @@ pub(super) fn display_scaling_phase_with<S: ZoomSource>(
     put_seat_state(world, seat, after.clone());
 
     let windows = pass_zooms_and_pick_changed(source, world, seat, &before, &after);
+    note_capped_in_seat(capped, seat, world);
     if windows.is_empty() {
         return;
     }
@@ -145,11 +149,91 @@ pub(super) fn display_scaling_phase_with<S: ZoomSource>(
     reseed_for_scaling(world, seat, &reseed, &keyword_pending);
 }
 
+/// 席の全窓について、合計の上限で下げ始めた窓を 1 回ずつ記録する。
+fn note_capped_in_seat(capped: &mut HashSet<TargetId>, seat: GhostSeatId, world: &World) {
+    let Some(ghost_windows) = seat_windows(world, seat) else {
+        return;
+    };
+    let mut all = Vec::new();
+    for scope in ghost_windows.scopes() {
+        for (window, kind) in [
+            (ghost_windows.char_window(scope), GhostWindowKind::Char),
+            (
+                ghost_windows.balloon_window(scope),
+                GhostWindowKind::Balloon,
+            ),
+        ] {
+            if let Some(window) = window {
+                all.push(RescaleWindow {
+                    window,
+                    scope,
+                    kind,
+                });
+            }
+        }
+    }
+    note_capped_windows(capped, seat, world, &all);
+}
+
+/// 扱った窓について、合計の上限で下げ始めた窓を 1 回ずつ記録する。
+pub(super) fn note_capped_windows(
+    capped: &mut HashSet<TargetId>,
+    seat: GhostSeatId,
+    world: &World,
+    windows: &[RescaleWindow],
+) {
+    if windows.is_empty() {
+        return;
+    }
+    let scaling = seat_display_scaling(world, seat);
+    let shown: Vec<(TargetId, DisplayZoom, u32)> = windows
+        .iter()
+        .filter_map(|w| {
+            let id = window_scope(w.scope)?;
+            let dpi = u32::from(world.get::<DPI>(w.window)?.dpi_x);
+            let (target, zoom) = match w.kind {
+                GhostWindowKind::Char => (shell_target(id), scaling.zooms(id).shell),
+                GhostWindowKind::Balloon => (balloon_target(id), scaling.zooms(id).balloon),
+            };
+            Some((target, zoom, dpi))
+        })
+        .collect();
+    note_capped(capped, seat, world, &shown);
+}
+
+/// 合計の上限で下げ始めた窓を 1 回ずつ記録する（`shown` は target・覚えた表示倍率・窓の DPI）。下げなくなった窓は集合から出す。
+pub(super) fn note_capped(
+    capped: &mut HashSet<TargetId>,
+    seat: GhostSeatId,
+    world: &World,
+    shown: &[(TargetId, DisplayZoom, u32)],
+) {
+    for &(target, zoom, dpi) in shown {
+        if !zoom.is_capped(dpi) {
+            capped.remove(&target);
+        } else if capped.insert(target) {
+            let screen =
+                ScaleRatio::new(dpi, u32::from(DEFAULT_AUTHOR_DPI)).unwrap_or(ScaleRatio::ONE);
+            info!(
+                event = "display_zoom_capped",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                scope = target_scope(target).0,
+                remembered = zoom.percent(),
+                applied = %percent_text(zoom.applied(dpi)),
+                screen_scale = %percent_text(screen),
+                "合計の上限で表示倍率を下げて描く"
+            );
+        }
+    }
+}
+
 /// シェルの差し替えの後、連動の強制を読み直し、差し替えていないバルーンの倍率を合わせる。
 ///
 /// 差し替えたシェルの表示倍率は変わらないので、そろえるのはバルーンだけになる。覚えている連携の値は書かない。
 pub(super) fn relink_after_shell_switch<S: ZoomSource>(
     source: &mut S,
+    capped: &mut HashSet<TargetId>,
     seat: GhostSeatId,
     world: &mut World,
     forced: BalloonSyncScale,
@@ -164,6 +248,7 @@ pub(super) fn relink_after_shell_switch<S: ZoomSource>(
     };
     put_seat_state(world, seat, after.clone());
     let windows = pass_zooms_and_pick_changed(source, world, seat, &before, &after);
+    note_capped_in_seat(capped, seat, world);
     // 台本のバルーンの付け直しは、続く descript の段の解き直しに任せる。
     rescale_windows(
         &mut VisibleOrHidden(source),
@@ -349,3 +434,7 @@ mod tests;
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "display_scaling_reseed_tests.rs"]
 mod reseed_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "display_scaling_cap_tests.rs"]
+mod cap_tests;

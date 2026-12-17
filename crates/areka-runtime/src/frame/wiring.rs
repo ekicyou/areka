@@ -1,7 +1,7 @@
 //! 毎フレーム結線の NonSend 状態 [`RuntimeWiring`]（構築・アクセサ・test-support 読み口）。
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 use std::sync::{Mutex, Weak};
@@ -12,7 +12,6 @@ use bevy_ecs::system::SystemState;
 #[cfg(any(test, feature = "test-support"))]
 use bevy_ecs::world::World;
 
-#[cfg(any(test, feature = "test-support"))]
 use areka_emo_present::TargetId;
 use areka_emo_present::balloon_definitions::ScopeBalloonDefinitions;
 use areka_emo_present::{EmoPresenter, PresentCommand};
@@ -159,6 +158,8 @@ pub struct RuntimeWiring {
     scaling_tx: ScalingSender,
     /// 表示倍率の知らせの受け口（表示倍率の相が取り出す）。
     pub(super) scaling_rx: Receiver<ScalingChange>,
+    /// 合計の上限で表示倍率を下げている target（下げ始めの記録を 1 回にするため）。
+    pub(super) capped: HashSet<TargetId>,
 }
 
 /// 実行系の読み口へ渡す表の束（同じ表を指す複製）。
@@ -224,6 +225,7 @@ impl RuntimeWiring {
             line_config: TextLayerConfig::default(),
             scaling_tx,
             scaling_rx,
+            capped: HashSet::new(),
         }
     }
 

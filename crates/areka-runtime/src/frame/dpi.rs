@@ -1,6 +1,6 @@
 //! DPI 追従フェーズ（[`AuthorDpis`]・[`classify_ghost_window`]・[`run_dpi_phase`] ほか）。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::{Changed, Or, Query, With};
@@ -25,6 +25,7 @@ use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 
+use super::display_scaling::note_capped_windows;
 use super::rescale::{RescaleWindow, rescale_windows};
 use super::{PlannedAttach, RuntimeWiring};
 
@@ -120,7 +121,7 @@ pub(super) fn classify_ghost_window(
 /// **本関数は共通末端であって経路ではない**。呼出元は 2 つあり、両者は消失診断の上で
 /// 別物である:
 ///
-/// - [`dpi_phase_with`]（`Changed<DPI>` エッジ由来）→ [`PlacementRoute::DpiReproject`]
+/// - [`dpi_phase_handled`]（`Changed<DPI>` エッジ由来）→ [`PlacementRoute::DpiReproject`]
 /// - [`reconcile_reported_sizes`]（drain の後段で行う報告回収・**初回表示の k₀ 補正を含み**
 ///   `Changed<DPI>` 非依存）→ [`PlacementRoute::ReportedSizeReconcile`]
 ///
@@ -295,6 +296,28 @@ pub(super) type DpiChangedQuery = Query<
     Or<(Changed<DPI>, With<DpiSyncHold>)>,
 >;
 
+#[cfg(test)]
+pub(super) fn dpi_phase_with<S: ScaleReportSource>(
+    source: &mut S,
+    state: &mut Option<SystemState<DpiChangedQuery>>,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
+    dpi_phase_handled(source, state, seat, world);
+}
+
+/// DPI の相の後に、そのフレームで扱った窓だけ、合計の上限で下げ始めたかを記録する。
+pub(super) fn dpi_phase_noting<S: ScaleReportSource>(
+    source: &mut S,
+    state: &mut Option<SystemState<DpiChangedQuery>>,
+    capped: &mut HashSet<TargetId>,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
+    let handled = dpi_phase_handled(source, state, seat, world);
+    note_capped_windows(capped, seat, world, &handled);
+}
+
 /// DPI フェーズの本体（報告源を抽象化した中核・[`run_dpi_phase`] が本番の presenter を渡す）。
 ///
 /// 永続 `state` で `Changed<DPI>` を観測し（`anchor_changed_system` 先例と同じ流儀）、変化した
@@ -322,12 +345,12 @@ pub(super) type DpiChangedQuery = Query<
 /// `None` で**窓寸を一切触らない**（前寸維持）——位置だけは上記のとおり現寸で射影を通す
 /// （寸が古いまま位置だけ正す瞬間は同一フレームの drain 後段の reconcile が閉じる）。
 /// panic しない。
-pub(super) fn dpi_phase_with<S: ScaleReportSource>(
+fn dpi_phase_handled<S: ScaleReportSource>(
     source: &mut S,
     state: &mut Option<SystemState<DpiChangedQuery>>,
     seat: GhostSeatId,
     world: &mut World,
-) {
+) -> Vec<RescaleWindow> {
     // 永続シーム: run を跨いで同一 SystemState を使い回し `last_run` を保つ（毎 run 新規生成は
     // `last_run` が 0 のままとなり全窓へ誤マッチし続ける＝毎フレーム再表示の churn）。
     let state = state.get_or_insert_with(|| SystemState::new(world));
@@ -389,12 +412,16 @@ pub(super) fn dpi_phase_with<S: ScaleReportSource>(
         true,
     );
     resolve_after_dpi(world, seat, &proceed);
+    proceed
 }
 
 /// 画面を移って合計の上限で下げ方が変わり、シェルとバルーンの描く倍率の変わり方が違ったスコープの標準の位置を解き直す。
 ///
 /// 上限はシェルの表示倍率だけを下げるので、キャラクターの窓の比で付け直したずれにはバルーンの大きさの変わりが入らない。
 fn resolve_after_dpi(world: &mut World, seat: GhostSeatId, done: &[RescaleWindow]) {
+    if done.is_empty() {
+        return;
+    }
     let Some(windows) = seat_windows(world, seat) else {
         return;
     };
@@ -539,9 +566,10 @@ pub fn run_dpi_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut 
     let RuntimeWiring {
         presenter,
         dpi_state,
+        capped,
         ..
     } = wiring;
-    dpi_phase_with(presenter, dpi_state, seat, world);
+    dpi_phase_noting(presenter, dpi_state, capped, seat, world);
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]

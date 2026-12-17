@@ -142,6 +142,8 @@ pub(crate) use self::zorder_drain::test_support as zorder_test_support;
 #[cfg(test)]
 use self::attach::connect_balloon_text;
 #[cfg(any(test, feature = "test-support"))]
+use self::dpi::dpi_phase_noting;
+#[cfg(test)]
 use self::dpi::dpi_phase_with;
 use self::dpi::{
     AuthorDpis, DpiChangedQuery, GhostWindowKind, ScaleReportSource, reconcile_window_size,

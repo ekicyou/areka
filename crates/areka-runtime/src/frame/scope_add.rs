@@ -183,6 +183,7 @@ impl RuntimeWiring {
         reason: &'static str,
     ) {
         for target in [shell_target(scope), balloon_target(scope)] {
+            self.capped.remove(&target);
             if self.presenter.target_visible(target).is_some() {
                 let _ = self.presenter.detach_target(world, target);
             }

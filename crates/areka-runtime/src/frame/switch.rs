@@ -715,7 +715,13 @@ fn finish_shell(
     // 反映し、新しいシェルの寸法で解かせる（同じフレームの後段の照合は取り出し済みで何もしない）。
     reconcile_reported_sizes(&mut wiring.presenter, seat, world);
     let forced = read_balloon_syncscale(&source.ghost_kv, &source.shell_kv);
-    relink_after_shell_switch(&mut wiring.presenter, seat, world, forced);
+    relink_after_shell_switch(
+        &mut wiring.presenter,
+        &mut wiring.capped,
+        seat,
+        world,
+        forced,
+    );
     // 読み込みはバルーンの面 0 の windowposition だけを読むので、今出している面の値へ替えて解く。
     let mut balloon = balloon.clone();
     for (&scope, &face) in &wiring.balloon_faces {

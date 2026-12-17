@@ -290,3 +290,37 @@ fn adding_and_removing_on_one_seat_leaves_the_other_seats_windows_alone() {
         "外してももう片方の窓（同じ番号 3 を含む）は変わらない"
     );
 }
+
+#[test]
+fn a_removed_scope_capped_again_under_the_same_number_leaves_one_line() {
+    let mut rig = Rig::new();
+    rig.name(3);
+    rig.phase();
+    rig.deliver_real(0);
+    rig.phase();
+    rig.wiring
+        .capped
+        .extend([shell_target(3), balloon_target(3), shell_target(0)]);
+    rig.wiring
+        .remove_scope(SEAT, &mut rig.world, 3, "shell_switch");
+
+    let zoom = areka_emo_present::DisplayZoom::new(400).expect("25〜400");
+    let logs = capture_logs(|| {
+        super::super::super::display_scaling::note_capped(
+            &mut rig.wiring.capped,
+            SEAT,
+            &rig.world,
+            &[(shell_target(3), zoom, 192)],
+        )
+    });
+
+    let lines = logs
+        .iter()
+        .filter(|line| line.contains("display_zoom_capped"))
+        .count();
+    assert_eq!(lines, 1, "{logs:#?}");
+    assert!(
+        rig.wiring.capped.contains(&shell_target(0)),
+        "ほかのスコープは残る"
+    );
+}

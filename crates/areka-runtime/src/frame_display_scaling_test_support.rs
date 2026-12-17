@@ -13,6 +13,7 @@ use wintf::ecs::{DPI, WindowPos};
 
 use super::display_scaling::{ZoomSource, display_scaling_phase_with};
 use super::dpi::ScaleReportSource;
+use super::scale_notice::note_scale_caps;
 use super::test_support::FrameHarness;
 use super::{balloon_target, shell_target};
 use crate::scaling_write::ScalingChange;
@@ -153,12 +154,23 @@ impl ZoomSource for FakeZoomPresenter {
 }
 
 impl FrameHarness {
+    /// 倍率の記録の窓について、合計の上限で下げ始めたかの記録を 1 回回す（倍率の変わりの相が呼ぶ関数）。
+    pub fn run_scale_caps(&mut self, changes: &[ScaleChange]) {
+        note_scale_caps(&mut self.capped, GhostSeatId::FIRST, &self.world, changes);
+    }
+
     /// 表示倍率の相を 1 回回す（本番の DPI の相の直後の相と同じ関数）。
     pub fn run_display_scaling_phase<S: ZoomSource>(
         &mut self,
         source: &mut S,
         notices: &Receiver<ScalingChange>,
     ) {
-        display_scaling_phase_with(source, notices, GhostSeatId::FIRST, &mut self.world);
+        display_scaling_phase_with(
+            source,
+            notices,
+            &mut self.capped,
+            GhostSeatId::FIRST,
+            &mut self.world,
+        );
     }
 }

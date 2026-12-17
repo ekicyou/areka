@@ -306,6 +306,7 @@ fn a_shell_switch_that_brings_a_forced_sync_scales_only_that_balloon_and_raises_
     harness.advance_frame();
     relink_after_shell_switch(
         &mut fake,
+        &mut harness.capped,
         GhostSeatId::FIRST,
         &mut harness.world,
         forced.clone(),
@@ -342,12 +343,14 @@ fn a_shell_switch_that_drops_the_forced_sync_returns_that_balloon_to_full_size_o
     harness.advance_frame();
     relink_after_shell_switch(
         &mut fake,
+        &mut harness.capped,
         GhostSeatId::FIRST,
         &mut harness.world,
         BalloonSyncScale::default(),
     );
     relink_after_shell_switch(
         &mut fake,
+        &mut harness.capped,
         GhostSeatId::FIRST,
         &mut harness.world,
         BalloonSyncScale::default(),
