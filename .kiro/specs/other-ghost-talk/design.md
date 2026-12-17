@@ -64,7 +64,7 @@
 
 - `KanadeMsg::OtherGhostEvent`・`OtherGhostOutcome`・`EventId::OtherGhost` の形を変えたとき（受け手の結果の読み方が変わる）。
 - `TalkMeta` の `heard`・`spoken`・`kinds` の欄、または `SpokenTalk` の欄を変えたとき（`OnOtherGhostTalk` の Reference が変わる）。
-- `ShioriFailure::Status` と NOTIFY の応答の読み取りを変えたとき（自分宛ての `\![notify]` ほか、NOTIFY を送る道すべて）。
+- `ShioriFailure::Status` と、状態を読む NOTIFY の口を変えたとき（翻訳の `read_reply`・`ShioriFault::from_failure` ほか、`ShioriFailure` を読む所すべて）。
 - `Board` の待ち行列の並び（返事の列）を変えたとき（`resident-ghost-rotation` の決まり）。
 - `other_ghost_notice::recipients` の絞りを変えたとき（受け付けられない席の扱いが変わる）。
 - Reference2 の種類の出どころを足す spec（`balloon-communicatebox`・`sstp-receive`）が着地したとき（`SpokenKinds` に印を足す）。
@@ -121,7 +121,7 @@ graph TB
 - 選んだ形: 受け口 → 席ごとの線 → UI のスレッドの系 → 受け手の kanade。`\![call,ghost]`（`CallCueSink`・`CallRx`）と周りへの知らせ（`other_ghost_notice.rs`）の 2 つの前例を組み合わせた形。
 - 喋りの知らせは dispatcher の受け口で取る（ギャップ分析の案 B）。中身は kanade が `TalkMeta` に載せる。取った時と中身を後から結ぶ控えは作らない。
 - 新しい部品の理由:
-  - `OtherGhostCueSink`: 3 つのタグと喋りの始まり・終わりを、同じ線で順に運ぶ。`\![set,otherghosttalk]` と、その後のトークの知らせの順が崩れない。
+  - `OtherGhostCueSink`: 3 つのタグと喋りの始まり・終わりを、同じ線で順に運ぶ。同じゴーストの中では、`\![set,otherghosttalk]` と、そのゴーストのその後のトークの知らせの順が崩れない。別のゴーストの設定と喋りは別の線を通るので、同じフレームに届いた分の前後は席の順で決まる（別々のスレッドで同時に起きたことなので、順の約束は置かない）。
   - `KanadeMsg::OtherGhostEvent`: 許可表の外の名前を、送り手の台本の番号で捨てずに受け、状態の番号つきの結果を返す口。今の `RaiseEvent`（許可表の名前だけ・結果に番号が無い）と `ScriptRaise`（自分宛て・番号で捨てる）では足りない。
   - `SpokenTalk`: 「窓に出た台本」と元のイベントを、受け口がトークの始まりに受け取れるようにする。
 - 守る前例: 席の表（`GhostSeatMap`）・席の後始末（`GhostSeatForgetters`）・Input の段での汲み取り・`recipients`・`withhold_event`・kanade の純粋な運行表と殻の分け方（`actor_sstp.rs` と同じ形）。
@@ -145,7 +145,7 @@ crates/
 ├── areka-talk/src/
 │   └── spoken.rs                         # 新: SpokenTalk・HeardEvent・SpokenKinds（喋った中身の型）
 ├── areka-shiori-client/src/
-│   └── client.rs                         # 変更: NOTIFY の応答を読み、400・500・ErrorLevel を Err にする
+│   └── client.rs                         # 変更: 状態を読む NOTIFY の口を足す（今の NOTIFY は変えない）
 ├── areka-kanade/src/
 │   ├── other_ghost.rs                    # 新: OtherGhostEvent・OtherGhostOutcome・OtherGhostId（口の型）
 │   ├── actor_other_ghost.rs              # 新: 殻の側の受理の判定と結果の返信（actor_sstp.rs と同じ形）
@@ -168,18 +168,18 @@ crates/
 
 - `crates/areka-talk/src/lib.rs` — `spoken` のモジュールの宣言と再公開。
 - `crates/areka-talk/src/meta.rs` — `TalkMeta` に `heard: Option<Arc<HeardEvent>>`・`kinds: SpokenKinds`・`spoken: Option<Arc<SpokenTalk>>` を足す。
-- `crates/areka-shiori-client/src/client.rs` — `notify_with_headers` が応答を GET と同じ判定（`map_get_result` の状態の部分）で読む。
+- `crates/areka-shiori-client/src/client.rs` — 状態を読む NOTIFY の口 `notify_reading_status_with_headers` を足す（今の `notify_with_headers` は変えない）。
 - `crates/areka-kanade/src/lib.rs` — `other_ghost`・`actor_other_ghost` のモジュールの宣言と再公開。
 - `crates/areka-kanade/src/msg.rs` — `KanadeMsg::OtherGhostEvent`・`EventId::OtherGhost`・`as_str` の腕・`ShioriFailure::Status { status, detail }`。
 - `crates/areka-kanade/src/actor.rs` — `KanadeMsg` から `Input` への腕・結果の返信の呼び出し・要求の名札の腕・送出の檻の腕（名前だけ検査）・往復の結果に畳んだ状態の番号を添える。
 - `crates/areka-kanade/src/actor_sstp.rs` — 最初の返事の控え（`FirstReply`）に畳んだ状態の番号を添える。
-- `crates/areka-kanade/src/request_origin.rs` — `of_event`・`base_of` の `OtherGhost` の腕。
-- `crates/areka-kanade/src/shiori/real.rs` — `map_error` が `ShioriError::Status` を `ShioriFailure::Status` へ写す・`headers_of` が `OtherGhost` の送り手の名前を `Sender` に使う。
+- `crates/areka-kanade/src/request_origin.rs` — `of_event`・`base_of` の `OtherGhost` の腕。`SenderName::Ghost(Arc<str>)`・`Copy` を外す・`OriginWire.sender` を `Cow<'static, str>` に。
+- `crates/areka-kanade/src/shiori/real.rs` — `map_error` が `ShioriError::Status` を `ShioriFailure::Status` へ写す・`ShioriBackend` に状態を読む NOTIFY の口を足し、`EventId::OtherGhost` の NOTIFY だけをそこへ送る。
 - `crates/areka-kanade/src/schedule/mod.rs` — `route` の 2 つの腕（`Input::OtherGhostEvent`・空の返事）と、`step` の 2 つの呼び出し（`talk_spoken::stamp_heard` と `talk_spoken::seal`・`other_ghost::stamp_sender`）。
 - `crates/areka-kanade/src/schedule/types.rs` — `Input::OtherGhostEvent`・`ActiveTalk.spoken`。
 - `crates/areka-kanade/src/schedule/events.rs` — 許可表に `OnRaiseOtherFailure`・`OnNotifyOtherFailure`、`value_replaces_active_talk` の除外に同じ 2 語（約 6 行・992 行の見込み）。
 - `crates/areka-kanade/src/schedule/steady.rs` — 再生中の置き換えない出どころの台本の腕に、失敗のイベントを待ちの列へ入れる腕を 1 つ（`other_ghost::wait_reply` を呼ぶだけ・約 4 行）。
-- `crates/areka-kanade/src/schedule/translate.rs` — 翻訳しない印で翻訳を飛ばした開始に `kinds.notranslate` を付ける。
+- `crates/areka-kanade/src/schedule/translate.rs` — 翻訳しない印で翻訳を飛ばした開始に `kinds.notranslate` を付ける。`read_reply` で `ShioriFailure::Status` を `Shiori` と同じ「元の台本で進む」腕で受ける。
 - `crates/areka-kanade/src/schedule/user_break.rs` — 受けた中断で、今のトークの `SpokenTalk` に中断の印を付ける。
 - `crates/areka-kanade/src/schedule/wait_queue.rs` — 列から始める開始に、`Waiting.source` から `heard` を載せる。
 - `crates/areka-runtime/src/lib.rs` — `other_ghost_cue` のモジュールの宣言と再公開。
@@ -436,7 +436,7 @@ impl SpokenTalk {
 }
 ```
 
-- `TalkMeta` に足す欄: `heard: Option<Arc<HeardEvent>>`（元のイベントが分かる所で kanade が載せる）・`kinds: SpokenKinds`・`spoken: Option<Arc<SpokenTalk>>`（kanade の step の出口で封をする）。`TalkMeta` の `PartialEq` は、`spoken` を中身（台本・heard・kinds）で比べ、中断の印は比べない。
+- `TalkMeta` に足す欄: `heard: Option<Arc<HeardEvent>>`（元のイベントが分かる所で kanade が載せる）・`kinds: SpokenKinds`・`spoken: Option<Arc<SpokenTalk>>`（kanade の step の出口で封をする）。`TalkMeta` は `PartialEq`・`Eq`・`Default` を導出しているので、`SpokenTalk` に `PartialEq`・`Eq` を手で書く（台本・heard・kinds で比べ、中断の印は比べない）。`HeardEvent` は導出でよい。
 - Invariants: `spoken` が `Some` の開始では、`spoken.script` が `StartTalk.script` と同じ字面。
 
 **Implementation Notes**
@@ -450,20 +450,21 @@ impl SpokenTalk {
 
 | Field | Detail |
 |-------|--------|
-| Intent | NOTIFY の応答の状態を読み、400・500・`ErrorLevel` つきを `Err(RequestError::Shiori(ShioriError::Status{..}))` にする |
+| Intent | 他のゴーストへの NOTIFY だけ、応答の状態を読み、400・500・`ErrorLevel` つきを `Err(RequestError::Shiori(ShioriError::Status{..}))` にする |
 | Requirements | 3.7 |
 
 **Contracts**: Service [x]
 
-- `notify_with_headers` は、`send_request` の応答を GET と同じ解析にかけ、状態の判定だけを GET と同じ規則で行う（Value は捨てる）。返り値の型（`Result<(), RequestError>`）は変えない。
-- 解析できない応答は `Err(RequestError::Shiori(ShioriError::Parse ..))` にする。
-- Postconditions: 200・204・ほかの許容の状態は `Ok(())`。
+- 今の `notify_with_headers` は変えない（応答を読まない）。`OnSecondChange`・`OnInitialize`・自分宛ての `\![notify]` ほか、今の NOTIFY の振る舞いと記録は 1 つも変わらない。
+- 新しい口 `notify_reading_status_with_headers` を足す。応答の状態の行と `ErrorLevel` だけを GET と同じ規則で判定し、Value は捨てる。応答の `Charset` を交渉の状態へ採らず、読めない応答で `error! shiori_response_unreadable` を残さない（`warn other_ghost_notify_unreadable` だけを残し、`Ok(())` として扱う）。
+- kanade の `ShioriBackend` に同じ口を 1 つ足し、`handle_call` は `EventId::OtherGhost` の NOTIFY だけをこの口へ送る。
+- Postconditions: 200・204・ほかの許容の状態は `Ok(())`。400・500・`ErrorLevel` つきは `Err(Status)`。
 
 **Implementation Notes**
 
-- Integration: 今の NOTIFY の呼び手は kanade の `shiori/real.rs` だけ。kanade の `round_trip_request` はエラーを今どおり「完了」に畳むので、自分宛ての `\![notify]` ほかの振る舞いは変わらない。変わるのは、畳んだときに `warn shiori_error_response` が残るようになることだけ。
-- Validation: SHIORI/2 と SHIORI/3 の両方の応答で、400・500・`ErrorLevel`・204・200 の試験を足す（`client_tests.rs`・`client_shiori2_tests.rs`）。
-- Risks: kanade の中で NOTIFY の `Failed(Shiori)` を畳まずに読む所が残っていれば、そこの振る舞いが変わる。実装の最初のタスクで `ShioriCall::Notify` を出すすべての道が `round_trip_request` を通ることを確かめる。
+- Integration: 新しい口を呼ぶのは kanade の `shiori/real.rs` の `EventId::OtherGhost` の NOTIFY だけ。ほかの NOTIFY は今の口のまま。
+- Validation: SHIORI/2 と SHIORI/3 の両方の応答で、新しい口の 400・500・`ErrorLevel`・204・200・読めない応答の試験を足す（`client_tests.rs`・`client_shiori2_tests.rs`）。今の口が 400 の応答でも `Ok(())` のままで、Charset の交渉の状態も変わらないことを試験で固定する。
+- Risks: `ShioriCall::Notify` はすべて `round_trip_request` を通る（設計の検証で確かめた）。
 
 ### areka-kanade
 
@@ -527,7 +528,9 @@ pub struct OtherGhostId {
 }
 ```
 
-- 要求の出どころ（`RequestOrigin::of_event`）: `from` が `Some` なら `{ Areka, ScriptOrigin::RAISE.lowered_by(level) }`（`SenderType: internal,raise`・要件 2.4・2.5）。`None` なら `Static` と同じ `{ Areka, ScriptOrigin::GHOST }`。`Sender` のヘッダは、`from` が `Some` ならその名前、`None` なら今の `areka`（`shiori/real.rs` の `headers_of` が `EventId::sender_override()` を見る）。
+- 要求の出どころ（`RequestOrigin::of_event`）: `from` が `Some` なら `{ SenderName::Ghost(from), ScriptOrigin::RAISE.lowered_by(level) }`（`Sender`＝送り手の本体側名・`SenderType: internal,raise`・要件 2.4・2.5）。`None` なら `Static` と同じ `{ Areka, ScriptOrigin::GHOST }`。
+- `Sender` の唯一の出どころ: `request_origin.rs` の `SenderName` に `Ghost(Arc<str>)` を足し、`SenderName`・`RequestOrigin` の `Copy` を外す（`Clone` は残す）。`OriginWire.sender` を `Cow<'static, str>` にする。線のヘッダ（`shiori/real.rs` の `headers_of`）と `actor.rs` の `shiori_request` の記録は、どちらも `RequestOrigin::of_event(..).wire()` の同じ値から `Sender` を取る。別の上書きの口（`sender_override` のような 2 つ目の出どころ）は作らない。`Copy` を外したことで要る `.clone()` は、コンパイラが示す所だけに足す。
+- 試験: `OtherGhostEvent`（`from` が `Some`）の要求で、偽の SHIORI が受けた `Sender` と `shiori_request` の記録の `sender` が、どちらも送り手の本体側名になること（要件 2.4・7.3）。
 - 結果の決め方（殻の側・`actor_other_ghost.rs`）:
 
 | 受けの判断 | 最初の往復の結果 | GET の結果 | NOTIFY の結果 |
@@ -560,6 +563,8 @@ pub struct OtherGhostId {
 - `ShioriFailure::Status { status: u16, detail: String }` を足す。`map_error` は `RequestError::Shiori(ShioriError::Status{status,..})` をこの腕へ、それ以外の `RequestError::Shiori` を今の `ShioriFailure::Shiori` へ写す。
 - `round_trip_request` は `Shiori` と `Status` の両方を今どおり GET なら `NoContent`、NOTIFY なら `Notified` に畳む。畳んだときの番号（`Status` なら n、`Shiori` なら無し）を往復の結果に添え、殻の最初の返事の控え（`FirstReply`）がそれを持つ。添えた番号を読むのは `actor_other_ghost` だけで、ほかの道は今と同じに動く。
 - 番号の無い畳んだエラー（解析できない応答など）は `Declined{204}` にし、`warn other_ghost_reply_unreadable` を残す。
+- `ShioriFailure` に腕が増えるので、`Shiori` を名指しで読んでいる所をすべて `Shiori | Status` に直す。とくに翻訳（`schedule/translate.rs` の `read_reply`）は `round_trip_raw` を直に呼び、今は `Failed(ShioriFailure::Shiori(_))` だけを「元の台本で進む」にしている。ここを `Shiori(_) | Status { .. }` にしないと、`OnTranslate` に 400・500 を返すゴーストが喋るたびに故障の扱いになる（最後の `Failed(failure)` の腕があるので、コンパイラは知らせない）。`msg.rs` の `ShioriFault::from_failure` にも `Status` の腕を足す（`Shiori` と同じ種類）。
+- 試験: `OnTranslate` が 400・500 を返しても元の台本で再生が進むこと（`translate` の運行表の試験）。`from_failure` の腕の試験（`msg_fault_tests.rs`）。
 
 #### SpokenTalk の封（`schedule/talk_spoken.rs` ほか）
 
@@ -647,7 +652,7 @@ impl TalkNoticeMode {
 }
 ```
 
-- Ordering: 1 つの席の線の中では、送った順に UI へ届く。`SetTalkNotice` と、その後のトークの `Began`・`Ended` の順は崩れない。
+- Ordering: 1 つの席の線の中では、送った順に UI へ届く。同じ席の `SetTalkNotice` と、その席のその後のトークの `Began`・`Ended` の順は崩れない。席をまたぐ順（B の `SetTalkNotice` と A の `Began`）は約束しない。同じフレームに汲んだ分は、`drain_other_ghost_lines` が席を起きた順に回る順で扱う。
 - 受け口の置き場: `runtime_sinks` の末尾（名前と第 1 引数で選ぶ受け口は末尾に足してよい、という今の決まり）。
 
 #### consumer_ledger の 3 行
