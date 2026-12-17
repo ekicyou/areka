@@ -164,3 +164,103 @@ wintf の `Monitor` の entity を `FrameFinalize` で読み、窓ごとのモ�
 - 壊れた窓の印・最小化された窓に `MonitorFromWindow(NEAREST)` が返す値（道 1 を選べば不要）。
 - `GetMonitorInfoW` の座標がスレッドの DPI の扱いで変わること（`os_window_rect` と同じく PMv2 の間に呼ぶ）を実機の `#[ignore]` 試験で確かめる形。
 - SSP 2.9.34 での `work`・`primary`・`bpp`・窓の無いスコープの答え（今は SSP が起きていない）。
+
+## 9. 設計の段の調べ（2026-12-18）
+
+> 発見の型は light（既存の読み手の拡張）。サブエージェントは使わず、コードの読みと、この機械での Win32 の短い呼び出し（PowerShell の `Add-Type` で C# から呼んだ・areka は起こしていない）で調べた。
+
+### 9.1 束縛の名前
+
+- `tool-bindings` は `windows-bindgen` 0.103.1 を `--etc <指示書>` で呼ぶ。メタデータは `windows-default` 0.102.1 の `Windows.Win32.winmd`（C の型名で出る形・`DWORD`・`LPRECT` など）。
+- 足す 8 つの名前（`MonitorFromRect`・`GetMonitorInfoW`・`MONITORINFO`・`MONITORINFOEXW`・`MONITORINFOF_PRIMARY`・`EnumDisplaySettingsW`・`DEVMODEW`・`ENUM_CURRENT_SETTINGS`）は、どれもこの winmd に在る。`ENUM_DISPLAY_SETTINGS_MODE` の型は無く、`ENUM_CURRENT_SETTINGS` は定数として在る。
+- 生成器は `--filter` の名前が見つからないと `type or namespace not found` で止まる（`filter_parser.rs`）。名前の誤りは作り直しの時点で分かる。
+- 生成物の形の前例: wintf の `MONITORINFOEXW` は `base: MONITORINFO` と `szDevice: [WCHAR; 32]` を持ち、`GetMonitorInfoW` は `LPMONITORINFO` を取る（`display_config.rs` の `gdi_device_name` は `&mut info.base` を渡す）。
+
+### 9.2 この機械での測り
+
+モニター 2 枚（`\\.\DISPLAY1`＝主の画面・HDR が入っている・1 色 10 ビット、`\\.\DISPLAY2`＝主の画面の左・SDR・1 色 8 ビット）。
+
+| 調べたこと | 結果 |
+|---|---|
+| `EnumDisplaySettingsW(装置名, ENUM_CURRENT_SETTINGS)` の 1 回の費用 | 約 1.4〜1.5 µs（2,000 回の平均） |
+| `GetMonitorInfoW` の 1 回の費用 | 約 0.5 µs |
+| HDR の画面の `dmBitsPerPel` | `32`（Advanced Color が入り、`bitsPerColorChannel` は 10）。SDR の画面も `32` |
+| DPI 非対応のスレッドで読んだ `GetMonitorInfoW` | `0,0,1440,900`・`-1707,130,0,1197`（論理の画素に化ける） |
+| PMv2 のスレッドで読んだ `GetMonitorInfoW` | 主の画面 `0,0,2880,1800`（作業領域 `0,0,2880,1704`・`dwFlags`=1）、左の画面 `-2560,195,0,1795`（作業領域も同じ・`dwFlags`=0）。左の画面の矩形は `brief.md` の SSP 2.9.34 の測りと同じ数 |
+| PMv2 で 2 枚にまたがる矩形の `MonitorFromRect(NEAREST)` | 主の画面に大きく載る矩形（`-100,300,1000,800`）は主の画面、左に大きく載る矩形（`-1000,300,100,800`）は左の画面 |
+| どこにも重ならない矩形（`-50000,0,-49000,100`）の `MonitorFromRect(NEAREST)` | 最も近い左の画面。`MONITOR_DEFAULTTONULL` なら空 |
+| 壊れた窓の印の `MonitorFromWindow` | `NEAREST` でも空を返した（`GetWindowRect` → `MonitorFromRect` の順なら、そもそも窓の矩形の段で値なしになる） |
+| 無い装置名の `EnumDisplaySettingsW` | 失敗（`FALSE`）。読めない道は起こせる |
+
+### 9.3 研究の 8 節の項目の答え
+
+- `EnumDisplaySettingsW` の費用: 約 1.4 µs で、読み取りのたびに呼んでもフレームを止めない。どの名前でも色の深さまで読む形にした（名前ごとに呼ぶ API を分けない）。
+- HDR・10 ビットの画面の値: `dmBitsPerPel` は `32`（要件の決め 3 の「1 色あたりのビット数ではない」と合う）。`GetDeviceCaps(BITSPIXEL)` は測っていない（DC を作る道は採らない）。
+- 壊れた窓の印に `MonitorFromWindow` が返す値: 空。ただし採る道は `GetWindowRect` → `MonitorFromRect` なので使わない。
+- `GetMonitorInfoW` の座標はスレッドの DPI の扱いで変わる（上の表）。PMv2 の間に呼ぶ。実機の `#[ignore]` テストは DPI 非対応のスレッドから呼んで、PMv2 で読んだ値と一致することを見る。
+- SSP の `work`・`primary`・`bpp`・窓の無いスコープの答え: 測っていない（SSP は起きていない）。要件ディスカッションで決めた答え方で進める。
+
+### 9.4 網羅台帳の決まり
+
+- `ukadoc-survey` の検査は、`implemented` の行に証拠（ソースの `// ukadoc:` の URL）が 1 件も無いと赤にする（`ImplementedWithoutEvidence`）。4 行を `implemented` にするなら、URL のコメント 4 行が要る。`scope.rect` は `os_window_rect` の定義の上に置いている。
+- ドメイン別の報告（`report/property.md`）と全体の報告（`report/summary.md`）は台帳から作り直した本文と一致しないと赤（`DomainReportStale`）。`currentghost-property-tree`（PR#589）も 2 本を作り直した。C43 の一覧には無いが、台帳を触る以上は作り直しが要る。
+- `currentmonitor.dpi` の行のログの欄は `NotSettable` の警告の文を書いているが、鍵の表の `fast` の行は `FixedWriterOnly`（`"SET on a name only fixed writers may write: warn and drop (call still Ok, no write)"`）を出す。要件 9.1 のとおり直す。
+
+### 9.5 ほかに確かめたこと
+
+- `ScopeWindowTable` の中身（`BTreeMap`）は `ghost_session_scope_rect` の外から見えない。兄弟のモジュールが窓の印を引くには、中身を `pub(crate)` にするか、引く関数を足す必要がある。1 語の変更で済む前者を採った。
+- `PullShape` の照合は名前の大小を畳む（`pull_tests.rs` の `selector_folds_to_star_and_case_folds`）。要件 7.9 は今の道のままで満たせる。
+- `crates/areka` のテストが差し替え口を引くので、新しいモジュールは `ghost_session.rs` で `pub mod` にする（`ghost_session_scope_rect` と同じ）。
+- `structure.md` の一覧や、ソースのファイルの一覧を見張る検査に、`ghost_session_scope_*.rs` を名指す物は無い。
+
+## 10. 設計の決め
+
+### 決め 1: 新しいファイルに置き、`wire_reader` から 1 行で登録する（5 節の案 B）
+- **Context**: 4 つの名前は `scope.rect` と同じ表・同じ窓の矩形の読みを使う。`ghost_seats.rs` は C43 の `other-ghost-talk` が触る。
+- **Alternatives**: 案 A（`ScopeRectSource` を広げる）・案 C（wintf の `Monitor` を使う）。
+- **Selected**: `ghost_session_scope_monitor.rs` に読み手・型・差し替え口・登録・OS の読みを置く。`ghost_session_scope_rect.rs` は呼び出し 1 行と表の中身の `pub(crate)` だけ。
+- **Rationale**: 既存の読み手の振る舞いと試験を変えない。案 A は `no_window` の `0,0,0,0` と「いつも値なし」が 1 つの型に混ざる。案 C は 5 節のとおり要件 7.6 と C43 の約束に反する。
+- **Trade-offs**: C43 の一覧に無いファイルを 1 つ触る（ほかの C43 の spec は触らない）。
+
+### 決め 2: 窓の矩形は `scope.rect` と同じ関数で読み、モニターは `MonitorFromRect(NEAREST)` で選ぶ（5 節の分かれ道の道 1）
+- **Context**: 要件 5.1・5.2 は Windows の決め方と同じにすると決めた。要件 1.2・8.3 は 2 つの名前を比べられることを求める。
+- **Alternatives**: `MonitorFromWindow(hwnd, NEAREST)`。
+- **Selected**: `os_window_rect`（または差し替え口）で窓の矩形を読み、その矩形で `MonitorFromRect` を呼ぶ。
+- **Rationale**: 同じ矩形から選ぶので 2 つの名前が食い違わない。壊れた窓は窓の矩形の段で値なしになる（9.2 のとおり `MonitorFromWindow` も空を返すが、矩形の段で止まる方が `scope.rect` と揃う）。差し替え口は既存の `ScopeRectReadSeam` を使い回せ、新しい差し替え口は「矩形 → モニター」の 1 つで済む。
+- **Trade-offs**: DPI の扱いの切り替えが 2 往復になる（費用は µs の桁）。最小化された窓は `-32000` 付近の矩形から選ぶ（`scope.rect` と同じ矩形なので食い違わない）。
+
+### 決め 3: 選び方の持ち主は OS（5 節の分かれ道「選ぶ決まりの持ち主」の道 1）
+- **Selected**: 本番のコードに重なりと距離の計算を置かない。決定論のテストは偽の「矩形 → モニター」の側で選び方を書き、窓の今の矩形が渡ることと、返ったモニターの値をそのまま答えることを確かめる。選び方そのものは 9.2 の測りと `#[ignore]` の実機テストで確かめる。
+- **Rationale**: 要件 5.1・5.2 の決め方は「Windows の決め方と同じ」。自前の計算は同点の扱いと距離の測り方が OS とずれうる。
+- **Follow-up**: 要件 8.1 の「またがる窓・画面の外の窓」の読み方を設計ディスカッションで確かめる（設計書の OPEN QUESTION 1）。
+
+### 決め 4: 色の深さは `EnumDisplaySettingsW(ENUM_CURRENT_SETTINGS).dmBitsPerPel`・どの名前でも読む
+- **Alternatives**: `CreateDCW`＋`GetDeviceCaps(BITSPIXEL)`（DC を作って消す・消し忘れで GDI の資源が漏れる）・`QueryDisplayConfig` の `bitsPerColorChannel`（1 色あたりで、要件の決め 3 に反する）。
+- **Rationale**: 費用は約 1.4 µs、HDR の画面でも `32`。DC を作らない。どの名前でも読むと、差し替え口の型が 1 つで済み、1 回の読みが 1 つの `MonitorReading` になる。
+- **Trade-offs**: `rect` を読むときも色の深さの呼び出しが走る。失敗しても `rect`・`work`・`primary` は答え、記録は `bpp` を聞かれたときだけ出す。
+
+### 決め 5: 記録の段（7 節の議題 6）
+- 窓が壊れた: `debug!`（`scope_rect_window_gone` と同じ・降ろす途中に普通に起きる）。モニターを読めない・色の深さを読めない: `warn!`（例外の場合だけ・要件 7.7 は通常の読みだけを縛る）。成功は記録なし。
+- 色の深さの `warn!` を毎回出すか初回だけにするかは設計ディスカッションで確かめる（設計書の OPEN QUESTION 2）。
+
+### 決め 6: 書き込みは変えない（要件 7.8）
+- 鍵の表に行を足さず、「根」の行の `NotSettable` のまま（`scope.rect` と同じ答え）。台帳の 4 行のログの欄もその文を書く。
+
+## 11. 合成
+
+- **一般化**: 4 つの名前は「窓 → モニター → 部分」の同じ問題の 4 つの見え方なので、読み手の型は 1 つ（`ScopeMonitorSource`）で部分を `MonitorPart` で分ける。バルーンの窓へ広げる口（窓の種類の欄）は作らない（要件ディスカッション議題 2 で足さないと決めた・使う者が現れたら `RectTarget` と同じ欄を足せば済む）。
+- **作るか使うか**: モニターの選び方は OS の `MonitorFromRect` を使う。wintf の `Monitor` は使わない（窓 1 つのモニターを引く公開の口が無く、色の深さも無く、World の外のスレッドから読めない）。数の形・選択子・表・窓の矩形の読みは既存の物を使う。
+- **簡素化**: 差し替え口は「矩形 → モニター」の 1 つだけ（窓の矩形は既存の口）。エラーの型は作らず `Option` で返す（失敗の理由ごとに答えが変わらないため）。名前ごとに呼ぶ API を分ける分岐は作らない（費用が µs の桁）。系・控え・新しい資源の組み直しは足さない。
+
+## 12. 危うさ
+
+- 画面の構成が変わる最中の `GetMonitorInfoW` の失敗 — 値なし＋`warn!` 1 件。次の読みで新しい値を答える。
+- 報告 `summary.md` の作り直しが、同じ時期に台帳を触るほかの spec と食い違う — 着地の順で作り直して解く。
+- 生成される束縛の型（定数の `i32`・`DEVMODEW` の共用体の欄）が想定と違う — 作り直しの時点で分かり、使う側の写し方（`as u32` など）で吸収する。
+
+## 13. 参照したスキルと資料
+
+- スキル: `kiro-spec-design`（手順・規則 5 本）・`japanese-writing`（設計書とこの節の書き方）。
+- steering: `tech.md`（Windows の API の束縛の決まり）・`structure.md`（兄弟のテストのファイル）・`logging.md`（記録の段）・`roadmap.md` の C43 の行。
+- 記憶の索引: `areka-architecture-decisions-index.md`（`windows` クレートを使わず bindgen・DPI 追従が基本設計）。
+- Win32 の決め方（`MonitorFromRect`・`MonitorFromWindow` は重なりの面積が最も大きいモニター・`MONITOR_DEFAULTTONEAREST` で最も近いモニター）は Microsoft の API の文書の記述と、9.2 の測りの両方で確かめた。
