@@ -212,7 +212,7 @@
 ### 11.1 開発者の裁定
 - 2026-12-18、開発者は前の設計（上流の窓の口が窓を作る失敗を `unwrap` で panic にする点を理由に、自前の束縛で `Microsoft.UI.Xaml.Window` を組む案）を退けた（「設計からやり直せ。windows-reactorの利用は絶対」）。
 - 同じ日に足された裁定: 設定の窓などの画面は `windows-reactor` が在るから作ると決めた。理由なく `windows-reactor` を外さない。保守の手間を下げるため、`windows-reactor` の作法に合わせて書く。
-- この設計は、窓・中身・開く・前へ出す・閉じるをすべて上流の宣言の形で作る。上流の失敗の扱いが要件と合わない所は、自前の束縛へ逃げず、上流に頼る所として扱い、要件の文を直す案を議題にする（OPEN QUESTION）。
+- この設計は、窓・中身・開く・前へ出す・閉じるをすべて上流の宣言の形で作る。上流の失敗の扱いが要件と合わない所は、自前の束縛へ逃げず、上流に頼る所として扱い、要件の文を直す案を議題にする（15 章で決めた）。
 
 ### 11.2 上流の口で読んだこと
 - `src/application.rs`: `ApplicationView::window::<C>(key, input)` は開き直せる窓の宣言で、宣言だけでは開かない。開いている窓には入力の更新が届き、閉じると部品の状態は捨てられる。`ApplicationContext::show_window(key)` は「重ねて作らずに開く・戻す・前へ出す」。`exit()` は窓・メニュー・アイコンを閉じる。
@@ -225,14 +225,14 @@
 - `Cargo.toml` に features の指定は無い（変えるものが無い）。
 
 ### 11.3 決めたこと
-- **窓の作り方**: `ReactorApp` が記述を `Option<Rc<TextWindowDescription>>` で持ち、在るときだけ `view` で窓を宣言し、`update` で `show_window` を呼ぶ。中身は `reactor_thread/text_window.rs` の `Component`（`TextWindow`）。
-- **上流を綴れるファイル**: `app.rs` と `text_window.rs` の 2 つを名前で挙げる表に広げる（番人のテスト・`tech.md`・`structure.md`）。`app.rs` に部品を入れる案は、後の窓のたびに `app.rs` が太るので採らない（OPEN QUESTION）。
+- **窓の作り方**: `ReactorApp` が記述を `Option<Rc<TextWindowDescription>>` で持ち、在るときだけ `view` で窓を宣言し、`update` で `show_window` を呼ぶ。中身は `reactor_thread/window/text.rs` の `Component`（`TextWindow`）。
+- **上流を綴れる場所**: `app.rs` と区画 `reactor_thread/window/` の下（文章の窓は `window/text.rs`）。後の窓は区画にファイルを足すだけで、番人のテスト・`tech.md`・`structure.md` を直さない（15 章の 2）。
 - **口の形**: `Foundation::show_text_window(TextWindowDescription)`。結果を返さない・`send_if_open` に乗る（起動中は溜まる＝要件 7.5）・帳簿は変えない。`run_job` は `app::show_text_window` を呼び、`LocalSender` で `Message::ShowTextWindow` を送る。
 - **閉じる**: 閉じるボタン・Alt＋F4・この窓だけへの `WM_CLOSE` は上流の WinUI の `Window` の既定。Esc は根の `Border` の `on_preview_key_down` → `Message::Close` → `close_window()`。areka の終わりは今の `context.exit()`。`Stage` に窓を足さない。
 - **記録**: 開いた（`run_window` の取っ手が届いた時）・前へ出した（`ReactorApp::update` で窓が開いているとき）・閉じた（`TextWindow` の `Drop`）。
 - **メニューの最前面の巻き込み**（要件 5.10）: `run_window` で受けた取っ手を thread_local に控え、`thread_popups` と前面の控えの判定から外す。クラス名は使わない。
-- **クリップボード**: 自前の束縛に WinRT の `DataPackage`・`Clipboard` を足す（WinUI の部品ではない）。`OpenClipboard` などの `unsafe` は書かない（OPEN QUESTION）。
-- **色**: 上流の既定（`WindowTheme::System`）のまま。動いている途中で Windows の色を切り替えた後の窓の色は早い測りで見て、合わなければ上流の `window_visuals(WindowVisuals::new().theme(..))` を使う（OPEN QUESTION）。
+- **クリップボード**: 自前の束縛に WinRT の `DataPackage`・`Clipboard` を足す（WinUI の部品ではない）。`OpenClipboard` などの `unsafe` は書かない（15 章で決めた）。
+- **色**: 上流の既定（`WindowTheme::System`）のまま。動いている途中で Windows の色を切り替えた後の窓の色は早い測りで見て、合わなければ上流の `window_visuals(WindowVisuals::new().theme(..))` を使う（15 章で決めた）。
 - **`Notice` の腕は足さない**: 今の要件に呼び手が窓の在否を知る必要は無い。
 - **分かれ道**（要件 7.1・7.5〜7.7）: 選んだ時点の `FoundationState` を純粋な関数 `decide` で `Show`・`Guide`・`Skip` に写す。`runtime_guide::guide_action` の中身を `open_guide` に切り出して呼ぶ。
 - **枠の名前**: `Frame::Readme` を `Frame::Info` に替える。テスト 19 個の名前を置き換える（うち 1 つは `crates/areka/src/reactor/icon_actions_tests.rs` の 1 行）。
@@ -260,6 +260,16 @@
 - 色: 上流の既定の下地は `ThemeResource` で、注釈によれば XAML の下地はアプリの色に従う。動いている途中で Windows の色を切り替えた後に開いた窓を早い測りで見る。
 - 主スレッドのメニューの結果から reactor のスレッドの窓を前へ出せるか（前面の制限） → 実機で確かめる。上流の `restore_and_activate` の結果は areka に返らないので、目で見て記録する。
 - `run_window` の取っ手は窓が開いている間だけ正しい → `TextWindow` の `Drop` で控えを消す。
+
+## 15. 設計の討議の決め（2026-12-18・推奨どおり一括で承認）
+
+1. 要件 7.2・7.3 を上流の振る舞いに合わせて直した。areka が窓を windows-reactor へ渡す前の確かめで開けないときは記録を残して動き続け、windows-reactor の中の失敗は windows-reactor に従う。上流の中の失敗は `tech.md` の「上流に頼る所」に足す。
+2. 上流を綴れる場所は、`app.rs` と区画 `reactor_thread/window/`（名前の表にしない）。保守の手間を下げるため。
+3. クリップボードは、上流に口が無いので自前の束縛に WinRT の `DataPackage`・`Clipboard` の名前だけを足す。上流に口ができたら移す。
+4. Ctrl＋A は焦点のある方の文章だけを選ぶ。開いたときは本文に焦点を置く。
+5. 写せなかったときは、記録に加えて「写せませんでした」を「写しました」と同じ場所に出す（`CopyButton.failed`）。
+6. 窓の大きさ・位置・アイコン・色は上流と OS の既定のまま。色は早い測りで合わないと分かったときだけ `window_visuals` で指定する。
+7. `crates/areka/src/reactor/` の `icon_actions_tests.rs`（1 行）と筋書き `info`（`env.rs`・`trial.rs` とそのテスト）を触る。同じウェーブの 5 本はこの区画を触らない。新しいファイルは置かず、`reactor/mod.rs` は触らない。
 
 ## 14. 実機の測りの記録（要件 8.4）
 

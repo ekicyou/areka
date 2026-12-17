@@ -29,9 +29,9 @@
 - 窓に出す文章の組み立て（題・上の部分・報告の情報の 1 行・写すボタンの文言・第三者のライセンスの全文）。純粋な関数として `crates/areka` に置く。
 - 「バージョン情報」を選んだときの分かれ道（窓を開く・ランタイムの案内・記録だけ）。選んだ時点の土台の状態で決める。
 - `areka-reactor` の公開の口 `Foundation::show_text_window` と型 `TextWindowDescription`・`CopyButton`。
-- `ReactorApp`（`reactor_thread/app.rs`）での文章の窓の宣言と `show_window`、文章の窓の `Component`（`reactor_thread/text_window.rs`）、写すボタンのクリップボードへの書き込み。
+- `ReactorApp`（`reactor_thread/app.rs`）での文章の窓の宣言と `show_window`、文章の窓の `Component`（`reactor_thread/window/text.rs`）、写すボタンのクリップボードへの書き込み。
 - メニューの最前面の処理（`reactor_thread/menu.rs`）から文章の窓を外すこと。
-- 上流を綴れるファイルの決まり（番人のテストと steering の文）を `app.rs`・`text_window.rs` の 2 つに広げること。
+- 上流を綴れる場所の決まり（番人のテストと steering の文）を `app.rs` と区画 `reactor_thread/window/` に広げること。
 - `dist/README.txt` の 3 か所・網羅台帳の 3 行・実機の確かめの筋書き `info`・測りの記録。
 
 ### Out of Boundary
@@ -44,13 +44,13 @@
 ### Allowed Dependencies
 - `crates/areka` → `areka-reactor` の公開の口（`Foundation`・`FoundationState`・`UnavailableReason`・新しい `TextWindowDescription`・`CopyButton`）。
 - `crates/areka` → `areka-session::readme`（「説明書」の今の開き方）・`menu/runtime_guide.rs` の案内。
-- `areka-reactor` の `reactor_thread/app.rs`・`reactor_thread/text_window.rs` → `windows_reactor` の公開の型（`Application`・`ApplicationView`・`Component`・`ComponentContext`・`ViewContext`・`View` の部品・`ElementRef`・`RoutedCallback`・`KeyEventInfo`・`VirtualKey`・`WindowHandle`）。
+- `areka-reactor` の `reactor_thread/app.rs`・`reactor_thread/window/text.rs` → `windows_reactor` の公開の型（`Application`・`ApplicationView`・`Component`・`ComponentContext`・`ViewContext`・`View` の部品・`ElementRef`・`RoutedCallback`・`KeyEventInfo`・`VirtualKey`・`WindowHandle`）。
 - `areka-reactor` → 自前の束縛（`src/bindings.rs`）は、上流に無いクリップボード（WinRT の `Windows.ApplicationModel.DataTransfer`）と、メニューの今の Win32 の呼び出しだけ。WinUI の窓・XAML の部品の束縛は足さない。
 - 新しい外部クレートは足さない。`Cargo.toml`・`Cargo.lock`・`windows-reactor` の機能の指定は変えない。
 
 ### Revalidation Triggers
 - `TextWindowDescription`・`CopyButton` の形、`Foundation::show_text_window` の振る舞い（1 つだけ・開いていれば前へ出す・結果を返さない）を変えたとき → `reactor-settings-window`・`readme-viewer` が確かめ直す。
-- 上流を綴れるファイルの一覧を変えたとき → 番人のテスト・`tech.md`・`structure.md` を一緒に直す。
+- 上流を綴れる場所（`app.rs` と区画 `reactor_thread/window/`）を変えたとき → 番人のテスト・`tech.md`・`structure.md` を一緒に直す。区画の下に窓の部品のファイルを足すだけなら、どれも直さない。
 - `windows-reactor` の版を上げたとき → `tech.md` の「上流に頼る所」に足した項（宣言した窓の開閉の失敗が panic・アイコンが在るあいだは窓を全部閉じても終わらない・`window_frame` の題の帯・`WindowTheme::System` の色の追い方・`run_window` が開いた窓の取っ手を渡す）を新しい版のソースで読み直す。
 - `Frame` の並び・`group_of` を変えたとき → メニューの並びのテストと `dist/README.txt` の 172 行目。
 
@@ -61,7 +61,7 @@
 - `areka-reactor` は主スレッドから `Job` を線で送り、reactor のスレッドの `on_wake` → `run_job` が順に走らせる。結果を待たない仕事（`SetIcon` など）は `send_if_open` を通り、「起動中」に送った仕事は線に溜まって、`ReactorApp::create` が起こしの口を置いた後に走る。帳簿（`ledger.rs`）は変えない。
 - `ReactorApp`（`app.rs`）は上流の `Application` の実装で、今は `Message::Exit` だけを持ち、`view` で画面に出さない通知領域のアイコンを毎回宣言する。上流は「窓もアイコンも無ければ終わる」ので、このアイコンが在るかぎり、文章の窓を閉じても reactor のスレッドは終わらない。止めるときは `app::request_exit` → `Message::Exit` → `context.exit()` で、上流が窓・アイコンをすべて閉じる。
 - 上流の `ApplicationContext::show_window(key)` は「宣言した窓を、重ねて作らずに開く・最小化から戻す・前へ出す」。閉じると部品の状態を捨て、次の `show_window` で作り直す。要件 5.1・5.2・7.3 の形と同じ。
-- 上流の `drain` は、宣言した窓を作る・前へ出す失敗を `unwrap` で panic にする（`native/app/application.rs` の `open_component_window(..).unwrap()`・`restore_and_activate().unwrap()`）。呼び戻しの中の panic はプロセスを止める。areka は窓を上流に渡す前の確かめを自分の側で行い、上流の中の失敗は上流に頼る所として扱う（開発者の裁定 2026-12-18「windows-reactorの利用は絶対」。要件 7.2 の文の直しは OPEN QUESTION）。
+- 上流の `drain` は、宣言した窓を作る・前へ出す失敗を `unwrap` で panic にする（`native/app/application.rs` の `open_component_window(..).unwrap()`・`restore_and_activate().unwrap()`）。呼び戻しの中の panic はプロセスを止める。areka は窓を上流に渡す前の確かめを自分の側で行い、上流の中の失敗は上流に頼る所として扱う（開発者の裁定 2026-12-18「windows-reactorの利用は絶対」。要件 7.2 はこの形に直した）。
 
 ### Architecture Pattern & Boundary Map
 
@@ -123,7 +123,7 @@ graph TB
 
 上流に無いので areka の側で足すものは 2 つだけ。
 - **クリップボード**: 上流の公開の口に、文字列をクリップボードへ置く道は無い（`DataPackage` は上流の非公開の束縛の中でドラッグとドロップにだけ使われる）。自前の束縛に WinRT の `DataPackage`・`Clipboard` の名前を足し、`TextWindow::update` から呼ぶ。
-- **文章の窓の取っ手の控え**: メニューの最前面の処理（`menu.rs` の `EnumThreadWindows`）は areka の既存の Win32 のコードで、上流の窓を見分ける口は無い。上流の `run_window` が渡す取っ手を `text_window.rs` の thread_local に控え、`menu.rs` が読む。
+- **文章の窓の取っ手の控え**: メニューの最前面の処理（`menu.rs` の `EnumThreadWindows`）は areka の既存の Win32 のコードで、上流の窓を見分ける口は無い。上流の `run_window` が渡す取っ手を `window/text.rs` の thread_local に控え、`menu.rs` が読む。
 
 ### Technology Stack
 
@@ -143,13 +143,15 @@ crates/areka-reactor/src/
 ├── bridge.rs                      # Job::ShowTextWindow を足す
 ├── foundation.rs                  # Foundation::show_text_window を足す
 ├── foundation_tests.rs            # 起動中に溜まる・使えないときは送らない、を固定
-├── lib_tests.rs                   # 新しい型の Send・所有の検査、上流を綴れるファイルを 2 つに
+├── lib_tests.rs                   # 新しい型の Send・所有の検査、上流を綴れる場所を app.rs と window/ に
 ├── bindings.rs                    # 生成物（クリップボードの名前を足して作り直す）
 └── reactor_thread/
-    ├── mod.rs                     # mod text_window・run_job の腕
+    ├── mod.rs                     # mod window・run_job の腕
     ├── app.rs                     # Message::ShowTextWindow・ReactorApp の状態・窓の宣言・show_window
-    ├── text_window.rs             # 新規: 文章の窓の Component・取っ手の控え・写す
-    ├── text_window_tests.rs       # 新規: 写した結果の文言・Esc の判定を固定
+    ├── window/
+    │   ├── mod.rs                 # 新規: 窓の部品の区画（mod text; と再公開だけ）
+    │   ├── text.rs                # 新規: 文章の窓の Component・取っ手の控え・写す
+    │   └── text_tests.rs          # 新規: 写した結果の文言・Esc・記録の判定を固定
     ├── menu.rs                    # 最前面の処理と前面の控えから文章の窓を外す
     └── menu_tests.rs              # 外す判定を固定
 
@@ -164,7 +166,7 @@ crates/areka/src/menu/
 └── runtime_guide.rs               # add_guide の借りる枠の名前・open_guide を切り出す
 ```
 
-### Modified Files（すべて既存のファイル・新しいファイルは上の 6 つだけ）
+### Modified Files（すべて既存のファイル・新しいファイルは上の 7 つだけ）
 
 **areka-reactor**
 - `crates/areka-reactor/src/api.rs` — `TextWindowDescription`・`CopyButton` を足す。
@@ -172,8 +174,8 @@ crates/areka/src/menu/
 - `crates/areka-reactor/src/bridge.rs` — `Job::ShowTextWindow(TextWindowDescription)`。
 - `crates/areka-reactor/src/foundation.rs` — `show_text_window`（`send_if_open` に乗る）。
 - `crates/areka-reactor/src/foundation_tests.rs` — 起動中・使える・使えない・止まったでの送り方。
-- `crates/areka-reactor/src/lib_tests.rs` — `api_types_are_send_and_owned`・`bridge_types_are_send_and_owned` に新しい型。`SPELLING_HOME` を 2 つのファイルの表 `SPELLING_HOMES`（`reactor_thread/app.rs`・`reactor_thread/text_window.rs`）に替え、番人のテストの名前と失敗の文を直す。`pub(super)` だけを許す決まりは 2 つのファイルの両方に当てる。
-- `crates/areka-reactor/src/reactor_thread/mod.rs` — `mod text_window;`・`run_job` の `Job::ShowTextWindow(window)` の腕（`app::show_text_window(window)` を呼ぶ）。`Stage`・`close_stage` の畳む順は変えない。
+- `crates/areka-reactor/src/lib_tests.rs` — `api_types_are_send_and_owned`・`bridge_types_are_send_and_owned` に新しい型。番人を「上流を綴れるのは `reactor_thread/app.rs` と区画 `reactor_thread/window/` の下だけ」に替え、テストの名前と失敗の文を直す（下の SpellingGuard）。
+- `crates/areka-reactor/src/reactor_thread/mod.rs` — `mod window;`・`run_job` の `Job::ShowTextWindow(window)` の腕（`app::show_text_window(window)` を呼ぶ）。`Stage`・`close_stage` の畳む順は変えない。
 - `crates/areka-reactor/src/reactor_thread/app.rs` — `Message::ShowTextWindow(TextWindowDescription)`・`ReactorApp { text: Option<Rc<TextWindowDescription>> }`・`view` の窓の宣言・`update` の `show_window` と記録・`pub(super) fn show_text_window`。
 - `crates/areka-reactor/src/reactor_thread/menu.rs` — `thread_popups` が文章の窓を数えない・`hold_foreground` と `restore_foreground` が文章の窓を reactor のスレッドの窓と扱わない。
 - `crates/areka-reactor/src/reactor_thread/menu_tests.rs` — 上の判定。
@@ -186,7 +188,7 @@ crates/areka/src/menu/
 - `crates/areka/src/menu/plan.rs` — `group_of` の `Frame::Readme => 2` を `Frame::Info => 2`。
 - `crates/areka/src/menu/runtime_guide.rs` — `add_guide` が借りる枠を `Frame::Info`・`guide_action` の閉包の中身を `open_guide(reason)` に移す（働きは変えない）。
 - 枠の名前を引くテスト（名前の置き換えだけ）: `crates/areka/src/menu/{captions_tests, ghost_frame_tests, install_frame_tests, mod_registry_tests, mod_wiring_tests, plan_tests, reactor_show_poll_tests, reactor_show_tests, runtime_guide_tests, shell_frame_tests, tray_open_tests, trigger_flow_tests, trigger_origin_tests, trigger_show_tests, update_frame_tests}.rs`・`crates/areka/src/session_tests/{ghost_session_restart_tests, ghost_session_switch_tests}.rs`・`crates/areka/src/reactor/icon_actions_tests.rs`（1 行）。「説明書」が最上位に在ることを確かめるテスト（`mod_wiring_tests` の `the_readme_item_follows_the_file_at_snapshot_time` ほか）は「情報」の子を見る形に直す。
-- `crates/areka/src/reactor/env.rs`・`env_tests.rs`・`trial.rs`・`trial_tests.rs` — 確かめの走りの筋書き `info` を足す（新しいファイルは置かない・`reactor/mod.rs` は触らない。同じウェーブの約束との関係は OPEN QUESTION）。
+- `crates/areka/src/reactor/env.rs`・`env_tests.rs`・`trial.rs`・`trial_tests.rs` — 確かめの走りの筋書き `info` を足す（新しいファイルは置かない・`reactor/mod.rs` は触らない。同じウェーブの 5 本はこの区画を触らないので触ってよい＝設計の討議 2026-12-18）。
 - `crates/areka/tests/reactor_real_run.rs` — 筋書き `info` の実機の試験 2 本。
 
 **そのほか**
@@ -194,8 +196,8 @@ crates/areka/src/menu/
 - `doc/ukadoc-coverage/ledger/shiori.toml` — `inforootbutton.caption`・`firststaffbutton.caption`（持ち主 `version-info-menu`）・`callghostrootbutton.caption`（持ち主 `ghost-call`）の 3 行を `implemented` に。`doc/ukadoc-coverage/report/` は `cargo run -p ukadoc-survey -- report` と `report-summary` で作り直す（手で直さない）。
 - `dist/README.txt` — 172 行目（最上位の並び）・193 行目（「説明書」の説明を「情報」の説明に）・559 行目（ライセンスの節）。2026-12-24 より前に着地させる。
 - `doc/testing.md` — 土台の実機の試験の節に筋書き `info` の 1 行。
-- `.kiro/steering/tech.md` — 上流を綴れるファイルを 2 つに・「上流に頼る所」に窓の項を足す・筋書き `info`。
-- `.kiro/steering/structure.md` — `areka-reactor` の部品の一覧（文章の窓）と境界の文（綴れるファイル 2 つ）・`menu/` の module の一覧。
+- `.kiro/steering/tech.md` — 上流を綴れる場所を `app.rs` と区画 `reactor_thread/window/` に・「上流に頼る所」に窓の項を足す・筋書き `info`。
+- `.kiro/steering/structure.md` — `areka-reactor` の部品の一覧（文章の窓）と境界の文（綴れる場所は `app.rs` と区画 `window/`）・`menu/` の module の一覧。
 - `.kiro/specs/version-info-menu/research.md` — 早い測りと実機の測りの記録（要件 8.4）。
 
 ### 束縛に足す名前（`areka-reactor.txt`）
@@ -304,7 +306,7 @@ stateDiagram-v2
 | 6.4 | まず 1 つの文章で出す | TextWindow | 本文の `TextBlock` 1 つ | — |
 | 6.5 | 重ければ見出しごとの塊に分けて畳む | VersionInfo, TextWindow | 条件つきの形（下の「塊に分ける形」） | — |
 | 7.1 | ランタイムが無いときは今の案内 | InfoFrame | `decide` → `runtime_guide::open_guide` | 選んだとき |
-| 7.2 | 開けないときは記録だけ・止めない | ReactorAppWindow, TextWindow | areka の側の確かめと `reactor_text_window_failed`（上流の中の失敗は OPEN QUESTION） | 選んだとき |
+| 7.2 | 開けないときは記録だけ・止めない | ReactorAppWindow, TextWindow | areka の側の確かめと `reactor_text_window_failed`（上流の中の失敗は windows-reactor に従う） | 選んだとき |
 | 7.3 | 開けなかった後にもう一度試す | ReactorAppWindow | 印を残さず、選ぶたびに `show_window` | 寿命 |
 | 7.4 | 開いた・前へ出した・閉じたを記録 | ReactorAppWindow, TextWindow | `reactor_text_window_{opened,raised,closed}` | — |
 | 7.5 | 起動中は準備ができしだい開く | Foundation, InfoFrame | `send_if_open`（起動中は溜める） | 選んだとき |
@@ -326,9 +328,9 @@ stateDiagram-v2
 | KanadeAllowList | `areka-kanade` `schedule/resources.rs` | 照会してよい名前に 2 名 | 3.1, 3.2 | — | State |
 | TextWindowApi | `areka-reactor` `api.rs`・`foundation.rs`・`bridge.rs`・`reactor_thread/mod.rs` | 文章の窓を開く公開の口と線 | 4.1, 5.1, 5.2, 7.5 | reactor のスレッド (P0) | Service |
 | ReactorAppWindow | `areka-reactor` `reactor_thread/app.rs` | 記述を持ち、窓を宣言して `show_window` を呼ぶ | 4.1, 5.1, 5.2, 5.6, 5.7, 7.2〜7.4 | 上流の `Application` (P0) | State |
-| TextWindow | `areka-reactor` `reactor_thread/text_window.rs` | 上流の `Component` で中身を描き、写し、閉じ、取っ手を控える | 4.3, 4.7, 4.10〜4.13, 5.3〜5.5, 5.8, 5.9, 6.1〜6.4, 7.2, 7.4 | 上流の `Component` (P0)・自前の束縛のクリップボード (P1) | State |
+| TextWindow | `areka-reactor` `reactor_thread/window/text.rs` | 上流の `Component` で中身を描き、写し、閉じ、取っ手を控える | 4.3, 4.7, 4.10〜4.13, 5.3〜5.5, 5.8, 5.9, 6.1〜6.4, 7.2, 7.4 | 上流の `Component` (P0)・自前の束縛のクリップボード (P1) | State |
 | MenuTopmostFilter | `areka-reactor` `reactor_thread/menu.rs` | メニューの最前面の処理から窓を外す | 5.10 | TextWindow の読み口 (P0) | — |
-| SpellingGuard | `areka-reactor` `lib_tests.rs` | 上流を綴れるファイルを 2 つに限る | 境界（steering の決まり） | — | — |
+| SpellingGuard | `areka-reactor` `lib_tests.rs` | 上流を綴れる場所を `app.rs` と区画 `window/` に限る | 境界（steering の決まり） | — | — |
 | RealRunInfo | areka `reactor/{env,trial}.rs`・`tests/reactor_real_run.rs` | 実機で窓を開いて測る筋書き | 8.4 | InfoFrame (P0) | Batch |
 | Docs | `dist/README.txt`・台帳・steering | 説明と台帳 | 8.1〜8.3 | — | — |
 
@@ -494,9 +496,9 @@ impl Foundation {
 **Responsibilities & Constraints**
 - `ReactorApp` を単位の構造体から `struct ReactorApp { text: Option<Rc<TextWindowDescription>> }` に替える（`create` は `None`）。
 - `Message` に `ShowTextWindow(TextWindowDescription)` を足す。`update` の腕:
-  1. `text_window::show_log(text_window::open_hwnd().is_some())` の答えで、`Raised` なら `info!(event = "reactor_text_window_raised")`、`Requested` なら `debug!(event = "reactor_text_window_requested")`。
-  2. `text_window::replaces(self.text.as_deref(), &window)` が真のときだけ `self.text = Some(Rc::new(window))`（同じ記述なら `Rc` を替えず、開いている窓へ入力の更新を送らない）。
-  - この 2 つの判断は純粋な関数として `text_window.rs` に置き、`text_window_tests.rs` で固定する（`app.rs` に兄弟テストのファイルを足さない）。
+  1. `window::text::show_log(window::text::open_hwnd().is_some())` の答えで、`Raised` なら `info!(event = "reactor_text_window_raised")`、`Requested` なら `debug!(event = "reactor_text_window_requested")`。
+  2. `window::text::replaces(self.text.as_deref(), &window)` が真のときだけ `self.text = Some(Rc::new(window))`（同じ記述なら `Rc` を替えず、開いている窓へ入力の更新を送らない）。
+  - この 2 つの判断は純粋な関数として `window/text.rs` に置き、`window/text_tests.rs` で固定する（`app.rs` に兄弟テストのファイルを足さない）。
   3. `context.show_window(TEXT_WINDOW_KEY)`。上流が「作る」か「戻して前へ出す」かを決める（5.1・5.2）。
 - `view` は今のアイコンの宣言に加え、`self.text` が在るときだけ `.window::<TextWindow>(TEXT_WINDOW_KEY, Rc::clone(text))` を宣言する。一度宣言した窓は areka が終わるまで宣言したまま（閉じても次の `show_window` で開ける・7.3）。
 - `pub(super) fn show_text_window(window: TextWindowDescription)`: `request_exit` と同じく `SLOT` の `LocalSender` で `Message::ShowTextWindow` を送る。送れない（入口の外・止まる途中）ときは `error!(event = "reactor_text_window_failed", step = "send")` を残し、窓は開かない（7.2）。
@@ -570,7 +572,7 @@ fn copy_to_clipboard(text: &str) -> windows_core::Result<()>;
 pub(super) fn open_hwnd() -> Option<HWND>;
 ```
 
-**記録**（`logging.md` の形・前置きは `[text_window::…]`／`[app::…]`）
+**記録**（`logging.md` の形・前置きは `[window::text::…]`／`[app::…]`）
 
 | event | レベル | 項目 | 要件 |
 |---|---|---|---|
@@ -593,15 +595,15 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 
 #### MenuTopmostFilter
 
-- `thread_popups(host)` は、土台の窓に加えて `text_window::open_hwnd()` の窓を数えない。メニューを開くたびに文章の窓が `HWND_TOPMOST` にされることと、記録の矩形が文章の窓になることを防ぐ（5.10）。
+- `thread_popups(host)` は、土台の窓に加えて `window::text::open_hwnd()` の窓を数えない。メニューを開くたびに文章の窓が `HWND_TOPMOST` にされることと、記録の矩形が文章の窓になることを防ぐ（5.10）。
 - `hold_foreground` と `restore_foreground` の「reactor のスレッドの窓か」の判定から文章の窓を除く。通知領域のアイコンの右クリックの前に前面だった文章の窓を控え、メニューを閉じた後に前面を戻す（重なりの順を開く前のままにする・5.10）。
 - 判定は純粋な関数（例: `is_menu_window(hwnd, host, text)`・`counts_as_reactor_window(on_reactor_thread, hwnd, text)`）に分け、`menu_tests.rs` で固定する。
 - クラス名で見分けない（WinUI の版で変わりうる）。上流に窓を見分ける口は無いので、上流の `run_window` が渡す取っ手を使う。
 
 #### SpellingGuard
 
-- `lib_tests.rs` の `SPELLING_HOME` を `SPELLING_HOMES: [&str; 2] = ["crates/areka-reactor/src/reactor_thread/app.rs", "crates/areka-reactor/src/reactor_thread/text_window.rs"]` に替える。表の外の `_tests.rs` でないファイルに `windows_reactor` が在れば赤、表のファイルの中の `pub(super)` でない `pub` は赤、を両方に当てる。番人のテストの名前は `windows_reactor_is_spelled_only_in_app_and_component_files` に替え、赤を作る試験 2 本も表に合わせる。
-- 窓の部品を `app.rs` に入れない理由: 後の窓（設定の窓など）も部品ごとに 1 ファイルを持つ形にでき、`app.rs` は `Application` の宣言だけに保てる（上流の「アプリを部品に分ける」作法）。表は名前を挙げて足す形にし、`reactor_thread/` 全体へは広げない（OPEN QUESTION）。
+- `lib_tests.rs` の番人を「`windows_reactor` を綴れるのは `reactor_thread/app.rs` と、区画 `reactor_thread/window/` の下のファイルだけ」に替える（`SPELLING_HOME` を、ファイル 1 つと区画 1 つを持つ形にする）。区画の外の `_tests.rs` でないファイルに `windows_reactor` が在れば赤、`app.rs` と区画の中の `pub(super)` でない `pub` は赤（区画の `mod.rs` から `reactor_thread` へ見せるものも `pub(super)`）。番人のテストの名前は `windows_reactor_is_spelled_only_in_app_and_window_area` に替え、赤を作る試験 2 本も合わせる。
+- 区画にする理由: 後の窓（設定の窓・説明書の窓）は区画の下に部品のファイルを足すだけで済み、番人のテスト・`tech.md`・`structure.md` を窓ごとに直さない（保守の手間を下げる・設計の討議 2026-12-18）。`app.rs` は `Application` の宣言だけに保つ（上流の「アプリを部品に分ける」作法）。`reactor_thread/` 全体へは広げない（`menu.rs`・`host.rs` の自前の束縛と混ぜない）。
 
 ### 確かめの走り
 
@@ -620,7 +622,7 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 ### Error Strategy
 - areka の側で窓を上流に渡す前に確かめられる失敗（土台の状態・机の有無・入口の送り口の有無）は、`decide` と `app::show_text_window` で受けて `warn!`／`error!` を 1 件残し、panic を起こさない（7.2・7.6）。
 - 部品の中の areka の側の呼び出し（`run_window`・`request_focus`・`close_window`・クリップボード）は戻り値で受けて記録する。`unwrap`・`expect` を書かない。
-- 上流の中の失敗（宣言した窓を作る・前へ出す・閉じる、取っ手を取る）は上流の `drain` の中で panic になり、プロセスが止まる。areka はこれを繕わず、`tech.md` の「上流に頼る所」に足して版上げのたびに読み直す。要件 7.2 の文をこの形に合わせる直しは OPEN QUESTION。
+- 上流の中の失敗（宣言した窓を作る・前へ出す・閉じる、取っ手を取る）は上流の `drain` の中で panic になり、プロセスが止まる。areka はこれを繕わず、`tech.md` の「上流に頼る所」に足して版上げのたびに読み直す。要件 7.2 はこの形に直した（設計の討議 2026-12-18）。
 - メッセージボックスを新しく作らない。
 
 ### Error Categories and Responses
@@ -636,7 +638,7 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 | 焦点を頼めない | `TextWindow::update` | `warn!`（`step = "focus"`）・マウスとスクロールバーは使える |
 | Esc で閉じるのを頼めない | `TextWindow::update` | `warn!`（`step = "close"`）・閉じるボタンと Alt＋F4 は使える |
 | クリップボードが他のアプリに掴まれている | `TextWindow::update` | `reactor_text_window_copy_failed`・「写せませんでした」（4.13） |
-| 上流の中で窓を作る・前へ出す・閉じるのに失敗 | 上流の `drain` | 上流の panic（上流に頼る所・OPEN QUESTION） |
+| 上流の中で窓を作る・前へ出す・閉じるのに失敗 | 上流の `drain` | 上流の panic（上流に頼る所・要件 7.2 の後半） |
 
 ### Monitoring
 - 実機の試験は上の記録の行を字面で読む。要件 6.1 の「選んでから版が読めるまで」は、主スレッドの `version_info_requested` の記録の時刻から `reactor_text_window_opened` の記録の時刻までの差で読む（メニューが閉じた後の主スレッドの時間と線を渡る待ちを含む）。`open_ms` はそのうち reactor のスレッドの分の内訳。最初の絵が出るまでの残りは目で見る確かめで補い、1 秒の判定は両方を合わせて測りの記録へ書く（8.4）。
@@ -650,10 +652,10 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 - `menu/version_info_tests.rs`: `arch_label` の写し・`report_line` が `areka {版} ({CPU})`・`header` の並び（1 行目が報告の行・URL・本体のライセンスの全文）と、OS・ランタイムの語を含まない・題が固定・`body` が根の `THIRD-PARTY-NOTICES.md` を読み直した中身と同じ・CR を含まない・`copy` の 4 つの文言（4.2〜4.6・4.9〜4.13）。
 - `areka-kanade` の凍結のテスト: 許可表が 26 名。
 - `areka-reactor` の `foundation_tests.rs`: `show_text_window` が「起動中」で溜まり「使える」の後に送られる・「使えない」「止まった」で線に載らない（7.5）。
-- `reactor_thread/text_window_tests.rs`: `copy_status` の 3 つの答え・`closes_on` が Esc だけ真・`show_log` の 2 つの答え・`replaces` が「無い」「違う」で真・「同じ」で偽（4.12・4.13・5.2・5.3・7.4）。
+- `reactor_thread/window/text_tests.rs`: `copy_status` の 3 つの答え・`closes_on` が Esc だけ真・`show_log` の 2 つの答え・`replaces` が「無い」「違う」で真・「同じ」で偽（4.12・4.13・5.2・5.3・7.4）。
 - 記録の読み方: 閉じるボタン・Alt＋F4 で閉じる途中（上流が部品を落とす前）に選び直すと、`raised` が残った後に `opened` が出ることがある。実機の試験は `opened` の有無を窓が作られた事実として読む。
 - `reactor_thread/menu_tests.rs`: 文章の窓をメニューの窓に数えない・前面の控えの相手にする・閉じた後に前面を戻す相手にする（5.10）。
-- `lib_tests.rs`: 新しい型が `Send + 'static`。上流の綴りが 2 つのファイルの外に無い・表の外の綴りは赤・表のファイルの `pub` は赤。
+- `lib_tests.rs`: 新しい型が `Send + 'static`。上流の綴りが `app.rs` と区画 `window/` の外に無い・外の綴りは赤・`app.rs` と区画の中の `pub(super)` でない `pub` は赤。
 
 ### 実機の試験（排他テストの机・`AREKA_REACTOR_REAL_RUN`）
 - 筋書き `info` の 2 本（上の RealRunInfo）。開く・前へ出す・閉鎖要求で窓だけ閉じる・開いたまま終わる（4.1・5.2・5.4・5.7・7.4）。
