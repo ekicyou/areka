@@ -171,6 +171,7 @@ crates/areka/src/menu/
 
 ### 束縛に足す名前（`areka-reactor.txt`）
 - 窓: `Microsoft.UI.Xaml.Window` の生成・`IWindow::{put_Content, put_Title, Activate, Close, add_Closed}`・`IWindowNative::get_WindowHandle`（`extras.winmd`）・`IsIconic`・`SW_RESTORE`。
+- 色: `IFrameworkElement::put_RequestedTheme`・`Microsoft.UI.Xaml.Controls.Border`（`put_Child`・`put_Background`）・`Microsoft.UI.Xaml.Media.SolidColorBrush`・`IWindow2::get_AppWindow`・`Microsoft.UI.Windowing.AppWindow::get_TitleBar`・`IAppWindowTitleBar3::put_PreferredTheme`・`TitleBarTheme`。
 - 部品: `Microsoft.UI.Xaml.Controls.{StackPanel, ScrollViewer, TextBlock, Button}` の生成・`ITextBlock::{put_Text, put_IsTextSelectionEnabled, put_TextWrapping}`・`IContentControl::put_Content`・`IButtonBase::add_Click`・`Grid` の行（`RowDefinition`・`GridLength`・`Grid::SetRow`）・`IUIElement::{add_PreviewKeyDown, Focus}`・`KeyRoutedEventArgs::get_Key`・`Windows.System.VirtualKey::{Escape}`・余白（`put_Padding`・`put_Spacing`）。
 - 写す: `Windows.ApplicationModel.DataTransfer.DataPackage`（生成・`SetText`）・`Clipboard::{SetContent, Flush}`。
 - 正確な名前の綴りは実装で生成器に通して決め、使わない名前の警告 0 を保つ。
@@ -465,7 +466,7 @@ impl Foundation {
 - 窓の形:
   - `Microsoft.UI.Xaml.Window`（上流の型でなく自前の束縛で作る）。題は `title`。大きさと位置は OS の既定（覚えない）。タスクバーのボタンと Alt＋Tab は WinUI の既定で出る（5.9）。
   - 中身は `Grid`（2 行: `Auto`・`*`）。1 行目は `StackPanel`＝上の部分の `TextBlock`（選べる・折り返す）と、横に並ぶ写すボタンと結果の `TextBlock`。2 行目は `ScrollViewer` の中に本文の `TextBlock`（選べる・折り返す）を 1 つ（4.3・6.4）。
-  - 色は開くときに `host::theme_from_registry` の答えを根の要素に当てる（メニューと同じ読み）。
+  - 色は開くときに `host::theme_from_registry` の答え（ライト／ダーク）を読み、3 か所へ同じ色を当てる。⑴ 根の要素の `RequestedTheme`。⑵ 根を `Border` にし、その `Background` に色ごとの `SolidColorBrush`（ライトは白・ダークは黒に近い色）。XAML の窓の背景は要素の色でなくアプリの起動時の色に従うので、根の背景を当てないと、areka の動いている途中でライト／ダークを切り替えた後に開いた窓で字と背景が同じ色になる。⑶ 題の帯は `IWindow2::AppWindow` → `TitleBar` → `IAppWindowTitleBar3::put_PreferredTheme`。開いている間の切り替えは追わない（次に開くときに読み直す）。
   - 開いて最初に読み込まれたとき、本文の `TextBlock` に焦点を置く（矢印・Page Up／Page Down・Home／End がすぐ `ScrollViewer` に届く・6.3）。
   - Esc は根の要素の `PreviewKeyDown` で受けて `Window.Close()`。閉じるボタン・Alt＋F4・この窓だけへの `WM_CLOSE` は WinUI の `Window` の既定で窓だけが閉じる（5.3・5.4）。土台の窓と違い、閉鎖要求を `Notice` に回さない。
 - 写す: ボタンの `Click` で `DataPackage` に `text` を入れ `Clipboard::SetContent`・`Clipboard::Flush`（areka が終わっても残る）。成功で結果の `TextBlock` に `done` を出し `debug!`、失敗で `error!(event = "reactor_text_window_copy_failed", error)` だけを残す（4.12・4.13）。
@@ -500,7 +501,7 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 
 | event | レベル | 項目 | 要件 |
 |---|---|---|---|
-| `reactor_text_window_opened` | info | `open_ms`（仕事を受けてから根の要素が読み込まれるまで）・`body_bytes` | 6.1, 7.4 |
+| `reactor_text_window_opened` | info | `open_ms`（reactor のスレッドが仕事を受けてから根の要素が読み込まれるまで＝内訳）・`body_bytes` | 6.1, 7.4 |
 | `reactor_text_window_raised` | info | `was_minimized`・`foreground_taken` | 5.2, 7.4 |
 | `reactor_text_window_closed` | info | — | 7.4 |
 | `reactor_text_window_failed` | error | `step`（`create`・`content`・`activate`・`raise`）・`error` | 7.2 |
@@ -561,7 +562,7 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 | 土台の窓が無い（畳んだ後に仕事が届いた） | `run_job` | `reactor_text_window_failed` |
 
 ### Monitoring
-- 実機の試験は上の記録の行を字面で読む。`open_ms` が要件 6.1 の測りの値になる。
+- 実機の試験は上の記録の行を字面で読む。要件 6.1 の「選んでから版が読めるまで」は、主スレッドの `version_info_requested` の記録の時刻から `reactor_text_window_opened` の記録の時刻までの差で読む（メニューが閉じた後の主スレッドの時間と線を渡る待ちを含む）。`open_ms` はそのうち reactor のスレッドの分の内訳。最初の絵が出るまでの残りは目で見る確かめで補い、1 秒の判定は両方を合わせて測りの記録へ書く（8.4）。
 
 ## Testing Strategy
 
@@ -578,10 +579,15 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 
 ### 実機の試験（排他テストの机・`AREKA_REACTOR_REAL_RUN`）
 - 筋書き `info` の 2 本（上の RealRunInfo）。開く・前へ出す・閉鎖要求で窓だけ閉じる・開いたまま終わる（4.1・5.2・5.4・5.7・7.4）。
-- 目で見る確かめ（記録へ残す）: 1 秒以内に版が読める・ホイール／バー／キーでスクロールできる・選んで Ctrl＋A／Ctrl＋C で写せる・写すボタンで 1 行が写り「写しました」が出る・Esc／Alt＋F4 で閉じる・メニューを開いても文章の窓が最前面にならない・タスクバーと Alt＋Tab に出る（4.7・4.11・4.12・5.3・5.9・5.10・6.1・6.3）。
+- 目で見る確かめ（記録へ残す）: areka の動いている途中で Windows のライト／ダークを切り替えてから開いても字と背景と題の帯が読める色になる・1 秒以内に版が読める・ホイール／バー／キーでスクロールできる・選んで Ctrl＋A／Ctrl＋C で写せる・写すボタンで 1 行が写り「写しました」が出る・Esc／Alt＋F4 で閉じる・メニューを開いても文章の窓が最前面にならない・タスクバーと Alt＋Tab に出る（4.7・4.11・4.12・5.3・5.9・5.10・6.1・6.3）。
 
 ### Performance
-- 上限: 選んでから 1 秒以内に上の部分の版が読める（6.1）。記録の `open_ms` と目で見た時間の両方を測りの記録へ残す。超えたら「塊に分ける形」へ切り替えて測り直す（6.5）。
+- 上限: 選んでから 1 秒以内に上の部分の版が読める（6.1）。記録の時刻の差（上の Monitoring）と目で見た時間の両方を測りの記録へ残す。
+
+### 形を決める早い測り（タスクの順）
+- 本文の形（1 つの `TextBlock`・読むだけの `TextBox`・「塊に分ける形」）は、口の使い手とテストを固める前に決める。タスクの順は「束縛と窓の骨組み（本文の部品 1 つ）→ 実機で本物の約 167KB を入れて測る → 決めた形で `version_info`・口・テストを作る」とする。
+- 測る項目: 選んでから版が読めるまでの時間・最後の行まで描かれるか・ホイールとキー（矢印・Page Up／Page Down・Home／End）でスクロールできるか・マウスと Ctrl＋A／Ctrl＋C で選んで写せるか。
+- 結果は日付つきで `research.md` の測りの記録へ書き、`tasks.md` には選んだ形だけを載せる（条件つきのタスクを残さない）。「塊に分ける形」の節は、測りで要ると決まったときだけ使う。
 
 ## Integration & Migration Notes
 - `dist/README.txt` の 3 か所は 2026-12-24（`user-manual-book` の開始）より前に着地させる。間に合わないときは行を書かず、書く中身を `user-manual-book` の brief へ渡す（同じウェーブの約束）。
