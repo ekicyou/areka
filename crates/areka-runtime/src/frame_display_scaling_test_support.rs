@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::Receiver;
 
+use areka_emo_present::presenter::NativeExtent;
 use areka_emo_present::{
     AppliedScale, DEFAULT_AUTHOR_DPI, DisplayZoom, ScaleChange, ScalePolicy, ScaleRatio, TargetId,
     derive_scale,
@@ -45,6 +46,8 @@ pub struct FakeZoomPresenter {
     pub hidden_resizes: Vec<TargetId>,
     /// 描き直しで表示層が積む倍率の記録（イベントの元・順のまま）。
     pub scale_changes: Vec<ScaleChange>,
+    /// 表示の成立が積んだ、まだ取り出されていない窓の大きさの要求。
+    pub pending: HashMap<TargetId, (u32, u32)>,
 }
 
 impl FakeZoomPresenter {
@@ -97,6 +100,40 @@ impl FakeZoomPresenter {
     pub fn target_mut(&mut self, target: TargetId) -> &mut FakeTarget {
         self.targets.get_mut(&target).expect("偽の表示層の target")
     }
+
+    /// 見えていない target を今の倍率で出す（表示の成立と同じく、倍率の記録・元の大きさ・大きさの要求を積む）。
+    pub fn show(&mut self, world: &mut World, target: TargetId) {
+        let t = self.targets.get_mut(&target).expect("偽の表示層の target");
+        let scale = scale_of(world, t.window, t.author_dpi, t.zoom);
+        let dpi_x = world.get::<DPI>(t.window).map(|d| d.dpi_x);
+        if t.applied != scale {
+            self.scale_changes.push(ScaleChange {
+                target,
+                before: Some(AppliedScale {
+                    ratio: t.applied,
+                    dpi_x,
+                }),
+                after: AppliedScale {
+                    ratio: scale,
+                    dpi_x,
+                },
+            });
+        }
+        t.visible = true;
+        t.applied = scale;
+        t.shown_size = scale.scaled_extent(t.native.0, t.native.1);
+        let window_size = world
+            .get::<WindowPos>(t.window)
+            .and_then(|wp| wp.size)
+            .map(|s| (s.width as u32, s.height as u32));
+        if window_size != Some(t.shown_size) {
+            self.pending.insert(target, t.shown_size);
+        }
+        world.entity_mut(t.window).insert(NativeExtent {
+            w: t.native.0,
+            h: t.native.1,
+        });
+    }
 }
 
 pub(super) fn scale_of(
@@ -131,12 +168,13 @@ impl ScaleReportSource for FakeZoomPresenter {
         });
         t.applied = scale;
         self.redraws.push(target);
+        self.pending.remove(&target);
         let size = scale.scaled_extent(t.native.0, t.native.1);
         (std::mem::replace(&mut t.shown_size, size) != size).then_some(size)
     }
 
-    fn take_scale_report(&mut self, _target: TargetId) -> Option<(u32, u32)> {
-        None
+    fn take_scale_report(&mut self, target: TargetId) -> Option<(u32, u32)> {
+        self.pending.remove(&target)
     }
 }
 

@@ -1,10 +1,10 @@
 //! 動いている間に表示倍率を変えた席が、同じ値を覚えて起動した席と同じ窓の大きさとバルーンの相対の位置になる筋書き。
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::super::display_scaling_boot_test_support::{
-    BootedSeat, Material, assert_same_looks, boot, write_png,
+    BIG_SHELL_FACE, BootedSeat, Material, add_big_shell, assert_same_looks, boot, copy_dir,
+    write_png,
 };
 
 const ZOOM: u16 = 150;
@@ -79,26 +79,7 @@ fn dpi_144_matches_booting() {
     }
 }
 
-fn copy_dir(from: &Path, to: &Path) {
-    fs::create_dir_all(to).expect("差し替え先のフォルダ");
-    for entry in fs::read_dir(from).expect("差し替え元のフォルダ") {
-        let path = entry.expect("フォルダの項目").path();
-        if path.is_file() {
-            fs::copy(&path, to.join(path.file_name().expect("名前"))).expect("写し");
-        }
-    }
-}
-
-const BIG_SHELL_FACE: (u32, u32) = (509, 761);
 const BIG_BALLOON_FACE: (u32, u32) = (377, 251);
-
-/// 起動した席のゴーストに、既定の面だけ大きさの違うシェル `big` を足す。
-fn add_big_shell(seat: &BootedSeat) {
-    let shell = seat.ghost_root.join("shell");
-    let big = shell.join("big");
-    copy_dir(&shell.join("master"), &big);
-    write_png(&big.join("surface0.png"), BIG_SHELL_FACE);
-}
 
 /// 起動した席のバルーンの隣に、面 0 だけ大きさの違うバルーンを足す。
 fn add_big_balloon(seat: &BootedSeat) -> PathBuf {

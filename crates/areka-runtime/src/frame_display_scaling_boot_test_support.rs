@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;
+use std::time::Instant;
 
 use areka_emo_compose::ComposeMode;
 use areka_emo_present::presenter::NativeExtent;
@@ -16,7 +17,7 @@ use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_placement::balloon_limit::apply_balloon_limit;
 use areka_placement::descript_window_keys::read_balloon_syncscale;
 use areka_placement::diag::PlacementRoute;
-use areka_placement::follow::{BalloonFollow, MonitorSnapshot};
+use areka_placement::follow::{BalloonFollow, MonitorSnapshot, on_balloon_drag};
 use areka_placement::persist::{
     char_pos_entries, load_restored_state, restore_and_judge, restored_scope_marks,
 };
@@ -34,17 +35,21 @@ use areka_placement::test_support::{
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, save_scope};
 use bevy_ecs::entity::Entity;
+use bevy_ecs::system::SystemState;
 use bevy_ecs::world::World;
 use temp_path_kit::TempPath;
+use wintf::ecs::drag::DragEvent;
+use wintf::ecs::pointer::Phase;
 use wintf::ecs::window::drain_window_pos_commands;
-use wintf::ecs::{DPI, WindowPos};
+use wintf::ecs::{DPI, Point, WindowPos};
 
 use super::display_scaling::{
     display_scaling_phase_with, relink_after_shell_switch, standard_sizes_before,
     write_swapped_standard_sizes,
 };
 use super::display_scaling_test_support::{FakeTarget, FakeZoomPresenter, scale_of};
-use super::dpi::{GhostWindowKind, reconcile_window_size};
+use super::dpi::{DpiChangedQuery, GhostWindowKind, dpi_phase_noting, reconcile_window_size};
+use super::scale_text::reconcile_reported_sizes;
 use super::switch::next_default_basis;
 use super::{balloon_target, shell_target};
 use crate::sample_test_support::{emo2_balloon_root, emo2_root};
@@ -66,6 +71,8 @@ pub struct Material {
     pub balloon_dpi: u16,
     /// バルーンの位置を言葉（`windowposition.x,center`）で決める。
     pub keyword: bool,
+    /// バルーンの `windowposition`（`keyword` のときは書かない）。
+    pub windowposition: Option<(i32, i32)>,
     pub balloon_sync: bool,
     /// シェルの既定の面（`surface0.png`）を差し替える大きさ。
     pub shell_face: Option<(u32, u32)>,
@@ -79,6 +86,7 @@ impl Default for Material {
             shell_dpi: 96,
             balloon_dpi: 96,
             keyword: false,
+            windowposition: Some((20, -10)),
             balloon_sync: true,
             shell_face: None,
             balloon_face: None,
@@ -89,7 +97,7 @@ impl Default for Material {
 impl Material {
     /// `root` の下に検体を組み、`zoom` を覚えさせる（100% は覚えない）。
     fn build(&self, root: &Path, zoom: DisplayZoom) -> (PathBuf, PathBuf) {
-        let windowposition = (!self.keyword).then_some((20, -10));
+        let windowposition = self.windowposition.filter(|_| !self.keyword);
         let (ghost, balloon) = synth_declared_dpi_ghost(
             root,
             &emo2_root(),
@@ -148,6 +156,27 @@ pub fn write_png(path: &Path, (w, h): (u32, u32)) {
         .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
 }
 
+/// `from` の直下のファイルを `to` へ写す。
+pub fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).expect("差し替え先のフォルダ");
+    for entry in fs::read_dir(from).expect("差し替え元のフォルダ") {
+        let path = entry.expect("フォルダの項目").path();
+        if path.is_file() {
+            fs::copy(&path, to.join(path.file_name().expect("名前"))).expect("写し");
+        }
+    }
+}
+
+pub const BIG_SHELL_FACE: (u32, u32) = (509, 761);
+
+/// 起動した席のゴーストに、既定の面だけ大きさの違うシェル `big` を足す。
+pub fn add_big_shell(seat: &BootedSeat) {
+    let shell = seat.ghost_root.join("shell");
+    let big = shell.join("big");
+    copy_dir(&shell.join("master"), &big);
+    write_png(&big.join("surface0.png"), BIG_SHELL_FACE);
+}
+
 /// 1 スコープの見え方（窓の大きさとキャラクターから見たバルーンの位置）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScopeLook {
@@ -166,6 +195,7 @@ pub struct BootedSeat {
     pub windows: GhostWindows,
     pub presenter: FakeZoomPresenter,
     capped: HashSet<TargetId>,
+    dpi_state: Option<SystemState<DpiChangedQuery>>,
     pub ghost_root: PathBuf,
     pub balloon_root: PathBuf,
     _root: TempPath,
@@ -267,6 +297,7 @@ pub fn boot(material: &Material, zoom: u16, dpi: u16) -> BootedSeat {
         windows,
         presenter,
         capped: HashSet::new(),
+        dpi_state: None,
         ghost_root,
         balloon_root,
         _root: root,
@@ -367,6 +398,11 @@ impl BootedSeat {
         for (&scope, &native) in &natives {
             let id = u32::try_from(scope).expect("小さいスコープ");
             self.presenter.target_mut(shell_target(id)).author_dpi = assets.author_dpi;
+            // 見えていない target の差し替えは絵だけを替え、窓と元の大きさは次の表示に任せる。
+            if !self.presenter.target(shell_target(id)).visible {
+                self.presenter.target_mut(shell_target(id)).native = (native.w, native.h);
+                continue;
+            }
             let window = self.char_window(scope);
             self.world.entity_mut(window).insert(native);
             let applied = scale_of(
@@ -428,6 +464,74 @@ impl BootedSeat {
             );
         }
         write_swapped_standard_sizes(&mut self.world, SEAT, SkinKind::Balloon, &before, &natives);
+    }
+
+    /// 全スコープのシェルとバルーンの target。
+    pub fn all_targets(&self) -> Vec<TargetId> {
+        self.windows
+            .scopes()
+            .flat_map(|scope| {
+                let id = u32::try_from(scope).expect("小さいスコープ");
+                [shell_target(id), balloon_target(id)]
+            })
+            .collect()
+    }
+
+    /// `targets` を見えていない状態にする。
+    pub fn hide(&mut self, targets: &[TargetId]) {
+        for &target in targets {
+            self.presenter.target_mut(target).visible = false;
+        }
+    }
+
+    /// `targets` を表示し、表示の成立が積んだ大きさを本番の照合の段で窓へ写す。
+    pub fn show(&mut self, targets: &[TargetId]) {
+        for &target in targets {
+            self.presenter.show(&mut self.world, target);
+        }
+        reconcile_reported_sizes(&mut self.presenter, SEAT, &mut self.world);
+    }
+
+    /// 値の変わりの無いフレームの相（DPI の相・照合の段・表示倍率の相）を 1 回ずつ回す。
+    pub fn run_later_phases(&mut self) {
+        self.run_dpi_phase();
+        reconcile_reported_sizes(&mut self.presenter, SEAT, &mut self.world);
+        self.change(&[]);
+    }
+
+    /// 全部の窓を DPI `dpi` の画面へ移し、DPI の相を回す。
+    pub fn move_to_dpi(&mut self, dpi: u16) {
+        for scope in self.windows.scopes() {
+            for e in [self.char_window(scope), self.balloon_window(scope)] {
+                self.world.entity_mut(e).insert(DPI::from_dpi(dpi, dpi));
+            }
+        }
+        self.run_dpi_phase();
+    }
+
+    fn run_dpi_phase(&mut self) {
+        dpi_phase_noting(
+            &mut self.presenter,
+            &mut self.dpi_state,
+            &mut self.capped,
+            SEAT,
+            &mut self.world,
+        );
+    }
+
+    /// 利用者がバルーンを今の位置から `shift` だけドラッグした形にする（単独ドラッグのハンドラを本番の引数で呼ぶ）。
+    pub fn drag_balloon(&mut self, scope: usize, shift: (i32, i32)) {
+        let balloon = self.balloon_window(scope);
+        let mut wp = self.world.get_mut::<WindowPos>(balloon).expect("窓");
+        let at = wp.position.expect("窓の位置");
+        wp.position = Some(Point::new(at.x + shift.0, at.y + shift.1));
+        let ev = Phase::Bubble(DragEvent {
+            target: balloon,
+            start_position: Point::new(0, 0),
+            position: Point::new(shift.0, shift.1),
+            timestamp: Instant::now(),
+        });
+        assert!(!on_balloon_drag(&mut self.world, balloon, balloon, &ev));
     }
 
     /// 全スコープの見え方（スコープの昇順）。

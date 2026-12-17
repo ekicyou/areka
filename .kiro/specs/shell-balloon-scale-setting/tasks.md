@@ -209,7 +209,7 @@
   - _Dispatch: standard — 2 つの席を比べる組み立てと、外れたときの直し_
   - _Requirements: 5.5, 8.3, 8.4_
 
-- [ ] 6.2 変えて戻す筋書きと、見えていない物の筋書きを足す
+- [x] 6.2 変えて戻す筋書きと、見えていない物の筋書きを足す
   - 標準・ドラッグ・台本・台本が置いた後に利用者がずらした物の 4 種で、連携の入と切のそれぞれに、変えてから戻すと大きさと位置が 1 px も変わらない。台本の「左に接する」が連携の切でも隙間なく保たれる。台本の面が着地する前の変わりも通す
   - 見えていないシェルとバルーンは表示されず、窓の大きさが後の相で戻らず、表示したときに新しい倍率で出る。隠れている間に変えてから DPI の違う画面で出す場合と、隠れたシェルの差し替えも通す
   - 上の場面のテストが緑
@@ -275,3 +275,4 @@
 - 4.3: 表示倍率の相は `frame/display_scaling.rs` の `display_scaling_phase_with`。4.4 の標準の位置の解き直しは、zoom を渡す段（`pass_zooms_and_pick_changed`）と `rescale_windows` の間で `take_keyword_bases`、その後で `reseed_for_scaling` を呼ぶ。相の試験の組み立ては `frame_display_scaling_test_support.rs`。
 - 4.6 の時点: `TickWaker` や `waking_channel` を新しく使う本番ファイルは、`crates/areka/src/tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` に 1 行足す（足さないと `-p areka --bin areka` が赤）。crate のテストだけでは気づかない。
 - 6.1: 起動と変えた席を比べる組み立ては `frame_display_scaling_boot_test_support.rs`（`boot`・`change_zoom`・`swap_shell`・`swap_balloon`・`assert_same_looks`）。差し替えは `finish_*` を呼ばず、World への効果を本番の関数で同じ順に再現している。6.2〜6.4 はこれを使う。
+- 6.2: 縮むバルーンが、キャラクターの追従の書きで縮む前の大きさのまま画面の端へ寄せられて残る穴があった（表示倍率の相と DPI の相の両方）。共通の段 `rescale_windows` のバルーンの腕で、縮んだら `areka_placement::follow::refollow_balloon` で付け直す形で直した。DPI の相の窓の並びは archetype 次第で、ドラッグした組はバルーンが先に来るので穴が隠れる。

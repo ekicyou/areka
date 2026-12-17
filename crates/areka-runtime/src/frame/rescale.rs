@@ -3,14 +3,16 @@
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 
-use wintf::ecs::WindowPos;
+use wintf::ecs::{WindowDragging, WindowPos};
 
 use areka_placement::chain_finalize::ChainRect;
 use areka_placement::chain_realign;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::display_scaling::seat_display_scaling;
+use areka_placement::follow::refollow_balloon;
 use areka_placement::script_balloon::reanchor_after_balloon_resize;
 use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::seat_windows;
 
 use super::balloon_offset_follow::{
     OffsetFollowOutcome, converge_balloon_after_skipped_write, rescale_balloon_follow_offset,
@@ -94,10 +96,19 @@ pub(super) fn rescale_windows<S: ScaleReportSource>(
                     );
                 }
                 if let (GhostWindowKind::Balloon, Some(before), Some(after)) = (kind, before, after)
-                    && reanchor_script
                     && before != after
                 {
-                    reanchor_after_balloon_resize(world, seat, scope, before, after);
+                    if after.width <= before.width
+                        && after.height <= before.height
+                        && world.get::<WindowDragging>(window).is_none()
+                        && let Some(c) =
+                            seat_windows(world, seat).and_then(|w| w.char_window(scope as usize))
+                    {
+                        refollow_balloon(world, c, route);
+                    }
+                    if reanchor_script {
+                        reanchor_after_balloon_resize(world, seat, scope, before, after);
+                    }
                 }
                 wrote
             }

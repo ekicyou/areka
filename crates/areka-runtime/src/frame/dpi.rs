@@ -575,3 +575,7 @@ pub fn run_dpi_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut 
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "dpi_resolve_tests.rs"]
 mod resolve_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "dpi_shrink_follow_tests.rs"]
+mod shrink_follow_tests;

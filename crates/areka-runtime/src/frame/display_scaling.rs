@@ -442,3 +442,11 @@ mod cap_tests;
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "display_scaling_boot_match_tests.rs"]
 mod boot_match_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "display_scaling_round_trip_tests.rs"]
+mod round_trip_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "display_scaling_hidden_tests.rs"]
+mod hidden_tests;
