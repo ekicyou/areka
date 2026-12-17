@@ -201,7 +201,7 @@
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.7, 3.8, 8.2_
 
 - [ ] 6. 場面を通した決定論のテスト
-- [ ] 6.1 変えた結果と起動した結果が一致することの筋書きを組む
+- [x] 6.1 変えた結果と起動した結果が一致することの筋書きを組む
   - 「動いている間に値を変えた席」と「同じ値を覚えて起動した席」を同じ材料から 2 つ作り、窓の大きさとバルーンの相対の位置を比べる共通の組み立てを作る
   - 作者の基準の DPI がシェルとバルーンで違う・連携が切・採寸と表示で面の大きさが違う・言葉で決めた位置・DPI 144・大きさの違うシェルかバルーンへ差し替えた後、のそれぞれで一致するテストが緑
   - 一致しない場面が出たら、期待値でなく実装を直す
@@ -274,3 +274,4 @@
 - 4.2: 書きの口は `areka_runtime::scaling_write::write_scaling(kvs, seat, change)`、席の受け口は `RuntimeWiring::scaling_notices()`（4.3 で読む）。控えた（Withheld）を試験で出すには、ほかの試験と別のゴーストの根で `WithholdGuard::under` を取る（控えの表はプロセスで 1 つ）。
 - 4.3: 表示倍率の相は `frame/display_scaling.rs` の `display_scaling_phase_with`。4.4 の標準の位置の解き直しは、zoom を渡す段（`pass_zooms_and_pick_changed`）と `rescale_windows` の間で `take_keyword_bases`、その後で `reseed_for_scaling` を呼ぶ。相の試験の組み立ては `frame_display_scaling_test_support.rs`。
 - 4.6 の時点: `TickWaker` や `waking_channel` を新しく使う本番ファイルは、`crates/areka/src/tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` に 1 行足す（足さないと `-p areka --bin areka` が赤）。crate のテストだけでは気づかない。
+- 6.1: 起動と変えた席を比べる組み立ては `frame_display_scaling_boot_test_support.rs`（`boot`・`change_zoom`・`swap_shell`・`swap_balloon`・`assert_same_looks`）。差し替えは `finish_*` を呼ばず、World への効果を本番の関数で同じ順に再現している。6.2〜6.4 はこれを使う。

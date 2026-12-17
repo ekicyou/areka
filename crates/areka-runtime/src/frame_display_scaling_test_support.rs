@@ -23,6 +23,7 @@ use areka_placement::seat::GhostSeatId;
 pub struct FakeTarget {
     pub window: Entity,
     pub native: (u32, u32),
+    pub author_dpi: u16,
     pub zoom: DisplayZoom,
     pub applied: ScaleRatio,
     pub shown_size: (u32, u32),
@@ -71,12 +72,13 @@ impl FakeZoomPresenter {
                     .and_then(|wp| wp.size)
                     .expect("窓の大きさがある");
                 let native = (size.width as u32, size.height as u32);
-                let applied = scale_of(&harness.world, window, zoom);
+                let applied = scale_of(&harness.world, window, DEFAULT_AUTHOR_DPI, zoom);
                 fake.targets.insert(
                     target,
                     FakeTarget {
                         window,
                         native,
+                        author_dpi: DEFAULT_AUTHOR_DPI,
                         zoom,
                         applied,
                         shown_size: applied.scaled_extent(native.0, native.1),
@@ -97,16 +99,21 @@ impl FakeZoomPresenter {
     }
 }
 
-fn scale_of(world: &World, window: Entity, zoom: DisplayZoom) -> ScaleRatio {
+pub(super) fn scale_of(
+    world: &World,
+    window: Entity,
+    author_dpi: u16,
+    zoom: DisplayZoom,
+) -> ScaleRatio {
     let dpi = world.get::<DPI>(window).map(|d| (d.dpi_x, d.dpi_y));
-    derive_scale(ScalePolicy::new(DEFAULT_AUTHOR_DPI, zoom), dpi)
+    derive_scale(ScalePolicy::new(author_dpi, zoom), dpi)
 }
 
 impl ScaleReportSource for FakeZoomPresenter {
     fn refresh_scale_report(&mut self, world: &mut World, target: TargetId) -> Option<(u32, u32)> {
         let fail = self.fail_next.remove(&target);
         let t = self.targets.get_mut(&target)?;
-        let scale = scale_of(world, t.window, t.zoom);
+        let scale = scale_of(world, t.window, t.author_dpi, t.zoom);
         if t.applied == scale || !t.visible || fail {
             return None;
         }
@@ -147,7 +154,8 @@ impl ZoomSource for FakeZoomPresenter {
 
     fn resize_hidden_report(&mut self, world: &World, target: TargetId) -> Option<(u32, u32)> {
         let t = self.targets.get(&target).filter(|t| !t.visible)?;
-        let size = scale_of(world, t.window, t.zoom).scaled_extent(t.native.0, t.native.1);
+        let size =
+            scale_of(world, t.window, t.author_dpi, t.zoom).scaled_extent(t.native.0, t.native.1);
         self.hidden_resizes.push(target);
         Some(size)
     }

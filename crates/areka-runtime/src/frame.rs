@@ -343,6 +343,10 @@ pub mod persist_test_support;
 #[path = "frame_display_scaling_test_support.rs"]
 pub mod display_scaling_test_support;
 
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "frame_display_scaling_boot_test_support.rs"]
+pub mod display_scaling_boot_test_support;
+
 // 移動の取り出しの置き場の檻。
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "frame_move_order_tests.rs"]

@@ -1,0 +1,468 @@
+//! 動いている間に表示倍率を変えた席と、同じ値を覚えて起動した席を、同じ材料から組んで比べる檻。
+//!
+//! どちらの席も本番の起動の準備（`prepare_ghost_windows_with_work_area`）→ `spawn_ghost_windows` →
+//! `seed_seat_windows_state` で組む。変える席は 100% で起動してから、知らせを表示倍率の相
+//! （`display_scaling_phase_with`）へ流す。表示層は作者の基準を target ごとに持つ偽の表示層。
+
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::channel;
+
+use areka_emo_compose::ComposeMode;
+use areka_emo_present::presenter::NativeExtent;
+use areka_emo_present::{DisplayZoom, TargetId};
+use areka_ghost::sylphya_wiring::profile_areka_root;
+use areka_placement::balloon_limit::apply_balloon_limit;
+use areka_placement::descript_window_keys::read_balloon_syncscale;
+use areka_placement::diag::PlacementRoute;
+use areka_placement::follow::{BalloonFollow, MonitorSnapshot};
+use areka_placement::persist::{
+    char_pos_entries, load_restored_state, restore_and_judge, restored_scope_marks,
+};
+use areka_placement::prepare_ghost_windows_with_work_area;
+use areka_placement::reseed::{apply_shell_descript, reanchor_char_windows};
+use areka_placement::resolver::PointPx;
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::{
+    SeatWindowsSeed, put_seat_state, seat_windows, seed_seat_windows_state,
+};
+use areka_placement::spawn::GhostWindows;
+use areka_placement::test_support::{
+    WA, give_fake_handles, spawn_first_seat_windows, synth_declared_dpi_ghost,
+};
+use areka_sylphya::store::fs_backend;
+use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, save_scope};
+use bevy_ecs::entity::Entity;
+use bevy_ecs::world::World;
+use temp_path_kit::TempPath;
+use wintf::ecs::window::drain_window_pos_commands;
+use wintf::ecs::{DPI, WindowPos};
+
+use super::display_scaling::{
+    display_scaling_phase_with, relink_after_shell_switch, standard_sizes_before,
+    write_swapped_standard_sizes,
+};
+use super::display_scaling_test_support::{FakeTarget, FakeZoomPresenter, scale_of};
+use super::dpi::{GhostWindowKind, reconcile_window_size};
+use super::switch::next_default_basis;
+use super::{balloon_target, shell_target};
+use crate::sample_test_support::{emo2_balloon_root, emo2_root};
+use crate::scaling_write::ScalingChange;
+use crate::skin_switch::SkinKind;
+use crate::switch_assets::{SwapBuilt, SwitchBuildRequest, build_swap};
+
+const SEAT: GhostSeatId = GhostSeatId::FIRST;
+
+/// 覚えている本体の下端の中央の x と、相方（画面の下端に付かない）の左上。
+/// バルーンが作業領域の横の端で寄せられない所に置く。
+const BOTTOM_CENTER_X: i32 = 1400;
+const FREE_TOP_LEFT: PointPx = PointPx { x: 0, y: 100 };
+
+/// 2 つの席を組む材料（検体の形と、覚えている「バルーンも連携する」）。
+#[derive(Clone, Debug)]
+pub struct Material {
+    pub shell_dpi: u16,
+    pub balloon_dpi: u16,
+    /// バルーンの位置を言葉（`windowposition.x,center`）で決める。
+    pub keyword: bool,
+    pub balloon_sync: bool,
+    /// シェルの既定の面（`surface0.png`）を差し替える大きさ。
+    pub shell_face: Option<(u32, u32)>,
+    /// バルーンの面 0（`balloons0.png`）を差し替える大きさ。
+    pub balloon_face: Option<(u32, u32)>,
+}
+
+impl Default for Material {
+    fn default() -> Self {
+        Material {
+            shell_dpi: 96,
+            balloon_dpi: 96,
+            keyword: false,
+            balloon_sync: true,
+            shell_face: None,
+            balloon_face: None,
+        }
+    }
+}
+
+impl Material {
+    /// `root` の下に検体を組み、`zoom` を覚えさせる（100% は覚えない）。
+    fn build(&self, root: &Path, zoom: DisplayZoom) -> (PathBuf, PathBuf) {
+        let windowposition = (!self.keyword).then_some((20, -10));
+        let (ghost, balloon) = synth_declared_dpi_ghost(
+            root,
+            &emo2_root(),
+            &emo2_balloon_root(),
+            &self.shell_dpi.to_string(),
+            &self.balloon_dpi.to_string(),
+            windowposition,
+        );
+        if self.keyword {
+            fs::write(
+                balloon.join("descript.txt"),
+                format!(
+                    "charset,UTF-8\ndpi,{}\nwindowposition.x,center\nwindowposition.y,-20\n",
+                    self.balloon_dpi
+                ),
+            )
+            .expect("言葉のバルーンの descript");
+        }
+        let shell_master = ghost.join("shell").join("master");
+        let mut descript = fs::read_to_string(shell_master.join("descript.txt")).expect("descript");
+        descript.push_str("kero.seriko.alignmenttodesktop,free\n");
+        fs::write(shell_master.join("descript.txt"), descript).expect("descript");
+        if let Some(face) = self.shell_face {
+            write_png(&shell_master.join("surface0.png"), face);
+        }
+        if let Some(face) = self.balloon_face {
+            write_png(&balloon.join("balloons0.png"), face);
+        }
+        let mut memory = char_pos_entries(
+            0,
+            PointPx {
+                x: BOTTOM_CENTER_X,
+                y: 0,
+            },
+        );
+        memory.extend(char_pos_entries(1, FREE_TOP_LEFT));
+        if zoom != DisplayZoom::FULL {
+            memory.push((PersistKey::DisplayZoom, zoom.percent().to_string()));
+        }
+        if !self.balloon_sync {
+            memory.push((PersistKey::BalloonSync, "false".to_string()));
+        }
+        let roots = ScopeRoots {
+            ghost: Some(profile_areka_root(&ghost.join("ghost").join("master"))),
+            ..ScopeRoots::default()
+        };
+        save_scope(PersistScope::Ghost, &roots, &fs_backend(), memory);
+        (ghost, balloon)
+    }
+}
+
+/// 不透明な単色の PNG を `size` の大きさで書く。
+pub fn write_png(path: &Path, (w, h): (u32, u32)) {
+    image::RgbaImage::from_pixel(w, h, image::Rgba([200, 120, 80, 255]))
+        .save(path)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+}
+
+/// 1 スコープの見え方（窓の大きさとキャラクターから見たバルーンの位置）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScopeLook {
+    pub scope: usize,
+    pub char_size: (i32, i32),
+    pub balloon_size: (i32, i32),
+    /// キャラクターの窓が持つ追従のずれ。
+    pub offset: PointPx,
+    /// 窓の位置で見たキャラクターの左上からバルーンの左上まで。
+    pub balloon_from_char: (i32, i32),
+}
+
+/// 起動の準備から組んだ 1 つの席（偽の表示層つき）。
+pub struct BootedSeat {
+    pub world: World,
+    pub windows: GhostWindows,
+    pub presenter: FakeZoomPresenter,
+    capped: HashSet<TargetId>,
+    pub ghost_root: PathBuf,
+    pub balloon_root: PathBuf,
+    _root: TempPath,
+}
+
+/// `material` を `zoom` で覚えた検体を、主モニタの DPI `dpi` の画面に起動した席。
+pub fn boot(material: &Material, zoom: u16, dpi: u16) -> BootedSeat {
+    let _residue = drain_window_pos_commands();
+    let root = TempPath::new("display-scaling-boot");
+    let zoom = DisplayZoom::new(zoom).expect("25〜400");
+    let (ghost_root, balloon_root) = material.build(root.path(), zoom);
+    let prepared =
+        prepare_ghost_windows_with_work_area(&ghost_root, &balloon_root, WA, Some(u32::from(dpi)))
+            .expect("起動の準備は通る");
+    assert_eq!(
+        prepared.scaling.scaling.shell, zoom,
+        "前提: 覚えた値を読んだ"
+    );
+
+    // 起動の閉包の手前の記憶の戻し（本体の `restore_merged_placements` と同じ順）。
+    let snapshot = MonitorSnapshot {
+        work_areas: vec![WA],
+    };
+    let entries = load_restored_state(&ghost_root);
+    let (merged, clamped) = restore_and_judge(prepared.placements, &entries, &snapshot);
+    let merged = apply_balloon_limit(merged, &snapshot);
+    let restored_scopes = restored_scope_marks(&entries, &merged);
+
+    let mut world = World::new();
+    world.insert_resource(snapshot);
+    let windows = spawn_first_seat_windows(&mut world, &merged, &prepared.titles);
+    give_fake_handles(&mut world, &windows);
+    // `WindowHandle` の付与の hook が偽 HWND の DPI を遅延で書くので、流してから置く。
+    world.flush();
+    for scope in windows.scopes() {
+        for e in [windows.char_window(scope), windows.balloon_window(scope)] {
+            world
+                .entity_mut(e.expect("窓"))
+                .insert(DPI::from_dpi(dpi, dpi));
+        }
+    }
+    let scaling = prepared.scaling.scaling.clone();
+    seed_seat_windows_state(
+        &mut world,
+        SEAT,
+        SeatWindowsSeed {
+            clamped,
+            default_basis: prepared.default_basis,
+            sticky_window_raw: prepared.sticky_window_raw.as_deref(),
+            balloon_dontmove: &prepared.balloon_dontmove,
+            restored_scopes: &restored_scopes,
+            scaling: prepared.scaling,
+        },
+    );
+
+    let mut presenter = FakeZoomPresenter::default();
+    for scope in windows.scopes() {
+        let id = u32::try_from(scope).expect("小さいスコープ");
+        let zooms = scaling.zooms(id);
+        for (target, window, author_dpi, zoom) in [
+            (
+                shell_target(id),
+                windows.char_window(scope).expect("窓"),
+                prepared.author_dpi.shell,
+                zooms.shell,
+            ),
+            (
+                balloon_target(id),
+                windows.balloon_window(scope).expect("窓"),
+                prepared.author_dpi.balloon,
+                zooms.balloon,
+            ),
+        ] {
+            let native = world.get::<NativeExtent>(window).expect("採寸の元の大きさ");
+            let native = (native.w, native.h);
+            let applied = scale_of(&world, window, author_dpi, zoom);
+            let shown_size = applied.scaled_extent(native.0, native.1);
+            assert_eq!(
+                window_size(&world, window),
+                (shown_size.0 as i32, shown_size.1 as i32),
+                "前提: 起動の窓の大きさは採寸 × 描く倍率"
+            );
+            presenter.targets.insert(
+                target,
+                FakeTarget {
+                    window,
+                    native,
+                    author_dpi,
+                    zoom,
+                    applied,
+                    shown_size,
+                    visible: true,
+                },
+            );
+        }
+    }
+    BootedSeat {
+        world,
+        windows,
+        presenter,
+        capped: HashSet::new(),
+        ghost_root,
+        balloon_root,
+        _root: root,
+    }
+}
+
+fn window_size(world: &World, window: Entity) -> (i32, i32) {
+    let size = world
+        .get::<WindowPos>(window)
+        .and_then(|wp| wp.size)
+        .expect("窓の大きさ");
+    (size.width, size.height)
+}
+
+fn window_pos(world: &World, window: Entity) -> (i32, i32) {
+    let pos = world
+        .get::<WindowPos>(window)
+        .and_then(|wp| wp.position)
+        .expect("窓の位置");
+    (pos.x, pos.y)
+}
+
+impl BootedSeat {
+    pub fn char_window(&self, scope: usize) -> Entity {
+        self.windows.char_window(scope).expect("キャラクターの窓")
+    }
+
+    pub fn balloon_window(&self, scope: usize) -> Entity {
+        self.windows.balloon_window(scope).expect("バルーンの窓")
+    }
+
+    /// 書きの口から届いたのと同じ知らせを表示倍率の相へ流す。
+    pub fn change(&mut self, changes: &[ScalingChange]) {
+        let (tx, rx) = channel();
+        for &change in changes {
+            tx.send(change).expect("受け口は生きている");
+        }
+        display_scaling_phase_with(
+            &mut self.presenter,
+            &rx,
+            &mut self.capped,
+            SEAT,
+            &mut self.world,
+        );
+    }
+
+    /// 表示倍率を `percent` へ変える。
+    pub fn change_zoom(&mut self, percent: u16) {
+        let zoom = DisplayZoom::new(percent).expect("25〜400");
+        self.change(&[ScalingChange::Shell(zoom)]);
+    }
+
+    /// スコープのキャラクターに `face` の大きさの面を出す（表示層が報告した大きさを窓へ写す道）。
+    pub fn show_char_face(&mut self, scope: usize, face: (u32, u32)) {
+        let id = u32::try_from(scope).expect("小さいスコープ");
+        let size = self.redraw_target(shell_target(id), face);
+        let window = self.char_window(scope);
+        reconcile_window_size(
+            &mut self.world,
+            window,
+            GhostWindowKind::Char,
+            size,
+            PlacementRoute::ReportedSizeReconcile,
+        );
+    }
+
+    /// 偽の表示層の target を `native` の絵に替え、今の倍率で出した大きさを返す。
+    fn redraw_target(&mut self, target: TargetId, native: (u32, u32)) -> (u32, u32) {
+        let t = self.presenter.target_mut(target);
+        t.native = native;
+        t.shown_size = t.applied.scaled_extent(native.0, native.1);
+        t.shown_size
+    }
+
+    /// 同じゴーストのシェル `folder` へ差し替える（本番の資産づくりと後始末の世界への効き）。
+    pub fn swap_shell(&mut self, folder: &str) {
+        let scopes: Vec<u32> = self.windows.scopes().map(|s| s as u32).collect();
+        let built = build_swap(&SwitchBuildRequest::Shell {
+            ghost_root: self.ghost_root.clone(),
+            folder: folder.to_string(),
+            balloon_dir: self.balloon_root.clone(),
+            compose_mode: ComposeMode::U8,
+            scopes,
+        })
+        .unwrap_or_else(|e| panic!("シェルの資産づくりは通る: {e:?}"));
+        let SwapBuilt::Shell {
+            source,
+            balloon,
+            restored,
+            natives,
+            assets,
+            ..
+        } = built
+        else {
+            panic!("シェルの依頼にはシェルの結果が返る");
+        };
+        let before = standard_sizes_before(&self.world, SEAT);
+        for (&scope, &native) in &natives {
+            let id = u32::try_from(scope).expect("小さいスコープ");
+            self.presenter.target_mut(shell_target(id)).author_dpi = assets.author_dpi;
+            let window = self.char_window(scope);
+            self.world.entity_mut(window).insert(native);
+            let applied = scale_of(
+                &self.world,
+                window,
+                assets.author_dpi,
+                self.presenter.target(shell_target(id)).zoom,
+            );
+            self.presenter.target_mut(shell_target(id)).applied = applied;
+            let size = self.redraw_target(shell_target(id), (native.w, native.h));
+            reconcile_window_size(
+                &mut self.world,
+                window,
+                GhostWindowKind::Char,
+                size,
+                PlacementRoute::ReportedSizeReconcile,
+            );
+        }
+        let forced = read_balloon_syncscale(&source.ghost_kv, &source.shell_kv);
+        relink_after_shell_switch(
+            &mut self.presenter,
+            &mut self.capped,
+            SEAT,
+            &mut self.world,
+            forced,
+        );
+        let windows = seat_windows(&self.world, SEAT).cloned().expect("席の窓");
+        apply_shell_descript(&mut self.world, &windows, &source, &balloon, &restored);
+        reanchor_char_windows(&mut self.world, &windows);
+        let basis = next_default_basis(&self.world, SEAT, source, balloon);
+        put_seat_state(&mut self.world, SEAT, basis);
+        write_swapped_standard_sizes(&mut self.world, SEAT, SkinKind::Shell, &before, &natives);
+    }
+
+    /// `dir` のバルーン（`windowposition` と作者の基準は今と同じ）へ差し替える。
+    pub fn swap_balloon(&mut self, dir: &Path) {
+        let scopes: Vec<u32> = self.windows.scopes().map(|s| s as u32).collect();
+        let built = build_swap(&SwitchBuildRequest::Balloon {
+            dir: dir.to_path_buf(),
+            compose_mode: ComposeMode::U8,
+            scopes,
+        })
+        .unwrap_or_else(|e| panic!("バルーンの資産づくりは通る: {e:?}"));
+        let SwapBuilt::Balloon { natives, .. } = built else {
+            panic!("バルーンの依頼にはバルーンの結果が返る");
+        };
+        let before = standard_sizes_before(&self.world, SEAT);
+        for (&scope, &native) in &natives {
+            let id = u32::try_from(scope).expect("小さいスコープ");
+            let window = self.balloon_window(scope);
+            self.world.entity_mut(window).insert(native);
+            let size = self.redraw_target(balloon_target(id), (native.w, native.h));
+            reconcile_window_size(
+                &mut self.world,
+                window,
+                GhostWindowKind::Balloon,
+                size,
+                PlacementRoute::ReportedSizeReconcile,
+            );
+        }
+        write_swapped_standard_sizes(&mut self.world, SEAT, SkinKind::Balloon, &before, &natives);
+    }
+
+    /// 全スコープの見え方（スコープの昇順）。
+    pub fn looks(&self) -> Vec<ScopeLook> {
+        self.windows
+            .scopes()
+            .map(|scope| {
+                let (c, b) = (self.char_window(scope), self.balloon_window(scope));
+                let (cx, cy) = window_pos(&self.world, c);
+                let (bx, by) = window_pos(&self.world, b);
+                ScopeLook {
+                    scope,
+                    char_size: window_size(&self.world, c),
+                    balloon_size: window_size(&self.world, b),
+                    offset: self
+                        .world
+                        .get::<BalloonFollow>(c)
+                        .expect("バルーンの追従")
+                        .offset(),
+                    balloon_from_char: (bx - cx, by - cy),
+                }
+            })
+            .collect()
+    }
+}
+
+impl Drop for BootedSeat {
+    fn drop(&mut self) {
+        let _residue = drain_window_pos_commands();
+    }
+}
+
+/// 変えた席と起動した席の見え方が一致することを確かめる。
+pub fn assert_same_looks(changed: &BootedSeat, booted: &BootedSeat, case: &str) {
+    let (changed, booted) = (changed.looks(), booted.looks());
+    assert!(!booted.is_empty(), "{case}: 前提: 窓がある");
+    assert_eq!(changed, booted, "{case}: 変えた席（左）と起動した席（右）");
+}
