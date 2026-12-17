@@ -51,7 +51,7 @@
 - `areka-session` の中: `ghost_session_scope_rect` の `ScopeWindowTable`・`WindowKey`・`ScreenRect`・`WindowRectFn`・`ScopeRectReadSeam`・`os_window_rect`・`scope_selector`・`ScopeSelector`・`rect_text`。
 - `areka_sylphya` の `PullSource`・`PullShape`・`PropPath`・`SylphyaReader::register_pull`（既存の公開の口だけ）。
 - `bevy_ecs` の `World`・`Resource`（差し替え口を World の資源から引くため）。
-- `crate::bindings`（`tool-bindings` が作る非公開の束縛）の Win32 の名前: 既存の `SetThreadDpiAwarenessContext`・`DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2`・`MONITOR_DEFAULTTONEAREST`・`RECT` と、足す `MonitorFromRect`・`GetMonitorInfoW`・`MONITORINFO`・`MONITORINFOEXW`・`MONITORINFOF_PRIMARY`・`EnumDisplaySettingsW`・`DEVMODEW`・`ENUM_CURRENT_SETTINGS`。
+- `crate::bindings`（`tool-bindings` が作る非公開の束縛）の Win32 の名前: 既存の `SetThreadDpiAwarenessContext`・`DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2`・`MONITOR_DEFAULTTONEAREST`・`RECT` と、足す `MonitorFromRect`・`GetMonitorInfoW`・`MONITORINFO`・`MONITORINFOEXW`・`MONITORINFOF_PRIMARY`・`EnumDisplaySettingsW`・`DEVMODEW`・`ENUM_CURRENT_SETTINGS`（ほかに実機テストだけが使う `EnumDisplayMonitors`）。
 - 依存の向き: `ghost_session_scope_monitor` → `ghost_session_scope_rect`（一方向）。`ghost_session_scope_rect` から `ghost_session_scope_monitor` へは `wire_reader` の中の呼び出し 1 行だけ。クレートの依存は増やさない。
 
 ### Revalidation Triggers
@@ -127,7 +127,7 @@ crates/areka-session/src/
 
 - `crates/areka-session/src/ghost_session.rs` — `#[path = "ghost_session_scope_monitor.rs"]` と `pub mod ghost_session_scope_monitor;` の宣言（隣の `ghost_session_scope_rect`・`ghost_session_scope_scale` と同じ並び）。`pub` にするのは、`crates/areka` のテストが差し替え口と型を引くため。
 - `crates/areka-session/src/ghost_session_scope_rect.rs` — 2 か所だけ。⑴ `wire_reader` の `put_seat_state` の手前に `crate::ghost_session::ghost_session_scope_monitor::wire(world, reader, &table, &read_rect);` の 1 行。⑵ `ScopeWindowTable` の中身を `pub(crate)` にする（`pub(crate) struct ScopeWindowTable(pub(crate) BTreeMap<usize, ScopeWindowKeys>);`）。兄弟のモジュールが窓の印を引き、テストが表を組むため。振る舞いは変えない。
-- `crates/tool-bindings/src/areka-session.txt` — `--filter` に `DEVMODEW`・`ENUM_CURRENT_SETTINGS`・`EnumDisplaySettingsW`・`GetMonitorInfoW`・`MONITORINFO`・`MONITORINFOEXW`・`MONITORINFOF_PRIMARY`・`MonitorFromRect` を字の順の位置へ足す。
+- `crates/tool-bindings/src/areka-session.txt` — `--filter` に `DEVMODEW`・`ENUM_CURRENT_SETTINGS`・`EnumDisplayMonitors`（実機テスト用）・`EnumDisplaySettingsW`・`GetMonitorInfoW`・`MONITORINFO`・`MONITORINFOEXW`・`MONITORINFOF_PRIMARY`・`MonitorFromRect` を字の順の位置へ足す。
 - `crates/areka-session/src/bindings.rs` — `cargo run -p tool-bindings -- areka-session` で作り直す（生成物・手で直さない）。
 - `crates/areka/src/session_tests/ghost_session_scope_rect_boot_tests.rs` — 本物の起動を通し、ゴーストを替えた後と起こし直した後に前の窓のモニターの値を答えないことを見るテストを足す。
 - `crates/areka/src/mcp/get_property_tests.rs` — `mod scope_monitor` を足す（MCP とゴーストの道が同じ値・同じ値なしを答える・`reload` の後・名前の大小）。
@@ -386,7 +386,7 @@ pub struct ScopeMonitorReadSeam(pub MonitorOfRectFn);
 
 ### tool-bindings
 
-- 指示書 `crates/tool-bindings/src/areka-session.txt` の `--filter` に 8 つの名前を足し、`cargo run -p tool-bindings -- areka-session` で `crates/areka-session/src/bindings.rs` を作り直し、`cargo run -p tool-bindings -- --check` を通す。使わない名前は足さない。
+- 指示書 `crates/tool-bindings/src/areka-session.txt` の `--filter` に 8 つの名前と、実機テストが隣り合うモニターを探すための `EnumDisplayMonitors` を足し、`cargo run -p tool-bindings -- areka-session` で `crates/areka-session/src/bindings.rs` を作り直し、`cargo run -p tool-bindings -- --check` を通す。使わない名前は足さない。
 
 ## Data Models
 
