@@ -93,3 +93,10 @@
 
 - 台本の付帯情報は `areka_talk::TalkMeta`（`runner: TalkRunner { name, place: Option<GhostPlace { master, root }> }`・`sender: TalkSender`）。受け手は `BootCueSink::begin_talk(talk_id, origin, &TalkMeta)` でトークごとに受け取り、そのトークの最初の合図より前に届く。`GhostSlot` を引かずにこれを覚えて使う（作りの例は `crates/areka-session/src/readme/readme_cue.rs` の `ReadmeCueSink`）。
 - 相対パスは `areka_sakura::talk_path::resolve(place, written, SearchOrder)`（在る無しを差し替えてテストするなら `resolve_in`）（`areka_ghost::sink` からも再公開）で解く。`SearchOrder::MasterOnly` は ghost/master だけ、`MasterThenRoot` は ghost/master の次にゴーストの最上位を探す。解けないときは `Unresolved::{Empty, NoPlace, NotFound { last_tried }}`（`reason()` が `empty_path`・`no_place`・`not_found`）で、ログに残してから断る。どちらの探し方を使うかはこの spec の要件の段で決める。
+
+## 申し送り（tasktray-icon より・2026-12-17 着地）
+
+- 通知領域のアイコンはゴーストの席ごとに 1 つ在り、絵は descript の `icon`（ghost/master の次にゴーストのフォルダ・フォルダの外は断る）、文言は `areka/<ゴースト名>`。席の変化で全部を出し直す所は `crates/areka/src/reactor/seat_icons.rs`（`sync_seat`・`sync_all`）で、台本による差し替えはここが持つ席の値を上書きする形になる。取り消したとき・ゴーストの切り替えのときに descript の値へ戻す時点を決める必要がある。
+- 拡大率の変化と立ち上げ直しでは、reactor の側が今の絵の元（ファイル）から読み直す。差し替えた絵も同じ元の形で渡せば追従する。
+- 文言の `&` はそのまま出る（下線にならない・実機の測り）。
+- 参照先: `.kiro/specs/completed/tasktray-icon/design.md` の `seat_icons`・`icon_image` の節。

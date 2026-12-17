@@ -85,3 +85,10 @@
 
 - 8〜12 タスクの見込み。区分 A（開発者が起票を頼んだ）。windows-reactor の列で、`tasktray-ghost-icon` の後。着手の席は棚卸で組む。
 - 要件定義のモデル: Opus（正典の表が決まっていて、読み手と差し替えの口の先例が在る）。
+
+## 申し送り（tasktray-icon より・2026-12-17 着地）
+
+- 土台の口は `areka_reactor::Foundation::{set_icon, remove_icon, clear_icons}`。アイコンは席の番号を鍵にした `TrayIcon` 1 つで、こまの差し替えも同じ `set_icon` の書き直しで出せる。絵は reactor のスレッドで寸法に合わせて読む（`tray_picture.rs`・読み方は `desk::config` の `TraySource.decode`＝`reactor::icon_image::decode`）。ANI は今は 1 コマ目だけを読む。
+- 拡大率が替わっても `TaskbarCreated` は届かない（実機の測り）。届くのは `WM_SETTINGCHANGE` と `WM_DISPLAYCHANGE` で、受ける窓が寸法を測り直し、変わったときだけ全部の絵を読み直して書き直す（`tray_icon_updated why="setting_change"`・同じなら `tray_rescale_skipped`）。寸法はタスクバーの載るモニターの DPI から読む（窓の DPI は知らせの時点でまだ古い）。こまを持つなら、この読み直しで全部のこまを新しい寸法で作り直す必要がある。
+- 網羅台帳の descript `icon` の行は `degraded`・担当 `tasktray-icon-animation`。`icon.interval` は今は読んで `tray_icon_interval_ignored`（info）を残すだけ。
+- 参照先: `.kiro/specs/completed/tasktray-icon/design.md` の「エクスプローラーの立ち上げ直しと拡大率の変化」・`measurements.md` の 7.3 と 10 節。
