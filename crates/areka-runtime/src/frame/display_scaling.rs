@@ -450,3 +450,11 @@ mod round_trip_tests;
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "display_scaling_hidden_tests.rs"]
 mod hidden_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "display_scaling_overlap_tests.rs"]
+mod overlap_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "display_scaling_chain_tests.rs"]
+mod chain_tests;

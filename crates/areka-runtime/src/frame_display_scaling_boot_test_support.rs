@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
 
 use areka_emo_compose::ComposeMode;
@@ -15,11 +15,12 @@ use areka_emo_present::presenter::NativeExtent;
 use areka_emo_present::{DisplayZoom, TargetId};
 use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_placement::balloon_limit::apply_balloon_limit;
+use areka_placement::chain_finalize::AdjacencyMark;
 use areka_placement::descript_window_keys::read_balloon_syncscale;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::follow::{BalloonFollow, MonitorSnapshot, on_balloon_drag};
 use areka_placement::persist::{
-    char_pos_entries, load_restored_state, restore_and_judge, restored_scope_marks,
+    adjacency_entry, char_pos_entries, load_restored_state, restore_and_judge, restored_scope_marks,
 };
 use areka_placement::prepare_ghost_windows_with_work_area;
 use areka_placement::reseed::{apply_shell_descript, reanchor_char_windows};
@@ -28,9 +29,9 @@ use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::{
     SeatWindowsSeed, put_seat_state, seat_windows, seed_seat_windows_state,
 };
-use areka_placement::spawn::GhostWindows;
+use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
 use areka_placement::test_support::{
-    WA, give_fake_handles, spawn_first_seat_windows, synth_declared_dpi_ghost,
+    WA, fake_handle, spawn_first_seat_windows, synth_declared_dpi_ghost,
 };
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, save_scope};
@@ -59,10 +60,27 @@ use crate::switch_assets::{SwapBuilt, SwitchBuildRequest, build_swap};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 
+#[path = "frame_display_scaling_overlap_test_support.rs"]
+mod overlap;
+
 /// 覚えている本体の下端の中央の x と、相方（画面の下端に付かない）の左上。
 /// バルーンが作業領域の横の端で寄せられない所に置く。
 const BOTTOM_CENTER_X: i32 = 1400;
 const FREE_TOP_LEFT: PointPx = PointPx { x: 0, y: 100 };
+
+/// 相方（スコープ 1）の置き方。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Partner {
+    /// 画面の下端に付かず、覚えた左上に立つ。
+    Free,
+    /// 下端に付き、本体の左に隙間なく付いていた（隣り合いの印 `left`）。
+    Beside,
+    /// 下端に付き、本体から離れていた（隣り合いの印 `none`）。
+    Apart,
+}
+
+/// 離れていた相方の覚えた下端の中央の x。
+const APART_BOTTOM_CENTER_X: i32 = 300;
 
 /// 2 つの席を組む材料（検体の形と、覚えている「バルーンも連携する」）。
 #[derive(Clone, Debug)]
@@ -78,6 +96,7 @@ pub struct Material {
     pub shell_face: Option<(u32, u32)>,
     /// バルーンの面 0（`balloons0.png`）を差し替える大きさ。
     pub balloon_face: Option<(u32, u32)>,
+    pub partner: Partner,
 }
 
 impl Default for Material {
@@ -90,6 +109,7 @@ impl Default for Material {
             balloon_sync: true,
             shell_face: None,
             balloon_face: None,
+            partner: Partner::Free,
         }
     }
 }
@@ -117,9 +137,12 @@ impl Material {
             .expect("言葉のバルーンの descript");
         }
         let shell_master = ghost.join("shell").join("master");
-        let mut descript = fs::read_to_string(shell_master.join("descript.txt")).expect("descript");
-        descript.push_str("kero.seriko.alignmenttodesktop,free\n");
-        fs::write(shell_master.join("descript.txt"), descript).expect("descript");
+        if self.partner == Partner::Free {
+            let mut descript =
+                fs::read_to_string(shell_master.join("descript.txt")).expect("descript");
+            descript.push_str("kero.seriko.alignmenttodesktop,free\n");
+            fs::write(shell_master.join("descript.txt"), descript).expect("descript");
+        }
         if let Some(face) = self.shell_face {
             write_png(&shell_master.join("surface0.png"), face);
         }
@@ -133,7 +156,30 @@ impl Material {
                 y: 0,
             },
         );
-        memory.extend(char_pos_entries(1, FREE_TOP_LEFT));
+        match self.partner {
+            Partner::Free => memory.extend(char_pos_entries(1, FREE_TOP_LEFT)),
+            Partner::Beside => {
+                // 位置は印で詰め直されるので、本体の左の大まかな所でよい。
+                memory.extend(char_pos_entries(
+                    1,
+                    PointPx {
+                        x: BOTTOM_CENTER_X - 400,
+                        y: 0,
+                    },
+                ));
+                memory.push(adjacency_entry(1, AdjacencyMark::Left));
+            }
+            Partner::Apart => {
+                memory.extend(char_pos_entries(
+                    1,
+                    PointPx {
+                        x: APART_BOTTOM_CENTER_X,
+                        y: 0,
+                    },
+                ));
+                memory.push(adjacency_entry(1, AdjacencyMark::Separate));
+            }
+        }
         if zoom != DisplayZoom::FULL {
             memory.push((PersistKey::DisplayZoom, zoom.percent().to_string()));
         }
@@ -196,14 +242,60 @@ pub struct BootedSeat {
     pub presenter: FakeZoomPresenter,
     capped: HashSet<TargetId>,
     dpi_state: Option<SystemState<DpiChangedQuery>>,
+    /// 書きの口の受け口（整合待ちの間に届いた知らせは次の相まで残る）。
+    notices: (Sender<ScalingChange>, Receiver<ScalingChange>),
     pub ghost_root: PathBuf,
     pub balloon_root: PathBuf,
     _root: TempPath,
 }
 
+/// 同じ World に足した 2 つ目の席（窓の一式・偽の表示層・合計の上限の控え）。
+pub struct OtherSeat {
+    pub seat: GhostSeatId,
+    pub windows: GhostWindows,
+    pub presenter: FakeZoomPresenter,
+    capped: HashSet<TargetId>,
+    _root: TempPath,
+}
+
+/// 1 つの席を組んだ結果。
+struct SpawnedSeat {
+    windows: GhostWindows,
+    presenter: FakeZoomPresenter,
+    ghost_root: PathBuf,
+    balloon_root: PathBuf,
+    root: TempPath,
+}
+
 /// `material` を `zoom` で覚えた検体を、主モニタの DPI `dpi` の画面に起動した席。
 pub fn boot(material: &Material, zoom: u16, dpi: u16) -> BootedSeat {
     let _residue = drain_window_pos_commands();
+    let mut world = World::new();
+    world.insert_resource(MonitorSnapshot {
+        work_areas: vec![WA],
+    });
+    let spawned = spawn_seat(&mut world, None, material, zoom, dpi);
+    BootedSeat {
+        world,
+        windows: spawned.windows,
+        presenter: spawned.presenter,
+        capped: HashSet::new(),
+        dpi_state: None,
+        notices: channel(),
+        ghost_root: spawned.ghost_root,
+        balloon_root: spawned.balloon_root,
+        _root: spawned.root,
+    }
+}
+
+/// 起動の準備 → 窓 → 席の状態 → 偽の表示層の順で 1 つの席を組む。`other` は足す席（`None` は最初の席）。
+fn spawn_seat(
+    world: &mut World,
+    other: Option<GhostSeatId>,
+    material: &Material,
+    zoom: u16,
+    dpi: u16,
+) -> SpawnedSeat {
     let root = TempPath::new("display-scaling-boot");
     let zoom = DisplayZoom::new(zoom).expect("25〜400");
     let (ghost_root, balloon_root) = material.build(root.path(), zoom);
@@ -216,31 +308,41 @@ pub fn boot(material: &Material, zoom: u16, dpi: u16) -> BootedSeat {
     );
 
     // 起動の閉包の手前の記憶の戻し（本体の `restore_merged_placements` と同じ順）。
-    let snapshot = MonitorSnapshot {
-        work_areas: vec![WA],
-    };
+    let snapshot = world.resource::<MonitorSnapshot>().clone();
     let entries = load_restored_state(&ghost_root);
     let (merged, clamped) = restore_and_judge(prepared.placements, &entries, &snapshot);
     let merged = apply_balloon_limit(merged, &snapshot);
     let restored_scopes = restored_scope_marks(&entries, &merged);
 
-    let mut world = World::new();
-    world.insert_resource(snapshot);
-    let windows = spawn_first_seat_windows(&mut world, &merged, &prepared.titles);
-    give_fake_handles(&mut world, &windows);
+    let (seat, windows, handle_base) = match other {
+        None => (
+            SEAT,
+            spawn_first_seat_windows(world, &merged, &prepared.titles),
+            0x100,
+        ),
+        Some(seat) => (
+            seat,
+            spawn_ghost_windows(world, seat, &merged, &prepared.titles),
+            0x200,
+        ),
+    };
+    let entities: Vec<Entity> = windows
+        .scopes()
+        .flat_map(|scope| [windows.char_window(scope), windows.balloon_window(scope)])
+        .map(|e| e.expect("窓"))
+        .collect();
+    for (i, &e) in entities.iter().enumerate() {
+        world.entity_mut(e).insert(fake_handle(handle_base + i));
+    }
     // `WindowHandle` の付与の hook が偽 HWND の DPI を遅延で書くので、流してから置く。
     world.flush();
-    for scope in windows.scopes() {
-        for e in [windows.char_window(scope), windows.balloon_window(scope)] {
-            world
-                .entity_mut(e.expect("窓"))
-                .insert(DPI::from_dpi(dpi, dpi));
-        }
+    for &e in &entities {
+        world.entity_mut(e).insert(DPI::from_dpi(dpi, dpi));
     }
     let scaling = prepared.scaling.scaling.clone();
     seed_seat_windows_state(
-        &mut world,
-        SEAT,
+        world,
+        seat,
         SeatWindowsSeed {
             clamped,
             default_basis: prepared.default_basis,
@@ -271,10 +373,10 @@ pub fn boot(material: &Material, zoom: u16, dpi: u16) -> BootedSeat {
         ] {
             let native = world.get::<NativeExtent>(window).expect("採寸の元の大きさ");
             let native = (native.w, native.h);
-            let applied = scale_of(&world, window, author_dpi, zoom);
+            let applied = scale_of(world, window, author_dpi, zoom);
             let shown_size = applied.scaled_extent(native.0, native.1);
             assert_eq!(
-                window_size(&world, window),
+                window_size(world, window),
                 (shown_size.0 as i32, shown_size.1 as i32),
                 "前提: 起動の窓の大きさは採寸 × 描く倍率"
             );
@@ -292,15 +394,12 @@ pub fn boot(material: &Material, zoom: u16, dpi: u16) -> BootedSeat {
             );
         }
     }
-    BootedSeat {
-        world,
+    SpawnedSeat {
         windows,
         presenter,
-        capped: HashSet::new(),
-        dpi_state: None,
         ghost_root,
         balloon_root,
-        _root: root,
+        root,
     }
 }
 
@@ -331,13 +430,12 @@ impl BootedSeat {
 
     /// 書きの口から届いたのと同じ知らせを表示倍率の相へ流す。
     pub fn change(&mut self, changes: &[ScalingChange]) {
-        let (tx, rx) = channel();
         for &change in changes {
-            tx.send(change).expect("受け口は生きている");
+            self.notices.0.send(change).expect("受け口は生きている");
         }
         display_scaling_phase_with(
             &mut self.presenter,
-            &rx,
+            &self.notices.1,
             &mut self.capped,
             SEAT,
             &mut self.world,
@@ -374,15 +472,25 @@ impl BootedSeat {
 
     /// 同じゴーストのシェル `folder` へ差し替える（本番の資産づくりと後始末の世界への効き）。
     pub fn swap_shell(&mut self, folder: &str) {
+        let built = self.build_shell_swap(folder);
+        self.finish_shell_swap(built);
+    }
+
+    /// シェル `folder` の差し替えの資産を本番の資産づくりで組む（裏のスレッドの仕事）。
+    pub fn build_shell_swap(&self, folder: &str) -> SwapBuilt {
         let scopes: Vec<u32> = self.windows.scopes().map(|s| s as u32).collect();
-        let built = build_swap(&SwitchBuildRequest::Shell {
+        build_swap(&SwitchBuildRequest::Shell {
             ghost_root: self.ghost_root.clone(),
             folder: folder.to_string(),
             balloon_dir: self.balloon_root.clone(),
             compose_mode: ComposeMode::U8,
             scopes,
         })
-        .unwrap_or_else(|e| panic!("シェルの資産づくりは通る: {e:?}"));
+        .unwrap_or_else(|e| panic!("シェルの資産づくりは通る: {e:?}"))
+    }
+
+    /// 組んだシェルの差し替えを、表示層の今の表示倍率で世界へ効かせる（後始末）。
+    pub fn finish_shell_swap(&mut self, built: SwapBuilt) {
         let SwapBuilt::Shell {
             source,
             balloon,
@@ -536,26 +644,31 @@ impl BootedSeat {
 
     /// 全スコープの見え方（スコープの昇順）。
     pub fn looks(&self) -> Vec<ScopeLook> {
-        self.windows
-            .scopes()
-            .map(|scope| {
-                let (c, b) = (self.char_window(scope), self.balloon_window(scope));
-                let (cx, cy) = window_pos(&self.world, c);
-                let (bx, by) = window_pos(&self.world, b);
-                ScopeLook {
-                    scope,
-                    char_size: window_size(&self.world, c),
-                    balloon_size: window_size(&self.world, b),
-                    offset: self
-                        .world
-                        .get::<BalloonFollow>(c)
-                        .expect("バルーンの追従")
-                        .offset(),
-                    balloon_from_char: (bx - cx, by - cy),
-                }
-            })
-            .collect()
+        looks_of(&self.world, &self.windows)
     }
+}
+
+/// 窓の一式の全スコープの見え方（スコープの昇順）。
+pub fn looks_of(world: &World, windows: &GhostWindows) -> Vec<ScopeLook> {
+    windows
+        .scopes()
+        .map(|scope| {
+            let c = windows.char_window(scope).expect("キャラクターの窓");
+            let b = windows.balloon_window(scope).expect("バルーンの窓");
+            let (cx, cy) = window_pos(world, c);
+            let (bx, by) = window_pos(world, b);
+            ScopeLook {
+                scope,
+                char_size: window_size(world, c),
+                balloon_size: window_size(world, b),
+                offset: world
+                    .get::<BalloonFollow>(c)
+                    .expect("バルーンの追従")
+                    .offset(),
+                balloon_from_char: (bx - cx, by - cy),
+            }
+        })
+        .collect()
 }
 
 impl Drop for BootedSeat {
