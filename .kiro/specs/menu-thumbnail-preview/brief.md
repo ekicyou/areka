@@ -80,3 +80,10 @@
 - **先に要るもの**: `reactor-popup-menu`（その前に `reactor-foundation`）を足す。
 - **ファイルの重なり**: `reactor-popup-menu`・`reactor-settings-window`・`popup-menu-shell-look`・`tasktray-icon`（`menu/`）と同じウェーブに置かない。
 - **優先度の区分**: A のまま。
+
+## `settings-screen-map` の決まり（申し送り）
+
+正本は `doc/settings-map.md`。
+
+- 「選ぶときに見本の絵を出す」（P09）の置き場所は、見た目 › 右クリックメニュー。値の単位は areka 全体。地図の扱いは「後で持つ」、初めて見える段は 3。
+- 食い違い: この brief は画面の項目を範囲の外に置いている。値と一緒に画面の項目も足すことを推す。足せば扱いは「持つ」になり、段は 2 になる。足すかは、この spec の要件で決める。
