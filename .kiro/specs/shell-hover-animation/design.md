@@ -158,7 +158,9 @@ crates/areka-parsers/src/package/
 - `crates/areka-seriko/src/trigger.rs` — `Armed::origin` に乗った時刻を足す。
 - `crates/areka-seriko/src/looper.rs`・`looper_refresh.rs`・`looper_play.rs`・`looper_calls.rs` — `dressed(binds)` の呼び出しを `SlotGates` へ差し替える（数行ずつ）。子の `looper_hover` の宣言。
 - `crates/areka-seriko/src/looper_bind.rs` — 乗った名前の始め直しを `renew_dressed` と同じ時機に呼ぶ。
-- `crates/areka-seriko/src/parts_drop.rs`・`parts_trigger.rs` — 部品の門 `gate` が `SlotGates` を見る。
+- `crates/areka-seriko/src/parts_drop.rs`・`parts_trigger.rs`・`parts.rs`（444 行）・`parts_refresh.rs`（154・164 行） — 部品の門 `gate` と部品の側の `dressed(binds)` の呼び出しが `SlotGates` を見る。
+- `crates/areka-seriko/src/settle.rs`（40 行） — 書き出しのための落ち着き時刻の計算が `dressed(binds)` を `SlotGates` へ替える。書き出しには乗っている名前が無いので、hover の門は閉じているものとして数える。
+- `crates/areka-emo-present/src/presenter.rs`（101 行の `pub use`） — `ShownSurface` を外へ出す。
 - `crates/areka-seriko/src/actor.rs` — `SerikoMsg::Hover` の腕・振り分けの 1 行・`SerikoSink` の `worn` の欄（`Clone` と組み立てを含む）・子の `actor_hover` の宣言。合わせて 15 行以内に抑える（今 965 行）。
 - `crates/areka-seriko/src/actor_scope.rs` — `send_hover`・`worn_binds`。
 - `crates/areka-seriko/src/actor_shell_arm.rs` — `rebased()` の組を見た目の組に。差し替えの受け口で `table_hover::check_hover_keys` を 1 回呼ぶ。
@@ -186,13 +188,13 @@ crates/areka-parsers/src/package/
 
 ### ウェーブ C43 の表の外に手が届くファイル
 
-ロードマップのウェーブ C43 の表で ① に載っていないもの（ロードマップの表は後で直す。本設計では直さない）:
+ロードマップのウェーブ C43 の表で ① に載っていないもの。ロードマップの表（この spec の触るファイルの欄と、C44・C45 の入る条件）を直すことを、タスクの 1 つに入れる:
 
 | ファイル | 理由 |
 |---|---|
 | `crates/areka-emo-compose/src/plan_extent.rs` | 8.3（決め A7） |
-| `crates/areka-emo-present/src/presenter/{target.rs, show.rs}` | 5.5 の面の替わりを入力へ知らせる印 |
-| `crates/areka-seriko/src/{bind.rs, looper_refresh.rs, looper_play.rs, looper_calls.rs, actor_shell_arm.rs}` と新しい兄弟のファイル | 門の差し替えと hover の鍵の運び |
+| `crates/areka-emo-present/src/{presenter.rs, presenter/target.rs, presenter/show.rs}` | 5.5 の面の替わりを入力へ知らせる印 |
+| `crates/areka-seriko/src/{bind.rs, looper_refresh.rs, looper_play.rs, looper_calls.rs, actor_shell_arm.rs, parts.rs, parts_refresh.rs, settle.rs}` と新しい兄弟のファイル | 門の差し替えと hover の鍵の運び |
 | `crates/areka-runtime/src/shell_carry.rs` | 4.5 の持ち越し |
 | `doc/ukadoc-coverage/ledger/assets.toml`・`report/` | 9.4 |
 
@@ -427,6 +429,7 @@ pub struct ScopeBinds {
 
 ##### Event Contract
 - 書くもの: 窓の entity の `ShownSurface(u32)`（`#[derive(Component, Clone, Copy, PartialEq, Eq)]`・`target.rs` の `NativeExtent` の隣）。
+- 対象: キャラクターの窓だけ。`apply_show` はバルーンの描画先も扱うので、バルーンの窓には書かない。
 - 時機: `apply_show` が `target.current_surface_id` を書く表示成立点で、前の値と違うとき（前が `None` を含む）だけ書く。同じ値なら書かない（`NativeExtent` と同じ書き方）。書いたら `TickWaker::new().wake()` を 1 回呼び、マウスが止まっていても次の刻みが回るようにする。
 - 読むもの: 入力の `char_watch` だけ（`Changed<ShownSurface>`）。表示層は乗っていることを知らない。
 - 窓が無いときは、`NativeExtent` と同じく `error!` を 1 行残して書かない。
@@ -609,6 +612,7 @@ impl LoopRuntime {
 
 ##### Batch / Job Contract
 - Trigger: `AnimationTable::from_world_and_films`（シェルの読み込み）と、seriko がシェルの定義を受けた時（`spawn_seriko` の準備と `actor_shell_arm.rs` の差し替えの受け口）。
+- 照合はシェルの表だけで行う（`from_world` はバルーンのスコープごとにも呼ばれるので、そちらでは照合しない）。
 - 表を作るとき: 全部の面の `collisions` の名前を集め、表に `collision_names: BTreeSet<Box<str>>` として持つ。hover の語の名前がその集まりに無ければ、名前・面・animation の番号を載せた `warn!` を 1 回（6.2）。
 - 読まない形（1.5〜1.7）は今の `warn_refused`（面・animation・元の綴り・理由）へ。新しい 3 つの理由の文言を足す（6.1）。
 - 定義を受けたとき（`check_hover_keys`）: `DefaultBinds` の hover の表の組ごとに、名前が `collision_names` に無ければスコープ・組の番号・名前の `warn!`（6.2）、組 N に当たる `needs_bind` の animation が表のどの面にも無ければスコープ・組の番号の `warn!`（6.3）。
@@ -618,7 +622,7 @@ impl LoopRuntime {
 
 #### WornCarry
 
-- `capture_for_reload` の着せ替えを、`presenter.last_binds(target)` から `SessionHooks::seriko_sink` の `SerikoSink::worn_binds(scope)` に替える。スコープの面がまだ出ていない（`last_binds` が `None`）ときは今と同じく載せない。
+- `capture_for_reload` の着せ替えを、`presenter.last_binds(target)` から `SessionHooks::seriko_sink` の `SerikoSink::worn_binds(scope)` に替える。スコープの面がまだ出ていない（`last_binds` が `None`）ときは今と同じく載せない。`WornBinds` にそのスコープの項目が無い（一度も着せ替えを変えていない）ときは、既定のままとして扱う。
 - 送り手が無いときは `warn!` を 1 行残し、着せ替えを載せず面だけを控える。
 - これで、乗っている最中に読み直しても、hover の鍵で ON にした組は着ているとして持ち越されない（4.5）。
 
@@ -671,7 +675,7 @@ impl LoopRuntime {
 ### Integration Tests（seriko の受け口と再生）
 - `looper_hover_tests.rs`: 乗る→最初のコマ・繰り返し・離れる→同じ回で絵が消える・もう一度乗る→始め直し・1 枚絵が出続ける・乗っていない間は 0 枚（2.1〜2.7）。1 回の形の途中で離れても最後まで・途中で乗り直しても始め直さない・終わった後に乗り直すと再生（3.1〜3.5）。部品の hover（8.2）。
 - `actor_hover_tests.rs`: hover の鍵で見た目の組に入る・離れて戻る・着ている間は変わらない・`\![bind,…,0]` を乗っている間に受けても hover の組が着ている組に混ざらない・bindoption が当たらない・`WornBinds` に hover の組が入らない（4.2〜4.7）。トークの再生中（文字・クリック待ち・選択肢）も同じ・台本の `\s` で面が替わったら前の絵が消え新しい面で始まる（7.1〜7.3・8.1）。
-- `char_watch_anim_tests.rs`: 窓の外へ出る→`None`、止めたまま `ShownSurface` が変わる→最後の位置で解き直して送り、`HoverState.region` は変わらず SHIORI へは何も送らない、`WindowHidden` を足す→`None`、`hold` が掛かっている間も送る、`muted` の席でも送る、2 つの窓が互いに影響しない（5.1〜5.9）。既存の `no_events_without_movement_even_if_region_changes` は変えずに通す。
+- `char_watch_anim_tests.rs`: 窓の外へ出る→`None`、止めたまま `ShownSurface` が変わる→最後の位置で解き直して送り、`HoverState.region` は変わらず SHIORI へは何も送らない、`WindowHidden` を足す→`None`、`hold` が掛かっている間も送る、`muted` の席でも送る、2 つの窓が互いに影響しない（5.1〜5.9）。既存の `no_events_without_movement_even_if_region_changes` は変えずに通す。テストは `char_watch(&mut world)` を直に呼ぶので、`Changed<ShownSurface>`・`Added<WindowHidden>` を確かめる回の間では `world.clear_trackers()` を呼ぶ。
 - `shell_carry` のテスト（既存の兄弟に足す）: 乗っている最中の読み直しで、hover の鍵の組が持ち越されない（4.5）。
 
 ### E2E / 実機（10.2）
