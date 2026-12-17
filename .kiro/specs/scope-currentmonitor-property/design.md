@@ -235,6 +235,7 @@ sequenceDiagram
 - 窓の矩形を 1 回読み、その矩形でモニターの値を 1 回読み、聞かれた部分だけを文字にする。値を控えない（前の読みの値を答えない）。
 - 答えの文字: `Rect`・`Work` は `rect_text`（`左,上,右,下`・`i32` の 10 進・空白なし）。`Primary` は `"1"` か `"0"`。`Bpp` は `u32` の 10 進。
 - 表の読み鍵が毒されていても中身で続ける（`ScopeRectSource` と同じ）。
+- 読めない失敗の記録は、失敗の種類（モニター・色の深さ）ごとに最初の 1 回だけ `warn!`、以後は `debug!`（Error Handling の Monitoring）。
 
 **Dependencies**
 - Inbound: `SylphyaReader` の `PullRegistry` — 名前が解けたら `read` を呼ぶ (P0)
@@ -274,6 +275,8 @@ pub(crate) struct ScopeMonitorSource {
     table: Arc<RwLock<ScopeWindowTable>>,
     read_rect: WindowRectFn,
     read_monitor: MonitorOfRectFn,
+    warned_unreadable: AtomicBool,
+    warned_bpp: AtomicBool,
 }
 
 impl ScopeMonitorSource {
@@ -416,13 +419,14 @@ pub struct ScopeMonitorReadSeam(pub MonitorOfRectFn);
 | 書式の誤り（`scope()`・`scope(x)`） | 値なし | なし（読みの道の既存の `debug!` "dotted resolution not found" が出る） |
 | 負の番号・表に無い番号・印の無い番号（起動の途中を含む） | 値なし | 同上 |
 | 窓の矩形を読めない（窓が壊れた） | 値なし | `debug!`（event `scope_monitor_window_gone`・`scope`）。窓を降ろす途中に普通に起きるので警告にしない（`scope_rect_window_gone` と同じ段） |
-| モニターを選べない・`GetMonitorInfoW` が失敗 | 値なし | `warn!`（event `scope_monitor_unreadable`・`scope`・窓の矩形）。画面の構成が変わる最中のような例外の場合だけに出る |
-| 色の深さを読めない（`bpp` を聞かれたときだけ） | 値なし | `warn!`（event `scope_monitor_bpp_unreadable`・`scope`）。`rect`・`work`・`primary` を聞かれたときは答え、記録しない（答えに使わない値のため） |
+| モニターを選べない・`GetMonitorInfoW` が失敗 | 値なし | 読み手ごとに最初の 1 回は `warn!`、以後は `debug!`（event `scope_monitor_unreadable`・`scope`・窓の矩形）。画面の構成が変わる最中のような例外の場合だけに出る |
+| 色の深さを読めない（`bpp` を聞かれたときだけ） | 値なし | 読み手ごとに最初の 1 回は `warn!`、以後は `debug!`（event `scope_monitor_bpp_unreadable`・`scope`）。`rect`・`work`・`primary` を聞かれたときは答え、記録しない（答えに使わない値のため） |
 | 成功 | 値 | なし（7.7） |
 
 ### Monitoring
 
 - 記録の target は `areka_session` の既存の決まりのまま。`warn!` は `get_log` の履歴にも載る。
+- 読めない失敗の `warn!` は、`ScopeMonitorSource` ごとに 1 回だけ出す（読み手が持つ `AtomicBool` の印・失敗の種類ごとに 1 つ）。以後の同じ失敗は `debug!` で残す。台本が繰り返し読む環境で失敗が続いても、警告が `get_log` の履歴を埋めない（7.7）。印は読み手と一緒に作り直されるので、ゴーストの入れ替え・`reload`・起こし直しの後は、また最初の 1 回が `warn!` になる。
 
 ## Testing Strategy
 
@@ -434,7 +438,7 @@ pub struct ScopeMonitorReadSeam(pub MonitorOfRectFn);
 2. 2 枚にまたがる矩形・どちらにも重ならない矩形の窓について、モニターの読みへ渡った矩形が窓の今の矩形であり、偽の表が返したモニターの値をそのまま答えることを確かめる（5.1・5.2・5.3 の配線。選び方そのものは実機テスト）。
 3. 窓の矩形を動かした後・偽の並びを替えた後（解像度・並び・主の画面・作業領域・色の深さ）の読みが新しい値を答え、1 回の読みで窓の矩形とモニターをそれぞれ 1 回だけ読む（2.3・5.3〜5.6）。
 4. スコープ 0・1・2 が同じ形で答え、負の番号・表に無い番号・印の無い番号・`scope(00)`（前ゼロ）・`scope()`・`scope(x)` が要件どおりに答え、窓の無い場合に OS（偽）を呼ばない（1.5・6.1・6.2・6.4・6.5）。
-5. 窓の印が外れた後・偽の窓の矩形が読めない（壊れた）とき値なしで `debug!` だけ、モニターが読めないとき値なしで `warn!` 1 件、色の深さだけ読めないとき `bpp` が値なしで `warn!` 1 件・ほかの 3 つは値を答える（4.2・6.3・7.7）。
+5. 窓の印が外れた後・偽の窓の矩形が読めない（壊れた）とき値なしで `debug!` だけ、モニターが読めないとき値なしで、同じ失敗を 3 回読んで `warn!` 1 件と `debug!` 2 件、色の深さだけ読めないとき `bpp` が値なしで同じく `warn!` 1 件と `debug!` 2 件・ほかの 3 つは値を答える。読み手を作り直すと、また最初の 1 回が `warn!` になる（4.2・6.3・7.7）。
 6. 本物の `os_monitor_of_rect` は、答えが値か値なしかにかかわらず、呼んだスレッドの DPI の扱いを呼ぶ前と同じに戻す（常時のテスト・実の窓は作らない・答えの中身は見ない＝モニターの数に左右されない）。
 
 ### Integration Tests
@@ -467,7 +471,7 @@ pub struct ScopeMonitorReadSeam(pub MonitorOfRectFn);
 ## Open Questions / Risks
 
 - **決めた（モニターの選び方の持ち主と要件 8.1）**: 選び方は OS（`MonitorFromRect`）に任せる。決定論のテストは配線（窓の今の矩形が渡り、返った値をそのまま答える）を確かめ、選び方そのものは `#[ignore]` の実機テスト（2 枚以上の机でまたがる矩形・遠く離れた矩形）と、この機械で測った OS の答え（`research.md` 9.2）で確かめる。要件 8.1・8.4 の文もこれに合わせた。純粋な選び方の関数を本番に持つ案は、同点と距離の測り方が OS とずれる危険があるので採らない。
-- **OPEN QUESTION 2（色の深さを読めないときの記録の段）**: `bpp` を聞かれて読めないたびに `warn!` を 1 件出す前提で書いた。台本が繰り返し読む環境で `EnumDisplaySettingsW` が失敗し続けると記録が増える。最初の 1 回だけ `warn!`・以後 `debug!` にする案もある。
+- **決めた（読めない失敗の記録の段・設計ディスカッション 2026-12-18）**: モニター・色の深さを読めない失敗は、読み手ごと・失敗の種類ごとに最初の 1 回だけ `warn!`、以後は `debug!`。実行系を作り直したらまた 1 回 `warn!`。
 - **決めた（C43 の一覧に無いファイル）**: `ghost_session_scope_rect.rs`（呼び出し 1 行と表の中身の `pub(crate)`）・兄弟のテストのファイル・網羅台帳の報告 2 本（機械で作り直す）を触る。C43 のほかの spec はこれらのコードのファイルを触らない。文書の食い違いの解き方は Integration & Validation Hooks の「着地の前の食い違いの解き方」。
 - Risk: 最小化された窓は `-32000` 付近の矩形からモニターを選ぶ（`scope.rect` と食い違わないので要件には反しない）。
-- Risk: 画面の構成が変わる最中は `GetMonitorInfoW` が失敗しうる。値なし＋`warn!` 1 件で、次の読みで新しい値を答える。
+- Risk: 画面の構成が変わる最中は `GetMonitorInfoW` が失敗しうる。値なし（読み手の最初の 1 回は `warn!`・以後 `debug!`）で、次の読みで新しい値を答える。
