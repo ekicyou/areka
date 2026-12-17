@@ -154,7 +154,7 @@ crates/areka-runtime/src/
 └── move_cue_place_osuwari_tests.rs          # 新: \![move] の動かせない向き・比率
 ```
 
-テストの置き方は `follow/` の今の決まり（`follow.rs` が `#[path = "follow_<名前>_tests.rs"]` で宣言する）に合わせる。
+テストの置き方は `follow/` の今の決まり（`follow.rs` が `#[path = "follow_<名前>_tests.rs"]` で宣言する）に合わせる。`areka-runtime` の 2 本は、`frame.rs` と `lib.rs` を触らないため、`frame/work_area_sync.rs` と `move_cue_place.rs` の中で `#[cfg(test)] #[path = "…"] mod …;` として宣言する。
 
 ### Modified Files
 
@@ -634,14 +634,14 @@ pub fn is_sticky_child(world: &World, seat: GhostSeatId, scope: u32) -> bool;
 
 - **ScriptAlignment**（1.1〜1.6, 10.1）: `AlignmentWord::Osuwari { spec, notes }`。`apply_script_alignment` の網羅の `match word`: `Osuwari` は `begin_osuwari(by_script = true)`、`Anchor(a)` と `Unknown` は今の窓がお座りなら `end_osuwari` の後に今までどおり、`Default` は descript が `Osuwari` なら `descript_osuwari_spec` で `begin_osuwari(by_script = false)`、そうでなければ `end_osuwari`。行が増えるので、お座りのテストは `script_alignment_osuwari_tests.rs` に置く。
 - **Reseed**（1.7, 2.3）: `replace_anchor` は、今の窓が台本のお座り（`Anchored == Osuwari` かつ `by_script`）なら止めて新しい descript に従う。台本の `top`・`bottom`・`left`・`right`・`free` は今までどおり残す。新しい descript が `Osuwari` なら `parse_descript_osuwari` の結果で `begin_osuwari(by_script = false)`（読めない項目はこのとき記録する）。
-- **記憶の門**（9.1〜9.5, 7.10）: `on_char_drag_end` はドラッグした窓が `Osuwari` なら自分の束を作らず、組の相手の束だけを書く。`finish_char_drag` はお座りの相手を束から外し、ドラッグの終わりに `resit_osuwari(.., clear_ratio = false, ..)` で座り直させる（子は 10.2 で付いて動く）。`persist_unremembered_char_positions` はお座りのスコープを飛ばす。`reset_window_positions` はお座りの窓を並べ直しの位置へ書かず、`resit_osuwari(.., clear_ratio = true, ..)`（要件 7.10）にし、記憶にも書かない。どれも記憶を消さない（要件 9.2）。
+- **記憶の門**（9.1〜9.5, 7.10）: `on_char_drag_end` はドラッグした窓が（ドラッグの始めの向き `drag_anchor` でなく、ドラッグの終わりの今の `Anchored` で見て）`Osuwari` なら自分の束を作らず、組の相手の束だけを書く。`finish_char_drag` はお座りの相手を束から外し、ドラッグの終わりに `resit_osuwari(.., clear_ratio = false, ..)` で座り直させる（子は 10.2 で付いて動く）。`persist_unremembered_char_positions` はお座りのスコープを飛ばす。`reset_window_positions` はお座りの窓を並べ直しの位置へ書かず、`resit_osuwari(.., clear_ratio = true, ..)`（要件 7.10）にし、記憶にも書かない。どれも記憶を消さない（要件 9.2）。
 - **起動**（9.3, 9.5）: 記憶の合流（`project_restore_parts`）はお座りのスコープで記憶の位置を寄せずに残し、`begin_descript_osuwari` がその位置のモニタを基準のモニタにして座らせる。記憶が無ければ resolver の仮の位置（主モニタ）から選ぶ。台本のお座りは部品ごと保存しないので次の起動へ残らない（要件 9.4）。
 - **MonitorDpiEntry**（6.10, 6.11）: `handle`・`is_primary` を足し、`MonitorDpiTable::from_monitors` が `Monitor` から写す。`same_monitors` の比べる成分にも入れる（同じ値でモニタが入れ替わった構成の変化も見落とさない）。
 
 ### runtime
 
 - **WorkAreaSync**（8.3, 11.1, 11.2）: `resnap_for_work_area_change` の対象の選び方を `match anchor` にする。`Top`・`Bottom`・`Left`・`Right` は差し替え前後の作業領域で `project_anchor` を 1 度ずつ通し、結果が変わる窓を対象にする（射影は 4 つの辺をすでに扱う）。`Free` は飛ばす。`Osuwari` は、モニタの全体の矩形だけが変わる場合（`--area=desktop` の解像度の変更）と、控えたモニタが無くなる場合（要件 6.11）を差分から見分けず、いつも対象にする。書き込みは `resize_window_to` のべき等の書き飛ばしが止める（要件 8.5）。整合待ちの札 `DpiSyncHold` の見送りは今までどおり当てる。関数の説明の「下端吸着だけ」を改める。
-- **MoveCuePlace**（7.4, 7.9）: 移動先の `project_anchor` を `place_anchored(.., PlaceCause::Script)` に置き換える。お座りの窓は、動かせない向きを同じ呼び出しで座る位置へ戻し、動かせる向きは範囲へ収めて比率を覚える。組の相手は今までどおり実際に動いた量で連れ動く。
+- **MoveCuePlace**（7.4, 7.9）: 移動先の `project_anchor` を `place_anchored(.., PlaceCause::Script)` に置き換える。お座りの窓は、動かせない向きを同じ呼び出しで座る位置へ戻し、動かせる向きは範囲へ収めて比率を覚える。比率と `last_placed` の書き換えは `move_window_to` の書き込みが通った後に行い、書き込みが断られたら前の値のまま残す（書かなかった位置の比率を残さない）。組の相手は今までどおり実際に動いた量で連れ動く。
 
 ### Docs
 
