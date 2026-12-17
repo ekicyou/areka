@@ -138,3 +138,39 @@ A4・A5・A6・A8・A9 と食い違う事実は見つからなかった（A6 は
 
 - 要件の討議（`kiro-requirements-discussion`）で 6 節の議題と 7 節の食い違いを諮る。
 - 要件が固まったら `/kiro-design shell-hover-animation` で設計に進む。
+
+## 10. 設計の段の調べ（2026-12-18・`/kiro-design`）
+
+- 発見の種類: 軽い発見（既存の仕組みの拡張）。外の依存は足さないので、外の調べは無し。コードの調べは下請け 2 本（入力の見張りと面の替わり・seriko の着せ替えの読み手と再生）で行い、要約だけを受けた。
+- 使ったスキル: `kiro-spec-design`（設計の決まり・発見・まとめ・関門）、`japanese-writing`（設計の文書の書き方。「正本」「導出」などを使わない・抽象語を使わない）。
+
+### 10.1 調べで分かったこと
+
+- **`current_binds` の読み手**: 本番のコードで 21 か所（`slot_binds` 経由を含め 27）、残り 42 か所はテスト。見た目に効くのは `Show` を組む 4 か所・再生の門（`looper.rs`・`looper_refresh.rs`）・`looper_bind.rs` の始め直しの印・部品。着ている組として読むのは `apply_bind`・`apply_bind_exclusive`・`commit_bind` の等価の確かめと `removed`・`bind.rs` の切り替えの形（480 行）だけ。`current_binds` を見た目の組にして、着ている組の読み手 5 か所を `worn_binds` に替えれば、再生と部品の読み手は変えずに済む。
+- **持ち越し**: `capture_for_reload` は表示層の `last_binds` を控え、`decide_binds` が既定との差を `\![bind,…,1|0]` で送り直す。見た目の組を `Show` に載せると hover の組が着ている組として持ち越される。seriko の中の着ている組を同期で問う口は無い。`SerikoSink` の `facts`（`Arc<RwLock<…>>`）が共有の置き場の前例になる。
+- **面の替わり**: 表示層の `apply_show`（`Update` の段・取り出しの相）が `current_surface_id` を書くが、入力へ知らせる仕組み（イベント・変化の検出）は無い。当たりの α は描き終えた絵から読むので、面の確立と同じ刻みでは解けず、次の刻みの `Input` の段が最も早い。窓は読み直し・交代で作り直される（`shell_carry.rs` の冒頭の説明）ので、入力の控えは窓と一緒に消える。
+- **門**: `hold::is_held()` と `muted` は `send_mouse` の中だけで効く。`char_watch` はメニューの間も回る（`menu/trigger.rs` の説明）。`WindowHidden` は `char_watch` が見ていない。
+- **再生**: `bind+always` は `\![bind]` の時刻から始まり、着せ替えが外れると `advance_top_plays` の `undressed` が同じ回で絵を外す。`bind+runonce` は `renew_dressed` が `fired` を捨てて着るたびに再生する。hover の 2 つの形はこの 2 つの道に「名前」の門を足すだけで組める。
+- **送り口の型**: 入力は `dola` を普通の依存に持たないので、`send_hover` はスコープを `u32` で受け、seriko が `ActorKey` を作る。`FrameTime` の値は型の名前を書かずに渡せる。
+
+### 10.2 まとめ（一般化・作るか採るか・削る）
+
+- **一般化**: 「着せ替えが成り立つ間だけ動く」と「乗っている間だけ動く」は同じ問題で、門の材料が違うだけ。`dressed(binds)` を `SlotGates`（着せ替えと名前）の `may_start`／`may_continue` に広げ、`LoopTrigger` に腕を足さない（`Copy` を保つ・議題 7 の答え）。ループの形は `Always`、1 回の形は `Runonce` の道をそのまま使う（議題 4・10 の答え）。
+- **作るか採るか**: 外のライブラリは使わない。面の替わりの知らせは bevy の変化の検出（`Changed`）を使い、独自の知らせの列を作らない。
+- **削る**: 入力の新しいファイル（`lib.rs` の `mod` の行が要る）を作らず、純関数は `hover_region.rs`、結線は `char_watch.rs` に置く。窓が再び見えたときの見直しは要件に無いので作らない。
+
+### 10.3 設計の決め
+
+| 議題（6 節） | 決め | 退けた案 |
+|---|---|---|
+| 2 見直しの口 | 表示層が面の番号が替わったときだけ `ShownSurface` を書き、次の刻みを起こす。入力は `Changed<ShownSurface>` で知り、最後の位置で解き直す。seriko は名前を持ち越して新しい面ですぐ始め、解き直しで直す | 入力が毎刻み `current_surface_id` を比べる（変わった時点が分かるのに比べ続ける）。seriko が名前を捨てて解き直しを待つ（同じ配置の面で絵が一瞬消える） |
+| 3 見た目の組 | ⑴ seriko の中で分け、`Show` には見た目の組。持ち越しは `SerikoSink` の着ている組の写し（`WornBinds`）から取る | ⑵ `Show` に 2 つの組（表示層・`adapter.rs`・多くのテストを触る）。⑶ 純 `bind` をコマとして置く（bind の組み合わせと部品の門に効かない） |
+| 4 ループの時計 | `LoopTrigger::Always` の時計を使い、`is_always()` は偽のまま。始まりは乗った時刻。`stopped_always` は乗るたびに捨てる | `runonce` を終わりで始め直す（`-1`・`stop` の決まりが単独の `always` と食い違う） |
+| 7 名前の持ち方 | `LoopAnimation::hover: Option<Box<str>>` | `LoopTrigger` に番号で持つ（表の番号の表が別に要る） |
+| 8 窓が隠れたとき | `Added<WindowHidden>` を入力が見て、アニメーション向けの名前だけを `None` にする。SHIORI 向けの控えは変えない | OS の `WM_MOUSELEAVE` に任せる（出るか確かめていない） |
+| 10 組み合わせ | `Interval::Hover(Box<HoverInterval>)` の別の腕。理由は `CombinationFault` に 3 つ足す | `CombinedInterval` に名前の欄（`once` の意味が `once_first` と違う） |
+
+### 10.4 残る確かめ（設計の討議へ）
+
+- 面の替わりの知らせを表示層に書かせるか（`areka-emo-present` を触る）・名前を持ち越すか捨てるか・着ている組の写しの置き場・メニューの間の離れ・窓が再び見えたとき。どれも `design.md` の Open Questions に推す案と一緒に書いた。
+- ロードマップのウェーブ C43 の表の ① に、`plan_extent.rs`・`areka-emo-present/src/presenter/{target.rs, show.rs}`・seriko の `bind.rs`・`looper_refresh.rs`・`looper_play.rs`・`looper_calls.rs`・`actor_shell_arm.rs`・新しい兄弟のファイル・`shell_carry.rs`・網羅台帳を足す（ほかの 5 本との重なりは 0）。
