@@ -286,3 +286,4 @@
 - 6.2: 6.3 は実機の走りを 1 本ずつ絞って回す（全部を 1 回の cargo で回すと 10 分を越えうる）。`unmeasured(...)` は走りを落とさないので、通ったかでなく `target\reactor-tray\*.txt` の答えを読む
 - 6.3: 実機の走りで emily4 の初回の挨拶は約 45 秒続く＝その間の `\-` は断られるので `boot_talk_ended` を待ってから次の段へ。メニューの位置は `reactor_part_opened` の矩形（WinUI が置き直す前）でなく落ち着いた後の窓と写しの本体で判定する。切り替えの写しの間（`SHOT_GAP` 500 ms）は直した後に机で回していない＝最終検証の走りで確かめる。1 回目の `icons` で前面に出た `#32770` のダイアログの出どころは不明（2 回目以降は出ていない）
 - 6.4: 拡大率の変化では `TaskbarCreated` も `WM_DPICHANGED` も届かず、届いたのは `WM_SETTINGCHANGE`（当て直しのきっかけ）と `WM_DISPLAYCHANGE`。その時点で `Shell_TrayWnd` の窓の DPI はまだ古いので、寸法はタスクバーの載るモニターの DPI（`GetDpiForMonitor`）から読む＝設計を直した。完了の文書の段で Monitoring に `tray_rescale_skipped`（debug）と why の 3 語を足す。`tray_restart.rs` の 2 本は `#[ignore]`（エクスプローラーを止める・人が拡大率を替える）＝全体テストでは回らない
+- 完了時の棚卸: その場で解決 0 件（最終検証の文書の古さ 3 件は検証の中で直した）。申し送り 2 件（`tasktray-icon-animation`・`tasktray-ghost-icon` の brief へ）。起票 0 件。6.3 の 1 回目に前面に出た `#32770` のダイアログは 2〜4 回目に再現せず、areka の不具合の証拠が無いので起票しない
