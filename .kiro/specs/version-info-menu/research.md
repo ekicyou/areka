@@ -200,64 +200,77 @@
 
 ## 10. 要件の討議から設計へ申し送る事
 
-- **窓の作り方（6 章の 1）は設計で決める**。ただし要件 7.2（開けなくても記録を残して areka を動かし続ける）は変えない。areka の決まり（panic は致命のときだけ・失敗は `error!` と `Err`）により、情報の窓を開けないだけでプロセスを止めることは許されない。案 A を採るなら、上流の `unwrap` に届く前に失敗を確かめて `Err` で返す手当てを設計で示す。示せなければ案 B か案 C にする。
+- **窓の作り方（6 章の 1）は設計で決める**。ただし要件 7.2（開けなくても記録を残して areka を動かし続ける）は変えない。areka の決まり（panic は致命のときだけ・失敗は `error!` と `Err`）により、情報の窓を開けないだけでプロセスを止めることは許されない。案 A を採るなら、上流の `unwrap` に届く前に失敗を確かめて `Err` で返す手当てを設計で示す。示せなければ案 B か案 C にする。（2026-12-18 の開発者の裁定で、窓は上流の口で作ると決まった。11.1 を見る）
 - **メニューの最前面の巻き込み**（3.3）は要件 5.10 にした。メニューの窓の見分け方は設計で決める。
 - **窓が閉じた知らせを呼び手へ返すか**（6 章の 12）は今の要件に無い。`Notice` に腕を足すかは、`reactor-settings-window` の要るものと合わせて設計で決める（先回りして作らない）。
 - 8 章の調べ（大きな文章の速さ・前面の制限・`ScrollViewer` へのキー・二つの XAML の窓の同居・実機の確かめの入口）は設計の段で測る。
 
-## 11. 設計の段の調べと決め（2026-12-18）
+## 11. 設計の段の調べと決め（2026-12-18・作り直し）
 
-> 調べの型: light（既存の仕組みの延長）。新しい外部クレートは無く、上流 `windows-reactor` 0.101.0 のソースと今のコードを読んだ。使ったスキル: `kiro-spec-design`（手順と規則）・`japanese-writing`（文の書き方）。記憶の索引 `areka-architecture-decisions-index` と、そこから引いた `windows-reactor-go-from-v040`・`menu-overhaul-after-windows-reactor`・`areka-log-first-no-silent-failure`・`external-crates-as-is-no-fork-patch`・`check-upstream-way-then-pick-lightweight`・`areka-concurrency-model` を読んだ。
+> 調べの型: light（既存の仕組みの延長）。新しい外部クレートは無く、上流 `windows-reactor` 0.101.0 のソース（cargo の registry の `windows-reactor-0.101.0/`）と今のコードを読んだ。使ったスキル: `kiro-spec-design`（手順と規則）・`japanese-writing`（文の書き方）。記憶の索引 `areka-architecture-decisions-index` と `windows-reactor-upstream-api-mandatory` を読んだ。
 
-### 11.1 上流の窓の口は panic を前もって避けられない
-- 読んだ所: `windows-reactor-0.101.0/src/native/app/application.rs` の `drain`（`open_component_window(..).unwrap()`・`window.restore_and_activate().unwrap()`・宣言の無い鍵の `assert!`）と `native/app/mod.rs` の `open_component_window`。
-- 失敗するのは `create_window_with_policy`（WinUI の `Window` を作る）・`set_closed`・`apply_component_window_publication`・`activate` の COM の呼び出しで、どれも呼んで初めて分かる。呼ぶ前に確かめる手段は無く、失敗は `drain`（`DispatcherQueue` の呼び戻し）の中の panic になりプロセスが止まる。
-- 結論: 案 A（上流の `ApplicationView::window`）と案 C（窓の管理を上流に任せる）は要件 7.2 を守れないので採らない。
+### 11.1 開発者の裁定
+- 2026-12-18、開発者は前の設計（上流の窓の口が窓を作る失敗を `unwrap` で panic にする点を理由に、自前の束縛で `Microsoft.UI.Xaml.Window` を組む案）を退けた（「設計からやり直せ。windows-reactorの利用は絶対」）。
+- 同じ日に足された裁定: 設定の窓などの画面は `windows-reactor` が在るから作ると決めた。理由なく `windows-reactor` を外さない。保守の手間を下げるため、`windows-reactor` の作法に合わせて書く。
+- この設計は、窓・中身・開く・前へ出す・閉じるをすべて上流の宣言の形で作る。上流の失敗の扱いが要件と合わない所は、自前の束縛へ逃げず、上流に頼る所として扱い、要件の文を直す案を議題にする（OPEN QUESTION）。
 
-### 11.2 自前の束縛で WinUI の `Window` を作る（案 B の軽い形）
-- 上流自身は `native::Window`（WinUI の `Microsoft.UI.Xaml.Window`）を同じ reactor のスレッドで作っている。areka も同じ型を自前の束縛で作れば、題・タスクバーのボタン・Alt＋Tab・大きさの変更・DPI・閉じるボタン・Alt＋F4・`WM_CLOSE` で窓だけ閉じる、が WinUI の既定で揃う。Win32 の窓＋`DesktopWindowXamlSource`（土台の窓の作り）で組むより作る物が少ない。
-- 窓の取っ手は `IWindowNative::get_WindowHandle` で取る。`IWindowNative` は写してある `crates/tool-bindings/winmd/winui/extras.winmd` に在る（上流の束縛も同じ所から作っている）。
-- 前へ出す手順は上流の `restore_and_activate`（`IsIconic` なら `ShowWindow(SW_RESTORE)`、続けて `Activate`）と同じ呼び出しにする。
-- 上流は起動で `SetDispatcherShutdownMode(OnExplicitShutdown)` を呼ぶ（`native/app/mod.rs` 658 行あたり）。最後の `Window` を閉じてもループは終わらない。これに頼るので、`tech.md` の「上流に頼る所」へ足す。
-- 自前の `Window` は上流の窓の表に入らない。上流の「窓もアイコンも無ければ終わる」判定は、areka が毎回宣言するアイコンで止まらない。
+### 11.2 上流の口で読んだこと
+- `src/application.rs`: `ApplicationView::window::<C>(key, input)` は開き直せる窓の宣言で、宣言だけでは開かない。開いている窓には入力の更新が届き、閉じると部品の状態は捨てられる。`ApplicationContext::show_window(key)` は「重ねて作らずに開く・戻す・前へ出す」。`exit()` は窓・メニュー・アイコンを閉じる。
+- `src/native/app/application.rs` の `drain`: `update` の後に `render`（`view` を呼んで宣言を合わせる）、その後で `show_window` を処理する。宣言の無い鍵は `assert!`。窓が無ければ `open_component_window(..).unwrap()`、開いていれば `restore_and_activate().unwrap()`。アイコンも窓も無く仕事も無いときに終わる。
+- `src/native/app/mod.rs`: XAML の `Application` に `DispatcherShutdownMode::OnExplicitShutdown` を立てる。`close_component_window` は窓を落とす。`drain_window_requests` は `Close`・`Operation`（`run_window`）などを処理し、失敗は `unwrap`。窓の仕事の受け口は `LiveApplication::new` で有効になり、部品の `create` から `run_window` を頼める。
+- `src/component/context.rs`: `ComponentContext::{close_window, activate_window, run_window}`・`ViewContext::{window_frame, window_title, window_visuals, on_color_scheme}`。`window_frame` は題を 1 度だけ宣言し、WinUI の `TitleBar` と `Border` を `Grid` に並べる。
+- `src/native/winui/window/mod.rs`: 窓の下地は `Border` に `ThemeResource SystemControlBackgroundAltHighBrush` の `Style` を当て、`WindowTheme` を題の帯（`PreferredTheme`）と下地の `RequestedTheme` に写す。既定は `WindowTheme::System`。注釈「The opaque XAML island follows the app theme, not the requested window theme」。
+- `src/generated_declarations.rs`・`src/declaration.rs`: `TextBlock`（`is_text_selection_enabled`・`text_wrapping`）・`TextBox`（`is_read_only`・`accepts_return`）・`ScrollViewer`・`Button`（`on_click`）・`Border`（`is_tab_stop`・`on_preview_key_down`・`element_ref`）・`Grid`・`StackPanel`・`Expander`・`VirtualKey::ESCAPE`。`TextBlock` と `ScrollViewer` は `element_ref` を持たないので、焦点は `Border` か `TextBox` に置く。
+- クリップボードの口は上流の公開の型に無い（`DataPackage` は非公開の束縛の中でドラッグとドロップにだけ使う）。窓を見分ける口も無く、生の取っ手は `run_window` → `WindowHandle::as_raw` だけで取れる。
+- `Cargo.toml` に features の指定は無い（変えるものが無い）。
 
 ### 11.3 決めたこと
-- **窓の作り方**: 自前の束縛の WinUI `Window`（11.2）。`windows_reactor` の綴りは `app.rs` の外に出ない。
-- **口の形**: `Foundation::show_text_window(TextWindowDescription)`。結果を返さない・`send_if_open` に乗る（起動中は溜まる＝要件 7.5）・帳簿は変えない。窓は reactor 全体で 1 つで、開いていれば戻して前へ出す。
-- **`Notice` の腕は足さない**: 今の要件に呼び手が窓の在否を知る必要は無い。`reactor-settings-window` が要るなら、そのときに足す。
-- **メニューの最前面の巻き込み**（要件 5.10）: `thread_popups` が文章の窓の取っ手を除く。分かれ道の判定は取っ手で行う（クラス名は WinUI の版で変わりうるので使わない）。`hold_foreground` の「reactor のスレッドの窓なら控えない」からも文章の窓を除く。
+- **窓の作り方**: `ReactorApp` が記述を `Option<Rc<TextWindowDescription>>` で持ち、在るときだけ `view` で窓を宣言し、`update` で `show_window` を呼ぶ。中身は `reactor_thread/text_window.rs` の `Component`（`TextWindow`）。
+- **上流を綴れるファイル**: `app.rs` と `text_window.rs` の 2 つを名前で挙げる表に広げる（番人のテスト・`tech.md`・`structure.md`）。`app.rs` に部品を入れる案は、後の窓のたびに `app.rs` が太るので採らない（OPEN QUESTION）。
+- **口の形**: `Foundation::show_text_window(TextWindowDescription)`。結果を返さない・`send_if_open` に乗る（起動中は溜まる＝要件 7.5）・帳簿は変えない。`run_job` は `app::show_text_window` を呼び、`LocalSender` で `Message::ShowTextWindow` を送る。
+- **閉じる**: 閉じるボタン・Alt＋F4・この窓だけへの `WM_CLOSE` は上流の WinUI の `Window` の既定。Esc は根の `Border` の `on_preview_key_down` → `Message::Close` → `close_window()`。areka の終わりは今の `context.exit()`。`Stage` に窓を足さない。
+- **記録**: 開いた（`run_window` の取っ手が届いた時）・前へ出した（`ReactorApp::update` で窓が開いているとき）・閉じた（`TextWindow` の `Drop`）。
+- **メニューの最前面の巻き込み**（要件 5.10）: `run_window` で受けた取っ手を thread_local に控え、`thread_popups` と前面の控えの判定から外す。クラス名は使わない。
+- **クリップボード**: 自前の束縛に WinRT の `DataPackage`・`Clipboard` を足す（WinUI の部品ではない）。`OpenClipboard` などの `unsafe` は書かない（OPEN QUESTION）。
+- **色**: 上流の既定（`WindowTheme::System`）のまま。動いている途中で Windows の色を切り替えた後の窓の色は早い測りで見て、合わなければ上流の `window_visuals(WindowVisuals::new().theme(..))` を使う（OPEN QUESTION）。
+- **`Notice` の腕は足さない**: 今の要件に呼び手が窓の在否を知る必要は無い。
 - **分かれ道**（要件 7.1・7.5〜7.7）: 選んだ時点の `FoundationState` を純粋な関数 `decide` で `Show`・`Guide`・`Skip` に写す。`runtime_guide::guide_action` の中身を `open_guide` に切り出して呼ぶ。
-- **枠の名前**: `Frame::Readme` を `Frame::Info` に替える。中身が「情報」になった名前を古いまま残さない。テスト 19 個の名前を置き換える（うち 1 つは `crates/areka/src/reactor/icon_actions_tests.rs` の 1 行）。
-- **子の項目名**: `FRAME_CAPTIONS` は枠ごとの表なので、子の 2 つは `INFO_CHILD_CAPTIONS` に置き、許可表に在ることを兄弟テストで確かめる。
-- **全文**: 根の `THIRD-PARTY-NOTICES.md` を `include_str!` で埋め込む。根のファイルは zip のファイルの上位集合（4 章）で、要件 4.5 をそのまま満たす。`tools/` は変えない。
-- **実機の確かめの入口**: 今の `AREKA_REACTOR_TRIAL` に筋書き `info` を足す（`reactor/env.rs`・`trial.rs` の既存のファイルだけを直し、`reactor/` に新しいファイルを置かない）。
+- **枠の名前**: `Frame::Readme` を `Frame::Info` に替える。テスト 19 個の名前を置き換える（うち 1 つは `crates/areka/src/reactor/icon_actions_tests.rs` の 1 行）。
+- **子の項目名**: `INFO_CHILD_CAPTIONS` に置き、許可表に在ることを兄弟テストで確かめる。
+- **全文**: 根の `THIRD-PARTY-NOTICES.md` を `include_str!` で埋め込む。`tools/` は変えない。
+- **実機の確かめの入口**: 今の `AREKA_REACTOR_TRIAL` に筋書き `info` を足す（`reactor/env.rs`・`trial.rs` の既存のファイルだけを直す）。
 
 ## 12. 合成（synthesis）
 
-- **一般化**: 「バージョン情報の窓」ではなく「題・上の文章・写すボタン・下の文章」を描く文章の窓として口を作る。`readme-viewer`・`backlog-viewer` も文章を見せる窓なので、この口か、その延長に乗れる。ただし窓の鍵・複数の窓・値を返す道は作らない（今の要件に無い）。
-- **作るか採るか**: 窓の管理は上流の口を採りたいが、失敗が panic になる（11.1）。WinUI の `Window` という同じ部品を自前の束縛で採り、作る量を Win32 の窓を組むより減らした。クリップボードは WinRT の `Clipboard`（既定のメタデータ）を採り、`OpenClipboard` などの `unsafe` を書かない。
+- **一般化**: 「バージョン情報の窓」ではなく「題・上の文章・写すボタン・下の文章」を描く文章の窓として口を作る。`readme-viewer`・`backlog-viewer` も文章を見せる窓なので、この口か、その延長に乗れる。窓ごとに `Component` のファイルを 1 つ置き、`ReactorApp` が宣言する形は、設定の窓も同じに使える。窓の鍵の仕組み・値を返す道は作らない（今の要件に無い）。
+- **作るか採るか**: 窓・部品・開く・前へ出す・閉じる・題の帯・色は上流を採る（裁定）。上流に無いクリップボードと窓の見分けだけを areka の側で足し、どちらも最小にした。
 - **簡素化**:
-  - 本文は `String` 1 つにした。見出しごとの塊（要件 6.5）は実機の測りで要ると分かったときだけ、`Vec<TextSection>` と `Expander` を足す。
+  - `Stage` と畳む順は変えない（窓は上流が閉じる）。帳簿も変えない。
+  - 本文は `String` 1 つ。見出しごとの塊（要件 6.5）は早い測りで要ると分かったときだけ、`Vec<TextSection>` と上流の `Expander` を足す。
   - 写すボタンは `Option` にしない（使い手は 1 つ）。
-  - 窓の大きさ・位置・アイコンは OS の既定のまま。覚えない。
-  - 帳簿（`ledger.rs`）は変えない。文章の窓は結果を返さないので、帳簿の「ちょうど 1 回答える」に入れる理由が無い。
-  - `version_info.rs` は文字列だけを組む純粋な関数にし、窓の口と分けた（テストで固定しやすい）。
+  - 窓の大きさ・位置・アイコン・色は上流と OS の既定のまま。覚えない。
+  - `version_info.rs` は文字列だけを組む純粋な関数にし、窓の口と分けた。
 
 ## 13. 危うさと手当て
 
-- 約 167KB・4,253 行を 1 つの `TextBlock` に入れたときの開く時間・描かれ方・スクロール → 実機の測りで決め、超えれば塊に分ける形へ切り替える（要件 6.5）。
-- 選べる `TextBlock` に焦点があるとき、矢印・Page Up／Page Down・Home／End が `ScrollViewer` に届くか → 開いたときに本文へ焦点を置き、実機で確かめる。届かなければ読むだけの `TextBox` を候補にする（速さの測り直しが要る）。
-- 主スレッドのメニューの結果から reactor のスレッドの窓を前へ出せるか（前面の制限） → `reactor_text_window_raised` の `foreground_taken` で記録し、実機で確かめる。
-- WinUI の `Window` と土台の `DesktopWindowXamlSource` を同じスレッドに並べる → 上流が同じ並べ方をしているので動く見込み。実機の試験 2 本で確かめる。
-- `Closed` の受け手の中で受け手の取り消しを落とすと、走っている受け手が外れる → 閉じた印だけを立て、控えは次の `show` か畳むときに落とす。
+- **上流の中の失敗はプロセスを止める**: 宣言した窓を作る・前へ出す・閉じる・取っ手を取る失敗は、上流の `drain` の中の `unwrap` で panic になる。areka の側で確かめられる失敗（土台の状態・送り口）は渡す前に受け、上流の中の失敗は `tech.md` の「上流に頼る所」に足して版上げのたびに読み直す。要件 7.2 の文の直しを議題にする。
+- **上流の約束を破る呼び方**（`window_frame` を 2 度・負の `grid_row`・宣言の無い鍵の `show_window`）も panic になる。`update` の中で記述を入れてから `show_window` を呼び、`view` で題を 1 度だけ宣言する。
+- 約 167KB・4,253 行を 1 つの `TextBlock` に入れたときの開く時間・描かれ方・スクロール → 早い測りで決め、超えれば塊に分ける形へ切り替える（要件 6.5）。
+- 焦点とキー: 上流は開いたとき最初に焦点を取れる部品（写すボタン）に焦点を置く。矢印・Page Up／Page Down・Home／End を `ScrollViewer` に届けるため、本文を包む `Border` に `request_focus` を頼む。届かなければ読むだけの `TextBox` を候補にする（速さの測り直しが要る）。
+- 色: 上流の既定の下地は `ThemeResource` で、注釈によれば XAML の下地はアプリの色に従う。動いている途中で Windows の色を切り替えた後に開いた窓を早い測りで見る。
+- 主スレッドのメニューの結果から reactor のスレッドの窓を前へ出せるか（前面の制限） → 実機で確かめる。上流の `restore_and_activate` の結果は areka に返らないので、目で見て記録する。
+- `run_window` の取っ手は窓が開いている間だけ正しい → `TextWindow` の `Drop` で控えを消す。
 
 ## 14. 実機の測りの記録（要件 8.4）
 
-> 実装の段で、測った日付つきで書く。後の窓の spec（`reactor-settings-window`・`readme-viewer`）はここを読む。
+> 早い測りと実装の段で、測った日付つきで書く。後の窓の spec（`reactor-settings-window`・`readme-viewer`）はここを読む。
 
 | 日付 | 機械 | 項目 | 結果 |
 |---|---|---|---|
-| （未測定） | 開発機 | 選んでから版が読めるまで（目で見た時間・`open_ms`） | — |
+| （未測定） | 開発機 | 本文の形（`ScrollViewer`＋`TextBlock`・読むだけの `TextBox`・`Expander` の塊）の比べ | — |
+| （未測定） | 開発機 | 選んでから版が読めるまで（記録の時刻の差・`open_ms`・目で見た時間） | — |
 | （未測定） | 開発機 | スクロール（ホイール・バー・キー）の引っかかり・描かれない範囲 | — |
+| （未測定） | 開発機 | マウス・Ctrl＋A・Ctrl＋C で選んで写せるか・写すボタン | — |
+| （未測定） | 開発機 | 動いている途中で Windows のライト／ダークを切り替えた後に開いた窓の色 | — |
 | （未測定） | 開発機 | 閉鎖要求（この窓だけへの `WM_CLOSE`）で窓だけ閉じるか | — |
 | （未測定） | 開発機 | 窓を開いたまま areka を終えたときの閉じ方と終了コード | — |
