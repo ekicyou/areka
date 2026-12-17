@@ -160,14 +160,32 @@ pub fn measure_scope_sizes(
 
 /// 採寸した元の大きさ（`compose_size` が正の値だけを返す）。
 pub(crate) fn standard_sizes(input: ScopeInput) -> StandardSizes {
-    let extent = |size: SizePx| NativeExtent {
+    StandardSizes {
+        char: native_extent(input.char_size),
+        balloon: native_extent(input.balloon_size),
+    }
+}
+
+fn native_extent(size: SizePx) -> NativeExtent {
+    NativeExtent {
         w: size.w.unsigned_abs(),
         h: size.h.unsigned_abs(),
-    };
-    StandardSizes {
-        char: extent(input.char_size),
-        balloon: extent(input.balloon_size),
     }
+}
+
+/// 組んだシェルの面の表から、起動と同じ面（既定の面の候補のうちシェルに在る最初の面）の元の大きさを測る。
+pub fn measure_char_native(
+    scope: usize,
+    shell: (&EmoWorld, &AtlasTable),
+    default_surfaces: &DefaultSurfaces,
+) -> Result<NativeExtent, String> {
+    let surface_id = initial_surface_of(shell.0, default_surfaces, scope);
+    compose_size(&mut Composer::new(), shell.0, shell.1, surface_id).map(native_extent)
+}
+
+/// 組んだバルーンの面の表から、起動と同じ面 0 の元の大きさを測る。
+pub fn measure_balloon_native(balloon: (&EmoWorld, &AtlasTable)) -> Result<NativeExtent, String> {
+    compose_size(&mut Composer::new(), balloon.0, balloon.1, 0).map(native_extent)
 }
 
 /// 採寸の失敗をスコープに閉じて外せる最初のスコープ番号（0・1 の失敗は採寸全体の失敗）。

@@ -63,6 +63,7 @@ fn shell_switch_hands_the_new_cursor_table_to_the_char_window_answer() {
         unreachable!("shell_finish はシェルの残り")
     };
     let finish = SwapFinish::Shell {
+        natives: Default::default(),
         source,
         balloon,
         restored,

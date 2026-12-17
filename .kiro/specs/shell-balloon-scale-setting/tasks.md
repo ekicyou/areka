@@ -169,7 +169,7 @@
   - _Dispatch: standard — 差し替えの後始末の順の間に入れる配線_
   - _Requirements: 2.5, 2.6, 4.2, 7.7, 8.5_
 
-- [ ] 4.6 差し替えの後の標準の位置の材料を、新しい絵の採寸の大きさにする
+- [x] 4.6 差し替えの後の標準の位置の材料を、新しい絵の採寸の大きさにする
   - 資産を組む裏のスレッドが、起動と同じ面の選び方（キャラクターは既定の面・バルーンは面 0）で元の大きさを測り、後始末へ運ぶ。シェルとバルーンの 2 つの後始末の終わりに、差し替えた側の材料をその大きさで書く。測れなかったスコープは窓の元の大きさで代える
   - 差し替えた時点の位置は今のまま変えない
   - 大きさの違うバルーンかシェルへ差し替えた後（`windowposition` が同じ場合を含む）に値を変えると、差し替えた後に同じ値で起動した場合と同じ相対の位置になることを見るテストが緑
@@ -273,3 +273,4 @@
 - 3.8: 窓を作る道（起動・ゴーストの切り替え・後から足す窓）は全部 `NativeExtent` と `StandardSizes` を据えるので、`resize_hidden` と `write_standard_sizes` の欠けは `error!` に上げた。新しく窓を作る道を足すときは据えること。後から足す窓の倍率は窓を作るフレームの席の値（`add_scope_windows_inner`）。
 - 4.2: 書きの口は `areka_runtime::scaling_write::write_scaling(kvs, seat, change)`、席の受け口は `RuntimeWiring::scaling_notices()`（4.3 で読む）。控えた（Withheld）を試験で出すには、ほかの試験と別のゴーストの根で `WithholdGuard::under` を取る（控えの表はプロセスで 1 つ）。
 - 4.3: 表示倍率の相は `frame/display_scaling.rs` の `display_scaling_phase_with`。4.4 の標準の位置の解き直しは、zoom を渡す段（`pass_zooms_and_pick_changed`）と `rescale_windows` の間で `take_keyword_bases`、その後で `reseed_for_scaling` を呼ぶ。相の試験の組み立ては `frame_display_scaling_test_support.rs`。
+- 4.6 の時点: `TickWaker` や `waking_channel` を新しく使う本番ファイルは、`crates/areka/src/tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` に 1 行足す（足さないと `-p areka --bin areka` が赤）。crate のテストだけでは気づかない。

@@ -98,6 +98,7 @@ fn switch(
 ) {
     let defs = scope0_definitions(new_faces);
     let finish = SwapFinish::Balloon {
+        natives: Default::default(),
         scopes: vec![
             (0, defs.clone(), (10, 20, 30), source(new_faces)),
             (1, new_balloon_definitions(1), (10, 20, 30), source(&[0])),

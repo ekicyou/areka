@@ -1,20 +1,21 @@
 //! 表示倍率の相（[`run_display_scaling_phase`]）。届いた知らせを席の値に畳み、描く倍率の変わる窓を同じフレームでそろえる。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc::Receiver;
 
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
-use tracing::info;
+use tracing::{error, info};
 use wintf::ecs::DPI;
 use wintf::ecs::world::TickWaker;
 
+use areka_emo_present::presenter::NativeExtent;
 use areka_emo_present::{
     DEFAULT_AUTHOR_DPI, DisplayZoom, EmoPresenter, ScalePolicy, TargetId, derive_scale,
 };
 use areka_placement::descript_window_keys::BalloonSyncScale;
 use areka_placement::diag::PlacementRoute;
-use areka_placement::display_scaling::{DisplayScaling, seat_display_scaling};
+use areka_placement::display_scaling::{DisplayScaling, StandardSizes, seat_display_scaling};
 use areka_placement::dpi_sync::DpiSyncHold;
 use areka_placement::reseed_scaling::{
     reseed_for_scaling, scaling_reseed_scopes, take_keyword_bases,
@@ -27,6 +28,8 @@ use super::dpi::{GhostWindowKind, ScaleReportSource};
 use super::rescale::{RescaleWindow, rescale_windows};
 use super::{RuntimeWiring, balloon_target, shell_target};
 use crate::scaling_write::ScalingChange;
+use crate::skin_switch::SkinKind;
+use crate::switch_assets::SwapNatives;
 use crate::target_map::window_scope;
 
 /// 表示倍率の相が表示層へ求める口（本番は [`EmoPresenter`]・テストは偽の表示層）。
@@ -170,6 +173,74 @@ pub(super) fn relink_after_shell_switch<S: ZoomSource>(
         PlacementRoute::DisplayScaleChange,
         false,
     );
+}
+
+/// 差し替えの前の、スコープごとの標準の位置の材料。
+pub(super) fn standard_sizes_before(
+    world: &World,
+    seat: GhostSeatId,
+) -> BTreeMap<usize, StandardSizes> {
+    let Some(windows) = seat_windows(world, seat) else {
+        return BTreeMap::new();
+    };
+    windows
+        .scopes()
+        .filter_map(|scope| {
+            let char_window = windows.char_window(scope)?;
+            Some((scope, *world.get::<StandardSizes>(char_window)?))
+        })
+        .collect()
+}
+
+/// 差し替えの後始末の終わりに、差し替えた側の標準の位置の材料を新しい絵の採寸の大きさで書く。
+///
+/// 後始末の解き直しは今出している面の大きさを書くので、差し替えていない側は差し替えの前の材料へ戻す。
+/// 窓は動かさない。測れなかったスコープは差し替えた窓の元の大きさで代える。
+pub(super) fn write_swapped_standard_sizes(
+    world: &mut World,
+    seat: GhostSeatId,
+    kind: SkinKind,
+    before: &BTreeMap<usize, StandardSizes>,
+    measured: &SwapNatives,
+) {
+    let Some(windows) = seat_windows(world, seat).cloned() else {
+        return;
+    };
+    for scope in windows.scopes() {
+        let (Some(char_window), Some(balloon_window)) =
+            (windows.char_window(scope), windows.balloon_window(scope))
+        else {
+            continue;
+        };
+        let swapped_window = match kind {
+            SkinKind::Shell => char_window,
+            SkinKind::Balloon => balloon_window,
+        };
+        let native = measured
+            .get(&scope)
+            .or_else(|| world.get::<NativeExtent>(swapped_window))
+            .copied();
+        let base = before
+            .get(&scope)
+            .or_else(|| world.get::<StandardSizes>(char_window))
+            .copied();
+        let (Some(native), Some(mut sizes)) = (native, base) else {
+            error!(
+                event = "standard_sizes_unwritten",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                scope,
+                ?kind,
+                "差し替えた絵の大きさか前の材料が無いので、標準の位置の材料を今のまま残す"
+            );
+            continue;
+        };
+        match kind {
+            SkinKind::Shell => sizes.char = native,
+            SkinKind::Balloon => sizes.balloon = native,
+        }
+        world.entity_mut(char_window).insert(sizes);
+    }
 }
 
 /// 着地の前の台本のバルーンの仮の標準を、キャラクターの窓と同じ比で直す。

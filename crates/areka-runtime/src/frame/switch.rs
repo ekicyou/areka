@@ -30,7 +30,9 @@ use tracing::{debug, error, info, warn};
 
 use super::balloon_face::{FaceCause, select_balloon_face};
 use super::balloon_props_install::{MeasureTools, install_scope_props};
-use super::display_scaling::relink_after_shell_switch;
+use super::display_scaling::{
+    relink_after_shell_switch, standard_sizes_before, write_swapped_standard_sizes,
+};
 use super::scope_add;
 use super::{RuntimeWiring, reconcile_reported_sizes, resolve_frame_now};
 use crate::assets::actor_keyed_balloon_tables;
@@ -110,6 +112,7 @@ mod test_open {
                 balloon,
                 restored,
                 declared,
+                natives,
             } => {
                 let keep = assets
                     .shells
@@ -145,10 +148,11 @@ mod test_open {
                         cursors: assets.cursors,
                         declared,
                         shell_source: assets.shell_source,
+                        natives,
                     },
                 )
             }
-            SwapBuilt::Balloon { assets } => {
+            SwapBuilt::Balloon { assets, natives } => {
                 let mut targets = Vec::new();
                 let mut scopes = Vec::new();
                 for b in assets.balloons {
@@ -169,6 +173,7 @@ mod test_open {
                     SwapFinish::Balloon {
                         scopes,
                         author_dpi: assets.author_dpi,
+                        natives,
                     },
                 )
             }
@@ -566,6 +571,7 @@ fn step_committed(
     };
     // 見た目の値の入れ直しより前に外す（残る窓だけを入れ直す）。
     scope_add::remove_unkept(wiring, seat, world, &kept, reason);
+    let standard_before = standard_sizes_before(world, seat);
     match finish {
         SwapFinish::Shell {
             source,
@@ -575,18 +581,31 @@ fn step_committed(
             cursors,
             declared,
             shell_source,
+            natives,
         } => {
             finish_shell(
                 wiring, world, hooks, seat, &target, &source, &balloon, &restored, boxes, cursors,
             );
+            write_swapped_standard_sizes(world, seat, SkinKind::Shell, &standard_before, &natives);
             let author_dpi = source.shell_author_dpi();
             wiring
                 .scope_adds
                 .swap_shell_sources(shell_source, author_dpi);
             scope_add::settle_after_switch(wiring, seat, world, Some(&declared));
         }
-        SwapFinish::Balloon { scopes, author_dpi } => {
+        SwapFinish::Balloon {
+            scopes,
+            author_dpi,
+            natives,
+        } => {
             finish_balloon(wiring, world, hooks, seat, &target, scopes, author_dpi);
+            write_swapped_standard_sizes(
+                world,
+                seat,
+                SkinKind::Balloon,
+                &standard_before,
+                &natives,
+            );
             wiring
                 .scope_adds
                 .swap_balloon_sources(&target.dir, author_dpi);

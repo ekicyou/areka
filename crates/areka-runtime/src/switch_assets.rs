@@ -13,7 +13,7 @@
 //! 荷物 [`SwapPayload`] と置き場 [`SwapSlot`] は、UI が置いてから seriko へ差し替えを頼み、
 //! seriko のスレッドの表示の橋渡しが合図の世代と突き合わせて取り出すための器である。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
@@ -23,8 +23,9 @@ use areka_actor::ReplySender;
 use areka_emo_atlas::{AtlasTable, WicDecoderArm};
 use areka_emo_compose::EmoWorld;
 use areka_emo_present::PresentOutcome;
+use areka_emo_present::presenter::NativeExtent;
 use areka_sylphya::PersistKey;
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 use wintf::ecs::world::TickWaker;
 
 use super::BootWiringError;
@@ -35,6 +36,7 @@ pub use areka_emo_compose::ComposeMode;
 use areka_placement::PlacementError;
 use areka_placement::descript_window_keys::read_default_surfaces;
 use areka_placement::load_scope_windowpositions;
+use areka_placement::measure::{measure_balloon_native, measure_char_native};
 use areka_placement::persist::load_restored_state;
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::scope_set::declared_scopes;
@@ -88,17 +90,24 @@ pub enum SwapBuilt {
     /// シェル: scope ごとの `EmoWorld`・アトラス・作者の DPI（新しいシェルの `seriko.dpi`）と
     /// 別名表・静的な着せ替え・着せ替えの名前表・アニメ表（[`ShellAssets`]）、配置の値
     /// （新しいシェルの `descript.txt`）、走っているバルーンの配置の値、位置の記憶（読むだけ）、
-    /// 新しい descript から導いたスコープの集まり。
+    /// 新しい descript から導いたスコープの集まり、起動と同じ面で測った元の大きさ。
     Shell {
         assets: ShellAssets,
         source: DescriptSource,
         balloon: BalloonPlacementInputs,
         restored: Vec<(PersistKey, String)>,
         declared: BTreeSet<usize>,
+        natives: SwapNatives,
     },
-    /// バルーン: 依頼の列の scope ごとの `EmoWorld`・アトラス・文字の模型・背景色・アニメ表、作者の DPI（新しいバルーンの `dpi`）（[`BalloonAssets`]）。
-    Balloon { assets: BalloonAssets },
+    /// バルーン: 依頼の列の scope ごとの `EmoWorld`・アトラス・文字の模型・背景色・アニメ表、作者の DPI（新しいバルーンの `dpi`）（[`BalloonAssets`]）、面 0 の元の大きさ。
+    Balloon {
+        assets: BalloonAssets,
+        natives: SwapNatives,
+    },
 }
+
+/// 差し替える側の絵を起動と同じ面で測った、スコープごとの元の大きさ（測れなかったスコープは無い）。
+pub type SwapNatives = BTreeMap<usize, NativeExtent>;
 
 /// 背景の資産づくり・配置の値の読み・シェルの絵の復号の失敗。
 #[derive(Debug, thiserror::Error)]
@@ -276,12 +285,21 @@ fn build_shell(
         windowpositions: load_scope_windowpositions(balloon_dir, &scope_ids),
     };
     let restored = load_restored_state(ghost_root);
+    let natives = keep_measured(
+        "shell",
+        assets.shells.iter().map(|s| {
+            let scope = s.scope as usize;
+            let native = measure_char_native(scope, (&s.emo_world, &s.atlas), &default_surfaces);
+            (scope, native)
+        }),
+    );
     Ok(SwapBuilt::Shell {
         assets,
         source,
         balloon,
         restored,
         declared,
+        natives,
     })
 }
 
@@ -299,7 +317,36 @@ fn build_balloon(
         compose_mode,
         &decoder,
     )?;
-    Ok(SwapBuilt::Balloon { assets })
+    let natives = keep_measured(
+        "balloon",
+        assets.balloons.iter().map(|b| {
+            let native = measure_balloon_native((&b.emo_world, &b.atlas));
+            (b.scope as usize, native)
+        }),
+    );
+    Ok(SwapBuilt::Balloon { assets, natives })
+}
+
+/// 測れたスコープだけを残す。測れなかったスコープは記録し、後始末が窓の元の大きさで代える。
+fn keep_measured(
+    kind: &'static str,
+    measured: impl Iterator<Item = (usize, Result<NativeExtent, String>)>,
+) -> SwapNatives {
+    measured
+        .filter_map(|(scope, native)| match native {
+            Ok(native) => Some((scope, native)),
+            Err(reason) => {
+                warn!(
+                    event = "swap_measure_failed",
+                    kind,
+                    scope,
+                    reason = %reason,
+                    "switch_assets: 差し替える絵を測れなかった（標準の位置の材料は窓の元の大きさで代える）"
+                );
+                None
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
