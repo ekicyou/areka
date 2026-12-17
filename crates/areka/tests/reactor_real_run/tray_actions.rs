@@ -34,7 +34,9 @@ use crate::desktop::{
     DESK, HOST_CLASS, KEY_GAP, NOTIFY_ICON_TITLE, Records, Win, click, gate_closed, park_cursor,
     press, rect_of, tap, trial_point, windows_of,
 };
-use crate::probe::{close_window, spawn_other_window, verdict};
+use crate::probe::{
+    body_bounds, close_window, patch_median, spawn_other_window, to_pixels, to_screen, verdict,
+};
 use crate::{CLOSED, FAILURES, OPENED, REQUESTED};
 
 /// メニューの記録（`menu_dismissed`・`menu_resource_empty`）まで開ける。
@@ -229,7 +231,7 @@ impl Icons {
     }
 
     /// Win+B で通知領域へ移り、Enter で開いたインジケーターの中を矢印でアイコンまで進む。進めなければ偽。
-    fn select_by_keys(&mut self, label: &str, uid: u32) -> bool {
+    pub(super) fn select_by_keys(&mut self, label: &str, uid: u32) -> bool {
         if overflow().is_some() {
             tap(VK_ESCAPE);
             sleep(SETTLE);
@@ -280,15 +282,21 @@ impl Icons {
             .as_ref()
             .and_then(|_| wait_new(&self.run, OPENED, opened_before, ANSWER_SECS));
         let rect = opened.as_deref().and_then(rect_of);
+        // The opened rect is taken before WinUI moves the menu; judge where it settled instead.
+        let settled = opened.as_ref().and_then(|_| {
+            sleep(SETTLE);
+            self.menu_rect()
+        });
+        let visible = settled.and_then(|r| self.visible_body(label, r));
         let ghost_clicked = clicked.as_deref().and_then(|l| quoted(l, "ghost"));
         let answer = open_answer(
             ghost_clicked,
             ghost,
             shown.is_some(),
-            rect.is_some_and(|r| inside(r, work)),
+            settled.is_some_and(|r| inside(r, work)) || visible.is_some_and(|v| inside(v, work)),
         );
         self.note(format!(
-            "{label}_open clicked={ghost_clicked:?} shown={} shown_after_ms={elapsed} rect={rect:?} work={work:?} opened={opened:?} answer={answer}",
+            "{label}_open clicked={ghost_clicked:?} shown={} shown_after_ms={elapsed} opened_rect={rect:?} settled={settled:?} visible={visible:?} work={work:?} opened={opened:?} answer={answer}",
             shown.is_some()
         ));
         if clicked.is_none() {
@@ -309,6 +317,39 @@ impl Icons {
             tap(VK_ESCAPE);
         }
         Some(elapsed)
+    }
+
+    /// 開いているメニューの窓（土台のスレッドの見えている窓）を合わせた矩形。
+    fn menu_rect(&self) -> Option<[i32; 4]> {
+        let wins = windows_of(self.run.pid());
+        let reactor = wins.iter().find(|w| w.class == HOST_CLASS)?.tid;
+        wins.iter()
+            .filter(|w| {
+                w.visible
+                    && w.tid == reactor
+                    && w.class != HOST_CLASS
+                    && w.title != NOTIFY_ICON_TITLE
+            })
+            .map(|w| w.rect)
+            .reduce(|a, b| {
+                [
+                    a[0].min(b[0]),
+                    a[1].min(b[1]),
+                    a[2].max(b[2]),
+                    a[3].max(b[3]),
+                ]
+            })
+    }
+
+    /// メニューの窓を写し、地の色の画素だけを囲んだ見える範囲（影の余白を除く）を画面の座標で返す。
+    fn visible_body(&mut self, label: &str, r: [i32; 4]) -> Option<[i32; 4]> {
+        let path = self.rec.shot(&format!("{label}-menu"), r).ok()?;
+        let img = image::open(&path).ok()?.to_rgb8();
+        let body = patch_median(
+            &img,
+            to_pixels([(r[0] + r[2]) / 2, (r[1] + r[3]) / 2], r, img.dimensions()),
+        );
+        body_bounds(&img, body).map(|b| to_screen(b, r, img.dimensions()))
     }
 
     /// 別の窓を手前にしてから `uid` のアイコンを左クリックし、別の窓より手前に出たゴーストの窓を返す。

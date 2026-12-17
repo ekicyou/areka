@@ -1,11 +1,14 @@
 //! 本物の道で、ゴーストの増減・切り替え・終了に合わせて通知領域のアイコンが増え・替わり・消えることを実機で確かめる走り。
 //!
 //! 根は検体 emo2 の写しに、`icon` を持つ検体 emily4（`ghost\emily4`）と、自前の 2 コマの ANI（1 コマ目が赤・
-//! 2 コマ目が青）を `icon` に持つ emo2 の写し（`ghost\emo2ani`・名 `emo2ani`）を足したもの。emo2 で起こし、
+//! 2 コマ目が青）を `icon` に持つ emo2 の写し（`ghost\emo2ani`・名 `emo2&ani`）を足したもの。emo2 で起こし、
 //! MCP の `sakurascript` で、emily4 を呼ぶ → emo2 を emo2ani へ切り替える → emily4 を `\-` で降ろす →
 //! 閉じる、の順に進める。段ごとに、受ける窓とアイコンの番号から位置を問い合わせ（`Shell_NotifyIconGetRect`）、
 //! 子の記録（`tray_icon_shown`・`tray_icon_updated`・`tray_icon_removed`）と合わせて答えを出す。
 //! 前面の窓は、走りが出した別の窓を押して前面にしてから段を進め、段の後に同じ窓が前面かで見る。
+//! 切り替えの後は、アイコンにマウスを重ねて、次に Win+B と矢印でアイコンを選んで、ツールチップを写す
+//! （名の `&` がそのまま出るかを写しで読む）。
+//! emily4 を呼んだ後は、長い初回の挨拶が済むのを待ち、インジケーターに重なるキャラクターとバルーンを隠してから写す。
 //!
 //! 点ごとの答えを 1 行（`<点の名> <欄>=<値> ... answer=<答え>`）にして `target\reactor-tray\icons.txt` へ書く。
 //! 答えは `met`・`not_met`・`unmeasured(<理由>)`・`recorded`。子の出力の全部は `icons-child.log`、
@@ -30,10 +33,11 @@ use windows_core::{PCWSTR, PWSTR, w};
 
 use super::{FAILURES, RUST_LOG, assert_started_present, field_u64};
 use crate::bindings::{
-    FindWindowW, GetClassNameW, GetWindowRect, HWND, IsWindowVisible, NOTIFYICONIDENTIFIER, RECT,
-    Shell_NotifyIconGetRect, VK_ESCAPE, VK_LWIN, VK_RETURN,
+    FindWindowW, GetClassNameW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HWND,
+    IsWindowVisible, NOTIFYICONIDENTIFIER, RECT, Shell_NotifyIconGetRect, VK_ESCAPE, VK_LWIN,
+    VK_RETURN,
 };
-use crate::common::{copy_dir, json, lines_with, per_monitor, wait_new};
+use crate::common::{copy_dir, json, lines_with, mouse, per_monitor, wait_new};
 use crate::desktop::{
     DESK, HOST_CLASS, NOTIFY_ICON_TITLE, Records, click, foreground, gate_closed, park_cursor,
     press, tap, trial_point, wait_line, windows_of,
@@ -49,8 +53,23 @@ const STEADY_SECS: u64 = 20;
 const SETTLE: Duration = Duration::from_millis(600);
 const REVEAL_TRIES: usize = 4;
 const SHOT_PAD: i32 = 4;
+/// 続けて写すときの間。試験の ANI（1 コマ 0.5 秒・2 コマで 1 周 1 秒）の半周。
+const SHOT_GAP: Duration = Duration::from_millis(500);
+/// ツールチップが出るまで待つ長さと、写す範囲（アイコンの中ほどからの物理の画素）。
+const TIP_WAIT: Duration = Duration::from_millis(1_500);
+const TIP_TRIES: usize = 3;
+/// マウスを左から小刻みにアイコンの中ほどへ寄せる（一度に飛ばすとツールチップが出ないことがある）。
+const TIP_APPROACH: [i32; 4] = [12, 8, 4, 0];
+const TIP_STEP: Duration = Duration::from_millis(60);
+const TIP_AROUND: [i32; 4] = [-500, -300, 500, 200];
 
 const STEADY: &str = "event=\"steady_talk_done\"";
+const BOOT_TALK_ENDED: &str = "event=\"boot_talk_ended\"";
+/// emily4 の初回の挨拶（`\w` の待ちが多く 45 秒ほど）が済むのを待つ上限。
+const BOOT_TALK_SECS: u64 = 90;
+/// emily4 の全部のスコープのキャラクターとバルーンを隠す（インジケーターに重なって写しを隠すため）。
+const HIDE_EMILY: &str =
+    r"\0\s[-1]\b[-1]\1\s[-1]\b[-1]\p[2]\s[-1]\b[-1]\p[3]\s[-1]\b[-1]\p[4]\s[-1]\b[-1]\e";
 const SWITCHED: &str = "ghost_switch_done";
 const ICON_SHOWN: &str = "event=\"tray_icon_shown\"";
 const ICON_UPDATED: &str = "event=\"tray_icon_updated\"";
@@ -62,6 +81,7 @@ const CLEAR_FAILURES: [&str; 2] = [
 
 const EMILY_FOLDER: &str = "emily4";
 const ANI_GHOST: &str = "emo2ani";
+const ANI_NAME: &str = "emo2&ani";
 const ANI_FILE: &str = "tray.ani";
 /// ANI の 2 コマの色（BGRA）。1 コマ目が赤。
 const ANI_FRAMES: [[u8; 4]; 2] = [[0, 0, 255, 255], [255, 0, 0, 255]];
@@ -237,6 +257,22 @@ fn class_of(h: isize) -> String {
     String::from_utf16_lossy(&class[..n])
 }
 
+/// 窓のクラス・題名・持ち主のプロセスを 1 つの文に。
+fn describe(h: isize) -> String {
+    let mut title = [0u16; 256];
+    // SAFETY: title はローカルの配列で、長さはスライスから渡る。窓が無効なら 0 を返すだけ。
+    let n = unsafe { GetWindowTextW(h as HWND, PWSTR(title.as_mut_ptr()), title.len() as i32) }
+        .max(0) as usize;
+    let mut pid = 0u32;
+    // SAFETY: pid はローカルの u32 で、そこへ書くだけ。窓が無効なら 0 を返すだけ。
+    unsafe { GetWindowThreadProcessId(h as HWND, &mut pid) };
+    format!(
+        "class={} title={:?} pid={pid}",
+        class_of(h),
+        String::from_utf16_lossy(&title[..n])
+    )
+}
+
 /// そのクラスの最上位の窓が見えていれば、その矩形。
 fn shown_window(class: PCWSTR) -> Option<[i32; 4]> {
     // SAFETY: クラス名は 'static の w! 文字列で、題は渡さない。
@@ -304,7 +340,7 @@ fn stage_root(dir: &str) -> (PathBuf, String, String) {
     let emo2 = descript_name(&text)
         .expect("emo2 の descript.txt に name が無い")
         .to_owned();
-    std::fs::write(&descript, with_icon(&text, ANI_GHOST, ANI_FILE)).unwrap();
+    std::fs::write(&descript, with_icon(&text, ANI_NAME, ANI_FILE)).unwrap();
     std::fs::write(master.join(ANI_FILE), ani_bytes(ANI_SIDE, &ANI_FRAMES)).unwrap();
     // emily4 の descript は Shift_JIS だが name の行は ASCII。
     let emily_descript =
@@ -415,9 +451,11 @@ impl Icons {
             .map(|w| w.class == HOST_CLASS || w.title == NOTIFY_ICON_TITLE);
         let answer = foreground_answer(before == after, child_reactor);
         self.note(format!(
-            "{label}_foreground before_is_other={} after_class={} answer={answer}",
+            "{label}_foreground before_is_other={} after_class={} after=({}) child_pid={} answer={answer}",
             before == self.other,
-            class_of(after)
+            class_of(after),
+            describe(after),
+            self.run.pid()
         ));
         out
     }
@@ -473,12 +511,71 @@ impl Icons {
         false
     }
 
-    /// インジケーターを開いてアイコンを `times` 回（1 秒おき）写し、閉じる。
+    /// `uid` のアイコンにマウスを重ねて、次にキーボードで選んで、出たツールチップのまわりを写す。文言は写しを目で読む。
+    fn tip_shot(&mut self, label: &str, uid: u32, sent: &str) {
+        let mut files = Vec::new();
+        for i in 0..TIP_TRIES {
+            // Reopens the overflow when the previous try closed it.
+            let Some(r) = self
+                .reveal(label, uid)
+                .then(|| icon_rect(self.receiver, uid))
+                .flatten()
+            else {
+                self.rec
+                    .add(format!("# {label}_tip_mouse try={i} reached=false"));
+                continue;
+            };
+            let (x, y) = center(r);
+            for d in TIP_APPROACH {
+                mouse(0, x - d, y);
+                sleep(TIP_STEP);
+            }
+            sleep(TIP_WAIT);
+            let open = overflow().is_some();
+            let shot = self.tip_around(&format!("{label}-tip-mouse-{i}"), (x, y));
+            self.rec.add(format!(
+                "# {label}_tip_mouse try={i} overflow_open={open} file={shot:?}"
+            ));
+            files.extend(shot.ok());
+        }
+        if self.select_by_keys(&format!("{label}_tip_keys"), uid) {
+            sleep(TIP_WAIT);
+            let open = overflow().is_some();
+            let at = icon_rect(self.receiver, uid).map(center);
+            let shot = at
+                .ok_or_else(|| "no_rect".to_owned())
+                .and_then(|p| self.tip_around(&format!("{label}-tip-keys"), p));
+            self.rec.add(format!(
+                "# {label}_tip_keys overflow_open={open} file={shot:?}"
+            ));
+            files.extend(shot.ok());
+        }
+        let answer = if files.is_empty() {
+            "unmeasured(icon_not_reachable)"
+        } else {
+            "recorded"
+        };
+        self.note(format!(
+            "{label}_tip uid={uid} sent={sent:?} files={files:?} answer={answer}"
+        ));
+        if overflow().is_some() {
+            tap(VK_ESCAPE);
+        }
+    }
+
+    fn tip_around(&self, name: &str, (x, y): (i32, i32)) -> Result<String, String> {
+        let [l, t, r, b] = TIP_AROUND;
+        self.rec
+            .shot(name, [x + l, y + t, x + r, y + b])
+            .map(|p| p.display().to_string())
+    }
+
+    /// インジケーターを開いてアイコンを `times` 回（`SHOT_GAP` おき）写し、閉じる。
     fn shoot(&mut self, label: &str, uids: &[u32], times: usize) {
         let reachable = uids.first().is_some_and(|&u| self.reveal(label, u));
         for i in 0..times {
             if i > 0 {
-                sleep(Duration::from_secs(1));
+                sleep(SHOT_GAP);
             }
             for &uid in uids {
                 let shot = match (reachable, icon_rect(self.receiver, uid)) {
@@ -550,7 +647,7 @@ fn icons_follow_two_ghosts_across_a_switch_and_are_gone_after_exit() {
     let a_with = format!(" uid={uid_a} ");
     let removed_before = lines_with(&t.run, ICON_REMOVED).len();
     let a_shown_before = event_lines(&t.run, ICON_SHOWN, &a_with).len();
-    let steady = lines_with(&t.run, STEADY).len();
+    let boot_talks = lines_with(&t.run, BOOT_TALK_ENDED).len();
     let called = t.keeping_foreground("call", |t| {
         t.send(&emo2, &format!(r"\0\![call,ghost,{emily}]\e"));
         wait_event(&t.run, ICON_SHOWN, &format!("ghost=\"{emily}\""), 0)
@@ -575,17 +672,25 @@ fn icons_follow_two_ghosts_across_a_switch_and_are_gone_after_exit() {
                 && a_reshown == 0
         )
     ));
-    let _ = wait_new(&t.run, STEADY, steady, STEADY_SECS);
+    // The next step and the shot both need emily4's long first greeting to be over.
+    let talked = wait_new(&t.run, BOOT_TALK_ENDED, boot_talks, BOOT_TALK_SECS).is_some();
+    sleep(SETTLE);
+    t.rec.add(format!(
+        "# call_boot_talk_ended={talked} foreground=({})",
+        describe(foreground())
+    ));
+    t.send(&emily, HIDE_EMILY);
+    sleep(SETTLE);
     t.shoot("call", &[uid_a, uid_b], 1);
 
-    // ---- 切り替え: emo2 → emo2ani で同じ番号のまま、文言と絵（ANI）が替わる ----
+    // ---- 切り替え: emo2 → emo2&ani で同じ番号のまま、文言と絵（ANI）が替わる ----
     let shown_before = lines_with(&t.run, ICON_SHOWN).len();
     let switched_before = lines_with(&t.run, SWITCHED).len();
     let steady = lines_with(&t.run, STEADY).len();
     let updated = t.keeping_foreground("switch", |t| {
-        t.send(&emo2, &format!(r"\0\![change,ghost,{ANI_GHOST}]\e"));
+        t.send(&emo2, &format!(r"\0\![change,ghost,{ANI_NAME}]\e"));
         let done = wait_new(&t.run, SWITCHED, switched_before, STEP_SECS);
-        let updated = wait_event(&t.run, ICON_UPDATED, &format!("ghost=\"{ANI_GHOST}\""), 0);
+        let updated = wait_event(&t.run, ICON_UPDATED, &format!("ghost=\"{ANI_NAME}\""), 0);
         (done, updated)
     });
     let (done, updated) = updated;
@@ -611,8 +716,9 @@ fn icons_follow_two_ghosts_across_a_switch_and_are_gone_after_exit() {
         )
     ));
     let _ = wait_new(&t.run, STEADY, steady, STEADY_SECS);
-    // Two shots a second apart: an ANI stopped on its first frame stays red in both.
+    // Shots half a cycle apart: a moving ANI would show blue in one; one stopped on its first frame stays red.
     t.shoot("switch", &[uid_a], 2);
+    t.tip_shot("switch", uid_a, &format!("areka/{ANI_NAME}"));
 
     // ---- 1 体を終わらせる: emily4 のアイコンだけが消えて 1 つ ----
     let b_with = format!(" uid={uid_b} ");
