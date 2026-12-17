@@ -28,7 +28,7 @@
 - **本体側名**: ゴーストの `descript.txt` の `sakura.name`。
 - **受け付けられない席**: 終了の途中（止まりかけ）・ゴーストの切り替えの途中・「他のゴーストを呼ぶ」で起動の途中のゴーストの席。今の周りへの知らせ（`OnOtherGhostBooted` ほか）が送らない席と同じ。
 - **順番待ちの隠れているゴースト**: 交代モードで、台本が待ち行列で順番を待っている隠れているゴースト。今の決まりでは、このゴーストへは時刻のイベントのほかのイベントを送らず、`ghost_swap_event_withheld` を記録する。
-- **喋る**: ゴーストが、中身のある台本をそのゴーストの窓で再生すること。204 や空の台本は喋ったことにしない。
+- **喋る**: ゴーストが、空でない台本をそのゴーストの窓で再生すること。文字を含まない台本（`\![bind,…]` だけの台本など）も喋ったことにする。204 や空の台本は喋ったことにしない（SSP で測って確かめた。`research.md` §11 の 10）。
 - **SSP に合わせる所**: ukadoc に書いていないため、SSP で振る舞いを測って合わせる所。本書では【SSP に合わせる】と印を付け、測るまでの仮の決めを書く。測った結果が仮の決めと違えば、要件の議論でその結果に合わせて直す。
 
 ## Boundary Context
@@ -62,8 +62,8 @@
 #### Acceptance Criteria
 1. When 送り手の台本の再生が `\![raiseother,ゴースト名,イベント名,r0,r1,…]` に達したとき, the areka shall ゴースト名が一致する起きているほかのゴーストを受け手とし、イベント名のイベントを、第 4 引数以降を Reference0 から順に付けて送る。
 2. When 送り手の台本の再生が `\![notifyother,ゴースト名,イベント名,r0,r1,…]` に達したとき, the areka shall 1 と同じ受け手へ、同じ Reference で、返事を使わない形（要件 2.2）でイベントを送る。
-3. When ゴースト名の欄がバイト値 1 で区切られた複数の名前のとき, the areka shall 名前ごとに受け手を引き、書かれた順に送る。
-4. When ゴースト名の欄が `__SYSTEM_ALL_GHOST__` のとき, the areka shall 送り手を除く起きているゴースト全員を、起きた順に受け手とする。【SSP に合わせる】仮の決め: 送り手自身を含まない。
+3. When ゴースト名の欄がバイト値 1 で区切られた複数の名前のとき, the areka shall 名前ごとに受け手を引き、書かれた順に送る。測った SSP/2.9.46 はこの形を扱わない（どこにも送らず、失敗のイベントも出さない）が、ukadoc の定めに従う。
+4. When ゴースト名の欄が `__SYSTEM_ALL_GHOST__` のとき, the areka shall 送り手を除く起きているゴースト全員を、起きた順に受け手とする（送り手を含まないことは SSP で測って確かめた）。
 5. The areka shall ゴースト名を、起きているゴーストのゴースト名と字面で突き合わせる。置き場（目録）にあって起きていないゴーストは受け手にせず、起こさない。
 6. When 名前が送り手自身のゴースト名と一致したとき, the areka shall その名前を受け手が見つからない名前（要件 3 の `notfound`）として扱う。【SSP に合わせる】仮の決め: ukadoc の「起動している他のゴースト」に従い、自分へは送らない。
 7. If ゴースト名の欄がどの起きているゴーストとも一致しない（UUID の形の値を含む）とき, then the areka shall その名前へは送らず、要件 3 の失敗として扱い、名前を付けて `warn!` で記録する。
@@ -89,11 +89,11 @@
 #### Acceptance Criteria
 1. If `\![raiseother]` で送れなかった受け手が 1 体以上あったとき, then the areka shall 送り手へ `OnRaiseOtherFailure` を 1 回 GET で送り、返った台本を送り手の窓で再生する。
 2. If `\![notifyother]` で送れなかった受け手が 1 体以上あったとき, then the areka shall 送り手へ `OnNotifyOtherFailure` を 1 回 GET で送り、返った台本を送り手の窓で再生する。
-3. The areka shall 失敗のイベントの Reference を ukadoc どおりに組む: Reference0＝失敗の理由、Reference1＝失敗した宛先のゴースト名、Reference2＝送ろうとしたイベント名、Reference3 以降＝送ろうとしたイベントの Reference。
+3. The areka shall 失敗のイベントの Reference を ukadoc どおりに組む: Reference0＝失敗の理由、Reference1＝失敗した宛先の名前（受け手が見つからなかった宛先は書かれた名前、受け手が見つかって失敗した宛先は受け手の本体側名。ukadoc の「ゴースト名または `\0` 名」を SSP で測った使い分け）、Reference2＝送ろうとしたイベント名、Reference3 以降＝送ろうとしたイベントの Reference。
 4. When 1 つのタグで複数の宛先が失敗したとき（複数の名前・`__SYSTEM_ALL_GHOST__`）, the areka shall 失敗した宛先だけを書いた順（`__SYSTEM_ALL_GHOST__` は起きた順）に並べ、Reference0 の理由と Reference1 の名前をそれぞれバイト値 1 区切りの列にして、1 回の失敗のイベントにまとめる。
 5. If 名前に一致する起きているゴーストが居ないとき, then the areka shall その宛先の理由を `notfound` とする。
-6. If `\![raiseother]` の受け手の SHIORI が台本を返さなかったとき（204 など、中身のある台本でない返事）, then the areka shall その宛先の理由を返事の状態の番号（例: `204`）とする。【SSP に合わせる】仮の決め: 204 は失敗に数える。
-7. If `\![notifyother]` の受け手の SHIORI がエラーの状態（400 番台・500 番台）を返したとき, then the areka shall その宛先の理由を返事の状態の番号とする。200 と 204 は送れたものとして扱う。【SSP に合わせる】
+6. If `\![raiseother]` の受け手の SHIORI が台本を返さなかったとき（204 など、中身のある台本でない返事）, then the areka shall その宛先の理由を返事の状態の番号（例: `204`）とする（204 を失敗に数えることは SSP で測って確かめた）。
+7. If `\![notifyother]` の受け手の SHIORI がエラーの状態（400 番台・500 番台）を返したとき, then the areka shall その宛先の理由を返事の状態の番号とする。200 と 204 は送れたものとして扱う（204 を失敗に数えないことは SSP で測って確かめた）。
 8. If 受け手の SHIORI が返事をせずに落ちた・返事の前に受け手が終わったとき, then the areka shall その宛先を失敗として扱い、理由を `notfound` とし、どちらだったかを記録に残す。
 9. When `__SYSTEM_ALL_GHOST__` で送ったが送り手のほかに起きているゴーストが居なかったとき, the areka shall 失敗のイベントを送らず、受け手が居なかったことを `debug!` で記録する。【SSP に合わせる】
 10. The areka shall `timecritical`・`passivemode`・`inductionmode`・`minimized` の理由を、その状態を作る spec が着地したときに、本 spec の要件を変えずに失敗の理由へ載せられる形にしておく。今の areka では、これらの理由を返さない。
@@ -125,7 +125,7 @@
 
 #### Acceptance Criteria
 1. When あるゴーストが喋り終えたとき, the areka shall `otherghosttalk` が `after`（または `true`）のほかの起きているゴーストへ、起きた順に `OnOtherGhostTalk` を GET で送り、返った台本をそれぞれの受け手の窓で再生する。
-2. When あるゴーストが喋り始める直前, the areka shall `otherghosttalk` が `before` のほかの起きているゴーストへ、起きた順に `OnOtherGhostTalk` を GET で送り、返った台本をそれぞれの受け手の窓で再生する。
+2. When あるゴーストが喋り始める直前, the areka shall `otherghosttalk` が `before` のほかの起きているゴーストへ、起きた順に `OnOtherGhostTalk` を GET で送り、返った台本をそれぞれの受け手の窓で再生する。`before` の受け手へは、喋り終えたときに知らせを送らない。
 3. The areka shall 喋る側のゴーストの台本の再生を、`before` の受け手の返事を待つために遅らせない。受け手の返事は受け手の窓で、喋る側の再生と並んで出る。
 4. The areka shall 「喋り始める」「喋り終えた」を、利用者から見て台本が窓に出始めた時・出し終えた時とする。交代モードで隠れているゴーストの台本が順番を待っている間は、喋り始めたことにしない。
 5. The areka shall `OnOtherGhostTalk` の Reference を ukadoc どおりに組む: Reference0＝喋ったゴーストのゴースト名、Reference1＝喋ったゴーストの本体側名、Reference2＝喋りの種類、Reference3＝喋った台本を返したイベント名、Reference4＝喋った台本の全文、Reference5＝そのイベントに渡された Reference をバイト値 1 で区切った列。
@@ -156,5 +156,5 @@
 2. The areka shall `\![raiseother]`・`\![notifyother]`・`\![set,otherghosttalk]` を書いた台本を、ほかの `\![…]` の担当の振る舞いを変えずに再生する（自分宛ての `\![raise]`・`\![notify]` は今と同じに動く）。
 3. The areka shall 網羅の台帳（`doc/ukadoc-coverage/ledger/`）の `\![raiseother]`・`\![notifyother]`・`\![set,otherghosttalk]`・`OnOtherGhostTalk`・`OnRaiseOtherFailure`・`OnNotifyOtherFailure` の 6 行を、owner を本 spec にして present にする。UUID の宛先と、Reference2 の出どころの無い種類が未対応であることを、該当の行に書く。
 4. The areka shall `doc/shiori/fragments/events/` の `OnRaiseOtherFailure`・`OnNotifyOtherFailure`・`OnOtherGhostTalk` の行が ukadoc（説明・`category`・Reference の欄）と一致することを確かめ、違う所を直す。
-5. The areka shall ukadoc に定めが無く areka が決めた所（【SSP に合わせる】の各項の結果・UUID の宛先を外したこと・交代モードの順番待ちへの宛先の扱い）を、`doc/COMPAT_ARCHITECTURE.md` §8 に記録する。
+5. The areka shall ukadoc に定めが無く areka が決めた所（【SSP に合わせる】の各項の結果・UUID の宛先を外したこと・交代モードの順番待ちへの宛先の扱い・SSP/2.9.46 が扱わないバイト値 1 区切りの宛先を ukadoc どおりに扱うこと）を、`doc/COMPAT_ARCHITECTURE.md` §8 に記録する。
 6. The areka shall 2 体以上のゴーストを起こした状態での掛け合い（`\![raiseother]` の往復・失敗のイベント・`before`／`after` の `OnOtherGhostTalk`）を、決まった結果になる試験で確かめる。
