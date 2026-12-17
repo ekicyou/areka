@@ -458,3 +458,7 @@ mod overlap_tests;
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "display_scaling_chain_tests.rs"]
 mod chain_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "display_scaling_notice_tests.rs"]
+mod notice_tests;
