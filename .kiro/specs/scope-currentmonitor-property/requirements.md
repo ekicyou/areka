@@ -114,7 +114,7 @@ ukadoc は次の点を書いていない（本 spec が決めて `doc/COMPAT_ARC
 #### Acceptance Criteria
 1. While 窓が 2 つ以上のモニターにまたがっている, the areka shall 窓の矩形との重なりが最も大きいモニターを「窓が居るモニター」とする（SSP の測りで、モニターから少しはみ出した窓にそのモニターが答えられたのと同じ）。（前提・未決 4）
 2. While 窓がどのモニターにも重なっていない（画面の外）, the areka shall 窓に最も近いモニターを「窓が居るモニター」とする。（前提・未決 4）
-3. The areka shall 4 つの名前で、同じ時点に同じスコープについて読んだら、同じ 1 つのモニターの値を答える（`rect` と `work` と `primary` と `bpp` が別々のモニターを指さない）。
+3. The areka shall 1 回の読み取りの答えを、同じ時点の 1 つのモニターの値だけから組み、窓が動いていない間に読んだ 4 つの名前は同じ 1 つのモニターを指す（`rect` と `work` と `primary` と `bpp` が別々のモニターを指さない）。
 4. When 窓が別のモニターへ移った（ドラッグ・`\![move]`・窓の置き直し）, the areka shall その後に受けた読み取りで、移った先のモニターの値を答える。
 5. When 画面の構成が変わった（解像度・並び・主の画面の替わり・タスクバーの位置や大きさ・色の深さ）, the areka shall その後に受けた読み取りで、変わった後の値を答える。
 6. The areka shall 値を、読まれた時点の画面の構成と窓の位置から求め、起動の時点や前の読み取りの時点の値を答えない。
@@ -141,7 +141,7 @@ ukadoc は次の点を書いていない（本 spec が決めて `doc/COMPAT_ARC
 5. The areka shall 読み取りに、窓を持つスレッドやほかのスレッドの処理の終わりを待たずに答える（`currentghost.scope(ID).rect` と同じ約束）。
 6. The areka shall 窓が動くたび（ドラッグの毎フレームなど）や毎フレームに、4 つの名前の値を作り直したり出し直したりせず、読まれた時だけ値を求める。
 7. The areka shall 通常の読み取りのたびに、警告以上の段の記録を残さない。
-8. When 4 つの名前のどれかに書き込みが試みられた, the areka shall 値を変えず、`currentmonitor.dpi` への書き込みと同じ答えを返す（正典に SET の定めが無い名前の今の扱いを変えない）。
+8. When 4 つの名前のどれかに書き込みが試みられた, the areka shall 値を変えず、`currentghost.scope(ID).rect` への書き込みと同じ答え（正典に SET の定めが無い名前の今の答え）を返す。
 9. The areka shall 名前の英字の大小を、今の名前の規則（完了 `property-name-case-fold`）どおりに扱う。
 
 ### Requirement 8: 決定論のテストと実機の確かめ
@@ -158,7 +158,7 @@ ukadoc は次の点を書いていない（本 spec が決めて `doc/COMPAT_ARC
 **Objective:** As a 開発者, I want 台帳と互換の文書が実装と合っていること, so that 後の spec と作者が今の答え方を引ける
 
 #### Acceptance Criteria
-1. When 本 spec の実装が終わった, the 開発の手順 shall 網羅台帳 `doc/ukadoc-coverage/ledger/property.toml` の 4 行を実装済みの状態へ改め、壊れ方・値の源・読み手とテストへの道を、`currentmonitor.dpi` の行と同じ形で書く。
+1. When 本 spec の実装が終わった, the 開発の手順 shall 網羅台帳 `doc/ukadoc-coverage/ledger/property.toml` の 4 行を実装済みの状態へ改め、壊れ方・値の源・読み手とテストへの道を、`currentmonitor.dpi` の行と同じ形で書く。あわせて `currentmonitor.dpi` の行の書き込みの記述を、今の答え（areka だけが書く名前の答え）に直す。
 2. When 本 spec の実装が終わった, the 開発の手順 shall `doc/COMPAT_ARCHITECTURE.md` 8 節（沈黙ルール対応表）の末尾に、ukadoc が書いていない点（窓がまたがる・画面の外のときのモニターの決め方・座標の単位と原点・窓の無いスコープの答え・`bpp` の値の意味）の決めを 1 行で足す。
 3. The 開発の手順 shall 台本「席替え」の本文を areka のリポジトリへ写さない。
 
