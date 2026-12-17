@@ -30,7 +30,7 @@
 - 本体の `set_property` の処理: 宛先の実行系と問い手の取り出し・層の写し・書きの列への積み込み・結果から答えへの写し・ゴーストの替わりの確かめ・記録。
 - 書きの列（名前で書く仕事を届いた順に 1 本のスレッドで行う部品）の起こし方・止め方・失敗の扱い。
 - 答えの文（書けた・断った〔理由 3 つ〕・書けなかった・控えた）と、その正本の表（`doc/ssp-mcp/areka-tools.md` の `set_property` の節）。
-- `.kiro/specs/shell-balloon-scale-setting/brief.md` の手書きの記述の改め。
+- `.kiro/specs/completed/shell-balloon-scale-setting/brief.md` の手書きの記述の改め。
 
 ### Out of Boundary
 - 鍵の表（`keytable.rs`）・語彙（`vocab/`）・番人（`guardian.rs`）・名前で書く口（`kvs.rs`）の振る舞い。断りの理由の分け方そのものも sylphya が持つ（本 spec は公開の `rule_of` を引き直して読むだけ）。
@@ -123,7 +123,7 @@ crates/areka/src/mcp/
 - `crates/areka/src/mcp/mod.rs` — `mod set_property`・`dispatch` の腕 `ToolCall::SetProperty(args) => resolved!(set_property, args, Omitted::UseActive)`・`close` で書きの列を外す 1 行。
 - `crates/areka/src/mcp/get_property.rs` — `UNAVAILABLE` を `pub(super)` にする（同じ文を 2 か所に書かないため。振る舞いは変えない）。
 - `doc/ssp-mcp/areka-tools.md` — `set_property` の節（新しい ⑻ として ⑺ の後ろに置く）と本数の行（3 行目・11 行目・13 行目・⑸ の 153 行目と 158 行目・⑹ の本数）。13 行目は同じ行の「必須が無い・型が違う」に「決まった値のどれでもない」を足す。⑸ の表に `set_property` の行を足す。
-- `.kiro/specs/shell-balloon-scale-setting/brief.md` — 16 行目（`<root>/sylphya.toml` → 各層の `profile\areka\sylphya.sqlite`）と 24 行目（手で書く → `set_property` で書く・鍵の表の行を変える必要の注）。4 行目の出どころの引用は残す。
+- `.kiro/specs/completed/shell-balloon-scale-setting/brief.md` — 16 行目（`<root>/sylphya.toml` → 各層の `profile\areka\sylphya.sqlite`）と 24 行目（手で書く → `set_property` で書く・鍵の表の行を変える必要の注）。4 行目の出どころの引用は残す。
 
 ## System Flows
 
