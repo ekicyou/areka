@@ -37,7 +37,7 @@
   - `\![raiseother,ゴースト名,イベント名,r0,r1,…]`・`\![notifyother,…]`（1 体の名前・バイト値 1 区切りの複数の名前・`__SYSTEM_ALL_GHOST__`）。
   - `OnRaiseOtherFailure`・`OnNotifyOtherFailure`（Reference0〜3 以降）。
   - `\![set,otherghosttalk,true|false|before|after]` と、ゴーストごとの値の寿命。
-  - `OnOtherGhostTalk`（Reference0〜5）。Reference2 は今の areka に出どころのある種類（`break`）だけを埋める。
+  - `OnOtherGhostTalk`（Reference0〜5）。Reference2 は今の areka に出どころのある種類（`break`・`sstp-send`・`owned`・`notranslate`）を埋める。
   - 交代モード（`resident-ghost-rotation`）の隠れているゴースト・受け付けられない席への宛先の扱い。
   - 台本の検査（MCP の `check_script`）の扱い、網羅の台帳の 6 行、`doc/shiori/fragments/events/` の該当の行の確かめと直し、`doc/COMPAT_ARCHITECTURE.md` §8 の記録。
 - **Out of scope**:
@@ -45,14 +45,16 @@
   - `\![timerraiseother]`・`\![timernotifyother]`（待ち時間つきの一族。自分宛ての `\![timerraise]` と一緒に別の spec で扱う）。
   - `\![raiseplugin]`・`\![notifyplugin]` とプラグインの `descript.txt` の `otherghosttalk`（areka にプラグインが無い）。
   - `OnOtherGhostVanished`（予約のまま）・`\![set,othersurfacechange]`（同じ群だが別の知らせ）。
-  - `OnOtherGhostTalk` の Reference2 の `communicate`・`sstp-send`・`owned`・`remote`・`notranslate`・`plugin-script`・`plugin-event`（出どころの spec が着地したときに、その spec が足す）。
+  - `OnOtherGhostTalk` の Reference2 の `communicate`・`remote`・`plugin-script`・`plugin-event`（出どころの spec が着地したときに、その spec が足す）。
+  - `OnTranslate` の Reference1（同じ種類の語の並び。今は常に欠番）を `OnOtherGhostTalk` の Reference2 にそろえること。
   - 失敗の理由 `timecritical`・`passivemode`・`inductionmode`・`minimized` の出どころ（その状態を作る spec が持つ。本 spec はそれらの状態が分かるようになったら理由に載る形にしておく）。
-  - ゴースト名の突き合わせの決まりそのもの（`ghost-call` の持ち物。本 spec は使うだけ）。
+  - 置き場（目録）のゴーストを名前で引く決まり（`ghost-call` の持ち物。フォルダ名の後追いを含む）。本 spec は起きているゴーストだけを、要件 1.5 の決まりで引く。
 - **Adjacent expectations**:
   - `multi-ghost-runtime`・`multi-ghost-closing`・`ghost-call` が作った「ゴーストごとの独立（SHIORI・台本の再生・記憶・窓）」と「周りへの知らせの受け手の絞り（受け付けられない席を外す・起きた順に送る）」を前提にする。それらの振る舞いは変えない。
   - `resident-ghost-rotation` が作った交代モードの決まり（隠れているゴーストへも画面のイベントのほかは普通に送る・順番待ちの間は時刻のほかのイベントを送らない・待ち行列の順で再生する）を前提にし、変えない。
   - `sakura-raise-directive` が作った `\![raise]`・`\![notify]`（自分宛て）の振る舞いは変えない。
   - 同じウェーブの spec との約束: 新しいモジュールの宣言は `areka-session` の `lib.rs` で行い、`ghost_session.rs`・`areka-session` の `bindings.rs` に触らない。kanade の `schedule/resources.rs` に触らない。依存のクレートを足さない。
+  - 受け手の SHIORI が返した状態の番号（要件 3.6・3.7）を送り手まで運ぶために、`areka-shiori-client` で NOTIFY の応答の状態を読み、kanade がエラー応答を 204 に丸めている所を分ける。今その変更に頼っている振る舞い（自分宛ての `\![raise]`・`\![notify]` ほか）は変えない。
 
 ## Requirements
 
@@ -64,8 +66,8 @@
 2. When 送り手の台本の再生が `\![notifyother,ゴースト名,イベント名,r0,r1,…]` に達したとき, the areka shall 1 と同じ受け手へ、同じ Reference で、返事を使わない形（要件 2.2）でイベントを送る。
 3. When ゴースト名の欄がバイト値 1 で区切られた複数の名前のとき, the areka shall 名前ごとに受け手を引き、書かれた順に送る。測った SSP/2.9.46 はこの形を扱わない（どこにも送らず、失敗のイベントも出さない）が、ukadoc の定めに従う。
 4. When ゴースト名の欄が `__SYSTEM_ALL_GHOST__` のとき, the areka shall 送り手を除く起きているゴースト全員を、起きた順に受け手とする（送り手を含まないことは SSP で測って確かめた）。
-5. The areka shall ゴースト名を、起きているゴーストのゴースト名と字面で突き合わせる。置き場（目録）にあって起きていないゴーストは受け手にせず、起こさない。
-6. When 名前が送り手自身のゴースト名と一致したとき, the areka shall その名前を受け手が見つからない名前（要件 3 の `notfound`）として扱う。【SSP に合わせる】仮の決め: ukadoc の「起動している他のゴースト」に従い、自分へは送らない。
+5. The areka shall ゴースト名を、起きているゴーストのゴースト名（`descript.txt` の `name`）と字面で突き合わせ、フォルダ名や本体側名では引かない。置き場（目録）にあって起きていないゴーストは受け手にせず、起こさない。同じゴースト名のゴーストが 2 体以上起きているときは 1 体だけを受け手とし、交代モードなら表示中のゴースト、そうでなければ起きた順の先頭とする（ukadoc の UUID の宛先の決まりに倣う）。
+6. When 名前が送り手自身のゴースト名と一致したとき, the areka shall その名前へは送らず、失敗のイベントにも含めず、送らなかったことを `debug!` で記録する（ukadoc の「起動している他のゴースト」に従う。SSP で測った振る舞いと同じ）。
 7. If ゴースト名の欄がどの起きているゴーストとも一致しない（UUID の形の値を含む）とき, then the areka shall その名前へは送らず、要件 3 の失敗として扱い、名前を付けて `warn!` で記録する。
 8. If `\![raiseother]`・`\![notifyother]` の引数にイベント名が無いとき, then the areka shall どのゴーストへも送らず、失敗のイベントも送らず、タグの字面を付けて `warn!` で記録する。
 9. When 送り手がイベントを送ったとき, the areka shall 受け手の返事を待たずに送り手の台本の再生を続ける。
@@ -77,9 +79,9 @@
 1. When `\![raiseother]` のイベントが受け手に届いたとき, the areka shall そのイベントを GET で受け手の SHIORI へ送り、返った台本を受け手の窓（受け手のバルーン）で再生する。
 2. When `\![notifyother]` のイベントが受け手に届いたとき, the areka shall そのイベントを NOTIFY で受け手の SHIORI へ送り、返った値を再生せず捨てる。
 3. The areka shall イベント名を ukadoc や areka の許可表に載っているかで絞らず、送り手が書いた名前のまま受け手へ送る。
-4. The areka shall 受け手へ送るイベントに付ける送り主の種類（`SenderType`）を、自分宛ての `\![raise]` と区別できる値にする。【SSP に合わせる】仮の決め: `internal,raise`。
+4. The areka shall 受け手へ送るイベントの `Sender` を送り手の本体側名にし（SSP で測った値）、`SenderType` を `internal,raise` にする。自分宛ての `\![raise]` とは `Sender` で見分けられるようにする。
 5. While 送り手の台本が外から来た台本（`SecurityLevel: external`）である間, the areka shall その台本の `\![raiseother]`・`\![notifyother]` で受け手へ送るイベントを `SecurityLevel: external` で送り、安全度を上げない。
-6. When 受け手が別の台本を再生している最中に `\![raiseother]` の返事の台本が返ったとき, the areka shall その返事の台本で受け手の今の台本を置き換えて再生する（今、名前の決まっていないイベントの返事が今の台本を置き換えるのと同じ）。【SSP に合わせる】測った SSP が今の台本の後に並べるなら、それに合わせる。
+6. When 受け手が別の台本を再生している最中に `\![raiseother]` の返事の台本が返ったとき, the areka shall その返事の台本で受け手の今の台本を置き換えて再生する（今、名前の決まっていないイベントの返事が今の台本を置き換えるのと同じ）。
 7. When 送り手の台本が `\![raiseother]` に達する前に中断・置き換えで終わったとき, the areka shall 達していないタグのイベントを送らない。
 8. When 送り手が `\![raiseother]` を書いた台本の後に新しい台本を始めたとき, the areka shall 既に送ったイベントとその返事を、送り手の台本が変わったことを理由に捨てない。
 
@@ -92,12 +94,13 @@
 3. The areka shall 失敗のイベントの Reference を ukadoc どおりに組む: Reference0＝失敗の理由、Reference1＝失敗した宛先の名前（受け手が見つからなかった宛先は書かれた名前、受け手が見つかって失敗した宛先は受け手の本体側名。ukadoc の「ゴースト名または `\0` 名」を SSP で測った使い分け）、Reference2＝送ろうとしたイベント名、Reference3 以降＝送ろうとしたイベントの Reference。
 4. When 1 つのタグで複数の宛先が失敗したとき（複数の名前・`__SYSTEM_ALL_GHOST__`）, the areka shall 失敗した宛先だけを書いた順（`__SYSTEM_ALL_GHOST__` は起きた順）に並べ、Reference0 の理由と Reference1 の名前をそれぞれバイト値 1 区切りの列にして、1 回の失敗のイベントにまとめる。
 5. If 名前に一致する起きているゴーストが居ないとき, then the areka shall その宛先の理由を `notfound` とする。
-6. If `\![raiseother]` の受け手の SHIORI が台本を返さなかったとき（204 など、中身のある台本でない返事）, then the areka shall その宛先の理由を返事の状態の番号（例: `204`）とする（204 を失敗に数えることは SSP で測って確かめた）。
-7. If `\![notifyother]` の受け手の SHIORI がエラーの状態（400 番台・500 番台）を返したとき, then the areka shall その宛先の理由を返事の状態の番号とする。200 と 204 は送れたものとして扱う（204 を失敗に数えないことは SSP で測って確かめた）。
+6. If `\![raiseother]` の受け手の SHIORI が台本を返さなかったとき（204・エラーの状態など、中身のある台本でない返事）, then the areka shall その宛先の理由を受け手が返した状態の番号（例: `204`・`400`・`500`）とし、エラーの状態を 204 に丸めない（204 を失敗に数えることは SSP で測って確かめた）。
+7. If `\![notifyother]` の受け手の SHIORI がエラーの状態（400 番台・500 番台）を返したとき, then the areka shall その宛先の理由を受け手が返した状態の番号とする。200 と 204 は送れたものとして扱う（204 を失敗に数えないことは SSP で測って確かめた）。
 8. If 受け手の SHIORI が返事をせずに落ちた・返事の前に受け手が終わったとき, then the areka shall その宛先を失敗として扱い、理由を `notfound` とし、どちらだったかを記録に残す。
 9. When `__SYSTEM_ALL_GHOST__` で送ったが送り手のほかに起きているゴーストが居なかったとき, the areka shall 失敗のイベントを送らず、受け手が居なかったことを `debug!` で記録する。【SSP に合わせる】
 10. The areka shall `timecritical`・`passivemode`・`inductionmode`・`minimized` の理由を、その状態を作る spec が着地したときに、本 spec の要件を変えずに失敗の理由へ載せられる形にしておく。今の areka では、これらの理由を返さない。
 11. While 送り手が受け付けられない席になっている間, the areka shall 送り手への失敗のイベントを送らず、送らなかったことを記録する。
+12. When 失敗のイベントの返事の台本が返ったとき送り手がまだ別の台本（`\![raiseother]`・`\![notifyother]` を書いた台本など）を再生している最中なら, the areka shall 送り手の今の台本を置き換えず、今の台本が終わってから返事の台本を再生する。
 
 ### Requirement 4: 受け付けられない席・交代モードの宛先
 **Objective:** As a 複数のゴーストを起こしている利用者, I want 終わりかけや切り替え中、順番待ちのゴーストへの掛け合いが、ほかの知らせと同じ決まりで扱われること, so that ゴースト同士の掛け合いで、終了や切り替えや交代モードの順番が乱れない
@@ -129,14 +132,15 @@
 3. The areka shall 喋る側のゴーストの台本の再生を、`before` の受け手の返事を待つために遅らせない。受け手の返事は受け手の窓で、喋る側の再生と並んで出る。
 4. The areka shall 「喋り始める」「喋り終えた」を、利用者から見て台本が窓に出始めた時・出し終えた時とする。交代モードで隠れているゴーストの台本が順番を待っている間は、喋り始めたことにしない。
 5. The areka shall `OnOtherGhostTalk` の Reference を ukadoc どおりに組む: Reference0＝喋ったゴーストのゴースト名、Reference1＝喋ったゴーストの本体側名、Reference2＝喋りの種類、Reference3＝喋った台本を返したイベント名、Reference4＝喋った台本の全文、Reference5＝そのイベントに渡された Reference をバイト値 1 で区切った列。
-6. When 喋った台本が利用者の中断で途中で終わったとき, the areka shall `after` の知らせの Reference2 に `break` を入れる。中断の無い喋りと、`before` の知らせでは Reference2 を空にする。
+6. The areka shall `OnOtherGhostTalk` の Reference2 に、今の areka で出どころの分かる種類を、当てはまるものだけカンマ区切りで入れる: 利用者の中断で途中で終わった喋りの `after` の知らせには `break`、MCP の `sakurascript` で送られた台本には `sstp-send,owned`（SSP で測った値）、SHIORI が翻訳しない指定を付けて返した台本には `notranslate`。当てはまる種類が無ければ Reference2 を空にする。
 7. When 喋った台本がイベントの返事でないとき（MCP の `sakurascript` で送られた台本など）, the areka shall Reference3 と Reference5 を空にする。
-8. The areka shall 喋った台本の出どころを問わず（イベントの返事・起動や終了の台詞・`\![raiseother]` の返事・`OnOtherGhostTalk` の返事・MCP から送られた台本）、要件 6.1・6.2 の知らせを送る。【SSP に合わせる】仮の決め: 出どころで絞らない。
+8. The areka shall 喋った台本の出どころを問わず（イベントの返事・起動や終了の台詞・`\![raiseother]` の返事・`OnOtherGhostTalk` の返事・MCP から送られた台本）、要件 6.1・6.2 の知らせを送る（MCP から送られた台本も知らせることは SSP で測って確かめた）。
 9. The areka shall 喋ったゴースト自身へは `OnOtherGhostTalk` を送らない。
 10. The areka shall 受け付けられない席のゴーストと順番待ちの隠れているゴーストへは `OnOtherGhostTalk` を送らず、順番待ちで送らなかった分は今の交代モードと同じに `ghost_swap_event_withheld` を記録する。
-11. The areka shall `OnOtherGhostTalk` の返事で喋った台本も普通の喋りとして扱い、ベースウェアの側で知らせの連鎖を止める仕組みを足さない。【SSP に合わせる】仮の決め: SSP が連鎖を止めていると測れたときだけ、同じ止め方を足す。
+11. The areka shall `OnOtherGhostTalk` の返事で喋った台本も普通の喋りとして扱い、ベースウェアの側で知らせの連鎖を止める仕組みを足さない。連鎖を止めるのは SHIORI の側とする。
 12. The areka shall 204 や空の台本を返したイベントについて、`OnOtherGhostTalk` を送らない。
-13. When 受け手が自分の台本を再生している最中に `OnOtherGhostTalk` の返事の台本が返ったとき, the areka shall 要件 2.6 と同じ決まりで、受け手の今の台本を置き換えて再生する。【SSP に合わせる】
+13. When 受け手が自分の台本を再生している最中に `OnOtherGhostTalk` の返事の台本が返ったとき, the areka shall 要件 2.6 と同じ決まりで、受け手の今の台本を置き換えて再生する。
+14. When 喋った台本が最後まで再生されずに画面から消えたとき（利用者の中断・別の台本での置き換え・閉じる指示）, the areka shall 終わり方を問わず `after` の知らせを送る。
 
 ### Requirement 7: 大きな台本・記録・失敗の伝え方
 **Objective:** As a 利用者, I want 長い台本を喋るゴーストが居ても、掛け合いの仕組みで画面が止まったり知らせが欠けたりしないこと, so that 何体ものゴーストを並べても普段どおり使える
