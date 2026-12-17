@@ -1,21 +1,28 @@
 //! DPI 追従フェーズ（[`AuthorDpis`]・[`classify_ghost_window`]・[`run_dpi_phase`] ほか）。
 
+use std::collections::BTreeSet;
+
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::{Changed, Or, Query, With};
 use bevy_ecs::system::SystemState;
 use bevy_ecs::world::World;
 use tracing::{debug, error, warn};
 
-use areka_emo_present::{EmoPresenter, TargetId};
+use areka_emo_present::{DisplayZoom, EmoPresenter, TargetId};
 use wintf::ecs::drag::DraggingState;
 use wintf::ecs::pointer::PhysicalPoint;
 use wintf::ecs::{DPI, SizeI, WindowPos};
 
 use areka_placement::diag::{DESPAWNED_SKIP_TAG, PlacementRoute};
+use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::dpi_sync::{self, DpiSyncHold};
-use areka_placement::follow::{resize_window_keep_position, resize_window_to};
+use areka_placement::follow::{BalloonFollow, resize_window_keep_position, resize_window_to};
+use areka_placement::reseed_scaling::{
+    reseed_for_scaling, scaling_reseed_scopes, take_keyword_bases,
+};
 use areka_placement::resolver::SizePx;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
 
 use super::rescale::{RescaleWindow, rescale_windows};
@@ -381,6 +388,54 @@ pub(super) fn dpi_phase_with<S: ScaleReportSource>(
         PlacementRoute::DpiReproject,
         true,
     );
+    resolve_after_dpi(world, seat, &proceed);
+}
+
+/// 画面を移って合計の上限で下げ方が変わり、シェルとバルーンの描く倍率の変わり方が違ったスコープの標準の位置を解き直す。
+///
+/// 上限はシェルの表示倍率だけを下げるので、キャラクターの窓の比で付け直したずれにはバルーンの大きさの変わりが入らない。
+fn resolve_after_dpi(world: &mut World, seat: GhostSeatId, done: &[RescaleWindow]) {
+    let Some(windows) = seat_windows(world, seat) else {
+        return;
+    };
+    let scaling = seat_display_scaling(world, seat);
+    let held = |window: Entity| world.get::<DpiSyncHold>(window).is_some();
+    let candidates: BTreeSet<usize> = done
+        .iter()
+        .map(|w| w.scope)
+        .filter(|&scope| {
+            // 直せない番号は `rescale_windows` が記録済みなので、ここでは黙って外す。
+            let (Ok(id), Some(c), Some(b)) = (
+                u32::try_from(scope),
+                windows.char_window(scope),
+                windows.balloon_window(scope),
+            ) else {
+                return false;
+            };
+            let zooms = scaling.zooms(id);
+            zooms.shell != zooms.balloon && !held(c) && !held(b) && cap_moved(world, c, zooms.shell)
+        })
+        .collect();
+    let reseed = scaling_reseed_scopes(world, seat, &candidates);
+    if reseed.is_empty() {
+        return;
+    }
+    let keyword_pending = take_keyword_bases(world, seat, &reseed);
+    reseed_for_scaling(world, seat, &reseed, &keyword_pending);
+}
+
+/// キャラクターの窓へ掛ける表示倍率が、ずれの基準を測ったときと今の DPI とで違うか。
+fn cap_moved(world: &World, char_window: Entity, zoom: DisplayZoom) -> bool {
+    let (Some(follow), Some(dpi)) = (
+        world.get::<BalloonFollow>(char_window),
+        world.get::<DPI>(char_window),
+    ) else {
+        return false;
+    };
+    let base = follow.base();
+    base.dpi.is_some_and(|base_dpi| {
+        base.zoom.applied(u32::from(base_dpi.dpi_x)) != zoom.applied(u32::from(dpi.dpi_x))
+    })
 }
 
 /// 窓寸の再導出結果が得られなかったキャラ窓を、**現在の寸のまま**射影 T へ通す。
@@ -488,3 +543,7 @@ pub fn run_dpi_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut 
     } = wiring;
     dpi_phase_with(presenter, dpi_state, seat, world);
 }
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "dpi_resolve_tests.rs"]
+mod resolve_tests;

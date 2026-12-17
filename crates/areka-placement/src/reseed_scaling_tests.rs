@@ -8,11 +8,13 @@ use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use bevy_ecs::prelude::*;
 use log_capture_kit::capture;
 use wintf::ecs::DPI;
+use wintf::ecs::WindowDragging;
 
-use super::{reseed_for_scaling, take_keyword_bases};
+use super::{reseed_for_scaling, scaling_reseed_scopes, take_keyword_bases};
 use crate::config::BalloonXMode;
 use crate::diag::PlacementRoute;
 use crate::display_scaling::{DisplayScaling, StandardSizes};
+use crate::face_windowposition::BalloonUserMoved;
 use crate::follow::{BalloonFollow, resize_window_to};
 use crate::reseed::BalloonPlacementInputs;
 use crate::reseed::test_support::{booted_world, new_shell, position_of};
@@ -213,4 +215,21 @@ fn a_used_keyword_position_is_not_given_back() {
 
     assert!(pending.is_empty());
     assert_eq!(keyword_of(&world, &windows, 0), None);
+}
+
+#[test]
+fn scopes_the_user_moved_or_is_dragging_are_not_resolved_again() {
+    let (mut world, windows) = booted_world(96);
+    let all = scopes(&[0, 1]);
+    assert_eq!(scaling_reseed_scopes(&world, SEAT, &all), all);
+
+    world
+        .entity_mut(windows.char_window(0).unwrap())
+        .insert(BalloonUserMoved);
+    assert_eq!(scaling_reseed_scopes(&world, SEAT, &all), scopes(&[1]));
+
+    world
+        .entity_mut(windows.balloon_window(1).unwrap())
+        .insert(WindowDragging);
+    assert_eq!(scaling_reseed_scopes(&world, SEAT, &all), scopes(&[]));
 }
