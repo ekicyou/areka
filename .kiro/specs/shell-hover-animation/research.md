@@ -174,3 +174,8 @@ A4・A5・A6・A8・A9 と食い違う事実は見つからなかった（A6 は
 
 - 面の替わりの知らせを表示層に書かせるか（`areka-emo-present` を触る）・名前を持ち越すか捨てるか・着ている組の写しの置き場・メニューの間の離れ・窓が再び見えたとき。どれも `design.md` の Open Questions に推す案と一緒に書いた。
 - ロードマップのウェーブ C43 の表の ① に、`plan_extent.rs`・`areka-emo-present/src/presenter/{target.rs, show.rs}`・seriko の `bind.rs`・`looper_refresh.rs`・`looper_play.rs`・`looper_calls.rs`・`actor_shell_arm.rs`・新しい兄弟のファイル・`shell_carry.rs`・網羅台帳を足す（ほかの 5 本との重なりは 0）。
+
+## 11. 設計の討議の決め（2026-12-18）
+
+- 8 つの議題を推奨案で確定した。中身は `design.md` の「設計の討議で決めたこと」。
+- 下書きから変えたのは 3 つ。解き直しの位置を画面座標から窓の位置で写し直す形にした（検証の指摘 1・窓が動く面の切り替えで別の当たり判定を見ないため）。窓がまた見えたときも解き直すようにした（見たとおりの絵を出す）。`SerikoSink` を `actor_sink.rs` へ移すことにした（検証の指摘 3・`actor.rs` の 1,000 行の上限と後の spec の余裕）。

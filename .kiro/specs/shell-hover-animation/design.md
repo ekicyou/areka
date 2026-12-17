@@ -20,7 +20,6 @@
 - SHIORI の `OnMouseEnter`／`OnMouseLeave`／`OnMouseHover` の送り方の変更。
 - 乗ってから待って始める仕組み・台本の `\i[ID]`・`\![anim,…]`。
 - 当たり判定の解き方（`collision`・`collisionex`・手前と奥の決まり）の変更。
-- 窓が再び見えるようになったときの見直し（次にカーソルが動いたときに決まる。要件に無い）。
 - 着せ替えのイベント（`dressup-change-events`）・右クリックメニューの着せ替えの項目・着せ替えの保存。
 
 ## Boundary Commitments
@@ -121,6 +120,7 @@ graph LR
 
 ```
 crates/areka-seriko/src/
+├── actor_sink.rs           # SerikoSink を actor.rs から移す（型と送り口・Clone・組み立て。中身は変えない）
 ├── actor_hover.rs          # SerikoMsg::Hover の腕（catch_up → 当てる → 始め直し → refresh → 発行）
 ├── actor_hover_tests.rs    # 受け口の決定論のテスト
 ├── state_hover.rs          # HoverSeat・見た目の組の計算・WornBinds の写し
@@ -161,7 +161,7 @@ crates/areka-parsers/src/package/
 - `crates/areka-seriko/src/parts_drop.rs`・`parts_trigger.rs`・`parts.rs`（444 行）・`parts_refresh.rs`（154・164 行） — 部品の門 `gate` と部品の側の `dressed(binds)` の呼び出しが `SlotGates` を見る。
 - `crates/areka-seriko/src/settle.rs`（40 行） — 書き出しのための落ち着き時刻の計算が `dressed(binds)` を `SlotGates` へ替える。書き出しには乗っている名前が無いので、hover の門は閉じているものとして数える。
 - `crates/areka-emo-present/src/presenter.rs`（101 行の `pub use`） — `ShownSurface` を外へ出す。
-- `crates/areka-seriko/src/actor.rs` — `SerikoMsg::Hover` の腕・振り分けの 1 行・`SerikoSink` の `worn` の欄（`Clone` と組み立てを含む）・子の `actor_hover` の宣言。合わせて 15 行以内に抑える（今 965 行）。
+- `crates/areka-seriko/src/actor.rs` — `SerikoSink`（175 行から）を子の `actor_sink.rs` へ移し、`pub use` で今の道を保つ。そのうえで `SerikoMsg::Hover` の腕・振り分けの 1 行・子の `actor_hover`・`actor_sink` の宣言を足す（今 965 行。移した分だけ減り、後の spec にも余裕を残す）。`SerikoSink` の `worn` の欄は `actor_sink.rs` に足す。
 - `crates/areka-seriko/src/actor_scope.rs` — `send_hover`・`worn_binds`。
 - `crates/areka-seriko/src/actor_shell_arm.rs` — `rebased()` の組を見た目の組に。差し替えの受け口で `table_hover::check_hover_keys` を 1 回呼ぶ。
 - `crates/areka-runtime/src/shell_carry.rs` — `capture_for_reload` の着せ替えを `presenter.last_binds` から `SerikoSink::worn_binds` へ。
@@ -177,7 +177,7 @@ crates/areka-parsers/src/package/
 | ExtentCount | `areka-emo-compose/src/plan_extent.rs` |
 | SurfaceShownMark | `areka-emo-present/src/presenter/{target.rs, show.rs}` |
 | AnimPlanner | `areka-input/src/{hover_region.rs, char_watch.rs}`・`Cargo.toml` |
-| HoverArm | `areka-seriko/src/actor_hover.rs`（新）・`actor.rs`・`actor_scope.rs` |
+| HoverArm | `areka-seriko/src/actor_hover.rs`（新）・`actor_sink.rs`（新・移す）・`actor.rs`・`actor_scope.rs` |
 | HoverSeatState | `areka-seriko/src/state_hover.rs`（新）・`state.rs`・`bind.rs`・`actor_shell_arm.rs` |
 | SlotGates | `areka-seriko/src/table_combination.rs`・`table.rs`・`looper.rs`・`looper_refresh.rs`・`looper_play.rs`・`looper_calls.rs` |
 | HoverRenew | `areka-seriko/src/looper_hover.rs`（新）・`looper_bind.rs`・`trigger.rs` |
@@ -233,15 +233,16 @@ sequenceDiagram
     Seriko->>Pres: Show new surface with hover frames
     Pres->>Pres: apply show writes ShownSurface and wakes tick
     Note over Watch: next tick Input stage
-    Watch->>Watch: Changed ShownSurface then resolve at last client point
+    Watch->>Watch: Changed ShownSurface then map last screen point by window position and resolve
     Watch->>Seriko: send hover with fresh name always
     Seriko->>Seriko: same name no op or leave and enter
 ```
 
 - seriko は面が替わっても乗っている名前を捨てず、新しい面で同じ名前に結び付いた animation を `on_surface_changed` の後の `refresh` で始める（8.1）。
-- 入力は次の刻みの `Input` の段で、最後に見た位置で当たり判定を解き直す。当たりの α は描き終えた絵から読むので、表示成立点と同じ刻みでは解けない。これが最も早い正しい時点で、1 フレーム遅らせる回避ではない。
+- 入力は次の刻みの `Input` の段で、最後に見た画面座標を、その時点の窓の位置で窓の中の座標へ写し直して当たり判定を解き直す。面が替わると窓の大きさが変わり、下揃えで窓が動くことがあるので、前に見た窓の中の座標はそのまま使わない。当たりの α は描き終えた絵から読むので、表示成立点と同じ刻みでは解けない。これが最も早い正しい時点で、1 フレーム遅らせる回避ではない。
 - 見直しの答えは前と同じでも送る。seriko は同じ名前なら何もしない（読み直しで作り直した窓でも食い違いが残らない）。
-- 見直しは `anim_region` だけを書き換え、`HoverState.region` と `client` は書き換えない（5.5）。
+- 見直しは `anim_region` だけを書き換え、`HoverState.region`・`client`・`screen` は書き換えない（5.5）。
+- 隠れていた窓がまた見えたとき（`WindowHidden` が外れたとき）も、同じ道で解き直す（5.6 の裏）。
 
 ### 乗っている名前の状態（スコープごと・seriko の中）
 
@@ -444,15 +445,18 @@ pub struct ScopeBinds {
 | Requirements | 2.6, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 7.2 |
 
 **Responsibilities & Constraints**
-- `HoverState` に `anim_region: Option<String>` を足す。これは seriko へ最後に送った名前で、SHIORI 向けの `region` とは別に持つ。`plan_hover` は `anim_region` を前の状態から写すだけで決めない（5.9）。
-- 次の 4 つの場合に、純関数 `plan_anim` で新しい名前と送るかを決める。
+- `HoverState` に `anim_region: Option<String>` と `screen: (i64, i64)` を足す。`anim_region` は seriko へ最後に送った名前で、SHIORI 向けの `region` とは別に持つ。`screen` はカーソルが動いたときに見た画面座標（物理 px）で、解き直しの位置の元にする。`plan_hover` は 2 つを前の状態から写すか、動いたときに書くだけで、SHIORI の出入りの決め方は変えない（5.9）。
+- 次の 5 つの場合に、純関数 `plan_anim` で新しい名前と送るかを決める。
 
 | 場合 | 新しい名前 | 名前が前と同じとき |
 |---|---|---|
 | 動いた（今の `moved`） | 解いた `region`。窓に `WindowHidden` があれば `None` | 送らない（2.6） |
 | 窓の外（`Away`） | `None` | 送らない |
-| 面が替わった（`Changed<ShownSurface>` で、この回に動いていない窓） | `HoverState.client` で解き直した答え。窓に `WindowHidden` があれば `None` | 送る（seriko が同じ名前を無視する） |
+| 面が替わった（`Changed<ShownSurface>` で、この回に動いていない窓） | `HoverState.screen` をその時点の窓の位置で窓の中の座標へ写して解き直した答え。窓に `WindowHidden` があれば `None` | 送る（seriko が同じ名前を無視する） |
 | 窓が隠れた（`Added<WindowHidden>`） | `None` | 送らない |
+| 窓がまた見えた（`WindowHidden` が外れた窓・`RemovedComponents<WindowHidden>`） | 面が替わったときと同じ解き直しの答え | 送る |
+
+- 写し直した座標が窓の外なら、窓の外と同じく `None`。窓の位置は wintf の `WindowPos` 部品を読むだけで、OS を直に呼ばない（決定論のテストで差し込める）。
 
 - 送りは `world.get_resource::<SessionHooks>()` の `seriko_sink` で引いた `SerikoSink::send_hover` で、`send_mouse` を通らない。メニューの間（`hold`）・隠れた席（`muted`）・`OnMouseMove` の間引きのどれにも止められない（5.3・5.7）。時刻は同じ刻みの `FrameTime`。
 - 送り先が無い（ゴーストが据わっていない）ときは `anim_region` を書き換えず、記録も出さない（`status_report.rs` の「送り手が無いフレームは見送る」と同じ）。次に解いたときにもう一度決める。
@@ -495,7 +499,7 @@ impl SerikoSink {
 **Implementation Notes**
 - Integration: 面の替わりと窓の隠れは bevy の変化の検出で知る。`char_watch` は排他のシステムなので、`world.query_filtered::<Entity, Changed<ShownSurface>>()` は前に `char_watch` が回った後の変化だけを返す。値を毎刻み比べない。
 - Validation: 解き直しは今の `resolve_hit_owned(world, window, scope, x, y)` をそのまま呼ぶ。
-- Risks: 右クリックメニュー（Win32 の `TrackPopupMenuEx`）がマウスを取っている間に、wintf が `PointerState` を外すか（離れたことが分かるか）は実機で確かめる（OPEN QUESTION 4）。
+- Risks: 右クリックメニュー（Win32 の `TrackPopupMenuEx`）がマウスを取っている間に、wintf が `PointerState` を外すか（離れたことが分かるか）は実装の段で実機で確かめる。外れないと分かったら、実装の段でメニューの間の手当て（カーソルの位置を引くなど）を足す。窓が動いたときに OS が自分からマウスの移動の知らせを出すかも、同じ時に確かめる（出ても解き直しと同じ答えになるだけ）。
 
 ### seriko
 
@@ -675,22 +679,26 @@ impl LoopRuntime {
 ### Integration Tests（seriko の受け口と再生）
 - `looper_hover_tests.rs`: 乗る→最初のコマ・繰り返し・離れる→同じ回で絵が消える・もう一度乗る→始め直し・1 枚絵が出続ける・乗っていない間は 0 枚（2.1〜2.7）。1 回の形の途中で離れても最後まで・途中で乗り直しても始め直さない・終わった後に乗り直すと再生（3.1〜3.5）。部品の hover（8.2）。
 - `actor_hover_tests.rs`: hover の鍵で見た目の組に入る・離れて戻る・着ている間は変わらない・`\![bind,…,0]` を乗っている間に受けても hover の組が着ている組に混ざらない・bindoption が当たらない・`WornBinds` に hover の組が入らない（4.2〜4.7）。トークの再生中（文字・クリック待ち・選択肢）も同じ・台本の `\s` で面が替わったら前の絵が消え新しい面で始まる（7.1〜7.3・8.1）。
-- `char_watch_anim_tests.rs`: 窓の外へ出る→`None`、止めたまま `ShownSurface` が変わる→最後の位置で解き直して送り、`HoverState.region` は変わらず SHIORI へは何も送らない、`WindowHidden` を足す→`None`、`hold` が掛かっている間も送る、`muted` の席でも送る、2 つの窓が互いに影響しない（5.1〜5.9）。既存の `no_events_without_movement_even_if_region_changes` は変えずに通す。テストは `char_watch(&mut world)` を直に呼ぶので、`Changed<ShownSurface>`・`Added<WindowHidden>` を確かめる回の間では `world.clear_trackers()` を呼ぶ。
+- `char_watch_anim_tests.rs`: 窓の外へ出る→`None`、止めたまま `ShownSurface` が変わる→最後の位置で解き直して送り、`HoverState.region` は変わらず SHIORI へは何も送らない、面が替わり窓が動き（大きさと位置が変わり）カーソルは止まっている→画面座標を新しい窓の位置で写して解き直す、`WindowHidden` を足す→`None`、`WindowHidden` を外す→解き直して送る、`hold` が掛かっている間も送る、`muted` の席でも送る、2 つの窓が互いに影響しない（5.1〜5.9）。既存の `no_events_without_movement_even_if_region_changes` は変えずに通す。テストは `char_watch(&mut world)` を直に呼ぶので、`Changed<ShownSurface>`・`Added<WindowHidden>` を確かめる回の間では `world.clear_trackers()` を呼ぶ。
 - `shell_carry` のテスト（既存の兄弟に足す）: 乗っている最中の読み直しで、hover の鍵の組が持ち越されない（4.5）。
 
 ### E2E / 実機（10.2）
 - ぱすたの × と同じ形のシェル（`collision`＋`animation,interval,bind`＋`bindgroup.hover`）で、カーソルを乗せる・離す・トークの最中に乗せる。
 - `hover,名前` の動く絵で、乗っている間ループ・離れたら消える。
-- 右クリックメニューを開いたまま離れて、絵が残らないこと（OPEN QUESTION 4 の確かめ）。
+- 右クリックメニューを開いたまま離れて、絵が残らないこと（メニューの間の `PointerState` の確かめ）。
+- 窓が動く面の切り替えで、止めたカーソルの下の当たり判定どおりに絵が出ること。
 
 ### Performance
 - 乗っていない間に増える処理は、`char_watch` の変化の検出 2 つ（`Changed<ShownSurface>`・`Added<WindowHidden>`）と、seriko の門で hover の animation だけが名前を比べる分。毎刻みの値の比べは足さない。
 
-## Open Questions / Risks
+## 設計の討議で決めたこと（2026-12-18・全議題を推奨案で確定）
 
-- **面の替わりの知らせ（OPEN QUESTION 1）**: 本設計は表示層が `ShownSurface` を書く押し出しの形を採る（`areka-emo-present` を触る）。表示層を触らずに `char_watch` が乗っている窓だけ `current_surface_id` を毎刻み比べる形も組めるが、変わった時点が表示成立点で分かるので採らない。
-- **面が替わったときの名前の持ち越し（OPEN QUESTION 2）**: seriko は前の面での名前を持ち越して新しい面で始め、入力の解き直し（次の刻み）で直す。新しい面で同じ名前の当たり判定が別の場所にあると、解き直しまでの 1〜2 刻みだけ絵が出る。捨てて解き直しを待つ形では、同じ配置の面（ぱすたの 2 つの面）で 1〜2 刻み絵が消える。
-- **着ている組の持ち越し（OPEN QUESTION 3）**: `SerikoSink` に着ている組の写し（`WornBinds`）を持たせ、`shell_carry.rs` がそれを読む。`Show` に 2 つの組を載せる形は、`areka-emo-present`・`adapter.rs`・`Show` を組む多くのテストを触るので採らない。
-- **メニューの間の離れ（OPEN QUESTION 4）**: Win32 のメニューがマウスを取っている間に `PointerState` が外れるかは確かめていない。外れなければ、メニューの間だけカーソルの位置を引く手当てが要る。
-- **窓が再び見えたとき（OPEN QUESTION 5）**: `WindowHidden` が外れたときは解き直さず、次にカーソルが動いたときに決める。
-- `actor.rs` は 965 行。足すのは 15 行以内で、受け口の中身は `actor_hover.rs` に置く。`state.rs`（885）・`looper.rs`（928）も中身は兄弟のファイルへ置く。
+- **面の替わりの知らせ**: 表示層が表示成立点で `ShownSurface` を書く押し出しの形（`areka-emo-present` を触る）。毎刻み `current_surface_id` を比べる形は採らない。
+- **解き直しの位置**: 最後に見た画面座標（`HoverState.screen`）を、解き直す時点の窓の位置（wintf の `WindowPos`）で窓の中の座標へ写し直す。前に見た窓の中の座標はそのまま使わない。
+- **面が替わったときの名前**: seriko は前の面での名前を持ち越し、新しい面ですぐ始める。入力の解き直しで直す。同じ配置の面（ぱすたの 2 つの面）では絵が途切れない。名前が同じで位置が違う面では、解き直しまでの 1〜2 刻みだけ絵が出る。
+- **着ている組の持ち越し**: `SerikoSink` が持つ着ている組の写し（`WornBinds`）を `shell_carry.rs` が読む。`Show` に 2 つの組を載せる形は採らない。
+- **メニューの間の離れ**: 実装の段で実機で確かめ、`PointerState` が外れなければ実装の段で手当てを足す。
+- **窓がまた見えたとき**: 面が替わったときと同じ道で解き直す。
+- **`actor.rs` の行数**: `SerikoSink` を兄弟の `actor_sink.rs` へ移してから足す。
+- **pattern定義からの呼び出し**: ループの形の hover は、乗っていなければ同じ刻みのうちに止まる。1 回の形は単独の `runonce` と同じに最後まで動く。
+- `state.rs`（885）・`looper.rs`（928）も、足す中身は兄弟のファイルへ置く。
