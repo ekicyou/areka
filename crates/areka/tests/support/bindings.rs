@@ -18,6 +18,7 @@ windows_core::link!("kernel32.dll" "system" fn GetModuleHandleW(lpmodulename : w
 windows_core::link!("user32.dll" "system" fn GetMonitorInfoW(hmonitor : HMONITOR, lpmi : LPMONITORINFO) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetSubMenu(hmenu : HMENU, npos : i32) -> HMENU);
 windows_core::link!("user32.dll" "system" fn GetSystemMetrics(nindex : i32) -> i32);
+windows_core::link!("user32.dll" "system" fn GetSystemMetricsForDpi(nindex : i32, dpi : UINT) -> i32);
 windows_core::link!("user32.dll" "system" fn GetTopWindow(hwnd : HWND) -> HWND);
 windows_core::link!("user32.dll" "system" fn GetWindow(hwnd : HWND, ucmd : UINT) -> HWND);
 #[cfg(target_arch = "x86")]
@@ -267,6 +268,7 @@ pub struct RECT {
 pub const RT_GROUP_ICON: windows_core::PCSTR = windows_core::PCSTR(14 as _);
 pub const RT_ICON: windows_core::PCSTR = windows_core::PCSTR(3 as _);
 pub const RT_MANIFEST: windows_core::PCSTR = windows_core::PCSTR(24 as _);
+pub const SM_CXSMICON: i32 = 49;
 pub const SM_CXVIRTUALSCREEN: i32 = 78;
 pub const SM_CYVIRTUALSCREEN: i32 = 79;
 pub const SM_XVIRTUALSCREEN: i32 = 76;

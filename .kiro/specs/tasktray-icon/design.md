@@ -119,7 +119,7 @@ graph TB
 | 項 | 決め | 理由 |
 |---|---|---|
 | 1 出し方・2 上流のアイコン | 上流のアイコン（番号 1）は、土台の窓を作る直前に `NIS_HIDDEN` で隠す。上流の受ける窓の処理を差し替え、**その窓を areka のアイコンの受ける窓としても使う** | 上流の立ち上げ直しの処理は失敗で落ちるので、どのみち窓の知らせを先取りする必要が在る。窓が 1 つなら、知らせ・`TaskbarCreated`・`WM_CLOSE`・試し直しの時計を受ける所も 1 つで済む |
-| 3 絵の元と寸法 | 標準のアイコンは exe のリソースの組 2 番。寸法は `Shell_TrayWnd` の DPI の `SM_CXSMICON` | 通知領域は主モニターのタスクバーに在る。組 2 番は通知領域用に埋めてある |
+| 3 絵の元と寸法 | 標準のアイコンは exe のリソースの組 2 番。寸法はタスクバー（`Shell_TrayWnd`）の在るモニターの DPI の `SM_CXSMICON` | 通知領域は主モニターのタスクバーに在る。組 2 番は通知領域用に埋めてある |
 | 4 番号 | 2 から始まる、空いている一番小さい番号。**知らせの番号（`uCallbackMessage`）は登録ごとに別にする** | 小さい番号を使い回すと、利用者が Windows で選んだ「常に出す」が次の起動でも同じ番号に当たる見込み。知らせの番号が別なので、終わったゴーストのアイコンの遅れた知らせが、番号を継いだ別のゴーストに化けない（4.5） |
 | 5 席の変化 | `GhostSeatNames`・`GhostSeatCurrent` の挿入、`GhostSeat` の除去、`FirstExit` の挿入の observer。土台を起こした直後に、在る席を 1 度だけ全部写す | 起動の席は土台より先に据わる（`main.rs:251`・`:264`）。observer なら触っていない間の仕事が 0 になる |
 | 6 閉鎖要求 | 知らせ `CloseRequested` → `areka_session::app_exit::on_taskbar_close`。記録は `reactor_close_requested`。今の「見えている窓へ回す」処理は消す | 窓の並びを読まないので、7.2 が作りから成り立つ |
@@ -244,7 +244,9 @@ flowchart TD
 
 ### エクスプローラーの立ち上げ直しと拡大率の変化
 
-`TaskbarCreated` は、タスクバーが作られたときのほか、Windows 10 以降は主モニターの DPI が変わったときにも届く（Microsoft の文書）。受けたら上流へ渡さず、寸法を測り直し、絵を読み直し、全部のアイコンを当て直す。当て直しは「書き直しを先に試し、断られたら登録」の順なので、アイコンがまだ在る DPI の変化では消えず、無くなっている立ち上げ直しでは登録になる。上流のアイコンは、渡さないので登録し直されない。
+`TaskbarCreated` は、タスクバーが作られたときに届く。受けたら上流へ渡さず、寸法を測り直し、絵を読み直し、全部のアイコンを当て直す。当て直しは「書き直しを先に試し、断られたら登録」の順なので、無くなっている立ち上げ直しでは登録になる。上流のアイコンは、渡さないので登録し直されない。
+
+主モニターの拡大率の変化では、Microsoft の文書と違い、Windows 11 の実機で `TaskbarCreated` が届かなかった。そこで同じ窓で `WM_DISPLAYCHANGE`・`WM_DPICHANGED`・`WM_SETTINGCHANGE` も受け、寸法を測り直す（寸法はタスクバーの窓でなくモニターの DPI から読む。窓の DPI は知らせより後で替わり、窓の DPI で読んだ実機ではどの知らせでも当て直しが起きなかった）。今の絵を読んだ寸法と違うときだけ、上と同じに絵を読み直して全部を当て直す（アイコンはまだ在るので書き直しで通る）。同じなら `tray_rescale_skipped`（debug）を残すだけなので、頻繁な `WM_SETTINGCHANGE` でも手間は寸法の問い合わせだけ。この 3 つは上流へもそのまま渡す。
 
 ## Requirements Traceability
 
@@ -436,6 +438,7 @@ impl Foundation {
 |---|---|
 | アイコンの知らせ（`WM_APP` より上の、表が配った番号） | `LOWORD(lParam)` が `NIN_SELECT`・`NIN_KEYSELECT`＝左クリック、`WM_CONTEXTMENU`＝右クリック（位置は `wParam`）。ほかは捨てる |
 | `TaskbarCreated` | 当て直し。上流へ渡さない |
+| `WM_DISPLAYCHANGE`・`WM_DPICHANGED`・`WM_SETTINGCHANGE` | 寸法が替わっていれば当て直し（記録の why は `display_change`・`dpi_changed`・`setting_change`）。上流へも渡す |
 | `WM_TIMER`（areka の番号） | 試し直し |
 | `WM_CLOSE` | 知らせ `CloseRequested`（`IconReceiver`）。0 を返し、窓を壊させない |
 | `WM_DESTROY` | 登録済みのアイコンが残っていれば消し、上流へ渡す |
@@ -527,7 +530,7 @@ fn tip_units(tip: &str) -> [u16; 128];
 - ファイル: `LoadImageW(LR_LOADFROMFILE, IMAGE_ICON, 一辺)` → 断られたら `decode` → `fit` → `CreateIconFromResourceEx`（32 ビットの DIB のバイト列から作る）。取っ手は持ち主の型が落ちるときに `DestroyIcon` する。
 - `fit(pixels, size) -> Vec<u8>` は純粋な関数: 縦横の比を保って中央に収め、余りは透明。画素は α を掛けた色の面積平均で求め、最後に α で割り戻す（アイコンの形式は α を掛けない色を求める）。
 - α を持たない絵は不透明のまま出す（シェルの絵のような「左上の色を抜く」処理はしない）。
-- 一辺: `GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForWindow(Shell_TrayWnd))`。窓が無ければ `GetSystemMetrics(SM_CXSMICON)`。DPI 192 で 32 になることを測った。
+- 一辺: `GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForMonitor(MonitorFromWindow(Shell_TrayWnd, MONITOR_DEFAULTTOPRIMARY), MDT_EFFECTIVE_DPI))`。窓が無ければ主モニター、DPI が読めなければ `GetSystemMetrics(SM_CXSMICON)`。モニターの DPI は、拡大率の変化でエクスプローラーが窓を直すより先に替わる。DPI 192 で 32 になることを測った。
 - 寸法が変わったときと立ち上げ直しのときは、ファイルを読み直す（画素を抱えておかない）。
 
 #### host（変更）
@@ -658,7 +661,8 @@ pub(crate) fn open_from_tray(world: &mut World, seat: GhostSeatId, at: ScreenPoi
 
 | 記録 | 重さ | 欄 |
 |---|---|---|
-| `tray_icon_shown`・`tray_icon_updated`・`tray_icon_removed` | info | seat・ghost・uid・picture（`ghost`／`standard`）・size・why（`new`／`changed`／`shell_restarted`／`retry`） |
+| `tray_icon_shown`・`tray_icon_updated`・`tray_icon_removed` | info | seat・ghost・uid・picture（`ghost`／`standard`）・size・why（`new`／`changed`／`shell_restarted`／`display_change`／`dpi_changed`／`setting_change`／`retry`） |
+| `tray_rescale_skipped` | debug | why・size・current |
 | `tray_icon_refused`・`tray_icon_remove_failed` | warn | seat・ghost・uid・op・error |
 | `tray_icon_image_unusable` | warn | seat・ghost・file・reason |
 | `tray_icon_interval_ignored` | info | seat・ghost・value |
@@ -693,7 +697,7 @@ pub(crate) fn open_from_tray(world: &mut World, seat: GhostSeatId, at: ScreenPoi
 6. エクスプローラーの立ち上げ直しと、主モニターの拡大率の変化は、利用者の机に触るので区切って 1 回だけ行い、アイコンが戻ること・寸法が合うことを見る。
 
 ### まだ測っていないこと
-本物のクリックで届く知らせの数と順、Enter で 2 回届くか、右クリックを受けた時点で前面を取れるか、文言の `&` の見え方、拡大率の変化で `TaskbarCreated` が届くこと（文書では届く）。前面とメニューの位置は、メニューの結線より前の実機の走りで確かめる（外れたら結線の前に直せる）。ほかは設計の形を変えないので、上の E2E で確かめる。拡大率の変化で届かなければ、同じ窓で `WM_DISPLAYCHANGE` も当て直しのきっかけに加える。
+本物のクリックで届く知らせの数と順、Enter で 2 回届くか、右クリックを受けた時点で前面を取れるか、文言の `&` の見え方、拡大率の変化で `TaskbarCreated` が届くこと（文書では届く）。前面とメニューの位置は、メニューの結線より前の実機の走りで確かめる（外れたら結線の前に直せる）。ほかは設計の形を変えないので、上の E2E で確かめる。拡大率の変化では実機で `TaskbarCreated` が届かなかったので、同じ窓で `WM_DISPLAYCHANGE`・`WM_DPICHANGED`・`WM_SETTINGCHANGE` も当て直しのきっかけに加えた（寸法はモニターの DPI から読み、替わったときだけ当て直す）。どれが届いたかは記録の why と `tray_rescale_skipped` で測る。
 
 ## 受け入れた制限
 

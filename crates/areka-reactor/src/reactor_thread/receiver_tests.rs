@@ -11,7 +11,8 @@ use super::*;
 use crate::api::{HiddenWindow, Notice, NotifyIconSource, TraySource};
 use crate::bindings::{
     CreateWindowExW, DestroyWindow, GetModuleHandleW, IsWindow, NIN_KEYSELECT, NIN_SELECT, WM_APP,
-    WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
+    WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE,
+    WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use crate::bridge::Event;
 use crate::reactor_thread::tray::{self, RETRY_TIMER, TrayInput};
@@ -272,6 +273,25 @@ fn a_shell_restart_is_queued_and_kept_from_the_original() {
     adopted_with_doubles();
     assert_eq!(send(TASKBAR_CREATED, 0, 0), 0);
     assert_eq!(journal(), [format!("{:?}", TrayInput::ShellRestarted)]);
+}
+
+#[test]
+fn display_messages_queue_a_rescale_and_still_reach_the_original() {
+    adopted_with_doubles();
+    for (msg, why) in [
+        (WM_DISPLAYCHANGE, "display_change"),
+        (WM_DPICHANGED, "dpi_changed"),
+        (WM_SETTINGCHANGE, "setting_change"),
+    ] {
+        assert_eq!(send(msg as u32, 5, 6), ORIGINAL_ANSWER);
+        assert_eq!(
+            journal(),
+            [
+                format!("{:?}", TrayInput::Rescale { why }),
+                format!("original {msg} 5 6"),
+            ]
+        );
+    }
 }
 
 #[test]

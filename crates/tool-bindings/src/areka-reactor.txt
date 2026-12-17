@@ -103,7 +103,6 @@
   ChangeWindowMessageFilterEx
   SetTimer
   KillTimer
-  GetDpiForWindow
   GetSystemMetricsForDpi
   CreateIconFromResourceEx
   NIM_MODIFY
@@ -125,3 +124,10 @@
   MSGFLT_ALLOW
   MONITOR_DEFAULTTONEAREST
   NOTIFYICON_VERSION_4
+  WM_DISPLAYCHANGE
+  WM_DPICHANGED
+  WM_SETTINGCHANGE
+  GetDpiForMonitor
+  MonitorFromWindow
+  MONITOR_DEFAULTTOPRIMARY
+  MDT_EFFECTIVE_DPI

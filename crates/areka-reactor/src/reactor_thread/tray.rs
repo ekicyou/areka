@@ -39,8 +39,12 @@ pub(crate) enum TrayInput {
     Clear,
     /// 上流のアイコン（番号 1）を隠す。
     HideUpstream,
-    /// `TaskbarCreated`（エクスプローラーの立ち上げ直し・主モニターの拡大率の変化）。
+    /// `TaskbarCreated`（エクスプローラーの立ち上げ直し）。
     ShellRestarted,
+    /// 拡大率が替わったかもしれない窓の知らせ（`why` は知らせの名）。寸法が替わったときだけ当て直す。
+    Rescale {
+        why: &'static str,
+    },
     /// 試し直しの時計。
     RetryDue,
     /// 通知領域の知らせ（登録ごとの番号と種類）。
@@ -175,15 +179,23 @@ impl<S: IconShell> TrayIcons<S> {
                 self.hide_upstream();
             }
             TrayInput::ShellRestarted => {
-                // 下ろすのは本当の立ち上げ直しの後に試し直しが終わらなくなるのを避けるため。拡大率の変化の直前に隠すのを断られていると番号 1 が見えたまま残りうる。
+                // 下ろすのは本当の立ち上げ直しの後に試し直しが終わらなくなるのを避けるため。
                 self.hide_pending = false;
-                self.size = self.shell.icon_size();
-                for slot in self.slots.values_mut() {
-                    slot.pending = true;
-                    slot.reload = true;
+                let size = self.shell.icon_size();
+                self.reapply(size, "shell_restarted");
+            }
+            TrayInput::Rescale { why } => {
+                let size = self.shell.icon_size();
+                if size == self.size {
+                    debug!(
+                        event = "tray_rescale_skipped",
+                        why,
+                        size,
+                        current = self.size
+                    );
+                } else {
+                    self.reapply(size, why);
                 }
-                self.resume_after = None;
-                self.round("shell_restarted");
             }
             TrayInput::RetryDue => {
                 fired = true;
@@ -193,6 +205,17 @@ impl<S: IconShell> TrayIcons<S> {
         }
         self.sync_timer(fired);
         None
+    }
+
+    /// 寸法 `size` で全部の絵を読み直し、全部のアイコンを当て直す。
+    fn reapply(&mut self, size: u32, why: &'static str) {
+        self.size = size;
+        for slot in self.slots.values_mut() {
+            slot.pending = true;
+            slot.reload = true;
+        }
+        self.resume_after = None;
+        self.round(why);
     }
 
     /// 時計は呼び出しが戻ってから置き直す（遅い呼び出しの間に次の回が溜まらない）。

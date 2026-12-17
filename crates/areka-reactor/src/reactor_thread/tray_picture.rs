@@ -11,9 +11,9 @@ use tracing::warn;
 
 use crate::api::IconPixels;
 use crate::bindings::{
-    CreateIconFromResourceEx, DestroyIcon, FindWindowW, GetDpiForWindow, GetModuleHandleW,
+    CreateIconFromResourceEx, DestroyIcon, FindWindowW, GetDpiForMonitor, GetModuleHandleW,
     GetSystemMetrics, GetSystemMetricsForDpi, HICON, HINSTANCE, IMAGE_ICON, LR_LOADFROMFILE,
-    LoadImageW, SM_CXSMICON,
+    LoadImageW, MDT_EFFECTIVE_DPI, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow, SM_CXSMICON,
 };
 
 const ICON_RESOURCE_VERSION: u32 = 0x0003_0000;
@@ -167,17 +167,17 @@ fn icon_resource_bits(bgra: &[u8], size: u32) -> Vec<u8> {
     bits
 }
 
-/// 通知領域のアイコンの一辺（通知領域の在る窓の DPI・窓が無ければ既定の DPI）。
+/// 通知領域のアイコンの一辺（タスクバーの在るモニターの DPI・タスクバーが無ければ主モニター）。
 pub(crate) fn tray_icon_side() -> u32 {
     // SAFETY: both arguments are a static NUL-terminated string or null.
     let tray = unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) };
-    let dpi = if tray.is_null() {
-        0
-    } else {
-        // SAFETY: GetDpiForWindow only reads the window; a window gone meanwhile yields 0.
-        unsafe { GetDpiForWindow(tray) }
-    };
-    icon_side_at(dpi)
+    // The monitor's DPI changes on a scale change before Explorer updates its taskbar window.
+    // SAFETY: MonitorFromWindow only reads the window; a null or gone window gives the primary monitor.
+    let monitor = unsafe { MonitorFromWindow(tray, MONITOR_DEFAULTTOPRIMARY as u32) };
+    let (mut x, mut y) = (0, 0);
+    // SAFETY: x and y are locals written by the call; a bad monitor handle only fails.
+    let known = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y) }.is_ok();
+    icon_side_at(if known { x } else { 0 })
 }
 
 fn icon_side_at(dpi: u32) -> u32 {

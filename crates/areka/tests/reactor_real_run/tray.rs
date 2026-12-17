@@ -371,11 +371,32 @@ impl Icons {
         other: isize,
         other_rect: [i32; 4],
     ) -> (Icons, String, usize) {
+        Self::start_for(
+            root,
+            rust_log,
+            rec,
+            other,
+            other_rect,
+            SAFETY_EXIT,
+            DEADLINE,
+        )
+    }
+
+    /// `start` に、保険の自動終了と締切を渡す形。
+    fn start_for(
+        root: &Path,
+        rust_log: &str,
+        rec: Records,
+        other: isize,
+        other_rect: [i32; 4],
+        safety_exit: Duration,
+        deadline: Duration,
+    ) -> (Icons, String, usize) {
         let run = RealRun::new(env!("CARGO_BIN_EXE_areka"))
             .launch(Launch::Root(root.to_path_buf()))
             .rust_log(rust_log)
-            .safety_exit(SAFETY_EXIT)
-            .deadline(DEADLINE)
+            .safety_exit(safety_exit)
+            .deadline(deadline)
             .real_reactor_runtime()
             .spawn();
         let mut t = Icons {
@@ -772,6 +793,9 @@ fn icons_follow_two_ghosts_across_a_switch_and_are_gone_after_exit() {
 
 #[path = "tray_actions.rs"]
 mod actions;
+
+#[path = "tray_restart.rs"]
+mod restart;
 
 #[cfg(test)]
 #[path = "tray_tests.rs"]

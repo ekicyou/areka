@@ -818,6 +818,67 @@ fn a_size_change_rewrites_in_place_without_registering() {
 }
 
 #[test]
+fn a_size_change_seen_by_a_display_message_rewrites_every_icon_at_the_new_size() {
+    let mut t = table();
+    set(&mut t, 10, "a", None);
+    set(&mut t, 11, "b", None);
+    take_journal(&t);
+    t.shell.size = 30;
+
+    let ((), events) = capture(|| handle(&mut t, TrayInput::Rescale { why: "dpi_changed" }));
+
+    assert_eq!(ops(&take_journal(&t)), ["modify 2", "modify 3"]);
+    assert_eq!(t.shell.loads[t.shell.loads.len() - 2..], [30, 30]);
+    let updated = events_named(&events, "tray_icon_updated");
+    assert_eq!(updated.len(), 2, "{events:?}");
+    assert_eq!(updated[0].field("size"), Some("30"));
+    assert_eq!(updated[0].field_str("why"), Some("dpi_changed"));
+}
+
+#[test]
+fn a_display_message_with_the_same_size_touches_nothing() {
+    let mut t = table();
+    set(&mut t, 10, "a", None);
+    take_journal(&t);
+    let loads = t.shell.loads.len();
+
+    let ((), events) = capture(|| {
+        for why in ["display_change", "dpi_changed", "setting_change"] {
+            handle(&mut t, TrayInput::Rescale { why });
+        }
+    });
+
+    assert!(ops(&take_journal(&t)).is_empty());
+    assert_eq!(t.shell.loads.len(), loads);
+    let skipped = events_named(&events, "tray_rescale_skipped");
+    let whys: Vec<_> = skipped.iter().map(|e| e.field_str("why")).collect();
+    assert_eq!(
+        whys,
+        [
+            Some("display_change"),
+            Some("dpi_changed"),
+            Some("setting_change")
+        ]
+    );
+    assert!(skipped.iter().all(|e| e.level == tracing::Level::DEBUG
+        && e.field("size") == Some("20")
+        && e.field("current") == Some("20")));
+}
+
+#[test]
+fn a_shell_restart_reapplies_even_at_the_same_size() {
+    let mut t = table();
+    set(&mut t, 10, "a", None);
+    take_journal(&t);
+    let loads = t.shell.loads.len();
+
+    handle(&mut t, TrayInput::ShellRestarted);
+
+    assert_eq!(ops(&take_journal(&t)), ["modify 2"]);
+    assert_eq!(t.shell.loads.len(), loads + 1);
+}
+
+#[test]
 fn a_slot_without_any_picture_reloads_on_retry_but_logs_the_unusable_picture_loudly_once() {
     let mut t = table();
     t.shell.unusable.push(PathBuf::from("broken.png"));

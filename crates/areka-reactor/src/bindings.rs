@@ -9,7 +9,7 @@ windows_core::link!("user32.dll" "system" fn DestroyWindow(hwnd : HWND) -> windo
 windows_core::link!("user32.dll" "system" fn EnumThreadWindows(dwthreadid : DWORD, lpfn : WNDENUMPROC, lparam : LPARAM) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn FindWindowW(lpclassname : windows_core::PCWSTR, lpwindowname : windows_core::PCWSTR) -> HWND);
 windows_core::link!("kernel32.dll" "system" fn GetCurrentThreadId() -> DWORD);
-windows_core::link!("user32.dll" "system" fn GetDpiForWindow(hwnd : HWND) -> UINT);
+windows_core::link!("api-ms-win-shcore-scaling-l1-1-1.dll" "system" fn GetDpiForMonitor(hmonitor : HMONITOR, dpitype : MONITOR_DPI_TYPE, dpix : *mut UINT, dpiy : *mut UINT) -> windows_core::HRESULT);
 windows_core::link!("user32.dll" "system" fn GetForegroundWindow() -> HWND);
 windows_core::link!("kernel32.dll" "system" fn GetModuleHandleW(lpmodulename : windows_core::PCWSTR) -> HMODULE);
 windows_core::link!("user32.dll" "system" fn GetMonitorInfoW(hmonitor : HMONITOR, lpmi : LPMONITORINFO) -> windows_core::BOOL);
@@ -26,6 +26,7 @@ windows_core::link!("user32.dll" "system" fn IsWindowVisible(hwnd : HWND) -> win
 windows_core::link!("user32.dll" "system" fn KillTimer(hwnd : HWND, uidevent : UINT_PTR) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn LoadImageW(hinst : HINSTANCE, name : windows_core::PCWSTR, r#type : UINT, cx : i32, cy : i32, fuload : UINT) -> HANDLE);
 windows_core::link!("user32.dll" "system" fn MonitorFromPoint(pt : POINT, dwflags : DWORD) -> HMONITOR);
+windows_core::link!("user32.dll" "system" fn MonitorFromWindow(hwnd : HWND, dwflags : DWORD) -> HMONITOR);
 windows_core::link!("advapi32.dll" "system" fn RegGetValueW(hkey : HKEY, lpsubkey : windows_core::PCWSTR, lpvalue : windows_core::PCWSTR, dwflags : DWORD, pdwtype : LPDWORD, pvdata : PVOID, pcbdata : LPDWORD) -> LSTATUS);
 windows_core::link!("user32.dll" "system" fn RegisterClassExW(param0 : *const WNDCLASSEXW) -> ATOM);
 windows_core::link!("user32.dll" "system" fn RegisterWindowMessageW(lpstring : windows_core::PCWSTR) -> UINT);
@@ -1637,6 +1638,7 @@ pub type LRESULT = isize;
 pub const LR_LOADFROMFILE: i32 = 16;
 pub type LSTATUS = i32;
 pub const LWA_ALPHA: i32 = 2;
+pub const MDT_EFFECTIVE_DPI: MONITOR_DPI_TYPE = 0;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct MONITORINFO {
@@ -1646,6 +1648,8 @@ pub struct MONITORINFO {
     pub dwFlags: DWORD,
 }
 pub const MONITOR_DEFAULTTONEAREST: i32 = 2;
+pub const MONITOR_DEFAULTTOPRIMARY: i32 = 1;
+pub type MONITOR_DPI_TYPE = i32;
 pub const MSGFLT_ALLOW: i32 = 1;
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -2341,7 +2345,10 @@ pub const WM_APP: i32 = 32768;
 pub const WM_CLOSE: i32 = 16;
 pub const WM_CONTEXTMENU: i32 = 123;
 pub const WM_DESTROY: i32 = 2;
+pub const WM_DISPLAYCHANGE: i32 = 126;
+pub const WM_DPICHANGED: i32 = 736;
 pub const WM_MOUSEMOVE: i32 = 512;
+pub const WM_SETTINGCHANGE: i32 = 26;
 pub const WM_TIMER: i32 = 275;
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]

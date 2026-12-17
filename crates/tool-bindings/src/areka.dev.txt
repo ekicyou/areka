@@ -111,3 +111,5 @@
   VK_LWIN
   VK_DOWN
   VK_RIGHT
+  GetSystemMetricsForDpi
+  SM_CXSMICON

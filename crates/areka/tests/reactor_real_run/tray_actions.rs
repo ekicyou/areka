@@ -205,7 +205,7 @@ fn post_close(h: isize) -> bool {
 
 impl Icons {
     /// emily4 を呼び、そのアイコンの番号を返す。
-    fn call_emily(&mut self, emo2: &str, emily: &str) -> u32 {
+    pub(super) fn call_emily(&mut self, emo2: &str, emily: &str) -> u32 {
         let steady = lines_with(&self.run, STEADY).len();
         self.send(emo2, &format!(r"\0\![call,ghost,{emily}]\e"));
         let called = wait_event(&self.run, ICON_SHOWN, &format!("ghost=\"{emily}\""), 0)
@@ -388,7 +388,7 @@ impl Icons {
     }
 
     /// 終わった子の記録から、別れの握手・台詞・終了コード・アイコンの残り・失敗を 1 行にする。
-    fn note_ending(
+    pub(super) fn note_ending(
         &mut self,
         label: &str,
         ghosts: usize,

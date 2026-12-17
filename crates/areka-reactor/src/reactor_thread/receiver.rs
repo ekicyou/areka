@@ -12,8 +12,8 @@ use crate::bindings::{
     CallWindowProcW, DefWindowProcW, EnumThreadWindows, GWLP_WNDPROC, GetCurrentThreadId,
     GetMonitorInfoW, GetWindowTextW, HWND, LPARAM, LRESULT, MONITOR_DEFAULTTONEAREST, MONITORINFO,
     MonitorFromPoint, NIN_KEYSELECT, NIN_SELECT, POINT, RECT, RegisterWindowMessageW,
-    SetWindowLongPtrW, UINT, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_MOUSEMOVE, WM_TIMER, WNDPROC,
-    WPARAM,
+    SetWindowLongPtrW, UINT, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_MOUSEMOVE, WM_SETTINGCHANGE, WM_TIMER, WNDPROC, WPARAM,
 };
 use crate::reactor_thread::tray::{self, Click, RETRY_TIMER, TrayInput};
 
@@ -161,6 +161,15 @@ fn settle(click: Click) -> Click {
     }
 }
 
+fn rescale_reason(msg: UINT) -> Option<&'static str> {
+    match msg as i32 {
+        WM_DISPLAYCHANGE => Some("display_change"),
+        WM_DPICHANGED => Some("dpi_changed"),
+        WM_SETTINGCHANGE => Some("setting_change"),
+        _ => None,
+    }
+}
+
 unsafe extern "system" fn receiver_proc(
     hwnd: HWND,
     msg: UINT,
@@ -202,6 +211,10 @@ unsafe extern "system" fn receiver_proc(
         if msg == WM_DESTROY as UINT {
             // The shell only deletes icons while their owner window still exists.
             tray::push(TrayInput::Clear);
+            tray::drain();
+        } else if let Some(why) = rescale_reason(msg) {
+            // TaskbarCreated did not arrive on a scale change on Windows 11; these may.
+            tray::push(TrayInput::Rescale { why });
             tray::drain();
         }
         // SAFETY: `original` is the procedure this window had before `subclass`, called with

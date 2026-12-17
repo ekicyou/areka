@@ -230,3 +230,42 @@ emily4 の写しは、三角の向きがファイルと同じで、地の黒は�
 | 12-17 09:39〜09:42 | 3 本とも緑 | — |
 | 12-17 10:14〜10:15 | `icons` は緑。ツールチップは写っていない | 写した時点でインジケーターが閉じていた。マウスを小刻みに寄せる・閉じていたら開き直して 3 回写す・キーボードで選んでも写す、の形に直した |
 | 12-17 10:44〜10:46 | `icons` は緑。ツールチップを写せた | — |
+
+## 10. エクスプローラーの立ち上げ直しと拡大率の変化
+
+走りは `crates/areka/tests/reactor_real_run/tray_restart.rs`。答えは `target\reactor-tray\{restart,scale-twice}.txt`、子の記録は同じ名の `-child.log`。どちらも emo2（標準のアイコン）と emily4（ゴーストの絵）の 2 つのアイコンで測った。
+
+2 本とも `#[ignore]` なので、全体のテストや門を開けただけの走りでは回らない。開発者の承諾を得て、排他テストの机で 1 本ずつ回す（i686 の仲介を先に組む）。
+
+```
+cargo build -p areka-shiori-host --target i686-pc-windows-msvc
+$env:AREKA_REACTOR_REAL_RUN = "1"
+cargo test -p areka --test reactor_real_run -- --ignored --exact tray::restart::icons_come_back_after_an_explorer_restart --nocapture
+cargo test -p areka --test reactor_real_run -- --ignored --exact tray::restart::icons_follow_a_scale_change_and_its_restore --nocapture
+```
+
+拡大率の走りでは、emily4 が挨拶を終えて消えたら（開始から約 1 分）開発者が 200% → 150% に替え、1 分ほど置いて 150% → 200% に戻す。拡大率は開発者が手で替え、走りはタスクバーの DPI の変化を待った。最後は元の 200% に戻っている。
+
+### 10.1 立ち上げ直し（12-17 11:20 UTC・`restart`）
+
+| 点 | 答え |
+|---|---|
+| 止めたプロセス | 通知領域のエクスプローラー（pid 8512）だけ。Windows は 15 秒の内に起こし直さず、走りが `explorer.exe` を起こした（pid 30120・走りの後も動いている） |
+| `TaskbarCreated` | 届いた。2 つとも `tray_icon_shown why="shell_restarted"` で登録し直された |
+| アイコン | 2 つとも戻った。寸法は 32 のまま（DPI 192） |
+| 上流のアイコン（番号 1） | 戻らなかった |
+| 終了 | 2 体とも別れを言い、終了コード 0。アイコンは残らない |
+
+### 10.2 拡大率の変化
+
+| 走り | 寸法の読み方 | 200%→150% | 150%→200% |
+|---|---|---|---|
+| 立ち上げ直しの走りの続き（11:21・その後この待ちは外した） | `Shell_TrayWnd` の窓の DPI | `TaskbarCreated` は届かない。寸法は 32 のまま（外れ） | — |
+| 戻すだけの走り（11:27・今は `scale-twice` に置き換え） | 同上＋3 つの窓の知らせで当て直す | — | どの知らせでも当て直しが起きない。寸法は 24 のまま（外れ） |
+| `scale-twice`（12:00〜12:03） | タスクバーの在るモニターの DPI | 32→24（met） | 24→32（met） |
+
+- 拡大率の変化では、Windows 11 の実機で `TaskbarCreated` は届かなかった（Microsoft の文書と違う）。
+- 隠れた窓に届いたのは `WM_SETTINGCHANGE` と `WM_DISPLAYCHANGE`。`WM_DPICHANGED` は届かなかった。
+- 窓の DPI は、知らせの時点ではまだ替わっていない。モニターの DPI から読むと、最初の `WM_SETTINGCHANGE` で 2 つとも書き直された（`tray_icon_updated why="setting_change"`）。その後の `WM_DISPLAYCHANGE` と `WM_SETTINGCHANGE` は、寸法が同じなので `tray_rescale_skipped` だけで終わった。
+- 書き直しで済み、登録し直し・消えるアイコン・上流のアイコンは無かった。
+- 写し `scale-twice-scale_{change,restore}-uid{2,3}-0.png` で、emily4 の絵が 150% では小さく、200% では元の大きさで出ていることを目で見た。
