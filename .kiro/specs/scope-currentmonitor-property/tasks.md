@@ -2,8 +2,8 @@
 
 > 設計は `design.md`、要件は `requirements.md`。ファイルの一覧と触らないファイル（C43 の約束: `areka-session` の `lib.rs`・`ghost_seats.rs`・`ghost_session_runtime.rs`・wintf の `ecs/window/`・`crates/areka-sylphya/`）は design.md の File Structure Plan が正本。
 
-- [ ] 1. 土台: Win32 のモニターの読みの束縛
-- [ ] 1.1 モニターの選び方・モニターの情報・今の表示の形を読む Win32 の名前 9 つを、areka-session の束縛の指示書へ足して束縛を作り直す
+- [x] 1. 土台: Win32 のモニターの読みの束縛
+- [x] 1.1 モニターの選び方・モニターの情報・今の表示の形を読む Win32 の名前 9 つを、areka-session の束縛の指示書へ足して束縛を作り直す
   - 足す名前は design.md の tool-bindings の節の 8 つと、実機テスト（4.1）が隣り合うモニターを探すのに使う `EnumDisplayMonitors`（生成器が要ればその呼び返しの型も）だけ（使わない名前は足さない）。指示書の字の順の位置へ入れる
   - 束縛は生成器で作り直し、手で直さない
   - 完了の状態: 束縛の生成の検査（`--check`）が通り、`areka-session` がビルドでき、作り直した束縛に 9 つの名前が在る
