@@ -54,7 +54,7 @@
 4. When お座りの間に、台本が `top`・`bottom`・`left`・`right`・`free` のどれかを指定したとき, the areka shall お座りを止め、指定された吸着に替える。
 5. When お座りの間に、台本が `\![set,alignmenttodesktop,default]` を再生したとき, the areka shall そのスコープの吸着を descript の設定へ戻す（descript の設定が `osuwari` なら、descript のオプションで座り直す）。
 6. When お座りの間に、台本が `osuwari` をもう一度指定したとき, the areka shall 前のオプションを引き継がず、新しく指定したオプション（省略した分は既定の値）で座り直す。
-7. When 台本で始めたお座りの間に、シェルが切り替わったとき, the areka shall 台本のお座りを止め、切り替え先のシェルとゴーストの descript の設定に従う。
+7. When 台本で始めたお座りの間に、シェルが切り替わったとき, the areka shall 台本のお座りを止め、切り替え先のシェルとゴーストの descript の設定に従う（正典はお座りについてだけ「シェルを変更すると止まる」と書く。台本で指定した `top`・`bottom`・`left`・`right`・`free` がシェルの切り替えを越えて残る今の振る舞いは変えない）。
 8. The areka shall 台本で始めたお座りを、上の 4〜7 のどれかが起きるかゴーストが終わるまで保つ。
 9. The areka shall `\0` と `\1` のお座りを、それぞれ別に始め、別に止める。
 
@@ -109,7 +109,7 @@
 2. The areka shall キャラクターの窓の点を、今表示しているサーフェスの画像の大きさ（透明な部分を含む窓の全体）で測る。
 3. While `surfaces-basepos` が着地していない間, the areka shall `--origin=base` と `--origin=osuwari` の点を、サーフェスの下端の中央（正典の `point.basepos` の既定）にする。
 4. While `window-snap-other-windows` が着地していない間, the areka shall `--origin=osuwari` の点を `--origin=base` と同じ点にする（正典の `point.osuwaripos` の既定）。
-5. The areka shall 正典の数値の例のうち、相手の窓を使わない行（`--target=fix` の行）と同じ左上を出す。例: 画面 1920×1080・作業領域 1920×1040・窓 200×300 で、お座りの点として (100,250) を計算へ与えたとき（surfaces.txt の `point.osuwaripos` の読みは `window-snap-other-windows` が足す）、`--target=fix --origin=center.bottom --target-origin=center.top --side=bottom` は (860,740)、`--target=fix --origin=bl` は (0,740)、`--target=fix` は (860,270)。
+5. The areka shall 正典の数値の例のうち、相手の窓を使わない行（`--target=fix` の行）と同じ左上を出す。例: 画面 1920×1080・作業領域 1920×1040・窓 200×300 で、お座りの点として (100,250) を計算へ与えたとき（surfaces.txt の `point.osuwaripos` の読みは `window-snap-other-windows` が足す）、`--target=fix --origin=osuwari --target-origin=center.top --side=bottom` は (860,790)、`--target=fix --origin=center.bottom --target-origin=center.top --side=bottom` は (860,740)、`--target=fix --origin=bl` は (0,740)、`--target=fix --origin=br` は (1720,740)、`--target=fix` は (860,270)。
 
 ### Requirement 6: 基準の矩形に座る
 
@@ -177,7 +177,7 @@
 
 1. If `sticky-window` の組で親でない側（組の子）のキャラクターの窓に `osuwari` が指定されたとき, then the areka shall その指定を当てず、指定を当てなかった理由を載せた記録を 1 行残す。
 2. When `sticky-window` の組の親が座ったとき, the areka shall 組の子を、ふだんの組と同じ決まりで一緒に動かす。
-3. **仮定（議題 9）**: While 交代モードでキャラクターの窓が隠れている間, the areka shall お座りの位置をふだんと同じ道で求めて書き、窓を出すときに位置を動かさない。
+3. While 交代モードでキャラクターの窓が隠れている間, the areka shall お座りの位置をふだんと同じ道で求めて書き、窓を出すときに位置を動かさない。
 
 ### Requirement 11: 作業領域が変わったときに 4 つの辺で沿わせ直す（brief の件 1）
 
@@ -195,7 +195,7 @@
 
 #### Acceptance Criteria
 
-1. The areka shall 次の決めを対応表 `doc/COMPAT_ARCHITECTURE.md` §8 に記録する: `--target=active`・`@文字列`・`#数値` を相手なしとして扱うこと（`window-snap-other-windows` の着地まで）・`--origin=base`／`osuwari` の点を足元の中央にすること（`surfaces-basepos`・`window-snap-other-windows` の着地まで）・オプション名の大文字と小文字と重複の扱い・ずれと仮の矩形の厚さのピクセルの単位・一定の間隔で見張らずに変化を受けて座り直すこと・読めないオプションを警告の記録つきで無視すること。
+1. The areka shall 次の決めを対応表 `doc/COMPAT_ARCHITECTURE.md` §8 に記録する: `--target=active`・`@文字列`・`#数値` を相手なしとして扱うこと（`window-snap-other-windows` の着地まで）・`--origin=base`／`osuwari` の点を足元の中央にすること（`surfaces-basepos`・`window-snap-other-windows` の着地まで）・オプション名の大文字と小文字と重複の扱い・ずれと仮の矩形の厚さのピクセルの単位・一定の間隔で見張らずに変化を受けて座り直すこと・読めないオプションを警告の記録つきで無視すること。あわせて、§8 の「読めない吸着の向きは `free` と同じに扱う」行から `osuwari` を外す（お座りを受けるので、`osuwari` はもう読めない語でない）。
 2. The areka shall 網羅台帳 `sakura-script.toml` の `\![set,alignmenttodesktop,方向]` と `\![set,alignmentondesktop,方向]` の行の説明を、`osuwari` のうち基準の矩形に座る分を受けることに改める。
 3. The areka shall 網羅台帳に `osuwari` の新しい行を足さない（ukadoc の写しを取り直す `ukadoc-catalog-refresh` の後に足す）。
 
@@ -221,5 +221,5 @@
 6. オプション名は大文字と小文字を区別せず、同じオプションが重なったら後の値を採る（正典に書かれていない）。
 7. 別のモニタへドラッグして離したら、離した位置のモニタを新しい基準にする（ドラッグの間はカーソルのモニタ＝正典）。
 8. お座りの前に記憶していた立ち位置は、お座りの間も残す。
-9. 交代モードで隠れている窓は、ふだんと同じ道で位置を書き、出すときに動かさない（brief の見込み）。
+9. （ギャップ分析で確かめたので議題から外した）交代モードで隠れている窓も、ふだんと同じ道で位置を書く。
 10. お座りの間に「シェル位置初期化」を選んだら、覚えた比率を消して既定の位置に座り直す。
