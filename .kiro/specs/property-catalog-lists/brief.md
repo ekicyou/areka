@@ -134,3 +134,7 @@ SSP プロパティ木の過半は `currentghost` の外にある——`system.*
 - **見つけた穴・古くなった記述**: 上の「出し直しの点」と `baseware-root-list` との順。ほかは無し。
 
 > **2026-10-28 `/kiro-discovery`（ノベルゲーム基盤）の申し送り**: 音のプロパティ（`currentghost.sound(…)` の 18 葉・値は「音再生基盤」待ち）の値は、新しい `sound-canon-tags`（ノベルゲーム基盤の段の先頭）が出す。登記と口はこの spec のまま。`rateofuselist.*` は、新しい `areka-usage-stats`（利用統計の段）が「手元の使用率」の軽い代わりとして候補に挙げた（`doc/ideas/usage-stats.md`）。
+
+## 申し送り（ghost-uuid の起票より・2026-12-18）
+
+- `ghostlist`・`balloonlist`・`activeghostlist` の括弧の中の UUID は、`ghost-uuid` の照合で引く。括弧の中を小文字にする今の `key.rs` の扱いは `ghost-uuid` が直す（base64 は大小を区別する）。後に着地した方が、一覧の根に UUID の照合をつなぐ。
