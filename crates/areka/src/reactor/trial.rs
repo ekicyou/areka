@@ -243,7 +243,7 @@ fn item(id: u32, text: &str, access_key: Option<char>, enabled: bool, checked: b
     })
 }
 
-pub(super) fn description(scenario: TrialScenario) -> PartDescription {
+fn description(scenario: TrialScenario) -> PartDescription {
     let entries = if scenario == TrialScenario::Probe {
         vec![
             item(1, "Plain", Some('P'), true, false),
@@ -274,7 +274,7 @@ pub(super) fn description(scenario: TrialScenario) -> PartDescription {
     })
 }
 
-pub(super) fn record_outcome(outcome: &Outcome) {
+fn record_outcome(outcome: &Outcome) {
     const EVENT: &str = "reactor_trial_outcome";
     match outcome {
         Outcome::Selected(id) => info!(

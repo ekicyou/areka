@@ -81,15 +81,6 @@ fn spawn(scenario: &str, point: (i32, i32), real_runtime: bool) -> Run {
 }
 
 fn spawn_logged(scenario: &str, point: (i32, i32), real_runtime: bool, rust_log: &str) -> Run {
-    spawn_trial(
-        &format!("{scenario}:{},{}", point.0, point.1),
-        real_runtime,
-        rust_log,
-    )
-}
-
-/// `AREKA_REACTOR_TRIAL` に `trial` をそのまま渡して起こす。
-fn spawn_trial(trial: &str, real_runtime: bool, rust_log: &str) -> Run {
     let mut spec = RealRun::new(env!("CARGO_BIN_EXE_areka"))
         .launch(Launch::Sample {
             name: "emo2".into(),
@@ -98,7 +89,7 @@ fn spawn_trial(trial: &str, real_runtime: bool, rust_log: &str) -> Run {
         .rust_log(rust_log)
         .safety_exit(SAFETY_EXIT)
         .deadline(DEADLINE)
-        .env(TRIAL_ENV, trial);
+        .env(TRIAL_ENV, format!("{scenario}:{},{}", point.0, point.1));
     if real_runtime {
         spec = spec.real_reactor_runtime();
     }

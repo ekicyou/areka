@@ -6,7 +6,6 @@ pub(crate) mod icon_actions;
 mod icon_image;
 mod seat_icons;
 mod trial;
-mod trial_tray;
 
 use bevy_ecs::world::World;
 
@@ -24,5 +23,4 @@ pub(crate) fn install(world: &mut World) {
     desk::install(world, env.runtime_check);
     seat_icons::sync_all(world);
     trial::install(world, env.trial);
-    trial_tray::install(world, env.tray);
 }

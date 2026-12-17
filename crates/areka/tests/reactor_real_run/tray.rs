@@ -1,54 +1,71 @@
-//! 筋書き `tray` で、通知領域のアイコンの右クリックの前面・メニューの開く位置・届く知らせを実機で測る走り。
+//! 本物の道で、ゴーストの増減・切り替え・終了に合わせて通知領域のアイコンが増え・替わり・消えることを実機で確かめる走り。
 //!
-//! 点ごとの答えを 1 行（`<点の名> <欄>=<値> ... answer=<答え>`）にして `target\reactor-tray\<走り>.txt` へ書く。
-//! 答えは `met`・`not_met`・`unmeasured(<理由>)`・`recorded`（数・順・長さ・矩形を残すだけの点）。
-//! 新しいアイコンは Windows 11 が隠れているインジケーター（時計の左の `^`）に入れる。開き方は、アイコンの矩形が
-//! 開いたインジケーターの中に入るまで、タスクバーの上の矩形（閉じている間は `^` の矩形が返る）を左クリック、
-//! 開いているのに外なら Escape、どちらでもなければ Win+B で通知領域へ移って Enter、を数回まで繰り返す。
-//! キーボードは、Win+B で通知領域へ移って Enter を送り、インジケーターが開いてアイコンがその中に見えたときだけ、
-//! 矢印でアイコンまで進んでから送る（焦点がすでにアイコンに在ると、その Enter がアイコンに当たることがある）。
-//! 選んだのが別のアプリのアイコンだと Enter はそれを起こすので、Shift+F10 の知らせで選びを確かめてから Enter を送る。
-//! 子の出力の全部は `target\reactor-tray\<走り>-child.log` に残す。
-//! 測ることが目的なので答えが外れても落とさず、子が起きない・受ける窓やアイコンが無いときだけ落とす。
+//! 根は検体 emo2 の写しに、`icon` を持つ検体 emily4（`ghost\emily4`）と、自前の 2 コマの ANI（1 コマ目が赤・
+//! 2 コマ目が青）を `icon` に持つ emo2 の写し（`ghost\emo2ani`・名 `emo2ani`）を足したもの。emo2 で起こし、
+//! MCP の `sakurascript` で、emily4 を呼ぶ → emo2 を emo2ani へ切り替える → emily4 を `\-` で降ろす →
+//! 閉じる、の順に進める。段ごとに、受ける窓とアイコンの番号から位置を問い合わせ（`Shell_NotifyIconGetRect`）、
+//! 子の記録（`tray_icon_shown`・`tray_icon_updated`・`tray_icon_removed`）と合わせて答えを出す。
+//! 前面の窓は、走りが出した別の窓を押して前面にしてから段を進め、段の後に同じ窓が前面かで見る。
+//!
+//! 点ごとの答えを 1 行（`<点の名> <欄>=<値> ... answer=<答え>`）にして `target\reactor-tray\icons.txt` へ書く。
+//! 答えは `met`・`not_met`・`unmeasured(<理由>)`・`recorded`。子の出力の全部は `icons-child.log`、
+//! アイコンの写しは `icons-<段>-uid<番号>-<回>.png`。絵が正しいか（emily4 の絵・emo2 の標準のアイコン・
+//! ANI が 1 コマ目の赤で止まっているか）は写しを目で見る。`not_met` が 1 つでもあれば最後に落とす。
+//!
+//! 先に要るもの: emily4 の SHIORI（yaya.dll）は 32 bit なので、i686 の仲介を先に建てる。
+//! `cargo build -p areka-shiori-host --target i686-pc-windows-msvc`
+//!
+//! 隠れているインジケーターの開き方: Windows 11 は新しいアイコンを、時計の左の `^` を押すと開く
+//! 「隠れているインジケーター」に入れる。走りは、アイコンの矩形が開いたインジケーターの中に入るまで、
+//! タスクバーの上の矩形（閉じている間は `^` の矩形が返る）を左クリック、開いているのに外なら Escape、
+//! どちらでもなければ Win+B で通知領域へ移って Enter、を数回まで繰り返す。手で開くときも `^` を押す。
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread::{JoinHandle, sleep};
+use std::path::{Path, PathBuf};
+use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use real_run_kit::Run;
+use real_run_kit::{Launch, RealRun, Run};
+use sample_ghost_kit::SampleRoot;
 use windows_core::{PCWSTR, PWSTR, w};
 
-use super::{
-    CLOSED, FAILURES, OPENED, OUTCOME, RUST_LOG, assert_started_present, field_u64, spawn_trial,
-};
+use super::{FAILURES, RUST_LOG, assert_started_present, field_u64};
 use crate::bindings::{
-    FindWindowW, GetClassNameW, GetMonitorInfoW, GetWindowRect, HWND, IsWindowVisible,
-    MONITOR_DEFAULTTONULL, MONITORINFO, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
-    MonitorFromPoint, NOTIFYICONIDENTIFIER, POINT, RECT, Shell_NotifyIconGetRect, VK_DOWN,
-    VK_ESCAPE, VK_F10, VK_LWIN, VK_RETURN, VK_RIGHT, VK_SHIFT,
+    FindWindowW, GetClassNameW, GetWindowRect, HWND, IsWindowVisible, NOTIFYICONIDENTIFIER, RECT,
+    Shell_NotifyIconGetRect, VK_ESCAPE, VK_LWIN, VK_RETURN,
 };
-use crate::common::{lines_with, mouse, per_monitor, wait_new};
+use crate::common::{copy_dir, json, lines_with, per_monitor, wait_new};
 use crate::desktop::{
-    DESK, HOST_CLASS, KEY_GAP, NOTIFY_ICON_TITLE, Records, click, field_text, foreground,
-    gate_closed, park_cursor, press, rect_of, tap, trial_point, wait_line, windows_of,
+    DESK, HOST_CLASS, NOTIFY_ICON_TITLE, Records, click, foreground, gate_closed, park_cursor,
+    press, tap, trial_point, wait_line, windows_of,
 };
 use crate::probe::{close_window, spawn_other_window, verdict};
 
 const OUT_DIR: &str = "reactor-tray";
-const DELAY_MS: u64 = 1500;
-const ANSWER_SECS: u64 = 3;
+const SAFETY_EXIT: Duration = Duration::from_secs(240);
+const DEADLINE: Duration = Duration::from_secs(120);
+const STEP_SECS: u64 = 45;
+/// 台本を送る前に、前の段の話が済むのを待つ上限（済まなくても送り直しで進む）。
+const STEADY_SECS: u64 = 20;
 const SETTLE: Duration = Duration::from_millis(600);
 const REVEAL_TRIES: usize = 4;
+const SHOT_PAD: i32 = 4;
 
-const NOTICE: &str = "event=\"reactor_trial_notice\"";
-const MENU_NOTICE: &str = "icon menu notice";
-const ACTIVATE_NOTICE: &str = "icon activated notice";
-const DUE: &str = "event=\"reactor_trial_tray_due\"";
+const STEADY: &str = "event=\"steady_talk_done\"";
+const SWITCHED: &str = "ghost_switch_done";
 const ICON_SHOWN: &str = "event=\"tray_icon_shown\"";
-const UPSTREAM_HIDDEN: &str = "event=\"tray_upstream_hidden\"";
-const RECEIVER_MISSING: &str = "event=\"tray_receiver_missing\"";
-const RELEASED: &str = "held foreground released";
+const ICON_UPDATED: &str = "event=\"tray_icon_updated\"";
+const ICON_REMOVED: &str = "event=\"tray_icon_removed\"";
+const CLEAR_FAILURES: [&str; 2] = [
+    "event=\"tray_icon_remove_failed\"",
+    "event=\"tray_icons_clear_stopped\"",
+];
+
+const EMILY_FOLDER: &str = "emily4";
+const ANI_GHOST: &str = "emo2ani";
+const ANI_FILE: &str = "tray.ani";
+/// ANI の 2 コマの色（BGRA）。1 コマ目が赤。
+const ANI_FRAMES: [[u8; 4]; 2] = [[0, 0, 255, 255], [255, 0, 0, 255]];
+const ANI_SIDE: u32 = 32;
 
 /// 上流（`windows-reactor`）のアイコンの番号。
 const UPSTREAM_UID: u32 = 1;
@@ -68,11 +85,7 @@ fn contains(area: [i32; 4], (x, y): (i32, i32)) -> bool {
     x >= area[0] && x < area[2] && y >= area[1] && y < area[3]
 }
 
-fn inside(r: [i32; 4], area: [i32; 4]) -> bool {
-    r[0] >= area[0] && r[1] >= area[1] && r[2] <= area[2] && r[3] <= area[3]
-}
-
-/// アイコンの中ほどが開いたインジケーターの中か、タスクバーの上か。どちらでもなければ押せない。
+/// アイコンの中ほどが開いたインジケーターの中か、タスクバーの上か。どちらでもなければ見えない。
 fn placement(
     icon: Option<[i32; 4]>,
     overflow: Option<[i32; 4]>,
@@ -108,32 +121,97 @@ fn reveal_step(place: Option<&str>, overflow_open: bool, clicked_while_closed: b
     }
 }
 
-/// インジケーターの左上の升からアイコンまでの（下, 右）の矢印の数。
-fn grid_steps(icon: [i32; 4], area: [i32; 4]) -> (u32, u32) {
-    // The overflow lays icons out in icon-sized cells after a margin narrower than one cell.
-    let (w, h) = ((icon[2] - icon[0]).max(1), (icon[3] - icon[1]).max(1));
-    (
-        ((icon[1] - area[1]).max(0) / h) as u32,
-        ((icon[0] - area[0]).max(0) / w) as u32,
-    )
+/// 段の後の前面の答え。前面が子の窓に移ったとき、土台か受ける窓なら外れ、キャラクターの窓なら測れない
+/// （ゴーストの窓が出入りしたため）。`child_reactor` は、後の前面が子の窓なら土台か受ける窓か。
+fn foreground_answer(same: bool, child_reactor: Option<bool>) -> &'static str {
+    match (same, child_reactor) {
+        (true, _) => "met",
+        (false, Some(false)) => "unmeasured(character_window)",
+        _ => "not_met",
+    }
 }
 
-/// `<name>=` の値を数として読む（前に空白のある欄だけ）。
-fn field_i32(line: &str, name: &str) -> Option<i32> {
-    field_text(line, &format!(" {name}"))?.parse().ok()
+/// 記録の行の文字列の欄（`ghost="…"`）の中身。
+fn quoted<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+    let rest = line.split_once(&format!(" {name}=\""))?.1;
+    rest.split_once('"').map(|(v, _)| v)
 }
 
-/// 筋書きが取り出した知らせの種類を届いた順に。
-fn notice_kinds(run: &Run) -> Vec<String> {
-    lines_with(run, NOTICE)
+fn uid_of(line: &str) -> Option<u32> {
+    field_u64(line, " uid").map(|v| v as u32)
+}
+
+/// `descript.txt`（UTF-8）の `name` を替え、`icon` を 1 行だけにした文。
+fn with_icon(descript: &str, name: &str, icon: &str) -> String {
+    let mut out: Vec<String> = descript
+        .lines()
+        .filter(|l| !l.starts_with("icon,"))
+        .map(|l| {
+            if l.starts_with("name,") {
+                format!("name,{name}")
+            } else {
+                l.to_owned()
+            }
+        })
+        .collect();
+    out.push(format!("icon,{icon}"));
+    out.join("\r\n") + "\r\n"
+}
+
+fn descript_name(descript: &str) -> Option<&str> {
+    descript.lines().find_map(|l| l.strip_prefix("name,"))
+}
+
+fn riff_chunk(id: &[u8; 4], body: &[u8]) -> Vec<u8> {
+    let mut out = id.to_vec();
+    out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    out.extend_from_slice(body);
+    if body.len() % 2 == 1 {
+        out.push(0);
+    }
+    out
+}
+
+/// 一色で塗った正方形 1 枚の `.ico`（32 ビット・下から上の行・AND マスクは全部 0）。
+fn ico_bytes(side: u32, bgra: [u8; 4]) -> Vec<u8> {
+    let mut image = Vec::new();
+    for v in [40u32, side, side * 2] {
+        image.extend_from_slice(&v.to_le_bytes());
+    }
+    image.extend_from_slice(&1u16.to_le_bytes());
+    image.extend_from_slice(&32u16.to_le_bytes());
+    image.extend_from_slice(&[0; 24]);
+    image.extend(bgra.repeat((side * side) as usize));
+    let mask_row = side.div_ceil(32) * 4;
+    image.extend(std::iter::repeat_n(0u8, (mask_row * side) as usize));
+    let mut out = Vec::new();
+    for v in [0u16, 1, 1] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(&[side as u8, side as u8, 0, 0]);
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&32u16.to_le_bytes());
+    out.extend_from_slice(&(image.len() as u32).to_le_bytes());
+    out.extend_from_slice(&22u32.to_le_bytes());
+    out.extend(image);
+    out
+}
+
+/// コマごとに 1 色の `.ico` を並べた ANI（1 コマ 0.5 秒）。
+fn ani_bytes(side: u32, frames: &[[u8; 4]]) -> Vec<u8> {
+    let n = frames.len() as u32;
+    let header: Vec<u8> = [36u32, n, n, 0, 0, 0, 0, 30, 1]
         .iter()
-        .filter_map(|l| field_text(l, "kind").map(|k| k.trim_matches('"').to_owned()))
-        .collect()
-}
-
-fn outcome_word(line: Option<&str>) -> String {
-    line.and_then(|l| field_text(l, "outcome"))
-        .map_or("none".into(), |w| w.trim_matches('"').to_owned())
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    let mut list = b"fram".to_vec();
+    for &bgra in frames {
+        list.extend(riff_chunk(b"icon", &ico_bytes(side, bgra)));
+    }
+    let mut body = b"ACON".to_vec();
+    body.extend(riff_chunk(b"anih", &header));
+    body.extend(riff_chunk(b"LIST", &list));
+    riff_chunk(b"RIFF", &body)
 }
 
 /// 受ける窓とアイコンの番号から位置を問い合わせる（返らない・空の矩形は None）。
@@ -178,150 +256,156 @@ fn overflow() -> Option<[i32; 4]> {
     OVERFLOW_CLASSES.iter().find_map(|&c| shown_window(c))
 }
 
-/// 点を含むモニタの作業域。
-fn work_area_at((x, y): (i32, i32)) -> Option<[i32; 4]> {
-    // SAFETY: POINT を値で渡す照会。
-    let monitor = unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL as u32) };
-    if monitor.is_null() {
-        return None;
-    }
-    let mut info = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: info はローカルの MONITORINFO で、cbSize を埋めてから渡す。
-    unsafe { GetMonitorInfoW(monitor, &mut info) }
-        .as_bool()
-        .then(|| {
-            let w = info.rcWork;
-            [w.left, w.top, w.right, w.bottom]
-        })
+/// `event` の行のうち `with` を含むもの。
+fn event_lines(run: &Run, event: &str, with: &str) -> Vec<String> {
+    lines_with(run, event)
+        .into_iter()
+        .filter(|l| l.contains(with))
+        .collect()
 }
 
-/// 子を起こしてからの、上流のアイコンの位置が返った回の時刻。
-#[derive(Debug, Default)]
-struct UpstreamSeen {
-    receiver_ms: Option<u128>,
-    polls: u32,
-    first_ms: Option<u128>,
-    last_ms: Option<u128>,
-    first_rect: Option<[i32; 4]>,
-}
-
-/// 子の受ける窓が出るのを待ち、そこから止めの旗まで上流のアイコンの位置を問い合わせ続ける。
-fn watch_upstream(pid: u32, began: Instant, stop: Arc<AtomicBool>) -> JoinHandle<UpstreamSeen> {
-    std::thread::spawn(move || {
-        per_monitor();
-        let mut seen = UpstreamSeen::default();
-        let mut receiver = None;
-        while !stop.load(Ordering::Relaxed) {
-            let Some(h) = receiver else {
-                receiver = windows_of(pid)
-                    .iter()
-                    .find(|w| w.title == NOTIFY_ICON_TITLE)
-                    .map(|w| w.h as isize);
-                match receiver {
-                    Some(_) => seen.receiver_ms = Some(began.elapsed().as_millis()),
-                    None => sleep(Duration::from_millis(1)),
-                }
-                continue;
-            };
-            seen.polls += 1;
-            if let Some(r) = icon_rect(h, UPSTREAM_UID) {
-                let at = began.elapsed().as_millis();
-                seen.first_ms.get_or_insert(at);
-                seen.first_rect.get_or_insert(r);
-                seen.last_ms = Some(at);
-            }
+/// `event` の行のうち `with` を含むものが `count` 本を超えるまで待つ（新しく出た最初の行）。
+fn wait_event(run: &Run, event: &str, with: &str, count: usize) -> Option<String> {
+    let until = Instant::now() + Duration::from_secs(STEP_SECS);
+    loop {
+        if let Some(line) = event_lines(run, event, with).into_iter().nth(count) {
+            return Some(line);
         }
-        seen
-    })
+        if Instant::now() >= until {
+            return None;
+        }
+        sleep(Duration::from_millis(100));
+    }
 }
 
-/// 筋書き `tray` の子 1 回（受ける窓・土台の窓・アイコンの番号）。
-struct Tray {
+/// 根を `target\reactor-tray\icons-root` に作り直す（emo2・emily4・emo2ani）。emo2 と emily4 の名を返す。
+fn stage_root() -> (PathBuf, String, String) {
+    let target =
+        std::path::absolute(Path::new(env!("CARGO_MANIFEST_DIR")).join(r"..\..\target")).unwrap();
+    let root = target.join(OUT_DIR).join("icons-root");
+    if root.exists() {
+        std::fs::remove_dir_all(&root)
+            .unwrap_or_else(|e| panic!("{} を消せません: {e}", root.display()));
+    }
+    {
+        let emo2 = SampleRoot::acquire("emo2").expect("検体 emo2");
+        copy_dir(emo2.root(), &root);
+    }
+    {
+        let emily = SampleRoot::acquire(EMILY_FOLDER).expect("検体 emily4");
+        copy_dir(emily.folder(), &root.join("ghost").join(EMILY_FOLDER));
+    }
+    let _ = std::fs::remove_dir_all(root.join(".nar-work"));
+    let ghost = root.join("ghost");
+    copy_dir(&ghost.join("emo2"), &ghost.join(ANI_GHOST));
+    let master = ghost.join(ANI_GHOST).join(r"ghost\master");
+    let descript = master.join("descript.txt");
+    let text = std::fs::read_to_string(&descript).expect("emo2 の descript.txt（UTF-8）");
+    let emo2 = descript_name(&text)
+        .expect("emo2 の descript.txt に name が無い")
+        .to_owned();
+    std::fs::write(&descript, with_icon(&text, ANI_GHOST, ANI_FILE)).unwrap();
+    std::fs::write(master.join(ANI_FILE), ani_bytes(ANI_SIDE, &ANI_FRAMES)).unwrap();
+    // emily4 の descript は Shift_JIS だが name の行は ASCII。
+    let emily_descript =
+        std::fs::read(ghost.join(EMILY_FOLDER).join(r"ghost\master\descript.txt")).unwrap();
+    let emily = descript_name(&String::from_utf8_lossy(&emily_descript))
+        .expect("emily4 の descript.txt に name が無い")
+        .trim()
+        .to_owned();
+    (root, emo2, emily)
+}
+
+/// 走りの子 1 回と、前面を見るための別の窓。
+struct Icons {
     run: Run,
+    rec: Records,
     receiver: isize,
-    host: isize,
-    uid: u32,
+    other: isize,
+    other_rect: [i32; 4],
+    not_met: Vec<String>,
 }
 
-impl Tray {
-    /// 子を起こし、起こした直後から上流のアイコンを見張り、受ける窓と上流のアイコンの答えを残す。
-    fn start(rec: &mut Records, then: &str) -> Tray {
-        let began = Instant::now();
-        let run = spawn_trial(&format!("tray:{DELAY_MS},{then}"), true, RUST_LOG);
-        let stop = Arc::new(AtomicBool::new(false));
-        let watcher = watch_upstream(run.pid(), began, Arc::clone(&stop));
-        assert_started_present(&run);
-        let shown = wait_line(&run, ICON_SHOWN, 0);
-        let hidden = wait_new(&run, UPSTREAM_HIDDEN, 0, ANSWER_SECS);
-        sleep(SETTLE);
-        stop.store(true, Ordering::Relaxed);
-        let seen = watcher.join().expect("上流のアイコンの見張りが落ちた");
+impl Icons {
+    fn note(&mut self, line: String) {
+        if line.contains("answer=not_met") {
+            self.not_met.push(line.clone());
+        }
+        self.rec.add(line);
+    }
 
-        let all = run.output();
-        let wins = windows_of(run.pid());
-        let receivers: Vec<isize> = wins
-            .iter()
-            .filter(|w| w.title == NOTIFY_ICON_TITLE)
-            .map(|w| w.h as isize)
-            .collect();
-        let missing = all.contains(RECEIVER_MISSING);
-        rec.add(format!(
-            "receiver count={} missing_logged={missing} answer={}",
-            receivers.len(),
-            verdict(receivers.len() == 1 && !missing)
-        ));
-        let receiver = *receivers
-            .first()
-            .unwrap_or_else(|| panic!("受ける窓（{NOTIFY_ICON_TITLE}）が無い。\n{all}"));
-        let host = wins
-            .iter()
-            .find(|w| w.class == HOST_CLASS)
-            .map(|w| w.h as isize)
-            .unwrap_or_else(|| panic!("土台の窓（{HOST_CLASS}）が無い。\n{all}"));
-        let uid = field_u64(&shown, "uid").unwrap_or_else(|| panic!("番号が無い: {shown}")) as u32;
-
-        let upstream_now = icon_rect(receiver, UPSTREAM_UID);
-        rec.add(format!(
-            "upstream_hidden logged={} rect_now={upstream_now:?} answer={}",
-            hidden.is_some(),
-            verdict(hidden.is_some() && upstream_now.is_none())
-        ));
-        let visible_ms = seen.first_ms.zip(seen.last_ms).map(|(f, l)| l - f);
-        rec.add(format!(
-            "upstream_visible receiver_ms={:?} polls={} first_ms={:?} last_ms={:?} first_rect={:?} visible_ms={visible_ms:?} answer=recorded",
-            seen.receiver_ms, seen.polls, seen.first_ms, seen.last_ms, seen.first_rect
-        ));
-        rec.add(format!("# uid={uid} receiver={receiver:#x} host={host:#x}"));
-        Tray {
-            run,
-            receiver,
-            host,
-            uid,
+    /// 台本を `ghost` へ流す（再生中で断られたら 1 秒おきに 30 回まで送り直す）。
+    fn send(&mut self, ghost: &str, script: &str) {
+        for attempt in 0..30 {
+            let reply = self.run.call(
+                "sakurascript",
+                &format!(
+                    "{{\"script\":{},\"ghost_name\":{}}}",
+                    json(script),
+                    json(ghost)
+                ),
+            );
+            self.rec.add(format!(
+                "# send {script} to {ghost} attempt={attempt} reply={reply:?}"
+            ));
+            let refused = reply
+                .as_ref()
+                .is_ok_and(|r| r.text.contains("cannot accept a script now"));
+            if !refused {
+                return;
+            }
+            sleep(Duration::from_secs(1));
         }
     }
 
-    /// 隠れているインジケーターを開き、アイコンの矩形と押す点を残す。押せなければ None。
-    fn reveal(&self, rec: &mut Records) -> Option<(i32, i32)> {
+    /// 別の窓を押して前面にし、`step` の後に同じ窓が前面かを残す。
+    fn keeping_foreground<T>(&mut self, label: &str, step: impl FnOnce(&mut Self) -> T) -> T {
+        let (x, y) = center(self.other_rect);
+        click(x, y);
+        sleep(SETTLE);
+        let before = foreground();
+        let out = step(self);
+        sleep(SETTLE);
+        let after = foreground();
+        let child_reactor = windows_of(self.run.pid())
+            .iter()
+            .find(|w| w.h as isize == after)
+            .map(|w| w.class == HOST_CLASS || w.title == NOTIFY_ICON_TITLE);
+        let answer = foreground_answer(before == after, child_reactor);
+        self.note(format!(
+            "{label}_foreground before_is_other={} after_class={} answer={answer}",
+            before == self.other,
+            class_of(after)
+        ));
+        out
+    }
+
+    /// 番号ごとに、今アイコンの位置が返るかを並べる。
+    fn present(&self, uids: &[u32]) -> Vec<(u32, Option<[i32; 4]>)> {
+        uids.iter()
+            .map(|&u| (u, icon_rect(self.receiver, u)))
+            .collect()
+    }
+
+    /// 隠れているインジケーターを `uid` が見えるまで開く。見えなければ偽。
+    fn reveal(&mut self, label: &str, uid: u32) -> bool {
         let taskbar = shown_window(TASKBAR_CLASS);
         let mut steps = Vec::new();
         let mut clicked_while_closed = false;
         for _ in 0..REVEAL_TRIES {
             let shown = overflow();
-            let rect = icon_rect(self.receiver, self.uid);
+            let rect = icon_rect(self.receiver, uid);
             let place = placement(rect, shown, taskbar);
             let step = reveal_step(place, shown.is_some(), clicked_while_closed);
             steps.push(format!("{step:?}@{rect:?}"));
             clicked_while_closed = false;
             match step {
                 Reveal::Ready => {
-                    rec.add(format!(
-                        "position taskbar={taskbar:?} overflow={shown:?} rect={rect:?} place={} steps={steps:?} answer=recorded",
+                    self.rec.add(format!(
+                        "# {label}_reveal uid={uid} overflow={shown:?} place={} steps={steps:?}",
                         place.unwrap_or("none")
                     ));
-                    return rect.map(center);
+                    return true;
                 }
                 Reveal::LeftClick => {
                     let (x, y) = center(rect.expect("a placed icon has a rect"));
@@ -341,272 +425,234 @@ impl Tray {
             }
             sleep(SETTLE);
         }
-        rec.add(format!(
-            "position taskbar={taskbar:?} steps={steps:?} answer=unmeasured(icon_not_reachable)"
+        self.rec.add(format!(
+            "# {label}_reveal uid={uid} steps={steps:?} reached=false"
         ));
-        None
+        false
     }
 
-    fn right_click(&self, (x, y): (i32, i32)) {
-        mouse(0, x, y);
-        sleep(KEY_GAP);
-        mouse(MOUSEEVENTF_RIGHTDOWN, x, y);
-        mouse(MOUSEEVENTF_RIGHTUP, x, y);
-    }
-
-    /// `count` 件目の右クリックの知らせを待ち、その時点の前面が土台の窓かを残す。
-    fn foreground_at_notice(&self, rec: &mut Records, label: &str, count: usize) -> Option<String> {
-        let notice = wait_new(&self.run, MENU_NOTICE, count, ANSWER_SECS);
-        let fg = foreground();
-        let answer = match &notice {
-            Some(_) => verdict(fg == self.host).to_owned(),
-            None => "unmeasured(no_notice)".into(),
-        };
-        rec.add(format!(
-            "{label}_foreground_at_notice notice={notice:?} fg_class={} answer={answer}",
-            class_of(fg)
-        ));
-        notice
-    }
-
-    /// 開いたメニューの矩形が、知らせの点のモニタの作業域の内かを残す。
-    fn record_open(
-        &self,
-        rec: &mut Records,
-        label: &str,
-        notice: Option<&str>,
-        opened: Option<&str>,
-    ) {
-        let Some(opened) = opened else {
-            rec.add(format!("{label}_open opened=false answer=not_met"));
-            return;
-        };
-        let point = notice.and_then(|n| Some((field_i32(n, "x")?, field_i32(n, "y")?)));
-        let rect = rect_of(opened);
-        let work = point.and_then(work_area_at);
-        let answer = match rect.zip(work) {
-            Some((r, w)) => verdict(inside(r, w)).to_owned(),
-            None => "unmeasured(no_rect)".into(),
-        };
-        rec.add(format!(
-            "{label}_open point={point:?} rect={rect:?} work={work:?} icon={:?} foreground_taken={:?} answer={answer}",
-            icon_rect(self.receiver, self.uid),
-            field_text(opened, "foreground_taken"),
-        ));
-    }
-
-    /// Win+B で通知領域へ移り、Enter で開いたインジケーターの中を矢印でアイコンまで進む。進めなければ偽。
-    fn select_by_keys(&self, rec: &mut Records, label: &str) -> bool {
-        if overflow().is_some() {
-            tap(VK_ESCAPE);
-            sleep(SETTLE);
-        }
-        press(&[
-            (VK_LWIN, false),
-            (KEY_B, false),
-            (KEY_B, true),
-            (VK_LWIN, true),
-        ]);
-        tap(VK_RETURN);
-        sleep(SETTLE);
-        let shown = overflow();
-        let rect = icon_rect(self.receiver, self.uid);
-        let steps = shown
-            .zip(rect)
-            .filter(|&(o, r)| contains(o, center(r)))
-            .map(|(o, r)| grid_steps(r, o));
-        rec.add(format!(
-            "# {label}_select overflow={shown:?} rect={rect:?} steps={steps:?}"
-        ));
-        let Some((down, right)) = steps else {
-            return false;
-        };
-        (0..down).for_each(|_| tap(VK_DOWN));
-        (0..right).for_each(|_| tap(VK_RIGHT));
-        true
-    }
-
-    /// 矢印で選んで Shift+F10、届いたら選び直して Enter を送り、届く知らせと開いたメニューを残す。`opened` は今までに開いた数。
-    fn keyboard(&self, rec: &mut Records, opened: usize) {
-        let menus = lines_with(&self.run, MENU_NOTICE).len();
-        if !self.select_by_keys(rec, "shift_f10") {
-            rec.add("keys_open answer=unmeasured(icon_not_selected)".into());
-            rec.add("enter answer=unmeasured(icon_not_selected)".into());
-            return;
-        }
-        press(&[
-            (VK_SHIFT, false),
-            (VK_F10, false),
-            (VK_F10, true),
-            (VK_SHIFT, true),
-        ]);
-        let notice = self.foreground_at_notice(rec, "keys", menus);
-        let line = wait_new(&self.run, OPENED, opened, DELAY_MS / 1000 + ANSWER_SECS);
-        self.record_open(rec, "keys", notice.as_deref(), line.as_deref());
-        if line.is_some() {
-            tap(VK_ESCAPE);
-            let out = wait_new(&self.run, OUTCOME, opened, ANSWER_SECS);
-            let word = outcome_word(out.as_deref());
-            rec.add(format!(
-                "keys_escape outcome={word} answer={}",
-                verdict(word == "dismissed")
-            ));
-        }
-        if notice.is_none() {
-            // The keys may have selected another application's icon, which Enter would start.
-            tap(VK_ESCAPE);
-            rec.add("enter answer=unmeasured(selection_unconfirmed)".into());
-            return;
-        }
-
-        let activates = lines_with(&self.run, ACTIVATE_NOTICE).len();
-        let menus = lines_with(&self.run, MENU_NOTICE).len();
-        if !self.select_by_keys(rec, "enter") {
-            rec.add("enter answer=unmeasured(icon_not_selected)".into());
-            return;
-        }
-        tap(VK_RETURN);
-        sleep(Duration::from_secs(1));
-        let enter = lines_with(&self.run, ACTIVATE_NOTICE).len() - activates;
-        let menu = lines_with(&self.run, MENU_NOTICE).len() - menus;
-        rec.add(format!(
-            "enter activate_notices={enter} menu_notices={menu} answer={}",
-            if enter > 0 {
-                "recorded"
-            } else {
-                "unmeasured(no_notice)"
+    /// インジケーターを開いてアイコンを `times` 回（1 秒おき）写し、閉じる。
+    fn shoot(&mut self, label: &str, uids: &[u32], times: usize) {
+        let reachable = uids.first().is_some_and(|&u| self.reveal(label, u));
+        for i in 0..times {
+            if i > 0 {
+                sleep(Duration::from_secs(1));
             }
-        ));
+            for &uid in uids {
+                let shot = match (reachable, icon_rect(self.receiver, uid)) {
+                    (true, Some(r)) => self
+                        .rec
+                        .shot(
+                            &format!("{label}-uid{uid}-{i}"),
+                            [
+                                r[0] - SHOT_PAD,
+                                r[1] - SHOT_PAD,
+                                r[2] + SHOT_PAD,
+                                r[3] + SHOT_PAD,
+                            ],
+                        )
+                        .map(|p| p.display().to_string()),
+                    (false, _) => Err("icon_not_reachable".into()),
+                    (_, None) => Err("no_rect".into()),
+                };
+                let answer = match &shot {
+                    Ok(_) => "recorded".to_owned(),
+                    Err(why) => format!("unmeasured({why})"),
+                };
+                self.note(format!(
+                    "{label}_shot uid={uid} file={shot:?} answer={answer}"
+                ));
+            }
+        }
         if overflow().is_some() {
             tap(VK_ESCAPE);
         }
-    }
-
-    /// 開いていればインジケーターを閉じ、子を閉じ、止めた後にアイコンが残っていないかと失敗の記録を残す。
-    fn end(mut self, rec: &mut Records) {
-        rec.add(format!(
-            "notices order={:?} answer=recorded",
-            notice_kinds(&self.run)
-        ));
-        if overflow().is_some() {
-            tap(VK_ESCAPE);
-        }
-        let ended = self.run.close();
-        let left = (
-            icon_rect(self.receiver, self.uid),
-            icon_rect(self.receiver, UPSTREAM_UID),
-        );
-        rec.add(format!(
-            "after_stop icon={:?} upstream={:?} answer={}",
-            left.0,
-            left.1,
-            verdict(left == (None, None))
-        ));
-        let all = self.run.output();
-        rec.save("child.log", &all);
-        let failures: Vec<&str> = FAILURES
-            .iter()
-            .filter(|f| all.contains(**f))
-            .copied()
-            .collect();
-        rec.add(format!(
-            "# end exit={:?} by={:?} failures={failures:?}",
-            ended.status.code(),
-            ended.by
-        ));
     }
 }
 
 #[test]
-fn tray_right_click_and_keys_open_the_menu_and_an_outside_click_closes_it() {
+fn icons_follow_two_ghosts_across_a_switch_and_are_gone_after_exit() {
     if gate_closed() {
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut rec = Records::new(OUT_DIR, "open");
+    per_monitor();
     let (_, work) = trial_point();
+    let (root, emo2, emily) = stage_root();
     let other_rect = [work[0] + 40, work[1] + 40, work[0] + 400, work[1] + 260];
-    // Outside clicks and stray keys land on this window, not on the developer's applications.
+    // Foreground checks and stray keys land on this window, not on the developer's applications.
     let other = spawn_other_window(other_rect);
     park_cursor(work);
-    let t = Tray::start(&mut rec, "open");
-    let Some(at) = t.reveal(&mut rec) else {
-        close_window(other);
-        return t.end(&mut rec);
+
+    let run = RealRun::new(env!("CARGO_BIN_EXE_areka"))
+        .launch(Launch::Root(root.clone()))
+        .rust_log(RUST_LOG)
+        .safety_exit(SAFETY_EXIT)
+        .deadline(DEADLINE)
+        .real_reactor_runtime()
+        .spawn();
+    let mut t = Icons {
+        run,
+        rec: Records::new(OUT_DIR, "icons"),
+        receiver: 0,
+        other,
+        other_rect,
+        not_met: Vec::new(),
     };
-
-    let menus = lines_with(&t.run, MENU_NOTICE).len();
-    t.right_click(at);
-    let notice = t.foreground_at_notice(&mut rec, "mouse", menus);
-    let (mx, my) = center(work);
-    for i in 1..=3 {
-        mouse(0, mx + i * 40, my);
-        sleep(Duration::from_millis(150));
-    }
-    rec.add("# moved the mouse 3 times while waiting".into());
-    let opened = wait_new(&t.run, OPENED, 0, DELAY_MS / 1000 + ANSWER_SECS);
-    t.record_open(&mut rec, "mouse", notice.as_deref(), opened.as_deref());
-
-    if opened.is_some() {
-        let (ox, oy) = center(other_rect);
-        click(ox, oy);
-        let out = wait_new(&t.run, OUTCOME, 0, ANSWER_SECS);
-        let closed = wait_new(&t.run, CLOSED, 0, ANSWER_SECS);
-        let word = outcome_word(out.as_deref());
-        rec.add(format!(
-            "outside_click outcome={word} foreground_restored={:?} answer={}",
-            closed
-                .as_deref()
-                .and_then(|l| field_text(l, "foreground_restored")),
-            verdict(word == "dismissed")
-        ));
-    } else {
-        rec.add("outside_click answer=unmeasured(not_open)".into());
-    }
-
-    t.keyboard(&mut rec, usize::from(opened.is_some()));
-    close_window(other);
-    t.end(&mut rec);
-}
-
-#[test]
-fn tray_release_gives_the_foreground_back_without_opening() {
-    if gate_closed() {
-        return;
-    }
-    let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut rec = Records::new(OUT_DIR, "release");
-    let (_, work) = trial_point();
-    park_cursor(work);
-    let t = Tray::start(&mut rec, "release");
-    let Some(at) = t.reveal(&mut rec) else {
-        return t.end(&mut rec);
-    };
-
-    let before = foreground();
-    t.right_click(at);
-    let notice = t.foreground_at_notice(&mut rec, "release", 0);
-    let due = wait_new(&t.run, DUE, 0, DELAY_MS / 1000 + ANSWER_SECS);
-    sleep(SETTLE);
-    let after = foreground();
-    let released = lines_with(&t.run, RELEASED);
-    let opened = lines_with(&t.run, OPENED).len();
-    let answer = if notice.is_none() {
-        "unmeasured(no_notice)".to_owned()
-    } else {
-        verdict(due.is_some() && opened == 0 && after != t.host).to_owned()
-    };
-    rec.add(format!(
-        "release due={} foreground_restored={:?} before_class={} after_class={} back_to_before={} opened={opened} answer={answer}",
-        due.is_some(),
-        released
-            .first()
-            .and_then(|l| field_text(l, "foreground_restored")),
-        class_of(before),
-        class_of(after),
-        after == before
+    t.rec.add(format!(
+        "# root={} emo2={emo2} emily={emily} pid={}",
+        root.display(),
+        t.run.pid()
     ));
-    t.end(&mut rec);
+
+    // ---- 起動: emo2 の 1 つ（標準のアイコン） ----
+    assert_started_present(&t.run);
+    let first = wait_line(&t.run, ICON_SHOWN, 0);
+    let _ = wait_new(&t.run, STEADY, 0, STEADY_SECS);
+    let receivers: Vec<isize> = windows_of(t.run.pid())
+        .iter()
+        .filter(|w| w.title == NOTIFY_ICON_TITLE)
+        .map(|w| w.h as isize)
+        .collect();
+    t.receiver = *receivers.first().unwrap_or_else(|| {
+        panic!(
+            "受ける窓（{NOTIFY_ICON_TITLE}）が無い。\n{}",
+            t.run.output()
+        )
+    });
+    let uid_a = uid_of(&first).unwrap_or_else(|| panic!("番号が無い: {first}"));
+    let boot = t.present(&[uid_a, UPSTREAM_UID]);
+    t.note(format!(
+        "boot receivers={} ghost={:?} picture={:?} present={boot:?} answer={}",
+        receivers.len(),
+        quoted(&first, "ghost"),
+        quoted(&first, "picture"),
+        verdict(
+            receivers.len() == 1
+                && quoted(&first, "ghost") == Some(emo2.as_str())
+                && quoted(&first, "picture") == Some("standard")
+                && boot[0].1.is_some()
+                && boot[1].1.is_none()
+        )
+    ));
+    t.shoot("boot", &[uid_a], 1);
+
+    // ---- 呼ぶ: emily4 のアイコンが 1 つ増えて 2 つ（emily4 の絵） ----
+    let a_with = format!(" uid={uid_a} ");
+    let removed_before = lines_with(&t.run, ICON_REMOVED).len();
+    let a_shown_before = event_lines(&t.run, ICON_SHOWN, &a_with).len();
+    let steady = lines_with(&t.run, STEADY).len();
+    let called = t.keeping_foreground("call", |t| {
+        t.send(&emo2, &format!(r"\0\![call,ghost,{emily}]\e"));
+        wait_event(&t.run, ICON_SHOWN, &format!("ghost=\"{emily}\""), 0)
+    });
+    let Some(called) = called else {
+        panic!("emily4 のアイコンが出なかった。\n{}", t.run.output());
+    };
+    let uid_b = uid_of(&called).unwrap_or_else(|| panic!("番号が無い: {called}"));
+    let two = t.present(&[uid_a, uid_b]);
+    let a_reshown = event_lines(&t.run, ICON_SHOWN, &a_with).len() - a_shown_before;
+    t.note(format!(
+        "call uid={uid_b} ghost={:?} picture={:?} present={two:?} removed={} first_reshown={a_reshown} answer={}",
+        quoted(&called, "ghost"),
+        quoted(&called, "picture"),
+        lines_with(&t.run, ICON_REMOVED).len() - removed_before,
+        verdict(
+            uid_b != uid_a
+                && quoted(&called, "ghost") == Some(emily.as_str())
+                && quoted(&called, "picture") == Some("ghost")
+                && two.iter().all(|(_, r)| r.is_some())
+                && lines_with(&t.run, ICON_REMOVED).len() == removed_before
+                && a_reshown == 0
+        )
+    ));
+    let _ = wait_new(&t.run, STEADY, steady, STEADY_SECS);
+    t.shoot("call", &[uid_a, uid_b], 1);
+
+    // ---- 切り替え: emo2 → emo2ani で同じ番号のまま、文言と絵（ANI）が替わる ----
+    let shown_before = lines_with(&t.run, ICON_SHOWN).len();
+    let switched_before = lines_with(&t.run, SWITCHED).len();
+    let steady = lines_with(&t.run, STEADY).len();
+    let updated = t.keeping_foreground("switch", |t| {
+        t.send(&emo2, &format!(r"\0\![change,ghost,{ANI_GHOST}]\e"));
+        let done = wait_new(&t.run, SWITCHED, switched_before, STEP_SECS);
+        let updated = wait_event(&t.run, ICON_UPDATED, &format!("ghost=\"{ANI_GHOST}\""), 0);
+        (done, updated)
+    });
+    let (done, updated) = updated;
+    let kept = event_lines(&t.run, ICON_REMOVED, &a_with).is_empty();
+    let after_switch = t.present(&[uid_a, uid_b]);
+    t.note(format!(
+        "switch done={} uid={:?} tip_before=\"areka/{emo2}\" tip_after={:?} picture={:?} new_shown={} kept={kept} present={after_switch:?} answer={}",
+        done.is_some(),
+        updated.as_deref().and_then(uid_of),
+        updated
+            .as_deref()
+            .and_then(|l| quoted(l, "ghost"))
+            .map(|g| format!("areka/{g}")),
+        updated.as_deref().and_then(|l| quoted(l, "picture")),
+        lines_with(&t.run, ICON_SHOWN).len() - shown_before,
+        verdict(
+            done.is_some()
+                && updated.as_deref().and_then(uid_of) == Some(uid_a)
+                && updated.as_deref().and_then(|l| quoted(l, "picture")) == Some("ghost")
+                && lines_with(&t.run, ICON_SHOWN).len() == shown_before
+                && kept
+                && after_switch.iter().all(|(_, r)| r.is_some())
+        )
+    ));
+    let _ = wait_new(&t.run, STEADY, steady, STEADY_SECS);
+    // Two shots a second apart: an ANI stopped on its first frame stays red in both.
+    t.shoot("switch", &[uid_a], 2);
+
+    // ---- 1 体を終わらせる: emily4 のアイコンだけが消えて 1 つ ----
+    let b_with = format!(" uid={uid_b} ");
+    let removed = t.keeping_foreground("step_down", |t| {
+        t.send(&emily, r"\-");
+        wait_event(&t.run, ICON_REMOVED, &b_with, 0)
+    });
+    let one = t.present(&[uid_a, uid_b]);
+    t.note(format!(
+        "step_down removed={} ghost={:?} present={one:?} answer={}",
+        removed.is_some(),
+        removed.as_deref().and_then(|l| quoted(l, "ghost")),
+        verdict(
+            removed.is_some()
+                && event_lines(&t.run, ICON_REMOVED, &a_with).is_empty()
+                && one[0].1.is_some()
+                && one[1].1.is_none()
+        )
+    ));
+
+    // ---- 全部を終わらせる: 閉じた後にアイコンが残らない ----
+    let ended = t.run.close();
+    let left = t.present(&[uid_a, uid_b, UPSTREAM_UID]);
+    let all = t.run.output();
+    let cleared = event_lines(&t.run, ICON_REMOVED, &a_with).len();
+    let failures: Vec<&str> = FAILURES
+        .iter()
+        .chain(&CLEAR_FAILURES)
+        .filter(|f| all.contains(**f))
+        .copied()
+        .collect();
+    t.note(format!(
+        "after_exit exit={:?} by={:?} removed_lines_uid{uid_a}={cleared} failures={failures:?} present={left:?} answer={}",
+        ended.status.code(),
+        ended.by,
+        verdict(
+            ended.status.code() == Some(0)
+                && cleared == 1
+                && failures.is_empty()
+                && left.iter().all(|(_, r)| r.is_none())
+        )
+    ));
+    t.rec.save("child.log", &all);
+    close_window(other);
+    assert!(
+        t.not_met.is_empty(),
+        "外れた点: {:#?}\n答えは target\\{OUT_DIR}\\icons.txt",
+        t.not_met
+    );
 }
 
 #[cfg(test)]

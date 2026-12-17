@@ -215,7 +215,7 @@
   - _Requirements: 6.5, 6.6, 7.1, 7.2, 7.3, 7.4, 7.6, 7.7, 9.1, 9.3, 9.6_
 
 - [ ] 6. 実機の確かめ（Windows 11）
-- [ ] 6.1 アイコンの増減と切り替えを確かめる走りを書く
+- [x] 6.1 アイコンの増減と切り替えを確かめる走りを書く
   - 3.1 の筋書き（本体の側とその試験）を消し、走りのファイルを本物の道へ替える: 2 体でアイコンが 2 つ → 1 体を終わらせて 1 つ → 全部終わって 0／切り替えの前後で番号が同じで文言と絵が替わる／アイコンを出しても消しても前面の窓が変わらない／終わった後にアイコンが残らない
   - 検体は `icon` の在る `emily4`・無い `emo2`・自前の ANI を使う。走りの頭の説明に、隠れているインジケーター（時計の左の `^`）の開き方と、SHIORI を動かすのに要る i686 のホストを先に組むコマンドを書く
   - 確かめの入口から 3.1 の筋書きが無くなり、`cargo test -p areka --test reactor_real_run` が環境変数なしでは即 return して緑
@@ -282,3 +282,4 @@
 - 3.2: 答えは `measurements.md`（前面・閉じ方・位置の 3 つとも満たした）。受ける窓に届いても受け持たない知らせ（マウスの移動を除く）を残す記録の語 `tray_callback_dropped`（debug・`callback`・`code`・`uid`）を足した＝完了の文書の段で設計の Monitoring に足す。Windows 11 のインジケーターはキーボードもマウスの知らせで送る（Shift+F10 は右ボタンの押し離しの後に `WM_CONTEXTMENU`、点はアイコンの中ほど／Enter は左ボタンの押し離しの後に左クリック 1 件）＝`receiver.rs` の「Enter は `NIN_KEYSELECT` が 2 回」の注は実機では起きていない（2 回でも同じ結果なので働きは変えない）。走りの子は閉鎖要求で終わらず保険の自動終了で終わる（5.6 で直る）。走りの側の試験の束縛は `NIM_SETFOCUS`・`NOTIFYICONDATAW`・`Shell_NotifyIconW` を外し `VK_DOWN`・`VK_RIGHT` を足した。走りは子の出力を `target\reactor-tray\<走り>-child.log` に残す。
 - 4.4: `smoke_boot_loop_exit` の `fault_direction_*` は i686 の `areka-shiori-testdll-loadu` を先に組まないと前提の検査で落ちる（`cargo build -p areka-shiori-testdll-loadu --target i686-pc-windows-msvc`）。全体テストと 6.3 の前に組む
 - 3.1 の直し: `reactor/trial_tray.rs` を `tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` に足した（54 件）＝6.1 で筋書きを消すときにこの行も外して件数を戻す
+- 6.1: 6.2 の右クリック・キーボードの手順（`grid_steps`・`reveal_step`・`select_by_keys`）は 6.1 で消した＝`7339e8910`〜`61e4cfa15` の `reactor_real_run/tray.rs` から戻せる。6.3 で確かめる前提: 名に `/` を含む `\![call,ghost,Emily/Phase4.5]`・emily4 が i686 の仲介で起きる・切り替えの `tray_icon_updated` に新しい名・`\-` で emily4 の席だけ降りる
