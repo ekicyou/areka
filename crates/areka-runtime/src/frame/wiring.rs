@@ -158,7 +158,7 @@ pub struct RuntimeWiring {
     /// 表示倍率の知らせの送り口（[`crate::scaling_write::write_scaling`] へ渡す複製の元）。
     scaling_tx: ScalingSender,
     /// 表示倍率の知らせの受け口（表示倍率の相が取り出す）。
-    scaling_rx: Receiver<ScalingChange>,
+    pub(super) scaling_rx: Receiver<ScalingChange>,
 }
 
 /// 実行系の読み口へ渡す表の束（同じ表を指す複製）。

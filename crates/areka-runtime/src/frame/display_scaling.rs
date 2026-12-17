@@ -1,0 +1,216 @@
+//! 表示倍率の相（[`run_display_scaling_phase`]）。届いた知らせを席の値に畳み、描く倍率の変わる窓を同じフレームでそろえる。
+
+use std::sync::mpsc::Receiver;
+
+use bevy_ecs::entity::Entity;
+use bevy_ecs::world::World;
+use tracing::info;
+use wintf::ecs::DPI;
+use wintf::ecs::world::TickWaker;
+
+use areka_emo_present::{
+    DEFAULT_AUTHOR_DPI, DisplayZoom, EmoPresenter, ScalePolicy, TargetId, derive_scale,
+};
+use areka_placement::diag::PlacementRoute;
+use areka_placement::display_scaling::{DisplayScaling, seat_display_scaling};
+use areka_placement::dpi_sync::DpiSyncHold;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_placement::seat_windows::{put_seat_state, seat_windows};
+
+use super::dpi::{GhostWindowKind, ScaleReportSource};
+use super::rescale::{RescaleWindow, rescale_windows};
+use super::{RuntimeWiring, balloon_target, shell_target};
+use crate::scaling_write::ScalingChange;
+use crate::target_map::window_scope;
+
+/// 表示倍率の相が表示層へ求める口（本番は [`EmoPresenter`]・テストは偽の表示層）。
+// 公開の `FrameHarness::run_display_scaling_phase` が名指すので開ける
+pub trait ZoomSource: ScaleReportSource {
+    /// 表示倍率を渡す（描き直しはしない）。変わったら `true`。
+    fn set_zoom(&mut self, target: TargetId, zoom: DisplayZoom) -> bool;
+    /// target が見えているか（未装着は `false`）。
+    fn is_visible(&self, target: TargetId) -> bool;
+    /// 見えていない target の窓の大きさだけを今の倍率で出す。
+    fn resize_hidden_report(&mut self, world: &World, target: TargetId) -> Option<(u32, u32)>;
+}
+
+impl ZoomSource for EmoPresenter {
+    fn set_zoom(&mut self, target: TargetId, zoom: DisplayZoom) -> bool {
+        self.set_target_zoom(target, zoom)
+    }
+
+    fn is_visible(&self, target: TargetId) -> bool {
+        self.target_visible(target).unwrap_or(false)
+    }
+
+    fn resize_hidden_report(&mut self, world: &World, target: TargetId) -> Option<(u32, u32)> {
+        self.resize_hidden(world, target)
+    }
+}
+
+/// 見えている target は描き直し、見えていない target は窓の大きさだけを出す報告源。
+struct VisibleOrHidden<'a, S>(&'a mut S);
+
+impl<S: ZoomSource> ScaleReportSource for VisibleOrHidden<'_, S> {
+    fn refresh_scale_report(&mut self, world: &mut World, target: TargetId) -> Option<(u32, u32)> {
+        if self.0.is_visible(target) {
+            self.0.refresh_scale_report(world, target)
+        } else {
+            self.0.resize_hidden_report(world, target)
+        }
+    }
+
+    fn take_scale_report(&mut self, target: TargetId) -> Option<(u32, u32)> {
+        self.0.take_scale_report(target)
+    }
+}
+
+/// 表示倍率の相。装着の前は知らせを受け口に残す。
+pub(super) fn run_display_scaling_phase(
+    wiring: &mut RuntimeWiring,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
+    if !wiring.attached {
+        return;
+    }
+    let RuntimeWiring {
+        presenter,
+        scaling_rx,
+        ..
+    } = wiring;
+    display_scaling_phase_with(presenter, scaling_rx, seat, world);
+}
+
+/// 表示倍率の相の本体（表示層を抽象化した中核）。
+pub(super) fn display_scaling_phase_with<S: ZoomSource>(
+    source: &mut S,
+    notices: &Receiver<ScalingChange>,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
+    // 待ちの間に取り出すと、待っている窓だけが古い倍率のまま残り、値の変わりが 1 フレームにそろわない。
+    if seat_has_held_window(world, seat) {
+        TickWaker::new().wake();
+        return;
+    }
+    let mut changes = notices.try_iter().peekable();
+    if changes.peek().is_none() {
+        return;
+    }
+    let before = seat_display_scaling(world, seat);
+    let after = changes.fold(before.clone(), fold_change);
+    if after == before {
+        return;
+    }
+    info!(
+        event = "display_scaling_changed",
+        seat = seat.get(),
+        ghost = seat_ghost_name(world, seat),
+        shell_before = before.shell.percent(),
+        shell_after = after.shell.percent(),
+        balloon_sync_before = before.balloon_sync,
+        balloon_sync_after = after.balloon_sync,
+        "ゴーストの表示倍率が変わった"
+    );
+    put_seat_state(world, seat, after.clone());
+
+    let windows = pass_zooms_and_pick_changed(source, world, seat, &before, &after);
+    if windows.is_empty() {
+        return;
+    }
+    // 台本が置いたバルーンを付け直すと、比を掛けたずれに標準の差が二重に足される。
+    rescale_windows(
+        &mut VisibleOrHidden(source),
+        seat,
+        world,
+        &windows,
+        PlacementRoute::DisplayScaleChange,
+        false,
+    );
+}
+
+fn fold_change(mut scaling: DisplayScaling, change: ScalingChange) -> DisplayScaling {
+    match change {
+        ScalingChange::Shell(zoom) => scaling.shell = zoom,
+        ScalingChange::BalloonSync(on) => scaling.balloon_sync = on,
+    }
+    scaling
+}
+
+fn seat_has_held_window(world: &World, seat: GhostSeatId) -> bool {
+    seat_windows(world, seat).is_some_and(|windows| {
+        windows.scopes().any(|scope| {
+            [windows.char_window(scope), windows.balloon_window(scope)]
+                .into_iter()
+                .flatten()
+                .any(|window| world.get::<DpiSyncHold>(window).is_some())
+        })
+    })
+}
+
+/// 全スコープの target へ新しい表示倍率を渡し、窓の今の DPI で描く倍率の変わる窓を、キャラクターを全部、その後にバルーンの順で返す。
+fn pass_zooms_and_pick_changed<S: ZoomSource>(
+    source: &mut S,
+    world: &World,
+    seat: GhostSeatId,
+    before: &DisplayScaling,
+    after: &DisplayScaling,
+) -> Vec<RescaleWindow> {
+    let Some(ghost_windows) = seat_windows(world, seat) else {
+        return Vec::new();
+    };
+    let mut chars = Vec::new();
+    let mut balloons = Vec::new();
+    for scope in ghost_windows.scopes() {
+        let Some(id) = window_scope(scope) else {
+            continue;
+        };
+        let (old, new) = (before.zooms(id), after.zooms(id));
+        source.set_zoom(shell_target(id), new.shell);
+        source.set_zoom(balloon_target(id), new.balloon);
+        let picks = [
+            (
+                ghost_windows.char_window(scope),
+                GhostWindowKind::Char,
+                old.shell,
+                new.shell,
+                &mut chars,
+            ),
+            (
+                ghost_windows.balloon_window(scope),
+                GhostWindowKind::Balloon,
+                old.balloon,
+                new.balloon,
+                &mut balloons,
+            ),
+        ];
+        for (window, kind, old, new, out) in picks {
+            if let Some(window) = window
+                && draw_scale_changes(world, window, old, new)
+            {
+                out.push(RescaleWindow {
+                    window,
+                    scope,
+                    kind,
+                });
+            }
+        }
+    }
+    chars.append(&mut balloons);
+    chars
+}
+
+/// 窓の今の DPI で、表示倍率の変わりが描く倍率を変えるか（作者の基準は両辺で同じなので既定で比べる）。
+fn draw_scale_changes(world: &World, window: Entity, old: DisplayZoom, new: DisplayZoom) -> bool {
+    if old == new {
+        return false;
+    }
+    let dpi = world.get::<DPI>(window).map(|d| (d.dpi_x, d.dpi_y));
+    let scale = |zoom| derive_scale(ScalePolicy::new(DEFAULT_AUTHOR_DPI, zoom), dpi);
+    scale(old) != scale(new)
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "display_scaling_tests.rs"]
+mod tests;

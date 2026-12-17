@@ -143,7 +143,7 @@
   - _Dispatch: standard — 書きの結果と知らせの順を結ぶ新しい口_
   - _Requirements: 1.4, 3.7, 3.8, 5.1, 8.2_
 
-- [ ] 4.3 表示倍率の相を作り、DPI の相の直後に挟む
+- [x] 4.3 表示倍率の相を作り、DPI の相の直後に挟む
   - 設計の「表示倍率の相の中の順」の 1〜4 と 6 を、その順で 1 フレームの中に組む。装着の前は通知を残し、整合待ちの窓が在れば取り出さずに次のフレームを起こす。値が同じ・描く倍率の変わる窓が無いときは何も描かない
   - 見えている窓は描き直し、見えていない窓は大きさだけ出す口で包む。描く倍率の変わる窓だけを、キャラクターを全部、その後にバルーンの順で共通の段に通し、台本のバルーンの付け直しは呼ばない
   - 値が変わったら info `display_scaling_changed` を残す。描き直しの失敗は今の失敗の道に任せて動き続け、次に描く倍率の変わる値で描き直す
@@ -272,3 +272,4 @@
 - 3.7: 表示倍率の相（4.4）は `take_keyword_bases` → 共通の段 → `reseed_for_scaling(返った集合)` の順で呼び、`ScriptBalloonUnsettled` のスコープには `rescale_unsettled_standard` を呼ぶ。`StandardSizes` の無い走っているスコープは鎖の入力から落ちるので、3.8 で後から足す窓にも必ず据える。新しい warn の名 `script_balloon_provisional_unscaled` は設計の誤りの表に無い（7.1 で文書に足すかを見る）。
 - 3.8: 窓を作る道（起動・ゴーストの切り替え・後から足す窓）は全部 `NativeExtent` と `StandardSizes` を据えるので、`resize_hidden` と `write_standard_sizes` の欠けは `error!` に上げた。新しく窓を作る道を足すときは据えること。後から足す窓の倍率は窓を作るフレームの席の値（`add_scope_windows_inner`）。
 - 4.2: 書きの口は `areka_runtime::scaling_write::write_scaling(kvs, seat, change)`、席の受け口は `RuntimeWiring::scaling_notices()`（4.3 で読む）。控えた（Withheld）を試験で出すには、ほかの試験と別のゴーストの根で `WithholdGuard::under` を取る（控えの表はプロセスで 1 つ）。
+- 4.3: 表示倍率の相は `frame/display_scaling.rs` の `display_scaling_phase_with`。4.4 の標準の位置の解き直しは、zoom を渡す段（`pass_zooms_and_pick_changed`）と `rescale_windows` の間で `take_keyword_bases`、その後で `reseed_for_scaling` を呼ぶ。相の試験の組み立ては `frame_display_scaling_test_support.rs`。

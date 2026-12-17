@@ -1,7 +1,7 @@
 //! 毎フレーム結線の排他 system `frame_system` と、その状態 `RuntimeWiring`。
 //!
 //! `frame_system` は巡の頭で作業領域の同期（`work_area_sync`）を 1 回行い、席ごとに `RuntimeWiring` を
-//! 席の表（`GhostSeatMap<RuntimeWiring>`）から取り出し、下の 21 の相をこの順に駆動して戻す。相の順の
+//! 席の表（`GhostSeatMap<RuntimeWiring>`）から取り出し、下の 22 の相をこの順に駆動して戻す。相の順の
 //! 所有者は本ファイルで、順そのものが振る舞いの一部である（理由は `run_seat_phases` の中の各相の前に書く）。
 //!
 //! 1. 文字の層を進める（`scale_text::run_text_advance_phase`・フレームの時刻までに時刻の来た物を届いた順に当てる）
@@ -10,22 +10,23 @@
 //! 3. 名指し（`scope_add`・組み立ての結果が届いた作成待ちのスコープの窓を作って装着し、預かった表示の指令を当てる）
 //! 4. 装置の作り直し（presenter の `refresh_after_device_change`）
 //! 5. 拡大率の相（`dpi`・`Changed<DPI>` の窓の target を再スケールして窓寸を反映）
-//! 6. 作業領域の変化の再スナップ（`work_area_sync`・変化があったフレームだけ）
-//! 7. 取り出し（`drain_resnap`・表示の指令を FIFO で適用するだけ）
-//! 8. 差し替え（`switch`・シェルとバルーンの置き換えの後始末）
-//! 9. 可視性（`balloon_visibility`・指令適用後の実状態からバルーンの可視を決めて発行）
-//! 10. 窓寸の突き合わせ（`scale_text::reconcile_reported_sizes`・表示成立点の報告を窓へ反映）
-//! 11. 重なり（`zorder_drain`・台本の指令を台帳へ適用し、席の望む鎖を席の鍵で wintf の受け口へ置く）
-//! 12. 常に手前の状態（`window_state`）
-//! 13. 再スナップ（`drain_resnap`・表示寸が変わったキャラ窓のアンカー再適用）
-//! 14. 移動の取り出し（`drain_resnap`・`\![move]` ほか位置の指令）
-//! 15. 面の `move` のずれ（`move_shift`）
-//! 16. 連鎖の確定（`drain_resnap`・初期配置を実表示寸で 1 度だけ。スコープ 2 以降の窓は初めて表示した巡に詰め直す）
-//! 17. 連鎖の解き直し（`drain_resnap`・拡大率の遷移ごとに 1 度だけ）
-//! 18. 文字の拡大率（`scale_text`・文字層の binding を presenter の現適用 k へ合わせる）
-//! 19. 文字（`scale_text`・フレームの時刻が在るとき `present_frame`）
-//! 20. 状態の報告（`status_report`・見えているバルーンの組を変わったときだけ kanade へ）
-//! 21. 拡大率の知らせ（`scale_notice`）
+//! 6. 表示倍率の相（`display_scaling`・届いた表示倍率の知らせを席の値に畳み、描く倍率の変わる窓を同じフレームでそろえる）
+//! 7. 作業領域の変化の再スナップ（`work_area_sync`・変化があったフレームだけ）
+//! 8. 取り出し（`drain_resnap`・表示の指令を FIFO で適用するだけ）
+//! 9. 差し替え（`switch`・シェルとバルーンの置き換えの後始末）
+//! 10. 可視性（`balloon_visibility`・指令適用後の実状態からバルーンの可視を決めて発行）
+//! 11. 窓寸の突き合わせ（`scale_text::reconcile_reported_sizes`・表示成立点の報告を窓へ反映）
+//! 12. 重なり（`zorder_drain`・台本の指令を台帳へ適用し、席の望む鎖を席の鍵で wintf の受け口へ置く）
+//! 13. 常に手前の状態（`window_state`）
+//! 14. 再スナップ（`drain_resnap`・表示寸が変わったキャラ窓のアンカー再適用）
+//! 15. 移動の取り出し（`drain_resnap`・`\![move]` ほか位置の指令）
+//! 16. 面の `move` のずれ（`move_shift`）
+//! 17. 連鎖の確定（`drain_resnap`・初期配置を実表示寸で 1 度だけ。スコープ 2 以降の窓は初めて表示した巡に詰め直す）
+//! 18. 連鎖の解き直し（`drain_resnap`・拡大率の遷移ごとに 1 度だけ）
+//! 19. 文字の拡大率（`scale_text`・文字層の binding を presenter の現適用 k へ合わせる）
+//! 20. 文字（`scale_text`・フレームの時刻が在るとき `present_frame`）
+//! 21. 状態の報告（`status_report`・見えているバルーンの組を変わったときだけ kanade へ）
+//! 22. 拡大率の知らせ（`scale_notice`）
 //!
 //! `plan_attachments`（`GhostWindows::scopes()` を正とする純関数）は装着の計画で、`attach` にある。
 
@@ -37,6 +38,7 @@ mod balloon_props_install;
 pub mod default_pos_query;
 #[cfg(not(feature = "test-support"))]
 mod default_pos_query;
+mod display_scaling;
 mod dpi;
 // 下の `test-support` の組は、外へはテストのビルドでだけ開く。crate の中は今の道のまま。
 #[cfg(feature = "test-support")]
@@ -228,7 +230,11 @@ fn run_seat_phases(
     // 取りこぼしにもならない）。
     run_dpi_phase(wiring, seat, world);
     laps.lap();
-    // 拡大率の相の直後に置く。作業領域だけが変わった窓は `Changed<DPI>` が立たず相を素通りするので、
+    // 拡大率の相の直後に置く。整合待ちが解けたフレームで拡大率の相が先に新しい DPI へそろえ、続けて
+    // 表示倍率の変わりを同じフレームで当てる。取り出しの前なので、差し替えの相は今の表示倍率を引き継ぐ。
+    display_scaling::run_display_scaling_phase(wiring, seat, world);
+    laps.lap();
+    // 拡大率の相と表示倍率の相の後に置く。作業領域だけが変わった窓は `Changed<DPI>` が立たず相を素通りするので、
     // ここで現寸のまま新しい下端へ射影し直す。相の前に置くと 2 段書込になる。
     // 作業領域が動かなかったフレームは `None` で、呼び出しごと起きない。
     if let Some(work_area_change) = work_area_change {
@@ -330,6 +336,10 @@ pub mod transition_test_support;
 #[cfg(any(test, feature = "test-support"))]
 #[path = "frame_persist_test_support.rs"]
 pub mod persist_test_support;
+
+#[cfg(any(test, feature = "test-support"))]
+#[path = "frame_display_scaling_test_support.rs"]
+pub mod display_scaling_test_support;
 
 // 移動の取り出しの置き場の檻。
 #[cfg(all(test, target_pointer_width = "64"))]
