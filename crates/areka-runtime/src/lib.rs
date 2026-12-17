@@ -38,6 +38,8 @@ pub mod move_cue;
 pub mod reload_args;
 /// `\![reload,…]`・`\![reloadsurface]` の受け口。
 pub mod reload_cue;
+/// 表示倍率の値を書いて、書けたときだけ席へ知らせる口。
+pub mod scaling_write;
 /// 1 スコープぶんの資産と採寸を背景のスレッドで作る。
 pub mod scope_build;
 /// スコープの名指しの受け口と上限越えを落とす包み。

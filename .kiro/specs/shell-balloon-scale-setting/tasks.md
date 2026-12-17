@@ -135,7 +135,7 @@
   - _Dispatch: mechanical — 渡す所と渡す値を設計が決めている_
   - _Requirements: 4.1, 4.3, 7.5, 8.5_
 
-- [ ] 4.2 書けたときだけ席へ知らせる、共通の書きの口を作る
+- [x] 4.2 書けたときだけ席へ知らせる、共通の書きの口を作る
   - 値をゴーストの層へ書き、書けたときだけ値そのものを席の受け口へ 1 通送り、次のフレームを起こす口を作る。控えた・失敗した・断られたときは送らない。席の受け口が閉じているか結線が無いときは debug `scaling_notice_dropped` を残し、書きの結果をそのまま返す
   - 席の結線に受け口と送り口を足し、席の番号から送り口を引く関数を足す
   - 4 つの書きの結果ごとの知らせの有無・受け口が閉じた席・結線の無い席・頼んだ側が去った後も知らせが届くこと・別の席へ届かないことを見るテストが緑
@@ -271,3 +271,4 @@
 - 3.6: `SizeSource` は `Standard` の呼び手が無い間 `pub`（設計は `pub(crate)`）。3.7 で `reseed_for_scaling` が `SizeSource::Standard` を使ったら `pub(crate)` に戻し、`standard_input` と `no_standard_sizes` → `reseed_skipped` の warn をテストする。`write_standard_sizes` の `NativeExtent` 無しも `debug!`（`standard_sizes_unwritten`）。3.8 で `resize_hidden` と一緒に `error!` に上げる。
 - 3.7: 表示倍率の相（4.4）は `take_keyword_bases` → 共通の段 → `reseed_for_scaling(返った集合)` の順で呼び、`ScriptBalloonUnsettled` のスコープには `rescale_unsettled_standard` を呼ぶ。`StandardSizes` の無い走っているスコープは鎖の入力から落ちるので、3.8 で後から足す窓にも必ず据える。新しい warn の名 `script_balloon_provisional_unscaled` は設計の誤りの表に無い（7.1 で文書に足すかを見る）。
 - 3.8: 窓を作る道（起動・ゴーストの切り替え・後から足す窓）は全部 `NativeExtent` と `StandardSizes` を据えるので、`resize_hidden` と `write_standard_sizes` の欠けは `error!` に上げた。新しく窓を作る道を足すときは据えること。後から足す窓の倍率は窓を作るフレームの席の値（`add_scope_windows_inner`）。
+- 4.2: 書きの口は `areka_runtime::scaling_write::write_scaling(kvs, seat, change)`、席の受け口は `RuntimeWiring::scaling_notices()`（4.3 で読む）。控えた（Withheld）を試験で出すには、ほかの試験と別のゴーストの根で `WithholdGuard::under` を取る（控えの表はプロセスで 1 つ）。

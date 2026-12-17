@@ -33,6 +33,7 @@ use super::window_state::StayOnTopState;
 use super::zorder_descript::{apply_descript_base, apply_descript_rebase};
 use super::{BootAssets, DpiChangedQuery, PositionCue, TalkClock, TextLayerBusyLogged};
 use crate::balloon_props::BalloonPropsTable;
+use crate::scaling_write::{ScalingChange, ScalingSender};
 use crate::scope_scale::ScopeScaleCells;
 use areka_emo_text::state::TextLayerConfig;
 use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
@@ -154,6 +155,10 @@ pub struct RuntimeWiring {
     pub(super) balloon_props: BalloonPropsTable,
     /// 文字の層と同じ行送りの設定値（行の数の導出に使う）。
     pub(super) line_config: TextLayerConfig,
+    /// 表示倍率の知らせの送り口（[`crate::scaling_write::write_scaling`] へ渡す複製の元）。
+    scaling_tx: ScalingSender,
+    /// 表示倍率の知らせの受け口（表示倍率の相が取り出す）。
+    scaling_rx: Receiver<ScalingChange>,
 }
 
 /// 実行系の読み口へ渡す表の束（同じ表を指す複製）。
@@ -176,6 +181,7 @@ impl RuntimeWiring {
         assets: BootAssets,
     ) -> Self {
         let static_binds = assets.static_binds.clone();
+        let (scaling_tx, scaling_rx) = ScalingSender::channel(None);
         Self {
             presenter,
             rx,
@@ -216,7 +222,19 @@ impl RuntimeWiring {
             scope_adds: ScopeAdds::default(),
             balloon_props: BalloonPropsTable::default(),
             line_config: TextLayerConfig::default(),
+            scaling_tx,
+            scaling_rx,
         }
+    }
+
+    /// 表示倍率の知らせの送り口（受け口と対）。
+    pub fn scaling_sender(&self) -> ScalingSender {
+        self.scaling_tx.clone()
+    }
+
+    /// 届いている表示倍率の知らせを届いた順に取り出す。
+    pub fn scaling_notices(&self) -> std::sync::mpsc::TryIter<'_, ScalingChange> {
+        self.scaling_rx.try_iter()
     }
 
     /// 起動の結線が作った表と、文字の層へ渡したのと同じ行送りの設定値を据える。
