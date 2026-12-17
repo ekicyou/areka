@@ -55,6 +55,13 @@ fn a_change_during_the_build_takes_the_new_zoom(dpi: u32, char: SizePx, balloon:
         (char, balloon),
         "窓を作る時の 150% で作られる"
     );
+    for target in [shell_target(3), balloon_target(3)] {
+        assert_eq!(
+            rig.wiring.presenter.target_zoom(target),
+            DisplayZoom::new(150),
+            "足した窓の表示対象も装着の直後に 150% を受ける"
+        );
+    }
     let natives = built(3).sizes;
     let extent = |size: SizePx| NativeExtent {
         w: size.w as u32,

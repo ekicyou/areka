@@ -17,6 +17,7 @@ use crate::session_hooks::SessionHooks;
 use crate::target_map::window_scope;
 use crate::{shell_carry, skin_facts_copy};
 use areka_placement::descript_window_keys::fallback_candidates;
+use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::GhostWindows;
@@ -376,6 +377,7 @@ pub(super) fn attach_scope(
     tools: &MeasureTools,
 ) -> bool {
     let scope = item.scope;
+    let zooms = seat_display_scaling(world, seat).zooms(scope);
 
     // --- shell target: char_window → attach_target（EmoWorld を move）。初回 ShowSurface は
     //     発行しない: シェルは最初の `\s` cue まで非表示・target のみ生成する。 ---
@@ -413,6 +415,9 @@ pub(super) fn attach_scope(
         // shell/balloon の取り違えが 1 行の中で目視可能になる（両者 u16 で型は守ってくれない）。
         pool.author_dpis.for_target(item, item.shell_target),
     );
+    wiring
+        .presenter
+        .set_target_zoom(item.shell_target, zooms.shell);
     // シェルは初回 ShowSurface を attach で発行しない。SSP 互換の既定は「シェル表示なし（surface -1）」
     // であり、attach 時に surface0/surface10 を焼き付けるとゴースト起動の一瞬に規定面がちらつく。
     // 初回シェル表示は、最初の `\s[N]` cue が seriko→PresentBridge→drain 経路で運ぶ ShowSurface が
@@ -466,6 +471,9 @@ pub(super) fn attach_scope(
         // shell 側と同型: attach 対象 target と同じ式（`item.balloon_target`）で引き当てる。
         pool.author_dpis.for_target(item, item.balloon_target),
     );
+    wiring
+        .presenter
+        .set_target_zoom(item.balloon_target, zooms.balloon);
     // バルーンの可視性は可視性制御ただ一つが所有する。装着直後・初回指令の**前**に外部所有へ移す——後に置くと直下の
     // ShowSurface が先に可視化してしまい、起動時の不可視が成立しない。
     // 未装着 target のみが失敗し得る（直上で attach_target 済みゆえ通常は起こらない）が、

@@ -444,6 +444,10 @@ mod window_link_drain_tests;
 mod attach_tests;
 
 #[cfg(test)]
+#[path = "frame_attach_zoom_tests.rs"]
+mod attach_zoom_tests;
+
+#[cfg(test)]
 #[path = "frame_drain_text_tests.rs"]
 mod drain_text_tests;
 
