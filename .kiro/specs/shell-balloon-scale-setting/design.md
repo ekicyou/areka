@@ -639,6 +639,7 @@ pub(super) fn check_scaling(key: ScalingKey, layer: Layer, value: &str) -> Resul
 | 席の部品が無い | error `display_scaling_missing` | 100%・入で計算する |
 | 描き直しの失敗 | 今の `refresh_scale` の `error!` | DPI の変わりで失敗したときと同じ（直前の絵と窓の大きさを保つ）。次に描く倍率の変わる値が書かれたら描き直す |
 | ずれの基準が決まらない | 今の `OffsetRescale::Unresolved` の記録 | 今のずれを保つ |
+| 台本の面が着地する前の仮の標準を直せない（キャラクターの窓に DPI が無い、または描く倍率の比を組めない） | warn `script_balloon_provisional_unscaled`（`entity`・`reason`） | 仮の標準を前の値のまま保つ |
 
 **描く面の大きさの上限**: 作者の基準が 96 以上なら描く倍率は 4 倍まで（画面の拡大率だけで 400% を超える場合を除く）。16,384 px を超えるのは、元の一辺が 4,096 px を超える絵だけ。wintf は面を作れないとき `error!` を残して古い面を保つ。値を下げれば描く倍率が変わるので描き直す。落ちないことと戻ることは実機の確かめに 1 項入れる。
 
