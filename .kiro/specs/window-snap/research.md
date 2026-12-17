@@ -188,3 +188,43 @@ DPI・表示倍率 → frame/rescale.rs → frame/dpi.rs → resize_window_to
 7. 台本の引数に引用符つきのカンマが入るときの区切り（`@文字列` の値をそのまま保つ）。
 8. 件 1（作業領域の変化で 4 つの辺へ沿わせ直す）を、ほかのタスクを待たない最初の小さいタスクにするか。
 9. brief の触るファイルの一覧へ足すファイル（7 章）。
+
+## 10. 設計の段の調べ（2026-12-18）
+
+### 10.1 調べの種類と読んだもの
+
+- 種類: 既存の機能の拡張なので軽い調べ（`design-discovery-light.md`）。外の依存は足さない。
+- 読んだもの: 正典 `ukadoc:list/sakura-script/surface/bang-set-alignmenttodesktop.note` の全文・`Anchor` を読むすべての場所（`resolver.rs`・`chain_finalize.rs`・`chain_rule.rs`・`follow/anchor.rs`・`follow/move_shift.rs`・`follow/sticky_follow.rs`・`follow/window_move.rs`・`follow/work_area_clamp.rs`・`persist.rs`・`reseed.rs`・`spawn.rs`・`frame/work_area_sync.rs`・`move_cue_place.rs`）・`follow/drag_follow.rs`・`follow/work_area.rs`・wintf の `Monitor`・`default_pos.rs`・`seat_windows.rs`・`reset_pos.rs`・`script_alignment.rs`・`config.rs`・`move_cue.rs`・`move_cue_geometry.rs`・`lib.rs` の `scope_scaling`・`follow/offset_space.rs`。
+- 使ったスキルの決まり: `kiro-spec-design`（`design-principles.md`・`design-discovery-light.md`・`design-synthesis.md`・`design-review-gate.md`）・`japanese-writing`。
+
+### 10.2 9 章の 9 件の決め
+
+| 件 | 決め | 理由 |
+|---|---|---|
+| 1 状態の持ち方 | 選択肢 A。`Anchor::Osuwari` を足し、データは部品 `OsuwariSeat` に持つ。`Anchor` を読む判定は網羅の `match` に書き直す | お座りを決めていない場所がコンパイルで止まる。`Anchor` は `Copy` のまま |
+| 2 オプションの読みの置き場所 | `areka-placement/src/osuwari_args.rs`（純粋・記録なし・`OsuwariNote` を値で返す） | descript の読み（`config`・`resolver`）と台本の読み（`script_alignment`）が同じ読みを通る |
+| 3 基準位置の既定 | `BaseposResolver`・`CanonDefaultBasepos` を `areka-placement/src/basepos.rs` へ移し、`move_cue_geometry.rs` は再輸出 | 2 か所に同じ式を書かない。`surfaces-basepos` が差し替える口は 1 つ |
+| 4 descript のオプションの持ち方 | 2 つ目の置き場を作らず、席の `DefaultPlacementBasis` から読み直す | 値の持ち主を 1 つにする |
+| 5 作業領域の変化 | 辺の 4 つは前後の射影を比べる。お座りは差分を見ずにいつも対象にし、書き込みはべき等の書き飛ばしで止める | `--area=desktop` の全体の矩形の変化とモニタの消滅を差分から見分ける処理が要らない |
+| 6 descript の警告の単位 | descript を当てるとき（起動・後から足した窓・シェルの切り替え）だけ出し、`default` と並べ直しの読み直しでは出さない | 同じ値への警告を繰り返さない |
+| 7 引用符つきのカンマ | さくらスクリプトの読み手が区切った値をそのまま受け、ここで再び区切らない | 区切りは上流の 1 か所 |
+| 8 件 1 を最初のタスクにするか | タスクの段で決める（設計は件 1 を `work_area_sync.rs` の対象の選び方の書き直しとして独立に置いた） | 依存が無い |
+| 9 brief へ足すファイル | 設計の File Structure Plan のとおり | — |
+
+### 10.3 まとめ方（synthesis）
+
+- 一般化: 位置を書く道（大きさの変化・ドラッグ・`\![move]`・面の `move`）が同じ射影 `project_anchor` を呼んでいたので、振り分け口 `place_anchored` を 1 つ置き、原因（`PlaceCause`）だけを渡す形にした。お座りの計算は「座る相手の矩形」を引数で受け、`window-snap-other-windows` がほかの窓の矩形を渡せる形にした。
+- 作るか採るか: 新しい依存は無い。拡大率は `scope_scaling`、ずれの丸めは `scale_signed`、モニタの選び方は `monitor_containing` と同じ半開区間の規則を使う。
+- 簡素化: 比率は小数でなく整数の組（ずれ・範囲）で持つ。descript のオプションは保存せず読み直す。作業領域の変化でお座りの窓だけは差分を見ない。
+
+### 10.4 調べで分かった事実
+
+- `MonitorDpiTable` にモニタの同一性（HMONITOR）と主モニタの印が無い。`MonitorDpiEntry` に `handle`・`is_primary` を足す（組み立ての 5 ファイルが変わる）。
+- `resize_window_to` は 920 行のファイルにあり、行を増やせない。手順 3 の 2 文と手順 6 の `follow_balloon` を、新しいファイルの関数の呼び出しに置き換える。
+- 起動の窓の位置は `ghost_session.rs` の `spawn_ghost_windows` の前に決まる。同じウェーブの ⑤ がこのファイルを触るので、お座りの起動の座り方は `seed_seat_windows_state` の最後で、まだ作られていない窓の `WindowPos` を書き換える形にした（設計の OPEN QUESTION 3）。
+- `\![move]` の拡大率 k は表示層の `applied_ratio`、お座りの k は `scope_scaling` から求める。倍率の適用に失敗したときだけ食い違う（設計の OPEN QUESTION 1）。
+
+### 10.5 危険
+
+- HMONITOR は解像度の変更で作り直される場合があり、そのとき基準のモニタは主モニタに替わる（記録は残る）。
+- `Anchor` の網羅の `match` への書き直しは振る舞いを変えない書き直しを含む。今のテストがそのまま緑であることで確かめる。
