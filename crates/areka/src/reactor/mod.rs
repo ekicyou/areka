@@ -2,7 +2,7 @@
 
 mod desk;
 mod env;
-mod icon_actions;
+pub(crate) mod icon_actions;
 mod icon_image;
 mod seat_icons;
 mod trial;

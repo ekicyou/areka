@@ -40,7 +40,6 @@ pub(crate) enum MenuOrigin {
     /// キャラクターの窓（操作した窓の entity と、メニューの持ち主にする窓ハンドル）。
     Window { entity: Entity, hwnd: HWND },
     /// 通知領域のアイコン（開いた時の窓の組の世代）。
-    #[cfg_attr(not(test), expect(dead_code))]
     TrayIcon { windows_epoch: u64 },
 }
 

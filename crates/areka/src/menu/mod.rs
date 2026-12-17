@@ -356,6 +356,10 @@ pub(crate) fn register_menu_poll(world: &mut World) {
             .after(ReactorPumped)
             .after(trigger::poll_menu_query),
     );
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        crate::reactor::icon_actions::run.after(reactor_show::poll_menu_outcome),
+    );
 }
 
 /// キャラ窓の `OnPointerReleased`（部品は 1 窓に 1 つ）。クリックの判定 → メニューの解放の順に呼ぶ。

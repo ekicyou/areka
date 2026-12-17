@@ -142,3 +142,233 @@ fn real_visibility_check_rejects_handles_that_are_not_windows() {
     assert!(!raise_seat_windows(&mut world, a));
     assert!(queued(&world).is_none());
 }
+
+// ---- 届いた知らせの振り分け（土台の代役・2 体の World） ----
+
+mod dispatching {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::mpsc::{self, Receiver};
+
+    use areka_kanade::KanadeMsg;
+    use areka_kanade::resources::{ResourceId, ResourceOutcome};
+    use areka_placement::seat::{forget_seat, put_in_seat_map};
+    use areka_reactor::{FoundationState, HiddenWindow, Outcome, ScreenPoint};
+    use areka_session::ghost_seats_pair_input_test_support::put_fake_input_for_test;
+    use log_capture_kit::{LineFormat, capture_lines};
+
+    use super::super::*;
+    use super::{queued, seat as bare_seat};
+    use crate::menu::reactor_show::{FakeFoundation, poll_menu_outcome};
+    use crate::menu::trigger::poll_menu_query;
+    use crate::menu::{Frame, ItemBody, MenuItem, MenuWiring};
+
+    struct Seat {
+        id: GhostSeatId,
+        menu: Receiver<KanadeMsg>,
+        _shiori: Receiver<KanadeMsg>,
+    }
+
+    fn seat(world: &mut World, ghost: &str) -> Seat {
+        let (id, shiori) = bare_seat(world, ghost);
+        let _input = put_fake_input_for_test(world, id);
+        let (tx, menu) = mpsc::channel();
+        let mut wiring = MenuWiring::new(tx);
+        let label = ghost.to_owned();
+        wiring.registry.register(
+            Frame::Readme,
+            Rc::new(move |_, _| MenuItem {
+                label: label.clone(),
+                caption_resource: Some("readmebutton.caption"),
+                enabled: true,
+                checked: None,
+                body: ItemBody::Action(Rc::new(|_, _| {})),
+            }),
+        );
+        put_in_seat_map(world, id, wiring);
+        Seat {
+            id,
+            menu,
+            _shiori: shiori,
+        }
+    }
+
+    fn two_seats() -> (World, Seat, Seat, Rc<RefCell<FakeFoundation>>) {
+        let mut world = World::new();
+        let a = seat(&mut world, "A");
+        let b = seat(&mut world, "B");
+        let fake = Rc::new(RefCell::new(FakeFoundation {
+            state: FoundationState::Usable,
+            outcome: None,
+            opened: Vec::new(),
+            closes: 0,
+            releases: 0,
+        }));
+        world.insert_non_send(Rc::clone(&fake));
+        (world, a, b, fake)
+    }
+
+    const AT: ScreenPoint = ScreenPoint { x: 1500, y: 1040 };
+
+    fn menu_notice(seat: GhostSeatId) -> Notice {
+        Notice::IconMenu {
+            id: IconId(seat.get()),
+            at: AT,
+        }
+    }
+
+    fn deliver(world: &mut World, notice: Notice) -> Vec<String> {
+        capture_lines(LineFormat::LevelFields, || {
+            dispatch(world, notice, Instant::now())
+        })
+        .1
+    }
+
+    fn answer(kanade: &Receiver<KanadeMsg>) {
+        let KanadeMsg::ResourceQuery { reply, .. } = kanade.try_recv().expect("照会が 1 件届く")
+        else {
+            panic!("ResourceQuery を期待");
+        };
+        reply
+            .send(vec![(
+                ResourceId::Fixed("readmebutton.caption"),
+                ResourceOutcome::Value(String::new()),
+            )])
+            .expect("受け口は生きている");
+    }
+
+    fn lines_of<'a>(lines: &'a [String], event: &str) -> Vec<&'a String> {
+        let key = format!("event=\"{event}\"");
+        lines.iter().filter(|l| l.contains(&key)).collect()
+    }
+
+    fn opened(fake: &Rc<RefCell<FakeFoundation>>) -> usize {
+        fake.borrow().opened.len()
+    }
+
+    #[test]
+    fn only_the_clicked_icons_seat_acts() {
+        let (mut world, a, b, fake) = two_seats();
+
+        let lines = deliver(&mut world, menu_notice(b.id));
+        answer(&b.menu);
+        poll_menu_query(&mut world);
+
+        assert!(a.menu.try_recv().is_err(), "ほかの席へは問わない");
+        assert_eq!(opened(&fake), 1);
+        let clicks = lines_of(&lines, "tray_icon_click");
+        assert_eq!(clicks.len(), 1, "{lines:?}");
+        assert!(
+            clicks[0].contains(&format!("seat={}", b.id)),
+            "{:?}",
+            clicks[0]
+        );
+        assert!(clicks[0].contains("ghost=\"B\""), "{:?}", clicks[0]);
+        assert!(clicks[0].contains("action=\"menu\""), "{:?}", clicks[0]);
+
+        let lines = deliver(
+            &mut world,
+            Notice::IconActivated {
+                id: IconId(a.id.get()),
+            },
+        );
+        let ignored = lines_of(&lines, "tray_icon_click_ignored");
+        assert_eq!(ignored.len(), 1, "{lines:?}");
+        assert!(ignored[0].contains(&format!("seat={}", a.id)));
+        assert!(ignored[0].contains("action=\"raise\""));
+        assert!(queued(&world).is_none());
+        assert!(b.menu.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_notice_from_an_ended_ghost_opens_no_other_seats_menu() {
+        let (mut world, a, b, fake) = two_seats();
+        forget_seat(&mut world, b.id);
+
+        let lines = deliver(&mut world, menu_notice(b.id));
+
+        assert!(a.menu.try_recv().is_err() && b.menu.try_recv().is_err());
+        assert_eq!(opened(&fake), 0);
+        let gone = lines_of(&lines, "tray_icon_click_ignored");
+        assert_eq!(gone.len(), 1, "{lines:?}");
+        assert!(gone[0].contains("reason=\"ghost_gone\""));
+        assert!(gone[0].contains("action=\"menu\""));
+        assert!(gone[0].contains(&format!("seat={}", b.id)));
+        assert!(lines_of(&lines, "tray_icon_click").is_empty());
+        assert_eq!(fake.borrow().releases, 1, "前面を戻す");
+
+        let lines = deliver(
+            &mut world,
+            Notice::IconActivated {
+                id: IconId(b.id.get()),
+            },
+        );
+        let gone = lines_of(&lines, "tray_icon_click_ignored");
+        assert_eq!(gone.len(), 1, "{lines:?}");
+        assert!(gone[0].contains("reason=\"ghost_gone\"") && gone[0].contains("action=\"raise\""));
+        assert_eq!(fake.borrow().releases, 1, "左クリックは前面を取っていない");
+        assert!(queued(&world).is_none());
+    }
+
+    fn open_a(world: &mut World, a: &Seat, fake: &Rc<RefCell<FakeFoundation>>) {
+        deliver(world, menu_notice(a.id));
+        answer(&a.menu);
+        poll_menu_query(world);
+        assert_eq!(opened(fake), 1);
+    }
+
+    #[test]
+    fn a_right_click_in_the_same_tick_as_the_close_opens_a_new_menu() {
+        let (mut world, a, _b, fake) = two_seats();
+        open_a(&mut world, &a, &fake);
+        fake.borrow_mut().outcome = Some(Outcome::Dismissed);
+
+        poll_menu_outcome(&mut world);
+        let lines = deliver(&mut world, menu_notice(a.id));
+        answer(&a.menu);
+        poll_menu_query(&mut world);
+
+        assert_eq!(opened(&fake), 2, "{lines:?}");
+        assert_eq!(lines_of(&lines, "tray_icon_click").len(), 1, "{lines:?}");
+        assert_eq!(fake.borrow().releases, 0);
+    }
+
+    #[test]
+    fn a_right_click_before_the_close_is_received_does_not_open_and_is_logged() {
+        let (mut world, a, _b, fake) = two_seats();
+        open_a(&mut world, &a, &fake);
+        fake.borrow_mut().outcome = Some(Outcome::Dismissed);
+
+        let lines = deliver(&mut world, menu_notice(a.id));
+        poll_menu_outcome(&mut world);
+
+        assert!(a.menu.try_recv().is_err());
+        assert_eq!(opened(&fake), 1);
+        let ignored = lines_of(&lines, "tray_icon_click_ignored");
+        assert_eq!(ignored.len(), 1, "{lines:?}");
+        assert!(ignored[0].contains("reason=\"menu_in_flight\""));
+        assert!(lines_of(&lines, "tray_icon_click").is_empty());
+        assert_eq!(fake.borrow().releases, 1);
+    }
+
+    #[test]
+    fn a_close_request_is_only_logged() {
+        let (mut world, a, b, fake) = two_seats();
+
+        let lines = deliver(
+            &mut world,
+            Notice::CloseRequested {
+                window: HiddenWindow::IconReceiver,
+            },
+        );
+
+        assert_eq!(
+            lines_of(&lines, "reactor_close_requested").len(),
+            1,
+            "{lines:?}"
+        );
+        assert!(a.menu.try_recv().is_err() && b.menu.try_recv().is_err());
+        assert_eq!((opened(&fake), fake.borrow().releases), (0, 0));
+        assert!(queued(&world).is_none());
+    }
+}

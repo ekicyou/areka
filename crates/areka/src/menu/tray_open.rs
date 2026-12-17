@@ -18,7 +18,6 @@ use super::trigger::{self, MenuOrigin, MenuRequest};
 use super::{MenuWiring, desk};
 
 /// アイコンの右クリック 1 回分。断ったら理由を記録し、前面を戻して偽。
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn open_from_tray(
     world: &mut World,
     seat: GhostSeatId,

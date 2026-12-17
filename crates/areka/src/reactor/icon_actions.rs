@@ -1,17 +1,84 @@
 //! 通知領域のアイコンから届いた知らせの振り分け（左クリック・閉鎖要求・土台の終わりの記録）。
 
 use std::ffi::c_void;
+use std::time::Instant;
 
-use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
+use areka_reactor::{IconId, Notice};
 use bevy_ecs::prelude::*;
 use wintf::ecs::window::{BandOp, WindowBandQueue};
 use wintf::ecs::{WindowHandle, WindowHidden};
 
+use super::desk::ReactorDesk;
 use crate::bindings::{HWND, IsWindowVisible};
+use crate::menu::reactor_show::release_foreground;
+use crate::menu::tray_open::open_from_tray;
+
+/// 土台が受け取った知らせを、届いた順にこの刻みの中で行う系（メニューの結果を読む系の後）。
+pub(crate) fn run(world: &mut World) {
+    let Some(mut desk) = world.get_non_send_mut::<ReactorDesk>() else {
+        return;
+    };
+    let notices = desk.foundation().take_notices();
+    let now = Instant::now();
+    for notice in notices {
+        dispatch(world, notice, now);
+    }
+}
+
+fn dispatch(world: &mut World, notice: Notice, now: Instant) {
+    match notice {
+        Notice::IconActivated { id } => match seat_of(world, id) {
+            Some(seat) if raise_seat_windows(world, seat) => clicked(world, seat, "raise"),
+            Some(_) => {}
+            None => gone(id, "raise"),
+        },
+        Notice::IconMenu { id, at } => match seat_of(world, id) {
+            Some(seat) if open_from_tray(world, seat, at, now) => clicked(world, seat, "menu"),
+            Some(_) => {}
+            None => {
+                gone(id, "menu");
+                release_foreground(world);
+            }
+        },
+        Notice::CloseRequested { window } => tracing::info!(
+            event = "reactor_close_requested",
+            window = ?window,
+            "[icon_actions] close requested on a hidden window"
+        ),
+    }
+}
+
+/// アイコンの番号は席の番号なので、今ある席の一覧から同じ番号を探す。
+fn seat_of(world: &World, id: IconId) -> Option<GhostSeatId> {
+    world
+        .get_resource::<GhostSeatIndex>()?
+        .in_boot_order()
+        .find(|seat| seat.get() == id.0)
+}
+
+fn clicked(world: &World, seat: GhostSeatId, action: &'static str) {
+    tracing::info!(
+        event = "tray_icon_click",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
+        action,
+        "[icon_actions] tray icon clicked"
+    );
+}
+
+fn gone(id: IconId, action: &'static str) {
+    tracing::info!(
+        event = "tray_icon_click_ignored",
+        seat = id.0,
+        action,
+        reason = "ghost_gone",
+        "[icon_actions] tray icon click for a ghost that is gone"
+    );
+}
 
 /// 左クリック: その席の見えている窓を `\v` と同じ重なりの変更へ渡す（0 枚なら記録だけ）。
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn raise_seat_windows(world: &mut World, seat: GhostSeatId) -> bool {
     raise_where(world, seat, os_visible)
 }
