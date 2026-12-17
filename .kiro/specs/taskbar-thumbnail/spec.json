@@ -1,16 +1,16 @@
 {
   "feature_name": "taskbar-thumbnail",
   "created_at": "2026-12-17T22:32:36Z",
-  "updated_at": "2026-12-17T22:34:33Z",
+  "updated_at": "2026-12-17T23:26:09Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {

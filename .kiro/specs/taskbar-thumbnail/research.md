@@ -214,3 +214,50 @@
 - 要求に次の刻みで答えたとき（H2）、DWM の待つ時間に間に合うか。
 - 縮小図を押したとき、`taskbar-button` が確かめたボタンの左クリックと同じ動き（前面が見えない窓へ移るだけ）になるか。
 - E3 を検討するなら、コマ送りで変わる wintf の部品があるか。
+
+## 9. 設計の段の調べと決め（2026-12-18・`/kiro-design`）
+
+- 調べの型: 軽い調べ（既存の仕組みの拡張）。外の文書は 4.1 の Microsoft Learn の出典で足り、新しい依存は無い。下請けの調べは出さず、コードを直に読んだ。
+- 使ったスキル: `kiro-spec-design`（規則 5 本）・`japanese-writing`（文の書き方）。
+
+### 9.1 コードで確かめた事
+
+- `render_tree_offscreen(装置, world, root, 大きさ, 変換の行列)` の行列は DIP → 物理の変換で、画面の倍率 k もこの口で掛かる（`wintf/src/ecs/graphics/offscreen.rs`）。大きさと行列を変えれば、同じ道で縮めて描ける。
+- presenter の表示成立点（`show.rs` の `target.last_show = Some(…)`）の前で、シェルの的（指令で見える的）は `visible = true` になる。`show_target` は必ず `apply_show` を通る。知らせは成立点と隠す 2 か所（`hub.rs` の `apply_hide`・`show.rs` の全透明と外形の上限越えの縮退）で足りる。
+- bevy_ecs 0.20.1 に `World::trigger`（`observer/mod.rs`）が在る。リポジトリにはまだ自前の `Event` を出す所が無いので、この spec が最初の使い手になる。
+- wintf の `ecs/window/mod.rs` は `pub use components::*` で部品を全部外へ出している。新しい部品を足しても `window/mod.rs`・`ecs/mod.rs` は触らずに済む（brief の見込みより 2 つ減る）。
+- `crates/areka/src/main.rs` は `mod taskbar_button;` を宣言している。縮小図のモジュールを `taskbar_button.rs` の子（`taskbar_button/thumbnail.rs`）にすれば `main.rs` を触らずに済む。
+- 窓を despawn すると、窓の部品 `GhostWindowMarker`（`areka_placement::spawn`）の `Remove` の observer が走る。席の窓が閉じた（ゴーストの居ない間に入った）時点を、`areka-placement` を触らずに拾える。
+- World の借用中に来た知らせは、窓の手続きの入口（`runtime/wndproc_bridge.rs`）で既定の手続きへ渡る。`WM_CLOSE` と `WM_ENDSESSION` だけ `warn!` を残している。
+
+### 9.2 決め
+
+| 議題（6 節） | 決め | 理由 |
+| --- | --- | --- |
+| 4 絵を縮める場所 | S1。presenter に `compose_last_shown_within(target, 上限)` を足し、`render_plan_at` で変換の行列を軸ごとの係数にして描く | 描画は GPU が前提。読み戻す画素が縮めた大きさだけで済む |
+| 5 知らせを押し出す場所 | E1。`ShownPictureChanged { window }` を成立点と隠す 2 か所から `World::trigger` で出す | 変わった時点からのプッシュ。E2 は `areka-runtime` の `frame.rs` を触り C43 の ③ と重なる |
+| 6 無効化のまとめ | observer は印を立てるだけ。`FrameFinalize` の系が 1 刻みに高々 1 回呼ぶ。時間での間引きは足さない（議題に残す） | 遅れは 1 刻み＋DWM の往復で 0.5 秒に収まる。毎フレームの比べを置かない |
+| 7 答える時点 | H1（その場で答える）。wintf の部品 `OnIconicThumbnail` から呼ぶ | 1 刻み遅らせない。H2 は DWM の待つ時間に間に合うかが文書に無い |
+| 8 題名の口 | T1（本体から `SetWindowTextW`）。wintf の `Window.title` は作るときの値として残す | `Window.title` を読むのは窓を作る 1 か所だけ。wintf に系を足すと「`Window` を書けば当たる」が題名だけの半端な約束になる |
+| 9 縮小図の枠 | 旗 0（枠なし） | 要件 1.4（後ろに四角い地を描かない） |
+| 10 渡した記録の水準 | `debug!`（`taskbar_thumbnail_handed`）。題名を書いた記録は `info!` | 縮小図を出している間はコマごとに出うる |
+| 11 触るファイル | `areka-emo-present` の `offscreen.rs`・`presenter.rs`・`presenter/{show,hub,snapshot,picture_changed}.rs`、wintf の `runtime/wndproc_bridge.rs`・`window_proc/iconic_thumbnail.rs` を足し、wintf の `ecs/window/mod.rs`・`ecs/mod.rs` を外す | C43 のほかの 5 本はどれも触らない。roadmap の行は `/kiro-complete` で直す |
+
+- 交代モードの隙間（要件 2.9）: `orderless_target_seat` の結果の席の本体側の窓に `WindowHidden` が付いていれば選ばない。`ghost_swap::is_hidden`（`pub(crate)`）は使わず、`areka-session` の公開範囲を変えない。
+- 空の縮小図（要件 3.5）: 1×1 の全部透けた絵を渡す。
+- プレビュー（要件 5.1・5.2）: タスクバー用の窓にだけ `DWMWA_DISALLOW_PEEK` を立てる。`WM_DWMSENDICONICLIVEPREVIEWBITMAP` の腕は足さない。
+- 大きさの計算は整数の比べで制限の側を決め、切り捨てる（浮動小数の誤差で上限を 1 画素超えない）。
+
+### 9.3 組み立ての見直し（一般化・作るか使うか・削る）
+
+- **一般化**: presenter の 2 つの口は縮小図に限らない形にした（「最後に見せた絵を上限の箱に収めて描く」「表示の絵が替わった」）。中身は今の要件の分だけで、別の受け手のための設定は持たない。
+- **作るか使うか**: 縮めは D2D の変換の行列（今の描き手の口）を使い、WIC の縮め（`IWICBitmapScaler`）や自前の CPU の縮めは使わない。DWM の縮小図の仕組みはそのまま使う。新しい crate は無い。
+- **削ったもの**: 絵の控え（DWM が写しを持つ・要求ごとに描く）、wintf の `Window.title` を生きた値にする系、刻みの起床の表への追加（要求は少なく、刻みが 1 回増えるだけ）、プレビューの腕、本体側の窓の entity の控え（要るときに求める）、時間での間引き。
+
+### 9.4 危険と手当て
+
+- DWM が α を乗算済みとして読むか（文書に無い）→ 乗算済みのまま渡し、実機の確かめ 1 で縁を見る。崩れたら受け渡しの形を議論する。
+- 大きく縮めたときの画質 → 葉の補間は画面で k を掛けるときと同じ。実機の確かめ 1 で見る。
+- World の借用中の要求 → `iconic_thumbnail_world_busy` を残す。その回は DWM の既定の絵で、次の無効化で求め直される。
+- アニメーションの続く間の無効化の頻度 → 1 刻みに 1 回。文書の「頻繁に呼ばない」に当たるかは議題に残す。
+- 表示の道の確保 → `World::trigger` は observer が無いと何もしない。既存の `show_alloc_tests` を緑のまま保つことで見張る。
