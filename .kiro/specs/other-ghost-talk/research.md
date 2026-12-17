@@ -241,3 +241,23 @@ SSP の MCP で測るもの（要件の【SSP に合わせる】と §6 の議�
 - 喋りの知らせは要件 6.4 を残すなら案 B か C。どちらでも dispatcher の `play` が取る所になる。
 - `events.rs` は 992 行になる見込みなので、イベントの組み立ての関数は新しいファイルに置く。`steady.rs` に手を入れずに済む形（`script_raise.rs` と同じく `route` から直に呼ぶ）を先に探す。
 - 試験 2 本（§2）の書き換えと、台帳の見本・檻の追加を忘れない。
+
+## 11. SSP の測り（2026-12-18・SSP/2.9.46）
+
+測り方: SSP を起こし、`窓際のぱすたさんDEBUG`（pasta・SHIORI/3）と `．さくら`（`dot_sakura`・華和梨・SHIORI/2.x）の 2 体を並べた。`．さくら` は SSP が SHIORI へ送った要求を全部 `ghost\master\ssp_shiori_log.txt` に残すので、これを受け手・送り手にして差分を読んだ。台本は SSP の MCP の `sakurascript` で送った。バイト値 1 を含む台本は MCP では運べなかったので、SSTP の SEND（`ReceiverGhostName`）で送った。測り終えて SSP は落とした。設定の変更・読み直し・ゴーストの切り替えはしていない。`窓際のぱすたさんDEBUG` は名前の決まっていないイベントに 204 を返す（`OnMouseDoubleClick` を raiseother で送っても 204）。
+
+| # | 台本（送り手） | 測った結果 | 効く要件 |
+|---|---|---|---|
+| 1 | `\![raiseother,．さくら,OnOgtProbeRaise,r0val,r1val]`（ぱすた） | `．さくら` へ GET で届いた。`Event: OnOgtProbeRaise`・`Reference0: r0val`・`Reference1: r1val`・`SecurityLevel: local`・`Sender: ぱすた`（送り手の本体側名）。SHIORI/2.x の受け手なので `SenderType` は見えない | 1.1・2.1・2.4 |
+| 2 | `\![raiseother,存在しないゴースト,OnOgtProbeNF,a0,a1]`（．さくら） | `OnRaiseOtherFailure`: `Reference0: notfound`・`Reference1: 存在しないゴースト`・`Reference2: OnOgtProbeNF`・`Reference3: a0`・`Reference4: a1`。`Sender: SSP` | 3.1・3.3・3.5 |
+| 3 | `\![raiseother,窓際のぱすたさんDEBUG,OnOgtProbe204,b0]`（．さくら） | 受け手が 204 を返し、`OnRaiseOtherFailure`: `Reference0: 204`・**`Reference1: ぱすた`（受け手の本体側名。書いた名前ではない）**・`Reference2: OnOgtProbe204`・`Reference3: b0` | 3.3・3.6 |
+| 4 | `\![notifyother,窓際のぱすたさんDEBUG,OnOgtProbeNotify,c0]` と `\![notifyother,存在しないゴースト,OnOgtProbeNotifyNF,c1]`（．さくら） | 204 を返した前者は失敗にならない。後者だけ `OnNotifyOtherFailure`（`notfound`・`存在しないゴースト`・`OnOgtProbeNotifyNF`・`c1`） | 3.2・3.7 |
+| 5 | `\![raiseother,__SYSTEM_ALL_GHOST__,OnOgtProbeAll,d0]`（．さくら） | 送り手の `．さくら` には届かない。ぱすたの 204 で `OnRaiseOtherFailure`（`204`・`ぱすた`・`OnOgtProbeAll`・`d0`） | 1.4・3.4 |
+| 6 | `\![raiseother,．さくら,OnOgtProbeSelf,e0]`（．さくら・自分の名前） | 自分には届かず、**失敗のイベントも来ない**（黙って捨てる） | 1.6 |
+| 7 | `\![raiseother,存在しないA<01>窓際のぱすたさんDEBUG<01>存在しないB,…]`（．さくら・SSTP で送った） | `OnTranslate` の `Sentence` にはバイト値 1 が届いていたが、**どこにも届かず、失敗のイベントも来ない** | 1.3・3.4 |
+| 8 | `\![raiseother,存在しないA<01>．さくら,OnOgtProbeMulti3,h0]`（ぱすた・SSTP で送った） | `．さくら` に届かない。7 と合わせ、SSP/2.9.46 はバイト値 1 区切りの宛先を扱っていない（ukadoc とは違う） | 1.3 |
+| 9 | `．さくら` に `\![set,otherghosttalk,true]`、ぱすたへ MCP で `\0OGTプローブの台詞です。\e` | `．さくら` へ `OnOtherGhostTalk`: `Reference0: 窓際のぱすたさんDEBUG`・`Reference1: ぱすた`・**`Reference2: sstp-send,owned`**・`Reference3:`（空）・`Reference4: \0OGTプローブの台詞です。\e`・`Reference5:`（空） | 6.5・6.7・6.8 |
+| 10 | 9 の続き（ぱすたの `OnSecondChange` の返事。`\![bind,…]` だけで文字の無い台本） | これも `OnOtherGhostTalk` が来た。`Reference2:`（空）・`Reference3: OnSecondChange`・`Reference5: 143<01>0<01>1<01>1<01>0`（バイト値 1 区切り） | 6.5・6.12・語「喋る」 |
+| 11 | `．さくら` に `\![set,otherghosttalk,before]`、ぱすたへ `\0BEFOREプローブ開始\_w[4000]終わり\e` | 台本を送った直後（07:39:59.35）に `OnOtherGhostTalk` が届いた。4 秒の待ちの後には来ない（`before` は始めの 1 回だけ） | 6.2 |
+
+測れなかったもの: SHIORI/3 の受け手での `SenderType`（受け手の要求を残すゴーストが SHIORI/2.x だけだった）・受け手が喋っている最中の返事を置き換えるか（受け手が 204 しか返さなかった）・失敗のイベントの返事が送り手の台本を置き換えるか・`OnOtherGhostTalk` の返事がさらに知らせを呼ぶか・`before` で喋る側が待つか・`notifyother` の 400／500・フォルダ名の宛先・同じ名前の 2 体。
