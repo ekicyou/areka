@@ -665,11 +665,11 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 - 上限: 選んでから 1 秒以内に上の部分の版が読める（6.1）。記録の時刻の差（上の Monitoring）と目で見た時間の両方を測りの記録へ残す。
 
 ### 形を決める早い測り（タスクの順）
-- 本文の形と色の扱いは、口の使い手とテストを固める前に決める。タスクの順は「`ReactorApp` の宣言と `TextWindow` の骨組み（本文の部品 1 つ）→ 実機で本物の約 167KB を入れて測る → 決めた形で `version_info`・口・テストを作る」とする。
+- 本文の形と色の扱いは、写すボタン・メニューの最前面の処理・実機の試験を作る前に決める。筋書き `info` で開くには口・`version_info`・分かれ道が要るので、タスクの順は「口と `ReactorApp` の宣言と `TextWindow` の骨組み（本文の部品 1 つ）・`version_info`・分かれ道・筋書き `info` を一通り作る → 実機で本物の約 167KB を入れて測る → 既定と違う形を選んだら、同じタスクで `TextWindow`・`body` の型・`version_info` とその兄弟テストをその場で直す → 残りを作る」とする。
 - 本文の形の候補（どれも上流の部品だけ）: ⑴ `ScrollViewer` ＋焦点を置く `Border` ＋選べる `TextBlock`（既定）、⑵ 読むだけの `TextBox`（`is_read_only(true)`・`accepts_return(true)`・`text_wrapping`・`ElementRef<TextBox>` に焦点）、⑶ 「塊に分ける形」（`Expander`）。
 - 測る項目: 選んでから版が読めるまでの時間・最後の行まで描かれるか・ホイールとキー（矢印・Page Up／Page Down・Home／End）でスクロールできるか・マウスと Ctrl＋A／Ctrl＋C で選んで写せるか・Windows のライト／ダークを動いている途中で切り替えた後に開いた窓の色。
 - 色が合わないときだけ、`view` で `context.window_visuals(WindowVisuals::new().theme(..))` を宣言し、開くときの Windows の色（`host.rs` の `theme_from_registry` を `pub(super)` にして読む）を渡す。上流の口だけで直る。
-- 結果は日付つきで `research.md` の測りの記録へ書き、`tasks.md` には選んだ形だけを載せる（条件つきのタスクを残さない）。
+- 結果は日付つきで `research.md` の測りの記録へ書く。`tasks.md` は測りのタスクの中で形を選んで直す形にし、選んだ形ごとの別のタスクを並べない。
 
 ## Integration & Migration Notes
 - `dist/README.txt` の 3 か所は 2026-12-24（`user-manual-book` の開始）より前に着地させる。間に合わないときは行を書かず、書く中身を `user-manual-book` の brief へ渡す（同じウェーブの約束）。
