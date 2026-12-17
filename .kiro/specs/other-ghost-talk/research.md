@@ -275,3 +275,53 @@ SSP の MCP で測るもの（要件の【SSP に合わせる】と §6 の議�
 7. 受け手の数だけ作る台本の写しの所要（§7 の 5・要件 7.2）。
 8. `events.rs`（992 行の見込み）を超えないように、イベントを組む関数を新しいファイルへ置くこと。
 9. 議題 10 の決め（要件 4.3〜4.8）で、`\![raiseother]` の返事を待ち行列の先頭側へ置く口を `crates/areka-session/src/ghost_swap/board.rs`（563 行）に足す。入れ替えで捨てる台本の記録と、`withholds_events` をこの 2 つのタグに当てはめない枝も要る。触るファイルが棚卸57の見積もりに加わるので、同じウェーブの spec と重ならないことを設計の段で確かめる。
+
+## 13. 設計の段の調べと決め（2026-12-18）
+
+### 13.1 調べ方
+
+- 調べの種類: 既存の仕組みへの拡張（light）。新しい依存は無いので、外の資料は読んでいない。
+- コードの調べは 3 つの下請け（kanade の口・受け口と dispatcher・areka-session の席の表と交代モード）に分け、要点だけを受け取った。設計の判断はこの文書と `design.md` で行った。
+- 読んだスキル・規律: `kiro-spec-design`（設計の規律・light の調べ・統合・審査）・`japanese-writing`（文の書き方）・開発者の決め（イベントを投げて台本を再生する仕組みを壊さない・1 フレーム遅らせず状態の形で解く・あるべき形で選ぶ・台本の大きさを甘く見ない・写す物を軽くする・ログの無い失敗を作らない・決まった結果の試験で覆う）。
+
+### 13.2 新しく分かった事実
+
+- 受け口の `begin_talk(talk_id, origin, &meta)` は dispatcher の `play` でだけ呼ばれ、門で持たれた開始・捨てられた開始では呼ばれない。受け口の複製は、最後まで進んだとき・`Close` で止められたときのどちらでも、`send_done` の前に落ちる（`areka-sakura/src/drive.rs`）。
+- `TalkMeta` は `runner` と `sender` だけを持つ。`TalkSender::Ghost(String)` は本番で使われていない（`sender_name()` の外に読む所が無い）。
+- kanade の `step` の出口（`talk_meta::stamp_runner`）は、kanade が出すすべての `StartTalk` が通る 1 か所。翻訳へ預けた開始は、翻訳の後の step の出口を、翻訳の後の台本で通る。
+- 元のイベント（`SourceEvent`）は `translate::before` が応答のときに取り出し、翻訳へ預ければ `TranslateWait.source`、待ちの列なら `Waiting.source` に在る。`StartTalk` へは残らない。
+- 利用者の中断は、kanade が受けた時点（`state.user_break_talk` を立て、`Action::CancelChoice` を返す）で決まり、その後で dispatcher が `Close` する。受け口の複製が落ちるのはさらに後。
+- 再生中に返った、置き換えない出どころの台本は今は捨てている（`steady.rs` の `steady_value_during_talk`）。後で再生する列（`WaitQueue`）は SSTP の `nobreak` と post が使っている。
+- `RequestHeaders.sender` は借用の文字列で、送り手の名前を動的に載せられる。`OriginWire.sender` は `&'static str` なので、`headers_of` で上書きする。
+- `Board.queue` は後ろへ足すか、同じ持ち主の項目を場所を保って入れ替えるだけ。列の先頭の番は、表示中のトークが休んでから `OCCUPANCY`（15 秒）待つ。
+- areka-shiori-client の GET は 400・500・`ErrorLevel` だけを `Err(Status)` にする。200 で Value の無い応答は 204 と同じ `Ok(None)`。NOTIFY は応答を読まない。NOTIFY の呼び手は kanade の `shiori/real.rs` だけ。
+- 新しい系は、`ghost_session.rs` に触らずに `ghost_call_progress::register` から登録できる。新しい線は `install_lines`（預ける）と `bind_pending_switch_lines`（席へ移す）の 2 か所で、起動・切り替え・SHIORI の読み直しのすべてを覆える。`hold_switch_lines` の引数は変えなくてよい。
+
+### 13.3 §12 の各事項の決め
+
+| §12 | 決め | 退けた案と理由 |
+|---|---|---|
+| 1 喋りを取る所・中身を結ぶ道 | 案 B。受け口の `begin_talk` と複製の Drop で取り、中身は kanade が `TalkMeta.spoken`（`Arc<SpokenTalk>`）に載せる | 案 A は要件 6.4 に合わない。案 C は 2 本の線の届く順が決まらず、UI に結び付けの控えと待ちが要る（1 フレームの遅れか控えの掃除が増える） |
+| 2 Reference4 | 翻訳の後の台本（step の出口で封をする） | 翻訳の前の台本は kanade が残していない。残すと台本の写しが 1 つ増える。Open Question 1 |
+| 3 kanade の口 | ⓐ。`KanadeMsg::OtherGhostEvent`・`EventId::OtherGhost`・`OtherGhostOutcome`（`Declined{status}`）。番号は `ShioriFailure::Status` と、往復の結果に添える番号で運ぶ | ⓑ は許可表の決まりに例外が入る。ⓒ は GET だけで出どころが MCP に固定。`ShioriOutcome` に腕を足す案は、応答の扱いの網羅の match をすべて動かすので取らない |
+| 4 `break` の元 | kanade が受けた中断。受けた時点で `SpokenTalk.mark_broken()`。`Close` より前に立つので、受け口の `Ended` を受けた UI が読める | UI の押下は kanade が断った中断も含む。kanade から別の知らせで運ぶと、受け口の線と届く順が決まらない |
+| 5 結果を待つ控え | 送り手の席の項目の `PendingTag`。毎フレーム `try_recv`。上限は置かない（SHIORI の往復の上限と、kanade が終われば返信端が落ちることで必ず決まる） | 別の上限の時間は、SHIORI の待ちの上限と二重になり、値の根拠が無い |
+| 6 `otherghosttalk` の値の置き場 | 席の表の項目 `OtherGhostLink`（線の受信端と同じ項目・`bind` で作り直す） | 席の表に別の項目で持つと、切り替え・読み直しで戻す所を別に書くことになる |
+| 7 写しの所要 | UI のスレッドでは `Arc` の複製だけ。台本の写しは kanade のスレッドで 1 トーク 1 回、受け手の kanade で要求を組む時に 1 回 | `RaiseEvent` の `Vec<String>` で送ると、UI のスレッドで受け手の数だけ台本を写す |
+| 8 `events.rs` | 名前 2 つを許可表と置き換えの除外に足すだけ（約 992 行）。組み立てはすべて新しいファイル | — |
+| 9 `board.rs` | `Held.lane`（`Answer`・`Ordinary`）。`TalkSender::Ghost` の開始を `Answer` の最後の後へ置き、同じ持ち主の待っていた開始は入れ替えて捨てる。`Answer` の先頭は `OCCUPANCY` を飛ばす | 返事を普通の列の後ろへ置くと、要件 4.4 の「先頭側」を満たさない。`StartKind` に種類を足す案は、置き換えの規則と列の並びを混ぜる |
+
+### 13.4 統合（generalization・build vs adopt・simplification）
+
+- 一般化: raiseother・notifyother と `OnOtherGhostTalk` は、どちらも「ほかのゴーストに関わるイベントを、共有した Reference で受け手の kanade へ送る」なので、kanade の口を 1 つ（`OtherGhostEvent`・`from` の有無で `Sender` を分ける）にした。失敗のイベントは送り手自身へのイベントで、返事の再生の決まり（今の台本の後）が名前で決まるので、今の `RaiseEvent` と許可表を使う。
+- 一般化: 3 つのタグと喋りの始まり・終わりを 1 つの受け口・1 本の線にした。`\![set,otherghosttalk]` と、その後のトークの知らせの順が線の順で決まる。
+- 採用: 席の表・後始末・Input の段の汲み取り・`recipients`・`withhold_event`・`reply_channel`・`WaitQueue`・`TalkSender::Ghost` を使い、新しい仕組みは足さない。
+- 削った物: 実行状態の理由（`timecritical` ほか）の腕は足さない（判定の 1 か所 `reason_of` だけを用意する）。UUID の計算・待ちの上限の時間・受け手の数で写しを切り替える仕組みは作らない。棚卸の見積もりにあった `ghost_seats.rs`・`other_ghost_notice.rs`・`ghost_session_handle.rs`・`ghost_switch_notice.rs`・kanade の `change.rs` は触らずに済む。
+
+### 13.5 危うさと手当て
+
+- `actor.rs`（約 921 行）・`events.rs`（約 992 行）が 1,000 行に近づく → 判定と組み立ては新しいファイルへ。`events.rs` に足すのは名前だけ。
+- NOTIFY の応答を読むことで、kanade の中に NOTIFY の `Failed(Shiori)` を畳まずに読む所があれば振る舞いが変わる → 最初のタスクで `ShioriCall::Notify` の道をすべて確かめる。自分宛ての `\![notify]` の試験を足す。
+- `TalkMeta` の `PartialEq` を手で書く → `spoken` は中身で比べ、中断の印は比べない。試験で固定する。
+- `StartTalk` を出す道が step の出口を通らなければ `spoken` が付かない → 受け口が `debug` で記録し、運行表の試験で 7 通りを覆う。
+- 交代モードで返事の列が `OCCUPANCY` を飛ばすと、表示中のゴーストの見せる時間が短くなる → 設計の議論で決める（Open Question 4）。
