@@ -89,3 +89,7 @@
 
 - SSP 2.9.39 で EXECUTE GetStatus に `scriptbusy`（再生待ちの台本がある、または再生中・SEND の応答の直後に必ず見える・SHIORI の `Status` と `currentghost.status` には載せない）が加わった。導出は `mcp-ssp-catch-up` が MCP の `get_status` のために作るので、EXECUTE GetStatus はそれを使う。
 - 同じ版の EXECUTE `SetTimeShift`（`--allow-timemachine-control` 付きの起動だけ）と、2026-11 の ukadoc に足された `Get(Ghost|Balloon|Shell)(UUID|MetaInfo)List` も受信の範囲に入る。ukadoc: https://ssp.shillest.net/ukadoc/manual/spec_sstp.html#method_execute
+
+## 申し送り（ghost-uuid の起票より・2026-12-18）
+
+- `ReceiverGhostUUID`・`IfGhost` の UUID と、EXECUTE の `Get(Ghost|Balloon|Shell)UUIDList` は、`ghost-uuid` の UUID の計算と照合を使う。後に着地した方が、SSTP の宛先に UUID の照合をつなぐ。
