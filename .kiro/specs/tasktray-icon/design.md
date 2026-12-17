@@ -146,6 +146,7 @@ crates/areka-reactor/src/reactor_thread/
 ├── receiver_tests.rs      # 新
 ├── tray.rs                # 新: アイコンの表（番号・登録・書き直し・出し直し・試し直し・消す）と文言の形
 ├── tray_tests.rs          # 新
+├── tray_shell_tests.rs    # 新: 本物のシェルの呼び出しの組み立て
 ├── tray_picture.rs        # 新: 絵の読み・寸法合わせ・アイコンの取っ手
 └── tray_picture_tests.rs  # 新
 
@@ -159,16 +160,22 @@ crates/areka/src/reactor/
 
 crates/areka/src/menu/
 ├── tray_open.rs           # 新: アイコンの右クリックからメニューの要求を作る・断る判定
-└── tray_open_tests.rs     # 新
+├── tray_open_tests.rs     # 新
+└── trigger_origin_tests.rs # 新: 開き元ごとの生き死に
 
 crates/areka/tests/reactor_real_run/
-└── tray.rs                # 新: アイコンの実機の走り
+├── tray.rs                # 新: アイコンの実機の走り
+├── tray_tests.rs          # 新
+├── tray_actions.rs        # 新: 操作と閉鎖要求の走り
+├── tray_actions_tests.rs  # 新
+├── tray_restart.rs        # 新: エクスプローラーの立ち上げ直しと拡大率の走り
+└── tray_restart_tests.rs  # 新
 ```
 
 ### Modified Files
 
-- `crates/tool-bindings/src/areka-reactor.txt` → `crates/areka-reactor/src/bindings.rs`（作り直し） — 足す: `SetWindowLongPtrW`・`CallWindowProcW`・`GWLP_WNDPROC`・`GetWindowTextW`・`RegisterWindowMessageW`・`ChangeWindowMessageFilterEx`・`SetTimer`・`KillTimer`・`GetDpiForWindow`・`GetSystemMetricsForDpi`・`CreateIconFromResourceEx`・`NIM_MODIFY`・`NIM_SETVERSION`・`NIF_*`・`NIN_*`・`WM_CONTEXTMENU`・`WM_TIMER`・`WM_APP`・`MonitorFromPoint`・`GetMonitorInfoW`。外す: 使い手が `forward_close` だけの `EnumWindows`・`PostMessageW`。
-- `crates/tool-bindings/src/areka.txt` → `crates/areka/src/bindings.rs`（作り直し） — `IsWindowVisible` を足す。`crates/tool-bindings/src/areka.dev.txt` → `crates/areka/tests/support/bindings.rs`（作り直し） — 実機の走りが使う `Shell_NotifyIconGetRect` を足す。
+- `crates/tool-bindings/src/areka-reactor.txt` → `crates/areka-reactor/src/bindings.rs`（作り直し） — 足す: `SetWindowLongPtrW`・`CallWindowProcW`・`GWLP_WNDPROC`・`GetWindowTextW`・`RegisterWindowMessageW`・`ChangeWindowMessageFilterEx`・`SetTimer`・`KillTimer`・`GetSystemMetricsForDpi`・`CreateIconFromResourceEx`・`NIM_MODIFY`・`NIM_SETVERSION`・`NIF_MESSAGE`・`NIF_ICON`・`NIF_TIP`・`NIF_SHOWTIP`・`NIN_SELECT`・`NIN_KEYSELECT`・`WM_CONTEXTMENU`・`WM_MOUSEMOVE`・`WM_TIMER`・`WM_APP`・`WM_DESTROY`・`WM_DISPLAYCHANGE`・`WM_DPICHANGED`・`WM_SETTINGCHANGE`・`MonitorFromPoint`・`MonitorFromWindow`・`GetMonitorInfoW`・`GetDpiForMonitor`・`ERROR_TIMEOUT`・`MSGFLT_ALLOW`・`MONITOR_DEFAULTTONEAREST`・`MONITOR_DEFAULTTOPRIMARY`・`MDT_EFFECTIVE_DPI`・`NOTIFYICON_VERSION_4`。外す: 使い手が `forward_close` だけの `EnumWindows`・`PostMessageW`。
+- `crates/tool-bindings/src/areka.txt` → `crates/areka/src/bindings.rs`（作り直し） — `IsWindowVisible` を足す。`crates/tool-bindings/src/areka.dev.txt` → `crates/areka/tests/support/bindings.rs`（作り直し） — 実機の走りが使う `Shell_NotifyIconGetRect`・`VK_RETURN`・`VK_LWIN`・`VK_DOWN`・`VK_RIGHT`・`GetSystemMetricsForDpi`・`SM_CXSMICON` を足す。`crates/tool-bindings/src/areka-reactor.dev.txt` → `crates/areka-reactor/tests/support/bindings.rs`（作り直し） — アイコンの絵を読み戻すテストが使う `DeleteObject`・`GetBitmapBits`・`GetIconInfo`・`ICONINFO` を足す。
 - `crates/areka-reactor/src/api.rs` — `IconId`・`TrayIcon`・`IconPixels`・`TraySource`・`Notice`・`HiddenWindow`、`FoundationConfig.tray`。`src/lib.rs` — 公開の列。`src/lib_tests.rs` — 公開の形の見張りの追随。
 - `crates/areka-reactor/src/bridge.rs` — 仕事 `SetIcon`・`RemoveIcon`・`ClearIcons`・`ReleaseForeground`、知らせ `Notice`。
 - `crates/areka-reactor/src/foundation.rs` — `set_icon`・`remove_icon`・`clear_icons`・`release_foreground`・`take_notices`。`ledger.rs` — 知らせ `Notice` は帳簿に関わらない腕。それぞれの隣のテスト。
@@ -178,10 +185,13 @@ crates/areka/tests/reactor_real_run/
 - `crates/areka/src/reactor/mod.rs`・`desk.rs` — 新しい module、設定（リソースの番号・読み手の関数）、`register` での observer の登録、`install` の後の全席の写し。
 - `crates/areka/src/menu/mod.rs` — module の 1 行と、頭の説明の 1 行、`register_menu_poll` に `icon_actions::run` を足す 1 行。
 - `crates/areka/src/menu/trigger.rs` — `MenuOrigin`、要求を預ける共通の後半 `ask`、生き死にの判定、記録の欄。
+- `crates/areka/src/menu/captions.rs`・`captions_tests.rs`・`mod_wiring_tests.rs` — `query_ids` と `interpret` が表示可否の名前を `Option<ResourceId>` で受ける（アイコンからは問わない）。
+- `crates/areka-reactor/src/reactor_thread/reactor_thread_tests.rs`・`crates/areka/src/reactor/desk_tests.rs` — 新しい腕と全席の写しの追随。
+- `crates/areka-ghost/src/catalog_standard_balloon_tests.rs` — `catalog.rs` の追加に伴う追随。
 - `crates/areka/src/menu/reactor_show.rs` — `window_alive` を `MenuRequest::alive` へ替える。
 - `crates/areka/src/menu/{trigger_tests,trigger_flow_tests,trigger_show_tests,reactor_show_tests,reactor_show_poll_tests}.rs` — 要求の欄の書き換えだけ（`trigger_flow_tests.rs` は 936 行なので行を増やさない）。
 - `crates/areka-ghost/src/catalog.rs` — `tray_icon_keys`（`icon` と `icon.interval`）。テストは今の隣のファイル。
-- `crates/areka/tests/reactor_real_run.rs` — 新しい走りをつなぐ。閉鎖要求の記録の語（`FORWARDED`）を頼る所は `reactor_close_requested` へ直す。
+- `crates/areka/tests/reactor_real_run.rs`・`reactor_real_run/{desktop,probe}.rs` — 新しい走りをつなぐ。閉鎖要求の記録の語（`FORWARDED`）を頼る所は `reactor_close_requested` へ直す。
 - `crates/areka/icon/README.md`・`dist/README.txt`・`README.md`・`doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/assets.toml`（と、そこから作り直す物）。
 
 **行数**: いちばん増える `menu/trigger.rs`（640）・`reactor_thread/mod.rs`（433）・`foundation.rs`（299）も、足した後 750 行を越えない見込み。
@@ -501,9 +511,9 @@ trait IconShell {
     /// `Shell_NotifyIconW`。
     fn shell(&mut self, op: ShellOp, entry: &Entry<'_, Self::Picture>) -> Result<(), ShellRefusal>;
     /// 通知領域のアイコンの一辺。
-    fn icon_size(&mut self) -> i32;
+    fn icon_size(&mut self) -> u32;
     /// 絵を寸法つきで読む（`None` は標準のアイコン）。
-    fn load(&mut self, image: Option<&Path>, size: i32) -> Result<Self::Picture, String>;
+    fn load(&mut self, image: Option<&Path>, size: u32) -> Result<Self::Picture, String>;
     fn arm_retry(&mut self);
     fn disarm_retry(&mut self);
 }
@@ -661,13 +671,16 @@ pub(crate) fn open_from_tray(world: &mut World, seat: GhostSeatId, at: ScreenPoi
 
 | 記録 | 重さ | 欄 |
 |---|---|---|
-| `tray_icon_shown`・`tray_icon_updated`・`tray_icon_removed` | info | seat・ghost・uid・picture（`ghost`／`standard`）・size・why（`new`／`changed`／`shell_restarted`／`display_change`／`dpi_changed`／`setting_change`／`retry`） |
+| `tray_icon_shown`・`tray_icon_updated`・`tray_icon_removed` | info | seat・ghost・uid・picture（`ghost`／`standard`）・size・attempts（試した回数）・why（`new`／`changed`／`shell_restarted`／`display_change`／`dpi_changed`／`setting_change`／`retry`） |
 | `tray_rescale_skipped` | debug | why・size・current |
 | `tray_icon_refused`・`tray_icon_remove_failed` | warn | seat・ghost・uid・op・error |
 | `tray_icon_image_unusable` | warn | seat・ghost・file・reason |
 | `tray_icon_interval_ignored` | info | seat・ghost・value |
 | `tray_icon_click` | info | seat・ghost・action（`raise`／`menu`） |
-| `tray_icon_click_ignored` | info | seat・ghost（分かるとき）・action・reason |
+| `tray_icon_click_ignored` | info | seat・ghost（分かるとき）・action・reason（`not_registered`／`ghost_gone`／`no_visible_window`／`menu_in_flight`／`no_ghost`／`not_wired`） |
+| `tray_upstream_hidden` | info | uid・attempts |
+| `tray_icons_clear_stopped`・`tray_message_filter_failed`・`tray_retry_timer_failed` | warn | left／message・error／op・error |
+| `tray_callback_dropped`・`tray_input_dropped`・`tray_work_area_unknown`・`reactor_notice_discarded` | debug | callback・code・uid／input／x・y・error／notice |
 | `tray_icons_lost`・`tray_receiver_missing` | error | 数・理由 |
 | `reactor_close_requested` | info | window（`host`／`icon_receiver`） |
 | `reactor_close_not_delivered` | warn | window・reason |
