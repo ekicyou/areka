@@ -1,9 +1,12 @@
+use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::rc::Rc;
 use std::sync::mpsc;
 
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 
+use super::tray::{self, TrayInput};
 use super::*;
 use crate::api::{REQUIRED_RUNTIME, RuntimeVersion, ScreenPoint};
 use crate::bridge::Ticket;
@@ -372,4 +375,168 @@ fn the_stop_flag_skips_the_remaining_jobs() {
 
     tx.send(Job::Stop).unwrap();
     assert_eq!(next_step(false, true, || rx.try_recv().ok()), Step::Stop);
+}
+
+fn icon(tip: &str) -> crate::api::TrayIcon {
+    crate::api::TrayIcon {
+        tip: tip.to_string(),
+        label: tip.to_string(),
+        image: None,
+    }
+}
+
+#[test]
+fn icon_jobs_reach_the_table_in_the_order_sent() {
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&seen);
+    tray::install(move |input| sink.borrow_mut().push(input));
+    let id = crate::api::IconId(1);
+    let ((), events) = capture(|| {
+        for job in [
+            Job::SetIcon {
+                id,
+                icon: icon("a"),
+            },
+            Job::ReleaseForeground,
+            Job::SetIcon {
+                id,
+                icon: icon("b"),
+            },
+            Job::RemoveIcon { id },
+            Job::ClearIcons,
+        ] {
+            run_job(job);
+        }
+    });
+    tray::uninstall();
+    assert_eq!(
+        *seen.borrow(),
+        [
+            TrayInput::Set {
+                id,
+                icon: icon("a")
+            },
+            TrayInput::Set {
+                id,
+                icon: icon("b")
+            },
+            TrayInput::Remove { id },
+            TrayInput::Clear,
+        ]
+    );
+    assert!(events.is_empty(), "{events:?}");
+}
+
+#[derive(Default)]
+struct FakeStage {
+    calls: Vec<&'static str>,
+    receiver: bool,
+    exiting: bool,
+}
+
+impl StageSteps for FakeStage {
+    fn adopt_receiver(&mut self) -> Option<HWND> {
+        self.calls.push("adopt_receiver");
+        self.receiver.then(std::ptr::null_mut)
+    }
+    fn install_tray(&mut self, _receiver: HWND) {
+        self.calls.push("install_tray");
+    }
+    fn create_host(&mut self) -> Result<(), String> {
+        self.calls.push("create_host");
+        Ok(())
+    }
+    fn begin_exit(&mut self) -> bool {
+        std::mem::replace(&mut self.exiting, true)
+    }
+    fn clear_icons(&mut self) {
+        self.calls.push("clear_icons");
+    }
+    fn drop_stage(&mut self) {
+        self.calls.push("drop_stage");
+    }
+    fn request_exit(&mut self) {
+        self.calls.push("request_exit");
+    }
+}
+
+#[test]
+fn the_receiver_and_the_table_come_right_before_the_host_window() {
+    let mut stage = FakeStage {
+        receiver: true,
+        ..FakeStage::default()
+    };
+    assert_eq!(build_stage(&mut stage), Ok(()));
+    assert_eq!(
+        stage.calls,
+        ["adopt_receiver", "install_tray", "create_host"]
+    );
+}
+
+#[test]
+fn stopping_clears_the_icons_once_before_the_parts_and_windows() {
+    let mut stage = FakeStage::default();
+    close_stage(&mut stage);
+    close_stage(&mut stage);
+    assert_eq!(stage.calls, ["clear_icons", "drop_stage", "request_exit"]);
+}
+
+#[test]
+fn without_a_receiver_the_host_is_built_and_menu_jobs_still_run() {
+    let mut stage = FakeStage::default();
+    assert_eq!(build_stage(&mut stage), Ok(()));
+    assert_eq!(stage.calls, ["adopt_receiver", "create_host"]);
+
+    let (tx, rx) = mpsc::channel();
+    tx.send(Job::SetIcon {
+        id: crate::api::IconId(1),
+        icon: icon("a"),
+    })
+    .unwrap();
+    tx.send(open(1)).unwrap();
+    let ((), events) = capture(|| {
+        let Step::Run(job) = next_step(false, true, || rx.try_recv().ok()) else {
+            panic!("the icon job was not taken");
+        };
+        run_job(job);
+    });
+    let dropped = named(&events, "tray_input_dropped");
+    assert_eq!(dropped.len(), 1, "{events:?}");
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert_eq!(
+        next_step(false, true, || rx.try_recv().ok()),
+        Step::Run(open(1))
+    );
+}
+
+fn not_delivered(events: &[CapturedEvent]) -> Vec<&CapturedEvent> {
+    named(events, "reactor_close_not_delivered")
+}
+
+#[test]
+fn a_close_request_goes_out_once_as_a_notice() {
+    let (tx, rx) = mpsc::channel();
+    let ((), events) =
+        capture(|| send_close_requested(Some(&EventSender(tx)), HiddenWindow::IconReceiver));
+    assert_eq!(
+        rx.try_recv().ok(),
+        Some(Event::Notice(Notice::CloseRequested {
+            window: HiddenWindow::IconReceiver
+        }))
+    );
+    assert!(rx.try_recv().is_err());
+    assert!(events.is_empty(), "{events:?}");
+}
+
+#[test]
+fn a_close_request_to_a_closed_receiver_is_recorded_with_window_and_reason() {
+    let (tx, rx) = mpsc::channel();
+    drop(rx);
+    let ((), events) =
+        capture(|| send_close_requested(Some(&EventSender(tx)), HiddenWindow::IconReceiver));
+    let hit = not_delivered(&events);
+    assert_eq!(hit.len(), 1, "{events:?}");
+    assert_eq!(hit[0].level, Level::WARN);
+    assert_eq!(hit[0].field_str("window"), Some("icon_receiver"));
+    assert_eq!(hit[0].field_str("reason"), Some("receiver_closed"));
 }

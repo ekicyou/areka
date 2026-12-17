@@ -8,8 +8,9 @@ use tracing::Level;
 
 use super::*;
 use crate::api::{
-    ItemId, MenuDescription, MenuEntry, MenuItemDescription, MenuLabel, NotifyIconSource,
-    PopupBounds, RuntimeCheck, StartFailure, UnavailableReason,
+    HiddenWindow, IconId, IconPixels, ItemId, MenuDescription, MenuEntry, MenuItemDescription,
+    MenuLabel, Notice, NotifyIconSource, PopupBounds, RuntimeCheck, StartFailure, TrayIcon,
+    TraySource, UnavailableReason,
 };
 use crate::bridge::{Event, Job, PartEnd};
 
@@ -75,9 +76,57 @@ fn absent_config() -> FoundationConfig {
             ico_path: PathBuf::from("never-written.ico"),
             tooltip: "areka".to_string(),
         },
+        tray: TraySource {
+            standard_icon: 2,
+            decode: refuse,
+        },
         runtime_check: RuntimeCheck::PretendAbsent,
         start_limit: WAIT,
     }
+}
+
+fn refuse(_: &std::path::Path) -> Result<IconPixels, String> {
+    Err("refused".to_string())
+}
+
+fn icon(tip: &str) -> TrayIcon {
+    TrayIcon {
+        tip: tip.to_string(),
+        label: tip.to_string(),
+        image: None,
+    }
+}
+
+fn send_every_icon_job(f: &mut Foundation) {
+    f.set_icon(IconId(1), icon("a"));
+    f.remove_icon(IconId(1));
+    f.clear_icons();
+    f.release_foreground();
+}
+
+/// 届いた仕事を全部写し、線が切れるまで終わらない本体。
+fn recording_body() -> (
+    impl FnOnce(BodyLink) -> EndCause + Send + 'static,
+    mpsc::Receiver<Job>,
+) {
+    let (seen_tx, seen_rx) = mpsc::channel::<Job>();
+    let body = move |link: BodyLink| {
+        link.events.send(ready());
+        for job in link.jobs.iter() {
+            let _ = seen_tx.send(job);
+        }
+        EndCause::Returned
+    };
+    (body, seen_rx)
+}
+
+fn all_seen(f: Foundation, seen: mpsc::Receiver<Job>) -> Vec<Job> {
+    drop(f);
+    let mut jobs = Vec::new();
+    while let Ok(job) = seen.recv_timeout(WAIT) {
+        jobs.push(job);
+    }
+    jobs
 }
 
 #[test]
@@ -101,8 +150,8 @@ fn jobs_reach_the_body_in_the_order_sent_and_each_outcome_arrives_once() {
                     ticket,
                     end: PartEnd::Selected(first_id(&m)),
                 }),
-                Job::Close { .. } => {}
                 Job::Stop => break,
+                _ => {}
             }
         }
         EndCause::Returned
@@ -171,7 +220,7 @@ fn close_is_sent_only_while_the_outcome_is_pending() {
                     end: PartEnd::Dismissed,
                 }),
                 Job::Stop => break,
-                Job::Open { .. } => {}
+                _ => {}
             }
         }
         EndCause::Returned
@@ -214,7 +263,7 @@ fn an_outcome_for_a_dropped_receiver_is_discarded_with_one_info() {
                     let _ = sent_tx.send(());
                 }
                 Job::Stop => break,
-                Job::Close { .. } => {}
+                _ => {}
             }
         }
         EndCause::Returned
@@ -361,4 +410,142 @@ fn the_production_start_runs_once_per_process() {
         FoundationState::Unavailable(UnavailableReason::RuntimeMissing)
     );
     assert_eq!(first.stop(WAIT), StopReport::NothingToStop);
+}
+
+#[test]
+fn icon_jobs_sent_while_starting_arrive_in_the_order_sent_once_usable() {
+    let (go_tx, go_rx) = mpsc::channel::<()>();
+    let (seen_tx, seen_rx) = mpsc::channel::<Job>();
+    let mut f = Foundation::start_with(WAIT, move |link| {
+        let _ = go_rx.recv();
+        link.events.send(ready());
+        for job in link.jobs.iter() {
+            let _ = seen_tx.send(job.clone());
+            if job == Job::Stop {
+                break;
+            }
+        }
+        EndCause::Returned
+    });
+    send_every_icon_job(&mut f);
+    f.pump(Instant::now());
+    assert_eq!(f.state(), FoundationState::Starting);
+    go_tx.send(()).unwrap();
+    usable(&mut f);
+    f.set_icon(IconId(2), icon("b"));
+    assert!(matches!(f.stop(WAIT), StopReport::Stopped { .. }));
+
+    let seen: Vec<Job> = seen_rx.try_iter().collect();
+    assert_eq!(
+        seen,
+        [
+            Job::SetIcon {
+                id: IconId(1),
+                icon: icon("a")
+            },
+            Job::RemoveIcon { id: IconId(1) },
+            Job::ClearIcons,
+            Job::ReleaseForeground,
+            Job::SetIcon {
+                id: IconId(2),
+                icon: icon("b")
+            },
+            Job::Stop,
+        ]
+    );
+}
+
+#[test]
+fn icon_jobs_to_an_unavailable_foundation_do_nothing() {
+    let (body, seen) = recording_body();
+    let mut f = Foundation::start_with(WAIT, |link| {
+        let _ = link.jobs.recv();
+        body(link)
+    });
+    capture(|| f.pump(Instant::now() + WAIT));
+    assert!(matches!(f.state(), FoundationState::Unavailable(_)));
+    send_every_icon_job(&mut f);
+    assert!(f.take_notices().is_empty());
+    assert_eq!(all_seen(f, seen), []);
+}
+
+#[test]
+fn icon_jobs_to_a_stopped_foundation_do_nothing() {
+    let (body, seen) = recording_body();
+    let mut f = Foundation::start_with(WAIT, body);
+    usable(&mut f);
+    assert!(matches!(
+        f.stop(Duration::from_millis(50)),
+        StopReport::TimedOut { .. }
+    ));
+    assert_eq!(f.state(), FoundationState::Stopped);
+    send_every_icon_job(&mut f);
+    assert!(f.take_notices().is_empty());
+    assert_eq!(all_seen(f, seen), [Job::Stop]);
+}
+
+#[test]
+fn notices_are_taken_once_in_arrival_order_after_a_pump_and_resolve_no_part() {
+    let notices = [
+        Notice::IconActivated { id: IconId(3) },
+        Notice::IconMenu {
+            id: IconId(4),
+            at: AT,
+        },
+        Notice::CloseRequested {
+            window: HiddenWindow::Host,
+        },
+    ];
+    let sent = notices.clone();
+    let (go_tx, go_rx) = mpsc::channel::<()>();
+    let (done_tx, done_rx) = mpsc::channel::<()>();
+    let mut f = Foundation::start_with(WAIT, move |link| {
+        link.events.send(ready());
+        let _ = go_rx.recv();
+        for notice in sent {
+            link.events.send(Event::Notice(notice));
+        }
+        let _ = done_tx.send(());
+        for job in link.jobs.iter() {
+            if job == Job::Stop {
+                break;
+            }
+        }
+        EndCause::Returned
+    });
+    usable(&mut f);
+    let mut pending = f.open(AT, menu(1));
+    go_tx.send(()).unwrap();
+    done_rx.recv_timeout(WAIT).unwrap();
+
+    assert!(f.take_notices().is_empty(), "notices gather only in pump");
+    f.pump(Instant::now());
+    assert_eq!(f.take_notices(), notices);
+    assert!(f.take_notices().is_empty());
+    assert_eq!(pending.take(), None);
+    assert_eq!(f.state(), FoundationState::Usable);
+    assert!(matches!(f.stop(WAIT), StopReport::Stopped { .. }));
+}
+
+#[test]
+fn a_notice_arriving_while_stopping_is_discarded_with_a_debug() {
+    let mut f = Foundation::start_with(WAIT, |link| {
+        link.events.send(ready());
+        for job in link.jobs.iter() {
+            if job == Job::Stop {
+                break;
+            }
+        }
+        link.events
+            .send(Event::Notice(Notice::IconActivated { id: IconId(5) }));
+        EndCause::Returned
+    });
+    usable(&mut f);
+    let (report, events) = capture(|| f.stop(WAIT));
+    assert!(matches!(report, StopReport::Stopped { .. }));
+    let discarded = with_event(&events, "reactor_notice_discarded");
+    assert_eq!(discarded.len(), 1, "{events:?}");
+    assert_eq!(discarded[0].level, Level::DEBUG);
+    f.pump(Instant::now());
+    assert!(f.take_notices().is_empty());
 }

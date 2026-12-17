@@ -32,6 +32,46 @@ struct Parts {
     verdict: Verdict,
     shown: Option<Shown>,
     report: Option<Report>,
+    held: ForegroundHold,
+}
+
+/// アイコンの右クリックで前面を取る前に控えた、前面の窓。
+#[derive(Debug, Default)]
+struct ForegroundHold(Option<HWND>);
+
+impl ForegroundHold {
+    fn hold(&mut self, now: HWND, now_is_reactor_window: bool) {
+        if !now_is_reactor_window {
+            self.0 = Some(now);
+        }
+    }
+
+    fn take_for_open(&mut self, now: HWND) -> HWND {
+        self.0.take().unwrap_or(now)
+    }
+
+    fn release(&mut self) -> Option<HWND> {
+        self.0.take()
+    }
+}
+
+/// 今の前面の窓を控えてから、土台の窓を前面にする。前面が reactor のスレッドの窓なら前の控えのまま。
+pub(super) fn hold_foreground(host: HWND) {
+    let now = foreground_now();
+    PARTS.with_borrow_mut(|parts| parts.held.hold(now, is_reactor_window(now)));
+    take_foreground(host, None);
+}
+
+/// メニューを開かずに終わったとき、控えた前面の窓へ戻す。控えが無ければ何もしない。
+pub(super) fn release_foreground() {
+    let Some(before) = PARTS.with_borrow_mut(|parts| parts.held.release()) else {
+        return;
+    };
+    let restored = restore_foreground(before);
+    debug!(
+        foreground_restored = restored,
+        "[menu::release_foreground] held foreground released"
+    );
 }
 
 /// 出した部品の WinUI3 の物と、記録に要る開く前の様子。
@@ -105,6 +145,7 @@ impl MenuPart {
         menu: &MenuDescription,
     ) {
         if has_no_entries(menu) {
+            release_foreground();
             fail(ticket, "open", "the menu has no items".to_string());
             return;
         }
@@ -114,18 +155,13 @@ impl MenuPart {
         let (flyout, revokers) = match build(host, ticket, at, menu) {
             Ok(built) => built,
             Err(detail) => {
+                release_foreground();
                 fail(ticket, "open", detail);
                 return;
             }
         };
-        let foreground = foreground_now();
-        // SAFETY: `host.hwnd()` is the live host window owned by this thread.
-        if !unsafe { SetForegroundWindow(host.hwnd()) }.as_bool() {
-            debug!(
-                ticket,
-                "[menu::MenuPart] SetForegroundWindow on the host was refused"
-            );
-        }
+        let foreground = PARTS.with_borrow_mut(|parts| parts.held.take_for_open(foreground_now()));
+        take_foreground(host.hwnd(), Some(ticket));
         PARTS.with_borrow_mut(|parts| {
             parts.verdict.begin(ticket);
             parts.shown = Some(Shown {
@@ -402,15 +438,26 @@ fn foreground_now() -> HWND {
     unsafe { GetForegroundWindow() }
 }
 
+fn take_foreground(host: HWND, ticket: Option<Ticket>) {
+    // SAFETY: `host` is the live host window owned by this thread.
+    if !unsafe { SetForegroundWindow(host) }.as_bool() {
+        debug!(
+            ?ticket,
+            "[menu::take_foreground] SetForegroundWindow on the host was refused"
+        );
+    }
+}
+
+fn is_reactor_window(hwnd: HWND) -> bool {
+    // SAFETY: GetWindowThreadProcessId accepts any handle; a null out-pointer skips the process id.
+    hwnd.is_null() || unsafe { GetWindowThreadProcessId(hwnd, null_mut()) == GetCurrentThreadId() }
+}
+
 /// 閉じた後、前面が reactor のスレッドの窓に残っていれば開く前の窓へ戻す。戻したかを語で返す。
 fn restore_foreground(before: HWND) -> &'static str {
     // SAFETY: IsWindow accepts any handle value and only checks whether it names a window.
     let before_alive = !before.is_null() && unsafe { IsWindow(before) }.as_bool();
-    let now = foreground_now();
-    // SAFETY: GetWindowThreadProcessId accepts any handle; a null out-pointer skips the process id.
-    let now_is_reactor_window = now.is_null()
-        || unsafe { GetWindowThreadProcessId(now, null_mut()) == GetCurrentThreadId() };
-    if let Err(reason) = restore_wanted(before_alive, now_is_reactor_window) {
+    if let Err(reason) = restore_wanted(before_alive, is_reactor_window(foreground_now())) {
         return reason;
     }
     // SAFETY: `before` named a live window just above; if it is gone by now the call only fails.

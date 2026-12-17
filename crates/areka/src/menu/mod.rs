@@ -19,6 +19,7 @@
 //! [`roots_frame`]（「置き場を追加…」「置き場を外す」枠の供給関数）・
 //! [`reset_pos_frame`]（「シェル位置初期化」枠の供給関数）・
 //! [`reset_balloon_pos_frame`]（「バルーン位置初期化」枠の供給関数）・
+//! [`tray_open`]（通知領域のアイコンの右クリックからメニューを開く入口）・
 //! [`close_all_frame`]（「すべて終了」枠の供給関数）。
 
 pub(crate) mod balloon_frame;
@@ -37,6 +38,7 @@ pub(crate) mod roots_frame;
 pub(crate) mod runtime_guide;
 pub(crate) mod shell_frame;
 pub(crate) mod shortcut;
+pub(crate) mod tray_open;
 pub(crate) mod trigger;
 pub(crate) mod update_frame;
 pub(crate) mod win32;
@@ -332,8 +334,8 @@ pub(crate) fn wire_first_seat_menu(
 }
 
 /// 照会の返事の取り出し・「シェル位置初期化」の答えの見張り（[`reset_pos_frame::poll_reset_raise`]）・
-/// WinUI3 のメニューの結果の読み（[`reactor_show::poll_menu_outcome`]）を
-/// 毎 tick の入力の段へ登録する（登録だけ・持ち物は置かない）。
+/// WinUI3 のメニューの結果の読み（[`reactor_show::poll_menu_outcome`]）・通知領域のアイコンの知らせの
+/// 振り分け（[`crate::reactor::icon_actions::run`]）を毎 tick の入力の段へ登録する（登録だけ・持ち物は置かない）。
 ///
 /// 返事の取り出しは `dispatch_pointer_events` の後——解放ハンドラが同じ tick に預けた返事待ちを、
 /// その tick のうちに 1 度覗けるようにする。結果の読みは汲む系と返事の取り出しの後——同じ tick に
@@ -353,6 +355,10 @@ pub(crate) fn register_menu_poll(world: &mut World) {
         reactor_show::poll_menu_outcome
             .after(ReactorPumped)
             .after(trigger::poll_menu_query),
+    );
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        crate::reactor::icon_actions::run.after(reactor_show::poll_menu_outcome),
     );
 }
 

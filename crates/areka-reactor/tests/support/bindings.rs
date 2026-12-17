@@ -1,6 +1,16 @@
+windows_core::link!("gdi32.dll" "system" fn DeleteObject(ho : HGDIOBJ) -> windows_core::BOOL);
+windows_core::link!("gdi32.dll" "system" fn GetBitmapBits(hbit : HBITMAP, cb : LONG, lpvbits : LPVOID) -> LONG);
+windows_core::link!("user32.dll" "system" fn GetIconInfo(hicon : HICON, piconinfo : PICONINFO) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn LoadIconW(hinstance : HINSTANCE, lpiconname : windows_core::PCWSTR) -> HICON);
 windows_core::link!("shell32.dll" "system" fn Shell_NotifyIconGetRect(identifier : *const NOTIFYICONIDENTIFIER, iconlocation : *mut RECT) -> windows_core::HRESULT);
 pub type DWORD = u32;
+pub type HBITMAP = *mut HBITMAP__;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HBITMAP__ {
+    pub unused: i32,
+}
+pub type HGDIOBJ = *mut core::ffi::c_void;
 pub type HICON = *mut HICON__;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -19,8 +29,23 @@ pub type HWND = *mut HWND__;
 pub struct HWND__ {
     pub unused: i32,
 }
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ICONINFO {
+    pub fIcon: windows_core::BOOL,
+    pub xHotspot: DWORD,
+    pub yHotspot: DWORD,
+    pub hbmMask: HBITMAP,
+    pub hbmColor: HBITMAP,
+}
+impl Default for ICONINFO {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
 pub const IDI_APPLICATION: windows_core::PCSTR = windows_core::PCSTR(32512 as _);
 pub type LONG = i32;
+pub type LPVOID = *mut core::ffi::c_void;
 pub const NIF_ICON: i32 = 2;
 #[repr(C, packed(1))]
 #[cfg(target_arch = "x86")]
@@ -60,6 +85,7 @@ impl Default for NOTIFYICONIDENTIFIER {
         unsafe { core::mem::zeroed() }
     }
 }
+pub type PICONINFO = *mut ICONINFO;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RECT {

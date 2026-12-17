@@ -366,6 +366,24 @@ pub fn standard_balloon_keys(ghost_dir: &Path) -> StandardBalloonKeys {
     }
 }
 
+/// ゴーストの descript.txt に書かれたタスクトレイのアイコンの 2 欄。書かれていない鍵・空の値は `None`。
+/// 値は前後の空白を落としただけで読み替えない。
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct TrayIconKeys {
+    pub icon: Option<String>,
+    pub icon_interval: Option<String>,
+}
+
+/// `<ゴースト>/ghost/master/descript.txt` を 1 回だけ読み、`icon` と `icon.interval` を返す。
+/// 無い → 2 欄とも None・読めない → `warn!` 1 件＋2 欄とも None。
+pub fn tray_icon_keys(ghost_dir: &Path) -> TrayIconKeys {
+    let mut keys = master_descript_keys(ghost_dir).unwrap_or_default();
+    TrayIconKeys {
+        icon: keys.remove("icon"),
+        icon_interval: keys.remove("icon.interval"),
+    }
+}
+
 /// `<ゴースト>/ghost/master/descript.txt` の `sakura.name`（切替先の本体側の名前）。
 /// `companion_balloon` と同型: 無い → None・読めない → `warn!`＋None。素性（`Identity`）には載せない。
 /// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#sakura.name_2c_540d_524d:1

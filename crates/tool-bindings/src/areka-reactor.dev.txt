@@ -6,3 +6,7 @@
   NIF_ICON
   NOTIFYICONIDENTIFIER
   Shell_NotifyIconGetRect
+  DeleteObject
+  GetBitmapBits
+  GetIconInfo
+  ICONINFO

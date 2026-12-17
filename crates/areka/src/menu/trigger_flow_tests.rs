@@ -236,8 +236,8 @@ fn right_release_keeps_one_pending_query_and_sends_one_resource_query() {
     assert!(in_flight(&f.world), "解放で表示中の印が立つ");
     let pending = menu_wiring(&f.world).pending.as_ref().expect("返事待ち");
     assert_eq!(pending.request.scope, 0);
-    assert_eq!(pending.request.entity, f.window);
-    assert_eq!(pending.request.hwnd, fake_hwnd());
+    let (entity, hwnd) = (f.window, fake_hwnd());
+    assert_eq!(pending.request.origin, MenuOrigin::Window { entity, hwnd });
     assert_eq!(pending.request.screen_pos, (1030, 2040));
     assert_eq!(pending.deadline, now + Duration::from_millis(1000));
     assert!(pending.rx.is_some(), "送れた照会は返事の受け口を持つ");
@@ -628,7 +628,7 @@ fn the_tick_that_sees_the_reply_builds_the_plan_with_the_captions() {
         ]
     );
     assert_eq!(ready.request.screen_pos, (1030, 2040));
-    assert_eq!(ready.request.entity, f.window);
+    assert_eq!(ready.request.window_entity(), Some(f.window));
     assert!(menu_wiring(&f.world).pending.is_none(), "返事待ちは片付く");
     assert!(in_flight(&f.world), "計画を持っている間は印が立っている");
     drop(ready);

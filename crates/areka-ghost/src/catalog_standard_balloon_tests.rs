@@ -1,4 +1,4 @@
-//! ゴーストの標準のバルーンの指定の読み手のテスト。
+//! ゴーストの descript の鍵（標準のバルーン・通知領域のアイコン）の読み手のテスト。
 //!
 //! 同梱の最初の 1 個（`install.txt` の無印 → `balloon0`）の、番号付きの場面だけを足す。
 //! 無印だけ・無印と `balloon0` の両方・`install.txt` が無い・読めないは `catalog_tests.rs` が担う。
@@ -178,4 +178,53 @@ fn standard_keys_unreadable_warns_exactly_once() {
     let names: Vec<_> = events.iter().map(|e| e.event.as_deref()).collect();
     assert_eq!(names, [Some("catalog_descript_unreadable")], "{events:?}");
     assert_eq!(events[0].level, tracing::Level::WARN);
+}
+
+/// ゴーストの `ghost/master/descript.txt` に `descript` を置いて `tray_icon_keys` を呼ぶ。
+fn tray_keys_of(label: &str, descript: &str) -> TrayIconKeys {
+    let tmp = TempPath::under_target(label);
+    let root = BasewareRoot::new(tmp.path().to_path_buf());
+    let ghost = put_ghost_in(&root.ghost_store(), "g", descript);
+    tray_icon_keys(&ghost)
+}
+
+fn tray_keys(icon: Option<&str>, interval: Option<&str>) -> TrayIconKeys {
+    TrayIconKeys {
+        icon: icon.map(str::to_owned),
+        icon_interval: interval.map(str::to_owned),
+    }
+}
+
+/// 2 鍵とも書かれている → 前後の空白を落とした値（読み替えない）。
+#[test]
+fn tray_icon_keys_read_both_keys() {
+    let got = tray_keys_of(
+        "catalog-tray-both",
+        "charset,UTF-8\nicon, icon.ico \nicon.interval, 100 \n",
+    );
+    assert_eq!(got, tray_keys(Some("icon.ico"), Some("100")));
+}
+
+/// 鍵が無い → 2 欄とも無し。
+#[test]
+fn tray_icon_keys_absent_yield_none() {
+    let got = tray_keys_of("catalog-tray-absent", "charset,UTF-8\nname,G\n");
+    assert_eq!(got, TrayIconKeys::default());
+}
+
+/// 値が空 → 無し。
+#[test]
+fn tray_icon_keys_empty_values_yield_none() {
+    let got = tray_keys_of(
+        "catalog-tray-empty",
+        "charset,UTF-8\nicon,\nicon.interval, \n",
+    );
+    assert_eq!(got, TrayIconKeys::default());
+}
+
+/// `icon.interval` だけ在っても `icon` は無しのまま。
+#[test]
+fn tray_icon_keys_interval_alone() {
+    let got = tray_keys_of("catalog-tray-interval", "charset,UTF-8\nicon.interval,50\n");
+    assert_eq!(got, tray_keys(None, Some("50")));
 }

@@ -2,6 +2,10 @@
 
 > **windows-reactor 待ち**（2026-10-15 `/kiro-discovery`「版の段」）: 着手しない。開発者「タスクトレイと設定画面は、windows-reactor のアプリ化仕様が下りてくるのを待とうと思っています。WinUI3 で設定系・タスクトレイ系を任せられれば、テーマ対応などが何も考えずにできるので。現状のままヘタに設定を進めようとすると問題が出ると思っている」。下の内容は起票のときのもの＝windows-reactor の形が決まってから要件の段で読み直す。アイコンの絵と exe への埋め込み（`app-icon`）は待たずに v0.0.3 で進める。
 
+> **範囲の変更（下の本文より優先）**: descript の `icon` の絵を動かさずに出す分は `tasktray-icon` が持つ。絵を動かす分（`--duration`・`--runcount`・`--interval`・`icon.interval`・連番の `.ico`）は `tasktray-icon-animation` が持つ＝議題 1 は無くなった。この spec に残るのは、台本の `\![set,tasktrayicon,…]` によるアイコンと文言の差し替えと、その取り消し。
+>
+> **正典の今の形**（ukadoc・SSP 2.9.40 で増えた分）: ファイルには `.ico` のほか静止画（PNG など）と動く画像（ANI・GIF・APNG・WebP）も指せる（議題 4 の答え）。ファイル名を空にした `\![set,tasktrayicon,]` はアイコンだけを既定へ戻し、文言は残す。`\![set,tasktrayicon,--reset]` は絵・文言・再生の指定を全部取り消して descript の指定へ戻し、後ろに書いた引数は無視する。動く画像は、`tasktray-icon-animation` が着地するまで 1 コマ目を出す。
+
 > 2026-10-10 `/kiro-discovery`（開発者「タスクトレイの土台仕様を起票したうえで、上流の ukadoc 項目を後続仕様にせよ」）で起票した。土台は `tasktray-icon`。正典は ukadoc MCP で確かめた。着手時に引き直す。
 
 ## Problem
@@ -62,7 +66,7 @@
 
 - **Upstream**: `tasktray-icon`。
 - **基準のフォルダ**（2026-10-25 起票の `talk-script-metadata`・v0.2.0）: ファイルを指すタグの相対パスは、台本の付帯情報（実行したゴーストの置き場）と、その spec の解く関数 1 つで読む。この spec が先に着地するなら、受け手が自分で `GhostSlot` を引く形にしない（`talk-script-metadata` へ乗り換えやすい口に留める）。
-- **Downstream**: `tasktray-minimize`（`icon.minimize` が同じ読み込みを使う）。
+- **Downstream**: `tasktray-icon-animation`（台本からの絵を動かす）・`tasktray-minimize`（`icon.minimize` が同じ読み込みを使う）。
 
 ## Existing Spec Touchpoints
 
@@ -89,3 +93,10 @@
 
 - 台本の付帯情報は `areka_talk::TalkMeta`（`runner: TalkRunner { name, place: Option<GhostPlace { master, root }> }`・`sender: TalkSender`）。受け手は `BootCueSink::begin_talk(talk_id, origin, &TalkMeta)` でトークごとに受け取り、そのトークの最初の合図より前に届く。`GhostSlot` を引かずにこれを覚えて使う（作りの例は `crates/areka-session/src/readme/readme_cue.rs` の `ReadmeCueSink`）。
 - 相対パスは `areka_sakura::talk_path::resolve(place, written, SearchOrder)`（在る無しを差し替えてテストするなら `resolve_in`）（`areka_ghost::sink` からも再公開）で解く。`SearchOrder::MasterOnly` は ghost/master だけ、`MasterThenRoot` は ghost/master の次にゴーストの最上位を探す。解けないときは `Unresolved::{Empty, NoPlace, NotFound { last_tried }}`（`reason()` が `empty_path`・`no_place`・`not_found`）で、ログに残してから断る。どちらの探し方を使うかはこの spec の要件の段で決める。
+
+## 申し送り（tasktray-icon より・2026-12-17 着地）
+
+- 通知領域のアイコンはゴーストの席ごとに 1 つ在り、絵は descript の `icon`（ghost/master の次にゴーストのフォルダ・フォルダの外は断る）、文言は `areka/<ゴースト名>`。席の変化で全部を出し直す所は `crates/areka/src/reactor/seat_icons.rs`（`sync_seat`・`sync_all`）で、台本による差し替えはここが持つ席の値を上書きする形になる。取り消したとき・ゴーストの切り替えのときに descript の値へ戻す時点を決める必要がある。
+- 拡大率の変化と立ち上げ直しでは、reactor の側が今の絵の元（ファイル）から読み直す。差し替えた絵も同じ元の形で渡せば追従する。
+- 文言の `&` はそのまま出る（下線にならない・実機の測り）。
+- 参照先: `.kiro/specs/completed/tasktray-icon/design.md` の `seat_icons`・`icon_image` の節。

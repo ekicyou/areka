@@ -20,7 +20,7 @@ use super::reactor_show_tests::{
 use super::*;
 use crate::menu::captions::CaptionMap;
 use crate::menu::plan::{self, PlanEntry};
-use crate::menu::trigger::{InFlightGuard, MenuRequest};
+use crate::menu::trigger::{InFlightGuard, MenuOrigin, MenuRequest};
 use crate::menu::{Frame, ItemBody, MenuItem, use_spawn_win32_for_test};
 
 type Fake = Rc<RefCell<FakeFoundation>>;
@@ -43,6 +43,7 @@ fn fake_world(state: FoundationState) -> (World, Fake) {
         outcome: None,
         opened: Vec::new(),
         closes: 0,
+        releases: 0,
     }));
     world.insert_non_send(Rc::clone(&fake));
     (world, fake)
@@ -51,7 +52,7 @@ fn fake_world(state: FoundationState) -> (World, Fake) {
 /// 窓の在る要求で WinUI3 の道に乗せる。
 fn begin_open(world: &mut World, called: &Rc<Cell<bool>>) -> bevy_ecs::entity::Entity {
     let menu = ready(world, called);
-    let entity = menu.request.entity;
+    let entity = menu.request.window_entity().expect("窓の開き元");
     world
         .entity_mut(entity)
         .insert(WindowHandle::from_raw(0x1234 as *mut std::ffi::c_void));
@@ -79,9 +80,11 @@ fn begin_counting(world: &mut World, count: &Rc<Cell<u32>>) {
     let menu = ReadyMenu {
         request: MenuRequest {
             scope: 1,
-            entity,
             seat: GhostSeatId::FIRST,
-            hwnd: crate::handle_from_raw(0x1234 as *mut std::ffi::c_void),
+            origin: MenuOrigin::Window {
+                entity,
+                hwnd: crate::handle_from_raw(0x1234 as *mut std::ffi::c_void),
+            },
             screen_pos: (1030, 2040),
         },
         plan: plan::build(
@@ -288,7 +291,8 @@ fn a_vanished_window_sends_one_close_and_a_later_selection_is_window_gone() {
         .expect("開いている")
         .ready
         .request
-        .entity;
+        .window_entity()
+        .expect("窓の開き元");
 
     world.entity_mut(entity).remove::<WindowHandle>();
     poll_menu_outcome(&mut world);

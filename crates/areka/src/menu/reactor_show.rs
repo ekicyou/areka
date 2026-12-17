@@ -8,7 +8,6 @@ use areka_reactor::{
 use bevy_ecs::world::World;
 #[cfg(test)]
 use std::{cell::RefCell, rc::Rc};
-use wintf::ecs::WindowHandle;
 
 use super::describe::describe;
 use super::runtime_guide::{add_guide, guide_wanted};
@@ -108,6 +107,7 @@ pub(crate) struct FakeFoundation {
     pub outcome: Option<Outcome>,
     pub opened: Vec<(ScreenPoint, PartDescription)>,
     pub closes: usize,
+    pub releases: usize,
 }
 
 fn foundation_state(world: &mut World) -> Option<FoundationState> {
@@ -128,6 +128,18 @@ fn open_part(world: &mut World, at: ScreenPoint, part: PartDescription) -> Optio
     }
     let mut reactor = world.get_non_send_mut::<ReactorDesk>()?;
     Some(OutcomeSource::Reactor(reactor.foundation().open(at, part)))
+}
+
+/// アイコンの右クリックで取った前面を、メニューを開かずに戻す。
+pub(crate) fn release_foreground(world: &mut World) {
+    #[cfg(test)]
+    if let Some(fake) = world.get_non_send::<Rc<RefCell<FakeFoundation>>>() {
+        fake.borrow_mut().releases += 1;
+        return;
+    }
+    if let Some(mut reactor) = world.get_non_send_mut::<ReactorDesk>() {
+        reactor.foundation().release_foreground();
+    }
 }
 
 /// 送った時点で入力の門を閉じるか（起動中はメニューがまだ見えないので閉じない）。
@@ -157,7 +169,7 @@ fn open_winui(world: &mut World, ready: ReadyMenu) {
     let Some(source) = open_part(world, ScreenPoint { x, y }, part) else {
         return fall_back(world, ready, FallbackReason::NoReactorDesk);
     };
-    log_shown(ready.request.scope, ready.plan.item_count(), Via::WinUi3);
+    log_shown(&ready.request, ready.plan.item_count(), Via::WinUi3);
     let hold = hold_now.then(areka_input::hold::engage);
     desk(world).open = Some(OpenMenu {
         ready,
@@ -178,7 +190,7 @@ pub(crate) fn poll_menu_outcome(world: &mut World) {
     if open.hold.is_none() && foundation_state(world) == Some(FoundationState::Usable) {
         open.hold = Some(areka_input::hold::engage());
     }
-    if !open.close_sent && !window_alive(world, &open.ready) {
+    if !open.close_sent && !open.ready.request.alive(world) {
         open.source.close(world);
         open.close_sent = true;
     }
@@ -188,17 +200,13 @@ pub(crate) fn poll_menu_outcome(world: &mut World) {
     }
 }
 
-fn window_alive(world: &World, ready: &ReadyMenu) -> bool {
-    world.get::<WindowHandle>(ready.request.entity).is_some()
-}
-
 /// 届いた結果で終える。Win32 へ移るときは門を開けてから起こす（Win32 の道は自分で門を閉じる）。
 fn settle(world: &mut World, open: OpenMenu, outcome: Outcome) {
     let OpenMenu { ready, hold, .. } = open;
-    let scope = ready.request.scope;
+    let (scope, origin) = (ready.request.scope, ready.request.origin_field());
     match outcome_step(&outcome) {
         OutcomeStep::Closed(id) => {
-            let selected = record_result(scope, &ready.plan, Ok(id));
+            let selected = record_result(&ready.request, &ready.plan, Ok(id));
             act(world, &ready.request, selected);
         }
         OutcomeStep::Fallback(reason) => {
@@ -206,16 +214,18 @@ fn settle(world: &mut World, open: OpenMenu, outcome: Outcome) {
                 tracing::error!(
                     event = "menu_display_failed",
                     scope = scope,
+                    origin = origin,
                     via = "winui3",
                     detail = %detail,
                     "[menu] the WinUI3 menu could not be shown"
                 );
             }
             drop(hold);
-            if !window_alive(world, &ready) {
+            if !ready.request.alive(world) {
                 tracing::debug!(
                     event = "menu_window_gone",
                     scope = scope,
+                    origin = origin,
                     "[menu] window gone before falling back to the Win32 menu"
                 );
                 return;
@@ -228,12 +238,13 @@ fn settle(world: &mut World, open: OpenMenu, outcome: Outcome) {
 
 /// 逃げた記録を残し、案内を要るときだけ足して Win32 の道を起こす。入力の門は開いていること。
 pub(crate) fn fall_back(world: &mut World, ready: ReadyMenu, reason: FallbackReason) {
-    let scope = ready.request.scope;
+    let (scope, origin) = (ready.request.scope, ready.request.origin_field());
     let mut desk = desk(world);
     if desk.fallback_warned {
         tracing::debug!(
             event = "menu_fallback",
             scope = scope,
+            origin = origin,
             reason = ?reason,
             "[menu] fell back to the Win32 menu"
         );
@@ -242,6 +253,7 @@ pub(crate) fn fall_back(world: &mut World, ready: ReadyMenu, reason: FallbackRea
         tracing::warn!(
             event = "menu_fallback",
             scope = scope,
+            origin = origin,
             reason = ?reason,
             "[menu] fell back to the Win32 menu"
         );

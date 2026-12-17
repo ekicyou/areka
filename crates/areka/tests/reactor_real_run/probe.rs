@@ -64,7 +64,7 @@ const LIGHT_ABOVE: f64 = 205.0;
 /// メニューの地と同じ色と見る明るさの幅（影と背の灰色を外す）。
 const BODY_TOLERANCE: f64 = 35.0;
 
-fn verdict(ok: bool) -> &'static str {
+pub(crate) fn verdict(ok: bool) -> &'static str {
     if ok { "met" } else { "not_met" }
 }
 
@@ -96,7 +96,7 @@ fn shade(luma: f64) -> &'static str {
 }
 
 /// 写しの中で、明るさが `body` の幅の内の画素を囲む矩形（画素の座標・右と下は含まない）。
-fn body_bounds(img: &image::RgbImage, body: f64) -> Option<[u32; 4]> {
+pub(crate) fn body_bounds(img: &image::RgbImage, body: f64) -> Option<[u32; 4]> {
     let mut b: Option<[u32; 4]> = None;
     for (x, y, p) in img.enumerate_pixels() {
         if (luma_of(p.0) - body).abs() > BODY_TOLERANCE {
@@ -109,7 +109,7 @@ fn body_bounds(img: &image::RgbImage, body: f64) -> Option<[u32; 4]> {
 }
 
 /// 点のまわり 15×15 の画素の明るさの中央値（文字の画素に引かれない地の明るさ）。
-fn patch_median(img: &image::RgbImage, [cx, cy]: [u32; 2]) -> f64 {
+pub(crate) fn patch_median(img: &image::RgbImage, [cx, cy]: [u32; 2]) -> f64 {
     let (w, h) = img.dimensions();
     let mut l: Vec<f64> = (cy.saturating_sub(7)..(cy + 8).min(h))
         .flat_map(|y| (cx.saturating_sub(7)..(cx + 8).min(w)).map(move |x| (x, y)))
@@ -120,7 +120,7 @@ fn patch_median(img: &image::RgbImage, [cx, cy]: [u32; 2]) -> f64 {
 }
 
 /// 画面の点を、範囲 `region` を写した画素の座標へ（写しの外なら縁へ寄せる）。
-fn to_pixels(pt: [i32; 2], region: [i32; 4], (w, h): (u32, u32)) -> [u32; 2] {
+pub(crate) fn to_pixels(pt: [i32; 2], region: [i32; 4], (w, h): (u32, u32)) -> [u32; 2] {
     let px = |v: i32, lo: i32, hi: i32, n: u32| {
         let n = i64::from(n.max(1));
         ((i64::from(v - lo) * n / i64::from((hi - lo).max(1))).clamp(0, n - 1)) as u32
@@ -132,7 +132,7 @@ fn to_pixels(pt: [i32; 2], region: [i32; 4], (w, h): (u32, u32)) -> [u32; 2] {
 }
 
 /// 写しの画素の矩形を、写した画面の範囲 `region` の座標へ戻す。
-fn to_screen(b: [u32; 4], region: [i32; 4], (w, h): (u32, u32)) -> [i32; 4] {
+pub(crate) fn to_screen(b: [u32; 4], region: [i32; 4], (w, h): (u32, u32)) -> [i32; 4] {
     let sx = |v: u32| {
         region[0] + (i64::from(v) * i64::from(region[2] - region[0]) / i64::from(w.max(1))) as i32
     };
@@ -288,7 +288,7 @@ fn other_monitor_point() -> Option<((i32, i32), [i32; 4])> {
 }
 
 /// 押されるための別のアプリの窓（既定の窓手続きだけ）を自分のスレッドで出す。
-fn spawn_other_window(rect: [i32; 4]) -> isize {
+pub(crate) fn spawn_other_window(rect: [i32; 4]) -> isize {
     spawn_window(rect, false)
 }
 
@@ -297,7 +297,7 @@ fn spawn_backdrop(rect: [i32; 4]) -> isize {
     spawn_window(rect, true)
 }
 
-fn close_window(h: isize) {
+pub(crate) fn close_window(h: isize) {
     // SAFETY: 自分が出した窓へ閉じる知らせを送るだけ。
     let _ = unsafe { PostMessageW(h as HWND, WM_CLOSE as u32, 0, 0) };
 }

@@ -2,7 +2,8 @@
 //!
 //! 検体 emo2 の子の areka を `real-run-kit` で立て、最小の消費者の筋書き（`AREKA_REACTOR_TRIAL`）を
 //! 走らせ、記録と窓の列挙と `SendInput` で土台の働きを確かめる。子は有界の自動終了で終わる
-//! （`cycle` だけは、土台の窓へ送った外からの `WM_CLOSE` がアプリの窓へ回されて閉じる）。
+//! （`cycle` だけは、土台の窓へ送った外からの `WM_CLOSE` を閉鎖要求として受け、タスクバーのボタンの
+//! 「ウィンドウを閉じる」と同じ道で終わる）。
 //! 在る机の走り（`cycle`・`pick`・`block`）だけが子の既定の `AREKA_REACTOR_RUNTIME=absent` を外し、
 //! 無い道の走りは既定のまま `cycle` を回す。
 //!
@@ -27,6 +28,8 @@ mod common;
 mod desktop;
 #[path = "reactor_real_run/probe.rs"]
 mod probe;
+#[path = "reactor_real_run/tray.rs"]
+mod tray;
 
 use std::thread::sleep;
 use std::time::Duration;
@@ -53,7 +56,7 @@ const OUTCOME: &str = "event=\"reactor_trial_outcome\"";
 const BLOCK_BEGIN: &str = "event=\"reactor_trial_block_begin\"";
 const BLOCK_END: &str = "event=\"reactor_trial_block_end\"";
 const STOP: &str = "event=\"reactor_stop\"";
-const FORWARDED: &str = "event=\"reactor_close_forwarded\"";
+const REQUESTED: &str = "event=\"reactor_close_requested\"";
 /// 在る机の走りで出てはならない記録。
 const FAILURES: [&str; 6] = [
     "event=\"reactor_start_failed\"",
@@ -115,7 +118,7 @@ fn host_windows(pid: u32) -> Vec<HWND> {
         .collect()
 }
 
-/// 走っている土台の窓へ外から `WM_CLOSE` を送り、窓が残り、閉じる知らせがアプリの窓へ回されることを見る。
+/// 走っている土台の窓へ外から `WM_CLOSE` を送り、窓が残り、閉鎖要求が終了の道へ渡されることを見る。
 fn assert_host_survives_outside_close(run: &Run) {
     let pid = run.pid();
     let hosts = host_windows(pid);
@@ -129,14 +132,18 @@ fn assert_host_survives_outside_close(run: &Run) {
     let posted = unsafe { PostMessageW(hosts[0], WM_CLOSE as u32, 0, 0) }.as_bool();
     assert!(posted, "土台の窓へ WM_CLOSE を送れません");
     sleep(Duration::from_millis(500));
-    // 窓の手続きが WM_CLOSE を回した記録は、窓が知らせで壊されなかった証になる。
-    let forwarded = wait_line(run, FORWARDED, 0);
-    // 回した知らせでアプリが台詞なしに閉じると reactor が止まって窓が消えうる。消えてよいのはその止まりの後だけ。
+    // 閉鎖要求の記録は、窓が WM_CLOSE で壊されなかった証になる。
+    let requested = wait_line(run, REQUESTED, 0);
+    assert!(
+        requested.contains("window=\"host\""),
+        "閉鎖要求が土台の窓のものでない: {requested}"
+    );
+    // 終了の道でアプリが台詞なしに閉じると reactor が止まって窓が消えうる。消えてよいのはその止まりの後だけ。
     if host_windows(pid) != hosts {
         let stop = wait_line(run, STOP, 0);
         evidence("cycle", &[stop]);
     }
-    evidence("cycle", &[forwarded]);
+    evidence("cycle", &[requested]);
 }
 
 /// 点が矩形を余白で広げた中に在り、矩形が作業域の幅・高さの半分を越えない（全面の矩形を近くと見ない）。

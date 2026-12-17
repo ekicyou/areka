@@ -634,7 +634,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 78
+count = 80
 snapshot_on = "2026-11-28"
 ```
 
@@ -1223,6 +1223,20 @@ stage = "A"
 bundle = "イベントの呼び起こし"
 owner_count = 2
 wave = "C36-④"
+
+[[spec]]
+name = "tasktray-icon-animation"
+none = true
+reason = "束はまだ割り当てていない。tasktray-icon が descript の icon を動かさない範囲で働かせ、動かす部分（icon.interval と動く画像の 2 コマ目から後）をこの名前へ残した（1 件・状態は縮退）。"
+owner_count = 1
+wave = "windows-reactor の列（版に縛らず割り込みで取る）"
+
+[[spec]]
+name = "tasktray-minimize"
+none = true
+reason = "束はまだ割り当てていない。icon.minimize,ファイル名 はアイコン化（最小化）が無いと使いどころが無いので、この名前に宛てた（1 件・状態は未対応）。"
+owner_count = 1
+wave = "windows-reactor の列（版に縛らず割り込みで取る）"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの

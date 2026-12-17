@@ -94,3 +94,4 @@
   WS_POPUP
   WS_SYSMENU
   WS_THICKFRAME
+  IsWindowVisible
