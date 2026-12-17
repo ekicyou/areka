@@ -494,8 +494,9 @@ impl Foundation {
 **Responsibilities & Constraints**
 - `ReactorApp` を単位の構造体から `struct ReactorApp { text: Option<Rc<TextWindowDescription>> }` に替える（`create` は `None`）。
 - `Message` に `ShowTextWindow(TextWindowDescription)` を足す。`update` の腕:
-  1. `text_window::open_hwnd()` が在れば `info!(event = "reactor_text_window_raised")`、無ければ `debug!(event = "reactor_text_window_requested")`。
-  2. 記述が今の物と違うときだけ `self.text = Some(Rc::new(window))`（同じ記述なら `Rc` を替えず、開いている窓へ入力の更新を送らない）。
+  1. `text_window::show_log(text_window::open_hwnd().is_some())` の答えで、`Raised` なら `info!(event = "reactor_text_window_raised")`、`Requested` なら `debug!(event = "reactor_text_window_requested")`。
+  2. `text_window::replaces(self.text.as_deref(), &window)` が真のときだけ `self.text = Some(Rc::new(window))`（同じ記述なら `Rc` を替えず、開いている窓へ入力の更新を送らない）。
+  - この 2 つの判断は純粋な関数として `text_window.rs` に置き、`text_window_tests.rs` で固定する（`app.rs` に兄弟テストのファイルを足さない）。
   3. `context.show_window(TEXT_WINDOW_KEY)`。上流が「作る」か「戻して前へ出す」かを決める（5.1・5.2）。
 - `view` は今のアイコンの宣言に加え、`self.text` が在るときだけ `.window::<TextWindow>(TEXT_WINDOW_KEY, Rc::clone(text))` を宣言する。一度宣言した窓は areka が終わるまで宣言したまま（閉じても次の `show_window` で開ける・7.3）。
 - `pub(super) fn show_text_window(window: TextWindowDescription)`: `request_exit` と同じく `SLOT` の `LocalSender` で `Message::ShowTextWindow` を送る。送れない（入口の外・止まる途中）ときは `error!(event = "reactor_text_window_failed", step = "send")` を残し、窓は開かない（7.2）。
@@ -531,7 +532,7 @@ pub(super) fn show_text_window(window: TextWindowDescription);
 - `update`:
   - `Opened(raw)`: 取っ手を thread_local `OPEN_HWND` に控え、`info!(event = "reactor_text_window_opened", open_ms, body_bytes)`。本文の `Border` に `request_focus()` を頼む（6.3。断られたら `warn!`）。
   - `Copy`: `copy_to_clipboard(&input.copy.text)` を呼ぶ。成功で `CopyState::Done` と `debug!(event = "reactor_text_window_copied")`、失敗で `CopyState::Failed` と `error!(event = "reactor_text_window_copy_failed", error)`。メッセージボックスは出さない（4.11〜4.13）。
-  - `Close`: `context.close_window()`。断られたら `warn!(event = "reactor_text_window_failed", step = "close")`（閉じるボタンと Alt＋F4 は使える）。
+  - `Close`: 先に `OPEN_HWND` を消してから `context.close_window()`（閉じる途中に選び直されたとき、`ReactorApp` が `raised` と記録しないため）。断られたら `warn!(event = "reactor_text_window_failed", step = "close")`（閉じるボタンと Alt＋F4 は使える）。
 - `view`（上流の部品だけ・6.4 のまず 1 つの文章の形）:
   - 根: `Border::new().on_preview_key_down(RoutedCallback::new(..))`。Esc（`VirtualKey::ESCAPE`）なら `Message::Close` を送って `true`（扱った）、ほかは `false`。
   - 中身: `Grid::new().rows([GridLength::Auto, GridLength::STAR])`。
@@ -555,6 +556,13 @@ enum CopyState { Idle, Done, Failed }
 fn copy_status(state: CopyState, button: &CopyButton) -> &str;
 /// Esc なら真（純粋・兄弟テストで固定）。
 fn closes_on(key: VirtualKey) -> bool;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ShowLog { Raised, Requested }
+/// 開いている窓の取っ手が在れば Raised（純粋・兄弟テストで固定）。
+pub(super) fn show_log(window_open: bool) -> ShowLog;
+/// 今の記述が無いか、新しい記述と違えば真（純粋・兄弟テストで固定）。
+pub(super) fn replaces(current: Option<&TextWindowDescription>, new: &TextWindowDescription) -> bool;
 /// 自前の束縛の WinRT `Clipboard` に文字列を置いて `Flush` する（areka が終わっても残る）。
 fn copy_to_clipboard(text: &str) -> windows_core::Result<()>;
 
@@ -642,7 +650,8 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 - `menu/version_info_tests.rs`: `arch_label` の写し・`report_line` が `areka {版} ({CPU})`・`header` の並び（1 行目が報告の行・URL・本体のライセンスの全文）と、OS・ランタイムの語を含まない・題が固定・`body` が根の `THIRD-PARTY-NOTICES.md` を読み直した中身と同じ・CR を含まない・`copy` の 4 つの文言（4.2〜4.6・4.9〜4.13）。
 - `areka-kanade` の凍結のテスト: 許可表が 26 名。
 - `areka-reactor` の `foundation_tests.rs`: `show_text_window` が「起動中」で溜まり「使える」の後に送られる・「使えない」「止まった」で線に載らない（7.5）。
-- `reactor_thread/text_window_tests.rs`: `copy_status` の 3 つの答え・`closes_on` が Esc だけ真（4.12・4.13・5.3）。
+- `reactor_thread/text_window_tests.rs`: `copy_status` の 3 つの答え・`closes_on` が Esc だけ真・`show_log` の 2 つの答え・`replaces` が「無い」「違う」で真・「同じ」で偽（4.12・4.13・5.2・5.3・7.4）。
+- 記録の読み方: 閉じるボタン・Alt＋F4 で閉じる途中（上流が部品を落とす前）に選び直すと、`raised` が残った後に `opened` が出ることがある。実機の試験は `opened` の有無を窓が作られた事実として読む。
 - `reactor_thread/menu_tests.rs`: 文章の窓をメニューの窓に数えない・前面の控えの相手にする・閉じた後に前面を戻す相手にする（5.10）。
 - `lib_tests.rs`: 新しい型が `Send + 'static`。上流の綴りが 2 つのファイルの外に無い・表の外の綴りは赤・表のファイルの `pub` は赤。
 
