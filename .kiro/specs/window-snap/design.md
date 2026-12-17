@@ -129,7 +129,7 @@ graph TB
 |-------|------------------|-----------------|-------|
 | 実行系 | Rust 2024・bevy_ecs 0.20 | 部品 `OsuwariSeat`・`&mut World` の書き手 | 新しい依存なし |
 | 窓と画面 | wintf（`WindowPos`・`DPI`・`Monitor`） | 窓の位置と大きさ・モニタの HMONITOR と主モニタの印 | `MonitorDpiEntry` に 2 つの欄を足すだけ |
-| 倍率 | areka-emo-present の `derive_scale`（`scope_scaling` 経由） | `--x=`／`--y=` を物理 px へ写す拡大率 k | 既存の関数をそのまま使う |
+| 倍率 | 表示層の `EmoPresenter::applied_ratio`（実際に絵に掛かった k）・着地の前だけ `scope_scaling` | `--x=`／`--y=` を物理 px へ写す拡大率 k | `\![move]` と同じ真実源。`areka-runtime` が窓の部品 `ShownShellScale` へ押し込む |
 | 記録 | tracing | 読めないオプション・相手を探していないこと・モニタの置き換え・組の子 | `.kiro/steering/logging.md` の形 |
 
 ## File Structure Plan
@@ -169,12 +169,12 @@ crates/areka-runtime/src/
 - `src/seat_windows.rs` — `seed_seat_windows_state` の最後で `begin_descript_osuwari(world, seat)` を呼ぶ。
 - `src/scope_add.rs` — 後から足した窓にも `begin_descript_osuwari` を当てる。
 - `src/persist.rs` — `char_pos_to_origin_x`・`char_pos_from_origin_x`・`project_restore_parts` の `Osuwari` の腕（記憶の位置を寄せずに仮の位置として運ぶ）。
-- `src/persist_save.rs` — `persist_unremembered_char_positions` がお座りの窓を飛ばす。
+- `src/persist_save.rs` — 記憶の門を `persist_entries`（キャラクターの窓の位置を記憶へ送る唯一の口）に 1 か所だけ置く。渡された束から、`Anchored` が `Osuwari` の窓のスコープの位置の鍵を落とす（落とした鍵は記録に残す）。ドラッグの終わり・組の相手の束・起動の終わりの書き込み・後から足した窓（`scope_add.rs`）・並べ直しは、どれもこの口を通るので個別の門を持たない。
 - `src/chain_finalize.rs` — `boot_default_decision` に `Anchor::Osuwari => Keep(KeepReason::Osuwari)`、`KeepReason::Osuwari` を足す。
 - `src/follow/anchor.rs` — `project_anchor` の網羅の腕 `Anchor::Osuwari => raw`（お座りは `place_anchored` が先に分ける）。
 - `src/follow/window_move.rs` — `resize_window_to` の「射影＋遷移の守り」（手順 3 の 2 文）と「バルーンの随伴」（手順 6）を、`osuwari_seat` の 2 つの関数の呼び出しに置き換える。行は増やさない（920 行のまま以下）。
 - `src/follow/drag_follow.rs` — `policy_mapped_position` を `place_anchored`（`PlaceCause::Drag`）へ。`on_char_drag_end` はお座りの窓の位置を記憶へ書かない。
-- `src/follow/sticky_follow.rs` — `partner_target` と `wintf_moves_window` を網羅の `match` に。`finish_char_drag` はお座りの相手を記憶の束から外し、ドラッグの後に座り直させる。
+- `src/follow/sticky_follow.rs` — `partner_target` と `wintf_moves_window` を網羅の `match` に。子のドラッグで付いて動くお座りの親は、`place_anchored(.., PlaceCause::Drag)` と同じ範囲の寄せと比率の覚え直しを通す。
 - `src/follow/move_shift.rs` — 面の `move` のずれの射影を `place_anchored`（`PlaceCause::Pattern`）へ。
 - `src/follow/work_area.rs` — `MonitorDpiEntry` に `handle: isize`・`is_primary: bool` を足し、`same_monitors` の比べる成分に入れる。`MonitorFrame` と `monitor_frames(&MonitorSnapshot, &MonitorDpiTable)` を足す。
 - `src/follow/work_area_clamp.rs` — `clamp_grown_free_default` の `anchor != Anchor::Free` を網羅の `match` に。
@@ -185,6 +185,7 @@ crates/areka-runtime/src/
 - `src/frame_work_area_resnap_tests.rs` — `a_top_anchored_char_window_is_left_alone_while_a_bottom_anchored_one_moves` を、上端の窓も新しい上端へ沿うことを固定するテストへ書き直す。
 - `src/move_cue_place.rs` — 移動先の射影を `place_anchored`（`PlaceCause::Script`）へ。
 - `src/move_cue_geometry.rs` — `BaseposResolver`・`CanonDefaultBasepos` を `areka_placement::basepos` からの再輸出に替える（呼び手は変えない）。
+- `src/frame/move_base_wait.rs` — 大きさの着地で、表示層の `applied_ratio` をキャラクターの窓の `ShownShellScale` へ押し込む（値が変わったときだけ書く）。`drain_resnap.rs` の行は増やさない。
 - `src/frame_display_scaling_overlap_test_support.rs`・`src/frame_text_scale_tests.rs` — `MonitorDpiEntry` の欄を足す。
 
 文書:
@@ -300,7 +301,7 @@ stateDiagram-v2
 | 6.8 | はみ出しの判定と遷移の守りを当てない | OsuwariSeat, WindowMove | `ResizePlan.guard` | 座り直し |
 | 6.9 | 前後の順を変えない | OsuwariSeat | 前後の順の書き手を呼ばない | — |
 | 6.10 | 基準のモニタを控える | OsuwariSeat, OsuwariGeometry | `OsuwariSeat.monitor`・`MonitorChoice` | 1 回の計算 |
-| 6.11 | モニタが無くなれば主モニタ | OsuwariGeometry, OsuwariSeat | `MonitorPick::VanishedToPrimary` | 1 回の計算 |
+| 6.11 | モニタが無くなれば主モニタ | OsuwariGeometry, OsuwariSeat | `MonitorKey`・`MonitorPick` | 1 回の計算 |
 | 7.1, 7.2, 7.3 | 動かせる範囲と動かせない向き | OsuwariGeometry, DragFollow | `moved_axis` | 1 回の計算 |
 | 7.4, 7.5, 7.6 | 比率を覚えて使う | OsuwariGeometry, OsuwariSeat | `AxisRatio`・`ratio_axis` | 1 回の計算 |
 | 7.7 | 指定し直しで比率を消す | OsuwariSeat | `begin_osuwari` | 状態 |
@@ -313,7 +314,7 @@ stateDiagram-v2
 | 8.5 | 変わらなければ動かさない | WindowMove | 手順 4 のべき等の書き飛ばし | 座り直し |
 | 8.6 | 間隔で調べ直さない | OsuwariSeat | 変化を受けたときだけ呼ばれる | 座り直し |
 | 8.7 | バルーンが付いて動く | OsuwariSeat, WindowMove | `follow_after_resize` | 座り直し |
-| 9.1 | 記憶に書かない | DragFollow, StickyFollow, PersistSave, ResetPos | 記憶の門 | — |
+| 9.1 | 記憶に書かない | PersistSave | `persist_entries` の 1 か所の門 | — |
 | 9.2 | 前の記憶を残す | PersistSave, ResetPos | 書かない・消さない | — |
 | 9.3 | 次の起動で descript がお座り | Persist, SeatWindows, OsuwariSeat | `project_restore_parts`・`begin_descript_osuwari` | — |
 | 9.4 | 台本のお座りは引き継がない | OsuwariSeat | 部品を保存しない | — |
@@ -341,7 +342,7 @@ stateDiagram-v2
 | Anchor 拡張（`resolver.rs`・`config.rs`） | placement | `Osuwari` の値と網羅の判定 | 2.1, 2.2, 2.5, 9.3 | — | State |
 | ScriptAlignment（`script_alignment.rs`） | placement | 台本の語の読みと当て方 | 1.1〜1.6, 10.1 | OsuwariArgs (P0), OsuwariSeat (P0) | Service |
 | Reseed（`reseed.rs`） | placement | シェルの切り替え | 1.7, 2.3 | OsuwariSeat (P0) | — |
-| 記憶の門（`drag_follow.rs`・`sticky_follow.rs`・`persist_save.rs`・`persist.rs`・`reset_pos.rs`） | placement | お座りの窓を記憶へ書かない・起動の仮の位置 | 7.10, 9.1〜9.5 | OsuwariSeat (P1) | — |
+| 記憶の門（`persist_save.rs` の `persist_entries`）と起動の仮の位置（`persist.rs`・`reset_pos.rs`） | placement | お座りの窓を記憶へ書かない・起動の仮の位置 | 7.10, 9.1〜9.5 | OsuwariSeat (P1) | — |
 | WindowMove（`window_move.rs`） | placement | 大きさの変化の一本道（行を増やさない置き換え） | 6.8, 8.1, 8.2, 8.5, 8.7 | OsuwariSeat (P0) | — |
 | WorkAreaSync（`frame/work_area_sync.rs`） | runtime | 作業領域・モニタの変化の対象の選び方 | 8.3, 11.1, 11.2 | `place_anchored` 経由の `resize_window_to` (P0) | — |
 | MoveCuePlace（`move_cue_place.rs`） | runtime | `\![move]` の移動先の振り分け | 7.4, 7.9 | `place_anchored` (P0) | — |
@@ -447,10 +448,14 @@ pub const SIDE_THICKNESS_PX: i32 = 100;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MonitorId(pub isize); // HMONITOR
 
+/// 基準のモニタの控え。HMONITOR は表示の構成の変化で作り直されることがあるので、矩形と組で持つ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MonitorChoice { Kept(MonitorId), At(PointPx) }
+pub struct MonitorKey { pub id: MonitorId, pub bounds: RectPx }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MonitorPick { Found, VanishedToPrimary, OutsideToPrimary }
+pub enum MonitorChoice { Kept { key: MonitorKey, center: PointPx }, At(PointPx) }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MonitorPick { SameHandle, SameBounds, ContainsCenter, PointInside, Primary }
 
 /// 動かせる範囲の中の比率（offset ÷ range・0 ≤ offset ≤ range・range > 0）。小数を使わず整数の組で持つ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -481,7 +486,7 @@ pub struct SeatInput<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SeatOutcome {
     pub position: PointPx,
-    pub monitor: MonitorId,
+    pub monitor: MonitorKey,
     pub pick: MonitorPick,
     pub target: RectPx,              // 座った相手の矩形（記録用）
     pub ratio: AxisRatios,           // 計算の後の比率（覚え直した分を含む）
@@ -501,7 +506,7 @@ pub fn ratio_axis(lo: i32, hi: i32, len: i32, ratio: AxisRatio) -> i32;
 pub fn ratio_of(pos: i32, lo: i32, hi: i32, len: i32) -> Option<AxisRatio>; // 範囲 ≤ 0 は None（要件 7.8）
 pub fn seat_position(input: &SeatInput<'_>, cause: SeatCause) -> Result<SeatOutcome, SeatRefusal>;
 ```
-- 基準のモニタ（要件 6.10・6.11）: `Kept(id)` は同じ HMONITOR の枠。無ければ主モニタ（`VanishedToPrimary`）。`At(点)` は点を含むモニタ（半開区間・`monitor_containing` と同じ規則）。どれにも入らなければ主モニタ（`OutsideToPrimary`）。主モニタの印が無い列は最初の枠。列が空なら `NoMonitor`。
+- 基準のモニタ（要件 6.10・6.11）: `Kept { key, center }` は、同じ HMONITOR の枠（`SameHandle`）→ 無ければ `key.bounds` と同じ矩形の枠（`SameBounds`・HMONITOR が作り直された場合）→ 無ければ窓の今の中心 `center` が入る枠（`ContainsCenter`）→ どれにも入らなければ主モニタ（`Primary`）の順で選ぶ。`At(点)` は点を含むモニタ（`PointInside`・半開区間・`monitor_containing` と同じ規則）、無ければ主モニタ（`Primary`）。主モニタの印が無い列は最初の枠。列が空なら `NoMonitor`。`SameHandle`・`SameBounds`・`PointInside` 以外で選んだときは、呼び手が `osuwari_monitor_replaced` に段の名前を載せて残す。
 - 基準の矩形（要件 6.1・6.2・6.4・6.5）: `WorkArea` は作業領域、`Desktop` はモニタの全体。`side_rect` は `Center` で基準そのもの、`Bottom` で `{left, bottom, right, bottom + 100}`、`Top` で `{left, top − 100, right, top}`、`Left` で `{left − 100, top, left, bottom}`、`Right` で `{right, top, right + 100, bottom}`。
 - 位置の式（要件 5.1）: 軸ごとに `相手の点 − 窓の点 + ずれ`。窓の点は `Left`/`Top`＝0・`Right`＝幅・`Bottom`＝高さ・`Center`＝半分・`Base`＝`points.base`・`Osuwari`＝`points.osuwari`。相手の点は `resolved_target_origin` の側。
 - 比率（要件 7.4〜7.6・7.8）: `Resit` は比率のある向きを `ratio_axis`、無い向きを `default_position` にする。`Moved` は動かせる向き（`xmove`・`ymove`）を `moved_axis`、動かせない向きを座る位置にする（要件 7.3・7.9）。`remember` が真で、結果が `last_placed` と違えば、動かせる向きすべての比率を `ratio_of` で覚え直す。
@@ -536,10 +541,10 @@ pub struct CanonDefaultBasepos;
 **Responsibilities & Constraints**
 - 部品 `OsuwariSeat` の書き手はこのファイルだけ。不変条件: 窓の `Anchored.0 == Anchor::Osuwari` のとき、かつそのときだけ `OsuwariSeat` が付く。崩れていたら `warn!` を残して何もしない（log-first）。
 - お座りを始める・止める・座り直すときに `Anchored`・`AnchorSource`・`OsuwariSeat` を同じ呼び出しで書き、`sync_drag_writer` で書き手（areka が書く）をそろえる。
-- 計算に渡す拡大率 k は、窓の DPI（wintf の `DPI`・まだ無ければ基準のモニタの DPI）・席の表示倍率（`seat_display_scaling(..).zooms(scope).shell`）・シェルの作者基準 DPI（席の `DefaultPlacementBasis.source.shell_author_dpi()`）から `scope_scaling(..).shell` で求める（要件 13.3。仮定 → OPEN QUESTION 1）。
+- 計算に渡す拡大率 k は、窓の部品 `ShownShellScale(ScaleRatio)` から読む（要件 13.3）。`ShownShellScale` は、表示層が実際に絵に掛けた k（`applied_ratio`）を、`areka-runtime` が大きさの着地（`frame/move_base_wait.rs` の `Landed` の組み立て）のときに押し込む。`\![move]` と同じ真実源で、「k はこの 1 か所からだけ取り、モニタの DPI から計算し直さない」（`drain_resnap.rs` の決まり）に従う。押し込みで k が変わった窓は、同じ着地の `resize_window_to` の中で座り直す。部品がまだ無い窓（起動の座り方で、まだ一度も着地していない窓）だけは、窓の DPI・席の表示倍率・シェルの作者基準 DPI から `scope_scaling(..).shell` で導いた k を仮に使う。
 - 合わせる点は `CanonDefaultBasepos` の基準位置と、それと同じお座りの点（要件 5.3・5.4）。
 - 前後の順の書き手（`zorder_*`）を呼ばない（要件 6.9）。
-- 記録（`event` の語）: `osuwari_started`（info・出どころ script／descript・オプションの要約）・`osuwari_option_ignored`（warn・オプション名と書かれた値・要件 2.4・3.6・4.7）・`osuwari_no_target_search`（info・`--target=` が `active`・`@`・`#` のとき、始めるたびに 1 行・要件 6.7）・`osuwari_stopped`（info）・`osuwari_monitor_replaced`（warn・控えたモニタが無いか点がどのモニタにも無く主モニタに替えた・要件 6.11）・`osuwari_sticky_child`（info・組の子に当てなかった・要件 10.1）・`osuwari_refused`（warn・モニタが 0 台か大きさが不明で座らなかった）。
+- 記録（`event` の語）: `osuwari_started`（info・出どころ script／descript・オプションの要約）・`osuwari_option_ignored`（warn・オプション名と書かれた値・要件 2.4・3.6・4.7）・`osuwari_no_target_search`（info・`--target=` が `active`・`@`・`#` のとき、始めるたびに 1 行・要件 6.7）・`osuwari_stopped`（info）・`osuwari_monitor_replaced`（warn・控えたモニタが HMONITOR でも矩形でも見つからず、窓の中心のモニタか主モニタに替えた・選んだ段を載せる・要件 6.11）・`osuwari_sticky_child`（info・組の子に当てなかった・要件 10.1）・`osuwari_refused`（warn・モニタが 0 台か大きさが不明で座らなかった）。
 
 **Dependencies**
 - Inbound: `resize_window_to`・`policy_mapped_position`・`apply_move_directive`・`move_shift`・`apply_script_alignment`・`replace_anchor`・`reset_window_positions`・`seed_seat_windows_state`・`scope_add` (P0)
@@ -549,10 +554,14 @@ pub struct CanonDefaultBasepos;
 
 ##### Service Interface
 ```rust
+/// 表示層が実際に絵に掛けた k。areka-runtime が大きさの着地で押し込む（お座りのずれの換算に使う）。
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShownShellScale(pub ScaleRatio);
+
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct OsuwariSeat {
     pub spec: OsuwariSpec,
-    pub monitor: Option<MonitorId>,   // 未決（起動の直後）は None
+    pub monitor: Option<MonitorKey>,  // 未決（起動の直後）は None
     pub ratio: AxisRatios,
     pub last_placed: Option<PointPx>,
     pub child_noted: bool,            // 組の子の記録を 1 回にする
@@ -590,7 +599,7 @@ pub fn is_sticky_child(world: &World, seat: GhostSeatId, scope: u32) -> bool;
 - `plan_resize_position`: `place_anchored(.., PlaceCause::Resit)` の後、`GuardPolicy::Apply` のときだけ `apply_visibility_guard` と `clamp_grown_free_default` を当てる。`resize_window_to` の 2 文をこの 1 文に置き換える。
 - `follow_after_resize`: `follow_balloon(.., BalloonFollowTrigger::Placement(route))` を呼び、窓がお座りで組の親なら `follow_sticky_move(seat, scope, to − from)` を呼ぶ（要件 10.2。対応表 §8 の 146 行目の例外）。
 - `begin_osuwari`: 組の子なら当てずに `osuwari_sticky_child` を残して偽（要件 10.1）。それ以外は読めなかった項目を 1 件ずつ記録し、`OsuwariSeat` を新しく作って置き換える（前の比率を引き継がない・要件 1.6・7.7）。基準のモニタは窓の今の矩形の中心が入るモニタ（要件 6.10）。`--target=` が `fix` 以外なら `osuwari_no_target_search` を残す（要件 6.7）。最後に `resize_window_to(今の大きさ, MoveCue)` で座らせる。窓の大きさが読めないか、ドラッグ中なら、向きだけ変えて座らせるのは後に回す（今の `apply_script_alignment` と同じ流儀）。
-- `begin_descript_osuwari`（要件 2.3・9.3・9.5）: 席の `DefaultPlacementBasis` から各スコープの `Alignment::Osuwari` を `parse_descript_osuwari` で読み、読めなかった項目を記録し、`Anchored` が `Osuwari` の窓に `OsuwariSeat` を付ける。窓がまだ作られていない（`WindowHandle` が無い）ときは、座る位置を `WindowPos` に直に書き、バルーンの `WindowPos` を `座る位置 + BalloonFollow.offset` にする（作る前の初期値。仮定 → OPEN QUESTION 3）。窓が作られていれば `resize_window_to` で書く。基準のモニタは、窓の今の位置（記憶の立ち位置か、resolver の仮の位置＝主モニタ）の中心が入るモニタ。
+- `begin_descript_osuwari`（要件 2.3・9.3・9.5）: 席の `DefaultPlacementBasis` から各スコープの `Alignment::Osuwari` を `parse_descript_osuwari` で読み、読めなかった項目を記録し、`Anchored` が `Osuwari` の窓に `OsuwariSeat` を付ける。窓がまだ作られていない（`WindowHandle` が無い）ときは、座る位置を `WindowPos` に直に書き、バルーンの `WindowPos` を `座る位置 + BalloonFollow.offset` にする（作る前の初期値。`ghost_session.rs` の閉包が `spawn_ghost_windows` の直後に同じ閉包の中で呼ぶので、表示の前に位置が決まる）。窓が作られていれば `resize_window_to` で書く。基準のモニタは、窓の今の位置（記憶の立ち位置か、resolver の仮の位置＝主モニタ）の中心が入るモニタ。
 - `end_osuwari`: `OsuwariSeat` を外し、`Anchored`・`AnchorSource` を書き換える。
 
 ##### State Management
@@ -601,7 +610,7 @@ pub fn is_sticky_child(world: &World, seat: GhostSeatId, scope: u32) -> bool;
 **Implementation Notes**
 - Integration: `window_move.rs` は 920 行なので、置き換えは行を増やさない形で行う（2 文を 1 文に、`follow_balloon` の 7 行を 1 文に）。
 - Validation: `follow_osuwari_seat_tests.rs` で、振り分け・不変条件の崩れ・組の子・記録の語を固定する。
-- Risks: 起動の座り方で `WindowPos` を直に書く道が新しい（OPEN QUESTION 3）。
+- Risks: 起動の座り方で `WindowPos` を直に書く道が新しい。表示の前に書けることは検証で確かめた（`design-validation.md`）。
 
 #### Anchor 拡張（`resolver.rs`・`config.rs`・網羅の判定）
 
@@ -623,9 +632,9 @@ pub fn is_sticky_child(world: &World, seat: GhostSeatId, scope: u32) -> bool;
 | `resolve_placement_in` の X・Y | `resolver.rs` | 主モニタの作業領域の左上（仮の位置。座る位置は起動の座り方が決める） |
 | `boot_default_decision` | `chain_finalize.rs` | `Keep(KeepReason::Osuwari)` |
 | `project_anchor` | `follow/anchor.rs` | `raw`（呼び手は `place_anchored` を通す） |
-| `partner_target` | `follow/sticky_follow.rs` | 両軸の量（`Free` と同じ・OPEN QUESTION 4） |
+| `partner_target` | `follow/sticky_follow.rs` | お座りの動かせる向き（`--xmove`・`--ymove`）の量だけ。動かせない向きは捨てる（正典の sticky-window「位置に制限がある場合はその制限が優先」） |
 | `clamp_grown_free_default` | `follow/work_area_clamp.rs` | 寄せない |
-| `char_pos_to_origin_x`・`char_pos_from_origin_x` | `persist.rs` | 左上のまま（記憶の門で書かれないので届かない） |
+| `char_pos_to_origin_x`・`char_pos_from_origin_x` | `persist.rs` | 左上のまま（束は作られても `persist_entries` の門で落ちる） |
 | `project_restore_parts` | `persist.rs` | 記憶の位置を寄せずに返す（仮の位置・寄せた数に入れない） |
 | `resnap_for_work_area_change` | `frame/work_area_sync.rs` | いつも対象 |
 | ドラッグの終わりの記憶 | `follow/drag_follow.rs` | 書かない |
@@ -634,7 +643,7 @@ pub fn is_sticky_child(world: &World, seat: GhostSeatId, scope: u32) -> bool;
 
 - **ScriptAlignment**（1.1〜1.6, 10.1）: `AlignmentWord::Osuwari { spec, notes }`。`apply_script_alignment` の網羅の `match word`: `Osuwari` は `begin_osuwari(by_script = true)`、`Anchor(a)` と `Unknown` は今の窓がお座りなら `end_osuwari` の後に今までどおり、`Default` は descript が `Osuwari` なら `descript_osuwari_spec` で `begin_osuwari(by_script = false)`、そうでなければ `end_osuwari`。行が増えるので、お座りのテストは `script_alignment_osuwari_tests.rs` に置く。
 - **Reseed**（1.7, 2.3）: `replace_anchor` は、今の窓が台本のお座り（`Anchored == Osuwari` かつ `by_script`）なら止めて新しい descript に従う。台本の `top`・`bottom`・`left`・`right`・`free` は今までどおり残す。新しい descript が `Osuwari` なら `parse_descript_osuwari` の結果で `begin_osuwari(by_script = false)`（読めない項目はこのとき記録する）。
-- **記憶の門**（9.1〜9.5, 7.10）: `on_char_drag_end` はドラッグした窓が（ドラッグの始めの向き `drag_anchor` でなく、ドラッグの終わりの今の `Anchored` で見て）`Osuwari` なら自分の束を作らず、組の相手の束だけを書く。`finish_char_drag` はお座りの相手を束から外し、ドラッグの終わりに `resit_osuwari(.., clear_ratio = false, ..)` で座り直させる（子は 10.2 で付いて動く）。`persist_unremembered_char_positions` はお座りのスコープを飛ばす。`reset_window_positions` はお座りの窓を並べ直しの位置へ書かず、`resit_osuwari(.., clear_ratio = true, ..)`（要件 7.10）にし、記憶にも書かない。どれも記憶を消さない（要件 9.2）。
+- **記憶の門**（9.1〜9.5, 7.10）: 門は `persist_entries` の 1 か所だけに置き、書き込みの時点の `Anchored`（ドラッグの始めの向き `drag_anchor` でなく今の向き）が `Osuwari` の窓の位置の鍵を落とす。呼び手（`on_char_drag_end`・`finish_char_drag`・`persist_unremembered_char_positions`・`scope_add.rs`・`reset_window_positions`）は今までどおり束を渡すだけで、個別の門を持たない。書く道が増えても、お座りの窓の位置は記憶に入らない。`reset_window_positions` はお座りの窓を並べ直しの位置へ書かず、`resit_osuwari(.., clear_ratio = true, ..)`（要件 7.10）にする。門は鍵を落とすだけで、前の記憶を消さない（要件 9.2）。
 - **起動**（9.3, 9.5）: 記憶の合流（`project_restore_parts`）はお座りのスコープで記憶の位置を寄せずに残し、`begin_descript_osuwari` がその位置のモニタを基準のモニタにして座らせる。記憶が無ければ resolver の仮の位置（主モニタ）から選ぶ。台本のお座りは部品ごと保存しないので次の起動へ残らない（要件 9.4）。
 - **MonitorDpiEntry**（6.10, 6.11）: `handle`・`is_primary` を足し、`MonitorDpiTable::from_monitors` が `Monitor` から写す。`same_monitors` の比べる成分にも入れる（同じ値でモニタが入れ替わった構成の変化も見落とさない）。
 
@@ -645,7 +654,7 @@ pub fn is_sticky_child(world: &World, seat: GhostSeatId, scope: u32) -> bool;
 
 ### Docs
 
-- `doc/COMPAT_ARCHITECTURE.md` §8 に、要件 12.1 の 9 つの決めを 1 行ずつ足す（`--target=` の 3 形を相手なしにする・足元の中央・オプション名の大小文字と重複・ずれと厚さの単位・基準のモニタを控える・組の親・遷移の守りを当てない・変化を受けて座り直す・読めないオプション）。144 行目から `osuwari` を外し、146 行目に「お座りの親が座る・座り直すときは子も連れ動く」の例外を足す。あわせて、この設計で決めた次の行も足す: 面の `move` のずれはお座りの窓では比率を覚えない（OPEN QUESTION 5）・子のドラッグで連れ動いた親はドラッグの終わりに座り直す（OPEN QUESTION 4）。
+- `doc/COMPAT_ARCHITECTURE.md` §8 に、要件 12.1 の 9 つの決めを 1 行ずつ足す（`--target=` の 3 形を相手なしにする・足元の中央・オプション名の大小文字と重複・ずれと厚さの単位・基準のモニタを控える・組の親・遷移の守りを当てない・変化を受けて座り直す・読めないオプション）。144 行目から `osuwari` を外し、146 行目に「お座りの親が座る・座り直すときは子も連れ動く」の例外を足す。あわせて、この設計で決めた次の行も足す: ずれの拡大率 k は `\![move]` と同じく表示層が実際に掛けた k・基準のモニタの見分けの順（HMONITOR → 矩形 → 窓の中心 → 主モニタ）・面の `move` のずれはお座りの窓では比率を覚えない・子のドラッグでお座りの親は動かせる向きにだけ付いて動き比率を覚える・`\![execute,resetwindowpos]` も比率を消す・値を持たないオプションの真偽の綴り・descript で組の子にお座りが書かれたとき。
 - `assets.toml` の 8 行を `implemented`・持ち主 `window-snap` にし、作業領域が変わったときの説明を 4 つの辺へ沿わせ直す形に改める。
 - `sakura-script.toml` の 2 行の説明に「`osuwari` のうち基準の矩形に座る分を受ける」を足す。新しい行は足さない。
 
@@ -686,7 +695,7 @@ pub fn monitor_frames(snapshot: &MonitorSnapshot, table: &MonitorDpiTable) -> Ve
 
 - 読めないオプション・原点の書き方: その項目だけを捨てて既定の値で続け、`osuwari_option_ignored` を項目ごとに 1 行残す（要件 2.4・3.6・4.7）。descript の値の記録は、descript を当てるとき（起動・後から足した窓・シェルの切り替え）だけ出し、`default` と並べ直しで読み直すときは出さない。
 - モニタが 0 台・窓の大きさが不明: 座らず、窓を今の位置に留めて `osuwari_refused` を残す。
-- 控えたモニタが無い・点がどのモニタにも無い: 主モニタに替え、`osuwari_monitor_replaced` を残す。
+- 控えたモニタが HMONITOR でも矩形でも見つからない・点がどのモニタにも無い: 窓の中心が入るモニタか主モニタに替え、`osuwari_monitor_replaced` に選んだ段（`ContainsCenter`・`Primary`）を載せて残す。
 - 不変条件の崩れ（`Anchored` が `Osuwari` なのに `OsuwariSeat` が無い）: `warn!` を残して `raw` を返す。
 - 組の子: 当てずに記録する（台本は指定のたびに 1 行、descript は窓ごとに 1 回）。
 
@@ -722,21 +731,23 @@ pub fn monitor_frames(snapshot: &MonitorSnapshot, table: &MonitorDpiTable) -> Ve
 - 定常のフレームで新しい処理は走らない。お座りの計算は、大きさ・作業領域・吸着・ドラッグ・`\![move]` の変化を受けた呼び出しの中だけで走る（要件 8.6）。
 - 作業領域の変化のたびにお座りの窓をすべて求め直すが、モニタの構成が変わるフレームはまれで、書き込みはべき等の書き飛ばしで止まる。
 
-## Open Questions / Risks
+## Decisions / Risks
 
-設計の討議で決める事項。どれも下の仮定で設計を書いた。
+設計の討議（2026-12-18）で、次のとおり決めた。
 
-1. **`--x=`／`--y=` に掛ける拡大率 k の出どころ**。仮定: 窓の DPI・席の表示倍率・シェルの作者基準 DPI から `scope_scaling(..).shell` で求める（`reseed.rs`・`scope_add.rs` と同じ関数）。`\![move]` は表示層の `applied_ratio`（実際に絵に掛かった k）を使うので、倍率の適用に失敗したときだけ 2 つが食い違う。代わりの案は、`areka-runtime` が k を `OsuwariSeat` へ書き込む形（触るファイルが `drain_resnap.rs`・`rescale.rs` に広がる）。
-2. **モニタの同一性を HMONITOR で持つこと**。仮定: wintf が同一性に使う `Monitor.handle` を `MonitorDpiEntry` に載せる。解像度の変更で Windows が HMONITOR を作り直すと、控えたモニタが無いとみなされ主モニタに替わる（記録は残る）。
-3. **起動の座り方で、作る前の窓の `WindowPos` を直に書くこと**。仮定: `seed_seat_windows_state` の最後で、まだ作られていない窓の `WindowPos`（キャラクターとバルーン）を座る位置へ書き換える。spawn の初期値と同じ扱いで、表示の前に位置が決まる。`ghost_session.rs`（同じウェーブの ⑤ が触る）を触らずに済む道がこれしか無い。
-4. **組の子をドラッグしたときのお座りの親**。仮定: ドラッグの間は親も子と同じ量だけ動き（`partner_target` の `Osuwari` の腕は `Free` と同じ）、ドラッグの終わりに親が座り直し、子は 10.2 で付いて動く。親の比率は覚え直さない。正典は書いていない。
-5. **面の `move` のずれ（SERIKO のパターン）がお座りの窓を動かすとき**。仮定: 動かせない向きは座る位置へ戻し、動かせる向きは範囲へ収めるが、比率は覚えない（要件 7.4 はドラッグと `\![move]` だけを挙げる）。
-6. **比率を覚え直す条件**。仮定: ドラッグか `\![move]` で書いた位置が前回座った位置と 1 軸でも違えば、動かせる向きすべての比率を覚え直す（正典の「前回の配置結果から動かされていれば」を窓の全体で読む）。
-7. **`\![execute,resetwindowpos]` も比率を消すこと**。仮定: メニューの「シェル位置初期化」と同じ関数を通るので、台本の並べ直しでも比率を消して座り直す（要件 7.10 はメニューだけを挙げる）。
-8. **値を持たないオプションの真偽の綴り**。仮定: `true`・`false`・`1`・`0`（大小文字を問わない）を受け、ほかは読めない値として記録する。正典は `--xmove=false` の例だけを書く。
-9. **descript で組の子にお座りが書かれたとき**。仮定: `OsuwariSeat` は付けるが、子である間は座らず（親に付いて動く）、窓ごとに 1 回だけ記録する。組の帳簿は窓を作った後に据わるので、始める時点では子と分からないことがあるため。
+1. **`--x=`／`--y=` に掛ける拡大率 k**: 表示層が実際に絵に掛けた k（`applied_ratio`）を `areka-runtime` が窓の部品 `ShownShellScale` へ押し込み、お座りはそれを読む（`\![move]` と同じ真実源）。一度も着地していない窓だけ、`scope_scaling(..).shell` で導いた k を仮に使う。
+2. **基準のモニタの見分け**: 控えは HMONITOR と矩形の組（`MonitorKey`）。同じ HMONITOR → 同じ矩形 → 窓の中心が入るモニタ → 主モニタの順で選び、後ろの 2 段で選んだときは記録に段を載せる。
+3. **記憶の門**: `persist_entries` の 1 か所に置き、`Osuwari` の窓の位置の鍵を落とす。呼び手ごとの門は持たない。
+4. **起動の座り方**: `seed_seat_windows_state` の最後で、まだ作られていない窓の `WindowPos`（キャラクターとバルーン）を座る位置へ書き換える。
+5. **組の子をドラッグしたときのお座りの親**: 動かせる向き（`--xmove`・`--ymove`）にだけ範囲の中で付いて動き、動いた分の比率を覚える。動かせない向きは座る位置に留まる（正典の sticky-window「位置に制限がある場合はその制限が優先され、自由に動かせるものだけが追従」）。
+6. **面の `move` のずれ（SERIKO のパターン）**: 動かせない向きは座る位置へ戻し、動かせる向きは範囲へ収める。比率は覚えない。
+7. **比率を覚え直す条件**: ドラッグか `\![move]` で書いた位置が前回座った位置と 1 軸でも違えば、動かせる向きすべての比率を覚え直す。
+8. **`\![execute,resetwindowpos]`**: メニューの「シェル位置初期化」と同じく比率を消して座り直す。
+9. **値を持たないオプションの真偽の綴り**: `true`・`false`・`1`・`0`（大小文字を問わない）を受け、ほかは読めない値として記録する。
+10. **descript で組の子にお座りが書かれたとき**: `OsuwariSeat` は付けるが、子である間は座らず、窓ごとに 1 回だけ記録する。
 
 リスク:
 - `Anchor` の網羅の `match` への書き直しは、今の振る舞いを変えない書き直しを含む。今の判定のテストがそのまま緑であることで確かめる。
 - `MonitorDpiEntry` の欄の追加でテストの組み立て 5 ファイルが変わる。
+- `ShownShellScale` の押し込みが着地より前の座り直しに間に合わない窓（起動の座り方）は導いた k を使うので、倍率の適用に失敗した表情でだけ、初めての着地で 1 度座り直す。
 - `window_move.rs` は置き換えの後も 920 行以下であることを番人のテストで確かめる。
