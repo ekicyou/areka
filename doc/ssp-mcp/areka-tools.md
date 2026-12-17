@@ -362,6 +362,9 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 | エイリアスの表を書けた | false | `OK:written to the app layer; aliases take effect from the next start` |
 | エイリアスの表の行を断った | true | `NG:alias rows refused: <行> (<理由>); …` |
 | エイリアスの表は環境変数が置き換えている | true | `NG:the alias table is overridden by <変数名>; nothing was written` |
+| 表示倍率の値の誤り | true | `NG:areka.scaling.shell must be an integer from 25 to 400 (digits only, without sign, spaces, leading zeros or %); nothing was written` |
+| 連携の値の誤り | true | `NG:areka.scaling.balloonsync must be true or false (lower case); nothing was written` |
+| 表示倍率の 2 つの名前をほかの層へ書いた | true | `NG:this property can be written only to the ghost layer; nothing was written` |
 | 書けなかった | true | `NG:failed to write the property` |
 | 控えた | true | `NG:areka is running read-only; nothing was written` |
 | 実行系が無い | true | `NG:Property system is not available` |
@@ -375,6 +378,7 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 
 - **書けた**: 値が次の起動で残るかどうかは添えない（それは鍵の表の住み場所が決める）。
 - **断った**: 何も書かない。断った名前と問い手（宛先のゴーストの `shiori` のフォルダ）の分かる warn の記録が、値の置き場の側に全体でちょうど 1 件残る。MCP の側では重ねて記録しない。理由が引けない（値の置き場は断ったのに、鍵の表を引き直すと書ける名前になっている食い違い）ときだけ、MCP の側が error の記録を 1 件残す（`event = "mcp_set_property_reason_missing"`）。
+- **表示倍率の 2 つの名前**（`areka.scaling.shell`・`areka.scaling.balloonsync`）: `ghost` の層へだけ書ける。層と値を書く前に確かめ、合わなければ何も書かずに断り、warn の記録を 1 件残す（`event = "mcp_set_property_scaling_refused"`・欄 `ghost`・`property_name`・`layer`・`value`）。書けた・書けなかった・控えたの答えはほかの名前と同じ。
 - **書けなかった**: 値の置き場の側が理由つきの記録（error か warn）を 1 件残すので、MCP の側では記録しない。
 - **控えた**: areka が読み取りだけで走っているので書かなかった。値の置き場の側は debug の記録しか残さないので、MCP の側が warn の記録を 1 件残す（`event = "mcp_set_property_withheld"`・欄 `ghost`・`property_name`・`layer`）。
 - **実行系が無い**: 宛先のゴーストに値の実行系が無い。warn の記録を 1 件残し、何も書かない。
@@ -394,7 +398,7 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 
 ### 書ける名前と覚える名前
 
-どの名前を名前で書いてよいか、書いた値をどこに住まわせ次の起動まで覚えるかは、値の置き場の鍵の表が決める。今の表で名前で書けるのは揮発の住み場所の自由な名前だけで、名前で書けて次の起動でも残る（覚える値のファイルに住む）名前は無い。そういう名前を作るのは、その名前を持つ側が鍵の表の行を変える仕事になる。
+どの名前を名前で書いてよいか、書いた値をどこに住まわせ次の起動まで覚えるかは、値の置き場の鍵の表が決める。今の表で名前で書けるのは揮発の住み場所の自由な名前と、表示倍率の 2 つの名前だけ。表示倍率の 2 つの名前は覚える値のファイルに住み、次の起動でも残る。そういう名前を作るのは、その名前を持つ側が鍵の表の行を変える仕事になる。
 
 ### 途中で起きること
 
