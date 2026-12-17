@@ -4,7 +4,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::Receiver;
 
 use areka_emo_present::{
-    DEFAULT_AUTHOR_DPI, DisplayZoom, ScalePolicy, ScaleRatio, TargetId, derive_scale,
+    AppliedScale, DEFAULT_AUTHOR_DPI, DisplayZoom, ScaleChange, ScalePolicy, ScaleRatio, TargetId,
+    derive_scale,
 };
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
@@ -40,6 +41,8 @@ pub struct FakeZoomPresenter {
     pub redraws: Vec<TargetId>,
     /// 大きさだけを出した見えていない target（順のまま）。
     pub hidden_resizes: Vec<TargetId>,
+    /// 描き直しで表示層が積む倍率の記録（イベントの元・順のまま）。
+    pub scale_changes: Vec<ScaleChange>,
 }
 
 impl FakeZoomPresenter {
@@ -106,6 +109,18 @@ impl ScaleReportSource for FakeZoomPresenter {
         if t.applied == scale || !t.visible || fail {
             return None;
         }
+        let dpi_x = world.get::<DPI>(t.window).map(|d| d.dpi_x);
+        self.scale_changes.push(ScaleChange {
+            target,
+            before: Some(AppliedScale {
+                ratio: t.applied,
+                dpi_x,
+            }),
+            after: AppliedScale {
+                ratio: scale,
+                dpi_x,
+            },
+        });
         t.applied = scale;
         self.redraws.push(target);
         let size = scale.scaled_extent(t.native.0, t.native.1);

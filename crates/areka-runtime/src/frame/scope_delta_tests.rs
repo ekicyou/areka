@@ -424,3 +424,19 @@ fn scope_one_of_a_ghost_with_kero_name_stays_across_shells() {
         assert!(rig.requested().is_empty());
     }
 }
+
+#[test]
+fn a_shell_switch_puts_the_new_shells_forced_balloon_sync_on_the_seat_keeping_the_remembered_sync()
+{
+    use areka_placement::display_scaling::seat_display_scaling;
+    let mut rig = Rig::new();
+    let remembered = seat_display_scaling(&rig.world, SEAT).balloon_sync;
+    rig.switch_shell(&[], &[("sakura.balloon.syncscale", "true")], &[0, 1]);
+    let scaling = seat_display_scaling(&rig.world, SEAT);
+    assert!(scaling.forced.is_synced(0));
+    assert!(!scaling.forced.is_synced(1));
+    assert_eq!(scaling.balloon_sync, remembered);
+
+    rig.switch_shell(&[], &[], &[0, 1]);
+    assert!(!seat_display_scaling(&rig.world, SEAT).forced.is_synced(0));
+}

@@ -12,6 +12,7 @@ use wintf::ecs::world::TickWaker;
 use areka_emo_present::{
     DEFAULT_AUTHOR_DPI, DisplayZoom, EmoPresenter, ScalePolicy, TargetId, derive_scale,
 };
+use areka_placement::descript_window_keys::BalloonSyncScale;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::display_scaling::{DisplayScaling, seat_display_scaling};
 use areka_placement::dpi_sync::DpiSyncHold;
@@ -139,6 +140,36 @@ pub(super) fn display_scaling_phase_with<S: ZoomSource>(
     );
     rescale_unsettled(world, seat, &changed, &before, &after);
     reseed_for_scaling(world, seat, &reseed, &keyword_pending);
+}
+
+/// シェルの差し替えの後、連動の強制を読み直し、差し替えていないバルーンの倍率を合わせる。
+///
+/// 差し替えたシェルの表示倍率は変わらないので、そろえるのはバルーンだけになる。覚えている連携の値は書かない。
+pub(super) fn relink_after_shell_switch<S: ZoomSource>(
+    source: &mut S,
+    seat: GhostSeatId,
+    world: &mut World,
+    forced: BalloonSyncScale,
+) {
+    let before = seat_display_scaling(world, seat);
+    if before.forced == forced {
+        return;
+    }
+    let after = DisplayScaling {
+        forced,
+        ..before.clone()
+    };
+    put_seat_state(world, seat, after.clone());
+    let windows = pass_zooms_and_pick_changed(source, world, seat, &before, &after);
+    // 台本のバルーンの付け直しは、続く descript の段の解き直しに任せる。
+    rescale_windows(
+        &mut VisibleOrHidden(source),
+        seat,
+        world,
+        &windows,
+        PlacementRoute::DisplayScaleChange,
+        false,
+    );
 }
 
 /// 着地の前の台本のバルーンの仮の標準を、キャラクターの窓と同じ比で直す。

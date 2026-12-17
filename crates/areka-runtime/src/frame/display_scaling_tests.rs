@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, channel};
 
 use areka_emo_present::{DisplayZoom, ScaleRatio, TargetId};
+use areka_placement::descript_window_keys::{BalloonSyncScale, read_balloon_syncscale};
 use areka_placement::display_scaling::DisplayScaling;
 use areka_placement::dpi_sync::DpiSyncHold;
 use areka_placement::seat::GhostSeatId;
@@ -10,11 +12,12 @@ use bevy_ecs::entity::Entity;
 use wintf::ecs::SizeI;
 
 use super::super::display_scaling_test_support::FakeZoomPresenter;
+use super::super::scale_notice::plan_scale_notices;
 use super::super::shared_test_support::wiring;
 use super::super::test_support::{FakeReports, FrameHarness, capture_logs, size_of};
 use super::super::transition_test_support::settle_at;
 use super::super::{balloon_target, shell_target};
-use super::run_display_scaling_phase;
+use super::{relink_after_shell_switch, run_display_scaling_phase};
 use crate::scaling_write::{ScalingChange, notify_if_written};
 
 fn zoom(percent: u16) -> DisplayZoom {
@@ -274,4 +277,94 @@ fn before_attach_the_notice_stays_in_the_receiver() {
 
     assert_eq!(seat_scaling(&harness).shell, DisplayZoom::FULL);
     assert_eq!(wiring.scaling_notices().count(), 1);
+}
+
+fn forced_on_scope_zero() -> BalloonSyncScale {
+    let shell_kv = BTreeMap::from([("sakura.balloon.syncscale".to_owned(), "true".to_owned())]);
+    read_balloon_syncscale(&BTreeMap::new(), &shell_kv)
+}
+
+fn scale_events(fake: &FakeZoomPresenter) -> Vec<(&'static str, u32)> {
+    plan_scale_notices(&fake.scale_changes)
+        .events
+        .into_iter()
+        .map(|event| (event.id, event.scope))
+        .collect()
+}
+
+#[test]
+fn a_shell_switch_that_brings_a_forced_sync_scales_only_that_balloon_and_raises_one_balloon_event()
+{
+    let before = DisplayScaling {
+        shell: zoom(150),
+        balloon_sync: false,
+        ..DisplayScaling::default()
+    };
+    let (mut harness, mut fake) = settled_with(before.clone());
+    let forced = forced_on_scope_zero();
+
+    harness.advance_frame();
+    relink_after_shell_switch(
+        &mut fake,
+        GhostSeatId::FIRST,
+        &mut harness.world,
+        forced.clone(),
+    );
+
+    assert_eq!(fake.target(balloon_target(0)).zoom, zoom(150));
+    assert_eq!(fake.target(balloon_target(1)).zoom, DisplayZoom::FULL);
+    assert_eq!(
+        size_of(&harness.world, harness.balloon_window(0)),
+        Some(expected_size(&fake, balloon_target(0), ratio(3, 2)))
+    );
+    assert_eq!(
+        fake.redraws,
+        vec![balloon_target(0)],
+        "差し替えたシェルは描き直さない"
+    );
+    assert_eq!(scale_events(&fake), vec![("OnBalloonScaling", 0)]);
+    assert_eq!(
+        seat_scaling(&harness),
+        DisplayScaling { forced, ..before },
+        "覚えている連携の値（切）は変えない"
+    );
+}
+
+#[test]
+fn a_shell_switch_that_drops_the_forced_sync_returns_that_balloon_to_full_size_once() {
+    let before = DisplayScaling {
+        shell: zoom(150),
+        balloon_sync: false,
+        forced: forced_on_scope_zero(),
+    };
+    let (mut harness, mut fake) = settled_with(before.clone());
+
+    harness.advance_frame();
+    relink_after_shell_switch(
+        &mut fake,
+        GhostSeatId::FIRST,
+        &mut harness.world,
+        BalloonSyncScale::default(),
+    );
+    relink_after_shell_switch(
+        &mut fake,
+        GhostSeatId::FIRST,
+        &mut harness.world,
+        BalloonSyncScale::default(),
+    );
+
+    assert_eq!(fake.target(balloon_target(0)).zoom, DisplayZoom::FULL);
+    assert_eq!(
+        fake.redraws,
+        vec![balloon_target(0)],
+        "同じ強制の差し替えでは描き直さない"
+    );
+    assert_eq!(scale_events(&fake), vec![("OnBalloonScaling", 0)]);
+    assert_eq!(
+        seat_scaling(&harness),
+        DisplayScaling {
+            forced: BalloonSyncScale::default(),
+            ..before
+        }
+    );
 }

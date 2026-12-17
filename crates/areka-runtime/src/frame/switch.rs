@@ -30,6 +30,7 @@ use tracing::{debug, error, info, warn};
 
 use super::balloon_face::{FaceCause, select_balloon_face};
 use super::balloon_props_install::{MeasureTools, install_scope_props};
+use super::display_scaling::relink_after_shell_switch;
 use super::scope_add;
 use super::{RuntimeWiring, reconcile_reported_sizes, resolve_frame_now};
 use crate::assets::actor_keyed_balloon_tables;
@@ -46,7 +47,7 @@ use crate::switch_assets::{SwapBuilt, SwapPayload};
 use crate::target_map::window_scope;
 use areka_placement::balloon_lock::replace_balloon_lock_descript;
 use areka_placement::config::build_placement_config;
-use areka_placement::descript_window_keys::read_balloon_dontmove;
+use areka_placement::descript_window_keys::{read_balloon_dontmove, read_balloon_syncscale};
 use areka_placement::reseed::{
     BalloonPlacementInputs, apply_shell_descript, reanchor_char_windows,
 };
@@ -694,6 +695,8 @@ fn finish_shell(
     // 配置の解決は窓寸を入力に取るので、drain が置き換えで積んだ窓寸の報告をここで先に窓へ
     // 反映し、新しいシェルの寸法で解かせる（同じフレームの後段の照合は取り出し済みで何もしない）。
     reconcile_reported_sizes(&mut wiring.presenter, seat, world);
+    let forced = read_balloon_syncscale(&source.ghost_kv, &source.shell_kv);
+    relink_after_shell_switch(&mut wiring.presenter, seat, world, forced);
     // 読み込みはバルーンの面 0 の windowposition だけを読むので、今出している面の値へ替えて解く。
     let mut balloon = balloon.clone();
     for (&scope, &face) in &wiring.balloon_faces {
