@@ -93,19 +93,6 @@ SHIORI を通す形には、トークの最中に動かせないという穴が�
 - **優先度の区分**: A（開発者が起票を頼んだ）・段＝その他。
 - **要件定義のモデル**: Fable（ukadoc に無い書き方をシェルの作者へ新しく約束する＝先例の無い公開の契約を引く）。
 
-## 2026-12-12 棚卸56の再測定（main 8db2be08）
-
-- **前提の変化**: 上流の `mouse-click-wheel-events`・`collisionex-regions`・`dola-interrupt-ticks`・`shell-mouse-cursor` は着地済み。窓ごとの今の当たり判定は `crates/areka-input/src/hover_region.rs`（120 行・`plan_hover`）と毎 tick の見張り `char_watch.rs`（326 行）に在る。見張りはカーソルが動いたときだけ当たり判定を解く＝止まったまま面が替わったときの出入り（議題 2）は今も起きない。
-- **`reactor-popup-menu` の着地で増えた事**: メニューが開いている間、`MouseWiring::send_mouse` は SHIORI への出入りの知らせを送らずに捨てる（`crates/areka-input/src/hold.rs`）。見張りの覚えは進むので、捨てた「離れた」は後から送り直されない。seriko への知らせは `send_mouse` を通さず、見張りの答えから直に送る＝メニューを開いたまま離れても絵が残らないようにする。
-- **古くなった位置**: `crates/areka/src/input_events/` は `crates/areka-input/src/`、`emo2_boot/hit_region.rs` は `crates/areka-runtime/src/hit_region.rs`、`emo2_boot/consumer_ledger.rs` は `crates/areka-runtime/src/consumer_ledger.rs`。ぱすたのシェル `project/pasta-in-windows/…` はこのリポジトリに無い。
-- **触るファイル**: 入力＝`crates/areka-input/src/{char_watch.rs, hover_region.rs}`。読み手＝`crates/areka-parsers/src/shell/{decode.rs（861）, model.rs（638）}`・bindgroup の鍵の `crates/areka-parsers/src/package/{resolve_bind.rs, model.rs}`。seriko＝`table.rs`（646）・`looper.rs`（921）・`looper_trigger.rs`（336）・`trigger.rs`（287）・`parts_trigger.rs`（186）・`actor.rs`（948）・`state.rs`（865）。`doc/COMPAT_ARCHITECTURE.md` §8。
-- **seriko へ渡す道**: `areka-input` は `areka-runtime` に依存し、その `SessionHooks::of(world).seriko_sink` で席の `SerikoSink` を引ける。`areka-seriko` は `areka-input` のテスト用の依存に既に在るので、本番の依存へ移しても `Cargo.lock` は変わらない（足すのは `crates/areka-input/Cargo.toml` の 1 行だけ）＝依存の席は取らない。
-- **規模**: M（12〜16 タスク）。**分割の案**: 無し（20 を超えたら bindgroup の側を切る案は残す）。**まとめ**: 無し。
-- **先に要るもの**: `seriko-interval-combinations`（1 回だけの書き分けに使う `+` のつなぎ方）。`seriko-script-triggers` とは seriko の同じファイルを分け合うだけで、働きの依存は無い。
-- **重なり**: `mouse-hover-event`（`char_watch.rs`・`hover_region.rs`）、`seriko-interval-combinations`・`seriko-animation-options`・`parallel-visual-script`（seriko の `looper.rs` ほか）、`balloon-switch-missing-face`（seriko の `actor.rs`・`state.rs`）、`seriko-script-triggers` とは同じウェーブに置けない。
-- **優先度の区分**: A（開発者の要望「マウスホバーが発生した時だけ発動させたい」）。**要件定義のモデル**: Opus。areka 独自のシェルの書き方には前例がある（`doc/COMPAT_ARCHITECTURE.md` §8 の `balloon.*`ブレス・描画メソッド `balloon`・`\b[名前]`）。入力から seriko への知らせも `send_stage` の前例に乗る。
-- **静かな机・全体テストの比べ・長い走り**: 要らない。実機の確かめはカーソルを動かす画面の操作＝排他テストの机で順を取る。SSP の測り（議題 5）は SSP の MCP。
-
 ## 申し送り（`seriko-interval-combinations` より・2026-12-12 の完了時の棚卸）
 
 - `+` のつなぎ方は、小文字の語を `+` でつなぐ・語の順を問わない・数値や名前は末尾の 1 欄だけ、の 3 つで決まった。読む所は `crates/areka-parsers/src/shell/interval.rs` の `read_interval` だけで、`decode.rs` の `normalize_interval` は無い。
@@ -120,3 +107,15 @@ SHIORI を通す形には、トークの最中に動かせないという穴が�
 - `\b[ID]` は、今のバルーンに無い面なら時計を進める前に除かれ（動いているアニメーションに触らない）、`\b[-1]` は毎回 `HideBalloon` を出す。
 - `actor.rs` は 965 行（上限 1,000 行）。知らせの腕を足すなら、中身は外のファイルに置く。
 - 参照: `.kiro/specs/completed/balloon-switch-missing-face/design.md` の「面の集まりの知らせ」「無い面の `\b[ID]` が乱さないもの」。
+
+## 2026-12-18 棚卸57の再測定（main 94a0b0fa3）
+
+- **前提の変化**: 上流の `seriko-interval-combinations` は着地した（`+` のつなぎ方は上の申し送り）＝働きの上で待つものは無い。interval の読みは `crates/areka-parsers/src/shell/interval.rs`（112）の `read_interval` に移ったので、`decode.rs` は触らない見込み。`resident-ghost-rotation` の着地で、隠れている席は `MouseWiring::set_muted` でマウスの知らせを捨てる（`crates/areka-input/src/lib.rs`）。seriko への知らせは `send_mouse` を通さないので閉じの影響は受けないが、乗っている最中に窓が隠されたときに乗っている間の絵を消すか（隠した窓には出入りの知らせが来ない）を要件で決める。
+- **入力の側は変わっていない**: `char_watch.rs`（326）・`hover_region.rs`（120）・`hold.rs`（87）はそのまま。見張りはカーソルが動いたときだけ当たり判定を解く＝止まったまま面が替わったときの出入り（議題 2）は今も起きない。メニューが開いている間は SHIORI への出入りを捨てる（`hold.rs`）が、seriko への知らせは見張りの答えから直に送る＝メニューを開いたまま離れても絵が残らないようにする。
+- **触るファイル**: 入力＝`crates/areka-input/src/{char_watch.rs, hover_region.rs}`・`crates/areka-input/Cargo.toml`（`areka-seriko` をテスト用から本番の依存へ 1 行・`Cargo.lock` は変わらない）。読み手＝`crates/areka-parsers/src/shell/{interval.rs(112), model.rs(752)}`（`Interval` の腕と 3 つの見分け）・bindgroup の鍵の `crates/areka-parsers/src/package/{resolve_bind.rs(296), model.rs(141)}`。seriko＝`table.rs`(684)・`table_combination.rs`(97)・`looper.rs`(928)・`looper_trigger.rs`(338)・`looper_bind.rs`(165)・`trigger.rs`(366)・`parts_trigger.rs`(190)・`parts_drop.rs`(272)・`actor.rs`(965)・`actor_scope.rs`(156・送り口)・`state.rs`(885)。`doc/COMPAT_ARCHITECTURE.md` §8。`looper.rs`・`actor.rs` は 1,000 行の手前＝足す分は兄弟のファイルへ。
+- **規模**: M（12〜16 タスク）。**分割の案**: 無し（20 を超えたら bindgroup の側を切る案は残す）。**まとめ**: 無し。
+- **先に要るもの**: 無し（先頭）。
+- **重なり**（同じウェーブに置けない）: `mouse-hover-event`（`char_watch.rs`・`hover_region.rs`。働きの依存は無く順だけ。小さく「止まった」の決めを持つ `mouse-hover-event` を先に推す）・`seriko-animation-options`（`model.rs`・seriko の `table.rs`・`looper.rs`・`actor.rs`・`state.rs`）・`seriko-script-triggers`（seriko の同じファイル）・`parallel-visual-script`（`looper.rs`）・`window-snap` の ⑵（`shell/model.rs`）。`taskbar-thumbnail`・`scope-currentmonitor-property`・`version-info-menu` とは 0。
+- **優先度の区分**: A（開発者の要望「マウスホバーが発生した時だけ発動させたい」）。**要件定義のモデル**: Opus（areka 独自のシェルの書き方は `doc/COMPAT_ARCHITECTURE.md` §8 に前例があり、入力から seriko への知らせも `send_stage` の前例に乗る）。
+- **静かな机・全体テストの比べ・長い走り**: 要らない。実機の確かめはカーソルを動かす画面の操作＝排他テストの机で順を取る。SSP の測り（議題 5）は SSP の MCP。
+- **古くなった記述**: Current State の `decode.rs` の `normalize_interval`、`crates/areka/src/input_events/`（今は `crates/areka-input/src/`）、`emo2_boot/hit_region.rs`（今は `crates/areka-runtime/src/hit_region.rs`）、`emo2_boot/consumer_ledger.rs`（今は `crates/areka-runtime/src/consumer_ledger.rs`）。ぱすたのシェル `project/pasta-in-windows/…` はこのリポジトリに無い。

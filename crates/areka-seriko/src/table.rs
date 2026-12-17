@@ -353,7 +353,7 @@ impl AnimationTable {
                                     animation_id = anim.id,
                                     vocab = &**vocab,
                                     k,
-                                    "seriko table: 間隔の語を random,K と同じ引き金へ読み替えて採録（要件 11.1/11.2）"
+                                    "seriko table: 間隔の語を random,K と同じ引き金へ読み替えて採録"
                                 );
                                 Some(LoopTrigger::Random { k })
                             }

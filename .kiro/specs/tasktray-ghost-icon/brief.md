@@ -80,15 +80,6 @@
 - 動く GIF に対応しない方針（roadmap「動く画像」）と同じく、対応しないものは網羅台帳に理由を書く。
 
 
-## 2026-10-11 棚卸㉔の再測定（main `7c5469f3`）
-- 前提の変化: 無し。
-- 触るファイル（測った分）: `\!` の受け口を足すと、コマンドの名前と担当の表（`crates/areka/src/emo2_boot/consumer_ledger.rs`・943 行・上限 1,000＝テストは兄弟のファイルへ）に 1 行入る。ほかは descript の読み手と、`tasktray-icon` が作る `tray/`。
-- 規模: 5〜8 タスク（roadmap の見立てのまま）。
-- 先に要るもの: `tasktray-icon`。後ろに待つのは `tasktray-minimize`。
-- ファイルの重なり: `tasktray-balloon`・`tasktray-minimize`（上の表）＝`tasktray-icon` の後の 3 本は 1 度に 1 本。順の案は、この spec → `tasktray-minimize`（働きの順）で、`tasktray-balloon` はその前か後。`\!` の受け口を足すほかの列の spec も同じ表を触る。
-- 優先度の区分: A。要件定義のモデル: Opus（正典の字が決まっている。動く絵は動かさない向きで議題に出す）。
-- 見つけた穴・古くなった記述: 本文に規模と要件定義のモデルが書かれていない（roadmap の行には規模が在る）。
-
 ## 申し送り（talk-script-metadata より・2026-11-28 着地）
 
 - 台本の付帯情報は `areka_talk::TalkMeta`（`runner: TalkRunner { name, place: Option<GhostPlace { master, root }> }`・`sender: TalkSender`）。受け手は `BootCueSink::begin_talk(talk_id, origin, &TalkMeta)` でトークごとに受け取り、そのトークの最初の合図より前に届く。`GhostSlot` を引かずにこれを覚えて使う（作りの例は `crates/areka-session/src/readme/readme_cue.rs` の `ReadmeCueSink`）。
@@ -100,3 +91,11 @@
 - 拡大率の変化と立ち上げ直しでは、reactor の側が今の絵の元（ファイル）から読み直す。差し替えた絵も同じ元の形で渡せば追従する。
 - 文言の `&` はそのまま出る（下線にならない・実機の測り）。
 - 参照先: `.kiro/specs/completed/tasktray-icon/design.md` の `seat_icons`・`icon_image` の節。
+
+## 2026-12-18 棚卸57の再測定（main 94a0b0fa3）
+- 前提の変化: `tasktray-icon`（PR#643）が着地した＝先頭になった。本文のうち、descript の `icon` を起動と切り替えで当てる所（Desired Outcome の 1 つ目・Approach の前半）と絵の読み込み（PNG なども・`crates/areka/src/reactor/icon_image.rs`）は `tasktray-icon` が済ませた。Current State の「`.ico` を読む所も無い」は古い。残るのは、台本の `\![set,tasktrayicon,…]` の受け口・空のファイル名と `--reset` の戻し・文言・取り消しの時点・網羅台帳のタグの 1 行（`sakura-script.toml`）。議題 1（動く絵）と 4（`.ico` 以外）は冒頭の「範囲の変更」で答えが出ている。
+- 触るファイル: `crates/areka-runtime/src/{consumer_ledger.rs(424), consumer_ledger_test_support.rs(170), lib.rs}`＋新しい受け口のファイルと試験・受け口を並べる `crates/areka-session/src/runtime_boot.rs`(229)・`crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`・席の値を上書きする `crates/areka/src/reactor/{seat_icons.rs(148), mod.rs(26)}`＋受け取りの新しいファイル・`doc/ukadoc-coverage/ledger/sakura-script.toml`。`areka-reactor` は触らない見込み（差し替えの口 `TrayIcon` は在る）。`Cargo.lock` は使わない。`\!` の名前の表は `emo2_boot/` から `crates/areka-runtime/src/consumer_ledger.rs` へ移った。
+- 規模: 6〜9 タスク。分割の案: なし。畳む候補: なし。
+- 先に要るもの: 無し（先頭）。後ろに待つのは `tasktray-icon-animation`・`tasktray-minimize`。
+- 同じウェーブに置けない相手: `consumer_ledger.rs` に行を足す spec＝v0.4.0 の `other-ghost-talk`（`runtime_boot.rs` も）・`parallel-visual-script`・`window-timed-directives`、タスクトレイの列の `tasktray-balloon`・`tasktray-minimize`（3 本は 1 度に 1 本・働きの順はこの spec → `tasktray-minimize`）。`version-info-menu` とは、相手が `crates/areka/src/reactor/` に新しいファイルを置かないなら重なり 0。
+- 優先度の区分: A。要件定義のモデル: Opus（`\!` の受け口を 1 つ足す先例どおり・台本の相対パスは `talk_path::resolve` が在る）。

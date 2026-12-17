@@ -64,20 +64,20 @@
 - 決定論のテスト必達。待機の毎フレームの確保 0（`crates/areka-seriko/src/looper_alloc_tests.rs`・`tests/alloc_count.rs`）を赤にしない。
 - 優先度の区分は C（ukadoc の拾い残し）の見込み。規模は M の見込み（3 つの働きが読み手・seriko・合成に分かれる）。版の段は次の棚卸で決める。
 
-## 2026-12-11 棚卸55の再測定（main cf24ffd7）
-- **前提の変化**: 棚卸54の後、触るファイル（読み手の `shell/`・seriko・合成）の中身は変わっていない（seriko は `lib.rs`・`resolve.rs` のバルーンの鍵の公開だけ＝範囲の外）。網羅台帳 `assets.toml` が作り直され、option の 4 行の項目の行が動いた（下の穴）。棚卸54で書いたことはそのまま当たる: option の行は新旧どちらも `crates/areka-parsers/src/shell/decode.rs` の 2 か所（新しい書式の 486 行目・旧書式の `LegacyKey::Option` の 537〜539 行目）で `ShellIssue::OptionIgnored` の警告になって捨てられる。旧書式の見分けは `legacy.rs`（141 行）。待ちは最小と最大を持つ `PatternWait`。上の Current State はそのまま当たる。
-- **触るファイル**: 読み手＝`crates/areka-parsers/src/shell/{decode.rs（861）, model.rs（638）, legacy.rs}`＋兄弟のテスト。`Animation` に option の欄を足すと、`Animation { … }` を直に組むテストと支えのファイル約 40 本（emo-atlas・emo-compose・emo-present・seriko・parsers）に広がる（`PatternWait` のときと同じ広がり）。seriko＝`table.rs`（646）・`looper.rs`（921）・`looper_stage.rs`（`on_surface_changed`＝`shared-index` の引き継ぎ）・`looper_play.rs`・`actor.rs`（948）・`state.rs`（865）・`parts.rs`（965）。重ね順＝`crates/areka-emo-compose/src/{plan.rs（891）, plan_base.rs}`。網羅台帳 `assets.toml` の option の 4 行・`doc/COMPAT_ARCHITECTURE.md` §8。`looper.rs`・`actor.rs`・`parts.rs`・`plan.rs` は 1,000 行の手前＝足す分は兄弟のファイルへ。
-- **規模**: M（14〜18 タスク＝読み手と型 3・`exclusive` 3〜4・`shared-index` 3・`background` 3・SSP の測り 1・確保 0 の檻と台帳と記録 2）。30 の内。
-- **先に要るもの**: 無し（上流は着地済み）。ukadoc で読めない点は SSP の MCP で測る（SSP は測りの直前に起こす）。クレートの依存は増えない。emo-text にファイルを足さない。
-- **重なり**: v0.3.0 の残りの `balloon-scroll-fade`（emo-text・バルーンの読み手 `balloon/{model,parse}.rs`）・`panic-report-log-reentry`（`panic_report.rs`・`log_history.rs`）・`taskbar-button`（新しい窓のファイル・`main.rs`）とはファイルが重ならない（`Animation { … }` を直に組む 46 ファイルも emo-atlas・emo-compose・emo-present・seriko・parsers の `shell/` の中だけ・`doc/COMPAT_ARCHITECTURE.md` §8 の追記を除く）。`shell-hover-animation`（`decode.rs`・`model.rs`・seriko の `table.rs`・`looper.rs`・`actor.rs`）と、`seriko-interval-combinations`（seriko の `table.rs`・`parts.rs`・`looper.rs`・`looper_play.rs`、合成の `plan.rs`）・`seriko-script-triggers`（seriko の同じファイル）・`dressup-change-events`（`actor.rs`・`state.rs`）・`parallel-visual-script`（`looper.rs`・`actor.rs`）とは同じウェーブに置けない。割り込みに seriko の 1 本だけを取るなら、ぶら下がる spec があり区分が高く小さい `seriko-interval-combinations` を先にする。
-- **静かな机・全体テストの比べ・長い走り**: 要らない（待機の毎フレームの確保 0 の檻を赤にしないことだけ）。
-- **優先度の区分**: C（ukadoc の拾い残し）。**要件定義のモデル**: Opus（今の seriko の再生の門と合成の計画の上に足す・新しい境界も並行の保証も作らない）。
-- **分割の案**: 無し。**まとめ**: 無し。
-- **見つけた穴**: 網羅台帳 `assets.toml` の option の 4 行（今は 6124・6137・6150・6163 行目の項目）の持ち主が空＝この spec の名を書く。
-
 ## 申し送り（`seriko-interval-combinations` より・2026-12-12 の完了時の棚卸）
 
 - interval の読み方は `crates/areka-parsers/src/shell/interval.rs` へ移り、seriko の部品の門と捨てる処理は `parts.rs` から `parts_drop.rs` へ、着せ替えの時刻は `looper_bind.rs` へ分かれた。`looper.rs` は 928 行なので、足す前に行数を確かめる。
 - `exclusive` の抑止を足すときは、`bind` の組み合わせの門と重なる: 無効の間は始めない・有効になった時刻から始める・先の 1 回（`once_first`）の後につないだ語、の 3 つが既に在る。抑止が解けた時に「有効になった時刻」と同じ扱いをするか、ためずに飛ばすかが論点になる。
 - 合成の `bind_random_ids` は `gated_bind_ids`（`nesting.rs`）に替わり、着せ替えが有効な間だけ成り立つ番号の全部を持つ。問い合わせは `NestTable::is_gated_bind`。
 - 参照先: `completed/seriko-interval-combinations/design.md` の「読む所」「再生の表」「着せ替えの時刻」の節。
+
+## 2026-12-18 棚卸57の再測定（main 94a0b0fa3）
+
+- **前提の変化**: `seriko-interval-combinations` と `balloon-switch-missing-face` が着地し、seriko と読み手の中身が動いた（上の申し送り・`actor.rs` は 965 行に）。option の行は今も新旧どちらも `crates/areka-parsers/src/shell/decode.rs` の 2 か所（新しい書式の 484 行目・旧書式の 537 行目）で `ShellIssue::OptionIgnored` の警告になって捨てられる。`Animation`（`model.rs` 123 行目）は `id`・`interval`・`patterns` だけで option の欄は無い。網羅台帳 `assets.toml` の option の 4 行は 6124・6137・6150・6163 行目のまま、持ち主は空＝この spec の名を書く。
+- **触るファイル**: 読み手＝`crates/areka-parsers/src/shell/{decode.rs(828), model.rs(752), legacy.rs(141)}`＋兄弟のテスト。`Animation { … }` を直に組むファイルは今の grep で約 27 本（emo-atlas 4・emo-compose 7・emo-present 1・parsers 8・seriko 7）。seriko＝`table.rs`(684)・`looper.rs`(928)・`looper_stage.rs`(220・`shared-index` の引き継ぎ)・`looper_play.rs`(210)・`looper_bind.rs`(165)・`parts_drop.rs`(272)・`parts.rs`(790)・`actor.rs`(965)・`state.rs`(885)。重ね順＝`crates/areka-emo-compose/src/{plan.rs(888), plan_base.rs(89)}`。網羅台帳 `assets.toml` の 4 行・`doc/COMPAT_ARCHITECTURE.md` §8。`looper.rs`・`actor.rs`・`plan.rs` は 1,000 行の手前＝足す分は兄弟のファイルへ。
+- **規模**: M（14〜18 タスク＝読み手と型 3・`exclusive` 3〜4・`shared-index` 3・`background` 3・SSP の測り 1・確保 0 の檻と台帳と記録 2）。30 の内。**分割の案**: 無し。**まとめ**: 無し。
+- **先に要るもの**: 無し（先頭）。ukadoc で読めない点は SSP の MCP で測る（SSP は測りの直前に起こす）。クレートの依存は増えない。emo-text にファイルを足さない。
+- **重なり**（同じウェーブに置けない）: `shell-hover-animation`（`model.rs`・seriko の `table.rs`・`looper.rs`・`actor.rs`・`state.rs`）・`seriko-script-triggers`（seriko の同じファイル）・`dressup-change-events`（`actor.rs`・`state.rs`）・`parallel-visual-script`（`looper.rs`・`actor.rs`）・`window-snap` の ⑵（`shell/{decode,model}.rs`）。
+- **静かな机・全体テストの比べ・長い走り**: 要らない（待機の毎フレームの確保 0 の檻を赤にしないことだけ）。
+- **優先度の区分**: C（ukadoc の拾い残し）。**要件定義のモデル**: Opus（今の seriko の再生の門と合成の計画の上に足す・新しい境界も並行の保証も作らない）。
+- **古くなった記述**: Current State の「`seriko-legacy-pattern-format` の着地の後は」は着地済みの事実として読む。`crates/areka-parsers/src/shell/model.rs` の `Interval` の説明（132 行目「emo2 subset は 3 種を駆動」・160 行目「駆動しないが」）は古い＝`always`・`never`・`sometimes`・`rarely` は seriko の表（`crates/areka-seriko/src/table.rs` の 300〜360 行目）が動かしている。同じ `table.rs` の 356 行目の記録の文に要件の番号（「要件 11.1/11.2」）が残っている。

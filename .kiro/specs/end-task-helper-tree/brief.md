@@ -66,10 +66,13 @@
 - 優先度の区分: B（バグ）。
 - 要件定義のモデル: Opus（案の裁定はあるが骨組みを決める分かれ道でない）。
 
-## 2026-12-12 棚卸56の再測定（main 8db2be08）
-- 前提の変化: 隣の件（`/F` なしの `taskkill` が届かない）は `reactor-popup-menu` で直った＝`crates/areka-reactor/src/reactor_thread/host.rs` の `forward_close` が `WM_CLOSE` をアプリの窓へ回す（回し先の選び方の残りは `tasktray-icon` の件 1）。この spec の件は手つかず。
-- 直す場所（案 1）: 手伝いのプロセスの死を `Fault` に回す所は 4 か所（`crates/areka-kanade/src/schedule/mod.rs` の `route` の `ShioriDown` の腕と `on_shiori_reply`・`host_complete.rs`・`translate.rs`）だが、全部が `mod.rs` の `to_unloading_fault` 1 つを通る＝ここで「閉じる途中か」（`pending_close` が在る・閉じる相に居る）を見れば 1 か所で済む。今の止まり方の種類（`CloseSilent` など）へ写せば、印・警告・終了コードの側（`crates/areka-session`）は触らずに揃う。
-- 見つけた穴: ⑴ `to_unloading_fault` は今の相を見ないので、もう正常の終わりに入った後（`Unloading`）に死の知らせが届いても `Fault` で上書きする＝同じ所で直す。⑵ 手伝いが消えるのが閉鎖要求の受け付けより先になったとき（UI が忙しいなど）の扱いは、案 1 だけでは決まらない＝要件の段で決める。⑶ run7 の areka は自分で終わっているので、待たせたときにタスクマネージャーが areka 本体も終わらせるかは分かっていない（案 2 を採る前に確かめる）。
-- 触るファイル（案 1・必ず）: `crates/areka-kanade/src/schedule/mod.rs`（758）と兄弟のテスト。止まり方の種類を増やすときだけ: `schedule/types.rs`・`msg.rs`（675）・`actor_stop.rs`・`crates/areka-session/src/{app_exit.rs(398), session_mark.rs(165), seat_closing.rs(571), ghost_switch_notice.rs}`。案 2 のときだけ: `crates/areka-shiori-client/src/{process_host.rs(505), job.rs(180), bindings.rs}` と `crates/tool-bindings/src/areka-shiori-client.txt`。
-- 規模 5〜9 タスク・先に要るもの無し（先頭）・区分 B・要件定義のモデル Opus・分割の案なし。依存のクレートの足し外しは無し。
-- 同じウェーブに置かない相手（v0.4.0）: `parallel-visual-script`・`other-ghost-talk`（どちらも `schedule/mod.rs`）。止まり方の種類を増やすなら `resident-ghost-rotation`（`seat_closing.rs`）・`mouse-hover-event`（`msg.rs`）とも重なる＝増やさない形を推す。
+## 2026-12-18 棚卸57の再測定（main 94a0b0fa3）
+
+- **前提の変化**: この spec の件は手つかず。`resident-ghost-rotation` が着地した＝止まり方の種類を増やすときの相手から外れる。交代モードの「すべて終了」では、隠れている席は別れの台詞なしにその場で降ろす（`crates/areka-session/src/seat_closing.rs` の `close_hidden`）＝閉じる途中の手伝いの死が効くのは、表示中の席と、交代モードでないときの席。
+- **直す場所（案 1）**: 手伝いの死を `Fault` に回す 4 か所は今も全部 `crates/areka-kanade/src/schedule/mod.rs` の `to_unloading_fault`（500 行目）を通る（呼び手＝同じファイルの 231 行目の `ShioriDown` の腕・638 行目の `on_shiori_reply`、`host_complete.rs` 125 行目、`schedule/translate.rs` 299 行目）。ここで「閉じる途中か」を見れば 1 か所で済み、今の止まり方の種類（`CloseSilent` など）へ写せば `crates/areka-session` の側は触らずに揃う。
+- **触るファイル（案 1・必ず）**: `crates/areka-kanade/src/schedule/mod.rs`（760）と兄弟のテスト。止まり方の種類を増やすときだけ: `schedule/types.rs`(433)・`msg.rs`(675)・`actor_stop.rs`(139)・`crates/areka-session/src/{app_exit.rs(398), session_mark.rs(165), seat_closing.rs(612), ghost_switch_notice.rs(289)}`。案 2 のときだけ: `crates/areka-shiori-client/src/{process_host.rs(505), job.rs(180), bindings.rs(190)}` と `crates/tool-bindings/src/areka-shiori-client.txt`(51)。
+- **規模**: 5〜9 タスク。**分割の案**: 無し。**まとめ**: 無し。依存のクレートの足し外しは無し。
+- **先に要るもの**: 無し（先頭）。確かめは実機で「タスクの終了」を押すので、排他テストの机を取る。
+- **重なり**（同じウェーブに置けない）: `other-ghost-talk`・`parallel-visual-script`（どちらも `schedule/mod.rs`）。止まり方の種類を増やすなら `mouse-hover-event`（`msg.rs`）とも重なる＝増やさない形を推す。
+- **優先度の区分**: B（バグ）。**要件定義のモデル**: Opus（案の裁定はあるが骨組みを決める分かれ道でない）。
+- **見つけた穴**: ⑴ `to_unloading_fault` は今の相を見ないので、もう正常の終わり（`Unloading`）に入った後に死の知らせが届いても `Fault` で上書きする＝同じ所で直す。⑵ 手伝いが消えるのが閉鎖要求の受け付けより先になったとき（UI が忙しいなど）の扱いは、案 1 だけでは決まらない＝要件の段で決める。⑶ 待たせたときにタスクマネージャーが areka 本体も終わらせるかは分かっていない（案 2 を採る前に確かめる）。

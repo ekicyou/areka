@@ -129,7 +129,7 @@ pub struct Animation {
     pub patterns: Vec<Pattern>,
 }
 
-/// interval 語彙（emo2 subset は 3 種を駆動・拡張は non_exhaustive シーム）。
+/// interval 語彙（拡張は non_exhaustive シーム）。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Interval {
@@ -157,7 +157,7 @@ pub enum Interval {
         /// 何文字ごとに鳴らすか（1 以上）。
         n: u32,
     },
-    /// 未認識 interval 語彙の原文（sometimes/rarely/always 等）。駆動しないが値としては保持する。
+    /// 列挙に無い interval 語彙の原文（sometimes/rarely/always 等）。読み替えは seriko の表が持つ。
     /// `talk`／`periodic` で数値が 1 以上の整数として読めないとき（欠落・0・非数値）は
     /// 第 2 欄以降を `,` で繋いだ原文（例 `talk,abc`・`periodic`）を運ぶ。
     Other(Box<str>),
