@@ -278,11 +278,11 @@ fn wait_event(run: &Run, event: &str, with: &str, count: usize) -> Option<String
     }
 }
 
-/// 根を `target\reactor-tray\icons-root` に作り直す（emo2・emily4・emo2ani）。emo2 と emily4 の名を返す。
-fn stage_root() -> (PathBuf, String, String) {
+/// 根を `target\reactor-tray\<dir>` に作り直す（emo2・emily4・emo2ani）。emo2 と emily4 の名を返す。
+fn stage_root(dir: &str) -> (PathBuf, String, String) {
     let target =
         std::path::absolute(Path::new(env!("CARGO_MANIFEST_DIR")).join(r"..\..\target")).unwrap();
-    let root = target.join(OUT_DIR).join("icons-root");
+    let root = target.join(OUT_DIR).join(dir);
     if root.exists() {
         std::fs::remove_dir_all(&root)
             .unwrap_or_else(|e| panic!("{} を消せません: {e}", root.display()));
@@ -327,6 +327,48 @@ struct Icons {
 }
 
 impl Icons {
+    /// 根で子を起こし、最初のアイコンと受ける窓を待つ。最初のアイコンの行と受ける窓の数を返す。
+    fn start(
+        root: &Path,
+        rust_log: &str,
+        rec: Records,
+        other: isize,
+        other_rect: [i32; 4],
+    ) -> (Icons, String, usize) {
+        let run = RealRun::new(env!("CARGO_BIN_EXE_areka"))
+            .launch(Launch::Root(root.to_path_buf()))
+            .rust_log(rust_log)
+            .safety_exit(SAFETY_EXIT)
+            .deadline(DEADLINE)
+            .real_reactor_runtime()
+            .spawn();
+        let mut t = Icons {
+            run,
+            rec,
+            receiver: 0,
+            other,
+            other_rect,
+            not_met: Vec::new(),
+        };
+        t.rec
+            .add(format!("# root={} pid={}", root.display(), t.run.pid()));
+        assert_started_present(&t.run);
+        let first = wait_line(&t.run, ICON_SHOWN, 0);
+        let _ = wait_new(&t.run, STEADY, 0, STEADY_SECS);
+        let receivers: Vec<isize> = windows_of(t.run.pid())
+            .iter()
+            .filter(|w| w.title == NOTIFY_ICON_TITLE)
+            .map(|w| w.h as isize)
+            .collect();
+        t.receiver = *receivers.first().unwrap_or_else(|| {
+            panic!(
+                "受ける窓（{NOTIFY_ICON_TITLE}）が無い。\n{}",
+                t.run.output()
+            )
+        });
+        (t, first, receivers.len())
+    }
+
     fn note(&mut self, line: String) {
         if line.contains("answer=not_met") {
             self.not_met.push(line.clone());
@@ -478,57 +520,24 @@ fn icons_follow_two_ghosts_across_a_switch_and_are_gone_after_exit() {
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
     per_monitor();
     let (_, work) = trial_point();
-    let (root, emo2, emily) = stage_root();
+    let (root, emo2, emily) = stage_root("icons-root");
     let other_rect = [work[0] + 40, work[1] + 40, work[0] + 400, work[1] + 260];
     // Foreground checks and stray keys land on this window, not on the developer's applications.
     let other = spawn_other_window(other_rect);
     park_cursor(work);
 
-    let run = RealRun::new(env!("CARGO_BIN_EXE_areka"))
-        .launch(Launch::Root(root.clone()))
-        .rust_log(RUST_LOG)
-        .safety_exit(SAFETY_EXIT)
-        .deadline(DEADLINE)
-        .real_reactor_runtime()
-        .spawn();
-    let mut t = Icons {
-        run,
-        rec: Records::new(OUT_DIR, "icons"),
-        receiver: 0,
-        other,
-        other_rect,
-        not_met: Vec::new(),
-    };
-    t.rec.add(format!(
-        "# root={} emo2={emo2} emily={emily} pid={}",
-        root.display(),
-        t.run.pid()
-    ));
-
     // ---- 起動: emo2 の 1 つ（標準のアイコン） ----
-    assert_started_present(&t.run);
-    let first = wait_line(&t.run, ICON_SHOWN, 0);
-    let _ = wait_new(&t.run, STEADY, 0, STEADY_SECS);
-    let receivers: Vec<isize> = windows_of(t.run.pid())
-        .iter()
-        .filter(|w| w.title == NOTIFY_ICON_TITLE)
-        .map(|w| w.h as isize)
-        .collect();
-    t.receiver = *receivers.first().unwrap_or_else(|| {
-        panic!(
-            "受ける窓（{NOTIFY_ICON_TITLE}）が無い。\n{}",
-            t.run.output()
-        )
-    });
+    let rec = Records::new(OUT_DIR, "icons");
+    let (mut t, first, receivers) = Icons::start(&root, RUST_LOG, rec, other, other_rect);
+    t.rec.add(format!("# emo2={emo2} emily={emily}"));
     let uid_a = uid_of(&first).unwrap_or_else(|| panic!("番号が無い: {first}"));
     let boot = t.present(&[uid_a, UPSTREAM_UID]);
     t.note(format!(
-        "boot receivers={} ghost={:?} picture={:?} present={boot:?} answer={}",
-        receivers.len(),
+        "boot receivers={receivers} ghost={:?} picture={:?} present={boot:?} answer={}",
         quoted(&first, "ghost"),
         quoted(&first, "picture"),
         verdict(
-            receivers.len() == 1
+            receivers == 1
                 && quoted(&first, "ghost") == Some(emo2.as_str())
                 && quoted(&first, "picture") == Some("standard")
                 && boot[0].1.is_some()
@@ -654,6 +663,9 @@ fn icons_follow_two_ghosts_across_a_switch_and_are_gone_after_exit() {
         t.not_met
     );
 }
+
+#[path = "tray_actions.rs"]
+mod actions;
 
 #[cfg(test)]
 #[path = "tray_tests.rs"]

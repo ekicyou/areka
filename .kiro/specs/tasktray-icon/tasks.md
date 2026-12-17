@@ -223,7 +223,7 @@
   - _Dispatch: standard, effort high — 2 体の起動と通知領域の問い合わせを組み合わせる実機の走り_
   - _Requirements: 1.8, 8.3, 9.4, 9.5_
 
-- [ ] 6.2 アイコンの操作と閉鎖要求を確かめる走りを書く
+- [x] 6.2 アイコンの操作と閉鎖要求を確かめる走りを書く
   - 右クリックとキーボードでメニューが開き外を押すと閉じる／左クリックで手前に出る／見えない窓 2 つへ名指しの `WM_CLOSE` のそれぞれで全部が別れを言って終わる／`/F` を付けない `taskkill` がどの窓に当たったか、を 6.1 のファイルに足す。1,000 行に近づくなら兄弟のファイルへ分ける
   - 項目名の返事を遅らせた右クリックも確かめる。検体のゴーストの写しの辞書で、項目名 1 つの答えだけを 1 秒の上限の内で遅らせる（元の検体は直さない）。検体の作りで遅らせられなければ、3.2 の答えを根拠にすると `measurements.md` に書く
   - 環境変数なしでは即 return して緑
@@ -283,3 +283,4 @@
 - 4.4: `smoke_boot_loop_exit` の `fault_direction_*` は i686 の `areka-shiori-testdll-loadu` を先に組まないと前提の検査で落ちる（`cargo build -p areka-shiori-testdll-loadu --target i686-pc-windows-msvc`）。全体テストと 6.3 の前に組む
 - 3.1 の直し: `reactor/trial_tray.rs` を `tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` に足した（54 件）＝6.1 で筋書きを消すときにこの行も外して件数を戻す
 - 6.1: 6.2 の右クリック・キーボードの手順（`grid_steps`・`reveal_step`・`select_by_keys`）は 6.1 で消した＝`7339e8910`〜`61e4cfa15` の `reactor_real_run/tray.rs` から戻せる。6.3 で確かめる前提: 名に `/` を含む `\![call,ghost,Emily/Phase4.5]`・emily4 が i686 の仲介で起きる・切り替えの `tray_icon_updated` に新しい名・`\-` で emily4 の席だけ降りる
+- 6.2: 6.3 は実機の走りを 1 本ずつ絞って回す（全部を 1 回の cargo で回すと 10 分を越えうる）。`unmeasured(...)` は走りを落とさないので、通ったかでなく `target\reactor-tray\*.txt` の答えを読む
