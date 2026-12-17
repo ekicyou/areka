@@ -2912,33 +2912,31 @@ note = """
 [entry."ukadoc:descript_ghost:icon.minimize_2c_30d5_30a1_30a4_30eb_540d:1"]
 status = "absent"
 introduced = ""
-owner = ""
+owner = "tasktray-minimize"
 priority = "C3"
 values = []
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。
 areka はゴーストを最小化しないので、最小化したときの絵を決めるこの欄を読む経路も無い。
-ゴーストの descript から areka が引くのは、areka-parsers の package::resolve が読む名前の欄と SHIORI のファイル名とシェルの置き場所の名前、同じ package::resolve が SHIORI マウントへ転記する shiori.encoding と shiori.forceencoding（SHIORI 通信の文字コードを areka-ghost の shiori_wiring::initial_charset が決めるのに使う）、同じクレートの charset::prescan_charset が読む文字コードの宣言、そして areka の placement::config::resolve_scope が読む窓の置き方の欄だけである。この欄はそのどれにも入っていないので、読まれることも記録が出ることもない。
-ゴーストの窓は最小化の箱を持たない形で作られ、最小化を命じる経路も本番のコードに無い（areka の placement::spawn）。通知領域に絵を出す画面も無い。
+ゴーストの descript から areka が引くのは、通知領域のアイコンの絵を決める areka-ghost の catalog::tray_icon_keys が読む icon と icon.interval の 2 欄と、areka-parsers の package::resolve が読む名前の欄と SHIORI のファイル名とシェルの置き場所の名前、同じ package::resolve が SHIORI マウントへ転記する shiori.encoding と shiori.forceencoding（SHIORI 通信の文字コードを areka-ghost の shiori_wiring::initial_charset が決めるのに使う）、同じクレートの charset::prescan_charset が読む文字コードの宣言、そして areka の placement::config::resolve_scope が読む窓の置き方の欄だけである。この欄はそのどれにも入っていないので、読まれることも記録が出ることもない。
+ゴーストの窓は最小化の箱を持たない形で作られ、最小化を命じる経路も本番のコードに無い（areka の placement::spawn）。通知領域には動いているゴーストごとのアイコンが出るが、その絵は icon の欄で決まり、この欄は引かない。
 両方の表のすべての行を当たったが、この欄を名指しで引き受ける行は無い。
-担当は決まっていない。
+担当は tasktray-minimize（アイコン化と、アイコン化したときの絵 icon.minimize を受け持つ）。
 束: 通知領域とゴースト一覧の絵・読む経路が無い（先に要る仕組み: 通知領域とゴースト一覧の画面）。束の順位: 54——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_ghost:icon_2c_30d5_30a1_30a4_30eb_540d:1"]
-status = "absent"
+status = "degraded"
 introduced = ""
-owner = ""
+owner = "tasktray-icon-animation"
 priority = "C4"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は通知領域にゴーストの絵を出す画面を持たず、この欄を読む経路も無い。
-ゴーストの descript から areka が引くのは、areka-parsers の package::resolve が読む名前の欄と SHIORI のファイル名とシェルの置き場所の名前、同じ package::resolve が SHIORI マウントへ転記する shiori.encoding と shiori.forceencoding（SHIORI 通信の文字コードを areka-ghost の shiori_wiring::initial_charset が決めるのに使う）、同じクレートの charset::prescan_charset が読む文字コードの宣言、そして areka の placement::config::resolve_scope が読む窓の置き方の欄だけである。この欄はそのどれにも入っていないので、読まれることも記録が出ることもない。
-両方の表のすべての行を当たったが、この欄を名指しで引き受ける行は無い。
-担当は決まっていない。
+縮退: 絵を動かさない範囲で働く。通知領域のアイコンは、動いているゴーストごとに 1 つ出て、この欄の絵を使う（areka-ghost の catalog::tray_icon_keys が descript.txt からこの欄を読み、areka の reactor::icon_image が ghost/master・ゴーストのフォルダの順に探して読む）。ファイルは .ico・静止画・動く画像（ANI・GIF・APNG・WebP）を受け付け、動く画像は 1 コマ目で止めて出す（ukadoc の再生間隔 never と同じ見え方）。欄が無い・値が空・見つからない・読めない・ゴーストのフォルダの外を指すときは、areka の標準のアイコンを出す。
+正典どおりでない点: 2 コマ目から後を動かさない。動かす部分（icon.interval と、台本の指定による絵の動き）は tasktray-icon-animation に残る。
+壊れ方: 絵が出ないだけで、標準のアイコンへ落ちる。記録: 探せない・読めない・フォルダの外のときは、warn! の tray_icon_image_unusable を残す（見つからない・フォルダの外のときは areka の reactor::seat_icons、絵の読み込みに失敗したときは areka-reactor の reactor_thread::tray）。icon.interval が書かれていても使わず、areka の reactor::seat_icons が info! の tray_icon_interval_ignored を残す。欄が無いのは異常ではないので記録なし。
 束: 通知領域とゴースト一覧の絵・読む経路が無い（先に要る仕組み: 通知領域とゴースト一覧の画面）。束の順位: 54——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
