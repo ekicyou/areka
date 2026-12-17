@@ -174,6 +174,7 @@ crates/areka-emo-present/src/
 - `crates/tool-bindings/src/wintf.txt` と `crates/wintf/src/bindings.rs`（作り直し） — `WM_DWMSENDICONICTHUMBNAIL`。
 - `crates/wintf/src/runtime/wndproc_bridge.rs` — World の借用中に `WM_DWMSENDICONICTHUMBNAIL` が来たとき `warn!(event = "iconic_thumbnail_world_busy")` を残す（`WM_CLOSE` の分と同じ形）。
 - `crates/wintf/src/ecs/window/components.rs`・`window_proc/mod.rs` — 上の表のとおり。
+- `crates/areka/src/taskbar_button_tests.rs` — 窓の束の `OnIconicThumbnail` が `answer_thumbnail::<Win32Thumbnail>` を指す試験を足す（既存の試験は書き換えない）。
 - `crates/areka-emo-present/src/offscreen.rs`・`presenter.rs`・`presenter/{show,hub,snapshot}.rs`・`presenter/snapshot_tests.rs` — 上の表のとおり。
 
 C43 の ④ の行（roadmap の「ウェーブ編成」）と比べた差: 足すのは `areka-emo-present` の `offscreen.rs`・`presenter.rs`・`presenter/{show,hub,snapshot,picture_changed}.rs`・試験と、wintf の `runtime/wndproc_bridge.rs`・`window_proc/iconic_thumbnail.rs`。外れるのは wintf の `ecs/window/mod.rs`・`ecs/mod.rs`。どれも C43 のほかの 5 本が触らないファイルで、行は `/kiro-complete` のときに実際に触ったファイルで直す。
