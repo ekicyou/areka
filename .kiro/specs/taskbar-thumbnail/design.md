@@ -569,7 +569,7 @@ pub(crate) fn answer_thumbnail<C: ThumbnailCalls>(
 - 中身:
   1. 窓の `WindowHandle` を読む。無ければ `warn!(event = "taskbar_thumbnail_failed", stage = "window")` で戻る。
   2. 上限のどちらかが 0 なら `warn!(event = "taskbar_thumbnail_failed", stage = "limit")` で戻る（渡せる絵が無い）。
-  3. `thumbnail_ghost` と事実を読んで `decide_picture`。
+  3. `ThumbnailWatch.requested_since_invalidate` を真にする（DWM が絵を求めてきた印・渡せたかどうかによらない）。`thumbnail_ghost` と事実を読んで `decide_picture`。
   4. `Draw` なら `in_seat_map::<RuntimeWiring>` の presenter の `compose_last_shown_within(shell_target(0), 上限)` を呼ぶ。
      - `Some(Ok(絵))` → その絵を渡す。
      - `Some(Err(e))` → `warn!(event = "taskbar_thumbnail_failed", stage = "render", seat, ghost, error)` を残し、空の絵を渡す。
@@ -633,7 +633,7 @@ pub(crate) struct Win32Thumbnail;
 
 | 失敗 | 記録 | その後 |
 |---|---|---|
-| World の借用中に要求が来た | `warn!` `iconic_thumbnail_world_busy`（wintf） | 既定の手続きへ渡す（その回は DWM の既定の絵）。次の無効化で求め直される |
+| World の借用中に要求が来た | `warn!` `iconic_thumbnail_world_busy`（wintf） | 既定の手続きへ渡す（その回は DWM の既定の絵）。絵を受け取っていない DWM は、次に縮小図を出すとき求め直す |
 | 窓の取っ手が無い・上限が 0 | `warn!` `taskbar_thumbnail_failed`（`stage` = `window`／`limit`） | 渡さない |
 | 描けない | `warn!` `taskbar_thumbnail_failed`（`stage` = `render`・席・ゴースト・理由） | 空の絵を渡す |
 | DIB を作れない・渡せない | `warn!` `taskbar_thumbnail_failed`（`stage` = `bitmap`／`hand_over`） | 描いた絵なら空の絵を 1 回渡し直す |
