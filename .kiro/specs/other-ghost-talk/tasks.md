@@ -203,7 +203,7 @@
   - _Dispatch: standard — 交代モードと知らせの値を組み合わせた通しの試験の組み立て_
   - _Requirements: 4.3, 4.4, 4.5, 5.2, 5.4, 6.1, 6.2, 6.6, 6.10, 8.6_
 
-- [ ] 8. 文書と網羅の台帳
+- [x] 8. 文書と網羅の台帳
 - [x] 8.1 (P) 網羅の台帳の 6 行を直し、報告を作り直し、イベントの断片を ukadoc と照合する
   - SakuraScript の台帳の `\![raiseother]`・`\![notifyother]`・`\![set,otherghosttalk]` と、SHIORI の台帳の `OnOtherGhostTalk`・`OnRaiseOtherFailure`・`OnNotifyOtherFailure` を、present・owner を本 spec の名前にする。raiseother・notifyother の行に「UUID の宛先は未対応（notfound）」、`OnOtherGhostTalk` の行に「Reference2 の communicate・remote・plugin-script・plugin-event は出どころが無く入らない」を書く
   - 報告は手で直さず、網羅の調べの道具の `report` と `report-summary` で作り直す
@@ -213,7 +213,7 @@
   - _Dispatch: mechanical — 行の値と注記の文言を設計が与える_
   - _Requirements: 8.3, 8.4_
 
-- [ ] 8.2 (P) `doc/COMPAT_ARCHITECTURE.md` §8 に areka の決めを記録する
+- [x] 8.2 (P) `doc/COMPAT_ARCHITECTURE.md` §8 に areka の決めを記録する
   - §8 の末尾に次を足す: SSP/2.9.46 で測った結果（`Sender`・`__SYSTEM_ALL_GHOST__` が送り手を含まない・自分の名前は黙って捨てる・204 の扱い・Reference1 の使い分け・`sstp-send,owned`・文字の無い台本も喋りに数える・前の知らせは始めの 1 回）、UUID の宛先を外したこと、交代モードで順番待ちの隠れているゴーストへも送り返事を待ち行列の先頭側へ置くこと、SSP/2.9.46 が扱わないバイト値 1 区切りの宛先を ukadoc どおりに扱うこと、設計の「決めた事項」の 1〜11
   - 終わった姿: §8 に上の各項が在り、既存の表の形にそろっている
   - _Boundary: 文書（doc/COMPAT_ARCHITECTURE.md）_
