@@ -145,3 +145,4 @@
 - 2.4: thumbnail.rs の未使用の警告 3 件（`thumbnail_title`・`invalidate`/`set_title`・`changed_windows`/`title`）は 4.1 の `sync_thumbnail` の結線で消す。`answer_thumbnail` は資源が無ければ panic せず `error!(stage = "resource")` で戻る
 - 3: 実機で上限 400×237（窓の大きさは直さない）。全部 α 0 の空の絵は DWM が黒い四角で出すので `clear_picture` で先頭 1 画素を乗算済み (0,0,0,1) にした（既存の試験 3 本の期待を合わせて直した）。`DWMWA_DISALLOW_PEEK` を立てても Peek が出た（直さず記録・5.3 ⑷ と要件 5.2）。記録は `real-machine-check.md`
 - 5.3: Windows 11 は `DWMWA_DISALLOW_PEEK` を無視する（Microsoft Q&A 935382）。12-18 の裁定で要件 5.2 を「Windows 11 で Peek が出ることは許す」に直した（コードは変えない）
+- 最後の検証（12-18）: 全体のテストで、この spec が触っていない areka-session の `seat_closing::stop_tests::near_simultaneous_closes_take_only_the_user_seat_out_of_last` が 1 回赤（`left: (false, Some("B"))`）。その crate だけを回し直すと 1018 件緑。揺れる既存のテストとして範囲外（`/kiro-complete` の棚卸で起票）。roadmap.md の C43 ④ の触るファイルと C45 の待つ理由（`ecs/window/mod.rs` は触っていない）を `/kiro-complete` で直す
