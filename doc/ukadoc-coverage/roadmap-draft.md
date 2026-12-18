@@ -1241,8 +1241,8 @@ wave = "windows-reactor の列（版に縛らず割り込みで取る）"
 [[spec]]
 name = "version-info-menu"
 none = true
-reason = "束はまだ割り当てていない。右クリックメニューの「情報」と、その中の「バージョン情報」の項目名を SHIORI から引く（2 件・状態は実装済み）。"
-owner_count = 2
+reason = "束はまだ割り当てていない。右クリックメニューの「情報」と、その中の「バージョン情報」の項目名を SHIORI から引く（2 件・状態は実装済み）。あわせて説明書の窓が読む readme.charset（ゴースト・シェル・バルーンの 3 件・状態は実装済み）を引き受ける。"
+owner_count = 5
 wave = "C43"
 ```
 

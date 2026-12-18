@@ -579,6 +579,9 @@ pub fn readme_file(top: &Path, descript: &Path) -> Option<ReadmeFile> {
 }
 
 /// `descript` の `readme.charset`（空の値は宣言なし）。
+/// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#readme.charset_2c_6587_5b57_30b3_30fc_30c9:1
+/// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#readme.charset_2c_6587_5b57_30b3_30fc_30c9:1
+/// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#readme.charset_2c_6587_5b57_30b3_30fc_30c9:1
 pub fn readme_charset(descript: &Path) -> Option<String> {
     charset_of(&read_descript(descript)?)
 }

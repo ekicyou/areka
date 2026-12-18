@@ -253,7 +253,7 @@
   - _Dispatch: standard — 確かめる項目は設計が挙げるが、実機の画面の操作で測る_
   - _Requirements: 9.2, 9.3, 9.10, 9.11, 9.12, 9.14, 9.15, 9.16, 9.20_
 
-- [ ] 8.9 (P) 利用者向けの説明書と網羅台帳を直す
+- [x] 8.9 (P) 利用者向けの説明書と網羅台帳を直す
   - `dist/README.txt` の 194 行目の「説明書」の行と 103 行目の「メニューの「説明書」で開いたファイルは…」の文を、設計の「説明書・台帳・steering」の節のとおりに直す。2026-12-24 より前に着地させ、間に合わないときは行を書かずに中身を `user-manual-book` の brief へ渡す
   - `assets.toml` の `readme.charset` の 3 行（ゴースト・シェル・バルーン）を `implemented`・持ち主 `version-info-menu` へ書き換え、シェル・バルーン・ゴーストの `readme` の行と `sakura-script.toml` の `\![open,readme]` の行の文を説明書の窓に合わせて直す
   - 報告は `cargo run -p ukadoc-survey -- report`・`report-summary` で作り直し、`check` を通す（手で直さない）
