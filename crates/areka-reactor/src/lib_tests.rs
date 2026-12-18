@@ -53,6 +53,7 @@ fn runtime_version_displays_dotted() {
 type Text = (String, String);
 
 const SPELLING_HOME: &str = "crates/areka-reactor/src/reactor_thread/app.rs";
+const SPELLING_AREA: &str = "crates/areka-reactor/src/reactor_thread/window/";
 const REACTOR_MANIFEST: &str = "crates/areka-reactor/Cargo.toml";
 const BODY_MANIFEST: &str = "crates/areka/Cargo.toml";
 const WINUI_INSTRUCTION: &str = "crates/tool-bindings/src/areka-reactor.txt";
@@ -75,10 +76,10 @@ fn spelling_violations(files: &[Text]) -> Vec<String> {
         if path.ends_with("_tests.rs") {
             continue;
         }
-        if path != SPELLING_HOME {
+        if path != SPELLING_HOME && !path.starts_with(SPELLING_AREA) {
             if body.contains("windows_reactor") {
                 found.push(format!(
-                    "{path}: windows_reactor の綴りが app.rs の外に在る"
+                    "{path}: windows_reactor の綴りが app.rs と window/ の区画の外に在る"
                 ));
             }
             continue;
@@ -312,7 +313,7 @@ fn text(path: &str, body: &str) -> Text {
 }
 
 #[test]
-fn windows_reactor_is_spelled_only_in_app_rs() {
+fn windows_reactor_is_spelled_only_in_app_and_window_area() {
     let root = workspace_root();
     let mut files = Vec::new();
     collect_rs(&root, "crates/areka-reactor/src", &mut files);
@@ -321,20 +322,33 @@ fn windows_reactor_is_spelled_only_in_app_rs() {
 }
 
 #[test]
-fn spelling_outside_app_rs_is_red() {
+fn spelling_outside_app_and_window_area_is_red() {
     let files = [
         text(
             SPELLING_HOME,
             "use windows_reactor::App;\npub(super) fn run() {}\n",
         ),
         text(
+            &format!("{SPELLING_AREA}mod.rs"),
+            "pub(super) use windows_reactor::App;\n",
+        ),
+        text(
+            &format!("{SPELLING_AREA}text/view.rs"),
+            "use windows_reactor::App;\n",
+        ),
+        text(
             "crates/areka-reactor/src/api.rs",
             "pub fn leak() -> windows_reactor::App { todo!() }\n",
         ),
+        text(
+            "crates/areka-reactor/src/reactor_thread/window.rs",
+            "use windows_reactor::App;\n",
+        ),
     ];
     let found = spelling_violations(&files);
-    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found.len(), 2, "{found:?}");
     assert!(found[0].contains("api.rs"), "{found:?}");
+    assert!(found[1].contains("reactor_thread/window.rs"), "{found:?}");
 }
 
 #[test]
@@ -347,17 +361,20 @@ fn spelling_in_test_files_is_allowed() {
 }
 
 #[test]
-fn public_item_in_app_rs_is_red() {
-    for item in [
-        "pub fn run() {}",
-        "    pub(crate) fn run() {}",
-        "pub use windows_reactor::App;",
+fn public_item_in_app_and_window_area_is_red() {
+    for home in [
+        SPELLING_HOME.to_string(),
+        format!("{SPELLING_AREA}mod.rs"),
+        format!("{SPELLING_AREA}text_window.rs"),
     ] {
-        let files = [text(
-            SPELLING_HOME,
-            &format!("pub(super) struct A;\n{item}\n"),
-        )];
-        assert_eq!(spelling_violations(&files).len(), 1, "{item}");
+        for item in [
+            "pub fn run() {}",
+            "    pub(crate) fn run() {}",
+            "pub use windows_reactor::App;",
+        ] {
+            let files = [text(&home, &format!("pub(super) struct A;\n{item}\n"))];
+            assert_eq!(spelling_violations(&files).len(), 1, "{home}: {item}");
+        }
     }
 }
 
