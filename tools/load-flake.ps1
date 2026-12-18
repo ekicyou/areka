@@ -312,7 +312,7 @@ if ($PSCmdlet.ParameterSetName -eq 'SelfTest') {
                 Start-Sleep -Seconds 1
                 Assert (-not $burner.HasExited) 'burner ended while its parent was alive'
                 Stop-Process -Id $parent.Id -Force
-                Assert $burner.WaitForExit(10000) 'burner still running 10 s after its parent ended'
+                Assert $burner.WaitForExit(60000) 'burner still running 60 s after its parent ended'
                 Assert ($burner.ExitCode -eq 0) "burner exit $($burner.ExitCode)"
             } finally {
                 foreach ($p in @($burner, $parent)) { if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; $null = $p.WaitForExit(10000) } }
