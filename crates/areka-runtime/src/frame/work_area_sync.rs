@@ -36,7 +36,7 @@ use super::dpi::reproject_char_window_at_current_size;
 
 /// 作業領域源が実際に差し替わったこと（＝作業領域が動いたフレームであること）。
 ///
-/// 差分の中身は呼び手が両者を突き合わせて読む。消費者は [`resnap_for_work_area_change`] で、動いた作業領域に属する下端吸着のキャラ窓だけを現寸で射影し直す。
+/// 差分の中身は呼び手が両者を突き合わせて読む。消費者は [`resnap_for_work_area_change`] で、動いた作業領域に属する辺吸着のキャラ窓だけを現寸で射影し直す。
 // 公開の `FrameHarness::run_work_area_sync`・`run_placement_phases` が名指すので開ける
 #[derive(Debug, Clone)]
 pub struct SnapshotChange {
@@ -178,7 +178,7 @@ pub(super) use test_open::resnap_for_work_area_change;
 mod test_open {
     use super::*;
 
-    /// 作業領域が動いた窓を、現在の寸のまま新しい下端へ射影し直す。
+    /// 作業領域が動いた窓を、現在の寸のまま新しい作業領域の吸着の辺へ射影し直す。
     ///
     /// 呼ぶのは [`sync_monitor_snapshot`] が差し替えを報告したフレームだけ（変化が無ければ呼び手が [`SnapshotChange`] を持たないので本関数は走らない＝変化の無いフレームの窓書込 0 はこの構造が担う）。
     ///
@@ -190,9 +190,9 @@ mod test_open {
     ///
     /// 窓ごとに、差し替え前後の源で [`project_anchor`] を 1 度ずつ通し、結果が変わる窓だけを再射影する。帰属の規則（どのモニタに属するか）をここで発明せず、本番の射影が使う 1 つの関数に委ねるので二重権威にならない。
     ///
-    /// 「作業領域が変わった窓」より狭い側に倒れている: 作業領域の左端だけが動いたような、下端吸着の位置に影響しない変化では射影値が変わらず、再射影の呼び出しごと省ける。
+    /// 「作業領域が変わった窓」より狭い側に倒れている: 作業領域の左端だけが動いたような、吸着の辺の位置に影響しない変化では射影値が変わらず、再射影の呼び出しごと省ける。
     ///
-    /// 対象は席 `seat` の下端吸着（`Anchor::Bottom`）のキャラ窓に限る（ほかの席の窓はその席の相が扱う）。バルーン窓は位置が従属量なので触らない（キャラ窓が動けば同一の [`resize_window_to`] 呼出の内側で随伴が追従する。窓左上相対・追従 offset は補正しない）。
+    /// 対象は席 `seat` の辺吸着（`Top`・`Bottom`・`Left`・`Right`）のキャラ窓に限り、`Free` は飛ばす（ほかの席の窓はその席の相が扱う）。バルーン窓は位置が従属量なので触らない（キャラ窓が動けば同一の [`resize_window_to`] 呼出の内側で随伴が追従する。窓左上相対・追従 offset は補正しない）。
     ///
     /// # 整合待ちの窓は書かない
     ///
@@ -220,9 +220,10 @@ mod test_open {
             if owner.seat != seat {
                 continue;
             }
-            // 下端吸着だけが対象。Free は位置を一切動かさない契約で、Top／Left／Right は下端以外の辺が原点。
-            if !matches!(anchor, Anchor::Bottom) {
-                continue;
+            match anchor {
+                Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right => {}
+                // 位置を一切動かさない契約。
+                Anchor::Free => continue,
             }
             // 位置か寸が未確定（窓生成前）の窓は接地点が無く、射影を通すと正常な起動途中に警告が並ぶので対象に入れない。
             let (Some(position), Some(size)) = (window_pos.position, window_pos.size) else {
