@@ -86,6 +86,14 @@ fn action_of(world: &World, frame: Frame) -> MenuAction {
     }
 }
 
+/// 「情報」の子の「説明書」を取り出す。
+fn readme_child(world: &World) -> MenuItem {
+    match item_of(world, Frame::Info).body {
+        ItemBody::Submenu(mut children) => children.remove(0),
+        ItemBody::Action(_) => panic!("「情報」はサブメニュー"),
+    }
+}
+
 /// 入力の結線を World へ入れ、その送り先の受信端を返す。
 fn insert_mouse_wiring(world: &mut World) -> Receiver<KanadeMsg> {
     let (tx, rx) = channel::<KanadeMsg>();
@@ -155,15 +163,12 @@ fn wiring_registers_the_readme_and_close_items() {
     assert_eq!(item_of(&world, Frame::Info).checked, None);
 }
 
-/// 「説明書」の有効／無効は、写しを取った時点のファイルの在否で決まる。
+/// 「情報」の子の「説明書」の有効／無効は、写しを取った時点のファイルの在否で決まる。
 /// 結線し直さなくても、ファイルを置けば次の写しから有効になる。
 #[test]
 fn the_readme_item_follows_the_file_at_snapshot_time() {
     let (mut world, _rx) = wired_world();
-    assert!(
-        !item_of(&world, Frame::Info).enabled,
-        "説明書の結線が無ければ無効"
-    );
+    assert!(!readme_child(&world).enabled, "説明書の結線が無ければ無効");
 
     let dir = TempPath::new("menu-readme-item");
     let path = dir.child("readme.txt");
@@ -173,14 +178,11 @@ fn the_readme_item_follows_the_file_at_snapshot_time() {
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
     );
-    assert!(
-        !item_of(&world, Frame::Info).enabled,
-        "ファイルが無ければ無効"
-    );
+    assert!(!readme_child(&world).enabled, "ファイルが無ければ無効");
 
     std::fs::write(&path, "readme").expect("説明書を置く");
     assert!(
-        item_of(&world, Frame::Info).enabled,
+        readme_child(&world).enabled,
         "ファイルを置いた後の写しは有効"
     );
 }
@@ -238,12 +240,14 @@ fn the_close_action_without_the_mouse_wiring_warns_and_sends_nothing() {
     assert!(menu_rx.try_recv().is_err(), "何も送らない");
 }
 
-/// 「説明書」の動作は説明書を開く関数へ届く。説明書の結線が無い World では、その関数が
+/// 「情報」の子の「説明書」の動作は説明書を開く関数へ届く。説明書の結線が無い World では、その関数が
 /// 「結線が無い」を記録して終える（アプリは起動しない）。
 #[test]
 fn the_readme_action_routes_to_the_readme_opener() {
     let (mut world, _rx) = wired_world();
-    let action = action_of(&world, Frame::Info);
+    let ItemBody::Action(action) = readme_child(&world).body else {
+        panic!("「説明書」は動作を持つ葉");
+    };
 
     let ((), lines) = capture_lines(LineFormat::LevelFields, || {
         action(

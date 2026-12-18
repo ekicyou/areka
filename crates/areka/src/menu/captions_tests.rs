@@ -41,10 +41,22 @@ fn submenu(label: &str, resource: Option<&'static str>, children: Vec<MenuItem>)
     }
 }
 
-/// 説明書・終了だけが登記された写し。
-fn readme_and_close_snapshot() -> Vec<(Frame, MenuItem)> {
+/// 「情報」の見出しと子 2 つ。
+fn info_submenu() -> MenuItem {
+    submenu(
+        "情報",
+        Some("inforootbutton.caption"),
+        vec![
+            leaf("説明書", Some("readmebutton.caption")),
+            leaf("バージョン情報", Some("firststaffbutton.caption")),
+        ],
+    )
+}
+
+/// 情報・終了だけが登記された写し。
+fn info_and_close_snapshot() -> Vec<(Frame, MenuItem)> {
     vec![
-        (Frame::Info, leaf("説明書", Some("readmebutton.caption"))),
+        (Frame::Info, info_submenu()),
         (Frame::Close, leaf("終了", Some("closebutton.caption"))),
     ]
 }
@@ -222,15 +234,32 @@ fn unqueried_resources_are_absent_from_the_real_allow_table() {
     }
 }
 
-/// 問い合わせる名前は「表示可否が先頭・続いて写しに現れた順」。この写しでは 3 件。
+/// 「情報」の子の名前の表と、その名前が運行（kanade）の許可表に在ること。
+#[test]
+fn info_child_captions_are_fixed_and_allowed() {
+    assert_eq!(
+        INFO_CHILD_CAPTIONS,
+        [
+            ("readmebutton.caption", "説明書"),
+            ("firststaffbutton.caption", "バージョン情報"),
+        ]
+    );
+    for (id, _) in INFO_CHILD_CAPTIONS {
+        assert!(is_allowed_resource_id(id), "{id} を引けない");
+    }
+}
+
+/// 問い合わせる名前は「表示可否が先頭・続いて写しに現れた順（サブメニューの子を含む）」。
 #[test]
 fn query_ids_puts_the_visible_name_first_then_the_snapshot_order() {
-    let snapshot = readme_and_close_snapshot();
+    let snapshot = info_and_close_snapshot();
     assert_eq!(
         names(&query_ids(&snapshot, Some(visible_resource_for(0)))),
         [
             "sakura.popupmenu.visible",
+            "inforootbutton.caption",
             "readmebutton.caption",
+            "firststaffbutton.caption",
             "closebutton.caption",
         ]
     );
@@ -238,7 +267,9 @@ fn query_ids_puts_the_visible_name_first_then_the_snapshot_order() {
         names(&query_ids(&snapshot, Some(visible_resource_for(1)))),
         [
             "kero.popupmenu.visible",
+            "inforootbutton.caption",
             "readmebutton.caption",
+            "firststaffbutton.caption",
             "closebutton.caption",
         ]
     );
@@ -283,7 +314,6 @@ fn query_ids_collects_submenu_children_and_collapses_duplicates() {
 #[test]
 fn query_ids_puts_the_legacy_name_just_before_the_new_name_once() {
     let snapshot = vec![
-        (Frame::Info, leaf("説明書", Some("readmebutton.caption"))),
         (
             Frame::Update,
             leaf("ネットワーク更新", Some("updatebutton.caption")),
@@ -292,15 +322,18 @@ fn query_ids_puts_the_legacy_name_just_before_the_new_name_once() {
             Frame::Update,
             leaf("ネットワーク更新", Some("updatebutton.caption")),
         ),
+        (Frame::Info, info_submenu()),
         (Frame::Close, leaf("終了", Some("closebutton.caption"))),
     ];
     assert_eq!(
         names(&query_ids(&snapshot, Some(visible_resource_for(0)))),
         [
             "sakura.popupmenu.visible",
-            "readmebutton.caption",
             "updatebuttoncaption",
             "updatebutton.caption",
+            "inforootbutton.caption",
+            "readmebutton.caption",
+            "firststaffbutton.caption",
             "closebutton.caption",
         ]
     );
@@ -309,7 +342,7 @@ fn query_ids_puts_the_legacy_name_just_before_the_new_name_once() {
 /// 「ネットワーク更新」の項目が無い写しでは古い名前を問わない。
 #[test]
 fn query_ids_omits_the_legacy_name_without_the_update_item() {
-    let ids = query_ids(&readme_and_close_snapshot(), Some(visible_resource_for(0)));
+    let ids = query_ids(&info_and_close_snapshot(), Some(visible_resource_for(0)));
     assert!(!names(&ids).contains(&"updatebuttoncaption"), "{ids:?}");
 }
 

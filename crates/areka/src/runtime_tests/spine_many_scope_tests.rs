@@ -43,6 +43,8 @@ fn backend_with_input(on_boot: &str) -> SpineHarness {
         .get("OnMouseClick", Ok(None))
         .get("char2.popupmenu.visible", Ok(Some("1".to_string())))
         .get("inforootbutton.caption", Ok(None))
+        .get("readmebutton.caption", Ok(None))
+        .get("firststaffbutton.caption", Ok(None))
         .get("closebutton.caption", Ok(None))
         .notify("OnClose", Ok(()))
         .unload(Ok(ExitKind::Clean))

@@ -94,7 +94,7 @@ fn snapshot_follows_frame_order_not_registration_order() {
     let mut registry = MenuRegistry::default();
     registry.register(Frame::Close, fixed("終了"));
     registry.register(Frame::Ghost, fixed("ゴースト"));
-    registry.register(Frame::Info, fixed("説明書"));
+    registry.register(Frame::Info, fixed("情報"));
     registry.register(Frame::Shell, fixed("シェル"));
 
     assert_eq!(
@@ -102,7 +102,7 @@ fn snapshot_follows_frame_order_not_registration_order() {
         [
             (Frame::Ghost, "ゴースト".to_string()),
             (Frame::Shell, "シェル".to_string()),
-            (Frame::Info, "説明書".to_string()),
+            (Frame::Info, "情報".to_string()),
             (Frame::Close, "終了".to_string()),
         ]
     );

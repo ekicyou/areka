@@ -59,7 +59,6 @@ use wintf::ecs::pointer::{OnPointerReleased, dispatch_pointer_events};
 
 use areka_placement::seat::{GhostSeatId, forget_in_seat_map, put_in_seat_map, seat_ghost_name};
 use areka_placement::spawn::CharWindowMarker;
-use areka_session::readme;
 use trigger::PendingQuery;
 
 /// メニューの枠。宣言順がそのまま並び順（①・①'・①''・②〜⑬）で、判別値を登記の添字に使う。
@@ -283,7 +282,9 @@ pub(crate) struct PendingSeatMenu(MenuWiring);
 /// 運行（kanade）への送り口は照会（`KanadeMsg::ResourceQuery`）に使う。
 pub(crate) fn wire_menu(world: &mut World, kanade: Sender<KanadeMsg>) {
     let mut wiring = MenuWiring::new(kanade);
-    wiring.registry.register(Frame::Info, Rc::new(readme_item));
+    wiring
+        .registry
+        .register(Frame::Info, Rc::new(info_frame::info_item));
     wiring.registry.register(Frame::Close, Rc::new(close_item));
     world.insert_non_send(PendingSeatMenu(wiring));
 }
@@ -444,23 +445,6 @@ pub(crate) fn register(world: &mut World, frame: Frame, supplier: Supplier) {
         return;
     };
     wiring.0.registry.register(frame, supplier);
-}
-
-/// ⑪「情報」の供給関数。有効／無効は写しを取るたびにファイルの在否で決まる。
-/// 項目名とリソース名は [`captions::FRAME_CAPTIONS`] から引く。
-fn readme_item(world: &World, ctx: &MenuContext) -> MenuItem {
-    MenuItem {
-        label: captions::default_label(Frame::Info).to_string(),
-        caption_resource: captions::resource_for(Frame::Info),
-        enabled: readme::is_available(world, ctx.seat),
-        checked: None,
-        body: ItemBody::Action(Rc::new(open_readme)),
-    }
-}
-
-/// 「説明書」の動作。台本の `\![open,readme]` と同じ関数で開く。
-fn open_readme(world: &mut World, ctx: &MenuContext) {
-    readme::open_from_world(world, ctx.seat, readme::MENU_TAG);
 }
 
 /// ⑫「終了」の供給関数。常に選べる。

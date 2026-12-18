@@ -71,6 +71,12 @@ pub(crate) const FRAME_CAPTIONS: &[(Option<&str>, Frame, &str)] = &[
     (None, Frame::CloseAll, "すべて終了"),
 ];
 
+/// 「情報」の子の項目名（リソース名, 既定名）。並びは子の並びと同じ。
+pub(crate) const INFO_CHILD_CAPTIONS: [(&str, &str); 2] = [
+    ("readmebutton.caption", "説明書"),
+    ("firststaffbutton.caption", "バージョン情報"),
+];
+
 /// 正典にはあるが areka が**問い合わせない**名前。
 ///
 /// `*.popupmenu.type` の 3 名は、値 `1`（省略メニュー）の中身を正典が定めていないので作り分けず、
