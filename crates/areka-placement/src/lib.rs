@@ -32,6 +32,8 @@
 pub mod balloon_limit;
 /// バルーンの動かせない指定の帳簿と、バルーンの窓の `DragConfig.move_window` の書き手。
 pub mod balloon_lock;
+/// 基準位置の差し替えの型と正典の既定。
+pub mod basepos;
 #[allow(
     non_snake_case,
     non_camel_case_types,
