@@ -5,7 +5,7 @@
 - 既存のテストは書き換えない（足すのはよい）。例外はタスク 3 の ⑴ でタスクバー用の窓の大きさを直したときの、窓の大きさを確かめる行だけで、理由を記録に残す。新しい試験は本番ファイルの兄弟ファイルに置き、本番ファイルには `#[path]` つきの接続の宣言だけを書く。1 ファイルは 1,000 行以内。
 
 - [ ] 1. 土台: OS の知らせの口・束縛・presenter の 2 つの口
-- [ ] 1.1 (P) wintf に縮小図の要求を受けて関数を呼ぶ部品を足す
+- [x] 1.1 (P) wintf に縮小図の要求を受けて関数を呼ぶ部品を足す
   - wintf の束縛の指示書に `WM_DWMSENDICONICTHUMBNAIL` を足し、`cargo run -p tool-bindings -- wintf` で `crates/wintf/src/bindings.rs` を作り直す（手で書かない・全部の `--check` は 5.1 で回す）
   - 窓の部品の並びに `OnIconicThumbnail` を足す（`OnCloseRequest` と同じ型・`SparseSet`・`///` の 1 行つき）
   - 新しい `window_proc/iconic_thumbnail.rs` に上限の読み（HIWORD が幅・LOWORD が高さ）と受け手を置き、`window_proc/mod.rs` の配送の表に腕を足す。部品を持つ窓では World を借りたまま関数を 1 回呼んで `Some(0)`、entity が無い・部品が無い窓では `None`、借用に失敗したら `warn!(event = "iconic_thumbnail_world_busy")` を残して `None`
@@ -136,3 +136,6 @@
   - _Depends: 5.2_
   - _Dispatch: standard — 実機の走りと記録の照らし合わせ_
   - _Requirements: 2.8, 3.7, 4.3, 4.4, 4.7, 5.2, 5.3, 5.4, 5.5, 7.2_
+
+## Implementation Notes
+- 1.1: 橋の借用中の warn の試験は `wndproc_bridge.rs` の中の既存の `mod tests` に置いた（`make_wndproc` と補助が私的で、同種の WM_CLOSE の試験も同じ所にあり、兄弟ファイルは File Structure Plan の表の外になるため）
