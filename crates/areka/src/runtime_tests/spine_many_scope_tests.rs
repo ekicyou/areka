@@ -65,7 +65,7 @@ fn wire_input(harness: &mut SpineHarness, readme_dir: &TempPath) {
     world.init_resource::<Schedules>();
     world.put_first_seat_map(MouseWiring::new(kanade.clone(), RegionSource::Presenter));
     let (_readme_tx, readme_rx) = std::sync::mpsc::channel();
-    areka_session::readme::wire_readme(world, readme_dir.child("readme.txt"), readme_rx);
+    areka_session::readme::wire_readme(world, vec![readme_dir.child("readme.txt")], readme_rx);
     areka_session::readme::bind_pending_readme(world, GhostSeatId::FIRST);
     crate::menu::wire_first_seat_menu(world, kanade, to_screen);
     areka_input::attach_char_pointer_handlers(world, GhostSeatId::FIRST);

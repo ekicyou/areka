@@ -20,11 +20,10 @@ use std::path::{Path, PathBuf};
 
 use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::kv::{parse_kv, parse_kv_lowercased};
+use areka_parsers::package::readme_candidates;
 
 /// descript のファイル名（ゴーストは `ghost/master/` の下・シェルとバルーンは最上位）。
 const DESCRIPT_FILE: &str = "descript.txt";
-/// 説明書の既定のファイル名（descript に `readme` 鍵が無いとき）。
-const DEFAULT_README: &str = "readme.txt";
 /// サムネイルのファイル名（有無だけを見る）。
 const THUMBNAIL_FILE: &str = "thumbnail.png";
 
@@ -551,14 +550,7 @@ fn folded(descript: &BTreeMap<String, String>, key: &str) -> Option<String> {
 /// 素性 7 項目を組む。readme と thumbnail.png は `top`（フォルダ最上位）で見る。
 fn identity(folder: String, top: &Path, descript: &BTreeMap<String, String>) -> Identity {
     let get = |key: &str| descript.get(key).cloned();
-    let readme_name = descript
-        .get("readme")
-        .map(String::as_str)
-        .unwrap_or(DEFAULT_README);
-    // 最上位のファイル名だけを受ける（`sub/x.txt`・`..` は最上位でないので無し）。
-    let readme = (Path::new(readme_name).file_name() == Some(readme_name.as_ref()))
-        .then(|| top.join(readme_name))
-        .filter(|path| path.is_file());
+    let readme = readme_path(top, descript);
     Identity {
         folder,
         name: get("name"),
@@ -568,6 +560,44 @@ fn identity(folder: String, top: &Path, descript: &BTreeMap<String, String>) -> 
         readme,
         has_thumbnail: top.join(THUMBNAIL_FILE).is_file(),
     }
+}
+
+/// シェル・バルーンの説明書のファイルと、その読み解きに使う `readme.charset`。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadmeFile {
+    pub path: PathBuf,
+    pub charset: Option<String>,
+}
+
+/// `top` 直下の説明書のファイル（実在するもの）と、`descript` の `readme.charset`。
+pub fn readme_file(top: &Path, descript: &Path) -> Option<ReadmeFile> {
+    let descript = read_descript(descript).unwrap_or_default();
+    Some(ReadmeFile {
+        path: readme_path(top, &descript)?,
+        charset: charset_of(&descript),
+    })
+}
+
+/// `descript` の `readme.charset`（空の値は宣言なし）。
+pub fn readme_charset(descript: &Path) -> Option<String> {
+    charset_of(&read_descript(descript)?)
+}
+
+fn charset_of(descript: &BTreeMap<String, String>) -> Option<String> {
+    descript
+        .get("readme.charset")
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned)
+}
+
+/// 説明書の候補のうち、`top` 直下に実在する最初のもの（`sub/x.txt`・`..` は直下でないので受けない）。
+fn readme_path(top: &Path, descript: &BTreeMap<String, String>) -> Option<PathBuf> {
+    readme_candidates(descript.get("readme").map(String::as_str))
+        .into_iter()
+        .filter(|name| Path::new(name).file_name() == Some(name.as_ref()))
+        .map(|name| top.join(name))
+        .find(|path| path.is_file())
 }
 
 #[cfg(test)]

@@ -18,12 +18,17 @@ use areka_placement::seat::GhostSeatId;
 /// 説明書の持ち物を World へ直に入れる（判断分岐だけを見るここでは結線 `wire_readme` を
 /// 通さない）。送出端は要求を送るために返す。
 fn wired(world: &mut World, path: PathBuf) -> Sender<ReadmeRequest> {
+    wired_candidates(world, vec![path])
+}
+
+/// 候補の列で説明書の持ち物を入れる。
+fn wired_candidates(world: &mut World, candidates: Vec<PathBuf>) -> Sender<ReadmeRequest> {
     let (tx, rx) = mpsc::channel::<ReadmeRequest>();
     put_in_seat_map(
         world,
         GhostSeatId::FIRST,
         ReadmeWiring {
-            path,
+            candidates,
             rx,
             missing_logged: Cell::new(false),
         },
@@ -109,7 +114,7 @@ fn wire_readme_holds_the_wiring_until_the_seat_binds_it() {
     world.init_resource::<Schedules>();
     let (_tx, rx) = mpsc::channel::<ReadmeRequest>();
 
-    wire_readme(&mut world, PathBuf::from("readme.txt"), rx);
+    wire_readme(&mut world, vec![PathBuf::from("readme.txt")], rx);
 
     assert_eq!(input_systems_len(&world), 0, "結線は系を登録しない");
     assert!(
@@ -127,7 +132,7 @@ fn wire_readme_holds_the_wiring_until_the_seat_binds_it() {
 fn rebinding_a_seat_with_unread_requests_logs_what_it_drops() {
     let mut world = World::new();
     let (old_tx, old_rx) = mpsc::channel::<ReadmeRequest>();
-    wire_readme(&mut world, PathBuf::from("readme.txt"), old_rx);
+    wire_readme(&mut world, vec![PathBuf::from("readme.txt")], old_rx);
     bind_pending_readme(&mut world, GhostSeatId::FIRST);
     old_tx
         .send(ReadmeRequest::Readme)
@@ -137,7 +142,7 @@ fn rebinding_a_seat_with_unread_requests_logs_what_it_drops() {
         .expect("受信端が生きている");
 
     let (_new_tx, new_rx) = mpsc::channel::<ReadmeRequest>();
-    wire_readme(&mut world, PathBuf::from("readme.txt"), new_rx);
+    wire_readme(&mut world, vec![PathBuf::from("readme.txt")], new_rx);
     let ((), events) =
         log_capture_kit::capture(|| bind_pending_readme(&mut world, GhostSeatId::FIRST));
 
@@ -158,29 +163,122 @@ fn rebinding_a_seat_with_unread_requests_logs_what_it_drops() {
 // resolve_path
 // -------------------------------------------------------------------------
 
-/// `readme` キーがあれば、その値をゴーストのフォルダの根の直下で解決する。
+/// `readme` キーがあれば、その値だけをゴーストのフォルダの根の直下で解決する。
 #[test]
 fn resolve_path_uses_the_readme_key_when_present() {
     let root = Path::new("C:\\ghosts\\sample");
 
     assert_eq!(
         resolve_path(root, Some("manual.txt")),
-        root.join("manual.txt"),
+        vec![root.join("manual.txt")],
         "キーの値をそのまま根の直下で解決する"
     );
 }
 
-/// キーが無ければ正典の既定名 `readme.txt` を使う。
+/// キーが無ければ `readme.txt` → `readme.md` の順の候補にする。
 #[test]
-fn resolve_path_falls_back_to_the_canonical_default_name() {
+fn resolve_path_falls_back_to_txt_then_md() {
     let root = Path::new("C:\\ghosts\\sample");
 
-    assert_eq!(DEFAULT_README, "readme.txt", "正典の既定名");
     assert_eq!(
         resolve_path(root, None),
-        root.join("readme.txt"),
-        "キーが無いときは既定名で解決する"
+        vec![root.join("readme.txt"), root.join("readme.md")],
+        "キーが無いときは既定名の順で解決する"
     );
+}
+
+/// `readme.md` だけが在れば、選べて、開く処理と窓の読み口はどちらも md を指す。
+#[test]
+fn readme_md_alone_is_available_opened_and_existing() {
+    let dir = TempPath::new("readme-md-only");
+    let md = dir.child("readme.md");
+    std::fs::write(&md, "# 説明書").expect("一時ディレクトリへ書けるはず");
+    let mut world = World::new();
+    let _tx = wired_candidates(&mut world, resolve_path(dir.path(), None));
+    let jobs = with_opener(&mut world, dir.path().to_path_buf());
+
+    assert!(is_available(&world, GhostSeatId::FIRST));
+    assert_eq!(existing_path(&world, GhostSeatId::FIRST), Some(md.clone()));
+    open_from_world(&world, GhostSeatId::FIRST, MENU_TAG);
+    let abs = std::path::absolute(&md)
+        .expect("絶対パスにできる")
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(
+        jobs.try_recv().expect("1 件渡す").destination.target,
+        Target::Path(abs)
+    );
+}
+
+/// 窓の読み口は候補のうち最初に在るものを返し、持ち物が無い・どれも無いときは None。
+#[test]
+fn existing_path_prefers_txt_and_is_none_when_nothing_exists() {
+    let dir = TempPath::new("readme-existing-path");
+    let mut world = World::new();
+    assert_eq!(
+        existing_path(&world, GhostSeatId::FIRST),
+        None,
+        "持ち物なし"
+    );
+    let _tx = wired_candidates(&mut world, resolve_path(dir.path(), None));
+    assert_eq!(
+        existing_path(&world, GhostSeatId::FIRST),
+        None,
+        "どれも無い"
+    );
+
+    std::fs::write(dir.child("readme.md"), "m").expect("一時ディレクトリへ書けるはず");
+    std::fs::write(dir.child("readme.txt"), "t").expect("一時ディレクトリへ書けるはず");
+    assert_eq!(
+        existing_path(&world, GhostSeatId::FIRST),
+        Some(dir.child("readme.txt")),
+        "両方在れば txt"
+    );
+}
+
+thread_local! {
+    static BODY_OPENED: std::cell::RefCell<Vec<(GhostSeatId, String)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 台本の説明書の要求は本体の口 `open_readme` へ渡し、開く処理へは直に渡さない。
+#[test]
+fn drain_hands_the_script_readme_request_to_the_body() {
+    let dir = TempPath::new("readme-drain-body");
+    std::fs::write(dir.child("readme.txt"), "t").expect("一時ディレクトリへ書けるはず");
+    let mut world = World::new();
+    let tx = wired(&mut world, dir.child("readme.txt"));
+    let jobs = with_opener(&mut world, dir.path().to_path_buf());
+    world.insert_resource(crate::body_systems::BodySystems {
+        open_readme: |_, seat, tag| {
+            BODY_OPENED.with(|o| o.borrow_mut().push((seat, tag.to_owned())))
+        },
+        ..crate::body_systems::NO_BODY
+    });
+
+    tx.send(ReadmeRequest::Readme)
+        .expect("受信口は生存している");
+    drain_readme_requests(&mut world);
+
+    assert_eq!(
+        BODY_OPENED.with(|o| std::mem::take(&mut *o.borrow_mut())),
+        vec![(GhostSeatId::FIRST, SCRIPT_README_TAG.to_owned())]
+    );
+    assert!(jobs.try_recv().is_err(), "本体の口が開き方を決める");
+}
+
+/// 本体の口が無いとき（`NO_BODY`）の `open_readme` は OS の関連付けへ渡す道（`open_from_world`）。
+#[test]
+fn no_body_open_readme_hands_the_file_to_the_opener() {
+    let dir = TempPath::new("readme-no-body");
+    std::fs::write(dir.child("readme.txt"), "t").expect("一時ディレクトリへ書けるはず");
+    let mut world = World::new();
+    let _tx = wired(&mut world, dir.child("readme.txt"));
+    let jobs = with_opener(&mut world, dir.path().to_path_buf());
+
+    (crate::body_systems::NO_BODY.open_readme)(&mut world, GhostSeatId::FIRST, MENU_TAG);
+
+    assert_eq!(jobs.try_recv().expect("1 件渡す").destination.tag, MENU_TAG);
 }
 
 // -------------------------------------------------------------------------
@@ -251,7 +349,7 @@ fn set_path_to_another_missing_file_records_the_absence_again() {
     });
     assert_eq!(lines_of(&first, "readme_missing").len(), 1, "{first:?}");
 
-    set_path(&mut world, GhostSeatId::FIRST, dir.child("b.txt"));
+    set_path(&mut world, GhostSeatId::FIRST, vec![dir.child("b.txt")]);
 
     let ((), after) = capture_lines(LineFormat::LevelFields, || {
         assert!(!is_available(&world, GhostSeatId::FIRST))
@@ -436,7 +534,7 @@ fn set_path_makes_the_drain_open_the_new_readme() {
     let tx = wired(&mut world, old);
     let jobs = with_opener(&mut world, dir.path().to_path_buf());
 
-    set_path(&mut world, GhostSeatId::FIRST, new.clone());
+    set_path(&mut world, GhostSeatId::FIRST, vec![new.clone()]);
     tx.send(ReadmeRequest::Readme)
         .expect("差し替えの後も同じ受信端が生きている");
     drain_readme_requests(&mut world);
@@ -460,7 +558,11 @@ fn set_path_warns_without_wiring() {
     let mut world = World::new();
 
     let ((), lines) = capture_lines(LineFormat::LevelFields, || {
-        set_path(&mut world, GhostSeatId::FIRST, PathBuf::from("readme.txt"))
+        set_path(
+            &mut world,
+            GhostSeatId::FIRST,
+            vec![PathBuf::from("readme.txt")],
+        )
     });
 
     let warned = lines_of(&lines, "readme_set_path_no_wiring");

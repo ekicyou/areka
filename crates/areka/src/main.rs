@@ -388,7 +388,13 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
         install_busy: install::desk::is_busy,
         cue_sinks: seat_cues::cue_sinks,
         stop_reactor: reactor::stop,
+        open_readme: open_readme_from_script,
     };
+
+/// 台本の `\![open,readme]` で説明書を開く（OS の関連付けへ渡す）。
+fn open_readme_from_script(world: &mut World, seat: areka_placement::seat::GhostSeatId, tag: &str) {
+    areka_session::readme::open_from_world(world, seat, tag);
+}
 
 fn register_body_after_input(world: &mut World) {
     seat_cues::register(world);

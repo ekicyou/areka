@@ -199,7 +199,7 @@
   - _Dispatch: mechanical — 関数の形と期待の値を設計が与え、1 つの crate に収まる_
   - _Requirements: 9.5, 9.6, 9.7, 9.9, 9.19_
 
-- [ ] 8.4 シェル・バルーンの説明書の決め方とゴーストの在りかを候補の関数へ寄せる
+- [x] 8.4 シェル・バルーンの説明書の決め方とゴーストの在りかを候補の関数へ寄せる
   - `areka-ghost` の `catalog` の `DEFAULT_README` を `readme_candidates` へ寄せ、`ReadmeFile`・`readme_file(top, descript)`・`readme_charset(descript)` を足す（素性の 7 項目は変えない）
   - `areka-session` の `readme.rs` の `DEFAULT_README` を候補の関数へ寄せ、`ReadmeWiring` の在りかを「候補のうち最初に実在するもの」にする（`is_available`・`open_from_world` が同じ決め方を通る）。窓の側の読み口 `existing_path(world, seat)` を足す
   - `body_systems.rs` に `open_readme: fn(&mut World, GhostSeatId, &str)` を足し、`NO_BODY` は `open_from_world`、`drain_readme_requests` の `Readme` の腕はこの口を呼ぶ。本体の `BODY_SYSTEMS` には、この段では `open_from_world` を包む関数を置く（8.6 で窓の道へ替える）

@@ -119,7 +119,7 @@ fn world_with_readme_file() -> (World, TempPath) {
     let path = dir.child("readme.txt");
     std::fs::write(&path, "readme").expect("説明書を置く");
     let (_tx, requests) = channel::<areka_session::readme::ReadmeRequest>();
-    areka_session::readme::wire_readme(&mut world, path, requests);
+    areka_session::readme::wire_readme(&mut world, vec![path], requests);
     areka_session::readme::bind_pending_readme(&mut world, GhostSeatId::FIRST);
     (world, dir)
 }

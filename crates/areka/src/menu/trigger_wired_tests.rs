@@ -51,7 +51,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
     // 説明書のファイルは置かない（「説明書」は無効で出る）。
     let dir = TempPath::new("menu-wired-flow");
     let (_readme_tx, readme_rx) = channel::<areka_session::readme::ReadmeRequest>();
-    areka_session::readme::wire_readme(&mut world, dir.child("readme.txt"), readme_rx);
+    areka_session::readme::wire_readme(&mut world, vec![dir.child("readme.txt")], readme_rx);
     areka_session::readme::bind_pending_readme(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
@@ -197,7 +197,7 @@ fn a_right_click_on_every_emily_shaped_window_builds_its_scope_menu() {
     world.put_first_seat_map(MouseWiring::new(mouse_tx, RegionSource::Mock(no_region)));
     let dir = TempPath::new("menu-wired-emily-shaped");
     let (_readme_tx, readme_rx) = channel::<areka_session::readme::ReadmeRequest>();
-    areka_session::readme::wire_readme(&mut world, dir.child("readme.txt"), readme_rx);
+    areka_session::readme::wire_readme(&mut world, vec![dir.child("readme.txt")], readme_rx);
     areka_session::readme::bind_pending_readme(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
@@ -270,7 +270,7 @@ fn right_click_on_scope_two(reply: Option<ResourceOutcome>) -> (Vec<ResourceId>,
     world.put_first_seat_map(MouseWiring::new(mouse_tx, RegionSource::Mock(no_region)));
     let dir = TempPath::new("menu-wired-scope-two");
     let (_readme_tx, readme_rx) = channel::<areka_session::readme::ReadmeRequest>();
-    areka_session::readme::wire_readme(&mut world, dir.child("readme.txt"), readme_rx);
+    areka_session::readme::wire_readme(&mut world, vec![dir.child("readme.txt")], readme_rx);
     areka_session::readme::bind_pending_readme(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
