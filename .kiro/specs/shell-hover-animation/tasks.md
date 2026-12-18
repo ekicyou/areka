@@ -107,7 +107,7 @@
   - _Requirements: 2.4, 4.3, 4.5, 4.6, 6.4, 7.1, 7.2_
 
 - [ ] 4. 入力: アニメーション向けの名前を決めて送る
-- [ ] 4.1 (P) アニメーション向けの名前の控えと純関数を作る
+- [x] 4.1 (P) アニメーション向けの名前の控えと純関数を作る
   - 入力の crate の seriko への依存を、試験だけから普通の依存へ移す（ロックファイルは変わらない）
   - 窓ごとの見張りの控えに、seriko へ最後に送った名前と、動いたときに見た画面座標を足す。SHIORI 向けの出入りの決め方は変えない
   - 動いた・窓の外・隠れた（同じ名前なら送らない）と、面が替わった・また見えた後の解き直し（同じ名前でも送る）を見分けて、次の名前と送るかを返す純関数を作る
@@ -172,3 +172,4 @@
 - 3.3 で門は `SlotGates`（`may_start`／`may_continue`）になり、3.1 の仮の条件は外した。部品と settle は `dressed(binds)`（hover の門を閉じた薄い口）のまま、`parts_trigger.rs` の `&& a.hover.is_none()` も 3.4 までの仮の門。3.4 で両方を外す。待ちの無い hover のループは `hover::STILL` で表に採る
 - 3.5 の始め直しは `refresh` の中で（名前, 乗った時刻）の控え `HoverSeen` と比べて自分で見つける。3.7 の受け口は `set_hover` → `refresh` の順に呼べば足り、`renew_hovered` を別に呼ばない。部品にも `TopOrigin.hovered` と `PartClocks::forget_hovered` で同じ起点と始め直しが届く
 - 3.7 で乗る・離れるで止めた再生は記録しない。帰属は animation ごとで、`renew_hovered` が離れた名前の貸していた組の番号を返し、`LoopAnimation::stopped_by_script(gates, lent)` が真のときだけ停止の `info!` を出す。送り口は `SerikoSink::send_hover`・`worn_binds(u32) -> Option<BindSet>`（None は着せ替え無し）
+- 4.1 の `plan_anim`・`AnimSighting`・`AnimPlan` は 4.2 で配線するまで dead_code の警告が 3 件出る。4.2 で 0 に戻ること。`plan_hover` は `Away` で状態ごと消すので、4.2 は `Away` の前に `plan_anim(prev.anim_region, Seen(None))` で離れを決めて送る。`screen` は動いたときに `char_watch` が書く
