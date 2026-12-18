@@ -638,3 +638,161 @@ mod wiring {
         assert_eq!(resolve(&parts.reader, rect_name), rect_before);
     }
 }
+
+/// 実の窓 1 枚が居るモニターを DPI 非対応のスレッドから読んでも、OS が窓について答えるモニターと同じ値を答え、
+/// 仮想画面から遠い矩形にも最も近いモニターで答える。2 枚以上なら境目にまたがる矩形は重なりの大きいほうを答える。
+#[test]
+#[ignore = "real window"]
+fn os_monitor_of_rect_real_window_matches_monitor_of_window() {
+    use super::super::ghost_session_scope_rect::os_window_rect;
+    use crate::bindings::{
+        AreDpiAwarenessContextsEqual, CreateWindowExW, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+        DPI_AWARENESS_CONTEXT_UNAWARE, DestroyWindow, EnumDisplayMonitors, GetModuleHandleW,
+        GetMonitorInfoW, GetThreadDpiAwarenessContext, HDC, HMONITOR, LPARAM, LPRECT,
+        MONITOR_DEFAULTTONEAREST, MONITORINFO, MONITORINFOF_PRIMARY, MonitorFromWindow, RECT,
+        SWP_NOACTIVATE, SWP_NOZORDER, SetThreadDpiAwarenessContext, SetWindowPos, WS_POPUP,
+    };
+    use std::ptr::{null, null_mut};
+    use windows_core::{PCWSTR, w};
+
+    unsafe extern "system" fn collect(
+        _: HMONITOR,
+        _: HDC,
+        r: LPRECT,
+        data: LPARAM,
+    ) -> windows_core::BOOL {
+        // SAFETY: `data` は下の呼び出しが渡した `Vec` への可変の参照で、`EnumDisplayMonitors` の間だけ生きる。
+        // `r` は OS が呼び返しの間だけ有効にしたモニターの矩形。
+        let (found, r) = unsafe { (&mut *(data as *mut Vec<ScreenRect>), *r) };
+        found.push(rect(r.left, r.top, r.right, r.bottom));
+        true.into()
+    }
+    let screen = |r: RECT| rect(r.left, r.top, r.right, r.bottom);
+
+    let placed = rect(201, 151, 321, 187);
+    let far = rect(1_000_000, 1_000_000, 1_000_100, 1_000_100);
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let mut monitors: Vec<ScreenRect> = Vec::new();
+    // SAFETY: Win32 境界。テストのスレッドで自分の窓を作り、置き、読み、壊す。`info`・`monitors` は局所変数で
+    // 呼ぶ間生きており、`info.cbSize` は `MONITORINFO` の大きさ。スレッドの DPI の扱いは終わりに元へ戻す。
+    let (window, answer, still_unaware, far_answer, info_read) = unsafe {
+        let original = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let hinstance = GetModuleHandleW(PCWSTR::null());
+        assert!(!hinstance.is_null(), "GetModuleHandleW");
+        let hwnd = CreateWindowExW(
+            0,
+            w!("Static"),
+            w!("scope-monitor-real-window"),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            null_mut(),
+            null_mut(),
+            hinstance,
+            null_mut(),
+        );
+        assert!(!hwnd.is_null(), "CreateWindowExW");
+        SetWindowPos(
+            hwnd,
+            null_mut(),
+            placed.left,
+            placed.top,
+            placed.right - placed.left,
+            placed.bottom - placed.top,
+            (SWP_NOZORDER | SWP_NOACTIVATE) as u32,
+        )
+        .ok()
+        .expect("SetWindowPos");
+        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST as u32);
+        let info_read = !monitor.is_null() && GetMonitorInfoW(monitor, &mut info).as_bool();
+        EnumDisplayMonitors(
+            null_mut(),
+            null(),
+            Some(collect),
+            &mut monitors as *mut Vec<ScreenRect> as LPARAM,
+        )
+        .ok()
+        .expect("EnumDisplayMonitors");
+
+        SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+        let window = os_window_rect(WindowKey(hwnd as isize));
+        let answer = window.and_then(os_monitor_of_rect);
+        let still_unaware = AreDpiAwarenessContextsEqual(
+            GetThreadDpiAwarenessContext(),
+            DPI_AWARENESS_CONTEXT_UNAWARE,
+        )
+        .as_bool();
+        let far_answer = os_monitor_of_rect(far);
+
+        let _ = DestroyWindow(hwnd);
+        SetThreadDpiAwarenessContext(original);
+        (window, answer, still_unaware, far_answer, info_read)
+    };
+
+    assert!(info_read, "MonitorFromWindow + GetMonitorInfoW");
+    let window = window.expect("窓の矩形を読めた");
+    let answer = answer.expect("窓が居るモニターを読めた");
+    assert_eq!(answer.rect, screen(info.rcMonitor));
+    assert_eq!(answer.work, screen(info.rcWork));
+    assert_eq!(
+        answer.primary,
+        info.dwFlags & MONITORINFOF_PRIMARY as u32 != 0
+    );
+    assert!(
+        window.left < answer.rect.right
+            && answer.rect.left < window.right
+            && window.top < answer.rect.bottom
+            && answer.rect.top < window.bottom,
+        "窓 {window:?} がモニター {:?} と重ならない",
+        answer.rect
+    );
+    assert!(
+        matches!(answer.bpp, Some(8 | 16 | 24 | 32)),
+        "bpp = {:?}",
+        answer.bpp
+    );
+    assert!(still_unaware, "読み取りがスレッドの扱いを戻さなかった");
+    let far_answer = far_answer.expect("遠い矩形にも最も近いモニターで答える");
+    assert!(monitors.contains(&far_answer.rect), "{far_answer:?}");
+
+    if monitors.len() < 2 {
+        eprintln!("モニターが 1 枚なので、境目にまたがる矩形の確かめを飛ばした");
+        return;
+    }
+    // 隣り合う 2 枚（a の右か下の辺に b が接する）の境目に、片方へ 300 画素・もう片方へ 100 画素載る矩形。
+    let mut checked = 0;
+    for a in &monitors {
+        for b in &monitors {
+            let (top, bottom) = (a.top.max(b.top), a.bottom.min(b.bottom));
+            let (left, right) = (a.left.max(b.left), a.right.min(b.right));
+            let straddles = if a.right == b.left && top < bottom {
+                let (t, b2) = (top, (top + 100).min(bottom));
+                [
+                    (rect(a.right - 300, t, a.right + 100, b2), *a),
+                    (rect(a.right - 100, t, a.right + 300, b2), *b),
+                ]
+            } else if a.bottom == b.top && left < right {
+                let (l, r2) = (left, (left + 100).min(right));
+                [
+                    (rect(l, a.bottom - 300, r2, a.bottom + 100), *a),
+                    (rect(l, a.bottom - 100, r2, a.bottom + 300), *b),
+                ]
+            } else {
+                continue;
+            };
+            for (straddle, larger) in straddles {
+                let got = os_monitor_of_rect(straddle).expect("またがる矩形のモニターを読めた");
+                assert_eq!(got.rect, larger, "{straddle:?}");
+                checked += 1;
+            }
+        }
+    }
+    if checked == 0 {
+        eprintln!("隣り合うモニターが無いので、境目にまたがる矩形の確かめを飛ばした");
+    }
+}
