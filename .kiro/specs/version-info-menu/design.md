@@ -10,7 +10,7 @@
 
 ### Goals
 - 最上位の項目を 15 のまま保ち、「情報」の中に「説明書」「バージョン情報」を並べる（WinUI3 と Win32 の両方のメニュー・キャラクターと通知領域の両方の右クリック）。
-- 文章の窓を、上流の宣言の形と上流の部品（`TextBlock`・`ScrollViewer`・`Button`・`Grid`・`StackPanel`・`Border`・`window_frame`）だけで作る。areka の側で WinUI の窓や部品を自前の束縛で組まない。
+- 文章の窓を、上流の宣言の形と上流の部品（`TabView`・`TabViewItem`・`TextBlock`・`ScrollViewer`・`Button`・`Grid`・`StackPanel`・`Border`・`window_frame`）だけで作る。areka の側で WinUI の窓や部品を自前の束縛で組まない。
 - 版とライセンスの全文を exe に埋め込み、版上げで手で直す所を増やさない。
 
 ### Non-Goals
@@ -371,6 +371,7 @@ pub(crate) fn description() -> areka_reactor::TextWindowDescription;
   MIT License
   …（LICENSE-MIT の全文）
   ```
+- タブの見出し: 「バージョン情報」（上の部分）・「第三者のライセンス」（本文）。
 - 写すボタン: 文言「報告の情報を写す」・写す文字列は `report_line`・写した後の表示「写しました」・写せなかったときの表示「写せませんでした」。
 
 #### InfoFrame
@@ -456,11 +457,15 @@ pub(crate) fn show_version_info(world: &mut World);
 pub struct TextWindowDescription {
     /// 窓の題。
     pub title: String,
-    /// 上の部分の文章（選んで写せる）。
+    /// 1 つ目のタブの見出し。
+    pub header_tab: String,
+    /// 1 つ目のタブの文章（選んで写せる）。
     pub header: String,
     /// 上の部分のボタン。
     pub copy: CopyButton,
-    /// 下の部分の文章（スクロールして読む・選んで写せる）。
+    /// 2 つ目のタブの見出し。
+    pub body_tab: String,
+    /// 2 つ目のタブの文章（スクロールして読む・選んで写せる）。
     pub body: String,
 }
 
@@ -537,9 +542,10 @@ pub(super) fn show_text_window(window: TextWindowDescription);
   - `Close`: 先に `OPEN_HWND` を消してから `context.close_window()`（閉じる途中に選び直されたとき、`ReactorApp` が `raised` と記録しないため）。断られたら `warn!(event = "reactor_text_window_failed", step = "close")`（閉じるボタンと Alt＋F4 は使える）。
 - `view`（上流の部品だけ・6.4 のまず 1 つの文章の形）:
   - 根: `Border::new().on_preview_key_down(RoutedCallback::new(..))`。Esc（`VirtualKey::ESCAPE`）なら `Message::Close` を送って `true`（扱った）、ほかは `false`。
-  - 中身: `Grid::new().rows([GridLength::Auto, GridLength::STAR])`。
-    - 0 行目: `StackPanel`（縦）＝上の部分の `TextBlock`（`is_text_selection_enabled(true)`・`text_wrapping(TextWrapping::Wrap)`）と、横の `StackPanel`＝`Button::new().content(label).on_click(context.message(Message::Copy))` と結果の `TextBlock`（`copy_status` の文言）。
-    - 1 行目: `ScrollViewer::new().grid_row(1).content(Border::new().is_tab_stop(true).element_ref(&self.body).content(TextBlock::new().text(&input.body).is_text_selection_enabled(true).text_wrapping(TextWrapping::Wrap)))`。
+  - 中身: ブラウザーと同じ形のタブ `TabView::new().can_reorder_tabs(false).is_add_tab_button_visible(false).selected_index(0)` に `TabViewItem` を 2 つ（どちらも `is_closable(false)`）。開発者の裁定 2026-12-18「TabView で進めて」（早い測りで上の部分が窓の高さの 7 割を取り、本文が 273px しか見えなかったため）。
+    - 1 つ目（見出し `header_tab`）: `ScrollViewer` の中に縦の `StackPanel`＝横の `StackPanel`（`Button::new().content(label).on_click(context.message(Message::Copy))` と結果の `TextBlock`＝`copy_status` の文言）と、上の部分の `TextBlock`（`is_text_selection_enabled(true)`・`text_wrapping(TextWrapping::Wrap)`）。
+    - 2 つ目（見出し `body_tab`）: `ScrollViewer::new().content(Border::new().is_tab_stop(true).element_ref(&self.body).content(TextBlock::new().text(&input.body).is_text_selection_enabled(true).text_wrapping(TextWrapping::Wrap)))`。
+    - 余白は上流の `padding`・`margin` で付ける。開いたときは 1 つ目のタブを選ぶ。本文のタブを選んだときに本文の包みへ焦点を置く（`on_selection_changed` → `request_focus`）。選ばれていないタブの中身を WinUI が後回しにするかは、早い測りで確かめる。
   - `context.window_frame(&input.title, root)` で題を 1 度だけ宣言する（4.10）。大きさ・位置・アイコン・色は宣言しない（上流と OS の既定）。
 - `Drop`: `OPEN_HWND` を消し、`info!(event = "reactor_text_window_closed")`（7.4）。閉じるボタン・Alt＋F4・この窓だけへの `WM_CLOSE` は、上流の WinUI の `Window` の既定で窓だけが閉じ、上流が部品を落とす（5.3・5.4）。土台の窓と違い、閉鎖要求を `Notice` に回さない。
 - ゴーストの席・wintf の ECS・通知領域のアイコンの表に何も足さないので、ゴーストの窓として数えられない（5.8）。タスクバーのボタンと Alt＋Tab は上流の WinUI の `Window` の既定で出る（5.9）。主スレッドと別のスレッドで描くので、キャラクターの描画を止めない（5.5・6.2）。
