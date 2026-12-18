@@ -7,13 +7,14 @@ use areka_emo_compose::ScaleRatio;
 use areka_emo_present::DisplayZoom;
 use bevy_ecs::prelude::*;
 use log_capture_kit::{CapturedEvent, capture};
-use wintf::ecs::DPI;
+use wintf::ecs::{DPI, Point, WindowHidden};
 
-use super::test_support::{rect, window_pos_sized};
+use super::test_support::{fake_handle, position_of, rect, window_pos_sized};
 use super::{
-    Anchored, AxisRatio, AxisRatios, CharWindowMarker, GuardPolicy, MonitorDpiEntry,
-    MonitorDpiTable, MonitorId, MonitorKey, MonitorSnapshot, OsuwariSeat, PlaceCause, Placed,
-    ShownShellScale, commit_osuwari_move, is_sticky_child, place_anchored, project_anchor,
+    Anchored, AxisRatio, AxisRatios, BalloonFollow, CharWindowMarker, GuardPolicy, MonitorDpiEntry,
+    MonitorDpiTable, MonitorId, MonitorKey, MonitorSnapshot, OffsetBase, OsuwariSeat, PlaceCause,
+    Placed, PlacementRoute, ShownShellScale, commit_osuwari_move, is_sticky_child, place_anchored,
+    project_anchor, resize_window_to,
 };
 use crate::display_scaling::DisplayScaling;
 use crate::osuwari_args::OsuwariSpec;
@@ -497,4 +498,203 @@ fn without_the_shown_scale_k_comes_from_the_window_dpi_the_seat_zoom_and_the_aut
         },
         "k = 192 ÷ 96 × 150%"
     );
+}
+
+// 大きさの変化の一本道（`resize_window_to`）を通る座り直し。
+
+/// 主モニタで `SIZE` のまま座った窓に、新しい大きさで足元の中央を作業領域の中央へ重ねた位置。
+const GROWN: SizePx = SizePx { w: 300, h: 400 };
+const SEAT_M1_GROWN: PointPx = PointPx { x: 810, y: 120 };
+const BALLOON_OFFSET: PointPx = PointPx { x: -150, y: 50 };
+
+fn seated_window(world: &mut World, seat: GhostSeatId, scope: usize, state: OsuwariSeat) -> Entity {
+    let window = spawn_char(world, seat, scope, (SEAT_M1.x, SEAT_M1.y), Some(state));
+    world.entity_mut(window).insert(fake_handle(0x1000 + scope));
+    window
+}
+
+fn seated_rig(state: OsuwariSeat) -> (World, GhostSeatId, Entity) {
+    let mut world = World::new();
+    install_monitors(&mut world);
+    let seat = new_seat(&mut world);
+    let window = seated_window(&mut world, seat, 0, state);
+    (world, seat, window)
+}
+
+fn attach_balloon(world: &mut World, window: Entity) -> Entity {
+    let balloon = world
+        .spawn((
+            fake_handle(0x2000),
+            window_pos_sized(
+                SEAT_M1.x + BALLOON_OFFSET.x,
+                SEAT_M1.y + BALLOON_OFFSET.y,
+                100,
+                80,
+            ),
+        ))
+        .id();
+    world.entity_mut(window).insert(BalloonFollow::new(
+        balloon,
+        OffsetBase::unpinned(BALLOON_OFFSET),
+    ));
+    balloon
+}
+
+fn at(p: PointPx) -> Point {
+    Point { x: p.x, y: p.y }
+}
+
+#[test]
+fn an_osuwari_window_resits_in_the_same_call_on_a_surface_switch_and_a_scale_change() {
+    for route in [PlacementRoute::Resnap, PlacementRoute::DpiReproject] {
+        let (mut world, _, window) = seated_rig(OsuwariSeat::new(OsuwariSpec::default()));
+
+        assert!(
+            resize_window_to(&mut world, window, GROWN, route),
+            "{route:?}"
+        );
+
+        assert_eq!(position_of(&world, window), at(SEAT_M1_GROWN), "{route:?}");
+        assert_eq!(
+            state(&world, window).last_placed,
+            Some(SEAT_M1_GROWN),
+            "{route:?}"
+        );
+    }
+}
+
+#[test]
+fn an_osuwari_window_that_has_not_changed_is_not_written() {
+    let (mut world, _, window) = seated_rig(OsuwariSeat::new(OsuwariSpec::default()));
+
+    assert!(!resize_window_to(
+        &mut world,
+        window,
+        SIZE,
+        PlacementRoute::Resnap
+    ));
+    assert_eq!(position_of(&world, window), at(SEAT_M1));
+}
+
+#[test]
+fn the_transition_guard_does_not_pull_an_osuwari_window_back_on_screen() {
+    let (mut world, _, window) = seated_rig(OsuwariSeat::new(OsuwariSpec {
+        x: 5000,
+        ..OsuwariSpec::default()
+    }));
+
+    assert!(resize_window_to(
+        &mut world,
+        window,
+        GROWN,
+        PlacementRoute::Resnap
+    ));
+
+    assert_eq!(
+        position_of(&world, window),
+        at(PointPx {
+            x: SEAT_M1_GROWN.x + 5000,
+            y: SEAT_M1_GROWN.y,
+        }),
+        "どの作業領域にも掛からない位置へそのまま置く"
+    );
+}
+
+#[test]
+fn the_balloon_follows_an_osuwari_window_that_resits() {
+    let (mut world, _, window) = seated_rig(OsuwariSeat::new(OsuwariSpec::default()));
+    let balloon = attach_balloon(&mut world, window);
+
+    assert!(resize_window_to(
+        &mut world,
+        window,
+        GROWN,
+        PlacementRoute::Resnap
+    ));
+
+    assert_eq!(
+        position_of(&world, balloon),
+        Point {
+            x: SEAT_M1_GROWN.x + BALLOON_OFFSET.x,
+            y: SEAT_M1_GROWN.y + BALLOON_OFFSET.y,
+        }
+    );
+}
+
+fn spawn_partner(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: usize,
+    anchor: Anchor,
+    pos: (i32, i32),
+) -> Entity {
+    world
+        .spawn((
+            GhostWindowMarker { seat },
+            CharWindowMarker { scope },
+            Anchored(anchor),
+            window_pos_sized(pos.0, pos.1, SIZE.w, SIZE.h),
+            fake_handle(0x3000 + scope),
+        ))
+        .id()
+}
+
+#[test]
+fn a_sticky_parent_that_resits_moves_its_children_except_along_their_anchored_axes() {
+    let (mut world, seat, parent) = seated_rig(OsuwariSeat::new(OsuwariSpec::default()));
+    let bottom = spawn_partner(&mut world, seat, 1, Anchor::Bottom, (400, 1040 - SIZE.h));
+    let free = spawn_partner(&mut world, seat, 2, Anchor::Free, (1200, 500));
+    seed_sticky_descript(&mut world, seat, None);
+    assert!(apply_set_sticky(
+        &mut world,
+        seat,
+        &["0".into(), "1".into(), "2".into()]
+    ));
+    let (dx, dy) = (SEAT_M1_GROWN.x - SEAT_M1.x, SEAT_M1_GROWN.y - SEAT_M1.y);
+
+    assert!(resize_window_to(
+        &mut world,
+        parent,
+        GROWN,
+        PlacementRoute::Resnap
+    ));
+
+    assert_eq!(
+        position_of(&world, bottom),
+        Point {
+            x: 400 + dx,
+            y: 1040 - SIZE.h,
+        },
+        "下端の子は縦に動かない"
+    );
+    assert_eq!(
+        position_of(&world, free),
+        Point {
+            x: 1200 + dx,
+            y: 500 + dy,
+        }
+    );
+}
+
+#[test]
+fn a_window_hidden_by_rotation_is_written_by_the_same_path_and_does_not_move_when_shown() {
+    let (mut world, _, window) = seated_rig(OsuwariSeat::new(OsuwariSpec::default()));
+    world.entity_mut(window).insert(WindowHidden);
+
+    assert!(resize_window_to(
+        &mut world,
+        window,
+        GROWN,
+        PlacementRoute::Resnap
+    ));
+    assert_eq!(position_of(&world, window), at(SEAT_M1_GROWN));
+
+    world.entity_mut(window).remove::<WindowHidden>();
+    assert!(!resize_window_to(
+        &mut world,
+        window,
+        GROWN,
+        PlacementRoute::Resnap
+    ));
+    assert_eq!(position_of(&world, window), at(SEAT_M1_GROWN));
 }

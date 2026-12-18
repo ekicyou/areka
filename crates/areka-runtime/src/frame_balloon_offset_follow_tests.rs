@@ -54,7 +54,8 @@ use wintf::ecs::{DPI, Point, WindowPos};
 
 use areka_placement::diag::WindowKind;
 use areka_placement::dpi_sync::DpiSyncHold;
-use areka_placement::follow::{Anchored, BalloonFollow, on_balloon_drag};
+use areka_placement::follow::{Anchored, BalloonFollow, OsuwariSeat, on_balloon_drag};
+use areka_placement::osuwari_args::OsuwariSpec;
 use areka_placement::resolver::{Anchor, PointPx, SizePx};
 use areka_placement::spawn::BalloonKeywordBase;
 use areka_placement::transition_diag::{OFFSET_VERDICT_KEYWORD_PENDING, OFFSET_VERDICT_RESCALED};
@@ -71,7 +72,7 @@ use super::transition_test_support::{
 use super::*;
 
 // ---------------------------------------------------------------------------
-// 行列の定義（3 遷移 × 5 アンカー × 2 スコープ＝30 組）
+// 行列の定義（3 遷移 × 6 アンカー × 2 スコープ＝36 組）
 // ---------------------------------------------------------------------------
 
 /// 表示 DPI 遷移の 3 組。
@@ -80,12 +81,12 @@ use super::*;
 /// 起きない対照）、`120→192` は比 8/5（分母・分子とも 96 の倍数でない）。
 const TRANSITIONS: [(u16, u16); 3] = [(96, 120), (96, 192), (120, 192)];
 
-/// 全アンカー（`Anchor` の 5 腕を漏れなく列挙する）。
+/// 全アンカー（`Anchor` の 6 腕を漏れなく列挙する）。
 ///
 /// 追随は基準対と表示 DPI だけから値を決めるため、アンカーは**結果に影響しないことが
 /// 期待される軸**である。行列がそれを実測で固定する（[`EXPECTED_OFFSETS`] はアンカーに
 /// 依らない 1 組だけを持つ）。アンカーが違えばキャラ窓の射影先は変わるので、
-/// 「同じ期待値が 5 腕すべてで成立する」は空虚な主張ではない。
+/// 「同じ期待値が 6 腕すべてで成立する」は空虚な主張ではない。
 ///
 /// 配列は腕が増えてもコンパイルエラーにならないので、[`anchor_enumeration_is_exhaustive`]
 /// の `match` が新しい腕を足したときにコンパイルを落とす。
@@ -98,19 +99,10 @@ const ANCHORS: [Anchor; 6] = [
     Anchor::Osuwari,
 ];
 
-/// 行列が回す吸着の向き。お座りの窓は状態の部品が要るので、この行列からは外す。
-const MATRIX_ANCHORS: [Anchor; 5] = [
-    Anchor::Top,
-    Anchor::Bottom,
-    Anchor::Left,
-    Anchor::Right,
-    Anchor::Free,
-];
+/// 行列が到達すべき組の総数（3 遷移 × 6 アンカー × 2 スコープ）。
+const MATRIX_COMBINATIONS: usize = TRANSITIONS.len() * ANCHORS.len() * 2;
 
-/// 行列が到達すべき組の総数（3 遷移 × 5 アンカー × 2 スコープ）。
-const MATRIX_COMBINATIONS: usize = TRANSITIONS.len() * MATRIX_ANCHORS.len() * 2;
-
-/// 行列 30 組のうち、**バルーンの X の恒等式を免除する**組の件数。
+/// 行列 36 組のうち、**バルーンの X の恒等式を免除する**組の件数。
 ///
 /// `Anchor::Left` はキャラ窓を作業領域左端（31）へ固定するので、scope 0 の追従オフセット
 /// （−412 系）が置く行き先は主モニタ（31..2574）とも隣接モニタ（2574..3874）とも交差しない
@@ -169,10 +161,14 @@ fn follow_target_stays_visible(at: Point, size: SizePx, dpi: u16) -> bool {
 fn set_anchor(harness: &mut FrameHarness, anchor: Anchor) {
     for scope in harness.scopes().to_vec() {
         let char_window = harness.char_window(scope);
-        harness
-            .world
-            .entity_mut(char_window)
-            .insert(Anchored(anchor));
+        let mut window = harness.world.entity_mut(char_window);
+        window.insert(Anchored(anchor));
+        match anchor {
+            Anchor::Osuwari => {
+                window.insert(OsuwariSeat::new(OsuwariSpec::default()));
+            }
+            Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free => {}
+        }
     }
 }
 
@@ -180,8 +176,8 @@ fn set_anchor(harness: &mut FrameHarness, anchor: Anchor) {
 // 1. 遷移 × アンカー × スコープの行列
 // ---------------------------------------------------------------------------
 
-/// **完了条件の本体**: 表示 DPI 遷移 3 組 × 全アンカー 5 腕 × 全スコープ 2 つの
-/// **30 組すべて**で、書込**前**に読んだオフセットが表示 DPI 比で追随する。
+/// **完了条件の本体**: 表示 DPI 遷移 3 組 × 全アンカー 6 腕 × 全スコープ 2 つの
+/// **36 組すべて**で、書込**前**に読んだオフセットが表示 DPI 比で追随する。
 ///
 /// 到達数は数えて [`MATRIX_COMBINATIONS`] と突合する——「ループが途中で回っていなかった」
 /// を件数で塞ぐ（行列は緑になったが 1 組も回っていない、が最も静かな失敗である）。
@@ -197,7 +193,7 @@ fn the_transition_matrix_follows_the_display_dpi_ratio() {
             "遷移 {t} の前後で表示 DPI が同じ（比 1 では追随の有無を区別できない）"
         );
 
-        for anchor in MATRIX_ANCHORS {
+        for anchor in ANCHORS {
             let mut harness = FrameHarness::new();
             let mut source = FakeReports::default();
             set_anchor(&mut harness, anchor);
@@ -217,6 +213,12 @@ fn the_transition_matrix_follows_the_display_dpi_ratio() {
                 })
                 .collect();
 
+            let chars_before: Vec<Point> = harness
+                .scopes()
+                .to_vec()
+                .into_iter()
+                .map(|scope| window_pos_of(&harness, harness.char_window(scope)))
+                .collect();
             transition_to(&mut harness, &mut source, to);
             let writes = harness.drain_writes();
 
@@ -268,6 +270,12 @@ fn the_transition_matrix_follows_the_display_dpi_ratio() {
                 );
                 // 落ち着き先は「確定済みキャラ窓位置 ＋ **新しい** offset」（窓相対の恒等式）。
                 let char_pos = window_pos_of(&harness, harness.char_window(scope));
+                if anchor == Anchor::Osuwari {
+                    assert_ne!(
+                        char_pos, chars_before[scope],
+                        "{from}→{to} scope={scope}: お座りの窓が新しい大きさで座り直していない"
+                    );
+                }
                 let target = Point {
                     x: char_pos.x + expected.x,
                     y: char_pos.y + expected.y,

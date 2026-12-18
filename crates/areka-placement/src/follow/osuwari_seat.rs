@@ -6,7 +6,7 @@
 use areka_emo_compose::ScaleRatio;
 use bevy_ecs::prelude::*;
 use tracing::{info, warn};
-use wintf::ecs::{DPI, SizeI, WindowPos};
+use wintf::ecs::{DPI, Point, SizeI, WindowPos};
 
 use super::super::basepos::{BaseposResolver, CanonDefaultBasepos};
 use super::super::display_scaling::seat_display_scaling;
@@ -19,9 +19,10 @@ use super::super::sticky_group_ledger::StickyGroupLedger;
 use super::super::windowposition::scale_signed;
 use super::super::{AuthorDpi, scope_scaling};
 use super::{
-    Anchor, AxisRatios, CharWindowMarker, MonitorChoice, MonitorDpiTable, MonitorKey, MonitorPick,
-    MonitorSnapshot, PointPx, SeatCause, SeatInput, SizePx, WindowPoints, monitor_frames,
-    project_anchor, seat_position,
+    Anchor, Anchored, AxisRatios, BalloonFollowTrigger, CharWindowMarker, MonitorChoice,
+    MonitorDpiTable, MonitorKey, MonitorPick, MonitorSnapshot, PlacementRoute, PointPx, RectPx,
+    SeatCause, SeatInput, SizePx, WindowPoints, apply_visibility_guard, clamp_grown_free_default,
+    follow_balloon, follow_sticky_move, monitor_frames, project_anchor, seat_position,
 };
 
 /// 表示層が実際に絵に掛けた拡大率 k。areka-runtime が大きさの着地で押し込む。
@@ -102,6 +103,66 @@ pub fn place_anchored(
             commit: None,
         },
         Anchor::Osuwari => place_osuwari(world, window, raw, size, cause),
+    }
+}
+
+/// 大きさの変化で書く位置。振り分け口を座り直しで通し、守りが要る向きだけ遷移の守りと大きく育った free の寄せを当てる。
+pub(super) fn plan_resize_position(
+    world: &mut World,
+    window: Entity,
+    anchor: Anchor,
+    route: PlacementRoute,
+    old_rect: Option<RectPx>,
+    raw: PointPx,
+    size: SizePx,
+) -> PointPx {
+    let placed = place_anchored(world, window, anchor, raw, size, PlaceCause::Resit);
+    match placed.guard {
+        GuardPolicy::Skip => placed.position,
+        GuardPolicy::Apply => {
+            let guarded = apply_visibility_guard(
+                window,
+                route,
+                world.get_resource::<MonitorSnapshot>(),
+                old_rect,
+                raw,
+                placed.position,
+                size,
+            );
+            clamp_grown_free_default(world, window, anchor, route, guarded, size)
+        }
+    }
+}
+
+/// 大きさの変化で書いた後の随伴。バルーンはふだんの決まりで付いて動き、お座りの組の親なら組の子も同じ量だけ動く。
+pub(super) fn follow_after_resize(
+    world: &mut World,
+    window: Entity,
+    from: PointPx,
+    to: PointPx,
+    route: PlacementRoute,
+) {
+    follow_balloon(
+        world,
+        window,
+        Point { x: to.x, y: to.y },
+        BalloonFollowTrigger::Placement(route),
+    );
+    match world.get::<Anchored>(window).map(|a| a.0) {
+        Some(Anchor::Osuwari) => {}
+        Some(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free) | None => {
+            return;
+        }
+    }
+    let who = Who::of(world, window);
+    if let (Some(seat), Some(scope)) = (who.seat, who.scope.and_then(|s| u32::try_from(s).ok()))
+        && !is_sticky_child(world, seat, scope)
+    {
+        let delta = PointPx {
+            x: to.x.saturating_sub(from.x),
+            y: to.y.saturating_sub(from.y),
+        };
+        follow_sticky_move(world, seat, scope, delta);
     }
 }
 

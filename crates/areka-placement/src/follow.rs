@@ -127,7 +127,7 @@ pub use self::work_area_clamp::{
 // 記録の語。crate の中の使い手は定義元（`work_area_clamp`）が自分で引くので、ここは crate のテストと `test-support` のビルドでだけ開く。
 #[cfg(any(test, feature = "test-support"))]
 pub use self::work_area_clamp::WORK_AREA_CLAMP_TAG;
-// 面の拡大の寄せ。`window_move` の `resize_window_to` が `super::` で辿る私有の再束縛。
+// 面の拡大の寄せ。`osuwari_seat` の大きさの変化の位置が `super::` で辿る私有の再束縛。
 use self::work_area_clamp::clamp_grown_free_default;
 // 記憶から戻した組の寄せ。呼び手は記憶の戻し（`persist::restore_and_judge`）。
 pub(crate) use self::work_area_clamp::{RestoredWindow, keep_restored_groups};
