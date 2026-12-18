@@ -33,6 +33,9 @@ pub(crate) mod info_frame;
 pub(crate) mod install_frame;
 pub(crate) mod plan;
 pub(crate) mod reactor_show;
+// shortcut: the readme window does not call the loader yet; drop the allow when the readme menu action spawns it.
+#[allow(dead_code)]
+pub(crate) mod readme_load;
 pub(crate) mod reset_balloon_pos_frame;
 pub(crate) mod reset_pos_frame;
 pub(crate) mod roots_frame;

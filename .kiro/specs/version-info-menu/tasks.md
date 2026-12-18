@@ -210,7 +210,7 @@
   - _Dispatch: standard — 決め方は設計が決めるが、2 つの crate の既定名の寄せと本体の口の配線が要る_
   - _Requirements: 2.2, 9.4, 9.5, 9.6, 9.16, 9.19_
 
-- [ ] 8.5 読み込みのスレッドで説明書を読み、窓の記述を組む（areka）
+- [x] 8.5 読み込みのスレッドで説明書を読み、窓の記述を組む（areka）
   - `menu/readme_load.rs` に、純粋な組み立て `describe(title, tabs)`（ゴースト・シェル・バルーンの順・在るものだけ・見出し「ゴースト」「シェル」「バルーン」・写すボタンなし・読めないタブの文）と、ファイルを読む `load(&sources)` を置く
   - `load` はゴーストの在りかを読み `readme.charset` を `ghost/master/descript.txt` から取り、シェルとバルーンは `catalog::readme_file` で決めて読み、`decode_readme` で読み解く。読めない・代わりの文字・知らない名前・読み終わりの記録を設計の表のとおりに残す
   - `spawn(sources, tx)` で名前つきのスレッド `areka-readme-load` を起こし、結果を送って `TickWaker` で起こす。送れないときは `debug!` だけ残す
