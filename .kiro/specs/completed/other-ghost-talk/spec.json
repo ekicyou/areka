@@ -1,9 +1,9 @@
 {
   "feature_name": "other-ghost-talk",
   "created_at": "2026-12-17T22:32:38Z",
-  "updated_at": "2026-12-17T23:49:40.334660+00:00",
+  "updated_at": "2026-12-18T15:00:00Z",
   "language": "ja",
-  "phase": "tasks-generated",
+  "phase": "completed",
   "approvals": {
     "requirements": {
       "generated": true,
@@ -16,6 +16,10 @@
     "tasks": {
       "generated": true,
       "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-18T15:00:00Z"
     }
   },
   "ready_for_implementation": false
