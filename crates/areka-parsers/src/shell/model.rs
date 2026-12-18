@@ -165,6 +165,8 @@ pub enum Interval {
     Combined(Box<CombinedInterval>),
     /// 動かさない組み合わせ（元の綴りと理由を運ぶ。記録は下流が出す）。
     RefusedCombination(Box<RefusedCombination>),
+    /// `interval,hover,名前`・`interval,hover+runonce,名前`（areka 独自）。
+    Hover(Box<HoverInterval>),
 }
 
 impl Interval {
@@ -178,7 +180,8 @@ impl Interval {
             | Interval::Runonce
             | Interval::Periodic { .. }
             | Interval::Talk { .. }
-            | Interval::Other(_) => false,
+            | Interval::Other(_)
+            | Interval::Hover(_) => false,
         }
     }
 
@@ -193,7 +196,8 @@ impl Interval {
             | Interval::Runonce
             | Interval::Periodic { .. }
             | Interval::Talk { .. }
-            | Interval::RefusedCombination(_) => false,
+            | Interval::RefusedCombination(_)
+            | Interval::Hover(_) => false,
         }
     }
 
@@ -210,7 +214,16 @@ impl Interval {
             | Interval::Runonce
             | Interval::Periodic { .. }
             | Interval::Talk { .. }
-            | Interval::Other(_) => false,
+            | Interval::Other(_)
+            | Interval::Hover(_) => false,
+        }
+    }
+
+    /// hover の語なら中身を返す。
+    pub fn hover(&self) -> Option<&HoverInterval> {
+        match self {
+            Interval::Hover(hover) => Some(hover),
+            _ => None,
         }
     }
 
@@ -224,9 +237,19 @@ impl Interval {
             | Interval::Periodic { .. }
             | Interval::Talk { .. }
             | Interval::Combined(_)
-            | Interval::RefusedCombination(_) => false,
+            | Interval::RefusedCombination(_)
+            | Interval::Hover(_) => false,
         }
     }
+}
+
+/// 当たり判定に乗っている間だけ動く interval の語。
+#[derive(Clone, Debug, PartialEq)]
+pub struct HoverInterval {
+    /// 結び付ける当たり判定の名前（書いたまま）。
+    pub region: CollisionName,
+    /// 乗るたびに 1 回（`hover+runonce`）か。偽なら乗っている間ループ。
+    pub once: bool,
 }
 
 /// `+` でつないだ interval の、動く組み合わせ。
@@ -275,6 +298,12 @@ pub enum CombinationFault {
     WordAfterNumber,
     /// 数値が無い・0・数字でない。
     BadNumber,
+    /// `hover` の名前の欄が無い・空。
+    HoverWithoutName,
+    /// `hover` の名前の欄の後ろにさらに欄が在る。
+    HoverExtraField,
+    /// `hover` に `runonce` のほかの語をつないだ。
+    HoverWithOther,
 }
 
 /// animationN.patternM,描画メソッド,SURFACE_ID,WAIT,X,Y。

@@ -55,6 +55,9 @@ fn reason(fault: CombinationFault) -> &'static str {
         CombinationFault::StartWordsTwice => "`runonce` のほかの始める語が 2 つ以上在る",
         CombinationFault::WordAfterNumber => "数値は組み合わせの末尾に書く",
         CombinationFault::BadNumber => "数値が無いか、1 以上の整数でない",
+        CombinationFault::HoverWithoutName => "`hover` の後ろに当たり判定の名前が無い",
+        CombinationFault::HoverExtraField => "`hover` の後ろに書けるのは当たり判定の名前 1 つだけ",
+        CombinationFault::HoverWithOther => "`hover` につなげるのは `runonce` だけ",
     }
 }
 
