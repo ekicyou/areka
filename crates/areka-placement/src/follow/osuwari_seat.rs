@@ -9,8 +9,9 @@ use tracing::{info, warn};
 use wintf::ecs::{DPI, Point, SizeI, WindowPos};
 
 use super::super::basepos::{BaseposResolver, CanonDefaultBasepos};
+use super::super::config::Alignment;
 use super::super::display_scaling::seat_display_scaling;
-use super::super::osuwari_args::OsuwariSpec;
+use super::super::osuwari_args::{OsuwariNote, OsuwariSpec, OsuwariTarget, parse_descript_osuwari};
 use super::super::reset_pos::DefaultPlacementBasis;
 use super::super::seat::{GhostSeatId, seat_ghost_name};
 use super::super::seat_windows::seat_state;
@@ -19,10 +20,11 @@ use super::super::sticky_group_ledger::StickyGroupLedger;
 use super::super::windowposition::scale_signed;
 use super::super::{AuthorDpi, scope_scaling};
 use super::{
-    Anchor, Anchored, AxisRatios, BalloonFollowTrigger, CharWindowMarker, MonitorChoice,
-    MonitorDpiTable, MonitorKey, MonitorPick, MonitorSnapshot, PlacementRoute, PointPx, RectPx,
-    SeatCause, SeatInput, SizePx, WindowPoints, apply_visibility_guard, clamp_grown_free_default,
-    follow_balloon, follow_sticky_move, monitor_frames, project_anchor, seat_position,
+    Anchor, AnchorSource, Anchored, AxisRatios, BalloonFollowTrigger, CharWindowMarker,
+    MonitorChoice, MonitorDpiTable, MonitorKey, MonitorPick, MonitorSnapshot, PlacementRoute,
+    PointPx, RectPx, SeatCause, SeatInput, SizePx, WindowPoints, apply_visibility_guard,
+    clamp_grown_free_default, follow_balloon, follow_sticky_move, is_char_dragging, monitor_frames,
+    project_anchor, resize_window_to, seat_position, sync_drag_writer,
 };
 
 /// 表示層が実際に絵に掛けた拡大率 k。areka-runtime が大きさの着地で押し込む。
@@ -181,6 +183,170 @@ pub fn commit_osuwari_move(world: &mut World, window: Entity, commit: SeatCommit
         scope = who.scope,
         "お座りの状態が無いので比率と前回の位置を確定しない"
     );
+}
+
+/// お座りを始める。組の子なら当てずに偽。指定し直しは前の比率を引き継がない。
+///
+/// 今の大きさのまま大きさの変化の一本道で座らせる。大きさが読めないかドラッグ中なら向きだけ変え、
+/// 座らせるのは次に位置を書く道に回す。
+pub fn begin_osuwari(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: u32,
+    window: Entity,
+    spec: OsuwariSpec,
+    by_script: bool,
+    notes: &[OsuwariNote],
+) -> bool {
+    let ghost = seat_ghost_name(world, seat).to_owned();
+    let source = if by_script { "script" } else { "descript" };
+    if is_sticky_child(world, seat, scope) {
+        info!(
+            event = "osuwari_sticky_child",
+            seat = %seat,
+            ghost,
+            scope,
+            source,
+            "組の子なのでお座りを当てない"
+        );
+        return false;
+    }
+    for note in notes {
+        warn!(
+            event = "osuwari_option_ignored",
+            seat = %seat,
+            ghost,
+            scope,
+            option = %note.option,
+            value = %note.value,
+            reason = ?note.reason,
+            "読めないお座りのオプションを捨てて既定の値で続ける"
+        );
+    }
+    match spec.target {
+        OsuwariTarget::Fix => {}
+        OsuwariTarget::Active | OsuwariTarget::Title(_) | OsuwariTarget::Handle(_) => info!(
+            event = "osuwari_no_target_search",
+            seat = %seat,
+            ghost,
+            scope,
+            target = ?spec.target,
+            "相手の窓は探さず、基準の矩形に座る"
+        ),
+    }
+    let descript = match (by_script, world.get::<AnchorSource>(window)) {
+        (false, _) => Anchor::Osuwari,
+        (true, Some(s)) => s.descript,
+        (true, None) => {
+            warn!(
+                event = "osuwari_source_missing",
+                seat = %seat,
+                ghost,
+                scope,
+                "吸着の向きの出どころが無いので descript の向きを free とみなす"
+            );
+            Anchor::Free
+        }
+    };
+    info!(
+        event = "osuwari_started",
+        seat = %seat,
+        ghost,
+        scope,
+        source,
+        options = ?spec,
+        "お座りを始めた"
+    );
+    world.entity_mut(window).insert((
+        Anchored(Anchor::Osuwari),
+        AnchorSource {
+            descript,
+            by_script,
+        },
+        OsuwariSeat::new(spec),
+    ));
+    sync_drag_writer(world);
+    resit_now(world, window, PlacementRoute::MoveCue);
+    true
+}
+
+/// お座りを止め、向きを `to` にする（窓は動かさない）。
+pub fn end_osuwari(world: &mut World, window: Entity, to: Anchor, by_script: bool) {
+    let descript = world.get::<AnchorSource>(window).map_or(to, |s| s.descript);
+    world.entity_mut(window).remove::<OsuwariSeat>().insert((
+        Anchored(to),
+        AnchorSource {
+            descript,
+            by_script,
+        },
+    ));
+    sync_drag_writer(world);
+    let who = Who::of(world, window);
+    info!(
+        event = "osuwari_stopped",
+        seat = who.seat_no(),
+        ghost = who.ghost(world),
+        scope = who.scope,
+        to = ?to,
+        "お座りを止めた"
+    );
+}
+
+/// 今の大きさのまま座り直す。`clear_ratio` が真なら覚えた比率を消す。書いたら真。
+pub fn resit_osuwari(
+    world: &mut World,
+    window: Entity,
+    clear_ratio: bool,
+    route: PlacementRoute,
+) -> bool {
+    if clear_ratio && let Some(mut seat) = world.get_mut::<OsuwariSeat>(window) {
+        seat.ratio = AxisRatios::default();
+    }
+    resit_now(world, window, route)
+}
+
+/// descript のお座りのオプション（記録は出さない）。descript がお座りでなければ `None`。
+pub fn descript_osuwari_spec(world: &World, seat: GhostSeatId, scope: u32) -> Option<OsuwariSpec> {
+    let config = seat_state::<DefaultPlacementBasis>(world, seat)?.placement_config();
+    match &config.scopes.get(&usize::try_from(scope).ok()?)?.alignment {
+        Alignment::Osuwari(raw) => Some(parse_descript_osuwari(raw).0),
+        Alignment::Bottom | Alignment::Free | Alignment::Seam(_) => None,
+    }
+}
+
+fn resit_now(world: &mut World, window: Entity, route: PlacementRoute) -> bool {
+    let who = Who::of(world, window);
+    if is_char_dragging(world, window) {
+        info!(
+            event = "osuwari_seat_deferred",
+            seat = who.seat_no(),
+            ghost = who.ghost(world),
+            scope = who.scope,
+            reason = "dragging",
+            "ドラッグ中なので今は座らせず、ドラッグの終わりに座らせる"
+        );
+        return false;
+    }
+    let Some(size) = world
+        .get::<WindowPos>(window)
+        .and_then(|wp| wp.size)
+        .filter(|s| s.width > 0 && s.height > 0)
+    else {
+        warn!(
+            event = "osuwari_seat_deferred",
+            seat = who.seat_no(),
+            ghost = who.ghost(world),
+            scope = who.scope,
+            reason = "char_size_unknown",
+            "窓の大きさが読めないので今は座らせない"
+        );
+        return false;
+    };
+    let size = SizePx {
+        w: size.width,
+        h: size.height,
+    };
+    resize_window_to(world, window, size, route)
 }
 
 /// 組の子か（組の中でスコープ番号がいちばん小さい窓が親・組に入っていない窓は子でない）。

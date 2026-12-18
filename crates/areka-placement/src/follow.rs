@@ -116,8 +116,9 @@ pub use self::osuwari_geometry::{
 // お座りの状態と位置を書く道の振り分け口。呼び手は窓を動かす道（ドラッグ・組の相手・面の `move`・
 // `areka_runtime::…` の `\![move]` と大きさの着地）。
 pub use self::osuwari_seat::{
-    GuardPolicy, OsuwariSeat, PlaceCause, Placed, SeatCommit, ShownShellScale, commit_osuwari_move,
-    is_sticky_child, place_anchored,
+    GuardPolicy, OsuwariSeat, PlaceCause, Placed, SeatCommit, ShownShellScale, begin_osuwari,
+    commit_osuwari_move, descript_osuwari_spec, end_osuwari, is_sticky_child, place_anchored,
+    resit_osuwari,
 };
 // 作業領域へ寄せる鎖の World の口と記録の語。呼び手は `areka_runtime::…` の
 // 起動の並べ直しと詰め直し。記録の語の残り 2 つと純関数の核は、檻が定義元の道で引く。
@@ -241,6 +242,9 @@ mod offset_space_tests;
 #[cfg(test)]
 #[path = "follow_offset_zoom_tests.rs"]
 mod offset_zoom_tests;
+#[cfg(test)]
+#[path = "follow_osuwari_begin_tests.rs"]
+mod osuwari_begin_tests;
 #[cfg(test)]
 #[path = "follow_osuwari_geometry_tests.rs"]
 mod osuwari_geometry_tests;
