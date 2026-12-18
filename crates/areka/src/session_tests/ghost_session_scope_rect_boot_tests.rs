@@ -11,6 +11,9 @@ use areka_mcp::tools::{ToolRequest, outcome};
 use super::ghost_session_switch_tests::{A_TO_B, ask, ghost_a, ghost_b, lap_rig, pump_to_welcomed};
 use areka_placement::source::GhostTitles;
 use areka_placement::test_support::fake_handle;
+use areka_session::ghost_session::ghost_session_scope_monitor::{
+    MonitorReading, ScopeMonitorReadSeam,
+};
 use areka_session::ghost_session::ghost_session_scope_rect::test_support::LEFT_SCREEN;
 use areka_session::ghost_session::ghost_session_scope_rect::test_support::placement;
 use areka_session::ghost_session::ghost_session_scope_rect::*;
@@ -133,5 +136,89 @@ fn restarting_with_a_new_world_does_not_carry_the_table() {
             true,
         ),
         "（1 度目の答え・降ろせた・起こし直した後の答え・降ろせた）"
+    );
+}
+
+const MONITOR_NAMES: [&str; 4] = [
+    "currentghost.scope(0).currentmonitor.rect",
+    "currentghost.scope(0).currentmonitor.work",
+    "currentghost.scope(0).currentmonitor.primary",
+    "currentghost.scope(0).currentmonitor.bpp",
+];
+
+const LEFT_MONITOR: MonitorReading = MonitorReading {
+    rect: ScreenRect {
+        left: -1920,
+        top: 0,
+        right: 0,
+        bottom: 1080,
+    },
+    work: ScreenRect {
+        left: -1920,
+        top: 0,
+        right: 0,
+        bottom: 1040,
+    },
+    primary: false,
+    bpp: Some(32),
+};
+
+/// 窓の矩形が `LEFT_SCREEN` のときだけ `LEFT_MONITOR` を読める偽の OS。
+fn install_fake_monitor(rig: &mut SwitchRig) {
+    rig.world
+        .insert_resource(ScopeMonitorReadSeam(Arc::new(|r: ScreenRect| {
+            (r == LEFT_SCREEN).then_some(LEFT_MONITOR)
+        })));
+}
+
+fn monitor_values(
+    rig: &mut SwitchRig,
+    tx: &Sender<ToolRequest>,
+) -> Vec<Option<(String, ToolOutcome)>> {
+    MONITOR_NAMES.iter().map(|n| ask(rig, tx, n)).collect()
+}
+
+/// 起こした時点で A の窓が居るモニターの 4 つの値を答え、B へ替えた後と
+/// 新しい World で起こし直した後は A の窓のモニターの値を答えない。
+#[test]
+fn monitor_values_follow_the_current_ghost_and_the_booted_world() {
+    let (mut first, tx) = rig(ghost_a(A_TO_B, None));
+    install_fake_os(&mut first);
+    install_fake_monitor(&mut first);
+    install_windows(&mut first);
+    first.boot("A");
+    let booted = monitor_values(&mut first, &tx);
+    let steady = first.wait_steady();
+    let welcomed = pump_to_welcomed(&mut first, "B", 1);
+    let switched = monitor_values(&mut first, &tx);
+    let down = first.shutdown();
+    drop(first);
+
+    let (mut second, tx) = rig(ghost_a("\\0A\\e", None));
+    install_fake_os(&mut second);
+    install_fake_monitor(&mut second);
+    second.boot("A");
+    let restarted = monitor_values(&mut second, &tx);
+    let second_down = second.shutdown();
+
+    let a_values = vec![
+        answer("A", outcome::value("-1920,0,0,1080")),
+        answer("A", outcome::value("-1920,0,0,1040")),
+        answer("A", outcome::value("0")),
+        answer("A", outcome::value("32")),
+    ];
+    let none = |ghost: &str| vec![answer(ghost, not_found()); 4];
+    assert_eq!(
+        (
+            booted,
+            steady,
+            welcomed,
+            switched,
+            down,
+            restarted,
+            second_down
+        ),
+        (a_values, true, true, none("B"), true, none("A"), true),
+        "（A の直後・A の定常・B の定常・B へ替えた後・降ろせた・起こし直した後・降ろせた）"
     );
 }
