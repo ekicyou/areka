@@ -2,8 +2,13 @@
 
 use areka_emo_compose::ScaleRatio;
 use areka_emo_present::NeverShown;
+use areka_placement::diag::PlacementRoute;
+use areka_placement::dpi_sync::{self, HoldSite};
+use areka_placement::follow::{Anchored, ShownShellScale, resit_osuwari};
+use areka_placement::resolver::Anchor;
 use areka_placement::seat::{GhostSeatId, in_seat_map};
 use areka_placement::seat_windows::seat_windows;
+use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use wintf::ecs::{SizeI, WindowPos};
 
@@ -25,11 +30,10 @@ pub(super) type WindowSizes = Vec<(u32, Option<SizeI>)>;
 impl<'a, S: ?Sized> Landed<'a, S> {
     /// 席 `seat` のキャラ窓の今の大きさで包む（窓の無い席は何も着地していない）。
     pub(super) fn of(world: &World, seat: GhostSeatId, shown: &'a S) -> Self {
-        Self::reusing(world, seat, shown, Vec::new())
+        Self::snapshot(world, seat, shown, Vec::new())
     }
 
-    /// [`of`](Self::of) と同じ。写しの入れ物に `window_sizes`（中身は捨てる）を使う。
-    pub(super) fn reusing(
+    fn snapshot(
         world: &World,
         seat: GhostSeatId,
         shown: &'a S,
@@ -47,6 +51,57 @@ impl<'a, S: ?Sized> Landed<'a, S> {
         Self {
             shown,
             window_sizes,
+        }
+    }
+
+    /// 自分の席の着地。[`of`](Self::of) と同じ包みに写しの入れ物 `window_sizes`（中身は捨てる）を使い、
+    /// 着地したキャラ窓へ表示層の k を押し込む。
+    pub(super) fn reusing(
+        world: &mut World,
+        seat: GhostSeatId,
+        shown: &'a S,
+        window_sizes: WindowSizes,
+    ) -> Self
+    where
+        S: ShownRatioSource,
+    {
+        let landed = Self::snapshot(world, seat, shown, window_sizes);
+        landed.push_shell_scale(world, seat);
+        landed
+    }
+
+    /// 値が変わった窓にだけ `ShownShellScale` を書き、お座りの窓は新しい k で座り直させる。
+    fn push_shell_scale(&self, world: &mut World, seat: GhostSeatId)
+    where
+        S: ShownRatioSource,
+    {
+        let Some(windows) = seat_windows(world, seat) else {
+            return;
+        };
+        let changed: Vec<(Entity, ScaleRatio)> = windows
+            .scopes()
+            .filter_map(|s| {
+                let window = windows.char_window(s)?;
+                // 見送った窓は部品も書かず、差を残して札が外れた後の巡で押し込みと座り直しをやり直す。
+                if dpi_sync::defers_window_write(world, window, HoldSite::Resnap) {
+                    return None;
+                }
+                let k = self.shown_ratio(s as u32)?;
+                (world.get::<ShownShellScale>(window) != Some(&ShownShellScale(k)))
+                    .then_some((window, k))
+            })
+            .collect();
+        for (window, k) in changed {
+            let Ok(mut entity) = world.get_entity_mut(window) else {
+                continue;
+            };
+            let osuwari = matches!(
+                entity.insert(ShownShellScale(k)).get::<Anchored>(),
+                Some(Anchored(Anchor::Osuwari))
+            );
+            if osuwari {
+                resit_osuwari(world, window, false, PlacementRoute::Resnap);
+            }
         }
     }
 
