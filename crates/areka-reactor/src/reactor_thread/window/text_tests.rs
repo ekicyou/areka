@@ -1,5 +1,5 @@
 use super::*;
-use crate::api::{CopyButton, TextTab};
+use crate::api::{CopyButton, TextTab, TextWindowId};
 
 fn description(body: &str) -> TextWindowDescription {
     TextWindowDescription {
@@ -56,7 +56,50 @@ fn the_description_is_replaced_when_absent_or_different() {
 
 #[test]
 fn no_window_is_open_on_a_fresh_thread() {
-    assert_eq!(open_hwnd(), None);
+    assert_eq!(open_hwnd(TextWindowId(0)), None);
+    assert!(open_hwnds().is_empty());
+}
+
+#[test]
+fn closing_one_key_keeps_the_other_keys_handle() {
+    let (version, readme) = (TextWindowId(0), TextWindowId(1));
+    let (first, second) = (1usize as HWND, 2usize as HWND);
+    own(version, first);
+    own(readme, second);
+    assert_eq!(open_hwnds(), vec![first, second]);
+    forget(version, Some(first));
+    assert_eq!(open_hwnd(version), None);
+    assert_eq!(open_hwnd(readme), Some(second));
+    assert_eq!(open_hwnds(), vec![second]);
+}
+
+#[test]
+fn a_window_does_not_clear_a_newer_handle_under_its_key() {
+    let readme = TextWindowId(1);
+    let (old, newer) = (1usize as HWND, 2usize as HWND);
+    own(readme, newer);
+    forget(readme, Some(old));
+    forget(TextWindowId(0), Some(newer));
+    assert_eq!(open_hwnd(readme), Some(newer));
+}
+
+#[test]
+fn the_selected_tab_is_kept_while_within_the_new_tabs() {
+    assert_eq!(selected_after(Some(1), 2), Some(1));
+    assert_eq!(selected_after(Some(0), 1), Some(0));
+    assert_eq!(selected_after(Some(2), 2), Some(0));
+    assert_eq!(selected_after(Some(1), 1), Some(0));
+    assert_eq!(selected_after(None, 3), Some(0));
+}
+
+#[test]
+fn a_description_without_tabs_is_not_shown() {
+    assert!(showable(&description("本文")));
+    let empty = TextWindowDescription {
+        title: "題".to_string(),
+        tabs: Vec::new(),
+    };
+    assert!(!showable(&empty));
 }
 
 #[test]

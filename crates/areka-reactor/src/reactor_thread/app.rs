@@ -1,6 +1,7 @@
 //! windows-reactor の Application の実装。
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
@@ -12,12 +13,11 @@ use windows_reactor::{
 };
 
 use super::Waker;
-use super::window::{self, ShowLog, TextWindow};
+use super::window::{self, ShowLog, TextWindow, TextWindowInput};
 use crate::api::{TextWindowDescription, TextWindowId};
 use crate::bindings::{DispatcherQueue, DispatcherQueueHandler};
 
 const ICON_KEY: &str = "areka";
-const TEXT_WINDOW_KEY: &str = "text";
 const E_ILLEGAL_METHOD_CALL: windows_core::HRESULT = windows_core::HRESULT(0x8000_000E_u32 as i32);
 
 /// 上流の入口へ渡すもの。
@@ -82,7 +82,7 @@ enum Message {
 }
 
 struct ReactorApp {
-    text: Option<Rc<TextWindowDescription>>,
+    texts: BTreeMap<TextWindowId, Rc<TextWindowDescription>>,
 }
 
 impl Application for ReactorApp {
@@ -95,14 +95,26 @@ impl Application for ReactorApp {
             SLOT.with_borrow_mut(|slot| slot.create_failure = Some(e));
             context.exit();
         }
-        Self { text: None }
+        Self {
+            texts: BTreeMap::new(),
+        }
     }
 
     fn update(&mut self, message: Message, context: &ApplicationContext<Self>) {
         match message {
             Message::Exit => context.exit(),
             Message::ShowTextWindow(id, window) => {
-                match window::show_log(window::open_hwnd().is_some()) {
+                if !window::showable(&window) {
+                    warn!(
+                        event = "reactor_text_window_failed",
+                        step = "empty",
+                        window = id.0,
+                        detail = "the description has no tabs",
+                        "[app::ReactorApp::update] the text window was not shown"
+                    );
+                    return;
+                }
+                match window::show_log(window::open_hwnd(id).is_some()) {
                     ShowLog::Raised => info!(
                         event = "reactor_text_window_raised",
                         window = id.0,
@@ -114,10 +126,10 @@ impl Application for ReactorApp {
                         "[app::ReactorApp::update] the text window is requested"
                     ),
                 }
-                if window::replaces(self.text.as_deref(), &window) {
-                    self.text = Some(Rc::new(*window));
+                if window::replaces(self.texts.get(&id).map(Rc::as_ref), &window) {
+                    self.texts.insert(id, Rc::new(*window));
                 }
-                context.show_window(TEXT_WINDOW_KEY);
+                context.show_window(id.0);
             }
         }
     }
@@ -127,10 +139,15 @@ impl Application for ReactorApp {
             ICON_KEY,
             NotifyIcon::new(entry.icon_path.clone()).tooltip(entry.tooltip.clone()),
         );
-        match &self.text {
-            Some(text) => view.window::<TextWindow>(TEXT_WINDOW_KEY, Rc::clone(text)),
-            None => view,
-        }
+        self.texts.iter().fold(view, |view, (&id, text)| {
+            view.window::<TextWindow>(
+                id.0,
+                TextWindowInput {
+                    id,
+                    text: Rc::clone(text),
+                },
+            )
+        })
     }
 }
 

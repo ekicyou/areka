@@ -510,7 +510,10 @@ fn run_job(job: Job) {
         }
         Job::ShowTextWindow(id, window) => {
             // Before the release that follows a menu action: the activation needs this thread in front.
-            menu::yield_foreground_to_text_window();
+            // A refused description shows nothing, so the held foreground stays for that release.
+            if window::showable(&window) {
+                menu::yield_foreground_to_text_window();
+            }
             app::show_text_window(id, window);
             return;
         }

@@ -178,7 +178,7 @@
   - _Dispatch: standard — 型の形は設計が決めるが、線・土台・呼び手の 3 か所を同時に直す_
   - _Requirements: 9.2, 9.11, 9.19_
 
-- [ ] 8.2 文章の窓を鍵ごとに宣言し、取っ手を鍵ごとに控える（reactor のスレッド）
+- [x] 8.2 文章の窓を鍵ごとに宣言し、取っ手を鍵ごとに控える（reactor のスレッド）
   - `ReactorApp` を `texts: BTreeMap<TextWindowId, Rc<..>>` にし、`view` で全部の鍵を `u32` の鍵で宣言し、`update` で空の記述を断る・`replaces` のときだけ差し替える・`show_window(id.0)` を呼ぶ
   - `TextWindow` の入力を `TextWindowInput { id, text }` にし、タブを `Vec<View>` で数だけ作り、写すボタンは `copy` が在るタブだけに出す。どのタブの中身も Esc の受け手と `is_tab_stop(true)` を持つ `Border` で包む
   - 取っ手の控えを鍵ごとの表にし、`open_hwnd(id)`・`open_hwnds()` を見せる。`menu.rs` の `is_menu_window`・`counts_as_reactor_window`・`thread_popups` を取っ手の並びで判定する形にする

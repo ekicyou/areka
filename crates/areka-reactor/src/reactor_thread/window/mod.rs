@@ -2,4 +2,6 @@
 
 mod text;
 
-pub(super) use text::{ShowLog, TextWindow, open_hwnd, replaces, show_log};
+pub(super) use text::{
+    ShowLog, TextWindow, TextWindowInput, open_hwnd, open_hwnds, replaces, show_log, showable,
+};

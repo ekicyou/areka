@@ -1,6 +1,7 @@
 //! 文章の窓の部品と、開いている文章の窓の取っ手の控え。
 
-use std::cell::Cell;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -11,11 +12,11 @@ use windows_reactor::{
     View, ViewContext, VirtualKey, WindowVisuals,
 };
 
-use crate::api::{CopyButton, TextWindowDescription};
+use crate::api::{CopyButton, TextWindowDescription, TextWindowId};
 use crate::bindings::{Clipboard, DataPackage, HWND};
 
 thread_local! {
-    static OPEN_HWND: Cell<Option<HWND>> = const { Cell::new(None) };
+    static OPEN_HWNDS: RefCell<BTreeMap<TextWindowId, HWND>> = const { RefCell::new(BTreeMap::new()) };
 }
 
 /// 文章の窓を開くよう頼まれたときに残す記録の種類。
@@ -42,9 +43,31 @@ pub(in crate::reactor_thread) fn replaces(
     current != Some(new)
 }
 
-/// 開いている文章の窓の取っ手。
-pub(in crate::reactor_thread) fn open_hwnd() -> Option<HWND> {
-    OPEN_HWND.get()
+/// タブの無い記述は窓にしない。
+pub(in crate::reactor_thread) fn showable(window: &TextWindowDescription) -> bool {
+    !window.tabs.is_empty()
+}
+
+/// 記述が替わった後に選ぶタブ。数の内なら残し、外なら最初のタブ。
+fn selected_after(selected: Option<usize>, tabs: usize) -> Option<usize> {
+    match selected {
+        Some(index) if index < tabs => Some(index),
+        _ => Some(0),
+    }
+}
+
+/// 鍵の開いている文章の窓の取っ手。
+pub(in crate::reactor_thread) fn open_hwnd(id: TextWindowId) -> Option<HWND> {
+    OPEN_HWNDS.with_borrow(|open| open.get(&id).copied())
+}
+
+/// 開いている文章の窓の取っ手を全部の鍵について。
+pub(in crate::reactor_thread) fn open_hwnds() -> Vec<HWND> {
+    OPEN_HWNDS.with_borrow(|open| open.values().copied().collect())
+}
+
+fn own(id: TextWindowId, hwnd: HWND) {
+    OPEN_HWNDS.with_borrow_mut(|open| open.insert(id, hwnd));
 }
 
 fn clears(stored: Option<HWND>, own: Option<HWND>) -> bool {
@@ -52,10 +75,12 @@ fn clears(stored: Option<HWND>, own: Option<HWND>) -> bool {
 }
 
 // Upstream may create the next window before dropping the old one.
-fn forget(own: Option<HWND>) {
-    if clears(OPEN_HWND.get(), own) {
-        OPEN_HWND.set(None);
-    }
+fn forget(id: TextWindowId, own: Option<HWND>) {
+    OPEN_HWNDS.with_borrow_mut(|open| {
+        if clears(open.get(&id).copied(), own) {
+            open.remove(&id);
+        }
+    });
 }
 
 const PADDING: f64 = 12.0;
@@ -90,6 +115,13 @@ fn copy_to_clipboard(text: &str) -> windows_core::Result<()> {
     Clipboard::Flush()
 }
 
+/// 文章の窓の部品の入力。
+#[derive(Clone, PartialEq)]
+pub(in crate::reactor_thread) struct TextWindowInput {
+    pub(in crate::reactor_thread) id: TextWindowId,
+    pub(in crate::reactor_thread) text: Rc<TextWindowDescription>,
+}
+
 #[derive(Clone)]
 pub(in crate::reactor_thread) enum Message {
     Opened(usize),
@@ -100,6 +132,7 @@ pub(in crate::reactor_thread) enum Message {
 
 /// 文章の窓の部品。
 pub(in crate::reactor_thread) struct TextWindow {
+    id: TextWindowId,
     selected: Option<usize>,
     copy: CopyState,
     created: Instant,
@@ -107,20 +140,22 @@ pub(in crate::reactor_thread) struct TextWindow {
 }
 
 impl Component for TextWindow {
-    type Input = Rc<TextWindowDescription>;
+    type Input = TextWindowInput;
     type Message = Message;
 
-    fn create(_: &Self::Input, context: &ComponentContext<Self>) -> Self {
+    fn create(input: &Self::Input, context: &ComponentContext<Self>) -> Self {
         let created = Instant::now();
         if !context.run_window(|handle| Message::Opened(handle.as_raw() as usize)) {
             error!(
                 event = "reactor_text_window_failed",
                 step = "handle",
+                window = input.id.0,
                 detail = "run_window refused",
                 "[window::text::TextWindow::create] the window handle was not granted"
             );
         }
         Self {
+            id: input.id,
             selected: Some(0),
             copy: CopyState::Idle,
             created,
@@ -128,20 +163,21 @@ impl Component for TextWindow {
         }
     }
 
+    fn input_changed(&mut self, input: &Self::Input, _: &ComponentContext<Self>) {
+        self.selected = selected_after(self.selected, input.text.tabs.len());
+    }
+
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
         match message {
             Message::Opened(raw) => {
+                let input = context.input();
                 self.own = Some(raw as HWND);
-                OPEN_HWND.set(self.own);
+                own(input.id, raw as HWND);
                 info!(
                     event = "reactor_text_window_opened",
+                    window = input.id.0,
                     open_ms = self.created.elapsed().as_millis() as u64,
-                    body_bytes = context
-                        .input()
-                        .tabs
-                        .iter()
-                        .map(|t| t.text.len())
-                        .sum::<usize>(),
+                    body_bytes = input.text.tabs.iter().map(|t| t.text.len()).sum::<usize>(),
                     "[window::text::TextWindow::update] the text window opened"
                 );
             }
@@ -151,6 +187,7 @@ impl Component for TextWindow {
                     self.copy = CopyState::Done;
                     debug!(
                         event = "reactor_text_window_copied",
+                        window = self.id.0,
                         "[window::text::TextWindow::update] the report line was copied"
                     );
                 }
@@ -158,6 +195,7 @@ impl Component for TextWindow {
                     self.copy = CopyState::Failed;
                     error!(
                         event = "reactor_text_window_copy_failed",
+                        window = self.id.0,
                         %error,
                         "[window::text::TextWindow::update] the report line was not copied"
                     );
@@ -165,11 +203,12 @@ impl Component for TextWindow {
             },
             Message::Close => {
                 // Cleared before closing so a show arriving mid-close is not logged as raised.
-                forget(self.own);
+                forget(self.id, self.own);
                 if !context.close_window() {
                     warn!(
                         event = "reactor_text_window_failed",
                         step = "close",
+                        window = self.id.0,
                         detail = "close_window refused",
                         "[window::text::TextWindow::update] the window did not close on Esc"
                     );
@@ -179,6 +218,7 @@ impl Component for TextWindow {
     }
 
     fn view(&self, input: &Self::Input, context: &mut ViewContext<Self>) -> View {
+        let window = self.id.0;
         let sender = context.sender();
         let on_key = RoutedCallback::new(move |key: KeyEventInfo| {
             if !closes_on(key.key) {
@@ -188,48 +228,47 @@ impl Component for TextWindow {
                 warn!(
                     event = "reactor_text_window_failed",
                     step = "close",
+                    window,
                     detail = "the window no longer accepts messages",
                     "[window::text::TextWindow::view] Esc reached a closing window"
                 );
             }
             true
         });
-        let selectable = |text: &str| {
-            TextBlock::new()
-                .text(text)
-                .is_text_selection_enabled(true)
-                .text_wrapping(TextWrapping::Wrap)
-        };
         let items: Vec<View> = input
+            .text
             .tabs
             .iter()
             .map(|tab| {
-                let content = match &tab.copy {
-                    Some(copy) => Border::new().on_preview_key_down(on_key.clone()).content(
+                let mut rows: Vec<View> = Vec::new();
+                if let Some(copy) = &tab.copy {
+                    rows.push(
                         StackPanel::new()
+                            .orientation(Orientation::Horizontal)
                             .spacing(PADDING)
-                            .margin(PADDING)
                             .children((
-                                StackPanel::new()
-                                    .orientation(Orientation::Horizontal)
-                                    .spacing(PADDING)
-                                    .children((
-                                        Button::new().content(copy.label.as_str()).on_click(
-                                            context.message(Message::Copy(copy.text.clone())),
-                                        ),
-                                        TextBlock::new()
-                                            .text(copy_status(self.copy, copy))
-                                            .vertical_alignment(VerticalAlignment::Center),
-                                    )),
-                                selectable(&tab.text),
-                            )),
-                    ),
-                    None => Border::new()
-                        .is_tab_stop(true)
-                        .on_preview_key_down(on_key.clone())
-                        .padding(PADDING)
-                        .content(selectable(&tab.text)),
-                };
+                                Button::new()
+                                    .content(copy.label.as_str())
+                                    .on_click(context.message(Message::Copy(copy.text.clone()))),
+                                TextBlock::new()
+                                    .text(copy_status(self.copy, copy))
+                                    .vertical_alignment(VerticalAlignment::Center),
+                            ))
+                            .into(),
+                    );
+                }
+                rows.push(
+                    TextBlock::new()
+                        .text(&tab.text)
+                        .is_text_selection_enabled(true)
+                        .text_wrapping(TextWrapping::Wrap)
+                        .into(),
+                );
+                let content = Border::new()
+                    .is_tab_stop(true)
+                    .on_preview_key_down(on_key.clone())
+                    .padding(PADDING)
+                    .content(StackPanel::new().spacing(PADDING).children(rows));
                 TabViewItem::new()
                     .header(&tab.heading)
                     .automation_name(&tab.heading)
@@ -249,6 +288,7 @@ impl Component for TextWindow {
                     warn!(
                         event = "reactor_text_window_failed",
                         step = "tab",
+                        window,
                         detail = "the window no longer accepts messages",
                         "[window::text::TextWindow::view] a tab change reached a closing window"
                     );
@@ -258,15 +298,16 @@ impl Component for TextWindow {
         // content root carries the same handler.
         let root = Border::new().on_preview_key_down(on_key).content(tabs);
         context.window_visuals(WindowVisuals::new().client_size(CLIENT_WIDTH, CLIENT_HEIGHT));
-        context.window_frame(&input.title, root)
+        context.window_frame(&input.text.title, root)
     }
 }
 
 impl Drop for TextWindow {
     fn drop(&mut self) {
-        forget(self.own);
+        forget(self.id, self.own);
         info!(
             event = "reactor_text_window_closed",
+            window = self.id.0,
             "[window::text::TextWindow::drop] the text window closed"
         );
     }
