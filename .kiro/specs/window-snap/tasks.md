@@ -236,3 +236,4 @@
 - `cargo test -p areka` は `--lib` だけを走らせる。`tests/` の結合テストは本物のゴーストを立てるので排他テストの机が要る。
 - 起動と後から足した窓の `begin_descript_osuwari` は、窓がまだ作られていなければ共有の `resit_now` の中の `seat_unborn` で WindowPos を直に書く（バルーンは座る位置＋随伴のずれ・守りと上限は作った後の書き込みで効く）。作る前の k は窓の仮の DPI から求め、最初の着地で座り直す。作る前に座る組の親は、組の子も同じ量だけ連れ動かす（`follow_sticky_seat_unborn`・作る前の子は WindowPos を直に書き `ScriptPlaced` を付けない）。`seat_unborn` は `CW_USEDEFAULT` の印を弾かない（今は resolver が必ず位置を書くので起きない）。
 - お座りが座るには世界に `MonitorSnapshot` と `MonitorDpiTable` の両方が要る。どちらかが無いと `place_osuwari` が座りを断り（`osuwari_refused`）、位置を見るテストが何もしなくても通ってしまう。座る位置を確かめるテストは、座る前に比率などで窓を座る位置から動かし `assert_ne` で動いたことを確かめてから比べる。
+- 最終検証で、設計が決めていない点が 3 つ見つかった（要件に背くものではない）。完了の棚卸で、行き先（`window-snap-other-windows` の brief か、design.md の Decisions）を決める。(1) 組の子の descript の `--xmove`・`--ymove` が、要件 10.2 の「縛られた軸」に当たるか。(2) 鎖の前の窓がお座りのとき、お座りでない窓の隣接の印をどうするか。(3) 後の台本の書き込みが断られても、`place_osuwari` は控えのモニタを更新する（失ったモニタしか差し替えないので 6.10 には背かない）。

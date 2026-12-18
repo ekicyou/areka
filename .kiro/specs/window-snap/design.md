@@ -186,6 +186,9 @@ crates/areka-runtime/src/
 - `src/move_cue_place.rs` — 移動先の射影を `place_anchored`（`PlaceCause::Script`）へ。
 - `src/move_cue_geometry.rs` — `BaseposResolver`・`CanonDefaultBasepos` を `areka_placement::basepos` からの再輸出に替える（呼び手は変えない）。
 - `src/frame/move_base_wait.rs` — 大きさの着地で、表示層の `applied_ratio` をキャラクターの窓の `ShownShellScale` へ押し込む（値が変わったときだけ書く）。`drain_resnap.rs` の行は増やさない。
+- `src/frame/drain_resnap.rs` — `Landed::reusing`（`ShownShellScale` を押し込む）を `seat_windows` の早期の戻りより前へ 1 行上げる。行は増やさない（910 行のまま）。
+- `src/frame/switch.rs` — シェルの切り替えで、組の台帳の差し替え `replace_sticky_descript` を `apply_shell_descript` より前に置く（お座りの親子の判定が新しい組を読むため）。
+- `src/move_cue.rs` — 説明のコメントだけを改める（受け口の処理は変えない）。
 - `src/frame_display_scaling_overlap_test_support.rs`・`src/frame_text_scale_tests.rs` — `MonitorDpiEntry` の欄を足す。
 - `src/frame_balloon_offset_follow_tests.rs` — 吸着の向きの一覧 `ANCHORS` と網羅の `match` に `Osuwari` を足し、バルーンの追従の表にお座りの行を足す。
 
@@ -194,7 +197,7 @@ crates/areka-runtime/src/
 - `doc/ukadoc-coverage/ledger/assets.toml` — `seriko.alignmenttodesktop` の 8 行（要件 11.3）。
 - `doc/ukadoc-coverage/ledger/sakura-script.toml` — `\![set,alignmenttodesktop,方向]`・`\![set,alignmentondesktop,方向]` の説明（要件 12.2）。
 
-触らない: `areka-runtime` の `lib.rs`・`consumer_ledger.rs`・`move_cue.rs`・`frame.rs`・`frame/drain_resnap.rs`（910 行）・`frame/dpi.rs`・`frame/rescale.rs`、`areka-session` の `ghost_session.rs`・`boot_seam.rs`、`crates/areka/src/menu/`。
+触らない: `areka-runtime` の `lib.rs`・`consumer_ledger.rs`・`frame.rs`・`frame/dpi.rs`・`frame/rescale.rs`、`areka-session` の `ghost_session.rs`・`boot_seam.rs`、`crates/areka/src/menu/`。
 
 ## System Flows
 
@@ -542,7 +545,7 @@ pub struct CanonDefaultBasepos;
 **Responsibilities & Constraints**
 - 部品 `OsuwariSeat` の書き手はこのファイルだけ。不変条件: 窓の `Anchored.0 == Anchor::Osuwari` のとき、かつそのときだけ `OsuwariSeat` が付く。崩れていたら `warn!` を残して何もしない（log-first）。
 - お座りを始める・止める・座り直すときに `Anchored`・`AnchorSource`・`OsuwariSeat` を同じ呼び出しで書き、`sync_drag_writer` で書き手（areka が書く）をそろえる。
-- 計算に渡す拡大率 k は、窓の部品 `ShownShellScale(ScaleRatio)` から読む（要件 13.3）。`ShownShellScale` は、表示層が実際に絵に掛けた k（`applied_ratio`）を、`areka-runtime` が大きさの着地（`frame/move_base_wait.rs` の `Landed` の組み立て）のときに押し込む。`\![move]` と同じ真実源で、「k はこの 1 か所からだけ取り、モニタの DPI から計算し直さない」（`drain_resnap.rs` の決まり）に従う。押し込みで k が変わった窓は、同じ着地の `resize_window_to` の中で座り直す。部品がまだ無い窓（起動の座り方で、まだ一度も着地していない窓）だけは、窓の DPI・席の表示倍率・シェルの作者基準 DPI から `scope_scaling(..).shell` で導いた k を仮に使う。
+- 計算に渡す拡大率 k は、窓の部品 `ShownShellScale(ScaleRatio)` から読む（要件 13.3）。`ShownShellScale` は、表示層が実際に絵に掛けた k（`applied_ratio`）を、`areka-runtime` が大きさの着地（`frame/move_base_wait.rs` の `Landed` の組み立て）のときに押し込む。`\![move]` と同じ真実源で、「k はこの 1 か所からだけ取り、モニタの DPI から計算し直さない」（`drain_resnap.rs` の決まり）に従う。押し込みで k が変わったお座りの窓は、同じ着地の `Landed::reusing` の中で `resit_osuwari(.., Resnap)` により座り直す。部品がまだ無い窓（起動の座り方で、まだ一度も着地していない窓）だけは、窓の DPI・席の表示倍率・シェルの作者基準 DPI から `scope_scaling(..).shell` で導いた k を仮に使う。
 - 合わせる点は `CanonDefaultBasepos` の基準位置と、それと同じお座りの点（要件 5.3・5.4）。
 - 前後の順の書き手（`zorder_*`）を呼ばない（要件 6.9）。
 - 記録（`event` の語）: `osuwari_started`（info・出どころ script／descript・オプションの要約）・`osuwari_option_ignored`（warn・オプション名と書かれた値・要件 2.4・3.6・4.7）・`osuwari_no_target_search`（info・`--target=` が `active`・`@`・`#` のとき、始めるたびに 1 行・要件 6.7）・`osuwari_stopped`（info）・`osuwari_monitor_replaced`（warn・控えたモニタが HMONITOR でも矩形でも見つからず、窓の中心のモニタか主モニタに替えた・選んだ段を載せる・要件 6.11）・`osuwari_sticky_child`（info・組の子に当てなかった・要件 10.1）・`osuwari_refused`（warn・モニタが 0 台か大きさが不明で座らなかった）。
