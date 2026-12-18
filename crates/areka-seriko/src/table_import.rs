@@ -95,6 +95,7 @@ pub(crate) fn child_animations(world: &EmoWorld) -> BTreeMap<ImportKey, LoopAnim
                     },
                     needs_bind: false,
                     once_first: false,
+                    hover: None,
                     frames,
                 },
             ))

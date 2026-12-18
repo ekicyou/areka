@@ -19,6 +19,7 @@ fn anim(id: u32, trigger: LoopTrigger, frames: &[(i64, u32)]) -> LoopAnimation {
         trigger,
         needs_bind: false,
         once_first: false,
+        hover: None,
         frames: frames.iter().map(|&(s, w)| draw_frame(s, ms(w))).collect(),
     }
 }
@@ -348,6 +349,7 @@ fn holding_clock_without_a_drawn_frame_crosses_the_record() {
         trigger: LoopTrigger::Random { k: 1 },
         needs_bind: false,
         once_first: false,
+        hover: None,
         frames: vec![inert.clone(), inert],
     };
     let clock = Some(CellClock::Holding { frame_index: 1 });

@@ -15,6 +15,7 @@ fn talk3() -> LoopAnimation {
         },
         needs_bind: false,
         once_first: false,
+        hover: None,
         frames: Vec::new(),
     }
 }

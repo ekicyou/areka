@@ -38,7 +38,7 @@
   - _Requirements: 5.5, 8.1_
 
 - [ ] 3. seriko: 表・状態・門・始め直し・受け口
-- [ ] 3.1 hover の語を再生の表へ写し、名前を照合する
+- [x] 3.1 hover の語を再生の表へ写し、名前を照合する
   - ループの形を単独の `always` と同じ引き金に、1 回の形を単独の `runonce` と同じ引き金に写し、animation に結び付ける名前を持たせる。引き金の型は `Copy` のまま保つ
   - 読まない 3 つの形を、今の読まない組み合わせの `warn!`（面・animation・元の綴り・理由）に新しい理由の文言で載せる
   - シェルの表を作るとき全部の面の当たり判定の名前を集め、hover の語の名前がどの面にも無ければ名前・面・animation の番号を載せた `warn!` を 1 回出す。バルーンのスコープの表では照合しない
@@ -164,3 +164,7 @@
   - _Depends: 4.2, 5_
   - _Dispatch: standard, effort high — 実機の結果しだいで入力に手当てを足す_
   - _Requirements: 2.4, 4.2, 5.7, 7.1, 10.2_
+
+## Implementation Notes
+- 3.1 は門が名前を見るまで hover の animation を閉じるため、`table_combination.rs` の `LoopAnimation::dressed()`・`has_word()` に `hover.is_some()` で偽を返す仮の条件を置き、テスト `hover_animations_stay_closed_without_the_name_gate` で固定した。3.3 で `may_start`／`may_continue` に替えるとき両方の条件とこのテストを外す
+- シェルの表は `AnimationTable::from_shell_world`（`areka-runtime/src/assets.rs`）で作り、名前の照合はそこだけで行う。バルーンと offline_dump は `from_world` のまま

@@ -21,6 +21,7 @@ fn anim(trigger: LoopTrigger, needs_bind: bool, once_first: bool) -> LoopAnimati
         trigger,
         needs_bind,
         once_first,
+        hover: None,
         frames: Vec::new(),
     }
 }

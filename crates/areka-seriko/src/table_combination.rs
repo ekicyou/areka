@@ -10,12 +10,14 @@ use super::{AnimationTable, LoopAnimation, LoopTrigger};
 impl LoopAnimation {
     /// `runonce`・`periodic`・`talk` の判定を通るか（先の 1 回を含む）。
     pub(crate) fn has_word(&self) -> bool {
-        self.once_first || self.trigger.is_word()
+        // 乗っている名前を門が見るまで、hover の animation は判定を通さない。
+        self.hover.is_none() && (self.once_first || self.trigger.is_word())
     }
 
     /// 着せ替えの条件を満たすか（要らなければ常に真。`BindRandom` は引き金が自分で見るので真）。
     pub(crate) fn dressed(&self, binds: &BindSet) -> bool {
-        !self.needs_bind || binds.contains(self.id)
+        // 乗っている名前を門が見るまで、hover の animation は閉じたまま。
+        self.hover.is_none() && (!self.needs_bind || binds.contains(self.id))
     }
 }
 
@@ -63,7 +65,14 @@ fn reason(fault: CombinationFault) -> &'static str {
 
 /// 動かさない組み合わせを採らない記録。
 pub(super) fn warn_refused(surface_id: u32, animation_id: u32, refused: &RefusedCombination) {
+    let event = match refused.fault {
+        CombinationFault::HoverWithoutName
+        | CombinationFault::HoverExtraField
+        | CombinationFault::HoverWithOther => "hover_interval_refused",
+        _ => "interval_combination_refused",
+    };
     tracing::warn!(
+        event,
         surface_id,
         animation_id,
         vocab = refused.spelling.as_str(),

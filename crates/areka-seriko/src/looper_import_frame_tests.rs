@@ -17,6 +17,7 @@ fn anim(trigger: LoopTrigger, frames: Vec<crate::table::LoopFrame>) -> LoopAnima
         trigger,
         needs_bind: false,
         once_first: false,
+        hover: None,
         frames,
     }
 }

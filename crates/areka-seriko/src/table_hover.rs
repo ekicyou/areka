@@ -1,0 +1,54 @@
+//! 再生表の hover の語: 引き金への写しと、どの面の当たり判定にも無い名前の `warn!`。
+
+use std::collections::BTreeSet;
+
+use areka_emo_compose::EmoWorld;
+use areka_parsers::shell::HoverInterval;
+
+use super::{AnimationTable, LoopTrigger};
+
+/// 1 回の形は単独の `runonce` と同じ引き金。ループの形は単独の `always` と同じく、コマを並べた後で周期から
+/// 作る（`None`）。
+pub(super) fn trigger(h: &HoverInterval) -> Option<LoopTrigger> {
+    h.once.then_some(LoopTrigger::Runonce)
+}
+
+/// 全部の面の当たり判定の名前。
+pub(super) fn collision_names(world: &EmoWorld) -> BTreeSet<Box<str>> {
+    world
+        .surface_ids()
+        .filter_map(|id| world.surface(id))
+        .flat_map(|master| &master.collisions)
+        .map(|c| Box::from(c.name.as_str()))
+        .collect()
+}
+
+impl AnimationTable {
+    /// シェルの表を組み、hover の語の名前がどの面の当たり判定にも無ければ animation ごとに `warn!` を 1 回出す。
+    ///
+    /// バルーンの表は [`AnimationTable::from_world`] で組み、照合しない。
+    pub fn from_shell_world(world: &EmoWorld) -> AnimationTable {
+        let table = AnimationTable::from_world(world);
+        table.warn_unknown_hover_regions();
+        table
+    }
+
+    fn warn_unknown_hover_regions(&self) {
+        for (&surface_id, anims) in &self.animations {
+            for anim in anims {
+                let Some(region) = anim.hover.as_deref() else {
+                    continue;
+                };
+                if !self.collision_names.contains(region) {
+                    tracing::warn!(
+                        event = "hover_region_unknown",
+                        surface_id,
+                        animation_id = anim.id,
+                        region,
+                        "seriko table: hover の語の名前がどの面の当たり判定にも無い"
+                    );
+                }
+            }
+        }
+    }
+}
