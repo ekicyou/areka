@@ -183,7 +183,7 @@ crates/
 - `crates/areka-kanade/src/schedule/user_break.rs` — 受けた中断で、今のトークの `SpokenTalk` に中断の印を付ける。
 - `crates/areka-kanade/src/schedule/wait_queue.rs` — 列から始める開始に、`Waiting.source` から `heard` を載せる。
 - `crates/areka-runtime/src/lib.rs` — `other_ghost_cue` のモジュールの宣言と再公開。
-- `crates/areka-runtime/src/consumer_ledger.rs` — `CommandConsumer::OtherGhost` と 3 行（`raiseother`・`notifyother`・`("set","otherghosttalk")`）。
+- `crates/areka-runtime/src/consumer_ledger.rs` — `CommandConsumer::OtherGhostSink` と 3 行（`raiseother`・`notifyother`・`("set","otherghosttalk")`）。
 - `crates/areka-runtime/src/consumer_ledger_test_support.rs` — 3 行の見本。
 - `crates/areka-runtime/src/script_restriction_tests.rs` — `probe_for` の腕。
 - `crates/areka-session/src/lib.rs` — 5 つの新しいモジュールの宣言。
@@ -657,7 +657,7 @@ impl TalkNoticeMode {
 
 #### consumer_ledger の 3 行
 
-- `CommandConsumer::OtherGhost` を足し、`("raiseother", None)`・`("notifyother", None)`・`("set", Some("otherghosttalk"))` の 3 行を置く。見本（`consumer_ledger_test_support.rs`）・`script_restriction_tests.rs` の `probe_for`・`crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` の `runtime_sink_of` と `reached()`（受け口の数は 13）を合わせる。
+- `CommandConsumer::OtherGhostSink` を足し、`("raiseother", None)`・`("notifyother", None)`・`("set", Some("otherghosttalk"))` の 3 行を置く。見本（`consumer_ledger_test_support.rs`）・`script_restriction_tests.rs` の `probe_for`・`crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` の `runtime_sink_of` と `reached()`（受け口の数は 13）を合わせる。
 
 ### areka-session
 
