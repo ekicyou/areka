@@ -34,7 +34,7 @@ fn wire_text() {
 }
 
 #[test]
-fn design_example_references() {
+fn missing_204_and_delivered_build_one_reference_list() {
     use OtherGhostOutcome::*;
     let refs: Vec<Arc<str>> = vec![Arc::from("r0")];
     let outcomes = [

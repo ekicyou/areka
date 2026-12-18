@@ -191,6 +191,7 @@ crates/
 - `crates/areka-session/src/switch_seat.rs` — `bind_pending_switch_lines` の中で `other_ghost_line::bind` を呼ぶ（1 行）。`hold_switch_lines` の引数は変えない。
 - `crates/areka-session/src/ghost_call_progress.rs` — `register` の中で `other_ghost_line::register` を呼ぶ（1 行。`ghost_session.rs` を触らずに系を登録するため）。
 - `crates/areka-session/src/ghost_swap/board.rs` — `Held` に `lane: Lane` を足し、`admit` で `TalkSender::Ghost` の開始を返事の列へ置く・`turn_due` で返事の列の先頭は居座りの待ち（`OCCUPANCY`）を飛ばす。
+- `crates/areka-session/src/ghost_swap/gate.rs` — 返事の列へ入れた開始を `ghost_swap_answer_queued` に記録する（記録だけ。Board は名前を知らないため、ほかの入れる時の記録と同じく門に置く）。
 - `crates/areka/src/mcp/check_script_judge_tests.rs` — `ordinary_script_reports_only_the_raise_nobody_handles` の期待を直す（`\![raiseother]` は担当のある命令になる）。
 - `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` — `runtime_sink_of` の腕・`reached()`・数（12 → 13）。
 - `doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/ukadoc-coverage/ledger/shiori.toml` — 6 行（owner・present・未対応の注記）。`doc/ukadoc-coverage/report/` は作り直す。
@@ -909,6 +910,7 @@ struct Held { key: GateKey, talk_id: TalkId, kind: StartKind, lane: Lane }
 | kanade が受けなかった（相） | kanade | info | `other_ghost_event_not_accepted`（相・理由） |
 | 名前が空・空白だけ・制御文字だけ・CR/LF/NUL を含む（運行表で断り、受け手は Steady のまま） | kanade | warn | `other_ghost_event_invalid` |
 | 返信の受け手が居ない（送り手の返信端が落ちた） | kanade | debug | `other_ghost_reply_dropped` |
+| 他のゴーストから届いたイベントの返事が 200 で空 | kanade | debug | `other_ghost_empty_reply` |
 | 失敗のイベントの返事の元の GET が分からない（構造上起きない） | kanade | warn | `other_ghost_failure_source_missing` |
 | 返事の列へ置いた | UI（Board） | info | `ghost_swap_answer_queued` |
 

@@ -205,10 +205,10 @@
 
 - [x] 8. 文書と網羅の台帳
 - [x] 8.1 (P) 網羅の台帳の 6 行を直し、報告を作り直し、イベントの断片を ukadoc と照合する
-  - SakuraScript の台帳の `\![raiseother]`・`\![notifyother]`・`\![set,otherghosttalk]` と、SHIORI の台帳の `OnOtherGhostTalk`・`OnRaiseOtherFailure`・`OnNotifyOtherFailure` を、present・owner を本 spec の名前にする。raiseother・notifyother の行に「UUID の宛先は未対応（notfound）」、`OnOtherGhostTalk` の行に「Reference2 の communicate・remote・plugin-script・plugin-event は出どころが無く入らない」を書く
+  - SakuraScript の台帳の `\![raiseother]`・`\![notifyother]`・`\![set,otherghosttalk]` と、SHIORI の台帳の `OnOtherGhostTalk`・`OnRaiseOtherFailure`・`OnNotifyOtherFailure` を、implemented（実装済み）・owner を本 spec の名前にする。raiseother・notifyother の行に「UUID の宛先は未対応（notfound）」、`OnOtherGhostTalk` の行に「Reference2 の communicate・remote・plugin-script・plugin-event は出どころが無く入らない」を書く
   - 報告は手で直さず、網羅の調べの道具の `report` と `report-summary` で作り直す
   - `doc/shiori/fragments/events/` の送り失敗と他の群の断片の 3 つのイベントの説明・`category`・Reference の欄を ukadoc の MCP で 1 行ずつ照合し、違えば直す
-  - 終わった姿: 台帳の 6 行が present で、作り直した報告に差分の食い違いが無く（作り直しを 2 回走らせて差分なし）、3 つのイベントの断片が ukadoc と一致している
+  - 終わった姿: 台帳の 6 行が implemented で、作り直した報告に差分の食い違いが無く（作り直しを 2 回走らせて差分なし）、3 つのイベントの断片が ukadoc と一致している
   - _Boundary: 文書と台帳（doc/ukadoc-coverage・doc/shiori/fragments）_
   - _Dispatch: mechanical — 行の値と注記の文言を設計が与える_
   - _Requirements: 8.3, 8.4_
@@ -222,13 +222,13 @@
 
 ## Implementation Notes
 
-- `FirstReply::NoReply.folded`（areka-kanade actor_sstp.rs）に `#[cfg_attr(not(test), expect(dead_code))]` を付けてある。2.3 で読み手を足したら外す（外さないと expect が満たされず警告になる）。
+- `FirstReply::NoReply.folded`（areka-kanade actor_sstp.rs）に付けていた `#[cfg_attr(not(test), expect(dead_code))]` は、2.3 で読み手を足したときに外した（済み）。
 - areka-shiori-client の結合試験は i686 の `areka-shiori-host` と `areka-shiori-testdll` が建っている前提（`cargo build -p areka-shiori-host -p areka-shiori-testdll --target i686-pc-windows-msvc`）。
-- `schedule::Input::OtherGhostEvent`（areka-kanade schedule/types.rs）にも `#[cfg_attr(not(test), expect(dead_code))]` がある。2.3 でメッセージの腕を足したら外す。
-- `schedule/events.rs` は 992 行で 1,000 行の手前。足す物は兄弟のモジュールへ置く。
+- `schedule::Input::OtherGhostEvent`（areka-kanade schedule/types.rs）に付けていた `#[cfg_attr(not(test), expect(dead_code))]` は、2.3 でメッセージの腕を足したときに外した（済み）。
+- `schedule/events.rs` は 994 行で 1,000 行の手前。足す物は兄弟のモジュールへ置く。
 - 空の台本 `""` の開始は再生するが封をしない（`spoken` は None）。受け口は始まりを送らない。
 - 封をした喋った中身は `State.spoken`（トークの番号と `Arc` の組）に 1 つだけ控える。`ActiveTalk` には持たせない。
-- areka-session の lib.rs で、まだ呼び手の無いモジュールの宣言に `#[cfg_attr(not(test), expect(dead_code, ...))]` を付けてある（other_ghost_failure ほか）。呼び手を足すタスクで外す。
-- `other_ghost_line` の汲み取りは Send・Began・Ended を `debug other_ghost_cue_unhandled` で捨てている。5.4・5.5 でこの腕と記録名を消し、本当の扱いに置き換える。
+- areka-session の lib.rs で、まだ呼び手の無いモジュールの宣言に付けていた `#[cfg_attr(not(test), expect(dead_code, ...))]`（other_ghost_failure ほか）は、7.1 で起動の道へ組み込んだときに全部外した（済み）。
+- `other_ghost_line` の汲み取りは Send・Began・Ended を `debug other_ghost_cue_unhandled` で捨てていた腕と記録名は、5.4・5.5 で本当の扱いに置き換えて消した（済み）。
 - 席を忘れるとき（`forget_seat`）は席の実体が先に消えるため、`other_ghost_pending_dropped` の `ghost` は空になる。照合は `seat` で行う
 - `cargo test --workspace` は i686 の試験用 DLL・`areka-shiori-host.exe`・取り寄せた見本の NAR が無いと 13 本が赤になる。前もって建てる `tools/test-all.ps1` で回す

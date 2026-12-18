@@ -161,7 +161,7 @@
 #### Acceptance Criteria
 1. When MCP の `check_script` が `\![raiseother]`・`\![notifyother]`・`\![set,otherghosttalk]` を含む台本を検査したとき, the areka shall それらを担当の無い命令として報告しない。
 2. The areka shall `\![raiseother]`・`\![notifyother]`・`\![set,otherghosttalk]` を書いた台本を、ほかの `\![…]` の担当の振る舞いを変えずに再生する（自分宛ての `\![raise]`・`\![notify]` は今と同じに動く）。
-3. The areka shall 網羅の台帳（`doc/ukadoc-coverage/ledger/`）の `\![raiseother]`・`\![notifyother]`・`\![set,otherghosttalk]`・`OnOtherGhostTalk`・`OnRaiseOtherFailure`・`OnNotifyOtherFailure` の 6 行を、owner を本 spec にして present にする。UUID の宛先と、Reference2 の出どころの無い種類が未対応であることを、該当の行に書く。
+3. The areka shall 網羅の台帳（`doc/ukadoc-coverage/ledger/`）の `\![raiseother]`・`\![notifyother]`・`\![set,otherghosttalk]`・`OnOtherGhostTalk`・`OnRaiseOtherFailure`・`OnNotifyOtherFailure` の 6 行を、owner を本 spec にして implemented（実装済み）にする。UUID の宛先と、Reference2 の出どころの無い種類が未対応であることを、該当の行に書く。
 4. The areka shall `doc/shiori/fragments/events/` の `OnRaiseOtherFailure`・`OnNotifyOtherFailure`・`OnOtherGhostTalk` の行が ukadoc（説明・`category`・Reference の欄）と一致することを確かめ、違う所を直す。
 5. The areka shall ukadoc に定めが無く areka が決めた所（【SSP に合わせる】の各項の結果・UUID の宛先を外したこと・交代モードの順番待ちへの宛先の扱い・SSP/2.9.46 が扱わないバイト値 1 区切りの宛先を ukadoc どおりに扱うこと）を、`doc/COMPAT_ARCHITECTURE.md` §8 に記録する。
 6. The areka shall 2 体以上のゴーストを起こした状態での掛け合い（`\![raiseother]` の往復・失敗のイベント・`before`／`after` の `OnOtherGhostTalk`）を、決まった結果になる試験で確かめる。
