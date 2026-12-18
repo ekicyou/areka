@@ -100,6 +100,7 @@ fn icon(tip: &str) -> TrayIcon {
 fn text_window(title: &str) -> TextWindowDescription {
     TextWindowDescription {
         title: title.to_string(),
+        header_tab: "one".to_string(),
         header: "header".to_string(),
         copy: CopyButton {
             label: "copy".to_string(),
@@ -107,6 +108,7 @@ fn text_window(title: &str) -> TextWindowDescription {
             done: "done".to_string(),
             failed: "failed".to_string(),
         },
+        body_tab: "two".to_string(),
         body: "body".to_string(),
     }
 }
@@ -461,7 +463,7 @@ fn unanswered_jobs_sent_while_starting_arrive_in_the_order_sent_once_usable() {
             Job::RemoveIcon { id: IconId(1) },
             Job::ClearIcons,
             Job::ReleaseForeground,
-            Job::ShowTextWindow(text_window("t")),
+            Job::ShowTextWindow(Box::new(text_window("t"))),
             Job::SetIcon {
                 id: IconId(2),
                 icon: icon("b")

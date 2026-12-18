@@ -6,8 +6,8 @@ use std::time::Instant;
 
 use tracing::{error, info, warn};
 use windows_reactor::{
-    Border, Component, ComponentContext, ElementRef, Grid, GridLength, KeyEventInfo,
-    RoutedCallback, ScrollViewer, TextBlock, TextWrapping, View, ViewContext, VirtualKey,
+    Border, Component, ComponentContext, KeyEventInfo, RoutedCallback, ScrollViewer, TabView,
+    TabViewItem, TextBlock, TextWrapping, View, ViewContext, VirtualKey,
 };
 
 use crate::api::TextWindowDescription;
@@ -57,6 +57,8 @@ fn forget(own: Option<HWND>) {
     }
 }
 
+const PADDING: f64 = 12.0;
+
 fn closes_on(key: VirtualKey) -> bool {
     key == VirtualKey::ESCAPE
 }
@@ -64,12 +66,13 @@ fn closes_on(key: VirtualKey) -> bool {
 #[derive(Clone)]
 pub(in crate::reactor_thread) enum Message {
     Opened(usize),
+    TabSelected(Option<usize>),
     Close,
 }
 
 /// 文章の窓の部品。
 pub(in crate::reactor_thread) struct TextWindow {
-    body: ElementRef<Border>,
+    selected: Option<usize>,
     created: Instant,
     own: Option<HWND>,
 }
@@ -89,7 +92,7 @@ impl Component for TextWindow {
             );
         }
         Self {
-            body: ElementRef::new(),
+            selected: Some(0),
             created,
             own: None,
         }
@@ -106,15 +109,8 @@ impl Component for TextWindow {
                     body_bytes = context.input().body.len(),
                     "[window::text::TextWindow::update] the text window opened"
                 );
-                if !self.body.request_focus() {
-                    warn!(
-                        event = "reactor_text_window_failed",
-                        step = "focus",
-                        detail = "request_focus refused",
-                        "[window::text::TextWindow::update] the body did not take focus"
-                    );
-                }
             }
+            Message::TabSelected(selected) => self.selected = selected,
             Message::Close => {
                 // Cleared before closing so a show arriving mid-close is not logged as raised.
                 forget(self.own);
@@ -146,26 +142,46 @@ impl Component for TextWindow {
             }
             true
         });
-        let header = TextBlock::new()
-            .text(&input.header)
-            .is_text_selection_enabled(true)
-            .text_wrapping(TextWrapping::Wrap);
-        let body = ScrollViewer::new().grid_row(1).content(
-            Border::new()
-                .is_tab_stop(true)
-                .element_ref(&self.body)
-                .content(
-                    TextBlock::new()
-                        .text(&input.body)
-                        .is_text_selection_enabled(true)
-                        .text_wrapping(TextWrapping::Wrap),
+        let selectable = |text: &str| {
+            TextBlock::new()
+                .text(text)
+                .is_text_selection_enabled(true)
+                .text_wrapping(TextWrapping::Wrap)
+        };
+        let header = TabViewItem::new()
+            .header(&input.header_tab)
+            .automation_name(&input.header_tab)
+            .is_closable(false)
+            .content(ScrollViewer::new().content(selectable(&input.header).margin(PADDING)));
+        let body = TabViewItem::new()
+            .header(&input.body_tab)
+            .automation_name(&input.body_tab)
+            .is_closable(false)
+            .content(
+                ScrollViewer::new().content(
+                    Border::new()
+                        .is_tab_stop(true)
+                        .padding(PADDING)
+                        .content(selectable(&input.body)),
                 ),
-        );
-        let root = Border::new().on_preview_key_down(on_key).content(
-            Grid::new()
-                .rows([GridLength::Auto, GridLength::STAR])
-                .children((header, body)),
-        );
+            );
+        let tab_sender = context.sender();
+        let tabs = TabView::new()
+            .can_reorder_tabs(false)
+            .is_add_tab_button_visible(false)
+            .selected_index(self.selected)
+            .tab_items((header, body))
+            .on_selection_changed(move |index: Option<usize>| {
+                if !tab_sender.send(Message::TabSelected(index)) {
+                    warn!(
+                        event = "reactor_text_window_failed",
+                        step = "tab",
+                        detail = "the window no longer accepts messages",
+                        "[window::text::TextWindow::view] a tab change reached a closing window"
+                    );
+                }
+            });
+        let root = Border::new().on_preview_key_down(on_key).content(tabs);
         context.window_frame(&input.title, root)
     }
 }

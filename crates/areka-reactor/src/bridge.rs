@@ -30,7 +30,7 @@ pub(crate) enum Job {
     },
     ClearIcons,
     ReleaseForeground,
-    ShowTextWindow(TextWindowDescription),
+    ShowTextWindow(Box<TextWindowDescription>),
     Stop,
 }
 

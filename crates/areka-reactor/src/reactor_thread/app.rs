@@ -59,7 +59,7 @@ pub(super) fn request_exit() {
 }
 
 /// 文章の窓を開くか前へ出すよう、走っている入口に頼む。送れなければ記録だけ残す。
-pub(super) fn show_text_window(window: TextWindowDescription) {
+pub(super) fn show_text_window(window: Box<TextWindowDescription>) {
     let sent = SLOT.with_borrow(|slot| {
         slot.sender
             .as_ref()
@@ -77,7 +77,7 @@ pub(super) fn show_text_window(window: TextWindowDescription) {
 
 enum Message {
     Exit,
-    ShowTextWindow(TextWindowDescription),
+    ShowTextWindow(Box<TextWindowDescription>),
 }
 
 struct ReactorApp {
@@ -112,7 +112,7 @@ impl Application for ReactorApp {
                     ),
                 }
                 if window::replaces(self.text.as_deref(), &window) {
-                    self.text = Some(Rc::new(window));
+                    self.text = Some(Rc::new(*window));
                 }
                 context.show_window(TEXT_WINDOW_KEY);
             }

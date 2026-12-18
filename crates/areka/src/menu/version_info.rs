@@ -3,6 +3,8 @@
 use areka_reactor::{CopyButton, TextWindowDescription};
 
 pub(crate) const TITLE: &str = "areka のバージョン情報";
+const HEADER_TAB: &str = "バージョン情報";
+const BODY_TAB: &str = "第三者のライセンス";
 pub(crate) const REPOSITORY_URL: &str = "https://github.com/ekicyou/areka";
 
 const LICENSE: &str = include_str!("../../../../LICENSE-MIT");
@@ -32,6 +34,7 @@ pub(crate) fn description() -> TextWindowDescription {
     let arch = std::env::consts::ARCH;
     TextWindowDescription {
         title: TITLE.to_owned(),
+        header_tab: HEADER_TAB.to_owned(),
         header: header(version, arch, LICENSE),
         copy: CopyButton {
             label: "報告の情報を写す".to_owned(),
@@ -39,6 +42,7 @@ pub(crate) fn description() -> TextWindowDescription {
             done: "写しました".to_owned(),
             failed: "写せませんでした".to_owned(),
         },
+        body_tab: BODY_TAB.to_owned(),
         body: THIRD_PARTY_NOTICES.to_owned(),
     }
 }

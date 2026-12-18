@@ -4,6 +4,7 @@ use crate::api::CopyButton;
 fn description(body: &str) -> TextWindowDescription {
     TextWindowDescription {
         title: "題".to_string(),
+        header_tab: "一".to_string(),
         header: "上".to_string(),
         copy: CopyButton {
             label: "写す".to_string(),
@@ -11,6 +12,7 @@ fn description(body: &str) -> TextWindowDescription {
             done: "写せた".to_string(),
             failed: "写せなかった".to_string(),
         },
+        body_tab: "二".to_string(),
         body: body.to_string(),
     }
 }

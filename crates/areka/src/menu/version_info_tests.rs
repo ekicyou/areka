@@ -48,3 +48,10 @@ fn body_is_root_notices_without_cr() {
     assert!(!d.body.contains('\r'));
     assert!(!d.header.contains('\r'));
 }
+
+#[test]
+fn tab_headings_are_fixed() {
+    let d = description();
+    assert_eq!(d.header_tab, "バージョン情報");
+    assert_eq!(d.body_tab, "第三者のライセンス");
+}

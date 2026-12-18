@@ -65,7 +65,7 @@
   - _Dispatch: mechanical — 今の筋書きの並びに 1 つ足す形が在る_
   - _Requirements: 8.4_
 
-- [ ] 3. 早い測りで本文の形と色の扱いを決める
+- [x] 3. 早い測りで本文の形と色の扱いを決める
   - 窓の並べ方は、ブラウザーと同じ形のタブ（上流の `TabView`）に組み替える。1 つ目「バージョン情報」（写すボタン・報告の行・URL・本体のライセンス）、2 つ目「第三者のライセンス」（全文）。開いたときは 1 つ目を選び、タブは閉じる・足す・並べ替えるを出さない。記述にタブの見出し 2 つを足し、2.1 の組み立てと兄弟テストも合わせる（開発者の裁定 2026-12-18）
   - 1〜2 で窓を開く道を一通り作った後に測る（筋書き `info` で開くには 2.1〜2.3 が要るため）
   - 筋書き `info` で実機に本物の第三者のライセンスの全文（約 167KB・4,253 行）を入れて窓を開き、選んでから版が読めるまでの時間（記録の時刻の差と目で見た時間）・最後の行まで描かれるか・ホイールとキー（矢印・Page Up／Page Down・Home／End）のスクロール・マウスと Ctrl＋A／Ctrl＋C の選択と写し・動いている途中で Windows のライト／ダークを切り替えた後に開いた窓の色を測る
@@ -171,7 +171,7 @@
 - `cargo clippy -p <crate> --all-targets` は `--no-deps` なしだと、前からある `crates/wintf-winmsg-executor/src/bindings.rs` の dead_code（`WM_CREATE`・`WM_DESTROY`）で落ちる。この spec の範囲外で、完了の棚卸で扱う。
 - 1.1 の `run_job` の仮の腕は `reactor_text_window_failed`（`step = "unwired"`）を残すだけ。1.4 で置き換える。
 - 窓の区画の項目は `pub(super)` で再公開できない（入れ子の非公開の module から E0364・E0446）。`text.rs` の項目は `pub(in crate::reactor_thread)`、`window/mod.rs` は `pub(super) use` で見せ、番人もこの形を許す。`app.rs` は `window::show_log` のように再公開を通して呼ぶ。
-- 焦点の頼み（`request_focus`）が `Opened` の時点で断られないかは、早い測り（3）で記録の `step = "focus"` を見て確かめる。
+- 焦点は WinUI のタブの作法に任せ、`request_focus` は頼まない（3 の裁定）。見出しのクリック後は Tab か本文のクリックでキーのスクロールが効くことを 6.2 で確かめる。
 - `cargo test -p areka` は `crates/areka/tests` の実機の試験まで走らせる（机が要る）。タスクの確かめは `cargo test -p areka --bin areka <絞り>` を使う（`--bin areka` 全体は約 20 分）。
 - `cargo clippy -p areka --no-deps --all-targets -- -D warnings` は main で前から赤（テストのコードの lint とほかのクレートの束縛）。触ったファイルに出ないことだけを確かめる。
 - `info_frame::show_version_info` の一時の `#[allow(dead_code)]`（`shortcut:`）は、最初に呼ぶ 2.3 で消す。

@@ -10,7 +10,7 @@
 
 ### Goals
 - 最上位の項目を 15 のまま保ち、「情報」の中に「説明書」「バージョン情報」を並べる（WinUI3 と Win32 の両方のメニュー・キャラクターと通知領域の両方の右クリック）。
-- 文章の窓を、上流の宣言の形と上流の部品（`TabView`・`TabViewItem`・`TextBlock`・`ScrollViewer`・`Button`・`Grid`・`StackPanel`・`Border`・`window_frame`）だけで作る。areka の側で WinUI の窓や部品を自前の束縛で組まない。
+- 文章の窓を、上流の宣言の形と上流の部品（`TabView`・`TabViewItem`・`TextBlock`・`ScrollViewer`・`Button`・`StackPanel`・`Border`・`window_frame`）だけで作る。areka の側で WinUI の窓や部品を自前の束縛で組まない。
 - 版とライセンスの全文を exe に埋め込み、版上げで手で直す所を増やさない。
 
 ### Non-Goals
@@ -44,7 +44,7 @@
 ### Allowed Dependencies
 - `crates/areka` → `areka-reactor` の公開の口（`Foundation`・`FoundationState`・`UnavailableReason`・新しい `TextWindowDescription`・`CopyButton`）。
 - `crates/areka` → `areka-session::readme`（「説明書」の今の開き方）・`menu/runtime_guide.rs` の案内。
-- `areka-reactor` の `reactor_thread/app.rs`・`reactor_thread/window/text.rs` → `windows_reactor` の公開の型（`Application`・`ApplicationView`・`Component`・`ComponentContext`・`ViewContext`・`View` の部品・`ElementRef`・`RoutedCallback`・`KeyEventInfo`・`VirtualKey`・`WindowHandle`）。
+- `areka-reactor` の `reactor_thread/app.rs`・`reactor_thread/window/text.rs` → `windows_reactor` の公開の型（`Application`・`ApplicationView`・`Component`・`ComponentContext`・`ViewContext`・`View` の部品・`RoutedCallback`・`KeyEventInfo`・`VirtualKey`・`WindowHandle`）。
 - `areka-reactor` → 自前の束縛（`src/bindings.rs`）は、上流に無いクリップボード（WinRT の `Windows.ApplicationModel.DataTransfer`）と、メニューの今の Win32 の呼び出しだけ。WinUI の窓・XAML の部品の束縛は足さない。
 - 新しい外部クレートは足さない。`Cargo.toml`・`Cargo.lock`・`windows-reactor` の機能の指定は変えない。
 
@@ -116,7 +116,7 @@ graph TB
 | 窓は `Application` の `view` で `ApplicationView::window::<C>(key, input)` と宣言し、`update` で `context.show_window(key)` | `src/application.rs` の `ApplicationView::window`・`show_window` の文書と `tests` の `TestApp`・`TestWindow` | `ReactorApp` が記述を状態に持ち、在るときだけ窓を宣言する |
 | 自分の窓を閉じるのは `ComponentContext::close_window()` | `src/component/context.rs` | Esc で `Message::Close` → `update` で `close_window()` |
 | 窓の生の取っ手は `ComponentContext::run_window` が `WindowHandle::as_raw` で渡す | `src/component/context.rs`・`src/component/window.rs` | 開いた印と取っ手を `Message::Opened` で受ける（メニューの最前面の処理から外すため） |
-| 焦点は `ElementRef::request_focus` | `src/reference.rs` | 本文を包む `Border`（`is_tab_stop(true)`）へ焦点を置き、キーを `ScrollViewer` に届ける |
+| 焦点はタブの作法に任せる | WinUI の `TabView` の既定 | 本文を包む `Border`（`is_tab_stop(true)`）を Tab キーの止まる先にし、止まった後のキーを `ScrollViewer` に届ける。`ElementRef::request_focus` は使わない |
 | キーは `on_preview_key_down(RoutedCallback<KeyEventInfo>)`・`VirtualKey::ESCAPE` | `src/generated_declarations.rs` の `Border`・`src/declaration.rs` の `VirtualKey` | 根の `Border` で Esc を受ける |
 | 色は上流の窓の既定（`WindowTheme::System`・題の帯と下地の `ThemeResource` は上流が当てる） | `src/native/winui/window/mod.rs` の `create_window_with_policy`・`apply_visuals` | areka の側で色を塗らない。合わないと分かったときだけ `ViewContext::window_visuals(WindowVisuals::new().theme(..))` を使う（下の「早い測り」） |
 | 重い仕事は `update`・`view` に置かない | `readme.md` の「keep `update` and `view` quick」 | 本文は `Rc` で持ち、描き直しのたびに約 170KB を写さない |
@@ -129,7 +129,7 @@ graph TB
 
 | Layer | Choice / Version | Role in Feature | Notes |
 |-------|------------------|-----------------|-------|
-| UI | `windows-reactor` `=0.101.0`（変えない）の `Application`・`ApplicationView::window`・`Component`・`TextBlock`・`ScrollViewer`・`Button`・`Grid`・`StackPanel`・`Border`・`window_frame` | 文章の窓 | Windows App Runtime 2.6.4 以上。機能の指定は今のまま（上流に features は無い） |
+| UI | `windows-reactor` `=0.101.0`（変えない）の `Application`・`ApplicationView::window`・`Component`・`TabView`・`TabViewItem`・`TextBlock`・`ScrollViewer`・`Button`・`StackPanel`・`Border`・`window_frame` | 文章の窓 | Windows App Runtime 2.6.4 以上。機能の指定は今のまま（上流に features は無い） |
 | UI | WinRT の `Windows.ApplicationModel.DataTransfer.DataPackage`・`Clipboard` | 報告の情報を写す | 自前の束縛（`--in default`）。`update` は reactor のスレッド（STA）で走る |
 | 埋め込み | `include_str!`・`env!("CARGO_PKG_VERSION")`・`std::env::consts::ARCH` | 版・CPU・ライセンスの文 | 依存の追加なし。exe は約 170KB 増える |
 
@@ -302,7 +302,7 @@ stateDiagram-v2
 | 5.10 | メニューで最前面にしない | MenuTopmostFilter | `thread_popups`・`hold_foreground`・`restore_foreground` | — |
 | 6.1 | 1 秒以内に版が読める | TextWindow | `open_ms` の記録・実機の測り | — |
 | 6.2 | 窓の間もアニメーションを止めない | TextWindow | reactor のスレッドで描く | — |
-| 6.3 | ホイール・バー・キーでスクロール | TextWindow | `ScrollViewer`・本文を包む `Border` に焦点 | — |
+| 6.3 | ホイール・バー・キーでスクロール | TextWindow | `ScrollViewer`・本文を包む `Border` が Tab の止まる先（WinUI のタブの作法） | — |
 | 6.4 | まず 1 つの文章で出す | TextWindow | 本文の `TextBlock` 1 つ | — |
 | 6.5 | 重ければ見出しごとの塊に分けて畳む | VersionInfo, TextWindow | 条件つきの形（下の「塊に分ける形」） | — |
 | 7.1 | ランタイムが無いときは今の案内 | InfoFrame | `decide` → `runtime_guide::open_guide` | 選んだとき |
@@ -461,7 +461,7 @@ pub struct TextWindowDescription {
     pub header_tab: String,
     /// 1 つ目のタブの文章（選んで写せる）。
     pub header: String,
-    /// 上の部分のボタン。
+    /// 1 つ目のタブのボタン。
     pub copy: CopyButton,
     /// 2 つ目のタブの見出し。
     pub body_tab: String,
@@ -534,18 +534,19 @@ pub(super) fn show_text_window(window: TextWindowDescription);
 | Requirements | 4.3, 4.7, 4.10, 4.11, 4.12, 4.13, 5.3, 5.4, 5.5, 5.8, 5.9, 6.1〜6.4, 7.2, 7.4 |
 
 **Responsibilities & Constraints**
-- `impl windows_reactor::Component for TextWindow`（`Input = Rc<TextWindowDescription>`）。状態は焦点を置く先の `ElementRef<Border>`・写した結果 `CopyState { Idle, Done, Failed }`・作った時刻（`open_ms` の起点）。
+- `impl windows_reactor::Component for TextWindow`（`Input = Rc<TextWindowDescription>`）。状態は選んでいるタブの番号（`Option<usize>`・開いたときは `Some(0)`）・写した結果 `CopyState { Idle, Done, Failed }`・作った時刻（`open_ms` の起点）。
 - `create`: 作った時刻を控え、`context.run_window(|handle| Message::Opened(handle.as_raw() as usize))` を頼む。断られた（`false`）ときは `error!(event = "reactor_text_window_failed", step = "handle")`。窓は開いたままで、メニューの最前面の処理から外せないだけになる。
 - `update`:
-  - `Opened(raw)`: 取っ手を thread_local `OPEN_HWND` に控え、`info!(event = "reactor_text_window_opened", open_ms, body_bytes)`。本文の `Border` に `request_focus()` を頼む（6.3。断られたら `warn!`）。
+  - `Opened(raw)`: 取っ手を thread_local `OPEN_HWND` に控え、`info!(event = "reactor_text_window_opened", open_ms, body_bytes)`。焦点は頼まない（開いたときは 1 つ目のタブが出ている）。
+  - `TabSelected(index)`: 選んでいるタブの番号を控える（`selected_index` は宣言のたびに当て直されるので、控えないと描き直しで 1 つ目へ戻る）。
   - `Copy`: `copy_to_clipboard(&input.copy.text)` を呼ぶ。成功で `CopyState::Done` と `debug!(event = "reactor_text_window_copied")`、失敗で `CopyState::Failed` と `error!(event = "reactor_text_window_copy_failed", error)`。メッセージボックスは出さない（4.11〜4.13）。
   - `Close`: 先に `OPEN_HWND` を消してから `context.close_window()`（閉じる途中に選び直されたとき、`ReactorApp` が `raised` と記録しないため）。断られたら `warn!(event = "reactor_text_window_failed", step = "close")`（閉じるボタンと Alt＋F4 は使える）。
 - `view`（上流の部品だけ・6.4 のまず 1 つの文章の形）:
   - 根: `Border::new().on_preview_key_down(RoutedCallback::new(..))`。Esc（`VirtualKey::ESCAPE`）なら `Message::Close` を送って `true`（扱った）、ほかは `false`。
-  - 中身: ブラウザーと同じ形のタブ `TabView::new().can_reorder_tabs(false).is_add_tab_button_visible(false).selected_index(0)` に `TabViewItem` を 2 つ（どちらも `is_closable(false)`）。開発者の裁定 2026-12-18「TabView で進めて」（早い測りで上の部分が窓の高さの 7 割を取り、本文が 273px しか見えなかったため）。
+  - 中身: ブラウザーと同じ形のタブ `TabView::new().can_reorder_tabs(false).is_add_tab_button_visible(false).selected_index(self.selected).on_selection_changed(..)` に `TabViewItem` を 2 つ（どちらも `is_closable(false)`・`automation_name` に見出しを渡す）。開発者の裁定 2026-12-18「TabView で進めて」（早い測りで上の部分が窓の高さの 7 割を取り、本文が 273px しか見えなかったため）。
     - 1 つ目（見出し `header_tab`）: `ScrollViewer` の中に縦の `StackPanel`＝横の `StackPanel`（`Button::new().content(label).on_click(context.message(Message::Copy))` と結果の `TextBlock`＝`copy_status` の文言）と、上の部分の `TextBlock`（`is_text_selection_enabled(true)`・`text_wrapping(TextWrapping::Wrap)`）。
-    - 2 つ目（見出し `body_tab`）: `ScrollViewer::new().content(Border::new().is_tab_stop(true).element_ref(&self.body).content(TextBlock::new().text(&input.body).is_text_selection_enabled(true).text_wrapping(TextWrapping::Wrap)))`。
-    - 余白は上流の `padding`・`margin` で付ける。開いたときは 1 つ目のタブを選ぶ。本文のタブを選んだときに本文の包みへ焦点を置く（`on_selection_changed` → `request_focus`）。選ばれていないタブの中身を WinUI が後回しにするかは、早い測りで確かめる。
+    - 2 つ目（見出し `body_tab`）: `ScrollViewer::new().content(Border::new().is_tab_stop(true).content(TextBlock::new().text(&input.body).is_text_selection_enabled(true).text_wrapping(TextWrapping::Wrap)))`。
+    - 余白は上流の `padding`・`margin` で付ける。開いたときは 1 つ目のタブを選ぶ。焦点は WinUI のタブの作法に任せ、自分では動かさない: 見出しをクリックした後は焦点が見出しに在り（←・→ でタブを替える）、Tab を 1 回押すか本文をクリックすると本文の包みに移り、矢印・Page Up／Page Down・Home／End でスクロールできる（6.3・早い測り 2026-12-18 で、選んだときに `request_focus` を頼んでも焦点が見出しに残ることを確かめたため、頼む道は置かない）。選ばれていないタブの中身は、選ぶまで作られない（早い測りで確かめた）。
   - `context.window_frame(&input.title, root)` で題を 1 度だけ宣言する（4.10）。大きさ・位置・アイコン・色は宣言しない（上流と OS の既定）。
 - `Drop`: `OPEN_HWND` を消し、`info!(event = "reactor_text_window_closed")`（7.4）。閉じるボタン・Alt＋F4・この窓だけへの `WM_CLOSE` は、上流の WinUI の `Window` の既定で窓だけが閉じ、上流が部品を落とす（5.3・5.4）。土台の窓と違い、閉鎖要求を `Notice` に回さない。
 - ゴーストの席・wintf の ECS・通知領域のアイコンの表に何も足さないので、ゴーストの窓として数えられない（5.8）。タスクバーのボタンと Alt＋Tab は上流の WinUI の `Window` の既定で出る（5.9）。主スレッドと別のスレッドで描くので、キャラクターの描画を止めない（5.5・6.2）。
@@ -586,7 +587,7 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 | `reactor_text_window_opened` | info | `open_ms`（部品を作ってから取っ手が届くまで＝reactor のスレッドの内訳）・`body_bytes` | 6.1, 7.4 |
 | `reactor_text_window_raised` | info | — | 5.2, 7.4 |
 | `reactor_text_window_closed` | info | — | 7.4 |
-| `reactor_text_window_failed` | error／warn | `step`（`send`・`handle`・`close`・`focus`）・`detail` | 7.2 |
+| `reactor_text_window_failed` | error／warn | `step`（`send`・`handle`・`close`・`tab`）・`detail`。`tab` は、タブの切り替えの伝言が閉じかけの窓に届いたとき（warn） | 7.2 |
 | `reactor_text_window_copied` | debug | — | 4.12 |
 | `reactor_text_window_copy_failed` | error | `error` | 4.13 |
 
@@ -627,7 +628,7 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 
 ### Error Strategy
 - areka の側で窓を上流に渡す前に確かめられる失敗（土台の状態・机の有無・入口の送り口の有無）は、`decide` と `app::show_text_window` で受けて `warn!`／`error!` を 1 件残し、panic を起こさない（7.2・7.6）。
-- 部品の中の areka の側の呼び出し（`run_window`・`request_focus`・`close_window`・クリップボード）は戻り値で受けて記録する。`unwrap`・`expect` を書かない。
+- 部品の中の areka の側の呼び出し（`run_window`・`close_window`・伝言の送り・クリップボード）は戻り値で受けて記録する。`unwrap`・`expect` を書かない。
 - 上流の中の失敗（宣言した窓を作る・前へ出す・閉じる、取っ手を取る）は上流の `drain` の中で panic になり、プロセスが止まる。areka はこれを繕わず、`tech.md` の「上流に頼る所」に足して版上げのたびに読み直す。要件 7.2 はこの形に直した（設計の討議 2026-12-18）。
 - メッセージボックスを新しく作らない。
 
@@ -641,7 +642,7 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 | 起動中に選んだ | `Foundation::send_if_open` | 線に溜めて準備ができしだい開く（7.5） |
 | 入口の送り口が無い（入口の外・止まる途中） | `app::show_text_window` | `reactor_text_window_failed`（`step = "send"`）・次に選んだらもう一度（7.2・7.3） |
 | 取っ手を頼めない | `TextWindow::create` | `reactor_text_window_failed`（`step = "handle"`）・窓は開いたまま |
-| 焦点を頼めない | `TextWindow::update` | `warn!`（`step = "focus"`）・マウスとスクロールバーは使える |
+| タブの切り替えの伝言が閉じかけの窓に届く | `TextWindow::view` | `warn!`（`step = "tab"`）・窓は閉じる途中なので何もしない |
 | Esc で閉じるのを頼めない | `TextWindow::update` | `warn!`（`step = "close"`）・閉じるボタンと Alt＋F4 は使える |
 | クリップボードが他のアプリに掴まれている | `TextWindow::update` | `reactor_text_window_copy_failed`・「写せませんでした」（4.13） |
 | 上流の中で窓を作る・前へ出す・閉じるのに失敗 | 上流の `drain` | 上流の panic（上流に頼る所・要件 7.2 の後半） |

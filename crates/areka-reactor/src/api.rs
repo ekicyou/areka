@@ -220,11 +220,15 @@ pub enum HiddenWindow {
 pub struct TextWindowDescription {
     /// 窓の題。
     pub title: String,
-    /// 上の部分の文章（選んで写せる）。
+    /// 1 つ目のタブの見出し。
+    pub header_tab: String,
+    /// 1 つ目のタブの文章（選んで写せる）。
     pub header: String,
-    /// 上の部分のボタン。
+    /// 1 つ目のタブのボタン。
     pub copy: CopyButton,
-    /// 下の部分の文章（スクロールして読む・選んで写せる）。
+    /// 2 つ目のタブの見出し。
+    pub body_tab: String,
+    /// 2 つ目のタブの文章（スクロールして読む・選んで写せる）。
     pub body: String,
 }
 
