@@ -198,3 +198,45 @@ fn without_a_hold_the_menu_restores_the_window_in_front_when_it_opens() {
     let mut held = ForegroundHold::default();
     assert_eq!(held.take_for_open(window(2)), window(2));
 }
+
+#[test]
+fn the_open_text_window_is_not_counted_as_a_menu_window() {
+    let (host, text, popup) = (window(1), window(3), window(5));
+    assert!(!is_menu_window(text, host, Some(text)));
+    assert!(!is_menu_window(host, host, Some(text)));
+    assert!(is_menu_window(popup, host, Some(text)));
+}
+
+#[test]
+fn without_a_text_window_every_other_thread_window_counts_as_a_menu_window() {
+    assert!(is_menu_window(window(3), window(1), None));
+    assert!(!is_menu_window(window(1), window(1), None));
+}
+
+#[test]
+fn the_text_window_in_front_is_held_before_the_menu() {
+    let text = window(3);
+    let mut held = ForegroundHold::default();
+    held.hold(text, counts_as_reactor_window(true, text, Some(text)));
+    assert_eq!(held.take_for_open(window(1)), text);
+}
+
+#[test]
+fn the_foreground_goes_back_to_the_text_window_after_the_menu_closes() {
+    let (host, text) = (window(1), window(3));
+    assert_eq!(
+        restore_wanted(true, counts_as_reactor_window(true, host, Some(text))),
+        Ok(())
+    );
+    assert_eq!(
+        restore_wanted(true, counts_as_reactor_window(true, text, Some(text))),
+        Err("not_reactor_window")
+    );
+}
+
+#[test]
+fn without_a_text_window_thread_windows_and_null_still_count_as_reactor_windows() {
+    assert!(counts_as_reactor_window(true, window(3), None));
+    assert!(counts_as_reactor_window(true, null_mut(), None));
+    assert!(!counts_as_reactor_window(false, window(3), None));
+}

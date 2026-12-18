@@ -9,6 +9,7 @@ use tracing::{debug, error, warn};
 use windows_core::{EventRevoker, Interface};
 
 use super::host::XamlHost;
+use super::window;
 use crate::api::{ItemId, MenuDescription, MenuEntry, MenuLabel, ScreenPoint};
 use crate::bindings::{
     EnumThreadWindows, FlyoutPlacementMode, FrameworkElement, GetCurrentThreadId,
@@ -449,8 +450,20 @@ fn take_foreground(host: HWND, ticket: Option<Ticket>) {
 }
 
 fn is_reactor_window(hwnd: HWND) -> bool {
-    // SAFETY: GetWindowThreadProcessId accepts any handle; a null out-pointer skips the process id.
-    hwnd.is_null() || unsafe { GetWindowThreadProcessId(hwnd, null_mut()) == GetCurrentThreadId() }
+    let on_reactor_thread = hwnd.is_null()
+        // SAFETY: GetWindowThreadProcessId accepts any handle; a null out-pointer skips the process id.
+        || unsafe { GetWindowThreadProcessId(hwnd, null_mut()) == GetCurrentThreadId() };
+    counts_as_reactor_window(on_reactor_thread, hwnd, window::open_hwnd())
+}
+
+/// 前面の控えと戻しで、reactor のスレッドの窓として扱うか。開いている文章の窓は他のアプリの窓と同じに扱う。
+fn counts_as_reactor_window(on_reactor_thread: bool, hwnd: HWND, text: Option<HWND>) -> bool {
+    on_reactor_thread && text != Some(hwnd)
+}
+
+/// このスレッドの窓のうち、メニューの窓として数えるか。土台の窓と開いている文章の窓は数えない。
+fn is_menu_window(hwnd: HWND, host: HWND, text: Option<HWND>) -> bool {
+    hwnd != host && text != Some(hwnd)
 }
 
 /// 閉じた後、前面が reactor のスレッドの窓に残っていれば開く前の窓へ戻す。戻したかを語で返す。
@@ -490,16 +503,17 @@ fn raise_topmost(windows: &[(HWND, RECT)]) {
     }
 }
 
-/// このスレッドの見えている最上位の窓のうち、土台の窓でない物とその矩形。
+/// このスレッドの見えている最上位の窓のうち、土台の窓と文章の窓でない物とその矩形。
 fn thread_popups(host: HWND) -> Vec<(HWND, RECT)> {
     struct Collect {
         host: HWND,
+        text: Option<HWND>,
         rects: Vec<(HWND, RECT)>,
     }
     unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> windows_core::BOOL {
         // SAFETY: `lparam` is the `Collect` borrowed by `thread_popups` for the whole enumeration.
         let collect = unsafe { &mut *(lparam as *mut Collect) };
-        if hwnd == collect.host {
+        if !is_menu_window(hwnd, collect.host, collect.text) {
             return true.into();
         }
         // SAFETY: `hwnd` is a live window handed over by EnumThreadWindows.
@@ -515,6 +529,7 @@ fn thread_popups(host: HWND) -> Vec<(HWND, RECT)> {
     }
     let mut collect = Collect {
         host,
+        text: window::open_hwnd(),
         rects: Vec::new(),
     };
     // SAFETY: `visit` only touches `collect` through `lparam`, which outlives this synchronous
