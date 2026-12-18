@@ -699,17 +699,19 @@ note = """
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.scope_28ID_29.currentmonitor.bpp:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.16"
 owner = "scope-currentmonitor-property"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓が載っている画面の今の表示の 1 画素あたりのビット数（dmBitsPerPel・32 など）を 10 進の整数で返すので壊れない。窓の無いスコープ（無い番号・負の番号・起動の途中・窓が壊れた後）は値なし。
+ログ: 読み取りは値を返すので何も出ない。値なしになるとき（窓の無いスコープ・窓が既に無いとき・モニターが読めないとき・表示の形だけが読めないとき）は crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出る。窓が既に無いときはほかに debug の scope_monitor_window_gone、モニターが読めないときは読み手 1 つにつき最初の 1 回だけ warn、以降は debug の scope_monitor_unreadable。表示の形（bpp）だけが読めないときは最初の 1 回だけ warn、以降は debug の scope_monitor_bpp_unreadable が出る（debug 段は既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
-値の源: OS のメトリクス — 窓が載っている画面の色の深さ。相手の id が正典に無いので関連には書けない。
+値の源: OS のメトリクス — 窓が載っている画面の色の深さ。読まれた時に OS へ 1 回だけ聞く（プル）。scope.rect と同じ窓の矩形から MonitorFromRect（MONITOR_DEFAULTTONEAREST）でモニターを選び、GetMonitorInfoW でそのモニターの装置の名前（szDevice）を得て、その名前で EnumDisplaySettingsW を呼び dmBitsPerPel を読む。読む間だけスレッドの DPI の扱いを DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 にして物理の画素で読む。窓がまたがるときは重なりが最も大きいモニター、重ならなければ最も近いモニター。相手の id が正典に無いので関連には書けない。
+実装: 読み手は crates/areka-session/src/ghost_session_scope_monitor.rs（読み手 ScopeMonitorSource・OS の読み取り os_monitor_of_rect・結線 wire）。結線は ghost_session_scope_rect.rs の wire_reader から呼ぶ。登録の口は crates/areka-sylphya/src/pull.rs と reader.rs（PullRegistry・register_pull）。証拠は os_monitor_of_rect の定義行の上の `// ukadoc:` の URL。
+テスト: crates/areka-session/src/ghost_session_scope_monitor_tests.rs（単体・結線・実の窓の #[ignore]）・crates/areka/src/session_tests/ghost_session_scope_rect_boot_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod scope_monitor）。
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.scope_28ID_29.currentmonitor.dpi:1"]
@@ -721,7 +723,7 @@ values = []
 links = []
 note = """
 壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓が居る画面の DPI を 10 進の整数（96 が等倍・150% の画面なら 144）で返すので壊れない。窓の無いスコープは値なし。
-ログ: 読み取りは値を返すので何も出ない（窓の無いスコープでは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+ログ: 読み取りは値を返すので何も出ない（窓の無いスコープでは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:441-446 の警告 "SET on a name only fixed writers may write: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: OS のメトリクス — 窓が載っている画面の目盛の細かさ（その窓の絵に倍率がかかった時点の DPI）。相手の id が正典に無いので関連には書けない。バルーンの窓の DPI は areka 独自の `currentghost.balloon.scope(ID).currentmonitor.dpi` で読める（ukadoc に無い名前なので台帳に行は無い・doc/COMPAT_ARCHITECTURE.md 8 節）。
 実装: 読み手は crates/areka-session/src/ghost_session_scope_scale.rs（読み手 ScopeScaleSource）、表 ScopeScaleCells は crates/areka-runtime/src/scope_scale.rs。表は毎フレームの最後の相（crates/areka-runtime/src/frame/scale_notice.rs の run_scale_notice_phase）が倍率と一緒に書く。保存しない。証拠は ghost_session_scope_scale.rs の `// ukadoc:` の URL。
@@ -730,45 +732,51 @@ note = """
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.scope_28ID_29.currentmonitor.primary:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.16"
 owner = "scope-currentmonitor-property"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓が載っている画面が主画面かどうかを 1（主画面）か 0 で返すので壊れない。窓の無いスコープ（無い番号・負の番号・起動の途中・窓が壊れた後）は値なし。
+ログ: 読み取りは値を返すので何も出ない。値なしになるとき（窓の無いスコープ・窓が既に無いとき・モニターが読めないとき）は crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出る。窓が既に無いときはほかに debug の scope_monitor_window_gone、モニターが読めないときは読み手 1 つにつき最初の 1 回だけ warn、以降は debug の scope_monitor_unreadable が出る（debug 段は既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
-値の源: OS のメトリクス — 窓が載っている画面が主画面かどうか。相手の id が正典に無いので関連には書けない。
+値の源: OS のメトリクス — 窓が載っている画面が主画面かどうか。読まれた時に OS へ 1 回だけ聞く（プル）。scope.rect と同じ窓の矩形から MonitorFromRect（MONITOR_DEFAULTTONEAREST）でモニターを選び、GetMonitorInfoW で読む。読む間だけスレッドの DPI の扱いを DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 にして物理の画素で読む。窓がまたがるときは重なりが最も大きいモニター、重ならなければ最も近いモニター。相手の id が正典に無いので関連には書けない。
+実装: 読み手は crates/areka-session/src/ghost_session_scope_monitor.rs（読み手 ScopeMonitorSource・OS の読み取り os_monitor_of_rect・結線 wire）。結線は ghost_session_scope_rect.rs の wire_reader から呼ぶ。登録の口は crates/areka-sylphya/src/pull.rs と reader.rs（PullRegistry・register_pull）。証拠は os_monitor_of_rect の定義行の上の `// ukadoc:` の URL。
+テスト: crates/areka-session/src/ghost_session_scope_monitor_tests.rs（単体・結線・実の窓の #[ignore]）・crates/areka/src/session_tests/ghost_session_scope_rect_boot_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod scope_monitor）。
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.scope_28ID_29.currentmonitor.rect:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.16"
 owner = "scope-currentmonitor-property"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓が載っている画面の位置と大きさを「左,上,右,下」（物理の画素・主の画面の左上が原点の仮想画面の座標・右と下は外の最初の画素）で返すので壊れない。窓の無いスコープ（無い番号・負の番号・起動の途中・窓が壊れた後）は値なし。
+ログ: 読み取りは値を返すので何も出ない。値なしになるとき（窓の無いスコープ・窓が既に無いとき・モニターが読めないとき）は crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出る。窓が既に無いときはほかに debug の scope_monitor_window_gone、モニターが読めないときは読み手 1 つにつき最初の 1 回だけ warn、以降は debug の scope_monitor_unreadable が出る（debug 段は既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
-値の源: OS のメトリクス — 窓が載っている画面の位置と大きさ。相手の id が正典に無いので関連には書けない。
+値の源: OS のメトリクス — 窓が載っている画面の位置と大きさ。読まれた時に OS へ 1 回だけ聞く（プル）。scope.rect と同じ窓の矩形から MonitorFromRect（MONITOR_DEFAULTTONEAREST）でモニターを選び、GetMonitorInfoW で読む。読む間だけスレッドの DPI の扱いを DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 にして物理の画素で読む。窓がまたがるときは重なりが最も大きいモニター、重ならなければ最も近いモニター。相手の id が正典に無いので関連には書けない。
+実装: 読み手は crates/areka-session/src/ghost_session_scope_monitor.rs（読み手 ScopeMonitorSource・OS の読み取り os_monitor_of_rect・結線 wire）。結線は ghost_session_scope_rect.rs の wire_reader から呼ぶ。登録の口は crates/areka-sylphya/src/pull.rs と reader.rs（PullRegistry・register_pull）。証拠は os_monitor_of_rect の定義行の上の `// ukadoc:` の URL。
+テスト: crates/areka-session/src/ghost_session_scope_monitor_tests.rs（単体・結線・実の窓の #[ignore]）・crates/areka/src/session_tests/ghost_session_scope_rect_boot_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod scope_monitor）。
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.scope_28ID_29.currentmonitor.work:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = "2.8.16"
 owner = "scope-currentmonitor-property"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない。
-ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
+壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓が載っている画面のうち窓を置いてよい範囲を「左,上,右,下」（座標は rect と同じ）で返すので壊れない。窓の無いスコープ（無い番号・負の番号・起動の途中・窓が壊れた後）は値なし。
+ログ: 読み取りは値を返すので何も出ない。値なしになるとき（窓の無いスコープ・窓が既に無いとき・モニターが読めないとき）は crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出る。窓が既に無いときはほかに debug の scope_monitor_window_gone、モニターが読めないときは読み手 1 つにつき最初の 1 回だけ warn、以降は debug の scope_monitor_unreadable が出る（debug 段は既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
-値の源: OS のメトリクス — 窓が載っている画面のうち窓を置いてよい範囲。相手の id が正典に無いので関連には書けない。
+値の源: OS のメトリクス — 窓が載っている画面のうち窓を置いてよい範囲。読まれた時に OS へ 1 回だけ聞く（プル）。scope.rect と同じ窓の矩形から MonitorFromRect（MONITOR_DEFAULTTONEAREST）でモニターを選び、GetMonitorInfoW で読む。読む間だけスレッドの DPI の扱いを DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 にして物理の画素で読む。窓がまたがるときは重なりが最も大きいモニター、重ならなければ最も近いモニター。相手の id が正典に無いので関連には書けない。
+実装: 読み手は crates/areka-session/src/ghost_session_scope_monitor.rs（読み手 ScopeMonitorSource・OS の読み取り os_monitor_of_rect・結線 wire）。結線は ghost_session_scope_rect.rs の wire_reader から呼ぶ。登録の口は crates/areka-sylphya/src/pull.rs と reader.rs（PullRegistry・register_pull）。証拠は os_monitor_of_rect の定義行の上の `// ukadoc:` の URL。
+テスト: crates/areka-session/src/ghost_session_scope_monitor_tests.rs（単体・結線・実の窓の #[ignore]）・crates/areka/src/session_tests/ghost_session_scope_rect_boot_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod scope_monitor）。
 """
 
 [entry."ukadoc:list_propertysystem:currentghost.scope_28ID_29.name:1"]

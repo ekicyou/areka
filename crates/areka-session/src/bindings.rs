@@ -4,6 +4,8 @@ windows_core::link!("ole32.dll" "system" fn CoInitializeEx(pvreserved : LPVOID, 
 windows_core::link!("user32.dll" "system" fn CreateWindowExW(dwexstyle : DWORD, lpclassname : windows_core::PCWSTR, lpwindowname : windows_core::PCWSTR, dwstyle : DWORD, x : i32, y : i32, nwidth : i32, nheight : i32, hwndparent : HWND, hmenu : HMENU, hinstance : HINSTANCE, lpparam : LPVOID) -> HWND);
 windows_core::link!("user32.dll" "system" fn DestroyWindow(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn DispatchMessageW(lpmsg : *const MSG) -> LRESULT);
+windows_core::link!("user32.dll" "system" fn EnumDisplayMonitors(hdc : HDC, lprcclip : LPCRECT, lpfnenum : MONITORENUMPROC, dwdata : LPARAM) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn EnumDisplaySettingsW(lpszdevicename : windows_core::PCWSTR, imodenum : DWORD, lpdevmode : *mut DEVMODEW) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn EnumThreadWindows(dwthreadid : DWORD, lpfn : WNDENUMPROC, lparam : LPARAM) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetAwarenessFromDpiAwarenessContext(value : DPI_AWARENESS_CONTEXT) -> DPI_AWARENESS);
 windows_core::link!("user32.dll" "system" fn GetClassNameW(hwnd : HWND, lpclassname : windows_core::PWSTR, nmaxcount : i32) -> i32);
@@ -16,6 +18,7 @@ windows_core::link!("user32.dll" "system" fn GetDpiForWindow(hwnd : HWND) -> UIN
 windows_core::link!("user32.dll" "system" fn GetForegroundWindow() -> HWND);
 windows_core::link!("kernel32.dll" "system" fn GetLocalTime(lpsystemtime : LPSYSTEMTIME));
 windows_core::link!("kernel32.dll" "system" fn GetModuleHandleW(lpmodulename : windows_core::PCWSTR) -> HMODULE);
+windows_core::link!("user32.dll" "system" fn GetMonitorInfoW(hmonitor : HMONITOR, lpmi : LPMONITORINFO) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetQueueStatus(flags : UINT) -> DWORD);
 windows_core::link!("user32.dll" "system" fn GetThreadDpiAwarenessContext() -> DPI_AWARENESS_CONTEXT);
 windows_core::link!("user32.dll" "system" fn GetWindowDpiAwarenessContext(hwnd : HWND) -> DPI_AWARENESS_CONTEXT);
@@ -30,6 +33,7 @@ windows_core::link!("user32.dll" "system" fn GetWindowLongPtrW(hwnd : HWND, nind
 windows_core::link!("user32.dll" "system" fn GetWindowRect(hwnd : HWND, lprect : LPRECT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetWindowTextW(hwnd : HWND, lpstring : windows_core::PWSTR, nmaxcount : i32) -> i32);
 windows_core::link!("user32.dll" "system" fn KillTimer(hwnd : HWND, uidevent : UINT_PTR) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn MonitorFromRect(lprc : LPCRECT, dwflags : DWORD) -> HMONITOR);
 windows_core::link!("user32.dll" "system" fn MonitorFromWindow(hwnd : HWND, dwflags : DWORD) -> HMONITOR);
 windows_core::link!("user32.dll" "system" fn PeekMessageW(lpmsg : LPMSG, hwnd : HWND, wmsgfiltermin : UINT, wmsgfiltermax : UINT, wremovemsg : UINT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn PostMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> windows_core::BOOL);
@@ -52,6 +56,83 @@ pub type COINIT = i32;
 pub const COINIT_APARTMENTTHREADED: COINIT = 2;
 pub const COINIT_DISABLE_OLE1DDE: COINIT = 4;
 pub const COINIT_MULTITHREADED: COINIT = 0;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct DEVMODEW {
+    pub dmDeviceName: [WCHAR; 32],
+    pub dmSpecVersion: WORD,
+    pub dmDriverVersion: WORD,
+    pub dmSize: WORD,
+    pub dmDriverExtra: WORD,
+    pub dmFields: DWORD,
+    pub Anonymous: DEVMODEW_0,
+    pub dmColor: i16,
+    pub dmDuplex: i16,
+    pub dmYResolution: i16,
+    pub dmTTOption: i16,
+    pub dmCollate: i16,
+    pub dmFormName: [WCHAR; 32],
+    pub dmLogPixels: WORD,
+    pub dmBitsPerPel: DWORD,
+    pub dmPelsWidth: DWORD,
+    pub dmPelsHeight: DWORD,
+    pub Anonymous2: DEVMODEW_1,
+    pub dmDisplayFrequency: DWORD,
+    pub dmICMMethod: DWORD,
+    pub dmICMIntent: DWORD,
+    pub dmMediaType: DWORD,
+    pub dmDitherType: DWORD,
+    pub dmReserved1: DWORD,
+    pub dmReserved2: DWORD,
+    pub dmPanningWidth: DWORD,
+    pub dmPanningHeight: DWORD,
+}
+impl Default for DEVMODEW {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union DEVMODEW_0 {
+    pub Anonymous: DEVMODEW_0_0,
+    pub Anonymous2: DEVMODEW_0_1,
+}
+impl Default for DEVMODEW_0 {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DEVMODEW_0_0 {
+    pub dmOrientation: i16,
+    pub dmPaperSize: i16,
+    pub dmPaperLength: i16,
+    pub dmPaperWidth: i16,
+    pub dmScale: i16,
+    pub dmCopies: i16,
+    pub dmDefaultSource: i16,
+    pub dmPrintQuality: i16,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DEVMODEW_0_1 {
+    pub dmPosition: POINTL,
+    pub dmDisplayOrientation: DWORD,
+    pub dmDisplayFixedOutput: DWORD,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union DEVMODEW_1 {
+    pub dmDisplayFlags: DWORD,
+    pub dmNup: DWORD,
+}
+impl Default for DEVMODEW_1 {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
 pub type DPI_AWARENESS = i32;
 pub type DPI_AWARENESS_CONTEXT = *mut DPI_AWARENESS_CONTEXT__;
 pub const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: DPI_AWARENESS_CONTEXT = -4 as _;
@@ -63,9 +144,16 @@ pub struct DPI_AWARENESS_CONTEXT__ {
     pub unused: i32,
 }
 pub type DWORD = u32;
+pub const ENUM_CURRENT_SETTINGS: DWORD = 4294967295;
 pub const E_FAIL: windows_core::HRESULT = windows_core::HRESULT(0x80004005_u32 as _);
 pub const GWL_EXSTYLE: i32 = -20;
 pub type HANDLE = *mut core::ffi::c_void;
+pub type HDC = *mut HDC__;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HDC__ {
+    pub unused: i32,
+}
 pub type HICON = *mut HICON__;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -144,12 +232,42 @@ pub const IDYES: i32 = 6;
 pub type LONG = i32;
 pub type LONG_PTR = isize;
 pub type LPARAM = isize;
+pub type LPCRECT = *const RECT;
+pub type LPMONITORINFO = *mut MONITORINFO;
 pub type LPMSG = *mut MSG;
 pub type LPRECT = *mut RECT;
 pub type LPSYSTEMTIME = *mut SYSTEMTIME;
 pub type LPVOID = *mut core::ffi::c_void;
 pub type LRESULT = isize;
 pub const MDT_EFFECTIVE_DPI: MONITOR_DPI_TYPE = 0;
+pub type MONITORENUMPROC = Option<
+    unsafe extern "system" fn(
+        param0: HMONITOR,
+        param1: HDC,
+        param2: LPRECT,
+        param3: LPARAM,
+    ) -> windows_core::BOOL,
+>;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct MONITORINFO {
+    pub cbSize: DWORD,
+    pub rcMonitor: RECT,
+    pub rcWork: RECT,
+    pub dwFlags: DWORD,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MONITORINFOEXW {
+    pub base: MONITORINFO,
+    pub szDevice: [WCHAR; 32],
+}
+impl Default for MONITORINFOEXW {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
+pub const MONITORINFOF_PRIMARY: i32 = 1;
 pub const MONITOR_DEFAULTTONEAREST: i32 = 2;
 pub type MONITOR_DPI_TYPE = i32;
 #[repr(C)]
@@ -181,6 +299,12 @@ pub const PM_REMOVE: i32 = 1;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct POINT {
+    pub x: LONG,
+    pub y: LONG,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct POINTL {
     pub x: LONG,
     pub y: LONG,
 }
@@ -385,6 +509,7 @@ pub type TIMERPROC =
 pub type UINT = u32;
 pub type UINT_PTR = usize;
 pub type ULONG = u32;
+pub type WCHAR = u16;
 pub const WM_NULL: i32 = 0;
 pub type WNDENUMPROC =
     Option<unsafe extern "system" fn(param0: HWND, param1: LPARAM) -> windows_core::BOOL>;
