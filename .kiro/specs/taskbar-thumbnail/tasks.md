@@ -146,3 +146,5 @@
 - 3: 実機で上限 400×237（窓の大きさは直さない）。全部 α 0 の空の絵は DWM が黒い四角で出すので `clear_picture` で先頭 1 画素を乗算済み (0,0,0,1) にした（既存の試験 3 本の期待を合わせて直した）。`DWMWA_DISALLOW_PEEK` を立てても Peek が出た（直さず記録・5.3 ⑷ と要件 5.2）。記録は `real-machine-check.md`
 - 5.3: Windows 11 は `DWMWA_DISALLOW_PEEK` を無視する（Microsoft Q&A 935382）。12-18 の裁定で要件 5.2 を「Windows 11 で Peek が出ることは許す」に直した（コードは変えない）
 - 最後の検証（12-18）: 全体のテストで、この spec が触っていない areka-session の `seat_closing::stop_tests::near_simultaneous_closes_take_only_the_user_seat_out_of_last` が 1 回赤（`left: (false, Some("B"))`）。その crate だけを回し直すと 1018 件緑。揺れる既存のテストとして範囲外（`/kiro-complete` の棚卸で起票）。roadmap.md の C43 ④ の触るファイルと C45 の待つ理由（`ecs/window/mod.rs` は触っていない）を `/kiro-complete` で直す
+- 完了時にその場で解決: areka-session の起動の記録の行（`実 sink 結線で起動しました`）が切り替えの間に前のゴースト名を出していたのを、起こした実行系の名前に直した（`boot_log_ghost_tests.rs`・spec の範囲外）
+- 完了時に申し送り: 揺れた `near_simultaneous_closes_take_only_the_user_seat_out_of_last` を `areka-test-parallel-flakes` の brief の件 8 へ。起票は 0 件
