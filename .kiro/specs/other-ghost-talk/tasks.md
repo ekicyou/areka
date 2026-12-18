@@ -204,7 +204,7 @@
   - _Requirements: 4.3, 4.4, 4.5, 5.2, 5.4, 6.1, 6.2, 6.6, 6.10, 8.6_
 
 - [ ] 8. 文書と網羅の台帳
-- [ ] 8.1 (P) 網羅の台帳の 6 行を直し、報告を作り直し、イベントの断片を ukadoc と照合する
+- [x] 8.1 (P) 網羅の台帳の 6 行を直し、報告を作り直し、イベントの断片を ukadoc と照合する
   - SakuraScript の台帳の `\![raiseother]`・`\![notifyother]`・`\![set,otherghosttalk]` と、SHIORI の台帳の `OnOtherGhostTalk`・`OnRaiseOtherFailure`・`OnNotifyOtherFailure` を、present・owner を本 spec の名前にする。raiseother・notifyother の行に「UUID の宛先は未対応（notfound）」、`OnOtherGhostTalk` の行に「Reference2 の communicate・remote・plugin-script・plugin-event は出どころが無く入らない」を書く
   - 報告は手で直さず、網羅の調べの道具の `report` と `report-summary` で作り直す
   - `doc/shiori/fragments/events/` の送り失敗と他の群の断片の 3 つのイベントの説明・`category`・Reference の欄を ukadoc の MCP で 1 行ずつ照合し、違えば直す

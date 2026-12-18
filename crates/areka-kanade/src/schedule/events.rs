@@ -295,7 +295,9 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     "OnOtherGhostClosed",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnOtherGhostChanged:1
     "OnOtherGhostChanged",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnRaiseOtherFailure:1
     "OnRaiseOtherFailure",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnNotifyOtherFailure:1
     "OnNotifyOtherFailure",
 ];
 

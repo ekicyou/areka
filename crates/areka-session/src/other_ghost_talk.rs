@@ -14,6 +14,7 @@ use crate::other_ghost_notice::recipients;
 use crate::other_ghost_raise::send_kanade;
 use crate::seat_arrival::seat_face;
 
+// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnOtherGhostTalk:1
 const TALK_EVENT: &str = "OnOtherGhostTalk";
 
 /// 喋り始める直前の知らせを、値が前の席へ送る。
