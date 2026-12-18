@@ -167,7 +167,7 @@
   - _Dispatch: mechanical — 足す中身を設計が挙げる_
   - _Requirements: 7.2, 8.4_
 
-- [ ] 8. 説明書の窓
+- [x] 8. 説明書の窓
 - [x] 8.1 文章の窓の記述をタブの並びにし、鍵を呼び手が決める番号にする（公開の口）
   - `TextWindowId(pub u32)` と `TextTab { heading, text, copy: Option<CopyButton> }` を足し、`TextWindowDescription` を `{ title, tabs }` にして crate の根から見せる
   - `Foundation::show_text_window(id, window)` と `Job::ShowTextWindow(TextWindowId, Box<..>)` にし、`run_job` の腕と `app::show_text_window` に鍵を通す（この段では鍵ごとの宣言はまだ作らず、`app.rs` は受けた鍵を記録に載せて今の 1 つの窓へ渡す）
@@ -242,7 +242,7 @@
   - _Dispatch: standard — 今の筋書き `info` と実機の試験の型に乗るが、2 つの窓を見分ける手順と大きな検体を組む_
   - _Requirements: 9.10, 9.11, 9.12, 9.14, 9.20_
 
-- [ ] 8.8 目で見る確かめと測りの記録を残す（机が要る）
+- [x] 8.8 目で見る確かめと測りの記録を残す（机が要る）
   - メニューの「情報」→「説明書」で開き、2 つの窓を並べて開ける・タブの切り替え・Shift_JIS と UTF-8 の説明書が化けない・md だけのゴーストで字のまま出る・Esc／Alt＋F4 で説明書の窓だけ閉じる・メニューを開いても 2 つの窓が最前面にならない・タスクバーと Alt＋Tab に 2 つとも出る、を確かめる
   - 別のゴーストのメニューから選び直すと中身がそのゴーストの説明書に替わって前へ出ること、台本の `\![open,readme]` でも同じ窓が開くことを確かめる
   - ランタイムが無いふりの起動（`RuntimeCheck::PretendAbsent`）で、「説明書」が関連付けのアプリで開き、案内が出ないことを確かめる
