@@ -82,13 +82,12 @@ pub fn project_anchor(
     size: SizePx,
     snapshot: Option<&MonitorSnapshot>,
 ) -> PointPx {
-    if let Anchor::Free = anchor {
-        return raw;
-    }
-
-    // 縮退規約（snapshot 不在/空・非正寸）も下端吸着の関数が所有するので、T の bottom 事例と同値になる
-    if let Anchor::Bottom = anchor {
-        return bottom_snap(raw, size, snapshot);
+    match anchor {
+        // お座りの座る位置は呼び手が先に分けて決める。
+        Anchor::Free | Anchor::Osuwari => return raw,
+        // 縮退規約（snapshot 不在/空・非正寸）も下端吸着の関数が所有するので、T の bottom 事例と同値になる
+        Anchor::Bottom => return bottom_snap(raw, size, snapshot),
+        Anchor::Top | Anchor::Left | Anchor::Right => {}
     }
 
     if size.w <= 0 || size.h <= 0 {
@@ -127,8 +126,8 @@ pub fn project_anchor(
             x: wa.right.saturating_sub(size.w),
             y: raw.y,
         },
-        // Bottom／Free は冒頭で return 済み（網羅性のための恒等既定）
-        Anchor::Bottom | Anchor::Free => raw,
+        // Bottom／Free／Osuwari は冒頭で return 済み（網羅性のための恒等既定）
+        Anchor::Bottom | Anchor::Free | Anchor::Osuwari => raw,
     }
 }
 

@@ -192,7 +192,7 @@ mod test_open {
     ///
     /// 「作業領域が変わった窓」より狭い側に倒れている: 作業領域の左端だけが動いたような、吸着の辺の位置に影響しない変化では射影値が変わらず、再射影の呼び出しごと省ける。
     ///
-    /// 対象は席 `seat` の辺吸着（`Top`・`Bottom`・`Left`・`Right`）のキャラ窓に限り、`Free` は飛ばす（ほかの席の窓はその席の相が扱う）。バルーン窓は位置が従属量なので触らない（キャラ窓が動けば同一の [`resize_window_to`] 呼出の内側で随伴が追従する。窓左上相対・追従 offset は補正しない）。
+    /// 対象は席 `seat` の辺吸着（`Top`・`Bottom`・`Left`・`Right`）のキャラ窓とお座り（`Osuwari`・射影を比べずいつも対象）に限り、`Free` は飛ばす（ほかの席の窓はその席の相が扱う）。バルーン窓は位置が従属量なので触らない（キャラ窓が動けば同一の [`resize_window_to`] 呼出の内側で随伴が追従する。窓左上相対・追従 offset は補正しない）。
     ///
     /// # 整合待ちの窓は書かない
     ///
@@ -220,11 +220,13 @@ mod test_open {
             if owner.seat != seat {
                 continue;
             }
-            match anchor {
-                Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right => {}
+            let snaps_to_edge = match anchor {
+                Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right => true,
                 // 位置を一切動かさない契約。
                 Anchor::Free => continue,
-            }
+                // 全体の矩形だけの変化や控えたモニタの消失は前後の射影の差に出ないので、いつも対象にする。
+                Anchor::Osuwari => false,
+            };
             // 位置か寸が未確定（窓生成前）の窓は接地点が無く、射影を通すと正常な起動途中に警告が並ぶので対象に入れない。
             let (Some(position), Some(size)) = (window_pos.position, window_pos.size) else {
                 continue;
@@ -237,6 +239,10 @@ mod test_open {
                 w: size.width,
                 h: size.height,
             };
+            if !snaps_to_edge {
+                targets.push(window);
+                continue;
+            }
             let before = project_anchor(anchor, raw, size, Some(&change.previous));
             let after = project_anchor(anchor, raw, size, Some(&change.current));
             if before != after {

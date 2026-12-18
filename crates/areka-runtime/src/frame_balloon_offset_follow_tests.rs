@@ -89,7 +89,17 @@ const TRANSITIONS: [(u16, u16); 3] = [(96, 120), (96, 192), (120, 192)];
 ///
 /// 配列は腕が増えてもコンパイルエラーにならないので、[`anchor_enumeration_is_exhaustive`]
 /// の `match` が新しい腕を足したときにコンパイルを落とす。
-const ANCHORS: [Anchor; 5] = [
+const ANCHORS: [Anchor; 6] = [
+    Anchor::Top,
+    Anchor::Bottom,
+    Anchor::Left,
+    Anchor::Right,
+    Anchor::Free,
+    Anchor::Osuwari,
+];
+
+/// 行列が回す吸着の向き。お座りの窓は状態の部品が要るので、この行列からは外す。
+const MATRIX_ANCHORS: [Anchor; 5] = [
     Anchor::Top,
     Anchor::Bottom,
     Anchor::Left,
@@ -98,7 +108,7 @@ const ANCHORS: [Anchor; 5] = [
 ];
 
 /// 行列が到達すべき組の総数（3 遷移 × 5 アンカー × 2 スコープ）。
-const MATRIX_COMBINATIONS: usize = TRANSITIONS.len() * ANCHORS.len() * 2;
+const MATRIX_COMBINATIONS: usize = TRANSITIONS.len() * MATRIX_ANCHORS.len() * 2;
 
 /// 行列 30 組のうち、**バルーンの X の恒等式を免除する**組の件数。
 ///
@@ -187,7 +197,7 @@ fn the_transition_matrix_follows_the_display_dpi_ratio() {
             "遷移 {t} の前後で表示 DPI が同じ（比 1 では追随の有無を区別できない）"
         );
 
-        for anchor in ANCHORS {
+        for anchor in MATRIX_ANCHORS {
             let mut harness = FrameHarness::new();
             let mut source = FakeReports::default();
             set_anchor(&mut harness, anchor);
@@ -803,6 +813,7 @@ fn anchor_enumeration_is_exhaustive() {
             Anchor::Left => ANCHORS[2],
             Anchor::Right => ANCHORS[3],
             Anchor::Free => ANCHORS[4],
+            Anchor::Osuwari => ANCHORS[5],
         };
         assert_eq!(listed, anchor, "ANCHORS の並びが腕の添字と揃っていない");
     }

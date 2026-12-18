@@ -44,6 +44,8 @@ pub fn partner_target(
         Anchor::Top | Anchor::Bottom => (delta.x, 0),
         Anchor::Left | Anchor::Right => (0, delta.y),
         Anchor::Free => (delta.x, delta.y),
+        // shortcut: 量を捨てて始めの位置に留める。動かせる向き（--xmove・--ymove）に絞るときに改める。
+        Anchor::Osuwari => (0, 0),
     };
     let raw = PointPx {
         x: start.x.saturating_add(dx),
@@ -56,7 +58,10 @@ pub fn partner_target(
 /// 組に入っていない窓だけが真。組に入った窓は吸着なしでも areka が書く（相手と同じ回に書いて
 /// ずらさないため）。
 pub fn wintf_moves_window(anchor: Anchor, grouped: bool) -> bool {
-    anchor.is_free() && !grouped
+    match anchor {
+        Anchor::Free => !grouped,
+        Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Osuwari => false,
+    }
 }
 
 /// すべてのキャラクターの窓の `DragConfig.move_window` を、今の `Anchored` と窓の席の帳簿から付け直す。

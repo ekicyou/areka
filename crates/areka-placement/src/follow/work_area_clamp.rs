@@ -337,8 +337,14 @@ pub(crate) fn clamp_grown_free_default(
         route,
         PlacementRoute::Resnap | PlacementRoute::ReportedSizeReconcile
     );
-    if anchor != Anchor::Free || !grows {
-        return proposed;
+    match anchor {
+        Anchor::Free if grows => {}
+        Anchor::Free
+        | Anchor::Top
+        | Anchor::Bottom
+        | Anchor::Left
+        | Anchor::Right
+        | Anchor::Osuwari => return proposed,
     }
     let Some(scope) = world.get::<CharWindowMarker>(char_window).map(|m| m.scope) else {
         return proposed;

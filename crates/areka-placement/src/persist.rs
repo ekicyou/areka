@@ -77,7 +77,7 @@ pub fn char_pos_to_origin_x(anchor: Anchor, pos: PointPx, char_size: SizePx) -> 
             x: pos.x.saturating_add(char_size.w / 2),
             y: pos.y,
         },
-        _ => pos,
+        Anchor::Top | Anchor::Left | Anchor::Right | Anchor::Free | Anchor::Osuwari => pos,
     }
 }
 
@@ -88,7 +88,7 @@ pub fn char_pos_from_origin_x(anchor: Anchor, pos: PointPx, char_size: SizePx) -
             x: pos.x.saturating_sub(char_size.w / 2),
             y: pos.y,
         },
-        _ => pos,
+        Anchor::Top | Anchor::Left | Anchor::Right | Anchor::Free | Anchor::Osuwari => pos,
     }
 }
 
@@ -250,6 +250,8 @@ fn project_restore_parts(
                 x: clamp_axis(projected.x, wa.left, wa.right.saturating_sub(size.w)),
                 y: clamp_axis(projected.y, wa.top, wa.bottom.saturating_sub(size.h)),
             },
+            // 記憶の位置は仮の位置。座る位置は起動の座り方が決めるので寄せない。
+            Anchor::Osuwari => projected,
         }
     };
     // 実機診断用（保存↔復元の座標突合）: input＝保存値、projected＝アンカー辺再導出後、

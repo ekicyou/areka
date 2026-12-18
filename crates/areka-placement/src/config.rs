@@ -22,6 +22,9 @@ pub enum Alignment {
     /// `top`/`left`/`right`/未知値: 書かれたままの値を転記保持。resolver が `Anchor::from_alignment` で解釈し、
     /// `top`/`left`/`right` はその辺で最初の位置を解き、未知値は `Bottom` と同じ＋警告。
     Seam(String),
+    /// お座り（最初のカンマ区切りの項目が `osuwari`）: 書かれたままの値を持つ。オプションは
+    /// `osuwari_args` が読む。
+    Osuwari(String),
 }
 
 /// バルーンの左右位置（暫定 offset の向きにのみ使用）。既定 `Left`。
@@ -217,6 +220,9 @@ fn resolve_scope(scope: usize, layers: &Layers<'_>) -> ScopeConfig {
         None => Alignment::Bottom,
         Some((_, word)) if word == "bottom" => Alignment::Bottom,
         Some((_, word)) if word == "free" => Alignment::Free,
+        Some((raw, word)) if word.split(',').next().map(str::trim) == Some("osuwari") => {
+            Alignment::Osuwari(raw.to_owned())
+        }
         Some((raw, _)) => Alignment::Seam(raw.to_owned()),
     };
 

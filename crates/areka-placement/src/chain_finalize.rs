@@ -160,7 +160,10 @@ pub fn boot_pair_decision(
 pub fn boot_default_decision(anchor: Anchor, positioned: bool) -> PairDecision {
     match anchor {
         Anchor::Left | Anchor::Right => PairDecision::Keep(KeepReason::DesktopEdge),
-        _ if positioned => PairDecision::Keep(KeepReason::DefaultPosition),
+        Anchor::Osuwari => PairDecision::Keep(KeepReason::Osuwari),
+        Anchor::Bottom | Anchor::Top | Anchor::Free if positioned => {
+            PairDecision::Keep(KeepReason::DefaultPosition)
+        }
         Anchor::Bottom | Anchor::Top | Anchor::Free => PairDecision::JoinLeft,
     }
 }
@@ -382,6 +385,8 @@ pub enum KeepReason {
     DefaultPosition,
     /// 幅が 0 以下（縮退入力）。
     NonPositiveWidth,
+    /// 起動: お座りのスコープ（座る位置は起動の座り方が決める）。
+    Osuwari,
 }
 
 impl KeepReason {
@@ -400,6 +405,7 @@ impl KeepReason {
             Self::DesktopEdge => "desktop-edge",
             Self::DefaultPosition => "default-position",
             Self::NonPositiveWidth => "non-positive-width",
+            Self::Osuwari => "osuwari",
         }
     }
 }

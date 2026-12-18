@@ -267,8 +267,7 @@ pub fn resize_window_to(
     //     これをしないと左上 x が据え置かれ、幅が変わるたびキャラの見た目の中心が横へ動き
     //     （実機: むらさきが surface0 434 → surface1000 382 で中心が 26px ずれる）、
     //     随伴バルーンも一緒に引きずられる。旧寸不明（窓生成直後等）は付け替えない。
-    //     対象は**下端吸着（Bottom）のみ**——Free は「位置を一切動かさない」契約、
-    //     Top/Left/Right は各アンカー辺（上端・左端・右端）が原点であって中央ではない。
+    //     対象は**下端吸着（Bottom）のみ**——Free は位置を動かさない・Top/Left/Right の原点は各辺・Osuwari は座る計算が決める。
     let raw = match (anchor, current_size) {
         (Anchor::Bottom, Some(old)) if old.width > 0 && new_size.w > 0 => {
             let center_x = raw.x.saturating_add(old.width / 2);
@@ -277,7 +276,8 @@ pub fn resize_window_to(
                 y: raw.y,
             }
         }
-        _ => raw,
+        (Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right, _) => raw,
+        (Anchor::Free | Anchor::Osuwari, _) => raw,
     };
 
     // 新位置 = アンカー射影 T。下端は T が再導出し、中央 x は上の付け替えで維持される

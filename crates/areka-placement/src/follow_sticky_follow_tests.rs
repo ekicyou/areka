@@ -88,6 +88,22 @@ fn wintf_moves_only_free_ungrouped_window() {
     assert!(!wintf_moves_window(Anchor::Bottom, true));
 }
 
+/// お座りの相手は、動かせる向きに絞るまでは量を捨てて始めの位置に留まり、wintf に窓を動かさせない。
+#[test]
+fn osuwari_partner_stays_at_start() {
+    let snapshot = single_monitor_snapshot();
+    assert_eq!(
+        partner_target(START, DELTA, Anchor::Osuwari, SIZE, Some(&snapshot)),
+        START
+    );
+    assert_eq!(
+        partner_target(START, DELTA, Anchor::Osuwari, SIZE, None),
+        START
+    );
+    assert!(!wintf_moves_window(Anchor::Osuwari, false));
+    assert!(!wintf_moves_window(Anchor::Osuwari, true));
+}
+
 fn spawn_char(world: &mut World, scope: usize, anchor: Anchor, move_window: bool) -> Entity {
     let seat = crate::test_support::ensure_first_seat(world);
     world
