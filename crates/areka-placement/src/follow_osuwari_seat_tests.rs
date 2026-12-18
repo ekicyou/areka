@@ -13,8 +13,8 @@ use super::test_support::{fake_handle, position_of, rect, window_pos_sized};
 use super::{
     Anchored, AxisRatio, AxisRatios, BalloonFollow, CharWindowMarker, GuardPolicy, MonitorDpiEntry,
     MonitorDpiTable, MonitorId, MonitorKey, MonitorSnapshot, OffsetBase, OsuwariSeat, PlaceCause,
-    Placed, PlacementRoute, ShownShellScale, commit_osuwari_move, is_sticky_child, place_anchored,
-    project_anchor, resize_window_to,
+    Placed, PlacementRoute, ShownShellScale, apply_char_shift, commit_osuwari_move,
+    is_sticky_child, place_anchored, project_anchor, resize_window_to,
 };
 use crate::display_scaling::DisplayScaling;
 use crate::osuwari_args::OsuwariSpec;
@@ -697,4 +697,30 @@ fn a_window_hidden_by_rotation_is_written_by_the_same_path_and_does_not_move_whe
         PlacementRoute::Resnap
     ));
     assert_eq!(position_of(&world, window), at(SEAT_M1_GROWN));
+}
+
+#[test]
+fn a_surface_move_returns_the_fixed_axis_and_does_not_remember_the_ratio() {
+    let (mut world, _, window) = rig(x_movable());
+    world.entity_mut(window).insert((
+        fake_handle(0x1000),
+        window_pos_sized(SEAT_M1.x, SEAT_M1.y, SIZE.w, SIZE.h),
+    ));
+    let _ = place(&mut world, window, SEAT_M1, PlaceCause::Resit);
+
+    assert!(apply_char_shift(
+        &mut world,
+        window,
+        (300, 50),
+        ScaleRatio::ONE
+    ));
+
+    assert_eq!(
+        position_of(&world, window),
+        Point {
+            x: SEAT_M1.x + 300,
+            y: SEAT_M1.y
+        }
+    );
+    assert_eq!(state(&world, window).ratio, AxisRatios::default());
 }
