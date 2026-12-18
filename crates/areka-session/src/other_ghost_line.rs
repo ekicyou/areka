@@ -13,6 +13,7 @@ use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
 use crate::other_ghost_raise::{PendingTag, on_send, poll};
+use crate::other_ghost_talk::{on_began, on_ended};
 
 /// 席ごとの線の受信端と喋りの知らせの値と、結果を待つタグの控え。
 pub(crate) struct OtherGhostLink {
@@ -101,14 +102,8 @@ fn handle(world: &mut World, seat: GhostSeatId, cue: OtherGhostCue) {
             }
         }
         OtherGhostCue::Send(send) => on_send(world, seat, send),
-        OtherGhostCue::Began(_) | OtherGhostCue::Ended(_) => {
-            tracing::debug!(
-                event = "other_ghost_cue_unhandled",
-                seat = %seat,
-                cue = ?cue,
-                "受ける側の無い線の値を捨てた"
-            );
-        }
+        OtherGhostCue::Began(spoken) => on_began(world, seat, &spoken),
+        OtherGhostCue::Ended(spoken) => on_ended(world, seat, &spoken),
     }
 }
 

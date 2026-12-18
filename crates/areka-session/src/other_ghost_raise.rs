@@ -147,7 +147,7 @@ fn send_to(
     }
 }
 
-fn send_kanade(world: &World, seat: GhostSeatId, msg: KanadeMsg) -> bool {
+pub(crate) fn send_kanade(world: &World, seat: GhostSeatId, msg: KanadeMsg) -> bool {
     world
         .get_non_send::<GhostSeats>()
         .and_then(|seats| seats.get(seat))

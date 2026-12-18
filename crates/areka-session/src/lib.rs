@@ -138,6 +138,13 @@ pub(crate) mod other_ghost_line;
 )]
 pub(crate) mod other_ghost_raise;
 
+/// 喋り始め・喋り終わりの知らせ。
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "起動と切り替えの道にまだ組み込んでいない")
+)]
+pub(crate) mod other_ghost_talk;
+
 /// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
 pub mod body_systems;
 

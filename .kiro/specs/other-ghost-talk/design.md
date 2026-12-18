@@ -895,6 +895,8 @@ struct Held { key: GateKey, talk_id: TalkId, kind: StartKind, lane: Lane }
 | 全員で 0 体 | UI | debug | `other_ghost_no_recipient` |
 | 受け手へ送った | UI | debug | `other_ghost_event_sent`（送り手・受け手・イベント名・GET/NOTIFY） |
 | 受け手の kanade へ送れなかった | UI | warn | `other_ghost_event_send_failed` |
+| OnOtherGhostTalk を受け手へ送った | UI | debug | `other_ghost_talk_sent`（喋った席・受け手・終わりか） |
+| 受け手の kanade へ OnOtherGhostTalk を送れなかった | UI | warn | `other_ghost_talk_send_failed`（喋った席・受け手・終わりか） |
 | 受け手の SHIORI が失敗・降ろされていた | UI | warn | `other_ghost_receiver_failed`（受け手・イベント名） |
 | 返事の前に受け手が終わった | UI | warn | `other_ghost_receiver_gone`（受け手・イベント名） |
 | 受け手が断った（相） | UI | warn | `other_ghost_receiver_not_accepted` |
