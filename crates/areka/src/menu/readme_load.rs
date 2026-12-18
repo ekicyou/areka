@@ -52,7 +52,10 @@ impl Kind {
 
 pub(crate) enum LoadedFile {
     Read(DecodedReadme),
-    Unreadable { file_name: String, error: String },
+    /// 理由は読んだ所で記録に残すので、ここにはファイルの名前だけを持つ。
+    Unreadable {
+        file_name: String,
+    },
 }
 
 /// 在るタブだけを、ゴースト・シェル・バルーンの順に並べた記述を組む。
@@ -66,7 +69,7 @@ pub(crate) fn describe(title: String, mut tabs: Vec<(Kind, LoadedFile)>) -> Text
                 heading: kind.heading().to_owned(),
                 text: match file {
                     LoadedFile::Read(decoded) => decoded.text,
-                    LoadedFile::Unreadable { file_name, .. } => {
+                    LoadedFile::Unreadable { file_name } => {
                         format!("{file_name} を読めませんでした。理由は areka の記録にあります。")
                     }
                 },
@@ -140,7 +143,6 @@ fn read_one(
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_else(|| path.display().to_string()),
-                error: e.to_string(),
             };
         }
     };
@@ -165,15 +167,16 @@ fn read_one(
     LoadedFile::Read(decoded)
 }
 
-/// 名前つきのスレッドで読み、組んだ記述を送って主スレッドを起こす。
-pub(crate) fn spawn(
+/// 名前つきのスレッドで読み、組んだ記述を頼み手の `key` と組にして送り、主スレッドを起こす。
+pub(crate) fn spawn<K: Send + 'static>(
+    key: K,
     sources: ReadmeSources,
-    tx: WakingSender<TextWindowDescription>,
+    tx: WakingSender<(K, TextWindowDescription)>,
 ) -> std::io::Result<()> {
     std::thread::Builder::new()
         .name(THREAD_NAME.to_owned())
         .spawn(move || {
-            if tx.send(load(&sources)).is_err() {
+            if tx.send((key, load(&sources))).is_err() {
                 debug!(event = "readme_window_dropped", title = %sources.title);
             }
         })

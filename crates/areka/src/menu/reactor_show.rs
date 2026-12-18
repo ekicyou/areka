@@ -3,13 +3,14 @@
 use areka_input::hold::HoldGuard;
 use areka_reactor::{
     FoundationState, Outcome, PartDescription, PendingOutcome, PopupBounds, ScreenPoint,
-    UnavailableReason,
+    TextWindowDescription, TextWindowId, UnavailableReason,
 };
 use bevy_ecs::world::World;
 #[cfg(test)]
 use std::{cell::RefCell, rc::Rc};
 
 use super::describe::describe;
+use super::readme_window;
 use super::runtime_guide::{add_guide, guide_wanted};
 use super::trigger::{ReadyMenu, Via, act, log_shown, record_result};
 use super::{MenuDesk, desk};
@@ -108,9 +109,11 @@ pub(crate) struct FakeFoundation {
     pub opened: Vec<(ScreenPoint, PartDescription)>,
     pub closes: usize,
     pub releases: usize,
+    /// 頼まれた文章の窓の鍵と、その時点の前面の戻しの回数。
+    pub shown: Vec<(TextWindowId, usize)>,
 }
 
-fn foundation_state(world: &mut World) -> Option<FoundationState> {
+pub(crate) fn foundation_state(world: &mut World) -> Option<FoundationState> {
     #[cfg(test)]
     if let Some(fake) = world.get_non_send::<Rc<RefCell<FakeFoundation>>>() {
         return Some(fake.borrow().state.clone());
@@ -139,6 +142,24 @@ pub(crate) fn release_foreground(world: &mut World) {
     }
     if let Some(mut reactor) = world.get_non_send_mut::<ReactorDesk>() {
         reactor.foundation().release_foreground();
+    }
+}
+
+/// 文章の窓を開く・前へ出すよう土台へ頼む。
+pub(crate) fn show_text_window(
+    world: &mut World,
+    id: TextWindowId,
+    description: TextWindowDescription,
+) {
+    #[cfg(test)]
+    if let Some(fake) = world.get_non_send::<Rc<RefCell<FakeFoundation>>>() {
+        let mut fake = fake.borrow_mut();
+        let releases = fake.releases;
+        fake.shown.push((id, releases));
+        return;
+    }
+    if let Some(mut reactor) = world.get_non_send_mut::<ReactorDesk>() {
+        reactor.foundation().show_text_window(id, description);
     }
 }
 
@@ -207,8 +228,9 @@ fn settle(world: &mut World, open: OpenMenu, outcome: Outcome) {
     match outcome_step(&outcome) {
         OutcomeStep::Closed(id) => {
             let selected = record_result(&ready.request, &ready.plan, Ok(id));
+            let deferred = readme_window::deferred_releases(world);
             act(world, &ready.request, selected);
-            if id.is_some() {
+            if id.is_some() && readme_window::deferred_releases(world) == deferred {
                 release_foreground(world);
             }
         }

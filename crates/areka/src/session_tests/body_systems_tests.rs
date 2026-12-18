@@ -10,6 +10,7 @@ use tracing::Level;
 use wintf::AppExit;
 use wintf::ecs::Input;
 
+use areka_placement::seat::GhostSeatId;
 use areka_session::body_systems::BodySystems;
 use areka_session::ghost_session::register_systems;
 
@@ -78,4 +79,39 @@ fn after_input_registers_install_update_mcp_in_order() {
         found, wanted,
         "Input の段の (install, update, mcp) の汲み出しの系の並びが登録の順でない"
     );
+}
+
+/// 台本の `\![open,readme]` は本体の口から説明書の窓の道へ入る。
+#[test]
+fn script_readme_goes_through_the_readme_window_path() {
+    let mut world = World::new();
+    let open = crate::BODY_SYSTEMS.open_readme;
+
+    let ((), events) = capture(|| open(&mut world, GhostSeatId::FIRST, "script"));
+
+    assert_eq!(
+        super::levels_of(&events, "readme_window_requested"),
+        vec![Level::INFO]
+    );
+}
+
+/// 説明書の読み込みの結果を取り出す系が `Input` の段に 1 つ並ぶ。
+#[test]
+fn after_input_registers_the_readme_load_drain() {
+    let world = registered_world();
+    let wanted =
+        IntoSystem::into_system(crate::menu::readme_window::drain_readme_loads).system_type();
+    let input = world
+        .resource::<Schedules>()
+        .get(Input)
+        .expect("Input の段が在る");
+
+    let found = input
+        .graph()
+        .systems
+        .iter()
+        .filter(|(_, system, _)| system.system_type() == wanted)
+        .count();
+
+    assert_eq!(found, 1);
 }

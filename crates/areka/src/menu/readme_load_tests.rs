@@ -103,7 +103,6 @@ fn describe_keeps_an_unreadable_tab_with_a_short_note() {
                 Kind::Ghost,
                 LoadedFile::Unreadable {
                     file_name: "readme.txt".to_owned(),
-                    error: "denied".to_owned(),
                 },
             ),
             (Kind::Shell, read("s")),
@@ -282,10 +281,11 @@ fn spawn_sends_the_description_over_the_channel() {
     let g = ghost(&root, Some(b"g"), "charset,UTF-8\n");
     let (tx, rx) = waking_channel();
 
-    spawn(sources(g, None, None), tx).expect("thread starts");
+    spawn(7u32, sources(g, None, None), tx).expect("thread starts");
 
-    let d = rx
+    let (key, d) = rx
         .recv_timeout(Duration::from_secs(10))
         .expect("the loader sends its result");
+    assert_eq!(key, 7);
     assert_eq!(texts(&d), ["g"]);
 }

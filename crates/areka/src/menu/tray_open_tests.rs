@@ -91,6 +91,7 @@ fn two_seats() -> (World, Seat, Seat, Rc<RefCell<FakeFoundation>>) {
         opened: Vec::new(),
         closes: 0,
         releases: 0,
+        shown: Vec::new(),
     }));
     world.insert_non_send(Rc::clone(&fake));
     (world, a, b, fake)

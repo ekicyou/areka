@@ -33,9 +33,8 @@ pub(crate) mod info_frame;
 pub(crate) mod install_frame;
 pub(crate) mod plan;
 pub(crate) mod reactor_show;
-// shortcut: the readme window does not call the loader yet; drop the allow when the readme menu action spawns it.
-#[allow(dead_code)]
 pub(crate) mod readme_load;
+pub(crate) mod readme_window;
 pub(crate) mod reset_balloon_pos_frame;
 pub(crate) mod reset_pos_frame;
 pub(crate) mod roots_frame;
@@ -68,8 +67,6 @@ use trigger::PendingQuery;
 /// バージョン情報の窓の鍵。
 pub(crate) const VERSION_INFO_WINDOW: TextWindowId = TextWindowId(0);
 /// 説明書の窓の鍵。
-// shortcut: nothing opens the readme window yet; drop the allow when the readme menu action calls it.
-#[allow(dead_code)]
 pub(crate) const README_WINDOW: TextWindowId = TextWindowId(1);
 
 /// メニューの枠。宣言順がそのまま並び順（①・①'・①''・②〜⑬）で、判別値を登記の添字に使う。

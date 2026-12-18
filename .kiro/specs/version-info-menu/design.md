@@ -904,14 +904,17 @@ pub(crate) fn decide(state: Option<&FoundationState>) -> ReadmeStep;
 /// メニューの「説明書」と台本の `\![open,readme]` の本体（本体の口の束の open_readme）。
 pub(crate) fn show_readme(world: &mut World, seat: GhostSeatId, tag: &str);
 ```
-- `show_readme`: `readme_window_requested`（`seat`・`tag`・`state`）を残し、`decide` で振り分ける。`Window` のとき、ゴーストの説明書の在りか（`existing_path`）が無ければ今の `readme_open_skipped_missing` と同じ `warn!` を残して戻る。在れば `ReadmeSources { title, ghost: PathBuf, ghost_descript, shell_dir: Option<PathBuf>, balloon_dir: Option<PathBuf> }` を集め（`GhostSeats` の `ghost_dir`・`runtime().mount().shell.dir`・`seat_current(..).balloon.dir`。集め方は `update/desk.rs` の `here` と同じ）、`readme_load::spawn(sources, tx)` を呼ぶ。スレッドを起こせなければ `error!(event = "readme_window_failed", step = "spawn")` を残し、`Os` と同じ道で開く。
-- 取り出しの系 `drain_readme_loads`（Input の段・`register_body_after_input` から登録）: 届いた記述ごとに、その時点の土台の状態で `decide` をやり直し、`Window` なら `show_text_window(README_WINDOW, description)`、`Os` なら記述を捨てて `open_from_world`、`Skip` なら記録だけ。
+- `show_readme`: `readme_window_requested`（`seat`・`tag`・`state`）を残し、`decide` で振り分ける。`Window` のとき、ゴーストの説明書の在りか（`existing_path`）が無ければ今の `readme_open_skipped_missing` と同じ `warn!` を残して戻る。在れば `ReadmeSources { title, ghost: PathBuf, ghost_descript, shell_dir: Option<PathBuf>, balloon_dir: Option<PathBuf> }` を集め（`GhostSeats` の `ghost_dir`・`runtime().mount().shell.dir`・`seat_current(..).balloon.dir`。集め方は `update/desk.rs` の `here` と同じ）、頼み `Request { seat, tag, release }` を鍵にして `readme_load::spawn(request, sources, tx)` を呼ぶ。スレッドを起こせなければ `error!(event = "readme_window_failed", step = "spawn")` を残し、`Os` と同じ道で開く。
+- メニューの頼み（`tag` が `readme::MENU_TAG`）でスレッドを起こせたときは、選んだ項目の前面の戻しを読み終わりまで預かる（`release = true`・預かった累計 `deferred_releases` を 1 増やす）。メニューの `settle` は動作（`act`）の前後で累計を比べ、増えたときは `release_foreground` を送らない。
+  - 理由: `settle` が動作の直後に戻すと、線に `Job::ReleaseForeground` が `Job::ShowTextWindow` より先に載る。控えた前面がメニューの後ろのアプリへ戻り、後で開く説明書の窓がその後ろに出る（6.2 の実機と同じ仕組み）。
+  - スレッドを起こせなかったとき（OS の関連付けへ回す）は預からず、`settle` が戻す。台本の `\![open,readme]` は前面を控えないので預からない。
+- 取り出しの系 `drain_readme_loads`（Input の段・`register_body_after_input` から登録）: 届いた記述ごとに、その時点の土台の状態で `decide` をやり直し、`Window` なら `show_text_window(README_WINDOW, description)`、`Os` なら記述を捨てて `open_from_world`、`Skip` なら記録だけ。頼みが前面の戻しを預かっていれば、そのあとで `release_foreground` を 1 回送る。`Window` の腕では線が `ShowTextWindow` → `ReleaseForeground` の順になり、バージョン情報の窓と同じく reactor が控えを捨ててから窓を開く。
 - 受け口（`Receiver`）は本体の資源に 1 つ置き、送り口を読み込みのスレッドへ写して渡す。
 
 #### ReadmeLoad
 
-- `spawn(sources, tx) -> std::io::Result<()>`: `std::thread::Builder::new().name("areka-readme-load")` で起こす。中身は `load(&sources) -> TextWindowDescription` を呼んで `tx.send` し、`TickWaker::new().wake()`。送れない（受け口が閉じた・areka の終わり）ときは `debug!` だけ残す。
-- `load` はファイルを読む関数で、純粋な組み立て `describe(title, tabs: Vec<(Kind, LoadedFile)>) -> TextWindowDescription` と分ける。`LoadedFile` は `Read(DecodedReadme)` か `Unreadable { file_name, error }`。
+- `spawn<K: Send + 'static>(key: K, sources, tx: WakingSender<(K, TextWindowDescription)>) -> std::io::Result<()>`: `std::thread::Builder::new().name("areka-readme-load")` で起こす。中身は `load(&sources) -> TextWindowDescription` を呼び、頼み手の鍵と組にして `tx.send` する（送ると主スレッドが起きる）。送れない（受け口が閉じた・areka の終わり）ときは `debug!` だけ残す。
+- `load` はファイルを読む関数で、純粋な組み立て `describe(title, tabs: Vec<(Kind, LoadedFile)>) -> TextWindowDescription` と分ける。`LoadedFile` は `Read(DecodedReadme)` か `Unreadable { file_name }`。読めなかった理由は `load` が `readme_window_unreadable` の記録にだけ残す。
 - 順: ゴースト（`sources.ghost` を読む・`readme.charset` は `catalog::readme_charset(ghost_descript)`）→ シェル（`catalog::readme_file(shell_dir, shell_dir/descript.txt)`）→ バルーン（`catalog::readme_file(balloon_dir, balloon_dir/descript.txt)`）。無いものはタブにしない。
 - 記録: 読めない＝`error!(event = "readme_window_unreadable", kind, path, error)`・代わりの文字＝`warn!(event = "readme_window_decode_lossy", kind, path, encoding)`・知らない名前＝`warn!(event = "readme_window_charset_unknown", kind, descript, label)`・読み終わり＝`debug!(event = "readme_window_loaded", tabs, bytes, elapsed_ms)`。
 - 読めなかったタブの文は `describe` が決める（決めたこと 11）。
@@ -936,6 +939,7 @@ sequenceDiagram
         D->>F: show_text_window README_WINDOW
         F->>A: Job ShowTextWindow
         A->>A: replace if changed then show_window
+        D->>F: release_foreground if the menu request deferred it
     else Os
         RW->>RW: open_from_world
     else Skip
@@ -987,7 +991,7 @@ sequenceDiagram
 - `areka-ghost`: `catalog_tests.rs` に `readme_file`（キーあり・txt だけ・md だけ・両方〔txt〕・直下でない名前・無い）と `readme_charset`。
 - `areka-session`: `readme_tests.rs` に md への落とし先（`is_available`・`open_from_world` が md を渡す）・`existing_path`・`drain` が本体の口を呼ぶこと・`NO_BODY` で `open_from_world` を呼ぶこと。
 - `areka-reactor`: `text_tests.rs` に `selected_after`・`showable`・鍵ごとの控え（片方を消しても他方が残る）、`menu_tests.rs` に 2 つの取っ手を外すこと、`foundation_tests.rs` に鍵つきの送り方。
-- areka: `readme_window_tests.rs` に `decide` の全部の腕・題（名前あり・空）・取り出しで状態を見直すこと（`Window` → 窓・`Os` → OS）、`readme_load_tests.rs` に `describe`（並び・見出し・在るものだけ・読めないタブの文）と、`target\` の下に作った検体での `load`（Shift_JIS・UTF-8・BOM・md だけ・知らない名前）、`version_info_tests.rs` をタブの並びで固定し直す。
+- areka: `readme_window_tests.rs` に `decide` の全部の腕・題（名前あり・空）・取り出しで状態を見直すこと（`Window` → 窓・`Os` → OS）・預かった前面の戻しを取り出しで 1 回だけ送ること（`Window` では窓を頼んだ後・`Os` と `Skip` でも送る・台本の頼みは送らない）・メニューの頼みでスレッドを起こせたときだけ預かること、`reactor_show_poll_tests.rs` に説明書を選んだ時点の `settle` は戻しを送らず、取り出しが窓を頼んだ後に 1 回送ること・読み込みを起こさなかったときは `settle` が送ること、`readme_load_tests.rs` に `describe`（並び・見出し・在るものだけ・読めないタブの文）と、`target\` の下に作った検体での `load`（Shift_JIS・UTF-8・BOM・md だけ・知らない名前）、`version_info_tests.rs` をタブの並びで固定し直す。
 - 実機（排他テストの机・`AREKA_REACTOR_REAL_RUN`）: 筋書き `readme`（`AREKA_REACTOR_TRIAL=readme:0,0`）。土台が「使える」になった後に `show_version_info` と `show_readme(最初の席, "trial:readme")` を呼び、1 秒後に `show_readme` をもう 1 回呼ぶ。試験 1: `reactor_text_window_opened` が `window=0` と `window=1` の両方で出て、`window=1` の `raised` が出る → 題「{名前} の説明書」の窓へ `WM_CLOSE` → `window=1` の `closed` だけが出て、バージョン情報の窓と areka が残る。試験 2: 根の `target\` の下に約 1MB の `readme.txt` を置いたゴーストで開き、`readme_window_loaded` と `opened` が出ることと、その間のキャラクターの描画の記録が途切れないことを確かめる。
 - 目で見る確かめ: 2 つの窓を並べて開く・タブの切り替え・Shift_JIS と UTF-8 の説明書が化けない・md だけのゴーストで字のまま出る・ランタイムが無いふりの起動（`RuntimeCheck::PretendAbsent`）で関連付けのアプリが開く・バージョン情報の 1 つ目のタブで Tab キーが本文の包みに止まる。結果は `research.md` の測りの記録へ書く。
 

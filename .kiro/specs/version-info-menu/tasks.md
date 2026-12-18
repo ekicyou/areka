@@ -221,7 +221,7 @@
   - _Dispatch: standard — 組み立てと記録は設計が決めるが、スレッドと線と検体のテストを組む_
   - _Requirements: 9.3, 9.5, 9.6, 9.7, 9.8, 9.9, 9.10, 9.17, 9.19_
 
-- [ ] 8.6 「説明書」と `\![open,readme]` を説明書の窓へつなぐ
+- [x] 8.6 「説明書」と `\![open,readme]` を説明書の窓へつなぐ
   - `menu/readme_window.rs` に `README_WINDOW`・`ReadmeStep`・`decide(state)`・`show_readme(world, seat, tag)`・取り出しの系 `drain_readme_loads` を置く。在りかの集め方は `update/desk.rs` の `here` と同じ読み口を使い、題は「{名前} の説明書」（空ならフォルダ名）
   - 取り出しの系は、届いた記述ごとに土台の状態で `decide` をやり直し、窓・OS・記録だけに振り分ける。スレッドを起こせないときは `error!` を残して OS の道で開く
   - `info_frame` の「説明書」の動作を `show_readme(world, ctx.seat, MENU_TAG)` にし、本体の `BODY_SYSTEMS.open_readme` を `show_readme` に替え、取り出しの系を `register_body_after_input` から登録する
@@ -284,3 +284,4 @@
 - メニューで選んだ項目の前面の戻しは、`Closed` の中でなく、主スレッドが動作の後に送る `release_foreground` で行う（`Closed` の中で戻すと、その後に開く窓が前面にならない）。`Foundation::open` の使い手（メニューの `settle`・確かめの走りの `TrialRun::tick`）は、`Selected` を受けたら必ず送る。メニューの項目から開く窓を後で足すときは、`run_job` の腕で控えを戻さずに捨ててから開く（`menu::yield_foreground_to_text_window` と同じ形）。
 - 範囲外（完了の棚卸で起票）: 実機の試験 `present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly` が 12-18 に 2 回続けて 19/20 で赤。起動直後の 1 回目のメニューは、開くまでに 200 ms より長くかかる。筋書き `cycle` は開くを頼んでから 200 ms 後に閉じる（`CYCLE_CLOSE_AFTER`）ので、`Opened` より先に閉じが着いて `reactor_part_opened` が出ない。2 回目以降の 19 回は正常。この spec の差分は開く道に触れていない（レビューで確認）。tasktray-icon の完了時には緑だった。主スレッドへ「開いた」を知らせる口が無いので、閉じの起点を開いた時点へ移すには reactor の API を足す必要がある
 - 説明書の文字コード：`decode_readme(…, Some(""))` は知らない名前として扱われる。descript の `readme.charset,` が空の値のときは、呼び手（8.4・8.5 の `readme_charset`）で「宣言なし」に寄せる。
+- メニューの「説明書」で読み込みのスレッドを起こせたときは、選んだ項目の前面の戻しを `settle` で送らず、取り出しの系 `drain_readme_loads` が窓を頼んだ後に 1 回送る（`readme_window::deferred_releases` を `settle` が動作の前後で比べる）。スレッドを起こせなかったときと台本の `\![open,readme]` は預からない。

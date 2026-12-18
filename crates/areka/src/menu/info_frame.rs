@@ -9,7 +9,8 @@ use tracing::{debug, info, warn};
 
 use super::captions::{self, INFO_CHILD_CAPTIONS};
 use super::{
-    Frame, ItemBody, MenuContext, MenuItem, VERSION_INFO_WINDOW, runtime_guide, version_info,
+    Frame, ItemBody, MenuContext, MenuItem, VERSION_INFO_WINDOW, readme_window, runtime_guide,
+    version_info,
 };
 use crate::reactor::ReactorDesk;
 
@@ -42,7 +43,7 @@ pub(crate) fn info_item(world: &World, ctx: &MenuContext) -> MenuItem {
 
 /// 「説明書」の動作。台本の `\![open,readme]` と同じ関数で開く。
 fn open_readme(world: &mut World, ctx: &MenuContext) {
-    readme::open_from_world(world, ctx.seat, readme::MENU_TAG);
+    readme_window::show_readme(world, ctx.seat, readme::MENU_TAG);
 }
 
 /// 「バージョン情報」を選んだときの道。

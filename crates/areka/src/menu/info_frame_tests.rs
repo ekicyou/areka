@@ -168,6 +168,13 @@ fn the_readme_child_routes_to_the_readme_opener() {
     let action = action_of(children_of(info_item(&world, &ctx(0))).remove(0));
     let ((), events) = capture(|| action(&mut world, &ctx(0)));
     assert!(
+        events.iter().any(|e| {
+            e.field_str("event") == Some("readme_window_requested")
+                && e.field_str("tag") == Some(readme::MENU_TAG)
+        }),
+        "{events:?}"
+    );
+    assert!(
         events
             .iter()
             .any(|e| e.field_str("event") == Some("readme_open_no_wiring")),
