@@ -53,6 +53,7 @@ pub(crate) mod host_complete;
 pub(crate) mod log_capture;
 /// マウスの解放・ホイール・出入りの受理と、クリックの段の列。
 pub(crate) mod mouse_events;
+pub(crate) mod other_ghost;
 /// post の出口の規則（`step` の入口の控えと、出口で通す規則の順）。
 mod post_settle;
 /// SHIORI の資源の名前（固定の名前と番号つきの名前）。

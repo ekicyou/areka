@@ -419,6 +419,8 @@ pub enum EventId {
     HostComplete(Vec<(String, String)>),
     /// 番号つきの資源名（`schedule::resource_id` の構築関数だけが作る）。
     NumberedResource(crate::schedule::resource_id::NumberedResource),
+    /// 他のゴーストから届いたイベント（名前は逐語・許可表を引かない）。
+    OtherGhost(crate::other_ghost::OtherGhostId),
 }
 
 impl EventId {
@@ -433,6 +435,7 @@ impl EventId {
             EventId::ScriptRaise(name, _) => name.as_str(),
             EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
             EventId::NumberedResource(numbered) => numbered.as_str(),
+            EventId::OtherGhost(id) => id.name.as_str(),
         }
     }
 

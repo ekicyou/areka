@@ -6,27 +6,32 @@
 
 use crate::msg::EventId;
 use areka_talk::{ScriptOrigin, SecurityLevel};
+use std::borrow::Cow;
+use std::sync::Arc;
 
 /// `Sender` の名前。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SenderName {
     /// areka 自身（`"areka"`）。
     Areka,
     /// MCP の入口（`"MCP"`）。
     Mcp,
+    /// 他のゴーストの本体側名（そのゴーストが送ったイベント）。
+    Ghost(Arc<str>),
 }
 
 impl SenderName {
-    fn wire(self) -> &'static str {
+    fn wire(&self) -> Cow<'static, str> {
         match self {
-            SenderName::Areka => "areka",
-            SenderName::Mcp => "MCP",
+            SenderName::Areka => Cow::Borrowed("areka"),
+            SenderName::Mcp => Cow::Borrowed("MCP"),
+            SenderName::Ghost(name) => Cow::Owned(name.to_string()),
         }
     }
 }
 
 /// 要求の出どころ（送り手の名前と出どころの組）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestOrigin {
     pub sender: SenderName,
     pub origin: ScriptOrigin,
@@ -37,7 +42,7 @@ pub struct RequestOrigin {
 pub struct OriginWire {
     pub security_level: &'static str,
     pub security_origin: &'static str,
-    pub sender: &'static str,
+    pub sender: Cow<'static, str>,
     pub sender_type: String,
 }
 
@@ -65,7 +70,7 @@ impl RequestOrigin {
                 sender: SenderName::Areka,
                 origin: ScriptOrigin::GHOST,
             },
-            EventId::Sstp(_, origin) | EventId::Translate(origin) => *origin,
+            EventId::Sstp(_, origin) | EventId::Translate(origin) => origin.clone(),
             // `\![get,property]` の返しのイベント。
             EventId::Property(_) => RequestOrigin {
                 sender: SenderName::Areka,
@@ -74,6 +79,16 @@ impl RequestOrigin {
             EventId::ScriptRaise(_, level) => RequestOrigin {
                 sender: SenderName::Areka,
                 origin: ScriptOrigin::RAISE.lowered_by(*level),
+            },
+            EventId::OtherGhost(id) => match &id.from {
+                Some(from) => RequestOrigin {
+                    sender: SenderName::Ghost(from.clone()),
+                    origin: ScriptOrigin::RAISE.lowered_by(id.level),
+                },
+                None => RequestOrigin {
+                    sender: SenderName::Areka,
+                    origin: ScriptOrigin::GHOST,
+                },
             },
         }
     }

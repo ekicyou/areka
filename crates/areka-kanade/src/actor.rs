@@ -514,6 +514,7 @@ fn execute_batch(
                         }
                         EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
                         EventId::NumberedResource(numbered) => numbered.origin(),
+                        EventId::OtherGhost(_) => crate::schedule::other_ghost::OTHER_GHOST_ORIGIN,
                     },
                 };
                 let (outcome, fold) = round_trip_folding(shiori, call);
@@ -696,7 +697,7 @@ pub(crate) fn round_trip_raw(shiori: &Sender<ShioriMsg>, mut call: ShioriCall) -
         id = %id,
         references = ?references,
         status = ?status_wire,
-        sender = origin_wire.sender,
+        sender = %origin_wire.sender,
         sender_type = %origin_wire.sender_type,
         security_level = origin_wire.security_level,
         "SHIORI 送出"
@@ -735,6 +736,16 @@ fn refuse_unless_allowed(call: &ShioriCall) -> Option<ShioriOutcome> {
         ..
     }) = call;
     let id = event_id.as_str();
+    // 名前は他のゴーストの台本から来た外の入力なので、断りは内部規律違反（error）でなく warn に残す。
+    if matches!(event_id, EventId::OtherGhost(_))
+        && (id.contains(crate::sstp::LINE_BREAKERS)
+            || id.chars().all(|c| c.is_whitespace() || c.is_control()))
+    {
+        tracing::warn!(target: "kanade", event = "other_ghost_event_invalid", id = ?id, "他のゴーストからのイベントの名前が空・空白・制御文字だけか改行を含む——送らない");
+        return Some(ShioriOutcome::Failed(ShioriFailure::Internal(format!(
+            "other_ghost_event_invalid: {id:?}"
+        ))));
+    }
     let allowed = !id.contains(crate::sstp::LINE_BREAKERS)
         && match event_id {
             EventId::Static(s) => {
@@ -753,6 +764,8 @@ fn refuse_unless_allowed(call: &ShioriCall) -> Option<ShioriOutcome> {
             EventId::HostComplete(_) => true,
             // 綴りは構築関数が決めるので、型が許可の族を示す。
             EventId::NumberedResource(_) => true,
+            // 名前の検査は上で済んでいる。
+            EventId::OtherGhost(_) => true,
         };
     if allowed {
         return None;

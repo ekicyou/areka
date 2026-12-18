@@ -235,7 +235,7 @@ pub(super) fn on_notify(
         return (state, Vec::new());
     }
     tracing::debug!(target: "kanade", event = "sstp_notify_sent", command = "NOTIFY", tagged = ask.ticket.is_some(), name = %event, reference_count = references.len(), "外から頼まれたイベントを送る");
-    let call = events::sstp_notify(event, references, ask.origin, &state.snapshot());
+    let call = events::sstp_notify(event, references, ask.origin.clone(), &state.snapshot());
     let ShioriCall::Get { id, references, .. } = &call else {
         unreachable!("events::sstp_notify は GET を組む")
     };

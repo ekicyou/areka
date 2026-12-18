@@ -271,7 +271,7 @@ fn headers_of<'a>(wire: &'a OriginWire, extra: &'a [(String, String)]) -> Reques
     RequestHeaders {
         security_level: wire.security_level,
         security_origin: wire.security_origin,
-        sender: wire.sender,
+        sender: &wire.sender,
         sender_type: &wire.sender_type,
         extra,
     }
