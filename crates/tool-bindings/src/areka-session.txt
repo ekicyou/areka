@@ -11,13 +11,17 @@
   COINIT_MULTITHREADED
   CoInitializeEx
   CreateWindowExW
+  DEVMODEW
   DPI_AWARENESS_CONTEXT
   DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
   DPI_AWARENESS_CONTEXT_SYSTEM_AWARE
   DPI_AWARENESS_CONTEXT_UNAWARE
   DestroyWindow
   DispatchMessageW
+  ENUM_CURRENT_SETTINGS
   E_FAIL
+  EnumDisplayMonitors
+  EnumDisplaySettingsW
   EnumThreadWindows
   GWL_EXSTYLE
   GetAwarenessFromDpiAwarenessContext
@@ -31,6 +35,7 @@
   GetForegroundWindow
   GetLocalTime
   GetModuleHandleW
+  GetMonitorInfoW
   GetQueueStatus
   GetThreadDpiAwarenessContext
   GetWindowDpiAwarenessContext
@@ -48,8 +53,12 @@
   KillTimer
   LPARAM
   MDT_EFFECTIVE_DPI
+  MONITORINFO
+  MONITORINFOEXW
+  MONITORINFOF_PRIMARY
   MONITOR_DEFAULTTONEAREST
   MSG
+  MonitorFromRect
   MonitorFromWindow
   PM_NOREMOVE
   PM_REMOVE

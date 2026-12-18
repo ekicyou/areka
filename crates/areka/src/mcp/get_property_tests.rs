@@ -1,4 +1,4 @@
-//! `get_property` の決定論テスト（9 本）。
+//! `get_property` の決定論テスト（11 本）。
 //!
 //! - 実行系が無い（空の World）: `NG:Property system is not available`（isError: true）で答え、
 //!   `event = "mcp_get_property_unavailable"` の `warn!` をちょうど 1 件残す。
@@ -6,6 +6,8 @@
 //!   8 つの名前を聞く（値・空の値・無い名前・問い手の選び方・名前を手直ししない）。
 //! - `mod scope_rect` の 2 本: 窓の矩形を MCP とゴーストの道が同じに答えること・`reload` の後も
 //!   新しい読み口で答えること。
+//! - `mod scope_monitor` の 2 本: 窓が居るモニターの値を MCP とゴーストの道が同じに答えること・
+//!   `reload` の後も新しい読み口で答えること。
 //! - `mod balloon_boot`: 起動の最初の台本の合図が受け口へ流れる時点に、装着の前でも起動のスコープの
 //!   バルーンの値を台本の読みが返すこと。
 //! - `mod balloon_props` の 3 本: バルーンの値を MCP と台本の道が同じに答えること・同じ台本の中で
@@ -377,6 +379,181 @@ mod scope_rect {
 
         assert!(matches!(rebuilt, RuntimeRebuild::Rebuilt), "{rebuilt:?}");
         let rect = || Some(outcome::value("16,0,17,1"));
+        assert_eq!(
+            (before, after, down),
+            (
+                [rect(), Some(outcome::value("old"))],
+                [rect(), Some(outcome::ng("Cannot find such property name."))],
+                true
+            ),
+            "（作り直す前の答え・作り直した後の答え・降ろせた）"
+        );
+    }
+}
+
+// ---- 窓が居るモニターの値 ----
+
+mod scope_monitor {
+    use std::sync::Arc;
+    use std::sync::mpsc;
+
+    use areka_ghost::prop_get_sink::PropGetCueSink;
+    use areka_ghost::sylphya_wiring::ghost_asker_id;
+    use areka_kanade::KanadeMsg;
+    use areka_runtime::consumer_ledger::test_support::carrier_cue;
+    use areka_sakura::contract::CueSink;
+    use areka_session::ghost_session::ghost_session_scope_monitor::{
+        MonitorReading, ScopeMonitorReadSeam,
+    };
+    use areka_session::ghost_session::ghost_session_scope_rect::ScreenRect;
+    use areka_session::ghost_session::{RuntimeRebuild, rebuild_runtime_in_place};
+    use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+
+    use super::scope_rect::boot_with_windows;
+    use super::*;
+    use crate::sample_test_support::switch_rig;
+
+    const NAMES: [&str; 8] = [
+        "currentghost.scope(0).currentmonitor.rect",
+        "currentghost.scope(0).currentmonitor.work",
+        "currentghost.scope(0).currentmonitor.primary",
+        "currentghost.scope(0).currentmonitor.bpp",
+        "currentghost.scope(2).currentmonitor.rect",
+        "currentghost.scope(2).currentmonitor.work",
+        "currentghost.scope(2).currentmonitor.primary",
+        "currentghost.scope(2).currentmonitor.bpp",
+    ];
+
+    fn booted_rig() -> SwitchRig {
+        let mut rig = switch_rig(vec![(
+            "A",
+            FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),
+        )]);
+        rig.world
+            .insert_resource(ScopeMonitorReadSeam(Arc::new(|r: ScreenRect| {
+                Some(MonitorReading {
+                    rect: ScreenRect {
+                        left: r.left - 1,
+                        top: 0,
+                        right: r.right + 1,
+                        bottom: 2,
+                    },
+                    work: r,
+                    primary: true,
+                    bpp: Some(32),
+                })
+            })));
+        boot_with_windows(rig)
+    }
+
+    const VALUES: [&str; 4] = ["15,0,18,2", "16,0,17,1", "1", "32"];
+
+    /// 同じ時点に MCP の `handle` と、ゴーストの道（`PropGetCueSink`）が同じ値を返す。窓の無い
+    /// スコープは MCP が「無い名前」、ゴーストの道が空の文字列。英字の大小違いの名前も同じ値。
+    ///
+    /// # 非空虚性
+    /// 4 つの名前の登録を外すと両方の道が値なしで赤。受け口を別の実行系の読み口で組むと
+    /// ゴーストの道の値が空で赤。
+    #[test]
+    fn mcp_and_ghost_paths_answer_the_same_monitor_values() {
+        let mut rig = booted_rig();
+        let (tx, rx) = mpsc::channel();
+        {
+            let runtime = runtime_of(&rig.world);
+            let asker = ghost_asker_id(&runtime.mount().shiori.dir);
+            let (writes, _) = areka_ghost::prop_write_queue::spawn_prop_write_queue(
+                areka_ghost::prop_write_queue::ghost_layer_port(
+                    runtime.sylphya_reader().clone(),
+                    asker.clone(),
+                ),
+            );
+            let mut sink = PropGetCueSink::new(runtime.sylphya_reader().clone(), asker, tx, writes);
+            let tokens: Vec<&str> = ["property", "OnMonitorProbe"]
+                .into_iter()
+                .chain(NAMES)
+                .collect();
+            sink.emit(carrier_cue("get", &tokens));
+        }
+        let ghost = crate::mcp::resolve::active(&rig.world)
+            .into_iter()
+            .next()
+            .expect("起動中のゴーストがある");
+
+        let mcp: Vec<_> = NAMES
+            .iter()
+            .chain(&["CURRENTGHOST.SCOPE(0).CURRENTMONITOR.RECT"])
+            .map(|n| ask(&mut rig.world, &ghost, n))
+            .collect();
+        let shiori: Vec<_> = rx
+            .try_iter()
+            .map(|m| match m {
+                KanadeMsg::PropertyEvent { id, references } => (id, references),
+                _ => panic!("PropertyEvent 以外が届いた"),
+            })
+            .collect();
+        let down = rig.shutdown();
+
+        let [rect, work, primary, bpp] = VALUES;
+        let none = || Some(outcome::ng("Cannot find such property name."));
+        assert_eq!(
+            (mcp, shiori, down),
+            (
+                vec![
+                    Some(outcome::value(rect)),
+                    Some(outcome::value(work)),
+                    Some(outcome::value(primary)),
+                    Some(outcome::value(bpp)),
+                    none(),
+                    none(),
+                    none(),
+                    none(),
+                    Some(outcome::value(rect)),
+                ],
+                vec![(
+                    "OnMonitorProbe".to_string(),
+                    [rect, work, primary, bpp, "", "", "", ""]
+                        .map(str::to_string)
+                        .to_vec()
+                )],
+                true
+            ),
+            "（{NAMES:?} への MCP の答え・ゴーストの道の返し・降ろせた）"
+        );
+    }
+
+    /// `reload` の後、MCP の `handle` が新しい読み口で同じモニターの値を答える。前の実行系にだけ
+    /// 載せた `test.marker` が後で無い名前になることで、答えが新しい読み口から来たと分かる。
+    ///
+    /// # 非空虚性
+    /// `rewire_runtime_consumers` の `wire` を外すと、作り直した後の値が「無い名前」で赤。
+    #[test]
+    fn reload_answers_the_same_monitor_value_through_the_new_reader() {
+        let mut rig = booted_rig();
+        {
+            let runtime = runtime_of(&rig.world);
+            let publisher = runtime.sylphya_publisher();
+            publisher.set(
+                ghost_asker_id(&runtime.mount().shiori.dir),
+                "test.marker".into(),
+                "old".into(),
+            );
+            publisher
+                .barrier_within(SPIN_WAIT)
+                .expect("載せた値が反映される");
+        }
+        let ghost = crate::mcp::resolve::active(&rig.world)
+            .into_iter()
+            .next()
+            .expect("起動中のゴーストがある");
+        let ask_both =
+            |rig: &mut SwitchRig| [NAMES[0], "test.marker"].map(|n| ask(&mut rig.world, &ghost, n));
+        let before = ask_both(&mut rig);
+        let rebuilt = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
+        let after = ask_both(&mut rig);
+        let down = rig.shutdown();
+
+        assert!(matches!(rebuilt, RuntimeRebuild::Rebuilt), "{rebuilt:?}");
+        let rect = || Some(outcome::value(VALUES[0]));
         assert_eq!(
             (before, after, down),
             (

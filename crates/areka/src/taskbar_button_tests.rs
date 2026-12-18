@@ -240,3 +240,13 @@ fn the_button_survives_quit_app_while_the_ghost_windows_go() {
     assert_eq!(the_button(&mut world), button);
     assert!(world.non_send::<wintf::AppExit>().is_requested());
 }
+
+#[test]
+fn the_thumbnail_hook_is_the_win32_answer() {
+    let mut world = installed_world();
+    let button = the_button(&mut world);
+    assert_eq!(
+        world.entity(button).get::<OnIconicThumbnail>().unwrap().0 as *const (),
+        thumbnail::answer_thumbnail::<thumbnail::Win32Thumbnail> as *const ()
+    );
+}
