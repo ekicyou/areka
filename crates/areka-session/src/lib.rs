@@ -131,6 +131,13 @@ pub(crate) mod other_ghost_target;
 )]
 pub(crate) mod other_ghost_line;
 
+/// 他のゴーストへのイベントの送りと失敗のイベント。
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "起動と切り替えの道にまだ組み込んでいない")
+)]
+pub(crate) mod other_ghost_raise;
+
 /// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
 pub mod body_systems;
 

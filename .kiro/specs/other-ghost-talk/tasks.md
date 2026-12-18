@@ -145,7 +145,7 @@
   - _Dispatch: standard — 席の表の前例に沿うが、新しい項目と系と後始末の配線が要る_
   - _Requirements: 5.1, 5.2, 5.4, 5.5, 5.6_
 
-- [ ] 5.4 宛先へイベントを送り、1 つのタグの結果をまとめて失敗のイベントを送る
+- [x] 5.4 宛先へイベントを送り、1 つのタグの結果をまとめて失敗のイベントを送る
   - 新しいモジュールに 1 つのタグの控え（動詞・イベント名・Reference・書いた順の宛先の枠）と、送る口・毎フレームの見回りの口を置く。控えの並びを席の項目に足し、汲み取りの系に「送る」の扱いと最後の見回りの呼び出しを足す。モジュールの宣言を足す
   - 送る口: 宛先ごとに、席なら受け手の kanade へ新しいイベント（送り手の本体側名・返信端つき）を送って待ちにし、見つからない・受け付けられない席・受け手の kanade へ送れなかった宛先は見つからないの失敗にする。交代モードの順番待ちの問いは呼ばない。`debug other_ghost_event_sent`・`warn other_ghost_event_send_failed` を残す。宛先が空なら控えを作らず `debug other_ghost_no_recipient`
   - 見回りの口: 待ちの宛先を毎フレーム覗き、5.1 の判定で決める。受け手の失敗・返事の前に終わった・断ったの各記録（`other_ghost_receiver_failed`・`other_ghost_receiver_gone`・`other_ghost_receiver_not_accepted`）を残す。全部が決まった控えを取り出し、失敗が 1 つ以上あれば、送り手の席が受け付けられる席なら `OnRaiseOtherFailure`・`OnNotifyOtherFailure` を今の GET のイベントで送って `info other_ghost_failure_sent`、受け付けられない席なら送らず `info other_ghost_failure_withheld`。失敗のイベントも順番待ちの問いを通さない。メッセージボックスは出さない
@@ -230,3 +230,4 @@
 - 封をした喋った中身は `State.spoken`（トークの番号と `Arc` の組）に 1 つだけ控える。`ActiveTalk` には持たせない。
 - areka-session の lib.rs で、まだ呼び手の無いモジュールの宣言に `#[cfg_attr(not(test), expect(dead_code, ...))]` を付けてある（other_ghost_failure ほか）。呼び手を足すタスクで外す。
 - `other_ghost_line` の汲み取りは Send・Began・Ended を `debug other_ghost_cue_unhandled` で捨てている。5.4・5.5 でこの腕と記録名を消し、本当の扱いに置き換える。
+- 席を忘れるとき（`forget_seat`）は席の実体が先に消えるため、`other_ghost_pending_dropped` の `ghost` は空になる。照合は `seat` で行う
