@@ -42,7 +42,7 @@
   - _Requirements: 3.1, 3.5, 3.6_
 
 - [ ] 2. 縮小図の芯（本体）
-- [ ] 2.1 題名の整えと、描くか空かの判断を純関数で足す
+- [x] 2.1 題名の整えと、描くか空かの判断を純関数で足す
   - 新しい `crates/areka/src/taskbar_button/thumbnail.rs` を作り、`taskbar_button.rs` に `mod thumbnail;` を足す。兄弟の試験 `thumbnail_tests.rs` を `#[path]` で接続する
   - `thumbnail_title(name)`: 制御文字を除いた名前、除いた結果が空なら「areka」、前置きを付けない
   - `PictureFacts`・`WiringFacts`・`PictureDecision`・`EmptyReason`（記録用の `as_str` つき）と `decide_picture` を設計の判断の順（終了中 → ゴーストが無い → 窓が無い → 結線が無い → 装着の前 → 本体側が隠れている → 描く）で足す

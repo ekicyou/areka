@@ -12,6 +12,8 @@ use wintf::ecs::{
 };
 use wintf::{WindowCreationFailed, WindowExStyleFlags, WindowStyleFlags};
 
+mod thumbnail;
+
 use crate::bindings::{
     GetModuleHandleW, GetSystemMetricsForDpi, HWND, ICON_BIG, ICON_SMALL, IMAGE_ICON, LoadImageW,
     PostMessageW, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, WM_SETICON, WS_EX_APPWINDOW,
