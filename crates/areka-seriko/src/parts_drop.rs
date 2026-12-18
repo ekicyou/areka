@@ -13,6 +13,7 @@ use crate::origin::CellHistory;
 use crate::state::Slot;
 use crate::stop_log::{StopCause, log_part_stop, log_part_unshown};
 use crate::table::{AnimationTable, LoopAnimation, LoopTrigger, SlotGates};
+use crate::timeline::{FrameStatus, elapsed_since, frame_at};
 use crate::trigger::Armed;
 
 /// 着せ替えの番人の答え。
@@ -109,6 +110,48 @@ impl PartClocks {
         for (&part, state) in &mut container.armed {
             for &id in fresh.iter().filter(|&&id| renewed((part, id))) {
                 state.forget(id);
+            }
+        }
+    }
+
+    /// 窓が新しく乗った名前 `region` に結び付いた animation の引き金の印と止めた `always` の印を、見えていない
+    /// 部品の分も捨てる。時刻 `at` に再生中の 1 回の形は捨てない。
+    pub(crate) fn forget_hovered(
+        &mut self,
+        (scope, slot): &(ActorKey, Slot),
+        table: &AnimationTable,
+        region: &str,
+        at: TimePoint,
+    ) {
+        let Some(Container {
+            clocks,
+            armed,
+            stopped,
+            ..
+        }) = self.clocks.get_mut(scope).and_then(|c| c.get_mut(slot))
+        else {
+            return;
+        };
+        let renewed = |(part, id): ClockKey| {
+            let Some(anim) = (table.part_animations(part).iter())
+                .find(|a| a.id == id && a.hover.as_deref() == Some(region))
+            else {
+                return false;
+            };
+            let playing = anim.trigger == LoopTrigger::Runonce
+                && matches!(clocks.get(&(part, id)), Some(&PartAnim::Playing { started_at, pace, .. })
+                if matches!(
+                    frame_at(&anim.frames, &pace, elapsed_since(at, started_at)),
+                    FrameStatus::Pending | FrameStatus::Active(_)
+                ));
+            !playing
+        };
+        stopped.retain(|&key| !renewed(key));
+        for (&part, state) in armed.iter_mut() {
+            for anim in table.part_animations(part) {
+                if renewed((part, anim.id)) {
+                    state.forget(anim.id);
+                }
             }
         }
     }

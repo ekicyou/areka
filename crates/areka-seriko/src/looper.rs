@@ -87,6 +87,10 @@ mod stage;
 mod bind_clock;
 use bind_clock::note_binds;
 
+// 乗るたびの始め直し。
+#[path = "looper_hover.rs"]
+mod hover_renew;
+
 /// SERIKO ループ構成（シェル表 1 面＋scope 別バルーン表＋乱数注入シーム）。boot 時に組み立てて
 /// `LoopRuntime` へ値渡しする。
 ///
@@ -190,6 +194,8 @@ pub(crate) struct LoopRuntime {
     entered_faces: HashSet<(ActorKey, Slot)>,
     /// スコープ → 有効な着せ替えの番号と、有効になった時刻の控え。
     binds_on: HashMap<ActorKey, BindsOn>,
+    /// スコープ → 最後に始め直した乗っている名前と乗った時刻。
+    hover_seen: hover_renew::HoverSeen,
     /// 刻みごとの面の下ごしらえの積み場（毎刻み確保しないよう使い回す・刻みの外では空）。
     staged_buf: Vec<StagedFace>,
     /// 同じ中身のコマの状態の共有の表（表の差し替えで捨てる）。
@@ -354,6 +360,7 @@ impl LoopRuntime {
             histories: HashMap::new(),
             entered_faces: HashSet::new(),
             binds_on: HashMap::new(),
+            hover_seen: HashMap::new(),
             staged_buf: Vec::new(),
             patterns: PatternInterner::default(),
             stage: StageView::default(),
@@ -594,7 +601,7 @@ impl LoopRuntime {
                     anims,
                     now,
                     window.as_ref(),
-                    binds_on.get(scope),
+                    (binds_on.get(scope), states.hover_since(scope)),
                     (stopped_always, all, pick_rng, wait_rng),
                     history,
                     work,
@@ -796,6 +803,7 @@ impl LoopRuntime {
                 let top = TopOrigin {
                     clock: &clock,
                     binds_on: note_binds(binds_on, armed, &key, binds, now),
+                    hovered: states.hover_since(scope),
                 };
                 shift = shift.then(parts.advance(
                     scope,
@@ -889,6 +897,9 @@ mod hover_gate_tests;
 #[cfg(test)]
 #[path = "looper_hover_part_tests.rs"]
 mod hover_part_tests;
+#[cfg(test)]
+#[path = "looper_hover_tests.rs"]
+mod hover_tests;
 #[cfg(test)]
 #[path = "looper_import_frame_tests.rs"]
 mod import_frame_tests;

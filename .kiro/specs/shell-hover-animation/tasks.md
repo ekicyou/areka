@@ -79,7 +79,7 @@
   - _Dispatch: mechanical — 3.3 の門を部品の呼び出しに同じ形で当てる_
   - _Requirements: 8.2_
 
-- [ ] 3.5 乗るたびの始め直しを作る
+- [x] 3.5 乗るたびの始め直しを作る
   - 名前が替わって新しい名前に乗ったとき、その名前に結び付いた animation の発火の印と止めた `always` の印を捨てる。1 回の形が再生中ならその animation は捨てない
   - 引き金の起点の時刻を、hover の animation では表示の始まりと乗った時刻の遅いほうにし、乗った時刻が最初のコマの時刻になるようにする
   - 着せ替えの始め直しと同じ時機に呼ぶ。面が替わったときは今の面の切り替えの後始末の後、持ち越した名前で新しい面の animation が始まる
@@ -170,3 +170,4 @@
 - シェルの表は `AnimationTable::from_shell_world`（`areka-runtime/src/assets.rs`）で作り、名前の照合はそこだけで行う。バルーンと offline_dump は `from_world` のまま
 - 3.2 で `ScopeStates::current_binds` は見た目の組（着ている組 ∪ 乗っている名前の組）、`worn_binds` は着ている組になった。着せ替えを書く所は必ず `worn_binds` を読む。`set_hover` は見た目の組が同じなら名前が替わっても Unchanged を返すので、始め直しと refresh は呼ぶ側が名前の変化で決める。`WornBinds` の外への公開は 3.7
 - 3.3 で門は `SlotGates`（`may_start`／`may_continue`）になり、3.1 の仮の条件は外した。部品と settle は `dressed(binds)`（hover の門を閉じた薄い口）のまま、`parts_trigger.rs` の `&& a.hover.is_none()` も 3.4 までの仮の門。3.4 で両方を外す。待ちの無い hover のループは `hover::STILL` で表に採る
+- 3.5 の始め直しは `refresh` の中で（名前, 乗った時刻）の控え `HoverSeen` と比べて自分で見つける。3.7 の受け口は `set_hover` → `refresh` の順に呼べば足り、`renew_hovered` を別に呼ばない。部品にも `TopOrigin.hovered` と `PartClocks::forget_hovered` で同じ起点と始め直しが届く

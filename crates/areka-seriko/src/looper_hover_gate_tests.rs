@@ -12,10 +12,10 @@ use super::*;
 use crate::test_support::{capture_logs, count, scope};
 
 /// 101 を 500ms、102 を 500ms 出して戻るループの形。
-const LOOP: &str = "animation3.interval,hover,閉じる\nanimation3.pattern0,overlay,101,0\n\
+pub(super) const LOOP: &str = "animation3.interval,hover,閉じる\nanimation3.pattern0,overlay,101,0\n\
      animation3.pattern1,overlay,102,500\nanimation3.pattern2,overlay,101,500\n";
 
-fn face(lines: &str) -> Stage {
+pub(super) fn face(lines: &str) -> Stage {
     bare_stage(
         &format!(
             "surface0\n{{\n{lines}}}\nsurface101\n{{\n}}\nsurface102\n{{\n}}\n\
@@ -26,7 +26,7 @@ fn face(lines: &str) -> Stage {
 }
 
 /// 名前 `region` に乗る（`None` は離れる）。出す指令を返す。
-fn hover(st: &mut Stage, region: Option<&str>, at: i64) -> Option<DisplayCommand> {
+pub(super) fn hover(st: &mut Stage, region: Option<&str>, at: i64) -> Option<DisplayCommand> {
     let caught = st
         .rt
         .catch_up(&scope(), Slot::Shell, at_ms(at), &mut st.states);
@@ -37,7 +37,7 @@ fn hover(st: &mut Stage, region: Option<&str>, at: i64) -> Option<DisplayCommand
 }
 
 /// 番号 3 の（再生の開始の時刻, 欄のコマ）。
-fn three(st: &Stage) -> (Option<TimePoint>, Option<u32>) {
+pub(super) fn three(st: &Stage) -> (Option<TimePoint>, Option<u32>) {
     (
         started(&st.rt, Slot::Shell, 3),
         cell(&st.states, Slot::Shell, 3),

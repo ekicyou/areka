@@ -23,6 +23,7 @@
 //!   （[`Armed::realign_talk`]）。
 //! - 着せ替えが要る animation では、見え始めの代わりに、見え始めと着せ替えが有効になった時刻（[`BindOn`]）の
 //!   遅い方を起点にする（[`Armed::origin`]）。有効でない間は始めず、その間に過ぎた周も文字も数えない。
+//! - hover の animation では、見え始めと乗った時刻の遅い方を起点にする（乗った時刻が最初のコマの時刻）。
 //! - 先の 1 回をつないだ animation は、起点で 1 回始めてから、つないだ語の決まりで続ける。
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -120,14 +121,20 @@ impl Armed {
         }
     }
 
-    /// 開始の時刻の起点: 見え始めの時刻。着せ替えが要る animation では、有効になった時刻（控え `binds_on`）との
-    /// 遅い方。隠れている、または着せ替えが要るのに有効でなければ `None`。
+    /// 開始の時刻の起点: 見え始めの時刻。hover の animation では乗った時刻 `hovered` との遅い方。着せ替えが要る
+    /// animation では、有効になった時刻（控え `binds_on`）との遅い方。隠れている、または着せ替えが要るのに有効で
+    /// なければ `None`。
     pub(crate) fn origin(
         &self,
         anim: &LoopAnimation,
         binds_on: Option<&BindsOn>,
+        hovered: Option<TimePoint>,
     ) -> Option<TimePoint> {
         let since = self.visible_since?;
+        let since = match hovered.filter(|_| anim.hover.is_some()) {
+            Some(at) => since.max(at),
+            None => since,
+        };
         if !anim.needs_bind {
             return Some(since);
         }
@@ -153,11 +160,11 @@ impl Armed {
         anim: &LoopAnimation,
         now: TimePoint,
         talk: Option<&TalkWindow<'_>>,
-        binds_on: Option<&BindsOn>,
+        (binds_on, hovered): (Option<&BindsOn>, Option<TimePoint>),
         out: &mut Vec<TimePoint>,
     ) {
         out.clear();
-        let Some(origin) = self.origin(anim, binds_on) else {
+        let Some(origin) = self.origin(anim, binds_on, hovered) else {
             return;
         };
         if starts_once(anim) && !self.fired.contains(&anim.id) {
@@ -214,7 +221,7 @@ impl Armed {
         binds_on: Option<&BindsOn>,
     ) -> Vec<TimePoint> {
         let mut out = Vec::new();
-        self.next_starts_into(anim, now, talk, binds_on, &mut out);
+        self.next_starts_into(anim, now, talk, (binds_on, None), &mut out);
         out
     }
 
@@ -230,7 +237,8 @@ impl Armed {
         binds_on: Option<&BindsOn>,
     ) -> Option<LoopTrigger> {
         if let (LoopTrigger::Periodic { period }, Some(origin)) =
-            (anim.trigger, self.origin(anim, binds_on))
+            // hover の語は `periodic` に写らないので、乗った時刻は要らない。
+            (anim.trigger, self.origin(anim, binds_on, None))
         {
             self.last_lap
                 .insert(anim.id, lap_of(elapsed_since(at, origin), period).0);

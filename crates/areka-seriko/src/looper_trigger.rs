@@ -112,7 +112,7 @@ pub(super) fn fire_top_triggers<'a>(
     anims: impl Iterator<Item = &'a LoopAnimation>,
     now: TimePoint,
     talk: Option<&TalkWindow<'_>>,
-    binds_on: Option<&BindsOn>,
+    (binds_on, hovered): (Option<&BindsOn>, Option<TimePoint>),
     (stopped, all, pick, wait): (
         &mut StoppedAlways,
         &'a [LoopAnimation],
@@ -127,7 +127,7 @@ pub(super) fn fire_top_triggers<'a>(
     let TickWork { due, starts, .. } = work;
     due.clear();
     for anim in anims {
-        state.next_starts_into(anim, now, talk, binds_on, starts);
+        state.next_starts_into(anim, now, talk, (binds_on, hovered), starts);
         due.extend(starts.iter().map(|&at| (at, anim.id)));
     }
     due.sort_unstable();

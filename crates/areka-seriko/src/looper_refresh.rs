@@ -5,6 +5,7 @@ use areka_sakura::ActorKey;
 use dola::TimePoint;
 
 use super::bind_clock::renew_dressed;
+use super::hover_renew::renew_hovered;
 use super::top_calls::{push_top, put_visible, run_top_calls, start_top_always, top_clock};
 use super::{
     LoopRuntime, SerikoLoopConfig, advance_top_anchors, advance_top_plays, arm_slot,
@@ -61,6 +62,7 @@ impl LoopRuntime {
             histories,
             entered_faces,
             binds_on,
+            hover_seen,
             work,
             ..
         } = self;
@@ -100,6 +102,17 @@ impl LoopRuntime {
             states,
             at,
         );
+        renew_hovered(
+            hover_seen,
+            armed,
+            stopped_always,
+            parts,
+            playback,
+            &key,
+            table,
+            states,
+            at,
+        );
         let mut pattern = states.current_pattern(scope, slot).clone();
         let mut shift = Default::default();
         let (_, has_trigger) = top_kinds(table, sid);
@@ -131,7 +144,7 @@ impl LoopRuntime {
                 anims,
                 at,
                 window.as_ref(),
-                binds_on.get(scope),
+                (binds_on.get(scope), states.hover_since(scope)),
                 (stopped_always, all, pick_rng, wait_rng),
                 history,
                 work,
@@ -240,6 +253,7 @@ impl LoopRuntime {
             let top = TopOrigin {
                 clock: &clock,
                 binds_on: note_binds(binds_on, armed, &key, binds, at),
+                hovered: states.hover_since(scope),
             };
             shift = shift.then(parts.refresh(
                 scope,

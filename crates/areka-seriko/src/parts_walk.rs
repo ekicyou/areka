@@ -19,6 +19,8 @@ pub(crate) struct TopOrigin<'a> {
     pub(crate) clock: TopClocks<'a>,
     /// 有効な着せ替えの番号 → 有効になった時刻の控え（バルーンの面は `None`）。
     pub(crate) binds_on: Option<&'a BindsOn>,
+    /// 窓が今の名前に乗った時刻（乗っていなければ `None`）。
+    pub(crate) hovered: Option<TimePoint>,
 }
 
 /// 起点の材料（走査の外から渡す）。
