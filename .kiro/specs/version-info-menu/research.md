@@ -432,3 +432,36 @@
 | メニューを開いても最前面にならない | 満たした。キャラクターのメニュー・通知領域のメニューのどちらの間も後も、文章の窓に `WS_EX_TOPMOST` は付かない |
 | (c) 何もしないメニューの後に前面が文章の窓へ戻る | **この機械のメニューからは測れない**。キャラクターの右クリックは、押した時にキャラクターが前面になるので、メニューを開く直前の前面はキャラクター。閉じた後の前面もキャラクター（`foreground_restored="restored"`）。通知領域のアイコンは隠れているインジケーターに在り、開くためのクリックで前面がインジケーターへ移るので、閉じた後の前面もインジケーター（同じく `restored`）。どちらも、控えた前面へ正しく戻しているが、控えた相手が文章の窓にならない。「説明書」は外のビューアーを開くので選んでいない。この場合は決定論のテストと、今ある実機の試験（pick）の前面の戻しに任せる（開発者の裁定） |
 | スクロールバーのつまみのドラッグ | **測れない**。UI Automation で本文の中に `ScrollBar`・`Thumb` の要素が見つからず、つまみの位置を取れなかった。バーの溝のクリックでスクロールすることは 14.6 で確かめた |
+
+## 16. 説明書の窓の調べと決め（2026-12-18・追加の範囲）
+
+開発者が承認した追加の範囲（説明書を字のまま出す窓・9 項目）について、設計の前に読んだことと決めたこと。決めたことの全部は `design.md` の「説明書の窓」の章に在る。
+
+### 16.1 descript の欄と今の読み手
+
+- ukadoc の descript の `readme`（ファイル名）と `readme.charset`（文字コード）は、ゴースト・シェル・バルーン・プラグイン・ヘッドラインのそれぞれのページに在る。`readme.charset` の既定値は「OS の標準設定か SSP の国際化の設定」で、areka は「UTF-8 として正しければ UTF-8、正しくなければ Shift_JIS」にした（開発者の承認）。
+- ゴーストの `readme`: `areka-parsers` の `package::resolve`（`resolve_shell.rs`）が読み、ゴーストのフォルダの外を指す値は捨てる。`areka-session` の `readme.rs` が `resolve_path` でゴーストのフォルダに継ぎ足し、無ければ `readme.txt`。メニューの「説明書」と `\![open,readme]` はどちらも `open_from_world` から開く処理の 1 か所（`readme/opener.rs`）を通って OS の関連付けへ渡る。
+- シェルとバルーンの `readme`: `areka-ghost` の `catalog::identity` が読み、フォルダの直下の名前だけを受けて実在するときだけ `Identity.readme` に持つ。開く道は無い。
+- 既定名 `readme.txt` は `areka-session::readme::DEFAULT_README` と `areka-ghost::catalog::DEFAULT_README` の 2 か所に在る。
+- `readme.charset` は、どの読み手も読んでいない。台帳（`assets.toml`）の 3 行（ゴースト・シェル・バルーン）は `absent`・持ち主なし。
+- 今のシェルとバルーンのフォルダは、`GhostSeats` の `runtime().mount().shell.dir` と `seat_current(..).balloon.dir` で引ける（`crates/areka/src/update/desk.rs` の `here` が先例）。
+
+### 16.2 文字コードの道具
+
+- `encoding_rs` は `areka-parsers`・`areka-nar`・`areka-shiori-client`・`areka-update` が使っている。新しい依存は要らない。
+- `areka-parsers::charset::decode(bytes, DefaultEncoding)` は、中身の中の `charset,<名前>` の行を先読みしてから読み解く作りで、descript などの設定ファイル向け。説明書の文に当てると、本文の中に `charset,` で始まる行があれば誤るので、説明書には別の関数 `decode_readme` を足す。ラベルの引き方（`for_label` と、`output_encoding` が自分でないものを断る判定）はこの関数にそろえる。
+
+### 16.3 窓の土台
+
+- 上流の `ApplicationView::window(key, input)` の鍵は `impl Into<Key>` で、`Key` は `&str`・`String`・`u32`・`u64`・`usize` から作れる（`declaration.rs`）。呼び手が決める番号 `TextWindowId(u32)` をそのまま鍵にできる。
+- 上流の `TabView::tab_items` は `impl IntoViews` を受け、`Vec<View>` に `IntoViews` が在る。タブの数を記述で決められる。
+- 今の文章の窓は、取っ手の控え（`OPEN_HWND`）が 1 つで、メニューの最前面の処理（`thread_popups`・`is_reactor_window`）もこの 1 つだけを外している。2 つの窓を同時に開くには、控えを鍵ごとにし、メニューの処理が全部の控えを外す形にする。
+- `areka-session` は `areka-reactor` に依らない。台本の `\![open,readme]` を窓へつなぐ道は、本体の口の束 `BodySystems` に関数を 1 つ足す形にした（`menu_poll` などと同じ形）。
+
+### 16.4 決めたことの要点
+
+- 部品は 1 つで、記述を「タブの並び（写すボタンはタブごとの任意）」に広げる。鍵は呼び手が決める番号。
+- 読み込みと読み解きは、頼むたびに起こす名前つきのスレッド `areka-readme-load` で行い、主スレッドへ線で返す。大きさの上限は置かない。約 1MB の説明書で開くまでの時間と固まりを実機で測り、固まるときは段落ごとの `TextBlock` に分ける。
+- 「説明書」を選べるかはゴーストの説明書だけで決める（シェルとバルーンの説明書はタブを足すだけ）。
+- 名前の候補（`readme.txt` → `readme.md`）は `areka-parsers` の 1 か所に置き、ゴースト・シェル・バルーンが同じ関数を使う。md を先にする順は `readme-viewer` が替える。
+- WinUI3 で描けないとき（ランタイムが無い・古い・起動の失敗・途中で終わった・土台の机が無い）は OS の関連付けへ渡す。止める途中は記録だけ。ランタイムの案内は出さない。

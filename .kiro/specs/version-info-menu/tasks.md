@@ -167,6 +167,112 @@
   - _Dispatch: mechanical — 足す中身を設計が挙げる_
   - _Requirements: 7.2, 8.4_
 
+- [ ] 8. 説明書の窓
+- [ ] 8.1 文章の窓の記述をタブの並びにし、鍵を呼び手が決める番号にする（公開の口）
+  - `TextWindowId(pub u32)` と `TextTab { heading, text, copy: Option<CopyButton> }` を足し、`TextWindowDescription` を `{ title, tabs }` にして crate の根から見せる
+  - `Foundation::show_text_window(id, window)` と `Job::ShowTextWindow(TextWindowId, Box<..>)` にし、`run_job` の腕と `app::show_text_window` に鍵を通す（この段では鍵ごとの宣言はまだ作らず、`app.rs` は受けた鍵を記録に載せて今の 1 つの窓へ渡す）
+  - `version_info::description()` をタブ 2 つ（1 つ目に写すボタン）で組み、`info_frame` は `VERSION_INFO_WINDOW` で頼む。窓の番号の定数 2 つを `menu/mod.rs` に置く
+  - 兄弟テスト（`foundation_tests.rs`・`lib_tests.rs`・`version_info_tests.rs`）を新しい型で直し、鍵つきの送り方とタブの並びを固定する
+  - 完了の状態: `areka-reactor` と `areka` の兄弟テストが緑で、x64 と ARM64 の `cargo check` が通り、バージョン情報の窓の中身が変わっていない
+  - _Boundary: TextWindowApi, VersionInfo_
+  - _Dispatch: standard — 型の形は設計が決めるが、線・土台・呼び手の 3 か所を同時に直す_
+  - _Requirements: 9.2, 9.11, 9.19_
+
+- [ ] 8.2 文章の窓を鍵ごとに宣言し、取っ手を鍵ごとに控える（reactor のスレッド）
+  - `ReactorApp` を `texts: BTreeMap<TextWindowId, Rc<..>>` にし、`view` で全部の鍵を `u32` の鍵で宣言し、`update` で空の記述を断る・`replaces` のときだけ差し替える・`show_window(id.0)` を呼ぶ
+  - `TextWindow` の入力を `TextWindowInput { id, text }` にし、タブを `Vec<View>` で数だけ作り、写すボタンは `copy` が在るタブだけに出す。どのタブの中身も Esc の受け手と `is_tab_stop(true)` を持つ `Border` で包む
+  - 取っ手の控えを鍵ごとの表にし、`open_hwnd(id)`・`open_hwnds()` を見せる。`menu.rs` の `is_menu_window`・`counts_as_reactor_window`・`thread_popups` を取っ手の並びで判定する形にする
+  - 純粋な関数 `selected_after`・`showable` を足し、記録の行に `window` を足す
+  - 兄弟テストで、鍵ごとの控え（片方を消しても他方が残る）・`selected_after`・`showable`・2 つの取っ手をメニューの窓に数えないことを固定する
+  - 完了の状態: `areka-reactor` のテストが全部緑で、番人のテストが緑、x64 と ARM64 の `cargo check` と `clippy` が通る
+  - _Boundary: ReactorAppWindow, TextWindow, MenuTopmostFilter_
+  - _Depends: 8.1_
+  - _Dispatch: standard, effort high — 形は設計が決めるが、上流の宣言で 2 つの窓を同時に持つのは初めてで、控えの消し方を鍵ごとに守る細かさが要る_
+  - _Requirements: 9.2, 9.11, 9.12, 9.14, 9.17, 9.19_
+
+- [ ] 8.3 (P) 説明書の名前の候補と文字コードの読み解きを作る（areka-parsers）
+  - `package/readme_names.rs` に `README_NAMES`（`readme.txt`・`readme.md`）と `readme_candidates(key)` を置く
+  - `charset/readme.rs` に `decode_readme(bytes, charset) -> DecodedReadme` を置く。順は BOM → `readme.charset`（`for_label`・`replacement` と引けない名前は知らない名前）→ UTF-8 として正しければ UTF-8 → Shift_JIS。改行を `\n` にそろえ、記録は残さない
+  - 兄弟テストで、BOM（UTF-8・UTF-16LE）・宣言（`Shift_JIS`・`UTF-8`・`EUC-JP`）・宣言なしの UTF-8 と Shift_JIS・知らない名前・`replacement`・代わりの文字・改行のそろえ方・キーの有無の候補を固定する
+  - 完了の状態: `areka-parsers` の兄弟テストが緑で、依存の追加が無い
+  - _Boundary: ReadmeDecode, ReadmeNames_
+  - _Dispatch: mechanical — 関数の形と期待の値を設計が与え、1 つの crate に収まる_
+  - _Requirements: 9.5, 9.6, 9.7, 9.9, 9.19_
+
+- [ ] 8.4 シェル・バルーンの説明書の決め方とゴーストの在りかを候補の関数へ寄せる
+  - `areka-ghost` の `catalog` の `DEFAULT_README` を `readme_candidates` へ寄せ、`ReadmeFile`・`readme_file(top, descript)`・`readme_charset(descript)` を足す（素性の 7 項目は変えない）
+  - `areka-session` の `readme.rs` の `DEFAULT_README` を候補の関数へ寄せ、`ReadmeWiring` の在りかを「候補のうち最初に実在するもの」にする（`is_available`・`open_from_world` が同じ決め方を通る）。窓の側の読み口 `existing_path(world, seat)` を足す
+  - `body_systems.rs` に `open_readme: fn(&mut World, GhostSeatId, &str)` を足し、`NO_BODY` は `open_from_world`、`drain_readme_requests` の `Readme` の腕はこの口を呼ぶ。本体の `BODY_SYSTEMS` には、この段では `open_from_world` を包む関数を置く（8.6 で窓の道へ替える）
+  - 兄弟テストで、`readme_file`（キーあり・txt だけ・md だけ・両方は txt・直下でない名前・無い）・`readme_charset`・md への落とし先・`existing_path`・drain が本体の口を呼ぶこと・`NO_BODY` の道を固定し、既定名を固定している今のテスト（`readme_script_e2e_tests.rs`・`catalog_tests.rs`・`body_systems_tests.rs`）を直す
+  - 完了の状態: `areka-ghost`・`areka-session` のテストと `cargo test -p areka --bin areka body_systems` が緑で、`readme.txt` の在るゴーストの振る舞いが今と同じ
+  - _Boundary: CatalogReadme, SessionReadme_
+  - _Depends: 8.3_
+  - _Dispatch: standard — 決め方は設計が決めるが、2 つの crate の既定名の寄せと本体の口の配線が要る_
+  - _Requirements: 2.2, 9.4, 9.5, 9.6, 9.16, 9.19_
+
+- [ ] 8.5 読み込みのスレッドで説明書を読み、窓の記述を組む（areka）
+  - `menu/readme_load.rs` に、純粋な組み立て `describe(title, tabs)`（ゴースト・シェル・バルーンの順・在るものだけ・見出し「ゴースト」「シェル」「バルーン」・写すボタンなし・読めないタブの文）と、ファイルを読む `load(&sources)` を置く
+  - `load` はゴーストの在りかを読み `readme.charset` を `ghost/master/descript.txt` から取り、シェルとバルーンは `catalog::readme_file` で決めて読み、`decode_readme` で読み解く。読めない・代わりの文字・知らない名前・読み終わりの記録を設計の表のとおりに残す
+  - `spawn(sources, tx)` で名前つきのスレッド `areka-readme-load` を起こし、結果を送って `TickWaker` で起こす。送れないときは `debug!` だけ残す
+  - 兄弟テストで `describe` の並び・見出し・在るものだけ・読めないタブの文と、`target\` の下に作った検体での `load`（Shift_JIS・UTF-8・BOM・md だけ・知らない名前・読めないファイル）を固定する
+  - 完了の状態: `cargo test -p areka --bin areka readme_load` が緑で、検体の置き場が作業木の `target\` の下だけ
+  - _Boundary: ReadmeLoad_
+  - _Depends: 8.1, 8.3, 8.4_
+  - _Dispatch: standard — 組み立てと記録は設計が決めるが、スレッドと線と検体のテストを組む_
+  - _Requirements: 9.3, 9.5, 9.6, 9.7, 9.8, 9.9, 9.10, 9.17, 9.19_
+
+- [ ] 8.6 「説明書」と `\![open,readme]` を説明書の窓へつなぐ
+  - `menu/readme_window.rs` に `README_WINDOW`・`ReadmeStep`・`decide(state)`・`show_readme(world, seat, tag)`・取り出しの系 `drain_readme_loads` を置く。在りかの集め方は `update/desk.rs` の `here` と同じ読み口を使い、題は「{名前} の説明書」（空ならフォルダ名）
+  - 取り出しの系は、届いた記述ごとに土台の状態で `decide` をやり直し、窓・OS・記録だけに振り分ける。スレッドを起こせないときは `error!` を残して OS の道で開く
+  - `info_frame` の「説明書」の動作を `show_readme(world, ctx.seat, MENU_TAG)` にし、本体の `BODY_SYSTEMS.open_readme` を `show_readme` に替え、取り出しの系を `register_body_after_input` から登録する
+  - 兄弟テストで `decide` の全部の腕（起動中・使える→窓、ランタイムが無い・古い・起動の失敗・途中で終わった・机が無い→OS、止まった→記録だけ）・題（名前あり・空）・取り出しで状態を見直すことを固定し、`info_frame_tests.rs` の「説明書」の動作のテストを直す
+  - 完了の状態: `cargo test -p areka --bin areka menu::` と `body_systems` が緑で、土台の机が無いテストの道では今と同じく OS の関連付けへ渡る
+  - _Boundary: ReadmeWindow, InfoFrame_
+  - _Depends: 8.2, 8.4, 8.5_
+  - _Dispatch: standard — 分かれ道の形は設計が決めるが、メニュー・台本・取り出しの系の 3 つの道の配線が要る_
+  - _Requirements: 2.1, 9.1, 9.4, 9.12, 9.13, 9.15, 9.16, 9.17, 9.19_
+
+- [ ] 8.7 筋書き `readme` と実機の試験 2 本を足す
+  - 起こし方の綴り `readme:0,0` を読み、筋書きの種類に足す。筋書きは土台が「使える」になった後に `show_version_info` と `show_readme(最初の席, "trial:readme")` を呼び、1 秒後に `show_readme` をもう 1 回呼ぶ
+  - 試験 1: `reactor_text_window_opened` が `window=0` と `window=1` で出て `window=1` の `raised` が出た後、題「{名前} の説明書」の窓へ `WM_CLOSE` を送り、`window=1` の `closed` だけが出て、バージョン情報の窓と areka が残ることを確かめる
+  - 試験 2: 根を作業木の `target\` の下に作り、約 1MB の `readme.txt` を置いたゴーストで開き、`readme_window_loaded`（`elapsed_ms`）と `opened`（`open_ms`）を証拠に残し、その間もキャラクターの描画の記録が続くことを確かめる
+  - 兄弟テストで綴りの読み方と呼ぶ順を固定する。排他テストの机で `AREKA_REACTOR_REAL_RUN` を立てて走らせる
+  - 完了の状態: 2 本が実機で緑で、記録の行の証拠が残り、筋書き `info` の 2 本も緑のまま
+  - _Depends: 8.6_
+  - _Dispatch: standard — 今の筋書き `info` と実機の試験の型に乗るが、2 つの窓を見分ける手順と大きな検体を組む_
+  - _Requirements: 9.10, 9.11, 9.12, 9.14, 9.20_
+
+- [ ] 8.8 目で見る確かめと測りの記録を残す（机が要る）
+  - メニューの「情報」→「説明書」で開き、2 つの窓を並べて開ける・タブの切り替え・Shift_JIS と UTF-8 の説明書が化けない・md だけのゴーストで字のまま出る・Esc／Alt＋F4 で説明書の窓だけ閉じる・メニューを開いても 2 つの窓が最前面にならない・タスクバーと Alt＋Tab に 2 つとも出る、を確かめる
+  - 別のゴーストのメニューから選び直すと中身がそのゴーストの説明書に替わって前へ出ること、台本の `\![open,readme]` でも同じ窓が開くことを確かめる
+  - ランタイムが無いふりの起動（`RuntimeCheck::PretendAbsent`）で、「説明書」が関連付けのアプリで開き、案内が出ないことを確かめる
+  - バージョン情報の窓の 1 つ目のタブで、Tab キーが本文の包みに止まり、写すボタンが今どおり働くことを確かめる
+  - 約 1MB の説明書で開くまでの時間と、スクロールが止まらないかを測る。固まるときは、同じタスクの中で段落ごとの `TextBlock` に分けて縦に並べる形へ直す（大きさで断らない）
+  - 完了の状態: 結果を日付つきで `research.md` の測りの記録に書き、外れた項目が無い
+  - _Depends: 8.7_
+  - _Dispatch: standard — 確かめる項目は設計が挙げるが、実機の画面の操作で測る_
+  - _Requirements: 9.2, 9.3, 9.10, 9.11, 9.12, 9.14, 9.15, 9.16, 9.20_
+
+- [ ] 8.9 (P) 利用者向けの説明書と網羅台帳を直す
+  - `dist/README.txt` の 194 行目の「説明書」の行と 103 行目の「メニューの「説明書」で開いたファイルは…」の文を、設計の「説明書・台帳・steering」の節のとおりに直す。2026-12-24 より前に着地させ、間に合わないときは行を書かずに中身を `user-manual-book` の brief へ渡す
+  - `assets.toml` の `readme.charset` の 3 行（ゴースト・シェル・バルーン）を `implemented`・持ち主 `version-info-menu` へ書き換え、シェル・バルーン・ゴーストの `readme` の行と `sakura-script.toml` の `\![open,readme]` の行の文を説明書の窓に合わせて直す
+  - 報告は `cargo run -p ukadoc-survey -- report`・`report-summary` で作り直し、`check` を通す（手で直さない）
+  - 完了の状態: 道具の `check` が通り、生成した報告に新しい状態が出て、同じウェーブのほかの spec の行に差分が無い
+  - _Boundary: Docs_
+  - _Depends: 8.6_
+  - _Dispatch: mechanical — 直す行と中身を設計が与える_
+  - _Requirements: 9.18_
+
+- [ ] 8.10 (P) steering と試験の文書を説明書の窓に合わせる
+  - `tech.md`: 文章の窓は鍵ごとに 1 つで同時に複数を開けること、筋書きの並びに `readme` と中身の 1 文を足す
+  - `structure.md`: `areka-reactor` の文章の窓の文を「記述が渡すタブの並び（写すボタンはタブごとの任意）・鍵ごとに窓は 1 つ」に直し、`menu/` のモジュールの一覧に `readme_window`・`readme_load` を足す
+  - `doc/testing.md`: 土台の実機の試験の節に筋書き `readme` の 1 行を足す
+  - 完了の状態: 3 つの文書が 8.2 の鍵ごとの窓と 8.7 の筋書きと同じ決まりを書いている
+  - _Boundary: Docs_
+  - _Depends: 8.7_
+  - _Dispatch: mechanical — 足す中身を設計が挙げる_
+  - _Requirements: 9.11, 9.20_
+
 ## Implementation Notes
 - `cargo clippy -p <crate> --all-targets` は `--no-deps` なしだと、前からある `crates/wintf-winmsg-executor/src/bindings.rs` の dead_code（`WM_CREATE`・`WM_DESTROY`）で落ちる。この spec の範囲外で、完了の棚卸で扱う。
 - 1.1 の `run_job` の仮の腕は `reactor_text_window_failed`（`step = "unwired"`）を残すだけ。1.4 で置き換える。

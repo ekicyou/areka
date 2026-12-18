@@ -15,7 +15,7 @@
 
 ### Non-Goals
 - 設定の窓・窓との値の受け渡し（`reactor-settings-window`）。文章の窓は値を返さず、`Notice` に腕を足さない。
-- Markdown の整形・ゴーストの説明書を窓で読むこと（`readme-viewer`）。
+- 説明書の Markdown の整形・画像・リンク・拡大率・md を先にすること（`readme-viewer`）。説明書を字のまま読む窓は、この spec の「説明書の窓」の章で作る。
 - 窓の大きさ・位置の記憶、窓のアイコンの指定（上流と OS の既定のまま）。開いたときの大きさだけは決める（下の TextWindow・開発者の裁定 2026-12-18）。
 - OS の版・Windows App Runtime の版・ゴーストの情報・組み立ての日時とコミットを窓に出すこと。
 - 配布の zip・`tools/` の変更。
@@ -37,7 +37,7 @@
 ### Out of Boundary
 - メニューのほかの整理（置き場・位置初期化のサブメニュー化）。
 - 窓の在否・閉じたことの呼び手への知らせ（`Notice` の腕）。要る spec が足す。
-- 窓の種類を複数持つための鍵の仕組み。文章の窓の鍵は 1 つの定数で、窓は reactor 全体で 1 つ。
+- 文章の窓の鍵の意味。鍵は呼び手が決める番号（`TextWindowId`）で、土台は番号ごとに窓を高々 1 つ持つことだけを知る（「説明書の窓」の章）。
 - 上流の中の失敗の扱い（窓を作る・前へ出す・閉じる失敗は上流の `drain` の中の panic）。上流に頼る所として扱い、areka の側で繕わない。
 - 生成物 `THIRD-PARTY-NOTICES.md` の作り方の変更（根のファイルは zip のファイルの上位集合で、要件 4.5 はそのまま満たす）。
 
@@ -49,7 +49,7 @@
 - 新しい外部クレートは足さない。`Cargo.toml`・`Cargo.lock`・`windows-reactor` の機能の指定は変えない。
 
 ### Revalidation Triggers
-- `TextWindowDescription`・`CopyButton` の形、`Foundation::show_text_window` の振る舞い（1 つだけ・開いていれば前へ出す・結果を返さない）を変えたとき → `reactor-settings-window`・`readme-viewer` が確かめ直す。
+- `TextWindowDescription`・`TextTab`・`CopyButton`・`TextWindowId` の形、`Foundation::show_text_window` の振る舞い（鍵ごとに 1 つ・開いていれば前へ出す・結果を返さない）を変えたとき → `reactor-settings-window`・`readme-viewer` が確かめ直す。
 - 上流を綴れる場所（`app.rs` と区画 `reactor_thread/window/`）を変えたとき → 番人のテスト・`tech.md`・`structure.md` を一緒に直す。区画の下に窓の部品のファイルを足すだけなら、どれも直さない。
 - `windows-reactor` の版を上げたとき → `tech.md` の「上流に頼る所」に足した項（宣言した窓の開閉の失敗が panic・アイコンが在るあいだは窓を全部閉じても終わらない・`window_frame` の題の帯・`WindowTheme::System` の色の追い方・`run_window` が開いた窓の取っ手を渡す）を新しい版のソースで読み直す。
 - `Frame` の並び・`group_of` を変えたとき → メニューの並びのテストと `dist/README.txt` の 172 行目。
@@ -703,3 +703,302 @@ pub(in crate::reactor_thread) fn open_hwnd() -> Option<HWND>;
 - 網羅台帳の 3 行を書き換えた後、`cargo run -p ukadoc-survey -- report`・`report-summary`・`check` を通す。
 - `areka-reactor.txt` を直した後、`cargo run -p tool-bindings` で束縛を作り直し、`cargo run -p tool-bindings -- --check` と x64／arm64 の `cargo check` を通す。
 - `tech.md` の「上流に頼る所」に足す項: 宣言した窓を作る・前へ出す・閉じる・取っ手を取る失敗は上流の `drain` の中の panic でプロセスが止まる／通知領域のアイコンを宣言しているあいだは窓を全部閉じても上流は終わらない／`show_window` は宣言の後に処理される／`window_frame` は題を 1 度だけ宣言する／`WindowTheme::System` の下地は上流が `ThemeResource` で当てる／`run_window` は開いている窓の取っ手を渡す。
+
+## 説明書の窓（Requirement 9）
+
+開発者が承認した追加の範囲（2026-12-18）。ゴースト・シェル・バルーンの説明書を、バージョン情報の窓と同じ部品で字のまま出す。文章の窓の部品は 1 つのまま、記述を「タブの並び」に広げ、鍵を呼び手が決める番号にして 2 つの窓を同時に開けるようにする。この章の形は、上の TextWindowApi・ReactorAppWindow・TextWindow・MenuTopmostFilter の契約のうち、記述の型・鍵・取っ手の控えの部分を置き換える。ほかの部分（上流の作法・焦点・Esc・大きさ・記録の形・前面の控え）はそのまま使う。
+
+### 決めたこと
+
+1. **部品は 1 つで、記述をタブの並びにする**: `TextWindowDescription { title, tabs: Vec<TextTab> }`、`TextTab { heading, text, copy: Option<CopyButton> }`。バージョン情報は 2 つのタブ（1 つ目に写すボタン）、説明書は 1〜3 のタブ（写すボタンなし）。説明書だけの部品は作らない（2 つの部品は焦点・Esc・大きさの直しを 2 か所で持つことになる）。
+2. **鍵は呼び手が決める番号**: `TextWindowId(pub u32)`（通知領域の `IconId` と同じ形）。土台は番号の意味を知らず、番号ごとに窓を高々 1 つ持つ。areka は `menu/` に `VERSION_INFO_WINDOW = TextWindowId(0)`・`README_WINDOW = TextWindowId(1)` を置く。土台に「バージョン情報」「説明書」の名前の列挙を置く形は採らない（土台は描くことだけを持つ・structure.md）。
+3. **読むのは areka の主スレッドでも reactor のスレッドでもない、頼むたびの短いスレッド**: 主スレッドは選んだ時点でファイルの在りかだけを集め、名前つきのスレッド `areka-readme-load` を 1 本起こして読み込みと読み解きを任せる。スレッドは結果を線で主スレッドへ返し、`TickWaker` で起こす。主スレッドは取り出しの系で受け取り、土台へ窓を頼む。窓は読み終わってから開く（「読んでいます」の窓を先に出して後で中身を差し替える形は採らない。差し替えの道がもう 1 本要り、数百 KB までは読み込みが数ミリ秒で済む）。ファイルの大きさの上限は置かない（要件 9.10・「上限で断らず UI スレッドの外へ出す」）。
+4. **「説明書」を選べるかはゴーストの説明書だけで決める**: 今の `readme::is_available` のまま（`readme.md` への落とし先を足すだけ）。シェルとバルーンの説明書はタブを足すだけにする。3 つのどれかが在れば選べる形は採らない（メニューを開くたびに主スレッドでシェルとバルーンの descript を読むことになり、台本の `\![open,readme]` の「ゴーストの説明書が無ければ記録だけ」とも食い違う）。
+5. **名前の決め方を 1 か所にする**: `areka-parsers` の `package` に `README_NAMES: [&str; 2] = ["readme.txt", "readme.md"]` と、キーの有無から候補を返す関数を置き、`areka-session`（ゴースト）と `areka-ghost` の `catalog`（シェル・バルーン）が同じ関数を使う。今の 2 か所の `DEFAULT_README` はこの関数へ寄せる。`readme.md` への落とし先は OS の関連付けへ渡す道にも効く（`readme.md` だけのゴーストは、今は「説明書」が灰色で開けない。関連付けが無いパソコンでは今と同じ `error!` が残る）。
+6. **文字コードは説明書専用の関数で読む**: `areka-parsers` の `charset` に `decode_readme(bytes, charset: Option<&str>) -> DecodedReadme` を足す。順は「BOM → `readme.charset` → UTF-8 として正しければ UTF-8 → Shift_JIS」。今の `charset::decode` は使わない（中身の中の `charset,` の行を先読みする作りで、説明書の文に当てると誤る）。`readme.charset` の値は `encoding_rs::Encoding::for_label` で引き、引けない値と `replacement` は知らない名前として扱う（要件 9.7）。読み解いた文の `\r\n` と単独の `\r` は `\n` にそろえる（バージョン情報の本文と同じく CR を含まない形にする）。
+7. **ゴーストの説明書のファイルは、メニューが見ているファイルと同じにする**: ゴーストのタブは `ReadmeWiring` の在りか（`readme.md` への落とし先を足したもの）を使い、OS へ渡す道と同じファイルを読む（要件 2.1 と 9.15 で同じファイル）。`readme.charset` だけは、読み込みのスレッドが `ghost/master/descript.txt` から読む。`MountModel` に欄を足す形は採らない（`runtime_boot`・`reload` まで触ることになり、使うのは窓だけ）。シェルとバルーンは `catalog` の今の決め方（フォルダの直下の名前だけを受ける）に `readme.md` への落とし先を足した関数で決め、同じ descript から `readme.charset` を読む。
+8. **開いている間に選び直したら読み直して差し替える**: 読み直した記述が前と同じなら差し替えず前へ出すだけ（今の `replaces`）。違えば差し替えて前へ出す（別のゴーストのメニューから選んだとき・ファイルが変わったとき）。選んでいたタブは、新しい記述のタブの数の内なら残し、外なら最初のタブにする。
+9. **台本の道は本体の口の束で渡す**: `areka-session` は `areka-reactor` に依らないので、`BodySystems` に `open_readme: fn(&mut World, GhostSeatId, &str)` を足し、`drain_readme_requests` の `ReadmeRequest::Readme` の腕がこれを呼ぶ。本体の束が無いとき（`NO_BODY`）は今の `open_from_world` を呼ぶ。`areka-session` に `areka-reactor` の依存を足す形は採らない。
+10. **WinUI3 で描けないときの分かれ道**: `Starting`・`Usable` は窓、`RuntimeMissing`・`RuntimeTooOld`・`StartFailed`・`EndedWhileRunning`・土台の机が無いは OS の関連付け（今の `open_from_world`）、`Stopped` は記録だけ（終わる途中にアプリを開かない）。ランタイムの案内は出さない（バージョン情報と違い、OS の関連付けで今どおり読めるため）。
+11. **読めなかったタブは消さずに文を出す**: 文は「{ファイル名} を読めませんでした。理由は areka の記録にあります。」。読み解きで代わりの文字が出たときは文を足さず、`warn!` だけを残す。
+12. **題とタブの見出し**: 題は「{ゴーストの名前} の説明書」（名前は `seat_ghost_name`・空ならゴーストのフォルダ名）。見出しは「ゴースト」「シェル」「バルーン」の固定の語。シェルやバルーンの名前を見出しにする形は採らない（名前が長いとタブの幅が揃わず、SSP も種類の語を出す）。
+13. **タブの中身の作りをそろえる**: どのタブも `ScrollViewer` → Esc の受け手と `is_tab_stop(true)` を持つ `Border` → 縦の `StackPanel`（写すボタンの行は `copy` が在るときだけ・選べる `TextBlock`）。バージョン情報の 1 つ目のタブも、Tab キーで本文の包みに止まるようになる（実機の確かめで見る）。
+
+### 境界の変更
+
+- **This Spec Owns に足す**: 説明書の窓の記述の組み立て・読み込みのスレッド・窓か OS かの分かれ道（`crates/areka/src/menu/readme_window.rs`・`readme_load.rs`）、`TextWindowId`・`TextTab` と鍵ごとの宣言、`decode_readme`、説明書の名前の候補の関数、`BodySystems.open_readme`。
+- **Allowed Dependencies に足す**: `crates/areka` → `areka-parsers`（`decode_readme`・名前の候補）・`areka-ghost`（`catalog` の説明書の決め方）・`areka-session`（`ReadmeWiring` の在りかの読み口・`seat_current`・`GhostSeats`）。新しい外部クレートは足さない（`encoding_rs` は `areka-parsers` に在る）。
+- **Out of Boundary のまま**: Markdown・画像・リンク・拡大率・md を先にすること・利用条件・引数つきの `\![open,readme,…]`・説明書の窓の大きさと位置の記憶。
+
+### File Structure Plan（説明書の窓）
+
+```
+crates/areka-reactor/src/
+├── api.rs                         # TextWindowId・TextTab を足し、TextWindowDescription を { title, tabs } に
+├── lib.rs                         # 2 つの型を pub use に足す
+├── bridge.rs                      # Job::ShowTextWindow(TextWindowId, Box<TextWindowDescription>)
+├── foundation.rs                  # show_text_window(id, window)
+├── foundation_tests.rs            # 鍵つきの送り方
+├── lib_tests.rs                   # 新しい型の Send・所有の検査
+└── reactor_thread/
+    ├── mod.rs                     # run_job の腕に鍵を通す
+    ├── app.rs                     # ReactorApp { texts: BTreeMap<TextWindowId, Rc<..>> }・鍵ごとの宣言と show_window
+    ├── window/text.rs             # 入力に鍵・N 個のタブ・写すボタンはタブごとの Option・取っ手の控えを鍵ごとに
+    ├── window/text_tests.rs       # 鍵ごとの控え・タブの番号の残し方・空の記述
+    ├── window/mod.rs              # 再公開の名前の直し
+    ├── menu.rs                    # 文章の窓の取っ手を全部の鍵で外す
+    └── menu_tests.rs              # 2 つの窓の取っ手で外す
+
+crates/areka-parsers/src/
+├── charset/readme.rs              # 新規: decode_readme（純粋）
+├── charset/readme_tests.rs        # 新規
+├── charset/mod.rs                 # pub use を足す
+└── package/readme_names.rs        # 新規: README_NAMES と候補の関数（純粋）＋兄弟テスト readme_names_tests.rs
+
+crates/areka-ghost/src/catalog.rs  # DEFAULT_README を候補の関数へ寄せ、説明書のファイルと readme.charset を返す関数を足す（兄弟テスト）
+crates/areka-session/src/
+├── readme.rs                      # DEFAULT_README を候補の関数へ寄せる・在りかに readme.md への落とし先・在りかの読み口・drain が本体の口を呼ぶ
+├── readme_tests.rs                # 落とし先・読み口・drain の振り分け
+└── body_systems.rs                # open_readme を足す・NO_BODY は open_from_world
+
+crates/areka/src/
+├── main.rs                        # BODY_SYSTEMS に open_readme・取り出しの系の登録
+├── menu/mod.rs                    # mod readme_window; mod readme_load; 窓の番号の定数
+├── menu/info_frame.rs             # 「説明書」の動作を readme_window::show_readme に・バージョン情報は VERSION_INFO_WINDOW で頼む
+├── menu/version_info.rs           # 記述をタブの並びで組む
+├── menu/version_info_tests.rs     # タブの並びで固定し直す
+├── menu/readme_window.rs          # 新規: 分かれ道・在りかを集める・題とタブの組み立て・結果の取り出し
+├── menu/readme_window_tests.rs    # 新規
+├── menu/readme_load.rs            # 新規: 読み込みのスレッドの中身（読む・読み解く・タブの文）
+├── menu/readme_load_tests.rs      # 新規（検体は target\ の下に作る）
+├── reactor/env.rs・trial.rs       # 筋書き readme（兄弟テストも）
+└── tests/reactor_real_run.rs      # 筋書き readme の実機の試験 2 本
+```
+
+触るテスト（型の置き換えだけ）: `areka-reactor` の `foundation_tests.rs`・`lib_tests.rs`・`menu_tests.rs`・`text_tests.rs`、`crates/areka` の `info_frame_tests.rs`・`version_info_tests.rs`・`session_tests/body_systems_tests.rs`、`areka-session` の `readme_tests.rs`・`readme_script_e2e_tests.rs`・`ghost_seats_pair_readme_test_support.rs`、`areka-ghost` の `catalog_tests.rs`。
+
+### Components and Interfaces（説明書の窓）
+
+| Component | Domain/Layer | Intent | Req Coverage | Key Dependencies | Contracts |
+|-----------|--------------|--------|--------------|------------------|-----------|
+| TextWindowApi（広げる） | `areka-reactor` `api.rs`・`foundation.rs`・`bridge.rs` | 鍵とタブの並びで文章の窓を頼む | 9.2, 9.11 | reactor のスレッド (P0) | Service |
+| ReactorAppWindow（広げる） | `areka-reactor` `app.rs` | 鍵ごとに記述を持ち、宣言と `show_window` | 9.11, 9.12, 9.14 | 上流の `Application` (P0) | State |
+| TextWindow（広げる） | `areka-reactor` `window/text.rs` | N 個のタブ・タブごとの写すボタン・鍵ごとの取っ手の控え | 9.2, 9.3, 9.12, 9.14 | 上流の `Component` (P0) | State |
+| MenuTopmostFilter（広げる） | `areka-reactor` `menu.rs` | 開いている文章の窓を全部外す | 9.14 | TextWindow の読み口 (P0) | — |
+| ReadmeDecode | `areka-parsers` `charset/readme.rs` | 説明書のバイト列を読み解く | 9.6, 9.7, 9.9 | `encoding_rs` (P0) | Service |
+| ReadmeNames | `areka-parsers` `package/readme_names.rs` | 説明書のファイルの名前の候補 | 9.5 | — | Service |
+| CatalogReadme | `areka-ghost` `catalog.rs` | シェル・バルーンの説明書のファイルと `readme.charset` | 9.4, 9.5, 9.6 | ReadmeNames (P0) | Service |
+| SessionReadme | `areka-session` `readme.rs`・`body_systems.rs` | ゴーストの説明書の在りか・台本の道を本体へ | 2.2, 9.5, 9.16 | ReadmeNames (P0) | Service |
+| ReadmeWindow | areka `menu/readme_window.rs` | 分かれ道・在りかを集める・結果を受けて窓を頼む | 9.1, 9.3, 9.4, 9.12, 9.13, 9.15〜9.17 | ReactorDesk (P0)・ReadmeLoad (P0)・SessionReadme (P0) | Service |
+| ReadmeLoad | areka `menu/readme_load.rs` | スレッドの中で読み、タブの文を作る | 9.6〜9.10 | ReadmeDecode (P0)・CatalogReadme (P0) | Batch |
+| RealRunReadme | areka `reactor/{env,trial}.rs`・`tests/reactor_real_run.rs` | 2 つの窓を開いて閉鎖要求を送る | 9.20 | ReadmeWindow (P0) | Batch |
+
+#### TextWindowApi（広げる）
+
+```rust
+/// 文章の窓の鍵（呼び手が決める・窓は鍵ごとに高々 1 つ）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TextWindowId(pub u32);
+
+/// 文章の窓の記述。土台は文字列の意味を知らない。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextWindowDescription {
+    /// 窓の題。
+    pub title: String,
+    /// 左から並ぶタブ。開いたときは最初のタブを選ぶ。空なら窓を開かない。
+    pub tabs: Vec<TextTab>,
+}
+
+/// タブ 1 つ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextTab {
+    pub heading: String,
+    /// スクロールして読む・選んで写せる文章。
+    pub text: String,
+    /// 文章の上に出す写すボタン。
+    pub copy: Option<CopyButton>,
+}
+
+impl Foundation {
+    /// 鍵の文章の窓を開く。開いていれば中身を記述に合わせ、最小化から戻して前へ出す。
+    pub fn show_text_window(&mut self, id: TextWindowId, window: TextWindowDescription);
+}
+```
+- `CopyButton` は変えない。線は `Job::ShowTextWindow(TextWindowId, Box<TextWindowDescription>)`。`send_if_open` の道は変えない。
+- `version_info::description()` は `tabs` を 2 つ（「バージョン情報」＝上の部分と写すボタン、「第三者のライセンス」＝全文）で組む。窓の見た目は今と同じ。
+
+#### ReactorAppWindow（広げる）
+
+- `ReactorApp { texts: BTreeMap<TextWindowId, Rc<TextWindowDescription>> }`。`Message::ShowTextWindow(TextWindowId, Box<..>)`。
+- `update`: 記述の `tabs` が空なら `warn!(event = "reactor_text_window_failed", step = "empty", window)` を残して何もしない（純粋な関数 `window::text::showable(&desc)` で決める）。空でなければ、`show_log(open_hwnd(id).is_some())` で記録し、`replaces` が真のときだけ差し替え、`context.show_window(id.0)`。
+- `view`: `texts` の全部を `.window::<TextWindow>(id.0, TextWindowInput { id, text: Rc::clone(..) })` で宣言する。上流の鍵は `u32` から作れる（`Key: From<u32>`）。通知領域のアイコンの鍵 `"areka"` とは別の表。
+- 記録の項目に `window`（鍵の番号）を足す: `reactor_text_window_{requested,opened,raised,closed,failed,copied,copy_failed}`。実機の試験は event の名前と `window` の値で読む。
+
+#### TextWindow（広げる）
+
+- 入力は `TextWindowInput { id: TextWindowId, text: Rc<TextWindowDescription> }`（`Clone`・`PartialEq`）。
+- 取っ手の控えは thread_local の `RefCell<BTreeMap<TextWindowId, HWND>>`。読み口は `open_hwnd(id) -> Option<HWND>` と、メニューの処理が使う `open_hwnds() -> Vec<HWND>`。消すのは自分が控えた取っ手と同じときだけ（今の `clears` を鍵ごとに当てる）。
+- 状態の `selected` は、入力が替わったとき `selected_after(selected, tabs.len())` で直す（数の内なら残す・外なら `Some(0)`）。純粋な関数で `text_tests.rs` に固定する。
+- `view` はタブを `tabs` の数だけ作り、`Vec<View>` で `TabView::tab_items` に渡す（上流の `tab_items` は `impl IntoViews` を受け、`Vec<View>` に `IntoViews` が在る・`declaration.rs`）。
+- `copy` が `Some` のタブだけに写すボタンの行を出す。写した結果の状態はタブごとに持たない（写すボタンを持つのは 1 つのタブだけという前提を `text_tests.rs` で記述の組み立ての側に固定する）。
+- `body_bytes` の記録は全部のタブの文の長さの和にする。
+
+#### MenuTopmostFilter（広げる）
+
+- `is_menu_window(hwnd, host, texts: &[HWND])`・`counts_as_reactor_window(on_reactor_thread, hwnd, texts: &[HWND])` にし、`open_hwnds()` を渡す。2 つの窓が開いていても、どちらもメニューの窓に数えず、前面の控えの相手にする（要件 5.10・9.14）。
+
+#### ReadmeDecode
+
+```rust
+pub struct DecodedReadme {
+    /// 改行を \n にそろえた文。
+    pub text: String,
+    /// 使った文字コードの名前（記録用）。
+    pub encoding: &'static str,
+    /// 読めないバイトの並びを代わりの文字にしたか。
+    pub had_errors: bool,
+    /// readme.charset の値が知らない名前だったか。
+    pub unknown_label: bool,
+}
+
+/// BOM → charset → UTF-8 として正しければ UTF-8 → Shift_JIS。
+pub fn decode_readme(bytes: &[u8], charset: Option<&str>) -> DecodedReadme;
+```
+- 記録は呼び手（ReadmeLoad）が残す。この関数は記録を残さない純粋な関数にし、兄弟テストで BOM（UTF-8・UTF-16LE）・宣言（`Shift_JIS`・`UTF-8`・`EUC-JP`）・宣言なしの UTF-8・宣言なしの Shift_JIS・知らない名前・`replacement`・代わりの文字・改行のそろえ方を固定する。
+
+#### ReadmeNames・CatalogReadme・SessionReadme
+
+```rust
+// areka-parsers::package
+pub const README_NAMES: [&str; 2] = ["readme.txt", "readme.md"];
+/// キーが在ればキーだけ、無ければ README_NAMES の順。
+pub fn readme_candidates(key: Option<&str>) -> Vec<&str>;
+
+// areka-ghost::catalog
+pub struct ReadmeFile { pub path: PathBuf, pub charset: Option<String> }
+/// top 直下の説明書のファイル（実在するもの）と、descript の readme.charset。
+pub fn readme_file(top: &Path, descript: &Path) -> Option<ReadmeFile>;
+/// descript の readme.charset。
+pub fn readme_charset(descript: &Path) -> Option<String>;
+```
+- `catalog::identity` の `readme` も `readme_candidates` を通す（素性の 7 項目は変えない・`readme.md` だけのシェルとバルーンも素性に載る）。
+- `areka-session::readme`: `resolve_path` が候補の列を持つ形にし、`ReadmeWiring` の在りかを「候補のうち最初に実在するもの」で決める（`is_available`・`open_from_world` は同じ決め方を通る）。窓の側の読み口 `existing_path(world, seat) -> Option<PathBuf>` を足す。`DEFAULT_README` は消す。
+- `body_systems.rs`: `open_readme: fn(&mut World, GhostSeatId, &str)` を足す。`NO_BODY` は `readme::open_from_world`。`drain_readme_requests` の `ReadmeRequest::Readme` の腕は `BodySystems::of(world).open_readme` を呼ぶ。
+
+#### ReadmeWindow
+
+```rust
+pub(crate) const README_WINDOW: TextWindowId = TextWindowId(1);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ReadmeStep {
+    /// 読み込みのスレッドへ頼み、読み終わったら窓を開く（Starting・Usable）。
+    Window,
+    /// 今の OS の関連付けで開く（ランタイムが無い・古い・起動の失敗・途中で終わった・机が無い）。
+    Os,
+    /// 記録だけ（Stopped）。
+    Skip,
+}
+pub(crate) fn decide(state: Option<&FoundationState>) -> ReadmeStep;
+
+/// メニューの「説明書」と台本の `\![open,readme]` の本体（本体の口の束の open_readme）。
+pub(crate) fn show_readme(world: &mut World, seat: GhostSeatId, tag: &str);
+```
+- `show_readme`: `readme_window_requested`（`seat`・`tag`・`state`）を残し、`decide` で振り分ける。`Window` のとき、ゴーストの説明書の在りか（`existing_path`）が無ければ今の `readme_open_skipped_missing` と同じ `warn!` を残して戻る。在れば `ReadmeSources { title, ghost: PathBuf, ghost_descript, shell_dir: Option<PathBuf>, balloon_dir: Option<PathBuf> }` を集め（`GhostSeats` の `ghost_dir`・`runtime().mount().shell.dir`・`seat_current(..).balloon.dir`。集め方は `update/desk.rs` の `here` と同じ）、`readme_load::spawn(sources, tx)` を呼ぶ。スレッドを起こせなければ `error!(event = "readme_window_failed", step = "spawn")` を残し、`Os` と同じ道で開く。
+- 取り出しの系 `drain_readme_loads`（Input の段・`register_body_after_input` から登録）: 届いた記述ごとに、その時点の土台の状態で `decide` をやり直し、`Window` なら `show_text_window(README_WINDOW, description)`、`Os` なら記述を捨てて `open_from_world`、`Skip` なら記録だけ。
+- 受け口（`Receiver`）は本体の資源に 1 つ置き、送り口を読み込みのスレッドへ写して渡す。
+
+#### ReadmeLoad
+
+- `spawn(sources, tx) -> std::io::Result<()>`: `std::thread::Builder::new().name("areka-readme-load")` で起こす。中身は `load(&sources) -> TextWindowDescription` を呼んで `tx.send` し、`TickWaker::new().wake()`。送れない（受け口が閉じた・areka の終わり）ときは `debug!` だけ残す。
+- `load` はファイルを読む関数で、純粋な組み立て `describe(title, tabs: Vec<(Kind, LoadedFile)>) -> TextWindowDescription` と分ける。`LoadedFile` は `Read(DecodedReadme)` か `Unreadable { file_name, error }`。
+- 順: ゴースト（`sources.ghost` を読む・`readme.charset` は `catalog::readme_charset(ghost_descript)`）→ シェル（`catalog::readme_file(shell_dir, shell_dir/descript.txt)`）→ バルーン（`catalog::readme_file(balloon_dir, balloon_dir/descript.txt)`）。無いものはタブにしない。
+- 記録: 読めない＝`error!(event = "readme_window_unreadable", kind, path, error)`・代わりの文字＝`warn!(event = "readme_window_decode_lossy", kind, path, encoding)`・知らない名前＝`warn!(event = "readme_window_charset_unknown", kind, descript, label)`・読み終わり＝`debug!(event = "readme_window_loaded", tabs, bytes, elapsed_ms)`。
+- 読めなかったタブの文は `describe` が決める（決めたこと 11）。
+
+### System Flows（説明書の窓）
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant RW as readme_window
+    participant L as readme-load thread
+    participant D as drain_readme_loads
+    participant F as Foundation
+    participant A as ReactorApp
+    User->>RW: choose readme or script open readme
+    RW->>RW: decide state
+    alt Window
+        RW->>L: spawn with sources
+        L->>L: read and decode ghost shell balloon
+        L->>D: send description and wake
+        D->>D: decide state again
+        D->>F: show_text_window README_WINDOW
+        F->>A: Job ShowTextWindow
+        A->>A: replace if changed then show_window
+    else Os
+        RW->>RW: open_from_world
+    else Skip
+        RW->>RW: log only
+    end
+```
+
+### Requirements Traceability（説明書の窓）
+
+| Requirement | Summary | Components | Interfaces |
+|-------------|---------|------------|------------|
+| 2.1, 2.2 | 「説明書」は窓で開く・選べるかはゴーストの説明書で決める | InfoFrame, SessionReadme, ReadmeWindow | `show_readme`・`is_available` |
+| 9.1 | 描ける状態・起動中は窓 | ReadmeWindow | `decide` → `Window` |
+| 9.2 | 同じ見た目・写すボタンなし | TextWindow | `TextTab.copy = None` |
+| 9.3 | ゴースト・シェル・バルーンの順・在るものだけ | ReadmeLoad | `describe` |
+| 9.4 | 今のシェル・今のバルーン | ReadmeWindow | `ReadmeSources` |
+| 9.5 | 名前の決め方・md は字のまま | ReadmeNames, CatalogReadme, SessionReadme | `readme_candidates` |
+| 9.6, 9.7, 9.9 | 文字コードの決め方 | ReadmeDecode, ReadmeLoad | `decode_readme` |
+| 9.8 | 読めないタブは文と記録 | ReadmeLoad | `LoadedFile::Unreadable` |
+| 9.10 | 別のスレッドで読む・大きさで断らない | ReadmeLoad | `spawn` |
+| 9.11 | 別の窓・同時に開ける | TextWindowApi, ReactorAppWindow | `TextWindowId` |
+| 9.12 | 選び直しは読み直して差し替え・前へ | ReactorAppWindow, TextWindow | `replaces`・`selected_after` |
+| 9.13 | 題 | ReadmeWindow | `title` |
+| 9.14 | 5.3〜5.10 を同じに | TextWindow, MenuTopmostFilter | 鍵ごとの控え・`open_hwnds` |
+| 9.15 | 描けないときは OS | ReadmeWindow | `decide` → `Os`・`Skip` |
+| 9.16 | `\![open,readme]` も同じ | SessionReadme, ReadmeWindow | `BodySystems.open_readme` |
+| 9.17 | 記録 | ReadmeWindow, ReadmeLoad, TextWindow | 下の記録の表 |
+| 9.18 | 説明書と台帳 | Docs | `dist/README.txt`・`assets.toml`・`sakura-script.toml` |
+| 9.19 | 決定論のテスト | 各テスト | 下の Testing |
+| 9.20 | 実機の記録 | RealRunReadme | 筋書き `readme` |
+
+### 記録（説明書の窓）
+
+| event | レベル | 項目 | 要件 |
+|---|---|---|---|
+| `readme_window_requested` | info | `seat`・`tag`・`state` | 9.17 |
+| `readme_window_os_fallback` | info | `seat`・`state`（OS の関連付けへ回した） | 9.15, 9.17 |
+| `readme_window_skipped` | debug | `seat`（止める途中） | 9.15 |
+| `readme_window_failed` | error | `step`（`spawn`） | 9.17 |
+| `readme_window_loaded` | debug | `tabs`・`bytes`・`elapsed_ms` | 9.10 |
+| `readme_window_unreadable` | error | `kind`・`path`・`error` | 9.8 |
+| `readme_window_decode_lossy` | warn | `kind`・`path`・`encoding` | 9.9 |
+| `readme_window_charset_unknown` | warn | `kind`・`descript`・`label` | 9.7 |
+| `reactor_text_window_*` | 上の表のまま | `window` を足す | 9.17 |
+
+### Testing（説明書の窓）
+
+- `areka-parsers`: `charset/readme_tests.rs`（ReadmeDecode の全部の場合）・`package/readme_names_tests.rs`（キーあり・キーなしの候補）。
+- `areka-ghost`: `catalog_tests.rs` に `readme_file`（キーあり・txt だけ・md だけ・両方〔txt〕・直下でない名前・無い）と `readme_charset`。
+- `areka-session`: `readme_tests.rs` に md への落とし先（`is_available`・`open_from_world` が md を渡す）・`existing_path`・`drain` が本体の口を呼ぶこと・`NO_BODY` で `open_from_world` を呼ぶこと。
+- `areka-reactor`: `text_tests.rs` に `selected_after`・`showable`・鍵ごとの控え（片方を消しても他方が残る）、`menu_tests.rs` に 2 つの取っ手を外すこと、`foundation_tests.rs` に鍵つきの送り方。
+- areka: `readme_window_tests.rs` に `decide` の全部の腕・題（名前あり・空）・取り出しで状態を見直すこと（`Window` → 窓・`Os` → OS）、`readme_load_tests.rs` に `describe`（並び・見出し・在るものだけ・読めないタブの文）と、`target\` の下に作った検体での `load`（Shift_JIS・UTF-8・BOM・md だけ・知らない名前）、`version_info_tests.rs` をタブの並びで固定し直す。
+- 実機（排他テストの机・`AREKA_REACTOR_REAL_RUN`）: 筋書き `readme`（`AREKA_REACTOR_TRIAL=readme:0,0`）。土台が「使える」になった後に `show_version_info` と `show_readme(最初の席, "trial:readme")` を呼び、1 秒後に `show_readme` をもう 1 回呼ぶ。試験 1: `reactor_text_window_opened` が `window=0` と `window=1` の両方で出て、`window=1` の `raised` が出る → 題「{名前} の説明書」の窓へ `WM_CLOSE` → `window=1` の `closed` だけが出て、バージョン情報の窓と areka が残る。試験 2: 根の `target\` の下に約 1MB の `readme.txt` を置いたゴーストで開き、`readme_window_loaded` と `opened` が出ることと、その間のキャラクターの描画の記録が途切れないことを確かめる。
+- 目で見る確かめ: 2 つの窓を並べて開く・タブの切り替え・Shift_JIS と UTF-8 の説明書が化けない・md だけのゴーストで字のまま出る・ランタイムが無いふりの起動（`RuntimeCheck::PretendAbsent`）で関連付けのアプリが開く・バージョン情報の 1 つ目のタブで Tab キーが本文の包みに止まる。結果は `research.md` の測りの記録へ書く。
+
+### 危うさ
+
+- 約 1MB の文を 1 つの `TextBlock` に入れたときの reactor のスレッドの描く時間は測っていない（バージョン情報の約 167KB は 1 秒の内だった）。実機の試験 2 で開くまでの時間と固まりを測り、固まるときは要件 6.5 と同じく、段落ごとの `TextBlock` に分けて縦に並べる形へ同じタスクの中で直す（大きさで断る形は採らない）。
+
+### 説明書・台帳・steering
+
+- `dist/README.txt`: 194 行目の「説明書」の行を、説明書の窓（ゴースト・シェル・バルーンのタブ・`readme.md` しか無いときはそれを字のまま・Windows App Runtime が無いときは今のとおり関連付けのアプリ）に書き直す。103 行目の「メニューの「説明書」で開いたファイルは…」は「Windows App Runtime が無いパソコンで、メニューの「説明書」で開いたファイルは…」に直す。2026-12-24 より前に着地させる（同じウェーブの約束）。
+- 網羅台帳 `doc/ukadoc-coverage/ledger/assets.toml`: `descript_ghost`・`descript_shell`・`descript_balloon` の `readme.charset` の 3 行を `absent`・持ち主なしから `implemented`・持ち主 `version-info-menu` へ。シェルとバルーンの `readme` の行の「開く経路は無い」の文を、説明書の窓のタブで開くことに直す。ゴーストの `readme` の行に、窓で開くことと `readme.md` への落とし先を足す。`sakura-script.toml` の `\![open,readme]` の行に、説明書の窓で開くことを足す（状態は `implemented` のまま）。プラグインとヘッドラインの行は触らない。報告は `cargo run -p ukadoc-survey -- report`・`report-summary`・`check` で作り直す。
+- `tech.md`: 文章の窓は鍵ごとに 1 つで、同時に複数を開けること。筋書きの並びに `readme` を足す。
+- `structure.md`: `areka-reactor` の文章の窓の文を「記述が渡すタブの並び（写すボタンはタブごとの任意）・鍵ごとに窓は 1 つ」に直し、`menu/` のモジュールの一覧に `readme_window`・`readme_load` を足す。
+- `doc/testing.md`: 土台の実機の試験の節に筋書き `readme` の 1 行。
