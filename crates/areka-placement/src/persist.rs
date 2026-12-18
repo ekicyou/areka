@@ -719,6 +719,9 @@ pub(crate) mod finalize_save_tests;
 #[path = "persist_io_wiring_tests.rs"]
 mod io_wiring_tests;
 #[cfg(test)]
+#[path = "persist_osuwari_tests.rs"]
+mod osuwari_tests;
+#[cfg(test)]
 #[path = "persist_restore_group_tests.rs"]
 mod restore_group_tests;
 #[cfg(test)]
