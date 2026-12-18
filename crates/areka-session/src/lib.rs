@@ -124,6 +124,13 @@ pub(crate) mod other_ghost_failure;
 #[cfg_attr(not(test), expect(dead_code, reason = "宛先を引く呼び手がまだ無い"))]
 pub(crate) mod other_ghost_target;
 
+/// 席ごとの他のゴーストとの線と喋りの知らせの値。
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "起動と切り替えの道にまだ組み込んでいない")
+)]
+pub(crate) mod other_ghost_line;
+
 /// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
 pub mod body_systems;
 
