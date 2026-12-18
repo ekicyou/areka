@@ -246,6 +246,9 @@ mod offset_zoom_tests;
 #[path = "follow_osuwari_begin_tests.rs"]
 mod osuwari_begin_tests;
 #[cfg(test)]
+#[path = "follow_osuwari_drag_tests.rs"]
+mod osuwari_drag_tests;
+#[cfg(test)]
 #[path = "follow_osuwari_geometry_tests.rs"]
 mod osuwari_geometry_tests;
 #[cfg(test)]
