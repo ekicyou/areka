@@ -151,7 +151,7 @@
   - _Dispatch: mechanical — 直す場所と中身を要件と設計が与える_
   - _Requirements: 8.1, 8.3_
 
-- [ ] 7.2 (P) 網羅台帳の 3 行を書き換えて報告を作り直す
+- [x] 7.2 (P) 網羅台帳の 3 行を書き換えて報告を作り直す
   - `inforootbutton.caption`・`firststaffbutton.caption`（持ち主 `version-info-menu`）と `callghostrootbutton.caption`（持ち主 `ghost-call`）の 3 行を引いている状態へ書き換える
   - 報告は生成の道具の `report`・`report-summary` で作り直し、手で直さない。`check` を通す
   - 完了の状態: 道具の `check` が通り、生成した報告に 3 行の新しい状態が出る
