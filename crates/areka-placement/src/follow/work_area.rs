@@ -5,7 +5,7 @@ use wintf::ecs::RectI;
 use wintf::ecs::layout::systems::monitor_systems::{MonitorBounds, monitor_containing};
 use wintf::ecs::window::monitor::Monitor;
 
-use super::RectPx;
+use super::{PointPx, RectPx};
 
 // =============================================================================
 // MonitorSnapshot
@@ -197,6 +197,22 @@ pub fn monitor_frames(snapshot: &MonitorSnapshot, table: &MonitorDpiTable) -> Ve
             is_primary: entry.is_primary,
         })
         .collect()
+}
+
+impl MonitorBounds for MonitorFrame {
+    fn monitor_bounds(&self) -> RectI {
+        RectI {
+            left: self.bounds.left,
+            top: self.bounds.top,
+            right: self.bounds.right,
+            bottom: self.bounds.bottom,
+        }
+    }
+}
+
+/// 点を含むモニタの枠（表示基盤側の [`monitor_containing`] と同じ半開区間・先勝ち）。
+pub(crate) fn frame_containing(frames: &[MonitorFrame], point: PointPx) -> Option<&MonitorFrame> {
+    monitor_containing(frames, (point.x, point.y))
 }
 
 /// モニタ別の拡大率表（[`MonitorSnapshot`] と対になる実行時同期の Resource）。

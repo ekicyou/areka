@@ -34,6 +34,7 @@ mod keyword_base;
 mod move_shift;
 // バルーン位置オフセットの単位空間契約の定義元。
 mod offset_space;
+mod osuwari_geometry;
 // 並べ直しの後の判定し直し。
 mod other_chars;
 // 窓の組の連れ動き。
@@ -105,6 +106,11 @@ pub use super::resolver::OffsetBase;
 pub use self::work_area::{MonitorDpiTable, MonitorSources, same_monitors};
 // モニタ別拡大率表の要素型。表の外から要素を組めないと `entries` が事実上読めない型になるので公開する。
 pub use self::work_area::{MonitorDpiEntry, MonitorFrame, MonitorId, monitor_frames};
+// お座りの位置の幾何。座る相手の矩形を引数で受ける形で外へ開く。
+pub use self::osuwari_geometry::{
+    MonitorChoice, MonitorKey, MonitorPick, SIDE_THICKNESS_PX, WindowPoints, base_rect,
+    default_position, pick_monitor, side_rect,
+};
 // 作業領域へ寄せる鎖の World の口と記録の語。呼び手は `areka_runtime::…` の
 // 起動の並べ直しと詰め直し。記録の語の残り 2 つと純関数の核は、檻が定義元の道で引く。
 pub use self::work_area_clamp::{
@@ -227,6 +233,9 @@ mod offset_space_tests;
 #[cfg(test)]
 #[path = "follow_offset_zoom_tests.rs"]
 mod offset_zoom_tests;
+#[cfg(test)]
+#[path = "follow_osuwari_geometry_tests.rs"]
+mod osuwari_geometry_tests;
 #[cfg(test)]
 #[path = "follow_other_chars_tests.rs"]
 mod other_chars_tests;
