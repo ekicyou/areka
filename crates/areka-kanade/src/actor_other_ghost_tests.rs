@@ -401,14 +401,18 @@ fn shiori_request_log_sender_is_the_same_as_the_wire_sender() {
         references: Vec::new(),
         status: ExecutionStatus::derive(&ExecutionSnapshot::INACTIVE),
     };
-    let events = capture(|| {
+    let ((), events) = log_capture_kit::capture(|| {
         round_trip_raw(&shiori, call);
     });
     let logged = events
         .iter()
-        .find(|e| e.event.as_deref() == Some("shiori_request"))
+        .find(|e| e.field_str("event") == Some("shiori_request"))
         .expect("shiori_request が残る");
-    assert_eq!(logged.fields.get("sender").map(String::as_str), Some(FROM));
+    assert_eq!(
+        logged.field_str("sender"),
+        Some(FROM),
+        "文字列の値として記録する"
+    );
     assert_eq!(seen.lock().unwrap()[0].0, FROM);
     let _ = shiori.send(ShioriMsg::Close);
 }

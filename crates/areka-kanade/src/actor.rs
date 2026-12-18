@@ -707,7 +707,7 @@ pub(crate) fn round_trip_raw(shiori: &Sender<ShioriMsg>, mut call: ShioriCall) -
         id = %id,
         references = ?references,
         status = ?status_wire,
-        sender = %origin_wire.sender,
+        sender = &*origin_wire.sender,
         sender_type = %origin_wire.sender_type,
         security_level = origin_wire.security_level,
         "SHIORI 送出"

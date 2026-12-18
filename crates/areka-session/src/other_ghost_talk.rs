@@ -97,3 +97,7 @@ fn talk_references(
 #[cfg(test)]
 #[path = "other_ghost_talk_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "other_ghost_talk_round_trip_tests.rs"]
+mod round_trip_tests;

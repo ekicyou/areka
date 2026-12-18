@@ -177,7 +177,7 @@
   - _Dispatch: standard — 列の並びと番の判断の新しい分岐_
   - _Requirements: 4.4, 4.6_
 
-- [ ] 7. 統合と通しの試験
+- [x] 7. 統合と通しの試験
 - [x] 7.1 受け口を起動・切り替え・読み直しの道に組み込む
   - 起動の受け口の並びの末尾に新しい受け口を足し、受信端を起動の線の束に入れ、線を据える所で切り替えの線を預ける所の隣に預ける口を呼ぶ。切り替えの線を席へ移す所で作り直す口を呼ぶ（1 行・引数は変えない）。「他のゴーストを呼ぶ」の系の登録の中で系と後始末の登録を呼ぶ（1 行）。`ghost_session.rs`・areka-session の `bindings.rs`・kanade の `schedule/resources.rs` には触らない
   - 終わった姿: areka-session と `crates/areka` の既存の試験が緑のまま、新しい起動・切り替え・SHIORI の読み直しのどれでも、席に新しい線の項目が値は切で作られている
@@ -194,7 +194,7 @@
   - _Dispatch: standard — 全部の系を登録した世界での通しの試験の組み立て_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 3.1, 3.2, 3.4, 3.6, 3.7, 7.3, 7.5, 8.6_
 
-- [ ] 7.3 2 体の世界で喋りの知らせと交代モードの宛先を通しで確かめる
+- [x] 7.3 2 体の世界で喋りの知らせと交代モードの宛先を通しで確かめる
   - `\![set,otherghosttalk,before]` の後に隣の席の始まりを流すと、知らせを頼んだ席の偽の kanade に `OnOtherGhostTalk`（Reference0〜5）が届き、後の値の席には届かないこと
   - `\![set,otherghosttalk,true]` の席に、中断の印のある終わりを流すと Reference2 が `break` を含むこと。切り替え（作り直し）の後は値が切に戻って届かないこと
   - 交代モード: 順番待ちの隠れているゴーストへも raiseother が届き、`OnOtherGhostTalk` は届かずに `ghost_swap_event_withheld` が残ること。隠れているゴーストの返事の開始が返事の列に置かれること
@@ -231,3 +231,4 @@
 - areka-session の lib.rs で、まだ呼び手の無いモジュールの宣言に `#[cfg_attr(not(test), expect(dead_code, ...))]` を付けてある（other_ghost_failure ほか）。呼び手を足すタスクで外す。
 - `other_ghost_line` の汲み取りは Send・Began・Ended を `debug other_ghost_cue_unhandled` で捨てている。5.4・5.5 でこの腕と記録名を消し、本当の扱いに置き換える。
 - 席を忘れるとき（`forget_seat`）は席の実体が先に消えるため、`other_ghost_pending_dropped` の `ghost` は空になる。照合は `seat` で行う
+- `cargo test --workspace` は i686 の試験用 DLL・`areka-shiori-host.exe`・取り寄せた見本の NAR が無いと 13 本が赤になる。前もって建てる `tools/test-all.ps1` で回す

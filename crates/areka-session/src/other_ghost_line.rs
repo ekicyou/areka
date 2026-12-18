@@ -114,3 +114,7 @@ mod tests;
 #[cfg(test)]
 #[path = "other_ghost_round_trip_tests.rs"]
 mod round_trip_tests;
+
+#[cfg(test)]
+#[path = "other_ghost_world_test_support.rs"]
+pub(crate) mod world_test_support;
