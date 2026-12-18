@@ -661,7 +661,7 @@ ukadoc は、element定義と `surface*.png` に動く絵を置くと SERIKO 定
 ukadoc は、`interval` の語を `+` でつなげること（`bind+always`・`bind+runonce`・`bind+random,頻度`・`bind+periodic,間隔`・`bind+runonce+random,5` の 5 例）、数値は組み合わせの末尾に書くこと（`random,5+bind` は誤りで `bind+random,5` が正しい）、数値を取る語どうしは組み合わせられないこと、`bind` に別の語をつなぐと待ちが効くことを書く（アニメーションインターバルの節 https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#introduction_animationinterval と、着せ替え（MAYUNA）の節の「インターバルの組み合わせ指定におけるbind」https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#introduction_mayuna ）。次の 7 点は書いていない。areka は次のように決めた。
 
 - **語の順は問わない**。`always+bind` は `bind+always`、`random+bind,5` は `bind+random,5` と同じ。語は小文字の完全一致で見分け、数値は語の並びに関係なく組み合わせの直後のカンマの次の欄から読む。数値を取る語（`random`・`periodic`・`talk`）が無い組み合わせは、その後ろの欄を読まない（定義点＝`crates/areka-parsers/src/shell/interval.rs` の `read_interval`）。
-- **組める範囲**は 3 通りだけ。①`bind` ＋ 始める語 1 つ（`always`・`runonce`・`random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値`）②`bind` ＋ `runonce` ＋ 繰り返し始める語 1 つ（`random`・`sometimes`・`rarely`・`periodic`・`talk`）③`runonce` ＋ 繰り返し始める語 1 つ（`bind` は無し）。`runonce` でない始める語は 1 つの組み合わせに 1 つまで（`sometimes`・`rarely` は数値の決まった `random` なので、数値を取る語どうしを禁じる正典の考えに沿わせた）。`always` につなげるのは `bind` だけ。`never`・`yen-e`・`starttalk`・`endtalk`・知らない語・大文字を含む組み合わせは動かさない。`bind+sometimes` は `bind+random,2`、`bind+rarely` は `bind+random,4` と同じ確率で抽選する。
+- **組める範囲**は 4 通りだけ。①`bind` ＋ 始める語 1 つ（`always`・`runonce`・`random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値`）②`bind` ＋ `runonce` ＋ 繰り返し始める語 1 つ（`random`・`sometimes`・`rarely`・`periodic`・`talk`）③`runonce` ＋ 繰り返し始める語 1 つ（`bind` は無し）④`hover` ＋ `runonce`（順は問わない。名前の欄が要る。下の「interval の `hover`」の節）。`runonce` でない始める語は 1 つの組み合わせに 1 つまで（`sometimes`・`rarely` は数値の決まった `random` なので、数値を取る語どうしを禁じる正典の考えに沿わせた）。`always` につなげるのは `bind` だけ。`never`・`yen-e`・`starttalk`・`endtalk`・知らない語・大文字を含む組み合わせは動かさない。`bind+sometimes` は `bind+random,2`、`bind+rarely` は `bind+random,4` と同じ確率で抽選する。
 - **動かさない組み合わせは `warn!` を残す**。範囲の外のほか、空の語（`bind+`）・同じ語の 2 度書き・数値が無い／0／数字でない・数値の欄に `+` と語が続く（`random,5+bind`）も同じ。記録にはサーフェスの番号・animation の番号・元の綴り（数値の欄を含む）・理由を載せ、表を作るときに animation ごとに 1 回だけ出す。動かさない animation の絵は着せ替えの有効・無効に関係なく描かない。`+` を含まない単独の語は、単独の語の記録のまま（`yen-e` などは `debug!` 1 行）（定義点＝`crates/areka-parsers/src/shell/model.rs` の `CombinationFault`・`crates/areka-seriko/src/table_combination.rs` の `warn_refused`）。
 - **外形**は組み合わせの種類で数える pattern を分ける。`bind` と抽選の語（`random`・`sometimes`・`rarely`）だけの組み合わせは番号の最も小さい pattern 1 つ、`bind+always` と `bind` を含むほかの組み合わせ（`bind+runonce`・`bind+periodic,数値`・`bind+talk,数値`・`bind+runonce+random,数値` など）は全部の pattern、`bind` を含まない組み合わせは 0（単独の `runonce` と同じ）。動かさない組み合わせは 0 で、語の欄がちょうど `bind+random` で数値だけが誤りのもの（`bind+random,0` など）は番号の最も小さい pattern 1 つを数える。正典は残したい絵を最後の pattern に合成しておくよう勧めるので、その絵が切れないよう、`bind` を含む組み合わせは、抽選の語だけとつないだもののほかは全部を数える。着せ替えの有効・無効とコマの進みでは変えない（定義点＝`crates/areka-emo-compose/src/plan_extent.rs` の `compute_extent_limited`・`crates/areka-parsers/src/shell/model.rs` の `Interval::is_bind_lottery`）。
 - **`bind` を含む組み合わせの 2 つ目からの pattern の `base` は `overlay` に読み替える**（最初の pattern は語を残し X,Y を 0 にする）。正典の `base` の項は着せ替えでは最初の pattern にしか使えないと書き、純 `bind`・`bind+random` と同じ読み方に揃えた（定義点＝`crates/areka-emo-compose/src/fold.rs` の `normalize_animation`）。
@@ -672,6 +672,48 @@ ukadoc は、`interval` の語を `+` でつなげること（`bind+always`・`b
 判定は `crates/areka-seriko/src/table_combination_tests.rs`・`crates/areka-seriko/src/looper_bind_top_tests.rs`・`crates/areka-seriko/src/looper_bind_part_tests.rs` ほかの兄弟のテストが固定する。
 
 - 出典 spec: `seriko-interval-combinations`（要件 1〜8）。
+
+### interval の `hover` と bindgroup の `hover`（乗っている間だけ動く・正典は語を持たない）
+
+ukadoc は、マウスが当たり判定の上にあることを `OnMouseHover`（しばらく動かさない）と `mousehover*`（シェルの当たり判定の定義）で扱い、`interval` の語にも bindgroup の鍵にも `hover` を持たない。areka は、シェルの書き方だけで「カーソルが当たり判定に乗っている間だけ動く」絵を書けるように、次のように決めた。
+
+- **語の意味は CSS の `:hover` と同じ**。ukadoc の `mousehover*`・`OnMouseHover` の hover は「しばらく動かさない」ことで、カーソルが乗り続けても動かすまでは来ない。本書の `hover` は「乗っている間」で、乗った刻みで始まり、離れた刻みで終わる。2 つは別の事柄なので、`OnMouseHover` を使うゴーストの動きは変わらず、`OnMouseHover` の通知と `hover` の絵は互いに止めない。
+- **interval の `hover,当たり判定の名前`**は、その名前の当たり判定に乗っている間だけ、animation を繰り返す（単独の `always` と同じ数え方）。乗った刻みが最初のコマで、離れた刻みで絵が消える。**`hover+runonce,名前`**（`runonce+hover,名前` も同じ）は、乗るたびに 1 回再生する。途中で離れても最後まで再生し、途中でもう一度乗っても始め直さず、終わった後に乗り直すと再生する。名前は collision の定義の名前を書いたままで照合する。`surface*`・`surface.append*`・旧書式の `*interval` のどれでも同じに読む。
+- **bindgroup の `<スコープ>.bindgroupN.hover,名前`**（`sakura.bindgroup1500.hover,閉じる` など）は、その名前の当たり判定に乗っている間、組 N の `bind` の animation を着ているときと同じに見せる。着ている組（台本の `\![bind]` と既定が決める）は変えず、乗っている間だけ見た目の組に足す。乗っている間に台本が `\![bind,…,0]` で脱がせても、hover の組は消えず、離れると絵が消える。同じ鍵を 2 行書いたときは後の行を採る。リロードで持ち越すのは着ている組だけで、hover の組は持ち越さない。
+- **動かさない書き方**は `warn!` を 1 回残し、その animation か行だけを読み飛ばす。ほかの行は生かす。interval では、名前の欄が無い・空（`hover`・`hover,`）、名前の後ろに欄が続く（`hover,頭,1`）、`hover` に `runonce` 以外をつなぐ（`bind+hover`・`hover+always`・`hover+random,5`）が当たる。bindgroup では名前が空の行。どの面の当たり判定にも無い名前と、組 N に当たる `bind` の animation がどの面にも無い bindgroup の鍵も `warn!` を 1 回出す（読み込みの時）。
+- **SHIORI へは何も送らない**。乗る・離れるは seriko だけに知らせるので、`OnMouseEnter`・`OnMouseLeave`・`OnMouseMove` の流れとトークの再生は変わらない。トークの再生中（文字・クリック待ち・選択肢）も、乗る・離れるで絵が動く。台本の `\s` で面が替わったときは、乗っている名前を持ったまま、新しい面の絵で始める。
+- **外形**は、hover の語の animation の全部の pattern を数える。bindgroup の `hover` の鍵は外形の数え方を変えない（組 N の `bind` の animation は今のまま数える）。
+
+例 1（ぱすたの × の形）。カーソルが「閉じる」の当たり判定に乗っている間だけ、× の絵を出す。書き方は 2 通りある。
+
+```
+animation1500.interval,hover,閉じる
+animation1500.pattern0,overlay,1500,0,0,0
+```
+
+```
+sakura.bindgroup1500.name,ボタン,×
+sakura.bindgroup1500.hover,閉じる
+animation1500.interval,bind
+animation1500.pattern0,overlay,1500,0,0,0
+```
+
+上は animation が自分で乗っている間を決める。下は着せ替えの組（`bindgroup1500`）を乗っている間だけ着たことにするので、`\![bind]` の着せ替えと同じ animation を共有できる。
+
+例 2（イヤイヤ）。頭に乗っている間、首を振る絵を繰り返し、離れると消える。
+
+```
+collision0,100,0,200,60,頭
+animation1600.interval,hover,頭
+animation1600.pattern0,overlay,1601,100,0,0
+animation1600.pattern1,overlay,1602,100,0,0
+```
+
+1 回だけ振らせるなら、`animation1600.interval,hover+runonce,頭` と書く。
+
+SSP がこの語・鍵を含むシェルをどう読むかは、測り次第ここに足す。
+
+判定は `crates/areka-parsers/src/shell/interval_hover_tests.rs`・`crates/areka-parsers/src/package/resolve_bind_hover_tests.rs`・`crates/areka-seriko/src/table_hover_tests.rs`・`crates/areka-seriko/src/looper_hover_tests.rs`・`crates/areka-seriko/src/actor_hover_tests.rs` ほかの兄弟のテストが固定する。
 
 ### element定義の `--clipping`（正典は端の扱い・不正な値・重複などの細部に沈黙し、動く絵は正典と違えて動かす）
 
