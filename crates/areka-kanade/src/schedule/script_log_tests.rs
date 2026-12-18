@@ -175,6 +175,7 @@ fn choice_script_is_logged_once_as_plain_ghost() {
         talk_id: TalkId(3),
         origin: "OnSecondChange",
         script: String::new(),
+        spoken: None,
     }));
     state.choice = Some(ChoiceState {
         talk_id: TalkId(3),

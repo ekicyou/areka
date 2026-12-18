@@ -32,6 +32,7 @@ fn active(talk_id: TalkId) -> ActiveTalk {
         talk_id,
         origin: "OnTest",
         script: r"\0ながいおはなし\e".to_string(),
+        spoken: None,
     }
 }
 

@@ -376,6 +376,7 @@ fn yield_to_close(mut state: State, reason: CloseReason) -> (State, Vec<Action>)
                     talk_id,
                     origin: "OnGhostChanging",
                     script: change.script.unwrap_or_default(),
+                    spoken: None,
                 }),
             }
         }
@@ -409,6 +410,7 @@ fn on_yielded_reply(mut state: State, input: Input, reason: CloseReason) -> (Sta
                     talk_id,
                     origin: "OnGhostChanging",
                     script: script.clone(),
+                    spoken: None,
                 }),
             };
             (

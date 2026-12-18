@@ -12,6 +12,7 @@ fn active_talk() -> ActiveTalk {
         talk_id: TalkId(7),
         origin: "test",
         script: String::new(),
+        spoken: None,
     }
 }
 

@@ -19,6 +19,7 @@ fn steady_playing(script: &str) -> State {
                 talk_id: TALK,
                 origin: "OnSecondChange",
                 script: script.to_string(),
+                spoken: None,
             }),
         },
         ..steady_none()

@@ -295,6 +295,7 @@ fn to_baseware_version(
             talk_id,
             origin: super::sstp::BOOT_GREETING_ORIGIN,
             script,
+            spoken: None,
         })
     } else {
         // 204（挨拶トーク皆無）: StartTalk なし・BootVersion{talk: None}。

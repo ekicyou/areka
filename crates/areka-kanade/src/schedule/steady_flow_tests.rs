@@ -157,6 +157,7 @@ fn steady_none_value_starts_talk_and_ids_are_monotonic() {
                     talk_id,
                     origin,
                     script,
+                    ..
                 }),
         } => {
             assert_eq!(talk_id, TalkId(5));
@@ -286,6 +287,7 @@ fn steady_some_mouse_value_replaces_slot_with_new_talk_id() {
                     talk_id,
                     origin,
                     script,
+                    ..
                 }),
         } => {
             assert_eq!(

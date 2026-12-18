@@ -76,7 +76,7 @@
   - _Requirements: 3.1, 3.2, 3.12_
 
 - [ ] 3. kanade: すべての開始に喋った中身を載せる
-- [ ] 3.1 元のイベントを載せ、step の出口で喋った中身の封をする
+- [x] 3.1 元のイベントを載せ、step の出口で喋った中身の封をする
   - 新しい運行表のモジュールに 2 つの口を置く: 振り分けの直後に、その入力が答えた GET の元のイベントを、まだ元のイベントの無い開始へ載せる口と、step の出口（今の付帯情報の印付けの隣）で、喋った中身の無い開始に「翻訳の後の台本・元のイベント・種類」の封をする口
   - 元のイベントは元のイベントの記録から 1 回だけ作る（名前の字面・Reference をバイト値 1 で結んだ列）。後で再生する列から始める開始は、列の項目の元のイベントから載せる
   - 種類の `sstp-send,owned` は送り手が MCP の `sakurascript` のときだけ付ける。封をした中身を今のトークの記録にも控える
@@ -226,3 +226,4 @@
 - areka-shiori-client の結合試験は i686 の `areka-shiori-host` と `areka-shiori-testdll` が建っている前提（`cargo build -p areka-shiori-host -p areka-shiori-testdll --target i686-pc-windows-msvc`）。
 - `schedule::Input::OtherGhostEvent`（areka-kanade schedule/types.rs）にも `#[cfg_attr(not(test), expect(dead_code))]` がある。2.3 でメッセージの腕を足したら外す。
 - `schedule/events.rs` は 992 行で 1,000 行の手前。足す物は兄弟のモジュールへ置く。
+- 空の台本 `""` の開始は再生するが封をしない（`spoken` は None）。受け口は始まりを送らない。

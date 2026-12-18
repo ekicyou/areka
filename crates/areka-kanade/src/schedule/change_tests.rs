@@ -377,6 +377,7 @@ fn playing() -> State {
                 talk_id: TalkId(4),
                 origin: "OnSecondChange",
                 script: "x".to_string(),
+                spoken: None,
             }),
         },
         ..steady()

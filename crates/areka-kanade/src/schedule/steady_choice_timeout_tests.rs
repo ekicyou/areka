@@ -221,6 +221,7 @@ fn choice_timeout_value_replaces_talk_via_existing_start_path() {
                     talk_id,
                     origin,
                     ref script,
+                    ..
                 }),
         } => {
             assert_eq!(talk_id, TalkId(6), "slot は新 talk へ差し替わる");

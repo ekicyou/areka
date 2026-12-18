@@ -191,6 +191,8 @@ pub(crate) struct ActiveTalk {
     /// **kanade が [`StartTalk`] で自ら作った値**の保持であり、新しい情報源ではない
     /// （通知同梱にせず kanade 内で完結させる）。
     pub script: String,
+    /// 出口で封をした喋った中身（中断の印を立てる先）。
+    pub spoken: Option<std::sync::Arc<areka_talk::SpokenTalk>>,
 }
 
 /// 選択待ち〜choice 系 in-flight の帳簿。

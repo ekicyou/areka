@@ -330,6 +330,7 @@ fn active(talk_id: TalkId) -> ActiveTalk {
         talk_id,
         origin: "OnBoot",
         script: ORIGINAL.to_string(),
+        spoken: None,
     }
 }
 

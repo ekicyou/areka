@@ -56,6 +56,7 @@ fn script_choice_starts_new_talk_with_text_after_prefix() {
                     talk_id,
                     origin,
                     script,
+                    ..
                 }),
         } => {
             assert_eq!(*talk_id, TalkId(6));

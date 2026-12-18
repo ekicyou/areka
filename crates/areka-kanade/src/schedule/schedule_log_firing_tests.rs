@@ -134,6 +134,7 @@ fn warn_boot_input_ignored_still_fires_for_tick_in_boot_version_with_talk() {
                 talk_id: TalkId(1),
                 origin: "boot",
                 script: String::new(),
+                spoken: None,
             }),
         }),
         Input::Tick { now: at_ms(1_000) },

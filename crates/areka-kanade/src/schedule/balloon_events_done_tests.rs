@@ -461,6 +461,7 @@ fn a4_boot_greeting_break_sends_nothing() {
                 talk_id: TalkId(3),
                 origin: "OnBoot",
                 script: FINAL.to_string(),
+                spoken: None,
             }),
         },
         next_talk_id: 4,
@@ -562,6 +563,7 @@ fn missing_or_mismatched_shown_sends_empty_script_with_a_warning() {
                     talk_id: TalkId(3),
                     origin: "OnSecondChange",
                     script: FINAL.to_string(),
+                    spoken: None,
                 }),
             },
             ..steady_none()

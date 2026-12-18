@@ -23,6 +23,7 @@ fn steady_talking(origin: &'static str) -> State {
                 talk_id: TalkId(4),
                 origin,
                 script: "\\0いまの台詞\\e".to_string(),
+                spoken: None,
             }),
         },
         ..steady()

@@ -95,6 +95,7 @@ pub(crate) fn active(talk_id: u64, origin: &'static str) -> Option<ActiveTalk> {
         talk_id: TalkId(talk_id),
         origin,
         script: "\\h流れている台本\\e".to_string(),
+        spoken: None,
     })
 }
 
