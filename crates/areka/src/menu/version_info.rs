@@ -27,8 +27,6 @@ pub(crate) fn header(version: &str, arch: &str, license: &str) -> String {
     )
 }
 
-// shortcut: unused until the info frame calls it, remove then
-#[allow(dead_code)]
 pub(crate) fn description() -> TextWindowDescription {
     let version = env!("CARGO_PKG_VERSION");
     let arch = std::env::consts::ARCH;

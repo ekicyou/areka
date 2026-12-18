@@ -76,33 +76,35 @@ fn dialog_suppressed() -> bool {
     alert::suppressed() || cfg!(test)
 }
 
-/// 案内の項目の動作: World を触らず、専用のスレッドで尋ねて開く。
-pub(crate) fn guide_action(reason: UnavailableReason) -> MenuAction {
-    Rc::new(move |_world, _ctx| {
-        let reason = reason.clone();
-        let spawned = std::thread::Builder::new()
-            .name("runtime-guide".to_owned())
-            .spawn(move || {
-                let com = os_port::init_com_for_shell();
-                run_guide(
-                    &reason,
-                    |t, b| alert::ask_yes_no(t, b, dialog_suppressed()),
-                    &mut WindowsShell,
-                );
-                if com {
-                    // SAFETY: 上の初期化の成功と対になる解放（同じスレッド）。
-                    unsafe { crate::bindings::CoUninitialize() };
-                }
-            });
-        if let Err(e) = spawned {
-            tracing::error!(
-                event = "runtime_guide_open_failed",
-                url = DOWNLOAD_URL,
-                error = %e,
-                "[menu] 案内のスレッドを起こせなかった"
+/// 案内を出す: World を触らず、専用のスレッドで尋ねて開く。
+pub(crate) fn open_guide(reason: UnavailableReason) {
+    let spawned = std::thread::Builder::new()
+        .name("runtime-guide".to_owned())
+        .spawn(move || {
+            let com = os_port::init_com_for_shell();
+            run_guide(
+                &reason,
+                |t, b| alert::ask_yes_no(t, b, dialog_suppressed()),
+                &mut WindowsShell,
             );
-        }
-    })
+            if com {
+                // SAFETY: 上の初期化の成功と対になる解放（同じスレッド）。
+                unsafe { crate::bindings::CoUninitialize() };
+            }
+        });
+    if let Err(e) = spawned {
+        tracing::error!(
+            event = "runtime_guide_open_failed",
+            url = DOWNLOAD_URL,
+            error = %e,
+            "[menu] 案内のスレッドを起こせなかった"
+        );
+    }
+}
+
+/// 案内の項目の動作。
+pub(crate) fn guide_action(reason: UnavailableReason) -> MenuAction {
+    Rc::new(move |_world, _ctx| open_guide(reason.clone()))
 }
 
 /// 逃げた理由が案内を要するか: Windows App Runtime が無い・版が古いときだけ真。

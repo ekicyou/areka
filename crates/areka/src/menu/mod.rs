@@ -29,6 +29,7 @@ pub(crate) mod close_all_frame;
 pub(crate) mod describe;
 pub(crate) mod ghost_frame;
 pub(crate) mod ghost_swap_frame;
+pub(crate) mod info_frame;
 pub(crate) mod install_frame;
 pub(crate) mod plan;
 pub(crate) mod reactor_show;
