@@ -1,6 +1,6 @@
 //! バージョン情報の窓に出す文章を組む。
 
-use areka_reactor::{CopyButton, TextWindowDescription};
+use areka_reactor::{CopyButton, TextTab, TextWindowDescription};
 
 pub(crate) const TITLE: &str = "areka のバージョン情報";
 const HEADER_TAB: &str = "バージョン情報";
@@ -34,16 +34,23 @@ pub(crate) fn description() -> TextWindowDescription {
     let arch = std::env::consts::ARCH;
     TextWindowDescription {
         title: TITLE.to_owned(),
-        header_tab: HEADER_TAB.to_owned(),
-        header: header(version, arch, LICENSE),
-        copy: CopyButton {
-            label: "報告の情報を写す".to_owned(),
-            text: report_line(version, arch),
-            done: "写しました".to_owned(),
-            failed: "写せませんでした".to_owned(),
-        },
-        body_tab: BODY_TAB.to_owned(),
-        body: THIRD_PARTY_NOTICES.to_owned(),
+        tabs: vec![
+            TextTab {
+                heading: HEADER_TAB.to_owned(),
+                text: header(version, arch, LICENSE),
+                copy: Some(CopyButton {
+                    label: "報告の情報を写す".to_owned(),
+                    text: report_line(version, arch),
+                    done: "写しました".to_owned(),
+                    failed: "写せませんでした".to_owned(),
+                }),
+            },
+            TextTab {
+                heading: BODY_TAB.to_owned(),
+                text: THIRD_PARTY_NOTICES.to_owned(),
+                copy: None,
+            },
+        ],
     }
 }
 

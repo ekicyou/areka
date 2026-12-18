@@ -59,7 +59,15 @@ use wintf::ecs::pointer::{OnPointerReleased, dispatch_pointer_events};
 
 use areka_placement::seat::{GhostSeatId, forget_in_seat_map, put_in_seat_map, seat_ghost_name};
 use areka_placement::spawn::CharWindowMarker;
+use areka_reactor::TextWindowId;
 use trigger::PendingQuery;
+
+/// バージョン情報の窓の鍵。
+pub(crate) const VERSION_INFO_WINDOW: TextWindowId = TextWindowId(0);
+/// 説明書の窓の鍵。
+// shortcut: nothing opens the readme window yet; drop the allow when the readme menu action calls it.
+#[allow(dead_code)]
+pub(crate) const README_WINDOW: TextWindowId = TextWindowId(1);
 
 /// メニューの枠。宣言順がそのまま並び順（①・①'・①''・②〜⑬）で、判別値を登記の添字に使う。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

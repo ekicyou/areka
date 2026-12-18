@@ -10,7 +10,8 @@ use super::*;
 use crate::api::{
     CopyButton, HiddenWindow, IconId, IconPixels, ItemId, MenuDescription, MenuEntry,
     MenuItemDescription, MenuLabel, Notice, NotifyIconSource, PopupBounds, RuntimeCheck,
-    StartFailure, TextWindowDescription, TrayIcon, TraySource, UnavailableReason,
+    StartFailure, TextTab, TextWindowDescription, TextWindowId, TrayIcon, TraySource,
+    UnavailableReason,
 };
 use crate::bridge::{Event, Job, PartEnd};
 
@@ -100,16 +101,23 @@ fn icon(tip: &str) -> TrayIcon {
 fn text_window(title: &str) -> TextWindowDescription {
     TextWindowDescription {
         title: title.to_string(),
-        header_tab: "one".to_string(),
-        header: "header".to_string(),
-        copy: CopyButton {
-            label: "copy".to_string(),
-            text: "line".to_string(),
-            done: "done".to_string(),
-            failed: "failed".to_string(),
-        },
-        body_tab: "two".to_string(),
-        body: "body".to_string(),
+        tabs: vec![
+            TextTab {
+                heading: "one".to_string(),
+                text: "header".to_string(),
+                copy: Some(CopyButton {
+                    label: "copy".to_string(),
+                    text: "line".to_string(),
+                    done: "done".to_string(),
+                    failed: "failed".to_string(),
+                }),
+            },
+            TextTab {
+                heading: "two".to_string(),
+                text: "body".to_string(),
+                copy: None,
+            },
+        ],
     }
 }
 
@@ -118,7 +126,7 @@ fn send_every_unanswered_job(f: &mut Foundation) {
     f.remove_icon(IconId(1));
     f.clear_icons();
     f.release_foreground();
-    f.show_text_window(text_window("t"));
+    f.show_text_window(TextWindowId(7), text_window("t"));
 }
 
 /// 届いた仕事を全部写し、線が切れるまで終わらない本体。
@@ -463,7 +471,7 @@ fn unanswered_jobs_sent_while_starting_arrive_in_the_order_sent_once_usable() {
             Job::RemoveIcon { id: IconId(1) },
             Job::ClearIcons,
             Job::ReleaseForeground,
-            Job::ShowTextWindow(Box::new(text_window("t"))),
+            Job::ShowTextWindow(TextWindowId(7), Box::new(text_window("t"))),
             Job::SetIcon {
                 id: IconId(2),
                 icon: icon("b")

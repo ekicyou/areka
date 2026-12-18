@@ -20,8 +20,8 @@ pub use api::{
     CopyButton, FoundationConfig, FoundationState, HiddenWindow, IconId, IconPixels, ItemId,
     MenuDescription, MenuEntry, MenuItemDescription, MenuLabel, Notice, NotifyIconSource, Outcome,
     PartDescription, PopupBounds, REQUIRED_RUNTIME, RuntimeCheck, RuntimeVersion, ScreenPoint,
-    StartFailure, SubmenuDescription, TextWindowDescription, TrayIcon, TraySource,
-    UnavailableReason,
+    StartFailure, SubmenuDescription, TextTab, TextWindowDescription, TextWindowId, TrayIcon,
+    TraySource, UnavailableReason,
 };
 pub use foundation::{Foundation, PendingOutcome, StopReport};
 

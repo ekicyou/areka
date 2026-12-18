@@ -94,7 +94,7 @@ fn copy_to_clipboard(text: &str) -> windows_core::Result<()> {
 pub(in crate::reactor_thread) enum Message {
     Opened(usize),
     TabSelected(Option<usize>),
-    Copy,
+    Copy(String),
     Close,
 }
 
@@ -136,12 +136,17 @@ impl Component for TextWindow {
                 info!(
                     event = "reactor_text_window_opened",
                     open_ms = self.created.elapsed().as_millis() as u64,
-                    body_bytes = context.input().body.len(),
+                    body_bytes = context
+                        .input()
+                        .tabs
+                        .iter()
+                        .map(|t| t.text.len())
+                        .sum::<usize>(),
                     "[window::text::TextWindow::update] the text window opened"
                 );
             }
             Message::TabSelected(selected) => self.selected = selected,
-            Message::Copy => match copy_to_clipboard(&context.input().copy.text) {
+            Message::Copy(text) => match copy_to_clipboard(&text) {
                 Ok(()) => {
                     self.copy = CopyState::Done;
                     debug!(
@@ -195,13 +200,12 @@ impl Component for TextWindow {
                 .is_text_selection_enabled(true)
                 .text_wrapping(TextWrapping::Wrap)
         };
-        let header = TabViewItem::new()
-            .header(&input.header_tab)
-            .automation_name(&input.header_tab)
-            .is_closable(false)
-            .content(
-                ScrollViewer::new().content(
-                    Border::new().on_preview_key_down(on_key.clone()).content(
+        let items: Vec<View> = input
+            .tabs
+            .iter()
+            .map(|tab| {
+                let content = match &tab.copy {
+                    Some(copy) => Border::new().on_preview_key_down(on_key.clone()).content(
                         StackPanel::new()
                             .spacing(PADDING)
                             .margin(PADDING)
@@ -210,37 +214,36 @@ impl Component for TextWindow {
                                     .orientation(Orientation::Horizontal)
                                     .spacing(PADDING)
                                     .children((
-                                        Button::new()
-                                            .content(input.copy.label.as_str())
-                                            .on_click(context.message(Message::Copy)),
+                                        Button::new().content(copy.label.as_str()).on_click(
+                                            context.message(Message::Copy(copy.text.clone())),
+                                        ),
                                         TextBlock::new()
-                                            .text(copy_status(self.copy, &input.copy))
+                                            .text(copy_status(self.copy, copy))
                                             .vertical_alignment(VerticalAlignment::Center),
                                     )),
-                                selectable(&input.header),
+                                selectable(&tab.text),
                             )),
                     ),
-                ),
-            );
-        let body = TabViewItem::new()
-            .header(&input.body_tab)
-            .automation_name(&input.body_tab)
-            .is_closable(false)
-            .content(
-                ScrollViewer::new().content(
-                    Border::new()
+                    None => Border::new()
                         .is_tab_stop(true)
                         .on_preview_key_down(on_key.clone())
                         .padding(PADDING)
-                        .content(selectable(&input.body)),
-                ),
-            );
+                        .content(selectable(&tab.text)),
+                };
+                TabViewItem::new()
+                    .header(&tab.heading)
+                    .automation_name(&tab.heading)
+                    .is_closable(false)
+                    .content(ScrollViewer::new().content(content))
+                    .into()
+            })
+            .collect();
         let tab_sender = context.sender();
         let tabs = TabView::new()
             .can_reorder_tabs(false)
             .is_add_tab_button_visible(false)
             .selected_index(self.selected)
-            .tab_items((header, body))
+            .tab_items(items)
             .on_selection_changed(move |index: Option<usize>| {
                 if !tab_sender.send(Message::TabSelected(index)) {
                     warn!(

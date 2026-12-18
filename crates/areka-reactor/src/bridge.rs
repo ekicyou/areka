@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use crate::api::{
-    IconId, ItemId, Notice, PartDescription, ScreenPoint, TextWindowDescription, TrayIcon,
-    UnavailableReason,
+    IconId, ItemId, Notice, PartDescription, ScreenPoint, TextWindowDescription, TextWindowId,
+    TrayIcon, UnavailableReason,
 };
 
 /// 結果の受け口を引く番号。
@@ -30,7 +30,7 @@ pub(crate) enum Job {
     },
     ClearIcons,
     ReleaseForeground,
-    ShowTextWindow(Box<TextWindowDescription>),
+    ShowTextWindow(TextWindowId, Box<TextWindowDescription>),
     Stop,
 }
 

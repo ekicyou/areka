@@ -8,7 +8,9 @@ use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
 
 use super::captions::{self, INFO_CHILD_CAPTIONS};
-use super::{Frame, ItemBody, MenuContext, MenuItem, runtime_guide, version_info};
+use super::{
+    Frame, ItemBody, MenuContext, MenuItem, VERSION_INFO_WINDOW, runtime_guide, version_info,
+};
 use crate::reactor::ReactorDesk;
 
 /// ⑪「情報」の供給関数。スコープを見ない。
@@ -90,7 +92,7 @@ pub(crate) fn show_version_info(world: &mut World) {
         VersionInfoStep::Show => {
             if let Some(mut desk) = desk {
                 desk.foundation()
-                    .show_text_window(version_info::description());
+                    .show_text_window(VERSION_INFO_WINDOW, version_info::description());
             }
         }
         VersionInfoStep::Guide(reason) => runtime_guide::open_guide(reason),

@@ -1,19 +1,26 @@
 use super::*;
-use crate::api::CopyButton;
+use crate::api::{CopyButton, TextTab};
 
 fn description(body: &str) -> TextWindowDescription {
     TextWindowDescription {
         title: "題".to_string(),
-        header_tab: "一".to_string(),
-        header: "上".to_string(),
-        copy: CopyButton {
-            label: "写す".to_string(),
-            text: "areka 0.0.0 (x64)".to_string(),
-            done: "写せた".to_string(),
-            failed: "写せなかった".to_string(),
-        },
-        body_tab: "二".to_string(),
-        body: body.to_string(),
+        tabs: vec![
+            TextTab {
+                heading: "一".to_string(),
+                text: "上".to_string(),
+                copy: Some(CopyButton {
+                    label: "写す".to_string(),
+                    text: "areka 0.0.0 (x64)".to_string(),
+                    done: "写せた".to_string(),
+                    failed: "写せなかった".to_string(),
+                }),
+            },
+            TextTab {
+                heading: "二".to_string(),
+                text: body.to_string(),
+                copy: None,
+            },
+        ],
     }
 }
 
@@ -65,7 +72,7 @@ fn a_window_clears_only_its_own_handle() {
 
 #[test]
 fn the_copy_status_follows_the_copy_result() {
-    let copy = description("本文").copy;
+    let copy = description("本文").tabs[0].copy.clone().unwrap();
     assert_eq!(copy_status(CopyState::Idle, &copy), "");
     assert_eq!(copy_status(CopyState::Done, &copy), "写せた");
     assert_eq!(copy_status(CopyState::Failed, &copy), "写せなかった");

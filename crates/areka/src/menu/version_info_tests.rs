@@ -1,4 +1,5 @@
 use super::*;
+use areka_reactor::TextWindowId;
 
 #[test]
 fn arch_labels() {
@@ -29,14 +30,16 @@ fn header_order_and_content() {
 fn description_is_fixed() {
     let d = description();
     assert_eq!(d.title, "areka のバージョン情報");
-    assert!(d.header.starts_with(&d.copy.text));
-    assert!(d.header.contains(REPOSITORY_URL));
+    let header = &d.tabs[0];
+    let copy = header.copy.as_ref().unwrap();
+    assert!(header.text.starts_with(&copy.text));
+    assert!(header.text.contains(REPOSITORY_URL));
     let license =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../LICENSE-MIT")).unwrap();
-    assert!(d.header.ends_with(&license));
-    assert_eq!(d.copy.label, "報告の情報を写す");
-    assert_eq!(d.copy.done, "写しました");
-    assert_eq!(d.copy.failed, "写せませんでした");
+    assert!(header.text.ends_with(&license));
+    assert_eq!(copy.label, "報告の情報を写す");
+    assert_eq!(copy.done, "写しました");
+    assert_eq!(copy.failed, "写せませんでした");
 }
 
 #[test]
@@ -44,14 +47,22 @@ fn body_is_root_notices_without_cr() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../THIRD-PARTY-NOTICES.md");
     let on_disk = std::fs::read_to_string(path).unwrap();
     let d = description();
-    assert_eq!(d.body, on_disk);
-    assert!(!d.body.contains('\r'));
-    assert!(!d.header.contains('\r'));
+    assert_eq!(d.tabs[1].text, on_disk);
+    assert!(!d.tabs[1].text.contains('\r'));
+    assert!(!d.tabs[0].text.contains('\r'));
 }
 
 #[test]
-fn tab_headings_are_fixed() {
+fn two_tabs_in_order_with_the_copy_button_only_on_the_first() {
     let d = description();
-    assert_eq!(d.header_tab, "バージョン情報");
-    assert_eq!(d.body_tab, "第三者のライセンス");
+    let headings: Vec<&str> = d.tabs.iter().map(|t| t.heading.as_str()).collect();
+    assert_eq!(headings, ["バージョン情報", "第三者のライセンス"]);
+    assert!(d.tabs[0].copy.is_some());
+    assert!(d.tabs[1].copy.is_none());
+}
+
+#[test]
+fn the_two_window_ids_differ() {
+    assert_eq!(super::super::VERSION_INFO_WINDOW, TextWindowId(0));
+    assert_eq!(super::super::README_WINDOW, TextWindowId(1));
 }

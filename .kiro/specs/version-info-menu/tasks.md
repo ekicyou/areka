@@ -168,7 +168,7 @@
   - _Requirements: 7.2, 8.4_
 
 - [ ] 8. 説明書の窓
-- [ ] 8.1 文章の窓の記述をタブの並びにし、鍵を呼び手が決める番号にする（公開の口）
+- [x] 8.1 文章の窓の記述をタブの並びにし、鍵を呼び手が決める番号にする（公開の口）
   - `TextWindowId(pub u32)` と `TextTab { heading, text, copy: Option<CopyButton> }` を足し、`TextWindowDescription` を `{ title, tabs }` にして crate の根から見せる
   - `Foundation::show_text_window(id, window)` と `Job::ShowTextWindow(TextWindowId, Box<..>)` にし、`run_job` の腕と `app::show_text_window` に鍵を通す（この段では鍵ごとの宣言はまだ作らず、`app.rs` は受けた鍵を記録に載せて今の 1 つの窓へ渡す）
   - `version_info::description()` をタブ 2 つ（1 つ目に写すボタン）で組み、`info_frame` は `VERSION_INFO_WINDOW` で頼む。窓の番号の定数 2 つを `menu/mod.rs` に置く

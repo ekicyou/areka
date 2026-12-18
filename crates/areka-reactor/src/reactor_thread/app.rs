@@ -13,7 +13,7 @@ use windows_reactor::{
 
 use super::Waker;
 use super::window::{self, ShowLog, TextWindow};
-use crate::api::TextWindowDescription;
+use crate::api::{TextWindowDescription, TextWindowId};
 use crate::bindings::{DispatcherQueue, DispatcherQueueHandler};
 
 const ICON_KEY: &str = "areka";
@@ -59,16 +59,17 @@ pub(super) fn request_exit() {
 }
 
 /// 文章の窓を開くか前へ出すよう、走っている入口に頼む。送れなければ記録だけ残す。
-pub(super) fn show_text_window(window: Box<TextWindowDescription>) {
+pub(super) fn show_text_window(id: TextWindowId, window: Box<TextWindowDescription>) {
     let sent = SLOT.with_borrow(|slot| {
         slot.sender
             .as_ref()
-            .is_some_and(|s| s.send(Message::ShowTextWindow(window)))
+            .is_some_and(|s| s.send(Message::ShowTextWindow(id, window)))
     });
     if !sent {
         error!(
             event = "reactor_text_window_failed",
             step = "send",
+            window = id.0,
             detail = "the application does not accept messages",
             "[app::show_text_window] the text window was not requested"
         );
@@ -77,7 +78,7 @@ pub(super) fn show_text_window(window: Box<TextWindowDescription>) {
 
 enum Message {
     Exit,
-    ShowTextWindow(Box<TextWindowDescription>),
+    ShowTextWindow(TextWindowId, Box<TextWindowDescription>),
 }
 
 struct ReactorApp {
@@ -100,14 +101,16 @@ impl Application for ReactorApp {
     fn update(&mut self, message: Message, context: &ApplicationContext<Self>) {
         match message {
             Message::Exit => context.exit(),
-            Message::ShowTextWindow(window) => {
+            Message::ShowTextWindow(id, window) => {
                 match window::show_log(window::open_hwnd().is_some()) {
                     ShowLog::Raised => info!(
                         event = "reactor_text_window_raised",
+                        window = id.0,
                         "[app::ReactorApp::update] the open text window is brought to the front"
                     ),
                     ShowLog::Requested => debug!(
                         event = "reactor_text_window_requested",
+                        window = id.0,
                         "[app::ReactorApp::update] the text window is requested"
                     ),
                 }
