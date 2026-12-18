@@ -23,7 +23,7 @@
   - _Dispatch: mechanical — 指示書への名前の追加と生成器の実行_
   - _Requirements: 1.4, 5.1_
 
-- [ ] 1.3 (P) presenter に、最後に見せた絵を上限の箱に収めて GPU で描く口を足す
+- [x] 1.3 (P) presenter に、最後に見せた絵を上限の箱に収めて GPU で描く口を足す
   - `fit_within(原寸, 上限)` を整数の比べで足す（原寸が入れば原寸のまま・入らなければ `w × max_h ≥ h × max_w` で幅か高さの側を決めて切り捨て・どちらの辺も 1 以上・どちらかの辺が 0 なら `None`）
   - 画面の外の描き手に `render_plan_at`（大きさを受け、軸ごとの係数の変換の行列を `render_tree_offscreen` へ渡す）を足し、今の `render_plan` は原寸でそれを呼ぶ形にする（今の振る舞いは変えない）
   - `EmoPresenter::compose_last_shown_within(target, max)` を足す。計画は毎回 `last_show` から組み、合成メモにも書き出しの控えにも入れない。未登録・未表示は `None`、上限の辺 0 と描けないときは `Some(Err)`
@@ -140,3 +140,4 @@
 ## Implementation Notes
 - 1.1: 橋の借用中の warn の試験は `wndproc_bridge.rs` の中の既存の `mod tests` に置いた（`make_wndproc` と補助が私的で、同種の WM_CLOSE の試験も同じ所にあり、兄弟ファイルは File Structure Plan の表の外になるため）
 - 1.2→2.3: 生成された `BI_RGB`・`DIB_RGB_COLORS`・`DWMWA_*` は i32 なので呼び出しでは `as u32`、`DeleteObject` へは `HBITMAP as HGDIOBJ`、`SetWindowTextW` は `PCWSTR`
+- 1.3: presenter の書き出しの道に装置を差す口が無いので、縮めて描く試験は既存の snapshot_tests と同じ hardware の装置（`make_world_with_gpu`）で回す

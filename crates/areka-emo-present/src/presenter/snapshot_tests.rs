@@ -541,3 +541,173 @@ fn compose_alone_keeps_the_atlas_it_built_for_a_never_shown_target() {
         "2 度目で頁の控えを作り直した"
     );
 }
+
+/// 原寸を上限に比を保って収める大きさ: 入れば原寸のまま、横長は幅で・縦長は高さで制限し切り捨て、
+/// どの辺も 1 以上、辺 0 は無し。
+#[test]
+fn fit_within_keeps_ratio_and_never_enlarges() {
+    use super::fit_within;
+    let cases = [
+        ((4, 3), (4, 3), Some((4, 3))),
+        ((4, 3), (100, 100), Some((4, 3))),
+        ((400, 300), (200, 200), Some((200, 150))),
+        ((300, 400), (200, 200), Some((150, 200))),
+        ((300, 300), (200, 100), Some((100, 100))),
+        ((1000, 3), (100, 100), Some((100, 1))),
+        ((3, 1000), (100, 100), Some((1, 100))),
+        ((333, 200), (100, 100), Some((100, 60))),
+        ((0, 3), (100, 100), None),
+        ((4, 0), (100, 100), None),
+        ((4, 3), (0, 100), None),
+        ((4, 3), (100, 0), None),
+    ];
+    for (extent, max, expected) in cases {
+        assert_eq!(fit_within(extent, max), expected, "{extent:?} in {max:?}");
+    }
+    for w in 1..40u32 {
+        for h in 1..40u32 {
+            for max in [(7u32, 5u32), (5, 7), (1, 1), (16, 9)] {
+                let (fw, fh) = fit_within((w, h), max).expect("辺は 0 でない");
+                assert!(fw >= 1 && fh >= 1 && fw <= max.0 && fh <= max.1);
+                assert!(fw <= w && fh <= h, "拡大しない: {w}x{h} -> {fw}x{fh}");
+            }
+        }
+    }
+}
+
+const CORNER: TargetId = TargetId(2);
+const CORNER_SURFACE: u32 = 10;
+
+/// 8×8 で左上の 4×4 だけ透けた絵の target を足した presenter と World。
+fn setup_with_corner() -> (EmoPresenter, World) {
+    let (mut presenter, mut world) = setup();
+    let (w, h) = (8u32, 8u32);
+    let mut img = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let px = if x < 4 && y < 4 {
+                [0, 0, 0, 0]
+            } else {
+                [0x20, 0x40, 0x80, 0xFF]
+            };
+            img.extend_from_slice(&px);
+        }
+    }
+    let shell = super::super::test_support::shell_of(vec![surface(
+        CORNER_SURFACE,
+        vec![elem("c.png", 0, 0)],
+    )]);
+    let (emo_world, atlas) = bake_world(shell, vec![("c.png", w, h, img)]);
+    let window = spawn_window_with_dpi(&mut world, 96);
+    presenter.attach_target(CORNER, window, emo_world, atlas, 96);
+    show(
+        &mut presenter,
+        &mut world,
+        CORNER,
+        CORNER_SURFACE,
+        BindSet::default(),
+        PatternState::default(),
+    );
+    (presenter, world)
+}
+
+fn within(presenter: &EmoPresenter, target: TargetId, max: (u32, u32)) -> (Vec<u8>, u32, u32) {
+    let c = presenter
+        .compose_last_shown_within(target, max)
+        .expect("表示済み")
+        .expect("描ける");
+    bytes_of(&c)
+}
+
+/// 上限より大きい絵は `fit_within` の大きさに縮めて描き、上限を超えない。透けた角は透けたまま。
+#[test]
+fn compose_last_shown_within_shrinks_to_fit_and_keeps_transparency() {
+    let (mut presenter, mut world) = setup_with_corner();
+    show(
+        &mut presenter,
+        &mut world,
+        SHOWN,
+        BASE,
+        bound(),
+        PatternState::default(),
+    );
+
+    let (bytes, w, h) = within(&presenter, SHOWN, (2, 2));
+    assert_eq!((w, h), (2, 1));
+    assert_eq!(bytes.len(), (w * 4 * h) as usize);
+
+    let (bytes, w, h) = within(&presenter, CORNER, (4, 3));
+    assert_eq!(
+        (w, h),
+        super::fit_within((8, 8), (4, 3)).expect("辺は 0 でない")
+    );
+    assert!(w <= 4 && h <= 3);
+    assert_eq!(bytes.len(), (w * 4 * h) as usize);
+    assert_eq!(bytes[3], 0, "左上の角は透けたまま");
+    let last = bytes.len() - 1;
+    assert_eq!(bytes[last], 0xFF, "右下は不透明のまま");
+}
+
+/// 上限より小さい絵は拡大せず、`compose_last_shown` と同じバイト列。合成メモの書き出しの控えは満たさない。
+#[test]
+fn compose_last_shown_within_keeps_small_pictures_as_they_are() {
+    let (mut presenter, mut world) = setup();
+    show(&mut presenter, &mut world, SHOWN, BASE, bound(), animated());
+    let original = presenter
+        .compose_last_shown(SHOWN)
+        .expect("表示済み")
+        .map(|c| bytes_of(&c))
+        .expect("描ける");
+
+    assert_eq!(within(&presenter, SHOWN, (100, 100)), original);
+    assert_eq!(within(&presenter, SHOWN, (4, 3)), original);
+    let snapshot_filled = presenter.targets[&SHOWN]
+        .cache
+        .get(BASE, &bound(), &animated())
+        .expect("表示の項")
+        .snapshot
+        .get()
+        .is_some();
+    assert!(!snapshot_filled, "書き出しの控えに入れない");
+}
+
+/// 未登録・未表示は無し。上限の辺が 0 なら描けない失敗を返して `error!` を残す。
+#[test]
+fn compose_last_shown_within_answers_none_or_error() {
+    let (mut presenter, mut world) = setup();
+    assert!(
+        presenter
+            .compose_last_shown_within(NEVER_SHOWN, (10, 10))
+            .is_none()
+    );
+    assert!(
+        presenter
+            .compose_last_shown_within(UNREGISTERED, (10, 10))
+            .is_none()
+    );
+
+    show(
+        &mut presenter,
+        &mut world,
+        SHOWN,
+        BASE,
+        BindSet::default(),
+        PatternState::default(),
+    );
+    let (result, records) = capture(|| presenter.compose_last_shown_within(SHOWN, (0, 10)));
+    assert!(
+        matches!(
+            result,
+            Some(Err(areka_emo_compose::ComposeError::Render {
+                surface: BASE,
+                ..
+            }))
+        ),
+        "辺 0 は描けない失敗: {:?}",
+        result.map(|r| r.map(|c| c.width()))
+    );
+    assert!(
+        records.iter().any(|e| e.level == Level::ERROR),
+        "error! が残る: {records:?}"
+    );
+}
