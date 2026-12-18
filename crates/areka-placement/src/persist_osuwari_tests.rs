@@ -417,3 +417,447 @@ mod shell_switch {
         );
     }
 }
+
+mod boot {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::path::PathBuf;
+
+    use areka_sylphya::{Axis, PersistKey};
+    use bevy_ecs::prelude::*;
+    use log_capture_kit::{CapturedEvent, capture};
+    use wintf::ecs::window::drain_window_pos_commands;
+    use wintf::ecs::window::monitor::Monitor;
+    use wintf::ecs::{Point, RectI, WindowHandle, WindowPos};
+
+    use super::super::finalize_save_tests::Store;
+    use crate::display_scaling::{DisplayScaling, DisplayScalingSeed};
+    use crate::follow::{
+        AnchorSource, Anchored, BalloonFollow, MonitorDpiEntry, MonitorDpiTable, MonitorId,
+        MonitorSnapshot, OsuwariSeat, begin_descript_osuwari,
+    };
+    use crate::reseed::BalloonPlacementInputs;
+    use crate::reset_pos::DefaultPlacementBasis;
+    use crate::resolver::{Anchor, PointPx, RectPx, ScopeInput, ScopePlacement, SizePx};
+    use crate::scope_add::{AddedScope, add_scope_windows};
+    use crate::seat::GhostSeatId;
+    use crate::seat_windows::{SeatWindowsSeed, seed_seat_windows_state};
+    use crate::shared_test_support::{events_with, placement_sized};
+    use crate::source::{DescriptSource, GhostTitles};
+    use crate::spawn::{GhostWindows, ScopeOrigin};
+    use crate::test_support::give_fake_handles;
+
+    const SIZE: SizePx = SizePx { w: 200, h: 300 };
+    const BALLOON_OFFSET: PointPx = PointPx { x: -150, y: 50 };
+    const PRIMARY_WORK: RectPx = RectPx {
+        left: 0,
+        top: 0,
+        right: 1920,
+        bottom: 1040,
+    };
+    /// 足元の中央を主モニタの作業領域の中央に重ねた位置。
+    const SEAT_PRIMARY: Point = Point { x: 860, y: 220 };
+    /// 足元の中央を 2 枚目のモニタ（右隣）の作業領域の中央に重ねた位置。
+    const SEAT_SECOND: Point = Point { x: 2780, y: 220 };
+    /// 2 枚目のモニタの上の記憶の立ち位置。
+    const REMEMBERED_ON_SECOND: PointPx = PointPx { x: 3000, y: 500 };
+    /// 主モニタの作業領域の左上（resolver の仮の位置）。
+    const TEMPORARY: PointPx = PointPx { x: 0, y: 0 };
+
+    fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RectPx {
+        RectPx {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    fn placement(scope: usize, at: PointPx, anchor: Anchor) -> ScopePlacement {
+        ScopePlacement {
+            anchor,
+            ..placement_sized(
+                scope,
+                at,
+                BALLOON_OFFSET,
+                false,
+                SIZE,
+                SizePx { w: 223, h: 158 },
+            )
+        }
+    }
+
+    fn basis(shell: &[(&str, &str)]) -> DefaultPlacementBasis {
+        DefaultPlacementBasis {
+            source: DescriptSource {
+                ghost_kv: BTreeMap::from([("kero.name".to_owned(), "k".to_owned())]),
+                shell_kv: shell
+                    .iter()
+                    .map(|&(k, v)| (k.to_owned(), v.to_owned()))
+                    .collect(),
+                shell_dir: PathBuf::from("shell/master"),
+                titles: GhostTitles::from_scope_titles([
+                    (0, "s".to_owned()),
+                    (1, "k".to_owned()),
+                    (5, "五".to_owned()),
+                ]),
+            },
+            balloon: BalloonPlacementInputs {
+                author_dpi: 96,
+                windowpositions: Default::default(),
+            },
+            shiori_kv: BTreeMap::new(),
+        }
+    }
+
+    fn monitors(world: &mut World) {
+        world.insert_resource(MonitorSnapshot {
+            work_areas: vec![PRIMARY_WORK, rect(1920, 0, 3840, 1040)],
+        });
+        world.insert_resource(MonitorDpiTable {
+            entries: vec![
+                MonitorDpiEntry {
+                    bounds: rect(0, 0, 1920, 1080),
+                    dpi: 96,
+                    handle: 1,
+                    is_primary: true,
+                },
+                MonitorDpiEntry {
+                    bounds: rect(1920, 0, 3840, 1080),
+                    dpi: 192,
+                    handle: 2,
+                    is_primary: false,
+                },
+            ],
+        });
+    }
+
+    struct Booted {
+        world: World,
+        windows: GhostWindows,
+        events: Vec<CapturedEvent>,
+    }
+
+    impl Booted {
+        fn char(&self, scope: usize) -> Entity {
+            self.windows.char_window(scope).unwrap()
+        }
+
+        fn position(&self, entity: Entity) -> Point {
+            self.world
+                .get::<WindowPos>(entity)
+                .unwrap()
+                .position
+                .unwrap()
+        }
+
+        fn balloon_position(&self, scope: usize) -> Point {
+            self.position(self.windows.balloon_window(scope).unwrap())
+        }
+
+        fn seat(&self, scope: usize) -> &OsuwariSeat {
+            self.world
+                .get::<OsuwariSeat>(self.char(scope))
+                .expect("お座りの状態がある")
+        }
+    }
+
+    /// 窓を作る閉包と同じ順（窓の entity を組む → 席の状態の種まき）で起動する。窓はまだ作られていない。
+    fn boot(shell: &[(&str, &str)], placements: &[ScopePlacement], sticky: Option<&str>) -> Booted {
+        let mut world = World::new();
+        monitors(&mut world);
+        let windows = crate::test_support::spawn_first_seat_windows(
+            &mut world,
+            placements,
+            &GhostTitles::from_scope_titles([(0, "s".to_owned()), (1, "k".to_owned())]),
+        );
+        let events = capture(|| {
+            seed_seat_windows_state(
+                &mut world,
+                GhostSeatId::FIRST,
+                SeatWindowsSeed {
+                    clamped: false,
+                    default_basis: basis(shell),
+                    sticky_window_raw: sticky,
+                    balloon_dontmove: &BTreeSet::new(),
+                    restored_scopes: &BTreeMap::new(),
+                    scaling: DisplayScalingSeed {
+                        scaling: DisplayScaling::default(),
+                        natives: BTreeMap::new(),
+                    },
+                },
+            )
+        })
+        .1;
+        Booted {
+            world,
+            windows,
+            events,
+        }
+    }
+
+    fn both_osuwari() -> [(&'static str, &'static str); 2] {
+        [
+            ("sakura.seriko.alignmenttodesktop", "osuwari"),
+            ("kero.seriko.alignmenttodesktop", "osuwari"),
+        ]
+    }
+
+    fn after(seated: Point, offset: PointPx) -> Point {
+        Point {
+            x: seated.x + offset.x,
+            y: seated.y + offset.y,
+        }
+    }
+
+    /// descript がお座りなら、起動の窓は記憶の立ち位置でなくお座りの位置に作られ、バルーンも付いて決まる。
+    /// 基準のモニタは記憶の立ち位置のモニタ、記憶が無ければ仮の位置の主モニタ。
+    #[test]
+    fn boot_sits_at_the_osuwari_seat_on_the_monitor_of_the_remembered_position() {
+        let booted = boot(
+            &both_osuwari(),
+            &[
+                placement(0, REMEMBERED_ON_SECOND, Anchor::Osuwari),
+                placement(1, TEMPORARY, Anchor::Osuwari),
+            ],
+            None,
+        );
+
+        for scope in [0, 1] {
+            assert!(
+                booted
+                    .world
+                    .get::<WindowHandle>(booted.char(scope))
+                    .is_none(),
+                "窓はまだ作られていない"
+            );
+        }
+        assert_eq!(booted.position(booted.char(0)), SEAT_SECOND);
+        assert_eq!(booted.position(booted.char(1)), SEAT_PRIMARY);
+        assert_eq!(
+            booted.balloon_position(0),
+            after(SEAT_SECOND, BALLOON_OFFSET)
+        );
+        assert_eq!(
+            booted.balloon_position(1),
+            after(SEAT_PRIMARY, BALLOON_OFFSET)
+        );
+        assert_eq!(booted.seat(0).monitor.map(|m| m.id), Some(MonitorId(2)));
+        assert_eq!(booted.seat(1).monitor.map(|m| m.id), Some(MonitorId(1)));
+        assert_eq!(
+            booted.world.get::<AnchorSource>(booted.char(0)),
+            Some(&AnchorSource {
+                descript: Anchor::Osuwari,
+                by_script: false,
+            })
+        );
+        let started = events_with(&booted.events, "osuwari_started");
+        assert_eq!(started.len(), 2, "{:?}", booted.events);
+        assert!(
+            started
+                .iter()
+                .all(|e| e.field("source") == Some("\"descript\""))
+        );
+    }
+
+    /// 起動で読めなかった descript の項目を項目ごとに 1 行記録し、既定の値で座る。
+    #[test]
+    fn boot_logs_each_unreadable_descript_option() {
+        let booted = boot(
+            &[("sakura.seriko.alignmenttodesktop", "osuwari,--bogus=1")],
+            &[placement(0, TEMPORARY, Anchor::Osuwari)],
+            None,
+        );
+
+        assert_eq!(booted.position(booted.char(0)), SEAT_PRIMARY);
+        let ignored = events_with(&booted.events, "osuwari_option_ignored");
+        assert_eq!(ignored.len(), 1, "{:?}", booted.events);
+        assert_eq!(ignored[0].field("option"), Some("bogus"));
+    }
+
+    /// 記憶はお座りを持たないので、前の起動で台本が始めたお座りは次の起動へ残らず、記憶の立ち位置のまま起きる。
+    #[test]
+    fn a_script_osuwari_of_the_previous_run_is_not_carried_over() {
+        let store = Store::new();
+        let mut first = boot(
+            &[("seriko.alignmenttodesktop", "free")],
+            &[placement(0, REMEMBERED_ON_SECOND, Anchor::Free)],
+            None,
+        );
+        store.wire(&mut first.world);
+        let c0 = first.char(0);
+        give_fake_handles(&mut first.world, &first.windows);
+        assert!(crate::follow::begin_osuwari(
+            &mut first.world,
+            GhostSeatId::FIRST,
+            0,
+            c0,
+            Default::default(),
+            true,
+            &[],
+        ));
+        crate::persist::persist_unremembered_char_positions(&first.world, GhostSeatId::FIRST);
+        let memory = store.load();
+        assert!(
+            memory.keys().all(|key| match key {
+                PersistKey::WindowPos { scope, .. } | PersistKey::WindowAdjacent { scope } =>
+                    *scope != 0,
+                _ => true,
+            }),
+            "お座りの窓の記憶は書かれない: {memory:?}"
+        );
+        let _residue = drain_window_pos_commands();
+        store.finish();
+
+        let next = boot(
+            &[("seriko.alignmenttodesktop", "free")],
+            &[placement(0, REMEMBERED_ON_SECOND, Anchor::Free)],
+            None,
+        );
+
+        assert_eq!(
+            next.world.get::<Anchored>(next.char(0)),
+            Some(&Anchored(Anchor::Free))
+        );
+        assert!(next.world.get::<OsuwariSeat>(next.char(0)).is_none());
+        assert_eq!(
+            next.position(next.char(0)),
+            Point {
+                x: REMEMBERED_ON_SECOND.x,
+                y: REMEMBERED_ON_SECOND.y
+            }
+        );
+        assert!(events_with(&next.events, "osuwari_started").is_empty());
+    }
+
+    /// descript で組の子にお座りが書かれた窓は、起動で状態の部品を付けるが座らず、記録は窓ごとに 1 回。
+    #[test]
+    fn a_sticky_child_with_descript_osuwari_gets_the_state_at_boot_without_sitting() {
+        let mut booted = boot(
+            &both_osuwari(),
+            &[
+                placement(0, TEMPORARY, Anchor::Osuwari),
+                placement(1, REMEMBERED_ON_SECOND, Anchor::Osuwari),
+            ],
+            Some("0,1"),
+        );
+
+        assert_eq!(booted.position(booted.char(0)), SEAT_PRIMARY);
+        assert_eq!(
+            booted.position(booted.char(1)),
+            Point {
+                x: REMEMBERED_ON_SECOND.x,
+                y: REMEMBERED_ON_SECOND.y
+            },
+            "組の子は座らない"
+        );
+        assert!(booted.seat(1).child_noted);
+        let child = |events: &[CapturedEvent]| events_with(events, "osuwari_sticky_child").len();
+        assert_eq!(child(&booted.events), 1, "{:?}", booted.events);
+
+        let again = capture(|| begin_descript_osuwari(&mut booted.world, GhostSeatId::FIRST)).1;
+        assert_eq!(child(&again), 0, "始めた窓は始め直さない: {again:?}");
+        assert!(events_with(&again, "osuwari_started").is_empty());
+    }
+
+    /// 作られた窓では大きさの変化の一本道で座る。
+    #[test]
+    fn a_created_window_sits_through_the_resize_path() {
+        let mut world = World::new();
+        monitors(&mut world);
+        let windows = crate::test_support::spawn_first_seat_windows(
+            &mut world,
+            &[placement(0, TEMPORARY, Anchor::Osuwari)],
+            &GhostTitles::from_scope_titles([(0, "s".to_owned())]),
+        );
+        give_fake_handles(&mut world, &windows);
+        world.flush();
+        crate::seat_windows::put_seat_state(&mut world, GhostSeatId::FIRST, basis(&both_osuwari()));
+
+        begin_descript_osuwari(&mut world, GhostSeatId::FIRST);
+
+        let c0 = windows.char_window(0).unwrap();
+        let at = |e: Entity| world.get::<WindowPos>(e).unwrap().position.unwrap();
+        assert_eq!(at(c0), SEAT_PRIMARY);
+        let offset = world.get::<BalloonFollow>(c0).unwrap().offset();
+        assert_eq!(
+            at(windows.balloon_window(0).unwrap()),
+            after(SEAT_PRIMARY, offset)
+        );
+        let _residue = drain_window_pos_commands();
+    }
+
+    /// 後から足した窓も descript のお座りに座り、その位置は記憶へ書かれない。
+    #[test]
+    fn an_added_window_with_descript_osuwari_sits_and_is_not_remembered() {
+        let store = Store::new();
+        let mut booted = boot(
+            &[
+                ("seriko.alignmenttodesktop", "free"),
+                ("char5.seriko.alignmenttodesktop", "osuwari"),
+            ],
+            &[placement(0, TEMPORARY, Anchor::Free)],
+            None,
+        );
+        store.wire(&mut booted.world);
+        let primary = RectI {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+        };
+        booted.world.spawn(Monitor {
+            handle: 1,
+            bounds: primary,
+            work_area: RectI {
+                bottom: PRIMARY_WORK.bottom,
+                ..primary
+            },
+            dpi: 96,
+            is_primary: true,
+        });
+
+        let (made, events) = capture(|| {
+            add_scope_windows(
+                &mut booted.world,
+                GhostSeatId::FIRST,
+                AddedScope {
+                    scope: 5,
+                    origin: ScopeOrigin::Named,
+                    sizes: ScopeInput {
+                        scope: 5,
+                        char_size: SIZE,
+                        balloon_size: SizePx { w: 223, h: 158 },
+                    },
+                    windowposition: None,
+                    restored: Vec::new(),
+                },
+            )
+        });
+        let made = made.expect("足せる");
+
+        let at = |e: Entity| booted.world.get::<WindowPos>(e).unwrap().position.unwrap();
+        assert_eq!(at(made.char_window), SEAT_PRIMARY);
+        let offset = booted
+            .world
+            .get::<BalloonFollow>(made.char_window)
+            .unwrap()
+            .offset();
+        assert_eq!(at(made.balloon_window), after(SEAT_PRIMARY, offset));
+        assert!(booted.world.get::<OsuwariSeat>(made.char_window).is_some());
+        assert_eq!(
+            events_with(&events, "osuwari_started").len(),
+            1,
+            "{events:?}"
+        );
+        let memory = store.load();
+        assert!(
+            !memory.contains_key(&PersistKey::WindowPos {
+                scope: 5,
+                axis: Axis::X
+            }),
+            "{memory:?}"
+        );
+        let _residue = drain_window_pos_commands();
+        store.finish();
+    }
+}

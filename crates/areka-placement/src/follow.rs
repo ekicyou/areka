@@ -117,9 +117,9 @@ pub use self::osuwari_geometry::{
 // `areka_runtime::…` の `\![move]` と大きさの着地）。
 pub(crate) use self::osuwari_seat::attach_osuwari_unseated;
 pub use self::osuwari_seat::{
-    GuardPolicy, OsuwariSeat, PlaceCause, Placed, SeatCommit, ShownShellScale, begin_osuwari,
-    commit_osuwari_move, descript_osuwari_spec, end_osuwari, is_sticky_child, place_anchored,
-    resit_osuwari,
+    GuardPolicy, OsuwariSeat, PlaceCause, Placed, SeatCommit, ShownShellScale,
+    begin_descript_osuwari, begin_osuwari, commit_osuwari_move, descript_osuwari_spec, end_osuwari,
+    is_sticky_child, place_anchored, resit_osuwari,
 };
 // 作業領域へ寄せる鎖の World の口と記録の語。呼び手は `areka_runtime::…` の
 // 起動の並べ直しと詰め直し。記録の語の残り 2 つと純関数の核は、檻が定義元の道で引く。

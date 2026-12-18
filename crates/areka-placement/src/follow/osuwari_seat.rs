@@ -6,7 +6,7 @@
 use areka_emo_compose::ScaleRatio;
 use bevy_ecs::prelude::*;
 use tracing::{info, warn};
-use wintf::ecs::{DPI, Point, SizeI, WindowPos};
+use wintf::ecs::{DPI, Point, SizeI, WindowHandle, WindowPos};
 
 use super::super::basepos::{BaseposResolver, CanonDefaultBasepos};
 use super::super::config::Alignment;
@@ -14,17 +14,18 @@ use super::super::display_scaling::seat_display_scaling;
 use super::super::osuwari_args::{OsuwariNote, OsuwariSpec, OsuwariTarget, parse_descript_osuwari};
 use super::super::reset_pos::DefaultPlacementBasis;
 use super::super::seat::{GhostSeatId, seat_ghost_name};
-use super::super::seat_windows::seat_state;
+use super::super::seat_windows::{seat_state, seat_windows};
 use super::super::spawn::GhostWindowMarker;
 use super::super::sticky_group_ledger::StickyGroupLedger;
 use super::super::windowposition::scale_signed;
 use super::super::{AuthorDpi, scope_scaling};
 use super::{
-    Anchor, AnchorSource, Anchored, AxisRatios, BalloonFollowTrigger, CharWindowMarker,
-    MonitorChoice, MonitorDpiTable, MonitorKey, MonitorPick, MonitorSnapshot, PlacementRoute,
-    PointPx, RectPx, SeatCause, SeatInput, SizePx, WindowPoints, apply_visibility_guard,
-    clamp_grown_free_default, follow_balloon, follow_sticky_move, is_char_dragging, monitor_frames,
-    project_anchor, resize_window_to, seat_position, sync_drag_writer,
+    Anchor, AnchorSource, Anchored, AxisRatios, BalloonFollow, BalloonFollowTrigger,
+    CharWindowMarker, MonitorChoice, MonitorDpiTable, MonitorKey, MonitorPick, MonitorSnapshot,
+    PlacementRoute, PointPx, RectPx, SeatCause, SeatInput, SizePx, WindowPoints,
+    apply_visibility_guard, clamp_grown_free_default, follow_balloon, follow_sticky_move,
+    is_char_dragging, monitor_frames, project_anchor, resize_window_to, seat_position,
+    sync_drag_writer,
 };
 
 /// 表示層が実際に絵に掛けた拡大率 k。areka-runtime が大きさの着地で押し込む。
@@ -292,6 +293,66 @@ pub(crate) fn attach_osuwari_unseated(
     sync_drag_writer(world);
 }
 
+/// descript がお座りの窓のうち、まだ始めていない窓すべてでお座りを始める（起動と後から足した窓）。
+///
+/// 読めなかった項目はここで記録する。組の子には状態の部品だけを付けて座らせない。
+pub fn begin_descript_osuwari(world: &mut World, seat: GhostSeatId) {
+    let Some(gw) = seat_windows(world, seat) else {
+        warn!(
+            event = "osuwari_descript_skipped",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            reason = "no_ghost_windows",
+            "席の窓の表が無いので descript のお座りを始めない"
+        );
+        return;
+    };
+    let pending: Vec<(usize, Entity)> = gw
+        .scopes()
+        .filter_map(|scope| Some((scope, gw.char_window(scope)?)))
+        .filter(
+            |&(_, window)| match world.get::<Anchored>(window).map(|a| a.0) {
+                Some(Anchor::Osuwari) => world.get::<OsuwariSeat>(window).is_none(),
+                Some(
+                    Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free,
+                )
+                | None => false,
+            },
+        )
+        .collect();
+    if pending.is_empty() {
+        return;
+    }
+    let config = seat_state::<DefaultPlacementBasis>(world, seat)
+        .map(DefaultPlacementBasis::placement_config);
+    for (scope, window) in pending {
+        // スコープの番号は窓の上限の内なので u32 に収まる。
+        let scope_no = scope as u32;
+        let alignment = config
+            .as_ref()
+            .and_then(|c| c.scopes.get(&scope))
+            .map(|s| &s.alignment);
+        let (spec, notes) = match alignment {
+            Some(Alignment::Osuwari(raw)) => parse_descript_osuwari(raw),
+            Some(Alignment::Bottom | Alignment::Free | Alignment::Seam(_)) | None => {
+                warn!(
+                    event = "osuwari_descript_value_missing",
+                    seat = %seat,
+                    ghost = seat_ghost_name(world, seat),
+                    scope,
+                    "向きはお座りなのに descript のお座りの値が無いので既定のオプションで始める"
+                );
+                (OsuwariSpec::default(), Vec::new())
+            }
+        };
+        if is_sticky_child(world, seat, scope_no) {
+            attach_osuwari_unseated(world, seat, scope_no, window, spec, &notes);
+        } else {
+            begin_osuwari(world, seat, scope_no, window, spec, false, &notes);
+        }
+    }
+}
+
 fn warn_ignored_options(seat: GhostSeatId, ghost: &str, scope: u32, notes: &[OsuwariNote]) {
     for note in notes {
         warn!(
@@ -383,7 +444,40 @@ fn resit_now(world: &mut World, window: Entity, route: PlacementRoute) -> bool {
         w: size.width,
         h: size.height,
     };
+    if world.get::<WindowHandle>(window).is_none() {
+        return seat_unborn(world, window, size);
+    }
     resize_window_to(world, window, size, route)
+}
+
+/// まだ作られていない窓を座らせる。キャラクターとバルーンの位置を、作る前の初期値として直に書く。
+fn seat_unborn(world: &mut World, window: Entity, size: SizePx) -> bool {
+    let Some(at) = world.get::<WindowPos>(window).and_then(|wp| wp.position) else {
+        let who = Who::of(world, window);
+        warn!(
+            event = "osuwari_seat_deferred",
+            seat = who.seat_no(),
+            ghost = who.ghost(world),
+            scope = who.scope,
+            reason = "char_position_unknown",
+            "作る前の窓の位置が読めないので今は座らせない"
+        );
+        return false;
+    };
+    let raw = PointPx { x: at.x, y: at.y };
+    let to = place_osuwari(world, window, raw, size, PlaceCause::Resit).position;
+    if let Some(mut wp) = world.get_mut::<WindowPos>(window) {
+        wp.position = Some(Point { x: to.x, y: to.y });
+    }
+    if let Some(follow) = world.get::<BalloonFollow>(window).copied()
+        && let Some(mut wp) = world.get_mut::<WindowPos>(follow.balloon)
+    {
+        wp.position = Some(Point {
+            x: to.x.saturating_add(follow.offset().x),
+            y: to.y.saturating_add(follow.offset().y),
+        });
+    }
+    to != raw
 }
 
 /// 組の子か（組の中でスコープ番号がいちばん小さい窓が親・組に入っていない窓は子でない）。
