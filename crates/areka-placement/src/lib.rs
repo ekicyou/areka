@@ -65,6 +65,8 @@ pub mod face_windowposition;
 pub mod first_show;
 pub mod follow;
 pub mod measure;
+/// お座りのオプションの読み。
+pub mod osuwari_args;
 pub mod persist;
 /// シェルの差し替えで、新しいシェルの見た目の値を走っている窓の部品へ入れ直す。
 pub mod reseed;
