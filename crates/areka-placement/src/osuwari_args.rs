@@ -264,14 +264,68 @@ fn read_target(v: &str) -> Option<OsuwariTarget> {
     }
 }
 
-// shortcut: 原点の書き方はまだ読まず、どの値も読めない値として返す。原点の文法を足すときに置き換える。
-fn read_origin(_v: &str) -> Option<Origin> {
-    None
+fn read_origin(v: &str) -> Option<Origin> {
+    let v = v.to_ascii_lowercase();
+    let (x, y) = match v.as_str() {
+        "tl" => ("left", "top"),
+        "tr" => ("right", "top"),
+        "bl" => ("left", "bottom"),
+        "br" => ("right", "bottom"),
+        "base" | "osuwari" => (v.as_str(), v.as_str()),
+        _ => v.split_once('.').unwrap_or((v.as_str(), "top")),
+    };
+    let x = match x {
+        "left" => OriginX::Left,
+        "right" => OriginX::Right,
+        "center" => OriginX::Center,
+        "base" => OriginX::Base,
+        "osuwari" => OriginX::Osuwari,
+        _ => return None,
+    };
+    let y = match y {
+        "top" => OriginY::Top,
+        "bottom" => OriginY::Bottom,
+        "center" => OriginY::Center,
+        "base" => OriginY::Base,
+        "osuwari" => OriginY::Osuwari,
+        _ => return None,
+    };
+    Some(Origin { x, y })
 }
 
-// shortcut: 相手の点の書き方はまだ読まず、どの値も読めない値として返す。原点の文法を足すときに置き換える。
-fn read_target_origin(_v: &str) -> Option<TargetOrigin> {
-    None
+fn read_target_origin(v: &str) -> Option<TargetOrigin> {
+    let origin = read_origin(v)?;
+    let x = match origin.x {
+        OriginX::Left => TargetX::Left,
+        OriginX::Right => TargetX::Right,
+        OriginX::Center => TargetX::Center,
+        OriginX::Base | OriginX::Osuwari => return None,
+    };
+    let y = match origin.y {
+        OriginY::Top => TargetY::Top,
+        OriginY::Bottom => TargetY::Bottom,
+        OriginY::Center => TargetY::Center,
+        OriginY::Base | OriginY::Osuwari => return None,
+    };
+    Some(TargetOrigin { x, y })
+}
+
+/// 座る相手の矩形の点（`--target-origin=` を省略したときは `--origin=` と同じ側）。
+pub fn resolved_target_origin(spec: &OsuwariSpec) -> TargetOrigin {
+    if let Some(target_origin) = spec.target_origin {
+        return target_origin;
+    }
+    let x = match spec.origin.x {
+        OriginX::Left => TargetX::Left,
+        OriginX::Right => TargetX::Right,
+        OriginX::Center | OriginX::Base | OriginX::Osuwari => TargetX::Center,
+    };
+    let y = match spec.origin.y {
+        OriginY::Top => TargetY::Top,
+        OriginY::Bottom => TargetY::Bottom,
+        OriginY::Center | OriginY::Base | OriginY::Osuwari => TargetY::Center,
+    };
+    TargetOrigin { x, y }
 }
 
 fn read_area(v: &str) -> Option<OsuwariArea> {

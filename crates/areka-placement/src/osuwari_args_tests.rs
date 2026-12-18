@@ -118,13 +118,199 @@ fn reads_target_forms() {
     );
 }
 
+fn origin(x: OriginX, y: OriginY) -> Origin {
+    Origin { x, y }
+}
+
+fn target_origin(x: TargetX, y: TargetY) -> TargetOrigin {
+    TargetOrigin { x, y }
+}
+
+fn parsed_origin(value: &str) -> (Origin, Vec<OsuwariNote>) {
+    let token = format!("--origin={value}");
+    let (spec, notes) = parse(&[token.as_str()]);
+    (spec.origin, notes)
+}
+
+fn parsed_target_origin(value: &str) -> (Option<TargetOrigin>, Vec<OsuwariNote>) {
+    let token = format!("--target-origin={value}");
+    let (spec, notes) = parse(&[token.as_str()]);
+    (spec.target_origin, notes)
+}
+
+const ORIGIN_XS: [(&str, OriginX); 5] = [
+    ("left", OriginX::Left),
+    ("right", OriginX::Right),
+    ("center", OriginX::Center),
+    ("base", OriginX::Base),
+    ("osuwari", OriginX::Osuwari),
+];
+
+const ORIGIN_YS: [(&str, OriginY); 5] = [
+    ("top", OriginY::Top),
+    ("bottom", OriginY::Bottom),
+    ("center", OriginY::Center),
+    ("base", OriginY::Base),
+    ("osuwari", OriginY::Osuwari),
+];
+
 #[test]
-fn origin_names_are_known_options() {
-    let (_, notes) = parse(&["--origin=x", "--target-origin=y"]);
-    assert!(
-        notes
-            .iter()
-            .all(|n| n.reason == OsuwariNoteReason::UnreadableValue)
+fn origin_reads_every_x_dot_y_form() {
+    for (xs, x) in ORIGIN_XS {
+        for (ys, y) in ORIGIN_YS {
+            let (got, notes) = parsed_origin(&format!("{xs}.{ys}"));
+            assert!(notes.is_empty(), "{xs}.{ys}");
+            assert_eq!(got, origin(x, y), "{xs}.{ys}");
+        }
+    }
+    assert_eq!(
+        parsed_origin("Right.BOTTOM").0,
+        origin(OriginX::Right, OriginY::Bottom)
+    );
+}
+
+#[test]
+fn origin_reads_corner_abbreviations() {
+    for (value, x, y) in [
+        ("tl", OriginX::Left, OriginY::Top),
+        ("tr", OriginX::Right, OriginY::Top),
+        ("bl", OriginX::Left, OriginY::Bottom),
+        ("BR", OriginX::Right, OriginY::Bottom),
+    ] {
+        let (got, notes) = parsed_origin(value);
+        assert!(notes.is_empty(), "{value}");
+        assert_eq!(got, origin(x, y), "{value}");
+    }
+}
+
+#[test]
+fn origin_single_base_or_osuwari_sets_both_axes() {
+    assert_eq!(
+        parsed_origin("base").0,
+        origin(OriginX::Base, OriginY::Base)
+    );
+    assert_eq!(
+        parsed_origin("OSUWARI").0,
+        origin(OriginX::Osuwari, OriginY::Osuwari)
+    );
+}
+
+#[test]
+fn origin_single_x_word_sets_x_and_top() {
+    for (value, x) in [
+        ("left", OriginX::Left),
+        ("right", OriginX::Right),
+        ("Center", OriginX::Center),
+    ] {
+        let (got, notes) = parsed_origin(value);
+        assert!(notes.is_empty(), "{value}");
+        assert_eq!(got, origin(x, OriginY::Top), "{value}");
+    }
+}
+
+#[test]
+fn unreadable_origin_keeps_default_and_gives_one_note() {
+    let default_origin = OsuwariSpec::default().origin;
+    for value in [
+        "top",
+        "bottom",
+        "",
+        "middle",
+        "top.left",
+        "left.right",
+        "left.top.center",
+        ".top",
+        "left.",
+    ] {
+        let (got, notes) = parsed_origin(value);
+        assert_eq!(got, default_origin, "{value}");
+        assert_eq!(notes, vec![unreadable("origin", value)], "{value}");
+    }
+}
+
+#[test]
+fn target_origin_accepts_its_five_words() {
+    for (xs, x) in [
+        ("left", TargetX::Left),
+        ("right", TargetX::Right),
+        ("center", TargetX::Center),
+    ] {
+        for (ys, y) in [
+            ("top", TargetY::Top),
+            ("bottom", TargetY::Bottom),
+            ("center", TargetY::Center),
+        ] {
+            let (got, notes) = parsed_target_origin(&format!("{xs}.{ys}"));
+            assert!(notes.is_empty(), "{xs}.{ys}");
+            assert_eq!(got, Some(target_origin(x, y)), "{xs}.{ys}");
+        }
+    }
+    assert_eq!(
+        parsed_target_origin("BR").0,
+        Some(target_origin(TargetX::Right, TargetY::Bottom))
+    );
+    assert_eq!(
+        parsed_target_origin("center").0,
+        Some(target_origin(TargetX::Center, TargetY::Top))
+    );
+}
+
+#[test]
+fn target_origin_rejects_base_osuwari_and_unreadable_forms() {
+    for value in [
+        "base",
+        "osuwari",
+        "base.top",
+        "left.osuwari",
+        "center.base",
+        "top",
+        "middle",
+        "",
+    ] {
+        let (got, notes) = parsed_target_origin(value);
+        assert_eq!(got, None, "{value}");
+        assert_eq!(notes, vec![unreadable("target-origin", value)], "{value}");
+    }
+}
+
+#[test]
+fn omitted_target_origin_follows_origin_side() {
+    for (xs, ox) in ORIGIN_XS {
+        for (ys, oy) in ORIGIN_YS {
+            let spec = OsuwariSpec {
+                origin: origin(ox, oy),
+                ..OsuwariSpec::default()
+            };
+            let x = match ox {
+                OriginX::Left => TargetX::Left,
+                OriginX::Right => TargetX::Right,
+                OriginX::Center | OriginX::Base | OriginX::Osuwari => TargetX::Center,
+            };
+            let y = match oy {
+                OriginY::Top => TargetY::Top,
+                OriginY::Bottom => TargetY::Bottom,
+                OriginY::Center | OriginY::Base | OriginY::Osuwari => TargetY::Center,
+            };
+            assert_eq!(
+                resolved_target_origin(&spec),
+                target_origin(x, y),
+                "{xs}.{ys}"
+            );
+        }
+    }
+    assert_eq!(
+        resolved_target_origin(&OsuwariSpec::default()),
+        target_origin(TargetX::Center, TargetY::Center)
+    );
+}
+
+#[test]
+fn written_target_origin_wins_over_origin_side() {
+    let (spec, notes) = parse(&["--origin=tl", "--target-origin=center.bottom"]);
+    assert!(notes.is_empty());
+    assert_eq!(
+        resolved_target_origin(&spec),
+        target_origin(TargetX::Center, TargetY::Bottom)
     );
 }
 
