@@ -710,7 +710,7 @@ pub(crate) enum Target {
     Unacceptable { written: String, seat: GhostSeatId },
 }
 
-pub(crate) fn resolve(world: &World, sender: GhostSeatId, field: &str) -> Vec<Target>;
+pub(crate) fn resolve(world: &World, sender: GhostSeatId, field: &str, event: &str) -> Vec<Target>;
 ```
 
 - 名前の欄をバイト値 1（`\u{1}`）で割り、書いた順に引く。

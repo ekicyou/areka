@@ -120,6 +120,10 @@ pub(crate) mod other_ghost_notice;
 )]
 pub(crate) mod other_ghost_failure;
 
+/// 他のゴーストへの宛先を名前の欄から引く口。
+#[cfg_attr(not(test), expect(dead_code, reason = "宛先を引く呼び手がまだ無い"))]
+pub(crate) mod other_ghost_target;
+
 /// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
 pub mod body_systems;
 
