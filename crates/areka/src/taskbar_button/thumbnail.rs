@@ -623,7 +623,7 @@ fn deliver<C: ThumbnailCalls>(
         }
         Err(reason) => reason,
     };
-    let clear = vec![0u8; max.0 as usize * max.1 as usize * 4];
+    let clear = clear_picture(max.0, max.1);
     hand(
         ThumbnailPicture {
             width: max.0,
@@ -632,6 +632,16 @@ fn deliver<C: ThumbnailCalls>(
         },
         Some(reason),
     );
+}
+
+/// 縮小図の空の絵（上限の大きさ・ほぼ全部透けた乗算済み BGRA）。
+pub(crate) fn clear_picture(width: u32, height: u32) -> Vec<u8> {
+    let mut bytes = vec![0u8; width as usize * height as usize * 4];
+    // DWM は α が全部 0 の絵を α の無い絵として読み、黒い四角で出すので、1 画素だけ α を 1 にする。
+    if let Some(alpha) = bytes.get_mut(3) {
+        *alpha = 1;
+    }
+    bytes
 }
 
 #[cfg(test)]

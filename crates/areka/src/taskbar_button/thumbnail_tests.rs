@@ -16,6 +16,19 @@ fn shown() -> WiringFacts {
 }
 
 #[test]
+fn clear_picture_has_one_faint_pixel_and_is_otherwise_transparent() {
+    let bytes = clear_picture(3, 2);
+    assert_eq!(bytes.len(), 3 * 2 * 4);
+    assert_eq!(&bytes[..4], &[0, 0, 0, 1]);
+    assert!(bytes[4..].iter().all(|b| *b == 0));
+}
+
+#[test]
+fn clear_picture_of_zero_size_is_empty() {
+    assert!(clear_picture(0, 0).is_empty());
+}
+
+#[test]
 fn title_is_the_name_as_is() {
     assert_eq!(thumbnail_title("ぱすたさん"), "ぱすたさん");
 }
@@ -367,7 +380,7 @@ mod answer_and_attributes {
         answer_thumbnail::<FakeCalls>(&mut world, button, 3, 2);
         assert_eq!(
             world.resource::<FakeCalls>().handed,
-            [(3, 2, vec![0u8; 3 * 2 * 4])]
+            [(3, 2, clear_picture(3, 2))]
         );
     }
 
@@ -397,7 +410,7 @@ mod answer_and_attributes {
             log_capture_kit::capture(|| answer_thumbnail::<FakeCalls>(&mut world, button, 4, 4));
         assert_eq!(
             world.resource::<FakeCalls>().handed,
-            [(4, 4, vec![0u8; 4 * 4 * 4])]
+            [(4, 4, clear_picture(4, 4))]
         );
         let reasons: Vec<_> = events
             .iter()
@@ -462,7 +475,7 @@ mod answer_and_attributes {
         deliver(&mut calls, handle(BUTTON), (3, 2), None, Ok(picture));
         assert_eq!(
             calls.handed,
-            [(2, 1, drawn.to_vec()), (3, 2, vec![0u8; 3 * 2 * 4])]
+            [(2, 1, drawn.to_vec()), (3, 2, clear_picture(3, 2))]
         );
     }
 
