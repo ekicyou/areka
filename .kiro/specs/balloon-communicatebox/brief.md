@@ -83,3 +83,7 @@
 - **先に要るもの**: `reactor-foundation`。
 - **前の再測定から引き継ぐこと**（場所は測り直した）: 受け手の表は `crates/areka-runtime/src/consumer_ledger.rs`（419・2 行と数の直し）・kanade の許可の表 `schedule/events.rs`（986・**上限の近く**・2 語と手書きの数の直し）・状態の語 `opening(communicate)` を立てるか（`crates/areka-kanade/src/status.rs` 387）は要件の段・キャラクターの窓は `WS_EX_NOACTIVATE` を持たない＝入力欄を出すときの活性化は要件で決める・ukadoc の `communicatebox.placeholder.color.r/g/b`（2.9.10）は台帳に行が無い。
 - **規模**: 14〜19 のまま（wintf の部品の分が `areka-reactor` の部品に替わる）。**優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま。
+
+## 申し送り（other-ghost-talk より）
+
+- コミュニケートボックスから送った話しかけに返った台本を喋ったとき、`OnOtherGhostTalk` の Reference2 に `communicate` を付ける。`other-ghost-talk` は印の入れ物 `SpokenKinds`（`crates/areka-talk/src/spoken.rs`）を作り、今は `sstp-send,owned`（MCP の `sakurascript`）だけを立てている。印を足す場所と書き方は `.kiro/specs/completed/other-ghost-talk/design.md` の「Revalidation Triggers」と要件 6.6 を見る。

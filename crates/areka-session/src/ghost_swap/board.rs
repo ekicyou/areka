@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use areka_kanade::talk::{StartKind, StartTalk, TalkId};
+use areka_kanade::talk::{StartKind, StartTalk, TalkId, TalkSender};
 use areka_placement::seat::GhostSeatId;
 use dola::{TimePoint, TimeSpan};
 
@@ -61,12 +61,33 @@ pub(crate) enum Turn {
     PlayOwn { key: GateKey, talk_id: TalkId },
 }
 
+/// 待ち行列の列（返事の列は普通の列より前に並ぶ）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Lane {
+    /// 別のゴーストへの返事。
+    Answer,
+    /// ほかの台本。
+    Ordinary,
+}
+
+impl Lane {
+    /// 開始の送り手から列を決める。
+    pub(crate) fn of(start: &StartTalk) -> Self {
+        if matches!(start.meta.sender, TalkSender::Ghost(_)) {
+            Lane::Answer
+        } else {
+            Lane::Ordinary
+        }
+    }
+}
+
 /// 待ち行列に並ぶ開始（1 体につき高々 1 つ）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Held {
     pub(crate) key: GateKey,
     pub(crate) talk_id: TalkId,
     pub(crate) kind: StartKind,
+    pub(crate) lane: Lane,
 }
 
 /// 開始への答え。`superseded` は、この開始に置き換えられて待ち行列から消えた同じゴーストの開始。
@@ -312,17 +333,38 @@ impl Board {
             key,
             talk_id: start.talk_id,
             kind: start.kind,
+            lane: Lane::of(start),
         };
-        match self.queue.iter().position(|old| old.key == key) {
-            Some(i) => Admitted::Hold {
+        let old = self.queue.iter().position(|old| old.key == key);
+        if held.lane == Lane::Answer {
+            let superseded = old
+                .and_then(|i| self.queue.remove(i))
+                .map(|old| old.talk_id);
+            let i = self
+                .queue
+                .iter()
+                .rposition(|other| other.lane == Lane::Answer)
+                .map_or(0, |last| last + 1);
+            self.queue.insert(i, held);
+            return Admitted::Hold {
+                position: i + 1,
+                superseded,
+            };
+        }
+        match old {
+            Some(i) if self.queue[i].lane == Lane::Ordinary => Admitted::Hold {
                 position: i + 1,
                 superseded: Some(std::mem::replace(&mut self.queue[i], held).talk_id),
             },
-            None => {
+            // 返事の場所を普通の台本が継ぐと、後ろの返事が占有の待ちに捕まる。
+            old => {
+                let superseded = old
+                    .and_then(|i| self.queue.remove(i))
+                    .map(|old| old.talk_id);
                 self.queue.push_back(held);
                 Admitted::Hold {
                     position: self.queue.len(),
-                    superseded: None,
+                    superseded,
                 }
             }
         }
@@ -364,10 +406,14 @@ impl Board {
                 self.switch(Some(shown), to, cause)
             };
         }
-        let Some(&Held { key, talk_id, .. }) = self.queue.front() else {
+        let Some(&Held {
+            key, talk_id, lane, ..
+        }) = self.queue.front()
+        else {
             return Turn::Idle;
         };
-        if let Some(end) = slot.rested_at.map(|at| at + OCCUPANCY)
+        if lane == Lane::Ordinary
+            && let Some(end) = slot.rested_at.map(|at| at + OCCUPANCY)
             && now < end
         {
             return Turn::Until(end);
@@ -561,3 +607,7 @@ mod seat_tests;
 #[cfg(test)]
 #[path = "board_handover_tests.rs"]
 mod handover_tests;
+
+#[cfg(test)]
+#[path = "board_answer_tests.rs"]
+mod answer_tests;

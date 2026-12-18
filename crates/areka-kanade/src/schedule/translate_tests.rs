@@ -106,6 +106,20 @@ fn error_response_keeps_the_expanded_script_with_one_warning() {
 }
 
 #[test]
+fn status_numbered_error_response_keeps_the_expanded_script() {
+    for status in [400u16, 500] {
+        let detail = format!("SHIORI error status {status}");
+        let (reading, ev) = read(ShioriOutcome::Failed(ShioriFailure::Status {
+            status,
+            detail: detail.clone(),
+        }));
+        assert_eq!(proceeded(reading), "展開済みの元の台詞", "{status}");
+        let hit = assert_reply_logged(&ev, Level::WARN, "error_response");
+        assert_eq!(hit.fields.get("error"), Some(&detail), "{status}");
+    }
+}
+
+#[test]
 fn transport_failures_are_returned_without_a_reply_record() {
     let failures = [
         ShioriFailure::Handshake("つながらない".to_string()),

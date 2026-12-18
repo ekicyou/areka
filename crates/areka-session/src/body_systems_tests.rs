@@ -201,8 +201,8 @@ fn registration_registers_one_seat_forgetter_per_seat_store() {
         world
             .resource::<areka_placement::seat::GhostSeatForgetters>()
             .len(),
-        12,
-        "席の器（GhostSeats・記憶の送り口・シェルのカーソル・毎フレームの相の結線・入力の結線・説明書・切り替えと読み直しの受信端と印・本体の結線・止まりかけの席・起き終わりの控え・呼び出しの控え・交代モードの鍵）の消し方の登録の数が違う"
+        13,
+        "席の器（GhostSeats・記憶の送り口・シェルのカーソル・毎フレームの相の結線・入力の結線・説明書・切り替えと読み直しの受信端と印・本体の結線・止まりかけの席・起き終わりの控え・呼び出しの控え・交代モードの鍵・他のゴーストとの線）の消し方の登録の数が違う"
     );
 }
 

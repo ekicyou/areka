@@ -192,3 +192,110 @@ fn a_failed_probe_send_is_undecided_with_the_error_display() {
     let reason = err.to_string();
     assert_eq!(probe_with(Err(err)), VersionVerdict::Undecided { reason });
 }
+
+/// 応答の状態を読む NOTIFY の後半を 2.x で通し、結果・交渉の状態・記録を返す。
+fn notify2(
+    resp: &[u8],
+) -> (
+    Result<(), RequestError>,
+    Charset,
+    Vec<log_capture_kit::CapturedEvent>,
+) {
+    let negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
+    let req = a_request(Method::Notify, "OnOtherGhostTalk");
+    let (result, events) = log_capture_kit::capture(|| {
+        read_notify_status(ShioriVersion::Shiori2, &negotiator, &req, resp, false)
+    });
+    (result, negotiator.current(), events)
+}
+
+#[test]
+fn a_2x_notify_reading_status_maps_400_500_to_status_errors() {
+    for (line, want) in [
+        (
+            &b"SHIORI/2.6 400 Bad Request\r\nCharset: EUC-JP\r\n\r\n"[..],
+            400,
+        ),
+        (
+            b"SHIORI/2.6 500 Internal Server Error\r\nCharset: EUC-JP\r\n\r\n",
+            500,
+        ),
+    ] {
+        let (result, charset, _) = notify2(line);
+        assert!(
+            matches!(
+                result,
+                Err(RequestError::Shiori(ShioriError::Status { status, .. })) if status == want
+            ),
+            "{want}: {result:?}"
+        );
+        assert_eq!(
+            charset,
+            Charset::UTF_8,
+            "{want}: Charset を採ってはならない"
+        );
+    }
+}
+
+/// 2.x の読み手は `ErrorLevel` を読まない（GET と同じ）ので、200 は成功のまま。
+#[test]
+fn a_2x_notify_reading_status_ignores_error_level_like_get() {
+    let resp = b"SHIORI/2.6 200 OK\r\nErrorLevel: warning\r\n\r\n";
+    let (result, _, _) = notify2(resp);
+    assert!(result.is_ok());
+    assert!(reply2(resp).is_ok());
+}
+
+#[test]
+fn a_2x_notify_reading_status_accepts_200_and_204_without_adopting_charset() {
+    for resp in [
+        &b"SHIORI/2.6 200 OK\r\nCharset: EUC-JP\r\nSentence: x\r\n\r\n"[..],
+        b"SHIORI/2.6 204 No Content\r\nCharset: EUC-JP\r\n\r\n",
+    ] {
+        let (result, charset, _) = notify2(resp);
+        assert!(result.is_ok());
+        assert_eq!(charset, Charset::UTF_8);
+    }
+}
+
+#[test]
+fn a_2x_notify_reading_status_treats_unreadable_as_ok_with_one_warn() {
+    let (result, _, events) = notify2(b"garbage\r\n\r\n");
+    assert!(result.is_ok());
+    let names: Vec<_> = events.iter().filter_map(|e| e.field_str("event")).collect();
+    assert!(!names.contains(&"shiori_response_unreadable"));
+    assert_eq!(
+        names
+            .iter()
+            .filter(|n| **n == "other_ghost_notify_unreadable")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_2x_notify_reading_status_errors_on_the_whole_400_and_500_ranges() {
+    for (code, want_err) in [
+        (404, true),
+        (503, true),
+        (599, true),
+        (399, false),
+        (600, false),
+    ] {
+        let resp = format!("SHIORI/2.6 {code} X\r\nCharset: EUC-JP\r\n\r\n");
+        let (result, charset, _) = notify2(resp.as_bytes());
+        match result {
+            Err(RequestError::Shiori(ShioriError::Status { status, .. })) => {
+                assert!(want_err, "{code}");
+                assert_eq!(status, code);
+            }
+            Ok(()) => assert!(!want_err, "{code}"),
+            Err(other) => panic!("{code}: {other:?}"),
+        }
+        assert_eq!(
+            charset,
+            Charset::UTF_8,
+            "{code}: Charset を採ってはならない"
+        );
+    }
+}

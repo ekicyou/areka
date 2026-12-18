@@ -27,6 +27,7 @@ use areka_runtime::balloon_face_cue::BalloonFaceCueSink;
 use areka_runtime::call_cue::{CallCueSink, CallRequestRaw};
 use areka_runtime::change_cue::ChangeCueSink;
 use areka_runtime::move_cue::MoveCueSink;
+use areka_runtime::other_ghost_cue::{OtherGhostCue, OtherGhostCueSink};
 use areka_runtime::reload_args::ScriptReload;
 use areka_runtime::reload_cue::ReloadCueSink;
 use areka_runtime::scope_cue::{ScopeCueSink, ScopeGate};
@@ -50,6 +51,7 @@ struct RuntimeLines {
     switch_rx: Receiver<SkinRequestRaw>,
     reload_rx: Receiver<ScriptReload>,
     call_rx: Receiver<CallRequestRaw>,
+    other_ghost_rx: Receiver<OtherGhostCue>,
 }
 
 /// 束の複製から sink の列を組む（並びは旗の順序の保証を担うので変えない）。
@@ -58,8 +60,9 @@ struct RuntimeLines {
 /// 1. surface（seriko）2. 文字（1・2 は上限を越えるスコープの合図を落とす包みの中）3. `\![move]`
 /// 4. 表示ライフサイクル（文字より**後**——起床旗 PRESENT が文字 cue より先に倒れないため）5. 重なり
 /// 6. 開く系（readme）7. 中断を禁じる旗 8. ゴーストの切替 9. インストール 10. 更新
-/// 11. シェル／バルーンの切替 12. 読み直し 13. 常に手前 14. ゴーストの呼び出し 15. バルーンの面。重なりから後ろはどれも
-/// 「名前＋第 1 引数」で自分宛だけを拾い、文字 cue に依存しないため末尾に足して構わない。
+/// 11. シェル／バルーンの切替 12. 読み直し 13. 常に手前 14. ゴーストの呼び出し 15. バルーンの面 16. 他のゴーストとの線。
+///
+/// 重なりから後ろはどれも「名前＋第 1 引数」で自分宛だけを拾い、文字 cue に依存しないため末尾に足して構わない。
 /// インストールと更新の受け口は本体の `seat_cues::cue_sinks` から受ける（送り口はゴーストごとに作り、受け端は席を据えるまで本体が預かる）。
 fn runtime_sinks(
     world: &World,
@@ -82,6 +85,7 @@ fn runtime_sinks(
     let (switch_tx, switch_rx) = std::sync::mpsc::channel();
     let (reload_tx, reload_rx) = std::sync::mpsc::channel();
     let (call_tx, call_rx) = std::sync::mpsc::channel();
+    let (other_ghost_tx, other_ghost_rx) = std::sync::mpsc::channel();
     let user_break_lifecycle_tx = lifecycle_tx.clone();
     let [install_sink, update_sink] = (BodySystems::of(world).cue_sinks)(world);
     let sinks: Vec<Box<dyn BootCueSink>> = vec![
@@ -101,6 +105,7 @@ fn runtime_sinks(
         Box::new(WindowStateCueSink::new(window_state_tx)),
         Box::new(CallCueSink::new(call_tx)),
         Box::new(BalloonFaceCueSink::new(balloon_props)),
+        Box::new(OtherGhostCueSink::new(other_ghost_tx)),
     ];
     let lines = RuntimeLines {
         readme_rx,
@@ -110,6 +115,7 @@ fn runtime_sinks(
         switch_rx,
         reload_rx,
         call_rx,
+        other_ghost_rx,
     };
     (sinks, lines)
 }
@@ -209,11 +215,13 @@ fn install_lines(
         switch_rx,
         reload_rx,
         call_rx,
+        other_ghost_rx,
     } = lines;
     let readme_path = crate::readme::resolve_path(ghost_root, runtime.mount().readme.as_deref());
     crate::readme::wire_readme(world, readme_path, readme_rx);
     // 席を据える所（`put_session`・実行系の組み直し）がその席の表へ移す。
     crate::switch_seat::hold_switch_lines(world, change_rx, switch_rx, reload_rx, call_rx);
+    crate::other_ghost_line::hold(world, other_ghost_rx);
     // 「最後に届けた旗」は新しい実行系の初期値から始まる。
     areka_input::user_break::wire_user_break(
         world,

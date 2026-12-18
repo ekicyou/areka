@@ -1,12 +1,20 @@
 //! 台本の付帯情報（実行するゴーストと置き場・送り手）の型。
 
 use std::path::PathBuf;
+use std::sync::Arc;
+
+use crate::spoken::{HeardEvent, SpokenKinds, SpokenTalk};
 
 /// 台本の付帯情報（トークの始まりに決まり、終わりまで変わらない）。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TalkMeta {
     pub runner: TalkRunner,
     pub sender: TalkSender,
+    /// 台本が答えた元のイベント。
+    pub heard: Option<Arc<HeardEvent>>,
+    pub kinds: SpokenKinds,
+    /// 窓に出た台本の中身（出口で封をする）。
+    pub spoken: Option<Arc<SpokenTalk>>,
 }
 
 /// 台本を実行する（喋る）ゴースト。

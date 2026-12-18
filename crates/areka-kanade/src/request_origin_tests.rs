@@ -11,7 +11,7 @@ fn row(security_level: &'static str, sender: &'static str, sender_type: &str) ->
     OriginWire {
         security_level,
         security_origin: "null",
-        sender,
+        sender: sender.into(),
         sender_type: sender_type.to_string(),
     }
 }
@@ -229,6 +229,60 @@ fn script_raise_base_origin_is_raise_lowered_by_the_script_level() {
         assert_eq!(
             RequestOrigin::base_of(&id),
             ScriptOrigin::RAISE.lowered_by(level)
+        );
+    }
+}
+
+fn other_ghost(from: Option<&str>, level: SecurityLevel) -> EventId {
+    EventId::OtherGhost(crate::other_ghost::OtherGhostId {
+        name: "OnHello".to_string(),
+        from: from.map(Into::into),
+        level,
+    })
+}
+
+#[test]
+fn other_ghost_event_with_a_sender_is_that_ghost_internal_raise() {
+    let id = other_ghost(Some("ぱすた"), SecurityLevel::Local);
+    assert_eq!(id.as_str(), "OnHello");
+    assert_eq!(
+        RequestOrigin::of_event(&id),
+        RequestOrigin {
+            sender: SenderName::Ghost("ぱすた".into()),
+            origin: ScriptOrigin::RAISE,
+        }
+    );
+    assert_eq!(
+        RequestOrigin::of_event(&id).wire(),
+        row("local", "ぱすた", "internal,raise")
+    );
+}
+
+#[test]
+fn other_ghost_event_from_an_external_script_stays_external() {
+    let id = other_ghost(Some("ぱすた"), SecurityLevel::External);
+    assert_eq!(
+        RequestOrigin::of_event(&id).wire(),
+        row("external", "ぱすた", "internal,raise")
+    );
+    assert_eq!(
+        RequestOrigin::base_of(&id),
+        ScriptOrigin::RAISE.lowered_by(SecurityLevel::External)
+    );
+}
+
+#[test]
+fn other_ghost_event_without_a_sender_is_an_areka_event() {
+    for level in [SecurityLevel::Local, SecurityLevel::External] {
+        let id = other_ghost(None, level);
+        assert_eq!(
+            RequestOrigin::of_event(&id),
+            RequestOrigin::of_event(&EventId::Static("OnBoot")),
+            "{level:?}"
+        );
+        assert_eq!(
+            RequestOrigin::of_event(&id).wire(),
+            row("local", "areka", "internal")
         );
     }
 }

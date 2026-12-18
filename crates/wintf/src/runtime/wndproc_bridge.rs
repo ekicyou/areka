@@ -21,12 +21,14 @@
 //! `try_borrow` 失敗（再入）のときに届いた `WM_CLOSE` は、閉じる要求が捨てられたことを
 //! `warn!(wm_close_world_busy)` に残す（ライブラリは `WM_CLOSE` を既定の手続きへ渡さず
 //! `LRESULT(0)` を返すので、窓は壊れずに要求だけが消える）。
+//! 同じく `WM_DWMSENDICONICTHUMBNAIL` は縮小図の要求に答えられなかったことを
+//! `warn!(iconic_thumbnail_world_busy)` に残す。
 
 use std::cell::RefCell;
 use std::pin::Pin;
 use std::rc::Weak;
 
-use crate::bindings::{WM_CLOSE, WM_ENDSESSION};
+use crate::bindings::{WM_CLOSE, WM_DWMSENDICONICTHUMBNAIL, WM_ENDSESSION};
 use bevy_ecs::prelude::Entity;
 use tracing::warn;
 
@@ -76,6 +78,13 @@ pub(crate) fn make_wndproc()
                     event = "wm_close_world_busy",
                     entity = ?entity,
                     "[WM_CLOSE] World が借用中で閉じる要求を扱えない → 要求を捨てた（閉じ直せば閉じる）"
+                );
+            }
+            if msg.msg == WM_DWMSENDICONICTHUMBNAIL as u32 {
+                warn!(
+                    event = "iconic_thumbnail_world_busy",
+                    entity = ?entity,
+                    "[WM_DWMSENDICONICTHUMBNAIL] World が借用中で縮小図の受け手を呼べない → 既定の絵のまま"
                 );
             }
             // 戻り値（扱ったか）は使わず、どの場合も既定の手続きへ委ねる。
@@ -224,6 +233,26 @@ mod tests {
             (None, 0),
             "他のメッセージで警告した"
         );
+    }
+
+    /// World の借用中に届いた `WM_DWMSENDICONICTHUMBNAIL` は `warn!(iconic_thumbnail_world_busy)` を 1 件残す。
+    #[test]
+    fn closure_warns_iconic_thumbnail_while_world_borrowed() {
+        let world = Rc::new(RefCell::new(EcsWorld::new()));
+        let state = make_state(&world);
+        let wndproc = make_wndproc();
+        let boxed = Box::pin(state);
+        let _held = world.borrow_mut();
+        let (ret, events) =
+            log_capture_kit::capture(|| wndproc(boxed.as_ref(), msg(WM_DWMSENDICONICTHUMBNAIL)));
+        let n = events
+            .iter()
+            .filter(|e| {
+                e.field_str("event") == Some("iconic_thumbnail_world_busy")
+                    && e.level == tracing::Level::WARN
+            })
+            .count();
+        assert_eq!((ret, n), (None, 1));
     }
 
     /// 生存・未借用 World で代表メッセージは `Some(LRESULT)`、非対応メッセージは `None`。

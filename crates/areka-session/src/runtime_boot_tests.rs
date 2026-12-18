@@ -2,7 +2,7 @@
 //!
 //! 確かめること: 束から sink が `runtime_sinks` の並びで組まれ、先頭が名指しの受け口・最後から 2 本目が読み直しの
 //! 受け口・最後がバルーンの面の受け口（表へ届く）であること・
-//! 起動に失敗したとき World が変わらないこと・成功したときだけ受信端 5 つが World に据わること。
+//! 起動に失敗したとき World が変わらないこと・成功したときだけ受信端 7 つが World に据わること。
 
 use crate::ghost_seats_test_support::seat_for_test;
 use crate::ghost_seats_test_support::session_for_test_mut;
@@ -99,7 +99,7 @@ fn rig() -> Rig {
     }
 }
 
-/// 受信端 5 つ（readme・中断・ghost の切替・shell/balloon の切替・読み直し）のうち World に在る数。
+/// 受信端 7 つ（readme・中断・ghost の切替・shell/balloon の切替・読み直し・呼び出し・他のゴーストとの線）のうち World に在る数。
 fn installed(world: &World) -> usize {
     [
         world.first_seat_map::<ReadmeWiring>().is_some(),
@@ -109,6 +109,9 @@ fn installed(world: &World) -> usize {
         world.first_seat_map::<ReloadRx>().is_some(),
         world
             .first_seat_map::<crate::ghost_call_progress::CallRx>()
+            .is_some(),
+        world
+            .first_seat_map::<crate::other_ghost_line::OtherGhostLink>()
             .is_some(),
     ]
     .into_iter()
@@ -132,17 +135,17 @@ fn first_sink_sends_scope_naming() {
     );
 }
 
-/// 束から組まれる受け口の列は、末尾の 4 本が読み直し・常に手前・呼び出し・バルーンの面の受け口の順で、
-/// 最後以外は受信端へ届く。
+/// 束から組まれる受け口の列は、末尾の 5 本が読み直し・常に手前・呼び出し・バルーンの面・他のゴーストとの線の
+/// 受け口の順で、バルーンの面以外は受信端へ届く。
 #[test]
-fn sinks_are_sixteen_ending_with_reload_window_state_call_and_balloon_face() {
+fn sinks_are_seventeen_ending_with_reload_window_state_call_balloon_face_and_other_ghost() {
     let rig = rig();
     let world = World::new();
     let (mut sinks, lines) = runtime_sinks(&world, &rig.sources);
     assert_eq!(
         sinks.len(),
-        16,
-        "名指しの受け口と 11 本の並びの後ろに読み直し・常に手前・呼び出し・バルーンの面の受け口"
+        17,
+        "名指しの受け口と 11 本の並びの後ろに読み直し・常に手前・呼び出し・バルーンの面・他のゴーストとの線の受け口"
     );
 
     sinks[12].emit(carrier_cue("reload", &["ghost"]));
@@ -170,27 +173,36 @@ fn sinks_are_sixteen_ending_with_reload_window_state_call_and_balloon_face() {
         1,
         "15 本目の受け口は呼び出しの受信端へ送る"
     );
+
+    sinks[16].emit(carrier_cue("set", &["otherghosttalk", "true"]));
+    assert_eq!(
+        lines.other_ghost_rx.try_iter().count(),
+        1,
+        "17 本目の受け口は他のゴーストとの線の受信端へ送る"
+    );
+    assert_eq!(
+        lines.call_rx.try_iter().count(),
+        0,
+        "知らせの値の指令は呼び出しの線へ行かない"
+    );
 }
 
-/// 最後の受け口はバルーンの面の受け口で、頼まれた面を束の表へ書く。
+/// 16 本目の受け口はバルーンの面の受け口で、頼まれた面を束の表へ書く。
 #[test]
-fn last_sink_writes_requested_balloon_face_to_table() {
+fn balloon_face_sink_writes_requested_balloon_face_to_table() {
     use areka_runtime::balloon_props::{BalloonQuantity, FaceProps};
     use dola::cue::{ActorKey, CueCommand, TalkCue};
 
     let rig = rig();
     let world = World::new();
     let (mut sinks, _lines) = runtime_sinks(&world, &rig.sources);
-    sinks
-        .last_mut()
-        .expect("最後の受け口")
-        .emit(TalkCue::scheduled(
-            dola::TimePoint::ZERO,
-            dola::TimeSpan::ZERO,
-            ActorKey::from("1".to_owned()),
-            CueCommand::BalloonSurface { key: "2".into() },
-            dola::TimeSpan::ZERO,
-        ));
+    sinks[15].emit(TalkCue::scheduled(
+        dola::TimePoint::ZERO,
+        dola::TimeSpan::ZERO,
+        ActorKey::from("1".to_owned()),
+        CueCommand::BalloonSurface { key: "2".into() },
+        dola::TimeSpan::ZERO,
+    ));
 
     let face = FaceProps {
         validwidth: 10,
@@ -274,7 +286,7 @@ fn failed_boot_leaves_world_unchanged() {
     assert_eq!(installed(&world), 0, "失敗では受信端を据えない");
 }
 
-/// 起動に成功したときだけ受信端 5 つが World に据わる。
+/// 起動に成功したときだけ受信端 7 つが World に据わる。
 #[test]
 fn successful_boot_installs_receivers() {
     let rig = rig();
@@ -295,7 +307,7 @@ fn successful_boot_installs_receivers() {
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
     );
-    assert_eq!(installed(&world), 6, "成功で受信端 6 つが据わる");
+    assert_eq!(installed(&world), 7, "成功で受信端 7 つが据わる");
 
     shut_down("runtime_boot ghost shutdown", runtime, handle);
     drop(sample);

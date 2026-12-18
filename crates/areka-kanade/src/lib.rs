@@ -32,6 +32,8 @@ pub mod host_post;
 mod actor_resources;
 // 殻が SHIORI からの post を運行表の入力へ写す。
 mod actor_host_post;
+// 殻の他のゴーストから届いたイベントの口（入力への写し・結果の返信）。
+mod actor_other_ghost;
 // 殻の SSTP の 2 つの入口の返事（返事の控え・最初の往復の写し・返事の送り）。
 mod actor_sstp;
 // 殻の停止と通知の手 4 つ（`actor.rs` を薄く保つための分室・殻は同じ名前で使う）。
@@ -40,6 +42,7 @@ mod actor_stop;
 mod actor_translate;
 pub mod msg;
 pub mod online;
+pub mod other_ghost;
 pub mod request_origin;
 // schedule の消費者はランタイム層の actor.rs シェル（[`crate::actor::spawn_kanade`]）。
 pub(crate) mod schedule;
@@ -66,6 +69,7 @@ pub use msg::{
     ShioriOutcome,
 };
 pub use online::OnlineCounter;
+pub use other_ghost::{OtherGhostEvent, OtherGhostId, OtherGhostOutcome};
 pub use shiori::{
     ShioriBackend, ShioriBusy, ShioriConnection, ShioriCut, ShioriProbe, ShioriUnblock, WaitBudget,
     spawn_shiori_actor,

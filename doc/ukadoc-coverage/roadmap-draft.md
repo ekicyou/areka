@@ -636,8 +636,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 81
-snapshot_on = "2026-11-28"
+count = 82
+snapshot_on = "2026-12-18"
 ```
 
 **段階と束の決め方**: その spec が台帳 4 本の宛先の欄に持つ id を全部引き、**いちばん多くを含む
@@ -1218,6 +1218,13 @@ stage = "D"
 bundle = "呼び出し"
 owner_count = 7
 wave = "C35-①"
+
+[[spec]]
+name = "other-ghost-talk"
+stage = "D"
+bundle = "多重ゴースト"
+owner_count = 6
+wave = "C43"
 
 [[spec]]
 name = "sakura-raise-directive"

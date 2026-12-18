@@ -57,6 +57,26 @@ fn shiori_error_response_display_wording() {
     );
 }
 
+/// 状態の番号つきのエラー応答も、番号の無いエラー応答と同じ種類へ写す。
+#[test]
+fn status_error_response_maps_like_the_plain_error_response() {
+    let status = ShioriFailure::Status {
+        status: 400,
+        detail: "SHIORI error status 400".to_string(),
+    };
+    assert_eq!(
+        ShioriFault::from_failure(&status),
+        fault(
+            ShioriFaultKind::Internal,
+            "shiori error response: SHIORI error status 400"
+        ),
+    );
+    assert_eq!(
+        ShioriFault::from_failure(&ShioriFailure::Shiori("x".to_string())).kind,
+        ShioriFaultKind::Internal,
+    );
+}
+
 #[test]
 fn from_down_maps_both_kinds_and_keeps_reason_verbatim() {
     assert_eq!(

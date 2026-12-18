@@ -179,7 +179,7 @@ pub(super) fn note_last_round_trip(state: &mut State, actions: &[Action]) {
 /// ⑴⑶ を満たして ⑵ か ⑷ を満たさないとき、または元のイベントが分からないとき（構造上は
 /// 起きない）は、記録を 1 件残して翻訳せずに再生する。相・採番・期限・控えは腕が決めたまま
 /// 触らない。Status は捕まえた時点（腕が相を決めた後＝再生を始める時点）の状態から導く。
-fn capture(state: &mut State, replied: Replied, actions: Vec<Action>) -> Vec<Action> {
+fn capture(state: &mut State, replied: Replied, mut actions: Vec<Action>) -> Vec<Action> {
     let no_translate = state.completes.no_translate.take();
     let Some(script) = replied.script else {
         return actions;
@@ -192,6 +192,9 @@ fn capture(state: &mut State, replied: Replied, actions: Vec<Action>) -> Vec<Act
     };
     if no_translate == Some(talk_id) {
         tracing::debug!(target: "kanade", event = "translate_skipped_notranslate", talk_id = talk_id.0, "翻訳しない印のトーク——翻訳せずに再生する");
+        actions
+            .iter_mut()
+            .for_each(super::talk_spoken::mark_notranslate);
         return actions;
     }
     if script.is_empty() {
@@ -256,7 +259,9 @@ pub(crate) fn read_reply(
             tracing::info!(target: "kanade", event = "translate_reply", source = %source, kind = "no_content", "OnTranslate は 204——展開済みの元の台詞で進む");
             ReplyReading::Proceed(expanded, SecurityLevel::Local)
         }
-        ShioriOutcome::Failed(ShioriFailure::Shiori(error)) => {
+        ShioriOutcome::Failed(
+            ShioriFailure::Shiori(error) | ShioriFailure::Status { detail: error, .. },
+        ) => {
             tracing::warn!(target: "kanade", event = "translate_reply", source = %source, kind = "error_response", error = %error, "OnTranslate がエラー応答——展開済みの元の台詞で進む");
             ReplyReading::Proceed(expanded, SecurityLevel::Local)
         }

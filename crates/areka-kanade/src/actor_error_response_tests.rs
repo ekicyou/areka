@@ -212,3 +212,60 @@ fn host_complete_passes_the_cage_without_the_allow_list() {
         "{events:#?}"
     );
 }
+
+/// 偽の shiori に `reply` を返させて往復し、畳んだ印を読む。
+fn folded_of(call: ShioriCall, reply: ShioriOutcome) -> (ShioriOutcome, Option<Folded>) {
+    let (shiori_tx, helper) = fake_shiori(reply);
+    let result = round_trip_folding(&shiori_tx, call);
+    drop(shiori_tx);
+    helper.join().expect("fake shiori thread");
+    result
+}
+
+#[test]
+fn folded_error_response_carries_its_status_only_for_the_numbered_arm() {
+    for (call, folded_to) in [
+        (probe_get_call(), "NoContent"),
+        (probe_notify_call(), "Notified"),
+    ] {
+        let numbered = ShioriFailure::Status {
+            status: 400,
+            detail: "SHIORI error status 400".into(),
+        };
+        let (outcome, folded) = folded_of(call, ShioriOutcome::Failed(numbered));
+        assert!(
+            matches!(outcome, ShioriOutcome::NoContent | ShioriOutcome::Notified),
+            "{folded_to}"
+        );
+        assert_eq!(folded, Some(Folded { status: Some(400) }), "{folded_to}");
+        let first = first_reply_of(&outcome, folded);
+        assert!(
+            matches!(
+                first,
+                FirstReply::NoReply {
+                    folded: Some(Folded { status: Some(400) })
+                }
+            ),
+            "最初の返事の控えが番号を持つ: {first:?}"
+        );
+    }
+
+    let (outcome, folded) = folded_of(
+        probe_notify_call(),
+        ShioriOutcome::Failed(ShioriFailure::Shiori("malformed".into())),
+    );
+    assert!(matches!(outcome, ShioriOutcome::Notified));
+    assert_eq!(
+        folded,
+        Some(Folded { status: None }),
+        "番号の無いエラー応答"
+    );
+
+    for reply in [
+        ShioriOutcome::NoContent,
+        ShioriOutcome::Failed(ShioriFailure::Ipc("helper gone".into())),
+    ] {
+        let (_, folded) = folded_of(probe_get_call(), reply);
+        assert_eq!(folded, None, "畳んでいない往復に印は付かない");
+    }
+}
