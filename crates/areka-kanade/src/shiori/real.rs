@@ -26,7 +26,8 @@ use std::time::Duration;
 use areka_actor::{ActorHandle, spawn_actor};
 use areka_shiori_client::{
     CharsetNegotiator, ExitKind, HelperLifecycle, HelperStatus, HostInbox, ParentMessageWindow,
-    RequestError, RequestHeaders, Shiori3Client, ShioriVersion, ShutdownError, ValueReply,
+    RequestError, RequestHeaders, Shiori3Client, ShioriError, ShioriVersion, ShutdownError,
+    ValueReply,
 };
 
 use super::probe::{ShioriBusy, ShioriProbe, ShioriUnblock};
@@ -244,13 +245,24 @@ impl ShioriBackend for ShioriConnection {
 /// - [`RequestError::Handshake`] → [`ShioriFailure::Handshake`]（接続確立失敗）
 /// - [`RequestError::Timeout`] → [`ShioriFailure::Timeout`]（wire timeout）
 /// - [`RequestError::Ipc`] → [`ShioriFailure::Ipc`]（helper 死活の一態様）
-/// - [`RequestError::Shiori`] → [`ShioriFailure::Shiori`]（SHIORI エラー応答）
+/// - [`RequestError::Shiori`] の [`ShioriError::Status`] → [`ShioriFailure::Status`]（状態の番号つき）
+/// - それ以外の [`RequestError::Shiori`] → [`ShioriFailure::Shiori`]（SHIORI エラー応答）
 fn map_error(err: RequestError) -> ShioriFailure {
     match err {
         RequestError::Handshake(h) => ShioriFailure::Handshake(h.to_string()),
         RequestError::Timeout => ShioriFailure::Timeout(RequestError::Timeout.to_string()),
         RequestError::Ipc(e) => ShioriFailure::Ipc(RequestError::Ipc(e).to_string()),
-        RequestError::Shiori(e) => ShioriFailure::Shiori(RequestError::Shiori(e).to_string()),
+        RequestError::Shiori(e) => {
+            let status = match &e {
+                ShioriError::Status { status, .. } => Some(*status),
+                _ => None,
+            };
+            let detail = RequestError::Shiori(e).to_string();
+            match status {
+                Some(status) => ShioriFailure::Status { status, detail },
+                None => ShioriFailure::Shiori(detail),
+            }
+        }
     }
 }
 

@@ -23,7 +23,7 @@
   - _Dispatch: standard — GET の判定の規則を NOTIFY に写す新しい読み取りの道と、交渉の状態に触れない分岐_
   - _Requirements: 3.7_
 
-- [ ] 1.3 (P) kanade で SHIORI のエラー応答の状態の番号を残し、それを読む所をすべて直す
+- [x] 1.3 (P) kanade で SHIORI のエラー応答の状態の番号を残し、それを読む所をすべて直す
   - SHIORI の失敗の種類に「状態の番号つきの失敗」の腕を足す。エラー応答の写しで、状態の番号つきのエラーはこの腕へ、それ以外の SHIORI のエラーは今の腕へ写す
   - SHIORI の往復は、今の腕と新しい腕の両方を今どおり GET なら 204、NOTIFY なら完了に畳む。畳んだときの番号（新しい腕なら n、今の腕なら無し）を往復の結果に添え、殻の最初の返事の控えがそれを持つ。添えた番号を読む所はまだ無く、ほかの道の振る舞いは変わらない
   - 失敗の種類を読む所を grep で洗い出し、今の腕を名指しで読む所をすべて新しい腕も受ける形にする。とくに翻訳の応答の読み取りは、新しい腕も「元の台本で進む」腕で受ける（最後の総括の腕があるのでコンパイラは知らせない）。故障の種類への写しにも新しい腕を足し、今の腕と同じ種類にする
@@ -219,3 +219,8 @@
   - _Boundary: 文書（doc/COMPAT_ARCHITECTURE.md）_
   - _Dispatch: mechanical — 記録する項目を設計が与える_
   - _Requirements: 8.5_
+
+## Implementation Notes
+
+- `FirstReply::NoReply.folded`（areka-kanade actor_sstp.rs）に `#[cfg_attr(not(test), expect(dead_code))]` を付けてある。2.3 で読み手を足したら外す（外さないと expect が満たされず警告になる）。
+- areka-shiori-client の結合試験は i686 の `areka-shiori-host` と `areka-shiori-testdll` が建っている前提（`cargo build -p areka-shiori-host -p areka-shiori-testdll --target i686-pc-windows-msvc`）。

@@ -518,9 +518,12 @@ pub enum ShioriFailure {
     /// helper 死活の一態様。
     #[error("shiori ipc failure: {0}")]
     Ipc(String),
-    /// SHIORI エラー。
+    /// SHIORI エラー（状態の番号を持たないもの）。
     #[error("shiori error response: {0}")]
     Shiori(String),
+    /// 状態の番号つきの SHIORI のエラー応答（400・500・`ErrorLevel` つき）。
+    #[error("shiori error response: {detail}")]
+    Status { status: u16, detail: String },
     /// kanade 内部規律違反（境界写像では生成されない・kanade 内部でのみ構成）。
     #[error("kanade internal violation: {0}")]
     Internal(String),
@@ -571,7 +574,7 @@ impl ShioriFault {
             ShioriFailure::Ipc(_) => ShioriFaultKind::Disconnected,
             // エラー応答は送出点で「返事なし」へ写すので、ここへは届かない契約。
             // 届いたら契約が破れているので、内部の失敗として記録に残す。
-            ShioriFailure::Shiori(_) => ShioriFaultKind::Internal,
+            ShioriFailure::Shiori(_) | ShioriFailure::Status { .. } => ShioriFaultKind::Internal,
             ShioriFailure::Internal(_) => ShioriFaultKind::Internal,
         };
         ShioriFault {

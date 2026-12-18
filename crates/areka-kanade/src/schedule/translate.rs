@@ -256,7 +256,9 @@ pub(crate) fn read_reply(
             tracing::info!(target: "kanade", event = "translate_reply", source = %source, kind = "no_content", "OnTranslate は 204——展開済みの元の台詞で進む");
             ReplyReading::Proceed(expanded, SecurityLevel::Local)
         }
-        ShioriOutcome::Failed(ShioriFailure::Shiori(error)) => {
+        ShioriOutcome::Failed(
+            ShioriFailure::Shiori(error) | ShioriFailure::Status { detail: error, .. },
+        ) => {
             tracing::warn!(target: "kanade", event = "translate_reply", source = %source, kind = "error_response", error = %error, "OnTranslate がエラー応答——展開済みの元の台詞で進む");
             ReplyReading::Proceed(expanded, SecurityLevel::Local)
         }
