@@ -44,6 +44,8 @@ fn dpi_table(dpi: u16) -> MonitorDpiTable {
         entries: vec![MonitorDpiEntry {
             bounds: BOUNDS,
             dpi: u32::from(dpi),
+            handle: 1,
+            is_primary: true,
         }],
     }
 }

@@ -104,7 +104,7 @@ pub use super::resolver::OffsetBase;
 // 2 源の型と比較。呼び手は `areka_runtime::…` の作業領域の同期。
 pub use self::work_area::{MonitorDpiTable, MonitorSources, same_monitors};
 // モニタ別拡大率表の要素型。表の外から要素を組めないと `entries` が事実上読めない型になるので公開する。
-pub use self::work_area::MonitorDpiEntry;
+pub use self::work_area::{MonitorDpiEntry, MonitorFrame, MonitorId, monitor_frames};
 // 作業領域へ寄せる鎖の World の口と記録の語。呼び手は `areka_runtime::…` の
 // 起動の並べ直しと詰め直し。記録の語の残り 2 つと純関数の核は、檻が定義元の道で引く。
 pub use self::work_area_clamp::{
