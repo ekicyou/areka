@@ -113,6 +113,13 @@ pub(crate) mod seat_arrival;
 /// 周りへの知らせの受け手・Reference・送り。
 pub(crate) mod other_ghost_notice;
 
+/// 他のゴーストへ送れなかった理由と失敗のイベントの Reference。
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "失敗のイベントを組む呼び手がまだ無い")
+)]
+pub(crate) mod other_ghost_failure;
+
 /// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
 pub mod body_systems;
 
