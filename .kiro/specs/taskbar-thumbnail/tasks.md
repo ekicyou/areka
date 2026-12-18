@@ -87,7 +87,7 @@
   - _Requirements: 1.2, 1.4, 5.1, 5.2_
 
 - [ ] 4. 変わった時点からの押し出し（無効化と題名）
-- [ ] 4.1 変化の印を立てる observer と、刻みの終わりの同期の系を足す
+- [x] 4.1 変化の印を立てる observer と、刻みの終わりの同期の系を足す
   - `thumbnail::install` に observer を足す（どれも `ThumbnailWatch` に書くだけで OS を呼ばない）: `On<ShownPictureChanged>` → 窓を積む／`On<Insert<(GhostSeatNames, GhostSeatCurrent)>>`・`On<Remove<GhostSeat>>`・`On<Insert<WindowHidden>>`・`On<Remove<WindowHidden>>`・`On<Remove<GhostWindowMarker>>` → `reselect`
   - `sync_thumbnail::<C>` を `FrameFinalize` の排他の系として属性の系の後に足し、設計の手順 1〜6 のとおりにする（印が無ければ戻る／`changed_windows` はどの道で戻るときも空にする／`FirstExit`・タスクバー用の窓の取っ手が無いときは戻る／`thumbnail_ghost` を 1 回／`reselect` か縮小図のゴーストの本体側の窓が積まれていて `requested_since_invalidate` が真なら `invalidate` を 1 回、成功で偽・失敗は `warn!(event = "taskbar_thumbnail_invalidate_failed")` で真のまま／`reselect` で縮小図のゴーストが在り題名が控えと違えば `set_title`、成功は `info!(event = "taskbar_title_set")` と控えの更新、失敗は `warn!(event = "taskbar_title_failed")` で控えを変えない／ゴーストが無ければ題名を書かない）。系は絵を描かない
   - 毎フレームの比べを置かない。印の立たない刻みでは資源を読んで戻るだけ

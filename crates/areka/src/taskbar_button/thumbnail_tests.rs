@@ -133,7 +133,7 @@ mod ghost_choice {
     use areka_placement::seat::GhostSeatIndex;
     use areka_placement::source::GhostTitles;
 
-    fn add_seat(world: &mut World, name: &str) -> GhostSeatId {
+    pub(super) fn add_seat(world: &mut World, name: &str) -> GhostSeatId {
         let names = GhostSeatNames {
             name: name.to_owned(),
             sakura_name: String::new(),
@@ -141,7 +141,7 @@ mod ghost_choice {
         GhostSeatIndex::allocate(world, names).0
     }
 
-    fn main_window_of_first_seat(world: &mut World) -> Entity {
+    pub(super) fn main_window_of_first_seat(world: &mut World) -> Entity {
         let placement = ScopePlacement {
             scope: 0,
             char_pos: PointPx { x: 0, y: 0 },
@@ -241,6 +241,7 @@ mod answer_and_attributes {
         handed: Vec<(u32, u32, Vec<u8>)>,
         fail_attribute: Option<ThumbnailAttribute>,
         hand_over_failures: usize,
+        invalidated: usize,
     }
 
     fn fail() -> windows_core::Error {
@@ -278,6 +279,7 @@ mod answer_and_attributes {
         }
 
         fn invalidate(&mut self, _: WindowHandle) -> windows_core::Result<()> {
+            self.invalidated += 1;
             Ok(())
         }
 
@@ -461,5 +463,41 @@ mod answer_and_attributes {
         };
         deliver(&mut calls, handle(BUTTON), (3, 2), None, Err("no_ghost"));
         assert_eq!(calls.handed.len(), 1);
+    }
+
+    #[test]
+    fn a_picture_change_queues_its_window() {
+        let (mut world, _) = world_with(FakeCalls::default());
+        add_observers(&mut world);
+        let window = world.spawn_empty().id();
+        world.trigger(areka_emo_present::presenter::ShownPictureChanged { window });
+        assert_eq!(world.resource::<ThumbnailWatch>().changed_windows, [window]);
+    }
+
+    #[test]
+    fn setting_seat_names_raises_reselect() {
+        let (mut world, _) = world_with(FakeCalls::default());
+        add_observers(&mut world);
+        super::ghost_choice::add_seat(&mut world, "A");
+        assert!(world.resource::<ThumbnailWatch>().reselect);
+    }
+
+    #[test]
+    fn three_changes_of_the_main_window_in_one_tick_invalidate_once() {
+        let (mut world, _) = world_with(FakeCalls::default());
+        add_observers(&mut world);
+        super::ghost_choice::add_seat(&mut world, "A");
+        let window = super::ghost_choice::main_window_of_first_seat(&mut world);
+        world.resource_mut::<ThumbnailWatch>().reselect = false;
+        for _ in 0..3 {
+            world.trigger(areka_emo_present::presenter::ShownPictureChanged { window });
+        }
+        sync_thumbnail::<FakeCalls>(&mut world);
+        let calls = world.resource::<FakeCalls>();
+        assert_eq!(calls.invalidated, 1);
+        assert!(calls.handed.is_empty());
+        let watch = world.resource::<ThumbnailWatch>();
+        assert!(watch.changed_windows.is_empty());
+        assert!(!watch.requested_since_invalidate);
     }
 }

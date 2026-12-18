@@ -1,15 +1,21 @@
 //! タスクバーの縮小図の題名と、絵を描くか空にするかの判断、縮小図に出すゴーストの選び方。
 
-use areka_placement::seat::{GhostSeatId, GhostSeatNames, in_seat_map};
+use areka_emo_present::presenter::ShownPictureChanged;
+use areka_placement::seat::{GhostSeat, GhostSeatId, GhostSeatNames, in_seat_map};
 use areka_placement::seat_windows::{seat_state, seat_windows};
+use areka_placement::spawn::GhostWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::target_map::shell_target;
 use areka_session::app_exit::FirstExit;
+use areka_session::ghost_session::GhostSeatCurrent;
 use areka_session::ghost_session::ghost_seats::orderless_target_seat;
 use bevy_ecs::component::Mutable;
-use bevy_ecs::prelude::{Added, Component, Entity, Query, ResMut, Resource, With, World};
+use bevy_ecs::prelude::{
+    Added, Component, Entity, Insert, IntoScheduleConfigs, On, Query, Remove, ResMut, Resource,
+    With, World,
+};
 use bevy_ecs::schedule::Schedules;
-use tracing::{debug, error, warn};
+use tracing::{debug, error, info, warn};
 use wintf::ecs::{FrameFinalize, WindowHandle, WindowHidden};
 
 use super::TaskbarButtonWindow;
@@ -290,13 +296,141 @@ impl ThumbnailCalls for Win32Thumbnail {
     }
 }
 
-/// 縮小図の本物の呼び出しと印を入れ、タスクバー用の窓ができた刻みに属性を立てる系を登録する。
+/// 縮小図の本物の呼び出しと印を入れ、印を立てる observer と刻みの終わりの系を登録する。
 pub(crate) fn install(world: &mut World) {
     world.insert_resource(Win32Thumbnail);
     world.init_resource::<ThumbnailWatch>();
+    add_observers(world);
+    world.resource_mut::<Schedules>().add_systems(
+        FrameFinalize,
+        (
+            on_thumbnail_window_created::<Win32Thumbnail>,
+            sync_thumbnail::<Win32Thumbnail>,
+        )
+            .chain(),
+    );
+}
+
+/// 変わった時点で `ThumbnailWatch` に印を立てる observer（OS は呼ばない）。
+fn add_observers(world: &mut World) {
+    world.add_observer(
+        |on: On<ShownPictureChanged>, watch: Option<ResMut<ThumbnailWatch>>| {
+            if let Some(mut watch) = watch {
+                watch.changed_windows.push(on.window);
+            }
+        },
+    );
+    world.add_observer(
+        |_: On<Insert<(GhostSeatNames, GhostSeatCurrent)>>,
+         watch: Option<ResMut<ThumbnailWatch>>| { raise_reselect(watch) },
+    );
+    world.add_observer(
+        |_: On<Remove<GhostSeat>>, watch: Option<ResMut<ThumbnailWatch>>| raise_reselect(watch),
+    );
+    world.add_observer(
+        |_: On<Insert<WindowHidden>>, watch: Option<ResMut<ThumbnailWatch>>| raise_reselect(watch),
+    );
+    world.add_observer(
+        |_: On<Remove<WindowHidden>>, watch: Option<ResMut<ThumbnailWatch>>| raise_reselect(watch),
+    );
+    world.add_observer(
+        |_: On<Remove<GhostWindowMarker>>, watch: Option<ResMut<ThumbnailWatch>>| {
+            raise_reselect(watch)
+        },
+    );
+}
+
+fn raise_reselect(watch: Option<ResMut<ThumbnailWatch>>) {
+    if let Some(mut watch) = watch {
+        watch.reselect = true;
+    }
+}
+
+/// 印があれば、縮小図の無効化と題名の書き直しをそれぞれ高々 1 回出す。絵は描かない。
+pub(crate) fn sync_thumbnail<C: ThumbnailCalls>(world: &mut World) {
+    let Some(mut watch) = world.get_resource_mut::<ThumbnailWatch>() else {
+        resource_missing("ThumbnailWatch");
+        return;
+    };
+    if !watch.reselect && watch.changed_windows.is_empty() {
+        return;
+    }
+    let reselect = std::mem::take(&mut watch.reselect);
+    push_changes::<C>(world, reselect);
     world
-        .resource_mut::<Schedules>()
-        .add_systems(FrameFinalize, on_thumbnail_window_created::<Win32Thumbnail>);
+        .resource_mut::<ThumbnailWatch>()
+        .changed_windows
+        .clear();
+}
+
+fn push_changes<C: ThumbnailCalls>(world: &mut World, reselect: bool) {
+    if world.contains_resource::<FirstExit>() {
+        return;
+    }
+    let Some(hwnd) = world
+        .query_filtered::<&WindowHandle, With<TaskbarButtonWindow>>()
+        .iter(world)
+        .next()
+        .copied()
+    else {
+        return;
+    };
+    let ghost = thumbnail_ghost(world);
+    let watch = world.resource::<ThumbnailWatch>();
+    let main_changed = ghost
+        .as_ref()
+        .and_then(|g| g.main_window)
+        .is_some_and(|w| watch.changed_windows.contains(&w));
+    let invalidate = (reselect || main_changed) && watch.requested_since_invalidate;
+    let title = ghost
+        .as_ref()
+        .filter(|_| reselect)
+        .map(|g| thumbnail_title(&g.name))
+        .filter(|t| watch.title.as_ref() != Some(t));
+    if !invalidate && title.is_none() {
+        return;
+    }
+    let seat = ghost.as_ref().map(|g| g.seat.get());
+    let Some(mut calls) = world.get_resource_mut::<C>() else {
+        resource_missing(std::any::type_name::<C>());
+        return;
+    };
+    let invalidated = invalidate.then(|| calls.invalidate(hwnd));
+    let titled = title.map(|t| {
+        let result = calls.set_title(hwnd, &t);
+        (t, result)
+    });
+
+    let mut watch = world.resource_mut::<ThumbnailWatch>();
+    match invalidated {
+        Some(Ok(())) => watch.requested_since_invalidate = false,
+        Some(Err(error)) => warn!(
+            event = "taskbar_thumbnail_invalidate_failed",
+            seat,
+            error = %error,
+            "[taskbar_thumbnail] 縮小図の絵の控えを捨てさせられない。次の変化でもう 1 度呼ぶ"
+        ),
+        None => {}
+    }
+    match titled {
+        Some((title, Ok(()))) => {
+            info!(
+                event = "taskbar_title_set",
+                seat,
+                title = title.as_str(),
+                "[taskbar_thumbnail] タスクバーの題名を書いた"
+            );
+            watch.title = Some(title);
+        }
+        Some((title, Err(error))) => warn!(
+            event = "taskbar_title_failed",
+            seat,
+            title = title.as_str(),
+            error = %error,
+            "[taskbar_thumbnail] タスクバーの題名を書けない。次の選び直しで書き直す"
+        ),
+        None => {}
+    }
 }
 
 /// 変わった時点で立てる印と、この刻みに絵が替わった窓。
@@ -437,7 +571,7 @@ fn resource_missing(resource: &str) {
         event = "taskbar_thumbnail_failed",
         stage = "resource",
         resource,
-        "[taskbar_thumbnail] 縮小図の資源が World に無いので絵を渡さない"
+        "[taskbar_thumbnail] 縮小図の資源が World に無いので OS を呼ばない"
     );
 }
 
