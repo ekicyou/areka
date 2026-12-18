@@ -207,3 +207,35 @@
 - `hold-*-0848*.png`〜`hold-*-0849*.png`: 1 回目の切り替えの後の縮小図（窓際のぱすたさん）
 - `hold-*-0850*.png`・`hold-*-0851*.png`: 2 回目の切り替えの前後の縮小図（`hold-0-085017` は窓際のぱすたさん、`hold-1-085023` からはえも？？）
 - `alttab.png`: ⑸ の Alt+Tab の一覧
+
+## 完了時の直し: 縮小図の比が崩れる（2026-12-18・run4〜run7）
+
+開発者から「YAYA のサンプルゴースト（konnoyayame）の縮小図の比が保たれないことがある」と届いた。emo2 と同時に動かしたときや、全体テストで複数のゴーストを立てたとき、窓際のぱすたさんの球だけが出ているときに起きたという。いつも起きるわけではない。
+
+### 調べたこと
+
+- クレートのテスト（実 GPU）: konnoyayame の surface 0（260×390・パレット PNG・抜き色）に瞬きの overlay を重ねて上限 400×237 で描くと、158×237 で、不透明な画素の箱は原寸の箱を 237/390 倍した位置と ±2 画素で合った。絵を書き出して目でも見て、比も抜き色も正しかった。描く側に原因は無い。
+- run4（konnoyayame だけ）: 渡した絵は 158×237。縮小図も正常。
+- run5（emo2 を起こし、MCP の `\![call,ghost,はろーYAYAわーるど]` で 2 席目を起こす）: 縮小図は先に起きた emo2 の席の 165×237。面を替えても正常。
+- run5＋run6（konnoyayame の areka をもう 1 つ、別の根とプロファイルで起動）: ボタンが 1 つにまとまり、縮小図が 2 枚並んだ。158×237 と 165×237 で、どちらも正常。
+- run7（窓際のぱすたさん・球の面 1000〜1002）: 起動の約 8 秒後は正常（縦長の箱）。さらに約 15 秒後、縮小図の箱が横に広がり（題名が全部出る幅）、球が横長の楕円に引き伸ばされた。記録では、渡した絵は最後まで 191×237、上限は 400×237 で、60 秒に 300 回渡していた。
+
+### 原因
+
+上限より小さい絵を渡すと、DWM が描き直しの続くうちに縮小図の箱を上限の大きさへ広げ、渡した絵をその箱へ引き伸ばす。areka が渡した大きさは正しかった。絶えず動く面（球）では描き直しの回数が多く、起きやすい。
+
+### 直し
+
+描いた絵を上限の大きさの透けた絵の中央に置いて渡す（`centered_picture`）。渡す絵がいつも上限と同じ大きさになるので、DWM が箱を広げても引き伸ばされない。全部透けた絵になったときは、空の絵と同じく先頭の 1 画素の α を 1 にする。記録の `taskbar_thumbnail_handed` に上限（`max_width`・`max_height`）を足した。
+
+### 撮った絵
+
+- `target\taskbar-thumbnail-verify\shots\run4\thumb-a.png`: konnoyayame だけ（正常）
+- `target\taskbar-thumbnail-verify\shots\run5\thumb-a-emo2-only.png`〜`thumb-g-grouped-again.png`: 2 席・2 プロセス（正常）
+- `target\taskbar-thumbnail-verify\shots\run7\thumb-h-pasta-early.png`（正常）・`thumb-i-pasta-later.png`（横に引き伸ばされた）
+
+### 直した後の確かめ（run8・run9）
+
+- run8（窓際のぱすたさん・run7 と同じ場面）: `taskbar_thumbnail_handed` は 326 回で、全部 `width=400 height=237 max_width=400 max_height=237 empty=false`。起動の約 8 秒後（a）・約 20 秒後に 6 秒重ねたまま（b）・約 35 秒後に 8 秒重ねたまま（c）の 3 枚とも、縮小図の箱は 400×237 で、球は丸いまま、引き伸ばしは出なかった（`target\taskbar-thumbnail-verify\shots\run8\thumb-a-pasta-early.png`・`thumb-b-pasta-20s.png`・`thumb-c-pasta-35s.png`）。
+- run9（emo2）: `taskbar_thumbnail_handed` は 8 回で、全部 `width=400 height=237 max_width=400 max_height=237 empty=false`。ただしマウスの移動が 2 回はねられ（`input refused or point off screen`）、撮った絵（`target\taskbar-thumbnail-verify\shots\run9\thumb-d-emo2.png`）は開発者の SSP のボタンの縮小図だった。emo2 の見た目は絵では確かめていない。
+- もとの崩れは間欠的なので、1 回の走りで出なかったことは直った証拠として強くない。

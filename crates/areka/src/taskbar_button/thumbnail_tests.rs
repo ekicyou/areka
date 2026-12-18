@@ -473,10 +473,42 @@ mod answer_and_attributes {
             bytes: &drawn,
         };
         deliver(&mut calls, handle(BUTTON), (3, 2), None, Ok(picture));
+        let mut centered = vec![0u8; 3 * 2 * 4];
+        centered[..2 * 4].copy_from_slice(&drawn);
         assert_eq!(
             calls.handed,
-            [(2, 1, drawn.to_vec()), (3, 2, clear_picture(3, 2))]
+            [(3, 2, centered), (3, 2, clear_picture(3, 2))]
         );
+    }
+
+    /// 描いた絵は上限の大きさの透けた絵の中央に置いて渡す（DWM が上限の箱へ引き伸ばさないように）。
+    #[test]
+    fn a_drawn_picture_is_handed_centered_in_the_limit() {
+        let mut calls = FakeCalls::default();
+        let drawn = [9u8; 2 * 4];
+        let picture = ThumbnailPicture {
+            width: 2,
+            height: 1,
+            bytes: &drawn,
+        };
+        deliver(&mut calls, handle(BUTTON), (4, 3), None, Ok(picture));
+        let mut want = vec![0u8; 4 * 3 * 4];
+        want[(4 + 1) * 4..(4 + 3) * 4].copy_from_slice(&drawn);
+        assert_eq!(calls.handed, [(4, 3, want)]);
+    }
+
+    /// 中央に置いた絵が全部透けていても、α が全部 0 の絵（DWM が黒い四角で出す）にはしない。
+    #[test]
+    fn a_fully_transparent_drawn_picture_keeps_one_faint_pixel() {
+        let mut calls = FakeCalls::default();
+        let drawn = [0u8; 3 * 2 * 4];
+        let picture = ThumbnailPicture {
+            width: 3,
+            height: 2,
+            bytes: &drawn,
+        };
+        deliver(&mut calls, handle(BUTTON), (3, 2), None, Ok(picture));
+        assert_eq!(calls.handed, [(3, 2, clear_picture(3, 2))]);
     }
 
     #[test]

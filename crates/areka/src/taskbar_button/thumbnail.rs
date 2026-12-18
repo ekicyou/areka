@@ -595,6 +595,8 @@ fn deliver<C: ThumbnailCalls>(
                     ghost = name,
                     width,
                     height,
+                    max_width = max.0,
+                    max_height = max.1,
                     empty = reason.is_some(),
                     reason,
                     "[taskbar_thumbnail] 縮小図の絵を渡した"
@@ -616,7 +618,13 @@ fn deliver<C: ThumbnailCalls>(
     };
     let reason = match drawn {
         Ok(picture) => {
-            if hand(picture, None) {
+            let centered = centered_picture(&picture, max);
+            let padded = ThumbnailPicture {
+                width: max.0,
+                height: max.1,
+                bytes: &centered,
+            };
+            if hand(padded, None) {
                 return;
             }
             "hand_over_failed"
@@ -632,6 +640,28 @@ fn deliver<C: ThumbnailCalls>(
         },
         Some(reason),
     );
+}
+
+/// 描いた絵を上限の大きさの透けた絵の中央に置く（はみ出す分は切る）。α が全部 0 なら 1 画素だけ α を 1 にする。
+///
+/// 上限より小さい絵を渡すと、DWM は絵を描き直すうちに縮小図の箱を上限の大きさへ広げ、絵をその箱へ
+/// 引き伸ばすことがある（実機で、動き続ける面の縮小図が横に伸びた）。上限と同じ大きさなら伸ばす余地が無い。
+pub(crate) fn centered_picture(picture: &ThumbnailPicture<'_>, max: (u32, u32)) -> Vec<u8> {
+    let (w, h) = (picture.width.min(max.0), picture.height.min(max.1));
+    let (left, top) = ((max.0 - w) / 2, (max.1 - h) / 2);
+    let mut bytes = vec![0u8; max.0 as usize * max.1 as usize * 4];
+    let row = w as usize * 4;
+    for y in 0..h as usize {
+        let from = y * picture.width as usize * 4;
+        let to = ((top as usize + y) * max.0 as usize + left as usize) * 4;
+        bytes[to..to + row].copy_from_slice(&picture.bytes[from..from + row]);
+    }
+    if bytes.as_chunks::<4>().0.iter().all(|px| px[3] == 0)
+        && let Some(alpha) = bytes.get_mut(3)
+    {
+        *alpha = 1;
+    }
+    bytes
 }
 
 /// 縮小図の空の絵（上限の大きさ・ほぼ全部透けた乗算済み BGRA）。

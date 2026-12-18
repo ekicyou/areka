@@ -10,7 +10,7 @@
 
 ### Goals
 
-- 縮小図に、縮小図のゴーストの本体側の今の絵を、比を保って OS の上限の箱に収めて出す（拡大しない・透けた所は透けたまま）。
+- 縮小図に、縮小図のゴーストの本体側の今の絵を、比を保って OS の上限の箱に収めて描き、上限の大きさの透けた絵の中央に置いて出す（拡大しない・透けた所は透けたまま）。
 - 縮小図の絵と題名を、いつも同じ 1 体のゴーストから取る（交代モードでは表示中のゴースト）。
 - 縮小図を出していない間は絵を作らない。絵が替わってから縮小図に出るまで 0.5 秒以内。
 - 失敗はどれも理由つきの記録を残し、ゴーストとボタンを動かし続ける。
@@ -273,7 +273,7 @@ graph LR
 | 6.1 | 取り出し・縮め・受け渡しの失敗 | ThumbnailAnswer・Win32Thumbnail・IconicThumbnailHook | `taskbar_thumbnail_failed`（段つき）→ 空の絵・`iconic_thumbnail_world_busy` | 要求に答える |
 | 6.2 | 題名の失敗 | ThumbnailSync | `taskbar_title_failed` | 題名 |
 | 6.3 | 窓が無いときは何もしない | ThumbnailSync・ThumbnailAttributes | `WindowHandle` が無ければ戻る・部品が呼ばれない | — |
-| 6.4 | 渡した記録 | ThumbnailAnswer | `taskbar_thumbnail_handed`（席・ゴースト・幅・高さ） | 要求に答える |
+| 6.4 | 渡した記録 | ThumbnailAnswer | `taskbar_thumbnail_handed`（席・ゴースト・幅・高さ・上限の幅・高さ） | 要求に答える |
 | 6.5 | メッセージボックスを出さない | 全部 | 記録だけ | — |
 | 6.6 | 終了を遅らせない | ThumbnailSync・ThumbnailAnswer | `FirstExit` の後は呼ばない・描かない | — |
 | 7.1 | 決定論テスト | 試験 3 組 | Testing Strategy | — |
@@ -572,11 +572,11 @@ pub(crate) fn answer_thumbnail<C: ThumbnailCalls>(
   2. 上限のどちらかが 0 なら `warn!(event = "taskbar_thumbnail_failed", stage = "limit")` で戻る（渡せる絵が無い）。
   3. `ThumbnailWatch.requested_since_invalidate` を真にする（DWM が絵を求めてきた印・渡せたかどうかによらない）。`thumbnail_ghost` と事実を読んで `decide_picture`。
   4. `Draw` なら `in_seat_map::<RuntimeWiring>` の presenter の `compose_last_shown_within(shell_target(0), 上限)` を呼ぶ。
-     - `Some(Ok(絵))` → その絵を渡す。
+     - `Some(Ok(絵))` → その絵を上限の大きさの透けた絵の中央に置いて（`centered_picture`）渡す。渡す絵の大きさはいつも上限と同じにする。上限より小さい絵を渡すと、DWM が描き直すうちに縮小図の箱を上限の大きさへ広げ、絵をその箱へ引き伸ばすことが実機で分かったため（`real-machine-check.md` の「完了時の直し」）。置いた結果の α が全部 0 なら、空の絵と同じく先頭の 1 画素の α を 1 にする。
      - `Some(Err(e))` → `warn!(event = "taskbar_thumbnail_failed", stage = "render", seat, ghost, error)` を残し、空の絵を渡す。
      - `None` → 空（`NotShownYet`）。
   5. `Empty(理由)` なら、求められた上限の大きさのほぼ全部透けた絵（`clear_picture`）を渡す。DWM が絵の縦横の比で縮小図の箱を作っても、箱の形が描いた絵のときと変わらないようにするため。作るのは空のときだけ（上限の箱 1 枚ぶん・100 KB 前後）。バイトは全部 0 にせず、先頭の 1 画素だけを乗算済みの (B,G,R,A)=(0,0,0,1) にする。実機の先の確かめで、α が全部 0 の絵は DWM が α の無い絵として読み、黒い四角で出たため（`real-machine-check.md`）。α 1 の 1 画素は目では見えない。
-  6. 渡せたら `debug!(event = "taskbar_thumbnail_handed", seat, ghost, width, height, empty, reason)`。
+  6. 渡せたら `debug!(event = "taskbar_thumbnail_handed", seat, ghost, width, height, max_width, max_height, empty, reason)`。
   7. 渡せなければ `warn!(event = "taskbar_thumbnail_failed", stage = "bitmap" | "hand_over", seat, ghost, error)` を残す。渡せなかったのが描いた絵なら、空の絵を 1 回だけ渡し直す（渡し直しの失敗も同じ語で記録し、それ以上は試さない）。
 - 終了中（`FirstExit`）は GPU を使わず空の絵を渡す（`Exiting`）。
 - 読むだけで、キャラクターとバルーンの窓・SHIORI へは何もしない（5.5）。
@@ -668,7 +668,7 @@ pub(crate) struct Win32Thumbnail;
 - 題名（4.3, 6.2）: 名前の入れ直し → `set_title` 1 回／同じ名前でもう 1 度 → 書かない／`set_title` の失敗 → 控えを更新せず、次の選び直しで書き直す。
 - 窓と終了（6.3, 6.6）: タスクバー用の窓が無い → 呼び出し 0／`FirstExit` の後 → 呼び出し 0、`answer_thumbnail` は空の絵を渡し描かない。
 - 属性（5.1, 5.2）: 窓ができた刻みに 3 つの属性を 1 回ずつ、タスクバー用の窓へだけ立てる・ほかの窓には立てない／1 つ失敗しても残りを試す。
-- 答え（3.5, 6.1）: 縮小図のゴーストが無い → 上限の大きさのほぼ全部透けた絵（`clear_picture`）を渡す／`hand_over` が描いた絵で失敗 → 空の絵を 1 回だけ渡し直す／上限 0 → 渡さない。
+- 答え（1.2, 1.3, 3.5, 6.1）: 縮小図のゴーストが無い → 上限の大きさのほぼ全部透けた絵（`clear_picture`）を渡す／描いた絵 → 上限の大きさで中央に置いた絵を渡す（全部透けた絵なら 1 画素の α を 1 にする）／`hand_over` が描いた絵で失敗 → 空の絵を 1 回だけ渡し直す／上限 0 → 渡さない。
 - 部品の結線: タスクバー用の窓の束の `OnIconicThumbnail` の関数が `answer_thumbnail::<Win32Thumbnail>` であること（`taskbar_button_tests.rs` の閉じる部品の試験と同じ形）。
 - wintf の配送: 部品を持つ窓 → 関数が上限つきで 1 回呼ばれ `Some(0)`／部品の無い窓 → `None`。
 - 知らせ（3.1, 3.5, 3.6）: presenter の試験の World に observer を置き、表示成立・コマ送り・`Hide`・全透明の縮退でそれぞれ 1 件、的の窓の entity つきで届く／解決できない ID の失敗では届かない。
@@ -702,6 +702,7 @@ pub(crate) struct Win32Thumbnail;
 
 - **DWM の α の読み方**: 乗算済みのまま渡す。先の確かめ（`real-machine-check.md`）で、描いた絵は縁が暗くも明るくもならず、キャラクターの後ろに地も出なかった。乗算済みのまま読まれているので、描いた絵の形は変えない。ただし α が全部 0 の絵は α の無い絵として読まれて黒い四角になったので、空の絵だけは 1 画素の α を 1 にする（答えの手順 5）。
 - **プレビュー（Peek）**: Windows 11 は `DWMWA_DISALLOW_PEEK` を無視する（Microsoft Q&A 935382 で Microsoft の担当が再現・Windows 7 と 10 では効く）。実機（10.0.26300）でも、属性の失敗 0 件のまま、縮小図に重ねるとほかの窓とゴーストの窓が消えてデスクトップが見えた。要件 5.2 はこれを OS の制約として許す。ゴーストの窓に `DWMWA_EXCLUDED_FROM_PEEK` を立てる手は、ほかのアプリのプレビューでのゴーストの見え方まで変えるので取らない。
+- **DWM の引き伸ばし**: 上限より小さい絵を渡すと、DWM は縮小図の箱を絵の比で作るが、描き直しが続くうちに箱を上限の大きさ（400×237）へ広げ、絵をその箱へ引き伸ばすことがある。実機（`real-machine-check.md` の run7）で、絶えず動く窓際のぱすたさんの球の面を 191×237 で 60 秒に 300 回渡すうちに、縮小図の箱が横に広がって球が横長に伸びた。渡した大きさと上限は最後まで変わらなかった。そこで渡す絵をいつも上限の大きさにし、描いた絵はその中央に置く（答えの手順 4）。箱が上限と同じになるので、絵の縦横の比は保たれる。
 - **縮めの画質**: 変換の行列で縮めるので、葉の補間は画面で倍率 k を掛けるときと同じ。大きく縮めたときのギザギザは実機の確かめ 1 で見る。
 - **World の借用中の要求**: その回は DWM の既定の絵になり、次の無効化まで求め直されない。刻みの中で窓の知らせを汲む所は少なく、起きたら `iconic_thumbnail_world_busy` で分かる。
 - **無効化の頻度**: 設計の議論で決めた。無効化は「前の無効化の後に DWM が絵を求めてきた」ときだけ出す。見ていない間は 1 回で止まり、見ている間は絵の替わりの回数（アニメーションのコマの間隔）までしか出ない。時刻で間引くタイマーは置かない。

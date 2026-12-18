@@ -711,3 +711,71 @@ fn compose_last_shown_within_answers_none_or_error() {
         "error! が残る: {records:?}"
     );
 }
+
+/// 不透明（α>0）の画素を囲む箱 (左, 上, 右, 下)・右と下は含まない。
+fn opaque_box(bytes: &[u8], w: u32, h: u32) -> Option<(u32, u32, u32, u32)> {
+    let mut b: Option<(u32, u32, u32, u32)> = None;
+    for y in 0..h {
+        for x in 0..w {
+            if bytes[((y * w + x) * 4 + 3) as usize] == 0 {
+                continue;
+            }
+            b = Some(match b {
+                None => (x, y, x + 1, y + 1),
+                Some((l, t, r, bo)) => (l.min(x), t.min(y), r.max(x + 1), bo.max(y + 1)),
+            });
+        }
+    }
+    b
+}
+
+/// 抜き色のパレット PNG の実シェル（konnoyayame）でも、縮小図は原寸の絵を比を保って一様に縮めた絵になる。
+#[test]
+fn compose_last_shown_within_scales_a_key_color_shell_uniformly() {
+    use crate::shell_target::load_shell_target;
+    use crate::shell_target::test_support::konnoyayame_shell_dir;
+    use areka_emo_atlas::WicDecoderArm;
+
+    let mut world = super::super::test_support::make_world_with_gpu();
+    let decoder = WicDecoderArm::new().expect("WIC の復号器");
+    let shell =
+        load_shell_target(&konnoyayame_shell_dir(), &decoder).expect("konnoyayame を読める");
+    let mut presenter = EmoPresenter::new();
+    let window = spawn_window_with_dpi(&mut world, 96);
+    presenter.attach_target(
+        SHOWN,
+        window,
+        shell.build_world(),
+        shell.atlas().clone(),
+        96,
+    );
+    let blink = super::super::test_support::pattern_overlay_at(0, 1033, 93, 103);
+    show_with_ok(
+        &mut presenter,
+        &mut world,
+        SHOWN,
+        0,
+        BindSet::default(),
+        blink,
+    );
+
+    let (full, fw, fh) = presenter
+        .compose_last_shown(SHOWN)
+        .expect("表示済み")
+        .map(|c| bytes_of(&c))
+        .expect("描ける");
+    let (small, sw, sh) = within(&presenter, SHOWN, (400, 237));
+    assert_eq!((fw, fh), (260, 390));
+    assert_eq!((sw, sh), (158, 237));
+
+    let (fl, ft, fr, fb) = opaque_box(&full, fw, fh).expect("原寸に不透明な画素がある");
+    let (sl, st, sr, sb) = opaque_box(&small, sw, sh).expect("縮小図に不透明な画素がある");
+    let k = f64::from(sh) / f64::from(fh);
+    let near = |s: u32, f: u32| (f64::from(s) - f64::from(f) * k).abs() <= 2.0;
+    assert!(
+        near(sl, fl) && near(st, ft) && near(sr, fr) && near(sb, fb),
+        "不透明の箱が一様な縮小になっていない: 原寸 {:?} ×{k:.4} ≠ 縮小図 {:?}",
+        (fl, ft, fr, fb),
+        (sl, st, sr, sb)
+    );
+}
