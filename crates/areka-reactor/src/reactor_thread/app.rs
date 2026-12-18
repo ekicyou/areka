@@ -2,18 +2,22 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
-use tracing::{error, warn};
+use tracing::{debug, error, info, warn};
 use windows_reactor::{
     App, Application, ApplicationContext, ApplicationView, ApplicationViewContext, LocalSender,
     NotifyIcon,
 };
 
 use super::Waker;
+use super::window::{self, ShowLog, TextWindow};
+use crate::api::TextWindowDescription;
 use crate::bindings::{DispatcherQueue, DispatcherQueueHandler};
 
 const ICON_KEY: &str = "areka";
+const TEXT_WINDOW_KEY: &str = "text";
 const E_ILLEGAL_METHOD_CALL: windows_core::HRESULT = windows_core::HRESULT(0x8000_000E_u32 as i32);
 
 /// 上流の入口へ渡すもの。
@@ -54,11 +58,31 @@ pub(super) fn request_exit() {
     }
 }
 
-enum Message {
-    Exit,
+/// 文章の窓を開くか前へ出すよう、走っている入口に頼む。送れなければ記録だけ残す。
+pub(super) fn show_text_window(window: TextWindowDescription) {
+    let sent = SLOT.with_borrow(|slot| {
+        slot.sender
+            .as_ref()
+            .is_some_and(|s| s.send(Message::ShowTextWindow(window)))
+    });
+    if !sent {
+        error!(
+            event = "reactor_text_window_failed",
+            step = "send",
+            detail = "the application does not accept messages",
+            "[app::show_text_window] the text window was not requested"
+        );
+    }
 }
 
-struct ReactorApp;
+enum Message {
+    Exit,
+    ShowTextWindow(TextWindowDescription),
+}
+
+struct ReactorApp {
+    text: Option<Rc<TextWindowDescription>>,
+}
 
 impl Application for ReactorApp {
     type Input = Entry;
@@ -70,20 +94,40 @@ impl Application for ReactorApp {
             SLOT.with_borrow_mut(|slot| slot.create_failure = Some(e));
             context.exit();
         }
-        Self
+        Self { text: None }
     }
 
     fn update(&mut self, message: Message, context: &ApplicationContext<Self>) {
         match message {
             Message::Exit => context.exit(),
+            Message::ShowTextWindow(window) => {
+                match window::show_log(window::open_hwnd().is_some()) {
+                    ShowLog::Raised => info!(
+                        event = "reactor_text_window_raised",
+                        "[app::ReactorApp::update] the open text window is brought to the front"
+                    ),
+                    ShowLog::Requested => debug!(
+                        event = "reactor_text_window_requested",
+                        "[app::ReactorApp::update] the text window is requested"
+                    ),
+                }
+                if window::replaces(self.text.as_deref(), &window) {
+                    self.text = Some(Rc::new(window));
+                }
+                context.show_window(TEXT_WINDOW_KEY);
+            }
         }
     }
 
     fn view(&self, entry: &Entry, _: &ApplicationViewContext<Self>) -> ApplicationView {
-        ApplicationView::new().notify_icon(
+        let view = ApplicationView::new().notify_icon(
             ICON_KEY,
             NotifyIcon::new(entry.icon_path.clone()).tooltip(entry.tooltip.clone()),
-        )
+        );
+        match &self.text {
+            Some(text) => view.window::<TextWindow>(TEXT_WINDOW_KEY, Rc::clone(text)),
+            None => view,
+        }
     }
 }
 

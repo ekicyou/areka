@@ -509,12 +509,7 @@ fn run_job(job: Job) {
             return;
         }
         Job::ShowTextWindow(window) => {
-            warn!(
-                event = "reactor_text_window_failed",
-                step = "unwired",
-                title = %window.title,
-                "[run_job] the text window is not declared yet"
-            );
+            app::show_text_window(window);
             return;
         }
         Job::Open { .. } | Job::Close { .. } | Job::Stop => {

@@ -26,7 +26,7 @@
   - _Dispatch: standard, effort high — 設計が形を決めるが、上流の部品で組む初めての窓で上流の約束（題は 1 度・見張りを重ねない）を守る細かさが要る_
   - _Requirements: 4.3, 4.7, 4.10, 5.3, 5.4, 5.5, 5.8, 5.9, 6.2, 6.3, 6.4, 7.4, 8.5_
 
-- [ ] 1.4 reactor のアプリに文章の窓を宣言し、開く・前へ出す
+- [x] 1.4 reactor のアプリに文章の窓を宣言し、開く・前へ出す
   - アプリの状態に記述を持たせ、在るときだけ文章の窓を固定の鍵 1 つで宣言する。一度宣言したら areka が終わるまで宣言したままにする
   - 「文章の窓を開く」メッセージで、前へ出したか／頼まれたかを記録し、記述が違うときだけ差し替えてから `show_window` を呼ぶ
   - 入口の外から送る口を足し、送れないときは送れなかった記録だけを残して窓を開かない。止める道は今の `Exit` のままにし、畳む順に窓を足さない
@@ -170,5 +170,4 @@
 - `cargo clippy -p <crate> --all-targets` は `--no-deps` なしだと、前からある `crates/wintf-winmsg-executor/src/bindings.rs` の dead_code（`WM_CREATE`・`WM_DESTROY`）で落ちる。この spec の範囲外で、完了の棚卸で扱う。
 - 1.1 の `run_job` の仮の腕は `reactor_text_window_failed`（`step = "unwired"`）を残すだけ。1.4 で置き換える。
 - 窓の区画の項目は `pub(super)` で再公開できない（入れ子の非公開の module から E0364・E0446）。`text.rs` の項目は `pub(in crate::reactor_thread)`、`window/mod.rs` は `pub(super) use` で見せ、番人もこの形を許す。`app.rs` は `window::show_log` のように再公開を通して呼ぶ。
-- `window/mod.rs` の一時の `#![expect(dead_code, unused_imports)]`（`shortcut:`）は 1.4 で消す。
 - 焦点の頼み（`request_focus`）が `Opened` の時点で断られないかは、早い測り（3）で記録の `step = "focus"` を見て確かめる。
