@@ -1,0 +1,190 @@
+//! 他のゴーストから届いたイベントの受けの判断と、その返事の扱いの運行表のテスト。
+
+use super::OTHER_GHOST_ORIGIN;
+use crate::change::ShioriMethod;
+use crate::msg::{CloseReason, EventId, ShioriCall, ShioriOutcome};
+use crate::other_ghost::OtherGhostId;
+use crate::schedule::log_capture::{CapturedEvent, assert_not_logged, capture, logged_once};
+use crate::schedule::translate_test_support::{
+    active, change_request, config as cfg, non_steady_states, pass_translate, steady, strings,
+};
+use crate::schedule::{Action, Input, Phase, State, phase_label, step};
+use crate::talk::{TalkId, TalkSender};
+use areka_talk::SecurityLevel;
+use std::sync::Arc;
+use tracing::Level;
+
+fn id(from: Option<&str>) -> OtherGhostId {
+    OtherGhostId {
+        name: "OnHello".to_string(),
+        from: from.map(Arc::from),
+        level: SecurityLevel::Local,
+    }
+}
+
+fn event(from: Option<&str>, references: &[&str], method: ShioriMethod) -> Input {
+    Input::OtherGhostEvent {
+        id: id(from),
+        references: strings(references),
+        method,
+    }
+}
+
+fn run(s: State, input: Input) -> (State, Vec<Action>, Vec<CapturedEvent>) {
+    let mut out = None;
+    let ev = capture(|| out = Some(step(s, input, &cfg())));
+    let (s, actions) = out.expect("step は必ず結果を返す");
+    (s, actions, ev)
+}
+
+fn playing() -> State {
+    steady(active(4, "OnMouseClick"))
+}
+
+fn sent(actions: &[Action]) -> &ShioriCall {
+    match actions {
+        [Action::ShioriRequest(call)] => call,
+        _ => panic!("要求がちょうど 1 件のはず（{} 件）", actions.len()),
+    }
+}
+
+fn reply(s: State, outcome: ShioriOutcome) -> (State, Vec<Action>) {
+    pass_translate(
+        step(
+            s,
+            Input::ShioriReply {
+                outcome,
+                origin: OTHER_GHOST_ORIGIN,
+            },
+            &cfg(),
+        ),
+        &cfg(),
+    )
+}
+
+fn value(script: &str) -> ShioriOutcome {
+    ShioriOutcome::Value(script.to_string(), SecurityLevel::Local)
+}
+
+#[test]
+fn steady_sends_get_or_notify_with_the_event_id_and_references() {
+    for state in [steady(None), playing()] {
+        let (_, actions, ev) = run(state, event(Some("A"), &["x", ""], ShioriMethod::Get));
+        match sent(&actions) {
+            ShioriCall::Get {
+                id: got,
+                references,
+                ..
+            } => {
+                assert_eq!(*got, EventId::OtherGhost(id(Some("A"))));
+                assert_eq!(*references, strings(&["x", ""]));
+            }
+            _ => panic!("GET のはず"),
+        }
+        assert_not_logged(&ev, "other_ghost_event_not_accepted");
+    }
+    let (_, actions, _) = run(playing(), event(None, &[], ShioriMethod::Notify));
+    assert!(matches!(sent(&actions), ShioriCall::Notify { .. }));
+}
+
+#[test]
+fn references_with_line_breaks_are_sent_for_the_shell_to_clean() {
+    let (_, actions, _) = run(playing(), event(Some("A"), &["a\r\nb"], ShioriMethod::Get));
+    assert!(
+        matches!(sent(&actions), ShioriCall::Get { references, .. } if references == &strings(&["a\r\nb"]))
+    );
+}
+
+#[test]
+fn not_steady_or_pending_close_or_change_is_refused_with_one_info() {
+    let mut cases = non_steady_states();
+    cases.push((
+        "close_pending",
+        State {
+            pending_close: Some(CloseReason::System),
+            ..playing()
+        },
+    ));
+    cases.push((
+        "change_pending",
+        State {
+            pending_change: Some(change_request()),
+            ..playing()
+        },
+    ));
+    for (label, s) in cases {
+        let phase = phase_label(&s.phase);
+        let (s, actions, ev) = run(s, event(Some("A"), &[], ShioriMethod::Get));
+        logged_once(&ev, Level::INFO, "other_ghost_event_not_accepted");
+        assert!(actions.is_empty(), "{label}");
+        assert_eq!(phase_label(&s.phase), phase, "{label}: 相は変えない");
+    }
+}
+
+#[test]
+fn talk_number_change_does_not_discard_the_reply() {
+    let (s, actions, _) = run(playing(), event(Some("A"), &[], ShioriMethod::Get));
+    assert_eq!(actions.len(), 1);
+    let (s, _) = step(
+        s,
+        Input::TalkDone(crate::talk::TalkDone {
+            talk_id: TalkId(4),
+            reason: crate::talk::TalkEndReason::Ended,
+            quit_reserved: false,
+        }),
+        &cfg(),
+    );
+    let (_, actions) = reply(s, value("\\0返し\\e"));
+    assert!(matches!(actions.as_slice(), [Action::StartTalk(_)]));
+}
+
+#[test]
+fn reply_during_playback_replaces_the_current_talk_and_marks_the_sender() {
+    let (s, _, _) = run(playing(), event(Some("A"), &[], ShioriMethod::Get));
+    let (s, actions) = reply(s, value("\\0返し\\e"));
+    match actions.as_slice() {
+        [Action::StartTalk(t)] => {
+            assert_eq!(t.talk_id, TalkId(10));
+            assert_eq!(t.meta.sender, TalkSender::Ghost("A".to_string()));
+        }
+        _ => panic!("再生の開始がちょうど 1 件のはず"),
+    }
+    assert!(matches!(s.phase, Phase::Steady { talk: Some(ref t) } if t.talk_id == TalkId(10)));
+}
+
+#[test]
+fn reply_without_a_sender_keeps_the_runner_as_sender() {
+    let (s, _, _) = run(steady(None), event(None, &[], ShioriMethod::Get));
+    let (_, actions) = reply(s, value("\\0返し\\e"));
+    match actions.as_slice() {
+        [Action::StartTalk(t)] => assert_eq!(t.meta.sender, TalkSender::Runner),
+        _ => panic!("再生の開始がちょうど 1 件のはず"),
+    }
+}
+
+#[test]
+fn empty_script_reply_starts_nothing() {
+    let (s, _, _) = run(playing(), event(Some("A"), &[], ShioriMethod::Get));
+    let mut out = None;
+    let ev = capture(|| out = Some(reply(s, value(""))));
+    let (s, actions) = out.unwrap();
+    assert!(actions.is_empty());
+    assert!(matches!(s.phase, Phase::Steady { talk: Some(ref t) } if t.talk_id == TalkId(4)));
+    logged_once(&ev, Level::DEBUG, "other_ghost_empty_reply");
+}
+
+#[test]
+fn no_content_starts_nothing() {
+    let (s, _, _) = run(playing(), event(Some("A"), &[], ShioriMethod::Get));
+    let (s, actions) = reply(s, ShioriOutcome::NoContent);
+    assert!(actions.is_empty());
+    assert!(matches!(s.phase, Phase::Steady { talk: Some(ref t) } if t.talk_id == TalkId(4)));
+}
+
+#[test]
+fn notify_reply_starts_nothing() {
+    let (s, _, _) = run(playing(), event(Some("A"), &[], ShioriMethod::Notify));
+    let (s, actions) = reply(s, ShioriOutcome::Notified);
+    assert!(actions.is_empty());
+    assert!(matches!(s.phase, Phase::Steady { talk: Some(ref t) } if t.talk_id == TalkId(4)));
+}

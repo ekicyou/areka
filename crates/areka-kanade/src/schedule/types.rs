@@ -126,6 +126,19 @@ pub(crate) enum Input {
     },
     /// 台本が名前を書いたイベント。判断は [`super::script_raise::on_script_raise`] が持つ。
     ScriptRaise(crate::msg::ScriptRaise),
+    /// 他のゴーストから届いたイベント。判断は [`super::other_ghost::on_event`] が持つ。
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "殻のメッセージの腕が入るまで運行表の試験だけが作る"
+        )
+    )]
+    OtherGhostEvent {
+        id: crate::other_ghost::OtherGhostId,
+        references: Vec<String>,
+        method: crate::change::ShioriMethod,
+    },
 }
 
 /// 運行フェーズ。各待ち点は「直前に発行した

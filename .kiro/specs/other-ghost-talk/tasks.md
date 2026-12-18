@@ -45,7 +45,7 @@
   - _Dispatch: standard — 設計の形どおりだが、Copy を外す波及と出どころの 1 か所化の配線が要る_
   - _Requirements: 2.3, 2.4, 2.5, 7.3_
 
-- [ ] 2.2 運行表に、他のゴーストからのイベントの受けの判断と応答の扱いを足す
+- [x] 2.2 運行表に、他のゴーストからのイベントの受けの判断と応答の扱いを足す
   - 運行表の入力に新しい腕を足し、振り分けに腕を足す。判断と要求の組み立ては新しい運行表のモジュールに置く。メッセージの腕はまだ無いので、試験は運行表の入力を直に与えて行う
   - 受けの判断は切り替えの捨ての判断と同じ（相が Steady・終了と切り替えの保留が無い）。トークの番号は見ない。断ったときは `info other_ghost_event_not_accepted`（相・理由）を残す
   - 受けたら GET または NOTIFY で SHIORI へ送る。Reference の改行と NUL は今の Reference の掃除で取り除いて `warn` を残す（断らない）
@@ -224,3 +224,4 @@
 
 - `FirstReply::NoReply.folded`（areka-kanade actor_sstp.rs）に `#[cfg_attr(not(test), expect(dead_code))]` を付けてある。2.3 で読み手を足したら外す（外さないと expect が満たされず警告になる）。
 - areka-shiori-client の結合試験は i686 の `areka-shiori-host` と `areka-shiori-testdll` が建っている前提（`cargo build -p areka-shiori-host -p areka-shiori-testdll --target i686-pc-windows-msvc`）。
+- `schedule::Input::OtherGhostEvent`（areka-kanade schedule/types.rs）にも `#[cfg_attr(not(test), expect(dead_code))]` がある。2.3 でメッセージの腕を足したら外す。

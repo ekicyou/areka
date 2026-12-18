@@ -1,4 +1,82 @@
-//! 他のゴーストから届いたイベントの運行表の側。
+//! 他のゴーストから届いたイベントの運行表の側（受けの判断・要求の組み立て・空の返事・送り手の印）。
+
+use super::change::drop_reason;
+use super::{Action, Input, State, phase_label};
+use crate::change::ShioriMethod;
+use crate::msg::{EventId, ShioriCall, ShioriOutcome};
+use crate::other_ghost::OtherGhostId;
+use crate::status::ExecutionStatus;
+use crate::talk::TalkSender;
 
 /// 他のゴーストから届いたイベントの要求の名札。
 pub(crate) const OTHER_GHOST_ORIGIN: &str = "OtherGhost";
+
+/// 他のゴーストから届いたイベントを受けるか決め、受けるなら GET か NOTIFY を 1 つ返す（状態は変えない）。
+///
+/// 送り手の台本が先へ進んでいても捨てないので、トークの番号は見ない。Reference の改行と NUL は
+/// 殻の送出の口が取り除く。
+pub(super) fn on_event(
+    state: State,
+    id: OtherGhostId,
+    references: Vec<String>,
+    method: ShioriMethod,
+) -> (State, Vec<Action>) {
+    if let Some(reason) = drop_reason(&state) {
+        tracing::info!(target: "kanade", event = "other_ghost_event_not_accepted", id = ?id.name, method = ?method, reason, phase = phase_label(&state.phase), "定常以外か終了・切替の保留中に他のゴーストからイベントが届いた——受けない");
+        return (state, Vec::new());
+    }
+    let id = EventId::OtherGhost(id);
+    let status = ExecutionStatus::derive(&state.snapshot());
+    let call = match method {
+        ShioriMethod::Get => ShioriCall::Get {
+            id,
+            references,
+            status,
+        },
+        ShioriMethod::Notify => ShioriCall::Notify {
+            id,
+            references,
+            status,
+        },
+    };
+    (state, vec![Action::ShioriRequest(call)])
+}
+
+/// 他のゴーストから届いたイベントの返事が 200 で値が空: 何もしない（今のトークはそのまま続く）。
+pub(super) fn on_empty_reply(state: State) -> (State, Vec<Action>) {
+    tracing::debug!(target: "kanade", event = "other_ghost_empty_reply", "他のゴーストから届いたイベントの返事が空——何もしない");
+    (state, Vec::new())
+}
+
+/// 入力が送り手の名前つきのイベントへの台本の返事なら、その送り手（`route` の前、控えが取り出される前に呼ぶ）。
+pub(super) fn reply_sender(state: &State, input: &Input) -> Option<TalkSender> {
+    let Input::ShioriReply {
+        outcome: ShioriOutcome::Value(..),
+        ..
+    } = input
+    else {
+        return None;
+    };
+    match &state.reply_source.as_ref()?.id {
+        EventId::OtherGhost(OtherGhostId {
+            from: Some(from), ..
+        }) => Some(TalkSender::Ghost(from.to_string())),
+        _ => None,
+    }
+}
+
+/// 一括の再生の開始の送り手を `sender` にする（`None` なら腕の値のまま）。
+pub(super) fn stamp_sender(sender: Option<TalkSender>, actions: &mut [Action]) {
+    let Some(sender) = sender else {
+        return;
+    };
+    for action in actions {
+        if let Action::StartTalk(start) = action {
+            start.meta.sender = sender.clone();
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "other_ghost_tests.rs"]
+mod tests;

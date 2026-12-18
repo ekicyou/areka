@@ -197,6 +197,7 @@ fn step_with(
     settle: Settle,
 ) -> (State, Vec<Action>) {
     let marked_reply = talk_gap::marked_reply(&state, &input);
+    let ghost_sender = other_ghost::reply_sender(&state, &input);
     let replied = translate::before(&mut state, &input);
     let entry = post_settle::before(&mut state, &input);
     // この入力で始まるトークの出どころ（script 種別のログの表示の語の素・入力が消費される前に控える）。
@@ -205,7 +206,8 @@ fn step_with(
     let closing = talk_record::closing_candidate(&state, &input);
     let (mut state, actions) = route(state, input, config);
     talk_record::note_closing(&mut state, closing);
-    let actions = talk_origin::stamp(reply_origin, actions);
+    let mut actions = talk_origin::stamp(reply_origin, actions);
+    other_ghost::stamp_sender(ghost_sender, &mut actions);
     let actions = translate::after(&mut state, replied, actions);
     let (mut actions, queued_source) = settle(&mut state, entry, actions);
     translate::note_last_round_trip(&mut state, &actions);
@@ -248,6 +250,10 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
             outcome: ShioriOutcome::Value(script, _),
             origin: script_raise::SCRIPT_RAISE_ORIGIN,
         } if !has_script(&script) => script_raise::on_empty_reply(state),
+        Input::ShioriReply {
+            outcome: ShioriOutcome::Value(script, _),
+            origin: other_ghost::OTHER_GHOST_ORIGIN,
+        } if !has_script(&script) => other_ghost::on_empty_reply(state),
         Input::ShioriReply { outcome, origin } => on_shiori_reply(state, outcome, origin, config),
 
         // Mouse: Steady でのみ受理し steady::on_mouse へ委譲する。他フェーズ
@@ -367,6 +373,11 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
         Input::PostInvalid { ticket } => sstp::on_post_invalid(state, ticket),
         Input::PropertyEvent { id, references } => change::on_property_event(state, id, references),
         Input::ScriptRaise(raise) => script_raise::on_script_raise(state, raise),
+        Input::OtherGhostEvent {
+            id,
+            references,
+            method,
+        } => other_ghost::on_event(state, id, references, method),
 
         // --- 防御アーム・フェーズ固有遷移への委譲 ---
 
