@@ -19,6 +19,7 @@ use super::super::spawn::GhostWindowMarker;
 use super::super::sticky_group_ledger::StickyGroupLedger;
 use super::super::windowposition::scale_signed;
 use super::super::{AuthorDpi, scope_scaling};
+use super::sticky_follow::follow_sticky_seat_unborn;
 use super::{
     Anchor, AnchorSource, Anchored, AxisRatios, BalloonFollow, BalloonFollowTrigger,
     CharWindowMarker, MonitorChoice, MonitorDpiTable, MonitorKey, MonitorPick, MonitorSnapshot,
@@ -157,6 +158,17 @@ pub(super) fn follow_after_resize(
             return;
         }
     }
+    follow_sticky_children(world, window, from, to, false);
+}
+
+/// お座りの組の親を動かした量だけ組の子を動かす。`parent_unborn` は親がまだ作られていない（起動・後から足した窓）とき。
+fn follow_sticky_children(
+    world: &mut World,
+    window: Entity,
+    from: PointPx,
+    to: PointPx,
+    parent_unborn: bool,
+) {
     let who = Who::of(world, window);
     if let (Some(seat), Some(scope)) = (who.seat, who.scope.and_then(|s| u32::try_from(s).ok()))
         && !is_sticky_child(world, seat, scope)
@@ -165,7 +177,10 @@ pub(super) fn follow_after_resize(
             x: to.x.saturating_sub(from.x),
             y: to.y.saturating_sub(from.y),
         };
-        follow_sticky_move(world, seat, scope, delta);
+        match parent_unborn {
+            true => follow_sticky_seat_unborn(world, seat, scope, delta),
+            false => follow_sticky_move(world, seat, scope, delta),
+        }
     }
 }
 
@@ -466,6 +481,13 @@ fn seat_unborn(world: &mut World, window: Entity, size: SizePx) -> bool {
     };
     let raw = PointPx { x: at.x, y: at.y };
     let to = place_osuwari(world, window, raw, size, PlaceCause::Resit).position;
+    write_unborn_position(world, window, to);
+    follow_sticky_children(world, window, raw, to, true);
+    to != raw
+}
+
+/// まだ作られていない窓の位置を、作る前の初期値として直に書く。バルーンは今の追従のずれで付いて決まる。
+pub(super) fn write_unborn_position(world: &mut World, window: Entity, to: PointPx) {
     if let Some(mut wp) = world.get_mut::<WindowPos>(window) {
         wp.position = Some(Point { x: to.x, y: to.y });
     }
@@ -477,7 +499,6 @@ fn seat_unborn(world: &mut World, window: Entity, size: SizePx) -> bool {
             y: to.y.saturating_add(follow.offset().y),
         });
     }
-    to != raw
 }
 
 /// 組の子か（組の中でスコープ番号がいちばん小さい窓が親・組に入っていない窓は子でない）。

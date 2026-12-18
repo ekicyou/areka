@@ -15,7 +15,7 @@ use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::*;
 use tracing::{info, warn};
 use wintf::ecs::drag::DragConfig;
-use wintf::ecs::{Point, WindowPos};
+use wintf::ecs::{Point, WindowHandle, WindowPos};
 
 use super::super::chain_finalize::ScriptPlaced;
 use super::super::persist::saved_form_anchor;
@@ -23,6 +23,7 @@ use super::super::seat::{GhostSeatId, seat_ghost_name};
 use super::super::seat_windows::seat_state;
 use super::super::spawn::GhostWindowMarker;
 use super::super::sticky_group_ledger::StickyGroupLedger;
+use super::osuwari_seat::write_unborn_position;
 use super::work_area::frame_containing;
 use super::{
     Anchor, Anchored, BalloonFollowTrigger, CharWindowMarker, MonitorDpiTable, MonitorSnapshot,
@@ -425,6 +426,27 @@ pub(crate) fn finish_char_drag(
 /// 動かす。経路は `MoveCue`（バルーンは付いて動き、記憶に書かない）。
 /// 時間つきでも即時。量が 0・相手なしなら何もしない。
 pub fn follow_sticky_move(world: &mut World, seat: GhostSeatId, target_scope: u32, delta: PointPx) {
+    follow_sticky(world, seat, target_scope, delta, false);
+}
+
+/// まだ作られていないお座りの親を座らせたときの連れ動き。決まりは [`follow_sticky_move`] と同じで、
+/// まだ作られていない相手は位置を作る前の初期値として直に書く（台本の印は付けない）。
+pub(super) fn follow_sticky_seat_unborn(
+    world: &mut World,
+    seat: GhostSeatId,
+    target_scope: u32,
+    delta: PointPx,
+) {
+    follow_sticky(world, seat, target_scope, delta, true);
+}
+
+fn follow_sticky(
+    world: &mut World,
+    seat: GhostSeatId,
+    target_scope: u32,
+    delta: PointPx,
+    parent_unborn: bool,
+) {
     if delta == (PointPx { x: 0, y: 0 }) {
         return;
     }
@@ -473,12 +495,22 @@ pub fn follow_sticky_move(world: &mut World, seat: GhostSeatId, target_scope: u3
                 (target, None)
             }
         };
-        if move_window_to(world, window, target.x, target.y) {
+        let unborn = parent_unborn && world.get::<WindowHandle>(window).is_none();
+        let wrote = match unborn {
+            true => {
+                write_unborn_position(world, window, target);
+                true
+            }
+            false => move_window_to(world, window, target.x, target.y),
+        };
+        if wrote {
             if let Some(commit) = commit {
                 commit_osuwari_move(world, window, commit);
             }
-            // 連れ動いた相手も台本が置いた窓（起動時の確定が引き戻さない）。
-            world.entity_mut(window).insert(ScriptPlaced);
+            if !unborn {
+                // 連れ動いた相手も台本が置いた窓（起動時の確定が引き戻さない）。
+                world.entity_mut(window).insert(ScriptPlaced);
+            }
             moved.push(want);
         }
     }
@@ -487,12 +519,12 @@ pub fn follow_sticky_move(world: &mut World, seat: GhostSeatId, target_scope: u3
             event = "sticky_follow",
             seat = %seat,
             ghost = seat_ghost_name(world, seat),
-            trigger = "move",
+            trigger = if parent_unborn { "seat" } else { "move" },
             scope = target_scope,
             partners = ?moved,
             dx = delta.x,
             dy = delta.y,
-            "sticky: 組の相手を \\![move] に連れ動かした"
+            "sticky: 組の相手を連れ動かした"
         );
     }
 }

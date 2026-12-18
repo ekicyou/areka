@@ -759,6 +759,67 @@ mod boot {
         assert!(events_with(&again, "osuwari_started").is_empty());
     }
 
+    /// 作る前のお座りの親が座ると、組の子（まだ作られていない）も同じ量だけ動き、バルーンも付いて動く。
+    /// 子の吸着が縛る向きは動かさない。
+    #[test]
+    fn boot_moves_the_unborn_sticky_children_with_the_seated_parent() {
+        const CHILD_AT: PointPx = PointPx { x: 400, y: 600 };
+        const ON_BOTTOM: PointPx = PointPx { x: 400, y: 740 };
+        let booted = boot(
+            &[
+                ("sakura.seriko.alignmenttodesktop", "osuwari"),
+                ("kero.seriko.alignmenttodesktop", "free"),
+                ("char2.seriko.alignmenttodesktop", "bottom"),
+            ],
+            &[
+                placement(0, TEMPORARY, Anchor::Osuwari),
+                placement(1, CHILD_AT, Anchor::Free),
+                placement(2, ON_BOTTOM, Anchor::Bottom),
+            ],
+            Some("0,1,2"),
+        );
+
+        assert_eq!(booted.position(booted.char(0)), SEAT_PRIMARY);
+        let delta = PointPx {
+            x: SEAT_PRIMARY.x - TEMPORARY.x,
+            y: SEAT_PRIMARY.y - TEMPORARY.y,
+        };
+        let free_child = booted.position(booted.char(1));
+        assert_ne!(
+            free_child,
+            Point {
+                x: CHILD_AT.x,
+                y: CHILD_AT.y
+            }
+        );
+        assert_eq!(
+            free_child,
+            after(
+                Point {
+                    x: CHILD_AT.x,
+                    y: CHILD_AT.y
+                },
+                delta
+            )
+        );
+        assert_eq!(
+            booted.balloon_position(1),
+            after(free_child, BALLOON_OFFSET)
+        );
+        assert!(
+            booted.world.get::<WindowHandle>(booted.char(1)).is_none(),
+            "子はまだ作られていない"
+        );
+
+        let bottom_child = booted.position(booted.char(2));
+        assert_eq!(bottom_child.x, ON_BOTTOM.x + delta.x);
+        assert_ne!(bottom_child.x, ON_BOTTOM.x);
+        assert_eq!(
+            bottom_child.y, ON_BOTTOM.y,
+            "下端の吸着が縛る縦は動かさない"
+        );
+    }
+
     /// 作られた窓では大きさの変化の一本道で座る。
     #[test]
     fn a_created_window_sits_through_the_resize_path() {
