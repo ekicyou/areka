@@ -137,3 +137,73 @@
 - `hold-1-*.png`〜`hold-5-*.png`: `\s[-1]` で隠した後の空の絵（黒い四角でない）
 - `hold-6-*.png`〜`hold-11-*.png`: `\s[0]` の後
 - `hold-12-*.png`・`hold-13-*.png`: surface 1000 の後
+
+## タスク 5.3 実機の確かめ ⑶ ゴーストの切り替え・⑷ 縮小図を押す・⑸ Alt+Tab（2026-12-18・run3）
+
+### 走らせ方
+
+- 排他テストの机を借りて、areka の 1 回の起動（pid 17388）で ⑷ → ⑶ → ⑸ の順に回し、最後に本体を pid で止めた。debug 版の x64 の本体で、ゴーストは emo2 を `--ghost` で直に起こした。
+- 根には emo2 と窓際のぱすたさん（`ghost\pasta-in-windows`・descript の name は「窓際のぱすたさん」）を置いた。根・記録・撮った絵の置き場はワークツリーの `target\taskbar-thumbnail-verify\` の下にした。記録は `RUST_LOG=info,areka::taskbar_button=debug`。
+- MCP の送り先は `get_active_ghost_list` で確かめた。この本体の記録に、送った台本の行（`label=SSTP(Local,Auth)`）が出ている。
+- ⑷: 縮小図に重ねる前、重ねている間、押した後、離した後で、areka の見える窓を全体の前後の順で読み（EnumWindows）、全画面を撮った。縮小図には 3.5 秒重ね、そのまま押した。
+- ⑶: 1 回目は `\![change,ghost,窓際のぱすたさん]` を送った。これは `raise_event=false` の切り替えで、別れの台詞が出ない。連写の始まりも切り替えに間に合わなかった。そこで、縮小図を出したままにしてから `\![change,ghost,えも？？,--option=raise-event]` をもう 1 回送り、別れの台詞の間を見た。
+- ⑸: Alt を押したまま Tab を押し、一覧を撮ってから Esc を押して Alt を離した（窓は切り替えていない）。
+
+### 結果
+
+| 項目 | 値 | 合否 | 取った手 |
+|---|---|---|---|
+| ⑶ 切り替え先の題名と絵（えも？？→窓際のぱすたさん） | 新しいゴーストが起きた 08:48:38.167 の 6 ms 後に題名を「窓際のぱすたさん」に書いた。絵は `ghost="窓際のぱすたさん"` の 191×237 を渡した。縮小図の写しでは、題名「窓際のぱすたさん」と本体側の surface 1000 の絵が出た | 合格 | なし |
+| ⑶ 別れの台詞の間（窓際のぱすたさん→えも？？・raise-event） | OnGhostChanging は 204 で、別れの台詞は OnClose の `\_w[300]\-` だけ（08:50:19.93〜20.38）。切り替えの要求（19.914）から窓を閉じる（20.41）までに渡した絵は 7 行（19.951〜20.369）で、どれも `ghost="窓際のぱすたさん"`。題名も「窓際のぱすたさん」のまま | 合格 | なし |
+| ⑶ ゴーストの居ない間と、切り替え先が起きた後 | 窓を閉じた 08:50:20.41 から 22.95 までは絵を渡していない（DWM は最後の絵を持ったまま）。新しいゴーストが起きた後の 22.954 に題名を「えも？？」へ書き直し、23.022 に空の絵（`ghost="えも？？" empty=true reason="no_window"`）を 1 回渡し、24.18 に `ghost="えも？？"` の 165×237 を渡した | 合格 | なし |
+| ⑷ 縮小図を押す | ゴーストとバルーンの窓は前と同じ位置に見え、互いの前後の並びも変わらない。押すと 0×0 のタスクバー用の窓が前に来て前面の窓になり、そのぶんゴーストの窓の z の番号が 4〜7 から 5〜8 へずれた。見え方は変わらない。`taskbar-button` が決めたボタンの左クリックと同じ扱いで、キャラクターを前に出す動きは無い | 合格 | なし |
+| ⑷ 縮小図に重ねる（Peek） | ほかのアプリの窓もゴーストの窓も消え、デスクトップだけが見えた（タスク 3 と同じ）。重ねている間も、窓の前後の並びと位置は変わっていない（OS が見え方だけを替えている） | 合格（改訂後の要件 5.2 が Windows 11 で許す形。印はタスクバー用の窓にだけ立っている） | 直していない。12-18 の裁定で要件 5.2 を直した。下に書く |
+| ⑸ Alt+Tab の areka の項目 | 題名は「えも？？」。絵は縮小図と同じ emo2 の本体側の絵 | 合格（要件 5.4・4.7 で許している形） | なし |
+
+- `taskbar_thumbnail_failed`・`taskbar_thumbnail_attribute_failed`・`taskbar_thumbnail_invalidate_failed`・`taskbar_title_failed`・`iconic_thumbnail_world_busy` と ERROR の行は 0 件だった。
+- 窓際のぱすたさんは絵が替わり続けるので、縮小図を出している間はおよそ 70 ms ごとに `taskbar_thumbnail_handed` が出る。出るのは絵が替わったときだけで、設計で決めた無効化の頻度のとおり。
+
+### Peek が止まらない原因（設計の範囲の外）
+
+- Windows 11 は、窓に立てた `DWMWA_DISALLOW_PEEK` を無視する。Microsoft Q&A の質問 935382「Failed to disable Peek Preview in Windows 11」で、Microsoft の担当者が Windows 11（22000）で再現し、Windows 7・10 では効くと確かめている。直したという報告は無い。この机の OS は 10.0.26300 で、属性を立てる呼び出しは失敗していない（`taskbar_thumbnail_attribute_failed` は 0 件）。
+- 縮小図に重ねると、OS はタスクバー用の窓（0×0）を Peek で見せ、ほかの窓を全部透かす。そのためデスクトップが見える。
+- 設計の範囲（タスクバー用の窓に立てる属性）では止められない。
+  - `DWMWA_EXCLUDED_FROM_PEEK` は「ほかの窓の Peek の間も、立てた窓は消えない」ための印。効かせるにはゴーストとバルーンの窓（areka-placement 側の窓で、この spec では書き換えない）に立てることになる。さらに、ほかのアプリの Peek のときのゴーストの窓の見え方まで変わり、要件 5.2 の後半とぶつかる。
+  - `WM_DWMSENDICONICLIVEPREVIEWBITMAP` に答えて絵を渡しても、ほかの窓は消える。設計でも Non-Goal にしている。
+- コードは直していない。開発者の裁定（12-18）で、要件 5.2 を「Windows 11 で印が無視されてプレビューが出ることは許す」に直した。印をタスクバー用の窓にだけ立てる形は今のまま。
+
+### 確かめていないこと
+
+- 別れの台詞の間（0.45 秒）の縮小図の写しは撮れていない。撮る道具は 1 枚に 3〜5 秒かかる。この間の判定は記録の行（渡した絵のゴースト名と、題名を書いた時刻）だけでしている。
+- 1 回目の切り替え（`raise_event=false`）の途中の縮小図は撮れていない（連写の始まりが切り替えに間に合わなかった）。
+- コードは直していないので、5.1 の検査は回し直していない。
+
+### 記録の行（`target\taskbar-thumbnail-verify\logs\run3.stdout.log`）
+
+```text
+2026-12-18T08:48:38.173105Z  INFO areka::taskbar_button::thumbnail: [taskbar_thumbnail] タスクバーの題名を書いた event="taskbar_title_set" seat=1 title="窓際のぱすたさん"
+2026-12-18T08:50:19.914041Z  INFO areka_session::ghost_switch::entry: 切替の要求を kanade へ送った event="ghost_switch_requested" seat=1 ghost="窓際のぱすたさん" from=Some("窓際のぱすたさん") to=えも？？ raise_event=true origin="automatic" boot_event=None
+2026-12-18T08:50:19.922638Z  INFO actor{actor=kanade}: kanade: OnGhostChanging は応答なし（204）——続けて OnClose を送る event="change_close_begin"
+2026-12-18T08:50:19.931605Z  INFO actor{actor=kanade}: areka::log::script: \_w[300]\-\e ghost=窓際のぱすたさん label=Ghost:OnClose
+2026-12-18T08:50:20.369274Z DEBUG areka::taskbar_button::thumbnail: [taskbar_thumbnail] 縮小図の絵を渡した event="taskbar_thumbnail_handed" seat=1 ghost="窓際のぱすたさん" width=191 height=237 empty=false
+2026-12-18T08:50:20.409849Z  INFO areka_session::app_exit: [close_windows_for_restart] 起こし直しのために席の窓を閉じた（終了は指示しない） event="windows_closed_for_restart" seat=1 closed=4
+2026-12-18T08:50:22.953740Z  INFO areka::taskbar_button::thumbnail: [taskbar_thumbnail] タスクバーの題名を書いた event="taskbar_title_set" seat=1 title="えも？？"
+2026-12-18T08:50:23.022503Z DEBUG areka::taskbar_button::thumbnail: [taskbar_thumbnail] 縮小図の絵を渡した event="taskbar_thumbnail_handed" seat=1 ghost="えも？？" width=400 height=237 empty=true reason="no_window"
+2026-12-18T08:50:24.181700Z DEBUG areka::taskbar_button::thumbnail: [taskbar_thumbnail] 縮小図の絵を渡した event="taskbar_thumbnail_handed" seat=1 ghost="えも？？" width=165 height=237 empty=false
+```
+
+### 窓の前後の並び（⑷・EnumWindows の順で、areka の見える窓だけ）
+
+```text
+[before]       z=2 areka-reactor-host / z=4 0xcb0fee / z=5 0xda0c70 / z=6 0x4860e62 / z=7 0x30024a / z=8 0x10360eb6(0×0)
+[during-hover] （before と同じ）
+[after-click]  fg=0x10360eb6  z=2 areka-reactor-host / z=4 0x10360eb6(0×0) / z=5 0xcb0fee / z=6 0xda0c70 / z=7 0x4860e62 / z=8 0x30024a
+```
+
+### 撮った絵（`target\taskbar-thumbnail-verify\shots\run3\`）
+
+- `thumb-emo2.png`: 切り替えの前の縮小図
+- `full-before.png`・`full-peek.png`・`full-after-click.png`・`full-after-leave.png`: ⑷ の全画面（`full-peek.png` がデスクトップだけの Peek）
+- `hold-*-0848*.png`〜`hold-*-0849*.png`: 1 回目の切り替えの後の縮小図（窓際のぱすたさん）
+- `hold-*-0850*.png`・`hold-*-0851*.png`: 2 回目の切り替えの前後の縮小図（`hold-0-085017` は窓際のぱすたさん、`hold-1-085023` からはえも？？）
+- `alttab.png`: ⑸ の Alt+Tab の一覧
