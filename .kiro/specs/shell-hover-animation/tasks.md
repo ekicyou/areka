@@ -20,7 +20,7 @@
   - _Dispatch: mechanical — 既存の .name・.default の読みに鍵を 1 つ足す_
   - _Requirements: 4.1, 4.8, 4.9, 6.1, 9.1_
 
-- [ ] 1.3 外形に hover の語の animation を数える
+- [x] 1.3 外形に hover の語の animation を数える
   - 外形に数える animation の条件に hover の語を足し、全部の pattern を数える
   - hover の鍵を書いた組の `bind` の animation の数え方は変えない
   - 既存の外形のテストの兄弟に、hover の animation の全部の pattern が外形に入ることと、hover の鍵の組の数え方が変わらないことのテストを足し、合成のテストが緑
