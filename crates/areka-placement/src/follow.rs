@@ -108,8 +108,9 @@ pub use self::work_area::{MonitorDpiTable, MonitorSources, same_monitors};
 pub use self::work_area::{MonitorDpiEntry, MonitorFrame, MonitorId, monitor_frames};
 // お座りの位置の幾何。座る相手の矩形を引数で受ける形で外へ開く。
 pub use self::osuwari_geometry::{
-    MonitorChoice, MonitorKey, MonitorPick, SIDE_THICKNESS_PX, WindowPoints, base_rect,
-    default_position, pick_monitor, side_rect,
+    AxisRatio, AxisRatios, MonitorChoice, MonitorKey, MonitorPick, SIDE_THICKNESS_PX, SeatCause,
+    SeatInput, SeatOutcome, SeatRefusal, WindowPoints, base_rect, default_position, moved_axis,
+    pick_monitor, ratio_axis, ratio_of, seat_position, side_rect,
 };
 // 作業領域へ寄せる鎖の World の口と記録の語。呼び手は `areka_runtime::…` の
 // 起動の並べ直しと詰め直し。記録の語の残り 2 つと純関数の核は、檻が定義元の道で引く。
