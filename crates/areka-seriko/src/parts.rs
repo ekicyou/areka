@@ -462,7 +462,8 @@ impl PartClocks {
             }
             sort_by_id(anims, order);
             // 着せ替えの種類で有効でないものは抽選せず、時計を消す。
-            drop_undressed(clocks, anims, (scope, part), now, history, |a| {
+            let logged = |a: &LoopAnimation| a.stopped_by_script(gates, &[]);
+            drop_undressed(clocks, anims, (scope, part), (now, &logged), history, |a| {
                 !kept(a, gates)
             });
             advance_anchors(clocks, part, anims, now);

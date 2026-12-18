@@ -12,7 +12,7 @@ use dola::time::testing::ms;
 #[test]
 fn emit_forwards_cue_to_inbox() {
     let (tx, rx) = areka_actor::retained_channel::<SerikoMsg>();
-    let mut sink = SerikoSink::new(tx);
+    let mut sink = SerikoSink::new(tx, Default::default());
 
     let emote = emote_cue(ms(1500), "0", "smile");
     // 担当外の Text cue（broadcast 受信）でも sink は無変形で inbox へ橋渡しする

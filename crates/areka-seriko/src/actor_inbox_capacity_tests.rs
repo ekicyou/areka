@@ -17,7 +17,7 @@ use crate::{BindResolver, DefaultBinds, SurfaceResolver};
 
 fn sink_and_inbox() -> (SerikoSink, areka_actor::RetainedReceiver<SerikoMsg>) {
     let (tx, rx) = areka_actor::retained_channel::<SerikoMsg>();
-    (SerikoSink::new(tx), rx)
+    (SerikoSink::new(tx, Default::default()), rx)
 }
 
 fn label(msg: &SerikoMsg) -> &'static str {

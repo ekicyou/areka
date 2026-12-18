@@ -57,7 +57,7 @@ fn balloon_replace() -> SerikoReplace {
 /// 送り口に `send` を流し、受け口に届いた知らせを順に返す。
 fn delivered(send: impl FnOnce(&mut SerikoSink)) -> Vec<SerikoMsg> {
     let (tx, rx) = areka_actor::retained_channel::<SerikoMsg>();
-    let mut sink = SerikoSink::new(tx);
+    let mut sink = SerikoSink::new(tx, Default::default());
     send(&mut sink);
     drop(sink);
     std::iter::from_fn(|| rx.recv().ok()).collect()

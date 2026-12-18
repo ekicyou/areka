@@ -124,7 +124,8 @@ pub(super) fn advance_top_anchors(
 }
 
 /// 一番上の再生を全部（`skip` を除く）時刻 `at` のコマへ進めて欄へ置く。表に無い・着せ替えから外れた
-/// 再生は止め、終えた再生は捨てて記録する。刻みの進行と作り直し（[`LoopRuntime::refresh`]）が通る。
+/// 再生は止め、終えた再生は捨てて記録する（乗っている名前が外れて止めた記録は出さない・`lent` は離れた名前が貸していた組）。刻みの進行と
+/// 作り直し（[`LoopRuntime::refresh`]）が通る。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn advance_top_plays(
     new_pattern: &mut PatternState,
@@ -133,7 +134,7 @@ pub(super) fn advance_top_plays(
     key: &(ActorKey, Slot),
     (anims, gates): (&[LoopAnimation], &SlotGates<'_>),
     skip: &[u32],
-    at: TimePoint,
+    (at, lent): (TimePoint, &[u32]),
     history: &mut CellHistory,
     ids: &mut Vec<u32>,
 ) {
@@ -181,12 +182,14 @@ pub(super) fn advance_top_plays(
             if let Some(pb) = playback.get_mut(key) {
                 pb.remove(&anim_id);
             }
-            tracing::info!(
-                scope = scope.as_str(),
-                slot = ?slot,
-                animation_id = anim_id,
-                "seriko: loop bind から外れた ID の再生を停止（保持コマ除去・bindopt 7.3）"
-            );
+            if anim.stopped_by_script(gates, lent) {
+                tracing::info!(
+                    scope = scope.as_str(),
+                    slot = ?slot,
+                    animation_id = anim_id,
+                    "seriko: loop bind から外れた ID の再生を停止（保持コマ除去・bindopt 7.3）"
+                );
+            }
             continue;
         }
 

@@ -161,7 +161,8 @@ impl PartClocks {
                 return;
             }
             sort_by_id(anims, order);
-            drop_undressed(clocks, anims, (scope, part), at, history, |a| {
+            let logged = |a: &LoopAnimation| a.stopped_by_script(gates, top.hover_lent);
+            drop_undressed(clocks, anims, (scope, part), (at, &logged), history, |a| {
                 !a.may_continue(gates)
             });
             // 置くのは `now` の絵なので、周の錨も `now` まで進めてから読む。

@@ -782,7 +782,7 @@ impl LoopRuntime {
                 &key,
                 (table.animations(*sid), &top_gates(states, scope, *slot)),
                 &[],
-                now,
+                (now, &[]),
                 history,
                 &mut work.ids,
             );
@@ -804,6 +804,7 @@ impl LoopRuntime {
                     clock: &clock,
                     binds_on: note_binds(binds_on, armed, &key, binds, now),
                     hovered: states.hover_since(scope),
+                    hover_lent: &[],
                 };
                 shift = shift.then(parts.advance(
                     scope,

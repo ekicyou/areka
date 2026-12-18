@@ -96,7 +96,7 @@
   - _Dispatch: mechanical — 3.1 の照合と同じ形で鍵の表を見る_
   - _Requirements: 6.2, 6.3, 6.4_
 
-- [ ] 3.7 seriko の受け口に乗っている名前の知らせを足す
+- [x] 3.7 seriko の受け口に乗っている名前の知らせを足す
   - 送り口の型を兄弟のファイルへ中身を変えずに移し、今の公開の道を保つ（受け口のファイルの行数を減らす）
   - 受け箱に乗っている名前の知らせ（スコープ・名前または無し・見た時刻）を足し、送り口に送る口と着ている組を読む口を足す。受け箱が無い（停止の後）ときは今の舞台の知らせと同じく `debug!` で戻る
   - 受けたら、追いつき → 名前が同じなら何もしない → 乗っている名前と見た目の組を書く → 始め直し → 計算し直し → 単一発行点から発行、の順に捌く。SHIORI へは何も送らず、トークの再生を止めない。乗り降りのたびの記録は出さない
@@ -171,3 +171,4 @@
 - 3.2 で `ScopeStates::current_binds` は見た目の組（着ている組 ∪ 乗っている名前の組）、`worn_binds` は着ている組になった。着せ替えを書く所は必ず `worn_binds` を読む。`set_hover` は見た目の組が同じなら名前が替わっても Unchanged を返すので、始め直しと refresh は呼ぶ側が名前の変化で決める。`WornBinds` の外への公開は 3.7
 - 3.3 で門は `SlotGates`（`may_start`／`may_continue`）になり、3.1 の仮の条件は外した。部品と settle は `dressed(binds)`（hover の門を閉じた薄い口）のまま、`parts_trigger.rs` の `&& a.hover.is_none()` も 3.4 までの仮の門。3.4 で両方を外す。待ちの無い hover のループは `hover::STILL` で表に採る
 - 3.5 の始め直しは `refresh` の中で（名前, 乗った時刻）の控え `HoverSeen` と比べて自分で見つける。3.7 の受け口は `set_hover` → `refresh` の順に呼べば足り、`renew_hovered` を別に呼ばない。部品にも `TopOrigin.hovered` と `PartClocks::forget_hovered` で同じ起点と始め直しが届く
+- 3.7 で乗る・離れるで止めた再生は記録しない。帰属は animation ごとで、`renew_hovered` が離れた名前の貸していた組の番号を返し、`LoopAnimation::stopped_by_script(gates, lent)` が真のときだけ停止の `info!` を出す。送り口は `SerikoSink::send_hover`・`worn_binds(u32) -> Option<BindSet>`（None は着せ替え無し）

@@ -102,7 +102,7 @@ impl LoopRuntime {
             states,
             at,
         );
-        renew_hovered(
+        let hover_lent = renew_hovered(
             hover_seen,
             armed,
             stopped_always,
@@ -234,7 +234,7 @@ impl LoopRuntime {
             &key,
             (table.animations(sid), &top_gates(states, scope, slot)),
             &heads,
-            now,
+            (now, &hover_lent),
             history,
             &mut work.ids,
         );
@@ -254,6 +254,7 @@ impl LoopRuntime {
                 clock: &clock,
                 binds_on: note_binds(binds_on, armed, &key, binds, at),
                 hovered: states.hover_since(scope),
+                hover_lent: &hover_lent,
             };
             shift = shift.then(parts.refresh(
                 scope,

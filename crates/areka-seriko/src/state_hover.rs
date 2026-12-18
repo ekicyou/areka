@@ -78,7 +78,8 @@ impl ScopeStates {
         if before == *self.current_binds(scope) {
             return BindApplyOutcome::Unchanged;
         }
-        self.show_visible(scope, &before)
+        // 乗る・離れるのたびの記録は出さない。
+        self.show_visible(scope, &before, false)
     }
 
     /// `scope` の乗っている名前（乗っていなければ `None`）。
@@ -89,6 +90,11 @@ impl ScopeStates {
     /// `scope` が今の名前に乗った時刻（乗っていなければ `None`）。
     pub fn hover_since(&self, scope: &ActorKey) -> Option<TimePoint> {
         self.hover.get(scope).map(|seat| seat.since)
+    }
+
+    /// `scope` で名前 `region` に乗っている間、見た目の組へ足される組の番号。
+    pub(crate) fn hover_groups(&self, scope: &ActorKey, region: &str) -> Vec<u32> {
+        self.static_binds.hover_groups(scope, region).collect()
     }
 
     /// 着ている組の写しの置き場（同じ置き場を指す複製）。

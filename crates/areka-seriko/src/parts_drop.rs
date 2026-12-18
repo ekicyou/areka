@@ -52,12 +52,13 @@ pub(super) fn kept(anim: &LoopAnimation, gates: &SlotGates<'_>) -> bool {
         && !matches!(anim.trigger, LoopTrigger::BindRandom { .. } if !gates.binds.contains(anim.id))
 }
 
-/// 部品 `part` の animation のうち `undressed` が真のものの時計を時刻 `at` で捨てる（`history` に足し、記録を残す）。
+/// 部品 `part` の animation のうち `undressed` が真のものの時計を時刻 `at` で捨てる（`history` に足し、
+/// `logged` が真の animation は記録を残す）。
 pub(super) fn drop_undressed(
     clocks: &mut BTreeMap<ClockKey, PartAnim>,
     anims: &[LoopAnimation],
     (scope, part): (&ActorKey, PartKey),
-    at: TimePoint,
+    (at, logged): (TimePoint, &dyn Fn(&LoopAnimation) -> bool),
     history: &mut CellHistory,
     undressed: impl Fn(&LoopAnimation) -> bool,
 ) {
@@ -65,7 +66,9 @@ pub(super) fn drop_undressed(
         if let Some(prior) = clocks.remove(&(part, anim.id)) {
             let always = matches!(anim.trigger, LoopTrigger::Always { .. });
             push_part(history, (part, anim.id), always, Some(prior), at);
-            log_undressed(scope, part, anim.id);
+            if logged(anim) {
+                log_undressed(scope, part, anim.id);
+            }
         }
     }
 }

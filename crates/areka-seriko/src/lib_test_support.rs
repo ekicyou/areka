@@ -74,6 +74,7 @@ pub(crate) const NO_TOP: crate::parts::TopOrigin<'static> = crate::parts::TopOri
     clock: &no_top_clock,
     binds_on: None,
     hovered: None,
+    hover_lent: &[],
 };
 
 /// 着せ替えの無い空のスコープ状態。

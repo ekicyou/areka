@@ -21,6 +21,8 @@ pub(crate) struct TopOrigin<'a> {
     pub(crate) binds_on: Option<&'a BindsOn>,
     /// 窓が今の名前に乗った時刻（乗っていなければ `None`）。
     pub(crate) hovered: Option<TimePoint>,
+    /// 離れた名前が見た目の組へ貸していた組の番号（これで止めた再生は記録に出さない）。
+    pub(crate) hover_lent: &'a [u32],
 }
 
 /// 起点の材料（走査の外から渡す）。

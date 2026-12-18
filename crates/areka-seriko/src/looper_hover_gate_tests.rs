@@ -52,7 +52,7 @@ fn shown_three(cmd: Option<DisplayCommand>) -> Option<u32> {
 }
 
 /// 乗っていない間と違う名前の間は 1 枚も出ず、完全に同じ名前に乗った時刻から繰り返し、離れると途中の
-/// コマでも同じ回で消えて戻らない。
+/// コマでも同じ回で消えて戻らない（止めた記録は出さない）。
 #[test]
 fn a_loop_hover_runs_only_while_the_name_matches() {
     let mut st = face(LOOP);
@@ -80,7 +80,7 @@ fn a_loop_hover_runs_only_while_the_name_matches() {
     }
 
     let logs = capture_logs(|| assert_eq!(shown_three(hover(&mut st, None, 3500)), None));
-    assert_eq!(count(&logs, STOPPED), 1, "{logs:#?}");
+    assert_eq!(count(&logs, STOPPED), 0, "{logs:#?}");
     assert_eq!(three(&st), (None, None));
     for t in [4400, 5000] {
         assert_eq!(st.tick(t), [], "{t}");

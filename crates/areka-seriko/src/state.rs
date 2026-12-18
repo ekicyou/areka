@@ -574,18 +574,24 @@ impl ScopeStates {
         self.dynamic_binds.insert(scope.clone(), new);
         self.recompute_visible(scope);
         self.publish_worn();
-        self.show_visible(scope, &before)
+        self.show_visible(scope, &before, true)
     }
 
     /// 見た目の組が `before` から替わった後段: 外れた ID の保持コマを捨て、表示中なら今の面を見た目の組と
-    /// 今のコマで出し直す指令を返す（非表示・未知は [`BindApplyOutcome::StateOnly`]）。
-    fn show_visible(&mut self, scope: &ActorKey, before: &BindSet) -> BindApplyOutcome {
+    /// 今のコマで出し直す指令を返す（非表示・未知は [`BindApplyOutcome::StateOnly`]）。`logged` が偽なら
+    /// 保持コマを捨てた記録を出さない。
+    fn show_visible(
+        &mut self,
+        scope: &ActorKey,
+        before: &BindSet,
+        logged: bool,
+    ) -> BindApplyOutcome {
         // bind 集合の要素は shell descript の bindgroup 由来のみゆえ、純 `random` の `interval` など
         // bind に属さないアニメは構造的に混じらない。
         let removed: Vec<u32> = (before.ids().iter().copied())
             .filter(|id| !self.current_binds(scope).contains(*id))
             .collect();
-        self.drop_residual_frames(scope, &removed);
+        self.drop_residual_frames(scope, &removed, logged);
 
         match self.scopes.get(scope) {
             Some(ScopeState::Shown(sid)) => BindApplyOutcome::Changed(DisplayCommand::Show {
@@ -604,10 +610,10 @@ impl ScopeStates {
     /// `-1` 終端を持たないアニメは末尾到達後も最終コマを保持する。その ID が bind 集合から外れたときの
     /// 後始末だけをここで行う。対象は [`Slot::Shell`] のみ（バルーン面 slot は不変）。
     ///
-    /// 実際にコマを取り除いた ID ごとに `info!` を残す。保持コマを持たない ID は状態が動かないため
+    /// `logged` が真なら、実際にコマを取り除いた ID ごとに `info!` を残す。保持コマを持たない ID は状態が動かないため
     /// 痕跡も残さない。
     /// 保持コマを持たない ID は状態が動かないため痕跡も残さない。
-    fn drop_residual_frames(&mut self, scope: &ActorKey, removed: &[u32]) {
+    fn drop_residual_frames(&mut self, scope: &ActorKey, removed: &[u32], logged: bool) {
         if removed.is_empty() {
             return;
         }
@@ -619,11 +625,13 @@ impl ScopeStates {
                 continue;
             }
             pattern.remove(id);
-            tracing::info!(
-                scope = %scope,
-                id,
-                "seriko: bind から外れた ID の保持コマを除去（bindopt 7.1）"
-            );
+            if logged {
+                tracing::info!(
+                    scope = %scope,
+                    id,
+                    "seriko: bind から外れた ID の保持コマを除去（bindopt 7.1）"
+                );
+            }
         }
     }
 
