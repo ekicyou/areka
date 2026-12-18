@@ -439,7 +439,7 @@ pub struct CollisionRegion {
 }
 
 /// collision 領域名の opaque 中身（意味解釈しない）。
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CollisionName(String);
 
 impl CollisionName {

@@ -9,6 +9,7 @@ static NO_BINDS: ScopeBinds = ScopeBinds {
     names: Vec::new(),
     mustselect: Vec::new(),
     multiple: Vec::new(),
+    hover: std::collections::BTreeMap::new(),
 };
 
 /// 表からスコープ番号の欄を引く（書かれていなければ空の欄）。
