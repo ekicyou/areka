@@ -15,7 +15,7 @@
   - _Dispatch: mechanical — 窓に関数を差す既存の部品（OnCloseRequest）を写す形_
   - _Requirements: 1.1, 6.1, 6.3_
 
-- [ ] 1.2 (P) 本体の束縛に縮小図と題名の名前を足す
+- [x] 1.2 (P) 本体の束縛に縮小図と題名の名前を足す
   - `crates/tool-bindings/src/areka.txt` に設計の名前（`DwmSetWindowAttribute`・`DWMWA_FORCE_ICONIC_REPRESENTATION`・`DWMWA_HAS_ICONIC_BITMAP`・`DWMWA_DISALLOW_PEEK`・`DwmSetIconicThumbnail`・`DwmInvalidateIconicBitmaps`・`CreateDIBSection`・`DeleteObject`・`BITMAPINFO`・`BITMAPINFOHEADER`・`BI_RGB`・`DIB_RGB_COLORS`・`SetWindowTextW`）を足し、`cargo run -p tool-bindings -- areka` で `crates/areka/src/bindings.rs` を作り直す（全部の `--check` は 5.1 で回す）
   - 実際の名前と依存の型は生成器の出力で確かめる。使っていない名前の警告は 2.4 で結線した後に数える（この時点の一時の警告は許す）
   - 完了の姿: 作り直した `bindings.rs` に足した名前が在り、本体が x64 で組める
@@ -139,3 +139,4 @@
 
 ## Implementation Notes
 - 1.1: 橋の借用中の warn の試験は `wndproc_bridge.rs` の中の既存の `mod tests` に置いた（`make_wndproc` と補助が私的で、同種の WM_CLOSE の試験も同じ所にあり、兄弟ファイルは File Structure Plan の表の外になるため）
+- 1.2→2.3: 生成された `BI_RGB`・`DIB_RGB_COLORS`・`DWMWA_*` は i32 なので呼び出しでは `as u32`、`DeleteObject` へは `HBITMAP as HGDIOBJ`、`SetWindowTextW` は `PCWSTR`
