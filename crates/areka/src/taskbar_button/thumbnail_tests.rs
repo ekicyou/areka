@@ -229,3 +229,237 @@ fn hand_over_stage_names_for_the_record() {
     assert_eq!(HandOverStage::Bitmap.as_str(), "bitmap");
     assert_eq!(HandOverStage::HandOver.as_str(), "hand_over");
 }
+
+mod answer_and_attributes {
+    use super::*;
+    use crate::taskbar_button::TaskbarButtonWindow;
+    use bevy_ecs::schedule::{Schedule, ScheduleLabel};
+
+    #[derive(Resource, Default)]
+    struct FakeCalls {
+        attributes: Vec<(usize, ThumbnailAttribute)>,
+        handed: Vec<(u32, u32, Vec<u8>)>,
+        fail_attribute: Option<ThumbnailAttribute>,
+        hand_over_failures: usize,
+    }
+
+    fn fail() -> windows_core::Error {
+        windows_core::Error::from_hresult(crate::bindings::E_FAIL)
+    }
+
+    impl ThumbnailCalls for FakeCalls {
+        fn set_attribute(
+            &mut self,
+            hwnd: WindowHandle,
+            attribute: ThumbnailAttribute,
+        ) -> windows_core::Result<()> {
+            self.attributes.push((hwnd.as_raw() as usize, attribute));
+            if self.fail_attribute == Some(attribute) {
+                return Err(fail());
+            }
+            Ok(())
+        }
+
+        fn hand_over(
+            &mut self,
+            _: WindowHandle,
+            picture: ThumbnailPicture<'_>,
+        ) -> Result<(), HandOverError> {
+            self.handed
+                .push((picture.width, picture.height, picture.bytes.to_vec()));
+            if self.hand_over_failures > 0 {
+                self.hand_over_failures -= 1;
+                return Err(HandOverError {
+                    stage: HandOverStage::HandOver,
+                    error: fail(),
+                });
+            }
+            Ok(())
+        }
+
+        fn invalidate(&mut self, _: WindowHandle) -> windows_core::Result<()> {
+            Ok(())
+        }
+
+        fn set_title(&mut self, _: WindowHandle, _: &str) -> windows_core::Result<()> {
+            Ok(())
+        }
+    }
+
+    const BUTTON: usize = 0x1000;
+
+    fn handle(raw: usize) -> WindowHandle {
+        WindowHandle::from_raw(raw as *mut core::ffi::c_void)
+    }
+
+    fn world_with(calls: FakeCalls) -> (World, Entity) {
+        let mut world = World::new();
+        world.insert_resource(calls);
+        world.init_resource::<ThumbnailWatch>();
+        let button = world.spawn((TaskbarButtonWindow, handle(BUTTON))).id();
+        (world, button)
+    }
+
+    #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
+    struct Tick;
+
+    fn attribute_schedule() -> Schedule {
+        let mut schedule = Schedule::new(Tick);
+        schedule.add_systems(on_thumbnail_window_created::<FakeCalls>);
+        schedule
+    }
+
+    const ALL: [ThumbnailAttribute; 3] = [
+        ThumbnailAttribute::ForceIconicRepresentation,
+        ThumbnailAttribute::HasIconicBitmap,
+        ThumbnailAttribute::DisallowPeek,
+    ];
+
+    #[test]
+    fn the_created_button_gets_three_attributes_once_and_only_it() {
+        let (mut world, _) = world_with(FakeCalls::default());
+        world.spawn(handle(0x2000));
+        let mut schedule = attribute_schedule();
+        schedule.run(&mut world);
+        schedule.run(&mut world);
+        let set = &world.resource::<FakeCalls>().attributes;
+        assert_eq!(*set, ALL.map(|a| (BUTTON, a)));
+        assert!(world.resource::<ThumbnailWatch>().reselect);
+    }
+
+    #[test]
+    fn one_failed_attribute_does_not_stop_the_rest() {
+        let (mut world, _) = world_with(FakeCalls {
+            fail_attribute: Some(ThumbnailAttribute::ForceIconicRepresentation),
+            ..Default::default()
+        });
+        attribute_schedule().run(&mut world);
+        assert_eq!(
+            world.resource::<FakeCalls>().attributes,
+            ALL.map(|a| (BUTTON, a))
+        );
+        assert!(world.resource::<ThumbnailWatch>().reselect);
+    }
+
+    #[test]
+    fn the_watch_starts_as_requested() {
+        let watch = ThumbnailWatch::default();
+        assert!(watch.requested_since_invalidate);
+        assert!(!watch.reselect);
+    }
+
+    #[test]
+    fn no_ghost_hands_a_clear_picture_of_the_limit() {
+        let (mut world, button) = world_with(FakeCalls::default());
+        answer_thumbnail::<FakeCalls>(&mut world, button, 3, 2);
+        assert_eq!(
+            world.resource::<FakeCalls>().handed,
+            [(3, 2, vec![0u8; 3 * 2 * 4])]
+        );
+    }
+
+    #[test]
+    fn a_zero_limit_hands_nothing() {
+        let (mut world, button) = world_with(FakeCalls::default());
+        answer_thumbnail::<FakeCalls>(&mut world, button, 0, 2);
+        answer_thumbnail::<FakeCalls>(&mut world, button, 3, 0);
+        assert!(world.resource::<FakeCalls>().handed.is_empty());
+    }
+
+    #[test]
+    fn a_window_without_a_handle_hands_nothing() {
+        let (mut world, _) = world_with(FakeCalls::default());
+        let bare = world.spawn(TaskbarButtonWindow).id();
+        answer_thumbnail::<FakeCalls>(&mut world, bare, 3, 2);
+        assert!(world.resource::<FakeCalls>().handed.is_empty());
+    }
+
+    #[test]
+    fn after_first_exit_a_clear_picture_is_handed() {
+        let (mut world, button) = world_with(FakeCalls::default());
+        world.insert_resource(areka_session::app_exit::FirstExit(
+            areka_session::app_exit::ExitOrigin::Escape,
+        ));
+        let ((), events) =
+            log_capture_kit::capture(|| answer_thumbnail::<FakeCalls>(&mut world, button, 4, 4));
+        assert_eq!(
+            world.resource::<FakeCalls>().handed,
+            [(4, 4, vec![0u8; 4 * 4 * 4])]
+        );
+        let reasons: Vec<_> = events
+            .iter()
+            .filter(|e| e.field_str("event") == Some("taskbar_thumbnail_handed"))
+            .map(|e| e.field_str("reason"))
+            .collect();
+        assert_eq!(reasons, [Some("exiting")]);
+    }
+
+    #[test]
+    fn missing_resources_hand_nothing_and_leave_an_error() {
+        let (mut world, button) = world_with(FakeCalls::default());
+        world.remove_resource::<ThumbnailWatch>();
+        let ((), events) =
+            log_capture_kit::capture(|| answer_thumbnail::<FakeCalls>(&mut world, button, 3, 2));
+        assert!(world.resource::<FakeCalls>().handed.is_empty());
+
+        let mut world = World::new();
+        world.init_resource::<ThumbnailWatch>();
+        let button = world.spawn((TaskbarButtonWindow, handle(BUTTON))).id();
+        let ((), more) =
+            log_capture_kit::capture(|| answer_thumbnail::<FakeCalls>(&mut world, button, 3, 2));
+
+        let errors = events
+            .iter()
+            .chain(&more)
+            .filter(|e| {
+                e.level == tracing::Level::ERROR
+                    && e.field_str("event") == Some("taskbar_thumbnail_failed")
+                    && e.field_str("stage") == Some("resource")
+            })
+            .count();
+        assert_eq!(errors, 2);
+    }
+
+    #[test]
+    fn answering_marks_the_request() {
+        let (mut world, button) = world_with(FakeCalls::default());
+        world
+            .resource_mut::<ThumbnailWatch>()
+            .requested_since_invalidate = false;
+        answer_thumbnail::<FakeCalls>(&mut world, button, 3, 2);
+        assert!(
+            world
+                .resource::<ThumbnailWatch>()
+                .requested_since_invalidate
+        );
+    }
+
+    #[test]
+    fn a_drawn_picture_that_fails_is_replaced_by_a_clear_one_once() {
+        let mut calls = FakeCalls {
+            hand_over_failures: 5,
+            ..Default::default()
+        };
+        let drawn = [9u8; 2 * 4];
+        let picture = ThumbnailPicture {
+            width: 2,
+            height: 1,
+            bytes: &drawn,
+        };
+        deliver(&mut calls, handle(BUTTON), (3, 2), None, Ok(picture));
+        assert_eq!(
+            calls.handed,
+            [(2, 1, drawn.to_vec()), (3, 2, vec![0u8; 3 * 2 * 4])]
+        );
+    }
+
+    #[test]
+    fn a_clear_picture_that_fails_is_not_retried() {
+        let mut calls = FakeCalls {
+            hand_over_failures: 5,
+            ..Default::default()
+        };
+        deliver(&mut calls, handle(BUTTON), (3, 2), None, Err("no_ghost"));
+        assert_eq!(calls.handed.len(), 1);
+    }
+}

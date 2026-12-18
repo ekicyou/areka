@@ -1,10 +1,18 @@
 //! タスクバーの縮小図の題名と、絵を描くか空にするかの判断、縮小図に出すゴーストの選び方。
 
-use areka_placement::seat::{GhostSeatId, GhostSeatNames};
+use areka_placement::seat::{GhostSeatId, GhostSeatNames, in_seat_map};
 use areka_placement::seat_windows::{seat_state, seat_windows};
+use areka_runtime::frame::RuntimeWiring;
+use areka_runtime::target_map::shell_target;
+use areka_session::app_exit::FirstExit;
 use areka_session::ghost_session::ghost_seats::orderless_target_seat;
-use bevy_ecs::prelude::{Entity, Resource, World};
-use wintf::ecs::{WindowHandle, WindowHidden};
+use bevy_ecs::component::Mutable;
+use bevy_ecs::prelude::{Added, Component, Entity, Query, ResMut, Resource, With, World};
+use bevy_ecs::schedule::Schedules;
+use tracing::{debug, error, warn};
+use wintf::ecs::{FrameFinalize, WindowHandle, WindowHidden};
+
+use super::TaskbarButtonWindow;
 
 use crate::bindings::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateDIBSection, DIB_RGB_COLORS, DWMWA_DISALLOW_PEEK,
@@ -154,7 +162,7 @@ pub(crate) enum ThumbnailAttribute {
 }
 
 /// 縮小図と題名の Win32 の呼び出し（試験で差し替える）。
-pub(crate) trait ThumbnailCalls: Resource {
+pub(crate) trait ThumbnailCalls: Resource + Component<Mutability = Mutable> {
     fn set_attribute(
         &mut self,
         hwnd: WindowHandle,
@@ -280,6 +288,216 @@ impl ThumbnailCalls for Win32Thumbnail {
         // SAFETY: `title` は NUL 終端の UTF-16 で、呼び出しの間生きている。窓が壊れていれば失敗が返る。
         unsafe { SetWindowTextW(hwnd.as_raw() as HWND, windows_core::PCWSTR(title.as_ptr())) }.ok()
     }
+}
+
+/// 縮小図の本物の呼び出しと印を入れ、タスクバー用の窓ができた刻みに属性を立てる系を登録する。
+pub(crate) fn install(world: &mut World) {
+    world.insert_resource(Win32Thumbnail);
+    world.init_resource::<ThumbnailWatch>();
+    world
+        .resource_mut::<Schedules>()
+        .add_systems(FrameFinalize, on_thumbnail_window_created::<Win32Thumbnail>);
+}
+
+/// 変わった時点で立てる印と、この刻みに絵が替わった窓。
+#[derive(Resource)]
+pub(crate) struct ThumbnailWatch {
+    pub reselect: bool,
+    pub changed_windows: Vec<Entity>,
+    /// 偽の間は DWM が絵の控えを捨てたままで、次に縮小図を出すとき必ず求めてくるので、もう無効化しない。
+    pub requested_since_invalidate: bool,
+    pub title: Option<String>,
+}
+
+impl Default for ThumbnailWatch {
+    fn default() -> Self {
+        Self {
+            reselect: false,
+            changed_windows: Vec::new(),
+            requested_since_invalidate: true,
+            title: None,
+        }
+    }
+}
+
+fn on_thumbnail_window_created<C: ThumbnailCalls>(
+    created: Query<&WindowHandle, (With<TaskbarButtonWindow>, Added<WindowHandle>)>,
+    mut calls: ResMut<C>,
+    mut watch: ResMut<ThumbnailWatch>,
+) {
+    for &hwnd in &created {
+        for attribute in [
+            ThumbnailAttribute::ForceIconicRepresentation,
+            ThumbnailAttribute::HasIconicBitmap,
+            ThumbnailAttribute::DisallowPeek,
+        ] {
+            if let Err(error) = calls.set_attribute(hwnd, attribute) {
+                warn!(
+                    event = "taskbar_thumbnail_attribute_failed",
+                    attribute = ?attribute,
+                    error = %error,
+                    "[taskbar_thumbnail] 縮小図の属性を立てられない。残りの属性は試す"
+                );
+            }
+        }
+        watch.reselect = true;
+    }
+}
+
+/// 縮小図の要求に答える（`OnIconicThumbnail` に差す関数・World 借用中に呼ばれる）。
+pub(crate) fn answer_thumbnail<C: ThumbnailCalls>(
+    world: &mut World,
+    entity: Entity,
+    max_width: u32,
+    max_height: u32,
+) {
+    let Some(&hwnd) = world.get::<WindowHandle>(entity) else {
+        warn!(
+            event = "taskbar_thumbnail_failed",
+            stage = "window",
+            entity = ?entity,
+            "[taskbar_thumbnail] 窓の取っ手が無いので縮小図の絵を渡さない"
+        );
+        return;
+    };
+    if max_width == 0 || max_height == 0 {
+        warn!(
+            event = "taskbar_thumbnail_failed",
+            stage = "limit",
+            width = max_width,
+            height = max_height,
+            "[taskbar_thumbnail] 縮小図の上限の辺が 0 なので絵を渡さない"
+        );
+        return;
+    }
+    let Some(mut watch) = world.get_resource_mut::<ThumbnailWatch>() else {
+        resource_missing("ThumbnailWatch");
+        return;
+    };
+    watch.requested_since_invalidate = true;
+
+    let max = (max_width, max_height);
+    let target = shell_target(0);
+    let ghost = thumbnail_ghost(world);
+    let wiring = ghost
+        .as_ref()
+        .and_then(|g| in_seat_map::<RuntimeWiring>(world, g.seat));
+    let facts = PictureFacts {
+        exiting: world.contains_resource::<FirstExit>(),
+        ghost: ghost.is_some(),
+        main_window: ghost.as_ref().is_some_and(|g| g.main_window.is_some()),
+        wiring: match wiring {
+            None => WiringFacts::Missing,
+            Some(w) if !w.attached() => WiringFacts::NotAttached,
+            Some(w) => WiringFacts::Attached {
+                target_visible: w.presenter.target_visible(target),
+            },
+        },
+    };
+    let drawn = match decide_picture(&facts) {
+        PictureDecision::Empty(reason) => Err(reason.as_str()),
+        PictureDecision::Draw => {
+            match wiring.and_then(|w| w.presenter.compose_last_shown_within(target, max)) {
+                Some(Ok(surface)) => Ok(surface),
+                Some(Err(error)) => {
+                    warn!(
+                        event = "taskbar_thumbnail_failed",
+                        stage = "render",
+                        seat = ghost.as_ref().map(|g| g.seat.get()),
+                        ghost = ghost.as_ref().map(|g| g.name.as_str()),
+                        error = %error,
+                        "[taskbar_thumbnail] 縮小図の絵を描けない。空の絵を渡す"
+                    );
+                    Err("render_failed")
+                }
+                None => Err(EmptyReason::NotShownYet.as_str()),
+            }
+        }
+    };
+    let picture = drawn.as_ref().map(|s| ThumbnailPicture {
+        width: s.width(),
+        height: s.height(),
+        bytes: s.bytes(),
+    });
+    let Some(mut calls) = world.get_resource_mut::<C>() else {
+        resource_missing(std::any::type_name::<C>());
+        return;
+    };
+    deliver(
+        &mut *calls,
+        hwnd,
+        max,
+        ghost.as_ref(),
+        picture.map_err(|r| *r),
+    );
+}
+
+fn resource_missing(resource: &str) {
+    error!(
+        event = "taskbar_thumbnail_failed",
+        stage = "resource",
+        resource,
+        "[taskbar_thumbnail] 縮小図の資源が World に無いので絵を渡さない"
+    );
+}
+
+/// 絵を渡す。描いた絵を渡せなければ、上限の大きさの空の絵を 1 回だけ渡し直す。
+fn deliver<C: ThumbnailCalls>(
+    calls: &mut C,
+    hwnd: WindowHandle,
+    max: (u32, u32),
+    ghost: Option<&ThumbnailGhost>,
+    drawn: Result<ThumbnailPicture<'_>, &'static str>,
+) {
+    let seat = ghost.map(|g| g.seat.get());
+    let name = ghost.map(|g| g.name.as_str());
+    let mut hand = |picture: ThumbnailPicture<'_>, reason: Option<&str>| {
+        let (width, height) = (picture.width, picture.height);
+        match calls.hand_over(hwnd, picture) {
+            Ok(()) => {
+                debug!(
+                    event = "taskbar_thumbnail_handed",
+                    seat,
+                    ghost = name,
+                    width,
+                    height,
+                    empty = reason.is_some(),
+                    reason,
+                    "[taskbar_thumbnail] 縮小図の絵を渡した"
+                );
+                true
+            }
+            Err(e) => {
+                warn!(
+                    event = "taskbar_thumbnail_failed",
+                    stage = e.stage.as_str(),
+                    seat,
+                    ghost = name,
+                    error = %e.error,
+                    "[taskbar_thumbnail] 縮小図の絵を渡せない"
+                );
+                false
+            }
+        }
+    };
+    let reason = match drawn {
+        Ok(picture) => {
+            if hand(picture, None) {
+                return;
+            }
+            "hand_over_failed"
+        }
+        Err(reason) => reason,
+    };
+    let clear = vec![0u8; max.0 as usize * max.1 as usize * 4];
+    hand(
+        ThumbnailPicture {
+            width: max.0,
+            height: max.1,
+            bytes: &clear,
+        },
+        Some(reason),
+    );
 }
 
 #[cfg(test)]

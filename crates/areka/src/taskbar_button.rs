@@ -5,7 +5,7 @@ use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
 use tracing::{error, info, warn};
-use wintf::ecs::window::{OnCloseRequest, OnSessionEnd};
+use wintf::ecs::window::{OnCloseRequest, OnIconicThumbnail, OnSessionEnd};
 use wintf::ecs::{
     DPI, DpiSuggestedRectPolicy, FrameFinalize, Point, ShowWithoutActivation, SizeI, Window,
     WindowHandle, WindowPos, WindowStyle,
@@ -31,6 +31,7 @@ pub(crate) fn install(world: &mut World) {
     world
         .resource_mut::<Schedules>()
         .add_systems(FrameFinalize, on_taskbar_window_events::<Win32Icons>);
+    thumbnail::install(world);
 }
 
 /// ボタンのアイコンの大小。
@@ -147,6 +148,7 @@ fn window_bundle() -> impl Bundle {
         TaskbarIcons::default(),
         OnCloseRequest(areka_session::app_exit::on_taskbar_close),
         OnSessionEnd(areka_session::session_end::on_os_session_end),
+        OnIconicThumbnail(thumbnail::answer_thumbnail::<thumbnail::Win32Thumbnail>),
     )
 }
 

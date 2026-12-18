@@ -41,7 +41,7 @@
   - _Dispatch: standard — 3 か所の出す位置を表示の道の確保を増やさずに組む_
   - _Requirements: 3.1, 3.5, 3.6_
 
-- [ ] 2. 縮小図の芯（本体）
+- [x] 2. 縮小図の芯（本体）
 - [x] 2.1 題名の整えと、描くか空かの判断を純関数で足す
   - 新しい `crates/areka/src/taskbar_button/thumbnail.rs` を作り、`taskbar_button.rs` に `mod thumbnail;` を足す。兄弟の試験 `thumbnail_tests.rs` を `#[path]` で接続する
   - `thumbnail_title(name)`: 制御文字を除いた名前、除いた結果が空なら「areka」、前置きを付けない
@@ -66,7 +66,7 @@
   - _Dispatch: standard — DIB の確保と後始末を unsafe の呼び出しで組む_
   - _Requirements: 1.4, 5.1, 6.1, 6.2_
 
-- [ ] 2.4 属性を立てる系と、縮小図の要求にその場で答える関数を足し、タスクバー用の窓へ結線する
+- [x] 2.4 属性を立てる系と、縮小図の要求にその場で答える関数を足し、タスクバー用の窓へ結線する
   - `ThumbnailWatch`（`reselect`・`changed_windows`・`requested_since_invalidate`（最初は真）・`title`）を資源として足す
   - `on_thumbnail_window_created::<C>`: タスクバー用の窓に `WindowHandle` が付いた刻みに 3 つの属性を立て、1 つ失敗したら `warn!(event = "taskbar_thumbnail_attribute_failed", attribute, error)` を残して残りも試し、最後に `reselect` を立てる。立てるのはタスクバー用の窓だけ
   - `answer_thumbnail::<C>`: 設計の手順 1〜7 のとおり（窓の取っ手が無い・上限 0 は `stage` つきの `warn!` で渡さない／`requested_since_invalidate` を真にする／`decide_picture` → 描くなら `shell_target(0)` の `compose_last_shown_within`、`None` は `NotShownYet`、`Err` は `stage = "render"` の記録の後に空／空は上限の大きさの全部 0 の絵／渡せたら `debug!(event = "taskbar_thumbnail_handed", seat, ghost, width, height, empty, reason)`／描いた絵を渡せなければ空の絵を 1 回だけ渡し直す）。終了中は GPU を使わず空の絵
@@ -142,3 +142,4 @@
 - 1.2→2.3: 生成された `BI_RGB`・`DIB_RGB_COLORS`・`DWMWA_*` は i32 なので呼び出しでは `as u32`、`DeleteObject` へは `HBITMAP as HGDIOBJ`、`SetWindowTextW` は `PCWSTR`
 - 1.3: presenter の書き出しの道に装置を差す口が無いので、縮めて描く試験は既存の snapshot_tests と同じ hardware の装置（`make_world_with_gpu`）で回す
 - 2.3: `E_ACCESSDENIED`・`IDC_CROSS` など bin の組み立てで出る未使用の束縛の警告は main からあるもの（試験でだけ使う名前）。5.1 の「警告 0」はこの spec で足した名前について数える
+- 2.4: thumbnail.rs の未使用の警告 3 件（`thumbnail_title`・`invalidate`/`set_title`・`changed_windows`/`title`）は 4.1 の `sync_thumbnail` の結線で消す。`answer_thumbnail` は資源が無ければ panic せず `error!(stage = "resource")` で戻る
