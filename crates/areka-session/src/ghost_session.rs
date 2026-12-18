@@ -648,9 +648,14 @@ fn boot_wired(
     if !outcome.wired {
         return Err(BootWiringFailed);
     }
+    // 切り替えの間、席はまだ前のゴーストの名を持つので、起こした実行系の名で記録する。
     tracing::info!(
         seat = target.seat.map(GhostSeatId::get),
-        ghost = target.seat.map_or("", |s| seat_ghost_name(world, s)),
+        ghost = outcome
+            .ghost
+            .as_ref()
+            .and_then(|r| r.mount().names.name.as_deref())
+            .unwrap_or(""),
         "実 sink 結線で起動しました（runtime wire 成立・SERIKO ループ ticker 稼働）"
     );
     // 実行系に結びつく窓側の結線（マウス・メニューと枠の登記・置換語・記憶・選択肢の送り）は
@@ -700,6 +705,10 @@ mod boot_shell_tests;
 #[cfg(test)]
 #[path = "boot_scopes_tests.rs"]
 mod boot_scopes_tests;
+
+#[cfg(test)]
+#[path = "boot_log_ghost_tests.rs"]
+mod boot_log_ghost_tests;
 
 #[cfg(test)]
 #[path = "shell_balloon_switch_session_lap_tests.rs"]
