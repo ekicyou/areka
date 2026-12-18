@@ -748,6 +748,9 @@ mod dispatch_tests;
 #[path = "actor_event_time_tests.rs"]
 mod event_time_tests;
 #[cfg(test)]
+#[path = "actor_hover_scene_tests.rs"]
+mod hover_scene_tests;
+#[cfg(test)]
 #[path = "actor_inbox_capacity_tests.rs"]
 mod inbox_capacity_tests;
 #[cfg(test)]
