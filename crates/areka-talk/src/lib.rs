@@ -14,9 +14,11 @@ use dola::{TimeDelta, TimePoint};
 
 mod meta;
 mod origin;
+mod spoken;
 
 pub use meta::{GhostPlace, TalkMeta, TalkRunner, TalkSender};
 pub use origin::{ScriptOrigin, SecurityLevel, SenderHead, SenderType, SenderWord, SstpKind};
+pub use spoken::{HeardEvent, SpokenKinds, SpokenTalk};
 
 /// talk の一意識別子（kanade が単調増番で採番・再利用しない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
