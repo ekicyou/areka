@@ -115,6 +115,7 @@ pub use self::osuwari_geometry::{
 };
 // お座りの状態と位置を書く道の振り分け口。呼び手は窓を動かす道（ドラッグ・組の相手・面の `move`・
 // `areka_runtime::…` の `\![move]` と大きさの着地）。
+pub(crate) use self::osuwari_seat::attach_osuwari_unseated;
 pub use self::osuwari_seat::{
     GuardPolicy, OsuwariSeat, PlaceCause, Placed, SeatCommit, ShownShellScale, begin_osuwari,
     commit_osuwari_move, descript_osuwari_spec, end_osuwari, is_sticky_child, place_anchored,

@@ -160,3 +160,260 @@ fn finalize_save_adds_no_mark_to_seated_old_memory() {
     assert_eq!(after, before, "記憶は前後で同じ");
     rig.finish();
 }
+
+mod shell_switch {
+    use bevy_ecs::prelude::*;
+    use log_capture_kit::{CapturedEvent, capture};
+    use wintf::ecs::Point;
+
+    use crate::diag::PlacementRoute;
+    use crate::follow::{
+        AnchorSource, Anchored, BalloonFollow, MonitorDpiEntry, MonitorDpiTable, OsuwariSeat,
+        begin_osuwari, resit_osuwari,
+    };
+    use crate::osuwari_args::{OsuwariSpec, OsuwariTarget};
+    use crate::reseed::test_support::{booted_world, new_shell, position_of};
+    use crate::reseed::{BalloonPlacementInputs, apply_shell_descript};
+    use crate::resolver::{Anchor, RectPx};
+    use crate::seat::GhostSeatId;
+    use crate::shared_test_support::events_with;
+    use crate::spawn::GhostWindows;
+    use crate::sticky_group_ledger::seed_sticky_descript;
+
+    fn rig() -> (World, GhostWindows) {
+        let (mut world, windows) = booted_world(96);
+        world.insert_resource(MonitorDpiTable {
+            entries: vec![MonitorDpiEntry {
+                bounds: RectPx {
+                    left: 0,
+                    top: 0,
+                    right: 3840,
+                    bottom: 2160,
+                },
+                dpi: 96,
+                handle: 1,
+                is_primary: true,
+            }],
+        });
+        (world, windows)
+    }
+
+    fn switch(
+        world: &mut World,
+        windows: &GhostWindows,
+        extra: &[(&str, &str)],
+    ) -> Vec<CapturedEvent> {
+        let balloon = BalloonPlacementInputs {
+            author_dpi: 96,
+            windowpositions: Default::default(),
+        };
+        capture(|| apply_shell_descript(world, windows, &new_shell(extra), &balloon, &[])).1
+    }
+
+    fn source(world: &World, c: Entity) -> AnchorSource {
+        *world.get::<AnchorSource>(c).unwrap()
+    }
+
+    /// 台本で始めたお座りはシェルの切り替えで止まり、新しい descript の向き（free）に従う。
+    #[test]
+    fn script_osuwari_stops_and_follows_the_new_descript() {
+        let (mut world, windows) = rig();
+        let c0 = windows.char_window(0).unwrap();
+        assert!(begin_osuwari(
+            &mut world,
+            GhostSeatId::FIRST,
+            0,
+            c0,
+            OsuwariSpec::default(),
+            true,
+            &[],
+        ));
+
+        let events = switch(&mut world, &windows, &[]);
+
+        assert_eq!(world.get::<Anchored>(c0), Some(&Anchored(Anchor::Free)));
+        assert!(
+            world.get::<OsuwariSeat>(c0).is_none(),
+            "お座りの状態が残った"
+        );
+        assert_eq!(
+            source(&world, c0),
+            AnchorSource {
+                descript: Anchor::Free,
+                by_script: false
+            }
+        );
+        assert_eq!(
+            events_with(&events, "osuwari_stopped").len(),
+            1,
+            "{events:?}"
+        );
+    }
+
+    /// 台本で指定した辺はシェルの切り替えを越えて残る。
+    #[test]
+    fn script_edge_direction_survives_the_switch() {
+        let (mut world, windows) = rig();
+        let c0 = windows.char_window(0).unwrap();
+        world.entity_mut(c0).insert((
+            Anchored(Anchor::Top),
+            AnchorSource {
+                descript: Anchor::Bottom,
+                by_script: true,
+            },
+        ));
+
+        switch(&mut world, &windows, &[]);
+
+        assert_eq!(world.get::<Anchored>(c0), Some(&Anchored(Anchor::Top)));
+        assert_eq!(
+            source(&world, c0),
+            AnchorSource {
+                descript: Anchor::Free,
+                by_script: true
+            }
+        );
+    }
+
+    /// 新しい descript がお座りなら、読めない項目を 1 件ずつ記録してそのオプションで座る。
+    /// もう一度切り替えると新しいオプションで始め直す。
+    #[test]
+    fn new_descript_osuwari_seats_and_restarts_with_new_options() {
+        let (mut world, windows) = rig();
+        let c0 = windows.char_window(0).unwrap();
+
+        let events = switch(
+            &mut world,
+            &windows,
+            &[(
+                "seriko.alignmenttodesktop",
+                "osuwari,--target=fix,--bogus=1",
+            )],
+        );
+
+        assert_eq!(world.get::<Anchored>(c0), Some(&Anchored(Anchor::Osuwari)));
+        assert_eq!(
+            world.get::<OsuwariSeat>(c0).unwrap().spec.target,
+            OsuwariTarget::Fix
+        );
+        assert_eq!(
+            source(&world, c0),
+            AnchorSource {
+                descript: Anchor::Osuwari,
+                by_script: false
+            }
+        );
+        // 足元の中央が作業領域（3840x2100）の中央に来る。
+        let seated = Point {
+            x: 1920 - 217,
+            y: 1050 - 687,
+        };
+        assert_eq!(position_of(&world, c0), seated);
+        let offset = world.get::<BalloonFollow>(c0).unwrap().offset();
+        assert_eq!(
+            position_of(&world, windows.balloon_window(0).unwrap()),
+            Point {
+                x: seated.x + offset.x,
+                y: seated.y + offset.y
+            },
+            "バルーンは座った位置に付いて動く"
+        );
+        let ignored = events_with(&events, "osuwari_option_ignored");
+        assert_eq!(ignored.len(), 2, "スコープごとに 1 件: {events:?}");
+        assert!(ignored.iter().all(|e| e.field("option") == Some("bogus")));
+
+        switch(
+            &mut world,
+            &windows,
+            &[("seriko.alignmenttodesktop", "osuwari,--xmove")],
+        );
+
+        let seat = world.get::<OsuwariSeat>(c0).unwrap();
+        assert_eq!(
+            seat.spec.target,
+            OsuwariTarget::Active,
+            "前のオプションを引き継がない"
+        );
+        assert!(seat.spec.xmove);
+    }
+
+    /// descript で組の子にお座りが書かれた窓は、新しい状態の部品を付けるが座らず、記録は窓ごとに 1 回。
+    #[test]
+    fn a_sticky_child_with_descript_osuwari_gets_the_state_without_sitting() {
+        let (mut world, windows) = rig();
+        seed_sticky_descript(&mut world, GhostSeatId::FIRST, Some("0,1"));
+        let c1 = windows.char_window(1).unwrap();
+        let before = position_of(&world, c1);
+
+        let events = switch(
+            &mut world,
+            &windows,
+            &[(
+                "kero.seriko.alignmenttodesktop",
+                "osuwari,--xmove,--bogus=1",
+            )],
+        );
+
+        assert_eq!(world.get::<Anchored>(c1), Some(&Anchored(Anchor::Osuwari)));
+        let seat = world.get::<OsuwariSeat>(c1).unwrap();
+        assert!(seat.spec.xmove);
+        assert_eq!((seat.last_placed, seat.child_noted), (None, true));
+        assert_eq!(position_of(&world, c1), before, "座らない");
+        assert_eq!(events_with(&events, "osuwari_started").len(), 0);
+        assert_eq!(events_with(&events, "osuwari_option_ignored").len(), 1);
+
+        let again =
+            capture(|| resit_osuwari(&mut world, c1, false, PlacementRoute::AnchorChange)).1;
+        let child = |events: &[CapturedEvent]| events_with(events, "osuwari_sticky_child").len();
+        assert_eq!((child(&events), child(&again)), (1, 0), "{again:?}");
+    }
+
+    /// 台本のお座りの窓がシェルの切り替えで組の子になると、台本のお座りは止まり、新しいオプションの部品に替わる。
+    #[test]
+    fn script_osuwari_that_becomes_a_sticky_child_stops() {
+        let (mut world, windows) = rig();
+        seed_sticky_descript(&mut world, GhostSeatId::FIRST, None);
+        let c1 = windows.char_window(1).unwrap();
+        let spec = OsuwariSpec {
+            target: OsuwariTarget::Fix,
+            ..OsuwariSpec::default()
+        };
+        assert!(begin_osuwari(
+            &mut world,
+            GhostSeatId::FIRST,
+            1,
+            c1,
+            spec,
+            true,
+            &[]
+        ));
+        let sat = position_of(&world, c1);
+        seed_sticky_descript(&mut world, GhostSeatId::FIRST, Some("0,1"));
+
+        let events = switch(
+            &mut world,
+            &windows,
+            &[("kero.seriko.alignmenttodesktop", "osuwari,--ymove")],
+        );
+
+        let seat = world.get::<OsuwariSeat>(c1).unwrap();
+        assert_eq!(
+            (seat.spec.target.clone(), seat.spec.ymove, seat.last_placed),
+            (OsuwariTarget::Active, true, None),
+            "台本のオプションと座った位置を引き継がない"
+        );
+        assert_eq!(
+            source(&world, c1),
+            AnchorSource {
+                descript: Anchor::Osuwari,
+                by_script: false
+            }
+        );
+        assert_eq!(position_of(&world, c1), sat, "組の子は動かない");
+        assert_eq!(
+            events_with(&events, "osuwari_stopped").len(),
+            1,
+            "{events:?}"
+        );
+    }
+}

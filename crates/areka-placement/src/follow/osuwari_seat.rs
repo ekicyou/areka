@@ -211,18 +211,7 @@ pub fn begin_osuwari(
         );
         return false;
     }
-    for note in notes {
-        warn!(
-            event = "osuwari_option_ignored",
-            seat = %seat,
-            ghost,
-            scope,
-            option = %note.option,
-            value = %note.value,
-            reason = ?note.reason,
-            "読めないお座りのオプションを捨てて既定の値で続ける"
-        );
-    }
+    warn_ignored_options(seat, &ghost, scope, notes);
     match spec.target {
         OsuwariTarget::Fix => {}
         OsuwariTarget::Active | OsuwariTarget::Title(_) | OsuwariTarget::Handle(_) => info!(
@@ -268,6 +257,54 @@ pub fn begin_osuwari(
     sync_drag_writer(world);
     resit_now(world, window, PlacementRoute::MoveCue);
     true
+}
+
+/// descript のお座りを組の子に当てる。状態の部品を新しく付けるが座らせず、組の子の記録はここで 1 回だけ出す。
+pub(crate) fn attach_osuwari_unseated(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: u32,
+    window: Entity,
+    spec: OsuwariSpec,
+    notes: &[OsuwariNote],
+) {
+    let ghost = seat_ghost_name(world, seat).to_owned();
+    warn_ignored_options(seat, &ghost, scope, notes);
+    info!(
+        event = "osuwari_sticky_child",
+        seat = %seat,
+        ghost,
+        scope,
+        source = "descript",
+        "組の子なのでお座りの部品だけ付けて座らせない"
+    );
+    world.entity_mut(window).insert((
+        Anchored(Anchor::Osuwari),
+        AnchorSource {
+            descript: Anchor::Osuwari,
+            by_script: false,
+        },
+        OsuwariSeat {
+            child_noted: true,
+            ..OsuwariSeat::new(spec)
+        },
+    ));
+    sync_drag_writer(world);
+}
+
+fn warn_ignored_options(seat: GhostSeatId, ghost: &str, scope: u32, notes: &[OsuwariNote]) {
+    for note in notes {
+        warn!(
+            event = "osuwari_option_ignored",
+            seat = %seat,
+            ghost,
+            scope,
+            option = %note.option,
+            value = %note.value,
+            reason = ?note.reason,
+            "読めないお座りのオプションを捨てて既定の値で続ける"
+        );
+    }
 }
 
 /// お座りを止め、向きを `to` にする（窓は動かさない）。
