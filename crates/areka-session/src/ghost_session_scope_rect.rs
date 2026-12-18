@@ -148,6 +148,7 @@ pub(crate) fn wire_reader(world: &mut World, seat: GhostSeatId, reader: &Sylphya
         PullShape::parse("currentghost.balloon.count").expect("固定の形は読める"),
         Arc::new(BalloonCountSource::new(table.clone())),
     );
+    crate::ghost_session::ghost_session_scope_monitor::wire(world, reader, &table, &read_rect);
     put_seat_state(world, seat, ScopeRectWiring { table });
 }
 

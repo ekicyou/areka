@@ -463,3 +463,178 @@ fn unreadable_bpp_warns_once_per_source_and_other_parts_answer_silently() {
         "{lines:?}"
     );
 }
+
+// ---- 結線（scope.rect の登録から読みの道へ）----
+
+mod wiring {
+    use super::super::super::ghost_session_scope_rect::test_support::placement;
+    use super::super::super::ghost_session_scope_rect::{
+        ScopeRectReadSeam, sync_scope_window_table, wire_reader,
+    };
+    use super::*;
+    use areka_placement::seat::GhostSeatId;
+    use areka_placement::source::GhostTitles;
+    use areka_placement::test_support::{fake_handle, spawn_first_seat_windows};
+    use areka_sylphya::keytable::SetClass;
+    use areka_sylphya::store::MemBackend;
+    use areka_sylphya::{
+        AskerContext, AskerId, DottedResolution, ScopeRoots, SylphyaInit, SylphyaParts,
+        classify_set, spawn_sylphya,
+    };
+    use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
+    use wintf::ecs::{Point, WindowPos};
+
+    const NAMES: [&str; 4] = [
+        "currentghost.scope(0).currentmonitor.rect",
+        "currentghost.scope(0).currentmonitor.work",
+        "currentghost.scope(0).currentmonitor.primary",
+        "currentghost.scope(0).currentmonitor.bpp",
+    ];
+
+    /// スコープ 0 のキャラクターの窓に印 1 を付け、2 つの差し替え口に偽の画面の構成を入れて結線した World。
+    fn wired(fake: &Arc<FakeScreens>) -> (World, Entity, SylphyaParts) {
+        let mut world = World::new();
+        let gw = spawn_first_seat_windows(
+            &mut world,
+            &[placement()],
+            &GhostTitles::from_scope_titles([(0, "s".to_string())]),
+        );
+        let ch = gw.char_window(0).unwrap();
+        world.entity_mut(ch).insert(fake_handle(1));
+        world.insert_resource(ScopeRectReadSeam(fake.read_rect()));
+        world.insert_resource(ScopeMonitorReadSeam(fake.read_monitor()));
+        let parts = spawn_sylphya(SylphyaInit::new(ScopeRoots::default(), MemBackend::new()));
+        wire_reader(&mut world, GhostSeatId::FIRST, &parts.reader);
+        (world, ch, parts)
+    }
+
+    fn resolve(reader: &SylphyaReader, name: &str) -> DottedResolution {
+        let asker = AskerContext {
+            asker: AskerId::new("test"),
+        };
+        reader.resolve_dotted_str(&asker, name)
+    }
+
+    fn numbers(value: DottedResolution) -> [i32; 4] {
+        let DottedResolution::Value(text) = value else {
+            panic!("値が無い: {value:?}");
+        };
+        let n: Vec<i32> = text.split(',').map(|s| s.parse().unwrap()).collect();
+        n.try_into().unwrap()
+    }
+
+    /// 窓の矩形とモニターの矩形を読み、モニターに対するはみ出しの量（左・上・右・下、内側なら 0）を返す。
+    fn overhang(reader: &SylphyaReader) -> [i32; 4] {
+        let [wl, wt, wr, wb] = numbers(resolve(reader, "currentghost.scope(0).rect"));
+        let [ml, mt, mr, mb] = numbers(resolve(reader, NAMES[0]));
+        [
+            (ml - wl).max(0),
+            (mt - wt).max(0),
+            (wr - mr).max(0),
+            (wb - mb).max(0),
+        ]
+    }
+
+    /// 窓の矩形とモニターの値は同じ座標の系で比べられる（内側の窓ははみ出し 0・またがる窓は偽の値どおりはみ出す）。
+    #[test]
+    fn window_rect_and_its_monitor_rect_share_one_coordinate_system() {
+        let fake = FakeScreens::base();
+        let (_world, _, parts) = wired(&fake);
+        let r = &parts.reader;
+        assert_eq!(
+            NAMES.map(|n| resolve(r, n)),
+            ["-2560,195,0,1795", "-2560,195,0,1795", "0", "32"]
+                .map(|s| DottedResolution::Value(s.into()))
+        );
+        assert_eq!(overhang(r), [0, 0, 0, 0]);
+
+        let spanning = rect(-300, 201, 131, 888);
+        fake.put_window(1, spanning);
+        fake.put_monitor(spanning, Some(LEFT_MONITOR));
+        assert_eq!(overhang(r), [0, 0, 131, 0]);
+    }
+
+    fn frame() -> Schedule {
+        let mut schedule = Schedule::default();
+        schedule.set_executor(SingleThreadedExecutor::new());
+        schedule.add_systems(sync_scope_window_table);
+        schedule
+    }
+
+    /// 窓を 40 フレーム動かしても表は組み直さず、モニターは読んだ回数だけ聞き、読みは WARN 以上を出さない。
+    #[test]
+    fn moving_the_window_reads_the_monitor_only_when_read_and_never_warns() {
+        let fake = FakeScreens::base();
+        let (mut world, ch, parts) = wired(&fake);
+        let mut schedule = frame();
+        schedule.run(&mut world);
+        fake.take_counts();
+
+        let ((), lines) = capture_lines(LineFormat::LevelTargetFields, || {
+            for n in 0..40 {
+                world.get_mut::<WindowPos>(ch).unwrap().position = Some(Point { x: n, y: n });
+                let moved = rect(1483 + n, 733 + n, 1917 + n, 1420 + n);
+                fake.put_window(1, moved);
+                fake.put_monitor(moved, Some(PRIMARY_MONITOR));
+                schedule.run(&mut world);
+                if n % 4 == 0 {
+                    assert_eq!(
+                        resolve(&parts.reader, NAMES[0]),
+                        DottedResolution::Value("0,0,2880,1800".into())
+                    );
+                }
+            }
+        });
+        assert_eq!(fake.take_counts(), (10, 10));
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|l| l.contains("scope_rect_table_updated"))
+                .count(),
+            0,
+            "{lines:?}"
+        );
+        assert!(
+            !lines
+                .iter()
+                .any(|l| l.starts_with("level=WARN") || l.starts_with("level=ERROR")),
+            "{lines:?}"
+        );
+
+        // 捕捉が効いていることの確かめ: モニターを読めなければ WARN が 1 件出る。
+        let ((), lines) = capture_lines(LineFormat::LevelTargetFields, || {
+            fake.put_monitor(rect(1522, 772, 1956, 1459), None);
+            assert_eq!(resolve(&parts.reader, NAMES[0]), DottedResolution::NotFound);
+        });
+        assert_eq!(
+            count(&lines, "WARN", "scope_monitor_unreadable"),
+            1,
+            "{lines:?}"
+        );
+    }
+
+    /// 4 つの名前への書き込みは `scope(0).rect` と同じ断りで、値は変わらない。
+    #[test]
+    fn writes_are_refused_like_scope_rect_and_leave_values_unchanged() {
+        let fake = FakeScreens::base();
+        let (_world, _, parts) = wired(&fake);
+        let rect_name = "currentghost.scope(0).rect";
+        let before = NAMES.map(|n| resolve(&parts.reader, n));
+        let rect_before = resolve(&parts.reader, rect_name);
+        assert!(
+            before
+                .iter()
+                .all(|v| matches!(v, DottedResolution::Value(_))),
+            "{before:?}"
+        );
+        for name in NAMES.iter().chain([&rect_name]) {
+            assert_eq!(classify_set(name), SetClass::NotSettable, "{name}");
+            parts
+                .publisher
+                .set(AskerId::new("test"), name.to_string(), "1".to_owned());
+        }
+        parts.publisher.barrier().expect("番人が居る");
+        assert_eq!(NAMES.map(|n| resolve(&parts.reader, n)), before);
+        assert_eq!(resolve(&parts.reader, rect_name), rect_before);
+    }
+}

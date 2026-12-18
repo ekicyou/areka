@@ -3,7 +3,8 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
-use areka_sylphya::{PropPath, PullSource};
+use areka_sylphya::{PropPath, PullShape, PullSource, SylphyaReader};
+use bevy_ecs::prelude::*;
 
 use super::ghost_session_scope_rect::{
     ScopeSelector, ScopeWindowTable, ScreenRect, WindowRectFn, rect_text, scope_selector,
@@ -21,6 +22,43 @@ pub struct MonitorReading {
 
 /// 窓の矩形からモニターの値を 1 回で読む関数。`None` はモニターを読めない。
 pub(crate) type MonitorOfRectFn = Arc<dyn Fn(ScreenRect) -> Option<MonitorReading> + Send + Sync>;
+
+/// テスト用のモニターの読みの差し替え口（本番は入れない＝本物の `os_monitor_of_rect`）。
+#[derive(Resource, Clone)]
+pub struct ScopeMonitorReadSeam(pub MonitorOfRectFn);
+
+/// 4 つの名前の読み手を登録する（`ghost_session_scope_rect::wire_reader` から・同期）。
+pub(crate) fn wire(
+    world: &World,
+    reader: &SylphyaReader,
+    table: &Arc<RwLock<ScopeWindowTable>>,
+    read_rect: &WindowRectFn,
+) {
+    let read_monitor: MonitorOfRectFn = match world.get_resource::<ScopeMonitorReadSeam>() {
+        Some(seam) => seam.0.clone(),
+        None => Arc::new(os_monitor_of_rect),
+    };
+    for (part, pattern) in [
+        (
+            MonitorPart::Rect,
+            "currentghost.scope(*).currentmonitor.rect",
+        ),
+        (
+            MonitorPart::Work,
+            "currentghost.scope(*).currentmonitor.work",
+        ),
+        (
+            MonitorPart::Primary,
+            "currentghost.scope(*).currentmonitor.primary",
+        ),
+        (MonitorPart::Bpp, "currentghost.scope(*).currentmonitor.bpp"),
+    ] {
+        let shape = PullShape::parse(pattern).expect("固定の形は読める");
+        let source =
+            ScopeMonitorSource::new(part, table.clone(), read_rect.clone(), read_monitor.clone());
+        reader.register_pull(shape, Arc::new(source));
+    }
+}
 
 /// 読み手が答えるモニターの部分。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
