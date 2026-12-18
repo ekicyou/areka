@@ -85,6 +85,7 @@
 - `resident-ghost-rotation`（v0.4.0）: 裏の席へこの知らせを送るかを決める。
 - `balloon-communicatebox`・`sstp-receive`: 着地したら `OnOtherGhostTalk` の Reference2 に種類を足す。
 - 待ち時間つきの一族（`\![timerraiseother]` ほか）と UUID の宛先は、この spec の宛先の解き方を使う。
+- UUID の宛先は `ghost-uuid` が持つ（この spec の宛先の解き方の `notfound` の手前に、UUID の照合を 1 段足す）。
 
 ## Existing Spec Touchpoints
 

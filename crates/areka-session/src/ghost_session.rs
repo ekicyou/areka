@@ -26,6 +26,8 @@ use crate::runtime_boot::CueSinkSources;
 
 #[path = "ghost_session_balloon_props.rs"]
 mod ghost_session_balloon_props;
+#[path = "ghost_session_scope_monitor.rs"]
+pub mod ghost_session_scope_monitor;
 #[path = "ghost_session_scope_rect.rs"]
 pub mod ghost_session_scope_rect;
 #[path = "ghost_session_scope_scale.rs"]
