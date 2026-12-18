@@ -242,6 +242,9 @@ mod answer_and_attributes {
         fail_attribute: Option<ThumbnailAttribute>,
         hand_over_failures: usize,
         invalidated: usize,
+        fail_invalidate: usize,
+        titles: Vec<String>,
+        fail_title: bool,
     }
 
     fn fail() -> windows_core::Error {
@@ -280,10 +283,18 @@ mod answer_and_attributes {
 
         fn invalidate(&mut self, _: WindowHandle) -> windows_core::Result<()> {
             self.invalidated += 1;
+            if self.fail_invalidate > 0 {
+                self.fail_invalidate -= 1;
+                return Err(fail());
+            }
             Ok(())
         }
 
-        fn set_title(&mut self, _: WindowHandle, _: &str) -> windows_core::Result<()> {
+        fn set_title(&mut self, _: WindowHandle, title: &str) -> windows_core::Result<()> {
+            self.titles.push(title.to_owned());
+            if self.fail_title {
+                return Err(fail());
+            }
             Ok(())
         }
     }
@@ -499,5 +510,205 @@ mod answer_and_attributes {
         let watch = world.resource::<ThumbnailWatch>();
         assert!(watch.changed_windows.is_empty());
         assert!(!watch.requested_since_invalidate);
+    }
+
+    use areka_placement::seat::{GhostSeatIndex, forget_seat};
+
+    struct Settled {
+        world: World,
+        button: Entity,
+        first: GhostSeatId,
+        window: Entity,
+    }
+
+    fn settled() -> Settled {
+        let (mut world, button) = world_with(FakeCalls::default());
+        add_observers(&mut world);
+        let first = super::ghost_choice::add_seat(&mut world, "A");
+        super::ghost_choice::add_seat(&mut world, "B");
+        let window = super::ghost_choice::main_window_of_first_seat(&mut world);
+        sync_thumbnail::<FakeCalls>(&mut world);
+        let calls = world.resource_mut::<FakeCalls>().into_inner();
+        calls.invalidated = 0;
+        calls.titles.clear();
+        Settled {
+            world,
+            button,
+            first,
+            window,
+        }
+    }
+
+    impl Settled {
+        fn sync(&mut self) {
+            sync_thumbnail::<FakeCalls>(&mut self.world);
+        }
+
+        fn change(&mut self, window: Entity) {
+            self.world
+                .trigger(areka_emo_present::presenter::ShownPictureChanged { window });
+        }
+
+        fn ask(&mut self) {
+            answer_thumbnail::<FakeCalls>(&mut self.world, self.button, 3, 2);
+        }
+
+        fn rename(&mut self, seat: GhostSeatId, name: &str) {
+            let entity = self
+                .world
+                .resource::<GhostSeatIndex>()
+                .entity(seat)
+                .expect("席がある");
+            self.world.entity_mut(entity).insert(GhostSeatNames {
+                name: name.to_owned(),
+                sakura_name: String::new(),
+            });
+        }
+
+        fn calls(&self) -> &FakeCalls {
+            self.world.resource::<FakeCalls>()
+        }
+    }
+
+    #[test]
+    fn removing_the_first_seat_writes_the_next_seats_name() {
+        let mut s = settled();
+        s.ask();
+        let handed = s.calls().handed.len();
+        forget_seat(&mut s.world, s.first);
+        s.sync();
+        assert_eq!(s.calls().titles, ["B"]);
+        assert_eq!(s.calls().invalidated, 1);
+        assert_eq!(s.calls().handed.len(), handed);
+    }
+
+    #[test]
+    fn hiding_the_main_window_invalidates_without_a_title() {
+        let mut s = settled();
+        s.ask();
+        s.world.entity_mut(s.window).insert(WindowHidden);
+        s.sync();
+        assert!(s.calls().titles.is_empty());
+        assert_eq!(s.calls().invalidated, 1);
+    }
+
+    #[test]
+    fn renaming_writes_the_title_once_and_the_same_name_is_not_rewritten() {
+        let mut s = settled();
+        s.rename(s.first, "A2");
+        s.sync();
+        assert_eq!(s.calls().titles, ["A2"]);
+        s.rename(s.first, "A2");
+        s.sync();
+        assert_eq!(s.calls().titles, ["A2"]);
+    }
+
+    #[test]
+    fn changes_of_other_windows_do_not_invalidate() {
+        let mut s = settled();
+        s.ask();
+        let other = s.world.spawn_empty().id();
+        s.change(other);
+        s.change(other);
+        s.sync();
+        assert_eq!(s.calls().invalidated, 0);
+        assert!(s.calls().titles.is_empty());
+        assert!(
+            s.world
+                .resource::<ThumbnailWatch>()
+                .changed_windows
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_tick_without_a_mark_calls_nothing() {
+        let mut s = settled();
+        s.ask();
+        s.sync();
+        let calls = s.calls();
+        assert_eq!(calls.invalidated, 0);
+        assert!(calls.titles.is_empty());
+    }
+
+    #[test]
+    fn no_invalidation_until_the_next_request() {
+        let mut s = settled();
+        s.change(s.window);
+        s.sync();
+        assert_eq!(s.calls().invalidated, 0);
+
+        s.ask();
+        s.change(s.window);
+        s.sync();
+        assert_eq!(s.calls().invalidated, 1);
+
+        s.change(s.window);
+        s.sync();
+        assert_eq!(s.calls().invalidated, 1);
+    }
+
+    #[test]
+    fn a_failed_invalidation_is_called_again_on_the_next_change() {
+        let mut s = settled();
+        s.world.resource_mut::<FakeCalls>().fail_invalidate = 1;
+        s.ask();
+        s.change(s.window);
+        s.sync();
+        assert_eq!(s.calls().invalidated, 1);
+        s.change(s.window);
+        s.sync();
+        assert_eq!(s.calls().invalidated, 2);
+        s.change(s.window);
+        s.sync();
+        assert_eq!(s.calls().invalidated, 2);
+    }
+
+    #[test]
+    fn a_failed_title_is_written_again_at_the_next_reselect() {
+        let mut s = settled();
+        s.world.resource_mut::<FakeCalls>().fail_title = true;
+        s.rename(s.first, "A2");
+        s.sync();
+        assert_eq!(s.calls().titles, ["A2"]);
+        assert_eq!(
+            s.world.resource::<ThumbnailWatch>().title.as_deref(),
+            Some("A")
+        );
+
+        s.world.resource_mut::<FakeCalls>().fail_title = false;
+        s.rename(s.first, "A2");
+        s.sync();
+        assert_eq!(s.calls().titles, ["A2", "A2"]);
+        assert_eq!(
+            s.world.resource::<ThumbnailWatch>().title.as_deref(),
+            Some("A2")
+        );
+    }
+
+    #[test]
+    fn without_the_button_window_nothing_is_called() {
+        let mut s = settled();
+        s.ask();
+        s.world.despawn(s.button);
+        s.rename(s.first, "A2");
+        s.change(s.window);
+        s.sync();
+        assert_eq!(s.calls().invalidated, 0);
+        assert!(s.calls().titles.is_empty());
+    }
+
+    #[test]
+    fn after_first_exit_nothing_is_called() {
+        let mut s = settled();
+        s.ask();
+        s.world.insert_resource(areka_session::app_exit::FirstExit(
+            areka_session::app_exit::ExitOrigin::Escape,
+        ));
+        s.rename(s.first, "A2");
+        s.change(s.window);
+        s.sync();
+        assert_eq!(s.calls().invalidated, 0);
+        assert!(s.calls().titles.is_empty());
     }
 }

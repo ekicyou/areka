@@ -86,7 +86,7 @@
   - _Dispatch: standard — 実機の結果に応じて設計の表の手を取る_
   - _Requirements: 1.2, 1.4, 5.1, 5.2_
 
-- [ ] 4. 変わった時点からの押し出し（無効化と題名）
+- [x] 4. 変わった時点からの押し出し（無効化と題名）
 - [x] 4.1 変化の印を立てる observer と、刻みの終わりの同期の系を足す
   - `thumbnail::install` に observer を足す（どれも `ThumbnailWatch` に書くだけで OS を呼ばない）: `On<ShownPictureChanged>` → 窓を積む／`On<Insert<(GhostSeatNames, GhostSeatCurrent)>>`・`On<Remove<GhostSeat>>`・`On<Insert<WindowHidden>>`・`On<Remove<WindowHidden>>`・`On<Remove<GhostWindowMarker>>` → `reselect`
   - `sync_thumbnail::<C>` を `FrameFinalize` の排他の系として属性の系の後に足し、設計の手順 1〜6 のとおりにする（印が無ければ戻る／`changed_windows` はどの道で戻るときも空にする／`FirstExit`・タスクバー用の窓の取っ手が無いときは戻る／`thumbnail_ghost` を 1 回／`reselect` か縮小図のゴーストの本体側の窓が積まれていて `requested_since_invalidate` が真なら `invalidate` を 1 回、成功で偽・失敗は `warn!(event = "taskbar_thumbnail_invalidate_failed")` で真のまま／`reselect` で縮小図のゴーストが在り題名が控えと違えば `set_title`、成功は `info!(event = "taskbar_title_set")` と控えの更新、失敗は `warn!(event = "taskbar_title_failed")` で控えを変えない／ゴーストが無ければ題名を書かない）。系は絵を描かない
@@ -96,7 +96,7 @@
   - _Dispatch: standard — observer と刻みの終わりの系を設計の手順どおりに組む_
   - _Requirements: 2.5, 2.6, 2.7, 2.8, 2.9, 3.1, 3.2, 3.3, 4.3, 6.2, 6.3, 6.5, 6.6_
 
-- [ ] 4.2 選び直し・無効化のまとめ・題名の結合テスト
+- [x] 4.2 選び直し・無効化のまとめ・題名の結合テスト
   - 代役の `ThumbnailCalls` と World を使い、`thumbnail_tests.rs` へ追記する（1,000 行を越えるときだけ同じ形のテーマ別の兄弟ファイルへ分ける）
   - 選び直し: 先頭の席を外す → 次の席の名前で `set_title`／先頭の席の本体側の窓に `WindowHidden` を付ける → 題名を書かない・無効化 1 回／名前の入れ直し → `set_title` 1 回・同じ名前でもう 1 度 → 書かない
   - 無効化のまとめ: 同じ刻みに縮小図のゴーストの本体側の窓の知らせ 3 件 → `invalidate` 1 回・`hand_over` 0 回／ほかの席の窓の知らせだけ → 0 回／印の無い刻み → 呼び出し 0
