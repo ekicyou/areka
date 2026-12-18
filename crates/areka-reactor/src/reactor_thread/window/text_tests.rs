@@ -62,3 +62,11 @@ fn a_window_clears_only_its_own_handle() {
     assert!(!clears(newer, None));
     assert!(!clears(None, None));
 }
+
+#[test]
+fn the_copy_status_follows_the_copy_result() {
+    let copy = description("本文").copy;
+    assert_eq!(copy_status(CopyState::Idle, &copy), "");
+    assert_eq!(copy_status(CopyState::Done, &copy), "写せた");
+    assert_eq!(copy_status(CopyState::Failed, &copy), "写せなかった");
+}

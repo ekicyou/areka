@@ -4,14 +4,15 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Instant;
 
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 use windows_reactor::{
-    Border, Component, ComponentContext, KeyEventInfo, RoutedCallback, ScrollViewer, TabView,
-    TabViewItem, TextBlock, TextWrapping, View, ViewContext, VirtualKey,
+    Border, Button, Component, ComponentContext, KeyEventInfo, Orientation, RoutedCallback,
+    ScrollViewer, StackPanel, TabView, TabViewItem, TextBlock, TextWrapping, VerticalAlignment,
+    View, ViewContext, VirtualKey,
 };
 
-use crate::api::TextWindowDescription;
-use crate::bindings::HWND;
+use crate::api::{CopyButton, TextWindowDescription};
+use crate::bindings::{Clipboard, DataPackage, HWND};
 
 thread_local! {
     static OPEN_HWND: Cell<Option<HWND>> = const { Cell::new(None) };
@@ -63,16 +64,41 @@ fn closes_on(key: VirtualKey) -> bool {
     key == VirtualKey::ESCAPE
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CopyState {
+    Idle,
+    Done,
+    Failed,
+}
+
+fn copy_status(state: CopyState, button: &CopyButton) -> &str {
+    match state {
+        CopyState::Idle => "",
+        CopyState::Done => &button.done,
+        CopyState::Failed => &button.failed,
+    }
+}
+
+// Flushed so the text stays on the clipboard after areka exits.
+fn copy_to_clipboard(text: &str) -> windows_core::Result<()> {
+    let package = DataPackage::new()?;
+    package.SetText(text)?;
+    Clipboard::SetContent(&package)?;
+    Clipboard::Flush()
+}
+
 #[derive(Clone)]
 pub(in crate::reactor_thread) enum Message {
     Opened(usize),
     TabSelected(Option<usize>),
+    Copy,
     Close,
 }
 
 /// 文章の窓の部品。
 pub(in crate::reactor_thread) struct TextWindow {
     selected: Option<usize>,
+    copy: CopyState,
     created: Instant,
     own: Option<HWND>,
 }
@@ -93,6 +119,7 @@ impl Component for TextWindow {
         }
         Self {
             selected: Some(0),
+            copy: CopyState::Idle,
             created,
             own: None,
         }
@@ -111,6 +138,23 @@ impl Component for TextWindow {
                 );
             }
             Message::TabSelected(selected) => self.selected = selected,
+            Message::Copy => match copy_to_clipboard(&context.input().copy.text) {
+                Ok(()) => {
+                    self.copy = CopyState::Done;
+                    debug!(
+                        event = "reactor_text_window_copied",
+                        "[window::text::TextWindow::update] the report line was copied"
+                    );
+                }
+                Err(error) => {
+                    self.copy = CopyState::Failed;
+                    error!(
+                        event = "reactor_text_window_copy_failed",
+                        %error,
+                        "[window::text::TextWindow::update] the report line was not copied"
+                    );
+                }
+            },
             Message::Close => {
                 // Cleared before closing so a show arriving mid-close is not logged as raised.
                 forget(self.own);
@@ -152,7 +196,27 @@ impl Component for TextWindow {
             .header(&input.header_tab)
             .automation_name(&input.header_tab)
             .is_closable(false)
-            .content(ScrollViewer::new().content(selectable(&input.header).margin(PADDING)));
+            .content(
+                ScrollViewer::new().content(
+                    StackPanel::new()
+                        .spacing(PADDING)
+                        .margin(PADDING)
+                        .children((
+                            StackPanel::new()
+                                .orientation(Orientation::Horizontal)
+                                .spacing(PADDING)
+                                .children((
+                                    Button::new()
+                                        .content(input.copy.label.as_str())
+                                        .on_click(context.message(Message::Copy)),
+                                    TextBlock::new()
+                                        .text(copy_status(self.copy, &input.copy))
+                                        .vertical_alignment(VerticalAlignment::Center),
+                                )),
+                            selectable(&input.header),
+                        )),
+                ),
+            );
         let body = TabViewItem::new()
             .header(&input.body_tab)
             .automation_name(&input.body_tab)

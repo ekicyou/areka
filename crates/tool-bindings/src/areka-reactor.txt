@@ -24,6 +24,8 @@
   LR_LOADFROMFILE
   LWA_ALPHA
   LoadImageW
+  Windows.ApplicationModel.DataTransfer.Clipboard::{SetContent, Flush}
+  Windows.ApplicationModel.DataTransfer.DataPackage::{CreateInstance, SetText}
   Microsoft.UI.Content.ContentSizePolicy::{ResizeContentToParentWindow}
   Microsoft.UI.Content.IDesktopChildSiteBridge::put_ResizePolicy
   Microsoft.UI.Dispatching.DispatcherQueue::GetForCurrentThread
