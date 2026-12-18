@@ -35,6 +35,7 @@ mod move_shift;
 // バルーン位置オフセットの単位空間契約の定義元。
 mod offset_space;
 mod osuwari_geometry;
+mod osuwari_seat;
 // 並べ直しの後の判定し直し。
 mod other_chars;
 // 窓の組の連れ動き。
@@ -111,6 +112,12 @@ pub use self::osuwari_geometry::{
     AxisRatio, AxisRatios, MonitorChoice, MonitorKey, MonitorPick, SIDE_THICKNESS_PX, SeatCause,
     SeatInput, SeatOutcome, SeatRefusal, WindowPoints, base_rect, default_position, moved_axis,
     pick_monitor, ratio_axis, ratio_of, seat_position, side_rect,
+};
+// お座りの状態と位置を書く道の振り分け口。呼び手は窓を動かす道（ドラッグ・組の相手・面の `move`・
+// `areka_runtime::…` の `\![move]` と大きさの着地）。
+pub use self::osuwari_seat::{
+    GuardPolicy, OsuwariSeat, PlaceCause, Placed, SeatCommit, ShownShellScale, commit_osuwari_move,
+    is_sticky_child, place_anchored,
 };
 // 作業領域へ寄せる鎖の World の口と記録の語。呼び手は `areka_runtime::…` の
 // 起動の並べ直しと詰め直し。記録の語の残り 2 つと純関数の核は、檻が定義元の道で引く。
@@ -237,6 +244,9 @@ mod offset_zoom_tests;
 #[cfg(test)]
 #[path = "follow_osuwari_geometry_tests.rs"]
 mod osuwari_geometry_tests;
+#[cfg(test)]
+#[path = "follow_osuwari_seat_tests.rs"]
+mod osuwari_seat_tests;
 #[cfg(test)]
 #[path = "follow_other_chars_tests.rs"]
 mod other_chars_tests;
