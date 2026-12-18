@@ -67,7 +67,7 @@
   - _Dispatch: standard — 設計の表の結果の写しと裏の口の振り分けの配線_
   - _Requirements: 1.1, 1.2, 2.4, 2.5, 3.6, 3.7, 3.8, 7.3_
 
-- [ ] 2.4 失敗のイベントの返事を、送り手の今の台本の後に再生する
+- [x] 2.4 失敗のイベントの返事を、送り手の今の台本の後に再生する
   - 許可表に `OnRaiseOtherFailure`・`OnNotifyOtherFailure` を足し、今のトークを置き換えるかの判断の除外にも同じ 2 つを足す。イベントの許可のファイルには名前だけを足し、1,000 行を超えない
   - 再生中に返った置き換えない出どころの台本の腕に、この 2 つの返事を後で再生する列（SSTP の `nobreak` と同じ列）へ入れる腕を 1 つ足す。列へ入れる処理は 2.2 の新しい運行表のモジュールに置く
   - 運行表の試験: 再生中に返った失敗のイベントの返事が列に入り、今のトークが終わった後に始まること。話していないときは話していないときの開始で始まること
@@ -225,3 +225,4 @@
 - `FirstReply::NoReply.folded`（areka-kanade actor_sstp.rs）に `#[cfg_attr(not(test), expect(dead_code))]` を付けてある。2.3 で読み手を足したら外す（外さないと expect が満たされず警告になる）。
 - areka-shiori-client の結合試験は i686 の `areka-shiori-host` と `areka-shiori-testdll` が建っている前提（`cargo build -p areka-shiori-host -p areka-shiori-testdll --target i686-pc-windows-msvc`）。
 - `schedule::Input::OtherGhostEvent`（areka-kanade schedule/types.rs）にも `#[cfg_attr(not(test), expect(dead_code))]` がある。2.3 でメッセージの腕を足したら外す。
+- `schedule/events.rs` は 992 行で 1,000 行の手前。足す物は兄弟のモジュールへ置く。

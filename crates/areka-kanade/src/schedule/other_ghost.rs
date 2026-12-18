@@ -1,12 +1,16 @@
 //! 他のゴーストから届いたイベントの運行表の側（受けの判断・要求の組み立て・空の返事・送り手の印）。
 
 use super::change::drop_reason;
+use super::events::SourceEvent;
+use super::translate::ScriptSource;
+use super::wait_queue::Waiting;
 use super::{Action, Input, State, phase_label};
 use crate::change::ShioriMethod;
 use crate::msg::{EventId, ShioriCall, ShioriOutcome};
 use crate::other_ghost::OtherGhostId;
 use crate::status::ExecutionStatus;
 use crate::talk::TalkSender;
+use areka_talk::{ScriptOrigin, SecurityLevel};
 
 /// 他のゴーストから届いたイベントの要求の名札。
 pub(crate) const OTHER_GHOST_ORIGIN: &str = "OtherGhost";
@@ -79,6 +83,35 @@ pub(super) fn stamp_sender(sender: Option<TalkSender>, actions: &mut [Action]) {
             start.meta.sender = sender.clone();
         }
     }
+}
+
+/// 失敗のイベントの返事の台本を、今のトークが終わった後に始める列の最後へ入れる。
+///
+/// 出どころは送った GET の ID と Reference のまま（話していないときの返事と同じ翻訳の Reference にする）。
+pub(super) fn wait_reply(
+    state: &mut State,
+    origin: &'static str,
+    script: String,
+    level: SecurityLevel,
+) {
+    state.waits.push(Waiting {
+        script,
+        label: origin,
+        origin: super::talk_origin::lowered_for_queue(ScriptOrigin::GHOST, level),
+        sender: TalkSender::Runner,
+        strict: false,
+        source: state.replied_source.take().unwrap_or_else(|| {
+            tracing::warn!(target: "kanade", event = "other_ghost_failure_source_missing", origin, "失敗のイベントの返事の元の GET が分からない——Reference を空にして列へ入れる");
+            ScriptSource::Event(SourceEvent {
+                id: EventId::Static(origin),
+                references: Vec::new(),
+            })
+        }),
+        translate: true,
+        command: "",
+        tagged: false,
+        ticket: None,
+    });
 }
 
 #[cfg(test)]

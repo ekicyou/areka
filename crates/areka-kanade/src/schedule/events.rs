@@ -295,6 +295,8 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     "OnOtherGhostClosed",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnOtherGhostChanged:1
     "OnOtherGhostChanged",
+    "OnRaiseOtherFailure",
+    "OnNotifyOtherFailure",
 ];
 
 /// `id` が送出許可集合（[`ALLOWED_EVENT_IDS`]）に属するかを判定する。
@@ -318,12 +320,16 @@ pub(crate) fn allowed_static(id: &str) -> Option<&'static str> {
 
 /// 再生中に届いた GET の応答（台本）で今のトークを置き換えるか。
 ///
-/// `OnSecondChange` と倍率の 2 語（`OnShellScaling`・`OnBalloonScaling`）
-/// の応答は捨て、それ以外（マウス・汎用の入口・`OnGhostChanging`）は置き換える。
+/// `OnSecondChange`・倍率の 2 語（`OnShellScaling`・`OnBalloonScaling`）・失敗の 2 語
+/// （`OnRaiseOtherFailure`・`OnNotifyOtherFailure`）の応答は捨て（失敗の 2 語は列へ入れる）、それ以外（マウス・汎用の入口・`OnGhostChanging`）は置き換える。
 pub(crate) fn value_replaces_active_talk(origin: &str) -> bool {
     !matches!(
         origin,
-        "OnSecondChange" | "OnShellScaling" | "OnBalloonScaling"
+        "OnSecondChange"
+            | "OnShellScaling"
+            | "OnBalloonScaling"
+            | "OnRaiseOtherFailure"
+            | "OnNotifyOtherFailure"
     )
 }
 

@@ -907,6 +907,7 @@ struct Held { key: GateKey, talk_id: TalkId, kind: StartKind, lane: Lane }
 | kanade が受けなかった（相） | kanade | info | `other_ghost_event_not_accepted`（相・理由） |
 | 名前が空・空白だけ・制御文字だけ・CR/LF/NUL を含む（運行表で断り、受け手は Steady のまま） | kanade | warn | `other_ghost_event_invalid` |
 | 返信の受け手が居ない（送り手の返信端が落ちた） | kanade | debug | `other_ghost_reply_dropped` |
+| 失敗のイベントの返事の元の GET が分からない（構造上起きない） | kanade | warn | `other_ghost_failure_source_missing` |
 | 返事の列へ置いた | UI（Board） | info | `ghost_swap_answer_queued` |
 
 ## Testing Strategy

@@ -216,3 +216,119 @@ fn notify_reply_starts_nothing() {
     assert!(actions.is_empty());
     assert!(matches!(s.phase, Phase::Steady { talk: Some(ref t) } if t.talk_id == TalkId(4)));
 }
+
+const FAILURE_EVENTS: [&str; 2] = ["OnRaiseOtherFailure", "OnNotifyOtherFailure"];
+
+fn failure_reply(s: State, origin: &'static str, script: &str) -> (State, Vec<Action>) {
+    step(
+        s,
+        Input::ShioriReply {
+            outcome: value(script),
+            origin,
+        },
+        &cfg(),
+    )
+}
+
+#[test]
+fn failure_events_are_allowed_and_never_replace_the_current_talk() {
+    for name in FAILURE_EVENTS {
+        assert!(crate::schedule::events::is_allowed_event_id(name), "{name}");
+        assert!(
+            crate::schedule::events::allowed_static(name).is_some(),
+            "{name}"
+        );
+        assert!(
+            !crate::schedule::events::value_replaces_active_talk(name),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn failure_reply_during_playback_is_queued_and_starts_after_the_talk_ends() {
+    for origin in FAILURE_EVENTS {
+        let (s, actions) = failure_reply(playing(), origin, r"\0失敗\e");
+        assert!(actions.is_empty(), "{origin}: 今のトークを切らない");
+        assert_eq!(s.waits.entries().count(), 1, "{origin}");
+        assert_eq!(crate::schedule::current_talk_id(&s.phase), Some(TalkId(4)));
+
+        let done = Input::TalkDone(crate::talk::TalkDone {
+            talk_id: TalkId(4),
+            reason: crate::talk::TalkEndReason::Ended,
+            quit_reserved: false,
+        });
+        let (s, actions) = pass_translate(step(s, done, &cfg()), &cfg());
+        assert!(s.waits.is_empty(), "{origin}");
+        let started = actions
+            .iter()
+            .find_map(|a| match a {
+                Action::StartTalk(start) => Some(start),
+                _ => None,
+            })
+            .expect("終わった後に始まる");
+        assert_eq!(started.script, r"\0失敗\e", "{origin}");
+        assert_eq!(started.kind, crate::talk::StartKind::WhenIdle, "{origin}");
+    }
+}
+
+#[test]
+fn failure_reply_while_idle_starts_only_when_idle() {
+    for origin in FAILURE_EVENTS {
+        let (s, actions) = pass_translate(failure_reply(steady(None), origin, r"\0失敗\e"), &cfg());
+        assert!(s.waits.is_empty(), "{origin}");
+        let kind = actions.iter().find_map(|a| match a {
+            Action::StartTalk(start) => Some(start.kind),
+            _ => None,
+        });
+        assert_eq!(kind, Some(crate::talk::StartKind::WhenIdle), "{origin}");
+    }
+}
+
+fn failure_source(origin: &'static str) -> crate::schedule::events::SourceEvent {
+    crate::schedule::events::SourceEvent {
+        id: EventId::Static(origin),
+        references: strings(&["204", "B", "OnX", "r0"]),
+    }
+}
+
+fn translated_source(actions: &[Action]) -> &crate::schedule::translate::ScriptSource {
+    match actions {
+        [Action::Translate(request)] => &request.source,
+        _ => panic!("翻訳の依頼がちょうど 1 件のはず（{} 件）", actions.len()),
+    }
+}
+
+#[test]
+fn failure_reply_queued_during_playback_keeps_the_original_event_and_references() {
+    for origin in FAILURE_EVENTS {
+        let mut s = playing();
+        s.reply_source = Some(failure_source(origin));
+        let (s, _) = failure_reply(s, origin, r"\0失敗\e");
+        let expected = crate::schedule::translate::ScriptSource::Event(failure_source(origin));
+        let queued = s.waits.entries().next().expect("列に入る");
+        assert_eq!(queued.source, expected, "{origin}");
+
+        let done = Input::TalkDone(crate::talk::TalkDone {
+            talk_id: TalkId(4),
+            reason: crate::talk::TalkEndReason::Ended,
+            quit_reserved: false,
+        });
+        let (_, actions) = step(s, done, &cfg());
+        assert_eq!(translated_source(&actions), &expected, "{origin}");
+    }
+}
+
+#[test]
+fn failure_reply_while_idle_translates_with_the_original_event_and_references() {
+    for origin in FAILURE_EVENTS {
+        let mut s = steady(None);
+        s.reply_source = Some(failure_source(origin));
+        let (_, actions) = failure_reply(s, origin, r"\0失敗\e");
+        assert_eq!(
+            translated_source(&actions),
+            &crate::schedule::translate::ScriptSource::Event(failure_source(origin)),
+            "{origin}"
+        );
+    }
+}

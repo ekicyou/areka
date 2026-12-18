@@ -272,6 +272,8 @@ pub(crate) struct State {
     ///
     /// 書くのは [`translate::after`]、SHIORI の応答の入力で 1 回だけ取り出すのは [`translate::before`]。
     pub reply_source: Option<events::SourceEvent>,
+    /// 今の入力が台詞の応答なら、応答を待っていた GET の出どころの写し（`route` の間だけ `Some`・後で再生する返事の列が使う）。
+    pub replied_source: Option<translate::ScriptSource>,
     /// 任意の名前の GET の応答待ちの控え（送る直前に置き、応答で必ず取り出す・[`sstp::NotifyStage`]）。
     ///
     /// 往復は殻の 1 つの一括の中で閉じるので、知らせの切れ目では常に `None`。
@@ -306,6 +308,7 @@ impl State {
             external: ExternalStates::default(),
             translate: None,
             reply_source: None,
+            replied_source: None,
             sstp_notify: None,
             completes: CompleteState::default(),
             waits: WaitQueue::default(),

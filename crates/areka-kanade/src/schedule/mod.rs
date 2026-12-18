@@ -204,7 +204,9 @@ fn step_with(
     let talk_source = script_log::source_of(&state, &input, &replied);
     let reply_origin = replied.reply_origin();
     let closing = talk_record::closing_candidate(&state, &input);
+    state.replied_source = replied.talk_source();
     let (mut state, actions) = route(state, input, config);
+    state.replied_source = None;
     talk_record::note_closing(&mut state, closing);
     let mut actions = talk_origin::stamp(reply_origin, actions);
     other_ghost::stamp_sender(ghost_sender, &mut actions);
