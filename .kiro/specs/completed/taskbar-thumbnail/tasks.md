@@ -147,4 +147,5 @@
 - 5.3: Windows 11 は `DWMWA_DISALLOW_PEEK` を無視する（Microsoft Q&A 935382）。12-18 の裁定で要件 5.2 を「Windows 11 で Peek が出ることは許す」に直した（コードは変えない）
 - 最後の検証（12-18）: 全体のテストで、この spec が触っていない areka-session の `seat_closing::stop_tests::near_simultaneous_closes_take_only_the_user_seat_out_of_last` が 1 回赤（`left: (false, Some("B"))`）。その crate だけを回し直すと 1018 件緑。揺れる既存のテストとして範囲外（`/kiro-complete` の棚卸で起票）。roadmap.md の C43 ④ の触るファイルと C45 の待つ理由（`ecs/window/mod.rs` は触っていない）を `/kiro-complete` で直す
 - 完了時にその場で解決: areka-session の起動の記録の行（`実 sink 結線で起動しました`）が切り替えの間に前のゴースト名を出していたのを、起こした実行系の名前に直した（`boot_log_ghost_tests.rs`・spec の範囲外）
+- 完了時にその場で解決: 開発者の指摘（縮小図の縦横比が崩れるシェルがある）を実機で再現した。上限より小さい絵を渡すと DWM が枠を上限へ広げて絵を引き伸ばすので、描いた絵を上限の大きさの透けた絵の中央に置いて渡すように直した（`centered_picture`・記録は real-machine-check.md の「完了時の直し」）
 - 完了時に申し送り: 揺れた `near_simultaneous_closes_take_only_the_user_seat_out_of_last` を `areka-test-parallel-flakes` の brief の件 8 へ。起票は 0 件
