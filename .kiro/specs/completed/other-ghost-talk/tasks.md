@@ -232,3 +232,4 @@
 - `other_ghost_line` の汲み取りは Send・Began・Ended を `debug other_ghost_cue_unhandled` で捨てていた腕と記録名は、5.4・5.5 で本当の扱いに置き換えて消した（済み）。
 - 席を忘れるとき（`forget_seat`）は席の実体が先に消えるため、`other_ghost_pending_dropped` の `ghost` は空になる。照合は `seat` で行う
 - `cargo test --workspace` は i686 の試験用 DLL・`areka-shiori-host.exe`・取り寄せた見本の NAR が無いと 13 本が赤になる。前もって建てる `tools/test-all.ps1` で回す
+- 完了時の棚卸: その場で解決 0 件・申し送り 2 件（`OnOtherGhostTalk` の Reference2 の印を `sstp-receive`〔`remote`〕と `balloon-communicatebox`〔`communicate`〕の brief へ）・起票 0 件。
