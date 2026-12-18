@@ -22,6 +22,7 @@ const CYCLE_ROUNDS: usize = 20;
 const CYCLE_CLOSE_AFTER: Duration = Duration::from_millis(200);
 const PICK_CLOSE_AFTER: Duration = Duration::from_secs(30);
 const BLOCK_FOR: Duration = Duration::from_millis(700);
+const INFO_SECOND_AFTER: Duration = Duration::from_secs(1);
 
 /// 筋書きが系に頼む仕事。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,7 +108,10 @@ impl TrialScript {
                         wake_at: None,
                     }
                 }
-                TrialScenario::Cycle | TrialScenario::Pick | TrialScenario::Probe => {
+                TrialScenario::Cycle
+                | TrialScenario::Pick
+                | TrialScenario::Probe
+                | TrialScenario::Info => {
                     let close_at = now + self.close_after();
                     self.phase = Phase::Open { close_at };
                     Step {
@@ -133,15 +137,93 @@ impl TrialScript {
     fn rounds_wanted(&self) -> usize {
         match self.scenario {
             TrialScenario::Cycle => CYCLE_ROUNDS,
-            TrialScenario::Block | TrialScenario::Pick | TrialScenario::Probe => 1,
+            TrialScenario::Block
+            | TrialScenario::Pick
+            | TrialScenario::Probe
+            | TrialScenario::Info => 1,
         }
     }
 
     fn close_after(&self) -> Duration {
         match self.scenario {
             TrialScenario::Pick | TrialScenario::Probe => PICK_CLOSE_AFTER,
-            TrialScenario::Cycle | TrialScenario::Block => CYCLE_CLOSE_AFTER,
+            TrialScenario::Cycle | TrialScenario::Block | TrialScenario::Info => CYCLE_CLOSE_AFTER,
         }
+    }
+}
+
+/// 筋書き `info` の進め方（メニューの状態機械とは別）。
+#[derive(Debug, Default)]
+struct InfoScript {
+    shown: u8,
+    second_at: Option<Instant>,
+}
+
+impl InfoScript {
+    /// 動作の本体を呼ぶ時なら `true`。
+    fn advance(&mut self, state: &FoundationState, now: Instant) -> bool {
+        if matches!(
+            state,
+            FoundationState::Unavailable(_) | FoundationState::Stopped
+        ) {
+            if self.shown < 2 {
+                self.shown = 2;
+                info!(
+                    event = "reactor_trial_outcome",
+                    outcome = "info_skipped",
+                    state = ?state,
+                    "[reactor::trial] foundation not usable, version info not shown"
+                );
+            }
+            return false;
+        }
+        match (self.shown, self.second_at) {
+            (0, _) if *state == FoundationState::Usable => {
+                self.shown = 1;
+                self.second_at = Some(now + INFO_SECOND_AFTER);
+                true
+            }
+            (1, Some(at)) if now >= at => {
+                self.shown = 2;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn finished(&self) -> bool {
+        self.shown >= 2
+    }
+
+    fn wake_at(&self) -> Option<Instant> {
+        if self.shown == 1 {
+            self.second_at
+        } else {
+            None
+        }
+    }
+}
+
+struct InfoRun(InfoScript);
+
+fn run_info(world: &mut World) {
+    let Some(mut run) = world.remove_non_send::<InfoRun>() else {
+        return;
+    };
+    let state = world
+        .get_non_send_mut::<ReactorDesk>()
+        .map(|mut desk| desk.foundation().state());
+    let now = Instant::now();
+    if let Some(state) = state
+        && run.0.advance(&state, now)
+    {
+        crate::menu::info_frame::show_version_info(world);
+    }
+    if let Some(at) = run.0.wake_at() {
+        TickWaker::new().wake_after(at.saturating_duration_since(now));
+    }
+    if !run.0.finished() {
+        world.insert_non_send(run);
     }
 }
 
@@ -157,6 +239,13 @@ pub(crate) fn install(world: &mut World, trial: Option<TrialSpec>) {
     let Some(spec) = trial else {
         return;
     };
+    if spec.scenario == TrialScenario::Info {
+        world.insert_non_send(InfoRun(InfoScript::default()));
+        world
+            .resource_mut::<Schedules>()
+            .add_systems(Input, run_info.after(ReactorPumped));
+        return;
+    }
     world.insert_non_send(TrialRun {
         script: TrialScript::new(spec.scenario),
         point: spec.point,

@@ -42,8 +42,6 @@ pub(crate) fn decide(state: Option<&FoundationState>) -> VersionInfoStep {
 }
 
 /// 「バージョン情報」の動作の本体。
-// shortcut: unused until the menu item and the trial call it, remove then
-#[allow(dead_code)]
 pub(crate) fn show_version_info(world: &mut World) {
     let mut desk = world.get_non_send_mut::<ReactorDesk>();
     let state = desk.as_mut().map(|d| d.foundation().state());

@@ -46,6 +46,7 @@ fn the_four_scenarios_are_read_with_their_point() {
         ("block:10,20", TrialScenario::Block),
         ("pick:10,20", TrialScenario::Pick),
         ("probe:10,20", TrialScenario::Probe),
+        ("info:10,20", TrialScenario::Info),
     ] {
         let os = OsString::from(text);
         let (env, events) = capture(|| resolve(None, Some(&os)));
@@ -60,6 +61,17 @@ fn the_four_scenarios_are_read_with_their_point() {
         assert_eq!(events.len(), 1, "{text}");
         assert_eq!(events[0].level, tracing::Level::INFO, "{text}");
     }
+}
+
+#[test]
+fn info_is_read_with_the_zero_point() {
+    assert_eq!(
+        trial_of("info:0,0"),
+        Some(TrialSpec {
+            scenario: TrialScenario::Info,
+            point: ScreenPoint { x: 0, y: 0 }
+        })
+    );
 }
 
 #[test]
