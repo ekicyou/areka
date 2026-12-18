@@ -164,7 +164,7 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 - **開発者の机に置く exe は環境変数の置き場所へ道具で置き直す**: 中継 `areka-mcp-bridge.exe` は `AREKA_MCP_HOME`（`tools/mcp-bridge-install.ps1`・上の rmcp の項）、机の貸し出しの `areka-impl-watch.exe` は `AREKA_IMPL_WATCH_HOME`（`tools/impl-watch-install.ps1`・手順は `doc/impl-watch.md`）。どちらも release で組み、走っているものは止めずに入れ替える
 - **WinUI3 の土台（`areka-reactor`）の確かめの走りの入口 2 つ**（`crates/areka/src/reactor/env.rs` が読む・利用者向けの説明書と `--help` には載せず、外からの入力〔台本・MCP・SHIORI〕からは届かない。未設定・空は指定なし、読めない値は `warn!` を 1 件残して指定なし。効いた値は `info!` で 1 件残す）:
   - `AREKA_REACTOR_RUNTIME=absent`: Windows App Runtime の在否の確かめを「無い」に差し替える（土台は「使えない」で areka は今までどおり動く）。`areka.exe` を子として起こす試験は、`reactor_real_run.rs` の在る机の走りを除き、`real-run-kit` の `child_command` がこれと、子の `TEMP`／`TMP`（`target\` の下）を既定で渡す
-  - `AREKA_REACTOR_TRIAL=<筋書き>:<x>,<y>`（筋書きは `cycle`・`block`・`pick`・`probe`・`info`。綴りは `名前:x,y`、例 `probe:x,y`）: 最小の消費者（項目 1 つのメニューの形の部品を橋を通して開き、閉じ、結果を記録する）を起こす。筋書き `info` は項目のメニューを開かず、バージョン情報の窓を開いて 1 秒後にもう一度開き（開いていれば前へ出す）、土台が使えないときは何も出さず記録だけ残す。確かめの走りでだけ使い、ふだんの操作からは起きない
+  - `AREKA_REACTOR_TRIAL=<筋書き>:<x>,<y>`（筋書きは `cycle`・`block`・`pick`・`probe`・`info`・`readme`。綴りは `名前:x,y`、例 `probe:x,y`）: 最小の消費者（項目 1 つのメニューの形の部品を橋を通して開き、閉じ、結果を記録する）を起こす。筋書き `info` は項目のメニューを開かず、バージョン情報の窓を開いて 1 秒後にもう一度開き（開いていれば前へ出す）、筋書き `readme` はバージョン情報の窓と最初の席の説明書の窓を開き、1 秒後に説明書の窓をもう一度呼ぶ。文章の窓は鍵ごとに 1 つで、バージョン情報と説明書は同時に開ける。土台が使えないときは何も出さず記録だけ残す。確かめの走りでだけ使い、ふだんの操作からは起きない
 - 実物・実機の試験の入口（`AREKA_EMO2_REAL_RUN`・`AREKA_WINDOW_LINK_REAL_RUN`・`AREKA_REACTOR_REAL_RUN`〔`crates/areka/tests/reactor_real_run.rs`・排他テストの机で回す〕・`AREKA_SHIORI_PASTA_DLL` など）は、無ければ飛ばす（Testing 節）
 - アイコンを描き直したら `tools/app-icon.ps1` で寸法ごとの PNG 16 枚から `crates/areka/icon/` の `app.ico`・`tray.ico`・`icons.res` を作り直す（2026-10-16 `areka-P0-app-icon`）
 

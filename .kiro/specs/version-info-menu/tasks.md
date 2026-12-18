@@ -263,7 +263,7 @@
   - _Dispatch: mechanical — 直す行と中身を設計が与える_
   - _Requirements: 9.18_
 
-- [ ] 8.10 (P) steering と試験の文書を説明書の窓に合わせる
+- [x] 8.10 (P) steering と試験の文書を説明書の窓に合わせる
   - `tech.md`: 文章の窓は鍵ごとに 1 つで同時に複数を開けること、筋書きの並びに `readme` と中身の 1 文を足す
   - `structure.md`: `areka-reactor` の文章の窓の文を「記述が渡すタブの並び（写すボタンはタブごとの任意）・鍵ごとに窓は 1 つ」に直し、`menu/` のモジュールの一覧に `readme_window`・`readme_load` を足す
   - `doc/testing.md`: 土台の実機の試験の節に筋書き `readme` の 1 行を足す
