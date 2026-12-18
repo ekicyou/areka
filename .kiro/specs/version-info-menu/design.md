@@ -171,12 +171,12 @@ crates/areka/src/menu/
 **areka-reactor**
 - `crates/areka-reactor/src/api.rs` — `TextWindowDescription`・`CopyButton` を足す。
 - `crates/areka-reactor/src/lib.rs` — 2 つの型を `pub use` に足す。
-- `crates/areka-reactor/src/bridge.rs` — `Job::ShowTextWindow(TextWindowDescription)`。
+- `crates/areka-reactor/src/bridge.rs` — `Job::ShowTextWindow(Box<TextWindowDescription>)`。
 - `crates/areka-reactor/src/foundation.rs` — `show_text_window`（`send_if_open` に乗る）。
 - `crates/areka-reactor/src/foundation_tests.rs` — 起動中・使える・使えない・止まったでの送り方。
 - `crates/areka-reactor/src/lib_tests.rs` — `api_types_are_send_and_owned`・`bridge_types_are_send_and_owned` に新しい型。番人を「上流を綴れるのは `reactor_thread/app.rs` と区画 `reactor_thread/window/` の下だけ」に替え、テストの名前と失敗の文を直す（下の SpellingGuard）。
 - `crates/areka-reactor/src/reactor_thread/mod.rs` — `mod window;`・`run_job` の `Job::ShowTextWindow(window)` の腕（`menu::yield_foreground_to_text_window()` の後に `app::show_text_window(window)` を呼ぶ）。`Stage`・`close_stage` の畳む順は変えない。
-- `crates/areka-reactor/src/reactor_thread/app.rs` — `Message::ShowTextWindow(TextWindowDescription)`・`ReactorApp { text: Option<Rc<TextWindowDescription>> }`・`view` の窓の宣言・`update` の `show_window` と記録・`pub(super) fn show_text_window`。
+- `crates/areka-reactor/src/reactor_thread/app.rs` — `Message::ShowTextWindow(Box<TextWindowDescription>)`・`ReactorApp { text: Option<Rc<TextWindowDescription>> }`・`view` の窓の宣言・`update` の `show_window` と記録・`pub(super) fn show_text_window`。
 - `crates/areka-reactor/src/reactor_thread/menu.rs` — `thread_popups` が文章の窓を数えない・`hold_foreground` と `restore_foreground` が文章の窓を reactor のスレッドの窓と扱わない・選んで閉じたときは前面を戻さず控えに残す（`restores_on_close`）・`yield_foreground_to_text_window`。
 - `crates/areka-reactor/src/reactor_thread/menu_tests.rs` — 上の判定。
 - `crates/areka-reactor/src/bindings.rs`（生成物）・`crates/tool-bindings/src/areka-reactor.txt` — クリップボードの名前を足す（下の「束縛に足す名前」）。
@@ -190,6 +190,7 @@ crates/areka/src/menu/
 - 枠の名前を引くテスト（名前の置き換えだけ）: `crates/areka/src/menu/{captions_tests, ghost_frame_tests, install_frame_tests, mod_registry_tests, mod_wiring_tests, plan_tests, reactor_show_poll_tests, reactor_show_tests, runtime_guide_tests, shell_frame_tests, tray_open_tests, trigger_flow_tests, trigger_origin_tests, trigger_show_tests, update_frame_tests}.rs`・`crates/areka/src/session_tests/{ghost_session_restart_tests, ghost_session_switch_tests}.rs`・`crates/areka/src/reactor/icon_actions_tests.rs`（1 行）。「説明書」が最上位に在ることを確かめるテスト（`mod_wiring_tests` の `the_readme_item_follows_the_file_at_snapshot_time` ほか）は「情報」の子を見る形に直す。
 - `crates/areka/src/reactor/env.rs`・`env_tests.rs`・`trial.rs`・`trial_tests.rs` — 確かめの走りの筋書き `info` を足す（新しいファイルは置かない・`reactor/mod.rs` は触らない。同じウェーブの 5 本はこの区画を触らないので触ってよい＝設計の討議 2026-12-18）。
 - `crates/areka/tests/reactor_real_run.rs` — 筋書き `info` の実機の試験 2 本。
+- `crates/areka/src/menu/call_ghost_frame_tests.rs`・`crates/areka/src/menu/trigger_wired_tests.rs`・`crates/areka/src/runtime_tests/spine_many_scope_tests.rs` — 新しい枠の見出しと問い合わせに合わせる。
 - `crates/areka/src/menu/reactor_show.rs` — `settle` が、選んだ項目の動作（`act`）の後に `release_foreground` を送る（下の MenuTopmostFilter）。
 - `crates/areka/src/reactor/trial.rs`・`trial_tests.rs` — 確かめの走りの `TrialRun::tick` も、`Selected` を読んだ後に `release_foreground` を送る（`releases_foreground`）。
 
@@ -492,7 +493,7 @@ impl Foundation {
     pub fn show_text_window(&mut self, window: TextWindowDescription);
 }
 ```
-- 線: `Job::ShowTextWindow(TextWindowDescription)`。`send_if_open` を通る（`set_icon` と同じ）。帳簿は変えない。
+- 線: `Job::ShowTextWindow(Box<TextWindowDescription>)`（`show_text_window` が `Box::new` で包む）。`send_if_open` を通る（`set_icon` と同じ）。帳簿は変えない。
 - `run_job` の腕: `Job::ShowTextWindow(window) => app::show_text_window(window)`。`STAGE` は借りない（窓は土台の窓に依らない）。
 - 前提: 主スレッドから呼ぶ。後条件: 「起動中」「使える」なら 1 件の仕事が線に載る。不変条件: 文章の窓は reactor 全体で高々 1 つ。
 
@@ -505,13 +506,13 @@ impl Foundation {
 
 **Responsibilities & Constraints**
 - `ReactorApp` を単位の構造体から `struct ReactorApp { text: Option<Rc<TextWindowDescription>> }` に替える（`create` は `None`）。
-- `Message` に `ShowTextWindow(TextWindowDescription)` を足す。`update` の腕:
+- `Message` に `ShowTextWindow(Box<TextWindowDescription>)` を足す。`update` の腕:
   1. `window::text::show_log(window::text::open_hwnd().is_some())` の答えで、`Raised` なら `info!(event = "reactor_text_window_raised")`、`Requested` なら `debug!(event = "reactor_text_window_requested")`。
   2. `window::text::replaces(self.text.as_deref(), &window)` が真のときだけ `self.text = Some(Rc::new(window))`（同じ記述なら `Rc` を替えず、開いている窓へ入力の更新を送らない）。
   - この 2 つの判断は純粋な関数として `window/text.rs` に置き、`window/text_tests.rs` で固定する（`app.rs` に兄弟テストのファイルを足さない）。
   3. `context.show_window(TEXT_WINDOW_KEY)`。上流が「作る」か「戻して前へ出す」かを決める（5.1・5.2）。
 - `view` は今のアイコンの宣言に加え、`self.text` が在るときだけ `.window::<TextWindow>(TEXT_WINDOW_KEY, Rc::clone(text))` を宣言する。一度宣言した窓は areka が終わるまで宣言したまま（閉じても次の `show_window` で開ける・7.3）。
-- `pub(super) fn show_text_window(window: TextWindowDescription)`: `request_exit` と同じく `SLOT` の `LocalSender` で `Message::ShowTextWindow` を送る。送れない（入口の外・止まる途中）ときは `error!(event = "reactor_text_window_failed", step = "send")` を残し、窓は開かない（7.2）。
+- `pub(super) fn show_text_window(window: Box<TextWindowDescription>)`: `request_exit` と同じく `SLOT` の `LocalSender` で `Message::ShowTextWindow` を送る。送れない（入口の外・止まる途中）ときは `error!(event = "reactor_text_window_failed", step = "send")` を残し、窓は開かない（7.2）。
 - 止める道は今のまま（`Message::Exit` → `context.exit()`）。上流が窓を閉じるので、`Stage` に文章の窓を足さない（5.7）。
 
 **Contracts**: State [x]
@@ -521,14 +522,14 @@ const TEXT_WINDOW_KEY: &str = "text";
 
 enum Message {
     Exit,
-    ShowTextWindow(TextWindowDescription),
+    ShowTextWindow(Box<TextWindowDescription>),
 }
 
 struct ReactorApp {
     text: Option<Rc<TextWindowDescription>>,
 }
 
-pub(super) fn show_text_window(window: TextWindowDescription);
+pub(super) fn show_text_window(window: Box<TextWindowDescription>);
 ```
 
 #### TextWindow
@@ -542,10 +543,10 @@ pub(super) fn show_text_window(window: TextWindowDescription);
 - `impl windows_reactor::Component for TextWindow`（`Input = Rc<TextWindowDescription>`）。状態は選んでいるタブの番号（`Option<usize>`・開いたときは `Some(0)`）・写した結果 `CopyState { Idle, Done, Failed }`・作った時刻（`open_ms` の起点）。
 - `create`: 作った時刻を控え、`context.run_window(|handle| Message::Opened(handle.as_raw() as usize))` を頼む。断られた（`false`）ときは `error!(event = "reactor_text_window_failed", step = "handle")`。窓は開いたままで、メニューの最前面の処理から外せないだけになる。
 - `update`:
-  - `Opened(raw)`: 取っ手を thread_local `OPEN_HWND` に控え、`info!(event = "reactor_text_window_opened", open_ms, body_bytes)`。焦点は頼まない（開いたときは 1 つ目のタブが出ている）。
+  - `Opened(raw)`: 自分の取っ手 `own` に持ち、thread_local `OPEN_HWND` にも控え、`info!(event = "reactor_text_window_opened", open_ms, body_bytes)`。焦点は頼まない（開いたときは 1 つ目のタブが出ている）。
   - `TabSelected(index)`: 選んでいるタブの番号を控える（`selected_index` は宣言のたびに当て直されるので、控えないと描き直しで 1 つ目へ戻る）。
   - `Copy`: `copy_to_clipboard(&input.copy.text)` を呼ぶ。成功で `CopyState::Done` と `debug!(event = "reactor_text_window_copied")`、失敗で `CopyState::Failed` と `error!(event = "reactor_text_window_copy_failed", error)`。メッセージボックスは出さない（4.11〜4.13）。
-  - `Close`: 先に `OPEN_HWND` を消してから `context.close_window()`（閉じる途中に選び直されたとき、`ReactorApp` が `raised` と記録しないため）。断られたら `warn!(event = "reactor_text_window_failed", step = "close")`（閉じるボタンと Alt＋F4 は使える）。
+  - `Close`: 先に `forget(own)` で `OPEN_HWND` を消してから `context.close_window()`（閉じる途中に選び直されたとき、`ReactorApp` が `raised` と記録しないため）。断られたら `warn!(event = "reactor_text_window_failed", step = "close")`（閉じるボタンと Alt＋F4 は使える）。
 - `view`（上流の部品だけ・6.4 のまず 1 つの文章の形）:
   - 根: `Border::new().on_preview_key_down(RoutedCallback::new(..))`。Esc（`VirtualKey::ESCAPE`）なら `Message::Close` を送って `true`（扱った）、ほかは `false`。同じ受け手を、各タブの中身の根（`ScrollViewer` の直の中身の `Border`）にも付ける。6.2 の実機で、2 つ目のタブの本文に焦点が在るときの Esc が根の受け手に届かなかった（見出しに焦点が在るときは届いた）。上流は `Border` の `PreviewKeyDown` を購読して、受け手の答えを `Handled` に写すだけで、Esc を扱う所は無い（`src/native/generated.rs`・`src/native/winui/objects.rs`）ので、届かないのは WinUI のタブの中身の側の振る舞い。焦点の在る要素により近い `Border` で受ける。外の受け手が先に扱えば `Handled` になり、内の受け手は呼ばれない（1 回の Esc で `Close` は 1 つ）。
   - 中身: ブラウザーと同じ形のタブ `TabView::new().can_reorder_tabs(false).is_add_tab_button_visible(false).selected_index(self.selected).on_selection_changed(..)` に `TabViewItem` を 2 つ（どちらも `is_closable(false)`・`automation_name` に見出しを渡す）。開発者の裁定 2026-12-18「TabView で進めて」（早い測りで上の部分が窓の高さの 7 割を取り、本文が 273px しか見えなかったため）。
@@ -554,7 +555,7 @@ pub(super) fn show_text_window(window: TextWindowDescription);
     - 余白は上流の `padding`・`margin` で付ける。開いたときは 1 つ目のタブを選ぶ。焦点は WinUI のタブの作法に任せ、自分では動かさない: 見出しをクリックした後は焦点が見出しに在り（←・→ でタブを替える）、Tab を 1 回押すか本文をクリックすると本文の包みに移り、矢印・Page Up／Page Down・Home／End でスクロールできる（6.3・早い測り 2026-12-18 で、選んだときに `request_focus` を頼んでも焦点が見出しに残ることを確かめたため、頼む道は置かない）。選ばれていないタブの中身は、選ぶまで作られない（早い測りで確かめた）。
   - `context.window_frame(&input.title, root)` で題を 1 度だけ宣言する（4.10）。位置・アイコン・色は宣言しない（上流と OS の既定）。
   - 開いたときの大きさは `context.window_visuals(WindowVisuals::new().client_size(CLIENT_WIDTH, CLIENT_HEIGHT))` で 720×640 DIP にする（開発者の裁定 2026-12-18）。OS の既定の大きさでは、ライセンスの全文が約 80 字で折り返し、右に広い空白が残ったため。DIP なので DPI に合わせて大きさが変わる。上流は `client_size` を初めと値が変わったときだけ当てるので、利用者が変えた大きさは描き直しで戻らない。大きさは覚えない。2 つの数は名前つきの定数にし、`text_tests.rs` で固定する。
-- `Drop`: `OPEN_HWND` を消し、`info!(event = "reactor_text_window_closed")`（7.4）。閉じるボタン・Alt＋F4・この窓だけへの `WM_CLOSE` は、上流の WinUI の `Window` の既定で窓だけが閉じ、上流が部品を落とす（5.3・5.4）。土台の窓と違い、閉鎖要求を `Notice` に回さない。
+- `Drop`: `forget(own)` で `OPEN_HWND` を消し、`info!(event = "reactor_text_window_closed")`（7.4）。閉じるボタン・Alt＋F4・この窓だけへの `WM_CLOSE` は、上流の WinUI の `Window` の既定で窓だけが閉じ、上流が部品を落とす（5.3・5.4）。土台の窓と違い、閉鎖要求を `Notice` に回さない。
 - ゴーストの席・wintf の ECS・通知領域のアイコンの表に何も足さないので、ゴーストの窓として数えられない（5.8）。タスクバーのボタンと Alt＋Tab は上流の WinUI の `Window` の既定で出る（5.9）。主スレッドと別のスレッドで描くので、キャラクターの描画を止めない（5.5・6.2）。
 - 上流の約束を破る呼び方をしない: `window_frame`（題）は `view` で 1 度だけ・`grid_row` は 0 以上・同じ見張り（`on_window_size` など）を重ねない。破ると上流が panic にする。
 
@@ -562,7 +563,7 @@ pub(super) fn show_text_window(window: TextWindowDescription);
 
 ```rust
 #[derive(Clone)]
-enum Message { Opened(usize), Copy, Close }
+pub(in crate::reactor_thread) enum Message { Opened(usize), TabSelected(Option<usize>), Copy, Close }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CopyState { Idle, Done, Failed }
@@ -573,16 +574,22 @@ fn copy_status(state: CopyState, button: &CopyButton) -> &str;
 fn closes_on(key: VirtualKey) -> bool;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ShowLog { Raised, Requested }
+pub(in crate::reactor_thread) enum ShowLog { Raised, Requested }
 /// 開いている窓の取っ手が在れば Raised（純粋・兄弟テストで固定）。
-pub(super) fn show_log(window_open: bool) -> ShowLog;
+pub(in crate::reactor_thread) fn show_log(window_open: bool) -> ShowLog;
 /// 今の記述が無いか、新しい記述と違えば真（純粋・兄弟テストで固定）。
-pub(super) fn replaces(current: Option<&TextWindowDescription>, new: &TextWindowDescription) -> bool;
+pub(in crate::reactor_thread) fn replaces(current: Option<&TextWindowDescription>, new: &TextWindowDescription) -> bool;
 /// 自前の束縛の WinRT `Clipboard` に文字列を置いて `Flush` する（areka が終わっても残る）。
 fn copy_to_clipboard(text: &str) -> windows_core::Result<()>;
 
+/// 取っ手の控え `OPEN_HWND` は、自分が控えた取っ手と同じときだけ消す（純粋・兄弟テストで固定）。
+/// 上流は次の窓を作ってから前の窓を落とすことがあり、後の窓の取っ手を前の窓が消さないため。
+fn clears(stored: Option<HWND>, own: Option<HWND>) -> bool;
+/// `Close` と `Drop` が呼ぶ。`clears` が真のときだけ `OPEN_HWND` を消す。
+fn forget(own: Option<HWND>);
+
 /// メニューが最前面の処理と前面の控えから外す、開いている文章の窓の取っ手。
-pub(super) fn open_hwnd() -> Option<HWND>;
+pub(in crate::reactor_thread) fn open_hwnd() -> Option<HWND>;
 ```
 
 **記録**（`logging.md` の形・前置きは `[window::text::…]`／`[app::…]`）
@@ -621,7 +628,7 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 
 #### SpellingGuard
 
-- `lib_tests.rs` の番人を「`windows_reactor` を綴れるのは `reactor_thread/app.rs` と、区画 `reactor_thread/window/` の下のファイルだけ」に替える（`SPELLING_HOME` を、ファイル 1 つと区画 1 つを持つ形にする）。区画の外の `_tests.rs` でないファイルに `windows_reactor` が在れば赤、`app.rs` と区画の中の `pub(super)` でない `pub` は赤（区画の `mod.rs` から `reactor_thread` へ見せるものも `pub(super)`）。番人のテストの名前は `windows_reactor_is_spelled_only_in_app_and_window_area` に替え、赤を作る試験 2 本も合わせる。
+- `lib_tests.rs` の番人を「`windows_reactor` を綴れるのは `reactor_thread/app.rs` と、区画 `reactor_thread/window/` の下のファイルだけ」に替える（`SPELLING_HOME` を、ファイル 1 つと区画 1 つを持つ形にする）。区画の外の `_tests.rs` でないファイルに `windows_reactor` が在れば赤、`app.rs` と区画の中の `pub` で始まる項目のうち、`pub(super)` でも `pub(in crate::reactor_thread)` でもないものは赤（区画のファイルは `pub(super)` だけでは `reactor_thread` へ届かないので、区画の下から見せるものは `pub(in crate::reactor_thread)`）。番人のテストの名前は `windows_reactor_is_spelled_only_in_app_and_window_area` に替え、赤を作る試験 2 本も合わせる。
 - 区画にする理由: 後の窓（設定の窓・説明書の窓）は区画の下に部品のファイルを足すだけで済み、番人のテスト・`tech.md`・`structure.md` を窓ごとに直さない（保守の手間を下げる・設計の討議 2026-12-18）。`app.rs` は `Application` の宣言だけに保つ（上流の「アプリを部品に分ける」作法）。`reactor_thread/` 全体へは広げない（`menu.rs`・`host.rs` の自前の束縛と混ぜない）。
 
 ### 確かめの走り
@@ -675,7 +682,7 @@ pub(super) fn open_hwnd() -> Option<HWND>;
 - 記録の読み方: 閉じるボタン・Alt＋F4 で閉じる途中（上流が部品を落とす前）に選び直すと、`raised` が残った後に `opened` が出ることがある。実機の試験は `opened` の有無を窓が作られた事実として読む。
 - `reactor_thread/menu_tests.rs`: 文章の窓をメニューの窓に数えない・前面の控えの相手にする・閉じた後に前面を戻す相手にする（5.10）。選んで閉じたときだけ前面を控えに残す・控えた窓は動作の後の戻しで戻る・開く前の前面が無ければ何も控えない（4.1・5.2）。
 - `menu/reactor_show_poll_tests.rs`: 選んだ項目の動作の後に前面の戻しを 1 回送る・窓が消えた後の選択でも送る・何も選ばずに閉じたときは送らない（4.1・5.2）。
-- `lib_tests.rs`: 新しい型が `Send + 'static`。上流の綴りが `app.rs` と区画 `window/` の外に無い・外の綴りは赤・`app.rs` と区画の中の `pub(super)` でない `pub` は赤。
+- `lib_tests.rs`: 新しい型が `Send + 'static`。上流の綴りが `app.rs` と区画 `window/` の外に無い・外の綴りは赤・`app.rs` と区画の中の、`pub(super)` と `pub(in crate::reactor_thread)` のどちらでもない `pub` は赤。
 
 ### 実機の試験（排他テストの机・`AREKA_REACTOR_REAL_RUN`）
 - 筋書き `info` の 2 本（上の RealRunInfo）。開く・前へ出す・閉鎖要求で窓だけ閉じる・開いたまま終わる（4.1・5.2・5.4・5.7・7.4）。

@@ -634,7 +634,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 80
+count = 81
 snapshot_on = "2026-11-28"
 ```
 
@@ -1214,7 +1214,7 @@ wave = "C33-②"
 name = "ghost-call"
 stage = "D"
 bundle = "呼び出し"
-owner_count = 7
+owner_count = 8
 wave = "C35-①"
 
 [[spec]]
@@ -1237,6 +1237,13 @@ none = true
 reason = "束はまだ割り当てていない。icon.minimize,ファイル名 はアイコン化（最小化）が無いと使いどころが無いので、この名前に宛てた（1 件・状態は未対応）。"
 owner_count = 1
 wave = "windows-reactor の列（版に縛らず割り込みで取る）"
+
+[[spec]]
+name = "version-info-menu"
+none = true
+reason = "束はまだ割り当てていない。右クリックメニューの「情報」と、その中の「バージョン情報」の項目名を SHIORI から引く（2 件・状態は実装済み）。"
+owner_count = 2
+wave = "C43"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの

@@ -12814,7 +12814,7 @@ note = """
 ログ: 空と値なしは debug! に名前を、返事そのものが得られなかったときは warn! に理由
 （send_failed／timeout／dropped）を 1 回だけ残す。
 根拠の場所: crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS と
-crates/areka/src/menu/captions.rs の FRAME_CAPTIONS。
+crates/areka/src/menu/captions.rs の INFO_CHILD_CAPTIONS。
 無いと失うもの: 右クリックのメニューの「バージョン情報」の項目が、そのゴーストらしい言い回しにならず、
 areka の素の言葉のままになる。
 無いと失うもの: 右クリックのメニューの「バージョン情報」の項目が、そのゴーストらしい言い回しにならず、
@@ -14038,7 +14038,7 @@ note = """
 ログ: 空と値なしは debug! に名前を、返事そのものが得られなかったときは warn! に理由
 （send_failed／timeout／dropped）を 1 回だけ残す。
 根拠の場所: crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS と
-crates/areka/src/menu/captions.rs の FRAME_CAPTIONS。
+crates/areka/src/menu/captions.rs の INFO_CHILD_CAPTIONS。
 画面の材料: 右クリックのメニューに並ぶ項目の文言。正典では「キャラクタについての名称」とされ、その項
 目に出る言葉である。
 """
