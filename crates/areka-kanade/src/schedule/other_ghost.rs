@@ -13,8 +13,8 @@ pub(crate) const OTHER_GHOST_ORIGIN: &str = "OtherGhost";
 
 /// 他のゴーストから届いたイベントを受けるか決め、受けるなら GET か NOTIFY を 1 つ返す（状態は変えない）。
 ///
-/// 送り手の台本が先へ進んでいても捨てないので、トークの番号は見ない。Reference の改行と NUL は
-/// 殻の送出の口が取り除く。
+/// 送り手の台本が先へ進んでいても捨てないので、トークの番号は見ない。送れない名前は `warn!` の上で
+/// 捨てる（受け手を故障にしない）。Reference の改行と NUL は殻の送出の口が取り除く。
 pub(super) fn on_event(
     state: State,
     id: OtherGhostId,
@@ -23,6 +23,10 @@ pub(super) fn on_event(
 ) -> (State, Vec<Action>) {
     if let Some(reason) = drop_reason(&state) {
         tracing::info!(target: "kanade", event = "other_ghost_event_not_accepted", id = ?id.name, method = ?method, reason, phase = phase_label(&state.phase), "定常以外か終了・切替の保留中に他のゴーストからイベントが届いた——受けない");
+        return (state, Vec::new());
+    }
+    if crate::other_ghost::is_invalid_name(&id.name) {
+        tracing::warn!(target: "kanade", event = "other_ghost_event_invalid", id = ?id.name, "他のゴーストからのイベントの名前が空・空白・制御文字だけか改行を含む——送らない");
         return (state, Vec::new());
     }
     let id = EventId::OtherGhost(id);

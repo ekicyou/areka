@@ -133,6 +133,7 @@ pub fn spawn_kanade_translating(
         run_inbox::<KanadeMsg, Infallible>(rx, move |msg| {
             let mut raise_reply: Option<(ReplySender<RaiseOutcome>, String, bool)> = None;
             let mut sstp_reply: Option<SstpReply> = None;
+            let mut other_reply = None;
             // 通信中の数はどのメッセージの処理よりも先に写す（新しい kanade も Boot の前に読む）。
             sync_online(config.online, &mut state);
             let input = match msg {
@@ -228,8 +229,14 @@ pub fn spawn_kanade_translating(
                     Input::PropertyEvent { id, references }
                 }
                 KanadeMsg::ScriptRaise(raise) => Input::ScriptRaise(raise),
+                KanadeMsg::OtherGhostEvent(event) => {
+                    let (input, pending) = crate::actor_other_ghost::input_of(event);
+                    other_reply = pending;
+                    input
+                }
             };
-            let wants_first = raise_reply.is_some() || sstp_reply.is_some();
+            let wants_first =
+                raise_reply.is_some() || sstp_reply.is_some() || other_reply.is_some();
             let (flow, first_reply) = drive_translating(
                 &mut state,
                 input,
@@ -250,6 +257,9 @@ pub fn spawn_kanade_translating(
                     (true, Some(first)) => first.raise_outcome(),
                 };
                 send_raise_reply(tx, &id, outcome);
+            }
+            if let Some(pending) = other_reply {
+                crate::actor_other_ghost::answer(pending, first_reply.as_ref());
             }
             if let Some(pending) = sstp_reply {
                 crate::actor_sstp::answer(pending, matches!(flow, Drive::Stop), first_reply);
@@ -737,10 +747,7 @@ fn refuse_unless_allowed(call: &ShioriCall) -> Option<ShioriOutcome> {
     }) = call;
     let id = event_id.as_str();
     // 名前は他のゴーストの台本から来た外の入力なので、断りは内部規律違反（error）でなく warn に残す。
-    if matches!(event_id, EventId::OtherGhost(_))
-        && (id.contains(crate::sstp::LINE_BREAKERS)
-            || id.chars().all(|c| c.is_whitespace() || c.is_control()))
-    {
+    if matches!(event_id, EventId::OtherGhost(_)) && crate::other_ghost::is_invalid_name(id) {
         tracing::warn!(target: "kanade", event = "other_ghost_event_invalid", id = ?id, "他のゴーストからのイベントの名前が空・空白・制御文字だけか改行を含む——送らない");
         return Some(ShioriOutcome::Failed(ShioriFailure::Internal(format!(
             "other_ghost_event_invalid: {id:?}"
@@ -911,6 +918,10 @@ mod talk_gap_tests;
 #[cfg(test)]
 #[path = "actor_sstp_tests.rs"]
 mod sstp_tests;
+
+#[cfg(test)]
+#[path = "actor_other_ghost_tests.rs"]
+mod other_ghost_tests;
 
 // 殻が通信中の数を毎メッセージ読んで写しへ渡すことの檻。
 #[cfg(test)]

@@ -31,7 +31,9 @@ use areka_shiori_client::{
 };
 
 use super::probe::{ShioriBusy, ShioriProbe, ShioriUnblock};
-use crate::msg::{KanadeMsg, ShioriCall, ShioriDownKind, ShioriFailure, ShioriMsg, ShioriOutcome};
+use crate::msg::{
+    EventId, KanadeMsg, ShioriCall, ShioriDownKind, ShioriFailure, ShioriMsg, ShioriOutcome,
+};
 use crate::request_origin::{OriginWire, RequestOrigin, read_response_level};
 use crate::schedule::resources::is_allowed_resource_id;
 
@@ -113,6 +115,18 @@ pub trait ShioriBackend {
         _headers: &RequestHeaders<'_>,
     ) -> Result<(), RequestError> {
         self.notify(id, references, status)
+    }
+    /// 応答の状態を読むヘッダつきの NOTIFY（400・500・`ErrorLevel` つきを `Err` にする）。
+    ///
+    /// 既定は [`Self::notify_with_headers`] を呼ぶ（応答を読まない受け手は今と同じに動く）。
+    fn notify_reading_status_with_headers(
+        &mut self,
+        id: &str,
+        references: &[String],
+        status: Option<&str>,
+        headers: &RequestHeaders<'_>,
+    ) -> Result<(), RequestError> {
+        self.notify_with_headers(id, references, status, headers)
     }
     /// 正規 clean shutdown（unload → helper 正常終了観測）。
     fn unload(&mut self) -> Result<ExitKind, ShutdownError>;
@@ -202,6 +216,17 @@ impl ShioriBackend for ShioriConnection {
     ) -> Result<(), RequestError> {
         self.client(id, false)
             .notify_with_headers(id, references, status, headers)
+    }
+
+    fn notify_reading_status_with_headers(
+        &mut self,
+        id: &str,
+        references: &[String],
+        status: Option<&str>,
+        headers: &RequestHeaders<'_>,
+    ) -> Result<(), RequestError> {
+        self.client(id, false)
+            .notify_reading_status_with_headers(id, references, status, headers)
     }
 
     fn unload(&mut self) -> Result<ExitKind, ShutdownError> {
@@ -320,13 +345,24 @@ fn handle_call(backend: &mut dyn ShioriBackend, call: ShioriCall) -> ShioriOutco
         } => {
             let status_wire = status.render();
             let wire = RequestOrigin::of_event(&id).wire();
-            // GET と同じく wire 形のみを渡す。応答は今どおり読まない。
-            match backend.notify_with_headers(
-                id.as_str(),
-                &references,
-                status_wire.as_deref(),
-                &headers_of(&wire, id.extra_headers()),
-            ) {
+            // GET と同じく wire 形のみを渡す。応答の状態を読むのは他のゴーストから届いたイベントだけ。
+            let headers = headers_of(&wire, id.extra_headers());
+            let sent = if matches!(id, EventId::OtherGhost(_)) {
+                backend.notify_reading_status_with_headers(
+                    id.as_str(),
+                    &references,
+                    status_wire.as_deref(),
+                    &headers,
+                )
+            } else {
+                backend.notify_with_headers(
+                    id.as_str(),
+                    &references,
+                    status_wire.as_deref(),
+                    &headers,
+                )
+            };
+            match sent {
                 Ok(()) => ShioriOutcome::Notified,
                 Err(e) => ShioriOutcome::Failed(map_error(e)),
             }

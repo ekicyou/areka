@@ -122,6 +122,34 @@ fn not_steady_or_pending_close_or_change_is_refused_with_one_info() {
 }
 
 #[test]
+fn blank_control_or_line_breaking_names_are_refused_with_one_warning() {
+    for name in [
+        "",
+        "  \t",
+        "\u{1}\u{7}",
+        "On\rHello",
+        "On\nHello",
+        "On\0Hello",
+    ] {
+        let input = Input::OtherGhostEvent {
+            id: OtherGhostId {
+                name: name.to_string(),
+                ..id(Some("A"))
+            },
+            references: Vec::new(),
+            method: ShioriMethod::Get,
+        };
+        let (s, actions, ev) = run(playing(), input);
+        logged_once(&ev, Level::WARN, "other_ghost_event_invalid");
+        assert!(actions.is_empty(), "{name:?}");
+        assert!(
+            matches!(s.phase, Phase::Steady { .. }),
+            "{name:?}: 定常のまま"
+        );
+    }
+}
+
+#[test]
 fn talk_number_change_does_not_discard_the_reply() {
     let (s, actions, _) = run(playing(), event(Some("A"), &[], ShioriMethod::Get));
     assert_eq!(actions.len(), 1);

@@ -22,13 +22,6 @@ pub(crate) enum FirstReply {
     Script(String),
     /// `folded` はエラー応答を畳んだ返事なしのときだけ `Some`。
     NoReply {
-        #[cfg_attr(
-            not(test),
-            expect(
-                dead_code,
-                reason = "読み手は他のゴーストへ送ったイベントの結果の写しで足す"
-            )
-        )]
         folded: Option<Folded>,
     },
     Failed,

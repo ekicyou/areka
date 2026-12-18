@@ -351,6 +351,8 @@ pub enum KanadeMsg {
     },
     /// 台本が名前を書いたイベント（台本のスレッド → kanade・返信端なし）。
     ScriptRaise(ScriptRaise),
+    /// 他のゴーストから届いたイベント（UI のスレッド → kanade）。結果は返信端へ 1 回返す。
+    OtherGhostEvent(crate::other_ghost::OtherGhostEvent),
 }
 
 /// 台本が名前を書いたイベントの頼み（`\![raise]`・`\![notify]`）。

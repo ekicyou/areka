@@ -38,3 +38,9 @@ pub struct OtherGhostId {
     pub from: Option<Arc<str>>,
     pub level: SecurityLevel,
 }
+
+/// 送れないイベントの名前か（空・空白か制御文字だけ・CR／LF／NUL を含む）。許可の表は見ない。
+pub(crate) fn is_invalid_name(name: &str) -> bool {
+    name.contains(crate::sstp::LINE_BREAKERS)
+        || name.chars().all(|c| c.is_whitespace() || c.is_control())
+}

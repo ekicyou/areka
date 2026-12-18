@@ -125,6 +125,15 @@ fn default_notify_with_headers_calls_notify() {
     assert_eq!(backend.calls, vec!["notify:OnNotify:x:Some(\"online\")"]);
 }
 
+#[test]
+fn default_notify_reading_status_with_headers_calls_notify() {
+    let mut backend = DefaultsBackend::default();
+    backend
+        .notify_reading_status_with_headers("OnNotify", &[], None, &external_headers())
+        .expect("既定の状態を読む NOTIFY は notify の結果をそのまま返す");
+    assert_eq!(backend.calls, vec!["notify:OnNotify::None"]);
+}
+
 // ---- handle_call が要求の出どころから入れ物を作り、応答のレベルを結果へ載せる ----
 
 use crate::msg::EventId;
