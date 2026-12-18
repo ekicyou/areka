@@ -184,7 +184,7 @@ mod dispatching {
         let mut wiring = MenuWiring::new(tx);
         let label = ghost.to_owned();
         wiring.registry.register(
-            Frame::Readme,
+            Frame::Info,
             Rc::new(move |_, _| MenuItem {
                 label: label.clone(),
                 caption_resource: Some("readmebutton.caption"),

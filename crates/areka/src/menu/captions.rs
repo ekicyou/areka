@@ -66,7 +66,7 @@ pub(crate) const FRAME_CAPTIONS: &[(Option<&str>, Frame, &str)] = &[
     (None, Frame::RootAdd, "置き場を追加…"),
     (None, Frame::RootFront, "置き場を先頭へ"),
     (None, Frame::RootRemove, "置き場を外す"),
-    (Some("readmebutton.caption"), Frame::Readme, "説明書"),
+    (Some("inforootbutton.caption"), Frame::Info, "情報"),
     (Some("closebutton.caption"), Frame::Close, "終了"),
     (None, Frame::CloseAll, "すべて終了"),
 ];

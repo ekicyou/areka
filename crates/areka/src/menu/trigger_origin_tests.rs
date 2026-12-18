@@ -182,7 +182,7 @@ fn wired_seat(world: &mut World) -> (GhostSeatId, Receiver<KanadeMsg>) {
     );
     let mut wiring = MenuWiring::new(tx);
     wiring.registry.register(
-        Frame::Readme,
+        Frame::Info,
         Rc::new(|_, _| MenuItem {
             label: "説明書".to_string(),
             caption_resource: Some("readmebutton.caption"),

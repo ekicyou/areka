@@ -121,7 +121,7 @@ pub(crate) fn guide_wanted(reason: &FallbackReason) -> bool {
 pub(crate) fn add_guide(plan: MenuPlan, reason: UnavailableReason) -> MenuPlan {
     plan.with_leading_item(
         "Windows App Runtime のご案内...".to_owned(),
-        Frame::Readme,
+        Frame::Info,
         guide_action(reason),
     )
 }

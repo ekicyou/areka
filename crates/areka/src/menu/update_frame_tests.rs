@@ -221,7 +221,7 @@ fn rewiring_gives_a_fresh_registration_with_the_update_frame() {
             update_item(&world).map(|i| i.enabled),
         ),
         (
-            vec![Frame::Update, Frame::Readme, Frame::Close],
+            vec![Frame::Update, Frame::Info, Frame::Close],
             0,
             Some(true)
         ),

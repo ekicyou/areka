@@ -44,7 +44,7 @@ fn submenu(label: &str, resource: Option<&'static str>, children: Vec<MenuItem>)
 /// 説明書・終了だけが登記された写し。
 fn readme_and_close_snapshot() -> Vec<(Frame, MenuItem)> {
     vec![
-        (Frame::Readme, leaf("説明書", Some("readmebutton.caption"))),
+        (Frame::Info, leaf("説明書", Some("readmebutton.caption"))),
         (Frame::Close, leaf("終了", Some("closebutton.caption"))),
     ]
 }
@@ -138,7 +138,7 @@ fn frame_captions_table_is_the_fifteen_rows() {
             (None, Frame::RootAdd, "置き場を追加…"),
             (None, Frame::RootFront, "置き場を先頭へ"),
             (None, Frame::RootRemove, "置き場を外す"),
-            (Some("readmebutton.caption"), Frame::Readme, "説明書"),
+            (Some("inforootbutton.caption"), Frame::Info, "情報"),
             (Some("closebutton.caption"), Frame::Close, "終了"),
             (None, Frame::CloseAll, "すべて終了"),
         ]
@@ -152,8 +152,8 @@ fn frame_captions_table_is_the_fifteen_rows() {
 /// 枠からリソース名と既定名を引く。置き場の 3 枠はリソース名を持たない。
 #[test]
 fn resource_for_and_default_label_read_the_table() {
-    assert_eq!(resource_for(Frame::Readme), Some("readmebutton.caption"));
-    assert_eq!(default_label(Frame::Readme), "説明書");
+    assert_eq!(resource_for(Frame::Info), Some("inforootbutton.caption"));
+    assert_eq!(default_label(Frame::Info), "情報");
     assert_eq!(resource_for(Frame::Close), Some("closebutton.caption"));
     assert_eq!(default_label(Frame::Close), "終了");
     assert_eq!(resource_for(Frame::Ghost), Some("ghostrootbutton.caption"));
@@ -283,7 +283,7 @@ fn query_ids_collects_submenu_children_and_collapses_duplicates() {
 #[test]
 fn query_ids_puts_the_legacy_name_just_before_the_new_name_once() {
     let snapshot = vec![
-        (Frame::Readme, leaf("説明書", Some("readmebutton.caption"))),
+        (Frame::Info, leaf("説明書", Some("readmebutton.caption"))),
         (
             Frame::Update,
             leaf("ネットワーク更新", Some("updatebutton.caption")),

@@ -41,7 +41,7 @@ fn menu_wiring(label: &str) -> (MenuWiring, Receiver<KanadeMsg>) {
     let mut wiring = MenuWiring::new(tx);
     let label = label.to_owned();
     wiring.registry.register(
-        Frame::Readme,
+        Frame::Info,
         Rc::new(move |_, _| MenuItem {
             label: label.clone(),
             caption_resource: Some("readmebutton.caption"),

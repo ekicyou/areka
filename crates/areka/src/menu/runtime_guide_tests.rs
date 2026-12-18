@@ -255,7 +255,7 @@ fn add_guide_puts_the_guide_item_then_a_separator_first() {
     assert_eq!(plan.entries.len(), fixture().entries.len() + 2);
     assert_eq!(plan.item_count(), fixture().item_count() + 1);
     let (frame, _) = plan.action(guide_id).expect("案内の項目の動作");
-    assert_eq!(frame, Frame::Readme);
+    assert_eq!(frame, Frame::Info);
 }
 
 #[test]

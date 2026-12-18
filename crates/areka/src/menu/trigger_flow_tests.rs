@@ -75,7 +75,7 @@ fn fixture_with(hwnd: HWND, to_screen: crate::menu::ToScreen) -> Fixture {
         .register(Frame::Close, supplier("終了", "closebutton.caption"));
     wiring
         .registry
-        .register(Frame::Readme, supplier("説明書", "readmebutton.caption"));
+        .register(Frame::Info, supplier("説明書", "readmebutton.caption"));
     world.put_first_seat_map(wiring);
     crate::menu::use_to_screen_for_test(&mut world, to_screen);
     let window = world
@@ -242,11 +242,7 @@ fn right_release_keeps_one_pending_query_and_sends_one_resource_query() {
     assert_eq!(pending.deadline, now + Duration::from_millis(1000));
     assert!(pending.rx.is_some(), "送れた照会は返事の受け口を持つ");
     let frames: Vec<Frame> = pending.snapshot.iter().map(|(frame, _)| *frame).collect();
-    assert_eq!(
-        frames,
-        [Frame::Readme, Frame::Close],
-        "右クリック時点の写し"
-    );
+    assert_eq!(frames, [Frame::Info, Frame::Close], "右クリック時点の写し");
 }
 
 /// 返事を待つ間、期限の時刻に次の tick が起きるよう預ける（返事が来なくても打ち切れる）。

@@ -106,7 +106,7 @@ fn group_of(frame: Frame) -> u8 {
         | Frame::ResetPosition
         | Frame::ResetBalloonPosition => 0,
         Frame::Update | Frame::Install | Frame::RootAdd | Frame::RootFront | Frame::RootRemove => 1,
-        Frame::Readme => 2,
+        Frame::Info => 2,
         Frame::Close | Frame::CloseAll => 3,
     }
 }

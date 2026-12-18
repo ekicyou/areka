@@ -90,7 +90,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
                 ids,
                 [
                     ResourceId::Fixed("kero.popupmenu.visible"),
-                    ResourceId::Fixed("readmebutton.caption"),
+                    ResourceId::Fixed("inforootbutton.caption"),
                     ResourceId::Fixed("closebutton.caption")
                 ]
             );
@@ -105,7 +105,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
                 ResourceOutcome::NoContent,
             ),
             (
-                ResourceId::Fixed("readmebutton.caption"),
+                ResourceId::Fixed("inforootbutton.caption"),
                 ResourceOutcome::Value("取扱説明書(&R)".to_string()),
             ),
             (

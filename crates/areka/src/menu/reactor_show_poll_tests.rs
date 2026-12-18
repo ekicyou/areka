@@ -89,7 +89,7 @@ fn begin_counting(world: &mut World, count: &Rc<Cell<u32>>) {
         },
         plan: plan::build(
             vec![
-                (Frame::Readme, counting_item("readme", count)),
+                (Frame::Info, counting_item("readme", count)),
                 (Frame::Close, counting_item("close", count)),
             ],
             &CaptionMap::default(),

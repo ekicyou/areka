@@ -1,6 +1,6 @@
 //! メニューの結線（[`wire_menu`]）と組込 2 項目の決定論テスト。
 //!
-//! 確かめること: 結線の後に「説明書」「終了」が写しへ現れること・「説明書」の有効／無効が
+//! 確かめること: 結線の後に「情報」「終了」が写しへ現れること・「説明書」の有効／無効が
 //! 写しを取った時点のファイルの在否で決まること・「終了」の動作が終了指示をちょうど 1 件送る
 //! こと（受信側で数える）・解放ハンドラがキャラクター窓にだけ付き枚数が記録されること・結線
 //! そのものは窓に触れないこと・毎 tick の取り出しが登録関数で入力の段へ載ること・
@@ -124,7 +124,7 @@ fn lines_of<'a>(lines: &'a [String], event: &str) -> Vec<&'a String> {
     lines.iter().filter(|l| l.contains(event)).collect()
 }
 
-/// 結線の後、写しには「説明書」と「終了」がこの順で現れる。
+/// 結線の後、写しには「情報」と「終了」がこの順で現れる。
 #[test]
 fn wiring_registers_the_readme_and_close_items() {
     let (world, _rx) = wired_world();
@@ -137,9 +137,9 @@ fn wiring_registers_the_readme_and_close_items() {
         items,
         [
             (
-                Frame::Readme,
-                "説明書".to_string(),
-                Some("readmebutton.caption")
+                Frame::Info,
+                "情報".to_string(),
+                Some("inforootbutton.caption")
             ),
             (
                 Frame::Close,
@@ -152,7 +152,7 @@ fn wiring_registers_the_readme_and_close_items() {
     let close = item_of(&world, Frame::Close);
     assert!(close.enabled, "終了は常に選べる");
     assert_eq!(close.checked, None);
-    assert_eq!(item_of(&world, Frame::Readme).checked, None);
+    assert_eq!(item_of(&world, Frame::Info).checked, None);
 }
 
 /// 「説明書」の有効／無効は、写しを取った時点のファイルの在否で決まる。
@@ -161,7 +161,7 @@ fn wiring_registers_the_readme_and_close_items() {
 fn the_readme_item_follows_the_file_at_snapshot_time() {
     let (mut world, _rx) = wired_world();
     assert!(
-        !item_of(&world, Frame::Readme).enabled,
+        !item_of(&world, Frame::Info).enabled,
         "説明書の結線が無ければ無効"
     );
 
@@ -174,13 +174,13 @@ fn the_readme_item_follows_the_file_at_snapshot_time() {
         areka_placement::seat::GhostSeatId::FIRST,
     );
     assert!(
-        !item_of(&world, Frame::Readme).enabled,
+        !item_of(&world, Frame::Info).enabled,
         "ファイルが無ければ無効"
     );
 
     std::fs::write(&path, "readme").expect("説明書を置く");
     assert!(
-        item_of(&world, Frame::Readme).enabled,
+        item_of(&world, Frame::Info).enabled,
         "ファイルを置いた後の写しは有効"
     );
 }
@@ -243,7 +243,7 @@ fn the_close_action_without_the_mouse_wiring_warns_and_sends_nothing() {
 #[test]
 fn the_readme_action_routes_to_the_readme_opener() {
     let (mut world, _rx) = wired_world();
-    let action = action_of(&world, Frame::Readme);
+    let action = action_of(&world, Frame::Info);
 
     let ((), lines) = capture_lines(LineFormat::LevelFields, || {
         action(
@@ -455,7 +455,7 @@ fn registering_after_the_wiring_places_the_frame_in_order() {
     register(&mut world, Frame::Shell, shell_supplier());
 
     let frames: Vec<Frame> = snapshot(&world, 0).into_iter().map(|(f, _)| f).collect();
-    assert_eq!(frames, [Frame::Shell, Frame::Readme, Frame::Close]);
+    assert_eq!(frames, [Frame::Shell, Frame::Info, Frame::Close]);
 }
 
 // ---------------------------------------------------------------- 登録と登記の一覧
@@ -482,7 +482,7 @@ fn register_menu_poll_alone_adds_four_systems_without_wiring() {
     );
 }
 
-/// 結線した直後の登記の一覧は組込の 2 項目（説明書・終了）だけで、枠の並び順に並ぶ。
+/// 結線した直後の登記の一覧は組込の 2 項目（情報・終了）だけで、枠の並び順に並ぶ。
 /// 余分な登記を足すと一覧に現れる（2 周テストが「前のゴーストの登記が残った」を見分ける前提）。
 #[test]
 fn registered_frames_after_wiring_are_the_two_builtin_items() {
@@ -495,8 +495,8 @@ fn registered_frames_after_wiring_are_the_two_builtin_items() {
     assert_eq!(
         (builtin, frames_of(&world)),
         (
-            vec![Frame::Readme, Frame::Close],
-            vec![Frame::Shell, Frame::Readme, Frame::Close]
+            vec![Frame::Info, Frame::Close],
+            vec![Frame::Shell, Frame::Info, Frame::Close]
         )
     );
 }
