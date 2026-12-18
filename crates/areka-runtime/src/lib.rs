@@ -35,6 +35,8 @@ pub mod frame;
 pub mod hit_region;
 pub(crate) mod hover_inject;
 pub mod move_cue;
+/// 他のゴーストとのやりとりのタグとトークの始まり・終わりの受け口。
+pub mod other_ghost_cue;
 pub mod reload_args;
 /// `\![reload,…]`・`\![reloadsurface]` の受け口。
 pub mod reload_cue;

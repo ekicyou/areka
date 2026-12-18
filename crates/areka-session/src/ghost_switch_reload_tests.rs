@@ -758,3 +758,61 @@ fn a_shiori_reload_and_a_ghost_switch_each_spawn_a_fresh_kanade() {
     assert!(rig.shutdown());
     assert_eq!(after_switch, (true, true), "{events:?}");
 }
+
+/// 起動で `\![set,otherghosttalk,true]` を喋り、shiori の読み直しとゴーストの切替に応える A の台本。
+fn a_notice_script() -> FakeShiori {
+    FakeShiori::Scripted(Box::new(|| {
+        standard_script(r"\0\![set,otherghosttalk,true]A\e")
+            .notify("OnDestroy", Ok(()))
+            .get("OnGhostChanged", Ok(Some(r"\0A\e".to_owned())))
+            .get("OnGhostChanging", Ok(None))
+    }))
+}
+
+/// 席の他のゴーストとの線の項目の知らせの値（項目が無ければ `None`）。
+fn other_ghost_notice(rig: &SwitchRig) -> Option<areka_runtime::other_ghost_cue::TalkNoticeMode> {
+    let seat = crate::ghost_seats_test_support::first_seat(&rig.world)?;
+    areka_placement::seat::in_seat_map::<crate::other_ghost_line::OtherGhostLink>(
+        &rig.world, seat,
+    )?;
+    Some(crate::other_ghost_line::notice_mode(&rig.world, seat))
+}
+
+/// 起動の台本が立てた知らせの値は起動の線を通って席の項目に届き、shiori の読み直しとゴーストの切替は
+/// 項目を値が切の新しいものに作り直す。
+///
+/// # 非空虚性
+/// 起動の受け口の並びに線の受け口が無いと起動の後の値が `After` にならず赤。読み直し・切替で項目を
+/// 作り直さないと値が `After` のまま残って赤。
+#[test]
+fn a_shiori_reload_and_a_ghost_switch_each_rebuild_the_other_ghost_link_with_the_notice_off() {
+    use areka_runtime::other_ghost_cue::TalkNoticeMode;
+
+    let mut rig = boot_event_tests::running_a(vec![("A", a_notice_script())]);
+    let booted =
+        rig.pump_talking_until(|rig| other_ghost_notice(rig) == Some(TalkNoticeMode::After));
+    let (flow, events) = capture(|| {
+        let verdict = reload(&mut rig, ReloadTarget::Shiori);
+        (verdict, rig.pump_talking_until(a_rebooted))
+    });
+    let reloaded = other_ghost_notice(&rig);
+    assert!(rig.shutdown());
+    assert_eq!(flow, (ReloadVerdict::Accepted, true), "{events:?}");
+    assert!(booted, "起動の台本が値を立てる");
+    assert_eq!(reloaded, Some(TalkNoticeMode::Off), "{events:?}");
+
+    let mut rig = boot_event_tests::running_a(vec![("A", a_notice_script())]);
+    let booted =
+        rig.pump_talking_until(|rig| other_ghost_notice(rig) == Some(TalkNoticeMode::After));
+    let (flow, events) = capture(|| {
+        (
+            request_switch_to_a(&mut rig, None),
+            rig.pump_talking_until(a_rebooted),
+        )
+    });
+    let switched = other_ghost_notice(&rig);
+    assert!(rig.shutdown());
+    assert_eq!(flow, (SwitchVerdict::Accepted, true), "{events:?}");
+    assert!(booted, "起動の台本が値を立てる");
+    assert_eq!(switched, Some(TalkNoticeMode::Off), "{events:?}");
+}

@@ -181,5 +181,6 @@ fn held(key: super::GateKey, talk_id: u64, kind: StartKind) -> Held {
         key,
         talk_id: TalkId(talk_id),
         kind,
+        lane: super::Lane::Ordinary,
     }
 }

@@ -617,3 +617,137 @@ fn a_v4_abi_error_is_not_logged_as_unreadable() {
     assert!(matches!(result, Err(ShioriError::Parse)));
     assert_eq!(count, 1);
 }
+
+// --- 応答の状態を読む NOTIFY ----------------------------------------
+
+/// 応答の状態を読む NOTIFY の後半を 3.0 で通し、結果・交渉の状態・記録を返す。
+fn notify3(
+    resp: &[u8],
+) -> (
+    Result<(), RequestError>,
+    Charset,
+    Vec<log_capture_kit::CapturedEvent>,
+) {
+    let negotiator = CharsetNegotiator::new(Charset::UTF_8, false);
+    let req = a_request(Method::Notify, "OnOtherGhostTalk", Charset::UTF_8);
+    let (result, events) = log_capture_kit::capture(|| {
+        read_notify_status(ShioriVersion::Shiori3, &negotiator, &req, resp, false)
+    });
+    (result, negotiator.current(), events)
+}
+
+fn status_of(result: Result<(), RequestError>) -> Option<u16> {
+    match result {
+        Err(RequestError::Shiori(ShioriError::Status { status, .. })) => Some(status),
+        Ok(()) => None,
+        Err(other) => panic!("状態の番号つきのエラーでない: {other:?}"),
+    }
+}
+
+#[test]
+fn a_3_0_notify_reading_status_maps_400_500_to_status_errors() {
+    for (line, want) in [
+        ("SHIORI/3.0 400 Bad Request", 400),
+        ("SHIORI/3.0 500 Internal Server Error", 500),
+    ] {
+        let (result, charset, _) = notify3(&euc_jp_response_with_status(line));
+        assert_eq!(status_of(result), Some(want), "{line}");
+        assert_eq!(
+            charset,
+            Charset::UTF_8,
+            "{line}: Charset を採ってはならない"
+        );
+    }
+}
+
+#[test]
+fn a_3_0_notify_reading_status_with_error_level_is_a_status_error() {
+    let (result, _, _) = notify3(b"SHIORI/3.0 200 OK\r\nErrorLevel: warning\r\n\r\n");
+    match result {
+        Err(RequestError::Shiori(ShioriError::Status {
+            status: 200,
+            error_level: Some(level),
+            ..
+        })) => assert_eq!(level, "warning"),
+        other => panic!("ErrorLevel つきは状態の番号つきのエラー: {other:?}"),
+    }
+}
+
+#[test]
+fn a_3_0_notify_reading_status_accepts_200_and_204_without_adopting_charset() {
+    for resp in [
+        euc_jp_response(),
+        euc_jp_response_with_status("SHIORI/3.0 204 No Content"),
+        euc_jp_response_with_status("SHIORI/3.0 311 Not Enough"),
+    ] {
+        let (result, charset, _) = notify3(&resp);
+        assert!(result.is_ok());
+        assert_eq!(charset, Charset::UTF_8);
+    }
+}
+
+#[test]
+fn a_3_0_notify_reading_status_treats_unreadable_as_ok_with_one_warn() {
+    let garbage = [b"x".repeat(100).as_slice(), b"\r\nmore\r\n\r\n"].concat();
+    let (result, _, events) = notify3(&garbage);
+    assert!(result.is_ok());
+    let count = |name: &str| {
+        events
+            .iter()
+            .filter(|e| e.field_str("event") == Some(name))
+            .count()
+    };
+    assert_eq!(count("shiori_response_unreadable"), 0);
+    let warns: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("other_ghost_notify_unreadable"))
+        .collect();
+    assert_eq!(warns.len(), 1);
+    assert_eq!(warns[0].level, tracing::Level::WARN);
+    assert_eq!(warns[0].field_str("id"), Some("OnOtherGhostTalk"));
+}
+
+/// 今の NOTIFY の口は応答を読まない（400 でも成功・Charset を採らない）ことを本文で縛り、
+/// 新しい口は状態を読む道だけを通ることを確かめる。
+#[test]
+fn the_plain_notify_never_reads_status_and_the_new_one_never_adopts() {
+    const SELF_SOURCE: &str = include_str!("client.rs");
+    let source = SELF_SOURCE.replace('\r', "");
+    let body_of = |head: &str| {
+        source
+            .split_once(head)
+            .expect("定義行が見つからない")
+            .1
+            .split_once("\n    }\n")
+            .expect("閉じ括弧が見つからない")
+            .0
+            .to_string()
+    };
+    let plain = body_of("    pub fn notify_with_headers(");
+    assert!(!plain.contains("read_notify_status"));
+    assert!(plain.contains("let _discarded"));
+    let reading = body_of("    pub fn notify_reading_status_with_headers(");
+    assert!(reading.contains("read_notify_status("));
+    for forbidden in ["parse_for", "note_response"] {
+        assert!(!reading.contains(forbidden), "`{forbidden}`");
+    }
+}
+
+#[test]
+fn a_3_0_notify_reading_status_errors_on_the_whole_400_and_500_ranges() {
+    for (line, want) in [
+        ("SHIORI/3.0 404 Not Found", Some(404)),
+        ("SHIORI/3.0 503 Service Unavailable", Some(503)),
+        ("SHIORI/3.0 599 Whatever", Some(599)),
+        ("SHIORI/3.0 399 Whatever", None),
+        ("SHIORI/3.0 600 Whatever", None),
+    ] {
+        let (result, charset, _) = notify3(&euc_jp_response_with_status(line));
+        assert_eq!(status_of(result), want, "{line}");
+        assert_eq!(
+            charset,
+            Charset::UTF_8,
+            "{line}: Charset を採ってはならない"
+        );
+    }
+}

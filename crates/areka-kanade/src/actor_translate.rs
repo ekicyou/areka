@@ -36,7 +36,7 @@ pub(crate) fn run_translate(
     let expanded = (seams.expand)(&script);
     let call = match &source {
         ScriptSource::Event(event) => on_translate(&expanded, event, status),
-        ScriptSource::SstpSend(origin) => on_translate_sstp(&expanded, *origin, status),
+        ScriptSource::SstpSend(origin) => on_translate_sstp(&expanded, origin.clone(), status),
     };
     let outcome = round_trip_raw(shiori, call);
     match read_reply(&source, expanded, outcome) {

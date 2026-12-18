@@ -113,6 +113,21 @@ pub(crate) mod seat_arrival;
 /// 周りへの知らせの受け手・Reference・送り。
 pub(crate) mod other_ghost_notice;
 
+/// 他のゴーストへ送れなかった理由と失敗のイベントの Reference。
+pub(crate) mod other_ghost_failure;
+
+/// 他のゴーストへの宛先を名前の欄から引く口。
+pub(crate) mod other_ghost_target;
+
+/// 席ごとの他のゴーストとの線と喋りの知らせの値。
+pub(crate) mod other_ghost_line;
+
+/// 他のゴーストへのイベントの送りと失敗のイベント。
+pub(crate) mod other_ghost_raise;
+
+/// 喋り始め・喋り終わりの知らせ。
+pub(crate) mod other_ghost_talk;
+
 /// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
 pub mod body_systems;
 

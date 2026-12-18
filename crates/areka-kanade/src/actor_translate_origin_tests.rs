@@ -44,7 +44,7 @@ fn wire(level: &'static str, sender: &'static str, sender_type: &str) -> OriginW
     OriginWire {
         security_level: level,
         security_origin: "null",
-        sender,
+        sender: sender.into(),
         sender_type: sender_type.to_string(),
     }
 }
@@ -111,7 +111,7 @@ fn host_post_send_translate_carries_areka_internal_local() {
         sender: crate::request_origin::SenderName::Areka,
         origin: areka_talk::ScriptOrigin::HOST_POST,
     };
-    let (id, references) = sent(ScriptSource::SstpSend(host_post));
+    let (id, references) = sent(ScriptSource::SstpSend(host_post.clone()));
     assert_eq!(id, EventId::Translate(host_post));
     let wire = RequestOrigin::of_event(&id).wire();
     assert_eq!(wire.sender, "areka");

@@ -4487,26 +4487,18 @@ absent のまま変わらない。
 """
 
 [entry."ukadoc:list_shiori_event:OnNotifyOtherFailure:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "other-ghost-talk"
 priority = "D4"
 values = ["交わり"]
 links = [
   { kind = "triggers", to = "ukadoc:list_sakura_script:_5c_21_5bnotifyother_2c_30b4_30fc_30b9_30c8_540d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1" },
 ]
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
+壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。\\![notifyother] の宛先が見つからないなど、知らせられなかったときに、送り手のゴーストへ知らせる。
+ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が残る。送れなかったときは warn! か error! が出て、黙って消えることはない。
+根拠の場所: crates/areka-session/src/other_ghost_raise.rs が組み立てる。ALLOWED_EVENT_IDS（crates/areka-kanade/src/schedule/events.rs）に名前が載っている。
 テーマの直し: 名前の頭 OnNotify の既定は記憶だが、この項目は他のゴーストへの伝達の失敗を知る出来事な
 ので交わりに直した。
 無いと失うもの: 他のゴーストへの知らせが届かなかったことに気づけず、届いたつもりで話が進む。
@@ -4697,26 +4689,18 @@ note = """
 """
 
 [entry."ukadoc:list_shiori_event:OnOtherGhostTalk:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "other-ghost-talk"
 priority = "D4"
 values = ["交わり"]
 links = [
   { kind = "configures", to = "ukadoc:list_sakura_script:_5c_21_5bset_2cotherghosttalk_2ctrue_7cfalse_7cbefore_7cafter_5d:1" },
 ]
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
+壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。他のゴーストが話し始めたとき、または話し終えたときに、\\![set,otherghosttalk,…] の設定に従って同居のゴーストへ知らせる。
+ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が残る。送れなかったときは warn! か error! が出て、黙って消えることはない。
+根拠の場所: crates/areka-session/src/other_ghost_talk.rs が組み立てて送る。Reference2 の communicate・remote・plugin-script・plugin-event は出どころが無く入らない。
 無いと失うもの: 隣のゴーストが話したことに気づかず、茶々も相槌も入らない。
 """
 
@@ -5029,26 +5013,18 @@ absent のまま変わらない。
 """
 
 [entry."ukadoc:list_shiori_event:OnRaiseOtherFailure:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "other-ghost-talk"
 priority = "D4"
 values = ["交わり"]
 links = [
   { kind = "triggers", to = "ukadoc:list_sakura_script:_5c_21_5braiseother_2c_30b4_30fc_30b9_30c8_540d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1" },
 ]
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
+壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。\\![raiseother] の宛先が見つからないなど、起こせなかったときに、送り手のゴーストへ知らせる。
+ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が残る。送れなかったときは warn! か error! が出て、黙って消えることはない。
+根拠の場所: crates/areka-session/src/other_ghost_raise.rs が組み立てる。ALLOWED_EVENT_IDS（crates/areka-kanade/src/schedule/events.rs）に名前が載っている。
 無いと失うもの: 他のゴーストへの呼びかけが届かなかったことに気づけず、届いたつもりで話が進む。
 """
 

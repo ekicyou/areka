@@ -70,6 +70,7 @@ pub(super) fn start_next(state: &mut State) -> Option<(Vec<Action>, ScriptSource
     if let Action::StartTalk(start) = &mut start {
         start.strict = waiting.strict;
         start.meta.sender = waiting.sender;
+        start.meta.heard = super::talk_spoken::heard_of(&waiting.source);
         start.kind = StartKind::WhenIdle;
     }
     if let Some(ticket) = waiting.ticket {
@@ -85,6 +86,9 @@ pub(super) fn start_next(state: &mut State) -> Option<(Vec<Action>, ScriptSource
             vec![start],
         )
     } else {
+        if !waiting.translate {
+            super::talk_spoken::mark_notranslate(&mut start);
+        }
         vec![start]
     };
     Some((actions, waiting.source))
