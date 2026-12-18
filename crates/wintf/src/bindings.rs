@@ -6416,6 +6416,7 @@ pub const WM_DESTROY: i32 = 2;
 pub const WM_DISPLAYCHANGE: i32 = 126;
 pub const WM_DPICHANGED: i32 = 736;
 pub const WM_DROPFILES: i32 = 563;
+pub const WM_DWMSENDICONICTHUMBNAIL: i32 = 803;
 pub const WM_ENDSESSION: i32 = 22;
 pub const WM_ENTERSIZEMOVE: i32 = 561;
 pub const WM_ERASEBKGND: i32 = 20;

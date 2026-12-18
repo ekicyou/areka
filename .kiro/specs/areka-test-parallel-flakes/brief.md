@@ -29,6 +29,7 @@
 - **件 7**（申し送り・reactor-foundation より）: `crates/areka-session/src/ghost_quit_switch_tests.rs` の `stop_with_handoff_under_reservation_switches_without_exit` が、その試験だけを名前で絞って回すと決まって赤になる（この spec の前の HEAD でも同じ）。全体の走りの中では緑。試験の順に左右される共有の状態とみられる。赤の形を突き止め、単独で回しても並べて回しても同じ結果にする。
 - **件 8**（申し送り・taskbar-button より）: `crates/areka-session/src/seat_closing.rs` の兄弟の試験 `seat_closing::notice_tests::close_all_the_last_seat_and_the_app_end_tell_no_one` が、`cargo test -p areka-session` を並列で回したときに 1 回赤になり、単独では 3/3 緑だった。taskbar-button の差分の前から在る時間の揺れとみられる（その後の `tools/test-all.ps1` の全体の走り 2 回は緑）。件 5 と同じ席の試験の塊なので、件 5 と合わせて赤の形を突き止める。
   - （申し送り・taskbar-button より）件 4 の `script_balloon_switch_round_trips_…` と件 6 の `arrows_not_yet_composed_wait_for_the_next_frame` も、taskbar-button の実装中の全体の走りでそれぞれ 1 回赤になった（単独では緑）。
+  - （申し送り・taskbar-thumbnail より）同じ席の試験の塊の `seat_closing::stop_tests::near_simultaneous_closes_take_only_the_user_seat_out_of_last` が `tools/test-all.ps1` の `x64 workspace tests` で 1 回赤になった（`seat_closing_stop_tests.rs:406`・「A が先」の回で終了の指示が `false`＝`left: (false, Some("B"))`・`right: (true, Some("B"))`）。この crate だけを回し直すと 1,018 件すべて緑。件 5 と合わせて赤の形を突き止める。
 
 ## Desired Outcome
 

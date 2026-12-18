@@ -69,7 +69,24 @@ impl OffscreenRenderer {
         compose: ComposeMode,
         asset: AssetColorSpace,
     ) -> Result<ComposedSurface, PresentError> {
+        let extent = (plan.extent.w, plan.extent.h);
+        Self::render_plan_at(gpu, plan, compose, asset, extent)
+    }
+
+    /// 計画を `size` の大きさに縮めて描く（軸ごとの係数で外形の全部を `size` に収める）。
+    pub(crate) fn render_plan_at(
+        gpu: &mut GpuAtlas,
+        plan: &DrawPlan,
+        compose: ComposeMode,
+        asset: AssetColorSpace,
+        size: (u32, u32),
+    ) -> Result<ComposedSurface, PresentError> {
         let (w, h) = (plan.extent.w, plan.extent.h);
+        let transform = if size == (w, h) {
+            Matrix3x2::identity()
+        } else {
+            Matrix3x2::scale(size.0 as f32 / w as f32, size.1 as f32 / h as f32)
+        };
         let mut world = World::new();
         let root = world
             .spawn((
@@ -83,8 +100,8 @@ impl OffscreenRenderer {
             gpu.device().as_interface::<ID2D1Device>(),
             &mut world,
             root,
-            (w, h),
-            Matrix3x2::identity(),
+            size,
+            transform,
         )
         .map_err(|e| ComposeError::Render {
             surface: plan.surface_id,

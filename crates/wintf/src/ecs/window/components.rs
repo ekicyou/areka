@@ -139,6 +139,20 @@ unsafe impl Sync for Window {}
 pub struct OnCloseRequest(pub fn(world: &mut World, entity: Entity));
 
 // ============================================================================
+// OnIconicThumbnail
+// ============================================================================
+
+/// DWM がタスクバーの縮小図を求めた（`WM_DWMSENDICONICTHUMBNAIL`）とき、上限の幅・高さを渡して呼ぶ関数。
+/// 付けなければ既定の手続きへ渡す。
+///
+/// [`OnCloseRequest`] と同型の「窓に関数を差す部品」。関数は World 借用中に呼ばれる。
+#[derive(Component, Clone, Copy)]
+#[component(storage = "SparseSet")]
+pub struct OnIconicThumbnail(
+    pub fn(world: &mut World, entity: Entity, max_width: u32, max_height: u32),
+);
+
+// ============================================================================
 // ShowWithoutActivation
 // ============================================================================
 
