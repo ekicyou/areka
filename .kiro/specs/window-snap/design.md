@@ -52,7 +52,7 @@
 - `areka-placement` の中の依存の向き: `osuwari_args`（何も引かない）← `config` ← `resolver` ← `follow`（`osuwari_geometry` ← `osuwari_seat`）← `script_alignment`・`reseed`・`reset_pos`・`seat_windows`・`scope_add`・`persist_save`・`chain_finalize`。
 - `osuwari_geometry` は `resolver` の型（`PointPx`・`RectPx`・`SizePx`）・`osuwari_args` の型・`follow/work_area.rs` の `MonitorFrame` だけを引く（World・`tracing`・wintf の窓を綴らない）。
 - `osuwari_seat` が引いてよい物: `Anchored`・`AnchorSource`・`enqueue_window_set_pos`・`follow_balloon`・`follow_sticky_move`・`StickyGroupLedger`（読むだけ）・`seat_display_scaling`・`DefaultPlacementBasis`（読むだけ）・`scope_scaling`・`scale_signed`・wintf の `DPI`・`WindowPos`。
-- `areka-runtime` は `areka-placement` の公開の口（`place_anchored`・`resit_osuwari`・`BaseposResolver`）だけを使う。逆向きの依存は作らない。
+- `areka-runtime` は `areka-placement` の公開の口（`place_anchored`・`resit_osuwari`・`BaseposResolver`・窓の部品 `ShownShellScale`・台本の原因で窓への書き込みが通った後に比率と前回の位置を確定する口）だけを使う。確定の口の中身は `osuwari_seat.rs` に置き、`OsuwariSeat` を書くのはそのファイルだけのままにする。逆向きの依存は作らない。
 - 外部のクレートは足さない。
 
 ### Revalidation Triggers
@@ -187,6 +187,7 @@ crates/areka-runtime/src/
 - `src/move_cue_geometry.rs` — `BaseposResolver`・`CanonDefaultBasepos` を `areka_placement::basepos` からの再輸出に替える（呼び手は変えない）。
 - `src/frame/move_base_wait.rs` — 大きさの着地で、表示層の `applied_ratio` をキャラクターの窓の `ShownShellScale` へ押し込む（値が変わったときだけ書く）。`drain_resnap.rs` の行は増やさない。
 - `src/frame_display_scaling_overlap_test_support.rs`・`src/frame_text_scale_tests.rs` — `MonitorDpiEntry` の欄を足す。
+- `src/frame_balloon_offset_follow_tests.rs` — 吸着の向きの一覧 `ANCHORS` と網羅の `match` に `Osuwari` を足し、バルーンの追従の表にお座りの行を足す。
 
 文書:
 - `doc/COMPAT_ARCHITECTURE.md` §8 — 要件 12.1 の行を足し、144 行目と 146 行目を改める。
