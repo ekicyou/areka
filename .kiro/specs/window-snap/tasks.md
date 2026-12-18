@@ -203,7 +203,7 @@
   - _Dispatch: mechanical — 設計が文言の中身を決めた文書の書き換え_
   - _Requirements: 12.1_
 
-- [ ] 10.2 (P) 網羅台帳の行を改める
+- [x] 10.2 (P) 網羅台帳の行を改める
   - `assets.toml` の descript の `seriko.alignmenttodesktop` の 8 行を `implemented` にし、持ち主を `window-snap` にし、作業領域が変わったときの説明を 4 つの辺へ沿わせ直す形に改める
   - `sakura-script.toml` の `\![set,alignmenttodesktop,方向]` と `\![set,alignmentondesktop,方向]` の 2 行の説明に、`osuwari` のうち基準の矩形に座る分を受けることを足す
   - `osuwari` の新しい行は足さない

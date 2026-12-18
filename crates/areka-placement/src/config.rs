@@ -204,6 +204,14 @@ fn cascade2<'a>(
 fn resolve_scope(scope: usize, layers: &Layers<'_>) -> ScopeConfig {
     let (ghost_kv, shell_kv) = (layers.ghost, layers.shell);
     // alignmenttodesktop の綴り（正典 ＞ 別綴 alignmentondesktop）
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#sakura.seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#kero.seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#char_2a.seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#sakura.seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#kero.seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#char_2a.seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
     const ALIGN_SUFFIXES: [&str; 2] = ["seriko.alignmenttodesktop", "seriko.alignmentondesktop"];
     fn global_align(kv: &BTreeMap<String, String>) -> Option<&String> {
         ALIGN_SUFFIXES.iter().find_map(|k| kv.get(*k))
