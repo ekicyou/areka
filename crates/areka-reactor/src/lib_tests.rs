@@ -89,9 +89,13 @@ fn spelling_violations(files: &[Text]) -> Vec<String> {
             let is_pub = line
                 .strip_prefix("pub")
                 .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_'));
-            if is_pub && !line.starts_with("pub(super)") {
+            // A file below window/ cannot reach reactor_thread with pub(super) alone (E0364).
+            if is_pub
+                && !line.starts_with("pub(super)")
+                && !line.starts_with("pub(in crate::reactor_thread)")
+            {
                 found.push(format!(
-                    "{path}:{}: pub(super) でない公開の項目: {line}",
+                    "{path}:{}: reactor_thread の外へ見える公開の項目: {line}",
                     n + 1
                 ));
             }
@@ -376,6 +380,15 @@ fn public_item_in_app_and_window_area_is_red() {
             assert_eq!(spelling_violations(&files).len(), 1, "{home}: {item}");
         }
     }
+}
+
+#[test]
+fn item_seen_only_inside_reactor_thread_is_allowed_in_window_area() {
+    let files = [text(
+        &format!("{SPELLING_AREA}text.rs"),
+        "pub(in crate::reactor_thread) struct A;\n",
+    )];
+    assert_eq!(spelling_violations(&files), Vec::<String>::new());
 }
 
 #[test]

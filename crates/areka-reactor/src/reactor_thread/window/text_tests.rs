@@ -1,0 +1,62 @@
+use super::*;
+use crate::api::CopyButton;
+
+fn description(body: &str) -> TextWindowDescription {
+    TextWindowDescription {
+        title: "題".to_string(),
+        header: "上".to_string(),
+        copy: CopyButton {
+            label: "写す".to_string(),
+            text: "areka 0.0.0 (x64)".to_string(),
+            done: "写せた".to_string(),
+            failed: "写せなかった".to_string(),
+        },
+        body: body.to_string(),
+    }
+}
+
+#[test]
+fn only_escape_closes_the_window() {
+    assert!(closes_on(VirtualKey::ESCAPE));
+    for key in [
+        VirtualKey::ENTER,
+        VirtualKey::TAB,
+        VirtualKey::BACK,
+        VirtualKey(0x20),
+        VirtualKey(0x26),
+        VirtualKey(0x28),
+        VirtualKey(0x43),
+    ] {
+        assert!(!closes_on(key), "{key:?}");
+    }
+}
+
+#[test]
+fn an_open_window_is_raised_otherwise_requested() {
+    assert_eq!(show_log(true), ShowLog::Raised);
+    assert_eq!(show_log(false), ShowLog::Requested);
+}
+
+#[test]
+fn the_description_is_replaced_when_absent_or_different() {
+    let current = description("本文");
+    assert!(replaces(None, &current));
+    assert!(replaces(Some(&current), &description("別の本文")));
+    assert!(!replaces(Some(&current), &description("本文")));
+}
+
+#[test]
+fn no_window_is_open_on_a_fresh_thread() {
+    assert_eq!(open_hwnd(), None);
+}
+
+#[test]
+fn a_window_clears_only_its_own_handle() {
+    let own = Some(1usize as HWND);
+    let newer = Some(2usize as HWND);
+    assert!(clears(own, own));
+    assert!(!clears(newer, own));
+    assert!(!clears(None, own));
+    assert!(!clears(newer, None));
+    assert!(!clears(None, None));
+}

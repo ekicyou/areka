@@ -7,6 +7,7 @@ mod notify_icon;
 mod receiver;
 mod tray;
 mod tray_picture;
+mod window;
 
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, Ordering};

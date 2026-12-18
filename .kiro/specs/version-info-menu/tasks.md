@@ -16,7 +16,7 @@
   - _Dispatch: standard — 決まりの形は設計が決めるが、区画をたどる検査の作り直しが要る_
   - _Requirements: 4.1, 8.5_
 
-- [ ] 1.3 文章の窓の部品の骨組みを上流の作法で作る
+- [x] 1.3 文章の窓の部品の骨組みを上流の作法で作る
   - 窓の区画を新しく置き、文章の窓を上流の `Component` 1 つで作る（入力は記述の共有の参照・型つきの `Message`）
   - 中身は上流の部品だけ: 上の部分の選べる文章、下の部分は `ScrollViewer` の中に焦点を置ける包みと選べる文章 1 つ（まず 1 つの文章の形）。題は `window_frame` で 1 度だけ宣言し、大きさ・位置・アイコン・色は宣言しない
   - 作ったときに `run_window` で取っ手を頼み、届いたら控えに置いて開いた記録（`open_ms`・`body_bytes`）を残し、本文の包みへ焦点を頼む。断られたら記録だけ残し、`unwrap`／`expect` を書かない
@@ -169,3 +169,6 @@
 ## Implementation Notes
 - `cargo clippy -p <crate> --all-targets` は `--no-deps` なしだと、前からある `crates/wintf-winmsg-executor/src/bindings.rs` の dead_code（`WM_CREATE`・`WM_DESTROY`）で落ちる。この spec の範囲外で、完了の棚卸で扱う。
 - 1.1 の `run_job` の仮の腕は `reactor_text_window_failed`（`step = "unwired"`）を残すだけ。1.4 で置き換える。
+- 窓の区画の項目は `pub(super)` で再公開できない（入れ子の非公開の module から E0364・E0446）。`text.rs` の項目は `pub(in crate::reactor_thread)`、`window/mod.rs` は `pub(super) use` で見せ、番人もこの形を許す。`app.rs` は `window::show_log` のように再公開を通して呼ぶ。
+- `window/mod.rs` の一時の `#![expect(dead_code, unused_imports)]`（`shortcut:`）は 1.4 で消す。
+- 焦点の頼み（`request_focus`）が `Opened` の時点で断られないかは、早い測り（3）で記録の `step = "focus"` を見て確かめる。
