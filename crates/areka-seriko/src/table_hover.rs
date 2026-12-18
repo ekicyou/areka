@@ -7,6 +7,7 @@ use areka_parsers::shell::HoverInterval;
 use dola::TimeSpan;
 
 use super::{AnimationTable, LapLength, LoopTrigger};
+use crate::bind::DefaultBinds;
 
 /// 1 回の形は単独の `runonce` と同じ引き金。ループの形は単独の `always` と同じく、コマを並べた後で周期から
 /// 作る（`None`）。
@@ -56,6 +57,42 @@ impl AnimationTable {
                         "seriko table: hover の語の名前がどの面の当たり判定にも無い"
                     );
                 }
+            }
+        }
+    }
+
+    /// 組 `group` の `bind` を持つ animation（番号が組の番号と同じ・着せ替えが要る）がどの面にあるか。
+    fn has_bind_animation(&self, group: u32) -> bool {
+        self.animations.iter().any(|(&surface_id, anims)| {
+            anims.iter().any(|a| {
+                a.id == group
+                    && (a.needs_bind
+                        || matches!(a.trigger, LoopTrigger::BindRandom { .. })
+                        || self.is_pure_bind(surface_id, a.id))
+            })
+        })
+    }
+
+    /// hover の鍵の名前がどの面の当たり判定にも無いとき、組に当たる `bind` の animation がどの面にも無いときに、
+    /// 組ごとに `warn!` を 1 回出す。シェルの定義を受けたときに 1 回だけ呼ぶ。
+    pub(crate) fn check_hover_keys(&self, binds: &DefaultBinds) {
+        for (scope, group, name) in binds.hover_keys() {
+            if !self.collision_names.contains(name.as_str()) {
+                tracing::warn!(
+                    event = "hover_region_unknown",
+                    scope,
+                    group,
+                    region = name.as_str(),
+                    "seriko: hover の鍵の名前がどの面の当たり判定にも無い"
+                );
+            }
+            if !self.has_bind_animation(group) {
+                tracing::warn!(
+                    event = "hover_bindgroup_without_bind_animation",
+                    scope,
+                    group,
+                    "seriko: hover の鍵の組に当たる bind の animation がどの面にも無い"
+                );
             }
         }
     }

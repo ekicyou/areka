@@ -76,6 +76,15 @@ impl DefaultBinds {
         }
     }
 
+    /// hover の鍵を（スコープの番号, 組の番号, 当たり判定の名前）で順に返す。
+    pub(crate) fn hover_keys(&self) -> impl Iterator<Item = (u32, u32, &CollisionName)> {
+        self.hover.iter().flat_map(|(scope, groups)| {
+            groups
+                .iter()
+                .map(move |(group, name)| (*scope, *group, name))
+        })
+    }
+
     /// `scope` の hover の鍵のうち、名前が `region` と完全一致する組の番号（昇順）。
     pub(crate) fn hover_groups<'a>(
         &'a self,

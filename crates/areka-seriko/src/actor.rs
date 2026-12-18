@@ -415,6 +415,7 @@ pub fn spawn_seriko<O>(
 where
     O: SurfaceOutput + Send + 'static,
 {
+    loop_config.shell_table.check_hover_keys(&static_binds);
     let (tx, actor) = areka_actor::spawn_actor_retained::<SerikoMsg, _>("seriko", move |rx| {
         let mut states = ScopeStates::new(static_binds);
         let mut out = out;
@@ -465,6 +466,7 @@ where
                         text_routing,
                         keep: _,
                     } => {
+                        shell_table.check_hover_keys(&static_binds);
                         loop_runtime.stop_slot_kind(Slot::Shell, &states);
                         resolver = new_resolver;
                         bind_resolver = new_bind_resolver;

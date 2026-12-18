@@ -181,3 +181,60 @@ fn balloon_tables_do_not_check_regions() {
     assert_eq!(table.animations(7).len(), 1);
     assert_eq!(count(&logs, UNKNOWN), 0, "{logs:?}");
 }
+
+fn keys_and_logs(shell: &str, keys: &[(u32, u32, &str)]) -> Vec<String> {
+    let mut groups = areka_parsers::package::BindGroupDefaults::new();
+    for &(scope, group, name) in keys {
+        groups
+            .entry(scope)
+            .or_default()
+            .hover
+            .insert(group, areka_parsers::shell::CollisionName::new(name.into()));
+    }
+    let binds = crate::DefaultBinds::from_groups(&groups);
+    let world = EmoWorld::build(&areka_parsers::shell::parse(shell));
+    let table = AnimationTable::from_world(&world);
+    capture_lines(LineFormat::LevelTargetFields, || {
+        table.check_hover_keys(&binds)
+    })
+    .1
+}
+
+/// 名前が無い鍵と bind の animation が無い組は、鍵ごとにそれぞれ 1 回ずつ `warn!` を出し、そろった鍵は黙る。
+#[test]
+fn hover_keys_warn_once_per_missing_name_and_missing_bind_animation() {
+    let shell = "surface7\n{\ncollision0,0,0,10,10,閉じる\n\
+                 animation30.interval,bind\n\
+                 animation30.pattern0,overlay,10,50,0,0\n\
+                 animation31.interval,bind+runonce\n\
+                 animation31.pattern0,overlay,11,50,0,0\n\
+                 animation32.interval,bind+random,5\n\
+                 animation32.pattern0,overlay,12,50,0,0\n}\n";
+    let logs = keys_and_logs(
+        shell,
+        &[
+            (0, 30, "閉じる"),
+            (0, 31, "閉じる"),
+            (0, 32, "閉じる"),
+            (1, 40, "頭"),
+            (1, 30, "閉じる"),
+        ],
+    );
+    let w = warns(&logs);
+    assert_eq!(w.len(), 2, "{logs:?}");
+    assert!(!w.iter().any(|l| l.contains("group=32")), "{logs:?}");
+    assert!(
+        w.iter().any(|l| l.contains("hover_region_unknown")
+            && l.contains("scope=1")
+            && l.contains("group=40")
+            && l.contains("region=\"頭\"")),
+        "{logs:?}"
+    );
+    assert!(
+        w.iter()
+            .any(|l| l.contains("hover_bindgroup_without_bind_animation")
+                && l.contains("scope=1")
+                && l.contains("group=40")),
+        "{logs:?}"
+    );
+}
