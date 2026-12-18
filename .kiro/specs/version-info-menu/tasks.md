@@ -190,7 +190,7 @@
   - _Dispatch: standard, effort high — 形は設計が決めるが、上流の宣言で 2 つの窓を同時に持つのは初めてで、控えの消し方を鍵ごとに守る細かさが要る_
   - _Requirements: 9.2, 9.11, 9.12, 9.14, 9.17, 9.19_
 
-- [ ] 8.3 (P) 説明書の名前の候補と文字コードの読み解きを作る（areka-parsers）
+- [x] 8.3 (P) 説明書の名前の候補と文字コードの読み解きを作る（areka-parsers）
   - `package/readme_names.rs` に `README_NAMES`（`readme.txt`・`readme.md`）と `readme_candidates(key)` を置く
   - `charset/readme.rs` に `decode_readme(bytes, charset) -> DecodedReadme` を置く。順は BOM → `readme.charset`（`for_label`・`replacement` と引けない名前は知らない名前）→ UTF-8 として正しければ UTF-8 → Shift_JIS。改行を `\n` にそろえ、記録は残さない
   - 兄弟テストで、BOM（UTF-8・UTF-16LE）・宣言（`Shift_JIS`・`UTF-8`・`EUC-JP`）・宣言なしの UTF-8 と Shift_JIS・知らない名前・`replacement`・代わりの文字・改行のそろえ方・キーの有無の候補を固定する
@@ -283,3 +283,4 @@
 - `info_frame::show_version_info` の一時の `#[allow(dead_code)]`（`shortcut:`）は、最初に呼ぶ 2.3 で消す。
 - メニューで選んだ項目の前面の戻しは、`Closed` の中でなく、主スレッドが動作の後に送る `release_foreground` で行う（`Closed` の中で戻すと、その後に開く窓が前面にならない）。`Foundation::open` の使い手（メニューの `settle`・確かめの走りの `TrialRun::tick`）は、`Selected` を受けたら必ず送る。メニューの項目から開く窓を後で足すときは、`run_job` の腕で控えを戻さずに捨ててから開く（`menu::yield_foreground_to_text_window` と同じ形）。
 - 範囲外（完了の棚卸で起票）: 実機の試験 `present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly` が 12-18 に 2 回続けて 19/20 で赤。起動直後の 1 回目のメニューは、開くまでに 200 ms より長くかかる。筋書き `cycle` は開くを頼んでから 200 ms 後に閉じる（`CYCLE_CLOSE_AFTER`）ので、`Opened` より先に閉じが着いて `reactor_part_opened` が出ない。2 回目以降の 19 回は正常。この spec の差分は開く道に触れていない（レビューで確認）。tasktray-icon の完了時には緑だった。主スレッドへ「開いた」を知らせる口が無いので、閉じの起点を開いた時点へ移すには reactor の API を足す必要がある
+- 説明書の文字コード：`decode_readme(…, Some(""))` は知らない名前として扱われる。descript の `readme.charset,` が空の値のときは、呼び手（8.4・8.5 の `readme_charset`）で「宣言なし」に寄せる。

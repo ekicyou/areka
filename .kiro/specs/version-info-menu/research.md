@@ -449,7 +449,8 @@
 ### 16.2 文字コードの道具
 
 - `encoding_rs` は `areka-parsers`・`areka-nar`・`areka-shiori-client`・`areka-update` が使っている。新しい依存は要らない。
-- `areka-parsers::charset::decode(bytes, DefaultEncoding)` は、中身の中の `charset,<名前>` の行を先読みしてから読み解く作りで、descript などの設定ファイル向け。説明書の文に当てると、本文の中に `charset,` で始まる行があれば誤るので、説明書には別の関数 `decode_readme` を足す。ラベルの引き方（`for_label` と、`output_encoding` が自分でないものを断る判定）はこの関数にそろえる。
+- `areka-parsers::charset::decode(bytes, DefaultEncoding)` は、中身の中の `charset,<名前>` の行を先読みしてから読み解く作りで、descript などの設定ファイル向け。説明書の文に当てると、本文の中に `charset,` で始まる行があれば誤るので、説明書には別の関数 `decode_readme` を足す。
+- `charset::decode` は `output_encoding` が自分でない名前（UTF-16LE・UTF-16BE・replacement）を断る。宣言の行を ASCII として読める前提があるからだ。説明書の宣言は descript.txt の `readme.charset` に在り、説明書の本文を ASCII として読む必要がない。そこで `decode_readme` は UTF-16LE・UTF-16BE の宣言を受け入れ、BOM の無い UTF-16 の説明書もその宣言で読む。断るのは `replacement` と引けない名前だけで、どちらも知らない名前として扱う。
 
 ### 16.3 窓の土台
 
