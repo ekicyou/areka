@@ -22,6 +22,7 @@ pub fn build_static_bindset(default_on: &[u32]) -> areka_emo_compose::BindSet {
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_parsers::package::{BindGroupDefaults, ScopeBinds};
+use areka_parsers::shell::CollisionName;
 use areka_sakura::ActorKey;
 
 /// スコープの番号ごとの既定の着せ替えの組。
@@ -35,6 +36,8 @@ pub struct DefaultBinds {
     by_scope: BTreeMap<u32, areka_emo_compose::BindSet>,
     /// `by_scope` に無いスコープへ返す組（`uniform` だけが空でない組を持つ）。
     fallback: areka_emo_compose::BindSet,
+    /// スコープの番号ごとの `bindgroupN.hover,名前`（組の番号 → 当たり判定の名前）。
+    hover: BTreeMap<u32, BTreeMap<u32, CollisionName>>,
 }
 
 impl DefaultBinds {
@@ -43,6 +46,7 @@ impl DefaultBinds {
         Self {
             by_scope: BTreeMap::new(),
             fallback: binds,
+            hover: BTreeMap::new(),
         }
     }
 
@@ -51,6 +55,7 @@ impl DefaultBinds {
         Self {
             by_scope: BTreeMap::from([(scope, binds)]),
             fallback: areka_emo_compose::BindSet::default(),
+            hover: BTreeMap::new(),
         }
     }
 
@@ -63,7 +68,29 @@ impl DefaultBinds {
                 .map(|(n, binds)| (*n, build_static_bindset(&binds.default_on)))
                 .collect(),
             fallback: areka_emo_compose::BindSet::default(),
+            hover: groups
+                .iter()
+                .filter(|(_, binds)| !binds.hover.is_empty())
+                .map(|(n, binds)| (*n, binds.hover.clone()))
+                .collect(),
         }
+    }
+
+    /// `scope` の hover の鍵のうち、名前が `region` と完全一致する組の番号（昇順）。
+    pub(crate) fn hover_groups<'a>(
+        &'a self,
+        scope: &ActorKey,
+        region: &'a str,
+    ) -> impl Iterator<Item = u32> + 'a {
+        let keys = scope
+            .as_str()
+            .parse::<u32>()
+            .ok()
+            .and_then(|n| self.hover.get(&n));
+        keys.into_iter()
+            .flatten()
+            .filter(move |(_, name)| name.as_str() == region)
+            .map(|(group, _)| *group)
     }
 
     /// スコープで引く。書かれていないスコープ・数でないスコープは `fallback`（`uniform` 以外は空）。
@@ -477,7 +504,7 @@ pub fn apply_bind_directive(
             let on = on.unwrap_or_else(|| {
                 scope_namespace(scope)
                     .and_then(|ns| resolver.resolve(ns, category, part))
-                    .is_none_or(|id| !states.current_binds(scope).contains(id))
+                    .is_none_or(|id| !states.worn_binds(scope).contains(id))
             });
             AppliedBind {
                 category: category.to_owned(),

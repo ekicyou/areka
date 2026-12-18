@@ -1,0 +1,132 @@
+//! 乗っている名前と、着ている組・見た目の組の分け目（`ScopeStates` の子）。
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, RwLock};
+
+use areka_emo_compose::BindSet;
+use areka_sakura::ActorKey;
+use dola::TimePoint;
+
+use super::{BindApplyOutcome, ScopeStates};
+
+/// スコープ 1 つの乗っている名前と、乗った時刻。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct HoverSeat {
+    pub(super) region: Box<str>,
+    pub(super) since: TimePoint,
+}
+
+/// スコープごとの着ている組の写し（seriko が書き、ほかのスレッドが読む）。
+#[derive(Clone, Debug, Default)]
+pub struct WornBinds(Arc<RwLock<BTreeMap<ActorKey, BindSet>>>);
+
+impl WornBinds {
+    /// `scope` の着ている組。一度も着せ替えを変えていなければ `None`（既定のまま）。
+    pub fn get(&self, scope: &ActorKey) -> Option<BindSet> {
+        let map = self.0.read().unwrap_or_else(|poisoned| {
+            tracing::warn!(
+                event = "worn_binds_poisoned",
+                "seriko: 着ている組の写しの鍵が毒になっていた——中身をそのまま読む"
+            );
+            poisoned.into_inner()
+        });
+        map.get(scope).cloned()
+    }
+
+    fn replace(&self, worn: BTreeMap<ActorKey, BindSet>) {
+        let mut map = self.0.write().unwrap_or_else(|poisoned| {
+            tracing::warn!(
+                event = "worn_binds_poisoned",
+                "seriko: 着ている組の写しの鍵が毒になっていた——中身をそのまま書き換える"
+            );
+            poisoned.into_inner()
+        });
+        *map = worn;
+    }
+}
+
+impl ScopeStates {
+    /// `scope` の乗っている名前を `region`（`None`＝どこにも乗っていない）へ替え、見た目の組を計算し直す。
+    ///
+    /// 名前が今と同じなら何もせず [`BindApplyOutcome::Unchanged`]（乗った時刻も保つ）。名前が替わっても
+    /// 見た目の組が同じなら [`BindApplyOutcome::Unchanged`]。見た目の組が替われば、外れた組の保持コマを
+    /// 捨て、表示中なら今の面を出し直す [`BindApplyOutcome::Changed`]、非表示・未知なら
+    /// [`BindApplyOutcome::StateOnly`]。着ている組とその写しは変えない。
+    pub fn set_hover(
+        &mut self,
+        scope: &ActorKey,
+        region: Option<&str>,
+        at: TimePoint,
+    ) -> BindApplyOutcome {
+        if self.hover_region(scope) == region {
+            return BindApplyOutcome::Unchanged;
+        }
+        match region {
+            Some(region) => {
+                let seat = HoverSeat {
+                    region: region.into(),
+                    since: at,
+                };
+                self.hover.insert(scope.clone(), seat);
+            }
+            None => {
+                self.hover.remove(scope);
+            }
+        }
+        let before = self.current_binds(scope).clone();
+        self.recompute_visible(scope);
+        if before == *self.current_binds(scope) {
+            return BindApplyOutcome::Unchanged;
+        }
+        self.show_visible(scope, &before)
+    }
+
+    /// `scope` の乗っている名前（乗っていなければ `None`）。
+    pub fn hover_region(&self, scope: &ActorKey) -> Option<&str> {
+        self.hover.get(scope).map(|seat| &*seat.region)
+    }
+
+    /// `scope` が今の名前に乗った時刻（乗っていなければ `None`）。
+    pub fn hover_since(&self, scope: &ActorKey) -> Option<TimePoint> {
+        self.hover.get(scope).map(|seat| seat.since)
+    }
+
+    /// 着ている組の写しの置き場（同じ置き場を指す複製）。
+    pub fn worn_copy(&self) -> WornBinds {
+        self.worn.clone()
+    }
+
+    /// `scope` の見た目の組を、着ている組と乗っている名前から計算し直す。和集合は bindoption を通さない。
+    pub(super) fn recompute_visible(&mut self, scope: &ActorKey) {
+        let worn = self.worn_binds(scope);
+        let extra: Vec<u32> = match self.hover.get(scope) {
+            Some(seat) => (self.static_binds.hover_groups(scope, &seat.region))
+                .filter(|group| !worn.contains(*group))
+                .collect(),
+            None => Vec::new(),
+        };
+        if extra.is_empty() {
+            self.visible.remove(scope);
+        } else {
+            let visible = BindSet::from_ids(worn.ids().iter().copied().chain(extra));
+            self.visible.insert(scope.clone(), visible);
+        }
+    }
+
+    /// 乗っているスコープ全部の見た目の組を計算し直す（シェルの差し替えの後）。
+    pub(super) fn recompute_all_visible(&mut self) {
+        self.visible.clear();
+        let hovered: Vec<ActorKey> = self.hover.keys().cloned().collect();
+        for scope in &hovered {
+            self.recompute_visible(scope);
+        }
+    }
+
+    /// 着ている組を写しへ書く。
+    pub(super) fn publish_worn(&self) {
+        let worn = (self.dynamic_binds.iter())
+            .map(|(scope, binds)| (scope.clone(), binds.clone()))
+            .collect();
+        self.worn.replace(worn);
+    }
+}

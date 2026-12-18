@@ -2,8 +2,8 @@
 //!
 //! 話者スコープ（`ActorKey`）ごとの表示状態（表示中 surface / 非表示）を、スコープの昇順に並ぶ
 //! `BTreeMap` で保持する（抽選で乱数を引く順がここで決まる）。shell descript 由来の静的 bind 集合と
-//! per-scope の動的着せ替え集合 `dynamic_binds` も同居し、Show 発行の bind 供給源は動的集合を優先、
-//! 未束縛 scope は静的既定集合へフォールバックする。
+//! per-scope の動的着せ替え集合 `dynamic_binds` も同居する。Show 発行の bind 供給源は見た目の組
+//! （着ている組＝動的集合を優先・無ければ静的既定集合 ∪ 乗っている名前に結び付いた組）。
 //!
 //! [`ScopeStates::apply`] は 1 cue = 1 scope の更新を境界とし、状態が実際に変化したときだけ
 //! 発行すべき [`DisplayCommand`] を [`ApplyOutcome::Changed`] で返す。状態不変なら
@@ -24,6 +24,11 @@ use crate::shell_fallback::{ShellFallbackOutcome, ShellSurfaceFallback, SurfaceK
 mod balloon_face;
 use balloon_face::BalloonAsk;
 pub(crate) use balloon_face::BalloonFaceFallback;
+
+#[path = "state_hover.rs"]
+mod hover;
+use hover::HoverSeat;
+pub use hover::WornBinds;
 
 /// あるスコープの現 surface 状態。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,7 +142,7 @@ pub enum PatternApplyOutcome {
 ///
 /// `static_binds` は [`ScopeStates::new`] で設定し、シェルの差し替え（[`ScopeStates::rebase_shell`]）
 /// でだけ替わる。動的 bind 未適用の scope に対する既定（初期値）集合として機能する
-/// （bind 供給源は [`ScopeStates::current_binds`] が `dynamic_binds` 優先・不在時 `static_binds`
+/// （着ている組は [`ScopeStates::worn_binds`] が `dynamic_binds` 優先・不在時 `static_binds`
 /// で決める）。動的 bind は `apply_bind` が書き込み、`dynamic_binds` は空のまま起動する。
 pub struct ScopeStates {
     /// 話者スコープごとの現 surface 状態（スコープの昇順に並ぶ・[`ScopeStates::shown_slots`] の順）。
@@ -153,17 +158,23 @@ pub struct ScopeStates {
     /// 静的 bind 集合（起動時に解決・シェルの差し替え [`ScopeStates::rebase_shell`] でだけ替わる）。
     ///
     /// 動的 bind 未適用の scope に対する既定（初期値）供給源でもある
-    /// （[`ScopeStates::current_binds`] のフォールバック先）。供給元は shell descript の
+    /// （[`ScopeStates::worn_binds`] のフォールバック先）。供給元は shell descript の
     /// `default,1`（`build_static_bindset`）。
     static_binds: DefaultBinds,
     /// per-scope の動的着せ替え集合。エントリを持つ scope はその集合を、持たない
-    /// scope は `static_binds`（既定・初期値）を Show の bind 供給源とする（[`current_binds`]）。
+    /// scope は `static_binds`（既定・初期値）を着ている組とする（[`worn_binds`]）。
     ///
-    /// 起動時は空（書き込むのは `apply_bind`）。空である限り [`current_binds`] は全 scope で
+    /// 起動時は空（書き込むのは `apply_bind`）。空である限り [`worn_binds`] は全 scope で
     /// `static_binds` を返す。
     ///
-    /// [`current_binds`]: ScopeStates::current_binds
+    /// [`worn_binds`]: ScopeStates::worn_binds
     dynamic_binds: HashMap<ActorKey, BindSet>,
+    /// スコープごとの乗っている名前（乗っていないスコープは無い）。
+    hover: BTreeMap<ActorKey, HoverSeat>,
+    /// 見た目の組（着ている組 ∪ 乗っている名前に結び付いた組）。着ている組と同じスコープは無い。
+    visible: BTreeMap<ActorKey, BindSet>,
+    /// 着ている組の写し（`dynamic_binds` と同じ中身・ほかのスレッドが読む）。
+    worn: WornBinds,
     /// per-(scope, slot) の pattern 進行状態。エントリを持つ (scope, slot) はその [`PatternState`] を、
     /// 持たない (scope, slot) は空（[`PatternState::default`]）を Show/ShowBalloon の pattern 供給源とする
     /// （[`current_pattern`]）。SERIKO ループ評価が `commit_pattern` 経由で書き込み、surface 切替時に
@@ -191,8 +202,11 @@ impl ScopeStates {
             balloon_faces: BTreeMap::new(),
             balloon_asks: BTreeMap::new(),
             static_binds,
-            // 空で起動。既定 on/off は pre-populate せず current_binds のフォールバックで実現する。
+            // 空で起動。既定 on/off は pre-populate せず worn_binds のフォールバックで実現する。
             dynamic_binds: HashMap::new(),
+            hover: BTreeMap::new(),
+            visible: BTreeMap::new(),
+            worn: WornBinds::default(),
             // 空で起動。未格納の (scope, slot) は current_pattern が空を返す。
             pattern_states: HashMap::new(),
             balloon_windows: HashMap::new(),
@@ -345,6 +359,8 @@ impl ScopeStates {
         self.dynamic_binds.clear();
         self.pattern_states
             .retain(|(_, slot), _| *slot != Slot::Shell);
+        self.recompute_all_visible();
+        self.publish_worn();
     }
 
     /// シェルの差し替えの戻り先。
@@ -450,21 +466,31 @@ impl ScopeStates {
 
     /// 静的（既定）bind 集合を返す（[`rebase_shell`] でだけ替わる）。
     ///
-    /// per-scope 動的 bind の既定フォールバック源（初期値）。per-scope の現在集合は
-    /// [`current_binds`] で引く。
+    /// per-scope 動的 bind の既定フォールバック源（初期値）。per-scope の着ている組は
+    /// [`worn_binds`]、見た目の組は [`current_binds`] で引く。
     ///
     /// [`rebase_shell`]: ScopeStates::rebase_shell
+    /// [`worn_binds`]: ScopeStates::worn_binds
     /// [`current_binds`]: ScopeStates::current_binds
     pub fn binds(&self) -> &DefaultBinds {
         &self.static_binds
     }
 
-    /// 対象 scope の現在の bind 集合を返す。
+    /// 対象 scope の見た目の組（着ている組 ∪ 乗っている名前に結び付いた組）を返す。
+    ///
+    /// 乗っていなければ [`worn_binds`](Self::worn_binds) と同じ。Show 発行の bind 供給源は
+    /// このアクセサ。
+    pub fn current_binds(&self, scope: &ActorKey) -> &BindSet {
+        self.visible
+            .get(scope)
+            .unwrap_or_else(|| self.worn_binds(scope))
+    }
+
+    /// 対象 scope の着ている組を返す。
     ///
     /// `dynamic_binds` にエントリを持つ scope はその動的集合を、持たない scope は静的既定集合
-    /// `static_binds`（起動直後 default on/off を初期値とする）を返す純粋な読み取り。Show 発行の
-    /// bind 供給源はこのアクセサ。
-    pub fn current_binds(&self, scope: &ActorKey) -> &BindSet {
+    /// `static_binds`（起動直後 default on/off を初期値とする）を返す純粋な読み取り。
+    pub fn worn_binds(&self, scope: &ActorKey) -> &BindSet {
         match self.dynamic_binds.get(scope) {
             Some(binds) => binds,
             None => self.static_binds.for_scope(scope),
@@ -473,13 +499,13 @@ impl ScopeStates {
 
     /// 対象 scope の動的 bind 集合へ 1 件の on/off を積算し、表示発行の要否を判定する。
     ///
-    /// 1. 現在集合 [`current_binds`] に対し `accumulate(id, on)` で新集合を求める（純関数）。
-    /// 2. 新集合が現在集合と同値なら状態を書き込まず [`BindApplyOutcome::Unchanged`] を返す。
+    /// 1. 着ている組 [`worn_binds`] に対し `accumulate(id, on)` で新集合を求める（純関数）。
+    /// 2. 新集合が着ている組と同値なら状態を書き込まず [`BindApplyOutcome::Unchanged`] を返す。
     ///    `BindSet` は昇順 dedup の正準形ゆえ順序・重複に不感。
     /// 3. 変化があれば `dynamic_binds` へ新集合を書き込む。
     /// 4. 対象 scope の**シェル面**状態 `scopes` を見て、
-    ///    - `Shown(sid)` → [`BindApplyOutcome::Changed`]`(Show{ scope, surface_id: sid, binds: 新集合 })`
-    ///      （現 surface を新しい着せ替え集合で再合成させる）。
+    ///    - `Shown(sid)` → [`BindApplyOutcome::Changed`]`(Show{ scope, surface_id: sid, binds: 見た目の組 })`
+    ///      （現 surface を新しい見た目の組 [`current_binds`] で再合成させる）。
     ///    - `Hidden` または未知（`None`）→ [`BindApplyOutcome::StateOnly`]（発行せず状態のみ更新。
     ///      非表示 scope へ Show を強制すると `\s[-1]` 意味論を破るため。新集合は次の Show 発行時に
     ///      [`current_binds`] 経由で載る）。
@@ -487,11 +513,12 @@ impl ScopeStates {
     /// 書き込むのは `dynamic_binds` のみで、シェル面 `scopes`・バルーン面 `balloon` の状態機械
     /// （[`apply`]／[`apply_balloon`]）には干渉しない。
     ///
+    /// [`worn_binds`]: ScopeStates::worn_binds
     /// [`current_binds`]: ScopeStates::current_binds
     /// [`apply`]: ScopeStates::apply
     /// [`apply_balloon`]: ScopeStates::apply_balloon
     pub fn apply_bind(&mut self, scope: &ActorKey, id: u32, on: bool) -> BindApplyOutcome {
-        let new = accumulate(self.current_binds(scope), id, on);
+        let new = accumulate(self.worn_binds(scope), id, on);
         self.commit_bind(scope, new)
     }
 
@@ -514,7 +541,7 @@ impl ScopeStates {
         category_ids: &[u32],
         target_id: u32,
     ) -> BindApplyOutcome {
-        let current = self.current_binds(scope);
+        let current = self.worn_binds(scope);
         let new = BindSet::from_ids(
             current
                 .ids()
@@ -530,51 +557,44 @@ impl ScopeStates {
     ///
     /// [`apply_bind`]（加算/除去）・[`apply_bind_exclusive`]（排他置換）が算出した `new` 集合を受け、
     /// 次を行う。
-    /// - `new` が現在集合と同値なら状態を書き込まず [`BindApplyOutcome::Unchanged`]。
-    /// - `dynamic_binds` へ `new` を書き込む（シェル/バルーン state は不変）。
-    /// - `removed = 旧集合 − 新集合` の ID がシェル slot に保持コマ（`-1` 終端を持たないアニメが
+    /// - `new` が着ている組と同値なら状態を書き込まず [`BindApplyOutcome::Unchanged`]。
+    /// - `dynamic_binds` へ `new` を書き込み、見た目の組を計算し直す（シェル/バルーン state は不変）。
+    /// - `removed = 旧い見た目の組 − 新しい見た目の組` の ID がシェル slot に保持コマ（`-1` 終端を持たないアニメが
     ///   末尾到達後に保つ最終コマ）を持っていれば、**発行を組む前に**取り除く。これが無いと bind 集合を
     ///   正典どおりにしても外れたパーツのコマが Show に乗り続け、表情が固着する。
-    /// - `Shown(sid)` → 現 surface を `new` で再発行、`Hidden`／未知 → [`BindApplyOutcome::StateOnly`]。
-    ///
-    /// `removed` が非空なら旧集合と `new` は必ず相異なるため冪等ガードを通過する＝掃除した回は必ず
-    /// 状態更新まで進み、表示中なら同じ発行で新しい pattern が載る。逆に `Unchanged` の回は集合同値ゆえ
-    /// `removed` は空で、掃除すべきものが無い。
+    /// - `Shown(sid)` → 現 surface を見た目の組で再発行、`Hidden`／未知 → [`BindApplyOutcome::StateOnly`]。
     ///
     /// [`apply_bind`]: ScopeStates::apply_bind
     /// [`apply_bind_exclusive`]: ScopeStates::apply_bind_exclusive
     fn commit_bind(&mut self, scope: &ActorKey, new: BindSet) -> BindApplyOutcome {
-        if new == *self.current_binds(scope) {
+        if new == *self.worn_binds(scope) {
             return BindApplyOutcome::Unchanged;
         }
+        let before = self.current_binds(scope).clone();
+        self.dynamic_binds.insert(scope.clone(), new);
+        self.recompute_visible(scope);
+        self.publish_worn();
+        self.show_visible(scope, &before)
+    }
 
-        // 外れた ID を状態更新の前に確定させる。bind 集合の要素は shell descript の bindgroup 由来のみゆえ、
-        // 純 `random` の `interval` など bind に属さないアニメは構造的に混じらない。
-        let removed: Vec<u32> = self
-            .current_binds(scope)
-            .ids()
-            .iter()
-            .copied()
-            .filter(|id| !new.contains(*id))
+    /// 見た目の組が `before` から替わった後段: 外れた ID の保持コマを捨て、表示中なら今の面を見た目の組と
+    /// 今のコマで出し直す指令を返す（非表示・未知は [`BindApplyOutcome::StateOnly`]）。
+    fn show_visible(&mut self, scope: &ActorKey, before: &BindSet) -> BindApplyOutcome {
+        // bind 集合の要素は shell descript の bindgroup 由来のみゆえ、純 `random` の `interval` など
+        // bind に属さないアニメは構造的に混じらない。
+        let removed: Vec<u32> = (before.ids().iter().copied())
+            .filter(|id| !self.current_binds(scope).contains(*id))
             .collect();
-
-        self.dynamic_binds.insert(scope.clone(), new.clone());
-
         self.drop_residual_frames(scope, &removed);
 
         match self.scopes.get(scope) {
-            Some(ScopeState::Shown(sid)) => {
-                let sid = *sid;
-                // bind 変化の Show 再発行は現在コマ（`current_pattern`）を保ったまま再合成する（空 default ではない）。
-                // bind はシェル面に適用されるため Shell slot の pattern を同梱。
-                let pattern = self.current_pattern(scope, Slot::Shell).clone();
-                BindApplyOutcome::Changed(DisplayCommand::Show {
-                    scope: scope.clone(),
-                    surface_id: sid,
-                    binds: new,
-                    pattern,
-                })
-            }
+            Some(ScopeState::Shown(sid)) => BindApplyOutcome::Changed(DisplayCommand::Show {
+                scope: scope.clone(),
+                surface_id: *sid,
+                binds: self.current_binds(scope).clone(),
+                // 現在コマを保ったまま再合成する（空 default ではない）。
+                pattern: self.current_pattern(scope, Slot::Shell).clone(),
+            }),
             Some(ScopeState::Hidden) | None => BindApplyOutcome::StateOnly,
         }
     }
@@ -697,6 +717,9 @@ impl ScopeStates {
         self.balloon_faces.retain(|scope, _| keep.contains(scope));
         self.balloon_asks.retain(|scope, _| keep.contains(scope));
         self.dynamic_binds.retain(|scope, _| keep.contains(scope));
+        self.hover.retain(|scope, _| keep.contains(scope));
+        self.visible.retain(|scope, _| keep.contains(scope));
+        self.publish_worn();
         self.pattern_states
             .retain(|(scope, _), _| keep.contains(scope));
         self.balloon_windows.retain(|scope, _| keep.contains(scope));
@@ -865,6 +888,9 @@ fn empty_pattern() -> &'static PatternState {
 #[cfg(test)]
 #[path = "state_bind_pattern_tests.rs"]
 mod bind_pattern_tests;
+#[cfg(test)]
+#[path = "state_hover_tests.rs"]
+mod hover_tests;
 #[cfg(test)]
 #[path = "state_rebase_tests.rs"]
 mod rebase_tests;

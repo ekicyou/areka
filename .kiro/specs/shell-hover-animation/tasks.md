@@ -48,7 +48,7 @@
   - _Dispatch: standard — 表への写しと照合の記録を新しい兄弟のファイルに作る_
   - _Requirements: 1.5, 1.6, 1.7, 2.2, 2.3, 3.5, 6.1, 6.2, 6.4_
 
-- [ ] 3.2 (P) 着ている組と見た目の組を分け、乗っている名前を持つ
+- [x] 3.2 (P) 着ている組と見た目の組を分け、乗っている名前を持つ
   - スコープごとに乗っている名前と乗った時刻を持つ。見た目の組を「着ている組 ∪ 乗っている名前に結び付いた組」で計算し、今の見た目の組を返す読み手（21 か所）はそのまま見た目の組を受ける
   - 着ている組を読む口を新しく作り、着せ替えを書く 4 か所（名前で当てる・排他で当てる・確定の等価の確かめ・`\![bind]` の切り替えの形）をそちらへ移す。和集合は bindoption を通さない
   - 着せ替えの確定の `Show` は見た目の組を載せ、外す組は前の見た目の組から新しい見た目の組を引いたものにする。見た目の組の計算し直しは確定・乗り降り・シェルの差し替え・スコープの整理の 4 つの時機
@@ -168,3 +168,4 @@
 ## Implementation Notes
 - 3.1 は門が名前を見るまで hover の animation を閉じるため、`table_combination.rs` の `LoopAnimation::dressed()`・`has_word()` に `hover.is_some()` で偽を返す仮の条件を置き、テスト `hover_animations_stay_closed_without_the_name_gate` で固定した。3.3 で `may_start`／`may_continue` に替えるとき両方の条件とこのテストを外す
 - シェルの表は `AnimationTable::from_shell_world`（`areka-runtime/src/assets.rs`）で作り、名前の照合はそこだけで行う。バルーンと offline_dump は `from_world` のまま
+- 3.2 で `ScopeStates::current_binds` は見た目の組（着ている組 ∪ 乗っている名前の組）、`worn_binds` は着ている組になった。着せ替えを書く所は必ず `worn_binds` を読む。`set_hover` は見た目の組が同じなら名前が替わっても Unchanged を返すので、始め直しと refresh は呼ぶ側が名前の変化で決める。`WornBinds` の外への公開は 3.7
