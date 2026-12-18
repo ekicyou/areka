@@ -232,7 +232,7 @@
   - _Dispatch: standard — 分かれ道の形は設計が決めるが、メニュー・台本・取り出しの系の 3 つの道の配線が要る_
   - _Requirements: 2.1, 9.1, 9.4, 9.12, 9.13, 9.15, 9.16, 9.17, 9.19_
 
-- [ ] 8.7 筋書き `readme` と実機の試験 2 本を足す
+- [x] 8.7 筋書き `readme` と実機の試験 2 本を足す
   - 起こし方の綴り `readme:0,0` を読み、筋書きの種類に足す。筋書きは土台が「使える」になった後に `show_version_info` と `show_readme(最初の席, "trial:readme")` を呼び、1 秒後に `show_readme` をもう 1 回呼ぶ
   - 試験 1: `reactor_text_window_opened` が `window=0` と `window=1` で出て `window=1` の `raised` が出た後、題「{名前} の説明書」の窓へ `WM_CLOSE` を送り、`window=1` の `closed` だけが出て、バージョン情報の窓と areka が残ることを確かめる
   - 試験 2: 根を作業木の `target\` の下に作り、約 1MB の `readme.txt` を置いたゴーストで開き、`readme_window_loaded`（`elapsed_ms`）と `opened`（`open_ms`）を証拠に残し、その間もキャラクターの描画の記録が続くことを確かめる
@@ -285,3 +285,4 @@
 - 範囲外（完了の棚卸で起票）: 実機の試験 `present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly` が 12-18 に 2 回続けて 19/20 で赤。起動直後の 1 回目のメニューは、開くまでに 200 ms より長くかかる。筋書き `cycle` は開くを頼んでから 200 ms 後に閉じる（`CYCLE_CLOSE_AFTER`）ので、`Opened` より先に閉じが着いて `reactor_part_opened` が出ない。2 回目以降の 19 回は正常。この spec の差分は開く道に触れていない（レビューで確認）。tasktray-icon の完了時には緑だった。主スレッドへ「開いた」を知らせる口が無いので、閉じの起点を開いた時点へ移すには reactor の API を足す必要がある
 - 説明書の文字コード：`decode_readme(…, Some(""))` は知らない名前として扱われる。descript の `readme.charset,` が空の値のときは、呼び手（8.4・8.5 の `readme_charset`）で「宣言なし」に寄せる。
 - メニューの「説明書」で読み込みのスレッドを起こせたときは、選んだ項目の前面の戻しを `settle` で送らず、取り出しの系 `drain_readme_loads` が窓を頼んだ後に 1 回送る（`readme_window::deferred_releases` を `settle` が動作の前後で比べる）。スレッドを起こせなかったときと台本の `\![open,readme]` は預からない。
+- 1MB の説明書の実機の試験で、最初の tick の窓（起動・バージョン情報の窓・説明書の頼みが重なる 1 秒）に 0.48 秒の tick が 1 つあった。主スレッドは説明書を読まないので、8.8 で筋書き `info` の最初の tick と比べて記録する。

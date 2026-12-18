@@ -16,6 +16,7 @@ pub(crate) enum TrialScenario {
     Pick,
     Probe,
     Info,
+    Readme,
 }
 
 /// `AREKA_REACTOR_TRIAL` の読み解いた値。
@@ -113,6 +114,7 @@ fn parse_trial(value: &str) -> Option<TrialSpec> {
         "pick" => TrialScenario::Pick,
         "probe" => TrialScenario::Probe,
         "info" => TrialScenario::Info,
+        "readme" => TrialScenario::Readme,
         _ => return None,
     };
     let (x, y) = point.split_once(',')?;

@@ -2,6 +2,7 @@
 
 use std::time::{Duration, Instant};
 
+use areka_placement::seat::GhostSeatIndex;
 use areka_reactor::{
     Foundation, FoundationState, ItemId, MenuDescription, MenuEntry, MenuItemDescription,
     MenuLabel, Outcome, PartDescription, PendingOutcome, PopupBounds, ScreenPoint,
@@ -9,7 +10,7 @@ use areka_reactor::{
 };
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
-use tracing::info;
+use tracing::{info, warn};
 use wintf::ecs::Input;
 use wintf::ecs::world::TickWaker;
 
@@ -23,6 +24,7 @@ const CYCLE_CLOSE_AFTER: Duration = Duration::from_millis(200);
 const PICK_CLOSE_AFTER: Duration = Duration::from_secs(30);
 const BLOCK_FOR: Duration = Duration::from_millis(700);
 const INFO_SECOND_AFTER: Duration = Duration::from_secs(1);
+const README_TAG: &str = "trial:readme";
 
 /// 筋書きが系に頼む仕事。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,7 +113,8 @@ impl TrialScript {
                 TrialScenario::Cycle
                 | TrialScenario::Pick
                 | TrialScenario::Probe
-                | TrialScenario::Info => {
+                | TrialScenario::Info
+                | TrialScenario::Readme => {
                     let close_at = now + self.close_after();
                     self.phase = Phase::Open { close_at };
                     Step {
@@ -140,28 +143,41 @@ impl TrialScript {
             TrialScenario::Block
             | TrialScenario::Pick
             | TrialScenario::Probe
-            | TrialScenario::Info => 1,
+            | TrialScenario::Info
+            | TrialScenario::Readme => 1,
         }
     }
 
     fn close_after(&self) -> Duration {
         match self.scenario {
             TrialScenario::Pick | TrialScenario::Probe => PICK_CLOSE_AFTER,
-            TrialScenario::Cycle | TrialScenario::Block | TrialScenario::Info => CYCLE_CLOSE_AFTER,
+            TrialScenario::Cycle
+            | TrialScenario::Block
+            | TrialScenario::Info
+            | TrialScenario::Readme => CYCLE_CLOSE_AFTER,
         }
     }
 }
 
-/// 筋書き `info` の進め方（メニューの状態機械とは別）。
+/// 筋書き `info`・`readme` が呼ぶ動作の本体。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Show {
+    VersionInfo,
+    /// 最初の席の説明書。
+    Readme,
+}
+
+/// 筋書き `info`・`readme` の進め方（メニューの状態機械とは別）。
 #[derive(Debug, Default)]
 struct InfoScript {
+    readme: bool,
     shown: u8,
     second_at: Option<Instant>,
 }
 
 impl InfoScript {
-    /// 動作の本体を呼ぶ時なら `true`。
-    fn advance(&mut self, state: &FoundationState, now: Instant) -> bool {
+    /// 今呼ぶ動作の本体（この順に呼ぶ）。
+    fn advance(&mut self, state: &FoundationState, now: Instant) -> &'static [Show] {
         if matches!(
             state,
             FoundationState::Unavailable(_) | FoundationState::Stopped
@@ -175,19 +191,27 @@ impl InfoScript {
                     "[reactor::trial] foundation not usable, version info not shown"
                 );
             }
-            return false;
+            return &[];
         }
         match (self.shown, self.second_at) {
             (0, _) if *state == FoundationState::Usable => {
                 self.shown = 1;
                 self.second_at = Some(now + INFO_SECOND_AFTER);
-                true
+                if self.readme {
+                    &[Show::VersionInfo, Show::Readme]
+                } else {
+                    &[Show::VersionInfo]
+                }
             }
             (1, Some(at)) if now >= at => {
                 self.shown = 2;
-                true
+                if self.readme {
+                    &[Show::Readme]
+                } else {
+                    &[Show::VersionInfo]
+                }
             }
-            _ => false,
+            _ => &[],
         }
     }
 
@@ -214,16 +238,32 @@ fn run_info(world: &mut World) {
         .get_non_send_mut::<ReactorDesk>()
         .map(|mut desk| desk.foundation().state());
     let now = Instant::now();
-    if let Some(state) = state
-        && run.0.advance(&state, now)
-    {
-        crate::menu::info_frame::show_version_info(world);
+    let shows = state.map_or(&[][..], |state| run.0.advance(&state, now));
+    for show in shows {
+        match show {
+            Show::VersionInfo => crate::menu::info_frame::show_version_info(world),
+            Show::Readme => show_first_seat_readme(world),
+        }
     }
     if let Some(at) = run.0.wake_at() {
         TickWaker::new().wake_after(at.saturating_duration_since(now));
     }
     if !run.0.finished() {
         world.insert_non_send(run);
+    }
+}
+
+fn show_first_seat_readme(world: &mut World) {
+    let seat = world
+        .get_resource::<GhostSeatIndex>()
+        .and_then(|index| index.in_boot_order().next());
+    match seat {
+        Some(seat) => crate::menu::readme_window::show_readme(world, seat, README_TAG),
+        None => warn!(
+            event = "reactor_trial_outcome",
+            outcome = "readme_skipped",
+            "[reactor::trial] no ghost seat, readme not shown"
+        ),
     }
 }
 
@@ -239,8 +279,11 @@ pub(crate) fn install(world: &mut World, trial: Option<TrialSpec>) {
     let Some(spec) = trial else {
         return;
     };
-    if spec.scenario == TrialScenario::Info {
-        world.insert_non_send(InfoRun(InfoScript::default()));
+    if matches!(spec.scenario, TrialScenario::Info | TrialScenario::Readme) {
+        world.insert_non_send(InfoRun(InfoScript {
+            readme: spec.scenario == TrialScenario::Readme,
+            ..InfoScript::default()
+        }));
         world
             .resource_mut::<Schedules>()
             .add_systems(Input, run_info.after(ReactorPumped));
