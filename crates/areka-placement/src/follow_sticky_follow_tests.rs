@@ -24,7 +24,14 @@ const DELTA: PointPx = PointPx { x: 50, y: -30 };
 fn free_partner_moves_by_whole_delta() {
     let snapshot = single_monitor_snapshot();
     assert_eq!(
-        partner_target(START, DELTA, Anchor::Free, SIZE, Some(&snapshot)),
+        partner_target(
+            START,
+            DELTA,
+            Anchor::Free,
+            (false, false),
+            SIZE,
+            Some(&snapshot)
+        ),
         PointPx { x: 350, y: 170 }
     );
 }
@@ -53,7 +60,7 @@ fn anchored_partner_ignores_delta_on_anchored_axis() {
     ];
     for (anchor, want) in cases {
         assert_eq!(
-            partner_target(START, DELTA, anchor, SIZE, Some(&snapshot)),
+            partner_target(START, DELTA, anchor, (false, false), SIZE, Some(&snapshot)),
             want,
             "{anchor:?}"
         );
@@ -72,7 +79,7 @@ fn anchored_axis_stays_without_snapshot() {
     ];
     for (anchor, want) in cases {
         assert_eq!(
-            partner_target(START, DELTA, anchor, SIZE, None),
+            partner_target(START, DELTA, anchor, (false, false), SIZE, None),
             want,
             "{anchor:?}"
         );
@@ -88,17 +95,28 @@ fn wintf_moves_only_free_ungrouped_window() {
     assert!(!wintf_moves_window(Anchor::Bottom, true));
 }
 
-/// お座りの相手は、動かせる向きに絞るまでは量を捨てて始めの位置に留まり、wintf に窓を動かさせない。
+/// お座りの相手は動かせる向きの量だけを受け、wintf に窓を動かさせない。
 #[test]
-fn osuwari_partner_stays_at_start() {
+fn osuwari_partner_takes_only_movable_axes() {
     let snapshot = single_monitor_snapshot();
     assert_eq!(
-        partner_target(START, DELTA, Anchor::Osuwari, SIZE, Some(&snapshot)),
+        partner_target(
+            START,
+            DELTA,
+            Anchor::Osuwari,
+            (false, false),
+            SIZE,
+            Some(&snapshot)
+        ),
         START
     );
     assert_eq!(
-        partner_target(START, DELTA, Anchor::Osuwari, SIZE, None),
-        START
+        partner_target(START, DELTA, Anchor::Osuwari, (true, false), SIZE, None),
+        PointPx { x: 350, y: 200 }
+    );
+    assert_eq!(
+        partner_target(START, DELTA, Anchor::Osuwari, (false, true), SIZE, None),
+        PointPx { x: 300, y: 170 }
     );
     assert!(!wintf_moves_window(Anchor::Osuwari, false));
     assert!(!wintf_moves_window(Anchor::Osuwari, true));

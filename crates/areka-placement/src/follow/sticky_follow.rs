@@ -23,20 +23,25 @@ use super::super::seat::{GhostSeatId, seat_ghost_name};
 use super::super::seat_windows::seat_state;
 use super::super::spawn::GhostWindowMarker;
 use super::super::sticky_group_ledger::StickyGroupLedger;
+use super::work_area::frame_containing;
 use super::{
-    Anchor, Anchored, BalloonFollowTrigger, CharWindowMarker, MonitorSnapshot, PlacementRoute,
-    PointPx, SizePx, char_pos_entries, char_pos_to_origin_x, enqueue_window_set_pos,
-    follow_balloon, move_window_to, origin_position, project_anchor, resize_window_to,
+    Anchor, Anchored, BalloonFollowTrigger, CharWindowMarker, MonitorDpiTable, MonitorSnapshot,
+    OsuwariSeat, PlaceCause, PlacementRoute, PointPx, SizePx, char_pos_entries,
+    char_pos_to_origin_x, commit_osuwari_move, enqueue_window_set_pos, follow_balloon,
+    monitor_frames, move_window_to, origin_position, place_anchored, project_anchor,
+    resize_window_to,
 };
 
 /// 相手の新しい位置（純）: 始めの位置＋量を、相手の向きで射影する。
 ///
 /// 吸着した軸の量は捨ててから [`project_anchor`] で辺へ付ける。モニタの写しが無く射影が
-/// 恒等に縮退しても、吸着した軸は始めの位置のまま動かない。
+/// 恒等に縮退しても、吸着した軸は始めの位置のまま動かない。お座りは `osuwari_moves`
+/// （`--xmove`・`--ymove`）の向きの量だけを受ける。
 pub fn partner_target(
     start: PointPx,
     delta: PointPx,
     anchor: Anchor,
+    osuwari_moves: (bool, bool),
     size: SizePx,
     snapshot: Option<&MonitorSnapshot>,
 ) -> PointPx {
@@ -44,8 +49,10 @@ pub fn partner_target(
         Anchor::Top | Anchor::Bottom => (delta.x, 0),
         Anchor::Left | Anchor::Right => (0, delta.y),
         Anchor::Free => (delta.x, delta.y),
-        // shortcut: 量を捨てて始めの位置に留める。動かせる向き（--xmove・--ymove）に絞るときに改める。
-        Anchor::Osuwari => (0, 0),
+        Anchor::Osuwari => (
+            if osuwari_moves.0 { delta.x } else { 0 },
+            if osuwari_moves.1 { delta.y } else { 0 },
+        ),
     };
     let raw = PointPx {
         x: start.x.saturating_add(dx),
@@ -135,6 +142,36 @@ fn size_px(world: &World, window: Entity) -> SizePx {
             h: s.height,
         })
         .unwrap_or(SizePx { w: 0, h: 0 })
+}
+
+fn osuwari_moves(world: &World, window: Entity) -> (bool, bool) {
+    world
+        .get::<OsuwariSeat>(window)
+        .map_or((false, false), |s| (s.spec.xmove, s.spec.ymove))
+}
+
+fn rect_center(at: PointPx, size: SizePx) -> PointPx {
+    PointPx {
+        x: at.x.saturating_add(size.w / 2),
+        y: at.y.saturating_add(size.h / 2),
+    }
+}
+
+/// 付いて動くお座りの親の基準のモニタを選ぶ点。動いた先の中心がどのモニタにも無ければ今の位置の中心
+/// （主モニタへ落ちて飛ばず、今のモニタの端で止まる）。
+fn follow_drag_point(world: &World, window: Entity, target: PointPx, size: SizePx) -> PointPx {
+    let moved = rect_center(target, size);
+    let frames = match (
+        world.get_resource::<MonitorSnapshot>(),
+        world.get_resource::<MonitorDpiTable>(),
+    ) {
+        (Some(snapshot), Some(table)) => monitor_frames(snapshot, table),
+        _ => Vec::new(),
+    };
+    match frame_containing(&frames, moved) {
+        Some(_) => moved,
+        None => position_px(world, window).map_or(moved, |now| rect_center(now, size)),
+    }
 }
 
 fn seat_of(world: &World, window: Entity) -> Option<GhostSeatId> {
@@ -290,9 +327,18 @@ fn move_partners(
             partner.start,
             delta,
             anchor,
+            osuwari_moves(world, partner.window),
             size,
             world.get_resource::<MonitorSnapshot>(),
         );
+        let target = match anchor {
+            Anchor::Osuwari => {
+                let cursor = follow_drag_point(world, partner.window, target, size);
+                let cause = PlaceCause::Drag { cursor };
+                place_anchored(world, partner.window, anchor, target, size, cause).position
+            }
+            Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free => target,
+        };
         if enqueue_window_set_pos(world, partner.window, target.x, target.y, None, None) {
             let pos = Point {
                 x: target.x,
@@ -408,14 +454,29 @@ pub fn follow_sticky_move(world: &mut World, seat: GhostSeatId, target_scope: u3
             );
             continue;
         };
+        let size = size_px(world, window);
         let target = partner_target(
             start,
             delta,
             anchor,
-            size_px(world, window),
+            osuwari_moves(world, window),
+            size,
             world.get_resource::<MonitorSnapshot>(),
         );
+        let (target, commit) = match anchor {
+            Anchor::Osuwari => {
+                let placed =
+                    place_anchored(world, window, anchor, target, size, PlaceCause::Script);
+                (placed.position, placed.commit)
+            }
+            Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free => {
+                (target, None)
+            }
+        };
         if move_window_to(world, window, target.x, target.y) {
+            if let Some(commit) = commit {
+                commit_osuwari_move(world, window, commit);
+            }
             // 連れ動いた相手も台本が置いた窓（起動時の確定が引き戻さない）。
             world.entity_mut(window).insert(ScriptPlaced);
             moved.push(want);
