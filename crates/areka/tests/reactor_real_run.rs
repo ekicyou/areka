@@ -57,6 +57,12 @@ const BLOCK_BEGIN: &str = "event=\"reactor_trial_block_begin\"";
 const BLOCK_END: &str = "event=\"reactor_trial_block_end\"";
 const STOP: &str = "event=\"reactor_stop\"";
 const REQUESTED: &str = "event=\"reactor_close_requested\"";
+const TEXT_OPENED: &str = "event=\"reactor_text_window_opened\"";
+const TEXT_RAISED: &str = "event=\"reactor_text_window_raised\"";
+const TEXT_CLOSED: &str = "event=\"reactor_text_window_closed\"";
+const APP_EXIT: &str = "event=\"app_exit\"";
+/// バージョン情報の窓の題（本体の `version_info::TITLE`）。
+const INFO_TITLE: &str = "areka のバージョン情報";
 /// 在る机の走りで出てはならない記録。
 const FAILURES: [&str; 6] = [
     "event=\"reactor_start_failed\"",
@@ -190,6 +196,11 @@ fn assert_started_present(run: &Run) {
 /// 子が終わるのを待ち、終わり方・終了コード 0・止める上限の内・失敗の記録が無いことを見る。
 fn finish_present(run: &mut Run, tag: &str, by: EndedBy) -> Ended {
     let ended = run.wait_exit();
+    assert_ended_present(run, ended, tag, by)
+}
+
+/// 終わった子の終わり方・終了コード 0・止める上限の内・失敗の記録が無いことを見る。
+fn assert_ended_present(run: &Run, ended: Ended, tag: &str, by: EndedBy) -> Ended {
     let all = run.output();
     assert_exit_zero(&ended, &all, by);
     let stopped: Vec<String> = lines_with(run, STOP)
@@ -385,6 +396,91 @@ fn present_block_opens_and_closes_while_the_main_thread_is_blocked() {
         "block",
         &[begin, opened, closed, end, outcome].map(|i| lines[i].to_owned()),
     );
+}
+
+fn info_windows(pid: u32) -> Vec<HWND> {
+    windows_of(pid)
+        .into_iter()
+        .filter(|w| w.title == INFO_TITLE)
+        .map(|w| w.h)
+        .collect()
+}
+
+#[test]
+fn present_info_opens_raises_and_closes_only_the_window_on_close_request() {
+    if gate_closed() {
+        return;
+    }
+    let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut run = spawn("info", (0, 0), true);
+    assert_started_present(&run);
+
+    let opened = wait_line(&run, TEXT_OPENED, 0);
+    assert!(
+        field_u64(&opened, "open_ms").is_some(),
+        "開くまでの時間の欄が無い: {opened}"
+    );
+    let raised = wait_line(&run, TEXT_RAISED, 0);
+    let pid = run.pid();
+    let infos = info_windows(pid);
+    assert_eq!(
+        infos.len(),
+        1,
+        "前へ出した後も題「{INFO_TITLE}」の窓が 1 つのはず。\n{}",
+        run.output()
+    );
+    let hosts = host_windows(pid);
+    // SAFETY: infos[0] は列挙で得た子の窓のハンドルで、送るだけで中身は読まない。
+    let posted = unsafe { PostMessageW(infos[0], WM_CLOSE as u32, 0, 0) }.as_bool();
+    assert!(posted, "バージョン情報の窓へ WM_CLOSE を送れません");
+
+    let closed = wait_line(&run, TEXT_CLOSED, 0);
+    sleep(Duration::from_millis(500));
+    let all = run.output();
+    assert!(
+        info_windows(pid).is_empty(),
+        "閉鎖要求の後に題「{INFO_TITLE}」の窓が残った。\n{all}"
+    );
+    assert_eq!(hosts.len(), 1, "土台の窓が 1 つのはず。\n{all}");
+    assert_eq!(
+        host_windows(pid),
+        hosts,
+        "窓の閉鎖要求で土台の窓が消えた。\n{all}"
+    );
+    assert!(
+        !all.contains(APP_EXIT) && !all.contains(STOP),
+        "窓の閉鎖要求で areka か土台が終わった。\n{all}"
+    );
+
+    let ended = run.close();
+    assert_ended_present(&run, ended, "info", EndedBy::UserClose);
+    evidence("info", &[opened, raised, closed]);
+}
+
+#[test]
+fn present_info_closes_with_areka_while_the_window_is_open() {
+    if gate_closed() {
+        return;
+    }
+    let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut run = spawn("info", (0, 0), true);
+    assert_started_present(&run);
+
+    let opened = wait_line(&run, TEXT_OPENED, 0);
+    let pid = run.pid();
+    assert_eq!(
+        info_windows(pid).len(),
+        1,
+        "題「{INFO_TITLE}」の窓が 1 つのはず。\n{}",
+        run.output()
+    );
+
+    let ended = run.close();
+    let ended = assert_ended_present(&run, ended, "info-exit", EndedBy::UserClose);
+    let closed = lines_with(&run, TEXT_CLOSED);
+    evidence("info-exit", &[opened]);
+    evidence("info-exit", &closed);
+    eprintln!("[info-exit] ended={ended:?}");
 }
 
 #[test]
