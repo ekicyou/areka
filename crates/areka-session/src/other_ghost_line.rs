@@ -110,3 +110,7 @@ fn handle(world: &mut World, seat: GhostSeatId, cue: OtherGhostCue) {
 #[cfg(test)]
 #[path = "other_ghost_line_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "other_ghost_round_trip_tests.rs"]
+mod round_trip_tests;

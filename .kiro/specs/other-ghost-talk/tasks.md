@@ -185,7 +185,7 @@
   - _Dispatch: standard — 起動の道と系の登録をまたぐ統合の配線_
   - _Requirements: 5.4, 8.2_
 
-- [ ] 7.2 2〜3 体の世界で raiseother・notifyother の往復と失敗のイベントを通しで確かめる
+- [x] 7.2 2〜3 体の世界で raiseother・notifyother の往復と失敗のイベントを通しで確かめる
   - 全部の系を登録した 2 体の世界（席の切り替えの通しの試験と同じ形）で、送り手の線に「送る」を入れ、受け手の偽の kanade に GET のイベント（Reference・送り手の名前）が届き、偽の返信で 204 を返すと、送り手の偽の kanade に `OnRaiseOtherFailure`（`204`・受け手の本体側名）が 1 回届くことを確かめる
   - notifyother で 200・204 なら失敗のイベントが来ず、500 なら `OnNotifyOtherFailure`（`500`）が来ること。3 体の世界で複数の宛先と `__SYSTEM_ALL_GHOST__` が 1 回にまとまること
   - 切り替え（作り直し）で残っていた控えが捨てられ、`other_ghost_pending_dropped` が残ること
