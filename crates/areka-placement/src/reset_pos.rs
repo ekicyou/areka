@@ -24,8 +24,11 @@ use super::chain_finalize::ScriptPlaced;
 use super::chain_realign::note_script_moved;
 use super::config::{PlacementConfig, build_placement_config_layered};
 use super::default_pos::DesktopAreas;
+use super::diag::PlacementRoute;
 use super::follow::MonitorSnapshot;
-use super::follow::{move_window_to, rebase_shift, rejudge_all_balloons};
+use super::follow::{
+    OsuwariSeat, move_window_to, rebase_shift, rejudge_all_balloons, resit_osuwari,
+};
 use super::persist::persist_unremembered_char_positions;
 use super::reseed::BalloonPlacementInputs;
 use super::resolver::{ChainSeed, ScopeInput, ScopePlacement, SizePx, resolve_placement_in};
@@ -94,6 +97,10 @@ pub fn reset_window_positions(world: &mut World, seat: GhostSeatId) -> bool {
         let Some(char_window) = ghost_windows.char_window(p.scope) else {
             continue;
         };
+        if world.get::<OsuwariSeat>(char_window).is_some() {
+            moved |= resit_osuwari(world, char_window, true, PlacementRoute::MoveCue);
+            continue;
+        }
         let from = world.get::<WindowPos>(char_window).and_then(|w| w.position);
         if !move_window_to(world, char_window, p.char_pos.x, p.char_pos.y) {
             continue;
