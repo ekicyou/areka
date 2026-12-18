@@ -36,7 +36,7 @@
   - _Requirements: 4.1, 5.1, 5.2, 5.6, 5.7, 7.2, 7.3, 7.4_
 
 - [ ] 2. areka の側: 窓の文章と「バージョン情報」の分かれ道
-- [ ] 2.1 (P) 窓に出す文章を組む純粋な関数を作る
+- [x] 2.1 (P) 窓に出す文章を組む純粋な関数を作る
   - 題（固定）・リポジトリの URL・CPU の名の写し（x86_64→x64・aarch64→ARM64・ほかはそのまま）・報告の 1 行（`areka {版} ({CPU})`）・上の部分（報告の行・URL・空行・本体のライセンスの全文）・写すボタンの 4 つの文言・本文（根の第三者のライセンスの全文）を組み、文章の窓の記述を返す
   - 版はコンパイル時の crate の版、2 つのライセンスは根のファイルの埋め込みにし、ゴースト・席・OS の状態を引数に取らない
   - 兄弟テストで、写しの表・報告の行・上の部分の並び・OS とランタイムの語を含まないこと・題・本文が根のファイルを読み直した中身と同じで CR を含まないこと・ボタンの文言を固定する
@@ -171,3 +171,6 @@
 - 1.1 の `run_job` の仮の腕は `reactor_text_window_failed`（`step = "unwired"`）を残すだけ。1.4 で置き換える。
 - 窓の区画の項目は `pub(super)` で再公開できない（入れ子の非公開の module から E0364・E0446）。`text.rs` の項目は `pub(in crate::reactor_thread)`、`window/mod.rs` は `pub(super) use` で見せ、番人もこの形を許す。`app.rs` は `window::show_log` のように再公開を通して呼ぶ。
 - 焦点の頼み（`request_focus`）が `Opened` の時点で断られないかは、早い測り（3）で記録の `step = "focus"` を見て確かめる。
+- `cargo test -p areka` は `crates/areka/tests` の実機の試験まで走らせる（机が要る）。タスクの確かめは `cargo test -p areka --bin areka <絞り>` を使う（`--bin areka` 全体は約 20 分）。
+- `cargo clippy -p areka --no-deps --all-targets -- -D warnings` は main で前から赤（テストのコードの lint とほかのクレートの束縛）。触ったファイルに出ないことだけを確かめる。
+- 2.1 の `description()` の一時の `#[allow(dead_code)]`（`shortcut:`）は 2.2 で消す。

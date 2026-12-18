@@ -41,6 +41,7 @@ pub(crate) mod shortcut;
 pub(crate) mod tray_open;
 pub(crate) mod trigger;
 pub(crate) mod update_frame;
+pub(crate) mod version_info;
 pub(crate) mod win32;
 
 use std::cell::Cell;
