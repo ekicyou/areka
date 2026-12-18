@@ -42,7 +42,7 @@ use crate::parts::{PartClocks, TopOrigin};
 use crate::pattern_intern::PatternInterner;
 use crate::resolve::SurfaceResolver;
 use crate::state::{PatternApplyOutcome, ScopeStates, Slot, StageView};
-use crate::table::{AnimationTable, LoopFrame, LoopTrigger};
+use crate::table::{AnimationTable, LoopFrame, LoopTrigger, SlotGates};
 use crate::talk::{TalkFeed, TextRouting};
 use crate::timeline::{
     FrameStatus, LoopRng, LotteryBoundary, elapsed_since, frame_at, seeded_rng, should_fire,
@@ -257,6 +257,17 @@ fn slot_binds<'a>(states: &'a ScopeStates, scope: &ActorKey, slot: Slot) -> &'a 
     match slot {
         Slot::Shell => states.current_binds(scope),
         Slot::Balloon => EMPTY.get_or_init(BindSet::default),
+    }
+}
+
+/// 一番上の再生の門の材料。乗っている名前はシェルの面にだけ当てる。
+fn top_gates<'a>(states: &'a ScopeStates, scope: &ActorKey, slot: Slot) -> SlotGates<'a> {
+    SlotGates {
+        binds: states.current_binds(scope),
+        hover: match slot {
+            Slot::Shell => states.hover_region(scope),
+            Slot::Balloon => None,
+        },
     }
 }
 
@@ -564,7 +575,8 @@ impl LoopRuntime {
             let mut early = CallOutcome::default();
             if let Some(state) = state.filter(|_| has_trigger) {
                 let all = table.animations(*sid);
-                let anims = all.iter().filter(|a| a.has_word());
+                let gates = top_gates(states, scope, *slot);
+                let anims = all.iter().filter(|a| a.has_word() && a.may_start(&gates));
                 (_, early, _) = fire_top_triggers(
                     state,
                     playback,
@@ -604,7 +616,7 @@ impl LoopRuntime {
                 for anim in table.lottery_order(*sid) {
                     // (a) bind ゲート: 着せ替えが要るもの（組み合わせと BindRandom）は、その bindgroup が ON の
                     //     ときのみ判定。OFF なら should_fire を呼ばず乱数を消費しない（CRITICAL）。
-                    if !anim.dressed(states.current_binds(scope)) {
+                    if !anim.may_start(&top_gates(states, scope, *slot)) {
                         continue;
                     }
                     let key = (scope.clone(), *slot);
@@ -717,7 +729,7 @@ impl LoopRuntime {
                     playback,
                     stopped_always,
                     table,
-                    states.current_binds(scope),
+                    &top_gates(states, scope, *slot),
                     scope,
                     *slot,
                     *sid,
@@ -753,7 +765,7 @@ impl LoopRuntime {
                 playback,
                 warned_negative,
                 &key,
-                (table.animations(*sid), states.current_binds(scope)),
+                (table.animations(*sid), &top_gates(states, scope, *slot)),
                 &[],
                 now,
                 history,
@@ -863,6 +875,9 @@ mod film_count_tests;
 #[cfg(test)]
 #[path = "looper_history_tests.rs"]
 mod history_tests;
+#[cfg(test)]
+#[path = "looper_hover_gate_tests.rs"]
+mod hover_gate_tests;
 #[cfg(test)]
 #[path = "looper_import_frame_tests.rs"]
 mod import_frame_tests;

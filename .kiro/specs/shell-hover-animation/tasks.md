@@ -60,7 +60,7 @@
   - _Dispatch: standard, effort high — 見た目の組と着ている組の分け目を読み手ごとに仕分ける_
   - _Requirements: 1.3, 4.2, 4.3, 4.4, 4.5, 4.7, 5.8, 7.3_
 
-- [ ] 3.3 一番上の再生の門を、着せ替えと乗っている名前で見る
+- [x] 3.3 一番上の再生の門を、着せ替えと乗っている名前で見る
   - 今の「着せ替えが成り立つか」の判断を、始めてよいか・続けてよいかの 2 つに分け、スコープの着せ替えと乗っている名前を 1 つの門の材料で渡す
   - hover の animation は名前が完全一致のときだけ始める。ループの形は離れたら続けず、同じ回の発行で絵を消す。1 回の形は続ける判断で名前を見ない
   - 一番上の再生の呼び出し（再生の表の刻み・計算し直し・外れた再生の停止・`always` の起動）を新しい門へ差し替える
@@ -169,3 +169,4 @@
 - 3.1 は門が名前を見るまで hover の animation を閉じるため、`table_combination.rs` の `LoopAnimation::dressed()`・`has_word()` に `hover.is_some()` で偽を返す仮の条件を置き、テスト `hover_animations_stay_closed_without_the_name_gate` で固定した。3.3 で `may_start`／`may_continue` に替えるとき両方の条件とこのテストを外す
 - シェルの表は `AnimationTable::from_shell_world`（`areka-runtime/src/assets.rs`）で作り、名前の照合はそこだけで行う。バルーンと offline_dump は `from_world` のまま
 - 3.2 で `ScopeStates::current_binds` は見た目の組（着ている組 ∪ 乗っている名前の組）、`worn_binds` は着ている組になった。着せ替えを書く所は必ず `worn_binds` を読む。`set_hover` は見た目の組が同じなら名前が替わっても Unchanged を返すので、始め直しと refresh は呼ぶ側が名前の変化で決める。`WornBinds` の外への公開は 3.7
+- 3.3 で門は `SlotGates`（`may_start`／`may_continue`）になり、3.1 の仮の条件は外した。部品と settle は `dressed(binds)`（hover の門を閉じた薄い口）のまま、`parts_trigger.rs` の `&& a.hover.is_none()` も 3.4 までの仮の門。3.4 で両方を外す。待ちの無い hover のループは `hover::STILL` で表に採る

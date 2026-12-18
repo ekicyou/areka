@@ -9,7 +9,7 @@ use super::top_calls::{push_top, put_visible, run_top_calls, start_top_always, t
 use super::{
     LoopRuntime, SerikoLoopConfig, advance_top_anchors, advance_top_plays, arm_slot,
     fire_top_triggers, glyph_wall, note_binds, revealed_at, slot_binds, talk_bounds, talk_window,
-    top_kinds,
+    top_gates, top_kinds,
 };
 use crate::origin::CellClock;
 use crate::output::DisplayCommand;
@@ -120,7 +120,8 @@ impl LoopRuntime {
         // 次の刻みが置く）。
         if let Some(state) = state.filter(|_| has_trigger) {
             let all = table.animations(sid);
-            let anims = all.iter().filter(|a| a.has_word());
+            let gates = top_gates(states, scope, slot);
+            let anims = all.iter().filter(|a| a.has_word() && a.may_start(&gates));
             let (fired, early, called) = fire_top_triggers(
                 state,
                 playback,
@@ -157,7 +158,7 @@ impl LoopRuntime {
                 playback,
                 stopped_always,
                 table,
-                states.current_binds(scope),
+                &top_gates(states, scope, slot),
                 scope,
                 slot,
                 sid,
@@ -184,7 +185,7 @@ impl LoopRuntime {
             table.animations(sid).iter().any(|a| {
                 a.id == id
                     && !matches!(a.trigger, LoopTrigger::Always { .. })
-                    && a.dressed(states.current_binds(scope))
+                    && a.may_continue(&top_gates(states, scope, slot))
             })
         });
         for anim in table
@@ -218,7 +219,7 @@ impl LoopRuntime {
             playback,
             warned_negative,
             &key,
-            (table.animations(sid), states.current_binds(scope)),
+            (table.animations(sid), &top_gates(states, scope, slot)),
             &heads,
             now,
             history,

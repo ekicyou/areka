@@ -432,6 +432,11 @@ impl AnimationTable {
                         lap: LapLength::Fixed(TimeSpan::ZERO),
                         laps: None,
                     },
+                    None if hover.is_some()
+                        && frames.iter().all(|f| f.wait.max() == TimeSpan::ZERO) =>
+                    {
+                        hover::STILL
+                    }
                     None => match always_trigger(surface_id, anim.id, &frames) {
                         Some(t) => t,
                         None => continue,
@@ -663,6 +668,7 @@ impl AnimationTable {
 
 #[path = "table_combination.rs"]
 mod combination;
+pub(crate) use combination::SlotGates;
 
 #[path = "table_hover.rs"]
 mod hover;

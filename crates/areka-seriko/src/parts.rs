@@ -41,7 +41,7 @@ use std::num::NonZeroU32;
 
 use areka_emo_compose::{BindSet, FilmId, PartKey, PatternState};
 use areka_sakura::ActorKey;
-use dola::{TimePoint, TimeSpan};
+use dola::TimePoint;
 
 use crate::calls::CallOutcome;
 use crate::looper::{log_play_end, put_frame};
@@ -224,7 +224,7 @@ fn write_always(
     at: TimePoint,
 ) {
     // 働きのコマは前の描くコマを残す。`None` は欄に置かない。
-    let rest = always_visible(&anim.frames, &Pace::REST, laps, (0, TimeSpan::ZERO));
+    let rest = anim.always_rest(laps);
     match always_visible(&anim.frames, &pace, laps, pace.locate(anim, started_at, at)) {
         now if now == rest => {}
         None => {}

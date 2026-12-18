@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use areka_emo_compose::{BindSet, PatternState};
+use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
@@ -13,7 +13,7 @@ use crate::origin::{CellClock, CellHistory};
 use crate::pace::LapLength;
 use crate::state::Slot;
 use crate::stop_log::{StopCause, log_top_stop};
-use crate::table::{LoopAnimation, LoopTrigger};
+use crate::table::{LoopAnimation, LoopTrigger, SlotGates};
 use crate::timeline::{FrameStatus, current_frame_index, elapsed_since, frame_at, stop_frame};
 
 /// 一番上の再生 1 本（`always` 以外の `play`）の時刻 `at` のコマを欄へ置く。終えていれば
@@ -131,7 +131,7 @@ pub(super) fn advance_top_plays(
     playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
     warned_negative: &mut HashSet<(ActorKey, Slot, u32)>,
     key: &(ActorKey, Slot),
-    (anims, binds): (&[LoopAnimation], &BindSet),
+    (anims, gates): (&[LoopAnimation], &SlotGates<'_>),
     skip: &[u32],
     at: TimePoint,
     history: &mut CellHistory,
@@ -171,8 +171,9 @@ pub(super) fn advance_top_plays(
 
         // 着せ替えから外れた再生は、繰り返しでも呼び出しで始まったものでも止める。状態側の除去（`commit_bind` の
         // `drop_residual_frames`）は再生を触らないので、ここで止めないと下の進行が同じコマを置き直す。
-        let undressed = !anim.dressed(binds)
-            || matches!(anim.trigger, LoopTrigger::BindRandom { .. }) && !binds.contains(anim_id);
+        let undressed = !anim.may_continue(gates)
+            || matches!(anim.trigger, LoopTrigger::BindRandom { .. })
+                && !gates.binds.contains(anim_id);
         if undressed {
             let prior = top_clock(anims, anim_id, Some(&play), new_pattern);
             push_top(history, anim_id, prior, at);

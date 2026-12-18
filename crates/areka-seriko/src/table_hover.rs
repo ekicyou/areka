@@ -4,14 +4,22 @@ use std::collections::BTreeSet;
 
 use areka_emo_compose::EmoWorld;
 use areka_parsers::shell::HoverInterval;
+use dola::TimeSpan;
 
-use super::{AnimationTable, LoopTrigger};
+use super::{AnimationTable, LapLength, LoopTrigger};
 
 /// 1 回の形は単独の `runonce` と同じ引き金。ループの形は単独の `always` と同じく、コマを並べた後で周期から
 /// 作る（`None`）。
 pub(super) fn trigger(h: &HoverInterval) -> Option<LoopTrigger> {
     h.once.then_some(LoopTrigger::Runonce)
 }
+
+/// どのコマの最長の待ちも 0 のループの形（1 枚絵など）の引き金。どの時刻でも最後のコマを出すので周は終わらなくてよい。
+/// 単独の `always` と違って合成が経過 0 の絵を描かないので、乗っている間だけ欄に置くために表へ採る。
+pub(super) const STILL: LoopTrigger = LoopTrigger::Always {
+    lap: LapLength::Fixed(TimeSpan::MAX),
+    laps: None,
+};
 
 /// 全部の面の当たり判定の名前。
 pub(super) fn collision_names(world: &EmoWorld) -> BTreeSet<Box<str>> {

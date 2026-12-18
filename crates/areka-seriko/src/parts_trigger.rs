@@ -80,7 +80,7 @@ pub(super) fn fire_part_triggers<'a>(
     fired: &mut BTreeSet<ClockKey>,
 ) -> (Vec<&'a LoopAnimation>, CallOutcome, Vec<u32>) {
     let (mut due, mut starts) = (Vec::new(), Vec::new());
-    for a in anims.iter().filter(|a| a.has_word()) {
+    for a in anims.iter().filter(|a| a.has_word() && a.hover.is_none()) {
         state.next_starts_into(a, at, talk, binds_on, &mut starts);
         due.extend(starts.iter().map(|&at| (at, a)));
     }

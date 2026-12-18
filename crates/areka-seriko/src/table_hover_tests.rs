@@ -5,6 +5,7 @@ use dola::time::testing::ms;
 use log_capture_kit::{LineFormat, capture_lines};
 
 use super::super::{AnimationTable, LapLength, LoopTrigger};
+use crate::table::SlotGates;
 use crate::test_support::{count, table_and_logs, warns};
 
 const UNKNOWN: &str = "hover_region_unknown";
@@ -60,16 +61,59 @@ fn hover_words_map_to_always_and_runonce_with_the_region() {
     }
 }
 
-/// 名前を見る門ができるまで、hover の animation は着せ替えの門でも引き金の判定でも閉じている。
+/// 待ちが範囲のループの形は、単独の `always` と同じ周の決め方になる（最小の待ちが 0 でも止まった絵にしない）。
 #[test]
-fn hover_animations_stay_closed_without_the_name_gate() {
-    for interval in ["hover,閉じる", "hover+runonce,閉じる"] {
+fn a_ranged_hover_loop_laps_like_a_lone_always() {
+    let lines = |interval: &str| {
+        format!(
+            "surface7\n{{\ncollision0,0,0,10,10,閉じる\n\
+             animation3.interval,{interval}\n\
+             animation3.pattern0,overlay,10,0-500,0,0\n\
+             animation3.pattern1,overlay,11,0-500,0,0\n}}\n"
+        )
+    };
+    let trigger = |interval: &str| {
+        let (table, logs) = shell_table_and_logs(&lines(interval));
+        let [anim] = table.animations(7) else {
+            panic!("{interval} は 1 本採る: {logs:?}");
+        };
+        anim.trigger
+    };
+    assert_eq!(trigger("hover,閉じる"), trigger("always"));
+    assert!(matches!(
+        trigger("hover,閉じる"),
+        LoopTrigger::Always {
+            lap: LapLength::Paced,
+            ..
+        }
+    ));
+}
+
+/// 始める門は名前の完全一致を見る。続ける門はループの形だけが名前を見る。部品と書き出しの門は閉じている。
+#[test]
+fn hover_gates_match_the_name_exactly() {
+    let binds = BindSet::default();
+    let gates = |hover| SlotGates {
+        binds: &binds,
+        hover,
+    };
+    for (interval, once) in [("hover,閉じる", false), ("hover+runonce,閉じる", true)] {
         let (table, _) = shell_table_and_logs(&surface7_with(interval));
         let [anim] = table.animations(7) else {
             panic!("{interval} は 1 本採る");
         };
-        assert!(!anim.dressed(&BindSet::from_ids([3])), "{interval}");
-        assert!(!anim.has_word(), "{interval}");
+        assert!(anim.may_start(&gates(Some("閉じる"))), "{interval}");
+        assert!(anim.may_continue(&gates(Some("閉じる"))), "{interval}");
+        for other in [None, Some("閉じ"), Some("閉じる "), Some("頭")] {
+            assert!(!anim.may_start(&gates(other)), "{interval} {other:?}");
+            assert_eq!(
+                anim.may_continue(&gates(other)),
+                once,
+                "{interval} {other:?}"
+            );
+        }
+        assert_eq!(anim.has_word(), once, "{interval}");
+        assert!(!anim.dressed(&binds), "{interval}");
     }
 }
 

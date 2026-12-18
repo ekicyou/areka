@@ -1,23 +1,62 @@
 //! 再生表の interval の組み合わせ: 動かさない組み合わせの `warn!` と、採った組み合わせの印の問い合わせ。
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
 use areka_emo_compose::{BindSet, EmoWorld};
 use areka_parsers::shell::{CombinationFault, Interval, RefusedCombination};
+use dola::TimeSpan;
 
 use super::{AnimationTable, LoopAnimation, LoopTrigger};
+use crate::pace::Pace;
+use crate::timeline::{AlwaysView, always_visible};
+
+/// 1 つのスコープの門の材料（借りるだけ）。
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SlotGates<'a> {
+    pub(crate) binds: &'a BindSet,
+    pub(crate) hover: Option<&'a str>,
+}
 
 impl LoopAnimation {
     /// `runonce`・`periodic`・`talk` の判定を通るか（先の 1 回を含む）。
     pub(crate) fn has_word(&self) -> bool {
-        // 乗っている名前を門が見るまで、hover の animation は判定を通さない。
-        self.hover.is_none() && (self.once_first || self.trigger.is_word())
+        self.once_first || self.trigger.is_word()
+    }
+
+    /// 始めてよいか: 着せ替えの門と、hover の animation なら名前が一致すること。
+    pub(crate) fn may_start(&self, gates: &SlotGates<'_>) -> bool {
+        self.wears(gates.binds)
+            && (self.hover.as_deref()).is_none_or(|region| gates.hover == Some(region))
+    }
+
+    /// 続けてよいか: 着せ替えの門と、ループの形の hover なら名前が一致すること。1 回の形の hover は
+    /// 名前を見ない（途中で離れても最後まで進む）。
+    pub(crate) fn may_continue(&self, gates: &SlotGates<'_>) -> bool {
+        if self.trigger == LoopTrigger::Runonce {
+            self.wears(gates.binds)
+        } else {
+            self.may_start(gates)
+        }
+    }
+
+    /// 部品と書き出しの門: 乗っている名前が無いものとして見る。
+    pub(crate) fn dressed(&self, binds: &BindSet) -> bool {
+        self.may_start(&SlotGates { binds, hover: None })
+    }
+
+    /// `always` の経過 0 の答え（欄が無くても合成が描く絵）。合成は hover の animation を描かないので、
+    /// hover では描くコマが無い。
+    pub(crate) fn always_rest(&self, laps: Option<NonZeroU32>) -> Option<AlwaysView> {
+        if self.hover.is_some() {
+            return None;
+        }
+        always_visible(&self.frames, &Pace::REST, laps, (0, TimeSpan::ZERO))
     }
 
     /// 着せ替えの条件を満たすか（要らなければ常に真。`BindRandom` は引き金が自分で見るので真）。
-    pub(crate) fn dressed(&self, binds: &BindSet) -> bool {
-        // 乗っている名前を門が見るまで、hover の animation は閉じたまま。
-        self.hover.is_none() && (!self.needs_bind || binds.contains(self.id))
+    fn wears(&self, binds: &BindSet) -> bool {
+        !self.needs_bind || binds.contains(self.id)
     }
 }
 
