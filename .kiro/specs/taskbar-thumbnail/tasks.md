@@ -106,7 +106,7 @@
   - _Dispatch: mechanical — 設計の Testing Strategy が期待の値を与えている_
   - _Requirements: 2.5, 2.6, 2.7, 2.8, 2.9, 3.1, 3.2, 3.3, 4.3, 6.2, 6.3, 6.6, 7.1_
 
-- [ ] 5. 確かめ
+- [x] 5. 確かめ
 - [x] 5.1 束縛と見張りの検査を通す
   - x64 で本体を組み、使っていない束縛の名前の警告が 0 であることを確かめる（`dead_code` の allow や手書きの宣言で逃げない）
   - `cargo run -p tool-bindings -- --check`・束縛の公開の見張り・1 ファイル 1,000 行の番人・`show_alloc_tests` を含め、`wintf`・`areka-emo-present`・`areka` の試験が既存のものを書き換えずに緑
