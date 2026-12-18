@@ -113,7 +113,6 @@ fn hover_gates_match_the_name_exactly() {
             );
         }
         assert_eq!(anim.has_word(), once, "{interval}");
-        assert!(!anim.dressed(&binds), "{interval}");
     }
 }
 

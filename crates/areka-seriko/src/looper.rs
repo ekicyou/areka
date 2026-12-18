@@ -271,6 +271,14 @@ fn top_gates<'a>(states: &'a ScopeStates, scope: &ActorKey, slot: Slot) -> SlotG
     }
 }
 
+/// 部品の門の材料。着せ替えはスロットの種類で決め、乗っている名前は窓（一番上）のものをそのまま当てる。
+fn part_gates<'a>(states: &'a ScopeStates, scope: &ActorKey, slot: Slot) -> SlotGates<'a> {
+    SlotGates {
+        binds: slot_binds(states, scope, slot),
+        ..top_gates(states, scope, slot)
+    }
+}
+
 /// 一番上 `surface_id` が（`always` を持つか, `runonce`・`periodic`・`talk` を持つか）。1 回の走査で
 /// 両方を求める（`is_continuous()` が偽の表では走査せず両方偽）。
 fn top_kinds(table: &AnimationTable, surface_id: u32) -> (bool, bool) {
@@ -793,7 +801,7 @@ impl LoopRuntime {
                     scope,
                     *slot,
                     *sid,
-                    slot_binds(states, scope, *slot),
+                    &part_gates(states, scope, *slot),
                     table,
                     now,
                     crossed,
@@ -878,6 +886,9 @@ mod history_tests;
 #[cfg(test)]
 #[path = "looper_hover_gate_tests.rs"]
 mod hover_gate_tests;
+#[cfg(test)]
+#[path = "looper_hover_part_tests.rs"]
+mod hover_part_tests;
 #[cfg(test)]
 #[path = "looper_import_frame_tests.rs"]
 mod import_frame_tests;

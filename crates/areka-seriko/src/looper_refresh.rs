@@ -8,8 +8,8 @@ use super::bind_clock::renew_dressed;
 use super::top_calls::{push_top, put_visible, run_top_calls, start_top_always, top_clock};
 use super::{
     LoopRuntime, SerikoLoopConfig, advance_top_anchors, advance_top_plays, arm_slot,
-    fire_top_triggers, glyph_wall, note_binds, revealed_at, slot_binds, talk_bounds, talk_window,
-    top_gates, top_kinds,
+    fire_top_triggers, glyph_wall, note_binds, part_gates, revealed_at, slot_binds, talk_bounds,
+    talk_window, top_gates, top_kinds,
 };
 use crate::origin::CellClock;
 use crate::output::DisplayCommand;
@@ -245,7 +245,7 @@ impl LoopRuntime {
                 scope,
                 slot,
                 sid,
-                slot_binds(states, scope, slot),
+                &part_gates(states, scope, slot),
                 table,
                 (at, now),
                 open,

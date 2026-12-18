@@ -16,6 +16,7 @@ use super::{PartAnim, PartClocks};
 use crate::looper::tests::{RngProbe, counting_rng};
 use crate::state::Slot;
 use crate::table::AnimationTable;
+use crate::table::SlotGates;
 use crate::test_support::{part_frames, part_playing, scope, table_of};
 use crate::timeline::LoopRng;
 
@@ -80,7 +81,7 @@ pub(super) fn tick_at(
         scope,
         Slot::Shell,
         top,
-        binds,
+        &SlotGates { binds, hover: None },
         table,
         now,
         crossed,
@@ -672,7 +673,7 @@ pub(super) fn refresh_at(
         &scope(),
         Slot::Shell,
         top,
-        binds,
+        &SlotGates { binds, hover: None },
         table,
         (at, at),
         true,

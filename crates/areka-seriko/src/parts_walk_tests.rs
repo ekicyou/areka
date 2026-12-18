@@ -11,6 +11,7 @@ use super::tests::{calls, cell_of, tick};
 use crate::looper::tests::counting_rng;
 use crate::origin::CellHistory;
 use crate::state::Slot;
+use crate::table::SlotGates;
 use crate::test_support::{part_playing, scope, table_of};
 
 /// 一番上 0 の着せ替え 5 が 100 を描く。100 の `always` は経過 0 で 300、100ms から 1100ms まで 201 を
@@ -32,7 +33,10 @@ fn part_replaced_by_its_parents_frame_draws_no_rng_and_starts_no_always() {
         &scope(),
         Slot::Shell,
         0,
-        &binds,
+        &SlotGates {
+            binds: &binds,
+            hover: None,
+        },
         &table,
         (at_ms(1000), at_ms(1150)),
         true,

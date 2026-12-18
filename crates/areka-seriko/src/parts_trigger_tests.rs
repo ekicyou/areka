@@ -17,6 +17,7 @@ use super::{PartAnim, PartClocks};
 use crate::looper::tests::{RngProbe, counting_rng};
 use crate::state::Slot;
 use crate::table::AnimationTable;
+use crate::table::SlotGates;
 use crate::test_support::{capture_logs, part_frames, part_playing as playing, scope, table_of};
 use crate::timeline::LoopRng;
 use crate::trigger::TalkWindow;
@@ -77,7 +78,10 @@ impl Rig {
             &scope(),
             Slot::Shell,
             top,
-            &no_binds(),
+            &SlotGates {
+                binds: &no_binds(),
+                hover: None,
+            },
             &self.table,
             now,
             true,
@@ -111,7 +115,10 @@ impl Rig {
             &scope(),
             Slot::Shell,
             top,
-            &no_binds(),
+            &SlotGates {
+                binds: &no_binds(),
+                hover: None,
+            },
             &self.table,
             now,
             true,

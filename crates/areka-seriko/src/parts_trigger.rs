@@ -16,7 +16,7 @@ use crate::calls::CallOutcome;
 use crate::origin::CellHistory;
 use crate::pace::Pace;
 use crate::state::Slot;
-use crate::table::LoopAnimation;
+use crate::table::{LoopAnimation, SlotGates};
 use crate::timeline::{FrameStatus, elapsed_since, frame_at};
 use crate::trigger::{Armed, BindsOn, TalkWindow, log_fired};
 
@@ -74,13 +74,13 @@ pub(super) fn fire_part_triggers<'a>(
     (scope, slot, part): (&ActorKey, Slot, PartKey),
     at: TimePoint,
     talk: Option<&TalkWindow<'_>>,
-    binds_on: Option<&BindsOn>,
+    (binds_on, gates): (Option<&BindsOn>, &SlotGates<'_>),
     draws: &mut Draws<'_>,
     history: &mut CellHistory,
     fired: &mut BTreeSet<ClockKey>,
 ) -> (Vec<&'a LoopAnimation>, CallOutcome, Vec<u32>) {
     let (mut due, mut starts) = (Vec::new(), Vec::new());
-    for a in anims.iter().filter(|a| a.has_word() && a.hover.is_none()) {
+    for a in anims.iter().filter(|a| a.has_word() && a.hover_open(gates)) {
         state.next_starts_into(a, at, talk, binds_on, &mut starts);
         due.extend(starts.iter().map(|&at| (at, a)));
     }
@@ -156,7 +156,7 @@ pub(super) fn judge_part<'a>(
     (scope, slot, part): (&ActorKey, Slot, PartKey),
     (origin, at, open): (TimePoint, TimePoint, bool),
     talk: Option<&TalkWindow<'_>>,
-    binds_on: Option<&BindsOn>,
+    (binds_on, gates): (Option<&BindsOn>, &SlotGates<'_>),
     draws: &mut Draws<'_>,
     history: &mut CellHistory,
     fired: &mut BTreeSet<ClockKey>,
@@ -173,7 +173,7 @@ pub(super) fn judge_part<'a>(
         who,
         at,
         talk,
-        binds_on,
+        (binds_on, gates),
         draws,
         history,
         fired,

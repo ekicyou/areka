@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use areka_emo_compose::{BindSet, PartKey, PatternState};
+use areka_emo_compose::{PartKey, PatternState};
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
@@ -10,13 +10,13 @@ use super::part_calls::{Draws, advance_anchors, always_start, run_part_calls};
 use super::part_trigger::{fire_part_triggers, judge_part};
 use super::{
     ClockKey, Container, Gate, Look, OriginInputs, PartAnim, PartClocks, Phase, TopOrigin, close,
-    drop_undressed, drop_unseen_transient, gate, look, rebuild, sort_by_id, unwrite, write,
+    drop_undressed, drop_unseen_transient, gate, kept, look, rebuild, sort_by_id, unwrite, write,
     write_always,
 };
 use crate::calls::CallOutcome;
 use crate::origin::CellHistory;
 use crate::state::Slot;
-use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
+use crate::table::{AnimationTable, LoopAnimation, LoopTrigger, SlotGates};
 use crate::timeline::LoopRng;
 use crate::trigger::TalkWindow;
 
@@ -42,7 +42,7 @@ impl PartClocks {
         scope: &ActorKey,
         slot: Slot,
         surface_id: u32,
-        binds: &BindSet,
+        gates: &SlotGates<'_>,
         table: &AnimationTable,
         (at, now): (TimePoint, TimePoint),
         open: bool,
@@ -61,6 +61,7 @@ impl PartClocks {
             fired,
         } = self;
         fired.clear();
+        let binds = gates.binds;
         let mut draws = Draws { pick, wait };
         let container = clocks
             .entry(scope.clone())
@@ -135,7 +136,7 @@ impl PartClocks {
                     who,
                     (origin, at, open),
                     talk,
-                    top.binds_on,
+                    (top.binds_on, gates),
                     &mut draws,
                     history,
                     fired,
@@ -151,7 +152,7 @@ impl PartClocks {
                 shift = shift.then(outcome);
                 for anim in anims {
                     let head = heads.iter().any(|h| h.id == anim.id) || called.contains(&anim.id);
-                    if anim.dressed(binds) && (head || !matches!(gate(anim, binds), Gate::Off)) {
+                    if anim.may_continue(gates) && (head || kept(anim, gates)) {
                         // 頭のコマをこの評価の絵に載せる（待ちの在る頭は次の刻みが置く）。
                         unwrite(pattern, part, anim.id);
                         put(clocks, pattern, part, anim, now);
@@ -161,7 +162,7 @@ impl PartClocks {
             }
             sort_by_id(anims, order);
             drop_undressed(clocks, anims, (scope, part), at, history, |a| {
-                !a.dressed(binds)
+                !a.may_continue(gates)
             });
             // 置くのは `now` の絵なので、周の錨も `now` まで進めてから読む。
             advance_anchors(clocks, part, anims, now);
@@ -181,7 +182,7 @@ impl PartClocks {
                     who,
                     at,
                     talk,
-                    top.binds_on,
+                    (top.binds_on, gates),
                     &mut draws,
                     history,
                     fired,
@@ -194,7 +195,7 @@ impl PartClocks {
             shift = shift.then(outcome);
             for &i in order.iter() {
                 let anim = &anims[i];
-                if let Gate::Always { laps } = gate(anim, binds)
+                if let Gate::Always { laps } = gate(anim, gates)
                     && !stopped.contains(&(part, anim.id))
                 {
                     always_start(
@@ -217,7 +218,7 @@ impl PartClocks {
             shift = shift.then(outcome);
             for &i in order.iter() {
                 let anim = &anims[i];
-                if !matches!(gate(anim, binds), Gate::Off) {
+                if kept(anim, gates) {
                     put(clocks, pattern, part, anim, now);
                 }
             }

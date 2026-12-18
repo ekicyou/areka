@@ -26,8 +26,12 @@ impl LoopAnimation {
 
     /// 始めてよいか: 着せ替えの門と、hover の animation なら名前が一致すること。
     pub(crate) fn may_start(&self, gates: &SlotGates<'_>) -> bool {
-        self.wears(gates.binds)
-            && (self.hover.as_deref()).is_none_or(|region| gates.hover == Some(region))
+        self.wears(gates.binds) && self.hover_open(gates)
+    }
+
+    /// hover の animation でなければ真、hover の animation なら乗っている名前が一致すること。
+    pub(crate) fn hover_open(&self, gates: &SlotGates<'_>) -> bool {
+        (self.hover.as_deref()).is_none_or(|region| gates.hover == Some(region))
     }
 
     /// 続けてよいか: 着せ替えの門と、ループの形の hover なら名前が一致すること。1 回の形の hover は
@@ -38,11 +42,6 @@ impl LoopAnimation {
         } else {
             self.may_start(gates)
         }
-    }
-
-    /// 部品と書き出しの門: 乗っている名前が無いものとして見る。
-    pub(crate) fn dressed(&self, binds: &BindSet) -> bool {
-        self.may_start(&SlotGates { binds, hover: None })
     }
 
     /// `always` の経過 0 の答え（欄が無くても合成が描く絵）。合成は hover の animation を描かないので、

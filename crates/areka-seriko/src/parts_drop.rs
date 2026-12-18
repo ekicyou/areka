@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use areka_emo_compose::{BindSet, PartKey};
+use areka_emo_compose::PartKey;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
@@ -12,7 +12,7 @@ use super::{ClockKey, Container, Label, PartAnim, PartClocks, push_part};
 use crate::origin::CellHistory;
 use crate::state::Slot;
 use crate::stop_log::{StopCause, log_part_stop, log_part_unshown};
-use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
+use crate::table::{AnimationTable, LoopAnimation, LoopTrigger, SlotGates};
 use crate::trigger::Armed;
 
 /// 着せ替えの番人の答え。
@@ -29,13 +29,13 @@ pub(super) enum Gate {
     Off,
 }
 
-pub(super) fn gate(anim: &LoopAnimation, binds: &BindSet) -> Gate {
-    if !anim.dressed(binds) {
+pub(super) fn gate(anim: &LoopAnimation, gates: &SlotGates<'_>) -> Gate {
+    if !anim.may_start(gates) {
         return Gate::Off;
     }
     match anim.trigger {
         LoopTrigger::Random { k } => Gate::Lottery(k),
-        LoopTrigger::BindRandom { k } if binds.contains(anim.id) => Gate::Lottery(k),
+        LoopTrigger::BindRandom { k } if gates.binds.contains(anim.id) => Gate::Lottery(k),
         LoopTrigger::BindRandom { .. } => Gate::Off,
         LoopTrigger::Always { laps, .. } => Gate::Always { laps },
         LoopTrigger::Runonce
@@ -43,6 +43,12 @@ pub(super) fn gate(anim: &LoopAnimation, binds: &BindSet) -> Gate {
         | LoopTrigger::Talk { .. }
         | LoopTrigger::CallOnly => Gate::Trigger,
     }
+}
+
+/// 絵を置き続けてよいか（1 回の形の hover は名前を見ない。`bind+random` は `binds` に在るときだけ）。
+pub(super) fn kept(anim: &LoopAnimation, gates: &SlotGates<'_>) -> bool {
+    anim.may_continue(gates)
+        && !matches!(anim.trigger, LoopTrigger::BindRandom { .. } if !gates.binds.contains(anim.id))
 }
 
 /// 部品 `part` の animation のうち `undressed` が真のものの時計を時刻 `at` で捨てる（`history` に足し、記録を残す）。
