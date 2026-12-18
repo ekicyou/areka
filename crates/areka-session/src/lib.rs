@@ -114,35 +114,18 @@ pub(crate) mod seat_arrival;
 pub(crate) mod other_ghost_notice;
 
 /// 他のゴーストへ送れなかった理由と失敗のイベントの Reference。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "失敗のイベントを組む呼び手がまだ無い")
-)]
 pub(crate) mod other_ghost_failure;
 
 /// 他のゴーストへの宛先を名前の欄から引く口。
-#[cfg_attr(not(test), expect(dead_code, reason = "宛先を引く呼び手がまだ無い"))]
 pub(crate) mod other_ghost_target;
 
 /// 席ごとの他のゴーストとの線と喋りの知らせの値。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "起動と切り替えの道にまだ組み込んでいない")
-)]
 pub(crate) mod other_ghost_line;
 
 /// 他のゴーストへのイベントの送りと失敗のイベント。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "起動と切り替えの道にまだ組み込んでいない")
-)]
 pub(crate) mod other_ghost_raise;
 
 /// 喋り始め・喋り終わりの知らせ。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "起動と切り替えの道にまだ組み込んでいない")
-)]
 pub(crate) mod other_ghost_talk;
 
 /// 本体だけのモジュールの系の登録と、本体へ向かう口の束。
