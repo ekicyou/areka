@@ -207,3 +207,25 @@ mod ghost_choice {
         assert!(thumbnail_ghost(&world).is_none());
     }
 }
+
+#[test]
+fn hand_over_refuses_bytes_that_do_not_fill_the_picture() {
+    let hwnd = WindowHandle::from_raw(std::ptr::null_mut());
+    for bytes in [&[0u8; 15][..], &[0u8; 17][..]] {
+        let picture = ThumbnailPicture {
+            width: 2,
+            height: 2,
+            bytes,
+        };
+        let err = Win32Thumbnail
+            .hand_over(hwnd, picture)
+            .expect_err("長さの合わない絵は渡さない");
+        assert_eq!(err.stage, HandOverStage::Bitmap);
+    }
+}
+
+#[test]
+fn hand_over_stage_names_for_the_record() {
+    assert_eq!(HandOverStage::Bitmap.as_str(), "bitmap");
+    assert_eq!(HandOverStage::HandOver.as_str(), "hand_over");
+}

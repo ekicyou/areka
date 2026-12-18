@@ -57,7 +57,7 @@
   - _Dispatch: mechanical — 設計が選び方の順と既存の読み口を与えている_
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.9, 3.7, 4.2, 4.4, 7.1_
 
-- [ ] 2.3 縮小図と題名の Win32 の呼び出しを trait にして本物を書く
+- [x] 2.3 縮小図と題名の Win32 の呼び出しを trait にして本物を書く
   - `ThumbnailCalls`（`set_attribute`・`hand_over`・`invalidate`・`set_title`）、`ThumbnailAttribute`、`ThumbnailPicture`、`HandOverStage`・`HandOverError` を足す
   - 本物の `Win32Thumbnail`: `hand_over` は 32 ビット・`BI_RGB`・高さを負にした `CreateDIBSection` → 画素を写す（並べ替えない）→ `DwmSetIconicThumbnail(hwnd, 絵, 0)` → `DeleteObject`。どの段で失敗しても作った絵を捨て、段を `Bitmap`／`HandOver` で返す。`set_attribute` は `DwmSetWindowAttribute` に `TRUE`、`invalidate` は `DwmInvalidateIconicBitmaps`、`set_title` は `SetWindowTextW`
   - `unsafe` の呼び出しには、それぞれ `// SAFETY:` の注釈を付ける
@@ -141,3 +141,4 @@
 - 1.1: 橋の借用中の warn の試験は `wndproc_bridge.rs` の中の既存の `mod tests` に置いた（`make_wndproc` と補助が私的で、同種の WM_CLOSE の試験も同じ所にあり、兄弟ファイルは File Structure Plan の表の外になるため）
 - 1.2→2.3: 生成された `BI_RGB`・`DIB_RGB_COLORS`・`DWMWA_*` は i32 なので呼び出しでは `as u32`、`DeleteObject` へは `HBITMAP as HGDIOBJ`、`SetWindowTextW` は `PCWSTR`
 - 1.3: presenter の書き出しの道に装置を差す口が無いので、縮めて描く試験は既存の snapshot_tests と同じ hardware の装置（`make_world_with_gpu`）で回す
+- 2.3: `E_ACCESSDENIED`・`IDC_CROSS` など bin の組み立てで出る未使用の束縛の警告は main からあるもの（試験でだけ使う名前）。5.1 の「警告 0」はこの spec で足した名前について数える
