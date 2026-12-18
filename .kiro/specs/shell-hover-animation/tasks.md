@@ -116,7 +116,7 @@
   - _Dispatch: mechanical — 設計が純関数の形と表を与えている_
   - _Requirements: 2.6, 5.4, 5.5, 5.6, 5.9_
 
-- [ ] 4.2 見張りに 5 つの場合を配線し、seriko へ送る
+- [x] 4.2 見張りに 5 つの場合を配線し、seriko へ送る
   - カーソルが動いたとき、窓の外へ出たとき、表示層の面の印が替わった（この回に動いていない窓）とき、窓が隠れたとき、窓がまた見えたときに、純関数で名前を決めて seriko の送り口へ同じ刻みの時刻で送る。SHIORI へのマウスの送りの門と間引きを通らない
   - 解き直しは、最後に見た画面座標をその時点の窓の位置で窓の中の座標へ写し、今の当たり判定の解き方をそのまま呼ぶ。窓の外なら名前は無し。窓が隠れていれば名前は無し。解き直しは seriko 向けの控えだけを書く
   - 送り先が無い（ゴーストが据わっていない）ときは控えを書き換えず、記録も出さない
@@ -173,3 +173,4 @@
 - 3.5 の始め直しは `refresh` の中で（名前, 乗った時刻）の控え `HoverSeen` と比べて自分で見つける。3.7 の受け口は `set_hover` → `refresh` の順に呼べば足り、`renew_hovered` を別に呼ばない。部品にも `TopOrigin.hovered` と `PartClocks::forget_hovered` で同じ起点と始め直しが届く
 - 3.7 で乗る・離れるで止めた再生は記録しない。帰属は animation ごとで、`renew_hovered` が離れた名前の貸していた組の番号を返し、`LoopAnimation::stopped_by_script(gates, lent)` が真のときだけ停止の `info!` を出す。送り口は `SerikoSink::send_hover`・`worn_binds(u32) -> Option<BindSet>`（None は着せ替え無し）
 - 4.1 の `plan_anim`・`AnimSighting`・`AnimPlan` は 4.2 で配線するまで dead_code の警告が 3 件出る。4.2 で 0 に戻ること。`plan_hover` は `Away` で状態ごと消すので、4.2 は `Away` の前に `plan_anim(prev.anim_region, Seen(None))` で離れを決めて送る。`screen` は動いたときに `char_watch` が書く
+- 4.2 の `screen` はドラッグ中（`WindowDragging`）と印が外れた次の回だけ書き直す。印が外れた次の回までに `WindowPos` がドラッグの最後の位置になっている前提は 6.4 の実機で見る。送りの観測は `seriko_ready`・`send_anims` の `#[cfg(test)]` の受け皿（`SerikoSink` は外の crate から組めない）
