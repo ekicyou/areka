@@ -212,7 +212,7 @@
   - _Dispatch: mechanical — 設計が文言の中身を決めた台帳の書き換え_
   - _Requirements: 11.3, 12.2, 12.3_
 
-- [ ] 11. 全体の確かめ
+- [x] 11. 全体の確かめ
   - `areka-placement` と `areka-runtime` の crate のテストを全部走らせ、緑になる（`Anchor` を網羅の `match` にした判定の既存のテスト・組の相手を動かさない既存のテスト・移動の幾何の既存のテスト・`areka-runtime` のバルーンの随伴のテスト `frame_balloon_offset_follow_tests.rs` を含む）
   - 2 つの crate の clippy が警告なしで通る
   - 1 ファイル 1,000 行の番人のテストが緑になり、`follow/window_move.rs` が 920 行以下、`frame/drain_resnap.rs` が 910 行以下のままである
