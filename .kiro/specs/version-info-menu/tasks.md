@@ -134,7 +134,7 @@
   - _Dispatch: standard — 今の実機の試験の型に乗るが、窓を探して閉鎖要求を送る手順を組む_
   - _Requirements: 4.1, 5.2, 5.4, 5.7, 7.4, 8.4_
 
-- [ ] 6.2 目で見る確かめと測りの記録を残す
+- [x] 6.2 目で見る確かめと測りの記録を残す
   - メニューから「情報」→「バージョン情報」で開き、1 秒以内に版が読める・ホイール／バー／キーでスクロールできる・選んで Ctrl＋A／Ctrl＋C で写せる・写すボタンで 1 行が写り写せた文言が出る・Esc／Alt＋F4 で窓だけ閉じる・メニューを開いても文章の窓が最前面にならない・タスクバーと Alt＋Tab に出る・ライト／ダークを切り替えた後でも読める色、を確かめる
   - キャラクターの右クリックと通知領域の右クリックの両方で「情報」とその子が同じに出ることを確かめる
   - 完了の状態: 結果を日付つきで `research.md` の測りの記録に書き、外れた項目が無い
@@ -175,3 +175,5 @@
 - `cargo test -p areka` は `crates/areka/tests` の実機の試験まで走らせる（机が要る）。タスクの確かめは `cargo test -p areka --bin areka <絞り>` を使う（`--bin areka` 全体は約 20 分）。
 - `cargo clippy -p areka --no-deps --all-targets -- -D warnings` は main で前から赤（テストのコードの lint とほかのクレートの束縛）。触ったファイルに出ないことだけを確かめる。
 - `info_frame::show_version_info` の一時の `#[allow(dead_code)]`（`shortcut:`）は、最初に呼ぶ 2.3 で消す。
+- メニューで選んだ項目の前面の戻しは、`Closed` の中でなく、主スレッドが動作の後に送る `release_foreground` で行う（`Closed` の中で戻すと、その後に開く窓が前面にならない）。`Foundation::open` の使い手（メニューの `settle`・確かめの走りの `TrialRun::tick`）は、`Selected` を受けたら必ず送る。メニューの項目から開く窓を後で足すときは、`run_job` の腕で控えを戻さずに捨ててから開く（`menu::yield_foreground_to_text_window` と同じ形）。
+- 範囲外（完了の棚卸で起票）: 実機の試験 `present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly` が 12-18 に 2 回続けて 19/20 で赤。起動直後の 1 回目のメニューは、開くまでに 200 ms より長くかかる。筋書き `cycle` は開くを頼んでから 200 ms 後に閉じる（`CYCLE_CLOSE_AFTER`）ので、`Opened` より先に閉じが着いて `reactor_part_opened` が出ない。2 回目以降の 19 回は正常。この spec の差分は開く道に触れていない（レビューで確認）。tasktray-icon の完了時には緑だった。主スレッドへ「開いた」を知らせる口が無いので、閉じの起点を開いた時点へ移すには reactor の API を足す必要がある

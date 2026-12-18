@@ -274,6 +274,9 @@ impl TrialRun {
             let outcome = self.pending.as_mut().and_then(PendingOutcome::take);
             if let Some(outcome) = &outcome {
                 record_outcome(outcome);
+                if releases_foreground(outcome) {
+                    foundation.release_foreground();
+                }
             }
             let now = Instant::now();
             let step = self
@@ -361,6 +364,11 @@ fn description(scenario: TrialScenario) -> PartDescription {
         entries,
         bounds: PopupBounds::WorkArea,
     })
+}
+
+/// 選んで閉じたメニューの前面は、土台が控えたままなので、結果を読んだ後に戻す。
+fn releases_foreground(outcome: &Outcome) -> bool {
+    matches!(outcome, Outcome::Selected(_))
 }
 
 fn record_outcome(outcome: &Outcome) {

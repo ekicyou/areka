@@ -8,7 +8,7 @@ use tracing::{debug, error, info, warn};
 use windows_reactor::{
     Border, Button, Component, ComponentContext, KeyEventInfo, Orientation, RoutedCallback,
     ScrollViewer, StackPanel, TabView, TabViewItem, TextBlock, TextWrapping, VerticalAlignment,
-    View, ViewContext, VirtualKey,
+    View, ViewContext, VirtualKey, WindowVisuals,
 };
 
 use crate::api::{CopyButton, TextWindowDescription};
@@ -59,6 +59,9 @@ fn forget(own: Option<HWND>) {
 }
 
 const PADDING: f64 = 12.0;
+// With the OS default size the notices wrap at about 80 characters and leave a wide blank area.
+const CLIENT_WIDTH: f64 = 720.0;
+const CLIENT_HEIGHT: f64 = 640.0;
 
 fn closes_on(key: VirtualKey) -> bool {
     key == VirtualKey::ESCAPE
@@ -198,23 +201,25 @@ impl Component for TextWindow {
             .is_closable(false)
             .content(
                 ScrollViewer::new().content(
-                    StackPanel::new()
-                        .spacing(PADDING)
-                        .margin(PADDING)
-                        .children((
-                            StackPanel::new()
-                                .orientation(Orientation::Horizontal)
-                                .spacing(PADDING)
-                                .children((
-                                    Button::new()
-                                        .content(input.copy.label.as_str())
-                                        .on_click(context.message(Message::Copy)),
-                                    TextBlock::new()
-                                        .text(copy_status(self.copy, &input.copy))
-                                        .vertical_alignment(VerticalAlignment::Center),
-                                )),
-                            selectable(&input.header),
-                        )),
+                    Border::new().on_preview_key_down(on_key.clone()).content(
+                        StackPanel::new()
+                            .spacing(PADDING)
+                            .margin(PADDING)
+                            .children((
+                                StackPanel::new()
+                                    .orientation(Orientation::Horizontal)
+                                    .spacing(PADDING)
+                                    .children((
+                                        Button::new()
+                                            .content(input.copy.label.as_str())
+                                            .on_click(context.message(Message::Copy)),
+                                        TextBlock::new()
+                                            .text(copy_status(self.copy, &input.copy))
+                                            .vertical_alignment(VerticalAlignment::Center),
+                                    )),
+                                selectable(&input.header),
+                            )),
+                    ),
                 ),
             );
         let body = TabViewItem::new()
@@ -225,6 +230,7 @@ impl Component for TextWindow {
                 ScrollViewer::new().content(
                     Border::new()
                         .is_tab_stop(true)
+                        .on_preview_key_down(on_key.clone())
                         .padding(PADDING)
                         .content(selectable(&input.body)),
                 ),
@@ -245,7 +251,10 @@ impl Component for TextWindow {
                     );
                 }
             });
+        // Esc pressed inside a tab's content did not reach this root on the real machine, so each
+        // content root carries the same handler.
         let root = Border::new().on_preview_key_down(on_key).content(tabs);
+        context.window_visuals(WindowVisuals::new().client_size(CLIENT_WIDTH, CLIENT_HEIGHT));
         context.window_frame(&input.title, root)
     }
 }

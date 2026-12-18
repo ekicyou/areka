@@ -269,6 +269,21 @@ fn each_outcome_is_recorded_once_at_info() {
 }
 
 #[test]
+fn only_a_selection_hands_the_held_foreground_back() {
+    assert!(releases_foreground(&Outcome::Selected(ItemId(1))));
+    for outcome in [
+        Outcome::Dismissed,
+        Outcome::Failed {
+            detail: "x".to_string(),
+        },
+        Outcome::Unavailable(UnavailableReason::RuntimeMissing),
+        Outcome::Stopped,
+    ] {
+        assert!(!releases_foreground(&outcome), "{outcome:?}");
+    }
+}
+
+#[test]
 fn selected_records_the_id_and_unavailable_records_the_reason() {
     let ((), events) = capture(|| record_outcome(&Outcome::Selected(ItemId(1))));
     assert_eq!(events[0].field("id"), Some("1"));

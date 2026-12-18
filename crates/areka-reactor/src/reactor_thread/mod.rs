@@ -509,6 +509,8 @@ fn run_job(job: Job) {
             return;
         }
         Job::ShowTextWindow(window) => {
+            // Before the release that follows a menu action: the activation needs this thread in front.
+            menu::yield_foreground_to_text_window();
             app::show_text_window(window);
             return;
         }

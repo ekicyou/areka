@@ -194,7 +194,8 @@ impl Foundation {
         self.send_if_open(Job::ClearIcons);
     }
 
-    /// アイコンの右クリックで取った前面を、メニューを開かずに戻す。
+    /// アイコンの右クリックで取った前面を、メニューを開かずに戻す。メニューで選んだ項目の動作の後にも呼ぶ。
+    /// 動作が先に `show_text_window` を送っていれば、前面は文章の窓に渡り、何も戻さない。
     pub fn release_foreground(&mut self) {
         self.send_if_open(Job::ReleaseForeground);
     }

@@ -210,6 +210,59 @@ fn a_selected_item_acts_exactly_once() {
 }
 
 #[test]
+fn a_selection_releases_the_foreground_once_after_its_action() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let releases_at_action = Rc::new(Cell::new(None));
+    let seen = Rc::clone(&releases_at_action);
+    let probe = Rc::clone(&fake);
+    let entity = world
+        .spawn(WindowHandle::from_raw(0x1234 as *mut std::ffi::c_void))
+        .id();
+    let flag = Rc::clone(&desk(&mut world).in_flight);
+    let item = MenuItem {
+        label: "readme".to_string(),
+        caption_resource: None,
+        enabled: true,
+        checked: None,
+        body: ItemBody::Action(Rc::new(move |_, _| seen.set(Some(probe.borrow().releases)))),
+    };
+    begin(
+        &mut world,
+        ReadyMenu {
+            request: MenuRequest {
+                scope: 1,
+                seat: GhostSeatId::FIRST,
+                origin: MenuOrigin::Window {
+                    entity,
+                    hwnd: crate::handle_from_raw(0x1234 as *mut std::ffi::c_void),
+                },
+                screen_pos: (1030, 2040),
+            },
+            plan: plan::build(vec![(Frame::Info, item)], &CaptionMap::default()),
+            guard: InFlightGuard::engage(&flag),
+        },
+    );
+
+    fake.borrow_mut().outcome = Some(Outcome::Selected(ItemId(1)));
+    poll_menu_outcome(&mut world);
+
+    assert_eq!(releases_at_action.get(), Some(0), "動作の後に戻す");
+    assert_eq!(fake.borrow().releases, 1);
+}
+
+#[test]
+fn a_dismissed_menu_sends_no_release() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let called = Rc::new(Cell::new(false));
+    begin_open(&mut world, &called);
+
+    fake.borrow_mut().outcome = Some(Outcome::Dismissed);
+    poll_menu_outcome(&mut world);
+
+    assert_eq!(fake.borrow().releases, 0);
+}
+
+#[test]
 fn a_failed_display_is_recorded_then_goes_to_win32_with_the_same_plan_and_point() {
     let (mut world, fake) = fake_world(FoundationState::Usable);
     let called = Rc::new(Cell::new(false));
@@ -309,6 +362,7 @@ fn a_vanished_window_sends_one_close_and_a_later_selection_is_window_gone() {
         "{events:?}"
     );
     assert_eq!(fake.borrow().closes, 1);
+    assert_eq!(fake.borrow().releases, 1);
     assert!(!in_flight(&mut world));
     assert!(!is_held());
 }

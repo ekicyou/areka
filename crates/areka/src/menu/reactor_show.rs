@@ -130,7 +130,7 @@ fn open_part(world: &mut World, at: ScreenPoint, part: PartDescription) -> Optio
     Some(OutcomeSource::Reactor(reactor.foundation().open(at, part)))
 }
 
-/// アイコンの右クリックで取った前面を、メニューを開かずに戻す。
+/// アイコンの右クリックで取った前面を、メニューを開かずに戻す。選んだ項目の動作の後にも呼ぶ。
 pub(crate) fn release_foreground(world: &mut World) {
     #[cfg(test)]
     if let Some(fake) = world.get_non_send::<Rc<RefCell<FakeFoundation>>>() {
@@ -208,6 +208,9 @@ fn settle(world: &mut World, open: OpenMenu, outcome: Outcome) {
         OutcomeStep::Closed(id) => {
             let selected = record_result(&ready.request, &ready.plan, Ok(id));
             act(world, &ready.request, selected);
+            if id.is_some() {
+                release_foreground(world);
+            }
         }
         OutcomeStep::Fallback(reason) => {
             if let Outcome::Failed { detail } = &outcome {

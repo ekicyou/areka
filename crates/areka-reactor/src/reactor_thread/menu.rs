@@ -36,7 +36,7 @@ struct Parts {
     held: ForegroundHold,
 }
 
-/// アイコンの右クリックで前面を取る前に控えた、前面の窓。
+/// アイコンの右クリックで前面を取る前、または選んだ項目の動作の前に控えた、前面の窓。
 #[derive(Debug, Default)]
 struct ForegroundHold(Option<HWND>);
 
@@ -44,6 +44,12 @@ impl ForegroundHold {
     fn hold(&mut self, now: HWND, now_is_reactor_window: bool) {
         if !now_is_reactor_window {
             self.0 = Some(now);
+        }
+    }
+
+    fn keep(&mut self, before: HWND) {
+        if !before.is_null() {
+            self.0 = Some(before);
         }
     }
 
@@ -63,7 +69,7 @@ pub(super) fn hold_foreground(host: HWND) {
     take_foreground(host, None);
 }
 
-/// メニューを開かずに終わったとき、控えた前面の窓へ戻す。控えが無ければ何もしない。
+/// メニューを開かずに終わったとき、または選んだ項目の動作の後に、控えた前面の窓へ戻す。控えが無ければ何もしない。
 pub(super) fn release_foreground() {
     let Some(before) = PARTS.with_borrow_mut(|parts| parts.held.release()) else {
         return;
@@ -73,6 +79,16 @@ pub(super) fn release_foreground() {
         foreground_restored = restored,
         "[menu::release_foreground] held foreground released"
     );
+}
+
+/// 文章の窓を開く・前へ出す頼みの前に、控えた前面を戻さずに捨てる。前面は reactor のスレッドに残り、窓が取る。
+pub(super) fn yield_foreground_to_text_window() {
+    if let Some(before) = PARTS.with_borrow_mut(|parts| parts.held.release()) {
+        debug!(
+            ?before,
+            "[menu::yield_foreground_to_text_window] held foreground left to the text window"
+        );
+    }
 }
 
 /// 出した部品の WinUI3 の物と、記録に要る開く前の様子。
@@ -406,7 +422,12 @@ fn on_closed(ticket: Ticket) {
 }
 
 fn finish(ticket: Ticket, end: PartEnd, before: HWND) {
-    let restored = restore_foreground(before);
+    let restored = if restores_on_close(&end) {
+        restore_foreground(before)
+    } else {
+        PARTS.with_borrow_mut(|parts| parts.held.keep(before));
+        "held_for_action"
+    };
     debug!(
         event = "reactor_part_closed",
         ticket,
@@ -542,6 +563,11 @@ fn thread_popups(host: HWND) -> Vec<(HWND, RECT)> {
         )
     };
     collect.rects
+}
+
+/// 閉じたその場で前面を戻すか。選ばれたときは、動作が文章の窓を開けば前面をその窓へ渡すため、主スレッドが動作の後に戻す。
+fn restores_on_close(end: &PartEnd) -> bool {
+    !matches!(end, PartEnd::Selected(_))
 }
 
 /// 閉じた後に前面を戻すか。戻さないなら理由の語を返す。

@@ -70,3 +70,8 @@ fn the_copy_status_follows_the_copy_result() {
     assert_eq!(copy_status(CopyState::Done, &copy), "写せた");
     assert_eq!(copy_status(CopyState::Failed, &copy), "写せなかった");
 }
+
+#[test]
+fn the_window_opens_at_720_by_640_dip() {
+    assert_eq!((CLIENT_WIDTH, CLIENT_HEIGHT), (720.0, 640.0));
+}
