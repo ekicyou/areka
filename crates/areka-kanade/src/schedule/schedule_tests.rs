@@ -21,7 +21,6 @@ pub(super) fn steady_with_talk(talk_id: TalkId) -> Phase {
             talk_id,
             origin: "steady",
             script: String::new(),
-            spoken: None,
         }),
     }
 }
@@ -359,7 +358,6 @@ fn choice_input_in_non_steady_phases_is_rejected_without_changing_state() {
                 talk_id: TalkId(5),
                 origin: "boot",
                 script: String::new(),
-                spoken: None,
             }),
         },
         Phase::ClosePending { then: None },
@@ -518,7 +516,6 @@ fn choice_waiting_in_non_steady_phase_does_not_establish_ledger() {
                 talk_id: TalkId(5),
                 origin: "boot",
                 script: String::new(),
-                spoken: None,
             }),
         },
         Phase::ClosePending { then: None },

@@ -35,7 +35,6 @@ fn steady_some() -> State {
                 talk_id: TALK,
                 origin: "OnSecondChange",
                 script: String::new(),
-                spoken: None,
             }),
         },
         ..steady_none()

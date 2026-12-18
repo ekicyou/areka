@@ -26,7 +26,6 @@ fn talk() -> Option<ActiveTalk> {
         talk_id: TalkId(3),
         origin: "OnTest",
         script: r"\0こんにちは\e".to_string(),
-        spoken: None,
     })
 }
 

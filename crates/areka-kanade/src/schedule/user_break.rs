@@ -83,6 +83,7 @@ pub(super) fn on_user_break(
     // `steady::fire_choice_timeout_if_due`（中断の有無を見ない）が `OnChoiceTimeout` を
     // SHIORI へ送ってしまう。利用者は選ばずに終わらせると決めたのだから、帳簿はここで役目を終える。
     clear_choice_ledger(&mut state, "user_break");
+    super::talk_spoken::mark_broken(&state, talk_id);
     (state, vec![Action::CancelChoice { talk_id }])
 }
 

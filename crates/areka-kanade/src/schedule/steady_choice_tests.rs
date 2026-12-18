@@ -248,7 +248,6 @@ fn cascade_value_emits_resolve_then_start_in_this_order() {
                     talk_id,
                     origin,
                     ref script,
-                    ..
                 }),
         } => {
             assert_eq!(talk_id, TalkId(6), "slot は新 talk へ差し替わる（Req4.3）");

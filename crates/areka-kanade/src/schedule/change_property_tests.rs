@@ -26,7 +26,6 @@ fn steady_talking() -> State {
                 talk_id: TalkId(4),
                 origin: "OnMouseClick",
                 script: "\\0いまの台詞\\e".to_string(),
-                spoken: None,
             }),
         },
         ..steady()

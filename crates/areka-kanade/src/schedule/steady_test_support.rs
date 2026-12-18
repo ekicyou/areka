@@ -21,7 +21,6 @@ pub(super) fn steady_some(talk_id: TalkId, next_id: u64) -> State {
                 talk_id,
                 origin: "OnSecondChange",
                 script: String::new(),
-                spoken: None,
             }),
         },
         last_now: Some(at_ms(500)),

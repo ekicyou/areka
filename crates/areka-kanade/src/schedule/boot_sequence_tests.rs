@@ -273,7 +273,6 @@ fn close_request_during_boot_records_pending_only() {
                 talk_id: TalkId(1),
                 origin: "boot",
                 script: String::new(),
-                spoken: None,
             }),
         },
     ] {

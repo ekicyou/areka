@@ -12,6 +12,8 @@ use super::super::sstp::SstpAsk;
 use super::super::translate::Translated;
 use super::super::{Action, Input, Phase, State, step};
 use crate::change::ShioriMethod;
+use crate::host_post::PostOptions;
+use crate::msg::CloseReason;
 use crate::msg::{EventId, ShioriOutcome};
 use crate::other_ghost::OtherGhostId;
 use crate::schedule::translate_test_support::{
@@ -68,16 +70,14 @@ fn assert_sealed(start: &StartTalk, heard: Option<(&str, &str)>, owned: bool) {
         heard
     );
     assert_eq!(spoken.kinds.sstp_send_owned, owned);
+    assert!(!spoken.kinds.notranslate);
     assert!(!spoken.was_broken());
 }
 
 fn assert_recorded_on_active(state: &State, start: &StartTalk) {
-    let active = match &state.phase {
-        Phase::Steady { talk: Some(active) } | Phase::BootVersion { talk: Some(active) } => active,
-        _ => panic!("今のトークがあるはず"),
-    };
-    assert_eq!(active.talk_id, start.talk_id);
-    let (recorded, sealed) = (active.spoken.as_ref(), start.meta.spoken.as_ref());
+    let (talk_id, recorded) = state.spoken.as_ref().expect("封の控えがあるはず");
+    assert_eq!(*talk_id, start.talk_id);
+    let (recorded, sealed) = (Some(recorded), start.meta.spoken.as_ref());
     assert!(
         recorded.zip(sealed).is_some_and(|(a, b)| Arc::ptr_eq(a, b)),
         "今のトークの控えは封と同じ中身"
@@ -244,10 +244,8 @@ fn no_content_and_empty_script_start_and_seal_nothing() {
 
 fn assert_unsealed(state: &State, start: &StartTalk) {
     assert!(start.meta.spoken.is_none());
-    match &state.phase {
-        Phase::Steady { talk: Some(active) } => assert!(active.spoken.is_none()),
-        _ => panic!("今のトークがあるはず"),
-    }
+    assert!(matches!(state.phase, Phase::Steady { talk: Some(_) }));
+    assert!(state.spoken.is_none());
 }
 
 #[test]
@@ -272,4 +270,120 @@ fn reply_translated_to_empty_starts_an_unsealed_talk() {
     let start = only_start(&actions);
     assert_eq!(start.script, "");
     assert_unsealed(&state, start);
+}
+
+fn recorded_spoken(state: &State) -> Option<&Arc<areka_talk::SpokenTalk>> {
+    state.spoken.as_ref().map(|(_, spoken)| spoken)
+}
+
+fn user_break(state: State) -> State {
+    let input = Input::UserBreak {
+        scope: 0,
+        talk_id: None,
+    };
+    let (state, actions) = step(state, input, &config());
+    assert!(matches!(actions.as_slice(), [Action::CancelChoice { .. }]));
+    state
+}
+
+fn assert_broken(state: &State, sealed: &Arc<areka_talk::SpokenTalk>) {
+    assert!(sealed.was_broken(), "封をした中身に中断の印が立つ");
+    assert!(recorded_spoken(state).is_some_and(|s| Arc::ptr_eq(s, sealed)));
+    assert!(sealed.kinds_wire(true).split(',').any(|k| k == "break"));
+}
+
+fn assert_notranslate(state: &State, actions: &[Action]) {
+    let start = only_start(actions);
+    assert_eq!(start.script, SCRIPT);
+    let spoken = start.meta.spoken.as_ref().expect("喋った中身が付く");
+    assert_eq!(spoken.kinds_wire(false), "notranslate");
+    assert_recorded_on_active(state, start);
+}
+
+#[test]
+fn reply_skipped_by_the_no_translate_mark_is_sealed_as_notranslate() {
+    let (mut state, _) = step(steady_none(), Input::Tick { now: at_ms(2_000) }, &config());
+    state.completes.no_translate = Some(TalkId(state.next_talk_id));
+    let (state, actions) = step(state, value(SCRIPT, "OnSecondChange"), &config());
+    assert_notranslate(&state, &actions);
+}
+
+#[test]
+fn notranslate_send_is_sealed_as_notranslate_whether_queued_or_not() {
+    for nobreak in [false, true] {
+        let ask = SstpAsk::post(
+            PostOptions {
+                nobreak,
+                notranslate: true,
+                strict: false,
+            },
+            None,
+            "SEND",
+        );
+        let input = Input::SstpSend {
+            script: SCRIPT.to_string(),
+            ask,
+        };
+        let (state, actions) = step(steady_none(), input, &config());
+        assert_notranslate(&state, &actions);
+    }
+}
+
+#[test]
+fn user_break_marks_the_spoken_talk_as_broken() {
+    let (state, _) = step(steady_none(), Input::Tick { now: at_ms(2_000) }, &config());
+    let (state, _) = step(state, value(SCRIPT, "OnSecondChange"), &config());
+    let (state, actions) = translate_to(state, TRANSLATED);
+    let sealed = Arc::clone(only_start(&actions).meta.spoken.as_ref().unwrap());
+    let (state, _) = step(
+        state,
+        Input::UserBreak {
+            scope: 0,
+            talk_id: None,
+        },
+        &config(),
+    );
+    assert!(sealed.was_broken(), "封をした中身に中断の印が立つ");
+    assert!(recorded_spoken(&state).is_some_and(|s| Arc::ptr_eq(s, &sealed)));
+    assert_eq!(sealed.kinds_wire(true), "break");
+    assert_eq!(sealed.kinds_wire(false), "");
+}
+
+#[test]
+fn user_break_of_an_unsealed_talk_marks_nothing() {
+    let (state, _) = step(steady_none(), Input::Tick { now: at_ms(2_000) }, &config());
+    let (state, _) = step(state, value(SCRIPT, "OnSecondChange"), &config());
+    let (state, _) = translate_to(state, "");
+    let (state, actions) = step(
+        state,
+        Input::UserBreak {
+            scope: 0,
+            talk_id: None,
+        },
+        &config(),
+    );
+    assert!(matches!(actions.as_slice(), [Action::CancelChoice { .. }]));
+    assert!(recorded_spoken(&state).is_none());
+}
+
+#[test]
+fn user_break_marks_the_sealed_farewell_talk() {
+    let reason = CloseReason::User { scope: 0 };
+    let (state, _) = step(steady_none(), Input::CloseRequest { reason }, &config());
+    let (state, _) = step(state, value(SCRIPT, "OnClose"), &config());
+    let (state, actions) = translate_to(state, TRANSLATED);
+    assert!(matches!(state.phase, Phase::CloseTalkWait { .. }));
+    let sealed = Arc::clone(only_start(&actions).meta.spoken.as_ref().unwrap());
+    let state = user_break(state);
+    assert_broken(&state, &sealed);
+}
+
+#[test]
+fn user_break_marks_the_sealed_boot_greeting() {
+    let state = boot_until_greeting_deferred(&config());
+    let (state, actions) = translate_to(state, r"\h挨拶\e");
+    assert!(matches!(state.phase, Phase::BootVersion { talk: Some(_) }));
+    let sealed = Arc::clone(only_start(&actions).meta.spoken.as_ref().unwrap());
+    let state = user_break(state);
+    assert_broken(&state, &sealed);
 }

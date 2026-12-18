@@ -162,7 +162,6 @@ pub(in crate::schedule) fn start_talk(
             talk_id,
             origin: label,
             script: script.clone(),
-            spoken: None,
         }),
     };
     let mut start = StartTalk::new(talk_id, script);

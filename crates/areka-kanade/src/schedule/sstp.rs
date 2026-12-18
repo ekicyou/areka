@@ -139,6 +139,9 @@ pub(super) fn on_send(mut state: State, script: String, ask: SstpAsk) -> (State,
     if let Some(ticket) = ask.ticket {
         state.completes.playing = Some((talk_id, ticket));
     }
+    if ask.notranslate {
+        super::talk_spoken::mark_notranslate(&mut start);
+    }
     if script.is_empty() || ask.notranslate {
         return (state, vec![start]);
     }

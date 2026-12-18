@@ -176,7 +176,7 @@ crates/
 - `crates/areka-kanade/src/request_origin.rs` — `of_event`・`base_of` の `OtherGhost` の腕。`SenderName::Ghost(Arc<str>)`・`Copy` を外す・`OriginWire.sender` を `Cow<'static, str>` に。
 - `crates/areka-kanade/src/shiori/real.rs` — `map_error` が `ShioriError::Status` を `ShioriFailure::Status` へ写す・`ShioriBackend` に状態を読む NOTIFY の口を足し、`EventId::OtherGhost` の NOTIFY だけをそこへ送る。
 - `crates/areka-kanade/src/schedule/mod.rs` — `route` の 2 つの腕（`Input::OtherGhostEvent`・空の返事）と、`step` の 2 つの呼び出し（`talk_spoken::stamp_heard` と `talk_spoken::seal`・`other_ghost::stamp_sender`）。
-- `crates/areka-kanade/src/schedule/types.rs` — `Input::OtherGhostEvent`・`ActiveTalk.spoken`。
+- `crates/areka-kanade/src/schedule/types.rs` — `Input::OtherGhostEvent`・`State.spoken`（封をした喋った中身の控え）。
 - `crates/areka-kanade/src/schedule/events.rs` — 許可表に `OnRaiseOtherFailure`・`OnNotifyOtherFailure`、`value_replaces_active_talk` の除外に同じ 2 語（約 6 行・992 行の見込み）。
 - `crates/areka-kanade/src/schedule/steady.rs` — 再生中の置き換えない出どころの台本の腕に、失敗のイベントを待ちの列へ入れる腕を 1 つ（`other_ghost::wait_reply` を呼ぶだけ・約 4 行）。
 - `crates/areka-kanade/src/schedule/translate.rs` — 翻訳しない印で翻訳を飛ばした開始に `kinds.notranslate` を付ける。`read_reply` で `ShioriFailure::Status` を `Shiori` と同じ「元の台本で進む」腕で受ける。
@@ -578,9 +578,9 @@ pub struct OtherGhostId {
 - 元のイベントを `meta.heard` に載せる所（元のイベントが分かる所すべて）:
   1. `step` が `route` の直後に、その入力が答えた GET（`replied.source`）から、まだ `heard` の無い開始へ載せる（`talk_spoken::stamp_heard`）。翻訳へ預ける前なので、預けた開始は `meta` ごと帳簿に残り、翻訳の後に同じ `heard` で出てくる。
   2. 待ちの列から始める開始は `Waiting.source`（`ScriptSource::Event`）から載せる（`wait_queue.rs`）。
-- 種類: `sstp_send_owned` は `meta.sender == TalkSender::Tool("sakurascript")` で決める。`notranslate` は、翻訳しない印で翻訳を飛ばした所（`translate::capture`）がその開始に付ける。
+- 種類: `sstp_send_owned` は `meta.sender == TalkSender::Tool("sakurascript")` で決める。`notranslate` は、翻訳しない印で翻訳を飛ばした所（`translate::capture`・`sstp::on_send`・`wait_queue::start_next`）がその開始に付ける。
 - 封: `step` の出口（`talk_meta::stamp_runner` の隣）で、`Action::StartTalk` のうち `spoken` の無いものに `SpokenTalk::new(Arc::from(start.script.as_str()), meta.heard.take(), meta.kinds)` を載せる。翻訳へ預けた開始はこの時点の出口に居ないので、翻訳の後の step の出口で、翻訳の後の台本で封をされる（Reference4 は翻訳の後の台本）。
-- 中断の印: 封をした `Arc<SpokenTalk>` を、今のトーク（`ActiveTalk.spoken`）にも控える。`user_break::on_user_break` が中断を受けた時（`Action::CancelChoice` を返す前）に `mark_broken` を呼ぶ。
+- 中断の印: 封をした `Arc<SpokenTalk>` を、相に依らず見える 1 か所（`State.spoken`＝トークの番号と `Arc` の組・封のたびに上書き）にも控える。`user_break::on_user_break` が中断を受けた時（`Action::CancelChoice` を返す前）に、番号の合う控えへ `mark_broken` を呼ぶ。終了や切り替えの別れの台詞の最中の中断にも印が付く。
 - `HeardEvent` は `SourceEvent` から 1 回だけ作る（`id` の字面・Reference をバイト値 1 で結んだ列）。
 
 **Implementation Notes**

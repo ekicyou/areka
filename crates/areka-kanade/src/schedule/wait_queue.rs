@@ -86,6 +86,9 @@ pub(super) fn start_next(state: &mut State) -> Option<(Vec<Action>, ScriptSource
             vec![start],
         )
     } else {
+        if !waiting.translate {
+            super::talk_spoken::mark_notranslate(&mut start);
+        }
         vec![start]
     };
     Some((actions, waiting.source))

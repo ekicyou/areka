@@ -191,8 +191,6 @@ pub(crate) struct ActiveTalk {
     /// **kanade が [`StartTalk`] で自ら作った値**の保持であり、新しい情報源ではない
     /// （通知同梱にせず kanade 内で完結させる）。
     pub script: String,
-    /// 出口で封をした喋った中身（中断の印を立てる先）。
-    pub spoken: Option<std::sync::Arc<areka_talk::SpokenTalk>>,
 }
 
 /// 選択待ち〜choice 系 in-flight の帳簿。
@@ -284,6 +282,8 @@ pub(crate) struct State {
     pub completes: CompleteState,
     /// 再生を待つ台本の列。ゴーストごとに新品。
     pub waits: WaitQueue,
+    /// 最後に封をしたトークの喋った中身（中断の印を立てる先。相に依らず引ける）。
+    pub spoken: Option<(TalkId, std::sync::Arc<areka_talk::SpokenTalk>)>,
 }
 
 impl State {
@@ -314,6 +314,7 @@ impl State {
             sstp_notify: None,
             completes: CompleteState::default(),
             waits: WaitQueue::default(),
+            spoken: None,
         }
     }
 
