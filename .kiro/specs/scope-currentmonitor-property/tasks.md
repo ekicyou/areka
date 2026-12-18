@@ -65,7 +65,7 @@
   - _Dispatch: standard — 実の窓の作成と複数のモニターの境目の矩形を組む_
   - _Requirements: 5.1, 5.2, 8.4_
 
-- [ ] 4.2 (P) 網羅台帳の 4 行と `currentmonitor.dpi` の行を改め、報告を作り直し、互換の文書の 8 節に 1 行を足す
+- [x] 4.2 (P) 網羅台帳の 4 行と `currentmonitor.dpi` の行を改め、報告を作り直し、互換の文書の 8 節に 1 行を足す
   - 台帳の 4 行を実装済みにし、`currentmonitor.dpi`・`scope.rect` の行と同じ形（壊れ方・ログ・書き込み・値の源・実装・テスト）で書く。`currentmonitor.dpi` の行の書き込みの記述を、design.md の Integration & Validation Hooks の文と場所に直す（行番号は実装の時点の物）
   - 報告 2 本は台帳から生成器で作り直し、手で直さない。網羅の道具のテストを通す
   - 8 節の表の末尾に、design.md の Integration & Validation Hooks の 1 行を足す
