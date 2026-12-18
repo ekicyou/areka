@@ -247,6 +247,34 @@ impl<'a> Shiori3Client<'a> {
         Ok(())
     }
 
+    /// 片道イベントを送り、応答の状態だけを判定する（他のゴーストへの NOTIFY 用）。
+    ///
+    /// Value は捨てる。`ErrorLevel` の扱いは GET と同じ。応答の `Charset` は交渉の状態へ採らない。
+    /// 読めない応答は警告を 1 行書いて成功として扱う。
+    ///
+    /// # Errors
+    /// transport 失敗は [`Shiori3Client::get`] と同じ。400 番台・500 番台・`ErrorLevel` つきの応答は
+    /// [`RequestError::Shiori`]（`ShioriError::Status`）。
+    pub fn notify_reading_status_with_headers(
+        &mut self,
+        id: &str,
+        references: &[String],
+        status: Option<&str>,
+        headers: &RequestHeaders<'_>,
+    ) -> Result<(), RequestError> {
+        let timeout = self.effective_timeout();
+        let charset = self.negotiator.current();
+        let req = request_of(Method::Notify, id, references, status, *headers, charset);
+        let Some(bytes) = encode_for(self.version, self.negotiator, &req, self.is_resource) else {
+            return Ok(());
+        };
+        let resp = self
+            .window
+            .send_request(MsgTag::Request, &bytes, timeout)
+            .map_err(map_send_error)?;
+        read_notify_status(self.version, self.negotiator, &req, &resp, self.is_resource)
+    }
+
     /// env シーム（`AREKA_SHIORI_REQUEST_TIMEOUT_MS`）から実効 timeout を解決する。
     ///
     /// [`request_timeout_from_env`] の `Option<Duration>` を `send_request` の `Duration` 引数へ写す:
@@ -308,34 +336,86 @@ fn parse_for(
     resp: &[u8],
     is_resource: bool,
 ) -> Result<ParsedResponse, ShioriError> {
+    let parsed =
+        parse_by_version(version, negotiator, req, resp, is_resource).inspect_err(|e| {
+            // v4 の負の状態は helper がすでに記録している。
+            if !matches!(e, ShioriError::Parse) {
+                return;
+            }
+            tracing::error!(
+                target: "areka-shiori-host",
+                event = "shiori_response_unreadable",
+                len = resp.len(),
+                first_line = first_line_of(resp).as_ref(),
+                id = req.id,
+                "SHIORI の応答が読めない"
+            );
+        })?;
+    negotiator.note_response(parsed.charset_header.as_deref(), parsed.decode_had_errors);
+    Ok(parsed)
+}
+
+/// 版の読み手で応答を解析する（記録も採用もしない）。
+fn parse_by_version(
+    version: ShioriVersion,
+    negotiator: &CharsetNegotiator,
+    req: &ShioriRequest<'_>,
+    resp: &[u8],
+    is_resource: bool,
+) -> Result<ParsedResponse, ShioriError> {
     let policy = negotiator.policy();
-    let parsed = match version {
+    match version {
         ShioriVersion::Shiori3 => parse_response(resp, policy),
         ShioriVersion::Shiori2 => {
             shiori2::parse_response(resp, policy, req.method, req.id, is_resource)
         }
         ShioriVersion::Shiori4 => shiori4::parse_response(resp),
     }
-    .inspect_err(|e| {
-        // v4 の負の状態は helper がすでに記録している。
-        if !matches!(e, ShioriError::Parse) {
-            return;
+}
+
+/// 応答の 1 行目（先頭 80 バイトまで）。
+fn first_line_of(resp: &[u8]) -> std::borrow::Cow<'_, str> {
+    let line = resp
+        .split(|&b| b == b'\r' || b == b'\n')
+        .next()
+        .unwrap_or(&[]);
+    String::from_utf8_lossy(&line[..line.len().min(80)])
+}
+
+/// 他のゴーストへの NOTIFY の応答の状態を判定する。
+///
+/// 400 番台・500 番台・`ErrorLevel` つきを状態の番号つきのエラーにし、ほかは成功にする。
+/// 交渉の状態は読むだけで採らない。読めない応答は `other_ghost_notify_unreadable` を
+/// 警告で 1 行書いて `Ok(())` にする。
+fn read_notify_status(
+    version: ShioriVersion,
+    negotiator: &CharsetNegotiator,
+    req: &ShioriRequest<'_>,
+    resp: &[u8],
+    is_resource: bool,
+) -> Result<(), RequestError> {
+    match parse_by_version(version, negotiator, req, resp, is_resource) {
+        Ok(parsed) if (400..600).contains(&parsed.status) || parsed.error_level.is_some() => {
+            Err(RequestError::Shiori(ShioriError::Status {
+                status: parsed.status,
+                error_level: parsed.error_level,
+                error_description: parsed.error_description,
+            }))
         }
-        let line = resp
-            .split(|&b| b == b'\r' || b == b'\n')
-            .next()
-            .unwrap_or(&[]);
-        tracing::error!(
-            target: "areka-shiori-host",
-            event = "shiori_response_unreadable",
-            len = resp.len(),
-            first_line = String::from_utf8_lossy(&line[..line.len().min(80)]).as_ref(),
-            id = req.id,
-            "SHIORI の応答が読めない"
-        );
-    })?;
-    negotiator.note_response(parsed.charset_header.as_deref(), parsed.decode_had_errors);
-    Ok(parsed)
+        Ok(_) => Ok(()),
+        Err(ShioriError::Parse) => {
+            tracing::warn!(
+                target: "areka-shiori-host",
+                event = "other_ghost_notify_unreadable",
+                len = resp.len(),
+                first_line = first_line_of(resp).as_ref(),
+                id = req.id,
+                "他のゴーストへの NOTIFY の応答が読めない"
+            );
+            Ok(())
+        }
+        Err(e) => Err(RequestError::Shiori(e)),
+    }
 }
 
 /// 確かめの往復の**後半**: 送受の結果から版を決める。往復の失敗は決められない（理由は失敗の表示）。

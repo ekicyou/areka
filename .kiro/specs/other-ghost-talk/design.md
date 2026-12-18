@@ -456,9 +456,9 @@ impl SpokenTalk {
 **Contracts**: Service [x]
 
 - 今の `notify_with_headers` は変えない（応答を読まない）。`OnSecondChange`・`OnInitialize`・自分宛ての `\![notify]` ほか、今の NOTIFY の振る舞いと記録は 1 つも変わらない。
-- 新しい口 `notify_reading_status_with_headers` を足す。応答の状態の行と `ErrorLevel` だけを GET と同じ規則で判定し、Value は捨てる。応答の `Charset` を交渉の状態へ採らず、読めない応答で `error! shiori_response_unreadable` を残さない（`warn other_ghost_notify_unreadable` だけを残し、`Ok(())` として扱う）。
+- 新しい口 `notify_reading_status_with_headers` を足す。応答の状態の行と `ErrorLevel` だけを判定し（400 番台・500 番台・`ErrorLevel` つきをエラーにする。`ErrorLevel` の扱いは GET と同じ）、Value は捨てる。応答の `Charset` を交渉の状態へ採らず、読めない応答で `error! shiori_response_unreadable` を残さない（`warn other_ghost_notify_unreadable` だけを残し、`Ok(())` として扱う）。
 - kanade の `ShioriBackend` に同じ口を 1 つ足し、`handle_call` は `EventId::OtherGhost` の NOTIFY だけをこの口へ送る。
-- Postconditions: 200・204・ほかの許容の状態は `Ok(())`。400・500・`ErrorLevel` つきは `Err(Status)`。
+- Postconditions: 200・204・ほかの許容の状態は `Ok(())`。400 番台・500 番台・`ErrorLevel` つきは `Err(Status)`。GET の判定（400・500 だけ）は変えない。
 
 **Implementation Notes**
 

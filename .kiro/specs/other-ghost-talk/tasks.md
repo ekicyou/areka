@@ -13,7 +13,7 @@
   - _Dispatch: mechanical — 型の欄と比較の決まりと語の順を設計が与える_
   - _Requirements: 6.5, 6.6, 6.7, 6.14, 7.1, 7.2_
 
-- [ ] 1.2 (P) SHIORI の口のクレートに、応答の状態を読む NOTIFY の口を足す
+- [x] 1.2 (P) SHIORI の口のクレートに、応答の状態を読む NOTIFY の口を足す
   - 今の NOTIFY の口は変えない（応答を読まない・Charset の交渉の状態を変えない）
   - エラーは今の SHIORI のエラーの「状態の番号つき」の腕をそのまま使う。エラーの腕を足したり名前を変えたりしない（1.3 と独立に進めるため）
   - 新しい口は応答の状態の行と `ErrorLevel` だけを GET と同じ規則で判定し、400 番台・500 番台・`ErrorLevel` つきを状態の番号つきのエラーで返し、200・204 ほかの許容の状態を成功で返す。Value は捨てる。応答の `Charset` を交渉の状態へ採らない。読めない応答は `warn other_ghost_notify_unreadable` だけを残して成功として扱い、`error! shiori_response_unreadable` を残さない
