@@ -278,3 +278,7 @@ pub mod test_support {
         super::sync_monitor_snapshot_with(world, monitors)
     }
 }
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "../frame_work_area_resnap_osuwari_tests.rs"]
+mod resnap_osuwari_tests;
