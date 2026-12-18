@@ -98,7 +98,7 @@ pub use self::read::TextSlotView;
 pub use self::replace::DetachedState;
 pub use self::scale_change::{AppliedScale, ScaleChange};
 use self::target::PresentTarget;
-pub use self::target::{NativeExtent, VisibilityOwnership};
+pub use self::target::{NativeExtent, ShownSurface, VisibilityOwnership};
 // 遷移観測のサーフェス記録の**語彙**。判定側（`areka-runtime` の
 // `transition_judge`）は文字列リテラルを二重定義せずここを参照する。レコード型と純関数は
 // 発行点の内部事情ゆえ再輸出しない（語だけを公開面へ出す）。
@@ -169,6 +169,9 @@ mod scale_change_tests;
 #[cfg(test)]
 #[path = "screen_offscreen_gpu_tests.rs"]
 mod screen_offscreen_gpu_tests;
+#[cfg(test)]
+#[path = "presenter_shown_surface_tests.rs"]
+mod shown_surface_tests;
 #[cfg(test)]
 #[path = "presenter_test_support.rs"]
 pub(crate) mod test_support;
