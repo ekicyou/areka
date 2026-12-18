@@ -50,7 +50,7 @@
   - _Dispatch: mechanical — 設計が関数の形と期待の値を与えている_
   - _Requirements: 2.9, 3.5, 4.1, 4.5, 4.6, 6.6, 7.1_
 
-- [ ] 2.2 縮小図のゴーストの選び方を足す
+- [x] 2.2 縮小図のゴーストの選び方を足す
   - `ThumbnailGhost { seat, name, main_window }` と `thumbnail_ghost(world)` を足す。席は `orderless_target_seat`、名前は席の `GhostSeatNames.name`、本体側の窓は `seat_windows(world, seat)?.char_window(0)`
   - 選んだ席の本体側の窓に `WindowHidden` が付いていれば `None`。席が在り窓が無い（ゴーストの居ない間）ときは `main_window: None` で選ぶ
   - 完了の姿: `thumbnail_tests.rs` への追記で、席 1 つ → その席、席 2 つ → 起きた順の先頭、先頭の席の本体側の窓に `WindowHidden` → `None`、席に窓が無い → `main_window: None`、席が無い → `None` が緑

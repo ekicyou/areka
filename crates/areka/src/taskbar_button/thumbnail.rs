@@ -1,4 +1,36 @@
-//! タスクバーの縮小図の題名と、絵を描くか空にするかの判断。
+//! タスクバーの縮小図の題名と、絵を描くか空にするかの判断、縮小図に出すゴーストの選び方。
+
+use areka_placement::seat::{GhostSeatId, GhostSeatNames};
+use areka_placement::seat_windows::{seat_state, seat_windows};
+use areka_session::ghost_session::ghost_seats::orderless_target_seat;
+use bevy_ecs::prelude::{Entity, World};
+use wintf::ecs::WindowHidden;
+
+/// 縮小図のゴースト（席・名前・本体側の窓）。
+pub(crate) struct ThumbnailGhost {
+    pub seat: GhostSeatId,
+    pub name: String,
+    pub main_window: Option<Entity>,
+}
+
+/// 縮小図のゴーストを選ぶ。席が無い、または選んだ席の本体側の窓が隠れているときは `None`。
+pub(crate) fn thumbnail_ghost(world: &World) -> Option<ThumbnailGhost> {
+    let seat = orderless_target_seat(world)?;
+    let name = seat_state::<GhostSeatNames>(world, seat)?.name.clone();
+    let main_window = seat_windows(world, seat).and_then(|windows| windows.char_window(0));
+    if main_window.is_some_and(|window| {
+        world
+            .get_entity(window)
+            .is_ok_and(|e| e.contains::<WindowHidden>())
+    }) {
+        return None;
+    }
+    Some(ThumbnailGhost {
+        seat,
+        name,
+        main_window,
+    })
+}
 
 /// 判断の材料（World から読んだ事実）。
 pub(crate) struct PictureFacts {

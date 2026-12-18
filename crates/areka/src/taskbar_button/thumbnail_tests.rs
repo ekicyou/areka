@@ -125,3 +125,85 @@ fn reasons_have_distinct_log_names() {
     names.dedup();
     assert_eq!(names.len(), all.len());
 }
+
+mod ghost_choice {
+    use super::*;
+    use areka_placement::follow::OffsetBase;
+    use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
+    use areka_placement::seat::GhostSeatIndex;
+    use areka_placement::source::GhostTitles;
+
+    fn add_seat(world: &mut World, name: &str) -> GhostSeatId {
+        let names = GhostSeatNames {
+            name: name.to_owned(),
+            sakura_name: String::new(),
+        };
+        GhostSeatIndex::allocate(world, names).0
+    }
+
+    fn main_window_of_first_seat(world: &mut World) -> Entity {
+        let placement = ScopePlacement {
+            scope: 0,
+            char_pos: PointPx { x: 0, y: 0 },
+            char_size: SizePx { w: 100, h: 100 },
+            balloon_pos: PointPx { x: 0, y: 0 },
+            balloon_size: SizePx { w: 50, h: 50 },
+            balloon_offset: PointPx { x: 0, y: 0 },
+            balloon_offset_base: OffsetBase::unpinned(PointPx { x: 0, y: 0 }),
+            balloon_limit: true,
+            anchor: Anchor::Bottom,
+            balloon_keyword_base: None,
+        };
+        areka_placement::test_support::spawn_first_seat_windows(
+            world,
+            &[placement],
+            &GhostTitles::from_scope_titles([(0, "s".to_string())]),
+        )
+        .char_window(0)
+        .expect("スコープ 0 のキャラ窓")
+    }
+
+    #[test]
+    fn no_seat_gives_none() {
+        assert!(thumbnail_ghost(&World::new()).is_none());
+    }
+
+    #[test]
+    fn one_seat_is_chosen_without_a_window() {
+        let mut world = World::new();
+        let seat = add_seat(&mut world, "A");
+        let ghost = thumbnail_ghost(&world).expect("席がある");
+        assert_eq!(ghost.seat, seat);
+        assert_eq!(ghost.name, "A");
+        assert_eq!(ghost.main_window, None);
+    }
+
+    #[test]
+    fn two_seats_choose_the_first_to_boot() {
+        let mut world = World::new();
+        let first = add_seat(&mut world, "A");
+        add_seat(&mut world, "B");
+        let ghost = thumbnail_ghost(&world).expect("席がある");
+        assert_eq!(ghost.seat, first);
+        assert_eq!(ghost.name, "A");
+    }
+
+    #[test]
+    fn shown_main_window_is_carried() {
+        let mut world = World::new();
+        add_seat(&mut world, "A");
+        let window = main_window_of_first_seat(&mut world);
+        let ghost = thumbnail_ghost(&world).expect("席がある");
+        assert_eq!(ghost.main_window, Some(window));
+    }
+
+    #[test]
+    fn hidden_main_window_gives_none() {
+        let mut world = World::new();
+        add_seat(&mut world, "A");
+        add_seat(&mut world, "B");
+        let window = main_window_of_first_seat(&mut world);
+        world.entity_mut(window).insert(WindowHidden);
+        assert!(thumbnail_ghost(&world).is_none());
+    }
+}
