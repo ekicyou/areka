@@ -59,7 +59,7 @@ pub(crate) struct ScopeWindowKeys {
 
 /// スコープ → 窓の印の表（可視の欄は持たない）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct ScopeWindowTable(BTreeMap<usize, ScopeWindowKeys>);
+pub(crate) struct ScopeWindowTable(pub(crate) BTreeMap<usize, ScopeWindowKeys>);
 
 impl ScopeWindowTable {
     /// `GhostWindows` の各スコープについて、窓の entity から窓の印を引いて組む（純粋）。

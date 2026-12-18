@@ -41,3 +41,425 @@ fn os_monitor_of_rect_restores_dpi_context() {
     unsafe { SetThreadDpiAwarenessContext(original) };
     assert_eq!(restored, [true, true]);
 }
+
+use std::collections::BTreeMap;
+use std::sync::{Mutex, RwLock};
+
+use areka_sylphya::{PullSource, parse_dotted};
+use log_capture_kit::{LineFormat, capture_lines};
+
+use super::super::ghost_session_scope_rect::{ScopeWindowKeys, ScopeWindowTable, WindowKey};
+
+fn rect(left: i32, top: i32, right: i32, bottom: i32) -> ScreenRect {
+    ScreenRect {
+        left,
+        top,
+        right,
+        bottom,
+    }
+}
+
+/// 主の画面より左で上にずれたモニター（タスクバーなし）。
+const LEFT_MONITOR: MonitorReading = MonitorReading {
+    rect: ScreenRect {
+        left: -2560,
+        top: 195,
+        right: 0,
+        bottom: 1795,
+    },
+    work: ScreenRect {
+        left: -2560,
+        top: 195,
+        right: 0,
+        bottom: 1795,
+    },
+    primary: false,
+    bpp: Some(32),
+};
+
+/// 主の画面（下にタスクバー）。
+const PRIMARY_MONITOR: MonitorReading = MonitorReading {
+    rect: ScreenRect {
+        left: 0,
+        top: 0,
+        right: 2880,
+        bottom: 1800,
+    },
+    work: ScreenRect {
+        left: 0,
+        top: 0,
+        right: 2880,
+        bottom: 1704,
+    },
+    primary: true,
+    bpp: Some(32),
+};
+
+const ON_LEFT: ScreenRect = ScreenRect {
+    left: -782,
+    top: 201,
+    right: -51,
+    bottom: 1227,
+};
+const ON_PRIMARY: ScreenRect = ScreenRect {
+    left: 1483,
+    top: 733,
+    right: 1917,
+    bottom: 1420,
+};
+
+/// 偽の画面の構成: 窓の印 → 矩形と、渡された矩形を記録する「矩形 → モニター」の固定の表。
+#[derive(Default)]
+struct FakeScreens {
+    windows: Mutex<BTreeMap<isize, ScreenRect>>,
+    monitors: Mutex<Vec<(ScreenRect, Option<MonitorReading>)>>,
+    rect_reads: Mutex<Vec<WindowKey>>,
+    passed: Mutex<Vec<ScreenRect>>,
+}
+
+impl FakeScreens {
+    /// 印 1 は左のモニター・印 2 と 3 は主の画面に居る基本の並び。
+    fn base() -> Arc<Self> {
+        let fake = Arc::new(Self::default());
+        fake.put_window(1, ON_LEFT);
+        fake.put_window(2, ON_PRIMARY);
+        fake.put_window(3, ON_PRIMARY);
+        fake.put_monitor(ON_LEFT, Some(LEFT_MONITOR));
+        fake.put_monitor(ON_PRIMARY, Some(PRIMARY_MONITOR));
+        fake
+    }
+
+    fn put_window(&self, key: isize, r: ScreenRect) {
+        self.windows.lock().unwrap().insert(key, r);
+    }
+
+    fn put_monitor(&self, window: ScreenRect, reading: Option<MonitorReading>) {
+        let mut monitors = self.monitors.lock().unwrap();
+        monitors.retain(|(w, _)| *w != window);
+        monitors.push((window, reading));
+    }
+
+    fn read_rect(self: &Arc<Self>) -> WindowRectFn {
+        let fake = self.clone();
+        Arc::new(move |key| {
+            fake.rect_reads.lock().unwrap().push(key);
+            fake.windows.lock().unwrap().get(&key.0).copied()
+        })
+    }
+
+    fn read_monitor(self: &Arc<Self>) -> MonitorOfRectFn {
+        let fake = self.clone();
+        Arc::new(move |r| {
+            fake.passed.lock().unwrap().push(r);
+            let monitors = fake.monitors.lock().unwrap();
+            monitors.iter().find(|(w, _)| *w == r).and_then(|(_, m)| *m)
+        })
+    }
+
+    /// これまでの読みの回数（窓の矩形・モニター）を返して数え直す。
+    fn take_counts(&self) -> (usize, usize) {
+        let rects = std::mem::take(&mut *self.rect_reads.lock().unwrap()).len();
+        let monitors = std::mem::take(&mut *self.passed.lock().unwrap()).len();
+        (rects, monitors)
+    }
+}
+
+fn keys(character: Option<isize>) -> ScopeWindowKeys {
+    ScopeWindowKeys {
+        character: character.map(WindowKey),
+        balloon: Some(WindowKey(99)),
+    }
+}
+
+/// スコープ 0 は左・1 と 2 は主の画面に窓を持つ表。
+fn base_table() -> Arc<RwLock<ScopeWindowTable>> {
+    Arc::new(RwLock::new(ScopeWindowTable(BTreeMap::from([
+        (0, keys(Some(1))),
+        (1, keys(Some(2))),
+        (2, keys(Some(3))),
+    ]))))
+}
+
+const PARTS: [(MonitorPart, &str); 4] = [
+    (MonitorPart::Rect, "rect"),
+    (MonitorPart::Work, "work"),
+    (MonitorPart::Primary, "primary"),
+    (MonitorPart::Bpp, "bpp"),
+];
+
+fn source(
+    part: MonitorPart,
+    table: &Arc<RwLock<ScopeWindowTable>>,
+    fake: &Arc<FakeScreens>,
+) -> ScopeMonitorSource {
+    ScopeMonitorSource::new(part, table.clone(), fake.read_rect(), fake.read_monitor())
+}
+
+fn read(src: &ScopeMonitorSource, sel: &str, leaf: &str) -> Option<String> {
+    src.read(&parse_dotted(&format!("currentghost.scope({sel}).currentmonitor.{leaf}")).unwrap())
+}
+
+/// 4 つの部分をスコープ `sel` で読んだ答え（rect・work・primary・bpp の順）。
+fn read_all(
+    table: &Arc<RwLock<ScopeWindowTable>>,
+    fake: &Arc<FakeScreens>,
+    sel: &str,
+) -> [Option<String>; 4] {
+    PARTS.map(|(part, leaf)| read(&source(part, table, fake), sel, leaf))
+}
+
+fn some(s: &str) -> Option<String> {
+    Some(s.to_string())
+}
+
+#[test]
+fn left_monitor_has_negative_numbers_work_equal_to_rect_and_is_not_primary() {
+    let fake = FakeScreens::base();
+    assert_eq!(
+        read_all(&base_table(), &fake, "0"),
+        [
+            some("-2560,195,0,1795"),
+            some("-2560,195,0,1795"),
+            some("0"),
+            some("32"),
+        ]
+    );
+}
+
+#[test]
+fn primary_monitor_work_is_shorter_at_the_bottom_and_primary_is_one() {
+    let fake = FakeScreens::base();
+    assert_eq!(
+        read_all(&base_table(), &fake, "1"),
+        [
+            some("0,0,2880,1800"),
+            some("0,0,2880,1704"),
+            some("1"),
+            some("32"),
+        ]
+    );
+}
+
+/// どのモニターを選ぶかは OS に任せ、窓の今の矩形が渡って返った値をそのまま答えることだけを見る。
+#[test]
+fn spanning_and_off_screen_window_rect_is_passed_and_the_returned_value_answered() {
+    let fake = FakeScreens::base();
+    let table = base_table();
+    let spanning = rect(-300, 400, 500, 1100);
+    let off_screen = rect(1_000_000, 1_000_000, 1_000_434, 1_000_687);
+    for (window, monitor) in [(spanning, PRIMARY_MONITOR), (off_screen, LEFT_MONITOR)] {
+        fake.put_window(1, window);
+        fake.put_monitor(window, Some(monitor));
+        let expected = [
+            Some(rect_text(monitor.rect)),
+            Some(rect_text(monitor.work)),
+            some(if monitor.primary { "1" } else { "0" }),
+            some("32"),
+        ];
+        fake.take_counts();
+        assert_eq!(read_all(&table, &fake, "0"), expected);
+        assert_eq!(*fake.passed.lock().unwrap(), [window; 4]);
+    }
+}
+
+#[test]
+fn reads_after_move_and_after_relayout_answer_new_values_reading_each_once() {
+    let fake = FakeScreens::base();
+    let table = base_table();
+    let sources = PARTS.map(|(part, leaf)| (source(part, &table, &fake), leaf));
+    let answers = || -> Vec<Option<String>> {
+        sources
+            .iter()
+            .map(|(src, leaf)| {
+                let answer = read(src, "0", leaf);
+                assert_eq!(fake.take_counts(), (1, 1), "{leaf}");
+                answer
+            })
+            .collect()
+    };
+    assert_eq!(answers()[2], some("0"));
+
+    fake.put_window(1, ON_PRIMARY);
+    assert_eq!(
+        answers(),
+        [
+            some("0,0,2880,1800"),
+            some("0,0,2880,1704"),
+            some("1"),
+            some("32"),
+        ]
+    );
+
+    let relaid = MonitorReading {
+        rect: rect(-1920, -1080, 0, 0),
+        work: rect(-1920, -1080, 0, -48),
+        primary: false,
+        bpp: Some(16),
+    };
+    fake.put_monitor(ON_PRIMARY, Some(relaid));
+    assert_eq!(
+        answers(),
+        [
+            some("-1920,-1080,0,0"),
+            some("-1920,-1080,0,-48"),
+            some("0"),
+            some("16"),
+        ]
+    );
+}
+
+#[test]
+fn scopes_zero_to_two_answer_in_the_same_shape() {
+    let fake = FakeScreens::base();
+    let table = base_table();
+    for (sel, monitor) in [
+        ("0", LEFT_MONITOR),
+        ("1", PRIMARY_MONITOR),
+        ("2", PRIMARY_MONITOR),
+        ("00", LEFT_MONITOR),
+    ] {
+        assert_eq!(
+            read_all(&table, &fake, sel)[0],
+            Some(rect_text(monitor.rect)),
+            "{sel}"
+        );
+    }
+}
+
+/// 窓を持たないスコープ・読めない書式は値なしで、偽の OS を呼ばない（起動の途中＝印がまだ無いを含む）。
+#[test]
+fn scope_without_window_or_malformed_selector_has_no_value_and_does_not_ask_the_os() {
+    let fake = FakeScreens::base();
+    let table = Arc::new(RwLock::new(ScopeWindowTable(BTreeMap::from([
+        (0, keys(Some(1))),
+        (1, keys(None)),
+    ]))));
+    let ((), lines) = capture_lines(LineFormat::LevelTargetFields, || {
+        for sel in ["-1", "5", "1", "", "x", "+1", "-"] {
+            assert_eq!(
+                read_all(&table, &fake, sel),
+                [None, None, None, None],
+                "{sel}"
+            );
+        }
+    });
+    assert_eq!(fake.take_counts(), (0, 0));
+    assert!(lines.is_empty(), "{lines:?}");
+    assert_eq!(read_all(&table, &fake, "0")[2], some("0"));
+}
+
+fn count(lines: &[String], level: &str, event: &str) -> usize {
+    lines
+        .iter()
+        .filter(|l| l.starts_with(&format!("level={level} ")) && l.contains(event))
+        .count()
+}
+
+#[test]
+fn destroyed_window_has_no_value_and_logs_debug_only() {
+    let fake = FakeScreens::base();
+    let table = base_table();
+    fake.windows.lock().unwrap().remove(&1);
+    let ((), lines) = capture_lines(LineFormat::LevelTargetFields, || {
+        assert_eq!(read_all(&table, &fake, "0"), [None, None, None, None]);
+    });
+    assert_eq!(fake.take_counts(), (4, 0));
+    assert_eq!(
+        count(&lines, "DEBUG", "scope_monitor_window_gone"),
+        4,
+        "{lines:?}"
+    );
+    assert_eq!(lines.len(), 4, "{lines:?}");
+
+    table.write().unwrap().0.remove(&0);
+    assert_eq!(read_all(&table, &fake, "0"), [None, None, None, None]);
+    assert_eq!(fake.take_counts(), (0, 0));
+}
+
+#[test]
+fn unreadable_monitor_warns_once_per_source_then_debug() {
+    let fake = FakeScreens::base();
+    let table = base_table();
+    fake.put_monitor(ON_LEFT, None);
+    for (part, leaf) in PARTS {
+        let src = source(part, &table, &fake);
+        let ((), lines) = capture_lines(LineFormat::LevelTargetFields, || {
+            for _ in 0..3 {
+                assert_eq!(read(&src, "0", leaf), None);
+            }
+        });
+        assert_eq!(
+            count(&lines, "WARN", "scope_monitor_unreadable"),
+            1,
+            "{lines:?}"
+        );
+        assert_eq!(
+            count(&lines, "DEBUG", "scope_monitor_unreadable"),
+            2,
+            "{lines:?}"
+        );
+        assert_eq!(lines.len(), 3, "{lines:?}");
+
+        let rebuilt = source(part, &table, &fake);
+        let ((), lines) = capture_lines(LineFormat::LevelTargetFields, || {
+            assert_eq!(read(&rebuilt, "0", leaf), None);
+        });
+        assert_eq!(
+            count(&lines, "WARN", "scope_monitor_unreadable"),
+            1,
+            "{lines:?}"
+        );
+    }
+}
+
+#[test]
+fn unreadable_bpp_warns_once_per_source_and_other_parts_answer_silently() {
+    let fake = FakeScreens::base();
+    let table = base_table();
+    fake.put_monitor(
+        ON_LEFT,
+        Some(MonitorReading {
+            bpp: None,
+            ..LEFT_MONITOR
+        }),
+    );
+    let bpp = source(MonitorPart::Bpp, &table, &fake);
+    let ((), lines) = capture_lines(LineFormat::LevelTargetFields, || {
+        for _ in 0..3 {
+            assert_eq!(read(&bpp, "0", "bpp"), None);
+        }
+        let others: Vec<_> = PARTS[..3]
+            .iter()
+            .map(|&(part, leaf)| read(&source(part, &table, &fake), "0", leaf))
+            .collect();
+        assert_eq!(
+            others,
+            [
+                some("-2560,195,0,1795"),
+                some("-2560,195,0,1795"),
+                some("0")
+            ]
+        );
+    });
+    assert_eq!(
+        count(&lines, "WARN", "scope_monitor_bpp_unreadable"),
+        1,
+        "{lines:?}"
+    );
+    assert_eq!(
+        count(&lines, "DEBUG", "scope_monitor_bpp_unreadable"),
+        2,
+        "{lines:?}"
+    );
+    assert_eq!(lines.len(), 3, "{lines:?}");
+
+    let rebuilt = source(MonitorPart::Bpp, &table, &fake);
+    let ((), lines) = capture_lines(LineFormat::LevelTargetFields, || {
+        assert_eq!(read(&rebuilt, "0", "bpp"), None);
+    });
+    assert_eq!(
+        count(&lines, "WARN", "scope_monitor_bpp_unreadable"),
+        1,
+        "{lines:?}"
+    );
+}

@@ -1,8 +1,13 @@
 //! 窓が居るモニターの読み手。
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, RwLock};
 
-use super::ghost_session_scope_rect::ScreenRect;
+use areka_sylphya::{PropPath, PullSource};
+
+use super::ghost_session_scope_rect::{
+    ScopeSelector, ScopeWindowTable, ScreenRect, WindowRectFn, rect_text, scope_selector,
+};
 
 /// 窓が居るモニターの 1 回の読み（矩形・作業領域・主の画面か・色の深さ）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +21,112 @@ pub struct MonitorReading {
 
 /// 窓の矩形からモニターの値を 1 回で読む関数。`None` はモニターを読めない。
 pub(crate) type MonitorOfRectFn = Arc<dyn Fn(ScreenRect) -> Option<MonitorReading> + Send + Sync>;
+
+/// 読み手が答えるモニターの部分。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MonitorPart {
+    Rect,
+    Work,
+    Primary,
+    Bpp,
+}
+
+/// 窓が居るモニターの読み手（部分ごとに 1 つずつ登録する）。
+pub(crate) struct ScopeMonitorSource {
+    part: MonitorPart,
+    table: Arc<RwLock<ScopeWindowTable>>,
+    read_rect: WindowRectFn,
+    read_monitor: MonitorOfRectFn,
+    warned_unreadable: AtomicBool,
+    warned_bpp: AtomicBool,
+}
+
+impl ScopeMonitorSource {
+    pub(crate) fn new(
+        part: MonitorPart,
+        table: Arc<RwLock<ScopeWindowTable>>,
+        read_rect: WindowRectFn,
+        read_monitor: MonitorOfRectFn,
+    ) -> Self {
+        Self {
+            part,
+            table,
+            read_rect,
+            read_monitor,
+            warned_unreadable: AtomicBool::new(false),
+            warned_bpp: AtomicBool::new(false),
+        }
+    }
+}
+
+/// 読み手ごと・失敗の種類ごとに最初の 1 回だけ `true`（以後の同じ失敗は `debug!` に落とす）。
+fn first_time(warned: &AtomicBool) -> bool {
+    !warned.swap(true, Ordering::Relaxed)
+}
+
+impl PullSource for ScopeMonitorSource {
+    fn read(&self, path: &PropPath) -> Option<String> {
+        let ScopeSelector::Index(scope) = scope_selector(path)? else {
+            return None;
+        };
+        // 表の鍵は窓の印を写す間だけ持つ（OS は鍵の外で呼ぶ）。poison でも中身で続ける。
+        let key = {
+            let table = self.table.read().unwrap_or_else(|e| e.into_inner());
+            table.0.get(&scope).and_then(|keys| keys.character)
+        };
+        let Some(window) = (self.read_rect)(key?) else {
+            tracing::debug!(
+                event = "scope_monitor_window_gone",
+                scope,
+                "窓の矩形を OS から読めなかった"
+            );
+            return None;
+        };
+        let Some(monitor) = (self.read_monitor)(window) else {
+            let window = rect_text(window);
+            if first_time(&self.warned_unreadable) {
+                tracing::warn!(
+                    event = "scope_monitor_unreadable",
+                    scope,
+                    window,
+                    "窓が居るモニターを OS から読めなかった"
+                );
+            } else {
+                tracing::debug!(
+                    event = "scope_monitor_unreadable",
+                    scope,
+                    window,
+                    "窓が居るモニターを OS から読めなかった"
+                );
+            }
+            return None;
+        };
+        match self.part {
+            MonitorPart::Rect => Some(rect_text(monitor.rect)),
+            MonitorPart::Work => Some(rect_text(monitor.work)),
+            MonitorPart::Primary => Some(if monitor.primary { "1" } else { "0" }.to_string()),
+            MonitorPart::Bpp => {
+                let bpp = monitor.bpp;
+                if bpp.is_none() {
+                    if first_time(&self.warned_bpp) {
+                        tracing::warn!(
+                            event = "scope_monitor_bpp_unreadable",
+                            scope,
+                            "モニターの色の深さを OS から読めなかった"
+                        );
+                    } else {
+                        tracing::debug!(
+                            event = "scope_monitor_bpp_unreadable",
+                            scope,
+                            "モニターの色の深さを OS から読めなかった"
+                        );
+                    }
+                }
+                bpp.map(|b| b.to_string())
+            }
+        }
+    }
+}
 
 /// 窓の矩形から、その窓が居るモニターの今の値を 1 回で読む（本物・読み手の既定の読み）。
 ///
