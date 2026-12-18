@@ -711,7 +711,7 @@ animation1600.pattern1,overlay,1602,100,0,0
 
 1 回だけ振らせるなら、`animation1600.interval,hover+runonce,頭` と書く。
 
-SSP がこの語・鍵を含むシェルをどう読むかは、測り次第ここに足す。
+SSP 2.9.46 の測り（2026-12-19・emo2 の master シェルを写して行を足したシェル）: SSP は `animationN.interval,hover,名前`・`hover+runonce,名前` の行と `sakura.bindgroupN.hover,名前` の鍵を読み飛ばし、エラーの記録も残さなかった。同じ面のほかの animation の重ねと着せ替えの付け外しは、元のシェルと同じだった。
 
 判定は `crates/areka-parsers/src/shell/interval_hover_tests.rs`・`crates/areka-parsers/src/package/resolve_bind_hover_tests.rs`・`crates/areka-seriko/src/table_hover_tests.rs`・`crates/areka-seriko/src/looper_hover_tests.rs`・`crates/areka-seriko/src/actor_hover_tests.rs` ほかの兄弟のテストが固定する。
 
