@@ -77,7 +77,7 @@
   - _Requirements: 4.7, 6.1, 6.3, 6.4, 6.5, 8.4_
 
 - [ ] 4. メニューの「情報」サブメニュー
-- [ ] 4.1 kanade の照会の許可表に 2 名を足す
+- [x] 4.1 kanade の照会の許可表に 2 名を足す
   - `inforootbutton.caption`・`firststaffbutton.caption` を ukadoc の URL の注釈つきで足し（26 名）、冒頭の注釈の数と内訳、凍結のテストの数と文を直す
   - 完了の状態: `areka-kanade` のテストが緑で、許可表が 26 名
   - _Dispatch: mechanical — 今の表に行を足し数を直すだけ_
