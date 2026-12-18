@@ -4,7 +4,7 @@
 - 触るファイルは設計の「File Structure Plan」の表（Modified Files を含む）に限る。表の外のファイルが要るときは、直さずに報告する。
 - 既存のテストは書き換えない（足すのはよい）。例外はタスク 3 の ⑴ でタスクバー用の窓の大きさを直したときの、窓の大きさを確かめる行だけで、理由を記録に残す。新しい試験は本番ファイルの兄弟ファイルに置き、本番ファイルには `#[path]` つきの接続の宣言だけを書く。1 ファイルは 1,000 行以内。
 
-- [ ] 1. 土台: OS の知らせの口・束縛・presenter の 2 つの口
+- [x] 1. 土台: OS の知らせの口・束縛・presenter の 2 つの口
 - [x] 1.1 (P) wintf に縮小図の要求を受けて関数を呼ぶ部品を足す
   - wintf の束縛の指示書に `WM_DWMSENDICONICTHUMBNAIL` を足し、`cargo run -p tool-bindings -- wintf` で `crates/wintf/src/bindings.rs` を作り直す（手で書かない・全部の `--check` は 5.1 で回す）
   - 窓の部品の並びに `OnIconicThumbnail` を足す（`OnCloseRequest` と同じ型・`SparseSet`・`///` の 1 行つき）
@@ -32,7 +32,7 @@
   - _Dispatch: standard — 設計が形を与えるが、変換の行列の組み込みと描き直しの道を組む_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.6, 3.4, 7.1_
 
-- [ ] 1.4 (P) presenter に、表示の絵が替わった知らせを足して 3 か所から出す
+- [x] 1.4 (P) presenter に、表示の絵が替わった知らせを足して 3 か所から出す
   - 新しい `presenter/picture_changed.rs` に `ShownPictureChanged { window }`（`Event`）と、出す関数を置く。`presenter.rs` に mod 宣言と再公開（`areka_emo_present::presenter::ShownPictureChanged`）を足す
   - 出す所は 3 か所に限る: `apply_show` の表示成立点（`last_show` を書いた直後・コマ送りだけの適用を含む）、`apply_show` の全透明・外形の上限越えの縮退、`hub.rs` の `apply_hide`。失敗の腕では出さない。1 適用に高々 1 件
   - 出し方は同期の `World::trigger` で、表示の道の確保を増やさない
