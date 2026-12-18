@@ -307,7 +307,7 @@ pub fn load_restored_state(ghost_root: &Path) -> Vec<(PersistKey, String)> {
 }
 
 /// entries から指定 key の値を線形探索する（純関数・決定論）。
-fn entry_value<'a>(entries: &'a [(PersistKey, String)], target: PersistKey) -> Option<&'a str> {
+fn entry_value(entries: &[(PersistKey, String)], target: PersistKey) -> Option<&str> {
     entries
         .iter()
         .find(|(k, _)| *k == target)
