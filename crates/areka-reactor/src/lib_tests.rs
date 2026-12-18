@@ -32,6 +32,8 @@ fn api_types_are_send_and_owned() {
     assert_owned::<TraySource>();
     assert_owned::<Notice>();
     assert_owned::<HiddenWindow>();
+    assert_owned::<TextWindowDescription>();
+    assert_owned::<CopyButton>();
 }
 
 #[test]

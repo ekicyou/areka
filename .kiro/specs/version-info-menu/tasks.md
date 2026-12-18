@@ -1,7 +1,7 @@
 # Implementation Plan
 
 - [ ] 1. 土台: 文章の窓を開く道と窓の骨組み（areka-reactor）
-- [ ] 1.1 文章の窓を開く公開の口と線を足す
+- [x] 1.1 文章の窓を開く公開の口と線を足す
   - 文章の窓の記述（題・上の部分・写すボタン・本文）と写すボタン（文言・写す文字列・写せた文言・写せなかった文言）の 2 つの型を公開の口に足し、crate の根から見せる
   - 線に「文章の窓を開く」仕事を足し、土台の口が `send_if_open` の道（アイコンの設定と同じ）で載せる。`run_job` には記録だけの仮の腕を必ず足し（全ての `Job` を並べる `match` のため）、1.4 が窓の宣言の口を呼ぶ腕に置き換える
   - 兄弟のテストで、「起動中」に呼ぶと溜まって「使える」の後に送られること、「使えない」「止まった」では線に載らないこと、新しい型が `Send + 'static` で所有の型であることを固定する
@@ -165,3 +165,7 @@
   - _Depends: 1.2, 2.3_
   - _Dispatch: mechanical — 足す中身を設計が挙げる_
   - _Requirements: 7.2, 8.4_
+
+## Implementation Notes
+- `cargo clippy -p <crate> --all-targets` は `--no-deps` なしだと、前からある `crates/wintf-winmsg-executor/src/bindings.rs` の dead_code（`WM_CREATE`・`WM_DESTROY`）で落ちる。この spec の範囲外で、完了の棚卸で扱う。
+- 1.1 の `run_job` の仮の腕は `reactor_text_window_failed`（`step = "unwired"`）を残すだけ。1.4 で置き換える。

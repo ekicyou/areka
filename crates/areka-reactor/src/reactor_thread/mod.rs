@@ -507,6 +507,15 @@ fn run_job(job: Job) {
             menu::release_foreground();
             return;
         }
+        Job::ShowTextWindow(window) => {
+            warn!(
+                event = "reactor_text_window_failed",
+                step = "unwired",
+                title = %window.title,
+                "[run_job] the text window is not declared yet"
+            );
+            return;
+        }
         Job::Open { .. } | Job::Close { .. } | Job::Stop => {
             STAGE.with_borrow(|stage| run_part_job(job, stage.as_ref()));
             return;
