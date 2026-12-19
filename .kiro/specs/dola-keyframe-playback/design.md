@@ -20,7 +20,7 @@
 - 重ね方（`add`・`replace`）の計算、当てていないときの値を決めること、当て具合で値を混ぜること（`element-keyframe-motion` ほか）。
 - 合成の名前・単位・割合の書き方の読み、surfaces.txt と台本の読み取り（`keyframe-definition`・`keyframe-script-control`）。
 - 一時停止と再開・往復・逆再生、記録を書くこと、areka のクレートを変えること。
-- 1 回の途中で、つながない値や `steps()` の次の切り替わりの時刻を答えること（下の「次に変わる時刻」）。
+- 1 回の途中で、数の値の `steps()` の次の段の時刻を答えること（下の「次に変わる時刻」。つながない値だけの並びは次の点の時刻を答える）。
 
 ## Boundary Commitments
 
@@ -498,7 +498,7 @@ pub enum NextChange {
 ```
 
 - `KeyframeSample`・`SampleValue` の `PartialEq` は手で書く: 数は `f64` の `==`、`Discrete` は `Rc::ptr_eq`、`Unapplied` どうしは等しい。
-- `IterationCount::Finite` の数が `i32::MAX` を越えるときは `i32::MAX` 回として入れる（仮定。OPEN QUESTION 3）。
+- `IterationCount::Finite` の数が `i32::MAX` を越えるときは `i32::MAX` 回として入れる。21 億回は見た目では無限と変わらないので、拒む理由を足さない。
 
 #### EvaluatedValueArm（`runtime/types.rs` の変更）
 
@@ -524,7 +524,7 @@ pub enum RuntimeError {
 ```
 
 - `PartialEq for EvaluatedValue` に `(Self::Keyframe(a), Self::Keyframe(b)) => a == b` を書く。書き忘れると購読の差分が毎回その変数を「変わった」と出す。
-- キーフレームの再生は、数の変数でも `Float` を返さず、いつも `Keyframe` を返す。文書が `Integer` と定めた変数でも丸めない（仮定。OPEN QUESTION 6）。
+- キーフレームの再生は、数の変数でも `Float` を返さず、いつも `Keyframe` を返す。文書が `Integer` と定めた変数でも丸めない（丸めるかは使い手が決める）。
 
 ### dola 値の求め方
 
@@ -686,7 +686,8 @@ impl DolaRuntime {
     pub fn stop_keyframe(&mut self, variable: &str);
 
     /// 時刻 at の値を持ったまま、当て具合を length と形（None は ease）で 0 へ下げてから当てていないにする。
-    pub fn fade_keyframe(&mut self, variable: &str, at: TimePoint, length: TimeSpan, easing: Option<EasingFunction>);
+    /// tag は戻しに付ける印（戻しを始めた側の印。印で飛ばす頼みで終わりの姿へ飛ばせる）。
+    pub fn fade_keyframe(&mut self, variable: &str, at: TimePoint, length: TimeSpan, easing: Option<EasingFunction>, tag: u64);
 
     /// 最後に刻んだ時刻の後で、次に値か状態が変わる時刻。
     pub fn next_change(&self) -> NextChange;
@@ -717,13 +718,13 @@ impl DolaRuntime {
 **`fade_keyframe`**（10.6, 10.7）
 - 元の値: キーフレームの項目があればその時刻の `evaluate_started_entry(at)`、無ければ持つ値が `Keyframe` ならそれ。どちらも無ければ何もしない。
 - 元の値が `Unapplied` か `length == 0` なら `stop_keyframe` と同じ（10.7）。
-- それ以外は `plan_conflicts(&[variable], at)` で元の再生を `Cut` し、`begin_instance("", 1 回・間なし・長さ length, at, length, Some(印), plan)` → `KeyframeBody { duration: length, shape: Fade { value, from_weight, easing: easing か ease } }` を入れる。印は元の再生の印、持つ値から戻すときは 0（仮定。OPEN QUESTION 7）。戻している間はほかの再生と同じく次の頼み・`stop_keyframe`・印で飛ばす頼みで終わる。
+- それ以外は `plan_conflicts(&[variable], at)` で元の再生を `Cut` し、`begin_instance("", 1 回・間なし・長さ length, at, length, Some(印), plan)` → `KeyframeBody { duration: length, shape: Fade { value, from_weight, easing: easing か ease } }` を入れる。印は呼び手が渡した `tag`（戻しを始めた台本の印。文法 6 章の「読み手が台本を先へ進めたら、その台本が始めた終わりのある変化を終わりの姿へ飛ばす」に合う）。戻している間はほかの再生と同じく次の頼み・`stop_keyframe`・印で飛ばす頼みで終わる。
 
 **`next_change`**（11.1–11.4, 11.7）
 - `last_tick` が無く、インスタンスが 1 つでもあれば `EveryFrame`。インスタンスが無ければ `Never`。
 - インスタンスごとに: キーフレームでない（`keyframe_group_ids` に無い）か、一時停止中なら `EveryFrame`（今の `has_instances` と同じ条件。11.6）。キーフレームなら `phase(instance, body.duration, last_tick)` が Active なら `EveryFrame`、Delay・Gap なら `At(loop_start + pause_accumulated)`（11.2, 11.7）。`finish_deadline` があれば `At` の候補に入れる。
 - 1 つでも `EveryFrame` なら `EveryFrame`、それ以外は `At` の最小、何も無ければ `Never`（11.4）。
-- 1 回の途中は、つながない値と `steps()` の形でも `EveryFrame` と答える（11.3。仮定。OPEN QUESTION 2）。
+- 1 回の途中で、点の並びがつながない値（と `default` の点）だけなら、区間の途中で値も当て具合も変わらないので、次の点の時刻（`loop_start + pause_accumulated + 次の点の割合までの時間`）を `At` で答える。数の値の 1 回の途中は、`steps()` の形でも `EveryFrame`（11.3）。
 
 **Implementation Notes**
 - テストは兄弟の 3 ファイル（`facade_keyframe_tests.rs`・`facade_keyframe_stop_tests.rs`・`facade_keyframe_wake_tests.rs`）を `#[path]` で置く。
@@ -738,7 +739,7 @@ impl DolaRuntime {
 
 - `conclude_tagged`: 絞り込みを `inst.direct_tag == Some(tag) && inst.loop_count != -1` にする。直接の変化の `loop_count` はいつも 1 なので、直接の変化の振る舞いは変わらない（13.2）。返す数は終えた数（無限の再生を含まない）。
 - `number`: `Keyframe(Applied { value: Scalar(v), weight })` で `weight == 1.0` のときだけ `Some(v)`。それ以外の `Keyframe`（当て具合が 1 でない・束・つながない値・`Unapplied`）は `None` で、`start_direct` は今の `NoStartValue` で拒む（10.9）。拒むのは見積もりを当てる前なので、キーフレームの再生は続く。
-- `stop_variable` は変えない。キーフレームの再生に使うと、直接の変化と同じく時刻 `at` の値と当て具合を持ったまま終える（仮定。OPEN QUESTION 1）。
+- `stop_variable`: 止める項目がキーフレームの項目のときだけ、終えた後の持つ値に `Keyframe(Unapplied)` を書く分岐を足す（その時刻の値を持ち続ける止め方は作らない）。直接の変化と文書の変化の分岐は変えない（13.2）。同じウェーブの `window-timed-directives` が変数の名前で `stop_variable` を呼んでも、キーフレームの値が当たったまま残らない。
 
 #### DolaRuntimeCore（`runtime/facade.rs` の変更）
 
@@ -782,7 +783,7 @@ impl DolaAnimator {
     /// キーフレームの再生を止めて当てていないにする。次の画面更新を予約する。
     pub fn stop_keyframe(&mut self, variable: &str);
     /// 当て具合を下げて戻す。次の画面更新を予約する。
-    pub fn fade_keyframe(&mut self, variable: &str, at: dola::TimePoint, length: dola::TimeSpan, easing: Option<dola::EasingFunction>);
+    pub fn fade_keyframe(&mut self, variable: &str, at: dola::TimePoint, length: dola::TimeSpan, easing: Option<dola::EasingFunction>, tag: u64);
 }
 ```
 
@@ -872,6 +873,7 @@ match animator.runtime().next_change() {
 - 始め直し: 同じ変数へ 2 つ目の頼みで頭から、別の変数の再生は続く（10.1, 10.2）。
 - 印で飛ばす: 有限は終わった後の状態へ、無限は続き、返す数に入らない（10.3, 10.4）。今の直接の変化の `conclude_tagged` の結果が変わらない（13.2）。
 - すぐ戻す止め方: 途中・間の間・`forwards` で終わった後に `Unapplied`。直接の変化が動かす変数には何もしない（10.5）。
+- 今の `stop_variable` をキーフレームの再生に使うと `Unapplied` になり、直接の変化に使ったときの結果は今と同じ（13.2）。
 - 戻す止め方: その時刻の値と当て具合から長さと形（省けば `ease`）で 0 へ、長さの後に `Unapplied`。当てていない時と長さ 0 ならすぐ（10.6, 10.7）。
 - 直接の変化への引き継ぎ: 当て具合 1 の途中から出発点を省いた直接の変化が始まる。`default` の区間の途中では `NoStartValue` で拒み、キーフレームが続く（10.8, 10.9）。
 - 文書の変化とのぶつかり: Never の文書の変化で拒み、Trim の文書の変化がキーフレームを切る（10.10）。
@@ -879,6 +881,7 @@ match animator.runtime().next_change() {
 ### Integration Tests（`facade_keyframe_wake_tests.rs`）
 
 - 遅れの間・間の間で `At(待ちの終わり)` を正確に、途中と戻している間は `EveryFrame`、終わった後は `Never`（11.1–11.4, 11.7）。複数の再生で最も早い時刻。
+- つながない値だけの並びの 1 回の途中で、次の点の時刻を `At` で答える。数の値の `steps()` の途中は `EveryFrame`。
 - 直接の変化と文書の再生が生きている間は `EveryFrame`（11.6）。
 - 違う種の 2 つの `with_seed` で範囲の間の長さが違う（12.4）。種を与えない `new()` は `rand::make_rng` で作ることをコードで確かめ、乱数の値を比べるテストは置かない（12.6。結果が実行ごとに変わるテストを作らない）。
 
@@ -896,18 +899,16 @@ match animator.runtime().next_change() {
 - 待つだけの再生は `next_change` が `At` を返すので、まばたき（1 回 150 ms・間 2〜6 秒）の間はフレームを起こさない。
 - 負の遅れや時刻の飛びで多くの回を一度に進める重さは、今の `process_loops` の注と同じ（無限は 100 ms の下限で回数に上限がある）。
 
-## 設計の議論へ回す仮定（OPEN QUESTIONS）
+## 設計の議論で決めたこと
 
-この設計は、要件と research.md で決まらなかった次の点を仮定で埋めている。どれも答えで変わるのは数行から 1 つの分岐で、型の骨組みは変わらない。
-
-1. **今の `stop_variable` をキーフレームの再生に使ったとき**: 仮定は「今のまま」。時刻 `at` の値と当て具合を持ったまま終える（直接の変化と同じ）。要件の議論で「その時刻の値を持ち続ける止め方は作らない」と決めたので、キーフレームの再生ではすぐ戻す止め方と同じにする案もある（`stop_variable` に分岐が 1 つ増える）。README では、キーフレームには `stop_keyframe`・`fade_keyframe` を使うと書く。
-2. **1 回の途中の次に変わる時刻**: 仮定は、つながない値と `steps()` の形でも「毎フレーム」。つながない値は次の点の時刻を正確に答えられるので、絵を数秒おきに替える動きでフレームを起こさない案もある（`next_change` の分岐が 1 つ増える）。
-3. **`i32::MAX` を越える回数**: 仮定は `i32::MAX` 回として入れる（今の `loop_count` が `i32`）。拒む理由を 1 つ足す案もある。
-4. **刻んでいない回の終わりを越えた時刻を渡されたとき**（直接の変化の出発点・`fade_keyframe` の `at`）: 仮定は、その回が終わった直後の状態（最後の回なら終わった後、それ以外は間の間）として扱う。間の長さはまだ選んでいないので、間を越えた先の回の値は求めない。刻みの値はいつも正確。
-5. **当て具合 0 の扱い**: 仮定は、0 になった当て具合を「当てていない」にそろえる（用語の「当て具合が 0 の状態」に合わせる）。`steps()` の形で `default` の点から始まる区間は、段が上がるまで「当てていない」になる。
-6. **文書が `Integer` と定めた変数**: 仮定は、キーフレームの数を丸めない（いつも `f64`）。
-7. **持つ値から戻す止め方の印**: 仮定は、元の再生が生きていればその印、終わった後の値から戻すときは 0。印で飛ばす頼み `conclude_tagged(0)` がこの戻しを終える。
-8. **要件に無い拒みの理由 `TimeOutOfRange`**: 1 回目の始まり（頼みの始まり＋遅れ）か 1 回の時間が時刻の型に収まらないとき。今の直接の口は長さを 0 に丸めるが、キーフレームでは拒む。
+1. **今の `stop_variable` をキーフレームの再生に使ったとき**: 「当てていない」にする分岐を足す（DirectFacade）。直接の変化と文書の変化の振る舞いは変えない。README では、キーフレームには `stop_keyframe`・`fade_keyframe` を使うと書く。
+2. **戻す止め方の印**: `fade_keyframe` が引数 `tag` で受ける。呼び手は戻しを始めた側の印を渡す。
+3. **1 回の途中の次に変わる時刻**: つながない値だけの並びは次の点の時刻を `At` で答える。数の値の `steps()` は `EveryFrame`。
+4. **`i32::MAX` を越える回数**: `i32::MAX` 回として入れる。
+5. **刻んでいない回の終わりを越えた時刻を渡されたとき**（直接の変化の出発点・`fade_keyframe` の `at`）: その回が終わった直後の状態（最後の回なら終わった後、それ以外は間の間）として扱う。間の長さはまだ選んでいないので、間を越えた先の回の値は求めない。刻みの値はいつも正確。
+6. **当て具合 0**: いつも「当てていない」にそろえる。`steps()` の形で `default` の点から始まる区間は、段が上がるまで「当てていない」になる。
+7. **文書が `Integer` と定めた変数**: キーフレームの数を丸めない（いつも `f64`）。
+8. **拒みの理由 `TimeOutOfRange`**: 1 回目の始まり（頼みの始まり＋遅れ）か 1 回の時間が時刻の型に収まらないときに拒む。今の直接の口は長さを 0 に丸めるが、キーフレームでは拒む。
 
 ## Supporting References
 
