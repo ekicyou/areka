@@ -284,7 +284,7 @@ Wave C46（見込み）リリース（v0.4.0 の spec は 0 本）
 
 **保存義務（据え置き）**: 既存の終了経路（右クリックメニューの「終了」→ `OnClose` の握手 → `ghost_quit`）の決定論テストを 1 本も落とさない。実機サインオフの「絶対パス起動」（argv 上書き）を残す。
 
-## spec 台帳（brief を持つ 134 本・`.kiro/specs/` 直下のフォルダの数と一致〔completed を除く〕）
+## spec 台帳（brief を持つ 135 本・`.kiro/specs/` 直下のフォルダの数と一致〔completed を除く〕）
 
 > **spec は名前で呼ぶ**（2026-09-26 開発者指示）: 報告・brief・コミット・PR で spec を指すときは spec 名（完了済みと着手済みの旧い名前の `areka-P0-` は省略してよい・未着手の spec は 2026-10-23 から接頭辞なしの名前＝`kiro-spec-schema.md` の命名規則）を書く。「#数字」は `PR#185` の形の PR 番号にだけ使う。古い文書に台帳番号が出てきたら、その時点の表（history）で名前へ読み替える。
 > **区分**: 「段」の列の末尾に **区分**（A 開発者が起票を頼んだ／B バグ／C ukadoc の拾い残し・バグでない持ち越し／D 夢・据え置き・保留）を書く。着手の並びは 4 区分（生きている決まり 1）。区分の数え＝**A 68・B 7・C 45・D 15 ＝ 135**。見出しと数の行には今の数だけを書き、移り変わりは書かない。段の語（バグ／優先／その他／据え置き／保留）は並びには使わない（据え置き・保留は依存の木に入れない印としてだけ読む）。区分の読みに迷った行（開発者の指示が「分け方」だけ・名指しの範囲外の切り出し）は C に置く。
@@ -295,6 +295,7 @@ Wave C46（見込み）リリース（v0.4.0 の spec は 0 本）
 | spec（旧い `areka-P0-` は省略） | 段 | 何をするか | 規模 | 並び | 前提（先に着地） | Fable |
 |---|---|---|---|---|---|---|
 | `areka-test-wait-wording`（**11-02 起票**・`areka-test-binary-stability` の完了時の棚卸＝同 spec の要件 7.6） | バグ・区分 B | `crates/areka/src` のテストの文言の無い待ち 31 か所（自前の `recv_timeout` 13・`Instant::now() +` の締切 14・古い呼び名 `run_bounded` の呼び手 1・`Progress::Unknown` 3）を待ちの部品（`wait_until`・`wait_recv`・`run_bounded_watching` と `Progress::Count`）へ移し、負荷の下の赤を文言で読み分けられるようにする（目印を持てない待ちは理由つきの例外） | S〜M（6〜10） | いつでも（`crates/areka` のテストを触る spec と同じウェーブに置かない） | ✅ `areka-test-binary-stability` | − |
+| `reactor-cycle-first-open`（**12-19 起票**・`version-info-menu` の完了の棚卸） | バグ・区分 B | 実機の試験 `present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly` が 20 回中 19 回で赤。起動の直後の 1 回目のメニューが開くまで 200 ms より長く、筋書き `cycle` の閉じが `Opened` より先に着く。まず 1 回目の時間を測り、試験の作りなら閉じを「開いてから」に変える | S（3〜6） | windows-reactor の列 | なし | — |
 | `areka-test-parallel-flakes`（**12-03 起票**・`animated-image-import` の完了の全体テストで見つけた 2 件） | バグ・区分 B | ⑴ `readonly_sites_tests.rs` の `every_write_kind_is_withheld_under_the_guard` が全体テストの中でだけ赤（置き場の並び〔`BasewareRoots`〕の読み返しが空・単独では緑）＝原因を突き止め、製品とテストのどちらの誤りかを記録して直す ⑵ `startup_install_real_run.rs` の 2 本が同じ `konnoyayame.nar` を入れた areka を同時に起こし、同じ台詞が 2 組のバルーンに同時に出る（緑・MCP のつなぎ先は走りごとに名乗りを確かめるので取り違えは無い）＝順に回すか今のままかを決める。細部は brief の「件 1・2」 ⑸ 席のテスト 3 本（`ghost_quit::seat_notices_tests`・`seat_closing::call_flow_tests`・`seat_closing::app_end_tests` の各 1 本）が `areka-session` を並列で回したときにだけ 1 度赤＝赤の形を突き止めて揺れを除く | S（3〜6・⑴ の原因しだい） | いつでも（`crates/areka` のテストを触る spec と同じウェーブに置かない＝`areka-test-wait-wording` と直列） | − | − |
 | `wintf-gpu-test-load-flakes`（**12-03 起票**・`shiori4-api` の完了の全体テストで見つけた） | バグ・区分 B | 全体テストの `x64 workspace tests` の中でだけ、`wintf` の GPU の描画の試験 10 本（`emit_layer_tests`・`emit_read_layer_tests`・`emit_blend_tests`・`emit_read_tests`・`emit_precision_tests`・`emit_promotion_tests`・`composite_damage_bitmap_tests`）が赤になる（単独の `cargo test -p wintf --lib` は 1760 本全部緑・α が半分・中身がまるごと読み戻せない形がある）＝原因を突き止め、根を 1 か所で直す。WARP に替えない・許す誤差を広げない。細部は brief | S〜M（原因しだい） | いつでも（`hdr-active-color-mode` と触るファイルが重なれば直列） | − | − |
 | `install-live-target-hazards` | その他・区分 C | 表示中のシェル・使用中のバルーンへの上書きと、起動中のゴーストへ入れる途中の Windows の終了を**実測してから**扱いを決める | S〜M（8〜14・うち計測 5〜6） | ウェーブの外（測ってから扱いを決める・`balloon-font-file` を待たない） | なし | − |

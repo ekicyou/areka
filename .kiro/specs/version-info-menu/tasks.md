@@ -287,3 +287,4 @@
 - メニューの「説明書」で読み込みのスレッドを起こせたときは、選んだ項目の前面の戻しを `settle` で送らず、取り出しの系 `drain_readme_loads` が窓を頼んだ後に 1 回送る（`readme_window::deferred_releases` を `settle` が動作の前後で比べる）。スレッドを起こせなかったときと台本の `\![open,readme]` は預からない。
 - 1MB の説明書の実機の試験で、最初の tick の窓（起動・バージョン情報の窓・説明書の頼みが重なる 1 秒）に 0.48 秒の tick が 1 つあった。主スレッドは説明書を読まないので、8.8 で筋書き `info` の最初の tick と比べて記録する。
 - 完了時にその場で解決: 説明書の読み込みのスレッドが panic すると、メニューから頼んだ前面の戻しが送られないままになっていた。`readme_load::load_or_empty` で panic を受けて空の記述を送り（土台は空の記述で窓を開かない）、`readme_window_load_panicked` を error で残す。テスト `a_panicking_load_still_sends_an_empty_description_and_logs_it`。
+- 完了の棚卸: その場で解決 1（読み込みの panic で前面の戻しが送られない件）・申し送り 1（`reactor-settings-window` の brief へ番号つきの窓と開く口）・起票 1（`reactor-cycle-first-open`＝実機の試験 `present_cycle` の 1 回目の赤。確かめに実機の試験を何度も回す必要があるため）。

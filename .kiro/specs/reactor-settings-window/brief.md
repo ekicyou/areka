@@ -110,3 +110,9 @@ areka には設定画面が無い。利用者が変えたい値は、記憶の�
 - 台本の指示が開くページを選ぶ ID の対応は、地図の 6 節に従う。段 1 の時点で行き先の見える ID は `ghost2`（このゴースト）と `developer`（詳しい設定）だけ。ほかの ID は、ID を省略したときと同じに扱う。働きを入れるかはこの spec が決める。
 - これから足す項目は、地図の 5 節の手順で置き場所を決める。働かない項目は先に画面へ出さない。
 - 食い違い: この brief は、`fullscreen-consent` と `script-impact-tiers` が後で設定画面に項目を足すと書いている。地図では、どちらも設定画面に置く項目は 0 件。
+
+## 申し送り（version-info-menu より）
+- `areka-reactor` の窓は、上流の `ApplicationView::window(key, input)` で番号ごとに 1 つ開く作りになった。番号は `TextWindowId(pub u32)` で、areka 側の `menu/mod.rs` が `VERSION_INFO_WINDOW`（0）と `README_WINDOW`（1）を持つ。設定の窓は別の番号を足すか、文章の窓とは別の窓の種類を `app.rs` の `view` に足すかを、設計の論点にする。
+- 開く口は `Foundation::show_text_window(id, description)`。開いていれば前へ出し、結果は返さない。選んだメニューの項目から窓を開くときの前面の扱い（主スレッドが動作の後に送る `release_foreground`・窓を開く仕事の直前に `yield_foreground_to_text_window`）は、`version-info-menu` の design.md の「前面の戻し」の節を参照。
+- 窓と部品は上流の windows-reactor の公開の口だけで作る（開発者の決め）。上流を綴れる場所は `app.rs` と区画 `reactor_thread/window/` で、番人のテストが見張る。
+- Windows App Runtime の無い PC では、「バージョン情報」はランタイムの案内を出し、「説明書」は OS の関連付けで開く。「設定…」をどちらにそろえるかを要件で決める。
