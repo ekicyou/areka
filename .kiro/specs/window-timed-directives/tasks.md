@@ -263,7 +263,7 @@
   - _Requirements: 13.3, 13.4_
 
 - [ ] 8. 通しの確かめ
-- [ ] 8.1 台本から窓と知らせまでの通しの試験を作る
+- [x] 8.1 台本から窓と知らせまでの通しの試験を作る
   - 偽の SHIORI と注入した時刻で、`\![move,…,--time=…,--event=…]` の台本から、途中の位置・着いた位置・`OnMoveComplete` の NOTIFY・続きの字が知らせの処理の後に出るまでを通す
   - `\![moveasync]` の `--event` で GET の応答の台本が再生されること、`\![set,scaling]` と `\![set,alpha]` の `--wait` で続きの字が長さだけ後に出ることを通す
   - 完了の状態: 通しの試験が緑で、注入した時刻が読んだ値の時刻を追い越していない
@@ -299,3 +299,4 @@
 - 6.3（6.4 へ）: いまは `MoveFinished { notice: None, .. }` を作る道が無い。6.4 で `notice` を `Option` から外すか決め、`msg.rs` の文書と design の契約もそろえる。kanade の腕が記録だけの間は、渡した取っ手の区切りが解けない（6.4 で直す）。
 - 7.1（棚卸・完了へ）: 受け手の表（`CANONICAL_ROWS`）は `reactor-settings-window` も 1 行（`("open", Some("configurationdialog"), ReadmeSink)`）と見本を足す。main へ先に入ったら取り込んで並べる。
 - 7.2（完了の棚卸へ）: 手元の ukadoc の目録（`doc/ukadoc-coverage/catalog.toml`・2026-08-24 の写し）は SSP 2.9.45 より古く、`OnMoveComplete` の項が無い。目録を取り直したら、`ledger/shiori.toml` に `OnMoveComplete` の行を足して持ち主を `window-timed-directives` にする。
+- 8.1: kanade は区切りを本物の時計（`dola::now()`）で解くので、通しの試験は解いた後の刻みを `dola::now()` で差し込む。kanade に時計を渡せば差し込みだけで通せる（設計は今の形のまま）。

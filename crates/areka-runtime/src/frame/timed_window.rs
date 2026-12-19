@@ -619,11 +619,7 @@ impl TimedWindows {
 
 /// 相 15b: 受け付けた時間つきの指令を変化に直し、フレームの時刻まで進める。変化が残っていれば次の
 /// フレームを起こす。
-pub(super) fn run_timed_window_phase(
-    wiring: &mut RuntimeWiring,
-    seat: GhostSeatId,
-    world: &mut World,
-) {
+pub fn run_timed_window_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World) {
     let Some(now) = resolve_frame_now(None, world) else {
         return;
     };

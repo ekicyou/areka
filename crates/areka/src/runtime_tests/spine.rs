@@ -756,3 +756,5 @@ mod test_support;
 mod text_scale_tests;
 #[path = "spine_third_scope_talk_tests.rs"]
 mod third_scope_talk_tests;
+#[path = "timed_window_integration_tests.rs"]
+mod timed_window_integration_tests;

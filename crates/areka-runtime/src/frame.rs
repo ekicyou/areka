@@ -135,6 +135,8 @@ pub use self::drain_resnap::{run_drain_phase, run_move_drain_phase};
 pub use self::drain_resnap::{run_move_drain_seats_with, run_move_drain_with};
 pub use self::scale_text::{run_text_advance_phase, run_text_phase, run_text_scale_phase};
 pub use self::scope_add::ScopeSources;
+#[cfg(any(test, feature = "test-support"))]
+pub use self::timed_window::run_timed_window_phase;
 // 窓がどれも表示した前提の読み口（spine の檻も同じものを使う）。
 #[cfg(any(test, feature = "test-support"))]
 pub use self::test_support::all_shown;
