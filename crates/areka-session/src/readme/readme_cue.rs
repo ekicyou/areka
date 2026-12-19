@@ -48,6 +48,8 @@ const NAME_OPEN: &str = "open";
 /// 第 1 引数（選別子）——本受け口が担当するのはこの選別子を伴う組だけである。
 const SELECTOR_README: &str = "readme";
 /// 設定の窓を開く選別子（第 2 引数が ID）。
+///
+/// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bopen_2cconfigurationdialog_2c_30c0_30a4_30a2_30ed_30b0ID_5d:1
 const SELECTOR_CONFIGURATION_DIALOG: &str = "configurationdialog";
 
 /// 開く系のタグ（`\![open,readme]` を含む）の受け口。

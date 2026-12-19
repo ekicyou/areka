@@ -242,8 +242,8 @@ SSP では 1 つの用事の項目がいくつものページに散らばって�
 
 | 番号 | 項目 | ページ › 見出し | 値の単位 | 初めて見える段 | 足す spec | 働きの有無と持ち主 | 今の変え方 |
 |---|---|---|---|---|---|---|---|
-| P01 | 表示倍率 | このゴースト › 大きさ | ゴーストごと | 1 | `reactor-settings-window`（値と働きは `shell-balloon-scale-setting`） | 在る。持ち主は `shell-balloon-scale-setting` | MCP の `set_property`（`areka.scaling.shell`・`areka.scaling.balloonsync`） |
-| P02 | バルーンも連携する | このゴースト › 大きさ | ゴーストごと | 1 | `reactor-settings-window`（値と働きは `shell-balloon-scale-setting`） | 在る。持ち主は `shell-balloon-scale-setting` | MCP の `set_property`（`areka.scaling.shell`・`areka.scaling.balloonsync`） |
+| P01 | 表示倍率 | このゴースト › 大きさ | ゴーストごと | 1 | `reactor-settings-window`（値と働きは `shell-balloon-scale-setting`） | 在る。持ち主は `shell-balloon-scale-setting` | 右クリックメニューの「設定…」の窓の「このゴースト」ページ、MCP の `set_property`（`areka.scaling.shell`・`areka.scaling.balloonsync`） |
+| P02 | バルーンも連携する | このゴースト › 大きさ | ゴーストごと | 1 | `reactor-settings-window`（値と働きは `shell-balloon-scale-setting`） | 在る。持ち主は `shell-balloon-scale-setting` | 右クリックメニューの「設定…」の窓の「このゴースト」ページ、MCP の `set_property`（`areka.scaling.shell`・`areka.scaling.balloonsync`） |
 | P03 | いつも手前に出す | このゴースト › 置き方 | ゴーストごと | 3 | まだ無い | 台本の指示で手前に出し続ける働きは在る。利用者の決める値は無い | 手段なし |
 | P04 | 話すときに手前に出る | このゴースト › 置き方 | ゴーストごと | 3 | まだ無い | 無い。話し始めに自分から手前へ出る働きは無く、台本の指示で手前へ出るだけ | 手段なし |
 | P05 | 好きな高さに置けるようにする | このゴースト › 置き方 | ゴーストごと | 3 | まだ無い | 在る。下端に付けるか好きな高さに置くかは、ゴーストの作者の定めと台本の指示が決める。下端に付けるゴーストは、ドラッグしても高さが下端のまま | 手段なし |
@@ -268,9 +268,9 @@ SSP では 1 つの用事の項目がいくつものページに散らばって�
 | P23 | areka の新しい版を知らせる | 更新 › areka の更新 | areka 全体 | 3 | まだ無い | 無い。作るときも、公開のリリースの最新の版と見比べて知らせるだけにし、areka は自分を更新しない（更新は winget か利用者が行う） | 手段なし |
 | P24 | ほかのアプリから受け付ける番号 | 通信とプライバシー › ほかのアプリとのやりとり | areka 全体 | 3 | まだ無い | 在る。今は AI のアプリとつなぐ MCP の待ち受けの番号だけ。SSTP を受け付ける働きは `sstp-receive` が作り、同じ番号を使う | 環境変数 `AREKA_MCP_PORT`・起動オプション `--sstp-listen` |
 | P25 | 使っている素材を知らせる | 通信とプライバシー › 利用統計 | areka 全体。値の正は areka の外の発信器の設定で、画面はその値を出して変える | 2 | `areka-usage-stats` | 無い。持ち主は `areka-usage-stats` | 手段なし |
-| P26 | 動く絵のコマ数の上限 | 詳しい設定 › 動く絵の上限 | areka 全体 | 1 | `reactor-settings-window` | 在る。既定は 1,024 枚 | 環境変数 `AREKA_ANIMATED_IMAGE_MAX_FRAMES` |
-| P27 | 動く絵 1 枚の大きさの上限 | 詳しい設定 › 動く絵の上限 | areka 全体 | 1 | `reactor-settings-window` | 在る。動く絵 1 つの全部のコマの画素の数で数え、既定は 67,108,864 画素 | 環境変数 `AREKA_ANIMATED_IMAGE_MAX_PIXELS` |
-| P28 | 動く絵全体の大きさの上限 | 詳しい設定 › 動く絵の上限 | areka 全体 | 1 | `reactor-settings-window` | 在る。1 度に読む動く絵の画素の数の合計で数え、既定は 268,435,456 画素 | 環境変数 `AREKA_ANIMATED_IMAGE_MAX_TOTAL_PIXELS` |
+| P26 | 動く絵のコマ数の上限 | 詳しい設定 › 動く絵の上限 | areka 全体 | 1 | `reactor-settings-window` | 在る。既定は 1,024 枚 | 右クリックメニューの「設定…」の窓の「詳しい設定」ページ、環境変数 `AREKA_ANIMATED_IMAGE_MAX_FRAMES` |
+| P27 | 動く絵 1 枚の大きさの上限 | 詳しい設定 › 動く絵の上限 | areka 全体 | 1 | `reactor-settings-window` | 在る。動く絵 1 つの全部のコマの画素の数で数え、既定は 67,108,864 画素 | 右クリックメニューの「設定…」の窓の「詳しい設定」ページ、環境変数 `AREKA_ANIMATED_IMAGE_MAX_PIXELS` |
+| P28 | 動く絵全体の大きさの上限 | 詳しい設定 › 動く絵の上限 | areka 全体 | 1 | `reactor-settings-window` | 在る。1 度に読む動く絵の画素の数の合計で数え、既定は 268,435,456 画素 | 右クリックメニューの「設定…」の窓の「詳しい設定」ページ、環境変数 `AREKA_ANIMATED_IMAGE_MAX_TOTAL_PIXELS` |
 | P29 | 記録を残す日数 | 詳しい設定 › 記録 | areka 全体 | 3 | まだ無い | 無い。記録をファイルに残す働きそのものがまだ無い。持ち主は `log-file-retention` | 手段なし |
 
 ## 5 これから足す項目の決まり

@@ -636,7 +636,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 83
+count = 84
 snapshot_on = "2026-12-18"
 ```
 
@@ -1260,6 +1260,13 @@ stage = "A"
 bundle = "窓の配置と重なり"
 owner_count = 8
 wave = "C43-③"
+
+[[spec]]
+name = "reactor-settings-window"
+none = true
+reason = "束はまだ割り当てていない。右クリックメニューの「設定…」の項目名を SHIORI から引き（configurationbutton.caption）、台本の \\![open,configurationdialog,ID] で設定の窓を開く（2 件・状態は実装済み）。OnConfigurationDialogHelp は送らない理由とともに持つ（1 件・状態は未実装）。"
+owner_count = 3
+wave = "C44"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの
