@@ -11,7 +11,8 @@ use tracing::{debug, error};
 use windows_core::{PCSTR, PCWSTR};
 use wintf::ecs::CursorHandle;
 use wintf::ecs::cursor::{
-    CursorAsk, CursorQuery, CursorReply, OwnedCursor, cursor_size_for_dpi, stock_cursor,
+    CursorAsk, CursorQuery, CursorReply, CursorTrigger, OwnedCursor, cursor_size_for_dpi,
+    stock_cursor,
 };
 
 use super::super::hover_region::cursor_pick::{
@@ -155,7 +156,7 @@ pub(crate) fn answer_char_cursor(
     let cursors = world.get_non_send::<CharCursors>()?;
     // キャラクターの窓は高々数枚なので、答えるたびに消えた窓を刈る。
     forget_dead_windows(world);
-    let prev = cursors.windows.borrow().get(&window).cloned();
+    let mut prev = cursors.windows.borrow().get(&window).cloned();
 
     let resolve = || {
         if ask.see_through {
@@ -167,6 +168,10 @@ pub(crate) fn answer_char_cursor(
             None => Spot::Plain,
         }
     };
+    // 止まったまま面が替わることがあるので、控えの当たりでなく今の面で引き直す。
+    if let (CursorTrigger::Hover, Some((c, _))) = (ask.trigger, prev.as_mut()) {
+        c.spot = resolve();
+    }
     let (next, shown) = plan_cursor(
         prev.as_ref().map(|(c, _)| c),
         ask.trigger,

@@ -80,3 +80,9 @@
 - **前の再測定から引き継ぐこと**（場所は測り直した）: 当たり判定の上に居るかの追跡は `crates/areka-input/src/hover_region.rs`（120・`HoverState`）に在り、この spec は読むだけ。SHIORI のリソースの許可の表は `crates/areka-kanade/src/schedule/resources.rs`（299）＝`tooltip` を 1 名足す。`crates/areka-emo-present/src/shell_target.rs` は 986 行で上限の近く＝足す前に中身を兄弟へ出す。プロパティ `currentghost.seriko.tooltip.*` は `currentghost-property-tree` の持ち物。
 - **人の手・机**: 人の手の実機の確かめが要る（主画面より上に置いた画面での位置＝棚卸㉓の申し送り。reactor で描けば wintf の座標の詰め方の件は外れるが、位置の確かめは残す）。
 - **規模**: 8〜12 のまま（wintf の口の代わりに `areka-reactor` のフライアウトの口を使う）。**優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま。
+
+## 申し送り（mouse-hover-event より）
+
+- 変わった事実: `crates/areka-input/src/hover_region.rs` の `HoverState` に欄 `rest: RestClock`（滞在ごとの止まりの時計）が増えた。`plan_hover` は当たり判定の名前が同じ間は前の時計を写し、名前が替わると既定へ戻す。見張り（`char_watch.rs` の `watch_rest`）が毎刻みに時計を進め、止まったと見なす時間（`SPI_GETMOUSEHOVERTIME`・読めなければ 400 ms）が経つと `OnMouseHover` を 1 回送り、カーソルの形に `CursorTrigger::Hover` を押す。
+- 見直しが要る論点: ツールチップを出す時機を、この止まりの時計（または同じ止まったと見なす時間）と揃えるか。`HoverState` を読むときに増えた欄で形が合うか。
+- 参照先: `.kiro/specs/completed/mouse-hover-event/design.md` の RestClock・WatchRest の節。
