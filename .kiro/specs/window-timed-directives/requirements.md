@@ -19,7 +19,7 @@
 - **待つ形**: 変化が終わるまで台本の続きを再生しない形。時間つきの `\![move]` と、`--wait` を付けた `\![set,scaling]`・`\![set,alpha]`。
 - **待たない形**: 変化を始めるだけで台本の続きへ進む形。`\![moveasync]` と、`--wait` を付けない時間つきの `\![set,scaling]`・`\![set,alpha]`。
 - **キャラクターの窓**: スコープ（`\0`・`\1`・`\p[N]`）ごとのゴーストの窓。
-- **遊ぶ人の倍率**: 遊ぶ人がゴーストごとに選ぶ表示倍率（着地済み `shell-balloon-scale-setting`）。
+- **遊ぶ人の倍率**: 遊ぶ人がゴーストごとに選ぶ表示倍率（着地済み `shell-balloon-scale-setting`）。描く倍率は、これに DPI の倍率を掛けた値。
 - **タグの倍率**: 台本が `\![set,scaling]` で指定した倍率。
 
 座標と大きさは物理ピクセルで書く。
@@ -91,7 +91,7 @@
 
 1. When 台本が `\![set,scaling,倍率]` を再生したとき, the areka shall 現スコープのタグの倍率を、横も縦もその値（%）にする。
 2. When 台本が `\![set,scaling,横倍率,縦倍率]` か `\![set,scaling,横倍率,縦倍率,オプション]` を再生したとき, the areka shall 現スコープのタグの倍率を、横と縦で別々の値にする（仮定: 横と縦を別々に掛ける。議題 2）。
-3. The areka shall キャラクターの絵を「遊ぶ人の倍率 × タグの倍率」の大きさで描く。タグの倍率が 100% のとき、絵は今と同じ大きさになる。
+3. The areka shall キャラクターの絵を「今の描く倍率（DPI の倍率 × 遊ぶ人の倍率）× タグの倍率」の大きさで描く。タグの倍率が 100% のとき、絵は今と同じ大きさになる。
 4. When タグの倍率が 100% でない間に遊ぶ人が表示倍率を変えたとき, the areka shall タグの倍率を保ったまま、新しい表示倍率に掛け直す。
 5. The areka shall 倍率を変えた絵でも、絵の同じ部分をクリックしたときに倍率を変える前と同じ当たり判定を返す。
 6. The areka shall タグの倍率で窓の大きさが変わったときの窓の位置を、遊ぶ人の倍率が変わったときと同じ決まりで決める。
@@ -160,7 +160,7 @@
 
 #### Acceptance Criteria
 
-1. The areka shall `currentghost.scope(ID).scaling` を、「遊ぶ人の倍率 × タグの倍率」の横と縦の %（`横,縦`）で返す。タグの倍率が 100% のときは今と同じ値を返す。
+1. The areka shall `currentghost.scope(ID).scaling` を、「今返している値（DPI の倍率 × 遊ぶ人の倍率）× タグの倍率」の横と縦の %（`横,縦`）で返す。タグの倍率が 100% のときは今と同じ値を返す。
 2. When 倍率の変化の途中に `currentghost.scope(ID).scaling` が読まれたとき, the areka shall 読まれた時刻の途中の値を返す（仮定。議題 6）。
 3. When 時間なしの `\![set,scaling]` で表示の倍率が変わったとき, the areka shall `OnShellScaling` を 1 回送る（References は遊ぶ人の倍率が変わったときと同じ形）。
 4. When 時間つきの `\![set,scaling]` の変化が終わったとき, the areka shall `OnShellScaling` を 1 回だけ送り、変化の始まりの値を前の値、終わりの値を後の値にする。途中では送らない（仮定。議題 6）。
@@ -219,7 +219,7 @@
 #### Acceptance Criteria
 
 1. The areka shall `check_script` で、`\![moveasync]`・`\![moveasync,cancel]`・`\![set,scaling]`・`\![set,alpha]` を受け手のある指令として扱う。
-2. The areka shall `check_script` で、`--easing`・`--wait`・`--time` を 4 つの指令の知っているオプションとして扱う。
+2. The areka shall `check_script` が見る受け手の表に、4 つの指令が `--time`・`--wait`・`--easing` を読むことを登記する（今の `check_script` はオプションの単位では診ないので、オプションの判定は足さない）。
 3. The areka shall 網羅台帳の `\![move]`・`\![moveasync]`・`\![set,scaling]` の 3 つの形・`\![set,alpha]` の行の持ち主を `window-timed-directives` にし、状態をこの spec で働く範囲に合わせて改める。
 4. The areka shall `doc/COMPAT_ARCHITECTURE.md` §8 に、areka 独自の書き方（`--easing`）と、正典が書いていない所を areka が決めた点（負の倍率・0 の倍率・上限・途中の値・中断のときの扱いなど、要件の段で決めたもの）を載せる。
 5. The areka shall 時刻を差し込める決定論の試験で、途中の値・台本の続きを再生する時刻・途中に次の指令が来たときの値・終わりの値・進めたときの値を確かめる。
