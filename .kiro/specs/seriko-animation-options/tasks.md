@@ -234,3 +234,4 @@
 - `Pace::start_at_frame`（`crates/areka-seriko/src/pace.rs`）は 5.3 で呼び手が付くまで `cfg_attr(not(test), expect(dead_code))` を付けてある。5.3 で外す。
 - `on_surface_changed` の時刻の引数は 5.3 で使うまで `_at`。5.3 で `at` に直して使う。
 - shared-index の控え（`crates/areka-seriko/src/looper_shared.rs`）は、作り直しの頭の `claim(scope, slot, at)` で鍵と時刻が合わなければ捨て、`place` で使い切る。排他の旗は控えに取るが 5.3 では使わない（5.4 で排他を先に置き、`on_surface_changed` の SurfaceChanged の終了の記録から控えに取った再生を外す）。
+- 完了時の棚卸: その場で解決 1 件（背面のコマが外形に入ることの試験・b26fcf289）。申し送り 4 件（`seriko-script-triggers`・`parallel-visual-script`・`dressup-change-events`・`element-transform-draw` の brief.md・a76308629）。起票 0 件。直さないもの: `crates/areka-seriko/tests/*.rs` ほかに前から残る `要件` の番号（この spec の差分の外で、CLAUDE.md の掃除の範囲の規則により開発者の指示なしには触らない）・`crates/areka-emo-atlas/src/bindings.rs` の生成物の dead_code（前からある・この spec の外）。当たり判定（α）の側の 5.7 は emo-compose の試験から届かないので試験にしていない。着せ替えの門が刻みの途中で開いたとき、並びに書いた着せ替えの `always` の相手が 1 刻み未満早く始まりうる（未再現・門の開いた時刻を状態に持たないため）。
