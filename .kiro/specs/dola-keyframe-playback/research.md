@@ -245,3 +245,55 @@ brief の書きぶりより、テストは多い。ただし、キーフレー�
 - `tick_all` を次に変わる時刻で書き換えたときの、`anim_wake_tests.rs` と `direct_tests.rs` の今のテストへの影響（どれも書き換えずに通るか）。
 - 遅れの間の値を `evaluate` の候補の選び方（「始まったか, group_id」の大きい方）にどう入れるか。同じ変数に始まっていない文書の変化の項目が残る場合があるか。
 - `CssEasing` の `steps()`・`linear()` を区間ごとに毎フレーム評価するときの割り当ての有無（束の数ごとに形を複製しない作り）。
+
+## 7. 設計の段の調べと決め（2026-12-19）
+
+### 7.1 調べの範囲
+
+- 種類: 今の仕組みを広げる spec なので、軽い調べ（`design-discovery-light`）にした。新しい外の依存は無い。
+- 読んだ物: `runtime/{types,facade,facade_direct,conflict_resolver}.rs`・`timeline_manager/mod.rs`・`loop_controller/mod.rs`・`instance_manager/mod.rs`・`subscription_manager/mod.rs`・`interpolator/mod.rs`・`wintf/src/ecs/dola/{mod,anim_wake_tests,direct_tests}.rs`・`tick_wake.rs`・`doc/keyframe-grammar.md` の 2 章と 6 章・dola の README。
+- 使ったスキル: `kiro-spec-design`（規則 5 本）と `japanese-writing`（design.md と この節の書き方）。
+
+### 7.2 調べで分かったこと
+
+- `rand` 0.10.5 は既定の機能で `rand::rngs::SmallRng`（`seed_from_u64`）と `rand::make_rng::<R: SeedableRng>()`（スレッドの乱数から種を取る）を持つ。`Cargo.toml` を変えずに種つきの乱数を `DolaRuntime` に持てる。
+- `LoopOffset::Scalar(v)` は「0〜v の無作為」で、固定の間ではない。固定の間は `Range { min: g, max: g }` で入れる（`generate_delay` は `min == max` で `min` を返し、`planned_end` も固定として扱う）。
+- `process_loops` は「1 回の長さ＋最大の間 = 0」で残りの回を終える。長さ 0 の有限のキーフレームで間を外して入れれば、要件 5.6 と 6.6 の「間を入れず 1 回目の始まりに終える」が今のコードのまま満たせ、`planned_end` も 1 回目の始まりを返す。
+- `process_loop_ends` と `rand::rng()` を呼ぶのは `facade.rs` だけ。テストは私的な関数を呼んでいないので、乱数を欄に替えても今のテストは書き換えずに済む。
+- dola と wintf の外で `EvaluatedValue` を使うコードは無い（`grep`）。wintf のテストの `match` は `other =>` の腕を持つ。
+- `tick_all` の `has_instances()` を「キーフレームでない再生は毎フレーム」とする `next_change` に替えても、`anim_wake_tests.rs`（文書の再生）と `direct_tests.rs`（直接の変化。終わった後の刻みで旗を立てない）の答えは変わらない。
+
+### 7.3 まとめ（design-synthesis）
+
+- **一般化**: 揺らす止め方（要件 10.6）を、点の並びと同じ「キーフレームの項目」の別の形（`KeyframeShape::Fade`）として入れる。時刻・割り込み・印・次に変わる時刻・差分を同じ道で扱え、止め方専用の時刻の仕組みを作らずに済む。
+- **作るか使うか**: 時刻（周回・倍率・無作為の間・終わりの時刻・印・割り込み）は今の `StoryboardInstance`・`loop_controller`・`planned_end`・`plan_conflicts` を使う。作るのは、点の並びから値と当て具合を出す部分だけ。Windows Animation Manager は使わない（要件 12.7）。CSS の補間を外のクレートから取る案は、`default` の点と当て具合を持たないので採らない。
+- **削ったもの**: 再生がキーフレームかどうかを覚える別の表を作らず、項目の欄（`keyframe_group_ids`）から求める（終わり方が多く、表の掃除の漏れが起きやすいため）。「当てていない」と束は別の変化の一覧を作らず `EvaluatedValue` の腕 1 つに入れる（`UpdateResult.changes` の型を変えない）。`DolaAnimator` に種つきの作り方を足さない（`with_runtime(DolaRuntime::with_seed(..))` で足りる）。
+
+### 7.4 決めたこと
+
+| 決め | 選んだ形 | 理由 |
+|---|---|---|
+| 置き場（案 A／B／C） | 案 B。キーフレームの中身を `TimelineEntry` の欄 `keyframe: Option<Box<KeyframeBody>>` に、時刻を今のインスタンスの欄に | 欄を足せない型（1.3 節）に触らず、割り込み・差分・持つ値・周回を今の道で使える |
+| 値と当て具合の型 | `EvaluatedValue::Keyframe(KeyframeSample)`。`KeyframeSample = Applied { value: SampleValue, weight } / Unapplied`、`SampleValue = Scalar / Pair([f64; 2]) / Quad([f64; 4]) / Discrete(Rc<DynamicValue>)` | 「当てていない」を値と違う状態として型で分ける（7.8）。束は長さを型で決める |
+| 当て具合 0 | `Unapplied` にそろえる | 用語の定義（当て具合 0 の状態）に合わせ、0 の `Applied` を作らない |
+| 頼みの型の検査 | 長さ `TimeSpan`・遅れ `TimeDelta`・倍率 `TimeScale`・回数 `NonZeroU32` | 要件 2.3〜2.6 のうち型で表せる物はコンパイラが拒む |
+| 頼みの形の既定 | `easing: EasingFunction`（`KeyframeRequest::new` が `ease` を入れる） | `DirectRequest.easing` の `None`＝等速と取り違えないよう `Option` にしない |
+| 拒みの型 | `RuntimeError::KeyframeRejected { variable, reason: KeyframeRejection }` | `DirectRejection` は腕を足せない（13.1）。無限の下限も同じ型の理由の 1 つ（`TooShortInfiniteLap { lap }`） |
+| 印で飛ばす | 今の `conclude_tagged` の絞り込みに `loop_count != -1` を足す | 直接の変化はいつも 1 回なので振る舞いが変わらない |
+| 引き継ぎ | `number` に腕を足し、当て具合 1 の数 1 つだけを出発点にする | 当て具合 1 でなければ今の `NoStartValue`（10.9） |
+| 次に変わる時刻 | `next_change(&self) -> NextChange`。最後に刻んだ時刻（`last_tick`）で段階を求める。キーフレームでない再生は `EveryFrame` | wintf は `has_instances()` を置き換えるだけで、直接の変化と文書の起床が変わらない（11.6） |
+| 乱数 | `DolaRuntime` に `SmallRng` を 1 つ。`new()` は `make_rng`、`with_seed(u64)` を公開 | 要件 12.4〜12.6。文書の再生の間もこの乱数 |
+| つながない値の表 | 開始の時に intern し、つながない値を持つ項目を除いたら `release_unused` | 要件 4.6。配信中の値の `Rc` は残るので偽の差分が出ない |
+| README | 英語 | 今の README が英語 |
+
+### 7.5 危険と手当て
+
+- **`PartialEq` の腕の書き忘れ**: 購読の差分が毎フレーム「変わった」を出す。`keyframe_tests.rs` に「同じ時刻の 2 度目の刻みで変化が 0 件」のテストを置く。
+- **乱数の出どころの変更**: 文書の再生の間の長さの列が今と変わる。今のテストが乱数の値そのものを決め打ちしていないことを、実装の最初のタスクで全体のテストを回して確かめる。
+- **wintf の起床の書き換え**: 待ちに入った刻みで値が変わると 1 度だけ `ANIM` が立つ。締め切りの預け方は `typewriter_draw.rs` と同じ形で、`take` の `deadline_due` をテストで見る。
+- **刻んでいない回の終わりを越えた時刻**: 直接の変化の出発点と `fade_keyframe` の `at` は、その回が終わった直後の状態として扱う（design.md の OPEN QUESTION 4）。刻みの値は正確なまま。
+- **同じウェーブの `window-timed-directives`**: `facade_direct.rs` の 2 か所（`conclude_tagged` の絞り込み・`number` の腕）と `wintf/src/ecs/dola/mod.rs` に手が入る。どちらも口の形を変えないので、合流の手間はファイルの重なりだけ。
+
+### 7.6 設計の議論へ回したこと
+
+design.md の「設計の議論へ回す仮定（OPEN QUESTIONS）」の 8 点（今の `stop_variable` をキーフレームに使ったとき・1 回の途中の次に変わる時刻・`i32::MAX` を越える回数・刻んでいない回の終わりを越えた時刻・当て具合 0 の扱い・`Integer` の変数・揺らす止め方の印・`TimeOutOfRange`）。
