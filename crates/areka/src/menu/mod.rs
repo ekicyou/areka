@@ -1,6 +1,6 @@
 //! 右クリックメニュー。
 //!
-//! このファイルは登記の口を持つ: 枠 15 種とその並び（[`Frame::ORDER`]）、登記の単位
+//! このファイルは登記の口を持つ: 枠 16 種とその並び（[`Frame::ORDER`]）、登記の単位
 //! （[`MenuItem`]）、枠ごとに 1 つだけ持つ供給関数（[`Supplier`]）、登記・取り消し・写しの
 //! 取得（[`MenuRegistry`]）。列挙・切替・インストール・更新の各枠はメニュー本体を
 //! 触らず、自分の枠へ供給関数を登記して項目を足している（登記者は `*_frame.rs`）。
@@ -69,7 +69,7 @@ pub(crate) const VERSION_INFO_WINDOW: TextWindowId = TextWindowId(0);
 /// 説明書の窓の鍵。
 pub(crate) const README_WINDOW: TextWindowId = TextWindowId(1);
 
-/// メニューの枠。宣言順がそのまま並び順（①・①'・①''・②〜⑬）で、判別値を登記の添字に使う。
+/// メニューの枠。宣言順がそのまま並び順（①・①'・①''・②〜⑩・⑩'・⑪〜⑬）で、判別値を登記の添字に使う。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Frame {
     /// ① ゴースト
@@ -96,6 +96,8 @@ pub(crate) enum Frame {
     RootFront,
     /// ⑩ 置き場を外す
     RootRemove,
+    /// ⑩' 設定…
+    Settings,
     /// ⑪ 情報
     Info,
     /// ⑫ 終了
@@ -106,7 +108,7 @@ pub(crate) enum Frame {
 
 impl Frame {
     /// 枠の並び順。並びを決める場所はここだけで、写しも計画もこの順に従う。
-    pub(crate) const ORDER: [Frame; 15] = [
+    pub(crate) const ORDER: [Frame; 16] = [
         Frame::Ghost,
         Frame::CallGhost,
         Frame::GhostSwap,
@@ -119,6 +121,7 @@ impl Frame {
         Frame::RootAdd,
         Frame::RootFront,
         Frame::RootRemove,
+        Frame::Settings,
         Frame::Info,
         Frame::Close,
         Frame::CloseAll,

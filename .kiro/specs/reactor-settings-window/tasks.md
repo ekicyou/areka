@@ -184,7 +184,7 @@
   - _Requirements: 3.5, 3.6, 3.7, 4.12, 7.6_
 
 - [ ] 4. メニューの枠「設定…」
-- [ ] 4.1 枠「設定…」を最上位の「情報」の直前に足し、項目名の照会を許す
+- [x] 4.1 枠「設定…」を最上位の「情報」の直前に足し、項目名の照会を許す
   - 枠の列挙に「設定…」を足して並びを 16 にし、「情報」と同じ区切りの群に入れる（区切り線は増えない）
   - 項目名の表に `configurationbutton.caption` と既定の名前「設定…」の 1 行を足し、kanade のリソースの許可の表に `configurationbutton.caption` を足す
   - 登記は供給関数のある枠だけの疎な表なので、この段では `Frame::ORDER` と項目名を固定したテスト（`menu/mod_registry_tests.rs` の ORDER の並び・`menu/captions_tests.rs`）だけを 15 から 16 と新しい並びへ直す。登記した枠の一覧と計画の全体を固定したテストは 4.2 で直す
@@ -282,3 +282,4 @@
 - 3.5: 値の反映は `settings::apply::{on_changed, check_zoom, check_limit}`。席ごとの最新のバーの番号は `SettingsDesk.latest_zoom`（`Arc<AtomicU64>`・番号だけ）。`SettingsDesk` は書けたの通り道（written_tx・written）を既に持つ＝3.6 は `drain_written`・公開の `change_sender`・register での据え付けを足す。席の記憶の取り方は `settings::seat_kvs`（MCP と共有）。窓の通し番号は reactor のスレッドの `LAST_SERIAL` でプロセスの間ずっと増える（窓を開き直しても続く）＝土台を起こし直す道を足すなら一緒に直す
 - 3.6: 知らせの口は `settings::on_notice(world, SettingsNotice)`（6 腕）、据え付けは `settings::register(world)`（SettingsDesk を入れ、`drain_written` を Input の dispatch_pointer_events の後へ）＝5.1 は main.rs の register_body_after_input から `settings::register` を呼び、icon_actions.rs の `Notice::Settings(n)` を `settings::on_notice` へ渡し、残る `cfg_attr(not(test), allow(dead_code))` を外す。3.7 の observer も同じ register に足す。`SettingsWritten` は `before` と `outcome: Option<WriteOutcome>`（None＝答えずに消えた）を持つ。表示倍率の 1 行は「動かし終えた」の後、最後のバーの書きに答えが返ってから出る（`zoom_settling`）
 - 3.7: 席の移り変わりは `settings::register` の observer 3 つ（`Insert<DisplayScaling>`・`Remove<GhostSeat>`・`Insert<FirstExit>`）が窓口に仕事を積み、`drain_written` が次の刻みで送り直す。終わった後は何も送らないが、畳み途中の表示倍率の 1 行は終わりのときに書き出す
+- 4.1: 枠は `Frame::Settings`（番号の印は ⑩'・「情報」と同じ群 2）。`plan_tests.rs` の「15 枠」の文言と item_count は 4.2 で直す

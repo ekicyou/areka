@@ -48,9 +48,9 @@ fn replaced_lines(lines: &[String]) -> Vec<&String> {
         .collect()
 }
 
-/// 並びを決める定数と登記の添字が食い違わない: 枠は 15 個、①・①'・②〜⑬の順、判別値が添字に一致する。
+/// 並びを決める定数と登記の添字が食い違わない: 枠は 16 個、①・①'・①''・②〜⑩・⑩'・⑪〜⑬の順、判別値が添字に一致する。
 #[test]
-fn frame_order_is_the_fifteen_frames_and_matches_slot_indices() {
+fn frame_order_is_the_sixteen_frames_and_matches_slot_indices() {
     assert_eq!(
         Frame::ORDER,
         [
@@ -66,11 +66,12 @@ fn frame_order_is_the_fifteen_frames_and_matches_slot_indices() {
             Frame::RootAdd,
             Frame::RootFront,
             Frame::RootRemove,
+            Frame::Settings,
             Frame::Info,
             Frame::Close,
             Frame::CloseAll,
         ],
-        "並びは ①ゴースト ①'他のゴーストを呼ぶ ①''交代モード ②シェル ③バルーン ④シェル位置初期化 ⑤バルーン位置初期化 ⑥ネットワーク更新 ⑦インストール ⑧置き場を追加 ⑨置き場を先頭へ ⑩置き場を外す ⑪情報 ⑫終了 ⑬すべて終了"
+        "並びは ①ゴースト ①'他のゴーストを呼ぶ ①''交代モード ②シェル ③バルーン ④シェル位置初期化 ⑤バルーン位置初期化 ⑥ネットワーク更新 ⑦インストール ⑧置き場を追加 ⑨置き場を先頭へ ⑩置き場を外す ⑩'設定… ⑪情報 ⑫終了 ⑬すべて終了"
     );
     assert_eq!(
         MenuRegistry::default().slots.len(),

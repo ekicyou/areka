@@ -78,6 +78,9 @@ pub const ALLOWED_RESOURCE_IDS: &[&str] = &[
     // 右クリックのメニューの「他のゴーストを呼ぶ」の項目名。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#callghostrootbutton.caption:1
     "callghostrootbutton.caption",
+    // 右クリックのメニューの「設定…」の項目名。
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#configurationbutton.caption:1
+    "configurationbutton.caption",
     // 右クリックのメニューの「情報」枠と、その中の「バージョン情報」の項目名。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#inforootbutton.caption:1
     "inforootbutton.caption",
@@ -204,6 +207,7 @@ mod tests {
                 "resetballoonpositionbutton.caption",
                 "updatebuttoncaption",
                 "callghostrootbutton.caption",
+                "configurationbutton.caption",
                 "inforootbutton.caption",
                 "firststaffbutton.caption",
                 "sakura.defaultx",
