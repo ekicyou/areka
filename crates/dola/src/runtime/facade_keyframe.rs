@@ -293,3 +293,7 @@ fn keyframe_storyboard(request: &KeyframeRequest, lap: TimeSpan) -> CompiledStor
 #[cfg(test)]
 #[path = "facade_keyframe_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "facade_keyframe_stop_tests.rs"]
+mod stop_tests;
