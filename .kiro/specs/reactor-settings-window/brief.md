@@ -73,17 +73,6 @@ areka には設定画面が無い。利用者が変えたい値は、記憶の�
 - Windows App Runtime の無い機械では、右クリックメニューは今の Win32 のメニューのまま出る（手を入れない・「終了」ほか今の項目は働く・台詞では伝えない）。
 - 計画（`menu/plan.rs`）は WinUI3 と Win32 のメニューで同じなので、この spec が足す「設定…」は Win32 のメニューにも並ぶ。Windows App Runtime の無い機械で「設定…」をどう扱うか（並べない・使えない印を付ける・押したら伝える）を、この spec の要件で決める。
 
-## 2026-12-12 棚卸56の再測定（main 8db2be08）
-
-- 前提の変化: 待っていた `reactor-foundation`・`reactor-popup-menu` は着地した＝窓の側は始められる。計画に足した項目は WinUI3 と Win32 の両方のメニューに並ぶ。枠は今も 14 種。`main.rs` は 703 行で余裕がある。
-- 働きの上で待つもの: **表示倍率の項目は `shell-balloon-scale-setting`（v0.4.0・未着手）を待つ**。値の鍵も、値を変えたときに描き直す道もまだ無く、先に作ると押しても何も変わらない項目になる。動く絵の上限の項目と設定のファイルは待たずに作れる。並びの推しは `shell-balloon-scale-setting` の後（後なら鍵を読み書きするだけで `crates/areka-sylphya/` の表も触らずに済む）。
-- 上流の口（`windows-reactor` 0.101.0 のソースの読み）: 窓は `ApplicationView::window` と `ApplicationContext::show_window` で宣言して開ける。ただし上流を綴れるのは `reactor_thread/app.rs` だけ（番人 `lib_tests.rs` の `windows_reactor_is_spelled_only_in_app_rs`）。上流の部品で窓を作って番人の範囲を広げるか、メニューと同じく自前の束縛で作るかが設計の決め。
-- 触るファイル（確か）: `crates/areka-reactor/src/{api.rs 163, lib.rs 27, bridge.rs 51, ledger.rs 133, foundation.rs 299, lib_tests.rs 548}`・`reactor_thread/{app.rs 111, mod.rs 433}`・設定画面の新しいファイル・`crates/areka/src/menu/{mod.rs 484, captions.rs 346}` と新しい `settings_frame.rs`・枠の数を固定した試験・`crates/areka/src/main.rs`（枠の登記 1 行と、起動で設定を読む所）・`crates/areka-emo-atlas/src/limits.rs`（151・読む所は `from_env` の 1 か所なので、使う側の `balloon.rs`・`shell_target.rs`・`crates/areka-runtime/src/assets.rs` は触らずに済む見込み）・設定のファイルの新しい置き場（`crates/areka-user-data/` か新しいファイル）・台帳 `shiori.toml` の `configurationbutton.caption`。決め次第: `bindings.rs` と `crates/tool-bindings/src/areka-reactor.txt`（自前の束縛のとき）・`crates/areka-sylphya/src/{keytable.rs, persist/mod.rs}`（先に鍵を作るとき）・`menu/{plan.rs, win32.rs}`（ランタイムの無い機械で押せない印を付けるとき）・TOML を読むクレートを足すなら `Cargo.toml`（依存を足す席）。
-- 規模: 16〜22 タスク（窓を開く道・開いている間に値が届く道がどちらも初めて）。分割の案: なし（30 の内）。畳む候補: なし。
-- 同じウェーブに置けない: `tasktray-icon`（`areka-reactor` の 7 ファイルほど・`menu/mod.rs`）・`reactor-popup-menu-followup`・`menu-thumbnail-preview`・`popup-menu-shell-look`。`main.rs` を触る spec（`taskbar-thumbnail` が触るなら）とも分ける。
-- 優先度の区分: A。要件定義のモデル: Opus（値の持ち主と窓の土台は決まっていて、足す口は今の `Foundation` の続き。窓の作り方の 2 つの案は上流のソースで比べられる）。
-- 見つけた穴: ⑴ 今の結果の受け口は 1 つの部品に 1 回だけ答える形（`Outcome`）。値をすぐ反映するなら何度も届く形が要る＝議題 6（すぐ反映か「適用」か）が口の形を決める。⑵ 土台の窓への外からの閉じる知らせは「reactor のスレッドの外の見えている窓」へ回る（`host.rs` の `close_target`）。設定画面の窓が自分で `WM_CLOSE` を受けたときは画面だけを閉じる、を要件に書く。⑶ 後に続く `readme-viewer`・`backlog-viewer`・`areka-usage-stats`・`fullscreen-consent`・`script-impact-tiers` が同じ窓の口に乗る。
-
 ## 2026-12-13 `version-info-menu` の起票に伴う申し送り
 - 順は `tasktray-icon` → `version-info-menu` → この spec。`areka-reactor` の窓を開く・前へ出す・閉じる口は `version-info-menu` が作るので、この spec はそれに乗り、値の受け渡しを足す。窓の作り方（上流の口か自前の束縛か）もそちらの答えに従う。
 - Windows App Runtime の無い PC の扱いは、`version-info-menu` では「押したら今あるランタイムの案内を出す」。「設定…」もそろえるかを要件で決める。
@@ -116,3 +105,13 @@ areka には設定画面が無い。利用者が変えたい値は、記憶の�
 - 開く口は `Foundation::show_text_window(id, description)`。開いていれば前へ出し、結果は返さない。選んだメニューの項目から窓を開くときの前面の扱い（主スレッドが動作の後に送る `release_foreground`・窓を開く仕事の直前に `yield_foreground_to_text_window`）は、`version-info-menu` の design.md の「前面の戻し」の節を参照。
 - 窓と部品は上流の windows-reactor の公開の口だけで作る（開発者の決め）。上流を綴れる場所は `app.rs` と区画 `reactor_thread/window/` で、番人のテストが見張る。
 - Windows App Runtime の無い PC では、「バージョン情報」はランタイムの案内を出し、「説明書」は OS の関連付けで開く。「設定…」をどちらにそろえるかを要件で決める。
+
+## 2026-12-19 棚卸58の再測定（main f4274d0dd）
+- 前提の変化: 待っていた `shell-balloon-scale-setting`・`settings-screen-map`・`version-info-menu` はどれも着地した。働きの上で待つものは無い。表示倍率の書き口 `write_scaling`（`crates/areka-runtime/src/scaling_write.rs`）と地図 `doc/settings-map.md` が在る。メニューの枠は 15 種（`Frame::Info` が増えた）。Current State の「14 種」と「前例 `readme`」は古い。今の前例は `menu/info_frame.rs`（「情報」の下の説明書とバージョン情報）。
+- 上流の口: 窓は `version-info-menu` が作った番号つきの窓（`TextWindowId`・`app.rs` の `view`）。入力の部品（`NumberBox`・`ToggleSwitch`・`NavigationView`・`ComboBox`）と値が変わった知らせ（`on_value_changed`・`on_toggled`）は windows-reactor 0.101.0 の公開の宣言に在る。自前の束縛は要らない見込み。
+- 触るファイル（確か）: `crates/areka-reactor/src/{api.rs 251, foundation.rs 352, lib.rs 29, lib_tests.rs 588}`・`reactor_thread/{app.rs 175, mod.rs 580, window/mod.rs 7}` と設定の窓の新しいファイル（`reactor_thread/window/` の下）・`crates/areka/src/menu/{mod.rs 487, captions.rs 356}` と新しい `settings_frame.rs`・枠の数を固定した試験（`mod_registry_tests.rs` ほか）・`crates/areka/src/main.rs`（710）・`crates/areka-emo-atlas/src/limits.rs`（151）・台帳 `shiori.toml`。決め次第: `menu/{plan.rs, win32.rs, runtime_guide.rs}`（ランタイムの無い PC の扱い）・`crates/areka/src/mcp/set_property.rs`（画面の書きを MCP と同じ列に載せるとき）・`crates/areka-user-data/`（設定のファイルの置き場）。
+- 1 本だけの席: 設定のファイルを TOML にすると `toml` を使うクレートが増え、`Cargo.lock` が動く（今 `toml` を使うのは sylphya・dola・ukadoc-survey だけ）。sylphya の areka 全体の scope に置けば動かない。emo-text の新しいファイルは無い。
+- 規模: 14〜20 タスク（窓を開く・前へ出す道は `version-info-menu` が作った。何度も値を受け取る口と、文章の窓でない窓の種類が初めて）。分割の案: なし。畳む候補: なし。
+- 同じウェーブに置けない: `readme-viewer`（`api.rs`・`foundation.rs`・`app.rs`・`window/mod.rs`・`lib.rs`、両方が依存を足せば `Cargo.lock`）・`reactor-cycle-first-open`（メニューが開いた知らせを `api.rs`・`foundation.rs` に足すときだけ）・`menu-thumbnail-preview`・`popup-menu-shell-look`（`menu/`）。v0.4.0 の残り 7 本とは重ならない（表示倍率の実効の値を出すときも `frame/display_scaling.rs` は読むだけにする）。
+- 優先度の区分: A。要件定義のモデル: Opus（窓は番号つきの窓の口の続き。値の持ち主は決まっている。何度も届く値は今の `Notice`・`take_notices` の形に足せる）。
+- 見つけた穴: ⑴ 今の結果の受け口 `Outcome` は 1 つの部品に 1 回だけ答える。値をすぐ反映するなら何度も届く形が要る＝議題 6 が口の形を決める。⑵ 土台の窓への外からの閉じる知らせは `host.rs` の `close_target` へ回る。設定の窓が自分で閉じる知らせを受けたら画面だけを閉じる、を要件に書く。⑶ 後に続く `readme-viewer`・`backlog-viewer`・`areka-usage-stats` が同じ窓の口に乗る。
