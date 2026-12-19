@@ -11,12 +11,20 @@
 //! SSP 2.9.18 の実測と同じ値へ置き換えて `MoveNote` に記録される（受け口が
 //! `move_arg_substituted` の `warn!` で出す）。裸 `base`（ドット無し）≡ `base.base`。
 
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{SendError, Sender};
 
+use areka_ghost::sink::{BootCueSink, TalkMeta};
+use areka_kanade::talk::{ReleaseHandle, ReleaseLine};
+use areka_sakura::contract::ScriptOrigin;
 use areka_sakura::{EasingChoice, TalkId};
 use dola::cue::{CueCommand, TalkCue};
 use dola::{TimePoint, TimeSpan};
 use tracing::{debug, warn};
+
+use crate::look_cue_args::{
+    AlphaDirective, ScalingDirective, parse_alpha_directive, parse_scaling_directive,
+};
+use crate::talk_clock::TalkClock;
 use wintf::ecs::world::TickWaker;
 
 use areka_placement::script_alignment::{AlignmentWord, parse_alignment_word};
@@ -42,10 +50,31 @@ pub use other_ghost::{OtherGhostBase, resolve_other_ghost_base};
 /// 台本から UI スレッドへ運ぶ窓の位置の指令。
 ///
 /// [`MoveCueSink`] が送り、frame 相の move drain が種類ごとに適用する。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum PositionCue {
-    /// `\![move]`——1 つの窓を動かす（`apply_move_directive`）。
-    Move(MoveDirective),
+    /// `\![move]`・`\![moveasync]`——1 つの窓を動かす（`apply_move_directive`）。`release` は
+    /// `--event=` つきの同期の移動にだけ付く、区切りを解く札。
+    Move {
+        directive: MoveDirective,
+        motion: MotionSpec,
+        mode: MoveMode,
+        stamp: CueStamp,
+        release: Option<ReleaseToken>,
+    },
+    /// `\![moveasync,cancel]`——実行者のスコープの窓の移動を止める。
+    MoveCancel { scope: u32, stamp: CueStamp },
+    /// `\![set,scaling,…]`——実行者のスコープのタグの倍率。
+    SetScaling {
+        directive: ScalingDirective,
+        motion: MotionSpec,
+        stamp: CueStamp,
+    },
+    /// `\![set,alpha,…]`——実行者のスコープの透明度。
+    SetAlpha {
+        directive: AlphaDirective,
+        motion: MotionSpec,
+        stamp: CueStamp,
+    },
     /// `\![execute,resetwindowpos]`——すべての窓を既定の位置へ並べ直す
     /// （`areka_placement::reset_pos::reset_window_positions`・`OnResetWindowPos` は送らない）。
     ResetWindowPos,
@@ -66,6 +95,39 @@ pub enum PositionCue {
     SetBalloonOffset { scope: u32, offset: ScriptOffset },
     /// `\![set,balloonalign,ID]`——実行者のスコープのバルーンの向きを台本の値にする。
     SetBalloonAlign { scope: u32, align: ScriptAlign },
+}
+
+impl PositionCue {
+    /// 区切りを解く札を持つ移動なら、札を `reason` で使わずに捨てる（区切りが解ける）。ほかは落とすだけ。
+    pub(crate) fn discard_release(self, reason: &'static str) {
+        if let PositionCue::Move {
+            release: Some(token),
+            ..
+        } = self
+        {
+            token.discard(reason);
+        }
+    }
+}
+
+#[cfg(test)]
+impl PositionCue {
+    /// 時間の無い同期の移動（トークの外・時刻 0）。
+    pub(crate) fn instant_move(directive: MoveDirective) -> Self {
+        PositionCue::Move {
+            directive,
+            motion: MotionSpec {
+                duration: TimeSpan::ZERO,
+                easing: EasingChoice::Linear,
+            },
+            mode: MoveMode::Sync { event: None },
+            stamp: CueStamp {
+                fire_time: TimePoint::ZERO,
+                talk: None,
+            },
+            release: None,
+        }
+    }
 }
 
 /// `\![move]` の 1 件の意味。
@@ -108,6 +170,67 @@ pub struct MotionSpec {
 pub enum MoveMode {
     Sync { event: Option<String> },
     Async { event: Option<String> },
+}
+
+/// 区切りを解く札。待つ `\![move]` の区切りを解く責めをこの 1 枚が持つ。
+///
+/// [`hand_over`](Self::hand_over) で kanade へ渡せば落ちても何もしない。使わずに捨てる・落ちれば、その時の
+/// 時計の時刻で区切りを解く指示を 1 回送り、`move_release_dropped` を理由つきで 1 行残す（知らせは送らない）。
+pub struct ReleaseToken {
+    talk: TalkId,
+    line: ReleaseLine,
+    clock: TalkClock,
+    used: bool,
+}
+
+impl ReleaseToken {
+    /// 区切りを解く責めを kanade へ渡す。渡した札は落ちても何もしない。
+    pub fn hand_over(mut self) -> ReleaseHandle {
+        self.used = true;
+        ReleaseHandle::new(self.talk, self.line.clone())
+    }
+
+    /// 使わずに捨てる。今の時刻で区切りを解き、`reason` を記録に残す。
+    pub fn discard(mut self, reason: &'static str) {
+        self.release_now(reason);
+    }
+
+    fn release_now(&mut self, reason: &'static str) {
+        self.used = true;
+        let at = self.clock.now();
+        let sent = self.line.send(self.talk, at).is_ok();
+        warn!(
+            event = "move_release_dropped",
+            talk = self.talk.0,
+            reason,
+            at = ?at,
+            sent,
+            "使われなかった区切りの札で区切りを解く（知らせは送らない）"
+        );
+    }
+}
+
+impl std::fmt::Debug for ReleaseToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReleaseToken")
+            .field("talk", &self.talk)
+            .field("used", &self.used)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for ReleaseToken {
+    fn eq(&self, other: &Self) -> bool {
+        self.talk == other.talk
+    }
+}
+
+impl Drop for ReleaseToken {
+    fn drop(&mut self) {
+        if !self.used {
+            self.release_now("dropped");
+        }
+    }
 }
 
 /// 軸指定（X/Y 共通）。
@@ -237,22 +360,47 @@ pub enum Axis {
 /// 本 sink は cue を**観測**するのみで envelope の `duration` に一切触れない——名前で担当が引けても
 /// 引けなくても、duration honor 契約（全演者が任意 cue の `duration` を尊重する）に影響を与えない。
 ///
-/// # Clone + Send（boot 型境界）
+/// # 複製とトークの番号
 ///
-/// dispatcher は talk ごとに sink を clone する（`GhostBootOptions.sinks` は
-/// `dola::cue::CueSink + Clone + Send + 'static`）。内側 [`Sender`] は常に `Clone` で、全 clone は
-/// 単一の受信端（`RuntimeWiring` の `Receiver`）への送信端＝配送意味は同一ゆえ、そのまま `derive(Clone)`
-/// が成り立つ（`PositionCue: Send` により `Sender<PositionCue>: Send`）。
-#[derive(Clone)]
+/// `Clone` を持たず [`BootCueSink`] を自分で実装する。dispatcher が talk ごとに作る複製は送り口だけを写し、
+/// 番号を空にして、`begin_talk` でそのトークの番号を持つ（`BalloonLifecycleSink` と同じ形）。区切りを解く
+/// 指示の送り口は dispatcher が `bind_release_line` で渡し、区切りを解く札がそれと時計を持つ。
 pub struct MoveCueSink {
-    /// UI スレッド（frame 相 drain）への送出端（Clone 可・全 clone は単一受信端へ配送）。
+    /// UI スレッド（frame 相 drain）への送出端（全複製は単一受信端へ配送）。
     tx: Sender<PositionCue>,
+    clock: TalkClock,
+    release_line: Option<ReleaseLine>,
+    talk: Option<TalkId>,
 }
 
 impl MoveCueSink {
-    /// mpsc 送信端（`RuntimeWiring` の `Receiver` と対）から sink を構築する。
-    pub fn new(tx: Sender<PositionCue>) -> Self {
-        Self { tx }
+    /// mpsc 送信端（`RuntimeWiring` の `Receiver` と対）と、札が区切りを解く時刻を読む時計から sink を構築する。
+    pub fn new(tx: Sender<PositionCue>, clock: TalkClock) -> Self {
+        Self {
+            tx,
+            clock,
+            release_line: None,
+            talk: None,
+        }
+    }
+}
+
+impl BootCueSink for MoveCueSink {
+    fn clone_box(&self) -> Box<dyn BootCueSink> {
+        Box::new(Self {
+            tx: self.tx.clone(),
+            clock: self.clock.clone(),
+            release_line: self.release_line.clone(),
+            talk: None,
+        })
+    }
+
+    fn begin_talk(&mut self, talk_id: TalkId, _origin: ScriptOrigin, _meta: &TalkMeta) {
+        self.talk = Some(talk_id);
+    }
+
+    fn bind_release_line(&mut self, line: &ReleaseLine) {
+        self.release_line = Some(line.clone());
     }
 }
 
@@ -270,7 +418,7 @@ impl dola::cue::CueSink for MoveCueSink {
         let Some((name, tokens)) = cue.command.as_command_carrier() else {
             match &cue.command {
                 CueCommand::Custom { command, .. }
-                    if matches!(command.as_str(), "move" | "lock" | "unlock") =>
+                    if matches!(command.as_str(), "move" | "moveasync" | "lock" | "unlock") =>
                 {
                     warn!(
                         event = "move_cue_unopenable",
@@ -363,9 +511,35 @@ impl dola::cue::CueSink for MoveCueSink {
                 }
                 return;
             }
+            ("set", Some(look @ ("scaling" | "alpha"))) => {
+                let command = format!("set,{look}");
+                if let Some(scope) = actor_scope(&cue, &command) {
+                    let args: Vec<String> = tokens.iter().map(|s| s.to_string()).collect();
+                    let stamp = self.stamp(&cue);
+                    let sent = if look == "scaling" {
+                        let p = parse_scaling_directive(scope, &args);
+                        log_look_notes(scope, &command, &p.notes, &p.timing_notes);
+                        PositionCue::SetScaling {
+                            directive: p.directive,
+                            motion: p.motion,
+                            stamp,
+                        }
+                    } else {
+                        let p = parse_alpha_directive(scope, &args);
+                        log_look_notes(scope, &command, &p.notes, &p.timing_notes);
+                        PositionCue::SetAlpha {
+                            directive: p.directive,
+                            motion: p.motion,
+                            stamp,
+                        }
+                    };
+                    self.send(sent);
+                }
+                return;
+            }
             _ => {}
         }
-        if name != "move" {
+        if !matches!(name, "move" | "moveasync") {
             debug!(
                 name,
                 "MoveCueSink: 担当外コマンド名を良性スキップ（名前自己選別）"
@@ -373,12 +547,21 @@ impl dola::cue::CueSink for MoveCueSink {
             return;
         }
 
-        let Some(scope) = actor_scope(&cue, "move") else {
+        let Some(scope) = actor_scope(&cue, name) else {
             return;
         };
 
         let tokens: Vec<String> = tokens.iter().map(|s| s.to_string()).collect();
-        let parsed = parse_move_directive(scope, &tokens);
+        let stamp = self.stamp(&cue);
+        let (parsed, sync) = match parse_move_command(name, scope, &tokens) {
+            Some(MoveCommand::Move(p)) => (p, true),
+            Some(MoveCommand::MoveAsync(p)) => (p, false),
+            Some(MoveCommand::Cancel) => {
+                self.send(PositionCue::MoveCancel { scope, stamp });
+                return;
+            }
+            None => return,
+        };
         for note in &parsed.notes {
             warn!(
                 event = "move_arg_substituted",
@@ -387,7 +570,54 @@ impl dola::cue::CueSink for MoveCueSink {
                 "MoveCueSink: \\![move] の引数を置き換えて受理"
             );
         }
-        self.send(PositionCue::Move(parsed.directive));
+        let release = if sync && parsed.event.is_some() {
+            self.release_token()
+        } else {
+            None
+        };
+        let mode = if sync {
+            MoveMode::Sync {
+                event: parsed.event,
+            }
+        } else {
+            MoveMode::Async {
+                event: parsed.event,
+            }
+        };
+        self.send(PositionCue::Move {
+            directive: parsed.directive,
+            motion: parsed.motion,
+            mode,
+            stamp,
+            release,
+        });
+    }
+}
+
+/// 倍率・透明度の読みの記録を 1 つにつき 1 行残す。
+fn log_look_notes(
+    scope: u32,
+    command: &str,
+    notes: &[crate::look_cue_args::LookNote],
+    timing: &[areka_sakura::TimedNote],
+) {
+    for note in notes {
+        warn!(
+            event = "look_arg_substituted",
+            scope,
+            command,
+            ?note,
+            "MoveCueSink: 値を置き換えて受理"
+        );
+    }
+    for note in timing {
+        warn!(
+            event = "look_arg_substituted",
+            scope,
+            command,
+            ?note,
+            "MoveCueSink: 時間を置き換えて受理"
+        );
     }
 }
 
@@ -407,14 +637,41 @@ fn actor_scope(cue: &TalkCue, tag: &str) -> Option<u32> {
 }
 
 impl MoveCueSink {
+    fn stamp(&self, cue: &TalkCue) -> CueStamp {
+        CueStamp {
+            fire_time: cue.fire_time,
+            talk: self.talk,
+        }
+    }
+
+    /// 区切りを解く札。番号か送り口が無ければ作れないので記録して `None`。
+    fn release_token(&self) -> Option<ReleaseToken> {
+        let (Some(talk), Some(line)) = (self.talk, &self.release_line) else {
+            warn!(
+                event = "move_release_unwired",
+                talk = ?self.talk,
+                line = self.release_line.is_some(),
+                "MoveCueSink: トークの番号か区切りを解く送り口が無いので区切りを解く札を付けられない"
+            );
+            return None;
+        };
+        Some(ReleaseToken {
+            talk,
+            line: line.clone(),
+            clock: self.clock.clone(),
+            used: false,
+        })
+    }
+
     /// 線へ 1 件送り、次の画面更新を起こす。
     fn send(&self, cue: PositionCue) {
-        if self.tx.send(cue).is_err() {
+        if let Err(SendError(cue)) = self.tx.send(cue) {
             // 受信端（RuntimeWiring）切断は talk を殺さない（log-first・非 panic）。
             warn!(
                 event = "move_cue_send_failed",
                 "MoveCueSink: PositionCue の送出に失敗（受信端切断）"
             );
+            cue.discard_release("send_failed");
         }
         // 窓を動かす指令が UI へ届いた＝次の画面更新に仕事がある。送出の後に立てる理由は
         // `PresentBridge::deliver` と同じ。
@@ -445,3 +702,7 @@ mod balloon_lock_tests;
 #[cfg(test)]
 #[path = "move_cue_balloon_script_tests.rs"]
 mod balloon_script_tests;
+
+#[cfg(test)]
+#[path = "move_cue_timed_sink_tests.rs"]
+mod timed_sink_tests;

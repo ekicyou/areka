@@ -19,7 +19,7 @@ use wintf::ecs::WindowPos;
 use super::*;
 
 fn move_of(scope: u32) -> PositionCue {
-    PositionCue::Move(MoveDirective {
+    PositionCue::instant_move(MoveDirective {
         scope,
         x: AxisSpec::Px(10),
         y: AxisSpec::Px(20),
@@ -54,7 +54,9 @@ fn held_moves(rig: &Rig) -> Vec<(u32, bool)> {
         .borrow()
         .iter()
         .map(|h| match h.cue {
-            PositionCue::Move(ref d) => (d.scope, true),
+            PositionCue::Move {
+                directive: ref d, ..
+            } => (d.scope, true),
             PositionCue::BalloonMoveLock { scope, .. } => (scope, false),
             ref other => panic!("預けていない指令: {other:?}"),
         })

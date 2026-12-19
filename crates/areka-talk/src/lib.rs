@@ -1,5 +1,5 @@
 //! talk 授受契約の物理正本クレート（[`TalkId`] / [`StartTalk`] / [`StartKind`] / [`TalkDone`] / [`TalkEndReason`]
-//! ／[`TalkCommand`] / [`ChoiceWaiting`] / [`ReleaseHandle`]）。
+//! ／[`TalkCommand`] / [`ChoiceWaiting`] / [`ReleaseHandle`] / [`ReleaseLine`]）。
 //!
 //! kanade（③運行）と sakura（④再生）の間で交わす talk 起動〜完了契約の唯一の物理定義。
 //! `dola::time` の型と `std` のみに依存する（`areka-actor` 型・areka-shiori-client 型・エンジン知識を持ち込まない）。
@@ -10,7 +10,9 @@
 //!
 //! 台本とイベントの出どころの語彙（[`ScriptOrigin`] ほか）もここに置く。
 
-use std::sync::mpsc::{SendError, Sender};
+use std::fmt;
+use std::sync::Arc;
+use std::sync::mpsc::SendError;
 
 use dola::{TimeDelta, TimePoint};
 
@@ -90,26 +92,53 @@ pub enum TalkCommand {
     ///
     /// `talk_id` は stale ガード用。
     CancelChoice { talk_id: TalkId },
-    /// 知らせの処理を待つ区切りを、時刻 `at` に解く指示。
-    ///
-    /// `talk_id` は stale ガード用（再生の側が今のトークと違えば捨てる）。
-    ReleaseWait { talk_id: TalkId, at: TimePoint },
 }
 
-/// 区切りを解く責めの取っ手（トークの番号と話し手への送り口）。
+/// 区切りを解く指示を再生の側の受け箱（dispatcher）へ直に入れる送り口。
 ///
-/// 使い切りで、[`release`](Self::release) が `TalkCommand::ReleaseWait` を 1 つだけ送る。
-/// kanade へ送る線と同じ送り口を持つので、ほかの命令との順は同じ線の FIFO に従う。
+/// 中身は受け箱へ 1 件入れる関数で、入れられたかを返す。このクレートは受け箱の型を知らないので、
+/// 受け箱を持つ側が作る。
+#[derive(Clone)]
+pub struct ReleaseLine(Arc<dyn Fn(TalkId, TimePoint) -> bool + Send + Sync>);
+
+impl ReleaseLine {
+    /// 受け箱へ 1 件入れる関数から送り口を作る。関数は入れられたかを返す。
+    pub fn new(send: impl Fn(TalkId, TimePoint) -> bool + Send + Sync + 'static) -> Self {
+        Self(Arc::new(send))
+    }
+
+    /// トーク `talk_id` の区切りを `at` に解く指示を受け箱へ入れる。受け箱が止まっていれば `Err`。
+    pub fn send(&self, talk_id: TalkId, at: TimePoint) -> Result<(), SendError<()>> {
+        if (self.0)(talk_id, at) {
+            Ok(())
+        } else {
+            Err(SendError(()))
+        }
+    }
+}
+
+impl fmt::Debug for ReleaseLine {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ReleaseLine")
+    }
+}
+
+/// 区切りを解く責めの取っ手（トークの番号と再生の側の受け箱への送り口）。
+///
+/// 使い切りで、[`release`](Self::release) が解く指示を 1 つだけ送る。送り口は kanade の線を通らず
+/// 受け箱へ直に入れるので、ほかの命令との順は約束しない。それで困らないのは、取っ手がそのトークの
+/// 開始を受け箱が扱った後にしか生まれず、今のトークでない番号の指示は再生の側が捨てる
+/// （`release_wait_stale`）から。受け箱が止まった後の送りは `Err` を返すだけで、受け箱の停止を妨げない。
 #[derive(Debug)]
 pub struct ReleaseHandle {
     talk_id: TalkId,
-    tx: Sender<TalkCommand>,
+    line: ReleaseLine,
 }
 
 impl ReleaseHandle {
-    /// トークの番号と話し手への送り口から取っ手を作る。
-    pub fn new(talk_id: TalkId, tx: Sender<TalkCommand>) -> Self {
-        Self { talk_id, tx }
+    /// トークの番号と受け箱への送り口から取っ手を作る。
+    pub fn new(talk_id: TalkId, line: ReleaseLine) -> Self {
+        Self { talk_id, line }
     }
 
     /// 解く区切りのトークの番号。
@@ -117,14 +146,9 @@ impl ReleaseHandle {
         self.talk_id
     }
 
-    /// 区切りを `at` に解く指示を話し手へ送る。
+    /// 区切りを `at` に解く指示を受け箱へ送る。
     pub fn release(self, at: TimePoint) -> Result<(), SendError<()>> {
-        self.tx
-            .send(TalkCommand::ReleaseWait {
-                talk_id: self.talk_id,
-                at,
-            })
-            .map_err(|_| SendError(()))
+        self.line.send(self.talk_id, at)
     }
 }
 

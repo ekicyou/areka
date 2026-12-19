@@ -883,7 +883,6 @@ fn send_talk_command(sakura: &Sender<TalkCommand>, command: TalkCommand) {
         TalkCommand::Start(start) => ("start", start.talk_id.0),
         TalkCommand::ResolveChoice { talk_id, .. } => ("resolve_choice", talk_id.0),
         TalkCommand::CancelChoice { talk_id } => ("cancel_choice", talk_id.0),
-        TalkCommand::ReleaseWait { talk_id, .. } => ("release_wait", talk_id.0),
     };
     if sakura.send(command).is_err() {
         tracing::error!(

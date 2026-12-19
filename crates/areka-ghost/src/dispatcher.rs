@@ -24,6 +24,7 @@ use areka_sakura::contract::{
 };
 use areka_sakura::drive::spawn_talk_on;
 use areka_sakura::strict::StrictHooks;
+use areka_talk::ReleaseLine;
 use dola::TimePoint;
 
 use crate::dispatcher_hold::TalkHold;
@@ -79,7 +80,6 @@ impl From<TalkCommand> for DispatcherMsg {
                 DispatcherMsg::ResolveChoice { talk_id, id }
             }
             TalkCommand::CancelChoice { talk_id } => DispatcherMsg::CancelChoice { talk_id },
-            TalkCommand::ReleaseWait { talk_id, at } => DispatcherMsg::ReleaseWait { talk_id, at },
         }
     }
 }
@@ -509,6 +509,11 @@ pub fn spawn_dispatcher_with_gate(
         let self_sender: Sender<DispatcherMsg> = self_tx_recv
             .recv()
             .expect("self sender is always sent before the actor thread can observe anything else");
+        let line = release_line(self_sender.clone());
+        let mut sinks = sinks;
+        for sink in &mut sinks {
+            sink.bind_release_line(&line);
+        }
 
         let mut state = DispatcherState {
             active: None,
@@ -528,6 +533,16 @@ pub fn spawn_dispatcher_with_gate(
     let _ = self_tx_reply.send(tx.clone());
 
     (tx, handle)
+}
+
+/// 区切りを解く指示を受け箱へ直に入れる送り口。受け箱は `Close` でだけ止まるので、UI の預かった札が
+/// この送り口を持ち続けても停止と読み直しを妨げない（止まった後の送りは失敗を返すだけ）。
+fn release_line(inbox: Sender<DispatcherMsg>) -> ReleaseLine {
+    ReleaseLine::new(move |talk_id, at| {
+        inbox
+            .send(DispatcherMsg::ReleaseWait { talk_id, at })
+            .is_ok()
+    })
 }
 
 #[cfg(test)]

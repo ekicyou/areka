@@ -80,9 +80,7 @@ pub(super) fn starts_of(commands: &[TalkCommand]) -> Vec<StartTalk> {
         .iter()
         .filter_map(|command| match command {
             TalkCommand::Start(start) => Some(start.clone()),
-            TalkCommand::ResolveChoice { .. }
-            | TalkCommand::CancelChoice { .. }
-            | TalkCommand::ReleaseWait { .. } => None,
+            TalkCommand::ResolveChoice { .. } | TalkCommand::CancelChoice { .. } => None,
         })
         .collect()
 }
@@ -271,9 +269,7 @@ pub fn spawn_mock_sakura_gated(
                 // 到着順の記録は 3 形共通（記録より先に副作用を起こさない）。
                 let start_talk_id = match &command {
                     TalkCommand::Start(start) => Some(start.talk_id),
-                    TalkCommand::ResolveChoice { .. }
-                    | TalkCommand::CancelChoice { .. }
-                    | TalkCommand::ReleaseWait { .. } => None,
+                    TalkCommand::ResolveChoice { .. } | TalkCommand::CancelChoice { .. } => None,
                 };
                 commands_body
                     .lock()

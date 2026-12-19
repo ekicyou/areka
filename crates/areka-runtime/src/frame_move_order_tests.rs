@@ -80,7 +80,7 @@ fn a_move_in_the_same_frame_as_a_resize_aligns_with_the_new_size() {
     let mut harness = steady_harness();
     let (tx, wiring) = wiring();
     let target = harness.char_window(1);
-    tx.send(PositionCue::Move(align_right_bottom_to_scope0()))
+    tx.send(PositionCue::instant_move(align_right_bottom_to_scope0()))
         .expect("送出は成功する");
 
     run_resnap_move_finalize(&mut harness, &wiring, &sizes_with_scope1_resized());
@@ -98,7 +98,7 @@ fn a_move_before_the_resnap_misses_the_right_edge() {
     let mut harness = steady_harness();
     let (tx, wiring) = wiring();
     let target = harness.char_window(1);
-    tx.send(PositionCue::Move(align_right_bottom_to_scope0()))
+    tx.send(PositionCue::instant_move(align_right_bottom_to_scope0()))
         .expect("送出は成功する");
 
     let sizes = sizes_with_scope1_resized();

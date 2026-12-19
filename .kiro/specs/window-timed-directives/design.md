@@ -58,7 +58,7 @@
 - `areka-sakura` → `dola`（`CssEasing`・`TimeSpan`・`BarrierKind`）。`areka-runtime` を引かない今の向きを保つ。
 - `areka-runtime` → `areka-sakura`（`timed` の読み手）・`dola`（`DolaRuntime`）・`areka-emo-present`（`TagScale`・表示層の口）・`areka-placement`（行き先・お座り・組の相方・窓の書き込み）・`areka-kanade` の `KanadeMsg`（`SessionHooks.kanade` 経由）。
 - `areka-emo-present` → `wintf`（`LayoutScale`・`Visual.opacity`・`HitTest`）。
-- `areka-kanade` → `areka-talk`（`TalkCommand`）。
+- `areka-kanade` → `areka-talk`（`TalkCommand`・`ReleaseHandle`）。
 - `wintf` の変更は、負の `LayoutScale` の外接枠と描き方、自動の昇格の道に横・縦・符号を通すことだけ（下の wintf の項）。
 - 禁止: `areka-sakura` から `areka-runtime` への依存、補間の式の手書き、`ScaleRatio` への符号や 0 の追加、毎フレームの値の比べによる知らせ。
 
@@ -66,7 +66,7 @@
 
 - `PositionCue` の腕の形（時刻・トークの番号・`MotionSpec` を持つ）が変わる。`parallel-visual-script`・`talk-fast-forward` は受け口の形を読み直す。
 - `BarrierKind` に `WaitForRelease` が足され、`CuePlayerState` に腕が増える。`CuePlayer` の状態で分かれる呼び手（`drive.rs`・試験の足場）は読み直す。
-- `TalkCommand` と `SakuraMsg` に `ReleaseWait` が足される（`TalkCommand` は `Start` と同じ通り道の FIFO）。
+- `DispatcherMsg`・`SakuraMsg` に `ReleaseWait` が足される。区切りを解く取っ手と札は、`areka-talk` の `ReleaseLine` で dispatcher の受け箱へ直に入れる（kanade の線を通らず、ほかの命令との順は約束しない）。`BootCueSink` に `bind_release_line` が足され、dispatcher が起動の時に受け口へ送り口を渡す。
 - `AppliedScale` に `tag` の欄が足され、`ScaleChange` の比べがタグの倍率も見る。`scale_notice`・`ScopeScaleCells` を読む spec（`currentghost-property-others`・`balloon-dpi-switch-redraw`）は読み直す。
 - wintf の `GlobalArrangement` が負の倍率でも左 ≦ 右の外接枠を持つ。wintf の当たり判定・描画面の大きさを読む呼び手は読み直す。
 - wintf の自動の昇格の道（`RoundContext`）が、1 つの倍率でなく横・縦・符号を運ぶ。昇格の道を読む spec（`element-transform-draw`）は読み直す。
@@ -165,7 +165,7 @@ crates/areka-emo-present/src/
 ├── tag_scale.rs                # TagScale（横・縦・符号）と、大きさ・逆算・上限・文字の計算
 └── tag_scale_tests.rs
 crates/areka-kanade/src/schedule/
-├── move_complete.rs            # MoveFinished を受けて NOTIFY／GET を送り、済んだら ReleaseWait を出す
+├── move_complete.rs            # MoveFinished を受けて NOTIFY／GET を送り、済んだら取っ手で区切りを解く
 └── move_complete_tests.rs
 crates/areka/src/runtime_tests/
 └── timed_window_integration_tests.rs  # 台本から窓までの通しの試験（注入した時刻）
@@ -178,7 +178,7 @@ crates/areka/src/runtime_tests/
 - `crates/areka-sakura/src/compile.rs` — 汎用の `\!` の腕で `timed_directive_of` を呼び、待つ長さを合図の `duration` に入れて `offset` を進め、`--event=` つきの同期の `\![move]` の後ろに `WaitForRelease` を置く。
 - `crates/areka-sakura/src/contract.rs`・`drive.rs` — `SakuraMsg::ReleaseWait { talk_id, at }` を受けて区切りを解く。
 - `crates/areka-sakura/src/lib.rs` — `timed` の公開。
-- `crates/areka-talk/src/lib.rs` — `TalkCommand::ReleaseWait { talk_id, at }`。
+- `crates/areka-talk/src/lib.rs` — `ReleaseLine` と `ReleaseHandle`。`ReleaseHandle::release(at)` が `ReleaseLine` で `DispatcherMsg::ReleaseWait` を dispatcher の受け箱へ入れる。
 - `crates/areka-ghost/src/dispatcher.rs` — `ReleaseWait` を話しているトークへ中継する。
 - `crates/areka-runtime/src/move_cue.rs` — `PositionCue` の腕（`Move` に `MotionSpec`・`MoveMode`・`CueStamp`、新しい `MoveCancel`・`SetScaling`・`SetAlpha`）。`MoveCueSink` を手書きの `BootCueSink` にしてトークの番号を持たせ、`moveasync`・`set,scaling`・`set,alpha` の腕を選ぶ。
 - `crates/areka-runtime/src/move_cue_args.rs` — `--time`・`--easing`・`--ease`・`--event`・`--async` を `timed` の読み手で読む。`TimedMoveImmediate` の腕を外す。`moveasync,cancel` を読む。
@@ -361,7 +361,7 @@ stateDiagram-v2
 | 14.2 | `On` で始まる ID | KanadeMoveComplete | `event_name_of` | — |
 | 14.3 | Reference0〜7 | MoveComplete | `MoveCompleteNotice` | — |
 | 14.4 | `complete`／`canceled` | MoveComplete | `MoveResult` | — |
-| 14.5 | 同期は NOTIFY・済んでから続き | Compile・CuePlayer・KanadeMoveComplete | `WaitForRelease`・`TalkCommand::ReleaseWait` | 待つ `\![move]` |
+| 14.5 | 同期は NOTIFY・済んでから続き | Compile・CuePlayer・KanadeMoveComplete | `WaitForRelease`・`ReleaseHandle::release`・`DispatcherMsg::ReleaseWait` | 待つ `\![move]` |
 | 14.6 | 非同期はふだんの GET | KanadeMoveComplete | `ShioriMethod::Get` | — |
 | 14.7 | 捨てた移動は送らない | TimedWindows | `on_shell_switched`・席が降りる | — |
 
@@ -383,7 +383,7 @@ stateDiagram-v2
 | TimedMove | areka-runtime | 移動の始まり・途中・終わり | 1.4〜1.7, 2.3, 2.4, 11.1, 11.3 | MovePlaceSplit・StickyFollow（P0） | Service |
 | TimedLook | areka-runtime | 倍率と透明度を表示層と窓へ | 3.3〜3.6, 4.1, 4.6, 8.7, 11.2 | Presenter・rescale（P0） | Service |
 | MoveComplete | areka-runtime | 知らせの中身を作り kanade へ | 14.1, 14.3, 14.4 | SessionHooks.kanade（P0） | Event |
-| KanadeMoveComplete | areka-kanade | NOTIFY／GET を送り、済んだら再開を指示 | 14.2, 14.5, 14.6 | SHIORI・TalkCommand（P0） | Event |
+| KanadeMoveComplete | areka-kanade | NOTIFY／GET を送り、済んだら再開を指示 | 14.2, 14.5, 14.6 | SHIORI・`ReleaseHandle`（P0） | Event |
 | TagScale | areka-emo-present | 横・縦・符号の倍率の計算 | 3.2〜3.5, 3.7〜3.10, 8.1 | `ScaleRatio`（P1） | Service |
 | Presenter | areka-emo-present | タグの倍率と不透明度を目標に持ち、4 か所で掛ける | 3.2〜3.10, 4.1, 4.4, 4.5 | wintf（P0） | Service, State |
 | WintfMirror | wintf | 負の倍率の外接枠と描き方 | 3.7, 3.8 | — | Service |
@@ -476,14 +476,13 @@ impl CuePlayer {
 
 // areka-sakura::contract
 pub enum SakuraMsg { /* 既存 */, ReleaseWait { talk_id: TalkId, at: TimePoint } }
-// areka-talk
-pub enum TalkCommand { /* 既存 */, ReleaseWait { talk_id: TalkId, at: TimePoint } }
 // areka-ghost::dispatcher
 pub enum DispatcherMsg { /* 既存 */, ReleaseWait { talk_id: TalkId, at: TimePoint } }
 ```
 
 - 起点を動かすと、`CuePlayer` は全部の受け口へ `origin_set` を配り、`BalloonLifecycleSink` は `OriginMoved` を UI へ送る（今の道）。バルーンの消える時刻は同じだけ後ろへずれる。
 - `talk_id` が今のトークと違う `ReleaseWait` は捨て、`debug!(event="release_wait_stale")` を残す。
+- 送り道: 取っ手（`ReleaseHandle`）と札（`ReleaseToken`）は `ReleaseLine`（`areka-talk`・受け箱へ 1 件入れる関数）を持ち、dispatcher の受け箱へ `DispatcherMsg::ReleaseWait` を直に入れる。dispatcher は起動の時、最初の伝言を扱う前に `BootCueSink::bind_release_line` で受け口へ送り口を渡す。ほかの命令との順は約束しない。取っ手も札もそのトークの `Start` を dispatcher が扱った後にしか生まれず、今のトークでない番号の指示は捨てる（`release_wait_stale`）ので、順が入れ替わっても害は無い。dispatcher は `Close` でだけ止まるので、UI が札を持ち続けても終了と SHIORI の読み直しを妨げない。止まった後の送りは失敗を返すだけで、落とした所が `move_release_dropped` の `sent=false` で残す。
 - 走っている時間つきの変化は起点の置き直しで動かさない（決め 9）。
 
 ### areka-runtime: 受け口と引数
@@ -512,15 +511,17 @@ pub enum PositionCue {
 
 - 配送: 今の mpsc（`move_tx`）。順序は台本の順。届いた後の当て方は相 15 の `move_hold` の決まりのまま。
 - `MoveDirective` から `duration_ms` を外す（時間は `MotionSpec` が持つ）。
-- 区切りを解く責め（`ReleaseToken`）: `--event=` つきの同期の `\![move]` の合図にだけ、受け口がトークの番号つきの `ReleaseToken` を付ける。区切りを解くのはこの札 1 枚だけで、`TimedWindows`・`MoveComplete` は札を `MoveFinished` に入れて使い切る（`release_wait` の旗の代わり）。使わずに札が落ちたとき（`Drop`）は、`TalkCommand::ReleaseWait` を送って区切りを解き、`warn!(event="move_release_dropped", talk, reason)` を 1 行残す。札が落ちうる道は、`move_hold` の `forget_scope_cues`（`cancel_pending`・`remove_scope` から。シェルの切り替えで走る）、`\![execute,resetwindowpos]` による置き換え（`move_hold_superseded`）、`move_tx` の送り損ね（送れなかった合図ごと落ちる）、席が降りるときの全部。どの道でも知らせ（`OnMoveComplete`）は送らない。
+- 区切りを解く責め（`ReleaseToken`）: `--event=` つきの同期の `\![move]` の合図にだけ、受け口がトークの番号つきの `ReleaseToken` を付ける。区切りを解くのはこの札 1 枚だけで、`TimedWindows`・`MoveComplete` は札を `MoveFinished` に入れて使い切る（`release_wait` の旗の代わり）。使わずに札を捨てた・札が落ちたとき（`discard(reason)`・`Drop`）は、その時の時計（受け口が持つ `TalkClock`）の時刻で区切りを解く指示を送り、`warn!(event="move_release_dropped", talk, reason)` を 1 行残す。`reason` は捨てた所が決める（相 15 で時間を読まずに置いた `placed`・`forget_scope_cues` の `scope_forgotten`・並べ直しの置き換えの `superseded`・`move_tx` の送り損ねの `send_failed`・理由を添えずに落ちた `dropped`）。札が落ちうる道は、`move_hold` の `forget_scope_cues`（`cancel_pending`・`remove_scope` から。シェルの切り替えで走る）、`\![execute,resetwindowpos]` による置き換え（`move_hold_superseded`）、`move_tx` の送り損ね（送れなかった合図ごと落ちる）、席が降りるときの全部。どの道でも知らせ（`OnMoveComplete`）は送らない。
 
 ```rust
-pub struct ReleaseToken { talk: TalkId, tx: Sender<TalkCommand>, used: bool }
+pub struct ReleaseToken { talk: TalkId, line: ReleaseLine, clock: TalkClock, used: bool }
 impl ReleaseToken {
     /// 区切りを解く責めを kanade へ渡す。渡した札は落ちても何もしない。
     pub fn hand_over(self) -> ReleaseHandle;
+    /// 使わずに捨てる。今の時刻で区切りを解き、理由を記録に残す。
+    pub fn discard(self, reason: &'static str);
 }
-impl Drop for ReleaseToken { /* 使っていなければ ReleaseWait を送り、warn! を 1 行 */ }
+impl Drop for ReleaseToken { /* 使っていなければ今の時刻で解く指示を送り、reason="dropped" で warn! を 1 行 */ }
 ```
 
 #### MoveArgs（`move_cue_args.rs`）
@@ -728,7 +729,7 @@ pub enum KanadeMsg { /* 既存 */, MoveFinished(MoveFinished) }
 - 発火: ID つきの移動が終わったとき（着いた・止めた・置き換えられた・ドラッグ・窓が無い）。瞬時の移動と動かない移動も `Complete`（14.4）。
 - 中身（14.3）: `position` は窓の左上（`--base=global` と同じ物理の座標）、`remaining` は「始まりに決めた行き先 − 実際の位置」、`elapsed_ms` は「終わった時刻 − 合図の `fire_time`」をミリ秒に切り捨てた値。`Complete` では `remaining = (0, 0)`、窓が無いときは `position`・`remaining` を `None`。
 - 送り先: `SessionHooks.kanade`。送れなければ `warn!(event="move_complete_send_failed")`。
-- 同期の移動では札を `release` に入れる。ID の無い同期の移動は `MoveFinished` を送らない（区切りも札も無い）。kanade へ送れなかったときは、送り損ねた `MoveFinished` ごと札が落ちて区切りが解ける。
+- 同期の移動では札を `release` に入れる。ID の無い同期の移動は `MoveFinished` を送らない（区切りも札も無い）。`SessionHooks.kanade` が `MoveFinished` を受け取らなかったときは、送り手が `SendError` から伝言を取り戻し、その中の `ReleaseHandle` を取り出して `release(dola::now())` を呼ぶ（`move_complete_send_failed` も残す）。渡した後の `ReleaseHandle` は落としても区切りを解かないので、この呼び出しで「どの終わり方でも 1 回だけ解かれる」を保つ。
 - シェルの切り替えとゴーストの終わりで捨てた移動（14.7）は `notice: None` で、同期の移動なら区切りを解く指示だけを送る。
 
 ### areka-kanade
@@ -739,7 +740,7 @@ pub enum KanadeMsg { /* 既存 */, MoveFinished(MoveFinished) }
 - References: `[ID, スコープ, complete|canceled, x, y, 残りの x, 残りの y, 経過ミリ秒]`。空の欄は空の文字列。
 - 送り方: `release` があれば NOTIFY（応答の台本を再生しない・14.5）、ほかは GET でふだんのイベントと同じ扱い（話している最中の扱いも今の決まりのまま・14.6）。
 - 席へのイベントを止めている間（`events_withheld`）は送らず、`info!(event="ghost_swap_event_withheld")` を残す（`OnShellScaling` と同じ・設計の議論の決め 9）。
-- 送り終わった後（応答を受けた後、送れなかったとき、止めたときも）、`release` の札で `TalkCommand::ReleaseWait { talk_id, at: dola::now() }` を出す（今のトークと違えば話し手の側が捨てる）。SHIORI の失敗は `warn!` を残し、区切りは解く（台本を止めたままにしない）。
+- 送り終わった後（応答を受けた後、送れなかったとき、止めたときも）、`release` の取っ手で `ReleaseHandle::release(dola::now())` を呼ぶ。取っ手は `ReleaseLine` で `DispatcherMsg::ReleaseWait { talk_id, at }` を dispatcher の受け箱へ入れる（今のトークと違えば dispatcher と話し手の側が捨てる）。SHIORI の失敗は `warn!` を残し、区切りは解く（台本を止めたままにしない）。
 
 ### areka-emo-present
 
@@ -835,7 +836,7 @@ impl PresenterHub {
 不変条件:
 - 1 つの変数には走っている変化が多くても 1 つ（dola の `start_direct` が前の物を切る）。
 - 1 つの窓には `MoveFlight` が多くても 1 つ。
-- 同期の移動の区切りは、どの終わり方でも 1 回だけ解かれる（着いた・止めた・置き換えた・ドラッグ・窓が無い・シェルの切り替え・`move_hold` が預かったまま捨てた・`resetwindowpos` に置き換えられた・`move_tx` で送れなかった）。解く責めは `ReleaseToken` 1 枚が持ち、使わずに落ちれば `Drop` が解く。ゴーストの終わりではトークごと落ちる。
+- 同期の移動の区切りは、どの終わり方でも 1 回だけ解かれる（着いた・止めた・置き換えた・ドラッグ・窓が無い・シェルの切り替え・`move_hold` が預かったまま捨てた・`resetwindowpos` に置き換えられた・`move_tx` で送れなかった）。解く責めは `ReleaseToken` 1 枚が持ち、使わずに落ちれば `Drop` が解く。`hand_over` の後は責めが `ReleaseHandle` へ移り、取っ手は落としても解かない。kanade が知らせを送り終えたとき、または `MoveFinished` を kanade へ送れず `SendError` から取り戻したとき（`kanade へ送れない`）に、`release` を明示して呼ぶ。ゴーストの終わりではトークごと落ちる。
 - `LookState` の値と、表示層の目標の `tag`・`opacity` は、相 15b の終わりで同じになる。
 
 ## Error Handling
@@ -846,7 +847,7 @@ impl PresenterHub {
 | 相手の窓が無い | 何も変えない。ID つきの移動は `canceled` | `timed_target_missing`（`warn!`） |
 | dola が変化を断った | その値を終わりの値へすぐ置く | `timed_start_rejected`（`error!`）・`Err` を返す |
 | タグの倍率が上限を越えた | 上限で描く | `tag_scale_capped`（`warn!`・指令ごとに 1 行） |
-| kanade へ送れない | 札が落ちて区切りを解く | `move_complete_send_failed`（`warn!`）・`move_release_dropped`（`warn!`） |
+| kanade へ送れない | 送り手が `SendError` から `ReleaseHandle` を取り戻し、`release(dola::now())` で区切りを解く | `move_complete_send_failed`（`warn!`） |
 | 区切りの札が使われずに落ちた（預かったまま捨てた・置き換えられた・送り損ねた） | 区切りを解く。知らせは送らない | `move_release_dropped`（`warn!`） |
 | SHIORI の失敗 | 区切りは解く | kanade の今の失敗の記録＋`move_complete_failed`（`warn!`） |
 | 古いトークへの `ReleaseWait` | 捨てる | `release_wait_stale`（`debug!`） |

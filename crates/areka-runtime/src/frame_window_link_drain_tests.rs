@@ -27,7 +27,10 @@ use super::{RuntimeWiring, run_move_drain_phase, run_move_drain_with};
 /// 位置の線の送り口を持つ受け口と、それを受ける headless な結線。
 fn sink_and_wiring() -> (MoveCueSink, RuntimeWiring) {
     let (tx, wiring) = wiring();
-    (MoveCueSink::new(tx), wiring)
+    (
+        MoveCueSink::new(tx, crate::frame::test_support::zero_clock()),
+        wiring,
+    )
 }
 
 /// スコープ 1 を基準スコープ 0 から動かす `\1\![move,-353,40,,0,base,base]`。

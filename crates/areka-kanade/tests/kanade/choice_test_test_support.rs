@@ -120,7 +120,6 @@ pub(super) fn command_tags(commands: &[TalkCommand]) -> Vec<String> {
             TalkCommand::Start(s) => format!("Start({})", s.talk_id.0),
             TalkCommand::ResolveChoice { talk_id, id } => format!("Resolve({},{})", talk_id.0, id),
             TalkCommand::CancelChoice { talk_id } => format!("Cancel({})", talk_id.0),
-            TalkCommand::ReleaseWait { talk_id, at } => format!("Release({},{at})", talk_id.0),
         })
         .collect()
 }

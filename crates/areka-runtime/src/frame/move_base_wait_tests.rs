@@ -81,7 +81,7 @@ fn two_seats() -> (World, GhostSeatId, GhostSeatId, GhostWindows) {
 }
 
 fn move_to(scope: u32, base: &str, base_scope: u32) -> PositionCue {
-    PositionCue::Move(MoveDirective {
+    PositionCue::instant_move(MoveDirective {
         scope,
         x: AxisSpec::Px(10),
         y: AxisSpec::Px(20),

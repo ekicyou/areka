@@ -112,16 +112,25 @@ pub(super) struct HeldCue {
 
 /// 外したスコープの窓を動かす・置き直す指令を預かりの列から捨て、捨てた件数を返す（ほかの指令の順は保つ）。
 pub(super) fn forget_scope_cues(held: &mut VecDeque<HeldCue>, scope: u32) -> usize {
-    let before = held.len();
-    held.retain(|h| match &h.cue {
-        PositionCue::Move(d) => d.scope != scope,
-        PositionCue::SetAlignment { scope: s, .. }
-        | PositionCue::BalloonMoveLock { scope: s, .. }
-        | PositionCue::SetBalloonOffset { scope: s, .. }
-        | PositionCue::SetBalloonAlign { scope: s, .. } => *s != scope,
-        _ => true,
-    });
-    before - held.len()
+    let (kept, gone): (VecDeque<HeldCue>, VecDeque<HeldCue>) = std::mem::take(held)
+        .into_iter()
+        .partition(|h| match &h.cue {
+            PositionCue::Move { directive: d, .. } => d.scope != scope,
+            PositionCue::MoveCancel { scope: s, .. } => *s != scope,
+            PositionCue::SetScaling { directive: d, .. } => d.scope != scope,
+            PositionCue::SetAlpha { directive: d, .. } => d.scope != scope,
+            PositionCue::SetAlignment { scope: s, .. }
+            | PositionCue::BalloonMoveLock { scope: s, .. }
+            | PositionCue::SetBalloonOffset { scope: s, .. }
+            | PositionCue::SetBalloonAlign { scope: s, .. } => *s != scope,
+            _ => true,
+        });
+    *held = kept;
+    let dropped = gone.len();
+    for h in gone {
+        h.cue.discard_release("scope_forgotten");
+    }
+    dropped
 }
 
 /// 指令が待つ作成待ちのスコープ（動かす窓・自分の席の基準の窓・スコープ宛ての指令の対象のうち最初の 1 つ）。
@@ -131,7 +140,7 @@ fn pending_target(
     base_at: BaseResolver,
 ) -> Option<u32> {
     match cue {
-        PositionCue::Move(d) => std::iter::once(d.scope)
+        PositionCue::Move { directive: d, .. } => std::iter::once(d.scope)
             .chain(match base_at(&d.base) {
                 BaseAt::Own(base) => Some(base),
                 _ => None,
@@ -140,7 +149,12 @@ fn pending_target(
         PositionCue::SetAlignment { scope, .. }
         | PositionCue::BalloonMoveLock { scope, .. }
         | PositionCue::SetBalloonOffset { scope, .. }
-        | PositionCue::SetBalloonAlign { scope, .. } => pending.contains(scope).then_some(*scope),
+        | PositionCue::SetBalloonAlign { scope, .. }
+        | PositionCue::MoveCancel { scope, .. } => pending.contains(scope).then_some(*scope),
+        PositionCue::SetScaling { directive: d, .. } => {
+            pending.contains(&d.scope).then_some(d.scope)
+        }
+        PositionCue::SetAlpha { directive: d, .. } => pending.contains(&d.scope).then_some(d.scope),
         _ => None,
     }
 }
@@ -164,7 +178,7 @@ fn touched_scopes(
     base_at: BaseResolver,
 ) -> Option<Vec<u32>> {
     match cue {
-        PositionCue::Move(d) => {
+        PositionCue::Move { directive: d, .. } => {
             let mut scopes = vec![d.scope];
             if let BaseAt::Own(base) = base_at(&d.base) {
                 scopes.push(base);
@@ -177,7 +191,10 @@ fn touched_scopes(
         PositionCue::SetAlignment { scope, .. }
         | PositionCue::BalloonMoveLock { scope, .. }
         | PositionCue::SetBalloonOffset { scope, .. }
-        | PositionCue::SetBalloonAlign { scope, .. } => Some(vec![*scope]),
+        | PositionCue::SetBalloonAlign { scope, .. }
+        | PositionCue::MoveCancel { scope, .. } => Some(vec![*scope]),
+        PositionCue::SetScaling { directive: d, .. } => Some(vec![d.scope]),
+        PositionCue::SetAlpha { directive: d, .. } => Some(vec![d.scope]),
         PositionCue::SetSticky { tokens } => Some(sticky_members(tokens)),
         PositionCue::ResetSticky => Some(
             groups
@@ -364,7 +381,9 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
     while let Some((mut h, just_arrived)) = queue.pop_front() {
         let talk_ended = talk_ends > h.talk_ends;
         if matches!(h.cue, PositionCue::ResetWindowPos)
-            && held.iter().any(|c| matches!(c.cue, PositionCue::Move(_)))
+            && held
+                .iter()
+                .any(|c| matches!(c.cue, PositionCue::Move { .. }))
         {
             // 預かった移動を捨て、残りの預かり（移動でない指令）を並べ直しの前へ戻して判定し直す。
             // 残りは移動に関わって預かっていただけなので、移動が無くなればこの巡で当たる。
@@ -372,16 +391,17 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
             // （`reset_window_pos_skipped` と `move_hold_superseded` の 2 行が残る）。
             let rest: Vec<HeldCue> = std::mem::take(held)
                 .into_iter()
-                .filter(|c| match &c.cue {
-                    PositionCue::Move(d) => {
-                        info!(
-                            event = "move_hold_superseded",
-                            scope = d.scope,
-                            "預かった \\![move] は後の並べ直しで上書きされるので当てずに捨てる"
-                        );
-                        false
-                    }
-                    _ => true,
+                .filter_map(|c| {
+                    let PositionCue::Move { directive: d, .. } = &c.cue else {
+                        return Some(c);
+                    };
+                    info!(
+                        event = "move_hold_superseded",
+                        scope = d.scope,
+                        "預かった \\![move] は後の並べ直しで上書きされるので当てずに捨てる"
+                    );
+                    c.cue.discard_release("superseded");
+                    None
                 })
                 .collect();
             queue.push_front((h, just_arrived));
@@ -393,11 +413,13 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
         }
         let touched = touched_scopes(&h.cue, &groups, held, base_at);
         let waits = match &h.cue {
-            PositionCue::Move(d) => move_waits(d, windows, shown, talk_ended, base_at),
+            PositionCue::Move { directive: d, .. } => {
+                move_waits(d, windows, shown, talk_ended, base_at)
+            }
             _ => Vec::new(),
         };
         let unshown = match &h.cue {
-            PositionCue::Move(d) => waits
+            PositionCue::Move { directive: d, .. } => waits
                 .iter()
                 .find(|(_, w, _)| matches!(w, Settle::Pending))
                 .map(|&(w, _, seat)| (d.scope, w, seat)),
@@ -469,7 +491,7 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
                     }
                 }
             }
-            if let PositionCue::Move(d) = &h.cue
+            if let PositionCue::Move { directive: d, .. } = &h.cue
                 && let Some(&(waiting, Settle::NeverShown(reason), waiting_seat)) = waits
                     .iter()
                     .find(|(_, w, _)| matches!(w, Settle::NeverShown(_)))

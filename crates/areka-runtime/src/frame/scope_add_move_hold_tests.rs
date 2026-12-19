@@ -9,7 +9,7 @@ use crate::move_cue::{AxisSpec, MoveBase, MoveDirective, PositionCue, RefPoint};
 use areka_placement::test_support::fake_handle;
 
 fn move_to(scope: u32, x: i32, y: i32, base: MoveBase) -> PositionCue {
-    PositionCue::Move(MoveDirective {
+    PositionCue::instant_move(MoveDirective {
         scope,
         x: AxisSpec::Px(x),
         y: AxisSpec::Px(y),
@@ -76,7 +76,7 @@ fn moves_of_or_based_on_a_pending_scope_apply_after_its_window_is_made_and_shown
         .borrow()
         .iter()
         .map(|h| match &h.cue {
-            PositionCue::Move(d) => d.scope,
+            PositionCue::Move { directive: d, .. } => d.scope,
             other => panic!("預けていない指令: {other:?}"),
         })
         .collect();

@@ -240,7 +240,7 @@ Open Questions の 16 項に加え、コードを読んで見つかった物を�
 - `CuePlayer::reanchor`／`shift_origin` は全部の受け口へ `origin_set` を配り、`BalloonLifecycleSink` は `OriginMoved` を UI へ送り、バルーンの消える時刻をずらす。道は出来ている。
 - `KanadeMsg::RaiseEvent` は許可の表（`ALLOWED_EVENT_IDS`）に無い名前を捨てる。`OnMoveComplete` は表に無い。`\![raise]`・`\![notify]` の道（`ScriptRaise`）は `On` で始まる名前を何でも通すが、済んだことを返す口が無い。
 - kanade から talk へは `TalkCommand`（`Start` と同じ FIFO）で届く。
-- 結果: 要件 14.5 の「知らせの処理が済んでから続きを再生する」には、新しい区切り `WaitForRelease` と、kanade が送り終わった後に出す `TalkCommand::ReleaseWait` が要る。解いたときは区切りの時刻が解いた時刻に当たるよう起点を置き直す（続きの字が一度に出ないように）。
+- 結果: 要件 14.5 の「知らせの処理が済んでから続きを再生する」には、新しい区切り `WaitForRelease` と、kanade が送り終わった後に出す解く指示（`ReleaseHandle::release` が dispatcher の受け箱へ入れる `DispatcherMsg::ReleaseWait`）が要る。解いたときは区切りの時刻が解いた時刻に当たるよう起点を置き直す（続きの字が一度に出ないように）。
 
 ### 10.2 dola の直の遷移の口
 

@@ -8,7 +8,7 @@ use std::sync::mpsc::{TryRecvError, channel};
 /// 線から届いた指令が「移動」であることを確かめて中身を返す。
 fn as_move(cue: PositionCue) -> MoveDirective {
     match cue {
-        PositionCue::Move(d) => d,
+        PositionCue::Move { directive, .. } => directive,
         other => panic!("移動の指令のはずが {other:?}"),
     }
 }
@@ -17,7 +17,7 @@ fn as_move(cue: PositionCue) -> MoveDirective {
 #[test]
 fn move_carrier_sends_directive() {
     let (tx, rx) = channel::<PositionCue>();
-    let mut sink = MoveCueSink::new(tx);
+    let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
     sink.emit(actor_carrier_cue(
         "0",
         "move",
@@ -37,7 +37,7 @@ fn move_carrier_sends_directive() {
 #[test]
 fn non_carrier_cue_is_benign_skip() {
     let (tx, rx) = channel::<PositionCue>();
-    let mut sink = MoveCueSink::new(tx);
+    let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
     sink.emit(TalkCue::scheduled(
         dola::TimePoint::ZERO,
         dola::TimeSpan::ZERO,
@@ -52,7 +52,7 @@ fn non_carrier_cue_is_benign_skip() {
 #[test]
 fn scope_reflects_actor() {
     let (tx, rx) = channel::<PositionCue>();
-    let mut sink = MoveCueSink::new(tx);
+    let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
     sink.emit(actor_carrier_cue(
         "1",
         "move",
@@ -66,7 +66,7 @@ fn scope_reflects_actor() {
 #[test]
 fn non_numeric_actor_is_skipped() {
     let (tx, rx) = channel::<PositionCue>();
-    let mut sink = MoveCueSink::new(tx);
+    let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
     sink.emit(actor_carrier_cue("sakura", "move", &["-353"]));
     assert_eq!(
         rx.try_recv(),
@@ -79,7 +79,7 @@ fn non_numeric_actor_is_skipped() {
 #[test]
 fn named_form_is_sent() {
     let (tx, rx) = channel::<PositionCue>();
-    let mut sink = MoveCueSink::new(tx);
+    let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
     sink.emit(actor_carrier_cue(
         "1",
         "move",
@@ -98,26 +98,25 @@ fn named_form_is_sent() {
     assert_eq!(rx.try_recv(), Err(TryRecvError::Empty), "送出は 1 件のみ");
 }
 
-/// `MoveCueSink` は Clone: clone 側から送出しても同一受信端へ届く
-/// （dispatcher が talk ごとに sink を clone する前提・boot 型境界）。
+/// 複製（`clone_box`）から送出しても同一受信端へ届く（dispatcher が talk ごとに sink を複製する前提）。
 #[test]
-fn clone_reaches_same_receiver() {
+fn copy_reaches_same_receiver() {
     let (tx, rx) = channel::<PositionCue>();
-    let sink = MoveCueSink::new(tx);
-    let mut clone = sink.clone();
-    clone.emit(actor_carrier_cue(
+    let sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
+    let mut copy = areka_ghost::sink::BootCueSink::clone_box(&sink);
+    copy.emit(actor_carrier_cue(
         "0",
         "move",
         &["10", "", "", "0", "base", "base"],
     ));
-    let d = as_move(rx.try_recv().expect("clone からの送出も同一受信端へ届く"));
+    let d = as_move(rx.try_recv().expect("複製からの送出も同一受信端へ届く"));
     assert_eq!(d.x, AxisSpec::Px(10));
 }
 
-/// boot 型境界（`dola::cue::CueSink + Clone + Send + 'static`）をコンパイル時に固定する。
+/// boot 型境界（`BootCueSink + 'static`）をコンパイル時に固定する。
 #[test]
 fn satisfies_boot_sink_bounds() {
-    fn require<T: dola::cue::CueSink + Clone + Send + 'static>() {}
+    fn require<T: areka_ghost::sink::BootCueSink + 'static>() {}
     require::<MoveCueSink>();
 }
 
@@ -133,7 +132,7 @@ fn other_execute_and_position_tags_are_not_sent() {
     ];
     for (name, tokens) in cases {
         let (tx, rx) = channel::<PositionCue>();
-        let mut sink = MoveCueSink::new(tx);
+        let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
         sink.emit(actor_carrier_cue("0", name, tokens));
         assert_eq!(
             rx.try_recv(),
@@ -200,7 +199,7 @@ fn window_link_pairs_send_their_cues() {
     ];
     for (actor, name, tokens, expected) in cases {
         let (tx, rx) = channel::<PositionCue>();
-        let mut sink = MoveCueSink::new(tx);
+        let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
         sink.emit(actor_carrier_cue(actor, name, tokens));
         assert_eq!(rx.try_recv(), Ok(expected), "{name},{tokens:?}");
         assert_eq!(rx.try_recv(), Err(TryRecvError::Empty), "送出は 1 件のみ");
@@ -213,7 +212,7 @@ fn alignment_with_non_numeric_actor_is_dropped_with_warn() {
     // 記録の `tag` は実際に届いた第 1 引数の綴り（`alignmentondesktop` も取り違えない）。
     for selector in ["alignmenttodesktop", "alignmentondesktop"] {
         let (tx, rx) = channel::<PositionCue>();
-        let mut sink = MoveCueSink::new(tx);
+        let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
         let (_, events) = log_capture_kit::capture(|| {
             sink.emit(actor_carrier_cue("sakura", "set", &[selector, "top"]))
         });
@@ -239,7 +238,7 @@ fn crossed_window_link_pairs_are_not_sent() {
     ];
     for (name, tokens) in cases {
         let (tx, rx) = channel::<PositionCue>();
-        let mut sink = MoveCueSink::new(tx);
+        let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
         sink.emit(actor_carrier_cue("0", name, tokens));
         assert_eq!(
             rx.try_recv(),
@@ -253,7 +252,7 @@ fn crossed_window_link_pairs_are_not_sent() {
 #[test]
 fn dropped_receiver_is_logged_and_does_not_panic() {
     let (tx, rx) = channel::<PositionCue>();
-    let mut sink = MoveCueSink::new(tx);
+    let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
     drop(rx);
     let ((), events) = log_capture_kit::capture(|| {
         sink.emit(actor_carrier_cue(

@@ -162,10 +162,10 @@ use std::sync::mpsc::channel;
 /// `MoveDirective` を返す。
 fn directive_via_sink(actor: &str, tokens: &[&str]) -> MoveDirective {
     let (tx, rx) = channel::<PositionCue>();
-    let mut sink = MoveCueSink::new(tx);
+    let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
     sink.emit(actor_carrier_cue(actor, "move", tokens));
     match rx.try_recv() {
-        Ok(PositionCue::Move(directive)) => directive,
+        Ok(PositionCue::Move { directive, .. }) => directive,
         other => panic!("move キャリアは sink→channel を通って移動の指令を送出する: {other:?}"),
     }
 }

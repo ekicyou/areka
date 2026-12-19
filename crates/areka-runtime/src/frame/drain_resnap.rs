@@ -309,8 +309,20 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
     super::default_pos_query::after_release(world, seat, gate);
     resettle_script_balloons(world, seat, &|scope| landed.shown_ratio(scope).is_some());
     for cue in ready {
-        let directive = match cue {
-            PositionCue::Move(directive) => directive,
+        let (directive, release) = match cue {
+            PositionCue::Move {
+                directive, release, ..
+            } => (directive, release),
+            PositionCue::MoveCancel { .. }
+            | PositionCue::SetScaling { .. }
+            | PositionCue::SetAlpha { .. } => {
+                info!(
+                    event = "position_cue_unapplied",
+                    cue = ?cue,
+                    "時間つきの窓の相の無い間は止める・倍率・透明度の指令を当てない"
+                );
+                continue;
+            }
             // 並べ直しは拡大率の値を読まない（今の窓の大きさがすでに今の拡大率で描いた大きさ）。
             PositionCue::ResetWindowPos => {
                 reset_window_positions(world, seat);
@@ -361,6 +373,10 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
             .shown_ratio(directive.scope)
             .unwrap_or(ScaleRatio::ONE);
         apply_move_directive(world, seat, &directive, k);
+        // 時間を読まずに着いた位置へ置いたので、置いた所で区切りを解く。
+        if let Some(token) = release {
+            token.discard("placed");
+        }
     }
     wiring.landed_sizes.replace(landed.into_window_sizes());
 }
