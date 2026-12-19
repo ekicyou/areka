@@ -108,13 +108,6 @@ impl KeyframeBody {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the keyframe facade that calls these is wired in a later step"
-    )
-)]
 /// 点の並びが持つ値（つながない値は intern 済み）。
 #[derive(Debug, Clone)]
 pub(crate) enum TrackValue {

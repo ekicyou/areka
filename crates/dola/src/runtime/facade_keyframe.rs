@@ -1,0 +1,205 @@
+//! キーフレームの口（点の並びで 1 つの変数を動かす）。
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::mem::discriminant;
+
+use crate::compile::CompiledStoryboard;
+use crate::easing::{EasingFunction, EasingName};
+use crate::storyboard::{InterruptionPolicy, LoopOffset, LoopOffsetRange};
+use crate::time::{TimeDelta, TimePoint, TimeSpan};
+use crate::variable::AnimationVariableDef;
+
+use super::DolaRuntime;
+use super::conflict_resolver;
+use crate::runtime::keyframe_types::{
+    IterationCount, IterationDelay, KeyframeRejection, KeyframeRequest, PointValue,
+};
+use crate::runtime::timeline_manager::keyframe::{
+    KeyframeBody, KeyframeShape, PointTrack, TrackValue,
+};
+use crate::runtime::types::{MIN_LOOP_DURATION, RuntimeError, StartResult};
+
+impl DolaRuntime {
+    /// キーフレームの再生を始める（文書を読み込んでいなくてよい）。拒むときは何も変えずに Err。
+    ///
+    /// 同じ変数を動かしている前の再生と直接の変化はその変数だけを、文書の変化はその割り込みの
+    /// 方針どおりに終える。
+    pub fn start_keyframe(
+        &mut self,
+        request: KeyframeRequest,
+    ) -> Result<StartResult, RuntimeError> {
+        let reject = |reason| RuntimeError::KeyframeRejected {
+            variable: request.variable.clone(),
+            reason,
+        };
+        self.check_keyframe(&request).map_err(reject)?;
+        let (first_start, lap) = keyframe_times(&request).map_err(reject)?;
+
+        let plan = conflict_resolver::plan_conflicts(
+            &[request.variable.as_str()],
+            request.start_time,
+            &mut self.timeline_manager,
+            &self.instance_manager,
+            &BTreeSet::new(),
+        )
+        .map_err(|conflict| {
+            reject(KeyframeRejection::NeverInterrupt {
+                group_id: conflict.group_id,
+            })
+        })?;
+
+        let mut compiled = keyframe_storyboard(&request, lap);
+        let (group_id, end_time, affected_group_ids) =
+            self.begin_instance("", &compiled, first_start, lap, Some(request.tag), plan);
+        let points = request
+            .points
+            .into_iter()
+            .map(|point| {
+                let value = match point.value {
+                    PointValue::Scalar(v) => TrackValue::Scalar(v),
+                    PointValue::Pair(v) => TrackValue::Pair(v),
+                    PointValue::Quad(v) => TrackValue::Quad(v),
+                    PointValue::Discrete(v) => {
+                        TrackValue::Discrete(self.timeline_manager.intern(&v))
+                    }
+                    PointValue::Default => TrackValue::Default,
+                };
+                (point.offset, value, point.easing)
+            })
+            .collect();
+        let body = KeyframeBody {
+            duration: request.duration,
+            shape: KeyframeShape::Points(PointTrack::new(
+                points,
+                request.easing,
+                request.fill_mode,
+                request.range,
+            )),
+        };
+        self.timeline_manager
+            .insert_keyframe_entry(group_id, &request.variable, body);
+        self.commit_instance(group_id, &mut compiled)?;
+        Ok(StartResult {
+            group_id,
+            end_time,
+            affected_group_ids,
+        })
+    }
+
+    /// 点・値の種類・文書の型・間と値の範囲を検べる（時刻と割り込みの前の検査）。
+    fn check_keyframe(&self, request: &KeyframeRequest) -> Result<(), KeyframeRejection> {
+        let points = &request.points;
+        if !points.iter().any(|p| p.offset == 0.0) || !points.iter().any(|p| p.offset == 1.0) {
+            return Err(KeyframeRejection::MissingEdgePoint);
+        }
+        if points.iter().any(|p| !(0.0..=1.0).contains(&p.offset)) {
+            return Err(KeyframeRejection::OffsetOutOfRange);
+        }
+        let numbers_finite = points.iter().all(|p| match &p.value {
+            PointValue::Scalar(v) => v.is_finite(),
+            PointValue::Pair(v) => v.iter().all(|v| v.is_finite()),
+            PointValue::Quad(v) => v.iter().all(|v| v.is_finite()),
+            PointValue::Discrete(_) | PointValue::Default => true,
+        });
+        let range_finite = request
+            .range
+            .as_ref()
+            .is_none_or(|r| r.start().is_finite() && r.end().is_finite());
+        if !numbers_finite || !range_finite {
+            return Err(KeyframeRejection::NotFinite);
+        }
+
+        let mut kinds = points
+            .iter()
+            .map(|p| &p.value)
+            .filter(|v| !matches!(v, PointValue::Default));
+        let first = kinds.next();
+        if let Some(first) = first
+            && kinds.any(|v| discriminant(v) != discriminant(first))
+        {
+            return Err(KeyframeRejection::MixedValueKinds);
+        }
+
+        let declared = self
+            .document
+            .as_ref()
+            .and_then(|doc| doc.variable.get(&request.variable));
+        match (declared, first) {
+            (
+                Some(AnimationVariableDef::Object { .. }),
+                Some(PointValue::Scalar(_) | PointValue::Pair(_) | PointValue::Quad(_)),
+            ) => return Err(KeyframeRejection::NotNumericVariable),
+            (
+                Some(AnimationVariableDef::Float { .. } | AnimationVariableDef::Integer { .. }),
+                Some(PointValue::Discrete(_)),
+            ) => return Err(KeyframeRejection::NotDiscreteVariable),
+            _ => {}
+        }
+
+        if let IterationDelay::Range { min, max } = request.iteration_delay
+            && min > max
+        {
+            return Err(KeyframeRejection::IterationDelayInverted);
+        }
+        if request.range.as_ref().is_some_and(|r| r.start() > r.end()) {
+            return Err(KeyframeRejection::RangeInverted);
+        }
+        Ok(())
+    }
+}
+
+/// （1 回目の始まり, 1 回の時間）。型に収まらないか、無限で 1 回の時間が下限より短ければ拒む。
+fn keyframe_times(request: &KeyframeRequest) -> Result<(TimePoint, TimeSpan), KeyframeRejection> {
+    let first_start = request.start_time.checked_add_delta(request.delay);
+    let lap = request
+        .time_scale
+        .first_reaching(TimeDelta::from(request.duration))
+        .and_then(TimeDelta::to_span);
+    let (Some(first_start), Some(lap)) = (first_start, lap) else {
+        return Err(KeyframeRejection::TimeOutOfRange);
+    };
+    if request.iterations == IterationCount::Infinite && lap < MIN_LOOP_DURATION {
+        return Err(KeyframeRejection::TooShortInfiniteLap { lap });
+    }
+    Ok((first_start, lap))
+}
+
+/// 項目を持たない、方針 `Trim` のストーリーボード（インスタンスの時刻の欄の元）。
+fn keyframe_storyboard(request: &KeyframeRequest, lap: TimeSpan) -> CompiledStoryboard {
+    let loop_count = match request.iterations {
+        IterationCount::Finite(n) => i32::try_from(n.get()).unwrap_or(i32::MAX),
+        IterationCount::Infinite => -1,
+    };
+    // 回数が有限で 1 回の時間が 0 なら、全部の回を 1 回目の始まりに終える
+    let gap = if loop_count != -1 && lap == TimeSpan::ZERO {
+        None
+    } else {
+        match request.iteration_delay {
+            IterationDelay::None => None,
+            IterationDelay::Fixed(g) => Some((g, g)),
+            IterationDelay::Range { min, max } => Some((min, max)),
+        }
+    };
+    // LoopOffset::Scalar は 0〜max の無作為なので使わない
+    let loop_offset = gap.map(|(min, max)| {
+        LoopOffset::Range(LoopOffsetRange {
+            min,
+            max,
+            easing: EasingFunction::Named(EasingName::Linear),
+        })
+    });
+    CompiledStoryboard {
+        storyboard_name: String::new(),
+        timelines: BTreeMap::new(),
+        time_scale: request.time_scale,
+        loop_count,
+        interruption_policy: InterruptionPolicy::Trim,
+        loop_offset,
+        total_base_duration: request.duration,
+        triggers: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+#[path = "facade_keyframe_tests.rs"]
+mod tests;

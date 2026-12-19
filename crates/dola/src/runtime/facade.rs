@@ -615,6 +615,9 @@ fn lap_length(name: &str, compiled: &CompiledStoryboard) -> Result<TimeSpan, Run
 #[path = "facade_direct.rs"]
 mod direct;
 
+#[path = "facade_keyframe.rs"]
+mod keyframe;
+
 #[cfg(test)]
 #[path = "facade_tests.rs"]
 mod tests;

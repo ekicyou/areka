@@ -63,7 +63,7 @@
 
 - [ ] 4. キーフレームの頼みを受けて再生を始める
 
-- [ ] 4.1 頼みを検べて再生を始める口を作る
+- [x] 4.1 頼みを検べて再生を始める口を作る
   - 文書を読み込んでいなくても受ける口を、今の直接の口と同じく `impl DolaRuntime` を分けたファイルに置き、`DolaRuntime` の子モジュールとしてつなぐ
   - 設計の順（割合 0 と 1 の点・割合の範囲 → 有限の数 → 値の種類 → 文書の型 → 間の範囲と値の範囲 → 時刻の型に収まるか → 無限の 100 ms の下限 → 割り込みの見積もり）で検べ、最初に当たった理由を変数の名前つきで返す。拒むときは何も変えない。記録は書かない
   - 頼みを時刻の欄へ写す: 1 回目の始まり＝頼みの始まり＋遅れ、1 回の時間＝長さ÷倍率、回数（有限は `i32::MAX` で止める・無限は -1）、間（固定は最小と最大が同じ範囲、範囲はそのまま）、印。回数が有限で 1 回の時間が 0 なら間を外す
@@ -210,3 +210,4 @@
 - keyframe.rs は頭に `#![allow(dead_code)]` を持つ（2.1 時点で未配線）。項目の表から使い始める 3 で外す。設計の `PointTrack.discrete` 欄はまだ無く、`only_discrete_and_default` が代わりを担う。
 - 2.2 で `Phase`・`phase()`・`KeyframeBody`・`KeyframeShape`・`FadeTrack`（欄は pub）を keyframe.rs に置いた。`KeyframeBody::holds_discrete` と `PointTrack.discrete` は未追加で、intern を手放す 3 で要るなら足す。
 - 3 で keyframe.rs の未使用の項目に `#[cfg_attr(not(test), expect(dead_code, reason = ...))]` を付けた。口のファイル（4・5・6）が使い始めたら外す（外し忘れは clippy が知らせる）。`mod keyframe` は `pub(crate)`。
+- 4.1 で facade_keyframe_tests.rs と `#[path]` の行を先に作った（煙のテスト 3 本）。4.2・4.3 はこのファイルへ書き足す（4.3 の拒みのテストもここか、同じ形の兄弟ファイルへ）。
