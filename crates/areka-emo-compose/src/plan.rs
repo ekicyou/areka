@@ -890,4 +890,4 @@ mod bind_tests;
 
 #[cfg(test)]
 #[path = "plan_background_tests.rs"]
-mod background_tests;
+pub(crate) mod background_tests;

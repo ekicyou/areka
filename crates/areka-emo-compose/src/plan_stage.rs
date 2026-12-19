@@ -27,7 +27,7 @@ impl PlanScratch {
         push_static_element_ops(self, level);
         let mid = self.steps.len();
         push_bind_layer(self, level, Depth::Front);
-        let base = crate::plan_base::replace_root(self, level, static_start, mid);
+        let base = crate::plan_base::replace_root(self, level, start, static_start, mid);
         if level.is_top_level {
             self.root_base = base;
         }

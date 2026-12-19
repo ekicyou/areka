@@ -151,6 +151,59 @@ fn surface1000_replan_capacities_do_not_grow() {
     assert!(!out.items.is_empty(), "反復後も計画は項を持つ");
 }
 
+/// 背面の塊のある面（背面のコマ 2 つ・前面のコマ 1 つ・背面の `base`）を計画し直しても、作業場と項の列の容量が伸びない。
+#[test]
+fn replanning_a_surface_with_a_back_cluster_does_not_grow_capacities() {
+    use crate::plan::background_tests::world;
+    use crate::plan_base::tests::base_frame;
+    use crate::plan_test_support::frame;
+
+    let (world, atlas) = world();
+    let binds = BindSet::default();
+    let mut pattern = PatternState::default();
+    pattern.set(10, frame(1, 0, 0));
+    pattern.set(11, frame(2, 1, 1));
+    pattern.set(12, frame(2, 0, 0));
+    let mut based = PatternState::default();
+    based.set(70, base_frame(1, 0, 0));
+    based.set(71, frame(2, 0, 0));
+    let cases = [(0, &pattern), (11, &based)];
+
+    let mut composer = Composer::new();
+    let mut out = composer
+        .plan(&world, &atlas, 0, &binds, &pattern)
+        .expect("計画を組める");
+    for &(top, pattern) in &cases {
+        composer
+            .plan_into(&mut out, &world, &atlas, top, &binds, pattern)
+            .expect("初回の計画は Ok");
+    }
+    let cap0 = out.items.capacity();
+    let caps0 = composer.scratch.capacities();
+    for (name, cap) in caps0 {
+        if matches!(name, "steps" | "frames" | "marks") {
+            assert!(cap > 0, "作業場の {name} を使っている（空虚でない）");
+        }
+    }
+    for iter in 0..8 {
+        for &(top, pattern) in &cases {
+            composer
+                .plan_into(&mut out, &world, &atlas, top, &binds, pattern)
+                .unwrap_or_else(|e| panic!("反復 {iter} 回目の面 {top} の計画は Ok: {e:?}"));
+            assert!(
+                !out.items.is_empty(),
+                "反復 {iter}: 面 {top} の計画は項を持つ"
+            );
+            assert_eq!(out.items.capacity(), cap0, "反復 {iter}: 項の列の容量不変");
+            assert_eq!(
+                composer.scratch.capacities(),
+                caps0,
+                "反復 {iter}: 作業場の全部の列と集合の容量が非成長"
+            );
+        }
+    }
+}
+
 /// 外形の表: 束縛の前は表が無く外形 0×0＝`EmptyComposition`（今までの前提どおり）。束縛すると
 /// 表から引いた外形で合成でき、その値は直にたどった外形と同じ。
 #[test]

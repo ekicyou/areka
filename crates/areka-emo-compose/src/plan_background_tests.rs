@@ -11,7 +11,8 @@ use crate::method::CompositeRule;
 use crate::normalized::Transform;
 use crate::pattern::PatternState;
 use crate::plan::{PlanScratch, derive_ops};
-use crate::plan_mix::Mark;
+use crate::plan_base::tests::base_frame;
+use crate::plan_mix::{Mark, NestWord};
 use crate::plan_test_support::{
     bake_atlas, bound_world, frame, id_to_path, named_ops, op_images, ops_and_extent, plan_images,
     plan_of,
@@ -78,6 +79,17 @@ const SHELL: &str = "charset,UTF-8\n\
     animation63.interval,bind\n\
     animation63.option,background\n\
     animation63.pattern0,overlay,3,0,0,0\n\
+    }\n\
+    surface11\n{\n\
+    element0,overlay,a.png,0,0\n\
+    animation70.interval,random,2\n\
+    animation70.option,background\n\
+    animation70.pattern0,base,1,100,0,0\n\
+    animation71.interval,random,2\n\
+    animation71.option,background\n\
+    animation71.pattern0,overlay,2,100,0,0\n\
+    animation72.interval,random,2\n\
+    animation72.pattern0,base,3,100,0,0\n\
     }\n";
 
 fn world_of(text: &str, sort: Option<SortOrder>) -> (EmoWorld, AtlasTable) {
@@ -87,7 +99,7 @@ fn world_of(text: &str, sort: Option<SortOrder>) -> (EmoWorld, AtlasTable) {
     (bound_world(&shell, &[], &atlas), atlas)
 }
 
-fn world() -> (EmoWorld, AtlasTable) {
+pub(crate) fn world() -> (EmoWorld, AtlasTable) {
     world_of(SHELL, None)
 }
 
@@ -283,4 +295,56 @@ fn a_cut_nested_stage_keeps_front_open_and_close_paired() {
         }
         assert_eq!(open, 0, "予算 {limit}");
     }
+}
+
+/// 背面の `base` のコマは静的層を置き換え、背面の塊のほかのコマは残る。
+#[test]
+fn a_back_base_frame_replaces_the_static_layer_and_keeps_the_back_cluster() {
+    let (world, atlas) = world();
+    let binds = BindSet::default();
+    let mut pattern = PatternState::default();
+    pattern.set(70, base_frame(1, 0, 0));
+    pattern.set(71, frame(2, 0, 0));
+    let got = planned(&world, &atlas, 11, &binds, &pattern);
+    assert_eq!(got, [("d.png", 0, 0), ("c.png", 0, 0)]);
+    assert_eq!(world.current_base_surface(11, &binds, &pattern), 1);
+}
+
+/// 前面と背面の両方に `base` があれば、描く順の後の前面が勝ち、背面の `base` は描かない。
+#[test]
+fn a_front_base_wins_over_a_back_base() {
+    let (world, atlas) = world();
+    let binds = BindSet::default();
+    let mut pattern = PatternState::default();
+    pattern.set(70, base_frame(1, 0, 0));
+    pattern.set(71, frame(2, 0, 0));
+    pattern.set(72, base_frame(3, 0, 0));
+    let got = planned(&world, &atlas, 11, &binds, &pattern);
+    assert_eq!(got, [("d.png", 0, 0), ("e.png", 0, 0)]);
+    assert_eq!(world.current_base_surface(11, &binds, &pattern), 3);
+}
+
+/// 背面の塊が `base` のコマだけなら、置き換えの後に前面の層の開きも残らない。
+#[test]
+fn a_back_cluster_of_only_base_leaves_no_front_open() {
+    let (world, atlas) = world();
+    let binds = BindSet::default();
+    let mut pattern = PatternState::default();
+    pattern.set(70, base_frame(1, 0, 0));
+    let got = planned(&world, &atlas, 11, &binds, &pattern);
+    assert_eq!(got, [("c.png", 0, 0)]);
+    let mut scratch = PlanScratch::default();
+    let mut out = Vec::new();
+    derive_ops(&mut out, &mut scratch, &world, &atlas, 11, &binds, &pattern);
+    assert!(
+        !scratch.marks.iter().any(|m| matches!(
+            m,
+            Mark::Open {
+                word: NestWord::Front,
+                ..
+            }
+        )),
+        "{:?}",
+        scratch.marks
+    );
 }
