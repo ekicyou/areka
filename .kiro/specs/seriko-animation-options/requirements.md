@@ -70,7 +70,7 @@ animation30.pattern1,overlay,131,100,0,0
   - `animation*.name`（SSP 2.8.24 の定義名）。ID の並びに名前を書いた場合の扱いは要件 2.6 だけを定める。
   - descript.txt の bindoption の `exclusive`（着せ替えの組の排他）。本書の `exclusive` とは別の働きで、変えない。
   - キーフレームの `option,shared`（`keyframe-definition`）。
-  - バルーンのサーフェスの animation。本書の働きは、シェルの面の animation だけに当てる。バルーンの絵の option の行は、今の「働かせていない」警告のまま捨てる（要件 2.10）。
+  - バルーンのサーフェスの animation。本書の働きは、シェルの面の animation だけに当てる。バルーンの絵は、ベースウェアが element だけの surfaces.txt を組み立てて読むので、option の行が読み手に届く道が無い（要件 2.10）。
 - **Adjacent expectations**:
   - 再生の門（着せ替えの状態・`hover` の当たり判定）と、着せ替えの時刻の決まり（無効の間は始めない・有効になった時刻から始める・先の 1 回の後につないだ語）は、`seriko-interval-combinations` と `shell-hover-animation` が着地させた形をそのまま使い、`exclusive` の門はその上に重ねる。
   - 後の spec が台本からの開始（`\i[ID]`・`\![anim,…]`）を作るときは、本書の `exclusive` の門を通す。
@@ -111,7 +111,7 @@ animation30.pattern1,overlay,131,100,0,0
 7. The areka shall この要件の記録を、シェルを読み込んだときに `warn!` として、option の行 1 行につき 1 件だけ出し、ファイル名・ブレスの見出し・行の原文・理由を添える。
 8. When option の行のすべての語と ID の並びが働くとき, the areka shall その行について記録を残さない（`seriko-legacy-pattern-format` が置いた「働かせていない」警告を出さない）。
 9. The areka shall 同じ option の語が 1 行に 2 回以上書かれたとき（例: `exclusive+exclusive`）、1 回書いたのと同じに働かせ、記録を残さない。
-10. If バルーンのサーフェスの animation に option の行が書かれているなら, then the areka shall その行を働かせず、今の「働かせていない」警告（`seriko-legacy-pattern-format` が置いた記録）を 1 行につき 1 件残す。
+10. The areka shall バルーンの絵を、option の行を含まない surfaces.txt（element だけを並べたもの）から組み立てるまま変えない。バルーンの絵に option の行が届く道は無いので、バルーンについての記録は要らない（`COMPAT_ARCHITECTURE.md` §8 にこの事実を書く）。
 11. If 部品として描かれる animation に `exclusive` が書かれているなら, then the areka shall その animation の `exclusive` を働かせず、部品の中では働かないことを添えた記録を残す（`background`・`shared-index` の扱いは要件 5・6 による）。
 
 ### 要件 3: exclusive の開始と相手の停止

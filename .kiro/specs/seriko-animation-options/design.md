@@ -390,7 +390,8 @@ pub struct AnimationOptions {
     pub shared_index: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// `PartialEq` は手で書き、`line` を比べない（新旧の書式で原文が違っても同じ値にするため）。
+#[derive(Clone, Debug)]
 pub struct Exclusive {
     /// 相手の ID の並び。`None` は並びなし。`Some` は空でない。
     pub targets: Option<Box<[u32]>>,
@@ -421,6 +422,7 @@ pub(crate) fn read_option_line(fields: &[String], line: SourceLine) -> OptionLin
 - Preconditions: `fields.len() >= 1`。`line` は `Reading` の見出しと `fields.join(",")`。
 - Postconditions: `faults` が空 ⇔ 行のすべての語と並びが働く（2.8）。`exclusive` が `Some` なら `targets` は `None` か空でない並び。
 - Invariants: 同じ入力には同じ出力（決定論）。
+- `Exclusive` の `PartialEq` は `targets` だけを比べる。`line` は記録（部品の中の `exclusive`・2.11）に添えるためだけに持ち、値の比べに入れない。これで旧書式 `0option,exclusive,(1,3)` と新しい書式 `animation0.option,exclusive,(1,3)` が同じ `Animation` になる（1.5）。
 
 #### OptionDecode
 
@@ -447,7 +449,7 @@ pub(crate) fn read_option_line(fields: &[String], line: SourceLine) -> OptionLin
 **Responsibilities & Constraints**
 - `ShellIssue::OptionIgnored { heading, text }` を消し、`ShellIssue::AnimationOption { heading: String, text: String, faults: Box<[AnimationOptionFault]> }` を足す。`severity` は WARN。
 - 文は `shell: {file} のブレス `{heading}` の `{text}` は{理由1}・{理由2}…ので{効き}`。理由と効きは faults ごとに決める（例: `UnknownWord("exclusiv")` は「知らない語 `exclusiv` がある」「その語を使わない」、`ExclusiveOnBind` は「着せ替えの animation の `exclusive` は ukadoc で定めが無い」「`exclusive` を働かせない」）。
-- バルーンの面は `crates/areka-emo-present/src/balloon.rs` が element だけの surfaces.txt を合成して読むので、animation の行が読み手に届かない（2.10 は入力の道が無い）。`OptionIgnored` は出す場面が無くなるので消す（「Open Questions / Risks」の 1）。
+- バルーンの面は `crates/areka-emo-present/src/balloon.rs` の `synthetic_surfaces_txt` が element だけの surfaces.txt を合成して読むので、animation の行が読み手に届かない（2.10）。`OptionIgnored` は出す場面が無くなるので消す。
 
 **Contracts**: State [x]
 
@@ -481,11 +483,11 @@ pub fn split_targets(target: &str) -> impl Iterator<Item = &str>;
 - `push_bind_layer` は今どおり `merged_ids`（`animation-sort` で並べた ID）と `claims`（`insert` の差し込み）を 1 回だけ作る。積むのは `Depth::Back`（`options.background` が真）と `Depth::Front`（偽）の 2 回に分け、それぞれ `merged_ids` の順を保って絞る（5.3）。新しい作業の列は足さない。
 - `open` の並び:
   1. `start = steps.len()`。背面の塊を積む（`Depth::Back`）。
-  2. 背面の塊が空でなければ `Step::Front(Edge::Open)` を積む。
+  2. 背面の塊が空でなければ `Step::Front(Edge::Open)` を積む（6 で閉じを積むかの判断は、`replace_root` の後に背面の塊が空でないかで決め直す。背面の塊が `base` のコマだけで、置き換えで空になったときは開きも外す）。
   3. `static_start = steps.len()`。静的層を積む。
   4. `mid = steps.len()`。前面の塊を積む（`Depth::Front`）。
   5. `replace_root(s, level, start, static_start, mid)`。
-  6. 背面の塊が空でなければ `Step::Front(Edge::Close)` を積む。
+  6. 背面の塊が空でなければ、前面の層を閉じる印を段の印（`FrameMark`）に持たせ、段の終わりで積む。入れ子の段の予算の切り詰め（`budget.take_up_to`）が段の中身を削っても、開きと閉じの対がずれない。
 - 背面の塊が空の段は、1・2・6 で何も積まず、今と同じ積み荷になる（5.4・7.1）。
 - 分け方は animation の option だけで決め、interval の種類を見ない（5.5）。入れ子の段も同じ `open` を通るので、部品の面の中の背面はその面のベースサーフェスの後ろに描かれる（5.8）。
 - `insert` で差し込まれた animation は、差し込んだ animation の塊の中に描く（差し込まれた側の `background` は使わない）。
@@ -553,7 +555,7 @@ pub(crate) fn replace_root(
 | Requirements | 5.2, 5.6 |
 
 **Responsibilities & Constraints**
-- `NestWord::Front` を足す。`push_items` は開きの印で「最初の項」の印を立て直す（まとめにしないときも）。まとめにするかは今の入れ子と同じく、中に `SOURCE_OVER` でない項があるときだけ。まとめの重ね方は `SOURCE_OVER`。
+- `NestWord::Front` を足す。`push_items` は、前面の層をまとめにするときだけ開きの印で「最初の項」の印を立て直す（まとめにしないときに立て直すと、描く項が 1 つも無い層で印が閉じた後まで残る）。まとめにしないのは、前面の層の項がすべて `SOURCE_OVER` のときで、このときは読み替えが要らない。まとめにするかは今の入れ子と同じく、中に `SOURCE_OVER` でない項があるときだけ。まとめの重ね方は `SOURCE_OVER`。
 - これで、ベースサーフェスの最初の element の語が `overlay` 以外でも、前面の層は透明の上に描かれてから背面の上に `SOURCE_OVER` で重なり、ベースサーフェスの不透明な所が背面の絵を隠す（5.2）。前面の塊の animation の語は、背面の絵を含まない前面の層の中で働くので、背面の無いときと同じ意味になる（5.4）。
 - 背面の塊は段の最初の項から始まるので、背面の塊の最初の項は今の決まりどおり `SOURCE_OVER` に読み替えられ、ほかの項の語は背面の塊の中で働く（5.6）。
 
@@ -626,7 +628,7 @@ impl LoopAnimation {
 - 「時刻 `t` に再生している」: `started_at ≤ t` で、`always` なら常に、ほかは `frame_at(frames, pace, t − started_at)` が `Pending` か `Active`。最後のコマを過ぎた（`FinishedResidual`）・`-1` に着いた（`Stopped`）ものは再生していない（4.1・M1）。
 - 一番上の `playback` だけを見るので、部品の時計（`parts.rs`）は相手にならない（3.7）。鍵が (スコープ, スロット) なので、ほかのキャラクターに当たらない（3.8）。
 - `settle` は相手の再生を `playback` から外し、相手のコマを `PatternState` から外す（再生している相手も、絵が残っている相手も・3.1・M3）。止め方は呼び出しの `stop` と同じ見え方だが、`stopped_always` に印を付けない（`always` の相手は門が開いた刻みで頭から始まる・4.3）。外した相手ごとに `info!` を 1 件残す（3.9）。
-- `settle` は外す物が無ければ何もしない。進行の前に毎回呼んでよい。
+- `settle` は外す物が無ければ何もしない。進行の前に毎回呼んでよい。外すときは一時の列を作らず、`plays.retain` と `pattern.remove` で外す（確保 0）。
 
 **Dependencies**
 - Inbound: StartOrder（P0）・SharedCarry（P1）
@@ -895,7 +897,7 @@ impl Pace {
 
 討議で確かめたい点。どれも括弧の中の仮定で設計を書いてある。
 
-1. **バルーンの面の option（2.10）**: バルーンの面は element だけの surfaces.txt を合成して読むので、animation の行が届かない。仮定: `OptionIgnored` を消し、2.10 は「入力の道が無い」ことを §8 に書くだけにする。
+1. （討議の前に確かめて解いた）バルーンの面の option（2.10）: `synthetic_surfaces_txt` が element だけを書くので入力の道が無い。要件 2.10 をこの事実に合わせて直し、`OptionIgnored` を消す。
 2. **部品の中の `exclusive` の記録（2.11 と 2.7）**: 部品かどうかは表を組むときにしか分からないので、読み手の記録とは別の記録になり、同じ行に読み手の崩れもあると 2 件になる。仮定: (面, animation) ごとに 1 件を表を組むときに出し、見出しと原文を添える。
 3. **並びに書いた純粋な `bind`（3.6）**: 純粋な `bind` は seriko の再生を持たず、合成が着せ替えの組から描く。仮定: 並びに書いても止めない（seriko の再生を持つ `bind+always` などは止める）。
 4. **開始の種類をまたいだ同じ時刻（3.10）**: 3 語の時機が刻みの時刻ちょうどに来て、同じ刻みで抽選か `always` の排他のアニメーションが始まるとき、相手が先に始まり、進行の前の `settle` で止まる（見え方は 3.10 どおり、記録に開始と停止が残る）。呼び出しで始まる排他のアニメーションと、同じ時刻の interval の開始も同じ。片方だけが相手にする排他のアニメーションどうしは ID の順で決まる。また、相手を止めるのは排他の開始の時刻でなく、その刻みの進行の前（刻みの時刻）なので、その間に来る相手の呼び出しの働きは当たる。仮定: この範囲は記録と呼び出しのずれを許す（どれも同じ刻みの中で、出る絵は変わらない）。
