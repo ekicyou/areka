@@ -42,20 +42,12 @@ pub enum AnimationOptionFault {
     ExtraFields,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "decode does not call the reader yet")
-)]
 pub(crate) struct OptionLine {
     pub(crate) options: AnimationOptions,
     pub(crate) faults: Vec<AnimationOptionFault>,
 }
 
 /// `fields[0]` は鍵（`animationN.option` か `Noption`）。2 つ目からを読む。記録は出さない。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "decode does not call the reader yet")
-)]
 pub(crate) fn read_option_line(fields: &[String], line: SourceLine) -> OptionLine {
     let mut options = AnimationOptions::default();
     let mut faults = Vec::new();

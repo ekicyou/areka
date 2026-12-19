@@ -26,6 +26,7 @@
 
 use std::collections::HashMap;
 
+use super::animation_options::{AnimationOptionFault, read_option_line};
 use super::element_method_words::is_image_element_method;
 use super::element_options::read_options;
 use super::interval::read_interval;
@@ -35,7 +36,7 @@ use super::model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
     CollisionName, CollisionRegion, CollisionShape, DefRef, DrawMethod, Element,
     ElementOptionFault, ElementOptions, ElementPath, Interval, Pattern, RANGE_WIDTH_CAP, Shell,
-    ShellIssue, SortOrder, Surface, SurfaceAlias, SurfaceAppend,
+    ShellIssue, SortOrder, SourceLine, Surface, SurfaceAlias, SurfaceAppend,
 };
 use super::pattern_wait::{WaitScale, read_wait};
 use crate::package::split_scope;
@@ -47,6 +48,7 @@ pub(crate) struct Reading {
     heading: String,
     pub(crate) issues: Vec<ShellIssue>,
     formats: FormatSeen,
+    option_lines: Vec<(u32, String, Vec<AnimationOptionFault>)>,
 }
 
 impl Reading {
@@ -85,6 +87,49 @@ impl Reading {
     pub(super) fn named(&mut self, issue: fn(String, String) -> ShellIssue, text: &str) {
         self.issues
             .push(issue(self.heading.clone(), text.to_string()));
+    }
+
+    fn option_line(
+        &mut self,
+        id: u32,
+        fields: &[String],
+        animations: &mut Vec<Animation>,
+        slots: &mut HashMap<u32, usize>,
+    ) {
+        let text = fields.join(",");
+        let line = SourceLine {
+            heading: self.heading.clone(),
+            text: text.clone(),
+        };
+        let read = read_option_line(fields, line);
+        animation_slot(animations, slots, id).options = read.options;
+        self.option_lines.push((id, text, read.faults));
+    }
+
+    /// ブレスの animation を読み終えた後に 1 回: 着せ替えの animation の `exclusive` を落とし、
+    /// 理由のある option の行を 1 行 1 件積む。
+    fn settle_option_lines(&mut self, animations: &mut [Animation]) {
+        let mut lines = std::mem::take(&mut self.option_lines);
+        let last: HashMap<u32, usize> = lines
+            .iter()
+            .enumerate()
+            .map(|(at, (id, ..))| (*id, at))
+            .collect();
+        for animation in animations.iter_mut() {
+            if let Some(&at) = last.get(&animation.id)
+                && animation.interval.needs_bind()
+                && animation.options.exclusive.take().is_some()
+            {
+                lines[at].2.push(AnimationOptionFault::ExclusiveOnBind);
+            }
+        }
+        for (_, text, faults) in lines.into_iter().filter(|(.., f)| !f.is_empty()) {
+            self.issues.push(ShellIssue::AnimationOption {
+                heading: self.heading.clone(),
+                text,
+                faults: faults.into(),
+            });
+        }
     }
 
     fn collision_ex(&mut self, fields: &[String], fault: CollisionExFault) {
@@ -479,11 +524,8 @@ fn decode_animations(body: &[Vec<String>], reading: &mut Reading) -> Vec<Animati
         }
 
         if suffix == "option" {
+            reading.option_line(id, fields, &mut animations, &mut slots);
             reading.saw_modern(fields);
-            reading.named(
-                |heading, text| ShellIssue::OptionIgnored { heading, text },
-                &fields.join(","),
-            );
             continue;
         }
 
@@ -512,6 +554,7 @@ fn decode_animations(body: &[Vec<String>], reading: &mut Reading) -> Vec<Animati
         }
     }
 
+    reading.settle_option_lines(&mut animations);
     animations
 }
 
@@ -532,11 +575,8 @@ fn decode_legacy_line(
             let pattern = legacy::pattern(index, fields, reading);
             animation_slot(animations, slots, id).patterns.push(pattern);
         }
-        Ok(LegacyKey::Option { .. }) => {
-            reading.named(
-                |heading, text| ShellIssue::OptionIgnored { heading, text },
-                &text,
-            );
+        Ok(LegacyKey::Option { id }) => {
+            reading.option_line(id, fields, animations, slots);
         }
         Err(()) => {
             reading.named(

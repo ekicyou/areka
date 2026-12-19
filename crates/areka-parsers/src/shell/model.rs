@@ -567,8 +567,6 @@ pub enum ShellIssue {
     },
     /// 数字で始まるキーの行が旧書式の 3 形のどれでもないので飛ばした。`text` は行の原文。
     LegacyLine { heading: String, text: String },
-    /// animation の option の行（働かせていないので使わない）。`text` は行の原文。
-    OptionIgnored { heading: String, text: String },
     /// animation の option の行に働かせられない書き方がある（理由の列つき）。`text` は行の原文。
     AnimationOption {
         heading: String,
@@ -660,7 +658,6 @@ impl ShellIssue {
             | ShellIssue::CollisionEx { .. }
             | ShellIssue::ElementOption { .. }
             | ShellIssue::LegacyLine { .. }
-            | ShellIssue::OptionIgnored { .. }
             | ShellIssue::AnimationOption { .. }
             | ShellIssue::WaitClamped { .. }
             | ShellIssue::MixedFormats { .. }
@@ -752,9 +749,6 @@ impl ShellIssue {
             }
             ShellIssue::LegacyLine { heading, text } => format!(
                 "shell: {file} のブレス `{heading}` の `{text}` は旧書式の行として読めないので飛ばした"
-            ),
-            ShellIssue::OptionIgnored { heading, text } => format!(
-                "shell: {file} のブレス `{heading}` の `{text}` は animation の option を働かせていないので使わない"
             ),
             ShellIssue::AnimationOption {
                 heading,

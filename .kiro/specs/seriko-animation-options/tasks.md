@@ -34,7 +34,7 @@
   - _Dispatch: mechanical — 設計が種類の形と文の型を示す_
   - _Requirements: 2.7, 2.10_
 
-- [ ] 1.5 新旧の書式の option の行を読み手につなぎ、1 行 1 件の記録にする
+- [x] 1.5 新旧の書式の option の行を読み手につなぎ、1 行 1 件の記録にする
   - 新しい書式と旧書式の option の行の腕から 1.2 の読み手を呼び、animation の option の欄を上書きする（後の行が勝つ）。旧書式の見分けの呼び方は変えない
   - 行ごとの理由をブレスの終わりまで控え、各 animation の最後の option の行について、着せ替えの animation（interval に `bind` を含む）なら `exclusive` を落として着せ替えの理由を足す。option の行の後に interval の行を書いても同じに落とす
   - 理由のある行だけを 1 件ずつ記録にする。上書きされた前の行の理由も残す。古い「働かせていない」記録の種類を消し、それを見ていた試験を新しい働きに直す
@@ -221,3 +221,4 @@
 - `read_option_line`・`OptionLine` は decode から呼ばれるまで `#[cfg_attr(not(test), expect(dead_code, ...))]` を付けてある。1.5 で decode から呼ぶときに両方の属性を外す（残すと満たされない expect で clippy が赤）。
 - 並びの中の空の要素は `UnreadableTarget("")`。中身がまるごと空（`()`・`[]`・`( )`）だけが `EmptyList` のみ。
 - areka-emo-atlas に依存するクレートの clippy `-D warnings` は、生成物 `crates/areka-emo-atlas/src/bindings.rs` の既存の dead_code で赤になる（この spec の範囲外・`tools/test-all.ps1` は clippy を回さない）。
+- 既にある番号へ `animationN.option,exclusive` だけを足す追記のブレスは、interval が無く既定の `bind` なので `ExclusiveOnBind` と二重定義の 2 件の警告になる（読み手はブレスごとに判定し、畳み込みは変えない設計どおり・レビューで受け入れ）。

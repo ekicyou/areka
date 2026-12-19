@@ -18,13 +18,6 @@ fn format_issues_are_warnings_naming_heading_and_text() {
             vec!["surface0", "0foo,1"],
         ),
         (
-            ShellIssue::OptionIgnored {
-                heading: "surface0".into(),
-                text: "0option,exclusive".into(),
-            },
-            vec!["surface0", "0option,exclusive"],
-        ),
-        (
             ShellIssue::WaitClamped {
                 heading: "surface0".into(),
                 text: "0pattern0,1,999999999,overlay,0,0".into(),
