@@ -24,7 +24,53 @@ fn state(region: Option<&str>, surface: (i64, i64)) -> HoverState {
         region: region.map(str::to_owned),
         anim_region: None,
         screen: (0, 0),
+        rest: RestClock::default(),
     }
+}
+
+fn clocked(region: Option<&str>, surface: (i64, i64)) -> HoverState {
+    HoverState {
+        rest: RestClock {
+            spent: true,
+            phase: RestPhase::Counting { due_ms: 500 },
+            hover_ms: Some(400),
+        },
+        ..state(region, surface)
+    }
+}
+
+/// 同じ名前の上で動いても時計は引き継ぐ。
+#[test]
+fn moving_within_same_region_carries_rest_clock() {
+    let prev = clocked(Some("Head"), (10, 20));
+    let (next, _) = plan_hover(Some(&prev), over(Some("Head"), (11, 21)));
+    assert_eq!(next.unwrap().rest, prev.rest);
+}
+
+/// 名前が替わると時計は初期値へ戻る。
+#[test]
+fn region_change_resets_rest_clock() {
+    let prev = clocked(Some("Head"), (10, 20));
+    let (next, _) = plan_hover(Some(&prev), over(Some("Bust"), (5, 6)));
+    assert_eq!(next.unwrap().rest, RestClock::default());
+    let (next, _) = plan_hover(Some(&prev), over(None, (5, 6)));
+    assert_eq!(next.unwrap().rest, RestClock::default());
+}
+
+/// A → 無し → A で時計は戻る。
+#[test]
+fn leaving_and_returning_to_same_region_resets_rest_clock() {
+    let prev = clocked(Some("Head"), (10, 20));
+    let (mid, _) = plan_hover(Some(&prev), over(None, (5, 6)));
+    let (back, _) = plan_hover(mid.as_ref(), over(Some("Head"), (10, 20)));
+    assert_eq!(back.unwrap().rest, RestClock::default());
+}
+
+/// 最初の控えの時計は初期値。
+#[test]
+fn first_state_has_default_rest_clock() {
+    let (next, _) = plan_hover(None, over(Some("Head"), (10, 20)));
+    assert_eq!(next.unwrap().rest, RestClock::default());
 }
 
 fn s(edge: HoverEdge, region: Option<&str>, surface: (i64, i64)) -> HoverSend {

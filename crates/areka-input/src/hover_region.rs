@@ -17,6 +17,8 @@ pub(super) struct HoverState {
     pub anim_region: Option<String>,
     /// 動いたときに見た画面座標（物理 px・面が替わった後の解き直しの元）。
     pub screen: (i64, i64),
+    /// この滞在の止まりの時計（名前が替わる・窓の外へ出ると初期値へ戻る）。
+    pub rest: RestClock,
 }
 
 /// 今の見え方: 窓の上（その位置の当たり判定つき）か、窓の外か。
@@ -105,7 +107,11 @@ pub(super) fn plan_hover(
                 }
                 Some(_) => {}
             }
+            let rest = prev
+                .filter(|p| p.region == region)
+                .map_or_else(RestClock::default, |p| p.rest);
             let next = HoverState {
+                rest,
                 scope,
                 client,
                 surface,
