@@ -110,7 +110,7 @@
   - _Dispatch: standard — 設計が口と規則を示すが走査を新しく書く_
   - _Requirements: 3.1, 3.3, 3.6, 3.7, 3.8, 3.9, 4.1, 4.9_
 
-- [ ] 4.2 抽選と `always` の開始に門を当て、進行の前に相手を止める
+- [x] 4.2 抽選と `always` の開始に門を当て、進行の前に相手を止める
   - 刻みの抽選で、門に当たる animation は乱数を引かずに飛ばす
   - `always`（hover の乗っている間ループを含む）の開始で、排他のアニメーションを先に回してからほかを回し、門に当たる間は作らず止めた印も付けない。門が開いたら、排他の終了の時刻（最後のコマを過ぎた・止めた・門が閉じた時刻）を開始の時刻にして頭から作る
   - 排他のアニメーションを再生に入れた所でその開始の時刻に相手を止め、刻みの進行の前（コマの写しの後）にも相手の停止を呼ぶ
@@ -228,3 +228,4 @@
 - 排他の部品（`crates/areka-seriko/src/looper_exclusive.rs`）は `holder_at(plays, table, surface_id, candidate, at)`・`settle(plays, pattern, history, key, table, surface_id, at)` で、設計の `anims` の代わりに表と面の番号を取る。`TopPlays`（`looper_calls.rs`）は今 `anims` しか持たないので、4.3 で呼び出しの開始に門を当てるには表を渡す必要がある。
 - 一時の dead_code 抑止: `holder_at`・`settle`・`log_exclusive_end` に `cfg_attr(not(test), expect(dead_code))`、`ExclusiveEndCause` に条件なしの `expect(dead_code)`、`AnimationTable::excludes` の `cfg_attr`。4.2〜4.5 で呼び手を付けたら外す（`ExclusiveEndCause` は 4.5 で全部の原因を作るとき）。
 - 相手の停止で外した排他に Evicted を記録する。最後のコマを過ぎた後で進行がまだ落としていない再生でも Evicted になる（1 つの再生に 1 件は守られる）。4.5・4.6 で問題になれば見直す。
+- 刻みの時刻ちょうどに、その刻みで始まった再生の頭のコマの `stop` が排他を止めると（`start_top_always` の後の 2 回目の `run_top_calls`）、相手の `always` が次の刻みで始まる。4.4 の順の組み直しで、同じ刻みの `now` に始まるようにする。

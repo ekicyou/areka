@@ -642,10 +642,21 @@ impl AnimationTable {
 /// 時刻 `at` に `candidate` の開始を止める、再生中の排他のアニメーションの ID。
 pub(super) fn holder_at(
     plays: &SlotPlayback,
-    anims: &[LoopAnimation],
+    (table, gates): (&AnimationTable, &SlotGates<'_>),
+    surface_id: u32,
     candidate: &LoopAnimation,
     at: TimePoint,
 ) -> Option<u32>;
+
+/// 門が開いた `always` の開始の時刻（排他の終わり＝最後のコマを過ぎた・呼び出しで止めた・門が閉じた時刻のうち最も遅いもの。無ければ `at`）。
+pub(super) fn reopened_at(
+    plays: &SlotPlayback,
+    (table, gates): (&AnimationTable, &SlotGates<'_>),
+    history: &CellHistory,
+    surface_id: u32,
+    candidate: &LoopAnimation,
+    at: TimePoint,
+) -> TimePoint;
 
 /// 時刻 `at` に再生している排他のアニメーションの相手の再生とコマを外す。
 pub(super) fn settle(
@@ -653,7 +664,8 @@ pub(super) fn settle(
     pattern: &mut PatternState,
     history: &mut CellHistory,
     key: &(ActorKey, Slot),
-    anims: &[LoopAnimation],
+    (table, gates): (&AnimationTable, &SlotGates<'_>),
+    surface_id: u32,
     at: TimePoint,
 );
 
@@ -662,6 +674,7 @@ pub(super) enum ExclusiveEndCause { Finished, Stopped, Called, GateClosed, Surfa
 
 pub(super) fn log_exclusive_end(key: &(ActorKey, Slot), animation_id: u32, cause: ExclusiveEndCause);
 ```
+- 門の閉じた排他（進行が外す `undressed`）は、門の判定にも相手の停止にも数えない。呼び出しで止めた時刻は、この評価の `CellHistory` に残る控えから読む。hover の乗っている間ループは `max(終わり, hover_since)` で始める。
 - Postconditions（`settle`）: 戻った後、`at` に再生している排他のアニメーション X について、`table.excludes(surface, X, Y)` な Y は `plays` にも `pattern` の一番上のコマにも無い。
 - 記録: 開始の相手の停止は `info!(scope, slot, animation_id = by, stopped = id, "seriko: 排他のアニメーションが相手を止めた")`。終了は `info!(scope, slot, animation_id, cause, "seriko: 排他のアニメーションが終わった")`。
 

@@ -42,10 +42,6 @@ impl AnimationTable {
     /// 面 `surface_id` の `exclusive` が排他のアニメーションで、`other` がその相手か（自分は相手にしない）。
     ///
     /// 呼び出しで再生が付きうるので、純 `bind` は並びに書かれても相手にしない。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "排他の門が呼ぶまで試験だけが使う")
-    )]
     pub(crate) fn excludes(
         &self,
         surface_id: u32,

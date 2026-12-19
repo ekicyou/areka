@@ -93,6 +93,7 @@ mod hover_renew;
 
 #[path = "looper_exclusive.rs"]
 mod exclusive;
+use exclusive::{holder_at, settle};
 
 /// SERIKO ループ構成（シェル表 1 面＋scope 別バルーン表＋乱数注入シーム）。boot 時に組み立てて
 /// `LoopRuntime` へ値渡しする。
@@ -634,7 +635,8 @@ impl LoopRuntime {
                 for anim in table.lottery_order(*sid) {
                     // (a) bind ゲート: 着せ替えが要るもの（組み合わせと BindRandom）は、その bindgroup が ON の
                     //     ときのみ判定。OFF なら should_fire を呼ばず乱数を消費しない（CRITICAL）。
-                    if !anim.may_start(&top_gates(states, scope, *slot)) {
+                    let gates = top_gates(states, scope, *slot);
+                    if !anim.may_start(&gates) {
                         continue;
                     }
                     let key = (scope.clone(), *slot);
@@ -658,16 +660,20 @@ impl LoopRuntime {
                     };
                     // (b) 非再生中のみ対象（再生中は再抽選しない・乱数も消費しない）。
                     //     この刻みで `-1` か末尾に着いた再生は再生中と見なさない（働きのコマは上で今の
-                    //     時刻まで当て済み・部品と同じ見方）。
-                    let is_playing = playback
-                        .get(&key)
-                        .and_then(|pb| pb.get(&anim.id))
-                        .is_some_and(|p| {
-                            matches!(
-                                frame_at(&anim.frames, &p.pace, elapsed_since(now, p.started_at)),
-                                FrameStatus::Pending | FrameStatus::Active(_)
-                            )
-                        });
+                    //     時刻まで当て済み・部品と同じ見方）。排他の門に当たる間も引かない。
+                    let is_playing = playback.get(&key).is_some_and(|pb| {
+                        holder_at(pb, (table, &gates), *sid, anim, now).is_some()
+                            || pb.get(&anim.id).is_some_and(|p| {
+                                matches!(
+                                    frame_at(
+                                        &anim.frames,
+                                        &p.pace,
+                                        elapsed_since(now, p.started_at)
+                                    ),
+                                    FrameStatus::Pending | FrameStatus::Active(_)
+                                )
+                            })
+                    });
                     if is_playing {
                         continue;
                     }
@@ -747,7 +753,7 @@ impl LoopRuntime {
                     playback,
                     stopped_always,
                     table,
-                    &top_gates(states, scope, *slot),
+                    (&top_gates(states, scope, *slot), states.hover_since(scope)),
                     scope,
                     *slot,
                     *sid,
@@ -759,6 +765,10 @@ impl LoopRuntime {
             // 再発火したアニメは playback を持つので下の進行で frame_at のみに従い更新される＝残留の即時クリア。
             if !built {
                 draft.copy_from(states.current_pattern(scope, *slot));
+            }
+            if let Some(plays) = playback.get_mut(&key) {
+                let gates = top_gates(states, scope, *slot);
+                settle(plays, draft, history, &key, (table, &gates), *sid, now);
             }
             // 部品の `talk` が借りるこの面の文字の窓（上の輪と同じ数え）。
             let wall = |glyph| glyph_wall(feeds.get(scope), glyph, now);

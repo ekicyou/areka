@@ -13,6 +13,7 @@ use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
+use super::exclusive::{holder_at, reopened_at};
 use super::{LoopRuntime, Playback, SlotPlayback, put_frame};
 use crate::calls::{CallOutcome, CallPlays, run_calls};
 use crate::origin::{CellClock, CellHistory, CellView, Replaced};
@@ -301,13 +302,15 @@ pub(super) fn put_top_always(
 
 /// 一番上 `surface_id` の `always` に再生が無ければ `at` で作る（抽選の乱数は引かない・範囲を持てば
 /// 待ちの乱数 `wait` を 1 回引く）。
-/// 呼び出しで止めた印のあるものと、門 `gates` が始めさせないものは作らない。作った時計は `history` に足す。
+/// 呼び出しで止めた印のあるものと、門 `gates` と排他の門が始めさせないものは作らない（排他のアニメーションを
+/// 先に作る）。排他が終わって門が開いたものは、その終わりの時刻（乗っている間ループは乗った時刻 `hovered`
+/// より前にしない）で作る。作った時計は `history` に足す。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn start_top_always(
     playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
     stopped: &StoppedAlways,
     table: &AnimationTable,
-    gates: &SlotGates<'_>,
+    (gates, hovered): (&SlotGates<'_>, Option<TimePoint>),
     scope: &ActorKey,
     slot: Slot,
     surface_id: u32,
@@ -315,7 +318,9 @@ pub(super) fn start_top_always(
     wait: &mut LoopRng,
     history: &mut CellHistory,
 ) {
-    for anim in table.animations(surface_id) {
+    let anims = table.animations(surface_id);
+    let exclusive_first = anims.iter().filter(|a| a.options.exclusive.is_some());
+    for anim in exclusive_first.chain(anims.iter().filter(|a| a.options.exclusive.is_none())) {
         if !matches!(anim.trigger, LoopTrigger::Always { .. })
             || !anim.may_start(gates)
             || stopped.contains(&(scope.clone(), slot, anim.id))
@@ -323,16 +328,22 @@ pub(super) fn start_top_always(
             continue;
         }
         let slot_playback = playback.entry((scope.clone(), slot)).or_default();
-        if slot_playback.contains_key(&anim.id) {
+        if slot_playback.contains_key(&anim.id)
+            || holder_at(slot_playback, (table, gates), surface_id, anim, at).is_some()
+        {
             continue;
         }
-        push_top(history, anim.id, None, at);
+        let from = reopened_at(slot_playback, (table, gates), history, surface_id, anim, at);
+        let from = hovered
+            .filter(|_| anim.hover.is_some())
+            .map_or(from, |h| from.max(h));
+        push_top(history, anim.id, None, from);
         slot_playback.insert(
             anim.id,
             Playback {
-                started_at: at,
+                started_at: from,
                 acts_through: None,
-                pace: Pace::start(anim, at, wait),
+                pace: Pace::start(anim, from, wait),
             },
         );
         tracing::debug!(

@@ -2,13 +2,14 @@
 
 use areka_emo_compose::{Cell, PatternState};
 use areka_sakura::ActorKey;
-use dola::TimePoint;
+use dola::{TimePoint, TimeSpan};
 
+use super::play::undressed;
 use super::{Playback, SlotPlayback, push_top, top_clock};
-use crate::origin::CellHistory;
+use crate::origin::{CellClock, CellHistory};
 use crate::state::Slot;
-use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
-use crate::timeline::{FrameStatus, elapsed_since, frame_at};
+use crate::table::{AnimationTable, LoopAnimation, LoopTrigger, SlotGates};
+use crate::timeline::{FrameStatus, elapsed_since, frame_at, is_stop_frame};
 
 /// 排他のアニメーションの再生が終わった原因。
 #[expect(
@@ -39,53 +40,94 @@ fn playing_at(anim: &LoopAnimation, play: &Playback, at: TimePoint) -> bool {
         )
 }
 
-/// `plays` の中で時刻 `at` に再生している排他のアニメーション（表の順）。
-fn holders<'a>(
-    plays: &'a SlotPlayback,
-    anims: &'a [LoopAnimation],
-    at: TimePoint,
-) -> impl Iterator<Item = &'a LoopAnimation> + 'a {
-    anims.iter().filter(move |x| {
-        x.options.exclusive.is_some() && plays.get(&x.id).is_some_and(|p| playing_at(x, p, at))
-    })
+/// `x` が時刻 `at` に再生している排他のアニメーションか（門 `gates` が閉じて進行が止める再生は数えない）。
+fn holds(x: &LoopAnimation, plays: &SlotPlayback, gates: &SlotGates<'_>, at: TimePoint) -> bool {
+    x.options.exclusive.is_some()
+        && !undressed(x, gates)
+        && plays.get(&x.id).is_some_and(|p| playing_at(x, p, at))
 }
 
 /// 時刻 `at` に `candidate` の開始を止める、再生中の排他のアニメーションの ID（一番上の再生だけを見る）。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "開始の門の呼び手が付くまで試験だけが使う")
-)]
 pub(super) fn holder_at(
     plays: &SlotPlayback,
-    table: &AnimationTable,
+    (table, gates): (&AnimationTable, &SlotGates<'_>),
     surface_id: u32,
     candidate: &LoopAnimation,
     at: TimePoint,
 ) -> Option<u32> {
-    holders(plays, table.animations(surface_id), at)
-        .find(|x| table.excludes(surface_id, x, candidate))
+    table
+        .animations(surface_id)
+        .iter()
+        .find(|x| holds(x, plays, gates, at) && table.excludes(surface_id, x, candidate))
         .map(|x| x.id)
+}
+
+/// 再生 `play` が `-1` に着くか最後のコマを過ぎる時刻（`always` は終わらないので `None`）。
+fn end_of(anim: &LoopAnimation, play: &Playback) -> Option<TimePoint> {
+    if matches!(anim.trigger, LoopTrigger::Always { .. }) {
+        return None;
+    }
+    let mut acc = TimeSpan::ZERO;
+    for (i, f) in anim.frames.iter().enumerate() {
+        acc = acc + play.pace.wait(0, i, f.wait);
+        if is_stop_frame(f) {
+            break;
+        }
+    }
+    play.started_at.checked_add(acc)
+}
+
+/// 門が開いた `candidate` を始める時刻: `candidate` を相手にする排他の再生が `at` までに終わった時刻の最も
+/// 遅いもの（無ければ `at`）。終わりは、まだ `plays` に残る再生の最後のコマを過ぎた時刻、門 `gates` が
+/// 閉じた再生の `at`、この評価で止めて `history` に残る時計の時刻。
+pub(super) fn reopened_at(
+    plays: &SlotPlayback,
+    (table, gates): (&AnimationTable, &SlotGates<'_>),
+    history: &CellHistory,
+    surface_id: u32,
+    candidate: &LoopAnimation,
+    at: TimePoint,
+) -> TimePoint {
+    let end = |x: &LoopAnimation| {
+        let play = plays.get(&x.id);
+        let stopped = history.0.iter().filter(|r| {
+            r.level.is_none()
+                && r.animation == x.id
+                && matches!(
+                    r.prior,
+                    Some(CellClock::Play { .. } | CellClock::Always { .. })
+                )
+        });
+        play.and_then(|p| end_of(x, p))
+            .into_iter()
+            .chain(play.filter(|_| undressed(x, gates)).map(|_| at))
+            .chain(stopped.map(|r| r.at))
+            .filter(|&end| end <= at)
+            .max()
+    };
+    table
+        .animations(surface_id)
+        .iter()
+        .filter(|x| table.excludes(surface_id, x, candidate))
+        .filter_map(end)
+        .max()
+        .unwrap_or(at)
 }
 
 /// 時刻 `at` に再生している排他のアニメーションの相手の再生とコマを外す（`always` の相手は欄を消えている
 /// にする）。外す物が無ければ何もしない。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "進行と開始の呼び手が付くまで試験だけが使う")
-)]
 pub(super) fn settle(
     plays: &mut SlotPlayback,
     pattern: &mut PatternState,
     history: &mut CellHistory,
     key: &(ActorKey, Slot),
-    table: &AnimationTable,
+    (table, gates): (&AnimationTable, &SlotGates<'_>),
     surface_id: u32,
     at: TimePoint,
 ) {
     let anims = table.animations(surface_id);
     for x in anims {
-        if x.options.exclusive.is_none() || !plays.get(&x.id).is_some_and(|p| playing_at(x, p, at))
-        {
+        if !holds(x, plays, gates, at) {
             continue;
         }
         for y in anims.iter().filter(|y| table.excludes(surface_id, x, y)) {
@@ -127,10 +169,6 @@ pub(super) fn settle(
 }
 
 /// 排他のアニメーションの終了を記録する。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "相手の停止の呼び手が付くまで試験だけが使う")
-)]
 pub(super) fn log_exclusive_end(
     key: &(ActorKey, Slot),
     animation_id: u32,

@@ -171,7 +171,7 @@ impl LoopRuntime {
                 playback,
                 stopped_always,
                 table,
-                &top_gates(states, scope, slot),
+                (&top_gates(states, scope, slot), states.hover_since(scope)),
                 scope,
                 slot,
                 sid,
