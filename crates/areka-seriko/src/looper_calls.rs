@@ -13,7 +13,7 @@ use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
-use super::exclusive::{holder_at, reopened_at};
+use super::exclusive::{holder_at, reopened_at, settle};
 use super::{LoopRuntime, Playback, SlotPlayback, put_frame};
 use crate::calls::{CallOutcome, CallPlays, run_calls};
 use crate::origin::{CellClock, CellHistory, CellView, Replaced};
@@ -107,7 +107,7 @@ struct TopPlays<'a> {
     pattern: &'a mut PatternState,
     stopped: &'a mut StoppedAlways,
     key: &'a (ActorKey, Slot),
-    anims: &'a [LoopAnimation],
+    face: (&'a AnimationTable, &'a SlotGates<'a>, u32),
     history: &'a mut CellHistory,
     wait: &'a mut LoopRng,
     started: Vec<u32>,
@@ -174,18 +174,25 @@ impl CallPlays for TopPlays<'_> {
     }
 
     fn start(&mut self, animation: u32, at: TimePoint) {
-        let prior = top_clock(
-            self.anims,
-            animation,
-            self.plays.get(&animation),
-            self.pattern,
-        );
+        let (table, gates, surface_id) = self.face;
+        let anims = table.animations(surface_id);
+        let anim = anims.iter().find(|a| a.id == animation);
+        if let Some(by) =
+            anim.and_then(|a| holder_at(self.plays, (table, gates), surface_id, a, at))
+        {
+            tracing::debug!(
+                scope = self.key.0.as_str(),
+                slot = ?self.key.1,
+                animation_id = animation,
+                by,
+                %at,
+                "seriko: 排他のアニメーションの再生中ゆえ始めない（呼び出し）"
+            );
+            return;
+        }
+        let prior = top_clock(anims, animation, self.plays.get(&animation), self.pattern);
         push_top(self.history, animation, prior, at);
-        let pace = self
-            .anims
-            .iter()
-            .find(|a| a.id == animation)
-            .map_or(Pace::REST, |a| Pace::start(a, at, self.wait));
+        let pace = anim.map_or(Pace::REST, |a| Pace::start(a, at, self.wait));
         self.plays.insert(
             animation,
             Playback {
@@ -204,11 +211,22 @@ impl CallPlays for TopPlays<'_> {
             %at,
             "seriko: 呼び出しで再生を始めた（頭から）"
         );
+        if anim.is_some_and(|a| a.options.exclusive.is_some()) {
+            settle(
+                self.plays,
+                self.pattern,
+                self.history,
+                self.key,
+                (table, gates),
+                surface_id,
+                at,
+            );
+        }
     }
 
     fn stop(&mut self, animation: u32, always: bool, at: TimePoint) {
         let prior = top_clock(
-            self.anims,
+            self.face.0.animations(self.face.2),
             animation,
             self.plays.get(&animation),
             self.pattern,
@@ -236,14 +254,15 @@ impl CallPlays for TopPlays<'_> {
 
 /// 一番上の面の段 `key` の働きのコマを `now` まで当てる（相手の選びは `pick`・始めた再生の待ちは `wait`）。
 /// 結果と、呼び出しで始まった animation の番号を返す（合図の更新はそのコマを置く）。再生が 1 つも無ければ
-/// 何もしない。始め・止めは `history` に足す。
+/// 何もしない。始め・止めは `history` に足す。排他の門 `face` に当たる相手は始めず、始めた排他の
+/// アニメーションはその時刻に相手を止める。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_top_calls(
     playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
     pattern: &mut PatternState,
     stopped: &mut StoppedAlways,
     key: &(ActorKey, Slot),
-    anims: &[LoopAnimation],
+    face: (&AnimationTable, &SlotGates<'_>, u32),
     now: TimePoint,
     (pick, wait): (&mut LoopRng, &mut LoopRng),
     history: &mut CellHistory,
@@ -256,11 +275,12 @@ pub(super) fn run_top_calls(
         pattern,
         stopped,
         key,
-        anims,
+        face,
         history,
         wait,
         started: Vec::new(),
     };
+    let anims = face.0.animations(face.2);
     let outcome = run_calls(&mut top, |id| anims.iter().find(|a| a.id == id), now, pick);
     (outcome, top.started)
 }

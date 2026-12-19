@@ -29,6 +29,7 @@ use areka_parsers::sakura::MARKER_COMMAND;
 use areka_sakura::{ActorKey, CueCommand, TalkCue};
 use dola::TimePoint;
 
+use super::exclusive::{holder_at, settle};
 use super::top_calls::{StoppedAlways, push_top, run_top_calls, top_clock};
 use super::{Playback, SlotPlayback, TickWork, put_top_play};
 use crate::calls::CallOutcome;
@@ -36,7 +37,7 @@ use crate::origin::CellHistory;
 use crate::pace::Pace;
 use crate::resolve::{SurfaceResolver, SurfaceTarget};
 use crate::state::{ScopeStates, Slot};
-use crate::table::LoopAnimation;
+use crate::table::{AnimationTable, LoopAnimation, SlotGates};
 use crate::talk::{TalkFeed, TextRouting};
 use crate::timeline::{FrameStatus, LoopRng, elapsed_since, frame_at};
 use crate::trigger::{Armed, BindsOn, TalkWindow, log_fired};
@@ -77,7 +78,7 @@ pub(super) fn arm_slot<'a>(
     }
 }
 
-/// 一番上の 3 語の animation `anims` を開始の時刻の順（同じ時刻は番号の順）に、その時刻までの働きの
+/// 一番上の 3 語の animation `anims` を開始の時刻の順（同じ時刻は排他のアニメーション、次に番号の順）に、その時刻までの働きの
 /// コマを当ててから判定し、始まるものを `playback` に入れる（開始の時刻は判定が返した時刻＝`runonce`
 /// は見え始め・`periodic` は周の境目・`talk` は区切りの文字が現れた時刻で、`now` ではない）。`talk` は文字の窓 `talk` が在る
 /// ときだけ判定され、文字の数えはここでは進めない（進めるのは刻みの最後の [`settle_talk`]）。着せ替えが要る
@@ -96,6 +97,8 @@ pub(super) fn arm_slot<'a>(
 /// の開始 → …（引き金どうしは番号の順。最後の引き金の T の働きのコマは、呼び手が後で回す
 /// `run_top_calls` が当てる）。
 ///
+/// 時機の時刻に排他の門に当たる引き金は再生中として消費して始めず（止めていた間の時機をためない）、排他のアニメーションを始めたらその時刻に相手を止める。
+///
 /// 判定に乱数は引かない（引くのは、当てる働きのコマが相手を 1 つ選ぶときの `pick` だけ）。始めない
 /// 経路（隠れている・再生中・境目の前）は記録しない。始まった後の進み方は抽選の
 /// 再生と同じ（`playback` に入るだけ）。`talk` の開始は文字の到着ごとに起きうるので
@@ -113,27 +116,30 @@ pub(super) fn fire_top_triggers<'a>(
     now: TimePoint,
     talk: Option<&TalkWindow<'_>>,
     (binds_on, hovered): (Option<&BindsOn>, Option<TimePoint>),
-    (stopped, all, pick, wait): (
+    (stopped, face, pick, wait): (
         &mut StoppedAlways,
-        &'a [LoopAnimation],
+        (&'a AnimationTable, &SlotGates<'_>, u32),
         &mut LoopRng,
         &mut LoopRng,
     ),
     history: &mut CellHistory,
     work: &mut TickWork,
 ) -> (Vec<(&'a LoopAnimation, TimePoint)>, CallOutcome, Vec<u32>) {
-    // 開始の時刻の順（同じ時刻は番号の順）に、その時刻までの働きのコマを当ててから決める（呼び出しが
+    // 開始の時刻の順（同じ時刻は排他のアニメーション、次に番号の順）に、その時刻までの働きのコマを当ててから決める（呼び出しが
     // 止めた・始めた再生を見て決める・時刻の順を崩さない）。
     let TickWork { due, starts, .. } = work;
+    let (table, gates, surface_id) = face;
+    let all = table.animations(surface_id);
     due.clear();
     for anim in anims {
         state.next_starts_into(anim, now, talk, (binds_on, hovered), starts);
-        due.extend(starts.iter().map(|&at| (at, anim.id)));
+        let tail = anim.options.exclusive.is_none();
+        due.extend(starts.iter().map(|&at| (at, tail, anim.id)));
     }
     due.sort_unstable();
     let mut fired = Vec::new();
     let (mut outcome, mut called) = (CallOutcome::default(), Vec::new());
-    for &(started_at, id) in due.iter() {
+    for &(started_at, _, id) in due.iter() {
         let Some(anim) = all.iter().find(|a| a.id == id) else {
             continue;
         };
@@ -142,7 +148,7 @@ pub(super) fn fire_top_triggers<'a>(
             pattern,
             stopped,
             key,
-            all,
+            face,
             started_at,
             (&mut *pick, &mut *wait),
             history,
@@ -162,7 +168,20 @@ pub(super) fn fire_top_triggers<'a>(
                     FrameStatus::Pending | FrameStatus::Active(_)
                 )
         });
-        let Some(word) = state.commit(anim, started_at, playing, binds_on) else {
+        let held = playback
+            .get(key)
+            .and_then(|pb| holder_at(pb, (table, gates), surface_id, anim, started_at));
+        if let Some(by) = held {
+            tracing::debug!(
+                scope = key.0.as_str(),
+                slot = ?key.1,
+                animation_id = anim.id,
+                by,
+                %started_at,
+                "seriko: 排他のアニメーションの再生中ゆえ始めない（引き金）"
+            );
+        }
+        let Some(word) = state.commit(anim, started_at, playing || held.is_some(), binds_on) else {
             continue;
         };
         if prev.is_none_or(|p| p.started_at != started_at) {
@@ -188,6 +207,19 @@ pub(super) fn fire_top_triggers<'a>(
                     acts_through: None,
                     pace: Pace::start(anim, started_at, wait),
                 },
+            );
+        }
+        if anim.options.exclusive.is_some()
+            && let Some(plays) = playback.get_mut(key)
+        {
+            settle(
+                plays,
+                pattern,
+                history,
+                key,
+                (table, gates),
+                surface_id,
+                started_at,
             );
         }
         log_fired(anim.id, word, started_at, &key.0, key.1, None);

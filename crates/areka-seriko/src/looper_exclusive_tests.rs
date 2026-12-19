@@ -9,7 +9,7 @@ use crate::looper::talk_tests::Stage;
 use crate::looper::test_support::{cell, started};
 use crate::looper::tests::{cfg, counting_rng};
 use crate::pace::Pace;
-use crate::test_support::{capture_logs, table_of};
+use crate::test_support::{capture_logs, count, table_of};
 
 /// 1: 3 だけが相手の排他（200 ms で末尾）、5: 200 ms で `-1` に着く排他、6: `always` の排他。
 const GATE: &str = "surface0\n{\n\
@@ -522,4 +522,213 @@ fn a_riding_hover_loop_never_starts_before_the_hover_began() {
         .set_hover(&ActorKey::from("0"), Some("閉じる"), at_ms(2600));
     st.tick(2700);
     assert_eq!(started(&st.rt, Slot::Shell, 5), Some(at_ms(2600)));
+}
+
+/// 1: 2・3・4・7・8・10 が相手の `runonce` の排他（0〜1500 ms・300 ms に自身の呼び出しで 8 を始める）、
+/// 2: `periodic,1`、3: `runonce`、4: `hover+runonce`、6: 相手でない `runonce`（500 ms に 7 を始める）、
+/// 7・8: 呼ばれるだけ、10: 1 の相手の `runonce` の排他。
+const TRIGGERS: &str = "surface0\n{\n\
+     animation1.interval,runonce\n\
+     animation1.option,exclusive,(2,3,4,7,8,10)\n\
+     animation1.pattern0,overlay,101,0,0,0\n\
+     animation1.pattern1,overlay,102,300,0,0\n\
+     animation1.pattern2,start,8\n\
+     animation1.pattern3,overlay,101,1200,0,0\n\
+     animation2.interval,periodic,1\n\
+     animation2.pattern0,overlay,201,0,0,0\n\
+     animation2.pattern1,overlay,202,100,0,0\n\
+     animation3.interval,runonce\n\
+     animation3.pattern0,overlay,301,0,0,0\n\
+     animation3.pattern1,overlay,302,100,0,0\n\
+     animation4.interval,hover+runonce,閉じる\n\
+     animation4.pattern0,overlay,401,0,0,0\n\
+     animation4.pattern1,overlay,402,100,0,0\n\
+     animation6.interval,runonce\n\
+     animation6.pattern0,overlay,601,0,0,0\n\
+     animation6.pattern1,overlay,602,500,0,0\n\
+     animation6.pattern2,start,7\n\
+     animation6.pattern3,overlay,601,2000,0,0\n\
+     animation7.interval,never\n\
+     animation7.pattern0,overlay,701,0,0,0\n\
+     animation7.pattern1,overlay,702,100,0,0\n\
+     animation8.interval,never\n\
+     animation8.pattern0,overlay,801,0,0,0\n\
+     animation8.pattern1,overlay,802,100,0,0\n\
+     animation10.interval,runonce\n\
+     animation10.option,exclusive\n\
+     animation10.pattern0,overlay,111,0,0,0\n\
+     animation10.pattern1,overlay,112,100,0,0\n\
+     }\n\
+     surface101\n{\n}\nsurface102\n{\n}\nsurface111\n{\n}\nsurface112\n{\n}\n\
+     surface201\n{\n}\nsurface202\n{\n}\nsurface301\n{\n}\nsurface302\n{\n}\n\
+     surface401\n{\n}\nsurface402\n{\n}\nsurface601\n{\n}\nsurface602\n{\n}\n\
+     surface701\n{\n}\nsurface702\n{\n}\nsurface801\n{\n}\nsurface802\n{\n}\n";
+
+/// `id` の再生が始まった記録（引き金・呼び出し・抽選）の時刻の列。
+fn begun(logs: &[String], id: u32) -> Vec<String> {
+    let who = format!("animation_id={id}");
+    logs.iter()
+        .filter(|l| {
+            (l.contains("を鳴らした")
+                || l.contains("呼び出しで再生を始めた")
+                || l.contains("抽選発火"))
+                && l.split([' ', ',']).any(|t| t == who)
+        })
+        .map(|l| {
+            l.split(' ')
+                .find_map(|t| t.strip_prefix("started_at=").or(t.strip_prefix("at=")))
+                .unwrap_or("?")
+                .to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn no_trigger_or_call_starts_a_target_while_the_exclusive_plays() {
+    let logs = capture_logs(|| {
+        let (mut st, _probe) = stage(TRIGGERS, &[]);
+        assert_eq!(started(&st.rt, Slot::Shell, 1), Some(at_ms(0)));
+        assert_eq!(
+            started(&st.rt, Slot::Shell, 6),
+            Some(at_ms(0)),
+            "相手でない"
+        );
+        st.tick(400);
+        st.tick(600);
+        hover(&mut st, Some("閉じる"), 700);
+        st.tick(1100);
+        assert_eq!(started(&st.rt, Slot::Shell, 2), None);
+        st.tick(1600);
+        assert_eq!(started(&st.rt, Slot::Shell, 1), None, "1500 に終わった");
+        assert_eq!(
+            started(&st.rt, Slot::Shell, 2),
+            None,
+            "止めていた時機をためない"
+        );
+        st.tick(2050);
+        assert_eq!(
+            started(&st.rt, Slot::Shell, 2),
+            Some(at_ms(2000)),
+            "次の時機から"
+        );
+        st.tick(3000);
+    });
+    for id in [3, 4, 7, 8, 10] {
+        assert_eq!(begun(&logs, id), Vec::<String>::new(), "{id}");
+    }
+    assert_eq!(begun(&logs, 2).len(), 2, "{:?}", begun(&logs, 2));
+    assert!(
+        count(&logs, "排他のアニメーションの再生中ゆえ始めない") >= 6,
+        "{logs:#?}"
+    );
+}
+
+/// 1: 2 が相手の `periodic,1` の排他、2: 1050 ms に 3 を始める長い `runonce`、3: 呼ばれるだけ（相手でない）。
+const MID_TICK: &str = "surface0\n{\n\
+     animation1.interval,periodic,1\n\
+     animation1.option,exclusive,(2)\n\
+     animation1.pattern0,overlay,101,0,0,0\n\
+     animation1.pattern1,overlay,102,300,0,0\n\
+     animation2.interval,runonce\n\
+     animation2.pattern0,overlay,201,0,0,0\n\
+     animation2.pattern1,overlay,202,1050,0,0\n\
+     animation2.pattern2,start,3\n\
+     animation2.pattern3,overlay,201,5000,0,0\n\
+     animation3.interval,never\n\
+     animation3.pattern0,overlay,301,0,0,0\n\
+     animation3.pattern1,overlay,302,5000,0,0\n\
+     }\n\
+     surface101\n{\n}\nsurface102\n{\n}\nsurface201\n{\n}\nsurface202\n{\n}\n\
+     surface301\n{\n}\nsurface302\n{\n}\n";
+
+#[test]
+fn a_triggered_exclusive_stops_its_target_before_the_target_calls_later_in_the_tick() {
+    let (mut st, _probe) = stage(MID_TICK, &[]);
+    assert_eq!(started(&st.rt, Slot::Shell, 2), Some(at_ms(0)));
+    let logs = capture_logs(|| {
+        st.tick(1100);
+    });
+    assert_eq!(started(&st.rt, Slot::Shell, 1), Some(at_ms(1000)));
+    assert_eq!(started(&st.rt, Slot::Shell, 2), None);
+    assert_eq!(cell(&st.states, Slot::Shell, 2), None);
+    assert_eq!(started(&st.rt, Slot::Shell, 3), None, "{logs:#?}");
+    assert!(
+        logs.iter()
+            .any(|l| l.contains("相手を止めた") && l.contains("stopped=2")),
+        "{logs:#?}"
+    );
+}
+
+/// 5: 2 が相手の呼ばれるだけの排他、2: 550 ms に 3 を始める長い `runonce`、3: 呼ばれるだけ（相手でない）、
+/// 6: 500 ms に 5 を始める `runonce`。
+const CALLED: &str = "surface0\n{\n\
+     animation2.interval,runonce\n\
+     animation2.pattern0,overlay,201,0,0,0\n\
+     animation2.pattern1,overlay,202,550,0,0\n\
+     animation2.pattern2,start,3\n\
+     animation2.pattern3,overlay,201,5000,0,0\n\
+     animation3.interval,never\n\
+     animation3.pattern0,overlay,301,0,0,0\n\
+     animation3.pattern1,overlay,302,5000,0,0\n\
+     animation5.interval,never\n\
+     animation5.option,exclusive,(2)\n\
+     animation5.pattern0,overlay,101,0,0,0\n\
+     animation5.pattern1,overlay,102,300,0,0\n\
+     animation6.interval,runonce\n\
+     animation6.pattern0,overlay,601,500,0,0\n\
+     animation6.pattern1,start,5\n\
+     animation6.pattern2,overlay,601,5000,0,0\n\
+     }\n\
+     surface101\n{\n}\nsurface102\n{\n}\nsurface201\n{\n}\nsurface202\n{\n}\n\
+     surface301\n{\n}\nsurface302\n{\n}\nsurface601\n{\n}\n";
+
+#[test]
+fn a_called_exclusive_stops_its_playing_target_at_the_call() {
+    let (mut st, _probe) = stage(CALLED, &[]);
+    assert_eq!(started(&st.rt, Slot::Shell, 2), Some(at_ms(0)));
+    st.tick(600);
+    assert_eq!(started(&st.rt, Slot::Shell, 5), Some(at_ms(500)));
+    assert_eq!(started(&st.rt, Slot::Shell, 2), None);
+    assert_eq!(cell(&st.states, Slot::Shell, 2), None);
+    assert_eq!(
+        started(&st.rt, Slot::Shell, 3),
+        None,
+        "相手の呼び出しは当たらない"
+    );
+}
+
+/// 0: `talk,3` の口、1: 0 が相手の、面に入って 1000 ms 再生する `runonce` の排他。
+const TALK: &str = "surface0\n{\n\
+     animation0.interval,talk,3\n\
+     animation0.pattern0,overlay,601,0,0,0\n\
+     animation0.pattern1,overlay,602,40,0,0\n\
+     animation0.pattern2,overlay,-1,40,0,0\n\
+     animation1.interval,runonce\n\
+     animation1.option,exclusive,(0)\n\
+     animation1.pattern0,overlay,101,0,0,0\n\
+     animation1.pattern1,overlay,102,1000,0,0\n\
+     }\n\
+     surface101\n{\n}\nsurface102\n{\n}\nsurface601\n{\n}\nsurface602\n{\n}\n";
+
+#[test]
+fn talk_is_held_while_the_exclusive_plays_and_resumes_from_the_next_glyphs() {
+    use crate::test_support::{clear_all, text};
+    use dola::time::testing::ms;
+    let mut st = Stage::shell(TALK);
+    st.tick(1000);
+    st.show(0, 1000);
+    let logs = capture_logs(|| {
+        st.hear(1000, clear_all());
+        st.hear(1000, text(ms(0), "0", "あいうえおかきくけ"));
+        st.tick(1500);
+        st.tick(2100);
+    });
+    assert_eq!(begun(&logs, 0), Vec::<String>::new(), "{logs:#?}");
+    let logs = capture_logs(|| {
+        st.hear(2500, clear_all());
+        st.hear(2500, text(ms(0), "0", "あいうえおかきくけ"));
+        st.tick(3000);
+    });
+    let after = begun(&logs, 0);
+    assert_eq!(after, ["2.6000000", "2.7500000", "2.9000000"], "{logs:#?}");
 }

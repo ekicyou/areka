@@ -212,11 +212,12 @@ pub(crate) struct LoopRuntime {
     drafts: Vec<PatternState>,
 }
 
-/// 刻みの作業の入れ物: 再生中の番号・引き金の期限（開始の時刻, animation）・1 本の次の始まり。
+/// 刻みの作業の入れ物: 再生中の番号・引き金の期限（開始の時刻, 排他のアニメーションでない, animation）・
+/// 1 本の次の始まり。
 #[derive(Default)]
 struct TickWork {
     ids: Vec<u32>,
-    due: Vec<(TimePoint, u32)>,
+    due: Vec<(TimePoint, bool, u32)>,
     starts: Vec<TimePoint>,
 }
 
@@ -606,7 +607,7 @@ impl LoopRuntime {
                     now,
                     window.as_ref(),
                     (binds_on.get(scope), states.hover_since(scope)),
-                    (stopped_always, all, pick_rng, wait_rng),
+                    (stopped_always, (table, &gates, *sid), pick_rng, wait_rng),
                     history,
                     work,
                 );
@@ -616,7 +617,7 @@ impl LoopRuntime {
                 draft,
                 stopped_always,
                 &key,
-                table.animations(*sid),
+                (table, &top_gates(states, scope, *slot), *sid),
                 now,
                 (pick_rng, wait_rng),
                 history,
@@ -781,7 +782,7 @@ impl LoopRuntime {
                 draft,
                 stopped_always,
                 &key,
-                table.animations(*sid),
+                (table, &top_gates(states, scope, *slot), *sid),
                 now,
                 (pick_rng, wait_rng),
                 history,
