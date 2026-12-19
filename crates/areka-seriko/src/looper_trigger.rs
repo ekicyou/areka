@@ -78,11 +78,31 @@ pub(super) fn arm_slot<'a>(
     }
 }
 
-/// 一番上の 3 語の animation `anims` を開始の時刻の順（同じ時刻は排他のアニメーション、次に番号の順）に、その時刻までの働きの
-/// コマを当ててから判定し、始まるものを `playback` に入れる（開始の時刻は判定が返した時刻＝`runonce`
-/// は見え始め・`periodic` は周の境目・`talk` は区切りの文字が現れた時刻で、`now` ではない）。`talk` は文字の窓 `talk` が在る
-/// ときだけ判定され、文字の数えはここでは進めない（進めるのは刻みの最後の [`settle_talk`]）。着せ替えが要る
-/// animation は、控え `binds_on` に在る間だけ、有効になった時刻を起点に含めて判定する。
+/// 一番上の 3 語の animation `anims` の、`now` までの開始の時刻を `work.due` に (時刻, 排他のアニメーションでない,
+/// ID) の昇順で並べる（同じ時刻は排他のアニメーション、次に番号の順）。`talk` は文字の窓 `talk` が在るときだけ
+/// 判定され、着せ替えが要る animation は、控え `binds_on` に在る間だけ、有効になった時刻を起点に含めて判定する。
+pub(super) fn plan_top_triggers<'a>(
+    state: &Armed,
+    anims: impl Iterator<Item = &'a LoopAnimation>,
+    now: TimePoint,
+    talk: Option<&TalkWindow<'_>>,
+    (binds_on, hovered): (Option<&BindsOn>, Option<TimePoint>),
+    work: &mut TickWork,
+) {
+    let TickWork { due, starts, .. } = work;
+    due.clear();
+    for anim in anims {
+        state.next_starts_into(anim, now, talk, (binds_on, hovered), starts);
+        let tail = anim.options.exclusive.is_none();
+        due.extend(starts.iter().map(|&at| (at, tail, anim.id)));
+    }
+    due.sort_unstable();
+}
+
+/// [`plan_top_triggers`] が並べた開始 `due` を順に、その時刻までの働きのコマを当ててから判定し、始まるものを
+/// `playback` に入れる（開始の時刻は判定が返した時刻＝`runonce` は見え始め・`periodic` は周の境目・`talk` は
+/// 区切りの文字が現れた時刻で、`now` ではない）。文字の数えはここでは進めない（進めるのは刻みの最後の
+/// [`settle_talk`]）。
 ///
 /// 返すのは 3 つ: 始まった（animation, 開始の時刻）の列・当てた働きのコマの結果（[`CallOutcome`]）・
 /// 呼び出しで始まった animation の番号の列。
@@ -94,8 +114,7 @@ pub(super) fn arm_slot<'a>(
 /// 同じ順）。
 ///
 /// 同じ時刻 T の中の順: 今ある再生の T の働きのコマ → 引き金 A の開始 → A の T の働きのコマ → 引き金 B
-/// の開始 → …（引き金どうしは番号の順。最後の引き金の T の働きのコマは、呼び手が後で回す
-/// `run_top_calls` が当てる）。
+/// の開始 → …（最後の引き金の T の働きのコマは、呼び手が後で回す `run_top_calls` が当てる）。
 ///
 /// 時機の時刻に排他の門に当たる引き金は再生中として消費して始めず（止めていた間の時機をためない）、排他のアニメーションを始めたらその時刻に相手を止める。
 ///
@@ -112,10 +131,8 @@ pub(super) fn fire_top_triggers<'a>(
     pattern: &mut PatternState,
     warned_negative: &mut HashSet<(ActorKey, Slot, u32)>,
     key: &(ActorKey, Slot),
-    anims: impl Iterator<Item = &'a LoopAnimation>,
-    now: TimePoint,
-    talk: Option<&TalkWindow<'_>>,
-    (binds_on, hovered): (Option<&BindsOn>, Option<TimePoint>),
+    due: &[(TimePoint, bool, u32)],
+    binds_on: Option<&BindsOn>,
     (stopped, face, pick, wait): (
         &mut StoppedAlways,
         (&'a AnimationTable, &SlotGates<'_>, u32),
@@ -123,23 +140,12 @@ pub(super) fn fire_top_triggers<'a>(
         &mut LoopRng,
     ),
     history: &mut CellHistory,
-    work: &mut TickWork,
 ) -> (Vec<(&'a LoopAnimation, TimePoint)>, CallOutcome, Vec<u32>) {
-    // 開始の時刻の順（同じ時刻は排他のアニメーション、次に番号の順）に、その時刻までの働きのコマを当ててから決める（呼び出しが
-    // 止めた・始めた再生を見て決める・時刻の順を崩さない）。
-    let TickWork { due, starts, .. } = work;
     let (table, gates, surface_id) = face;
     let all = table.animations(surface_id);
-    due.clear();
-    for anim in anims {
-        state.next_starts_into(anim, now, talk, (binds_on, hovered), starts);
-        let tail = anim.options.exclusive.is_none();
-        due.extend(starts.iter().map(|&at| (at, tail, anim.id)));
-    }
-    due.sort_unstable();
     let mut fired = Vec::new();
     let (mut outcome, mut called) = (CallOutcome::default(), Vec::new());
-    for &(started_at, _, id) in due.iter() {
+    for &(started_at, _, id) in due {
         let Some(anim) = all.iter().find(|a| a.id == id) else {
             continue;
         };

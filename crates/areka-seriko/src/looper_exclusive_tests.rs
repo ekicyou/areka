@@ -732,3 +732,145 @@ fn talk_is_held_while_the_exclusive_plays_and_resumes_from_the_next_glyphs() {
     let after = begun(&logs, 0);
     assert_eq!(after, ["2.6000000", "2.7500000", "2.9000000"], "{logs:#?}");
 }
+
+/// 空の面 `ids` の定義（overlay の絵の番号）。
+fn faces(ids: &[u32]) -> String {
+    ids.iter()
+        .map(|id| format!("surface{id}\n{{\n}}\n"))
+        .collect()
+}
+
+/// 面 0 の animation の行 `lines` と、それが描く面 `ids` の表。
+fn surface(lines: &str, ids: &[u32]) -> String {
+    format!("surface0\n{{\n{lines}}}\n{}", faces(ids))
+}
+
+#[test]
+fn a_lottery_target_drawn_in_the_same_tick_leaves_no_start_record() {
+    let text = surface(
+        "animation1.interval,random,2\n\
+         animation1.pattern0,overlay,101,0,0,0\n\
+         animation1.pattern1,overlay,102,100,0,0\n\
+         animation5.interval,random,2\n\
+         animation5.option,exclusive,(1)\n\
+         animation5.pattern0,overlay,501,0,0,0\n\
+         animation5.pattern1,overlay,502,1000,0,0\n",
+        &[101, 102, 501, 502],
+    );
+    let (mut st, probe) = stage(&text, &[0, 0]);
+    let logs = capture_logs(|| {
+        st.tick(1000);
+    });
+    assert_eq!(started(&st.rt, Slot::Shell, 5), Some(at_ms(1000)));
+    assert_eq!(started(&st.rt, Slot::Shell, 1), None);
+    assert_eq!(draws(&probe), 1, "相手は乱数を引かない");
+    assert_eq!(begun(&logs, 1), Vec::<String>::new(), "{logs:#?}");
+}
+
+/// 2: 頭のコマで 7 を呼ぶ `periodic,1`（1000 ms ちょうどに時機）、5: 2 が相手の抽選の排他、7: 呼ばれるだけ。
+const PERIODIC_AND_LOTTERY: &str = "animation2.interval,periodic,1\n\
+     animation2.pattern0,start,7\n\
+     animation2.pattern1,overlay,201,100,0,0\n\
+     animation5.interval,random,2\n\
+     animation5.option,exclusive,(2)\n\
+     animation5.pattern0,overlay,501,0,0,0\n\
+     animation5.pattern1,overlay,502,1000,0,0\n\
+     animation7.interval,never\n\
+     animation7.pattern0,overlay,701,0,0,0\n\
+     animation7.pattern1,overlay,702,1000,0,0\n";
+
+#[test]
+fn a_lottery_exclusive_beats_a_trigger_due_at_the_tick_time() {
+    let text = surface(PERIODIC_AND_LOTTERY, &[201, 501, 502, 701, 702]);
+    let (mut st, _probe) = stage(&text, &[0]);
+    let logs = capture_logs(|| {
+        st.tick(1000);
+    });
+    assert_eq!(started(&st.rt, Slot::Shell, 5), Some(at_ms(1000)));
+    for id in [2, 7] {
+        assert_eq!(started(&st.rt, Slot::Shell, id), None, "{id}");
+        assert_eq!(begun(&logs, id), Vec::<String>::new(), "{id}: {logs:#?}");
+    }
+}
+
+#[test]
+fn mutually_exclusive_starts_at_one_time_keep_only_the_smaller_id() {
+    let text = surface(
+        "animation1.interval,random,2\n\
+         animation1.option,exclusive,(5)\n\
+         animation1.pattern0,overlay,101,0,0,0\n\
+         animation1.pattern1,overlay,102,500,0,0\n\
+         animation5.interval,periodic,1\n\
+         animation5.option,exclusive,(1)\n\
+         animation5.pattern0,overlay,501,0,0,0\n\
+         animation5.pattern1,overlay,502,500,0,0\n",
+        &[101, 102, 501, 502],
+    );
+    let (mut st, _probe) = stage(&text, &[0]);
+    let logs = capture_logs(|| {
+        st.tick(1000);
+    });
+    assert_eq!(started(&st.rt, Slot::Shell, 1), Some(at_ms(1000)));
+    assert_eq!(started(&st.rt, Slot::Shell, 5), None);
+    assert_eq!(begun(&logs, 5), Vec::<String>::new(), "{logs:#?}");
+}
+
+#[test]
+fn entering_a_surface_starts_the_always_exclusive_before_its_runonce_target() {
+    let text = surface(
+        "animation3.interval,runonce\n\
+         animation3.pattern0,start,7\n\
+         animation3.pattern1,overlay,301,100,0,0\n\
+         animation6.interval,always\n\
+         animation6.option,exclusive,(3)\n\
+         animation6.pattern0,overlay,601,0,0,0\n\
+         animation6.pattern1,overlay,602,100,0,0\n\
+         animation7.interval,never\n\
+         animation7.pattern0,overlay,701,0,0,0\n\
+         animation7.pattern1,overlay,702,1000,0,0\n",
+        &[301, 601, 602, 701, 702],
+    );
+    let mut st = Stage::shell(&text);
+    let logs = capture_logs(|| {
+        st.show(0, 0);
+    });
+    assert_eq!(started(&st.rt, Slot::Shell, 6), Some(at_ms(0)));
+    for id in [3, 7] {
+        assert_eq!(started(&st.rt, Slot::Shell, id), None, "{id}");
+        assert_eq!(begun(&logs, id), Vec::<String>::new(), "{id}: {logs:#?}");
+    }
+}
+
+#[test]
+fn a_refresh_that_starts_an_exclusive_clears_its_target_before_drawing() {
+    let (mut st, _probe) = stage(HOVER, &[]);
+    assert_eq!(started(&st.rt, Slot::Shell, 3), Some(at_ms(0)));
+    hover(&mut st, Some("閉じる"), 500);
+    assert_eq!(started(&st.rt, Slot::Shell, 6), Some(at_ms(500)));
+    assert_eq!(started(&st.rt, Slot::Shell, 3), None);
+    assert_eq!(top_cell(&st, 3), Cell::Blank);
+}
+
+#[test]
+fn an_always_target_starts_in_the_tick_a_head_frame_stops_its_exclusive() {
+    let text = surface(
+        "animation1.interval,always\n\
+         animation1.option,exclusive,(3)\n\
+         animation1.pattern0,overlay,101,0,0,0\n\
+         animation1.pattern1,overlay,102,100,0,0\n\
+         animation2.interval,random,2\n\
+         animation2.pattern0,stop,1\n\
+         animation2.pattern1,overlay,201,100,0,0\n\
+         animation3.interval,always\n\
+         animation3.pattern0,overlay,301,0,0,0\n\
+         animation3.pattern1,overlay,302,100,0,0\n",
+        &[101, 102, 201, 301, 302],
+    );
+    let (mut st, _probe) = stage(&text, &[0]);
+    assert_eq!(started(&st.rt, Slot::Shell, 1), Some(at_ms(0)));
+    assert_eq!(started(&st.rt, Slot::Shell, 3), None);
+    st.tick(1000);
+    assert_eq!(started(&st.rt, Slot::Shell, 2), Some(at_ms(1000)));
+    assert_eq!(started(&st.rt, Slot::Shell, 1), None);
+    assert_eq!(started(&st.rt, Slot::Shell, 3), Some(at_ms(1000)));
+}

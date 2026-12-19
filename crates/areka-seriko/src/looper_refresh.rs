@@ -8,8 +8,8 @@ use super::bind_clock::renew_dressed;
 use super::hover_renew::renew_hovered;
 use super::top_calls::{push_top, put_visible, run_top_calls, start_top_always, top_clock};
 use super::{
-    LoopRuntime, SerikoLoopConfig, advance_top_anchors, advance_top_plays, arm_slot,
-    fire_top_triggers, glyph_wall, note_binds, part_gates, revealed_at, slot_binds, talk_bounds,
+    LoopRuntime, SerikoLoopConfig, advance_top_anchors, advance_top_plays, arm_slot, glyph_wall,
+    note_binds, part_gates, revealed_at, settle, slot_binds, start_top_at, talk_bounds,
     talk_window, top_gates, top_kinds,
 };
 use crate::origin::CellClock;
@@ -114,7 +114,6 @@ impl LoopRuntime {
             at,
         );
         let mut pattern = states.current_pattern(scope, slot).clone();
-        let mut shift = Default::default();
         let (_, has_trigger) = top_kinds(table, sid);
         let talks = table.has_talk();
         // 引き金: 構える条件を満たす面でだけ構える（面に入った）。文字はこの出来事の時刻までに現れた数の
@@ -129,69 +128,73 @@ impl LoopRuntime {
         advance_top_anchors(playback, &key, table.animations(sid), now);
         // 頭のコマを置く `always` 以外の再生（鳴らした引き金と呼び出しで始まったもの）。
         let mut heads = Vec::new();
-        // 3 語を刻みと同じく出来事の時刻まで判定し、頭のコマをこの評価の絵に載せる（待ちの在る頭は
-        // 次の刻みが置く）。
-        if let Some(state) = state.filter(|_| has_trigger) {
-            let all = table.animations(sid);
-            let gates = top_gates(states, scope, slot);
-            let anims = all.iter().filter(|a| a.has_word() && a.may_start(&gates));
-            let (fired, early, called) = fire_top_triggers(
-                state,
-                playback,
-                &mut pattern,
-                warned_negative,
-                &key,
-                anims,
-                at,
-                window.as_ref(),
-                (binds_on.get(scope), states.hover_since(scope)),
-                (stopped_always, (table, &gates, sid), pick_rng, wait_rng),
-                history,
-                work,
-            );
-            heads.extend(fired.iter().map(|(anim, _)| anim.id).chain(called));
-            shift = early;
-        }
-        // 働きのコマを合図の時刻まで当ててから `always` を始め、その頭の働きのコマを当てる（頭のコマを
-        // 置く前・合図の時刻に始まる再生に、それより前の呼び出しを当てない）。
-        let (top, called) = run_top_calls(
+        // 3 語と排他のアニメーションを刻みと同じ順で出来事の時刻まで決め、働きのコマを合図の時刻まで当てる
+        // （頭のコマはこの評価の絵に載せる・待ちの在る頭は次の刻みが置く）。
+        let (fired, early, called) = start_top_at(
+            state.filter(|_| has_trigger),
             playback,
             &mut pattern,
-            stopped_always,
+            warned_negative,
             &key,
-            (table, &top_gates(states, scope, slot), sid),
             at,
-            (pick_rng, wait_rng),
-            history,
-        );
-        shift = shift.then(top);
-        heads.extend(called);
-        if open {
-            start_top_always(
-                playback,
+            window.as_ref(),
+            (binds_on.get(scope), states.hover_since(scope)),
+            (
                 stopped_always,
-                table,
-                (&top_gates(states, scope, slot), states.hover_since(scope)),
-                scope,
-                slot,
-                sid,
-                at,
-                wait_rng,
-                history,
-            );
-            // 置くのは `now` の絵なので、働きのコマも `now` まで当てる（遅れて処理した合図）。
-            let (top, called) = run_top_calls(
-                playback,
-                &mut pattern,
-                stopped_always,
-                &key,
                 (table, &top_gates(states, scope, slot), sid),
-                now,
-                (pick_rng, wait_rng),
-                history,
-            );
-            shift = shift.then(top);
-            heads.extend(called);
+                pick_rng,
+                wait_rng,
+            ),
+            (open, None),
+            history,
+            work,
+        );
+        heads.extend(fired.iter().map(|(anim, _)| anim.id).chain(called));
+        let mut shift = early;
+        // 残りの `always` を始め、置く `now` の絵まで働きのコマを当てる（遅れて処理した合図）。頭のコマが
+        // 排他のアニメーションを止めて門が開いた `always` は、止めた時刻に始めてその頭も当てる。
+        if open {
+            for round in 0..=table.animations(sid).len() {
+                let begun = start_top_always(
+                    playback,
+                    stopped_always,
+                    table,
+                    (&top_gates(states, scope, slot), states.hover_since(scope)),
+                    scope,
+                    slot,
+                    sid,
+                    if round == 0 { at } else { now },
+                    wait_rng,
+                    history,
+                );
+                if round > 0 && !begun {
+                    break;
+                }
+                if let Some(plays) = playback.get_mut(&key) {
+                    let gates = top_gates(states, scope, slot);
+                    settle(
+                        plays,
+                        &mut pattern,
+                        history,
+                        &key,
+                        (table, &gates),
+                        sid,
+                        now,
+                    );
+                }
+                let (top, called) = run_top_calls(
+                    playback,
+                    &mut pattern,
+                    stopped_always,
+                    &key,
+                    (table, &top_gates(states, scope, slot), sid),
+                    now,
+                    (pick_rng, wait_rng),
+                    history,
+                );
+                shift = shift.then(top);
+                heads.extend(called);
+            }
         }
         // 着せ替えが無効の間に呼ばれた再生は頭のコマを置かず、下の進行で止める。
         heads.retain(|&id| {
@@ -225,6 +228,18 @@ impl LoopRuntime {
                     );
                 }
             }
+        }
+        if let Some(plays) = playback.get_mut(&key) {
+            let gates = top_gates(states, scope, slot);
+            settle(
+                plays,
+                &mut pattern,
+                history,
+                &key,
+                (table, &gates),
+                sid,
+                now,
+            );
         }
         // 前から再生中の欄も、部品と同じく `now` のコマにする（次の刻みを待たない）。
         advance_top_plays(

@@ -712,7 +712,7 @@ struct TickWork {
     starts: Vec<TimePoint>,
 }
 ```
-- `fire_top_triggers` の引数の形は変えない（`all: &[LoopAnimation]` から門を求める）。
+- 引き金は `plan_top_triggers`（`work.due` を埋める）と `fire_top_triggers`（`due` の切れ端を回す）に分け、(1)→(2)→(3) の段ごとに回す。段の組み立ては `looper_start.rs` の `start_top_at`。`start_top_always` は新しい `always` を始めたかを返し、「`always` の開始 → `settle` → `run_top_calls`」を新しい `always` が出なくなるまで（面の animation の数を上限に）回す。
 
 #### ExclusiveEnd
 

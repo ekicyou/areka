@@ -3,16 +3,16 @@
 //! [`LoopRuntime`] はアクター本体が単独所有し（スレッド内・ロック不要）、per-(scope, slot) の
 //! 再生状態（`SlotPlayback`）と 1 個の [`LotteryBoundary`] を保持する。1 tick ごとに
 //! [`LoopRuntime::tick_into`] が (1) 単調性ガードと、抽選の前に引き金と働きのコマを今の時刻まで当てる輪 →
-//! (2) 境界跨ぎ時のみ抽選 → (3) 全再生中アニメの進行（[`frame_at`]）→ (4) `commit_pattern` への差分反映、
+//! (2) 境界跨ぎ時のみ抽選 → (3) 全再生中アニメの進行（[`frame_at`](crate::timeline::frame_at)）→ (4) `commit_pattern` への差分反映、
 //! を統括し、発行すべき [`DisplayCommand`] を呼び手の出口へ直に出す（発行自体は actor の `emit_display` 単一点が行う）。
 //!
 //! # 状態機械（per (scope, slot, animation)）
 //!
 //! `Idle`/`IdleResidual`（＝playback エントリなし）は抽選対象。境界抽選で fire すると
-//! `Playing`（playback エントリあり）へ入り、[`frame_at`] の進行で `Active`/`FinishedResidual`/
+//! `Playing`（playback エントリあり）へ入り、[`frame_at`](crate::timeline::frame_at) の進行で `Active`/`FinishedResidual`/
 //! `Stopped` を辿る。`Stopped`（`-1` 等の負 surface）はコマ除去＋playback 除去でベース復帰、
 //! `FinishedResidual`（`-1` なし末尾）は最終コマを残したまま playback のみ除去＝`IdleResidual` で
-//! 再抽選対象へ戻る。**再発火の瞬間、残留コマは即時クリアされ**、以降の表示は [`frame_at`] の結果
+//! 再抽選対象へ戻る。**再発火の瞬間、残留コマは即時クリアされ**、以降の表示は [`frame_at`](crate::timeline::frame_at) の結果
 //! のみで決まる（表示を直前 PatternState に依存させない・`Pending` 中はエントリなし＝
 //! ベース露出）。surface 切替／Hide は当該 slot の playback を全除去する（PatternState クリアは
 //! ScopeStates 側 apply の責務）。**着せ替えが要る animation（組み合わせと `BindRandom`）の再生中 ID が
@@ -21,9 +21,9 @@
 //!
 //! # 抽選の固定消費順
 //!
-//! scope 昇順（`ActorKey` 辞書順）→ Shell → Balloon → animation id 昇順。注入乱数列の消費順が
-//! 一意に定まり、決定論テストが期待値を焼き込める。**bind ゲート不通過（着せ替えが要るのに
-//! その bindgroup が OFF）のアニメには [`should_fire`] を呼ばない＝乱数を消費しない**。
+//! scope 昇順（`ActorKey` 辞書順）→ Shell → Balloon → animation id 昇順（排他のアニメーションは全部の面の分を
+//! 同じ順で先に引く）。注入乱数列の消費順が一意に定まり、決定論テストが期待値を焼き込める。**bind ゲート不通過（着せ替えが要るのに
+//! その bindgroup が OFF）のアニメには [`should_fire`](crate::timeline::should_fire) を呼ばない＝乱数を消費しない**。
 //!
 //! bind の書込 API（`apply_bind` 等）は一切呼ばない（read-only 参照のみ）。
 
@@ -44,9 +44,7 @@ use crate::resolve::SurfaceResolver;
 use crate::state::{PatternApplyOutcome, ScopeStates, Slot, StageView};
 use crate::table::{AnimationTable, LoopFrame, LoopTrigger, SlotGates};
 use crate::talk::{TalkFeed, TextRouting};
-use crate::timeline::{
-    FrameStatus, LoopRng, LotteryBoundary, elapsed_since, frame_at, seeded_rng, should_fire,
-};
+use crate::timeline::{LoopRng, LotteryBoundary, seeded_rng};
 use crate::trigger::{Armed, BindsOn, TalkWindow};
 
 // 兄弟のテストが `super::*` で引く名前。
@@ -57,8 +55,7 @@ use crate::{origin::CellClock, stop_log::StopCause};
 #[path = "looper_trigger.rs"]
 mod top_trigger;
 use top_trigger::{
-    arm_slot, fire_top_triggers, glyph_wall, observe_talk_cue, rebase_talk_boxes, revealed_at,
-    seed_feeds, settle_talk,
+    arm_slot, glyph_wall, observe_talk_cue, rebase_talk_boxes, revealed_at, seed_feeds, settle_talk,
 };
 
 // 一番上の面の働きのコマの配線と、描くコマの置き方。
@@ -93,7 +90,12 @@ mod hover_renew;
 
 #[path = "looper_exclusive.rs"]
 mod exclusive;
-use exclusive::{holder_at, settle};
+use exclusive::settle;
+
+// 同じ時刻の開始の順（排他のアニメーションを先に決める）と抽選 1 本。
+#[path = "looper_start.rs"]
+mod start;
+use start::{draw_top, start_top_at};
 
 /// SERIKO ループ構成（シェル表 1 面＋scope 別バルーン表＋乱数注入シーム）。boot 時に組み立てて
 /// `LoopRuntime` へ値渡しする。
@@ -438,11 +440,11 @@ impl LoopRuntime {
     /// 同じに行う）。
     ///
     /// 手順: (1) 単調性ガード（`now < 前回` → `debug!`＋無視）。その後、進行の対象の面ごとに引き金の判定と
-    /// 働きのコマを今の時刻まで当ててから（抽選が呼び出しの始めた・止めた再生を見て引き、今の時刻に始まる
-    /// 再生にそれより前の呼び出しを当てない）、(2) 境界跨ぎ時のみ抽選（表示中×非再生中×
-    /// bind ゲート通過のアニメへ固定消費順で [`should_fire`]・fire で playback 登録＋`info!`）。(3) 全再生中
+    /// 働きのコマを今の時刻まで当て、今の時刻の排他のアニメーション（抽選・`always`・引き金）を先に決めてから
+    /// （抽選が呼び出しの始めた・止めた再生を見て引き、今の時刻に始まる再生にそれより前の呼び出しを当てない）、(2) 境界跨ぎ時のみ抽選（表示中×非再生中×
+    /// bind ゲート通過のアニメへ固定消費順で [`should_fire`](crate::timeline::should_fire)・fire で playback 登録＋`info!`）。(3) 全再生中
     /// アニメへ（`always` を始め、抽選と `always` が今の時刻に始めた再生の働きのコマを当ててから）、まず**進行相の bind 判定**（bind 種かつ現在の bind 集合に非所属なら停止相当＝コマ除去＋
-    /// playback 除去）を行い、残ったものへ [`frame_at`] を評価して slot ごとの新
+    /// playback 除去）を行い、残ったものへ [`frame_at`](crate::timeline::frame_at) を評価して slot ごとの新
     /// [`PatternState`] を組む（`Pending`→エントリ除去＝再発火残留の即時クリア・`Active`/`FinishedResidual`
     /// →コマ搬送・`Stopped`→除去＋playback 除去・`FinishedResidual`→コマ残留のまま playback 除去）。
     /// (4) slot ごとに `commit_pattern` し `Changed` を集約。
@@ -570,6 +572,8 @@ impl LoopRuntime {
                 Slot::Balloon => balloon_tables.get(scope).unwrap_or(&empty_balloon_table),
             };
             let (_, has_trigger) = top_kinds(table, *sid);
+            let exclusive =
+                (table.lottery_order(*sid).next()).is_some_and(|a| a.options.exclusive.is_some());
             // 文字を数える面（表に `talk` が在り、窓が開いている）の、今現れている文字の数。
             let talks = table.has_talk();
             let now_seen = (talks && *open).then(|| revealed_at(feeds, scope, now));
@@ -580,7 +584,7 @@ impl LoopRuntime {
             // 文字の窓の数え（面 1 つに刻み 1 回。一番上と部品が同じ窓を読むので、数えを進めるのは刻みの
             // 最後＝先に進めると後で読む側が区切りを見落とす）。
             let bounds = talk_bounds(state.as_deref(), now_seen);
-            if !has_trigger && !playback.get(&key).is_some_and(|pb| !pb.is_empty()) {
+            if !has_trigger && !exclusive && !playback.get(&key).is_some_and(|pb| !pb.is_empty()) {
                 staged.push((false, CallOutcome::default(), bounds));
                 continue;
             }
@@ -590,39 +594,28 @@ impl LoopRuntime {
             let history = histories.entry(key.clone()).or_default();
             let wall = |glyph| glyph_wall(feeds.get(scope), glyph, now);
             let window = talk_window(bounds, &wall);
-            // 一番上の 3 語は抽選を待たずに判定する（一番上に 3 語の在る面でだけ回す）。始まった再生は
-            // 下の進行がこの刻みのうちに、開始の時刻からの経過の分だけ進める。
-            let mut early = CallOutcome::default();
-            if let Some(state) = state.filter(|_| has_trigger) {
-                let all = table.animations(*sid);
-                let gates = top_gates(states, scope, *slot);
-                let anims = all.iter().filter(|a| a.has_word() && a.may_start(&gates));
-                (_, early, _) = fire_top_triggers(
-                    state,
-                    playback,
-                    draft,
-                    warned_negative,
-                    &key,
-                    anims,
-                    now,
-                    window.as_ref(),
-                    (binds_on.get(scope), states.hover_since(scope)),
-                    (stopped_always, (table, &gates, *sid), pick_rng, wait_rng),
-                    history,
-                    work,
-                );
-            }
-            let (calls, _) = run_top_calls(
+            // 一番上の 3 語は抽選を待たずに判定し、今の時刻の排他のアニメーションは抽選と `always` もここで先に
+            // 決める。始まった再生は下の進行がこの刻みのうちに、開始の時刻からの経過の分だけ進める。
+            let gates = top_gates(states, scope, *slot);
+            let lottery = match crossed && shown.iter().any(|(s, sl, _)| s == scope && sl == slot) {
+                true => Some((&mut *rng, states.current_binds(scope))),
+                false => None,
+            };
+            let (_, early, _) = start_top_at(
+                state.filter(|_| has_trigger),
                 playback,
                 draft,
-                stopped_always,
+                warned_negative,
                 &key,
-                (table, &top_gates(states, scope, *slot), *sid),
                 now,
-                (pick_rng, wait_rng),
+                window.as_ref(),
+                (binds_on.get(scope), states.hover_since(scope)),
+                (stopped_always, (table, &gates, *sid), pick_rng, wait_rng),
+                (*open, lottery),
                 history,
+                work,
             );
-            staged.push((true, early.then(calls), bounds));
+            staged.push((true, early, bounds));
         }
 
         if crossed {
@@ -633,83 +626,29 @@ impl LoopRuntime {
                     // scope キー表引き。不在 scope は空表＝抽選対象ゼロ・乱数非消費。
                     Slot::Balloon => balloon_tables.get(scope).unwrap_or(&empty_balloon_table),
                 };
-                for anim in table.lottery_order(*sid) {
-                    // (a) bind ゲート: 着せ替えが要るもの（組み合わせと BindRandom）は、その bindgroup が ON の
-                    //     ときのみ判定。OFF なら should_fire を呼ばず乱数を消費しない（CRITICAL）。
-                    let gates = top_gates(states, scope, *slot);
-                    if !anim.may_start(&gates) {
-                        continue;
-                    }
-                    let key = (scope.clone(), *slot);
-                    let k = match anim.trigger {
-                        LoopTrigger::Random { k } => k,
-                        LoopTrigger::BindRandom { k } => {
-                            if !states.current_binds(scope).contains(anim.id) {
-                                continue;
-                            }
-                            k
-                        }
-                        // `always` は抽選しない（乱数を引く前に飛ばす。再生は進行の側）。
-                        LoopTrigger::Always { .. } => continue,
-                        // `runonce`・`periodic`・`talk` も抽選しない（乱数を引く前に飛ばす。始めるかは進行の
-                        // 頭の判定が決める）。
-                        LoopTrigger::Runonce
-                        | LoopTrigger::Periodic { .. }
-                        | LoopTrigger::Talk { .. } => continue,
-                        // 呼ばれるだけの animation も抽選しない（乱数を引く前に飛ばす）。
-                        LoopTrigger::CallOnly => continue,
-                    };
-                    // (b) 非再生中のみ対象（再生中は再抽選しない・乱数も消費しない）。
-                    //     この刻みで `-1` か末尾に着いた再生は再生中と見なさない（働きのコマは上で今の
-                    //     時刻まで当て済み・部品と同じ見方）。排他の門に当たる間も引かない。
-                    let is_playing = playback.get(&key).is_some_and(|pb| {
-                        holder_at(pb, (table, &gates), *sid, anim, now).is_some()
-                            || pb.get(&anim.id).is_some_and(|p| {
-                                matches!(
-                                    frame_at(
-                                        &anim.frames,
-                                        &p.pace,
-                                        elapsed_since(now, p.started_at)
-                                    ),
-                                    FrameStatus::Pending | FrameStatus::Active(_)
-                                )
-                            })
-                    });
-                    if is_playing {
-                        continue;
-                    }
-                    // (c) 1/N 抽選（ここで初めて乱数を消費）。
-                    if should_fire(k, rng) {
-                        // 前の再生か末尾で保っているコマを置き換える（見る絵はこの刻みの作りかけ）。
-                        let pattern = stage
-                            .iter()
-                            .position(|(s, sl, ..)| s == scope && sl == slot)
-                            .filter(|&i| staged[i].0)
-                            .map_or_else(|| states.current_pattern(scope, *slot), |i| &drafts[i]);
-                        let prev = playback.get(&key).and_then(|pb| pb.get(&anim.id));
-                        let prior = top_clock(table.animations(*sid), anim.id, prev, pattern);
-                        push_top(
-                            histories.entry(key.clone()).or_default(),
-                            anim.id,
-                            prior,
-                            now,
-                        );
-                        playback.entry(key).or_default().insert(
-                            anim.id,
-                            Playback {
-                                started_at: now,
-                                acts_through: None,
-                                pace: Pace::start(anim, now, wait_rng),
-                            },
-                        );
-                        tracing::info!(
-                            scope = scope.as_str(),
-                            slot = ?slot,
-                            animation_id = anim.id,
-                            k,
-                            "seriko: loop 抽選発火（再生開始・先頭コマから）"
-                        );
-                    }
+                let key = (scope.clone(), *slot);
+                let gates = top_gates(states, scope, *slot);
+                // 前の再生か末尾で保っているコマを置き換える（見る絵はこの刻みの作りかけ）。
+                let pattern = stage
+                    .iter()
+                    .position(|(s, sl, ..)| s == scope && sl == slot)
+                    .filter(|&i| staged[i].0)
+                    .map_or_else(|| states.current_pattern(scope, *slot), |i| &drafts[i]);
+                let history = histories.entry(key.clone()).or_default();
+                // 排他のアニメーションは上の輪が先に引いた。
+                let anims = table.lottery_order(*sid);
+                for anim in anims.skip_while(|a| a.options.exclusive.is_some()) {
+                    draw_top(
+                        anim,
+                        playback,
+                        &key,
+                        (table, &gates, *sid),
+                        states.current_binds(scope),
+                        pattern,
+                        history,
+                        now,
+                        (&mut *rng, &mut *wait_rng),
+                    );
                 }
             }
         }
@@ -746,48 +685,54 @@ impl LoopRuntime {
             {
                 continue;
             }
-            // 一番上の `always` は抽選を待たず、再生が無ければこの刻みの時刻で始まる。
-            // 窓が閉じている間は作らない。
-            let history = histories.entry(key.clone()).or_default();
-            if has_always && *open {
-                start_top_always(
-                    playback,
-                    stopped_always,
-                    table,
-                    (&top_gates(states, scope, *slot), states.hover_since(scope)),
-                    scope,
-                    *slot,
-                    *sid,
-                    now,
-                    wait_rng,
-                    history,
-                );
-            }
             // 再発火したアニメは playback を持つので下の進行で frame_at のみに従い更新される＝残留の即時クリア。
             if !built {
                 draft.copy_from(states.current_pattern(scope, *slot));
-            }
-            if let Some(plays) = playback.get_mut(&key) {
-                let gates = top_gates(states, scope, *slot);
-                settle(plays, draft, history, &key, (table, &gates), *sid, now);
             }
             // 部品の `talk` が借りるこの面の文字の窓（上の輪と同じ数え）。
             let wall = |glyph| glyph_wall(feeds.get(scope), glyph, now);
             let window = talk_window(bounds, &wall);
 
-            // 抽選と `always` がこの刻みの時刻に始めた再生の頭の働きのコマを当てる（コマを置く前＝
-            // 呼ばれて始まった相手の今のコマもこの刻みに載る）。
-            let (calls, _) = run_top_calls(
-                playback,
-                draft,
-                stopped_always,
-                &key,
-                (table, &top_gates(states, scope, *slot), *sid),
-                now,
-                (pick_rng, wait_rng),
-                history,
-            );
-            let mut shift = early.then(calls);
+            // 一番上の `always` は抽選を待たず、再生が無ければこの刻みの時刻で始まる（窓が閉じている間は
+            // 作らない）。続けて、抽選と `always` がこの刻みの時刻に始めた再生の頭の働きのコマを当てる（コマを
+            // 置く前＝呼ばれて始まった相手の今のコマもこの刻みに載る）。頭のコマが排他のアニメーションを止めて
+            // 門が開いた `always` は、同じ時刻に始めてその頭も当てる（始め直しが巡っても回数で止まる）。
+            let history = histories.entry(key.clone()).or_default();
+            let always = has_always && *open;
+            let mut shift = early;
+            for round in 0..=table.animations(*sid).len() {
+                let begun = always
+                    && start_top_always(
+                        playback,
+                        stopped_always,
+                        table,
+                        (&top_gates(states, scope, *slot), states.hover_since(scope)),
+                        scope,
+                        *slot,
+                        *sid,
+                        now,
+                        wait_rng,
+                        history,
+                    );
+                if round > 0 && !begun {
+                    break;
+                }
+                if let Some(plays) = playback.get_mut(&key) {
+                    let gates = top_gates(states, scope, *slot);
+                    settle(plays, draft, history, &key, (table, &gates), *sid, now);
+                }
+                let (calls, _) = run_top_calls(
+                    playback,
+                    draft,
+                    stopped_always,
+                    &key,
+                    (table, &top_gates(states, scope, *slot), *sid),
+                    now,
+                    (pick_rng, wait_rng),
+                    history,
+                );
+                shift = shift.then(calls);
+            }
 
             advance_top_plays(
                 draft,

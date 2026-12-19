@@ -320,11 +320,8 @@ pub(super) fn put_top_always(
     }
 }
 
-/// 一番上 `surface_id` の `always` に再生が無ければ `at` で作る（抽選の乱数は引かない・範囲を持てば
-/// 待ちの乱数 `wait` を 1 回引く）。
-/// 呼び出しで止めた印のあるものと、門 `gates` と排他の門が始めさせないものは作らない（排他のアニメーションを
-/// 先に作る）。排他が終わって門が開いたものは、その終わりの時刻（乗っている間ループは乗った時刻 `hovered`
-/// より前にしない）で作る。作った時計は `history` に足す。
+/// 一番上 `surface_id` の `always` に再生が無ければ `at` で作る（排他のアニメーションを先に作る・[`start_always`]）。
+/// 1 つでも作ったら真。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn start_top_always(
     playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
@@ -337,40 +334,74 @@ pub(super) fn start_top_always(
     at: TimePoint,
     wait: &mut LoopRng,
     history: &mut CellHistory,
-) {
+) -> bool {
     let anims = table.animations(surface_id);
     let exclusive_first = anims.iter().filter(|a| a.options.exclusive.is_some());
+    let key = (scope.clone(), slot);
+    let mut any = false;
     for anim in exclusive_first.chain(anims.iter().filter(|a| a.options.exclusive.is_none())) {
-        if !matches!(anim.trigger, LoopTrigger::Always { .. })
-            || !anim.may_start(gates)
-            || stopped.contains(&(scope.clone(), slot, anim.id))
-        {
-            continue;
-        }
-        let slot_playback = playback.entry((scope.clone(), slot)).or_default();
-        if slot_playback.contains_key(&anim.id)
-            || holder_at(slot_playback, (table, gates), surface_id, anim, at).is_some()
-        {
-            continue;
-        }
-        let from = reopened_at(slot_playback, (table, gates), history, surface_id, anim, at);
-        let from = hovered
-            .filter(|_| anim.hover.is_some())
-            .map_or(from, |h| from.max(h));
-        push_top(history, anim.id, None, from);
-        slot_playback.insert(
-            anim.id,
-            Playback {
-                started_at: from,
-                acts_through: None,
-                pace: Pace::start(anim, from, wait),
-            },
-        );
-        tracing::debug!(
-            scope = scope.as_str(),
-            slot = ?slot,
-            animation_id = anim.id,
-            "seriko: loop 一番上の always の再生が生まれた"
+        any |= start_always(
+            playback,
+            stopped,
+            (table, gates, surface_id),
+            hovered,
+            &key,
+            anim,
+            at,
+            wait,
+            history,
         );
     }
+    any
+}
+
+/// 一番上の `always` の `anim` に再生が無ければ `at` で作る（抽選の乱数は引かない・範囲を持てば待ちの乱数
+/// `wait` を 1 回引く）。作ったら真。
+/// 呼び出しで止めた印のあるものと、門 `gates` と排他の門が始めさせないものは作らない。排他が終わって門が
+/// 開いたものは、その終わりの時刻（乗っている間ループは乗った時刻 `hovered` より前にしない）で作る。作った
+/// 時計は `history` に足す。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn start_always(
+    playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
+    stopped: &StoppedAlways,
+    (table, gates, surface_id): (&AnimationTable, &SlotGates<'_>, u32),
+    hovered: Option<TimePoint>,
+    key: &(ActorKey, Slot),
+    anim: &LoopAnimation,
+    at: TimePoint,
+    wait: &mut LoopRng,
+    history: &mut CellHistory,
+) -> bool {
+    if !matches!(anim.trigger, LoopTrigger::Always { .. })
+        || !anim.may_start(gates)
+        || stopped.contains(&(key.0.clone(), key.1, anim.id))
+    {
+        return false;
+    }
+    let slot_playback = playback.entry(key.clone()).or_default();
+    if slot_playback.contains_key(&anim.id)
+        || holder_at(slot_playback, (table, gates), surface_id, anim, at).is_some()
+    {
+        return false;
+    }
+    let from = reopened_at(slot_playback, (table, gates), history, surface_id, anim, at);
+    let from = hovered
+        .filter(|_| anim.hover.is_some())
+        .map_or(from, |h| from.max(h));
+    push_top(history, anim.id, None, from);
+    slot_playback.insert(
+        anim.id,
+        Playback {
+            started_at: from,
+            acts_through: None,
+            pace: Pace::start(anim, from, wait),
+        },
+    );
+    tracing::debug!(
+        scope = key.0.as_str(),
+        slot = ?key.1,
+        animation_id = anim.id,
+        "seriko: loop 一番上の always の再生が生まれた"
+    );
+    true
 }
