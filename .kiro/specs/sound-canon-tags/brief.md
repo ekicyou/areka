@@ -119,3 +119,4 @@
 - **オプション**: `--balance`・`--rate`・`--seektime`・一時停止・再開は `fururu` の口で受ける。`--eq` は `fururu-spatial-effects` が器を作る。`--spectrum` と `OnSoundSpectrum` は範囲の外（ロードマップの覚え書き「音」）。
 - **待ち**: `\_V`・`\![sound,wait]` の待ちは、`fururu` が出す声の終わりの時刻（dola の時刻）で解く。dola の `CuePlayer` には「外の完了を待つ」バリアが無いので、作り方は設計の段で決める。`talk-linked-voice` も同じ継ぎ目を使う。
 - **規模**: 土台が抜けるので小さくなる。要件の段で測り直す。
+- **areka との接続**: `fururu` は公開クレートを目指し、areka を知らない（`areka-actor` にも依存しない）。areka の側の接続（合図の受け手・actor で包むか・bevy の World への届け方・相対パス）は、この spec が持つ。

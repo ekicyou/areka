@@ -42,8 +42,10 @@
 
 - **束縛**: thindx-xaudio2 のような包みのクレートは使わず、自前の束縛で Windows API を直接呼ぶ（開発者の「`windows` クレートのバインディングを直接使う」は、移行で `windows` クレートを外した今の形に読み替えた）。XAudio2 本体は `tool-bindings` の `fururu.txt` で作る。
 - **デコード**: symphonia を主に使い（wav・Ogg Vorbis・FLAC・MP3）、WMA だけ Media Foundation の `IMFSourceReader` で読む。`deny.toml` には MPL-2.0 を symphonia の一族に限って許す例外を足し、`THIRD-PARTY-NOTICES.md` にソースの在りかを書く。Media Foundation だけにすると Ogg Vorbis（ノベルの BGM で最も多い形式）が鳴らず、symphonia だけにすると正典の wma の約束が守れない。
-- **スレッド**: fururu の actor が XAudio2 を持ち、受け口は `areka-actor` の決まりに合わせる。XAudio2 のコールバックは印を立てるか送るだけにし、待たない。
-- **時刻**: フェード・ダッキング・ボイスの終わりの時刻は dola の時刻（`dola::now()` の `TimePoint`）で受け渡す。
+- **公開クレート**: dola・wintf と同じく crates.io での公開（`publish = true`）を目指す。使い手は当面開発者だけで、破壊的な変更は気にしない（dola と同じ方針）。fururu は areka を知らない。さくらスクリプト・合図の受け手（cue sink）・相対パス・ゴーストの席は持たず、areka の内部のクレート（`publish = false` のもの。`areka-actor` も含む）に依存しない。依存してよいのは公開クレート（`dola`・`windows-core` ほか）だけ。
+- **スレッド**: fururu が自分の音声のスレッドを持ち、XAudio2 はそのスレッドが持つ。受け口は `areka-actor` と同じ流儀（`std::sync::mpsc` の受け口を 1 つ・Close を含む `XxxMsg` の enum・返事の口・失敗は `tracing` に記録して受け続ける）を fururu の中に自前で持つ。XAudio2 のコールバックは印を立てるか送るだけにし、待たない。
+- **areka との接続**: areka の側の接続（合図の受け手・actor で包むか・World への届け方）は `sound-canon-tags` が持つ。
+- **時刻**: フェード・ダッキング・ボイスの終わりの時刻は、命令の時刻から数えて正確に受け渡す。dola の `TimePoint` に直に依存するか、時刻を受け取る形を fururu が自前に持つかは、設計の段で決める。
 
 ## Scope
 
@@ -59,7 +61,8 @@
   - 状態の読み出し
   - デバイスが無いときと失ったときの無音の続行と作り直し
   - RAII
-  - 動作確認のサンプル・README の由来とオマージュの表記
+  - 動作確認のサンプル（`examples/`・音は合成して作り、素材のライセンスを持ち込まない）・README の由来とオマージュの表記
+  - 公開できる形に整えること（`Cargo.toml` の `description`・`license`・`repository`・`publish = true`、`cargo publish --dry-run` が通ること、公開の API の doc コメント）
   - 決定論のテスト（XAudio2 を差し替えた偽物で、フェード・ダッキング・上限・解放の順を確かめる）
 - **Out**:
   - 定位（X3DAudio）・リバーブ・EQ・こもらせる声のフィルタ・口パク用の音量計（`fururu-spatial-effects`）
@@ -74,13 +77,15 @@
 - XAudio2 の包み（engine・voice・サブミックス・マスター・コールバック・RAII と壊す順）。
 - デコード（symphonia と Media Foundation・読み込みの形）。
 - 系統の働き（ループの区間・フェード・ダッキング・上限・重ね）。XAudio2 を差し替えられる形にして、決定論のテストをここに当てる。
-- actor の受け口と状態の読み出し。
+- 公開の API（音声のスレッドの受け口・通知・状態の読み出し）。束縛の型は公開の API に出さない。
 
 ## Out of Boundary
 
 - 正典のタグの解釈と、どのタグをどの系統に入れるか（`sound-canon-tags` の要件の段で決める）。
 - 相対パスの解き方（`areka_sakura::talk_path::resolve`）。
 - 台本の待ち（`\_V`・声の終わりで次へ）を dola のバリアにする仕組み（`sound-canon-tags`・`talk-linked-voice`）。
+- areka の側の接続（合図の受け手・actor・World への届け方）（`sound-canon-tags`）。
+- crates.io への実際の公開の操作（公開の時期は開発者が決める。公開できる形に整えるところまでがこの spec）。
 
 ## Upstream / Downstream
 
