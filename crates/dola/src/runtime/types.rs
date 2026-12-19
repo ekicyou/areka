@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use crate::DolaError;
 use crate::easing::EasingFunction;
+use crate::runtime::keyframe_types::{KeyframeRejection, KeyframeSample};
 use crate::time::{TimePoint, TimeSpan};
 use crate::value::DynamicValue;
 
@@ -24,6 +25,8 @@ pub enum EvaluatedValue {
     Integer(i64),
     /// オブジェクト型（即時切替、Rc 共有による O(1) 比較）
     Object(Rc<DynamicValue>),
+    /// キーフレームの再生の値と当て具合
+    Keyframe(KeyframeSample),
 }
 
 impl PartialEq for EvaluatedValue {
@@ -36,6 +39,7 @@ impl PartialEq for EvaluatedValue {
             (Self::Float(a), Self::Float(b)) => a == b,
             (Self::Integer(a), Self::Integer(b)) => a == b,
             (Self::Object(a), Self::Object(b)) => Rc::ptr_eq(a, b),
+            (Self::Keyframe(a), Self::Keyframe(b)) => a == b,
             _ => false,
         }
     }
@@ -75,6 +79,12 @@ pub enum RuntimeError {
     DirectRejected {
         variable: Option<String>,
         reason: DirectRejection,
+    },
+    /// キーフレームの頼みを拒んだ
+    #[error("keyframe request rejected ({variable}): {reason:?}")]
+    KeyframeRejected {
+        variable: String,
+        reason: KeyframeRejection,
     },
 }
 
