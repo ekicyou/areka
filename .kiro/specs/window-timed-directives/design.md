@@ -571,9 +571,13 @@ pub struct MoveDestination {
     pub commit: Option<SeatCommit>,
     pub absolute_axes: (bool, bool),
     pub written_axes: (bool, bool),
+    pub ignore_sticky_window: bool,
     pub log: MoveLogFields,
 }
-pub enum MoveSkip { NoWindow, NoRect, OtherGhostBase, WriteRefused }
+pub enum MoveSkip {
+    NoGhostWindows, NoTargetWindow, NoTargetPosition, NoWorkArea, NoPrimaryMonitor,
+    OtherGhostBase, WriteRefused,
+}
 
 pub fn resolve_move_destination(world: &mut World, seat: GhostSeatId, directive: &MoveDirective, k: ScaleRatio)
     -> Result<MoveDestination, MoveSkip>;
@@ -582,7 +586,8 @@ pub fn apply_move_directive(world: &mut World, seat: GhostSeatId, directive: &Mo
 ```
 
 - `resolve_move_destination` は窓へ書かない。お座りの窓の `SeatCommit` は返すだけで確定しない（今の `place_anchored(…, Script)` の約束のまま）。
-- `MoveSkip` のたびに今の `warn!(event="move_skipped", reason)` を残す。
+- `MoveSkip` のたびに今の `warn!(event="move_skipped", reason)` を残す。`MoveSkip` は今の理由の文字（`no_ghost_windows`・`no_target_window`・`no_target_position`・`no_work_area`・`no_primary_monitor`・`other_ghost_base`・`write_refused`）と 1 対 1 で、`MoveSkip::reason()` が文字を返す。
+- `land_move` は、書く直前の窓の位置から `rebase_shift_axes` の後の位置までの差を組の相方へ渡す。時間なしの移動ではこれが `from` からの差と同じで、時間つきの「最後」の段では途中の書き込みが動かした残りだけになる。`ignore_sticky_window` のときは渡さない。
 - `apply_move_directive` の記録の欄と順は今と同じ（`move_applied` の欄を変えない）。
 
 #### TimedWindows と相 15b（`frame/timed_window.rs`）

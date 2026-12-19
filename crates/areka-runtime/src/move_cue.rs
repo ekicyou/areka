@@ -41,7 +41,10 @@ mod geometry;
 
 #[path = "move_cue_place.rs"]
 mod place;
-pub use place::apply_move_directive;
+pub use place::{
+    MoveDestination, MoveLogFields, MoveSkip, apply_move_directive, land_move,
+    resolve_move_destination,
+};
 
 #[path = "move_cue_other_ghost.rs"]
 mod other_ghost;
