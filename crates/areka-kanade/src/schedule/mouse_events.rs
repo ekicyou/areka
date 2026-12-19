@@ -123,7 +123,7 @@ pub(super) fn on_mouse_extended(mut state: State, input: MouseInput) -> (State, 
                 HoverEdge::Leave => "OnMouseLeave",
                 HoverEdge::EnterAll => "OnMouseEnterAll",
                 HoverEdge::LeaveAll => "OnMouseLeaveAll",
-                HoverEdge::Hover => "OnMouseHover",
+                HoverEdge::Rest => "OnMouseHover",
             };
             debug_sent(id, scope, region, 0);
             events::mouse_get(id, x, y, "0", scope, region, "0", &snapshot)

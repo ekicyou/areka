@@ -184,7 +184,7 @@ pub enum HoverEdge {
     EnterAll,
     LeaveAll,
     /// 当たり判定の上でポインターが止まった（OnMouseHover）。
-    Hover,
+    Rest,
 }
 
 /// マウスボタン識別（Ref5: 左 "0"／右 "1"）。

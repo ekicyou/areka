@@ -188,7 +188,7 @@ fn hover_sends_one_of_the_five_names() {
         (HoverEdge::Leave, "OnMouseLeave"),
         (HoverEdge::EnterAll, "OnMouseEnterAll"),
         (HoverEdge::LeaveAll, "OnMouseLeaveAll"),
-        (HoverEdge::Hover, "OnMouseHover"),
+        (HoverEdge::Rest, "OnMouseHover"),
     ] {
         let mut out = None;
         let events = capture(|| {
@@ -211,7 +211,7 @@ fn hover_sends_one_of_the_five_names() {
 fn hover_stop_is_sent_even_while_talking() {
     let (_, actions) = on_mouse_extended(
         steady_talking(),
-        input(MouseEventKind::Hover(HoverEdge::Hover)),
+        input(MouseEventKind::Hover(HoverEdge::Rest)),
     );
     let (id, references) = only_get(&actions);
     assert_eq!(id, "OnMouseHover");

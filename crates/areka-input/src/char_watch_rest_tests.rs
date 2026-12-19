@@ -51,7 +51,7 @@ fn resting_sends_one_hover_at_the_deadline_and_spends_the_stay() {
     r.clock.set(400);
     assert_eq!(
         r.run(),
-        vec![hover(0, HoverEdge::Hover, (20, 10), Some("Head"))]
+        vec![hover(0, HoverEdge::Rest, (20, 10), Some("Head"))]
     );
     assert_eq!(pushed(), vec![win]);
     assert!(r.wiring().hover[&win].rest.spent);
@@ -137,8 +137,8 @@ fn each_window_sends_once_in_its_own_scope() {
     r.clock.set(400);
     let sent = r.run();
     assert_eq!(sent.len(), 2, "{sent:?}");
-    assert!(sent.contains(&hover(0, HoverEdge::Hover, (20, 10), Some("Head"))));
-    assert!(sent.contains(&hover(1, HoverEdge::Hover, (120, 10), Some("Face"))));
+    assert!(sent.contains(&hover(0, HoverEdge::Rest, (20, 10), Some("Head"))));
+    assert!(sent.contains(&hover(1, HoverEdge::Rest, (120, 10), Some("Face"))));
     let mut windows = pushed();
     windows.sort();
     let mut expected = vec![w0, w1];

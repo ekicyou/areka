@@ -546,7 +546,7 @@ fn send_rest(world: &mut World, seat: GhostSeatId, o: &Over) {
         x: hit.surface_point.0,
         y: hit.surface_point.1,
         region: Some(region),
-        kind: MouseEventKind::Hover(HoverEdge::Hover),
+        kind: MouseEventKind::Hover(HoverEdge::Rest),
     };
     let sent = wiring.send_mouse(input, "hover_rest");
     if let Some(s) = wiring.hover.get_mut(&o.window) {
