@@ -15,7 +15,7 @@
 - `animation*.option,shared-index`（同 `#animation-star-.option-3`・SSP 2.6.02）
 - `animation*.option,オプション`（同 `#animation-star-.option-4`・`+` の組み合わせと ID の並び）
 
-ukadoc が書いていない点（`exclusive` の「終了」の中身・止めた絵の扱い・`background` と描画メソッドの組み合わせ・`shared-index` のコマの途中の扱い・areka 独自の `hover` の語との組み合わせ）は、本書では仮の決めを置いた。仮の決めには「（仮定 Qn）」を添え、要件の討議で決める。決めるときに SSP の見え方を測るかどうかも討議で決める（SSP は参考の 1 つで、正典ではない）。
+ukadoc が書いていない点（`exclusive` の「終了」の中身・止めた絵の扱い・`background` と描画メソッドの組み合わせ・`shared-index` のコマの途中の扱い・areka 独自の `hover` の語との組み合わせ）は、要件の討議（2026-12-19）で決めた。`exclusive` の終わり・止めた絵・止めていた間の開始の 3 点は、SSP の中のシェル（emily4 の surface20）で見え方を測って決めた（`research.md` §8.5 の M1〜M3）。`background` と `shared-index` の残りの点は SSP で測らず、ukadoc の字面から決めた（SSP は参考の 1 つで、正典ではない）。
 
 ### 例
 
@@ -48,8 +48,9 @@ animation30.pattern1,overlay,131,100,0,0
 - **option の語**: option の行の 2 つ目の欄を `+` で区切った 1 つ 1 つ（`exclusive`・`background`・`shared-index`）。
 - **ID の並び**: `exclusive` の後ろの欄に書く `(1,3,5)` の形の animation ID の並び。
 - **排他のアニメーション**: `exclusive` を書いた animation。
-- **排他の相手**: 排他のアニメーションが止めて始めさせない animation。ID の並びが無ければ同じ面のほかのすべての animation（仮定 Q1・Q2 の例外を除く）、ID の並びがあればその ID の animation。
+- **排他の相手**: 排他のアニメーションが止めて始めさせない animation。ID の並びが無ければ同じ面のほかのすべての animation（要件 3.6・3.7 の例外を除く）、ID の並びがあればその ID の animation。
 - **再生している**: animation が始まってから、最後のコマを過ぎるか、`-1` のコマに着くか、止められるまでの間。最後のコマを過ぎた後に絵だけが残っている間は含めない。
+- **絵が残っている**: 再生を終えた animation の最後のコマの絵が、まだ出ている間。
 - **着せ替えの animation**: interval に `bind` を含む animation（`bind` 単独と `bind` の組み合わせ）。
 - **部品**: 入れ子のサーフェス（子のサーフェス）・element の子・film の子として描かれる animation。
 - **面の切り替え**: `\s` によるベースサーフェスの切り替え。
@@ -69,7 +70,7 @@ animation30.pattern1,overlay,131,100,0,0
   - `animation*.name`（SSP 2.8.24 の定義名）。ID の並びに名前を書いた場合の扱いは要件 2.6 だけを定める。
   - descript.txt の bindoption の `exclusive`（着せ替えの組の排他）。本書の `exclusive` とは別の働きで、変えない。
   - キーフレームの `option,shared`（`keyframe-definition`）。
-  - バルーンのサーフェスの animation。本書の働きは、シェルの面の animation だけに当てる（仮定 Q3）。
+  - バルーンのサーフェスの animation。本書の働きは、シェルの面の animation だけに当てる。バルーンの絵の option の行は、今の「働かせていない」警告のまま捨てる（要件 2.10）。
 - **Adjacent expectations**:
   - 再生の門（着せ替えの状態・`hover` の当たり判定）と、着せ替えの時刻の決まり（無効の間は始めない・有効になった時刻から始める・先の 1 回の後につないだ語）は、`seriko-interval-combinations` と `shell-hover-animation` が着地させた形をそのまま使い、`exclusive` の門はその上に重ねる。
   - 後の spec が台本からの開始（`\i[ID]`・`\![anim,…]`）を作るときは、本書の `exclusive` の門を通す。
@@ -90,9 +91,10 @@ animation30.pattern1,overlay,131,100,0,0
 4. When `exclusive` とほかの語をつないだ行に ID の並びがあるとき（例: `exclusive+background,(1,3,5)`）, the areka shall 並びを `exclusive` にだけ当て、ほかの語の働きには並びを使わない。
 5. The areka shall 旧書式の `Noption` の行を、同じ中身の新しい書式の `animationN.option` の行と区別できない値に読む（`+` の組み合わせと ID の並びを含む）。
 6. The areka shall option の語を、大文字・小文字を含めて綴りどおりに見比べる（interval の語と同じ）。
-7. When 同じ面の同じ animation N に option の行が 2 行以上あるとき, the areka shall 後の行だけを使う（interval の行と同じ・仮定 Q12）。
+7. When 同じ面の同じ animation N に option の行が 2 行以上あるとき, the areka shall 後の行だけを使う（interval の行と同じ）。
 8. The areka shall option の行の読み取りを、`surface*`ブレス・`surface.append*`ブレスのどちらに書いても同じにする。
 9. The areka shall option の行を書いていない animation の読み方・動き・記録を変えない。
+10. When `surface.append*`ブレスに、追記先の面に既にある animation N の option の行だけを書いたとき, the areka shall 今の animation 単位の先勝ちの決まりのまま、追記の animation N を二重定義として記録して捨てる（option だけを足す例外を作らない）。
 
 ### 要件 2: 働かせられない書き方の記録
 
@@ -100,15 +102,17 @@ animation30.pattern1,overlay,131,100,0,0
 
 #### Acceptance Criteria
 
-1. If option の語に知らない語があるなら（例: `exclusiv`・`Background`）, then the areka shall その語を使わず、同じ行の知っている語は働かせ、記録を残す（仮定 Q11）。
+1. If option の語に知らない語があるなら（例: `exclusiv`・`Background`）, then the areka shall その語を使わず、同じ行の知っている語は働かせ、記録を残す。
 2. If option の語の欄が空、または `+` の前後の語が空なら（例: `animation10.option,`・`exclusive+`）, then the areka shall 空の語を使わず、同じ行の知っている語は働かせ、記録を残す。
-3. If ID の並びが崩れているなら（閉じ括弧が無い・並びの中身が空）, then the areka shall その行の `exclusive` を働かせず、同じ行のほかの語は働かせ、記録を残す（仮定 Q10）。
+3. If ID の並びが崩れているなら（閉じ括弧が無い・並びの中身が空）, then the areka shall その行の `exclusive` を働かせず、同じ行のほかの語は働かせ、記録を残す。
 4. If ID の並びが `exclusive` を含まない行に書かれているなら（例: `background,(1,3)`）, then the areka shall 並びを使わず、記録を残す。
-5. If 着せ替えの animation に `exclusive` が書かれているなら, then the areka shall その animation の `exclusive` を働かせず、ukadoc で未定義であることを添えた記録を残す（仮定 Q2）。
+5. If 着せ替えの animation に `exclusive` が書かれているなら, then the areka shall その animation の `exclusive` を働かせず、ukadoc で未定義であることを添えた記録を残す。
 6. If ID の並びの中に animation ID として読めない要素があるなら（例: `(1,まばたき,3)`）, then the areka shall その要素を使わず、読めた ID は使い、記録を残す（`animation*.name` の名前は読まない）。
 7. The areka shall この要件の記録を、シェルを読み込んだときに `warn!` として、option の行 1 行につき 1 件だけ出し、ファイル名・ブレスの見出し・行の原文・理由を添える。
 8. When option の行のすべての語と ID の並びが働くとき, the areka shall その行について記録を残さない（`seriko-legacy-pattern-format` が置いた「働かせていない」警告を出さない）。
-9. The areka shall 同じ option の語が 1 行に 2 回以上書かれたとき（例: `exclusive+exclusive`）、1 回書いたのと同じに働かせ、記録を残さない（仮定 Q11）。
+9. The areka shall 同じ option の語が 1 行に 2 回以上書かれたとき（例: `exclusive+exclusive`）、1 回書いたのと同じに働かせ、記録を残さない。
+10. If バルーンのサーフェスの animation に option の行が書かれているなら, then the areka shall その行を働かせず、今の「働かせていない」警告（`seriko-legacy-pattern-format` が置いた記録）を 1 行につき 1 件残す。
+11. If 部品として描かれる animation に `exclusive` が書かれているなら, then the areka shall その animation の `exclusive` を働かせず、部品の中では働かないことを添えた記録を残す（`background`・`shared-index` の扱いは要件 5・6 による）。
 
 ### 要件 3: exclusive の開始と相手の停止
 
@@ -116,16 +120,16 @@ animation30.pattern1,overlay,131,100,0,0
 
 #### Acceptance Criteria
 
-1. When 排他のアニメーションが始まったとき, the areka shall 同じ面で再生している排他の相手をすべてその時刻に止め、止めた animation の絵を消す（pattern定義の `stop` の呼び出しで止めたときと同じ見え方・仮定 Q4）。
+1. When 排他のアニメーションが始まったとき, the areka shall 同じ面で再生している排他の相手をすべてその時刻に止め、止めた animation の絵を消す（pattern定義の `stop` の呼び出しで止めたときと同じ見え方）。同じ面で絵が残っている排他の相手の絵も、その時刻に消す（SSP の測り M3。同じ位置に絵を出す排他のアニメーションを `\i` で出し替える使い方が、この働きに頼る）。
 2. While 排他のアニメーションが再生している間, the areka shall 排他の相手を新しく始めない（interval による開始・pattern定義の呼び出しによる開始・`hover` の語の開始・面の切り替えによる開始のどれも）。
-3. While 排他のアニメーションが再生している間, the areka shall 排他の相手でない animation（ID の並びに無い animation と、仮定 Q1・Q2 で外した animation）を、今までどおり始めて進める。
+3. While 排他のアニメーションが再生している間, the areka shall 排他の相手でない animation（ID の並びに無い animation と、要件 3.6・3.7 で外した animation）を、今までどおり始めて進める。
 4. While 排他のアニメーションが再生している間, the areka shall ほかの排他のアニメーションも新しく始めない（ほかの排他のアニメーションが排他の相手に当たるとき）。
-5. While 排他のアニメーションが再生している間, the areka shall 排他のアニメーション自身の pattern定義の呼び出しで始める相手にも、要件 3.2 を当てる（ukadoc の「他のいかなるアニメーションも新たに開始されない」による・仮定 Q5）。
-6. The areka shall 着せ替えの animation を、ID の並びの無い `exclusive` の排他の相手に含めない（止めない・始めるのを止めない）。ID の並びに着せ替えの animation の ID が書かれたときは、排他の相手に含める（仮定 Q1）。
-7. The areka shall 部品の animation を排他の相手に含めず、排他のアニメーションと同じ面の、部品でない animation だけを排他の相手にする（仮定 Q3）。
-8. The areka shall `exclusive` の働きを、同じキャラクターのシェルの窓の中だけに当て、ほかのキャラクター（`\0`・`\1` など別のスコープ）の animation には当てない（仮定 Q3）。
+5. While 排他のアニメーションが再生している間, the areka shall 排他のアニメーション自身の pattern定義の呼び出しで始める相手にも、要件 3.2 を当てる（ukadoc の「他のいかなるアニメーションも新たに開始されない」と、SSP の測り M2 による）。
+6. The areka shall 着せ替えの animation を、ID の並びの無い `exclusive` の排他の相手に含めない（止めない・始めるのを止めない）。ID の並びに着せ替えの animation の ID が書かれたときは、排他の相手に含める。
+7. The areka shall 部品の animation を排他の相手に含めず、排他のアニメーションと同じ面の、部品でない animation だけを排他の相手にする。
+8. The areka shall `exclusive` の働きを、同じキャラクターのシェルの窓の中だけに当て、ほかのキャラクター（`\0`・`\1` など別のスコープ）の animation には当てない。
 9. When 排他のアニメーションが始まり相手を止めたとき, the areka shall 排他のアニメーションの ID と止めた animation の ID を記録に残す（今の再生の停止の記録と同じ水準）。
-10. When 排他のアニメーションと、その排他の相手が同じ時刻に始まる時機を迎えたとき, the areka shall 抽選や評価の順に関係なく排他のアニメーションを始め、相手は始めない。排他のアニメーションどうしが同じ時刻に互いを相手にするときは、今の抽選の決まった順（スコープ・animation ID の小さい順）で先のものだけを始める（仮定 Q15）。
+10. When 排他のアニメーションと、その排他の相手が同じ時刻に始まる時機を迎えたとき, the areka shall 抽選や評価の順に関係なく排他のアニメーションを始め、相手は始めない。排他のアニメーションどうしが同じ時刻に互いを相手にするときは、今の抽選の決まった順（スコープ・animation ID の小さい順）で先のものだけを始める。
 
 ### 要件 4: exclusive の終わりとその後
 
@@ -133,14 +137,14 @@ animation30.pattern1,overlay,131,100,0,0
 
 #### Acceptance Criteria
 
-1. The areka shall 排他のアニメーションが再生をやめた時刻を「終了」とする（最後のコマを過ぎた・`-1` のコマに着いた・pattern定義の `stop` の呼び出しで止められた・着せ替えや `hover` の門が閉じて止められた・面が切り替わった、のどれか・仮定 Q6）。
-2. While `always`（`hover` の乗っている間ループを含む）の排他のアニメーションが再生している間, the areka shall 排他の相手を始めない（面が切り替わるか、門が閉じて止められるまで続く・仮定 Q6）。
+1. The areka shall 排他のアニメーションが再生をやめた時刻を「終了」とする（最後のコマを過ぎた・`-1` のコマに着いた・pattern定義の `stop` の呼び出しで止められた・着せ替えや `hover` の門が閉じて止められた・面が切り替わった、のどれか。最後のコマの絵が残っていても、最後のコマを過ぎた時刻で終了する＝SSP の測り M1）。
+2. While `always`（`hover` の乗っている間ループを含む）の排他のアニメーションが再生している間, the areka shall 排他の相手を始めない（面が切り替わるか、門が閉じて止められるまで続く）。
 3. When 排他のアニメーションが終了したとき, the areka shall 止めていた `always` の animation を最初のコマから始め直す。
-4. When 排他のアニメーションが終了したとき, the areka shall `random`・`sometimes`・`rarely` の animation を次の抽選から今までどおり扱い、止めていた間の抽選の当たりをためて後から始めない（仮定 Q7）。
-5. When 排他のアニメーションが終了したとき, the areka shall `periodic`・`talk` の animation を次の時機から始め、止めていた間に来た時機をためて後から始めない（仮定 Q7）。
-6. When 排他のアニメーションが終了したとき, the areka shall 止めていた間に始まる時機を迎えた `runonce` の animation を後から始めない。止められた `runonce` の animation も始め直さない（仮定 Q7）。
-7. When 排他のアニメーションが終了したとき、カーソルが `hover` の乗っている間ループの当たり判定にまだ乗っているなら, the areka shall その animation を最初のコマから始める（仮定 Q8）。
-8. When 排他のアニメーションが終了したとき, the areka shall 止めていた間に乗った `hover+runonce` の animation を後から始めない（仮定 Q8）。
+4. When 排他のアニメーションが終了したとき, the areka shall `random`・`sometimes`・`rarely` の animation を次の抽選から今までどおり扱い、止めていた間の抽選の当たりをためて後から始めない（SSP の測り M2）。
+5. When 排他のアニメーションが終了したとき, the areka shall `periodic`・`talk` の animation を次の時機から始め、止めていた間に来た時機をためて後から始めない。
+6. When 排他のアニメーションが終了したとき, the areka shall 止めていた間に始まる時機を迎えた `runonce` の animation を後から始めない。止められた `runonce` の animation も始め直さない。
+7. When 排他のアニメーションが終了したとき、カーソルが `hover` の乗っている間ループの当たり判定にまだ乗っているなら, the areka shall その animation を最初のコマから始める。
+8. When 排他のアニメーションが終了したとき, the areka shall 止めていた間に乗った `hover+runonce` の animation を後から始めない。
 9. When 排他のアニメーションが終了したとき, the areka shall 終了を記録に残す（排他のアニメーションの ID を添える）。
 
 ### 要件 5: background の重ね順
@@ -150,12 +154,13 @@ animation30.pattern1,overlay,131,100,0,0
 #### Acceptance Criteria
 
 1. While `background` を付けた animation の絵が出ている間, the areka shall その絵をベースサーフェスと、ベースサーフェスに重ねた element の絵より後ろ（画面の奥）に描く。
-2. The areka shall `background` を付けた animation の絵を、ベースサーフェスの透明な所と、ベースサーフェスの外の所でだけ見えるように描く（ベースサーフェスの不透明な所では隠れる）。
+2. The areka shall `background` を付けた animation の絵を、ベースサーフェスの透明な所と、ベースサーフェスの外の所でだけ見えるように描く（ベースサーフェスの不透明な所では隠れる。ベースサーフェスの最初の element の描画メソッドが `overlay` 以外のときも同じ）。
 3. When `background` を付けた animation が同じ面に 2 つ以上あるとき, the areka shall その間の前後を、`background` の無い animation と同じ `animation-sort` の決まりで決める。
 4. The areka shall `background` の無い animation の重ね順と見え方を変えない。
 5. The areka shall `background` を、interval の種類（着せ替えの animation・`hover` の語・`always` など）に関係なく同じに働かせる。
-6. The areka shall `background` を付けた animation の描画メソッドの働きを、後ろの層の中で、`background` の無いときと同じ意味で当てる。`base` の描画メソッドは、`background` があってもベースサーフェスを置き換える今の働きのままにする（仮定 Q9）。
-7. The areka shall `background` を付けた animation の絵を、窓の大きさ（外形）とクリックの当たり（描いた絵の不透明な所）について、`background` の無い animation の絵と同じに数える（仮定 Q9）。
+6. The areka shall `background` を付けた animation の描画メソッドの働きを、後ろの層の中で、`background` の無いときと同じ意味で当てる。`base` の描画メソッドは、`background` があってもベースサーフェスを置き換える今の働きのままにする。
+7. The areka shall `background` を付けた animation の絵を、窓の大きさ（外形）とクリックの当たり（描いた絵の不透明な所）について、`background` の無い animation の絵と同じに数える。
+8. Where `background` を付けた animation が部品の面（入れ子のサーフェスなど）の中にあるとき, the areka shall その絵を、その部品の面のベースサーフェスの後ろに、要件 5.1〜5.7 と同じ決まりで描く。
 
 ### 要件 6: shared-index の引き継ぎ
 
@@ -165,9 +170,9 @@ animation30.pattern1,overlay,131,100,0,0
 
 1. When 面を切り替えたとき、切り替え前の面で animation N が再生していて、切り替え前と切り替え後の両方の animation N に `shared-index` があり、切り替え後の animation N に、切り替え前に出していたコマと同じ pattern ID（`animationN.patternM` の M＝コマの番号。ukadoc の例「pattern4 から再スタート」による）があるとき, the areka shall 切り替え後の animation N をその pattern ID のコマから続ける。
 2. When 要件 6.1 の条件のどれかが欠けるとき（片方だけに `shared-index` がある・切り替え後に同じ pattern ID が無い・切り替え前に再生していない）, the areka shall 切り替え後の animation N を、今の面の切り替えと同じに最初から扱う。
-3. The areka shall 引き継いだコマの待ちを、切り替えた時刻から数え始める（切り替え前にそのコマで過ぎた時間を持ち越さない・仮定 Q13）。
+3. The areka shall 引き継いだコマの待ちを、切り替えた時刻から数え始める（切り替え前にそのコマで過ぎた時間を持ち越さない）。
 4. When 引き継いだ後, the areka shall 切り替え後の animation N の pattern定義・待ち・interval に従って進める（最後のコマの後の扱いも切り替え後の interval に従う）。
-5. If 切り替え後の animation N の再生の門が閉じているなら（着せ替えを着ていない・`hover` の当たり判定に乗っていない）, then the areka shall 引き継がず、切り替え後の animation N を今の決まりどおりに扱う（仮定 Q14）。
+5. If 切り替え後の animation N の再生の門が閉じているなら（着せ替えを着ていない・`hover` の当たり判定に乗っていない）, then the areka shall 引き継がず、切り替え後の animation N を今の決まりどおりに扱う。
 6. When 切り替え後の animation N が `runonce` で引き継いだとき, the areka shall 引き継いだ再生をその面の `runonce` の 1 回として数え、面を見せた時刻にもう一度始めない。
 7. When 切り替え前の animation N が排他のアニメーションで、引き継いだとき, the areka shall 切り替え後の animation N に `exclusive` があれば排他を続け、無ければ切り替えの時刻に排他を終了する。
 8. The areka shall 引き継ぎを同じキャラクター（同じスコープ）の中だけで行い、シェルかゴーストが替わったら引き継ぐ物を捨てる。
@@ -202,7 +207,7 @@ animation30.pattern1,overlay,131,100,0,0
 
 #### Acceptance Criteria
 
-1. The areka shall `doc/COMPAT_ARCHITECTURE.md` §8 に option の節を足し、ukadoc の要約・ukadoc が書いていない点の areka の決め（要件 2〜6 の仮定を討議で決めた内容・`hover` との組み合わせを含む）・判定する試験のファイル・出典 spec を書く。
+1. The areka shall `doc/COMPAT_ARCHITECTURE.md` §8 に option の節を足し、ukadoc の要約・ukadoc が書いていない点の areka の決め（要件 2〜6 で討議して決めた内容・`hover` との組み合わせ・SSP の測り M1〜M3 を含む）・判定する試験のファイル・出典 spec を書く。
 2. The areka shall `doc/COMPAT_ARCHITECTURE.md` §8 の「旧書式（SERIKO/1.x）の pattern定義」の節にある、option の行を働かせないという行を、本書の働きに合わせて直す。
 3. The areka shall 網羅台帳 `doc/ukadoc-coverage/ledger/assets.toml` の option の 4 項目（`animation*.option,オプション`・`exclusive`・`background`・`shared-index`）の状態・持ち主（`seriko-animation-options`）・注記を、本書の働きに合わせて直し、生成物のレポートを作り直す。
 4. The areka shall 本書で触る seriko のファイルのコメントに残る spec の要件番号（`crates/areka-seriko/src/table.rs`・`crates/areka-seriko/src/bind_tests.rs`）を外す（CLAUDE.md の `## Comments` の決まりによる）。
