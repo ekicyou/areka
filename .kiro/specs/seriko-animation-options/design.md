@@ -143,6 +143,7 @@ crates/areka-seriko/src/
 ├── looper_shared.rs              # shared-index の控え（面を離れる時）と引き継ぎ（面に入る時）
 └── looper_shared_tests.rs        # 注入した時刻で進める shared-index の試験
 crates/areka-emo-compose/src/
+├── plan_stage.rs                 # 段の開き open・Depth・push_bind_layer（plan.rs の増分を抑えるため分けた）
 └── plan_background_tests.rs      # 背面の塊・前面の層のまとめ・base の置き換え・入れ子の段の試験
 ```
 
@@ -484,7 +485,7 @@ pub fn split_targets(target: &str) -> impl Iterator<Item = &str>;
 - `push_bind_layer` は今どおり `merged_ids`（`animation-sort` で並べた ID）と `claims`（`insert` の差し込み）を 1 回だけ作る。積むのは `Depth::Back`（`options.background` が真）と `Depth::Front`（偽）の 2 回に分け、それぞれ `merged_ids` の順を保って絞る（5.3）。新しい作業の列は足さない。
 - `open` の並び:
   1. `start = steps.len()`。背面の塊を積む（`Depth::Back`）。
-  2. 背面の塊が空でなければ `Step::Front(Edge::Open)` を積む（6 で閉じを積むかの判断は、`replace_root` の後に背面の塊が空でないかで決め直す。背面の塊が `base` のコマだけで、置き換えで空になったときは開きも外す）。
+  2. 背面の塊が空でなければ `Step::Front { surface, x, y }`（前面の層の開き）を積む（6 で閉じを積むかの判断は、`replace_root` の後に背面の塊が空でないかで決め直す。背面の塊が `base` のコマだけで、置き換えで空になったときは開きも外す）。
   3. `static_start = steps.len()`。静的層を積む。
   4. `mid = steps.len()`。前面の塊を積む（`Depth::Front`）。
   5. `replace_root(s, level, start, static_start, mid)`。
@@ -502,23 +503,21 @@ pub fn split_targets(target: &str) -> impl Iterator<Item = &str>;
 
 ##### Service Interface
 ```rust
-// crates/areka-emo-compose/src/plan.rs
+// crates/areka-emo-compose/src/plan_stage.rs（Step は plan.rs）
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Depth { Back, Front }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Edge { Open, Close }
 
 pub(crate) enum Step {
     Op(BlitOp),
     Enter { surface: u32, x: i64, y: i64, word: NestWord },
-    /// 背面のある段の前面の層（静的層＋前面の塊）の開き・閉じ。
-    Front(Edge),
+    /// 背面のある段の前面の層（静的層＋前面の塊）の開き。閉じは段の印に持たせる。
+    Front { surface: u32, x: i64, y: i64 },
 }
 
 pub(crate) fn push_bind_layer(s: &mut PlanScratch, level: &Level<'_>, depth: Depth);
 ```
-- 走査は `Step::Front(Edge::Open)` を `Mark::Open { at, surface: level.surface_id, x: level.offset_x, y: level.offset_y, word: NestWord::Front }` に、`Step::Front(Edge::Close)` を `Mark::Close { at }` に写す。
+- 走査は `Step::Front { surface, x, y }` を `Mark::Open { at, surface, x, y, word: NestWord::Front }` に写し、段の印（`FrameMark.front`）を立てる。段の終わりでその印が立っていれば `Mark::Close { at }` を積む。
 - 作業場の列（`PlanScratch::capacities` の 18 項目）は増やさない。
 
 #### BaseReplace

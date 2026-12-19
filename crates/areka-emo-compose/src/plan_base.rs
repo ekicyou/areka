@@ -6,7 +6,9 @@ use areka_emo_atlas::AtlasTable;
 
 use crate::bind::BindSet;
 use crate::pattern::PatternState;
-use crate::plan::{Level, PlanScratch, Step, push_bind_layer, surface_and_binding};
+use crate::plan::{
+    Depth, Level, PlanScratch, Step, order_bind_layer, push_bind_layer, surface_and_binding,
+};
 use crate::plan_mix::NestWord;
 use crate::world::EmoWorld;
 
@@ -55,7 +57,7 @@ pub(crate) fn replace_root(
     Some(surface)
 }
 
-/// 根の面 `surface_id` の層 (ii) だけを組み、[`replace_root`] と同じ判定で置き換える面を答える。
+/// 根の面 `surface_id` の層 (ii) の前面の塊だけを組み、[`replace_root`] と同じ判定で置き換える面を答える。
 pub(crate) fn root_base(
     world: &EmoWorld,
     surface_id: u32,
@@ -80,7 +82,8 @@ pub(crate) fn root_base(
     };
     let mut s = PlanScratch::default();
     s.on_path.insert(surface_id);
-    push_bind_layer(&mut s, &level);
+    order_bind_layer(&mut s, &level);
+    push_bind_layer(&mut s, &level, Depth::Front);
     winner(&s, world, 0)
 }
 
