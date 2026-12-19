@@ -220,7 +220,7 @@ runtime.stop_keyframe("blink");
 | `iteration_delay` | `IterationDelay::None`, `Fixed(span)` or `Range { min, max }` (uniformly random per gap) | `None` |
 | `fill_mode` | `FillMode::None`, `Forwards`, `Backwards` or `Both` | `None` |
 | `range` | Range a numeric value is clamped to; the weight is never clamped | `None` |
-| `tag` | A number dola does not interpret; `conclude_tagged(tag)` ends every playback with that tag | 0 |
+| `tag` | A number dola does not interpret; `conclude_tagged(tag)` ends every finite playback with that tag (infinite ones keep running) | 0 |
 | `start_time` | When the request starts | (given) |
 
 `PointValue` is `Scalar(f64)`, `Pair([f64; 2])`, `Quad([f64; 4])`, `Discrete(DynamicValue)` or `Default`. A pair or a quad is interpolated as one value. A `Discrete` value is not interpolated: it switches exactly at its point's time and is shown until the next point.

@@ -319,7 +319,7 @@ fn keyframe_storyboard(request: &KeyframeRequest, lap: TimeSpan) -> CompiledStor
         IterationCount::Finite(n) => i32::try_from(n.get()).unwrap_or(i32::MAX),
         IterationCount::Infinite => -1,
     };
-    // 回数が有限で 1 回の時間が 0 なら、全部の回を 1 回目の始まりに終える
+    // 時間 0 の回に間を足すと、全部の回が 1 回目の始まりで終わらなくなる
     let gap = if loop_count != -1 && lap == TimeSpan::ZERO {
         None
     } else {
@@ -356,6 +356,10 @@ mod tests;
 #[cfg(test)]
 #[path = "facade_keyframe_stop_tests.rs"]
 mod stop_tests;
+
+#[cfg(test)]
+#[path = "facade_keyframe_reject_tests.rs"]
+mod reject_tests;
 
 #[cfg(test)]
 #[path = "facade_keyframe_wake_tests.rs"]
