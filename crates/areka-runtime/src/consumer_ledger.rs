@@ -426,7 +426,7 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
 
 /// 時間の読み手（`areka_sakura::timed_directive_of`）が読む 4 つの指令のオプション（名前, 選別子, キー）。
 /// 名前付きの形（`--キー=値`・`--wait` は値なし）で書くキーの全部で、表に無いキーは時間の部分として読まない。
-pub(crate) const TIMED_OPTIONS: &[(&str, Option<&str>, &[&str])] = &[
+pub const TIMED_OPTIONS: &[(&str, Option<&str>, &[&str])] = &[
     ("move", None, &["time", "easing", "ease", "event", "async"]),
     (
         "moveasync",
