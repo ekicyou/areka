@@ -22,6 +22,7 @@ fn kanade_and_shiori_msgs_are_send_static() {
     assert_send_static::<MouseButton>();
     assert_send_static::<EventId>();
     assert_send_static::<ChoiceInput>();
+    assert_send_static::<MoveFinished>();
 }
 
 /// wire 形（SHIORI へ渡る文字列）は出所カテゴリに依らず逐語であること。

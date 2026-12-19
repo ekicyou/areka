@@ -45,6 +45,8 @@ pub enum DispatcherMsg {
     ResolveChoice { talk_id: TalkId, id: String },
     /// kanade からの選択待ち解除＋トーク終了指示（Close funnel へ写像される）。
     CancelChoice { talk_id: TalkId },
+    /// kanade からの区切りを解く指示（話しているトークへ中継する・stale の棄却は再生の側）。
+    ReleaseWait { talk_id: TalkId, at: TimePoint },
     /// per-talk transient からの選択待ち成立通知。
     ChoiceWaiting(ChoiceWaiting),
     /// UI の押下の選択（選択肢）。判断せず `KanadeMsg::Choice` としてそのまま送る。
@@ -77,6 +79,7 @@ impl From<TalkCommand> for DispatcherMsg {
                 DispatcherMsg::ResolveChoice { talk_id, id }
             }
             TalkCommand::CancelChoice { talk_id } => DispatcherMsg::CancelChoice { talk_id },
+            TalkCommand::ReleaseWait { talk_id, at } => DispatcherMsg::ReleaseWait { talk_id, at },
         }
     }
 }
@@ -138,6 +141,7 @@ impl DispatcherState {
             DispatcherMsg::Close => self.on_close(),
             DispatcherMsg::ResolveChoice { talk_id, id } => self.on_resolve_choice(talk_id, &id),
             DispatcherMsg::CancelChoice { talk_id } => self.on_cancel_choice(talk_id),
+            DispatcherMsg::ReleaseWait { talk_id, at } => self.on_release_wait(talk_id, at),
             DispatcherMsg::ChoiceWaiting(waiting) => self.on_choice_waiting(waiting),
             DispatcherMsg::Choice(input) => self.forward_selection(
                 input.id.clone(),
@@ -218,6 +222,32 @@ impl DispatcherState {
                     choice_id = %id,
                     current_talk_id = ?self.current_talk_id().map(|t| t.0),
                     "stale ResolveChoice discarded (slot already replaced or empty)"
+                );
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn on_release_wait(&mut self, talk_id: TalkId, at: TimePoint) -> ControlFlow<()> {
+        match self.active.as_ref() {
+            Some(active) => {
+                if active
+                    .handle
+                    .inbox
+                    .send(SakuraMsg::ReleaseWait { talk_id, at })
+                    .is_err()
+                {
+                    tracing::debug!(
+                        talk_id = talk_id.0,
+                        "active talk inbox disconnected; dropping ReleaseWait relay (talk already ended)"
+                    );
+                }
+            }
+            None => {
+                tracing::debug!(
+                    event = "release_wait_stale",
+                    talk_id = talk_id.0,
+                    "stale ReleaseWait discarded (no active talk)"
                 );
             }
         }
@@ -515,6 +545,9 @@ mod choice_waiting_tests;
 #[cfg(test)]
 #[path = "dispatcher_hold_tests.rs"]
 mod hold_tests;
+#[cfg(test)]
+#[path = "dispatcher_release_tests.rs"]
+mod release_tests;
 #[cfg(test)]
 #[path = "dispatcher_selection_tests.rs"]
 mod selection_tests;

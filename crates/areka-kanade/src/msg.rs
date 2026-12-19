@@ -353,6 +353,40 @@ pub enum KanadeMsg {
     ScriptRaise(ScriptRaise),
     /// 他のゴーストから届いたイベント（UI のスレッド → kanade）。結果は返信端へ 1 回返す。
     OtherGhostEvent(crate::other_ghost::OtherGhostEvent),
+    /// ID つきの移動か同期の移動が終わった知らせ（UI → kanade）。
+    MoveFinished(MoveFinished),
+}
+
+/// 移動の終わり方（`OnMoveComplete` の Reference2 の `complete`／`canceled`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoveResult {
+    Complete,
+    Canceled,
+}
+
+/// 移動の終わりの知らせの中身（`OnMoveComplete` の Reference の材料）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MoveCompleteNotice {
+    /// `--event=` に書いた ID。
+    pub id: String,
+    pub scope: u32,
+    pub result: MoveResult,
+    /// 窓の左上（物理の座標）。窓が無ければ `None`。
+    pub position: Option<(i32, i32)>,
+    /// 始まりに決めた行き先から実際の位置を引いた残り。窓が無ければ `None`。
+    pub remaining: Option<(i32, i32)>,
+    /// 合図の発火時刻から終わった時刻までのミリ秒（切り捨て）。
+    pub elapsed_ms: u64,
+}
+
+/// 移動が終わった知らせ（トークの番号・知らせの中身・区切りを解く取っ手）。
+///
+/// `notice` が無いのは知らせを送らずに捨てた移動、`release` が無いのは区切りを置かない移動。
+#[derive(Debug)]
+pub struct MoveFinished {
+    pub talk: Option<crate::talk::TalkId>,
+    pub notice: Option<MoveCompleteNotice>,
+    pub release: Option<crate::talk::ReleaseHandle>,
 }
 
 /// 台本が名前を書いたイベントの頼み（`\![raise]`・`\![notify]`）。

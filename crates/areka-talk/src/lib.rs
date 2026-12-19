@@ -1,5 +1,5 @@
 //! talk 授受契約の物理正本クレート（[`TalkId`] / [`StartTalk`] / [`StartKind`] / [`TalkDone`] / [`TalkEndReason`]
-//! ／[`TalkCommand`] / [`ChoiceWaiting`]）。
+//! ／[`TalkCommand`] / [`ChoiceWaiting`] / [`ReleaseHandle`]）。
 //!
 //! kanade（③運行）と sakura（④再生）の間で交わす talk 起動〜完了契約の唯一の物理定義。
 //! `dola::time` の型と `std` のみに依存する（`areka-actor` 型・areka-shiori-client 型・エンジン知識を持ち込まない）。
@@ -9,6 +9,8 @@
 //! [`ChoiceWaiting`] で再生層から返す。変換アダプタによる二重定義は作らない。
 //!
 //! 台本とイベントの出どころの語彙（[`ScriptOrigin`] ほか）もここに置く。
+
+use std::sync::mpsc::{SendError, Sender};
 
 use dola::{TimeDelta, TimePoint};
 
@@ -88,6 +90,42 @@ pub enum TalkCommand {
     ///
     /// `talk_id` は stale ガード用。
     CancelChoice { talk_id: TalkId },
+    /// 知らせの処理を待つ区切りを、時刻 `at` に解く指示。
+    ///
+    /// `talk_id` は stale ガード用（再生の側が今のトークと違えば捨てる）。
+    ReleaseWait { talk_id: TalkId, at: TimePoint },
+}
+
+/// 区切りを解く責めの取っ手（トークの番号と話し手への送り口）。
+///
+/// 使い切りで、[`release`](Self::release) が `TalkCommand::ReleaseWait` を 1 つだけ送る。
+/// kanade へ送る線と同じ送り口を持つので、ほかの命令との順は同じ線の FIFO に従う。
+#[derive(Debug)]
+pub struct ReleaseHandle {
+    talk_id: TalkId,
+    tx: Sender<TalkCommand>,
+}
+
+impl ReleaseHandle {
+    /// トークの番号と話し手への送り口から取っ手を作る。
+    pub fn new(talk_id: TalkId, tx: Sender<TalkCommand>) -> Self {
+        Self { talk_id, tx }
+    }
+
+    /// 解く区切りのトークの番号。
+    pub fn talk_id(&self) -> TalkId {
+        self.talk_id
+    }
+
+    /// 区切りを `at` に解く指示を話し手へ送る。
+    pub fn release(self, at: TimePoint) -> Result<(), SendError<()>> {
+        self.tx
+            .send(TalkCommand::ReleaseWait {
+                talk_id: self.talk_id,
+                at,
+            })
+            .map_err(|_| SendError(()))
+    }
 }
 
 /// talk → kanade への選択待ち成立通知（[`TalkDone`] と同じ done ポートを流れる）。

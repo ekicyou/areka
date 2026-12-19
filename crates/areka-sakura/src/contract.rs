@@ -29,6 +29,8 @@ pub enum SakuraMsg {
     /// 外部から直接呼ぶ経路は構造的に存在せず（アクター内に閉じている）、投函はこの層の外の
     /// 領分（ここは口の定義のみ）。
     ResolveChoice { id: String },
+    /// 知らせの処理を待つ区切りを時刻 `at` に解く。`talk_id` が今のトークと違えば捨てる。
+    ReleaseWait { talk_id: TalkId, at: TimePoint },
 }
 
 /// spawn_talk の返り値: 中断/時刻注入の投函端＋join ハンドル。

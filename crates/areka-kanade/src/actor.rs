@@ -234,6 +234,18 @@ pub fn spawn_kanade_translating(
                     other_reply = pending;
                     input
                 }
+                KanadeMsg::MoveFinished(finished) => {
+                    // shortcut: 知らせも区切りの解きもまだ送らない。OnMoveComplete を送る腕ができたら置き換える。
+                    tracing::warn!(
+                        target: "kanade",
+                        event = "move_finished_unhandled",
+                        talk_id = ?finished.talk.map(|t| t.0),
+                        notice = ?finished.notice,
+                        has_release = finished.release.is_some(),
+                        "移動の終わりの知らせを受けたが、まだ扱わない"
+                    );
+                    return Ok(ControlFlow::Continue(()));
+                }
             };
             let wants_first =
                 raise_reply.is_some() || sstp_reply.is_some() || other_reply.is_some();
@@ -871,6 +883,7 @@ fn send_talk_command(sakura: &Sender<TalkCommand>, command: TalkCommand) {
         TalkCommand::Start(start) => ("start", start.talk_id.0),
         TalkCommand::ResolveChoice { talk_id, .. } => ("resolve_choice", talk_id.0),
         TalkCommand::CancelChoice { talk_id } => ("cancel_choice", talk_id.0),
+        TalkCommand::ReleaseWait { talk_id, .. } => ("release_wait", talk_id.0),
     };
     if sakura.send(command).is_err() {
         tracing::error!(
