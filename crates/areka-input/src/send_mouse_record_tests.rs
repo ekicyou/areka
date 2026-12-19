@@ -145,3 +145,25 @@ fn the_ghost_name_is_fitted_once_at_wiring() {
     let (wiring, _rx) = wired(&long);
     assert_eq!(wiring.ghost.chars().count(), 1024 + " ...(truncated)".len());
 }
+
+#[test]
+fn test_wiring_reads_400_ms_and_no_button_held() {
+    let (wiring, _rx) = wired("test_wiring_reads_400_ms_and_no_button_held");
+    assert_eq!((wiring.hover_ms)(), 400);
+    assert!(!(wiring.buttons_held)());
+}
+
+#[test]
+fn gate_is_closed_for_menu_hold_and_for_muted_only() {
+    let (mut wiring, _rx) = wired("gate_is_closed_for_menu_hold_and_for_muted_only");
+    assert!(!wiring.is_closed());
+    {
+        let _guard = crate::hold::engage();
+        assert!(wiring.is_closed());
+    }
+    assert!(!wiring.is_closed());
+    wiring.set_muted(true);
+    assert!(wiring.is_closed());
+    wiring.set_muted(false);
+    assert!(!wiring.is_closed());
+}

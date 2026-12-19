@@ -517,3 +517,45 @@ mod tests;
 #[cfg(test)]
 #[path = "char_watch_anim_tests.rs"]
 mod anim_tests;
+
+/// OS の「マウスを止めたと見なす時間」（ms）。読めなければ 400 で続け、警告はプロセスで 1 回だけ。
+pub(crate) fn os_hover_ms() -> u64 {
+    use crate::bindings::{SPI_GETMOUSEHOVERTIME, SystemParametersInfoW};
+    const DEFAULT_HOVER_MS: u64 = 400;
+    static WARNED: std::sync::Once = std::sync::Once::new();
+    let mut ms: u32 = DEFAULT_HOVER_MS as u32;
+    // SAFETY: SPI_GETMOUSEHOVERTIME は pvparam へ u32 を 1 つ書くだけ。
+    let read = unsafe {
+        SystemParametersInfoW(
+            SPI_GETMOUSEHOVERTIME as u32,
+            0,
+            (&mut ms as *mut u32).cast(),
+            0,
+        )
+        .ok()
+    };
+    match read {
+        Ok(()) => u64::from(ms),
+        Err(e) => {
+            WARNED.call_once(|| {
+                tracing::warn!(
+                    event = "mouse_hover_time_unreadable",
+                    error = %e,
+                    "OS のマウスの止まり時間を読めない → {DEFAULT_HOVER_MS} ミリ秒で続ける"
+                );
+            });
+            DEFAULT_HOVER_MS
+        }
+    }
+}
+
+/// OS のボタン（左・右・中・X1・X2）がどれか今押されているか。
+pub(crate) fn os_buttons_held() -> bool {
+    use crate::bindings::{
+        GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON, VK_XBUTTON1, VK_XBUTTON2,
+    };
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2]
+        .into_iter()
+        // SAFETY: GetAsyncKeyState は仮想キー番号を値で受け取り、状態を返すだけ。
+        .any(|vk| unsafe { GetAsyncKeyState(vk) } < 0)
+}

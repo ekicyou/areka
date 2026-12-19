@@ -81,6 +81,10 @@ pub struct MouseWiring {
     ghost: Arc<str>,
     /// マウスの知らせを閉じているか（[`MouseWiring::set_muted`]）。
     muted: bool,
+    /// OS の「マウスを止めたと見なす時間」（ms）の読み口。
+    hover_ms: fn() -> u64,
+    /// OS のボタンがどれか押されているかの読み口。
+    buttons_held: fn() -> bool,
 }
 
 /// 押下ハンドラが預かる右ダブルクリック 1 件分の材料。
@@ -132,6 +136,8 @@ impl MouseWiring {
             wheel: HashMap::new(),
             ghost: Arc::from(""),
             muted: false,
+            hover_ms: char_watch::os_hover_ms,
+            buttons_held: char_watch::os_buttons_held,
         }
     }
 
@@ -153,6 +159,8 @@ impl MouseWiring {
             wheel: HashMap::new(),
             ghost: Arc::from(""),
             muted: false,
+            hover_ms: || 400,
+            buttons_held: || false,
         }
     }
 
@@ -310,6 +318,11 @@ impl MouseWiring {
     /// 終了指示（[`send_close_request`](Self::send_close_request)）は閉じていても送る。
     pub fn set_muted(&mut self, muted: bool) {
         self.muted = muted;
+    }
+
+    /// 送りの門が閉じているか（メニューの門か、閉じ中）。[`send_mouse`](Self::send_mouse) の条件と揃える。
+    pub(crate) fn is_closed(&self) -> bool {
+        hold::is_held() || self.muted
     }
 
     /// マウスの知らせを 1 件送り、送れたら応答の履歴に積む。失敗は warn＋何もしない。返り値は送れたか。
