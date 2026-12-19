@@ -295,3 +295,97 @@ surface14
         seen.always_long_laps
     );
 }
+
+/// 排他の `random`（相手に `always` と `sometimes`）・`shared-index` と `background` の `always` を持つ
+/// 手作りのシェルで、温まりの後の刻みが確保しない。
+#[test]
+fn exclusive_shared_index_and_background_ticks_allocate_nothing_after_warm_up() {
+    let table = table_of(
+        "surface0
+{
+         animation1.interval,random,2
+         animation1.option,exclusive,(2,3)
+         animation1.pattern0,overlay,10,100-200,0,0
+         animation1.pattern1,overlay,11,100,0,0
+         animation2.interval,always
+         animation2.pattern0,overlay,12,100-300,0,0
+         animation2.pattern1,overlay,13,100-300,0,0
+         animation3.interval,sometimes
+         animation3.pattern0,overlay,14,50-150,0,0
+         animation4.interval,always
+         animation4.option,shared-index
+         animation4.pattern0,overlay,15,100,0,0
+         animation4.pattern1,overlay,16,100,0,0
+         animation5.interval,always
+         animation5.option,background
+         animation5.pattern0,overlay,17,100,0,0
+         animation5.pattern1,overlay,18,100,0,0
+}
+surface10
+{
+}
+surface11
+{
+}
+surface12
+{
+}
+surface13
+{
+}
+surface14
+{
+}
+surface15
+{
+}
+surface16
+{
+}
+surface17
+{
+}
+surface18
+{
+}
+",
+    );
+    let session = AllocSession::begin();
+    let mut rt = LoopRuntime::new(cfg(table, seeded_rng(SEED)));
+    let mut states = ScopeStates::new(crate::DefaultBinds::uniform(build_static_bindset(&[])));
+    states.apply(&ActorKey::from("0"), SurfaceTarget::Show(0));
+    let mut now = at_ms(0);
+    let mut i = 0u64;
+    let mut run = |until_ms: i64, session: Option<&AllocSession>, now: &mut _, i: &mut u64| {
+        let mut counts = Vec::with_capacity(1_000);
+        let mut exclusive_shows = 0usize;
+        while *now <= at_ms(until_ms) {
+            let mut tick = || {
+                rt.tick_into(*now, &mut states, &mut |cmd| {
+                    if let DisplayCommand::Show { pattern, .. } = cmd
+                        && pattern.get(1).is_some()
+                    {
+                        exclusive_shows += 1;
+                    }
+                });
+            };
+            match session {
+                Some(session) => {
+                    let ((), tally, sites) = session.window_with_sites(3, tick);
+                    counts.push((tally, sites));
+                }
+                None => tick(),
+            }
+            *now = *now + step(*i);
+            *i += 1;
+        }
+        (counts, exclusive_shows)
+    };
+    run(20_000, None, &mut now, &mut i);
+    let (counts, exclusive_shows) = run(40_000, Some(&session), &mut now, &mut i);
+    for (tally, sites) in &counts {
+        assert_eq!(tally.allocs, 0, "{tally:?}{sites:#?}");
+        assert_eq!(tally.reallocs, 0, "{tally:?}{sites:#?}");
+    }
+    assert!(exclusive_shows > 0, "排他のコマが 2 回目の並びに出る");
+}

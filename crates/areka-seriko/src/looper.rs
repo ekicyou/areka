@@ -578,9 +578,10 @@ impl LoopRuntime {
                 Slot::Shell => &*shell_table,
                 Slot::Balloon => balloon_tables.get(scope).unwrap_or(&empty_balloon_table),
             };
-            let (_, has_trigger) = top_kinds(table, *sid);
-            let exclusive =
-                (table.lottery_order(*sid).next()).is_some_and(|a| a.options.exclusive.is_some());
+            let (has_always, has_trigger) = top_kinds(table, *sid);
+            let exclusive = (crossed || has_always)
+                && (table.lottery_order(*sid).next())
+                    .is_some_and(|a| a.options.exclusive.is_some());
             // 文字を数える面（表に `talk` が在り、窓が開いている）の、今現れている文字の数。
             let talks = table.has_talk();
             let now_seen = (talks && *open).then(|| revealed_at(feeds, scope, now));
