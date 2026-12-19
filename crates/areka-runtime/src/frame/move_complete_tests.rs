@@ -13,12 +13,13 @@ use wintf::ecs::{FrameTime, WindowPos};
 
 use super::super::RuntimeWiring;
 use super::super::run_move_drain_with;
-use super::super::shared_test_support::{attach_kanade, steady_harness, wiring};
+use super::super::shared_test_support::{attach_kanade, steady_harness, test_kanade, wiring};
 use super::super::test_support::{FrameHarness, all_shown, capture_logs, pos_of, zero_clock};
 use super::super::timed_window::run_timed_window_phase;
 use crate::move_cue::{
     CueStamp, MotionSpec, MoveMode, PositionCue, ReleaseToken, parse_move_directive,
 };
+use crate::session_hooks::{NO_BODY, SessionHooks};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 
@@ -82,7 +83,7 @@ fn finished(rx: &Receiver<KanadeMsg>) -> Vec<MoveFinished> {
 }
 
 fn notices(rx: &Receiver<KanadeMsg>) -> Vec<MoveCompleteNotice> {
-    finished(rx).into_iter().filter_map(|f| f.notice).collect()
+    finished(rx).into_iter().map(|f| f.notice).collect()
 }
 
 fn warned<'a>(logs: &'a [String], name: &str) -> Vec<&'a String> {
@@ -120,14 +121,14 @@ fn an_arrived_sync_move_hands_its_notice_and_handle_to_kanade() {
     assert_eq!(f.talk, Some(TalkId(7)));
     assert_eq!(
         f.notice,
-        Some(MoveCompleteNotice {
+        MoveCompleteNotice {
             id: "OnDone".into(),
             scope: 1,
             result: MoveResult::Complete,
             position: Some((10, y)),
             remaining: Some((0, 0)),
             elapsed_ms: 500,
-        })
+        }
     );
     assert!(released.try_recv().is_err(), "札では解かない");
     assert!(warned(&logs, "move_release_dropped").is_empty(), "{logs:?}");
@@ -172,14 +173,14 @@ fn a_canceled_move_reports_where_it_stopped() {
     assert!(sent[0].release.is_none(), "非同期の移動は取っ手を持たない");
     assert_eq!(
         sent[0].notice,
-        Some(MoveCompleteNotice {
+        MoveCompleteNotice {
             id: "OnDone".into(),
             scope: 1,
             result: MoveResult::Canceled,
             position: Some((start.x + 250, start.y)),
             remaining: Some((750, 0)),
             elapsed_ms: 250,
-        })
+        }
     );
 }
 
@@ -209,7 +210,7 @@ fn a_replaced_move_reports_canceled_with_its_handle() {
     let mut sent = finished(&rx);
     assert_eq!(sent.len(), 1, "ID の無い次の移動は送らない");
     let f = sent.remove(0);
-    let notice = f.notice.expect("中身");
+    let notice = f.notice;
     assert_eq!(notice.id, "OnFirst");
     assert_eq!(notice.result, MoveResult::Canceled);
     assert_eq!(notice.position, Some((start.x + 100, start.y)));
@@ -243,14 +244,14 @@ fn a_move_without_its_window_reports_canceled_without_position() {
     let f = sent.remove(0);
     assert_eq!(
         f.notice,
-        Some(MoveCompleteNotice {
+        MoveCompleteNotice {
             id: "OnDone".into(),
             scope: 5,
             result: MoveResult::Canceled,
             position: None,
             remaining: None,
             elapsed_ms: 0,
-        })
+        }
     );
     assert!(f.release.is_some());
     assert!(released.try_recv().is_err());
@@ -287,14 +288,14 @@ fn a_move_whose_destination_cannot_be_resolved_reports_canceled_with_its_handle(
         let f = sent.remove(0);
         assert_eq!(
             f.notice,
-            Some(MoveCompleteNotice {
+            MoveCompleteNotice {
                 id: "OnDone".into(),
                 scope: 1,
                 result: MoveResult::Canceled,
                 position: None,
                 remaining: None,
                 elapsed_ms: 0,
-            }),
+            },
             "{duration:?}"
         );
         assert!(f.release.is_some(), "{duration:?}: 取っ手を渡す");
@@ -331,14 +332,14 @@ fn an_instant_move_reports_complete_at_once() {
     let f = sent.remove(0);
     assert_eq!(
         f.notice,
-        Some(MoveCompleteNotice {
+        MoveCompleteNotice {
             id: "OnPut".into(),
             scope: 1,
             result: MoveResult::Complete,
             position: Some((placed.x, placed.y)),
             remaining: Some((0, 0)),
             elapsed_ms: 0,
-        })
+        }
     );
     assert!(f.release.is_some(), "同期の瞬時の移動も取っ手を渡す");
     assert!(released.try_recv().is_err());
@@ -385,5 +386,41 @@ fn a_failed_send_releases_the_barrier_once() {
     assert!(released.try_recv().is_err(), "解くのは 1 回");
     let failed = warned(&logs, "move_complete_send_failed");
     assert_eq!(failed.len(), 1, "{logs:?}");
+    assert!(warned(&logs, "move_release_dropped").is_empty(), "{logs:?}");
+}
+
+/// 席へのイベントを止めている間は知らせを送らず、記録を 1 行残してフレームの時刻で区切りを解く。
+#[test]
+fn a_withheld_seat_gets_no_notice_but_the_barrier_is_released() {
+    let mut harness = steady_harness();
+    let rx = attach_kanade(&mut harness.world);
+    harness.world.insert_resource(SessionHooks {
+        kanade: test_kanade,
+        events_withheld: |_, _| true,
+        ..NO_BODY
+    });
+    let (tx, mut wiring) = wiring();
+    let (release, released) = token();
+    tx.send(move_cue(
+        1,
+        10,
+        ms(500),
+        at_ms(0),
+        sync(Some("walk")),
+        Some(release),
+    ))
+    .expect("送れる");
+    frame(&mut wiring, &mut harness, 250);
+
+    let logs = capture_logs(|| frame(&mut wiring, &mut harness, 500));
+
+    assert!(finished(&rx).is_empty(), "知らせは送らない");
+    assert_eq!(released.try_recv(), Ok((TalkId(7), at_ms(500))));
+    let withheld: Vec<_> = logs
+        .iter()
+        .filter(|l| l.contains("event=\"ghost_swap_event_withheld\"") && l.contains("level=INFO"))
+        .collect();
+    assert_eq!(withheld.len(), 1, "{logs:?}");
+    assert!(withheld[0].contains("OnMoveComplete"), "{logs:?}");
     assert!(warned(&logs, "move_release_dropped").is_empty(), "{logs:?}");
 }

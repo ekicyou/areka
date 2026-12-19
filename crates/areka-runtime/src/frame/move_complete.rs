@@ -5,7 +5,7 @@ use areka_placement::resolver::PointPx;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use bevy_ecs::world::World;
 use dola::TimePoint;
-use tracing::warn;
+use tracing::{info, warn};
 
 use super::timed_move::{MoveEndKind, MoveEnded};
 use crate::move_cue::{MoveMode, ReleaseToken};
@@ -29,7 +29,7 @@ fn notice_of(ended: &MoveEnded) -> Option<MoveCompleteNotice> {
 }
 
 /// ID つきの移動の終わりを席の kanade へ送る。同期の移動は区切りを解く取っ手を添える。ID の無い移動は
-/// 送らず、札があれば終わり方を理由に解く。送れなければ取っ手を取り戻し、`now` に区切りを解く。
+/// 送らず、札があれば終わり方を理由に解く。席へのイベントを止めている間と、送れなかったときは、`now` に区切りを解く。
 pub(super) fn send_move_finished(
     world: &World,
     seat: GhostSeatId,
@@ -42,9 +42,30 @@ pub(super) fn send_move_finished(
         }
         return;
     };
+    if (SessionHooks::of(world).events_withheld)(world, seat) {
+        let released = ended
+            .release
+            .map(|token| token.hand_over().release(now).is_ok());
+        info!(
+            event = "ghost_swap_event_withheld",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            name = notice.event_name(),
+            ?released,
+            "[ghost_swap] 席へのイベントを止めているので移動の終わりの知らせを送らない——区切りがあれば解く"
+        );
+        if released == Some(false) {
+            warn!(
+                event = "move_release_send_failed",
+                seat = %seat,
+                "[ghost_swap] 区切りを解く指示を配り手へ送れなかった"
+            );
+        }
+        return;
+    }
     let finished = MoveFinished {
         talk: ended.stamp.talk,
-        notice: Some(notice),
+        notice,
         release: ended.release.map(ReleaseToken::hand_over),
     };
     let message = KanadeMsg::MoveFinished(finished);

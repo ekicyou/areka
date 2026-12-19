@@ -734,7 +734,7 @@ pub struct MoveCompleteNotice {
     pub elapsed_ms: u64,
 }
 // areka-kanade::msg
-pub struct MoveFinished { pub talk: Option<TalkId>, pub notice: Option<MoveCompleteNotice>, pub release: Option<ReleaseHandle> }
+pub struct MoveFinished { pub talk: Option<TalkId>, pub notice: MoveCompleteNotice, pub release: Option<ReleaseHandle> }
 pub enum KanadeMsg { /* 既存 */, MoveFinished(MoveFinished) }
 ```
 
@@ -748,10 +748,10 @@ pub enum KanadeMsg { /* 既存 */, MoveFinished(MoveFinished) }
 
 #### KanadeMoveComplete（`schedule/move_complete.rs`）
 
-- `MoveFinished` を受けると、`notice` があれば送る名前を決める: ID が `On` で始まればその ID（14.2・`validate_notify` と同じ検査）、ほかは `OnMoveComplete`（`ALLOWED_EVENT_IDS` に足す・`// ukadoc:` の URL つき）。
+- `MoveFinished` を受けると、送る名前を決める: ID が `On` で始まればその ID（14.2・`validate_notify` と同じ検査）、ほかは `OnMoveComplete`（`ALLOWED_EVENT_IDS` に足す・`// ukadoc:` の URL つき）。
 - References: `[ID, スコープ, complete|canceled, x, y, 残りの x, 残りの y, 経過ミリ秒]`。空の欄は空の文字列。
-- 送り方: `release` があれば NOTIFY（応答の台本を再生しない・14.5）、ほかは GET でふだんのイベントと同じ扱い（話している最中の扱いも今の決まりのまま・14.6）。
-- 席へのイベントを止めている間（`events_withheld`）は送らず、`info!(event="ghost_swap_event_withheld")` を残す（`OnShellScaling` と同じ・設計の議論の決め 9）。
+- 送り方: `release` があれば NOTIFY（応答の台本を再生しない・14.5）、ほかは GET でふだんのイベントと同じ扱い（話している最中の扱いも今の決まりのまま・14.6）。NOTIFY は区切りで待つトークが今のトークでなければ送らない（`move_complete_replaced`）。GET はどのトークから動かしたかを問わない。定常以外と終了・切替の保留中は送らない（`move_complete_not_steady`）。
+- 席へのイベントを止めている間（`events_withheld`）は送らず、`info!(event="ghost_swap_event_withheld")` を残す（`OnShellScaling` と同じ・設計の議論の決め 9）。止めているかは `World` の `SessionHooks` でしか分からないので、UI の側（`frame/move_complete.rs`）が `MoveFinished` を作る前に確かめ、札を `hand_over` して `release(相 15b のフレームの時刻)` で解く。
 - 送り終わった後（応答を受けた後、送れなかったとき、止めたときも）、`release` の取っ手で `ReleaseHandle::release(dola::now())` を呼ぶ。取っ手は `ReleaseLine` で `DispatcherMsg::ReleaseWait { talk_id, at }` を dispatcher の受け箱へ入れる（今のトークと違えば dispatcher と話し手の側が捨てる）。SHIORI の失敗は `warn!` を残し、区切りは解く（台本を止めたままにしない）。
 
 ### areka-emo-present

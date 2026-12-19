@@ -235,7 +235,7 @@
   - _Dispatch: standard — 中身の決まりは設計にあるが、移動の終わり方の全部から知らせを作る配線が要る_
   - _Requirements: 14.1, 14.3, 14.4, 14.7_
 
-- [ ] 6.4 kanade が `OnMoveComplete` を送り、済んだら区切りを解く
+- [x] 6.4 kanade が `OnMoveComplete` を送り、済んだら区切りを解く
   - 2.4 が置いた仮の受ける腕を置き換え、受けた知らせの送る名前を決める（ID が `On` で始まればその ID・通知の検査と同じ決まり、ほかは `OnMoveComplete`）。`OnMoveComplete` を許可の表に ukadoc の URL つきで足す
   - References を 8 つ（ID・スコープ・`complete`／`canceled`・位置・残り・経過）並べ、空の欄は空の文字列にする。札があれば NOTIFY（応答を再生しない）、無ければふだんのイベントと同じ GET
   - イベントを止めている間は送らず `info!(event="ghost_swap_event_withheld")` を残す。送り終わった後・送れなかったとき・止めたときも、札で区切りを解く指示を出す。SHIORI の失敗は `warn!(event="move_complete_failed")` を残して解く
