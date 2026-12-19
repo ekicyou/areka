@@ -30,7 +30,7 @@
   - _Dispatch: mechanical — 既存の App の範囲の鍵と同じ形で鍵・表の行・読み口を足す_
   - _Requirements: 5.2, 5.8_
 
-- [ ] 1.4 (P) MCP の書きの列を、設定の窓と共有する書きの列へ移す
+- [x] 1.4 (P) MCP の書きの列を、設定の窓と共有する書きの列へ移す
   - MCP の値の書きにある列（積む・閉じる・1 本のスレッド）を本体の共有の書きの列へ移し、MCP の値の書きと MCP の閉じる道はそれを呼ぶ
   - スレッドの名前を `areka-write-queue` に、起こせない・積めないときの記録の名前を `write_queue_failed` に改め、MCP の値の書きの兄弟テストの記録の名前を追わせる
   - 仕事の panic の受け方と記録の文脈の運び方は今のまま移す
@@ -268,3 +268,4 @@
 ## Implementation Notes
 - 1.1: 上限の解き方は `resolve(env_name, env, remembered, default)` の 4 引数（`LimitSource::Env(&'static str)` を作るため）。状態は `OnceLock<LimitsState>`（env と 3 つの `AtomicU64`）。公開: `LimitItem`・`LimitKind`・`LimitSource`・`LimitsReport`・`parse_limit`、`AnimationLimits::{current,report,set_remembered(kind, Option<u64>)}`
 - 1.3: 起動の前の読み口は `areka_session::boot_resolve::read_app_values(app_profile_dir, keys) -> Vec<Option<String>>`（鍵の順）。鍵は `PersistKey::AnimatedImageMax{Frames,Pixels,TotalPixels}`
+- 1.4: 共有の書きの列は `crate::write_queue::{push(world, Job) -> Result<(), ()>, close, Job, WriteQueue}`。areka の crate は lib の的が無いので `cargo test -p areka --bins`

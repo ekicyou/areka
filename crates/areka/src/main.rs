@@ -58,6 +58,7 @@ mod tick_gate_config;
 
 mod mcp;
 mod menu;
+mod write_queue;
 
 /// 乗算済み BGRA → 透過 PNG（MCP とオフラインの書き出しが共有）。
 mod png_image;
