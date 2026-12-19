@@ -13,7 +13,7 @@ use std::time::Duration;
 use areka_emo_present::presenter::ShownSurface;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_emo_text::scroll_marker::WheelLines;
-use areka_kanade::{ClickButton, MouseEventKind, MouseInput};
+use areka_kanade::{ClickButton, HoverEdge, MouseEventKind, MouseInput};
 use areka_runtime::session_hooks::SessionHooks;
 use areka_sakura::ActorKey;
 use areka_seriko::SerikoSink;
@@ -21,13 +21,18 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemState;
 use bevy_ecs::world::WorldId;
 use wintf::ecs::common::{CachedQuery, with_cached_query};
+use wintf::ecs::cursor::CursorTrigger;
+use wintf::ecs::cursor::answer::push_cursor;
 use wintf::ecs::find_owner_window;
 use wintf::ecs::pointer::{PointerState, dispatch_pointer_events};
 use wintf::ecs::world::TickWaker;
 use wintf::ecs::{FrameTime, Input, WindowDragging, WindowHidden, WindowPos};
 
 use super::balloon_wheel::os_wheel_lines;
-use super::hover_region::{AnimSighting, HoverSend, HoverSighting, plan_anim, plan_hover};
+use super::hover_region::{
+    AnimSighting, HoverSend, HoverSighting, RestPlan, RestSighting, plan_anim, plan_hover,
+    plan_rest,
+};
 use super::shell_box::box_under_point;
 use super::shell_box_handler::box_place;
 use super::wheel::{WheelAccum, WheelPlan, WheelRotation, plan_wheel};
@@ -53,6 +58,7 @@ pub fn register_char_watch(world: &mut World) {
 }
 
 /// カーソルが上に居るキャラ窓 1 つの見え方。
+#[derive(Clone, Copy)]
 struct Over {
     window: Entity,
     scope: u32,
@@ -60,6 +66,8 @@ struct Over {
     /// 持ち主が窓の entity そのもの（絵の透けた所の上）。
     transparent: bool,
     wheel: i16,
+    /// この刻みにどれかのボタンの押しが届いた（配りの前なので押した刻みの旗が残っている）。
+    pressed: bool,
 }
 
 fn send_hover(wiring: &MouseWiring, scope: u32, s: HoverSend) {
@@ -101,17 +109,23 @@ fn collect_overs(world: &mut World) -> Vec<(GhostSeatId, Over)> {
     thread_local! {
         static OWNERS: CachedQuery<(Entity, &'static PointerState)> = const { Cell::new(None) };
     }
-    let owners: Vec<(Entity, (i64, i64), i16)> = with_cached_query(&OWNERS, world, |q, world| {
-        q.iter(world)
-            .map(|(e, s)| {
-                let client = (s.client_point.x as i64, s.client_point.y as i64);
-                (e, client, s.wheel.vertical)
-            })
-            .collect()
-    });
+    let owners: Vec<(Entity, (i64, i64), i16, bool)> =
+        with_cached_query(&OWNERS, world, |q, world| {
+            q.iter(world)
+                .map(|(e, s)| {
+                    let client = (s.client_point.x as i64, s.client_point.y as i64);
+                    let pressed = s.left_down
+                        || s.right_down
+                        || s.middle_down
+                        || s.xbutton1_down
+                        || s.xbutton2_down;
+                    (e, client, s.wheel.vertical, pressed)
+                })
+                .collect()
+        });
     owners
         .into_iter()
-        .filter_map(|(owner, client, wheel)| {
+        .filter_map(|(owner, client, wheel, pressed)| {
             let window = find_owner_window(world, owner)?;
             let scope = char_scope(world, window)?;
             let seat = window_seat(world, window)?;
@@ -123,6 +137,7 @@ fn collect_overs(world: &mut World) -> Vec<(GhostSeatId, Over)> {
                     client,
                     transparent: owner == window,
                     wheel,
+                    pressed,
                 },
             ))
         })
@@ -322,7 +337,7 @@ fn watch_seat(
     let mut rotations: HashMap<Entity, (u32, WheelRotation)> = HashMap::new();
     let hovers = mouse_wiring_mut(world, seat).hover.clone();
     let mut moved_windows = HashSet::new();
-    for o in overs {
+    for o in &overs {
         let prev = hovers.get(&o.window).cloned();
         let moved = prev.as_ref().is_none_or(|p| p.client != o.client);
         let origin = window_origin(world, o.window);
@@ -419,11 +434,13 @@ fn watch_seat(
     }
     send_anims(world, seat, anims);
 
+    let mut earliest: Option<u64> = None;
+    watch_rest(world, seat, &overs, &moved_windows, now_ms, &mut earliest);
+
     // 溜めの残る窓と回った窓の期限を確かめて吐き出す。
     let wiring = mouse_wiring_mut(world, seat);
     let mut windows: Vec<Entity> = wiring.wheel.keys().copied().collect();
     windows.extend(rotations.keys().filter(|e| !wiring.wheel.contains_key(e)));
-    let mut earliest: Option<u64> = None;
     let mut dropped_zero = Vec::new();
     for e in windows {
         let rotation = rotations.remove(&e);
@@ -461,11 +478,92 @@ fn watch_seat(
         );
     }
 
-    // 溜めが残っていれば最も早い期限で起こしを預け直す（預かりは到来すると倒れる）。
-    // `Wait` は `now_ms < until_ms` のときだけ返るので、期限は常に未来。
+    // 溜めか止まりの期限が残っていれば最も早い期限で起こしを預け直す（預かりは到来すると倒れる）。
     if let Some(until_ms) = earliest {
-        TickWaker::new().wake_after(Duration::from_millis(until_ms - now_ms));
+        TickWaker::new().wake_after(Duration::from_millis(until_ms.saturating_sub(now_ms)));
     }
+}
+
+/// 上に居る窓ごとに止まりの時計を 1 刻み進め、期限が来た窓へ止まったを送る。待つ窓の期限は `earliest` へ混ぜる。
+fn watch_rest(
+    world: &mut World,
+    seat: GhostSeatId,
+    overs: &[Over],
+    moved_windows: &HashSet<Entity>,
+    now_ms: u64,
+    earliest: &mut Option<u64>,
+) {
+    for o in overs {
+        let hidden = world.get::<WindowHidden>(o.window).is_some();
+        let wiring = mouse_wiring_mut(world, seat);
+        let closed = wiring.is_closed() || hidden;
+        let (hover_ms, buttons_held) = (wiring.hover_ms, wiring.buttons_held);
+        let Some(state) = wiring.hover.get_mut(&o.window) else {
+            continue;
+        };
+        let in_region = state.region.is_some();
+        let seen = RestSighting {
+            now_ms,
+            moved: moved_windows.contains(&o.window),
+            // areka の押下の控えは読まない（押したまま窓を離れると左の控えが残る道がある）。
+            held: o.pressed || (in_region && !state.rest.spent && buttons_held()),
+            closed,
+        };
+        let (next, plan) = plan_rest(state.rest, in_region, seen, hover_ms);
+        state.rest = next;
+        match plan {
+            RestPlan::Idle => {}
+            RestPlan::Wait { due_ms } => {
+                *earliest = Some(earliest.map_or(due_ms, |t| t.min(due_ms)));
+            }
+            RestPlan::Due => send_rest(world, seat, o),
+        }
+    }
+}
+
+/// 期限が来た窓の今の面の当たり判定で止まったを送る。名前があれば送れたかに関わらずその滞在を使い切る。
+fn send_rest(world: &mut World, seat: GhostSeatId, o: &Over) {
+    if o.transparent {
+        tracing::debug!(
+            event = "mouse_hover_not_sent",
+            reason = "transparent",
+            scope = o.scope
+        );
+        return;
+    }
+    let hit = resolve_hit_owned(world, o.window, o.scope, o.client.0, o.client.1);
+    let Some(region) = hit.region else {
+        tracing::debug!(
+            event = "mouse_hover_not_sent",
+            reason = "no_region",
+            scope = o.scope
+        );
+        return;
+    };
+    let wiring = mouse_wiring_mut(world, seat);
+    let input = MouseInput {
+        scope: o.scope,
+        x: hit.surface_point.0,
+        y: hit.surface_point.1,
+        region: Some(region),
+        kind: MouseEventKind::Hover(HoverEdge::Hover),
+    };
+    let sent = wiring.send_mouse(input, "hover_rest");
+    if let Some(s) = wiring.hover.get_mut(&o.window) {
+        s.rest.spent = true;
+    }
+    if sent {
+        push_hover_cursor(world, o.window);
+    }
+}
+
+/// 送った窓のカーソルの形を「止まった」にする。
+fn push_hover_cursor(world: &World, window: Entity) {
+    #[cfg(test)]
+    if rest_tests::tap_cursor(window) {
+        return;
+    }
+    push_cursor(world, window, CursorTrigger::Hover);
 }
 
 /// 点（シェルの窓のクライアント物理 px）の下の箱に隠れた行があれば、その箱を回転 `delta` で送って
@@ -517,6 +615,10 @@ mod tests;
 #[cfg(test)]
 #[path = "char_watch_anim_tests.rs"]
 mod anim_tests;
+
+#[cfg(test)]
+#[path = "char_watch_rest_tests.rs"]
+mod rest_tests;
 
 /// OS の「マウスを止めたと見なす時間」（ms）。読めなければ 400 で続け、警告はプロセスで 1 回だけ。
 pub(crate) fn os_hover_ms() -> u64 {

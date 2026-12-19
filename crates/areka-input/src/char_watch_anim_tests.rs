@@ -22,9 +22,10 @@ use bevy_ecs::prelude::*;
 use dola::{TimePoint, TimeSpan};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
-use std::sync::mpsc;
+use std::sync::{MutexGuard, mpsc};
 use std::time::Duration;
 use wintf::ecs::pointer::PointerState;
+use wintf::ecs::world::tick_waker::testing;
 use wintf::ecs::{
     FrameTime, PhysicalPoint, Point, SizeI, Window, WindowDragging, WindowHidden, WindowPos,
 };
@@ -80,10 +81,13 @@ const AT: TimePoint = TimePoint::ZERO;
 struct Rig {
     world: World,
     rx: mpsc::Receiver<KanadeMsg>,
+    /// 止まりの時計は起こしの期限を預けるので、プロセスに 1 つの起こしの跡を読む他のテストと順に回す。
+    _serial: MutexGuard<'static, ()>,
 }
 
 /// 受け皿つきの見張り（送り先が在るかは `ready`）。
 fn rig(ready: bool) -> Rig {
+    let serial = testing::lock();
     SWAPPED.with(|s| s.set(false));
     TAP.with(|t| {
         *t.borrow_mut() = Some(Tap {
@@ -93,7 +97,11 @@ fn rig(ready: bool) -> Rig {
     });
     let (mut world, rx) = world_with_wiring(mock, Box::new(|| 0));
     world.insert_resource(FrameTime(AT));
-    Rig { world, rx }
+    Rig {
+        world,
+        rx,
+        _serial: serial,
+    }
 }
 
 fn name(n: &str) -> Option<String> {
@@ -289,7 +297,6 @@ fn hidden_sends_none_and_shown_again_rechecks() {
 /// メニューの間も、マウスの知らせを閉じた席でも送る（SHIORI へは送らない）。
 #[test]
 fn sends_while_the_menu_holds_and_the_seat_is_muted() {
-    let _lock = wintf::ecs::world::tick_waker::testing::lock();
     let mut r = rig(true);
     let (_win, child) = r.window(0, 1000, 500);
     {
@@ -340,7 +347,7 @@ fn without_a_sink_the_record_stays_and_nothing_is_logged() {
         let logs = capture_logs(|| sent = r.run());
         (r, win, child, sent, logs)
     };
-    let (_, _, _, _, with_sink) = logs_of(true);
+    let with_sink = logs_of(true).4;
     let (mut r, win, child, sent, without) = logs_of(false);
     assert_eq!(sent, vec![]);
     assert_eq!(r.anim_region(win), None);
@@ -358,11 +365,16 @@ fn hooked_sink(world: &World, _: GhostSeatId) -> Option<&SerikoSink> {
 /// 本物の送り口: 本体の口の seriko の送り手へ送れば控えを書き、口が無ければ書かない。
 #[test]
 fn real_sink_is_looked_up_through_the_session_hooks() {
+    let serial = testing::lock();
     TAP.with(|t| *t.borrow_mut() = None);
     SWAPPED.with(|s| s.set(false));
-    let (mut world, _rx) = world_with_wiring(mock, Box::new(|| 0));
+    let (mut world, rx) = world_with_wiring(mock, Box::new(|| 0));
     world.insert_resource(FrameTime(AT));
-    let mut r = Rig { world, rx: _rx };
+    let mut r = Rig {
+        world,
+        rx,
+        _serial: serial,
+    };
     let (win, child) = r.window(0, 1000, 500);
     r.point(child, 10, 5);
     char_watch(&mut r.world);

@@ -44,15 +44,15 @@ fn mock(scope: u32, x: i64, y: i64) -> HitRegion {
     }
 }
 
-struct Rig {
-    world: World,
-    rx: mpsc::Receiver<KanadeMsg>,
-    clock: Rc<Cell<u64>>,
+pub(super) struct Rig {
+    pub(super) world: World,
+    pub(super) rx: mpsc::Receiver<KanadeMsg>,
+    pub(super) clock: Rc<Cell<u64>>,
     /// 溜めは起こしの期限を預けるので、プロセスに 1 つの起こしの跡を読む他のテストと順に回す。
     _serial: MutexGuard<'static, ()>,
 }
 
-fn rig() -> Rig {
+pub(super) fn rig() -> Rig {
     let serial = testing::lock();
     SWAPPED.with(|s| s.set(false));
     let clock = Rc::new(Cell::new(0));
@@ -68,7 +68,7 @@ fn rig() -> Rig {
 
 impl Rig {
     /// 偽のキャラ窓と、その子（絵の当たった所）。
-    fn window(&mut self, scope: usize) -> (Entity, Entity) {
+    pub(super) fn window(&mut self, scope: usize) -> (Entity, Entity) {
         let win = self
             .world
             .spawn((
@@ -86,7 +86,7 @@ impl Rig {
     }
 
     /// `e` に `PointerState` を載せる（ホイールは 0）。
-    fn point(&mut self, e: Entity, x: i32, y: i32) {
+    pub(super) fn point(&mut self, e: Entity, x: i32, y: i32) {
         self.point_wheel(e, x, y, 0, 0);
     }
 
@@ -101,11 +101,11 @@ impl Rig {
         });
     }
 
-    fn away(&mut self, e: Entity) {
+    pub(super) fn away(&mut self, e: Entity) {
         self.world.entity_mut(e).remove::<PointerState>();
     }
 
-    fn run(&mut self) -> Vec<MouseInput> {
+    pub(super) fn run(&mut self) -> Vec<MouseInput> {
         char_watch(&mut self.world);
         // 本番では FrameFinalize がホイールを 0 に戻す（1 tick だけ有効）。
         let owners: Vec<Entity> = self
@@ -123,12 +123,17 @@ impl Rig {
         drain_mouse(&self.rx)
     }
 
-    fn wiring(&self) -> &MouseWiring {
+    pub(super) fn wiring(&self) -> &MouseWiring {
         self.world.first_seat_map::<MouseWiring>().unwrap()
     }
 }
 
-fn hover(scope: u32, edge: HoverEdge, at: (i64, i64), region: Option<&str>) -> MouseInput {
+pub(super) fn hover(
+    scope: u32,
+    edge: HoverEdge,
+    at: (i64, i64),
+    region: Option<&str>,
+) -> MouseInput {
     MouseInput {
         scope,
         x: at.0,

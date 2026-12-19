@@ -211,6 +211,7 @@ fn forgetting_dead_windows_drops_only_the_vanished_window() {
 
 #[test]
 fn watcher_and_answer_resolve_the_same_region_at_the_same_point() {
+    let _serial = wintf::ecs::world::tick_waker::testing::lock();
     let mut world = wired_world(Some(ShellCursorAssets::default()));
     let w = char_window(&mut world, 0);
     let child = world.spawn(ChildOf(w)).id();
