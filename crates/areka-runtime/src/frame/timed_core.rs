@@ -156,6 +156,11 @@ impl TimedCore {
             .is_none_or(|l| now >= l.end)
     }
 
+    /// その値の最後に始めた変化の終わりの時刻（止めた・飛ばした後は None）。
+    pub fn end(&self, scope: u32, channel: Channel) -> Option<TimePoint> {
+        self.live.get(&variable_name(scope, channel)).map(|l| l.end)
+    }
+
     /// 終わっていない変化が 1 つでもあるか。
     pub fn running(&self) -> bool {
         self.rt.has_instances()

@@ -98,13 +98,13 @@ fn a_timed_alpha_becomes_a_change_and_settles_on_its_end_value() {
     timed.accept(alpha(0, 0.0, ms(1000), at_ms(100)));
 
     assert!(
-        timed.advance(&mut harness.world, SEAT, at_ms(600)),
+        timed.advance(&mut harness.world, SEAT, at_ms(600)).running,
         "走っている"
     );
     assert_eq!(timed.look(0).alpha, 50.0);
 
     assert!(
-        !timed.advance(&mut harness.world, SEAT, at_ms(1100)),
+        !timed.advance(&mut harness.world, SEAT, at_ms(1100)).running,
         "終わった"
     );
     assert_eq!(timed.look(0).alpha, 0.0);
@@ -118,7 +118,7 @@ fn requests_turn_into_changes_in_fire_time_order() {
     timed.accept(alpha(0, 30.0, TimeSpan::ZERO, at_ms(200)));
     timed.accept(alpha(0, 0.0, ms(1000), at_ms(0)));
 
-    let running = timed.advance(&mut harness.world, SEAT, at_ms(500));
+    let running = timed.advance(&mut harness.world, SEAT, at_ms(500)).running;
 
     assert_eq!(timed.look(0).alpha, 30.0);
     assert!(!running, "瞬時の指令が時間つきの変化を止めた");
@@ -158,7 +158,7 @@ fn a_request_without_its_window_changes_nothing_and_warns_once() {
     timed.accept(move_x(5, 10, ms(500), at_ms(0), Some(release)));
 
     let logs = capture_logs(|| {
-        assert!(!timed.advance(&mut harness.world, SEAT, at_ms(100)));
+        assert!(!timed.advance(&mut harness.world, SEAT, at_ms(100)).running);
     });
 
     assert_eq!(timed.look(5), LookState::default());
@@ -190,7 +190,7 @@ fn cancel_without_a_running_move_does_nothing() {
     });
 
     let logs = capture_logs(|| {
-        assert!(!timed.advance(&mut harness.world, SEAT, at_ms(100)));
+        assert!(!timed.advance(&mut harness.world, SEAT, at_ms(100)).running);
     });
 
     assert_eq!(x_of(&harness, 0), before);
@@ -209,12 +209,12 @@ fn a_timed_move_lands_on_its_destination_at_the_end_and_releases_once() {
     let (release, released) = token();
     timed.accept(move_x(1, 10, ms(500), at_ms(0), Some(release)));
 
-    assert!(timed.advance(&mut harness.world, SEAT, at_ms(250)));
+    assert!(timed.advance(&mut harness.world, SEAT, at_ms(250)).running);
     assert!(timed.moving(1));
     assert_eq!(released.try_recv(), Err(TryRecvError::Empty));
 
     let logs = capture_logs(|| {
-        assert!(!timed.advance(&mut harness.world, SEAT, at_ms(500)));
+        assert!(!timed.advance(&mut harness.world, SEAT, at_ms(500)).running);
     });
 
     assert_eq!(x_of(&harness, 1), 10);
@@ -235,7 +235,7 @@ fn cancel_stops_a_running_move_at_its_fire_time() {
         stamp: stamp(at_ms(250)),
     });
 
-    assert!(!timed.advance(&mut harness.world, SEAT, at_ms(400)));
+    assert!(!timed.advance(&mut harness.world, SEAT, at_ms(400)).running);
 
     assert_eq!(x_of(&harness, 1), start + 250);
     assert!(!timed.moving(1));

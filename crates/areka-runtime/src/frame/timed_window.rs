@@ -3,8 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_compose::ScaleRatio;
-use areka_placement::follow::StickyStep;
-use areka_placement::resolver::PointPx;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 use bevy_ecs::world::World;
@@ -13,11 +11,9 @@ use tracing::{debug, info, warn};
 use wintf::ecs::world::TickWaker;
 
 use super::super::look_cue_args::{AlphaDirective, LookValue, ScalingDirective};
-use super::super::move_cue::{
-    CueStamp, MotionSpec, MoveDestination, MoveDirective, MoveMode, ReleaseToken, land_move,
-    resolve_move_destination,
-};
+use super::super::move_cue::{CueStamp, MotionSpec, MoveDirective, MoveMode, ReleaseToken};
 use super::timed_core::{Channel, TimedCore, Transition};
+use super::timed_move::{self, MoveEnded, MoveFlight};
 use super::{RuntimeWiring, resolve_frame_now};
 
 /// 相 15 が受け付けの列へ入れる指令。
@@ -117,9 +113,11 @@ impl LookState {
     }
 }
 
-struct MoveFlight {
-    dest: MoveDestination,
-    release: Option<ReleaseToken>,
+/// 1 回の進みの結果。
+pub(crate) struct Advanced {
+    /// 変化が残っている。
+    pub(crate) running: bool,
+    pub(crate) ended: Vec<MoveEnded>,
 }
 
 /// 席の時間つきの変化（ゴーストが降りると結線と一緒に落ちる）。
@@ -137,21 +135,36 @@ impl TimedWindows {
         self.inbox.push(request);
     }
 
-    /// 列を発火時刻の順に変化へ直し、`now` まで刻み、終わった変化を確定する。変化が残っていれば真。
-    pub(crate) fn advance(&mut self, world: &mut World, seat: GhostSeatId, now: TimePoint) -> bool {
+    /// 列を発火時刻の順に変化へ直し、`now` まで刻み、終わった変化を確定する。
+    pub(crate) fn advance(
+        &mut self,
+        world: &mut World,
+        seat: GhostSeatId,
+        now: TimePoint,
+    ) -> Advanced {
+        let mut ended = Vec::new();
         let mut inbox = std::mem::take(&mut self.inbox);
         inbox.sort_by_key(TimedRequest::fire_time);
         for request in inbox.drain(..) {
-            self.begin(world, seat, request);
+            ended.extend(self.begin(world, seat, request));
         }
         self.inbox = inbox;
+        self.stop_dragged(world, seat, now, &mut ended);
         self.core.tick(now);
         self.settle_looks(seat, now);
-        self.settle_moves(world, seat, now);
-        self.core.running()
+        self.settle_moves(world, seat, now, &mut ended);
+        Advanced {
+            running: self.core.running(),
+            ended,
+        }
     }
 
-    fn begin(&mut self, world: &mut World, seat: GhostSeatId, request: TimedRequest) {
+    fn begin(
+        &mut self,
+        world: &mut World,
+        seat: GhostSeatId,
+        request: TimedRequest,
+    ) -> Option<MoveEnded> {
         let scope = request.scope();
         let has_window = seat_windows(world, seat)
             .and_then(|w| w.char_window(scope as usize))
@@ -172,17 +185,28 @@ impl TimedWindows {
             {
                 token.discard("target_missing");
             }
-            return;
+            return None;
         }
         match request {
             TimedRequest::Move {
                 directive,
                 motion,
+                mode,
                 stamp,
                 release,
                 k,
-                ..
-            } => self.start_move(world, seat, &directive, &motion, stamp, release, k),
+            } => timed_move::start_move(
+                world,
+                seat,
+                &mut self.core,
+                &mut self.moves,
+                &directive,
+                &motion,
+                mode,
+                stamp,
+                release,
+                k,
+            ),
             TimedRequest::MoveCancel { scope, stamp } => {
                 self.cancel_move(world, seat, scope, stamp.fire_time)
             }
@@ -193,12 +217,16 @@ impl TimedWindows {
             } => {
                 self.change_look(scope, Channel::ScaleX, directive.x, &motion, stamp);
                 self.change_look(scope, Channel::ScaleY, directive.y, &motion, stamp);
+                None
             }
             TimedRequest::SetAlpha {
                 directive,
                 motion,
                 stamp,
-            } => self.change_look(scope, Channel::Alpha, directive.value, &motion, stamp),
+            } => {
+                self.change_look(scope, Channel::Alpha, directive.value, &motion, stamp);
+                None
+            }
         }
     }
 
@@ -261,69 +289,14 @@ impl TimedWindows {
         });
     }
 
-    /// 行き先を始まりに 1 回だけ求め、台本が書いた軸の変化を始める。
-    #[allow(clippy::too_many_arguments)] // 合図の欄をそのまま受ける
-    fn start_move(
+    /// 動いている窓の両方の軸を `at` で止め、その位置で確定する。動いていなければ何もしない。
+    fn cancel_move(
         &mut self,
         world: &mut World,
         seat: GhostSeatId,
-        directive: &MoveDirective,
-        motion: &MotionSpec,
-        stamp: CueStamp,
-        release: Option<ReleaseToken>,
-        k: ScaleRatio,
-    ) {
-        let dest = match resolve_move_destination(world, seat, directive, k) {
-            Ok(dest) => dest,
-            Err(skip) => {
-                if let Some(token) = release {
-                    token.discard(skip.reason());
-                }
-                return;
-            }
-        };
-        let scope = directive.scope;
-        let axes = [
-            (Channel::MoveX, dest.written_axes.0, dest.from.x, dest.to.x),
-            (Channel::MoveY, dest.written_axes.1, dest.from.y, dest.to.y),
-        ];
-        for (channel, written, from, to) in axes {
-            if !written {
-                continue;
-            }
-            let transition = Transition {
-                scope,
-                channel,
-                to: to.into(),
-                motion: motion.clone(),
-                start: stamp.fire_time,
-                talk: stamp.talk,
-            };
-            // 断られた軸は走らないので、着いたときに行き先の値へ置かれる（記録は中心が残した）。
-            let _ = self.core.start(transition, from.into());
-        }
-        info!(
-            event = "timed_move_started",
-            seat = %seat,
-            scope,
-            from_x = dest.from.x,
-            from_y = dest.from.y,
-            to_x = dest.to.x,
-            to_y = dest.to.y,
-            duration = ?motion.duration,
-            "時間つきの移動を始めた"
-        );
-        if let Some(MoveFlight {
-            release: Some(token),
-            ..
-        }) = self.moves.insert(scope, MoveFlight { dest, release })
-        {
-            token.discard("replaced");
-        }
-    }
-
-    /// 動いている窓の両方の軸を `at` で止め、その位置で確定する。動いていなければ何もしない。
-    fn cancel_move(&mut self, world: &mut World, seat: GhostSeatId, scope: u32, at: TimePoint) {
+        scope: u32,
+        at: TimePoint,
+    ) -> Option<MoveEnded> {
         let Some(flight) = self.moves.remove(&scope) else {
             debug!(
                 event = "move_cancel_idle",
@@ -331,36 +304,66 @@ impl TimedWindows {
                 scope,
                 "動いていない窓への \\![moveasync,cancel] は何もしない"
             );
-            return;
+            return None;
         };
-        let mut stopped = |channel, end: i32| {
-            self.core
-                .stop(scope, channel, at)
-                .map_or(end, |v| v.round() as i32)
-        };
-        let to = PointPx {
-            x: stopped(Channel::MoveX, flight.dest.to.x),
-            y: stopped(Channel::MoveY, flight.dest.to.y),
-        };
-        land(world, seat, flight, to, "canceled");
+        Some(timed_move::cancel_move(
+            world,
+            seat,
+            &mut self.core,
+            flight,
+            at,
+        ))
     }
 
-    fn settle_moves(&mut self, world: &mut World, seat: GhostSeatId, now: TimePoint) {
+    /// ドラッグの始まった窓の移動を、窓へ書かずに今の位置で止める。
+    fn stop_dragged(
+        &mut self,
+        world: &World,
+        seat: GhostSeatId,
+        now: TimePoint,
+        ended: &mut Vec<MoveEnded>,
+    ) {
+        let dragged: Vec<u32> = self
+            .moves
+            .iter()
+            .filter(|(_, flight)| timed_move::dragged(world, flight))
+            .map(|(&scope, _)| scope)
+            .collect();
+        for scope in dragged {
+            if let Some(flight) = self.moves.remove(&scope) {
+                ended.push(timed_move::drop_for_drag(
+                    world,
+                    seat,
+                    &mut self.core,
+                    flight,
+                    now,
+                ));
+            }
+        }
+    }
+
+    /// 着いた移動を確定し、ほかは途中の位置を書く。
+    fn settle_moves(
+        &mut self,
+        world: &mut World,
+        seat: GhostSeatId,
+        now: TimePoint,
+        ended: &mut Vec<MoveEnded>,
+    ) {
         let core = &self.core;
         let arrived: Vec<u32> = self
             .moves
-            .keys()
-            .copied()
-            .filter(|&scope| {
-                core.finished(scope, Channel::MoveX, now)
-                    && core.finished(scope, Channel::MoveY, now)
-            })
+            .iter()
+            .filter(|(_, flight)| timed_move::arrived(core, flight, now))
+            .map(|(&scope, _)| scope)
             .collect();
         for scope in arrived {
             if let Some(flight) = self.moves.remove(&scope) {
-                let to = flight.dest.to;
-                land(world, seat, flight, to, "arrived");
+                ended.push(timed_move::arrive(world, seat, core, flight));
             }
+        }
+        for flight in self.moves.values_mut() {
+            timed_move::step_move(world, seat, core, flight);
         }
     }
 
@@ -375,29 +378,30 @@ impl TimedWindows {
     }
 }
 
-/// 着いた（止めた）位置へ書いて確定し、区切りを解く。
-fn land(
-    world: &mut World,
-    seat: GhostSeatId,
-    flight: MoveFlight,
-    to: PointPx,
-    reason: &'static str,
-) {
-    let MoveFlight { mut dest, release } = flight;
-    dest.to = to;
-    land_move(world, seat, &dest, StickyStep::Final);
-    if let Some(token) = release {
-        token.discard(reason);
-    }
-}
-
 /// 相 15b: 受け付けた時間つきの指令を変化に直し、フレームの時刻まで進める。変化が残っていれば次の
 /// フレームを起こす。
 pub(super) fn run_timed_window_phase(wiring: &RuntimeWiring, seat: GhostSeatId, world: &mut World) {
     let Some(now) = resolve_frame_now(None, world) else {
         return;
     };
-    if wiring.timed.borrow_mut().advance(world, seat, now) {
+    let advanced = wiring.timed.borrow_mut().advance(world, seat, now);
+    for ended in &advanced.ended {
+        debug!(
+            event = "timed_move_ended",
+            seat = %seat,
+            scope = ended.scope,
+            kind = ?ended.kind,
+            mode = ?ended.mode,
+            talk = ?ended.stamp.talk,
+            x = ended.position.x,
+            y = ended.position.y,
+            remaining_x = ended.remaining.x,
+            remaining_y = ended.remaining.y,
+            elapsed = ?ended.elapsed,
+            "時間つきの移動が終わった"
+        );
+    }
+    if advanced.running {
         TickWaker::new().wake();
     }
 }

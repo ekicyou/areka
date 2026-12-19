@@ -138,6 +138,8 @@ pub struct MoveLogFields {
     pub k: ScaleRatio,
     pub base_rect: RectPx,
     pub script: PointPx,
+    /// 時間つきの移動の終わり。真のときだけ `move_applied` に `timed=true` を足す。
+    pub timed: bool,
 }
 
 /// `\![move]` の行き先（窓へはまだ書いていない）。
@@ -270,6 +272,7 @@ pub fn resolve_move_destination(
             k,
             base_rect,
             script,
+            timed: false,
         },
     })
 }
@@ -330,6 +333,7 @@ pub fn land_move(
         script_y = log.script.y,
         to_x = to.x,
         to_y = to.y,
+        timed = log.timed.then_some(true),
         "\\![move] で窓を動かした"
     );
     let delta = PointPx {
