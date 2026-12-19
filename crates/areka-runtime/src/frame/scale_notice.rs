@@ -44,7 +44,7 @@ pub(super) fn run_scale_notice_phase(wiring: &mut RuntimeWiring, seat: GhostSeat
             ghost = seat_ghost_name(world, seat),
             scope,
             window = ?window,
-            scaling = %scaling_text(value.ratio),
+            scaling = %scaling_text(value.ratio, value.tag),
             dpi = ?value.dpi_x,
             "スコープの倍率の表を書いた"
         );

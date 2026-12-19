@@ -69,6 +69,16 @@ impl TagScale {
         })
     }
 
+    /// 横と縦の倍率そのもの（1.0 = 100%）。表へ書いて `from_axes` で戻す。
+    pub fn axes(self) -> (f64, f64) {
+        (self.x, self.y)
+    }
+
+    /// `axes` の値から戻す。
+    pub fn from_axes(x: f64, y: f64) -> TagScale {
+        TagScale { x, y }
+    }
+
     /// 横縦とも 100% か。
     pub fn is_identity(self) -> bool {
         self == TagScale::ONE
