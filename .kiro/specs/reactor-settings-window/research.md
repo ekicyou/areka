@@ -206,6 +206,10 @@
 8. 外からの変わり（MCP の書けた後）と席の変化（切り替え・終わり・増減）を窓へ送る所。`seat_icons.rs` の observer と同じ形にするか。
 9. 下げて描いている表示倍率を、DPI の変わりにも追従させるか（追従させると `display_scaling.rs` の近くを触る）。
 
+10. 欄が正しく扱える最大の整数（要件の前提 Q12。`NumberBox` の値は `f64` なので 2^53 が上の端。`AnimationLimits` は `u64`）。
+11. `configurationbutton.caption` を照会できるよう、`crates/areka-kanade/src/schedule/resources.rs` の `ALLOWED_RESOURCE_IDS` に足すこと。
+12. brief の「確か」の触るファイルに無い所（8 節の論点 F）を、設計の触るファイルの一覧に入れ、同じウェーブの約束と当たらないかを確かめること。
+
 ### 7.2 調べが要ること（Research Needed）
 
 - `NumberBox` の既定の `ValidationMode`・`NumberFormatter`（小数の表示・桁区切り）と、最小・最大を渡したときの寄せ方を、windows-reactor 経由の実機で確かめる。
