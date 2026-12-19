@@ -268,6 +268,8 @@ pub(super) struct RestClock {
     /// この滞在の 1 回を使い切ったか（送った・ボタンを押した）。
     pub spent: bool,
     pub phase: RestPhase,
+    /// この滞在で使う止まったと見なす時間（滞在で初めて数え始めるときに 1 回だけ読む）。
+    pub hover_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -303,7 +305,7 @@ pub(super) enum RestPlan {
     Due,
 }
 
-/// 前の時計と今の見え方から、次の時計とすることを返す。`hover_ms` は数え始めるときだけ呼ぶ。
+/// 前の時計と今の見え方から、次の時計とすることを返す。`hover_ms` は滞在で初めて数え始めるときだけ呼ぶ。
 pub(super) fn plan_rest(
     prev: RestClock,
     in_region: bool,
@@ -317,7 +319,7 @@ pub(super) fn plan_rest(
   2. `prev.spent` → `phase = Settled`・`Idle`（要件 1.3・3.2）。
   3. `seen.held` → `spent = true`・`phase = Settled`・`Idle`（要件 3.1・3.2）。
   4. `seen.closed` → `phase = Paused`・`Idle`（要件 3.3: 期限を覚えない）。
-  5. `seen.moved` か `prev.phase == Paused` → `phase = Counting { due_ms: now_ms + hover_ms() }`・`Wait`（要件 2.4・2.5・3.4）。
+  5. `seen.moved` か `prev.phase == Paused` → `phase = Counting { due_ms: now_ms + h }`・`Wait`（要件 2.4・2.5・3.4）。`h` は `prev.hover_ms`、無ければ `hover_ms()` を呼んで控える。
   6. `Counting { due_ms }` で `now_ms >= due_ms` → `phase = Settled`・`Due`（要件 1.1・2.2）。
   7. `Counting { due_ms }` → `Wait { due_ms }`。
   8. `Settled` → `Idle`。
@@ -404,7 +406,7 @@ fn push_hover_cursor(world: &World, window: Entity);
 **Responsibilities & Constraints**
 - `MouseWiring` に `hover_ms: fn() -> u64` を足す。`MouseWiring::new` は `char_watch::os_hover_ms`、テストの構築子 `with_clock` は 400 を返す関数を入れる。テストは crate の中から欄を書き換えて別の値を使える。
 - `os_hover_ms` は `SystemParametersInfoW(SPI_GETMOUSEHOVERTIME, 0, &mut u32, 0)` を呼ぶ（`os_wheel_lines` と同じ形・`// SAFETY:` つき）。読めなければ 400 を返し、`warn!(event = "mouse_hover_time_unreadable", ..)` をプロセスで 1 回だけ残す。
-- 読むのは時計が数え始めるとき（`plan_rest` の規則 5）だけ。設定が変われば次の数え始めから使う。
+- 読むのは滞在で初めて数え始めるとき（`plan_rest` の規則 5）の 1 回だけで、`RestClock.hover_ms` に控える。滞在の中で動くたびには読まない。設定が変われば次の滞在から使う。
 
 **Contracts**: Service [x]
 
