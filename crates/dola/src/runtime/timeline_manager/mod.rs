@@ -338,13 +338,6 @@ impl TimelineManager {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the keyframe facade that calls these is wired in a later step"
-    )
-)]
 impl TimelineManager {
     /// キーフレームの項目を 1 つ入れる。
     pub(crate) fn insert_keyframe_entry(

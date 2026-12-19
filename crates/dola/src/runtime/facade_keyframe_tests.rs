@@ -1129,3 +1129,131 @@ fn stop_variable_on_keyframe_leaves_unapplied() {
     rt.tick(at_ms(600));
     assert_eq!(held(&rt), Some(UNAPPLIED));
 }
+
+#[test]
+fn next_change_waits_for_the_end_of_the_delay_and_runs_every_frame_inside_an_iteration() {
+    let mut rt = DolaRuntime::with_seed(0);
+    assert_eq!(rt.next_change(), NextChange::Never);
+    let mut request = linear("x", vec![point(0.0, 0.0), point(1.0, 1.0)], 0);
+    request.delay = delta_ms(500);
+    rt.start_keyframe(request).expect("accepted");
+    assert_eq!(rt.next_change(), NextChange::EveryFrame);
+
+    rt.tick(at_ms(100));
+    assert_eq!(rt.next_change(), NextChange::At(at_ms(500)));
+    rt.tick(at_ms(600));
+    assert_eq!(rt.next_change(), NextChange::EveryFrame);
+    rt.tick(at_ms(1500));
+    assert_eq!(rt.next_change(), NextChange::Never);
+}
+
+#[test]
+fn next_change_answers_the_next_point_inside_a_discrete_iteration() {
+    let mut rt = DolaRuntime::with_seed(0);
+    rt.start_keyframe(linear(
+        "x",
+        vec![
+            discrete_point(0.0, "a"),
+            discrete_point(0.25, "b"),
+            discrete_point(1.0, "c"),
+        ],
+        0,
+    ))
+    .expect("accepted");
+    rt.tick(at_ms(100));
+    assert_eq!(rt.next_change(), NextChange::At(at_ms(250)));
+    rt.tick(at_ms(300));
+    assert_eq!(rt.next_change(), NextChange::At(at_ms(1000)));
+}
+
+#[test]
+fn next_change_is_every_frame_while_a_direct_change_runs() {
+    let mut rt = DolaRuntime::with_seed(0);
+    rt.start_keyframe(linear("x", vec![point(0.0, 0.0), point(1.0, 1.0)], 5000))
+        .expect("accepted");
+    let mut direct = direct_from_current(1.0, 0);
+    direct.targets[0].variable = "y".to_string();
+    direct.targets[0].from = Some(0.0);
+    rt.start_direct(direct).expect("accepted");
+    rt.tick(at_ms(100));
+    assert_eq!(rt.next_change(), NextChange::EveryFrame);
+}
+
+fn assert_answer_is_the_first_switching_tick(
+    duration_ms: u32,
+    offset: f64,
+    scale: f64,
+    pause_ticks: i64,
+) {
+    let case =
+        format!("duration {duration_ms} ms, offset {offset}, scale {scale}, pause {pause_ticks}");
+    let mut rt = DolaRuntime::with_seed(0);
+    let mut request = KeyframeRequest::new(
+        "x",
+        vec![
+            discrete_point(0.0, "a"),
+            discrete_point(offset, "b"),
+            discrete_point(1.0, "c"),
+        ],
+        ms(duration_ms),
+        at_ms(0),
+    );
+    request.time_scale = TimeScale::new(scale).expect("valid scale");
+    let group_id = rt.start_keyframe(request).expect("accepted").group_id;
+    rt.tick(at_ms(0));
+    if pause_ticks > 0 {
+        let since = at_ms(0) + TimeDelta::from_ticks(1);
+        rt.pause(group_id, since).expect("pause");
+        let resumed = since + TimeDelta::from_ticks(pause_ticks);
+        rt.resume(group_id, resumed).expect("resume");
+        rt.tick(resumed);
+    }
+    let NextChange::At(answer) = rt.next_change() else {
+        panic!("{case}: expected a time, got {:?}", rt.next_change());
+    };
+    rt.tick(answer - TimeDelta::from_ticks(1));
+    assert_eq!(
+        discrete_text(&rt).as_deref(),
+        Some("a"),
+        "{case}: one tick before"
+    );
+    rt.tick(answer);
+    assert_eq!(
+        discrete_text(&rt).as_deref(),
+        Some("b"),
+        "{case}: at the answer"
+    );
+}
+
+#[test]
+fn next_change_answers_the_tick_where_a_rounded_up_point_switches() {
+    let mut rt = DolaRuntime::with_seed(0);
+    rt.start_keyframe(linear(
+        "x",
+        vec![
+            discrete_point(0.0, "a"),
+            discrete_point(0.07, "b"),
+            discrete_point(1.0, "c"),
+        ],
+        0,
+    ))
+    .expect("accepted");
+    rt.tick(at_ms(0));
+    assert_eq!(rt.next_change(), NextChange::At(at_ms(70)));
+    rt.tick(at_ms(70) - TimeDelta::from_ticks(1));
+    assert_eq!(discrete_text(&rt).as_deref(), Some("a"));
+    rt.tick(at_ms(70));
+    assert_eq!(discrete_text(&rt).as_deref(), Some("b"));
+}
+
+#[test]
+fn next_change_is_the_first_switching_tick_across_offsets_durations_scales_and_pauses() {
+    for duration_ms in [1, 3, 7, 100, 333, 1000, 1001, 4999, 60000] {
+        for k in [1, 7, 70, 123, 290, 333, 500, 577, 999] {
+            let offset = f64::from(k) / 1000.0;
+            for (scale, pause_ticks) in [(1.0, 0), (1.0, 37), (0.3, 0), (2.5, 11), (7.0, 0)] {
+                assert_answer_is_the_first_switching_tick(duration_ms, offset, scale, pause_ticks);
+            }
+        }
+    }
+}

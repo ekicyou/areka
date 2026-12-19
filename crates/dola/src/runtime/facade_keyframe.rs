@@ -11,12 +11,13 @@ use crate::variable::AnimationVariableDef;
 
 use super::DolaRuntime;
 use super::conflict_resolver;
+use crate::runtime::instance_state::InstanceState;
 use crate::runtime::keyframe_types::{
-    IterationCount, IterationDelay, KeyframeRejection, KeyframeRequest, KeyframeSample, PointValue,
-    default_easing,
+    IterationCount, IterationDelay, KeyframeRejection, KeyframeRequest, KeyframeSample, NextChange,
+    PointValue, default_easing,
 };
 use crate::runtime::timeline_manager::keyframe::{
-    FadeTrack, KeyframeBody, KeyframeShape, PointTrack, TrackValue,
+    FadeTrack, KeyframeBody, KeyframeShape, Phase, PointTrack, TrackValue, phase,
 };
 use crate::runtime::types::{EvaluatedValue, MIN_LOOP_DURATION, RuntimeError, StartResult};
 
@@ -176,6 +177,49 @@ impl DolaRuntime {
         );
     }
 
+    /// 最後に刻んだ時刻の後で、次に値か状態が変わる時刻。
+    pub fn next_change(&self) -> NextChange {
+        let instances = self.instance_manager.instances();
+        let Some(now) = self.last_tick else {
+            return if instances.is_empty() {
+                NextChange::Never
+            } else {
+                NextChange::EveryFrame
+            };
+        };
+        let keyframe_ids: BTreeSet<u64> = self.timeline_manager.keyframe_group_ids().collect();
+        let mut earliest: Option<TimePoint> = None;
+        for (&group_id, instance) in instances {
+            let body = Some(group_id)
+                .filter(|id| keyframe_ids.contains(id) && instance.state == InstanceState::Playing)
+                .and_then(|id| self.timeline_manager.keyframe_body(id));
+            let Some(body) = body else {
+                return NextChange::EveryFrame;
+            };
+            let wait_end = || {
+                instance
+                    .loop_start
+                    .checked_add_delta(instance.pause_accumulated)
+            };
+            let candidate = match phase(instance, body.duration, now) {
+                Phase::Delay | Phase::Gap => wait_end(),
+                Phase::Active(p) => match &body.shape {
+                    KeyframeShape::Points(track) if track.only_discrete_and_default() => track
+                        .next_offset_after(p)
+                        .and_then(|q| point_reached(instance.time_scale, body.duration, q))
+                        .and_then(|reach| wait_end()?.checked_add_delta(reach)),
+                    _ => return NextChange::EveryFrame,
+                },
+                Phase::Ended => None,
+            };
+            earliest = [earliest, candidate, instance.finish_deadline]
+                .into_iter()
+                .flatten()
+                .min();
+        }
+        earliest.map_or(NextChange::Never, NextChange::At)
+    }
+
     /// 点・値の種類・文書の型・間と値の範囲を検べる（時刻と割り込みの前の検査）。
     fn check_keyframe(&self, request: &KeyframeRequest) -> Result<(), KeyframeRejection> {
         let points = &request.points;
@@ -252,6 +296,21 @@ fn keyframe_times(request: &KeyframeRequest) -> Result<(TimePoint, TimeSpan), Ke
         return Err(KeyframeRejection::TooShortInfiniteLap { lap });
     }
     Ok((first_start, lap))
+}
+
+/// 1 回の始まりから割合 `offset` の点に着くまでの経った長さ（刻みが段階を求めるのと同じ比べ方で、最初に着く時刻）。
+fn point_reached(scale: TimeScale, duration: TimeSpan, offset: f64) -> Option<TimeDelta> {
+    let whole = TimeDelta::from(duration);
+    let reaches = |script: i64| Some(TimeDelta::from_ticks(script).ratio_of(whole)? >= offset);
+    // The f64 product can land a tick to either side of where `phase` switches.
+    let mut script = (duration.as_ticks() as f64 * offset).ceil() as i64;
+    while reaches(script - 1)? {
+        script -= 1;
+    }
+    while !reaches(script)? {
+        script += 1;
+    }
+    scale.first_reaching(TimeDelta::from_ticks(script))
 }
 
 /// 項目を持たない、方針 `Trim` のストーリーボード（インスタンスの時刻の欄の元）。

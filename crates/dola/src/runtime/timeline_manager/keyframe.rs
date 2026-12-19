@@ -125,13 +125,6 @@ pub(crate) struct PointTrack {
     range: Option<RangeInclusive<f64>>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the keyframe facade that calls these is wired in a later step"
-    )
-)]
 impl PointTrack {
     /// 検査を通った点から組む（並べ替えと同じ割合の後勝ちをここで行う）。
     pub(crate) fn new(
