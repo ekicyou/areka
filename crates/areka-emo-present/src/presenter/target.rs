@@ -17,7 +17,7 @@ use crate::hit_shapes::HitMasks;
 
 use super::{
     AtlasTable, BindSet, ComposeCache, Composer, EmoWorld, Entity, NeverShown, PatternState,
-    ScalePolicy, ScaleRatio, VisualMount,
+    ScalePolicy, ScaleRatio, TagScale, VisualMount, derive_scale,
 };
 
 /// 窓が最後に表示した面（まだ無ければ採寸した面）の元の大きさ（窓の entity に載る）。
@@ -122,6 +122,12 @@ pub(super) struct PresentTarget {
     /// 成立していない間は `None` で、[`EmoPresenter::text_slot_view`] もその間は `None` を返す
     /// （「まだ何も適用していない」を 1.0 で塗り潰さない）。
     pub(super) applied: Option<ScaleRatio>,
+    /// 描くタグの倍率（上限で下げる前・`set_target_tag_scale` で替わる・描き直しは呼び手）。
+    pub(super) tag: TagScale,
+    /// `applied` と同じ表示成立点で描いたタグの倍率（上限で下げた後）。`applied` が `None` の間は使わない。
+    pub(super) applied_tag: TagScale,
+    /// 最後の表示成立点で上限が下げたときの、下げる前のタグの倍率。
+    pub(super) tag_capped: Option<TagScale>,
     /// 最初の面を表示しないまま決まった理由（表示が一度成り立てば `None`）。
     pub(super) never_shown: Option<NeverShown>,
     /// 面の指令（`ShowSurface`・表示を伴う置き換え）を一度でも受けた。保留・失敗でも立つ。
@@ -133,8 +139,8 @@ pub(super) struct PresentTarget {
     pub(super) scale_baseline: Option<AppliedScale>,
     /// 表示中サーフェスの **native 原寸**（k 適用**前**の合成外形・照会契約 `surface_size()` の供給源）。
     ///
-    /// 物理寸との関係は `物理寸 == applied.scaled_extent(native_size)`（丸め権威は
-    /// [`ScaleRatio::scaled_extent`] 1 本）。表示中エントリが追い出された後（`InvalidateCache`・LRU）も
+    /// 物理寸との関係は `物理寸 == applied_tag.extent(applied, native_size)`（丸め権威は
+    /// [`ScaleRatio::scaled_extent`] 1 本・タグの倍率が等倍なら `applied.scaled_extent(native_size)`）。表示中エントリが追い出された後（`InvalidateCache`・LRU）も
     /// 照会契約が画面の絵の原寸を返し続けるため、エントリとは別にここへ写しを持つ。
     ///
     /// 更新点は `applied` と同じ表示成立点 1 箇所で、書き込む値は「今回計画を組んだか」に依らず常に、いま
@@ -207,7 +213,7 @@ pub(super) struct PresentTarget {
     /// 成立で消え、差し替えで引き継ぐ）。窓の今の物理の大きさは `applied` でなくこれから出る。
     ///
     /// [`EmoPresenter::resize_hidden`]: super::EmoPresenter::resize_hidden
-    pub(super) window_scale: Option<ScaleRatio>,
+    pub(super) window_scale: Option<(ScaleRatio, TagScale)>,
     /// 装置ごとの頁の絵と葉の控え（最初の表示か書き出しで作り、装置が替わったら捨てる）。
     ///
     /// `&self` の書き出しの口も画面の外の描画で葉を記録するので `RefCell` に入れる。
@@ -226,4 +232,23 @@ pub(super) struct PresentTarget {
     /// 最後に表示が確立した計画の土台の面（`DrawPlan::base_surface`・当たりの領域を引く面）。
     pub(super) shown_base: Option<u32>,
     pub(super) hit_notes: HitNotes,
+}
+
+impl PresentTarget {
+    /// この窓の DPI で描く k と、合計の上限で下げたタグの倍率（下げたか）。
+    pub(super) fn scales(&self, window_dpi: Option<(u16, u16)>) -> (ScaleRatio, TagScale, bool) {
+        let k = derive_scale(self.policy, window_dpi);
+        // DPI が無い・0 の窓は k の縮退と同じく 96 とみなす。
+        let dpi = window_dpi
+            .map(|(x, _)| u32::from(x))
+            .filter(|&x| x != 0)
+            .unwrap_or(96);
+        let (tag, capped) = self.policy.zoom().cap_tag(dpi, self.tag);
+        (k, tag, capped)
+    }
+
+    /// 表示成立点で描いた（k, タグの倍率）（表示が一度も成立していなければ `None`）。
+    pub(super) fn applied_scales(&self) -> Option<(ScaleRatio, TagScale)> {
+        self.applied.map(|k| (k, self.applied_tag))
+    }
 }

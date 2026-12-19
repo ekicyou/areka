@@ -3,7 +3,7 @@
 
 use areka_emo_compose::ComposeMode;
 
-use super::{EmoPresenter, Entity, NeverShown, PresentError, ScaleRatio, TargetId};
+use super::{EmoPresenter, Entity, NeverShown, PresentError, ScaleRatio, TagScale, TargetId};
 
 /// 予約 text 層スロットへの読み取り専用の到達手段（emo-text-layer が消費する）。
 ///
@@ -116,7 +116,7 @@ impl EmoPresenter {
 
     /// target の**窓 client 物理寸**（＝実適用 k を丸め単一権威に通した値）。
     ///
-    /// `scaled_extent(applied, native_size)` を [`ScaleRatio::scaled_extent`] 経由で計算する。窓 client を
+    /// `applied_tag.extent(applied, native_size)`（タグの倍率込み）を [`ScaleRatio::scaled_extent`] 経由で計算する。窓 client を
     /// 合わせる消費点（`areka` の `runtime::frame` の resnap／DPI 追従フェーズ）はこの照会だけを見ればよく、
     /// native 原寸と物理寸を取り違えようがない。[`TextSlotView`] 経由だと
     /// [`TextSlotView::surface_size`]（native）と [`TextSlotView::physical_size`]（物理）が隣り合っており、
@@ -133,9 +133,9 @@ impl EmoPresenter {
     /// [`applied_scale`]: Self::applied_scale
     pub fn target_physical_size(&self, target: TargetId) -> Option<(u32, u32)> {
         let t = self.targets.get(&target)?;
-        let applied = t.window_scale.or(t.applied)?;
+        let (k, tag) = t.window_scale.or(t.applied_scales())?;
         let native = t.native_size?;
-        Some(applied.scaled_extent(native.0, native.1))
+        Some(tag.extent(k, native))
     }
 
     /// 下流照会契約: いま**実際に表示へ適用中**の k。
@@ -175,6 +175,12 @@ impl EmoPresenter {
     /// （公開面を判定の依存に据えると、照会と判定で別の k を見る余地が生まれる）。
     pub fn applied_ratio(&self, target: TargetId) -> Option<ScaleRatio> {
         self.targets.get(&target)?.applied
+    }
+
+    /// 最後の表示成立点で合計の上限がタグの倍率を下げたなら、（下げる前, 描いた値）。
+    pub fn tag_scale_capped(&self, target: TargetId) -> Option<(TagScale, TagScale)> {
+        let t = self.targets.get(&target)?;
+        t.tag_capped.map(|requested| (requested, t.applied_tag))
     }
 
     /// target が最初の面を表示しないまま決まった理由。

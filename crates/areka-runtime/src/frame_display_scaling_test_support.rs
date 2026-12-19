@@ -112,10 +112,12 @@ impl FakeZoomPresenter {
                 before: Some(AppliedScale {
                     ratio: t.applied,
                     dpi_x,
+                    tag: areka_emo_present::TagScale::ONE,
                 }),
                 after: AppliedScale {
                     ratio: scale,
                     dpi_x,
+                    tag: areka_emo_present::TagScale::ONE,
                 },
             });
         }
@@ -160,10 +162,12 @@ impl ScaleReportSource for FakeZoomPresenter {
             before: Some(AppliedScale {
                 ratio: t.applied,
                 dpi_x,
+                tag: areka_emo_present::TagScale::ONE,
             }),
             after: AppliedScale {
                 ratio: scale,
                 dpi_x,
+                tag: areka_emo_present::TagScale::ONE,
             },
         });
         t.applied = scale;

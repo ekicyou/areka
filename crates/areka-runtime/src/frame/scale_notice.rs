@@ -136,7 +136,7 @@ pub(super) struct ScaleEvent {
 }
 
 /// 1 フレームの計画（表への書き込みと送るイベント・どちらも `TargetId` の昇順）。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct ScaleNoticePlan {
     pub writes: Vec<(u32, TargetWindow, AppliedScale)>,
     pub events: Vec<ScaleEvent>,

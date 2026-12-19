@@ -4,6 +4,7 @@ fn applied(num: u32, den: u32, dpi_x: Option<u16>) -> AppliedScale {
     AppliedScale {
         ratio: ScaleRatio::new(num, den).unwrap(),
         dpi_x,
+        tag: areka_emo_present::TagScale::ONE,
     }
 }
 

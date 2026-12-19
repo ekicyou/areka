@@ -15,7 +15,7 @@ use super::visibility::strip_finite_films;
 use super::{
     AtlasTable, BindSet, ComposeCache, Composer, EmoWorld, Entity, HashMap, NeverShown,
     PatternState, PhantomData, PresentCommand, PresentError, PresentOutcome, PresentTarget,
-    ReplySender, ScalePolicy, TargetId, VisibilityOwnership, World,
+    ReplySender, ScalePolicy, TagScale, TargetId, VisibilityOwnership, World,
 };
 
 /// 指令適用の統括ハブ（合成・キャッシュ・表示・当たり判定の一点結線・UI スレッド専有）。
@@ -83,6 +83,9 @@ impl EmoPresenter {
                 current_surface_id: None,
                 policy: ScalePolicy::new(author_dpi, DisplayZoom::FULL),
                 applied: None,
+                tag: TagScale::ONE,
+                applied_tag: TagScale::ONE,
+                tag_capped: None,
                 never_shown: None,
                 surface_requested: false,
                 // 起点は装着ごと（差し替えもここを通るので空から始まる）。
@@ -115,6 +118,22 @@ impl EmoPresenter {
         let changed = t.policy.zoom() != zoom;
         t.policy = ScalePolicy::new(t.policy.author_dpi(), zoom);
         changed
+    }
+
+    /// タグの倍率を渡す（描き直しはしない）。変わったら `true`。未装着は `error!` を残して `false`。
+    pub fn set_target_tag_scale(&mut self, target: TargetId, tag: TagScale) -> bool {
+        let Some(t) = self.targets.get_mut(&target) else {
+            tracing::error!(?target, "set_target_tag_scale: 未装着ターゲット");
+            return false;
+        };
+        let changed = t.tag != tag;
+        t.tag = tag;
+        changed
+    }
+
+    /// target が今持つタグの倍率（上限で下げる前・未装着は等倍）。
+    pub fn target_tag_scale(&self, target: TargetId) -> TagScale {
+        self.targets.get(&target).map_or(TagScale::ONE, |t| t.tag)
     }
 
     /// target が今持つ表示倍率（未装着は `None`）。

@@ -90,6 +90,7 @@ fn removing_a_scope_leaves_nothing_of_it_in_the_seat_fields_targets_or_text_laye
     let scale = AppliedScale {
         ratio: ScaleRatio::new(3, 2).unwrap(),
         dpi_x: Some(144),
+        tag: areka_emo_present::TagScale::ONE,
     };
     for window in [TargetWindow::Shell, TargetWindow::Balloon] {
         rig.wiring.scope_scale.set(3, window, scale);

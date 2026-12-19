@@ -68,6 +68,7 @@ impl ScopeScaleCells {
         Some(AppliedScale {
             ratio: self.ratio(scope, window)?,
             dpi_x: self.dpi(scope, window),
+            tag: areka_emo_present::TagScale::ONE,
         })
     }
 
