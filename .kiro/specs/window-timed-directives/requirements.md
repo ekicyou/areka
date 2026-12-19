@@ -48,7 +48,7 @@
   - 演劇の舞台（ウィンドウモード）の中のアクターの位置・大きさ・透明度（pasta の取り決めの `play` の命令と転換・`shell-multi-compose`）。
   - キーフレームと `\![transition]`（`keyframe-script-control` ほか）。
   - `\![sound,wait]`・`\![wait,syncobject]`（roadmap の覚え書きの C 群）と、SERIKO のコマの間をつなぐ書き方。
-  - SSP 2.9.45 で正典に入った `--option=force-overlap-events` と、移動中の見切れ・重なりの判定（areka は見切れ・重なりのイベントをまだ持たない）。`/kiro-discovery` で起票して追う。`--option=force-overlap-events` を書いた台本は、知らないオプションとして記録する。
+  - SSP 2.9.45 で正典に入った `--option=force-overlap-events` と、移動中の見切れ・重なりの判定（areka は見切れ・重なりのイベントをまだ持たない）。`overlap-offscreen-events`（2026-12-19 起票）が持つ。`--option=force-overlap-events` を書いた台本は、知らないオプションとして記録する。
 - **Adjacent expectations**:
   - `element-animation-easing`（着地済み）が、CSS のイージング関数の読み手と、値を時間で変える dola の口を持つ。この spec はそれを呼び、別の読み手や補間の式を作らない。
   - `shell-balloon-scale-setting`（着地済み）の遊ぶ人の倍率と DPI の倍率の掛け算に、タグの倍率を掛ける。大きさが変わったときの窓の位置の決まりも、その道のものを使う。
@@ -251,7 +251,7 @@
 2. 倍率 0 は、絵を見えなくしてクリックを当てない（記録しない）。合計の上限 400% にタグの倍率も含め、越えたら上限で描いて記録する。
 3. 透明度 0 のときだけクリックを後ろへ通し、1 以上なら今の当たり判定のまま。透明度はバルーンに掛けない。タグの倍率は「バルーンも連携する」の設定に従う。
 4. 変化の途中のプロパティは途中の値を返し、`OnShellScaling` は終わりに 1 回だけ送る。
-5. 正典の `--event=`・`--async=` と `OnMoveComplete` はこの spec で作る。`--option=force-overlap-events` と移動中の見切れ・重なりの判定は範囲の外とし、`/kiro-discovery` で起票する。
+5. 正典の `--event=`・`--async=` と `OnMoveComplete` はこの spec で作る。`--option=force-overlap-events` と移動中の見切れ・重なりの判定は範囲の外とし、`overlap-offscreen-events` が持つ。
 6. 正典の `--ease=` は CSS の 4 つの形と同じに読み、`--easing` が両方あれば `--easing` を使う。`--easing` は名前付きの形だけで受ける。
 7. シェルの切り替えでは移動をその場で止め、倍率と透明度は終わりの値にして保つ。ゴーストの終了・切り替えでは全部捨てる。
 8. 遊ぶ人の中断は、先へ進めたときと同じく終わりの値へ飛ばす。交代モードで隠れている間も時計は進む。
