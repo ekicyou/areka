@@ -144,7 +144,7 @@
   - _Dispatch: standard — 外れる所ごとの呼び手を足す_
   - _Requirements: 4.1, 4.9, 8.2_
 
-- [ ] 4.6 exclusive の相手の範囲と刻みの途中の終わりを試験で固定する
+- [x] 4.6 exclusive の相手の範囲と刻みの途中の終わりを試験で固定する
   - ID の並び `(30)` のとき 30 だけが止まりほかは動き続ける
   - 着せ替えの animation の `always` と部品の animation は止まらず、`\0` の排他が `\1` の animation を止めない
   - 刻み 33 ms の中で 10 ms に排他が最後のコマを過ぎ 20 ms に `periodic` の時機があるとき、`periodic` が 20 ms に始まる

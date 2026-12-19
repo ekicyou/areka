@@ -189,3 +189,7 @@ mod tests;
 #[cfg(test)]
 #[path = "looper_exclusive_end_tests.rs"]
 mod end_tests;
+
+#[cfg(test)]
+#[path = "looper_exclusive_scope_tests.rs"]
+mod scope_tests;
