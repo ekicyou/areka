@@ -73,6 +73,16 @@ impl HelperLifecycle {
         }
     }
 
+    /// 終わっていなければ `timeout` まで終わりを待ってから、sticky の死活を返す。
+    ///
+    /// 呼び手を `timeout` まで止める。往復の内側からは呼ばない（[`Self::status`] と同じ契約）。
+    pub fn status_within(&mut self, timeout: Duration) -> HelperStatus {
+        if self.last_exit.is_none() {
+            self.last_exit = self.handle.wait_for_exit(timeout);
+        }
+        self.status()
+    }
+
     /// 強制終了（冪等・二重 kill 安全）。既存 [`HelperHandle::terminate`] へ委譲する。
     ///
     /// Windows の std の kill は既終了プロセスにも `Ok` を返すため、
@@ -270,6 +280,32 @@ pub(crate) mod tests {
             start.elapsed() < Duration::from_secs(30),
             "status() は非ブロッキングで返る（{:?}）",
             start.elapsed()
+        );
+    }
+
+    #[test]
+    fn status_within_reports_exit_of_an_ending_process() {
+        let handle = spawn_command(cmd_exit(5)).expect("stand-in を spawn できる");
+        let mut lc = HelperLifecycle::new(handle);
+        assert_eq!(
+            lc.status_within(Duration::from_secs(10)),
+            HelperStatus::Exited(ExitKind::Abnormal(5))
+        );
+        assert_eq!(lc.status(), HelperStatus::Exited(ExitKind::Abnormal(5)));
+    }
+
+    #[test]
+    fn status_within_stays_running_after_the_bound_for_a_live_process() {
+        let handle = spawn_command(long_lived()).expect("stand-in を spawn できる");
+        let mut lc = HelperLifecycle::new(handle);
+        let start = Instant::now();
+        assert_eq!(
+            lc.status_within(Duration::from_millis(100)),
+            HelperStatus::Running
+        );
+        assert!(
+            start.elapsed() >= Duration::from_millis(50),
+            "上限まで待った"
         );
     }
 
