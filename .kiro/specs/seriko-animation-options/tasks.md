@@ -44,7 +44,7 @@
   - _Requirements: 1.5, 1.7, 1.8, 1.10, 2.5, 2.7, 2.8, 8.1_
 
 - [ ] 2. 合成：background の重ね順
-- [ ] 2.1 (P) 前面の層を入れ子として扱う語を合成の重ね方に足す
+- [x] 2.1 (P) 前面の層を入れ子として扱う語を合成の重ね方に足す
   - 背面のある段の前面の層（静的層＋前面の塊）を表す入れ子の語を足す
   - まとめにするのは中に `SOURCE_OVER` でない項があるときだけとし、まとめにするときだけ開きで「最初の項」の読み替えをやり直す。まとめの重ね方は `SOURCE_OVER`
   - 完了: 重ね方の単体試験で、中がすべて `SOURCE_OVER` の前面の層はまとめにならず、`overlayfast` を含む前面の層はまとめになって最初の項が `SOURCE_OVER` に読み替わり、描く項の無い前面の層の後ろの項の読み替えが変わらないことが緑
@@ -222,3 +222,4 @@
 - 並びの中の空の要素は `UnreadableTarget("")`。中身がまるごと空（`()`・`[]`・`( )`）だけが `EmptyList` のみ。
 - areka-emo-atlas に依存するクレートの clippy `-D warnings` は、生成物 `crates/areka-emo-atlas/src/bindings.rs` の既存の dead_code で赤になる（この spec の範囲外・`tools/test-all.ps1` は clippy を回さない）。
 - 既にある番号へ `animationN.option,exclusive` だけを足す追記のブレスは、interval が無く既定の `bind` なので `ExclusiveOnBind` と二重定義の 2 件の警告になる（読み手はブレスごとに判定し、畳み込みは変えない設計どおり・レビューで受け入れ）。
+- `NestWord::Front`（`crates/areka-emo-compose/src/plan_mix.rs`）は 2.2 で段が Front の印を作るまで `#[cfg_attr(not(test), expect(dead_code, ...))]` を付けてある。2.2 で外す。

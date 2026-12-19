@@ -15,6 +15,8 @@ use crate::method::ComposeMethod;
 use crate::method::{BlendKind, BlendMode, CompositeRule};
 use crate::normalized::Transform;
 use crate::pattern::{PatternFrame, PatternState};
+use crate::plan::BlitOp;
+use crate::plan_mix::{Mark, MixScratch, NestWord, push_items};
 use crate::plan_test_support::{
     bake_surfaces, bound_world, elem, frame, insert_film_2x2, opaque_wxh, plan_of, solid, surface,
     transparent_wxh,
@@ -604,4 +606,127 @@ element0,overlay,b.png,0,0
     let s = Scene::new(&text);
     let items = s.still(0);
     assert_eq!(items, vec![s.img("a.png", 0, 0, Mix::SOURCE_OVER); 64]);
+}
+
+/// 背面の塊の後ろに前面の層の入れ子を置いた命令の列を計画にする（前面の層は面 0 の左上に開く）。
+fn front_plan(
+    s: &Scene,
+    back: &[(&str, ComposeMethod)],
+    front: &[(&str, ComposeMethod)],
+) -> Vec<PlanItem> {
+    let op = |&(rel, ref method): &(&str, ComposeMethod)| BlitOp {
+        element: s.id(rel),
+        transform: Transform::translate(0, 0),
+        method: method.clone(),
+    };
+    let ops: Vec<BlitOp> = back.iter().chain(front).map(op).collect();
+    let marks = [
+        Mark::Open {
+            at: back.len(),
+            surface: 0,
+            x: 0,
+            y: 0,
+            word: NestWord::Front,
+        },
+        Mark::Close { at: ops.len() },
+    ];
+    let mut items = Vec::new();
+    push_items(
+        &mut items,
+        &mut MixScratch::default(),
+        &ops,
+        &marks,
+        &s.world,
+        &s.atlas,
+    );
+    items
+}
+
+/// 中がすべて `SourceOver` の前面の層はまとめにせず、背面の塊の後ろに平らに並べる。
+#[test]
+fn a_front_layer_of_only_source_over_is_not_grouped() {
+    let s = Scene::new(ELEMENTS);
+    let over = ComposeMethod::Overlay;
+    assert_eq!(
+        front_plan(
+            &s,
+            &[("b.png", over.clone())],
+            &[("a.png", over.clone()), ("c.png", over)]
+        ),
+        [
+            s.img("b.png", 0, 0, Mix::SOURCE_OVER),
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
+            s.img("c.png", 0, 0, Mix::SOURCE_OVER),
+        ]
+    );
+}
+
+/// `overlayfast` を含む前面の層は `SourceOver` のまとめになり、中の最初の項を `SourceOver` に読み替える。
+#[test]
+fn a_front_layer_with_overlayfast_is_grouped_and_its_first_item_is_source_over() {
+    let s = Scene::new(ELEMENTS);
+    let fast = ComposeMethod::OverlayFast;
+    assert_eq!(
+        front_plan(
+            &s,
+            &[("b.png", ComposeMethod::Overlay)],
+            &[("a.png", fast.clone()), ("c.png", fast)]
+        ),
+        [
+            s.img("b.png", 0, 0, Mix::SOURCE_OVER),
+            group(0, 0, Mix::SOURCE_OVER),
+            s.img("a.png", 0, 0, Mix::SOURCE_OVER),
+            s.img("c.png", 0, 0, Mix::Composite(CompositeRule::SourceAtop)),
+            PlanItem::GroupEnd,
+        ]
+    );
+}
+
+/// 描く項の無い前面の層は、後ろの項の重ね方を変えない（最初の項の読み替えをやり直さない）。
+#[test]
+fn an_empty_front_layer_leaves_the_following_items_unchanged() {
+    let s = Scene::new(ELEMENTS);
+    let ops = [
+        BlitOp {
+            element: s.id("b.png"),
+            transform: Transform::translate(0, 0),
+            method: ComposeMethod::Overlay,
+        },
+        BlitOp {
+            element: s.id("a.png"),
+            transform: Transform::translate(0, 0),
+            method: ComposeMethod::Auto,
+        },
+        BlitOp {
+            element: s.id("c.png"),
+            transform: Transform::translate(0, 0),
+            method: ComposeMethod::OverlayFast,
+        },
+    ];
+    let marks = [
+        Mark::Open {
+            at: 1,
+            surface: 0,
+            x: 0,
+            y: 0,
+            word: NestWord::Front,
+        },
+        Mark::Close { at: 2 },
+    ];
+    let mut items = Vec::new();
+    push_items(
+        &mut items,
+        &mut MixScratch::default(),
+        &ops,
+        &marks,
+        &s.world,
+        &s.atlas,
+    );
+    assert_eq!(
+        items,
+        [
+            s.img("b.png", 0, 0, Mix::SOURCE_OVER),
+            s.img("c.png", 0, 0, Mix::Composite(CompositeRule::SourceAtop)),
+        ]
+    );
 }
