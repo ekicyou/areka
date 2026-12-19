@@ -12,10 +12,6 @@ use crate::table::{AnimationTable, LoopAnimation, LoopTrigger, SlotGates};
 use crate::timeline::{FrameStatus, elapsed_since, frame_at, is_stop_frame};
 
 /// 排他のアニメーションの再生が終わった原因。
-#[expect(
-    dead_code,
-    reason = "再生が外れる所の呼び手が付くまで追い出しだけが作られる"
-)]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum ExclusiveEndCause {
     Finished,
@@ -161,23 +157,26 @@ pub(super) fn settle(
                 stopped = y.id,
                 "seriko: 排他のアニメーションが相手を止めた"
             );
-            if play.is_some() && y.options.exclusive.is_some() {
-                log_exclusive_end(key, y.id, ExclusiveEndCause::Evicted);
+            if play.is_some() {
+                log_exclusive_end(key, y, ExclusiveEndCause::Evicted);
             }
         }
     }
 }
 
-/// 排他のアニメーションの終了を記録する。
+/// `anim` が排他のアニメーションなら、その再生の終了を記録する。
 pub(super) fn log_exclusive_end(
     key: &(ActorKey, Slot),
-    animation_id: u32,
+    anim: &LoopAnimation,
     cause: ExclusiveEndCause,
 ) {
+    if anim.options.exclusive.is_none() {
+        return;
+    }
     tracing::info!(
         scope = key.0.as_str(),
         slot = ?key.1,
-        animation_id,
+        animation_id = anim.id,
         ?cause,
         "seriko: 排他のアニメーションが終わった"
     );
@@ -186,3 +185,7 @@ pub(super) fn log_exclusive_end(
 #[cfg(test)]
 #[path = "looper_exclusive_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "looper_exclusive_end_tests.rs"]
+mod end_tests;

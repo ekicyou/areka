@@ -13,7 +13,7 @@ use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
-use super::exclusive::{holder_at, reopened_at, settle};
+use super::exclusive::{ExclusiveEndCause, holder_at, log_exclusive_end, reopened_at, settle};
 use super::{LoopRuntime, Playback, SlotPlayback, put_frame};
 use crate::calls::{CallOutcome, CallPlays, run_calls};
 use crate::origin::{CellClock, CellHistory, CellView, Replaced};
@@ -225,14 +225,14 @@ impl CallPlays for TopPlays<'_> {
     }
 
     fn stop(&mut self, animation: u32, always: bool, at: TimePoint) {
-        let prior = top_clock(
-            self.face.0.animations(self.face.2),
-            animation,
-            self.plays.get(&animation),
-            self.pattern,
-        );
+        let anims = self.face.0.animations(self.face.2);
+        let prior = top_clock(anims, animation, self.plays.get(&animation), self.pattern);
         push_top(self.history, animation, prior, at);
-        self.plays.remove(&animation);
+        if self.plays.remove(&animation).is_some()
+            && let Some(anim) = anims.iter().find(|a| a.id == animation)
+        {
+            log_exclusive_end(self.key, anim, ExclusiveEndCause::Called);
+        }
         self.pattern.remove(animation);
         if always {
             self.stopped

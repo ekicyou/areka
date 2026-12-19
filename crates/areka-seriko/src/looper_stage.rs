@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
+use super::exclusive::{ExclusiveEndCause, log_exclusive_end};
 use super::{LoopRuntime, any_talk};
 use crate::output::DisplayCommand;
 use crate::state::{ScopeStates, Slot};
@@ -30,9 +31,13 @@ impl LoopRuntime {
             let anims = table.map_or(&[][..], |t| t.animations(left));
             let mut ids: Vec<u32> = plays.drain().map(|(id, _)| id).collect();
             ids.sort_unstable();
+            let key = (scope.clone(), slot);
             for id in ids {
-                let trigger = anims.iter().find(|a| a.id == id).map(|a| &a.trigger);
-                log_top_stop(cause, scope, slot, id, trigger);
+                let anim = anims.iter().find(|a| a.id == id);
+                log_top_stop(cause, scope, slot, id, anim.map(|a| &a.trigger));
+                if let Some(anim) = anim {
+                    log_exclusive_end(&key, anim, ExclusiveEndCause::SurfaceChanged);
+                }
             }
         }
         // 引き金の状態も捨てる＝次の評価が「面に入った」として構え直す（同じ面の再指定・着せ替えは
@@ -80,9 +85,19 @@ impl LoopRuntime {
             .zip(states.surface_of(scope, slot))
             .map_or(&[][..], |(t, sid)| t.animations(sid));
         ids.sort_unstable();
+        let key = (scope.clone(), slot);
         for id in ids {
-            let trigger = anims.iter().find(|a| a.id == id).map(|a| &a.trigger);
-            log_top_stop(StopCause::TableReplaced, scope, slot, id, trigger);
+            let anim = anims.iter().find(|a| a.id == id);
+            log_top_stop(
+                StopCause::TableReplaced,
+                scope,
+                slot,
+                id,
+                anim.map(|a| &a.trigger),
+            );
+            if let Some(anim) = anim {
+                log_exclusive_end(&key, anim, ExclusiveEndCause::Replaced);
+            }
         }
     }
 

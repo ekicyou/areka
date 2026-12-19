@@ -6,6 +6,7 @@ use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
+use super::exclusive::{ExclusiveEndCause, log_exclusive_end};
 use super::{
     Playback, SlotPlayback, log_play_end, push_top, put_top_always, put_visible, top_clock,
 };
@@ -61,6 +62,7 @@ pub(super) fn put_top_play(
                     animation_id = anim_id,
                     "seriko: loop 末尾残留（最終コマ保持・再抽選対象へ）"
                 );
+                log_exclusive_end(key, anim, ExclusiveEndCause::Finished);
             }
         }
         // 負 surface（`-1` 等）→ コマ除去＋playback 除去でベース復帰。
@@ -95,6 +97,7 @@ pub(super) fn put_top_play(
                 animation_id = anim_id,
                 "seriko: loop 停止（負 surface でベース復帰）"
             );
+            log_exclusive_end(key, anim, ExclusiveEndCause::Stopped);
         }
     }
 }
@@ -185,6 +188,7 @@ pub(super) fn advance_top_plays(
             if let Some(pb) = playback.get_mut(key) {
                 pb.remove(&anim_id);
             }
+            log_exclusive_end(key, anim, ExclusiveEndCause::GateClosed);
             if anim.stopped_by_script(gates, lent) {
                 tracing::info!(
                     scope = scope.as_str(),
