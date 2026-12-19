@@ -91,6 +91,9 @@ use bind_clock::note_binds;
 #[path = "looper_hover.rs"]
 mod hover_renew;
 
+#[path = "looper_exclusive.rs"]
+mod exclusive;
+
 /// SERIKO ループ構成（シェル表 1 面＋scope 別バルーン表＋乱数注入シーム）。boot 時に組み立てて
 /// `LoopRuntime` へ値渡しする。
 ///

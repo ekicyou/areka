@@ -100,7 +100,7 @@
   - _Requirements: 9.4_
 
 - [ ] 4. 再生：exclusive の門と相手の停止
-- [ ] 4.1 排他の門・相手の停止・終了の記録の部品を作る
+- [x] 4.1 排他の門・相手の停止・終了の記録の部品を作る
   - 時刻 `t` に再生している排他のアニメーションを、`started_at ≤ t` かつ（`always` なら常に、ほかはコマの位置が始まる前か途中）で求める。最後のコマを過ぎた・`-1` に着いたものは再生していない。状態は持たない
   - 候補の開始を止める排他のアニメーションの ID を返す門を作る（一番上の再生だけを見る・(スコープ, スロット) ごと）
   - 相手の停止を作る: 再生している相手と絵が残っている相手の再生とコマを外し、`always` の相手は欄を空にして経過 0 の絵も描かせず、止めた印は付けない。外した相手ごとに `info!` を 1 件残す。外す物が無ければ何もせず、一時の列を作らない
@@ -225,3 +225,6 @@
 - `NestWord::Front`（`crates/areka-emo-compose/src/plan_mix.rs`）は 2.2 で段が Front の印を作るまで `#[cfg_attr(not(test), expect(dead_code, ...))]` を付けてある。2.2 で外す。
 - 排他の相手の判定は `AnimationTable::excludes(surface_id, exclusive, other)`（`crates/areka-seriko/src/table_options.rs`）。4.x の門・相手の停止はこれを呼ぶ。呼ぶようになったら付いている `#[cfg_attr(not(test), expect(dead_code, ...))]` を外す。
 - （範囲外）`crates/areka-seriko/tests/{regression,loop_integration,bind_e2e}.rs` に `要件` の番号が残る。3.3 の 6 ファイルの外で、この spec では触らない。
+- 排他の部品（`crates/areka-seriko/src/looper_exclusive.rs`）は `holder_at(plays, table, surface_id, candidate, at)`・`settle(plays, pattern, history, key, table, surface_id, at)` で、設計の `anims` の代わりに表と面の番号を取る。`TopPlays`（`looper_calls.rs`）は今 `anims` しか持たないので、4.3 で呼び出しの開始に門を当てるには表を渡す必要がある。
+- 一時の dead_code 抑止: `holder_at`・`settle`・`log_exclusive_end` に `cfg_attr(not(test), expect(dead_code))`、`ExclusiveEndCause` に条件なしの `expect(dead_code)`、`AnimationTable::excludes` の `cfg_attr`。4.2〜4.5 で呼び手を付けたら外す（`ExclusiveEndCause` は 4.5 で全部の原因を作るとき）。
+- 相手の停止で外した排他に Evicted を記録する。最後のコマを過ぎた後で進行がまだ落としていない再生でも Evicted になる（1 つの再生に 1 件は守られる）。4.5・4.6 で問題になれば見直す。
