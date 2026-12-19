@@ -168,7 +168,7 @@
   - _Dispatch: mechanical — 引数を 1 つ足して呼び手に渡すだけ_
   - _Requirements: 6.1, 6.8_
 
-- [ ] 5.3 shared-index の控えと引き継ぎを作る
+- [x] 5.3 shared-index の控えと引き継ぎを作る
   - 引き継ぎの控えを新しいファイルに置き、再生の実行時に欄を足す
   - `\s` の切り替え（`SurfaceChanged`）のときだけ、捨てる前に、`shared-index` を持ち切り替えの時刻に再生している再生について、今の pattern 番号（まだ出していなければ「まだ」）と排他かどうかを控える
   - 直後の作り直しで、hover の始め直しと引き金の準備の後、引き金より前に置く。入った面の同じ ID の animation が `shared-index` を持ち、同じ pattern 番号のコマがあり、再生の門と排他の門が開き、5.1 が開始の時刻を返すときだけ置き、それ以外は今の決まりどおりにする。置いた再生は引き継いだコマまでの働きを当て直さない
@@ -233,3 +233,4 @@
 - 「表に無い」で外れる再生（`advance_top_plays` の NotInTable）には終了の記録を書かない。届くのは `add_balloon_table` の重ねた scope の警告の道（`Slot::Balloon`）だけで、バルーンの面には option の行が届かないので排他のアニメーションは無い。`log_exclusive_end` は設計の id でなく `&LoopAnimation` を取り、排他でなければ何もしない。
 - `Pace::start_at_frame`（`crates/areka-seriko/src/pace.rs`）は 5.3 で呼び手が付くまで `cfg_attr(not(test), expect(dead_code))` を付けてある。5.3 で外す。
 - `on_surface_changed` の時刻の引数は 5.3 で使うまで `_at`。5.3 で `at` に直して使う。
+- shared-index の控え（`crates/areka-seriko/src/looper_shared.rs`）は、作り直しの頭の `claim(scope, slot, at)` で鍵と時刻が合わなければ捨て、`place` で使い切る。排他の旗は控えに取るが 5.3 では使わない（5.4 で排他を先に置き、`on_surface_changed` の SurfaceChanged の終了の記録から控えに取った再生を外す）。

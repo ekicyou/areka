@@ -90,10 +90,6 @@ impl Pace {
 
     /// コマ `frame` が時刻 `at` にちょうど今のコマになる開始の時刻と選び。
     /// `frame` より前に止めるコマ（`-1`）がある・時刻が引けないときは `None`。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "shared-index の引き継ぎが呼ぶまで")
-    )]
     pub(crate) fn start_at_frame(
         anim: &LoopAnimation,
         frame: usize,

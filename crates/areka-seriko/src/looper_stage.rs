@@ -21,7 +21,7 @@ impl LoopRuntime {
         slot: Slot,
         left: u32,
         cause: StopCause,
-        _at: TimePoint,
+        at: TimePoint,
     ) {
         // 欄は残して中身だけ空ける（次の発火で表を確保し直さない）。
         if let Some(plays) = self.playback.get_mut(&(scope.clone(), slot)) {
@@ -30,9 +30,12 @@ impl LoopRuntime {
                 Slot::Balloon => self.config.balloon_tables.get(scope),
             };
             let anims = table.map_or(&[][..], |t| t.animations(left));
+            let key = (scope.clone(), slot);
+            if cause == StopCause::SurfaceChanged {
+                self.carry.capture(&key, plays, anims, at);
+            }
             let mut ids: Vec<u32> = plays.drain().map(|(id, _)| id).collect();
             ids.sort_unstable();
-            let key = (scope.clone(), slot);
             for id in ids {
                 let anim = anims.iter().find(|a| a.id == id);
                 log_top_stop(cause, scope, slot, id, anim.map(|a| &a.trigger));

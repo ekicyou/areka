@@ -92,6 +92,10 @@ mod hover_renew;
 mod exclusive;
 use exclusive::settle;
 
+#[path = "looper_shared.rs"]
+mod shared;
+use shared::SharedCarry;
+
 // 同じ時刻の開始の順（排他のアニメーションを先に決める）と抽選 1 本。
 #[path = "looper_start.rs"]
 mod start;
@@ -212,6 +216,8 @@ pub(crate) struct LoopRuntime {
     work: TickWork,
     /// 進行の対象の面ごとの、次の絵を組む作業の表（ほかと共有しない・面の並びの位置で使い回す）。
     drafts: Vec<PatternState>,
+    /// `\s` で離れた面の `shared-index` の再生の控え（直後の作り直しが使う）。
+    carry: SharedCarry,
 }
 
 /// 刻みの作業の入れ物: 再生中の番号・引き金の期限（開始の時刻, 排他のアニメーションでない, animation）・
@@ -373,6 +379,7 @@ impl LoopRuntime {
             stage: StageView::default(),
             work: TickWork::default(),
             drafts: Vec::new(),
+            carry: SharedCarry::default(),
         }
     }
 

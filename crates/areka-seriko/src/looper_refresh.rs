@@ -64,8 +64,10 @@ impl LoopRuntime {
             binds_on,
             hover_seen,
             work,
+            carry,
             ..
         } = self;
+        let carried = carry.claim(scope, slot, at);
         let entered = entered_faces.remove(&(scope.clone(), slot));
         let history = histories.entry((scope.clone(), slot)).or_default();
         history.clear();
@@ -120,6 +122,10 @@ impl LoopRuntime {
         // 次から数える。
         let revealed = (talks && open).then(|| revealed_at(feeds, scope, at));
         let state = (has_trigger || talks).then(|| arm_slot(armed, &key, sid, open, at, revealed));
+        if carried && let Some(plays) = playback.get_mut(&key) {
+            let gates = top_gates(states, scope, slot);
+            carry.place(&key, plays, (table, &gates, sid), at, wait_rng, history);
+        }
         // 文字の窓（刻みと同じ形・部品も借りる）。
         let bounds = talk_bounds(state.as_deref(), revealed);
         let wall = |glyph| glyph_wall(feeds.get(scope), glyph, at);
