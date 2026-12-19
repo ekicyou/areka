@@ -33,6 +33,8 @@
 | `NavigationView` | `menu_items`・`pane_display_mode`・`is_settings_visible`・`is_back_button_visible`・`is_pane_toggle_button_visible`・`content`・`header`・`on_selected_tag_changed(Option<Rc<str>>)` | 左のページの一覧と右の中身 |
 | `NavigationViewItem` | `tag`・`content`・`icon`・`is_selected`・`selects_on_invoked` | ページ 1 つ |
 | `NumberBox` | `minimum`・`maximum`・`value(Option<f64>)`・`small_change`・`spin_button_placement_mode`・`header`・`is_enabled`・`on_value_changed(Option<f64>)` | 表示倍率・3 つの上限 |
+| `Slider` | `minimum`・`maximum`・`value(f64)`・`step_frequency`・`header`・`on_value_changed(f64)` | 表示倍率のバー（要件討議で決めた・動かしている間も値が届く） |
+| `RadioButtons` | `items_source`・`selected_index(Option<usize>)`・`max_columns`・`header`・`on_selection_changed` | 表示倍率の選択肢（100・125・150・200） |
 | `ToggleSwitch` | `is_on`・`header`・`on_content`・`off_content`・`is_enabled`・`on_toggled(bool)` | 「バルーンも連携する」 |
 | `ComboBox` | `items_source`・`selected_index`・`header`・`on_selection_changed` | 出しているゴーストの選び替え |
 | `InfoBar` | `title`・`message`・`severity`・`is_open`・`is_closable` | 読み取りだけの走りの知らせなど |
@@ -208,6 +210,8 @@
 
 10. 欄が正しく扱える最大の整数（要件の前提 Q12。`NumberBox` の値は `f64` なので 2^53 が上の端。`AnimationLimits` は `u64`）。
 11. `configurationbutton.caption` を照会できるよう、`crates/areka-kanade/src/schedule/resources.rs` の `ALLOWED_RESOURCE_IDS` に足すこと。
+13. 表示倍率のバーを動かしている間の書き方（要件 4.3・4.4）。動かすたびに `write_scaling` で覚えるか、動かしている間は席へ大きさだけを送り、動かし終えた値を覚えるか。動かし終えたことを上流の `Slider` の知らせから知る方法（`on_value_changed` だけでは区切りが分からない。ポインタを離したこと・キー操作の扱い）と、記憶の書きの回数・MCP の書きの列との順番。
+14. 選択肢（`RadioButtons`）とバーの値のそろえ方（覚えた値が選択肢に無いときは選ばれていない形＝`selected_index(None)`）。
 12. brief の「確か」の触るファイルに無い所（8 節の論点 F）を、設計の触るファイルの一覧に入れ、同じウェーブの約束と当たらないかを確かめること。
 
 ### 7.2 調べが要ること（Research Needed）
