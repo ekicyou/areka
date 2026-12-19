@@ -90,7 +90,7 @@
   - _Dispatch: standard — 部品の木は設計が決めるが、上流の宣言で組む配線が要る_
   - _Requirements: 2.1, 2.2, 2.6, 2.7, 3.1, 3.2, 3.3, 6.4, 7.3, 7.4, 9.6_
 
-- [ ] 2.5 項目の部品と下書きを窓に足す
+- [x] 2.5 項目の部品と下書きを窓に足す
   - 入り切りは `ToggleSwitch`、バーと選択肢は 25〜400 を 1 ずつ動かす `Slider`・そばの「値＋%」の文・100／125／150／200 の `RadioButtons`、整数の欄は最小と最大を渡さない `NumberBox`（つまみなし）とそばの単位の文で出す。どの部品にも見出しと読み上げの名前と使える・使えないの印を付け、項目のそばの文を出す
   - 利用者が値を変えたら番号を振って下書きに置き、変わった知らせ（項目・値・番号）を送る。選択肢を選んだらバーの下書きをその値にして同じ知らせを送る
   - バーを包む枠の離す・取りこぼす・取り消す・キーを離す・フォーカスを外すの知らせで「動かし終えた」を送る（届くかどうかは 7.2 の実機で確かめる）
@@ -274,3 +274,4 @@
 - 2.2: `Foundation::{show_settings_window(window, page), refresh_settings_window(window)}`・`Job::{ShowSettingsWindow(Box<..>, PageRequest), RefreshSettingsWindow(Box<..>)}`。`reactor_thread/mod.rs` の `run_job` に両方を捨てる仮の腕がある＝2.6 で置き換える
 - 2.3: `reactor_thread/window/settings.rs` の純粋な関数は `shown`・`settle_drafts`・`slider_value(f64, min, max)`・`integer_entry(Option<f64>)`・`preset_index`・`requested_page`・`page_tag`/`page_of_tag`。今は `#[cfg_attr(not(test), allow(dead_code))]`＝2.4/2.5 で使ったら外す。相手の選び替えの下書きは `shown` を `SettingsSubject.acked` に当てる
 - 2.4: `SettingsWindow` の入力は `SettingsWindowInput { window: Rc<SettingsWindowDescription>, page: PageCall { serial, request } }`（window/settings.rs・`pub(in crate::reactor_thread)`、2.6 で window/mod.rs から再公開）。取っ手は `settings::open_hwnd()`。`window/mod.rs` の `#[allow(dead_code)] mod settings;` は 2.6 で外す。相手の下書きはページごとの BTreeMap。下書きの通し番号の数え手 `next_serial` は 2.5 の項目の下書きでも使う
+- 2.5: バーを包む枠は選択肢のボタンまで包むので、値が変わらなくても `Settled` が届くことがある＝本体（3.6）は畳む途中の値が無い `Settled` を何もしない扱いにする。整数でない入力も `Changed` で届く（本体が warn して番号を受ける）。RadioButtons の header が見出しを二重に出すかは 7.2 で見る

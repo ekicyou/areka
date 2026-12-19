@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::api::{SettingControl, SettingsItem, SettingsPage, SettingsSection, SettingsSubject};
+use crate::api::{
+    SettingControl, SettingValue, SettingsItem, SettingsPage, SettingsSection, SettingsSubject,
+};
 
 fn page(id: u32, key: Option<u64>, items: &[(u32, u64)]) -> SettingsPage {
     SettingsPage {
@@ -212,4 +214,99 @@ fn settle_subject_drafts_keeps_only_newer_than_acked_on_described_subjects() {
     let mut stale: BTreeMap<_, _> = [(SettingsPageId(1), (EditSerial(3), 1))].into();
     settle_subject_drafts(&mut stale, &new);
     assert!(stale.is_empty());
+}
+
+fn item(control: SettingControl, acked: u64) -> SettingsItem {
+    SettingsItem {
+        id: SettingId(1),
+        label: "項目".to_string(),
+        control,
+        enabled: true,
+        notes: Vec::new(),
+        acked: EditSerial(acked),
+    }
+}
+
+fn zoom(value: u32) -> SettingControl {
+    SettingControl::Slider {
+        min: 25,
+        max: 400,
+        value,
+        suffix: "%".to_string(),
+        presets: vec![100, 125, 150, 200],
+    }
+}
+
+#[test]
+fn item_shown_takes_a_newer_draft_of_the_same_kind() {
+    let slider = item(zoom(100), 2);
+    let draft = (EditSerial(3), SettingValue::Slider(150));
+    assert_eq!(item_shown(&slider, Some(&draft)), SettingValue::Slider(150));
+    let acked = (EditSerial(2), SettingValue::Slider(150));
+    assert_eq!(item_shown(&slider, Some(&acked)), SettingValue::Slider(100));
+    assert_eq!(item_shown(&slider, None), SettingValue::Slider(100));
+
+    let toggle = item(
+        SettingControl::Toggle {
+            on: true,
+            on_label: "入".to_string(),
+            off_label: "切".to_string(),
+        },
+        0,
+    );
+    let off = (EditSerial(1), SettingValue::Toggle(false));
+    assert_eq!(item_shown(&toggle, Some(&off)), SettingValue::Toggle(false));
+    let other_kind = (EditSerial(1), SettingValue::Slider(150));
+    assert_eq!(
+        item_shown(&toggle, Some(&other_kind)),
+        SettingValue::Toggle(true)
+    );
+}
+
+#[test]
+fn item_shown_keeps_the_declared_integer_over_a_rejected_entry() {
+    let limit = item(
+        SettingControl::Integer {
+            value: 64,
+            unit: "枚".to_string(),
+        },
+        0,
+    );
+    let typed = (EditSerial(1), SettingValue::Integer(IntegerEntry::Value(0)));
+    assert_eq!(
+        item_shown(&limit, Some(&typed)),
+        SettingValue::Integer(IntegerEntry::Value(0))
+    );
+    let rejected = (
+        EditSerial(2),
+        SettingValue::Integer(IntegerEntry::NotInteger),
+    );
+    assert_eq!(
+        item_shown(&limit, Some(&rejected)),
+        SettingValue::Integer(IntegerEntry::Value(64))
+    );
+}
+
+#[test]
+fn preset_choice_moves_the_bar_to_that_value() {
+    let presets = [100, 125, 150, 200];
+    assert_eq!(preset_value(&presets, Some(2)), Some(150));
+    assert_eq!(preset_value(&presets, Some(4)), None);
+    assert_eq!(preset_value(&presets, None), None);
+}
+
+#[test]
+fn value_text_puts_the_suffix_right_after_the_number() {
+    assert_eq!(with_suffix(125, "%"), "125%");
+    assert_eq!(with_suffix(25, ""), "25");
+}
+
+#[test]
+fn find_item_looks_through_every_page_and_section() {
+    let described = window(vec![page(1, None, &[(1, 0)]), page(2, None, &[(7, 0)])]);
+    assert_eq!(
+        find_item(&described, SettingId(7)).map(|i| i.id),
+        Some(SettingId(7))
+    );
+    assert!(find_item(&described, SettingId(9)).is_none());
 }

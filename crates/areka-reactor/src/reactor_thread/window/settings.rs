@@ -7,15 +7,18 @@ use std::time::Instant;
 
 use tracing::{error, info, warn};
 use windows_reactor::{
-    AutomationHeadingLevel, Border, ComboBox, Component, ComponentContext, InfoBar,
-    InfoBarSeverity, KeyEventInfo, NavigationView, NavigationViewBackButtonVisible,
-    NavigationViewItem, NavigationViewPaneDisplayMode, RoutedCallback, ScrollViewer, StackPanel,
-    TextBlock, TextWrapping, View, ViewContext, VirtualKey, WindowVisuals,
+    AutomationHeadingLevel, Border, ComboBox, Component, ComponentContext, FocusEventInfo, InfoBar,
+    InfoBarSeverity, KeyEventInfo, LocalSender, NavigationView, NavigationViewBackButtonVisible,
+    NavigationViewItem, NavigationViewPaneDisplayMode, NumberBox, NumberBoxSpinButtonPlacementMode,
+    Orientation, PointerEventInfo, RadioButtons, RoutedCallback, ScrollViewer, Slider, StackPanel,
+    TextBlock, TextWrapping, ToggleSwitch, VerticalAlignment, View, ViewContext, VirtualKey,
+    WindowVisuals,
 };
 
 use crate::api::{
-    EditSerial, IntegerEntry, MAX_EXACT_INTEGER, Notice, PageRequest, SettingId, SettingsNotice,
-    SettingsPage, SettingsPageId, SettingsSection, SettingsSubject, SettingsWindowDescription,
+    EditSerial, IntegerEntry, MAX_EXACT_INTEGER, Notice, PageRequest, SettingControl, SettingId,
+    SettingValue, SettingsItem, SettingsNotice, SettingsPage, SettingsPageId, SettingsSection,
+    SettingsSubject, SettingsWindowDescription,
 };
 use crate::bindings::HWND;
 use crate::reactor_thread::send_notice;
@@ -39,6 +42,7 @@ fn forget(own: Option<HWND>) {
 const PADDING: f64 = 12.0;
 const CLIENT_WIDTH: f64 = 720.0;
 const CLIENT_HEIGHT: f64 = 560.0;
+const CONTROL_WIDTH: f64 = 320.0;
 
 /// 通し番号つきのページの要求。番号が進んだときだけ窓はページを替える。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,7 +62,15 @@ pub(in crate::reactor_thread) struct SettingsWindowInput {
 pub(in crate::reactor_thread) enum Message {
     Opened(usize),
     PageSelected(SettingsPageId),
-    SubjectSelected { page: SettingsPageId, index: usize },
+    SubjectSelected {
+        page: SettingsPageId,
+        index: usize,
+    },
+    Changed {
+        item: SettingId,
+        value: SettingValue,
+    },
+    Settled(SettingId),
     Close,
 }
 
@@ -67,6 +79,8 @@ pub(in crate::reactor_thread) struct SettingsWindow {
     page: SettingsPageId,
     page_serial: u64,
     subject_drafts: BTreeMap<SettingsPageId, (EditSerial, usize)>,
+    drafts: BTreeMap<SettingId, (EditSerial, SettingValue)>,
+    described: Rc<SettingsWindowDescription>,
     next_serial: u64,
     created: Instant,
     own: Option<HWND>,
@@ -112,6 +126,144 @@ impl SettingsWindow {
         }
         StackPanel::new().children(rows).into()
     }
+
+    fn section_view(&self, section: &SettingsSection, context: &ViewContext<Self>) -> View {
+        let mut rows = vec![heading(&section.heading)];
+        rows.extend(section.notes.iter().map(|text| note(text)));
+        rows.extend(
+            section
+                .items
+                .iter()
+                .map(|item| self.item_view(item, context)),
+        );
+        StackPanel::new()
+            .spacing(PADDING / 2.0)
+            .children(rows)
+            .into()
+    }
+
+    fn item_view(&self, item: &SettingsItem, context: &ViewContext<Self>) -> View {
+        let id = item.id;
+        let label = item.label.as_str();
+        let shown = item_shown(item, self.drafts.get(&id));
+        let changed = move |value| Message::Changed { item: id, value };
+        let control = match &item.control {
+            SettingControl::Toggle {
+                on,
+                on_label,
+                off_label,
+            } => {
+                let on = match shown {
+                    SettingValue::Toggle(shown) => shown,
+                    _ => *on,
+                };
+                let sender = context.sender();
+                ToggleSwitch::new()
+                    .header(label)
+                    .automation_name(label)
+                    .is_enabled(item.enabled)
+                    .is_on(on)
+                    .on_content(on_label.as_str())
+                    .off_content(off_label.as_str())
+                    .on_toggled(move |on: bool| {
+                        post(&sender, changed(SettingValue::Toggle(on)), id)
+                    })
+                    .into()
+            }
+            SettingControl::Slider {
+                min,
+                max,
+                value,
+                suffix,
+                presets,
+            } => {
+                let value = match shown {
+                    SettingValue::Slider(shown) => shown,
+                    _ => *value,
+                };
+                let (min, max) = (*min, *max);
+                let slider_sender = context.sender();
+                let slider = Slider::new()
+                    .header(label)
+                    .automation_name(label)
+                    .is_enabled(item.enabled)
+                    .width(CONTROL_WIDTH)
+                    .minimum(f64::from(min))
+                    .maximum(f64::from(max))
+                    .step_frequency(1.0)
+                    .value(f64::from(value))
+                    .on_value_changed(move |raw: f64| {
+                        let value = SettingValue::Slider(slider_value(raw, min, max));
+                        post(&slider_sender, changed(value), id)
+                    });
+                let preset_sender = context.sender();
+                let choices = presets.clone();
+                let radios = RadioButtons::new()
+                    .header(label)
+                    .automation_name(label)
+                    .is_enabled(item.enabled)
+                    .items_source(presets.iter().map(|&p| with_suffix(p, suffix)))
+                    .selected_index(preset_index(value, presets))
+                    .on_selection_changed(move |index: Option<usize>| {
+                        if let Some(value) = preset_value(&choices, index) {
+                            post(&preset_sender, changed(SettingValue::Slider(value)), id);
+                        }
+                    });
+                let settled = context.sender();
+                let settle = move || post(&settled, Message::Settled(id), id);
+                let (released, lost, canceled, focus) = (
+                    settle.clone(),
+                    settle.clone(),
+                    settle.clone(),
+                    settle.clone(),
+                );
+                // Slider has no drag-completed event upstream; its wrapper hears the end instead.
+                Border::new()
+                    .on_pointer_released(move |_: PointerEventInfo| released())
+                    .on_pointer_capture_lost(lost)
+                    .on_pointer_canceled(canceled)
+                    .on_key_up(RoutedCallback::new(move |_: KeyEventInfo| {
+                        settle();
+                        false
+                    }))
+                    .on_lost_focus(move |_: FocusEventInfo| focus())
+                    .content(StackPanel::new().spacing(PADDING / 2.0).children(vec![
+                        beside(slider.into(), &with_suffix(value, suffix)),
+                        radios.into(),
+                    ]))
+                    .into()
+            }
+            SettingControl::Integer { value, unit } => {
+                let value = match shown {
+                    SettingValue::Integer(IntegerEntry::Value(shown)) => shown,
+                    _ => *value,
+                };
+                let sender = context.sender();
+                // No minimum/maximum: WinUI would clamp out-of-range entries instead of letting them be refused.
+                let field = NumberBox::new()
+                    .header(label)
+                    .automation_name(label)
+                    .is_enabled(item.enabled)
+                    .width(CONTROL_WIDTH)
+                    .spin_button_placement_mode(NumberBoxSpinButtonPlacementMode::Hidden)
+                    .value(Some(value as f64))
+                    .on_value_changed(move |raw: Option<f64>| {
+                        post(
+                            &sender,
+                            changed(SettingValue::Integer(integer_entry(raw))),
+                            id,
+                        )
+                    });
+                beside(field.into(), unit)
+            }
+        };
+        let mut rows = vec![control];
+        rows.extend(item.notes.iter().map(|text| note(text)));
+        StackPanel::new()
+            .spacing(PADDING / 4.0)
+            .children(rows)
+            .into()
+    }
 }
 
 fn heading(text: &str) -> View {
@@ -123,18 +275,37 @@ fn heading(text: &str) -> View {
         .into()
 }
 
-fn section_view(section: &SettingsSection) -> View {
-    let mut rows = vec![heading(&section.heading)];
-    rows.extend(section.notes.iter().map(|note| {
-        TextBlock::new()
-            .text(note)
-            .text_wrapping(TextWrapping::Wrap)
-            .into()
-    }));
-    StackPanel::new()
-        .spacing(PADDING / 2.0)
-        .children(rows)
+fn note(text: &str) -> View {
+    TextBlock::new()
+        .text(text)
+        .text_wrapping(TextWrapping::Wrap)
         .into()
+}
+
+fn beside(control: View, text: &str) -> View {
+    StackPanel::new()
+        .orientation(Orientation::Horizontal)
+        .spacing(PADDING)
+        .children(vec![
+            control,
+            TextBlock::new()
+                .text(text)
+                .vertical_alignment(VerticalAlignment::Bottom)
+                .into(),
+        ])
+        .into()
+}
+
+fn post(sender: &LocalSender<Message>, message: Message, item: SettingId) {
+    if !sender.send(message) {
+        warn!(
+            event = "reactor_settings_window_failed",
+            step = "item",
+            item = item.0,
+            detail = "the window no longer accepts messages",
+            "[window::settings::post] an item change reached a closing window"
+        );
+    }
 }
 
 impl Component for SettingsWindow {
@@ -155,6 +326,8 @@ impl Component for SettingsWindow {
             page: requested_page(input.page.request, None),
             page_serial: input.page.serial,
             subject_drafts: BTreeMap::new(),
+            drafts: BTreeMap::new(),
+            described: input.window.clone(),
             next_serial: 0,
             created,
             own: None,
@@ -167,6 +340,8 @@ impl Component for SettingsWindow {
             self.page = requested_page(input.page.request, Some(self.page));
         }
         settle_subject_drafts(&mut self.subject_drafts, &input.window);
+        settle_drafts(&mut self.drafts, &self.described, &input.window);
+        self.described = input.window.clone();
     }
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
@@ -209,6 +384,25 @@ impl Component for SettingsWindow {
                     index,
                     serial,
                 }));
+            }
+            Message::Changed { item, value } => {
+                let input = context.input();
+                let Some(described) = find_item(&input.window, item) else {
+                    return;
+                };
+                if value == item_shown(described, self.drafts.get(&item)) {
+                    return;
+                }
+                let serial = self.next_serial();
+                self.drafts.insert(item, (serial, value.clone()));
+                send_notice(Notice::Settings(SettingsNotice::Changed {
+                    item,
+                    value,
+                    serial,
+                }));
+            }
+            Message::Settled(item) => {
+                send_notice(Notice::Settings(SettingsNotice::Settled { item }));
             }
             Message::Close => {
                 // Cleared before closing so a show arriving mid-close is not logged as raised.
@@ -260,7 +454,9 @@ impl Component for SettingsWindow {
             if let Some(subject) = &page.subject {
                 rows.push(self.subject_view(page.id, subject, context));
             }
-            rows.extend(page.sections.iter().map(section_view));
+            for section in &page.sections {
+                rows.push(self.section_view(section, context));
+            }
         }
         // Esc pressed inside the content may not reach the root, as in the text window.
         let content = ScrollViewer::new().content(
@@ -355,7 +551,6 @@ fn shown<T>(declared: T, draft: Option<(EditSerial, T)>, acked: EditSerial) -> T
     }
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 fn settle_drafts<T>(
     drafts: &mut BTreeMap<SettingId, (EditSerial, T)>,
     old: &SettingsWindowDescription,
@@ -383,13 +578,11 @@ fn subject_keys(window: &SettingsWindowDescription) -> BTreeMap<SettingsPageId, 
         .collect()
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 fn slider_value(value: f64, min: u32, max: u32) -> u32 {
     // f64::max/min return the other operand for NaN, so NaN lands on min.
     value.round().max(f64::from(min)).min(f64::from(max)) as u32
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 fn integer_entry(value: Option<f64>) -> IntegerEntry {
     match value {
         Some(v) if v.fract() == 0.0 && (0.0..=MAX_EXACT_INTEGER as f64).contains(&v) => {
@@ -399,9 +592,45 @@ fn integer_entry(value: Option<f64>) -> IntegerEntry {
     }
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 fn preset_index(value: u32, presets: &[u32]) -> Option<usize> {
     presets.iter().position(|&p| p == value)
+}
+
+fn preset_value(presets: &[u32], index: Option<usize>) -> Option<u32> {
+    presets.get(index?).copied()
+}
+
+fn with_suffix(value: u32, suffix: &str) -> String {
+    format!("{value}{suffix}")
+}
+
+fn find_item(window: &SettingsWindowDescription, id: SettingId) -> Option<&SettingsItem> {
+    window
+        .pages
+        .iter()
+        .flat_map(|page| &page.sections)
+        .flat_map(|section| &section.items)
+        .find(|item| item.id == id)
+}
+
+fn declared_value(control: &SettingControl) -> SettingValue {
+    match control {
+        SettingControl::Toggle { on, .. } => SettingValue::Toggle(*on),
+        SettingControl::Slider { value, .. } => SettingValue::Slider(*value),
+        SettingControl::Integer { value, .. } => SettingValue::Integer(IntegerEntry::Value(*value)),
+    }
+}
+
+/// 項目に出す値。下書きは同じ種類で数のときだけ使い、断られる入力は宣言の値に戻す。
+fn item_shown(item: &SettingsItem, draft: Option<&(EditSerial, SettingValue)>) -> SettingValue {
+    let declared = declared_value(&item.control);
+    let draft = draft
+        .filter(|(_, value)| {
+            std::mem::discriminant(value) == std::mem::discriminant(&declared)
+                && *value != SettingValue::Integer(IntegerEntry::NotInteger)
+        })
+        .cloned();
+    shown(declared, draft, item.acked)
 }
 
 fn requested_page(request: PageRequest, open: Option<SettingsPageId>) -> SettingsPageId {
