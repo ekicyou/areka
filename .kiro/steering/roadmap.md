@@ -2385,6 +2385,7 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
   - デコードは symphonia を主に使い（wav・Ogg Vorbis・FLAC・MP3）、WMA だけ Media Foundation で読む。`deny.toml` に MPL-2.0 を symphonia の一族に限って許す例外を足す。
   - 系統は areka が持つ。pasta の取り決めの依頼 04 の「areka は区分を持たない」と食い違うので、取り決めの版の扱いは `sound-canon-tags` の要件の段で pasta のセッションに相談する。
   - fururu は dola・wintf と同じく公開クレートを目指す。areka を知らず、areka の内部のクレート（`areka-actor` も含む）に依存しない。areka との接続は `sound-canon-tags` が持つ。
+  - fururu の時刻は dola と同じ単位（`i64` の 100ns・時計の元も同じ OS の割り込みの時刻）で受け渡し、dola の型は参照しない。`dola` に依存するかは設計の段で検討する。フェードの音量の変化は等速だけで、イージングは持たない。
   - 名前は fururu。ほかのサブシステムの名前と被らない名前にする。出典はぼかし、README にオマージュであることを書く。
   - スペクトラム（正典の `--spectrum`）は覚え書きの「音」へ置き、先回りの口は作らない。
 - **順**: `fururu` → { `fururu-spatial-effects`・`sound-canon-tags` } → { `talk-linked-voice`・`sound-fade-directive` }・`voice-lip-sync`（`fururu-spatial-effects` の後）。
