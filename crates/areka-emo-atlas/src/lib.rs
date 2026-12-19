@@ -339,7 +339,7 @@ pub use decode::{
     MemoryDecoder,
 };
 
-pub use limits::AnimationLimits;
+pub use limits::{AnimationLimits, LimitItem, LimitKind, LimitSource, LimitsReport, parse_limit};
 
 // 既定デコード腕（WIC 経由・COM 隔離）。上位は trait 越しに用いる。
 pub use decode::wic_arm::WicDecoderArm;

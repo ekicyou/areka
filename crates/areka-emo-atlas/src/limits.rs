@@ -1,11 +1,11 @@
-//! 動く絵の 3 つの上限・環境変数・判定。
+//! 動く絵の 3 つの上限の解き方（環境変数 → 覚えた値 → 既定）と判定。
 //!
-//! 上限は外から渡せる値（[`AnimationLimits`]）で持ち、設定ファイルが無いあいだは `AREKA_` の
-//! 環境変数で変える。名前と欄の割り当て・読めない値の扱いは純粋な [`AnimationLimits::from_lookup`]
-//! に置き、本番の入口 [`AnimationLimits::from_env`] は本物の環境で 1 回だけそれを呼ぶ。
+//! 環境変数はプロセスで 1 回だけ読み、覚えた値は [`AnimationLimits::set_remembered`] で
+//! 差し替える。[`AnimationLimits::current`] は呼ぶたびに項目ごとに解く。
 
 use std::env::VarError;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::decode::AnimationInfo;
 use crate::pack::PackConfig;
@@ -16,6 +16,8 @@ pub(crate) const MAX_FRAMES_ENV: &str = "AREKA_ANIMATED_IMAGE_MAX_FRAMES";
 pub(crate) const MAX_PIXELS_ENV: &str = "AREKA_ANIMATED_IMAGE_MAX_PIXELS";
 /// `bake` 1 回の、動く絵の全コマの画素の量の合計の上限。
 pub(crate) const MAX_TOTAL_PIXELS_ENV: &str = "AREKA_ANIMATED_IMAGE_MAX_TOTAL_PIXELS";
+
+const ENV_NAMES: [&str; 3] = [MAX_FRAMES_ENV, MAX_PIXELS_ENV, MAX_TOTAL_PIXELS_ENV];
 
 /// 動く絵の 3 つの上限。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,7 +40,49 @@ impl Default for AnimationLimits {
     }
 }
 
-/// 読めなかった設定値 1 件（`warn!` に書く中身）。
+/// 上限の項目。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LimitKind {
+    Frames,
+    Pixels,
+    TotalPixels,
+}
+
+/// 上限の値の出どころ。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LimitSource {
+    /// 環境変数（その名前）で決まっている。
+    Env(&'static str),
+    Remembered,
+    Default,
+}
+
+/// 上限の 1 項目の値と出どころ。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LimitItem {
+    pub value: u64,
+    pub source: LimitSource,
+}
+
+/// 上限の 3 項目の値と出どころ。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LimitsReport {
+    pub frames: LimitItem,
+    pub pixels: LimitItem,
+    pub total_pixels: LimitItem,
+}
+
+impl LimitsReport {
+    fn limits(&self) -> AnimationLimits {
+        AnimationLimits {
+            max_frames: self.frames.value,
+            max_pixels: self.pixels.value,
+            max_total_pixels: self.total_pixels.value,
+        }
+    }
+}
+
+/// 読めなかった環境変数 1 件（`warn!` に書く中身）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LimitWarning {
     /// 環境変数の名前。
@@ -47,65 +91,142 @@ pub(crate) struct LimitWarning {
     pub given: String,
 }
 
-impl AnimationLimits {
-    /// 純粋な組み立て口。`lookup` は「名前 → 値」を `std::env::var` と同じ形で引く関数。
-    /// 読めなかった項目は既定にして、`LimitWarning` を 1 件ずつ積む。環境変数にも `warn!` にも触らない。
-    pub(crate) fn from_lookup(
-        lookup: impl Fn(&'static str) -> Result<String, VarError>,
-    ) -> (Self, Vec<LimitWarning>) {
-        let default = Self::default();
-        let mut warnings = Vec::new();
-        let mut one = |name, default| {
-            let (value, warning) = resolve_limit(name, lookup(name), default);
-            warnings.extend(warning);
-            value
-        };
-        let limits = Self {
-            max_frames: one(MAX_FRAMES_ENV, default.max_frames),
-            max_pixels: one(MAX_PIXELS_ENV, default.max_pixels),
-            max_total_pixels: one(MAX_TOTAL_PIXELS_ENV, default.max_total_pixels),
-        };
-        (limits, warnings)
-    }
+/// 環境変数の値と覚えた値を持つ状態（本番はプロセスに 1 つ）。
+pub(crate) struct LimitsState {
+    env: [Option<u64>; 3],
+    /// 0 は覚えていない。
+    remembered: [AtomicU64; 3],
+}
 
-    /// 本番の入口。プロセスで 1 回だけ本物の環境を読み、読めない値を `warn!` で出し、以後は同じ値。
-    pub fn from_env() -> Self {
-        static LIMITS: OnceLock<AnimationLimits> = OnceLock::new();
-        *LIMITS.get_or_init(|| Self::from_env_with(std::env::var))
-    }
-
-    /// `from_lookup` の答えのうち読めない値を `warn!` で出し、上限を返す（`from_env` の中身・
-    /// 本物の環境を読まずに試すため `lookup` を受け取る）。
-    pub(crate) fn from_env_with(lookup: impl Fn(&'static str) -> Result<String, VarError>) -> Self {
-        let (limits, warnings) = Self::from_lookup(lookup);
-        for w in warnings {
-            tracing::warn!(
-                target: "areka_emo_atlas",
-                env = w.name,
-                value = %w.given,
-                "[emo-atlas] 動く絵の上限として読めない値なので、この項目は既定を使う（1 以上の整数）"
-            );
+impl LimitsState {
+    pub(crate) fn new(env: [Option<u64>; 3]) -> Self {
+        Self {
+            env,
+            remembered: Default::default(),
         }
-        limits
+    }
+
+    pub(crate) fn set_remembered(&self, kind: LimitKind, value: Option<u64>) {
+        self.remembered[kind as usize].store(value.unwrap_or(0), Ordering::Relaxed);
+    }
+
+    pub(crate) fn report(&self) -> LimitsReport {
+        let d = AnimationLimits::default();
+        let item = |kind: LimitKind, default| {
+            let i = kind as usize;
+            let remembered = Some(self.remembered[i].load(Ordering::Relaxed)).filter(|&n| n > 0);
+            resolve(ENV_NAMES[i], self.env[i], remembered, default)
+        };
+        LimitsReport {
+            frames: item(LimitKind::Frames, d.max_frames),
+            pixels: item(LimitKind::Pixels, d.max_pixels),
+            total_pixels: item(LimitKind::TotalPixels, d.max_total_pixels),
+        }
+    }
+
+    pub(crate) fn current(&self) -> AnimationLimits {
+        self.report().limits()
     }
 }
 
-/// 1 項目を決める純粋な関数。未設定なら既定（記録なし）。
-/// 1 以上の整数でなければ（数でない・0・負・UTF-8 でない）既定と `LimitWarning` を返す。
-pub(crate) fn resolve_limit(
+fn state() -> &'static LimitsState {
+    static STATE: OnceLock<LimitsState> = OnceLock::new();
+    STATE.get_or_init(|| LimitsState::new(read_env_values(std::env::var)))
+}
+
+impl AnimationLimits {
+    /// 今の上限（読み込みのたびに呼ぶ）。
+    pub fn current() -> Self {
+        state().current()
+    }
+
+    /// 上限の項目ごとの値と出どころ。
+    pub fn report() -> LimitsReport {
+        state().report()
+    }
+
+    /// 覚えた上限の値を差し替える（`None` は覚えていない）。
+    pub fn set_remembered(kind: LimitKind, value: Option<u64>) {
+        state().set_remembered(kind, value);
+    }
+
+    /// 今の上限（[`AnimationLimits::current`] と同じ）。
+    pub fn from_env() -> Self {
+        Self::current()
+    }
+}
+
+/// 上限の値の文字を読む（1 以上の整数だけ・前後の空白は除く）。
+pub fn parse_limit(text: &str) -> Option<u64> {
+    text.trim().parse::<u64>().ok().filter(|&n| n > 0)
+}
+
+/// 1 項目を「環境変数 → 覚えた値 → 既定」の順で解く。
+pub(crate) fn resolve(
+    env_name: &'static str,
+    env: Option<u64>,
+    remembered: Option<u64>,
+    default: u64,
+) -> LimitItem {
+    match (env, remembered) {
+        (Some(value), _) => LimitItem {
+            value,
+            source: LimitSource::Env(env_name),
+        },
+        (None, Some(value)) => LimitItem {
+            value,
+            source: LimitSource::Remembered,
+        },
+        (None, None) => LimitItem {
+            value: default,
+            source: LimitSource::Default,
+        },
+    }
+}
+
+/// 環境変数 1 つを読む。未設定なら無し（記録なし）、1 以上の整数でなければ無しと `LimitWarning`。
+pub(crate) fn read_env_value(
     name: &'static str,
     raw: Result<String, VarError>,
-    default: u64,
-) -> (u64, Option<LimitWarning>) {
+) -> (Option<u64>, Option<LimitWarning>) {
     let given = match raw {
-        Err(VarError::NotPresent) => return (default, None),
+        Err(VarError::NotPresent) => return (None, None),
         Err(VarError::NotUnicode(os)) => os.to_string_lossy().into_owned(),
-        Ok(s) => match s.trim().parse::<u64>() {
-            Ok(n) if n > 0 => return (n, None),
-            _ => s,
+        Ok(s) => match parse_limit(&s) {
+            Some(n) => return (Some(n), None),
+            None => s,
         },
     };
-    (default, Some(LimitWarning { name, given }))
+    (None, Some(LimitWarning { name, given }))
+}
+
+/// 3 つの環境変数を `lookup` で引く純粋な口（`warn!` に触らない）。
+pub(crate) fn env_values_from_lookup(
+    lookup: impl Fn(&'static str) -> Result<String, VarError>,
+) -> ([Option<u64>; 3], Vec<LimitWarning>) {
+    let mut warnings = Vec::new();
+    let values = ENV_NAMES.map(|name| {
+        let (value, warning) = read_env_value(name, lookup(name));
+        warnings.extend(warning);
+        value
+    });
+    (values, warnings)
+}
+
+/// 3 つの環境変数を読み、読めない値を `warn!` で出す。
+pub(crate) fn read_env_values(
+    lookup: impl Fn(&'static str) -> Result<String, VarError>,
+) -> [Option<u64>; 3] {
+    let (values, warnings) = env_values_from_lookup(lookup);
+    for w in warnings {
+        tracing::warn!(
+            target: "areka_emo_atlas",
+            env = w.name,
+            value = %w.given,
+            "[emo-atlas] 動く絵の上限として読めない値なので、この環境変数は無いものとして扱う（1 以上の整数）"
+        );
+    }
+    values
 }
 
 /// 超えた上限（ページの一辺は利用者が変える上限ではないが、同じに縮める）。

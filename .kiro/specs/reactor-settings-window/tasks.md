@@ -1,7 +1,7 @@
 # Implementation Plan
 
 - [ ] 1. 下の層の土台（上限の解き方・記憶の鍵・共有の書きの列・台本の受け口）
-- [ ] 1.1 (P) 動く絵の上限を「環境変数 → 覚えた値 → 既定」で項目ごとに解く形に作り直す
+- [x] 1.1 (P) 動く絵の上限を「環境変数 → 覚えた値 → 既定」で項目ごとに解く形に作り直す
   - `AnimationLimits` に「今の上限」「項目ごとの値と出どころ（環境変数・覚えた値・既定）」「覚えた値の差し替え」の口と、覚えた値の文字を 1 以上の整数だけ読む関数・純粋な解き方を足す（設計の「上限の解き方」の形のとおり）
   - 環境変数はプロセスで 1 回だけ読む今の約束を残し、読めない値（数でない・0・負・UTF-8 でない）は無いものにして、名前と値を warn で 1 回だけ記録する（今の「既定にする」を変える）
   - 覚えた値は 3 つの原子の値で持ち、0 を「覚えていない」とする。上限を超えた絵の判定と 1 枚目だけを読む扱いは変えない
@@ -264,3 +264,6 @@
   - 完了の状態: 全テストと静的な検査が緑で、網羅の突き合わせに漏れが無い
   - _Dispatch: mechanical — 確かめる項目を要件と設計が挙げる_
   - _Requirements: 10.5_
+
+## Implementation Notes
+- 1.1: 上限の解き方は `resolve(env_name, env, remembered, default)` の 4 引数（`LimitSource::Env(&'static str)` を作るため）。状態は `OnceLock<LimitsState>`（env と 3 つの `AtomicU64`）。公開: `LimitItem`・`LimitKind`・`LimitSource`・`LimitsReport`・`parse_limit`、`AnimationLimits::{current,report,set_remembered(kind, Option<u64>)}`
