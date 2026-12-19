@@ -821,6 +821,7 @@ impl PresenterHub {
 
 - `CANONICAL_ROWS` に `("moveasync", None, MoveSink)`・`("set", Some("scaling"), MoveSink)`・`("set", Some("alpha"), MoveSink)` を足す（13.1）。`samples` に 3 行を足す。
 - `TIMED_OPTIONS: &[(&str, Option<&str>, &[&str])]` に 4 つの指令が読むオプション（`time`・`wait`・`easing`、`\![move]` 系は加えて `ease`・`event`・`async`）を載せる（13.2）。`timed_directive_of` が表のキーをすべて知っていることと、表に無いキーを時間の部分として読まないことを試験で突き合わせる。`check_script` の判定は足さない。
+- 同じウェーブの `reactor-settings-window` も `CANONICAL_ROWS` に `("open", Some("configurationdialog"), ReadmeSink)` を 1 行足す（ほかの行と `consumer_ledger_test_support.rs` は触らない）。後から着地する方が、先に入った行を取り込んで並べる。
 
 ## Data Models
 
