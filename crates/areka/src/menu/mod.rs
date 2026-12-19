@@ -39,6 +39,7 @@ pub(crate) mod reset_balloon_pos_frame;
 pub(crate) mod reset_pos_frame;
 pub(crate) mod roots_frame;
 pub(crate) mod runtime_guide;
+pub(crate) mod settings_frame;
 pub(crate) mod shell_frame;
 pub(crate) mod shortcut;
 pub(crate) mod tray_open;
@@ -296,6 +297,9 @@ pub(crate) fn wire_menu(world: &mut World, kanade: Sender<KanadeMsg>) {
     wiring
         .registry
         .register(Frame::Info, Rc::new(info_frame::info_item));
+    wiring
+        .registry
+        .register(Frame::Settings, Rc::new(settings_frame::settings_item));
     wiring.registry.register(Frame::Close, Rc::new(close_item));
     world.insert_non_send(PendingSeatMenu(wiring));
 }

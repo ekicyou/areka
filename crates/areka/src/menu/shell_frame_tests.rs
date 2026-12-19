@@ -200,7 +200,13 @@ fn rewiring_gives_a_fresh_registration_with_shell_and_balloon_frames() {
             shell_shape(&world).map(|s| s.0),
         ),
         (
-            vec![Frame::Shell, Frame::Balloon, Frame::Info, Frame::Close],
+            vec![
+                Frame::Shell,
+                Frame::Balloon,
+                Frame::Settings,
+                Frame::Info,
+                Frame::Close
+            ],
             0,
             Some("シェル".to_owned())
         ),

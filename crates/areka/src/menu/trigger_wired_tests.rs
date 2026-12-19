@@ -90,6 +90,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
                 ids,
                 [
                     ResourceId::Fixed("kero.popupmenu.visible"),
+                    ResourceId::Fixed("configurationbutton.caption"),
                     ResourceId::Fixed("inforootbutton.caption"),
                     ResourceId::Fixed("readmebutton.caption"),
                     ResourceId::Fixed("firststaffbutton.caption"),
@@ -131,18 +132,24 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
     assert_eq!(
         ready.plan.entries,
         [
+            PlanEntry::Item {
+                id: 1,
+                label: "設定…".to_string(),
+                enabled: true,
+                checked: false,
+            },
             PlanEntry::Submenu {
                 label: "情報(&I)".to_string(),
                 enabled: true,
                 children: vec![
                     PlanEntry::Item {
-                        id: 1,
+                        id: 2,
                         label: "取扱説明書(&R)".to_string(),
                         enabled: false,
                         checked: false,
                     },
                     PlanEntry::Item {
-                        id: 2,
+                        id: 3,
                         label: "バージョン情報".to_string(),
                         enabled: true,
                         checked: false,
@@ -151,7 +158,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
             },
             PlanEntry::Separator,
             PlanEntry::Item {
-                id: 3,
+                id: 4,
                 label: "終了".to_string(),
                 enabled: true,
                 checked: false,
@@ -159,7 +166,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
         ]
     );
 
-    let (frame, action) = ready.plan.action(3).expect("識別子 3 は終了");
+    let (frame, action) = ready.plan.action(4).expect("識別子 4 は終了");
     assert_eq!(frame, Frame::Close);
     action(
         &mut world,

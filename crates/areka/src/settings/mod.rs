@@ -109,7 +109,6 @@ impl Origin {
 }
 
 /// メニューの「設定…」の動作（出すゴーストはメニューの持ち主）。
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn open_from_menu(world: &mut World, owner: GhostSeatId) {
     let page = page_id_or_default(world);
     open(world, Origin::Menu, owner, PageRequest::Keep(page));

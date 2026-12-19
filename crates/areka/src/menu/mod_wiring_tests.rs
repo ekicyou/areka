@@ -145,6 +145,11 @@ fn wiring_registers_the_readme_and_close_items() {
         items,
         [
             (
+                Frame::Settings,
+                "設定…".to_string(),
+                Some("configurationbutton.caption")
+            ),
+            (
                 Frame::Info,
                 "情報".to_string(),
                 Some("inforootbutton.caption")
@@ -459,7 +464,10 @@ fn registering_after_the_wiring_places_the_frame_in_order() {
     register(&mut world, Frame::Shell, shell_supplier());
 
     let frames: Vec<Frame> = snapshot(&world, 0).into_iter().map(|(f, _)| f).collect();
-    assert_eq!(frames, [Frame::Shell, Frame::Info, Frame::Close]);
+    assert_eq!(
+        frames,
+        [Frame::Shell, Frame::Settings, Frame::Info, Frame::Close]
+    );
 }
 
 // ---------------------------------------------------------------- 登録と登記の一覧
@@ -499,8 +507,8 @@ fn registered_frames_after_wiring_are_the_two_builtin_items() {
     assert_eq!(
         (builtin, frames_of(&world)),
         (
-            vec![Frame::Info, Frame::Close],
-            vec![Frame::Shell, Frame::Info, Frame::Close]
+            vec![Frame::Settings, Frame::Info, Frame::Close],
+            vec![Frame::Shell, Frame::Settings, Frame::Info, Frame::Close]
         )
     );
 }

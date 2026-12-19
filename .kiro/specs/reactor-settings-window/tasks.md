@@ -183,7 +183,7 @@
   - _Dispatch: standard, effort high — 引き金の時点は設計が決めるが、observer の走る順と値のそろう時点の確かめが細かい_
   - _Requirements: 3.5, 3.6, 3.7, 4.12, 7.6_
 
-- [ ] 4. メニューの枠「設定…」
+- [x] 4. メニューの枠「設定…」
 - [x] 4.1 枠「設定…」を最上位の「情報」の直前に足し、項目名の照会を許す
   - 枠の列挙に「設定…」を足して並びを 16 にし、「情報」と同じ区切りの群に入れる（区切り線は増えない）
   - 項目名の表に `configurationbutton.caption` と既定の名前「設定…」の 1 行を足し、kanade のリソースの許可の表に `configurationbutton.caption` を足す
@@ -192,7 +192,7 @@
   - _Dispatch: mechanical — 位置・群・項目名の行を設計が与え、既存の枠の足し方に乗る_
   - _Requirements: 1.1, 1.2, 1.3, 1.6_
 
-- [ ] 4.2 枠「設定…」の供給関数と動作を登記する
+- [x] 4.2 枠「設定…」の供給関数と動作を登記する
   - 枠の供給関数を足し、項目名とリソースは 4.1 の表から、いつも使える形にし、動作は窓口のメニューから開く道を呼ぶ。登記に足す
   - 兄弟テストで、WinUI3 のメニュー・Windows の標準の見た目のメニュー・通知領域のアイコンのメニューの計画に同じ位置と名前で並ぶこと、選ぶとメニューの持ち主の席で窓口が呼ばれることを固定する
   - 登記した枠の一覧と計画の全体を固定したテストを「設定…」の入った形へ直す: `session_tests/ghost_session_restart_tests.rs`（490・517・542 付近・559・578 の並び）、`session_tests/ghost_session_switch_tests.rs`（330・417 付近）、`menu/mod_wiring_tests.rs`（148・462・494〜503 付近）、`registered_frames()` を確かめる `menu/ghost_frame_tests.rs`（280）・`install_frame_tests.rs`（106）・`shell_frame_tests.rs`（198）・`update_frame_tests.rs`（219）、`menu/plan_tests.rs:130`（`item_count` 15 → 16）。ほかに grep で見つかるものも直す
