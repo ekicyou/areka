@@ -97,11 +97,6 @@
 - 規模の見立て: M（8〜12 タスク・reactor の形しだい）。Opus。
 - 置く波は棚卸で決める。
 
-## 2026-12-09 棚卸54の再測定（main 57d06c26）
-- **前提の変化**: 先進坑 `pilot-reactor-popup` は取り下げ、`reactor-foundation`（reactor のスレッド・起動と終了・重さ・ランタイムの配布）と `reactor-popup-menu` へ畳んだ（棚卸54）。✅ `windows-rs-migration` は着地済み。説明書の窓は `areka-reactor` の上に作る。
-- **先に要るもの**: `reactor-foundation`（Upstream の行を直した）。
-- **優先度の区分**: C のまま（2026-12-13 に A へ改めた）。
-
 ## 2026-12-13 描き方の調べ直し（`/kiro-discovery` 再入・`windows-reactor` 0.101.0 のソースと Microsoft Learn）
 
 どちらの描き方も作れる。要件と設計はこの節を前提にする。
@@ -125,3 +120,12 @@
 - **窓の土台**: `version-info-menu` の説明書の窓（タブ・字のまま・文字コード）に乗る。Markdown・画像・リンク・拡大率をこの spec が足す。「説明書」の項目は「情報」サブメニューの中に在る。
 - **順**: `tasktray-icon` → `version-info-menu` → この spec。`reactor-settings-window` とは働きの前後は無いが、`areka-reactor` の同じファイルを触るので同じウェーブに置かない。
 - **規模**: M（10〜14 タスク）。自前の束縛で部品を組む分を足した。**優先度の区分**: A（開発者が起票を頼んだ）。
+
+## 2026-12-19 棚卸58の再測定（main f4274d0dd）
+- 前提の変化: `version-info-menu` が着地した。説明書の窓（ゴースト・シェル・バルーンのタブ・字のまま）・候補の関数 `readme_candidates`（`crates/areka-parsers/src/package/readme_names.rs`・今は `readme.txt` → `readme.md`）・`readme.charset` の読み・番号つきの窓（`README_WINDOW`）はできている。先に要るものは無い。
+- 描き方の前提が変わった: 窓と部品は上流の windows-reactor の公開の口だけで作る（開発者の決め・番人 `windows_reactor_is_spelled_only_in_app_and_window_area`）。上の「描き方の調べ直し」の「自前の束縛で組めば」は取れない。0.101.0 の公開の宣言には、塊ごとの `TextBlock` の `font_size`・`font_family`、`Image`、押した知らせを持つ `HyperlinkButton`（`on_click`）が在る。文の途中のリンクを押せる形に保つ口（`RichTextHyperlink` の知らせ）は無い＝要件の議題。
+- 触るファイル: `crates/areka-parsers/src/package/readme_names.rs`（12）・`crates/areka/src/menu/{readme_window.rs 204, readme_load.rs 208}`・`crates/areka-reactor/src/api.rs`（251・`TextTab` は字だけなので塊の型を足す）・`reactor_thread/window/{mod.rs 7, text.rs 318}` と塊を描く新しいファイル・リンクを押した知らせを主スレッドへ返すなら `foundation.rs`（352）・`reactor_thread/{app.rs 175, mod.rs 580}`・開く処理 `crates/areka-session/src/readme/opener.rs`（呼ぶだけ）・兄弟のテスト・`Cargo.toml`。
+- 1 本だけの席: `pulldown-cmark` を足すので `Cargo.lock` を取る。emo-text の新しいファイルは無い。
+- 規模: 10〜14 タスク（リンクの知らせを返す口を含む）。分割の案: なし。畳む候補: なし。
+- 同じウェーブに置けない: `reactor-settings-window`（`api.rs`・`foundation.rs`・`app.rs`・`window/mod.rs`・`lib.rs`）・`reactor-cycle-first-open`（メニューが開いた知らせを `api.rs`・`foundation.rs` に足すときだけ）。v0.4.0 の残り 7 本とは重ならない。
+- 優先度の区分: A。要件定義のモデル: Opus（窓・タブ・読み込みのスレッドは `version-info-menu` の続き。リンクの知らせは今の `Notice` の形に足せる）。
