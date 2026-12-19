@@ -224,7 +224,7 @@ pub struct TextWindowId(pub u32);
 pub struct TextWindowDescription {
     /// 窓の題。
     pub title: String,
-    /// 左から並ぶタブ。開いたときは最初のタブを選ぶ。
+    /// 左から並ぶタブ。開いたときは最初のタブを選ぶ。空なら窓を開かない。
     pub tabs: Vec<TextTab>,
 }
 
