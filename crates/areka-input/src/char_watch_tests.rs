@@ -24,11 +24,20 @@ use wintf::ecs::{PhysicalPoint, Window};
 thread_local! {
     /// 真なら、どの位置も当たり判定「Swap」（止まったまま当たり判定が替わった、を作る）。
     static SWAPPED: Cell<bool> = const { Cell::new(false) };
+    /// 真なら、どの位置も当たり判定「無し」（面の替わりで当たりが消えた、を作る）。
+    static EMPTIED: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(super) fn set_surface(swapped: bool, emptied: bool) {
+    SWAPPED.with(|s| s.set(swapped));
+    EMPTIED.with(|s| s.set(emptied));
 }
 
 /// x < 50 → Head、50 ≤ x < 100 → Face、それ以外 → 無し。座標は 2 倍（縮約後と分かるように）。
 fn mock(scope: u32, x: i64, y: i64) -> HitRegion {
-    let region = if SWAPPED.with(Cell::get) {
+    let region = if EMPTIED.with(Cell::get) {
+        None
+    } else if SWAPPED.with(Cell::get) {
         Some("Swap")
     } else if x < 50 {
         Some("Head")
@@ -54,7 +63,7 @@ pub(super) struct Rig {
 
 pub(super) fn rig() -> Rig {
     let serial = testing::lock();
-    SWAPPED.with(|s| s.set(false));
+    set_surface(false, false);
     let clock = Rc::new(Cell::new(0));
     let c = clock.clone();
     let (world, rx) = world_with_wiring(mock, Box::new(move || c.get()));
