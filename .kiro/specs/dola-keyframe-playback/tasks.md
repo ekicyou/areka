@@ -195,7 +195,7 @@
   - _Dispatch: mechanical — 書く項目を要件が列挙する文書_
   - _Requirements: 15.1_
 
-- [ ] 9. 全体の検証
+- [x] 9. 全体の検証
   - `cargo test -p dola`・`cargo test -p wintf`・`cargo clippy`（dola と wintf）・`cargo fmt --check` を回し、全部緑
   - ワークスペース全体のビルド（`cargo check --workspace --all-targets`）で、dola を使う areka のクレートが書き換えずにコンパイルできる
   - `git diff main --stat` で、今のテストのファイルと areka のクレートに変更が無く、変更が設計の挙げたファイルと新しいファイルに収まっていることを確かめる
@@ -213,3 +213,4 @@
 - 4.1 で facade_keyframe_tests.rs と `#[path]` の行を先に作った（煙のテスト 3 本）。4.2・4.3 はこのファイルへ書き足す（4.3 の拒みのテストもここか、同じ形の兄弟ファイルへ）。
 - 4.3 は `NeverInterrupt` の順（1 回の時間の下限が先）と、Never で拒んだときに状態が変わらないことをまだ固めていない。5.3 の文書の変化とのぶつかりのテストで併せて確かめる。
 - 6.1 でつながない値の点の時刻は、`phase()` と同じ `ratio_of(...) >= offset` で最小の台本の時刻を探して求める（f64 の切り上げだけでは 1 tick ずれる）。`expect(dead_code)` は全部外れた。
+- 9 の結果（12-19）: dola のテスト全部緑（lib 500）・wintf --lib 1915 緑・dola の clippy -D warnings 緑・fmt 緑・`cargo check --workspace --all-targets` 緑。wintf の clippy -D warnings は依存の crash-report-kit と wintf-winmsg-executor の bindings.rs の dead_code で赤だが、変えたファイルには 1 件も無い（main 由来）。差分は dola と wintf だけで、既存のテストファイルと areka のクレートは無変更。WAM・時刻の読み取り・`rand::rng()`・spec の参照は 0 件。要件 15.2 の組み合わせは全部テストがある。
