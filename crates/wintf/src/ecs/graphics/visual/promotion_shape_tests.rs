@@ -62,7 +62,7 @@ fn input(scan: &TreeScan, idx: usize, scale: f32) -> ShapeInput<'_> {
     ShapeInput {
         scan,
         idx,
-        scale,
+        to_px: Matrix3x2::scale(scale, scale),
         host_px: (100, 100),
     }
 }
@@ -379,10 +379,25 @@ fn fractional_origin_condition() {
         e.world.world_mat = Matrix3x2::translation(x, y);
         e
     };
-    assert!(!fractional_origin(&at(10.0, 20.0), 1.0));
-    assert!(fractional_origin(&at(10.3, 20.0), 1.0));
-    assert!(fractional_origin(&at(10.0, 20.5), 1.0));
+    assert!(!fractional_origin(
+        &at(10.0, 20.0),
+        Matrix3x2::scale(1.0, 1.0)
+    ));
+    assert!(fractional_origin(
+        &at(10.3, 20.0),
+        Matrix3x2::scale(1.0, 1.0)
+    ));
+    assert!(fractional_origin(
+        &at(10.0, 20.5),
+        Matrix3x2::scale(1.0, 1.0)
+    ));
     // 拡大 1.25: 10 DIP → 12.5（端数）、8 DIP → 10（整数）。
-    assert!(fractional_origin(&at(10.0, 8.0), 1.25));
-    assert!(!fractional_origin(&at(8.0, 8.0), 1.25));
+    assert!(fractional_origin(
+        &at(10.0, 8.0),
+        Matrix3x2::scale(1.25, 1.25)
+    ));
+    assert!(!fractional_origin(
+        &at(8.0, 8.0),
+        Matrix3x2::scale(1.25, 1.25)
+    ));
 }

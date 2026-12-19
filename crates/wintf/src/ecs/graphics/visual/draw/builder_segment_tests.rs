@@ -66,7 +66,7 @@ fn build_segment(
             owner,
             owner_name: None,
             origin_px,
-            scale,
+            to_px: windows_numerics::Matrix3x2::scale(scale, scale),
         },
         seg,
     );

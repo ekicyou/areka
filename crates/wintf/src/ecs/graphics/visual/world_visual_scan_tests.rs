@@ -393,7 +393,7 @@ fn group_descendants_are_not_promoted() {
         let input = ShapeInput {
             scan: &scan,
             idx,
-            scale: 1.0,
+            to_px: Matrix3x2::identity(),
             host_px: (100, 100),
         };
         assert_eq!(
