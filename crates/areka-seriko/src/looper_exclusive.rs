@@ -170,13 +170,17 @@ pub(super) fn log_exclusive_end(
     anim: &LoopAnimation,
     cause: ExclusiveEndCause,
 ) {
-    if anim.options.exclusive.is_none() {
-        return;
+    if anim.options.exclusive.is_some() {
+        log_end(key, anim.id, cause);
     }
+}
+
+/// 排他のアニメーション `animation_id` の再生の終了を記録する。
+pub(super) fn log_end(key: &(ActorKey, Slot), animation_id: u32, cause: ExclusiveEndCause) {
     tracing::info!(
         scope = key.0.as_str(),
         slot = ?key.1,
-        animation_id = anim.id,
+        animation_id,
         ?cause,
         "seriko: 排他のアニメーションが終わった"
     );

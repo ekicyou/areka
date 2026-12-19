@@ -23,6 +23,7 @@ impl LoopRuntime {
         cause: StopCause,
         at: TimePoint,
     ) {
+        self.carry.clear();
         // 欄は残して中身だけ空ける（次の発火で表を確保し直さない）。
         if let Some(plays) = self.playback.get_mut(&(scope.clone(), slot)) {
             let table = match slot {
@@ -39,7 +40,7 @@ impl LoopRuntime {
             for id in ids {
                 let anim = anims.iter().find(|a| a.id == id);
                 log_top_stop(cause, scope, slot, id, anim.map(|a| &a.trigger));
-                if let Some(anim) = anim {
+                if let Some(anim) = anim.filter(|a| !self.carry.has(a.id)) {
                     log_exclusive_end(&key, anim, ExclusiveEndCause::SurfaceChanged);
                 }
             }
@@ -56,6 +57,7 @@ impl LoopRuntime {
     /// 表の差し替えの前段: `slot` 種の全スコープの一番上の再生と部品の時計を、今の表と `states` の今の面で
     /// 記録してから捨てる。引き金の状態と負の番号の記録も捨てる。
     pub(crate) fn stop_slot_kind(&mut self, slot: Slot, states: &ScopeStates) {
+        self.carry.clear();
         let mut stopped: Vec<(ActorKey, Vec<u32>)> = Vec::new();
         self.playback.retain(|(scope, s), plays| {
             if *s == slot {
@@ -190,6 +192,7 @@ impl LoopRuntime {
     /// `keep` に無いスコープの再生・引き金・部品の時計・文字の時刻の列・ずれ・バルーンの表を捨てる。
     /// 再生中だった物は捨てる前の表と `states` の面で「表の差し替えで捨てた」と記録する（`states` は忘れる前の物）。
     pub(crate) fn retain_scopes(&mut self, keep: &BTreeSet<ActorKey>, states: &ScopeStates) {
+        self.carry.clear();
         let kept = |scope: &ActorKey| keep.contains(scope);
         let mut stopped: Vec<(ActorKey, Slot, Vec<u32>)> = Vec::new();
         self.playback.retain(|(scope, slot), plays| {

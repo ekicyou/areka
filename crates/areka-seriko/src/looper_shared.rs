@@ -3,7 +3,7 @@
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
-use super::exclusive::holder_at;
+use super::exclusive::{ExclusiveEndCause, holder_at, log_end};
 use super::{Playback, SlotPlayback, push_top};
 use crate::origin::CellHistory;
 use crate::pace::Pace;
@@ -45,19 +45,35 @@ impl SharedCarry {
         self.key = (!self.items.is_empty()).then(|| (key.clone(), at));
     }
 
+    /// 控えに `id` の再生があるか（面の切り替えの終了は置く時に決める）。
+    pub(super) fn has(&self, id: u32) -> bool {
+        self.items.iter().any(|&(i, ..)| i == id)
+    }
+
     /// 作り直しの頭で呼ぶ: 控えが `scope` の `slot` の時刻 `at` の物なら真（中身は [`SharedCarry::place`] が使う）。
     /// 違えば控えを捨てる。
     pub(super) fn claim(&mut self, scope: &ActorKey, slot: Slot, at: TimePoint) -> bool {
         let hit =
-            (self.key.take()).is_some_and(|((s, sl), t)| s == *scope && sl == slot && t == at);
+            (self.key.as_ref()).is_some_and(|((s, sl), t)| s == scope && *sl == slot && *t == at);
         if !hit {
-            self.items.clear();
+            self.clear();
         }
         hit
     }
 
-    /// 入った面 `surface_id` の同じ ID の animation が `shared-index` を持ち、控えと同じ pattern 番号のコマがあり、
-    /// 門が開いていれば、そのコマが時刻 `at` に今のコマになる再生を置く（そのコマまでの働きは当て直さない）。
+    /// 控えを捨てる。控えた排他のアニメーションは面の切り替えで終わったと記録する。
+    pub(super) fn clear(&mut self) {
+        if let Some((key, _)) = self.key.take() {
+            for &(id, ..) in self.items.iter().filter(|&&(.., exclusive)| exclusive) {
+                log_end(&key, id, ExclusiveEndCause::SurfaceChanged);
+            }
+        }
+        self.items.clear();
+    }
+
+    /// 排他のアニメーションの控えを先に、入った面 `surface_id` の同じ ID の animation が `shared-index` を持ち、
+    /// 控えと同じ pattern 番号のコマがあり、門が開いていれば、そのコマが時刻 `at` に今のコマになる再生を置く
+    /// （そのコマまでの働きは当て直さない）。排他の控えは、置いた animation も `exclusive` を持つ時だけ続ける。
     pub(super) fn place(
         &mut self,
         key: &(ActorKey, Slot),
@@ -67,50 +83,70 @@ impl SharedCarry {
         wait: &mut LoopRng,
         history: &mut CellHistory,
     ) {
-        for (id, carried, _) in self.items.drain(..) {
-            let Some(anim) = table.animations(surface_id).iter().find(|a| a.id == id) else {
-                continue;
-            };
-            let Some(shared) = &anim.options.shared_patterns else {
-                continue;
-            };
-            if !anim.may_start(gates)
-                || holder_at(plays, (table, gates), surface_id, anim, at).is_some()
-            {
-                continue;
+        for first in [true, false] {
+            for &(id, carried, exclusive) in self.items.iter().filter(|i| i.2 == first) {
+                let placed = place_one(
+                    key,
+                    plays,
+                    (table, gates, surface_id),
+                    id,
+                    carried,
+                    at,
+                    wait,
+                    history,
+                );
+                if exclusive && !placed.is_some_and(|a| a.options.exclusive.is_some()) {
+                    log_end(key, id, ExclusiveEndCause::SurfaceChanged);
+                }
             }
-            let (pattern, start) = match carried {
-                Some(p) => (
-                    p,
-                    (shared.iter().position(|&q| q == p))
-                        .and_then(|j| Pace::start_at_frame(anim, j, at, wait)),
-                ),
-                None => match shared.first() {
-                    Some(&p) => (p, Some((at, Pace::start(anim, at, wait)))),
-                    None => continue,
-                },
-            };
-            let Some((started_at, pace)) = start else {
-                continue;
-            };
-            plays.insert(
-                id,
-                Playback {
-                    started_at,
-                    acts_through: Some(at),
-                    pace,
-                },
-            );
-            push_top(history, id, None, at);
-            tracing::info!(
-                scope = key.0.as_str(),
-                slot = ?key.1,
-                animation_id = id,
-                pattern,
-                "seriko: shared-index で前の面の続きから再生"
-            );
         }
+        self.items.clear();
+        self.key = None;
     }
+}
+
+/// 控えた `id` の再生を置けたら、置いた animation。
+#[allow(clippy::too_many_arguments)]
+fn place_one<'t>(
+    key: &(ActorKey, Slot),
+    plays: &mut SlotPlayback,
+    (table, gates, surface_id): (&'t AnimationTable, &SlotGates<'_>, u32),
+    id: u32,
+    carried: Option<u32>,
+    at: TimePoint,
+    wait: &mut LoopRng,
+    history: &mut CellHistory,
+) -> Option<&'t LoopAnimation> {
+    let anim = table.animations(surface_id).iter().find(|a| a.id == id)?;
+    let shared = anim.options.shared_patterns.as_ref()?;
+    if !anim.may_start(gates) || holder_at(plays, (table, gates), surface_id, anim, at).is_some() {
+        return None;
+    }
+    let (pattern, (started_at, pace)) = match carried {
+        Some(p) => (
+            p,
+            (shared.iter().position(|&q| q == p))
+                .and_then(|j| Pace::start_at_frame(anim, j, at, wait))?,
+        ),
+        None => (*shared.first()?, (at, Pace::start(anim, at, wait))),
+    };
+    plays.insert(
+        id,
+        Playback {
+            started_at,
+            acts_through: Some(at),
+            pace,
+        },
+    );
+    push_top(history, id, None, at);
+    tracing::info!(
+        scope = key.0.as_str(),
+        slot = ?key.1,
+        animation_id = id,
+        pattern,
+        "seriko: shared-index で前の面の続きから再生"
+    );
+    Some(anim)
 }
 
 /// `play` の時刻 `at` の今のコマ（`Some(None)` はまだ出していない・`None` は再生していない）。

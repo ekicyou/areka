@@ -2,14 +2,19 @@
 //!
 //! 引き継がない場面は、同じ表から `shared-index` の行を外した表で同じ時刻を踏んだ答えと比べる。
 
+use std::collections::BTreeSet;
+
 use dola::TimePoint;
 use dola::time::testing::at_ms;
 
 use crate::looper::hover_gate_tests::hover;
 use crate::looper::talk_tests::Stage;
 use crate::looper::test_support::{cell, started};
+use crate::looper::tests::part_clock;
+use crate::resolve::SurfaceTarget;
 use crate::state::Slot;
-use crate::test_support::capture_logs;
+use crate::stop_log::StopCause;
+use crate::test_support::{capture_logs, scope};
 
 const SHARED: &str = "animation5.option,shared-index\n";
 
@@ -283,4 +288,256 @@ fn a_placed_play_does_not_redo_the_calls_before_the_carried_frame() {
         lines.len() == 1 && lines[0].contains("pattern=1"),
         "{logs:#?}"
     );
+}
+
+/// animation5 の排他の終了の記録の原因の列。
+fn ends_of_5(logs: &[String]) -> Vec<&str> {
+    logs.iter()
+        .filter(|l| l.contains("排他のアニメーションが終わった") && l.contains("animation_id=5"))
+        .map(|l| {
+            l.split([' ', ','])
+                .find_map(|t| t.strip_prefix("cause="))
+                .unwrap_or("?")
+        })
+        .collect()
+}
+
+/// animation6 の `always`（排他の相手）。
+const TARGET6: &str = "animation6.interval,always\n\
+                       animation6.pattern0,overlay,103,100,0,0\n\
+                       animation6.pattern1,overlay,113,100,0,0\n";
+
+#[test]
+fn a_carried_runonce_does_not_start_again_when_the_face_is_shown() {
+    let face1 = anim("runonce", true, &[(0, 111, 50), (1, 112, 70), (2, 113, 80)]);
+    let text = shell(&face0_always(true), &face1);
+    let (seen, logs) = run(&text, |_| {}, &[350], 400, &[479, 480, 1000, 2000]);
+    assert_eq!(
+        seen,
+        [
+            (Some(at_ms(280)), Some(112)),
+            (Some(at_ms(280)), Some(112)),
+            (None, Some(113)),
+            (None, Some(113)),
+            (None, Some(113)),
+        ],
+        "{logs:#?}"
+    );
+    assert_eq!(carried(&logs).len(), 1, "{logs:#?}");
+}
+
+#[test]
+fn a_carried_exclusive_with_exclusive_on_the_entered_face_keeps_its_target_stopped() {
+    let face = |shared| anim("always", shared, &[(0, 101, 100), (1, 102, 200)]);
+    let option = "animation5.option,exclusive+shared-index,(6)\n";
+    let text = shell(
+        &(face(false) + option + TARGET6),
+        &(face(false) + option + TARGET6),
+    );
+    let mut st = Stage::shell(&text);
+    let logs = capture_logs(|| {
+        st.show(0, 0);
+        st.tick(150);
+        st.show(1, 200);
+        st.tick(250);
+        st.tick(1000);
+    });
+    assert_eq!(
+        started(&st.rt, Slot::Shell, 5),
+        Some(at_ms(100)),
+        "{logs:#?}"
+    );
+    assert_eq!(started(&st.rt, Slot::Shell, 6), None, "{logs:#?}");
+    assert_eq!(carried(&logs).len(), 1, "{logs:#?}");
+    assert!(ends_of_5(&logs).is_empty(), "{logs:#?}");
+}
+
+#[test]
+fn a_carried_exclusive_without_exclusive_on_the_entered_face_ends_at_the_switch() {
+    let face = |shared| anim("always", shared, &[(0, 101, 100), (1, 102, 200)]);
+    let text = shell(
+        &(face(false) + "animation5.option,exclusive+shared-index,(6)\n" + TARGET6),
+        &(face(true) + TARGET6),
+    );
+    let mut st = Stage::shell(&text);
+    let logs = capture_logs(|| {
+        st.show(0, 0);
+        st.tick(150);
+        st.show(1, 200);
+    });
+    assert_eq!(
+        started(&st.rt, Slot::Shell, 5),
+        Some(at_ms(100)),
+        "{logs:#?}"
+    );
+    assert_eq!(
+        started(&st.rt, Slot::Shell, 6),
+        Some(at_ms(200)),
+        "{logs:#?}"
+    );
+    assert_eq!(ends_of_5(&logs), ["SurfaceChanged"], "{logs:#?}");
+}
+
+#[test]
+fn an_exclusive_that_cannot_be_placed_ends_once_at_the_switch() {
+    let text = shell(
+        &(anim("always", false, &[(0, 101, 100), (1, 102, 200)])
+            + "animation5.option,exclusive+shared-index,(6)\n"
+            + TARGET6),
+        &(anim("always", false, &[(1, 112, 100), (2, 113, 200)])
+            + "animation5.option,exclusive+shared-index,(6)\n"
+            + TARGET6),
+    );
+    let mut st = Stage::shell(&text);
+    let logs = capture_logs(|| {
+        st.show(0, 0);
+        st.tick(150);
+        st.show(1, 200);
+        st.tick(250);
+    });
+    assert!(carried(&logs).is_empty(), "{logs:#?}");
+    assert_eq!(ends_of_5(&logs), ["SurfaceChanged"], "{logs:#?}");
+}
+
+#[test]
+fn hiding_the_face_before_the_switch_carries_nothing() {
+    let hide = |text: &str| {
+        let mut st = Stage::shell(text);
+        let logs = capture_logs(|| {
+            st.show(0, 0);
+            st.tick(350);
+            st.states.apply(&scope(), SurfaceTarget::Hide);
+            st.rt
+                .on_surface_changed(&scope(), Slot::Shell, 0, StopCause::Hidden, at_ms(400));
+            let _ = st
+                .rt
+                .refresh(&scope(), Slot::Shell, at_ms(400), &mut st.states);
+            st.show(1, 450);
+            st.tick(520);
+        });
+        (
+            (
+                started(&st.rt, Slot::Shell, 5),
+                cell(&st.states, Slot::Shell, 5),
+            ),
+            logs,
+        )
+    };
+    let text = shell(&face0_always(true), &face1_always(true));
+    let (seen, logs) = hide(&text);
+    let (plain, _) = hide(&text.replace(SHARED, ""));
+    assert_eq!(seen, plain, "{logs:#?}");
+    assert!(carried(&logs).is_empty(), "{logs:#?}");
+}
+
+/// 面 0 から面 1 へ切り替えて控えを取った直後（作り直しの前）の舞台。
+fn captured() -> Stage {
+    let mut st = Stage::shell(&shell(&face0_always(true), &face1_always(true)));
+    st.show(0, 0);
+    st.tick(350);
+    st.states.apply(&scope(), SurfaceTarget::Show(1));
+    st.rt.on_surface_changed(
+        &scope(),
+        Slot::Shell,
+        0,
+        StopCause::SurfaceChanged,
+        at_ms(400),
+    );
+    assert!(st.rt.carry.key.is_some());
+    st
+}
+
+#[test]
+fn stopping_the_slot_kind_empties_the_carry() {
+    let mut st = captured();
+    st.rt.stop_slot_kind(Slot::Shell, &st.states);
+    assert!(st.rt.carry.key.is_none() && st.rt.carry.items.is_empty());
+}
+
+#[test]
+fn a_vanished_scope_empties_the_carry() {
+    let mut st = captured();
+    st.rt.retain_scopes(&BTreeSet::new(), &st.states);
+    assert!(st.rt.carry.key.is_none() && st.rt.carry.items.is_empty());
+}
+
+#[test]
+fn a_shell_swap_after_the_capture_carries_nothing() {
+    let mut st = captured();
+    let logs = capture_logs(|| {
+        st.rt.stop_slot_kind(Slot::Shell, &st.states);
+        let _ = st
+            .rt
+            .refresh_replaced(&scope(), Slot::Shell, at_ms(400), &mut st.states);
+    });
+    assert!(carried(&logs).is_empty(), "{logs:#?}");
+    assert_eq!(
+        started(&st.rt, Slot::Shell, 5),
+        Some(at_ms(400)),
+        "{logs:#?}"
+    );
+}
+
+#[test]
+fn the_part_clocks_are_kept_as_they_are() {
+    let child = "surface100\n{\n\
+                 animation0.interval,always\n\
+                 animation0.option,shared-index\n\
+                 animation0.pattern0,overlay,101,100,0,0\n\
+                 animation0.pattern1,overlay,102,200,0,0\n}\n";
+    let element = "element0,overlay,100,0,0\n";
+    let text = shell(
+        &(element.to_owned() + &face0_always(true)),
+        &(element.to_owned() + &face1_always(true)),
+    ) + child;
+    let clocks = |text: &str| {
+        let mut st = Stage::shell(text);
+        st.show(0, 0);
+        st.tick(350);
+        st.show(1, 400);
+        let first = part_clock(&st.rt, Slot::Shell, 100, 0);
+        st.tick(520);
+        (first, part_clock(&st.rt, Slot::Shell, 100, 0))
+    };
+    let with = clocks(&text);
+    assert!(with.0.is_some());
+    assert_eq!(
+        with,
+        clocks(&text.replace("animation0.option,shared-index\n", ""))
+    );
+}
+
+/// 排他の `shared-index` の再生の控えを取った直後（作り直しの前）に `drop` を 2 回踏んだ間の記録。
+fn drop_exclusive_capture(drop: fn(&mut Stage)) -> Vec<String> {
+    let face = anim("always", false, &[(0, 101, 100), (1, 102, 200)])
+        + "animation5.option,exclusive+shared-index,(6)\n"
+        + TARGET6;
+    let mut st = Stage::shell(&shell(&face, &face));
+    capture_logs(|| {
+        st.show(0, 0);
+        st.tick(150);
+        st.states.apply(&scope(), SurfaceTarget::Show(1));
+        st.rt.on_surface_changed(
+            &scope(),
+            Slot::Shell,
+            0,
+            StopCause::SurfaceChanged,
+            at_ms(200),
+        );
+        assert!(st.rt.carry.has(5));
+        drop(&mut st);
+        drop(&mut st);
+    })
+}
+
+#[test]
+fn stopping_the_slot_kind_records_one_surface_changed_end_for_a_captured_exclusive() {
+    let logs = drop_exclusive_capture(|st| st.rt.stop_slot_kind(Slot::Shell, &st.states));
+    assert_eq!(ends_of_5(&logs), ["SurfaceChanged"], "{logs:#?}");
+}
+
+#[test]
+fn a_vanished_scope_records_one_surface_changed_end_for_a_captured_exclusive() {
+    let logs = drop_exclusive_capture(|st| st.rt.retain_scopes(&BTreeSet::new(), &st.states));
+    assert_eq!(ends_of_5(&logs), ["SurfaceChanged"], "{logs:#?}");
 }
