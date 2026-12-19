@@ -23,16 +23,18 @@ use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
 use wintf::ecs::{DPI, Point, SizeI, WindowPos};
 
-use super::config::build_placement_config;
+use super::config::{Alignment, build_placement_config};
 use super::diag::PlacementRoute;
 use super::display_scaling::{ScopeZooms, StandardSizes, char_window_zooms, write_standard_sizes};
 use super::dpi_sync::DpiSyncHold;
 use super::face_windowposition::{mark_by_base, mark_user_moved};
 use super::follow::{
-    AnchorSource, Anchored, BalloonFollow, BalloonFollowTrigger, MonitorSnapshot, follow_balloon,
-    rect_at, resize_window_to, sync_drag_writer, work_area_for_window,
+    AnchorSource, Anchored, BalloonFollow, BalloonFollowTrigger, MonitorSnapshot,
+    attach_osuwari_unseated, begin_osuwari, end_osuwari, follow_balloon, is_sticky_child, rect_at,
+    resize_window_to, sync_drag_writer, work_area_for_window,
 };
 use super::measure::{MeasureScaling, scale_scope_input};
+use super::osuwari_args::{OsuwariSpec, parse_descript_osuwari};
 use super::persist::apply_restored_placements;
 use super::resolver::{
     Anchor, OffsetBase, PointPx, RectPx, ScopeInput, ScopePlacement, SizePx, resolve_placement,
@@ -41,7 +43,7 @@ use super::script_balloon::{
     ScriptBalloonPlacement, is_script_placed, overlay_align, overlay_offset,
 };
 use super::source::DescriptSource;
-use super::spawn::{BalloonKeywordBase, BalloonLimit, GhostWindows};
+use super::spawn::{BalloonKeywordBase, BalloonLimit, GhostWindowMarker, GhostWindows};
 use super::{AuthorDpi, ScopeWindowPositions, scale_then_merge, scope_scaling};
 
 /// 走っているバルーンの配置の値（背景の資産づくりがバルーンのフォルダから読んでおいたもの）。
@@ -71,6 +73,7 @@ pub fn apply_shell_descript(
     restored: &[(PersistKey, String)],
 ) {
     let snapshot = monitor_snapshot(world);
+    let config = build_placement_config(&src.ghost_kv, &src.shell_kv);
     let standard = resolve_standard_scopes(world, windows, src, balloon);
     let descript = if standard
         .iter()
@@ -129,12 +132,19 @@ pub fn apply_shell_descript(
             }
         }
 
-        replace_anchor(world, running.char_window, scope, p.anchor);
         reinstall_balloon(world, &running, &p);
         if reshifted {
             // 基準に DPI が付くと据え直しが印を外すので付け直す。
             mark_user_moved(world, running.char_window);
         }
+        // お座りを始めると窓が座る位置へ動くので、バルーンを据え直した後に当てる。
+        replace_anchor(
+            world,
+            running.char_window,
+            scope,
+            p.anchor,
+            config.scopes.get(&scope).map(|sc| &sc.alignment),
+        );
     }
     // ドラッグで窓を書くのは誰かを、取り替えた向きと組から付け直す。
     sync_drag_writer(world);
@@ -196,19 +206,51 @@ pub(crate) fn install_balloon(
     );
 }
 
-/// 吸着の向きの出どころを新しいシェルの向きにし、台本の印の無い窓だけ `Anchored` を取り替える。
-/// 向きが変われば `alignment_changed` を記録する。
-fn replace_anchor(world: &mut World, c: Entity, scope: usize, descript: Anchor) {
+/// 吸着の向きの出どころを新しいシェルの向きにする。台本の辺と free は残し、台本のお座りは止めて
+/// descript に従う。descript がお座りなら新しいオプションで始め直す。向きが変われば `alignment_changed` を記録する。
+fn replace_anchor(
+    world: &mut World,
+    c: Entity,
+    scope: usize,
+    descript: Anchor,
+    alignment: Option<&Alignment>,
+) {
     let by_script = world.get::<AnchorSource>(c).is_some_and(|s| s.by_script);
-    world.entity_mut(c).insert(AnchorSource {
-        descript,
-        by_script,
-    });
-    if by_script {
-        return;
-    }
     let from = world.get::<Anchored>(c).map(|a| a.0);
-    world.entity_mut(c).insert(Anchored(descript));
+    let script_osuwari = match from {
+        Some(Anchor::Osuwari) => by_script,
+        Some(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free)
+            if by_script =>
+        {
+            world.entity_mut(c).insert(AnchorSource {
+                descript,
+                by_script,
+            });
+            return;
+        }
+        Some(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free) | None => {
+            false
+        }
+    };
+    match descript {
+        Anchor::Osuwari => {
+            restart_descript_osuwari(world, c, scope, alignment, script_osuwari);
+            return;
+        }
+        Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free => {}
+    }
+    match from {
+        Some(Anchor::Osuwari) => end_osuwari(world, c, descript, false),
+        Some(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free) | None => {
+        }
+    }
+    world.entity_mut(c).insert((
+        Anchored(descript),
+        AnchorSource {
+            descript,
+            by_script: false,
+        },
+    ));
     if let Some(from) = from
         && from != descript
     {
@@ -220,6 +262,47 @@ fn replace_anchor(world: &mut World, c: Entity, scope: usize, descript: Anchor) 
             source = "shell_switch",
             "吸着の向きを変えた"
         );
+    }
+}
+
+/// 新しい descript のお座りのオプションを読んで descript の出どころで始め直す。台本のお座りは先に止める。
+/// 組の子には状態の部品だけを付けて座らせない。
+fn restart_descript_osuwari(
+    world: &mut World,
+    c: Entity,
+    scope: usize,
+    alignment: Option<&Alignment>,
+    script_osuwari: bool,
+) {
+    let (Some(seat), Ok(scope_no)) = (
+        world.get::<GhostWindowMarker>(c).map(|m| m.seat),
+        u32::try_from(scope),
+    ) else {
+        warn!(
+            event = "reseed_skipped",
+            scope,
+            reason = "no_seat",
+            "reseed: 窓の席が分からないので descript のお座りを始めない"
+        );
+        return;
+    };
+    let (spec, notes) = match alignment {
+        Some(Alignment::Osuwari(raw)) => parse_descript_osuwari(raw),
+        Some(Alignment::Bottom | Alignment::Free | Alignment::Seam(_)) | None => {
+            warn!(
+                event = "reseed_osuwari_value_missing",
+                scope, "reseed: descript のお座りの値が無いので既定のオプションで始める"
+            );
+            (OsuwariSpec::default(), Vec::new())
+        }
+    };
+    if script_osuwari {
+        end_osuwari(world, c, Anchor::Osuwari, false);
+    }
+    if is_sticky_child(world, seat, scope_no) {
+        attach_osuwari_unseated(world, seat, scope_no, c, spec, &notes);
+    } else {
+        begin_osuwari(world, seat, scope_no, c, spec, false, &notes);
     }
 }
 

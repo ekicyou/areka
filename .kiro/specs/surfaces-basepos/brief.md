@@ -108,3 +108,8 @@ surfaces.txt の `point.basepos.x/y` 宣言が parse で転記され、move 解�
 ## 申し送り（2026-10-17・`areka-P0-move-canon` の要件ディスカッションから）
 
 - `\![move]` の座標の式がもう一度変わる。`move-canon` は参照点（`base-offset`／`move-offset` の 9 点と `base`）を読むようになり、`BaseposResolver`（既定の basepos）を使うのは参照点 `base` の解決だけになる。上の追記(63)の式は「`base.base` で合わせたとき」の特例になる。宣言された basepos へ差し替えるときに変わるのは、参照点 `base` の解決だけ。
+
+## 申し送り（window-snap より）
+
+- `BaseposResolver` と `CanonDefaultBasepos` の置き場所が `areka_placement::basepos` に移った。`areka-runtime` の `move_cue_geometry.rs` は再輸出だけをしていて、`\![move]` の呼び手は変わっていない。宣言された `point.basepos` を差す resolver は、この 1 か所に足す。
+- お座りの合わせる点は、`osuwari_geometry` の入力 `SeatInput.points`（`base` と `osuwari`）で渡す。今はどちらも既定の足元の中央である。`point.basepos`・`point.osuwaripos` を読むようになったら、ここへ渡す値を替える。決まりは `completed/window-snap/design.md` の「placement・純粋」の節にある。

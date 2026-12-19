@@ -351,6 +351,8 @@ pub enum KanadeMsg {
     },
     /// 台本が名前を書いたイベント（台本のスレッド → kanade・返信端なし）。
     ScriptRaise(ScriptRaise),
+    /// 他のゴーストから届いたイベント（UI のスレッド → kanade）。結果は返信端へ 1 回返す。
+    OtherGhostEvent(crate::other_ghost::OtherGhostEvent),
 }
 
 /// 台本が名前を書いたイベントの頼み（`\![raise]`・`\![notify]`）。
@@ -419,6 +421,8 @@ pub enum EventId {
     HostComplete(Vec<(String, String)>),
     /// 番号つきの資源名（`schedule::resource_id` の構築関数だけが作る）。
     NumberedResource(crate::schedule::resource_id::NumberedResource),
+    /// 他のゴーストから届いたイベント（名前は逐語・許可表を引かない）。
+    OtherGhost(crate::other_ghost::OtherGhostId),
 }
 
 impl EventId {
@@ -433,6 +437,7 @@ impl EventId {
             EventId::ScriptRaise(name, _) => name.as_str(),
             EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
             EventId::NumberedResource(numbered) => numbered.as_str(),
+            EventId::OtherGhost(id) => id.name.as_str(),
         }
     }
 
@@ -518,9 +523,12 @@ pub enum ShioriFailure {
     /// helper 死活の一態様。
     #[error("shiori ipc failure: {0}")]
     Ipc(String),
-    /// SHIORI エラー。
+    /// SHIORI エラー（状態の番号を持たないもの）。
     #[error("shiori error response: {0}")]
     Shiori(String),
+    /// 状態の番号つきの SHIORI のエラー応答（400・500・`ErrorLevel` つき）。
+    #[error("shiori error response: {detail}")]
+    Status { status: u16, detail: String },
     /// kanade 内部規律違反（境界写像では生成されない・kanade 内部でのみ構成）。
     #[error("kanade internal violation: {0}")]
     Internal(String),
@@ -571,7 +579,7 @@ impl ShioriFault {
             ShioriFailure::Ipc(_) => ShioriFaultKind::Disconnected,
             // エラー応答は送出点で「返事なし」へ写すので、ここへは届かない契約。
             // 届いたら契約が破れているので、内部の失敗として記録に残す。
-            ShioriFailure::Shiori(_) => ShioriFaultKind::Internal,
+            ShioriFailure::Shiori(_) | ShioriFailure::Status { .. } => ShioriFaultKind::Internal,
             ShioriFailure::Internal(_) => ShioriFaultKind::Internal,
         };
         ShioriFault {

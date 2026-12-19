@@ -51,3 +51,50 @@ fn an_event_id_with_a_line_break_is_refused_before_the_wire() {
         assert_eq!(records(&events, Level::ERROR, "event_id_not_allowed"), 1);
     }
 }
+
+fn other_ghost_get(name: &str) -> ShioriCall {
+    get(
+        EventId::OtherGhost(crate::other_ghost::OtherGhostId {
+            name: name.to_string(),
+            from: Some("ぱすた".into()),
+            level: areka_talk::SecurityLevel::Local,
+        }),
+        &["r0"],
+    )
+}
+
+#[test]
+fn an_other_ghost_event_with_any_name_is_sent_verbatim() {
+    for name in ["OnTalk", "OnHello", "hello", "あいさつ"] {
+        let (outcome, sent, events) = round_trip_recording(other_ghost_get(name));
+        assert!(matches!(outcome, ShioriOutcome::NoContent), "{name:?}");
+        assert_eq!(sent, Some((name.to_string(), vec!["r0".to_string()])));
+        assert_eq!(
+            records(&events, Level::WARN, "other_ghost_event_invalid"),
+            0
+        );
+        assert_eq!(records(&events, Level::ERROR, "event_id_not_allowed"), 0);
+    }
+}
+
+#[test]
+fn an_other_ghost_event_with_a_blank_name_is_refused_with_a_warning() {
+    for name in ["", " ", "\t\u{3000}", "\u{1}\u{7f}", "\r\n", "\0", "On\nX"] {
+        let (outcome, sent, events) = round_trip_recording(other_ghost_get(name));
+        assert!(
+            matches!(outcome, ShioriOutcome::Failed(ShioriFailure::Internal(_))),
+            "{name:?} は Failed(Internal) のはず"
+        );
+        assert_eq!(sent, None, "{name:?} は送られてはならない");
+        assert_eq!(
+            records(&events, Level::WARN, "other_ghost_event_invalid"),
+            1,
+            "{name:?}"
+        );
+        assert_eq!(
+            records(&events, Level::ERROR, "event_id_not_allowed"),
+            0,
+            "{name:?}"
+        );
+    }
+}

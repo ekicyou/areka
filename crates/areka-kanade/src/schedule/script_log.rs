@@ -38,7 +38,7 @@ pub(super) fn source_of(state: &State, input: &Input, replied: &Replied) -> Opti
     match input {
         Input::ShioriReply { .. } => replied.talk_source(),
         Input::TranslateDone(_) => state.translate.as_ref().map(|wait| wait.source.clone()),
-        Input::SstpSend { ask, .. } => Some(ScriptSource::SstpSend(ask.origin)),
+        Input::SstpSend { ask, .. } => Some(ScriptSource::SstpSend(ask.origin.clone())),
         _ => None,
     }
 }

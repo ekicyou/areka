@@ -23,7 +23,7 @@ pub(crate) const MAX_AREA: u64 = 1 << 25;
 
 /// キャンバス外形（[`Extent`]）を**有効 bind 集合に依存せず静的に**算出する。
 ///
-/// 母集合は **surface の全定義層**＝全 element ＋**全 bind・`always` animation の描くコマ**（全部の pattern。
+/// 母集合は **surface の全定義層**＝全 element ＋**全 bind・`always`・hover の animation の描くコマ**（全部の pattern。
 /// `bind` と抽選の語だけの組み合わせは番号の最も小さい 1 つ・`binds` に含まれるか否かに関係なく全部）。
 /// 各層 element の「累積配置オフセット（入れ子の面の X,Y に element 自身の X,Y を足したもの）＋原寸
 /// （[`AtlasEntry::original`]）」の和集合を、原点 (0,0) 固定・負オフセット分は原点でクリップして取る。
@@ -106,7 +106,7 @@ impl Outline for (i64, i64) {
 /// 当 surface の全定義層を走査し `max_x`/`max_y` を更新する。命令列の経路（`plan.rs` の `flatten_surface`）と
 /// 同じくオフセットを累積して明示のスタックで入れ子へ入るが（たどり方は別に書いてある）、
 /// **bind の母集合が異なる**: ops は有効 bind（`binds` ∩ bind animation）のみ、本関数は**全 bind・
-/// `always` animation の描くコマ**（`binds` 非依存・有効/非有効を問わない）を辿る。これが「外形は有効 bind
+/// `always`・hover の animation の描くコマ**（`binds` 非依存・有効/非有効を問わない）を辿る。これが「外形は有効 bind
 /// 集合に依存しない静的量」の実装核心である。
 ///
 /// 各静的 element については `AtlasBinding` が `Some(ElementId)` のもののみ、`atlas.entry(id).original`
@@ -169,14 +169,18 @@ pub(crate) fn compute_extent_limited(
             }
 
             // **全** bind animation を母集合として辿る（有効/非有効を問わない）。
-            // `always` の animation は表示中ずっと全部のコマを通り、純 `bind` は全部のコマを重ねるので、
+            // `always` と hover の animation は全部のコマを通りうるし、純 `bind` は全部のコマを重ねるので、
             // **全部**の pattern を同じやり方で辿る（外形はコマに依らない静的な量のまま）。
             // 描画順は外形に無関係（max の和集合ゆえ順序不変）だが、決定性のため id 昇順で走査する。
             // 番号ごとに書いた順で最初の 1 つ（安定ソートの後の dedup・番号で探し直さない）。
             let mut anims: Vec<&Animation> = master
                 .animations
                 .iter()
-                .filter(|a| a.interval.needs_bind() || a.interval.is_always())
+                .filter(|a| {
+                    a.interval.needs_bind()
+                        || a.interval.is_always()
+                        || a.interval.hover().is_some()
+                })
                 .collect();
             anims.sort_by_key(|a| a.id);
             anims.dedup_by_key(|a| a.id);

@@ -59,7 +59,7 @@ pub(super) fn log_balloon_missing(scope: &ActorKey, face: u32) {
 
 /// 差し替えの後の最初の表示を載せた合図。
 ///
-/// シェルは各スコープの今の面（無ければ `None`）と新しい既定の着せ替え、バルーンは各スコープの
+/// シェルは各スコープの今の面（無ければ `None`）と見た目の組（新しい既定 ∪ 乗っている名前の組）、バルーンは各スコープの
 /// 選んだ面（[`ScopeStates::selected_balloon_face`]・隠れたスコープにも載せる）と空の着せ替えを載せる。
 /// スコープは seriko が見たスコープと `extra` の和（`\s`・`\b` の届いていないスコープも起動時に面 0 で
 /// 確立されている）。
@@ -69,9 +69,9 @@ pub(super) fn rebased(
     states: &ScopeStates,
     extra: Vec<ActorKey>,
 ) -> DisplayCommand {
-    let (slot, binds) = match kind {
-        RebaseKind::Shell => (Slot::Shell, Some(states.binds())),
-        RebaseKind::Balloon => (Slot::Balloon, None),
+    let slot = match kind {
+        RebaseKind::Shell => Slot::Shell,
+        RebaseKind::Balloon => Slot::Balloon,
     };
     let mut surfaces: BTreeMap<ActorKey, Option<u32>> =
         states.current_surfaces(slot).into_iter().collect();
@@ -81,10 +81,10 @@ pub(super) fn rebased(
     let shows = surfaces
         .into_iter()
         .map(|(scope, surface_id)| RebasedShow {
-            // シェルはスコープで引いた新しい既定・バルーンは空。
-            binds: binds
-                .map(|defaults| defaults.for_scope(&scope).clone())
-                .unwrap_or_default(),
+            binds: match kind {
+                RebaseKind::Shell => states.current_binds(&scope).clone(),
+                RebaseKind::Balloon => Default::default(),
+            },
             surface_id: match kind {
                 RebaseKind::Shell => surface_id,
                 RebaseKind::Balloon => Some(states.selected_balloon_face(&scope)),

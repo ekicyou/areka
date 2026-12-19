@@ -73,6 +73,8 @@ fn no_top_clock(_: u32, _: &areka_emo_compose::PatternState) -> Option<crate::or
 pub(crate) const NO_TOP: crate::parts::TopOrigin<'static> = crate::parts::TopOrigin {
     clock: &no_top_clock,
     binds_on: None,
+    hovered: None,
+    hover_lent: &[],
 };
 
 /// 着せ替えの無い空のスコープ状態。

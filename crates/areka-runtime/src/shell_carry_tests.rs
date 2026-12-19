@@ -387,3 +387,112 @@ fn replay_without_frame_time_logs_an_error_and_sends_no_cue() {
     );
     assert!(seriko.finish().is_empty());
 }
+
+/// スコープ 0 に服 A（100）を着せた seriko を本体の口に据え、`show` ならスコープ 0 の面を hover の鍵の
+/// 組（200）つきで表示層に出してから、読み直しの前の控えを取る。
+fn capture_with_worn_dress(show: bool) -> ShellCarry {
+    use crate::frame::shared_test_support::wiring_with;
+    use crate::frame::test_support::{gpu_attach_world, placement_basis};
+    use crate::session_hooks::test_support::{seat_sink, seated_sink};
+    use crate::session_hooks::{NO_BODY, SessionHooks};
+    use areka_emo_compose::PatternState;
+    use areka_emo_present::{EmoPresenter, PresentCommand};
+    use areka_emo_text::actor::TextLayerRuntime;
+    use areka_emo_text::state::TextLayerConfig;
+    use areka_placement::seat_windows::SeatStateForTest as _;
+    use areka_seriko::{
+        DefaultBinds, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver, spawn_seriko,
+    };
+    use dola::cue::CueSink as _;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use wintf::ecs::{Monitor, RectI};
+
+    let (_gpu, mut world, _gw) = gpu_attach_world();
+    let work = RectI {
+        left: 31,
+        top: 17,
+        right: 2574,
+        bottom: 1444,
+    };
+    world.spawn(Monitor {
+        handle: 1,
+        bounds: work,
+        work_area: work,
+        dpi: 96,
+        is_primary: true,
+    });
+    world.put_first_seat_state(placement_basis(std::collections::BTreeMap::new(), 1));
+    world.insert_resource(SessionHooks {
+        seriko_sink: seated_sink,
+        ..NO_BODY
+    });
+    let (mut sink, actor) = spawn_seriko(
+        SurfaceResolver::new(std::collections::BTreeMap::new()),
+        DefaultBinds::uniform(set(&[])),
+        names_of("charset,UTF-8\r\nsakura.bindgroup100.name,服,A\r\n"),
+        SerikoLoopConfig::disabled(),
+        MockSurfaceOutput::new(),
+    );
+    sink.emit(crate::consumer_ledger::test_support::carrier_cue(
+        "bind",
+        &["服", "A", "1"],
+    ));
+    sink.close().expect("seriko の受け口が在る");
+    actor.join().expect("seriko が止まる");
+    assert_eq!(
+        sink.worn_binds(0),
+        Some(set(&[100])),
+        "前提: 服 A を着ている"
+    );
+    seat_sink(&mut world, sink);
+
+    let assets = crate::assets::build_boot_assets(
+        &crate::sample_test_support::emo2_root(),
+        &crate::sample_test_support::emo2_balloon_root(),
+        &[0],
+        96,
+        96,
+    )
+    .expect("emo2 fixture の BootAssets 組立は成功する");
+    let face = assets.shells[0].emo_world.surface_ids().next().expect("面");
+    let mut wiring = wiring_with(
+        assets,
+        Rc::new(RefCell::new(TextLayerRuntime::new(
+            TextLayerConfig::default(),
+        ))),
+        EmoPresenter::new(),
+    );
+    crate::frame::run_attach_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
+    assert!(wiring.attached(), "前提: 装着が済んでいる");
+    if show {
+        wiring.presenter.apply(
+            &mut world,
+            PresentCommand::ShowSurface {
+                target: shell_target(0),
+                surface_id: face,
+                binds: set(&[100, 200]),
+                pattern: PatternState::default(),
+                reply: None,
+            },
+        );
+    }
+    world.put_first_seat_map(wiring);
+    capture_for_reload(&world, Some(GhostSeatId::FIRST), true).expect("控える")
+}
+
+/// 読み直しで控える着せ替えは seriko が持つ着ている組（100）だけ。表示層が最後に出した集合に乗っている
+/// hover の鍵の組（200）は持ち越さない。
+#[test]
+fn capture_carries_the_worn_binds_not_the_shown_hover_group() {
+    let carry = capture_with_worn_dress(true);
+    assert!(carry.surface(0).is_some(), "前提: 面は表示層から控える");
+    assert_eq!(carry.binds(0), Some(&set(&[100])), "{carry:?}");
+}
+
+/// 面をまだ出していないスコープは、着ている組が在っても着せ替えを控えない。
+#[test]
+fn capture_skips_the_worn_binds_of_a_scope_not_shown_yet() {
+    let carry = capture_with_worn_dress(false);
+    assert_eq!(carry.binds(0), None, "{carry:?}");
+}

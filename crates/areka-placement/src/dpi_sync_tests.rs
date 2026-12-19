@@ -136,6 +136,8 @@ fn two_monitor_table() -> MonitorDpiTable {
                     bottom: 1000,
                 },
                 dpi: LOW,
+                handle: 1,
+                is_primary: true,
             },
             MonitorDpiEntry {
                 bounds: RectPx {
@@ -145,6 +147,8 @@ fn two_monitor_table() -> MonitorDpiTable {
                     bottom: 1000,
                 },
                 dpi: HIGH,
+                handle: 2,
+                is_primary: false,
             },
         ],
     }

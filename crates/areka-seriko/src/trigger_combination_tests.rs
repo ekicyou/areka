@@ -21,6 +21,7 @@ fn anim(trigger: LoopTrigger, needs_bind: bool, once_first: bool) -> LoopAnimati
         trigger,
         needs_bind,
         once_first,
+        hover: None,
         frames: Vec::new(),
     }
 }
@@ -87,16 +88,36 @@ fn origin_is_the_later_of_visible_and_dressed() {
     let (bound, free) = (anim(Runonce, true, false), anim(Runonce, false, false));
     let mut armed = armed_at(1000);
 
-    assert_eq!(armed.origin(&bound, Some(&on(400, 0))), Some(at_ms(1000)));
-    assert_eq!(armed.origin(&bound, Some(&on(1000, 0))), Some(at_ms(1000)));
-    assert_eq!(armed.origin(&bound, Some(&on(2500, 0))), Some(at_ms(2500)));
-    assert_eq!(armed.origin(&bound, Some(&BindsOn::new())), None, "無効");
-    assert_eq!(armed.origin(&bound, None), None, "控えが無い");
-    assert_eq!(armed.origin(&free, Some(&on(2500, 0))), Some(at_ms(1000)));
-    assert_eq!(armed.origin(&free, None), Some(at_ms(1000)));
+    assert_eq!(
+        armed.origin(&bound, Some(&on(400, 0)), None),
+        Some(at_ms(1000))
+    );
+    assert_eq!(
+        armed.origin(&bound, Some(&on(1000, 0)), None),
+        Some(at_ms(1000))
+    );
+    assert_eq!(
+        armed.origin(&bound, Some(&on(2500, 0)), None),
+        Some(at_ms(2500))
+    );
+    assert_eq!(
+        armed.origin(&bound, Some(&BindsOn::new()), None),
+        None,
+        "無効"
+    );
+    assert_eq!(armed.origin(&bound, None, None), None, "控えが無い");
+    assert_eq!(
+        armed.origin(&free, Some(&on(2500, 0)), None),
+        Some(at_ms(1000))
+    );
+    assert_eq!(armed.origin(&free, None, None), Some(at_ms(1000)));
 
     armed.hide();
-    assert_eq!(armed.origin(&bound, Some(&on(2500, 0))), None, "隠れている");
+    assert_eq!(
+        armed.origin(&bound, Some(&on(2500, 0)), None),
+        None,
+        "隠れている"
+    );
 }
 
 /// `bind+runonce` は無効の間は鳴らず印も付かない。有効になった時刻に 1 回だけ始まる。

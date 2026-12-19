@@ -27,6 +27,10 @@ pub struct NativeExtent {
     pub h: u32,
 }
 
+/// キャラクターの窓が最後に表示を成り立たせた面の番号（窓の entity に載る・面が替わったときだけ書く）。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShownSurface(pub u32);
+
 /// target の可視性を**誰が確定するか**。既定は [`Self::CommandDriven`]。
 ///
 /// # なぜ「指令にフラグを載せる」ではなく target の所有権なのか

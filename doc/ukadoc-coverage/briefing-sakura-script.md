@@ -1021,7 +1021,7 @@ areka はこの 3 件の綴りを受けないので、綴りを根へ写す作�
 | `\![lock,repaint]` | 未対応（書いてあるのに何も起きない） | 描き直しと移動の凍結 | `ukadoc:list_sakura_script:_5c_21_5block_2crepaint_5d:1` |
 | `\![moveasync]` | 未対応（書いてあるのに何も起きない） | キャラの移動と重なり | `ukadoc:list_sakura_script:_5c_21_5bmoveasync_5d:1` |
 | `\![notify,イベント名,r0,r1,r2...]` | 実装済み | — | `ukadoc:list_sakura_script:_5c_21_5bnotify_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1` |
-| `\![notifyother,ゴースト名,イベント名,r0,r1,r2...]` | 未対応（書いてあるのに何も起きない） | イベントを他所へ起こす | `ukadoc:list_sakura_script:_5c_21_5bnotifyother_2c_30b4_30fc_30b9_30c8_540d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1` |
+| `\![notifyother,ゴースト名,イベント名,r0,r1,r2...]` | 実装済み（2026-12-18 に `other-ghost-talk` が実装。UUID の宛先は未対応（notfound）） | イベントを他所へ起こす | `ukadoc:list_sakura_script:_5c_21_5bnotifyother_2c_30b4_30fc_30b9_30c8_540d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1` |
 | `\![notifyplugin,プラグインのIDまたは名前,イベント名,r0,r1,r2...]` | 未対応（書いてあるのに何も起きない） | イベントを他所へ起こす | `ukadoc:list_sakura_script:_5c_21_5bnotifyplugin_2c_30d7_30e9_30b0_30a4_30f3_306eID_307e_305f_306f_540d_524d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_:1` |
 | `\![open,addressbar]` | 未対応（書いてあるのに何も起きない） | SSP の管理窓とビューア | `ukadoc:list_sakura_script:_5c_21_5bopen_2caddressbar_5d:1` |
 | `\![open,aigraph]` | 未対応（書いてあるのに何も起きない） | SSP の管理窓とビューア | `ukadoc:list_sakura_script:_5c_21_5bopen_2caigraph_5d:1` |
@@ -1065,7 +1065,7 @@ areka はこの 3 件の綴りを受けないので、綴りを根へ写す作�
 | `\![open,terms]` | 未対応（書いてあるのに何も起きない） | SSP の管理窓とビューア | `ukadoc:list_sakura_script:_5c_21_5bopen_2cterms_5d:1` |
 | `\![open,timeinput,ID,表示時間,時,分,秒,オプション]` | 未対応（書いてあるのに何も起きない） | 入力窓とダイアログ | `ukadoc:list_sakura_script:_5c_21_5bopen_2ctimeinput_2cID_2c_8868_793a_6642_9593_2c_6642_2c_5206_2c_79d2_2c_30aa_30d7_30b7_30e7_30f3_5d:1` |
 | `\![raise,イベント名,r0,r1,r2...]` | 実装済み | — | `ukadoc:list_sakura_script:_5c_21_5braise_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1` |
-| `\![raiseother,ゴースト名,イベント名,r0,r1,r2...]` | 未対応（書いてあるのに何も起きない） | イベントを他所へ起こす | `ukadoc:list_sakura_script:_5c_21_5braiseother_2c_30b4_30fc_30b9_30c8_540d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1` |
+| `\![raiseother,ゴースト名,イベント名,r0,r1,r2...]` | 実装済み（2026-12-18 に `other-ghost-talk` が実装。UUID の宛先は未対応（notfound）） | イベントを他所へ起こす | `ukadoc:list_sakura_script:_5c_21_5braiseother_2c_30b4_30fc_30b9_30c8_540d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1` |
 | `\![raiseplugin,プラグインのIDまたは名前,イベント名,r0,r1,r2...]` | 未対応（書いてあるのに何も起きない） | イベントを他所へ起こす | `ukadoc:list_sakura_script:_5c_21_5braiseplugin_2c_30d7_30e9_30b0_30a4_30f3_306eID_307e_305f_306f_540d_524d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2:1` |
 | `\![reload,aigraph]` | 未対応（書いてあるのに何も起きない） | 開発と診断の窓 | `ukadoc:list_sakura_script:_5c_21_5breload_2caigraph_5d:1` |
 | `\![reload,descript,パラメータ]` | 未対応（書いてあるのに何も起きない） | 読み込み直しと差し替え | `ukadoc:list_sakura_script:_5c_21_5breload_2cdescript_2c_30d1_30e9_30e1_30fc_30bf_5d:1` |
@@ -1088,7 +1088,7 @@ areka はこの 3 件の綴りを受けないので、綴りを根へ写す作�
 | `\![set,balloonmarker,マーカー表示文字列]` | 未対応（書いてあるのに何も起きない） | バルーンの見た目と切り替え | `ukadoc:list_sakura_script:_5c_21_5bset_2cballoonmarker_2c_30de_30fc_30ab_30fc_8868_793a_6587_5b57_5217_5d:1` |
 | `\![set,balloonnum,ファイル名,現在の数,最大数]` | 未対応（書いてあるのに何も起きない） | バルーンの見た目と切り替え | `ukadoc:list_sakura_script:_5c_21_5bset_2cballoonnum_2c_30d5_30a1_30a4_30eb_540d_2c_73fe_5728_306e_6570_2c_6700_5927_6570_5d:1` |
 | `\![set,balloonoffset,x,y]` | 未対応（書いてあるのに何も起きない） | バルーンの見た目と切り替え | `ukadoc:list_sakura_script:_5c_21_5bset_2cballoonoffset_2cx_2cy_5d:1` |
-| `\![set,otherghosttalk,true\|false\|before\|after]` | 未対応（書いてあるのに何も起きない） | 他のゴーストとの付き合い方 | `ukadoc:list_sakura_script:_5c_21_5bset_2cotherghosttalk_2ctrue_7cfalse_7cbefore_7cafter_5d:1` |
+| `\![set,otherghosttalk,true\|false\|before\|after]` | 実装済み（2026-12-18 に `other-ghost-talk` が実装） | 他のゴーストとの付き合い方 | `ukadoc:list_sakura_script:_5c_21_5bset_2cotherghosttalk_2ctrue_7cfalse_7cbefore_7cafter_5d:1` |
 | `\![set,othersurfacechange,trueかfalse]` | 未対応（書いてあるのに何も起きない） | 他のゴーストとの付き合い方 | `ukadoc:list_sakura_script:_5c_21_5bset_2cothersurfacechange_2ctrue_304bfalse_5d:1` |
 | `\![set,position,x,y,スコープID]` | 未対応（書いてあるのに何も起きない） | 窓の位置と見え方 | `ukadoc:list_sakura_script:_5c_21_5bset_2cposition_2cx_2cy_2c_30b9_30b3_30fc_30d7ID_5d:1` |
 | `\![set,serikotalk,true/false]` | 未対応（書いてあるのに何も起きない） | 他のゴーストとの付き合い方 | `ukadoc:list_sakura_script:_5c_21_5bset_2cserikotalk_2ctrue_2ffalse_5d:1` |

@@ -13,10 +13,10 @@ use super::sticky_follow::{
     CharDragSession, drag_anchor, drag_wintf_moves, finish_char_drag, follow_partners_on_drag,
 };
 use super::{
-    Anchor, BalloonFollow, CharWindowMarker, DESPAWNED_SKIP_TAG, MonitorSnapshot, PlacementRoute,
-    PointPx, SizePx, VISIBILITY_UNRESOLVED_TAG, balloon_shift, char_pos_entries,
+    Anchor, BalloonFollow, CharWindowMarker, DESPAWNED_SKIP_TAG, MonitorSnapshot, PlaceCause,
+    PlacementRoute, PointPx, SizePx, VISIBILITY_UNRESOLVED_TAG, balloon_shift, char_pos_entries,
     char_pos_to_origin_x, enqueue_window_set_pos, evaluate_visibility_guard, persist_entries,
-    project_anchor, rect_at, reset_applied, route_applies_visibility_guard,
+    place_anchored, rect_at, reset_applied, route_applies_visibility_guard,
 };
 
 /// 始めの位置が分からないドラッグで窓を動かさなかった記録の札（決定論テストが逐語で固定する）。
@@ -34,11 +34,11 @@ pub(super) const CHAR_DRAG_ORIGIN_UNKNOWN_TAG: &str = "[char-drag] OriginUnknown
 /// 組に入った窓（吸着なしでも）は `move_window: false` で、wndproc は窓を
 /// 動かさない。本ハンドラが唯一のライターとして、[`DraggingState`]＋
 /// DragEvent のカーソル座標から生ドラッグ座標を復元し（[`policy_mapped_position`]）、
-/// [`project_anchor`] 適用済み（`Bottom` は下端吸着）の座標を
+/// 振り分け口 [`place_anchored`] を通した（`Bottom` は下端吸着・お座りは動かせる範囲へ収めた）座標を
 /// **一度だけ**書く——反映段階で既に正しい座標が確定しているため、
 /// 「wndproc 移動→事後再釘付け」の毎サイクル振動は原理的に起きない。ドラッグと
-/// リサイズが同一 [`project_anchor`] を通ることで座標系変換を二重化しない。
-/// モニタ跨ぎ再吸着は射影の live 算出が担う。組に入った Free の窓は射影が恒等。
+/// リサイズが同一の振り分け口を通ることで座標系変換を二重化しない。
+/// モニタ跨ぎ再吸着は射影の live 算出が、お座りはカーソルの居るモニタが担う。組に入った Free の窓は射影が恒等。
 ///
 /// # wintf が書く窓（組に無い Free・向き不在）
 ///
@@ -62,7 +62,7 @@ pub(crate) fn on_char_drag(
             }
 
             // 縛りの向きはドラッグの始めの向き、分かれ目はこのドラッグの書き手（始めに控えた値）。
-            // areka が書く（吸着か組に入った窓）→ project_anchor 単一ライター（Free は恒等）／
+            // areka が書く（吸着か組に入った窓）→ 振り分け口の単一ライター（Free は恒等）／
             // wintf が書く・向き不在 → wndproc 委譲（不在は安全側）。
             let anchor = drag_anchor(world, entity);
             let pos = match anchor {
@@ -112,7 +112,7 @@ pub(crate) fn on_char_drag(
 /// # 全アンカー結線と Free の保存専用アーム
 ///
 /// spawn は Free 含む**全**キャラ窓へ本ハンドラを結線する（吸着はドラッグ中の制約で
-/// あって保存条件ではない）。非 Free は [`project_anchor`] でアンカー辺へ最終
+/// あって保存条件ではない）。非 Free は振り分け口 [`place_anchored`] でアンカー辺（お座りは座る位置）へ最終
 /// 再固定し、Free は射影が identity ゆえ `mapped` = wndproc が動かし切った確定位置と
 /// なり（`enqueue_window_set_pos`／`follow_balloon` は identity 再釘付けで無害通過）、
 /// 本ハンドラがそのまま**保存専用アーム**として働く。[`Anchored`] 不在（防御）は生
@@ -158,7 +158,7 @@ pub fn on_char_drag_end(
             // window が欠落する（実機の記憶の window.0 欠落／balloon-offset.0 残存）。
             // 位置の単一真実源はキャラ窓なので「ドラッグした char は必ず保存する」が
             // 要る。よって DraggingState 不在時は再導出済みの最終位置＝現 WindowPos.position（非 Free は
-            // on_char_drag が project_anchor 適用済み・Free は wndproc 確定位置）へ縮退して保存する。
+            // on_char_drag が振り分け口を通し済み・Free は wndproc 確定位置）へ縮退して保存する。
             let mapped = match policy_mapped_position(world, entity, anchor, ev.position) {
                 Some(mapped) => mapped,
                 None => {
@@ -251,22 +251,23 @@ pub fn on_char_drag_end(
     }
 }
 
-/// 非 Free アンカーのキャラ窓の「カーソル座標→アンカー射影 T 適用済み窓位置」。
+/// 非 Free アンカーのキャラ窓の「カーソル座標→振り分け口を通した窓位置」。
 /// `anchor` は呼び出し側が [`Anchored`] から読んだ現在アンカー。
 ///
 /// 生ドラッグ座標（＝move_window=true なら wndproc が書いたであろう位置）を
 /// wndproc と同じ式で復元する: `initial_window_pos + (cursor − drag_start)`。
-/// 復元した生座標へ [`project_anchor`] を適用する——リサイズ（[`resize_window_to`]）と同一の
-/// 射影 T を通し、座標系変換を二重化しない。
+/// 復元した生座標をカーソルの点つきのドラッグの原因で [`place_anchored`] へ通す——リサイズ
+/// （[`resize_window_to`]）と同一の振り分け口を通し、座標系変換を二重化しない。お座りの窓は
+/// カーソルの居るモニタに座り、離したときのモニタを控え、動かした比率を覚える。
 ///
 /// `None` は生座標を復元できない 2 つの場合: ⑴ [`DraggingState`] 不在（実 flow では
 /// dispatch が DragEvent より先に挿入するため起きない）⑵ 始めの窓位置が分からない
 /// （`initial_window_pos: None`・[`CHAR_DRAG_ORIGIN_UNKNOWN_TAG`]）。どちらも `debug!` を 1 行残し、
 /// `on_char_drag` は書かずに戻り（バルーンも組の相手も動かさない）、`on_char_drag_end` は
 /// 今の `WindowPos.position` へ縮退して確定と保存を通す。
-/// 寸法不明・snapshot 不在は [`project_anchor`] が identity へ縮退する。
+/// 寸法不明・snapshot 不在は辺への射影が identity へ縮退し、お座りは座らせずに記録する。
 fn policy_mapped_position(
-    world: &World,
+    world: &mut World,
     entity: Entity,
     anchor: Anchor,
     cursor: Point,
@@ -297,9 +298,21 @@ fn policy_mapped_position(
             w: s.width,
             h: s.height,
         })
-        // 不在は非正寸法（＝寸法不明）として project_anchor の identity 縮退へ委ねる
+        // 不在は非正寸法（＝寸法不明）として振り分け口の縮退へ委ねる
         .unwrap_or(SizePx { w: 0, h: 0 });
-    let mapped = project_anchor(anchor, raw, size, world.get_resource::<MonitorSnapshot>());
+    let cursor = PointPx {
+        x: cursor.x,
+        y: cursor.y,
+    };
+    let mapped = place_anchored(
+        world,
+        entity,
+        anchor,
+        raw,
+        size,
+        PlaceCause::Drag { cursor },
+    )
+    .position;
     Some(Point {
         x: mapped.x,
         y: mapped.y,

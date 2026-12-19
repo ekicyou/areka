@@ -150,7 +150,6 @@ fn refused_combinations_carry_full_spelling_and_fault() {
         ("bind+hoge", UnknownWord),
         ("Bind+always", UnknownWord),
         ("bind+Random,5", UnknownWord),
-        ("hover+runonce,name", UnknownWord),
         ("bind+bind", DuplicateWord),
         ("bind+always+always", DuplicateWord),
         ("bind+random+random,5", DuplicateWord),

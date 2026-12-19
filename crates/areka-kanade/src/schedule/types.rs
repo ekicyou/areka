@@ -126,6 +126,12 @@ pub(crate) enum Input {
     },
     /// 台本が名前を書いたイベント。判断は [`super::script_raise::on_script_raise`] が持つ。
     ScriptRaise(crate::msg::ScriptRaise),
+    /// 他のゴーストから届いたイベント。判断は [`super::other_ghost::on_event`] が持つ。
+    OtherGhostEvent {
+        id: crate::other_ghost::OtherGhostId,
+        references: Vec<String>,
+        method: crate::change::ShioriMethod,
+    },
 }
 
 /// 運行フェーズ。各待ち点は「直前に発行した
@@ -266,6 +272,8 @@ pub(crate) struct State {
     ///
     /// 書くのは [`translate::after`]、SHIORI の応答の入力で 1 回だけ取り出すのは [`translate::before`]。
     pub reply_source: Option<events::SourceEvent>,
+    /// 今の入力が台詞の応答なら、応答を待っていた GET の出どころの写し（`route` の間だけ `Some`・後で再生する返事の列が使う）。
+    pub replied_source: Option<translate::ScriptSource>,
     /// 任意の名前の GET の応答待ちの控え（送る直前に置き、応答で必ず取り出す・[`sstp::NotifyStage`]）。
     ///
     /// 往復は殻の 1 つの一括の中で閉じるので、知らせの切れ目では常に `None`。
@@ -274,6 +282,8 @@ pub(crate) struct State {
     pub completes: CompleteState,
     /// 再生を待つ台本の列。ゴーストごとに新品。
     pub waits: WaitQueue,
+    /// 最後に封をしたトークの喋った中身（中断の印を立てる先。相に依らず引ける）。
+    pub spoken: Option<(TalkId, std::sync::Arc<areka_talk::SpokenTalk>)>,
 }
 
 impl State {
@@ -300,9 +310,11 @@ impl State {
             external: ExternalStates::default(),
             translate: None,
             reply_source: None,
+            replied_source: None,
             sstp_notify: None,
             completes: CompleteState::default(),
             waits: WaitQueue::default(),
+            spoken: None,
         }
     }
 

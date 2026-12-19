@@ -32,6 +32,8 @@
 pub mod balloon_limit;
 /// バルーンの動かせない指定の帳簿と、バルーンの窓の `DragConfig.move_window` の書き手。
 pub mod balloon_lock;
+/// 基準位置の差し替えの型と正典の既定。
+pub mod basepos;
 #[allow(
     non_snake_case,
     non_camel_case_types,
@@ -63,6 +65,8 @@ pub mod face_windowposition;
 pub mod first_show;
 pub mod follow;
 pub mod measure;
+/// お座りのオプションの読み。
+pub mod osuwari_args;
 pub mod persist;
 /// シェルの差し替えで、新しいシェルの見た目の値を走っている窓の部品へ入れ直す。
 pub mod reseed;

@@ -177,7 +177,8 @@ fn probe_for(consumer: CommandConsumer) -> Probe {
         | CommandConsumer::ScriptRaise
         | CommandConsumer::LifecycleSink
         | CommandConsumer::ReloadSink
-        | CommandConsumer::WindowStateSink => {
+        | CommandConsumer::WindowStateSink
+        | CommandConsumer::OtherGhostSink => {
             panic!("{consumer:?} が担当する行が実装済みになった。ここに受け口と合図の見方を足す")
         }
     }

@@ -5,8 +5,13 @@ windows_core::link!("ole32.dll" "system" fn CoInitializeEx(pvreserved : LPVOID, 
 windows_core::link!("ole32.dll" "system" fn CoTaskMemFree(pv : LPVOID));
 windows_core::link!("ole32.dll" "system" fn CoUninitialize());
 windows_core::link!("comdlg32.dll" "system" fn CommDlgExtendedError() -> DWORD);
+windows_core::link!("gdi32.dll" "system" fn CreateDIBSection(hdc : HDC, pbmi : *const BITMAPINFO, usage : UINT, ppvbits : *mut *mut core::ffi::c_void, hsection : HANDLE, offset : DWORD) -> HBITMAP);
 windows_core::link!("user32.dll" "system" fn CreatePopupMenu() -> HMENU);
+windows_core::link!("gdi32.dll" "system" fn DeleteObject(ho : HGDIOBJ) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn DestroyMenu(hmenu : HMENU) -> windows_core::BOOL);
+windows_core::link!("dwmapi.dll" "system" fn DwmInvalidateIconicBitmaps(hwnd : HWND) -> windows_core::HRESULT);
+windows_core::link!("dwmapi.dll" "system" fn DwmSetIconicThumbnail(hwnd : HWND, hbmp : HBITMAP, dwsitflags : DWORD) -> windows_core::HRESULT);
+windows_core::link!("dwmapi.dll" "system" fn DwmSetWindowAttribute(hwnd : HWND, dwattribute : DWORD, pvattribute : LPCVOID, cbattribute : DWORD) -> windows_core::HRESULT);
 windows_core::link!("kernel32.dll" "system" fn GetLastError() -> DWORD);
 windows_core::link!("user32.dll" "system" fn GetMenuItemCount(hmenu : HMENU) -> i32);
 windows_core::link!("user32.dll" "system" fn GetMenuItemID(hmenu : HMENU, npos : i32) -> UINT);
@@ -21,13 +26,46 @@ windows_core::link!("user32.dll" "system" fn LoadImageW(hinst : HINSTANCE, name 
 windows_core::link!("user32.dll" "system" fn PostMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn SetForegroundWindow(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn SetLastError(dwerrcode : DWORD));
+windows_core::link!("user32.dll" "system" fn SetWindowTextW(hwnd : HWND, lpstring : windows_core::PCWSTR) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn TrackPopupMenuEx(hmenu : HMENU, uflags : UINT, x : i32, y : i32, hwnd : HWND, lptpm : LPTPMPARAMS) -> windows_core::BOOL);
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BITMAPINFO {
+    pub bmiHeader: BITMAPINFOHEADER,
+    pub bmiColors: [RGBQUAD; 1],
+}
+impl Default for BITMAPINFO {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct BITMAPINFOHEADER {
+    pub biSize: DWORD,
+    pub biWidth: LONG,
+    pub biHeight: LONG,
+    pub biPlanes: WORD,
+    pub biBitCount: WORD,
+    pub biCompression: DWORD,
+    pub biSizeImage: DWORD,
+    pub biXPelsPerMeter: LONG,
+    pub biYPelsPerMeter: LONG,
+    pub biClrUsed: DWORD,
+    pub biClrImportant: DWORD,
+}
+pub const BI_RGB: i32 = 0;
 pub type BYTE = u8;
 pub type CLSCTX = i32;
 pub const CLSCTX_INPROC_SERVER: CLSCTX = 1;
 pub type COINIT = i32;
 pub const COINIT_APARTMENTTHREADED: COINIT = 2;
 pub const COINIT_MULTITHREADED: COINIT = 0;
+pub const DIB_RGB_COLORS: i32 = 0;
+pub const DWMWA_DISALLOW_PEEK: DWMWINDOWATTRIBUTE = 11;
+pub const DWMWA_FORCE_ICONIC_REPRESENTATION: DWMWINDOWATTRIBUTE = 7;
+pub const DWMWA_HAS_ICONIC_BITMAP: DWMWINDOWATTRIBUTE = 10;
+pub type DWMWINDOWATTRIBUTE = i32;
 pub type DWORD = u32;
 pub const ERROR_CANCELLED: i32 = 1223;
 pub const E_ACCESSDENIED: windows_core::HRESULT = windows_core::HRESULT(0x80070005_u32 as _);
@@ -44,6 +82,19 @@ pub const GENERIC_READ: u32 = 2147483648;
 pub const GUID_WICPixelFormat32bppRGBA: windows_core::GUID =
     windows_core::GUID::from_u128(0xf5c7ad2d_6a8d_43dd_a7a8_a29935261ae9);
 pub type HANDLE = *mut core::ffi::c_void;
+pub type HBITMAP = *mut HBITMAP__;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HBITMAP__ {
+    pub unused: i32,
+}
+pub type HDC = *mut HDC__;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HDC__ {
+    pub unused: i32,
+}
+pub type HGDIOBJ = *mut core::ffi::c_void;
 pub type HINSTANCE = *mut HINSTANCE__;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -574,6 +625,7 @@ pub struct IWICPalette_Vtbl {
 }
 pub type LONG = i32;
 pub type LPARAM = isize;
+pub type LPCVOID = *const core::ffi::c_void;
 pub type LPOFNHOOKPROC = Option<
     unsafe extern "system" fn(
         param0: HWND,
@@ -688,6 +740,14 @@ pub struct RECT {
     pub top: LONG,
     pub right: LONG,
     pub bottom: LONG,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct RGBQUAD {
+    pub rgbBlue: BYTE,
+    pub rgbGreen: BYTE,
+    pub rgbRed: BYTE,
+    pub rgbReserved: BYTE,
 }
 pub type SIGDN = i32;
 pub const SIGDN_FILESYSPATH: SIGDN = -2147123200;

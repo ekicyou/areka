@@ -8,6 +8,7 @@ use areka_emo_compose::BindSet;
 use dola::time::testing::ms;
 
 use super::super::{LapLength, LoopTrigger};
+use crate::table::SlotGates;
 use crate::test_support::{count, table_and_logs, table_of, warns};
 
 const ADOPTED: &str = "interval の組み合わせを採録";
@@ -283,8 +284,9 @@ fn word_and_dressed_queries_follow_the_marks() {
         let table = table_of(&surface7_with(interval));
         let anim = &table.animations(7)[0];
         assert_eq!(anim.has_word(), word, "{interval}");
-        assert!(anim.dressed(&on), "{interval}");
-        assert_eq!(anim.dressed(&off), without_bind, "{interval}");
+        let gates = |binds| SlotGates { binds, hover: None };
+        assert!(anim.may_start(&gates(&on)), "{interval}");
+        assert_eq!(anim.may_start(&gates(&off)), without_bind, "{interval}");
     }
 }
 

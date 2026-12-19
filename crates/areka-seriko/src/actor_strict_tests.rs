@@ -5,11 +5,13 @@
 
 use super::test_support::*;
 use super::*;
+use crate::SkinFacts;
 use crate::looper::tests::{always_fire, cfg};
 use crate::output::MockSurfaceOutput;
 use crate::table::AnimationTable;
 use areka_emo_compose::SurfaceKeys;
 use areka_sakura::ActorKey;
+use areka_sakura::strict::DetectionPoint;
 use dola::cue::{CueFinding, CueProbe, CueSink};
 use dola::time::testing::{at_ms, ms};
 use std::collections::{BTreeMap, BTreeSet};

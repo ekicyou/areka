@@ -53,6 +53,7 @@ pub(crate) mod host_complete;
 pub(crate) mod log_capture;
 /// マウスの解放・ホイール・出入りの受理と、クリックの段の列。
 pub(crate) mod mouse_events;
+pub(crate) mod other_ghost;
 /// post の出口の規則（`step` の入口の控えと、出口で通す規則の順）。
 mod post_settle;
 /// SHIORI の資源の名前（固定の名前と番号つきの名前）。
@@ -75,6 +76,7 @@ mod talk_meta;
 /// SHIORI の応答で始まるトークの出どころ（出口の付与と引き下げの記録）。
 mod talk_origin;
 mod talk_record;
+mod talk_spoken;
 /// 運行表の翻訳（`OnTranslate`）——帳簿の型・元のイベントの控え・応答の読み。
 pub(crate) mod translate;
 /// 既存テスト用の「翻訳を台詞そのままで通す」補助と、SSTP・切れ目・翻訳の経路のテストの下ごしらえ（テスト専用）。
@@ -196,19 +198,27 @@ fn step_with(
     settle: Settle,
 ) -> (State, Vec<Action>) {
     let marked_reply = talk_gap::marked_reply(&state, &input);
+    let ghost_sender = other_ghost::reply_sender(&state, &input);
     let replied = translate::before(&mut state, &input);
     let entry = post_settle::before(&mut state, &input);
     // この入力で始まるトークの出どころ（script 種別のログの表示の語の素・入力が消費される前に控える）。
     let talk_source = script_log::source_of(&state, &input, &replied);
     let reply_origin = replied.reply_origin();
     let closing = talk_record::closing_candidate(&state, &input);
-    let (mut state, actions) = route(state, input, config);
+    let replied_source = replied.talk_source();
+    let heard = replied_source.as_ref().and_then(talk_spoken::heard_of);
+    state.replied_source = replied_source;
+    let (mut state, mut actions) = route(state, input, config);
+    state.replied_source = None;
+    talk_spoken::stamp_heard(heard, &mut actions);
     talk_record::note_closing(&mut state, closing);
-    let actions = talk_origin::stamp(reply_origin, actions);
+    let mut actions = talk_origin::stamp(reply_origin, actions);
+    other_ghost::stamp_sender(ghost_sender, &mut actions);
     let actions = translate::after(&mut state, replied, actions);
     let (mut actions, queued_source) = settle(&mut state, entry, actions);
     translate::note_last_round_trip(&mut state, &actions);
     talk_meta::stamp_runner(config, &mut actions);
+    talk_spoken::seal(&mut state, &mut actions);
     talk_gap::observe(&mut state, marked_reply);
     actions.extend(talk_record::observe_boot_talk(&mut state));
     balloon_events::settle(&mut state, &actions);
@@ -247,6 +257,10 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
             outcome: ShioriOutcome::Value(script, _),
             origin: script_raise::SCRIPT_RAISE_ORIGIN,
         } if !has_script(&script) => script_raise::on_empty_reply(state),
+        Input::ShioriReply {
+            outcome: ShioriOutcome::Value(script, _),
+            origin: other_ghost::OTHER_GHOST_ORIGIN,
+        } if !has_script(&script) => other_ghost::on_empty_reply(state),
         Input::ShioriReply { outcome, origin } => on_shiori_reply(state, outcome, origin, config),
 
         // Mouse: Steady でのみ受理し steady::on_mouse へ委譲する。他フェーズ
@@ -366,6 +380,11 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
         Input::PostInvalid { ticket } => sstp::on_post_invalid(state, ticket),
         Input::PropertyEvent { id, references } => change::on_property_event(state, id, references),
         Input::ScriptRaise(raise) => script_raise::on_script_raise(state, raise),
+        Input::OtherGhostEvent {
+            id,
+            references,
+            method,
+        } => other_ghost::on_event(state, id, references, method),
 
         // --- 防御アーム・フェーズ固有遷移への委譲 ---
 

@@ -462,7 +462,7 @@ pub fn build_shell_assets_with_limits(
     // （**シェル面に限る**）。scope 資産が不在（空 scopes 等）なら空表。
     let loop_table = shells
         .first()
-        .map(|scope_assets| AnimationTable::from_world(&scope_assets.emo_world))
+        .map(|scope_assets| AnimationTable::from_shell_world(&scope_assets.emo_world))
         .unwrap_or_else(AnimationTable::empty);
 
     Ok(ShellAssets {

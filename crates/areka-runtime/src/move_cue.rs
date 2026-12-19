@@ -3,8 +3,8 @@
 //! 本ファイルは指令の型（[`MoveDirective`]・[`AxisSpec`]・[`MoveBase`]・[`RefPoint`]・線を流れる
 //! [`PositionCue`]）と、talk スレッドの受け口 [`MoveCueSink`] を持つ。引数の読みは兄弟の `move_cue_args.rs`
 //! （子モジュール `args`）にあり、[`parse_move_directive`] として再輸出する。移動先の計算と
-//! 基準位置の解き手（`BaseposResolver`／`CanonDefaultBasepos`）は兄弟の `move_cue_geometry.rs`
-//! （子モジュール `geometry`）に、UI スレッドでの適用（`apply_move_directive`）は兄弟の
+//! 基準位置の解き手（`BaseposResolver`／`CanonDefaultBasepos`。本体は `areka_placement::basepos`）の再輸出は
+//! 兄弟の `move_cue_geometry.rs`（子モジュール `geometry`）に、UI スレッドでの適用（`apply_move_directive`）は兄弟の
 //! `move_cue_place.rs`（子モジュール `place`）にある。
 //!
 //! 名前付きの形と旧い位置の形は同じ [`MoveDirective`] へ読まれ、読めない値・知らない語は

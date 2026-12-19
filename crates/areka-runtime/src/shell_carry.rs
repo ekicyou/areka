@@ -244,10 +244,22 @@ pub fn capture_for_reload(
         return Some(ShellCarry::default());
     };
     let presenter = wiring.presenter();
+    let sink = seat.and_then(|seat| (SessionHooks::of(world).seriko_sink)(world, seat));
+    if sink.is_none() {
+        warn!(
+            event = "reload_shell_carry_unavailable",
+            seat = seat.map(GhostSeatId::get),
+            ghost = seat.map_or("", |s| seat_ghost_name(world, s)),
+            "seriko の送り手が無いので、読み直しの前の着せ替えを控えられない（面だけ持ち越す）"
+        );
+    }
     let carry = snapshot(
         windows.scopes().filter_map(|s| u32::try_from(s).ok()),
         |scope| presenter.current_surface_id(shell_target(scope)),
-        |scope| presenter.last_binds(shell_target(scope)).cloned(),
+        |scope| {
+            presenter.last_binds(shell_target(scope))?;
+            sink.and_then(|s| s.worn_binds(scope))
+        },
         wiring.static_binds.clone(),
     );
     info!(

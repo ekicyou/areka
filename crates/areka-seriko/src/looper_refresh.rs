@@ -5,11 +5,12 @@ use areka_sakura::ActorKey;
 use dola::TimePoint;
 
 use super::bind_clock::renew_dressed;
+use super::hover_renew::renew_hovered;
 use super::top_calls::{push_top, put_visible, run_top_calls, start_top_always, top_clock};
 use super::{
     LoopRuntime, SerikoLoopConfig, advance_top_anchors, advance_top_plays, arm_slot,
-    fire_top_triggers, glyph_wall, note_binds, revealed_at, slot_binds, talk_bounds, talk_window,
-    top_kinds,
+    fire_top_triggers, glyph_wall, note_binds, part_gates, revealed_at, slot_binds, talk_bounds,
+    talk_window, top_gates, top_kinds,
 };
 use crate::origin::CellClock;
 use crate::output::DisplayCommand;
@@ -61,6 +62,7 @@ impl LoopRuntime {
             histories,
             entered_faces,
             binds_on,
+            hover_seen,
             work,
             ..
         } = self;
@@ -100,6 +102,17 @@ impl LoopRuntime {
             states,
             at,
         );
+        let hover_lent = renew_hovered(
+            hover_seen,
+            armed,
+            stopped_always,
+            parts,
+            playback,
+            &key,
+            table,
+            states,
+            at,
+        );
         let mut pattern = states.current_pattern(scope, slot).clone();
         let mut shift = Default::default();
         let (_, has_trigger) = top_kinds(table, sid);
@@ -120,7 +133,8 @@ impl LoopRuntime {
         // 次の刻みが置く）。
         if let Some(state) = state.filter(|_| has_trigger) {
             let all = table.animations(sid);
-            let anims = all.iter().filter(|a| a.has_word());
+            let gates = top_gates(states, scope, slot);
+            let anims = all.iter().filter(|a| a.has_word() && a.may_start(&gates));
             let (fired, early, called) = fire_top_triggers(
                 state,
                 playback,
@@ -130,7 +144,7 @@ impl LoopRuntime {
                 anims,
                 at,
                 window.as_ref(),
-                binds_on.get(scope),
+                (binds_on.get(scope), states.hover_since(scope)),
                 (stopped_always, all, pick_rng, wait_rng),
                 history,
                 work,
@@ -157,7 +171,7 @@ impl LoopRuntime {
                 playback,
                 stopped_always,
                 table,
-                states.current_binds(scope),
+                &top_gates(states, scope, slot),
                 scope,
                 slot,
                 sid,
@@ -184,7 +198,7 @@ impl LoopRuntime {
             table.animations(sid).iter().any(|a| {
                 a.id == id
                     && !matches!(a.trigger, LoopTrigger::Always { .. })
-                    && a.dressed(states.current_binds(scope))
+                    && a.may_continue(&top_gates(states, scope, slot))
             })
         });
         for anim in table
@@ -218,9 +232,9 @@ impl LoopRuntime {
             playback,
             warned_negative,
             &key,
-            (table.animations(sid), states.current_binds(scope)),
+            (table.animations(sid), &top_gates(states, scope, slot)),
             &heads,
-            now,
+            (now, &hover_lent),
             history,
             &mut work.ids,
         );
@@ -239,12 +253,14 @@ impl LoopRuntime {
             let top = TopOrigin {
                 clock: &clock,
                 binds_on: note_binds(binds_on, armed, &key, binds, at),
+                hovered: states.hover_since(scope),
+                hover_lent: &hover_lent,
             };
             shift = shift.then(parts.refresh(
                 scope,
                 slot,
                 sid,
-                slot_binds(states, scope, slot),
+                &part_gates(states, scope, slot),
                 table,
                 (at, now),
                 open,

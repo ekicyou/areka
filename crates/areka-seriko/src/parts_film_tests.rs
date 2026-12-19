@@ -14,6 +14,7 @@ use super::{PartAnim, PartClocks};
 use crate::looper::tests::counting_rng;
 use crate::state::Slot;
 use crate::table::AnimationTable;
+use crate::table::SlotGates;
 use crate::test_support::{
     capture_logs, film_picture, film_sheet, film_world, part_playing as playing, scope,
 };
@@ -58,7 +59,10 @@ fn tick_at(
         scope,
         slot,
         top,
-        &BindSet::default(),
+        &SlotGates {
+            binds: &BindSet::default(),
+            hover: None,
+        },
         table,
         now,
         true,

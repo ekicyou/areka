@@ -290,7 +290,7 @@ fn view_at(anim: &LoopAnimation, clock: CellClock, elapsed: i64) -> CellView {
     let span = TimeSpan::try_from_ticks(elapsed).unwrap_or(TimeSpan::ZERO);
     match (clock, anim.trigger) {
         (CellClock::Always { started_at, pace }, LoopTrigger::Always { laps, .. }) => {
-            let rest = always_visible(&anim.frames, &Pace::REST, laps, (0, TimeSpan::ZERO));
+            let rest = anim.always_rest(laps);
             let at = pace.locate(anim, started_at, started_at + span);
             match always_visible(&anim.frames, &pace, laps, at) {
                 now if now == rest => CellView::Rest,

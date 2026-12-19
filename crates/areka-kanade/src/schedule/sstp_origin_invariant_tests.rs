@@ -24,7 +24,7 @@ fn post_wire() -> OriginWire {
     OriginWire {
         security_level: "local",
         security_origin: "null",
-        sender: "areka",
+        sender: "areka".into(),
         sender_type: "internal".to_string(),
     }
 }
@@ -36,7 +36,9 @@ fn wire_of(action: &Action) -> (String, OriginWire) {
         Action::ShioriRequest(call) => call,
         Action::Translate(request) => &match &request.source {
             ScriptSource::Event(source) => on_translate(&request.script, source, status),
-            ScriptSource::SstpSend(origin) => on_translate_sstp(&request.script, *origin, status),
+            ScriptSource::SstpSend(origin) => {
+                on_translate_sstp(&request.script, origin.clone(), status)
+            }
         },
         _ => panic!("往復の行動のはず"),
     };
@@ -138,7 +140,7 @@ fn mcp_requests_keep_their_own_headers() {
     );
     let (_, wire) = wire_of(only(&actions));
     assert_eq!(
-        (wire.sender, wire.sender_type.as_str()),
+        (wire.sender.as_ref(), wire.sender_type.as_str()),
         ("MCP", "external,sstp")
     );
 }

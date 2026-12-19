@@ -5,7 +5,11 @@ use tracing::{debug, info, warn};
 use wintf::ecs::WindowPos;
 
 use super::diag::PlacementRoute;
-use super::follow::{AnchorSource, Anchored, is_char_dragging, resize_window_to, sync_drag_writer};
+use super::follow::{
+    AnchorSource, Anchored, begin_osuwari, descript_osuwari_spec, end_osuwari, is_char_dragging,
+    resize_window_to, sync_drag_writer,
+};
+use super::osuwari_args::{OsuwariNote, OsuwariSpec, parse_osuwari_tokens};
 use super::resolver::{Anchor, SizePx};
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::seat_windows;
@@ -17,7 +21,13 @@ pub enum AlignmentWord {
     Anchor(Anchor),
     /// default（descript の向きへ戻す）。
     Default,
-    /// 6 つの語のどれでもない値（受け取った値をそのまま持つ）。
+    /// osuwari とその後ろのオプション。
+    Osuwari {
+        spec: OsuwariSpec,
+        /// 読めなかった項目（当てるときに記録する）。
+        notes: Vec<OsuwariNote>,
+    },
+    /// 吸着の語のどれでもない値（受け取った値をそのまま持つ）。
     Unknown(String),
     /// 方向の引数が無い。
     Missing,
@@ -25,29 +35,42 @@ pub enum AlignmentWord {
 
 /// `alignmenttodesktop`（`alignmentondesktop`）の後ろの引数を読む。最初の 1 つが方向で、
 /// 前後の空白を除き大文字小文字は区別しない（descript の `alignmenttodesktop` の読みと同じ）。
-/// 空の値は欠けた値として扱う。2 つ目以降（指令の 3 つ目以降の引数）は `debug!` だけ。
+/// 空の値は欠けた値として扱う。`osuwari` なら 2 つ目以降をお座りのオプションとして読み、
+/// ほかの語の 2 つ目以降（指令の 3 つ目以降の引数）は `debug!` だけ。
 pub fn parse_alignment_word(args: &[&str]) -> AlignmentWord {
-    if args.len() > 1 {
-        debug!(
-            event = "alignment_extra_args",
-            extra = ?&args[1..],
-            "吸着の指令の 3 つ目以降の引数は読まない"
-        );
-    }
     let Some(raw) = args.first() else {
         return AlignmentWord::Missing;
     };
-    if let Some(anchor) = Anchor::from_word(raw) {
-        return AlignmentWord::Anchor(anchor);
+    let rest = &args[1..];
+    let word = if let Some(anchor) = Anchor::from_word(raw) {
+        AlignmentWord::Anchor(anchor)
+    } else {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "" => AlignmentWord::Missing,
+            "default" => AlignmentWord::Default,
+            "osuwari" => {
+                // 台本の読み手は項目の前後の空白を残して渡す（`osuwari_args` は除かない）。
+                let tokens: Vec<&str> = rest.iter().map(|t| t.trim()).collect();
+                let (spec, notes) = parse_osuwari_tokens(&tokens);
+                return AlignmentWord::Osuwari { spec, notes };
+            }
+            _ => AlignmentWord::Unknown(raw.to_string()),
+        }
+    };
+    if !rest.is_empty() {
+        debug!(
+            event = "alignment_extra_args",
+            extra = ?rest,
+            "吸着の指令の 3 つ目以降の引数は読まない"
+        );
     }
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "" => AlignmentWord::Missing,
-        "default" => AlignmentWord::Default,
-        _ => AlignmentWord::Unknown(raw.to_string()),
-    }
+    word
 }
 
 /// 現スコープのキャラクターの窓へ当てる。当てたら真。
+///
+/// `osuwari` はお座りを始め、ほかの語はお座りの窓ならお座りを止めてから当てる。`default` は
+/// descript がお座りなら descript のオプションで始め直す。組の子へのお座りは当てずに偽。
 ///
 /// 窓は今の大きさのまま経路 `MoveCue` で新しい向きへ当て直す（`\![move]` と同じ明示の操作＝
 /// 記憶に書かず、既定の位置も連れて行かない）。バルーンは `resize_window_to`
@@ -108,7 +131,23 @@ pub fn apply_script_alignment(
     };
 
     let (to, by_script) = match word {
-        AlignmentWord::Anchor(a) => (*a, true),
+        AlignmentWord::Osuwari { spec, notes } => {
+            return begin_osuwari(world, seat, scope, char_window, spec.clone(), true, notes);
+        }
+        AlignmentWord::Anchor(Anchor::Osuwari) => {
+            return begin_osuwari(
+                world,
+                seat,
+                scope,
+                char_window,
+                OsuwariSpec::default(),
+                true,
+                &[],
+            );
+        }
+        AlignmentWord::Anchor(
+            a @ (Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free),
+        ) => (*a, true),
         AlignmentWord::Unknown(w) => {
             warn!(
                 event = "alignment_unknown_word",
@@ -120,11 +159,33 @@ pub fn apply_script_alignment(
             );
             (Anchor::Free, true)
         }
-        AlignmentWord::Default => (source.descript, false),
+        AlignmentWord::Default => match source.descript {
+            Anchor::Osuwari => {
+                let Some(spec) = descript_osuwari_spec(world, seat, scope) else {
+                    warn!(
+                        event = "alignment_skipped",
+                        seat = %seat,
+                        ghost = seat_ghost_name(world, seat),
+                        scope,
+                        reason = "descript_osuwari_unreadable",
+                        "descript のお座りのオプションが読めないので向きを変えない"
+                    );
+                    return false;
+                };
+                return begin_osuwari(world, seat, scope, char_window, spec, false, &[]);
+            }
+            a @ (Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free) => {
+                (a, false)
+            }
+        },
         // 関数の入口で記録して返した。
         AlignmentWord::Missing => return false,
     };
 
+    match from {
+        Anchor::Osuwari => end_osuwari(world, char_window, to, by_script),
+        Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free => {}
+    }
     world.entity_mut(char_window).insert((
         Anchored(to),
         AnchorSource {
@@ -188,3 +249,7 @@ pub fn apply_script_alignment(
 #[cfg(test)]
 #[path = "script_alignment_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "script_alignment_osuwari_tests.rs"]
+mod osuwari_tests;

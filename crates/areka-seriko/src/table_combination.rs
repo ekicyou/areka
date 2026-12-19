@@ -1,11 +1,22 @@
 //! 再生表の interval の組み合わせ: 動かさない組み合わせの `warn!` と、採った組み合わせの印の問い合わせ。
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
 use areka_emo_compose::{BindSet, EmoWorld};
 use areka_parsers::shell::{CombinationFault, Interval, RefusedCombination};
+use dola::TimeSpan;
 
 use super::{AnimationTable, LoopAnimation, LoopTrigger};
+use crate::pace::Pace;
+use crate::timeline::{AlwaysView, always_visible};
+
+/// 1 つのスコープの門の材料（借りるだけ）。
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SlotGates<'a> {
+    pub(crate) binds: &'a BindSet,
+    pub(crate) hover: Option<&'a str>,
+}
 
 impl LoopAnimation {
     /// `runonce`・`periodic`・`talk` の判定を通るか（先の 1 回を含む）。
@@ -13,8 +24,43 @@ impl LoopAnimation {
         self.once_first || self.trigger.is_word()
     }
 
+    /// 始めてよいか: 着せ替えの門と、hover の animation なら名前が一致すること。
+    pub(crate) fn may_start(&self, gates: &SlotGates<'_>) -> bool {
+        self.wears(gates.binds) && self.hover_open(gates)
+    }
+
+    /// hover の animation でなければ真、hover の animation なら乗っている名前が一致すること。
+    pub(crate) fn hover_open(&self, gates: &SlotGates<'_>) -> bool {
+        (self.hover.as_deref()).is_none_or(|region| gates.hover == Some(region))
+    }
+
+    /// 止まった再生が、台本の着せ替えで外れたものか。乗っている名前が外れただけなら偽（`lent` は離れた名前が
+    /// 見た目の組へ貸していた組の番号）。
+    pub(crate) fn stopped_by_script(&self, gates: &SlotGates<'_>, lent: &[u32]) -> bool {
+        !lent.contains(&self.id) && (self.hover_open(gates) || !self.wears(gates.binds))
+    }
+
+    /// 続けてよいか: 着せ替えの門と、ループの形の hover なら名前が一致すること。1 回の形の hover は
+    /// 名前を見ない（途中で離れても最後まで進む）。
+    pub(crate) fn may_continue(&self, gates: &SlotGates<'_>) -> bool {
+        if self.trigger == LoopTrigger::Runonce {
+            self.wears(gates.binds)
+        } else {
+            self.may_start(gates)
+        }
+    }
+
+    /// `always` の経過 0 の答え（欄が無くても合成が描く絵）。合成は hover の animation を描かないので、
+    /// hover では描くコマが無い。
+    pub(crate) fn always_rest(&self, laps: Option<NonZeroU32>) -> Option<AlwaysView> {
+        if self.hover.is_some() {
+            return None;
+        }
+        always_visible(&self.frames, &Pace::REST, laps, (0, TimeSpan::ZERO))
+    }
+
     /// 着せ替えの条件を満たすか（要らなければ常に真。`BindRandom` は引き金が自分で見るので真）。
-    pub(crate) fn dressed(&self, binds: &BindSet) -> bool {
+    fn wears(&self, binds: &BindSet) -> bool {
         !self.needs_bind || binds.contains(self.id)
     }
 }
@@ -55,12 +101,22 @@ fn reason(fault: CombinationFault) -> &'static str {
         CombinationFault::StartWordsTwice => "`runonce` のほかの始める語が 2 つ以上在る",
         CombinationFault::WordAfterNumber => "数値は組み合わせの末尾に書く",
         CombinationFault::BadNumber => "数値が無いか、1 以上の整数でない",
+        CombinationFault::HoverWithoutName => "`hover` の後ろに当たり判定の名前が無い",
+        CombinationFault::HoverExtraField => "`hover` の後ろに書けるのは当たり判定の名前 1 つだけ",
+        CombinationFault::HoverWithOther => "`hover` につなげるのは `runonce` だけ",
     }
 }
 
 /// 動かさない組み合わせを採らない記録。
 pub(super) fn warn_refused(surface_id: u32, animation_id: u32, refused: &RefusedCombination) {
+    let event = match refused.fault {
+        CombinationFault::HoverWithoutName
+        | CombinationFault::HoverExtraField
+        | CombinationFault::HoverWithOther => "hover_interval_refused",
+        _ => "interval_combination_refused",
+    };
     tracing::warn!(
+        event,
         surface_id,
         animation_id,
         vocab = refused.spelling.as_str(),

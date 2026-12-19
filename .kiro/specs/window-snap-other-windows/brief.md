@@ -87,3 +87,9 @@
 - 同じウェーブに置かない相手: `window-snap`・`window-timed-directives`（`frame.rs`）・`taskbar-thumbnail`（wintf の `window/mod.rs` と束縛）・`seriko-animation-options`・`shell-hover-animation`（`shell/decode.rs`・`model.rs`）。
 - 優先度の区分: A（切り出し元の開発者の依頼を引き継ぐ）。版: v0.4.0。要件定義のモデル: Opus（動きの決まりは正典が細かく書いている。OS の知らせは UI スレッドに届くので、新しい並行の約束を作らない）。
 - 見つけた穴: ⑴ 交代モードで隠れたゴーストが座っている間も見張りを続けるか（配置は隠れている間も書く決まり・Desired Outcome の「座っていないゴーストには負荷を足さない」と並べて）を要件で決める。⑵ Current State の「重なりの順は `zorder_chain*` が持つ」に、組の重なりを頼まれたときに直す `zorder_pair*` が抜けている。
+
+## 申し送り（window-snap より）
+
+- 吸着の向きの振り分けは `place_anchored`（`PlaceCause` は `Resit`・`Drag`・`Script`・`Pattern`）の 1 か所にまとまった。相手の窓の矩形を渡す口は、ここと `osuwari_geometry` の入力 `SeatInput`（`frames`・`points`）になる。
+- 今は `--target=` が `fix` 以外でも相手を探さず、`osuwari_no_target_search` を記録して作業領域に座る。`--interval=` は読むだけで使わない。
+- 組の子への連れ動き・控えのモニタ・台本の書き込みが断られたときの扱いは、`completed/window-snap/design.md` の Decisions 5・10〜13 で決めた。

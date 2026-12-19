@@ -143,6 +143,8 @@ pub struct LoopAnimation {
     pub needs_bind: bool,
     /// 見え始めに 1 回鳴らしてから `trigger` の決まりで続けるか。
     pub once_first: bool,
+    /// 当たり判定に乗っている間だけ動く（hover の語）なら、結び付けた当たり判定の名前（書いたまま）。
+    pub hover: Option<Box<str>>,
     /// pattern index 昇順・非空保証のコマ列（構築時ガード）。
     pub frames: Vec<LoopFrame>,
 }
@@ -205,6 +207,8 @@ pub struct AnimationTable {
     has_bound: bool,
     /// 純 `bind` の（サーフェスの番号, animation の番号）。引き金は `never` と同じ `CallOnly` なので別に持つ。
     pure_binds: BTreeSet<(u32, u32)>,
+    /// 全部の面の当たり判定の名前（hover の語の名前の照合に使う）。
+    collision_names: BTreeSet<Box<str>>,
 }
 
 /// コマの待ちの最小の合計（固定の列では `always` の 1 周）。
@@ -296,10 +300,12 @@ impl AnimationTable {
                     }
                     single => (single, false, false),
                 };
+                let hover = interval.hover().map(|h| Box::from(h.region.as_str()));
                 // `always` は周期が要るので、コマを並べた後で引き金を作る（下・`None`）。
                 let trigger = match interval {
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#always:1
                     i if i.is_always() => None,
+                    Interval::Hover(h) => hover::trigger(h),
                     Interval::Random { k } => Some(LoopTrigger::Random { k: *k }),
                     Interval::BindRandom { k } => Some(LoopTrigger::BindRandom { k: *k }),
                     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#runonce:1
@@ -426,6 +432,11 @@ impl AnimationTable {
                         lap: LapLength::Fixed(TimeSpan::ZERO),
                         laps: None,
                     },
+                    None if hover.is_some()
+                        && frames.iter().all(|f| f.wait.max() == TimeSpan::ZERO) =>
+                    {
+                        hover::STILL
+                    }
                     None => match always_trigger(surface_id, anim.id, &frames) {
                         Some(t) => t,
                         None => continue,
@@ -459,6 +470,7 @@ impl AnimationTable {
                     trigger,
                     needs_bind,
                     once_first,
+                    hover,
                     frames,
                 });
             }
@@ -515,6 +527,7 @@ impl AnimationTable {
                     },
                     needs_bind: false,
                     once_first: false,
+                    hover: None,
                     frames,
                 },
             );
@@ -591,6 +604,7 @@ impl AnimationTable {
             has_talk,
             has_bound,
             pure_binds,
+            collision_names: hover::collision_names(world),
         }
     }
 
@@ -654,6 +668,10 @@ impl AnimationTable {
 
 #[path = "table_combination.rs"]
 mod combination;
+pub(crate) use combination::SlotGates;
+
+#[path = "table_hover.rs"]
+mod hover;
 
 #[cfg(test)]
 #[path = "table_interval_words_tests.rs"]
@@ -682,3 +700,7 @@ mod tests;
 #[cfg(test)]
 #[path = "table_legacy_tests.rs"]
 mod legacy_tests;
+
+#[cfg(test)]
+#[path = "table_hover_tests.rs"]
+mod hover_tests;

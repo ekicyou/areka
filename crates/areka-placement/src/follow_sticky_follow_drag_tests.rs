@@ -17,15 +17,18 @@ use wintf::ecs::window::drain_window_pos_commands;
 use super::super::sticky_group_ledger::{apply_set_sticky, seed_sticky_descript};
 use super::sticky_follow::{
     CharDragSession, begin_char_drag, drag_anchor, drag_wintf_moves, finish_char_drag,
-    follow_partners_on_drag,
+    follow_partners_on_drag, follow_sticky_move,
 };
 use super::test_support::{
-    SylphyaRig, assert_deferred, fake_handle, point, position_of, single_monitor_snapshot,
+    SylphyaRig, assert_deferred, fake_handle, point, position_of, rect, single_monitor_snapshot,
     window_pos_sized,
 };
 use super::{
-    AnchorSource, Anchored, BalloonFollow, CharWindowMarker, OffsetBase, apply_char_shift,
+    AnchorSource, Anchored, AxisRatio, BalloonFollow, CharWindowMarker, MonitorDpiEntry,
+    MonitorDpiTable, MonitorSnapshot, OffsetBase, OsuwariSeat, ShownShellScale, apply_char_shift,
+    begin_osuwari,
 };
+use crate::osuwari_args::OsuwariSpec;
 use crate::resolver::{Anchor, PointPx};
 use crate::shared_test_support::events_with;
 use log_capture_kit::capture;
@@ -553,5 +556,185 @@ fn drag_end_of_a_group_writes_memory_once() {
     assert_eq!(loaded, expected);
 
     rig.close();
+    finish(world);
+}
+
+/// 横に並べた `n` 枚のモニタ（左端が主モニタ・作業領域は `single_monitor_snapshot` と同じ高さ）。
+fn world_with_monitors(n: i32) -> World {
+    let mut world = World::new();
+    world.insert_resource(MonitorSnapshot {
+        work_areas: (0..n)
+            .map(|i| rect(i * 1920, 0, (i + 1) * 1920, WA_BOTTOM))
+            .collect(),
+    });
+    world.insert_resource(MonitorDpiTable {
+        entries: (0..n)
+            .map(|i| MonitorDpiEntry {
+                bounds: rect(i * 1920, 0, (i + 1) * 1920, 1080),
+                dpi: 96,
+                handle: i as isize + 1,
+                is_primary: i == 0,
+            })
+            .collect(),
+    });
+    world
+}
+
+/// 横にだけ動かせるお座りの窓を `scope` に、`at` を含むモニタで座らせる。
+fn osuwari_parent(world: &mut World, scope: usize, at: (i32, i32)) -> Win {
+    let win = spawn_char(world, scope, Anchor::Free, at);
+    world
+        .entity_mut(win.char)
+        .insert(ShownShellScale(ScaleRatio::ONE));
+    let spec = OsuwariSpec {
+        xmove: true,
+        ..OsuwariSpec::default()
+    };
+    assert!(begin_osuwari(
+        world,
+        GhostSeatId::FIRST,
+        scope as u32,
+        win.char,
+        spec,
+        true,
+        &[]
+    ));
+    win
+}
+
+/// 窓の足元の中央を作業領域（1920×1043）の中央に重ねた位置。
+const OSUWARI_SEAT: Point = Point {
+    x: (1920 - W) / 2,
+    y: WA_BOTTOM / 2 - H,
+};
+
+/// 子のドラッグで、お座りの親は動かせる向きにだけ範囲の中で付いて動き、比率を覚える。
+#[test]
+fn osuwari_parent_follows_child_only_along_the_movable_axis_within_range() {
+    let mut world = world_with_monitors(1);
+    let parent = osuwari_parent(&mut world, 0, (100, 100));
+    assert_eq!(position_of(&world, parent.char), OSUWARI_SEAT);
+    let child = spawn_char(&mut world, 1, Anchor::Free, (1300, 200));
+    group(&mut world, &["0", "1"]);
+
+    begin_char_drag(&mut world, child.char);
+    follow_partners_on_drag(&mut world, child.char, point(1100, 500));
+    let moved = Point {
+        x: OSUWARI_SEAT.x - 200,
+        y: OSUWARI_SEAT.y,
+    };
+    assert_eq!(position_of(&world, parent.char), moved);
+    assert_eq!(
+        world.get::<OsuwariSeat>(parent.char).unwrap().ratio.x,
+        Some(AxisRatio {
+            offset: moved.x,
+            range: 1920 - W,
+        })
+    );
+
+    follow_partners_on_drag(&mut world, child.char, point(-1500, 0));
+    assert_eq!(
+        position_of(&world, parent.char),
+        Point {
+            x: 0,
+            y: OSUWARI_SEAT.y
+        }
+    );
+    finish_char_drag(&mut world, child.char, point(-1500, 0));
+    assert_eq!(
+        position_of(&world, parent.char),
+        Point {
+            x: 0,
+            y: OSUWARI_SEAT.y
+        }
+    );
+    finish(world);
+}
+
+/// 動かせる向きの無いお座りの親は、子のドラッグでも座る位置に留まる。
+#[test]
+fn osuwari_parent_without_movable_axis_stays_at_the_seat() {
+    let mut world = world_with_monitors(1);
+    let parent = osuwari_parent(&mut world, 0, (100, 100));
+    assert_eq!(position_of(&world, parent.char), OSUWARI_SEAT);
+    world
+        .get_mut::<OsuwariSeat>(parent.char)
+        .unwrap()
+        .spec
+        .xmove = false;
+    let child = spawn_char(&mut world, 1, Anchor::Free, (1300, 200));
+    group(&mut world, &["0", "1"]);
+
+    begin_char_drag(&mut world, child.char);
+    follow_partners_on_drag(&mut world, child.char, point(1100, 500));
+    assert_eq!(position_of(&world, parent.char), OSUWARI_SEAT);
+    finish(world);
+}
+
+/// 子の `\![move]` の連れ動きでも、お座りの親は動かせる向きにだけ範囲の中で動き、書けた後に比率を覚える。
+#[test]
+fn osuwari_parent_follows_child_move_cue_within_range() {
+    let mut world = world_with_monitors(1);
+    let parent = osuwari_parent(&mut world, 0, (100, 100));
+    assert_eq!(position_of(&world, parent.char), OSUWARI_SEAT);
+    spawn_char(&mut world, 1, Anchor::Free, (1300, 200));
+    group(&mut world, &["0", "1"]);
+
+    follow_sticky_move(
+        &mut world,
+        GhostSeatId::FIRST,
+        1,
+        PointPx { x: -2000, y: 300 },
+    );
+
+    assert_eq!(
+        position_of(&world, parent.char),
+        Point {
+            x: 0,
+            y: OSUWARI_SEAT.y
+        }
+    );
+    assert_eq!(
+        world.get::<OsuwariSeat>(parent.char).unwrap().ratio.x,
+        Some(AxisRatio {
+            offset: 0,
+            range: 1920 - W,
+        })
+    );
+    finish(world);
+}
+
+/// 副モニタに座る親は、子のドラッグで外側の端を越えて押されても副モニタの端で止まり、モニタを替えない。
+#[test]
+fn osuwari_parent_on_secondary_monitor_stops_at_its_outer_edge() {
+    let mut world = world_with_monitors(2);
+    let parent = osuwari_parent(&mut world, 0, (2000, 100));
+    assert_eq!(
+        position_of(&world, parent.char),
+        Point {
+            x: 1920 + OSUWARI_SEAT.x,
+            y: OSUWARI_SEAT.y
+        }
+    );
+    let child = spawn_char(&mut world, 1, Anchor::Free, (2100, 200));
+    group(&mut world, &["0", "1"]);
+
+    begin_char_drag(&mut world, child.char);
+    let ((), events) = capture(|| {
+        follow_partners_on_drag(&mut world, child.char, point(4100, 200));
+        follow_partners_on_drag(&mut world, child.char, point(4200, 200));
+    });
+
+    assert_eq!(
+        position_of(&world, parent.char),
+        Point {
+            x: 3840 - W,
+            y: OSUWARI_SEAT.y
+        }
+    );
+    assert!(
+        events_with(&events, "osuwari_monitor_replaced").is_empty(),
+        "{events:?}"
+    );
     finish(world);
 }

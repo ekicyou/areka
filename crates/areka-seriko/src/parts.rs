@@ -41,7 +41,7 @@ use std::num::NonZeroU32;
 
 use areka_emo_compose::{BindSet, FilmId, PartKey, PatternState};
 use areka_sakura::ActorKey;
-use dola::{TimePoint, TimeSpan};
+use dola::TimePoint;
 
 use crate::calls::CallOutcome;
 use crate::looper::{log_play_end, put_frame};
@@ -49,7 +49,7 @@ use crate::origin::{CellClock, CellHistory, CellView, Replaced};
 use crate::pace::Pace;
 use crate::state::Slot;
 use crate::stop_log::StopCause;
-use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
+use crate::table::{AnimationTable, LoopAnimation, LoopTrigger, SlotGates};
 use crate::timeline::{
     AlwaysView, FrameStatus, LoopRng, always_visible, current_frame_index, elapsed_since, frame_at,
     should_fire, stop_frame, visible_frame,
@@ -76,7 +76,7 @@ use part_walk::{OriginInputs, WalkScratch, rebuild, unwrite};
 mod part_drop;
 use part_drop::{
     Gate, Transient, close, drop_transient_where, drop_undressed, drop_unseen_transient, gate,
-    log_replaced,
+    kept, log_replaced,
 };
 
 /// animation 1 本の時計。
@@ -224,7 +224,7 @@ fn write_always(
     at: TimePoint,
 ) {
     // 働きのコマは前の描くコマを残す。`None` は欄に置かない。
-    let rest = always_visible(&anim.frames, &Pace::REST, laps, (0, TimeSpan::ZERO));
+    let rest = anim.always_rest(laps);
     match always_visible(&anim.frames, &pace, laps, pace.locate(anim, started_at, at)) {
         now if now == rest => {}
         None => {}
@@ -364,7 +364,7 @@ impl PartClocks {
         scope: &ActorKey,
         slot: Slot,
         surface_id: u32,
-        binds: &BindSet,
+        gates: &SlotGates<'_>,
         table: &AnimationTable,
         now: TimePoint,
         crossed: bool,
@@ -384,6 +384,7 @@ impl PartClocks {
             fired,
         } = self;
         fired.clear();
+        let binds = gates.binds;
         let mut draws = Draws { pick, wait };
         // 名前を写すのは初めて見たスコープのときだけ（毎刻みの写しを避ける・型の doc を見よ）。
         let clocks = match clocks.get_mut(scope) {
@@ -432,7 +433,7 @@ impl PartClocks {
                     who,
                     (origin, now, open),
                     talk,
-                    top.binds_on,
+                    (top, gates),
                     &mut draws,
                     history,
                     fired,
@@ -441,7 +442,7 @@ impl PartClocks {
                 };
                 shift = shift.then(outcome);
                 // 着せ替えが無効の間に呼ばれた再生は絵に出さない（次の評価が時計を捨てる）。
-                for anim in heads.into_iter().filter(|a| a.dressed(binds)) {
+                for anim in heads.into_iter().filter(|a| a.may_continue(gates)) {
                     // 始まった再生を、開始の時刻からこの刻みまでの経過の分だけ進める。1 段目が書いた
                     // 前の再生のコマは外す＝鳴り直した後は新しい再生の経過だけで決まる。
                     unwrite(pattern, part, anim.id);
@@ -461,8 +462,9 @@ impl PartClocks {
             }
             sort_by_id(anims, order);
             // 着せ替えの種類で有効でないものは抽選せず、時計を消す。
-            drop_undressed(clocks, anims, (scope, part), now, history, |a| {
-                matches!(gate(a, binds), Gate::Off)
+            let logged = |a: &LoopAnimation| a.stopped_by_script(gates, &[]);
+            drop_undressed(clocks, anims, (scope, part), (now, &logged), history, |a| {
+                !kept(a, gates)
             });
             advance_anchors(clocks, part, anims, now);
             // 構えてあった部品の 3 語は、ここで開始の時刻の順に働きのコマと揃えて判定する（呼び出しが
@@ -479,7 +481,7 @@ impl PartClocks {
                     (scope, slot, part),
                     now,
                     talk,
-                    top.binds_on,
+                    (top, gates),
                     &mut draws,
                     history,
                     fired,
@@ -496,7 +498,7 @@ impl PartClocks {
                 let anim = &anims[i];
                 let key = (part, anim.id);
                 let label = Label(part);
-                let k = match gate(anim, binds) {
+                let k = match gate(anim, gates) {
                     Gate::Lottery(k) => k,
                     Gate::Off => continue,
                     // `always`: 乱数を引かず、時計が無ければこの時刻で作る。
@@ -554,7 +556,7 @@ impl PartClocks {
             shift = shift.then(outcome);
             for &i in order.iter() {
                 let anim = &anims[i];
-                if !matches!(gate(anim, binds), Gate::Off) {
+                if kept(anim, gates) {
                     place(
                         clocks,
                         warned_negative,

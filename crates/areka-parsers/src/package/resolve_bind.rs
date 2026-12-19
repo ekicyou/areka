@@ -10,6 +10,8 @@ use std::path::Path;
 use crate::charset::{DefaultEncoding, decode};
 use crate::kv::parse_kv_with_line;
 
+use crate::shell::CollisionName;
+
 use super::model::{BindGroupDefaults, BindGroupName};
 
 /// スコープを決めるキーの頭（`char` は後ろに 2 以上の数と `.` が続く）。
@@ -22,6 +24,8 @@ const BINDGROUP_PREFIX: &str = "bindgroup";
 const BINDGROUP_DEFAULT_SUFFIX: &str = ".default";
 /// bindgroup 名前宣言キーの接尾辞（`sakura.bindgroupNNNN.name` の末尾）。
 const BINDGROUP_NAME_SUFFIX: &str = ".name";
+/// bindgroup と当たり判定の結び付けキーの接尾辞（`sakura.bindgroupNNNN.hover` の末尾）。
+const BINDGROUP_HOVER_SUFFIX: &str = ".hover";
 /// スコープの頭を除いた bindoption 宣言キーの接頭辞（`bindoptionN.group` の先頭）。
 const BINDOPTION_PREFIX: &str = "bindoption";
 /// bindoption 宣言キーの接尾辞（`sakura.bindoptionN.group` の末尾）。
@@ -117,6 +121,30 @@ pub(super) fn read_bindgroup_defaults(
                 && let Some(name) = parse_bindgroup_name(id, key, value, *line)
             {
                 defaults.entry(scope).or_default().names.push(name);
+            }
+            continue;
+        }
+        // --- .hover 経路（値は当たり判定の名前）---
+        if let Some(id) = parse_bindgroup_id(rest, BINDGROUP_PREFIX, BINDGROUP_HOVER_SUFFIX) {
+            if let Some(id) = checked_id(id, key, *line) {
+                let collision = value.trim();
+                if collision.is_empty() {
+                    tracing::warn!(
+                        key = %key,
+                        line = *line,
+                        scope,
+                        group = id,
+                        spelling = %value,
+                        reason = "当たり判定の名前が空",
+                        "bindgroup .hover の名前が空のため読まない"
+                    );
+                } else {
+                    defaults
+                        .entry(scope)
+                        .or_default()
+                        .hover
+                        .insert(id, CollisionName::new(collision.to_owned()));
+                }
             }
             continue;
         }
@@ -294,3 +322,7 @@ fn parse_bindgroup_name(id: u32, key: &str, value: &str, line: usize) -> Option<
         line,
     })
 }
+
+#[cfg(test)]
+#[path = "resolve_bind_hover_tests.rs"]
+mod hover_tests;

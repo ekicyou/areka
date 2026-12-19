@@ -740,6 +740,12 @@ fn finish_shell(
         let wp = (model.windowposition(), model.windowposition_raw().clone());
         balloon.windowpositions.insert(scope as usize, wp);
     }
+    // 重なりの基底は新しいシェルの設定から置き直す。
+    let placement_cfg = build_placement_config(&source.ghost_kv, &source.shell_kv);
+    wiring.reseed_zorder_descript_base(placement_cfg.zorder_raw.as_deref());
+    // 窓の組も descript の分だけを新しいシェルの値へ取り替える（台本の組は保つ）。お座りの当て直しが
+    // 組の子かを読むので、配置の入れ直しより先に替える。
+    replace_sticky_descript(world, seat, placement_cfg.sticky_window_raw.as_deref());
     match seat_windows(world, seat).cloned() {
         Some(windows) => {
             apply_shell_descript(world, &windows, source, &balloon, restored);
@@ -763,12 +769,7 @@ fn finish_shell(
             "reseed: 窓の正本が無いので見た目の値を入れ直さない（古い値のまま）"
         ),
     }
-    // 重なりの基底は新しいシェルの設定から置き直す。標準の位置の材料は起動の準備と同じ形
-    // （descript の値＋走っているバルーンの配置の値）で置き直す。
-    let placement_cfg = build_placement_config(&source.ghost_kv, &source.shell_kv);
-    wiring.reseed_zorder_descript_base(placement_cfg.zorder_raw.as_deref());
-    // 窓の組も descript の分だけを新しいシェルの値へ取り替える（台本の組は保つ）。
-    replace_sticky_descript(world, seat, placement_cfg.sticky_window_raw.as_deref());
+    // 標準の位置の材料は起動の準備と同じ形（descript の値＋走っているバルーンの配置の値）で置き直す。
     let basis = next_default_basis(world, seat, source.clone(), balloon);
     put_seat_state(world, seat, basis);
     if !(hooks.set_shell_dir)(world, seat, target.dir.clone()) {

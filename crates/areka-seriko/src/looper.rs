@@ -42,7 +42,7 @@ use crate::parts::{PartClocks, TopOrigin};
 use crate::pattern_intern::PatternInterner;
 use crate::resolve::SurfaceResolver;
 use crate::state::{PatternApplyOutcome, ScopeStates, Slot, StageView};
-use crate::table::{AnimationTable, LoopFrame, LoopTrigger};
+use crate::table::{AnimationTable, LoopFrame, LoopTrigger, SlotGates};
 use crate::talk::{TalkFeed, TextRouting};
 use crate::timeline::{
     FrameStatus, LoopRng, LotteryBoundary, elapsed_since, frame_at, seeded_rng, should_fire,
@@ -86,6 +86,10 @@ mod stage;
 #[path = "looper_bind.rs"]
 mod bind_clock;
 use bind_clock::note_binds;
+
+// 乗るたびの始め直し。
+#[path = "looper_hover.rs"]
+mod hover_renew;
 
 /// SERIKO ループ構成（シェル表 1 面＋scope 別バルーン表＋乱数注入シーム）。boot 時に組み立てて
 /// `LoopRuntime` へ値渡しする。
@@ -190,6 +194,8 @@ pub(crate) struct LoopRuntime {
     entered_faces: HashSet<(ActorKey, Slot)>,
     /// スコープ → 有効な着せ替えの番号と、有効になった時刻の控え。
     binds_on: HashMap<ActorKey, BindsOn>,
+    /// スコープ → 最後に始め直した乗っている名前と乗った時刻。
+    hover_seen: hover_renew::HoverSeen,
     /// 刻みごとの面の下ごしらえの積み場（毎刻み確保しないよう使い回す・刻みの外では空）。
     staged_buf: Vec<StagedFace>,
     /// 同じ中身のコマの状態の共有の表（表の差し替えで捨てる）。
@@ -257,6 +263,25 @@ fn slot_binds<'a>(states: &'a ScopeStates, scope: &ActorKey, slot: Slot) -> &'a 
     match slot {
         Slot::Shell => states.current_binds(scope),
         Slot::Balloon => EMPTY.get_or_init(BindSet::default),
+    }
+}
+
+/// 一番上の再生の門の材料。乗っている名前はシェルの面にだけ当てる。
+fn top_gates<'a>(states: &'a ScopeStates, scope: &ActorKey, slot: Slot) -> SlotGates<'a> {
+    SlotGates {
+        binds: states.current_binds(scope),
+        hover: match slot {
+            Slot::Shell => states.hover_region(scope),
+            Slot::Balloon => None,
+        },
+    }
+}
+
+/// 部品の門の材料。着せ替えはスロットの種類で決め、乗っている名前は窓（一番上）のものをそのまま当てる。
+fn part_gates<'a>(states: &'a ScopeStates, scope: &ActorKey, slot: Slot) -> SlotGates<'a> {
+    SlotGates {
+        binds: slot_binds(states, scope, slot),
+        ..top_gates(states, scope, slot)
     }
 }
 
@@ -335,6 +360,7 @@ impl LoopRuntime {
             histories: HashMap::new(),
             entered_faces: HashSet::new(),
             binds_on: HashMap::new(),
+            hover_seen: HashMap::new(),
             staged_buf: Vec::new(),
             patterns: PatternInterner::default(),
             stage: StageView::default(),
@@ -564,7 +590,8 @@ impl LoopRuntime {
             let mut early = CallOutcome::default();
             if let Some(state) = state.filter(|_| has_trigger) {
                 let all = table.animations(*sid);
-                let anims = all.iter().filter(|a| a.has_word());
+                let gates = top_gates(states, scope, *slot);
+                let anims = all.iter().filter(|a| a.has_word() && a.may_start(&gates));
                 (_, early, _) = fire_top_triggers(
                     state,
                     playback,
@@ -574,7 +601,7 @@ impl LoopRuntime {
                     anims,
                     now,
                     window.as_ref(),
-                    binds_on.get(scope),
+                    (binds_on.get(scope), states.hover_since(scope)),
                     (stopped_always, all, pick_rng, wait_rng),
                     history,
                     work,
@@ -604,7 +631,7 @@ impl LoopRuntime {
                 for anim in table.lottery_order(*sid) {
                     // (a) bind ゲート: 着せ替えが要るもの（組み合わせと BindRandom）は、その bindgroup が ON の
                     //     ときのみ判定。OFF なら should_fire を呼ばず乱数を消費しない（CRITICAL）。
-                    if !anim.dressed(states.current_binds(scope)) {
+                    if !anim.may_start(&top_gates(states, scope, *slot)) {
                         continue;
                     }
                     let key = (scope.clone(), *slot);
@@ -717,7 +744,7 @@ impl LoopRuntime {
                     playback,
                     stopped_always,
                     table,
-                    states.current_binds(scope),
+                    &top_gates(states, scope, *slot),
                     scope,
                     *slot,
                     *sid,
@@ -753,9 +780,9 @@ impl LoopRuntime {
                 playback,
                 warned_negative,
                 &key,
-                (table.animations(*sid), states.current_binds(scope)),
+                (table.animations(*sid), &top_gates(states, scope, *slot)),
                 &[],
-                now,
+                (now, &[]),
                 history,
                 &mut work.ids,
             );
@@ -776,12 +803,14 @@ impl LoopRuntime {
                 let top = TopOrigin {
                     clock: &clock,
                     binds_on: note_binds(binds_on, armed, &key, binds, now),
+                    hovered: states.hover_since(scope),
+                    hover_lent: &[],
                 };
                 shift = shift.then(parts.advance(
                     scope,
                     *slot,
                     *sid,
-                    slot_binds(states, scope, *slot),
+                    &part_gates(states, scope, *slot),
                     table,
                     now,
                     crossed,
@@ -863,6 +892,15 @@ mod film_count_tests;
 #[cfg(test)]
 #[path = "looper_history_tests.rs"]
 mod history_tests;
+#[cfg(test)]
+#[path = "looper_hover_gate_tests.rs"]
+mod hover_gate_tests;
+#[cfg(test)]
+#[path = "looper_hover_part_tests.rs"]
+mod hover_part_tests;
+#[cfg(test)]
+#[path = "looper_hover_tests.rs"]
+mod hover_tests;
 #[cfg(test)]
 #[path = "looper_import_frame_tests.rs"]
 mod import_frame_tests;

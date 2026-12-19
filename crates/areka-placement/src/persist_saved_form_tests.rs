@@ -78,3 +78,21 @@ fn descript_bottom_free_window_restores_to_saved_x_on_next_boot() {
     assert_eq!(restored.x, 100, "x は書いた位置に戻る");
     assert_eq!(restored.y, 1040 - 400, "y は descript の向きで下端へ寄る");
 }
+
+/// お座りの窓の記憶の位置は左上のまま運び、作業領域の外でも寄せずに仮の位置として返す。
+#[test]
+fn osuwari_restore_keeps_top_left_and_does_not_clamp() {
+    let pos = PointPx { x: 5000, y: -900 };
+    let size = SizePx { w: 200, h: 400 };
+    let snapshot = MonitorSnapshot {
+        work_areas: vec![RectPx {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1040,
+        }],
+    };
+    assert_eq!(char_pos_to_origin_x(Anchor::Osuwari, pos, size), pos);
+    assert_eq!(char_pos_from_origin_x(Anchor::Osuwari, pos, size), pos);
+    assert_eq!(project_restore(Anchor::Osuwari, pos, size, &snapshot), pos);
+}

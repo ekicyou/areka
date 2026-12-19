@@ -183,7 +183,10 @@ fn closing_the_window_records_the_dropped_finite_always() {
             &scope(),
             Slot::Balloon,
             3,
-            &BindSet::default(),
+            &SlotGates {
+                binds: &BindSet::default(),
+                hover: None,
+            },
             &table,
             at_ms(now),
             false,

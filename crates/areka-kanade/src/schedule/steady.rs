@@ -806,10 +806,10 @@ fn on_reply(
         },
         Phase::Steady { talk: Some(_) } => match outcome {
             // 出所別の Value 政策。置き換えるかの判断は述語
-            // `events::value_replaces_active_talk` の 1 か所に置く（`OnSecondChange` と倍率の 2 語以外は置き換える）。
-            ShioriOutcome::Value(script, _) => match origin {
+            // `events::value_replaces_active_talk` の 1 か所に置く（`OnSecondChange`・倍率の 2 語・失敗の 2 語以外は置き換える）。
+            ShioriOutcome::Value(script, level) => match origin {
                 origin if events::value_replaces_active_talk(origin) => {
-                    // 置換: `OnSecondChange`・倍率の 2 語以外の出所の Value は active talk を差し替える。
+                    // 置換: `OnSecondChange`・倍率の 2 語・失敗の 2 語以外の出所の Value は active talk を差し替える。
                     // kanade 側は新 talk_id 採番＋slot 上書き＋StartTalk のみ。旧 talk の後始末
                     // （Close-then-spawn・旧 Done の stale 破棄）は dispatcher 既存実装へ完全委譲する。
                     let (talk_id, start) =
@@ -823,6 +823,11 @@ fn on_reply(
                 // 倍率の 2 語の応答は話している最中なら台詞を差し替えない。
                 "OnShellScaling" | "OnBalloonScaling" => {
                     tracing::info!(target: "kanade", event = "scale_reply_dropped_while_talking", origin = origin, "話している最中の倍率のイベントの応答——台詞を差し替えずに捨てる");
+                    (state, Vec::new())
+                }
+                // 他のゴーストへ送れなかった知らせの返事は、今のトークを切らず終わった後に再生する。
+                "OnRaiseOtherFailure" | "OnNotifyOtherFailure" => {
+                    super::other_ghost::wait_reply(&mut state, origin, script, level);
                     (state, Vec::new())
                 }
                 // 防御破棄。述語が置き換えないとし、すぐ上の腕も捌かない出どころ（今は pump の

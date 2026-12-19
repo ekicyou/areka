@@ -10,7 +10,7 @@ use areka_runtime::talk_clock::TalkClock;
 use bevy_ecs::world::World;
 use dola::TimePoint;
 
-use super::board::{Admitted, Board, GateKey, Removed, SwitchCause};
+use super::board::{Admitted, Board, GateKey, Lane, Removed, SwitchCause};
 use super::{GhostSwap, lock};
 
 /// 実行系 1 つぶんの門（dispatcher のスレッドが持ち、落ちる時に鍵を退かせる）。
@@ -60,7 +60,19 @@ impl TalkGate for SeatGate {
                 superseded,
             } => (Admission::Hold, Some(position), superseded),
         };
-        if let Some(old) = superseded {
+        if let Some(position) = position
+            && Lane::of(start) == Lane::Answer
+        {
+            tracing::info!(
+                event = "ghost_swap_answer_queued",
+                seat = seat.map(GhostSeatId::get),
+                ghost = %ghost,
+                talk_id = start.talk_id.0,
+                position,
+                dropped = superseded.map(|old| old.0),
+                "[ghost_swap] 別のゴーストへの返事を返事の列へ入れた"
+            );
+        } else if let Some(old) = superseded {
             tracing::info!(
                 event = "ghost_swap_superseded",
                 seat = seat.map(GhostSeatId::get),

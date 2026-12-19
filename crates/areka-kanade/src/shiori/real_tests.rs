@@ -30,6 +30,7 @@ fn describe(outcome: &ShioriOutcome) -> &'static str {
         ShioriOutcome::Failed(ShioriFailure::Timeout(_)) => "Failed(Timeout)",
         ShioriOutcome::Failed(ShioriFailure::Ipc(_)) => "Failed(Ipc)",
         ShioriOutcome::Failed(ShioriFailure::Shiori(_)) => "Failed(Shiori)",
+        ShioriOutcome::Failed(ShioriFailure::Status { .. }) => "Failed(Status)",
         ShioriOutcome::Failed(ShioriFailure::Internal(_)) => "Failed(Internal)",
     }
 }
@@ -186,23 +187,33 @@ fn map_error_ipc_maps_to_ipc_with_display() {
 }
 
 #[test]
-fn map_error_shiori_maps_to_shiori_with_display() {
-    let mapped = map_error(RequestError::Shiori(ShioriError::Status {
-        status: 500,
-        error_level: Some("critical".to_string()),
-        error_description: Some("boom".to_string()),
-    }));
-    match mapped {
-        ShioriFailure::Shiori(detail) => {
-            let expected = RequestError::Shiori(ShioriError::Status {
-                status: 500,
-                error_level: Some("critical".to_string()),
-                error_description: Some("boom".to_string()),
-            })
-            .to_string();
-            assert_eq!(detail, expected);
+fn map_error_status_maps_to_status_with_number_and_display() {
+    let error = || {
+        RequestError::Shiori(ShioriError::Status {
+            status: 500,
+            error_level: Some("critical".to_string()),
+            error_description: Some("boom".to_string()),
+        })
+    };
+    match map_error(error()) {
+        ShioriFailure::Status { status, detail } => {
+            assert_eq!(status, 500);
+            assert_eq!(detail, error().to_string());
         }
-        other => panic!("expected Shiori, got {other:?}"),
+        other => panic!("expected Status, got {other:?}"),
+    }
+}
+
+#[test]
+fn map_error_other_shiori_errors_map_to_shiori_with_display() {
+    let errors: [fn() -> ShioriError; 2] =
+        [|| ShioriError::Parse, || ShioriError::Abi { status: -1 }];
+    for error in errors {
+        let expected = RequestError::Shiori(error()).to_string();
+        match map_error(RequestError::Shiori(error())) {
+            ShioriFailure::Shiori(detail) => assert_eq!(detail, expected),
+            other => panic!("expected Shiori, got {other:?}"),
+        }
     }
 }
 

@@ -550,14 +550,10 @@ fn text_after_end_and_quit_is_still_judged() {
 }
 
 #[test]
-fn ordinary_script_reports_only_the_raise_nobody_handles() {
-    assert_eq!(
+fn ordinary_script_reports_nothing() {
+    assert!(
         check(r"\0\s[0]こんにちは。\w9\1\s[10]やあ。\n[half]\![raiseother,OnX]%username\e")
-            .iter()
-            .map(|d| d.kind)
-            .collect::<Vec<_>>(),
-        // `\![raiseother]` は表に担当が無い。
-        [Kind::UnknownCommand]
+            .is_empty()
     );
 }
 

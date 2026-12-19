@@ -9,9 +9,9 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use areka_emo_compose::{BindSet, PatternState};
+use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
-use dola::{TimePoint, TimeSpan};
+use dola::TimePoint;
 
 use super::{LoopRuntime, Playback, SlotPlayback, put_frame};
 use crate::calls::{CallOutcome, CallPlays, run_calls};
@@ -19,7 +19,7 @@ use crate::origin::{CellClock, CellHistory, CellView, Replaced};
 use crate::output::DisplayCommand;
 use crate::pace::Pace;
 use crate::state::Slot;
-use crate::table::{AnimationTable, LoopAnimation, LoopTrigger};
+use crate::table::{AnimationTable, LoopAnimation, LoopTrigger, SlotGates};
 use crate::timeline::{AlwaysView, LoopRng, always_visible, visible_frame};
 
 /// 止めた `always` の印（スコープ, 面の段, animation）。印がある間は始め直さず、面を出したときに消す。
@@ -290,7 +290,7 @@ pub(super) fn put_top_always(
     };
     let frames = &anim.frames;
     // `None` は「欄を外す」（描くコマがまだ無い）。
-    let rest = always_visible(frames, &Pace::REST, laps, (0, TimeSpan::ZERO));
+    let rest = anim.always_rest(laps);
     match always_visible(frames, pace, laps, pace.locate(anim, started_at, at)) {
         now if now == rest => pattern.remove(anim.id),
         Some(AlwaysView::Frame(i)) => put_frame(pattern, None, anim.id, &frames[i]),
@@ -301,13 +301,13 @@ pub(super) fn put_top_always(
 
 /// 一番上 `surface_id` の `always` に再生が無ければ `at` で作る（抽選の乱数は引かない・範囲を持てば
 /// 待ちの乱数 `wait` を 1 回引く）。
-/// 呼び出しで止めた印のあるものと、着せ替え `binds` の条件を満たさないものは作らない。作った時計は `history` に足す。
+/// 呼び出しで止めた印のあるものと、門 `gates` が始めさせないものは作らない。作った時計は `history` に足す。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn start_top_always(
     playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
     stopped: &StoppedAlways,
     table: &AnimationTable,
-    binds: &BindSet,
+    gates: &SlotGates<'_>,
     scope: &ActorKey,
     slot: Slot,
     surface_id: u32,
@@ -317,7 +317,7 @@ pub(super) fn start_top_always(
 ) {
     for anim in table.animations(surface_id) {
         if !matches!(anim.trigger, LoopTrigger::Always { .. })
-            || !anim.dressed(binds)
+            || !anim.may_start(gates)
             || stopped.contains(&(scope.clone(), slot, anim.id))
         {
             continue;

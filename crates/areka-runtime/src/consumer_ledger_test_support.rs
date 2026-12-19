@@ -131,6 +131,14 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
         // areka-ghost の script_raise_sink.rs の受け口
         ("raise", None, vec!["OnX", "r0"]),
         ("notify", None, vec!["OnX", "r0"]),
+        // other_ghost_cue_tests.rs の受け口
+        ("raiseother", None, vec!["Other", "OnX", "r0"]),
+        ("notifyother", None, vec!["Other", "OnX", "r0"]),
+        (
+            "set",
+            Some("otherghosttalk"),
+            vec!["otherghosttalk", "after"],
+        ),
     ]
 }
 

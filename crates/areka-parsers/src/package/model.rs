@@ -23,6 +23,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use crate::shell::CollisionName;
+
 /// 解決済みゴーストマウントモデル（下流 I/O 契約の正本）。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,6 +66,8 @@ pub struct ScopeBinds {
     pub mustselect: Vec<String>,
     /// `bindoption*.group` のオプション欄に `multiple` が現れたカテゴリ名。
     pub multiple: Vec<String>,
+    /// `bindgroupN.hover,名前` の組の番号 → 結び付ける当たり判定の名前。
+    pub hover: BTreeMap<u32, CollisionName>,
 }
 
 /// bindgroup 名前宣言 1 件の忠実転記（不透明文字列・ID 非生成）。

@@ -14,6 +14,7 @@ fn removed(key: GateKey, talk_id: u64) -> Removed {
             key,
             talk_id: TalkId(talk_id),
             kind: StartKind::WhenIdle,
+            lane: super::Lane::Ordinary,
         }],
         handover: None,
     }

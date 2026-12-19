@@ -1,5 +1,6 @@
 //! 画面を変えずに読む口 4 本（MCP の `dump_surface`／`dump_balloon` が使う）——最後に表示した絵・生の
-//! surface ID の有無・単体の合成・最後に表示した絵の合成し直し。
+//! surface ID の有無・単体の合成・最後に表示した絵の合成し直し。最後に表示した絵を上限の箱に縮めて
+//! 描く口（タスクバーの縮小図が使う）も置く。
 //!
 //! 加えて、別名の表と生の surface ID の集合の写し 2 本（MCP の台本の検査 `check_script` が使う）。
 //!
@@ -20,17 +21,22 @@ use crate::gpu_atlas::GpuAtlas;
 use crate::offscreen::{OffscreenRenderer, hardware_device};
 
 impl PresentTarget {
-    /// 計画を画面の外で原寸に描く。頁の控えがまだ無ければ新しい hardware の装置で作って控える
+    /// 計画を画面の外で `size` の大きさに描く。頁の控えがまだ無ければ新しい hardware の装置で作って控える
     /// （最初の表示が画面の装置で作り直す）。描けなければ `error!` を残して理由を返す。
-    fn draw_offscreen(&self, target: TargetId, plan: &DrawPlan) -> Result<ComposedSurface, String> {
+    fn draw_offscreen(
+        &self,
+        target: TargetId,
+        plan: &DrawPlan,
+        size: (u32, u32),
+    ) -> Result<ComposedSurface, String> {
         let (compose, asset) = (self.emo_world.compose_mode(), self.emo_world.asset_space());
         let mut gpu = self.gpu.borrow_mut();
         let drawn = match gpu.as_mut() {
-            Some(gpu) => OffscreenRenderer::render_plan(gpu, plan, compose, asset),
+            Some(gpu) => OffscreenRenderer::render_plan_at(gpu, plan, compose, asset, size),
             None => hardware_device()
                 .and_then(|device| GpuAtlas::new(&device, &self.atlas))
                 .and_then(|fresh| {
-                    OffscreenRenderer::render_plan(gpu.insert(fresh), plan, compose, asset)
+                    OffscreenRenderer::render_plan_at(gpu.insert(fresh), plan, compose, asset, size)
                 }),
         };
         drawn.map_err(|e| {
@@ -55,7 +61,7 @@ impl PresentTarget {
     ) -> Result<&'a ComposedSurface, PresentError> {
         let drawn = entry
             .snapshot
-            .get_or_init(|| self.draw_offscreen(target, &entry.plan));
+            .get_or_init(|| self.draw_offscreen(target, &entry.plan, extent_of(&entry.plan)));
         drawn.as_ref().map_err(|reason| {
             ComposeError::Render {
                 surface: entry.plan.surface_id,
@@ -65,22 +71,63 @@ impl PresentTarget {
         })
     }
 
-    /// 新しい計画を組んで画面の外で描く（合成メモには入れない）。
+    /// 新しい計画を組んで画面の外で描く（合成メモには入れない）。`max` があればその箱に縮めて描く。
     fn draw_fresh(
         &self,
         target: TargetId,
         surface_id: u32,
         binds: &BindSet,
         pattern: &PatternState,
+        max: Option<(u32, u32)>,
     ) -> Result<ComposedSurface, ComposeError> {
         let plan =
             Composer::new().plan(&self.emo_world, &self.atlas, surface_id, binds, pattern)?;
-        self.draw_offscreen(target, &plan)
-            .map_err(|reason| ComposeError::Render {
-                surface: surface_id,
-                reason,
-            })
+        let render_err = |reason| ComposeError::Render {
+            surface: surface_id,
+            reason,
+        };
+        let extent = extent_of(&plan);
+        let size = match max {
+            None => extent,
+            Some(max) => fit_within(extent, max).ok_or_else(|| {
+                tracing::error!(
+                    ?target,
+                    surface_id,
+                    ?extent,
+                    ?max,
+                    "書き出し: 上限の箱か絵の辺が 0 で縮めて描けない"
+                );
+                render_err(format!("cannot fit {extent:?} within {max:?}"))
+            })?,
+        };
+        self.draw_offscreen(target, &plan, size).map_err(render_err)
     }
+}
+
+fn extent_of(plan: &DrawPlan) -> (u32, u32) {
+    (plan.extent.w, plan.extent.h)
+}
+
+/// 原寸 `extent` を上限 `max` に比を保って収める大きさ（拡大しない）。どちらかの辺が 0 なら None。
+pub(crate) fn fit_within((w, h): (u32, u32), (max_w, max_h): (u32, u32)) -> Option<(u32, u32)> {
+    if w == 0 || h == 0 || max_w == 0 || max_h == 0 {
+        return None;
+    }
+    if w <= max_w && h <= max_h {
+        return Some((w, h));
+    }
+    let (w64, h64, mw, mh) = (
+        u64::from(w),
+        u64::from(h),
+        u64::from(max_w),
+        u64::from(max_h),
+    );
+    // 商は上限の辺以下なので u32 に収まる。
+    Some(if w64 * mh >= h64 * mw {
+        (max_w, ((h64 * mw / w64) as u32).max(1))
+    } else {
+        (((w64 * mh / h64) as u32).max(1), max_h)
+    })
 }
 
 impl EmoPresenter {
@@ -149,7 +196,7 @@ impl EmoPresenter {
         let t = self.targets.get(&target)?;
         let empty = BindSet::default();
         let binds = t.last_show.as_ref().map_or(&empty, |(_, binds, _)| binds);
-        Some(t.draw_fresh(target, surface_id, binds, &PatternState::default()))
+        Some(t.draw_fresh(target, surface_id, binds, &PatternState::default(), None))
     }
 
     /// 最後に見せた絵（surface・着せ替え・アニメーションの段）を新しく描き直す。未登録・未表示は None。
@@ -162,7 +209,21 @@ impl EmoPresenter {
     ) -> Option<Result<ComposedSurface, ComposeError>> {
         let t = self.targets.get(&target)?;
         let (surface_id, binds, pattern) = t.last_show.as_ref()?;
-        Some(t.draw_fresh(target, *surface_id, binds, pattern))
+        Some(t.draw_fresh(target, *surface_id, binds, pattern, None))
+    }
+
+    /// 最後に見せた絵を、上限 `max`（幅, 高さ）に比を保って収まる大きさで描き直す（拡大しない）。
+    ///
+    /// 未登録・未表示は None。上限の辺が 0・描けなければ `ComposeError::Render`。大きさが要求ごとに
+    /// 違うので、計画は毎回組み、合成メモにも書き出しの控えにも入れない。
+    pub fn compose_last_shown_within(
+        &self,
+        target: TargetId,
+        max: (u32, u32),
+    ) -> Option<Result<ComposedSurface, ComposeError>> {
+        let t = self.targets.get(&target)?;
+        let (surface_id, binds, pattern) = t.last_show.as_ref()?;
+        Some(t.draw_fresh(target, *surface_id, binds, pattern, Some(max)))
     }
 }
 

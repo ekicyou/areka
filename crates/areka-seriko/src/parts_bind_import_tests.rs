@@ -10,6 +10,7 @@ use dola::time::testing::at_ms;
 use super::{PartAnim, PartClocks};
 use crate::state::Slot;
 use crate::table::AnimationTable;
+use crate::table::SlotGates;
 use crate::test_support::{capture_logs, overlay_frame, part_playing as playing, scope};
 
 const RED: u32 = 10;
@@ -77,7 +78,10 @@ fn tick_with(
         &scope(),
         Slot::Shell,
         top,
-        &BindSet::from_ids(binds.iter().copied()),
+        &SlotGates {
+            binds: &BindSet::from_ids(binds.iter().copied()),
+            hover: None,
+        },
         table,
         now,
         true,
@@ -122,7 +126,10 @@ fn refresh(
         &scope(),
         Slot::Shell,
         0,
-        &BindSet::from_ids(binds.iter().copied()),
+        &SlotGates {
+            binds: &BindSet::from_ids(binds.iter().copied()),
+            hover: None,
+        },
         table,
         (at, now),
         true,
