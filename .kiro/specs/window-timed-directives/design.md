@@ -49,7 +49,7 @@
 - CSS のイージングの読み手と式（`dola::CssEasing`）。
 - 遊ぶ人の倍率の値と、その変わりを畳む表示倍率の相（`display_scaling.rs`）の決まり。
 - `ScaleRatio` の型と、それを使う配置の計算（`areka-placement` の約 10 ファイル）。
-- 作者の座標（お座りの点・面の `move` のずれ・バルーンのずれ）を物理の画素に直す倍率 `ShownShellScale`。タグの倍率は含めない（Open Questions 2）。
+- 作者の座標（お座りの点・面の `move` のずれ・バルーンのずれ）を物理の画素に直す倍率 `ShownShellScale`。タグの倍率は含めない（設計の議論の決め 4）。
 - 読み手が台本を先へ進める入口・既読スキップ・パラレルの流れ。
 - 見切れ・重なりのイベント。
 
@@ -59,7 +59,7 @@
 - `areka-runtime` → `areka-sakura`（`timed` の読み手）・`dola`（`DolaRuntime`）・`areka-emo-present`（`TagScale`・表示層の口）・`areka-placement`（行き先・お座り・組の相方・窓の書き込み）・`areka-kanade` の `KanadeMsg`（`SessionHooks.kanade` 経由）。
 - `areka-emo-present` → `wintf`（`LayoutScale`・`Visual.opacity`・`HitTest`）。
 - `areka-kanade` → `areka-talk`（`TalkCommand`）。
-- `wintf` の変更は、負の `LayoutScale` の外接枠と描き方の 2 か所だけ（下の wintf の項）。
+- `wintf` の変更は、負の `LayoutScale` の外接枠と描き方、自動の昇格の道に横・縦・符号を通すことだけ（下の wintf の項）。
 - 禁止: `areka-sakura` から `areka-runtime` への依存、補間の式の手書き、`ScaleRatio` への符号や 0 の追加、毎フレームの値の比べによる知らせ。
 
 ### Revalidation Triggers
@@ -69,6 +69,7 @@
 - `TalkCommand` と `SakuraMsg` に `ReleaseWait` が足される（`TalkCommand` は `Start` と同じ通り道の FIFO）。
 - `AppliedScale` に `tag` の欄が足され、`ScaleChange` の比べがタグの倍率も見る。`scale_notice`・`ScopeScaleCells` を読む spec（`currentghost-property-others`・`balloon-dpi-switch-redraw`）は読み直す。
 - wintf の `GlobalArrangement` が負の倍率でも左 ≦ 右の外接枠を持つ。wintf の当たり判定・描画面の大きさを読む呼び手は読み直す。
+- wintf の自動の昇格の道（`RoundContext`）が、1 つの倍率でなく横・縦・符号を運ぶ。昇格の道を読む spec（`element-transform-draw`）は読み直す。
 - `follow_sticky_move` に記録の段の引数が足される。
 - `currentghost.scope(ID).scaling` の文字が横と縦で別の値・符号つきになりうる。
 
@@ -199,6 +200,7 @@ crates/areka/src/runtime_tests/
 - `crates/areka-kanade/src/msg.rs`・`schedule/events.rs`・`actor.rs` — `KanadeMsg::MoveFinished`・許可の表の `OnMoveComplete`。
 - `crates/wintf/src/ecs/layout/arrangement.rs` — 負の倍率でも外接枠を左 ≦ 右・上 ≦ 下にそろえる。
 - `crates/wintf/src/ecs/graphics/systems/render.rs` — `replay_transform` で負の倍率の軸に平行移動を足し、描画面の中で裏返して描く。
+- `crates/wintf/src/ecs/graphics/visual/systems.rs`・`visual/promotion_shape.rs`・`visual/draw/builder.rs` — 自動の昇格の道の `RoundContext.scale`（今は `scale_x()` 1 つ）を横・縦・符号の 2 つの値にし、`Matrix3x2::scale(sx, sy)` と裏返す軸の平行移動で描く。
 - `doc/ukadoc-coverage/ledger/sakura-script.toml`・`shiori.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
 
 ## System Flows
@@ -549,7 +551,7 @@ pub fn parse_alpha_directive(scope: u32, args: &[String]) -> ParsedLook<AlphaDir
 
 - `\![set,scaling,倍率]` は横も縦もその値、`横,縦` と `横,縦,オプション` は別々（3.1・3.2）。値は小数を受け、負も受ける（3.7）。
 - `\![set,alpha,数値]`: 100 を越える値は 100（4.2・記録なし）、負は `Keep`（4.3・記録なし）。
-- 読めない値は `Keep`（その値を変えない）に置き換えて `UnparsableValue` を残す（12.1）。`\![move]` の読めない座標を `fix` に置く今の決まりと同じ考え方（Open Questions 5）。
+- 読めない値は `Keep`（その値を変えない）に置き換えて `UnparsableValue` を残す（12.1）。`\![move]` の読めない座標を `fix` に置く今の決まりと同じ考え方（設計の議論の決め 6）。
 - `--wait` は `timed` が読む。知らないキーとオプションはここで記録する。
 
 ### areka-runtime: 行き先と書き込み
@@ -702,7 +704,7 @@ pub enum MoveEnd { Arrived { at: TimePoint }, Canceled { at: TimePoint } }
 | Requirements | 3.3〜3.6, 3.9, 3.10, 4.1, 4.4〜4.6, 8.7, 11.2 |
 
 - 時間なし: その値の変化を止め（6.2）、`LookState` を書き、表示層へ書く。時間つき: `ScaleX`・`ScaleY`・`Alpha` の変数を始め、相のたびに途中の値を表示層へ書く。
-- 倍率: `presenter.set_target_tag_scale(shell_target(scope), tag)`。バルーン（8.7）: `DisplayScaling::zooms(scope)` がバルーンをシェルに連動させるときだけ、`balloon_tag(tag)` をバルーンの目標に書く（Open Questions 1）。書いた後、目標の描く倍率が変わった窓を `rescale_windows(…, PlacementRoute::DisplayScaleChange, false)` に通す（3.6・11.2）。席に整合待ちの窓（`DpiSyncHold`）がある間は書かずに起床だけを立てる（今の表示倍率の相と同じ）。
+- 倍率: `presenter.set_target_tag_scale(shell_target(scope), tag)`。バルーン（8.7）: `DisplayScaling::zooms(scope)` がバルーンをシェルに連動させるときだけ、`balloon_tag(tag)` をバルーンの目標に書く（設計の議論の決め 3）。書いた後、目標の描く倍率が変わった窓を `rescale_windows(…, PlacementRoute::DisplayScaleChange, false)` に通す（3.6・11.2）。席に整合待ちの窓（`DpiSyncHold`）がある間は書かずに起床だけを立てる（今の表示倍率の相と同じ）。
 - 上限（3.10）: 表示層が上限で下げたとき、指令 1 つにつき `warn!(event="tag_scale_capped", scope, requested_x, requested_y, drawn_x, drawn_y)` を 1 行残す（同じ指令の途中のフレームでは繰り返さない）。
 - 透明度: `presenter.set_target_opacity(shell_target(scope), alpha / 100)`。バルーンには書かない（4.6）。
 - 倍率の変化を始めたとき、そのスコープのシェル（と連動するバルーン）の目標の今の `AppliedScale` を `notice_holds` に入れる。変化が終わったら `take_finished_notice_holds` で相 22 へ渡す（8.4）。
@@ -739,7 +741,7 @@ pub enum KanadeMsg { /* 既存 */, MoveFinished(MoveFinished) }
 - `MoveFinished` を受けると、`notice` があれば送る名前を決める: ID が `On` で始まればその ID（14.2・`validate_notify` と同じ検査）、ほかは `OnMoveComplete`（`ALLOWED_EVENT_IDS` に足す・`// ukadoc:` の URL つき）。
 - References: `[ID, スコープ, complete|canceled, x, y, 残りの x, 残りの y, 経過ミリ秒]`。空の欄は空の文字列。
 - 送り方: `release` があれば NOTIFY（応答の台本を再生しない・14.5）、ほかは GET でふだんのイベントと同じ扱い（話している最中の扱いも今の決まりのまま・14.6）。
-- 席へのイベントを止めている間（`events_withheld`）は送らず、`info!(event="ghost_swap_event_withheld")` を残す（`OnShellScaling` と同じ・Open Questions 8）。
+- 席へのイベントを止めている間（`events_withheld`）は送らず、`info!(event="ghost_swap_event_withheld")` を残す（`OnShellScaling` と同じ・設計の議論の決め 9）。
 - 送り終わった後（応答を受けた後、送れなかったとき、止めたときも）、`release` の札で `TalkCommand::ReleaseWait { talk_id, at: dola::now() }` を出す（今のトークと違えば話し手の側が捨てる）。SHIORI の失敗は `warn!` を残し、区切りは解く（台本を止めたままにしない）。
 
 ### areka-emo-present
@@ -801,6 +803,7 @@ impl PresenterHub {
 
 - `GlobalArrangement` の掛け算: 倍率が負の軸の外接枠を、左 ≦ 右（上 ≦ 下）になるよう入れ替える。0 の軸は幅 0 のまま（描画面を作らない今の扱い）。
 - `replay_transform`: 倍率が負の軸に `-scale × size` の平行移動を足し、描画面の中で裏返して描く。描画面の大きさは外接枠の正の幅から求める今の道のまま。
+- 自動の昇格の道（毎秒 8 回以上変わる部品を自分の描画面へ切り出して `device_px` の木で描く道）: `RoundContext` の倍率を `scale_x()` 1 つから `(sx, sy)` の 2 つ（符号つき）にし、`systems.rs`・`promotion_shape.rs`・`draw/builder.rs` の `Matrix3x2::scale(scale, scale)` を `Matrix3x2::scale(sx, sy)` と裏返す軸の平行移動に替える。昇格の資格は変えない（横縦が違っても負でも昇格する）。まばたき・口の部品も体と同じに横縦別・裏返しで描かれる（3.2・3.7・3.8）。
 - `LayoutScale` の文書に「負の値はその軸で裏返す・0 は描かない」を書く。正の値の振る舞いは変えない。
 
 ### areka-runtime: 知らせと表
@@ -882,35 +885,39 @@ impl PresenterHub {
 ### 描く（GPU）
 
 1. wintf: 負の `LayoutScale` の外接枠が左 ≦ 右、描画面ができる、裏返した絵の画素（WARP・許容差 ±1。合成の答えの画素なので steering の例外に当たる）。
-2. 表示層: 裏返した窓の入れ物の画素の α の当たりと ID の読みが、裏返す前の同じ部分に当たる（WARP で ID は完全一致）。
+2. wintf の自動の昇格の道: 昇格した部品が、横縦別の倍率と負の倍率で、昇格していない同じ部品と同じ画素に描かれる（WARP・許容差 ±1）。
+3. 表示層: 裏返した窓の入れ物の画素の α の当たりと ID の読みが、裏返す前の同じ部分に当たる（WARP で ID は完全一致）。
 
 ### 性能
 
-1. 時間つきの倍率（100% → 200%・1 秒）を実機で回し、`perf(apply_show)` の `t_total_us` と 1 フレームの所要を記録する（Performance の目安）。
+1. 実装の最初のタスクで、今の表示倍率の道（`rescale_windows`）で倍率を毎フレーム変え、`perf(apply_show)` の `t_total_us` と 1 フレームの所要を 10 分ほどで測る。目安を越えたら、下の代わりの形で作る。
+2. 着地の前に、時間つきの倍率（100% → 200%・1 秒）を実機で回し、同じ値を記録する。
 
 ## Performance & Scalability
 
 - 目安: 時間つきの倍率の変化の間、1 フレームの areka の UI スレッドの仕事が 16.6 ms（60 Hz）に収まる。移動と透明度は窓の位置と `Visual.opacity` を書くだけなので、今の瞬時の移動と同じ重さに収まる見込み。
-- 倍率の途中は毎フレーム窓の大きさと描画面の大きさが変わり、描画面の作り直しが毎フレーム起きうる。確かめは上の性能の試験で測り、目安を越えたら設計の議論に戻す（Open Questions 3）。
+- 倍率の途中は毎フレーム窓の大きさと描画面の大きさが変わり、描画面の作り直しが毎フレーム起きうる。実装の最初のタスクで測る（性能の試験 1）。
+- 代わりの形（最初の測りで目安を越えたときだけ使う）: 変化の始まりに、変化の全体（速さの形の行き過ぎも含めた最大の倍率）が入る大きさへ窓と描画面を 1 回だけ広げ、途中は `LayoutScale` だけを変え、終わりに 1 回だけ終わりの大きさへ合わせる。座る点（下の辺の中央）は途中も保つ。表の値と知らせの決まりは変えない。
 - dola の `held_values` はスコープの数 × 5 で頭打ち。`TimedWindows` の表はスコープの数で頭打ち。
 - 走っていない間は `TickWaker` を立てないので、待機の刻みは増えない。
 
-## Open Questions / Risks
+## 設計の議論で決めたこと
 
-設計の議論で決める項目。どれも仮定を置いて設計を書いてある。
+2026-12-19 の設計の議論で、全部の議題を推奨案で決めた。
 
-1. **バルーンへのタグの倍率の掛け方**（8.7）: 仮定は「連携の設定が入っているとき、バルーンには横と縦の絶対値の小さい方を一様に掛け、裏返さない」。文字の層は一様の倍率しか持たず、裏返った文字は読めないため。SSP の「バルーンも連携する」側は測れていない。
-2. **作者の座標をタグの倍率で直すか**: 仮定は「直さない」。お座りの点・面の `move` のずれ・バルーンのずれは今の `ShownShellScale`（DPI × 遊ぶ人の倍率）のまま。タグの倍率で絵が 2 倍になっても、バルーンは窓の外接枠の位置で追う。
-3. **倍率の途中で毎フレーム窓の大きさを変える重さ**: 仮定は「目安に収まる」。実機の測りで越えたら、議論で扱いを決める（途中を絵だけで拡げる形は、拡げる向きで絵が切れるので推さない）。
-4. **SSP でまだ測れていない点**（透明度 0 のクリック・バルーンへの掛かり方・`--wait` の待ち・`OnShellScaling` の回数・`\![moveasync,cancel]` が `\![move]` の動きを止めるか）: 設計は要件の決めどおり。議論の段で SSP が空いていれば測り、違えば知らせる。
-5. **読めない倍率と透明度の値の置き換え先**: 仮定は「その値を変えない（`\![move]` の `fix` と同じ）」。100% や不透明へ戻す形は採っていない。
-6. **負の透明度に `--wait` と時間を書いたとき**: 仮定は「値は変えないが、台本は書いた長さだけ待つ」（時間の読み手は値を見ない）。
-7. **`DpiSyncHold` の間の移動の書き込み**: 仮定は「書かずに時計だけ進め、外れたフレームにその時刻の値を書く」。今の瞬時の `\![move]` は保留を飛ばして書く。
-8. **交代モードで隠れている間の `OnMoveComplete`**: 仮定は「`OnShellScaling` と同じく送らない」。隠れている間に台本は再生されないので、同期の区切りは起きない。
-9. **時間つきの倍率の途中に遊ぶ人が表示倍率を変えたとき**: 仮定は「途中では送らず、終わりの 1 回の前の値を変化の始まりの値にする」。
-10. **透明度の小数の当たり**: 仮定は「描く値が 0.5% 未満なら当たりを切る」（要件は 0 と 1 以上だけを決めている）。
+1. **自動の昇格の道**: 昇格の道にも横・縦・符号を通す（wintf の項）。横縦が違う間に昇格を止める形は、裏返したシェルでまばたきのたびに親の描画面を描き直すので採らない。部品ごとの行列を入れる `element-transform-draw` も同じ道を使う。
+2. **倍率の途中の重さ**: 毎フレーム窓の大きさを変える形で作り、実装の最初のタスクで測る。目安を越えたら、Performance の代わりの形で作る。
+3. **「バルーンも連動する」設定のときのバルーン**: 横と縦の絶対値の小さい方を縦横そろえて掛け、裏返さない。文字の層は縦横そろった倍率しか持たず、裏返った文字は読めない。
+4. **作者の座標**: お座りの点・面の `move` のずれ・バルーンのずれにタグの倍率を掛けない。今の `ShownShellScale`（DPI × 遊ぶ人の倍率）のままで、バルーンは窓の外接枠の位置で追う。
+5. **SSP でまだ測れていない点**（透明度 0 のクリック・バルーンへの掛かり方・作者の座標・`--wait` の待ち・`OnShellScaling` の回数・`\![moveasync,cancel]` が `\![move]` を止めるか）: 実装の最初のタスクで、重さの測りと一緒に測る。設計と違ったら議論に戻す。SSP を起こす前に、同じウェーブのほかのセッションへ共有のメモで知らせる。
+6. **読めない倍率・透明度の値**: その値を変えず、記録を 1 行残す（`\![move]` の `fix` と同じ）。
+7. **負の透明度に時間と `--wait` を書いたとき**: 値は変えないが、台本は書いた長さだけ待つ（時間の読み手は値を見ない）。
+8. **`DpiSyncHold` の間の移動**: 窓へ書かずに時計だけ進め、外れたフレームにその時刻の値を書く。
+9. **交代モードで隠れている間の `OnMoveComplete`**: `OnShellScaling` と同じく送らない。隠れている間は台本を再生しないので、区切りは起きない。
+10. **倍率の変化の途中に遊ぶ人が表示倍率を変えたとき**: 途中では送らず、終わりの 1 回だけ送る。前の値は変化の始まりの前の値にする。
+11. **透明度が 0 と 1 の間のクリック**: 描く値が 0.5% 未満なら当たりを切り、それ以上は今の当たり判定のまま。
+## Risks
 
-リスク:
 - wintf の外接枠の変更は、wintf の当たり判定と描画面の大きさを使う全部の呼び手に及ぶ。正の倍率の振る舞いが変わらないことを、wintf の今の試験と新しい試験で固める。
 - `PositionCue` と `TalkCommand` の形の変更は、並走しうる `parallel-visual-script`・`talk-fast-forward` と同じファイルに触れる（同じウェーブに置かない）。
 - 区切り `WaitForRelease` を解く責めが漏れると台本が止まる。区切りを解く道を「終わり方の全部」で試験し、ゴーストの終わりではトークごと落ちることを確かめる。
