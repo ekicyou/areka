@@ -2,7 +2,10 @@
 
 use areka_kanade::HoverEdge;
 
-use super::{AnimPlan, AnimSighting, HoverSend, HoverSighting, HoverState, plan_anim, plan_hover};
+use super::{
+    AnimPlan, AnimSighting, HoverSend, HoverSighting, HoverState, RestClock, RestPhase, RestPlan,
+    RestSighting, plan_anim, plan_hover, plan_rest,
+};
 
 fn over(region: Option<&str>, surface: (i64, i64)) -> HoverSighting {
     HoverSighting::Over {
@@ -190,4 +193,155 @@ fn anim_fields_do_not_change_shiori_edges() {
     assert_eq!(next.screen, (500, 600));
     let (_, sends) = plan_hover(Some(&prev), over(Some("Hand"), (10, 20)));
     assert_eq!(sends.len(), 2);
+}
+
+fn tick(now_ms: u64) -> RestSighting {
+    RestSighting {
+        now_ms,
+        moved: false,
+        held: false,
+        closed: false,
+    }
+}
+
+fn moved(now_ms: u64) -> RestSighting {
+    RestSighting {
+        moved: true,
+        ..tick(now_ms)
+    }
+}
+
+fn counting(due_ms: u64) -> RestClock {
+    RestClock {
+        spent: false,
+        phase: RestPhase::Counting { due_ms },
+        hover_ms: Some(400),
+    }
+}
+
+fn no_read() -> u64 {
+    panic!("止まりの時間を読み直した")
+}
+
+#[test]
+fn rest_outside_region_stops_counting() {
+    let (next, plan) = plan_rest(counting(500), false, moved(100), no_read);
+    assert_eq!(next.phase, RestPhase::Settled);
+    assert_eq!(plan, RestPlan::Idle);
+}
+
+#[test]
+fn rest_spent_does_not_count_even_when_moved() {
+    let prev = RestClock {
+        spent: true,
+        ..RestClock::default()
+    };
+    let (next, plan) = plan_rest(prev, true, moved(100), no_read);
+    assert_eq!(next, prev);
+    assert_eq!(plan, RestPlan::Idle);
+}
+
+#[test]
+fn rest_held_button_spends_the_stay() {
+    let seen = RestSighting {
+        held: true,
+        ..moved(100)
+    };
+    let (next, plan) = plan_rest(counting(500), true, seen, no_read);
+    assert!(next.spent);
+    assert_eq!(next.phase, RestPhase::Settled);
+    assert_eq!(plan, RestPlan::Idle);
+}
+
+#[test]
+fn rest_closed_gate_pauses_and_forgets_the_deadline() {
+    let seen = RestSighting {
+        closed: true,
+        ..moved(600)
+    };
+    let (next, plan) = plan_rest(counting(500), true, seen, no_read);
+    assert_eq!(next.phase, RestPhase::Paused);
+    assert!(!next.spent);
+    assert_eq!(plan, RestPlan::Idle);
+}
+
+#[test]
+fn rest_move_restarts_from_now_plus_hover_time() {
+    let (next, plan) = plan_rest(counting(500), true, moved(333), no_read);
+    assert_eq!(next.phase, RestPhase::Counting { due_ms: 733 });
+    assert_eq!(plan, RestPlan::Wait { due_ms: 733 });
+}
+
+#[test]
+fn rest_reopened_gate_restarts_from_that_tick() {
+    let prev = RestClock {
+        phase: RestPhase::Paused,
+        ..counting(0)
+    };
+    let (next, plan) = plan_rest(prev, true, tick(1_000), no_read);
+    assert_eq!(next.phase, RestPhase::Counting { due_ms: 1_400 });
+    assert_eq!(plan, RestPlan::Wait { due_ms: 1_400 });
+}
+
+#[test]
+fn rest_deadline_reached_is_due_and_settles() {
+    let (next, plan) = plan_rest(counting(500), true, tick(500), no_read);
+    assert_eq!(plan, RestPlan::Due);
+    assert_eq!(next.phase, RestPhase::Settled);
+    assert!(!next.spent);
+}
+
+#[test]
+fn rest_one_ms_before_deadline_waits() {
+    let (next, plan) = plan_rest(counting(500), true, tick(499), no_read);
+    assert_eq!(plan, RestPlan::Wait { due_ms: 500 });
+    assert_eq!(next, counting(500));
+}
+
+#[test]
+fn rest_settled_without_move_stays_idle() {
+    let (next, plan) = plan_rest(RestClock::default(), true, tick(100), no_read);
+    assert_eq!(next, RestClock::default());
+    assert_eq!(plan, RestPlan::Idle);
+}
+
+#[test]
+fn rest_press_then_gate_close_and_open_does_not_restart() {
+    let held = RestSighting {
+        held: true,
+        ..tick(100)
+    };
+    let (c, _) = plan_rest(counting(500), true, held, no_read);
+    let closed = RestSighting {
+        closed: true,
+        ..tick(200)
+    };
+    let (c, p1) = plan_rest(c, true, closed, no_read);
+    let (c, p2) = plan_rest(c, true, tick(300), no_read);
+    let (c, p3) = plan_rest(c, true, moved(400), no_read);
+    assert_eq!(
+        (p1, p2, p3),
+        (RestPlan::Idle, RestPlan::Idle, RestPlan::Idle)
+    );
+    assert!(c.spent);
+    assert_eq!(c.phase, RestPhase::Settled);
+}
+
+#[test]
+fn rest_hover_time_is_read_once_per_stay_and_not_rounded() {
+    let mut reads = 0;
+    let mut read = || {
+        reads += 1;
+        137
+    };
+    let (c, p) = plan_rest(RestClock::default(), true, moved(16), &mut read);
+    assert_eq!(p, RestPlan::Wait { due_ms: 153 });
+    assert_eq!(c.hover_ms, Some(137));
+    let (c, p) = plan_rest(c, true, moved(40), &mut read);
+    assert_eq!(p, RestPlan::Wait { due_ms: 177 });
+    let (c, p) = plan_rest(c, true, tick(177), &mut read);
+    assert_eq!(p, RestPlan::Due);
+    let (_, p) = plan_rest(c, true, moved(200), &mut read);
+    assert_eq!(p, RestPlan::Wait { due_ms: 337 });
+    assert_eq!(reads, 1);
 }
