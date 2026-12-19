@@ -78,7 +78,7 @@ pub enum CommandConsumer {
     ZOrderSink,
     /// 開く系の受け口（説明書を含む）の担当消費者
     /// （`areka_session::readme::readme_cue::ReadmeCueSink`）。`open` は名前だけでは決まらず、
-    /// 第 1 引数が `readme`・`file`・`browser`・`explorer`・`editor`・`mailer` の出現だけを担当する
+    /// 第 1 引数が `readme`・`file`・`browser`・`explorer`・`editor`・`mailer`・`configurationdialog` の出現だけを担当する
     /// （作り付けの窓の `help` などは将来の担当の余地）。運搬名 `\j` は選別子なしで
     /// 担当する。
     ///
@@ -356,6 +356,7 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         ("open", Some("explorer"), ReadmeSink),
         ("open", Some("editor"), ReadmeSink),
         ("open", Some("mailer"), ReadmeSink),
+        ("open", Some("configurationdialog"), ReadmeSink),
         (areka_parsers::sakura::JUMP_TAG_CARRIER, None, ReadmeSink),
         ("enter", Some("nouserbreakmode"), UserBreakSink),
         ("leave", Some("nouserbreakmode"), UserBreakSink),

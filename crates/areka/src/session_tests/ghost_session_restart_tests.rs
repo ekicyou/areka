@@ -556,6 +556,7 @@ fn boots_twice_in_one_process_without_double_registration() {
                 Frame::RootAdd,
                 Frame::RootFront,
                 Frame::RootRemove,
+                Frame::Settings,
                 Frame::Info,
                 Frame::Close,
                 Frame::CloseAll
@@ -575,6 +576,7 @@ fn boots_twice_in_one_process_without_double_registration() {
                 Frame::RootAdd,
                 Frame::RootFront,
                 Frame::RootRemove,
+                Frame::Settings,
                 Frame::Info,
                 Frame::Close,
                 Frame::CloseAll

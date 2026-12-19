@@ -14,11 +14,11 @@ use tracing::Level;
 fn starting_and_usable_open_the_window() {
     assert_eq!(
         decide(Some(&FoundationState::Starting)),
-        VersionInfoStep::Show
+        ReactorWindowStep::Show
     );
     assert_eq!(
         decide(Some(&FoundationState::Usable)),
-        VersionInfoStep::Show
+        ReactorWindowStep::Show
     );
 }
 
@@ -31,7 +31,7 @@ fn missing_or_old_runtime_opens_the_runtime_guide() {
         },
     ] {
         let state = FoundationState::Unavailable(reason.clone());
-        assert_eq!(decide(Some(&state)), VersionInfoStep::Guide(reason));
+        assert_eq!(decide(Some(&state)), ReactorWindowStep::Guide(reason));
     }
 }
 
@@ -44,7 +44,7 @@ fn start_failure_and_ended_run_only_record() {
         let state = FoundationState::Unavailable(reason.clone());
         assert_eq!(
             decide(Some(&state)),
-            VersionInfoStep::Skip(SkipReason::Unavailable(reason))
+            ReactorWindowStep::Skip(SkipReason::Unavailable(reason))
         );
     }
 }
@@ -53,11 +53,11 @@ fn start_failure_and_ended_run_only_record() {
 fn stopped_and_missing_desk_only_record() {
     assert_eq!(
         decide(Some(&FoundationState::Stopped)),
-        VersionInfoStep::Skip(SkipReason::Stopped)
+        ReactorWindowStep::Skip(SkipReason::Stopped)
     );
     assert_eq!(
         decide(None),
-        VersionInfoStep::Skip(SkipReason::NoReactorDesk)
+        ReactorWindowStep::Skip(SkipReason::NoReactorDesk)
     );
 }
 

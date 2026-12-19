@@ -512,9 +512,20 @@ fn run_job(job: Job) {
             // Before the release that follows a menu action: the activation needs this thread in front.
             // A refused description shows nothing, so the held foreground stays for that release.
             if window::showable(&window) {
-                menu::yield_foreground_to_text_window();
+                menu::yield_foreground_to_window();
             }
             app::show_text_window(id, window);
+            return;
+        }
+        Job::ShowSettingsWindow(window, page) => {
+            if window::has_pages(&window) {
+                menu::yield_foreground_to_window();
+            }
+            app::show_settings_window(window, page);
+            return;
+        }
+        Job::RefreshSettingsWindow(window) => {
+            app::refresh_settings_window(window);
             return;
         }
         Job::Open { .. } | Job::Close { .. } | Job::Stop => {

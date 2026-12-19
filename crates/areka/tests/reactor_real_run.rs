@@ -61,6 +61,11 @@ const TEXT_OPENED: &str = "event=\"reactor_text_window_opened\"";
 const TEXT_RAISED: &str = "event=\"reactor_text_window_raised\"";
 const TEXT_CLOSED: &str = "event=\"reactor_text_window_closed\"";
 const APP_EXIT: &str = "event=\"app_exit\"";
+const SETTINGS_OPENED: &str = "event=\"reactor_settings_window_opened\"";
+const SETTINGS_RAISED: &str = "event=\"reactor_settings_window_raised\"";
+const SETTINGS_CLOSED: &str = "event=\"reactor_settings_window_closed\"";
+/// 設定の窓の題（本体の `settings::model` の題）。
+const SETTINGS_TITLE: &str = "設定";
 /// バージョン情報の窓の題（本体の `version_info::TITLE`）。
 const INFO_TITLE: &str = "areka のバージョン情報";
 /// 説明書の窓の題の末尾（本体の `readme_window::title`）。
@@ -495,6 +500,95 @@ fn present_info_closes_with_areka_while_the_window_is_open() {
     evidence("info-exit", &[opened]);
     evidence("info-exit", &closed);
     eprintln!("[info-exit] ended={ended:?}");
+}
+
+fn settings_windows(pid: u32) -> Vec<HWND> {
+    windows_of(pid)
+        .into_iter()
+        .filter(|w| w.title == SETTINGS_TITLE)
+        .map(|w| w.h)
+        .collect()
+}
+
+#[test]
+fn present_settings_opens_raises_and_closes_only_the_window_on_close_request() {
+    if gate_closed() {
+        return;
+    }
+    let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut run = spawn("settings", (0, 0), true);
+    assert_started_present(&run);
+
+    let opened = wait_line(&run, SETTINGS_OPENED, 0);
+    assert!(
+        field_u64(&opened, "open_ms").is_some(),
+        "開くまでの時間の欄が無い: {opened}"
+    );
+    let raised = wait_line(&run, SETTINGS_RAISED, 0);
+    let pid = run.pid();
+    let settings = settings_windows(pid);
+    assert_eq!(
+        settings.len(),
+        1,
+        "前へ出した後も題「{SETTINGS_TITLE}」の窓が 1 つのはず。\n{}",
+        run.output()
+    );
+    let hosts = host_windows(pid);
+    // SAFETY: settings[0] は列挙で得た子の窓のハンドルで、送るだけで中身は読まない。
+    let posted = unsafe { PostMessageW(settings[0], WM_CLOSE as u32, 0, 0) }.as_bool();
+    assert!(posted, "設定の窓へ WM_CLOSE を送れません");
+
+    let closed = wait_line(&run, SETTINGS_CLOSED, 0);
+    sleep(Duration::from_millis(500));
+    let all = run.output();
+    assert!(
+        settings_windows(pid).is_empty(),
+        "閉鎖要求の後に題「{SETTINGS_TITLE}」の窓が残った。\n{all}"
+    );
+    assert_eq!(hosts.len(), 1, "土台の窓が 1 つのはず。\n{all}");
+    assert_eq!(
+        host_windows(pid),
+        hosts,
+        "窓の閉鎖要求で土台の窓が消えた。\n{all}"
+    );
+    assert!(
+        !all.contains(APP_EXIT) && !all.contains(STOP),
+        "窓の閉鎖要求で areka か土台が終わった。\n{all}"
+    );
+
+    let ended = run.close();
+    assert_ended_present(&run, ended, "settings", EndedBy::UserClose);
+    evidence("settings", &[opened, raised, closed]);
+}
+
+#[test]
+fn present_settings_closes_with_areka_while_the_window_is_open() {
+    if gate_closed() {
+        return;
+    }
+    let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut run = spawn("settings", (0, 0), true);
+    assert_started_present(&run);
+
+    let opened = wait_line(&run, SETTINGS_OPENED, 0);
+    let pid = run.pid();
+    assert_eq!(
+        settings_windows(pid).len(),
+        1,
+        "題「{SETTINGS_TITLE}」の窓が 1 つのはず。\n{}",
+        run.output()
+    );
+
+    let ended = run.close();
+    let ended = assert_ended_present(&run, ended, "settings-exit", EndedBy::UserClose);
+    let closed = lines_with(&run, SETTINGS_CLOSED);
+    assert!(
+        !closed.is_empty(),
+        "areka を終えたときに設定の窓の閉じた記録が無い"
+    );
+    evidence("settings-exit", &[opened]);
+    evidence("settings-exit", &closed);
+    eprintln!("[settings-exit] ended={ended:?}");
 }
 
 /// 筋書き `readme` で起こす。`big` なら起こす前に写しのゴーストへ約 1MB の `readme.txt` を置く。

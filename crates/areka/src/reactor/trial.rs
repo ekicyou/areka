@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use areka_placement::seat::GhostSeatIndex;
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
 use areka_reactor::{
     Foundation, FoundationState, ItemId, MenuDescription, MenuEntry, MenuItemDescription,
     MenuLabel, Outcome, PartDescription, PendingOutcome, PopupBounds, ScreenPoint,
@@ -114,7 +114,8 @@ impl TrialScript {
                 | TrialScenario::Pick
                 | TrialScenario::Probe
                 | TrialScenario::Info
-                | TrialScenario::Readme => {
+                | TrialScenario::Readme
+                | TrialScenario::Settings => {
                     let close_at = now + self.close_after();
                     self.phase = Phase::Open { close_at };
                     Step {
@@ -144,7 +145,8 @@ impl TrialScript {
             | TrialScenario::Pick
             | TrialScenario::Probe
             | TrialScenario::Info
-            | TrialScenario::Readme => 1,
+            | TrialScenario::Readme
+            | TrialScenario::Settings => 1,
         }
     }
 
@@ -154,23 +156,35 @@ impl TrialScript {
             TrialScenario::Cycle
             | TrialScenario::Block
             | TrialScenario::Info
-            | TrialScenario::Readme => CYCLE_CLOSE_AFTER,
+            | TrialScenario::Readme
+            | TrialScenario::Settings => CYCLE_CLOSE_AFTER,
         }
     }
 }
 
-/// 筋書き `info`・`readme` が呼ぶ動作の本体。
+/// 筋書き `info`・`readme`・`settings` が呼ぶ動作の本体。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Show {
     VersionInfo,
     /// 最初の席の説明書。
     Readme,
+    /// 最初の席の設定の窓（メニューから開くのと同じ道）。
+    Settings,
 }
 
-/// 筋書き `info`・`readme` の進め方（メニューの状態機械とは別）。
+/// 筋書き `info`・`readme`・`settings` のどれか。
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum InfoKind {
+    #[default]
+    Info,
+    Readme,
+    Settings,
+}
+
+/// 筋書き `info`・`readme`・`settings` の進め方（メニューの状態機械とは別）。
 #[derive(Debug, Default)]
 struct InfoScript {
-    readme: bool,
+    kind: InfoKind,
     shown: u8,
     second_at: Option<Instant>,
 }
@@ -184,12 +198,21 @@ impl InfoScript {
         ) {
             if self.shown < 2 {
                 self.shown = 2;
-                info!(
-                    event = "reactor_trial_outcome",
-                    outcome = "info_skipped",
-                    state = ?state,
-                    "[reactor::trial] foundation not usable, version info not shown"
-                );
+                if self.kind == InfoKind::Settings {
+                    info!(
+                        event = "reactor_trial_outcome",
+                        outcome = "settings_skipped",
+                        state = ?state,
+                        "[reactor::trial] foundation not usable, settings window not shown"
+                    );
+                } else {
+                    info!(
+                        event = "reactor_trial_outcome",
+                        outcome = "info_skipped",
+                        state = ?state,
+                        "[reactor::trial] foundation not usable, version info not shown"
+                    );
+                }
             }
             return &[];
         }
@@ -197,18 +220,18 @@ impl InfoScript {
             (0, _) if *state == FoundationState::Usable => {
                 self.shown = 1;
                 self.second_at = Some(now + INFO_SECOND_AFTER);
-                if self.readme {
-                    &[Show::VersionInfo, Show::Readme]
-                } else {
-                    &[Show::VersionInfo]
+                match self.kind {
+                    InfoKind::Info => &[Show::VersionInfo],
+                    InfoKind::Readme => &[Show::VersionInfo, Show::Readme],
+                    InfoKind::Settings => &[Show::Settings],
                 }
             }
             (1, Some(at)) if now >= at => {
                 self.shown = 2;
-                if self.readme {
-                    &[Show::Readme]
-                } else {
-                    &[Show::VersionInfo]
+                match self.kind {
+                    InfoKind::Info => &[Show::VersionInfo],
+                    InfoKind::Readme => &[Show::Readme],
+                    InfoKind::Settings => &[Show::Settings],
                 }
             }
             _ => &[],
@@ -243,6 +266,7 @@ fn run_info(world: &mut World) {
         match show {
             Show::VersionInfo => crate::menu::info_frame::show_version_info(world),
             Show::Readme => show_first_seat_readme(world),
+            Show::Settings => show_first_seat_settings(world),
         }
     }
     if let Some(at) = run.0.wake_at() {
@@ -253,11 +277,25 @@ fn run_info(world: &mut World) {
     }
 }
 
-fn show_first_seat_readme(world: &mut World) {
-    let seat = world
+fn first_seat(world: &World) -> Option<GhostSeatId> {
+    world
         .get_resource::<GhostSeatIndex>()
-        .and_then(|index| index.in_boot_order().next());
-    match seat {
+        .and_then(|index| index.in_boot_order().next())
+}
+
+fn show_first_seat_settings(world: &mut World) {
+    match first_seat(world) {
+        Some(seat) => crate::settings::open_from_menu(world, seat),
+        None => warn!(
+            event = "reactor_trial_outcome",
+            outcome = "settings_skipped",
+            "[reactor::trial] no ghost seat, settings window not shown"
+        ),
+    }
+}
+
+fn show_first_seat_readme(world: &mut World) {
+    match first_seat(world) {
         Some(seat) => crate::menu::readme_window::show_readme(world, seat, README_TAG),
         None => warn!(
             event = "reactor_trial_outcome",
@@ -279,9 +317,18 @@ pub(crate) fn install(world: &mut World, trial: Option<TrialSpec>) {
     let Some(spec) = trial else {
         return;
     };
-    if matches!(spec.scenario, TrialScenario::Info | TrialScenario::Readme) {
+    let info = match spec.scenario {
+        TrialScenario::Info => Some(InfoKind::Info),
+        TrialScenario::Readme => Some(InfoKind::Readme),
+        TrialScenario::Settings => Some(InfoKind::Settings),
+        TrialScenario::Cycle
+        | TrialScenario::Block
+        | TrialScenario::Pick
+        | TrialScenario::Probe => None,
+    };
+    if let Some(kind) = info {
         world.insert_non_send(InfoRun(InfoScript {
-            readme: spec.scenario == TrialScenario::Readme,
+            kind,
             ..InfoScript::default()
         }));
         world

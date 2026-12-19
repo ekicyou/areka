@@ -40,6 +40,56 @@ fn bare_open_readme_sends_exactly_one_request() {
     );
 }
 
+// ---------------------------------------------------------------- 設定の窓
+
+fn sent_settings_ids(rx: &Receiver<ReadmeRequest>) -> Vec<Option<String>> {
+    rx.try_iter()
+        .map(|req| match req {
+            ReadmeRequest::Settings { id } => id,
+            _ => panic!("設定の窓の頼みでないものが送られた"),
+        })
+        .collect()
+}
+
+/// ID なし・`ghost2` つきの指示は、それぞれ設定の窓の頼みを 1 件送り、警告しない。
+#[test]
+fn configurationdialog_sends_a_settings_request_with_the_optional_id() {
+    let cases: &[(&[&str], Option<&str>)] = &[
+        (&["configurationdialog"], None),
+        (&["configurationdialog", "ghost2"], Some("ghost2")),
+        (
+            &["configurationdialog", "ghost2", "extra", "more"],
+            Some("ghost2"),
+        ),
+    ];
+    for (tokens, id) in cases {
+        let (mut sink, rx) = sink();
+        let ((), logs) = capture_lines(LineFormat::LevelTargetFields, || {
+            sink.emit(carrier_cue("open", tokens))
+        });
+        assert_eq!(
+            sent_settings_ids(&rx),
+            vec![id.map(str::to_owned)],
+            "{tokens:?}"
+        );
+        assert_eq!(count_level(&logs, "WARN"), 0, "受理は警告しない: {logs:?}");
+    }
+}
+
+/// 設定の窓の選別子に似た別の選別子は読み飛ばす。
+#[test]
+fn similar_selectors_are_not_settings_requests() {
+    for selector in [
+        "configurationdialogs",
+        "configuration",
+        "Configurationdialog",
+    ] {
+        let (mut sink, rx) = sink();
+        sink.emit(carrier_cue("open", &[selector, "ghost2"]));
+        assert_eq!(rx.try_iter().count(), 0, "{selector}");
+    }
+}
+
 // ---------------------------------------------------------------- 担当外
 
 /// 他のコマンド名（`\![move,…]`）は何も送らない（自己選別・担当外）。
@@ -98,7 +148,7 @@ fn sent_runners(rx: &Receiver<ReadmeRequest>) -> Vec<TalkRunner> {
     rx.try_iter()
         .map(|req| match req {
             ReadmeRequest::Open { runner, .. } => runner,
-            ReadmeRequest::Readme => panic!("開く系の cue が説明書の要求として送られた"),
+            _ => panic!("開く系の cue が開く系の要求以外として送られた"),
         })
         .collect()
 }
@@ -137,7 +187,7 @@ fn sent_destinations(rx: &Receiver<ReadmeRequest>) -> Vec<Destination> {
     rx.try_iter()
         .map(|req| match req {
             ReadmeRequest::Open { dest, .. } => dest,
-            ReadmeRequest::Readme => panic!("開く系の cue が説明書の要求として送られた"),
+            _ => panic!("開く系の cue が開く系の要求以外として送られた"),
         })
         .collect()
 }
@@ -230,7 +280,7 @@ fn sink_agrees_with_link_destinations() {
         .try_iter()
         .filter_map(|req| match req {
             ReadmeRequest::Open { dest, .. } => Some(dest),
-            ReadmeRequest::Readme => None,
+            _ => None,
         })
         .collect();
     let extracted = link_destinations(script);

@@ -1,6 +1,6 @@
 //! 計画の組み立て（[`build`]）の決定論テスト。
 //!
-//! 確かめること: 15 枠の並び・未登記の枠が出ないこと・区切り線の位置・サブメニューの子の順と
+//! 確かめること: 16 枠の並び・未登記の枠が出ないこと・区切り線の位置・サブメニューの子の順と
 //! チェック位置・無効の写し・識別子の一意性と逆引き・アクセラレータ記法 `&` の 2 系統。
 //!
 //! 期待値はすべて書き下した値で、[`Frame::ORDER`] や [`build`] 自身から導かない
@@ -75,12 +75,12 @@ fn run(plan: &MenuPlan, id: u32) -> (Frame, Vec<&'static str>) {
     (frame, trace)
 }
 
-/// 15 枠すべてが登記されているとき、並びは ①・①'・①''・②〜⑬で、群 {①①'①''②③④⑤}{⑥⑦⑧⑨⑩}{⑪}{⑫⑬} の間に
+/// 16 枠すべてが登記されているとき、並びは ①・①'・①''・②〜⑩・⑩'・⑪〜⑬で、群 {①①'①''②③④⑤}{⑥⑦⑧⑨⑩}{⑩'⑪}{⑫⑬} の間に
 /// 区切り線が 1 本ずつ入る（「他のゴーストを呼ぶ」「交代モード」は「ゴースト」と同じ群・置き場の 3 枠はインストールと同じ群・「シェル位置初期化」は
 /// バルーンと同じ群・「バルーン位置初期化」は「シェル位置初期化」と
 /// 同じ群・「すべて終了」は「終了」と同じ群）。先頭と末尾には入らない。
 #[test]
-fn all_fifteen_frames_follow_the_declared_order_with_three_separators() {
+fn all_sixteen_frames_follow_the_declared_order_with_three_separators() {
     let snapshot = vec![
         (Frame::Ghost, leaf("ゴースト", "ghost")),
         (Frame::CallGhost, leaf("他のゴーストを呼ぶ", "call_ghost")),
@@ -97,6 +97,7 @@ fn all_fifteen_frames_follow_the_declared_order_with_three_separators() {
         (Frame::RootAdd, leaf("置き場を追加…", "root_add")),
         (Frame::RootFront, leaf("置き場を先頭へ", "root_front")),
         (Frame::RootRemove, leaf("置き場を外す", "root_remove")),
+        (Frame::Settings, leaf("設定…", "settings")),
         (Frame::Info, leaf("説明書", "readme")),
         (Frame::Close, leaf("終了", "close")),
         (Frame::CloseAll, leaf("すべて終了", "close_all")),
@@ -121,13 +122,14 @@ fn all_fifteen_frames_follow_the_declared_order_with_three_separators() {
             plain(11, "置き場を先頭へ"),
             plain(12, "置き場を外す"),
             PlanEntry::Separator,
-            plain(13, "説明書"),
+            plain(13, "設定…"),
+            plain(14, "説明書"),
             PlanEntry::Separator,
-            plain(14, "終了"),
-            plain(15, "すべて終了"),
+            plain(15, "終了"),
+            plain(16, "すべて終了"),
         ]
     );
-    assert_eq!(plan.item_count(), 15);
+    assert_eq!(plan.item_count(), 16);
 }
 
 /// 説明書・終了の 2 枠だけのとき: 説明書・区切り・終了。

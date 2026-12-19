@@ -94,7 +94,7 @@ pub(crate) fn build(snapshot: Vec<(Frame, MenuItem)>, captions: &CaptionMap) -> 
     plan
 }
 
-/// 区切り線のための群。{①②③④⑤}{⑥⑦⑧⑨⑩}{⑪}{⑫⑬} の隣り合う非空の群の間に 1 本入れる。
+/// 区切り線のための群。{①②③④⑤}{⑥⑦⑧⑨⑩}{⑩'⑪}{⑫⑬} の隣り合う非空の群の間に 1 本入れる。
 /// 空の群は間にあっても区切りを増やさない。
 fn group_of(frame: Frame) -> u8 {
     match frame {
@@ -106,7 +106,7 @@ fn group_of(frame: Frame) -> u8 {
         | Frame::ResetPosition
         | Frame::ResetBalloonPosition => 0,
         Frame::Update | Frame::Install | Frame::RootAdd | Frame::RootFront | Frame::RootRemove => 1,
-        Frame::Info => 2,
+        Frame::Settings | Frame::Info => 2,
         Frame::Close | Frame::CloseAll => 3,
     }
 }
