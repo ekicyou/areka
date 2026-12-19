@@ -16,7 +16,7 @@
 
 - 4 つの指令を時間なし・`--time`・`--wait`・`--easing`（と正典の `--ease`）で正典どおりに働かせる。
 - 途中の値を、変化の始まりの時刻（合図の発火時刻）からの経過だけで決め、描く時刻の値で描く（1 フレーム遅らせない）。
-- 倍率と透明度をゴーストが終わるまで保ち、`currentghost.scope(ID).scaling` と `OnShellScaling` に出す。
+- 倍率と透明度をゴーストが終わるまで保ち、`currentghost.scope(ID).scaling` に出す。タグの変化では `OnShellScaling`・`OnBalloonScaling` を送らない。
 - `--event=`・`--async=` と `OnMoveComplete` を正典どおりに送る。
 - 時刻を差し込む決定論の試験で、途中の値・続きの時刻・重ねたときの値・終わりの値・中断の値・知らせの中身を固定する。
 
@@ -38,7 +38,7 @@
 - 席ごとの値の時間変化の状態 `TimedWindows`（dola の runtime・移動中の窓・スコープごとのタグの倍率と透明度）。ゴーストが動いている間、タグの倍率と透明度の値はここが持つ。
 - 新しい相「時間つきの窓の相」と、その相が窓の位置・表示層のタグの倍率・不透明度へ書く順。
 - 表示層のタグの倍率 `TagScale`（横・縦・符号）を、描く・当たり判定・窓の大きさ・`scaling` の文字の 4 か所で掛けること。
-- 時間つきの倍率の間の `OnShellScaling`／`OnBalloonScaling` を終わりに 1 回へまとめること。
+- タグの倍率の変化（時間なし・時間つき・`--wait` つき）で `OnShellScaling`／`OnBalloonScaling` を送らないこと。
 - `OnMoveComplete`（と `On` で始まる ID の名前の知らせ）の中身と送り方。
 - 受け手の表（`CANONICAL_ROWS`）の 3 行と、時間の読み手が読むオプションの表 `TIMED_OPTIONS`。
 - 網羅台帳の 7 行（`\![move]`・`\![moveasync]`・`\![moveasync,cancel]`・`\![set,scaling]` の 3 つの形・`\![set,alpha]`・`OnMoveComplete`）と `doc/COMPAT_ARCHITECTURE.md` §8 の行。
@@ -187,7 +187,7 @@ crates/areka/src/runtime_tests/
 - `crates/areka-runtime/src/frame/wiring.rs` — `RuntimeWiring` に `timed: RefCell<TimedWindows>` を足す。
 - `crates/areka-runtime/src/frame/drain_resnap.rs` — 当てる準備のできた新しい腕を `TimedWindows` へ渡す（数行）。瞬時の `Move` の前に、書く軸の移動を止める。
 - `crates/areka-runtime/src/frame/move_hold.rs` — 新しい腕の触るスコープ。区切りを解く責めを持つ合図は「トークの終わり」の代わりに「合図の終わりの時刻」で放す。
-- `crates/areka-runtime/src/frame/scale_notice.rs` — 時間つきの倍率の間の知らせを止め、終わりに 1 回送る。Reference0〜3 を横と縦で別に書く。
+- `crates/areka-runtime/src/frame/scale_notice.rs` — 表の書き込みにタグの倍率を含める。知らせの比べと References は今の `ratio` のまま（タグの倍率を見ない）で、試験を足す。
 - `crates/areka-runtime/src/frame/switch.rs` — シェルの切り替えの終わり（`finish_shell`）で `TimedWindows::on_shell_switched` を呼ぶ。
 - `crates/areka-runtime/src/frame/work_area_sync.rs` — 移動中の窓を沿わせ直しから外し、着いた後に回す印を付ける。
 - `crates/areka-runtime/src/balloon_visibility_phase.rs` — `UserBreak` を畳むとき、見えているトークの番号を `TimedWindows` へ渡す。
@@ -257,7 +257,7 @@ stateDiagram-v2
 4. 相 15: 位置の指令を `move_hold` に通して当てる。時間つきの腕と `cancel`・`set,scaling`・`set,alpha` は `TimedWindows` の受け付けの列へ入れる。瞬時の `\![move]` は、書く軸の変化を合図の時刻で止めてから今の道で当てる。
 5. 新しい相 15b（時間つきの窓の相）: 受け付けの列を発火時刻の順に変化へ直す → 中断・先へ進めた分を終わりへ飛ばす → ドラッグの始まった窓の移動を止める → `DolaRuntime::tick(FrameTime)` → 値を読んで窓・表示層へ書く → 終わった変化を確定して知らせを作る。
 6. 相 16〜18: 面の `move` のずれと連鎖が、書いた位置に続く。
-7. 相 22: 表示層の `ScaleChange` を表へ書き、時間つきの倍率の間は知らせを止め、終わった分を 1 回送る。
+7. 相 22: 表示層の `ScaleChange` を表へ書く（タグの倍率を含む）。知らせは今どおり `ratio` の文字が変わったときだけ送るので、タグの倍率だけの変化では送らない。
 
 ## 設計の段で決めた事項（research.md 9 章の 10 項）
 
@@ -268,7 +268,7 @@ stateDiagram-v2
 | 3 倍率の途中の窓の大きさ | 毎フレーム、表示層の描く倍率と窓の大きさを途中の値にそろえる（遊ぶ人の倍率が変わったときと同じ道 `rescale_windows`） | 窓より大きく描けないので、途中を絵だけで拡げると拡げる向きで絵が切れる。SSP も途中で窓の矩形が変わる（research.md 8 章）。お座りの途中の座り直し（11.2）もこの道で起きる。重さは性能の確かめで測る（Performance） |
 | 4 変化の始まりの時刻 | 合図の `fire_time`。`move_hold` で預かった合図を放したときも `fire_time` から数え、放した時点で長さが過ぎていれば終わりの値に置く | 台本の時刻と窓の時刻がそろう。待つ形の台本はもう `fire_time + d` へ進んでいる |
 | 5 `apply_move_directive` の分け方 | `resolve_move_destination`（基準を解く → `compute_move_target` → `place_anchored(…, Script)` まで。窓へ書かない）と `land_move`（書く → `commit_osuwari_move` → `ScriptPlaced` → `rebase_shift_axes` → `move_applied` → 組の相方）。`apply_move_directive` は 2 つを続けて呼ぶだけになり、瞬時の働きと記録の欄は変えない | 時間つきの移動は、行き先を始まりに 1 回だけ求め（1.4）、確定は着いた時に 1 回だけ行う（11.1） |
-| 6 時間つきの倍率の間の知らせ | `TimedWindows` が、倍率が変化中のスコープの目標ごとに「始まりの前の値」を持つ。相 22 はその目標の `ScaleChange` を表へ書くだけにし、変化が終わったフレームに「始まりの前の値 → 今の値」で 1 回だけ送る | 表は毎フレーム途中の値になり（8.2）、知らせは終わりに 1 回（8.4）。変わる時点が分かっているのでプッシュで済む |
+| 6 タグの倍率と知らせ | タグの倍率の変化では `OnShellScaling`・`OnBalloonScaling` を送らない。相 22 は `ScaleChange` を表へ書き（タグの倍率を含む）、知らせは今の `plan_scale_notices` のまま `percent_text(ratio)`（DPI × 遊ぶ人の倍率）の前後で決める。遊ぶ人が表示倍率を変えたときは、タグの倍率の変化の途中でも今どおり送り、References にタグの倍率を含めない | SSP 2.9.46 はタグの変化で送らない（research.md 14.2 の 5）。ukadoc は「シェル倍率が変更された際に発生」としか書かない。タグを書いたゴーストは変化を知っており、送ると SSP 向けのゴーストが思わぬ反応をする。比べがタグを見ないので、保留や止める仕組みが要らない |
 | 7 負の倍率 | wintf の `LayoutScale` に負の値をそのまま入れ、wintf が外接枠を左 ≦ 右にそろえ、描画面の中で裏返して描く。ID の描き先は表示層が軸を裏返してから読む | 描画面の中身そのものが裏返るので、入れ物の画素の α の当たり（`SurfaceAlpha`）は何も変えずに裏返った絵に合う。WUC の変換で裏返す形は、読み戻しの α が裏返らず当たりがずれるので採らない |
 | 8 DPI の違うモニタへまたぐ移動 | 行き先は始まりに決めた物理の座標のまま。相 5 が窓の大きさを今の位置でそろえ直した後、相 15b が途中の位置を書く（後の相が勝つ）。着いた時、移動の間に窓の大きさか画面の構成が変わっていたら、今の大きさで 1 回沿わせ直す（`reproject_char_window_at_current_size`） | 11.3 の「行き先まで動いてから沿わせ直す」と同じ扱いにそろう。`DpiSyncHold` の間は窓へ書かず（値の時計は進む）、外れたフレームにその時刻の値を書く |
 | 9 起点の置き直し（`OriginMoved`） | 走っている変化の時刻は動かさない | 変化は配られた合図の発火時刻に結び付いた純粋な関数で、動かすと窓が戻る。まだ配られていない合図は新しい起点の時刻で配られるので、続きの変化は自然にずれる |
@@ -331,11 +331,11 @@ stateDiagram-v2
 | 7.9 | 独自のオプション | TimedReader・CompatDoc | — | — |
 | 8.1 | `scaling` = 今の値 × タグ | ScopeScale・SessionScopeScale | `scaling_text(ratio, tag)` | — |
 | 8.2 | 途中は途中の値 | ScaleNotice | 表を毎フレーム書く | 1 フレームの順 7 |
-| 8.3 | 時間なしは 1 回送る | ScaleNotice | 今の `plan_scale_notices` | — |
-| 8.4 | 時間つきは終わりに 1 回 | TimedWindows・ScaleNotice | `ScaleNoticeHold` | 1 フレームの順 7 |
+| 8.3 | タグの変化では送らない | ScaleNotice | `percent_text(ratio)` の比べ（タグを見ない） | 1 フレームの順 7 |
+| 8.4 | 遊ぶ人の変更は今どおり送る | ScaleNotice | 今の `plan_scale_notices` | 1 フレームの順 7 |
 | 8.5 | 前後が同じなら送らない | ScaleNotice | 文字の比べ | — |
 | 8.6 | 交代モードで隠れている間は送らない | ScaleNotice | `events_withheld` | — |
-| 8.7 | 連携の設定でバルーンにも掛ける | TimedLook | `DisplayScaling::zooms`・`balloon_tag` | — |
+| 8.7 | 連携の設定でバルーンにも掛け、知らせは送らない | TimedLook・ScaleNotice | `DisplayScaling::zooms`・`balloon_tag` | — |
 | 9.1 | 倍率と透明度を保つ | TimedWindows・Presenter | `LookState`・`PresentTarget.tag` | — |
 | 9.2 | 台本の終わりでも続ける | TimedCore | 終わりで印を飛ばさない | — |
 | 9.3 | シェルの切り替え | TimedWindows・Switch | `on_shell_switched` | 値の状態 |
@@ -387,7 +387,7 @@ stateDiagram-v2
 | TagScale | areka-emo-present | 横・縦・符号の倍率の計算 | 3.2〜3.5, 3.7〜3.10, 8.1 | `ScaleRatio`（P1） | Service |
 | Presenter | areka-emo-present | タグの倍率と不透明度を目標に持ち、4 か所で掛ける | 3.2〜3.10, 4.1, 4.4, 4.5 | wintf（P0） | Service, State |
 | WintfMirror | wintf | 負の倍率の外接枠と描き方 | 3.7, 3.8 | — | Service |
-| ScaleNotice | areka-runtime | 表を書き、知らせを止める・まとめる | 8.2〜8.6 | TimedWindows（P1） | Event |
+| ScaleNotice | areka-runtime | 表を書き、タグの変化では知らせない | 8.2〜8.7 | Presenter（P1） | Event |
 | ScopeScale | areka-runtime・areka-session | `scaling` の文字 | 8.1, 8.2 | TagScale（P1） | State |
 | ConsumerLedger | areka-runtime | 受け手の表とオプションの表 | 13.1, 13.2 | — | State |
 | LedgerDocs | doc | 網羅台帳と §8 | 13.3, 13.4 | — | — |
@@ -589,7 +589,7 @@ pub fn apply_move_directive(world: &mut World, seat: GhostSeatId, directive: &Mo
 | Field | Detail |
 |---|---|
 | Intent | 席ごとの時間つきの変化の状態と、それを 1 フレームに 1 回進める相 |
-| Requirements | 2.5, 2.6, 8.4, 9.1〜9.5, 10.1, 10.2, 12.3, 14.7 |
+| Requirements | 2.5, 2.6, 9.1〜9.5, 10.1, 10.2, 12.3, 14.7 |
 
 **Contracts**: State [x]
 
@@ -600,7 +600,6 @@ pub struct TimedWindows {
     moves: BTreeMap<u32, MoveFlight>,
     looks: BTreeMap<u32, LookState>,
     breaks: Vec<TalkId>,
-    notice_holds: BTreeMap<(u32, TargetWindow), AppliedScale>,
     reapply_looks: bool,
 }
 
@@ -611,8 +610,6 @@ impl TimedWindows {
     pub fn conclude_talk(&mut self, talk: TalkId);
     pub fn on_shell_switched(&mut self, world: &mut World, seat: GhostSeatId, now: TimePoint);
     pub fn note_instant_move(&mut self, world: &World, seat: GhostSeatId, outcome: InstantMoveOutcome);
-    pub fn notice_hold(&self, scope: u32, window: TargetWindow) -> Option<AppliedScale>;
-    pub fn take_finished_notice_holds(&mut self) -> Vec<((u32, TargetWindow), AppliedScale)>;
 }
 
 pub(crate) fn run_timed_window_phase(wiring: &RuntimeWiring, seat: GhostSeatId, world: &mut World);
@@ -622,7 +619,7 @@ pub(crate) fn run_timed_window_phase(wiring: &RuntimeWiring, seat: GhostSeatId, 
 - 相の順（1 フレームの順 5）: 受け付けの列を `fire_time` の順に変化へ直す → `breaks` の番号で `conclude_tagged` → `WindowDragging` の付いた窓の移動を `stop_variable(…, FrameTime)` で止める → `core.tick(FrameTime)` → 値を読んで書く → 終わった変化を確定する。変化が残っていれば `TickWaker::new().wake()`。
 - 窓が無い指令（12.3）は何も変えず、`warn!(event="timed_target_missing", seat, scope, command)` を 1 行残す。知らせの ID つきの移動なら `canceled` の知らせ（Reference3〜6 は空）を作り、同期の移動なら区切りを解く指示も出す。
 - 中断（10.2）: 相 10 が `UserBreak` を畳むとき、そのとき見えていたトークの番号を `note_user_break` に渡す。相 15b はその番号の変化を `conclude_tagged` で終わりへ飛ばす。番号の無いトーク（`None`）は飛ばさない。
-- シェルの切り替え（9.3・14.7）: 移動はその時刻の位置で止め（知らせは送らない・同期の移動の区切りは知らせなしで解く）、倍率と透明度の変化は終わりの値にして保ち、`reapply_looks` を立てる。次の相 15b で保っている値を新しい目標へ書き直す。倍率の知らせの保留は送らずに捨てる（シェルの差し替えで倍率が初めて決まるときは送らない、今の決まりに合わせる）。
+- シェルの切り替え（9.3・14.7）: 移動はその時刻の位置で止め（知らせは送らない・同期の移動の区切りは知らせなしで解く）、倍率と透明度の変化は終わりの値にして保ち、`reapply_looks` を立てる。次の相 15b で保っている値を新しい目標へ書き直す。
 - ゴーストの終わり・切り替え（9.4）: `RuntimeWiring` と一緒に落ちる。次のゴーストは新しい `TimedWindows`（倍率 100%・不透明）から始まる。知らせは送らない。
 - 交代モード（9.5）: 相は隠れた席でも回るので、時計は止まらない。隠れた窓への大きさの書き込みは今の `resize_hidden` の道を通る。
 - スコープが消えたとき（`scope_add::remove_unkept`）: そのスコープの変化を捨てる。知らせの ID つきの移動は「窓が無い」と同じ `canceled` にする。
@@ -707,7 +704,7 @@ pub enum MoveEnd { Arrived { at: TimePoint }, Canceled { at: TimePoint } }
 - 倍率: `presenter.set_target_tag_scale(shell_target(scope), tag)`。バルーン（8.7）: `DisplayScaling::zooms(scope)` がバルーンをシェルに連動させるときだけ、`balloon_tag(tag)` をバルーンの目標に書く（設計の議論の決め 3）。書いた後、目標の描く倍率が変わった窓を `rescale_windows(…, PlacementRoute::DisplayScaleChange, false)` に通す（3.6・11.2）。席に整合待ちの窓（`DpiSyncHold`）がある間は書かずに起床だけを立てる（今の表示倍率の相と同じ）。
 - 上限（3.10）: 表示層が上限で下げたとき、指令 1 つにつき `warn!(event="tag_scale_capped", scope, requested_x, requested_y, drawn_x, drawn_y)` を 1 行残す（同じ指令の途中のフレームでは繰り返さない）。
 - 透明度: `presenter.set_target_opacity(shell_target(scope), alpha / 100)`。バルーンには書かない（4.6）。
-- 倍率の変化を始めたとき、そのスコープのシェル（と連動するバルーン）の目標の今の `AppliedScale` を `notice_holds` に入れる。変化が終わったら `take_finished_notice_holds` で相 22 へ渡す（8.4）。
+- タグの倍率を書いても知らせは計画しない。相 22 の比べがタグの倍率を見ないので、ここで知らせを止める仕組みは持たない（8.3・8.7）。
 
 #### MoveComplete（`frame/move_complete.rs`）
 
@@ -810,10 +807,10 @@ impl PresenterHub {
 
 #### ScaleNotice（`frame/scale_notice.rs`）
 
-- 積まれた `ScaleChange` のうち、`timed.notice_hold(scope, window)` がある目標の物は、表を書くだけで知らせの計画に入れない（8.2）。
-- `take_finished_notice_holds` の目標ごとに、`before` = 持っていた値・`after` = 今の値で 1 件の知らせを計画する（8.4）。文字が同じなら送らない（8.5）。`events_withheld` なら今どおり送らない（8.6）。
-- Reference0〜3 を「横の後・横の前・縦の後・縦の前」で別々に書く（`percent_texts`）。
-- 時間なしの `\![set,scaling]` は今の道（1 フレームで 1 回・8.3）。
+- 積まれた `ScaleChange` は今どおり目標ごとに表へ書く。書く値はタグの倍率を含む `AppliedScale`（8.1・8.2）。
+- 知らせの計画は今の `plan_scale_notices` のまま。前と後を `percent_text(ratio)`（DPI × 遊ぶ人の倍率）で比べ、違うときだけ送る。`AppliedScale.tag` は比べにも References にも入れない。タグの倍率だけが変わったフレームは前後の文字が同じなので、時間なし・時間つき・`--wait` つきのどれでも送らない（8.3・8.5）。バルーンの目標も同じで、連携の設定でタグの倍率が掛かっても `OnBalloonScaling` は送らない（8.7）。
+- 遊ぶ人が表示倍率を変えたフレームは、タグの倍率の変化の途中でも今どおり 1 回送る。References は今と同じ形（横と縦に同じ `ratio` の値）で、`currentghost.scope(ID).scaling` と違ってタグの倍率を含まない（8.4）。`events_withheld` なら今どおり送らない（8.6）。
+- 知らせを止める・まとめる仕組み（保留）は持たない。
 
 #### ScopeScale（`scope_scale.rs`・`ghost_session_scope_scale.rs`）
 
@@ -833,7 +830,6 @@ impl PresenterHub {
 - **変化（Transition）**: スコープ・値の種類（`Channel`）・始まりの時刻（`fire_time`）・長さ・始まりの値・終わりの値・速さの形・トークの番号。値は dola の変数 1 つに当たる。
 - **移動（MoveFlight）**: 1 つの窓の移動。軸ごとの変化（0〜2 つ）・始まりに決めた行き先・同期か非同期か・知らせの ID・始まりの時刻・始まりの大きさ・着いた後に沿わせ直す印。
 - **見え方（LookState）**: スコープごとのタグの倍率（横・縦・%）と透明度（%）。ゴーストが動いている間の元の値。
-- **知らせの保留（notice hold）**: 倍率が変化中の目標ごとの「始まりの前の `AppliedScale`」。
 
 不変条件:
 - 1 つの変数には走っている変化が多くても 1 つ（dola の `start_direct` が前の物を切る）。
@@ -877,7 +873,7 @@ impl PresenterHub {
 
 1. `timed_window_tests.rs`: 合図の `fire_time` から数えた途中の位置が同じフレームで窓に書かれる（遅れが 0）、`move_hold` で預かった後に放した合図が `fire_time` から数える、着いたときにお座りの確定が 1 回、組の相方が同じ量動き記憶を書かない、`cancel` でその時刻の位置、ドラッグで止まる、作業領域の変化の後の沿わせ直しが着いた後に 1 回（1.4〜1.7・2.3〜2.6・11.1・11.3）。
 2. 倍率と透明度: 途中の窓の大きさと位置（下の辺の中央を保つ）、遊ぶ人の倍率の変わりで掛け直す、お座りの窓が途中も座り直す、0 と透明度 0 でクリックが通る、透明度 1 以上で当たりが今のまま、バルーンに透明度が掛からない、連携の設定でバルーンの倍率（3.4・3.6・3.9・4.4〜4.6・8.7・11.2）。
-3. 知らせ: 時間なしは 1 回、時間つきは途中 0 回で終わりに 1 回（前の値は始まりの値）、前後が同じなら 0 回、隠れている間は 0 回、途中の `scaling` の表は途中の値（8.2〜8.6）。
+3. 知らせ: 時間なし・時間つき・`--wait` つきのタグの倍率で `OnShellScaling` が 0 回（始まり・途中・終わり）、連携の設定のバルーンで `OnBalloonScaling` が 0 回、時間つきのタグの倍率の途中に遊ぶ人が表示倍率を変えたら今どおり 1 回（References はタグの倍率を含まない `ratio` の値）、前後が同じなら 0 回、隠れている間は 0 回、途中の `scaling` の表は途中の値（8.2〜8.7）。
 4. 寿命: シェルの切り替えで移動が止まり倍率が終わりの値で保たれ知らせが出ない、ゴーストの切り替えで 100%・不透明から、中断で終わりの値、交代モードで隠れている間も値が進む（9.1〜9.5・10.2・10.3・14.7）。
 5. `timed_window_integration_tests.rs`（areka）: 台本 `\![move,…,--time=…,--event=…]` から、続きの字が知らせの処理の後に出るまでを、偽の SHIORI と注入した時刻で通す（14.1・14.5）。`\![moveasync]` の GET の応答の台本が再生される（14.6）。
 6. 受け手の表: `samples_cover_exactly_the_ledger_rows` と `TIMED_OPTIONS` の突き合わせ、`check_script` が 4 つの指令を受け手のある指令として扱う（13.1・13.2）。
@@ -914,7 +910,7 @@ impl PresenterHub {
 7. **負の透明度に時間と `--wait` を書いたとき**: 値は変えないが、台本は書いた長さだけ待つ（時間の読み手は値を見ない）。
 8. **`DpiSyncHold` の間の移動**: 窓へ書かずに時計だけ進め、外れたフレームにその時刻の値を書く。
 9. **交代モードで隠れている間の `OnMoveComplete`**: `OnShellScaling` と同じく送らない。隠れている間は台本を再生しないので、区切りは起きない。
-10. **倍率の変化の途中に遊ぶ人が表示倍率を変えたとき**: 途中では送らず、終わりの 1 回だけ送る。前の値は変化の始まりの前の値にする。
+10. **倍率の変化の途中に遊ぶ人が表示倍率を変えたとき**: 遊ぶ人が変えたフレームで今どおり送る。References は「DPI の倍率 × 遊ぶ人の倍率」の値で、タグの倍率を含まない。タグの倍率の変化そのものでは送らない。
 11. **透明度が 0 と 1 の間のクリック**: 描く値が 0.5% 未満なら当たりを切り、それ以上は今の当たり判定のまま。
 ## Risks
 
