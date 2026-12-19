@@ -64,6 +64,7 @@ pub mod switch;
 #[cfg(not(feature = "test-support"))]
 mod switch;
 mod timed_core;
+mod timed_look;
 mod timed_move;
 mod timed_window;
 #[cfg(feature = "test-support")]

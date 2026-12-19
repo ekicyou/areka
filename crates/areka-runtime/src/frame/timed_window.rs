@@ -14,6 +14,7 @@ use wintf::ecs::world::TickWaker;
 use super::super::look_cue_args::{AlphaDirective, LookValue, ScalingDirective};
 use super::super::move_cue::{CueStamp, MotionSpec, MoveDirective, MoveMode, ReleaseToken};
 use super::timed_core::{Channel, TimedCore, Transition};
+use super::timed_look::{self, LookSink};
 use super::timed_move::{self, MoveEnded, MoveFlight};
 use super::{RuntimeWiring, resolve_frame_now};
 
@@ -118,6 +119,8 @@ impl LookState {
 pub(crate) struct Advanced {
     /// 変化が残っている。
     pub(crate) running: bool,
+    /// 席に整合待ちの窓があり、見え方を書かなかった。
+    pub(crate) deferred: bool,
     pub(crate) ended: Vec<MoveEnded>,
 }
 
@@ -129,6 +132,8 @@ pub(crate) struct TimedWindows {
     moves: BTreeMap<u32, MoveFlight>,
     looks: BTreeMap<u32, LookState>,
     running_looks: BTreeSet<(u32, Channel)>,
+    /// 倍率の指令を受けてから、上限の記録をまだ見ていないスコープ。
+    cap_watch: BTreeSet<u32>,
     /// 相 15 で終わった移動の種（次の相 15b が返す）。
     ended: Vec<MoveEnded>,
 }
@@ -138,12 +143,14 @@ impl TimedWindows {
         self.inbox.push(request);
     }
 
-    /// 列を発火時刻の順に変化へ直し、`now` まで刻み、終わった変化を確定する。
-    pub(crate) fn advance(
+    /// 列を発火時刻の順に変化へ直して `now` まで刻み、見え方を `looks` へ書いて窓の大きさをそろえてから、
+    /// 移動の途中と着いた位置を書いて終わった変化を確定する。
+    pub(crate) fn advance_with<S: LookSink>(
         &mut self,
         world: &mut World,
         seat: GhostSeatId,
         now: TimePoint,
+        looks: Option<&mut S>,
     ) -> Advanced {
         let mut ended = std::mem::take(&mut self.ended);
         let mut inbox = std::mem::take(&mut self.inbox);
@@ -155,11 +162,30 @@ impl TimedWindows {
         self.stop_dragged(world, seat, now, &mut ended);
         self.core.tick(now);
         self.settle_looks(seat, now);
+        // 大きさをそろえる道は下の中央を保つよう左上を動かす。同じ窓の移動の位置はその後に書いて勝たせる。
+        let deferred = looks.is_some_and(|sink| self.write_looks(sink, seat, world));
         self.settle_moves(world, seat, now, &mut ended);
         Advanced {
             running: self.core.running(),
+            deferred,
             ended,
         }
+    }
+
+    /// 見え方を書かずに進める。
+    #[cfg(test)]
+    pub(crate) fn advance(
+        &mut self,
+        world: &mut World,
+        seat: GhostSeatId,
+        now: TimePoint,
+    ) -> Advanced {
+        self.advance_with(
+            world,
+            seat,
+            now,
+            None::<&mut areka_emo_present::EmoPresenter>,
+        )
     }
 
     fn begin(
@@ -218,8 +244,8 @@ impl TimedWindows {
                 motion,
                 stamp,
             } => {
-                self.change_look(scope, Channel::ScaleX, directive.x, &motion, stamp);
-                self.change_look(scope, Channel::ScaleY, directive.y, &motion, stamp);
+                self.change_look(seat, scope, Channel::ScaleX, directive.x, &motion, stamp);
+                self.change_look(seat, scope, Channel::ScaleY, directive.y, &motion, stamp);
                 None
             }
             TimedRequest::SetAlpha {
@@ -227,7 +253,7 @@ impl TimedWindows {
                 motion,
                 stamp,
             } => {
-                self.change_look(scope, Channel::Alpha, directive.value, &motion, stamp);
+                self.change_look(seat, scope, Channel::Alpha, directive.value, &motion, stamp);
                 None
             }
         }
@@ -236,6 +262,7 @@ impl TimedWindows {
     /// 時間なしはその値の変化を止めてすぐ置き、時間つきは今の値から変化を始める。
     fn change_look(
         &mut self,
+        seat: GhostSeatId,
         scope: u32,
         channel: Channel,
         value: LookValue,
@@ -245,6 +272,9 @@ impl TimedWindows {
         let LookValue::Percent(to) = value else {
             return;
         };
+        if channel != Channel::Alpha {
+            self.cap_watch.insert(scope);
+        }
         let state = self.looks.entry(scope).or_default();
         if motion.duration <= TimeSpan::ZERO {
             self.core.stop(scope, channel, stamp.fire_time);
@@ -260,11 +290,22 @@ impl TimedWindows {
             start: stamp.fire_time,
             talk: stamp.talk,
         };
-        if self.core.start(transition, state.get(channel)).is_err() {
+        let from = state.get(channel);
+        if self.core.start(transition, from).is_err() {
             // 断られた変化は終わりの値へすぐ置く（記録は中心が残した）。
             state.set(channel, to);
             return;
         }
+        info!(
+            event = "timed_look_started",
+            seat = %seat,
+            scope,
+            ?channel,
+            from,
+            to,
+            duration = ?motion.duration,
+            "時間つきの倍率・透明度の変化を始めた"
+        );
         self.running_looks.insert((scope, channel));
     }
 
@@ -415,6 +456,29 @@ impl TimedWindows {
         }
     }
 
+    /// 見え方を表示層へ書き、描く倍率の変わった窓をそろえる。整合待ちで書かなかったら `true`。
+    fn write_looks<S: LookSink>(
+        &mut self,
+        source: &mut S,
+        seat: GhostSeatId,
+        world: &mut World,
+    ) -> bool {
+        let scaling: BTreeSet<u32> = self
+            .running_looks
+            .iter()
+            .filter(|(_, channel)| *channel != Channel::Alpha)
+            .map(|&(scope, _)| scope)
+            .collect();
+        timed_look::write_looks(
+            source,
+            &self.looks,
+            &mut self.cap_watch,
+            &scaling,
+            seat,
+            world,
+        )
+    }
+
     /// 作業領域の沿わせ直しが `window` を飛ばすか。動いている窓は飛ばし、着いた後に沿わせ直す。
     pub(crate) fn defer_resnap(&mut self, window: Entity) -> bool {
         timed_move::defer_resnap(&mut self.moves, window)
@@ -433,11 +497,22 @@ impl TimedWindows {
 
 /// 相 15b: 受け付けた時間つきの指令を変化に直し、フレームの時刻まで進める。変化が残っていれば次の
 /// フレームを起こす。
-pub(super) fn run_timed_window_phase(wiring: &RuntimeWiring, seat: GhostSeatId, world: &mut World) {
+pub(super) fn run_timed_window_phase(
+    wiring: &mut RuntimeWiring,
+    seat: GhostSeatId,
+    world: &mut World,
+) {
     let Some(now) = resolve_frame_now(None, world) else {
         return;
     };
-    let advanced = wiring.timed.borrow_mut().advance(world, seat, now);
+    let RuntimeWiring {
+        timed,
+        presenter,
+        attached,
+        ..
+    } = wiring;
+    let looks = attached.then_some(presenter);
+    let advanced = timed.get_mut().advance_with(world, seat, now, looks);
     for ended in &advanced.ended {
         debug!(
             event = "timed_move_ended",
@@ -454,7 +529,7 @@ pub(super) fn run_timed_window_phase(wiring: &RuntimeWiring, seat: GhostSeatId, 
             "時間つきの移動が終わった"
         );
     }
-    if advanced.running {
+    if advanced.running || advanced.deferred {
         TickWaker::new().wake();
     }
 }

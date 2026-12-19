@@ -131,7 +131,7 @@ pub(super) struct PresentTarget {
     pub(super) applied_tag: TagScale,
     /// 絵の不透明度（0.0〜1.0・`set_target_opacity` で替わる・窓の `Visual.opacity` へ書く）。
     pub(super) opacity: f32,
-    /// 最後の表示成立点で上限が下げたときの、下げる前のタグの倍率。
+    /// 最後の表示成立点か `resize_hidden` で上限が下げたときの、下げる前のタグの倍率。
     pub(super) tag_capped: Option<TagScale>,
     /// 最初の面を表示しないまま決まった理由（表示が一度成り立てば `None`）。
     pub(super) never_shown: Option<NeverShown>,

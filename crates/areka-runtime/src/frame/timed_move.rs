@@ -227,7 +227,8 @@ pub(super) fn step_move(
         x: value(Channel::MoveX),
         y: value(Channel::MoveY),
     };
-    if to == flight.last_written {
+    // 同じフレームに大きさをそろえる道が左上を動かしていれば、値が変わらなくても書き直す。
+    if to == flight.last_written && window_position(world, flight) == to {
         return;
     }
     if !move_window_to(world, flight.dest.window, to.x, to.y) {
@@ -241,7 +242,7 @@ pub(super) fn step_move(
     }
     let delta = sub(to, flight.last_written);
     flight.last_written = to;
-    if !flight.dest.ignore_sticky_window {
+    if delta != (PointPx { x: 0, y: 0 }) && !flight.dest.ignore_sticky_window {
         follow_sticky_move(world, seat, scope, delta, StickyStep::Intermediate);
     }
 }

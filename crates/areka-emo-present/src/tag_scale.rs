@@ -120,6 +120,22 @@ impl TagScale {
         (out, out != self)
     }
 
+    /// 横と縦の百分率（符号つき）。
+    pub fn percent(self) -> (f64, f64) {
+        (self.x * 100.0, self.y * 100.0)
+    }
+
+    /// バルーンへ掛ける倍率（横と縦の絶対値の小さい方を縦横そろえる・裏返さない）。
+    pub fn balloon(self) -> TagScale {
+        let m = self.uniform();
+        TagScale { x: m, y: m }
+    }
+
+    /// 文字の層へ渡す縦横そろった倍率（横と縦の絶対値の小さい方）。
+    pub fn uniform(self) -> f64 {
+        self.x.abs().min(self.y.abs())
+    }
+
     /// `scaling` の横・縦の百分率の文字（符号つき）。
     pub fn percent_texts(self, k: ScaleRatio) -> (String, String) {
         (axis_text(k, self.x), axis_text(k, self.y))

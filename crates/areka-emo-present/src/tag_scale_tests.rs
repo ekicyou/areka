@@ -146,3 +146,17 @@ fn from_percent_rejects_non_finite() {
     assert!(TagScale::from_percent(f64::NAN, 100.0).is_none());
     assert!(TagScale::from_percent(100.0, f64::INFINITY).is_none());
 }
+
+#[test]
+fn balloon_takes_the_smaller_magnitude_on_both_axes_without_flipping() {
+    assert_eq!(tag(-200.0, 150.0).balloon(), tag(150.0, 150.0));
+    assert_eq!(tag(50.0, -300.0).balloon(), tag(50.0, 50.0));
+    assert_eq!(tag(0.0, 200.0).balloon(), tag(0.0, 0.0));
+    assert_eq!(TagScale::ONE.balloon(), TagScale::ONE);
+}
+
+#[test]
+fn percent_reads_back_each_axis_with_its_sign() {
+    assert_eq!(tag(-200.0, 37.5).percent(), (-200.0, 37.5));
+    assert_eq!(TagScale::ONE.percent(), (100.0, 100.0));
+}

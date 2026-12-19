@@ -5,8 +5,8 @@ use std::sync::mpsc::Receiver;
 
 use areka_emo_present::presenter::NativeExtent;
 use areka_emo_present::{
-    AppliedScale, DEFAULT_AUTHOR_DPI, DisplayZoom, ScaleChange, ScalePolicy, ScaleRatio, TargetId,
-    derive_scale,
+    AppliedScale, DEFAULT_AUTHOR_DPI, DisplayZoom, ScaleChange, ScalePolicy, ScaleRatio, TagScale,
+    TargetId, derive_scale,
 };
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
@@ -16,6 +16,7 @@ use super::display_scaling::{ZoomSource, display_scaling_phase_with};
 use super::dpi::ScaleReportSource;
 use super::scale_notice::note_scale_caps;
 use super::test_support::FrameHarness;
+use super::timed_look::LookSink;
 use super::{balloon_target, shell_target};
 use crate::scaling_write::ScalingChange;
 use areka_placement::seat::GhostSeatId;
@@ -48,6 +49,14 @@ pub struct FakeZoomPresenter {
     pub scale_changes: Vec<ScaleChange>,
     /// 表示の成立が積んだ、まだ取り出されていない窓の大きさの要求。
     pub pending: HashMap<TargetId, (u32, u32)>,
+    /// 書かれたタグの倍率（無ければ等倍）。
+    pub tags: HashMap<TargetId, TagScale>,
+    /// 描いた（上限で下げた後の）タグの倍率（無ければ等倍）。
+    pub drawn_tags: HashMap<TargetId, TagScale>,
+    /// 最後に描いたとき上限で下げたなら（下げる前, 描いた値）。
+    pub capped_tags: HashMap<TargetId, (TagScale, TagScale)>,
+    /// 書かれた不透明度。
+    pub opacities: HashMap<TargetId, f32>,
 }
 
 impl FakeZoomPresenter {
@@ -138,6 +147,32 @@ impl FakeZoomPresenter {
     }
 }
 
+impl FakeZoomPresenter {
+    /// 窓の今の DPI で描く（k, 上限で下げたタグの倍率）と、上限の記録を書き直す。
+    fn scales(&mut self, world: &World, target: TargetId) -> Option<(ScaleRatio, TagScale)> {
+        let t = self.targets.get(&target)?;
+        let scale = scale_of(world, t.window, t.author_dpi, t.zoom);
+        let dpi = world
+            .get::<DPI>(t.window)
+            .map_or(96, |d| u32::from(d.dpi_x));
+        let tag = self.tags.get(&target).copied().unwrap_or(TagScale::ONE);
+        let (drawn, capped) = t.zoom.cap_tag(dpi, tag);
+        if capped {
+            self.capped_tags.insert(target, (tag, drawn));
+        } else {
+            self.capped_tags.remove(&target);
+        }
+        Some((scale, drawn))
+    }
+
+    fn drawn_tag(&self, target: TargetId) -> TagScale {
+        self.drawn_tags
+            .get(&target)
+            .copied()
+            .unwrap_or(TagScale::ONE)
+    }
+}
+
 pub(super) fn scale_of(
     world: &World,
     window: Entity,
@@ -151,9 +186,14 @@ pub(super) fn scale_of(
 impl ScaleReportSource for FakeZoomPresenter {
     fn refresh_scale_report(&mut self, world: &mut World, target: TargetId) -> Option<(u32, u32)> {
         let fail = self.fail_next.remove(&target);
+        let before_tag = self.drawn_tag(target);
+        let visible = self.targets.get(&target)?.visible;
+        if !visible || fail {
+            return None;
+        }
+        let (scale, tag) = self.scales(world, target)?;
         let t = self.targets.get_mut(&target)?;
-        let scale = scale_of(world, t.window, t.author_dpi, t.zoom);
-        if t.applied == scale || !t.visible || fail {
+        if (t.applied, before_tag) == (scale, tag) {
             return None;
         }
         let dpi_x = world.get::<DPI>(t.window).map(|d| d.dpi_x);
@@ -162,18 +202,19 @@ impl ScaleReportSource for FakeZoomPresenter {
             before: Some(AppliedScale {
                 ratio: t.applied,
                 dpi_x,
-                tag: areka_emo_present::TagScale::ONE,
+                tag: before_tag,
             }),
             after: AppliedScale {
                 ratio: scale,
                 dpi_x,
-                tag: areka_emo_present::TagScale::ONE,
+                tag,
             },
         });
         t.applied = scale;
+        self.drawn_tags.insert(target, tag);
         self.redraws.push(target);
         self.pending.remove(&target);
-        let size = scale.scaled_extent(t.native.0, t.native.1);
+        let size = tag.extent(scale, t.native);
         (std::mem::replace(&mut t.shown_size, size) != size).then_some(size)
     }
 
@@ -195,11 +236,30 @@ impl ZoomSource for FakeZoomPresenter {
     }
 
     fn resize_hidden_report(&mut self, world: &World, target: TargetId) -> Option<(u32, u32)> {
-        let t = self.targets.get(&target).filter(|t| !t.visible)?;
-        let size =
-            scale_of(world, t.window, t.author_dpi, t.zoom).scaled_extent(t.native.0, t.native.1);
+        let native = self.targets.get(&target).filter(|t| !t.visible)?.native;
+        let (scale, tag) = self.scales(world, target)?;
         self.hidden_resizes.push(target);
-        Some(size)
+        Some(tag.extent(scale, native))
+    }
+}
+
+impl LookSink for FakeZoomPresenter {
+    fn set_tag_scale(&mut self, target: TargetId, tag: TagScale) -> bool {
+        if !self.targets.contains_key(&target) {
+            return false;
+        }
+        self.tags.insert(target, tag).unwrap_or(TagScale::ONE) != tag
+    }
+
+    fn set_opacity(&mut self, _world: &mut World, target: TargetId, opacity: f32) -> bool {
+        if !self.targets.contains_key(&target) {
+            return false;
+        }
+        self.opacities.insert(target, opacity).unwrap_or(1.0) != opacity
+    }
+
+    fn tag_scale_capped(&self, target: TargetId) -> Option<(TagScale, TagScale)> {
+        self.capped_tags.get(&target).copied()
     }
 }
 

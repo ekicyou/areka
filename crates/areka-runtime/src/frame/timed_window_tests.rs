@@ -261,7 +261,7 @@ fn dropping_the_state_releases_a_flight_token() {
 fn the_phase_advances_to_the_frame_time_and_wakes_while_running() {
     let _wake = tick_wake_lock();
     let mut harness = steady_harness();
-    let (_tx, wiring) = wiring();
+    let (_tx, mut wiring) = wiring();
     wiring
         .timed
         .borrow_mut()
@@ -269,13 +269,13 @@ fn the_phase_advances_to_the_frame_time_and_wakes_while_running() {
     harness.world.insert_resource(FrameTime(at_ms(250)));
     testing::clear();
 
-    run_timed_window_phase(&wiring, SEAT, &mut harness.world);
+    run_timed_window_phase(&mut wiring, SEAT, &mut harness.world);
 
     assert_eq!(wiring.timed.borrow().look(0).alpha, 75.0);
     assert!(testing::woken(), "走っている間は次のフレームを起こす");
 
     harness.world.insert_resource(FrameTime(at_ms(1000)));
-    run_timed_window_phase(&wiring, SEAT, &mut harness.world);
+    run_timed_window_phase(&mut wiring, SEAT, &mut harness.world);
     assert_eq!(wiring.timed.borrow().look(0).alpha, 0.0);
 }
 
@@ -284,7 +284,7 @@ fn the_phase_advances_to_the_frame_time_and_wakes_while_running() {
 fn the_move_drain_hands_timed_cues_to_the_timed_phase() {
     let mut harness = steady_harness();
     let before = x_of(&harness, 1);
-    let (tx, wiring) = wiring();
+    let (tx, mut wiring) = wiring();
     let tokens = ["--X=10", "--base=global", "--time=500"].map(String::from);
     let parsed = parse_move_directive(1, &tokens);
     tx.send(PositionCue::Move {
@@ -313,7 +313,7 @@ fn the_move_drain_hands_timed_cues_to_the_timed_phase() {
     );
 
     harness.world.insert_resource(FrameTime(at_ms(500)));
-    run_timed_window_phase(&wiring, SEAT, &mut harness.world);
+    run_timed_window_phase(&mut wiring, SEAT, &mut harness.world);
 
     assert_eq!(x_of(&harness, 1), 10);
     assert_eq!(wiring.timed.borrow().look(0).alpha, 0.0);

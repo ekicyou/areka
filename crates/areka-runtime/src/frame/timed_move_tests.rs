@@ -126,7 +126,7 @@ fn delta(now: PointPx, before: PointPx) -> PointPx {
 fn the_mid_position_counted_from_the_fire_time_is_written_in_the_same_frame() {
     let mut harness = free_harness();
     let start = at(&harness, 1).x;
-    let (tx, wiring) = wiring();
+    let (tx, mut wiring) = wiring();
     tx.send(PositionCue::Move {
         directive: parse_move_directive(1, &tokens(&x_to(start + 1000))).directive,
         motion: motion(ms(1000)),
@@ -138,7 +138,7 @@ fn the_mid_position_counted_from_the_fire_time_is_written_in_the_same_frame() {
     harness.world.insert_resource(FrameTime(at_ms(250)));
 
     run_move_drain_with(&wiring, &all_shown, SEAT, &mut harness.world);
-    run_timed_window_phase(&wiring, SEAT, &mut harness.world);
+    run_timed_window_phase(&mut wiring, SEAT, &mut harness.world);
 
     assert_eq!(at(&harness, 1).x, start + 250);
 }
@@ -148,7 +148,7 @@ fn the_mid_position_counted_from_the_fire_time_is_written_in_the_same_frame() {
 fn a_held_cue_released_later_still_counts_from_its_fire_time() {
     let mut harness = free_harness();
     let start = at(&harness, 1).x;
-    let (tx, wiring) = wiring();
+    let (tx, mut wiring) = wiring();
     tx.send(PositionCue::Move {
         directive: parse_move_directive(1, &tokens(&x_to(start + 1000))).directive,
         motion: motion(ms(1000)),
@@ -161,12 +161,12 @@ fn a_held_cue_released_later_still_counts_from_its_fire_time() {
 
     harness.world.insert_resource(FrameTime(at_ms(100)));
     run_move_drain_with(&wiring, &not_shown, SEAT, &mut harness.world);
-    run_timed_window_phase(&wiring, SEAT, &mut harness.world);
+    run_timed_window_phase(&mut wiring, SEAT, &mut harness.world);
     assert_eq!(at(&harness, 1).x, start, "預かっている間は動かない");
 
     harness.world.insert_resource(FrameTime(at_ms(400)));
     run_move_drain_with(&wiring, &all_shown, SEAT, &mut harness.world);
-    run_timed_window_phase(&wiring, SEAT, &mut harness.world);
+    run_timed_window_phase(&mut wiring, SEAT, &mut harness.world);
     assert_eq!(at(&harness, 1).x, start + 400);
 }
 

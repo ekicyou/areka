@@ -204,3 +204,44 @@ fn flipped_window_hits_the_same_part_of_the_picture_as_before_the_flip() {
         }
     }
 }
+
+#[test]
+fn hidden_target_reports_the_cap_with_the_window_size() {
+    let (mut world, mut presenter) = shown(192, holed_assets());
+    hide_ok(&mut presenter, &mut world, T);
+    presenter.set_target_tag_scale(T, tag(300.0, 100.0));
+
+    assert_eq!(presenter.resize_hidden(&world, T), Some((320, 32)));
+    assert_eq!(
+        presenter.tag_scale_capped(T),
+        Some((tag(300.0, 100.0), tag(200.0, 100.0)))
+    );
+
+    presenter.set_target_tag_scale(T, tag(150.0, 100.0));
+    assert_eq!(presenter.resize_hidden(&world, T), Some((240, 32)));
+    assert_eq!(presenter.tag_scale_capped(T), None);
+}
+
+#[test]
+fn text_slot_view_takes_a_uniform_tag_scale() {
+    let (mut world, mut presenter) = shown(96, holed_assets());
+    presenter.set_target_tag_scale(T, tag(150.0, 150.0));
+    presenter.refresh_scale(&mut world, T);
+
+    let view = presenter.text_slot_view(T).expect("表示が成立している");
+    assert_eq!(view.scale(), 1.5);
+    assert_eq!(view.physical_size(), (120, 24));
+    assert_eq!(view.surface_size(), (80, 16));
+}
+
+/// 0 の軸の窓は文字も描かないので、文字の層へは 0 の倍率を渡さない（文字の層は 0 を警告して 1 へ戻す）。
+#[test]
+fn text_slot_view_keeps_k_while_an_axis_is_zero() {
+    let (mut world, mut presenter) = shown(192, holed_assets());
+    presenter.set_target_tag_scale(T, tag(0.0, 0.0));
+    presenter.refresh_scale(&mut world, T);
+
+    let view = presenter.text_slot_view(T).expect("表示が成立している");
+    assert_eq!(view.scale(), 2.0);
+    assert_eq!(view.physical_size(), (1, 1));
+}

@@ -59,7 +59,7 @@ impl ZoomSource for EmoPresenter {
 }
 
 /// 見えている target は描き直し、見えていない target は窓の大きさだけを出す報告源。
-struct VisibleOrHidden<'a, S>(&'a mut S);
+pub(super) struct VisibleOrHidden<'a, S>(pub(super) &'a mut S);
 
 impl<S: ZoomSource> ScaleReportSource for VisibleOrHidden<'_, S> {
     fn refresh_scale_report(&mut self, world: &mut World, target: TargetId) -> Option<(u32, u32)> {
@@ -357,7 +357,7 @@ fn fold_change(mut scaling: DisplayScaling, change: ScalingChange) -> DisplaySca
     scaling
 }
 
-fn seat_has_held_window(world: &World, seat: GhostSeatId) -> bool {
+pub(super) fn seat_has_held_window(world: &World, seat: GhostSeatId) -> bool {
     seat_windows(world, seat).is_some_and(|windows| {
         windows.scopes().any(|scope| {
             [windows.char_window(scope), windows.balloon_window(scope)]

@@ -158,8 +158,9 @@ impl EmoPresenter {
             return None;
         };
         let window_dpi = world.get::<DPI>(t.window).map(|d| (d.dpi_x, d.dpi_y));
-        let (scale, tag, _) = t.scales(window_dpi);
+        let (scale, tag, capped) = t.scales(window_dpi);
         t.window_scale = Some((scale, tag));
+        t.tag_capped = capped.then_some(t.tag);
         let size = tag.extent(scale, (native.w, native.h));
         tracing::debug!(?target, k_ratio = ?scale, ?tag, ?size, "resize_hidden: 窓の大きさだけを合わせる");
         Some(size)
