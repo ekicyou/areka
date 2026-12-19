@@ -1,3 +1,4 @@
+windows_core::link!("user32.dll" "system" fn GetAsyncKeyState(vkey : i32) -> SHORT);
 windows_core::link!("user32.dll" "system" fn SystemParametersInfoW(uiaction : UINT, uiparam : UINT, pvparam : PVOID, fwinini : UINT) -> windows_core::BOOL);
 pub const IDC_ARROW: windows_core::PCSTR = windows_core::PCSTR(32512 as _);
 pub const IDC_CROSS: windows_core::PCSTR = windows_core::PCSTR(32515 as _);
@@ -8,5 +9,12 @@ pub const IDC_NO: windows_core::PCSTR = windows_core::PCSTR(32648 as _);
 pub const IDC_SIZEALL: windows_core::PCSTR = windows_core::PCSTR(32646 as _);
 pub const IDC_WAIT: windows_core::PCSTR = windows_core::PCSTR(32514 as _);
 pub type PVOID = *mut core::ffi::c_void;
+pub type SHORT = i16;
+pub const SPI_GETMOUSEHOVERTIME: i32 = 102;
 pub const SPI_GETWHEELSCROLLLINES: i32 = 104;
 pub type UINT = u32;
+pub const VK_LBUTTON: i32 = 1;
+pub const VK_MBUTTON: i32 = 4;
+pub const VK_RBUTTON: i32 = 2;
+pub const VK_XBUTTON1: i32 = 5;
+pub const VK_XBUTTON2: i32 = 6;

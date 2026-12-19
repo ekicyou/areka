@@ -1,6 +1,6 @@
 # Implementation Plan
 
-- [ ] 1. OS の止まりの時間とボタンの状態を読む束縛を作り直す
+- [x] 1. OS の止まりの時間とボタンの状態を読む束縛を作り直す
   - 入力の crate の束縛の指示書（`crates/tool-bindings/src/areka-input.txt`）の `--filter` に、止まったと見なす時間の読み（`SPI_GETMOUSEHOVERTIME`）・ボタンの今の状態の読み（`GetAsyncKeyState`）・左・右・中・拡張 2 つのボタンの仮想キー（`VK_LBUTTON`・`VK_RBUTTON`・`VK_MBUTTON`・`VK_XBUTTON1`・`VK_XBUTTON2`）を足す
   - `cargo run -p tool-bindings -- areka-input` で生成物を作り直す。生成物は手で書かない。束縛の型は crate の外へ出さない
   - 指示書は `--dead-code` で作るので、使っていない名前の警告は出ない見込み。出たときだけ 5.1 で 0 に戻す
