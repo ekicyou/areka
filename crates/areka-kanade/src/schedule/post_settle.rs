@@ -111,7 +111,7 @@ fn never_sends(phase: &Phase) -> bool {
     matches!(
         phase,
         Phase::Unloading {
-            cause: TermCause::Fault(_)
+            cause: TermCause::Fault(_) | TermCause::HelperExitedWhileClosing
         } | Phase::Stopped
     )
 }

@@ -48,10 +48,10 @@ fn state_in(phase: Phase) -> State {
     state
 }
 
-/// `Unloading{cause}` の 5 値が公開語彙へ 1 対 1 で写る（原因を問わず）。
-/// Fault は種類と理由をそのまま運ぶ。
+/// `Unloading{cause}` の 6 値が公開語彙へ写る（原因を問わず）。
+/// Fault は種類と理由をそのまま運び、閉じる途中の手伝いの死は無言の閉鎖になる。
 #[test]
-fn unloading_cause_maps_to_the_public_vocabulary_for_all_five_values() {
+fn unloading_cause_maps_to_the_public_vocabulary_for_all_six_values() {
     let fault = ShioriFault {
         kind: ShioriFaultKind::ConnectFailed,
         reason: "connect refused".to_string(),
@@ -67,6 +67,10 @@ fn unloading_cause_maps_to_the_public_vocabulary_for_all_five_values() {
         (
             TermCause::Fault(fault.clone()),
             KanadeStopCause::Fault(fault),
+        ),
+        (
+            TermCause::HelperExitedWhileClosing,
+            KanadeStopCause::CloseSilent,
         ),
     ];
     for (internal, public) in pairs {
@@ -371,4 +375,31 @@ fn stop_notice_carries_the_closing_script_taken_from_the_state() {
             closing_script: Some(r"\0じゃあね\-".to_string()),
         })),
     );
+}
+
+#[test]
+fn helper_exit_while_closing_carries_no_closing_script() {
+    let mut state = state_in(Phase::Unloading {
+        cause: TermCause::HelperExitedWhileClosing,
+    });
+    state.talk_record.closing = Some(r"\0じゃあね\-".to_string());
+    let (cause, _, closing) = crate::actor_stop::stop_term(&state);
+    assert_eq!(cause, Some(KanadeStopCause::CloseSilent));
+    assert_eq!(closing, None);
+}
+
+#[test]
+fn term_cause_labels_are_distinct_words() {
+    let labels = [
+        TermCause::Quit.label(),
+        TermCause::Forced.label(),
+        TermCause::CloseSilent.label(),
+        TermCause::DeadlineExceeded.label(),
+        TermCause::Fault(ShioriFault::unknown()).label(),
+        TermCause::HelperExitedWhileClosing.label(),
+    ];
+    let mut sorted = labels.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(sorted.len(), 6);
 }
