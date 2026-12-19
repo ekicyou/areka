@@ -6,7 +6,7 @@ use crate::runtime::keyframe_types::{
     FillMode, IterationCount, IterationDelay, KeyframePoint, KeyframeRejection, KeyframeSample,
     PointValue, SampleValue,
 };
-use crate::runtime::types::{DirectRequest, DirectTarget};
+use crate::runtime::types::{DirectRejection, DirectRequest, DirectTarget};
 use crate::runtime::types::{EvaluatedValue, StartResult};
 use crate::storyboard::{Storyboard, StoryboardEntry};
 use crate::time::TimeScale;
@@ -1052,6 +1052,79 @@ fn fade_with_zero_length_stops_at_once() {
     rt.tick(at_ms(500));
 
     rt.fade_keyframe("x", at_ms(500), ms(0), None, 7);
+    assert_eq!(held(&rt), Some(UNAPPLIED));
+    rt.tick(at_ms(600));
+    assert_eq!(held(&rt), Some(UNAPPLIED));
+}
+
+fn direct_from_current(to: f64, start_ms: i64) -> DirectRequest {
+    DirectRequest {
+        targets: vec![DirectTarget {
+            variable: "x".to_string(),
+            to,
+            from: None,
+        }],
+        start_time: at_ms(start_ms),
+        end_time: at_ms(start_ms + 1000),
+        easing: None,
+        range: None,
+        tag: 0,
+    }
+}
+
+#[test]
+fn conclude_tagged_leaves_infinite_playback_and_does_not_count_it() {
+    let mut rt = DolaRuntime::with_seed(0);
+    let mut request = ramp(0);
+    request.iterations = IterationCount::Infinite;
+    request.tag = 5;
+    rt.start_keyframe(request).expect("accepted");
+    rt.tick(at_ms(500));
+
+    assert_eq!(rt.conclude_tagged(5), 0);
+    rt.tick(at_ms(600));
+    assert_eq!(held(&rt), Some(applied(16.0)));
+}
+
+#[test]
+fn direct_change_starts_from_a_keyframe_value_of_weight_one() {
+    let mut rt = DolaRuntime::with_seed(0);
+    rt.start_keyframe(ramp(0)).expect("accepted");
+    rt.tick(at_ms(500));
+
+    rt.start_direct(direct_from_current(100.0, 500))
+        .expect("weight one is a starting point");
+    rt.tick(at_ms(500));
+    assert_eq!(rt.value("x"), Some(&EvaluatedValue::Float(15.0)));
+}
+
+#[test]
+fn direct_change_without_start_is_rejected_for_unapplied_keyframe_value() {
+    let mut rt = DolaRuntime::with_seed(0);
+    rt.start_keyframe(ramp(0)).expect("accepted");
+    rt.tick(at_ms(500));
+    rt.stop_keyframe("x");
+
+    let err = rt
+        .start_direct(direct_from_current(100.0, 600))
+        .expect_err("unapplied has no starting point");
+    assert!(matches!(
+        err,
+        RuntimeError::DirectRejected {
+            reason: DirectRejection::NoStartValue,
+            ..
+        }
+    ));
+    assert_eq!(held(&rt), Some(UNAPPLIED));
+}
+
+#[test]
+fn stop_variable_on_keyframe_leaves_unapplied() {
+    let mut rt = DolaRuntime::with_seed(0);
+    rt.start_keyframe(ramp(0)).expect("accepted");
+    rt.tick(at_ms(500));
+
+    rt.stop_variable("x", at_ms(500));
     assert_eq!(held(&rt), Some(UNAPPLIED));
     rt.tick(at_ms(600));
     assert_eq!(held(&rt), Some(UNAPPLIED));
