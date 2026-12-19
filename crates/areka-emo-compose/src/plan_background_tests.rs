@@ -348,3 +348,28 @@ fn a_back_cluster_of_only_base_leaves_no_front_open() {
         scratch.marks
     );
 }
+
+/// 基底の外へはみ出す背面のコマも外形に入り、`background` の有無で外形は変わらない。
+#[test]
+fn a_back_frame_outside_the_base_counts_toward_the_extent() {
+    let text = "charset,UTF-8\n\
+        surface0\n{\n\
+        element0,overlay,a.png,0,0\n\
+        animation10.interval,always\n\
+        animation10.option,background\n\
+        animation10.pattern0,overlay,1,0,20,30\n\
+        }\n\
+        surface1\n{\nelement0,overlay,c.png,0,0\n}\n";
+    let extent_of = |text: &str| {
+        let (world, atlas) = world_of(text, None);
+        let pattern = PatternState::default();
+        let (_, extent) = ops_and_extent(&world, &atlas, 0, &BindSet::default(), &pattern);
+        extent.expect("外形を求められる")
+    };
+    let back = extent_of(text);
+    assert_eq!((back.w, back.h), (22, 32));
+    assert_eq!(
+        back,
+        extent_of(&text.replace("option,background", "option,shared-index"))
+    );
+}
