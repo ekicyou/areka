@@ -165,3 +165,51 @@
 - 殺された手伝いへの往復が `Ipc` で返るか、`SendMessageTimeout` の上限まで待って `Timeout` で返るか（`areka-shiori-client/src/client.rs`・`parent_window.rs`）。run7 は `Disconnected`（`Ipc` か `HelperExited`）だった。議題 3 に効く。
 - タスクマネージャーが「アプリ」の行にまとめるプロセスの決め方（親のプロセスの番号か）。案 2 を採るときだけ要る。
 - 同じウェーブの spec と `crates/areka-session/src/seat_closing.rs`・`ghost_quit.rs` が重なるか（案 B・C のときだけ）。
+
+## 8. 設計の段の調べと決め（2026-12-19）
+
+> 進め方は kiro-spec-design の軽い調べ（既存の仕組みの拡張）。使ったスキルは kiro-spec-design の規則（design-principles・design-discovery-light・design-synthesis・design-review-gate）と japanese-writing（文書の書き方）。外の調べは要件の段の §3 で足りたので足していない。
+
+### 8.1 調べたこと
+
+- **死活の観測の流れ**: shiori のアクター（`shiori/real.rs` の `run_shiori_loop`）は、メッセージを受けるたびと手空き 500 ms ごとに `backend.status()`（`HelperLifecycle::status`・sticky）を見て、初めて `Exited` を見たら `helper_exited` を記録し、`ShioriDown` を down-relay 経由で kanade の受信箱へ送る。往復の失敗の返事は kanade の殻（`actor.rs` の `drive_translating`）が同じ処理の中で運行表へ入れ直すので、受信箱の `ShioriDown` はその後で読まれる。失敗の時点で運行表が手伝いの生死を知る道は、今は無い。
+- **失敗の種類は生死を表さない**: 手伝いへの往復は `SendMessageTimeout(SMTO_ABORTIFHUNG)`。手伝いが殺されたとき、失敗は `Timeout` にも `Ipc`（`SendFailed`）にもなり得る（`areka-shiori-client/src/client.rs` の振り分け）。`Ipc` は kanade の中の通路の切断（`shiori channel disconnected`）でも作られる。要件 1.7 のとおり、種類でなくプロセスの終わりで決める必要がある。
+- **共有の置き場**: `ShioriProbe`（`shiori/probe.rs`）は shiori のアクターと外が共有する `Arc` の置き場で、`GhostRuntime::shiori_probe()` から areka-session も読める。`spawn_shiori_actor` の戻り値の形を変えずに旗を足せる。
+- **プロセスの終わりの待ち**: `HelperHandle::wait_for_exit`（`process_host.rs`・`pub(crate)`）が `WaitForSingleObject` 1 回で上限まで待てる。`HelperLifecycle` に上限つきの問い合わせを足せば、失敗の直後に「窓は壊れたがプロセスはまだ終わり切っていない」間を待てる。
+- **自分で手伝いを終わらせる道**: 後始末の上限の見張り（`GhostRuntime::shutdown_within`）は、上限で手伝いを終わらせる（`ShioriUnblock`）。閉じる途中にこれが起きた場合も、プロセスが終わったので閉鎖に数える。
+- **areka-session の入口**: 席の止まりは `ghost_quit::run_ghost_quit_phase` から、切り替えの予約があれば `ghost_switch::on_ghost_stopped`、無ければ `seat_closing::on_seat_stopped` へ渡る。切り替えの止まりの閉じる道（`drop_switch_for_close`・`stop_closing_target`・受理されなかった切り替え）も最後に `on_seat_stopped` を呼ぶ。止まりかけの席（`SeatClosing::closing`）は `on_seat_stopped` の中の `release` で消える。
+- **同じウェーブとの重なり**: C44 の 6 本の触るファイル（`roadmap.md` のウェーブ編成）と比べた。areka-session で触る `seat_closing.rs` と新しい `seat_closing_helper_exit.rs` は、どの spec の一覧にも無い（`window-timed-directives` は決めしだいで `ghost_session_scope_scale.rs` だけ）。新しいファイルは `seat_closing.rs` から `#[path]` で宣言し、`lib.rs` を触らない。`actor.rs` は `mouse-hover-event` が `KanadeMsg` に値を足すと受信の `match` に 1 行入り得るが、こちらの変更は `spawn_kanade_translating` の引数と `drive_translating` の入れ直しの所で、行は離れている。`msg.rs` は触らない。areka-shiori-client の `lifecycle.rs` と areka-ghost の `runtime.rs` はどの spec の一覧にも無い。
+
+### 8.2 決めたこと
+
+#### 決め: 分ける場所は kanade（主）と areka-session（受信箱の順の揺れだけ）
+- **背景**: 要件は「閉じる途中」を UI の受け付け（`close_request_accepted`）から数える。kanade は終了の要求を読むまで閉じる途中を知らない。要件の議論で、記録は kanade の側に 1 件（ゴースト名・段・失敗の種類・閉鎖として扱ったこと）と決まった。
+- **比べた案**: ⑴ kanade だけ（UI の受け付けを共有の旗で kanade へ見せる）。旗の書き手が areka-input の `MouseWiring::send_close_request` になり、`mouse-hover-event` と areka-input を分け合う。2 つの旗の立った順も分からない。⑵ areka-session だけ。kanade の記録に段が載らず、運行表の不変条件（要件 2）も閉じない。⑶ 両方。
+- **採った案**: ⑶。kanade は自分の知る閉じる途中（`pending_close`・`ClosePending`・`CloseTalkWait`）で決めて記録する（run7 を含む大半）。areka-session は「受け付けた後・kanade の未読の間」の死だけを `on_seat_stopped` の先頭で写し直し、同じ event 名で記録する。
+- **引き換え**: 決める所が 2 つになる。areka-session の側は、公開の `Fault` だけを写し直すので、kanade が決めた閉鎖と二重にならない。
+
+#### 決め: 手伝いの生死は `ShioriProbe` の旗で運び、殻が失敗の入れ直しの直前だけ写す
+- **背景**: 失敗の返事の時点で運行表が生死を知る必要がある（要件 1.7・3.4）。`msg.rs` の `ShioriOutcome`・`ShioriFailure`・`KanadeConfig` は触れない。
+- **採った案**: shiori のアクターが `Exited` を初めて見たら旗を立ててから `ShioriDown` を送る。失敗の往復では、返事の前に `status_within(HELPER_EXIT_GRACE)` で終わりを待って確かめる。kanade の殻は、失敗の返事（`ShioriReply{Failed}`・`TranslateDone(Err)`）を入れ直す直前にだけ旗を `State::helper_gone` へ写す（`sync_online` と同じ作法で運行表は純粋のまま）。`spawn_kanade_translating` に `liveness: ShioriProbe` を足す。
+- **メッセージの初めに写さない訳**: 受け付けより先に観測された死は、`ShioriDown` が受信箱で終了の要求より先に読まれて故障になる（要件 3.1）。初めに写すと、まだ読まれていない `ShioriDown` より先に死を知り、後から読む終了の要求の後で閉鎖に数えてしまう。
+- **areka-session の 3.1**: `accept` の時点で旗を控え、受け付けの時点で観測済みだった席は写し直さない。
+
+#### 決め: 内部の止まり方に 1 値（`TermCause::HelperExitedWhileClosing`）を足し、公開の `CloseSilent` へ写す（ギャップ分析の A2）
+- **背景**: 今の `TermCause::CloseSilent` をそのまま使うと、`post_settle::never_sends` が死んだ手伝いへ控えの `OnHostComplete` を送り、`stop_term` が別れの台詞の台本を停止の知らせに載せる。
+- **採った案**: 内部の値を 1 つ足す（`pub(crate)`・`types.rs`）。`stop_cause_of` で `CloseSilent` へ写し、`never_sends` と `stop_term` では `Fault` と同じ側に置く。公開の語彙は増えない。wildcard の無い `match` がコンパイルで漏れを止める。
+
+#### 決め: 判定は `to_unloading_fault` の 1 か所に置き、決まった後の保持も同じ所で行う
+- 入口 4 つは触らない（`translate::on_done` と `host_complete::on_complete_reply` は `config` を渡すだけ）。判定（保つ・閉鎖・故障）と記録は新しい `schedule/helper_exit.rs` に置く。決まった後は状態を変えず行動も返さない（`ShioriUnload` を 2 度出さない）。
+
+### 8.3 まとめ方の見直し（design-synthesis）
+
+- **一般化**: 4 つの入口の「故障へ進む」は同じ問題の変形なので、1 つの判定（保つ・閉鎖・故障の 3 値）にまとめた。段ごとの特別な扱いは作らない。
+- **作るか使うか**: 生死の確かめは、今ある `HelperLifecycle` の sticky の死活と `WaitForSingleObject` の待ちを使う。新しい監視のスレッドは作らない。共有の置き場も今の `ShioriProbe` を使う。
+- **削ったもの**: 終了の要求を受けた時点で死が分かっていたら故障へ進める腕は作らない（殻がメッセージの初めに写さないので要らない）。areka-session の写し直しの対象は公開の `Fault` だけにし、切り替えの止まりの道には足さない（どれも最後に `on_seat_stopped` を通る）。実際の手伝いで殺す結合テストは足さない（順の揺れは決定論テストと実機で確かめる）。
+
+### 8.4 残る危うさ
+
+- 失敗の直後の待ち（仮に 100 ms）を超えてプロセスの終わりが観測されると、閉じる途中でも故障になる。実機の記録の順で確かめる。
+- 受け付けの前に観測された死でも、down-relay を経た `ShioriDown` が受信箱で終了の要求より後に届くと閉鎖に数える（間はスレッドの切り替え 1 回分）。
+- 「受け付けより先に消えた」は観測の時点で決める。観測は最大 500 ms 遅れる（手空きの確かめ）。
+- タスクマネージャーが本体を終わらせるまでの時間（穴 ⑶）は分かっていない。実機の確かめで閉じてから終わるまでの時間を報告する。

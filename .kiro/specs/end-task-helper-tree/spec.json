@@ -1,16 +1,16 @@
 {
   "feature_name": "end-task-helper-tree",
   "created_at": "2026-12-19T04:40:08Z",
-  "updated_at": "2026-12-19T04:42:43Z",
+  "updated_at": "2026-12-19T05:59:36Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
