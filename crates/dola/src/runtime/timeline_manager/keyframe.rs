@@ -47,13 +47,6 @@ pub(crate) struct KeyframeBody {
     pub shape: KeyframeShape,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the keyframe facade that calls these is wired in a later step"
-    )
-)]
 pub(crate) enum KeyframeShape {
     Points(PointTrack),
     Fade(FadeTrack),

@@ -6,18 +6,19 @@ use std::mem::discriminant;
 use crate::compile::CompiledStoryboard;
 use crate::easing::{EasingFunction, EasingName};
 use crate::storyboard::{InterruptionPolicy, LoopOffset, LoopOffsetRange};
-use crate::time::{TimeDelta, TimePoint, TimeSpan};
+use crate::time::{TimeDelta, TimePoint, TimeScale, TimeSpan};
 use crate::variable::AnimationVariableDef;
 
 use super::DolaRuntime;
 use super::conflict_resolver;
 use crate::runtime::keyframe_types::{
-    IterationCount, IterationDelay, KeyframeRejection, KeyframeRequest, PointValue,
+    IterationCount, IterationDelay, KeyframeRejection, KeyframeRequest, KeyframeSample, PointValue,
+    default_easing,
 };
 use crate::runtime::timeline_manager::keyframe::{
-    KeyframeBody, KeyframeShape, PointTrack, TrackValue,
+    FadeTrack, KeyframeBody, KeyframeShape, PointTrack, TrackValue,
 };
-use crate::runtime::types::{MIN_LOOP_DURATION, RuntimeError, StartResult};
+use crate::runtime::types::{EvaluatedValue, MIN_LOOP_DURATION, RuntimeError, StartResult};
 
 impl DolaRuntime {
     /// キーフレームの再生を始める（文書を読み込んでいなくてよい）。拒むときは何も変えずに Err。
@@ -84,6 +85,95 @@ impl DolaRuntime {
             end_time,
             affected_group_ids,
         })
+    }
+
+    /// 変数のキーフレームの再生（戻す止め方を含む）を終え、変数を当てていないにする。
+    pub fn stop_keyframe(&mut self, variable: &str) {
+        let entry = self.timeline_manager.keyframe_group_for(variable);
+        if let Some(gid) = entry {
+            let cancelled = self.cancel(gid);
+            debug_assert!(
+                cancelled.is_ok(),
+                "an instance with live entries is not terminal: {cancelled:?}"
+            );
+        }
+        let held_keyframe = matches!(
+            self.subscription_manager.held_value(variable),
+            Some(EvaluatedValue::Keyframe(_))
+        );
+        if entry.is_some() || (held_keyframe && !self.timeline_manager.has_live_entry(variable)) {
+            self.subscription_manager.record_value(
+                variable,
+                EvaluatedValue::Keyframe(KeyframeSample::Unapplied),
+            );
+        }
+    }
+
+    /// 時刻 at の値を持ったまま、当て具合を length と形（None は ease）で 0 へ下げてから当てていないにする。
+    ///
+    /// tag は戻しに付ける印（印で飛ばす頼みで終わりの姿へ飛ばせる）。
+    pub fn fade_keyframe(
+        &mut self,
+        variable: &str,
+        at: TimePoint,
+        length: TimeSpan,
+        easing: Option<EasingFunction>,
+        tag: u64,
+    ) {
+        let origin = match self.timeline_manager.keyframe_group_for(variable) {
+            Some(gid) => self.instance_manager.get(gid).ok().and_then(|instance| {
+                self.timeline_manager
+                    .evaluate_started_entry(gid, variable, at, instance)
+            }),
+            None if self.timeline_manager.has_live_entry(variable) => return,
+            None => self.subscription_manager.held_value(variable).cloned(),
+        };
+        let Some(EvaluatedValue::Keyframe(sample)) = origin else {
+            return;
+        };
+        let KeyframeSample::Applied { value, weight } = sample else {
+            return self.stop_keyframe(variable);
+        };
+        if length == TimeSpan::ZERO {
+            return self.stop_keyframe(variable);
+        }
+        let Ok(plan) = conflict_resolver::plan_conflicts(
+            &[variable],
+            at,
+            &mut self.timeline_manager,
+            &self.instance_manager,
+            &BTreeSet::new(),
+        ) else {
+            return;
+        };
+
+        let mut compiled = CompiledStoryboard {
+            storyboard_name: String::new(),
+            timelines: BTreeMap::new(),
+            time_scale: TimeScale::ONE,
+            loop_count: 1,
+            interruption_policy: InterruptionPolicy::Trim,
+            loop_offset: None,
+            total_base_duration: length,
+            triggers: Vec::new(),
+        };
+        let (group_id, _, _) = self.begin_instance("", &compiled, at, length, Some(tag), plan);
+        let easing = easing.unwrap_or_else(default_easing);
+        let body = KeyframeBody {
+            duration: length,
+            shape: KeyframeShape::Fade(FadeTrack {
+                value,
+                from_weight: weight,
+                easing,
+            }),
+        };
+        self.timeline_manager
+            .insert_keyframe_entry(group_id, variable, body);
+        let committed = self.commit_instance(group_id, &mut compiled);
+        debug_assert!(
+            committed.is_ok(),
+            "a just-begun instance moves to Playing: {committed:?}"
+        );
     }
 
     /// 点・値の種類・文書の型・間と値の範囲を検べる（時刻と割り込みの前の検査）。

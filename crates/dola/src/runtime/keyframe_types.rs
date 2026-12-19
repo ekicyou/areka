@@ -42,11 +42,7 @@ impl KeyframeRequest {
         Self {
             variable: variable.into(),
             points,
-            easing: EasingFunction::Css(
-                "ease"
-                    .parse::<CssEasing>()
-                    .expect("\"ease\" is a valid CSS easing keyword"),
-            ),
+            easing: default_easing(),
             duration,
             time_scale: TimeScale::ONE,
             delay: TimeDelta::ZERO,
@@ -208,3 +204,11 @@ pub enum NextChange {
 #[cfg(test)]
 #[path = "keyframe_types_tests.rs"]
 mod tests;
+
+pub(crate) fn default_easing() -> EasingFunction {
+    EasingFunction::Css(
+        "ease"
+            .parse::<CssEasing>()
+            .expect("\"ease\" is a valid CSS easing keyword"),
+    )
+}

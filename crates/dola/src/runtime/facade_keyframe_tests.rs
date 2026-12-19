@@ -1004,3 +1004,55 @@ fn integer_variable_keeps_the_keyframe_value_unrounded() {
     rt.tick(at_ms(500));
     assert_eq!(rt.value("n"), Some(&applied(1.75)));
 }
+
+fn faded(value: f64, weight: f64) -> EvaluatedValue {
+    EvaluatedValue::Keyframe(KeyframeSample::Applied {
+        value: SampleValue::Scalar(value),
+        weight,
+    })
+}
+
+#[test]
+fn stop_in_the_middle_leaves_the_variable_unapplied() {
+    let mut rt = DolaRuntime::with_seed(0);
+    rt.start_keyframe(ramp(0)).expect("accepted");
+    rt.tick(at_ms(500));
+
+    rt.stop_keyframe("x");
+    assert_eq!(held(&rt), Some(UNAPPLIED));
+    rt.tick(at_ms(600));
+    assert_eq!(held(&rt), Some(UNAPPLIED));
+}
+
+#[test]
+fn fade_lowers_the_weight_per_tick_then_becomes_unapplied() {
+    let mut rt = DolaRuntime::with_seed(0);
+    rt.start_keyframe(ramp(0)).expect("accepted");
+    rt.tick(at_ms(500));
+
+    rt.fade_keyframe(
+        "x",
+        at_ms(500),
+        ms(1000),
+        Some(EasingFunction::Named(EasingName::Linear)),
+        7,
+    );
+    rt.tick(at_ms(1000));
+    assert_eq!(held(&rt), Some(faded(15.0, 0.5)));
+    rt.tick(at_ms(1250));
+    assert_eq!(held(&rt), Some(faded(15.0, 0.25)));
+    rt.tick(at_ms(1500));
+    assert_eq!(held(&rt), Some(UNAPPLIED));
+}
+
+#[test]
+fn fade_with_zero_length_stops_at_once() {
+    let mut rt = DolaRuntime::with_seed(0);
+    rt.start_keyframe(ramp(0)).expect("accepted");
+    rt.tick(at_ms(500));
+
+    rt.fade_keyframe("x", at_ms(500), ms(0), None, 7);
+    assert_eq!(held(&rt), Some(UNAPPLIED));
+    rt.tick(at_ms(600));
+    assert_eq!(held(&rt), Some(UNAPPLIED));
+}
