@@ -356,3 +356,7 @@ mod tests;
 #[cfg(test)]
 #[path = "facade_keyframe_stop_tests.rs"]
 mod stop_tests;
+
+#[cfg(test)]
+#[path = "facade_keyframe_wake_tests.rs"]
+mod wake_tests;
