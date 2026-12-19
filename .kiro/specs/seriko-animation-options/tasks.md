@@ -9,7 +9,7 @@
   - _Dispatch: mechanical — 設計が関数の形と替え方を示す_
   - _Requirements: 1.3, 2.6_
 
-- [ ] 1.2 option の行の値の型と、崩れの理由を返す純粋な読み手を作る
+- [x] 1.2 option の行の値の型と、崩れの理由を返す純粋な読み手を作る
   - 語の集合（`exclusive`・`background`・`shared-index`）・排他の相手の ID の並び・崩れの理由の型を新しいファイルに置き、読み手のモジュールから再公開する
   - 語は `+` で分け、大文字・小文字まで同じ綴りだけを使い、順と重ねを問わない。知らない語・空の語は理由に足し、同じ行の知っている語は働かせる
   - ID の並びは 3 つ目の欄から継ぎ直した文字列を 1.1 の関数で読み、閉じ括弧の無い並び・読めた ID が 0 個の並びでは `exclusive` を外す。読めない要素は要素ごとに理由を足して飛ばす。`exclusive` の無い行の並びと、並びの後ろに残る欄も理由にする。括弧の無い並びは受ける
@@ -216,3 +216,8 @@
   - 完了: 上の試験・clippy・fmt がすべて緑で、確かめの各項に外れが無い
   - _Dispatch: standard — 赤が出れば持ち場をまたいで直す_
   - _Requirements: 7.1, 7.2, 8.1, 8.2, 8.3, 8.4, 8.5_
+
+## Implementation Notes
+- `read_option_line`・`OptionLine` は decode から呼ばれるまで `#[cfg_attr(not(test), expect(dead_code, ...))]` を付けてある。1.5 で decode から呼ぶときに両方の属性を外す（残すと満たされない expect で clippy が赤）。
+- 並びの中の空の要素は `UnreadableTarget("")`。中身がまるごと空（`()`・`[]`・`( )`）だけが `EmptyList` のみ。
+- areka-emo-atlas に依存するクレートの clippy `-D warnings` は、生成物 `crates/areka-emo-atlas/src/bindings.rs` の既存の dead_code で赤になる（この spec の範囲外・`tools/test-all.ps1` は clippy を回さない）。
