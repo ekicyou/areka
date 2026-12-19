@@ -105,7 +105,7 @@ fn parse_notes_warn_once_each_and_directive_is_sent() {
     let mut sink = MoveCueSink::new(tx);
     let cue = |tokens: &[&str]| actor_carrier_cue("1", "move", tokens);
 
-    let logs = capture_logs(|| sink.emit(cue(&["--X=abc", "--bogus=1", "--time=500"])));
+    let logs = capture_logs(|| sink.emit(cue(&["--X=abc", "--bogus=1", "--time=soon"])));
     let substituted: Vec<&String> = logs
         .iter()
         .filter(|l| l.contains("level=WARN") && l.contains("move_arg_substituted"))

@@ -97,7 +97,7 @@
   - _Requirements: 3.9, 4.1, 4.4, 4.5_
 
 - [ ] 4. 受け口と引数（areka-runtime・areka-placement）
-- [ ] 4.1 `\![move]`・`\![moveasync]` の引数を時間の読み手で読む
+- [x] 4.1 `\![move]`・`\![moveasync]` の引数を時間の読み手で読む
   - 時間・速さの形・ID を 2.2 の読み手の結果で取り、`--time`・`--easing`・`--ease`・`--event`・`--async` を知っているキーにする。`--option=force-overlap-events` は今の知らないオプションの記録のまま
   - 「時間を無視して最終位置へ置いた」の記録の腕を外し、移動の指示から時間の欄を外す（時間は動き方の値が持つ）
   - 移動の受け口のファイルに、動き方（長さ・速さの形）・同期か非同期か（ID つき）・発火時刻とトークの番号の印の型だけを先に置く（4.2・4.3 が使う）
@@ -287,3 +287,4 @@
 - 1: 倍率の途中は毎フレーム窓の大きさを変える形に決めた（research.md 14 章）。SSP はタグの倍率の変化で `OnShellScaling` を送らなかった。これに合わせ、タグの倍率の変化では `OnShellScaling`・`OnBalloonScaling` を送らないと決めた（要件 8.3・8.4・8.7・research.md 14.2）。遊ぶ人が倍率を変えたときは今の道で送る。
 - 3.4: 表示層はタグの倍率を描く・大きさ・比べ・逆算に掛けた。5.5 で残り 2 つを直す: バルーンの文字の層と `TextSlotView`（`read.rs`）がまだ k だけで描く・`resize_hidden` は上限で下げても `tag_capped` を書かない。`scope_scale.rs` の表はタグの倍率を 6.2 で持つ。
 - 3.5: 当たりを切る間はシェルの窓の根の `Visual.is_visible` も false にし、wintf の `hit_test_ex` は見えない部分木へ入らない（文字の箱も当たらない）。窓を残したまま目標を外す道を作るなら、外す前に `set_hit_enabled(true)` で根を戻す。
+- 4.1: `parse_move_directive` は名前を受けず `timed_directive_of("move", …)` で読む（`moveasync` でも同じ結果）。4.3 の受け口は `parse_move_command` を呼び、`MoveMode` を作る。

@@ -13,7 +13,9 @@
 
 use std::sync::mpsc::Sender;
 
+use areka_sakura::{EasingChoice, TalkId};
 use dola::cue::{CueCommand, TalkCue};
+use dola::{TimePoint, TimeSpan};
 use tracing::{debug, warn};
 use wintf::ecs::world::TickWaker;
 
@@ -24,7 +26,7 @@ use areka_placement::script_balloon::{
 
 #[path = "move_cue_args.rs"]
 mod args;
-pub use args::parse_move_directive;
+pub use args::{MoveCommand, parse_move_command, parse_move_directive};
 
 #[path = "move_cue_geometry.rs"]
 mod geometry;
@@ -77,8 +79,6 @@ pub struct MoveDirective {
     pub x: AxisSpec,
     /// Y 軸指定（同上）。
     pub y: AxisSpec,
-    /// 移動時間 ms（省略=0）。`>0` は補間せず即時に置く（読みが記録する）。
-    pub duration_ms: u32,
     /// 基準（解き方は適用の側 `move_cue_place.rs`）。
     pub base: MoveBase,
     /// 基準側の参照点（省略=left.top）。
@@ -87,6 +87,27 @@ pub struct MoveDirective {
     pub move_offset: RefPoint,
     /// `--option=ignore-sticky-window`。真なら組の相手を連れ動かさない（`move_cue_place.rs`）。
     pub ignore_sticky_window: bool,
+}
+
+/// 合図の発火時刻とトークの番号の印。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CueStamp {
+    pub fire_time: TimePoint,
+    pub talk: Option<TalkId>,
+}
+
+/// 動き方（長さと速さの形）。長さ 0 は瞬時。
+#[derive(Debug, Clone, PartialEq)]
+pub struct MotionSpec {
+    pub duration: TimeSpan,
+    pub easing: EasingChoice,
+}
+
+/// 同期（`\![move]`）か非同期（`\![moveasync]`）か。`event` は着いたときの知らせの ID。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MoveMode {
+    Sync { event: Option<String> },
+    Async { event: Option<String> },
 }
 
 /// 軸指定（X/Y 共通）。

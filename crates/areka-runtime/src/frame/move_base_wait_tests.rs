@@ -85,7 +85,6 @@ fn move_to(scope: u32, base: &str, base_scope: u32) -> PositionCue {
         scope,
         x: AxisSpec::Px(10),
         y: AxisSpec::Px(20),
-        duration_ms: 0,
         base: MoveBase::OtherGhost {
             sakura_name: base.to_string(),
             scope: base_scope,

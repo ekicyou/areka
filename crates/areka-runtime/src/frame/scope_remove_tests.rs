@@ -23,7 +23,6 @@ fn move_of(scope: u32) -> PositionCue {
         scope,
         x: AxisSpec::Px(10),
         y: AxisSpec::Px(20),
-        duration_ms: 0,
         base: MoveBase::Screen,
         base_offset: RefPoint::LEFT_TOP,
         move_offset: RefPoint::LEFT_TOP,

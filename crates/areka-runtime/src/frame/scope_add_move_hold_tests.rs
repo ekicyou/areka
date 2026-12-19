@@ -13,7 +13,6 @@ fn move_to(scope: u32, x: i32, y: i32, base: MoveBase) -> PositionCue {
         scope,
         x: AxisSpec::Px(x),
         y: AxisSpec::Px(y),
-        duration_ms: 0,
         base,
         base_offset: RefPoint::LEFT_TOP,
         move_offset: RefPoint::LEFT_TOP,

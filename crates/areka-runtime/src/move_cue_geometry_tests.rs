@@ -33,7 +33,6 @@ fn directive(
         scope: 1,
         x,
         y,
-        duration_ms: 0,
         base: MoveBase::Scope(0),
         base_offset,
         move_offset,
