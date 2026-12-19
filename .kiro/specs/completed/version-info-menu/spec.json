@@ -1,0 +1,26 @@
+{
+  "feature_name": "version-info-menu",
+  "created_at": "2026-12-18T07:32:31+09:00",
+  "updated_at": "2026-12-19T01:44:25Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-19T01:44:25Z"
+    }
+  },
+  "ready_for_implementation": true
+}

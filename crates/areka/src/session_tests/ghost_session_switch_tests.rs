@@ -414,7 +414,7 @@ fn script_change_tag_switches_a_to_b_and_reaches_steady() {
                     Frame::RootAdd,
                     Frame::RootFront,
                     Frame::RootRemove,
-                    Frame::Readme,
+                    Frame::Info,
                     Frame::Close,
                     Frame::CloseAll
                 ]),

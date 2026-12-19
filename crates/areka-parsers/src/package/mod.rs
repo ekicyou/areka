@@ -22,6 +22,11 @@ mod model;
 #[cfg(test)]
 mod resolve_tests;
 
+mod readme_names;
+#[cfg(test)]
+mod readme_names_tests;
+pub use readme_names::{README_NAMES, readme_candidates};
+
 mod resolve_bind;
 pub(crate) use resolve_bind::split_scope;
 #[cfg(test)]

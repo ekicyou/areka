@@ -30,7 +30,7 @@ struct Run {
 }
 
 /// emo2 検体を起こし、台本の要求を本番の取り出しから偽の OS まで流す
-/// （`remove_readme` なら起動の前に根の `readme.txt` を消す）。
+/// （`remove_readme` なら起動の前に根の説明書の候補 `readme.txt`・`readme.md` を消す）。
 fn run(remove_readme: bool) -> Run {
     let rig = rig();
     let sample = SampleRoot::acquire("emo2").expect("emo2 は登記済みの検体");
@@ -39,6 +39,7 @@ fn run(remove_readme: bool) -> Run {
     assert!(root.is_absolute(), "検体の根は絶対パス: {}", root.display());
     if remove_readme {
         std::fs::remove_file(&readme).expect("複製の readme.txt を消せる");
+        std::fs::remove_file(root.join("readme.md")).expect("複製の readme.md を消せる");
     }
     let (backend, handle) = standard_script(ON_BOOT).build();
     let mut world = World::new();

@@ -37,9 +37,9 @@ fn shifted_to_screen(_hwnd: HWND, x: i32, y: i32) -> Option<(i32, i32)> {
     Some((x + 1000, y + 2000))
 }
 
-/// 相方側の窓で右クリック → ゴーストが「説明書」の名前だけを返す → 計画は
-/// 「説明書（無効）・区切り線・終了」になり、「終了」を選ぶと相方側のスコープの終了指示が
-/// ちょうど 1 件送られる。
+/// 相方側の窓で右クリック → ゴーストが「情報」と「説明書」の名前だけを返す → 計画は
+/// 「情報（説明書（無効）・バージョン情報）・区切り線・終了」になり、「終了」を選ぶと相方側の
+/// スコープの終了指示がちょうど 1 件送られる。
 #[test]
 fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
     let (menu_tx, menu_rx) = channel::<KanadeMsg>();
@@ -51,7 +51,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
     // 説明書のファイルは置かない（「説明書」は無効で出る）。
     let dir = TempPath::new("menu-wired-flow");
     let (_readme_tx, readme_rx) = channel::<areka_session::readme::ReadmeRequest>();
-    areka_session::readme::wire_readme(&mut world, dir.child("readme.txt"), readme_rx);
+    areka_session::readme::wire_readme(&mut world, vec![dir.child("readme.txt")], readme_rx);
     areka_session::readme::bind_pending_readme(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
@@ -90,7 +90,9 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
                 ids,
                 [
                     ResourceId::Fixed("kero.popupmenu.visible"),
+                    ResourceId::Fixed("inforootbutton.caption"),
                     ResourceId::Fixed("readmebutton.caption"),
+                    ResourceId::Fixed("firststaffbutton.caption"),
                     ResourceId::Fixed("closebutton.caption")
                 ]
             );
@@ -105,8 +107,16 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
                 ResourceOutcome::NoContent,
             ),
             (
+                ResourceId::Fixed("inforootbutton.caption"),
+                ResourceOutcome::Value("情報(&I)".to_string()),
+            ),
+            (
                 ResourceId::Fixed("readmebutton.caption"),
                 ResourceOutcome::Value("取扱説明書(&R)".to_string()),
+            ),
+            (
+                ResourceId::Fixed("firststaffbutton.caption"),
+                ResourceOutcome::NoContent,
             ),
             (
                 ResourceId::Fixed("closebutton.caption"),
@@ -121,15 +131,27 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
     assert_eq!(
         ready.plan.entries,
         [
-            PlanEntry::Item {
-                id: 1,
-                label: "取扱説明書(&R)".to_string(),
-                enabled: false,
-                checked: false,
+            PlanEntry::Submenu {
+                label: "情報(&I)".to_string(),
+                enabled: true,
+                children: vec![
+                    PlanEntry::Item {
+                        id: 1,
+                        label: "取扱説明書(&R)".to_string(),
+                        enabled: false,
+                        checked: false,
+                    },
+                    PlanEntry::Item {
+                        id: 2,
+                        label: "バージョン情報".to_string(),
+                        enabled: true,
+                        checked: false,
+                    },
+                ],
             },
             PlanEntry::Separator,
             PlanEntry::Item {
-                id: 2,
+                id: 3,
                 label: "終了".to_string(),
                 enabled: true,
                 checked: false,
@@ -137,7 +159,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
         ]
     );
 
-    let (frame, action) = ready.plan.action(2).expect("識別子 2 は終了");
+    let (frame, action) = ready.plan.action(3).expect("識別子 3 は終了");
     assert_eq!(frame, Frame::Close);
     action(
         &mut world,
@@ -175,7 +197,7 @@ fn a_right_click_on_every_emily_shaped_window_builds_its_scope_menu() {
     world.put_first_seat_map(MouseWiring::new(mouse_tx, RegionSource::Mock(no_region)));
     let dir = TempPath::new("menu-wired-emily-shaped");
     let (_readme_tx, readme_rx) = channel::<areka_session::readme::ReadmeRequest>();
-    areka_session::readme::wire_readme(&mut world, dir.child("readme.txt"), readme_rx);
+    areka_session::readme::wire_readme(&mut world, vec![dir.child("readme.txt")], readme_rx);
     areka_session::readme::bind_pending_readme(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
@@ -248,7 +270,7 @@ fn right_click_on_scope_two(reply: Option<ResourceOutcome>) -> (Vec<ResourceId>,
     world.put_first_seat_map(MouseWiring::new(mouse_tx, RegionSource::Mock(no_region)));
     let dir = TempPath::new("menu-wired-scope-two");
     let (_readme_tx, readme_rx) = channel::<areka_session::readme::ReadmeRequest>();
-    areka_session::readme::wire_readme(&mut world, dir.child("readme.txt"), readme_rx);
+    areka_session::readme::wire_readme(&mut world, vec![dir.child("readme.txt")], readme_rx);
     areka_session::readme::bind_pending_readme(
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,

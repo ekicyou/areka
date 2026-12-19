@@ -44,6 +44,7 @@ fn fake_world(state: FoundationState) -> (World, Fake) {
         opened: Vec::new(),
         closes: 0,
         releases: 0,
+        shown: Vec::new(),
     }));
     world.insert_non_send(Rc::clone(&fake));
     (world, fake)
@@ -89,7 +90,7 @@ fn begin_counting(world: &mut World, count: &Rc<Cell<u32>>) {
         },
         plan: plan::build(
             vec![
-                (Frame::Readme, counting_item("readme", count)),
+                (Frame::Info, counting_item("readme", count)),
                 (Frame::Close, counting_item("close", count)),
             ],
             &CaptionMap::default(),
@@ -209,6 +210,119 @@ fn a_selected_item_acts_exactly_once() {
     assert!(take_spawned(&mut world).is_empty());
 }
 
+/// 項目 1 つ（id 1）の計画で WinUI3 の道に乗せる。
+fn begin_single(world: &mut World, action: crate::menu::MenuAction) {
+    let entity = world
+        .spawn(WindowHandle::from_raw(0x1234 as *mut std::ffi::c_void))
+        .id();
+    let flag = Rc::clone(&desk(world).in_flight);
+    let item = MenuItem {
+        label: "readme".to_string(),
+        caption_resource: None,
+        enabled: true,
+        checked: None,
+        body: ItemBody::Action(action),
+    };
+    begin(
+        world,
+        ReadyMenu {
+            request: MenuRequest {
+                scope: 1,
+                seat: GhostSeatId::FIRST,
+                origin: MenuOrigin::Window {
+                    entity,
+                    hwnd: crate::handle_from_raw(0x1234 as *mut std::ffi::c_void),
+                },
+                screen_pos: (1030, 2040),
+            },
+            plan: plan::build(vec![(Frame::Info, item)], &CaptionMap::default()),
+            guard: InFlightGuard::engage(&flag),
+        },
+    );
+}
+
+#[test]
+fn a_selection_releases_the_foreground_once_after_its_action() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let releases_at_action = Rc::new(Cell::new(None));
+    let seen = Rc::clone(&releases_at_action);
+    let probe = Rc::clone(&fake);
+    begin_single(
+        &mut world,
+        Rc::new(move |_, _| seen.set(Some(probe.borrow().releases))),
+    );
+
+    fake.borrow_mut().outcome = Some(Outcome::Selected(ItemId(1)));
+    poll_menu_outcome(&mut world);
+
+    assert_eq!(releases_at_action.get(), Some(0), "動作の後に戻す");
+    assert_eq!(fake.borrow().releases, 1);
+}
+
+#[test]
+fn a_readme_selection_leaves_the_release_to_the_readme_window() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    begin_single(
+        &mut world,
+        Rc::new(|world, ctx| {
+            let sources = crate::menu::readme_load::ReadmeSources {
+                title: "t".to_owned(),
+                ghost: "missing-readme.txt".into(),
+                ghost_descript: "missing-descript.txt".into(),
+                shell_dir: None,
+                balloon_dir: None,
+            };
+            readme_window::request_load(world, ctx.seat, areka_session::readme::MENU_TAG, sources)
+                .expect("thread starts");
+        }),
+    );
+
+    fake.borrow_mut().outcome = Some(Outcome::Selected(ItemId(1)));
+    poll_menu_outcome(&mut world);
+    assert_eq!(fake.borrow().releases, 0, "選んだ時点では戻さない");
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while fake.borrow().shown.is_empty() && std::time::Instant::now() < deadline {
+        readme_window::drain_readme_loads(&mut world);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(
+        fake.borrow().shown,
+        vec![(crate::menu::README_WINDOW, 0)],
+        "窓を頼んでから戻す"
+    );
+    assert_eq!(fake.borrow().releases, 1);
+}
+
+#[test]
+fn a_readme_selection_that_starts_no_load_releases_in_settle() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    begin_single(
+        &mut world,
+        Rc::new(|world, ctx| {
+            readme_window::show_readme(world, ctx.seat, areka_session::readme::MENU_TAG)
+        }),
+    );
+
+    fake.borrow_mut().outcome = Some(Outcome::Selected(ItemId(1)));
+    poll_menu_outcome(&mut world);
+
+    assert_eq!(fake.borrow().releases, 1);
+    assert!(fake.borrow().shown.is_empty());
+}
+
+#[test]
+fn a_dismissed_menu_sends_no_release() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let called = Rc::new(Cell::new(false));
+    begin_open(&mut world, &called);
+
+    fake.borrow_mut().outcome = Some(Outcome::Dismissed);
+    poll_menu_outcome(&mut world);
+
+    assert_eq!(fake.borrow().releases, 0);
+}
+
 #[test]
 fn a_failed_display_is_recorded_then_goes_to_win32_with_the_same_plan_and_point() {
     let (mut world, fake) = fake_world(FoundationState::Usable);
@@ -309,6 +423,7 @@ fn a_vanished_window_sends_one_close_and_a_later_selection_is_window_gone() {
         "{events:?}"
     );
     assert_eq!(fake.borrow().closes, 1);
+    assert_eq!(fake.borrow().releases, 1);
     assert!(!in_flight(&mut world));
     assert!(!is_held());
 }

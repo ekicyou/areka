@@ -66,9 +66,15 @@ pub(crate) const FRAME_CAPTIONS: &[(Option<&str>, Frame, &str)] = &[
     (None, Frame::RootAdd, "置き場を追加…"),
     (None, Frame::RootFront, "置き場を先頭へ"),
     (None, Frame::RootRemove, "置き場を外す"),
-    (Some("readmebutton.caption"), Frame::Readme, "説明書"),
+    (Some("inforootbutton.caption"), Frame::Info, "情報"),
     (Some("closebutton.caption"), Frame::Close, "終了"),
     (None, Frame::CloseAll, "すべて終了"),
+];
+
+/// 「情報」の子の項目名（リソース名, 既定名）。並びは子の並びと同じ。
+pub(crate) const INFO_CHILD_CAPTIONS: [(&str, &str); 2] = [
+    ("readmebutton.caption", "説明書"),
+    ("firststaffbutton.caption", "バージョン情報"),
 ];
 
 /// 正典にはあるが areka が**問い合わせない**名前。

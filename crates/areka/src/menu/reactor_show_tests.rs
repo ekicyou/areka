@@ -130,7 +130,7 @@ fn item(name: &str, called: &Rc<Cell<bool>>) -> MenuItem {
 pub(super) fn plan_of(called: &Rc<Cell<bool>>) -> MenuPlan {
     plan::build(
         vec![
-            (Frame::Readme, item("readme", called)),
+            (Frame::Info, item("readme", called)),
             (Frame::Close, item("close", called)),
         ],
         &CaptionMap::default(),

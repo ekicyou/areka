@@ -15,7 +15,7 @@ pub fn put_fake_readme_for_test(
     path: PathBuf,
 ) -> Sender<ReadmeRequest> {
     let (tx, rx) = mpsc::channel();
-    wire_readme(world, path, rx);
+    wire_readme(world, vec![path], rx);
     bind_pending_readme(world, seat);
     tx
 }

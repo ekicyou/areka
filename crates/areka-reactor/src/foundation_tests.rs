@@ -8,9 +8,10 @@ use tracing::Level;
 
 use super::*;
 use crate::api::{
-    HiddenWindow, IconId, IconPixels, ItemId, MenuDescription, MenuEntry, MenuItemDescription,
-    MenuLabel, Notice, NotifyIconSource, PopupBounds, RuntimeCheck, StartFailure, TrayIcon,
-    TraySource, UnavailableReason,
+    CopyButton, HiddenWindow, IconId, IconPixels, ItemId, MenuDescription, MenuEntry,
+    MenuItemDescription, MenuLabel, Notice, NotifyIconSource, PopupBounds, RuntimeCheck,
+    StartFailure, TextTab, TextWindowDescription, TextWindowId, TrayIcon, TraySource,
+    UnavailableReason,
 };
 use crate::bridge::{Event, Job, PartEnd};
 
@@ -97,11 +98,35 @@ fn icon(tip: &str) -> TrayIcon {
     }
 }
 
-fn send_every_icon_job(f: &mut Foundation) {
+fn text_window(title: &str) -> TextWindowDescription {
+    TextWindowDescription {
+        title: title.to_string(),
+        tabs: vec![
+            TextTab {
+                heading: "one".to_string(),
+                text: "header".to_string(),
+                copy: Some(CopyButton {
+                    label: "copy".to_string(),
+                    text: "line".to_string(),
+                    done: "done".to_string(),
+                    failed: "failed".to_string(),
+                }),
+            },
+            TextTab {
+                heading: "two".to_string(),
+                text: "body".to_string(),
+                copy: None,
+            },
+        ],
+    }
+}
+
+fn send_every_unanswered_job(f: &mut Foundation) {
     f.set_icon(IconId(1), icon("a"));
     f.remove_icon(IconId(1));
     f.clear_icons();
     f.release_foreground();
+    f.show_text_window(TextWindowId(7), text_window("t"));
 }
 
 /// 届いた仕事を全部写し、線が切れるまで終わらない本体。
@@ -413,7 +438,7 @@ fn the_production_start_runs_once_per_process() {
 }
 
 #[test]
-fn icon_jobs_sent_while_starting_arrive_in_the_order_sent_once_usable() {
+fn unanswered_jobs_sent_while_starting_arrive_in_the_order_sent_once_usable() {
     let (go_tx, go_rx) = mpsc::channel::<()>();
     let (seen_tx, seen_rx) = mpsc::channel::<Job>();
     let mut f = Foundation::start_with(WAIT, move |link| {
@@ -427,7 +452,7 @@ fn icon_jobs_sent_while_starting_arrive_in_the_order_sent_once_usable() {
         }
         EndCause::Returned
     });
-    send_every_icon_job(&mut f);
+    send_every_unanswered_job(&mut f);
     f.pump(Instant::now());
     assert_eq!(f.state(), FoundationState::Starting);
     go_tx.send(()).unwrap();
@@ -446,6 +471,7 @@ fn icon_jobs_sent_while_starting_arrive_in_the_order_sent_once_usable() {
             Job::RemoveIcon { id: IconId(1) },
             Job::ClearIcons,
             Job::ReleaseForeground,
+            Job::ShowTextWindow(TextWindowId(7), Box::new(text_window("t"))),
             Job::SetIcon {
                 id: IconId(2),
                 icon: icon("b")
@@ -456,7 +482,7 @@ fn icon_jobs_sent_while_starting_arrive_in_the_order_sent_once_usable() {
 }
 
 #[test]
-fn icon_jobs_to_an_unavailable_foundation_do_nothing() {
+fn unanswered_jobs_to_an_unavailable_foundation_do_nothing() {
     let (body, seen) = recording_body();
     let mut f = Foundation::start_with(WAIT, |link| {
         let _ = link.jobs.recv();
@@ -464,13 +490,13 @@ fn icon_jobs_to_an_unavailable_foundation_do_nothing() {
     });
     capture(|| f.pump(Instant::now() + WAIT));
     assert!(matches!(f.state(), FoundationState::Unavailable(_)));
-    send_every_icon_job(&mut f);
+    send_every_unanswered_job(&mut f);
     assert!(f.take_notices().is_empty());
     assert_eq!(all_seen(f, seen), []);
 }
 
 #[test]
-fn icon_jobs_to_a_stopped_foundation_do_nothing() {
+fn unanswered_jobs_to_a_stopped_foundation_do_nothing() {
     let (body, seen) = recording_body();
     let mut f = Foundation::start_with(WAIT, body);
     usable(&mut f);
@@ -479,7 +505,7 @@ fn icon_jobs_to_a_stopped_foundation_do_nothing() {
         StopReport::TimedOut { .. }
     ));
     assert_eq!(f.state(), FoundationState::Stopped);
-    send_every_icon_job(&mut f);
+    send_every_unanswered_job(&mut f);
     assert!(f.take_notices().is_empty());
     assert_eq!(all_seen(f, seen), [Job::Stop]);
 }

@@ -282,7 +282,7 @@ fn rewiring_gives_a_fresh_registration_with_the_ghost_frame() {
             ghost_item(&world).map(|i| shape(&i).3.len()),
         ),
         (
-            vec![Frame::Ghost, Frame::CallGhost, Frame::Readme, Frame::Close],
+            vec![Frame::Ghost, Frame::CallGhost, Frame::Info, Frame::Close],
             0,
             Some(2)
         ),

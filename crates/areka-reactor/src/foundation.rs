@@ -13,7 +13,7 @@ use tracing::{debug, error, info};
 
 use crate::api::{
     FoundationConfig, FoundationState, IconId, Notice, Outcome, PartDescription, ScreenPoint,
-    StartFailure, TrayIcon, UnavailableReason,
+    StartFailure, TextWindowDescription, TextWindowId, TrayIcon, UnavailableReason,
 };
 use crate::bridge::{EndCause, Event, Job, Ticket};
 use crate::ledger::{Admission, Ledger, Resolved};
@@ -194,9 +194,16 @@ impl Foundation {
         self.send_if_open(Job::ClearIcons);
     }
 
-    /// アイコンの右クリックで取った前面を、メニューを開かずに戻す。
+    /// アイコンの右クリックで取った前面を、メニューを開かずに戻す。メニューで選んだ項目の動作の後にも呼ぶ。
+    /// 動作が先に `show_text_window` を送っていれば、前面は文章の窓に渡り、何も戻さない。
     pub fn release_foreground(&mut self) {
         self.send_if_open(Job::ReleaseForeground);
+    }
+
+    /// 鍵の文章の窓を開く。開いていれば中身を記述に合わせ、最小化から戻して前へ出す。
+    /// 結果は返さない。起動中は溜め、使えない・止まったときは送らない。
+    pub fn show_text_window(&mut self, id: TextWindowId, window: TextWindowDescription) {
+        self.send_if_open(Job::ShowTextWindow(id, Box::new(window)));
     }
 
     /// `pump` が受け取った知らせを、届いた順に取り出す。

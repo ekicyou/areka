@@ -992,8 +992,8 @@ not_applicable = 0
 
 [[barrier]]
 page = "list_shiori_resource"
-implemented = 28
-vocabulary_only = 131
+implemented = 31
+vocabulary_only = 128
 degraded = 0
 absent = 0
 alias = 0
@@ -1021,33 +1021,35 @@ not_applicable = 0
 同じ日に `script-small-tags` がバルーンの descript の行の中の印の絵 `marker.filename` を未対応から実装済みへ移した（持ち主を `balloon-canon-residue` から移した）。`descript_balloon` は実装済み 37・未対応 109 になった。
 2026-12-05 に `extra-character-windows` が 3 人目以降の窓を作り、`char*.name` を縮退から実装済みへ戻し、`char*.seriko.defaultsurface` を語彙のみから実装済みへ移した（`descript_ghost` は実装済み 26・語彙のみ 0・縮退 7 になった）。同じ日に `list_shiori_resource` の `char*.popupmenu.visible` を語彙のみから実装済みへ移した（実装済み 16・語彙のみ 143 になった）。
 2026-12-17 に `tasktray-icon` が通知領域のアイコンの絵に `icon,ファイル名` を使い、未対応から縮退へ移した（絵を動かさず 1 コマ目で止めるため。`descript_ghost` は縮退 8・未対応 28 になった）。
+2026-12-18 に `version-info-menu` が右クリックメニューの「情報」（`inforootbutton.caption`）と、その中の「バージョン情報」（`firststaffbutton.caption`）の項目名を引くようにし、どちらも語彙のみから実装済みへ移した。同じ変更で `ghost-call` の「他のゴーストを呼ぶ」（`callghostrootbutton.caption`）も語彙のみから実装済みへ移した（`list_shiori_resource` は実装済み 31・語彙のみ 128 になった）。
 2026-12-19 に `window-snap` が両ページの `seriko.alignmenttodesktop` 系（各 4 項目）を縮退から実装済みへ移した（作業領域が変わったとき、`top`・`bottom`・`left`・`right` のどの辺へも沿わせ直すため。`descript_ghost` は実装済み 42・縮退 4、`descript_shell` は実装済み 40・縮退 1 になった）。
+2026-12-19 に `version-info-menu` が説明書の窓の文字コードの宣言 `readme.charset` を、ゴースト・シェル・バルーンの descript で未対応から実装済みへ移した（`descript_ghost` は実装済み 43・未対応 27、`descript_balloon` は実装済み 38・未対応 108、`descript_shell` は実装済み 41・未対応 59 になった）。
 
 ```toml
 [[barrier]]
 page = "descript_ghost"
-implemented = 42
+implemented = 43
 vocabulary_only = 0
 degraded = 4
-absent = 28
+absent = 27
 alias = 0
 not_applicable = 0
 
 [[barrier]]
 page = "descript_balloon"
-implemented = 37
+implemented = 38
 vocabulary_only = 9
 degraded = 7
-absent = 109
+absent = 108
 alias = 0
 not_applicable = 0
 
 [[barrier]]
 page = "descript_shell"
-implemented = 40
+implemented = 41
 vocabulary_only = 1
 degraded = 1
-absent = 60
+absent = 59
 alias = 0
 not_applicable = 0
 

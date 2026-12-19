@@ -97,7 +97,7 @@ fn all_fifteen_frames_follow_the_declared_order_with_three_separators() {
         (Frame::RootAdd, leaf("置き場を追加…", "root_add")),
         (Frame::RootFront, leaf("置き場を先頭へ", "root_front")),
         (Frame::RootRemove, leaf("置き場を外す", "root_remove")),
-        (Frame::Readme, leaf("説明書", "readme")),
+        (Frame::Info, leaf("説明書", "readme")),
         (Frame::Close, leaf("終了", "close")),
         (Frame::CloseAll, leaf("すべて終了", "close_all")),
     ];
@@ -134,7 +134,7 @@ fn all_fifteen_frames_follow_the_declared_order_with_three_separators() {
 #[test]
 fn readme_and_close_only_are_separated_by_one_line() {
     let snapshot = vec![
-        (Frame::Readme, leaf("説明書", "readme")),
+        (Frame::Info, leaf("説明書", "readme")),
         (Frame::Close, leaf("終了", "close")),
     ];
 
@@ -232,7 +232,7 @@ fn disabled_is_copied_for_leaf_header_and_child() {
     child.enabled = false;
     let mut header = submenu("ゴースト", vec![child]);
     header.enabled = false;
-    let snapshot = vec![(Frame::Ghost, header), (Frame::Readme, readme)];
+    let snapshot = vec![(Frame::Ghost, header), (Frame::Info, readme)];
 
     let plan = build(snapshot, &CaptionMap::default());
 
@@ -299,7 +299,7 @@ fn ampersand_passes_through_from_resource_but_is_escaped_in_registered_labels() 
     let snapshot = vec![
         (Frame::Ghost, leaf("R&D", "rd")),
         (Frame::Update, missing_resource),
-        (Frame::Readme, from_resource),
+        (Frame::Info, from_resource),
     ];
 
     let plan = build(
@@ -351,7 +351,7 @@ fn empty_caption_is_not_stored_and_falls_back_to_the_registered_label() {
     item.caption_resource = Some("readmebutton.caption");
 
     let plan = build(
-        vec![(Frame::Readme, item)],
+        vec![(Frame::Info, item)],
         &captions_with("readmebutton.caption", ""),
     );
 
@@ -367,7 +367,7 @@ fn build_is_deterministic() {
                 Frame::Ghost,
                 submenu("ゴースト", vec![leaf("さくら", "sakura")]),
             ),
-            (Frame::Readme, leaf("説明書", "readme")),
+            (Frame::Info, leaf("説明書", "readme")),
             (Frame::Close, leaf("終了", "close")),
         ]
     };
@@ -413,13 +413,13 @@ fn guide_action() -> MenuAction {
 /// 先頭に足した項目と区切り線が並び、足した項目は枠と動作を引ける。
 #[test]
 fn leading_item_is_first_followed_by_one_separator() {
-    let plan = leading_fixture().with_leading_item("案内...".into(), Frame::Readme, guide_action());
+    let plan = leading_fixture().with_leading_item("案内...".into(), Frame::Info, guide_action());
 
     assert_eq!(plan.entries[0], plain(5, "案内..."));
     assert_eq!(plan.entries[1], PlanEntry::Separator);
     assert_eq!(plan.entries.len(), 4 + 2);
     assert_eq!(plan.item_count(), 5);
-    assert_eq!(run(&plan, 5), (Frame::Readme, vec!["guide"]));
+    assert_eq!(run(&plan, 5), (Frame::Info, vec!["guide"]));
 }
 
 /// 足す項目の識別子は、サブメニューの子を含む最大の識別子＋1。
@@ -440,7 +440,7 @@ fn leading_item_id_is_one_past_the_largest_including_submenu_children() {
         &CaptionMap::default(),
     );
     assert_eq!(plan.entries.len(), 4, "最大の識別子 5 と違う数");
-    let plan = plan.with_leading_item("案内".into(), Frame::Readme, guide_action());
+    let plan = plan.with_leading_item("案内".into(), Frame::Info, guide_action());
     let PlanEntry::Item { id, .. } = &plan.entries[0] else {
         panic!("先頭は項目");
     };
@@ -448,7 +448,7 @@ fn leading_item_id_is_one_past_the_largest_including_submenu_children() {
 
     let empty = build(Vec::new(), &CaptionMap::default()).with_leading_item(
         "案内".into(),
-        Frame::Readme,
+        Frame::Info,
         guide_action(),
     );
     assert_eq!(empty.entries[0], plain(1, "案内"));
@@ -458,7 +458,7 @@ fn leading_item_id_is_one_past_the_largest_including_submenu_children() {
 #[test]
 fn leading_item_leaves_the_other_entries_untouched() {
     let before = leading_fixture();
-    let after = leading_fixture().with_leading_item("案内".into(), Frame::Readme, guide_action());
+    let after = leading_fixture().with_leading_item("案内".into(), Frame::Info, guide_action());
 
     assert_eq!(after.entries[2..], before.entries[..]);
     assert_eq!(run(&after, 1), (Frame::Ghost, vec!["sakura"]));

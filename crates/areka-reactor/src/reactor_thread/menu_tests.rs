@@ -198,3 +198,98 @@ fn without_a_hold_the_menu_restores_the_window_in_front_when_it_opens() {
     let mut held = ForegroundHold::default();
     assert_eq!(held.take_for_open(window(2)), window(2));
 }
+
+#[test]
+fn the_open_text_window_is_not_counted_as_a_menu_window() {
+    let (host, text, popup) = (window(1), window(3), window(5));
+    assert!(!is_menu_window(text, host, &[text]));
+    assert!(!is_menu_window(host, host, &[text]));
+    assert!(is_menu_window(popup, host, &[text]));
+}
+
+#[test]
+fn two_open_text_windows_are_both_left_out_of_the_menu_windows() {
+    let (host, version, readme, popup) = (window(1), window(3), window(4), window(5));
+    let texts = [version, readme];
+    assert!(!is_menu_window(version, host, &texts));
+    assert!(!is_menu_window(readme, host, &texts));
+    assert!(is_menu_window(popup, host, &texts));
+    assert!(!counts_as_reactor_window(true, version, &texts));
+    assert!(!counts_as_reactor_window(true, readme, &texts));
+    assert!(counts_as_reactor_window(true, host, &texts));
+}
+
+#[test]
+fn without_a_text_window_every_other_thread_window_counts_as_a_menu_window() {
+    assert!(is_menu_window(window(3), window(1), &[]));
+    assert!(!is_menu_window(window(1), window(1), &[]));
+}
+
+#[test]
+fn the_text_window_in_front_is_held_before_the_menu() {
+    let text = window(3);
+    let mut held = ForegroundHold::default();
+    held.hold(text, counts_as_reactor_window(true, text, &[text]));
+    assert_eq!(held.take_for_open(window(1)), text);
+}
+
+#[test]
+fn the_foreground_goes_back_to_the_text_window_after_the_menu_closes() {
+    let (host, text) = (window(1), window(3));
+    assert_eq!(
+        restore_wanted(true, counts_as_reactor_window(true, host, &[text])),
+        Ok(())
+    );
+    assert_eq!(
+        restore_wanted(true, counts_as_reactor_window(true, text, &[text])),
+        Err("not_reactor_window")
+    );
+}
+
+#[test]
+fn without_a_text_window_thread_windows_and_null_still_count_as_reactor_windows() {
+    assert!(counts_as_reactor_window(true, window(3), &[]));
+    assert!(counts_as_reactor_window(true, null_mut(), &[]));
+    assert!(!counts_as_reactor_window(false, window(3), &[]));
+}
+
+#[test]
+fn a_selection_keeps_the_foreground_until_its_action_is_done() {
+    assert!(!restores_on_close(&PartEnd::Selected(ItemId(7))));
+}
+
+#[test]
+fn a_menu_closed_without_a_pick_or_failed_restores_the_foreground_at_once() {
+    assert!(restores_on_close(&PartEnd::Dismissed));
+    assert!(restores_on_close(&PartEnd::Failed {
+        detail: "x".to_string()
+    }));
+}
+
+#[test]
+fn the_window_kept_after_a_selection_is_restored_by_the_release() {
+    let mut held = ForegroundHold::default();
+    held.keep(window(1));
+    assert_eq!(held.release(), Some(window(1)));
+    assert_eq!(held.release(), None);
+}
+
+#[test]
+fn a_selection_with_no_window_before_keeps_nothing() {
+    let mut held = ForegroundHold::default();
+    held.keep(null_mut());
+    assert_eq!(held.release(), None);
+}
+
+#[test]
+fn the_text_window_in_front_before_the_menu_gets_it_back_after_another_action() {
+    let (host, text) = (window(1), window(3));
+    let mut held = ForegroundHold::default();
+    let before = held.take_for_open(text);
+    held.keep(before);
+    assert_eq!(held.release(), Some(text));
+    assert_eq!(
+        restore_wanted(true, counts_as_reactor_window(true, host, &[text])),
+        Ok(())
+    );
+}

@@ -6,7 +6,7 @@
 //! 触らず、自分の枠へ供給関数を登記して項目を足している（登記者は `*_frame.rs`）。
 //! 登記の口と kanade の送り口は席ごとの [`MenuWiring`]（席の表）が、表示 1 枚の旗・照会の返事待ちは
 //! プロセスに 1 つの [`MenuDesk`] が持つ（メニューは 1 枚ずつ開く）。
-//! 起動時の結線（[`wire_menu`]）と、本体が自分で登記する 2 項目（説明書・終了）もここに置く。
+//! 起動時の結線（[`wire_menu`]）と、本体が自分で登記する 2 項目（情報・終了）もここに置く。
 //!
 //! 配下の module は役割ごとに分かれる: [`plan`]（構造の計算）・[`captions`]（項目名と
 //! 表示可否の照会）・[`trigger`]（引き金と表示の段取り）・[`win32`]（OS 表示）・
@@ -29,9 +29,12 @@ pub(crate) mod close_all_frame;
 pub(crate) mod describe;
 pub(crate) mod ghost_frame;
 pub(crate) mod ghost_swap_frame;
+pub(crate) mod info_frame;
 pub(crate) mod install_frame;
 pub(crate) mod plan;
 pub(crate) mod reactor_show;
+pub(crate) mod readme_load;
+pub(crate) mod readme_window;
 pub(crate) mod reset_balloon_pos_frame;
 pub(crate) mod reset_pos_frame;
 pub(crate) mod roots_frame;
@@ -41,6 +44,7 @@ pub(crate) mod shortcut;
 pub(crate) mod tray_open;
 pub(crate) mod trigger;
 pub(crate) mod update_frame;
+pub(crate) mod version_info;
 pub(crate) mod win32;
 
 use std::cell::Cell;
@@ -57,8 +61,13 @@ use wintf::ecs::pointer::{OnPointerReleased, dispatch_pointer_events};
 
 use areka_placement::seat::{GhostSeatId, forget_in_seat_map, put_in_seat_map, seat_ghost_name};
 use areka_placement::spawn::CharWindowMarker;
-use areka_session::readme;
+use areka_reactor::TextWindowId;
 use trigger::PendingQuery;
+
+/// バージョン情報の窓の鍵。
+pub(crate) const VERSION_INFO_WINDOW: TextWindowId = TextWindowId(0);
+/// 説明書の窓の鍵。
+pub(crate) const README_WINDOW: TextWindowId = TextWindowId(1);
 
 /// メニューの枠。宣言順がそのまま並び順（①・①'・①''・②〜⑬）で、判別値を登記の添字に使う。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -87,8 +96,8 @@ pub(crate) enum Frame {
     RootFront,
     /// ⑩ 置き場を外す
     RootRemove,
-    /// ⑪ 説明書
-    Readme,
+    /// ⑪ 情報
+    Info,
     /// ⑫ 終了
     Close,
     /// ⑬ すべて終了
@@ -110,7 +119,7 @@ impl Frame {
         Frame::RootAdd,
         Frame::RootFront,
         Frame::RootRemove,
-        Frame::Readme,
+        Frame::Info,
         Frame::Close,
         Frame::CloseAll,
     ];
@@ -283,7 +292,7 @@ pub(crate) fn wire_menu(world: &mut World, kanade: Sender<KanadeMsg>) {
     let mut wiring = MenuWiring::new(kanade);
     wiring
         .registry
-        .register(Frame::Readme, Rc::new(readme_item));
+        .register(Frame::Info, Rc::new(info_frame::info_item));
     wiring.registry.register(Frame::Close, Rc::new(close_item));
     world.insert_non_send(PendingSeatMenu(wiring));
 }
@@ -444,23 +453,6 @@ pub(crate) fn register(world: &mut World, frame: Frame, supplier: Supplier) {
         return;
     };
     wiring.0.registry.register(frame, supplier);
-}
-
-/// ⑪「説明書」の供給関数。有効／無効は写しを取るたびにファイルの在否で決まる。
-/// 項目名とリソース名は [`captions::FRAME_CAPTIONS`] から引く。
-fn readme_item(world: &World, ctx: &MenuContext) -> MenuItem {
-    MenuItem {
-        label: captions::default_label(Frame::Readme).to_string(),
-        caption_resource: captions::resource_for(Frame::Readme),
-        enabled: readme::is_available(world, ctx.seat),
-        checked: None,
-        body: ItemBody::Action(Rc::new(open_readme)),
-    }
-}
-
-/// 「説明書」の動作。台本の `\![open,readme]` と同じ関数で開く。
-fn open_readme(world: &mut World, ctx: &MenuContext) {
-    readme::open_from_world(world, ctx.seat, readme::MENU_TAG);
 }
 
 /// ⑫「終了」の供給関数。常に選べる。

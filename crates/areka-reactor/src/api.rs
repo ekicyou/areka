@@ -214,3 +214,38 @@ pub enum HiddenWindow {
     /// 通知領域の知らせを受ける窓。
     IconReceiver,
 }
+
+/// 文章の窓の鍵（呼び手が決める・窓は鍵ごとに高々 1 つ）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TextWindowId(pub u32);
+
+/// 文章の窓の記述。土台は文字列の意味を知らない。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextWindowDescription {
+    /// 窓の題。
+    pub title: String,
+    /// 左から並ぶタブ。開いたときは最初のタブを選ぶ。空なら窓を開かない。
+    pub tabs: Vec<TextTab>,
+}
+
+/// 文章の窓のタブ 1 つ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextTab {
+    pub heading: String,
+    /// スクロールして読む・選んで写せる文章。
+    pub text: String,
+    /// 文章の上に出す写すボタン。
+    pub copy: Option<CopyButton>,
+}
+
+/// 押すと決まった文字列をクリップボードへ写すボタン。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CopyButton {
+    pub label: String,
+    /// 写す文字列。
+    pub text: String,
+    /// 写せた後にボタンの隣へ出す文言。
+    pub done: String,
+    /// 写せなかった後にボタンの隣へ出す文言。
+    pub failed: String,
+}

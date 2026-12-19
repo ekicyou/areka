@@ -42,7 +42,9 @@ fn backend_with_input(on_boot: &str) -> SpineHarness {
         .get("OnMouseClick", Ok(None))
         .get("OnMouseClick", Ok(None))
         .get("char2.popupmenu.visible", Ok(Some("1".to_string())))
+        .get("inforootbutton.caption", Ok(None))
         .get("readmebutton.caption", Ok(None))
+        .get("firststaffbutton.caption", Ok(None))
         .get("closebutton.caption", Ok(None))
         .notify("OnClose", Ok(()))
         .unload(Ok(ExitKind::Clean))
@@ -63,7 +65,7 @@ fn wire_input(harness: &mut SpineHarness, readme_dir: &TempPath) {
     world.init_resource::<Schedules>();
     world.put_first_seat_map(MouseWiring::new(kanade.clone(), RegionSource::Presenter));
     let (_readme_tx, readme_rx) = std::sync::mpsc::channel();
-    areka_session::readme::wire_readme(world, readme_dir.child("readme.txt"), readme_rx);
+    areka_session::readme::wire_readme(world, vec![readme_dir.child("readme.txt")], readme_rx);
     areka_session::readme::bind_pending_readme(world, GhostSeatId::FIRST);
     crate::menu::wire_first_seat_menu(world, kanade, to_screen);
     areka_input::attach_char_pointer_handlers(world, GhostSeatId::FIRST);

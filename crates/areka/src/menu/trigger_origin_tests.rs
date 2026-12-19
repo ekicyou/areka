@@ -182,7 +182,7 @@ fn wired_seat(world: &mut World) -> (GhostSeatId, Receiver<KanadeMsg>) {
     );
     let mut wiring = MenuWiring::new(tx);
     wiring.registry.register(
-        Frame::Readme,
+        Frame::Info,
         Rc::new(|_, _| MenuItem {
             label: "説明書".to_string(),
             caption_resource: Some("readmebutton.caption"),
@@ -227,6 +227,7 @@ fn fake_foundation(world: &mut World) -> Rc<RefCell<FakeFoundation>> {
         opened: Vec::new(),
         closes: 0,
         releases: 0,
+        shown: Vec::new(),
     }));
     world.insert_non_send(Rc::clone(&fake));
     fake

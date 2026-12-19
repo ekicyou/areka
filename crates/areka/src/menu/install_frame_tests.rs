@@ -108,7 +108,7 @@ fn rewiring_gives_a_fresh_registration_with_the_install_frame() {
             install_item(&world).map(|i| i.enabled),
         ),
         (
-            vec![Frame::Install, Frame::Readme, Frame::Close],
+            vec![Frame::Install, Frame::Info, Frame::Close],
             0,
             Some(true)
         ),

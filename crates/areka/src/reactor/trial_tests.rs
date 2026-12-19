@@ -269,6 +269,21 @@ fn each_outcome_is_recorded_once_at_info() {
 }
 
 #[test]
+fn only_a_selection_hands_the_held_foreground_back() {
+    assert!(releases_foreground(&Outcome::Selected(ItemId(1))));
+    for outcome in [
+        Outcome::Dismissed,
+        Outcome::Failed {
+            detail: "x".to_string(),
+        },
+        Outcome::Unavailable(UnavailableReason::RuntimeMissing),
+        Outcome::Stopped,
+    ] {
+        assert!(!releases_foreground(&outcome), "{outcome:?}");
+    }
+}
+
+#[test]
 fn selected_records_the_id_and_unavailable_records_the_reason() {
     let ((), events) = capture(|| record_outcome(&Outcome::Selected(ItemId(1))));
     assert_eq!(events[0].field("id"), Some("1"));
@@ -278,8 +293,126 @@ fn selected_records_the_id_and_unavailable_records_the_reason() {
 }
 
 #[test]
+fn info_shows_once_usable_and_again_one_second_later() {
+    let mut s = InfoScript::default();
+    let now = Instant::now();
+    assert_eq!(s.advance(&FoundationState::Starting, now), []);
+    assert_eq!(
+        s.advance(&FoundationState::Usable, now),
+        [Show::VersionInfo]
+    );
+    assert_eq!(s.wake_at(), Some(now + Duration::from_secs(1)));
+    assert_eq!(
+        s.advance(&FoundationState::Usable, now + Duration::from_millis(999)),
+        []
+    );
+    assert!(!s.finished());
+    assert_eq!(
+        s.advance(&FoundationState::Usable, now + Duration::from_secs(1)),
+        [Show::VersionInfo]
+    );
+    assert!(s.finished());
+    assert_eq!(
+        s.advance(&FoundationState::Usable, now + Duration::from_secs(5)),
+        []
+    );
+}
+
+#[test]
+fn readme_shows_version_info_then_readme_and_only_readme_one_second_later() {
+    let mut s = InfoScript {
+        readme: true,
+        ..InfoScript::default()
+    };
+    let now = Instant::now();
+    assert_eq!(s.advance(&FoundationState::Starting, now), []);
+    assert_eq!(
+        s.advance(&FoundationState::Usable, now),
+        [Show::VersionInfo, Show::Readme]
+    );
+    assert_eq!(
+        s.advance(&FoundationState::Usable, now + Duration::from_millis(999)),
+        []
+    );
+    assert_eq!(
+        s.advance(&FoundationState::Usable, now + Duration::from_secs(1)),
+        [Show::Readme]
+    );
+    assert!(s.finished());
+}
+
+#[test]
+fn info_finishes_without_showing_when_the_foundation_is_unavailable_or_stopped() {
+    for readme in [false, true] {
+        for state in [
+            FoundationState::Unavailable(UnavailableReason::RuntimeMissing),
+            FoundationState::Stopped,
+        ] {
+            let mut s = InfoScript {
+                readme,
+                ..InfoScript::default()
+            };
+            let (shown, events) = capture(|| s.advance(&state, Instant::now()));
+            assert_eq!(shown, [], "{state:?}");
+            assert!(s.finished(), "{state:?}");
+            assert_eq!(events.len(), 1, "{state:?}");
+            assert_eq!(
+                events[0].field_str("outcome"),
+                Some("info_skipped"),
+                "{state:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn info_stops_before_the_second_call_when_the_foundation_stops() {
+    let mut s = InfoScript::default();
+    let now = Instant::now();
+    assert_eq!(
+        s.advance(&FoundationState::Usable, now),
+        [Show::VersionInfo]
+    );
+    assert_eq!(
+        s.advance(&FoundationState::Stopped, now + Duration::from_secs(1)),
+        []
+    );
+    assert!(s.finished());
+}
+
+#[test]
 fn without_a_trial_nothing_is_added() {
     let mut world = World::new();
     install(&mut world, None);
+    assert!(world.get_non_send::<TrialRun>().is_none());
+}
+
+#[test]
+fn the_info_trial_adds_only_its_own_run() {
+    let mut world = World::new();
+    world.init_resource::<Schedules>();
+    install(
+        &mut world,
+        Some(TrialSpec {
+            scenario: TrialScenario::Info,
+            point: ScreenPoint { x: 0, y: 0 },
+        }),
+    );
+    assert!(!world.get_non_send::<InfoRun>().unwrap().0.readme);
+    assert!(world.get_non_send::<TrialRun>().is_none());
+}
+
+#[test]
+fn the_readme_trial_adds_the_info_run_with_the_readme() {
+    let mut world = World::new();
+    world.init_resource::<Schedules>();
+    install(
+        &mut world,
+        Some(TrialSpec {
+            scenario: TrialScenario::Readme,
+            point: ScreenPoint { x: 0, y: 0 },
+        }),
+    );
+    assert!(world.get_non_send::<InfoRun>().unwrap().0.readme);
     assert!(world.get_non_send::<TrialRun>().is_none());
 }

@@ -9,6 +9,7 @@ use tracing::{debug, error, warn};
 use windows_core::{EventRevoker, Interface};
 
 use super::host::XamlHost;
+use super::window;
 use crate::api::{ItemId, MenuDescription, MenuEntry, MenuLabel, ScreenPoint};
 use crate::bindings::{
     EnumThreadWindows, FlyoutPlacementMode, FrameworkElement, GetCurrentThreadId,
@@ -35,7 +36,7 @@ struct Parts {
     held: ForegroundHold,
 }
 
-/// アイコンの右クリックで前面を取る前に控えた、前面の窓。
+/// アイコンの右クリックで前面を取る前、または選んだ項目の動作の前に控えた、前面の窓。
 #[derive(Debug, Default)]
 struct ForegroundHold(Option<HWND>);
 
@@ -43,6 +44,12 @@ impl ForegroundHold {
     fn hold(&mut self, now: HWND, now_is_reactor_window: bool) {
         if !now_is_reactor_window {
             self.0 = Some(now);
+        }
+    }
+
+    fn keep(&mut self, before: HWND) {
+        if !before.is_null() {
+            self.0 = Some(before);
         }
     }
 
@@ -62,7 +69,7 @@ pub(super) fn hold_foreground(host: HWND) {
     take_foreground(host, None);
 }
 
-/// メニューを開かずに終わったとき、控えた前面の窓へ戻す。控えが無ければ何もしない。
+/// メニューを開かずに終わったとき、または選んだ項目の動作の後に、控えた前面の窓へ戻す。控えが無ければ何もしない。
 pub(super) fn release_foreground() {
     let Some(before) = PARTS.with_borrow_mut(|parts| parts.held.release()) else {
         return;
@@ -72,6 +79,16 @@ pub(super) fn release_foreground() {
         foreground_restored = restored,
         "[menu::release_foreground] held foreground released"
     );
+}
+
+/// 文章の窓を開く・前へ出す頼みの前に、控えた前面を戻さずに捨てる。前面は reactor のスレッドに残り、窓が取る。
+pub(super) fn yield_foreground_to_text_window() {
+    if let Some(before) = PARTS.with_borrow_mut(|parts| parts.held.release()) {
+        debug!(
+            ?before,
+            "[menu::yield_foreground_to_text_window] held foreground left to the text window"
+        );
+    }
 }
 
 /// 出した部品の WinUI3 の物と、記録に要る開く前の様子。
@@ -405,7 +422,12 @@ fn on_closed(ticket: Ticket) {
 }
 
 fn finish(ticket: Ticket, end: PartEnd, before: HWND) {
-    let restored = restore_foreground(before);
+    let restored = if restores_on_close(&end) {
+        restore_foreground(before)
+    } else {
+        PARTS.with_borrow_mut(|parts| parts.held.keep(before));
+        "held_for_action"
+    };
     debug!(
         event = "reactor_part_closed",
         ticket,
@@ -449,8 +471,20 @@ fn take_foreground(host: HWND, ticket: Option<Ticket>) {
 }
 
 fn is_reactor_window(hwnd: HWND) -> bool {
-    // SAFETY: GetWindowThreadProcessId accepts any handle; a null out-pointer skips the process id.
-    hwnd.is_null() || unsafe { GetWindowThreadProcessId(hwnd, null_mut()) == GetCurrentThreadId() }
+    let on_reactor_thread = hwnd.is_null()
+        // SAFETY: GetWindowThreadProcessId accepts any handle; a null out-pointer skips the process id.
+        || unsafe { GetWindowThreadProcessId(hwnd, null_mut()) == GetCurrentThreadId() };
+    counts_as_reactor_window(on_reactor_thread, hwnd, &window::open_hwnds())
+}
+
+/// 前面の控えと戻しで、reactor のスレッドの窓として扱うか。開いている文章の窓は他のアプリの窓と同じに扱う。
+fn counts_as_reactor_window(on_reactor_thread: bool, hwnd: HWND, texts: &[HWND]) -> bool {
+    on_reactor_thread && !texts.contains(&hwnd)
+}
+
+/// このスレッドの窓のうち、メニューの窓として数えるか。土台の窓と開いている文章の窓は数えない。
+fn is_menu_window(hwnd: HWND, host: HWND, texts: &[HWND]) -> bool {
+    hwnd != host && !texts.contains(&hwnd)
 }
 
 /// 閉じた後、前面が reactor のスレッドの窓に残っていれば開く前の窓へ戻す。戻したかを語で返す。
@@ -490,16 +524,17 @@ fn raise_topmost(windows: &[(HWND, RECT)]) {
     }
 }
 
-/// このスレッドの見えている最上位の窓のうち、土台の窓でない物とその矩形。
+/// このスレッドの見えている最上位の窓のうち、土台の窓と文章の窓でない物とその矩形。
 fn thread_popups(host: HWND) -> Vec<(HWND, RECT)> {
     struct Collect {
         host: HWND,
+        texts: Vec<HWND>,
         rects: Vec<(HWND, RECT)>,
     }
     unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> windows_core::BOOL {
         // SAFETY: `lparam` is the `Collect` borrowed by `thread_popups` for the whole enumeration.
         let collect = unsafe { &mut *(lparam as *mut Collect) };
-        if hwnd == collect.host {
+        if !is_menu_window(hwnd, collect.host, &collect.texts) {
             return true.into();
         }
         // SAFETY: `hwnd` is a live window handed over by EnumThreadWindows.
@@ -515,6 +550,7 @@ fn thread_popups(host: HWND) -> Vec<(HWND, RECT)> {
     }
     let mut collect = Collect {
         host,
+        texts: window::open_hwnds(),
         rects: Vec::new(),
     };
     // SAFETY: `visit` only touches `collect` through `lparam`, which outlives this synchronous
@@ -527,6 +563,11 @@ fn thread_popups(host: HWND) -> Vec<(HWND, RECT)> {
         )
     };
     collect.rects
+}
+
+/// 閉じたその場で前面を戻すか。選ばれたときは、動作が文章の窓を開けば前面をその窓へ渡すため、主スレッドが動作の後に戻す。
+fn restores_on_close(end: &PartEnd) -> bool {
+    !matches!(end, PartEnd::Selected(_))
 }
 
 /// 閉じた後に前面を戻すか。戻さないなら理由の語を返す。

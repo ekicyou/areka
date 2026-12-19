@@ -184,7 +184,7 @@ mod dispatching {
         let mut wiring = MenuWiring::new(tx);
         let label = ghost.to_owned();
         wiring.registry.register(
-            Frame::Readme,
+            Frame::Info,
             Rc::new(move |_, _| MenuItem {
                 label: label.clone(),
                 caption_resource: Some("readmebutton.caption"),
@@ -212,6 +212,7 @@ mod dispatching {
             opened: Vec::new(),
             closes: 0,
             releases: 0,
+            shown: Vec::new(),
         }));
         world.insert_non_send(Rc::clone(&fake));
         (world, a, b, fake)

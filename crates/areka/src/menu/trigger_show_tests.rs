@@ -102,7 +102,7 @@ impl Fixture {
     fn plan(&self) -> MenuPlan {
         plan::build(
             vec![
-                (Frame::Readme, self.item("readme")),
+                (Frame::Info, self.item("readme")),
                 (Frame::Close, self.item("close")),
             ],
             &CaptionMap::default(),
@@ -320,7 +320,7 @@ fn a_selected_item_runs_its_own_action_exactly_once() {
     assert_one_line(
         &lines,
         "INFO",
-        &["[menu] selected", "scope=1", "frame=Readme", "id=1"],
+        &["[menu] selected", "scope=1", "frame=Info", "id=1"],
     );
     assert_eq!(g.calls(), [("readme", 1, false)]);
 }

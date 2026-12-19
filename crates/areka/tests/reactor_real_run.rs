@@ -32,13 +32,13 @@ mod probe;
 mod tray;
 
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bindings::{HWND, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, PostMessageW, WM_CLOSE};
 use common::{lines_with, mouse, wait_new};
 use desktop::{
-    DESK, HOST_CLASS, NOTIFY_ICON_TITLE, foreground, gate_closed, rect_of, trial_point, wait_line,
-    windows_of,
+    DESK, HOST_CLASS, NOTIFY_ICON_TITLE, WAIT_SECS, foreground, gate_closed, rect_of, trial_point,
+    wait_line, windows_of,
 };
 use real_run_kit::{Ended, EndedBy, Launch, RealRun, Run};
 
@@ -57,6 +57,26 @@ const BLOCK_BEGIN: &str = "event=\"reactor_trial_block_begin\"";
 const BLOCK_END: &str = "event=\"reactor_trial_block_end\"";
 const STOP: &str = "event=\"reactor_stop\"";
 const REQUESTED: &str = "event=\"reactor_close_requested\"";
+const TEXT_OPENED: &str = "event=\"reactor_text_window_opened\"";
+const TEXT_RAISED: &str = "event=\"reactor_text_window_raised\"";
+const TEXT_CLOSED: &str = "event=\"reactor_text_window_closed\"";
+const APP_EXIT: &str = "event=\"app_exit\"";
+/// バージョン情報の窓の題（本体の `version_info::TITLE`）。
+const INFO_TITLE: &str = "areka のバージョン情報";
+/// 説明書の窓の題の末尾（本体の `readme_window::title`）。
+const README_TITLE_SUFFIX: &str = " の説明書";
+const README_LOADED: &str = "event=\"readme_window_loaded\"";
+const README_REQUESTED: &str = "event=\"readme_window_requested\"";
+/// 1 秒の窓ごとの tick の行（`wintf::tick=debug`）。
+const TICK: &str = "[tick] kind=window";
+/// 主スレッドが止まっていないと見る tick の窓の実長の上限。
+const TICK_WINDOW_LIMIT_MS: u64 = 2_000;
+const README_RUST_LOG: &str = "info,areka_reactor=debug,areka::reactor=debug,\
+                               areka::menu::readme_load=debug,wintf::tick=debug";
+const VERSION_INFO_WINDOW: u64 = 0;
+const README_WINDOW: u64 = 1;
+/// 試験で置く大きな説明書の大きさ。
+const BIG_README_BYTES: usize = 1 << 20;
 /// 在る机の走りで出てはならない記録。
 const FAILURES: [&str; 6] = [
     "event=\"reactor_start_failed\"",
@@ -190,6 +210,11 @@ fn assert_started_present(run: &Run) {
 /// 子が終わるのを待ち、終わり方・終了コード 0・止める上限の内・失敗の記録が無いことを見る。
 fn finish_present(run: &mut Run, tag: &str, by: EndedBy) -> Ended {
     let ended = run.wait_exit();
+    assert_ended_present(run, ended, tag, by)
+}
+
+/// 終わった子の終わり方・終了コード 0・止める上限の内・失敗の記録が無いことを見る。
+fn assert_ended_present(run: &Run, ended: Ended, tag: &str, by: EndedBy) -> Ended {
     let all = run.output();
     assert_exit_zero(&ended, &all, by);
     let stopped: Vec<String> = lines_with(run, STOP)
@@ -387,6 +412,290 @@ fn present_block_opens_and_closes_while_the_main_thread_is_blocked() {
     );
 }
 
+fn info_windows(pid: u32) -> Vec<HWND> {
+    windows_of(pid)
+        .into_iter()
+        .filter(|w| w.title == INFO_TITLE)
+        .map(|w| w.h)
+        .collect()
+}
+
+#[test]
+fn present_info_opens_raises_and_closes_only_the_window_on_close_request() {
+    if gate_closed() {
+        return;
+    }
+    let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut run = spawn("info", (0, 0), true);
+    assert_started_present(&run);
+
+    let opened = wait_line(&run, TEXT_OPENED, 0);
+    assert!(
+        field_u64(&opened, "open_ms").is_some(),
+        "開くまでの時間の欄が無い: {opened}"
+    );
+    let raised = wait_line(&run, TEXT_RAISED, 0);
+    let pid = run.pid();
+    let infos = info_windows(pid);
+    assert_eq!(
+        infos.len(),
+        1,
+        "前へ出した後も題「{INFO_TITLE}」の窓が 1 つのはず。\n{}",
+        run.output()
+    );
+    let hosts = host_windows(pid);
+    // SAFETY: infos[0] は列挙で得た子の窓のハンドルで、送るだけで中身は読まない。
+    let posted = unsafe { PostMessageW(infos[0], WM_CLOSE as u32, 0, 0) }.as_bool();
+    assert!(posted, "バージョン情報の窓へ WM_CLOSE を送れません");
+
+    let closed = wait_line(&run, TEXT_CLOSED, 0);
+    sleep(Duration::from_millis(500));
+    let all = run.output();
+    assert!(
+        info_windows(pid).is_empty(),
+        "閉鎖要求の後に題「{INFO_TITLE}」の窓が残った。\n{all}"
+    );
+    assert_eq!(hosts.len(), 1, "土台の窓が 1 つのはず。\n{all}");
+    assert_eq!(
+        host_windows(pid),
+        hosts,
+        "窓の閉鎖要求で土台の窓が消えた。\n{all}"
+    );
+    assert!(
+        !all.contains(APP_EXIT) && !all.contains(STOP),
+        "窓の閉鎖要求で areka か土台が終わった。\n{all}"
+    );
+
+    let ended = run.close();
+    assert_ended_present(&run, ended, "info", EndedBy::UserClose);
+    evidence("info", &[opened, raised, closed]);
+}
+
+#[test]
+fn present_info_closes_with_areka_while_the_window_is_open() {
+    if gate_closed() {
+        return;
+    }
+    let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut run = spawn("info", (0, 0), true);
+    assert_started_present(&run);
+
+    let opened = wait_line(&run, TEXT_OPENED, 0);
+    let pid = run.pid();
+    assert_eq!(
+        info_windows(pid).len(),
+        1,
+        "題「{INFO_TITLE}」の窓が 1 つのはず。\n{}",
+        run.output()
+    );
+
+    let ended = run.close();
+    let ended = assert_ended_present(&run, ended, "info-exit", EndedBy::UserClose);
+    let closed = lines_with(&run, TEXT_CLOSED);
+    evidence("info-exit", &[opened]);
+    evidence("info-exit", &closed);
+    eprintln!("[info-exit] ended={ended:?}");
+}
+
+/// 筋書き `readme` で起こす。`big` なら起こす前に写しのゴーストへ約 1MB の `readme.txt` を置く。
+fn spawn_readme(big: bool) -> Run {
+    let mut spec = RealRun::new(env!("CARGO_BIN_EXE_areka"))
+        .launch(Launch::Sample {
+            name: "emo2".into(),
+            balloon: Some("emo2-kakukaku".into()),
+        })
+        .rust_log(README_RUST_LOG)
+        .safety_exit(SAFETY_EXIT)
+        .deadline(DEADLINE)
+        .env(TRIAL_ENV, "readme:0,0")
+        .real_reactor_runtime();
+    if big {
+        spec = spec.before_spawn(|staged| {
+            let ghost = staged
+                .ghost_folder()
+                .expect("検体の写しのゴーストのフォルダが無い");
+            std::fs::write(ghost.join("readme.txt"), big_readme())
+                .unwrap_or_else(|e| panic!("大きな説明書を置けない: {} ({e})", ghost.display()));
+        });
+    }
+    spec.spawn()
+}
+
+fn big_readme() -> String {
+    let mut text = String::with_capacity(BIG_README_BYTES + 128);
+    let mut n = 0;
+    while text.len() < BIG_README_BYTES {
+        n += 1;
+        text.push_str(&format!(
+            "{n:06} areka readme real-run line, long enough to wrap in a narrow window.\r\n"
+        ));
+    }
+    text
+}
+
+fn readme_windows(pid: u32) -> Vec<HWND> {
+    windows_of(pid)
+        .into_iter()
+        .filter(|w| w.title.ends_with(README_TITLE_SUFFIX))
+        .map(|w| w.h)
+        .collect()
+}
+
+fn is_window(line: &str, window: u64) -> bool {
+    field_u64(line, "window") == Some(window)
+}
+
+/// `event` の行のうち窓 `window` のものが出るまで待つ。
+fn wait_window_line(run: &Run, event: &str, window: u64) -> String {
+    let until = Instant::now() + Duration::from_secs(WAIT_SECS);
+    while Instant::now() < until {
+        if let Some(l) = lines_with(run, event)
+            .into_iter()
+            .find(|l| is_window(l, window))
+        {
+            return l;
+        }
+        sleep(Duration::from_millis(100));
+    }
+    panic!(
+        "窓 {window} の「{event}」が {WAIT_SECS} 秒の内に出ませんでした。\n{}",
+        run.output()
+    )
+}
+
+#[test]
+fn present_readme_close_request_closes_only_the_readme_window() {
+    if gate_closed() {
+        return;
+    }
+    let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut run = spawn_readme(false);
+    assert_started_present(&run);
+
+    let info_opened = wait_window_line(&run, TEXT_OPENED, VERSION_INFO_WINDOW);
+    let readme_opened = wait_window_line(&run, TEXT_OPENED, README_WINDOW);
+    let raised = wait_window_line(&run, TEXT_RAISED, README_WINDOW);
+    let pid = run.pid();
+    let readmes = readme_windows(pid);
+    assert_eq!(
+        readmes.len(),
+        1,
+        "前へ出した後も題「…{README_TITLE_SUFFIX}」の窓が 1 つのはず。\n{}",
+        run.output()
+    );
+    assert_eq!(
+        info_windows(pid).len(),
+        1,
+        "バージョン情報の窓が 1 つのはず。\n{}",
+        run.output()
+    );
+    let hosts = host_windows(pid);
+    // SAFETY: readmes[0] は列挙で得た子の窓のハンドルで、送るだけで中身は読まない。
+    let posted = unsafe { PostMessageW(readmes[0], WM_CLOSE as u32, 0, 0) }.as_bool();
+    assert!(posted, "説明書の窓へ WM_CLOSE を送れません");
+
+    let closed = wait_window_line(&run, TEXT_CLOSED, README_WINDOW);
+    sleep(Duration::from_millis(500));
+    let all = run.output();
+    assert!(
+        readme_windows(pid).is_empty(),
+        "閉鎖要求の後に説明書の窓が残った。\n{all}"
+    );
+    assert_eq!(
+        lines_with(&run, TEXT_CLOSED),
+        std::slice::from_ref(&closed),
+        "説明書の窓の閉じだけが出るはず。\n{all}"
+    );
+    assert_eq!(
+        info_windows(pid).len(),
+        1,
+        "説明書の窓の閉鎖要求でバージョン情報の窓が消えた。\n{all}"
+    );
+    assert_eq!(hosts.len(), 1, "土台の窓が 1 つのはず。\n{all}");
+    assert_eq!(
+        host_windows(pid),
+        hosts,
+        "窓の閉鎖要求で土台の窓が消えた。\n{all}"
+    );
+    assert!(
+        !all.contains(APP_EXIT) && !all.contains(STOP),
+        "窓の閉鎖要求で areka か土台が終わった。\n{all}"
+    );
+
+    let ended = run.close();
+    assert_ended_present(&run, ended, "readme", EndedBy::UserClose);
+    evidence("readme", &[info_opened, readme_opened, raised, closed]);
+}
+
+#[test]
+fn present_readme_opens_a_one_megabyte_readme_while_the_character_keeps_drawing() {
+    if gate_closed() {
+        return;
+    }
+    let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut run = spawn_readme(true);
+    assert_started_present(&run);
+
+    let loaded = wait_line(&run, README_LOADED, 0);
+    let opened = wait_window_line(&run, TEXT_OPENED, README_WINDOW);
+    let bytes = field_u64(&loaded, "bytes").unwrap_or(0);
+    assert!(
+        bytes >= BIG_README_BYTES as u64,
+        "読んだ大きさが約 1MB でない（{bytes}）: {loaded}"
+    );
+    assert!(
+        field_u64(&loaded, "elapsed_ms").is_some(),
+        "読み終わりまでの時間の欄が無い: {loaded}"
+    );
+    assert!(
+        field_u64(&opened, "open_ms").is_some(),
+        "開くまでの時間の欄が無い: {opened}"
+    );
+
+    // 開いた後の tick の行が 1 本出るまで待ち、頼んでからその行までの tick の窓を見る。
+    let all = run.output();
+    let lines: Vec<&str> = all.lines().collect();
+    let requested = index_of(&lines, README_REQUESTED)
+        .unwrap_or_else(|| panic!("説明書の頼みの記録が無い。\n{all}"));
+    let opened_at = lines
+        .iter()
+        .position(|l| l.contains(TEXT_OPENED) && is_window(l, README_WINDOW))
+        .unwrap_or_else(|| panic!("説明書の窓の開きの記録が無い。\n{all}"));
+    let ticks_before_open = lines[..opened_at]
+        .iter()
+        .filter(|l| l.contains(TICK))
+        .count();
+    wait_line(&run, TICK, ticks_before_open);
+    let all = run.output();
+    let lines: Vec<&str> = all.lines().collect();
+    let first_after_open = opened_at
+        + lines[opened_at..]
+            .iter()
+            .position(|l| l.contains(TICK))
+            .unwrap_or_else(|| panic!("開いた後の tick の行が無い。\n{all}"));
+    let ticks: Vec<&str> = lines[requested..=first_after_open]
+        .iter()
+        .copied()
+        .filter(|l| l.contains(TICK))
+        .collect();
+    for t in &ticks {
+        let t_ms = field_u64(t, "t_ms").unwrap_or(u64::MAX);
+        let count = field_u64(t, "ticks").unwrap_or(0);
+        assert!(
+            t_ms <= TICK_WINDOW_LIMIT_MS && count > 0,
+            "説明書を読み開くあいだにキャラクターの描画の tick が途切れた: {t}\n{all}"
+        );
+    }
+
+    let ended = run.close();
+    assert_ended_present(&run, ended, "readme-1mb", EndedBy::UserClose);
+    evidence("readme-1mb", &[loaded, opened]);
+    evidence(
+        "readme-1mb",
+        &ticks.iter().map(|t| t.to_string()).collect::<Vec<_>>(),
+    );
+}
+
 #[test]
 fn absent_cycle_answers_unavailable_once_without_any_window() {
     if gate_closed() {
@@ -451,4 +760,9 @@ fn rect_and_field_readers_read_the_log_shapes() {
         field_u64("event=\"reactor_stop\" waited_ms=42 x", "waited_ms"),
         Some(42)
     );
+    let raised = "INFO areka_reactor::reactor_thread::app: [app::ReactorApp::update] the open text \
+                  window is brought to the front event=\"reactor_text_window_raised\" window=1";
+    assert!(is_window(raised, README_WINDOW));
+    assert!(!is_window(raised, VERSION_INFO_WINDOW));
+    assert!(big_readme().len() >= BIG_README_BYTES);
 }

@@ -66,11 +66,11 @@ fn frame_order_is_the_fifteen_frames_and_matches_slot_indices() {
             Frame::RootAdd,
             Frame::RootFront,
             Frame::RootRemove,
-            Frame::Readme,
+            Frame::Info,
             Frame::Close,
             Frame::CloseAll,
         ],
-        "並びは ①ゴースト ①'他のゴーストを呼ぶ ①''交代モード ②シェル ③バルーン ④シェル位置初期化 ⑤バルーン位置初期化 ⑥ネットワーク更新 ⑦インストール ⑧置き場を追加 ⑨置き場を先頭へ ⑩置き場を外す ⑪説明書 ⑫終了 ⑬すべて終了"
+        "並びは ①ゴースト ①'他のゴーストを呼ぶ ①''交代モード ②シェル ③バルーン ④シェル位置初期化 ⑤バルーン位置初期化 ⑥ネットワーク更新 ⑦インストール ⑧置き場を追加 ⑨置き場を先頭へ ⑩置き場を外す ⑪情報 ⑫終了 ⑬すべて終了"
     );
     assert_eq!(
         MenuRegistry::default().slots.len(),
@@ -94,7 +94,7 @@ fn snapshot_follows_frame_order_not_registration_order() {
     let mut registry = MenuRegistry::default();
     registry.register(Frame::Close, fixed("終了"));
     registry.register(Frame::Ghost, fixed("ゴースト"));
-    registry.register(Frame::Readme, fixed("説明書"));
+    registry.register(Frame::Info, fixed("情報"));
     registry.register(Frame::Shell, fixed("シェル"));
 
     assert_eq!(
@@ -102,7 +102,7 @@ fn snapshot_follows_frame_order_not_registration_order() {
         [
             (Frame::Ghost, "ゴースト".to_string()),
             (Frame::Shell, "シェル".to_string()),
-            (Frame::Readme, "説明書".to_string()),
+            (Frame::Info, "情報".to_string()),
             (Frame::Close, "終了".to_string()),
         ]
     );

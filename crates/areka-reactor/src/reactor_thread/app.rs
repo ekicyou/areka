@@ -1,16 +1,20 @@
 //! windows-reactor の Application の実装。
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
-use tracing::{error, warn};
+use tracing::{debug, error, info, warn};
 use windows_reactor::{
     App, Application, ApplicationContext, ApplicationView, ApplicationViewContext, LocalSender,
     NotifyIcon,
 };
 
 use super::Waker;
+use super::window::{self, ShowLog, TextWindow, TextWindowInput};
+use crate::api::{TextWindowDescription, TextWindowId};
 use crate::bindings::{DispatcherQueue, DispatcherQueueHandler};
 
 const ICON_KEY: &str = "areka";
@@ -54,11 +58,32 @@ pub(super) fn request_exit() {
     }
 }
 
-enum Message {
-    Exit,
+/// 文章の窓を開くか前へ出すよう、走っている入口に頼む。送れなければ記録だけ残す。
+pub(super) fn show_text_window(id: TextWindowId, window: Box<TextWindowDescription>) {
+    let sent = SLOT.with_borrow(|slot| {
+        slot.sender
+            .as_ref()
+            .is_some_and(|s| s.send(Message::ShowTextWindow(id, window)))
+    });
+    if !sent {
+        error!(
+            event = "reactor_text_window_failed",
+            step = "send",
+            window = id.0,
+            detail = "the application does not accept messages",
+            "[app::show_text_window] the text window was not requested"
+        );
+    }
 }
 
-struct ReactorApp;
+enum Message {
+    Exit,
+    ShowTextWindow(TextWindowId, Box<TextWindowDescription>),
+}
+
+struct ReactorApp {
+    texts: BTreeMap<TextWindowId, Rc<TextWindowDescription>>,
+}
 
 impl Application for ReactorApp {
     type Input = Entry;
@@ -70,20 +95,59 @@ impl Application for ReactorApp {
             SLOT.with_borrow_mut(|slot| slot.create_failure = Some(e));
             context.exit();
         }
-        Self
+        Self {
+            texts: BTreeMap::new(),
+        }
     }
 
     fn update(&mut self, message: Message, context: &ApplicationContext<Self>) {
         match message {
             Message::Exit => context.exit(),
+            Message::ShowTextWindow(id, window) => {
+                if !window::showable(&window) {
+                    warn!(
+                        event = "reactor_text_window_failed",
+                        step = "empty",
+                        window = id.0,
+                        detail = "the description has no tabs",
+                        "[app::ReactorApp::update] the text window was not shown"
+                    );
+                    return;
+                }
+                match window::show_log(window::open_hwnd(id).is_some()) {
+                    ShowLog::Raised => info!(
+                        event = "reactor_text_window_raised",
+                        window = id.0,
+                        "[app::ReactorApp::update] the open text window is brought to the front"
+                    ),
+                    ShowLog::Requested => debug!(
+                        event = "reactor_text_window_requested",
+                        window = id.0,
+                        "[app::ReactorApp::update] the text window is requested"
+                    ),
+                }
+                if window::replaces(self.texts.get(&id).map(Rc::as_ref), &window) {
+                    self.texts.insert(id, Rc::new(*window));
+                }
+                context.show_window(id.0);
+            }
         }
     }
 
     fn view(&self, entry: &Entry, _: &ApplicationViewContext<Self>) -> ApplicationView {
-        ApplicationView::new().notify_icon(
+        let view = ApplicationView::new().notify_icon(
             ICON_KEY,
             NotifyIcon::new(entry.icon_path.clone()).tooltip(entry.tooltip.clone()),
-        )
+        );
+        self.texts.iter().fold(view, |view, (&id, text)| {
+            view.window::<TextWindow>(
+                id.0,
+                TextWindowInput {
+                    id,
+                    text: Rc::clone(text),
+                },
+            )
+        })
     }
 }
 

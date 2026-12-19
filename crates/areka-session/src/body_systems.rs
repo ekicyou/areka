@@ -38,6 +38,8 @@ pub struct BodySystems {
     pub cue_sinks: fn(&World) -> [Box<dyn BootCueSink>; 2],
     /// 背景の書き込みの待ちの直後に、同じ予算の残りで WinUI3 の部品の土台を止める。
     pub stop_reactor: fn(&mut World, WaitBudget),
+    /// 説明書を開く（台本の `\![open,readme]`。引数は席と記録の `tag`）。
+    pub open_readme: fn(&mut World, GhostSeatId, &str),
 }
 
 /// 席を据えたときの結線の移し（入力の結線 → 説明書 → 本体の結線の順）。
@@ -71,7 +73,7 @@ impl BodySystems {
     }
 }
 
-/// 本体が無いときの答え: 何もしない・偽・捨てる受け口 2 つ。
+/// 本体が無いときの答え: 何もしない・偽・捨てる受け口 2 つ・説明書は OS の関連付けへ渡す。
 pub(crate) const NO_BODY: BodySystems = BodySystems {
     menu_poll: |_| {},
     after_input: |_| {},
@@ -87,6 +89,7 @@ pub(crate) const NO_BODY: BodySystems = BodySystems {
     install_busy: |_| false,
     cue_sinks: |_| [Box::new(DiscardSink::new()), Box::new(DiscardSink::new())],
     stop_reactor: |_, _| {},
+    open_readme: |world, seat, tag| crate::readme::open_from_world(world, seat, tag),
 };
 
 #[cfg(test)]

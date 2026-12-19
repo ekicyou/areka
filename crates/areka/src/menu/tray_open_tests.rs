@@ -41,7 +41,7 @@ fn menu_wiring(label: &str) -> (MenuWiring, Receiver<KanadeMsg>) {
     let mut wiring = MenuWiring::new(tx);
     let label = label.to_owned();
     wiring.registry.register(
-        Frame::Readme,
+        Frame::Info,
         Rc::new(move |_, _| MenuItem {
             label: label.clone(),
             caption_resource: Some("readmebutton.caption"),
@@ -91,6 +91,7 @@ fn two_seats() -> (World, Seat, Seat, Rc<RefCell<FakeFoundation>>) {
         opened: Vec::new(),
         closes: 0,
         releases: 0,
+        shown: Vec::new(),
     }));
     world.insert_non_send(Rc::clone(&fake));
     (world, a, b, fake)

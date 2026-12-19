@@ -7,6 +7,7 @@ mod notify_icon;
 mod receiver;
 mod tray;
 mod tray_picture;
+mod window;
 
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -505,6 +506,15 @@ fn run_job(job: Job) {
         Job::ClearIcons => TrayInput::Clear,
         Job::ReleaseForeground => {
             menu::release_foreground();
+            return;
+        }
+        Job::ShowTextWindow(id, window) => {
+            // Before the release that follows a menu action: the activation needs this thread in front.
+            // A refused description shows nothing, so the held foreground stays for that release.
+            if window::showable(&window) {
+                menu::yield_foreground_to_text_window();
+            }
+            app::show_text_window(id, window);
             return;
         }
         Job::Open { .. } | Job::Close { .. } | Job::Stop => {

@@ -702,3 +702,82 @@ fn balloon_at_reads_one_folder_or_names_the_reason() {
     assert_eq!(balloon_at(&root.balloon_dir("empty")), Err("no_descript"));
     assert_eq!(balloon_at(&root.balloon_dir("plugin")), Err("not_balloon"));
 }
+
+/// 説明書のファイルは `readme` 鍵の名前だけ、鍵が無ければ `readme.txt` → `readme.md` の順で最初に在るもの。
+#[test]
+fn readme_file_follows_the_key_then_txt_then_md() {
+    let tmp = TempPath::new("catalog-readme-file");
+    let dir = |name: &str| tmp.path().join(name);
+    let descript = |name: &str| dir(name).join("descript.txt");
+
+    put(
+        &descript("key"),
+        "charset,UTF-8\nreadme,manual.txt\nreadme.charset,Shift_JIS\n",
+    );
+    put(&dir("key").join("manual.txt"), b"m");
+    put(&dir("key").join("readme.txt"), b"r");
+    put(&descript("txt"), "charset,UTF-8\n");
+    put(&dir("txt").join("readme.txt"), b"r");
+    put(&descript("md"), "charset,UTF-8\n");
+    put(&dir("md").join("readme.md"), b"m");
+    put(&descript("both"), "charset,UTF-8\n");
+    put(&dir("both").join("readme.txt"), b"r");
+    put(&dir("both").join("readme.md"), b"m");
+    put(&descript("sub"), r"readme,sub\x.txt");
+    put(&dir("sub").join("sub").join("x.txt"), b"x");
+    put(&descript("none"), "charset,UTF-8\n");
+
+    let file = |name: &str| readme_file(&dir(name), &descript(name));
+    assert_eq!(
+        file("key"),
+        Some(ReadmeFile {
+            path: dir("key").join("manual.txt"),
+            charset: Some("Shift_JIS".into()),
+        })
+    );
+    assert_eq!(
+        file("txt").map(|f| f.path),
+        Some(dir("txt").join("readme.txt"))
+    );
+    assert_eq!(
+        file("md").map(|f| f.path),
+        Some(dir("md").join("readme.md"))
+    );
+    assert_eq!(
+        file("both").map(|f| f.path),
+        Some(dir("both").join("readme.txt"))
+    );
+    assert_eq!(file("sub"), None, "直下でない名前は受けない");
+    assert_eq!(file("none"), None);
+    assert_eq!(file("txt").and_then(|f| f.charset), None);
+}
+
+/// `readme.charset` は値が在るときだけ返し、空の値・鍵が無い・descript が無いは宣言なし。
+#[test]
+fn readme_charset_is_none_when_absent_or_empty() {
+    let tmp = TempPath::new("catalog-readme-charset");
+    let at = |name: &str| tmp.path().join(name).join("descript.txt");
+    put(&at("set"), "charset,UTF-8\nREADME.charset,EUC-JP\n");
+    put(&at("empty"), "charset,UTF-8\nreadme.charset,\n");
+    put(&at("blank"), "charset,UTF-8\nreadme.charset, \n");
+    put(&at("absent"), "charset,UTF-8\n");
+
+    assert_eq!(readme_charset(&at("set")).as_deref(), Some("EUC-JP"));
+    assert_eq!(readme_charset(&at("empty")), None);
+    assert_eq!(readme_charset(&at("blank")), None);
+    assert_eq!(readme_charset(&at("absent")), None);
+    assert_eq!(readme_charset(&at("missing")), None);
+}
+
+/// `readme.md` だけのバルーンも素性に説明書が載る。
+#[test]
+fn identity_falls_back_to_readme_md() {
+    let tmp = TempPath::new("catalog-readme-md");
+    let root = BasewareRoot::new(tmp.path().to_path_buf());
+    let dir = root.balloon_dir("md");
+    put(&dir.join("descript.txt"), "charset,UTF-8\n");
+    put(&dir.join("readme.md"), b"m");
+
+    let listed = scan_balloons(&root);
+    assert_eq!(listed[0].identity.readme, Some(dir.join("readme.md")));
+}

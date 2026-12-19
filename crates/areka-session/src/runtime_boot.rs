@@ -217,8 +217,8 @@ fn install_lines(
         call_rx,
         other_ghost_rx,
     } = lines;
-    let readme_path = crate::readme::resolve_path(ghost_root, runtime.mount().readme.as_deref());
-    crate::readme::wire_readme(world, readme_path, readme_rx);
+    let readme_paths = crate::readme::resolve_path(ghost_root, runtime.mount().readme.as_deref());
+    crate::readme::wire_readme(world, readme_paths, readme_rx);
     // 席を据える所（`put_session`・実行系の組み直し）がその席の表へ移す。
     crate::switch_seat::hold_switch_lines(world, change_rx, switch_rx, reload_rx, call_rx);
     crate::other_ghost_line::hold(world, other_ghost_rx);
