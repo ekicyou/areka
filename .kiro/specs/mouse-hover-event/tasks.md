@@ -17,7 +17,7 @@
   - _Dispatch: mechanical — 出入りの 4 値と同じ形で値と腕と表の語を 1 つずつ足す_
   - _Requirements: 1.2, 3.5, 5.1, 5.2, 5.3_
 
-- [ ] 3. (P) 止まったカーソルの当たり判定を `OnMouseMove` の道で解き直さない直しを採る
+- [x] 3. (P) 止まったカーソルの当たり判定を `OnMouseMove` の道で解き直さない直しを採る
   - 用意済みの差分 `.kiro/specs/mouse-hover-event/deferred-hit-test.patch`（説明は同じフォルダの `deferred-hit-test.md`）をリポジトリの根で `git apply` で当てる。今の作業木に `git apply --check` で当たることは確かめ済み
   - 間引きが同じ位置を見ていれば、ポインタの移動の受け手は当たり判定を解く前に返す。間引きの「動いた」も同じ比べで書く。`OnMouseMove` の送る列・間引きの規則・返り値は変えない
   - 差分のテスト 2 本（止まったカーソルは 1 回だけ解く・止まりと動きを混ぜても送る列が間引きだけのときと同じ）が緑で、早い戻りを外すと 2 本とも赤になることを確かめて戻す。`cargo test -p areka-input` が緑

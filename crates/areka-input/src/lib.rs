@@ -513,6 +513,14 @@ pub fn on_char_pointer_moved(
     let x = state.client_point.x as i64;
     let y = state.client_point.y as i64;
 
+    // 止まったカーソルにも毎 tick 配られる。間引きは位置が同じなら何も送らず状態も変えないので、解かずに返す。
+    if window_mouse_wiring(world, entity)
+        .and_then(|w| w.throttle.get(&scope))
+        .is_some_and(|t| t.seen_at((x, y)))
+    {
+        return false;
+    }
+
     // presenter 借用を解いて解決結果を owned で取り出してから &mut MouseWiring を取る。
     let hit = resolve_hit_owned(world, entity, scope, x, y);
     let wiring = mouse_wiring_mut(world, seat);
