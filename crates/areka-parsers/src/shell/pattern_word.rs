@@ -77,3 +77,13 @@ pub fn pattern_word(method: &str) -> PatternWord {
         _ => PatternWord::Draw,
     }
 }
+
+/// 相手の並びの外側の `(…)` か `[…]` を 1 組外し、`,` と `.` で分けた要素（空の要素も返す）。
+pub fn split_targets(target: &str) -> impl Iterator<Item = &str> {
+    let inner = target
+        .strip_prefix('(')
+        .and_then(|t| t.strip_suffix(')'))
+        .or_else(|| target.strip_prefix('[').and_then(|t| t.strip_suffix(']')))
+        .unwrap_or(target);
+    inner.split([',', '.'])
+}

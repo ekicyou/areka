@@ -80,12 +80,14 @@ fn non_bind_anim_is_unaffected_by_progress_phase_bind_check() {
         10,
         vec![
             Animation {
+                options: Default::default(),
                 id: 7,
                 interval: Interval::BindRandom { k: 4 },
                 // 1412(w0)/1411(w150)/1410(w22) ⇒ t=[0,150,172]。
                 patterns: vec![pat(0, 1412, 0), pat(1, 1411, 150), pat(2, 1410, 22)],
             },
             Animation {
+                options: Default::default(),
                 id: 9000,
                 interval: Interval::Random { k: 4 },
                 // 2106(w0)/2110(w150) ⇒ t=[0,150]。末尾非負＝到達後も残留する。

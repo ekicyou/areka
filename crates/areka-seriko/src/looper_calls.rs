@@ -13,6 +13,7 @@ use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
+use super::exclusive::{ExclusiveEndCause, holder_at, log_exclusive_end, reopened_at, settle};
 use super::{LoopRuntime, Playback, SlotPlayback, put_frame};
 use crate::calls::{CallOutcome, CallPlays, run_calls};
 use crate::origin::{CellClock, CellHistory, CellView, Replaced};
@@ -76,7 +77,7 @@ impl Shifts {
             ?slot,
             x,
             y,
-            "seriko: ずれが変わった（要件 7.1・7.6）"
+            "seriko: ずれが変わった"
         );
         self.outbox.push(match slot {
             Slot::Shell => DisplayCommand::MoveShift { scope, x, y },
@@ -106,7 +107,7 @@ struct TopPlays<'a> {
     pattern: &'a mut PatternState,
     stopped: &'a mut StoppedAlways,
     key: &'a (ActorKey, Slot),
-    anims: &'a [LoopAnimation],
+    face: (&'a AnimationTable, &'a SlotGates<'a>, u32),
     history: &'a mut CellHistory,
     wait: &'a mut LoopRng,
     started: Vec<u32>,
@@ -173,18 +174,25 @@ impl CallPlays for TopPlays<'_> {
     }
 
     fn start(&mut self, animation: u32, at: TimePoint) {
-        let prior = top_clock(
-            self.anims,
-            animation,
-            self.plays.get(&animation),
-            self.pattern,
-        );
+        let (table, gates, surface_id) = self.face;
+        let anims = table.animations(surface_id);
+        let anim = anims.iter().find(|a| a.id == animation);
+        if let Some(by) =
+            anim.and_then(|a| holder_at(self.plays, (table, gates), surface_id, a, at))
+        {
+            tracing::debug!(
+                scope = self.key.0.as_str(),
+                slot = ?self.key.1,
+                animation_id = animation,
+                by,
+                %at,
+                "seriko: 排他のアニメーションの再生中ゆえ始めない（呼び出し）"
+            );
+            return;
+        }
+        let prior = top_clock(anims, animation, self.plays.get(&animation), self.pattern);
         push_top(self.history, animation, prior, at);
-        let pace = self
-            .anims
-            .iter()
-            .find(|a| a.id == animation)
-            .map_or(Pace::REST, |a| Pace::start(a, at, self.wait));
+        let pace = anim.map_or(Pace::REST, |a| Pace::start(a, at, self.wait));
         self.plays.insert(
             animation,
             Playback {
@@ -201,19 +209,30 @@ impl CallPlays for TopPlays<'_> {
             slot = ?self.key.1,
             animation_id = animation,
             %at,
-            "seriko: 呼び出しで再生を始めた（頭から・要件 3.1）"
+            "seriko: 呼び出しで再生を始めた（頭から）"
         );
+        if anim.is_some_and(|a| a.options.exclusive.is_some()) {
+            settle(
+                self.plays,
+                self.pattern,
+                self.history,
+                self.key,
+                (table, gates),
+                surface_id,
+                at,
+            );
+        }
     }
 
     fn stop(&mut self, animation: u32, always: bool, at: TimePoint) {
-        let prior = top_clock(
-            self.anims,
-            animation,
-            self.plays.get(&animation),
-            self.pattern,
-        );
+        let anims = self.face.0.animations(self.face.2);
+        let prior = top_clock(anims, animation, self.plays.get(&animation), self.pattern);
         push_top(self.history, animation, prior, at);
-        self.plays.remove(&animation);
+        if self.plays.remove(&animation).is_some()
+            && let Some(anim) = anims.iter().find(|a| a.id == animation)
+        {
+            log_exclusive_end(self.key, anim, ExclusiveEndCause::Called);
+        }
         self.pattern.remove(animation);
         if always {
             self.stopped
@@ -224,7 +243,7 @@ impl CallPlays for TopPlays<'_> {
             slot = ?self.key.1,
             animation_id = animation,
             always,
-            "seriko: 呼び出しで再生を止めた（-1 と同じ・要件 4.1）"
+            "seriko: 呼び出しで再生を止めた（-1 と同じ）"
         );
     }
 
@@ -235,14 +254,15 @@ impl CallPlays for TopPlays<'_> {
 
 /// 一番上の面の段 `key` の働きのコマを `now` まで当てる（相手の選びは `pick`・始めた再生の待ちは `wait`）。
 /// 結果と、呼び出しで始まった animation の番号を返す（合図の更新はそのコマを置く）。再生が 1 つも無ければ
-/// 何もしない。始め・止めは `history` に足す。
+/// 何もしない。始め・止めは `history` に足す。排他の門 `face` に当たる相手は始めず、始めた排他の
+/// アニメーションはその時刻に相手を止める。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_top_calls(
     playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
     pattern: &mut PatternState,
     stopped: &mut StoppedAlways,
     key: &(ActorKey, Slot),
-    anims: &[LoopAnimation],
+    face: (&AnimationTable, &SlotGates<'_>, u32),
     now: TimePoint,
     (pick, wait): (&mut LoopRng, &mut LoopRng),
     history: &mut CellHistory,
@@ -255,11 +275,12 @@ pub(super) fn run_top_calls(
         pattern,
         stopped,
         key,
-        anims,
+        face,
         history,
         wait,
         started: Vec::new(),
     };
+    let anims = face.0.animations(face.2);
     let outcome = run_calls(&mut top, |id| anims.iter().find(|a| a.id == id), now, pick);
     (outcome, top.started)
 }
@@ -299,47 +320,88 @@ pub(super) fn put_top_always(
     }
 }
 
-/// 一番上 `surface_id` の `always` に再生が無ければ `at` で作る（抽選の乱数は引かない・範囲を持てば
-/// 待ちの乱数 `wait` を 1 回引く）。
-/// 呼び出しで止めた印のあるものと、門 `gates` が始めさせないものは作らない。作った時計は `history` に足す。
+/// 一番上 `surface_id` の `always` に再生が無ければ `at` で作る（排他のアニメーションを先に作る・[`start_always`]）。
+/// 1 つでも作ったら真。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn start_top_always(
     playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
     stopped: &StoppedAlways,
     table: &AnimationTable,
-    gates: &SlotGates<'_>,
+    (gates, hovered): (&SlotGates<'_>, Option<TimePoint>),
     scope: &ActorKey,
     slot: Slot,
     surface_id: u32,
     at: TimePoint,
     wait: &mut LoopRng,
     history: &mut CellHistory,
-) {
-    for anim in table.animations(surface_id) {
-        if !matches!(anim.trigger, LoopTrigger::Always { .. })
-            || !anim.may_start(gates)
-            || stopped.contains(&(scope.clone(), slot, anim.id))
-        {
-            continue;
-        }
-        let slot_playback = playback.entry((scope.clone(), slot)).or_default();
-        if slot_playback.contains_key(&anim.id) {
-            continue;
-        }
-        push_top(history, anim.id, None, at);
-        slot_playback.insert(
-            anim.id,
-            Playback {
-                started_at: at,
-                acts_through: None,
-                pace: Pace::start(anim, at, wait),
-            },
-        );
-        tracing::debug!(
-            scope = scope.as_str(),
-            slot = ?slot,
-            animation_id = anim.id,
-            "seriko: loop 一番上の always の再生が生まれた"
+) -> bool {
+    let anims = table.animations(surface_id);
+    let exclusive_first = anims.iter().filter(|a| a.options.exclusive.is_some());
+    let key = (scope.clone(), slot);
+    let mut any = false;
+    for anim in exclusive_first.chain(anims.iter().filter(|a| a.options.exclusive.is_none())) {
+        any |= start_always(
+            playback,
+            stopped,
+            (table, gates, surface_id),
+            hovered,
+            &key,
+            anim,
+            at,
+            wait,
+            history,
         );
     }
+    any
+}
+
+/// 一番上の `always` の `anim` に再生が無ければ `at` で作る（抽選の乱数は引かない・範囲を持てば待ちの乱数
+/// `wait` を 1 回引く）。作ったら真。
+/// 呼び出しで止めた印のあるものと、門 `gates` と排他の門が始めさせないものは作らない。排他が終わって門が
+/// 開いたものは、その終わりの時刻（乗っている間ループは乗った時刻 `hovered` より前にしない）で作る。作った
+/// 時計は `history` に足す。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn start_always(
+    playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
+    stopped: &StoppedAlways,
+    (table, gates, surface_id): (&AnimationTable, &SlotGates<'_>, u32),
+    hovered: Option<TimePoint>,
+    key: &(ActorKey, Slot),
+    anim: &LoopAnimation,
+    at: TimePoint,
+    wait: &mut LoopRng,
+    history: &mut CellHistory,
+) -> bool {
+    if !matches!(anim.trigger, LoopTrigger::Always { .. })
+        || !anim.may_start(gates)
+        || stopped.contains(&(key.0.clone(), key.1, anim.id))
+    {
+        return false;
+    }
+    let slot_playback = playback.entry(key.clone()).or_default();
+    if slot_playback.contains_key(&anim.id)
+        || holder_at(slot_playback, (table, gates), surface_id, anim, at).is_some()
+    {
+        return false;
+    }
+    let from = reopened_at(slot_playback, (table, gates), history, surface_id, anim, at);
+    let from = hovered
+        .filter(|_| anim.hover.is_some())
+        .map_or(from, |h| from.max(h));
+    push_top(history, anim.id, None, from);
+    slot_playback.insert(
+        anim.id,
+        Playback {
+            started_at: from,
+            acts_through: None,
+            pace: Pace::start(anim, from, wait),
+        },
+    );
+    tracing::debug!(
+        scope = key.0.as_str(),
+        slot = ?key.1,
+        animation_id = anim.id,
+        "seriko: loop 一番上の always の再生が生まれた"
+    );
+    true
 }

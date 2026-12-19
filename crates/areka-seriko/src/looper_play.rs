@@ -6,6 +6,7 @@ use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
+use super::exclusive::{ExclusiveEndCause, log_exclusive_end};
 use super::{
     Playback, SlotPlayback, log_play_end, push_top, put_top_always, put_visible, top_clock,
 };
@@ -59,8 +60,9 @@ pub(super) fn put_top_play(
                     scope = scope.as_str(),
                     slot = ?slot,
                     animation_id = anim_id,
-                    "seriko: loop 末尾残留（最終コマ保持・再抽選対象へ・要件 4.4/9.4）"
+                    "seriko: loop 末尾残留（最終コマ保持・再抽選対象へ）"
                 );
+                log_exclusive_end(key, anim, ExclusiveEndCause::Finished);
             }
         }
         // 負 surface（`-1` 等）→ コマ除去＋playback 除去でベース復帰。
@@ -78,7 +80,7 @@ pub(super) fn put_top_play(
                             slot = ?slot,
                             animation_id = anim_id,
                             surface_id = sid_val,
-                            "seriko: loop `-1` 以外の負 surface（自アニメ停止扱い・他アニメ停止 `-2` は非駆動・要件 8.2）"
+                            "seriko: loop `-1` 以外の負 surface（自アニメ停止扱い・他アニメ停止 `-2` は非駆動）"
                         );
                     }
                 }
@@ -93,8 +95,9 @@ pub(super) fn put_top_play(
                 scope = scope.as_str(),
                 slot = ?slot,
                 animation_id = anim_id,
-                "seriko: loop 停止（負 surface でベース復帰・要件 4.3）"
+                "seriko: loop 停止（負 surface でベース復帰）"
             );
+            log_exclusive_end(key, anim, ExclusiveEndCause::Stopped);
         }
     }
 }
@@ -121,6 +124,12 @@ pub(super) fn advance_top_anchors(
             play.pace.advance(&anim.frames, now);
         }
     }
+}
+
+/// 着せ替えか乗っている名前から外れて、進行が止める再生か。
+pub(super) fn undressed(anim: &LoopAnimation, gates: &SlotGates<'_>) -> bool {
+    !anim.may_continue(gates)
+        || matches!(anim.trigger, LoopTrigger::BindRandom { .. }) && !gates.binds.contains(anim.id)
 }
 
 /// 一番上の再生を全部（`skip` を除く）時刻 `at` のコマへ進めて欄へ置く。表に無い・着せ替えから外れた
@@ -172,16 +181,14 @@ pub(super) fn advance_top_plays(
 
         // 着せ替えから外れた再生は、繰り返しでも呼び出しで始まったものでも止める。状態側の除去（`commit_bind` の
         // `drop_residual_frames`）は再生を触らないので、ここで止めないと下の進行が同じコマを置き直す。
-        let undressed = !anim.may_continue(gates)
-            || matches!(anim.trigger, LoopTrigger::BindRandom { .. })
-                && !gates.binds.contains(anim_id);
-        if undressed {
+        if undressed(anim, gates) {
             let prior = top_clock(anims, anim_id, Some(&play), new_pattern);
             push_top(history, anim_id, prior, at);
             new_pattern.remove(anim_id);
             if let Some(pb) = playback.get_mut(key) {
                 pb.remove(&anim_id);
             }
+            log_exclusive_end(key, anim, ExclusiveEndCause::GateClosed);
             if anim.stopped_by_script(gates, lent) {
                 tracing::info!(
                     scope = scope.as_str(),

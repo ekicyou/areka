@@ -26,6 +26,7 @@ fn at(p: Pattern, x: i64, y: i64) -> Pattern {
 
 fn anim(id: u32, interval: Interval, patterns: Vec<Pattern>) -> Animation {
     Animation {
+        options: Default::default(),
         id,
         interval,
         patterns,

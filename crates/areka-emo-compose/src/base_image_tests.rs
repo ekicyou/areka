@@ -310,6 +310,7 @@ fn brace_after_append_merges_into_the_image_only_face() {
 /// コマ群を持つアニメーション 1 本だけを載せた面の定義（element は 0 本）。
 fn surface_with_patterns(id: u32, patterns: Vec<Pattern>) -> Surface {
     let animation = Animation {
+        options: Default::default(),
         id: 0,
         interval: Interval::Random { k: 2 },
         patterns,
