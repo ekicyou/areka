@@ -167,6 +167,7 @@ crates/areka/src/
 │   ├── model_tests.rs             # 新
 │   ├── apply_tests.rs             # 新
 │   ├── limits_memory_tests.rs     # 新
+│   ├── flow_tests.rs              # 新: メニュー・窓・書きの列・MCP・台本を通す World の通しのテスト
 │   └── settings_tests.rs          # 新: 窓口の World での流れ（開く・選び替え・席の増減・知らせ）
 ├── menu/
 │   ├── settings_frame.rs          # 新: 枠「設定…」の供給関数と動作
