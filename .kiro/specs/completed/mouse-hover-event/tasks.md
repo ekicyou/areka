@@ -18,7 +18,7 @@
   - _Requirements: 1.2, 3.5, 5.1, 5.2, 5.3_
 
 - [x] 3. (P) 止まったカーソルの当たり判定を `OnMouseMove` の道で解き直さない直しを採る
-  - 用意済みの差分 `.kiro/specs/mouse-hover-event/deferred-hit-test.patch`（説明は同じフォルダの `deferred-hit-test.md`）をリポジトリの根で `git apply` で当てる。今の作業木に `git apply --check` で当たることは確かめ済み
+  - 用意済みの差分 `.kiro/specs/completed/mouse-hover-event/deferred-hit-test.patch`（説明は同じフォルダの `deferred-hit-test.md`）をリポジトリの根で `git apply` で当てる。今の作業木に `git apply --check` で当たることは確かめ済み
   - 間引きが同じ位置を見ていれば、ポインタの移動の受け手は当たり判定を解く前に返す。間引きの「動いた」も同じ比べで書く。`OnMouseMove` の送る列・間引きの規則・返り値は変えない
   - 差分のテスト 2 本（止まったカーソルは 1 回だけ解く・止まりと動きを混ぜても送る列が間引きだけのときと同じ）が緑で、早い戻りを外すと 2 本とも赤になることを確かめて戻す。`cargo test -p areka-input` が緑
   - _Boundary: MoveSkip_
@@ -132,4 +132,4 @@
 - 8.1: 送った記録 `mouse_event_sent` の出所は `kanade`。実機では `RUST_LOG` に `kanade=debug` が要る（`areka_kanade=debug` では出ない）。実機の記録（12-19）: ⑴ 08:08:58.024 Enter → 58.430 Hover（Bust・1 回）、⑵ 08:09:29.872 menu_dismissed → 30.287 Hover（1 回）、⑶ 08:13:33.302 ghost_swap_switched（emo2b を表示）→ 33.329 Enter → 33.736 Hover（1 回・次の切り替えまで 2 回目なし）。窓を出す `sync_seat` は既に刻みを起こしており直しは不要。
 - 8.2: 刻みの起こしの口を新しいファイルで使ったら `crates/areka/src/tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` に行を足す（hold.rs・lib.rs を足した）。全体の確かめ: areka-input 403・areka-kanade 914+84・areka 1773（1 本は表の不足で赤→直して緑）・areka-session 1093 が緑、束縛の check と API の見張り、fmt、spec の差分に spec 番号なし、最大のファイルは events.rs の 996 行。
 - 最終検証: 台帳で項目を実装済みにしたら `doc/ukadoc-coverage/briefing.md` の `[[barrier]]` の数と、`roadmap-draft.md` の `[[spec]]`・`[briefs].count`・段階の表の行も追随させる（ukadoc-survey の consistency テストが検める）。
-- 完了時の棚卸: その場で解決 0 件（最終検証の指摘は検証の中で直した）・申し送り 0 件・起票 0 件。実機 ⑶ の取り直しで出た 08:13:21 の OnMouseLeave／OnMouseLeaveAll は、手順がカーソルをいったん (1300,300) へ出した動きによるもので不具合ではない。
+- 完了時の棚卸: その場で解決 0 件（最終検証の指摘は検証の中で直した）・申し送り 1 件（HoverState に時計の欄が増えたことを shell-tooltip の brief へ）・起票 0 件。実機 ⑶ の取り直しで出た 08:13:21 の OnMouseLeave／OnMouseLeaveAll は、手順がカーソルをいったん (1300,300) へ出した動きによるもので不具合ではない。
