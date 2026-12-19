@@ -112,6 +112,8 @@ pub use model::{
     SortOrder, SourceLine, Surface, SurfaceAlias, SurfaceAppend,
 };
 pub use parse::{ShellText, parse, parse_all};
-pub use pattern_word::{PatternWord, canonical_method_name, pattern_word, same_canonical};
+pub use pattern_word::{
+    PatternWord, canonical_method_name, pattern_word, same_canonical, split_targets,
+};
 pub use surfacetable::{SurfaceTable, SurfaceTableRow, parse_surfacetable};
 pub use undrawn::{ElementLine, parse_undrawn_elements};
