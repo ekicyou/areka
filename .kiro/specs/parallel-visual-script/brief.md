@@ -132,3 +132,8 @@
 - 優先度の区分: A（10-21 開発者の依頼）。
 - 要件定義のモデル: Fable（主のトークのスレッドと dispatcher のスレッドが、流れを進める役を受け渡しながら全部の流れを時刻の順に配る並行の約束を新しく作る＝`02-parallel.md` の 6.5。`StartKind` と門、`other-ghost-talk` の受け口は旗と入口と受け手の先例にはなるが、何本も並べて流す約束の先例ではない）。
 - 本文の古い所: 「待ち行列は設計で禁じている」は古い（`schedule/wait_queue.rs` からもトークが始まる）。seriko の `observe_cue` は起点の見積もりをしない（`origin_set` で届く・今は `actor_sink.rs`）。`emo2_boot/{mod,talk_lifecycle}.rs` は `crates/areka-session/src/runtime_boot.rs` と `crates/areka-runtime/src/talk_lifecycle.rs`。骨組みは `doc/ideas/novel-redesign-2026-11-20/02-parallel.md`（コードの行は当時の物・`Action::StartTalk` を組む所に `other_ghost.rs` と `talk_spoken.rs` が増えた）。
+
+## 申し送り（`seriko-animation-options` より・2026-12-20 の実装の検証）
+
+- 面を離れる口 `on_surface_changed`（`crates/areka-seriko/src/looper_stage.rs`）に時刻 `at` の引数が足された。呼ぶときは直後の作り直し（`refresh`）に渡す時刻をそのまま渡す。`\s` の切り替え（`StopCause::SurfaceChanged`）のときだけ shared-index の控えを取り、直後の作り直しで使い切る。
+- animation の `exclusive` の門が入った。台本から animation を始める道を足すときは、始める前に `holder_at` を当て、排他のアニメーションを始めたら `settle` で相手を止める（`doc/COMPAT_ARCHITECTURE.md` §8 の節「animation の option」）。

@@ -90,3 +90,8 @@
 - 参照先: `completed/seriko-interval-combinations/design.md` の「読む所」「再生の表」「着せ替えの時刻」の節。
 
 > **2026-12-14 申し送り**: `OnNotifyDressupInfo` は、SHIORI がスコープの今の着せ替えを知る唯一の正典の道（着せ替えの状態を読むプロパティは無い）。同じ立ち位置で人を入れ替える SHIORI（pasta など）が、初期状態・`multiple` と `mustselect`・利用者がメニューで替えた分を知るのに使える。`composite-shell` は着せ替えを名前で覚える形に改めるので、どちらが先に着地しても、着せ替えの結果を返す所を突き合わせる。
+
+## 申し送り（`seriko-animation-options` より・2026-12-20 の実装の検証）
+
+- 面を離れる口 `on_surface_changed`（`crates/areka-seriko/src/looper_stage.rs`）に時刻 `at` の引数が足された。呼ぶときは直後の作り直しに渡す時刻をそのまま渡す。
+- 着せ替えの animation（interval に `bind` を含む）の `exclusive` は読むときに捨てて `warn!` を残す。並びの無い `exclusive` の相手からも着せ替えの animation（`bind+random` を含む）は外れる（`crates/areka-seriko/src/table_options.rs` の `AnimationTable::excludes`）。
