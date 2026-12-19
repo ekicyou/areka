@@ -163,7 +163,7 @@ animation30.pattern1,overlay,131,100,0,0
 
 #### Acceptance Criteria
 
-1. When 面を切り替えたとき、切り替え前の面で animation N が再生していて、切り替え前と切り替え後の両方の animation N に `shared-index` があり、切り替え後の animation N に、切り替え前に出していたコマと同じ pattern ID があるとき, the areka shall 切り替え後の animation N をその pattern ID のコマから続ける。
+1. When 面を切り替えたとき、切り替え前の面で animation N が再生していて、切り替え前と切り替え後の両方の animation N に `shared-index` があり、切り替え後の animation N に、切り替え前に出していたコマと同じ pattern ID（`animationN.patternM` の M＝コマの番号。ukadoc の例「pattern4 から再スタート」による）があるとき, the areka shall 切り替え後の animation N をその pattern ID のコマから続ける。
 2. When 要件 6.1 の条件のどれかが欠けるとき（片方だけに `shared-index` がある・切り替え後に同じ pattern ID が無い・切り替え前に再生していない）, the areka shall 切り替え後の animation N を、今の面の切り替えと同じに最初から扱う。
 3. The areka shall 引き継いだコマの待ちを、切り替えた時刻から数え始める（切り替え前にそのコマで過ぎた時間を持ち越さない・仮定 Q13）。
 4. When 引き継いだ後, the areka shall 切り替え後の animation N の pattern定義・待ち・interval に従って進める（最後のコマの後の扱いも切り替え後の interval に従う）。
