@@ -649,3 +649,18 @@ fn trim_policy_document_change_cuts_the_keyframe_playback() {
     rt.tick(at_ms(1500));
     assert!(matches!(rt.value("x"), Some(EvaluatedValue::Float(_))));
 }
+
+#[test]
+fn keyframe_request_cuts_a_running_trim_policy_document_change() {
+    let mut rt = documented();
+    let doc = rt.start("trim", at_ms(0)).expect("accepted");
+    rt.tick(at_ms(250));
+    assert!(alive(&rt, doc.group_id));
+
+    let kf = rt.start_keyframe(ramp(500)).expect("accepted");
+
+    assert_eq!(kf.affected_group_ids, vec![doc.group_id]);
+    assert!(!alive(&rt, doc.group_id));
+    rt.tick(at_ms(750));
+    assert_eq!(rt.value("x"), Some(&applied(12.5)));
+}

@@ -214,3 +214,4 @@
 - 4.3 は `NeverInterrupt` の順（1 回の時間の下限が先）と、Never で拒んだときに状態が変わらないことをまだ固めていない。5.3 の文書の変化とのぶつかりのテストで併せて確かめる。
 - 6.1 でつながない値の点の時刻は、`phase()` と同じ `ratio_of(...) >= offset` で最小の台本の時刻を探して求める（f64 の切り上げだけでは 1 tick ずれる）。`expect(dead_code)` は全部外れた。
 - 9 の結果（12-19）: dola のテスト全部緑（lib 500）・wintf --lib 1915 緑・dola の clippy -D warnings 緑・fmt 緑・`cargo check --workspace --all-targets` 緑。wintf の clippy -D warnings は依存の crash-report-kit と wintf-winmsg-executor の bindings.rs の dead_code で赤だが、変えたファイルには 1 件も無い（main 由来）。差分は dola と wintf だけで、既存のテストファイルと areka のクレートは無変更。WAM・時刻の読み取り・`rand::rng()`・spec の参照は 0 件。要件 15.2 の組み合わせは全部テストがある。
+- 完了時にその場で解決: Trim の文書の変化が動かしている変数へキーフレームの頼みが来たとき、文書の変化を切るテストが無かったので足した（`keyframe_request_cuts_a_running_trim_policy_document_change`）。
