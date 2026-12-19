@@ -310,3 +310,39 @@ fn find_item_looks_through_every_page_and_section() {
     );
     assert!(find_item(&described, SettingId(9)).is_none());
 }
+
+#[test]
+fn a_description_without_pages_does_not_open() {
+    assert!(!has_pages(&window(Vec::new())));
+    assert!(has_pages(&window(vec![page(0, None, &[])])));
+}
+
+#[test]
+fn each_page_call_advances_the_serial_and_carries_the_new_request() {
+    let first = next_page_call(None, PageRequest::Keep(SettingsPageId(0)));
+    assert_eq!(
+        first,
+        PageCall {
+            serial: 1,
+            request: PageRequest::Keep(SettingsPageId(0)),
+        }
+    );
+    let second = next_page_call(Some(first), PageRequest::Select(SettingsPageId(2)));
+    assert_eq!(
+        second,
+        PageCall {
+            serial: 2,
+            request: PageRequest::Select(SettingsPageId(2)),
+        }
+    );
+}
+
+#[test]
+fn the_open_settings_window_counts_among_open_window_handles() {
+    assert!(super::super::open_hwnds().is_empty());
+    let hwnd = 7usize as HWND;
+    OPEN_HWND.set(Some(hwnd));
+    assert_eq!(super::super::open_hwnds(), vec![hwnd]);
+    forget(Some(hwnd));
+    assert!(super::super::open_hwnds().is_empty());
+}

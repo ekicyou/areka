@@ -51,6 +51,22 @@ pub(in crate::reactor_thread) struct PageCall {
     pub(in crate::reactor_thread) request: PageRequest,
 }
 
+/// ページの要求に次の通し番号を振る。
+pub(in crate::reactor_thread) fn next_page_call(
+    previous: Option<PageCall>,
+    request: PageRequest,
+) -> PageCall {
+    PageCall {
+        serial: previous.map_or(0, |call| call.serial) + 1,
+        request,
+    }
+}
+
+/// ページの無い記述は窓にしない。
+pub(in crate::reactor_thread) fn has_pages(window: &SettingsWindowDescription) -> bool {
+    !window.pages.is_empty()
+}
+
 /// 設定の窓の部品の入力。
 #[derive(Clone, PartialEq)]
 pub(in crate::reactor_thread) struct SettingsWindowInput {

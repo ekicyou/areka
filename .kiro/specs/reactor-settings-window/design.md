@@ -148,7 +148,7 @@ crates/areka-reactor/src/
 ├── lib_tests.rs                   # 番人のテストの対象に settings.rs が入ることを確かめる（字面の見張りは今のまま）
 └── reactor_thread/
     ├── app.rs                     # ReactorApp に設定の窓の状態・宣言・2 つのメッセージを足す
-    ├── mod.rs                     # run_job に 2 つの仕事を足す・send_notice を窓の区画から呼べるようにする
+    ├── mod.rs                     # run_job に 2 つの仕事を足す
     ├── menu.rs                    # yield_foreground_to_text_window を yield_foreground_to_window へ改名
     └── window/
         ├── mod.rs                 # settings を足し、open_hwnds を文章の窓と設定の窓の和にする
@@ -183,7 +183,7 @@ crates/areka-emo-atlas/src/
 
 - `crates/areka-reactor/src/api.rs`・`bridge.rs`・`foundation.rs`・`lib.rs` — 公開の型・線を渡る仕事・取っ手の 2 つの口・再公開。
 - `crates/areka-reactor/src/reactor_thread/app.rs` — `ReactorApp` に `settings: Option<SettingsSlot>` を持たせ、`view` で `view.window::<SettingsWindow>("settings", input)` を宣言する。`Message::ShowSettings`・`Message::RefreshSettings` を足す。
-- `crates/areka-reactor/src/reactor_thread/mod.rs` — `run_job` に `Job::ShowSettingsWindow`（前面を窓へ渡してから頼む）・`Job::RefreshSettingsWindow` を足す。`send_notice` を `pub(in crate::reactor_thread)` にする。
+- `crates/areka-reactor/src/reactor_thread/mod.rs` — `run_job` に `Job::ShowSettingsWindow`（前面を窓へ渡してから頼む）・`Job::RefreshSettingsWindow` を足す。`send_notice` は私有のまま（子のモジュールの窓の区画から呼べる）。
 - `crates/areka-reactor/src/reactor_thread/menu.rs` — 前面を渡す関数の名前だけを `yield_foreground_to_window` に変える（中身は変えない・呼び手 2 か所）。開いている窓の取っ手は `window::open_hwnds()` のまま読む。
 - `crates/areka-reactor/src/reactor_thread/window/mod.rs` — `mod settings;` と、`open_hwnds()` を「文章の窓の取っ手＋設定の窓の取っ手」にする関数。`text.rs` は触らない。
 - `crates/areka/src/menu/mod.rs` — `Frame::Settings` を「情報」の直前に足し、`ORDER` を 16 にする。`register` に `Frame::Settings` の登記を足す。
