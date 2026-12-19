@@ -223,7 +223,7 @@ stateDiagram-v2
 | 2.1 | 決まった後の死の知らせで変えない | HelperExitVerdict | `helper_exit::decide` の保持の腕 | 終わり方の決め |
 | 2.2 | 後始末の失敗で変えない・告知なし | 今の `unloading_reply` | `unloading_reply`（記録に止まり方を足す） | ― |
 | 2.3 | 故障に決まった後も最初の決めを保つ | HelperExitVerdict | 保持の腕 | 終わり方の決め |
-| 3.1 | 受け付けより前の死は故障 | HelperExitVerdict・SeatCloseReclassify | 閉じる途中でなければ `Fault`・受け付け時の控え | 順の揺れ |
+| 3.1 | 受け付けの時点で観測済みの死は故障 | HelperExitVerdict・SeatCloseReclassify | 閉じる途中でなければ `Fault`・受け付け時の控え | 順の揺れ |
 | 3.2 | 切り替えの相（閉鎖を受け付けていない）は今まで | HelperExitVerdict | `is_closing` が切り替えの相を含まない | 終わり方の決め |
 | 3.3 | 手伝いが生きたままのエラー応答は今まで | （変更なし） | `round_trip_folding` | ― |
 | 3.4 | 手伝いが生きたままの時間切れは故障 | HelperLivenessProbe・HelperExitVerdict | 旗が立っていなければ `Fault` | 終わり方の決め |
@@ -500,7 +500,9 @@ pub(crate) fn helper_exited(world: &World, seat: GhostSeatId) -> bool;
 4. もう一度起動し、`OnBoot` の Reference6 が `halt` でないことを確かめる。
 5. `close_request_accepted` から areka の終わりの記録までの時間を読み、タスクマネージャーが本体を終わらせるまでの余裕の手がかりとして報告に残す。
 
-## Open Questions / Risks
-- 失敗の直後に終わりを待つ上限 `HELPER_EXIT_GRACE` は 100 ms と仮に置いた。実機の確かめで、記録の順（`helper_exited` → `close_helper_exited`）と、閉じる途中で故障に倒れた回が無いかを見る。
-- 「受け付けより先に消えた」は、shiori のアクターが死を観測した時点（メッセージを受けるたび・手空き 500 ms ごと・失敗の直後）で判断する。受け付けより前に死んでいても、観測が受け付けの後なら閉鎖に数える。
-- areka 自身が後始末の上限（`shutdown_within` の見張り）で手伝いを終わらせた場合も、閉じる途中なら閉鎖に数える。
+## 決めたこと（設計の議論・2026-12-19）
+- 失敗の直後に終わりを待つ上限 `HELPER_EXIT_GRACE` は 100 ms。待つのは輸送の失敗（`Ipc`・`Timeout`・`Handshake`）だけ。実機の確かめで、記録の順（`helper_exited` → `close_helper_exited`）と、閉じる途中で故障に倒れた回が無いかを見る。
+- 「受け付けより先に消えた」は、shiori のアクターが死を観測した時点（メッセージを受けるたび・手空き 500 ms ごと・失敗の直後）で判断する。受け付けより前に死んでいても、観測が受け付けの後なら閉鎖に数える（要件 3.1 をこの形に直した）。
+- 受信箱の順の揺れで拾い直した席の記録は areka-session が書く（`close_helper_exited`・`phase="close_request_unread"`）。kanade 側に 1 件の記録という形の例外として認める。kanade に書かせるには `msg.rs` に新しい知らせが要るため。
+- 入口の今の記録（`shiori_down`・`shiori_failed`・`translate_failed`・`host_complete_failed`）は event 名・error のレベル・文言を変えずに残す。死んだ手伝いへの降ろし（`ShioriUnload`）も今の故障と同じく行い、`unload_non_clean`（warn）か `unload_failed`（error）が出るのを受け入れる。実際の終わり方は直後の `close_helper_exited` が表す。
+- 端の 2 つは閉鎖に数え、直さない: ① 受け付けの前に観測された死の `ShioriDown` が、kanade の受信箱で終了の要求より後に届く場合（スレッドの切り替え 1 回分の隙間）。② areka 自身が後始末の上限の見張り（`shutdown_within`）で、閉じる途中に手伝いを終わらせた場合。
