@@ -189,6 +189,7 @@ pub(crate) fn page_for_dialog_id(id: Option<&str>) -> Option<PageKind> {
 }
 
 /// 出しているゴーストが終わったときの移り先（起きた順で最初の、終わった席でない席）。
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn next_shown_seat(awake: &[GhostSeatId], ended: GhostSeatId) -> Option<GhostSeatId> {
     awake.iter().copied().find(|seat| *seat != ended)
 }

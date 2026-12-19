@@ -2,15 +2,193 @@
 
 #[cfg_attr(not(test), allow(dead_code))]
 mod limits_memory;
-#[cfg_attr(not(test), allow(dead_code))]
 mod model;
 
 pub(crate) use limits_memory::load_at_boot;
 
-use areka_placement::seat::GhostSeatId;
-use areka_reactor::{EditSerial, SettingId, SettingValue};
+use std::collections::BTreeMap;
+
+use areka_emo_atlas::AnimationLimits;
+use areka_placement::display_scaling::seat_display_scaling;
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
+use areka_placement::seat_windows::seat_windows;
+use areka_reactor::{EditSerial, PageRequest, SettingId, SettingValue, SettingsWindowDescription};
 use areka_sylphya::WriteOutcome;
+use bevy_ecs::world::World;
+use tracing::{debug, info, warn};
+use wintf::ecs::DPI;
 use wintf::ecs::world::WakingSender;
+
+use crate::menu::info_frame::{ReactorWindowStep, SkipReason, decide};
+use crate::menu::{reactor_show, runtime_guide};
+use model::{PageKind, SettingsView};
+
+/// 設定の窓の窓口（プロセスに 1 つ・席にもゴーストにも結ばない）。
+pub(crate) struct SettingsDesk {
+    #[allow(dead_code)]
+    open: bool,
+    shown: Option<GhostSeatId>,
+    /// 起動の間だけ持つ（記憶には書かない）。
+    last_page: Option<PageKind>,
+    acked: BTreeMap<SettingId, EditSerial>,
+    subject_acked: EditSerial,
+}
+
+impl Default for SettingsDesk {
+    fn default() -> Self {
+        SettingsDesk {
+            open: false,
+            shown: None,
+            last_page: None,
+            acked: BTreeMap::new(),
+            subject_acked: EditSerial(0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    Menu,
+    Script,
+}
+
+impl Origin {
+    fn as_str(self) -> &'static str {
+        match self {
+            Origin::Menu => "menu",
+            Origin::Script => "script",
+        }
+    }
+}
+
+/// メニューの「設定…」の動作（出すゴーストはメニューの持ち主）。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn open_from_menu(world: &mut World, owner: GhostSeatId) {
+    let page = page_id_or_default(world);
+    open(world, Origin::Menu, owner, PageRequest::Keep(page));
+}
+
+/// 台本の `\![open,configurationdialog,ID]`（出すゴーストは台本を流した席）。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn open_from_script(world: &mut World, seat: GhostSeatId, id: Option<&str>) {
+    let page = match model::page_for_dialog_id(id) {
+        Some(kind) => PageRequest::Select(model::page_id(kind)),
+        None => PageRequest::Keep(page_id_or_default(world)),
+    };
+    open(world, Origin::Script, seat, page);
+}
+
+fn page_id_or_default(world: &World) -> areka_reactor::SettingsPageId {
+    let last = world
+        .get_non_send::<SettingsDesk>()
+        .and_then(|desk| desk.last_page);
+    model::page_id(last.unwrap_or(PageKind::ThisGhost))
+}
+
+fn open(world: &mut World, origin: Origin, seat: GhostSeatId, page: PageRequest) {
+    let state = reactor_show::foundation_state(world);
+    info!(
+        event = "settings_window_requested",
+        origin = %origin.as_str(),
+        seat = seat.get(),
+        state = ?state,
+        "[settings] 設定の窓を開くよう頼まれました"
+    );
+    match (decide(state.as_ref()), origin) {
+        (ReactorWindowStep::Show, _) => {}
+        (ReactorWindowStep::Guide(reason), Origin::Menu) => {
+            runtime_guide::open_guide(reason);
+            return;
+        }
+        (ReactorWindowStep::Skip(SkipReason::Stopped), _) => {
+            debug!(
+                event = "settings_window_unavailable",
+                origin = %origin.as_str(),
+                reason = ?SkipReason::Stopped,
+                "[settings] 土台が止まるところなので、設定の窓を開きません"
+            );
+            return;
+        }
+        (ReactorWindowStep::Guide(reason), Origin::Script) => {
+            unavailable(origin, &SkipReason::Unavailable(reason));
+            return;
+        }
+        (ReactorWindowStep::Skip(reason), _) => {
+            unavailable(origin, &reason);
+            return;
+        }
+    }
+    let awake: Vec<GhostSeatId> = world
+        .get_resource::<GhostSeatIndex>()
+        .map(|index| index.in_boot_order().collect())
+        .unwrap_or_default();
+    let gone = if awake.is_empty() {
+        Some("no_awake_seat")
+    } else if !awake.contains(&seat) {
+        Some("owner_seat_gone")
+    } else {
+        None
+    };
+    if let Some(reason) = gone {
+        warn!(
+            event = "settings_window_unavailable",
+            origin = %origin.as_str(),
+            seat = seat.get(),
+            reason,
+            "[settings] 出す席が無いので、設定の窓を開きません（次に頼まれたらまた確かめます）"
+        );
+        return;
+    }
+    desk_mut(world).shown = Some(seat);
+    let description = describe(world, &awake, seat);
+    reactor_show::show_settings_window(world, description, page);
+}
+
+fn unavailable(origin: Origin, reason: &SkipReason) {
+    warn!(
+        event = "settings_window_unavailable",
+        origin = %origin.as_str(),
+        reason = ?reason,
+        "[settings] 土台が使えないので、設定の窓を開きません"
+    );
+}
+
+fn desk_mut(world: &mut World) -> bevy_ecs::world::Mut<'_, SettingsDesk> {
+    if world.get_non_send::<SettingsDesk>().is_none() {
+        world.insert_non_send(SettingsDesk::default());
+    }
+    world.non_send_mut::<SettingsDesk>()
+}
+
+/// 記述を席の今の値から組む（記憶の番人へは問い合わせない）。
+fn describe(world: &World, awake: &[GhostSeatId], shown: GhostSeatId) -> SettingsWindowDescription {
+    let scaling = seat_display_scaling(world, shown);
+    let character_dpis = seat_windows(world, shown)
+        .map(|windows| {
+            windows
+                .scopes()
+                .filter_map(|scope| windows.char_window(scope))
+                .filter_map(|window| world.get::<DPI>(window))
+                .map(|dpi| u32::from(dpi.dpi_x))
+                .collect()
+        })
+        .unwrap_or_default();
+    let desk = world.get_non_send::<SettingsDesk>();
+    model::build_description(&SettingsView {
+        seats: awake
+            .iter()
+            .map(|&seat| (seat, seat_ghost_name(world, seat).to_owned()))
+            .collect(),
+        shown,
+        zoom: scaling.shell,
+        balloon_sync: scaling.balloon_sync,
+        character_dpis,
+        limits: AnimationLimits::report(),
+        readonly: areka_session::readonly::of(world),
+        acked: desk.map(|d| d.acked.clone()).unwrap_or_default(),
+        subject_acked: desk.map_or(EditSerial(0), |d| d.subject_acked),
+    })
+}
 
 /// 書きの仕事が窓口へ返す「書けた」の知らせ（MCP の書きは番号を持たない）。
 #[cfg_attr(not(test), allow(dead_code))]
@@ -25,3 +203,7 @@ pub(crate) struct SettingsWritten {
 
 /// 「書けた」の知らせの送り口（送ると主スレッドを起こす）。
 pub(crate) type SettingsChangeSender = WakingSender<SettingsWritten>;
+
+#[cfg(test)]
+#[path = "settings_tests.rs"]
+mod tests;

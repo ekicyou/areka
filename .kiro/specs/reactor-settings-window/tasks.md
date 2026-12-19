@@ -134,7 +134,7 @@
   - _Dispatch: standard — 読み書きの口は既存だが、起動の前の読みと書けた後の差し替えを組む_
   - _Requirements: 5.2, 5.8_
 
-- [ ] 3.3 窓口を作り、メニューと台本から窓を開く道を通す
+- [x] 3.3 窓口を作り、メニューと台本から窓を開く道を通す
   - World の資源として窓口（開いているか・出している席・前回のページ・項目ごとの受けた番号・相手の受けた番号）を 1 つ置く
   - 「情報」の窓の分かれ道の型を窓の種類によらない名前へ改め（中身は変えない・兄弟テストも追わせる）、メニューから開くときはランタイムの案内・記録だけ・開くに分け、台本から開くときは案内の枝も記録だけにする。起動中はそのまま送る
   - 開く前に、持ち主の席がもう無い・起きている席が 1 つも無いときは理由つきの warn だけを残し、次の頼みでまた確かめる。開く頼みには起点・席・土台の状態の info を 1 行残す
@@ -277,3 +277,4 @@
 - 2.5: バーを包む枠は選択肢のボタンまで包むので、値が変わらなくても `Settled` が届くことがある＝本体（3.6）は畳む途中の値が無い `Settled` を何もしない扱いにする。整数でない入力も `Changed` で届く（本体が warn して番号を受ける）。RadioButtons の header が見出しを二重に出すかは 7.2 で見る
 - 3.1: `crates/areka/src/settings/model.rs` の `build_description(&SettingsView)`・`page_id`・`page_for_dialog_id`・`next_shown_seat`・`capped_notes`。ページは ThisGhost=1・Advanced=2、項目は ZOOM=1・BALLOON_SYNC=2・MAX_FRAMES=3・MAX_PIXELS=4・MAX_TOTAL_PIXELS=5。`mod model;` の `cfg_attr(not(test), allow(dead_code))` は 3.3 で外す
 - 3.2: 起動の前の上限の読み `settings::load_at_boot(&default_app_profile_dir())` は main.rs の install_boot_context の後・最初のゴーストの前に 1 か所だけ既にある＝5.1 は呼び足さず 1 回だけ走ることを確かめる。`limits_memory::write_job(world, seat, kind, value, serial, done) -> Option<Job>`（None は書き手の席が無い＝呼び手が番号を受けたことにする）。`settings/mod.rs` に `WakingSender<` を書いたので tick_gate_config_producers_tests の表に行がある。`alloc_talk_shiori_tests::a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` は全体の並行の走りで割り当ての数え漏れの揺れで赤になることがある（単独では緑・この spec の変更と無関係）
+- 3.3: 窓口は `settings::SettingsDesk`（今は `desk_mut` で初めて使うときに入れる NonSend。3.6 で受け口の Receiver を足すときに register で入れる）。開く道は `settings::{open_from_menu(world, owner), open_from_script(world, seat, id)}`（4.2・5.1 が呼ぶ。今は cfg_attr の allow つき）。送り口は `menu::reactor_show::show_settings_window`、偽の土台は `settings` の列に記録する。「情報」の窓の分かれ道は `ReactorWindowStep`

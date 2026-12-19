@@ -2,8 +2,8 @@
 
 use areka_input::hold::HoldGuard;
 use areka_reactor::{
-    FoundationState, Outcome, PartDescription, PendingOutcome, PopupBounds, ScreenPoint,
-    TextWindowDescription, TextWindowId, UnavailableReason,
+    FoundationState, Outcome, PageRequest, PartDescription, PendingOutcome, PopupBounds,
+    ScreenPoint, SettingsWindowDescription, TextWindowDescription, TextWindowId, UnavailableReason,
 };
 use bevy_ecs::world::World;
 #[cfg(test)]
@@ -111,6 +111,7 @@ pub(crate) struct FakeFoundation {
     pub releases: usize,
     /// 頼まれた文章の窓の鍵と、その時点の前面の戻しの回数。
     pub shown: Vec<(TextWindowId, usize)>,
+    pub settings: Vec<(SettingsWindowDescription, PageRequest)>,
 }
 
 pub(crate) fn foundation_state(world: &mut World) -> Option<FoundationState> {
@@ -160,6 +161,22 @@ pub(crate) fn show_text_window(
     }
     if let Some(mut reactor) = world.get_non_send_mut::<ReactorDesk>() {
         reactor.foundation().show_text_window(id, description);
+    }
+}
+
+/// 設定の窓を開く・前へ出すよう土台へ頼む。
+pub(crate) fn show_settings_window(
+    world: &mut World,
+    description: SettingsWindowDescription,
+    page: PageRequest,
+) {
+    #[cfg(test)]
+    if let Some(fake) = world.get_non_send::<Rc<RefCell<FakeFoundation>>>() {
+        fake.borrow_mut().settings.push((description, page));
+        return;
+    }
+    if let Some(mut reactor) = world.get_non_send_mut::<ReactorDesk>() {
+        reactor.foundation().show_settings_window(description, page);
     }
 }
 
