@@ -132,6 +132,7 @@ crates/areka-impl-watch/src/
 - `crates/areka-impl-watch/src/plan_stop_tests.rs`・`plan_turns_tests.rs`・`status_tests.rs`・`cli_commands_tests.rs` — 期待が変わるテストの直し（「Testing Strategy」の表）。
 - `doc/impl-watch.md` — Requirement 10.1・10.2 の節の書き直し（「手引きの直し」）。
 - `.claude/skills/kiro-watch-clear/SKILL.md` — 38 行目の `impl:` の行の書き写しへ ` phase=none` を足す。
+- `crates/areka-impl-watch/tests/real.rs` — 流れ ⑤（`clear_ends_every_running_wait_and_watch_with_3`）を新しい順へ書き直す（「実機テスト」）。
 
 状態ファイルの型（`state.rs`）、読み書き（`store.rs`）、待ち（`wait.rs`）、口（`cli.rs`・`cli_args.rs`）は変えない。
 
@@ -315,7 +316,7 @@ pub(super) fn ask_to_stop(state: &mut State, candidate: &str, purpose: &str, now
 - 付け替え: 候補のほかの「作業中」でない参加者で、`stop_reason` が無いか `by != candidate` の者の `stop_reason` を `{ by: candidate, purpose }` に置き換える。状態（停止要請中・止まった）と `since` は変えないので、走っている待ち（`stopped --wait`・見張り）は終わらない。出来事は出さない（変化はログの `StopPhaseStarted` と `status.md` の stop reason の欄で読める）。
 - 付け替えは、止まる必要の無い参加者（マージの机を持つ・待つ者）にも掛ける。掛けないと、前の候補の印の残る者が、後で別の候補が選ばれたときに誤って停止の段の根拠になる。
 - 手で直した状態ファイルの、理由の無い停止要請も同じ扱いになる（停止の段では付け替えられ、予約の段では再開される）。`wait.rs` の `?` の表示は今のまま残る。
-- `Held` の場面でも同じ関数を使う。持ち主のための停止要請は全員 `by` が持ち主なので、付け替えは起きない。
+- `Held` の場面でも同じ関数を使う。新しい実行ファイルだけが書いた状態では、持ち主のための停止要請は全員 `by` が持ち主なので、付け替えは起きない。古い実行ファイルが書いた状態（止まった者の `by` が前の候補のまま）では、1 度だけ付け替わる。害は無い。
 
 **Contracts**: Service [x] / State [x]
 
@@ -464,7 +465,7 @@ StopPhaseStarted { id: String },
 | `a_load_request_behind_a_merge_holder_asks_nobody_to_stop` | マージの机の持ち主とマージ待ちが居る間も同じ。新しいマージの番も出ない | 1.1, 1.3 |
 | `a_participant_who_joins_during_the_reserved_phase_is_not_asked_to_stop` | 予約の段の `watch` での参加は停止要請を受けない。停止の段なら受ける | 1.2, 2.3 |
 | `only_the_earliest_load_request_moves_on` | 2 つ目の負荷テストの申し込みは予約の段のまま | 1.5 |
-| `the_stop_requests_go_out_in_the_call_that_clears_the_last_blocker` | 返す・`merged`・止まった・取り下げ・離脱・回収（`tick`）・`clear --repo`・申し込みの各呼び出しで、`StopPhaseStarted` と停止要請が同じ呼び出しに出る（表で回す） | 2.1, 2.2, 9.3 |
+| `the_stop_requests_go_out_in_the_call_that_clears_the_last_blocker` | 返す・`merged`・止まった・取り下げ・離脱・回収（`tick`）・`clear --repo`・申し込みの各呼び出しで、`StopPhaseStarted` と停止要請が同じ呼び出しに出る（表で回す）。「止まった」の場合だけは、新しい実行ファイルの予約の段に停止要請中の者が居ないので、古い決まりで書かれた状態（ひとり占めの持ち主のための停止要請が残る形など）を手で組む | 2.1, 2.2, 9.3 |
 | `a_sole_only_load_request_does_not_wait_for_the_test_desk` | `--desk sole` は排他テストの机の持ち主が居ても進み、その持ち主に停止要請が届き、止まれば渡る | 2.1, 3.1 |
 | `the_stop_phase_survives_a_stop_requested_participant_borrowing_the_test_desk` | 停止要請中の者が排他テストの机を借りても段は崩れず、返して止まったら渡る | 2.4, 3.1, 3.2 |
 | `earlier_test_requests_take_the_freed_test_desk_before_the_load_request_moves_on` | 早く並んだ排他テストの机の申し込みが先に受け、候補は予約の段に残る。同じ秒は行列の前が先 | 4.1, 5.1 |
@@ -489,16 +490,20 @@ StopPhaseStarted { id: String },
 | 同 | 申し込みで直ちに停止要請が出ることを確かめるテスト全部 | 条件が満ちている場合は `StopPhaseStarted` を期待に足す |
 | `plan_turns_tests.rs` | `while_a_load_test_waits_the_test_desk_goes_only_to_the_asked_and_merge_holders`・`a_later_test_request_of_a_merge_holder_overtakes_a_waiting_load_test`・`test_and_sole_get_nothing_while_the_sole_desk_cannot_be_granted` | 予約の段と停止の段で場合を分ける |
 | `plan_liveness_tests.rs` | `overlapping_scene` と `merge_holder_test_load_wait_and_stop_requested_ui_test_all_drain` | U は予約の段では作業中のまま。L・U・M のどの順でも渡る順は M → U → L（M の借り直し → `merged` で停止の段 → U は停止要請中で受ける → L） |
+| 同 | 全探索の字母 | `Command::Unstop { id: None }` と参加者ごとの `leave` を足す（36 → 40 手）。新しい `Unstop` の枝・根拠の参加者の離脱で停止の段が崩れる道・各段での参加後の振る舞いを、固定点・段の不変・協力的に空になることの検査に通す |
 | 同 | `bare`・`key_as`・`check_invariants` | `bare` は `stop_reason.purpose` だけ空にして `by` を残す。`key_as` に参加者ごとの `by` の符号（入れ替えに従う・無ければ `-`）を足す。`check_invariants` に Phase の不変（予約の段なら進める条件が満ちていない・候補のほかに作業中でない者が居ない／停止の段なら候補のほかの作業中でない者の `by` が全員候補）を足す |
 | `status_tests.rs`・`cli_commands_tests.rs` | `impl:` の行と Desk requests の期待 | ` phase=…` と段・待つ相手を足す。新しく、予約の段（待つ相手あり）・停止の段・候補でない申し込みの 3 つの表示を確かめる |
 
 ### 全探索の所要時間
 
-- 鍵に `by` を足すと到達する状態が増える。debug の `cargo test -p areka-impl-watch` で深さ 6 の所要時間を測り、`DEPTH` のコメントの数を測った値に直す。`by` を「候補か否か」の 1 ビットへ縮める形は採らない。走っている印つきの持ち主が居る間は、前の候補の印が残り、後でその識別が候補に戻ったときに段が変わるので、識別そのものが判断に効く。
+- 鍵に `by` を足し、字母を 40 手へ増やすと到達する状態が増える（字母だけで深さ 6 で約 1.9 倍）。debug の `cargo test -p areka-impl-watch` で深さ 6 の所要時間を測り、`DEPTH` のコメントの数を測った値に直す。`by` を「候補か否か」の 1 ビットへ縮める形は採らない。走っている印つきの持ち主が居る間は、前の候補の印が残り、後でその識別が候補に戻ったときに段が変わるので、識別そのものが判断に効く。
 
 ### 実機テスト
 
-- `tests/real.rs` の流れ ③（机もマージも空いた状態の `test,sole`）は条件が満ちているので、今の照合のまま通る見込み。1 時間級の走りは使わない。
+- `tests/real.rs` の流れ ③（机もマージも空いた状態の `test,sole`）は条件が満ちているので、今の照合のまま通る見込み。
+- 流れ ⑤（`clear_ends_every_running_wait_and_watch_with_3`）は、a がマージの机を持つ間に l が `test,sole` を申し込み、c の見張りが `stop requested by l` で終わることを確かめている。新しい順ではこれは予約の段で、c に停止要請は出ず、`watch_c.end()` は終わらない。予約の段で c が見張りのまま走っていることを確かめる形へ書き直す（`clear` が全部の待ちと見張りを 3 で終わらせる、という本題は変えない）。このテストは `#[ignore]` なので、ふだんの `cargo test` では赤にならない。実装では `--ignored` で回して確かめる。
+- ほかに申し込みと同時の停止要請を前提にするテストが無いかは、実装の最初に `stop requested by`・`StopRequested`・`queue_load` を grep して洗い直す。
+- 1 時間級の走りは使わない。
 
 ## 設計の前提（設計の討議で確かめる）
 
