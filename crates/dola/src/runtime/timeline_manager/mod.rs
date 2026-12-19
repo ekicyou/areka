@@ -9,6 +9,8 @@ use super::instance_manager::StoryboardInstance;
 use super::interpolator::{Interpolator, ObjectInternPool};
 use super::types::EvaluatedValue;
 
+mod keyframe;
+
 /// 変数ごとのタイムライン。
 pub(crate) struct VariableTimeline {
     pub entries: Vec<TimelineEntry>,
