@@ -56,6 +56,8 @@ pub struct RuntimeWiring {
     pub(super) move_rx: Receiver<PositionCue>,
     /// 対象か基準の窓が最初の面を表示するまで預かった位置の指令（順のまま・`move_hold.rs`）。
     pub(super) move_held: RefCell<VecDeque<HeldCue>>,
+    /// 時間つきの窓の状態（位置の指令の相が受け付け、時間つきの窓の相が進める）。
+    pub(super) timed: RefCell<super::timed_window::TimedWindows>,
     /// 位置の指令の相がキャラ窓の大きさを写す入れ物（フレームをまたいで使い回す）。
     pub(super) landed_sizes: RefCell<super::move_base_wait::WindowSizes>,
     /// 文字層 k 追従の相の入れ物（フレームをまたいで使い回す）。
@@ -189,6 +191,7 @@ impl RuntimeWiring {
             present_drain: Default::default(),
             move_rx,
             move_held: RefCell::default(),
+            timed: RefCell::default(),
             landed_sizes: RefCell::default(),
             text_scale: Default::default(),
             talk_ends: 0,

@@ -20,6 +20,7 @@ use std::collections::{BTreeSet, VecDeque};
 
 use areka_emo_compose::ScaleRatio;
 use areka_emo_present::{EmoPresenter, NeverShown};
+use dola::TimePoint;
 use tracing::{debug, info};
 use wintf::ecs::world::TickWaker;
 
@@ -340,7 +341,8 @@ impl Blocked {
 ///
 /// 届いた指令には `arrived_talk_ends`（前に線を取り出したときの番号）を添え、`talk_ends`（今の番号）が
 /// それより進んだ指令だけ、運んだトークが終わったと読む。今の番号を添えると、トークの終わりと同じ巡に
-/// 届いた指令が次のトークの終わりまで待つ。
+/// 届いた指令が次のトークの終わりまで待つ。区切りを解く札を持つ指令は、フレームの時刻 `now` が合図の
+/// 終わりの時刻に着いたら終わったと読む。
 ///
 /// 並べ直し（`\![execute,resetwindowpos]`）は、それより前に預かった移動を当てずに捨てる。並べ直しは
 /// 全部の窓を既定の位置へ置くので、順のまま当てても移動の結果は残らない（結果は順のまま当てたのと同じ）。
@@ -352,6 +354,7 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
     arrived: impl IntoIterator<Item = PositionCue>,
     arrived_talk_ends: u64,
     talk_ends: u64,
+    now: Option<TimePoint>,
     windows: &GhostWindows,
     pending: &BTreeSet<u32>,
     shown: &S,
@@ -379,7 +382,23 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
     let mut blocked = Blocked::default();
     let mut ready = Vec::new();
     while let Some((mut h, just_arrived)) = queue.pop_front() {
-        let talk_ended = talk_ends > h.talk_ends;
+        // 区切りで待つトークは終わらないので、区切りを解く札を持つ指令は合図の終わりの時刻をトークの終わりと読む。
+        let talk_ended = match &h.cue {
+            PositionCue::Move {
+                release: Some(_),
+                motion,
+                stamp,
+                ..
+            } => {
+                let end = stamp.fire_time + motion.duration;
+                let ended = now.is_some_and(|now| now >= end);
+                if !ended {
+                    TickWaker::new().wake_at(end);
+                }
+                ended
+            }
+            _ => talk_ends > h.talk_ends,
+        };
         if matches!(h.cue, PositionCue::ResetWindowPos)
             && held
                 .iter()

@@ -1,7 +1,7 @@
 //! 毎フレーム結線の排他 system `frame_system` と、その状態 `RuntimeWiring`。
 //!
 //! `frame_system` は巡の頭で作業領域の同期（`work_area_sync`）を 1 回行い、席ごとに `RuntimeWiring` を
-//! 席の表（`GhostSeatMap<RuntimeWiring>`）から取り出し、下の 22 の相をこの順に駆動して戻す。相の順の
+//! 席の表（`GhostSeatMap<RuntimeWiring>`）から取り出し、下の相をこの順に駆動して戻す。相の順の
 //! 所有者は本ファイルで、順そのものが振る舞いの一部である（理由は `run_seat_phases` の中の各相の前に書く）。
 //!
 //! 1. 文字の層を進める（`scale_text::run_text_advance_phase`・フレームの時刻までに時刻の来た物を届いた順に当てる）
@@ -19,7 +19,8 @@
 //! 12. 重なり（`zorder_drain`・台本の指令を台帳へ適用し、席の望む鎖を席の鍵で wintf の受け口へ置く）
 //! 13. 常に手前の状態（`window_state`）
 //! 14. 再スナップ（`drain_resnap`・表示寸が変わったキャラ窓のアンカー再適用）
-//! 15. 移動の取り出し（`drain_resnap`・`\![move]` ほか位置の指令）
+//! 15. 移動の取り出し（`drain_resnap`・`\![move]` ほか位置の指令）と、続く時間つきの窓（相 15b・`timed_window`・
+//!     受け付けた時間つきの指令を変化に直して刻む）
 //! 16. 面の `move` のずれ（`move_shift`）
 //! 17. 連鎖の確定（`drain_resnap`・初期配置を実表示寸で 1 度だけ。スコープ 2 以降の窓は初めて表示した巡に詰め直す）
 //! 18. 連鎖の解き直し（`drain_resnap`・拡大率の遷移ごとに 1 度だけ）
@@ -62,9 +63,8 @@ pub mod status_report;
 pub mod switch;
 #[cfg(not(feature = "test-support"))]
 mod switch;
-// 時間つきの相がまだ呼ばない。
-#[allow(dead_code)]
 mod timed_core;
+mod timed_window;
 #[cfg(feature = "test-support")]
 pub mod window_state;
 #[cfg(not(feature = "test-support"))]
@@ -285,6 +285,10 @@ fn run_seat_phases(
     // 位置がずれる。連鎖の確定の前でもある。面の指令と `\![move]` は別の線で届くので、別のフレームに
     // 割れて届いた場合の隙間はここでは扱わない。
     run_move_drain_phase(wiring, seat, world);
+    laps.lap();
+    // 移動の取り出しの直後に置く。そこで受け付けた時間つきの指令を同じフレームの時刻で変化へ直して書き、
+    // 面の `move` のずれと連鎖の相が書いた後の位置を読む。
+    timed_window::run_timed_window_phase(wiring, seat, world);
     laps.lap();
     // 移動の相の直後に置く。表示の指令（ずれは `Show` と同じ線で届く）・再スナップ・`\![move]` が
     // 窓を置いた後に、その位置を元にずれを当てる。連鎖の確定・解き直しより前に置き、それらが

@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 ///
 /// 見出しは `crates/` からの相対（crate の名前＋その `src/` の中のパス）である。1 つのファイルが
 /// 起こし方を 2 つ使うときは**呼出ごとに 1 行**を置く。
-const AREKA_PRODUCERS: [(&str, &str, &str); 58] = [
+const AREKA_PRODUCERS: [(&str, &str, &str); 60] = [
     (
         "areka-emo-text/actor_held.rs",
         crate_source!("areka-emo-text", "src/actor_held.rs"),
@@ -108,6 +108,11 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 58] = [
         "TickWaker::new().wake()",
     ),
     (
+        "areka-runtime/frame/move_hold.rs",
+        crate_source!("areka-runtime", "src/frame/move_hold.rs"),
+        "TickWaker::new().wake_at(",
+    ),
+    (
         "areka-runtime/frame/scale_text.rs",
         crate_source!("areka-runtime", "src/frame/scale_text.rs"),
         "TickWaker::new().wake()",
@@ -116,6 +121,11 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 58] = [
         "areka-runtime/frame/scale_text.rs",
         crate_source!("areka-runtime", "src/frame/scale_text.rs"),
         "TickWaker::new().wake_at(",
+    ),
+    (
+        "areka-runtime/frame/timed_window.rs",
+        crate_source!("areka-runtime", "src/frame/timed_window.rs"),
+        "TickWaker::new().wake()",
     ),
     (
         "areka-runtime/hover_inject.rs",

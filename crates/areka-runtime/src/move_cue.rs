@@ -213,6 +213,19 @@ impl ReleaseToken {
     }
 }
 
+#[cfg(test)]
+impl ReleaseToken {
+    /// 受け口を通さずに作る札（相の檻が使う）。
+    pub(crate) fn for_test(talk: TalkId, line: ReleaseLine, clock: TalkClock) -> Self {
+        Self {
+            talk,
+            line,
+            clock,
+            used: false,
+        }
+    }
+}
+
 impl std::fmt::Debug for ReleaseToken {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ReleaseToken")

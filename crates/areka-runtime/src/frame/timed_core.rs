@@ -60,6 +60,10 @@ pub enum TimedStartError {
 #[derive(Debug, Clone, Copy)]
 struct Live {
     end: TimePoint,
+    #[allow(
+        dead_code,
+        reason = "中断と先へ進める働きがつながるまで本番の呼び手が無い"
+    )]
     tag: u64,
 }
 
@@ -123,6 +127,10 @@ impl TimedCore {
     }
 
     /// そのトークの番号の変化を全部終わりの値へ飛ばし、飛ばした数を返す。
+    #[allow(
+        dead_code,
+        reason = "中断と先へ進める働きがつながるまで本番の呼び手が無い"
+    )]
     pub fn conclude_talk(&mut self, talk: TalkId) -> usize {
         if talk.0 == 0 {
             return 0;

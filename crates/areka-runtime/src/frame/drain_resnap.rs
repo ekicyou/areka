@@ -3,6 +3,7 @@
 use areka_actor::RetainedReceiver;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
+use dola::TimeSpan;
 use tracing::{debug, info, trace, warn};
 
 use areka_emo_compose::ScaleRatio;
@@ -40,6 +41,7 @@ use areka_placement::sticky_group_ledger::{
 use super::super::move_cue::MoveBase;
 use super::move_base_wait::{Landed, SeatShownSource, WiredSeats, base_at};
 use super::move_hold::{ShownRatioSource, release_ready};
+use super::timed_window::TimedRequest;
 use super::{PositionCue, RuntimeWiring, apply_move_directive, shell_target};
 use crate::target_map::window_scope;
 
@@ -299,6 +301,7 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
         arrived,
         wiring.move_talk_ends_seen.replace(wiring.talk_ends),
         wiring.talk_ends,
+        super::resolve_frame_now(None, world),
         windows,
         &wiring.scope_adds.pending_scopes(),
         &landed,
@@ -311,16 +314,57 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
     for cue in ready {
         let (directive, release) = match cue {
             PositionCue::Move {
+                directive,
+                motion,
+                mode,
+                stamp,
+                release,
+            } if motion.duration > TimeSpan::ZERO => {
+                let k = shown
+                    .shown_ratio(directive.scope)
+                    .unwrap_or(ScaleRatio::ONE);
+                wiring.timed.borrow_mut().accept(TimedRequest::Move {
+                    directive,
+                    motion,
+                    mode,
+                    stamp,
+                    release,
+                    k,
+                });
+                continue;
+            }
+            PositionCue::Move {
                 directive, release, ..
             } => (directive, release),
-            PositionCue::MoveCancel { .. }
-            | PositionCue::SetScaling { .. }
-            | PositionCue::SetAlpha { .. } => {
-                info!(
-                    event = "position_cue_unapplied",
-                    cue = ?cue,
-                    "時間つきの窓の相の無い間は止める・倍率・透明度の指令を当てない"
-                );
+            PositionCue::MoveCancel { scope, stamp } => {
+                wiring
+                    .timed
+                    .borrow_mut()
+                    .accept(TimedRequest::MoveCancel { scope, stamp });
+                continue;
+            }
+            PositionCue::SetScaling {
+                directive,
+                motion,
+                stamp,
+            } => {
+                wiring.timed.borrow_mut().accept(TimedRequest::SetScaling {
+                    directive,
+                    motion,
+                    stamp,
+                });
+                continue;
+            }
+            PositionCue::SetAlpha {
+                directive,
+                motion,
+                stamp,
+            } => {
+                wiring.timed.borrow_mut().accept(TimedRequest::SetAlpha {
+                    directive,
+                    motion,
+                    stamp,
+                });
                 continue;
             }
             // 並べ直しは拡大率の値を読まない（今の窓の大きさがすでに今の拡大率で描いた大きさ）。

@@ -38,6 +38,7 @@ fn hold_moves(rig: &Rig, cues: Vec<PositionCue>) {
         cues,
         0,
         0,
+        None,
         &windows,
         &BTreeSet::new(),
         &|_: u32| None,
