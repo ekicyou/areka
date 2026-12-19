@@ -41,7 +41,7 @@ pub(crate) fn run(world: &mut World, mut was_usable: Local<bool>) {
     }
 }
 
-fn dispatch(world: &mut World, notice: Notice, now: Instant) {
+pub(crate) fn dispatch(world: &mut World, notice: Notice, now: Instant) {
     match notice {
         Notice::IconActivated { id } => match seat_of(world, id) {
             Some(seat) if raise_seat_windows(world, seat) => clicked(world, seat, "raise"),

@@ -512,3 +512,7 @@ pub(crate) type SettingsChangeSender = WakingSender<SettingsWritten>;
 #[cfg(test)]
 #[path = "settings_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "flow_tests.rs"]
+mod flow_tests;
