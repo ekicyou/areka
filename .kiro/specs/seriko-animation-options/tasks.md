@@ -194,7 +194,7 @@
   - _Requirements: 7.2, 7.3, 8.5_
 
 - [ ] 7. 文書と網羅台帳
-- [ ] 7.1 `doc/COMPAT_ARCHITECTURE.md` §8 に option の節を足す
+- [x] 7.1 `doc/COMPAT_ARCHITECTURE.md` §8 に option の節を足す
   - 旧書式の pattern定義の節の「option の行は働かせない」行を、新旧どちらも読み、働かせられない書き方だけを 1 行 1 件の `warn!` に残す、に直す
   - 節「animation の option（`exclusive`・`background`・`shared-index`）」を足し、ukadoc の要約・areka の決め（要件 2〜6・`hover` との組み合わせ・SSP の測り M1〜M3・設計の決め 1〜9）・バルーンの面に option の行が届かないこと・判定する試験のファイル・出典 spec を書く
   - 完了: §8 に節があり、旧書式の節の行が新しい働きに合っている
