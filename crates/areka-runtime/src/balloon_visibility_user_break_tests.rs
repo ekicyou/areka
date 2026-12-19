@@ -203,3 +203,26 @@ fn suppression_does_not_hold_back_a_user_break() {
         vec![hidden_log(0, VisibilityTrigger::UserBreak)]
     );
 }
+
+// ---------------------------------------------------------------------------
+// 時間つきの変化へ渡す番号
+// ---------------------------------------------------------------------------
+
+/// 中断は、そのとき出ていた台詞のトークの番号を届いた順に残す。番号の無いトークは `None`。
+#[test]
+fn a_user_break_carries_the_number_of_the_talk_on_screen() {
+    let mut state = BalloonVisibilityState::default();
+    let unnumbered = Frame::new(&[(0, seen(1, true))])
+        .signal(TalkLifecycleSignal::UserBreak { at: SIGNAL_AT })
+        .run(&mut state);
+    assert_eq!(unnumbered.user_breaks, vec![None]);
+
+    let numbered = Frame::new(&[(0, seen(1, true))])
+        .talk_started()
+        .signal(TalkLifecycleSignal::UserBreak { at: SIGNAL_AT })
+        .run(&mut state);
+    assert_eq!(numbered.user_breaks, vec![Some(TALK_ID)]);
+
+    let quiet = Frame::new(&[(0, seen(1, true))]).run(&mut state);
+    assert!(quiet.user_breaks.is_empty(), "中断の無いフレームでは空");
+}

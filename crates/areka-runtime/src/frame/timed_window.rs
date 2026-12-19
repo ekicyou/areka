@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use areka_emo_compose::ScaleRatio;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
+use areka_sakura::TalkId;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use dola::{TimePoint, TimeSpan};
@@ -134,13 +135,79 @@ pub(crate) struct TimedWindows {
     running_looks: BTreeSet<(u32, Channel)>,
     /// 倍率の指令を受けてから、上限の記録をまだ見ていないスコープ。
     cap_watch: BTreeSet<u32>,
-    /// 相 15 で終わった移動の種（次の相 15b が返す）。
+    /// 相 15 とスコープの取り外しで終わった移動の種（次の相 15b が返す）。
     ended: Vec<MoveEnded>,
+    /// 終わりへ飛ばすトークの番号（中断と先へ進める働き・次の相 15b が飛ばす）。
+    breaks: Vec<TalkId>,
 }
 
 impl TimedWindows {
     pub(crate) fn accept(&mut self, request: TimedRequest) {
         self.inbox.push(request);
+    }
+
+    /// 利用者の中断のとき出ていた台詞のトークの番号を預け、次の相 15b がその変化を終わりへ飛ばす。
+    /// 番号の無いトークは飛ばさない。
+    pub(crate) fn note_user_break(&mut self, talk: Option<TalkId>) {
+        if let Some(talk) = talk {
+            self.conclude_talk(talk);
+        }
+    }
+
+    /// 先へ進める働きが呼ぶ口: そのトークの変化を、次の相 15b で終わりの値へ飛ばす。
+    pub(crate) fn conclude_talk(&mut self, talk: TalkId) {
+        self.breaks.push(talk);
+    }
+
+    /// シェルの切り替えの終わり: 移動は窓へ書かずに止めて知らせの種を作らず、倍率と透明度の変化は
+    /// 終わりの値にして保つ（次の相 15b が新しい目標へ書く）。
+    /// `at` までに着いていた移動は着いたとして確定する。
+    pub(crate) fn on_shell_switched(
+        &mut self,
+        world: &mut World,
+        seat: GhostSeatId,
+        at: TimePoint,
+    ) {
+        for (_, flight) in std::mem::take(&mut self.moves) {
+            if timed_move::arrived(&self.core, &flight, at) {
+                let landed = timed_move::arrive(world, seat, &self.core, flight);
+                self.ended.push(landed);
+            } else {
+                timed_move::drop_for_shell_switch(world, seat, &mut self.core, flight, at);
+            }
+        }
+        for (scope, channel) in std::mem::take(&mut self.running_looks) {
+            let Some(to) = self.core.conclude(scope, channel, at) else {
+                continue;
+            };
+            self.looks.entry(scope).or_default().set(channel, to);
+            info!(
+                event = "timed_look_finished",
+                seat = %seat,
+                scope,
+                ?channel,
+                value = to,
+                reason = "shell_switch",
+                "シェルが切り替わったので時間つきの倍率・透明度を終わりの値にした"
+            );
+        }
+    }
+
+    /// スコープが消えた: その変化を捨て、移動は窓が無い種で終える（次の相 15b が返す）。
+    pub(crate) fn remove_scope(&mut self, scope: u32, at: TimePoint) {
+        if let Some(flight) = self.moves.remove(&scope) {
+            self.ended.push(timed_move::drop_for_removed_scope(
+                &mut self.core,
+                flight,
+                at,
+            ));
+        }
+        for channel in [Channel::ScaleX, Channel::ScaleY, Channel::Alpha] {
+            self.core.stop(scope, channel, at);
+            self.running_looks.remove(&(scope, channel));
+        }
+        self.looks.remove(&scope);
+        self.cap_watch.remove(&scope);
     }
 
     /// 列を発火時刻の順に変化へ直して `now` まで刻み、見え方を `looks` へ書いて窓の大きさをそろえてから、
@@ -159,6 +226,19 @@ impl TimedWindows {
             ended.extend(self.begin(world, seat, request));
         }
         self.inbox = inbox;
+        for talk in std::mem::take(&mut self.breaks) {
+            let concluded = self.core.conclude_talk(talk, now);
+            if concluded == 0 {
+                continue;
+            }
+            info!(
+                event = "timed_talk_concluded",
+                seat = %seat,
+                talk = talk.0,
+                concluded,
+                "トークの時間つきの変化を終わりの値へ飛ばした"
+            );
+        }
         self.stop_dragged(world, seat, now, &mut ended);
         self.core.tick(now);
         self.settle_looks(seat, now);
@@ -207,14 +287,19 @@ impl TimedWindows {
                 command = request.command(),
                 "相手のキャラクターの窓が無いので何も変えない"
             );
-            if let TimedRequest::Move {
-                release: Some(token),
+            let TimedRequest::Move {
+                mode,
+                stamp,
+                release,
                 ..
             } = request
-            {
+            else {
+                return None;
+            };
+            if let Some(token) = release {
                 token.discard("target_missing");
             }
-            return None;
+            return Some(MoveEnded::missing(scope, mode, stamp, TimeSpan::ZERO));
         }
         match request {
             TimedRequest::Move {
@@ -487,6 +572,11 @@ impl TimedWindows {
     #[cfg(test)]
     pub(crate) fn look(&self, scope: u32) -> LookState {
         self.looks.get(&scope).copied().unwrap_or_default()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn breaks(&self) -> &[TalkId] {
+        &self.breaks
     }
 
     #[cfg(test)]

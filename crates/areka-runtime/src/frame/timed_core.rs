@@ -60,11 +60,8 @@ pub enum TimedStartError {
 #[derive(Debug, Clone, Copy)]
 struct Live {
     end: TimePoint,
-    #[allow(
-        dead_code,
-        reason = "中断と先へ進める働きがつながるまで本番の呼び手が無い"
-    )]
     tag: u64,
+    to: f64,
 }
 
 /// 席の時間つきの変化を持つ dola の runtime と、変数ごとの終わりの時刻と印。
@@ -101,7 +98,7 @@ impl TimedCore {
         };
         match self.rt.start_direct(request) {
             Ok(_) => {
-                self.live.insert(variable, Live { end, tag });
+                self.live.insert(variable, Live { end, tag, to: t.to });
                 Ok(())
             }
             Err(RuntimeError::DirectRejected { reason, .. }) => {
@@ -126,17 +123,25 @@ impl TimedCore {
         (at < live.end).then(|| self.number(&variable)).flatten()
     }
 
-    /// そのトークの番号の変化を全部終わりの値へ飛ばし、飛ばした数を返す。
-    #[allow(
-        dead_code,
-        reason = "中断と先へ進める働きがつながるまで本番の呼び手が無い"
-    )]
-    pub fn conclude_talk(&mut self, talk: TalkId) -> usize {
+    /// そのトークの番号の変化を全部終わりの値へ飛ばし、飛ばした数を返す。飛ばした変化は `at` に
+    /// 終わったものとして残り、呼び手は自然に終わった変化と同じに確定する。
+    pub fn conclude_talk(&mut self, talk: TalkId, at: TimePoint) -> usize {
         if talk.0 == 0 {
             return 0;
         }
-        self.live.retain(|_, l| l.tag != talk.0);
+        for live in self.live.values_mut().filter(|l| l.tag == talk.0) {
+            live.end = live.end.min(at);
+        }
         self.rt.conclude_tagged(talk.0)
+    }
+
+    /// 走っている（または終わってまだ確定していない）変化を `at` で止め、その終わりの値を返す。
+    /// 変化が無ければ None。
+    pub fn conclude(&mut self, scope: u32, channel: Channel, at: TimePoint) -> Option<f64> {
+        let variable = variable_name(scope, channel);
+        let live = self.live.remove(&variable)?;
+        self.rt.stop_variable(&variable, at);
+        Some(live.to)
     }
 
     /// 変化を `now` まで進める。

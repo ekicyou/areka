@@ -8,14 +8,15 @@ use areka_placement::seat::GhostSeatId;
 use areka_sakura::{EasingChoice, TalkId};
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};
-use wintf::ecs::FrameTime;
 use wintf::ecs::world::tick_waker::testing;
+use wintf::ecs::{FrameTime, WindowHidden};
 
 use super::super::run_move_drain_with;
 use super::super::shared_test_support::{steady_harness, wiring};
 use super::super::test_support::{
     FrameHarness, all_shown, capture_logs, pos_of, tick_wake_lock, zero_clock,
 };
+use super::super::timed_move::MoveEndKind;
 use super::{LookState, TimedRequest, TimedWindows, run_timed_window_phase};
 use crate::look_cue_args::{AlphaDirective, LookValue, ScalingDirective};
 use crate::move_cue::{
@@ -35,6 +36,18 @@ fn stamp(fire_time: TimePoint) -> CueStamp {
     CueStamp {
         fire_time,
         talk: Some(TalkId(7)),
+    }
+}
+
+fn scaling(scope: u32, to: f64, duration: TimeSpan, stamp: CueStamp) -> TimedRequest {
+    TimedRequest::SetScaling {
+        directive: ScalingDirective {
+            scope,
+            x: LookValue::Percent(to),
+            y: LookValue::Percent(to),
+        },
+        motion: motion(duration),
+        stamp,
     }
 }
 
@@ -157,12 +170,23 @@ fn a_request_without_its_window_changes_nothing_and_warns_once() {
     timed.accept(alpha(5, 0.0, ms(1000), at_ms(0)));
     timed.accept(move_x(5, 10, ms(500), at_ms(0), Some(release)));
 
+    let mut ended = Vec::new();
     let logs = capture_logs(|| {
-        assert!(!timed.advance(&mut harness.world, SEAT, at_ms(100)).running);
+        let advanced = timed.advance(&mut harness.world, SEAT, at_ms(100));
+        assert!(!advanced.running);
+        ended = advanced.ended;
     });
 
     assert_eq!(timed.look(5), LookState::default());
     assert!(!timed.moving(5));
+    assert_eq!(
+        ended
+            .iter()
+            .map(|e| (e.scope, e.kind, e.elapsed))
+            .collect::<Vec<_>>(),
+        vec![(5, MoveEndKind::Missing, TimeSpan::ZERO)],
+        "移動は窓が無い種で終わる"
+    );
     let missing: Vec<_> = logs
         .iter()
         .filter(|l| l.contains("timed_target_missing"))
@@ -317,4 +341,216 @@ fn the_move_drain_hands_timed_cues_to_the_timed_phase() {
 
     assert_eq!(x_of(&harness, 1), 10);
     assert_eq!(wiring.timed.borrow().look(0).alpha, 0.0);
+}
+
+/// シェルの切り替えで、移動は窓へ書かずに止まり、知らせの種を作らずに区切りを解く。倍率と透明度は
+/// 終わりの値へ飛んで保たれる。
+#[test]
+fn a_shell_switch_stops_moves_quietly_and_keeps_looks_at_their_end_values() {
+    let mut harness = steady_harness();
+    let start = x_of(&harness, 1);
+    let mut timed = TimedWindows::default();
+    let (release, released) = token();
+    timed.accept(move_x(1, start + 1000, ms(1000), at_ms(0), Some(release)));
+    timed.accept(scaling(0, 200.0, ms(1000), stamp(at_ms(0))));
+    timed.accept(alpha(0, 0.0, ms(1000), at_ms(0)));
+    timed.advance(&mut harness.world, SEAT, at_ms(250));
+    assert_eq!(x_of(&harness, 1), start + 250, "前提");
+
+    let logs = capture_logs(|| timed.on_shell_switched(&mut harness.world, SEAT, at_ms(400)));
+
+    let kept = LookState {
+        tag: (200.0, 200.0),
+        alpha: 0.0,
+    };
+    assert!(!timed.moving(1));
+    assert_eq!(timed.look(0), kept);
+    assert_eq!(released.try_recv(), Ok((TalkId(7), TimePoint::ZERO)));
+    assert_eq!(reasons(&logs), vec!["shell_switched"]);
+
+    let after = timed.advance(&mut harness.world, SEAT, at_ms(600));
+    assert!(!after.running);
+    assert!(after.ended.is_empty(), "知らせの種を作らない");
+    assert_eq!(x_of(&harness, 1), start + 250, "止めた窓へ書かない");
+    assert_eq!(timed.look(0), kept, "保つ");
+}
+
+/// スコープが消えると、その変化は捨てられ、移動は窓が無い種で終わる。ほかのスコープは続く。
+#[test]
+fn removing_a_scope_drops_its_changes_and_ends_its_move_as_missing() {
+    let mut harness = steady_harness();
+    let start = x_of(&harness, 1);
+    let mut timed = TimedWindows::default();
+    let (release, released) = token();
+    timed.accept(move_x(1, start + 1000, ms(1000), at_ms(0), Some(release)));
+    timed.accept(alpha(1, 0.0, ms(1000), at_ms(0)));
+    timed.accept(alpha(0, 0.0, ms(1000), at_ms(0)));
+    timed.advance(&mut harness.world, SEAT, at_ms(250));
+
+    let logs = capture_logs(|| timed.remove_scope(1, at_ms(400)));
+
+    assert!(!timed.moving(1));
+    assert_eq!(timed.look(1), LookState::default());
+    assert_eq!(released.try_recv(), Ok((TalkId(7), TimePoint::ZERO)));
+    assert_eq!(reasons(&logs), vec!["scope_removed"]);
+
+    let after = timed.advance(&mut harness.world, SEAT, at_ms(600));
+    assert_eq!(
+        after
+            .ended
+            .iter()
+            .map(|e| (e.scope, e.kind, e.elapsed))
+            .collect::<Vec<_>>(),
+        vec![(1, MoveEndKind::Missing, ms(400))]
+    );
+    assert_eq!(timed.look(1), LookState::default(), "捨てた変化は戻らない");
+    assert_eq!(timed.look(0).alpha, 40.0, "ほかのスコープの変化は続く");
+    assert_eq!(x_of(&harness, 1), start + 250, "捨てた移動は書かない");
+}
+
+/// 中断で、そのとき出ていたトークの変化は終わりの値へ飛び、自然に終わったときと同じ道で確定する。
+/// ほかのトークの変化は続く。
+#[test]
+fn a_user_break_concludes_the_visible_talks_changes_like_a_natural_end() {
+    let mut harness = steady_harness();
+    let start = x_of(&harness, 1);
+    let mut timed = TimedWindows::default();
+    let (release, released) = token();
+    timed.accept(move_x(1, start + 1000, ms(1000), at_ms(0), Some(release)));
+    timed.accept(alpha(0, 0.0, ms(1000), at_ms(0)));
+    let other = CueStamp {
+        fire_time: at_ms(0),
+        talk: Some(TalkId(8)),
+    };
+    timed.accept(scaling(0, 200.0, ms(1000), other));
+    timed.advance(&mut harness.world, SEAT, at_ms(250));
+
+    timed.note_user_break(Some(TalkId(7)));
+    let mut advanced = None;
+    let logs = capture_logs(|| {
+        advanced = Some(timed.advance(&mut harness.world, SEAT, at_ms(400)));
+    });
+    let advanced = advanced.expect("進めた");
+
+    assert_eq!(x_of(&harness, 1), start + 1000, "行き先へ着く");
+    assert!(!timed.moving(1));
+    assert_eq!(
+        advanced
+            .ended
+            .iter()
+            .map(|e| (e.scope, e.kind, e.remaining.x, e.elapsed))
+            .collect::<Vec<_>>(),
+        vec![(1, MoveEndKind::Arrived, 0, ms(400))]
+    );
+    assert_eq!(released.try_recv(), Ok((TalkId(7), TimePoint::ZERO)));
+    assert_eq!(reasons(&logs), vec!["arrived"]);
+    assert!(
+        logs.iter().any(|l| l.contains("move_applied")),
+        "着地の道: {logs:?}"
+    );
+    assert_eq!(timed.look(0).alpha, 0.0);
+    assert_eq!(timed.look(0).tag, (140.0, 140.0), "ほかのトークは続く");
+    assert!(advanced.running);
+}
+
+/// 番号の無いトークの中断は何も飛ばさない。
+#[test]
+fn a_user_break_without_a_talk_number_concludes_nothing() {
+    let mut harness = steady_harness();
+    let mut timed = TimedWindows::default();
+    timed.accept(alpha(0, 0.0, ms(1000), at_ms(0)));
+
+    timed.note_user_break(None);
+    timed.advance(&mut harness.world, SEAT, at_ms(400));
+
+    assert_eq!(timed.look(0).alpha, 60.0);
+}
+
+/// 先へ進める働きの口も、そのトークの変化を終わりの値へ飛ばす。
+#[test]
+fn concluding_a_talk_lands_its_changes_on_their_end_values() {
+    let mut harness = steady_harness();
+    let start = x_of(&harness, 1);
+    let mut timed = TimedWindows::default();
+    timed.accept(move_x(1, start + 1000, ms(1000), at_ms(0), None));
+    timed.accept(scaling(0, 50.0, ms(1000), stamp(at_ms(0))));
+    timed.advance(&mut harness.world, SEAT, at_ms(250));
+
+    timed.conclude_talk(TalkId(7));
+    let advanced = timed.advance(&mut harness.world, SEAT, at_ms(300));
+
+    assert_eq!(x_of(&harness, 1), start + 1000);
+    assert_eq!(timed.look(0).tag, (50.0, 50.0));
+    assert!(!advanced.running);
+    assert_eq!(advanced.ended.len(), 1);
+}
+
+/// 交代モードで窓が隠れている間も時計は進み、出たときはその時刻の値で書く。
+#[test]
+fn changes_keep_advancing_while_the_windows_are_hidden() {
+    let mut harness = steady_harness();
+    let start = x_of(&harness, 1);
+    let windows = [harness.char_window(0), harness.char_window(1)];
+    for window in windows {
+        harness.world.entity_mut(window).insert(WindowHidden);
+    }
+    let mut timed = TimedWindows::default();
+    timed.accept(move_x(1, start + 1000, ms(1000), at_ms(0), None));
+    timed.accept(alpha(0, 0.0, ms(1000), at_ms(0)));
+
+    timed.advance(&mut harness.world, SEAT, at_ms(500));
+    assert_eq!(x_of(&harness, 1), start + 500);
+    assert_eq!(timed.look(0).alpha, 50.0);
+
+    for window in windows {
+        harness.world.entity_mut(window).remove::<WindowHidden>();
+    }
+    timed.advance(&mut harness.world, SEAT, at_ms(750));
+    assert_eq!(x_of(&harness, 1), start + 750);
+    assert_eq!(timed.look(0).alpha, 25.0);
+}
+
+/// ゴーストが降りると見え方も落ち、次のゴーストの席は倍率 100%・不透明から始まる。
+#[test]
+fn the_next_ghost_starts_at_full_scale_and_opaque() {
+    let mut harness = steady_harness();
+    let (_tx, mut first) = wiring();
+    first
+        .timed
+        .borrow_mut()
+        .accept(scaling(0, 200.0, TimeSpan::ZERO, stamp(at_ms(0))));
+    first
+        .timed
+        .borrow_mut()
+        .accept(alpha(0, 0.0, TimeSpan::ZERO, at_ms(0)));
+    harness.world.insert_resource(FrameTime(at_ms(0)));
+    run_timed_window_phase(&mut first, SEAT, &mut harness.world);
+    assert_ne!(first.timed.borrow().look(0), LookState::default(), "前提");
+    drop(first);
+
+    let (_tx, next) = wiring();
+
+    assert_eq!(next.timed.borrow().look(0), LookState::default());
+}
+
+/// 切り替えの時刻までに着いていた移動は、着いたとして確定する。
+#[test]
+fn a_move_that_arrived_before_the_shell_switch_lands_as_arrived() {
+    let mut harness = steady_harness();
+    let mut timed = TimedWindows::default();
+    timed.accept(move_x(1, 10, ms(500), at_ms(0), None));
+    timed.advance(&mut harness.world, SEAT, at_ms(250));
+
+    timed.on_shell_switched(&mut harness.world, SEAT, at_ms(600));
+
+    assert_eq!(x_of(&harness, 1), 10);
+    let after = timed.advance(&mut harness.world, SEAT, at_ms(600));
+    assert_eq!(
+        after
+            .ended
+            .iter()
+            .map(|e| (e.scope, e.kind, e.elapsed))
+            .collect::<Vec<_>>(),
+        vec![(1, MoveEndKind::Arrived, ms(500))]
+    );
 }

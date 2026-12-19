@@ -444,3 +444,90 @@ fn a_shell_switch_puts_the_new_shells_forced_balloon_sync_on_the_seat_keeping_th
     rig.switch_shell(&[], &[], &[0, 1]);
     assert!(!seat_display_scaling(&rig.world, SEAT).forced.is_synced(0));
 }
+
+/// 時間つきの移動と透明度を、スコープ 0・1・3 の窓で走らせ始めた席（フレームの時刻 0）。
+fn start_timed_changes(rig: &mut Rig) {
+    use crate::frame::timed_window::{TimedRequest, run_timed_window_phase};
+    use crate::look_cue_args::{AlphaDirective, LookValue};
+    use crate::move_cue::{CueStamp, MotionSpec, MoveMode, parse_move_directive};
+    use areka_sakura::{EasingChoice, TalkId};
+    use dola::time::testing::ms;
+
+    let motion = MotionSpec {
+        duration: ms(1000),
+        easing: EasingChoice::Linear,
+    };
+    let stamp = CueStamp {
+        fire_time: at_ms(0),
+        talk: Some(TalkId(7)),
+    };
+    rig.world.insert_resource(wintf::ecs::FrameTime(at_ms(0)));
+    {
+        let mut timed = rig.wiring.timed.borrow_mut();
+        for scope in [1, 3] {
+            let tokens = ["--X=500", "--base=global"].map(String::from);
+            timed.accept(TimedRequest::Move {
+                directive: parse_move_directive(scope, &tokens).directive,
+                motion: motion.clone(),
+                mode: MoveMode::Async {
+                    event: Some("OnDone".into()),
+                },
+                stamp,
+                release: None,
+                k: areka_emo_compose::ScaleRatio::ONE,
+            });
+        }
+        timed.accept(TimedRequest::SetAlpha {
+            directive: AlphaDirective {
+                scope: 0,
+                value: LookValue::Percent(0.0),
+            },
+            motion,
+            stamp,
+        });
+    }
+    run_timed_window_phase(&mut rig.wiring, SEAT, &mut rig.world);
+    let timed = rig.wiring.timed.borrow();
+    assert!(timed.moving(1) && timed.moving(3), "前提: 動いている");
+    drop(timed);
+    rig.world.insert_resource(wintf::ecs::FrameTime(at_ms(250)));
+}
+
+/// シェルの切り替えは、動いている移動を知らせの種なしで止め（外すスコープの移動も）、透明度は
+/// 終わりの値で保つ。
+#[test]
+fn a_shell_switch_stops_timed_moves_without_seeds_and_keeps_the_looks() {
+    let mut rig = Rig::new();
+    rig.add_named(3);
+    start_timed_changes(&mut rig);
+
+    rig.switch_shell(
+        &[],
+        &[
+            ("kero.balloon.offsetx", "0"),
+            ("char2.balloon.offsetx", "0"),
+        ],
+        &[0, 1],
+    );
+
+    let mut timed = rig.wiring.timed.borrow_mut();
+    assert!(!timed.moving(1) && !timed.moving(3));
+    assert_eq!(timed.look(0).alpha, 0.0, "終わりの値で保つ");
+    let advanced = timed.advance(&mut rig.world, SEAT, at_ms(500));
+    assert!(advanced.ended.is_empty(), "{:?}", advanced.ended);
+    assert_eq!(timed.look(0).alpha, 0.0);
+}
+
+/// バルーンの切り替えは時間つきの変化に触らない。
+#[test]
+fn a_balloon_switch_leaves_timed_changes_running() {
+    let mut rig = Rig::new();
+    rig.add_named(3);
+    start_timed_changes(&mut rig);
+
+    rig.switch_balloon(&[0, 1, 3]);
+
+    let timed = rig.wiring.timed.borrow();
+    assert!(timed.moving(1) && timed.moving(3));
+    assert_eq!(timed.look(0).alpha, 100.0, "まだ刻んでいない");
+}

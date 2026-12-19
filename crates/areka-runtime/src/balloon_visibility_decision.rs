@@ -1,5 +1,6 @@
 //! balloon_visibility の子: 見える・隠すの判断（`decide` と、ライフサイクル信号・利用者の中断・内容の増減の判定）。
 
+use areka_sakura::TalkId;
 use dola::{TimePoint, TimeSpan};
 
 use super::super::talk_lifecycle::moved_time;
@@ -29,8 +30,8 @@ pub(super) fn decide(
 ) -> VisibilityDecision {
     let mut logs: Vec<VisibilityLogEvent> = Vec::new();
 
-    let broke = apply_lifecycle_signals(state, obs, frame_now, &mut logs);
-    let broken = decide_user_break(state, obs, broke, &mut logs);
+    let user_breaks = apply_lifecycle_signals(state, obs, frame_now, &mut logs);
+    let broken = decide_user_break(state, obs, !user_breaks.is_empty(), &mut logs);
     let content = decide_content(state, obs, &broken, &mut logs);
     let (timed_out, timeout_notice) =
         decide_timeout(state, obs, frame_now, timeout, &broken, &content, &mut logs);
@@ -69,6 +70,7 @@ pub(super) fn decide(
         actions,
         logs,
         timeout_notice,
+        user_breaks,
     }
 }
 
@@ -92,8 +94,8 @@ pub(super) fn hide_reaches_boxes(trigger: VisibilityTrigger, break_latch: bool) 
     }
 }
 
-/// 表示ライフサイクル信号を会話単位の状態へ畳み込み、**本フレームに利用者の中断があったか**を
-/// 返す。
+/// 表示ライフサイクル信号を会話単位の状態へ畳み込み、**本フレームの利用者の中断ごとの、そのとき
+/// 出ていた台詞のトークの番号**を返す（空なら中断は無い）。
 ///
 /// 占有終端だけでは計測は立たない——トークの終わり（`TalkEnded`）を畳み込んで初めて計測の
 /// 成立条件がそろう（`decide_timeout`）。
@@ -106,8 +108,8 @@ fn apply_lifecycle_signals(
     obs: &VisibilityObservations,
     frame_now: Option<TimePoint>,
     logs: &mut Vec<VisibilityLogEvent>,
-) -> bool {
-    let mut broke = false;
+) -> Vec<Option<TalkId>> {
+    let mut breaks = Vec::new();
     for signal in &obs.lifecycle {
         match *signal {
             TalkLifecycleSignal::TalkStarted { talk_id, .. } => {
@@ -130,7 +132,7 @@ fn apply_lifecycle_signals(
             TalkLifecycleSignal::UserBreak { .. } => {
                 // 本フレームで出ているバルーンをすべて隠し、次の会話が始まるまで内容では
                 // 出し直さない。
-                broke = true;
+                breaks.push(state.talk_id);
                 state.break_latch = true;
             }
             TalkLifecycleSignal::DisplayEndAt { end, .. } => {
@@ -171,7 +173,7 @@ fn apply_lifecycle_signals(
             }
         }
     }
-    broke
+    breaks
 }
 
 /// 利用者の中断で非表示にする scope を返す。

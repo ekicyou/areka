@@ -215,15 +215,39 @@ fn conclude_talk_jumps_only_that_talk_to_its_end() {
     core.start(none, 100.0).unwrap();
     core.tick(at_ms(100));
 
-    assert_eq!(core.conclude_talk(TalkId(7)), 1);
+    assert_eq!(core.conclude_talk(TalkId(7), at_ms(100)), 1);
     assert_eq!(core.value(0, Channel::MoveX), Some(100.0));
     assert!(core.finished(0, Channel::MoveX, at_ms(100)));
-    assert_eq!(core.conclude_talk(TalkId(0)), 0);
+    assert_eq!(
+        core.end(0, Channel::MoveX),
+        Some(at_ms(100)),
+        "飛ばした時刻に終わった"
+    );
+    assert!(!core.finished(0, Channel::MoveY, at_ms(100)));
+    assert_eq!(core.conclude_talk(TalkId(0), at_ms(100)), 0);
 
     core.tick(at_ms(500));
     assert_eq!(core.value(0, Channel::MoveX), Some(100.0));
     assert_eq!(core.value(0, Channel::MoveY), Some(50.0));
     assert_eq!(core.value(0, Channel::Alpha), Some(50.0));
+}
+
+/// 終わりの値へ飛ばす口は、走っている変化を止めて行き先の値を返し、変化の無い値には None を返す。
+#[test]
+fn conclude_returns_the_end_value_and_forgets_the_change() {
+    let mut core = TimedCore::default();
+    core.start(
+        transition(Channel::ScaleX, 200.0, 0, 1000, EasingChoice::Linear),
+        100.0,
+    )
+    .unwrap();
+    core.tick(at_ms(250));
+
+    assert_eq!(core.conclude(0, Channel::ScaleX, at_ms(400)), Some(200.0));
+    assert!(core.finished(0, Channel::ScaleX, at_ms(400)));
+    assert!(!core.running());
+    assert_eq!(core.conclude(0, Channel::ScaleX, at_ms(400)), None);
+    assert_eq!(core.conclude(0, Channel::Alpha, at_ms(400)), None);
 }
 
 #[test]

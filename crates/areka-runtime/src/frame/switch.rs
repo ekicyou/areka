@@ -569,6 +569,11 @@ fn step_committed(
         SkinKind::Shell => "shell_switch",
         SkinKind::Balloon => "balloon_switch",
     };
+    // シェルの切り替えは外すスコープの移動も知らせなしで捨てるので、スコープを外すより前に置く。
+    if kind == SkinKind::Shell {
+        let at = resolve_frame_now(None, world).unwrap_or_else(dola::now);
+        wiring.timed.get_mut().on_shell_switched(world, seat, at);
+    }
     // 見た目の値の入れ直しより前に外す（残る窓だけを入れ直す）。
     scope_add::remove_unkept(wiring, seat, world, &kept, reason);
     let standard_before = standard_sizes_before(world, seat);

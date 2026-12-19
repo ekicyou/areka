@@ -31,6 +31,8 @@ pub(crate) enum MoveEndKind {
     Canceled,
     Replaced,
     Dragged,
+    /// 相手の窓が無い（位置と残りは意味を持たない）。
+    Missing,
 }
 
 impl MoveEndKind {
@@ -40,6 +42,7 @@ impl MoveEndKind {
             Self::Canceled => "canceled",
             Self::Replaced => "replaced",
             Self::Dragged => "dragged",
+            Self::Missing => "target_missing",
         }
     }
 }
@@ -57,6 +60,22 @@ pub(crate) struct MoveEnded {
     pub(crate) remaining: PointPx,
     /// 終わった時刻 − 発火時刻。
     pub(crate) elapsed: TimeSpan,
+}
+
+impl MoveEnded {
+    /// 相手の窓が無かった移動の種（経過は `elapsed`）。
+    pub(crate) fn missing(scope: u32, mode: MoveMode, stamp: CueStamp, elapsed: TimeSpan) -> Self {
+        let zero = PointPx { x: 0, y: 0 };
+        Self {
+            scope,
+            kind: MoveEndKind::Missing,
+            mode,
+            stamp,
+            position: zero,
+            remaining: zero,
+            elapsed,
+        }
+    }
 }
 
 /// 1 つの窓の移動。`dest.to` は軸ごとの行き先（前の移動から続く軸はその行き先）。
@@ -332,6 +351,56 @@ pub(super) fn drop_for_drag(
         "ドラッグが始まったので時間つきの移動を今の位置で止めた"
     );
     end(flight, MoveEndKind::Dragged, position, now)
+}
+
+/// 捨てる: 窓へ書かずに両方の軸を `at` で止め、区切りの札を `reason` で解く。発火時刻と知らせの形を返す。
+fn abandon(
+    core: &mut TimedCore,
+    flight: MoveFlight,
+    at: TimePoint,
+    reason: &'static str,
+) -> (MoveMode, CueStamp) {
+    for channel in AXES {
+        core.stop(flight.dest.scope, channel, at);
+    }
+    if let Some(token) = flight.release {
+        token.discard(reason);
+    }
+    (flight.mode, flight.stamp)
+}
+
+/// シェルの切り替え: 窓へ書かずに止め、知らせの種を作らずに区切りを解く。
+pub(super) fn drop_for_shell_switch(
+    world: &World,
+    seat: GhostSeatId,
+    core: &mut TimedCore,
+    flight: MoveFlight,
+    at: TimePoint,
+) {
+    let (scope, position) = (flight.dest.scope, window_position(world, &flight));
+    abandon(core, flight, at, "shell_switched");
+    info!(
+        event = "timed_move_discarded",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
+        scope,
+        reason = "shell_switch",
+        x = position.x,
+        y = position.y,
+        "シェルが切り替わったので時間つきの移動を今の位置で止めた（知らせは送らない）"
+    );
+}
+
+/// スコープが消えた: 窓へ書かずに止め、窓が無い種で終える。
+pub(super) fn drop_for_removed_scope(
+    core: &mut TimedCore,
+    flight: MoveFlight,
+    at: TimePoint,
+) -> MoveEnded {
+    let scope = flight.dest.scope;
+    let (mode, stamp) = abandon(core, flight, at, "scope_removed");
+    let elapsed = (at - stamp.fire_time).to_span().unwrap_or(TimeSpan::ZERO);
+    MoveEnded::missing(scope, mode, stamp, elapsed)
 }
 
 /// 着いたか: 走っている軸がどれも `now` に終わっている。
