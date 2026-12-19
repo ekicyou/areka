@@ -204,6 +204,8 @@ pub enum Notice {
     IconMenu { id: IconId, at: ScreenPoint },
     /// 見えない窓に届いた閉鎖要求。
     CloseRequested { window: HiddenWindow },
+    /// 設定の窓から届いた知らせ。
+    Settings(SettingsNotice),
 }
 
 /// 閉鎖要求を受ける見えない窓。
@@ -248,4 +250,149 @@ pub struct CopyButton {
     pub done: String,
     /// 写せなかった後にボタンの隣へ出す文言。
     pub failed: String,
+}
+
+/// 設定の窓のページの鍵（呼び手が決める）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SettingsPageId(pub u32);
+
+/// 設定の項目の鍵（呼び手が決める）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SettingId(pub u32);
+
+/// 利用者の変更 1 回ごとの通し番号（窓が振る・単調に増える）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EditSerial(pub u64);
+
+/// 設定の窓の記述。土台は文字列と鍵の意味を知らない。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsWindowDescription {
+    pub title: String,
+    /// 空なら窓を開かない。
+    pub pages: Vec<SettingsPage>,
+    /// 窓の上に出す知らせ（読み取りだけの走りなど）。
+    pub banner: Option<SettingsBanner>,
+}
+
+/// 窓の上に出す知らせ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsBanner {
+    pub title: String,
+    pub message: String,
+}
+
+/// 設定の窓のページ 1 つ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsPage {
+    pub id: SettingsPageId,
+    pub label: String,
+    /// ページの上の「値を出している相手」。無ければ出さない。
+    pub subject: Option<SettingsSubject>,
+    pub sections: Vec<SettingsSection>,
+}
+
+/// ページが値を出している相手。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsSubject {
+    /// 選び替えの読み上げの名前と見出し。
+    pub label: String,
+    /// 選べる相手の名前。2 つ以上のときだけ選び替えの部品を出す。
+    pub options: Vec<String>,
+    /// 外なら 0 と読む。
+    pub selected: usize,
+    /// 相手を区別する鍵。変わると窓は項目の下書きを全部捨てる。
+    pub key: u64,
+    pub acked: EditSerial,
+}
+
+/// 見出しと項目のまとまり。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsSection {
+    pub heading: String,
+    pub notes: Vec<String>,
+    pub items: Vec<SettingsItem>,
+}
+
+/// 設定の項目 1 つ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsItem {
+    pub id: SettingId,
+    pub label: String,
+    pub control: SettingControl,
+    pub enabled: bool,
+    /// 項目のそばに出す文（範囲・環境変数・下げて描いている値）。
+    pub notes: Vec<String>,
+    /// この項目について呼び手が受け終えた最後の通し番号。
+    pub acked: EditSerial,
+}
+
+/// 項目の種類。新しい種類が要るときだけ足す。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettingControl {
+    Toggle {
+        on: bool,
+        on_label: String,
+        off_label: String,
+    },
+    /// `min <= value <= max`・`presets` は `min..=max` の中。
+    Slider {
+        min: u32,
+        max: u32,
+        value: u32,
+        suffix: String,
+        presets: Vec<u32>,
+    },
+    Integer {
+        value: u64,
+        unit: String,
+    },
+}
+
+/// 設定の窓が送る知らせ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettingsNotice {
+    Opened,
+    Closed,
+    PageSelected(SettingsPageId),
+    SubjectSelected {
+        page: SettingsPageId,
+        index: usize,
+        serial: EditSerial,
+    },
+    Changed {
+        item: SettingId,
+        value: SettingValue,
+        serial: EditSerial,
+    },
+    /// バーを動かし終えた（記録の区切りにだけ使う）。
+    Settled {
+        item: SettingId,
+    },
+}
+
+/// 項目の値。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettingValue {
+    Toggle(bool),
+    Slider(u32),
+    Integer(IntegerEntry),
+}
+
+/// 整数の欄の入力。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntegerEntry {
+    Value(u64),
+    NotInteger,
+}
+
+/// 整数の欄が正確に扱える最大の値（2^53 − 1）。
+pub const MAX_EXACT_INTEGER: u64 = (1 << 53) - 1;
+
+/// 設定の窓を出すときのページの要求。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageRequest {
+    /// 開いている窓はページを変えない。新しく開くときはこのページ。
+    Keep(SettingsPageId),
+    /// 開いていてもこのページを選ぶ。
+    Select(SettingsPageId),
 }

@@ -53,7 +53,7 @@
   - _Requirements: 8.1, 8.6, 8.7_
 
 - [ ] 2. 設定の窓（areka-reactor）
-- [ ] 2.1 設定の窓の公開の型と知らせを足す
+- [x] 2.1 設定の窓の公開の型と知らせを足す
   - 記述（題・ページ・見出し・項目・窓の上の知らせ）、項目の種類 3 つ（入り切り・バーと選択肢・整数の欄）、窓の知らせ 6 種、値、整数の欄の入力（値か整数でないか）、正確に扱える最大の整数（2^53 − 1）、ページの要求（そのまま・選ぶ）、ページと項目の鍵と通し番号を、設計の「設定の窓の公開の型」の形で足し、crate の根から見せる
   - 既存の知らせの列挙に設定の窓の知らせを 1 つ足す。型はどれも比べられて写せる形にし、浮動小数は線を渡らない
   - 本体の知らせの振り分けが網羅の照合で止まらないよう、設定の窓の知らせの腕を足し、窓口ができるまでは debug の記録だけにする（5.1 で窓口へ渡す）
@@ -270,3 +270,4 @@
 - 1.3: 起動の前の読み口は `areka_session::boot_resolve::read_app_values(app_profile_dir, keys) -> Vec<Option<String>>`（鍵の順）。鍵は `PersistKey::AnimatedImageMax{Frames,Pixels,TotalPixels}`
 - 1.4: 共有の書きの列は `crate::write_queue::{push(world, Job) -> Result<(), ()>, close, Job, WriteQueue}`。areka の crate は lib の的が無いので `cargo test -p areka --bins`
 - 1.5: 本体の口は `BodySystems::open_settings: fn(&mut World, GhostSeatId, Option<&str>)`。本体（areka main.rs の BODY_SYSTEMS）は今は `skip_open_settings` を差している＝5.1 で窓口の台本から開く道へ差し替える
+- 2.1: 設定の窓の型は `areka_reactor::api`（根から再公開）。本体の `crates/areka/src/reactor/icon_actions.rs` の `Notice::Settings` の腕は今は debug だけ＝5.1 で窓口へ渡す

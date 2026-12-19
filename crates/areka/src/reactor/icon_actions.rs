@@ -67,6 +67,13 @@ fn dispatch(world: &mut World, notice: Notice, now: Instant) {
             );
             on_taskbar_close(world, Entity::PLACEHOLDER);
         }
+        Notice::Settings(notice) => {
+            tracing::debug!(
+                event = "reactor_settings_notice",
+                notice = ?notice,
+                "[icon_actions] settings window notice received"
+            );
+        }
     }
 }
 
