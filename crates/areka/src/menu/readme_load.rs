@@ -176,11 +176,31 @@ pub(crate) fn spawn<K: Send + 'static>(
     std::thread::Builder::new()
         .name(THREAD_NAME.to_owned())
         .spawn(move || {
-            if tx.send((key, load(&sources))).is_err() {
+            let description = load_or_empty(&sources, load);
+            if tx.send((key, description)).is_err() {
                 debug!(event = "readme_window_dropped", title = %sources.title);
             }
         })
         .map(drop)
+}
+
+/// 読み込みが panic しても空の記述を送る。頼み手は届いた記述で前面の戻しを送るので、
+/// 何も届かないと前面が預かられたままになる。空の記述は土台が窓を開かずに断る。
+fn load_or_empty(
+    sources: &ReadmeSources,
+    load: impl FnOnce(&ReadmeSources) -> TextWindowDescription,
+) -> TextWindowDescription {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| load(sources))).unwrap_or_else(|_| {
+        error!(
+            event = "readme_window_load_panicked",
+            title = %sources.title,
+            "[menu::readme_load] readme load panicked, sending an empty description"
+        );
+        TextWindowDescription {
+            title: sources.title.clone(),
+            tabs: Vec::new(),
+        }
+    })
 }
 
 #[cfg(test)]

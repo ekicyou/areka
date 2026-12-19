@@ -289,3 +289,16 @@ fn spawn_sends_the_description_over_the_channel() {
     assert_eq!(key, 7);
     assert_eq!(texts(&d), ["g"]);
 }
+
+#[test]
+fn a_panicking_load_still_sends_an_empty_description_and_logs_it() {
+    let s = sources(
+        (PathBuf::from("readme.txt"), PathBuf::from("descript.txt")),
+        None,
+        None,
+    );
+    let (description, events) = capture(|| load_or_empty(&s, |_| panic!("boom")));
+    assert!(description.tabs.is_empty());
+    assert_eq!(description.title, s.title);
+    assert_eq!(named(&events, "readme_window_load_panicked").len(), 1);
+}
