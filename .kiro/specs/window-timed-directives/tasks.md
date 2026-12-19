@@ -257,7 +257,7 @@
 - [ ] 7.2 (P) 網羅台帳と §8 の行を改める
   - 網羅台帳の `\![move]`・`\![moveasync]`・`\![moveasync,cancel]`・`\![set,scaling]` の 3 つの形・`\![set,alpha]`・`OnMoveComplete` の行の持ち主を `window-timed-directives` にし、状態を働く範囲に合わせる（行が無ければ足す）
   - `doc/COMPAT_ARCHITECTURE.md` §8 に `--easing` と、要件と設計の段で決めた点（`--ease=` の写し・0 の倍率・上限・透明度 0 のクリック・途中の値・中断とドラッグの扱い・負の透明度と待ち・バルーンの連動）を載せる。タグは逆斜線 1 つで書き、バイトで確かめる
-  - 完了の状態: 台帳の検査の試験が緑で、`\\!` の並びが 0 件
+  - 完了の状態: 台帳の検査の試験が緑で、逆斜線が 2 つ続いた `!` が 0 件
   - _Boundary: LedgerDocs_
   - _Dispatch: mechanical — 行の持ち主・状態と §8 の文の中身を要件と設計が与える_
   - _Requirements: 13.3, 13.4_
