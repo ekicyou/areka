@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use areka_emo_compose::{BindSet, PatternState};
+use areka_emo_compose::PatternState;
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
@@ -13,7 +13,7 @@ use crate::origin::{CellClock, CellHistory};
 use crate::pace::LapLength;
 use crate::state::Slot;
 use crate::stop_log::{StopCause, log_top_stop};
-use crate::table::{LoopAnimation, LoopTrigger};
+use crate::table::{LoopAnimation, LoopTrigger, SlotGates};
 use crate::timeline::{FrameStatus, current_frame_index, elapsed_since, frame_at, stop_frame};
 
 /// 一番上の再生 1 本（`always` 以外の `play`）の時刻 `at` のコマを欄へ置く。終えていれば
@@ -124,16 +124,17 @@ pub(super) fn advance_top_anchors(
 }
 
 /// 一番上の再生を全部（`skip` を除く）時刻 `at` のコマへ進めて欄へ置く。表に無い・着せ替えから外れた
-/// 再生は止め、終えた再生は捨てて記録する。刻みの進行と作り直し（[`LoopRuntime::refresh`]）が通る。
+/// 再生は止め、終えた再生は捨てて記録する（乗っている名前が外れて止めた記録は出さない・`lent` は離れた名前が貸していた組）。刻みの進行と
+/// 作り直し（[`LoopRuntime::refresh`]）が通る。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn advance_top_plays(
     new_pattern: &mut PatternState,
     playback: &mut HashMap<(ActorKey, Slot), SlotPlayback>,
     warned_negative: &mut HashSet<(ActorKey, Slot, u32)>,
     key: &(ActorKey, Slot),
-    (anims, binds): (&[LoopAnimation], &BindSet),
+    (anims, gates): (&[LoopAnimation], &SlotGates<'_>),
     skip: &[u32],
-    at: TimePoint,
+    (at, lent): (TimePoint, &[u32]),
     history: &mut CellHistory,
     ids: &mut Vec<u32>,
 ) {
@@ -171,8 +172,9 @@ pub(super) fn advance_top_plays(
 
         // 着せ替えから外れた再生は、繰り返しでも呼び出しで始まったものでも止める。状態側の除去（`commit_bind` の
         // `drop_residual_frames`）は再生を触らないので、ここで止めないと下の進行が同じコマを置き直す。
-        let undressed = !anim.dressed(binds)
-            || matches!(anim.trigger, LoopTrigger::BindRandom { .. }) && !binds.contains(anim_id);
+        let undressed = !anim.may_continue(gates)
+            || matches!(anim.trigger, LoopTrigger::BindRandom { .. })
+                && !gates.binds.contains(anim_id);
         if undressed {
             let prior = top_clock(anims, anim_id, Some(&play), new_pattern);
             push_top(history, anim_id, prior, at);
@@ -180,12 +182,14 @@ pub(super) fn advance_top_plays(
             if let Some(pb) = playback.get_mut(key) {
                 pb.remove(&anim_id);
             }
-            tracing::info!(
-                scope = scope.as_str(),
-                slot = ?slot,
-                animation_id = anim_id,
-                "seriko: loop bind から外れた ID の再生を停止（保持コマ除去・bindopt 7.3）"
-            );
+            if anim.stopped_by_script(gates, lent) {
+                tracing::info!(
+                    scope = scope.as_str(),
+                    slot = ?slot,
+                    animation_id = anim_id,
+                    "seriko: loop bind から外れた ID の再生を停止（保持コマ除去・bindopt 7.3）"
+                );
+            }
             continue;
         }
 

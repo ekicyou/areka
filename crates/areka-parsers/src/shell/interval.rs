@@ -1,10 +1,12 @@
 //! interval の欄の読み方: 単独の語と、`+` でつないだ組み合わせを値へ写す。
 
 use super::decode::field_u32;
-use super::model::{CombinationFault, CombinedInterval, Interval, RefusedCombination};
+use super::model::{
+    CollisionName, CombinationFault, CombinedInterval, HoverInterval, Interval, RefusedCombination,
+};
 
 /// 組み合わせに使える語。
-const WORDS: [&str; 8] = [
+const WORDS: [&str; 9] = [
     "bind",
     "always",
     "runonce",
@@ -13,6 +15,7 @@ const WORDS: [&str; 8] = [
     "rarely",
     "periodic",
     "talk",
+    "hover",
 ];
 
 /// `animationN.interval` の行（旧書式の `Ninterval` を含む）の欄を `Interval` へ写す。失敗せず記録も出さない。
@@ -20,6 +23,8 @@ pub(super) fn read_interval(fields: &[String]) -> Interval {
     let column = fields.get(1).map_or("", String::as_str);
     let read = if column.contains('+') {
         read_combination(column, fields)
+    } else if column == "hover" {
+        read_hover(fields, false)
     } else if takes_number(column) && word_after_number(fields) {
         Err(CombinationFault::WordAfterNumber)
     } else {
@@ -46,6 +51,15 @@ fn read_combination(column: &str, fields: &[String]) -> Result<Interval, Combina
     }
     if (1..words.len()).any(|i| words[..i].contains(&words[i])) {
         return Err(CombinationFault::DuplicateWord);
+    }
+    if has("hover") {
+        if words
+            .iter()
+            .any(|word| !matches!(*word, "hover" | "runonce"))
+        {
+            return Err(CombinationFault::HoverWithOther);
+        }
+        return read_hover(fields, true);
     }
     if has("always") && words.iter().any(|word| !matches!(*word, "always" | "bind")) {
         return Err(CombinationFault::AlwaysWithOther);
@@ -80,6 +94,19 @@ fn read_combination(column: &str, fields: &[String]) -> Result<Interval, Combina
     })
 }
 
+/// `hover` の語の後ろの欄（当たり判定の名前 1 つ）を読む。
+fn read_hover(fields: &[String], once: bool) -> Result<Interval, CombinationFault> {
+    match fields.get(2) {
+        None => Err(CombinationFault::HoverWithoutName),
+        Some(name) if name.is_empty() => Err(CombinationFault::HoverWithoutName),
+        Some(_) if fields.len() > 3 => Err(CombinationFault::HoverExtraField),
+        Some(name) => Ok(Interval::Hover(Box::new(HoverInterval {
+            region: CollisionName::new(name.clone()),
+            once,
+        }))),
+    }
+}
+
 /// 後ろの欄に数値を取る語か。
 fn takes_number(word: &str) -> bool {
     matches!(word, "random" | "periodic" | "talk")
@@ -110,3 +137,7 @@ fn read_word(word: &str, fields: &[String]) -> Interval {
         other => Interval::Other(other.into()),
     }
 }
+
+#[cfg(test)]
+#[path = "interval_hover_tests.rs"]
+mod hover_tests;

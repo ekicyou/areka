@@ -26,6 +26,8 @@ areka-emo-text = { path = "../areka-emo-text" }
 areka-ghost = { path = "../areka-ghost" }
 areka-kanade = { path = "../areka-kanade" }
 areka-sakura = { path = "../areka-sakura" }
+# 乗っている名前の知らせを seriko の受け口へ送る。
+areka-seriko = { path = "../areka-seriko" }
 bevy_ecs = { workspace = true }
 tracing = { workspace = true }
 windows-core = { workspace = true }
@@ -40,7 +42,6 @@ log-capture-kit = { path = "../log-capture-kit" }
 # テストの World に置く定義と台帳を組む（本番の表には要らない・ワークスペースの中）。
 areka-parsers = { path = "../areka-parsers" }
 areka-sylphya = { path = "../areka-sylphya" }
-areka-seriko = { path = "../areka-seriko" }
 # 表示の指令の受け口の型（`RuntimeWiring::new` が受ける）。
 areka-actor = { path = "../areka-actor" }
 areka-emo-atlas = { path = "../areka-emo-atlas" }

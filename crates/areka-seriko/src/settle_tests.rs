@@ -339,3 +339,21 @@ fn once_first_on_a_part_does_not_set_the_time_but_keeps_its_last_frame() {
     assert_eq!(frames(8), vec![(1, 102)]);
     assert_eq!(frames(9), vec![]);
 }
+
+/// hover の animation は書き出しに乗っている名前が無いので、落ち着き時刻にも絵にも出ない（部品の中も同じ）。
+#[test]
+fn hover_animations_do_not_change_the_settle() {
+    let t = crate::test_support::table_of(
+        "surface0\n{\nelement0,overlay,100,0,0\nanimation0.interval,runonce\n\
+         animation0.pattern0,overlay,101,100,0,0\n\
+         animation1.interval,hover+runonce,頭\nanimation1.pattern0,overlay,102,900,0,0\n\
+         animation2.interval,hover,頭\nanimation2.pattern0,overlay,102,0,0,0\n}\n\
+         surface100\n{\nanimation3.interval,hover+runonce,頭\n\
+         animation3.pattern0,overlay,102,900,0,0\n}\n",
+    );
+    assert_eq!(settle_time(&t, 0, &BindSet::default()), ms(100));
+    let p = settle(&t, 0);
+    assert_eq!(top(&p, 0), Some(101));
+    assert_eq!((top(&p, 1), top(&p, 2)), (None, None));
+    assert_eq!(crate::test_support::part_frames(&p, 100), vec![]);
+}

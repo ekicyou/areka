@@ -7,21 +7,27 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::thread::LocalKey;
 use std::time::Duration;
 
+use areka_emo_present::presenter::ShownSurface;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_emo_text::scroll_marker::WheelLines;
 use areka_kanade::{ClickButton, MouseEventKind, MouseInput};
+use areka_runtime::session_hooks::SessionHooks;
 use areka_sakura::ActorKey;
+use areka_seriko::SerikoSink;
 use bevy_ecs::prelude::*;
-use wintf::ecs::Input;
+use bevy_ecs::system::SystemState;
+use bevy_ecs::world::WorldId;
 use wintf::ecs::common::{CachedQuery, with_cached_query};
 use wintf::ecs::find_owner_window;
 use wintf::ecs::pointer::{PointerState, dispatch_pointer_events};
 use wintf::ecs::world::TickWaker;
+use wintf::ecs::{FrameTime, Input, WindowDragging, WindowHidden, WindowPos};
 
 use super::balloon_wheel::os_wheel_lines;
-use super::hover_region::{HoverSend, HoverSighting, plan_hover};
+use super::hover_region::{AnimSighting, HoverSend, HoverSighting, plan_anim, plan_hover};
 use super::shell_box::box_under_point;
 use super::shell_box_handler::box_place;
 use super::wheel::{WheelAccum, WheelPlan, WheelRotation, plan_wheel};
@@ -78,11 +84,12 @@ pub(crate) fn char_watch(world: &mut World) {
 pub fn char_watch_with(world: &mut World, mut read_lines: impl FnMut() -> WheelLines) {
     let seats = seats_in_map::<MouseWiring>(world);
     let mut overs = collect_overs(world);
+    let news = collect_news(world);
     for seat in seats {
         let (mine, rest): (Vec<_>, Vec<_>) = overs.into_iter().partition(|(s, _)| *s == seat);
         overs = rest;
         let mine = mine.into_iter().map(|(_, o)| o).collect();
-        watch_seat(world, seat, mine, &mut read_lines);
+        watch_seat(world, seat, mine, &news, &mut read_lines);
     }
     for (_, over) in overs {
         crate::seat_route::warn_unresolved_once::<MouseWiring>(world, over.window);
@@ -122,13 +129,147 @@ fn collect_overs(world: &mut World) -> Vec<(GhostSeatId, Over)> {
         .collect()
 }
 
+/// 前の回の後に面の印が替わった窓・隠れた窓・また見えた窓・ドラッグが終わった窓。
+#[derive(Default)]
+struct WindowNews {
+    recheck: HashSet<Entity>,
+    hidden: HashSet<Entity>,
+    drag_ended: HashSet<Entity>,
+}
+
+/// 外れた印 `T` の読み口の持ち越し先（World ごと）。
+type RemovedReader<T> =
+    Cell<Option<(WorldId, SystemState<RemovedComponents<'static, 'static, T>>)>>;
+
+/// 前の回の後に印 `T` が外れた窓を `out` へ足す（読み口を回をまたいで持ち越し、同じ外れを 2 度読まない）。
+fn read_removed<T: Component>(
+    key: &'static LocalKey<RemovedReader<T>>,
+    world: &mut World,
+    out: &mut HashSet<Entity>,
+) {
+    let id = world.id();
+    let mut state = match key.take() {
+        Some((cached, state)) if cached == id => state,
+        _ => SystemState::new(world),
+    };
+    out.extend(
+        state
+            .get(world)
+            .expect("外れた印の読み口は資源を求めない")
+            .read(),
+    );
+    key.set(Some((id, state)));
+}
+
+/// 変化の検出で窓の知らせを集める。
+fn collect_news(world: &mut World) -> WindowNews {
+    type Shown = CachedQuery<Entity, Changed<ShownSurface>>;
+    type Hidden = CachedQuery<Entity, Added<WindowHidden>>;
+    thread_local! {
+        static SHOWN: Shown = const { Cell::new(None) };
+        static HIDDEN: Hidden = const { Cell::new(None) };
+        static UNHIDDEN: RemovedReader<WindowHidden> = const { Cell::new(None) };
+        static UNDRAGGED: RemovedReader<WindowDragging> = const { Cell::new(None) };
+    }
+    let mut news = WindowNews::default();
+    with_cached_query(&SHOWN, world, |q, world| news.recheck.extend(q.iter(world)));
+    with_cached_query(&HIDDEN, world, |q, world| news.hidden.extend(q.iter(world)));
+    read_removed(&UNHIDDEN, world, &mut news.recheck);
+    read_removed(&UNDRAGGED, world, &mut news.drag_ended);
+    news
+}
+
+/// 窓の左上の画面座標（物理 px・位置が無ければ原点）。
+fn window_origin(world: &World, window: Entity) -> (i64, i64) {
+    world
+        .get::<WindowPos>(window)
+        .and_then(|p| p.position)
+        .map_or((0, 0), |p| (i64::from(p.x), i64::from(p.y)))
+}
+
+/// 最後に見た画面座標を今の窓の位置で窓の中へ写して解き直した名前（隠れている・窓の外なら無し）。
+fn recheck_region(world: &World, window: Entity, scope: u32, screen: (i64, i64)) -> Option<String> {
+    if world.get::<WindowHidden>(window).is_some() {
+        return None;
+    }
+    let origin = window_origin(world, window);
+    let (x, y) = (screen.0 - origin.0, screen.1 - origin.1);
+    let size = world.get::<WindowPos>(window).and_then(|p| p.size);
+    let inside = size.is_none_or(|s| {
+        (0..i64::from(s.width)).contains(&x) && (0..i64::from(s.height)).contains(&y)
+    });
+    if !inside {
+        return None;
+    }
+    resolve_hit_owned(world, window, scope, x, y).region
+}
+
+fn seriko_sink(world: &World, seat: GhostSeatId) -> Option<&SerikoSink> {
+    (world.get_resource::<SessionHooks>()?.seriko_sink)(world, seat)
+}
+
+/// 席に seriko の送り手が据わっているか。
+fn seriko_ready(world: &World, seat: GhostSeatId) -> bool {
+    #[cfg(test)]
+    if let Some(ready) = anim_tests::tap_ready() {
+        return ready;
+    }
+    seriko_sink(world, seat).is_some()
+}
+
+/// 決めた乗っている名前を seriko へこの刻みの時刻で送る。SHIORI の門と間引きは通らない。
+fn send_anims(world: &World, seat: GhostSeatId, anims: Vec<(u32, Option<String>)>) {
+    if anims.is_empty() {
+        return;
+    }
+    let at = world
+        .get_resource::<FrameTime>()
+        .copied()
+        .unwrap_or_default()
+        .0;
+    #[cfg(test)]
+    if anims
+        .iter()
+        .all(|(scope, region)| anim_tests::tap_send(*scope, region, at))
+    {
+        return;
+    }
+    let Some(sink) = seriko_sink(world, seat) else {
+        return;
+    };
+    for (scope, region) in anims {
+        sink.send_hover(scope, region, at);
+    }
+}
+
+/// 名前を決め、送るなら `anims` へ積んで控えに書く次の名前を返す。送り先が無ければ前の名前のまま。
+fn plan_anim_into(
+    anims: &mut Vec<(u32, Option<String>)>,
+    ready: bool,
+    scope: u32,
+    prev: Option<String>,
+    now: AnimSighting,
+) -> Option<String> {
+    if !ready {
+        return prev;
+    }
+    let plan = plan_anim(prev.as_deref(), now);
+    if plan.send {
+        anims.push((scope, plan.next.clone()));
+    }
+    plan.next
+}
+
 /// 席 1 つの見張り（`overs` はその席の窓だけ）。
 fn watch_seat(
     world: &mut World,
     seat: GhostSeatId,
     overs: Vec<Over>,
+    news: &WindowNews,
     read_lines: &mut impl FnMut() -> WheelLines,
 ) {
+    let ready = seriko_ready(world, seat);
+    let mut anims = Vec::new();
     let wiring = in_seat_map::<MouseWiring>(world, seat).expect("席は結線の在る表から引いた");
 
     // 消えた窓（entity が無い・CharWindowMarker が無い）の覚えを黙って捨てる。
@@ -164,6 +305,10 @@ fn watch_seat(
     for e in leaving {
         let prev = wiring.hover.remove(&e);
         let scope = prev.as_ref().map_or(0, |p| p.scope);
+        if let Some(p) = &prev {
+            let seen = AnimSighting::Seen(None);
+            plan_anim_into(&mut anims, ready, scope, p.anim_region.clone(), seen);
+        }
         let (_, sends) = plan_hover(prev.as_ref(), HoverSighting::Away);
         for s in sends {
             send_hover(wiring, scope, s);
@@ -176,17 +321,32 @@ fn watch_seat(
     // 上に居る窓: 動いた・初めて見た・ホイールが回ったときだけ当たり判定を解く。
     let mut rotations: HashMap<Entity, (u32, WheelRotation)> = HashMap::new();
     let hovers = mouse_wiring_mut(world, seat).hover.clone();
+    let mut moved_windows = HashSet::new();
     for o in overs {
         let prev = hovers.get(&o.window).cloned();
         let moved = prev.as_ref().is_none_or(|p| p.client != o.client);
+        let origin = window_origin(world, o.window);
+        let screen = (origin.0 + o.client.0, origin.1 + o.client.1);
+        // ドラッグは窓の中の位置を変えずに窓を動かすので、動いていなくても画面座標を写し直す。
+        // 台本が窓を動かしたときは写し直さない（前の窓の中の位置を新しい窓の位置へ足してしまう）。
+        let dragged =
+            world.get::<WindowDragging>(o.window).is_some() || news.drag_ended.contains(&o.window);
+        if !moved
+            && dragged
+            && let Some(s) = mouse_wiring_mut(world, seat).hover.get_mut(&o.window)
+        {
+            s.screen = screen;
+        }
         if !moved && o.wheel == 0 {
             continue;
         }
         let hit = resolve_hit_owned(world, o.window, o.scope, o.client.0, o.client.1);
         // 透けた所は同じ持ち主で当たり判定「無し」として扱う。
         let region = if o.transparent { None } else { hit.region };
+        let hidden = world.get::<WindowHidden>(o.window).is_some();
         let wiring = mouse_wiring_mut(world, seat);
         if moved {
+            moved_windows.insert(o.window);
             let sighting = HoverSighting::Over {
                 scope: o.scope,
                 client: o.client,
@@ -198,7 +358,12 @@ fn watch_seat(
                 send_hover(wiring, o.scope, s);
             }
             match next {
-                Some(n) => wiring.hover.insert(o.window, n),
+                Some(mut n) => {
+                    n.screen = screen;
+                    let seen = AnimSighting::Seen(if hidden { None } else { region.clone() });
+                    n.anim_region = plan_anim_into(&mut anims, ready, o.scope, n.anim_region, seen);
+                    wiring.hover.insert(o.window, n)
+                }
                 None => wiring.hover.remove(&o.window),
             };
         }
@@ -229,6 +394,30 @@ fn watch_seat(
         };
         rotations.insert(o.window, (o.scope, rotation));
     }
+
+    // 止まっている窓の面が替わった・隠れた・また見えた。解き直しは seriko 向けの名前だけを書く。
+    let still: Vec<Entity> = hovers
+        .into_keys()
+        .filter(|e| {
+            !moved_windows.contains(e) && (news.recheck.contains(e) || news.hidden.contains(e))
+        })
+        .collect();
+    for e in still {
+        // ドラッグの写し直しを見るので、回の始めの写しでなく今の控えを読む。
+        let Some(s) = mouse_wiring_mut(world, seat).hover.get(&e).cloned() else {
+            continue;
+        };
+        let now = if news.recheck.contains(&e) {
+            AnimSighting::Rechecked(recheck_region(world, e, s.scope, s.screen))
+        } else {
+            AnimSighting::Seen(None)
+        };
+        let next = plan_anim_into(&mut anims, ready, s.scope, s.anim_region, now);
+        if let Some(s) = mouse_wiring_mut(world, seat).hover.get_mut(&e) {
+            s.anim_region = next;
+        }
+    }
+    send_anims(world, seat, anims);
 
     // 溜めの残る窓と回った窓の期限を確かめて吐き出す。
     let wiring = mouse_wiring_mut(world, seat);
@@ -324,3 +513,7 @@ pub mod cursor_answer;
 #[cfg(test)]
 #[path = "char_watch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "char_watch_anim_tests.rs"]
+mod anim_tests;

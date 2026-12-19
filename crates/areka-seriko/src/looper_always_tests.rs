@@ -255,7 +255,10 @@ fn table_replacement_drops_clocks_of_that_face_kind_only() {
         &scope(),
         Slot::Balloon,
         1,
-        &BindSet::default(),
+        &SlotGates {
+            binds: &BindSet::default(),
+            hover: None,
+        },
         &film_table(),
         at_ms(0),
         false,

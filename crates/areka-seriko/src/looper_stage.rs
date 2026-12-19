@@ -198,6 +198,7 @@ impl LoopRuntime {
         self.histories.retain(|(scope, _), _| kept(scope));
         self.entered_faces.retain(|(scope, _)| kept(scope));
         self.binds_on.retain(|scope, _| kept(scope));
+        self.hover_seen.retain(|scope, _| kept(scope));
         self.config.balloon_tables.retain(|scope, _| kept(scope));
         self.rebuild_talk_gate();
     }

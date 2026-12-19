@@ -2,7 +2,7 @@
 
 use areka_kanade::HoverEdge;
 
-use super::{HoverSend, HoverSighting, HoverState, plan_hover};
+use super::{AnimPlan, AnimSighting, HoverSend, HoverSighting, HoverState, plan_anim, plan_hover};
 
 fn over(region: Option<&str>, surface: (i64, i64)) -> HoverSighting {
     HoverSighting::Over {
@@ -19,6 +19,8 @@ fn state(region: Option<&str>, surface: (i64, i64)) -> HoverState {
         client: (surface.0 * 2, surface.1 * 2),
         surface,
         region: region.map(str::to_owned),
+        anim_region: None,
+        screen: (0, 0),
     }
 }
 
@@ -124,4 +126,68 @@ fn away_without_state_sends_nothing() {
     let (next, sends) = plan_hover(None, HoverSighting::Away);
     assert_eq!(next, None);
     assert!(sends.is_empty());
+}
+
+fn name(n: &str) -> Option<String> {
+    Some(n.to_owned())
+}
+
+fn plan(next: Option<String>, send: bool) -> AnimPlan {
+    AnimPlan { next, send }
+}
+
+#[test]
+fn anim_seen_new_name_sends() {
+    assert_eq!(
+        plan_anim(None, AnimSighting::Seen(name("Head"))),
+        plan(name("Head"), true)
+    );
+    assert_eq!(
+        plan_anim(Some("Head"), AnimSighting::Seen(name("Hand"))),
+        plan(name("Hand"), true)
+    );
+}
+
+#[test]
+fn anim_seen_same_name_does_not_send() {
+    assert_eq!(
+        plan_anim(Some("Head"), AnimSighting::Seen(name("Head"))),
+        plan(name("Head"), false)
+    );
+    assert_eq!(plan_anim(None, AnimSighting::Seen(None)), plan(None, false));
+}
+
+#[test]
+fn anim_seen_none_after_name_sends_leave() {
+    assert_eq!(
+        plan_anim(Some("Head"), AnimSighting::Seen(None)),
+        plan(None, true)
+    );
+}
+
+#[test]
+fn anim_rechecked_sends_even_with_same_name() {
+    assert_eq!(
+        plan_anim(Some("Head"), AnimSighting::Rechecked(name("Head"))),
+        plan(name("Head"), true)
+    );
+    assert_eq!(
+        plan_anim(None, AnimSighting::Rechecked(None)),
+        plan(None, true)
+    );
+}
+
+#[test]
+fn anim_fields_do_not_change_shiori_edges() {
+    let mut prev = state(Some("Head"), (10, 20));
+    prev.anim_region = name("Head");
+    prev.screen = (500, 600);
+    let (next, sends) = plan_hover(Some(&prev), over(Some("Head"), (10, 20)));
+    assert!(sends.is_empty());
+    let next = next.expect("still over");
+    assert_eq!(next.region, prev.region);
+    assert_eq!(next.anim_region, name("Head"));
+    assert_eq!(next.screen, (500, 600));
+    let (_, sends) = plan_hover(Some(&prev), over(Some("Hand"), (10, 20)));
+    assert_eq!(sends.len(), 2);
 }

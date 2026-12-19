@@ -108,8 +108,8 @@ pub use model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
     CollisionName, CollisionRegion, CollisionShape, CombinationFault, CombinedInterval,
     DeclaredVersion, DefRef, DrawMethod, Element, ElementOptionFault, ElementOptions, ElementPath,
-    Interval, Pattern, PatternWait, RefusedCombination, Shell, ShellIssue, SortOrder, SourceLine,
-    Surface, SurfaceAlias, SurfaceAppend,
+    HoverInterval, Interval, Pattern, PatternWait, RefusedCombination, Shell, ShellIssue,
+    SortOrder, SourceLine, Surface, SurfaceAlias, SurfaceAppend,
 };
 pub use parse::{ShellText, parse, parse_all};
 pub use pattern_word::{PatternWord, canonical_method_name, pattern_word, same_canonical};

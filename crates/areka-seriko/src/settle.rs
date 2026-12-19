@@ -21,7 +21,7 @@ use crate::output::{DisplayCommand, SurfaceOutput};
 use crate::pace::Pace;
 use crate::resolve::SurfaceResolver;
 use crate::state::{ScopeStates, Slot};
-use crate::table::{AnimationTable, LoopTrigger};
+use crate::table::{AnimationTable, LoopTrigger, SlotGates};
 
 /// 本番の刻みと同じ間隔（`areka-ghost` の ticker と同じ）。
 pub(crate) const SETTLE_TICK: TimeSpan = TimeSpan::from_millis(16);
@@ -34,10 +34,11 @@ pub(crate) const SETTLE_MAX_TICKS: u64 = 37_500;
 /// 書き出しの再生と同じ、常に 0 の待ちの乱数で始めた選びの値で数える。
 pub fn settle_time(table: &AnimationTable, surface_id: u32, binds: &BindSet) -> TimeSpan {
     let mut wait_rng = zero_rng();
+    let gates = SlotGates { binds, hover: None };
     table
         .animations(surface_id)
         .iter()
-        .filter(|a| (a.once_first || a.trigger == LoopTrigger::Runonce) && a.dressed(binds))
+        .filter(|a| (a.once_first || a.trigger == LoopTrigger::Runonce) && a.may_start(&gates))
         .map(|a| Pace::start(a, TimePoint::ZERO, &mut wait_rng).lap_total(&a.frames, 0))
         .max()
         .unwrap_or(TimeSpan::ZERO)

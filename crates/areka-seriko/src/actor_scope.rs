@@ -1,9 +1,11 @@
-//! 名指しの腕（`\p` のキャリアで、面の指令をまだ受けていないスコープに既定の面を出す）・スコープを足す・出し直す・忘れると、事実・バルーンの面の集まり・差し替えの依頼の送り口。
+//! 名指しの腕（`\p` のキャリアで、面の指令をまだ受けていないスコープに既定の面を出す）・スコープを足す・出し直す・忘れると、事実・バルーンの面の集まり・差し替えの依頼・乗っている名前の送り口と、着ている組の読み口。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::PoisonError;
 
+use areka_emo_compose::BindSet;
 use areka_sakura::{ActorKey, SURFACE_FOLLOWS_MARK, TalkCue};
+use dola::TimePoint;
 
 use super::{SerikoMsg, SerikoReplace, SerikoSink, emit_display, show_shell};
 use crate::looper::LoopRuntime;
@@ -137,6 +139,25 @@ impl SerikoSink {
     /// （呼び手が記録を残す）。
     pub fn send_reshow(&self, actor: ActorKey) -> bool {
         self.tx.send(SerikoMsg::Reshow { actor }).is_ok()
+    }
+
+    /// 窓のスコープ `scope` の乗っている名前（`None`＝どこにも乗っていない）を、見た時刻 `at` で送る。
+    ///
+    /// 受信端消失（アクター停止後）は shutdown 中の期待事象ゆえ [`SerikoSink::send_stage`] と同じく
+    /// `debug!` で観測して戻る。
+    pub fn send_hover(&self, scope: u32, region: Option<String>, at: TimePoint) {
+        if let Err(err) = self.tx.send(SerikoMsg::Hover { scope, region, at }) {
+            tracing::debug!(
+                msg = ?err.0,
+                "seriko: inbox が消失; 乗っている名前の知らせを配送できず破棄した（shutdown 中の期待事象）"
+            );
+        }
+    }
+
+    /// 窓のスコープ `scope` の着ている組（乗っている名前の組は含まない）。一度も着せ替えを変えていなければ
+    /// `None`（既定のまま）。
+    pub fn worn_binds(&self, scope: u32) -> Option<BindSet> {
+        self.worn.get(&ActorKey::from(scope.to_string()))
     }
 }
 

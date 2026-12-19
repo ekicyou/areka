@@ -2,6 +2,7 @@ use super::*;
 use crate::plan_test_support::*;
 use crate::world::EmoWorld;
 use areka_emo_atlas::SetId;
+use areka_parsers::shell::{CollisionName, HoverInterval, Pattern};
 use std::path::Path;
 
 // ── placement None スキップ＋静的キャンバス外形算出（有効 bind 非依存） ─────────
@@ -132,6 +133,73 @@ fn extent_reaches_the_bind_part_at_its_offset() {
     assert_eq!(
         compute_extent(&world, &atlas, 6000),
         Extent { w: 205, h: 157 }
+    );
+}
+
+fn hover_anim(id: u32, once: bool, parts: &[(u32, i64, i64, i64)]) -> Animation {
+    Animation {
+        id,
+        interval: Interval::Hover(Box::new(HoverInterval {
+            region: CollisionName::new("閉じる".to_string()),
+            once,
+        })),
+        patterns: parts
+            .iter()
+            .map(|&(index, surface_id, x, y)| Pattern {
+                x,
+                y,
+                ..pattern(index, "overlay", surface_id)
+            })
+            .collect(),
+    }
+}
+
+/// hover の語の animation は全部の pattern が外形に入る（ループの形も 1 回の形も）。
+#[test]
+fn extent_counts_every_pattern_of_hover_animations() {
+    for once in [false, true] {
+        let atlas = bake_gray(&[
+            ("base.png", (40, 30)),
+            ("a.png", (100, 50)),
+            ("b.png", (60, 200)),
+        ]);
+        let host = surface_with_anims(
+            6000,
+            vec![elem(0, "base.png", 0, 0)],
+            vec![hover_anim(1, once, &[(0, 6100, 5, 7), (1, 6200, 10, 20)])],
+        );
+        let a = surface(6100, vec![elem(0, "a.png", 0, 0)]);
+        let b = surface(6200, vec![elem(0, "b.png", 0, 0)]);
+        let shell = shell_of(vec![host, a, b]);
+        let world = bound_world(&shell, &[], &atlas);
+
+        assert_eq!(
+            compute_extent(&world, &atlas, 6000),
+            Extent { w: 105, h: 220 },
+            "once={once}"
+        );
+    }
+}
+
+/// hover の鍵を書いた組の `bind` の animation は、hover の語を足しても数え方が変わらない。
+#[test]
+fn extent_counts_bind_animations_the_same_beside_hover_animations() {
+    let atlas = bake_gray(&[("base.png", (40, 30)), ("part.png", (200, 150))]);
+    let host = surface_with_anims(
+        6000,
+        vec![elem(0, "base.png", 0, 0)],
+        vec![
+            bind_anim(1, 6100, 5, 7),
+            hover_anim(2, false, &[(0, 6100, 50, 0)]),
+        ],
+    );
+    let part = surface(6100, vec![elem(0, "part.png", 0, 0)]);
+    let shell = shell_of(vec![host, part]);
+    let world = bound_world(&shell, &[], &atlas);
+
+    assert_eq!(
+        compute_extent(&world, &atlas, 6000),
+        Extent { w: 250, h: 157 }
     );
 }
 

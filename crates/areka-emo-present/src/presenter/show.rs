@@ -4,6 +4,7 @@
 use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::{DrawPlan, PlanItem};
 use wintf::ecs::window::transition_diag;
+use wintf::ecs::world::TickWaker;
 
 use crate::compose_mode::root_compose_mode;
 use crate::draw_nodes::DrawNodes;
@@ -15,7 +16,8 @@ use super::timing::{EmitContext, FrameTiming, Stage, compose_key_hash};
 use super::transition_record::{SurfaceRecord, SurfaceStage, stamp_of, surface_line};
 use super::{
     BindSet, ComposeError, DPI, EmoPresenter, GraphicsCore, NativeExtent, PatternState,
-    PresentError, PresentOutcome, TargetId, VisibilityOwnership, VisualMount, World, derive_scale,
+    PresentError, PresentOutcome, ShownSurface, TargetId, VisibilityOwnership, VisualMount, World,
+    derive_scale,
 };
 
 impl EmoPresenter {
@@ -357,6 +359,22 @@ impl EmoPresenter {
                     ?target_id,
                     error = %e,
                     "apply(ShowSurface): 窓が無く元の大きさを書けない"
+                ),
+            }
+        }
+        let shown = ShownSurface(surface_id);
+        if target.ownership == VisibilityOwnership::CommandDriven
+            && world.get::<ShownSurface>(window) != Some(&shown)
+        {
+            match world.get_entity_mut(window) {
+                Ok(mut entity) => {
+                    entity.insert(shown);
+                    TickWaker::new().wake();
+                }
+                Err(e) => tracing::error!(
+                    ?target_id,
+                    error = %e,
+                    "apply(ShowSurface): 窓が無く表示した面の番号を書けない"
                 ),
             }
         }

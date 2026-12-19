@@ -23,6 +23,8 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+# 表示の成立で次の刻みを起こしたかをテストが読む。
+wintf = { path = "../wintf", features = ["test-support"] }
 # 画面へ描くテストが係の時刻（`FrameTime`）を本番と同じく描く回ごとに進める。
 dola = { workspace = true }
 # ログ捕捉テストの硬化機構の唯一の定義元（spec: areka-P0-test-cage-determinism）。
