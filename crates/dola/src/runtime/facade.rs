@@ -2,6 +2,9 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use rand::SeedableRng;
+use rand::rngs::SmallRng;
+
 use crate::DolaError;
 use crate::compile::{CompiledStoryboard, CompiledTrigger, compile_all, compile_validated};
 use crate::document::DolaDocument;
@@ -42,11 +45,22 @@ pub struct DolaRuntime {
     /// group_id → CompiledTrigger リスト（start() 時に格納、conclude/cancel/競合の終わりで削除）
     trigger_store: HashMap<u64, Vec<CompiledTrigger>>,
     last_update_result: UpdateResult,
+    rng: SmallRng,
+    last_tick: Option<TimePoint>,
 }
 
 impl DolaRuntime {
     /// 新しい DolaRuntime を生成する。
     pub fn new() -> Self {
+        Self::with_rng(rand::make_rng())
+    }
+
+    /// 種を与えて生成する（同じ種・同じ頼み・同じ刻みの時刻なら同じ間の長さになる）。
+    pub fn with_seed(seed: u64) -> Self {
+        Self::with_rng(SmallRng::seed_from_u64(seed))
+    }
+
+    fn with_rng(rng: SmallRng) -> Self {
         Self {
             document: None,
             instance_manager: InstanceManager::new(),
@@ -58,6 +72,8 @@ impl DolaRuntime {
                 changes: Vec::new(),
                 triggered: Vec::new(),
             },
+            rng,
+            last_tick: None,
         }
     }
 
@@ -316,6 +332,7 @@ impl DolaRuntime {
 
     /// Phase 1: 内部状態を now まで進行し、結果を内部フィールドに格納。
     pub fn tick(&mut self, now: TimePoint) {
+        self.last_tick = Some(now);
         self.last_update_result = self.update_internal(now);
     }
 
@@ -348,21 +365,20 @@ impl DolaRuntime {
         // 時刻の順に回すのは、子を起こす順がぶつかる子の勝ち負けを決めるから。
         // 1 コマずつ回したときと同じ順になる
         let mut trigger_results = Vec::new();
-        let mut rng = rand::rng();
         while let Some(t) = self.next_event_time().filter(|&t| t <= now) {
             // Step 0: トリガーなしの無限のループを t の 100ns 手前までに終わる周回まで進める（60fps の前のコマと同じ周回にする）。
             // ほかの Playing の周回の終わりは出来事なので t 以上で、ここでは動かない。t ちょうどの周回は Step 2 で
             if let Some(before) = t.checked_add_delta(TimeDelta::from_ticks(-1)) {
-                self.process_loop_ends(before, &mut rng);
+                self.process_loop_ends(before);
             }
             for gid in self.instance_manager.check_finish_deadlines(t) {
                 self.conclude_internal(gid);
             }
             // Conclude 前に発火させる
             trigger_results.extend(self.process_triggers(t));
-            self.process_loop_ends(t, &mut rng);
+            self.process_loop_ends(t);
         }
-        self.process_loop_ends(now, &mut rng);
+        self.process_loop_ends(now);
 
         // 項目を持つ変数を 1 度ずつ評価し、その結果を持つ値と購読の差分の両方に使う
         let names: Vec<String> = self
@@ -423,7 +439,8 @@ impl DolaRuntime {
     }
 
     /// `time` までに周回の終わった Playing のインスタンスを進め、終わったものを Conclude する
-    fn process_loop_ends(&mut self, time: TimePoint, rng: &mut impl rand::Rng) {
+    fn process_loop_ends(&mut self, time: TimePoint) {
+        let rng = &mut self.rng;
         let loop_results: Vec<(u64, LoopAction)> = self
             .instance_manager
             .instances_mut()
@@ -597,6 +614,9 @@ fn lap_length(name: &str, compiled: &CompiledStoryboard) -> Result<TimeSpan, Run
 
 #[path = "facade_direct.rs"]
 mod direct;
+
+#[path = "facade_keyframe.rs"]
+mod keyframe;
 
 #[cfg(test)]
 #[path = "facade_tests.rs"]
