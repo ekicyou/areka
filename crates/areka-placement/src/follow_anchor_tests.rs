@@ -248,3 +248,15 @@ fn project_anchor_is_idempotent_at_anchor_aligned_positions() {
         );
     }
 }
+
+/// お座りは渡された位置のまま返す（座る位置は振り分けの口が先に分けて決める）。
+#[test]
+fn project_anchor_osuwari_is_identity() {
+    let snapshot = odd_edge_snapshot();
+    let raw = PointPx { x: 700, y: -300 };
+    assert_eq!(
+        project_anchor(Anchor::Osuwari, raw, CHAR_SIZE, Some(&snapshot)),
+        raw
+    );
+    assert_eq!(project_anchor(Anchor::Osuwari, raw, CHAR_SIZE, None), raw);
+}

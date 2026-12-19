@@ -45,6 +45,7 @@ mod budget;
 mod hit;
 mod hit_picture;
 mod hub;
+mod picture_changed;
 mod read;
 mod refresh;
 mod replace;
@@ -94,6 +95,7 @@ pub enum NeverShown {
 
 pub use self::hit::ClientHit;
 pub use self::hub::EmoPresenter;
+pub use self::picture_changed::ShownPictureChanged;
 pub use self::read::TextSlotView;
 pub use self::replace::DetachedState;
 pub use self::scale_change::{AppliedScale, ScaleChange};
@@ -151,6 +153,9 @@ mod never_shown_tests;
 #[cfg(test)]
 #[path = "presenter_perf_log_tests.rs"]
 mod perf_log_tests;
+#[cfg(test)]
+#[path = "presenter_picture_changed_tests.rs"]
+mod picture_changed_tests;
 #[cfg(test)]
 #[path = "presenter_read_accessor_tests.rs"]
 mod read_accessor_tests;

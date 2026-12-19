@@ -50,6 +50,7 @@ pub(crate) fn bind_pending_switch_lines(world: &mut World, seat: GhostSeatId) {
     wire_switch_rx(world, seat, lines.switch);
     wire_reload_rx(world, seat, lines.reload);
     put_in_seat_map(world, seat, CallRx(lines.call));
+    crate::other_ghost_line::bind(world, seat);
 }
 
 /// 据え直す席の前の受信端に汲んでいない要求が残っていれば、捨てる数を記録する。

@@ -333,3 +333,15 @@ fn boot_default_decision_follows_the_resolver_rules() {
         );
     }
 }
+
+/// お座りのスコープは起動の詰めで動かさない（座る位置は起動の座り方が決める）。
+#[test]
+fn boot_default_decision_keeps_osuwari() {
+    for positioned in [false, true] {
+        assert_eq!(
+            boot_default_decision(Anchor::Osuwari, positioned),
+            PairDecision::Keep(KeepReason::Osuwari)
+        );
+    }
+    assert_eq!(KeepReason::Osuwari.as_str(), "osuwari");
+}

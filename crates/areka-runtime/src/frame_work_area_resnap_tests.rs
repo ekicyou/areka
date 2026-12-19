@@ -5,7 +5,7 @@
 //! 切替）は `Changed<DPI>` が 1 件も立たず、拡大率の相は何もしない。再スナップが無いと赤になる対テストと、
 //! 随伴の同一フレームの追従・定常フレームの書込 0 は `frame_transition_branch_tests.rs` が
 //! 拡大率 96・120・192 で持つ。ここが持つのは、同一表の零件・隣接モニタだけの変化・
-//! 下端吸着でない窓の除外・拡大率の相との合流と置き場である。
+//! 吸着の向きごとの沿い直しと `free` の除外・拡大率の相との合流と置き場である。
 //!
 //! # 零件の主張には陽性の対を置く
 //!
@@ -21,7 +21,7 @@ use areka_placement::resolver::{Anchor, RectPx};
 use super::test_support::{
     FakeReports, FrameHarness, pos_of, s2_monitors_with_neighbor_work_area,
     s2_monitors_with_work_area, s2_neighbor_work_area, s2_taskbar_hidden_work_area,
-    s2_work_area_for_dpi,
+    s2_work_area_for_dpi, size_of,
 };
 use super::transition_test_support::{settle_at, writes_for};
 
@@ -153,7 +153,7 @@ fn a_change_that_moves_only_the_neighbor_monitor_writes_no_windows() {
     );
 }
 
-/// 下端吸着でないキャラ窓は再スナップの対象外（Bottom アンカーだけが対象である）。
+/// 位置固定（Free）のキャラ窓は作業領域が変わっても動かない。
 /// 同じフレームの下端吸着窓が書かれることを対に置き、駆動の生存を同じ本体で示す。
 #[test]
 fn a_free_anchored_char_window_is_left_alone_while_a_bottom_anchored_one_moves() {
@@ -252,60 +252,102 @@ fn the_resnap_is_called_after_the_scale_phase_in_the_frame_system() {
     );
 }
 
-/// 上端吸着のキャラ窓は再スナップの対象外である（**下端吸着**だけが対象である）。
+/// タスクバーの幅（＝隠したときに作業領域下端が伸びる量）。合成レイアウトから導く。
+fn taskbar_thickness() -> i32 {
+    s2_taskbar_hidden_work_area(STEADY_DPI).bottom - s2_work_area_for_dpi(STEADY_DPI).bottom
+}
+
+/// スコープ 1 のキャラ窓へ `anchor` を付け、作業領域を `moved` へ差し替えたフレームを 1 つ回す。
 ///
-/// 作業領域の**上端も下端も**動く構成（タスクバーを上辺へ移す）で問う——上端だけが動く形に
-/// すると、下端吸着窓の射影値が変わらず対の陽性側が空振りする。上端吸着窓は射影値が実際に
-/// 変わる（`wa.top` が動く）ので、下端吸着だけを選ぶ絞りが**効いていなければ**書込が出る。
-#[test]
-fn a_top_anchored_char_window_is_left_alone_while_a_bottom_anchored_one_moves() {
+/// 戻り値はスコープ 1 のキャラ窓の差し替え後の左上と、同じフレームのスコープ 0（下端吸着）の書込の数。
+fn resnap_with_anchor(anchor: Anchor, moved: RectPx) -> (FrameHarness, i32, i32, usize) {
     let mut harness = FrameHarness::new();
     let mut source = FakeReports::default();
     settle_at(&mut harness, &mut source, STEADY_DPI);
 
     let char1 = harness.char_window(1);
-    harness
-        .world
-        .entity_mut(char1)
-        .insert(Anchored(Anchor::Top));
-    let top_pos = pos_of(&harness.world, char1).expect("char 位置がある");
+    harness.world.entity_mut(char1).insert(Anchored(anchor));
 
-    // タスクバーを上辺へ移す（上端が下がり、下端はモニタ下端まで伸びる）。値は合成レイアウト
-    // から導く（絶対 px を判定に直書きしない）。
-    let visible = s2_work_area_for_dpi(STEADY_DPI);
-    let hidden = s2_taskbar_hidden_work_area(STEADY_DPI);
-    let taskbar_h = hidden.bottom - visible.bottom;
-    let on_top = RectPx {
-        top: visible.top + taskbar_h,
-        bottom: hidden.bottom,
-        ..visible
-    };
-    assert_ne!(
-        on_top.top, visible.top,
-        "探針が退化している: 作業領域の上端が動いていない（上端吸着の絞りを観測できない）"
-    );
-    harness.set_monitor_table(s2_monitors_with_work_area(STEADY_DPI, on_top));
+    harness.set_monitor_table(s2_monitors_with_work_area(STEADY_DPI, moved));
     harness.advance_frame();
     harness.run_placement_phases(&mut source);
 
     let writes = harness.drain_writes();
-    assert!(
-        writes_for(&writes, 1, WindowKind::Char).is_empty(),
-        "上端吸着のキャラ窓を再スナップが動かしている（下端吸着だけが対象である）: {writes:?}"
+    let bottom_writes = writes_for(&writes, 0, WindowKind::Char).len();
+    let pos = pos_of(&harness.world, char1).expect("char 位置がある");
+    (harness, pos.x, pos.y, bottom_writes)
+}
+
+/// 上端吸着のキャラ窓は新しい作業領域の上端へ沿い直す（下端吸着の窓は新しい下端へ）。
+///
+/// タスクバーを上辺へ移す構成で問う——上端も下端も動くので、両方の窓が同じフレームで書かれる。
+#[test]
+fn a_top_anchored_char_window_follows_the_new_top_edge_with_the_bottom_one() {
+    let visible = s2_work_area_for_dpi(STEADY_DPI);
+    let on_top = RectPx {
+        top: visible.top + taskbar_thickness(),
+        bottom: s2_taskbar_hidden_work_area(STEADY_DPI).bottom,
+        ..visible
+    };
+    assert_ne!(
+        on_top.top, visible.top,
+        "探針が退化している: 上端が動いていない"
     );
+
+    let (harness, _, y, bottom_writes) = resnap_with_anchor(Anchor::Top, on_top);
+    assert_eq!(y, on_top.top, "上端吸着の窓が新しい上端に沿っていない");
     assert_eq!(
-        pos_of(&harness.world, char1).expect("char 位置がある"),
-        top_pos,
-        "上端吸着のキャラ窓の位置が変わっている"
-    );
-    assert_eq!(
-        writes_for(&writes, 0, WindowKind::Char).len(),
-        1,
-        "同じフレームの下端吸着窓が書かれていない（駆動が死んでいる）: {writes:?}"
+        bottom_writes, 1,
+        "同じフレームの下端吸着窓が書かれていない（駆動が死んでいる）"
     );
     assert_eq!(
         ground_y(&harness, 0),
         on_top.bottom,
         "下端吸着窓の接地点が新しい作業領域下端に載っていない"
     );
+}
+
+/// 左端吸着のキャラ窓は新しい作業領域の左端へ沿い直す（タスクバーを左辺へ移す）。
+#[test]
+fn a_left_anchored_char_window_follows_the_new_left_edge() {
+    let visible = s2_work_area_for_dpi(STEADY_DPI);
+    let on_left = RectPx {
+        left: visible.left + taskbar_thickness(),
+        bottom: s2_taskbar_hidden_work_area(STEADY_DPI).bottom,
+        ..visible
+    };
+    assert_ne!(
+        on_left.left, visible.left,
+        "探針が退化している: 左端が動いていない"
+    );
+
+    let (_, x, _, bottom_writes) = resnap_with_anchor(Anchor::Left, on_left);
+    assert_eq!(x, on_left.left, "左端吸着の窓が新しい左端に沿っていない");
+    assert_eq!(bottom_writes, 1, "同じフレームの下端吸着窓が書かれていない");
+}
+
+/// 右端吸着のキャラ窓は新しい作業領域の右端へ沿い直す（タスクバーを右辺へ移す）。
+#[test]
+fn a_right_anchored_char_window_follows_the_new_right_edge() {
+    let visible = s2_work_area_for_dpi(STEADY_DPI);
+    let on_right = RectPx {
+        right: visible.right - taskbar_thickness(),
+        bottom: s2_taskbar_hidden_work_area(STEADY_DPI).bottom,
+        ..visible
+    };
+    assert_ne!(
+        on_right.right, visible.right,
+        "探針が退化している: 右端が動いていない"
+    );
+
+    let (harness, x, _, bottom_writes) = resnap_with_anchor(Anchor::Right, on_right);
+    let width = size_of(&harness.world, harness.char_window(1))
+        .expect("char 寸がある")
+        .width;
+    assert_eq!(
+        x + width,
+        on_right.right,
+        "右端吸着の窓が新しい右端に沿っていない"
+    );
+    assert_eq!(bottom_writes, 1, "同じフレームの下端吸着窓が書かれていない");
 }

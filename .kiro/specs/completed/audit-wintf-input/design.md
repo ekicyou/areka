@@ -413,7 +413,7 @@ fn answer(hit: bool, held: bool) -> LRESULT {
 #### 指摘 10・22: ポインタの速さと時刻・中の溜めの型
 
 - `POINTER_BUFFERS: RefCell<HashMap<Entity, PhysicalPoint>>`（最新の位置だけ）。`push_pointer_sample(entity: Entity, point: PhysicalPoint)` は `insert` するだけ（`wake_pointer` と `trace!` は残す）。窓の手続きの 2 か所（`mouse_move.rs:383,436`）を `push_pointer_sample(target_entity, PhysicalPoint::new(x, y))` に。
-- `PositionSample`・`PointerBuffer`（`calculate_velocity` ごと）・`CursorVelocity`・`PointerState.velocity`・`timestamp` を消す。`PointerState` の手書きの `Default` を `#[derive(Default)]` に。`ecs/mod.rs:33` の `CursorVelocity` を外す。文字列での参照（要件 5.3）として、夢の段の `.kiro/specs/window-snap/brief.md:33` が「`CursorVelocity` はポインタの速さ」と名指しするので、その 1 文を「速さの型は 2026-11 の見直しで消した・要るときはドラッグの知らせの位置から求める」に直す（その spec は未着手で走っていない＝申し合わせは要らない）。移すときの飽和の説明（`buffers.rs:156-161`）とテストも消える（i32 のまま運ぶ）。
+- `PositionSample`・`PointerBuffer`（`calculate_velocity` ごと）・`CursorVelocity`・`PointerState.velocity`・`timestamp` を消す。`PointerState` の手書きの `Default` を `#[derive(Default)]` に。`ecs/mod.rs:33` の `CursorVelocity` を外す。文字列での参照（要件 5.3）として、夢の段の `.kiro/specs/completed/window-snap/brief.md:33` が「`CursorVelocity` はポインタの速さ」と名指しするので、その 1 文を「速さの型は 2026-11 の見直しで消した・要るときはドラッグの知らせの位置から求める」に直す（その spec は未着手で走っていない＝申し合わせは要らない）。移すときの飽和の説明（`buffers.rs:156-161`）とテストも消える（i32 のまま運ぶ）。
 - `ButtonBuffer`・`WheelBuffer` を `pub(crate)` に（範囲の外の使い手 0）。`pub use types::*` はそのまま（`pub(crate)` の名は外へ出なくなる）。
 
 #### 指摘 11: `local_point` を本当のローカル座標にする

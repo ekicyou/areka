@@ -95,7 +95,7 @@
 - 直さないと: 上・左・右に吸着するシェルを並べ直すと違う辺に置かれ、記憶とも食い違う。
 - 〔裁定〕3 種類目（窓の出る位置・ukadoc の正典）。
   - ukadoc https://ukatech.shillest.net/ukadoc-spec/descript_ghost.html#seriko.alignmenttodesktop の原文は「全体のサーフェスのデフォルト※表示位置情報。」で、既定値は `bottom`。
-  - さらに、持ち主の spec が実在する。`.kiro/specs/window-snap/brief.md` の「追記（2026-10-23）件 1」が、起動の位置と作業領域の変化の分を受け持つ。並べ直しの経路と warn の数は、その件に書かれていない新しい事実。
+  - さらに、持ち主の spec が実在する。`.kiro/specs/completed/window-snap/brief.md` の「追記（2026-10-23）件 1」が、起動の位置と作業領域の変化の分を受け持つ。並べ直しの経路と warn の数は、その件に書かれていない新しい事実。
 - 〔約束〕公開の名前と形は変わらない。出す値が変わるので、`crates/areka` の reseed・reset・spawn 系のテストの期待が動く。
 - 規模: M
 

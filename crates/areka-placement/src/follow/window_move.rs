@@ -8,13 +8,14 @@ use wintf::SetWindowPosFlags;
 use wintf::ecs::layout::{Arrangement, Offset};
 use wintf::ecs::{DPI, Point, SetWindowPosCommand, SizeI, WindowHandle, WindowPos};
 
+use super::osuwari_seat::{follow_after_resize, plan_resize_position};
 use super::window_move_balloon_limit::apply_balloon_limit_gate;
 use super::window_move_default_pos::track_default_char_pos;
 use super::{
     Anchor, Anchored, BalloonFollowTrigger, BalloonWindowMarker, CharWindowMarker,
-    DESPAWNED_SKIP_TAG, DpiSyncHold, MonitorSnapshot, PlacementRoute, PointPx, RectPx, SizePx,
-    WindowKind, WindowMoveRecord, apply_visibility_guard, diag, follow_balloon, project_anchor,
-    rect_at, rederive_keyword_balloon_offset, transition_diag,
+    DESPAWNED_SKIP_TAG, DpiSyncHold, PlacementRoute, PointPx, RectPx, SizePx, WindowKind,
+    WindowMoveRecord, diag, follow_balloon, rect_at, rederive_keyword_balloon_offset,
+    transition_diag,
 };
 
 /// UI スレッド上で呼ばれる窓移動関数（物理 px・スクリーン座標直渡し）。
@@ -86,8 +87,8 @@ pub fn move_window_with_route(
 /// 単一ライター反映口: 新しい表示サーフェス寸法に対しアンカー射影 T を再適用し、
 /// 確定した position＋size を単一ライター経路で**一度だけ**書く。
 ///
-/// `char_window` の現在アンカー（[`Anchored`]＝単一真実源）を読み、[`project_anchor`]
-/// で新 position を導出する——ドラッグ（[`policy_mapped_position`]）と**同一の T** を
+/// `char_window` の現在アンカー（[`Anchored`]＝単一真実源）を読み、[`project_anchor`](super::project_anchor)
+/// （お座りはお座りの計算）で新 position を導出する——ドラッグ（[`policy_mapped_position`]）と**同一の T** を
 /// 呼び、座標系変換を二重化しない。`bottom` は `wa.bottom − h'` の再計算、
 /// `snapshot` 不在は `project_anchor` が identity 縮退する。
 ///
@@ -130,7 +131,7 @@ pub fn move_window_with_route(
 /// 窓移動レコードへ透過させる（ラッパ関数を乱立させない）。
 ///
 /// route は観測語彙であると同時に挙動の入力でもある——可視性の遷移
-/// ガード（手順 3c・[`apply_visibility_guard`]）は非ドラッグのシステム由来の 8 経路
+/// ガード（手順 3c・[`apply_visibility_guard`](super::apply_visibility_guard)）は非ドラッグのシステム由来の 8 経路
 /// （内訳は `PlacementRoute::is_system_reanchor` が正本）でのみ発火する
 /// （同じ幾何でも由来が明示操作なら引き戻さない）。
 ///
@@ -267,8 +268,7 @@ pub fn resize_window_to(
     //     これをしないと左上 x が据え置かれ、幅が変わるたびキャラの見た目の中心が横へ動き
     //     （実機: むらさきが surface0 434 → surface1000 382 で中心が 26px ずれる）、
     //     随伴バルーンも一緒に引きずられる。旧寸不明（窓生成直後等）は付け替えない。
-    //     対象は**下端吸着（Bottom）のみ**——Free は「位置を一切動かさない」契約、
-    //     Top/Left/Right は各アンカー辺（上端・左端・右端）が原点であって中央ではない。
+    //     対象は**下端吸着（Bottom）のみ**——Free は位置を動かさない・Top/Left/Right の原点は各辺・Osuwari は座る計算が決める。
     let raw = match (anchor, current_size) {
         (Anchor::Bottom, Some(old)) if old.width > 0 && new_size.w > 0 => {
             let center_x = raw.x.saturating_add(old.width / 2);
@@ -277,31 +277,13 @@ pub fn resize_window_to(
                 y: raw.y,
             }
         }
-        _ => raw,
+        (Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right, _) => raw,
+        (Anchor::Free | Anchor::Osuwari, _) => raw,
     };
 
-    // 新位置 = アンカー射影 T。下端は T が再導出し、中央 x は上の付け替えで維持される
-    // ＝原点（下端中央）が不動。
-    let snapshot = world.get_resource::<MonitorSnapshot>();
-    let new_pos = project_anchor(anchor, raw, new_size, snapshot);
-
-    // 3c. 可視性の遷移ガード: 射影 T の**下流・外側**で、非ドラッグの配置系 route のときだけ
-    //     「可視 → 全 work area 非交差」の遷移を X の clamp で阻止する（Y は射影の所有ゆえ不変）。
-    //     `project_anchor` は幾何しか知らず、発火条件である route（＝書込の由来）を持たない
-    //     ためここでしか判定できない。べき等 skip より**前**に置くのは、clamp 結果が
-    //     現在値と一致した走行で冗長な書込を出さないため。
-    let new_pos = apply_visibility_guard(
-        char_window,
-        route,
-        snapshot,
-        old_rect,
-        raw,
-        new_pos,
-        new_size,
-    );
-    // 3d. 既定の位置にいる free のキャラ窓が大きくなってはみ出したら収める。
-    let new_pos =
-        super::clamp_grown_free_default(world, char_window, anchor, route, new_pos, new_size);
+    // 3c. 新位置＝振り分け口（座り直し）。可視性の遷移ガードと大きく育った free の寄せは守りが要る向きだけ当たる。
+    //     べき等 skip より**前**に置くのは、守りの結果が現在値と一致した走行で冗長な書込を出さないため。
+    let new_pos = plan_resize_position(world, char_window, anchor, route, old_rect, raw, new_size);
 
     // 4. べき等 skip: 導出 (position, size) が現 WindowPos と同一なら書かない
     //    （冗長な再配置を避ける・こちらは正常系ゆえ debug!）。
@@ -365,18 +347,12 @@ pub fn resize_window_to(
     //    ことがある（`offset` は補正を焼き付けず生値のまま）。
     //    引き金はキャラ窓を動かした route そのもの——バルーン矩形への遷移ガードは
     //    これで発火可否が決まる（[`BalloonFollowTrigger`] の doc 参照）。
-    follow_balloon(
-        world,
-        char_window,
-        Point {
-            x: new_pos.x,
-            y: new_pos.y,
-        },
-        BalloonFollowTrigger::Placement(route),
-    );
+    follow_after_resize(world, char_window, raw, new_pos, route);
 
     true
 }
+
+type ChangedAnchors = SystemState<Query<'static, 'static, Entity, Changed<Anchored>>>;
 
 /// アンカー変化トリガ（consumer 契約のみ・producer=seriko は非所有）。
 ///
@@ -409,10 +385,7 @@ pub fn resize_window_to(
 /// # Concurrency
 ///
 /// UI スレッド・World 排他（`&mut World`）。他 actor は触れない。
-pub fn anchor_changed_system(
-    world: &mut World,
-    mut state: Local<Option<SystemState<Query<'static, 'static, Entity, Changed<Anchored>>>>>,
-) {
+pub fn anchor_changed_system(world: &mut World, mut state: Local<Option<ChangedAnchors>>) {
     let state = state.get_or_insert_with(|| SystemState::new(world));
     // 変更窓を collect して borrow を即解放してから &mut World ループへ。
     let changed: Vec<Entity> = state
@@ -824,7 +797,7 @@ pub(super) fn window_rect_of(world: &World, window: Entity) -> Option<RectPx> {
 /// 作らない。
 ///
 /// [`resize_window_to`] との違いは**位置の決め方**だけである。あちらは
-/// [`Anchored`] を読んで [`project_anchor`] で位置を再導出する（キャラ窓＝接地点が
+/// [`Anchored`] を読んで [`project_anchor`](super::project_anchor) で位置を再導出する（キャラ窓＝接地点が
 /// アンカー辺に釘付けされる）が、こちらは `WindowPos.position` の**現在値をそのまま
 /// 据え置き**、寸法だけを差し替える。balloon 窓の位置は [`follow_balloon`] が
 /// キャラ窓＋`BalloonFollow.offset` から決める従属量であり、寸法変更の場面で

@@ -12,7 +12,7 @@ use crate::balloon_lock::{BalloonLockLedger, sync_balloon_drag_writer};
 use crate::default_pos::DesktopAreas;
 use crate::descript_window_keys::read_balloon_dontmove;
 use crate::display_scaling::seat_display_scaling;
-use crate::follow::{Anchored, MonitorSnapshot, sync_drag_writer};
+use crate::follow::{Anchored, MonitorSnapshot, begin_descript_osuwari, sync_drag_writer};
 use crate::measure::{scale_scope_input, standard_sizes};
 use crate::persist::{
     char_pos_entries, char_pos_to_origin_x, persist_entries, restore_and_judge,
@@ -217,6 +217,7 @@ fn add_scope_windows_inner(
     {
         ledger.lock_descript(scope as u32);
     }
+    begin_descript_osuwari(world, seat);
     sync_drag_writer(world);
     sync_balloon_drag_writer(world);
 

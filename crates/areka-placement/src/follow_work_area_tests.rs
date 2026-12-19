@@ -235,10 +235,14 @@ fn monitor_dpi_table_transcribes_bounds_and_dpi_in_enumeration_order() {
             MonitorDpiEntry {
                 bounds: rect(0, 0, 2560, 1440),
                 dpi: 192,
+                handle: 1,
+                is_primary: true,
             },
             MonitorDpiEntry {
                 bounds: rect(-1920, -40, 0, 1040),
                 dpi: 96,
+                handle: 2,
+                is_primary: false,
             },
         ],
         "拡大率表が矩形（bounds）と拡大率を列挙順で忠実転写していない"
@@ -385,4 +389,49 @@ fn the_table_lookup_is_none_outside_every_bounds() {
         None,
         "空の表は架空の拡大率を発明しない"
     );
+}
+
+/// 枠の列は、同じ順の作業領域の写しと拡大率の表を 1 台ずつ組にして作られる。
+#[test]
+fn monitor_frames_pair_the_two_tables_in_order() {
+    let sources = MonitorSources::from_monitors(&two_monitors());
+    let frames = super::monitor_frames(&sources.snapshot, &sources.dpi_table);
+    assert_eq!(
+        frames,
+        vec![
+            super::MonitorFrame {
+                id: super::MonitorId(1),
+                bounds: rect(0, 0, 2560, 1440),
+                work_area: rect(0, 0, 2560, 1344),
+                dpi: 192,
+                is_primary: true,
+            },
+            super::MonitorFrame {
+                id: super::MonitorId(2),
+                bounds: rect(-1920, -40, 0, 1040),
+                work_area: rect(-1840, -40, 0, 1000),
+                dpi: 96,
+                is_primary: false,
+            },
+        ]
+    );
+}
+
+/// 対: HMONITOR だけが変わった構成は別物。
+#[test]
+fn same_monitors_sees_a_handle_only_difference() {
+    let a = MonitorSources::from_monitors(&two_monitors());
+    let mut swapped = two_monitors();
+    swapped[1].handle = 9;
+    assert!(!same_monitors(&a, &MonitorSources::from_monitors(&swapped)));
+}
+
+/// 対: 主モニタの印だけが変わった構成は別物。
+#[test]
+fn same_monitors_sees_a_primary_only_difference() {
+    let a = MonitorSources::from_monitors(&two_monitors());
+    let mut moved = two_monitors();
+    moved[0].is_primary = false;
+    moved[1].is_primary = true;
+    assert!(!same_monitors(&a, &MonitorSources::from_monitors(&moved)));
 }

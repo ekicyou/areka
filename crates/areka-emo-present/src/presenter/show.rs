@@ -10,6 +10,7 @@ use crate::compose_mode::root_compose_mode;
 use crate::draw_nodes::DrawNodes;
 use crate::gpu_atlas::{GpuAtlas, LeafTone};
 
+use super::picture_changed::notify_picture_changed;
 use super::scale_change::{AppliedScale, ScaleChange};
 use super::timing::{EmitContext, FrameTiming, Stage, compose_key_hash};
 use super::transition_record::{SurfaceRecord, SurfaceStage, stamp_of, surface_line};
@@ -155,6 +156,7 @@ impl EmoPresenter {
                     // この縮退は Hide と同じ表示結果ゆえ現サーフェス無し。
                     target.current_surface_id = None;
                     target.failure_note = None;
+                    notify_picture_changed(world, window);
                     return Ok(());
                 }
                 Err(e) => {
@@ -399,6 +401,7 @@ impl EmoPresenter {
         // 成立をはさんだので、次の装置の失敗は新しい続き＝ERROR。
         target.failure_note = None;
         target.last_show = Some((surface_id, binds, pattern));
+        notify_picture_changed(world, window);
 
         // 表示成立点の観測ログ。最初の表示と状態の替わりは INFO、コマ送りだけは DEBUG。実機サインオフは
         // `RUST_LOG` を grep して面・着せ替え・拡大率・窓の大きさの替わりと隠した後の出し直しをここで読み、

@@ -26,11 +26,14 @@ use std::time::Duration;
 use areka_actor::{ActorHandle, spawn_actor};
 use areka_shiori_client::{
     CharsetNegotiator, ExitKind, HelperLifecycle, HelperStatus, HostInbox, ParentMessageWindow,
-    RequestError, RequestHeaders, Shiori3Client, ShioriVersion, ShutdownError, ValueReply,
+    RequestError, RequestHeaders, Shiori3Client, ShioriError, ShioriVersion, ShutdownError,
+    ValueReply,
 };
 
 use super::probe::{ShioriBusy, ShioriProbe, ShioriUnblock};
-use crate::msg::{KanadeMsg, ShioriCall, ShioriDownKind, ShioriFailure, ShioriMsg, ShioriOutcome};
+use crate::msg::{
+    EventId, KanadeMsg, ShioriCall, ShioriDownKind, ShioriFailure, ShioriMsg, ShioriOutcome,
+};
 use crate::request_origin::{OriginWire, RequestOrigin, read_response_level};
 use crate::schedule::resources::is_allowed_resource_id;
 
@@ -112,6 +115,18 @@ pub trait ShioriBackend {
         _headers: &RequestHeaders<'_>,
     ) -> Result<(), RequestError> {
         self.notify(id, references, status)
+    }
+    /// 応答の状態を読むヘッダつきの NOTIFY（400・500・`ErrorLevel` つきを `Err` にする）。
+    ///
+    /// 既定は [`Self::notify_with_headers`] を呼ぶ（応答を読まない受け手は今と同じに動く）。
+    fn notify_reading_status_with_headers(
+        &mut self,
+        id: &str,
+        references: &[String],
+        status: Option<&str>,
+        headers: &RequestHeaders<'_>,
+    ) -> Result<(), RequestError> {
+        self.notify_with_headers(id, references, status, headers)
     }
     /// 正規 clean shutdown（unload → helper 正常終了観測）。
     fn unload(&mut self) -> Result<ExitKind, ShutdownError>;
@@ -203,6 +218,17 @@ impl ShioriBackend for ShioriConnection {
             .notify_with_headers(id, references, status, headers)
     }
 
+    fn notify_reading_status_with_headers(
+        &mut self,
+        id: &str,
+        references: &[String],
+        status: Option<&str>,
+        headers: &RequestHeaders<'_>,
+    ) -> Result<(), RequestError> {
+        self.client(id, false)
+            .notify_reading_status_with_headers(id, references, status, headers)
+    }
+
     fn unload(&mut self) -> Result<ExitKind, ShutdownError> {
         self.helper.request_clean_shutdown(&self.window)
     }
@@ -244,13 +270,24 @@ impl ShioriBackend for ShioriConnection {
 /// - [`RequestError::Handshake`] → [`ShioriFailure::Handshake`]（接続確立失敗）
 /// - [`RequestError::Timeout`] → [`ShioriFailure::Timeout`]（wire timeout）
 /// - [`RequestError::Ipc`] → [`ShioriFailure::Ipc`]（helper 死活の一態様）
-/// - [`RequestError::Shiori`] → [`ShioriFailure::Shiori`]（SHIORI エラー応答）
+/// - [`RequestError::Shiori`] の [`ShioriError::Status`] → [`ShioriFailure::Status`]（状態の番号つき）
+/// - それ以外の [`RequestError::Shiori`] → [`ShioriFailure::Shiori`]（SHIORI エラー応答）
 fn map_error(err: RequestError) -> ShioriFailure {
     match err {
         RequestError::Handshake(h) => ShioriFailure::Handshake(h.to_string()),
         RequestError::Timeout => ShioriFailure::Timeout(RequestError::Timeout.to_string()),
         RequestError::Ipc(e) => ShioriFailure::Ipc(RequestError::Ipc(e).to_string()),
-        RequestError::Shiori(e) => ShioriFailure::Shiori(RequestError::Shiori(e).to_string()),
+        RequestError::Shiori(e) => {
+            let status = match &e {
+                ShioriError::Status { status, .. } => Some(*status),
+                _ => None,
+            };
+            let detail = RequestError::Shiori(e).to_string();
+            match status {
+                Some(status) => ShioriFailure::Status { status, detail },
+                None => ShioriFailure::Shiori(detail),
+            }
+        }
     }
 }
 
@@ -259,7 +296,7 @@ fn headers_of<'a>(wire: &'a OriginWire, extra: &'a [(String, String)]) -> Reques
     RequestHeaders {
         security_level: wire.security_level,
         security_origin: wire.security_origin,
-        sender: wire.sender,
+        sender: &wire.sender,
         sender_type: &wire.sender_type,
         extra,
     }
@@ -308,13 +345,24 @@ fn handle_call(backend: &mut dyn ShioriBackend, call: ShioriCall) -> ShioriOutco
         } => {
             let status_wire = status.render();
             let wire = RequestOrigin::of_event(&id).wire();
-            // GET と同じく wire 形のみを渡す。応答は今どおり読まない。
-            match backend.notify_with_headers(
-                id.as_str(),
-                &references,
-                status_wire.as_deref(),
-                &headers_of(&wire, id.extra_headers()),
-            ) {
+            // GET と同じく wire 形のみを渡す。応答の状態を読むのは他のゴーストから届いたイベントだけ。
+            let headers = headers_of(&wire, id.extra_headers());
+            let sent = if matches!(id, EventId::OtherGhost(_)) {
+                backend.notify_reading_status_with_headers(
+                    id.as_str(),
+                    &references,
+                    status_wire.as_deref(),
+                    &headers,
+                )
+            } else {
+                backend.notify_with_headers(
+                    id.as_str(),
+                    &references,
+                    status_wire.as_deref(),
+                    &headers,
+                )
+            };
+            match sent {
                 Ok(()) => ShioriOutcome::Notified,
                 Err(e) => ShioriOutcome::Failed(map_error(e)),
             }

@@ -1,7 +1,7 @@
 //! `\![move]` の UI スレッドでの適用。
 //!
 //! 基準を World から解いて [`BaseFrame`] にし、純粋な計算（[`compute_move_target`]）で吸い付きの
-//! 前の位置を求め、対象の窓の [`Anchored`] で吸い付きの射影（[`project_anchor`]）に通してから
+//! 前の位置を求め、対象の窓の [`Anchored`] で振り分け口（[`place_anchored`]）に通してから
 //! [`move_window_to`] で書く。位置の記憶・`Anchored`・既定の位置・バルーンのずらしは変えない
 //! （バルーンは今のずらしで付いて動く）。ほかに、窓へ `ScriptPlaced` を付け、組の相手を連れ動かし、
 //! 絶対の位置へ書いた軸の面の `move` のずれを当て直す。
@@ -20,8 +20,8 @@ use super::geometry::{BaseFrame, FrameNote, canon_basepos, compute_move_target};
 use super::{AxisSpec, MoveBase, MoveDirective, other_ghost};
 use areka_placement::chain_finalize::ScriptPlaced;
 use areka_placement::follow::{
-    Anchored, MonitorSnapshot, follow_sticky_move, log_sticky_ignored, move_window_to,
-    project_anchor, rebase_shift_axes, work_area_for_window,
+    Anchored, MonitorSnapshot, PlaceCause, commit_osuwari_move, follow_sticky_move,
+    log_sticky_ignored, move_window_to, place_anchored, rebase_shift_axes, work_area_for_window,
 };
 use areka_placement::resolver::{PointPx, RectPx, SizePx};
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
@@ -107,7 +107,7 @@ fn log_substitutions(scope: u32, notes: &[FrameNote]) {
 /// シェルに今かかっている拡大率で、台本の X・Y（作者基準）を物理 px へ写すのにだけ使う。
 /// 書いたら、組の相手を実際に動いた量だけ連れ動かす（`ignore_sticky_window` が真なら連れ動かさず
 /// 記録だけ）。書けなければ連れ動かさない。
-/// `Anchored` は読むだけで書かない。
+/// `Anchored` は読むだけで書かない。お座りの窓の比率と前回の位置は、書けたときだけ確定する。
 pub fn apply_move_directive(
     world: &mut World,
     seat: GhostSeatId,
@@ -159,16 +159,15 @@ pub fn apply_move_directive(
     // 吸い付きの当て直し。`Anchored` が無ければ当て直さない（Free と同じ）。
     let script = computed.position;
     let anchor = world.get::<Anchored>(target).map(|a| a.0);
-    let to = match anchor {
-        Some(anchor) => project_anchor(
-            anchor,
-            script,
-            SizePx {
+    let (to, commit) = match anchor {
+        Some(anchor) => {
+            let size = SizePx {
                 w: target_rect.right - target_rect.left,
                 h: target_rect.bottom - target_rect.top,
-            },
-            world.get_resource::<MonitorSnapshot>(),
-        ),
+            };
+            let placed = place_anchored(world, target, anchor, script, size, PlaceCause::Script);
+            (placed.position, placed.commit)
+        }
         None => {
             warn!(
                 event = "move_anchor_missing",
@@ -176,13 +175,16 @@ pub fn apply_move_directive(
                 ghost = seat_ghost_name(world, seat),
                 scope, "\\![move] の窓に Anchored が無いので吸い付きを当て直さずに書く"
             );
-            script
+            (script, None)
         }
     };
 
     if !move_window_to(world, target, to.x, to.y) {
         // 窓の書込口が受けなかった（窓ハンドルがまだ無い等）。
         return skipped("write_refused");
+    }
+    if let Some(commit) = commit {
+        commit_osuwari_move(world, target, commit);
     }
     // 起動時の確定が台本の置いた窓を引き戻さないための印（x が既定のままでも付ける）。
     world.entity_mut(target).insert(ScriptPlaced);
@@ -245,3 +247,7 @@ pub fn apply_move_directive(
 #[cfg(test)]
 #[path = "move_cue_place_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "move_cue_place_osuwari_tests.rs"]
+mod osuwari_tests;

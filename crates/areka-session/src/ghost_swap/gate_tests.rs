@@ -169,6 +169,37 @@ fn every_held_start_is_recorded_and_wakes_once() {
     drop(shown);
 }
 
+/// 別のゴーストへの返事は、位置と捨てた番号つきで返事の列の記録だけを残す。
+#[test]
+fn held_answer_is_recorded_with_its_position_and_the_dropped_start() {
+    let now = Arc::new(Mutex::new(at_ms(0)));
+    let (_world, [_shown, hidden], [_, seat]) = pair(&now);
+    let mut answer = start(2, "B", StartKind::WhenIdle);
+    answer.meta.sender = areka_kanade::talk::TalkSender::Ghost("A".into());
+
+    let (_, _, events) = watched(|| hidden.admit(&answer));
+    let queued = events_named(&events, "ghost_swap_answer_queued");
+    assert_eq!(queued.len(), 1);
+    assert_eq!(
+        fields(queued[0], START_FIELDS),
+        some([&seat.to_string(), "B", "2", "1"])
+    );
+    assert_eq!(fields(queued[0], ["dropped"]), [None]);
+
+    hidden.admit(&start(3, "B", StartKind::WhenIdle));
+    answer.talk_id = TalkId(4);
+    let (_, _, events) = watched(|| hidden.admit(&answer));
+    assert_eq!(
+        fields(
+            events_named(&events, "ghost_swap_answer_queued")[0],
+            ["dropped"]
+        ),
+        some(["3"])
+    );
+    assert!(events_named(&events, "ghost_swap_superseded").is_empty());
+    assert!(events_named(&events, "ghost_swap_queued").is_empty());
+}
+
 /// 表示中のゴーストの再生中に隠れているゴーストの「置き換える」開始が持たれたら、番が変わらなくても
 /// 1 回だけ起こす。通した開始は、番が変わらなければ起こさない。
 #[test]

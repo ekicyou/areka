@@ -1,12 +1,17 @@
 //! 2 体の World で、基準の窓が最初の面を表示するまで `\![move]` を預かる檻。
 
 use areka_emo_compose::ScaleRatio;
-use areka_placement::follow::OffsetBase;
-use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
+use areka_placement::dpi_sync::DpiSyncHold;
+use areka_placement::follow::{
+    Anchored, MonitorDpiEntry, MonitorDpiTable, MonitorSnapshot, OffsetBase, OsuwariSeat,
+};
+use areka_placement::osuwari_args::OsuwariSpec;
+use areka_placement::resolver::{Anchor, PointPx, RectPx, ScopePlacement, SizePx};
 use areka_placement::seat::{GhostSeatIndex, GhostSeatNames, put_in_seat_map};
 use areka_placement::source::GhostTitles;
 use areka_placement::spawn::{GhostWindows, spawn_ghost_windows};
 use areka_placement::test_support::fake_handle;
+use bevy_ecs::change_detection::DetectChanges;
 use wintf::ecs::Point;
 
 use super::*;
@@ -262,5 +267,129 @@ fn a_move_waiting_on_another_seat_wakes_the_next_frame() {
     assert!(
         testing::woken(),
         "ほかの席の窓を待つ間に次のフレームを起こしていない"
+    );
+}
+
+fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RectPx {
+    RectPx {
+        left,
+        top,
+        right,
+        bottom,
+    }
+}
+
+fn three_halves(_: u32) -> Option<ScaleRatio> {
+    ScaleRatio::new(3, 2)
+}
+
+fn shell_scale(world: &World, gw: &GhostWindows, scope: usize) -> Option<ShownShellScale> {
+    world
+        .get::<ShownShellScale>(gw.char_window(scope).unwrap())
+        .copied()
+}
+
+#[test]
+fn the_landing_pushes_the_shown_scale_into_the_char_windows() {
+    let (mut world, a, _b, gwa) = two_seats();
+    let (_tx, wiring) = wiring();
+
+    run_move_drain_seats_with(&wiring, &three_halves, &others_none, a, &mut world);
+
+    let k = ShownShellScale(ScaleRatio::new(3, 2).unwrap());
+    assert_eq!(
+        (shell_scale(&world, &gwa, 0), shell_scale(&world, &gwa, 1)),
+        (Some(k), Some(k))
+    );
+}
+
+#[test]
+fn the_landing_does_not_rewrite_the_same_shown_scale() {
+    let (mut world, a, _b, gwa) = two_seats();
+    let (_tx, wiring) = wiring();
+    let window = gwa.char_window(0).unwrap();
+    world
+        .entity_mut(window)
+        .insert(ShownShellScale(ScaleRatio::ONE));
+    world.increment_change_tick();
+    let before = world
+        .entity(window)
+        .get_ref::<ShownShellScale>()
+        .unwrap()
+        .last_changed();
+
+    run_move_drain_seats_with(&wiring, &all_own, &others_none, a, &mut world);
+
+    let after = world
+        .entity(window)
+        .get_ref::<ShownShellScale>()
+        .unwrap()
+        .last_changed();
+    assert_eq!(after, before);
+}
+
+/// 主モニタ 1 枚の席 A の scope0 をお座り（ずれ (10, -20)・k = 1）にする。
+fn osuwari_rig() -> (World, GhostSeatId, GhostWindows) {
+    let (mut world, a, _b, gwa) = two_seats();
+    world.insert_resource(MonitorSnapshot {
+        work_areas: vec![rect(0, 0, 1920, 1040)],
+    });
+    world.insert_resource(MonitorDpiTable {
+        entries: vec![MonitorDpiEntry {
+            bounds: rect(0, 0, 1920, 1080),
+            dpi: 96,
+            handle: 1,
+            is_primary: true,
+        }],
+    });
+    world.entity_mut(gwa.char_window(0).unwrap()).insert((
+        Anchored(Anchor::Osuwari),
+        OsuwariSeat::new(OsuwariSpec {
+            x: 10,
+            y: -20,
+            ..OsuwariSpec::default()
+        }),
+        ShownShellScale(ScaleRatio::ONE),
+    ));
+    (world, a, gwa)
+}
+
+/// 足元の中央を作業領域の中央（960, 520）に重ね、ずれ (10, -20) を k = 3/2 で物理 px にした位置。
+fn seated_at_three_halves() -> Point {
+    Point::new(810 + 15, 120 - 30)
+}
+
+#[test]
+fn an_osuwari_window_resits_with_the_new_shown_scale() {
+    let (mut world, a, gwa) = osuwari_rig();
+    let (_tx, wiring) = wiring();
+
+    run_move_drain_seats_with(&wiring, &three_halves, &others_none, a, &mut world);
+
+    assert_eq!(at(&world, &gwa, 0), Some(seated_at_three_halves()));
+}
+
+#[test]
+fn a_held_osuwari_window_waits_for_the_hold_before_taking_the_new_shown_scale() {
+    let (mut world, a, gwa) = osuwari_rig();
+    let window = gwa.char_window(0).unwrap();
+    world
+        .entity_mut(window)
+        .insert(DpiSyncHold { since_frame: 0 });
+    let before = at(&world, &gwa, 0);
+    let (_tx, wiring) = wiring();
+
+    run_move_drain_seats_with(&wiring, &three_halves, &others_none, a, &mut world);
+    let held = (at(&world, &gwa, 0), shell_scale(&world, &gwa, 0));
+    world.entity_mut(window).remove::<DpiSyncHold>();
+    run_move_drain_seats_with(&wiring, &three_halves, &others_none, a, &mut world);
+
+    assert_eq!(held, (before, Some(ShownShellScale(ScaleRatio::ONE))));
+    assert_eq!(
+        (at(&world, &gwa, 0), shell_scale(&world, &gwa, 0)),
+        (
+            Some(seated_at_three_halves()),
+            Some(ShownShellScale(ScaleRatio::new(3, 2).unwrap()))
+        )
     );
 }

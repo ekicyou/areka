@@ -43,6 +43,7 @@ pub(crate) fn register(world: &mut World) {
         Arc::new(WorkGate::default()),
         discard_for_exit,
     );
+    crate::other_ghost_line::register(world);
 }
 
 /// 台本からの呼び出し要求の受信端（席の表に席ごと・ゴーストごとに新品）。

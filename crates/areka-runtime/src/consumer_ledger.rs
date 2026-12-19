@@ -182,6 +182,13 @@ pub enum CommandConsumer {
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2cwindowstate_2cstayontop_5d:1
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2cwindowstate_2c_21stayontop_5d:1
     WindowStateSink,
+    /// 他のゴーストへの送りと知らせの値の担当消費者（[`OtherGhostCueSink`](super::other_ghost_cue::OtherGhostCueSink)）。
+    /// `raiseother`・`notifyother` は名前だけで、`set` は第 1 引数が `otherghosttalk` の出現だけを担当する。
+    ///
+    /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5braiseother_2c_30b4_30fc_30b9_30c8_540d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1
+    /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bnotifyother_2c_30b4_30fc_30b9_30c8_540d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1
+    /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2cotherghosttalk_2ctrue_7cfalse_7cbefore_7cafter_5d:1
+    OtherGhostSink,
 }
 
 /// 選別子を記録本文へ書くときの見え方（「無い」側も読める形にする——片側だけの本文では
@@ -407,6 +414,9 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         ("set", Some("property"), PropertySet),
         ("raise", None, ScriptRaise),
         ("notify", None, ScriptRaise),
+        ("raiseother", None, OtherGhostSink),
+        ("notifyother", None, OtherGhostSink),
+        ("set", Some("otherghosttalk"), OtherGhostSink),
     ]
 };
 

@@ -33,7 +33,7 @@ use std::sync::mpsc::Sender;
 
 use areka_actor::{ActorHandle, ReplySender, reply_channel, run_inbox, spawn_actor};
 
-use crate::actor_sstp::{FirstReply, SstpReply, first_reply_of};
+use crate::actor_sstp::{FirstReply, Folded, SstpReply, first_reply_of};
 use crate::actor_stop::{StopTerm, notify_stop, send_notice, stop_term};
 use crate::change::{KanadeNotice, RaiseOutcome, TalkGap};
 use crate::msg::{
@@ -133,6 +133,7 @@ pub fn spawn_kanade_translating(
         run_inbox::<KanadeMsg, Infallible>(rx, move |msg| {
             let mut raise_reply: Option<(ReplySender<RaiseOutcome>, String, bool)> = None;
             let mut sstp_reply: Option<SstpReply> = None;
+            let mut other_reply = None;
             // 通信中の数はどのメッセージの処理よりも先に写す（新しい kanade も Boot の前に読む）。
             sync_online(config.online, &mut state);
             let input = match msg {
@@ -228,8 +229,14 @@ pub fn spawn_kanade_translating(
                     Input::PropertyEvent { id, references }
                 }
                 KanadeMsg::ScriptRaise(raise) => Input::ScriptRaise(raise),
+                KanadeMsg::OtherGhostEvent(event) => {
+                    let (input, pending) = crate::actor_other_ghost::input_of(event);
+                    other_reply = pending;
+                    input
+                }
             };
-            let wants_first = raise_reply.is_some() || sstp_reply.is_some();
+            let wants_first =
+                raise_reply.is_some() || sstp_reply.is_some() || other_reply.is_some();
             let (flow, first_reply) = drive_translating(
                 &mut state,
                 input,
@@ -250,6 +257,9 @@ pub fn spawn_kanade_translating(
                     (true, Some(first)) => first.raise_outcome(),
                 };
                 send_raise_reply(tx, &id, outcome);
+            }
+            if let Some(pending) = other_reply {
+                crate::actor_other_ghost::answer(pending, first_reply.as_ref());
             }
             if let Some(pending) = sstp_reply {
                 crate::actor_sstp::answer(pending, matches!(flow, Drive::Stop), first_reply);
@@ -328,6 +338,7 @@ fn drive_translating(
     loop {
         let BatchResult {
             last_reply,
+            folded,
             translated,
             stop,
         } = execute_batch(
@@ -347,7 +358,7 @@ fn drive_translating(
         if std::mem::take(&mut first_batch) && wants_first {
             first_reply = last_reply
                 .as_ref()
-                .map(|(outcome, _)| first_reply_of(outcome));
+                .map(|(outcome, _)| first_reply_of(outcome, folded));
         }
         if stop {
             *state = st;
@@ -431,6 +442,8 @@ struct BatchResult {
     /// バッチ中で最後に発生した SHIORI 往復の応答と、その応答が由来する呼出イベント ID
     /// （origin）。`None` はバッチに SHIORI 往復が無かったこと（＝再投入しない）を表す。
     last_reply: Option<(ShioriOutcome, &'static str)>,
+    /// `last_reply` の往復で送出点がエラー応答を畳んだ印（[`round_trip_folding`]）。
+    folded: Option<Folded>,
     /// バッチの最後の往復が翻訳の依頼（[`Action::Translate`]）だったときの結果。`last_reply` とは
     /// 同時に `Some` にならない（後に実行した往復の方だけを残す）。
     translated: Option<TranslateResult>,
@@ -473,6 +486,7 @@ fn execute_batch(
     ghost: &str,
 ) -> BatchResult {
     let mut last_reply: Option<(ShioriOutcome, &'static str)> = None;
+    let mut folded: Option<Folded> = None;
     let mut translated: Option<TranslateResult> = None;
     for action in actions {
         match action {
@@ -510,9 +524,12 @@ fn execute_batch(
                         }
                         EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
                         EventId::NumberedResource(numbered) => numbered.origin(),
+                        EventId::OtherGhost(_) => crate::schedule::other_ghost::OTHER_GHOST_ORIGIN,
                     },
                 };
-                last_reply = Some((round_trip_request(shiori, call), origin));
+                let (outcome, fold) = round_trip_folding(shiori, call);
+                last_reply = Some((outcome, origin));
+                folded = fold;
                 translated = None;
             }
             Action::Translate(request) => {
@@ -520,6 +537,7 @@ fn execute_batch(
                     request, shiori, seams,
                 ));
                 last_reply = None;
+                folded = None;
             }
             Action::ResourceOutcome { id, outcome } => {
                 // リソース照会結果を注入クロージャへ**同期的に**渡す（返るまで次段へ進まない）。
@@ -538,6 +556,7 @@ fn execute_batch(
                 // unload には出所イベントが無いため "Unload" を転記する（Unloading 応答は
                 // origin を参照しないが、契約上必ず値を持たせる）。
                 last_reply = Some((round_trip_unload(shiori), "Unload"));
+                folded = None;
                 translated = None;
             }
             Action::Notice(notice) => send_notice(stop_sink, notice),
@@ -555,6 +574,7 @@ fn execute_batch(
                 notify_stop(stop_sink, term.0, term.1, term.2);
                 return BatchResult {
                     last_reply,
+                    folded,
                     translated,
                     stop: true,
                 };
@@ -563,6 +583,7 @@ fn execute_batch(
     }
     BatchResult {
         last_reply,
+        folded,
         translated,
         stop: false,
     }
@@ -604,11 +625,19 @@ fn execute_actions(
 ///   既存の fault 経路で処理＝檻専用の応答を発明しない・panic しない・宙吊りにしない）。
 /// - 許可集合内: 送出前に Method・イベント ID・参照値・実行状態の wire 証跡を `trace!`（event=
 ///   `shiori_request`）で残して送出する。往復失敗は error!＋`Failed(Ipc)` へ写像（宙吊りなし）。
-/// - SHIORI のエラー応答（`Failed(ShioriFailure::Shiori)`）は、GET なら `NoContent`、NOTIFY なら
+/// - SHIORI のエラー応答（`Failed(ShioriFailure::Shiori | Status)`）は、GET なら `NoContent`、NOTIFY なら
 ///   `Notified` に写して返し、`warn!`（event=`shiori_error_response`）を 1 件残す（会話を続ける）。
 ///
-/// 検査と送出は [`round_trip_raw`] が受け持ち、ここはエラー応答の写しだけを足す。
+/// 検査と送出は [`round_trip_raw`] が受け持ち、写しは [`round_trip_folding`] が行う。
 pub(crate) fn round_trip_request(shiori: &Sender<ShioriMsg>, call: ShioriCall) -> ShioriOutcome {
+    round_trip_folding(shiori, call).0
+}
+
+/// [`round_trip_request`] と同じ往復で、エラー応答を畳んだときはその印（[`Folded`]）を添える。
+pub(crate) fn round_trip_folding(
+    shiori: &Sender<ShioriMsg>,
+    call: ShioriCall,
+) -> (ShioriOutcome, Option<Folded>) {
     let (method, event_id) = match &call {
         ShioriCall::Get { id, .. } => ("GET", id.clone()),
         ShioriCall::Notify { id, .. } => ("NOTIFY", id.clone()),
@@ -619,24 +648,25 @@ pub(crate) fn round_trip_request(shiori: &Sender<ShioriMsg>, call: ShioriCall) -
     // GET は 204 相当の NoContent、NOTIFY は Notified として再投入する。
     // 運行表は応答が GET か NOTIFY かを知らないので、種別を知るここで写す。回数の閾値は置かない。
     // 他の 4 種（接続・期限切れ・通信・内部）は Failed のまま（Fault の判断は運行表のまま）。
-    match outcome {
-        ShioriOutcome::Failed(ShioriFailure::Shiori(e)) => {
-            tracing::warn!(
-                target: "kanade",
-                event = "shiori_error_response",
-                method,
-                id = %event_id.as_str(),
-                error = %e,
-                "SHIORI がエラー応答——返事なし（204）と同じ扱いで会話を続ける"
-            );
-            if method == "GET" {
-                ShioriOutcome::NoContent
-            } else {
-                ShioriOutcome::Notified
-            }
-        }
-        other => other,
-    }
+    let (e, status) = match outcome {
+        ShioriOutcome::Failed(ShioriFailure::Shiori(e)) => (e, None),
+        ShioriOutcome::Failed(ShioriFailure::Status { status, detail }) => (detail, Some(status)),
+        other => return (other, None),
+    };
+    tracing::warn!(
+        target: "kanade",
+        event = "shiori_error_response",
+        method,
+        id = %event_id.as_str(),
+        error = %e,
+        "SHIORI がエラー応答——返事なし（204）と同じ扱いで会話を続ける"
+    );
+    let folded = if method == "GET" {
+        ShioriOutcome::NoContent
+    } else {
+        ShioriOutcome::Notified
+    };
+    (folded, Some(Folded { status }))
 }
 
 /// 送出の檻を通して送り、SHIORI の結果を写さずに返す（エラー応答も `Failed` のまま）。
@@ -677,7 +707,7 @@ pub(crate) fn round_trip_raw(shiori: &Sender<ShioriMsg>, mut call: ShioriCall) -
         id = %id,
         references = ?references,
         status = ?status_wire,
-        sender = origin_wire.sender,
+        sender = &*origin_wire.sender,
         sender_type = %origin_wire.sender_type,
         security_level = origin_wire.security_level,
         "SHIORI 送出"
@@ -716,6 +746,13 @@ fn refuse_unless_allowed(call: &ShioriCall) -> Option<ShioriOutcome> {
         ..
     }) = call;
     let id = event_id.as_str();
+    // 名前は他のゴーストの台本から来た外の入力なので、断りは内部規律違反（error）でなく warn に残す。
+    if matches!(event_id, EventId::OtherGhost(_)) && crate::other_ghost::is_invalid_name(id) {
+        tracing::warn!(target: "kanade", event = "other_ghost_event_invalid", id = ?id, "他のゴーストからのイベントの名前が空・空白・制御文字だけか改行を含む——送らない");
+        return Some(ShioriOutcome::Failed(ShioriFailure::Internal(format!(
+            "other_ghost_event_invalid: {id:?}"
+        ))));
+    }
     let allowed = !id.contains(crate::sstp::LINE_BREAKERS)
         && match event_id {
             EventId::Static(s) => {
@@ -734,6 +771,8 @@ fn refuse_unless_allowed(call: &ShioriCall) -> Option<ShioriOutcome> {
             EventId::HostComplete(_) => true,
             // 綴りは構築関数が決めるので、型が許可の族を示す。
             EventId::NumberedResource(_) => true,
+            // 名前の検査は上で済んでいる。
+            EventId::OtherGhost(_) => true,
         };
     if allowed {
         return None;
@@ -879,6 +918,10 @@ mod talk_gap_tests;
 #[cfg(test)]
 #[path = "actor_sstp_tests.rs"]
 mod sstp_tests;
+
+#[cfg(test)]
+#[path = "actor_other_ghost_tests.rs"]
+mod other_ghost_tests;
 
 // 殻が通信中の数を毎メッセージ読んで写しへ渡すことの檻。
 #[cfg(test)]

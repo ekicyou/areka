@@ -93,3 +93,7 @@
 ## 申し送り（ghost-uuid の起票より・2026-12-18）
 
 - `ReceiverGhostUUID`・`IfGhost` の UUID と、EXECUTE の `Get(Ghost|Balloon|Shell)UUIDList` は、`ghost-uuid` の UUID の計算と照合を使う。後に着地した方が、SSTP の宛先に UUID の照合をつなぐ。
+
+## 申し送り（other-ghost-talk より）
+
+- 外から SSTP で届いた台本を喋ったとき、`OnOtherGhostTalk` の Reference2 に `remote`（と送り手の印）を付ける。`other-ghost-talk` は印の入れ物 `SpokenKinds`（`crates/areka-talk/src/spoken.rs`）を作り、今は `sstp-send,owned`（MCP の `sakurascript`）だけを立てている。印を足す場所と書き方は `.kiro/specs/completed/other-ghost-talk/design.md` の「Revalidation Triggers」と要件 6.6 を見る。

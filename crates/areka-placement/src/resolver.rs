@@ -326,16 +326,18 @@ impl ChainSeed {
         area: RectPx,
         positioned: bool,
     ) {
-        self.prev_bottom = Some(pos.y.saturating_add(size.h));
-        if joins_chain(anchor) {
-            self.prev_x = Some(pos.x);
-            self.prev_area = Some(area);
-            self.prev_positioned = positioned;
-        } else if anchor == Anchor::Left {
-            self.prev_left_y = Some(pos.y);
-        } else {
-            self.prev_right_y = Some(pos.y);
+        match anchor {
+            Anchor::Top | Anchor::Bottom | Anchor::Free => {
+                self.prev_x = Some(pos.x);
+                self.prev_area = Some(area);
+                self.prev_positioned = positioned;
+            }
+            Anchor::Left => self.prev_left_y = Some(pos.y),
+            Anchor::Right => self.prev_right_y = Some(pos.y),
+            // 仮の位置なので、後に続くスコープの基準にしない。
+            Anchor::Osuwari => return,
         }
+        self.prev_bottom = Some(pos.y.saturating_add(size.h));
     }
 }
 
@@ -398,7 +400,11 @@ pub fn resolve_placement_in(
             None => match anchor {
                 Anchor::Left => work_area.left,
                 Anchor::Right => work_area.right.saturating_sub(w),
-                _ => seed.prev_x.unwrap_or(work_area.right).saturating_sub(w),
+                Anchor::Bottom | Anchor::Top | Anchor::Free => {
+                    seed.prev_x.unwrap_or(work_area.right).saturating_sub(w)
+                }
+                // 仮の位置。座る位置は起動の座り方が決める。
+                Anchor::Osuwari => work_area.left,
             },
         };
         let y = match default_y {
@@ -412,6 +418,7 @@ pub fn resolve_placement_in(
                     .prev_bottom
                     .unwrap_or(work_area.bottom)
                     .saturating_sub(h),
+                Anchor::Osuwari => work_area.top,
             },
         };
 
@@ -438,7 +445,12 @@ pub fn resolve_placement_in(
         let y = match anchor {
             Anchor::Bottom if area != work_area => area.bottom.saturating_sub(h),
             Anchor::Top if area != work_area => area.top,
-            _ => y,
+            Anchor::Bottom
+            | Anchor::Top
+            | Anchor::Left
+            | Anchor::Right
+            | Anchor::Free
+            | Anchor::Osuwari => y,
         };
 
         // P4: キャラ窓のみ収める先の作業領域の内へクランプ（free 含む全 alignment）
@@ -565,7 +577,7 @@ pub fn virtual_desktop_union(monitor_bounds: &[RectPx]) -> Option<RectPx> {
     })
 }
 
-/// 5 値アンカー種別（純粋値・`seriko.alignmenttodesktop` の解決済み解釈結果）。
+/// 6 値アンカー種別（純粋値・`seriko.alignmenttodesktop` の解決済み解釈結果）。
 ///
 /// 「シェル座標系のどの辺を work area の対応辺へ固定するか」を表す不変値。
 /// 型そのものは wintf/bevy の型を持たない純粋値として `resolver` に置き、
@@ -583,6 +595,8 @@ pub enum Anchor {
     Right,
     /// アンカー辺なし（position 保持・寸法のみ反映・全方向ドラッグ自由）。
     Free,
+    /// お座り（基準の矩形に座る）。座る位置はお座りの計算が決め、辺への射影は通さない。
+    Osuwari,
 }
 
 impl Anchor {
@@ -590,7 +604,7 @@ impl Anchor {
     ///
     /// **優先度チェーンの読取り・解決は行わない**（config.rs の領分）。
     /// 既に解決済みの `Alignment` を解釈消費するのみ:
-    /// - `Bottom`→`Bottom`・`Free`→`Free`
+    /// - `Bottom`→`Bottom`・`Free`→`Free`・`Osuwari`→`Osuwari`
     /// - `Seam(s)`: [`Anchor::from_word`]（`s.trim().to_ascii_lowercase()` で正規化）で 5 つの語（`"top"`・
     ///   `"bottom"`・`"left"`・`"right"`・`"free"`）はそれぞれのアンカー・それ以外（未知値）→`Bottom`（フォールバック・未知は bottom 相当）。`Seam` は descript に書かれたままの
     ///   値（未知アンカーの警告に載せる）なので、大文字小文字はここでそろえる（`bottom`／`free` を
@@ -604,6 +618,7 @@ impl Anchor {
             Alignment::Free => Anchor::Free,
             // 未知アンカー指定は bottom 相当へフォールバック（警告は呼び出し側）
             Alignment::Seam(value) => Anchor::from_word(value).unwrap_or(Anchor::Bottom),
+            Alignment::Osuwari(_) => Anchor::Osuwari,
         }
     }
 
@@ -624,25 +639,37 @@ impl Anchor {
     /// アンカー辺を持たない（＝`Free`）か（格納でなく導出・可読性用述語）。
     /// bottom_snap 等の boolean が要る使用点は `!is_free()` で導出できる。
     pub fn is_free(self) -> bool {
-        matches!(self, Anchor::Free)
+        match self {
+            Anchor::Free => true,
+            Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Osuwari => false,
+        }
     }
 }
 
 /// 横の連なり（P2・鎖）に入る揃え方か（左右の辺は入らない・P1'）。起動の並べ直し・隣り合いの
 /// 印の保存・拡大率の後の詰め直しも同じこの決まりで組を作る（`chain_rule` の「鎖の規則」）。
 pub fn joins_chain(anchor: Anchor) -> bool {
-    !matches!(anchor, Anchor::Left | Anchor::Right)
+    match anchor {
+        Anchor::Top | Anchor::Bottom | Anchor::Free => true,
+        Anchor::Left | Anchor::Right | Anchor::Osuwari => false,
+    }
 }
 
 impl ScopeConfig {
     /// X の既定位置（`defaultx`／`defaultleft`）が効く揃え方か（左右の辺では効かない）。
     pub fn x_effective(anchor: Anchor) -> bool {
-        joins_chain(anchor)
+        match anchor {
+            Anchor::Top | Anchor::Bottom | Anchor::Free => true,
+            Anchor::Left | Anchor::Right | Anchor::Osuwari => false,
+        }
     }
 
     /// Y の既定位置（`defaulty`／`defaulttop`）が効く揃え方か（Free と左右の辺）。
     pub fn y_effective(anchor: Anchor) -> bool {
-        matches!(anchor, Anchor::Free | Anchor::Left | Anchor::Right)
+        match anchor {
+            Anchor::Free | Anchor::Left | Anchor::Right => true,
+            Anchor::Top | Anchor::Bottom | Anchor::Osuwari => false,
+        }
     }
 
     /// 位置で置くスコープか（X の既定位置が効き、書いてある）。resolver と鎖の決まりが同じこの

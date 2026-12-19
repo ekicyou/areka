@@ -9,6 +9,7 @@ use crate::scale::DisplayZoom;
 
 use super::budget::FrameBudget;
 use super::hit_picture::HitNotes;
+use super::picture_changed::notify_picture_changed;
 use super::scale_change::ScaleChange;
 use super::visibility::strip_finite_films;
 use super::{
@@ -291,6 +292,7 @@ impl EmoPresenter {
         if target.applied.is_none() {
             target.never_shown = Some(NeverShown::Hidden);
         }
+        notify_picture_changed(world, target.window);
         Self::reply(reply, Ok(()));
     }
 

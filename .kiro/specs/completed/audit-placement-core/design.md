@@ -42,7 +42,7 @@
   - 指摘 51・62・8・19・42 の、本体の呼び手（`crates/areka/src/main.rs`・`runtime/switch_assets.rs`・`runtime/frame/drain_resnap.rs` と本体のテスト）。
   - 指摘 47 の根の `Cargo.toml` の `[workspace.dependencies]` と `crates/areka/Cargo.toml`・`crates/wintf/Cargo.toml` の `async-io` の行。
   - 指摘 67・73 の wintf（`ecs/window/zorder_chain.rs` の `ChainPlan.absent`・`log_chain_absent`）と、本体の `runtime/frame/zorder_drain.rs`。
-- 申し送りの書き足し: `.kiro/specs/window-snap/brief.md`（議題 1）・`.kiro/specs/runtime-crate-split/brief.md`（要件 2.9）・`.kiro/specs/clippy-199-lints/brief.md`（要件 4.4）・`.kiro/specs/completed/audit-areka-app/brief.md`（指摘 42 で古くなる `collision-probe.rs` の doc）。
+- 申し送りの書き足し: `.kiro/specs/completed/window-snap/brief.md`（議題 1）・`.kiro/specs/runtime-crate-split/brief.md`（要件 2.9）・`.kiro/specs/clippy-199-lints/brief.md`（要件 4.4）・`.kiro/specs/completed/audit-areka-app/brief.md`（指摘 42 で古くなる `collision-probe.rs` の doc）。
 - 振る舞いが変わる指摘 1・17 の文書: `doc/ukadoc-coverage/ledger/assets.toml`（`seriko.alignmenttodesktop` の 8 項目）・`ledger/sakura-script.toml`（`\![execute,resetballoonpos]`）・`doc/COMPAT_ARCHITECTURE.md` の 8 章。
 
 ### Out of Boundary
@@ -186,7 +186,7 @@ crates/areka/src/placement_tests/
 - `crates/areka/src/runtime/assets.rs` — 5（`build_shell_assets_with_limits`・`build_balloon_assets_with_limits`）。`runtime/move_cue_place.rs` — 13。`main.rs`・`runtime/switch_assets.rs` — 51。`runtime/frame/drain_resnap.rs` — 62。`runtime/frame/zorder_drain.rs` と同じ所のテスト — 73。本体のテストのうち 8・19・42 の名前を使うもの（`ghost_session_restart_tests.rs`・`runtime/frame/switch_finish_tests.rs` の `reason` の呼び出し）。
 - `crates/areka-sylphya/src/actor.rs`・`persist/mod.rs` と兄弟のテスト — 17。
 - `crates/wintf/src/ecs/window/zorder_chain.rs` — 73。根の `Cargo.toml`・`crates/areka/Cargo.toml`・`crates/wintf/Cargo.toml` — 47。
-- `.kiro/specs/window-snap/brief.md`・`.kiro/specs/runtime-crate-split/brief.md`・`.kiro/specs/clippy-199-lints/brief.md` — 申し送り。
+- `.kiro/specs/completed/window-snap/brief.md`・`.kiro/specs/runtime-crate-split/brief.md`・`.kiro/specs/clippy-199-lints/brief.md` — 申し送り。
 
 1,000 行の番人（要件 9.1）: 行が増えるのは `persist.rs`（＋約 25 行＝約 953）・`lib.rs`（足す約 20・消す約 25＝増えない）・`persist_restore_tests.rs`（先に 20・49 で約 75 行消してから 16 のテストを約 20 行足す）。`measure_tests.rs` は減るだけ（11・21・54・59 で約 130 行減る）。範囲の外で 1,000 行に近いのは `crates/areka-emo-present/src/shell_target.rs`（956 行・指摘 5 で入口を足す）と `crates/areka-sylphya/src/actor.rs`（854 行・指摘 17 で腕を足す）。足して越えるなら、兄弟のファイルへ分ける。どのタスクも終わりに、触った 1,000 行の近くのファイルの行数を測り、1,000 を越えるなら兄弟のファイルへ分ける（番人の例外表へは足さない）。
 

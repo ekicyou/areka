@@ -4,6 +4,7 @@
 
 mod dpi_helpers;
 mod drop_files;
+mod iconic_thumbnail;
 mod keyboard;
 mod lifecycle;
 mod mouse_click;
@@ -67,6 +68,9 @@ pub(crate) fn dispatch_window_message(
         WM_ERASEBKGND => lifecycle::WM_ERASEBKGND(world, entity, hwnd, wparam, lparam),
         WM_PAINT => lifecycle::WM_PAINT(world, entity, hwnd, wparam, lparam),
         WM_CLOSE => lifecycle::WM_CLOSE(world, entity, hwnd, wparam, lparam),
+        WM_DWMSENDICONICTHUMBNAIL => {
+            iconic_thumbnail::WM_DWMSENDICONICTHUMBNAIL(world, entity, hwnd, wparam, lparam)
+        }
         WM_ENDSESSION => lifecycle::WM_ENDSESSION(world, entity, hwnd, wparam, lparam),
         WM_WINDOWPOSCHANGED => window_pos::WM_WINDOWPOSCHANGED(world, entity, hwnd, wparam, lparam),
         WM_DISPLAYCHANGE => lifecycle::WM_DISPLAYCHANGE(world, entity, hwnd, wparam, lparam),
