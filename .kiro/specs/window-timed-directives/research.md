@@ -1,0 +1,215 @@
+# ギャップ分析: window-timed-directives
+
+- 調べた日: 2026-12-19
+- 調べた木: ブランチ `claude/kiro-start-window-timed-directives-414e95`（main `1bdfd4a89` の上・`window-snap` 着地済み）
+- 入力: `requirements.md`（13 要件・Open Questions 16 項）・`brief.md`（とくに「2026-12-19 棚卸58の再測定」の穴 ⑴〜⑺）・steering（`product.md`・`tech.md`・`structure.md`）・`.kiro/specs/completed/element-animation-easing/design.md`
+- 方針: 決めは出さず、コードの事実と選べる形を並べる。SSP は起こしていない（測りの要る所は「設計の段へ持ち越す調べ」に置いた）。
+
+## 分析の要約
+
+- **時間の土台はそろっている**: dola の直の遷移の口（`start_direct`・`conclude_tagged`・`stop_variable`・`value`）と CSS の形の読み手（`CssEasing` の `FromStr`）は着地済みで、areka 側の使い手はまだ 1 つも無い。台本の合図は絶対の発火時刻 `fire_time` を運ぶので、変化の始まりの時刻を UI のフレームの時刻ではなく台本の時刻に合わせられる。
+- **足りない物は 4 つの受け口と 1 つの読み**: `\![moveasync]`・`\![set,scaling]`・`\![set,alpha]` を選ぶ受け口が無い（`MoveCueSink` は名前 `move` だけを選ぶ）。`compile.rs` は汎用の `\!` の長さをいつも 0 にし、時刻を進める読みを持たない。`\![move]` の引数の読み手は `areka-runtime` にあり、`areka-sakura`（`compile.rs`）からは呼べない。
+- **倍率は 1 つの数で通っている**: `ScaleRatio`（`u32/u32`・正の数だけ）が表示・当たり判定・配置の 45 ほどのファイルを通る。横と縦の別々の倍率・負の倍率・0 の倍率は、この型の上では表せない。wintf の `LayoutScale` は横と縦を別々に持つので、描く所だけは対応できる。
+- **倍率を変えるたびに知らせが出る作り**: 表示層は描く倍率が変わるたびに `ScaleChange` を積み、毎フレームの最後の相が表を書いて `OnShellScaling` を送る。時間をかけた倍率を今の道へそのまま流すと、毎フレーム知らせが出て、窓の大きさも毎フレーム変わる。
+- **調べの要る所**: 移動中のモニタの DPI の変わり・利用者のドラッグ・最初の表示までの預かりと時間の関わり、毎フレームの倍率の変わりの重さ、SSP の位置の形の時間の欄・透明度とクリック・バルーンへの掛かり方。
+
+## 1. 要件と今の資産の対応
+
+印: **Missing**（無い）・**Unknown**（調べが要る）・**Constraint**（今の作りが縛る）。
+
+| 要件 | 使える資産 | ギャップ |
+|---|---|---|
+| 1 `\![move]` の時間 | `move_cue_args.rs` の `read_duration`（`duration_ms` は読めている）・`move_cue_place.rs` の `apply_move_directive`（行き先の計算・吸い付き・お座り・組の相方・面のずれ）・`move_window_to` | **Missing**: 途中の位置を毎フレーム書く道。**Constraint**: `apply_move_directive` は計算と書き込みと随伴が 1 つの関数で、行き先だけを求める口が無い |
+| 2 `\![moveasync]`・`cancel` | 同上 | **Missing**: 名前 `moveasync` を選ぶ受け口（`MoveCueSink::emit` は `name != "move"` で捨てる）・`cancel` の受け口・台帳の行（`moveasync,cancel` の行は網羅台帳に無い） |
+| 3 `\![set,scaling]` | `ScalePolicy`（作者 DPI × 表示倍率）・`set_target_zoom`・`refresh_scale`・`rescale_windows`・`DisplayScaling::zooms(scope)` | **Missing**: タグの倍率を持つ所。**Constraint**: `ScaleRatio` が 1 つの正の数・`DisplayZoom` が 25〜400 の整数の % |
+| 4 `\![set,alpha]` | wintf の `Visual.opacity`（`visual_sync.rs` が WUC の `SetOpacity` へ写す） | **Missing**: areka の中で `opacity` を書く所（今は 0 か所） |
+| 5 時間と待ち方 | `compile.rs` の `scan`（字と `\w` で `offset` を進める）・`choice_timeout_of`（汎用の `\!` の引数を compile で読む前例） | **Missing**: 汎用の `\!` に長さを付けて `offset` を進める読み。**Constraint**: `areka-sakura` は `areka-runtime` に依存しない |
+| 6 途中の次の指令 | dola の `start_direct`（走っている直の変化は変数単位で切り、その時刻の値から始める） | 変数を軸ごと（x・y）に分ければ 6.3 はそのまま成り立つ |
+| 7 `--easing` | `dola::CssEasing`（`FromStr`・誤りのバイト位置つきの `CssParseError`）・`EasingFunction::Css`・字句の二重引用符の処理（`areka-parsers/src/sakura/lexer.rs`） | **Missing**: `--easing`・`--ease` のキーの読み（今は `UnknownKey` で記録して捨てる） |
+| 8 倍率の知らせ | `ScopeScaleCells`・`ghost_session_scope_scale.rs`・`scale_notice.rs` の `plan_scale_notices` | **Constraint**: 知らせは描く倍率が変わるたびに出る。表は 1 つの数で `p,p` を返す |
+| 9 値を保つ・捨てる | 席ごとの `RuntimeWiring`（席が降りると一緒に落ちる）・`switch.rs` | **Missing**: シェルの切り替えで移動を止める所。**Unknown**: 交代モードの窓が隠れている間の相の回り方 |
+| 10 進める・中断 | `TalkLifecycleSignal`（`TalkStarted`・`TalkEnded`・`UserBreak` を時刻つきで UI へ）・`conclude_tagged(tag)` | **Missing**: 変化と台本の番号の結び付け（`MoveCueSink` は `Clone` の一括の実装でトークの番号を受け取らない） |
+| 11 お座りと画面の変化 | `place_anchored(…, PlaceCause::Script)`・`commit_osuwari_move`・`ShownShellScale` → `resit_osuwari` | **Unknown**: 途中の位置をどの口で書くか（穴 ⑸⑹⑺） |
+| 12 記録 | `MoveNote` と `move_arg_substituted` の `warn!` | `TimedMoveImmediate` の腕を外す・同じ形の記録を 3 つの指令へ広げる |
+| 13 対応表と試験 | `consumer_ledger.rs` の `CANONICAL_ROWS`・`consumer_ledger_test_support.rs` の `samples`・網羅台帳・§8 | **Missing**: 3 行（`moveasync`・`set,scaling`・`set,alpha`）。**Constraint**: `check_script` に引数の単位の判定が無い（4 の 2 で後述） |
+
+## 2. コードの事実
+
+### 2.1 台本の読みと時刻（`crates/areka-sakura/src/compile.rs`・589 行）
+
+- `Instruction::GenericCommand` は名前と引数をそのまま 1 つの合図へ載せ、`duration` を 0 にし、`offset` を進めない（281〜306 行）。
+- 同じ腕で `choice_timeout_of(name, raw_args)` が `set,choicetimeout` の引数だけを読み、走査の値を書き換えている。時間つきの指令の長さを読む所も、同じ形で足せる。
+- 字は `text_playback_duration` の長さを、`\w` は `CueCommand::Wait` の長さを `duration` に入れ、直後に `offset` を足す。待つ形の合図に長さ `d` を入れて `offset += d` とすれば、後ろの字と `\w`・`\_w` は同じ長さだけ後ろへずれる（要件 5.5 の働きは今の走査で足りる）。
+- 長さの決まりは「全演者が `duration` を尊重し、ローカルの遅れを作らない」（`dola::cue::TalkCue::duration` の説明）。`BalloonLifecycleSink` は `fire_time + duration` の最大をバルーンの消える時刻の起点にするので、待つ形の長さはバルーンの待ち時間の起点にも入る。
+- `areka-sakura` の依存は `dola`・`areka-actor`・`areka-parsers`・`areka-talk` で、`areka-runtime` を引かない。`parse_move_directive` は `areka-runtime/src/move_cue_args.rs` にあるので、`compile.rs` からは呼べない。dola は引くので `CssEasing` は compile からも読める。
+- 字句の読み手は `"…"` で包んだ引数を 1 つの引数として返す（`lexer.rs` 383〜420 行・`""` は `"` 1 字）。`"--easing=cubic-bezier(0.2,0,0,1)"` は今の字句で 1 つの引数になる。
+
+### 2.2 合図の配り方と受け口
+
+- 合図は `CuePlayer::tick(now)` が発火時刻の来た物から配る。`TalkCue` は `fire_time`（絶対の時刻）・`at`（台本の時刻）・`duration` を運ぶ。UI の `FrameTime` と同じ時計なので、変化の始まりに `fire_time` を使える。
+- `MoveCueSink` は talk のスレッドで `PositionCue` に直して mpsc で UI へ送る。`PositionCue::Move(MoveDirective)` は発火時刻を運ばない。
+- `MoveCueSink` は `Clone` による `BootCueSink` の一括の実装に乗っており、`begin_talk(talk_id, …)` を受けない。トークの番号が要るなら、`BalloonLifecycleSink` と同じく自分で `BootCueSink` を実装する。`TalkId` は `areka-talk` の `TalkId(u64)` で、dola の `DirectRequest.tag: u64` にそのまま入る。
+- 起点の置き直し（`CuePlayer::reanchor`・`shift_origin`）があり、UI へは `TalkLifecycleSignal::OriginMoved` で届く。待つ形の変化を始めた後に起点が動いたときの扱いは要件に無い。
+- `MoveCueSink::emit` の選び方は `match (name, tokens.first())` の組と、最後の `name != "move"`。`moveasync`・`set,scaling`・`set,alpha` はどこにも当たらず `debug!` で捨てられる。
+
+### 2.3 `\![move]` の今の道
+
+- 名前付きの形のキーは `x`・`y`・`time`・`base`・`base-offset`・`move-offset`・`option` の 7 つで、ほかは `MoveNote::UnknownKey` で記録して捨てる。`--easing`・`--ease`・`--event` は今これに当たる。`option` の値は `ignore-sticky-window` だけを知る。
+- `read_duration` は `u32` に読めた正の値で `MoveNote::TimedMoveImmediate` を積む（要件 12.5 で外す腕）。
+- `apply_move_directive`（`move_cue_place.rs`）は、基準を解く → `compute_move_target` → `place_anchored(…, PlaceCause::Script)` → `move_window_to` → `commit_osuwari_move` → `ScriptPlaced` を付ける → `rebase_shift_axes` → `follow_sticky_move(delta)` の順に 1 回で行う。行き先だけを返す口は無い。
+- 位置の記憶は書かない（§8 の 140 行目）。組の相方は「実際に動いた量」だけ動き、相方の記憶も書かない（網羅台帳 3310 行目）。毎フレームの差を `follow_sticky_move` へ渡す形で、相方を同じ時間で動かせる。
+- 吸い付いた窓（既定は下端）は、吸い付いた軸の台本の値を使わない（§8 の 139 行目）。下端の窓へ時間つきの `\![move]` を書くと、動くのは X だけになる。
+- 位置の指令は、動かす窓と基準の窓が最初の面を表示するまで `move_hold.rs` が預かる。預かった時間つきの指令を放すとき、発火時刻からもう長さが過ぎていることがある。
+
+### 2.4 毎フレームの相（`crates/areka-runtime/src/frame.rs`・575 行）
+
+- `frame_system` は席ごとに `RuntimeWiring` を取り出し、22 の相を 1 つの席ずつ続けて回す（`seat_loop.rs`）。相の順は、5 DPI → 6 表示倍率 → 7 作業領域の変化 → 8 表示の指令 → … → 15 位置の指令（`run_move_drain_phase`）→ 16 面の `move` のずれ → 17・18 連鎖 → 19・20 文字 → 22 倍率の知らせ。
+- 倍率の変わり（相 5・6）は位置の指令（相 15）より前にある。相 15 で受けた `\![set,scaling]` を同じフレームの絵に出すには、相 15 の中か後で倍率をそろえ直すか、倍率の指令を相 6 より前で取り出す必要がある。
+- `RuntimeWiring` は NonSend の席の表（`GhostSeatMap<T>`・`put_in_seat_map` が `insert_non_send`）に住む。`Send` でない `dola::DolaRuntime` を `RuntimeWiring` に直に持たせられる。
+- `tick_dola_animators_in_world(world)` は World の**全部の** `DolaAnimator` を `FrameTime` で刻む。席ごとの相の中で呼ぶと、後の席の番で前の席の animator を同じ時刻でもう一度刻む。同じ時刻の 2 度目の刻みは差分を出さず `last_result` を空にするが、`value()` が読む持つ値の表は消えない（設計 5.8）。`tick_dola_animators` 係はどのスケジュールにも載っていない。
+- `DolaAnimator::tick` は `pub` なので、席の窓の animator だけを刻むこともできる。その道では ANIM の起床の旗（`tick_wake` は wintf の `pub(crate)`）が立たないので、走っている間は `TickWaker::new().wake()` を自分で呼ぶ。
+
+### 2.5 倍率
+
+- `ScaleRatio`（`areka-emo-compose/src/scale.rs`）は既約の `num/den`（どちらも `u32`・1 以上）。`new(0, _)` は `None`。負の数は持てない。`ScaleRatio` を綴るファイルは本番だけで約 45（`areka-emo-present`・`areka-placement`・`areka-runtime`・`areka-emo-text`）。
+- 描く所: `mount.rs` の `logical_arrangement` が `LayoutScale { x: k, y: k }` を書く。wintf の `LayoutScale` は `x`・`y` を別々に持つ。
+- 当たり判定: `hit.rs` は `ScaleRatio::unscale_coord` 1 本で縮める（横と縦で同じ数）。
+- 政策: `ScalePolicy { author_dpi, zoom: DisplayZoom }`。`DisplayZoom` は 25〜400 の整数の %。合計の上限は「表示倍率 × 窓の DPI ≦ 400 × 96」で、越えた分は表示倍率の側だけを下げる（`DisplayZoom::applied`）。上限の計算にタグの倍率の欄は無い。
+- `set_target_zoom` は政策を差し替えるだけで描き直さない。`refresh_scale` が `apply_show` を呼び直して新しい k で組み直し、窓の物理の大きさが変われば `pending_resize` を積む。
+- 表示倍率の相（`display_scaling.rs`）は、受けた知らせを席の値に畳み、`rescale_windows` で窓の大きさと位置をそろえる。席に整合待ちの窓があると何もせず起床だけを立てて戻る。変わるたびに `info!(display_scaling_changed)` を 1 行書く。
+- `DisplayScaling::zooms(scope)` がスコープごとのシェルとバルーンの表示倍率を返す（バルーンは「バルーンも連携する」の設定 `balloon_sync` と descript の `balloon.syncscale` で決まる）。タグの倍率をスコープごとに掛けるなら、ここの結果に掛ける形が近い。
+
+### 2.6 倍率の知らせ
+
+- 表示層は `apply_show` の中で、描く倍率（`AppliedScale { ratio, dpi_x }`）が装着ごとの起点と違うたびに `ScaleChange` を積む（`show.rs` 387 行）。
+- 相 22（`scale_notice.rs`）は積まれた物を target ごとに「最初の前・最後の後」へ畳み、表を書き、百分率の文字が違えば `OnShellScaling`／`OnBalloonScaling` を送る。席へのイベントを止めている間（`events_withheld`）は表だけ書いて送らない。
+- `currentghost.scope(ID).scaling` は表の `ScaleRatio` を `scaling_text` で `p,p` にする。この数は描く倍率そのもので、**DPI の倍率を含む**（例: 作者 96 DPI・窓 144 DPI・表示倍率 100% で `150,150`）。要件 8.1 の「遊ぶ人の倍率 × タグの倍率」は、今の値（DPI の倍率 × 遊ぶ人の倍率）とは言い方が違う。「タグの倍率が 100% のときは今と同じ値」の文と合わせると、意図は「今の値 × タグの倍率」と読める。
+- 時間をかけた倍率を表示層の今の道で毎フレーム変えると、毎フレーム `ScaleChange` が積まれ、表が毎フレーム書かれ、イベントも毎フレーム出る。表が毎フレーム変わるのは 8.2（途中の値を返す）に合うが、8.4（終わりに 1 回だけ送る）には抑える仕組みが要る。
+
+### 2.7 透明度と当たり判定
+
+- シェルの描画面の entity は `HitTest::surface_alpha()`（`HitTestMode::SurfaceAlpha`）で、描画面の入れ物の画素の α だけを読む（`surface_alpha_hits`）。`Visual.opacity` を掛けるのは `HitTestMode::Bounds` の腕だけで、そこは自分の entity の `Visual` だけを読む（`wintf/src/ecs/layout/hit_test/mod.rs` 357〜414 行）。
+- シェルの窓の文字の層の slot は `HitTest::bounds()` を持つ（`mount.rs` の `slot_hit_test`）。透明度を描画面の entity にだけ書けば、当たり判定は今のまま変わらない（議題 4 の仮定どおり）。文字の層の slot にも書けば、その slot の当たりは不透明度 × 前景の α で決まる。
+- `Visual.opacity` は `visual_sync.rs` が WUC の `SetOpacity` へ写す。areka の中で `opacity` を書く所は今 0 か所。
+
+### 2.8 お座り（`crates/areka-placement/src/follow/osuwari_seat.rs`・739 行）
+
+- `place_anchored(world, window, anchor, raw, size, PlaceCause::Script)` は、お座りの窓では行き先の位置と `SeatCommit`（比率と前回の位置）を返し、比率は書き換えない（組の子の記録の旗 `child_noted` だけは書くことがある）。`commit_osuwari_move` が書き込みの後に確定する。途中の位置を同じ口に通し、着いた時だけ確定する形は今の口で組める。
+- 大きさの着地（`move_base_wait.rs` の `push_shell_scale`）は、窓ごとの `ShownShellScale` が変わった窓に新しい k を書き、お座りの窓は `resit_osuwari(…, false, PlacementRoute::Resnap)` で座り直す。描く倍率を毎フレーム変えると、お座りの窓は毎フレーム座り直す（議題 10 の仮定「途中も座り直す」は今の道で起きる）。
+
+### 2.9 台本の終わり・中断
+
+- UI へは `TalkLifecycleSignal` の `TalkStarted { at, talk_id }`・`TalkEnded { at }`・`UserBreak { at }` が時刻つきで届く（`talk_lifecycle.rs`）。可視性の相がそれを時刻の順に当てている。
+- dola の `conclude_tagged(tag)` は印の合う直の変化を全部、終わりの値にして終える。印をトークの番号にすれば、要件 10 の「その台本が始めた変化」を 1 回の呼び出しで終わりへ飛ばせる。
+- `talk-fast-forward` は未着手で、読み手が台本を先へ進める口はまだ無い。
+
+### 2.10 対応表・台帳・`check_script`
+
+- `CANONICAL_ROWS`（`consumer_ledger.rs`）に `("move", None, MoveSink)` があり、`moveasync`・`set,scaling`・`set,alpha` の行は無い。行を足すと `consumer_ledger_test_support.rs` の `samples` も合わせる（`samples_cover_exactly_the_ledger_rows` が見張る）。compile で読む指令の担当には前例 `ScriptCompile`（`set,choicetimeout`）がある。
+- `check_script` の判定（`crates/areka/src/mcp/check_script_judge.rs`）は、名前と第 1 引数で受け手が在るか（`command_handled`）と、`choice_timeout_of` の読めない値だけを見る。`\![move]` の引数やオプションを診る所は無い。`--easing`・`--wait`・`--time` は今も誤りとして出ない。要件 13.2 は「何も足さずに満たす」か「引数の単位の判定を新しく足す」かのどちらかになる。
+- 網羅台帳（`doc/ukadoc-coverage/ledger/sakura-script.toml`）: `\![move]` は `degraded`・持ち主 `areka-P0-move-canon`。`\![moveasync]` は `absent`・持ち主が空。`\![set,alpha]` は `absent`・持ち主 `sakura-time-directives`・`introduced = "2.7.52"`。`\![set,scaling]` は 3 行（1 つの引数の形・`横,縦,オプション` の形が `absent`・持ち主 `sakura-time-directives`、`横,縦` の形は後者の `alias`）。`moveasync,cancel`・`OnMoveComplete`・`--option=force-overlap-events` の行は無い。
+- `doc/COMPAT_ARCHITECTURE.md` §8 の 138 行目が「`time>0` は補間せず最終の位置へすぐ置く」の行で、この spec で書き換える。
+
+## 3. Open Questions に関わるコードの事実
+
+| 項 | コードの事実 |
+|---|---|
+| 1 負の倍率 | `ScaleRatio` は `u32/u32` で負を持てない。反転には、描く所の `LayoutScale` に負の数を入れる（wintf の変換が負を受けるかは未確認）か、絵を裏返して描くかが要り、当たり判定の `unscale_coord` と ID の描き先の読みも裏返す。今の型の外の仕事になる |
+| 2 横と縦の別々 | 描く所（`LayoutScale`）は横と縦を別々に持つ。`ScaleRatio`・`unscale_coord`・`scaled_extent`・`ScopeScaleCells`（1 つの数）・`scaling_text`（`p,p`）・配置の測り（`areka-placement` の約 10 ファイル）は 1 つの数。別々にするなら、`ScaleRatio` を全部 2 つにするより、タグの倍率だけを横と縦の組で別に持ち、描く・当てる・窓の大きさ・`scaling` の文字の 4 か所で掛ける形のほうが触る所が少ない。brief の Out of Boundary「拡大の式と逆算は変えない」とはどちらの形でも食い違う |
+| 3 上限と下限 | 合計の上限は `DisplayZoom::applied` の `zoom × dpi ≦ 400 × 96` で、タグの倍率の欄は無い。`DisplayZoom` は 25〜400 の整数。`ScaleRatio::new(0, _)` は `None`。タグの倍率を上限に含めるなら、`ScalePolicy` か `applied` に欄を足す |
+| 4 透明度と当たり判定 | シェルの描画面は `SurfaceAlpha` で、`Visual.opacity` を見ない。描画面の entity の `opacity` だけを変えれば、当たり判定は変わらない。`Bounds` の entity（文字の層の slot）は `opacity` を掛ける |
+| 5 バルーン | 透明度: バルーンは別の窓なので、シェルの描画面の `opacity` はバルーンに掛からない。倍率: `DisplayScaling::zooms(scope)` がバルーンの表示倍率をシェルに連動させるかを `balloon_sync`・`balloon.syncscale` で決めている。タグの倍率もこの結果に掛ければ「連携する」の設定に従う |
+| 6 途中の値 | 表示層の今の道で倍率を毎フレーム変えると、表（`currentghost.scope(ID).scaling`）は毎フレーム途中の値になり、`OnShellScaling` も毎フレーム出る。終わりに 1 回だけ送るには、時間つきの変化の間は知らせを止め、終わりに始まりの値と終わりの値で 1 回送る仕組みを足す（`plan_scale_notices` は target ごとに最初の前と最後の後に畳むが、畳むのは 1 フレームの中だけ） |
+| 7 シェルの切り替え・終了 | 席が降りると `RuntimeWiring` が落ちる（`seat_loop.rs`）ので、変化の状態を `RuntimeWiring` か席の窓の entity に持てば、ゴーストの終了で一緒に捨てられる。シェルの切り替えの後始末は `switch.rs`（931 行・1,000 行の手前）の相にある。正典の引数なしの `\![reset]` の受け口は無い |
+| 8 中断 | `TalkLifecycleSignal::UserBreak { at }` と `TalkEnded { at }` が UI へ届く。`conclude_tagged(talk_id)` で終わりの値へ飛ばせる。その時刻の値で止める別案は `stop_variable(variable, at)` で組める |
+| 9 交代モード | 席へのイベントを止める判定は `SessionHooks::events_withheld`。隠れている席でも `frame_system` は結線の在る席を全部回すので、変化の時計は進む。隠れた窓に位置や倍率を書いたときの振る舞いは未確認 |
+| 10 お座り | 2.8 のとおり。途中の位置を `place_anchored(…, Script)` に毎フレーム通しても比率は書き換わらず、着いた時に `commit_osuwari_move` を 1 回呼べば確定は 1 回で済む。倍率は `ShownShellScale` の変わりで毎フレーム `resit_osuwari` が走る |
+| 11 移動中の画面の変化 | 作業領域の変化の再スナップ（相 7）は位置の指令（相 15）より前に回る。変化を相 15 の後で書けば、同じフレームでは途中の位置が後に勝つ。窓がモニタをまたぐと `Changed<DPI>` で相 5 が窓を射影し直すので、DPI の違うモニタへの移動は調べが要る |
+| 12 SSP 2.9.45 の追加 | `--event`・`--ease` は今 `UnknownKey` で記録して捨てる。網羅台帳に `OnMoveComplete`・`force-overlap-events` の行は無い（台帳の写しが 2.9.45 より前） |
+| 13 旧い位置の形の `--easing` | 旧い形の欄は 6 つ（`move_cue_args.rs` の表）で、7 欄目以降は読まない。旧い形の判定は「どの引数も `--` で始まらない」なので、旧い形に `--easing=` を混ぜると全体が名前付きの形として読まれ、位置の欄は全部 `MalformedArg` になる |
+| 14 位置の形の時間の欄 | `\![set,alpha]`・`\![set,scaling]` の読み手は無い。決める材料はコードに無く、SSP の測りが要る |
+| 15 `cancel` の範囲 | dola の `stop_variable(variable, at)` は、直の変化ならその変数だけをその時刻の値で止める。位置の変数をスコープごとに持てば、`\![move]` が始めた動きも `\![moveasync]` が始めた動きも同じ呼び出しで止まる |
+| 16 行き先を決める時刻 | `apply_move_directive` は基準の矩形をその時の World から 1 回読む。行き先を始まりに 1 回決める形は今の計算をそのまま使える。追い直す形は、毎フレーム基準を解き直す新しい道になる |
+
+## 4. 実装の進め方の選択肢
+
+### 案 A: 今の受け口と相を広げる
+
+- `MoveCueSink` に `moveasync`・`set,scaling`・`set,alpha` の腕を足し、`PositionCue` に腕を足す。時間つきの指令は `run_move_drain_phase` の中で dola の変化を始め、同じ相の後半で値を読んで窓へ書く。
+- 倍率は `ScalePolicy` にタグの倍率の欄を足し、`refresh_scale` → `rescale_windows` の今の道へ毎フレーム流す。
+- 良い点: 新しいファイルが少ない。今の道（お座りの座り直し・連鎖・バルーンの追従）がそのまま効く。
+- 悪い点: `drain_resnap.rs`（910 行）と `move_cue.rs`（426 行）が膨らむ。倍率が相 6 の後で変わるので、相の順を足すか、同じフレームの絵に出すために相 15 で倍率の道を呼び直す。毎フレームの知らせ・`info!` の記録・整合待ちの早戻りが時間つきの倍率にもそのまま当たる。
+
+### 案 B: 時間つきの指令の部品を新しく立てる
+
+- 新しい受け口（例: 窓の値の受け口）と新しい相（例: 「窓の値の変化の相」）を足し、席ごとに dola の runtime を 1 つ持つ。相は「受けた指令で変化を始める → 刻む → 位置・倍率・透明度の値を読んで書く」を 1 か所で行う。
+- 行き先の計算は `apply_move_directive` から「行き先を求める部分」と「書いて随伴させる部分」を分けて両方から使う。
+- 倍率は表示層にタグの倍率（横と縦の組）を渡す口を足し、時間つきの間の知らせは新しい相が抑えて、終わりに 1 回送る。
+- 良い点: 時間の扱いが 1 か所にまとまり、決定論の試験の檻を相の単位で作れる。`drain_resnap.rs` を太らせない。
+- 悪い点: 相の順の決め（倍率の相・位置の相・知らせの相との前後）が新しく要る。`apply_move_directive` の分け方を間違えると、瞬時の `\![move]` の振る舞いが変わる。
+
+### 案 C: 両方を組み合わせる
+
+- 受け口は `MoveCueSink` に腕を足し（選び方の 1 か所を保つ）、`PositionCue` で UI へ運ぶ。
+- 時間の部分だけを新しいファイル（例: `frame/timed_window.rs` と `move_cue_timed.rs`）に置き、`run_move_drain_phase` から呼ぶ。位置は今の `move_window_to`・`follow_sticky_move`・`commit_osuwari_move` を使い、倍率は表示層の口を 1 つ足して今の `refresh_scale`・`rescale_windows` に乗せる。
+- `compile.rs` の長さの読みは、`choice_timeout_of` と同じく `areka-sakura` に小さな関数を置き、`move_cue_args.rs` からもそれを呼ぶ（時間と `--wait` の読み手を 1 つにする）。
+- 良い点: brief の触るファイルの見立て（`drain_resnap.rs` は 1,000 行の手前なので足す分は新しいファイルへ）に合う。今の道の働きを使いながら、時間の扱いを新しいファイルに閉じ込められる。
+- 悪い点: 案 B ほど相の単位では分かれず、`run_move_drain_phase` の中の順に気を配る。
+
+### どの案でも決める小さな分かれ道
+
+1. **dola の runtime の持ち方**（穴 ⑵⑶）
+   - (a) 席ごとに `dola::DolaRuntime` を `RuntimeWiring` に直に持ち、席の相の中で `tick(now)` を呼ぶ。`RuntimeWiring` は NonSend の表に住むので持てる。起床は `TickWaker` で自分が立てる。全 animator を刻む関数の「1 フレームに 1 回」の制約に触れない。
+   - (b) キャラクターの窓ごとに `DolaAnimator`（wintf の Component）を付け、`tick_dola_animators_in_world` を `frame_system` の席の繰り返しの前か後で 1 回呼ぶ。席の相の中で始めた変化をそのフレームで読むには、相を「頼みを全部の席で集める段」と「値を書く段」に分ける。
+   - (c) 窓ごとの `DolaAnimator` を席の相の中で `DolaAnimator::tick` で刻む。起床は自分で立てる。
+   - 変数の名前は、(a) ならスコープの番号を含む決まった集まり（`位置の x`・`位置の y`・`倍率の横`・`倍率の縦`・`透明度` × スコープ）、(b)(c) なら窓ごとに 5 つで済む。どれも `held_values` は使ったスコープの数で頭打ちになる。
+2. **compile の長さの読み手**: `areka-sakura` に置いて両方から呼ぶか、compile と受け口で別々に読むか（別々だと、同じ台本で待つ長さと動く長さが食い違う恐れがある）。
+3. **倍率を窓の大きさに出す時機**: 毎フレーム窓の大きさを変える（今の倍率の道に乗る・お座りの座り直しと連鎖も毎フレーム）か、途中は WUC の変換だけで絵を拡げ、窓の大きさは終わりにそろえるか。後者は窓より大きく描けない（拡げる向きの途中で絵が切れる）ので、拡げるときだけ先に窓を最終の大きさにする、などの工夫が要る。
+4. **変化の始まりの時刻**: 合図の `fire_time` を使う（台本の時刻にそろう・最初の表示までの預かりがあると、放した時点で途中から始まる）か、UI で受けたフレームの時刻を使う（1 フレームぶん遅れる）か。要件 5.7 と「1 フレーム遅らせない」の決まりからは前者が近い。
+
+## 5. 要件の議論に上げる設計の決めごと
+
+Open Questions の 16 項に加え、コードを読んで見つかった物を並べる。
+
+1. **`currentghost.scope(ID).scaling` の値の言い方**（要件 8.1）: 今の値は DPI の倍率を含む描く倍率そのもの。「遊ぶ人の倍率 × タグの倍率」でなく「今の値 × タグの倍率」と書き直すか（2.6）。
+2. **横と縦の別々の倍率の持ち方**（議題 2）: タグの倍率だけを横と縦の組で別に持ち、4 か所（描く・当てる・窓の大きさ・`scaling` の文字）で掛ける形か、`ScaleRatio` そのものを 2 つにする形か。前者でも brief の Out of Boundary の文を改める。
+3. **負の倍率**（議題 1）: 反転を追跡の spec へ分けるとき、wintf の変換が負の係数を受けるかを先に確かめるか。
+4. **時間つきの倍率の間の `OnShellScaling`**（議題 6）: 表示層は描く倍率が変わるたびに知らせを積む。時間つきの変化の間だけ止める仕組みを足すことになる。止めている間に遊ぶ人が表示倍率を変えたときに送るかも決める。
+5. **倍率を窓の大きさに出す時機**（4 の 3）: 毎フレーム窓の大きさを変えるか、途中は絵だけを拡げるか。毎フレームの組み直しの重さと、お座りの毎フレームの座り直しが関わる。
+6. **`check_script` の 13.2**: 今の `check_script` は引数やオプションを診ないので、`--easing` などは今も誤りにならない。13.2 を「受け手の表への登記だけで満たす」と読むか、引数の単位の判定（知らないオプションを出す）を新しく足すか。
+7. **移動中の利用者のドラッグ**（要件に無い）: 時間をかけて動いている窓を利用者がつかんだとき、動きを止めるか、ドラッグの後も続けるか。`WindowDragging` の印は在る。
+8. **移動中のモニタの DPI の変わり**（要件に無い・議題 11 の近く）: DPI の違うモニタへ窓が移ると、相 5 が窓の大きさと位置をそろえ直す。途中の位置の書き込みとどちらを先にするか。
+9. **最初の表示までの預かりと時間**（要件に無い）: 位置の指令は窓が最初の面を表示するまで預かられる。預かった時間つきの指令を放すとき、発火時刻から数えるか、放した時刻から数えるか。待つ形では台本の時刻はもう進んでいる。
+10. **起点の置き直しと待つ形**（要件に無い）: 台本の起点が動いた（`OriginMoved`）とき、走っている変化の時刻を一緒に動かすか。
+11. **`apply_move_directive` の分け方**: 行き先を求める部分と、書いて随伴させる部分を分ける。分けた後も瞬時の `\![move]` の記録（`move_applied` の欄）と働きを変えない。
+12. **旧い位置の形へ `--easing` を混ぜた台本**（議題 13）: 今の判定では、`--` で始まる引数が 1 つでもあると全体が名前付きの形になり、位置の欄が全部捨てられる。議題 13 の仮定（旧い形には足さない）のままでも、この崩れ方を記録の文で知らせるかを決める。
+
+## 6. 規模と危うさ
+
+- **規模: L（1〜2 週）**。dola の口・`CssEasing`・お座りの口・組の随伴・倍率の道は在る。足すのは受け口 3 つ・compile の長さの読み・時間の相・倍率の欄と知らせの抑え・透明度の書き込み・台帳と §8・決定論の試験。brief の見立て（20〜27 タスク）と合う。横と縦の別々の倍率を入れると、倍率の 4 か所の掛け算が足されて上の端に寄る。
+- **危うさ: 中**。時間の式は dola に任せられ、位置は今の口を使える。一方で、相の順（倍率の相 5・6 と位置の相 15 の前後）・毎フレームの倍率の変わりの重さと知らせ・移動中の DPI とドラッグは今の作りに前例が無い。
+
+## 7. 設計の段へ持ち越す調べ（Research Needed）
+
+1. **毎フレームの倍率の変わりの重さ**: `refresh_scale` → `apply_show` → 窓の大きさ → 再配置を 60 fps で回したときの 1 フレームの所要（`perf(apply_show)` の行で測れる）。重ければ、途中は絵だけを拡げる形を比べる。
+2. **wintf の負の係数**: `LayoutScale` に負の数を入れたときの `GlobalArrangement.bounds` と WUC の変換（反転を後の spec にするときの見積もりの材料）。
+3. **`surface_alpha_at` が読む画素**: 描画面の入れ物の画素は `Visual.opacity` を掛ける前の値か（掛ける前なら、透明度は当たり判定に効かない）。
+4. **SSP で測る物**（SSP が動いているときに）: `\![set,alpha]`・`\![set,scaling]` の位置の形の時間の欄の位置（議題 14）、透明度 0 の窓のクリック（議題 4）、バルーンへの掛かり方（議題 5）、時間つきの倍率の途中の `scaling` と `OnShellScaling` の回数（議題 6）、`\![moveasync,cancel]` が `\![move]` の動きも止めるか（議題 15）、負の倍率と 0 の倍率の描き方（議題 1・3）。
+5. **交代モードで隠れた窓への書き込み**: 隠れている窓へ位置・倍率・透明度を書いたとき、表示したときにその値で出るか（議題 9）。
+6. **移動中の DPI の変わり**: DPI の違うモニタへまたぐ時間つきの移動で、相 5 の射影し直しと途中の位置の書き込みがどう重なるか（決めごと 8）。
+
+## 8. SSP で測った結果（2026-12-19・SSP 2.9.46・ゴースト「えも？？」・MCP の `sakurascript` と `get_property`）
+
+| 台本 | 測った物 | 結果 |
+|---|---|---|
+| `\![set,scaling,200,--time=4000]` | 途中の `currentghost.scope(0).scaling` | `161,161` など途中の値を返す。終わると `200,200` |
+| 同上 | 途中と終わりの `currentghost.scope(0).rect` | 窓の下の辺は動かず（1795 のまま）、横はほぼ中央を保って拡がる |
+| 同上 | `currentghost.balloon.scope(0).scaling` | 100 のまま（この SSP では、タグの倍率はバルーンに掛からなかった。「バルーンも連携する」側の設定は確かめていない） |
+| `\![set,scaling,150,150,4000]` | 1 秒後の `scaling` | `171,171`（途中の値）＝横・縦の 2 つの形では、3 つ目の位置の欄が時間 |
+| `\![set,scaling,120,60]` | `scaling` と `rect` | `120,60`。窓は 458×328（元の 382×547 の 1.2 倍と 0.6 倍）＝横と縦を別々に掛ける |
+| `\![set,scaling,-100,100]` | `scaling` と `rect` | `-100,100`（符号を残して返す）。窓の大きさは 100% と同じ（裏返りの絵は撮っていない） |
+| `\![set,scaling,0]` | `scaling` と `rect` | `0,0`。窓は下の辺の中央の 1 点に縮む（見えなくなる）。誤りの記録は出ない |
+| `\![set,alpha,30,3000,--wait]`・`\![set,alpha,30,--time=3000,--wait]` | 1.5 秒後の `get_status` | どちらも空（台本が終わっていた）。ただし同じゴーストの自前のトークが割り込んでいたので、`--wait` が待つかは決められなかった |
+
+- 測れなかった物: 透明度の見え方とバルーンへの掛かり方（議題 4・5）、透明度 0 の窓のクリック、`\![set,alpha]` の位置の形の時間の欄、`--wait` の待ち、`OnShellScaling` の回数、`\![moveasync,cancel]`。同じウェーブの別のセッションが同じ時刻に SSP を使い、測りの途中で SSP が終わったため。
+- 誤りの記録（`get_log` の error）は、どの台本でも 0 件だった。
