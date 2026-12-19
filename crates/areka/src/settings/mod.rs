@@ -1,8 +1,6 @@
 //! 設定の窓の窓口。
 
-#[cfg_attr(not(test), allow(dead_code))]
 mod apply;
-#[cfg_attr(not(test), allow(dead_code))]
 mod limits_memory;
 mod model;
 
@@ -52,7 +50,6 @@ pub(crate) struct SettingsDesk {
     /// バーを動かし終えたが、最後に積んだバーの書きの答えがまだ戻っていない。
     zoom_settling: bool,
     written_tx: SettingsChangeSender,
-    #[cfg_attr(not(test), allow(dead_code))]
     written: Receiver<SettingsWritten>,
     /// 席の表示倍率が入った（席が起きた・切り替わった・値が届いた）。次の刻みで送り直す。
     seats_changed: bool,
@@ -115,7 +112,6 @@ pub(crate) fn open_from_menu(world: &mut World, owner: GhostSeatId) {
 }
 
 /// 台本の `\![open,configurationdialog,ID]`（出すゴーストは台本を流した席）。
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn open_from_script(world: &mut World, seat: GhostSeatId, id: Option<&str>) {
     let page = match model::page_for_dialog_id(id) {
         Some(kind) => PageRequest::Select(model::page_id(kind)),
@@ -250,7 +246,6 @@ fn describe(world: &World, awake: &[GhostSeatId], shown: GhostSeatId) -> Setting
 }
 
 /// 土台からの知らせを受ける（`reactor/icon_actions.rs` が呼ぶ）。
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn on_notice(world: &mut World, notice: SettingsNotice) {
     if exited(world) {
         debug!(
@@ -279,7 +274,6 @@ pub(crate) fn on_notice(world: &mut World, notice: SettingsNotice) {
 }
 
 /// 書きの列から戻った知らせと observer が積んだ席の移り変わりを片づけ、窓へ送り直す系（毎刻み）。
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn drain_written(world: &mut World) {
     let Some(mut desk) = world.get_non_send_mut::<SettingsDesk>() else {
         return;
@@ -353,7 +347,6 @@ fn exited(world: &World) -> bool {
 /// 窓口を据え、席の移り変わりの observer と、書けたの取り出しの系を Input の段（`dispatch_pointer_events` の後）へ登録する（プロセスに 1 回）。
 ///
 /// observer は窓口に仕事を積むだけで、送り直しは次の [`drain_written`] で行う。
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn register(world: &mut World) {
     world.insert_non_send(SettingsDesk::default());
     // 切り替えの GhostSeatCurrent の入れ替えでは新しいセッションがまだ席に無いので、表示倍率が入った時点に結ぶ。
@@ -399,21 +392,18 @@ pub(crate) fn written_for_test(world: &World) -> Vec<SettingsWritten> {
 }
 
 /// 窓が開いた知らせ（下げて描いている値の文もここで組み直す）。
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn on_opened(world: &mut World) {
     desk_mut(world).open = true;
     refresh(world);
 }
 
 /// 窓が閉じた知らせ。
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn on_closed(world: &mut World) {
     apply::flush_zoom(world);
     desk_mut(world).open = false;
 }
 
 /// ページを選んだ知らせ（次に開くときのページに使う）。
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn on_page_selected(world: &mut World, page: SettingsPageId) {
     match model::page_kind(page) {
         Some(kind) => desk_mut(world).last_page = Some(kind),
@@ -426,7 +416,6 @@ pub(crate) fn on_page_selected(world: &mut World, page: SettingsPageId) {
 }
 
 /// 相手を選び替えた知らせ（`index` は起きた順の席の位置）。
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn on_subject_selected(
     world: &mut World,
     page: SettingsPageId,

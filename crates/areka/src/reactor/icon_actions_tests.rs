@@ -504,4 +504,22 @@ mod dispatching {
 
         assert!(lines_of(&lines, "tray_icons_lost").is_empty(), "{lines:?}");
     }
+
+    #[test]
+    fn a_settings_notice_reaches_the_settings_desk() {
+        let (mut world, a, _b, fake) = two_seats();
+        crate::settings::open_from_menu(&mut world, a.id);
+        assert_eq!(fake.borrow().settings.len(), 1);
+
+        deliver(
+            &mut world,
+            Notice::Settings(areka_reactor::SettingsNotice::Opened),
+        );
+
+        assert_eq!(
+            fake.borrow().refreshed.len(),
+            1,
+            "開いた知らせで中身を送り直す"
+        );
+    }
 }

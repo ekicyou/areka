@@ -393,7 +393,7 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
         cue_sinks: seat_cues::cue_sinks,
         stop_reactor: reactor::stop,
         open_readme: menu::readme_window::show_readme,
-        open_settings: areka_session::body_systems::skip_open_settings,
+        open_settings: settings::open_from_script,
     };
 
 fn register_body_after_input(world: &mut World) {
@@ -403,6 +403,7 @@ fn register_body_after_input(world: &mut World) {
     mcp::register(world);
     reactor::register(world);
     menu::readme_window::register(world);
+    settings::register(world);
 }
 
 fn bind_body_seat(world: &mut World, seat: areka_placement::seat::GhostSeatId) {
