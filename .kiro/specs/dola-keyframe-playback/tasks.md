@@ -50,7 +50,7 @@
   - _Dispatch: standard — 段階の分岐と戻す止め方の値を新しく書く_
   - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.9, 10.6_
 
-- [ ] 3. 項目の表にキーフレームの項目を入れ、評価の入口を分ける
+- [x] 3. 項目の表にキーフレームの項目を入れ、評価の入口を分ける
   - 変数ごとの項目にキーフレームの中身の欄を 1 つ足し、キーフレームの項目を入れる口・キーフレームの項目を持つ group の一覧・つながない値を 1 度だけ intern する口を足す
   - 引きの口を 3 つ足す: 変数のキーフレームの group（`keyframe_group_for(variable) -> Option<u64>`）・group がキーフレームか（`is_keyframe_group(gid) -> bool`）・group の中身（`keyframe_body(group_id) -> Option<&KeyframeBody>`）。5.1・5.2・6.1 はこの口だけを使い、項目の表のモジュールを直さない
   - 刻みの評価・始まった項目の評価・終わった後の値の集め方の頭でキーフレームの項目を分け、段階から求めた値を返す。キーフレームの項目はいつも「始まった」扱いにして、遅れの間も同じ刻みで値か「当てていない」を出す
@@ -209,3 +209,4 @@
 ## Implementation Notes
 - keyframe.rs は頭に `#![allow(dead_code)]` を持つ（2.1 時点で未配線）。項目の表から使い始める 3 で外す。設計の `PointTrack.discrete` 欄はまだ無く、`only_discrete_and_default` が代わりを担う。
 - 2.2 で `Phase`・`phase()`・`KeyframeBody`・`KeyframeShape`・`FadeTrack`（欄は pub）を keyframe.rs に置いた。`KeyframeBody::holds_discrete` と `PointTrack.discrete` は未追加で、intern を手放す 3 で要るなら足す。
+- 3 で keyframe.rs の未使用の項目に `#[cfg_attr(not(test), expect(dead_code, reason = ...))]` を付けた。口のファイル（4・5・6）が使い始めたら外す（外し忘れは clippy が知らせる）。`mod keyframe` は `pub(crate)`。

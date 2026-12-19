@@ -269,7 +269,11 @@ mod phases {
     use crate::time::TimeScale;
     use crate::time::testing::{at_ms, delta_ms, ms};
 
-    fn instance(loop_count: i32, loops_completed: u64, lap: TimeSpan) -> StoryboardInstance {
+    pub(super) fn instance(
+        loop_count: i32,
+        loops_completed: u64,
+        lap: TimeSpan,
+    ) -> StoryboardInstance {
         StoryboardInstance {
             storyboard_name: String::new(),
             state: InstanceState::Playing,
@@ -489,5 +493,206 @@ mod idle_values {
         for phase in [Phase::Delay, Phase::Gap, Phase::Ended] {
             assert_eq!(b.sample(phase), KeyframeSample::Unapplied, "{phase:?}");
         }
+    }
+}
+
+mod manager {
+    use std::collections::{BTreeMap, HashMap};
+    use std::rc::Weak;
+
+    use super::phases::instance;
+    use super::*;
+    use crate::compile::VariableTypeHint;
+    use crate::compile::{CompiledSegment, CompiledStoryboard, CompiledVariableTimeline};
+    use crate::runtime::timeline_manager::TimelineManager;
+    use crate::storyboard::InterruptionPolicy;
+    use crate::time::TimeScale;
+    use crate::time::testing::{at_ms, delta_ms, ms};
+    use crate::transition::TransitionValue;
+
+    const KF: u64 = 5;
+    const SB: u64 = 3;
+
+    fn body(
+        points: Vec<(f64, TrackValue, Option<EasingFunction>)>,
+        fill: FillMode,
+    ) -> KeyframeBody {
+        KeyframeBody {
+            duration: ms(400),
+            shape: KeyframeShape::Points(PointTrack::new(points, linear(), fill, None)),
+        }
+    }
+
+    fn ramp(fill: FillMode) -> KeyframeBody {
+        body(vec![(0.0, s(0.0), None), (1.0, s(10.0), None)], fill)
+    }
+
+    fn storyboard(var: &str) -> CompiledStoryboard {
+        let mut timelines = BTreeMap::new();
+        timelines.insert(
+            var.to_string(),
+            CompiledVariableTimeline {
+                variable_type: VariableTypeHint::Float,
+                segments: vec![CompiledSegment {
+                    start_time: delta_ms(0),
+                    end_time: delta_ms(100),
+                    from_value: TransitionValue::Scalar(100.0),
+                    to_value: TransitionValue::Scalar(200.0),
+                    easing: None,
+                }],
+                base_duration: delta_ms(100),
+                min_value: None,
+                max_value: None,
+            },
+        );
+        CompiledStoryboard {
+            storyboard_name: "test".to_string(),
+            timelines,
+            time_scale: TimeScale::ONE,
+            loop_count: 1,
+            interruption_policy: InterruptionPolicy::Conclude,
+            loop_offset: None,
+            total_base_duration: ms(100),
+            triggers: Vec::new(),
+        }
+    }
+
+    fn instances() -> BTreeMap<u64, StoryboardInstance> {
+        let mut sb = instance(1, 0, ms(100));
+        sb.loop_start = at_ms(0);
+        sb.direct_tag = None;
+        BTreeMap::from([(SB, sb), (KF, instance(1, 0, ms(400)))])
+    }
+
+    fn kf(sample: KeyframeSample) -> Option<EvaluatedValue> {
+        Some(EvaluatedValue::Keyframe(sample))
+    }
+
+    #[test]
+    fn ticking_a_keyframe_entry_yields_the_keyframe_value() {
+        let mut tm = TimelineManager::new();
+        tm.insert_entries(SB, &storyboard("x"));
+        tm.insert_keyframe_entry(KF, "x", ramp(FillMode::None));
+        let insts = instances();
+        assert_eq!(
+            tm.evaluate("x", at_ms(1100), &insts),
+            kf(applied(SampleValue::Scalar(2.5), 1.0))
+        );
+    }
+
+    #[test]
+    fn keyframe_entry_counts_as_started_during_its_delay() {
+        let insts = instances();
+        let mut tm = TimelineManager::new();
+        tm.insert_entries(SB, &storyboard("x"));
+        tm.insert_keyframe_entry(KF, "x", ramp(FillMode::None));
+        assert_eq!(
+            tm.evaluate("x", at_ms(999), &insts),
+            kf(KeyframeSample::Unapplied)
+        );
+        assert_eq!(
+            tm.evaluate_started_entry(KF, "x", at_ms(999), &insts[&KF]),
+            Some(EvaluatedValue::Keyframe(KeyframeSample::Unapplied))
+        );
+
+        let mut tm = TimelineManager::new();
+        tm.insert_keyframe_entry(KF, "x", ramp(FillMode::Backwards));
+        assert_eq!(
+            tm.evaluate_started_entry(KF, "x", at_ms(999), &insts[&KF]),
+            Some(EvaluatedValue::Keyframe(applied(
+                SampleValue::Scalar(0.0),
+                1.0
+            )))
+        );
+        assert_eq!(
+            tm.evaluate_started_entry(KF, "x", at_ms(1200), &insts[&KF]),
+            Some(EvaluatedValue::Keyframe(applied(
+                SampleValue::Scalar(5.0),
+                1.0
+            )))
+        );
+    }
+
+    #[test]
+    fn final_values_follow_the_ended_phase() {
+        let mut tm = TimelineManager::new();
+        tm.insert_keyframe_entry(KF, "x", ramp(FillMode::Forwards));
+        tm.insert_keyframe_entry(KF + 1, "y", ramp(FillMode::Backwards));
+        assert_eq!(
+            tm.collect_final_values(KF),
+            HashMap::from([(
+                "x".to_string(),
+                EvaluatedValue::Keyframe(applied(SampleValue::Scalar(10.0), 1.0))
+            )])
+        );
+        assert_eq!(
+            tm.collect_final_values(KF + 1),
+            HashMap::from([(
+                "y".to_string(),
+                EvaluatedValue::Keyframe(KeyframeSample::Unapplied)
+            )])
+        );
+    }
+
+    #[test]
+    fn lookups_answer_only_for_keyframe_entries() {
+        let mut tm = TimelineManager::new();
+        tm.insert_entries(SB, &storyboard("x"));
+        tm.insert_keyframe_entry(KF, "x", ramp(FillMode::None));
+        tm.insert_entries(SB + 10, &storyboard("y"));
+
+        assert_eq!(tm.keyframe_group_for("x"), Some(KF));
+        assert_eq!(tm.keyframe_group_for("y"), None);
+        assert_eq!(tm.keyframe_group_for("z"), None);
+        assert!(tm.is_keyframe_group(KF));
+        assert!(!tm.is_keyframe_group(SB));
+        assert!(!tm.is_keyframe_group(99));
+        assert_eq!(tm.keyframe_body(KF).map(|b| b.duration), Some(ms(400)));
+        assert!(tm.keyframe_body(SB).is_none());
+        assert_eq!(tm.keyframe_group_ids().collect::<Vec<_>>(), vec![KF]);
+    }
+
+    fn discrete_body(tm: &mut TimelineManager) -> (KeyframeBody, Weak<DynamicValue>) {
+        let rc = tm.intern(&DynamicValue::Integer(42));
+        assert!(Rc::ptr_eq(&rc, &tm.intern(&DynamicValue::Integer(42))));
+        let weak = Rc::downgrade(&rc);
+        let b = body(
+            vec![
+                (0.0, TrackValue::Discrete(rc), None),
+                (1.0, TrackValue::Default, None),
+            ],
+            FillMode::None,
+        );
+        assert!(b.holds_discrete());
+        assert!(!ramp(FillMode::None).holds_discrete());
+        (b, weak)
+    }
+
+    #[test]
+    fn removing_entries_releases_unused_interned_values() {
+        let mut tm = TimelineManager::new();
+        let (b, weak) = discrete_body(&mut tm);
+        tm.insert_keyframe_entry(KF, "x", b);
+        assert!(weak.upgrade().is_some());
+        tm.remove_entries(KF);
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
+    fn removing_a_variable_entry_releases_unused_interned_values() {
+        let mut tm = TimelineManager::new();
+        let (b, weak) = discrete_body(&mut tm);
+        tm.insert_keyframe_entry(KF, "x", b);
+        tm.remove_variable_entry(KF, "x");
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
+    fn dropping_an_orphan_entry_releases_unused_interned_values() {
+        let mut tm = TimelineManager::new();
+        let (b, weak) = discrete_body(&mut tm);
+        tm.insert_keyframe_entry(KF, "x", b);
+        assert_eq!(tm.evaluate("x", at_ms(1100), &BTreeMap::new()), None);
+        assert!(weak.upgrade().is_none());
     }
 }

@@ -1,6 +1,4 @@
 //! キーフレームの点の並びから 1 回の途中の値と当て具合を求める。
-// The playback items that call this are wired in a later step; until then the lib build sees it unused.
-#![allow(dead_code)]
 
 use std::ops::RangeInclusive;
 use std::rc::Rc;
@@ -49,6 +47,13 @@ pub(crate) struct KeyframeBody {
     pub shape: KeyframeShape,
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the keyframe facade that calls these is wired in a later step"
+    )
+)]
 pub(crate) enum KeyframeShape {
     Points(PointTrack),
     Fade(FadeTrack),
@@ -90,8 +95,26 @@ impl KeyframeBody {
             _ => KeyframeSample::Unapplied,
         }
     }
+
+    /// つながない値を持つか（項目を除いたときに intern の表を手放す目印）。
+    pub(crate) fn holds_discrete(&self) -> bool {
+        match &self.shape {
+            KeyframeShape::Points(track) => track
+                .points
+                .iter()
+                .any(|point| matches!(point.value, TrackValue::Discrete(_))),
+            KeyframeShape::Fade(fade) => matches!(fade.value, SampleValue::Discrete(_)),
+        }
+    }
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the keyframe facade that calls these is wired in a later step"
+    )
+)]
 /// 点の並びが持つ値（つながない値は intern 済み）。
 #[derive(Debug, Clone)]
 pub(crate) enum TrackValue {
@@ -116,6 +139,13 @@ pub(crate) struct PointTrack {
     range: Option<RangeInclusive<f64>>,
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the keyframe facade that calls these is wired in a later step"
+    )
+)]
 impl PointTrack {
     /// 検査を通った点から組む（並べ替えと同じ割合の後勝ちをここで行う）。
     pub(crate) fn new(

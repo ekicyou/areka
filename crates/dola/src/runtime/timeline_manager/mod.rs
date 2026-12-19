@@ -1,6 +1,7 @@
 //! 購読変数ごとのタイムテーブル管理と時刻ベース評価。
 
 use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 
 use crate::compile::{CompiledSegment, CompiledStoryboard, VariableTypeHint};
 use crate::time::{TimeDelta, TimePoint};
@@ -8,8 +9,11 @@ use crate::time::{TimeDelta, TimePoint};
 use super::instance_manager::StoryboardInstance;
 use super::interpolator::{Interpolator, ObjectInternPool};
 use super::types::EvaluatedValue;
+use crate::value::DynamicValue;
 
-mod keyframe;
+pub(crate) mod keyframe;
+
+use keyframe::{KeyframeBody, Phase, phase};
 
 /// 変数ごとのタイムライン。
 pub(crate) struct VariableTimeline {
@@ -24,6 +28,30 @@ pub(crate) struct TimelineEntry {
     /// 値域（コンパイル結果の min_value／max_value）
     pub min_value: Option<f64>,
     pub max_value: Option<f64>,
+    /// キーフレームの再生の中身（このときは `segments` が空）
+    pub keyframe: Option<Box<KeyframeBody>>,
+}
+
+impl TimelineEntry {
+    fn keyframe_value(&self, phase: Phase) -> Option<EvaluatedValue> {
+        let body = self.keyframe.as_deref()?;
+        Some(EvaluatedValue::Keyframe(body.sample(phase)))
+    }
+
+    fn keyframe_value_at(
+        &self,
+        instance: &StoryboardInstance,
+        now: TimePoint,
+    ) -> Option<EvaluatedValue> {
+        let body = self.keyframe.as_deref()?;
+        self.keyframe_value(phase(instance, body.duration, now))
+    }
+
+    fn holds_discrete(&self) -> bool {
+        self.keyframe
+            .as_deref()
+            .is_some_and(KeyframeBody::holds_discrete)
+    }
 }
 
 impl TimelineEntry {
@@ -87,6 +115,7 @@ impl TimelineManager {
                 variable_type: timeline.variable_type.clone(),
                 min_value: timeline.min_value,
                 max_value: timeline.max_value,
+                keyframe: None,
             };
 
             self.timelines
@@ -115,9 +144,13 @@ impl TimelineManager {
     ) -> Option<EvaluatedValue> {
         let timeline = self.timelines.get_mut(variable_name)?;
         // インスタンスの無い項目（取り残し）だけを捨てる。生きた項目は remove_entries だけが消す
-        timeline
-            .entries
-            .retain(|e| instances.contains_key(&e.group_id));
+        let released = retain_entries(&mut timeline.entries, |e| {
+            instances.contains_key(&e.group_id)
+        });
+        if released {
+            self.intern_pool.release_unused();
+        }
+        let timeline = self.timelines.get(variable_name)?;
 
         // (始まったか, group_id) の大きい項目を取る
         let mut best_value: Option<((bool, u64), EvaluatedValue)> = None;
@@ -126,6 +159,14 @@ impl TimelineManager {
             let Some(instance) = instances.get(&entry.group_id) else {
                 continue;
             };
+
+            if let Some(val) = entry.keyframe_value_at(instance, now) {
+                let key = (true, entry.group_id);
+                if best_value.as_ref().is_none_or(|(best, _)| key > *best) {
+                    best_value = Some((key, val));
+                }
+                continue;
+            }
 
             let effective_time = value_time(now, instance);
             let started = entry_started(entry, instance, effective_time);
@@ -159,6 +200,9 @@ impl TimelineManager {
             .entries
             .iter()
             .find(|e| e.group_id == group_id)?;
+        if entry.keyframe.is_some() {
+            return entry.keyframe_value_at(instance, now);
+        }
         let effective_time = value_time(now, instance);
         if !entry_started(entry, instance, effective_time) {
             return None;
@@ -172,9 +216,12 @@ impl TimelineManager {
 
         for (var_name, timeline) in &self.timelines {
             for entry in &timeline.entries {
-                if entry.group_id == group_id
-                    && let Some(last_seg) = entry.segments.last()
-                {
+                if entry.group_id != group_id {
+                    continue;
+                }
+                if let Some(val) = entry.keyframe_value(Phase::Ended) {
+                    result.insert(var_name.clone(), val);
+                } else if let Some(last_seg) = entry.segments.last() {
                     let val = entry.value_at(last_seg, 1.0, &mut self.intern_pool);
                     result.insert(var_name.clone(), val);
                 }
@@ -186,15 +233,21 @@ impl TimelineManager {
 
     /// group_id の全エントリを削除。
     pub fn remove_entries(&mut self, group_id: u64) {
+        let mut released = false;
         for timeline in self.timelines.values_mut() {
-            timeline.entries.retain(|e| e.group_id != group_id);
+            released |= retain_entries(&mut timeline.entries, |e| e.group_id != group_id);
+        }
+        if released {
+            self.intern_pool.release_unused();
         }
     }
 
     /// group_id の 1 つの変数の項目だけを削除。
     pub fn remove_variable_entry(&mut self, group_id: u64, variable_name: &str) {
-        if let Some(timeline) = self.timelines.get_mut(variable_name) {
-            timeline.entries.retain(|e| e.group_id != group_id);
+        if let Some(timeline) = self.timelines.get_mut(variable_name)
+            && retain_entries(&mut timeline.entries, |e| e.group_id != group_id)
+        {
+            self.intern_pool.release_unused();
         }
     }
 
@@ -283,6 +336,89 @@ impl TimelineManager {
 
         result
     }
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the keyframe facade that calls these is wired in a later step"
+    )
+)]
+impl TimelineManager {
+    /// キーフレームの項目を 1 つ入れる。
+    pub(crate) fn insert_keyframe_entry(
+        &mut self,
+        group_id: u64,
+        variable: &str,
+        body: KeyframeBody,
+    ) {
+        self.timelines
+            .entry(variable.to_string())
+            .or_insert_with(|| VariableTimeline {
+                entries: Vec::new(),
+            })
+            .entries
+            .push(TimelineEntry {
+                group_id,
+                segments: Vec::new(),
+                variable_type: VariableTypeHint::Float,
+                min_value: None,
+                max_value: None,
+                keyframe: Some(Box::new(body)),
+            });
+    }
+
+    /// つながない値を intern して Rc を返す（開始の時に 1 度だけ）。
+    pub(crate) fn intern(&mut self, value: &DynamicValue) -> Rc<DynamicValue> {
+        self.intern_pool.intern(value)
+    }
+
+    /// キーフレームの項目を持つ group_id の一覧。
+    pub(crate) fn keyframe_group_ids(&self) -> impl Iterator<Item = u64> + '_ {
+        self.keyframe_entries().map(|e| e.group_id)
+    }
+
+    /// 変数のキーフレームの項目の group_id。
+    pub(crate) fn keyframe_group_for(&self, variable: &str) -> Option<u64> {
+        self.timelines
+            .get(variable)?
+            .entries
+            .iter()
+            .filter(|e| e.keyframe.is_some())
+            .map(|e| e.group_id)
+            .max()
+    }
+
+    /// group_id がキーフレームの項目か。
+    pub(crate) fn is_keyframe_group(&self, gid: u64) -> bool {
+        self.keyframe_body(gid).is_some()
+    }
+
+    /// group_id のキーフレームの中身。
+    pub(crate) fn keyframe_body(&self, group_id: u64) -> Option<&KeyframeBody> {
+        self.keyframe_entries()
+            .find(|e| e.group_id == group_id)
+            .and_then(|e| e.keyframe.as_deref())
+    }
+
+    fn keyframe_entries(&self) -> impl Iterator<Item = &TimelineEntry> {
+        self.timelines
+            .values()
+            .flat_map(|tl| &tl.entries)
+            .filter(|e| e.keyframe.is_some())
+    }
+}
+
+/// `keep` を満たす項目だけを残す。つながない値を持つキーフレームの項目を除いたら true。
+fn retain_entries(entries: &mut Vec<TimelineEntry>, keep: impl Fn(&TimelineEntry) -> bool) -> bool {
+    let mut released = false;
+    entries.retain(|e| {
+        let kept = keep(e);
+        released |= !kept && e.holds_discrete();
+        kept
+    });
+    released
 }
 
 /// 台本の時刻（経った長さの前向きの写し）。Pause 中は pause 開始時点で固定。
