@@ -3,7 +3,7 @@ use std::sync::mpsc;
 
 use areka_emo_atlas::LimitItem;
 use areka_placement::seat::SeatMapForTest as _;
-use areka_reactor::{FoundationState, SettingsWindowDescription};
+use areka_reactor::{FoundationState, SettingsNotice, SettingsWindowDescription};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::spine::SPIN_WAIT;
 use areka_session::ghost_seats_test_support::first_seat;
@@ -17,7 +17,7 @@ use super::*;
 use crate::sample_test_support::switch_rig;
 use crate::settings::model::{MAX_FRAMES, MAX_PIXELS, MAX_TOTAL_PIXELS};
 use crate::settings::tests::{fake_world, named, refreshed, seat};
-use crate::settings::{on_closed, on_opened};
+use crate::settings::{Answer, change_sender, drain_written, on_closed, on_notice, on_opened};
 use crate::write_queue::push;
 
 const SHELL: &str = "areka.scaling.shell";
@@ -388,8 +388,9 @@ fn bar(seat: GhostSeatId, percent: u32, serial: u64) -> SettingsWritten {
         seat,
         item: ZOOM,
         serial: Some(EditSerial(serial)),
+        before: Some(SettingValue::Slider(100)),
         value: SettingValue::Slider(percent),
-        outcome: WriteOutcome::Written,
+        outcome: Some(WriteOutcome::Written),
     }
 }
 
@@ -427,8 +428,9 @@ fn the_bar_and_the_toggle_are_remembered_and_reach_the_seat() {
                         seat,
                         item: BALLOON_SYNC,
                         serial: Some(EditSerial(2)),
+                        before: Some(SettingValue::Toggle(true)),
                         value: SettingValue::Toggle(false),
-                        outcome: WriteOutcome::Written,
+                        outcome: Some(WriteOutcome::Written),
                     },
                 ],
                 [Some("125".to_owned()), Some("false".to_owned())],
@@ -559,4 +561,374 @@ fn a_bar_write_after_the_window_reopens_is_remembered_and_reaches_the_seat() {
             true
         )
     );
+}
+
+// ---- 書けたの受け取りと記録 ----
+
+fn open_window() -> (
+    World,
+    std::rc::Rc<std::cell::RefCell<crate::menu::reactor_show::FakeFoundation>>,
+    GhostSeatId,
+) {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let a = seat(&mut world, "a", 100, true);
+    world.insert_non_send(SettingsDesk {
+        open: true,
+        shown: Some(a),
+        ..SettingsDesk::default()
+    });
+    (world, fake, a)
+}
+
+fn arrive(world: &World, written: SettingsWritten) {
+    change_sender(world)
+        .expect("窓口がある")
+        .send(written)
+        .expect("送れる");
+}
+
+fn from_window(
+    seat: GhostSeatId,
+    item: SettingId,
+    serial: u64,
+    before: SettingValue,
+    value: SettingValue,
+    outcome: Option<WriteOutcome>,
+) -> SettingsWritten {
+    SettingsWritten {
+        seat,
+        item,
+        serial: Some(EditSerial(serial)),
+        before: Some(before),
+        value,
+        outcome,
+    }
+}
+
+fn bar_written(seat: GhostSeatId, before: u32, percent: u32, serial: u64) -> SettingsWritten {
+    from_window(
+        seat,
+        ZOOM,
+        serial,
+        SettingValue::Slider(before),
+        SettingValue::Slider(percent),
+        Some(WriteOutcome::Written),
+    )
+}
+
+type Line = (tracing::Level, String, String, String, String);
+
+fn changed_lines(events: &[log_capture_kit::CapturedEvent]) -> Vec<Line> {
+    named(events, "setting_changed")
+        .into_iter()
+        .map(|e| {
+            let field = |name| e.field(name).unwrap_or_default().to_owned();
+            (
+                e.level,
+                field("item"),
+                e.field_str("ghost").unwrap_or_default().to_owned(),
+                field("before"),
+                field("after"),
+            )
+        })
+        .collect()
+}
+
+fn line(item: SettingId, before: &str, after: &str) -> Line {
+    (
+        tracing::Level::INFO,
+        item.0.to_string(),
+        "a".to_owned(),
+        before.to_owned(),
+        after.to_owned(),
+    )
+}
+
+#[test]
+fn the_bar_is_recorded_as_one_line_when_it_settles() {
+    let (mut world, fake, a) = open_window();
+    arrive(&world, bar_written(a, 100, 110, 1));
+    arrive(&world, bar_written(a, 110, 150, 2));
+
+    let ((), drained) = capture(|| drain_written(&mut world));
+    let ((), settled) = capture(|| {
+        on_notice(&mut world, SettingsNotice::Settled { item: ZOOM });
+        on_notice(&mut world, SettingsNotice::Settled { item: ZOOM });
+    });
+
+    assert_eq!(
+        (
+            changed_lines(&drained),
+            changed_lines(&settled),
+            world.non_send::<SettingsDesk>().acked.get(&ZOOM).copied(),
+            refreshed(&fake)
+                .iter()
+                .map(|d| item_acked(d, ZOOM))
+                .collect::<Vec<_>>(),
+        ),
+        (
+            Vec::new(),
+            vec![line(ZOOM, "Slider(100)", "Slider(150)")],
+            Some(EditSerial(2)),
+            vec![Some(EditSerial(2))],
+        )
+    );
+}
+
+#[test]
+fn a_settle_with_nothing_pending_does_nothing() {
+    let (mut world, fake, _a) = open_window();
+
+    let ((), events) = capture(|| on_notice(&mut world, SettingsNotice::Settled { item: ZOOM }));
+
+    assert_eq!((events.len(), refreshed(&fake).len()), (0, 0));
+}
+
+#[test]
+fn closing_reselecting_or_another_item_ends_the_bar_line() {
+    type Boundary = fn(&mut World, GhostSeatId);
+    let cases: [(&str, Boundary, Vec<Line>); 3] = [
+        (
+            "閉じた",
+            |world, _| on_notice(world, SettingsNotice::Closed),
+            vec![line(ZOOM, "Slider(100)", "Slider(150)")],
+        ),
+        (
+            "選び替え",
+            |world, _| {
+                on_notice(
+                    world,
+                    SettingsNotice::SubjectSelected {
+                        page: crate::settings::model::page_id(
+                            crate::settings::model::PageKind::ThisGhost,
+                        ),
+                        index: 0,
+                        serial: EditSerial(9),
+                    },
+                )
+            },
+            vec![line(ZOOM, "Slider(100)", "Slider(150)")],
+        ),
+        (
+            "ほかの項目",
+            |world, a| {
+                arrive(
+                    world,
+                    from_window(
+                        a,
+                        BALLOON_SYNC,
+                        3,
+                        SettingValue::Toggle(true),
+                        SettingValue::Toggle(false),
+                        Some(WriteOutcome::Written),
+                    ),
+                );
+                drain_written(world);
+            },
+            vec![
+                line(ZOOM, "Slider(100)", "Slider(150)"),
+                line(BALLOON_SYNC, "Toggle(true)", "Toggle(false)"),
+            ],
+        ),
+    ];
+    for (name, boundary, want) in cases {
+        let (mut world, _fake, a) = open_window();
+        arrive(&world, bar_written(a, 100, 125, 1));
+        arrive(&world, bar_written(a, 125, 150, 2));
+        drain_written(&mut world);
+
+        let ((), events) = capture(|| boundary(&mut world, a));
+
+        assert_eq!(changed_lines(&events), want, "（{name}）");
+    }
+}
+
+#[test]
+fn a_failed_or_withheld_write_is_recorded_and_nothing_else_happens() {
+    let cases = [
+        (
+            Some(WriteOutcome::Failed(areka_sylphya::WriteFailed::Stopped)),
+            "setting_write_failed",
+            tracing::Level::ERROR,
+        ),
+        (
+            Some(WriteOutcome::Withheld),
+            "setting_withheld",
+            tracing::Level::WARN,
+        ),
+        (None, "setting_write_lost", tracing::Level::ERROR),
+    ];
+    for (outcome, event, level) in cases {
+        let (mut world, fake, a) = open_window();
+        arrive(
+            &world,
+            from_window(
+                a,
+                MAX_FRAMES,
+                4,
+                SettingValue::Integer(IntegerEntry::Value(10)),
+                SettingValue::Integer(IntegerEntry::Value(20)),
+                outcome.clone(),
+            ),
+        );
+
+        let ((), events) = capture(|| drain_written(&mut world));
+
+        let recorded: Vec<_> = events
+            .iter()
+            .map(|e| (e.level, e.field_str("event").map(str::to_owned)))
+            .collect();
+        let desk = world.non_send::<SettingsDesk>();
+        let fake = fake.borrow();
+        assert_eq!(
+            (
+                recorded,
+                desk.acked.get(&MAX_FRAMES).copied(),
+                desk.open,
+                fake.refreshed.len(),
+                fake.settings.len(),
+                fake.closes,
+            ),
+            (
+                vec![(level, Some(event.to_owned()))],
+                Some(EditSerial(4)),
+                true,
+                1,
+                0,
+                0,
+            ),
+            "（{outcome:?}）"
+        );
+    }
+}
+
+#[test]
+fn a_job_that_ends_without_answering_answers_as_lost() {
+    let (mut world, _fake, a) = open_window();
+    let answer = Answer::new(
+        change_sender(&world).expect("窓口がある"),
+        from_window(
+            a,
+            ZOOM,
+            5,
+            SettingValue::Slider(100),
+            SettingValue::Slider(150),
+            None,
+        ),
+    );
+    drop(answer);
+
+    let ((), events) = capture(|| drain_written(&mut world));
+
+    assert_eq!(
+        (
+            named(&events, "setting_write_lost").len(),
+            world.non_send::<SettingsDesk>().acked.get(&ZOOM).copied(),
+        ),
+        (1, Some(EditSerial(5)))
+    );
+}
+
+#[test]
+fn a_write_from_outside_is_not_recorded_and_refreshes_the_window() {
+    let (mut world, fake, a) = open_window();
+    arrive(&world, written_outside(a, ScalingChange::Shell(zoom(175))));
+
+    let ((), events) = capture(|| drain_written(&mut world));
+
+    assert_eq!(
+        (
+            events.len(),
+            world.non_send::<SettingsDesk>().acked.get(&ZOOM).copied(),
+            refreshed(&fake).len(),
+        ),
+        (0, None, 1)
+    );
+}
+
+fn pushed_bar(world: &mut World, seat: GhostSeatId, serial: u64) {
+    world
+        .non_send_mut::<SettingsDesk>()
+        .latest_zoom
+        .insert(seat, Arc::new(AtomicU64::new(serial)));
+}
+
+#[test]
+fn a_settle_before_the_last_bar_answers_waits_for_it() {
+    let (mut world, _fake, a) = open_window();
+    pushed_bar(&mut world, a, 2);
+    arrive(&world, bar_written(a, 100, 110, 1));
+    drain_written(&mut world);
+
+    let ((), settled) = capture(|| on_notice(&mut world, SettingsNotice::Settled { item: ZOOM }));
+    arrive(&world, bar_written(a, 110, 150, 2));
+    let ((), drained) = capture(|| drain_written(&mut world));
+    let ((), closed) = capture(|| on_notice(&mut world, SettingsNotice::Closed));
+
+    assert_eq!(
+        (
+            changed_lines(&settled),
+            changed_lines(&drained),
+            changed_lines(&closed),
+        ),
+        (
+            Vec::new(),
+            vec![line(ZOOM, "Slider(100)", "Slider(150)")],
+            Vec::new(),
+        )
+    );
+}
+
+#[test]
+fn a_waiting_settle_ends_the_line_when_the_last_bar_is_not_written() {
+    type Answered = fn(&mut World, GhostSeatId);
+    let cases: [(&str, Answered); 2] = [
+        ("書けなかった", |world, a| {
+            arrive(
+                world,
+                from_window(
+                    a,
+                    ZOOM,
+                    2,
+                    SettingValue::Slider(110),
+                    SettingValue::Slider(150),
+                    Some(WriteOutcome::Failed(areka_sylphya::WriteFailed::Stopped)),
+                ),
+            );
+            drain_written(world);
+        }),
+        ("書く記憶が無い", |world, _| {
+            on_notice(
+                world,
+                SettingsNotice::Changed {
+                    item: ZOOM,
+                    value: SettingValue::Slider(150),
+                    serial: EditSerial(2),
+                },
+            );
+        }),
+    ];
+    for (name, answered) in cases {
+        let (mut world, _fake, a) = open_window();
+        pushed_bar(&mut world, a, 2);
+        arrive(&world, bar_written(a, 100, 110, 1));
+        drain_written(&mut world);
+        on_notice(&mut world, SettingsNotice::Settled { item: ZOOM });
+
+        let ((), events) = capture(|| {
+            answered(&mut world, a);
+            on_notice(&mut world, SettingsNotice::Closed);
+        });
+
+        let desk = world.non_send::<SettingsDesk>();
+        assert_eq!(
+            (
+                changed_lines(&events),
+                desk.zoom_settling,
+                desk.zoom_adjustment.is_none(),
+            ),
+            (vec![line(ZOOM, "Slider(100)", "Slider(110)")], false, true),
+            "（{name}）"
+        );
+    }
 }

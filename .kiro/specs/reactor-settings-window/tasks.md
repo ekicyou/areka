@@ -165,7 +165,7 @@
   - _Dispatch: standard, effort high — 畳みの規則は設計が決めるが、スレッドをまたぐ控えと順番の扱いが細かい_
   - _Requirements: 4.3, 4.4, 4.5, 4.7, 4.9, 4.10, 5.2, 5.5, 6.1_
 
-- [ ] 3.6 書けた結果を受け、受けた番号を進め、変更を記録する
+- [x] 3.6 書けた結果を受け、受けた番号を進め、変更を記録する
   - 3.2 が定めた「書けた」の知らせの受け口（主スレッドを起こす通り道）を窓口に置き、送り口を配る口を足し、毎刻みの系（`drain_written`）で取り出して項目の受けた番号を進め、窓が開いていれば記述を組み直して送る
   - MCP の表示倍率の書きの仕事も、書けたときに番号なしで同じ送り口へ返す（窓の外から変わった値をそろえる）
   - 表示倍率以外の書けたは、項目・ゴースト・前の値・後の値の info を 1 行残す。表示倍率は「席・前の値・最後の値」に畳み、動かし終えた・窓を閉じた・相手を選び替えた・ほかの項目を変えたのどれかで 1 行にする
@@ -280,3 +280,4 @@
 - 3.3: 窓口は `settings::SettingsDesk`（今は `desk_mut` で初めて使うときに入れる NonSend。3.6 で受け口の Receiver を足すときに register で入れる）。開く道は `settings::{open_from_menu(world, owner), open_from_script(world, seat, id)}`（4.2・5.1 が呼ぶ。今は cfg_attr の allow つき）。送り口は `menu::reactor_show::show_settings_window`、偽の土台は `settings` の列に記録する。「情報」の窓の分かれ道は `ReactorWindowStep`
 - 3.4: 値でない知らせは `settings::{on_opened, on_closed, on_page_selected, on_subject_selected}` の 4 つ（私有の `refresh` は開いている間だけ中身を替える口で送る）。設計の単一の口 `on_notice(world, SettingsNotice)`（6 腕の match）は 3.6 で組み、5.1 はそれへ `Notice::Settings` を渡す。3.6 では `on_closed` と `on_subject_selected` に表示倍率の畳んだ 1 行の区切りを足す。送り口 `menu::reactor_show::refresh_settings_window`、偽の土台は `refreshed`
 - 3.5: 値の反映は `settings::apply::{on_changed, check_zoom, check_limit}`。席ごとの最新のバーの番号は `SettingsDesk.latest_zoom`（`Arc<AtomicU64>`・番号だけ）。`SettingsDesk` は書けたの通り道（written_tx・written）を既に持つ＝3.6 は `drain_written`・公開の `change_sender`・register での据え付けを足す。席の記憶の取り方は `settings::seat_kvs`（MCP と共有）。窓の通し番号は reactor のスレッドの `LAST_SERIAL` でプロセスの間ずっと増える（窓を開き直しても続く）＝土台を起こし直す道を足すなら一緒に直す
+- 3.6: 知らせの口は `settings::on_notice(world, SettingsNotice)`（6 腕）、据え付けは `settings::register(world)`（SettingsDesk を入れ、`drain_written` を Input の dispatch_pointer_events の後へ）＝5.1 は main.rs の register_body_after_input から `settings::register` を呼び、icon_actions.rs の `Notice::Settings(n)` を `settings::on_notice` へ渡し、残る `cfg_attr(not(test), allow(dead_code))` を外す。3.7 の observer も同じ register に足す。`SettingsWritten` は `before` と `outcome: Option<WriteOutcome>`（None＝答えずに消えた）を持つ。表示倍率の 1 行は「動かし終えた」の後、最後のバーの書きに答えが返ってから出る（`zoom_settling`）

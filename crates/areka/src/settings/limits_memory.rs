@@ -12,7 +12,7 @@ use areka_sylphya::{PersistKey, WriteOutcome};
 use bevy_ecs::world::World;
 
 use super::model::{MAX_FRAMES, MAX_PIXELS, MAX_TOTAL_PIXELS};
-use super::{SettingsChangeSender, SettingsWritten, seat_kvs};
+use super::{Answer, SettingsChangeSender, SettingsWritten, seat_kvs};
 use crate::write_queue::Job;
 
 pub(super) const KINDS: [LimitKind; 3] =
@@ -83,18 +83,29 @@ pub(crate) fn write_job(
         return None;
     };
     let key = persist_key(kind).to_canonical_key();
+    let limits = AnimationLimits::report();
+    let before = match kind {
+        LimitKind::Frames => limits.frames.value,
+        LimitKind::Pixels => limits.pixels.value,
+        LimitKind::TotalPixels => limits.total_pixels.value,
+    };
     Some(Box::new(move || {
+        let answer = Answer::new(
+            done,
+            SettingsWritten {
+                seat,
+                item,
+                serial,
+                before: Some(SettingValue::Integer(IntegerEntry::Value(before))),
+                value: SettingValue::Integer(IntegerEntry::Value(value)),
+                outcome: None,
+            },
+        );
         let outcome = kvs.put(PersistScope::App, &[(&key, &value.to_string())]);
         if outcome == WriteOutcome::Written {
             AnimationLimits::set_remembered(kind, Some(value));
         }
-        let _ = done.send(SettingsWritten {
-            seat,
-            item,
-            serial,
-            value: SettingValue::Integer(IntegerEntry::Value(value)),
-            outcome,
-        });
+        answer.send(outcome);
     }))
 }
 

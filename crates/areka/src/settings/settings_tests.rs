@@ -340,3 +340,14 @@ fn the_selected_page_is_used_by_the_next_open() {
     let advanced = PageRequest::Keep(model::page_id(PageKind::Advanced));
     assert_eq!(pages, [this_ghost(), advanced, advanced]);
 }
+
+#[test]
+fn register_installs_the_desk_once_with_its_drain() {
+    let mut world = World::new();
+    world.init_resource::<Schedules>();
+
+    register(&mut world);
+
+    assert!(world.get_non_send::<SettingsDesk>().is_some());
+    assert!(change_sender(&world).is_some());
+}

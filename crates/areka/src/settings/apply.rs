@@ -6,17 +6,18 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use areka_emo_atlas::{AnimationLimits, LimitKind, LimitSource, LimitsReport};
 use areka_emo_present::DisplayZoom;
 use areka_ghost::sylphya_wiring::ghost_asker_id;
-use areka_placement::seat::GhostSeatId;
+use areka_placement::display_scaling::seat_display_scaling;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_reactor::{EditSerial, IntegerEntry, MAX_EXACT_INTEGER, SettingId, SettingValue};
 use areka_runtime::scaling_write::{ScalingChange, seat_scaling_sender, write_scaling};
 use areka_session::ghost_session::GhostSeats;
-use areka_sylphya::Kvs;
+use areka_sylphya::{Kvs, WriteOutcome};
 use bevy_ecs::world::World;
-use tracing::warn;
+use tracing::{error, info, warn};
 
 use super::limits_memory::{self, KINDS, setting_id};
 use super::model::{BALLOON_SYNC, ZOOM};
-use super::{SettingsChangeSender, SettingsDesk, SettingsWritten, desk_mut, refresh};
+use super::{Answer, SettingsChangeSender, SettingsDesk, SettingsWritten, desk_mut, refresh};
 use crate::write_queue::{self, Job};
 
 /// 窓からの値を書かない理由。
@@ -145,15 +146,24 @@ fn scaling_job(
         return None;
     };
     let sender = seat_scaling_sender(world, seat);
+    let scaling = seat_display_scaling(world, seat);
+    let before = match change {
+        ScalingChange::Shell(_) => SettingValue::Slider(scaling.shell.percent().into()),
+        ScalingChange::BalloonSync(_) => SettingValue::Toggle(scaling.balloon_sync),
+    };
     let write = move || {
-        let outcome = write_scaling(&kvs, &sender, change);
-        let _ = done.send(SettingsWritten {
-            seat,
-            item,
-            serial: Some(serial),
-            value,
-            outcome,
-        });
+        let answer = Answer::new(
+            done,
+            SettingsWritten {
+                seat,
+                item,
+                serial: Some(serial),
+                before: Some(before),
+                value,
+                outcome: None,
+            },
+        );
+        answer.send(write_scaling(&kvs, &sender, change));
     };
     Some(match change {
         ScalingChange::Shell(_) => {
@@ -181,10 +191,161 @@ fn collapsed(
 
 /// その番号を受けたことにして、開いていれば窓を覚えた値へ戻す。
 fn acknowledge(world: &mut World, item: SettingId, serial: EditSerial) {
-    let mut desk = desk_mut(world);
-    let acked = desk.acked.entry(item).or_insert(serial);
-    *acked = (*acked).max(serial);
+    desk_mut(world).ack(item, serial);
+    settle_if_answered(world, item);
     refresh(world);
+}
+
+/// 窓の外（MCP）で書けた表示倍率を窓口へ返す知らせ（番号と前の値なし）。
+pub(crate) fn written_outside(seat: GhostSeatId, change: ScalingChange) -> SettingsWritten {
+    let (item, value) = match change {
+        ScalingChange::Shell(zoom) => (ZOOM, SettingValue::Slider(zoom.percent().into())),
+        ScalingChange::BalloonSync(on) => (BALLOON_SYNC, SettingValue::Toggle(on)),
+    };
+    SettingsWritten {
+        seat,
+        item,
+        serial: None,
+        before: None,
+        value,
+        outcome: Some(WriteOutcome::Written),
+    }
+}
+
+/// 席の表示倍率のバーの書けたを畳んだもの（区切りで 1 行の記録にする）。
+pub(super) struct ZoomAdjustment {
+    seat: GhostSeatId,
+    before: SettingValue,
+    last: SettingValue,
+}
+
+/// バーを動かし終えた知らせ（畳む途中の値が無ければ何もしない）。
+pub(crate) fn on_settled(world: &mut World, item: SettingId) {
+    if item == ZOOM {
+        desk_mut(world).zoom_settling = true;
+        settle_if_answered(world, ZOOM);
+    }
+}
+
+/// 動かし終えた後で、出している席の最後に積んだバーの書きが答え済みなら 1 行にする。
+fn settle_if_answered(world: &mut World, item: SettingId) {
+    let Some(desk) = world.get_non_send::<SettingsDesk>() else {
+        return;
+    };
+    // 動かし終えたの知らせは、最後のバーの書けたより先に届くことがある。
+    let answered = || {
+        let latest = desk
+            .shown
+            .and_then(|seat| desk.latest_zoom.get(&seat))
+            .map_or(0, |latest| latest.load(Ordering::Acquire));
+        desk.acked.get(&ZOOM).map_or(0, |acked| acked.0) >= latest
+    };
+    if item == ZOOM && desk.zoom_settling && answered() {
+        flush_zoom(world);
+    }
+}
+
+/// 畳んだ表示倍率の書けたを 1 行の記録にする。
+pub(super) fn flush_zoom(world: &mut World) {
+    let Some(adjustment) = world
+        .get_non_send_mut::<SettingsDesk>()
+        .and_then(|mut desk| {
+            desk.zoom_settling = false;
+            desk.zoom_adjustment.take()
+        })
+    else {
+        return;
+    };
+    log_changed(
+        world,
+        ZOOM,
+        adjustment.seat,
+        &adjustment.before,
+        &adjustment.last,
+    );
+}
+
+fn log_changed(
+    world: &World,
+    item: SettingId,
+    seat: GhostSeatId,
+    before: &SettingValue,
+    after: &SettingValue,
+) {
+    info!(
+        event = "setting_changed",
+        item = item.0,
+        ghost = seat_ghost_name(world, seat),
+        seat = seat.get(),
+        before = ?before,
+        after = ?after,
+        "[settings] 設定の窓で変えた値を覚えました"
+    );
+}
+
+/// 書きの仕事の答えを記録し、窓からの書きなら受けた番号を進める（窓の外からの書きは送り直すだけ）。
+pub(super) fn on_written(world: &mut World, written: SettingsWritten) {
+    let SettingsWritten {
+        seat,
+        item,
+        serial,
+        before,
+        value,
+        outcome,
+    } = written;
+    let (Some(serial), Some(before)) = (serial, before) else {
+        return;
+    };
+    match outcome {
+        Some(WriteOutcome::Written) if item == ZOOM => fold_zoom(world, seat, before, value),
+        Some(WriteOutcome::Written) => {
+            flush_zoom(world);
+            log_changed(world, item, seat, &before, &value);
+        }
+        Some(WriteOutcome::Withheld) => warn!(
+            event = "setting_withheld",
+            item = item.0,
+            ghost = seat_ghost_name(world, seat),
+            seat = seat.get(),
+            value = ?value,
+            "[settings] 読み取りだけで起動しているので、設定の窓の値を書きませんでした"
+        ),
+        // 記憶の書き込みの失敗の決まり（sylphya の致命の道）に任せ、ここでは記録だけ。
+        Some(failed) => error!(
+            event = "setting_write_failed",
+            item = item.0,
+            ghost = seat_ghost_name(world, seat),
+            seat = seat.get(),
+            value = ?value,
+            outcome = ?failed,
+            "[settings] 設定の窓の値を書けませんでした"
+        ),
+        None => error!(
+            event = "setting_write_lost",
+            item = item.0,
+            ghost = seat_ghost_name(world, seat),
+            seat = seat.get(),
+            value = ?value,
+            "[settings] 設定の窓の値の書きの仕事が答えずに消えました"
+        ),
+    }
+    desk_mut(world).ack(item, serial);
+    settle_if_answered(world, item);
+}
+
+fn fold_zoom(world: &mut World, seat: GhostSeatId, before: SettingValue, last: SettingValue) {
+    let other_seat = world
+        .get_non_send::<SettingsDesk>()
+        .and_then(|desk| desk.zoom_adjustment.as_ref())
+        .is_some_and(|adjustment| adjustment.seat != seat);
+    if other_seat {
+        flush_zoom(world);
+    }
+    let mut desk = desk_mut(world);
+    match &mut desk.zoom_adjustment {
+        Some(adjustment) => adjustment.last = last,
+        None => desk.zoom_adjustment = Some(ZoomAdjustment { seat, before, last }),
+    }
 }
 
 #[cfg(test)]

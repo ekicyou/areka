@@ -6,7 +6,7 @@ mod apply;
 mod limits_memory;
 mod model;
 
-pub(crate) use apply::seat_kvs;
+pub(crate) use apply::{seat_kvs, written_outside};
 pub(crate) use limits_memory::load_at_boot;
 
 use std::collections::BTreeMap;
@@ -19,13 +19,16 @@ use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 use areka_reactor::{
-    EditSerial, PageRequest, SettingId, SettingValue, SettingsPageId, SettingsWindowDescription,
+    EditSerial, PageRequest, SettingId, SettingValue, SettingsNotice, SettingsPageId,
+    SettingsWindowDescription,
 };
 use areka_sylphya::WriteOutcome;
+use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
-use wintf::ecs::DPI;
+use wintf::ecs::pointer::dispatch_pointer_events;
 use wintf::ecs::world::{WakingSender, waking_channel};
+use wintf::ecs::{DPI, Input};
 
 use crate::menu::info_frame::{ReactorWindowStep, SkipReason, decide};
 use crate::menu::{reactor_show, runtime_guide};
@@ -41,9 +44,19 @@ pub(crate) struct SettingsDesk {
     subject_acked: EditSerial,
     /// 席ごとに、表示倍率のバーの最後に積んだ書きの番号（書きの列のスレッドと分け合う）。
     latest_zoom: BTreeMap<GhostSeatId, Arc<AtomicU64>>,
+    zoom_adjustment: Option<apply::ZoomAdjustment>,
+    /// バーを動かし終えたが、最後に積んだバーの書きの答えがまだ戻っていない。
+    zoom_settling: bool,
     written_tx: SettingsChangeSender,
     #[cfg_attr(not(test), allow(dead_code))]
     written: Receiver<SettingsWritten>,
+}
+
+impl SettingsDesk {
+    fn ack(&mut self, item: SettingId, serial: EditSerial) {
+        let acked = self.acked.entry(item).or_insert(serial);
+        *acked = (*acked).max(serial);
+    }
 }
 
 impl Default for SettingsDesk {
@@ -56,6 +69,8 @@ impl Default for SettingsDesk {
             acked: BTreeMap::new(),
             subject_acked: EditSerial(0),
             latest_zoom: BTreeMap::new(),
+            zoom_adjustment: None,
+            zoom_settling: false,
             written_tx,
             written,
         }
@@ -210,6 +225,67 @@ fn describe(world: &World, awake: &[GhostSeatId], shown: GhostSeatId) -> Setting
     })
 }
 
+/// 土台からの知らせを受ける（`reactor/icon_actions.rs` が呼ぶ）。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn on_notice(world: &mut World, notice: SettingsNotice) {
+    match notice {
+        SettingsNotice::Opened => on_opened(world),
+        SettingsNotice::Closed => on_closed(world),
+        SettingsNotice::PageSelected(page) => on_page_selected(world, page),
+        SettingsNotice::SubjectSelected {
+            page,
+            index,
+            serial,
+        } => on_subject_selected(world, page, index, serial),
+        SettingsNotice::Changed {
+            item,
+            value,
+            serial,
+        } => apply::on_changed(world, item, value, serial),
+        SettingsNotice::Settled { item } => apply::on_settled(world, item),
+    }
+}
+
+/// 書きの列から戻った知らせを取り出して記録し、受けた番号を進めて窓へ送り直す系（毎刻み）。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn drain_written(world: &mut World) {
+    let Some(desk) = world.get_non_send::<SettingsDesk>() else {
+        return;
+    };
+    let written: Vec<SettingsWritten> = desk.written.try_iter().collect();
+    if written.is_empty() {
+        return;
+    }
+    for written in written {
+        apply::on_written(world, written);
+    }
+    refresh(world);
+}
+
+/// 窓口を据え、書けたの取り出しの系を Input の段（`dispatch_pointer_events` の後）へ登録する（プロセスに 1 回）。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn register(world: &mut World) {
+    world.insert_non_send(SettingsDesk::default());
+    world
+        .resource_mut::<Schedules>()
+        .add_systems(Input, drain_written.after(dispatch_pointer_events));
+}
+
+/// 書きの仕事が「書けた」を窓口へ返す送り口（窓口が無ければ `None`）。
+pub(crate) fn change_sender(world: &World) -> Option<SettingsChangeSender> {
+    world
+        .get_non_send::<SettingsDesk>()
+        .map(|desk| desk.written_tx.clone())
+}
+
+/// 窓口に届いている「書けた」を取り出す（テストが読む口）。
+#[cfg(test)]
+pub(crate) fn written_for_test(world: &World) -> Vec<SettingsWritten> {
+    world
+        .get_non_send::<SettingsDesk>()
+        .map_or_else(Vec::new, |desk| desk.written.try_iter().collect())
+}
+
 /// 窓が開いた知らせ（下げて描いている値の文もここで組み直す）。
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn on_opened(world: &mut World) {
@@ -220,6 +296,7 @@ pub(crate) fn on_opened(world: &mut World) {
 /// 窓が閉じた知らせ。
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn on_closed(world: &mut World) {
+    apply::flush_zoom(world);
     desk_mut(world).open = false;
 }
 
@@ -244,6 +321,7 @@ pub(crate) fn on_subject_selected(
     index: usize,
     serial: EditSerial,
 ) {
+    apply::flush_zoom(world);
     let seat = world
         .get_resource::<GhostSeatIndex>()
         .and_then(|seats| seats.in_boot_order().nth(index));
@@ -283,15 +361,48 @@ fn refresh(world: &mut World) {
     reactor_show::refresh_settings_window(world, description);
 }
 
-/// 書きの仕事が窓口へ返す「書けた」の知らせ（MCP の書きは番号を持たない）。
-#[cfg_attr(not(test), allow(dead_code))]
+/// 書きの仕事が窓口へ返す「書けた」の知らせ（MCP の書きは番号と前の値を持たない）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SettingsWritten {
     pub seat: GhostSeatId,
     pub item: SettingId,
     pub serial: Option<EditSerial>,
+    pub before: Option<SettingValue>,
     pub value: SettingValue,
-    pub outcome: WriteOutcome,
+    /// `None` は仕事が答えずに落ちた。
+    pub outcome: Option<WriteOutcome>,
+}
+
+/// 走り出した書きの仕事の答え（答えずに落ちたら結果なしで返す）。
+pub(crate) struct Answer {
+    done: SettingsChangeSender,
+    written: Option<SettingsWritten>,
+}
+
+impl Answer {
+    /// `written.outcome` は送るときに埋める。
+    pub(crate) fn new(done: SettingsChangeSender, written: SettingsWritten) -> Self {
+        Answer {
+            done,
+            written: Some(written),
+        }
+    }
+
+    pub(crate) fn send(mut self, outcome: WriteOutcome) {
+        if let Some(mut written) = self.written.take() {
+            written.outcome = Some(outcome);
+            let _ = self.done.send(written);
+        }
+    }
+}
+
+impl Drop for Answer {
+    fn drop(&mut self) {
+        if let Some(mut written) = self.written.take() {
+            written.outcome = None;
+            let _ = self.done.send(written);
+        }
+    }
 }
 
 /// 「書けた」の知らせの送り口（送ると主スレッドを起こす）。

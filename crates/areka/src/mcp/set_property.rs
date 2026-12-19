@@ -207,10 +207,16 @@ fn handle_with_env(
                 return;
             }
         };
-        let seat = seat_scaling_sender(world, ghost.seat);
+        let seat = ghost.seat;
+        let seat_tx = seat_scaling_sender(world, seat);
+        let window = crate::settings::change_sender(world);
         let (tx, rx) = mpsc::channel();
         let job: Job = Box::new(move || {
-            let _ = tx.send(write_scaling(&kvs, &seat, change));
+            let outcome = write_scaling(&kvs, &seat_tx, change);
+            if let (WriteOutcome::Written, Some(window)) = (&outcome, &window) {
+                let _ = window.send(crate::settings::written_outside(seat, change));
+            }
+            let _ = tx.send(outcome);
         });
         if push(world, job).is_err() {
             reply.send(outcome::ng(FAILED));

@@ -116,6 +116,7 @@ fn a_written_limit_is_what_the_current_limits_return() {
     // 既定より 1 大きいだけなので、並んで走るテストの読み込みを妨げない。
     let value = AnimationLimits::default().max_frames + 1;
 
+    let before = AnimationLimits::report().frames.value;
     let (done, written) = waking_channel();
     let job = write_job(
         &rig.world,
@@ -139,8 +140,9 @@ fn a_written_limit_is_what_the_current_limits_return() {
                 seat,
                 item: MAX_FRAMES,
                 serial: Some(EditSerial(7)),
+                before: Some(SettingValue::Integer(IntegerEntry::Value(before))),
                 value: SettingValue::Integer(IntegerEntry::Value(value)),
-                outcome: WriteOutcome::Written,
+                outcome: Some(WriteOutcome::Written),
             },
             true
         )
