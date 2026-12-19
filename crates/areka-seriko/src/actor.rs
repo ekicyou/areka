@@ -486,7 +486,7 @@ fn dispatch_message<O: SurfaceOutput>(
             tracing::debug!(
                 target = ?other,
                 command = ?cue.command,
-                "seriko: 担当外（非 Shell）cue を broadcast 受信; action を無視し duration を honor して読み飛ばす（正常経路・R2.2/2.3）"
+                "seriko: 担当外（非 Shell）cue を broadcast 受信; action を無視し duration を honor して読み飛ばす（正常経路）"
             );
             return ControlFlow::Continue(());
         }
@@ -502,7 +502,7 @@ fn dispatch_message<O: SurfaceOutput>(
                         // Wait は「分類不能」でなく「どの演者の担当でもない」ゆえ文言を分ける。
                         tracing::debug!(
                             command = ?cue.command,
-                            "seriko: 純粋 Wait cue を broadcast 受信; どの演者の担当でもない待ち＝action なし・duration は焼き込み絶対時刻が担うため読み飛ばす（正常経路・R5.4）"
+                            "seriko: 純粋 Wait cue を broadcast 受信; どの演者の担当でもない待ち＝action なし・duration は焼き込み絶対時刻が担うため読み飛ばす（正常経路）"
                         );
                     } else if let CueCommand::Custom { command, .. } = &cue.command {
                         // 非正準 params の Custom: 宛名で severity を峻別する。`Custom{command}`
@@ -544,7 +544,7 @@ fn dispatch_message<O: SurfaceOutput>(
                         tracing::debug!(
                             name,
                             command = ?cue.command,
-                            "seriko: 担当外コマンド名のキャリア cue を読み飛ばす（名前自己選別・R2.5）"
+                            "seriko: 担当外コマンド名のキャリア cue を読み飛ばす（名前自己選別）"
                         );
                         return ControlFlow::Continue(());
                     }
@@ -584,7 +584,7 @@ fn dispatch_message<O: SurfaceOutput>(
                 tracing::error!(
                     key = %key,
                     scope = %cue.actor,
-                    "seriko: バルーン面 key が不正な数値で読み飛ばす（破損入力・R4.5）"
+                    "seriko: バルーン面 key が不正な数値で読み飛ばす（破損入力）"
                 );
                 return ControlFlow::Continue(());
             }
@@ -632,7 +632,7 @@ fn dispatch_message<O: SurfaceOutput>(
                 tracing::error!(
                     key = %key,
                     scope = %cue.actor,
-                    "seriko: surface を解決できず読み飛ばす（未知 alias／範囲外など・R6.1）"
+                    "seriko: surface を解決できず読み飛ばす（未知 alias／範囲外など）"
                 );
                 return ControlFlow::Continue(());
             }
@@ -643,7 +643,7 @@ fn dispatch_message<O: SurfaceOutput>(
         other => {
             tracing::warn!(
                 command = ?other,
-                "seriko: 未知の Shell 系 command を受領; 読み飛ばす（R6.2）"
+                "seriko: 未知の Shell 系 command を受領; 読み飛ばす"
             );
             return ControlFlow::Continue(());
         }

@@ -92,7 +92,7 @@
   - _Dispatch: standard — 表を組む所に写しと判定と順を新しく足す_
   - _Requirements: 2.11, 3.3, 3.6, 3.10, 6.1_
 
-- [ ] 3.3 seriko の記録と試験の文から spec の要件番号を外す
+- [x] 3.3 seriko の記録と試験の文から spec の要件番号を外す
   - `table.rs`・`bind_tests.rs`・`looper_play.rs`・`looper_calls.rs`・`looper.rs`・`actor.rs` のコメント・記録の文・試験の文から、要件番号（`要件 N.N`・`R N.N` の形）を外す
   - 文を読む試験は同じ変更で直す
   - 完了: 挙げた 6 つのファイルを grep して `要件 N.N`・`R N.N` の字面が 0 件で、seriko の試験がすべて緑
@@ -224,3 +224,4 @@
 - 既にある番号へ `animationN.option,exclusive` だけを足す追記のブレスは、interval が無く既定の `bind` なので `ExclusiveOnBind` と二重定義の 2 件の警告になる（読み手はブレスごとに判定し、畳み込みは変えない設計どおり・レビューで受け入れ）。
 - `NestWord::Front`（`crates/areka-emo-compose/src/plan_mix.rs`）は 2.2 で段が Front の印を作るまで `#[cfg_attr(not(test), expect(dead_code, ...))]` を付けてある。2.2 で外す。
 - 排他の相手の判定は `AnimationTable::excludes(surface_id, exclusive, other)`（`crates/areka-seriko/src/table_options.rs`）。4.x の門・相手の停止はこれを呼ぶ。呼ぶようになったら付いている `#[cfg_attr(not(test), expect(dead_code, ...))]` を外す。
+- （範囲外）`crates/areka-seriko/tests/{regression,loop_integration,bind_e2e}.rs` に `要件` の番号が残る。3.3 の 6 ファイルの外で、この spec では触らない。

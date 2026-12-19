@@ -59,7 +59,7 @@ pub(super) fn put_top_play(
                     scope = scope.as_str(),
                     slot = ?slot,
                     animation_id = anim_id,
-                    "seriko: loop 末尾残留（最終コマ保持・再抽選対象へ・要件 4.4/9.4）"
+                    "seriko: loop 末尾残留（最終コマ保持・再抽選対象へ）"
                 );
             }
         }
@@ -78,7 +78,7 @@ pub(super) fn put_top_play(
                             slot = ?slot,
                             animation_id = anim_id,
                             surface_id = sid_val,
-                            "seriko: loop `-1` 以外の負 surface（自アニメ停止扱い・他アニメ停止 `-2` は非駆動・要件 8.2）"
+                            "seriko: loop `-1` 以外の負 surface（自アニメ停止扱い・他アニメ停止 `-2` は非駆動）"
                         );
                     }
                 }
@@ -93,7 +93,7 @@ pub(super) fn put_top_play(
                 scope = scope.as_str(),
                 slot = ?slot,
                 animation_id = anim_id,
-                "seriko: loop 停止（負 surface でベース復帰・要件 4.3）"
+                "seriko: loop 停止（負 surface でベース復帰）"
             );
         }
     }

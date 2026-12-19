@@ -76,7 +76,7 @@ impl Shifts {
             ?slot,
             x,
             y,
-            "seriko: ずれが変わった（要件 7.1・7.6）"
+            "seriko: ずれが変わった"
         );
         self.outbox.push(match slot {
             Slot::Shell => DisplayCommand::MoveShift { scope, x, y },
@@ -201,7 +201,7 @@ impl CallPlays for TopPlays<'_> {
             slot = ?self.key.1,
             animation_id = animation,
             %at,
-            "seriko: 呼び出しで再生を始めた（頭から・要件 3.1）"
+            "seriko: 呼び出しで再生を始めた（頭から）"
         );
     }
 
@@ -224,7 +224,7 @@ impl CallPlays for TopPlays<'_> {
             slot = ?self.key.1,
             animation_id = animation,
             always,
-            "seriko: 呼び出しで再生を止めた（-1 と同じ・要件 4.1）"
+            "seriko: 呼び出しで再生を止めた（-1 と同じ）"
         );
     }
 

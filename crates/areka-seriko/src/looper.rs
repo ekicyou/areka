@@ -477,7 +477,7 @@ impl LoopRuntime {
             tracing::debug!(
                 %now,
                 last_seen = %last,
-                "seriko: loop 非単調 tick を無視（防御・実クロックでは非発生・要件 1.2）"
+                "seriko: loop 非単調 tick を無視（防御・実クロックでは非発生）"
             );
             return;
         }
@@ -697,7 +697,7 @@ impl LoopRuntime {
                             slot = ?slot,
                             animation_id = anim.id,
                             k,
-                            "seriko: loop 抽選発火（再生開始・先頭コマから・要件 2.1/2.2）"
+                            "seriko: loop 抽選発火（再生開始・先頭コマから）"
                         );
                     }
                 }

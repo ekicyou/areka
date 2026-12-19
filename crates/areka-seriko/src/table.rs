@@ -236,7 +236,7 @@ pub(crate) fn always_trigger(
         tracing::warn!(
             surface_id,
             animation_id,
-            "seriko table: always の待ち時間の合計が 0 ゆえ非採録（1 周だけ評価した絵のまま・要件 4.6）"
+            "seriko table: always の待ち時間の合計が 0 ゆえ非採録（1 周だけ評価した絵のまま）"
         );
         return None;
     }
@@ -255,7 +255,7 @@ fn warn_invalid_number(surface_id: u32, animation_id: u32, vocab: &str) {
         surface_id,
         animation_id,
         vocab,
-        "seriko table: talk/periodic の数値が無効ゆえ非採録（要件 1.5・7.2）"
+        "seriko table: talk/periodic の数値が無効ゆえ非採録"
     );
 }
 
@@ -379,7 +379,7 @@ impl AnimationTable {
                                     surface_id,
                                     animation_id = anim.id,
                                     vocab = &**vocab,
-                                    "seriko table: 未駆動 interval 語彙ゆえ非採録（元語彙保持・要件 8.2/11.4）"
+                                    "seriko table: 未駆動 interval 語彙ゆえ非採録（元語彙保持）"
                                 );
                                 continue;
                             }
@@ -390,7 +390,7 @@ impl AnimationTable {
                             surface_id,
                             animation_id = anim.id,
                             interval = ?other,
-                            "seriko table: 未知 interval variant は非採録（将来 additive シーム・要件 8.2）"
+                            "seriko table: 未知 interval variant は非採録（将来 additive シーム）"
                         );
                         continue;
                     }
@@ -403,7 +403,7 @@ impl AnimationTable {
                     tracing::warn!(
                         surface_id,
                         animation_id = anim.id,
-                        "seriko table: k==0 は 1/N 抽選が定義不能ゆえ非採録（要件 8.3）"
+                        "seriko table: k==0 は 1/N 抽選が定義不能ゆえ非採録"
                     );
                     continue;
                 }
@@ -423,7 +423,7 @@ impl AnimationTable {
                     tracing::warn!(
                         surface_id,
                         animation_id = anim.id,
-                        "seriko table: コマ列が空のアニメは非採録（要件 8.3）"
+                        "seriko table: コマ列が空のアニメは非採録"
                     );
                     continue;
                 }
@@ -464,7 +464,7 @@ impl AnimationTable {
                         animation_id = anim.id,
                         vocab,
                         value,
-                        "seriko table: 引き金の語を採録（要件 7.1）"
+                        "seriko table: 引き金の語を採録"
                     );
                 }
 
@@ -542,7 +542,7 @@ impl AnimationTable {
             tracing::warn!(
                 path = skip.path.as_str(),
                 reason = ?skip.reason,
-                "seriko table: 動く絵を分解しないので動かさない（1 枚目の静止画・要件 2.5・8.2）"
+                "seriko table: 動く絵を分解しないので動かさない（1 枚目の静止画）"
             );
         }
         let imports = crate::table_import::child_animations(world);
