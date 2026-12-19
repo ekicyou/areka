@@ -807,7 +807,7 @@ impl Pace {
 
 #### CompatDocs・CoverageLedger・WaveTable
 
-- `doc/COMPAT_ARCHITECTURE.md` §8 の 834 行目の「`option` の行は…働かせず」の行を、「option の行は新旧どちらも読み、働かせられない書き方だけを 1 行 1 件の `warn!` に残す（節「animation の option」）」に直す（9.2）。836 行目の後に節「animation の option（`exclusive`・`background`・`shared-index`）」を足し、ukadoc の要約・areka の決め（要件 2〜6・`hover` との組み合わせ・SSP の測り M1〜M3・本設計の決め 1〜8）・判定する試験のファイル・出典 spec を書く（9.1）。
+- `doc/COMPAT_ARCHITECTURE.md` §8 の 834 行目の「`option` の行は…働かせず」の行を、「option の行は新旧どちらも読み、働かせられない書き方だけを 1 行 1 件の `warn!` に残す（節「animation の option」）」に直す（9.2）。836 行目の後に節「animation の option（`exclusive`・`background`・`shared-index`）」を足し、ukadoc の要約・areka の決め（要件 2〜6・`hover` との組み合わせ・SSP の測り M1〜M3・本設計の決め 1〜9）・判定する試験のファイル・出典 spec を書く（9.1）。
 - `doc/ukadoc-coverage/ledger/assets.toml` の 4 項目を `status = "implemented"`・`owner = "seriko-animation-options"` にし、注記を「壊れ方: 見た目の差。記録: なし」で始めて、働きの場所と崩れの `warn!` と §8 の節を書く。`cargo run -p ukadoc-survey -- report` と `cargo run -p ukadoc-survey -- report-summary` で生成物を作り直す（9.3）。
 - `.kiro/steering/roadmap.md` のウェーブ C44 の表の ② の欄に、「ウェーブ C44 の表の外に手が届くファイル」の一覧を足す（設計の段で済ませる）。
 
