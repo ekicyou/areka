@@ -83,7 +83,7 @@
   - _Dispatch: mechanical — 既定値の欄を足すだけの書き換え_
   - _Requirements: 1.9, 7.1_
 
-- [ ] 3.2 読み手の option を表に写し、相手の判定と抽選の順を決める
+- [x] 3.2 読み手の option を表に写し、相手の判定と抽選の順を決める
   - 表を組む所で、pattern 番号の昇順に並べたコマから option の写しを作り、`shared-index` のときだけコマと同じ並びの pattern 番号の列を持たせる
   - 排他のアニメーションが相手を判定する口を作る（自分は相手にしない・並びなしなら着せ替えでない animation・並びならその ID。純粋な `bind` は再生の行を持たないので止まらない）
   - 面ごとの抽選の順を「排他のアニメーションを先・それぞれ ID の順」にする。排他の無い面は今と同じ順
@@ -223,3 +223,4 @@
 - areka-emo-atlas に依存するクレートの clippy `-D warnings` は、生成物 `crates/areka-emo-atlas/src/bindings.rs` の既存の dead_code で赤になる（この spec の範囲外・`tools/test-all.ps1` は clippy を回さない）。
 - 既にある番号へ `animationN.option,exclusive` だけを足す追記のブレスは、interval が無く既定の `bind` なので `ExclusiveOnBind` と二重定義の 2 件の警告になる（読み手はブレスごとに判定し、畳み込みは変えない設計どおり・レビューで受け入れ）。
 - `NestWord::Front`（`crates/areka-emo-compose/src/plan_mix.rs`）は 2.2 で段が Front の印を作るまで `#[cfg_attr(not(test), expect(dead_code, ...))]` を付けてある。2.2 で外す。
+- 排他の相手の判定は `AnimationTable::excludes(surface_id, exclusive, other)`（`crates/areka-seriko/src/table_options.rs`）。4.x の門・相手の停止はこれを呼ぶ。呼ぶようになったら付いている `#[cfg_attr(not(test), expect(dead_code, ...))]` を外す。

@@ -148,11 +148,12 @@ pub(crate) fn expand(world: &EmoWorld, table: &mut BTreeMap<u32, Vec<LoopAnimati
             order.sort_by_key(|(_, p)| p.index);
             debug_assert_eq!(order.len(), l.frames.len());
             let frames = std::mem::take(&mut l.frames);
+            let mut shared = l.options.shared_patterns.is_some().then(Vec::new);
             l.frames = order
                 .into_iter()
                 .zip(frames)
                 .flat_map(|((position, p), f)| {
-                    if is_import(p) {
+                    let row = if is_import(p) {
                         let key = ImportKey {
                             surface,
                             animation: a.id,
@@ -161,9 +162,16 @@ pub(crate) fn expand(world: &EmoWorld, table: &mut BTreeMap<u32, Vec<LoopAnimati
                         row_frames(world, key, p)
                     } else {
                         vec![f]
+                    };
+                    if let Some(s) = shared.as_mut() {
+                        s.extend(std::iter::repeat_n(p.index, row.len()));
                     }
+                    row
                 })
                 .collect();
+            if let Some(s) = shared {
+                l.options.shared_patterns = Some(s.into());
+            }
             if !matches!(l.trigger, LoopTrigger::Always { .. }) {
                 return true;
             }

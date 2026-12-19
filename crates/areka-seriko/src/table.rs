@@ -190,7 +190,8 @@ impl LoopAnimation {
 #[derive(Debug, Clone, Default)]
 pub struct AnimationTable {
     animations: BTreeMap<u32, Vec<LoopAnimation>>,
-    /// 表示 surface id → `animations` の位置を animation id の昇順に並べたもの（抽選の固定順）。
+    /// 表示 surface id → `animations` の位置を、排他のアニメーションを先に、それぞれ animation id の昇順に
+    /// 並べたもの（抽選の固定順）。
     lottery: BTreeMap<u32, Vec<usize>>,
     /// 動く絵の子 → その `always` 1 本。
     films: BTreeMap<FilmId, LoopAnimation>,
@@ -473,7 +474,7 @@ impl AnimationTable {
                     needs_bind,
                     once_first,
                     hover,
-                    options: Default::default(),
+                    options: crate::table_options::loop_options(&anim.options, &patterns),
                     frames,
                 });
             }
@@ -569,9 +570,11 @@ impl AnimationTable {
             .flat_map(|a| &a.frames)
             .filter(|f| f.act == FrameAct::Draw)
             .filter_map(|f| u32::try_from(f.surface_id).ok());
-        let has_animated_parts = nested.chain(framed).any(|id| {
+        let parts: BTreeSet<u32> = nested.chain(framed).collect();
+        crate::table_options::log_part_exclusive(world, &table, &parts);
+        let has_animated_parts = parts.iter().any(|id| {
             table
-                .get(&id)
+                .get(id)
                 .is_some_and(|a| a.iter().any(LoopAnimation::moves_by_itself))
         }) || rows()
             .any(|p| p.films.iter().any(|f| films.contains_key(f)))
@@ -592,7 +595,7 @@ impl AnimationTable {
             .iter()
             .map(|(&sid, anims)| {
                 let mut order: Vec<usize> = (0..anims.len()).collect();
-                order.sort_by_key(|&i| anims[i].id);
+                order.sort_by_key(|&i| (anims[i].options.exclusive.is_none(), anims[i].id));
                 (sid, order)
             })
             .collect();
@@ -619,7 +622,7 @@ impl AnimationTable {
             .map_or(&[][..], Vec::as_slice)
     }
 
-    /// 指定 surface id のアニメを抽選の固定順（animation id の昇順）で引く。
+    /// 指定 surface id のアニメを抽選の固定順（排他のアニメーションが先・それぞれ animation id の昇順）で引く。
     pub(crate) fn lottery_order(&self, surface_id: u32) -> impl Iterator<Item = &LoopAnimation> {
         let anims = self.animations(surface_id);
         let order = self.lottery.get(&surface_id).map_or(&[][..], Vec::as_slice);

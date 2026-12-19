@@ -299,7 +299,7 @@ graph LR
 | 2.11 | 部品の中の `exclusive` | LoopOptions | `log_part_exclusive` | — |
 | 3.1 | 相手を止め、残る絵も消す | ExclusiveGate | `settle` | 刻み 1 回 |
 | 3.2 | 相手を新しく始めない | ExclusiveGate・StartOrder | `holder_at` | 刻み 1 回 |
-| 3.3 | 相手でない animation は今どおり | ExclusiveGate・LoopOptions | `LoopAnimation::excludes` | — |
+| 3.3 | 相手でない animation は今どおり | ExclusiveGate・LoopOptions | `AnimationTable::excludes` | — |
 | 3.4 | ほかの排他のアニメーションも始めない | ExclusiveGate | `holder_at` | — |
 | 3.5 | 自分の呼び出しの相手も始めない | ExclusiveGate・StartOrder | `TopPlays::start` の門 | — |
 | 3.6 | 着せ替えの animation を外す | LoopOptions | `ExclusiveTargets::AllButBinds` | — |
@@ -608,12 +608,12 @@ pub enum ExclusiveTargets {
     Listed(Box<[u32]>),
 }
 
-impl LoopAnimation {
-    /// `self` が排他のアニメーションで、`other` がその相手か（自分は相手にしない）。
-    pub(crate) fn excludes(&self, other: &LoopAnimation) -> bool;
+impl AnimationTable {
+    /// 面 `surface_id` の排他のアニメーション `exclusive` の相手が `other` か（自分は相手にしない）。
+    pub(crate) fn excludes(&self, surface_id: u32, exclusive: &LoopAnimation, other: &LoopAnimation) -> bool;
 }
 ```
-- `excludes`: `self.options.exclusive` が `None`、または `other.id == self.id` なら偽。`AllButBinds` は `!other.needs_bind`（3.6）。`Listed(ids)` は `ids.contains(&other.id)`（並びに書けば、再生を持つ着せ替えの animation も相手）。純粋な `bind` は seriko の表に再生の行を持たないので、並びに書かれても止まらない（3.6）。
+- `excludes`: `self.options.exclusive` が `None`、または `other.id == self.id` なら偽。純粋な `bind` は偽（呼び出しの `start` で再生の行を持てるので、表の側で明示して外す・3.6）。`AllButBinds` は着せ替えの animation（`needs_bind` か `bind+random`）でないもの（3.6）。`Listed(ids)` は `ids.contains(&other.id)`（並びに書けば、再生を持つ着せ替えの animation も相手）。純粋な `bind` を知っているのは表だけなので、`LoopAnimation` でなく表に置く。
 - `LoopAnimation` の欄 `options` は、ほかの欄と同じ公開の度合いにする。
 
 #### ExclusiveGate
@@ -662,7 +662,7 @@ pub(super) enum ExclusiveEndCause { Finished, Stopped, Called, GateClosed, Surfa
 
 pub(super) fn log_exclusive_end(key: &(ActorKey, Slot), animation_id: u32, cause: ExclusiveEndCause);
 ```
-- Postconditions（`settle`）: 戻った後、`at` に再生している排他のアニメーション X について、`X.excludes(Y)` な Y は `plays` にも `pattern` の一番上のコマにも無い。
+- Postconditions（`settle`）: 戻った後、`at` に再生している排他のアニメーション X について、`table.excludes(surface, X, Y)` な Y は `plays` にも `pattern` の一番上のコマにも無い。
 - 記録: 開始の相手の停止は `info!(scope, slot, animation_id = by, stopped = id, "seriko: 排他のアニメーションが相手を止めた")`。終了は `info!(scope, slot, animation_id, cause, "seriko: 排他のアニメーションが終わった")`。
 
 #### StartOrder
