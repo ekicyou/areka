@@ -109,12 +109,16 @@ fn slider_value_rounds_and_clamps_into_range() {
 }
 
 #[test]
-fn integer_entry_accepts_only_exact_non_negative_integers() {
+fn integer_entry_accepts_only_non_negative_integers_of_up_to_ten_digits() {
     assert_eq!(integer_entry(Some(0.0)), IntegerEntry::Value(0));
     assert_eq!(integer_entry(Some(1.0)), IntegerEntry::Value(1));
     assert_eq!(
-        integer_entry(Some(MAX_EXACT_INTEGER as f64)),
-        IntegerEntry::Value(MAX_EXACT_INTEGER)
+        integer_entry(Some(9_999_999_999.0)),
+        IntegerEntry::Value(9_999_999_999)
+    );
+    assert_eq!(
+        integer_entry(Some(10_000_000_000.0)),
+        IntegerEntry::NotInteger
     );
     assert_eq!(
         integer_entry(Some((1u64 << 53) as f64)),

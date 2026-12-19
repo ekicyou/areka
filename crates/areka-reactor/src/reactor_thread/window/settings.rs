@@ -16,7 +16,7 @@ use windows_reactor::{
 };
 
 use crate::api::{
-    EditSerial, IntegerEntry, MAX_EXACT_INTEGER, Notice, PageRequest, SettingControl, SettingId,
+    EditSerial, IntegerEntry, MAX_INTEGER_ENTRY, Notice, PageRequest, SettingControl, SettingId,
     SettingValue, SettingsItem, SettingsNotice, SettingsPage, SettingsPageId, SettingsSection,
     SettingsSubject, SettingsWindowDescription,
 };
@@ -602,7 +602,7 @@ fn slider_value(value: f64, min: u32, max: u32) -> u32 {
 
 fn integer_entry(value: Option<f64>) -> IntegerEntry {
     match value {
-        Some(v) if v.fract() == 0.0 && (0.0..=MAX_EXACT_INTEGER as f64).contains(&v) => {
+        Some(v) if v.fract() == 0.0 && (0.0..=MAX_INTEGER_ENTRY as f64).contains(&v) => {
             IntegerEntry::Value(v as u64)
         }
         _ => IntegerEntry::NotInteger,

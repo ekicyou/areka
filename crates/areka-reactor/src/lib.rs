@@ -18,7 +18,7 @@ mod runtime_check;
 
 pub use api::{
     CopyButton, EditSerial, FoundationConfig, FoundationState, HiddenWindow, IconId, IconPixels,
-    IntegerEntry, ItemId, MAX_EXACT_INTEGER, MenuDescription, MenuEntry, MenuItemDescription,
+    IntegerEntry, ItemId, MAX_INTEGER_ENTRY, MenuDescription, MenuEntry, MenuItemDescription,
     MenuLabel, Notice, NotifyIconSource, Outcome, PageRequest, PartDescription, PopupBounds,
     REQUIRED_RUNTIME, RuntimeCheck, RuntimeVersion, ScreenPoint, SettingControl, SettingId,
     SettingValue, SettingsBanner, SettingsItem, SettingsNotice, SettingsPage, SettingsPageId,

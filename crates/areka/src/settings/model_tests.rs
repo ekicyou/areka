@@ -222,7 +222,7 @@ fn env_sourced_limit_is_disabled_and_names_the_variable() {
     assert_eq!(
         pixels.notes,
         [
-            "1 以上の整数",
+            "1〜9999999999 の整数",
             "環境変数 AREKA_ANIMATED_IMAGE_MAX_PIXELS で決まっています"
         ]
     );
@@ -232,7 +232,7 @@ fn env_sourced_limit_is_disabled_and_names_the_variable() {
     ));
     let frames = find(&desc, MAX_FRAMES);
     assert!(frames.enabled);
-    assert_eq!(frames.notes, ["1 以上の整数"]);
+    assert_eq!(frames.notes, ["1〜9999999999 の整数"]);
     assert!(find(&desc, MAX_TOTAL_PIXELS).enabled);
 }
 
@@ -240,7 +240,7 @@ fn env_sourced_limit_is_disabled_and_names_the_variable() {
 fn every_limit_shows_its_range() {
     let desc = build_description(&view(1));
     for id in [MAX_FRAMES, MAX_PIXELS, MAX_TOTAL_PIXELS] {
-        assert_eq!(find(&desc, id).notes, ["1 以上の整数"], "{id:?}");
+        assert_eq!(find(&desc, id).notes, ["1〜9999999999 の整数"], "{id:?}");
     }
 }
 

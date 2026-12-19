@@ -8,7 +8,7 @@ use areka_emo_present::DisplayZoom;
 use areka_ghost::sylphya_wiring::ghost_asker_id;
 use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::seat::GhostSeatId;
-use areka_reactor::{EditSerial, IntegerEntry, MAX_EXACT_INTEGER, SettingId, SettingValue};
+use areka_reactor::{EditSerial, IntegerEntry, MAX_INTEGER_ENTRY, SettingId, SettingValue};
 use areka_runtime::scaling_write::{ScalingChange, seat_scaling_sender, write_scaling};
 use areka_session::ghost_session::GhostSeats;
 use areka_sylphya::{Kvs, WriteOutcome};
@@ -45,10 +45,10 @@ pub(crate) fn check_zoom(value: u32) -> Result<DisplayZoom, Rejected> {
         .ok_or(Rejected::OutOfRange)
 }
 
-/// 上限の検査（1 以上で正確に扱える整数だけ）。
+/// 上限の検査（1 以上で `MAX_INTEGER_ENTRY` 以下の整数だけ）。
 pub(crate) fn check_limit(entry: IntegerEntry) -> Result<u64, Rejected> {
     match entry {
-        IntegerEntry::Value(n) if (1..=MAX_EXACT_INTEGER).contains(&n) => Ok(n),
+        IntegerEntry::Value(n) if (1..=MAX_INTEGER_ENTRY).contains(&n) => Ok(n),
         IntegerEntry::Value(_) => Err(Rejected::OutOfRange),
         IntegerEntry::NotInteger => Err(Rejected::NotInteger),
     }

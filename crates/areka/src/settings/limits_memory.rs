@@ -4,7 +4,7 @@ use std::path::Path;
 
 use areka_emo_atlas::{AnimationLimits, LimitKind, parse_limit};
 use areka_placement::seat::GhostSeatId;
-use areka_reactor::{EditSerial, IntegerEntry, SettingId, SettingValue};
+use areka_reactor::{EditSerial, IntegerEntry, MAX_INTEGER_ENTRY, SettingId, SettingValue};
 use areka_session::boot_resolve::read_app_values;
 use areka_session::ghost_session::ghost_seats::app_scope_writer_seat;
 use areka_sylphya::persist::PersistScope;
@@ -34,19 +34,19 @@ pub(super) fn setting_id(kind: LimitKind) -> SettingId {
     }
 }
 
-/// App の範囲から覚えた上限を 3 つ読む（`KINDS` の順・読めない値は warn を残して `None`）。
+/// App の範囲から覚えた上限を 3 つ読む（`KINDS` の順・読めない値と欄に出せない 11 桁以上は warn を残して `None`）。
 pub(crate) fn read_remembered(app_profile_dir: &Path) -> [Option<u64>; 3] {
     let keys = KINDS.map(persist_key);
     let values = read_app_values(app_profile_dir, &keys);
     std::array::from_fn(|i| {
         let text = values[i].as_deref()?;
-        let parsed = parse_limit(text);
+        let parsed = parse_limit(text).filter(|&n| n <= MAX_INTEGER_ENTRY);
         if parsed.is_none() {
             tracing::warn!(
                 event = "animation_limit_memory_unreadable",
                 key = keys[i].to_canonical_key().as_str(),
                 value = text,
-                "[settings] 覚えた動く絵の上限が 1 以上の整数でないので、覚えていないものとして扱います"
+                "[settings] 覚えた動く絵の上限が 1〜9999999999 の整数でないので、覚えていないものとして扱います"
             );
         }
         parsed

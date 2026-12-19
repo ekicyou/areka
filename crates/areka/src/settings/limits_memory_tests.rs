@@ -79,6 +79,30 @@ fn only_integers_of_one_or_more_are_remembered_and_the_rest_leave_a_warn() {
 }
 
 #[test]
+fn a_remembered_limit_of_more_than_ten_digits_is_unreadable() {
+    let tmp = TempPath::new("limits-memory-ten-digits");
+    let app_dir = tmp.child("app-profile");
+    plant(
+        &app_dir,
+        vec![
+            (PersistKey::AnimatedImageMaxFrames, "9999999999".to_owned()),
+            (PersistKey::AnimatedImageMaxPixels, "10000000000".to_owned()),
+        ],
+    );
+    let (read, events) = capture(|| read_remembered(&app_dir));
+    assert_eq!(
+        (read, unreadable(&events)),
+        (
+            [Some(9_999_999_999), None, None],
+            vec![(
+                "areka.animated_image.max_pixels".to_owned(),
+                "10000000000".to_owned()
+            )]
+        )
+    );
+}
+
+#[test]
 fn without_a_writer_seat_nothing_is_queued_and_a_warn_is_left() {
     let world = World::new();
     let (done, written) = waking_channel();

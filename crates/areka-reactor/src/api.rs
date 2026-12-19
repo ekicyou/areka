@@ -385,8 +385,8 @@ pub enum IntegerEntry {
     NotInteger,
 }
 
-/// 整数の欄が正確に扱える最大の値（2^53 − 1）。
-pub const MAX_EXACT_INTEGER: u64 = (1 << 53) - 1;
+/// 整数の欄が受ける最大の値（10 桁。上流の `NumberBox` は 11 桁以上を丸めて出す）。
+pub const MAX_INTEGER_ENTRY: u64 = 9_999_999_999;
 
 /// 設定の窓を出すときのページの要求。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

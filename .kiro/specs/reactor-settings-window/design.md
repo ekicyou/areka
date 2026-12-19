@@ -392,7 +392,7 @@ stateDiagram-v2
 **責任と制約**
 
 - 項目の種類は 3 つ（入り切り・バーと選択肢・整数の欄）。後の spec は種類の中で項目を足し、新しい種類が要るときだけ列挙に 1 つ足す。
-- 窓は値を検査しない。部品の性質で決まる写し（バーの `f64` を整数へ・整数の欄の `f64` を正確に扱える整数か否かへ）だけを行う。
+- 窓は値を検査しない。部品の性質で決まる写し（バーの `f64` を整数へ・整数の欄の `f64` を 0〜`MAX_INTEGER_ENTRY` の整数か否かへ）だけを行う。
 
 **Contracts**: State [x]
 
@@ -457,8 +457,8 @@ pub enum SettingsNotice {
 }
 pub enum SettingValue { Toggle(bool), Slider(u32), Integer(IntegerEntry) }
 pub enum IntegerEntry { Value(u64), NotInteger }
-/// 整数の欄が正確に扱える最大の値（2^53 − 1）。
-pub const MAX_EXACT_INTEGER: u64 = (1 << 53) - 1;
+/// 整数の欄が受ける最大の値（10 桁。上流の `NumberBox` は 11 桁以上を丸めて出す）。
+pub const MAX_INTEGER_ENTRY: u64 = 9_999_999_999;
 
 pub enum PageRequest {
     /// 開いている窓はページを変えない。新しく開くときはこのページ。
@@ -517,7 +517,7 @@ impl Foundation {
   - `Slider` → `Border`（後述の「動かし終えた」の受け口）の中に `Slider::minimum(min).maximum(max).step_frequency(1.0).value(shown)`、そばに `"{shown}{suffix}"` の `TextBlock`、下に `RadioButtons::items_source(presets を "{p}{suffix}" に).selected_index(preset_index(shown, presets))`（4.1・4.6・4.8）。
   - `Integer` → `NumberBox::value(Some(shown as f64)).spin_button_placement_mode(Hidden)`、そばに単位の `TextBlock`。`minimum`・`maximum` は渡さない（渡すと WinUI が範囲の外の値を端へ寄せ、0 が 1 として覚えられてしまう・5.5）。
 - 下書き: 項目ごとに `drafts: BTreeMap<SettingId, (EditSerial, DraftValue)>`、相手の選び替えに `subject_draft: Option<(EditSerial, usize)>`。出す値は純粋な関数 `shown(declared, draft, acked)` で決める（下書きの番号 > `acked` なら下書き、そうでなければ宣言の値）。`input_changed` で `acked` 以下の下書きを捨て、`SettingsSubject.key` が変わったら項目の下書きを全部捨てる。窓は宣言の値が届くまで利用者の値を出し続けるので、上流の制御された入力が古い宣言へ戻すことはない。
-- 値の写し（純粋）: `slider_value(f64) -> u32`（丸めて `min..=max` へ収める）、`integer_entry(Option<f64>) -> IntegerEntry`（有限・整数・`0..=MAX_EXACT_INTEGER` なら `Value`、それ以外は `NotInteger`）、`preset_index(value, presets) -> Option<usize>`。
+- 値の写し（純粋）: `slider_value(f64) -> u32`（丸めて `min..=max` へ収める）、`integer_entry(Option<f64>) -> IntegerEntry`（有限・整数・`0..=MAX_INTEGER_ENTRY` なら `Value`、それ以外は `NotInteger`）、`preset_index(value, presets) -> Option<usize>`。
 - ページ: `page: SettingsPageId` を部品の状態で持つ。`create` で `input.page.request` のページ、`input_changed` で `page.serial` が進んでいて `Select(p)` なら `p` に替える（`Keep` は替えない）。`on_selected_tag_changed` で状態を替え、`PageSelected` を送る。
 - 「動かし終えた」: バーを包む `Border` の `on_pointer_released`・`on_pointer_capture_lost`・`on_pointer_canceled`・`on_key_up`・`on_lost_focus` で `Settled { item }` を送る（上流 sample `task-manager` の書き方）。上流の `Slider` に終わりの知らせが無いため。届くかは実機で確かめる（Decisions 1）。
 - 閉じる: Esc は `close_window()`。閉じるボタン・Alt＋F4・閉鎖要求は WinUI の `Window` の既定に任せる（7.3・7.4）。
@@ -602,7 +602,7 @@ pub(crate) fn capped_notes(zoom: DisplayZoom, dpis: &[u32]) -> Vec<String>;
 
 - 項目の id は定数（`ZOOM`・`BALLOON_SYNC`・`MAX_FRAMES`・`MAX_PIXELS`・`MAX_TOTAL_PIXELS`）。名前・見出し・単位・ページ名は地図の 4 節の文をそのまま定数に置く（2.5）。
 - 「このゴースト」: `subject`（`label`＝「表示中のゴースト」・`options`＝起きている席の名前・`key`＝席の番号）、見出し「大きさ」の下に `Slider { 25, 400, zoom, "%", [100,125,150,200] }` と `Toggle { balloon_sync, "入", "切" }`。表示倍率の `notes` は `capped_notes`（下げている DPI ごとに 1 文「拡大率 R% の画面では N% で描いています」・R と N は整数に丸める・4.11）。
-- 「詳しい設定」: 見出し「動く絵の上限」の `notes` に「変えた値は、次に絵を読み込むときから効きます。」（5.4）。3 項目は `Integer { value, unit }`（単位「枚」「画素」）。`notes` に「1 以上の整数」（5.10）。出どころが環境変数なら `enabled=false` と「環境変数 NAME で決まっています」（5.6）。
+- 「詳しい設定」: 見出し「動く絵の上限」の `notes` に「変えた値は、次に絵を読み込むときから効きます。」（5.4）。3 項目は `Integer { value, unit }`（単位「枚」「画素」）。`notes` に「1〜9999999999 の整数」（5.10）。出どころが環境変数なら `enabled=false` と「環境変数 NAME で決まっています」（5.6）。
 - 読み取りだけ: 全項目 `enabled=false`、`banner` に「読み取りだけで起動しているので、値を変えられません。」（6.4）。相手の選び替えは見るための操作なので使えるままにする。
 - `page_for_dialog_id`: `ghost2` → `ThisGhost`、`developer` → `Advanced`、それ以外（地図の 6 節で「無い」ID・`display`・`talk`・`network2`・15 個に無い ID）と `None` は `None`（＝ID なしと同じ・8.2〜8.4）。
 
@@ -646,7 +646,7 @@ pub(crate) fn load_at_boot(app_profile_dir: &Path);
 pub(crate) fn write_job(world: &World, seat: GhostSeatId, kind: LimitKind, value: u64, serial: Option<EditSerial>, done: SettingsChangeSender) -> Option<Job>;
 ```
 
-- 読み: `boot_resolve::read_app_values(dir, &[3 つの鍵])`。値が `limits::parse_limit`（1 以上の整数）で読めないときは `animation_limit_memory_unreadable`（warn・鍵・値）を残し、その項目は覚えていないものとして既定へ（5.8）。記憶のファイルそのものが読めないときの記録は `load_scope` が既に残す。ゴーストの台詞では伝えない。
+- 読み: `boot_resolve::read_app_values(dir, &[3 つの鍵])`。値が `limits::parse_limit`（1 以上の整数）で読めないとき、または `MAX_INTEGER_ENTRY` を超えるときは `animation_limit_memory_unreadable`（warn・鍵・値）を残し、その項目は覚えていないものとして既定へ（5.8）。記憶のファイルそのものが読めないときの記録は `load_scope` が既に残す。ゴーストの台詞では伝えない。
 - 書き: `app_scope_writer_seat` の席の実行系の `Kvs::put(PersistScope::App, ..)`（`WriteOutcome` を返すので記録と受けた番号に使える）。書き手の席が無いときは `setting_write_unavailable`（warn）を残して書かず、番号を受けたことにする（窓は覚えた値へ戻る）。
 - 呼ぶ場所: `main.rs` で `BootContext` を据えた後、最初のゴーストを起こす前に 1 回。
 
@@ -726,7 +726,7 @@ pub(crate) fn resolve(env: Option<u64>, remembered: Option<u64>, default: u64) -
 |---|---|---|---|---|
 | `areka.scaling.shell` | Ghost | 25〜400 の整数の文字 | `100` | MCP だけ（既存） |
 | `areka.scaling.balloonsync` | Ghost | `true`／`false` | `true` | MCP だけ（既存） |
-| `areka.animated_image.max_frames` | App | 1 以上の整数の文字（先頭の 0 なし） | 無し（既定は emo-atlas の 1,024） | 書けない（`file`） |
+| `areka.animated_image.max_frames` | App | 1〜9999999999 の整数の文字（先頭の 0 なし） | 無し（既定は emo-atlas の 1,024） | 書けない（`file`） |
 | `areka.animated_image.max_pixels` | App | 同上 | 無し（67,108,864） | 書けない |
 | `areka.animated_image.max_total_pixels` | App | 同上 | 無し（268,435,456） | 書けない |
 
@@ -771,11 +771,11 @@ pub(crate) fn resolve(env: Option<u64>, remembered: Option<u64>, default: u64) -
 - `menu/plan_tests.rs`・`mod_registry_tests.rs` ほか: 最上位の並びが 16 で「設定…」が「情報」の直前・区切り線の位置（1.1・1.6）。
 - `menu/captions_tests.rs`: `configurationbutton.caption` が空でなければその文、値なし・空・照会の失敗は「設定…」（1.2・1.3）。
 - `settings/model_tests.rs`: ページの一覧の順と名前、見出しと項目の並びと名前と単位（2.2〜2.5）、`page_for_dialog_id`（`ghost2`・`developer`・6 節の「無い」ID・`display`・`talk`・`network2`・知らない ID・`None`・8.2〜8.4）、`next_shown_seat`（3.6）、選び替えの印は 2 体以上のときだけ（3.2・3.3）、読み取りだけで全項目が変えられない形と知らせ（6.4）、環境変数の項目が変えられない形と名前の文（5.6）、範囲の文（5.10）、`capped_notes`（100% 以下は下げない・384 DPI を超える画面・境目・4.11）。
-- `settings/apply_tests.rs`: `check_zoom`（24・25・400・401）、`check_limit`（0・1・`MAX_EXACT_INTEGER`・`NotInteger`）、選択肢と覚えた値の対応、畳みの規則（新しい番号が控えに在れば書かない・MCP を挟んだ順で最後の値が残る・4.4・4.10）、`ZoomAdjustment` の 1 行の記録（`Settled`・閉じた・選び替え）、`Failed` の記録の後に別の扱いをしないこと（6.3）。
+- `settings/apply_tests.rs`: `check_zoom`（24・25・400・401）、`check_limit`（0・1・`MAX_INTEGER_ENTRY`・`MAX_INTEGER_ENTRY + 1`・`NotInteger`）、選択肢と覚えた値の対応、畳みの規則（新しい番号が控えに在れば書かない・MCP を挟んだ順で最後の値が残る・4.4・4.10）、`ZoomAdjustment` の 1 行の記録（`Settled`・閉じた・選び替え）、`Failed` の記録の後に別の扱いをしないこと（6.3）。
 - `settings/limits_memory_tests.rs`: 覚えた値の読み（無い・`0`・`abc`・`1024`）と記録（5.8）。
 - `settings/settings_tests.rs`（World）: メニューから開くと出すゴーストが持ち主、開いていれば持ち主だけ替えてページは `Keep`、席の切り替え・終わり・増減で送り直す記述（3.4〜3.7・7.2）、ランタイムの無い状態でメニューは案内・台本は記録だけ（8.6・9.1）、`FirstExit` の後は何も送らない（7.6）。ゴーストを切り替えた直後・席を足した直後に送る記述が、新しいゴーストの表示倍率と連携を出すこと（前のゴーストの値や既定を出さない・3.5・3.7）。記述を組む道が記憶の番人へ問い合わせないこと。
 - `areka-emo-atlas/src/limits_tests.rs`: `resolve` の順（環境変数 → 覚えた値 → 既定）、読めない環境変数は無いもの、`set_remembered` の後の `current`（5.2・5.3・5.6・5.7）。
-- `areka-reactor/src/reactor_thread/window/settings_tests.rs`: `shown`（下書きと受けた番号）、相手の鍵が変わると下書きを捨てる、`slider_value`・`integer_entry`（NaN・小数・負・`2^53`）・`preset_index`、ページの要求（`Keep` と `Select`）。
+- `areka-reactor/src/reactor_thread/window/settings_tests.rs`: `shown`（下書きと受けた番号）、相手の鍵が変わると下書きを捨てる、`slider_value`・`integer_entry`（NaN・小数・負・`MAX_INTEGER_ENTRY + 1`・`2^53`）・`preset_index`、ページの要求（`Keep` と `Select`）。
 - `areka-reactor/src/foundation_tests.rs`: `Starting` の間は 2 つの仕事を溜め、使えない・止まったときは送らない。`Notice::Settings` が `take_notices` に届いた順に出る。
 - `areka-reactor/src/lib_tests.rs`: `windows_reactor` を綴るのが今の 2 か所だけ（新しい `window/settings.rs` は区画の中）。
 - `areka-session/src/readme/readme_cue_tests.rs`: `\![open,configurationdialog]`・`\![open,configurationdialog,ghost2]` を送り、他の選別子は読み飛ばす（8.1）。消費者台帳の一意性の檻が通る。
@@ -800,13 +800,13 @@ pub(crate) fn resolve(env: Option<u64>, remembered: Option<u64>, default: u64) -
 3. **消費者台帳への 1 行**: `\![open,configurationdialog]` を受け口が担当するには `crates/areka-runtime/src/consumer_ledger.rs` の `CANONICAL_ROWS` に 1 行が要る。同じウェーブの `window-timed-directives` もこのファイルを触る（ウェーブの約束の一覧に無い）。決め＝表に 1 行だけ足し、着地の順で行の位置を合わせる。後から着地する方が先の行を取り込む。`window-timed-directives` のセッションへ知らせた。
 4. **`AnimationLimits::from_env` の改名**（決めた）: 中身が「環境変数だけ」でなくなるので `current` へ改める。呼ぶ所は 10 か所（`areka-emo-atlas/src/lib.rs` 2・`areka-emo-present/src/balloon.rs` 2・`shell_target.rs` 3・`areka-runtime/src/assets.rs` 3）。同じウェーブの `seriko-animation-options` の 35 本とも `window-timed-directives` の触るファイルとも重ならない。
 5. **区切り線の群**: 決め＝「設定…」を「情報」と同じ群に入れ、群は {ゴースト〜バルーン位置初期化}{ネットワーク更新〜置き場を外す}{設定… 情報}{終了 すべて終了}。
-6. **整数の欄の最大の値と範囲の文**: 決め＝欄が正確に扱える最大の整数は 2^53 − 1（9,007,199,254,740,991・`NumberBox` の値が `f64` のため）。これを超える値は「整数でない」と同じに断って記録し、欄のそばの文は要件どおり「1 以上の整数」だけを出す（最大の値は製品の決まりとして出さない）。
+6. **整数の欄の最大の値と範囲の文**: 決め＝欄が受ける最大の整数は 9,999,999,999（10 桁・`MAX_INTEGER_ENTRY`）。上流の `NumberBox` は 11 桁以上の値を丸めて出し、書式の口が無いため（実機の測り・12）。これを超える値は「整数でない」と同じに断って記録し、欄のそばの文は「1〜9999999999 の整数」を出す。覚えた値がこれを超えるときは読めない値と同じに扱う（5.8）。環境変数の値には最大を設けない（その欄は変えられない形で出す）。
 7. **出しているゴーストが終わったときの移り先**: 決め＝起きた順で最初の席（`GhostSeatIndex::in_boot_order`）。選び替えの一覧も起きた順に並べる。
 8. **下げて描いている値の示し方**: 決め＝出しているゴーストのキャラクターの窓の DPI のうち、上限に掛かるものごとに「拡大率 R% の画面では N% で描いています」を 1 文ずつ出す。
 9. **読み取りだけの走りの相手の選び替え**: 決め＝項目はすべて変えられない形にし、相手の選び替え（見るだけの操作）は使えるままにする。
 10. **App の範囲の鍵の名前**: 決め＝`areka.animated_image.max_frames`・`areka.animated_image.max_pixels`・`areka.animated_image.max_total_pixels`（環境変数の名前にそろえる）。
 11. **書きの列の名前**: 共有にするので、スレッドの名前を `mcp-set-property` から `areka-write-queue` へ、記録の名前を `mcp_set_property_queue_failed` から `write_queue_failed` へ改める。決め＝改める（今の記録を読む道具は `crates/areka` の試験だけ）。
-12. **実機でしか分からない上流の振る舞い**: `NumberBox` の既定の書式（大きな数の表示・桁区切り）と、窓を閉じるときの確定していない入力（6.2）、`NavigationView` の既定のキー操作と読み上げ（2.7）、`ComboBox` の開いた一覧の中の Esc。設計は「どちらでも覚えた値と出す値が食い違わない」形にしてあり、実機の答えで記述の形は変わらない。
+12. **実機でしか分からない上流の振る舞い**: `NumberBox` の既定の書式（大きな数の表示・桁区切り。2026-12-20 の実機の測りで 11 桁以上が丸めて出ると分かり、6 の最大を 10 桁にした）と、窓を閉じるときの確定していない入力（6.2）、`NavigationView` の既定のキー操作と読み上げ（2.7）、`ComboBox` の開いた一覧の中の Esc。設計は「どちらでも覚えた値と出す値が食い違わない」形にしてあり、実機の答えで記述の形は変わらない。
 
 ## Supporting References
 

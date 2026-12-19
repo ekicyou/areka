@@ -56,12 +56,12 @@ fn the_zoom_range_is_the_one_mcp_checks() {
 }
 
 #[test]
-fn only_exact_integers_of_one_or_more_are_limits() {
+fn only_integers_from_one_to_ten_digits_are_limits() {
     let got: Vec<_> = [
         IntegerEntry::Value(0),
         IntegerEntry::Value(1),
-        IntegerEntry::Value(MAX_EXACT_INTEGER),
-        IntegerEntry::Value(MAX_EXACT_INTEGER + 1),
+        IntegerEntry::Value(9_999_999_999),
+        IntegerEntry::Value(10_000_000_000),
         IntegerEntry::NotInteger,
     ]
     .into_iter()
@@ -72,7 +72,7 @@ fn only_exact_integers_of_one_or_more_are_limits() {
         vec![
             Err(Rejected::OutOfRange),
             Ok(1),
-            Ok(MAX_EXACT_INTEGER),
+            Ok(9_999_999_999),
             Err(Rejected::OutOfRange),
             Err(Rejected::NotInteger),
         ]
