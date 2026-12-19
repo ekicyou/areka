@@ -122,7 +122,7 @@
   - _Dispatch: standard — 名前と規則は設計と地図が決めるが、記述の組み立てを新しく書く_
   - _Requirements: 2.2, 2.3, 2.4, 2.5, 3.1, 3.2, 3.3, 3.8, 4.1, 4.2, 4.11, 5.1, 5.4, 5.6, 5.10, 6.4, 8.2, 8.3, 8.4_
 
-- [ ] 3.2 上限の覚えた値の読みと書きの仕事を作る
+- [x] 3.2 上限の覚えた値の読みと書きの仕事を作る
   - 窓口のモジュールに `mod limits_memory;` を足す
   - 書きの仕事が返す「書けた」の知らせの型（`SettingsWritten`＝席・項目・番号〔MCP は無し〕・値・結果）と、その送り口の型（`SettingsChangeSender`・送る側）を定める。受け口は 3.6 が窓口に置く
   - 起動の前に App の範囲から 3 つを読み、1 以上の整数として読めない値は warn（鍵と値）を残して覚えていないものとし、読めた値を上限の解き方へ差し替える。ゴーストの台詞では伝えない
@@ -276,3 +276,4 @@
 - 2.4: `SettingsWindow` の入力は `SettingsWindowInput { window: Rc<SettingsWindowDescription>, page: PageCall { serial, request } }`（window/settings.rs・`pub(in crate::reactor_thread)`、2.6 で window/mod.rs から再公開）。取っ手は `settings::open_hwnd()`。`window/mod.rs` の `#[allow(dead_code)] mod settings;` は 2.6 で外す。相手の下書きはページごとの BTreeMap。下書きの通し番号の数え手 `next_serial` は 2.5 の項目の下書きでも使う
 - 2.5: バーを包む枠は選択肢のボタンまで包むので、値が変わらなくても `Settled` が届くことがある＝本体（3.6）は畳む途中の値が無い `Settled` を何もしない扱いにする。整数でない入力も `Changed` で届く（本体が warn して番号を受ける）。RadioButtons の header が見出しを二重に出すかは 7.2 で見る
 - 3.1: `crates/areka/src/settings/model.rs` の `build_description(&SettingsView)`・`page_id`・`page_for_dialog_id`・`next_shown_seat`・`capped_notes`。ページは ThisGhost=1・Advanced=2、項目は ZOOM=1・BALLOON_SYNC=2・MAX_FRAMES=3・MAX_PIXELS=4・MAX_TOTAL_PIXELS=5。`mod model;` の `cfg_attr(not(test), allow(dead_code))` は 3.3 で外す
+- 3.2: 起動の前の上限の読み `settings::load_at_boot(&default_app_profile_dir())` は main.rs の install_boot_context の後・最初のゴーストの前に 1 か所だけ既にある＝5.1 は呼び足さず 1 回だけ走ることを確かめる。`limits_memory::write_job(world, seat, kind, value, serial, done) -> Option<Job>`（None は書き手の席が無い＝呼び手が番号を受けたことにする）。`settings/mod.rs` に `WakingSender<` を書いたので tick_gate_config_producers_tests の表に行がある。`alloc_talk_shiori_tests::a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` は全体の並行の走りで割り当ての数え漏れの揺れで赤になることがある（単独では緑・この spec の変更と無関係）

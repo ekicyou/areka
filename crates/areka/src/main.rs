@@ -219,6 +219,8 @@ fn main() -> Result<()> {
         },
         opts.modules,
     );
+    // 最初の絵を読み込む前に、覚えた動く絵の上限を据える。
+    settings::load_at_boot(&default_app_profile_dir());
 
     // tick の門を入れる（`AREKA_TICK_GATE=1|0` が A/B と安全弁として上書きする）。
     tick_gate_config::apply(&mut app.world().borrow_mut());

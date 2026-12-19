@@ -643,7 +643,7 @@ pub(crate) fn check_limit(entry: IntegerEntry) -> Result<u64, Rejected>;
 /// 起動の前に App の範囲から 3 つを読み、`AnimationLimits::set_remembered` へ渡す（1 回だけ）。
 pub(crate) fn load_at_boot(app_profile_dir: &Path);
 /// App の範囲の書き手の席の `Kvs` で 1 項目を書く仕事を作る（書けたら set_remembered）。
-pub(crate) fn write_job(world: &World, kind: LimitKind, value: u64, done: SettingsChangeSender) -> Option<Job>;
+pub(crate) fn write_job(world: &World, seat: GhostSeatId, kind: LimitKind, value: u64, serial: Option<EditSerial>, done: SettingsChangeSender) -> Option<Job>;
 ```
 
 - 読み: `boot_resolve::read_app_values(dir, &[3 つの鍵])`。値が `limits::parse_limit`（1 以上の整数）で読めないときは `animation_limit_memory_unreadable`（warn・鍵・値）を残し、その項目は覚えていないものとして既定へ（5.8）。記憶のファイルそのものが読めないときの記録は `load_scope` が既に残す。ゴーストの台詞では伝えない。
