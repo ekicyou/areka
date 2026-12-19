@@ -190,3 +190,54 @@ fn scale_event_is_sent_when_the_hook_does_not_withhold() {
     raise_scale_events(&world, seat, one_event());
     assert_eq!(rx.try_iter().count(), 1);
 }
+
+fn tagged(base: AppliedScale, x: f64, y: f64) -> AppliedScale {
+    AppliedScale {
+        tag: areka_emo_present::TagScale::from_percent(x, y).expect("有限"),
+        ..base
+    }
+}
+
+#[test]
+fn a_tag_only_change_writes_the_tag_and_raises_nothing() {
+    let base = scale(3, 2, 144);
+    let after = tagged(base, -200.0, 50.0);
+    let plan = plan_scale_notices(&[
+        change(0, Some(base), after),
+        change(1, Some(base), tagged(base, 50.0, 50.0)),
+    ]);
+    assert_eq!(plan.writes[0], (0, TargetWindow::Shell, after));
+    assert_eq!(plan.writes.len(), 2);
+    assert!(plan.events.is_empty(), "{:?}", plan.events);
+}
+
+#[test]
+fn a_zoom_change_during_a_tag_change_references_exclude_the_tag() {
+    let plan = plan_scale_notices(&[change(
+        0,
+        Some(tagged(scale(1, 1, 96), 150.0, 120.0)),
+        tagged(scale(3, 2, 96), 175.0, 130.0),
+    )]);
+    assert_eq!(
+        plan.events,
+        vec![ScaleEvent {
+            id: "OnShellScaling",
+            scope: 0,
+            references: refs(&["150", "100", "150", "100", "0"]),
+        }]
+    );
+}
+
+#[test]
+fn a_zoom_change_during_a_tag_change_is_withheld_while_hidden() {
+    let (world, seat, rx) = world_with_seam(|_, _| true);
+    let events = plan_scale_notices(&[change(
+        0,
+        Some(tagged(scale(1, 1, 96), 150.0, 150.0)),
+        tagged(scale(3, 2, 96), 175.0, 175.0),
+    )])
+    .events;
+    assert_eq!(events.len(), 1);
+    raise_scale_events(&world, seat, events);
+    assert_eq!(rx.try_iter().count(), 0);
+}

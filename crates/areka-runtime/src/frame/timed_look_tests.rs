@@ -17,6 +17,7 @@ use dola::time::testing::{at_ms, ms};
 use wintf::ecs::{Point, SizeI};
 
 use super::super::display_scaling_test_support::FakeZoomPresenter;
+use super::super::scale_notice::{ScaleEvent, plan_scale_notices};
 use super::super::test_support::{FakeReports, FrameHarness, capture_logs, pos_of, size_of};
 use super::super::timed_window::{Advanced, TimedRequest, TimedWindows};
 use super::super::transition_test_support::settle_at;
@@ -468,4 +469,113 @@ fn the_phase_writes_the_tag_scale_and_opacity_to_the_presenter() {
     wiring.timed.get_mut().accept(alpha(0, 1.0));
     run_timed_window_phase(&mut wiring, SEAT, &mut world);
     assert_eq!(look(&world, char0), Some((0.01, true)), "当たりは今のまま");
+}
+
+/// 積まれた記録を取り出し、（記録, 倍率の変わりの相が送るイベント）を返す。
+fn notices(fake: &mut FakeZoomPresenter) -> (Vec<areka_emo_present::ScaleChange>, Vec<ScaleEvent>) {
+    let changes = std::mem::take(&mut fake.scale_changes);
+    let events = plan_scale_notices(&changes).events;
+    (changes, events)
+}
+
+fn tag_changed(
+    changes: &[areka_emo_present::ScaleChange],
+    target: areka_emo_present::TargetId,
+) -> bool {
+    changes
+        .iter()
+        .any(|c| c.target == target && c.before.is_some_and(|b| b.tag != c.after.tag))
+}
+
+#[test]
+fn an_untimed_tag_scaling_sends_no_scaling_event_to_the_shell_or_the_linked_balloon() {
+    let (mut harness, mut fake) = settled();
+    notices(&mut fake);
+    let mut timed = TimedWindows::default();
+    timed.accept(scaling(0, 200.0, 150.0, TimeSpan::ZERO, 0));
+
+    frame(&mut timed, &mut harness, &mut fake, 0);
+
+    let (changes, events) = notices(&mut fake);
+    assert!(tag_changed(&changes, shell_target(0)), "{changes:?}");
+    assert!(tag_changed(&changes, balloon_target(0)), "{changes:?}");
+    assert!(events.is_empty(), "{events:?}");
+}
+
+fn assert_silent_through_a_timed_tag_change(request: TimedRequest) {
+    let (mut harness, mut fake) = settled();
+    notices(&mut fake);
+    let mut timed = TimedWindows::default();
+    timed.accept(request);
+
+    let mut changed = 0;
+    for now in [0, 250, 500, 1000, 1100] {
+        frame(&mut timed, &mut harness, &mut fake, now);
+        let (changes, events) = notices(&mut fake);
+        assert!(events.is_empty(), "{now}ms: {events:?}");
+        if tag_changed(&changes, shell_target(0)) && tag_changed(&changes, balloon_target(0)) {
+            changed += 1;
+        }
+    }
+    assert_eq!(fake.tags[&shell_target(0)], tag(200.0, 200.0));
+    assert_eq!(changed, 3, "途中と終わりのフレームでタグの倍率が変わった");
+}
+
+#[test]
+fn a_timed_tag_scaling_sends_no_scaling_event_at_start_middle_or_end() {
+    assert_silent_through_a_timed_tag_change(scaling(0, 200.0, 200.0, ms(1000), 0));
+}
+
+#[test]
+fn a_waited_tag_scaling_sends_no_scaling_event_at_start_middle_or_end() {
+    let args: Vec<String> = ["scaling", "--time=1000", "--wait", "200"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let parsed = crate::look_cue_args::parse_scaling_directive(0, &args);
+    assert!(parsed.notes.is_empty(), "{:?}", parsed.notes);
+    assert_silent_through_a_timed_tag_change(TimedRequest::SetScaling {
+        directive: parsed.directive,
+        motion: parsed.motion,
+        stamp: stamp(0),
+    });
+}
+
+#[test]
+fn a_user_zoom_during_a_timed_tag_change_sends_once_with_references_without_the_tag() {
+    let (mut harness, mut fake) = settled();
+    let mut timed = TimedWindows::default();
+    timed.accept(scaling(0, 200.0, 200.0, ms(1000), 0));
+    frame(&mut timed, &mut harness, &mut fake, 500);
+    notices(&mut fake);
+
+    let (tx, rx) = channel();
+    tx.send(ScalingChange::Shell(DisplayZoom::new(150).expect("150%")))
+        .expect("受け口は生きている");
+    harness.advance_frame();
+    harness.run_display_scaling_phase(&mut fake, &rx);
+    timed.advance_with(&mut harness.world, SEAT, at_ms(750), Some(&mut fake));
+
+    let (changes, events) = notices(&mut fake);
+    assert!(tag_changed(&changes, shell_target(0)), "{changes:?}");
+    let shell0: Vec<_> = events
+        .iter()
+        .filter(|e| (e.id, e.scope) == ("OnShellScaling", 0))
+        .collect();
+    assert_eq!(shell0.len(), 1, "{events:?}");
+    assert_eq!(
+        shell0[0].references,
+        ["150", "100", "150", "100", "0"].map(String::from)
+    );
+    let mut ids: Vec<_> = events.iter().map(|e| (e.id, e.scope)).collect();
+    ids.dedup();
+    assert_eq!(ids.len(), events.len(), "窓ごとに 1 回: {events:?}");
+
+    frame(&mut timed, &mut harness, &mut fake, 1000);
+    let (changes, events) = notices(&mut fake);
+    assert!(tag_changed(&changes, shell_target(0)), "{changes:?}");
+    assert!(
+        events.is_empty(),
+        "終わりのフレームはタグの倍率だけ: {events:?}"
+    );
 }
