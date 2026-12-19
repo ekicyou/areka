@@ -98,6 +98,7 @@ smile,[0,1,2]
                 name: CollisionName::new("Head".to_string()),
             }],
             animations: vec![Animation {
+                options: Default::default(),
                 id: 0,
                 interval: Interval::Bind,
                 patterns: vec![Pattern {

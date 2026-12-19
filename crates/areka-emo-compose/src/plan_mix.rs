@@ -23,6 +23,8 @@ pub(crate) enum NestWord {
     Asis,
     /// 土台を置き換える pattern定義の `base`（置き換えた先は `SOURCE_OVER` と同じに描く）。
     Base,
+    /// 背面のある段の前面の層（まとめにするときは `SOURCE_OVER`）。
+    Front,
 }
 
 impl NestWord {
@@ -199,7 +201,7 @@ pub(crate) fn push_items(
                         items.push(PlanItem::Fill { rect: outline });
                         Some((Mix::SOURCE_OVER, None))
                     }
-                    NestWord::Asis | NestWord::Base => {
+                    NestWord::Asis | NestWord::Base | NestWord::Front => {
                         inner[k].not_over.then_some((Mix::SOURCE_OVER, None))
                     }
                     NestWord::Mix(_) if !inner[k].drawn => None,

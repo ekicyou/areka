@@ -166,6 +166,7 @@ mod tests {
     /// 単一 pattern（surface_id 参照）を持つ bind animation。
     fn bind_anim(anim_id: u32, ref_surface_id: i64) -> Animation {
         Animation {
+            options: Default::default(),
             id: anim_id,
             interval: Interval::Bind,
             patterns: vec![Pattern {

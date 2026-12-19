@@ -125,7 +125,7 @@ fn emo2_normal_ticks_match_head_shows_and_rng_calls() {
             let left = states.surface_of(&kero, Slot::Shell).unwrap_or_default();
             if let ApplyOutcome::Changed(cmd) = states.apply(&kero, SurfaceTarget::Show(2200)) {
                 lines.push(format!("switch {}", show_line(now, &cmd, &binds)));
-                rt.on_surface_changed(&kero, Slot::Shell, left, StopCause::SurfaceChanged);
+                rt.on_surface_changed(&kero, Slot::Shell, left, StopCause::SurfaceChanged, now);
             }
             switched = true;
         }

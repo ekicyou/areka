@@ -17,11 +17,13 @@ fn lottery_consumes_in_animation_id_order() {
         10,
         vec![
             Animation {
+                options: Default::default(),
                 id: 5,
                 interval: Interval::Random { k: 4 },
                 patterns: vec![pat(0, 5000, 0)],
             },
             Animation {
+                options: Default::default(),
                 id: 2,
                 interval: Interval::Random { k: 4 },
                 patterns: vec![pat(0, 2000, 0)],
@@ -58,6 +60,7 @@ fn lottery_consumes_in_scope_ascending_order() {
     let s10 = surface_with(
         10,
         vec![Animation {
+            options: Default::default(),
             id: 0,
             interval: Interval::Random { k: 4 },
             patterns: vec![pat(0, 1000, 0)],
@@ -66,6 +69,7 @@ fn lottery_consumes_in_scope_ascending_order() {
     let s11 = surface_with(
         11,
         vec![Animation {
+            options: Default::default(),
             id: 0,
             interval: Interval::Random { k: 4 },
             patterns: vec![pat(0, 1100, 0)],

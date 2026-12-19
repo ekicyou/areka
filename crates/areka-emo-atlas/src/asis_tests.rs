@@ -24,6 +24,7 @@ fn asis_elem(layer: u32, path: &str) -> areka_parsers::shell::Element {
 
 fn anim(interval: Interval, method: &str, surface_id: i64) -> Animation {
     Animation {
+        options: Default::default(),
         id: 0,
         interval,
         patterns: vec![Pattern {

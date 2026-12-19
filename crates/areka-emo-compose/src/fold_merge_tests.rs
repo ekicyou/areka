@@ -399,3 +399,44 @@ fn append_and_second_brace_match_the_ssp_2_9_29_measurements() {
         collision[0]
     );
 }
+
+#[test]
+fn append_option_only_on_existing_animation_is_dropped_and_new_number_keeps_option() {
+    let text = "\
+descript
+{
+version,1
+}
+
+surface0
+{
+element0,overlay,body.png,0,0
+animation1.interval,always
+animation1.pattern0,overlay,100,50,0,0
+}
+
+surface.append0
+{
+animation1.option,background
+animation2.interval,always
+animation2.option,background
+animation2.pattern0,overlay,200,50,0,0
+}
+";
+    let mut built = None;
+    let logs = capture_logs(|| built = Some(EmoWorld::build(&parse(text))));
+    let world = built.expect("面の表");
+    let face = world.surface(0).expect("面 0");
+    let options: Vec<(u32, bool)> = face
+        .animations
+        .iter()
+        .map(|a| (a.id, a.options.background))
+        .collect();
+    assert_eq!(options, vec![(1, false), (2, true)]);
+    let warned: Vec<&str> = logs
+        .lines()
+        .filter(|l| l.contains("level=WARN") && l.contains(ANIMATION_TWICE))
+        .collect();
+    assert_eq!(warned.len(), 1, "{logs}");
+    assert!(warned[0].contains("animation_id=1"), "{logs}");
+}

@@ -144,6 +144,7 @@ fn ticks_add_no_warn() {
             Slot::Shell,
             0,
             crate::stop_log::StopCause::SurfaceChanged,
+            at_ms(0),
         );
         rt.refresh(&scope, Slot::Shell, at_ms(0), &mut states);
         (0..10_000)

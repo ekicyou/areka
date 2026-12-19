@@ -3,7 +3,7 @@
 //! 8 語の表と綴りの比べ方の正本は `areka_parsers::shell::pattern_word`（emo-atlas のマニフェストと
 //! 共有する）。ここはその型と関数を再公開し、相手の欄の読みを持つ。照会だけで、記録は出さない。
 
-pub use areka_parsers::shell::{PatternWord, pattern_word};
+pub use areka_parsers::shell::{PatternWord, pattern_word, split_targets};
 
 /// 相手の欄が読めなかった（空・数でない・名前を含む・負の数・並びが空）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,14 +23,7 @@ pub fn call_targets(word: PatternWord, target: &str) -> Result<Box<[u32]>, Unrea
         PatternWord::AlternativeStart
         | PatternWord::AlternativeStop
         | PatternWord::ParallelStart
-        | PatternWord::ParallelStop => {
-            let inner = target
-                .strip_prefix('(')
-                .and_then(|t| t.strip_suffix(')'))
-                .or_else(|| target.strip_prefix('[').and_then(|t| t.strip_suffix(']')))
-                .unwrap_or(target);
-            inner.split([',', '.']).map(number).collect()
-        }
+        | PatternWord::ParallelStop => split_targets(target).map(number).collect(),
         PatternWord::Draw | PatternWord::Move | PatternWord::Import => Err(UnreadableTarget),
     }
 }

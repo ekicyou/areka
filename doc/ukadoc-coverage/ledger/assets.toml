@@ -6116,55 +6116,55 @@ areka-parsers の shell モジュールには記録の呼び出しが 1 つも�
 """
 
 [entry."ukadoc:descript_shell_surfaces:animation_2a.option_2c_30aa_30d7_30b7_30e7_30f3:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "seriko-animation-options"
 priority = "A6"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: warn!。areka-parsers の shell::decode が接尾辞が `option` の行（新しい書式の `animationN.option,…` も旧書式の `Noption,…` も）を働かせず、行の原文を添えた warn!（ShellIssue::OptionIgnored）を 1 行につき 1 回だけ残して捨てる。
-この見出しは選択肢の欄の総論であり、どの選択肢を書いても値にならない。アニメーションどうしの重なり方や進み方を作者が指図する道が無い。選択肢ごとの働きは持たず、どの選択肢を書いても同じ記録になる。この食い違いを引き受ける行は沈黙ルール対応表にも見直し表にも無い。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
-束: アニメーションの定義・読む経路が無い（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 28——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。この見出しは選択肢の欄の総論。`animationN.option,…`（旧書式 `Noption,…`）の 1 行を読んで、下の 3 つの選択肢へ振り分ける。
+areka-parsers の shell::animation_options::read_option_line が行を読む。働かせられない所は warn!（ShellIssue::AnimationOption）を残して捨てる。読めない語と空の語はその語だけ、読めない相手の番号はその番号だけ、閉じない列挙と空の列挙はその行の `exclusive` を、bind のアニメーションに付けた `exclusive` はその `exclusive` を捨てる。
+仕様の置き場は doc/COMPAT_ARCHITECTURE.md の §8「animation の option」。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
 """
 
 [entry."ukadoc:descript_shell_surfaces:animation_2a.option_2cbackground:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "seriko-animation-options"
 priority = "A6"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: warn!。areka-parsers の shell::decode が接尾辞が `option` の行（新しい書式の `animationN.option,…` も旧書式の `Noption,…` も）を働かせず、行の原文を添えた warn!（ShellIssue::OptionIgnored）を 1 行につき 1 回だけ残して捨てる。
-背景として扱う選択肢を書いても値にならない。アニメーションどうしの重なり方や進み方を作者が指図する道が無い。選択肢ごとの働きは持たず、どの選択肢を書いても同じ記録になる。この食い違いを引き受ける行は沈黙ルール対応表にも見直し表にも無い。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
-束: アニメーションの定義・読む経路が無い（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 28——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。`background` を書いたアニメーションは、emo-compose の背景の段（plan_stage.rs・replace_root）で面の本体より後ろに描く。
+areka-parsers の shell::animation_options::read_option_line が行を読む。働かせられない所は warn!（ShellIssue::AnimationOption）を残して捨てる。読めない語と空の語はその語だけ、読めない相手の番号はその番号だけ、閉じない列挙と空の列挙はその行の `exclusive` を、bind のアニメーションに付けた `exclusive` はその `exclusive` を捨てる。
+仕様の置き場は doc/COMPAT_ARCHITECTURE.md の §8「animation の option」。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
 """
 
 [entry."ukadoc:descript_shell_surfaces:animation_2a.option_2cexclusive:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "seriko-animation-options"
 priority = "A6"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: warn!。areka-parsers の shell::decode が接尾辞が `option` の行（新しい書式の `animationN.option,…` も旧書式の `Noption,…` も）を働かせず、行の原文を添えた warn!（ShellIssue::OptionIgnored）を 1 行につき 1 回だけ残して捨てる。
-他と同時に動かさない選択肢（旧書式の `Noption,exclusive` を含む）を書いても値にならない。アニメーションどうしの重なり方や進み方を作者が指図する道が無い。選択肢ごとの働きは持たず、どの選択肢を書いても同じ記録になる。この食い違いを引き受ける行は沈黙ルール対応表にも見直し表にも無い。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
-束: アニメーションの定義・読む経路が無い（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 28——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。`exclusive`（対象の列挙つきも）を書いたアニメーションは、seriko の AnimationTable::excludes・holder_at・settle で同時に動かす相手を絞る。
+areka-parsers の shell::animation_options::read_option_line が行を読む。働かせられない所は warn!（ShellIssue::AnimationOption）を残して捨てる。読めない語と空の語はその語だけ、読めない相手の番号はその番号だけ、閉じない列挙と空の列挙はその行の `exclusive` を、bind のアニメーションに付けた `exclusive` はその `exclusive` を捨てる。
+仕様の置き場は doc/COMPAT_ARCHITECTURE.md の §8「animation の option」。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
 """
 
 [entry."ukadoc:descript_shell_surfaces:animation_2a.option_2cshared-index:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.6.02"
-owner = ""
+owner = "seriko-animation-options"
 priority = "A6"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: warn!。areka-parsers の shell::decode が接尾辞が `option` の行（新しい書式の `animationN.option,…` も旧書式の `Noption,…` も）を働かせず、行の原文を添えた warn!（ShellIssue::OptionIgnored）を 1 行につき 1 回だけ残して捨てる。
-コマの番号を共有する選択肢を書いても値にならない。アニメーションどうしの重なり方や進み方を作者が指図する道が無い。選択肢ごとの働きは持たず、どの選択肢を書いても同じ記録になる。この食い違いを引き受ける行は沈黙ルール対応表にも見直し表にも無い。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
-束: アニメーションの定義・読む経路が無い（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 28——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: なし。`shared-index` を書いたアニメーションは、seriko の SharedCarry がコマの番号を引き継ぐ。
+areka-parsers の shell::animation_options::read_option_line が行を読む。働かせられない所は warn!（ShellIssue::AnimationOption）を残して捨てる。読めない語と空の語はその語だけ、読めない相手の番号はその番号だけ、閉じない列挙と空の列挙はその行の `exclusive` を、bind のアニメーションに付けた `exclusive` はその `exclusive` を捨てる。
+仕様の置き場は doc/COMPAT_ARCHITECTURE.md の §8「animation の option」。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
 """
 
 [entry."ukadoc:descript_shell_surfaces:animation_2a.pattern_2a_2c_63cf_753b_30e1_30bd_30c3_30c9_2c_30b5_30fc_30d5_30a7_30b9_756a_53f7_2c_30a6_30a7_30a4_30c8_2c:1"]
