@@ -254,3 +254,47 @@ SSP の MCP で emily4 の scope 1 を `\s[20]` にし、`\i` で看板を出し
 ## 9. 次の段
 
 要件の討議（`kiro-requirements-discussion`）で §6 の項目と要件の仮定 Q1〜Q15 を決め、その後 `/kiro-design seriko-animation-options` で設計へ進む。
+
+## 10. 設計の段の調べと決め（2026-12-19・`/kiro-design`）
+
+### 10.1 要約
+
+- **調べの種類**: 軽い調べ（今の仕組みの拡張）。外部の依存は足さないので、外の資料は引いていない。読み手・seriko・合成のコードを 2 本の調べ係（読むだけ）で測った。
+- **参照したスキル**: `kiro-spec-design`（設計の決まり・軽い調べ・まとめ・関門）、`japanese-writing`（文書の書き方）。
+- **分かったこと**:
+  - バルーンの面は `crates/areka-emo-present/src/balloon.rs` が element だけの surfaces.txt を合成して `areka_parsers::shell::parse` に通す。animation の行は読み手に届かない（要件 2.10 は入力の道が無い）。
+  - `frame_at` は `t_k = Σ_{j≤k} wait_j` で今のコマを決める（`wait_k` は前のコマからコマ k へ替わる遅れ）。`started_at` を `at − t_j` にさかのぼらせると、コマ j が時刻 `at` に今のコマになる。`Pace` は開始のときに 1 回だけ乱数を引き、ほかは種から決まるので、さかのぼらせても決定論のまま。`always` でない animation で j より前に `-1` があると `Stopped` になる。
+  - `plan_mix.rs` の「最初の項を `SOURCE_OVER`」とまとめの決まりは、入れ子の印 `Mark::Open`／`Close` の位置だけで決まる。`bind_steps::claim_inserts` は `s.steps` の添字を持たない（`merged_ids` の順と、末尾への積みだけに依る）。`replace_root` と `root_base` は「静的層 `[start..mid)`・animation の層 `[mid..)`（`root_base` は 0 から）」を前提にする。
+  - `LoopFrame` を直に組む試験は 10 ファイル、`LoopAnimation` は 14 ファイル、`Animation` は 27 ファイル 38 か所（読み手の本番は `decode.rs` の `animation_slot` だけ）。どれにも `Default` は無い。
+  - `on_surface_changed` の呼び手 3 か所（`actor.rs` 616・687 行目、`actor_shell_arm.rs` 125 行目）は、直後の `refresh` に渡す時刻 `at` を持っている。
+  - 抽選の輪（`looper.rs` 623〜705 行目）は 3 語の引き金の段（561〜621 行目）の後、`always`（743 行目）はさらに後の進行の段にある。開始の種類ごとに時刻と順が違う。
+
+### 10.2 決め（§6・§8.6 の項目）
+
+| 項目 | 決め | 理由 |
+|---|---|---|
+| 1 option の置き場 | A1: `Animation` に `options: AnimationOptions` | 畳み込みが `clone` で運ぶ。合成（`background`）と seriko（`exclusive`・`shared-index`）が同じ値を読む。27 ファイルの書き換えは欄を 1 つ足すだけ |
+| 2 並びの読み方 | B2: `split_targets` を parsers の `pattern_word.rs` に置き、emo-compose の `call_targets` も使う | 要件 1.3 の「同じ読み方」を 1 つの関数で守る。`call_targets` の全部か無しの決まりは呼び手に残す。触る外のファイルは emo-compose の `pattern_word.rs`（49 行）だけ |
+| 4 bind への exclusive の記録 | 読み手がブレスの終わりに interval と合わせて決め、値から `exclusive` を落とす | 1 行 1 件の記録を読み手の 1 か所で作れる。seriko に着せ替えの排他が届かない |
+| 5 門の作り方 | C3: 状態を持たない門 `holder_at` を 6 つの開始に当て、3 語は `Armed::commit(playing=true)` で消費。相手の停止は進行の前の `settle` 1 か所 | 門は `playback` から毎回求めるので終了の印も確保も要らない。停止を 1 か所に集めると、開始の 6 か所それぞれに停止を書かずに済む（何度呼んでも同じ答え） |
+| 5 閉じている間の乱数 | 引かない | 着せ替えと `hover` の門と同じ。決定論の列は「門が開いている animation の抽選」で揃う |
+| 6 刻みの中の時刻 | 門は開始の時刻 `t` での「再生している」（`started_at ≤ t` かつ `frame_at` が `Pending`／`Active`）で見る。同じ時刻は、抽選の順（表で排他を先）・`due` の並び（時刻→排他を先→ID）・`always`（排他を先）で排他を先に決める | 処理の順に依らず時刻どおり。開始の種類をまたいだ同じ時刻は、`looper.rs` の段の並べ替えが要るので、記録のずれを許す（設計の Open Questions の 4） |
+| 7 排他で止めた `always` | `stopped_always` に印を付けない | 門が開いた刻みで `start_top_always` が頭から作る（要件 4.3） |
+| 11 pattern 番号 | `LoopFrame` に欄を足さず、`LoopOptions::shared_patterns`（`shared-index` のときだけ）に持つ | `LoopAnimation` は `options` を足すので必ず書き換わるが、`LoopFrame` の 10 ファイルは触らずに済む。使わない animation は番号を持たない |
+| 12 引き継ぎ | E1: 離れる時に控え、入る作り直しで `started_at` をさかのぼらせた `Playback` を引き金より先に置く。`Pace` は新しく引き、`Pace::start_at_frame` で起点を合わせる。`acts_through = at` で働きを当て直さない | `Playback`・`frame_at`・`calls.rs` の形を変えない（E2 は全部を直す）。引き金より先に置くと `runonce` の 1 回の数えが今の消費の道で済む |
+| 9 背面の作り方 | D1: 段ごとの `open` で「背面の塊 → 前面の層（静的層＋前面の塊）」。前面の層は `NestWord::Front` の入れ子にし、最初の項の読み替えをやり直し、`SOURCE_OVER` でない項があるときだけまとめにする。`replace_root` は 3 つの境で読み、`base` は前面→背面の順に後ろから探す。`insert` で差し込まれた animation は差し込んだ側の塊 | 入れ子の段にも同じ決まりが当たる（要件 5.8）。前面の層をまとめにすると、ベースサーフェスの語も前面の animation の語も背面の絵を見ないので、背面の無いときと同じ意味になる（要件 5.2・5.4）。背面の無い段は積み荷が今と同じ |
+| 13 `OptionIgnored` | 消して `ShellIssue::AnimationOption` に替える | 新旧どちらの書式も読むので出す場面が無い。バルーンの面には animation の行が届かない（討議で確かめる） |
+| 15 ウェーブの表 | `.kiro/steering/roadmap.md` の C44 の ② の欄に、表の外に手が届くファイルを足した | ほかの 5 本は parsers の `shell/`・seriko・emo-compose を触らないので重なりは 0 のまま |
+
+### 10.3 まとめの段（一般化・採るか作るか・減らす）
+
+- **一般化**: 開始の門は 6 か所の開始が同じ 1 つの関数（`holder_at`）を呼ぶ形にした。台本からの開始（`\i[ID]`・`\![anim,…]`）を作る後の spec も同じ関数を通せばよい。
+- **採るか作るか**: 新しい依存は要らない。ID の並びは今の `call_targets` の中身を parsers へ移して分け合う（作らずに今の物を使う）。前面の層のまとめは `plan_mix.rs` の入れ子のまとめと `PlanItem::GroupBegin`／`GroupEnd` をそのまま使う。
+- **減らしたもの**: 排他の状態（排他中の印・終わりの印）を持たない。`LoopFrame` に欄を足さない。合成の作業場に列を足さない（`merged_ids` を 2 回絞る）。相手の停止は開始の所ごとでなく進行の前の 1 か所。
+
+### 10.4 危険と手当て
+
+- `looper.rs`（966 行）と `plan.rs`（888 行）が 1,000 行を超える → 増分の上限を設計に書いた（25 行・40 行）。超えるときは抽選の輪を `looper_lottery.rs` へ移す。
+- 開始の所の見落としで排他が黙って漏れる → 試験を開始の種類ごと（抽選・3 語・`always`・呼び出し・作り直し・hover）に置く。
+- 前面の層のまとめで GPU の層が 1 つ増える → 背面のある段で、前面の層に `SOURCE_OVER` でない項があるときだけ。
+- 記録の文から要件番号を外すと、文を読む試験が赤になる → 同じ変更で試験を直す。
