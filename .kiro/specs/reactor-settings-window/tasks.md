@@ -238,7 +238,7 @@
   - _Requirements: 8.7, 10.3, 10.4_
 
 - [ ] 7. 実機の確かめと仕上げ
-- [ ] 7.1 筋書き `settings` と実機の試験を足す
+- [x] 7.1 筋書き `settings` と実機の試験を足す
   - 確かめの走りの筋書きに `settings` を足し、設定の窓を開いて 1 秒後にもう一度開く（前へ出す）。土台が使えないときは記録だけ
   - 実機の試験で、開いた・前へ出したの記録を待ち、題「設定」の窓だけへ閉鎖要求を送って窓だけが閉じ areka と土台が動き続けること、窓を開いたまま areka を終えて終了コード 0・プロセスが残らないことを確かめる
   - 筋書きの一覧を持つ文書（`doc/testing.md` の土台の実機の試験の節・`tech.md` の筋書きの列挙・`structure.md` の確かめの走りの説明）に `settings` を足す
@@ -283,3 +283,4 @@
 - 3.6: 知らせの口は `settings::on_notice(world, SettingsNotice)`（6 腕）、据え付けは `settings::register(world)`（SettingsDesk を入れ、`drain_written` を Input の dispatch_pointer_events の後へ）＝5.1 は main.rs の register_body_after_input から `settings::register` を呼び、icon_actions.rs の `Notice::Settings(n)` を `settings::on_notice` へ渡し、残る `cfg_attr(not(test), allow(dead_code))` を外す。3.7 の observer も同じ register に足す。`SettingsWritten` は `before` と `outcome: Option<WriteOutcome>`（None＝答えずに消えた）を持つ。表示倍率の 1 行は「動かし終えた」の後、最後のバーの書きに答えが返ってから出る（`zoom_settling`）
 - 3.7: 席の移り変わりは `settings::register` の observer 3 つ（`Insert<DisplayScaling>`・`Remove<GhostSeat>`・`Insert<FirstExit>`）が窓口に仕事を積み、`drain_written` が次の刻みで送り直す。終わった後は何も送らないが、畳み途中の表示倍率の 1 行は終わりのときに書き出す
 - 4.1: 枠は `Frame::Settings`（番号の印は ⑩'・「情報」と同じ群 2）。`plan_tests.rs` の「15 枠」の文言と item_count は 4.2 で直す
+- 7.1: 実機の試験（`AREKA_REACTOR_REAL_RUN=1 cargo test -p areka --test reactor_real_run -- --test-threads=1 present_settings present_info present_readme`）は作業木に 32bit の `areka-shiori-host.exe` が要る＝先に `cargo build -p areka-shiori-host --target i686-pc-windows-msvc`（机は要らない）
