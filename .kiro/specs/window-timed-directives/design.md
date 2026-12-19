@@ -655,12 +655,15 @@ impl TimedCore {
     pub fn running(&self) -> bool;
 }
 
-pub enum TimedStartError { Rejected { variable: String, reason: dola::DirectRejection } }
+pub enum TimedStartError {
+    Rejected { variable: String, reason: dola::runtime::DirectRejection },
+    Failed { variable: String, error: dola::runtime::RuntimeError },
+}
 ```
 
 - `start`: その変数が走っていれば `from: None`（dola がその時刻の途中の値から始め直す・6.1）、走っていなければ `from: Some(current)`。`DirectRequest { start_time: start, end_time: start + duration, easing, range, tag }`。`range` は `Alpha` だけ `0.0..=100.0`（7.6）。`tag` はトークの番号（無いトークは 0 で、`conclude_talk` は 0 を飛ばさない）。
 - 長さ 0 の変化は始めない。呼び手は瞬時の道へ回す（6.2 は呼び手が先に `stop` を呼ぶ）。
-- `start` が `Err` のときは `error!(event="timed_start_rejected", variable, ?reason)` を残して `Err` を返し、呼び手はその値を終わりの値へすぐ置く（トークは止めない）。
+- `start` が `Err` のときは `error!(event="timed_start_rejected", variable, ?reason)` を残して `Err` を返し、呼び手はその値を終わりの値へすぐ置く（トークは止めない）。dola が断った（`DirectRejected`）ときは `Rejected`、それ以外の `RuntimeError` は同じ `event` に `error=?` を添えて `Failed` で返す。
 - 台本の終わり（9.2）では何もしない。
 - 変数の名前はスコープごとに 5 つで、`held_values` は使ったスコープの数 × 5 で頭打ちになる。
 

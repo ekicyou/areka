@@ -62,6 +62,9 @@ pub mod status_report;
 pub mod switch;
 #[cfg(not(feature = "test-support"))]
 mod switch;
+// 時間つきの相がまだ呼ばない。
+#[allow(dead_code)]
+mod timed_core;
 #[cfg(feature = "test-support")]
 pub mod window_state;
 #[cfg(not(feature = "test-support"))]
