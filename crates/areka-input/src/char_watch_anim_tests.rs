@@ -289,6 +289,7 @@ fn hidden_sends_none_and_shown_again_rechecks() {
 /// メニューの間も、マウスの知らせを閉じた席でも送る（SHIORI へは送らない）。
 #[test]
 fn sends_while_the_menu_holds_and_the_seat_is_muted() {
+    let _lock = wintf::ecs::world::tick_waker::testing::lock();
     let mut r = rig(true);
     let (_win, child) = r.window(0, 1000, 500);
     {

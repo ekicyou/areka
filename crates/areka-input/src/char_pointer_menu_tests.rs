@@ -158,6 +158,7 @@ fn wired_ctrl_left_double_click_sends_no_close_request_on_the_partner_window() {
 /// 門が閉じている間は左ダブルクリックも移動も送り口から受け口へ届かず、開けば届く。
 #[test]
 fn closed_gate_stops_mouse_sends_and_open_gate_lets_them_through() {
+    let _lock = wintf::ecs::world::tick_waker::testing::lock();
     let (mut world, rx) = world_with_half_scale_bust();
     let w = world
         .spawn(crate::pointer_test_support::first_seat_char(0))
@@ -183,6 +184,7 @@ fn closed_gate_stops_mouse_sends_and_open_gate_lets_them_through() {
 /// 門が閉じている間の押しは控えも預かりも作らず、押された釦は離しまで飲まれる。
 #[test]
 fn closed_gate_swallows_the_press_without_pending_or_record() {
+    let _lock = wintf::ecs::world::tick_waker::testing::lock();
     let (mut world, rx) = world_with_half_scale_bust();
     let w = world
         .spawn(crate::pointer_test_support::first_seat_char(0))
@@ -215,6 +217,7 @@ fn closed_gate_swallows_the_press_without_pending_or_record() {
 /// 強制退避は門が閉じていても働く。
 #[test]
 fn forced_evacuation_works_while_the_gate_is_closed() {
+    let _lock = wintf::ecs::world::tick_waker::testing::lock();
     let (mut world, _rx) = world_with_half_scale_bust();
     let w = world
         .spawn(crate::pointer_test_support::first_seat_char(0))

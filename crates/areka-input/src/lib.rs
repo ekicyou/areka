@@ -317,6 +317,9 @@ impl MouseWiring {
     ///
     /// 終了指示（[`send_close_request`](Self::send_close_request)）は閉じていても送る。
     pub fn set_muted(&mut self, muted: bool) {
+        if self.muted && !muted {
+            wintf::ecs::world::TickWaker::new().wake_after(std::time::Duration::ZERO);
+        }
         self.muted = muted;
     }
 

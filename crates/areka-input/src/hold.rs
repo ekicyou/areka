@@ -2,8 +2,10 @@
 
 use std::cell::Cell;
 use std::marker::PhantomData;
+use std::time::Duration;
 
 use wintf::ecs::pointer::PointerState;
+use wintf::ecs::world::TickWaker;
 
 const BUTTONS: usize = 5;
 
@@ -18,6 +20,7 @@ pub struct HoldGuard(PhantomData<*const ()>);
 impl Drop for HoldGuard {
     fn drop(&mut self) {
         HELD.with(|h| h.set(false));
+        TickWaker::new().wake_after(Duration::ZERO);
     }
 }
 

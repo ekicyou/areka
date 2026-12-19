@@ -15,7 +15,7 @@ use bevy_ecs::prelude::*;
 use dola::TimeSpan;
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
+use std::sync::{MutexGuard, mpsc};
 use std::time::Duration;
 use wintf::ecs::pointer::{Phase, PointerState, WheelDelta};
 use wintf::ecs::world::tick_waker::testing;
@@ -44,18 +44,16 @@ fn mock(scope: u32, x: i64, y: i64) -> HitRegion {
     }
 }
 
-/// 起こしの期限はプロセスに 1 つなので、溜めを作るこのファイルのテストを順に回す。
-static SERIAL: Mutex<()> = Mutex::new(());
-
 struct Rig {
     world: World,
     rx: mpsc::Receiver<KanadeMsg>,
     clock: Rc<Cell<u64>>,
+    /// 溜めは起こしの期限を預けるので、プロセスに 1 つの起こしの跡を読む他のテストと順に回す。
     _serial: MutexGuard<'static, ()>,
 }
 
 fn rig() -> Rig {
-    let serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+    let serial = testing::lock();
     SWAPPED.with(|s| s.set(false));
     let clock = Rc::new(Cell::new(0));
     let c = clock.clone();
@@ -363,7 +361,6 @@ fn pending_wheel_arms_the_wake_deadline_for_the_rest_of_the_interval() {
     let mut r = rig();
     let (_win, child) = r.window(0);
     r.point_wheel(child, 10, 5, 120, 0);
-    let _guard = testing::lock();
     r.run();
     testing::clear();
     r.clock.set(60);

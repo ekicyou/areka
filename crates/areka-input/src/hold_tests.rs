@@ -1,6 +1,7 @@
 //! 入力の門の檻。
 
 use wintf::ecs::pointer::{ButtonReleased, PointerState};
+use wintf::ecs::world::tick_waker::testing;
 
 use super::{engage, is_held, note_press, take_swallowed_release};
 
@@ -40,6 +41,7 @@ fn right_up() -> PointerState {
 
 #[test]
 fn guard_closes_the_gate_and_drop_opens_it() {
+    let _lock = testing::lock();
     assert!(!is_held());
     let guard = engage();
     assert!(is_held());
@@ -49,6 +51,7 @@ fn guard_closes_the_gate_and_drop_opens_it() {
 
 #[test]
 fn press_while_closed_is_swallowed_and_its_release_after_opening_is_dropped() {
+    let _lock = testing::lock();
     let guard = engage();
     assert!(note_press(&left_down()));
     drop(guard);
@@ -58,6 +61,7 @@ fn press_while_closed_is_swallowed_and_its_release_after_opening_is_dropped() {
 
 #[test]
 fn release_of_another_button_is_not_dropped() {
+    let _lock = testing::lock();
     let guard = engage();
     assert!(note_press(&left_down()));
     drop(guard);
@@ -67,6 +71,7 @@ fn release_of_another_button_is_not_dropped() {
 
 #[test]
 fn press_while_open_is_not_swallowed_and_clears_the_mark() {
+    let _lock = testing::lock();
     let guard = engage();
     assert!(note_press(&right_down()));
     drop(guard);
@@ -76,6 +81,7 @@ fn press_while_open_is_not_swallowed_and_clears_the_mark() {
 
 #[test]
 fn press_while_open_leaves_other_buttons_marks() {
+    let _lock = testing::lock();
     let guard = engage();
     assert!(note_press(&left_down()));
     drop(guard);
@@ -92,6 +98,16 @@ fn release_without_mark_passes() {
 #[should_panic(expected = "hold engaged twice")]
 #[cfg(debug_assertions)]
 fn engaging_a_closed_gate_panics() {
+    let _lock = testing::lock();
     let _a = engage();
     let _b = engage();
+}
+
+#[test]
+fn dropping_the_handle_wakes_the_tick_once_now() {
+    let _lock = testing::lock();
+    let guard = engage();
+    testing::clear();
+    drop(guard);
+    assert!(testing::due_by(dola::now()), "門が開いたら刻みを起こす");
 }

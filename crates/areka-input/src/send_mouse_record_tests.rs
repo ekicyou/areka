@@ -9,6 +9,7 @@ use areka_runtime::hit_region::HitRegion;
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use tracing::Level;
+use wintf::ecs::world::tick_waker::testing;
 
 use crate::user_response::{KindSet, ResponseBody, latest_id, snapshot};
 use crate::{MouseWiring, seat_route, wire_mouse_input};
@@ -113,6 +114,7 @@ fn muted_wiring_drops_mouse_but_not_close_and_resumes_when_opened() {
     let ghost = "muted_wiring_drops_mouse_but_not_close_and_resumes_when_opened";
     let before = latest_id();
     let (mut wiring, rx) = wired(ghost);
+    let _lock = testing::lock();
 
     wiring.set_muted(true);
     let (_, events) = capture(|| {
@@ -148,7 +150,11 @@ fn the_ghost_name_is_fitted_once_at_wiring() {
 
 #[test]
 fn test_wiring_reads_400_ms_and_no_button_held() {
-    let (wiring, _rx) = wired("test_wiring_reads_400_ms_and_no_button_held");
+    let wiring = MouseWiring::with_clock(
+        mpsc::channel().0,
+        crate::RegionSource::Mock(head),
+        Box::new(|| 0),
+    );
     assert_eq!((wiring.hover_ms)(), 400);
     assert!(!(wiring.buttons_held)());
 }
@@ -156,6 +162,7 @@ fn test_wiring_reads_400_ms_and_no_button_held() {
 #[test]
 fn gate_is_closed_for_menu_hold_and_for_muted_only() {
     let (mut wiring, _rx) = wired("gate_is_closed_for_menu_hold_and_for_muted_only");
+    let _lock = testing::lock();
     assert!(!wiring.is_closed());
     {
         let _guard = crate::hold::engage();
@@ -166,4 +173,19 @@ fn gate_is_closed_for_menu_hold_and_for_muted_only() {
     assert!(wiring.is_closed());
     wiring.set_muted(false);
     assert!(!wiring.is_closed());
+}
+
+#[test]
+fn unmuting_wakes_the_tick_but_muting_and_repeats_do_not() {
+    let (mut wiring, _rx) = wired("unmuting_wakes_the_tick_but_muting_and_repeats_do_not");
+    let _lock = testing::lock();
+    testing::clear();
+    wiring.set_muted(false);
+    wiring.set_muted(true);
+    assert!(
+        !testing::due_by(dola::TimePoint::MAX),
+        "閉じる側と偽→偽は起こさない"
+    );
+    wiring.set_muted(false);
+    assert!(testing::due_by(dola::now()), "開く側で刻みを起こす");
 }
