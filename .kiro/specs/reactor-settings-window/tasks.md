@@ -20,7 +20,7 @@
   - _Dispatch: mechanical — 呼び手 10 か所と新しい名前を設計が挙げる改名の追従_
   - _Requirements: 5.3_
 
-- [ ] 1.3 (P) 動く絵の上限を areka 全体の記憶に覚える鍵 3 つと、起動の前の読み口を足す
+- [x] 1.3 (P) 動く絵の上限を areka 全体の記憶に覚える鍵 3 つと、起動の前の読み口を足す
   - sylphya の鍵に App の範囲の 3 つ（正準の名前 `areka.animated_image.max_frames`・`.max_pixels`・`.max_total_pixels`）を足し、鍵の表にファイルの住み場所として 3 行足す（名前では書けない＝MCP から書けない）
   - 記憶の名前の表（alert）に「動く絵の上限」を足す
   - areka-session の起動の解きに、App の範囲の鍵を起動の前に読む公開の口を足す（今の前回のゴーストの読みを包むだけ）
@@ -267,3 +267,4 @@
 
 ## Implementation Notes
 - 1.1: 上限の解き方は `resolve(env_name, env, remembered, default)` の 4 引数（`LimitSource::Env(&'static str)` を作るため）。状態は `OnceLock<LimitsState>`（env と 3 つの `AtomicU64`）。公開: `LimitItem`・`LimitKind`・`LimitSource`・`LimitsReport`・`parse_limit`、`AnimationLimits::{current,report,set_remembered(kind, Option<u64>)}`
+- 1.3: 起動の前の読み口は `areka_session::boot_resolve::read_app_values(app_profile_dir, keys) -> Vec<Option<String>>`（鍵の順）。鍵は `PersistKey::AnimatedImageMax{Frames,Pixels,TotalPixels}`

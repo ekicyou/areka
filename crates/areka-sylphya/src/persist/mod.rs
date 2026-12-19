@@ -141,6 +141,12 @@ pub enum PersistKey {
         /// キャラクタースコープ ID。
         scope: u32,
     },
+    /// 動く絵の 1 枚あたりのコマ数の上限 → 正準 key `areka.animated_image.max_frames`。値は 1 以上の整数の文字。載せるスコープは呼び手の契約（本番は App）。
+    AnimatedImageMaxFrames,
+    /// 動く絵の 1 コマあたりの画素数の上限 → 正準 key `areka.animated_image.max_pixels`。書式は [`PersistKey::AnimatedImageMaxFrames`] と同じ。
+    AnimatedImageMaxPixels,
+    /// 動く絵の全コマの画素数の合計の上限 → 正準 key `areka.animated_image.max_total_pixels`。書式は [`PersistKey::AnimatedImageMaxFrames`] と同じ。
+    AnimatedImageMaxTotalPixels,
 }
 
 impl PersistKey {
@@ -169,6 +175,11 @@ impl PersistKey {
             PersistKey::BalloonSync => "areka.scaling.balloonsync".to_string(),
             PersistKey::BalloonOffsetZoom { scope } => {
                 format!("areka.balloon.offset.scope({scope}).scaling")
+            }
+            PersistKey::AnimatedImageMaxFrames => "areka.animated_image.max_frames".to_string(),
+            PersistKey::AnimatedImageMaxPixels => "areka.animated_image.max_pixels".to_string(),
+            PersistKey::AnimatedImageMaxTotalPixels => {
+                "areka.animated_image.max_total_pixels".to_string()
             }
         }
     }
@@ -206,6 +217,9 @@ impl PersistKey {
                 PersistKey::GhostSwapMode,
                 PersistKey::DisplayZoom,
                 PersistKey::BalloonSync,
+                PersistKey::AnimatedImageMaxFrames,
+                PersistKey::AnimatedImageMaxPixels,
+                PersistKey::AnimatedImageMaxTotalPixels,
             ]
             .into_iter()
             .find(|k| k.to_canonical_key() == key)
