@@ -80,6 +80,8 @@ pub(crate) mod self_alpha;
 /// 名前の判定（`select_surface_images`）は、バルーンの系列解決と同じ実装（`image_name::face_digits_of`）を
 /// 接頭辞 `surface` で共有する。
 pub mod shell_target;
+/// タグの倍率（`TagScale`）。横・縦・符号を持つ倍率の描く・大きさ・逆算・上限・文字の計算。
+pub mod tag_scale;
 
 /// 実適用 k の厳密型（上流 `areka-emo-compose` の正本を再輸出）。
 ///
@@ -95,6 +97,7 @@ pub use presenter::{
 };
 pub use scale::{DEFAULT_AUTHOR_DPI, DisplayZoom, ScalePolicy, derive_scale};
 pub use shell_target::{ShellLoadError, ShellTarget, load_shell_target, load_shell_target_quiet};
+pub use tag_scale::TagScale;
 
 #[cfg(test)]
 #[global_allocator]

@@ -37,6 +37,8 @@ pub struct DisplayZoom(u16);
 const TOTAL_CAP: u32 = 400 * 96;
 /// 合計の上限に当たる窓の DPI。これを超える画面では表示倍率を 1 まで下げる（DPI の倍率は下げない）。
 const CAP_DPI: u32 = 384;
+/// 表示の倍率 × タグの倍率の上限（合計 400%）。
+pub(crate) const TAG_CAP: f64 = 4.0;
 
 impl DisplayZoom {
     /// 等倍（100%）。
@@ -74,6 +76,17 @@ impl DisplayZoom {
             // 上限に掛かるのは window_dpi > TOTAL_CAP / 400 > 0 のときだけ。
             ScaleRatio::new(CAP_DPI, window_dpi).unwrap_or(ScaleRatio::ONE)
         }
+    }
+
+    /// 合計の上限で下げた後の表示の倍率 × `dpi / 96`（タグの倍率の上限の計算に使う）。
+    pub fn display_factor(self, window_dpi: u32) -> f64 {
+        let (num, den) = self.applied(window_dpi).parts();
+        f64::from(num) / f64::from(den) * f64::from(window_dpi) / 96.0
+    }
+
+    /// タグの倍率を合計の上限に含めて下げる（下げた軸があれば `true`）。
+    pub fn cap_tag(self, window_dpi: u32, tag: crate::TagScale) -> (crate::TagScale, bool) {
+        tag.capped(self.display_factor(window_dpi))
     }
 
     /// この DPI の画面で合計の上限に掛かるか。
