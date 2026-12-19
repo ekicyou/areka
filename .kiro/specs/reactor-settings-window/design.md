@@ -70,7 +70,7 @@
 - 前面の扱いは `reactor_thread/menu.rs` が持つ。窓を開く仕事の直前に控えた前面を捨て（`yield_foreground_to_text_window`）、動作の後に主スレッドが `release_foreground` を送る。開いている文章の窓の取っ手（`window::open_hwnds()`）は「reactor の窓」から外して数える。
 - 上流は「制御された入力」を持つ。`Slider.Value`・`NumberBox.Value`・`ToggleSwitch.IsOn`・`RadioButtons.SelectedIndex`・`ComboBox.SelectedIndex`・`NavigationViewItem.IsSelected` は、利用者が変えた値と宣言が違えば、部品の次の描き直しで宣言の値へ戻す。上流の手本（`navigation`・`controlled` の sample）は、知らせの値を部品の状態に入れて宣言し返す。
 - 表示倍率の書き口は `areka_runtime::scaling_write::write_scaling`（置き場へ書き、`Written` のときだけ席へ値を運ぶ知らせを送る）。今の書き手は MCP の書きの列（`mcp/set_property.rs` の `WriteQueue`・スレッド 1 本）だけ。
-- 動く絵の上限は `AnimationLimits::from_env()` が `OnceLock` でプロセスに 1 回だけ読む。読む所は 7 か所で、どれも読み込みのたびに呼ぶ。
+- 動く絵の上限は `AnimationLimits::from_env()` が `OnceLock` でプロセスに 1 回だけ読む。読む所は 10 か所で、どれも読み込みのたびに呼ぶ。
 
 ### Architecture Pattern & Boundary Map
 
@@ -202,7 +202,7 @@ crates/areka-emo-atlas/src/
 - `crates/areka-session/src/readme.rs` — `ReadmeRequest::Settings` を `BodySystems::open_settings` へ振る。
 - `crates/areka-session/src/body_systems.rs` — 本体の口 `open_settings: fn(&mut World, GhostSeatId, Option<&str>)`（既定は記録だけ）。
 - `crates/areka-runtime/src/consumer_ledger.rs` — `CANONICAL_ROWS` に `("open", Some("configurationdialog"), ReadmeSink)` の 1 行（同じウェーブの `window-timed-directives` も触る・Open Questions 3）。
-- `crates/areka-emo-atlas/src/lib.rs`・`crates/areka-emo-present/src/balloon.rs`・`shell_target.rs` — `AnimationLimits::from_env()` の呼び出しを `AnimationLimits::current()` へ改名に追う（7 か所・Open Questions 4）。
+- `crates/areka-emo-atlas/src/lib.rs`・`crates/areka-emo-present/src/balloon.rs`・`shell_target.rs`・`crates/areka-runtime/src/assets.rs` — `AnimationLimits::from_env()` の呼び出しを `AnimationLimits::current()` へ改名に追う（10 か所。`assets.rs` の 3 か所は同じウェーブのどの spec の触るファイルにも無い。emo-atlas の `lib.rs` は `Animation` を組まないので `seriko-animation-options` の 35 本に入らない）。
 - `crates/areka/src/reactor/env.rs`・`trial.rs`・`crates/areka/tests/reactor_real_run.rs` — 実機の確かめの筋書き `settings`。
 - 文書: `dist/README.txt`（「右クリックメニュー」「大きさの変え方（表示倍率）」「動く絵の上限」の節）・`doc/settings-map.md`（P01・P02・P26〜P28 の「今の変え方」）・`doc/ukadoc-coverage/ledger/shiori.toml`（`configurationbutton.caption`・`OnConfigurationDialogHelp`）・`doc/ukadoc-coverage/ledger/sakura-script.toml`（`\![open,configurationdialog,ダイアログID]`）。
 
@@ -299,9 +299,9 @@ stateDiagram-v2
 | 3.2 | 2 体以上なら選び替え | `SettingsWindow`（`ComboBox`） | `SettingsSelector.options` | 出しているゴースト |
 | 3.3 | 1 体なら選び替えの印を出さない | `SettingsWindow`（`options.len() < 2` は名前だけ） | — | — |
 | 3.4 | 選び替えるとその値を出す | `apply::on_selector`・`SettingsDesk.shown` | `SettingsNotice::Changed` | 出しているゴースト |
-| 3.5 | 切り替わったら切り替わった先 | `settings::register` の observer | `Insert<GhostSeatCurrent>` | 出しているゴースト |
+| 3.5 | 切り替わったら切り替わった先 | `settings::register` の observer | `Insert<DisplayScaling>`（新しいゴーストの値が席に着いた時点） | 出しているゴースト |
 | 3.6 | 終わったら別の起きているゴースト | observer・`model::next_shown_seat` | `Remove<GhostSeat>` | 出しているゴースト |
-| 3.7 | 増減に一覧をそろえる | observer | `Insert<(GhostSeatNames, GhostSeatCurrent)>`・`Remove<GhostSeat>` | — |
+| 3.7 | 増減に一覧をそろえる | observer | `Insert<DisplayScaling>`・`Remove<GhostSeat>` | — |
 | 3.8 | ゴーストの分の値だけ | `model`（Ghost の範囲の 2 鍵だけ） | — | — |
 | 4.1 | バーと 4 つの選択肢・覚えた値・既定 100 | `SettingsWindow`（`Slider`・`RadioButtons`）・`model` | `SettingControl::Slider` | — |
 | 4.2 | 連携の入・切・既定は入 | `SettingsWindow`（`ToggleSwitch`）・`model` | `SettingControl::Toggle` | — |
@@ -552,7 +552,7 @@ impl Foundation {
 - 開くときの分かれ道は `info_frame::decide`（`ReactorWindowStep` に改名）を使う。メニューは `Guide` で `runtime_guide::open_guide`、台本は `Guide` も記録だけ（8.6・9.1・9.2）。`Starting` は `Foundation` が仕事を溜めるので、そのまま送る（9.3）。
 - 開く前の確かめ（9.4）: 持ち主の席がもう無い・起きている席が 1 つも無いときは `settings_window_unavailable`（warn・理由つき）を残して何もしない。次の頼みでまた確かめる。
 - 中身の送り直し（プッシュ）: 窓が開いている間だけ、次のときに記述を組み直して `refresh_settings_window` を送る。⑴ 書きの結果が戻ったとき（画面からも MCP からも） ⑵ 席が増えた・減った・ゴーストが切り替わったとき ⑶ 相手の選び替えを受けたとき。閉じている間は送らない（次に開くときに組む）。
-- 席の変化は `seat_icons.rs` と同じ observer で拾う（`Insert<(GhostSeatNames, GhostSeatCurrent)>`・`Remove<GhostSeat>`・`Insert<FirstExit>`）。observer は仕事を積むだけ。
+- 席の変化は observer で拾う。値の送り直しの引き金は、席の部品 `DisplayScaling` が入った時点（`Insert<DisplayScaling>`）に結ぶ。`DisplayScaling` は席が起きたとき・ゴーストが切り替わったとき・表示倍率の書きが席に届いたとき（MCP からの書きを含む）に `put_seat_state` で入れ直されるので、この時点では席の値が新しいゴーストの値（または書いた後の値）にそろっている。`GhostSeatCurrent` の入れ替えに結ぶと、bevy の `insert` の終わりの `flush` で observer がその場で走り、新しいセッションを置く前（`ghost_seats.rs` の `reseat_session`・`seat_session`）の前のゴーストの値か既定を出してしまう。席の終わりは `Remove<GhostSeat>`、areka の終わりは `Insert<FirstExit>`。observer は仕事を積むだけ。
 - 出しているゴーストが終わったら `model::next_shown_seat`（起きた順で最初の席）へ移る（3.6）。`FirstExit` の後は知らせを捨て、何も送らない（7.6）。
 - 下げて描いている値の文は、開いたとき・表示倍率の値が変わったとき・相手を選び替えたときに組み直す（4.12）。窓が別の画面へ動いたことは追わない。
 
@@ -620,7 +620,7 @@ pub(crate) fn capped_notes(zoom: DisplayZoom, dpis: &[u32]) -> Vec<String>;
 - 上限: `SettingValue::Integer(IntegerEntry::Value(n))` で `n ≥ 1` なら、`limits_memory::write` で App の範囲へ `n.to_string()` を書く仕事を積む。`NotInteger`・`0` は `setting_rejected`（warn・項目・値）を残し、書かずにその番号を受けたことにする → 窓は宣言の値（覚えた値）へ戻る（5.5）。環境変数で決まっている項目への値も同じく断る（窓は変えられない形なので本来届かない）。
 - 畳み（`ZoomCoalescer`）: バーの書きは「その席の最新の値と番号」を共有の控え（`Arc<Mutex<..>>`）に置き、列の仕事は走るときに控えの番号が自分より新しければ書かずに抜ける。列は積んだ順なので、MCP の書きを挟んでも最後に書くのは最後に積んだ値（4.4・4.10）。
 - 結果: 列の仕事は `WriteOutcome` を `SettingsWritten { seat, item, serial: Option<EditSerial>, value, outcome }` にして `change_sender` で返す（MCP の書きは `serial: None`）。主スレッドの `drain_written` が受けた番号を進め、窓へ送り直す。畳みで書かずに抜けた仕事は何も返さない（後の番号が同じ項目の受けた番号を進める）。
-- 今の値の読み: 記述を組むときは、出しているゴーストの 2 つの値を MCP の `get_property` と同じ `Kvs::get_in(PersistScope::Ghost, ..)` で読み、値が無いか読めない書式なら既定（100・入）にする。
+- 今の値の読み: 記述を組むときは、出しているゴーストの 2 つの値を席の部品 `DisplayScaling`（`seat_display_scaling`）から読む。これはゴーストを描いている値そのもので、記憶の番人へ問い合わせないので UI スレッドを待たせない（6.6）。`Kvs::get_in` は番人の返事を待ち、番人はバーを動かしている間の書きも受け持つので、記述を組む道では使わない。
   - `Written`: 表示倍率以外は `setting_changed`（info・項目・ゴースト・前の値・後の値）を残す。表示倍率は `ZoomAdjustment { seat, before, last }` に畳み、`Settled`・窓の `Closed`・相手の選び替え・ほかの項目の変更のどれかで 1 行の `setting_changed` にする（6.7「動かし終えた値」）。
   - `Withheld`（読み取りだけ）: `setting_withheld`（warn）。窓は変えられない形なので本来起きない。
   - `Failed`: `setting_write_failed`（error・項目・ゴースト・値）。その後は sylphya の番人が `write_failure` の致命の道へ送り、areka は今の決まりで終わる（6.3）。設定の窓だけの別の扱いは作らない。
@@ -698,7 +698,7 @@ pub(crate) fn resolve(env: Option<u64>, remembered: Option<u64>, default: u64) -
 ```
 
 - 状態: 環境変数は `OnceLock<[Option<u64>; 3]>` でプロセスに 1 回だけ読む（起動している間に変えても効かない今の約束のまま）。読めない値（数でない・0・負・UTF-8 でない）は `None` にして `warn!`（名前と値）を 1 回出す（5.7・今の「既定にする」を変える）。覚えた値は `static REMEMBERED: [AtomicU64; 3]`（0 は覚えていない）。
-- `current()` は呼ぶたびに `resolve` で解く。呼ぶ所（7 か所）は読み込みのたびに呼んでいるので、変えた値は次の読み込みから効き、読み込み済みの絵は読み直さない（5.3・5.4）。
+- `current()` は呼ぶたびに `resolve` で解く。呼ぶ所（10 か所）は読み込みのたびに呼んでいるので、変えた値は次の読み込みから効き、読み込み済みの絵は読み直さない（5.3・5.4）。
 - `judge` と上限を超えた絵の扱いは変えない（5.9）。
 
 ### areka-session
@@ -737,7 +737,7 @@ pub(crate) fn resolve(env: Option<u64>, remembered: Option<u64>, default: u64) -
 
 - 窓 → 主スレッドの知らせ: `Notice::Settings(SettingsNotice)`。届いた順に `take_notices` で取り出す。
 - 主スレッド → 窓: `Job::ShowSettingsWindow`・`Job::RefreshSettingsWindow`。届いた順に reactor のスレッドで行う。
-- 書きの列 → 主スレッド: `SettingsWritten`（値そのものを運ぶ・置き場を読み直さない）。`waking_channel` で主スレッドを起こす。
+- 書きの列 → 主スレッド: `SettingsWritten`（受けた番号と結果を運ぶ・置き場を読み直さない）。窓に出す表示倍率の値は席の `DisplayScaling` から取る。`waking_channel` で主スレッドを起こす。
 
 ## Error Handling
 
@@ -773,7 +773,7 @@ pub(crate) fn resolve(env: Option<u64>, remembered: Option<u64>, default: u64) -
 - `settings/model_tests.rs`: ページの一覧の順と名前、見出しと項目の並びと名前と単位（2.2〜2.5）、`page_for_dialog_id`（`ghost2`・`developer`・6 節の「無い」ID・`display`・`talk`・`network2`・知らない ID・`None`・8.2〜8.4）、`next_shown_seat`（3.6）、選び替えの印は 2 体以上のときだけ（3.2・3.3）、読み取りだけで全項目が変えられない形と知らせ（6.4）、環境変数の項目が変えられない形と名前の文（5.6）、範囲の文（5.10）、`capped_notes`（100% 以下は下げない・384 DPI を超える画面・境目・4.11）。
 - `settings/apply_tests.rs`: `check_zoom`（24・25・400・401）、`check_limit`（0・1・`MAX_EXACT_INTEGER`・`NotInteger`）、選択肢と覚えた値の対応、畳みの規則（新しい番号が控えに在れば書かない・MCP を挟んだ順で最後の値が残る・4.4・4.10）、`ZoomAdjustment` の 1 行の記録（`Settled`・閉じた・選び替え）、`Failed` の記録の後に別の扱いをしないこと（6.3）。
 - `settings/limits_memory_tests.rs`: 覚えた値の読み（無い・`0`・`abc`・`1024`）と記録（5.8）。
-- `settings/settings_tests.rs`（World）: メニューから開くと出すゴーストが持ち主、開いていれば持ち主だけ替えてページは `Keep`、席の切り替え・終わり・増減で送り直す記述（3.4〜3.7・7.2）、ランタイムの無い状態でメニューは案内・台本は記録だけ（8.6・9.1）、`FirstExit` の後は何も送らない（7.6）。
+- `settings/settings_tests.rs`（World）: メニューから開くと出すゴーストが持ち主、開いていれば持ち主だけ替えてページは `Keep`、席の切り替え・終わり・増減で送り直す記述（3.4〜3.7・7.2）、ランタイムの無い状態でメニューは案内・台本は記録だけ（8.6・9.1）、`FirstExit` の後は何も送らない（7.6）。ゴーストを切り替えた直後・席を足した直後に送る記述が、新しいゴーストの表示倍率と連携を出すこと（前のゴーストの値や既定を出さない・3.5・3.7）。記述を組む道が記憶の番人へ問い合わせないこと。
 - `areka-emo-atlas/src/limits_tests.rs`: `resolve` の順（環境変数 → 覚えた値 → 既定）、読めない環境変数は無いもの、`set_remembered` の後の `current`（5.2・5.3・5.6・5.7）。
 - `areka-reactor/src/reactor_thread/window/settings_tests.rs`: `shown`（下書きと受けた番号）、相手の鍵が変わると下書きを捨てる、`slider_value`・`integer_entry`（NaN・小数・負・`2^53`）・`preset_index`、ページの要求（`Keep` と `Select`）。
 - `areka-reactor/src/foundation_tests.rs`: `Starting` の間は 2 つの仕事を溜め、使えない・止まったときは送らない。`Notice::Settings` が `take_notices` に届いた順に出る。
@@ -798,7 +798,7 @@ pub(crate) fn resolve(env: Option<u64>, remembered: Option<u64>, default: u64) -
 1. **バーを動かし終えたことの知り方**（6.7 の記録の区切り）: 上流の `Slider` には終わりの知らせが無い。仮の決め＝バーを包む `Border` の `on_pointer_released`・`on_pointer_capture_lost`・`on_pointer_canceled`・`on_key_up`・`on_lost_focus` で `Settled` を送る（上流 sample `task-manager` の書き方）。`Slider` のつまみが知らせを「済み」にして `Border` へ届かないときのために、窓の `Closed`・相手の選び替え・ほかの項目の変更でも 1 行に畳んで記録する。覚える値（4.4）はこの知らせに関わらない。実機で届かないと分かったときに、畳みの区切りをこれだけにしてよいか。
 2. **バーを動かしている間の書きの量**: 仮の決め＝上流が束ねた `ValueChanged` ごとに書きの列へ積み、列の畳みで古い値を書かずに飛ばす。書き込みの回数は列の速さまでに収まる。動かしている間は席へ大きさだけを送り、動かし終えた値だけを覚える案は、席へ値を送る新しい道（`display_scaling.rs` の近く）を要り、終わりの知らせ（1）に覚える値が頼ることになるので採っていない。
 3. **消費者台帳への 1 行**: `\![open,configurationdialog]` を受け口が担当するには `crates/areka-runtime/src/consumer_ledger.rs` の `CANONICAL_ROWS` に 1 行が要る。同じウェーブの `window-timed-directives` もこのファイルを触る（ウェーブの約束の一覧に無い）。仮の決め＝表に 1 行だけ足し、着地の順で行の位置を合わせる。避けるなら、台本の受け口を次のウェーブへ回すことになる（8 の要件を満たせない）。
-4. **`AnimationLimits::from_env` の改名**: 中身が「環境変数だけ」でなくなるので `current` へ改める。呼ぶ所は `crates/areka-emo-atlas/src/lib.rs`（2 か所）・`crates/areka-emo-present/src/balloon.rs`（2 か所）・`shell_target.rs`（3 か所）。同じウェーブの `seriko-animation-options` が「`Animation` を直に組む」emo-atlas のファイルを触るので、`lib.rs` の重なりを確かめる。仮の決め＝改名する。
+4. **`AnimationLimits::from_env` の改名**（決めた）: 中身が「環境変数だけ」でなくなるので `current` へ改める。呼ぶ所は 10 か所（`areka-emo-atlas/src/lib.rs` 2・`areka-emo-present/src/balloon.rs` 2・`shell_target.rs` 3・`areka-runtime/src/assets.rs` 3）。同じウェーブの `seriko-animation-options` の 35 本とも `window-timed-directives` の触るファイルとも重ならない。
 5. **区切り線の群**: 仮の決め＝「設定…」を「情報」と同じ群に入れ、群は {ゴースト〜バルーン位置初期化}{ネットワーク更新〜置き場を外す}{設定… 情報}{終了 すべて終了}。独りの群にする・置き場の群の末尾にする案もある。
 6. **整数の欄の最大の値と範囲の文**: 仮の決め＝欄が正確に扱える最大の整数は 2^53 − 1（9,007,199,254,740,991・`NumberBox` の値が `f64` のため）。これを超える値は「整数でない」と同じに断って記録し、欄のそばの文は要件どおり「1 以上の整数」だけを出す（最大の値は製品の決まりとして出さない）。
 7. **出しているゴーストが終わったときの移り先**: 仮の決め＝起きた順で最初の席（`GhostSeatIndex::in_boot_order`）。選び替えの一覧も起きた順に並べる。
