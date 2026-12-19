@@ -209,7 +209,7 @@
   - _Dispatch: mechanical — 台帳の行の書き換えと生成のコマンド_
   - _Requirements: 9.3_
 
-- [ ] 8. 全体の確かめ
+- [x] 8. 全体の確かめ
   - 触ったクレート（areka-parsers・areka-emo-compose・areka-emo-atlas・areka-emo-present・areka-seriko・ukadoc-survey）の試験を全部回し、clippy と fmt を通す
   - option を書いていない今のシェルの検体（emo2 と既存の合成・再生の黄金の試験）が変わらないことを確かめる
   - 足したコードのコメントと試験の名前に spec の名・要件番号・タスク番号が無いこと、計画の本体・刻みの本体・状態のファイルが 1,000 行を超えていないことを確かめる。ロードマップのウェーブ C44 の表の欄が触ったファイルを覆っていることを確かめる
