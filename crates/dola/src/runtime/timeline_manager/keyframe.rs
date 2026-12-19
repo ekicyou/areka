@@ -6,9 +6,91 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use crate::easing::EasingFunction;
+use crate::runtime::instance_manager::StoryboardInstance;
 use crate::runtime::interpolator::{apply_easing, lerp};
 use crate::runtime::keyframe_types::{FillMode, KeyframeSample, SampleValue};
+use crate::time::{TimeDelta, TimePoint, TimeSpan};
 use crate::value::DynamicValue;
+
+/// 再生の段階（インスタンスの時刻の欄と刻みの時刻から求める）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Phase {
+    Delay,
+    Gap,
+    /// 1 回の中の割合（0 以上 1 未満）
+    Active(f64),
+    Ended,
+}
+
+/// 段階を求める（時刻はインスタンスの欄から）。
+pub(crate) fn phase(instance: &StoryboardInstance, duration: TimeSpan, now: TimePoint) -> Phase {
+    let elapsed = instance.elapsed(now);
+    if elapsed.is_negative() {
+        return if instance.loops_completed == 0 {
+            Phase::Delay
+        } else {
+            Phase::Gap
+        };
+    }
+    if elapsed < TimeDelta::from(instance.lap_length) {
+        let script = instance.time_scale.forward(elapsed);
+        let p = script.ratio_of(duration.into()).unwrap_or(0.0);
+        return Phase::Active(p.min(1.0f64.next_down()));
+    }
+    let last =
+        u64::try_from(instance.loop_count).is_ok_and(|count| instance.loops_completed + 1 >= count);
+    if last { Phase::Ended } else { Phase::Gap }
+}
+
+/// 1 つの再生の中身（1 回の長さと値の求め方）。
+pub(crate) struct KeyframeBody {
+    /// 1 回の長さ（倍率を掛ける前）。戻す止め方では戻す長さ
+    pub duration: TimeSpan,
+    pub shape: KeyframeShape,
+}
+
+pub(crate) enum KeyframeShape {
+    Points(PointTrack),
+    Fade(FadeTrack),
+}
+
+/// 戻す止め方の値（値は持ったまま、当て具合を 0 へ下げる）。
+pub(crate) struct FadeTrack {
+    pub value: SampleValue,
+    /// 戻し始めの当て具合（0 でない）
+    pub from_weight: f64,
+    pub easing: EasingFunction,
+}
+
+impl KeyframeBody {
+    /// 段階の値。
+    pub(crate) fn sample(&self, phase: Phase) -> KeyframeSample {
+        match (&self.shape, phase) {
+            (KeyframeShape::Points(track), Phase::Active(p)) => track.sample(p),
+            (KeyframeShape::Points(track), Phase::Delay)
+                if matches!(track.fill_mode, FillMode::Backwards | FillMode::Both) =>
+            {
+                track.sample(0.0)
+            }
+            (KeyframeShape::Points(track), Phase::Gap | Phase::Ended)
+                if matches!(track.fill_mode, FillMode::Forwards | FillMode::Both) =>
+            {
+                track.sample(1.0)
+            }
+            (KeyframeShape::Fade(fade), Phase::Active(p)) => {
+                let weight = fade.from_weight * (1.0 - apply_easing(p, Some(&fade.easing)));
+                if weight == 0.0 {
+                    return KeyframeSample::Unapplied;
+                }
+                KeyframeSample::Applied {
+                    value: fade.value.clone(),
+                    weight,
+                }
+            }
+            _ => KeyframeSample::Unapplied,
+        }
+    }
+}
 
 /// 点の並びが持つ値（つながない値は intern 済み）。
 #[derive(Debug, Clone)]
