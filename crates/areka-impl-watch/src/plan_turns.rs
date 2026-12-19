@@ -1,17 +1,27 @@
 //! 判断の中核の子: 机の申し込み・返し・走っている負荷テストの記録・排他テストの机の空け・番の
-//! 決め直し（停止要請か再開 → 渡せる申し込みへ渡すを繰り返す → マージの番）と、待ち行列の番の
-//! 来る順。親の `plan.rs` と同じく、ファイルも時計もプロセスもログも触らない。
+//! 決め直し（候補の段ごとに停止要請か再開 → 渡せる申し込みへ渡すを繰り返す → マージの番）と、
+//! 待ち行列の番の来る順。親の `plan.rs` と同じく、ファイルも時計もプロセスもログも触らない。
+//!
+//! 候補（ひとり占めを含む最も早い申し込み）の段は状態に書かず、呼ぶたびに求める:
+//! 候補のほかに、「作業中」でなく停止要請の理由の主が候補の参加者が居れば停止の段、居なければ
+//! 予約の段。予約の段では誰も止めず、進める条件（マージの机の持ち主が居ない・候補が排他テストの
+//! 机を含むならその机も空き）が満ちた呼び出しで停止の段へ進み、停止要請を出す。
 //!
 //! 番の決まり:
 //!
 //! 1. 申し込みに並べた机が全部渡せるときだけ、同じ呼び出しの中で全部を渡す（一部だけ渡さない）。
 //! 2. 早い順に見て、渡せる最初の申し込みに渡すを、渡せるものが無くなるまで繰り返す（渡せない
 //!    申し込みのために机を取っておかない）。
-//! 3. 排他テストの机が渡せる: 持ち主が居ない、かつ（ひとり占めを含む申し込みが待たれていない、
-//!    または申し込んだ者が「停止要請中」、またはどこかのリポジトリのマージの持ち主）。ひとり占めを
-//!    含む申し込み自身の排他テストの机には但し書きを掛けない。
-//! 4. ひとり占めが渡せる: 持ち主が居ない、かつその申し込みが候補、かつ止まる必要のある全員が
-//!    「止まった」、かつどのリポジトリにもマージの持ち主が居ない。
+//! 3. 排他テストの机が渡せる: 持ち主が居ない、かつ申し込んだ者が「止まった」でない、かつ場面ごとに
+//!    - 候補が無い: 誰でも。
+//!    - 予約の段: 候補より前に並ぶ者か、どこかのリポジトリのマージの持ち主。
+//!    - 停止の段: 「停止要請中」の者か、マージの持ち主。
+//!    - ひとり占めの持ち主が居る: ひとり占めを含む申し込みが待たれていなければ誰でも、待たれて
+//!      いれば停止の段と同じ。
+//!
+//!    ひとり占めを含む申し込み自身の排他テストの机には但し書きを掛けない。
+//! 4. ひとり占めが渡せる: 停止の段の候補だけで、止まる必要のある全員が「止まった」、かつどの
+//!    リポジトリにもマージの持ち主が居ない。
 //! 5. ひとり占めを含まない申し込みは、申し込んだ者が「止まった」なら渡さない。ひとり占めを含む
 //!    申し込みは渡し、そのとき「作業中」へ戻す。
 //! 6. マージの番は、候補（ひとり占めの持ち主か、ひとり占めを含む申し込み）が在る間は出さない。
@@ -176,50 +186,68 @@ pub(super) fn free_test(state: &mut State, why: &'static str, now: u64, events: 
     });
 }
 
-/// 番を決め直す: 候補が在れば停止要請・無ければ再開 → 渡せる最初の申し込みへ渡すを繰り返す →
+/// 番を決め直す: 候補の段ごとに停止要請か再開 → 渡せる最初の申し込みへ渡すを繰り返す →
 /// 候補が無ければマージの番。何度呼んでも同じ結果になる。
 pub(super) fn replan(state: &mut State, now: u64, events: &mut Vec<Event>) {
-    // 候補の有無は見回しの前後で変わらない（見回しはひとり占めを含む申し込みを渡さずに消さず、
-    // 渡せば候補は同じ識別のまま持ち主になる）。だから再開を見回しの前に置ける。
-    let candidate = candidate(state);
-    match &candidate {
-        Some((id, purpose, running)) => {
+    // 渡すことは候補を変えない（ひとり占めを含む申し込みは停止の段の候補にしか渡らず、渡せば同じ
+    // 識別のまま持ち主になる）。だから段ごとの停止要請と再開を見回しの前に置ける。
+    let Some((id, purpose, phase)) = load_phase(state)
+        .map(|(request, phase)| (request.id.clone(), request.purpose.clone(), phase))
+    else {
+        if let Some(sole) = &state.sole {
+            let (id, purpose, running) = (sole.id.clone(), sole.purpose.clone(), sole.running);
             if !running {
-                ask_to_stop(state, id, purpose, now, events);
+                ask_to_stop(state, &id, &purpose, now, events);
             }
+            grant_all(state, Turn::Held, now, events);
+            return;
         }
-        None => {
-            for (key, participant) in state.participants.iter_mut() {
-                resume(key, participant, "no-sole", now, events);
-            }
+        for (key, participant) in state.participants.iter_mut() {
+            resume(key, participant, "no-sole", now, events);
         }
-    }
-    // 渡すたびに机が埋まるか申し込みが減るので、申し込みの数を超えて回らない。
-    let candidate_id = candidate.as_ref().map(|(id, ..)| id.as_str());
-    while grant_one(state, candidate_id, now, events) {}
-    if candidate.is_none() {
+        grant_all(state, Turn::Free, now, events);
         grant_merges(state, now, events);
+        return;
+    };
+    if phase == LoadPhase::Reserved {
+        // 早く並んだ申し込みが空いた排他テストの机を先に取り、その後で進める条件を見る。
+        grant_all(state, Turn::Reserved(&id), now, events);
+        let clear =
+            load_phase(state).is_some_and(|(request, _)| blockers(state, request).is_clear());
+        if !clear {
+            for (key, participant) in state.participants.iter_mut() {
+                if *key != id {
+                    resume(key, participant, "load-reserved", now, events);
+                }
+            }
+            // 再開した者の早い申し込みを同じ呼び出しで渡す（固定点を保つ）。
+            grant_all(state, Turn::Reserved(&id), now, events);
+            return;
+        }
+        events.push(Event::StopPhaseStarted { id: id.clone() });
+    }
+    ask_to_stop(state, &id, &purpose, now, events);
+    grant_all(state, Turn::Stopping(&id), now, events);
+    // ひとり占めが渡ると場面が変わる。残りの申し込みを同じ呼び出しで見直す（固定点を保つ）。
+    if state.sole.is_some() {
+        grant_all(state, Turn::Held, now, events);
     }
 }
 
-/// 候補: ひとり占めの持ち主、居なければひとり占めを含む申し込みのうち最も早いもの。
-/// （識別, 内容, 走っている印）。
-fn candidate(state: &State) -> Option<(String, String, bool)> {
-    if let Some(sole) = &state.sole {
-        return Some((sole.id.clone(), sole.purpose.clone(), sole.running));
-    }
-    request_order(&state.requests)
-        .into_iter()
-        .map(|nth| &state.requests[nth])
-        .find(|request| request.desks.has_sole())
-        .map(|request| (request.id.clone(), request.purpose.clone(), false))
+/// 番の決め直しの中の場面（状態には書かない）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Turn<'a> {
+    /// 候補が無い。
+    Free,
+    /// ひとり占めの持ち主が居る。
+    Held,
+    /// 候補の申し込みが予約の段。
+    Reserved(&'a str),
+    /// 候補の申し込みが停止の段。
+    Stopping(&'a str),
 }
 
 /// ひとり占めを含む申し込みの段（状態には書かず、呼ぶたびに求める）。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "replan does not read the phase yet")
-)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoadPhase {
     Reserved,
@@ -228,10 +256,6 @@ pub enum LoadPhase {
 
 /// 待たれている候補の申し込みと段。ひとり占めの持ち主が居るか、ひとり占めを含む申し込みが
 /// 無ければ `None`。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "replan does not read the phase yet")
-)]
 pub fn load_phase(state: &State) -> Option<(&DeskRequest, LoadPhase)> {
     if state.sole.is_some() {
         return None;
@@ -241,8 +265,8 @@ pub fn load_phase(state: &State) -> Option<(&DeskRequest, LoadPhase)> {
         .map(|nth| &state.requests[nth])
         .find(|request| request.desks.has_sole())?;
     // 候補自身は前の負荷テストのために止まっていることがあるので見ない。
-    let stopping = state.participants.values().any(|participant| {
-        participant.id != request.id
+    let stopping = state.participants.iter().any(|(key, participant)| {
+        *key != request.id
             && participant.status != ParticipantStatus::Working
             && participant
                 .stop_reason
@@ -258,10 +282,6 @@ pub fn load_phase(state: &State) -> Option<(&DeskRequest, LoadPhase)> {
 }
 
 /// 候補を停止の段へ進ませない相手。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "replan does not read the phase yet")
-)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Blockers<'a> {
     /// 排他テストの机の持ち主（候補が排他テストの机を含むときだけ）。
@@ -270,10 +290,6 @@ pub struct Blockers<'a> {
     pub merges: Vec<(&'a str, &'a str)>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "replan does not read the phase yet")
-)]
 impl Blockers<'_> {
     /// 進める条件が満ちている。
     pub fn is_clear(&self) -> bool {
@@ -282,10 +298,6 @@ impl Blockers<'_> {
 }
 
 /// 候補を停止の段へ進ませない相手を求める。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "replan does not read the phase yet")
-)]
 pub fn blockers<'a>(state: &'a State, request: &DeskRequest) -> Blockers<'a> {
     let test = state
         .test
@@ -321,7 +333,8 @@ fn need_stop(state: &State, candidate: &str) -> Vec<String> {
     ids.cloned().collect()
 }
 
-/// 止まる必要のある参加者のうち「作業中」の者に停止要請を出す（後から参加した者を含む）。
+/// 候補のための停止要請: 止まる必要のある参加者のうち「作業中」の者に停止要請を出し、
+/// 候補のほかの「作業中」でない参加者の理由を候補へ付け替える。
 fn ask_to_stop(
     state: &mut State,
     candidate: &str,
@@ -329,35 +342,48 @@ fn ask_to_stop(
     now: u64,
     events: &mut Vec<Event>,
 ) {
-    for id in need_stop(state, candidate) {
-        let Some(participant) = state.participants.get_mut(&id) else {
+    let need = need_stop(state, candidate);
+    let reason = || StopReason {
+        by: candidate.to_owned(),
+        purpose: purpose.to_owned(),
+    };
+    for (key, participant) in state.participants.iter_mut() {
+        if key == candidate {
             continue;
-        };
-        if participant.status == ParticipantStatus::Working {
+        }
+        if participant.status != ParticipantStatus::Working {
+            // 前の候補の印が残ると、後で別の候補が選ばれたときに停止の段の根拠を誤らせる。
+            // 状態と時刻は変えないので、走っている待ちは終わらない。
+            if participant
+                .stop_reason
+                .as_ref()
+                .is_none_or(|r| r.by != candidate)
+            {
+                participant.stop_reason = Some(reason());
+            }
+        } else if need.contains(key) {
             participant.status = ParticipantStatus::StopRequested;
             participant.since = now;
-            participant.stop_reason = Some(StopReason {
-                by: candidate.to_owned(),
-                purpose: purpose.to_owned(),
-            });
+            participant.stop_reason = Some(reason());
             events.push(Event::StopRequested {
-                id,
+                id: key.clone(),
                 by: candidate.to_owned(),
             });
         }
     }
 }
 
+/// 渡せる申し込みが無くなるまで渡す。渡すたびに机が埋まるか申し込みが減るので、申し込みの数を
+/// 超えて回らない。
+fn grant_all(state: &mut State, turn: Turn<'_>, now: u64, events: &mut Vec<Event>) {
+    while grant_one(state, turn, now, events) {}
+}
+
 /// 申し込みの早い順に見て、渡せる最初の申し込みへ並べた机を全部渡す。渡したら真。
-fn grant_one(
-    state: &mut State,
-    candidate: Option<&str>,
-    now: u64,
-    events: &mut Vec<Event>,
-) -> bool {
+fn grant_one(state: &mut State, turn: Turn<'_>, now: u64, events: &mut Vec<Event>) -> bool {
     let first = request_order(&state.requests)
         .into_iter()
-        .find(|&nth| grantable(state, &state.requests[nth], candidate));
+        .find(|&nth| grantable(state, &state.requests[nth], turn));
     let Some(nth) = first else {
         return false;
     };
@@ -399,8 +425,8 @@ fn grant_one(
     true
 }
 
-/// その申し込みに、並べた机が全部渡せるか（決まり 1・3〜5）。
-fn grantable(state: &State, request: &DeskRequest, candidate: Option<&str>) -> bool {
+/// その申し込みに、場面 `turn` で並べた机が全部渡せるか（決まり 1・3〜5）。
+fn grantable(state: &State, request: &DeskRequest, turn: Turn<'_>) -> bool {
     if request.desks.has_test() && state.test.is_some() {
         return false;
     }
@@ -409,20 +435,35 @@ fn grantable(state: &State, request: &DeskRequest, candidate: Option<&str>) -> b
         participant.map_or(ParticipantStatus::Working, |participant| participant.status)
     };
     if request.desks.has_sole() {
+        let Turn::Stopping(candidate) = turn else {
+            return false;
+        };
         let merging = state.merge.values().any(|desk| desk.holder.is_some());
         let stopped = |id: &String| status(id) == ParticipantStatus::Stopped;
-        return state.sole.is_none()
-            && candidate == Some(request.id.as_str())
+        return request.id == candidate
             && !merging
             && need_stop(state, &request.id).iter().all(stopped);
     }
     // 排他テストの机だけの申し込み。
     let own = status(&request.id);
-    let sole_waited = state.requests.iter().any(|other| other.desks.has_sole());
-    own != ParticipantStatus::Stopped
-        && (!sole_waited
-            || own == ParticipantStatus::StopRequested
-            || holds_merge(state, &request.id))
+    if own == ParticipantStatus::Stopped {
+        return false;
+    }
+    let asked_or_merging =
+        || own == ParticipantStatus::StopRequested || holds_merge(state, &request.id);
+    match turn {
+        Turn::Free => true,
+        Turn::Held => {
+            !state.requests.iter().any(|other| other.desks.has_sole()) || asked_or_merging()
+        }
+        Turn::Reserved(candidate) => {
+            // 同じ秒は行列の前が先（`pos=` と同じ順）。
+            let order = request_order(&state.requests);
+            let rank = |id: &str| order.iter().position(|&nth| state.requests[nth].id == id);
+            rank(&request.id) < rank(candidate) || holds_merge(state, &request.id)
+        }
+        Turn::Stopping(_) => asked_or_merging(),
+    }
 }
 
 /// マージの番: 持ち主の居ないリポジトリごとに、バグ優先 → 申し込みの時刻が早い順で 1 人を

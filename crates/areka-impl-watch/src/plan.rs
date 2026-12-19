@@ -162,6 +162,10 @@ pub enum Event {
         id: String,
         by: String,
     },
+    /// 候補の申し込みが停止の段へ進んだ。`id` は候補（申し込んだ者）。
+    StopPhaseStarted {
+        id: String,
+    },
     Stopped {
         id: String,
     },
