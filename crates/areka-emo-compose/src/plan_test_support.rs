@@ -102,6 +102,7 @@ pub(crate) fn pattern(index: u32, method: &str, surface_id: i64) -> Pattern {
 /// 純 `bind` は全部のコマをたどるので pattern5 もたどるが、先が無いので何も積まない。
 pub(crate) fn bind_anim(id: u32, ref_surface_id: i64, x: i64, y: i64) -> Animation {
     Animation {
+        options: Default::default(),
         id,
         interval: Interval::Bind,
         patterns: vec![
@@ -131,6 +132,7 @@ pub(crate) fn single_pattern_anim(
     ref_surface_id: i64,
 ) -> Animation {
     Animation {
+        options: Default::default(),
         id,
         interval,
         patterns: vec![pattern(index, "overlay", ref_surface_id)],

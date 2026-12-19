@@ -39,6 +39,7 @@ fn extent_of(interval: Interval, patterns: Vec<Pattern>) -> Extent {
         0,
         vec![elem(0, "body.png", 0, 0)],
         vec![Animation {
+            options: Default::default(),
             id: 1,
             interval,
             patterns,

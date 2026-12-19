@@ -92,6 +92,7 @@ fn anim(id: u32, trigger: LoopTrigger, frames: Vec<LoopFrame>) -> LoopAnimation 
         needs_bind: false,
         once_first: false,
         hover: None,
+        options: Default::default(),
         frames,
     }
 }

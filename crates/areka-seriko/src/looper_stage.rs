@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use areka_sakura::ActorKey;
 use dola::TimePoint;
 
+use super::exclusive::{ExclusiveEndCause, log_exclusive_end};
 use super::{LoopRuntime, any_talk};
 use crate::output::DisplayCommand;
 use crate::state::{ScopeStates, Slot};
@@ -20,7 +21,9 @@ impl LoopRuntime {
         slot: Slot,
         left: u32,
         cause: StopCause,
+        at: TimePoint,
     ) {
+        self.carry.clear();
         // 欄は残して中身だけ空ける（次の発火で表を確保し直さない）。
         if let Some(plays) = self.playback.get_mut(&(scope.clone(), slot)) {
             let table = match slot {
@@ -28,11 +31,18 @@ impl LoopRuntime {
                 Slot::Balloon => self.config.balloon_tables.get(scope),
             };
             let anims = table.map_or(&[][..], |t| t.animations(left));
+            let key = (scope.clone(), slot);
+            if cause == StopCause::SurfaceChanged {
+                self.carry.capture(&key, plays, anims, at);
+            }
             let mut ids: Vec<u32> = plays.drain().map(|(id, _)| id).collect();
             ids.sort_unstable();
             for id in ids {
-                let trigger = anims.iter().find(|a| a.id == id).map(|a| &a.trigger);
-                log_top_stop(cause, scope, slot, id, trigger);
+                let anim = anims.iter().find(|a| a.id == id);
+                log_top_stop(cause, scope, slot, id, anim.map(|a| &a.trigger));
+                if let Some(anim) = anim.filter(|a| !self.carry.has(a.id)) {
+                    log_exclusive_end(&key, anim, ExclusiveEndCause::SurfaceChanged);
+                }
             }
         }
         // 引き金の状態も捨てる＝次の評価が「面に入った」として構え直す（同じ面の再指定・着せ替えは
@@ -47,6 +57,7 @@ impl LoopRuntime {
     /// 表の差し替えの前段: `slot` 種の全スコープの一番上の再生と部品の時計を、今の表と `states` の今の面で
     /// 記録してから捨てる。引き金の状態と負の番号の記録も捨てる。
     pub(crate) fn stop_slot_kind(&mut self, slot: Slot, states: &ScopeStates) {
+        self.carry.clear();
         let mut stopped: Vec<(ActorKey, Vec<u32>)> = Vec::new();
         self.playback.retain(|(scope, s), plays| {
             if *s == slot {
@@ -80,9 +91,19 @@ impl LoopRuntime {
             .zip(states.surface_of(scope, slot))
             .map_or(&[][..], |(t, sid)| t.animations(sid));
         ids.sort_unstable();
+        let key = (scope.clone(), slot);
         for id in ids {
-            let trigger = anims.iter().find(|a| a.id == id).map(|a| &a.trigger);
-            log_top_stop(StopCause::TableReplaced, scope, slot, id, trigger);
+            let anim = anims.iter().find(|a| a.id == id);
+            log_top_stop(
+                StopCause::TableReplaced,
+                scope,
+                slot,
+                id,
+                anim.map(|a| &a.trigger),
+            );
+            if let Some(anim) = anim {
+                log_exclusive_end(&key, anim, ExclusiveEndCause::Replaced);
+            }
         }
     }
 
@@ -171,6 +192,7 @@ impl LoopRuntime {
     /// `keep` に無いスコープの再生・引き金・部品の時計・文字の時刻の列・ずれ・バルーンの表を捨てる。
     /// 再生中だった物は捨てる前の表と `states` の面で「表の差し替えで捨てた」と記録する（`states` は忘れる前の物）。
     pub(crate) fn retain_scopes(&mut self, keep: &BTreeSet<ActorKey>, states: &ScopeStates) {
+        self.carry.clear();
         let kept = |scope: &ActorKey| keep.contains(scope);
         let mut stopped: Vec<(ActorKey, Slot, Vec<u32>)> = Vec::new();
         self.playback.retain(|(scope, slot), plays| {
