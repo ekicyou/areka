@@ -125,7 +125,7 @@ crates/areka-session/src/
 ├── seat_closing_helper_exit.rs    # 受け付けの後の死の拾い直し（判定は純粋関数・配線は薄く）
 └── seat_closing_helper_exit_tests.rs  # 判定の分岐と、複数の席の「すべて終了」の終わり
 ```
-- `seat_closing_helper_exit.rs` は `seat_closing.rs` の中から `#[path]` で宣言する（areka-session の `lib.rs` を触らない＝同じウェーブの他の spec と `lib.rs` の行を取り合わない）。
+- `seat_closing_helper_exit.rs` は `seat_closing.rs` の中から `#[path]` で宣言し、`reclassify` は `ghost_quit.rs` から呼ぶ（areka-session の `lib.rs` を触らない＝同じウェーブの他の spec と `lib.rs` の行を取り合わない）。
 - `helper_exit.rs` は `schedule/mod.rs` で宣言する。
 
 ### Modified Files
@@ -137,11 +137,12 @@ crates/areka-session/src/
 - `crates/areka-kanade/src/actor_stop.rs` — `stop_cause_of` で `HelperExitedWhileClosing` → `KanadeStopCause::CloseSilent`。`stop_term` で閉じるきっかけの台本を載せない側に置く。
 - `crates/areka-kanade/src/actor.rs` — `spawn_kanade_translating` に `liveness: ShioriProbe` を足す（`spawn_kanade`・`spawn_kanade_with_stop_sink` は `ShioriProbe::default()` を渡す）。`drive_translating` で、失敗の返事（`ShioriReply{Failed}`・`TranslateDone(Err)`）を入れ直す直前に置き場を `State::helper_gone` へ写す。
 - `crates/areka-kanade/src/shiori/probe.rs` — 手伝いの死の観測の旗（sticky）と、読む口・書く口。
-- `crates/areka-kanade/src/shiori/real.rs` — `report_exit_once` が旗を立ててから `ShioriDown` を送る。往復が失敗したら、返事を送る前に `status_within(HELPER_EXIT_GRACE)` で終わりを確かめ、`report_exit_once` を呼ぶ。`ShioriBackend::status_within` の既定（`status()` を呼ぶ）と `ShioriConnection` の実装。
+- `crates/areka-kanade/src/shiori/real.rs` — `report_exit_once` が旗を立ててから `ShioriDown` を送る。往復が輸送の失敗（`Ipc`・`Timeout`・`Handshake`）で終わったら、返事を送る前に `status_within(HELPER_EXIT_GRACE)` で終わりを確かめ、`report_exit_once` を呼ぶ。SHIORI のエラー応答（`Shiori`・`Status`）は手伝いが返事をした証なので待たない。`ShioriBackend::status_within` の既定（`status()` を呼ぶ）と `ShioriConnection` の実装。
 - `crates/areka-shiori-client/src/lifecycle.rs` — `HelperLifecycle::status_within(timeout)`（上限まで終わりを待ち、sticky の結果を返す）と、その試験。
 - `crates/areka-ghost/src/runtime.rs` — `spawn_kanade_translating` へ `shiori_probe.clone()` を渡す（1 か所）。
 - `crates/areka-kanade/tests/kanade/translate_test.rs` — `spawn_kanade_translating` へ `ShioriProbe::default()` を渡す（1 か所）。
-- `crates/areka-session/src/seat_closing.rs` — `SeatClosing::closing` の各項に「受け付けた時点で手伝いの死が観測済みだったか」を添える。`accept` でその値を控える。`on_seat_stopped` の先頭で `seat_closing_helper_exit::reclassify` を通す。
+- `crates/areka-session/src/seat_closing.rs` — `SeatClosing::closing` の各項に「受け付けた時点で手伝いの死が観測済みだったか」を添える。`accept` でその値を控える。
+- `crates/areka-session/src/ghost_quit.rs` — `run_ghost_quit_phase` で停止の知らせ（`KanadeNotice::Stopped`）を取り出した直後、`switch_in_flight` で分かれる前に `seat_closing_helper_exit::reclassify` を通す（切り替えの止まり `ghost_switch::on_ghost_stopped` へ進む席も同じ 1 か所で覆う）。C44 のウェーブ表でこのファイルを挙げる spec は他に無い。
 - 今の期待が変わる既存の試験: `crates/areka-kanade/src/schedule/talk_record_tests.rs` の `shiori_down_after_the_farewell_stops_without_the_script`（`CloseTalkWait`＋`ShioriDown` → 公開の止まり方が `CloseSilent` になる。台本を載せないことは保つ）。ほかに `ShioriDown`／`Failed` を閉じる途中の相で打つ試験があれば、同じ形で期待を直す。
 
 ## System Flows
@@ -368,14 +369,14 @@ impl HelperLifecycle {
 }
 ```
 - `report_exit_once` は、`Exited` を初めて見たときに `probe.note_helper_exited()` を呼んでから `helper_exited` を記録し、`ShioriDown` を送る。正規の降ろしの後（`unloaded`）は今までどおり何もしない。
-- `run_shiori_loop` の `Request` の腕: `handle_call` の結果が `Failed(_)` なら、`reply.send` の前に `backend.status_within(HELPER_EXIT_GRACE)` を呼び、続けて `report_exit_once` を呼ぶ。成功の往復では何もしない（待ちを足さない）。
+- `run_shiori_loop` の `Request` の腕: `handle_call` の結果が輸送の失敗（`Failed(Ipc | Timeout | Handshake)`）なら、`reply.send` の前に `backend.status_within(HELPER_EXIT_GRACE)` を呼び、続けて `report_exit_once` を呼ぶ。成功の往復と SHIORI のエラー応答（`Failed(Shiori | Status)`）では何もしない（待ちを足さない・旗も立てない）。待ちは `probe.set_busy(Idle)` の後に置き、上限の見張りが待ちを往復の続きと数えないようにする。
 - `ShioriConnection::status_within` は `self.helper.status_within(grace)` を呼ぶ。偽物の backend は既定（`status()`）のまま。
 - Preconditions: 往復（`get`／`notify`）の内側からは呼ばない（今の `status` と同じ契約）。
 - Postconditions: 失敗の返事を kanade が受け取った時点で、手伝いが `grace` 以内に終わっていれば旗は立っている。
 - Invariants: 旗は `false → true` の一方向。
 
 **Implementation Notes**
-- Integration: 失敗の往復にだけ最大 `HELPER_EXIT_GRACE` の待ちが足される。手伝いが生きたままの時間切れ（数十秒の上限）に比べて小さい。
+- Integration: 輸送の失敗で終わった往復にだけ最大 `HELPER_EXIT_GRACE` の待ちが足される。生きている手伝いが返す SHIORI のエラー応答（知らないイベントへの 400 など）は遅らせない。手伝いが生きたままの時間切れ（数十秒の上限）に比べて小さい。
 - Validation: `real_liveness_tests.rs`（偽物の backend で `Failed` と `Exited` を返し、返事を受け取った直後に旗が立ち、`ShioriDown` が届いていること。`Running` なら旗も `ShioriDown` も無いこと）。`lifecycle.rs` の試験（終わる代役で `Exited`、終わらない代役で上限の後に `Running`）。
 - Risks: 呼び出しの失敗とプロセスの終わりの観測の間が `HELPER_EXIT_GRACE` を超えると、閉じる途中でも故障になる（実機の確かめで記録の順を見る）。
 
@@ -419,7 +420,7 @@ pub fn spawn_kanade_translating(
 - 判定は純粋関数に分け、配線（`World` から席の止まりかけと置き場を引く）は薄くする。
 
 **Dependencies**
-- Inbound: `seat_closing::on_seat_stopped` の先頭（P0）。切り替えの止まり（`drop_switch_for_close`・`stop_closing_target`・`ghost_switch_not_accepted`）も最後に `on_seat_stopped` を呼ぶので、同じ入口を通る。
+- Inbound: `ghost_quit::run_ghost_quit_phase` の、停止の知らせを取り出した直後で `switch_in_flight` の分かれ目より前（P0）。`on_seat_stopped` の先頭に置くと、切り替えの止まり（`ghost_switch::on_ghost_stopped` が `Fault` を先に `error!` で記録し、`on_seat_lost` へ進む道）を取りこぼすので、ここに置く。
 - Outbound: `GhostSeats` → `GhostSession::runtime()` → `GhostRuntime::shiori_probe()`（P1）
 - External: なし
 
@@ -445,7 +446,7 @@ pub(crate) fn helper_exited(world: &World, seat: GhostSeatId) -> bool;
 
 ##### State Management
 - `SeatClosing::closing` の各項を `(GhostSeatId, CloseScope)` から、席・閉じ方・`helper_gone_at_accept: bool` を持つ内部の構造体へ替える。`accept` で `helper_exited(world, seat)` を控える。`contains`・`release`・`forget_closing_seat` は席で引くまま。
-- `on_seat_stopped` の先頭で、`release` より前に `reclassify` を呼ぶ（項を消す前に控えを読む）。
+- `run_ghost_quit_phase` で `reclassify` を呼ぶのは、`on_seat_stopped` の `release` より前（項を消す前に控えを読む）。
 
 ##### 記録
 | event | level | fields |
@@ -455,7 +456,7 @@ pub(crate) fn helper_exited(world: &World, seat: GhostSeatId) -> bool;
 - kanade の記録と同じ event 名にして、1 語の検索で両方を引けるようにする。`phase` の値で、kanade が終了の要求を読む前の死だったと分かる。
 
 **Implementation Notes**
-- Integration: `seat_closing.rs` は 612 行から 20 行ほど増える。`lib.rs` は触らない（`#[path]` で宣言）。
+- Integration: `seat_closing.rs` は 612 行から 15 行ほど、`ghost_quit.rs` は 141 行から数行増える。`lib.rs` は触らない（`#[path]` で宣言）。
 - Validation: `treats_as_close` の分岐を表で固定し、「すべて終了」で 2 席が止まる道を 1 本通す（Testing Strategy）。
 - Risks: 受け付けの前に死が観測されていても、それが down-relay を経て kanade の受信箱で終了の要求より後に届くと、kanade が閉鎖に数える（間はスレッドの切り替え 1 回分）。areka-session の側も `CloseSilent` を受け取るので直さない。
 
@@ -479,7 +480,7 @@ pub(crate) fn helper_exited(world: &World, seat: GhostSeatId) -> bool;
 5. `HelperExitedWhileClosing` の後の出口の規則: 控えの `OnHostComplete` を送らない（`post_settle`）・`stop_cause_of` が `CloseSilent`・`stop_term` の台本が `None`（1.3・1.5）。既存の `shiori_down_after_the_farewell_stops_without_the_script` の期待をこの形へ直す。
 
 ### 殻と shiori のアクター
-1. `real_liveness_tests.rs`: 偽物の backend が `Err(Ipc)` か `Err(Timeout)` を返し `status_within` が `Exited` を返すとき、返事を受け取った直後に `probe.helper_exited()` が真で、`ShioriDown` が `on_down` に届いている。`Running` のときは偽で、`ShioriDown` は無い（1.7・3.4・4.3）。
+1. `real_liveness_tests.rs`: 偽物の backend が `Err(Ipc)` か `Err(Timeout)` を返し `status_within` が `Exited` を返すとき、返事を受け取った直後に `probe.helper_exited()` が真で、`ShioriDown` が `on_down` に届いている。`Running` のときは偽で、`ShioriDown` は無い。`Err(Shiori)`・`Err(Status)` では `status_within` を呼ばず、待ちも旗も無い（1.7・3.3・3.4・4.3）。
 2. `actor_liveness_tests.rs`: 閉じる途中の運行状態から殻を 1 メッセージ駆動し、偽物の shiori が `Failed(Timeout)` を返す。旗が立っていれば停止の知らせは `CloseSilent`、立っていなければ `Fault`（1.7）。
 3. `lifecycle.rs` の試験: `status_within` が、終わる代役で `Exited`、終わらない代役で上限の後に `Running` を返す。
 
