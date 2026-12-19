@@ -1791,36 +1791,36 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bmove_5d:1"]
-status = "degraded"
+status = "implemented"
 introduced = ""
-owner = "areka-P0-move-canon"
+owner = "window-timed-directives"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 見た目の差 — 時間の部分だけが残り。位置は正典どおりに決まる: 名前付きの形（--キー=値・キーの大小は問わない）と旧い位置の形の両方を同じ既定（X・Y＝今のまま・time＝0・base＝screen・base-offset と move-offset＝left.top）で 1 つの指令へ読み、基準 screen・primaryscreen（どちらも作業領域）・me・global・スコープの番号を解き、参照点 left・right・center・base を軸ごとに基準の矩形と動かす窓の両方に当てる。X・Y には動かす窓に今かかっている拡大率を掛ける（SSP との意図した差）。下端などに吸い付いている窓は吸い付いた軸の値を使わない。残りは時間の部分——time が 0 より大きくても補間せず最終の位置へすぐ置き、台本の進みも変えない（補間・台本の進み・moveasync は後の spec。今は持ち主が無い）。
-ログ: 出る（動かしたら info! の move_applied、読みの置き換えと time>0 を補間しなかったことは warn! の move_arg_substituted、基準の置き換えは warn! の move_frame_substituted、動かせないときは warn! の move_skipped、担当外の名前は debug!）。
+壊れ方: 該当なし。位置は正典どおりに決まる: 名前付きの形（--キー=値・キーの大小は問わない）と旧い位置の形の両方を同じ既定（X・Y＝今のまま・time＝0・base＝screen・base-offset と move-offset＝left.top）で 1 つの指令へ読み、基準 screen・primaryscreen（どちらも作業領域）・me・global・スコープの番号を解き、参照点 left・right・center・base を軸ごとに基準の矩形と動かす窓の両方に当てる。X・Y には動かす窓に今かかっている拡大率を掛ける（SSP との意図した差）。下端などに吸い付いている窓は吸い付いた軸の値を使わない。時間は --time（旧い位置の形は 5 つ目の欄）で読み、0 より大きければ補間して動かす。--wait を付けた形は台本の続きを time の分だけ後で再生する。速さは既定で等速で、--easing=（CSS のイージング関数）と正典の --ease=（linear・in・out・inout）で選ぶ。--event=（--async= も同じ）に ID を付けた移動は、終わりに OnMoveComplete（ID が On で始まるときはその ID）を送る。--option=force-overlap-events と移動中の見切れ・重なりの判定は overlap-offscreen-events の範囲。
+ログ: 出る（時間つきの移動の始まりは info! の timed_move_started、動かしたら info! の move_applied、読みの置き換えは warn! の move_arg_substituted、基準の置き換えは warn! の move_frame_substituted、動かせないときは warn! の move_skipped、担当外の名前は debug!）。
 置き換え（SSP 2.9.18 の 2026-10-17 の実測と同じ）: 読めない X・Y は fix、読めない time は 0、知らない参照点の語は横 left・縦 top、screen と primaryscreen の基準の参照点の base は center、global の基準の参照点が left.top 以外なら原点そのもの、窓の無いスコープの基準は screen、他のゴーストの名前などの知らない基準はスコープ 0。どれもトークを止めずに記録する。
 同梱の検体の用法: emo2 の 2026-10-17 版は名前付きの形（「エモの位置調整」の \\1\\![move,--X=0,--Y=0,--base=0,--base-offset=left.bottom,--move-offset=right.bottom]）を使う。emily4 は旧い位置の形 \\p[4] の \\![move,0,0,0,0,center.top,center.bottom]（スコープ 4 の窓の下端の中央をスコープ 0 の窓の上端の中央へ）を使う。旧い位置の形で参照点を省いた用法は、これまでの基準位置どうしでなく left.top どうしで合わせる（SSP と同じ）が、同梱の検体には無い。
-[転記元: doc/COMPAT_ARCHITECTURE.md §8 の「\\![move]」の行（2 つの書き方・参照点・基準・置き換え・時間・拡大率・吸い付き）]
+[転記元: doc/COMPAT_ARCHITECTURE.md §8 の「\\![move]」の行（2 つの書き方・参照点・基準・置き換え・拡大率・吸い付き）と、時間・速さの形・OnMoveComplete の行]
+[OnMoveComplete: 手元のカタログ（doc/ukadoc-coverage/catalog.toml・2026-08-24 の写し）に項目が無いので、この行の中で受け持つ。ukadoc の SHIORI イベントの一覧には SSP 2.9.45 からの項目として載っている]
 [版: カタログの規則で拾える版番号は無い。本文に現れる 2.5 は記述例の「2.5 秒かけて移動する」という所要時間であって版番号ではないので、本文が 2 桁の版を書いている項目には数えない]
-[宛先の付け替え: sakura-time-directives から areka-P0-move-canon へ（2026-10-18）。前の宛先が挙げた 3 つの縮退のうち、名前付きの形と基準 screen・primaryscreen・me・global は areka-P0-move-canon が実装した。残る時間の部分は sakura-time-directives の範囲からも外れている（同 spec の brief が roadmap の覚え書きへ戻した）]
+[宛先の付け替え: areka-P0-move-canon から window-timed-directives へ。時間の部分・moveasync・--event= をこの spec が実装した。前の付け替え: sakura-time-directives から areka-P0-move-canon へ（2026-10-18）。前の宛先が挙げた 3 つの縮退のうち、名前付きの形と基準 screen・primaryscreen・me・global は areka-P0-move-canon が実装した。残る時間の部分は sakura-time-directives の範囲からも外れている（同 spec の brief が roadmap の覚え書きへ戻した）]
 [頻度: 里々 1 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![move。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。この前置きは \\![moveasync の前置きでもあるためさらに過大。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bmoveasync_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "window-timed-directives"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、非同期の移動が始まらず、キャラはその場から動かない）。
-ログ: 出る（配送先の 3 つの受け口が担当外の名前として debug! を残す。compile の catch-all は通らない）。
-MoveCueSink::emit は名前の完全一致で move だけを選ぶので、この綴りは移動の経路へ入らない。
-[運搬: 名前はキャリアに載って最後まで運ばれるが、名前として登記した表が無い]
+壊れ方: 該当なし。\\![move] と同じ読み手と受け口で、台本の続きを待たずに窓を動かす（--time・--easing・--ease=・--event=・--async= も同じ）。\\![moveasync,cancel] は動いている移動をその時刻の位置で止める。同期の \\![move] の途中の動きと組の相方も止める（SSP 2.9.46 の実測と同じ）。止めた移動に ID があれば、結果 canceled の OnMoveComplete を送る。
+ログ: 出る（\\![move] の行と同じ）。
 [群: キャラの移動と重なり]
+[cancel の綴り: カタログに \\![moveasync,cancel] の行は無く、この行が受け持つ。OnMoveComplete は手元のカタログ（2026-08-24 の写し）に項目が無いので、\\![move] の行の中で受け持つ]
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![moveasync。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
 
@@ -2996,16 +2996,15 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bset_2calpha_2c_6570_5024_2c_30aa_30d7_30b7_30e7_30f3_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.7.52"
-owner = "sakura-time-directives"
+owner = "window-timed-directives"
 priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、窓の透け具合を変えられず、名指しした薄さにならない）。
-ログ: 出る（重なりの受け口が名前と選択子の組まで見て担当外と判じ、他の受け口も名前だけで担当外に落として debug! を残す。compile の catch-all は通らない）。
-[運搬: 名前はキャリアに載って最後まで運ばれるが、名前として登記した表が無い]
+壊れ方: 該当なし。0〜100 の値をキャラクターの窓の絵の不透明度にする（100 を越えたら 100、負の値は変えない）。描く透明度が 0.5% 未満の間はクリックを後ろの窓へ通し、それ以上は今の当たり判定のまま。バルーンには掛けない。--time（位置の形は数値の次の欄）・--wait・--easing を読み、値はゴーストが終わるまで保つ。
+ログ: 出る（時間つきの変化の始まりと終わりは info! の timed_look_started と timed_look_finished、読めない値は warn! の look_arg_substituted、相手の窓が無いときは warn! の timed_target_missing）。
 [群: 窓の位置と見え方]
 [頻度: 里々 2 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\![set。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る）]
 """
@@ -3218,32 +3217,30 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bset_2cscaling_2c_500d_7387_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = "sakura-time-directives"
+owner = "window-timed-directives"
 priority = "B2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、縦横をまとめて 1 つの倍率で拡大縮小する指定が効かず、大きさが変わらない）。
-ログ: 出る（重なりの受け口が名前と選択子の組まで見て担当外と判じ、他の受け口も名前だけで担当外に落として debug! を残す。compile の catch-all は通らない）。
-[運搬: 名前はキャリアに載って最後まで運ばれるが、名前として登記した表が無い]
+壊れ方: 該当なし。1 つの倍率を横と縦に同じに掛ける形（\\![set,scaling,倍率]）。時間の欄は無いので時間なしで、すぐ変える。横と縦を別々に掛け、負の値はその軸で絵を裏返し、0 は絵を見えなくしてクリックを当てない。DPI の倍率 × 遊ぶ人の倍率 × タグの倍率が 400% を越えたら上限で描く。currentghost.scope(ID).scaling にはタグの倍率を掛けた値を出す。タグの倍率の変化では OnShellScaling・OnBalloonScaling を送らない（SSP 2.9.46 と同じ・開発者の裁定）。
+ログ: 出る（読めない値は warn! の look_arg_substituted、上限を越えたら warn! の tag_scale_capped）。
 [群: サーフェスの拡大縮小]
 [根が 2 つ: 根は 2 個に割れた。兄弟の id は ukadoc:list_sakura_script:_5c_21_5bset_2cscaling_2c_6a2a_500d_7387_2c_7e26_500d_7387_2c_30aa_30d7_30b7_30e7_30f3_5d:1]
 [頻度: 里々 2 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\![set。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bset_2cscaling_2c_6a2a_500d_7387_2c_7e26_500d_7387_2c_30aa_30d7_30b7_30e7_30f3_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = "2.7.31"
-owner = "sakura-time-directives"
+owner = "window-timed-directives"
 priority = "B2"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、倍率の変化にアニメーション時間や完了待ちを指定できない）。
-ログ: 出る（配送先の 3 つの受け口が担当外の名前として debug! を残す。compile の catch-all は通らない）。
-[運搬: 名前はキャリアに載って最後まで運ばれるが、名前として登記した表が無い]
+壊れ方: 該当なし。横倍率・縦倍率を別々に掛け、--time（位置の形は縦倍率の次の欄）・--wait・--easing を読む形。横と縦を別々に掛け、負の値はその軸で絵を裏返し、0 は絵を見えなくしてクリックを当てない。DPI の倍率 × 遊ぶ人の倍率 × タグの倍率が 400% を越えたら上限で描く。currentghost.scope(ID).scaling にはタグの倍率を掛けた値を出す。タグの倍率の変化では OnShellScaling・OnBalloonScaling を送らない（SSP 2.9.46 と同じ・開発者の裁定）。
+ログ: 出る（時間つきの変化の始まりと終わりは info! の timed_look_started と timed_look_finished、読めない値は warn! の look_arg_substituted、上限を越えたら warn! の tag_scale_capped）。
 [群: サーフェスの拡大縮小]
 [版: 採らなかったのは 2.7.52。本文のオプションの説明で --wait（アニメーション完了までスクリプト実行を待機する）に付いた追記に当たる。最小の 2.7.31 を採った]
 [頻度: 里々 2 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\![set。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る）]
@@ -3263,7 +3260,7 @@ note = """
 [別名の根拠: 人手の判断（DD-2 の接頭辞の検査）。引数の並び 横倍率,縦倍率 が、長い側の 横倍率,縦倍率,オプション の先頭と 1 語ずつ一致する]
 [狭さ: オプション（--time／--wait）を取らない 2 引数形。areka はこの綴りもキャリアへ載せるだけで、写像先と同じく誰も消費しないので扱いは根と変わらない]
 [根が 2 つ: この名前の群は根が 2 つに割れた。兄弟の id は ukadoc:list_sakura_script:_5c_21_5bset_2cscaling_2c_500d_7387_5d:1]
-[所有の主張: sakura-time-directives が時間引数の語彙表でこの族を主張しているが、この行は別名なので owner は根の側に付く]
+[所有の主張: window-timed-directives がこの族を実装しているが、この行は別名なので owner は根の側に付く]
 [頻度: 里々 2 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\![set。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る）]
 """
 

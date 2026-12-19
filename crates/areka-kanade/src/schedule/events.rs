@@ -301,7 +301,7 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnNotifyOtherFailure:1
     "OnNotifyOtherFailure",
     // 移動の終わりの 1 語。`On` で始まる ID はその ID の名前で送る（表には載らない）。
-    // ukadoc: https://ukatech.shillest.net/ukadoc-spec/list_shiori_event.html#OnMoveComplete
+    // 正典: https://ukatech.shillest.net/ukadoc-spec/list_shiori_event.html#OnMoveComplete
     "OnMoveComplete",
 ];
 

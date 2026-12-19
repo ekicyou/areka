@@ -254,7 +254,7 @@
   - _Dispatch: mechanical — 行と表の中身を設計が与える_
   - _Requirements: 13.1, 13.2_
 
-- [ ] 7.2 (P) 網羅台帳と §8 の行を改める
+- [x] 7.2 (P) 網羅台帳と §8 の行を改める
   - 網羅台帳の `\![move]`・`\![moveasync]`・`\![moveasync,cancel]`・`\![set,scaling]` の 3 つの形・`\![set,alpha]`・`OnMoveComplete` の行の持ち主を `window-timed-directives` にし、状態を働く範囲に合わせる（行が無ければ足す）
   - `doc/COMPAT_ARCHITECTURE.md` §8 に `--easing` と、要件と設計の段で決めた点（`--ease=` の写し・0 の倍率・上限・透明度 0 のクリック・途中の値・中断とドラッグの扱い・負の透明度と待ち・バルーンの連動）を載せる。タグは逆斜線 1 つで書き、バイトで確かめる
   - 完了の状態: 台帳の検査の試験が緑で、逆斜線が 2 つ続いた `!` が 0 件
@@ -298,3 +298,4 @@
 - 5.6（6.3 へ）: `MoveEndKind::Missing` の種の位置と残りは (0,0) の仮の値。6.3 で `Option` にして Reference3〜6 を空にする。`switch.rs` と `scope_add.rs` の `FrameTime` が無いときの `dola::now()` の代わりの値は、壁の時計を差し込みの時刻へ混ぜうるので 6.3 で直す（`error!` で飛ばすか、観た最後の時刻を使う）。
 - 6.3（6.4 へ）: いまは `MoveFinished { notice: None, .. }` を作る道が無い。6.4 で `notice` を `Option` から外すか決め、`msg.rs` の文書と design の契約もそろえる。kanade の腕が記録だけの間は、渡した取っ手の区切りが解けない（6.4 で直す）。
 - 7.1（棚卸・完了へ）: 受け手の表（`CANONICAL_ROWS`）は `reactor-settings-window` も 1 行（`("open", Some("configurationdialog"), ReadmeSink)`）と見本を足す。main へ先に入ったら取り込んで並べる。
+- 7.2（完了の棚卸へ）: 手元の ukadoc の目録（`doc/ukadoc-coverage/catalog.toml`・2026-08-24 の写し）は SSP 2.9.45 より古く、`OnMoveComplete` の項が無い。目録を取り直したら、`ledger/shiori.toml` に `OnMoveComplete` の行を足して持ち主を `window-timed-directives` にする。

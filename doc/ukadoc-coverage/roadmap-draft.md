@@ -636,7 +636,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 83
+count = 84
 snapshot_on = "2026-12-18"
 ```
 
@@ -740,7 +740,7 @@ wave = "A0"
 name = "sakura-time-directives"
 stage = "A"
 bundle = "会話"
-owner_count = 9
+owner_count = 6
 wave = "W16"
 
 [[spec]]
@@ -1048,7 +1048,7 @@ wave = "シェルの element の列（seriko-trigger-intervals・extent-element-
 name = "areka-P0-move-canon"
 stage = "A"
 bundle = "窓の配置と重なり"
-owner_count = 6
+owner_count = 5
 wave = "v0.0.3"
 
 [[spec]]
@@ -1260,6 +1260,13 @@ stage = "A"
 bundle = "窓の配置と重なり"
 owner_count = 8
 wave = "C43-③"
+
+[[spec]]
+name = "window-timed-directives"
+stage = "A"
+bundle = "窓の配置と重なり"
+owner_count = 5
+wave = "C44"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの
