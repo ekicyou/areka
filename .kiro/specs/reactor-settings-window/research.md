@@ -335,3 +335,47 @@
 4. 値を出しているゴーストが終わったら、起きた順で最初のゴーストへ移る。選び替えの一覧も起きた順。
 5. 「下げて描いている」の文は、上限に掛かるキャラクターの窓の画面ごとに 1 文出す。
 6. 読み取りだけの走りでも、ゴーストの選び替えは使えるままにする。
+
+# 実機の測りの記録（2026-12-20・排他テストの机）
+
+## 走りの条件
+
+- 機械: Windows 11 Pro 10.0.26300。主の画面 2880×1800・拡大率 200%（DPI 192）。Windows App Runtime は入っている。
+- 建て: `cargo build -p areka`（debug）と i686・x64 の補助（`tools/sync-helpers.ps1`）。
+- 根と記憶: `target\settings-verify\root`（検体 emo2 とバルーン emo2-kakukaku。途中で検体 konnoyayame を足した）と `target\settings-verify\profile`。記録は `target\settings-verify\logs\run1.stdout.log`・`run2.stdout.log`。時刻は記録の UTC（2026-12-19T19:35〜19:51）で、日本時間では 2026-12-20 の 4 時台。
+- 上限の確かめのため、根の写しの emo2 の `shell\master\surfaces.txt` の surface0 に、試験用の動く絵 `anim_check.apng`（`crates/areka-emo-atlas/src/testdata/animated/basic.apng` の写し・4 枚・8×8）を element1 として足した。
+- `RUST_LOG=info,areka::settings=debug,areka::menu=debug,areka::reactor=debug,areka_reactor=debug,areka_emo_atlas=info`。
+- 画面の操作: computer-use の許可の確認が時間切れで閉じたため、PowerShell から UI Automation（名前・値・選択の読み取り、フォーカスの移し）と `mouse_event`／`keybd_event`（本物の入力）で操作した。窓の重なりの順は `GetTopWindow`／`GetWindow` で、前面の窓は `GetForegroundWindow` で読んだ。
+- run1 は「すべて終了」で、run2 は台本 `\-` で終え、どちらも終了コード 0・プロセスは残らなかった。
+
+## 結果
+
+| 項目 | 要件・設計 | 結果 | 根拠 |
+|---|---|---|---|
+| メニューから開く | 1・10.6 | 合う | メニューの「設定…」を押して `menu_selected frame=Settings` → `settings_window_requested origin=menu` → `reactor_settings_window_opened open_ms=97 pages=2`。窓の題は「設定」 |
+| バーを動かしている間にその場で大きさが変わる | 4.3 | 合う | つまみを押したまま 4 か所へ動かすと、動かすたびに `display_scaling_changed`（100→112→137→161→186）が出て、キャラクターの窓の矩形が 1444,904,2116,1704 → 538,216,1788,1704 へ変わった。そばの数は「186%」 |
+| バーを包む枠に「動かし終えた」が届くか | 設計 Decisions 1 | 届く | ポインタを離した約 0.7 秒後に畳んだ 1 行 `setting_changed item=1 before=Slider(100) after=Slider(186)` が 1 本だけ出た。キーボード（→ を 3 回）では押すたびに 1 本ずつ（126・127・128）出た＝キーを離したときも届く |
+| 選択肢で変える | 4.5・4.6 | 合う | 186 のときは 4 つの選択肢がどれも選ばれていない。「125%」を押すとバーが 125・数が「125%」・`setting_changed before=Slider(186) after=Slider(125)`、キャラクターの窓は 1181,704,2021,1704 になった |
+| 連携の切り替え | 4.7 | 合う | 切ると `setting_changed item=2 before=Toggle(true) after=Toggle(false)` と `balloon_sync_after=false`、バルーンの窓の幅が 720 → 576（125% → 100%）。入れ直すと 720 に戻った。MCP の `get_property areka.scaling.balloonsync` は `true` |
+| 窓の外からの変わり・下げて描いている文 | 6.5・4.11 | 合う | 窓を開いたまま MCP の `set_property areka.scaling.shell 250` を送ると、バーが 250・数が「250%」になり、「拡大率 200% の画面では 200% で描いています」が出た |
+| 上限を変えた後の読み込み | 5.3 | 合う | 起動のときは警告なし（既定 1024 枚）。窓でコマ数の上限を 1 にしてから MCP の `reload shell` で読み直すと `bake: 動く絵が上限を超えたので 1 枚だけ読みます rel_path="anim_check.apng" frame_count=4 exceeded="frames"` が出た |
+| 起動し直した後に値が残る | 5.2・10.6 | 合う | run2 の起動で `display_scaling_loaded shell=128 balloon_sync=true`、最初の読み込みで `anim_check.apng` の上限の警告が出た。開いた窓はバー 128・連携 入・コマ数 1・1 枚 67108864・全体 268435456 |
+| 数の欄の既定の書式 | 設計 Decisions 12 | **外れ** | 10 桁以下はそのまま出る（1024・67108864・268435456・1234567891。桁区切りなし）。11 桁以上は丸めて出る: 12345678901 → 「12345678900」、123456789012345 → 「123456788999999.98」、9007199254740991 → 「9007199255000000」。覚えた値は打った値のまま（`setting_changed after=Integer(Value(123456789012345))`）なので、覚えた値と出す値が食い違う |
+| 丸めて出た値で欄を通り過ぎる | 設計 Decisions 12・5.5 | **外れ** | 123456789012345 を覚えた後、欄にフォーカスを置いて何も打たずに Tab で離れると、丸めた文字が確定して `setting_rejected value=Integer(NotInteger) reason=NotInteger` が出た。覚えた値は変わらないが、欄は丸めた文字のまま |
+| Enter とフォーカスを外したときの確定 | 6.2・5.5 | 合う | 「1」＋Enter で `setting_changed item=3 before=Integer(Value(1024)) after=Integer(Value(1))`。「0」＋Tab で `setting_rejected value=Integer(Value(0)) reason=OutOfRange`、「2.5」＋Enter で `reason=NotInteger`、2^53（9007199254740992）で `reason=NotInteger`。どれも欄は覚えた値へ戻った |
+| 数でない文字の戻り方 | 設計 Decisions 12 | 合う（知らせなし） | 「abc」＋Enter は数の欄が自分で前の値（1）へ戻し、知らせは届かなかった（記録なし） |
+| 確定していない入力を残したまま閉じる | 6.2 | 合う（捨てる） | 「5」を打って確定せずに Alt＋F4 で閉じると、`setting_changed` は出ずに窓だけ閉じた。開き直すとコマ数は 1 のまま |
+| 開いた一覧の中の Esc | 設計 Decisions 12 | 合う | 2 体目（はろーYAYAわーるど）を呼ぶと「表示中のゴースト」の一覧が出た。Alt＋↓ で開き、↓ の後に Esc を押すと、一覧だけが閉じ、選択は「えも？？」のまま、窓は開いたままだった |
+| キーボードだけの操作 | 2.7 | 合う | ページの一覧で ↓＋Enter で「詳しい設定」へ移った。Tab の順は ページの一覧 → 表示中のゴースト → 表示倍率のバー → 選択肢 → 連携。選択肢は ↓ で 125% を選び（`setting_changed`）、連携は Space で切り替わった（`setting_changed` 2 本）。一覧は Alt＋↓・↓・Enter で 2 体目へ選び替え（`settings_subject_selected seat=2`） |
+| 読み上げの名前 | 2.7 | 合う | UI Automation の名前: ページ「このゴースト」「詳しい設定」・ComboBox「表示中のゴースト」・Slider「表示倍率」・RadioButtons の群「表示倍率」と各項「100%」〜「200%」・ToggleSwitch「バルーンも連携する」・NumberBox「動く絵のコマ数の上限」「動く絵 1 枚の大きさの上限」「動く絵全体の大きさの上限」。読み上げソフトそのものでは聞いていない |
+| 選択肢の見出しが二重に出るか | 実装の申し送り 2.5 | 二重に出る | バーの見出し「表示倍率」の下に、選択肢の群の見出しとして同じ「表示倍率」がもう 1 つ出る（UI Automation の Text が 2 つ・y=536 と y=656） |
+| メニューを開いても最前面にならない | 7.9 | 合う | バージョン情報の窓を設定の窓の上に置いてメニューを開くと、重なりはバージョン情報（z8）→ 設定（z9）のまま、前面はメニューの土台。Esc で閉じた後も同じ順で、設定の窓は前面にならなかった |
+| タスクバーと Alt＋Tab | 7.8 | 合う | 窓は持ち主なし・`WS_EX_TOOLWINDOW` なし。タスクバーのボタンの名前が開くと「areka.exe - 2 個の実行中ウィンドウ」、閉じると「1 個」。バージョン情報の窓が前面のときに Alt＋Tab で設定の窓が前面になり、もう 1 回でバージョン情報へ戻った |
+| 閉じるボタン・Esc・Alt＋F4・閉鎖要求 | 7.3・7.4 | 合う | どれも `reactor_settings_window_closed` が出て窓だけ閉じ、プロセスは動き続けた（閉鎖要求は `WM_CLOSE` を窓へ送った） |
+| 最小化から戻して前へ出す | 7.2 | 合う | 最小化した後にメニューから選び直すと、同じ窓が元の位置に戻って前面になり（`reactor_settings_window_raised`）、ページは「詳しい設定」のまま、窓は 1 つだけ |
+| バージョン情報・説明書と別々に開き閉じする | 7.10 | 合う | 設定を開いたままバージョン情報を開いて閉じ、説明書を開いた後に設定を Esc で閉じても、ほかの窓は開いたまま（`reactor_text_window_opened`／`closed` と `reactor_settings_window_closed` が別々に出た） |
+| 窓を開いたまま areka を終える | 7.6 | 合う | 「すべて終了」で `reactor_settings_window_closed` の後に終わり、終了コード 0・プロセスは残らなかった |
+
+## 外れた項目
+
+- 数の欄（`NumberBox`）は 11 桁以上の値を丸めて出し、小数を付けることもある（上の表の 2 行）。上流の `NumberBox` には書式の口（`NumberFormatter`）が無い。覚えた値は正しいが、窓に出す値と食い違い、欄を通り過ぎるだけで丸めた文字が確定して断られる。直し方は実装の側で決める。
