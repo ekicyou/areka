@@ -20,6 +20,9 @@ use super::{
     ScalePolicy, ScaleRatio, TagScale, VisualMount, derive_scale,
 };
 
+// SSP は不透明度 0 でクリックを通し 1% では通さない。その間を 0.5% で分ける。
+const HIT_OPACITY_MIN: f32 = 0.005;
+
 /// 窓が最後に表示した面（まだ無ければ採寸した面）の元の大きさ（窓の entity に載る）。
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NativeExtent {
@@ -126,6 +129,8 @@ pub(super) struct PresentTarget {
     pub(super) tag: TagScale,
     /// `applied` と同じ表示成立点で描いたタグの倍率（上限で下げた後）。`applied` が `None` の間は使わない。
     pub(super) applied_tag: TagScale,
+    /// 絵の不透明度（0.0〜1.0・`set_target_opacity` で替わる・窓の `Visual.opacity` へ書く）。
+    pub(super) opacity: f32,
     /// 最後の表示成立点で上限が下げたときの、下げる前のタグの倍率。
     pub(super) tag_capped: Option<TagScale>,
     /// 最初の面を表示しないまま決まった理由（表示が一度成り立てば `None`）。
@@ -245,6 +250,11 @@ impl PresentTarget {
             .unwrap_or(96);
         let (tag, capped) = self.policy.zoom().cap_tag(dpi, self.tag);
         (k, tag, capped)
+    }
+
+    /// 当たりを持てるか: 描くタグの倍率に 0 の軸が無く、不透明度が 0.5% 以上。
+    pub(super) fn hit_allowed(tag: TagScale, opacity: f32) -> bool {
+        !tag.has_zero_axis() && opacity >= HIT_OPACITY_MIN
     }
 
     /// 表示成立点で描いた（k, タグの倍率）（表示が一度も成立していなければ `None`）。

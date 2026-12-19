@@ -85,6 +85,7 @@ impl EmoPresenter {
                 applied: None,
                 tag: TagScale::ONE,
                 applied_tag: TagScale::ONE,
+                opacity: 1.0,
                 tag_capped: None,
                 never_shown: None,
                 surface_requested: false,
@@ -129,6 +130,36 @@ impl EmoPresenter {
         let changed = t.tag != tag;
         t.tag = tag;
         changed
+    }
+
+    /// 不透明度（0.0〜1.0）を窓へ書き、0.5% 未満なら当たりを切る（描き直しはしない）。変わったら `true`。
+    /// 未装着は `error!` を残して `false`。NaN は 1.0 とみなす。
+    pub fn set_target_opacity(
+        &mut self,
+        world: &mut World,
+        target: TargetId,
+        opacity: f32,
+    ) -> bool {
+        let Some(t) = self.targets.get_mut(&target) else {
+            tracing::error!(?target, "set_target_opacity: 未装着ターゲット");
+            return false;
+        };
+        let opacity = if opacity.is_nan() {
+            1.0
+        } else {
+            opacity.clamp(0.0, 1.0)
+        };
+        if t.opacity == opacity {
+            return false;
+        }
+        t.opacity = opacity;
+        if let Some(mount) = t.mount.as_ref() {
+            mount.set_opacity(world, opacity);
+            let tag = t.applied.map_or(t.tag, |_| t.applied_tag);
+            mount.set_hit_enabled(world, PresentTarget::hit_allowed(tag, opacity));
+            notify_picture_changed(world, t.window);
+        }
+        true
     }
 
     /// target が今持つタグの倍率（上限で下げる前・未装着は等倍）。

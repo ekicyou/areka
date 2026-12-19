@@ -45,6 +45,8 @@
 //! 前方反復し毎回 `InsertAtBottom` を呼ぶため、**先頭の子ほど最上（描画で前面）** になる。よって
 //! text-layer slot を surface entity **より先**に子として追加し、slot を上位 z（surface の上に描画）に置く。
 
+use std::cell::Cell;
+
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
@@ -88,6 +90,8 @@ pub(crate) fn logical_arrangement(native: (u32, u32), k: ScaleRatio, tag: TagSca
 ///
 /// `pub(crate)`（公開 API ではない）。`EmoPresenter` が target ごとに保持する。
 pub(crate) struct VisualMount {
+    /// 装着先の窓（surface entity と text-layer slot の親・不透明度の書き先）。
+    root: Entity,
     /// `Visual` ＋ `Arrangement` ＋ `OwnSurface` ＋ `HitTest` を持つ
     /// 表示 entity（窓の子）。
     surface_entity: Entity,
@@ -96,6 +100,10 @@ pub(crate) struct VisualMount {
     /// 予約済み text 層スロット（surface の兄弟・上位 z・brush なし）。emo-text-layer が消費する。
     /// 可視性とポインタ判定は surface entity と一括で [`VisualMount::set_visible`] が切り替える。
     text_slot: Entity,
+    /// 表示の入切（[`VisualMount::set_visible`]）。
+    shown: Cell<bool>,
+    /// 当たりの入切（[`VisualMount::set_hit_enabled`]）。表示の入切と掛けて見え方と当たりを決める。
+    hit_enabled: Cell<bool>,
 }
 
 impl VisualMount {
@@ -217,9 +225,12 @@ impl VisualMount {
         world.flush();
 
         Self {
+            root: window,
             surface_entity,
             group,
             text_slot,
+            shown: Cell::new(initially_visible),
+            hit_enabled: Cell::new(true),
         }
     }
 
@@ -263,6 +274,43 @@ impl VisualMount {
     /// 節・キャッシュは呼び手が保持するため再表示は再描画不要。窓自体の show/hide は所有しない
     /// （placement/ghost 領分）。
     pub(crate) fn set_visible(&self, world: &mut World, visible: bool) {
+        self.shown.set(visible);
+        self.apply(world);
+    }
+
+    /// 当たりの入切。切っている間は表示の入切に依らず両 entity とも見えず・触れない。
+    ///
+    /// 窓の `Visual.is_visible` にも書き、文字の箱など窓の他の子（後から挿す子も）を窓ごと隠して当たりから外す。
+    pub(crate) fn set_hit_enabled(&self, world: &mut World, enabled: bool) {
+        self.hit_enabled.set(enabled);
+        self.apply(world);
+        self.write_root(world, "set_hit_enabled", |mut v| {
+            if v.is_visible != enabled {
+                v.set_visible(enabled);
+            }
+        });
+    }
+
+    /// 不透明度を装着先の窓の `Visual.opacity` へ書く（同値は書かない）。
+    ///
+    /// 子へ書かないのは、文字層の slot の `Bounds` 判定が自分の不透明度を読み、当たりが変わるため。
+    pub(crate) fn set_opacity(&self, world: &mut World, opacity: f32) {
+        self.write_root(world, "set_opacity", |mut v| {
+            if v.opacity != opacity {
+                v.set_opacity(opacity);
+            }
+        });
+    }
+
+    fn write_root(&self, world: &mut World, op: &'static str, f: impl FnOnce(Mut<Visual>)) {
+        match world.get_mut::<Visual>(self.root) {
+            Some(v) => f(v),
+            None => tracing::warn!(root = ?self.root, op, "窓に Visual が無い"),
+        }
+    }
+
+    fn apply(&self, world: &mut World) {
+        let visible = self.shown.get() && self.hit_enabled.get();
         Self::apply_visibility(
             world,
             self.surface_entity,

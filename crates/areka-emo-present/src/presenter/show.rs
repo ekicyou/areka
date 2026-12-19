@@ -310,6 +310,11 @@ impl EmoPresenter {
         // （`HitTest::none()` 中は入れ物の α が判定に使われない）、ここで揃えておくことが「不可視期間中に
         // 生じた変化を取りこぼさない」の土台になる。
         mount.set_layout(world, native, scale, tag);
+        mount.set_opacity(world, target.opacity);
+        mount.set_hit_enabled(
+            world,
+            super::PresentTarget::hit_allowed(tag, target.opacity),
+        );
         target.shown_base = Some(base_surface);
         if visualize {
             mount.set_visible(world, true);

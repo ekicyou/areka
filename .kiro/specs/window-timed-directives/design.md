@@ -83,7 +83,7 @@
 - 本番で dola の runtime を刻む所はまだ無い。`DolaRuntime` は `Send` でなく、`RuntimeWiring`（NonSend の席の表に住む）に直に持てる。`value()` は最後に刻んだ時刻の値を返す。
 - 描く倍率は `ScaleRatio`（正の既約分数・横縦共通）。wintf の `LayoutScale` は横と縦を別々に持つが、負の値を入れると外接枠が裏返り、描画面が作られず、当たりも外れる。
 - 表示層は描く倍率が変わるたびに `ScaleChange` を積み、相 22 が表を書いて `OnShellScaling` を送る。
-- シェルの描画面の当たり判定は `SurfaceAlpha`（入れ物の画素の α）で `Visual.opacity` を見ない。窓全体のクリック透過は、描画面と文字の層の slot の `HitTest` を `none()` にすれば起きる。
+- シェルの描画面の当たり判定は `SurfaceAlpha`（入れ物の画素の α）で `Visual.opacity` を見ない。窓の当たり判定は窓の子孫を全部たどる。窓の直接の子には、描画面と文字の層の slot のほかに文字の箱の描画面（`emo-text-box-surface:*`・字の矩形のマスクで当たる）がある。描画面と slot の `HitTest` を `none()` にしても、字の矩形はクリックを受ける。
 
 ### 構成図
 
@@ -780,7 +780,7 @@ impl TagScale {
 - 窓の大きさ: `show.rs`・`refresh.rs`・`read.rs` の `scaled_extent` を `tag.extent(k, native)` に替える。
 - 比べ: `refresh_scale` と `frame_step` の「前と同じ倍率なら飛ばす」は `(k, tag)` で比べる。`ScaleChange` の積みも `(k, tag)` が起点と違うときだけ。
 - 逆算（3.5・3.8）: `hit_region_client` は `tag.unscale_point(k, physical, (x, y))` で ID の描き先を読む。入れ物の画素の α は描画面の中身が裏返っているので、今の読み方のまま合う。
-- 0 の倍率と透明度 0（3.9・4.4）: `mount.set_hit_enabled(visible && !tag.has_zero_axis() && opacity_percent >= 0.5)`。0 の軸は絵も描かない（描画面の表示を切る）。表示の入切（`set_visible`）とは別の旗で持ち、両方を掛けて `HitTest` と `Visual.is_visible` を決める。
+- 0 の倍率と透明度 0（3.9・4.4）: `mount.set_hit_enabled(visible && !tag.has_zero_axis() && opacity_percent >= 0.5)`。0 の軸は絵も描かない（描画面の表示を切る）。表示の入切（`set_visible`）とは別の旗で持ち、両方を掛けて `HitTest` と `Visual.is_visible` を決める。当たりを切る間は窓の `Visual.is_visible` も `false` にし、文字の箱を含む窓の子をすべて隠して当たりから外す。後から挿した子も同じ。
 - 不透明度（4.1・4.5）: `mount.set_opacity(f32)` は絵の描画面と文字の層の slot の親（mount の根の entity）の `Visual.opacity` へ書く。子の `HitTest` の読み方は変わらないので、1 以上の透明度では当たり判定は今のまま。
 - 口:
 
@@ -802,6 +802,7 @@ impl PresenterHub {
 - `replay_transform`: 倍率が負の軸に `-scale × size` の平行移動を足し、描画面の中で裏返して描く。描画面の大きさは外接枠の正の幅から求める今の道のまま。
 - 自動の昇格の道（毎秒 8 回以上変わる部品を自分の描画面へ切り出して `device_px` の木で描く道）: `RoundContext` の倍率を `scale_x()` 1 つから `(sx, sy)` の 2 つ（符号つき）にし、`systems.rs`・`promotion_shape.rs`・`draw/builder.rs` の `Matrix3x2::scale(scale, scale)` を `Matrix3x2::scale(sx, sy)` と裏返す軸の平行移動に替える。昇格の資格は変えない（横縦が違っても負でも昇格する）。まばたき・口の部品も体と同じに横縦別・裏返しで描かれる（3.2・3.7・3.8）。
 - `LayoutScale` の文書に「負の値はその軸で裏返す・0 は描かない」を書く。正の値の振る舞いは変えない。
+- 当たり判定の走査（`hit_test_ex`）は、`Visual.is_visible` が `false` の entity の部分木をたどらない（描かれない部分木は当たらない）。
 
 ### areka-runtime: 知らせと表
 

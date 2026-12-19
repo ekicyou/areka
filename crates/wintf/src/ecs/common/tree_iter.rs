@@ -79,11 +79,24 @@ impl DepthFirstReversePostOrder {
 
     /// World を使用して次のエンティティを取得（走査完了時は None）
     pub fn next(&mut self, world: &World) -> Option<Entity> {
+        self.next_where(world, |_| true)
+    }
+
+    /// [`Self::next`] と同じ順で、`enter` が `false` を返したエンティティは部分木ごと飛ばす
+    pub fn next_where(
+        &mut self,
+        world: &World,
+        mut enter: impl FnMut(Entity) -> bool,
+    ) -> Option<Entity> {
         loop {
             let (entity, expanded) = self.stack.pop()?;
 
             if expanded {
                 return Some(entity);
+            }
+
+            if !enter(entity) {
+                continue;
             }
 
             self.stack.push((entity, true));

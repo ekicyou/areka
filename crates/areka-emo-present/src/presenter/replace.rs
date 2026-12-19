@@ -43,6 +43,8 @@ pub struct DetachedState {
     pub zoom: DisplayZoom,
     /// タグの倍率（差し替えの前後で変わらない）。
     pub tag: TagScale,
+    /// 不透明度（差し替えの前後で変わらない）。
+    pub opacity: f32,
     /// 見えていない間に窓の大きさだけを先に合わせた倍率とタグの倍率（窓が同じなので引き継ぐ）。
     pub window_scale: Option<(ScaleRatio, TagScale)>,
 }
@@ -79,6 +81,7 @@ impl EmoPresenter {
             acked_generation: old.acked_generation,
             zoom: old.policy.zoom(),
             tag: old.tag,
+            opacity: old.opacity,
             window_scale: old.window_scale,
         })
     }
@@ -126,6 +129,7 @@ impl EmoPresenter {
         target.acked_generation = carried.acked_generation;
         target.policy = ScalePolicy::new(target.policy.author_dpi(), carried.zoom);
         target.tag = carried.tag;
+        target.opacity = carried.opacity;
         target.window_scale = carried.window_scale;
         tracing::info!(
             ?target_id,
