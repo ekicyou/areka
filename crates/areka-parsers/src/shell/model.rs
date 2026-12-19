@@ -569,6 +569,12 @@ pub enum ShellIssue {
     LegacyLine { heading: String, text: String },
     /// animation の option の行（働かせていないので使わない）。`text` は行の原文。
     OptionIgnored { heading: String, text: String },
+    /// animation の option の行に働かせられない書き方がある（理由の列つき）。`text` は行の原文。
+    AnimationOption {
+        heading: String,
+        text: String,
+        faults: Box<[super::animation_options::AnimationOptionFault]>,
+    },
     /// 10 倍した待ちが上限を越えるので上限に留めた。`text` は行の原文。
     WaitClamped { heading: String, text: String },
     /// 旧書式と新しい書式の行が混ざっている（両方読んだ）。宣言の食い違いもこの 1 件で知らせる。
@@ -655,6 +661,7 @@ impl ShellIssue {
             | ShellIssue::ElementOption { .. }
             | ShellIssue::LegacyLine { .. }
             | ShellIssue::OptionIgnored { .. }
+            | ShellIssue::AnimationOption { .. }
             | ShellIssue::WaitClamped { .. }
             | ShellIssue::MixedFormats { .. }
             | ShellIssue::VersionMismatch { .. }
@@ -749,6 +756,57 @@ impl ShellIssue {
             ShellIssue::OptionIgnored { heading, text } => format!(
                 "shell: {file} のブレス `{heading}` の `{text}` は animation の option を働かせていないので使わない"
             ),
+            ShellIssue::AnimationOption {
+                heading,
+                text,
+                faults,
+            } => {
+                use super::animation_options::AnimationOptionFault as F;
+                let mut reasons = Vec::with_capacity(faults.len());
+                let mut effects: Vec<&str> = Vec::with_capacity(faults.len());
+                for fault in faults.iter() {
+                    let (reason, effect) = match fault {
+                        F::UnknownWord(word) => {
+                            (format!("知らない語 `{word}` がある"), "その語を使わない")
+                        }
+                        F::EmptyWord => ("空の語がある".to_string(), "その語を使わない"),
+                        F::UnclosedList => (
+                            "ID の並びの括弧が閉じていない".to_string(),
+                            "`exclusive` を働かせない",
+                        ),
+                        F::EmptyList => (
+                            "ID の並びの中身が無い".to_string(),
+                            "`exclusive` を働かせない",
+                        ),
+                        F::ListWithoutExclusive => (
+                            "`exclusive` の無い行に ID の並びがある".to_string(),
+                            "並びを使わない",
+                        ),
+                        F::UnreadableTarget(target) => (
+                            format!("並びの `{target}` が ID として読めない"),
+                            "その要素を飛ばす",
+                        ),
+                        F::ExclusiveOnBind => (
+                            "着せ替えの animation の `exclusive` は ukadoc で定めが無い"
+                                .to_string(),
+                            "`exclusive` を働かせない",
+                        ),
+                        F::ExtraFields => (
+                            "並びの後ろに余分な欄がある".to_string(),
+                            "余分な欄を使わない",
+                        ),
+                    };
+                    reasons.push(reason);
+                    if !effects.contains(&effect) {
+                        effects.push(effect);
+                    }
+                }
+                format!(
+                    "shell: {file} のブレス `{heading}` の `{text}` は{}ので{}",
+                    reasons.join("・"),
+                    effects.join("・")
+                )
+            }
             ShellIssue::WaitClamped { heading, text } => format!(
                 "shell: {file} のブレス `{heading}` の `{text}` は 10 倍した待ちが上限を越えるので上限に留めた"
             ),
