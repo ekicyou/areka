@@ -613,7 +613,7 @@ fn dispatch_message<O: SurfaceOutput>(
         if let ApplyOutcome::Changed(command) = outcome {
             // バルーン面切替／Hide でループ再生をリセット（当該 slot の playback 全除去）。
             // PatternState クリアは apply_balloon の責務、playback クリアはループ統括器の責務。
-            loop_runtime.on_surface_changed(&cue.actor, Slot::Balloon, left, cause);
+            loop_runtime.on_surface_changed(&cue.actor, Slot::Balloon, left, cause, at);
             // 一番上の `always` を出来事の時刻で始めた絵が在ればそれを、無ければ apply の指令を 1 件だけ
             // 出す。
             let command = loop_runtime
@@ -684,7 +684,7 @@ fn show_shell<O: SurfaceOutput>(
     if let ApplyOutcome::Changed(command) = outcome {
         // シェル面切替／Hide でループ再生をリセット（当該 slot の playback 全除去）。
         // PatternState クリアは apply の責務、playback クリアはループ統括器の責務。部品の時計は捨てない。
-        loop_runtime.on_surface_changed(scope, Slot::Shell, left, cause);
+        loop_runtime.on_surface_changed(scope, Slot::Shell, left, cause, at);
         // 部品のコマが在ればそれを載せた Show に差し替えて、切り替えの発行は 1 件だけ。
         let command = loop_runtime
             .refresh(scope, Slot::Shell, at, states)

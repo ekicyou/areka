@@ -39,9 +39,13 @@ fn switch_kero(stage: &mut Stage, to: u32) {
         .surface_of(&stage.kero, Slot::Shell)
         .unwrap_or_default();
     if let ApplyOutcome::Changed(_) = stage.states.apply(&stage.kero, SurfaceTarget::Show(to)) {
-        stage
-            .rt
-            .on_surface_changed(&stage.kero, Slot::Shell, left, StopCause::SurfaceChanged);
+        stage.rt.on_surface_changed(
+            &stage.kero,
+            Slot::Shell,
+            left,
+            StopCause::SurfaceChanged,
+            at_ms(0),
+        );
     }
 }
 

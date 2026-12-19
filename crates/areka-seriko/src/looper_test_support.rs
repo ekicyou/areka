@@ -29,7 +29,7 @@ pub(super) fn switch(
     let ApplyOutcome::Changed(cmd) = outcome else {
         return None;
     };
-    rt.on_surface_changed(&scope(), Slot::Shell, left, StopCause::SurfaceChanged);
+    rt.on_surface_changed(&scope(), Slot::Shell, left, StopCause::SurfaceChanged, at);
     Some(rt.refresh(&scope(), Slot::Shell, at, states).unwrap_or(cmd))
 }
 

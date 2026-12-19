@@ -21,6 +21,7 @@ impl LoopRuntime {
         slot: Slot,
         left: u32,
         cause: StopCause,
+        _at: TimePoint,
     ) {
         // 欄は残して中身だけ空ける（次の発火で表を確保し直さない）。
         if let Some(plays) = self.playback.get_mut(&(scope.clone(), slot)) {

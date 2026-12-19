@@ -162,7 +162,7 @@
   - _Dispatch: standard — 設計が式を示すが時刻のさかのぼりを新しく書く_
   - _Requirements: 6.3_
 
-- [ ] 5.2 面を離れる口に時刻を渡す
+- [x] 5.2 面を離れる口に時刻を渡す
   - 面の切り替えの受け口に時刻を足し、役者の呼び手 3 か所は直後の作り直しに渡す時刻をそのまま渡す。試験の補助とほかの試験の呼び手も直す
   - 完了: seriko がビルドでき、今の seriko の試験がすべて緑のまま
   - _Dispatch: mechanical — 引数を 1 つ足して呼び手に渡すだけ_
@@ -232,3 +232,4 @@
 - 排他を持つ面は、抽選の境目でない刻みでも毎刻み draft の写し・`start_top_at`・進行を通る（`looper.rs` の前倒しの判定）。確保は増えないが、`exclusive && (crossed || has_always)` に絞れる。6 の確保 0 の試験のときに絞る。
 - 「表に無い」で外れる再生（`advance_top_plays` の NotInTable）には終了の記録を書かない。届くのは `add_balloon_table` の重ねた scope の警告の道（`Slot::Balloon`）だけで、バルーンの面には option の行が届かないので排他のアニメーションは無い。`log_exclusive_end` は設計の id でなく `&LoopAnimation` を取り、排他でなければ何もしない。
 - `Pace::start_at_frame`（`crates/areka-seriko/src/pace.rs`）は 5.3 で呼び手が付くまで `cfg_attr(not(test), expect(dead_code))` を付けてある。5.3 で外す。
+- `on_surface_changed` の時刻の引数は 5.3 で使うまで `_at`。5.3 で `at` に直して使う。

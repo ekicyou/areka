@@ -193,8 +193,13 @@ fn text_of_one_scope_does_not_move_another_scope() {
     let mut st = nine_glyphs_from_1000();
     let other = ActorKey::from("1");
     st.states.apply(&other, SurfaceTarget::Show(0));
-    st.rt
-        .on_surface_changed(&other, Slot::Shell, 0, StopCause::SurfaceChanged);
+    st.rt.on_surface_changed(
+        &other,
+        Slot::Shell,
+        0,
+        StopCause::SurfaceChanged,
+        at_ms(1000),
+    );
     st.rt
         .refresh(&other, Slot::Shell, at_ms(1000), &mut st.states);
 

@@ -122,7 +122,7 @@ pub(super) fn on_stage<O: SurfaceOutput>(
         loop_runtime.on_new_stage(scope);
     }
     if let StageFace::Changed { left } = states.note_stage(&note) {
-        loop_runtime.on_surface_changed(scope, Slot::Balloon, left, StopCause::StageFace);
+        loop_runtime.on_surface_changed(scope, Slot::Balloon, left, StopCause::StageFace, at);
     }
     if let Some(command) = loop_runtime.refresh(scope, Slot::Balloon, at, states) {
         emit_display(out, command);
