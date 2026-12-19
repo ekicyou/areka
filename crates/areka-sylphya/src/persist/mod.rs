@@ -141,7 +141,7 @@ pub enum PersistKey {
         /// キャラクタースコープ ID。
         scope: u32,
     },
-    /// 動く絵の 1 枚あたりのコマ数の上限 → 正準 key `areka.animated_image.max_frames`。値は 1 以上の整数の文字。載せるスコープは呼び手の契約（本番は App）。
+    /// 動く絵の 1 枚あたりのコマ数の上限 → 正準 key `areka.animated_image.max_frames`。値は 1〜9999999999 の整数の文字。載せるスコープは呼び手の契約（本番は App）。
     AnimatedImageMaxFrames,
     /// 動く絵の 1 コマあたりの画素数の上限 → 正準 key `areka.animated_image.max_pixels`。書式は [`PersistKey::AnimatedImageMaxFrames`] と同じ。
     AnimatedImageMaxPixels,
