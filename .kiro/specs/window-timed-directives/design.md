@@ -500,7 +500,7 @@ pub struct MotionSpec { pub duration: TimeSpan, pub easing: EasingChoice }
 pub enum MoveMode { Sync { event: Option<String> }, Async { event: Option<String> } }
 
 pub enum PositionCue {
-    Move { directive: MoveDirective, motion: MotionSpec, mode: MoveMode, stamp: CueStamp },
+    Move { directive: MoveDirective, motion: MotionSpec, mode: MoveMode, stamp: CueStamp, release: Option<ReleaseToken> },
     MoveCancel { scope: u32, stamp: CueStamp },
     SetScaling { directive: ScalingDirective, motion: MotionSpec, stamp: CueStamp },
     SetAlpha { directive: AlphaDirective, motion: MotionSpec, stamp: CueStamp },
@@ -510,6 +510,16 @@ pub enum PositionCue {
 
 - 配送: 今の mpsc（`move_tx`）。順序は台本の順。届いた後の当て方は相 15 の `move_hold` の決まりのまま。
 - `MoveDirective` から `duration_ms` を外す（時間は `MotionSpec` が持つ）。
+- 区切りを解く責め（`ReleaseToken`）: `--event=` つきの同期の `\![move]` の合図にだけ、受け口がトークの番号つきの `ReleaseToken` を付ける。区切りを解くのはこの札 1 枚だけで、`TimedWindows`・`MoveComplete` は札を `MoveFinished` に入れて使い切る（`release_wait` の旗の代わり）。使わずに札が落ちたとき（`Drop`）は、`TalkCommand::ReleaseWait` を送って区切りを解き、`warn!(event="move_release_dropped", talk, reason)` を 1 行残す。札が落ちうる道は、`move_hold` の `forget_scope_cues`（`cancel_pending`・`remove_scope` から。シェルの切り替えで走る）、`\![execute,resetwindowpos]` による置き換え（`move_hold_superseded`）、`move_tx` の送り損ね（送れなかった合図ごと落ちる）、席が降りるときの全部。どの道でも知らせ（`OnMoveComplete`）は送らない。
+
+```rust
+pub struct ReleaseToken { talk: TalkId, tx: Sender<TalkCommand>, used: bool }
+impl ReleaseToken {
+    /// 区切りを解く責めを kanade へ渡す。渡した札は落ちても何もしない。
+    pub fn hand_over(self) -> ReleaseHandle;
+}
+impl Drop for ReleaseToken { /* 使っていなければ ReleaseWait を送り、warn! を 1 行 */ }
+```
 
 #### MoveArgs（`move_cue_args.rs`）
 
@@ -712,14 +722,14 @@ pub struct MoveCompleteNotice {
     pub elapsed_ms: u64,
 }
 // areka-kanade::msg
-pub struct MoveFinished { pub talk: Option<TalkId>, pub notice: Option<MoveCompleteNotice>, pub release_wait: bool }
+pub struct MoveFinished { pub talk: Option<TalkId>, pub notice: Option<MoveCompleteNotice>, pub release: Option<ReleaseHandle> }
 pub enum KanadeMsg { /* 既存 */, MoveFinished(MoveFinished) }
 ```
 
 - 発火: ID つきの移動が終わったとき（着いた・止めた・置き換えられた・ドラッグ・窓が無い）。瞬時の移動と動かない移動も `Complete`（14.4）。
 - 中身（14.3）: `position` は窓の左上（`--base=global` と同じ物理の座標）、`remaining` は「始まりに決めた行き先 − 実際の位置」、`elapsed_ms` は「終わった時刻 − 合図の `fire_time`」をミリ秒に切り捨てた値。`Complete` では `remaining = (0, 0)`、窓が無いときは `position`・`remaining` を `None`。
 - 送り先: `SessionHooks.kanade`。送れなければ `warn!(event="move_complete_send_failed")`。
-- 同期の移動では `release_wait = true`。ID の無い同期の移動は `MoveFinished` を送らない（区切りが無い）。
+- 同期の移動では札を `release` に入れる。ID の無い同期の移動は `MoveFinished` を送らない（区切りも札も無い）。kanade へ送れなかったときは、送り損ねた `MoveFinished` ごと札が落ちて区切りが解ける。
 - シェルの切り替えとゴーストの終わりで捨てた移動（14.7）は `notice: None` で、同期の移動なら区切りを解く指示だけを送る。
 
 ### areka-kanade
@@ -728,9 +738,9 @@ pub enum KanadeMsg { /* 既存 */, MoveFinished(MoveFinished) }
 
 - `MoveFinished` を受けると、`notice` があれば送る名前を決める: ID が `On` で始まればその ID（14.2・`validate_notify` と同じ検査）、ほかは `OnMoveComplete`（`ALLOWED_EVENT_IDS` に足す・`// ukadoc:` の URL つき）。
 - References: `[ID, スコープ, complete|canceled, x, y, 残りの x, 残りの y, 経過ミリ秒]`。空の欄は空の文字列。
-- 送り方: `release_wait` なら NOTIFY（応答の台本を再生しない・14.5）、ほかは GET でふだんのイベントと同じ扱い（話している最中の扱いも今の決まりのまま・14.6）。
+- 送り方: `release` があれば NOTIFY（応答の台本を再生しない・14.5）、ほかは GET でふだんのイベントと同じ扱い（話している最中の扱いも今の決まりのまま・14.6）。
 - 席へのイベントを止めている間（`events_withheld`）は送らず、`info!(event="ghost_swap_event_withheld")` を残す（`OnShellScaling` と同じ・Open Questions 8）。
-- 送り終わった後（応答を受けた後、送れなかったとき、止めたときも）、`release_wait` で、`talk` が今のトークなら `TalkCommand::ReleaseWait { talk_id, at: dola::now() }` を出す。SHIORI の失敗は `warn!` を残し、区切りは解く（台本を止めたままにしない）。
+- 送り終わった後（応答を受けた後、送れなかったとき、止めたときも）、`release` の札で `TalkCommand::ReleaseWait { talk_id, at: dola::now() }` を出す（今のトークと違えば話し手の側が捨てる）。SHIORI の失敗は `warn!` を残し、区切りは解く（台本を止めたままにしない）。
 
 ### areka-emo-present
 
@@ -824,7 +834,7 @@ impl PresenterHub {
 不変条件:
 - 1 つの変数には走っている変化が多くても 1 つ（dola の `start_direct` が前の物を切る）。
 - 1 つの窓には `MoveFlight` が多くても 1 つ。
-- 同期の移動の区切りは、どの終わり方でも 1 回だけ解かれる（着いた・止めた・置き換えた・ドラッグ・窓が無い・シェルの切り替え）。ゴーストの終わりではトークごと落ちる。
+- 同期の移動の区切りは、どの終わり方でも 1 回だけ解かれる（着いた・止めた・置き換えた・ドラッグ・窓が無い・シェルの切り替え・`move_hold` が預かったまま捨てた・`resetwindowpos` に置き換えられた・`move_tx` で送れなかった）。解く責めは `ReleaseToken` 1 枚が持ち、使わずに落ちれば `Drop` が解く。ゴーストの終わりではトークごと落ちる。
 - `LookState` の値と、表示層の目標の `tag`・`opacity` は、相 15b の終わりで同じになる。
 
 ## Error Handling
@@ -835,7 +845,8 @@ impl PresenterHub {
 | 相手の窓が無い | 何も変えない。ID つきの移動は `canceled` | `timed_target_missing`（`warn!`） |
 | dola が変化を断った | その値を終わりの値へすぐ置く | `timed_start_rejected`（`error!`）・`Err` を返す |
 | タグの倍率が上限を越えた | 上限で描く | `tag_scale_capped`（`warn!`・指令ごとに 1 行） |
-| kanade へ送れない | 区切りは席が落ちるときトークと一緒に終わる | `move_complete_send_failed`（`warn!`） |
+| kanade へ送れない | 札が落ちて区切りを解く | `move_complete_send_failed`（`warn!`）・`move_release_dropped`（`warn!`） |
+| 区切りの札が使われずに落ちた（預かったまま捨てた・置き換えられた・送り損ねた） | 区切りを解く。知らせは送らない | `move_release_dropped`（`warn!`） |
 | SHIORI の失敗 | 区切りは解く | kanade の今の失敗の記録＋`move_complete_failed`（`warn!`） |
 | 古いトークへの `ReleaseWait` | 捨てる | `release_wait_stale`（`debug!`） |
 
@@ -851,11 +862,12 @@ impl PresenterHub {
 
 1. `timed_tests.rs`: 4 つの指令と 3 つの形ごとに、位置の欄と `--time` の時間・両方あるとき・負・読めない値、`--wait` の有無で `script_wait`、`--easing` の 8 つの形と読めない値の `position`、`--ease` の 4 語と両方書いたとき、`--event`／`--async`、二重引用符で包んだ引数（7.1〜7.8・5.1〜5.4・1.2）。
 2. `compile` の試験: 待つ形の後ろの字と `\w`・`\_w` の時刻が長さだけずれる、待たない形は変わらない、`--event` つきの同期の `\![move]` の後ろに `WaitForRelease` が 1 つ置かれる、`\![moveasync]` には置かれない（5.5・5.6・14.5）。
-3. dola の `CuePlayer` の試験: `WaitForRelease` で止まる、解くと続きが解いた時刻から配られる（起点の置き直しと `origin_set`）、区切りより先に届いた解きを覚える、区切りの時刻より前の解きは起点を動かさない（14.5）。
-4. `timed_core_tests.rs`: 等速と CSS の形の途中の値（始まり・中・終わり）、終わりでぴったり、途中で同じ値に次の指令（その時刻の値から）、時間なしで止める、片方の軸だけ、`stop` のその時刻の値、`conclude_talk` で終わりの値・ほかのトークの変化は残る、透明度の行き過ぎの丸めと位置の行き過ぎ、変数の名前の数が増えない（5.7〜5.10・6.1〜6.3・7.6・10.1）。
-5. `tag_scale_tests.rs`: 100% で今の `scaled_extent`・`unscale_coord`・`percent_text` と同じ、横縦別の大きさ、負の軸の逆算（同じ部分が同じ ID）、0 の軸、上限で下げた値と旗、文字の符号（3.2〜3.10・8.1）。
-6. `look_cue_args_tests.rs`・`move_cue_args` の試験: 値の読み・100 越え・負・読めない値・知らないオプション（`force-overlap-events` を含む）・`TimedMoveImmediate` が出ない（4.2・4.3・12.1・12.2・12.5）。
-7. `move_complete_tests.rs`（kanade）: 名前の決め方、References の 8 つ、NOTIFY と GET、止めている間は送らない、送り終わってから `ReleaseWait`、失敗でも解く、古いトークには出さない（14.2〜14.6）。
+3. `ReleaseToken` の試験: 使い切った札は落ちても何も送らない、使わずに落ちた札は `ReleaseWait` を 1 回送り記録を 1 行残す。`move_hold` の試験に、`forget_scope_cues`・`resetwindowpos` の置き換え・送り損ねのそれぞれで区切りが解けることを足す（14.5・12.3）。
+4. dola の `CuePlayer` の試験: `WaitForRelease` で止まる、解くと続きが解いた時刻から配られる（起点の置き直しと `origin_set`）、区切りより先に届いた解きを覚える、区切りの時刻より前の解きは起点を動かさない（14.5）。
+5. `timed_core_tests.rs`: 等速と CSS の形の途中の値（始まり・中・終わり）、終わりでぴったり、途中で同じ値に次の指令（その時刻の値から）、時間なしで止める、片方の軸だけ、`stop` のその時刻の値、`conclude_talk` で終わりの値・ほかのトークの変化は残る、透明度の行き過ぎの丸めと位置の行き過ぎ、変数の名前の数が増えない（5.7〜5.10・6.1〜6.3・7.6・10.1）。
+6. `tag_scale_tests.rs`: 100% で今の `scaled_extent`・`unscale_coord`・`percent_text` と同じ、横縦別の大きさ、負の軸の逆算（同じ部分が同じ ID）、0 の軸、上限で下げた値と旗、文字の符号（3.2〜3.10・8.1）。
+7. `look_cue_args_tests.rs`・`move_cue_args` の試験: 値の読み・100 越え・負・読めない値・知らないオプション（`force-overlap-events` を含む）・`TimedMoveImmediate` が出ない（4.2・4.3・12.1・12.2・12.5）。
+8. `move_complete_tests.rs`（kanade）: 名前の決め方、References の 8 つ、NOTIFY と GET、止めている間は送らない、送り終わってから `ReleaseWait`、失敗でも解く、古いトークには出さない（14.2〜14.6）。
 
 ### 相・統合（決定論・World の足場）
 
