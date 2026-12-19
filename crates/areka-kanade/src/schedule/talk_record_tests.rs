@@ -192,7 +192,7 @@ fn shiori_down_after_the_farewell_stops_without_the_script() {
     assert!(matches!(
         s.phase,
         Phase::Unloading {
-            cause: TermCause::Fault(_)
+            cause: TermCause::HelperExitedWhileClosing
         }
     ));
     assert_eq!(stop_term(&s).2, None);

@@ -282,7 +282,11 @@ pub(crate) fn read_reply(
 /// - `Err`（輸送路の失敗）: `translate_failed` を残して預けた一括を捨て、既存の故障の遷移へ。
 ///   切替の送り出しの台詞なら、表示しなかった台詞を次のゴーストへ渡さないよう切替の台詞を空にする。
 /// - 帳簿が無い: `translate_done_unexpected` を残して捨てる（構造上は起きない）。
-pub(super) fn on_done(mut state: State, result: TranslateResult) -> (State, Vec<Action>) {
+pub(super) fn on_done(
+    mut state: State,
+    result: TranslateResult,
+    config: &crate::msg::KanadeConfig,
+) -> (State, Vec<Action>) {
     let Some(TranslateWait {
         talk_id,
         source,
@@ -301,7 +305,7 @@ pub(super) fn on_done(mut state: State, result: TranslateResult) -> (State, Vec<
             {
                 change.script = None;
             }
-            return super::to_unloading_fault(state, ShioriFault::from_failure(&failure));
+            return super::to_unloading_fault(state, ShioriFault::from_failure(&failure), config);
         }
     };
     let mut changed = false;
