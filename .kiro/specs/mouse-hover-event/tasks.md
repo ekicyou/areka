@@ -97,7 +97,7 @@
   - _Dispatch: mechanical — 期待値を設計が与え、6.2 の組み方を使う_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 4.1, 4.2, 4.3, 4.4, 7.1, 7.4_
 
-- [ ] 7. §8 の行と網羅台帳を実物に合わせる
+- [x] 7. §8 の行と網羅台帳を実物に合わせる
   - `doc/COMPAT_ARCHITECTURE.md` §8 の表の末尾に 1 行を足す。中身は設計の「§8 に書く行」のとおり（正典が黙る点・決め 1〜7 と送る回の形・SSP の測りの根拠・SSP と違う点とその理由・定義点・spec 名）
   - 網羅台帳の `ukadoc:list_shiori_event:OnMouseHover:1` を `implemented`・持ち主 `mouse-hover-event` に改め、note を実物（送る場面・送らない場面・定義点）に書き直す
   - `cargo run -p ukadoc-survey -- report` と `report-summary` で報告を作り直す（報告は手で書かない）

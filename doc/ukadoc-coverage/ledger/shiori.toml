@@ -3908,24 +3908,33 @@ absent のまま変わらない。
 """
 
 [entry."ukadoc:list_shiori_event:OnMouseHover:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "mouse-hover-event"
 priority = "A12"
 values = ["触れ合い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
+壊れ方: 該当なし。areka は名前の付いた当たり判定の上でカーソルが止まったとき、このイベントを実際に
+SHIORI へ送っている。送るのは 1 回の滞在（OnMouseEnter から OnMouseLeave まで）に多くて 1 回で、
+止まり続けても、同じ当たり判定の中で動いてまた止まっても 2 回目は送らない。出て入り直すと
+もう 1 回送る。止まったと見なす時間は OS の「マウスを止めたと見なす時間」（既定 400 ミリ秒）で、
+入った動きからも数える。当たり判定の外（名前の無い所・透けた所）では送らない。ボタンが押された
+滞在は使い切り、放した後も同じ当たり判定では送らない。メニューが開いている間・ミュートの間・
+窓が隠れている間は送らず、終わった最初の刻みから数え直す。トークの最中でも送る。面が替わっても
+数え直さず、送る時点の面で当たり判定の名前を決める。Reference は 0・1＝止まった位置のサーフェス
+座標、2＝0、3＝スコープ、4＝当たり判定の名前、5＝0、6＝mouse。送る回にカーソルの形も
+mousehover の状態にする。
+ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。送るたびに debug のログ
+（mouse_event_sent）が 1 行出る。送る時点に当たり判定が無い・透けた所だったために送らなかった
+ときは debug のログ（mouse_hover_not_sent・reason=no_region または reason=transparent）が出る。
+メニュー・ミュート・窓が隠れている間は時計を止めるだけで、ログは出ない。
+根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+受理は crates/areka-kanade/src/schedule/mouse_events.rs の HoverEdge::Rest の腕。
+入力の在りか: 止まりの決め方は crates/areka-input/src/hover_region.rs の plan_rest、送る回は
+crates/areka-input/src/char_watch.rs の watch_rest・send_rest（毎 tick の窓の見張りの中）。
+SSP との違い: SSP は当たり判定へ入った後、判定の中でもう 1 度動くまで数えない。areka は入った
+動きから数える（doc/COMPAT_ARCHITECTURE.md §8 の行）。
 無いと失うもの: カーソルを乗せたまま止めたことに気づけず、見つめられていることに応えられない。
 """
 
