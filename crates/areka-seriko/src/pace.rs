@@ -1,7 +1,7 @@
 //! コマの待ちの範囲と `always` の周の長さの値。
 
 use crate::table::{LoopAnimation, LoopFrame, LoopTrigger};
-use crate::timeline::{LoopRng, elapsed_since, lap_of};
+use crate::timeline::{LoopRng, elapsed_since, lap_of, stop_frame};
 use areka_parsers::shell::PatternWait;
 use dola::{TimePoint, TimeSpan};
 
@@ -86,6 +86,38 @@ impl Pace {
             lap_start: at,
             ..Pace::REST
         }
+    }
+
+    /// コマ `frame` が時刻 `at` にちょうど今のコマになる開始の時刻と選び。
+    /// `frame` より前に止めるコマ（`-1`）がある・時刻が引けないときは `None`。
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "shared-index の引き継ぎが呼ぶまで")
+    )]
+    pub(crate) fn start_at_frame(
+        anim: &LoopAnimation,
+        frame: usize,
+        at: TimePoint,
+        wait_rng: &mut LoopRng,
+    ) -> Option<(TimePoint, Pace)> {
+        let head = anim.frames.get(..=frame)?;
+        if !matches!(anim.trigger, LoopTrigger::Always { .. })
+            && stop_frame(&anim.frames, frame).is_some()
+        {
+            return None;
+        }
+        let mut pace = Pace::start(anim, at, wait_rng);
+        let to_frame = head
+            .iter()
+            .enumerate()
+            .try_fold(TimeSpan::ZERO, |sum, (k, f)| {
+                sum.checked_add(pace.wait(0, k, f.wait))
+            })?;
+        let started_at = TimePoint::from_ticks(at.as_ticks().checked_sub(to_frame.as_ticks())?);
+        if pace.picks() {
+            pace.lap_start = started_at;
+        }
+        Some((started_at, pace))
     }
 
     /// 周 `lap` のコマ `k` の待ち（固定はその値・範囲は最小以上最大以下を 1 ミリ秒刻みで）。
