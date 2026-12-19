@@ -35,8 +35,8 @@ pub enum Due<T> {
         at: TimeSpan,
         payload: T,
     },
-    /// 区切りに着いた（時刻の表は、外から解かれるまで止まる）。
-    Barrier(BarrierKind),
+    /// 区切りに着いた（相対の時刻と種類・時刻の表は、外から解かれるまで止まる）。
+    Barrier(TimeSpan, BarrierKind),
 }
 
 /// 起点の知らせ。「`effective_at` から先、台本の時刻 0 は `origin` である」。
@@ -144,9 +144,9 @@ impl<T> TimedSchedule<T> {
                 at,
                 payload,
             }),
-            Entry::Barrier(_, kind) => {
+            Entry::Barrier(at, kind) => {
                 self.current_barrier = Some(kind.clone());
-                Some(Due::Barrier(kind))
+                Some(Due::Barrier(at, kind))
             }
         }
     }
