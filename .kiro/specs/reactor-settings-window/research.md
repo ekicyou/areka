@@ -230,3 +230,97 @@
 - **論点 D（Q12）**: 欄が正しく扱える最大の整数は 2^53。この数を製品の決まりとして書くかどうか。
 - **論点 E（Q5）**: DPI の変わりへの追従を入れると `display_scaling.rs` の近くを触り、同じウェーブの `window-timed-directives` と当たる。開いたとき・値を変えたとき・ゴーストを選んだときにだけ計算する形に留めるか。
 - **論点 F（brief の触るファイルの追加）**: `crates/areka-kanade/src/schedule/resources.rs`（`configurationbutton.caption` の照会の許可）・`crates/areka-sylphya/src/{persist/mod.rs, keytable.rs}`・`crates/areka-session/src/{alert.rs, readme/readme_cue.rs, body_systems.rs}`・`crates/areka-reactor/src/{bridge.rs, reactor_thread/menu.rs}`・`crates/areka/src/mcp/set_property.rs`（書きの列の共有と外からの変わりの知らせ）が、brief の「確か」の一覧に無い。
+
+---
+
+# 設計の段の調べ（2026-12-19・`/kiro-spec-design -y`）
+
+## 要約
+
+- **調べの種類**: 拡張（既存の窓の道・書きの口・上限の口に足す）。light の調べ。上流 windows-reactor 0.101.0 は cargo の置き場のソースと、同じコミットの windows-rs の sample（`C:/rust/cargo/git/checkouts/windows-rs-*/c614bab/crates/samples/reactor/`）を読んだ。Web は使っていない。
+- **使った手引き**: `kiro-spec-design` の rules（design-principles・design-discovery-light・design-synthesis・design-review-gate）と、steering の `tech.md`（windows-reactor の項）・`structure.md`（兄弟のテストの置き方・Reactor Crate）・`roadmap.md`（C44 のファイルの約束）。
+- **設計を決めた発見**:
+  1. 上流の「制御された入力」は、利用者が変えた値と宣言が違えば、部品の次の描き直しで宣言へ戻す（`reconcile/feedback.rs`・`plan.rs`）。窓が主スレッドの返事を待つ間に古い宣言へ戻さないよう、窓の中に「下書き＋通し番号」を持ち、記述の「受けた番号」で捨てる形にした（1 フレーム遅らせる仕組みにしない）。
+  2. 上流の `Slider` には動かし終えた知らせが無い。ポインタ・キー・フォーカスの知らせは `Border` にだけ在る。覚える値をこの知らせに頼らないよう、バーの値は動かすたびに共有の書きの列へ積み（列は積んだ順に 1 本で行う）、終わりの知らせは記録の区切りにだけ使う。
+  3. `NumberBox` に最小・最大を渡すと WinUI が範囲の外を端へ寄せる（`coerced_property`）。0 が 1 として覚えられてしまうので、渡さずに本体が検査し、断った値は受けた番号を進めて宣言の値（覚えた値）へ戻す。
+
+## 調べの記録（設計の段）
+
+### 上流の部品と口（windows-reactor 0.101.0）
+
+- `Slider`: `minimum`・`maximum`・`value(f64)`・`step_frequency`（有限で正）・`header`・`is_enabled`・`on_value_changed(f64)`。`tick_frequency`・`snaps_to` は無い。上流の `reconcile/runtime.rs` は続けて届く `ValueChanged` を束ねる。
+- `RadioButtons`: `items_source`・`selected_index(Option<usize>)`・`on_selection_changed(Option<usize>)`。`ComboBox` も同じ形。
+- `NavigationView`: 選んだページを宣言する口は無く、各 `NavigationViewItem` の `is_selected(bool)` で宣言する。`on_selected_tag_changed(Option<Rc<str>>)`・`is_settings_visible`・`pane_display_mode(Left)`。
+- `NumberBox`: `minimum`・`maximum`・`value(Option<f64>)`・`small_change`・`spin_button_placement_mode`・`header`・`is_enabled`・`on_value_changed(Option<f64>)`。`ValidationMode`・`NumberFormatter`・`description`・`placeholder_text` は無い。文字の入力は Enter かフォーカスを外したときに確定する（WinUI の既定）。NaN は `None`。
+- `InfoBar`: `title`・`message`・`severity`・`is_open`・`is_closable`。
+- 共通: `automation_name`・`automation_help_text`・`automation_heading_level` はどの部品にも在る。
+- 窓: `ApplicationView::window(key, input)`。鍵は `&str` も受ける。開いている窓は入力を `PartialEq` で比べ、違えば `input_changed` → `view`。窓を閉じると部品は落ち（`Drop` が走る）、App へは知らせが来ない。次の `show_window` で部品を作り直す。
+- 窓から外への知らせ: 上流の sample は App の `Callback` を入力に入れる。本設計は知らせの行き先が App でなく主スレッドなので、`reactor_thread::send_notice` を窓の区画から呼ぶ（区画は `reactor_thread` の子孫なので見える）。
+
+### ウェーブ C44 のファイルの約束との突き合わせ
+
+| 触るファイル | 同じウェーブの spec | 扱い |
+|---|---|---|
+| `crates/areka-runtime/src/frame/display_scaling.rs` | ① `window-timed-directives` | 読むだけ（触らない） |
+| `crates/areka-emo-present/src/scale.rs` | ① | `DisplayZoom::is_capped`・`applied` を呼ぶだけ |
+| `crates/areka-runtime/src/consumer_ledger.rs` | ① | 1 行足す（設計の Open Questions 3） |
+| `crates/areka-emo-atlas/src/lib.rs` | ② `seriko-animation-options`（`Animation` を直に組むファイル） | 改名の 2 行（Open Questions 4） |
+| `crates/areka-kanade/src/schedule/resources.rs` | ③ は `msg.rs`・`schedule/{mouse_events,events}.rs`、④ は `schedule/mod.rs` | 重ならない |
+| `crates/areka-reactor/`・`crates/areka/src/menu/`・`crates/areka/src/mcp/` | なし | 約束どおり |
+
+## ギャップ分析 7.1 の決め（設計で決めたこと）
+
+| 項 | 決め | design.md の節 |
+|---|---|---|
+| 1 窓の記述と知らせの型 | `SettingsWindowDescription`（ページ → 見出し → 項目）と、項目の種類 3 つ（`Toggle`・`Slider`・`Integer`）。知らせは `Notice::Settings(SettingsNotice)`。後の spec は種類の中で項目を足し、新しい種類が要るときだけ列挙に足す | 設定の窓の公開の型 |
+| 2 窓の鍵と取っ手の控え | 鍵は文字列 `"settings"`。取っ手は `window/settings.rs` の控えに持ち、`window/mod.rs` の `open_hwnds()` を文章の窓と設定の窓の和にする（`text.rs` は触らない） | SettingsWindow の Implementation Notes |
+| 3 `NumberBox` の最小・最大 | 渡さない。窓は `f64` を「正確に扱える整数か否か」にだけ写し、本体が 1 以上を検査する。断った値は受けた番号を進めて覚えた値へ戻す。範囲の文は欄のそばにいつも出す | SettingsWindow・apply |
+| 4 書きの列の置き場と名前 | `crates/areka/src/write_queue.rs`。スレッド名 `areka-write-queue`・記録 `write_queue_failed`（Open Questions 11） | 共有の書きの列 |
+| 5 上限の差し替えの口 | `AnimationLimits::current()`（旧 `from_env`）が呼ぶたびに「環境変数 → 覚えた値 → 既定」を解く。環境変数は 1 回だけ読み、読めない値は無いものにする。覚えた値は `set_remembered` で差し替える。出どころは `report()` | 上限の解き方 |
+| 6 App の範囲の書き手 | `app_scope_writer_seat` の席の `Kvs::put(PersistScope::App, ..)`（`WriteOutcome` を受け取るため）を共有の列で | limits_memory |
+| 7 枠の群 | 「情報」と同じ群（Open Questions 5） | 枠「設定…」 |
+| 8 外からの変わりと席の変化を送る所 | 書きの仕事が `Written` で値を運ぶ知らせを窓口へ返す（MCP の書きも同じ）。席の変化は `seat_icons.rs` と同じ observer | SettingsDesk |
+| 9 DPI の変わりへの追従 | 追わない。開いた・値を変えた・選び替えたときだけ求め直す（要件 4.12 で確定済み） | model |
+| 10 欄の最大の整数 | 2^53 − 1（`MAX_EXACT_INTEGER`）。超える値は整数でないと同じに断る（Open Questions 6） | 公開の型 |
+| 11 `configurationbutton.caption` の照会の許可 | `ALLOWED_RESOURCE_IDS` に足す | Modified Files |
+| 12 brief に無い触るファイル | design.md の File Structure Plan に全部載せ、上の表でウェーブの約束と突き合わせた | File Structure Plan |
+| 13 バーを動かしている間の書き方 | 動かすたびに共有の列へ積み、列の畳みで古い値を飛ばす。終わりの知らせ（`Border` の知らせ）は記録の区切りだけ（Open Questions 1・2） | apply・System Flows |
+| 14 選択肢とバーのそろえ方 | `preset_index(value, presets)`。選択肢に無い値は `selected_index(None)` | SettingsWindow |
+
+## ギャップ分析 7.2（調べが要ること）の扱い
+
+- どれも実機でしか分からない上流の振る舞い。設計は「どちらの答えでも覚えた値と窓に出す値が食い違わない」形にしてあり、答えで記述の形は変わらない。実機の確かめの項目として design.md の Testing Strategy に載せ、Open Questions 12 に残した。
+- ギャップ分析 8 節の論点 A（書けないときの致命の道）は、要件討議で 6.3 を「今の決まりに従う」に直して解けた。設計は別の扱いを作らない。
+
+## Design Decisions（設計の段）
+
+### 決め: 窓の中の下書きと通し番号
+
+- **背景**: 上流の制御された入力は、宣言と違う値を次の描き直しで宣言へ戻す。主スレッドが書いて送り直すまでの間に、ほかの理由で窓が描き直されると、利用者の値が古い値へ一瞬戻る。
+- **比べた案**: ⑴ 主スレッドの返事を待たずに宣言を窓の状態だけで持つ（外からの変わりとの順番を決められない） ⑵ 1 フレーム遅らせて読み直す（開発者の決めで採らない） ⑶ 下書き＋通し番号と、項目ごとの「受けた番号」。
+- **採った案**: ⑶。窓は下書きの番号が受けた番号より大きい間だけ下書きを出す。相手（ゴースト）の鍵が変わったら下書きを全部捨てる。
+- **確かめ**: `window/settings_tests.rs` で純粋な関数として固定する。
+
+### 決め: 書きの列の共有と畳み
+
+- **背景**: brief と要件 4.10 は、画面と MCP が同じ列で書くことを求める。バーは短い間に多くの値を出す。
+- **採った案**: MCP の列を `write_queue.rs` へ移して共有する。バーの書きは「その席の最新の番号と値」の控えを見て、自分より新しい番号があれば書かずに抜ける。積んだ順は保たれるので、MCP を挟んでも最後に積んだ値が残る。
+- **捨てた案**: 動かしている間は席へ大きさだけ送り、動かし終えた値だけ覚える（席へ値を送る新しい道が要り、`display_scaling.rs` の近くを触る。覚える値が上流に無い終わりの知らせに頼る）。
+
+### 決め: 上限の解き方
+
+- **背景**: 要件 5.3 は次の読み込みから効くこと、5.6・5.7 は環境変数が勝つことと読めない値を無いものにすること。
+- **採った案**: `limits.rs` が項目ごとに `resolve(env, remembered, default)` を解く。呼ぶ所 7 か所は読み込みのたびに呼ぶので触り方は改名だけ。覚えた値は原子の値 3 つで持ち、書けた後に列のスレッドで差し替える。
+- **捨てた案**: TOML の設定のファイル（`toml` の依存が増え `Cargo.lock` が動く・要件討議で App の範囲に決まった）。
+
+## 統合の 3 つの見方（design-synthesis）
+
+- **一般化**: 「表示倍率・連携・上限」は、どれも「項目の id と値を窓が知らせ、本体が検査して持ち主へ書く」の形。記述の型は項目の種類 3 つにまとめ、後の spec（同意の入り切りなど）が型を直さずに足せる。ただし作るのは今の 5 項目の分だけ。
+- **作るか採るか**: 窓と部品は上流の宣言を採る（自前の束縛は作らない）。書きの列・`write_scaling`・`DisplayZoom` の検査・App の範囲の読み書き・observer は既存を採る。新しく作るのは窓の部品・窓口・上限の解き方だけ。
+- **削ったもの**: 窓の種類ごとの汎用の「何度も値を受け取る窓」の枠組み（今は設定の窓 1 つ）・設定のファイル・DPI の変わりの追従・MCP からの上限の読み書き・ページの記憶（起動の間だけ）。
+
+## 危うさと手当て（設計の段）
+
+- `Border` に「動かし終えた」が届かない → 記録の区切りをほかの出来事でも畳む。覚える値は影響を受けない。
+- 同じウェーブの 2 本とのファイルの重なり（`consumer_ledger.rs`・emo-atlas の `lib.rs`）→ 1〜2 行の足しと改名に留め、討議で順番を決める。
+- `NumberBox` の既定の書式で大きな数が読みにくい → 実機で確かめ、要れば単位の文で補う（上流に書式の口が無い）。
