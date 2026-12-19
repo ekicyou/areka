@@ -133,7 +133,7 @@ crates/dola/src/runtime/
 ├── facade_keyframe_stop_tests.rs  # 新規: 始め直し・印で飛ばす・2 通りの止め方・直接の変化への引き継ぎ・文書の変化とのぶつかり
 ├── facade_keyframe_wake_tests.rs  # 新規: next_change の答え・今の直接の変化と文書の変化の答え
 └── timeline_manager/
-    ├── keyframe.rs                # 新規: 点の並べ替え・区間の値と当て具合・fill-mode の状態・揺らす止め方の値
+    ├── keyframe.rs                # 新規: 点の並べ替え・区間の値と当て具合・fill-mode の状態・戻す止め方の値
     └── keyframe_tests.rs          # 新規: 区間の形・default の点・束・つながない値・値の範囲・行き過ぎ
 crates/wintf/src/ecs/dola/
 └── keyframe_tests.rs              # 新規: 委譲・起床の旗・待つ間の締め切りの予約・同じフレームの読み取り
@@ -209,7 +209,7 @@ stateDiagram-v2
   - `0 ≤ elapsed < lap_length` → 1 回の途中（Active）。割合 `p = forward(elapsed) ÷ duration`
   - 最後の回が終わると `conclude_internal` が終わった後の状態（Ended）を持つ値へ書き、インスタンスと項目を除く。
 - `elapsed ≥ lap_length` を刻みの前に評価するとき（直接の変化の見積もりや止め方が、最後に刻んだ時刻より後の時刻を渡したとき）は、その回が終わった直後の状態として扱う（最後の回なら Ended、それ以外は Gap）。
-- Fading は揺らす止め方のための別の再生で、長さ 1 回・`fill-mode` `none`・印は元の再生の印。
+- Fading は戻す止め方のための別の再生で、長さ 1 回・`fill-mode` `none`・印は元の再生の印。
 
 ### 刻みと起床
 
@@ -308,7 +308,7 @@ sequenceDiagram
 | 10.10 | 文書の変化と同じ割り込みの決まり | conflict_resolver | `plan_conflicts` | 開始 |
 | 11.1 | 毎フレーム・時刻・無しで答える | KeyframeFacade | `next_change` | 刻みと起床 |
 | 11.2 | 待つだけなら最も早い待ちの終わり | KeyframeFacade | `NextChange::At` | 刻みと起床 |
-| 11.3 | 途中か揺らす止め方なら毎フレーム | KeyframeFacade | `NextChange::EveryFrame` | 刻みと起床 |
+| 11.3 | 途中か戻す止め方なら毎フレーム | KeyframeFacade | `NextChange::EveryFrame` | 刻みと起床 |
 | 11.4 | 変わらないなら無し | KeyframeFacade | `NextChange::Never` | 刻みと起床 |
 | 11.5 | wintf が 1 度だけ予約する | DolaAnimatorExt | `tick_all`・`arm_deadline` | 刻みと起床 |
 | 11.6 | 直接の変化と文書の起床を変えない | DolaAnimatorExt・KeyframeFacade | キーフレームでない再生は `EveryFrame` | 刻みと起床 |
@@ -415,12 +415,15 @@ pub enum PointValue {
     Default,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IterationCount {
-    #[default]
-    Once,
     Finite(NonZeroU32),
     Infinite,
+}
+
+impl Default for IterationCount {
+    /// 1 回
+    fn default() -> Self { Self::Finite(NonZeroU32::MIN) }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -541,7 +544,7 @@ pub enum RuntimeError {
 
 ```rust
 pub(crate) struct KeyframeBody {
-    /// 1 回の長さ（倍率を掛ける前）。揺らす止め方では揺らす長さ
+    /// 1 回の長さ（倍率を掛ける前）。戻す止め方では戻す長さ
     pub duration: TimeSpan,
     pub shape: KeyframeShape,
 }
@@ -563,7 +566,7 @@ pub(crate) struct PointTrack {
 
 pub(crate) struct FadeTrack {
     value: SampleValue,
-    /// 揺らし始めの当て具合（0 でない）
+    /// 戻し始めの当て具合（0 でない）
     from_weight: f64,
     easing: EasingFunction,
 }
@@ -618,7 +621,7 @@ Active(p) では、`p` がちょうど点の割合なら、その点の値（3.6
 **値の求め方（`Fade`）**
 
 - Active(p): 値は `value` のまま、当て具合は `from_weight × (1 − e(p))`（10.6）。0 になれば `Unapplied`。
-- Delay・Gap・Ended: `Unapplied`（揺らす止め方は遅れも間も持たず、`fill-mode` は `none`）。
+- Delay・Gap・Ended: `Unapplied`（戻す止め方は遅れも間も持たず、`fill-mode` は `none`）。
 
 **段階の求め方 `phase`**
 
@@ -679,7 +682,7 @@ impl DolaRuntime {
     /// キーフレームの再生を始める（文書を読み込んでいなくてよい）。拒むときは何も変えずに Err。
     pub fn start_keyframe(&mut self, request: KeyframeRequest) -> Result<StartResult, RuntimeError>;
 
-    /// 変数のキーフレームの再生（揺らす止め方を含む）を終え、変数を当てていないにする。
+    /// 変数のキーフレームの再生（戻す止め方を含む）を終え、変数を当てていないにする。
     pub fn stop_keyframe(&mut self, variable: &str);
 
     /// 時刻 at の値を持ったまま、当て具合を length と形（None は ease）で 0 へ下げてから当てていないにする。
@@ -698,10 +701,10 @@ impl DolaRuntime {
   3. `Default` を除いた点の値の種類が全部同じ（2.7）。
   4. 文書が `Object` と定めた変数に数、数（`Float`・`Integer`）と定めた変数につながない値を渡していない（2.8）。文書が無いか定めていなければ問わない。
   5. 間の範囲 `min ≤ max`（2.4）。値の範囲 `start ≤ end`（2.4）。
-  6. `first_start = start_time.checked_add_delta(delay)` と `lap = time_scale.first_reaching(duration)` が型に収まる（`TimeOutOfRange`）。
+  6. `first_start = start_time.checked_add_delta(delay)` と `lap = time_scale.first_reaching(duration を TimeDelta にした値)`（`Option<TimeDelta>` を返す）が型に収まる（`None` なら `TimeOutOfRange`）。
   7. 回数が無限なら `lap ≥ MIN_LOOP_DURATION`（100 ms）。長さ 0 の無限も拒む。比べに間を含めない（9.1, 9.2）。記録は書かない（9.3）。
   8. `plan_conflicts(&[variable], start_time, …)` が `NeverConflict` なら `NeverInterrupt { group_id }`（10.10）。
-- 入れ方: 回数が有限で `lap == 0` なら間を外す（5.6）。`CompiledStoryboard { timelines: 空, time_scale, loop_count, interruption_policy: Trim, loop_offset, total_base_duration: duration, triggers: 空 }` を組む。間は `IterationDelay::Fixed(g)` を `LoopOffset::Range { min: g, max: g, easing: linear }`、`Range { min, max }` を同じ形の `min`・`max` にする（`LoopOffset::Scalar` は 0〜max の無作為なので使わない）。`loop_count` は `Once` → 1・`Finite(n)` → `n`（`i32::MAX` で止める）・`Infinite` → -1。
+- 入れ方: 回数が有限で `lap == 0` なら間を外す（5.6）。`CompiledStoryboard { timelines: 空, time_scale, loop_count, interruption_policy: Trim, loop_offset, total_base_duration: duration, triggers: 空 }` を組む。間は `IterationDelay::Fixed(g)` を `LoopOffset::Range(LoopOffsetRange { min: g, max: g, easing: linear })`、`Range { min, max }` を同じ形の `min`・`max` にする（`LoopOffset::Scalar` は 0〜max の無作為なので使わない）。`loop_count` は `Finite(n)` → `n`（`i32::MAX` で止める）・`Infinite` → -1。
 - `begin_instance("", &compiled, first_start, lap, Some(tag), plan)` → つながない値を intern して `KeyframeBody { duration, shape: Points(..) }` を組む → `insert_keyframe_entry` → `commit_instance`。
 - Postconditions: `StartResult { group_id, end_time, affected_group_ids }`。`end_time` は `begin_instance` が `planned_end` で求めた値（6.5, 6.6, 6.7）。間を外した長さ 0 の再生では `planned_end` が 1 回目の始まりを返す。拒んだ頼みは group_id を使わない。
 - 同じ変数を動かしている前の再生（キーフレーム・直接の変化）は見積もりの `Cut` で終わり、文書の変化はその割り込みの方針で終わる（10.1, 10.2, 10.10）。
@@ -714,7 +717,7 @@ impl DolaRuntime {
 **`fade_keyframe`**（10.6, 10.7）
 - 元の値: キーフレームの項目があればその時刻の `evaluate_started_entry(at)`、無ければ持つ値が `Keyframe` ならそれ。どちらも無ければ何もしない。
 - 元の値が `Unapplied` か `length == 0` なら `stop_keyframe` と同じ（10.7）。
-- それ以外は `plan_conflicts(&[variable], at)` で元の再生を `Cut` し、`begin_instance("", 1 回・間なし・長さ length, at, length, Some(印), plan)` → `KeyframeBody { duration: length, shape: Fade { value, from_weight, easing: easing か ease } }` を入れる。印は元の再生の印、持つ値から揺らすときは 0（仮定。OPEN QUESTION 7）。揺らしている間はほかの再生と同じく次の頼み・`stop_keyframe`・印で飛ばす頼みで終わる。
+- それ以外は `plan_conflicts(&[variable], at)` で元の再生を `Cut` し、`begin_instance("", 1 回・間なし・長さ length, at, length, Some(印), plan)` → `KeyframeBody { duration: length, shape: Fade { value, from_weight, easing: easing か ease } }` を入れる。印は元の再生の印、持つ値から戻すときは 0（仮定。OPEN QUESTION 7）。戻している間はほかの再生と同じく次の頼み・`stop_keyframe`・印で飛ばす頼みで終わる。
 
 **`next_change`**（11.1–11.4, 11.7）
 - `last_tick` が無く、インスタンスが 1 つでもあれば `EveryFrame`。インスタンスが無ければ `Never`。
@@ -853,7 +856,7 @@ match animator.runtime().next_change() {
 - `default` の点: 始まりだけ・終わりだけ・両端の 3 通りで値と当て具合（3.7, 3.8, 3.9）。`back` の形で当て具合が 0〜1 の外へ出て、範囲を当て具合に当てない（3.10）。当て具合 0 が `Unapplied` になる。
 - 束: 2 つと 4 つの数が同じ `e` で動き、範囲で全部の数が収まる。束の `default` の点（1.3, 1.4, 4.2, 4.5）。
 - つながない値: 区間が 2 つ以上の並びで、点の割合ちょうどで切り替わり、`default` の点の区間が `Unapplied`（4.3, 4.4）。
-- `fill-mode` の 4 つ × Delay・Gap・Ended の 12 通りと、端の点が `default` のとき（7.1–7.6, 7.9）。揺らす止め方の当て具合（10.6）。
+- `fill-mode` の 4 つ × Delay・Gap・Ended の 12 通りと、端の点が `default` のとき（7.1–7.6, 7.9）。戻す止め方の当て具合（10.6）。
 
 ### Integration Tests（`facade_keyframe_tests.rs`）
 
@@ -869,13 +872,13 @@ match animator.runtime().next_change() {
 - 始め直し: 同じ変数へ 2 つ目の頼みで頭から、別の変数の再生は続く（10.1, 10.2）。
 - 印で飛ばす: 有限は終わった後の状態へ、無限は続き、返す数に入らない（10.3, 10.4）。今の直接の変化の `conclude_tagged` の結果が変わらない（13.2）。
 - すぐ戻す止め方: 途中・間の間・`forwards` で終わった後に `Unapplied`。直接の変化が動かす変数には何もしない（10.5）。
-- 揺らす止め方: その時刻の値と当て具合から長さと形（省けば `ease`）で 0 へ、長さの後に `Unapplied`。当てていない時と長さ 0 ならすぐ（10.6, 10.7）。
+- 戻す止め方: その時刻の値と当て具合から長さと形（省けば `ease`）で 0 へ、長さの後に `Unapplied`。当てていない時と長さ 0 ならすぐ（10.6, 10.7）。
 - 直接の変化への引き継ぎ: 当て具合 1 の途中から出発点を省いた直接の変化が始まる。`default` の区間の途中では `NoStartValue` で拒み、キーフレームが続く（10.8, 10.9）。
 - 文書の変化とのぶつかり: Never の文書の変化で拒み、Trim の文書の変化がキーフレームを切る（10.10）。
 
 ### Integration Tests（`facade_keyframe_wake_tests.rs`）
 
-- 遅れの間・間の間で `At(待ちの終わり)` を正確に、途中と揺らしている間は `EveryFrame`、終わった後は `Never`（11.1–11.4, 11.7）。複数の再生で最も早い時刻。
+- 遅れの間・間の間で `At(待ちの終わり)` を正確に、途中と戻している間は `EveryFrame`、終わった後は `Never`（11.1–11.4, 11.7）。複数の再生で最も早い時刻。
 - 直接の変化と文書の再生が生きている間は `EveryFrame`（11.6）。
 - 違う種の 2 つの `with_seed` で範囲の間の長さが違う（12.4）。種を与えない `new()` は `rand::make_rng` で作ることをコードで確かめ、乱数の値を比べるテストは置かない（12.6。結果が実行ごとに変わるテストを作らない）。
 
@@ -885,6 +888,7 @@ match animator.runtime().next_change() {
 - 間を待つだけのキーフレームの刻みは `ANIM` を立てず、締め切りを次の回の始まりに預ける（`tick_wake::take` の `deadline_due` で確かめる）（11.5）。
 - フレームの途中で始めて `tick_dola_animators_in_world` で同じフレームの値を読む（14.3）。
 - 今の `anim_wake_tests.rs` と `direct_tests.rs` は書き換えずに通る（11.6, 13.3）。
+- `ANIM` が立たないことを確かめるテストは、今の起床のテストと同じく `TICK_WAKE_TEST_LOCK` を取ってから走らせる（ほかのテストの旗が混ざらないように）。
 
 ## Performance & Scalability
 
@@ -902,7 +906,7 @@ match animator.runtime().next_change() {
 4. **刻んでいない回の終わりを越えた時刻を渡されたとき**（直接の変化の出発点・`fade_keyframe` の `at`）: 仮定は、その回が終わった直後の状態（最後の回なら終わった後、それ以外は間の間）として扱う。間の長さはまだ選んでいないので、間を越えた先の回の値は求めない。刻みの値はいつも正確。
 5. **当て具合 0 の扱い**: 仮定は、0 になった当て具合を「当てていない」にそろえる（用語の「当て具合が 0 の状態」に合わせる）。`steps()` の形で `default` の点から始まる区間は、段が上がるまで「当てていない」になる。
 6. **文書が `Integer` と定めた変数**: 仮定は、キーフレームの数を丸めない（いつも `f64`）。
-7. **持つ値から揺らす止め方の印**: 仮定は、元の再生が生きていればその印、終わった後の値から揺らすときは 0。印で飛ばす頼み `conclude_tagged(0)` がこの揺らしを終える。
+7. **持つ値から戻す止め方の印**: 仮定は、元の再生が生きていればその印、終わった後の値から戻すときは 0。印で飛ばす頼み `conclude_tagged(0)` がこの戻しを終える。
 8. **要件に無い拒みの理由 `TimeOutOfRange`**: 1 回目の始まり（頼みの始まり＋遅れ）か 1 回の時間が時刻の型に収まらないとき。今の直接の口は長さを 0 に丸めるが、キーフレームでは拒む。
 
 ## Supporting References
