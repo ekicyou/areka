@@ -1,16 +1,16 @@
 {
   "feature_name": "mouse-hover-event",
   "created_at": "2026-12-19T04:43:28Z",
-  "updated_at": "2026-12-19T04:45:02Z",
+  "updated_at": "2026-12-19T05:28:56Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
