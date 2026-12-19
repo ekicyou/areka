@@ -23,7 +23,7 @@ use super::sticky_follow::follow_sticky_seat_unborn;
 use super::{
     Anchor, AnchorSource, Anchored, AxisRatios, BalloonFollow, BalloonFollowTrigger,
     CharWindowMarker, MonitorChoice, MonitorDpiTable, MonitorKey, MonitorPick, MonitorSnapshot,
-    PlacementRoute, PointPx, RectPx, SeatCause, SeatInput, SizePx, WindowPoints,
+    PlacementRoute, PointPx, RectPx, SeatCause, SeatInput, SizePx, StickyStep, WindowPoints,
     apply_visibility_guard, clamp_grown_free_default, follow_balloon, follow_sticky_move,
     is_char_dragging, monitor_frames, project_anchor, resize_window_to, seat_position,
     sync_drag_writer,
@@ -179,7 +179,7 @@ fn follow_sticky_children(
         };
         match parent_unborn {
             true => follow_sticky_seat_unborn(world, seat, scope, delta),
-            false => follow_sticky_move(world, seat, scope, delta),
+            false => follow_sticky_move(world, seat, scope, delta, StickyStep::Final),
         }
     }
 }

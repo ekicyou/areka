@@ -20,7 +20,7 @@ use super::geometry::{BaseFrame, FrameNote, canon_basepos, compute_move_target};
 use super::{AxisSpec, MoveBase, MoveDirective, other_ghost};
 use areka_placement::chain_finalize::ScriptPlaced;
 use areka_placement::follow::{
-    Anchored, MonitorSnapshot, PlaceCause, commit_osuwari_move, follow_sticky_move,
+    Anchored, MonitorSnapshot, PlaceCause, StickyStep, commit_osuwari_move, follow_sticky_move,
     log_sticky_ignored, move_window_to, place_anchored, rebase_shift_axes, work_area_for_window,
 };
 use areka_placement::resolver::{PointPx, RectPx, SizePx};
@@ -239,7 +239,7 @@ pub fn apply_move_directive(
     if directive.ignore_sticky_window {
         log_sticky_ignored(world, seat, scope);
     } else {
-        follow_sticky_move(world, seat, scope, delta);
+        follow_sticky_move(world, seat, scope, delta, StickyStep::Final);
     }
     true
 }

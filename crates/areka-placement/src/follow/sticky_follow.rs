@@ -13,7 +13,7 @@
 
 use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::*;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 use wintf::ecs::drag::DragConfig;
 use wintf::ecs::{Point, WindowHandle, WindowPos};
 
@@ -422,11 +422,24 @@ pub(crate) fn finish_char_drag(
     entries
 }
 
+/// 組の相手の連れ動きの記録の段。途中は `debug!`、最後は今までどおり `info!`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StickyStep {
+    Intermediate,
+    Final,
+}
+
 /// `\![move]` の連れ動き: 動かした窓が実際に動いた量 `delta` で、組の相手を今の位置から
 /// 動かす。経路は `MoveCue`（バルーンは付いて動き、記憶に書かない）。
 /// 時間つきでも即時。量が 0・相手なしなら何もしない。
-pub fn follow_sticky_move(world: &mut World, seat: GhostSeatId, target_scope: u32, delta: PointPx) {
-    follow_sticky(world, seat, target_scope, delta, false);
+pub fn follow_sticky_move(
+    world: &mut World,
+    seat: GhostSeatId,
+    target_scope: u32,
+    delta: PointPx,
+    step: StickyStep,
+) {
+    follow_sticky(world, seat, target_scope, delta, false, step);
 }
 
 /// まだ作られていないお座りの親を座らせたときの連れ動き。決まりは [`follow_sticky_move`] と同じで、
@@ -437,7 +450,7 @@ pub(super) fn follow_sticky_seat_unborn(
     target_scope: u32,
     delta: PointPx,
 ) {
-    follow_sticky(world, seat, target_scope, delta, true);
+    follow_sticky(world, seat, target_scope, delta, true, StickyStep::Final);
 }
 
 fn follow_sticky(
@@ -446,6 +459,7 @@ fn follow_sticky(
     target_scope: u32,
     delta: PointPx,
     parent_unborn: bool,
+    step: StickyStep,
 ) {
     if delta == (PointPx { x: 0, y: 0 }) {
         return;
@@ -515,17 +529,32 @@ fn follow_sticky(
         }
     }
     if !moved.is_empty() {
-        info!(
-            event = "sticky_follow",
-            seat = %seat,
-            ghost = seat_ghost_name(world, seat),
-            trigger = if parent_unborn { "seat" } else { "move" },
-            scope = target_scope,
-            partners = ?moved,
-            dx = delta.x,
-            dy = delta.y,
-            "sticky: 組の相手を連れ動かした"
-        );
+        let trigger = if parent_unborn { "seat" } else { "move" };
+        let ghost = seat_ghost_name(world, seat);
+        match step {
+            StickyStep::Intermediate => debug!(
+                event = "sticky_follow",
+                seat = %seat,
+                ghost,
+                trigger,
+                scope = target_scope,
+                partners = ?moved,
+                dx = delta.x,
+                dy = delta.y,
+                "sticky: 組の相手を連れ動かした"
+            ),
+            StickyStep::Final => info!(
+                event = "sticky_follow",
+                seat = %seat,
+                ghost,
+                trigger,
+                scope = target_scope,
+                partners = ?moved,
+                dx = delta.x,
+                dy = delta.y,
+                "sticky: 組の相手を連れ動かした"
+            ),
+        }
     }
 }
 

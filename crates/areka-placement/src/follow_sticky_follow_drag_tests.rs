@@ -16,7 +16,7 @@ use wintf::ecs::window::drain_window_pos_commands;
 
 use super::super::sticky_group_ledger::{apply_set_sticky, seed_sticky_descript};
 use super::sticky_follow::{
-    CharDragSession, begin_char_drag, drag_anchor, drag_wintf_moves, finish_char_drag,
+    CharDragSession, StickyStep, begin_char_drag, drag_anchor, drag_wintf_moves, finish_char_drag,
     follow_partners_on_drag, follow_sticky_move,
 };
 use super::test_support::{
@@ -685,6 +685,7 @@ fn osuwari_parent_follows_child_move_cue_within_range() {
         GhostSeatId::FIRST,
         1,
         PointPx { x: -2000, y: 300 },
+        StickyStep::Final,
     );
 
     assert_eq!(
@@ -735,6 +736,42 @@ fn osuwari_parent_on_secondary_monitor_stops_at_its_outer_edge() {
     assert!(
         events_with(&events, "osuwari_monitor_replaced").is_empty(),
         "{events:?}"
+    );
+    finish(world);
+}
+
+/// 連れ動きの記録の段: 途中は debug、最後は今までどおり info で、どちらも相手は動く。
+#[test]
+fn move_follow_logs_intermediate_at_debug_and_final_at_info() {
+    let mut world = world_with_snapshot();
+    spawn_char(&mut world, 0, Anchor::Free, (500, 200));
+    let partner = spawn_char(&mut world, 1, Anchor::Free, (900, 150));
+    group(&mut world, &["0", "1"]);
+    let delta = PointPx { x: 10, y: 0 };
+
+    let ((), mid) = capture(|| {
+        follow_sticky_move(
+            &mut world,
+            GhostSeatId::FIRST,
+            0,
+            delta,
+            StickyStep::Intermediate,
+        );
+    });
+    let ((), last) = capture(|| {
+        follow_sticky_move(&mut world, GhostSeatId::FIRST, 0, delta, StickyStep::Final);
+    });
+
+    assert_eq!(position_of(&world, partner.char), Point { x: 920, y: 150 });
+    let levels = |events| {
+        events_with(events, "sticky_follow")
+            .iter()
+            .map(|e| e.level)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        (levels(&mid), levels(&last)),
+        (vec![tracing::Level::DEBUG], vec![tracing::Level::INFO])
     );
     finish(world);
 }
