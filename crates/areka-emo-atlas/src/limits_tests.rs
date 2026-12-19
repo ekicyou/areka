@@ -237,7 +237,6 @@ fn global_current_follows_set_remembered() {
         assert_eq!(seen.max_total_pixels, bigger);
         assert_eq!(reported.source, LimitSource::Remembered);
     }
-    assert_eq!(AnimationLimits::from_env(), AnimationLimits::current());
 }
 
 // ---- judge の 5 分岐とちょうど上限 ----

@@ -307,7 +307,7 @@ pub fn load_shell_target(
     shell_dir: &Path,
     decoder: &impl ElementDecoder,
 ) -> Result<ShellTarget, ShellLoadError> {
-    load_shell_target_with_limits(shell_dir, decoder, AnimationLimits::from_env())
+    load_shell_target_with_limits(shell_dir, decoder, AnimationLimits::current())
 }
 
 /// [`load_shell_target`] の動く絵の上限を外から渡す版（記録も失敗も同じ・上限だけが違う）。
@@ -338,7 +338,7 @@ pub fn load_shell_target_quiet(
         shell_dir,
         decoder,
         LoadRecords::Quiet,
-        AnimationLimits::from_env(),
+        AnimationLimits::current(),
     )
 }
 
@@ -572,7 +572,7 @@ pub(crate) fn build_shell_target_with_boxes(
         decoder,
         use_self_alpha,
         LoadRecords::Emit,
-        AnimationLimits::from_env(),
+        AnimationLimits::current(),
     )
 }
 

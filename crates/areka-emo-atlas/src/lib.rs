@@ -63,9 +63,9 @@ pub struct BakeResult {
 /// マニフェスト採番（`SetId` 昇順・rel_path 昇順）から先の各段が決定的なので、
 /// 同一入力（＋同一失敗）で同一 `AtlasTable` を返す（golden 安定）。
 ///
-/// 動く絵の上限は環境変数の既定の取り方（[`AnimationLimits::from_env`]）で決める。
+/// 動く絵の上限は今の上限の取り方（[`AnimationLimits::current`]）で決める。
 pub fn bake(sets: &[SurfaceSet<'_>], decoder: &impl ElementDecoder, cfg: PackConfig) -> BakeResult {
-    bake_with_limits(sets, decoder, cfg, AnimationLimits::from_env())
+    bake_with_limits(sets, decoder, cfg, AnimationLimits::current())
 }
 
 /// 動く絵の上限を外から渡す入口。
@@ -89,7 +89,7 @@ pub fn bake_with_limits(
 ///
 /// [`bake`] と同じ中身で焼き、戻り値も等しい。絵ごとの記録（抜き色の `debug!`・元画像が
 /// 0 寸の `warn!`・着せ替えの「無し」の絵の `debug!`・全透明の `warn!`）だけを出さない。
-/// 動く絵の上限は [`bake`] と同じく [`AnimationLimits::from_env`] で決める。
+/// 動く絵の上限は [`bake`] と同じく [`AnimationLimits::current`] で決める。
 ///
 /// 動く絵の 3 本の `warn!` はこの入口でも出る。採寸の道で出ないのは採寸の読み手が動く絵の
 /// 道へ入らせないため。前提の崩れの `error!`（`bake.rs`・`pack.rs`）もいつも出る。
@@ -102,7 +102,7 @@ pub fn bake_quiet(
         sets,
         decoder,
         cfg,
-        AnimationLimits::from_env(),
+        AnimationLimits::current(),
         Records::Quiet,
     )
 }

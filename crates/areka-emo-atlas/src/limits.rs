@@ -149,11 +149,6 @@ impl AnimationLimits {
     pub fn set_remembered(kind: LimitKind, value: Option<u64>) {
         state().set_remembered(kind, value);
     }
-
-    /// 今の上限（[`AnimationLimits::current`] と同じ）。
-    pub fn from_env() -> Self {
-        Self::current()
-    }
 }
 
 /// 上限の値の文字を読む（1 以上の整数だけ・前後の空白は除く）。
