@@ -22,6 +22,7 @@ fn fake_world(state: FoundationState) -> (World, Rc<RefCell<FakeFoundation>>) {
         releases: 0,
         shown: Vec::new(),
         settings: Vec::new(),
+        refreshed: Vec::new(),
     }));
     world.insert_non_send(Rc::clone(&fake));
     (world, fake)
@@ -234,4 +235,108 @@ fn the_description_comes_from_the_seat_without_asking_the_memory() {
         subject_acked: EditSerial(0),
     });
     assert_eq!(sent(&fake)[0].0, expected);
+}
+
+fn refreshed(fake: &Rc<RefCell<FakeFoundation>>) -> Vec<SettingsWindowDescription> {
+    fake.borrow().refreshed.clone()
+}
+
+fn select_subject(world: &mut World, index: usize, serial: u64) {
+    on_subject_selected(
+        world,
+        model::page_id(PageKind::ThisGhost),
+        index,
+        EditSerial(serial),
+    );
+}
+
+#[test]
+fn a_subject_change_sends_that_seat_values_and_names() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let a = seat(&mut world, "a", 100, true);
+    let b = seat(&mut world, "b", 200, false);
+    open_from_menu(&mut world, a);
+    on_opened(&mut world);
+    fake.borrow_mut().refreshed.clear();
+
+    select_subject(&mut world, 1, 7);
+
+    let expected = model::build_description(&SettingsView {
+        seats: vec![(a, "a".to_owned()), (b, "b".to_owned())],
+        shown: b,
+        zoom: DisplayZoom::new(200).expect("範囲の中"),
+        balloon_sync: false,
+        character_dpis: Vec::new(),
+        limits: AnimationLimits::report(),
+        readonly: false,
+        acked: BTreeMap::new(),
+        subject_acked: EditSerial(7),
+    });
+    assert_eq!(refreshed(&fake), [expected]);
+    assert_eq!(shown(&world), Some(b));
+    assert_eq!(sent(&fake).len(), 1, "中身だけを替える口で送る");
+}
+
+#[test]
+fn opening_rebuilds_the_description() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let a = seat(&mut world, "a", 100, true);
+    open_from_menu(&mut world, a);
+
+    on_opened(&mut world);
+
+    assert_eq!(refreshed(&fake), [sent(&fake)[0].0.clone()]);
+}
+
+#[test]
+fn nothing_is_resent_while_closed() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let a = seat(&mut world, "a", 100, true);
+    let _b = seat(&mut world, "b", 200, false);
+    open_from_menu(&mut world, a);
+
+    select_subject(&mut world, 1, 1);
+    on_opened(&mut world);
+    on_closed(&mut world);
+    fake.borrow_mut().refreshed.clear();
+    select_subject(&mut world, 0, 2);
+
+    assert!(refreshed(&fake).is_empty());
+}
+
+#[test]
+fn an_unknown_subject_keeps_the_shown_seat_and_acks_the_serial() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let a = seat(&mut world, "a", 100, true);
+    open_from_menu(&mut world, a);
+    on_opened(&mut world);
+    fake.borrow_mut().refreshed.clear();
+
+    let ((), events) = capture(|| select_subject(&mut world, 5, 3));
+
+    assert_eq!(shown(&world), Some(a));
+    let refreshed = refreshed(&fake);
+    assert_eq!(refreshed.len(), 1);
+    let subject = refreshed[0].pages[0].subject.as_ref().expect("相手");
+    assert_eq!(subject.acked, EditSerial(3));
+    let unknown = named(&events, "settings_subject_unknown");
+    assert_eq!(unknown.len(), 1, "{events:?}");
+    assert_eq!(unknown[0].level, Level::WARN);
+}
+
+#[test]
+fn the_selected_page_is_used_by_the_next_open() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let a = seat(&mut world, "a", 100, true);
+    open_from_menu(&mut world, a);
+    on_opened(&mut world);
+
+    on_page_selected(&mut world, model::page_id(PageKind::Advanced));
+    on_closed(&mut world);
+    open_from_menu(&mut world, a);
+    open_from_script(&mut world, a, None);
+
+    let pages: Vec<PageRequest> = sent(&fake).into_iter().map(|(_, page)| page).collect();
+    let advanced = PageRequest::Keep(model::page_id(PageKind::Advanced));
+    assert_eq!(pages, [this_ghost(), advanced, advanced]);
 }

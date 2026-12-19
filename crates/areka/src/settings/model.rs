@@ -179,6 +179,13 @@ pub(crate) fn page_id(kind: PageKind) -> SettingsPageId {
     }
 }
 
+/// ページの鍵の種類（知らない鍵は `None`）。
+pub(crate) fn page_kind(id: SettingsPageId) -> Option<PageKind> {
+    [PageKind::ThisGhost, PageKind::Advanced]
+        .into_iter()
+        .find(|kind| page_id(*kind) == id)
+}
+
 /// 台本の ID が開くページ（`None` は ID なしと同じ扱い）。
 pub(crate) fn page_for_dialog_id(id: Option<&str>) -> Option<PageKind> {
     match id? {

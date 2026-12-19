@@ -12,7 +12,9 @@ use areka_emo_atlas::AnimationLimits;
 use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
-use areka_reactor::{EditSerial, PageRequest, SettingId, SettingValue, SettingsWindowDescription};
+use areka_reactor::{
+    EditSerial, PageRequest, SettingId, SettingValue, SettingsPageId, SettingsWindowDescription,
+};
 use areka_sylphya::WriteOutcome;
 use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
@@ -25,7 +27,6 @@ use model::{PageKind, SettingsView};
 
 /// 設定の窓の窓口（プロセスに 1 つ・席にもゴーストにも結ばない）。
 pub(crate) struct SettingsDesk {
-    #[allow(dead_code)]
     open: bool,
     shown: Option<GhostSeatId>,
     /// 起動の間だけ持つ（記憶には書かない）。
@@ -78,7 +79,7 @@ pub(crate) fn open_from_script(world: &mut World, seat: GhostSeatId, id: Option<
     open(world, Origin::Script, seat, page);
 }
 
-fn page_id_or_default(world: &World) -> areka_reactor::SettingsPageId {
+fn page_id_or_default(world: &World) -> SettingsPageId {
     let last = world
         .get_non_send::<SettingsDesk>()
         .and_then(|desk| desk.last_page);
@@ -118,10 +119,7 @@ fn open(world: &mut World, origin: Origin, seat: GhostSeatId, page: PageRequest)
             return;
         }
     }
-    let awake: Vec<GhostSeatId> = world
-        .get_resource::<GhostSeatIndex>()
-        .map(|index| index.in_boot_order().collect())
-        .unwrap_or_default();
+    let awake = awake_seats(world);
     let gone = if awake.is_empty() {
         Some("no_awake_seat")
     } else if !awake.contains(&seat) {
@@ -142,6 +140,13 @@ fn open(world: &mut World, origin: Origin, seat: GhostSeatId, page: PageRequest)
     desk_mut(world).shown = Some(seat);
     let description = describe(world, &awake, seat);
     reactor_show::show_settings_window(world, description, page);
+}
+
+fn awake_seats(world: &World) -> Vec<GhostSeatId> {
+    world
+        .get_resource::<GhostSeatIndex>()
+        .map(|index| index.in_boot_order().collect())
+        .unwrap_or_default()
 }
 
 fn unavailable(origin: Origin, reason: &SkipReason) {
@@ -188,6 +193,79 @@ fn describe(world: &World, awake: &[GhostSeatId], shown: GhostSeatId) -> Setting
         acked: desk.map(|d| d.acked.clone()).unwrap_or_default(),
         subject_acked: desk.map_or(EditSerial(0), |d| d.subject_acked),
     })
+}
+
+/// 窓が開いた知らせ（下げて描いている値の文もここで組み直す）。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn on_opened(world: &mut World) {
+    desk_mut(world).open = true;
+    refresh(world);
+}
+
+/// 窓が閉じた知らせ。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn on_closed(world: &mut World) {
+    desk_mut(world).open = false;
+}
+
+/// ページを選んだ知らせ（次に開くときのページに使う）。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn on_page_selected(world: &mut World, page: SettingsPageId) {
+    match model::page_kind(page) {
+        Some(kind) => desk_mut(world).last_page = Some(kind),
+        None => warn!(
+            event = "settings_page_unknown",
+            page = page.0,
+            "[settings] 知らないページが選ばれたので、前回のページを替えません"
+        ),
+    }
+}
+
+/// 相手を選び替えた知らせ（`index` は起きた順の席の位置）。
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn on_subject_selected(
+    world: &mut World,
+    page: SettingsPageId,
+    index: usize,
+    serial: EditSerial,
+) {
+    let seat = world
+        .get_resource::<GhostSeatIndex>()
+        .and_then(|seats| seats.in_boot_order().nth(index));
+    let mut desk = desk_mut(world);
+    desk.subject_acked = desk.subject_acked.max(serial);
+    match seat {
+        Some(seat) => {
+            debug!(
+                event = "settings_subject_selected",
+                page = page.0,
+                seat = seat.get(),
+                "[settings] 出しているゴーストを替えます"
+            );
+            desk.shown = Some(seat);
+        }
+        None => warn!(
+            event = "settings_subject_unknown",
+            page = page.0,
+            index,
+            "[settings] 選ばれた位置に席が無いので、出しているゴーストを替えません"
+        ),
+    }
+    refresh(world);
+}
+
+/// 窓が開いている間だけ、記述を組み直して中身だけを替える口で送る。
+fn refresh(world: &mut World) {
+    let Some(shown) = world
+        .get_non_send::<SettingsDesk>()
+        .filter(|desk| desk.open)
+        .and_then(|desk| desk.shown)
+    else {
+        return;
+    };
+    let awake = awake_seats(world);
+    let description = describe(world, &awake, shown);
+    reactor_show::refresh_settings_window(world, description);
 }
 
 /// 書きの仕事が窓口へ返す「書けた」の知らせ（MCP の書きは番号を持たない）。

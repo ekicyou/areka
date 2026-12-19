@@ -214,6 +214,7 @@ mod dispatching {
             releases: 0,
             shown: Vec::new(),
             settings: Vec::new(),
+            refreshed: Vec::new(),
         }));
         world.insert_non_send(Rc::clone(&fake));
         (world, a, b, fake)

@@ -46,6 +46,7 @@ fn fake_world(state: FoundationState) -> (World, Fake) {
         releases: 0,
         shown: Vec::new(),
         settings: Vec::new(),
+        refreshed: Vec::new(),
     }));
     world.insert_non_send(Rc::clone(&fake));
     (world, fake)

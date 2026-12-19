@@ -146,7 +146,7 @@
   - _Dispatch: standard — 分かれ道と確かめは設計が決めるが、窓口の状態と開く道を新しく組む_
   - _Requirements: 1.4, 1.5, 7.2, 8.1, 8.5, 8.6, 9.1, 9.2, 9.3, 9.4, 9.5_
 
-- [ ] 3.4 窓からの値でない知らせ（開いた・閉じた・ページ・相手）を受ける
+- [x] 3.4 窓からの値でない知らせ（開いた・閉じた・ページ・相手）を受ける
   - 開いた・閉じたの知らせで窓口の「開いているか」を替え、ページを選んだ知らせで前回のページを控える（起動の間だけ・記憶には書かない）
   - 相手を選び替えた知らせで出している席を替え、相手の受けた番号を進め、記述を組み直して中身だけを替える口で送る。下げて描いている値の文はこのときと開いたときに組み直す
   - 窓が閉じている間は送り直さない
@@ -278,3 +278,4 @@
 - 3.1: `crates/areka/src/settings/model.rs` の `build_description(&SettingsView)`・`page_id`・`page_for_dialog_id`・`next_shown_seat`・`capped_notes`。ページは ThisGhost=1・Advanced=2、項目は ZOOM=1・BALLOON_SYNC=2・MAX_FRAMES=3・MAX_PIXELS=4・MAX_TOTAL_PIXELS=5。`mod model;` の `cfg_attr(not(test), allow(dead_code))` は 3.3 で外す
 - 3.2: 起動の前の上限の読み `settings::load_at_boot(&default_app_profile_dir())` は main.rs の install_boot_context の後・最初のゴーストの前に 1 か所だけ既にある＝5.1 は呼び足さず 1 回だけ走ることを確かめる。`limits_memory::write_job(world, seat, kind, value, serial, done) -> Option<Job>`（None は書き手の席が無い＝呼び手が番号を受けたことにする）。`settings/mod.rs` に `WakingSender<` を書いたので tick_gate_config_producers_tests の表に行がある。`alloc_talk_shiori_tests::a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` は全体の並行の走りで割り当ての数え漏れの揺れで赤になることがある（単独では緑・この spec の変更と無関係）
 - 3.3: 窓口は `settings::SettingsDesk`（今は `desk_mut` で初めて使うときに入れる NonSend。3.6 で受け口の Receiver を足すときに register で入れる）。開く道は `settings::{open_from_menu(world, owner), open_from_script(world, seat, id)}`（4.2・5.1 が呼ぶ。今は cfg_attr の allow つき）。送り口は `menu::reactor_show::show_settings_window`、偽の土台は `settings` の列に記録する。「情報」の窓の分かれ道は `ReactorWindowStep`
+- 3.4: 値でない知らせは `settings::{on_opened, on_closed, on_page_selected, on_subject_selected}` の 4 つ（私有の `refresh` は開いている間だけ中身を替える口で送る）。設計の単一の口 `on_notice(world, SettingsNotice)`（6 腕の match）は 3.6 で組み、5.1 はそれへ `Notice::Settings` を渡す。3.6 では `on_closed` と `on_subject_selected` に表示倍率の畳んだ 1 行の区切りを足す。送り口 `menu::reactor_show::refresh_settings_window`、偽の土台は `refreshed`

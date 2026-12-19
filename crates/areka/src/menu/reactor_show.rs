@@ -112,6 +112,7 @@ pub(crate) struct FakeFoundation {
     /// 頼まれた文章の窓の鍵と、その時点の前面の戻しの回数。
     pub shown: Vec<(TextWindowId, usize)>,
     pub settings: Vec<(SettingsWindowDescription, PageRequest)>,
+    pub refreshed: Vec<SettingsWindowDescription>,
 }
 
 pub(crate) fn foundation_state(world: &mut World) -> Option<FoundationState> {
@@ -177,6 +178,18 @@ pub(crate) fn show_settings_window(
     }
     if let Some(mut reactor) = world.get_non_send_mut::<ReactorDesk>() {
         reactor.foundation().show_settings_window(description, page);
+    }
+}
+
+/// 開いている設定の窓の中身だけを替えるよう土台へ頼む。
+pub(crate) fn refresh_settings_window(world: &mut World, description: SettingsWindowDescription) {
+    #[cfg(test)]
+    if let Some(fake) = world.get_non_send::<Rc<RefCell<FakeFoundation>>>() {
+        fake.borrow_mut().refreshed.push(description);
+        return;
+    }
+    if let Some(mut reactor) = world.get_non_send_mut::<ReactorDesk>() {
+        reactor.foundation().refresh_settings_window(description);
     }
 }
 

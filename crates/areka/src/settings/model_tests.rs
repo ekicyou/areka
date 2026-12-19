@@ -340,3 +340,11 @@ fn next_shown_seat_is_the_first_awake_other_than_the_ended() {
     assert_eq!(next_shown_seat(&s[..1], s[0]), None);
     assert_eq!(next_shown_seat(&[], s[0]), None);
 }
+
+#[test]
+fn a_page_id_maps_back_to_its_kind() {
+    for kind in [PageKind::ThisGhost, PageKind::Advanced] {
+        assert_eq!(page_kind(page_id(kind)), Some(kind));
+    }
+    assert_eq!(page_kind(SettingsPageId(0)), None);
+}
