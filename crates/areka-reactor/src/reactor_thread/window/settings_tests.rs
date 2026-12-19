@@ -171,3 +171,45 @@ fn page_tag_round_trips() {
     assert_eq!(page_of_tag("x"), None);
     assert_eq!(page_of_tag("-1"), None);
 }
+
+#[test]
+fn page_shown_falls_back_to_the_first_page() {
+    let pages = vec![page(1, None, &[]), page(2, None, &[])];
+    assert_eq!(
+        page_shown(&pages, SettingsPageId(2)).map(|p| p.id),
+        Some(SettingsPageId(2))
+    );
+    assert_eq!(
+        page_shown(&pages, SettingsPageId(9)).map(|p| p.id),
+        Some(SettingsPageId(1))
+    );
+    assert!(page_shown(&[], SettingsPageId(1)).is_none());
+}
+
+#[test]
+fn subject_shown_takes_the_draft_and_reads_out_of_range_as_first() {
+    let mut subject = page(1, Some(7), &[]).subject.unwrap();
+    assert_eq!(subject_shown(&subject, Some((EditSerial(1), 1))), 1);
+    assert_eq!(subject_shown(&subject, Some((EditSerial(0), 1))), 0);
+    assert_eq!(subject_shown(&subject, Some((EditSerial(1), 5))), 0);
+    subject.selected = 5;
+    assert_eq!(subject_shown(&subject, None), 0);
+}
+
+#[test]
+fn settle_subject_drafts_keeps_only_newer_than_acked_on_described_subjects() {
+    let mut acked = page(1, Some(7), &[]);
+    acked.subject.as_mut().unwrap().acked = EditSerial(3);
+    let new = window(vec![acked, page(2, None, &[])]);
+    let mut kept: BTreeMap<SettingsPageId, (EditSerial, usize)> = [
+        (SettingsPageId(1), (EditSerial(4), 1)),
+        (SettingsPageId(2), (EditSerial(9), 1)),
+        (SettingsPageId(3), (EditSerial(9), 1)),
+    ]
+    .into();
+    settle_subject_drafts(&mut kept, &new);
+    assert_eq!(kept, [(SettingsPageId(1), (EditSerial(4), 1))].into());
+    let mut stale: BTreeMap<_, _> = [(SettingsPageId(1), (EditSerial(3), 1))].into();
+    settle_subject_drafts(&mut stale, &new);
+    assert!(stale.is_empty());
+}

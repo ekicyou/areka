@@ -80,7 +80,7 @@
   - _Dispatch: standard — 規則は設計が決めるが、下書きと番号の決め方を新しく書く_
   - _Requirements: 4.6, 4.8, 5.5, 6.2_
 
-- [ ] 2.4 設定の窓の骨組みを上流の部品で描く
+- [x] 2.4 設定の窓の骨組みを上流の部品で描く
   - 題「設定」の窓に、左のページの一覧（上流の `NavigationView`・左に固定・設定の項目と開閉のボタンと戻るボタンを出さない）と右の選んだページの中身を、上流の公開の宣言だけで組む。ページの一覧は記述の順に並べ、各ページに読み上げの名前を付ける
   - ページの上に値を出している相手を出し、選べる相手が 2 つ以上なら選び替えの部品（`ComboBox`）、1 つなら名前の文だけを出す。見出しは見出しの階層つきの文にし、見出しのそばの文と窓の上の知らせ（`InfoBar`）を出す。中身は全体をスクロールできる形にする
   - ページを選ぶと部品の状態を替えてページを選んだ知らせを送り、相手を選び替えると番号つきの知らせを送る。Esc で窓を閉じ、閉じるボタン・Alt＋F4・閉鎖要求は WinUI の既定に任せる
@@ -273,3 +273,4 @@
 - 2.1: 設定の窓の型は `areka_reactor::api`（根から再公開）。本体の `crates/areka/src/reactor/icon_actions.rs` の `Notice::Settings` の腕は今は debug だけ＝5.1 で窓口へ渡す
 - 2.2: `Foundation::{show_settings_window(window, page), refresh_settings_window(window)}`・`Job::{ShowSettingsWindow(Box<..>, PageRequest), RefreshSettingsWindow(Box<..>)}`。`reactor_thread/mod.rs` の `run_job` に両方を捨てる仮の腕がある＝2.6 で置き換える
 - 2.3: `reactor_thread/window/settings.rs` の純粋な関数は `shown`・`settle_drafts`・`slider_value(f64, min, max)`・`integer_entry(Option<f64>)`・`preset_index`・`requested_page`・`page_tag`/`page_of_tag`。今は `#[cfg_attr(not(test), allow(dead_code))]`＝2.4/2.5 で使ったら外す。相手の選び替えの下書きは `shown` を `SettingsSubject.acked` に当てる
+- 2.4: `SettingsWindow` の入力は `SettingsWindowInput { window: Rc<SettingsWindowDescription>, page: PageCall { serial, request } }`（window/settings.rs・`pub(in crate::reactor_thread)`、2.6 で window/mod.rs から再公開）。取っ手は `settings::open_hwnd()`。`window/mod.rs` の `#[allow(dead_code)] mod settings;` は 2.6 で外す。相手の下書きはページごとの BTreeMap。下書きの通し番号の数え手 `next_serial` は 2.5 の項目の下書きでも使う
