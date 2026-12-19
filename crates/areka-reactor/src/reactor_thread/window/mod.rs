@@ -1,5 +1,6 @@
 //! reactor のスレッドで上流の部品として作る窓の区画。
 
+mod settings;
 mod text;
 
 pub(super) use text::{

@@ -70,7 +70,7 @@
   - _Dispatch: mechanical — 文章の窓を開く口と同じ送り方で 2 つ足す_
   - _Requirements: 1.5, 7.2, 8.5, 9.3_
 
-- [ ] 2.3 (P) 窓の中の値の決め方を純粋な関数で作る
+- [x] 2.3 (P) 窓の中の値の決め方を純粋な関数で作る
   - 窓の区画に設定の窓のファイルを作り、出す値の決め方（下書きの番号が受けた番号より大きい間は下書き、そうでなければ宣言の値）、受けた番号以下の下書きを捨てること、相手の鍵が変わったら項目の下書きを全部捨てることを純粋な関数にする
   - バーの浮動小数を丸めて範囲へ収める写し、整数の欄の値を「有限・整数・0〜2^53−1 なら値、それ以外は整数でない」へ写す関数、覚えた値に合う選択肢の位置（無ければ選ばない）を決める関数、ページの要求の解き方（新しく開くときはそのページ、開いているときは選ぶ要求だけが替える）を作る。ページの鍵は文字の tag との写しも往復できるようにする
   - 兄弟テストで、下書きと受けた番号、相手の鍵が変わったとき、NaN・小数・負・2^53・空の入力、選択肢に無い値、そのまま・選ぶの 2 つの要求を固定する
@@ -272,3 +272,4 @@
 - 1.5: 本体の口は `BodySystems::open_settings: fn(&mut World, GhostSeatId, Option<&str>)`。本体（areka main.rs の BODY_SYSTEMS）は今は `skip_open_settings` を差している＝5.1 で窓口の台本から開く道へ差し替える
 - 2.1: 設定の窓の型は `areka_reactor::api`（根から再公開）。本体の `crates/areka/src/reactor/icon_actions.rs` の `Notice::Settings` の腕は今は debug だけ＝5.1 で窓口へ渡す
 - 2.2: `Foundation::{show_settings_window(window, page), refresh_settings_window(window)}`・`Job::{ShowSettingsWindow(Box<..>, PageRequest), RefreshSettingsWindow(Box<..>)}`。`reactor_thread/mod.rs` の `run_job` に両方を捨てる仮の腕がある＝2.6 で置き換える
+- 2.3: `reactor_thread/window/settings.rs` の純粋な関数は `shown`・`settle_drafts`・`slider_value(f64, min, max)`・`integer_entry(Option<f64>)`・`preset_index`・`requested_page`・`page_tag`/`page_of_tag`。今は `#[cfg_attr(not(test), allow(dead_code))]`＝2.4/2.5 で使ったら外す。相手の選び替えの下書きは `shown` を `SettingsSubject.acked` に当てる
