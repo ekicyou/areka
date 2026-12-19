@@ -517,6 +517,7 @@ fn run_job(job: Job) {
             app::show_text_window(id, window);
             return;
         }
+        Job::ShowSettingsWindow(..) | Job::RefreshSettingsWindow(..) => return,
         Job::Open { .. } | Job::Close { .. } | Job::Stop => {
             STAGE.with_borrow(|stage| run_part_job(job, stage.as_ref()));
             return;

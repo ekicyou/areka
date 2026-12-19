@@ -12,8 +12,9 @@ use areka_actor::{ActorHandle, spawn_actor};
 use tracing::{debug, error, info};
 
 use crate::api::{
-    FoundationConfig, FoundationState, IconId, Notice, Outcome, PartDescription, ScreenPoint,
-    StartFailure, TextWindowDescription, TextWindowId, TrayIcon, UnavailableReason,
+    FoundationConfig, FoundationState, IconId, Notice, Outcome, PageRequest, PartDescription,
+    ScreenPoint, SettingsWindowDescription, StartFailure, TextWindowDescription, TextWindowId,
+    TrayIcon, UnavailableReason,
 };
 use crate::bridge::{EndCause, Event, Job, Ticket};
 use crate::ledger::{Admission, Ledger, Resolved};
@@ -204,6 +205,17 @@ impl Foundation {
     /// 結果は返さない。起動中は溜め、使えない・止まったときは送らない。
     pub fn show_text_window(&mut self, id: TextWindowId, window: TextWindowDescription) {
         self.send_if_open(Job::ShowTextWindow(id, Box::new(window)));
+    }
+
+    /// 設定の窓を開くか、開いていれば中身を記述に合わせて最小化から戻し前へ出す。
+    /// 起動中は溜め、使えない・止まったときは送らない。結果は返さない。
+    pub fn show_settings_window(&mut self, window: SettingsWindowDescription, page: PageRequest) {
+        self.send_if_open(Job::ShowSettingsWindow(Box::new(window), page));
+    }
+
+    /// 窓を前へ出さずに中身だけを記述に合わせる。閉じているときは次に開く宣言だけが替わる。
+    pub fn refresh_settings_window(&mut self, window: SettingsWindowDescription) {
+        self.send_if_open(Job::RefreshSettingsWindow(Box::new(window)));
     }
 
     /// `pump` が受け取った知らせを、届いた順に取り出す。

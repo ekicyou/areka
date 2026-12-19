@@ -61,7 +61,7 @@
   - _Dispatch: mechanical — 型の形と名前を設計がそのまま与える_
   - _Requirements: 2.1, 3.1, 4.1, 4.2, 5.1, 5.10, 6.4_
 
-- [ ] 2.2 (P) 土台の取っ手に「設定の窓を開く・前へ出す」「中身だけを替える」の 2 つの口を足す
+- [x] 2.2 (P) 土台の取っ手に「設定の窓を開く・前へ出す」「中身だけを替える」の 2 つの口を足す
   - 線を渡る仕事を 2 つ足し、土台の取っ手の 2 つの口は起動中と使える間だけ送る（起動中は今の溜める道に乗る）。使えない・止まったときは送らない
   - 兄弟テストで、起動中は 2 つの仕事を溜めて準備ができたときに送ること、使えない・止まったときは送らないこと、設定の窓の知らせが届いた順に取り出されることを固定する
   - 完了の状態: 土台の取っ手の兄弟テストが緑
@@ -271,3 +271,4 @@
 - 1.4: 共有の書きの列は `crate::write_queue::{push(world, Job) -> Result<(), ()>, close, Job, WriteQueue}`。areka の crate は lib の的が無いので `cargo test -p areka --bins`
 - 1.5: 本体の口は `BodySystems::open_settings: fn(&mut World, GhostSeatId, Option<&str>)`。本体（areka main.rs の BODY_SYSTEMS）は今は `skip_open_settings` を差している＝5.1 で窓口の台本から開く道へ差し替える
 - 2.1: 設定の窓の型は `areka_reactor::api`（根から再公開）。本体の `crates/areka/src/reactor/icon_actions.rs` の `Notice::Settings` の腕は今は debug だけ＝5.1 で窓口へ渡す
+- 2.2: `Foundation::{show_settings_window(window, page), refresh_settings_window(window)}`・`Job::{ShowSettingsWindow(Box<..>, PageRequest), RefreshSettingsWindow(Box<..>)}`。`reactor_thread/mod.rs` の `run_job` に両方を捨てる仮の腕がある＝2.6 で置き換える

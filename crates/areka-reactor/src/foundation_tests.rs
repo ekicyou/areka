@@ -9,9 +9,9 @@ use tracing::Level;
 use super::*;
 use crate::api::{
     CopyButton, HiddenWindow, IconId, IconPixels, ItemId, MenuDescription, MenuEntry,
-    MenuItemDescription, MenuLabel, Notice, NotifyIconSource, PopupBounds, RuntimeCheck,
-    StartFailure, TextTab, TextWindowDescription, TextWindowId, TrayIcon, TraySource,
-    UnavailableReason,
+    MenuItemDescription, MenuLabel, Notice, NotifyIconSource, PageRequest, PopupBounds,
+    RuntimeCheck, SettingsNotice, SettingsPageId, SettingsWindowDescription, StartFailure, TextTab,
+    TextWindowDescription, TextWindowId, TrayIcon, TraySource, UnavailableReason,
 };
 use crate::bridge::{Event, Job, PartEnd};
 
@@ -121,12 +121,22 @@ fn text_window(title: &str) -> TextWindowDescription {
     }
 }
 
+fn settings_window(title: &str) -> SettingsWindowDescription {
+    SettingsWindowDescription {
+        title: title.to_string(),
+        pages: Vec::new(),
+        banner: None,
+    }
+}
+
 fn send_every_unanswered_job(f: &mut Foundation) {
     f.set_icon(IconId(1), icon("a"));
     f.remove_icon(IconId(1));
     f.clear_icons();
     f.release_foreground();
     f.show_text_window(TextWindowId(7), text_window("t"));
+    f.show_settings_window(settings_window("s"), PageRequest::Select(SettingsPageId(2)));
+    f.refresh_settings_window(settings_window("r"));
 }
 
 /// 届いた仕事を全部写し、線が切れるまで終わらない本体。
@@ -472,6 +482,11 @@ fn unanswered_jobs_sent_while_starting_arrive_in_the_order_sent_once_usable() {
             Job::ClearIcons,
             Job::ReleaseForeground,
             Job::ShowTextWindow(TextWindowId(7), Box::new(text_window("t"))),
+            Job::ShowSettingsWindow(
+                Box::new(settings_window("s")),
+                PageRequest::Select(SettingsPageId(2))
+            ),
+            Job::RefreshSettingsWindow(Box::new(settings_window("r"))),
             Job::SetIcon {
                 id: IconId(2),
                 icon: icon("b")
@@ -521,6 +536,9 @@ fn notices_are_taken_once_in_arrival_order_after_a_pump_and_resolve_no_part() {
         Notice::CloseRequested {
             window: HiddenWindow::Host,
         },
+        Notice::Settings(SettingsNotice::Opened),
+        Notice::Settings(SettingsNotice::PageSelected(SettingsPageId(2))),
+        Notice::Settings(SettingsNotice::Closed),
     ];
     let sent = notices.clone();
     let (go_tx, go_rx) = mpsc::channel::<()>();
