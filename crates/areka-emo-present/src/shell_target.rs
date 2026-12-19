@@ -360,13 +360,13 @@ fn load_shell_target_with(
                 surface_id = *id,
                 adopted = adopted.as_str(),
                 dropped = ?dropped,
-                "shell: 同じ番号へ解決する面の画像が複数在る（ファイル名の辞書順で最小を採用・R1.5）"
+                "shell: 同じ番号へ解決する面の画像が複数在る（ファイル名の辞書順で最小を採用）"
             );
         }
         for file in &selection.overflow {
             tracing::debug!(
                 file = file.as_str(),
-                "shell: 数字が面の番号として大きすぎるので面の画像と認めない（R1.6）"
+                "shell: 数字が面の番号として大きすぎるので面の画像と認めない"
             );
         }
     }
@@ -472,14 +472,14 @@ fn load_shell_target_with(
             tracing::debug!(
                 surface_id,
                 file = file.as_str(),
-                "shell: element0 が在るため面の画像を土台に使わなかった（R6.2）"
+                "shell: element0 が在るため面の画像を土台に使わなかった"
             );
         }
         for &(surface_id, dangling_target) in &target.dangling {
             tracing::warn!(
                 surface_id,
                 target = dangling_target,
-                "shell: コマの相手の面が宣言も画像も無い（描かずに続行・R3.5）"
+                "shell: コマの相手の面が宣言も画像も無い（描かずに続行）"
             );
         }
         for error in &target.bake_errors {
@@ -521,7 +521,7 @@ fn load_shell_target_with(
                 shell_dir = %shell_dir.display(),
                 surfaces_txt,
                 surfaces = target.images.len(),
-                "shell: surfaces.txt が面を定義しないので、面の画像だけで面を組んだ（要件 7.3）"
+                "shell: surfaces.txt が面を定義しないので、面の画像だけで面を組んだ"
             );
         }
         tracing::info!(
@@ -862,7 +862,7 @@ fn list_file_names(shell_dir: &Path, records: LoadRecords) -> Result<Vec<String>
         tracing::error!(
             shell_dir = %shell_dir.display(),
             error = %source,
-            "shell: シェルのフォルダの一覧に失敗（画像 0 件として先へ進まない・R1.7）"
+            "shell: シェルのフォルダの一覧に失敗（画像 0 件として先へ進まない）"
         );
         ShellLoadError::List {
             path: shell_dir.to_path_buf(),

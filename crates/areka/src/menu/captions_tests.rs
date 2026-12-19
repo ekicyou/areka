@@ -442,7 +442,7 @@ fn timeout_defaults_every_id_with_one_warn_carrying_the_reason() {
     assert!(warns[0].contains("[menu]"), "{:?}", warns[0]);
     assert!(
         matches!(interpreted.visibility, Visibility::Show),
-        "返事が来なくてもメニューは出す（要件 3.7）"
+        "返事が来なくてもメニューは出す"
     );
 }
 

@@ -236,7 +236,7 @@ mod tests {
         ] {
             assert!(
                 !is_allowed_resource_id(id),
-                "{id} は問い合わせない名前なので許可集合に属してはならない（要件 3.8／3.6）"
+                "{id} は問い合わせない名前なので許可集合に属してはならない"
             );
         }
     }
@@ -267,7 +267,7 @@ mod tests {
         ] {
             assert!(
                 !is_allowed_resource_id(id),
-                "{id} は windows-reactor 待ちか取らない裁定の名前なので許可集合に属してはならない（要件 4.1・5.3・6.1）"
+                "{id} は windows-reactor 待ちか取らない裁定の名前なので許可集合に属してはならない"
             );
         }
     }
