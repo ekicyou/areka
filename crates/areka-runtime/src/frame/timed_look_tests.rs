@@ -4,13 +4,15 @@ use std::sync::mpsc::channel;
 
 use areka_emo_compose::ScaleRatio;
 use areka_emo_present::{DisplayZoom, TagScale};
+use areka_placement::chain_finalize::ChainFinalized;
+use areka_placement::chain_realign::ChainRealignPending;
 use areka_placement::display_scaling::DisplayScaling;
 use areka_placement::dpi_sync::DpiSyncHold;
-use areka_placement::follow::{OsuwariSeat, ShownShellScale, begin_osuwari};
+use areka_placement::follow::{Anchored, OsuwariSeat, ShownShellScale, begin_osuwari};
 use areka_placement::osuwari_args::OsuwariSpec;
-use areka_placement::resolver::PointPx;
+use areka_placement::resolver::{Anchor, PointPx};
 use areka_placement::seat::GhostSeatId;
-use areka_placement::seat_windows::SeatStateForTest;
+use areka_placement::seat_windows::{SeatStateForTest, seat_state};
 use areka_sakura::{EasingChoice, TalkId};
 use dola::TimeSpan;
 use dola::time::testing::{at_ms, ms};
@@ -581,4 +583,147 @@ fn a_user_zoom_during_a_timed_tag_change_sends_once_with_references_without_the_
         events.is_empty(),
         "終わりのフレームはタグの倍率だけ: {events:?}"
     );
+}
+
+/// 窓の位置と大きさから、既定の基準位置（横は幅の半分・縦は下の辺）で読んだシェル原点。
+/// 横の倍率が負の間は、基準位置を窓の中で左右に写して読む。
+fn origin_of(harness: &FrameHarness, scope: usize, mirrored: bool) -> (i32, i32) {
+    let window = harness.char_window(scope);
+    let at = pos_of(&harness.world, window).expect("位置");
+    let size = size_of(&harness.world, window).expect("大きさ");
+    let half = size.width / 2;
+    let x = if mirrored { size.width - half } else { half };
+    (at.x + x, at.y + size.height)
+}
+
+fn anchored(harness: &mut FrameHarness, scope: usize, anchor: Anchor) {
+    let window = harness.char_window(scope);
+    harness.world.entity_mut(window).insert(Anchored(anchor));
+}
+
+#[test]
+fn a_timed_scaling_keeps_the_shell_origin_of_a_floating_window_on_every_frame() {
+    let (mut harness, mut fake) = settled();
+    anchored(&mut harness, 0, Anchor::Free);
+    let origin = origin_of(&harness, 0, false);
+    let native = fake.target(shell_target(0)).native;
+    let mut timed = TimedWindows::default();
+    timed.accept(scaling(0, 200.0, 200.0, ms(1000), 0));
+    for (now, percent) in [(250, 125.0), (500, 150.0), (750, 175.0), (1000, 200.0)] {
+        frame(&mut timed, &mut harness, &mut fake, now);
+        assert_eq!(
+            size_of(&harness.world, harness.char_window(0)),
+            sized(tag(percent, percent), ScaleRatio::ONE, native),
+            "{now}ms"
+        );
+        assert_eq!(origin_of(&harness, 0, false), origin, "{now}ms");
+    }
+
+    timed.accept(scaling(0, 100.0, 100.0, ms(1000), 1000));
+    for now in [1250, 1500, 1750, 2000] {
+        frame(&mut timed, &mut harness, &mut fake, now);
+        assert_eq!(origin_of(&harness, 0, false), origin, "{now}ms");
+    }
+    assert_eq!(
+        size_of(&harness.world, harness.char_window(0)),
+        sized(TagScale::ONE, ScaleRatio::ONE, native)
+    );
+}
+
+#[test]
+fn a_tag_scaling_keeps_the_shell_origin_of_top_and_left_snapped_windows() {
+    for anchor in [Anchor::Top, Anchor::Left, Anchor::Right] {
+        let (mut harness, mut fake) = settled();
+        anchored(&mut harness, 0, anchor);
+        let origin = origin_of(&harness, 0, false);
+        let mut timed = TimedWindows::default();
+        timed.accept(scaling(0, 200.0, 200.0, ms(1000), 0));
+        for now in [500, 1000] {
+            frame(&mut timed, &mut harness, &mut fake, now);
+            assert_eq!(origin_of(&harness, 0, false), origin, "{anchor:?} {now}ms");
+        }
+    }
+}
+
+#[test]
+fn an_untimed_scaling_with_different_axes_keeps_the_shell_origin() {
+    let (mut harness, mut fake) = settled();
+    anchored(&mut harness, 0, Anchor::Free);
+    let origin = origin_of(&harness, 0, false);
+    let native = fake.target(shell_target(0)).native;
+    let mut timed = TimedWindows::default();
+
+    timed.accept(scaling(0, 200.0, 50.0, TimeSpan::ZERO, 0));
+    frame(&mut timed, &mut harness, &mut fake, 0);
+
+    assert_eq!(
+        size_of(&harness.world, harness.char_window(0)),
+        sized(tag(200.0, 50.0), ScaleRatio::ONE, native)
+    );
+    assert_eq!(origin_of(&harness, 0, false), origin);
+}
+
+/// 横の裏返しでは、裏返った絵の基準位置（窓の中で左右に写した点）を同じ原点に置く。
+#[test]
+fn a_negative_horizontal_scaling_keeps_the_mirrored_base_point_on_the_origin() {
+    let (mut harness, mut fake) = settled();
+    anchored(&mut harness, 0, Anchor::Free);
+    let origin = origin_of(&harness, 0, false);
+    let native = fake.target(shell_target(0)).native;
+    let mut timed = TimedWindows::default();
+    let percent = (101..200)
+        .map(f64::from)
+        .find(|&p| tag(p, p).extent(ScaleRatio::ONE, native).0 % 2 == 1)
+        .expect("奇数の幅になる倍率がある");
+
+    timed.accept(scaling(0, -percent, percent, TimeSpan::ZERO, 0));
+    frame(&mut timed, &mut harness, &mut fake, 0);
+    assert_eq!(origin_of(&harness, 0, true), origin, "{percent}%");
+
+    timed.accept(scaling(0, percent, percent, ms(1000), 10));
+    for now in [510, 1010] {
+        frame(&mut timed, &mut harness, &mut fake, now);
+    }
+    assert_eq!(origin_of(&harness, 0, false), origin);
+}
+
+/// 遊ぶ人の倍率の変わりは今の決まりのまま（浮いた窓は左上を保つ）。
+#[test]
+fn a_user_zoom_change_keeps_the_top_left_of_a_floating_window() {
+    let (mut harness, mut fake) = settled();
+    anchored(&mut harness, 0, Anchor::Free);
+    let window = harness.char_window(0);
+    let before = pos_of(&harness.world, window);
+
+    let (tx, rx) = channel();
+    tx.send(ScalingChange::Shell(DisplayZoom::new(150).expect("150%")))
+        .expect("受け口は生きている");
+    harness.advance_frame();
+    harness.run_display_scaling_phase(&mut fake, &rx);
+
+    assert_ne!(
+        size_of(&harness.world, window),
+        sized(
+            TagScale::ONE,
+            ScaleRatio::ONE,
+            fake.target(shell_target(0)).native
+        )
+    );
+    assert_eq!(pos_of(&harness.world, window), before);
+}
+
+/// タグの倍率では連鎖の解き直しを武装しない（解き直すと原点が動く）。
+#[test]
+fn a_tag_scaling_does_not_arm_the_chain_realign() {
+    let (mut harness, mut fake) = settled();
+    harness.world.put_first_seat_state(ChainFinalized);
+    let mut timed = TimedWindows::default();
+    timed.accept(scaling(0, 200.0, 200.0, ms(1000), 0));
+    for now in [500, 1000] {
+        frame(&mut timed, &mut harness, &mut fake, now);
+        assert!(
+            seat_state::<ChainRealignPending>(&harness.world, SEAT).is_none(),
+            "{now}ms"
+        );
+    }
 }

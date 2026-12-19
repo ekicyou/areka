@@ -17,6 +17,7 @@ use areka_placement::descript_window_keys::BalloonSyncScale;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::display_scaling::{DisplayScaling, StandardSizes, seat_display_scaling};
 use areka_placement::dpi_sync::DpiSyncHold;
+use areka_placement::follow::ResizeRule;
 use areka_placement::reseed_scaling::{
     reseed_for_scaling, scaling_reseed_scopes, take_keyword_bases,
 };
@@ -170,6 +171,7 @@ fn note_capped_in_seat(capped: &mut HashSet<TargetId>, seat: GhostSeatId, world:
                     window,
                     scope,
                     kind,
+                    rule: ResizeRule::Anchor,
                 });
             }
         }
@@ -412,6 +414,7 @@ fn pass_zooms_and_pick_changed<S: ZoomSource>(
                     window,
                     scope,
                     kind,
+                    rule: ResizeRule::Anchor,
                 });
             }
         }

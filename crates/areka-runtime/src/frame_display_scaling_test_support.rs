@@ -244,6 +244,10 @@ impl ZoomSource for FakeZoomPresenter {
 }
 
 impl LookSink for FakeZoomPresenter {
+    fn tag_scale(&self, target: TargetId) -> TagScale {
+        self.tags.get(&target).copied().unwrap_or(TagScale::ONE)
+    }
+
     fn set_tag_scale(&mut self, target: TargetId, tag: TagScale) -> bool {
         if !self.targets.contains_key(&target) {
             return false;

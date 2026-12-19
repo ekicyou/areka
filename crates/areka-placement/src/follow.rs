@@ -139,7 +139,8 @@ pub(crate) use self::work_area_clamp::GroupShift;
 
 // 窓の移動・寸の口。呼び手は `areka_runtime::…`（`anchor_changed_system` は schedule に登録しない見本）。
 pub use self::window_move::{
-    anchor_changed_system, move_window_to, resize_window_keep_position, resize_window_to,
+    ResizeRule, anchor_changed_system, move_window_to, resize_window_by,
+    resize_window_keep_position, resize_window_to,
 };
 // 外へはテストのビルド（`test-support`）でだけ開く。crate の中は使い手がある（道と名前は同じ）。
 #[cfg(feature = "test-support")]

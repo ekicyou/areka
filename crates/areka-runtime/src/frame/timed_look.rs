@@ -1,10 +1,12 @@
-//! タグの倍率と透明度を表示層へ書き、描く倍率の変わった窓を表示倍率の道でそろえる。
+//! タグの倍率と透明度を表示層へ書き、描く倍率の変わった窓をシェル原点を留めてそろえる。
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_present::{EmoPresenter, TagScale, TargetId};
+use areka_placement::basepos::MirrorX;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::display_scaling::seat_display_scaling;
+use areka_placement::follow::ResizeRule;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 use bevy_ecs::world::World;
@@ -18,6 +20,8 @@ use super::{balloon_target, shell_target};
 
 /// 見え方の相が表示層へ求める口（本番は [`EmoPresenter`]・テストは偽の表示層）。
 pub(crate) trait LookSink: ZoomSource {
+    /// 今のタグの倍率。
+    fn tag_scale(&self, target: TargetId) -> TagScale;
     /// タグの倍率を渡す（描き直しはしない）。変わったら `true`。
     fn set_tag_scale(&mut self, target: TargetId, tag: TagScale) -> bool;
     /// 不透明度（0.0〜1.0）を書く。変わったら `true`。
@@ -27,6 +31,10 @@ pub(crate) trait LookSink: ZoomSource {
 }
 
 impl LookSink for EmoPresenter {
+    fn tag_scale(&self, target: TargetId) -> TagScale {
+        self.target_tag_scale(target)
+    }
+
     fn set_tag_scale(&mut self, target: TargetId, tag: TagScale) -> bool {
         self.set_target_tag_scale(target, tag)
     }
@@ -80,11 +88,16 @@ pub(super) fn write_looks<S: LookSink>(
             );
             continue;
         };
+        let before = source.tag_scale(shell_target(scope));
         if source.set_tag_scale(shell_target(scope), tag) {
             chars.push(RescaleWindow {
                 window: char_window,
                 scope: scope as usize,
                 kind: GhostWindowKind::Char,
+                rule: ResizeRule::KeepOrigin(MirrorX {
+                    before: before.percent().0 < 0.0,
+                    after: tag.percent().0 < 0.0,
+                }),
             });
         }
         if let Some(balloon_window) = windows.balloon_window(scope as usize) {
@@ -98,6 +111,7 @@ pub(super) fn write_looks<S: LookSink>(
                     window: balloon_window,
                     scope: scope as usize,
                     kind: GhostWindowKind::Balloon,
+                    rule: ResizeRule::Anchor,
                 });
             }
         }

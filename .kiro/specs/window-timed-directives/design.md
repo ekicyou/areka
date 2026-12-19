@@ -194,6 +194,8 @@ crates/areka/src/runtime_tests/
 - `crates/areka-runtime/src/scope_scale.rs` — タグの倍率の表と、`scaling_text(ratio, tag)`。
 - `crates/areka-runtime/src/consumer_ledger.rs`・`consumer_ledger_test_support.rs` — 3 行と `TIMED_OPTIONS`。
 - `crates/areka-placement/src/follow/sticky_follow.rs` — `follow_sticky_move` に記録の段（途中・最後）を渡す引数。
+- `crates/areka-placement/src/basepos.rs`・`follow/window_move.rs` — シェル原点を留める左上の計算（`top_left_keeping_origin`・`MirrorX`）と、位置の決め方を選べる `resize_window_by(…, ResizeRule)`。`resize_window_to` は `ResizeRule::Anchor` で呼ぶだけになる。
+- `crates/areka-runtime/src/frame/rescale.rs`・`dpi.rs` — `RescaleWindow` に `rule` を持たせ、キャラ窓の大きさのそろえ直しへ渡す。`ResizeRule::KeepOrigin` の窓では連鎖の解き直しを武装しない。
 - `crates/areka-emo-present/src/presenter/{hub,target,show,refresh,read,hit,scale_change}.rs`・`mount.rs` — `TagScale` と不透明度を目標に持ち、描く・大きさ・逆算・比べ・記録に掛ける。`mount` に不透明度と当たりの入切の口。
 - `crates/areka-emo-present/src/scale.rs` — タグの倍率を含めた合計の上限の計算。
 - `crates/areka-session/src/ghost_session_scope_scale.rs` — `scaling` の文字にタグの倍率を掛ける。
@@ -259,13 +261,13 @@ stateDiagram-v2
 6. 相 16〜18: 面の `move` のずれと連鎖が、書いた位置に続く。
 7. 相 22: 表示層の `ScaleChange` を表へ書く（タグの倍率を含む）。知らせは今どおり `ratio` の文字が変わったときだけ送るので、タグの倍率だけの変化では送らない。
 
-## 設計の段で決めた事項（research.md 9 章の 10 項）
+## 設計の段で決めた事項（research.md 9 章の 10 項と 16 章）
 
 | 項 | 決め | 理由 |
 |---|---|---|
 | 1 dola の runtime の持ち方 | 席ごとに `DolaRuntime` を 1 つ、`RuntimeWiring` の `TimedWindows` に持ち、相 15b の中で `tick(FrameTime)` を呼ぶ。変数の名前はスコープごとに決まった 5 つ（`w{scope}.mx`・`w{scope}.my`・`w{scope}.sx`・`w{scope}.sy`・`w{scope}.alpha`）。走っている間は `TickWaker::new().wake()` で次のフレームを起こす | 刻む時刻と値を書く時刻を同じ相の中でそろえられ、ほかの席の相と刻みが混ざらない。印（トークの番号）で終わりへ飛ばすのも席の中で閉じる。名前は使ったスコープの数 × 5 で頭打ちになり、`held_values` は伸び続けない。席が降りると状態ごと落ちる |
 | 2 待つ長さの読み手 | `areka-sakura` の `timed::timed_directive_of` 1 つ。compile と受け口（`move_cue_args`・`look_cue_args`）の両方が呼ぶ | 台本が待つ長さと窓が動く長さが食い違わない。`areka-sakura` は `areka-runtime` を引かない向きのまま |
-| 3 倍率の途中の窓の大きさ | 毎フレーム、表示層の描く倍率と窓の大きさを途中の値にそろえる（遊ぶ人の倍率が変わったときと同じ道 `rescale_windows`） | 窓より大きく描けないので、途中を絵だけで拡げると拡げる向きで絵が切れる。SSP も途中で窓の矩形が変わる（research.md 8 章）。お座りの途中の座り直し（11.2）もこの道で起きる。重さは性能の確かめで測る（Performance） |
+| 3 倍率の途中の窓の大きさ | 毎フレーム、表示層の描く倍率と窓の大きさを途中の値にそろえる（遊ぶ人の倍率が変わったときと同じ道 `rescale_windows`）。窓の位置の決め方だけは違い、シェル原点を留める（項 11） | 窓より大きく描けないので、途中を絵だけで拡げると拡げる向きで絵が切れる。SSP も途中で窓の矩形が変わる（research.md 8 章）。お座りの途中の座り直し（11.2）もこの道で起きる。重さは性能の確かめで測る（Performance） |
 | 4 変化の始まりの時刻 | 合図の `fire_time`。`move_hold` で預かった合図を放したときも `fire_time` から数え、放した時点で長さが過ぎていれば終わりの値に置く | 台本の時刻と窓の時刻がそろう。待つ形の台本はもう `fire_time + d` へ進んでいる |
 | 5 `apply_move_directive` の分け方 | `resolve_move_destination`（基準を解く → `compute_move_target` → `place_anchored(…, Script)` まで。窓へ書かない）と `land_move`（書く → `commit_osuwari_move` → `ScriptPlaced` → `rebase_shift_axes` → `move_applied` → 組の相方）。`apply_move_directive` は 2 つを続けて呼ぶだけになり、瞬時の働きと記録の欄は変えない | 時間つきの移動は、行き先を始まりに 1 回だけ求め（1.4）、確定は着いた時に 1 回だけ行う（11.1） |
 | 6 タグの倍率と知らせ | タグの倍率の変化では `OnShellScaling`・`OnBalloonScaling` を送らない。相 22 は `ScaleChange` を表へ書き（タグの倍率を含む）、知らせは今の `plan_scale_notices` のまま `percent_text(ratio)`（DPI × 遊ぶ人の倍率）の前後で決める。遊ぶ人が表示倍率を変えたときは、タグの倍率の変化の途中でも今どおり送り、References にタグの倍率を含めない | SSP 2.9.46 はタグの変化で送らない（research.md 14.2 の 5）。ukadoc は「シェル倍率が変更された際に発生」としか書かない。タグを書いたゴーストは変化を知っており、送ると SSP 向けのゴーストが思わぬ反応をする。比べがタグを見ないので、保留や止める仕組みが要らない |
@@ -273,6 +275,7 @@ stateDiagram-v2
 | 8 DPI の違うモニタへまたぐ移動 | 行き先は始まりに決めた物理の座標のまま。相 5 が窓の大きさを今の位置でそろえ直した後、相 15b が途中の位置を書く（後の相が勝つ）。着いた時、移動の間に窓の大きさか画面の構成が変わっていたら、今の大きさで 1 回沿わせ直す（`reproject_char_window_at_current_size`） | 11.3 の「行き先まで動いてから沿わせ直す」と同じ扱いにそろう。`DpiSyncHold` の間は窓へ書かず（値の時計は進む）、外れたフレームにその時刻の値を書く |
 | 9 起点の置き直し（`OriginMoved`） | 走っている変化の時刻は動かさない | 変化は配られた合図の発火時刻に結び付いた純粋な関数で、動かすと窓が戻る。まだ配られていない合図は新しい起点の時刻で配られるので、続きの変化は自然にずれる |
 | 10 旧い位置の形に `--` の引数を混ぜたとき | 新しい記録は足さない。今の判定（`--` の引数が 1 つでもあれば名前付きの形）のまま、位置の欄はそれぞれ `MalformedArg` の警告で 1 行ずつ残る | 書かれた引数と捨てた理由は今の記録で分かる（12.1 を満たす） |
+| 11 タグの倍率の窓の位置 | 窓の揃え方によらず、シェル原点を画面の同じ点に留める。キャラ窓の大きさをそろえる直前の左上と大きさから原点（左上＋基準位置）を読み、新しい大きさの基準位置を引いて左上を決める（`top_left_keeping_origin`）。毎フレーム整数のまま原点から求め直すので、途中の丸めが積もらない。揃え方の射影・可視性の守り・大きく育った浮いた窓の寄せ・連鎖の解き直しは当てない。基準位置は `CanonDefaultBasepos`（横は幅の半分・縦は下の辺）で、`point.basepos` を読む解き手が入ればその値を使う。横の倍率が負の間は基準位置の横を `幅 − x` に写す。縦は写さない。お座りの窓は 11.2 のとおり座り直す（座る点が位置を決める）。遊ぶ人の倍率・DPI・面の大きさの変わりは今の揃え方の決まりのまま（`ResizeRule::Anchor`） | SSP 2.9.46 は、瞬時の倍率では下に吸着した窓も浮いた窓も基準点（拡げた矩形の下の辺の中央）を画素まで保つ。時間つきでは 1 フレームごとの切り捨てで約 20 px ずれる（research.md 16 章）。areka はずれを写さず、毎フレーム原点から求める。上・左・右の吸着で辺を保つと、大きくするたびに足元が横や上下へ動く。横の裏返しで基準位置を写すと、裏返った絵の足元が原点の上に残る。縦を写すと下に吸着した窓が作業領域の下へ落ちる。基準位置を写すかどうかは SSP で測っていない |
 
 ## Requirements Traceability
 
@@ -296,11 +299,12 @@ stateDiagram-v2
 | 3.3 | 描く倍率 × タグの倍率 | TagScale・Presenter | `TagScale::layout_scale` | — |
 | 3.4 | 遊ぶ人の倍率の掛け直し | Presenter | `PresentTarget.tag` | 1 フレームの順 1 |
 | 3.5 | 当たり判定は同じ部分 | TagScale・PresenterHit | `TagScale::unscale_point` | — |
-| 3.6 | 窓の位置の決まり | TimedLook | `rescale_windows(…, DisplayScaleChange)` | — |
+| 3.6 | どの揃え方でもシェル原点を留める | TimedLook・ResizeRule | `RescaleWindow.rule = ResizeRule::KeepOrigin` → `resize_window_by` | — |
 | 3.7 | 負の倍率で裏返す | TagScale・WintfMirror | `LayoutScale` の負・`replay_transform` | — |
 | 3.8 | 裏返しの当たり判定 | PresenterHit・WintfMirror | `TagScale::unscale_point` | — |
 | 3.9 | 0 は見えずクリックも当てない | TagScale・Mount | `mount.set_hit_enabled`・表示の入切 | — |
 | 3.10 | 合計の上限 400% | TagScale・PresenterScale | `cap_tag` | — |
+| 3.11 | 途中も原点をずらさない・裏返しは基準位置を写す | TimedLook・ResizeRule | `top_left_keeping_origin`・`MirrorX` | 1 フレームの順 5 |
 | 4.1 | 透明度 0〜100 | LookArgs・TimedLook・Mount | `mount.set_opacity` | — |
 | 4.2 | 100 越えは 100 | LookArgs | `AlphaValue` | — |
 | 4.3 | 負は変えない | LookArgs | `AlphaValue::Keep` | — |
@@ -345,7 +349,7 @@ stateDiagram-v2
 | 10.2 | 中断も終わりへ | TimedWindows・BalloonVisibility | `note_user_break` | 1 フレームの順 3 |
 | 10.3 | 飛ばしても同じ扱い | TimedMove・TimedLook | `finish_*` を同じ道で通す | — |
 | 11.1 | お座りは着いた時に確定 | TimedMove | `commit_osuwari_move` を 1 回 | — |
-| 11.2 | 倍率の途中も座り直す | TimedLook | `rescale_windows` → `resize_window_to` | — |
+| 11.2 | 倍率の途中も座り直す | TimedLook | `rescale_windows` → `resize_window_by`（お座りの窓は座り直す） | — |
 | 11.3 | 画面の構成が変わっても行き先へ | TimedMove・WorkAreaSync | `resnap_after_arrival` | 1 フレームの順 2 |
 | 12.1 | 読めない値は既定へ＋記録 | TimedReader・MoveArgs・LookArgs・MoveSink | `TimedNote`・`LookNote`・`MoveNote` | — |
 | 12.2 | 知らないオプション | MoveArgs・LookArgs | `UnknownOption` | — |
@@ -381,7 +385,7 @@ stateDiagram-v2
 | TimedWindows | areka-runtime | 席ごとの状態と相 15b | 1〜11 の多く・14.7 | TimedCore・TimedMove・TimedLook（P0） | State |
 | TimedCore | areka-runtime | dola の変数で変化を始める・止める・刻む | 5.7〜5.10, 6.1〜6.3, 7.6, 9.2 | dola `DolaRuntime`（P0） | Service, State |
 | TimedMove | areka-runtime | 移動の始まり・途中・終わり | 1.4〜1.7, 2.3, 2.4, 11.1, 11.3 | MovePlaceSplit・StickyFollow（P0） | Service |
-| TimedLook | areka-runtime | 倍率と透明度を表示層と窓へ | 3.3〜3.6, 4.1, 4.6, 8.7, 11.2 | Presenter・rescale（P0） | Service |
+| TimedLook | areka-runtime | 倍率と透明度を表示層と窓へ | 3.3〜3.6, 3.11, 4.1, 4.6, 8.7, 11.2 | Presenter・rescale・`resize_window_by`（P0） | Service |
 | MoveComplete | areka-runtime | 知らせの中身を作り kanade へ | 14.1, 14.3, 14.4 | SessionHooks.kanade（P0） | Event |
 | KanadeMoveComplete | areka-kanade | NOTIFY／GET を送り、済んだら再開を指示 | 14.2, 14.5, 14.6 | SHIORI・`ReleaseHandle`（P0） | Event |
 | TagScale | areka-emo-present | 横・縦・符号の倍率の計算 | 3.2〜3.5, 3.7〜3.10, 8.1 | `ScaleRatio`（P1） | Service |
@@ -711,10 +715,12 @@ pub enum MoveEnd { Arrived { at: TimePoint }, Canceled { at: TimePoint } }
 | Field | Detail |
 |---|---|
 | Intent | タグの倍率と透明度の値を表示層へ書き、窓の大きさを今の倍率の道でそろえる |
-| Requirements | 3.3〜3.6, 3.9, 3.10, 4.1, 4.4〜4.6, 8.7, 11.2 |
+| Requirements | 3.3〜3.6, 3.9〜3.11, 4.1, 4.4〜4.6, 8.7, 11.2 |
 
 - 時間なし: その値の変化を止め（6.2）、`LookState` を書き、表示層へ書く。時間つき: `ScaleX`・`ScaleY`・`Alpha` の変数を始め、相のたびに途中の値を表示層へ書く。
 - 倍率: `presenter.set_target_tag_scale(shell_target(scope), tag)`。バルーン（8.7）: `DisplayScaling::zooms(scope)` がバルーンをシェルに連動させるときだけ、`balloon_tag(tag)` をバルーンの目標に書く（設計の議論の決め 3）。書いた後、目標の描く倍率が変わった窓を `rescale_windows(…, PlacementRoute::DisplayScaleChange, false)` に通す（3.6・11.2）。席に整合待ちの窓（`DpiSyncHold`）がある間は書かずに起床だけを立てる（今の表示倍率の相と同じ）。
+- 窓の位置（3.6・3.11）: キャラ窓は `RescaleWindow.rule = ResizeRule::KeepOrigin(MirrorX { before, after })` で渡す。`before`・`after` は書く前と後のタグの倍率の横が負か。`resize_window_by` は、書く直前の左上と大きさから原点を読み、新しい大きさの基準位置を引いた左上へ、位置と大きさを 1 回で書く（`top_left_keeping_origin`）。大きさが丸めで変わらないフレームも、裏返しの変わりで左上が動くので同じ決まりで書く。揃え方の射影・可視性の守り・大きく育った浮いた窓の寄せは当てず、連鎖の解き直しも武装しない。お座りの窓は今の座り直し（11.2）。バルーン窓は `ResizeRule::Anchor` のまま追従で動く。遊ぶ人の倍率・DPI の相は `ResizeRule::Anchor` で今の決まりのまま。
+- 同じフレームの時間つきの移動は、見え方を書いた後に左上を書くので移動の値が勝つ（5.5 の順）。次のフレームの原点は、移動の書いた左上から読む。
 - 上限（3.10）: 表示層が上限で下げたとき、指令 1 つにつき `warn!(event="tag_scale_capped", scope, requested_x, requested_y, drawn_x, drawn_y)` を 1 行残す（同じ指令の途中のフレームでは繰り返さない）。
 - 透明度: `presenter.set_target_opacity(shell_target(scope), alpha / 100)`。バルーンには書かない（4.6）。
 - タグの倍率を書いても知らせは計画しない。相 22 の比べがタグの倍率を見ないので、ここで知らせを止める仕組みは持たない（8.3・8.7）。
@@ -887,7 +893,7 @@ impl PresenterHub {
 ### 相・統合（決定論・World の足場）
 
 1. `timed_window_tests.rs`: 合図の `fire_time` から数えた途中の位置が同じフレームで窓に書かれる（遅れが 0）、`move_hold` で預かった後に放した合図が `fire_time` から数える、着いたときにお座りの確定が 1 回、組の相方が同じ量動き記憶を書かない、`cancel` でその時刻の位置、ドラッグで止まる、作業領域の変化の後の沿わせ直しが着いた後に 1 回（1.4〜1.7・2.3〜2.6・11.1・11.3）。
-2. 倍率と透明度: 途中の窓の大きさと位置（下の辺の中央を保つ）、遊ぶ人の倍率の変わりで掛け直す、お座りの窓が途中も座り直す、0 と透明度 0 でクリックが通る、透明度 1 以上で当たりが今のまま、バルーンに透明度が掛からない、連携の設定でバルーンの倍率（3.4・3.6・3.9・4.4〜4.6・8.7・11.2）。
+2. 倍率と透明度: 途中の窓の大きさと位置（下・上・左・右の吸着と浮いた窓のどれでもシェル原点を毎フレーム保つ・横縦の違う倍率・横の裏返しで写した基準位置・連鎖の解き直しを武装しない・遊ぶ人の倍率の変わりは今の決まり）、遊ぶ人の倍率の変わりで掛け直す、お座りの窓が途中も座り直す、0 と透明度 0 でクリックが通る、透明度 1 以上で当たりが今のまま、バルーンに透明度が掛からない、連携の設定でバルーンの倍率（3.4・3.6・3.9・3.11・4.4〜4.6・8.7・11.2）。
 3. 知らせ: 時間なし・時間つき・`--wait` つきのタグの倍率で `OnShellScaling` が 0 回（始まり・途中・終わり）、連携の設定のバルーンで `OnBalloonScaling` が 0 回、時間つきのタグの倍率の途中に遊ぶ人が表示倍率を変えたら今どおり 1 回（References はタグの倍率を含まない `ratio` の値）、前後が同じなら 0 回、隠れている間は 0 回、途中の `scaling` の表は途中の値（8.2〜8.7）。
 4. 寿命: シェルの切り替えで移動が止まり倍率が終わりの値で保たれ知らせが出ない、ゴーストの切り替えで 100%・不透明から、中断で終わりの値、交代モードで隠れている間も値が進む（9.1〜9.5・10.2・10.3・14.7）。
 5. `timed_window_integration_tests.rs`（areka）: 台本 `\![move,…,--time=…,--event=…]` から、続きの字が知らせの処理の後に出るまでを、偽の SHIORI と注入した時刻で通す（14.1・14.5）。`\![moveasync]` の GET の応答の台本が再生される（14.6）。
@@ -908,7 +914,7 @@ impl PresenterHub {
 
 - 目安: 時間つきの倍率の変化の間、1 フレームの areka の UI スレッドの仕事が 16.6 ms（60 Hz）に収まる。移動と透明度は窓の位置と `Visual.opacity` を書くだけなので、今の瞬時の移動と同じ重さに収まる見込み。
 - 倍率の途中は毎フレーム窓の大きさと描画面の大きさが変わり、描画面の作り直しが毎フレーム起きうる。実装の最初のタスクで測る（性能の試験 1）。
-- 代わりの形（最初の測りで目安を越えたときだけ使う）: 変化の始まりに、変化の全体（速さの形の行き過ぎも含めた最大の倍率）が入る大きさへ窓と描画面を 1 回だけ広げ、途中は `LayoutScale` だけを変え、終わりに 1 回だけ終わりの大きさへ合わせる。座る点（下の辺の中央）は途中も保つ。表の値と知らせの決まりは変えない。
+- 代わりの形（最初の測りで目安を越えたときだけ使う）: 変化の始まりに、変化の全体（速さの形の行き過ぎも含めた最大の倍率）が入る大きさへ窓と描画面を 1 回だけ広げ、途中は `LayoutScale` だけを変え、終わりに 1 回だけ終わりの大きさへ合わせる。シェル原点は途中も保つ。表の値と知らせの決まりは変えない。
 - dola の `held_values` はスコープの数 × 5 で頭打ち。`TimedWindows` の表はスコープの数で頭打ち。
 - 走っていない間は `TickWaker` を立てないので、待機の刻みは増えない。
 
