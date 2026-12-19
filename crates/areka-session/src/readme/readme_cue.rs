@@ -3,13 +3,15 @@
 //! 台本の演出は演者ごとに振り分けられずに全員へ配られるので、本受け口にも文字も演技も
 //! 他人宛のコマンドも届く。ここで行うのは次の 2 つに限る。
 //!
-//! 1. **自己選別**——`("open", "readme")` の組と、行き先の規則
+//! 1. **自己選別**——`("open", "readme")`・`("open", "configurationdialog")` の組と、行き先の規則
 //!    （[`crate::readme::destination::classify`]）が開く系とみなすもの
 //!    （`\![open,file|browser|explorer|editor|mailer,…]` と運搬名 `\j` の `\j[ID]`）だけを
 //!    受理し、それ以外（他の名前・`\![open,help]` など他の選別子・裸の `\![open]`・
 //!    キャリアでない cue）は担当外として読み飛ばす。
-//! 2. **送り出し**——引数なしの `\![open,readme]` は説明書の要求、開く系は規則が分類した
-//!    行き先を 1 件ずつ UI へ送る。引数付きの `\![open,readme,種類,名前]` は列挙が要るので
+//! 2. **送り出し**——引数なしの `\![open,readme]` は説明書の要求、
+//!    `\![open,configurationdialog,ID]` は第 2 引数を ID とする設定の窓の要求（第 3 引数から
+//!    先は読まない）、開く系は規則が分類した行き先を 1 件ずつ UI へ送る。
+//!    引数付きの `\![open,readme,種類,名前]` は列挙が要るので
 //!    語彙だけを持ち、警告して何もしない。規則が断る入力（引数が無い・
 //!    `\j` の ID が知らない形・扱えない種類）は `open_external_rejected` を 1 行残して送らない。
 //!
@@ -45,6 +47,8 @@ use crate::readme::destination::classify;
 const NAME_OPEN: &str = "open";
 /// 第 1 引数（選別子）——本受け口が担当するのはこの選別子を伴う組だけである。
 const SELECTOR_README: &str = "readme";
+/// 設定の窓を開く選別子（第 2 引数が ID）。
+const SELECTOR_CONFIGURATION_DIALOG: &str = "configurationdialog";
 
 /// 開く系のタグ（`\![open,readme]` を含む）の受け口。
 ///
@@ -122,6 +126,10 @@ impl dola::cue::CueSink for ReadmeCueSink {
                 return;
             }
             ReadmeRequest::Readme
+        } else if (name, selector) == (NAME_OPEN, SELECTOR_CONFIGURATION_DIALOG) {
+            ReadmeRequest::Settings {
+                id: params.get(1).map(|id| (*id).to_owned()),
+            }
         } else {
             // 規則が対象外とするもの（他の名前・`\![open,help]`・裸の `\![open]`）は担当外で、
             // 報せる責任はその担当者にある。

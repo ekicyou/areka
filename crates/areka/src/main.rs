@@ -390,6 +390,7 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
         cue_sinks: seat_cues::cue_sinks,
         stop_reactor: reactor::stop,
         open_readme: menu::readme_window::show_readme,
+        open_settings: areka_session::body_systems::skip_open_settings,
     };
 
 fn register_body_after_input(world: &mut World) {

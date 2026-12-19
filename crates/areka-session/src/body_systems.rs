@@ -40,6 +40,18 @@ pub struct BodySystems {
     pub stop_reactor: fn(&mut World, WaitBudget),
     /// 説明書を開く（台本の `\![open,readme]`。引数は席と記録の `tag`）。
     pub open_readme: fn(&mut World, GhostSeatId, &str),
+    /// 設定の窓を開く（台本の `\![open,configurationdialog,ID]`。引数は席と ID）。
+    pub open_settings: fn(&mut World, GhostSeatId, Option<&str>),
+}
+
+/// 設定の窓を開く口の既定: 開かずに debug の記録だけを残す。
+pub fn skip_open_settings(_world: &mut World, seat: GhostSeatId, id: Option<&str>) {
+    tracing::debug!(
+        event = "settings_open_skipped",
+        seat = %seat,
+        id = ?id,
+        "[settings] 設定の窓を開く口が差し込まれていないので開かない"
+    );
 }
 
 /// 席を据えたときの結線の移し（入力の結線 → 説明書 → 本体の結線の順）。
@@ -90,6 +102,7 @@ pub(crate) const NO_BODY: BodySystems = BodySystems {
     cue_sinks: |_| [Box::new(DiscardSink::new()), Box::new(DiscardSink::new())],
     stop_reactor: |_, _| {},
     open_readme: |world, seat, tag| crate::readme::open_from_world(world, seat, tag),
+    open_settings: skip_open_settings,
 };
 
 #[cfg(test)]

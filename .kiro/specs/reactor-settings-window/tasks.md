@@ -41,7 +41,7 @@
   - _Dispatch: mechanical — 今の列をそのまま移し、名前 2 つを設計どおりに改める_
   - _Requirements: 4.10, 6.6_
 
-- [ ] 1.5 (P) 台本の `\![open,configurationdialog,ID]` を本体の口へ渡す受け口を足す
+- [x] 1.5 (P) 台本の `\![open,configurationdialog,ID]` を本体の口へ渡す受け口を足す
   - 説明書の受け口が `open` と `configurationdialog` の組を自分で選び取り、2 つ目の引数を ID として設定の窓の頼みにして送る。3 つ目より後の引数は読まない
   - 説明書の頼みの振り分けが、本体の口「設定の窓を開く」（席と ID）を呼ぶ。本体を差し込まない走りの既定の口は debug の記録だけを残す
   - 消費者台帳の正準の表に `open` と `configurationdialog` の 1 行を足す（同じウェーブの `window-timed-directives` も同じ表に行を足すので、後から着地する方が先の行を取り込む）
@@ -269,3 +269,4 @@
 - 1.1: 上限の解き方は `resolve(env_name, env, remembered, default)` の 4 引数（`LimitSource::Env(&'static str)` を作るため）。状態は `OnceLock<LimitsState>`（env と 3 つの `AtomicU64`）。公開: `LimitItem`・`LimitKind`・`LimitSource`・`LimitsReport`・`parse_limit`、`AnimationLimits::{current,report,set_remembered(kind, Option<u64>)}`
 - 1.3: 起動の前の読み口は `areka_session::boot_resolve::read_app_values(app_profile_dir, keys) -> Vec<Option<String>>`（鍵の順）。鍵は `PersistKey::AnimatedImageMax{Frames,Pixels,TotalPixels}`
 - 1.4: 共有の書きの列は `crate::write_queue::{push(world, Job) -> Result<(), ()>, close, Job, WriteQueue}`。areka の crate は lib の的が無いので `cargo test -p areka --bins`
+- 1.5: 本体の口は `BodySystems::open_settings: fn(&mut World, GhostSeatId, Option<&str>)`。本体（areka main.rs の BODY_SYSTEMS）は今は `skip_open_settings` を差している＝5.1 で窓口の台本から開く道へ差し替える
