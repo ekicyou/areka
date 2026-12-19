@@ -87,6 +87,7 @@ pub(crate) fn set<'a>(surfaces: &'a [Surface], base: &'a Path) -> SurfaceSet<'a>
 /// 面 3000 は `rel` だけを持つ。
 pub(crate) fn dressed_shell(mut base: Surface, interval: Interval, rel: &str) -> Vec<Surface> {
     base.animations = vec![Animation {
+        options: Default::default(),
         id: 0,
         interval,
         patterns: vec![Pattern {

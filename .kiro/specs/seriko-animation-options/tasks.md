@@ -20,7 +20,7 @@
   - _Dispatch: standard — 設計が型と規則を示すが読み取りの分岐は新しく書く_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.6, 2.1, 2.2, 2.3, 2.4, 2.6, 2.8, 2.9, 8.1_
 
-- [ ] 1.3 読み手の animation の値に option の欄を足し、直に組む所をすべて直す
+- [x] 1.3 読み手の animation の値に option の欄を足し、直に組む所をすべて直す
   - animation の値に option の欄を足し、読み手の既定の作り方で「option なし」を入れる
   - animation の値を直に組む試験と補助（emo-atlas・emo-compose・emo-present の presenter の試験の補助・parsers・seriko）に「option なし」の欄を足す。emo-present で直すのは presenter の試験の補助だけ
   - 完了: ワークスペース全体がビルドでき、触ったクレート（parsers・emo-atlas・emo-compose・emo-present・seriko）の今の試験がすべて緑のまま（値も計画も再生も変わらない）

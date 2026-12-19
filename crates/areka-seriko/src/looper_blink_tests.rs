@@ -48,11 +48,13 @@ fn blink_ending_in_minus_one_leaves_no_frame_in_the_command_after_stop() {
 #[test]
 fn blink_stop_beside_a_moving_picture_drops_only_the_blink_slot() {
     let blink = Animation {
+        options: Default::default(),
         id: 1400,
         interval: Interval::BindRandom { k: 4 },
         patterns: vec![pat(0, 1410, 0), pat(1, 1411, 120), pat(2, -1, 50)],
     };
     let mover = Animation {
+        options: Default::default(),
         id: 1500,
         interval: Interval::Random { k: 2 },
         patterns: vec![pat(0, 1500, 0), pat(1, 1501, 100)],

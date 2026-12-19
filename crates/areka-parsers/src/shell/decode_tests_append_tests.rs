@@ -65,6 +65,7 @@ animation0.pattern0,overlay,2206,0,0,0
     assert_eq!(
         shell.appends[0].animations,
         vec![Animation {
+            options: Default::default(),
             id: 0,
             interval: Interval::Random { k: 4 },
             patterns: vec![Pattern {

@@ -67,6 +67,7 @@ pub(crate) fn table_single(
     shell_table(vec![surface_with(
         surface_id,
         vec![Animation {
+            options: Default::default(),
             id: anim_id,
             interval,
             patterns,

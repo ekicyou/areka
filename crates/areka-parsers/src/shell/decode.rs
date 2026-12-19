@@ -575,6 +575,7 @@ fn animation_slot<'a>(
 ) -> &'a mut Animation {
     let pos = *slots.entry(id).or_insert_with(|| {
         animations.push(Animation {
+            options: Default::default(),
             id,
             interval: Interval::Bind,
             patterns: Vec::new(),

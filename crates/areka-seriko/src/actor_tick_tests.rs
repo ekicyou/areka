@@ -161,6 +161,7 @@ fn emote_surface_change_resets_loop_playback() {
         surface_with(
             10,
             vec![Animation {
+                options: Default::default(),
                 id: 0,
                 interval: Interval::Random { k: 4 },
                 patterns: vec![pat(0, 500, 0), pat(1, 501, 100)],
@@ -169,6 +170,7 @@ fn emote_surface_change_resets_loop_playback() {
         surface_with(
             20,
             vec![Animation {
+                options: Default::default(),
                 id: 0,
                 interval: Interval::Random { k: 4 },
                 patterns: vec![pat(0, 700, 0), pat(1, 701, 100)],

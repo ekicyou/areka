@@ -142,6 +142,7 @@ kero.surface.alias
             // animation は id 初出順（0,1,2）で保持（順序付け実行はしない）。
             animations: vec![
                 Animation {
+                    options: Default::default(),
                     id: 0,
                     interval: Interval::Bind,
                     patterns: vec![Pattern {
@@ -155,6 +156,7 @@ kero.surface.alias
                     }],
                 },
                 Animation {
+                    options: Default::default(),
                     id: 1,
                     interval: Interval::Random { k: 4 },
                     patterns: vec![
@@ -180,6 +182,7 @@ kero.surface.alias
                     ],
                 },
                 Animation {
+                    options: Default::default(),
                     id: 2,
                     interval: Interval::BindRandom { k: 7 },
                     // 疎 index（0,2・pattern1 欠番）を合成せず保持。
@@ -229,6 +232,7 @@ kero.surface.alias
                 name: CollisionName::new("Head".to_string()),
             }],
             animations: vec![Animation {
+                options: Default::default(),
                 id: 0,
                 interval: Interval::Random { k: 3 },
                 patterns: vec![Pattern {

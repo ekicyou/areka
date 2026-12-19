@@ -11,7 +11,7 @@
 //!   `new()` と `as_str` のみ公開。
 //! - descript ヘッダ・charset はモデルに保持しない。
 //!
-//! 依存方向 `model ← lexer ← decode ← parse` の最上流ゆえ他層に依存しない（std と、崩れの記録の重さ `tracing::Level` だけ）。
+//! 依存方向 `model ← lexer ← decode ← parse` の最上流。例外は animation の option の値の型（`AnimationOptions`）と、崩れの記録の重さ `tracing::Level` だけ。
 
 /// surfaces.txt 全体のルート集約（下流共有 I/O 契約）。
 /// descript ヘッダ・charset は保持しない。
@@ -127,6 +127,8 @@ pub struct Animation {
     pub interval: Interval,
     /// pattern index を明示保持する pattern 群（疎許容）。
     pub patterns: Vec<Pattern>,
+    /// option 行の語の集合。option 行が無いときは既定（option なし）。
+    pub options: super::AnimationOptions,
 }
 
 /// interval 語彙（拡張は non_exhaustive シーム）。
