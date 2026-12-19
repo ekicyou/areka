@@ -407,7 +407,7 @@ fn a_cancel_fired_after_the_move_ended_reports_arrival() {
     assert_eq!(ended.len(), 1);
     assert_eq!(ended[0].kind, MoveEndKind::Arrived);
     assert_eq!(ended[0].elapsed, ms(1000));
-    assert_eq!(ended[0].remaining, PointPx { x: 0, y: 0 });
+    assert_eq!(ended[0].remaining, Some(PointPx { x: 0, y: 0 }));
 }
 
 /// 止める指令はその時刻の位置で確定し、止めた知らせの種を返す。
@@ -431,7 +431,7 @@ fn cancel_lands_at_the_value_of_its_fire_time() {
     assert_eq!(ended.len(), 1);
     assert_eq!(ended[0].kind, MoveEndKind::Canceled);
     assert_eq!(ended[0].elapsed, ms(300));
-    assert_eq!(ended[0].remaining.x, 700);
+    assert_eq!(ended[0].remaining.expect("窓がある").x, 700);
 }
 
 /// ドラッグの始まった窓は窓へ書かずに今の位置で止まる。
@@ -467,7 +467,7 @@ fn a_drag_stops_the_move_where_the_window_is_without_writing() {
         let ended = advance(&mut timed, &mut harness, 500);
         assert_eq!(ended.len(), 1);
         assert_eq!(ended[0].kind, MoveEndKind::Dragged);
-        assert_eq!(ended[0].position.x, start + 250);
+        assert_eq!(ended[0].position.expect("窓がある").x, start + 250);
         assert_eq!(ended[0].elapsed, ms(500));
     });
 
@@ -513,7 +513,7 @@ fn a_replacement_writing_only_x_keeps_the_running_y() {
     );
     assert_eq!(ended.len(), 1);
     assert_eq!(ended[0].kind, MoveEndKind::Arrived);
-    assert_eq!(ended[0].remaining, PointPx { x: 0, y: 0 });
+    assert_eq!(ended[0].remaining, Some(PointPx { x: 0, y: 0 }));
     assert_eq!(ended[0].elapsed, ms(1000));
 }
 
@@ -605,8 +605,8 @@ fn an_instant_move_replaces_the_running_move_and_reports_arrival_at_once() {
     let kinds: Vec<_> = ended.iter().map(|e| e.kind).collect();
     assert_eq!(kinds, [MoveEndKind::Replaced, MoveEndKind::Arrived]);
     assert_eq!(ended[0].elapsed, ms(500));
-    assert_eq!(ended[1].position.x, s - 100);
-    assert_eq!(ended[1].remaining, PointPx { x: 0, y: 0 });
+    assert_eq!(ended[1].position.expect("窓がある").x, s - 100);
+    assert_eq!(ended[1].remaining, Some(PointPx { x: 0, y: 0 }));
     assert_eq!(ended[1].elapsed, TimeSpan::ZERO);
 
     frame_at(&wiring, &mut harness, 1200);
@@ -684,15 +684,16 @@ fn an_instant_move_writing_only_x_replaces_the_move_and_keeps_the_running_y() {
     assert_eq!(ended[0].elapsed, ms(500));
     assert_eq!(
         ended[0].remaining,
-        PointPx {
+        Some(PointPx {
             x: 1100,
             y: 1000 - 400
-        },
+        }),
         "元の行き先 − 置いた位置"
     );
-    assert_eq!(ended[1].position.x, s.x - 100);
-    assert_eq!(ended[1].remaining, PointPx { x: 0, y: 0 });
-    assert!(released.try_recv().is_ok(), "置き換えたときに解く");
+    assert_eq!(ended[1].position.expect("窓がある").x, s.x - 100);
+    assert_eq!(ended[1].remaining, Some(PointPx { x: 0, y: 0 }));
+    assert!(ended[0].release.is_some(), "置き換えた種が札を運ぶ");
+    assert!(released.try_recv().is_err(), "札は知らせを送る側が使う");
     assert_eq!(
         at(&harness, 1),
         PointPx {
@@ -816,7 +817,7 @@ fn a_work_area_change_mid_move_resnaps_once_after_arrival() {
         new_ground,
         "着いた後に沿わせ直す"
     );
-    assert_eq!(ended[0].position, at(&harness, 0));
+    assert_eq!(ended[0].position, Some(at(&harness, 0)));
     harness.drain_writes();
     advance(&mut timed, &mut harness, 1100);
     assert!(
@@ -848,7 +849,7 @@ fn resize_mid_move(grow: i32) -> (usize, i32, PointPx, PointPx) {
 
     let ended = advance(&mut timed, &mut harness, 1000);
     assert_eq!(ended.len(), 1);
-    assert_eq!(ended[0].position, at(&harness, 0));
+    assert_eq!(ended[0].position, Some(at(&harness, 0)));
     // 位置だけの書き込みは大きさ 0 で出る。大きさのある書き込みが沿わせ直し。
     let refits = writes_for(&harness.drain_writes(), 0, WindowKind::Char)
         .iter()

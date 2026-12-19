@@ -157,7 +157,10 @@ fn a_timed_move_wins_over_a_timed_scaling_on_the_same_window() {
     let advanced = frame(&mut timed, &mut harness, &mut fake, 1000);
     assert_eq!(advanced.ended.len(), 1);
     let at = pos_of(&harness.world, window).expect("位置");
-    assert_eq!(advanced.ended[0].position, PointPx { x: at.x, y: at.y });
+    assert_eq!(
+        advanced.ended[0].position,
+        Some(PointPx { x: at.x, y: at.y })
+    );
     assert_eq!(
         size_of(&harness.world, window),
         sized(

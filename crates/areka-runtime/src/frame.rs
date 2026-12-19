@@ -47,6 +47,7 @@ pub mod drain_resnap;
 #[cfg(not(feature = "test-support"))]
 mod drain_resnap;
 mod move_base_wait;
+mod move_complete;
 mod move_hold;
 mod move_shift;
 mod phase_cost;

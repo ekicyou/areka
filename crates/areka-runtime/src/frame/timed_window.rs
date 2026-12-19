@@ -9,7 +9,7 @@ use areka_sakura::TalkId;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use dola::{TimePoint, TimeSpan};
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, warn};
 use wintf::ecs::world::TickWaker;
 
 use super::super::look_cue_args::{AlphaDirective, LookValue, ScalingDirective};
@@ -17,7 +17,7 @@ use super::super::move_cue::{CueStamp, MotionSpec, MoveDirective, MoveMode, Rele
 use super::timed_core::{Channel, TimedCore, Transition};
 use super::timed_look::{self, LookSink};
 use super::timed_move::{self, MoveEnded, MoveFlight};
-use super::{RuntimeWiring, resolve_frame_now};
+use super::{RuntimeWiring, move_complete, resolve_frame_now};
 
 /// 相 15 が受け付けの列へ入れる指令。
 #[derive(Debug)]
@@ -139,9 +139,35 @@ pub(crate) struct TimedWindows {
     ended: Vec<MoveEnded>,
     /// 終わりへ飛ばすトークの番号（中断と先へ進める働き・次の相 15b が飛ばす）。
     breaks: Vec<TalkId>,
+    /// 相 15b が最後に進めたフレームの時刻。
+    observed: TimePoint,
 }
 
 impl TimedWindows {
+    /// フレームの時刻。無ければ最後に進めたフレームの時刻を使い（壁の時計を差し込みの時刻へ混ぜない）、
+    /// 走っている変化があれば `error!` を残す。
+    pub(crate) fn frame_now(
+        &self,
+        world: &World,
+        seat: GhostSeatId,
+        site: &'static str,
+    ) -> TimePoint {
+        resolve_frame_now(None, world).unwrap_or_else(|| {
+            // 走っている変化が無ければ時刻は何にも使われない。
+            if self.moves.is_empty() && self.running_looks.is_empty() {
+                return self.observed;
+            }
+            error!(
+                event = "timed_frame_time_missing",
+                seat = %seat,
+                site,
+                observed = ?self.observed,
+                "フレームの時刻が無い——最後に進めたフレームの時刻で止める"
+            );
+            self.observed
+        })
+    }
+
     pub(crate) fn accept(&mut self, request: TimedRequest) {
         self.inbox.push(request);
     }
@@ -219,11 +245,12 @@ impl TimedWindows {
         now: TimePoint,
         looks: Option<&mut S>,
     ) -> Advanced {
+        self.observed = self.observed.max(now);
         let mut ended = std::mem::take(&mut self.ended);
         let mut inbox = std::mem::take(&mut self.inbox);
         inbox.sort_by_key(TimedRequest::fire_time);
         for request in inbox.drain(..) {
-            ended.extend(self.begin(world, seat, request));
+            self.begin(world, seat, request, &mut ended);
         }
         self.inbox = inbox;
         for talk in std::mem::take(&mut self.breaks) {
@@ -273,7 +300,8 @@ impl TimedWindows {
         world: &mut World,
         seat: GhostSeatId,
         request: TimedRequest,
-    ) -> Option<MoveEnded> {
+        ended: &mut Vec<MoveEnded>,
+    ) {
         let scope = request.scope();
         let has_window = seat_windows(world, seat)
             .and_then(|w| w.char_window(scope as usize))
@@ -294,12 +322,16 @@ impl TimedWindows {
                 ..
             } = request
             else {
-                return None;
+                return;
             };
-            if let Some(token) = release {
-                token.discard("target_missing");
-            }
-            return Some(MoveEnded::missing(scope, mode, stamp, TimeSpan::ZERO));
+            ended.push(MoveEnded::missing(
+                scope,
+                mode,
+                stamp,
+                TimeSpan::ZERO,
+                release,
+            ));
+            return;
         }
         match request {
             TimedRequest::Move {
@@ -320,9 +352,10 @@ impl TimedWindows {
                 stamp,
                 release,
                 k,
+                ended,
             ),
             TimedRequest::MoveCancel { scope, stamp } => {
-                self.cancel_move(world, seat, scope, stamp.fire_time)
+                ended.extend(self.cancel_move(world, seat, scope, stamp.fire_time));
             }
             TimedRequest::SetScaling {
                 directive,
@@ -331,7 +364,6 @@ impl TimedWindows {
             } => {
                 self.change_look(seat, scope, Channel::ScaleX, directive.x, &motion, stamp);
                 self.change_look(seat, scope, Channel::ScaleY, directive.y, &motion, stamp);
-                None
             }
             TimedRequest::SetAlpha {
                 directive,
@@ -339,7 +371,6 @@ impl TimedWindows {
                 stamp,
             } => {
                 self.change_look(seat, scope, Channel::Alpha, directive.value, &motion, stamp);
-                None
             }
         }
     }
@@ -535,10 +566,11 @@ impl TimedWindows {
         let mut due = std::mem::take(&mut self.inbox);
         due.sort_by_key(TimedRequest::fire_time);
         self.inbox = due.split_off(due.partition_point(|r| r.fire_time() <= until));
+        let mut ended = std::mem::take(&mut self.ended);
         for request in due {
-            let ended = self.begin(world, seat, request);
-            self.ended.extend(ended);
+            self.begin(world, seat, request, &mut ended);
         }
+        self.ended = ended;
     }
 
     /// 見え方を表示層へ書き、描く倍率の変わった窓をそろえる。整合待ちで書かなかったら `true`。
@@ -603,7 +635,8 @@ pub(super) fn run_timed_window_phase(
     } = wiring;
     let looks = attached.then_some(presenter);
     let advanced = timed.get_mut().advance_with(world, seat, now, looks);
-    for ended in &advanced.ended {
+    let wake = advanced.running || advanced.deferred;
+    for ended in advanced.ended {
         debug!(
             event = "timed_move_ended",
             seat = %seat,
@@ -611,15 +644,14 @@ pub(super) fn run_timed_window_phase(
             kind = ?ended.kind,
             mode = ?ended.mode,
             talk = ?ended.stamp.talk,
-            x = ended.position.x,
-            y = ended.position.y,
-            remaining_x = ended.remaining.x,
-            remaining_y = ended.remaining.y,
+            position = ?ended.position,
+            remaining = ?ended.remaining,
             elapsed = ?ended.elapsed,
             "時間つきの移動が終わった"
         );
+        move_complete::send_move_finished(world, seat, ended, now);
     }
-    if advanced.running || advanced.deferred {
+    if wake {
         TickWaker::new().wake();
     }
 }

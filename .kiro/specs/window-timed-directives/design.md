@@ -607,6 +607,8 @@ pub struct TimedWindows {
     looks: BTreeMap<u32, LookState>,
     breaks: Vec<TalkId>,
     reapply_looks: bool,
+    /// 相 15b が最後に進めたフレームの時刻。
+    observed: TimePoint,
 }
 
 impl TimedWindows {
@@ -615,6 +617,8 @@ impl TimedWindows {
     /// talk-fast-forward が、読み手が先へ進めたときに呼ぶ。
     pub fn conclude_talk(&mut self, talk: TalkId);
     pub fn on_shell_switched(&mut self, world: &mut World, seat: GhostSeatId, now: TimePoint);
+    /// `FrameTime` が無ければ `observed` を返し、走っている変化があれば `timed_frame_time_missing` を残す。
+    pub fn frame_now(&self, world: &World, seat: GhostSeatId, site: &'static str) -> TimePoint;
     pub fn note_instant_move(&mut self, world: &World, seat: GhostSeatId, outcome: InstantMoveOutcome);
 }
 
@@ -623,7 +627,7 @@ pub(crate) fn run_timed_window_phase(wiring: &RuntimeWiring, seat: GhostSeatId, 
 
 - State model: `LookState { tag: (f64, f64), alpha: f64 }` はスコープごとのタグの倍率（%）と透明度（%）で、既定は `(100, 100)`・`100`。ゴーストが動いている間、この値が元になり、表示層の目標は写しを持つ。
 - 相の順（1 フレームの順 5）: 受け付けの列を `fire_time` の順に変化へ直す → `breaks` の番号で `conclude_tagged` → `WindowDragging` の付いた窓の移動を `stop_variable(…, FrameTime)` で止める → `core.tick(FrameTime)` → 値を読んで書く → 終わった変化を確定する。変化が残っていれば `TickWaker::new().wake()`。
-- 窓が無い指令（12.3）は何も変えず、`warn!(event="timed_target_missing", seat, scope, command)` を 1 行残す。知らせの ID つきの移動なら `canceled` の知らせ（Reference3〜6 は空）を作り、同期の移動なら区切りを解く指示も出す。
+- 窓が無い指令（12.3）は何も変えず、`warn!(event="timed_target_missing", seat, scope, command)` を 1 行残す。知らせの ID つきの移動なら `canceled` の知らせ（Reference3〜6 は空）を作り、同期の移動なら区切りを解く指示も出す。行き先を決められない移動（`move_skipped`）も窓が無いときと同じに終える。`canceled`（Reference3〜6 は空）を作り、同期の移動の札は知らせの種へ移す。
 - 中断（10.2）: 相 10 が `UserBreak` を畳むとき、そのとき見えていたトークの番号を `note_user_break` に渡す。相 15b はその番号の変化を `conclude_tagged` で終わりへ飛ばす。番号の無いトーク（`None`）は飛ばさない。
 - シェルの切り替え（9.3・14.7）: 移動はその時刻の位置で止め（知らせは送らない・同期の移動の区切りは知らせなしで解く）、倍率と透明度の変化は終わりの値にして保ち、`reapply_looks` を立てる。次の相 15b で保っている値を新しい目標へ書き直す。
 - ゴーストの終わり・切り替え（9.4）: `RuntimeWiring` と一緒に落ちる。次のゴーストは新しい `TimedWindows`（倍率 100%・不透明）から始まる。知らせは送らない。
@@ -698,7 +702,7 @@ pub enum MoveEnd { Arrived { at: TimePoint }, Canceled { at: TimePoint } }
 - 途中: 値を四捨五入した整数の画素で `move_window_to` へ書き、前に書いた位置との差を `follow_sticky_move(…, StickyStep::Intermediate)` に渡す（1.6）。`ignore_sticky_window` なら相方を動かさない（1.7）。`DpiSyncHold` の付いた窓へは書かない（決め 8）。
 - 終わり（1.5・2.4・11.1）: 行き先（止めたときはその時刻の値）へ書き、`commit_osuwari_move` を 1 回、`rebase_shift_axes`・`move_applied`（`timed=true` の欄を足す）・`follow_sticky_move(…, StickyStep::Final)`。位置の記憶は書かない（瞬時と同じ）。
 - 着いた後の沿わせ直し（11.3・決め 8）: 移動の間に作業領域が変わった印か、窓の大きさが始まりと違えば、`reproject_char_window_at_current_size(…, WorkAreaResnap)` を 1 回呼ぶ。
-- 瞬時の移動（1.3・2.2）: 相 15 が今の `apply_move_directive` で当てる。その前に、書く軸の変化を合図の `fire_time` で止め、前の移動の記録を置き換える（前の移動に ID があれば `canceled`）。瞬時の移動に ID があれば、当てた後に `TimedWindows::note_instant_move(…)` で `Complete`（経過 0・残り 0）の知らせを作る。窓が無ければ `canceled`（Reference3〜6 は空）。同期なら区切りを解く指示も出す。
+- 瞬時の移動（1.3・2.2）: 相 15 が今の `apply_move_directive` で当てる。その前に、書く軸の変化を合図の `fire_time` で止め、前の移動の記録を置き換える（前の移動に ID があれば `canceled`）。瞬時の移動に ID があれば、当てた後に `TimedWindows::note_instant_move(…)` で `Complete`（経過 0・残り 0）の知らせを作る。窓が無いときと行き先を決められない（`move_skipped`）ときは `canceled`（Reference3〜6 は空）で、同期の移動の札は知らせの種へ移す。同期なら区切りを解く指示も出す。
 - `\![moveasync,cancel]`（2.3）: その窓の両方の軸を合図の `fire_time` で `stop` し、その値で `finish_move(…, Canceled)`。動いていなければ何もしない（2.5）。
 - ドラッグ（2.6）: 窓に `WindowDragging` が付いたら、両方の軸を `FrameTime` で止め、窓へは書かずに `Canceled` で確定する（位置は窓の今の位置）。
 
@@ -734,11 +738,11 @@ pub struct MoveFinished { pub talk: Option<TalkId>, pub notice: Option<MoveCompl
 pub enum KanadeMsg { /* 既存 */, MoveFinished(MoveFinished) }
 ```
 
-- 発火: ID つきの移動が終わったとき（着いた・止めた・置き換えられた・ドラッグ・窓が無い）。瞬時の移動と動かない移動も `Complete`（14.4）。
+- 発火: ID つきの移動が終わったとき（着いた・止めた・置き換えられた・ドラッグ・窓が無い・行き先を決められない）。瞬時の移動と動かない移動も `Complete`（14.4）。行き先を決められない移動（`move_skipped`）は窓が無いときと同じに終え、`canceled`（Reference3〜6 は空）を送る。同期の移動の札は知らせの種へ移る。
 - 中身（14.3）: `position` は窓の左上（`--base=global` と同じ物理の座標）、`remaining` は「始まりに決めた行き先 − 実際の位置」、`elapsed_ms` は「終わった時刻 − 合図の `fire_time`」をミリ秒に切り捨てた値。`Complete` では `remaining = (0, 0)`、窓が無いときは `position`・`remaining` を `None`。
 - 送り先: `SessionHooks.kanade`。送れなければ `warn!(event="move_complete_send_failed")`。
-- 同期の移動では札を `release` に入れる。ID の無い同期の移動は `MoveFinished` を送らない（区切りも札も無い）。`SessionHooks.kanade` が `MoveFinished` を受け取らなかったときは、送り手が `SendError` から伝言を取り戻し、その中の `ReleaseHandle` を取り出して `release(dola::now())` を呼ぶ（`move_complete_send_failed` も残す）。渡した後の `ReleaseHandle` は落としても区切りを解かないので、この呼び出しで「どの終わり方でも 1 回だけ解かれる」を保つ。
-- シェルの切り替えとゴーストの終わりで捨てた移動（14.7）は `notice: None` で、同期の移動なら区切りを解く指示だけを送る。
+- 同期の移動では札を `release` に入れる。ID の無い同期の移動は `MoveFinished` を送らない（区切りも札も無い）。`SessionHooks.kanade` が `MoveFinished` を受け取らなかったときは、送り手が `SendError` から伝言を取り戻し、その中の `ReleaseHandle` を取り出して `release(相 15b のフレームの時刻)` を呼ぶ（`move_complete_send_failed` も残す）。渡した後の `ReleaseHandle` は落としても区切りを解かないので、この呼び出しで「どの終わり方でも 1 回だけ解かれる」を保つ。
+- シェルの切り替えとゴーストの終わりで捨てた移動（14.7）は知らせを送らず、`MoveFinished` も送らない。同期の移動の札は `ReleaseLine` で直に区切りを解く（シェルの切り替えでは `discard("shell_switched")`、ゴーストの終わりでは札の `Drop`）。
 
 ### areka-kanade
 
@@ -852,10 +856,11 @@ impl PresenterHub {
 | 場面 | 扱い | 記録 |
 |---|---|---|
 | 読めない時間・速さの形・値・知らないキーやオプション | 既定へ置き換えてトークを続ける | `move_arg_substituted`／`look_arg_substituted`（`warn!`・1 つにつき 1 行） |
-| 相手の窓が無い | 何も変えない。ID つきの移動は `canceled` | `timed_target_missing`（`warn!`） |
+| 相手の窓が無い・行き先を決められない | 何も変えない。ID つきの移動は `canceled`（Reference3〜6 は空）。同期の移動の札は知らせの種へ移す | `timed_target_missing`／`move_skipped`（`warn!`） |
 | dola が変化を断った | その値を終わりの値へすぐ置く | `timed_start_rejected`（`error!`）・`Err` を返す |
 | タグの倍率が上限を越えた | 上限で描く | `tag_scale_capped`（`warn!`・指令ごとに 1 行） |
-| kanade へ送れない | 送り手が `SendError` から `ReleaseHandle` を取り戻し、`release(dola::now())` で区切りを解く | `move_complete_send_failed`（`warn!`） |
+| kanade へ送れない | 送り手が `SendError` から `ReleaseHandle` を取り戻し、`release(相 15b のフレームの時刻)` で区切りを解く | `move_complete_send_failed`（`warn!`） |
+| シェルの切り替え・スコープの取り外しでフレームの時刻（`FrameTime`）が無い | 相 15b が最後に進めたフレームの時刻（`TimedWindows.observed`）で移動を止める | 走っている変化があるときだけ `timed_frame_time_missing`（`error!`） |
 | 区切りの札が使われずに落ちた（預かったまま捨てた・置き換えられた・送り損ねた） | 区切りを解く。知らせは送らない | `move_release_dropped`（`warn!`） |
 | SHIORI の失敗 | 区切りは解く | kanade の今の失敗の記録＋`move_complete_failed`（`warn!`） |
 | 古いトークへの `ReleaseWait` | 捨てる | `release_wait_stale`（`debug!`） |

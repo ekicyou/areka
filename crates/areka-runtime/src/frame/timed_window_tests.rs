@@ -199,8 +199,9 @@ fn a_request_without_its_window_changes_nothing_and_warns_once() {
     );
     assert!(missing[0].contains("command=\"set,alpha\""), "{logs:?}");
     assert!(missing[1].contains("command=\"move\""), "{logs:?}");
-    assert_eq!(released.try_recv(), Ok((TalkId(7), TimePoint::ZERO)));
-    assert_eq!(reasons(&logs), vec!["target_missing"]);
+    assert!(ended[0].release.is_some(), "窓が無い種が札を運ぶ");
+    assert_eq!(released.try_recv(), Err(TryRecvError::Empty));
+    assert!(reasons(&logs).is_empty(), "{logs:?}");
 }
 
 #[test]
@@ -225,9 +226,9 @@ fn cancel_without_a_running_move_does_nothing() {
     );
 }
 
-/// 時間つきの移動は変化になり、終わりの時刻に行き先へ着いて区切りを 1 回だけ解く。
+/// 時間つきの移動は変化になり、終わりの時刻に行き先へ着き、札を着いた種へ移す。
 #[test]
-fn a_timed_move_lands_on_its_destination_at_the_end_and_releases_once() {
+fn a_timed_move_lands_on_its_destination_at_the_end_and_hands_its_token_to_the_seed() {
     let mut harness = steady_harness();
     let mut timed = TimedWindows::default();
     let (release, released) = token();
@@ -237,15 +238,19 @@ fn a_timed_move_lands_on_its_destination_at_the_end_and_releases_once() {
     assert!(timed.moving(1));
     assert_eq!(released.try_recv(), Err(TryRecvError::Empty));
 
+    let mut ended = Vec::new();
     let logs = capture_logs(|| {
-        assert!(!timed.advance(&mut harness.world, SEAT, at_ms(500)).running);
+        let advanced = timed.advance(&mut harness.world, SEAT, at_ms(500));
+        assert!(!advanced.running);
+        ended = advanced.ended;
     });
 
     assert_eq!(x_of(&harness, 1), 10);
     assert!(!timed.moving(1));
-    assert_eq!(released.try_recv(), Ok((TalkId(7), TimePoint::ZERO)));
-    assert!(released.try_recv().is_err(), "解くのは 1 回");
-    assert_eq!(reasons(&logs), vec!["arrived"]);
+    assert_eq!(ended.len(), 1);
+    assert!(ended[0].release.is_some(), "着いた種が札を運ぶ");
+    assert_eq!(released.try_recv(), Err(TryRecvError::Empty));
+    assert!(reasons(&logs).is_empty(), "{logs:?}");
 }
 
 #[test]
@@ -391,10 +396,11 @@ fn removing_a_scope_drops_its_changes_and_ends_its_move_as_missing() {
 
     assert!(!timed.moving(1));
     assert_eq!(timed.look(1), LookState::default());
-    assert_eq!(released.try_recv(), Ok((TalkId(7), TimePoint::ZERO)));
-    assert_eq!(reasons(&logs), vec!["scope_removed"]);
+    assert_eq!(released.try_recv(), Err(TryRecvError::Empty));
+    assert!(reasons(&logs).is_empty(), "{logs:?}");
 
     let after = timed.advance(&mut harness.world, SEAT, at_ms(600));
+    assert!(after.ended[0].release.is_some(), "窓が無い種が札を運ぶ");
     assert_eq!(
         after
             .ended
@@ -438,12 +444,13 @@ fn a_user_break_concludes_the_visible_talks_changes_like_a_natural_end() {
         advanced
             .ended
             .iter()
-            .map(|e| (e.scope, e.kind, e.remaining.x, e.elapsed))
+            .map(|e| (e.scope, e.kind, e.remaining.map(|r| r.x), e.elapsed))
             .collect::<Vec<_>>(),
-        vec![(1, MoveEndKind::Arrived, 0, ms(400))]
+        vec![(1, MoveEndKind::Arrived, Some(0), ms(400))]
     );
-    assert_eq!(released.try_recv(), Ok((TalkId(7), TimePoint::ZERO)));
-    assert_eq!(reasons(&logs), vec!["arrived"]);
+    assert!(advanced.ended[0].release.is_some(), "着いた種が札を運ぶ");
+    assert_eq!(released.try_recv(), Err(TryRecvError::Empty));
+    assert!(reasons(&logs).is_empty(), "{logs:?}");
     assert!(
         logs.iter().any(|l| l.contains("move_applied")),
         "着地の道: {logs:?}"
@@ -553,4 +560,86 @@ fn a_move_that_arrived_before_the_shell_switch_lands_as_arrived() {
             .collect::<Vec<_>>(),
         vec![(1, MoveEndKind::Arrived, ms(500))]
     );
+}
+
+fn frame_time_missing(logs: &[String]) -> usize {
+    logs.iter()
+        .filter(|l| l.contains("event=\"timed_frame_time_missing\"") && l.contains("level=ERROR"))
+        .count()
+}
+
+/// フレームの時刻が無いままスコープを外すと、移動は最後に進めたフレームの時刻で止まり、`error!` を 1 回残す。
+#[test]
+fn removing_a_scope_without_a_frame_time_stops_its_move_at_the_last_advanced_frame() {
+    let _wake = tick_wake_lock();
+    let mut harness = steady_harness();
+    let start = x_of(&harness, 1);
+    let (_tx, mut wiring) = wiring();
+    wiring
+        .timed
+        .borrow_mut()
+        .accept(move_x(1, start + 1000, ms(1000), at_ms(0), None));
+    harness.world.insert_resource(FrameTime(at_ms(250)));
+    run_timed_window_phase(&mut wiring, SEAT, &mut harness.world);
+    harness.world.remove_resource::<FrameTime>();
+
+    let logs = capture_logs(|| wiring.remove_scope(SEAT, &mut harness.world, 1, "test"));
+
+    assert_eq!(frame_time_missing(&logs), 1, "{logs:?}");
+    let after = wiring
+        .timed
+        .get_mut()
+        .advance(&mut harness.world, SEAT, at_ms(600));
+    assert_eq!(
+        after
+            .ended
+            .iter()
+            .map(|e| (e.scope, e.kind, e.elapsed))
+            .collect::<Vec<_>>(),
+        vec![(1, MoveEndKind::Missing, ms(250))]
+    );
+}
+
+/// フレームの時刻が無いままシェルを切り替えると、最後に進めたフレームの時刻で判断し、後の時刻で着いたことにしない。
+#[test]
+fn a_shell_switch_without_a_frame_time_uses_the_last_advanced_frame() {
+    let mut harness = steady_harness();
+    let start = x_of(&harness, 1);
+    let mut timed = TimedWindows::default();
+    timed.accept(move_x(1, start + 1000, ms(500), at_ms(0), None));
+    timed.advance(&mut harness.world, SEAT, at_ms(250));
+    let mut at = TimePoint::ZERO;
+
+    let logs = capture_logs(|| {
+        at = timed.frame_now(&harness.world, SEAT, "shell_switch");
+        timed.on_shell_switched(&mut harness.world, SEAT, at);
+    });
+
+    assert_eq!(at, at_ms(250));
+    assert_eq!(frame_time_missing(&logs), 1, "{logs:?}");
+    let after = timed.advance(&mut harness.world, SEAT, at_ms(600));
+    assert!(
+        after.ended.is_empty(),
+        "着いたことにしない: {:?}",
+        after.ended
+    );
+    assert_eq!(x_of(&harness, 1), start + 500, "止めた窓へ書かない");
+}
+
+/// 走っている変化が無ければ、フレームの時刻が無くても `error!` を残さない。
+#[test]
+fn a_missing_frame_time_with_nothing_running_logs_no_error() {
+    let mut harness = steady_harness();
+    let mut timed = TimedWindows::default();
+    timed.accept(alpha(0, 0.0, ms(100), at_ms(0)));
+    assert!(
+        !timed.advance(&mut harness.world, SEAT, at_ms(250)).running,
+        "前提"
+    );
+    let mut at = TimePoint::ZERO;
+
+    let logs = capture_logs(|| at = timed.frame_now(&harness.world, SEAT, "shell_switch"));
+
+    assert_eq!(at, at_ms(250));
+    assert!(!logs.iter().any(|l| l.contains("level=ERROR")), "{logs:?}");
 }

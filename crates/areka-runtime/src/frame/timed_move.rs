@@ -36,7 +36,7 @@ pub(crate) enum MoveEndKind {
 }
 
 impl MoveEndKind {
-    fn reason(self) -> &'static str {
+    pub(crate) fn reason(self) -> &'static str {
         match self {
             Self::Arrived => "arrived",
             Self::Canceled => "canceled",
@@ -48,32 +48,40 @@ impl MoveEndKind {
 }
 
 /// 終わった移動の知らせの種。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub(crate) struct MoveEnded {
     pub(crate) scope: u32,
     pub(crate) kind: MoveEndKind,
     pub(crate) mode: MoveMode,
     pub(crate) stamp: CueStamp,
-    /// 終わったときの窓の左上。
-    pub(crate) position: PointPx,
-    /// 始まりに決めた行き先 − `position`。
-    pub(crate) remaining: PointPx,
+    /// 終わったときの窓の左上（窓が無ければ `None`）。
+    pub(crate) position: Option<PointPx>,
+    /// 始まりに決めた行き先 − `position`（窓が無ければ `None`）。
+    pub(crate) remaining: Option<PointPx>,
     /// 終わった時刻 − 発火時刻。
     pub(crate) elapsed: TimeSpan,
+    /// 同期の移動の区切りを解く札（知らせを送る側が使う）。
+    pub(crate) release: Option<ReleaseToken>,
 }
 
 impl MoveEnded {
     /// 相手の窓が無かった移動の種（経過は `elapsed`）。
-    pub(crate) fn missing(scope: u32, mode: MoveMode, stamp: CueStamp, elapsed: TimeSpan) -> Self {
-        let zero = PointPx { x: 0, y: 0 };
+    pub(crate) fn missing(
+        scope: u32,
+        mode: MoveMode,
+        stamp: CueStamp,
+        elapsed: TimeSpan,
+        release: Option<ReleaseToken>,
+    ) -> Self {
         Self {
             scope,
             kind: MoveEndKind::Missing,
             mode,
             stamp,
-            position: zero,
-            remaining: zero,
+            position: None,
+            remaining: None,
             elapsed,
+            release,
         }
     }
 }
@@ -137,22 +145,30 @@ pub(super) fn start_move(
     stamp: CueStamp,
     release: Option<ReleaseToken>,
     k: ScaleRatio,
-) -> Option<MoveEnded> {
+    ended: &mut Vec<MoveEnded>,
+) {
     let scope = directive.scope;
-    let (previous, landed) = match moves.remove(&scope) {
-        Some(p) if arrived(core, &p, stamp.fire_time) => (None, Some(arrive(world, seat, core, p))),
-        other => (other, None),
+    let previous = match moves.remove(&scope) {
+        Some(p) if arrived(core, &p, stamp.fire_time) => {
+            ended.push(arrive(world, seat, core, p));
+            None
+        }
+        other => other,
     };
     let mut dest = match resolve_move_destination(world, seat, directive, k) {
         Ok(dest) => dest,
-        Err(skip) => {
-            if let Some(token) = release {
-                token.discard(skip.reason());
-            }
+        Err(_) => {
             if let Some(p) = previous {
                 moves.insert(scope, p);
             }
-            return landed;
+            ended.push(MoveEnded::missing(
+                scope,
+                mode,
+                stamp,
+                TimeSpan::ZERO,
+                release,
+            ));
+            return;
         }
     };
     dest.log.timed = true;
@@ -219,12 +235,10 @@ pub(super) fn start_move(
             resnap_after_arrival,
         },
     );
-    landed.or_else(|| {
-        previous.map(|p| {
-            let position = window_position(world, &p);
-            end(p, MoveEndKind::Replaced, position, stamp.fire_time)
-        })
-    })
+    if let Some(p) = previous {
+        let position = window_position(world, &p);
+        ended.push(end(p, MoveEndKind::Replaced, position, stamp.fire_time));
+    }
 }
 
 /// 途中: 刻んだ値を四捨五入した画素で窓へ書き、前に書いた位置との差を組の相方へ「途中」の段で渡す。
@@ -353,20 +367,11 @@ pub(super) fn drop_for_drag(
     end(flight, MoveEndKind::Dragged, position, now)
 }
 
-/// 捨てる: 窓へ書かずに両方の軸を `at` で止め、区切りの札を `reason` で解く。発火時刻と知らせの形を返す。
-fn abandon(
-    core: &mut TimedCore,
-    flight: MoveFlight,
-    at: TimePoint,
-    reason: &'static str,
-) -> (MoveMode, CueStamp) {
+/// 窓へ書かずに両方の軸を `at` で止める。
+fn stop_axes(core: &mut TimedCore, flight: &MoveFlight, at: TimePoint) {
     for channel in AXES {
         core.stop(flight.dest.scope, channel, at);
     }
-    if let Some(token) = flight.release {
-        token.discard(reason);
-    }
-    (flight.mode, flight.stamp)
 }
 
 /// シェルの切り替え: 窓へ書かずに止め、知らせの種を作らずに区切りを解く。
@@ -378,7 +383,10 @@ pub(super) fn drop_for_shell_switch(
     at: TimePoint,
 ) {
     let (scope, position) = (flight.dest.scope, window_position(world, &flight));
-    abandon(core, flight, at, "shell_switched");
+    stop_axes(core, &flight, at);
+    if let Some(token) = flight.release {
+        token.discard("shell_switched");
+    }
     info!(
         event = "timed_move_discarded",
         seat = %seat,
@@ -397,10 +405,16 @@ pub(super) fn drop_for_removed_scope(
     flight: MoveFlight,
     at: TimePoint,
 ) -> MoveEnded {
-    let scope = flight.dest.scope;
-    let (mode, stamp) = abandon(core, flight, at, "scope_removed");
+    stop_axes(core, &flight, at);
+    let MoveFlight {
+        dest,
+        stamp,
+        mode,
+        release,
+        ..
+    } = flight;
     let elapsed = (at - stamp.fire_time).to_span().unwrap_or(TimeSpan::ZERO);
-    MoveEnded::missing(scope, mode, stamp, elapsed)
+    MoveEnded::missing(dest.scope, mode, stamp, elapsed, release)
 }
 
 /// 着いたか: 走っている軸がどれも `now` に終わっている。
@@ -435,13 +449,17 @@ pub(super) fn land_instant(
     };
     let dest = match resolve_move_destination(world, seat, directive, k) {
         Ok(dest) => dest,
-        Err(skip) => {
-            if let Some(token) = release {
-                token.discard(skip.reason());
-            }
+        Err(_) => {
             if let Some(p) = previous {
                 moves.insert(scope, p);
             }
+            ended.push(MoveEnded::missing(
+                scope,
+                mode,
+                stamp,
+                TimeSpan::ZERO,
+                release,
+            ));
             return;
         }
     };
@@ -453,10 +471,6 @@ pub(super) fn land_instant(
         }
     }
     let placed = land_move(world, seat, &dest, StickyStep::Final);
-    // 時間を読まずに着いた位置へ置いたので、置いた所で区切りを解く。
-    if let Some(token) = release {
-        token.discard("placed");
-    }
     let position = world
         .get::<WindowPos>(dest.window)
         .and_then(|wp| wp.position)
@@ -470,17 +484,24 @@ pub(super) fn land_instant(
     let has_event = match &mode {
         MoveMode::Sync { event } | MoveMode::Async { event } => event.is_some(),
     };
-    if placed && has_event {
-        ended.push(MoveEnded {
+    if !has_event {
+        return;
+    }
+    // 書けなかった窓は、窓が無いときと同じに終える。
+    ended.push(if placed {
+        MoveEnded {
             scope,
             kind: MoveEndKind::Arrived,
             mode,
             stamp,
-            position,
-            remaining: PointPx { x: 0, y: 0 },
+            position: Some(position),
+            remaining: Some(PointPx { x: 0, y: 0 }),
             elapsed: TimeSpan::ZERO,
-        });
-    }
+            release,
+        }
+    } else {
+        MoveEnded::missing(scope, mode, stamp, TimeSpan::ZERO, release)
+    });
 }
 
 /// 置き換えた移動の書かない軸のうち走っている軸を、知らせも札も持たない移動として続ける。書いた軸は
@@ -551,7 +572,7 @@ pub(super) fn arrive(
     let (window, size_at_start) = (flight.dest.window, flight.dest.size);
     let resnap = flight.resnap_after_arrival;
     let mut ended = finish_move(world, seat, flight, to, MoveEndKind::Arrived, at);
-    ended.remaining = PointPx { x: 0, y: 0 };
+    ended.remaining = Some(PointPx { x: 0, y: 0 });
     let resized = world
         .get::<WindowPos>(window)
         .and_then(|wp| wp.size)
@@ -562,12 +583,12 @@ pub(super) fn arrive(
         && reproject_char_window_at_current_size(world, window, PlacementRoute::WorkAreaResnap)
         && let Some(p) = world.get::<WindowPos>(window).and_then(|wp| wp.position)
     {
-        ended.position = PointPx { x: p.x, y: p.y };
+        ended.position = Some(PointPx { x: p.x, y: p.y });
     }
     ended
 }
 
-/// 種を作り、区切りの札を解く。
+/// 種を作る。区切りの札は種に移す。
 fn end(flight: MoveFlight, kind: MoveEndKind, position: PointPx, at: TimePoint) -> MoveEnded {
     let MoveFlight {
         dest,
@@ -576,17 +597,15 @@ fn end(flight: MoveFlight, kind: MoveEndKind, position: PointPx, at: TimePoint) 
         release,
         ..
     } = flight;
-    if let Some(token) = release {
-        token.discard(kind.reason());
-    }
     MoveEnded {
         scope: dest.scope,
         kind,
         mode,
         stamp,
-        position,
-        remaining: sub(dest.to, position),
+        position: Some(position),
+        remaining: Some(sub(dest.to, position)),
         elapsed: (at - stamp.fire_time).to_span().unwrap_or(TimeSpan::ZERO),
+        release,
     }
 }
 

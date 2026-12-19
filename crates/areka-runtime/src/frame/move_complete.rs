@@ -1,0 +1,73 @@
+//! 移動の終わりの種から知らせを作り、kanade へ渡す。
+
+use areka_kanade::{KanadeMsg, MoveCompleteNotice, MoveFinished, MoveResult};
+use areka_placement::resolver::PointPx;
+use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use bevy_ecs::world::World;
+use dola::TimePoint;
+use tracing::warn;
+
+use super::timed_move::{MoveEndKind, MoveEnded};
+use crate::move_cue::{MoveMode, ReleaseToken};
+use crate::session_hooks::SessionHooks;
+
+/// 種の知らせの中身。ID の無い移動は `None`。
+fn notice_of(ended: &MoveEnded) -> Option<MoveCompleteNotice> {
+    let (MoveMode::Sync { event } | MoveMode::Async { event }) = &ended.mode;
+    let pair = |p: PointPx| (p.x, p.y);
+    Some(MoveCompleteNotice {
+        id: event.clone()?,
+        scope: ended.scope,
+        result: match ended.kind {
+            MoveEndKind::Arrived => MoveResult::Complete,
+            _ => MoveResult::Canceled,
+        },
+        position: ended.position.map(pair),
+        remaining: ended.remaining.map(pair),
+        elapsed_ms: u64::try_from(ended.elapsed.to_std().as_millis()).unwrap_or(u64::MAX),
+    })
+}
+
+/// ID つきの移動の終わりを席の kanade へ送る。同期の移動は区切りを解く取っ手を添える。ID の無い移動は
+/// 送らず、札があれば終わり方を理由に解く。送れなければ取っ手を取り戻し、`now` に区切りを解く。
+pub(super) fn send_move_finished(
+    world: &World,
+    seat: GhostSeatId,
+    ended: MoveEnded,
+    now: TimePoint,
+) {
+    let Some(notice) = notice_of(&ended) else {
+        if let Some(token) = ended.release {
+            token.discard(ended.kind.reason());
+        }
+        return;
+    };
+    let finished = MoveFinished {
+        talk: ended.stamp.talk,
+        notice: Some(notice),
+        release: ended.release.map(ReleaseToken::hand_over),
+    };
+    let message = KanadeMsg::MoveFinished(finished);
+    let unsent = match (SessionHooks::of(world).kanade)(world, seat) {
+        Some(kanade) => kanade.send(message).err().map(|e| e.0),
+        None => Some(message),
+    };
+    let Some(KanadeMsg::MoveFinished(finished)) = unsent else {
+        return;
+    };
+    let released = finished.release.map(|handle| handle.release(now).is_ok());
+    warn!(
+        event = "move_complete_send_failed",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
+        scope = ended.scope,
+        talk = ?ended.stamp.talk,
+        ?released,
+        at = ?now,
+        "移動の終わりの知らせを kanade へ送れなかった——区切りがあれば解く"
+    );
+}
+
+#[cfg(test)]
+#[path = "move_complete_tests.rs"]
+mod tests;

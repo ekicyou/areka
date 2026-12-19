@@ -22,9 +22,7 @@ use wintf::ecs::window::monitor::Monitor;
 use super::attach::{AttachPool, PlannedAttach, attach_scope};
 use super::balloon_props_install::{MeasureTools, forget_scope_props};
 use super::move_hold::forget_scope_cues;
-use super::{
-    AuthorDpis, RuntimeWiring, balloon_face, balloon_target, resolve_frame_now, shell_target,
-};
+use super::{AuthorDpis, RuntimeWiring, balloon_face, balloon_target, shell_target};
 use crate::scope_build::{
     ScopeBuildError, ScopeBuildRequest, ScopeBuilder, ScopeBuilt, ShellWorldSource,
     production_scope_builder,
@@ -203,8 +201,9 @@ impl RuntimeWiring {
         self.scope_scale.forget(scope);
         forget_scope_props(self, world, seat, scope);
         let dropped_moves = forget_scope_cues(&mut self.move_held.borrow_mut(), scope);
-        let at = resolve_frame_now(None, world).unwrap_or_else(dola::now);
-        self.timed.get_mut().remove_scope(scope, at);
+        let timed = self.timed.get_mut();
+        let at = timed.frame_now(world, seat, "scope_removed");
+        timed.remove_scope(scope, at);
         let adds = &mut self.scope_adds;
         let dropped_held = adds.pending.remove(&scope).map_or(0, |p| p.held.len())
             + adds.committed_held.remove(&scope).map_or(0, |h| h.len());
