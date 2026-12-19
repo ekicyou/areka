@@ -162,7 +162,7 @@
   - _Dispatch: mechanical — 期待値を要件と設計が与えるテスト_
   - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.6, 11.7, 12.4, 12.5, 12.6, 13.4, 15.2, 15.3_
 
-- [ ] 7. wintf の `DolaAnimator` への委譲と起床
+- [x] 7. wintf の `DolaAnimator` への委譲と起床
 
 - [x] 7.1 `DolaAnimator` に 3 つの口を足し、刻みの起床の判定を次に変わる時刻で行う
   - キーフレームの頼みを渡す口・すぐ戻す止め方の口・戻す止め方の口を `DolaRuntime` へ委譲し、結果に依らず起床の旗を立てる
@@ -175,7 +175,7 @@
   - _Dispatch: standard — 境目をまたぐ委譲と起床の判定の書き換え_
   - _Requirements: 11.5, 11.6, 13.3, 14.1, 14.2, 14.3_
 
-- [ ] 7.2 wintf の委譲と起床のテストを書く
+- [x] 7.2 wintf の委譲と起床のテストを書く
   - 兄弟のテストファイル `keyframe_tests.rs` を作り、`DolaAnimator` のモジュールにその `#[cfg(test)] #[path = "keyframe_tests.rs"] mod keyframe_tests;` の行をこのタスクで足す（7.1 では足さない）
   - 起床の旗を見るテストは今の起床のテストと同じく `TICK_WAKE_TEST_LOCK` を取ってから走らせる
   - 3 つの口が dola と同じ結果を返し、拒まれた頼みでも起床の旗を立てる

@@ -663,3 +663,7 @@ mod anim_wake_tests;
 #[cfg(test)]
 #[path = "direct_tests.rs"]
 mod direct_tests;
+
+#[cfg(test)]
+#[path = "keyframe_tests.rs"]
+mod keyframe_tests;
