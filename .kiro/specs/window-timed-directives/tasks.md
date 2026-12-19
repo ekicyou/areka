@@ -246,7 +246,7 @@
   - _Requirements: 14.2, 14.5, 14.6_
 
 - [ ] 7. 受け手の表と台帳
-- [ ] 7.1 受け手の表に 3 行と、時間の読み手が読むオプションの表を足す
+- [x] 7.1 受け手の表に 3 行と、時間の読み手が読むオプションの表を足す
   - 受け手の表に `moveasync`・`set,scaling`・`set,alpha` の 3 行と見本を足す。同じウェーブの別の spec が先に行を足していれば取り込んで並べる
   - 4 つの指令が読むオプション（`time`・`wait`・`easing`、`\![move]` 系は加えて `ease`・`event`・`async`）の表を置き、時間の読み手が表のキーを全部知っていることと、表に無いキーを時間の部分として読まないことを試験で突き合わせる。`check_script` の判定は足さない
   - 完了の状態: 見本と表の行が一致する試験・オプションの表の突き合わせ・`check_script` が 4 つの指令を受け手のある指令として扱う試験が緑
@@ -297,3 +297,4 @@
 - 5.4（6.3 へ）: 時間なしの移動は前の移動をいつも `Replaced` で終え、書かない軸は ID も札も持たない運び手（`Async { event: None }`）で続ける。知らせを作るとき、ID の無い種は送らない。
 - 5.6（6.3 へ）: `MoveEndKind::Missing` の種の位置と残りは (0,0) の仮の値。6.3 で `Option` にして Reference3〜6 を空にする。`switch.rs` と `scope_add.rs` の `FrameTime` が無いときの `dola::now()` の代わりの値は、壁の時計を差し込みの時刻へ混ぜうるので 6.3 で直す（`error!` で飛ばすか、観た最後の時刻を使う）。
 - 6.3（6.4 へ）: いまは `MoveFinished { notice: None, .. }` を作る道が無い。6.4 で `notice` を `Option` から外すか決め、`msg.rs` の文書と design の契約もそろえる。kanade の腕が記録だけの間は、渡した取っ手の区切りが解けない（6.4 で直す）。
+- 7.1（棚卸・完了へ）: 受け手の表（`CANONICAL_ROWS`）は `reactor-settings-window` も 1 行（`("open", Some("configurationdialog"), ReadmeSink)`）と見本を足す。main へ先に入ったら取り込んで並べる。

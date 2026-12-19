@@ -417,8 +417,25 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         ("raiseother", None, OtherGhostSink),
         ("notifyother", None, OtherGhostSink),
         ("set", Some("otherghosttalk"), OtherGhostSink),
+        // 時間つきの窓の動きとタグの倍率・透明度。
+        ("moveasync", None, MoveSink),
+        ("set", Some("scaling"), MoveSink),
+        ("set", Some("alpha"), MoveSink),
     ]
 };
+
+/// 時間の読み手（`areka_sakura::timed_directive_of`）が読む 4 つの指令のオプション（名前, 選別子, キー）。
+/// 名前付きの形（`--キー=値`・`--wait` は値なし）で書くキーの全部で、表に無いキーは時間の部分として読まない。
+pub(crate) const TIMED_OPTIONS: &[(&str, Option<&str>, &[&str])] = &[
+    ("move", None, &["time", "easing", "ease", "event", "async"]),
+    (
+        "moveasync",
+        None,
+        &["time", "easing", "ease", "event", "async"],
+    ),
+    ("set", Some("scaling"), &["time", "wait", "easing"]),
+    ("set", Some("alpha"), &["time", "wait", "easing"]),
+];
 
 #[cfg(test)]
 #[path = "consumer_ledger_tests.rs"]
@@ -427,6 +444,10 @@ mod tests;
 #[cfg(test)]
 #[path = "consumer_ledger_agreement_tests.rs"]
 mod agreement_tests;
+
+#[cfg(test)]
+#[path = "consumer_ledger_timed_options_tests.rs"]
+mod timed_options_tests;
 
 // areka-runtime のテストと本体のテストの両方が使う補助。
 #[cfg(any(test, feature = "test-support"))]
