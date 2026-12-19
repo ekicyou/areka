@@ -11,8 +11,9 @@
 //!   位置で入る。束縛の無い element と `placement` が None の element は命令にしない。
 //! - **層 (ii)**: 有効な着せ替え（`BindSet`）・`always`・今のコマを、`animation-sort`→animation ID 順の
 //!   2 段規則（descend（既定）は ID 昇順・ascend は ID 降順）で静的層の後（上）へ積む（[`derive_ops`]・
-//!   画家のアルゴリズム）。コマの無い純 `bind` は読み込みのときに作った手順の全部のコマを
-//!   描き、`bind` を含む組み合わせはコマのあるときだけそのコマを描く（`bind+always` は `always` と同じ）。
+//!   画家のアルゴリズム）。`background` の付いた animation は同じ順で静的層の前（下）へ積む。
+//!   コマの無い純 `bind` は読み込みのときに作った手順の全部のコマを描き、
+//!   `bind` を含む組み合わせはコマのあるときだけそのコマを描く（`bind+always` は `always` と同じ）。
 //! - **入れ子**: 部品の面へ (x,y) を累積して入る（[`flatten_surface`]）。作業場（[`PlanScratch`]）の
 //!   明示のスタックで回し、祖先の列で循環を見つけて枝を打ち切り（`debug!`）、合成 1 回の
 //!   広がりを予算で打ち切る。
@@ -50,6 +51,10 @@ mod extent;
 pub(crate) use extent::{MAX_AREA, MAX_EXTENT, build_extents};
 #[cfg(test)]
 pub(crate) use extent::{build_extents_limited, compute_extent, compute_extent_limited};
+
+#[path = "plan_stage.rs"]
+mod stage;
+pub(crate) use stage::{Depth, push_bind_layer};
 
 /// 計画の項の元になる 1 件の命令（[`crate::plan_mix::push_items`] が項へ写す）。
 ///
@@ -186,21 +191,6 @@ impl PlanScratch {
             ("failed_reported", self.failed_reported.capacity()),
         ]
     }
-
-    /// 面の段を開く: 祖先に積み、段の積み荷（層 (i) → 層 (ii)）を作る。
-    fn open(&mut self, level: &Level<'_>) {
-        self.visited.push(level.surface_id);
-        self.on_path.insert(level.surface_id);
-        let start = self.steps.len();
-        self.frames.push(FrameMark { start, read: start });
-        push_static_element_ops(self, level);
-        let mid = self.steps.len();
-        push_bind_layer(self, level);
-        let base = crate::plan_base::replace_root(self, level, start, mid);
-        if level.is_top_level {
-            self.root_base = base;
-        }
-    }
 }
 
 /// 段の積み荷。
@@ -215,13 +205,16 @@ pub(crate) enum Step {
         y: i64,
         word: NestWord,
     },
+    /// 背面の塊の後で前面の層（層 (i)＋前面の塊）を開く。閉じは段の終わりで積む。
+    Front { surface: u32, x: i64, y: i64 },
 }
 
-/// 段の印: 積み荷の始まりと、次に読む位置。
+/// 段の印: 積み荷の始まりと、次に読む位置と、前面の層を開いたか。
 #[derive(Debug)]
 struct FrameMark {
     start: usize,
     read: usize,
+    front: bool,
 }
 
 /// 走査 1 回の入力（どの段でも同じ）。
@@ -430,6 +423,9 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
         let (surface, x, y, word) = match s.steps.get(frame.read) {
             None => {
                 s.steps.truncate(frame.start);
+                if frame.front {
+                    s.marks.push(Mark::Close { at: out_ops.len() });
+                }
                 if s.frames.len() > 1 {
                     s.marks.push(Mark::Close { at: out_ops.len() });
                 }
@@ -443,6 +439,19 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
             }
             Some(Step::Op(op)) => {
                 out_ops.push(op.clone());
+                frame.read += 1;
+                continue;
+            }
+            Some(&Step::Front { surface, x, y }) => {
+                let (at, word) = (out_ops.len(), NestWord::Front);
+                s.marks.push(Mark::Open {
+                    at,
+                    surface,
+                    x,
+                    y,
+                    word,
+                });
+                frame.front = true;
                 frame.read += 1;
                 continue;
             }
@@ -491,7 +500,7 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
     }
 }
 
-/// 層 (ii): 段の有効な着せ替えとコマを、animation-sort の 2 段規則の順に積み荷にする。
+/// 層 (ii): 段の有効な着せ替えとコマの描く順（`merged_ids`）と差し込みの決め（`claims`）を作る。
 ///
 /// # 合成合流と method ゲート
 ///
@@ -516,7 +525,7 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
 ///
 /// `binds` は全段で同じものを参照するが、参照先の bind animation は「その surface の `animations` に
 /// 定義され `binds` に含まれる」もののみが有効（emo2 の bind パーツ surface は bind を持たない）。
-pub(crate) fn push_bind_layer(s: &mut PlanScratch, level: &Level<'_>) {
+pub(crate) fn order_bind_layer(s: &mut PlanScratch, level: &Level<'_>) {
     let (master, surface_id) = (level.master, level.surface_id);
     // 番号 → 添字の表（同じ番号の animation は畳み込みで 1 つ・先勝ち＝最初の 1 つを指す）。
     s.anims.clear();
@@ -577,16 +586,8 @@ pub(crate) fn push_bind_layer(s: &mut PlanScratch, level: &Level<'_>) {
     }
     s.merged_ids.dedup();
 
-    // 描画順に各 id の寄与（コマ優先・無ければ `always` の経過 0 か着せ替えの手順）を静的層の
-    // 後（＝上）へ積む。`insert` で差し込まれる着せ替えは本来の位置では積まない。
     crate::bind_steps::claim_inserts(s, level);
     s.done.clear();
-    for k in 0..s.merged_ids.len() {
-        let id = s.merged_ids[k];
-        if !s.claims.contains_key(&id) && push_direct(&mut s.steps, &s.anims, level, id) {
-            crate::bind_steps::push_bind_contribution(s, level, id);
-        }
-    }
 }
 
 /// 段の入力（層 (i)・層 (ii) の積み荷を作る口が共有する）。
@@ -886,3 +887,7 @@ mod nesting_tests;
 #[cfg(test)]
 #[path = "plan_bind_tests.rs"]
 mod bind_tests;
+
+#[cfg(test)]
+#[path = "plan_background_tests.rs"]
+pub(crate) mod background_tests;

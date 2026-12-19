@@ -149,6 +149,7 @@ fn anim(id: u32, interval: Interval, frames: &[(i64, u32)]) -> Animation {
         .map(|(i, (sid, wait))| pat(i as u32, *sid, *wait))
         .collect();
     Animation {
+        options: Default::default(),
         id,
         interval,
         patterns,

@@ -71,7 +71,7 @@
 //! | `OnMouseUp`・`OnMouseClick` | GET | `OnMouseMove` と同じ並び・Ref5=ボタン（左 `"0"`／右 `"1"`／中 `"2"`） |
 //! | `OnMouseUpEx`・`OnMouseClickEx` | GET | `OnMouseMove` と同じ並び・Ref5=ボタン（`middle`／`xbutton1`／`xbutton2`） |
 //! | `OnMouseWheel` | GET | `OnMouseMove` と同じ並び・Ref2=回転量 |
-//! | `OnMouseEnter`・`OnMouseLeave`・`OnMouseEnterAll`・`OnMouseLeaveAll` | GET | `OnMouseMove` と同じ並び |
+//! | `OnMouseEnter`・`OnMouseLeave`・`OnMouseEnterAll`・`OnMouseLeaveAll`・`OnMouseHover` | GET | `OnMouseMove` と同じ並び |
 //! | `OnMouseDragStart` | GET | Ref0/1=押した位置の x/y・Ref2=`"0"`・Ref3=スコープ・Ref4=当たり判定（無ければ空）・Ref5=`"0"`（左）・Ref6=`mouse` |
 //! | `OnMouseDragEnd` | GET | Ref0/1=終わった位置の x/y（取り消しは押した位置）・Ref2〜6 は `OnMouseDragStart` と同じ |
 //! | `OnBalloonBreak` | GET | Ref0=止めたトークの台本・Ref1=スコープ番号・Ref2=空（中断位置は作らない） |
@@ -259,7 +259,7 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     // 「シェル位置初期化」を選んだときに送る。`\![execute,resetwindowpos]` からは送らない。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnResetWindowPos:1
     "OnResetWindowPos",
-    // マウスの解放・クリック・ホイール・出入りの 9 語。ボタンを放したとき・クリックのとき・ホイールを回したとき・当たり判定
+    // マウスの解放・クリック・ホイール・出入り・止まりの 10 語。ボタンを放したとき・クリックのとき・ホイールを回したとき・当たり判定
     // やキャラクター窓に出入りしたときに送る。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnMouseUp:1
     "OnMouseUp",
@@ -279,6 +279,8 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     "OnMouseEnterAll",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnMouseLeaveAll:1
     "OnMouseLeaveAll",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnMouseHover:1
+    "OnMouseHover",
     // シェル・バルーンにかかった倍率の 2 語。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnShellScaling:1
     "OnShellScaling",

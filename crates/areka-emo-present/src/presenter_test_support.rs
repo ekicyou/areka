@@ -519,6 +519,7 @@ pub(crate) fn pattern_overlay_at(anim_id: u32, surf: u32, x: i64, y: i64) -> Pat
 pub(super) fn bind_overlay_surface(x: i64, y: i64) -> Surface {
     Surface {
         animations: vec![Animation {
+            options: Default::default(),
             id: 2000,
             interval: Interval::Bind,
             patterns: vec![Pattern {

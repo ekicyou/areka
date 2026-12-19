@@ -25,6 +25,7 @@ fn anim(id: u32, trigger: LoopTrigger, waits: &[FrameWait]) -> LoopAnimation {
         needs_bind: false,
         once_first: false,
         hover: None,
+        options: Default::default(),
         frames: waits.iter().copied().map(frame).collect(),
     }
 }
@@ -303,4 +304,77 @@ fn locate_with_rest_on_a_paced_always_divides_by_the_shortest_lap() {
 fn locate_with_rest_on_a_paced_always_without_minimum_divides_by_the_longest_lap() {
     let a = anim(3, PACED, &[range(0, 40), range(0, 60)]);
     assert_eq!(Pace::REST.locate(&a, at_ms(0), at_ms(250)), (2, ms(50)));
+}
+
+fn stop_frame_at(waits: &[FrameWait], stop: usize) -> Vec<LoopFrame> {
+    let mut frames: Vec<LoopFrame> = waits.iter().copied().map(frame).collect();
+    frames[stop].surface_id = -1;
+    frames
+}
+
+#[test]
+fn start_at_frame_shows_the_frame_at_at_and_the_next_after_its_wait() {
+    let a = anim(1, LoopTrigger::Runonce, &[FrameWait::fixed(100); 4]);
+    let at = at_ms(1000);
+    let (started, pace) = Pace::start_at_frame(&a, 1, at, &mut seeded_rng(0)).unwrap();
+    assert_eq!(started, at_ms(800));
+    let status = |t| crate::timeline::frame_at(&a.frames, &pace, elapsed_since(t, started));
+    assert_eq!(status(at - ms(1)), crate::timeline::FrameStatus::Active(0));
+    assert_eq!(status(at), crate::timeline::FrameStatus::Active(1));
+    assert_eq!(status(at + ms(99)), crate::timeline::FrameStatus::Active(1));
+    assert_eq!(
+        status(at + ms(100)),
+        crate::timeline::FrameStatus::Active(2)
+    );
+}
+
+#[test]
+fn start_at_frame_with_range_waits_counts_the_next_wait_from_at_and_repeats_per_seed() {
+    let w = range(10, 500);
+    let a = anim(4, PACED, &[w; 5]);
+    let at = at_ms(5000);
+    let (started, pace) = Pace::start_at_frame(&a, 2, at, &mut seeded_rng(9)).unwrap();
+    assert_eq!(
+        Pace::start_at_frame(&a, 2, at, &mut seeded_rng(9)),
+        Some((started, pace))
+    );
+    assert_eq!(pace.lap_start, started);
+    let next = at + pace.wait(0, 3, w);
+    let frame_of = |t| {
+        let (lap, in_lap) = pace.locate(&a, started, t);
+        crate::timeline::current_frame_index(&a.frames, &pace, lap, in_lap)
+    };
+    assert_eq!(frame_of(at), Some(2));
+    assert_eq!(frame_of(next - ms(1)), Some(2));
+    assert_eq!(frame_of(next), Some(3));
+}
+
+#[test]
+fn start_at_frame_refuses_a_frame_after_a_stop_frame_unless_always() {
+    let mut a = anim(1, LoopTrigger::Runonce, &[FrameWait::fixed(100); 4]);
+    a.frames = stop_frame_at(&[FrameWait::fixed(100); 4], 1);
+    assert_eq!(
+        Pace::start_at_frame(&a, 2, at_ms(1000), &mut seeded_rng(0)),
+        None
+    );
+    assert_eq!(
+        Pace::start_at_frame(&a, 1, at_ms(1000), &mut seeded_rng(0)),
+        None
+    );
+    assert!(Pace::start_at_frame(&a, 0, at_ms(1000), &mut seeded_rng(0)).is_some());
+    a.trigger = PACED;
+    assert!(Pace::start_at_frame(&a, 2, at_ms(1000), &mut seeded_rng(0)).is_some());
+}
+
+#[test]
+fn start_at_frame_refuses_an_uncomputable_start_or_a_missing_frame() {
+    let a = anim(1, LoopTrigger::Runonce, &[FrameWait::fixed(100); 2]);
+    assert_eq!(
+        Pace::start_at_frame(&a, 0, TimePoint::MIN, &mut seeded_rng(0)),
+        None
+    );
+    assert_eq!(
+        Pace::start_at_frame(&a, 2, at_ms(1000), &mut seeded_rng(0)),
+        None
+    );
 }

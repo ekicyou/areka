@@ -541,6 +541,7 @@ fn coexisting_patterns_bind_random_draws_none_pure_bind_draws_all() {
     let map = id_to_path(&atlas, &["open_eye.png", "closed_eye.png"]);
 
     let anim = |interval| Animation {
+        options: Default::default(),
         id: 1,
         interval,
         patterns: vec![pattern(0, "overlay", 1100), pattern(1, "overlay", 1200)],

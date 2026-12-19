@@ -17,6 +17,8 @@ pub(super) struct HoverState {
     pub anim_region: Option<String>,
     /// 動いたときに見た画面座標（物理 px・面が替わった後の解き直しの元）。
     pub screen: (i64, i64),
+    /// この滞在の止まりの時計（名前が替わる・窓の外へ出ると初期値へ戻る）。
+    pub rest: RestClock,
 }
 
 /// 今の見え方: 窓の上（その位置の当たり判定つき）か、窓の外か。
@@ -105,7 +107,11 @@ pub(super) fn plan_hover(
                 }
                 Some(_) => {}
             }
+            let rest = prev
+                .filter(|p| p.region == region)
+                .map_or_else(RestClock::default, |p| p.rest);
             let next = HoverState {
+                rest,
                 scope,
                 client,
                 surface,
@@ -142,6 +148,99 @@ pub(super) fn plan_anim(prev: Option<&str>, now: AnimSighting) -> AnimPlan {
             next,
         },
         AnimSighting::Rechecked(next) => AnimPlan { next, send: true },
+    }
+}
+
+/// 滞在 1 つの止まりの時計。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct RestClock {
+    /// この滞在の 1 回を使い切ったか（送った・ボタンを押した）。
+    pub spent: bool,
+    pub phase: RestPhase,
+    /// この滞在で使う止まったと見なす時間（滞在で初めて数え始めるときに 1 回だけ読む）。
+    pub hover_ms: Option<u64>,
+}
+
+/// 止まりの時計の進み具合。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum RestPhase {
+    /// 数えていない（次に動くまで待つ）。
+    #[default]
+    Settled,
+    /// 送れない場面の間（場面が終わった刻みから数え直す）。
+    Paused,
+    /// 期限（`now_ms` の物差しの ms）。
+    Counting { due_ms: u64 },
+}
+
+/// 1 刻みぶんの止まりの見え方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct RestSighting {
+    pub now_ms: u64,
+    /// この刻みに窓の client 物理 px が 1 でも変わった（控えが無かった刻みも含む）。
+    pub moved: bool,
+    /// この刻みに押しが届いた、または OS のボタンの今の状態でどれかが押されている。
+    pub held: bool,
+    /// 送りの門が閉じている（メニュー・muted）か、窓が隠れている。
+    pub closed: bool,
+}
+
+/// 止まりの時計の 1 刻みですること。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum RestPlan {
+    Idle,
+    /// 期限まで待つ（呼び手が起こしを預ける）。
+    Wait {
+        due_ms: u64,
+    },
+    /// 期限が来た（呼び手が送る時点の当たり判定を解いて送る）。
+    Due,
+}
+
+/// 前の時計と今の見え方から、次の時計とすることを返す。`hover_ms` は滞在で初めて数え始めるときだけ呼ぶ。
+pub(super) fn plan_rest(
+    prev: RestClock,
+    in_region: bool,
+    seen: RestSighting,
+    hover_ms: impl FnOnce() -> u64,
+) -> (RestClock, RestPlan) {
+    let settled = RestClock {
+        phase: RestPhase::Settled,
+        ..prev
+    };
+    if !in_region || prev.spent {
+        return (settled, RestPlan::Idle);
+    }
+    if seen.held {
+        return (
+            RestClock {
+                spent: true,
+                ..settled
+            },
+            RestPlan::Idle,
+        );
+    }
+    if seen.closed {
+        let paused = RestClock {
+            phase: RestPhase::Paused,
+            ..prev
+        };
+        return (paused, RestPlan::Idle);
+    }
+    if seen.moved || prev.phase == RestPhase::Paused {
+        let h = prev.hover_ms.unwrap_or_else(hover_ms);
+        let due_ms = seen.now_ms + h;
+        let next = RestClock {
+            spent: false,
+            phase: RestPhase::Counting { due_ms },
+            hover_ms: Some(h),
+        };
+        return (next, RestPlan::Wait { due_ms });
+    }
+    match prev.phase {
+        RestPhase::Counting { due_ms } if seen.now_ms >= due_ms => (settled, RestPlan::Due),
+        RestPhase::Counting { due_ms } => (prev, RestPlan::Wait { due_ms }),
+        _ => (prev, RestPlan::Idle),
     }
 }
 

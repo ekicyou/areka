@@ -138,6 +138,7 @@ fn extent_reaches_the_bind_part_at_its_offset() {
 
 fn hover_anim(id: u32, once: bool, parts: &[(u32, i64, i64, i64)]) -> Animation {
     Animation {
+        options: Default::default(),
         id,
         interval: Interval::Hover(Box::new(HoverInterval {
             region: CollisionName::new("閉じる".to_string()),

@@ -12,6 +12,7 @@ use crate::variable::AnimationVariableDef;
 
 use super::DolaRuntime;
 use super::conflict_resolver;
+use crate::runtime::keyframe_types::{KeyframeSample, SampleValue};
 use crate::runtime::types::{
     DirectRejection, DirectRequest, EvaluatedValue, RuntimeError, StartResult,
 };
@@ -87,7 +88,7 @@ impl DolaRuntime {
             .instance_manager
             .instances()
             .iter()
-            .filter(|(_, inst)| inst.direct_tag == Some(tag))
+            .filter(|(_, inst)| inst.direct_tag == Some(tag) && inst.loop_count != -1)
             .map(|(&gid, _)| gid)
             .collect();
         for &gid in &group_ids {
@@ -111,10 +112,13 @@ impl DolaRuntime {
                 continue;
             };
             if inst.direct_tag.is_some() {
-                if let Some(value) = self
-                    .timeline_manager
-                    .evaluate_started_entry(gid, variable, at, inst)
-                {
+                let value = if self.timeline_manager.is_keyframe_group(gid) {
+                    Some(EvaluatedValue::Keyframe(KeyframeSample::Unapplied))
+                } else {
+                    self.timeline_manager
+                        .evaluate_started_entry(gid, variable, at, inst)
+                };
+                if let Some(value) = value {
                     self.subscription_manager.record_value(variable, value);
                 }
                 self.timeline_manager.remove_variable_entry(gid, variable);
@@ -241,7 +245,11 @@ fn number(value: &EvaluatedValue) -> Option<f64> {
     match value {
         EvaluatedValue::Float(v) => Some(*v),
         EvaluatedValue::Integer(v) => Some(*v as f64),
-        EvaluatedValue::Object(_) => None,
+        EvaluatedValue::Keyframe(KeyframeSample::Applied {
+            value: SampleValue::Scalar(v),
+            weight,
+        }) if *weight == 1.0 => Some(*v),
+        EvaluatedValue::Object(_) | EvaluatedValue::Keyframe(_) => None,
     }
 }
 

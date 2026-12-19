@@ -50,6 +50,7 @@ fn overlay_row(index: u32, surface_id: i64) -> Pattern {
 
 fn anim(id: u32, patterns: Vec<Pattern>) -> Animation {
     Animation {
+        options: Default::default(),
         id,
         interval: Interval::Other("always".into()),
         patterns,

@@ -50,6 +50,8 @@ mod table;
 mod table_calls;
 // 再生表の `import` の行の展開。
 mod table_import;
+// 表の option の写し。
+mod table_options;
 // 文字が現れる時刻の写し。使うのは一番上の面の配線。
 mod talk;
 mod timeline;
@@ -86,5 +88,6 @@ pub use state::{
 pub use table::{
     AnimationTable, FrameAct, FrameWait, LapLength, LoopAnimation, LoopFrame, LoopTrigger,
 };
+pub use table_options::{ExclusiveTargets, LoopOptions};
 pub use talk::TextRouting;
 pub use timeline::{LoopRng, seeded_rng};
