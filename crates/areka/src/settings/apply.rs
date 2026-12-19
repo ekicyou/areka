@@ -7,7 +7,7 @@ use areka_emo_atlas::{AnimationLimits, LimitKind, LimitSource, LimitsReport};
 use areka_emo_present::DisplayZoom;
 use areka_ghost::sylphya_wiring::ghost_asker_id;
 use areka_placement::display_scaling::seat_display_scaling;
-use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_placement::seat::GhostSeatId;
 use areka_reactor::{EditSerial, IntegerEntry, MAX_EXACT_INTEGER, SettingId, SettingValue};
 use areka_runtime::scaling_write::{ScalingChange, seat_scaling_sender, write_scaling};
 use areka_session::ghost_session::GhostSeats;
@@ -275,7 +275,7 @@ fn log_changed(
     info!(
         event = "setting_changed",
         item = item.0,
-        ghost = seat_ghost_name(world, seat),
+        ghost = super::ghost_name(world, seat),
         seat = seat.get(),
         before = ?before,
         after = ?after,
@@ -305,7 +305,7 @@ pub(super) fn on_written(world: &mut World, written: SettingsWritten) {
         Some(WriteOutcome::Withheld) => warn!(
             event = "setting_withheld",
             item = item.0,
-            ghost = seat_ghost_name(world, seat),
+            ghost = super::ghost_name(world, seat),
             seat = seat.get(),
             value = ?value,
             "[settings] 読み取りだけで起動しているので、設定の窓の値を書きませんでした"
@@ -314,7 +314,7 @@ pub(super) fn on_written(world: &mut World, written: SettingsWritten) {
         Some(failed) => error!(
             event = "setting_write_failed",
             item = item.0,
-            ghost = seat_ghost_name(world, seat),
+            ghost = super::ghost_name(world, seat),
             seat = seat.get(),
             value = ?value,
             outcome = ?failed,
@@ -323,7 +323,7 @@ pub(super) fn on_written(world: &mut World, written: SettingsWritten) {
         None => error!(
             event = "setting_write_lost",
             item = item.0,
-            ghost = seat_ghost_name(world, seat),
+            ghost = super::ghost_name(world, seat),
             seat = seat.get(),
             value = ?value,
             "[settings] 設定の窓の値の書きの仕事が答えずに消えました"

@@ -6,6 +6,7 @@ use areka_placement::display_scaling::DisplayScaling;
 use areka_placement::seat::{GhostSeatNames, forget_seat};
 use areka_placement::seat_windows::put_seat_state;
 use areka_reactor::{FoundationState, StartFailure, UnavailableReason};
+use areka_session::app_exit::{ExitOrigin, FirstExit};
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 
@@ -350,4 +351,243 @@ fn register_installs_the_desk_once_with_its_drain() {
 
     assert!(world.get_non_send::<SettingsDesk>().is_some());
     assert!(change_sender(&world).is_some());
+}
+
+fn registered_world() -> (World, Rc<RefCell<FakeFoundation>>) {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    world.init_resource::<Schedules>();
+    register(&mut world);
+    (world, fake)
+}
+
+fn view(
+    seats: &[(GhostSeatId, &str)],
+    shown: GhostSeatId,
+    zoom: u16,
+    balloon_sync: bool,
+) -> SettingsWindowDescription {
+    model::build_description(&SettingsView {
+        seats: seats
+            .iter()
+            .map(|&(seat, name)| (seat, name.to_owned()))
+            .collect(),
+        shown,
+        zoom: DisplayZoom::new(zoom).expect("範囲の中"),
+        balloon_sync,
+        character_dpis: Vec::new(),
+        limits: AnimationLimits::report(),
+        readonly: false,
+        acked: BTreeMap::new(),
+        subject_acked: EditSerial(0),
+    })
+}
+
+/// 席を据えた刻みを終えてから開く。
+fn open_shown(world: &mut World, fake: &Rc<RefCell<FakeFoundation>>, seat: GhostSeatId) {
+    drain_written(world);
+    open_from_menu(world, seat);
+    on_opened(world);
+    fake.borrow_mut().refreshed.clear();
+}
+
+/// 切り替えは席の名前を書き直してから窓を作り直し、そこで新しいゴーストの表示倍率が席に入る。
+#[test]
+fn a_ghost_switch_sends_the_new_ghost_values_at_the_next_tick() {
+    let (mut world, fake) = registered_world();
+    let a = seat(&mut world, "a", 100, true);
+    let b = seat(&mut world, "b", 200, false);
+    open_shown(&mut world, &fake, a);
+
+    let entity = world.resource::<GhostSeatIndex>().entity(a).expect("席");
+    world.entity_mut(entity).insert(GhostSeatNames {
+        name: "a2".to_owned(),
+        sakura_name: String::new(),
+    });
+    put_seat_state(
+        &mut world,
+        a,
+        DisplayScaling {
+            shell: DisplayZoom::new(150).expect("範囲の中"),
+            balloon_sync: false,
+            ..DisplayScaling::default()
+        },
+    );
+    assert!(refreshed(&fake).is_empty(), "observer は仕事を積むだけ");
+
+    drain_written(&mut world);
+
+    assert_eq!(
+        refreshed(&fake),
+        [view(&[(a, "a2"), (b, "b")], a, 150, false)]
+    );
+    drain_written(&mut world);
+    assert_eq!(refreshed(&fake).len(), 1, "積んだ仕事は 1 度だけ");
+}
+
+#[test]
+fn an_added_seat_joins_the_list_once_its_scaling_is_in_place() {
+    let (mut world, fake) = registered_world();
+    let a = seat(&mut world, "a", 100, true);
+    open_shown(&mut world, &fake, a);
+
+    let (c, _) = GhostSeatIndex::allocate(
+        &mut world,
+        GhostSeatNames {
+            name: "c".to_owned(),
+            sakura_name: String::new(),
+        },
+    );
+    drain_written(&mut world);
+    assert!(refreshed(&fake).is_empty(), "表示倍率が入る前は送らない");
+
+    put_seat_state(
+        &mut world,
+        c,
+        DisplayScaling {
+            shell: DisplayZoom::new(300).expect("範囲の中"),
+            balloon_sync: false,
+            ..DisplayScaling::default()
+        },
+    );
+    drain_written(&mut world);
+    select_subject(&mut world, 1, 1);
+
+    let mut picked = view(&[(a, "a"), (c, "c")], c, 300, false);
+    picked.pages[0].subject.as_mut().expect("相手").acked = EditSerial(1);
+    assert_eq!(
+        refreshed(&fake),
+        [view(&[(a, "a"), (c, "c")], a, 100, true), picked]
+    );
+}
+
+#[test]
+fn the_shown_seat_ending_moves_to_the_first_awake_seat() {
+    let (mut world, fake) = registered_world();
+    let a = seat(&mut world, "a", 100, true);
+    let b = seat(&mut world, "b", 200, false);
+    let c = seat(&mut world, "c", 300, true);
+    open_shown(&mut world, &fake, b);
+
+    forget_seat(&mut world, b);
+    assert!(refreshed(&fake).is_empty(), "observer は仕事を積むだけ");
+    drain_written(&mut world);
+    forget_seat(&mut world, c);
+    drain_written(&mut world);
+
+    assert_eq!(shown(&world), Some(a));
+    assert_eq!(
+        refreshed(&fake),
+        [
+            view(&[(a, "a"), (c, "c")], a, 100, true),
+            view(&[(a, "a")], a, 100, true),
+        ]
+    );
+}
+
+#[test]
+fn nothing_is_sent_after_areka_ends() {
+    let (mut world, fake) = registered_world();
+    let a = seat(&mut world, "a", 100, true);
+    let b = seat(&mut world, "b", 200, false);
+    open_shown(&mut world, &fake, a);
+
+    world.insert_resource(FirstExit(ExitOrigin::Escape));
+    let _c = seat(&mut world, "c", 300, true);
+    forget_seat(&mut world, a);
+    drain_written(&mut world);
+    on_notice(&mut world, SettingsNotice::Opened);
+    on_notice(
+        &mut world,
+        SettingsNotice::SubjectSelected {
+            page: model::page_id(PageKind::ThisGhost),
+            index: 0,
+            serial: EditSerial(1),
+        },
+    );
+    open_from_menu(&mut world, b);
+
+    assert!(refreshed(&fake).is_empty());
+    assert_eq!(sent(&fake).len(), 1, "開いた 1 回だけ");
+}
+
+fn bar_answered(world: &World, seat: GhostSeatId, before: u32, after: u32, serial: u64) {
+    change_sender(world)
+        .expect("窓口がある")
+        .send(SettingsWritten {
+            seat,
+            item: model::ZOOM,
+            serial: Some(EditSerial(serial)),
+            before: Some(SettingValue::Slider(before)),
+            value: SettingValue::Slider(after),
+            outcome: Some(WriteOutcome::Written),
+        })
+        .expect("送れる");
+}
+
+fn zoom_lines(events: &[CapturedEvent]) -> Vec<(String, String, String)> {
+    named(events, "setting_changed")
+        .into_iter()
+        .map(|e| {
+            (
+                e.field_str("ghost").unwrap_or_default().to_owned(),
+                e.field("before").unwrap_or_default().to_owned(),
+                e.field("after").unwrap_or_default().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// バーを動かしている途中で出している席が終わっても、畳んだ 1 行にそのゴーストの名前が残る。
+#[test]
+fn the_shown_seat_ending_mid_drag_names_its_ghost_in_the_line() {
+    for answered_before_end in [true, false] {
+        let (mut world, fake) = registered_world();
+        let a = seat(&mut world, "a", 100, true);
+        let b = seat(&mut world, "b", 200, false);
+        open_shown(&mut world, &fake, a);
+
+        bar_answered(&world, a, 100, 150, 1);
+        if answered_before_end {
+            drain_written(&mut world);
+        }
+        forget_seat(&mut world, a);
+        let ((), events) = capture(|| drain_written(&mut world));
+
+        assert_eq!(
+            zoom_lines(&events),
+            [(
+                "a".to_owned(),
+                "Slider(100)".to_owned(),
+                "Slider(150)".to_owned()
+            )],
+            "答えが終わりより先: {answered_before_end}"
+        );
+        assert_eq!(shown(&world), Some(b));
+    }
+}
+
+#[test]
+fn areka_ending_mid_drag_records_the_last_bar_value_and_sends_nothing() {
+    let (mut world, fake) = registered_world();
+    let a = seat(&mut world, "a", 100, true);
+    open_shown(&mut world, &fake, a);
+    bar_answered(&world, a, 100, 150, 1);
+    drain_written(&mut world);
+    fake.borrow_mut().refreshed.clear();
+
+    let ((), events) = capture(|| {
+        world.insert_resource(FirstExit(ExitOrigin::Escape));
+        drain_written(&mut world);
+        on_notice(&mut world, SettingsNotice::Closed);
+    });
+
+    assert_eq!(
+        zoom_lines(&events),
+        [(
+            "a".to_owned(),
+            "Slider(100)".to_owned(),
+            "Slider(150)".to_owned()
+        )]
+    );
+    assert!(refreshed(&fake).is_empty());
 }

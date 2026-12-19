@@ -15,14 +15,18 @@ use std::sync::atomic::AtomicU64;
 use std::sync::mpsc::Receiver;
 
 use areka_emo_atlas::AnimationLimits;
-use areka_placement::display_scaling::seat_display_scaling;
-use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
+use areka_placement::display_scaling::{DisplayScaling, seat_display_scaling};
+use areka_placement::seat::{
+    GhostSeat, GhostSeatId, GhostSeatIndex, GhostSeatNames, seat_ghost_name,
+};
 use areka_placement::seat_windows::seat_windows;
 use areka_reactor::{
     EditSerial, PageRequest, SettingId, SettingValue, SettingsNotice, SettingsPageId,
     SettingsWindowDescription,
 };
+use areka_session::app_exit::FirstExit;
 use areka_sylphya::WriteOutcome;
+use bevy_ecs::prelude::{Commands, Insert, On, Query, Remove};
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
@@ -50,6 +54,14 @@ pub(crate) struct SettingsDesk {
     written_tx: SettingsChangeSender,
     #[cfg_attr(not(test), allow(dead_code))]
     written: Receiver<SettingsWritten>,
+    /// 席の表示倍率が入った（席が起きた・切り替わった・値が届いた）。次の刻みで送り直す。
+    seats_changed: bool,
+    /// 終わった席とそのゴーストの名前（次の刻みで出している席を移す）。
+    ended: Vec<(GhostSeatId, String)>,
+    /// 最後に終わった席の名前（席が消えた後に届く書けたの記録に使う）。
+    gone_names: BTreeMap<GhostSeatId, String>,
+    /// areka の終わりが決まった（以後は知らせを捨てて何も送らない）。
+    exited: bool,
 }
 
 impl SettingsDesk {
@@ -73,6 +85,10 @@ impl Default for SettingsDesk {
             zoom_settling: false,
             written_tx,
             written,
+            seats_changed: false,
+            ended: Vec::new(),
+            gone_names: BTreeMap::new(),
+            exited: false,
         }
     }
 }
@@ -117,6 +133,15 @@ fn page_id_or_default(world: &World) -> SettingsPageId {
 }
 
 fn open(world: &mut World, origin: Origin, seat: GhostSeatId, page: PageRequest) {
+    if exited(world) {
+        debug!(
+            event = "settings_window_unavailable",
+            origin = %origin.as_str(),
+            reason = "exiting",
+            "[settings] areka の終わりが決まった後なので、設定の窓を開きません"
+        );
+        return;
+    }
     let state = reactor_show::foundation_state(world);
     info!(
         event = "settings_window_requested",
@@ -228,6 +253,14 @@ fn describe(world: &World, awake: &[GhostSeatId], shown: GhostSeatId) -> Setting
 /// 土台からの知らせを受ける（`reactor/icon_actions.rs` が呼ぶ）。
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn on_notice(world: &mut World, notice: SettingsNotice) {
+    if exited(world) {
+        debug!(
+            event = "settings_notice_dropped",
+            notice = ?notice,
+            "[settings] areka の終わりが決まった後なので、設定の窓の知らせを捨てます"
+        );
+        return;
+    }
     match notice {
         SettingsNotice::Opened => on_opened(world),
         SettingsNotice::Closed => on_closed(world),
@@ -246,26 +279,106 @@ pub(crate) fn on_notice(world: &mut World, notice: SettingsNotice) {
     }
 }
 
-/// 書きの列から戻った知らせを取り出して記録し、受けた番号を進めて窓へ送り直す系（毎刻み）。
+/// 書きの列から戻った知らせと observer が積んだ席の移り変わりを片づけ、窓へ送り直す系（毎刻み）。
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn drain_written(world: &mut World) {
-    let Some(desk) = world.get_non_send::<SettingsDesk>() else {
+    let Some(mut desk) = world.get_non_send_mut::<SettingsDesk>() else {
         return;
     };
     let written: Vec<SettingsWritten> = desk.written.try_iter().collect();
-    if written.is_empty() {
+    let ended = std::mem::take(&mut desk.ended);
+    let seats_changed = std::mem::take(&mut desk.seats_changed);
+    if written.is_empty() && ended.is_empty() && !seats_changed {
         return;
+    }
+    if !ended.is_empty() {
+        desk.gone_names = ended.iter().cloned().collect();
     }
     for written in written {
         apply::on_written(world, written);
     }
+    if exited(world) {
+        apply::flush_zoom(world);
+    }
+    for (seat, _) in ended {
+        follow_ended(world, seat);
+    }
     refresh(world);
 }
 
-/// 窓口を据え、書けたの取り出しの系を Input の段（`dispatch_pointer_events` の後）へ登録する（プロセスに 1 回）。
+/// 終わった席を忘れ、出している席なら起きた順で最初の席へ移す。
+fn follow_ended(world: &mut World, ended: GhostSeatId) {
+    let shown = {
+        let mut desk = desk_mut(world);
+        desk.latest_zoom.remove(&ended);
+        desk.shown
+    };
+    if shown != Some(ended) {
+        return;
+    }
+    apply::flush_zoom(world);
+    let next = model::next_shown_seat(&awake_seats(world), ended);
+    debug!(
+        event = "settings_shown_seat_ended",
+        seat = ended.get(),
+        next = ?next.map(GhostSeatId::get),
+        "[settings] 出している席が終わったので、別の席へ移ります"
+    );
+    desk_mut(world).shown = next;
+}
+
+fn note(world: &mut World, change: impl FnOnce(&mut SettingsDesk)) {
+    if let Some(mut desk) = world.get_non_send_mut::<SettingsDesk>() {
+        change(&mut desk);
+    }
+}
+
+/// 記録の `ghost` の欄（席が終わった後は終わったときの名前）。
+fn ghost_name(world: &World, seat: GhostSeatId) -> &str {
+    let name = seat_ghost_name(world, seat);
+    if !name.is_empty() {
+        return name;
+    }
+    world
+        .get_non_send::<SettingsDesk>()
+        .and_then(|desk| desk.gone_names.get(&seat))
+        .map_or("", String::as_str)
+}
+
+fn exited(world: &World) -> bool {
+    world
+        .get_non_send::<SettingsDesk>()
+        .is_some_and(|desk| desk.exited)
+}
+
+/// 窓口を据え、席の移り変わりの observer と、書けたの取り出しの系を Input の段（`dispatch_pointer_events` の後）へ登録する（プロセスに 1 回）。
+///
+/// observer は窓口に仕事を積むだけで、送り直しは次の [`drain_written`] で行う。
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn register(world: &mut World) {
     world.insert_non_send(SettingsDesk::default());
+    // 切り替えの GhostSeatCurrent の入れ替えでは新しいセッションがまだ席に無いので、表示倍率が入った時点に結ぶ。
+    world.add_observer(|_: On<Insert<DisplayScaling>>, mut commands: Commands| {
+        commands.queue(|world: &mut World| note(world, |desk| desk.seats_changed = true));
+    });
+    world.add_observer(
+        |on: On<Remove<GhostSeat>>,
+         seats: Query<(&GhostSeat, Option<&GhostSeatNames>)>,
+         mut commands: Commands| {
+            let Ok((seat, names)) = seats.get(on.entity) else {
+                return;
+            };
+            let ended = (seat.id, names.map(|n| n.name.clone()).unwrap_or_default());
+            commands.queue(move |world: &mut World| note(world, |desk| desk.ended.push(ended)));
+        },
+    );
+    world.add_observer(|_: On<Insert<FirstExit>>, mut commands: Commands| {
+        commands.queue(|world: &mut World| {
+            // 閉じた知らせは捨てるので、動かしている途中のバーの値はここで 1 行にする。
+            apply::flush_zoom(world);
+            note(world, |desk| desk.exited = true);
+        });
+    });
     world
         .resource_mut::<Schedules>()
         .add_systems(Input, drain_written.after(dispatch_pointer_events));
@@ -351,7 +464,7 @@ pub(crate) fn on_subject_selected(
 fn refresh(world: &mut World) {
     let Some(shown) = world
         .get_non_send::<SettingsDesk>()
-        .filter(|desk| desk.open)
+        .filter(|desk| desk.open && !desk.exited)
         .and_then(|desk| desk.shown)
     else {
         return;

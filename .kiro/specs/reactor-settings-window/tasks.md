@@ -109,7 +109,7 @@
   - _Dispatch: standard — 宣言の形は設計が決めるが、スレッドの中の状態と前面の扱いへの配線が要る_
   - _Requirements: 7.1, 7.2, 7.8, 7.9, 7.10, 9.4, 9.6_
 
-- [ ] 3. 本体の設定の窓の窓口
+- [x] 3. 本体の設定の窓の窓口
 - [x] 3.1 (P) 記述を組む純粋な関数を作る
   - 窓口のモジュールの骨組み（`settings/mod.rs` に `mod model;`）を作り、main.rs に `mod settings;` を足す
   - ページの種類 2 つ、地図の 4 節の名前・見出し・単位・項目の名前を定数に置き、記述を組む関数を作る。「このゴースト」は相手（見出し「表示中のゴースト」・起きた順の名前・席の番号の鍵）と見出し「大きさ」の下にバー（25〜400・%・4 つの選択肢）と入り切り（入・切）、「詳しい設定」は見出し「動く絵の上限」と「次に絵を読み込むときから効く」の文の下に整数の欄 3 つ（枚・画素）と範囲の文「1 以上の整数」
@@ -175,7 +175,7 @@
   - _Dispatch: standard — 記録の形は設計が決めるが、受けた番号の進め方と畳みの区切りを新しく組む_
   - _Requirements: 4.4, 6.3, 6.5, 6.7_
 
-- [ ] 3.7 席の移り変わりに出しているゴーストと記述を合わせる
+- [x] 3.7 席の移り変わりに出しているゴーストと記述を合わせる
   - 席の `DisplayScaling` が入った時点（席が起きた・ゴーストが切り替わった・表示倍率が席に届いた）、席の終わり、areka の終わりを observer で拾い、仕事を積むだけにする
   - 出している席が終わったら起きた順で最初の席へ移り、席の増減と切り替えで選び替えの一覧と値を送り直す。areka の終わりの後は知らせを捨てて何も送らない
   - 兄弟テスト（World）で、ゴーストを切り替えた直後・席を足した直後に送る記述が新しいゴーストの表示倍率と連携を出す（前のゴーストの値や既定を出さない）こと、出している席が終わると次の席へ移ること、終わりの後は送らないことを固定する
@@ -281,3 +281,4 @@
 - 3.4: 値でない知らせは `settings::{on_opened, on_closed, on_page_selected, on_subject_selected}` の 4 つ（私有の `refresh` は開いている間だけ中身を替える口で送る）。設計の単一の口 `on_notice(world, SettingsNotice)`（6 腕の match）は 3.6 で組み、5.1 はそれへ `Notice::Settings` を渡す。3.6 では `on_closed` と `on_subject_selected` に表示倍率の畳んだ 1 行の区切りを足す。送り口 `menu::reactor_show::refresh_settings_window`、偽の土台は `refreshed`
 - 3.5: 値の反映は `settings::apply::{on_changed, check_zoom, check_limit}`。席ごとの最新のバーの番号は `SettingsDesk.latest_zoom`（`Arc<AtomicU64>`・番号だけ）。`SettingsDesk` は書けたの通り道（written_tx・written）を既に持つ＝3.6 は `drain_written`・公開の `change_sender`・register での据え付けを足す。席の記憶の取り方は `settings::seat_kvs`（MCP と共有）。窓の通し番号は reactor のスレッドの `LAST_SERIAL` でプロセスの間ずっと増える（窓を開き直しても続く）＝土台を起こし直す道を足すなら一緒に直す
 - 3.6: 知らせの口は `settings::on_notice(world, SettingsNotice)`（6 腕）、据え付けは `settings::register(world)`（SettingsDesk を入れ、`drain_written` を Input の dispatch_pointer_events の後へ）＝5.1 は main.rs の register_body_after_input から `settings::register` を呼び、icon_actions.rs の `Notice::Settings(n)` を `settings::on_notice` へ渡し、残る `cfg_attr(not(test), allow(dead_code))` を外す。3.7 の observer も同じ register に足す。`SettingsWritten` は `before` と `outcome: Option<WriteOutcome>`（None＝答えずに消えた）を持つ。表示倍率の 1 行は「動かし終えた」の後、最後のバーの書きに答えが返ってから出る（`zoom_settling`）
+- 3.7: 席の移り変わりは `settings::register` の observer 3 つ（`Insert<DisplayScaling>`・`Remove<GhostSeat>`・`Insert<FirstExit>`）が窓口に仕事を積み、`drain_written` が次の刻みで送り直す。終わった後は何も送らないが、畳み途中の表示倍率の 1 行は終わりのときに書き出す
