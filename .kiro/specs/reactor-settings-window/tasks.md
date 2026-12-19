@@ -286,3 +286,6 @@
 - 7.1: 実機の試験（`AREKA_REACTOR_REAL_RUN=1 cargo test -p areka --test reactor_real_run -- --test-threads=1 present_settings present_info present_readme`）は作業木に 32bit の `areka-shiori-host.exe` が要る＝先に `cargo build -p areka-shiori-host --target i686-pc-windows-msvc`（机は要らない）
 - 7.2: 実機で NumberBox が 11 桁以上を丸めて出したので、開発者の裁定で整数の欄の上限を 10 桁（`MAX_INTEGER_ENTRY` = 9,999,999,999）に絞った。覚えた値で 10 桁を超えるものは読めない値として扱う。環境変数の値は上限なし（欄は使えない形なので丸めた表示が残りうる）
 - 7.3（範囲外・申し送り）: この spec の差分の外に、コードのコメントへ spec の要件番号を書いた古い箇所が残る（`areka-emo-present/src/shell_target.rs` の R1.5 など・`areka-kanade/src/schedule/resources.rs` の 要件 3.8 など・`areka/src/menu/captions_tests.rs:445` の 要件 3.7）。完了の棚卸で扱う
+- 完了時にその場で解決: この spec の差分の外にあった要件番号の書き込み 9 か所（`areka-emo-present/src/shell_target.rs` の記録の文 6・`areka-kanade/src/schedule/resources.rs` のテストの文 2・`areka/src/menu/captions_tests.rs` のテストの文 1）を外した
+- 完了時の申し送り: `window-timed-directives` の brief.md へ 1 件（消費者台帳の同じ表・`Insert<DisplayScaling>` で設定の窓が送り直すこと）。起票 0 件
+- 完了時に直さないと決めたもの: 表示倍率の選択肢の見出しが二重に出る件は、開発者が直さずに完了を選んだ（2026-12-20）。環境変数で決まった 10 桁を超える上限が使えない欄に丸めて出る件は、要件と設計で受け入れた
