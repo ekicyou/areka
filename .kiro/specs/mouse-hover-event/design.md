@@ -518,7 +518,7 @@ impl MouseWiring {
 
 ### Monitoring
 
-- 送った記録は kanade の `mouse_event_sent`（イベント名 `OnMouseHover`・スコープ・当たり判定の名前）。`RUST_LOG=areka_kanade=debug` で読める。
+- 送った記録は kanade の `mouse_event_sent`（イベント名 `OnMouseHover`・スコープ・当たり判定の名前）。`RUST_LOG=kanade=debug` で読める。
 - 送らなかった記録は入力の層の `mouse_hover_not_sent`（`reason = "no_region"` か `"transparent"`）。メニュー・ミュート・窓が隠れている間は時計を止めるだけで、送りの 1 か所まで行かないのでログは出ない。
 
 ## Testing Strategy

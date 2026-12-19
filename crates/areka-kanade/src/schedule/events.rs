@@ -286,7 +286,7 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     "OnShellScaling",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnBalloonScaling:1
     "OnBalloonScaling",
-    // 他のゴーストの呼び出しと出入り・止まりの 5 語。
+    // 他のゴーストの呼び出しと出入りの 5 語。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnGhostCalling:1
     "OnGhostCalling",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnGhostCallComplete:1
