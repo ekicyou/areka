@@ -215,6 +215,93 @@ fn candidate(state: &State) -> Option<(String, String, bool)> {
         .map(|request| (request.id.clone(), request.purpose.clone(), false))
 }
 
+/// ひとり占めを含む申し込みの段（状態には書かず、呼ぶたびに求める）。
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "replan does not read the phase yet")
+)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadPhase {
+    Reserved,
+    Stopping,
+}
+
+/// 待たれている候補の申し込みと段。ひとり占めの持ち主が居るか、ひとり占めを含む申し込みが
+/// 無ければ `None`。
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "replan does not read the phase yet")
+)]
+pub fn load_phase(state: &State) -> Option<(&DeskRequest, LoadPhase)> {
+    if state.sole.is_some() {
+        return None;
+    }
+    let request = request_order(&state.requests)
+        .into_iter()
+        .map(|nth| &state.requests[nth])
+        .find(|request| request.desks.has_sole())?;
+    // 候補自身は前の負荷テストのために止まっていることがあるので見ない。
+    let stopping = state.participants.values().any(|participant| {
+        participant.id != request.id
+            && participant.status != ParticipantStatus::Working
+            && participant
+                .stop_reason
+                .as_ref()
+                .is_some_and(|reason| reason.by == request.id)
+    });
+    let phase = if stopping {
+        LoadPhase::Stopping
+    } else {
+        LoadPhase::Reserved
+    };
+    Some((request, phase))
+}
+
+/// 候補を停止の段へ進ませない相手。
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "replan does not read the phase yet")
+)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Blockers<'a> {
+    /// 排他テストの机の持ち主（候補が排他テストの机を含むときだけ）。
+    pub test: Option<&'a str>,
+    /// 持ち主の居るマージの机（リポジトリ, 持ち主）。リポジトリの昇順。
+    pub merges: Vec<(&'a str, &'a str)>,
+}
+
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "replan does not read the phase yet")
+)]
+impl Blockers<'_> {
+    /// 進める条件が満ちている。
+    pub fn is_clear(&self) -> bool {
+        self.test.is_none() && self.merges.is_empty()
+    }
+}
+
+/// 候補を停止の段へ進ませない相手を求める。
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "replan does not read the phase yet")
+)]
+pub fn blockers<'a>(state: &'a State, request: &DeskRequest) -> Blockers<'a> {
+    let test = state
+        .test
+        .as_ref()
+        .filter(|_| request.desks.has_test())
+        .map(|holder| holder.id.as_str());
+    let merges = state.merge.iter().filter_map(|(repo, desk)| {
+        let holder = desk.holder.as_ref()?;
+        Some((repo.as_str(), holder.id.as_str()))
+    });
+    Blockers {
+        test,
+        merges: merges.collect(),
+    }
+}
+
 /// どこかのリポジトリでマージの机を持つ。
 fn holds_merge(state: &State, id: &str) -> bool {
     let holds = |desk: &MergeDesk| desk.holder.as_ref().is_some_and(|h| h.id == id);
@@ -392,3 +479,7 @@ mod tests;
 #[cfg(test)]
 #[path = "plan_liveness_tests.rs"]
 mod liveness_tests;
+
+#[cfg(test)]
+#[path = "plan_phase_tests.rs"]
+mod phase_tests;
