@@ -105,7 +105,7 @@ fn item(
         aabb,
         interp,
         mix,
-        scale,
+        Matrix3x2::scale(scale.0, scale.1),
         parent,
         SURFACE,
         false,
@@ -128,7 +128,7 @@ fn declared(
         aabb,
         interp,
         mix,
-        scale,
+        Matrix3x2::scale(scale.0, scale.1),
         &root(),
         SURFACE,
         true,
@@ -137,7 +137,7 @@ fn declared(
 }
 
 fn layer(l: Layer, aabb: Aabb, parent: &Parent) -> DamageEntry {
-    layer_entry(l, entity(2), 1, aabb, (1.0, 1.0), parent).unwrap()
+    layer_entry(l, entity(2), 1, aabb, Matrix3x2::identity(), parent).unwrap()
 }
 
 #[test]
@@ -388,7 +388,7 @@ fn layer_physical_values_and_bounds() {
         entity(2),
         1,
         Aabb::new(1.25, 2.0, 10.0, 10.75),
-        (2.0, 2.0),
+        Matrix3x2::scale(2.0, 2.0),
         &root(),
     )
     .unwrap();
@@ -403,7 +403,7 @@ fn layer_physical_values_and_bounds() {
         entity(2),
         1,
         Aabb::new(3.0, 1.0, 13.0, 11.0),
-        (2.0, 2.0),
+        Matrix3x2::scale(2.0, 2.0),
         &root(),
     )
     .unwrap();
@@ -444,7 +444,7 @@ fn non_finite_or_out_of_i32_is_undecidable() {
         entity(2),
         1,
         Aabb::EMPTY,
-        (1.0, 1.0),
+        Matrix3x2::identity(),
         &root(),
     );
     assert!(empty.is_none());
@@ -453,7 +453,7 @@ fn non_finite_or_out_of_i32_is_undecidable() {
         entity(2),
         1,
         Aabb::new(0.0, 0.0, 1.0, 1.0),
-        (1.0, 1.0),
+        Matrix3x2::identity(),
         &root(),
     );
     assert!(nan_opacity.is_none());
@@ -491,14 +491,22 @@ fn entries_fold_layers_one_to_one_with_parent_and_end() {
         push_rect(4, b),
         DrawCommand::PopClipRect,
     ];
-    let e = entries(&list, (1.0, 1.0), SURFACE).unwrap();
+    let e = entries(&list, Matrix3x2::identity(), SURFACE).unwrap();
     assert_eq!(e.len(), 4);
     let parents: Vec<_> = e.iter().map(|x| x.parent).collect();
     let ends: Vec<_> = e.iter().map(|x| x.end).collect();
     assert_eq!(parents, [None, Some(0), Some(0), None]);
     assert_eq!(ends, [3, 2, 3, 4]);
     // 規則の関数と同じ項
-    let o = layer_entry(Layer::Opacity(0.5), entity(1), 1, a, (1.0, 1.0), &root()).unwrap();
+    let o = layer_entry(
+        Layer::Opacity(0.5),
+        entity(1),
+        1,
+        a,
+        Matrix3x2::identity(),
+        &root(),
+    )
+    .unwrap();
     assert_eq!(e[0].id, o.id);
     assert_eq!(
         e[1].id,
@@ -507,14 +515,14 @@ fn entries_fold_layers_one_to_one_with_parent_and_end() {
             entity(2),
             1,
             b,
-            (1.0, 1.0),
+            Matrix3x2::identity(),
             &root().inner(0, &o)
         )
         .unwrap()
         .id
     );
-    assert_eq!(entries(&list, (1.0, 1.0), SURFACE), Some(e));
-    assert_eq!(entries(&[], (1.0, 1.0), SURFACE), Some(vec![]));
+    assert_eq!(entries(&list, Matrix3x2::identity(), SURFACE), Some(e));
+    assert_eq!(entries(&[], Matrix3x2::identity(), SURFACE), Some(vec![]));
 }
 
 #[test]
@@ -526,10 +534,13 @@ fn entries_undecidable_when_any_value_is_not_finite_or_unbalanced() {
         push_opacity(2, 0.5, Aabb::new(0.0, 0.0, f32::INFINITY, 1.0)),
         DrawCommand::PopOpacity,
     ];
-    assert_eq!(entries(&bad, (1.0, 1.0), SURFACE), None);
-    assert_eq!(entries(&[push_rect(1, a)], (1.0, 1.0), SURFACE), None);
+    assert_eq!(entries(&bad, Matrix3x2::identity(), SURFACE), None);
     assert_eq!(
-        entries(&[DrawCommand::PopClipRect], (1.0, 1.0), SURFACE),
+        entries(&[push_rect(1, a)], Matrix3x2::identity(), SURFACE),
+        None
+    );
+    assert_eq!(
+        entries(&[DrawCommand::PopClipRect], Matrix3x2::identity(), SURFACE),
         None
     );
 }
@@ -733,7 +744,7 @@ fn range_free_is_not_part_of_id_or_shape() {
             aabb,
             NEAREST,
             OVER,
-            (1.0, 1.0),
+            Matrix3x2::identity(),
             &root(),
             SURFACE,
             independent,

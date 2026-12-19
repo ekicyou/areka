@@ -416,9 +416,12 @@ fn failed_compose_drops_the_composite_and_its_record() {
     let list = root_list();
     compose_or_drop(&mut slot, |c| c.compose(&dc, scale(1.0), Some(&list), &[])).unwrap();
     assert_eq!(slot.as_ref().map(|c| c.generation()), Some(1));
-    slot.as_mut()
-        .unwrap()
-        .remember(Some(vec![entry(1)]), Some(&list), (1.0, 1.0), true);
+    slot.as_mut().unwrap().remember(
+        Some(vec![entry(1)]),
+        Some(&list),
+        Matrix3x2::identity(),
+        true,
+    );
     // 閉じていない命令の列は EndDraw で D2DERR_WRONG_STATE（合成の失敗を決まって起こす）。
     let open = unsafe { dc.CreateCommandList().unwrap() };
     assert!(compose_or_drop(&mut slot, |c| c.compose(&dc, scale(1.0), Some(&open), &[])).is_err());
@@ -465,7 +468,7 @@ fn remember_replaces_the_record_and_compose_clears_presented() {
     comp.remember(
         Some(vec![entry(1), entry(2)]),
         Some(&list),
-        (1.25, 1.25),
+        Matrix3x2::scale(1.25, 1.25),
         true,
     );
     assert_eq!(comp.prev_entries(), Some(&[entry(1), entry(2)][..]));
@@ -474,20 +477,25 @@ fn remember_replaces_the_record_and_compose_clears_presented() {
     assert!(!comp.same_root(Some(&other)));
     assert!(!comp.same_root(None));
     // 拡大はビットで比べる（0.0 と -0.0 は違う）。
-    assert!(comp.same_scale((1.25, 1.25)));
-    assert!(!comp.same_scale((1.25, 1.0)));
+    assert!(comp.same_scale(Matrix3x2::scale(1.25, 1.25)));
+    assert!(!comp.same_scale(Matrix3x2::scale(1.25, 1.0)));
     assert!(!comp.presented(), "合成した回は写し終えていない");
 
     comp.mark_presented();
     assert!(comp.presented());
     // 合成しなかった回（何もしない・写すだけ）は写し終えた印を残す。
-    comp.remember(Some(vec![entry(3)]), None, (0.0, 1.0), false);
+    comp.remember(
+        Some(vec![entry(3)]),
+        None,
+        Matrix3x2::scale(0.0, 1.0),
+        false,
+    );
     assert!(comp.presented());
     assert_eq!(comp.prev_entries(), Some(&[entry(3)][..]));
     assert!(comp.same_root(None));
-    assert!(!comp.same_scale((-0.0, 1.0)));
+    assert!(!comp.same_scale(Matrix3x2::scale(-0.0, 1.0)));
 
-    comp.remember(None, None, (1.0, 1.0), true);
+    comp.remember(None, None, Matrix3x2::identity(), true);
     assert_eq!(comp.prev_entries(), None);
     assert!(!comp.presented());
 }

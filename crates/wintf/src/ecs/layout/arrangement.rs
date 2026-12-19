@@ -201,8 +201,9 @@ impl std::ops::Mul<Arrangement> for GlobalArrangement {
             y: rhs.offset.y * parent_scale_y,
         };
 
-        let result_scale_x = result_transform.m11;
-        let result_scale_y = result_transform.m22;
+        // 負の軸は描画面の中で裏返して描くので、外接枠は正の倍率と同じ場所に置く
+        let result_scale_x = result_transform.m11.abs();
+        let result_scale_y = result_transform.m22.abs();
 
         let result_bounds = D2DRect {
             left: self.bounds.left + scaled_offset.x,
@@ -217,3 +218,7 @@ impl std::ops::Mul<Arrangement> for GlobalArrangement {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "arrangement_tests.rs"]
+mod tests;

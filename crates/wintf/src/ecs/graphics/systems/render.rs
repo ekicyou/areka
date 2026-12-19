@@ -32,6 +32,7 @@ type RenderSurfaceData = (
 
 /// 入れ物へ合成するときの根の変換（拡大だけ・atlas の offset は写しで足す）。部分の列
 /// （`DrawTree::device_px`）は既に物理ピクセルなので恒等（拡大を二重に掛けない）。
+/// 倍率が負の軸は外接枠の幅だけずらし、描画面の中で裏返して描く。
 pub(crate) fn replay_transform(
     global_arrangement: &GlobalArrangement,
     tree: Option<&DrawTree>,
@@ -39,13 +40,15 @@ pub(crate) fn replay_transform(
     if tree.is_some_and(|t| t.device_px) {
         return windows_numerics::Matrix3x2::identity();
     }
+    let (sx, sy) = global_arrangement.scale();
+    let flip = |s: f32, extent: f32| if s < 0.0 { extent } else { 0.0 };
     windows_numerics::Matrix3x2 {
-        m11: global_arrangement.scale_x(),
+        m11: sx,
         m12: 0.0,
         m21: 0.0,
-        m22: global_arrangement.scale_y(),
-        m31: 0.0,
-        m32: 0.0,
+        m22: sy,
+        m31: flip(sx, global_arrangement.width()),
+        m32: flip(sy, global_arrangement.height()),
     }
 }
 

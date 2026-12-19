@@ -328,3 +328,179 @@ mod prepare {
         assert!(without_pool.made_by(&dc), "控えが無くても作る");
     }
 }
+
+/// 負の倍率: 外接枠・描画面の大きさ・描画面の中で裏返した絵（WARP）。
+mod mirror {
+    use super::super::init::calculate_surface_size_from_global_arrangement;
+    use super::super::render::replay_transform;
+    use crate::ecs::graphics::DrawCommand;
+    use crate::ecs::graphics::composite::{SurfaceComposite, compose_planned};
+    use crate::ecs::graphics::damage::{ComposePlan, FullReason};
+    use crate::ecs::graphics::visual::Visual;
+    use crate::ecs::graphics::visual::emit_test_support::*;
+    use crate::ecs::layout::{Arrangement, GlobalArrangement, LayoutScale, Size};
+    use bevy_ecs::hierarchy::ChildOf;
+    use bevy_ecs::prelude::*;
+    use windows_numerics::Matrix3x2;
+
+    const W: u32 = 40;
+    const H: u32 = 20;
+
+    fn global(sx: f32, sy: f32) -> GlobalArrangement {
+        GlobalArrangement::default()
+            * Arrangement {
+                scale: LayoutScale { x: sx, y: sy },
+                size: Size {
+                    width: 32.0,
+                    height: 16.0,
+                },
+                ..Default::default()
+            }
+    }
+
+    /// 32×16 の根の左上に赤、右下に青（左右・上下のどちらにも対称でない）。
+    fn tree(world: &mut World) -> (Entity, Entity) {
+        let root = world
+            .spawn((Visual::default(), at(0.0, 0.0, 32.0, 16.0)))
+            .id();
+        let red = world
+            .spawn((
+                Visual::default(),
+                at(2.0, 2.0, 6.0, 6.0),
+                solid(rect(0.0, 0.0, 6.0, 6.0), RED),
+                ChildOf(root),
+            ))
+            .id();
+        world.spawn((
+            Visual::default(),
+            at(20.0, 9.0, 5.0, 4.0),
+            solid(rect(0.0, 0.0, 5.0, 4.0), BLUE),
+            ChildOf(root),
+        ));
+        (root, red)
+    }
+
+    fn full(g: &GlobalArrangement, commands: &[DrawCommand]) -> Pixels {
+        let dc = warp_dc();
+        let size = calculate_surface_size_from_global_arrangement(g).expect("描画面ができる");
+        let mut slot = Some(SurfaceComposite::new(&dc, size).unwrap());
+        let (plan, _) = compose_planned(
+            &mut slot,
+            &dc,
+            Some(FullReason::First),
+            replay_transform(g, None),
+            None,
+            commands,
+            size,
+        )
+        .unwrap();
+        assert_eq!(plan, ComposePlan::Full(FullReason::First));
+        Pixels {
+            width: size.0,
+            bytes: slot.unwrap().read_all(warp_device()).unwrap(),
+        }
+    }
+
+    #[test]
+    fn negative_axis_replays_with_a_flip_inside_the_surface() {
+        assert_eq!(
+            replay_transform(&global(-1.25, 1.25), None),
+            Matrix3x2 {
+                m11: -1.25,
+                m12: 0.0,
+                m21: 0.0,
+                m22: 1.25,
+                m31: 40.0,
+                m32: 0.0,
+            }
+        );
+        assert_eq!(
+            replay_transform(&global(1.25, -1.25), None),
+            Matrix3x2 {
+                m11: 1.25,
+                m12: 0.0,
+                m21: 0.0,
+                m22: -1.25,
+                m31: 0.0,
+                m32: 20.0,
+            }
+        );
+    }
+
+    #[test]
+    fn zero_axis_makes_no_surface() {
+        assert_eq!(
+            calculate_surface_size_from_global_arrangement(&global(0.0, 1.25)),
+            None
+        );
+        assert_eq!(
+            calculate_surface_size_from_global_arrangement(&global(-1.25, 0.0)),
+            None
+        );
+    }
+
+    #[test]
+    fn negative_scale_draws_the_mirrored_picture_in_the_same_box() {
+        let mut world = World::new();
+        let (root, _) = tree(&mut world);
+        let commands = tree_commands(&mut world, root, None);
+        let upright_g = global(1.25, 1.25);
+        let upright = full(&upright_g, &commands);
+        for (sx, sy) in [(-1.25f32, 1.25f32), (1.25, -1.25), (-1.25, -1.25)] {
+            let g = global(sx, sy);
+            assert!(
+                g.bounds.left <= g.bounds.right && g.bounds.top <= g.bounds.bottom,
+                "倍率 ({sx}, {sy}) の外接枠が裏返っていない: {:?}",
+                g.bounds
+            );
+            assert_eq!(g.bounds, upright_g.bounds, "正の倍率と同じ外接枠");
+            let got = full(&g, &commands);
+            assert_eq!(got.width, W);
+            let mut differs = false;
+            for y in 0..H {
+                for x in 0..W {
+                    let mx = if sx < 0.0 { W - 1 - x } else { x };
+                    let my = if sy < 0.0 { H - 1 - y } else { y };
+                    pixel_near(&got, upright.at(mx, my), x, y);
+                    differs |= got.at(x, y) != upright.at(x, y);
+                }
+            }
+            assert!(differs, "較正: 倍率 ({sx}, {sy}) の絵は裏返す前と違う");
+        }
+    }
+
+    /// 裏返した描画面の範囲だけの描き直しが、全部の描き直しと同じ画素になる。
+    #[test]
+    fn mirrored_partial_redraw_matches_full() {
+        let mut world = World::new();
+        let (root, red) = tree(&mut world);
+        let mut frames = TreeFrames::new(&mut world);
+        let g = global(-1.25, 1.25);
+        let size = calculate_surface_size_from_global_arrangement(&g).unwrap();
+        let dc = warp_dc();
+        let mut slot = Some(SurfaceComposite::new(&dc, size).unwrap());
+        let before = frames.commands(&mut world, root, None);
+        let root_transform = replay_transform(&g, None);
+        compose_planned(
+            &mut slot,
+            &dc,
+            Some(FullReason::First),
+            root_transform,
+            None,
+            &before,
+            size,
+        )
+        .unwrap();
+        slot.as_mut().unwrap().mark_presented();
+        world.entity_mut(red).insert(at(5.0, 4.0, 6.0, 6.0));
+        let now = frames.commands(&mut world, root, None);
+        let (plan, _) =
+            compose_planned(&mut slot, &dc, None, root_transform, None, &now, size).unwrap();
+        assert!(
+            matches!(plan, ComposePlan::Partial(_)),
+            "範囲だけの描き直し: {plan:?}"
+        );
+        let got = slot.unwrap().read_all(warp_device()).unwrap();
+        assert!(got == full(&g, &now).bytes, "全部の描き直しと同じ画素");
+    }
+}
