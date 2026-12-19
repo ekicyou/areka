@@ -5,7 +5,7 @@ use wintf::ecs::RectI;
 use wintf::ecs::layout::systems::monitor_systems::{MonitorBounds, monitor_containing};
 use wintf::ecs::window::monitor::Monitor;
 
-use super::RectPx;
+use super::{PointPx, RectPx};
 
 // =============================================================================
 // MonitorSnapshot
@@ -158,6 +158,61 @@ pub struct MonitorDpiEntry {
     pub bounds: RectPx,
     /// モニタの拡大率。
     pub dpi: u32,
+    /// モニタの HMONITOR（同じ矩形で入れ替わった構成を見分ける）。
+    pub handle: isize,
+    /// 主モニタか。
+    pub is_primary: bool,
+}
+
+/// モニタの同一性（HMONITOR）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MonitorId(pub isize);
+
+/// モニタ 1 台の枠（全体の矩形・作業領域・拡大率・同一性・主モニタの印）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MonitorFrame {
+    /// HMONITOR。
+    pub id: MonitorId,
+    /// モニタ全体の矩形（物理 px）。
+    pub bounds: RectPx,
+    /// 作業領域（物理 px）。
+    pub work_area: RectPx,
+    /// 拡大率。
+    pub dpi: u32,
+    /// 主モニタか。
+    pub is_primary: bool,
+}
+
+/// 同じ順の作業領域の写しと拡大率の表を 1 台ずつ組にして枠の列を作る。
+pub fn monitor_frames(snapshot: &MonitorSnapshot, table: &MonitorDpiTable) -> Vec<MonitorFrame> {
+    snapshot
+        .work_areas
+        .iter()
+        .zip(table.entries.iter())
+        .map(|(work_area, entry)| MonitorFrame {
+            id: MonitorId(entry.handle),
+            bounds: entry.bounds,
+            work_area: *work_area,
+            dpi: entry.dpi,
+            is_primary: entry.is_primary,
+        })
+        .collect()
+}
+
+impl MonitorBounds for MonitorFrame {
+    fn monitor_bounds(&self) -> RectI {
+        RectI {
+            left: self.bounds.left,
+            top: self.bounds.top,
+            right: self.bounds.right,
+            bottom: self.bounds.bottom,
+        }
+    }
+}
+
+/// 点を含むモニタの枠（表示基盤側の [`monitor_containing`] と同じ半開区間・先勝ち）。
+pub(crate) fn frame_containing(frames: &[MonitorFrame], point: PointPx) -> Option<&MonitorFrame> {
+    monitor_containing(frames, (point.x, point.y))
 }
 
 /// モニタ別の拡大率表（[`MonitorSnapshot`] と対になる実行時同期の Resource）。
@@ -220,6 +275,8 @@ impl MonitorDpiTable {
                         bottom: m.bounds.bottom,
                     },
                     dpi: m.dpi,
+                    handle: m.handle,
+                    is_primary: m.is_primary,
                 })
                 .collect(),
         }
@@ -267,11 +324,11 @@ impl MonitorSources {
         self.len() == 0
     }
 
-    /// 比較用の正規形——**台ごとの (作業領域, 矩形, 拡大率) を昇順に並べた列**。
+    /// 比較用の正規形——**台ごとの (作業領域, 矩形, 拡大率, HMONITOR, 主モニタの印) を昇順に並べた列**。
     ///
     /// `RectPx` は順序を持たないので、成分をそのまま組にして並べる（型へ `Ord` を足すと
     /// 矩形に「大小」という意味を与えることになり、幾何の型としては誤解を招く）。
-    fn normalized(&self) -> Vec<(i32, i32, i32, i32, i32, i32, i32, i32, u32)> {
+    fn normalized(&self) -> Vec<NormalizedRow> {
         let mut rows: Vec<_> = self
             .snapshot
             .work_areas
@@ -288,6 +345,8 @@ impl MonitorSources {
                     entry.bounds.right,
                     entry.bounds.bottom,
                     entry.dpi,
+                    entry.handle,
+                    entry.is_primary,
                 )
             })
             .collect();
@@ -296,6 +355,8 @@ impl MonitorSources {
     }
 }
 
+type NormalizedRow = (i32, i32, i32, i32, i32, i32, i32, i32, u32, isize, bool);
+
 /// 2 つのモニタ源が**順序に依らず**同じ内容か。
 ///
 /// 実行時のモニタ表（`Monitor` entity 群）の走査順は列挙順と一致する保証が無く、
@@ -303,7 +364,7 @@ impl MonitorSources {
 /// （定常フレームの窓書込ゼロという契約を、順序という無関係な理由で壊す）。
 /// ゆえに比較は台の集合として行い、順序の揺れをここで吸収する。
 ///
-/// 比べるのは台ごとの (作業領域, 矩形, 拡大率) の全成分である——作業領域だけを比べると、
+/// 比べるのは台ごとの (作業領域, 矩形, 拡大率, HMONITOR, 主モニタの印) の全成分である——作業領域だけを比べると、
 /// 拡大率だけが変わった構成変更（表の値が変わって作業領域は同じ）を取りこぼす。
 pub fn same_monitors(a: &MonitorSources, b: &MonitorSources) -> bool {
     a.len() == b.len() && a.normalized() == b.normalized()

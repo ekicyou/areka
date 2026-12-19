@@ -22,6 +22,9 @@ pub enum Alignment {
     /// `top`/`left`/`right`/未知値: 書かれたままの値を転記保持。resolver が `Anchor::from_alignment` で解釈し、
     /// `top`/`left`/`right` はその辺で最初の位置を解き、未知値は `Bottom` と同じ＋警告。
     Seam(String),
+    /// お座り（最初のカンマ区切りの項目が `osuwari`）: 書かれたままの値を持つ。オプションは
+    /// `osuwari_args` が読む。
+    Osuwari(String),
 }
 
 /// バルーンの左右位置（暫定 offset の向きにのみ使用）。既定 `Left`。
@@ -201,6 +204,14 @@ fn cascade2<'a>(
 fn resolve_scope(scope: usize, layers: &Layers<'_>) -> ScopeConfig {
     let (ghost_kv, shell_kv) = (layers.ghost, layers.shell);
     // alignmenttodesktop の綴り（正典 ＞ 別綴 alignmentondesktop）
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#sakura.seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#kero.seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_ghost.html#char_2a.seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#sakura.seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#kero.seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#char_2a.seriko.alignmenttodesktop_2c_4f4d_7f6e_60c5_5831:1
     const ALIGN_SUFFIXES: [&str; 2] = ["seriko.alignmenttodesktop", "seriko.alignmentondesktop"];
     fn global_align(kv: &BTreeMap<String, String>) -> Option<&String> {
         ALIGN_SUFFIXES.iter().find_map(|k| kv.get(*k))
@@ -217,6 +228,9 @@ fn resolve_scope(scope: usize, layers: &Layers<'_>) -> ScopeConfig {
         None => Alignment::Bottom,
         Some((_, word)) if word == "bottom" => Alignment::Bottom,
         Some((_, word)) if word == "free" => Alignment::Free,
+        Some((raw, word)) if word.split(',').next().map(str::trim) == Some("osuwari") => {
+            Alignment::Osuwari(raw.to_owned())
+        }
         Some((raw, _)) => Alignment::Seam(raw.to_owned()),
     };
 

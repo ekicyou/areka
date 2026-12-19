@@ -228,6 +228,8 @@ fn run_dpi_phase_persists_system_state_across_frames_in_production_path() {
                 bottom: 100_000,
             },
             dpi: 120,
+            handle: 1,
+            is_primary: true,
         }],
     });
     world.entity_mut(changed).insert(DPI::from_dpi(144, 144));

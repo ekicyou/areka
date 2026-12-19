@@ -286,10 +286,10 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
     world: &mut World,
     arrived: Vec<PositionCue>,
 ) {
+    let landed = Landed::reusing(world, seat, shown, wiring.landed_sizes.take());
     let Some(windows) = seat_windows(world, seat) else {
         return;
     };
-    let landed = Landed::reusing(world, seat, shown, wiring.landed_sizes.take());
     let resolve_base = |base: &MoveBase| base_at(world, seat, others, base);
     let mut gate = super::default_pos_query::gate(world, seat);
     // 前の巡から預かった指令を先に、この巡に届いた指令を後に、順のまま判定する。

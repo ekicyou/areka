@@ -34,6 +34,8 @@ mod keyword_base;
 mod move_shift;
 // バルーン位置オフセットの単位空間契約の定義元。
 mod offset_space;
+mod osuwari_geometry;
+mod osuwari_seat;
 // 並べ直しの後の判定し直し。
 mod other_chars;
 // 窓の組の連れ動き。
@@ -104,7 +106,21 @@ pub use super::resolver::OffsetBase;
 // 2 源の型と比較。呼び手は `areka_runtime::…` の作業領域の同期。
 pub use self::work_area::{MonitorDpiTable, MonitorSources, same_monitors};
 // モニタ別拡大率表の要素型。表の外から要素を組めないと `entries` が事実上読めない型になるので公開する。
-pub use self::work_area::MonitorDpiEntry;
+pub use self::work_area::{MonitorDpiEntry, MonitorFrame, MonitorId, monitor_frames};
+// お座りの位置の幾何。座る相手の矩形を引数で受ける形で外へ開く。
+pub use self::osuwari_geometry::{
+    AxisRatio, AxisRatios, MonitorChoice, MonitorKey, MonitorPick, SIDE_THICKNESS_PX, SeatCause,
+    SeatInput, SeatOutcome, SeatRefusal, WindowPoints, base_rect, default_position, moved_axis,
+    pick_monitor, ratio_axis, ratio_of, seat_position, side_rect,
+};
+// お座りの状態と位置を書く道の振り分け口。呼び手は窓を動かす道（ドラッグ・組の相手・面の `move`・
+// `areka_runtime::…` の `\![move]` と大きさの着地）。
+pub(crate) use self::osuwari_seat::attach_osuwari_unseated;
+pub use self::osuwari_seat::{
+    GuardPolicy, OsuwariSeat, PlaceCause, Placed, SeatCommit, ShownShellScale,
+    begin_descript_osuwari, begin_osuwari, commit_osuwari_move, descript_osuwari_spec, end_osuwari,
+    is_sticky_child, place_anchored, resit_osuwari,
+};
 // 作業領域へ寄せる鎖の World の口と記録の語。呼び手は `areka_runtime::…` の
 // 起動の並べ直しと詰め直し。記録の語の残り 2 つと純関数の核は、檻が定義元の道で引く。
 pub use self::work_area_clamp::{
@@ -113,7 +129,7 @@ pub use self::work_area_clamp::{
 // 記録の語。crate の中の使い手は定義元（`work_area_clamp`）が自分で引くので、ここは crate のテストと `test-support` のビルドでだけ開く。
 #[cfg(any(test, feature = "test-support"))]
 pub use self::work_area_clamp::WORK_AREA_CLAMP_TAG;
-// 面の拡大の寄せ。`window_move` の `resize_window_to` が `super::` で辿る私有の再束縛。
+// 面の拡大の寄せ。`osuwari_seat` の大きさの変化の位置が `super::` で辿る私有の再束縛。
 use self::work_area_clamp::clamp_grown_free_default;
 // 記憶から戻した組の寄せ。呼び手は記憶の戻し（`persist::restore_and_judge`）。
 pub(crate) use self::work_area_clamp::{RestoredWindow, keep_restored_groups};
@@ -227,6 +243,18 @@ mod offset_space_tests;
 #[cfg(test)]
 #[path = "follow_offset_zoom_tests.rs"]
 mod offset_zoom_tests;
+#[cfg(test)]
+#[path = "follow_osuwari_begin_tests.rs"]
+mod osuwari_begin_tests;
+#[cfg(test)]
+#[path = "follow_osuwari_drag_tests.rs"]
+mod osuwari_drag_tests;
+#[cfg(test)]
+#[path = "follow_osuwari_geometry_tests.rs"]
+mod osuwari_geometry_tests;
+#[cfg(test)]
+#[path = "follow_osuwari_seat_tests.rs"]
+mod osuwari_seat_tests;
 #[cfg(test)]
 #[path = "follow_other_chars_tests.rs"]
 mod other_chars_tests;

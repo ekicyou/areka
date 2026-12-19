@@ -779,6 +779,58 @@ fn shell_finish_replaces_only_the_descript_sticky_group() {
     );
 }
 
+/// お座りの当て直しは新しいシェルの組で組の子かを見る: 前のシェルだけで子だった窓は座り、
+/// 新しいシェルで子になる窓は座らない。
+#[test]
+fn shell_finish_seats_descript_osuwari_by_the_new_sticky_groups() {
+    use areka_placement::follow::{MonitorDpiEntry, MonitorDpiTable, OsuwariSeat};
+    use areka_placement::resolver::RectPx;
+    let run = |old: Option<&str>, new: &[(&str, &str)]| {
+        let (mut world, windows) = reseed_tests::booted_world(96);
+        let bounds = RectPx {
+            left: 0,
+            top: 0,
+            right: 3840,
+            bottom: 2160,
+        };
+        let entry = MonitorDpiEntry {
+            bounds,
+            dpi: 96,
+            handle: 1,
+            is_primary: true,
+        };
+        world.insert_resource(MonitorDpiTable {
+            entries: vec![entry],
+        });
+        seed_sticky_descript(&mut world, GhostSeatId::FIRST, old);
+        let mut extra = vec![("kero.seriko.alignmenttodesktop", "osuwari")];
+        extra.extend_from_slice(new);
+        let mut finish = shell_finish();
+        if let SwapFinish::Shell { source, .. } = &mut finish {
+            *source = reseed_tests::new_shell(&extra);
+        }
+        let mut rig = rig_on(world, SkinKind::Shell, false, finish);
+        answer(&mut rig, 0, Ok(()));
+        answer(&mut rig, 1, Ok(()));
+        frame(&mut rig);
+        let c1 = windows.char_window(1).unwrap();
+        rig.world
+            .get::<OsuwariSeat>(c1)
+            .map(|s| s.last_placed.is_some())
+    };
+
+    assert_eq!(
+        run(Some("0,1"), &[]),
+        Some(true),
+        "前のシェルの組の子は座る"
+    );
+    assert_eq!(
+        run(None, &[("seriko.sticky-window", "0,1")]),
+        Some(false),
+        "新しいシェルの組の子は座らない"
+    );
+}
+
 /// シェルの切り替えは動かせない指定の descript の段だけを新しいシェルの値へ取り替え、台本の lock は
 /// 保つ。起動の descript の段 `{0}` は新しいシェルの
 /// `kero.balloon.dontmove,1` の `{1}` へ替わり、スコープ 1 の台本の lock は残る。

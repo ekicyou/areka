@@ -1021,13 +1021,14 @@ not_applicable = 0
 同じ日に `script-small-tags` がバルーンの descript の行の中の印の絵 `marker.filename` を未対応から実装済みへ移した（持ち主を `balloon-canon-residue` から移した）。`descript_balloon` は実装済み 37・未対応 109 になった。
 2026-12-05 に `extra-character-windows` が 3 人目以降の窓を作り、`char*.name` を縮退から実装済みへ戻し、`char*.seriko.defaultsurface` を語彙のみから実装済みへ移した（`descript_ghost` は実装済み 26・語彙のみ 0・縮退 7 になった）。同じ日に `list_shiori_resource` の `char*.popupmenu.visible` を語彙のみから実装済みへ移した（実装済み 16・語彙のみ 143 になった）。
 2026-12-17 に `tasktray-icon` が通知領域のアイコンの絵に `icon,ファイル名` を使い、未対応から縮退へ移した（絵を動かさず 1 コマ目で止めるため。`descript_ghost` は縮退 8・未対応 28 になった）。
+2026-12-19 に `window-snap` が両ページの `seriko.alignmenttodesktop` 系（各 4 項目）を縮退から実装済みへ移した（作業領域が変わったとき、`top`・`bottom`・`left`・`right` のどの辺へも沿わせ直すため。`descript_ghost` は実装済み 42・縮退 4、`descript_shell` は実装済み 40・縮退 1 になった）。
 
 ```toml
 [[barrier]]
 page = "descript_ghost"
-implemented = 38
+implemented = 42
 vocabulary_only = 0
-degraded = 8
+degraded = 4
 absent = 28
 alias = 0
 not_applicable = 0
@@ -1043,9 +1044,9 @@ not_applicable = 0
 
 [[barrier]]
 page = "descript_shell"
-implemented = 36
+implemented = 40
 vocabulary_only = 1
-degraded = 5
+degraded = 1
 absent = 60
 alias = 0
 not_applicable = 0

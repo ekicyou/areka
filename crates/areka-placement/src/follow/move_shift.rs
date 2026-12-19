@@ -16,9 +16,10 @@ use wintf::ecs::{WindowHandle, WindowPos};
 use super::super::balloon_limit::clamp_rect_to_work_area;
 use super::super::dpi_sync::{self, HoldSite};
 use super::{
-    Anchor, Anchored, BalloonFollow, BalloonFollowTrigger, MonitorSnapshot, PlacementRoute,
-    PointPx, RectPx, SizePx, apply_visibility_guard, follow_balloon, is_char_drag_partner,
-    is_char_dragging, move_window_with_route, project_anchor, rect_at, work_area_for_window,
+    Anchor, Anchored, BalloonFollow, BalloonFollowTrigger, GuardPolicy, MonitorSnapshot,
+    PlaceCause, PlacementRoute, PointPx, RectPx, SizePx, apply_visibility_guard, follow_balloon,
+    is_char_drag_partner, is_char_dragging, move_window_with_route, place_anchored, rect_at,
+    work_area_for_window,
 };
 use crate::scale_signed;
 
@@ -208,13 +209,17 @@ pub fn apply_char_shift(
         y: base.y.saturating_add(shift.y),
     };
 
-    let snapshot = world.get_resource::<MonitorSnapshot>();
-    let Some(area) = snapshot.and_then(|s| work_area_for_window(s, rect_at(raw, size))) else {
+    let Some(area) = world
+        .get_resource::<MonitorSnapshot>()
+        .and_then(|s| work_area_for_window(s, rect_at(raw, size)))
+    else {
         return skipped("no_work_area");
     };
     // 置き方の決まりを後から当てる: 吸い付き → 作業領域の中への寄せ → 見える範囲の守り。
     let anchor = world.get::<Anchored>(window).map_or(Anchor::Free, |a| a.0);
-    let anchored = project_anchor(anchor, raw, size, snapshot);
+    let placed = place_anchored(world, window, anchor, raw, size, PlaceCause::Pattern);
+    let anchored = placed.position;
+    let snapshot = world.get_resource::<MonitorSnapshot>();
     // 寄せる先は作業領域と元の矩形を両方含む範囲（端に置いた窓をずれのたびに中へ引き寄せない）。
     // 元の矩形が作業領域の中なら作業領域そのもの。
     let origin = rect_at(base, size);
@@ -224,18 +229,24 @@ pub fn apply_char_shift(
         right: area.right.max(origin.right),
         bottom: area.bottom.max(origin.bottom),
     };
-    let clamped = clamp_rect_to_work_area(anchored, size, bounds);
+    let clamped = match placed.guard {
+        GuardPolicy::Apply => clamp_rect_to_work_area(anchored, size, bounds),
+        GuardPolicy::Skip => anchored,
+    };
     let old_rect = Some(rect_at(PointPx { x: pos.x, y: pos.y }, size));
     // 守りの入力は寄せた後の位置（`raw` だと自分の寄せを勝手に飛んだ窓＝OffscreenPull と見誤る）。
-    let to = apply_visibility_guard(
-        window,
-        PlacementRoute::PatternMove,
-        snapshot,
-        old_rect,
-        clamped,
-        clamped,
-        size,
-    );
+    let to = match placed.guard {
+        GuardPolicy::Apply => apply_visibility_guard(
+            window,
+            PlacementRoute::PatternMove,
+            snapshot,
+            old_rect,
+            clamped,
+            clamped,
+            size,
+        ),
+        GuardPolicy::Skip => clamped,
+    };
 
     if !move_window_with_route(world, window, to.x, to.y, PlacementRoute::PatternMove) {
         return skipped("write_refused");

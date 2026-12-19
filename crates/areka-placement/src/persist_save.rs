@@ -13,8 +13,8 @@ use super::super::chain_finalize::{AdjacencyMark, ChainRect, ScriptPlaced, judge
 use super::super::chain_realign::snapshot_char_rects;
 use super::super::chain_rule::{ChainRule, ChainView};
 use super::super::first_show::awaits_first_show;
-use super::super::follow::origin_position;
-use super::super::resolver::{PointPx, SizePx};
+use super::super::follow::{Anchored, origin_position};
+use super::super::resolver::{Anchor, PointPx, SizePx};
 use super::super::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use super::super::seat_windows::{seat_state, seat_windows};
 use super::super::spawn::GhostWindows;
@@ -73,6 +73,9 @@ fn send_entries(
         );
         return;
     };
+    // 印と古い記憶の判定は、実際に書く位置だけから決める。
+    let mut entries = entries;
+    let mut seated = drop_osuwari_keys(world, seat, &mut entries);
     // 位置を書く束には触れる組の隣り合いの印を足す（書く時機は足さない）。
     let skip = clamped_old_memory(world, seat, &entries);
     let mut entries = adjacency_marks_with(world, seat, entries, chain);
@@ -94,7 +97,52 @@ fn send_entries(
             "記憶の位置を寄せて表示した起動なので、古い記憶へ隣り合いの印を書き足さない"
         );
     }
+    // 足した印にもお座りの窓のスコープの印が混ざりうる（書いた窓の鎖の次の窓）。
+    seated.extend(drop_osuwari_keys(world, seat, &mut entries));
+    if !seated.is_empty() {
+        info!(
+            target: "areka::persist::save",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            keys = ?seated,
+            "お座りの窓の位置と隣り合いの印は記憶へ書かない"
+        );
+    }
+    if entries.is_empty() {
+        return;
+    }
     wiring.publisher.persist_put(PersistScope::Ghost, entries);
+}
+
+/// 書き込みの時点でお座りの窓のスコープの位置と隣り合いの印の鍵を束から外し、外した鍵を返す
+/// （記憶にある前の値は消さない）。
+fn drop_osuwari_keys(
+    world: &World,
+    seat: GhostSeatId,
+    entries: &mut Vec<(PersistKey, String)>,
+) -> BTreeSet<String> {
+    let mut dropped = BTreeSet::new();
+    let Some(ghost_windows) = seat_windows(world, seat) else {
+        return dropped;
+    };
+    entries.retain(|(key, _)| {
+        let (PersistKey::WindowPos { scope, .. } | PersistKey::WindowAdjacent { scope }) = key
+        else {
+            return true;
+        };
+        let seated = ghost_windows
+            .char_window(*scope as usize)
+            .and_then(|entity| world.get::<Anchored>(entity))
+            .is_some_and(|anchored| match anchored.0 {
+                Anchor::Osuwari => true,
+                Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free => false,
+            });
+        if seated {
+            dropped.insert(key.to_canonical_key());
+        }
+        !seated
+    });
+    dropped
 }
 
 /// 記憶の位置を寄せて表示した起動（[`RestoredPositionsClamped`]）で、印の無い古い記憶のスコープの

@@ -146,6 +146,7 @@ pub fn seed_seat_windows_state(world: &mut World, seat: GhostSeatId, seed: SeatW
             gw.set_remembered_adjacency(scope, mark);
         }
     }
+    crate::follow::begin_descript_osuwari(world, seat);
 }
 
 /// 席の窓のうち印 `M` の付いた窓（ハンドラを付ける手続きを、閉包を作った席の窓に絞る）。

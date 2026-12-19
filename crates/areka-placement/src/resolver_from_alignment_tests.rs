@@ -104,3 +104,112 @@ fn descript_alignment_words_ignore_case() {
     assert_eq!(warns.len(), 1, "{warns:?}");
     assert_eq!(warns[0].field("value"), Some("Middle"), "書かれたままの値");
 }
+
+/// descript の値の最初のカンマ区切りの項目が（前後の空白を除き大小文字を問わず）`osuwari` なら、
+/// 書かれたままの値を持つお座りになり、未知アンカーの警告を出さない。
+#[test]
+fn descript_osuwari_keeps_written_value_without_warning() {
+    let wa = work_area(96);
+    let inputs = [input(0, 400, 600)];
+    for key in ["seriko.alignmenttodesktop", "seriko.alignmentondesktop"] {
+        for raw in [
+            "osuwari",
+            "OSUWARI",
+            " Osuwari ,--xmove=true",
+            "osuwari,--origin=left.top,--offset=0.0",
+        ] {
+            let cfg = build_placement_config(&kv(&[(key, raw)]), &kv(&[]));
+            assert_eq!(
+                cfg.scopes[&0].alignment,
+                Alignment::Osuwari(raw.to_owned()),
+                "{key},{raw}"
+            );
+            assert_eq!(
+                Anchor::from_alignment(&cfg.scopes[&0].alignment),
+                Anchor::Osuwari
+            );
+            let (_, events) = capture(|| resolve_placement(&cfg, wa, &inputs, MEASURE_DPI));
+            assert!(
+                events.iter().all(|e| e.level != tracing::Level::WARN),
+                "{key},{raw}: {events:?}"
+            );
+        }
+    }
+
+    for raw in ["osuwarix", "sit,osuwari", "free,osuwari"] {
+        let cfg = build_placement_config(&kv(&[("seriko.alignmenttodesktop", raw)]), &kv(&[]));
+        assert_eq!(
+            cfg.scopes[&0].alignment,
+            Alignment::Seam(raw.to_owned()),
+            "最初の項目が osuwari でない {raw}"
+        );
+    }
+}
+
+/// お座りも 4 段の優先（shell のスコープ ＞ shell 全体 ＞ ghost のスコープ ＞ ghost 全体）で決まる。
+#[test]
+fn descript_osuwari_follows_the_four_layer_priority() {
+    let alignment = |ghost: &[(&str, &str)], shell: &[(&str, &str)]| {
+        build_placement_config(&kv(ghost), &kv(shell)).scopes[&0]
+            .alignment
+            .clone()
+    };
+    assert_eq!(
+        alignment(
+            &[("seriko.alignmenttodesktop", "osuwari")],
+            &[("seriko.alignmenttodesktop", "bottom")]
+        ),
+        Alignment::Bottom
+    );
+    assert_eq!(
+        alignment(
+            &[("seriko.alignmenttodesktop", "free")],
+            &[
+                ("seriko.alignmenttodesktop", "top"),
+                ("sakura.seriko.alignmenttodesktop", "osuwari,--ymove")
+            ]
+        ),
+        Alignment::Osuwari("osuwari,--ymove".to_owned())
+    );
+}
+
+/// お座りは areka が書き（`free` でない）、横の連なりに入らず、既定位置は X・Y とも効かない。
+#[test]
+fn osuwari_anchor_answers() {
+    assert!(!Anchor::Osuwari.is_free());
+    assert!(!joins_chain(Anchor::Osuwari));
+    assert!(!ScopeConfig::x_effective(Anchor::Osuwari));
+    assert!(!ScopeConfig::y_effective(Anchor::Osuwari));
+}
+
+/// お座りのスコープの起動の仮の位置は主モニタの作業領域の左上（既定位置が書いてあっても）で、
+/// 後に続く連なりの出発点を動かさない。
+#[test]
+fn osuwari_scope_starts_at_primary_work_area_top_left() {
+    let wa = RectPx {
+        left: 100,
+        top: 50,
+        right: 1900,
+        bottom: 1000,
+    };
+    let cfg = build_placement_config(
+        &kv(&[
+            ("sakura.seriko.alignmenttodesktop", "osuwari"),
+            ("sakura.defaultleft", "300"),
+            ("sakura.defaulttop", "200"),
+        ]),
+        &kv(&[]),
+    );
+    let inputs = [input(0, 400, 600), input(1, 300, 500)];
+    let out = resolve_placement(&cfg, wa, &inputs, MEASURE_DPI);
+    assert_eq!(out[0].anchor, Anchor::Osuwari);
+    assert_eq!(out[0].char_pos, PointPx { x: 100, y: 50 });
+    assert_eq!(
+        out[1].char_pos,
+        PointPx {
+            x: 1900 - 300,
+            y: 1000 - 500
+        },
+        "お座りの後の下端のスコープは連なりの頭と同じ所"
+    );
+}
