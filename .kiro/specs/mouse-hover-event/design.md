@@ -30,6 +30,9 @@
 - 当たり判定の滞在ごとの止まりの時計（`HoverState.rest`）と、それを進める純関数 `plan_rest`。滞在が替わったときに時計を戻す決まり（`plan_hover` の中）。
 - 見張りの止まりの回: 期限の確かめ、送る時点の当たり判定の解き直し、`OnMouseHover` の送り、送る回のカーソルの形の押し、期限の起こしの預け。
 - OS の「マウスを止めたと見なす時間」の読み口（`os_hover_ms`）と、テストの差し込み口（`MouseWiring.hover_ms`）。
+- ボタンを押しているかの読み口（`os_buttons_held`・OS のボタンの今の状態）と、テストの差し込み口（`MouseWiring.buttons_held`）。
+- 送りの門が開くとき（メニューの門の取っ手を落とす・席の `muted` を解く）に刻みを 1 回起こすこと（`hold.rs` の `HoldGuard::drop`・`MouseWiring::set_muted`）。
+- カーソルの形の答え（`answer_char_cursor`）が `Hover` を聞かれたときに、今の面で当たりを引き直すこと（要件 2.3）。
 - kanade の値 `HoverEdge::Rest` と、その組み立て（イベント名 `OnMouseHover`）、送ってよいイベントの表への追加。
 - 止まったカーソルの当たり判定を `OnMouseMove` の道で解き直さない直し（`MouseMoveThrottle::seen_at`・`on_char_pointer_moved` の早い戻り）。
 - `doc/COMPAT_ARCHITECTURE.md` §8 の末尾の 1 行と、網羅台帳の `ukadoc:list_shiori_event:OnMouseHover:1` の項目。
@@ -38,15 +41,15 @@
 
 - 出入りの決まり（`plan_hover` の送る出入りとその順）。本書は `plan_hover` に時計を戻す 1 か所を足すだけで、送る出入りを変えない。
 - 送りの門（`MouseWiring::send_mouse` のメニューの門・`muted`）と kanade の保留中の捨て方（`schedule/steady.rs`）。本書はそのまま通る。
-- カーソルの形の決め方（`cursor_pick.rs`・`cursor_answer.rs`）と、wintf の `on_set_cursor` の `TME_HOVER` の掛け直し（`crates/wintf/src/ecs/cursor/answer.rs`）。本書は公開の `push_cursor` を呼ぶだけ。
-- メニューの門（`hold.rs`）・窓の隠し方・席の `set_muted` の呼び手。
+- カーソルの形の決め方（`cursor_pick.rs` の `plan_cursor`）と、wintf の `on_set_cursor` の `TME_HOVER` の掛け直し（`crates/wintf/src/ecs/cursor/answer.rs`）。本書は公開の `push_cursor` を呼び、`cursor_answer.rs` で `Hover` のときの当たりを引き直すだけ。
+- メニューの門の閉じ方（`hold::engage` の呼び手）・窓の隠し方・席の `set_muted` の呼び手。本書は門が開く 2 か所に刻みの起こしを足すだけ。
 - 応答の履歴（`user_response.rs`・本体の `mcp/wait_user_response.rs`）。`OnMouseHover` は出入りと同じく履歴に載せない。
 - 当たり判定の解き方（`areka_runtime::hit_region`）と `OnMouseMove` の間引きの決まり（`plan_mouse_move` の規則）。
 
 ### Allowed Dependencies
 
 - `areka-input` → `areka-kanade`（既存・`HoverEdge`・`MouseInput`）・`wintf`（既存・`PointerState`・`WindowHidden`・`TickWaker`・`wintf::ecs::cursor::answer::push_cursor`・`CursorTrigger`）・`areka-runtime`（既存・`HitRegion`）。
-- `areka-input` の非公開の束縛に `SPI_GETMOUSEHOVERTIME` を 1 語足す（指示書 `crates/tool-bindings/src/areka-input.txt`）。束縛の型は crate の外へ出さない。
+- `areka-input` の非公開の束縛に `SPI_GETMOUSEHOVERTIME`・`GetAsyncKeyState`・`VK_LBUTTON`・`VK_RBUTTON`・`VK_MBUTTON`・`VK_XBUTTON1`・`VK_XBUTTON2` を足す（指示書 `crates/tool-bindings/src/areka-input.txt`）。束縛の型は crate の外へ出さない。
 - 依存の向き: `areka-kanade` → `areka-input` の向きは足さない。kanade は入力の層を知らない。外部 crate は足さない。
 
 ### Revalidation Triggers
@@ -112,11 +115,13 @@ crates/areka-input/src/
 ├── hover_region_tests.rs      # plan_rest の規則ごとのテスト・HoverState の組み立てに rest を足す
 ├── char_watch.rs              # 止まりの回（watch_rest）・os_hover_ms・push_hover_cursor・起こしの共有
 ├── char_watch_rest_tests.rs   # 新規: 見張りを注入の時計で回す止まりのテスト（要件 7.4）
-├── lib.rs                     # MouseWiring.hover_ms・is_closed・on_char_pointer_moved の早い戻り
+├── lib.rs                     # MouseWiring.hover_ms・buttons_held・is_closed・set_muted の起こし・on_char_pointer_moved の早い戻り
+├── hold.rs                    # HoldGuard::drop で刻みを起こす
+├── cursor_answer.rs           # Hover を聞かれたら今の面で当たりを引き直す
 ├── throttle.rs                # MouseMoveThrottle::seen_at
 ├── char_pointer_tests.rs      # 解き直しを省くテスト 2 本（用意済みの直し）
-└── bindings.rs                # 生成物: SPI_GETMOUSEHOVERTIME を足す
-crates/tool-bindings/src/areka-input.txt   # 指示書: SPI_GETMOUSEHOVERTIME を足す
+└── bindings.rs                # 生成物: SPI_GETMOUSEHOVERTIME・GetAsyncKeyState・VK_* を足す
+crates/tool-bindings/src/areka-input.txt   # 指示書: 同上
 crates/areka-kanade/src/
 ├── msg.rs                     # HoverEdge::Rest
 └── schedule/
@@ -132,13 +137,15 @@ doc/ukadoc-coverage/ledger/shiori.toml     # OnMouseHover の項目を implement
 
 - `crates/areka-input/src/hover_region.rs` — 止まりの時計の型と純関数 `plan_rest` を足す。`plan_hover` は、新しい控えを作るときと当たり判定の名前が替わったときに `rest` を既定へ戻し、それ以外は前の `rest` を写す。
 - `crates/areka-input/src/char_watch.rs` — `Over` に「この刻みに押しが届いた」旗 `pressed` を足す。`watch_seat` の、出入りと seriko の名前の後・ホイールの吐き出しの前に、上に居る窓ごとの止まりの回を足す。期限はホイールの期限と同じ `earliest` に混ぜ、1 つの `wake_after` で預ける。OS の時間を読む `os_hover_ms` と、送る回にカーソルの形を押す `push_hover_cursor`（テストの差し込みつき）を置く。`char_watch_rest_tests.rs` を `#[cfg(test)]` の兄弟として登録する。
-- `crates/areka-input/src/lib.rs` — `MouseWiring` に `hover_ms: fn() -> u64` を足す（`new` は `char_watch::os_hover_ms`、`with_clock` は 400 を返す関数）。門の判定 `is_closed()` を足す。`on_char_pointer_moved` に用意済みの直しの早い戻りを入れる。
+- `crates/areka-input/src/lib.rs` — `MouseWiring` に `hover_ms: fn() -> u64`（`new` は `char_watch::os_hover_ms`、`with_clock` は 400 を返す関数）と `buttons_held: fn() -> bool`（`new` は `char_watch::os_buttons_held`、`with_clock` は偽を返す関数）を足す。門の判定 `is_closed()` を足す。`set_muted` は真から偽へ替わったときに `TickWaker::new().wake_after(Duration::ZERO)` で刻みを起こす。`on_char_pointer_moved` に用意済みの直しの早い戻りを入れる。
+- `crates/areka-input/src/hold.rs` — `HoldGuard::drop` で門を開いた後、`TickWaker::new().wake_after(Duration::ZERO)` で刻みを起こす（メニューを閉じた後、カーソルが動かなくても数え直しが始まる）。`hold_tests.rs` に 1 本足す。
+- `crates/areka-input/src/cursor_answer.rs` — `answer_char_cursor` で `ask.trigger` が `CursorTrigger::Hover` のとき、`plan_cursor` へ渡す前の控えの当たり（`spot`）を今の面で引き直したものに替える（止まったまま面が替わっても、送る回の形が `mousehover*` になる）。`cursor_answer_tests.rs` に 1 本足す。
 - `crates/areka-input/src/throttle.rs` — 用意済みの直しの `seen_at` と、`plan_mouse_move` の `moved` をそれで書く。
 - `crates/areka-input/src/char_pointer_tests.rs` — 用意済みの直しのテスト 2 本。
 - `crates/areka-input/src/hover_region_tests.rs` — `HoverState` の組み立てに `rest` を足し、`plan_rest` のテストを足す。
 - `crates/areka-input/src/char_watch_rest_tests.rs`（新規）— 見張りの止まりのテスト。`char_watch_tests.rs` と同じ偽の窓と注入の時計を使い、同じ錠で順に回す。
 - `crates/areka-input/src/char_watch_tests.rs`・`char_watch_anim_tests.rs` — 今の期待が止まりの送りや起こしと食い違ったときだけ直す（9.4 節の見込みでは直しは無い）。
-- `crates/tool-bindings/src/areka-input.txt`・`crates/areka-input/src/bindings.rs` — `SPI_GETMOUSEHOVERTIME` を 1 語足し、`cargo run -p tool-bindings -- areka-input` で作り直す。
+- `crates/tool-bindings/src/areka-input.txt`・`crates/areka-input/src/bindings.rs` — `SPI_GETMOUSEHOVERTIME`・`GetAsyncKeyState`・`VK_LBUTTON`・`VK_RBUTTON`・`VK_MBUTTON`・`VK_XBUTTON1`・`VK_XBUTTON2` を足し、`cargo run -p tool-bindings -- areka-input` で作り直す。
 - `crates/areka-kanade/src/msg.rs` — `HoverEdge` に `Rest` を足し、`HoverEdge` と `MouseEventKind::Hover` の doc に `OnMouseHover` を足す。
 - `crates/areka-kanade/src/schedule/mouse_events.rs` — `Hover(edge)` の腕の名前の表に `HoverEdge::Rest => "OnMouseHover"` を足す。
 - `crates/areka-kanade/src/schedule/mouse_events_tests.rs` — `OnMouseHover` の Reference のテストを足す。
@@ -289,7 +296,7 @@ pub(super) struct RestSighting {
     pub now_ms: u64,
     /// この刻みに窓の client 物理 px が 1 でも変わった（控えが無かった刻みも含む）。
     pub moved: bool,
-    /// この刻みに押しが届いた、またはその窓の押下の控えが在る。
+    /// この刻みに押しが届いた、または OS のボタンの今の状態でどれかが押されている。
     pub held: bool,
     /// 送りの門が閉じている（メニュー・muted）か、窓が隠れている。
     pub closed: bool,
@@ -364,7 +371,7 @@ pub(super) fn plan_rest(
 - 走る所: `watch_seat` の中で、出入り（`plan_hover`）と seriko の名前を決めた後、ホイールの溜めを吐き出す前。表に残った控えのうち、この刻みにカーソルが上に居る窓（`overs`）だけを見る。
 - 窓ごとの見え方:
   - `moved`: 同じ刻みの出入りの比べ（`moved_windows`）と同じ値。
-  - `held`: `Over.pressed`（`PointerState` の `left_down`〜`xbutton2_down` のどれか）か、`MouseWiring.presses` にその窓の鍵が在る。
+  - `held`: `Over.pressed`（`PointerState` の `left_down`〜`xbutton2_down` のどれか）か、`(wiring.buttons_held)()`（OS のボタンの今の状態）。areka の押下の控え（`MouseWiring.presses`）は読まない（押したまま Alt+Tab などで左の控えが残る道があり、残るとその窓で送らなくなるため）。
   - `closed`: `MouseWiring::is_closed()`（`hold::is_held() || muted`）か、窓に `WindowHidden` が在る。
 - `Due` のとき:
   1. 窓が透けた所（`Over.transparent`）なら送らない。
@@ -394,7 +401,7 @@ fn push_hover_cursor(world: &World, window: Entity);
 **Implementation Notes**
 - Integration: `Over` の組み立て（`collect_overs`）で `PointerState` の押しの旗を読む。見張りは配りの前に走るので、押した刻みの旗はまだ下りていない。
 - Validation: `char_watch_rest_tests.rs`（Testing Strategy）。
-- Risks: 面が替わった後はカーソルの形の控えが古いので、形が `mousehover*` に替わらないことがある（形の側の決まり・`research.md` 9.4 節）。
+- Risks: 面が替わった後はカーソルの形の控えの当たりが古い。`cursor_answer.rs` が `Hover` のときに引き直すので、送る回の形は今の面で決まる（設計の討議の決め 5）。
 
 #### HoverTimeSource
 
@@ -415,6 +422,9 @@ fn push_hover_cursor(world: &World, window: Entity);
 ```rust
 /// OS のマウスを止めたと見なす時間（ms）。読めなければ 400。
 pub(crate) fn os_hover_ms() -> u64;
+
+/// OS のボタンの今の状態で、左・右・中・拡張のどれかが押されているか（`GetAsyncKeyState` の上位ビット）。
+pub(crate) fn os_buttons_held() -> bool;
 
 impl MouseWiring {
     /// 送りの門が閉じているか（メニュー・muted）。`send_mouse` の門と同じ条件。
@@ -478,14 +488,14 @@ impl MouseWiring {
 - **滞在**: 1 つの窓で、`OnMouseEnter` から `OnMouseLeave` まで（`HoverState.region` が同じ名前の `Some` である間）。止まりの時計は滞在ごとに 1 つ。
 - **不変条件**:
   - 1 つの滞在で送る `OnMouseHover` は多くて 1 回（`spent`）。
-  - 滞在の中で押しが届くか押下の控えが在れば、その滞在の 1 回は使い切る。
+  - 滞在の中で押しが届くか、OS のボタンの状態で押されていれば、その滞在の 1 回は使い切る（押したまま当たり判定へ入ったときも同じ）。
   - 送れない場面の間は期限を持たない（`Paused`）。
   - 期限を持つのは、当たり判定に居て、使い切っておらず、門が開いている間だけ。
 
 ### Logical Data Model
 
 - `HoverState`（窓ごと・鍵＝キャラクターの窓の entity）に `rest: RestClock` を足す。ほかの欄（`scope`・`client`・`surface`・`region`・`anim_region`・`screen`）は変えない。
-- `MouseWiring` に `hover_ms: fn() -> u64` を足す。ほかの欄は変えない。
+- `MouseWiring` に `hover_ms: fn() -> u64` と `buttons_held: fn() -> bool` を足す。ほかの欄は変えない。
 - `HoverEdge` に `Rest` を足す。`MouseEventKind` の腕は増やさない。
 
 ### §8 に書く行
@@ -522,8 +532,9 @@ impl MouseWiring {
 ### Integration Tests（`char_watch_rest_tests.rs`・見張りを注入の時計と偽の窓で回す）
 
 - 要件 7.4 の列: 期限ちょうどに 1 回・1 ミリ秒前は 0 回・止まり続けても 2 回目なし・同じ当たり判定の中で動いて止まっても 2 回目なし・出て入り直すともう 1 回・入った動きのまま止まっても送る・動き続ける間は送らない・Reference3／Reference4／座標（縮約後の値）・当たり判定の無い所では送らない。
-- ボタン: 押した刻み（`PointerState.left_down`）で使い切り、放した後も同じ当たり判定では送らない・出て入り直せば送る。押下の控えが在る間に当たり判定へ入っても送らない。
-- 送れない場面: `hold::engage()` の間は期限を過ぎても送らず、取っ手を落とした後の最初の刻みから 400 ミリ秒で送る。`set_muted(true)` と `WindowHidden` も同じ。
+- ボタン: 押した刻み（`PointerState.left_down`）で使い切り、放した後も同じ当たり判定では送らない・出て入り直せば送る。`buttons_held` の差し込みで押した扱いの間に当たり判定へ入っても送らない。areka の押下の控えが残っていても、ボタンが放されていれば送る。
+- 送れない場面: `hold::engage()` の間は期限を過ぎても送らず、取っ手を落とした後の最初の刻みから 400 ミリ秒で送る。`set_muted(true)` と `WindowHidden` も同じ。取っ手を落としたとき・`set_muted(false)` のときに刻みの起こしが預けられる（`tick_waker::testing` の錠の中で読む）。
+- カーソルの形の答え（`cursor_answer_tests.rs`）: 止まったまま面が替わり、`Hover` を聞かれたら今の面の当たりで `mousehover*` の形を選ぶ。
 - 面が替わったとき（`SWAPPED`）: 数え直さない・送る名前は替わった後の名前・替わった後に当たり判定が無ければ送らない・名前が替わっても 2 回目は送らない。
 - 起こし: 動いた刻みに `due - now` の起こしが預けられる（`tick_waker::testing` の錠の中で読む）。
 - 形の押し: 送った回にだけ `push_hover_cursor` の差し込みが呼ばれる（要件 2.3）。
@@ -545,7 +556,7 @@ impl MouseWiring {
 
 ### 実機の短い確かめ（10 分ほど・1 回）
 
-- メニューを閉じた後と、隠れた窓がまた見えた後に、カーソルを動かさずに居て `OnMouseHover` が 1 回届くこと（Research Needed 3・4）。届かなければ議題 4 の手当てを入れる。
+- メニューを閉じた後と、隠れた窓がまた見えた後に、カーソルを動かさずに居て `OnMouseHover` が 1 回届くこと（Research Needed 3・4）。メニューは門の起こしで届く。隠れた窓がまた見えた後に刻みが回らず届かなければ、窓を見せる所でも同じ形で刻みを起こす。
 
 ## Performance & Scalability
 
@@ -553,13 +564,11 @@ impl MouseWiring {
 - 止まっている間は期限の 1 回だけ刻みを起こし、それまで刻みを回さない（毎刻みの確かめで刻みを起こさない）。
 - 用意済みの直しで、止まったカーソルの `OnMouseMove` の道の当たり判定の解き直し（`idle-cpu-load` の周 3 で毎秒約 120 回）が 0 になる。CPU の比べはしない（決め 8）。
 
-## Open Questions / Risks
+## 設計の討議の決め（2026-12-19）
 
-設計の討議の段で決める。下の「仮定」で設計を書いてある。
-
-1. **時計の持ち方（案 A' か案 C か）**: 仮定＝案 A'（`OnMouseHover` は見張りの時計で決め、送る回にカーソルの形へ `Hover` を押す。OS の `TME_HOVER` は残す）。案 C は、`TME_HOVER` をやめてカーソルの形も見張りの時計から出し、2 つの「止まった」を 1 つにする。案 C は wintf の `answer.rs` と §8 の 466 行（`shell-mouse-cursor` の決め）を変え、当たり判定に居る止まりのたびに形を押す時計が要る。
-2. **「動いた」の定義**: 仮定＝窓の client 物理 px が 1 でも変われば動いた。OS のホバーの矩形（既定 4×4 px）の内は止まりと見なす形にすると、手の震えやタッチパッドの小さな揺れでも送れる。矩形の大きさの読み口（`SPI_GETMOUSEHOVERWIDTH`／`HEIGHT`）と、数え始めの点の控えが要る。
-3. **ボタンを押したまま当たり判定へ入ったとき**: 仮定＝押下の控えが在る間に当たり判定へ入ったら、その滞在は使い切ったとし、放した後も出るまで送らない。要件 3.2 は「当たり判定に居る間に押した」だけを書く。放した刻みから数え直す形もありうる。
-4. **門が開いた後に刻みが来ないとき**: 仮定＝OS が窓の入れ替わりで送る `WM_MOUSEMOVE` で刻みが回るので手当ては要らない（実機の短い確かめで決める）。来ない場合の手当ては、メニューの門（`hold.rs`）を開く所で刻みを起こすことで、C44 の触ってよいファイルの外になる。
-5. **kanade の保留中に期限が来た回**: 仮定＝入力の層はその滞在を使い切ったとする（kanade が捨てる）。保留の後は結線ごと作り直されるので、要件 3.4 の数え直しは新しい控えで満たされる。保留が取り消されて同じゴーストが続く道があれば、その滞在では送らない。
-6. **送る時点に当たり判定が無かったとき**: 仮定＝その止まりは終わり、次に動くまで数えない。止まったまま面がまた替わって当たり判定が現れても送らない（面の知らせで数え直さない＝要件 4.1）。
+1. **時計の持ち方**: 案 A'（`OnMouseHover` は見張りの時計で決め、送る回にカーソルの形へ `Hover` を押す。OS の `TME_HOVER` は残す）。完了済みのカーソルの形の決め（§8）と wintf を変えずに、要件 2.3 を満たす。
+2. **「動いた」の定義**: 窓の client 物理 px が 1 でも変われば動いた（今の見張りと同じ）。カーソルの形の側も移動のたびに `TME_HOVER` を掛け直すので、実際の振る舞いは揃う。
+3. **門が開いた後の刻み**: 門が開く所（`HoldGuard::drop`・`set_muted(false)`）で刻みを 1 回起こす（知らせで起こす）。`hold.rs` は C44 の触ってよいファイルの外だが、同じウェーブのほかの 5 本は触らない。隠れた窓がまた見えた後は実機の短い確かめで見る。
+4. **押しているかの読み方**: OS のボタンの今の状態（`GetAsyncKeyState`）と、この刻みの押した旗。areka の押下の控えは読まない。
+5. **止まったまま面が替わったときの形**: `answer_char_cursor` が `Hover` を聞かれたら今の面で当たりを引き直す（要件 2.3 を面が替わった場合にも保つ）。
+6. **細かい仮定**: ⑴ 押したまま当たり判定へ入ったら、その滞在は使い切る。⑵ kanade の保留中に期限が来た回は、kanade が捨て、入力の層は使い切ったとする（保留の後は結線ごと作り直される）。⑶ 送る時点に当たり判定が無ければ、その止まりは終わり、次に動くまで数えない。⑷ `OnMouseHover` は応答の履歴（`wait_user_response`）に載せない。
