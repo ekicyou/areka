@@ -118,7 +118,7 @@ use super::assets::{BalloonScopeAssets, BootAssets, ScopeAssets};
 use super::balloon_visibility::run_balloon_visibility_phase;
 // `scale_text::run_text_phase` が `super::hover_inject::drive` で辿る先。呼び出し本文を書き換えないための束縛。
 use super::hover_inject;
-use super::move_cue::{PositionCue, apply_move_directive};
+use super::move_cue::PositionCue;
 use super::talk_clock::TalkClock;
 use super::target_map::{balloon_target, shell_target};
 
@@ -244,7 +244,10 @@ fn run_seat_phases(
     // ここで現寸のまま新しい下端へ射影し直す。相の前に置くと 2 段書込になる。
     // 作業領域が動かなかったフレームは `None` で、呼び出しごと起きない。
     if let Some(work_area_change) = work_area_change {
-        work_area_sync::resnap_for_work_area_change(world, seat, work_area_change);
+        let timed = &mut *wiring.timed.borrow_mut();
+        work_area_sync::resnap_for_work_area_change(world, seat, work_area_change, &mut |window| {
+            timed.defer_resnap(window)
+        });
     }
     laps.lap();
     // 取り出しの所要は、差し替えの相が置き換えの返信のそろったフレームの `swap_ms` へ足す。

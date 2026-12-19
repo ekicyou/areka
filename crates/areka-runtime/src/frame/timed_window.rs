@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use areka_emo_compose::ScaleRatio;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
+use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use dola::{TimePoint, TimeSpan};
 use tracing::{debug, info, warn};
@@ -128,6 +129,8 @@ pub(crate) struct TimedWindows {
     moves: BTreeMap<u32, MoveFlight>,
     looks: BTreeMap<u32, LookState>,
     running_looks: BTreeSet<(u32, Channel)>,
+    /// 相 15 で終わった移動の種（次の相 15b が返す）。
+    ended: Vec<MoveEnded>,
 }
 
 impl TimedWindows {
@@ -142,7 +145,7 @@ impl TimedWindows {
         seat: GhostSeatId,
         now: TimePoint,
     ) -> Advanced {
-        let mut ended = Vec::new();
+        let mut ended = std::mem::take(&mut self.ended);
         let mut inbox = std::mem::take(&mut self.inbox);
         inbox.sort_by_key(TimedRequest::fire_time);
         for request in inbox.drain(..) {
@@ -354,7 +357,9 @@ impl TimedWindows {
         let arrived: Vec<u32> = self
             .moves
             .iter()
-            .filter(|(_, flight)| timed_move::arrived(core, flight, now))
+            .filter(|(_, flight)| {
+                !timed_move::held(world, flight) && timed_move::arrived(core, flight, now)
+            })
             .map(|(&scope, _)| scope)
             .collect();
         for scope in arrived {
@@ -363,8 +368,56 @@ impl TimedWindows {
             }
         }
         for flight in self.moves.values_mut() {
-            timed_move::step_move(world, seat, core, flight);
+            if !timed_move::held(world, flight) {
+                timed_move::step_move(world, seat, core, flight);
+            }
         }
+    }
+
+    /// 相 15 の瞬時の移動。
+    #[allow(clippy::too_many_arguments)] // 合図の欄をそのまま受ける
+    pub(crate) fn instant_move(
+        &mut self,
+        world: &mut World,
+        seat: GhostSeatId,
+        directive: &MoveDirective,
+        mode: MoveMode,
+        stamp: CueStamp,
+        release: Option<ReleaseToken>,
+        k: ScaleRatio,
+    ) {
+        self.begin_due(world, seat, stamp.fire_time);
+        timed_move::land_instant(
+            world,
+            seat,
+            &mut self.core,
+            &mut self.moves,
+            directive,
+            mode,
+            stamp,
+            release,
+            k,
+            &mut self.ended,
+        );
+    }
+
+    /// 発火時刻が `until` 以下の合図を発火時刻の順に変化へ直す（同じ時刻は届いた順）。
+    fn begin_due(&mut self, world: &mut World, seat: GhostSeatId, until: TimePoint) {
+        if !self.inbox.iter().any(|r| r.fire_time() <= until) {
+            return;
+        }
+        let mut due = std::mem::take(&mut self.inbox);
+        due.sort_by_key(TimedRequest::fire_time);
+        self.inbox = due.split_off(due.partition_point(|r| r.fire_time() <= until));
+        for request in due {
+            let ended = self.begin(world, seat, request);
+            self.ended.extend(ended);
+        }
+    }
+
+    /// 作業領域の沿わせ直しが `window` を飛ばすか。動いている窓は飛ばし、着いた後に沿わせ直す。
+    pub(crate) fn defer_resnap(&mut self, window: Entity) -> bool {
+        timed_move::defer_resnap(&mut self.moves, window)
     }
 
     #[cfg(test)]

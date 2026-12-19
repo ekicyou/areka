@@ -4,16 +4,20 @@ use std::collections::BTreeMap;
 
 use areka_emo_compose::ScaleRatio;
 use areka_placement::chain_finalize::ScriptPlaced;
+use areka_placement::diag::PlacementRoute;
+use areka_placement::dpi_sync::{self, DpiSyncHold, HoldSite};
 use areka_placement::follow::{
     PlaceCause, StickyStep, follow_sticky_move, move_window_to, place_anchored,
 };
 use areka_placement::resolver::{Anchor, PointPx};
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use dola::{TimePoint, TimeSpan};
 use tracing::{debug, info};
 use wintf::ecs::{WindowDragging, WindowPos};
 
+use super::dpi::reproject_char_window_at_current_size;
 use super::timed_core::{Channel, TimedCore, Transition};
 use crate::move_cue::{
     CueStamp, MotionSpec, MoveDestination, MoveDirective, MoveMode, ReleaseToken, land_move,
@@ -66,6 +70,8 @@ pub(super) struct MoveFlight {
     stamp: CueStamp,
     mode: MoveMode,
     release: Option<ReleaseToken>,
+    /// 移動の間に作業領域が動き、沿わせ直しを着いた後へ回した。
+    resnap_after_arrival: bool,
 }
 
 const AXES: [Channel; 2] = [Channel::MoveX, Channel::MoveY];
@@ -180,6 +186,7 @@ pub(super) fn start_move(
         "時間つきの移動を始めた"
     );
     let last_written = dest.from;
+    let resnap_after_arrival = previous.as_ref().is_some_and(|p| p.resnap_after_arrival);
     moves.insert(
         scope,
         MoveFlight {
@@ -190,6 +197,7 @@ pub(super) fn start_move(
             stamp,
             mode,
             release,
+            resnap_after_arrival,
         },
     );
     landed.or_else(|| {
@@ -331,7 +339,131 @@ pub(super) fn arrived(core: &TimedCore, flight: &MoveFlight, now: TimePoint) -> 
         .all(|&c| !running(flight.axes, c) || core.finished(flight.dest.scope, c, now))
 }
 
-/// 着いた: 行き先へ書いて確定する。経過は走っていた軸の終わりの時刻まで。
+/// 瞬時の移動: 書く軸の変化を発火時刻で止めてから今の道で置き、前の移動を置き換えた種で終える。
+/// 書かない軸が走っていれば、その軸だけ知らせを持たない移動として前の行き先へ続ける。ID があれば
+/// 着いた種（経過 0・残り 0）を足す。
+#[allow(clippy::too_many_arguments)] // 合図の欄をそのまま受ける
+pub(super) fn land_instant(
+    world: &mut World,
+    seat: GhostSeatId,
+    core: &mut TimedCore,
+    moves: &mut BTreeMap<u32, MoveFlight>,
+    directive: &MoveDirective,
+    mode: MoveMode,
+    stamp: CueStamp,
+    release: Option<ReleaseToken>,
+    k: ScaleRatio,
+    ended: &mut Vec<MoveEnded>,
+) {
+    let scope = directive.scope;
+    let previous = match moves.remove(&scope) {
+        Some(p) if arrived(core, &p, stamp.fire_time) => {
+            ended.push(arrive(world, seat, core, p));
+            None
+        }
+        other => other,
+    };
+    let dest = match resolve_move_destination(world, seat, directive, k) {
+        Ok(dest) => dest,
+        Err(skip) => {
+            if let Some(token) = release {
+                token.discard(skip.reason());
+            }
+            if let Some(p) = previous {
+                moves.insert(scope, p);
+            }
+            return;
+        }
+    };
+    if let Some(p) = previous.as_ref() {
+        for channel in AXES {
+            if running(dest.written_axes, channel) && running(p.axes, channel) {
+                core.stop(scope, channel, stamp.fire_time);
+            }
+        }
+    }
+    let placed = land_move(world, seat, &dest, StickyStep::Final);
+    // 時間を読まずに着いた位置へ置いたので、置いた所で区切りを解く。
+    if let Some(token) = release {
+        token.discard("placed");
+    }
+    let position = world
+        .get::<WindowPos>(dest.window)
+        .and_then(|wp| wp.position)
+        .map_or(dest.to, |p| PointPx { x: p.x, y: p.y });
+    if let Some(p) = previous {
+        if let Some(carrier) = carry_unwritten_axes(&p, dest.written_axes, position) {
+            moves.insert(scope, carrier);
+        }
+        ended.push(end(p, MoveEndKind::Replaced, position, stamp.fire_time));
+    }
+    let has_event = match &mode {
+        MoveMode::Sync { event } | MoveMode::Async { event } => event.is_some(),
+    };
+    if placed && has_event {
+        ended.push(MoveEnded {
+            scope,
+            kind: MoveEndKind::Arrived,
+            mode,
+            stamp,
+            position,
+            remaining: PointPx { x: 0, y: 0 },
+            elapsed: TimeSpan::ZERO,
+        });
+    }
+}
+
+/// 置き換えた移動の書かない軸のうち走っている軸を、知らせも札も持たない移動として続ける。書いた軸は
+/// 置いた位置に留める。続ける軸が無ければ `None`。
+fn carry_unwritten_axes(
+    previous: &MoveFlight,
+    written_axes: (bool, bool),
+    position: PointPx,
+) -> Option<MoveFlight> {
+    let axes = (
+        previous.axes.0 && !written_axes.0,
+        previous.axes.1 && !written_axes.1,
+    );
+    if axes == (false, false) {
+        return None;
+    }
+    let mut dest = previous.dest.clone();
+    if written_axes.0 {
+        dest.to.x = position.x;
+        dest.absolute_axes.0 = false;
+    }
+    if written_axes.1 {
+        dest.to.y = position.y;
+        dest.absolute_axes.1 = false;
+    }
+    Some(MoveFlight {
+        dest,
+        commit_at: previous.commit_at,
+        axes,
+        last_written: position,
+        stamp: previous.stamp,
+        mode: MoveMode::Async { event: None },
+        release: None,
+        resnap_after_arrival: previous.resnap_after_arrival,
+    })
+}
+
+/// `window` が動いていれば、作業領域の沿わせ直しを着いた後へ回す印を付けて真を返す。
+pub(super) fn defer_resnap(moves: &mut BTreeMap<u32, MoveFlight>, window: Entity) -> bool {
+    moves
+        .values_mut()
+        .find(|flight| flight.dest.window == window)
+        .map(|flight| flight.resnap_after_arrival = true)
+        .is_some()
+}
+
+/// 整合待ちの付いた窓か（書かずに時計だけ進める）。
+pub(super) fn held(world: &World, flight: &MoveFlight) -> bool {
+    world.get::<DpiSyncHold>(flight.dest.window).is_some()
+}
+
+/// 着いた: 行き先へ書いて確定する。経過は走っていた軸の終わりの時刻まで。移動の間に作業領域が動いたか
+/// 窓の大きさが始まりと違えば、着いた位置から今の大きさで 1 回沿わせ直す。
 pub(super) fn arrive(
     world: &mut World,
     seat: GhostSeatId,
@@ -346,8 +478,22 @@ pub(super) fn arrive(
         .max()
         .unwrap_or(flight.stamp.fire_time);
     let to = flight.dest.to;
+    let (window, size_at_start) = (flight.dest.window, flight.dest.size);
+    let resnap = flight.resnap_after_arrival;
     let mut ended = finish_move(world, seat, flight, to, MoveEndKind::Arrived, at);
     ended.remaining = PointPx { x: 0, y: 0 };
+    let resized = world
+        .get::<WindowPos>(window)
+        .and_then(|wp| wp.size)
+        .is_some_and(|s| (s.width, s.height) != (size_at_start.w, size_at_start.h));
+    // 整合待ちの窓は、待ちが外れるフレームの拡大率の相が今の作業領域で置き直す。
+    if (resnap || resized)
+        && !dpi_sync::defers_window_write(world, window, HoldSite::WorkAreaResnap)
+        && reproject_char_window_at_current_size(world, window, PlacementRoute::WorkAreaResnap)
+        && let Some(p) = world.get::<WindowPos>(window).and_then(|wp| wp.position)
+    {
+        ended.position = PointPx { x: p.x, y: p.y };
+    }
     ended
 }
 

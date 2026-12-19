@@ -94,6 +94,7 @@ fn work_area_change_does_not_move_the_partner() {
         &mut world,
         GhostSeatId::FIRST,
         &SnapshotChange { previous, current },
+        &mut |_| false,
     );
     assert_only_scope0_moved(world, &gw, before);
 }

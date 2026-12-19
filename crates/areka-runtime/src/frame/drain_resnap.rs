@@ -42,7 +42,7 @@ use super::super::move_cue::MoveBase;
 use super::move_base_wait::{Landed, SeatShownSource, WiredSeats, base_at};
 use super::move_hold::{ShownRatioSource, release_ready};
 use super::timed_window::TimedRequest;
-use super::{PositionCue, RuntimeWiring, apply_move_directive, shell_target};
+use super::{PositionCue, RuntimeWiring, shell_target};
 use crate::target_map::window_scope;
 
 /// 取り出しの相（drain）: attach 完了後のみ受信済み
@@ -216,7 +216,7 @@ pub(super) fn drain_present_commands(
 
 /// move drain フェーズ（`\![move]` の末端結線）: talk スレッド（`MoveCueSink`）から mpsc で届いた [`PositionCue`]
 /// を非ブロックで FIFO 全件 drain し、UI スレッド上で種類ごとに適用する——`Move` は
-/// [`apply_move_directive`]、`ResetWindowPos` は [`reset_window_positions`]（`OnResetWindowPos` は
+/// 席の時間つきの窓（瞬時も [`instant_move`](super::timed_window::TimedWindows::instant_move) で）、`ResetWindowPos` は [`reset_window_positions`]（`OnResetWindowPos` は
 /// 送らない）、吸着・組を作る・組を解く・バルーン位置初期化は
 /// `placement` の各関数。
 ///
@@ -229,7 +229,7 @@ pub(super) fn drain_present_commands(
 /// 同じ巡の表示の指令・窓寸の照合・再スナップの後に当たる（本相の置き場がそれらの後ろ）。
 /// `GhostWindows` 未挿入の間はチャネルが保留バッファを兼ねる（[`Receiver::try_iter`] を呼ばず取りこぼさない）。
 ///
-/// 各指令の適用は [`apply_move_directive`]／[`reset_window_positions`] が完結させる: 窓/`WindowPos`/
+/// 各指令の適用は移動の口（`resolve_move_destination`・`land_move`）／[`reset_window_positions`] が完結させる: 窓/`WindowPos`/
 /// 作業領域/主モニタ/並べ直しの材料の不在はいずれも同関数内で `warn!`＋`false`（非 panic）ゆえ、本フェーズは
 /// 戻り値を捨てて次 directive へ進む（1 件の縮退が他 directive・talk を巻き込まない）。`try_iter` は
 /// チャネルが空か全送信端 drop で尽きる（ブロックしない・empty/disconnected でも panic しない）。
@@ -312,7 +312,7 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
     super::default_pos_query::after_release(world, seat, gate);
     resettle_script_balloons(world, seat, &|scope| landed.shown_ratio(scope).is_some());
     for cue in ready {
-        let (directive, release) = match cue {
+        let (directive, mode, stamp, release) = match cue {
             PositionCue::Move {
                 directive,
                 motion,
@@ -334,8 +334,12 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
                 continue;
             }
             PositionCue::Move {
-                directive, release, ..
-            } => (directive, release),
+                directive,
+                mode,
+                stamp,
+                release,
+                ..
+            } => (directive, mode, stamp, release),
             PositionCue::MoveCancel { scope, stamp } => {
                 wiring
                     .timed
@@ -416,11 +420,10 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
         let k = shown
             .shown_ratio(directive.scope)
             .unwrap_or(ScaleRatio::ONE);
-        apply_move_directive(world, seat, &directive, k);
-        // 時間を読まずに着いた位置へ置いたので、置いた所で区切りを解く。
-        if let Some(token) = release {
-            token.discard("placed");
-        }
+        wiring
+            .timed
+            .borrow_mut()
+            .instant_move(world, seat, &directive, mode, stamp, release, k);
     }
     wiring.landed_sizes.replace(landed.into_window_sizes());
 }

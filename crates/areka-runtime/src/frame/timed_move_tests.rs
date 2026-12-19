@@ -4,6 +4,8 @@ use std::sync::mpsc::{Receiver, channel};
 
 use areka_emo_compose::ScaleRatio;
 use areka_kanade::talk::ReleaseLine;
+use areka_placement::diag::WindowKind;
+use areka_placement::dpi_sync::DpiSyncHold;
 use areka_placement::follow::{Anchored, OsuwariSeat, ShownShellScale, begin_osuwari};
 use areka_placement::osuwari_args::OsuwariSpec;
 use areka_placement::resolver::{Anchor, PointPx};
@@ -14,13 +16,18 @@ use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::Entity;
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};
-use wintf::ecs::{FrameTime, WindowDragging};
+use wintf::ecs::{FrameTime, SizeI, WindowDragging, WindowPos};
 
 use super::super::persist_test_support::PersistStore;
 use super::super::run_move_drain_with;
-use super::super::shared_test_support::{steady_harness, wiring};
-use super::super::test_support::{FrameHarness, all_shown, capture_logs, pos_of, zero_clock};
+use super::super::shared_test_support::{LOW_DPI, steady_harness, wiring};
+use super::super::test_support::{
+    FakeReports, FrameHarness, all_shown, capture_logs, pos_of, s2_monitors_with_work_area,
+    s2_taskbar_hidden_work_area, zero_clock,
+};
 use super::super::timed_window::{TimedRequest, TimedWindows, run_timed_window_phase};
+use super::super::transition_test_support::{settle_at, writes_for};
+use super::super::work_area_sync::resnap_for_work_area_change;
 use super::{MoveEndKind, MoveEnded};
 use crate::move_cue::{
     CueStamp, MotionSpec, MoveMode, PositionCue, ReleaseToken, apply_move_directive,
@@ -535,6 +542,354 @@ fn a_previous_move_finished_before_the_next_fire_time_lands_as_arrived() {
         PointPx {
             x: s.x + 500,
             y: s.y + 10
+        }
+    );
+}
+
+fn instant_cue(scope: u32, args: &[String], fire: TimePoint, event: Option<&str>) -> PositionCue {
+    PositionCue::Move {
+        directive: parse_move_directive(scope, &tokens(args)).directive,
+        motion: motion(TimeSpan::ZERO),
+        mode: MoveMode::Async {
+            event: event.map(Into::into),
+        },
+        stamp: stamp(fire),
+        release: None,
+    }
+}
+
+fn timed_cue(scope: u32, args: &[String], duration: TimeSpan, fire: TimePoint) -> PositionCue {
+    PositionCue::Move {
+        directive: parse_move_directive(scope, &tokens(args)).directive,
+        motion: motion(duration),
+        mode: MoveMode::Async {
+            event: Some("OnDone".into()),
+        },
+        stamp: stamp(fire),
+        release: None,
+    }
+}
+
+/// 相 15 と相 15b を `now_ms` のフレームで 1 回ずつ回し、終わった移動の種を返す。
+fn frame_at(
+    wiring: &super::super::RuntimeWiring,
+    harness: &mut FrameHarness,
+    now_ms: i64,
+) -> Vec<MoveEnded> {
+    harness.world.insert_resource(FrameTime(at_ms(now_ms)));
+    run_move_drain_with(wiring, &all_shown, SEAT, &mut harness.world);
+    wiring
+        .timed
+        .borrow_mut()
+        .advance(&mut harness.world, SEAT, at_ms(now_ms))
+        .ended
+}
+
+/// 瞬時の移動は走っている移動を発火時刻で置き換え、ID があれば経過 0・残り 0 の着いた種を作る。
+#[test]
+fn an_instant_move_replaces_the_running_move_and_reports_arrival_at_once() {
+    let mut harness = free_harness();
+    let s = at(&harness, 1).x;
+    let (tx, wiring) = wiring();
+    tx.send(timed_cue(1, &x_to(s + 1000), ms(1000), at_ms(0)))
+        .expect("送れる");
+    frame_at(&wiring, &mut harness, 400);
+    assert_eq!(at(&harness, 1).x, s + 400, "前提: 動いている");
+
+    tx.send(instant_cue(1, &x_to(s - 100), at_ms(500), Some("OnPut")))
+        .expect("送れる");
+    let ended = frame_at(&wiring, &mut harness, 500);
+
+    assert_eq!(at(&harness, 1).x, s - 100);
+    assert!(!wiring.timed.borrow().moving(1));
+    let kinds: Vec<_> = ended.iter().map(|e| e.kind).collect();
+    assert_eq!(kinds, [MoveEndKind::Replaced, MoveEndKind::Arrived]);
+    assert_eq!(ended[0].elapsed, ms(500));
+    assert_eq!(ended[1].position.x, s - 100);
+    assert_eq!(ended[1].remaining, PointPx { x: 0, y: 0 });
+    assert_eq!(ended[1].elapsed, TimeSpan::ZERO);
+
+    frame_at(&wiring, &mut harness, 1200);
+    assert_eq!(at(&harness, 1).x, s - 100, "止めた移動は書き戻さない");
+}
+
+/// ID の無い瞬時の移動は種を作らない。
+#[test]
+fn an_instant_move_without_an_id_leaves_no_seed() {
+    let mut harness = free_harness();
+    let s = at(&harness, 1).x;
+    let (tx, wiring) = wiring();
+    tx.send(instant_cue(1, &x_to(s + 30), at_ms(0), None))
+        .expect("送れる");
+
+    let ended = frame_at(&wiring, &mut harness, 0);
+
+    assert_eq!(at(&harness, 1).x, s + 30);
+    assert!(ended.is_empty(), "{ended:?}");
+}
+
+/// 同じフレームに届いた、先に発火した時間つきの移動も、後の瞬時の移動に止められる。
+#[test]
+fn an_instant_move_stops_a_timed_move_fired_earlier_in_the_same_frame() {
+    let mut harness = free_harness();
+    let s = at(&harness, 1).x;
+    let (tx, wiring) = wiring();
+    tx.send(timed_cue(1, &x_to(s + 1000), ms(1000), at_ms(0)))
+        .expect("送れる");
+    tx.send(instant_cue(1, &x_to(s - 100), at_ms(100), None))
+        .expect("送れる");
+
+    let ended = frame_at(&wiring, &mut harness, 300);
+
+    assert_eq!(at(&harness, 1).x, s - 100);
+    assert!(!wiring.timed.borrow().moving(1));
+    assert_eq!(ended.len(), 1, "{ended:?}");
+    assert_eq!(ended[0].kind, MoveEndKind::Replaced);
+    assert_eq!(ended[0].elapsed, ms(100));
+}
+
+/// 横だけを書いた瞬時の移動は前の移動を置き換えた種で終え（札もそこで解く）、縦の変化だけを前の
+/// 行き先へ続ける。続いた縦が着いても前の ID の種は出ない。
+#[test]
+fn an_instant_move_writing_only_x_replaces_the_move_and_keeps_the_running_y() {
+    let mut harness = free_harness();
+    let s = at(&harness, 1);
+    let (tx, wiring) = wiring();
+    let both = [format!("--X={}", s.x + 1000), format!("--Y={}", s.y + 1000)];
+    let (release, released) = token();
+    tx.send(PositionCue::Move {
+        directive: parse_move_directive(1, &tokens(&both)).directive,
+        motion: motion(ms(1000)),
+        mode: MoveMode::Sync {
+            event: Some("OnDone".into()),
+        },
+        stamp: stamp(at_ms(0)),
+        release: Some(release),
+    })
+    .expect("送れる");
+    frame_at(&wiring, &mut harness, 400);
+    assert!(released.try_recv().is_err(), "前提: 動いている間は解かない");
+
+    tx.send(instant_cue(1, &x_to(s.x - 100), at_ms(500), Some("OnPut")))
+        .expect("送れる");
+    let ended = frame_at(&wiring, &mut harness, 500);
+    let kinds: Vec<_> = ended.iter().map(|e| e.kind).collect();
+    assert_eq!(kinds, [MoveEndKind::Replaced, MoveEndKind::Arrived]);
+    assert_eq!(
+        ended[0].mode,
+        MoveMode::Sync {
+            event: Some("OnDone".into())
+        }
+    );
+    assert_eq!(ended[0].elapsed, ms(500));
+    assert_eq!(
+        ended[0].remaining,
+        PointPx {
+            x: 1100,
+            y: 1000 - 400
+        },
+        "元の行き先 − 置いた位置"
+    );
+    assert_eq!(ended[1].position.x, s.x - 100);
+    assert_eq!(ended[1].remaining, PointPx { x: 0, y: 0 });
+    assert!(released.try_recv().is_ok(), "置き換えたときに解く");
+    assert_eq!(
+        at(&harness, 1),
+        PointPx {
+            x: s.x - 100,
+            y: s.y + 500
+        }
+    );
+
+    let ended = frame_at(&wiring, &mut harness, 1000);
+    assert_eq!(
+        at(&harness, 1),
+        PointPx {
+            x: s.x - 100,
+            y: s.y + 1000
+        }
+    );
+    assert!(!wiring.timed.borrow().moving(1));
+    assert!(
+        ended
+            .iter()
+            .all(|e| e.mode == MoveMode::Async { event: None }),
+        "前の ID の種は出ない: {ended:?}"
+    );
+    assert!(released.try_recv().is_err(), "解くのは 1 回");
+}
+
+/// 整合待ちの間は窓へ書かずに時計だけ進み、外れたフレームにその時刻の値を書く。着く時刻を
+/// 待ちの中で過ぎても、外れたフレームに行き先へ着く。
+#[test]
+fn a_dpi_sync_hold_pauses_writes_and_the_move_catches_up_when_released() {
+    let mut harness = free_harness();
+    let s = at(&harness, 1).x;
+    let window = harness.char_window(1);
+    let mut timed = TimedWindows::default();
+    timed.accept(timed_move(1, &x_to(s + 1000), ms(1000), at_ms(0)));
+    advance(&mut timed, &mut harness, 250);
+    assert_eq!(at(&harness, 1).x, s + 250);
+
+    harness
+        .world
+        .entity_mut(window)
+        .insert(DpiSyncHold { since_frame: 0 });
+    advance(&mut timed, &mut harness, 500);
+    assert_eq!(at(&harness, 1).x, s + 250, "待ちの間は書かない");
+
+    harness.world.entity_mut(window).remove::<DpiSyncHold>();
+    advance(&mut timed, &mut harness, 600);
+    assert_eq!(at(&harness, 1).x, s + 600, "外れたらその時刻の値");
+
+    harness
+        .world
+        .entity_mut(window)
+        .insert(DpiSyncHold { since_frame: 0 });
+    assert!(advance(&mut timed, &mut harness, 1100).is_empty());
+    assert_eq!(at(&harness, 1).x, s + 600, "待ちの間は着かない");
+    assert!(timed.moving(1));
+
+    harness.world.entity_mut(window).remove::<DpiSyncHold>();
+    let ended = advance(&mut timed, &mut harness, 1150);
+    assert_eq!(at(&harness, 1).x, s + 1000);
+    assert_eq!(ended.len(), 1);
+    assert_eq!(ended[0].kind, MoveEndKind::Arrived);
+    assert_eq!(ended[0].elapsed, ms(1000));
+}
+
+/// 作業領域が動いても移動中の窓は沿わせ直さず行き先まで動き、着いた後に 1 回だけ沿わせ直す。
+#[test]
+fn a_work_area_change_mid_move_resnaps_once_after_arrival() {
+    let mut harness = FrameHarness::new();
+    let mut source = FakeReports::default();
+    settle_at(&mut harness, &mut source, LOW_DPI);
+    let window = harness.char_window(0);
+    assert_eq!(
+        harness.world.get::<Anchored>(window).copied(),
+        Some(Anchored(Anchor::Bottom)),
+        "前提: 下に吸い付いている"
+    );
+    let s = at(&harness, 0);
+    let old_ground = harness.ground_point(0).1;
+    let mut timed = TimedWindows::default();
+    timed.accept(timed_move(0, &x_to(s.x + 200), ms(1000), at_ms(0)));
+    advance(&mut timed, &mut harness, 400);
+    assert_eq!(
+        at(&harness, 0),
+        PointPx {
+            x: s.x + 80,
+            y: s.y
+        }
+    );
+    harness.drain_writes();
+
+    harness.set_monitor_table(s2_monitors_with_work_area(
+        LOW_DPI,
+        s2_taskbar_hidden_work_area(LOW_DPI),
+    ));
+    let change = harness.run_work_area_sync().expect("作業領域が動く");
+    resnap_for_work_area_change(&mut harness.world, SEAT, &change, &mut |w| {
+        timed.defer_resnap(w)
+    });
+    assert_eq!(
+        harness.ground_point(0).1,
+        old_ground,
+        "移動中は沿わせ直さない"
+    );
+
+    advance(&mut timed, &mut harness, 700);
+    assert_eq!(
+        at(&harness, 0),
+        PointPx {
+            x: s.x + 140,
+            y: s.y
+        }
+    );
+    let ended = advance(&mut timed, &mut harness, 1000);
+    assert_eq!(ended.len(), 1);
+    assert_eq!(at(&harness, 0).x, s.x + 200);
+    let new_ground = s2_taskbar_hidden_work_area(LOW_DPI).bottom;
+    assert_ne!(new_ground, old_ground, "前提: 下端が動く");
+    assert_eq!(
+        harness.ground_point(0).1,
+        new_ground,
+        "着いた後に沿わせ直す"
+    );
+    assert_eq!(ended[0].position, at(&harness, 0));
+    harness.drain_writes();
+    advance(&mut timed, &mut harness, 1100);
+    assert!(
+        writes_for(&harness.drain_writes(), 0, WindowKind::Char).is_empty(),
+        "沿わせ直しは着いた時の 1 回だけ"
+    );
+}
+
+/// 下に吸い付いた窓を横へ動かし、途中で窓の高さを `grow` だけ変える。着いたフレームの沿わせ直しの
+/// 書き込みの数・着いた後の下端・着いた後の左上・始まりの左上を返す。
+fn resize_mid_move(grow: i32) -> (usize, i32, PointPx, PointPx) {
+    let mut harness = FrameHarness::new();
+    let mut source = FakeReports::default();
+    settle_at(&mut harness, &mut source, LOW_DPI);
+    let window = harness.char_window(0);
+    assert_eq!(
+        harness.world.get::<Anchored>(window).copied(),
+        Some(Anchored(Anchor::Bottom)),
+        "前提: 下に吸い付いている"
+    );
+    let s = at(&harness, 0);
+    let mut timed = TimedWindows::default();
+    timed.accept(timed_move(0, &x_to(s.x + 200), ms(1000), at_ms(0)));
+    advance(&mut timed, &mut harness, 400);
+    let mut wp = harness.world.get_mut::<WindowPos>(window).expect("窓");
+    let size = wp.size.expect("大きさがある");
+    wp.size = Some(SizeI::new(size.width, size.height + grow));
+    harness.drain_writes();
+
+    let ended = advance(&mut timed, &mut harness, 1000);
+    assert_eq!(ended.len(), 1);
+    assert_eq!(ended[0].position, at(&harness, 0));
+    // 位置だけの書き込みは大きさ 0 で出る。大きさのある書き込みが沿わせ直し。
+    let refits = writes_for(&harness.drain_writes(), 0, WindowKind::Char)
+        .iter()
+        .filter(|w| (w.width, w.height) != (0, 0))
+        .count();
+    advance(&mut timed, &mut harness, 1100);
+    assert!(
+        writes_for(&harness.drain_writes(), 0, WindowKind::Char).is_empty(),
+        "着いた後は書かない"
+    );
+    (refits, harness.ground_point(0).1, at(&harness, 0), s)
+}
+
+/// 作業領域が動かなくても、移動の間に窓の大きさが変われば着いた時に今の大きさで 1 回沿わせ直す。
+#[test]
+fn a_size_change_mid_move_refits_once_after_arrival() {
+    let (_, ground, _, _) = resize_mid_move(0);
+    let (refits, refit_ground, landed, s) = resize_mid_move(40);
+
+    assert_eq!(refits, 1);
+    assert_eq!(refit_ground, ground, "下端は作業領域の下に留まる");
+    assert_eq!(
+        landed,
+        PointPx {
+            x: s.x + 200,
+            y: s.y - 40
+        }
+    );
+}
+
+/// 窓の大きさも作業領域も変わらなければ、着いた時に沿わせ直さない。
+#[test]
+fn an_unchanged_size_does_not_refit_after_arrival() {
+    let (refits, _, landed, s) = resize_mid_move(0);
+
+    assert_eq!(refits, 0);
+    assert_eq!(
+        landed,
+        PointPx {
+            x: s.x + 200,
+            y: s.y
         }
     );
 }
