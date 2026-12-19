@@ -5,11 +5,9 @@
 use std::sync::mpsc;
 
 use areka_ghost::AliasKind;
-use areka_ghost::sylphya_wiring::ghost_asker_id;
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::set_property::{Args, Layer};
 use areka_mcp::tools::{ReplyTo, outcome};
-use areka_session::ghost_session::GhostSeats;
 use areka_session::roots::alias::{ALIAS_SPECS, AliasSpec, RowRefusal, check_for_write};
 use areka_session::roots::alias_env_set;
 use areka_sylphya::WriteOutcome;
@@ -178,16 +176,7 @@ fn handle_with_env(
     reply: ReplyTo,
     env_set: fn(AliasKind) -> bool,
 ) {
-    let kvs = world
-        .get_non_send::<GhostSeats>()
-        .and_then(|seats| seats.get(ghost.seat))
-        .and_then(|session| session.runtime())
-        .map(|runtime| {
-            runtime
-                .sylphya_reader()
-                .kvs(ghost_asker_id(&runtime.mount().shiori.dir))
-        });
-    let Some(kvs) = kvs else {
+    let Some(kvs) = crate::settings::seat_kvs(world, ghost.seat) else {
         tracing::warn!(
             event = "mcp_set_property_unavailable",
             ghost = listed_value(ghost).as_str(),

@@ -12,7 +12,7 @@ use tracing::Level;
 use super::*;
 use crate::menu::reactor_show::FakeFoundation;
 
-fn fake_world(state: FoundationState) -> (World, Rc<RefCell<FakeFoundation>>) {
+pub(super) fn fake_world(state: FoundationState) -> (World, Rc<RefCell<FakeFoundation>>) {
     let mut world = World::new();
     let fake = Rc::new(RefCell::new(FakeFoundation {
         state,
@@ -28,7 +28,7 @@ fn fake_world(state: FoundationState) -> (World, Rc<RefCell<FakeFoundation>>) {
     (world, fake)
 }
 
-fn seat(world: &mut World, name: &str, zoom: u16, balloon_sync: bool) -> GhostSeatId {
+pub(super) fn seat(world: &mut World, name: &str, zoom: u16, balloon_sync: bool) -> GhostSeatId {
     let (id, _) = GhostSeatIndex::allocate(
         world,
         GhostSeatNames {
@@ -48,7 +48,7 @@ fn seat(world: &mut World, name: &str, zoom: u16, balloon_sync: bool) -> GhostSe
     id
 }
 
-fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
+pub(super) fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
     events
         .iter()
         .filter(|e| e.field_str("event") == Some(name))
@@ -237,7 +237,7 @@ fn the_description_comes_from_the_seat_without_asking_the_memory() {
     assert_eq!(sent(&fake)[0].0, expected);
 }
 
-fn refreshed(fake: &Rc<RefCell<FakeFoundation>>) -> Vec<SettingsWindowDescription> {
+pub(super) fn refreshed(fake: &Rc<RefCell<FakeFoundation>>) -> Vec<SettingsWindowDescription> {
     fake.borrow().refreshed.clone()
 }
 

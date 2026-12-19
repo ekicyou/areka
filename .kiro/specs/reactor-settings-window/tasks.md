@@ -155,7 +155,7 @@
   - _Dispatch: standard — 受け方は設計が決めるが、状態の替え方と送り直しの配線が要る_
   - _Requirements: 1.5, 3.4, 4.12, 7.2_
 
-- [ ] 3.5 窓からの値を検査し、共有の書きの列へ書きの仕事を積む
+- [x] 3.5 窓からの値を検査し、共有の書きの列へ書きの仕事を積む
   - 表示倍率は 25〜400 の検査を MCP と同じ表示倍率の型の作り方で行い、連携とともに表示倍率の書き口へ渡す仕事を積む（記憶は MCP と同じ取り方の席の記憶、席へは席の大きさの送り口）
   - 上限は 1 以上で正確に扱える整数だけを 3.2 の書きの仕事で積む。整数でない・0・環境変数で決まっている項目は warn を残して書かず、その番号を受けたことにして窓を覚えた値へ戻す
   - バーの書きは席ごとの「最新の値と番号」の控えを共有し、列の仕事は走るときに控えに自分より新しい番号があれば書かずに抜ける（列は積んだ順なので、MCP を挟んでも最後に積んだ値が残る）
@@ -279,3 +279,4 @@
 - 3.2: 起動の前の上限の読み `settings::load_at_boot(&default_app_profile_dir())` は main.rs の install_boot_context の後・最初のゴーストの前に 1 か所だけ既にある＝5.1 は呼び足さず 1 回だけ走ることを確かめる。`limits_memory::write_job(world, seat, kind, value, serial, done) -> Option<Job>`（None は書き手の席が無い＝呼び手が番号を受けたことにする）。`settings/mod.rs` に `WakingSender<` を書いたので tick_gate_config_producers_tests の表に行がある。`alloc_talk_shiori_tests::a_long_talk_through_shiori_leaves_nothing_beyond_a_short_one` は全体の並行の走りで割り当ての数え漏れの揺れで赤になることがある（単独では緑・この spec の変更と無関係）
 - 3.3: 窓口は `settings::SettingsDesk`（今は `desk_mut` で初めて使うときに入れる NonSend。3.6 で受け口の Receiver を足すときに register で入れる）。開く道は `settings::{open_from_menu(world, owner), open_from_script(world, seat, id)}`（4.2・5.1 が呼ぶ。今は cfg_attr の allow つき）。送り口は `menu::reactor_show::show_settings_window`、偽の土台は `settings` の列に記録する。「情報」の窓の分かれ道は `ReactorWindowStep`
 - 3.4: 値でない知らせは `settings::{on_opened, on_closed, on_page_selected, on_subject_selected}` の 4 つ（私有の `refresh` は開いている間だけ中身を替える口で送る）。設計の単一の口 `on_notice(world, SettingsNotice)`（6 腕の match）は 3.6 で組み、5.1 はそれへ `Notice::Settings` を渡す。3.6 では `on_closed` と `on_subject_selected` に表示倍率の畳んだ 1 行の区切りを足す。送り口 `menu::reactor_show::refresh_settings_window`、偽の土台は `refreshed`
+- 3.5: 値の反映は `settings::apply::{on_changed, check_zoom, check_limit}`。席ごとの最新のバーの番号は `SettingsDesk.latest_zoom`（`Arc<AtomicU64>`・番号だけ）。`SettingsDesk` は書けたの通り道（written_tx・written）を既に持つ＝3.6 は `drain_written`・公開の `change_sender`・register での据え付けを足す。席の記憶の取り方は `settings::seat_kvs`（MCP と共有）。窓の通し番号は reactor のスレッドの `LAST_SERIAL` でプロセスの間ずっと増える（窓を開き直しても続く）＝土台を起こし直す道を足すなら一緒に直す

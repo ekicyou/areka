@@ -3,21 +3,20 @@
 use std::path::Path;
 
 use areka_emo_atlas::{AnimationLimits, LimitKind, parse_limit};
-use areka_ghost::sylphya_wiring::ghost_asker_id;
 use areka_placement::seat::GhostSeatId;
 use areka_reactor::{EditSerial, IntegerEntry, SettingId, SettingValue};
 use areka_session::boot_resolve::read_app_values;
-use areka_session::ghost_session::GhostSeats;
 use areka_session::ghost_session::ghost_seats::app_scope_writer_seat;
 use areka_sylphya::persist::PersistScope;
 use areka_sylphya::{PersistKey, WriteOutcome};
 use bevy_ecs::world::World;
 
 use super::model::{MAX_FRAMES, MAX_PIXELS, MAX_TOTAL_PIXELS};
-use super::{SettingsChangeSender, SettingsWritten};
+use super::{SettingsChangeSender, SettingsWritten, seat_kvs};
 use crate::write_queue::Job;
 
-const KINDS: [LimitKind; 3] = [LimitKind::Frames, LimitKind::Pixels, LimitKind::TotalPixels];
+pub(super) const KINDS: [LimitKind; 3] =
+    [LimitKind::Frames, LimitKind::Pixels, LimitKind::TotalPixels];
 
 fn persist_key(kind: LimitKind) -> PersistKey {
     match kind {
@@ -27,7 +26,7 @@ fn persist_key(kind: LimitKind) -> PersistKey {
     }
 }
 
-fn setting_id(kind: LimitKind) -> SettingId {
+pub(super) fn setting_id(kind: LimitKind) -> SettingId {
     match kind {
         LimitKind::Frames => MAX_FRAMES,
         LimitKind::Pixels => MAX_PIXELS,
@@ -72,14 +71,7 @@ pub(crate) fn write_job(
     serial: Option<EditSerial>,
     done: SettingsChangeSender,
 ) -> Option<Job> {
-    let kvs = app_scope_writer_seat(world)
-        .and_then(|writer| world.get_non_send::<GhostSeats>()?.get(writer))
-        .and_then(|session| session.runtime())
-        .map(|runtime| {
-            runtime
-                .sylphya_reader()
-                .kvs(ghost_asker_id(&runtime.mount().shiori.dir))
-        });
+    let kvs = app_scope_writer_seat(world).and_then(|writer| seat_kvs(world, writer));
     let item = setting_id(kind);
     let Some(kvs) = kvs else {
         tracing::warn!(

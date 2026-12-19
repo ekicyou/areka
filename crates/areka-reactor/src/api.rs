@@ -260,7 +260,7 @@ pub struct SettingsPageId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SettingId(pub u32);
 
-/// 利用者の変更 1 回ごとの通し番号（窓が振る・単調に増える）。
+/// 利用者の変更 1 回ごとの通し番号（窓が振る・窓を開き直しても単調に増える）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EditSerial(pub u64);
 

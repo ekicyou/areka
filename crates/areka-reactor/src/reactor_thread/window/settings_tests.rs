@@ -346,3 +346,11 @@ fn the_open_settings_window_counts_among_open_window_handles() {
     forget(Some(hwnd));
     assert!(super::super::open_hwnds().is_empty());
 }
+
+#[test]
+fn edit_serials_keep_rising_across_a_reopened_window() {
+    let before_close = next_serial();
+    let after_reopen = next_serial();
+    assert!(after_reopen > before_close);
+    assert!(before_close > EditSerial(0));
+}

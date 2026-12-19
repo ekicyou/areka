@@ -25,6 +25,14 @@ use crate::reactor_thread::send_notice;
 
 thread_local! {
     static OPEN_HWND: Cell<Option<HWND>> = const { Cell::new(None) };
+    // Outlives the window: the body keeps acked serials across a close and reopen.
+    static LAST_SERIAL: Cell<u64> = const { Cell::new(0) };
+}
+
+fn next_serial() -> EditSerial {
+    let serial = LAST_SERIAL.get() + 1;
+    LAST_SERIAL.set(serial);
+    EditSerial(serial)
 }
 
 /// 開いている設定の窓の取っ手。
@@ -97,17 +105,11 @@ pub(in crate::reactor_thread) struct SettingsWindow {
     subject_drafts: BTreeMap<SettingsPageId, (EditSerial, usize)>,
     drafts: BTreeMap<SettingId, (EditSerial, SettingValue)>,
     described: Rc<SettingsWindowDescription>,
-    next_serial: u64,
     created: Instant,
     own: Option<HWND>,
 }
 
 impl SettingsWindow {
-    fn next_serial(&mut self) -> EditSerial {
-        self.next_serial += 1;
-        EditSerial(self.next_serial)
-    }
-
     fn subject_view(
         &self,
         page: SettingsPageId,
@@ -344,7 +346,6 @@ impl Component for SettingsWindow {
             subject_drafts: BTreeMap::new(),
             drafts: BTreeMap::new(),
             described: input.window.clone(),
-            next_serial: 0,
             created,
             own: None,
         }
@@ -393,7 +394,7 @@ impl Component for SettingsWindow {
                 if index == subject_shown(subject, self.subject_drafts.get(&page).copied()) {
                     return;
                 }
-                let serial = self.next_serial();
+                let serial = next_serial();
                 self.subject_drafts.insert(page, (serial, index));
                 send_notice(Notice::Settings(SettingsNotice::SubjectSelected {
                     page,
@@ -409,7 +410,7 @@ impl Component for SettingsWindow {
                 if value == item_shown(described, self.drafts.get(&item)) {
                     return;
                 }
-                let serial = self.next_serial();
+                let serial = next_serial();
                 self.drafts.insert(item, (serial, value.clone()));
                 send_notice(Notice::Settings(SettingsNotice::Changed {
                     item,

@@ -3,6 +3,7 @@
 use std::sync::mpsc;
 
 use areka_emo_present::DisplayZoom;
+use areka_ghost::sylphya_wiring::ghost_asker_id;
 use areka_mcp::tools::{Pending, ToolCall, ToolRequest, get_property};
 use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::frame::RuntimeWiring;

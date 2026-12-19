@@ -1,12 +1,18 @@
 //! 設定の窓の窓口。
 
 #[cfg_attr(not(test), allow(dead_code))]
+mod apply;
+#[cfg_attr(not(test), allow(dead_code))]
 mod limits_memory;
 mod model;
 
+pub(crate) use apply::seat_kvs;
 pub(crate) use limits_memory::load_at_boot;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
+use std::sync::mpsc::Receiver;
 
 use areka_emo_atlas::AnimationLimits;
 use areka_placement::display_scaling::seat_display_scaling;
@@ -19,7 +25,7 @@ use areka_sylphya::WriteOutcome;
 use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
 use wintf::ecs::DPI;
-use wintf::ecs::world::WakingSender;
+use wintf::ecs::world::{WakingSender, waking_channel};
 
 use crate::menu::info_frame::{ReactorWindowStep, SkipReason, decide};
 use crate::menu::{reactor_show, runtime_guide};
@@ -33,16 +39,25 @@ pub(crate) struct SettingsDesk {
     last_page: Option<PageKind>,
     acked: BTreeMap<SettingId, EditSerial>,
     subject_acked: EditSerial,
+    /// 席ごとに、表示倍率のバーの最後に積んだ書きの番号（書きの列のスレッドと分け合う）。
+    latest_zoom: BTreeMap<GhostSeatId, Arc<AtomicU64>>,
+    written_tx: SettingsChangeSender,
+    #[cfg_attr(not(test), allow(dead_code))]
+    written: Receiver<SettingsWritten>,
 }
 
 impl Default for SettingsDesk {
     fn default() -> Self {
+        let (written_tx, written) = waking_channel();
         SettingsDesk {
             open: false,
             shown: None,
             last_page: None,
             acked: BTreeMap::new(),
             subject_acked: EditSerial(0),
+            latest_zoom: BTreeMap::new(),
+            written_tx,
+            written,
         }
     }
 }
