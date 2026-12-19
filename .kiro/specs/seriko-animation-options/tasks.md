@@ -74,7 +74,7 @@
   - _Requirements: 5.6, 7.3, 8.3, 8.5_
 
 - [ ] 3. 再生：seriko の表の option
-- [ ] 3.1 (P) seriko の表の animation に option の写しの欄を足す
+- [x] 3.1 (P) seriko の表の animation に option の写しの欄を足す
   - 表の option の写し（排他の相手が「並びなし＝着せ替えを除く全部」か「並び」か・`shared-index` のときの pattern 番号の列）の型を新しいファイルに置き、表の animation に欄を足す
   - 表の animation を直に組む seriko の試験に「option なし」を足し、表を組む所のすべて（本体の表の animation・films・imports）の animation も「option なし」にする（本体の表は 3.2 で写しに替える）
   - 完了: seriko がビルドでき、今の seriko の試験がすべて緑のまま

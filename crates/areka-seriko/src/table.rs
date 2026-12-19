@@ -145,6 +145,8 @@ pub struct LoopAnimation {
     pub once_first: bool,
     /// 当たり判定に乗っている間だけ動く（hover の語）なら、結び付けた当たり判定の名前（書いたまま）。
     pub hover: Option<Box<str>>,
+    /// option の写し（書いていない animation は既定）。
+    pub options: crate::table_options::LoopOptions,
     /// pattern index 昇順・非空保証のコマ列（構築時ガード）。
     pub frames: Vec<LoopFrame>,
 }
@@ -471,6 +473,7 @@ impl AnimationTable {
                     needs_bind,
                     once_first,
                     hover,
+                    options: Default::default(),
                     frames,
                 });
             }
@@ -528,6 +531,7 @@ impl AnimationTable {
                     needs_bind: false,
                     once_first: false,
                     hover: None,
+                    options: Default::default(),
                     frames,
                 },
             );

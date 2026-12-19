@@ -25,6 +25,7 @@ fn anim(id: u32, trigger: LoopTrigger, waits: &[FrameWait]) -> LoopAnimation {
         needs_bind: false,
         once_first: false,
         hover: None,
+        options: Default::default(),
         frames: waits.iter().copied().map(frame).collect(),
     }
 }

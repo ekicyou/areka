@@ -14,6 +14,7 @@ fn runonce(id: u32) -> LoopAnimation {
         needs_bind: false,
         once_first: false,
         hover: None,
+        options: Default::default(),
         frames: Vec::new(),
     }
 }
@@ -27,6 +28,7 @@ fn periodic(id: u32, period_ms: u32) -> LoopAnimation {
         needs_bind: false,
         once_first: false,
         hover: None,
+        options: Default::default(),
         frames: Vec::new(),
     }
 }
@@ -40,6 +42,7 @@ fn talk(id: u32, every: u32) -> LoopAnimation {
         needs_bind: false,
         once_first: false,
         hover: None,
+        options: Default::default(),
         frames: Vec::new(),
     }
 }
