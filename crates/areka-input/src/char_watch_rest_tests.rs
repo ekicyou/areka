@@ -178,3 +178,128 @@ fn os_buttons_are_read_only_while_counting_in_a_region() {
     r.clock.set(500);
     assert_eq!(held_reads(&mut r), 0, "使い切った後");
 }
+
+/// 動くたびに期限が測り直され、動き続ける間は送らない。動いた刻みは残り 400ms の起こしを預ける。
+#[test]
+fn continuous_movement_never_sends_and_each_move_restarts_the_wait() {
+    let mut r = rest_rig();
+    let (_win, child) = r.window(0);
+    r.point(child, 10, 5);
+    r.run();
+    for i in 1..=20u64 {
+        r.clock.set(i * 100);
+        r.point(child, 10 + i as i32, 5);
+        testing::clear();
+        assert_eq!(r.run(), vec![], "{i} 回目");
+        assert!(!testing::due_by(after(399)), "{i} 回目");
+        assert!(testing::due_by(after(400)), "{i} 回目");
+    }
+    assert_eq!(pushed(), vec![]);
+    r.clock.set(2_399);
+    assert_eq!(r.run(), vec![]);
+    r.clock.set(2_400);
+    assert_eq!(r.run().len(), 1);
+}
+
+/// 送った後は同じ当たり判定の中で動いて止まり直しても、もう送らない。
+#[test]
+fn moving_and_resting_again_in_the_same_region_sends_nothing_more() {
+    let mut r = rest_rig();
+    let (win, child) = r.window(0);
+    r.point(child, 10, 5);
+    r.run();
+    r.clock.set(400);
+    assert_eq!(r.run().len(), 1);
+    r.clock.set(500);
+    r.point(child, 12, 5);
+    assert_eq!(r.run(), vec![]);
+    r.clock.set(900);
+    assert_eq!(r.run(), vec![]);
+    r.clock.set(5_000);
+    assert_eq!(r.run(), vec![]);
+    assert_eq!(pushed(), vec![win]);
+}
+
+/// 窓を出て入り直すと、新しい滞在としてもう 1 回送る。
+#[test]
+fn leaving_and_reentering_sends_once_more() {
+    let mut r = rest_rig();
+    let (win, child) = r.window(0);
+    r.point(child, 10, 5);
+    r.run();
+    r.clock.set(400);
+    assert_eq!(r.run().len(), 1);
+    r.clock.set(500);
+    r.away(child);
+    r.run();
+    r.clock.set(600);
+    r.point(child, 10, 5);
+    r.run();
+    r.clock.set(999);
+    assert_eq!(r.run(), vec![]);
+    r.clock.set(1_000);
+    assert_eq!(
+        r.run(),
+        vec![hover(0, HoverEdge::Rest, (20, 10), Some("Head"))]
+    );
+    assert_eq!(pushed(), vec![win, win]);
+    r.clock.set(9_000);
+    assert_eq!(r.run(), vec![]);
+}
+
+/// 当たり判定の外へ出た後は、期限が来ても送らない。戻れば戻った刻みから数え直す。
+#[test]
+fn leaving_the_region_before_the_deadline_sends_nothing() {
+    let mut r = rest_rig();
+    let (_win, child) = r.window(0);
+    r.point(child, 10, 5);
+    r.run();
+    r.clock.set(300);
+    r.point(child, 200, 5);
+    r.run();
+    r.clock.set(1_000);
+    assert_eq!(r.run(), vec![]);
+    r.point(child, 60, 5);
+    r.run();
+    r.clock.set(1_399);
+    assert_eq!(r.run(), vec![]);
+    r.clock.set(1_400);
+    assert_eq!(
+        r.run(),
+        vec![hover(0, HoverEdge::Rest, (120, 10), Some("Face"))]
+    );
+    assert_eq!(pushed().len(), 1);
+}
+
+/// 期限の前に窓を離れれば送らない。
+#[test]
+fn leaving_the_window_before_the_deadline_sends_nothing() {
+    let mut r = rest_rig();
+    let (_win, child) = r.window(0);
+    r.point(child, 10, 5);
+    r.run();
+    r.clock.set(300);
+    r.away(child);
+    r.run();
+    r.clock.set(400);
+    assert_eq!(r.run(), vec![]);
+    r.clock.set(5_000);
+    assert_eq!(r.run(), vec![]);
+    assert_eq!(pushed(), vec![]);
+}
+
+/// 当たり判定の無い所と絵の透けた所では、いくら止まっても送らない。
+#[test]
+fn resting_where_nothing_is_hit_or_on_a_transparent_spot_sends_nothing() {
+    let mut r = rest_rig();
+    let (win, child) = r.window(0);
+    r.point(child, 200, 5);
+    r.run();
+    r.clock.set(5_000);
+    assert_eq!(r.run(), vec![]);
+    r.point(win, 10, 5);
+    r.run();
+    r.clock.set(10_000);
+    assert_eq!(r.run(), vec![]);
+    assert_eq!(pushed(), vec![]);
+}
