@@ -201,7 +201,7 @@
   - _Dispatch: mechanical — 設計が書く中身を示す文書の書き換え_
   - _Requirements: 2.10, 9.1, 9.2_
 
-- [ ] 7.2 (P) 網羅台帳の option の 4 項目を直し、生成物を作り直す
+- [x] 7.2 (P) 網羅台帳の option の 4 項目を直し、生成物を作り直す
   - 4 項目を実装済み・持ち主 `seriko-animation-options` にし、注記を「壊れ方: 見た目の差。記録: なし」で始めて、働きの場所・崩れの `warn!`・§8 の節を書く
   - `cargo run -p ukadoc-survey -- report` と `cargo run -p ukadoc-survey -- report-summary` で生成物を作り直す
   - 完了: 台帳の 4 項目が更新され、生成物の鮮度の検査が緑

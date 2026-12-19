@@ -49,6 +49,10 @@ pub(crate) struct OptionLine {
 
 /// `fields[0]` は鍵（`animationN.option` か `Noption`）。2 つ目からを読む。記録は出さない。
 pub(crate) fn read_option_line(fields: &[String], line: SourceLine) -> OptionLine {
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#animation_2a.option_2c_30aa_30d7_30b7_30e7_30f3:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#animation_2a.option_2cbackground:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#animation_2a.option_2cexclusive:1
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell_surfaces.html#animation_2a.option_2cshared-index:1
     let mut options = AnimationOptions::default();
     let mut faults = Vec::new();
     let mut has_exclusive = false;

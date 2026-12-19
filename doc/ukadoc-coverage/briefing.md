@@ -1056,10 +1056,10 @@ not_applicable = 0
 
 [[barrier]]
 page = "descript_shell_surfaces"
-implemented = 96
+implemented = 100
 vocabulary_only = 9
 degraded = 5
-absent = 23
+absent = 19
 alias = 4
 not_applicable = 0
 ```
