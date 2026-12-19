@@ -173,5 +173,5 @@
 - 3.5 の始め直しは `refresh` の中で（名前, 乗った時刻）の控え `HoverSeen` と比べて自分で見つける。3.7 の受け口は `set_hover` → `refresh` の順に呼べば足り、`renew_hovered` を別に呼ばない。部品にも `TopOrigin.hovered` と `PartClocks::forget_hovered` で同じ起点と始め直しが届く
 - 3.7 で乗る・離れるで止めた再生は記録しない。帰属は animation ごとで、`renew_hovered` が離れた名前の貸していた組の番号を返し、`LoopAnimation::stopped_by_script(gates, lent)` が真のときだけ停止の `info!` を出す。送り口は `SerikoSink::send_hover`・`worn_binds(u32) -> Option<BindSet>`（None は着せ替え無し）
 - 4.1 の `plan_anim`・`AnimSighting`・`AnimPlan` は 4.2 で配線するまで dead_code の警告が 3 件出る。4.2 で 0 に戻ること。`plan_hover` は `Away` で状態ごと消すので、4.2 は `Away` の前に `plan_anim(prev.anim_region, Seen(None))` で離れを決めて送る。`screen` は動いたときに `char_watch` が書く
-- 4.2 の `screen` はドラッグ中（`WindowDragging`）と印が外れた次の回だけ書き直す。印が外れた次の回までに `WindowPos` がドラッグの最後の位置になっている前提は 6.4 の実機で見る。送りの観測は `seriko_ready`・`send_anims` の `#[cfg(test)]` の受け皿（`SerikoSink` は外の crate から組めない）
-- 6.4 の実機の所見: 閉じるの上で右クリックしてメニューが開いた直後、カーソルが動かないまま × が一度消え、次に動かすと戻る。wintf がメニューを開くときに窓へ離れを送るためとみられ、この spec の外（消える向きで絵は残らない）。`/kiro-complete` の棚卸で扱う
+- 4.2 の `screen` はドラッグ中（`WindowDragging`）と印が外れた次の回だけ書き直す。印が外れた次の回までに `WindowPos` がドラッグの最後の位置になっている前提は、完了時の棚卸で実機の 2 回目の走りで確かめた（verification の README の「ドラッグの後の場合」）。送りの観測は `seriko_ready`・`send_anims` の `#[cfg(test)]` の受け皿（`SerikoSink` は外の crate から組めない）
+- 6.4 の実機の所見: 閉じるの上で右クリックしてメニューが開いた直後、カーソルが動かないまま × が一度消え、次に動かすと戻る。メニューはカーソルの位置に開くので、その時点でカーソルはメニューの窓の上にあり、シェルの窓が離れを受けるのは正しい。不具合ではないので直さない（完了時の棚卸で判断）

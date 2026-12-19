@@ -81,3 +81,9 @@
 - **静かな机・全体テストの比べ・長い走り**: 要らない（待機の毎フレームの確保 0 の檻を赤にしないことだけ）。
 - **優先度の区分**: C（ukadoc の拾い残し）。**要件定義のモデル**: Opus（今の seriko の再生の門と合成の計画の上に足す・新しい境界も並行の保証も作らない）。
 - **古くなった記述**: Current State の「`seriko-legacy-pattern-format` の着地の後は」は着地済みの事実として読む。`crates/areka-parsers/src/shell/model.rs` の `Interval` の説明（132 行目「emo2 subset は 3 種を駆動」・160 行目「駆動しないが」）は古い＝`always`・`never`・`sometimes`・`rarely` は seriko の表（`crates/areka-seriko/src/table.rs` の 300〜360 行目）が動かしている。同じ `table.rs` の 356 行目の記録の文に要件の番号（「要件 11.1/11.2」）が残っている。
+
+## 申し送り（`shell-hover-animation` より・2026-12-19 の完了時の棚卸）
+
+- seriko の再生の門は `SlotGates`（`may_start`／`may_continue`・`hover_open`）になり、hover の語の表と始め直しは兄弟のファイル（`table_hover.rs`・`state_hover.rs`・`looper_hover.rs`・`actor_hover.rs`・`actor_sink.rs`）へ分かれた。option を足すときは門の材料をこの形に合わせる。
+- `looper.rs` は 966 行（1,000 行の手前）。`actor.rs` は 791 行に減った。足す分は兄弟のファイルへ。
+- `animationN.interval` の語に `hover`（`hover,名前`・`hover+runonce,名前`）が加わった。読み手は `crates/areka-parsers/src/shell/interval.rs`、決めごとの正本は `doc/COMPAT_ARCHITECTURE.md` §8。
