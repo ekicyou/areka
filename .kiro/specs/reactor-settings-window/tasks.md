@@ -110,7 +110,7 @@
   - _Requirements: 7.1, 7.2, 7.8, 7.9, 7.10, 9.4, 9.6_
 
 - [ ] 3. 本体の設定の窓の窓口
-- [ ] 3.1 (P) 記述を組む純粋な関数を作る
+- [x] 3.1 (P) 記述を組む純粋な関数を作る
   - 窓口のモジュールの骨組み（`settings/mod.rs` に `mod model;`）を作り、main.rs に `mod settings;` を足す
   - ページの種類 2 つ、地図の 4 節の名前・見出し・単位・項目の名前を定数に置き、記述を組む関数を作る。「このゴースト」は相手（見出し「表示中のゴースト」・起きた順の名前・席の番号の鍵）と見出し「大きさ」の下にバー（25〜400・%・4 つの選択肢）と入り切り（入・切）、「詳しい設定」は見出し「動く絵の上限」と「次に絵を読み込むときから効く」の文の下に整数の欄 3 つ（枚・画素）と範囲の文「1 以上の整数」
   - 環境変数で決まっている項目は使えない形にして環境変数の名前の文を出し、読み取りだけの走りでは全項目を使えない形にして窓の上の知らせを出す（相手の選び替えは使えるまま）
@@ -275,3 +275,4 @@
 - 2.3: `reactor_thread/window/settings.rs` の純粋な関数は `shown`・`settle_drafts`・`slider_value(f64, min, max)`・`integer_entry(Option<f64>)`・`preset_index`・`requested_page`・`page_tag`/`page_of_tag`。今は `#[cfg_attr(not(test), allow(dead_code))]`＝2.4/2.5 で使ったら外す。相手の選び替えの下書きは `shown` を `SettingsSubject.acked` に当てる
 - 2.4: `SettingsWindow` の入力は `SettingsWindowInput { window: Rc<SettingsWindowDescription>, page: PageCall { serial, request } }`（window/settings.rs・`pub(in crate::reactor_thread)`、2.6 で window/mod.rs から再公開）。取っ手は `settings::open_hwnd()`。`window/mod.rs` の `#[allow(dead_code)] mod settings;` は 2.6 で外す。相手の下書きはページごとの BTreeMap。下書きの通し番号の数え手 `next_serial` は 2.5 の項目の下書きでも使う
 - 2.5: バーを包む枠は選択肢のボタンまで包むので、値が変わらなくても `Settled` が届くことがある＝本体（3.6）は畳む途中の値が無い `Settled` を何もしない扱いにする。整数でない入力も `Changed` で届く（本体が warn して番号を受ける）。RadioButtons の header が見出しを二重に出すかは 7.2 で見る
+- 3.1: `crates/areka/src/settings/model.rs` の `build_description(&SettingsView)`・`page_id`・`page_for_dialog_id`・`next_shown_seat`・`capped_notes`。ページは ThisGhost=1・Advanced=2、項目は ZOOM=1・BALLOON_SYNC=2・MAX_FRAMES=3・MAX_PIXELS=4・MAX_TOTAL_PIXELS=5。`mod model;` の `cfg_attr(not(test), allow(dead_code))` は 3.3 で外す
