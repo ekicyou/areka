@@ -106,7 +106,7 @@
   - _Dispatch: mechanical — 設計が書く中身を与えている_
   - _Requirements: 7.1, 7.2, 7.3_
 
-- [ ] 8. 確かめ
+- [x] 8. 確かめ
 - [x] 8.1 排他テストの机で実機を短く確かめる（10 分ほど・1 回）
   - `doc/impl-watch.md` の手順で排他テストの机を取り（`request --desk test`）、終わったら返す。実機の根と一時フォルダは作業木の `target\` の下に置く。areka を起こす前に PowerShell で走っているプロセスを確かめ、自分が起こしたものだけを止める
   - `RUST_LOG=areka_kanade=debug` で起こし、カーソルを当たり判定の上に置いて、⑴ 止まると `OnMouseHover` の送った記録が 1 回出る ⑵ 右クリックのメニューを開いて閉じた後、カーソルを動かさずに居ると 1 回出る ⑶ 隠れた窓がまた見えた後、カーソルを動かさずに居ると 1 回出る、を確かめる。カーソルの置き場はマウスの入力の道具（`tools/mouse-input.ps1`）で決める
@@ -116,7 +116,7 @@
   - _Dispatch: standard — 実機の結果しだいで起こしの手当てを足す_
   - _Requirements: 1.1, 2.2, 2.3, 3.4_
 
-- [ ] 8.2 全体を確かめる
+- [x] 8.2 全体を確かめる
   - `cargo test -p areka-input`・`-p areka-kanade` と、入力の結線を使う `-p areka`・`-p areka-session` のテストが緑
   - `cargo run -p tool-bindings -- --check` と束縛の公開の口の見張り（`tools/bindings-api-guard.ps1 -Package areka-input`）が通り、`cargo clippy`・`cargo fmt --check` が警告なし
   - 足したコードとテストの名前に `.kiro` の spec・要件の番号・タスクの番号が無く、触ったファイルがどれも 1,000 行を超えない（kanade のイベントの表は 996 行）
@@ -130,3 +130,4 @@
 - 1: `--dead-code` でも束縛の新しい名前に dead-code の警告が 7 件出る。5.1／6.1 で使えば消える。
 - 5.2: 刻みの起こしの跡はプロセスで 1 つの static。期限を預けうる areka-input のテスト（取っ手を落とす・muted を解く・回しの溜めを残す）は `tick_waker::testing::lock()` を取る。錠は再入不可なので helper と二重に取らない。6.x のテストも同じ。
 - 8.1: 送った記録 `mouse_event_sent` の出所は `kanade`。実機では `RUST_LOG` に `kanade=debug` が要る（`areka_kanade=debug` では出ない）。実機の記録（12-19）: ⑴ 08:08:58.024 Enter → 58.430 Hover（Bust・1 回）、⑵ 08:09:29.872 menu_dismissed → 30.287 Hover（1 回）、⑶ 08:13:33.302 ghost_swap_switched（emo2b を表示）→ 33.329 Enter → 33.736 Hover（1 回・次の切り替えまで 2 回目なし）。窓を出す `sync_seat` は既に刻みを起こしており直しは不要。
+- 8.2: 刻みの起こしの口を新しいファイルで使ったら `crates/areka/src/tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` に行を足す（hold.rs・lib.rs を足した）。全体の確かめ: areka-input 403・areka-kanade 914+84・areka 1773（1 本は表の不足で赤→直して緑）・areka-session 1093 が緑、束縛の check と API の見張り、fmt、spec の差分に spec 番号なし、最大のファイルは events.rs の 996 行。
