@@ -8,17 +8,19 @@
 //!
 //! `DolaRuntime` 内部に `Rc` を含むため `Send + Sync` を手動実装する。
 //! 中身に触る口（`tick`・`last_result`・`runtime`・`start_direct`・`conclude_tagged`・
-//! `stop_variable`・`value`・`subscribe`）はすべて `&mut self` で、`&self`
+//! `stop_variable`・`start_keyframe`・`stop_keyframe`・`fade_keyframe`・`value`・`subscribe`）
+//! はすべて `&mut self` で、`&self`
 //! からは中身に触れない。よって `Sync`（`&DolaAnimator` の共有）は中身の共有にならず、
 //! `&mut` は bevy の排他で常に高々 1 スレッドになる。限界: 返す値の中の `Rc` を複製して
-//! 外へ持ち出してはならない（詳細は `unsafe impl` 直前の SAFETY 注記）。
+//! 外へ持ち出してはならない（キーフレームのつながない値の刻みの値も `Rc` を持つ。
+//! 詳細は `unsafe impl` 直前の SAFETY 注記）。
 
 use bevy_ecs::component::Component;
 use bevy_ecs::system::{Query, Res};
 use bevy_ecs::world::{Mut, World};
 use dola::runtime::{
-    DirectRequest, DolaRuntime, EvaluatedValue, RuntimeError, StartResult, TriggerResult,
-    UpdateResult,
+    DirectRequest, DolaRuntime, EvaluatedValue, KeyframeRequest, NextChange, RuntimeError,
+    StartResult, TriggerResult, UpdateResult,
 };
 
 use super::graphics::FrameTime;
@@ -77,16 +79,18 @@ pub struct DolaAnimator {
 }
 
 // SAFETY: DolaAnimator は `DolaRuntime` を持ち、その中の `Rc`（timeline_manager の ObjectInternPool と、
-// `UpdateResult.changes` の `EvaluatedValue::Object(Rc<DynamicValue>)`）が自動で Send にならない。
+// `UpdateResult.changes` の `EvaluatedValue::Object(Rc<DynamicValue>)` と、キーフレームの刻みの値
+// `EvaluatedValue::Keyframe` の `SampleValue::Discrete`（intern の表と同じ `Rc`））が自動で Send にならない。
 // 作る: World へ入れる使い手のスレッド（ワークスペースの使い手は wintf の試験だけ。UI スレッドが持つ World なら UI スレッド）。
 // 使う: `&mut DolaAnimator`（`Query<&mut DolaAnimator>` か `World::get_mut`）を取る係と関数だけ。推す置き場は Update の
 // `tick_dola_animators` と `.after` で並べた消費者で、`single_threaded_schedules` が Update を含む 13 本を UI スレッドに固定する。
 // 13 本の外に使い手が足したスケジュールは bevy_ecs の `multi_threaded` で回ごとに別の作業スレッドで回り得るが、bevy のアクセスの
 // 排他で 1 つの DolaAnimator に同時に触るのは常に高々 1 スレッドで、`Rc` の参照の数の操作は 1 つの係の中で終わる。
 // 捨てる: World を持つスレッド（実体の despawn か World と一緒に落ちる）。
-// 健全な理由: 中身に触る口（`tick`・`last_result`・`runtime`・`start_direct`・`conclude_tagged`・`stop_variable`・`value`・`subscribe`）はすべて `&mut self` で、複数の DolaAnimator の間で `Rc` を
+// 健全な理由: 中身に触る口（`tick`・`last_result`・`runtime`・`start_direct`・`conclude_tagged`・`stop_variable`・`start_keyframe`・
+// `stop_keyframe`・`fade_keyframe`・`value`・`subscribe`）はすべて `&mut self` で、複数の DolaAnimator の間で `Rc` を
 // 共有しない（runtime ごとに別のプール）。限界: `last_result()` と `value()` の値の中の `Rc` を複製して借りの外（NonSend の置き場など）へ
-// 持ち出してはならず、`with_runtime` に渡す `DolaRuntime` は包む前に中の `Rc` を外と共有していてはならない（例: 渡す前に
+// 持ち出してはならず（キーフレームのつながない値の刻みの値 `SampleValue::Discrete` も含む）、`with_runtime` に渡す `DolaRuntime` は包む前に中の `Rc` を外と共有していてはならない（例: 渡す前に
 // `rt.last_result().clone()` を手元に残す）。どちらも別のスレッドで回る次の tick と非原子の参照の数を同時に触り得る。
 // 型では防げないので、消費者は値を読んで写すだけにする。
 unsafe impl Send for DolaAnimator {}
@@ -154,6 +158,36 @@ impl DolaAnimator {
         crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::ANIM);
     }
 
+    /// キーフレームの再生を始める。結果に依らず次の画面更新を予約する。
+    pub fn start_keyframe(
+        &mut self,
+        request: KeyframeRequest,
+    ) -> Result<StartResult, RuntimeError> {
+        let result = self.runtime.start_keyframe(request);
+        crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::ANIM);
+        result
+    }
+
+    /// キーフレームの再生を止めて当てていないにする。次の画面更新を予約する。
+    pub fn stop_keyframe(&mut self, variable: &str) {
+        self.runtime.stop_keyframe(variable);
+        crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::ANIM);
+    }
+
+    /// 当て具合を長さと形（None は ease）で下げて戻す。次の画面更新を予約する。
+    pub fn fade_keyframe(
+        &mut self,
+        variable: &str,
+        at: dola::TimePoint,
+        length: dola::TimeSpan,
+        easing: Option<dola::EasingFunction>,
+        tag: u64,
+    ) {
+        self.runtime
+            .fade_keyframe(variable, at, length, easing, tag);
+        crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::ANIM);
+    }
+
     /// 変数が今持つ値を借りて返す。`last_result` と同じ理由で `&mut self`（SAFETY 注記）。
     pub fn value(&mut self, variable: &str) -> Option<&EvaluatedValue> {
         self.runtime.value(variable)
@@ -196,10 +230,11 @@ impl std::fmt::Debug for DolaAnimator {
 /// # 起床の旗
 ///
 /// この tick で**活性があった**アニメータが 1 つでもあれば `ANIM` を立て、次の画面更新を
-/// 予約する。活性は、終わっていないインスタンス（一時停止中を含む）が残って
-/// いること（[`DolaRuntime::has_instances`]）か、`tick` が置いた [`UpdateResult`] に変数の
-/// 変化かトリガの発火が 1 件でも載っていること。delay の間のように変化が 0 件でも走って
-/// いれば起こし続け、最後の変化を出した tick の後は旗が止まる。
+/// 予約する。活性は、[`DolaRuntime::next_change`] が毎フレームと答えること（キーフレームでない
+/// 再生が一時停止中を含め 1 つでも残るか、キーフレームが途中か戻している）か、`tick` が置いた
+/// [`UpdateResult`] に変数の変化かトリガの発火が 1 件でも載っていること。delay の間のように変化が
+/// 0 件でも走っていれば起こし続け、最後の変化を出した tick の後は旗が止まる。キーフレームが
+/// 回の間を待つだけなら旗は立てず、次に変わる時刻を締め切りとして預ける。
 ///
 /// # トリガの失敗
 ///
@@ -245,7 +280,11 @@ fn tick_all<'a>(animators: impl Iterator<Item = Mut<'a, DolaAnimator>>, now: dol
             }
         }
         active |= !result.changes.is_empty() || !result.triggered.is_empty();
-        active |= animator.runtime().has_instances();
+        match animator.runtime().next_change() {
+            NextChange::EveryFrame => active = true,
+            NextChange::At(t) => crate::ecs::world::tick_wake::arm_deadline(t),
+            NextChange::Never => {}
+        }
     }
     if active {
         crate::ecs::world::tick_wake::mark(crate::ecs::world::tick_wake::ANIM);
@@ -624,3 +663,7 @@ mod anim_wake_tests;
 #[cfg(test)]
 #[path = "direct_tests.rs"]
 mod direct_tests;
+
+#[cfg(test)]
+#[path = "keyframe_tests.rs"]
+mod keyframe_tests;

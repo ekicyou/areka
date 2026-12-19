@@ -81,6 +81,10 @@ pub struct MouseWiring {
     ghost: Arc<str>,
     /// マウスの知らせを閉じているか（[`MouseWiring::set_muted`]）。
     muted: bool,
+    /// OS の「マウスを止めたと見なす時間」（ms）の読み口。
+    hover_ms: fn() -> u64,
+    /// OS のボタンがどれか押されているかの読み口。
+    buttons_held: fn() -> bool,
 }
 
 /// 押下ハンドラが預かる右ダブルクリック 1 件分の材料。
@@ -132,6 +136,8 @@ impl MouseWiring {
             wheel: HashMap::new(),
             ghost: Arc::from(""),
             muted: false,
+            hover_ms: char_watch::os_hover_ms,
+            buttons_held: char_watch::os_buttons_held,
         }
     }
 
@@ -153,6 +159,8 @@ impl MouseWiring {
             wheel: HashMap::new(),
             ghost: Arc::from(""),
             muted: false,
+            hover_ms: || 400,
+            buttons_held: || false,
         }
     }
 
@@ -309,7 +317,15 @@ impl MouseWiring {
     ///
     /// 終了指示（[`send_close_request`](Self::send_close_request)）は閉じていても送る。
     pub fn set_muted(&mut self, muted: bool) {
+        if self.muted && !muted {
+            wintf::ecs::world::TickWaker::new().wake_after(std::time::Duration::ZERO);
+        }
         self.muted = muted;
+    }
+
+    /// 送りの門が閉じているか（メニューの門か、閉じ中）。[`send_mouse`](Self::send_mouse) の条件と揃える。
+    pub(crate) fn is_closed(&self) -> bool {
+        hold::is_held() || self.muted
     }
 
     /// マウスの知らせを 1 件送り、送れたら応答の履歴に積む。失敗は warn＋何もしない。返り値は送れたか。
@@ -512,6 +528,14 @@ pub fn on_char_pointer_moved(
     };
     let x = state.client_point.x as i64;
     let y = state.client_point.y as i64;
+
+    // 止まったカーソルにも毎 tick 配られる。間引きは位置が同じなら何も送らず状態も変えないので、解かずに返す。
+    if window_mouse_wiring(world, entity)
+        .and_then(|w| w.throttle.get(&scope))
+        .is_some_and(|t| t.seen_at((x, y)))
+    {
+        return false;
+    }
 
     // presenter 借用を解いて解決結果を owned で取り出してから &mut MouseWiring を取る。
     let hit = resolve_hit_owned(world, entity, scope, x, y);
