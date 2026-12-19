@@ -352,3 +352,41 @@ fn each_seats_window_takes_its_own_seats_cursor_table() {
         "(席 A の窓, 席 B の窓)"
     );
 }
+
+fn bare(scope: u32, x: i64, y: i64) -> HitRegion {
+    HitRegion {
+        scope,
+        region: None,
+        surface_point: (x, y),
+    }
+}
+
+/// 止まったまま面が替わって当たり判定が現れたら、「止まった」の問いは今の面の当たりで
+/// `mousehover` の形を選ぶ。移動の問いは控えの当たりのまま。
+#[test]
+fn hover_resolves_the_hit_on_the_current_surface() {
+    let mut assets = ShellCursorAssets::default();
+    assets.rows.rows.insert(
+        (0, "Head".into(), CursorScene::Hover),
+        Shape::System(SystemCursor::Help),
+    );
+    let (mut world, _rx) = world_with_wiring(bare, Box::new(|| 0));
+    let seat = ensure_first_seat(&mut world);
+    put_in_seat_map(&mut world, seat, assets);
+    register_char_cursor(&mut world);
+    let w = char_window(&mut world, 0);
+    let arrow = stock_cursor(idc(IDC_ARROW)).unwrap();
+    assert_eq!(show(&world, w, 60), arrow);
+
+    let (tx, _rx2) = std::sync::mpsc::channel();
+    world.put_first_seat_map(crate::MouseWiring::with_clock(
+        tx,
+        crate::RegionSource::Mock(mock),
+        Box::new(|| 0),
+    ));
+    assert_eq!(show(&world, w, 60), arrow, "移動の問いは控えの当たり");
+    assert_eq!(
+        answer(&world, w, &ask(CursorTrigger::Hover, 60)),
+        Some(CursorReply::Show(stock_cursor(idc(IDC_HELP)).unwrap()))
+    );
+}
