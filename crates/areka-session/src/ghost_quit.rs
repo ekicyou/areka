@@ -91,6 +91,7 @@ pub(crate) fn quit_without_reservation(
         "kanade の終了系列が完了した: 全ゴースト窓を閉じる"
     );
     let closed = quit_app(world, ExitOrigin::KanadeStopped(stopped.cause));
+    crate::session_mark::end_seat_at_exit(world, seat);
     if closed == 0 {
         tracing::debug!(
             event = "ghost_quit_no_windows",

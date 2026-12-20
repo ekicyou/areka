@@ -42,6 +42,7 @@ struct RosterEntry {
 pub struct SeatRoster {
     enabled: bool,
     entries: Vec<RosterEntry>,
+    ended_at_exit: Option<(GhostSeatId, EntryState)>,
 }
 
 /// アプリの終わりの印の決め（アプリ全体の理由と、席ごとのきれいでない止まり）。
@@ -71,6 +72,7 @@ impl SeatRoster {
         Self {
             enabled,
             entries: Vec::new(),
+            ended_at_exit: None,
         }
     }
 
@@ -171,6 +173,19 @@ impl SeatRoster {
         })
     }
 
+    /// アプリの終わりの決めで止まった席を印から外し、記憶の並びに残す（外す前の状態を控える）。
+    ///
+    /// 印を書き換えたときだけ `true`（生きた項目が無い・argv・読み取りだけなら `false`）。
+    pub fn end_at_exit(&mut self, dir: &Path, seat: GhostSeatId) -> Result<bool, PersistFailure> {
+        let Some(i) = self.live(seat) else {
+            Self::absent(seat, "end_at_exit");
+            return Ok(false);
+        };
+        self.ended_at_exit = Some((seat, self.entries[i].state));
+        self.entries[i].state = EntryState::Ended;
+        self.save(dir)
+    }
+
     /// きれいでなく止まった: 印に残す。
     pub fn fall(&mut self, dir: &Path, seat: GhostSeatId) -> Result<(), PersistFailure> {
         self.change(dir, seat, "fall", |entries, i| {
@@ -209,20 +224,39 @@ impl SeatRoster {
         self.write(dir)
     }
 
-    /// アプリの終わり: アプリ全体の理由が在れば印をそのまま残す。無ければ席ごとのきれいでない
-    /// 止まりと落ちた項目だけを印に残し、ほかを外す。記憶は止めた並びのまま。
+    /// アプリの終わり: アプリ全体の理由が在れば印をそのまま残す（終わりの決めで外した項目は外す前の状態へ戻す）。
+    /// 無ければ席ごとのきれいでない止まり（終わりの決めで外した項目も含む）と落ちた項目だけを印に残し、
+    /// ほかを外す。記憶は止めた並びのまま。
     pub fn finish(&mut self, dir: &Path, outcome: &FinishOutcome) -> Result<(), PersistFailure> {
+        let ended = self.ended_at_exit.take();
         if let Some(reason) = outcome.app_keep {
+            let restored = ended.and_then(|(seat, before)| {
+                let entry = self
+                    .entries
+                    .iter_mut()
+                    .find(|e| e.seat == Some(seat) && e.state == EntryState::Ended)?;
+                entry.state = before;
+                Some(seat)
+            });
             tracing::info!(
                 event = "roster_finish_kept",
                 reason,
                 running = %self.value(Self::in_mark),
+                restored = %restored.map_or(0, GhostSeatId::get),
                 "[seat_roster] きれいに終わらなかったので起動中の印をそのまま残す"
             );
-            return Ok(());
+            return match restored {
+                Some(_) => self.write(dir),
+                None => Ok(()),
+            };
         }
+        let ended_seat = ended.map(|(seat, _)| seat);
         for entry in &mut self.entries {
-            if matches!(entry.state, EntryState::Booting | EntryState::Running) {
+            let live = matches!(entry.state, EntryState::Booting | EntryState::Running);
+            let ended_here = entry.state == EntryState::Ended
+                && entry.seat.is_some()
+                && entry.seat == ended_seat;
+            if live || ended_here {
                 let unclean = entry
                     .seat
                     .is_some_and(|s| outcome.unclean_seats.contains(&s));
@@ -289,8 +323,13 @@ impl SeatRoster {
         items.join(&SEPARATOR.to_string())
     }
 
-    /// 2 つの鍵を 1 回の保存で書く。印が空なら空文字（読みは「無し」）。記憶が空なら前回の値を残す。
     fn write(&self, dir: &Path) -> Result<(), PersistFailure> {
+        self.save(dir).map(drop)
+    }
+
+    /// 2 つの鍵を 1 回の保存で書く。印が空なら空文字（読みは「無し」）。記憶が空なら前回の値を残す。
+    /// 書いたときだけ `true`。
+    fn save(&self, dir: &Path) -> Result<bool, PersistFailure> {
         let running = self.value(Self::in_mark);
         let last = self.value(Self::in_last);
         if !self.enabled {
@@ -300,7 +339,7 @@ impl SeatRoster {
                 last = %last,
                 "[seat_roster] 起動の引数で始まったので App の範囲の記憶に触れない"
             );
-            return Ok(());
+            return Ok(false);
         }
         let mut entries = vec![(PersistKey::LastRunning, running.clone())];
         if !last.is_empty() {
@@ -318,7 +357,7 @@ impl SeatRoster {
                     last = %last,
                     "[seat_roster] 起動中の印と最後に使ったゴーストの並びを書いた"
                 );
-                Ok(())
+                Ok(true)
             }
             PersistOutcome::Withheld => {
                 tracing::info!(
@@ -327,7 +366,7 @@ impl SeatRoster {
                     last = %last,
                     "[seat_roster] 読み取りだけなので、起動中の印と最後に使ったゴーストの並びを書かなかった"
                 );
-                Ok(())
+                Ok(false)
             }
             PersistOutcome::Degraded(failure) => {
                 tracing::error!(

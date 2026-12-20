@@ -1,9 +1,12 @@
 //! 後始末と OS のセッションの終了が共有する起動中の印の判定。
 
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
+use bevy_ecs::world::World;
 
 use crate::app_exit;
-use crate::seat_roster::{FinishOutcome, SeatRoster};
+use crate::boot_config::BootContext;
+use crate::ghost_session::GhostSeats;
+use crate::seat_roster::{self, FinishOutcome, SeatRoster};
 
 /// 起動中の印の判定の材料（`run()` の後に組み、降ろした後に [`settle_session_mark`] へ渡す）。
 pub struct MarkInputs {
@@ -85,7 +88,9 @@ pub fn session_mark_verdict(
 /// 印が空になれば `info!(session_mark_cleared)`、残れば理由つきの `info!(session_mark_kept)`
 /// （`boot_resolve::keep_session_mark`）、読み取りだけで落ちた席が無ければ
 /// `info!(session_mark_clear_withheld)`、argv なら `debug!` だけ。名簿が無ければ（起動の文脈の無い
-/// World）印を丸ごと消すか残す。呼ぶのはゴーストの実行系が 0 の時点だけ。印を書けなかった失敗は組の
+/// World）印を丸ごと消すか残す。終わりの決めで印から外した席（[`end_seat_at_exit`]）も名簿の終わりの
+/// 書き方がここで確かめ直す（きれいに降りなければ印へ戻し、アプリ全体の理由が在れば外す前の状態へ戻す）。
+/// 呼ぶのはゴーストの実行系が 0 の時点だけ。印を書けなかった失敗は組の
 /// 2 つ目で返す（記録済み）。
 pub fn settle_session_mark(
     mark: &MarkInputs,
@@ -160,6 +165,65 @@ pub fn settle_session_mark(
     (verdict, failed)
 }
 
+/// 最後の席の停止の知らせでアプリの終わりが決まった時点の印の始末（きれいならその席を印から外す）。
+///
+/// `run()` はまだ戻っていないので判定は `run_ok = true` で呼び、降ろした後の [`settle_session_mark`] が
+/// 降ろした結果で確かめ直す。書けなかった失敗は記録だけにし、告知は後の始末に任せる。
+pub(crate) fn end_seat_at_exit(world: &mut World, seat: GhostSeatId) {
+    let Some(argv_session) = world
+        .get_resource::<BootContext>()
+        .map(|ctx| ctx.argv_session)
+    else {
+        return;
+    };
+    let first = world
+        .get_resource::<app_exit::FirstExit>()
+        .map(|f| f.0.clone());
+    let logsink_fallback = match (
+        world.get_resource::<GhostSeatIndex>(),
+        world.get_non_send::<GhostSeats>(),
+    ) {
+        (Some(index), Some(seats)) => seats
+            .in_boot_order(index)
+            .any(|(_, session)| session.logsink_fallback()),
+        _ => false,
+    };
+    let verdict = session_mark_verdict(first.as_ref(), argv_session, logsink_fallback, true);
+    if verdict != MarkVerdict::Clear {
+        tracing::debug!(
+            event = "session_mark_end_at_exit_skipped",
+            seat = %seat,
+            verdict = ?verdict,
+            "[session_mark] 終わりの決めではきれいと言えないので、起動中の印は降ろした後に始末します"
+        );
+        return;
+    }
+    let mut taken = false;
+    let result = seat_roster::try_update(world, |roster, dir| {
+        roster.end_at_exit(dir, seat).map(|t| taken = t)
+    });
+    match result {
+        Ok(()) if !taken => {}
+        Ok(()) => tracing::info!(
+            event = "session_mark_ended_at_exit",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            origin = ?first,
+            "[session_mark] きれいな終わりが決まったので、止まった席を起動中の印から外しました"
+        ),
+        Err(failure) => tracing::warn!(
+            event = "session_mark_end_at_exit_failed",
+            seat = %seat,
+            reason = ?failure.cause,
+            "[session_mark] 止まった席を起動中の印から外せませんでした（降ろした後にもう一度書きます）"
+        ),
+    }
+}
+
 #[cfg(test)]
 #[path = "session_mark_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "session_mark_at_exit_tests.rs"]
+mod at_exit_tests;
