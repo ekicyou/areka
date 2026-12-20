@@ -8,7 +8,7 @@ areka の開発者は、実機の試験 `present_cycle_opens_twenty_times_near_t
 この spec は、筋書き `cycle` が開いたことを確かめてから閉じるようにし、試験が 20 回とも開いて閉じ、続けて回しても緑になるようにする。あわせて 1 回目が開くまでの時間を測り、試験の筋書きだけの問題か、areka の 1 回目のメニューが利用者にも遅いのかを記録に残す。
 
 ## Introduction
-変えるのは、実機の確かめに使う筋書き `cycle` の閉じの頼み方と、その試験の判定である。利用者に見える動作は変えない。
+変えるのは、実機の確かめに使う筋書き `cycle` の閉じの頼み方と、その試験の判定である。同じ試験のファイルにある、約 1MB の説明書を開く試験の検体の置き方も 1 か所直す。利用者に見える動作は変えない。
 
 この文書で使う語:
 - **筋書き**: 環境変数 `AREKA_REACTOR_TRIAL` で選ぶ、実機の確かめの進め方。`cycle`・`block`・`pick`・`probe`・`info`・`readme`・`settings` がある。
@@ -27,15 +27,16 @@ areka の開発者は、実機の試験 `present_cycle_opens_twenty_times_near_t
   - 筋書き `cycle` が閉じを頼む時機
   - 筋書きを進める側が、メニューが開いたことを知る手立て
   - 試験 `present_cycle…` の判定と、筋書きの決定論テスト
-  - 1 回目のメニューが開くまでの時間の測りと記録
+  - 1 回目のメニューが開くまでの時間の測りと記録（筋書きのメニューと、本物の右クリックのメニュー）
+  - 約 1MB の説明書を開く試験の検体の置き方（`readme-viewer` から引き受けた）
 - **Out of scope**:
   - 1 回目のメニューを速くすること（遅いとわかったら、測った結果を開発者に出して扱いを決める）
   - メニューの部品の作り直し、アクセスキーと最前面の件（`reactor-popup-menu-followup`）
-  - 筋書き `block`・`pick`・`probe`・`info`・`readme`・`settings` の進め方
+  - 筋書き `block`・`pick`・`probe`・`info`・`readme`・`settings` の進め方（`block` は主スレッドを塞ぐ間に開いた知らせを受け取れず、同じ直し方が使えない）
   - 実機の試験の机の運用（`doc/impl-watch.md`）
 - **Adjacent expectations**:
-  - 同じウェーブの `readme-viewer` は、`foundation.rs`・`bridge.rs`・`reactor_thread/{mod,menu}.rs`・`trial.rs`・`reactor_real_run.rs` に触らない約束である。この spec は `api.rs`・`lib.rs`・`reactor_thread/app.rs`・`reactor_thread/window/` に触らず、依存も変えない。
-  - 実機の試験と測りは、`doc/impl-watch.md` の排他テストの机を取って 1 本ずつ回す。
+  - 同じウェーブの `readme-viewer` は、`foundation.rs`・`bridge.rs`・`reactor_thread/{mod,menu}.rs`・`trial.rs`・`reactor_real_run.rs` に触らない約束である。説明書の既定の名前の順を `readme.md` が先になるように変えるのは `readme-viewer` で、この spec は順を変えない。この spec は `api.rs`・`lib.rs`・`reactor_thread/app.rs`・`reactor_thread/window/` に触らず、依存も変えない。
+  - 実機の試験と測りは、`doc/impl-watch.md` の排他テストの机を取って 1 本ずつ回す。測りでほかの参加者を止める（ひとり占め）のは、Requirement 3 の 4 のときだけである。
 
 ## Requirements
 
@@ -51,7 +52,7 @@ areka の開発者は、実機の試験 `present_cycle_opens_twenty_times_near_t
 6. While Windows App Runtime が使えない間, the 筋書き `cycle` shall 今と同じく「使えない」の結果を 1 件だけ記録して終わる。
 7. The 筋書き `cycle` shall 前の回のメニューが開いた知らせで、今の回の閉じを頼まない。
 
-> **仮に置いたこと**: 3 の上限の 10 秒。過去の 1 回目（最大 337 ms）より十分長く、子の areka の自動終了（60 秒）より短い値として置いた。正常な回はこの上限を待たない。
+> **上限の根拠**: 3 の 10 秒は、過去の 1 回目（最大 337 ms）より十分長く、子の areka の自動終了（60 秒）より短い。正常な回はこの上限を待たない。
 
 ### Requirement 2: 試験が続けて緑になる
 **Objective:** As a areka の開発者, I want 試験 `present_cycle…` が続けて回しても緑のままである, so that 完了の判定で範囲外の赤を仕分けずに済む
@@ -63,21 +64,26 @@ areka の開発者は、実機の試験 `present_cycle_opens_twenty_times_near_t
 4. The 試験 `present_cycle…` shall 今ある判定（出た矩形が座標の近くにある・前面の欄がある・外からの `WM_CLOSE` で土台の窓が壊れない・止まりが上限の内・失敗の記録が無い・終了コード 0）を残す。
 5. When 試験 `present_cycle…` が緑で終わったとき, the 試験 shall 1 回目と 20 回目の開いた記録（`open_ms` を含む）を出力に残す。
 
-> **仮に置いたこと**: 1 の回数の 5 回。2026-12-18 は 2 回続けて赤だったので、それより多い回数として置いた。
+> **回数の根拠**: 2026-12-18 は 2 回続けて赤だったので、1 はそれより多い 5 回とする。
 
 ### Requirement 3: 1 回目が開くまでの時間を測る
 **Objective:** As a areka の開発者, I want 1 回目のメニューが開くまでの時間とその原因がわかる, so that 試験の筋書きだけの問題か、利用者にも遅いのかを判断できる
 
 #### Acceptance Criteria
-1. The 測りの記録 shall 1 回目の `open_ms` を、`version-info-menu` の着地の直前（`deea66d73`）・着地の直後（`f4274d0dd`）・設定の窓が入った今の main の 3 つで、同じ機械・同じ種類のビルドでそれぞれ 3 回以上測った値を載せる。
-2. The 測りの記録 shall 今の main を release のビルドで測った、1 回目の `open_ms` と 2 回目以降の `open_ms` の中央値を載せる。
-3. The 測りの記録 shall この spec の直しを入れる前の今の main で、試験 `present_cycle…` が赤になるかどうかを載せる。
-4. The 測りの記録 shall 1 回目が 200 ms を越える理由について、`version-info-menu` か `reactor-settings-window` の着地で遅くなったのか、前からそうだったのかの結論を、測った値とともに載せる。
-5. If release のビルドの 1 回目が 1 秒を越えたら, the 測りの記録 shall どの処理に時間がかかっているかの内訳を載せ、速くするかどうかを開発者の決めとして挙げる。
-6. If release のビルドの 1 回目が 1 秒以内なら, the 測りの記録 shall 利用者向けの直しは要らないという結論を載せる。
-7. The 筋書き `cycle` shall 測りの結果によらず、Requirement 1 のとおりに進む。
+1. The 測りの記録 shall この spec の直しを入れる前の今の main を開発用のビルドで 3 回以上測った、筋書き `pick` の 1 回目の `open_ms` を載せる。
+2. The 測りの記録 shall 開発用のビルドで、起動してから最初に本物の右クリックのメニューを開くよう頼んでから開くまでの時間を、3 回以上測った値を載せる。
+3. The 測りの記録 shall この spec の直しを入れる前の今の main で、試験 `present_cycle…` が赤になるかどうかと、赤なら開いた記録が欠けたのが何回目かを載せる。
+4. If 排他テストの机だけで測った値が、1 で 337 ms、2 で 1 秒のどちらかを越えたら, the 測り shall ひとり占めも取って越えたほうを測り直し、その値で 5〜9 を判断する。
+5. If 1 の値が 337 ms を越えるか、2 の値が 1 秒を越えたら, the 測りの記録 shall `version-info-menu` の着地の直前（`deea66d73`）と直後（`f4274d0dd`）も 1 と同じ筋書きとビルドで 3 回以上測った値と、どの着地で遅くなったかの結論を載せる。
+6. If 1 の値が 337 ms 以内なら, the 測りの記録 shall 1 回目の時間は `version-info-menu` より前からあった幅の内だという結論を、測った値とともに載せる。
+7. If 2 の値が 1 秒を越えたら, the 測りの記録 shall どの処理に時間がかかっているかの内訳を載せ、速くするかどうかを開発者の決めとして挙げる。
+8. If 2 の値が 1 秒以内なら, the 測りの記録 shall 利用者向けの直しは要らないという結論を載せる。
+9. If 1 の値が 700 ms を越えたら, the 測りの記録 shall 筋書き `block` も同じ理由で赤になりうることを載せ、扱いを開発者の決めとして挙げる。
+10. The 筋書き `cycle` shall 測りの結果によらず、Requirement 1 のとおりに進む。
 
-> **仮に置いたこと**: 5 と 6 の境の 1 秒。`version-info-menu` の「選んでから 1 秒以内に版が読める」にそろえた。右クリックのメニューについて決めた上限は、過去の spec に無い。
+> **線の根拠**: 337 ms は、`version-info-menu` より前の開発用のビルドで測った 1 回目の最大である。1 秒は、`version-info-menu` の「選んでから 1 秒以内に版が読める」にそろえた。700 ms は、筋書き `block` が頼んでから閉じるまでの時間である。
+>
+> **筋書き `pick` を使う理由**: `cycle` は 1 回目が遅いと開く前に閉じるので、知りたい値が残らない。`pick` は閉じるまで 30 秒待つので必ず残る。開く時機とメニューの中身は `cycle` と同じである。
 
 ### Requirement 4: ほかの動作を変えない
 **Objective:** As a areka の利用者と開発者, I want 直しが筋書き `cycle` とその試験の外へ及ばない, so that 今動いているメニューとほかの試験が壊れない
@@ -88,4 +94,13 @@ areka の開発者は、実機の試験 `present_cycle_opens_twenty_times_near_t
 3. The 開いた記録と閉じた記録 shall 今の欄（`open_ms`・`rect`・`foreground_taken`・`foreground_restored` ほか）を残す。
 4. When メニューの結果を待つ呼び手が、開いたことを読まないとき, the areka shall 直す前と同じ結果をちょうど 1 回返す。
 5. The 決定論テスト shall Requirement 1 の 1〜7 を、画面も実時間の待ちも使わずに確かめる。
-6. When 直しを入れた後に `reactor_real_run` の試験をすべて 1 回走らせたとき, the 試験 shall 全部緑になる。
+6. When 直しを入れた後に `reactor_real_run` と `reactor_menu_real_run` の試験をすべて 1 回ずつ走らせたとき, the 試験 shall 全部緑になる（7 の扱いにしたものを除く）。
+7. If 6 でこの spec の変更と関係の無い試験が赤になったら, the 完了の確かめ shall その試験だけをもう 1 回走らせ、それでも赤なら申し送りに残す。
+
+### Requirement 5: 説明書の名前の順が変わっても、約 1MB の説明書の試験が緑になる
+**Objective:** As a areka の開発者, I want 約 1MB の説明書を開く試験が `readme.txt` と `readme.md` のどちらを先に探す決まりでも緑になる, so that `readme-viewer` の着地で実機の試験に赤が増えない
+
+#### Acceptance Criteria
+1. When 試験 `present_readme_opens_a_one_megabyte_readme_while_the_character_keeps_drawing` が検体の写しに約 1MB の `readme.txt` を置くとき, the 試験 shall 同じ写しの `readme.md` を消す。
+2. The 試験 shall 消すのを検体の写しの中だけにとどめ、元の検体 `emo2.nar` を変えない。
+3. The 約 1MB の説明書を置かない試験 shall 今と同じ検体で走る。
