@@ -26,8 +26,8 @@ use areka_kanade::{
     ChangeHandoff, ChangeOrigin, ChangeRequest, ChangeTarget, CloseReason, ExecutionSnapshot,
     KanadeConfig, KanadeMsg, KanadeNotice, KanadeStopCause, KanadeStopped, MouseButton,
     MouseEventKind, ShioriCall, ShioriFailure, ShioriFault, ShioriMethod, ShioriMsg, ShioriOutcome,
-    StatusQueryReply, TalkCommand, TalkDone, TalkEndReason, TalkId, TranslateSeams, events,
-    spawn_kanade_translating,
+    ShioriProbe, StatusQueryReply, TalkCommand, TalkDone, TalkEndReason, TalkId, TranslateSeams,
+    events, spawn_kanade_translating,
 };
 use areka_shiori_client::{Charset, Method, RequestHeaders, ShioriRequest, build_request};
 
@@ -165,6 +165,7 @@ fn spawn_rig(spec: WireSpec) -> Rig {
         Box::new(|_, _| {}),
         Some(notice_tx),
         TranslateSeams::passthrough(),
+        ShioriProbe::default(),
     );
     Rig {
         kanade,

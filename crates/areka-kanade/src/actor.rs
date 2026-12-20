@@ -43,6 +43,7 @@ use crate::online::OnlineCounter;
 use crate::schedule::resources::ResourceSink;
 use crate::schedule::translate::TranslateResult;
 use crate::schedule::{Action, Input, State, step};
+use crate::shiori::ShioriProbe;
 use crate::shiori::real::ABSENT_REFERENCE;
 use crate::talk::TalkCommand;
 use crate::translate::TranslateSeams;
@@ -112,12 +113,15 @@ pub fn spawn_kanade_with_stop_sink(
         resource_sink,
         stop_sink,
         TranslateSeams::passthrough(),
+        ShioriProbe::default(),
     )
 }
 
 /// 翻訳の口つきで kanade アクターを起動する（[`spawn_kanade_with_stop_sink`] の引数に `seams` を
 /// 足した派生）。`seams` の展開と MAKOTO の口は、翻訳の依頼（`OnTranslate`）を実行するたびに
 /// kanade のスレッドで同期に呼ぶ（返るまで運行は進まない）。
+///
+/// `liveness` は shiori のアクターが手伝いの死を書く置き場。失敗の返事を運行表へ入れ直す直前にだけ読む。
 pub fn spawn_kanade_translating(
     config: KanadeConfig,
     shiori: Sender<ShioriMsg>,
@@ -125,6 +129,7 @@ pub fn spawn_kanade_translating(
     resource_sink: ResourceSink,
     stop_sink: Option<Sender<KanadeNotice>>,
     seams: TranslateSeams,
+    liveness: ShioriProbe,
 ) -> (Sender<KanadeMsg>, ActorHandle) {
     spawn_actor("kanade", move |rx| {
         let mut state = State::initial();
@@ -246,6 +251,7 @@ pub fn spawn_kanade_translating(
                 &resource_sink,
                 stop_sink.as_ref(),
                 &seams,
+                &liveness,
                 wants_first,
             );
             // 返事はこの依頼の処理（応答を入れ直して動作を実行し終えるまで）が済んだ後に 1 回だけ送る。
@@ -303,6 +309,7 @@ fn drive(
         resource_sink,
         stop_sink,
         &seams,
+        &ShioriProbe::default(),
         true,
     );
     (flow, first.map(|f| f.raise_outcome()))
@@ -324,6 +331,7 @@ fn drive_translating(
     resource_sink: &ResourceSink,
     stop_sink: Option<&Sender<KanadeNotice>>,
     seams: &TranslateSeams,
+    liveness: &ShioriProbe,
     wants_first: bool,
 ) -> (Drive, Option<FirstReply>) {
     // 終了原因の受け渡し: [`Action::StopSelf`] は必ず `Unloading{cause}` からの遷移で
@@ -372,6 +380,16 @@ fn drive_translating(
                 return (Drive::Continue, first_reply);
             }
         };
+        // 受信箱の初めに写すと、まだ読まれていない ShioriDown より先に死を知り、後から読む終了の要求を閉鎖に数えてしまう。
+        if matches!(
+            input,
+            Input::ShioriReply {
+                outcome: ShioriOutcome::Failed(_),
+                ..
+            } | Input::TranslateDone(Err(_))
+        ) {
+            st.helper_gone |= liveness.helper_exited();
+        }
         term = stop_term(&st);
         let (s, a) = step(st, input, config);
         st = s;
@@ -937,3 +955,7 @@ mod translate_batch_tests;
 #[cfg(test)]
 #[path = "actor_host_complete_tests.rs"]
 mod host_complete_tests;
+
+#[cfg(test)]
+#[path = "actor_liveness_tests.rs"]
+mod liveness_tests;
