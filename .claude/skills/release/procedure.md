@@ -136,7 +136,7 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 
 ### 2.4 同梱ゴーストを最新にする
 
-配布物のゴーストは、既定ゴーストの emo2（書庫をリポジトリの `vendors/sample_ghost/emo2.nar` に置く）と、`tools/package.ps1` の `BUNDLE_PASTA` が `$true` のときの窓際のぱすたさん（URL の行の検体 `pasta-in-windows`。リポジトリに置かず、`tools/package.ps1` と `tools/test-all.ps1` が組み立てのたびに公開の最新を取り寄せる。発表の 2026-12-25 より前の版では `$false`）。どちらも開発者が ghost_dev の GitHub Pages で書庫と隣の `.sha256` を公開している。
+配布物のゴーストは、既定ゴーストの emo2（書庫をリポジトリの `vendors/sample_ghost/emo2.nar` に置く）と、`tools/package.ps1` の `BUNDLE_PASTA` が `$true` のときの窓際のぱすたさん（URL の行の検体 `pasta-in-windows`。リポジトリに置かず、`tools/package.ps1` と `tools/test-all.ps1` が組み立てのたびに公開の最新を取り寄せる。今は `$true`。発表の 2026-12-25 より前に出す版には入れない＝その日より前なら版上げの前に止まり、待つか別の PR で `$false` に戻すかを開発者に聞く）。どちらも開発者が ghost_dev の GitHub Pages で書庫と隣の `.sha256` を公開している。
 
 - **emo2**: `curl.exe --fail --silent --show-error --proto =https --output target/ghost-refresh/emo2.nar.sha256 --create-dirs https://ekicyou.github.io/ghost_dev/emo2/emo2.nar.sha256` で公開のハッシュ（1 行目の先頭の 64 桁）を取り、`(Get-FileHash -Algorithm SHA256 vendors/sample_ghost/emo2.nar).Hash.ToLowerInvariant()` と比べる。
   - 同じなら何もしない。

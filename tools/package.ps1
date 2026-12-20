@@ -55,7 +55,7 @@
     ARM64_VS_COMPONENT              arm64 のリンクに要る VS の部品名（vswhere -requires に渡す）
     VSWHERE_PATH                    vswhere.exe の固定の置き場（無ければ PATH の vswhere を試す）
     DLL_DENY_PREFIXES               取り込み表に在ってはならない DLL 名の前方一致（大文字小文字を区別しない）
-    BUNDLE_PASTA         = $false   窓際のぱすたさん（ghost/pasta-in-windows）を同梱するか（発表 2026-12-25 の後の版で $true）
+    BUNDLE_PASTA         = $true    窓際のぱすたさん（ghost/pasta-in-windows）を同梱するか（発表 2026-12-25 より前に出す版では $false）
     PASTA_DLLS                      同梱ゴーストの pasta.dll（x86）の項目名
     ALLOWED_EXECUTABLES             zip に入れてよい .exe／.dll の項目名
     LOG_MARKER_*                    -Check の記録の判定に使う目印の文言
@@ -151,7 +151,7 @@ $EXPAND_DIR_MAX_CHARS = 160
 $ARM64_VS_COMPONENT   = 'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
 $VSWHERE_PATH         = "$([Environment]::GetFolderPath('ProgramFilesX86'))\Microsoft Visual Studio\Installer\vswhere.exe"
 $DLL_DENY_PREFIXES    = @('vcruntime', 'msvcp', 'msvcr', 'api-ms-win-crt-', 'ucrtbase', 'concrt')
-$BUNDLE_PASTA         = $false   # 窓際のぱすたさんは発表（2026-12-25）より前の版に入れない
+$BUNDLE_PASTA         = $true    # 窓際のぱすたさんは発表（2026-12-25）より前に出す版に入れない
 $PASTA_DLLS           = @('ghost/emo2/ghost/master/pasta.dll') + @(if ($BUNDLE_PASTA) { 'ghost/pasta-in-windows/ghost/master/pasta.dll' })   # どれも x86
 $ALLOWED_EXECUTABLES  = @('areka.exe', 'areka-mcp-bridge.exe') + $HELPER_NAMES + $PASTA_DLLS
 $LOG_MARKER_SMOKE_GATE     = 'smoke 自動 close ゲート有効'          # crates/areka-session/src/smoke_exit.rs の SMOKE_EXIT_ENV の info!
