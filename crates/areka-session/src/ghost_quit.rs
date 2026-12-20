@@ -50,6 +50,7 @@ pub fn run_ghost_quit_phase(world: &mut World) -> bool {
             continue;
         };
         consumed = true;
+        let stopped = crate::seat_closing::helper_exit::reclassify(world, seat, stopped);
         if switch_in_flight(world, seat).is_some() {
             ghost_switch::on_ghost_stopped(world, seat, stopped);
         } else {
