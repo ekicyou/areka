@@ -73,6 +73,7 @@
 - **案（要件の段で決める）**: 同じ（キャラクター・カテゴリ・パーツ）の無視は、シェルを読んでから最初の 1 回だけ WARN にし、2 回目からは DEBUG に下げる。2026-08-11 の裁定（`bindoption-exclusivity` の D1＝実機の既定の水準で見える WARN で残す）の「見える」は、最初の 1 回で満たす。この裁定を一部改めるので、要件の討議で開発者に確かめる。
 - **檻**: `actor_bind_loop_tests.rs` の 306〜317 行目（1 回の無視で WARN 1 行・決まった文言）はそのまま通る。足すのは「同じ組の 2 回目は WARN にならない」の 1 本。
 - **規模**: +1〜2 タスク。
+- **実測と、根本に近い案**（2026-12-20・areka v0.3.0 とぱすた）: 短い 1 回の走りで 550 行。ぱすたは表情を替えるたびに `\![bind,口,ノーマル,1]\![bind,口,びっくり,0]\![bind,口,笑顔,0]…` と、着せる 1 つと残り全部の `0` を送る。`crates/areka-seriko/src/bind.rs` の `apply_named_bind`（476 行目）は、その部品をいま着ているかを見ずに `MustSelectKept` を返すので、着ていない部品の `0` まで「無視した」と記録される。着ている部品の脱衣だけを `MustSelectKept` にし、着ていない部品の `0` は変化なしにすれば、この形の WARN はほぼ消え、本当に無視した指示の WARN は毎回残る。上の「2 回目から DEBUG」の案と比べて決める。`--dump-bind`（`crates/areka/src/offline_dump/bind_spec.rs`）も同じ関数を使う。
 
 ## 2026-12-08 棚卸52の再測定（main 899249f7）
 - **前提の変化**: `sakura-raise-directive` は着地した。台本から送る道は新しい `schedule/script_raise.rs` に置き、`schedule/events.rs` には触っていない（986 行のまま）＝その重なりは消えた。2 つのイベントは今もどこにも無い（`ALLOWED_EVENT_IDS` 127 行目に名前なし・台帳 `shiori.toml` の 2254・4394 行目は absent・持ち主なし）。`idle-alloc-churn` が seriko の `actor.rs` を 948 行に減らし（`actor_shell_arm.rs` へ出した）、`state.rs` は 865 行に増えた。
