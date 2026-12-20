@@ -103,3 +103,7 @@
   - 本文 Current State の「npm の最新は 0.10.3」と Constraints の「0.2.7 → 0.10.3」は古い（0.12.6 まで確かめる）。Approach の「⑵ `diff` で数えて規模を決める」は、`diff` も今のスナップショットで止まるので、道具の直しと id の付け替えが先。
   - 要件の議題（持ち越し）: 古い URL を読み替えて残すか、ソースを書き換えるか。完了した spec の文書（`.kiro/specs/completed/`）の古い id は書き換えない、で良いか。
   - `doc/ukadoc-coverage/README.md` 3 行目の「全 1,749 項目」は写しの後に変わる。
+
+## window-timed-directives からの申し送り（2026-12-20）
+
+- 手元の目録（`doc/ukadoc-coverage/catalog.toml`・2026-08-24 の写し）は SSP 2.9.45 より古く、`OnMoveComplete` の項が無い（ukadoc には https://ukatech.shillest.net/ukadoc-spec/list_shiori_event.html#OnMoveComplete がある）。いまは `ledger/sakura-script.toml` の `\![move]` の行の注記で受け持っている。目録を取り直したら、`ledger/shiori.toml` に `OnMoveComplete` の行を足し、持ち主を `window-timed-directives`（完了）、状態を働く範囲（NOTIFY と GET・References 0〜7）に合わせる。`crates/areka-kanade/src/schedule/events.rs` の `// 正典:` のコメントも `// ukadoc:` に戻せる。

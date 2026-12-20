@@ -312,3 +312,4 @@
 - 8.1: kanade は区切りを本物の時計（`dola::now()`）で解くので、通しの試験は解いた後の刻みを `dola::now()` で差し込む。kanade に時計を渡せば差し込みだけで通せる（設計は今の形のまま）。
 - 8.2（完了の棚卸へ）: 倍率を変えている間、シェルに付いて行くバルーンが作業領域の上へはみ出し、`[visibility-guard] route=BalloonFollow NearestFallback` の警告が毎秒約 30 行出る（重さには効かない・research.md 15.4）。直すかは決まっていない。
 - 全体の検証: 隣の spec への申し送り（`talk-fast-forward`・`currentghost-property-others`・`parallel-visual-script` の brief）は書いた。完了の棚卸で扱う残り: 倍率を変えている間にバルーンの追従が `[visibility-guard]` の warn を毎秒 30 件ほど出す件（research.md 15.4）、カタログを取り直した後の `ledger/shiori.toml` の OnMoveComplete の行。
+- 完了時の棚卸（2026-12-20）: その場で解決 0 件・申し送り 2 件（倍率の間のバルーンの `[visibility-guard]` の警告 → `real-run-input-guard-observations` の件 4、目録に無い `OnMoveComplete` の行 → `ukadoc-catalog-refresh`）・起票 0 件。kanade が区切りを本物の時計で解く件（8.1）は設計どおりで、通しの試験は決まった結果を出すので直さない。
