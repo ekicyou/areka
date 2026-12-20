@@ -100,3 +100,4 @@
 - 1.2: `ask_to_stop` は非公開のまま。1.3 の `Unstop` の枝から呼ぶには `pub(super)` が要る。`unstop_is_followed_by_new_stop_requests_while_a_load_test_without_the_mark_is_wanted` は今は `StopPhaseStarted(C)` を期待しており、1.3 で出し直しが `Unstop` の枝へ移ると期待が変わる
 - 1.2: 停止の段でひとり占めを渡した呼び出しは、続けて持ち主ありの場面で渡し切る（`replan` 末尾）。抜くと固定点が崩れる
 - 3.1: 困りごとの順のテスト `the_incident_order_grants_the_load_test_right_after_merged` は 3.1 で置いた。3.2 では書かない（残りは 7 本）
+- 完了時の棚卸: その場で解決 0 件（最終検証の任意の指摘 3 件は完了の前に直した）・申し送り 0 件・起票 0 件
