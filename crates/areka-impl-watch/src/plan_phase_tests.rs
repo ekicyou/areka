@@ -4,11 +4,11 @@
 use super::super::test_support::{
     FakePresence, PID, REPO, ask_to_stop, cancel, desk_requested, give_back, granted, hold_load,
     hold_merge, hold_test, joined, leave, load_done, load_test, merged, queue_load, queue_merge,
-    queue_request, request, returned, run, state_with, stop_for, stop_phase_started, stop_reported,
-    stopped, test_freed, watch, watch_registered,
+    queue_request, request, resumed, returned, run, state_with, stop_for, stop_phase_started,
+    stop_reported, stopped, test_freed, watch, watch_registered,
 };
 use super::{Blockers, LoadPhase, blockers, load_phase, replan};
-use crate::plan::{Command, Event, apply};
+use crate::plan::{Command, Event, Verdict, apply};
 use crate::state::{DeskSet, ParticipantStatus, State};
 use crate::test_support::T0;
 
@@ -589,4 +589,202 @@ fn the_incident_order_grants_the_load_test_right_after_merged() {
     assert_eq!(holders(&state), (Some("l"), Some("l")));
     assert_eq!(state.merge[REPO].holder, None);
     assert_fixed_point(&state, "granted");
+}
+
+#[test]
+fn a_reserved_load_request_that_goes_away_changes_nobody() {
+    let cases = [
+        ("cancel", cancel("a"), FakePresence::all_present()),
+        ("leave", leave("a"), FakePresence::all_present()),
+        (
+            "reclaim",
+            Command::Tick,
+            FakePresence::all_present().absent("a", crate::state::WaitKind::Watch),
+        ),
+    ];
+    for (label, cmd, presence) in cases {
+        let mut state = state_with(&["a", "b", "m", "x"]);
+        hold_merge(&mut state, REPO, "m");
+        queue_load(&mut state, "a", T0 + 1);
+        queue_load(&mut state, "b", T0 + 2);
+        let before = state.participants.clone();
+
+        let got = apply(&mut state, &cmd, None, T0 + 9, &presence);
+
+        assert!(no_stop_events(&got.events), "{label}: {:?}", got.events);
+        for id in ["b", "m", "x"] {
+            assert_eq!(state.participants[id], before[id], "{label} {id}");
+        }
+        assert_eq!(phase(&state), Some(("b", LoadPhase::Reserved)), "{label}");
+        assert_fixed_point(&state, label);
+    }
+}
+
+fn two_load_requests_in_the_stop_phase(with_merge_holder: bool) -> State {
+    let mut state = state_with(&["a", "b", "s", "m"]);
+    if with_merge_holder {
+        hold_merge(&mut state, REPO, "m");
+    }
+    queue_load(&mut state, "a", T0 + 1);
+    queue_load(&mut state, "b", T0 + 2);
+    ask_to_stop(&mut state, "s", "a");
+    ask_to_stop(&mut state, "b", "a");
+    state
+}
+
+#[test]
+fn the_next_load_request_keeps_the_stopped_when_it_can_move_on() {
+    for (label, cmd) in [("cancel", cancel("a")), ("leave", leave("a"))] {
+        let mut state = two_load_requests_in_the_stop_phase(false);
+        assert_eq!(phase(&state), Some(("a", LoadPhase::Stopping)), "{label}");
+
+        let got = run(&mut state, &cmd, None, T0 + 9);
+
+        assert!(got.events.contains(&stop_phase_started("b")), "{label}");
+        let resumed = |event: &Event| matches!(event, Event::Resumed { .. });
+        assert_eq!(count(&got.events, resumed), 0, "{label}: {:?}", got.events);
+        assert_eq!(status(&state, "s"), ParticipantStatus::StopRequested);
+        assert_eq!(stop_reason_of(&state, "s"), Some("b"), "{label}");
+        assert_eq!(status(&state, "b"), ParticipantStatus::StopRequested);
+        assert_eq!(phase(&state), Some(("b", LoadPhase::Stopping)), "{label}");
+        assert_fixed_point(&state, label);
+    }
+}
+
+#[test]
+fn the_next_load_request_resumes_the_stopped_when_it_cannot_move_on() {
+    let mut state = two_load_requests_in_the_stop_phase(true);
+    assert_eq!(phase(&state), Some(("a", LoadPhase::Stopping)));
+
+    let got = run(&mut state, &cancel("a"), None, T0 + 9);
+
+    assert!(got.events.contains(&resumed("s", "load-reserved")));
+    assert!(!got.events.contains(&resumed("b", "load-reserved")));
+    assert!(!got.events.contains(&stop_phase_started("b")));
+    assert_eq!(status(&state, "s"), ParticipantStatus::Working);
+    assert_eq!(status(&state, "b"), ParticipantStatus::StopRequested);
+    assert_eq!(phase(&state), Some(("b", LoadPhase::Reserved)));
+    assert_fixed_point(&state, "next request");
+
+    let mut last = two_load_requests_in_the_stop_phase(false);
+    last.requests.retain(|request| request.id == "a");
+    let got = run(&mut last, &cancel("a"), None, T0 + 9);
+    assert!(
+        got.events.contains(&resumed("s", "no-sole")),
+        "{:?}",
+        got.events
+    );
+    assert!(
+        got.events.contains(&resumed("b", "no-sole")),
+        "{:?}",
+        got.events
+    );
+    assert_nobody_asked(&last, "no candidate");
+    assert_fixed_point(&last, "no candidate");
+}
+
+#[test]
+fn unstop_during_the_stop_phase_asks_again_even_while_the_test_desk_is_lent() {
+    let mut state = state_with(&["a", "y", "z"]);
+    queue_load(&mut state, "a", T0 + 1);
+    ask_to_stop(&mut state, "y", "a");
+    ask_to_stop(&mut state, "z", "a");
+    run(&mut state, &request("z", DeskSet::Test), Some("z"), T0 + 2);
+    assert_eq!(holders(&state), (Some("z"), None));
+    assert_eq!(phase(&state), Some(("a", LoadPhase::Stopping)));
+
+    let got = run(&mut state, &Command::Unstop { id: None }, None, T0 + 3);
+
+    let events = [
+        Event::Unstopped { id: "y".to_owned() },
+        Event::Unstopped { id: "z".to_owned() },
+        stop_requested("y", "a"),
+        stop_requested("z", "a"),
+    ];
+    assert_eq!(got.events, events);
+    assert_eq!(phase(&state), Some(("a", LoadPhase::Stopping)));
+    assert_eq!(holders(&state), (Some("z"), None));
+    assert_fixed_point(&state, "unstopped");
+}
+
+#[test]
+fn unstop_during_the_reserved_phase_asks_nobody() {
+    let mut state = state_with(&["a", "m", "x"]);
+    hold_merge(&mut state, REPO, "m");
+    queue_load(&mut state, "a", T0 + 1);
+    ask_to_stop(&mut state, "x", "gone");
+    assert_eq!(phase(&state), Some(("a", LoadPhase::Reserved)));
+
+    let got = run(&mut state, &Command::Unstop { id: None }, None, T0 + 3);
+
+    assert_eq!(got.events, [Event::Unstopped { id: "x".to_owned() }]);
+    assert_nobody_asked(&state, "unstopped");
+    assert_eq!(phase(&state), Some(("a", LoadPhase::Reserved)));
+    assert_fixed_point(&state, "unstopped");
+
+    let got = run(&mut state, &Command::Unstop { id: None }, None, T0 + 4);
+    assert_eq!(got.verdict, Verdict::NotApplied("nobody to unstop"));
+}
+
+#[test]
+fn an_unasked_stopped_during_the_reserved_phase_is_not_applied() {
+    let mut state = state_with(&["a", "m", "x"]);
+    hold_merge(&mut state, REPO, "m");
+    queue_load(&mut state, "a", T0 + 1);
+    assert_eq!(phase(&state), Some(("a", LoadPhase::Reserved)));
+    let before = state.clone();
+
+    let got = run(&mut state, &stopped("x"), None, T0 + 3);
+
+    assert_eq!(got.verdict, Verdict::NotApplied("not asked to stop"));
+    assert!(got.events.is_empty(), "{:?}", got.events);
+    assert!(!got.changed);
+    assert_eq!(state, before);
+    assert_eq!(phase(&state), Some(("a", LoadPhase::Reserved)));
+}
+
+#[test]
+fn a_state_with_stop_requests_from_the_old_rules_is_the_stop_phase() {
+    let mut state = state_with(&["c", "s", "b", "m"]);
+    hold_merge(&mut state, REPO, "m");
+    queue_load(&mut state, "c", T0 + 1);
+    ask_to_stop(&mut state, "s", "c");
+    stop_for(&mut state, "b", "c");
+    assert_eq!(phase(&state), Some(("c", LoadPhase::Stopping)));
+    let before = state.clone();
+
+    let got = run(&mut state, &Command::Tick, None, T0 + 9);
+
+    assert!(!got.changed);
+    assert!(got.events.is_empty(), "{:?}", got.events);
+    assert_eq!(state, before);
+
+    let got = run(&mut state, &request("m", DeskSet::Test), Some("m"), T0 + 10);
+    assert!(got.events.contains(&granted("m", DeskSet::Test, &[])));
+    assert_eq!(holders(&state), (Some("m"), None));
+    assert_eq!(status(&state, "s"), ParticipantStatus::StopRequested);
+    assert_eq!(status(&state, "b"), ParticipantStatus::Stopped);
+    assert_eq!(phase(&state), Some(("c", LoadPhase::Stopping)));
+    assert_fixed_point(&state, "borrowed");
+}
+
+#[test]
+fn a_state_without_stop_requests_is_the_reserved_phase_and_moves_on_when_clear() {
+    let mut state = state_with(&["c", "s"]);
+    queue_load(&mut state, "c", T0 + 1);
+    assert_eq!(phase(&state), Some(("c", LoadPhase::Reserved)));
+
+    let got = run(&mut state, &Command::Tick, None, T0 + 9);
+
+    let events = [stop_phase_started("c"), stop_requested("s", "c")];
+    assert_eq!(got.events, events);
+    assert_eq!(phase(&state), Some(("c", LoadPhase::Stopping)));
+    assert_fixed_point(&state, "moved on");
+
+    let mut blocked = state_with(&["c", "s", "m"]);
+    hold_merge(&mut blocked, REPO, "m");
+    queue_load(&mut blocked, "c", T0 + 1);
+    let got = run(&mut blocked, &Command::Tick, None, T0 + 9);
+    assert!(!got.changed);
+    assert_eq!(phase(&blocked), Some(("c", LoadPhase::Reserved)));
 }
