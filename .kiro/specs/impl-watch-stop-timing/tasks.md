@@ -99,5 +99,4 @@
 - 1.4: 全探索は停止の段の `Unstop` の出し直しを消しても赤にならない（取り消し後も正しい予約の段に見える）。3.2 の専用テストで受ける
 - 1.2: `ask_to_stop` は非公開のまま。1.3 の `Unstop` の枝から呼ぶには `pub(super)` が要る。`unstop_is_followed_by_new_stop_requests_while_a_load_test_without_the_mark_is_wanted` は今は `StopPhaseStarted(C)` を期待しており、1.3 で出し直しが `Unstop` の枝へ移ると期待が変わる
 - 1.2: 停止の段でひとり占めを渡した呼び出しは、続けて持ち主ありの場面で渡し切る（`replan` 末尾）。抜くと固定点が崩れる
-- 2.2: レビューの任意の指摘 2 つは未反映。決まり 6 と 6 節の「後ろに並んだ申し込みはひとり占めの番が済むまで待つ」は「予約の段の間は待つ」と言い切る。決まり 9 の「`merged` を呼ぶまで予約の段にとどまる」は「マージの机が空くまで」（`leave`・回収でも抜ける）
 - 3.1: 困りごとの順のテスト `the_incident_order_grants_the_load_test_right_after_merged` は 3.1 で置いた。3.2 では書かない（残りは 7 本）
