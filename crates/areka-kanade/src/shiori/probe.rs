@@ -1,11 +1,13 @@
 //! SHIORI の待ちを見張って外から解く部品（[`ShioriProbe`]）。
 //!
-//! shiori のアクターの外に置く 3 つの置き場をまとめる（プロセス内で共有・`Arc`）:
+//! shiori のアクターの外に置く 4 つの置き場をまとめる（プロセス内で共有・`Arc`）:
 //!
 //! - **今の呼び出し**（[`ShioriBusy`]）: shiori のアクターだけが [`ShioriProbe::set_busy`] で
 //!   書き、見張りだけが読む。
 //! - **解く手**（[`ShioriUnblock`]）: 接続の成功後に [`ShioriProbe::install_unblock`] で一度だけ
 //!   据える。別スレッドから呼んで、止まっている往復を終わらせる（本番は補助プロセスを終わらせる）。
+//! - **手伝いの死の旗**: shiori のアクターが手伝いのプロセスの終わりを初めて観測したときに立て、
+//!   戻さない。kanade の殻と areka-session が [`ShioriProbe::helper_exited`] で読む。
 //! - **見張り**: [`ShioriProbe::arm`] が 1 本のスレッドを起こし、上限（[`WaitBudget`]）で発火する。
 //!   上限の前に後始末が終われば [`CutGuard::finish`] が見張りを止める。
 //!
@@ -18,7 +20,7 @@
 //!
 //! areka-shiori-client の型は持たない（areka-shiori-client を import してよいのは `real.rs` だけ）。環境変数は読まない。
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
@@ -81,6 +83,7 @@ struct ProbeInner {
     unblock: OnceLock<Option<ShioriUnblock>>,
     armed: Mutex<Armed>,
     outcome: AtomicU8,
+    helper_exited: AtomicBool,
 }
 
 /// 置き場の鍵。持ち手が panic しても中身は単純な値なので、そのまま読み書きを続ける。
@@ -93,6 +96,15 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct ShioriProbe(Arc<ProbeInner>);
 
 impl ShioriProbe {
+    /// 手伝いのプロセスが終わったと shiori のアクターが観測したか（一度立ったら戻らない）。
+    pub fn helper_exited(&self) -> bool {
+        self.0.helper_exited.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn note_helper_exited(&self) {
+        self.0.helper_exited.store(true, Ordering::Release);
+    }
+
     /// 今の呼び出しを書く（shiori のアクターだけが呼ぶ）。
     pub fn set_busy(&self, busy: ShioriBusy) {
         *lock(&self.0.busy) = busy;

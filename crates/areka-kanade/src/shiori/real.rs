@@ -132,6 +132,12 @@ pub trait ShioriBackend {
     fn unload(&mut self) -> Result<ExitKind, ShutdownError>;
     /// 非ブロッキング死活問い合わせ（sticky）。
     fn status(&mut self) -> HelperStatus;
+    /// 終わっていなければ `grace` まで終わりを待ってから死活を返す（sticky）。
+    ///
+    /// 往復（`get`／`notify`／`unload`）の内側からは呼ばれない。既定は待たずに [`Self::status`] を返す。
+    fn status_within(&mut self, _grace: Duration) -> HelperStatus {
+        self.status()
+    }
     /// アクターが手空き（inbox が [`IDLE_INTERVAL`] の間空）のたびに呼ばれる保守の機会。
     ///
     /// backend が自分のスレッド上で周期的に行うべき軽い仕事（例: 自分が所有する資材の
@@ -156,6 +162,9 @@ pub trait ShioriBackend {
 /// 到達は送信で即起きる）。正常時の手空きはログを出さないので、この周期を短くしてもログは
 /// 増えない。
 pub const IDLE_INTERVAL: Duration = Duration::from_millis(500);
+
+/// 往復が輸送の失敗で終わった直後に、手伝いのプロセスの終わりを待つ上限。
+pub const HELPER_EXIT_GRACE: Duration = Duration::from_millis(100);
 
 impl ShioriConnection {
     /// 4 つの手が共通に使う client の組み立て: 接続の版を渡し、`resource`（GET の手）のときに
@@ -235,6 +244,10 @@ impl ShioriBackend for ShioriConnection {
 
     fn status(&mut self) -> HelperStatus {
         self.helper.status()
+    }
+
+    fn status_within(&mut self, grace: Duration) -> HelperStatus {
+        self.helper.status_within(grace)
     }
 
     fn on_idle(&mut self) {
@@ -370,8 +383,8 @@ fn handle_call(backend: &mut dyn ShioriBackend, call: ShioriCall) -> ShioriOutco
     }
 }
 
-/// 死活監視の本体: `backend.status()` が `Exited(kind)` を初めて返したとき、`error!` 記録と
-/// `on_down` への [`KanadeMsg::ShioriDown`] 送出を**一度だけ**行う。
+/// 死活監視の本体: `backend.status()` が `Exited(kind)` を初めて返したとき、置き場の旗を立て、
+/// `error!` 記録と `on_down` への [`KanadeMsg::ShioriDown`] 送出を**一度だけ**行う。
 ///
 /// `unloaded`（正規終了の確定後）または `*down_reported`（報告済み）なら何もしない（sticky）。
 /// 毎回呼んでよい。
@@ -380,12 +393,14 @@ fn report_exit_once(
     unloaded: bool,
     down_reported: &mut bool,
     on_down: &Sender<KanadeMsg>,
+    probe: &ShioriProbe,
 ) {
     if !unloaded
         && !*down_reported
         && let HelperStatus::Exited(kind) = backend.status()
     {
         *down_reported = true;
+        probe.note_helper_exited();
         tracing::error!(
             target: "shiori-actor",
             event = "helper_exited",
@@ -418,6 +433,10 @@ fn report_exit_once(
 /// 死ではない）。`on_down` は受信ループの生存期間中保持し、ループを抜ける（関数から return
 /// する）際に自然に drop される。
 ///
+/// 往復が輸送の失敗（`Ipc`・`Timeout`・`Handshake`）で終わったときは、手空きを書いた後、返事を
+/// 送る前に [`ShioriBackend::status_within`] で [`HELPER_EXIT_GRACE`] まで終わりを確かめる。
+/// SHIORI のエラー応答と成功の往復では待たない。
+///
 /// # 今の呼び出しの記録
 /// 往復の直前に [`ShioriBusy::Request`]（イベント名と GET か NOTIFY か）、直後（応答を送る前）に
 /// [`ShioriBusy::Idle`] を `probe` へ書く。`Unload` の直前に [`ShioriBusy::Unload`]、`unload` が
@@ -436,14 +455,26 @@ fn run_shiori_loop(
             Ok(msg) => msg,
             Err(RecvTimeoutError::Timeout) => {
                 backend.on_idle();
-                report_exit_once(backend.as_mut(), unloaded, &mut down_reported, &on_down);
+                report_exit_once(
+                    backend.as_mut(),
+                    unloaded,
+                    &mut down_reported,
+                    &on_down,
+                    &probe,
+                );
                 continue;
             }
             // 全 Sender<ShioriMsg> drop: 正常終了（on_down もここで自然に drop される）。
             Err(RecvTimeoutError::Disconnected) => return,
         };
         // 死活監視: 正規終了が確定するまで、メッセージ到達のたびに sticky 状態を確認する。
-        report_exit_once(backend.as_mut(), unloaded, &mut down_reported, &on_down);
+        report_exit_once(
+            backend.as_mut(),
+            unloaded,
+            &mut down_reported,
+            &on_down,
+            &probe,
+        );
         match msg {
             ShioriMsg::Request { call, reply } => {
                 let (id, notify) = match &call {
@@ -457,6 +488,21 @@ fn run_shiori_loop(
                 let outcome = handle_call(backend.as_mut(), call);
                 // 応答より先に書く（応答を受け取った側が見る値を往復の後の値に揃える）。
                 probe.set_busy(ShioriBusy::Idle);
+                // 返事より先に旗を立て、殻が失敗を入れ直す時点で手伝いの死を知れるようにする。
+                // SHIORI のエラー応答は手伝いが生きて返した証なので待たない。
+                if let ShioriOutcome::Failed(
+                    ShioriFailure::Ipc(_) | ShioriFailure::Timeout(_) | ShioriFailure::Handshake(_),
+                ) = &outcome
+                {
+                    backend.status_within(HELPER_EXIT_GRACE);
+                    report_exit_once(
+                        backend.as_mut(),
+                        unloaded,
+                        &mut down_reported,
+                        &on_down,
+                        &probe,
+                    );
+                }
                 // envelope 規約: ちょうど 1 回応答する。要求側の取消／切断による send Err は無視。
                 let _ = reply.send(outcome);
             }
@@ -618,3 +664,7 @@ mod host_post_tests;
 #[cfg(test)]
 #[path = "real_shutdown_bound_tests.rs"]
 mod shutdown_bound_tests;
+
+#[cfg(test)]
+#[path = "real_liveness_tests.rs"]
+mod liveness_tests;
