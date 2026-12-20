@@ -174,6 +174,7 @@ Windows はファイルの名前の大文字と小文字を区別しないので
 1. **`reactor_real_run.rs` の試験 1 本が赤になる**。`present_readme_opens_a_one_megabyte_readme_while_the_character_keeps_drawing` は、検体 `emo2` の写しに約 1MB の `readme.txt` を置き、読んだ大きさが 1MB 以上であることを確かめる。`emo2` は `readme.md` も持つので、変更の後は小さい `readme.md` を読み、この確かめが落ちる。環境変数 `AREKA_REACTOR_REAL_RUN` を設定したときだけ動く試験なので、普段の全体テストでは見えない。直し方は、写しの `readme.md` を消す 1 行を足すこと。選べる形は次のとおり。
    - `reactor-cycle-first-open` の持ち主に、この 1 行を頼む。あちらは同じファイルを触る。`readme.md` を消す 1 行は今の順でも害が無いので、先に着地してよい（推す形）。
    - 先に着地した方が直す。この spec が後なら、この spec が直す。
+   - **決まり（2026-12-20）**: `reactor-cycle-first-open` が引き受け、その要件 5 に書いた（直しは実装の段で入る）。この spec は `reactor_real_run.rs` に触らない。この spec が先に着地する見込みになったら知らせる。その間の赤は、引き受け手の居る既知の赤として扱う。
 2. **`foundation_tests.rs` は触ることになる**。`TextTab` に欄を足すか `text` の型を替えると、`TextTab { … }` と全部の欄を書いている 8 か所（`foundation_tests.rs`・`window/text_tests.rs`・`version_info.rs` に 2 つずつ、`readme_load.rs`・`readme_window_tests.rs` に 1 つずつ）がコンパイルできなくなる。`foundation_tests.rs` は約束の一覧に無いが、`reactor-cycle-first-open` が `foundation.rs` を変える形を選ぶと、このテストも触る見込みがある。この spec の変更は関数 `text_window` の中の数行に収まる。
 3. `catalog.rs` の項目の説明「無ければ `readme.txt`」は古いまま残る。`freeshell-install` の着地の後に直すか、持ち主に頼む。
 
