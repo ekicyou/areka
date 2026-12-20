@@ -65,15 +65,9 @@
 - seriko の `actor.rs` は 1,000 行の上限が近い（908 行・`script-small-tags` の着地でさらに増える）＝足す物は兄弟のファイルへ。
 - 正典で読めない点は、議題の前に SSP の MCP で測る。
 
-## 件 1: mustselect の脱衣の WARN の量（2026-11-01 `/kiro-discovery` で起票・区分 B）
+## 件 1: mustselect の脱衣の WARN の量
 
-- **出どころ**: v0.1.0 の版の門の最後の確かめ（`doc/v0.1.0-gate-real-run.md` の 4 節の 1）。ぱすたを 28 分回した記録 4,805 行のうち、`seriko: mustselect カテゴリの脱衣指示を無視（正典・解除不可・bindopt 3.2）` の WARN が 1,454 行（WARN 全体の 1,456 行のほぼ全部）。ぱすたは台本のたびに、口・目などの全部の部品へ `\![bind,…,0]` を送るため。
-- **正しさは今のまま**: 脱衣を無視すること自体は正典（`mustselect` は解除できない）どおり。直すのは記録の量だけ＝ Out of Boundary の「着せ替えの適用の決まり」は変えない。
-- **直す場所**: `crates/areka-seriko/src/actor_bind.rs` の 59 行目の `tracing::warn!`。本体と同じファイル。
-- **案（要件の段で決める）**: 同じ（キャラクター・カテゴリ・パーツ）の無視は、シェルを読んでから最初の 1 回だけ WARN にし、2 回目からは DEBUG に下げる。2026-08-11 の裁定（`bindoption-exclusivity` の D1＝実機の既定の水準で見える WARN で残す）の「見える」は、最初の 1 回で満たす。この裁定を一部改めるので、要件の討議で開発者に確かめる。
-- **檻**: `actor_bind_loop_tests.rs` の 306〜317 行目（1 回の無視で WARN 1 行・決まった文言）はそのまま通る。足すのは「同じ組の 2 回目は WARN にならない」の 1 本。
-- **規模**: +1〜2 タスク。
-- **実測と、根本に近い案**（2026-12-20・areka v0.3.0 とぱすた）: 短い 1 回の走りで 550 行。ぱすたは表情を替えるたびに `\![bind,口,ノーマル,1]\![bind,口,びっくり,0]\![bind,口,笑顔,0]…` と、着せる 1 つと残り全部の `0` を送る。`crates/areka-seriko/src/bind.rs` の `apply_named_bind`（476 行目）は、その部品をいま着ているかを見ずに `MustSelectKept` を返すので、着ていない部品の `0` まで「無視した」と記録される。着ている部品の脱衣だけを `MustSelectKept` にし、着ていない部品の `0` は変化なしにすれば、この形の WARN はほぼ消え、本当に無視した指示の WARN は毎回残る。上の「2 回目から DEBUG」の案と比べて決める。`--dump-bind`（`crates/areka/src/offline_dump/bind_spec.rs`）も同じ関数を使う。
+- `balloon-append-tags` の件 3 が持つ（v0.4.0）。この spec では扱わない。
 
 ## 2026-12-08 棚卸52の再測定（main 899249f7）
 - **前提の変化**: `sakura-raise-directive` は着地した。台本から送る道は新しい `schedule/script_raise.rs` に置き、`schedule/events.rs` には触っていない（986 行のまま）＝その重なりは消えた。2 つのイベントは今もどこにも無い（`ALLOWED_EVENT_IDS` 127 行目に名前なし・台帳 `shiori.toml` の 2254・4394 行目は absent・持ち主なし）。`idle-alloc-churn` が seriko の `actor.rs` を 948 行に減らし（`actor_shell_arm.rs` へ出した）、`state.rs` は 865 行に増えた。

@@ -22,6 +22,7 @@
 - `\C` を含む台本は、前のトークのバルーンの中身を消さず、その後ろへ書き足して表示する（ukadoc の定義どおり。細部は要件の段で ukadoc から引き直し、ukadoc で読めない点は SSP の MCP で測る）。
 - ぱすたの重ね直しの台本（字を 1 つも出さない `\C` の台本）が来ても、直前の台詞がバルーンに残る。
 - `\*` を含む台本の選択肢は、待ち時間で消えない。
+- ぱすたが表情を替えても、着ていない部品の `0` を「無視した」とする WARN が並ばない。
 - 字もバルーンのタグも無い台本が前の台詞を消すかどうかが、SSP の測りに基づいて決まっている（「件 2」）。
 - 台帳の 2 行が `implemented`・持ち主＝本 spec になる。
 
@@ -30,7 +31,7 @@
 - 読み手（`areka-parsers` の `sakura/decode.rs`）に 2 つのタグの腕を足し、台本の組み立て（`areka-sakura` の `compile.rs`）で先頭の `ClearAll` を `\C` のときに置かない形にする。選択肢の待ち時間は、今の時間切れの判断の側で止める印を読む。直し方の細部は要件・設計の段で決める。
 
 ## Scope
-- **In**: `\C` の書き足し（字の無い台本を含む）・字の無い台本の全消しの扱い（件 2）・`\*` の選択肢の待ち時間の抑止・台帳の 2 行・`doc/COMPAT_ARCHITECTURE.md` §8 の登記。
+- **In**: `\C` の書き足し（字の無い台本を含む）・字の無い台本の全消しの扱い（件 2）・mustselect の脱衣の WARN の量（件 3）・`\*` の選択肢の待ち時間の抑止・台帳の 2 行・`doc/COMPAT_ARCHITECTURE.md` §8 の登記。
 - **Out**: バルーンの部分消去（`\c[char,…]`・`\c[line,…]`＝実装しない裁定・記憶 `areka-partial-clear-tags-not-implemented-bitmap-vs-glyph`）。手動の送り（`balloon-scroll-arrows` が持つ）。
 
 ## Boundary Candidates
@@ -52,7 +53,7 @@
 
 ## Constraints
 - 意味論は ukadoc から輸入する。ukadoc で読めない点は議題の前に SSP の MCP で測る（記憶 `no-ssp-measurement-import-semantics-from-ukadoc`）。
-- 優先度の区分: B（同梱ゴーストのぱすたで台詞が消える）。`\*` だけなら C。版は v0.4.0。
+- 優先度の区分: B。件 1〜3 は同梱ゴーストのぱすたで起きる問題なので致命的として扱い、版は v0.4.0。`\*` だけなら C。
 
 ## 2026-10-31 棚卸㉛の再測定（main 4068422f）
 - **前提の変化**: 起票（10-31・`e115e530`）の後に `stay-on-top-directives`（main #399）が同じ読み手 `crates/areka-parsers/src/sakura/decode.rs`（510）に `\v` の腕を足した（素の 1 文字のタグの腕の新しい先例）。本文の現状は今も当たる: 台帳 `sakura-script.toml` の `\C`（545 行目の項）・`\*`（3886 行目の項）はどちらも `status="absent"`・`owner=""`。`decode.rs` 226 行目の `decode_bare` の既定の腕から 486 行目の `decode_passthrough_bare` へ落ちる。組み立て `crates/areka-sakura/src/compile.rs`（625）の 471 行目が、内容のある台本の先頭へ `ClearAll` を置く。
@@ -81,6 +82,16 @@
 - **実測**（同じ走り）: `\![get,property,OnPastaScaleCheck,…]\e` だけの台本で `ClearAll` が適用され、バルーンが隠れた（`trigger="clear" visible=false`）。`\C` に対応しても、こちらは残る。
 - **仕組み**: `crates/areka-sakura/src/compile.rs` の 472 行目は、合図が 1 つでもあれば `ClearAll` を前に置く。`\![get,…]` や `\![bind,…]` の合図も数に入る。
 - **先に測ること**: SSP が、字の無い台本（`\![get,property,…]\e` だけ・`\![bind,…]` だけ・`\s[…]` だけ）で前の台詞を消すか。SSP の MCP で測り、SSP が消すなら今のまま残して `doc/COMPAT_ARCHITECTURE.md` に書く。SSP が残すなら、この spec で揃える。
+
+## 件 3: ぱすたの着せ替えで WARN が大量に出る（区分 B）
+
+- **出どころ**: v0.1.0 の版の門の最後の確かめ（`doc/v0.1.0-gate-real-run.md` の 4 節の 1）。ぱすたを 28 分回した記録 4,805 行のうち、`seriko: mustselect カテゴリの脱衣指示を無視（正典・解除不可・bindopt 3.2）` の WARN が 1,454 行（WARN 全体の 1,456 行のほぼ全部）。ぱすたは台本のたびに、口・目などの全部の部品へ `\![bind,…,0]` を送るため。
+- **正しさは今のまま**: 脱衣を無視すること自体は正典（`mustselect` は解除できない）どおり。直すのは記録の量だけ＝着せ替えの適用の決まりは変えない。
+- **直す場所**: `crates/areka-seriko/src/actor_bind.rs` の `MustSelectKept` の腕の `tracing::warn!`（63 行目）か、下の `apply_named_bind`。
+- **案（要件の段で決める）**: 同じ（キャラクター・カテゴリ・パーツ）の無視は、シェルを読んでから最初の 1 回だけ WARN にし、2 回目からは DEBUG に下げる。2026-08-11 の裁定（`bindoption-exclusivity` の D1＝実機の既定の水準で見える WARN で残す）の「見える」は、最初の 1 回で満たす。この裁定を一部改めるので、要件の討議で開発者に確かめる。
+- **檻**: `actor_bind_loop_tests.rs` の 306〜317 行目（1 回の無視で WARN 1 行・決まった文言）はそのまま通る。足すのは「同じ組の 2 回目は WARN にならない」の 1 本。
+- **規模**: +1〜2 タスク。
+- **実測と、根本に近い案**（2026-12-20・areka v0.3.0 とぱすた）: 短い 1 回の走りで 550 行。ぱすたは表情を替えるたびに `\![bind,口,ノーマル,1]\![bind,口,びっくり,0]\![bind,口,笑顔,0]…` と、着せる 1 つと残り全部の `0` を送る。`crates/areka-seriko/src/bind.rs` の `apply_named_bind`（476 行目）は、その部品をいま着ているかを見ずに `MustSelectKept` を返すので、着ていない部品の `0` まで「無視した」と記録される。着ている部品の脱衣だけを `MustSelectKept` にし、着ていない部品の `0` は変化なしにすれば、この形の WARN はほぼ消え、本当に無視した指示の WARN は毎回残る。上の「2 回目から DEBUG」の案と比べて決める。`--dump-bind`（`crates/areka/src/offline_dump/bind_spec.rs`）も同じ関数を使う。
 
 ## 頭の `ClearAll` に乗っている働き（要件・設計で 1 つずつ決める）
 
