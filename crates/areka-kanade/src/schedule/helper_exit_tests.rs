@@ -1,11 +1,15 @@
 use tracing::Level;
 
 use crate::msg::{
-    CloseReason, ShioriDownKind, ShioriFailure, ShioriFault, ShioriFaultKind, ShioriOutcome,
+    CloseReason, KanadeStopCause, ShioriDownKind, ShioriFailure, ShioriFault, ShioriFaultKind,
+    ShioriOutcome,
 };
+use crate::schedule::log_capture::CapturedEvent;
 use crate::schedule::log_capture::{assert_not_logged, logged_once, step_capturing};
-use crate::schedule::translate_test_support::{config, steady_none};
+use crate::schedule::translate_test_support::{active, config, steady_none};
 use crate::schedule::{Action, Input, Phase, State, TermCause, step};
+use crate::talk::TalkId;
+use dola::time::testing::at_ms;
 
 fn close_pending() -> State {
     let (s, _) = step(
@@ -95,17 +99,192 @@ fn helper_exit_outside_closing_is_a_fault() {
     assert!(matches!(actions.as_slice(), [Action::ShioriUnload]));
 }
 
+fn closing_states() -> Vec<(&'static str, State)> {
+    let reason = Some(CloseReason::System);
+    let talk_id = TalkId(9);
+    let deadline = Some(at_ms(9_000));
+    let with = |phase: Phase, pending_close: Option<CloseReason>| State {
+        phase,
+        pending_close,
+        next_talk_id: 10,
+        ..State::initial()
+    };
+    vec![
+        (
+            "Steady{Some}+pending_close",
+            with(
+                Phase::Steady {
+                    talk: active(1, "OnBoot"),
+                },
+                reason,
+            ),
+        ),
+        ("BootMain+pending_close", with(Phase::BootMain, reason)),
+        (
+            "ChangePending+pending_close",
+            with(Phase::ChangePending, reason),
+        ),
+        (
+            "Steady{Some}+pending_close(切替から合流)",
+            with(
+                Phase::Steady {
+                    talk: active(2, "OnGhostChanging"),
+                },
+                reason,
+            ),
+        ),
+        (
+            "ClosePending{None}",
+            with(Phase::ClosePending { then: None }, None),
+        ),
+        (
+            "ClosePending{Some}",
+            with(
+                Phase::ClosePending {
+                    then: Some(CloseReason::System),
+                },
+                None,
+            ),
+        ),
+        (
+            "CloseTalkWait",
+            with(Phase::CloseTalkWait { talk_id, deadline }, None),
+        ),
+    ]
+}
+
+fn assert_closed_by_helper_exit(s: &State, actions: &[Action], events: &[CapturedEvent]) {
+    assert!(matches!(
+        s.phase,
+        Phase::Unloading {
+            cause: TermCause::HelperExitedWhileClosing
+        }
+    ));
+    assert!(matches!(actions, [Action::ShioriUnload]));
+    logged_once(events, Level::INFO, "close_helper_exited");
+}
+
+#[test]
+fn helper_exit_in_every_closing_phase_unloads_as_close() {
+    for (label, s) in closing_states() {
+        let (s, actions, events) = step_capturing(s, helper_down(), &config());
+        assert!(s.helper_gone, "{label}");
+        assert_closed_by_helper_exit(&s, &actions, &events);
+    }
+}
+
+#[test]
+fn transport_failures_while_closing_with_the_flag_unload_as_close() {
+    for make in [
+        || ShioriFailure::Ipc("pipe broken".into()),
+        || ShioriFailure::Timeout("30s".into()),
+    ] {
+        for (label, mut s) in closing_states()
+            .into_iter()
+            .filter(|(_, s)| !matches!(s.phase, Phase::CloseTalkWait { .. }))
+        {
+            s.helper_gone = true;
+            let input = Input::ShioriReply {
+                outcome: ShioriOutcome::Failed(make()),
+                origin: "test",
+            };
+            let (s, actions, events) = step_capturing(s, input, &config());
+            assert!(
+                matches!(
+                    s.phase,
+                    Phase::Unloading {
+                        cause: TermCause::HelperExitedWhileClosing
+                    }
+                ),
+                "{label}"
+            );
+            assert!(
+                matches!(actions.as_slice(), [Action::ShioriUnload]),
+                "{label}"
+            );
+            logged_once(&events, Level::INFO, "close_helper_exited");
+        }
+    }
+}
+
+#[test]
+fn helper_exit_without_a_closing_reservation_is_a_fault() {
+    let talk_id = TalkId(9);
+    let deadline = Some(at_ms(9_000));
+    let states = [
+        ("Steady{None}", steady_none()),
+        (
+            "BootInit",
+            State {
+                phase: Phase::BootInit,
+                ..State::initial()
+            },
+        ),
+        (
+            "ChangePending",
+            State {
+                phase: Phase::ChangePending,
+                ..State::initial()
+            },
+        ),
+        (
+            "ChangeClosePending",
+            State {
+                phase: Phase::ChangeClosePending,
+                ..State::initial()
+            },
+        ),
+        (
+            "ChangeCloseTalkWait",
+            State {
+                phase: Phase::ChangeCloseTalkWait { talk_id, deadline },
+                ..State::initial()
+            },
+        ),
+    ];
+    for (label, s) in states {
+        let (s, actions, events) = step_capturing(s, helper_down(), &config());
+        assert!(
+            matches!(
+                s.phase,
+                Phase::Unloading {
+                    cause: TermCause::Fault(_)
+                }
+            ),
+            "{label}"
+        );
+        assert!(
+            matches!(actions.as_slice(), [Action::ShioriUnload]),
+            "{label}"
+        );
+        assert_not_logged(&events, "close_helper_exited");
+    }
+}
+
 #[test]
 fn helper_exit_after_the_end_is_decided_keeps_it() {
+    let fault = || {
+        TermCause::Fault(ShioriFault {
+            kind: ShioriFaultKind::Timeout,
+            reason: "first".into(),
+        })
+    };
     let decided = [
         Phase::Unloading {
             cause: TermCause::Quit,
         },
         Phase::Unloading {
-            cause: TermCause::Fault(ShioriFault {
-                kind: ShioriFaultKind::Timeout,
-                reason: "first".into(),
-            }),
+            cause: TermCause::CloseSilent,
+        },
+        Phase::Unloading {
+            cause: TermCause::DeadlineExceeded,
+        },
+        Phase::Unloading {
+            cause: TermCause::Forced,
+        },
+        Phase::Unloading { cause: fault() },
+        Phase::Unloading {
+            cause: TermCause::HelperExitedWhileClosing,
         },
         Phase::Stopped,
     ];
@@ -118,8 +297,33 @@ fn helper_exit_after_the_end_is_decided_keeps_it() {
         let (s, actions, events) = step_capturing(s, helper_down(), &config());
         assert_eq!(phase_cause(&s.phase), kept);
         assert!(actions.is_empty());
-        logged_once(&events, Level::INFO, "fault_after_decided");
+        let ev = logged_once(&events, Level::INFO, "fault_after_decided");
+        assert_eq!(ev.fields.get("kept").map(String::as_str), kept);
+        assert_not_logged(&events, "close_helper_exited");
     }
+}
+
+#[test]
+fn helper_exit_close_stops_silently_without_script() {
+    let (s, _, _) = step_capturing(close_pending(), helper_down(), &config());
+    let mut s = s;
+    s.talk_record.closing = Some(r"\0じゃあね\-".to_string());
+    let (cause, _, closing) = crate::actor_stop::stop_term(&s);
+    assert_eq!(cause, Some(KanadeStopCause::CloseSilent));
+    assert_eq!(closing, None);
+    let (s, actions) = step(
+        s,
+        Input::ShioriReply {
+            outcome: ShioriOutcome::Unloaded,
+            origin: "Unload",
+        },
+        &config(),
+    );
+    assert!(matches!(s.phase, Phase::Stopped));
+    assert!(
+        actions.iter().all(|a| matches!(a, Action::StopSelf)),
+        "stop only"
+    );
 }
 
 fn phase_cause(phase: &Phase) -> Option<&'static str> {
