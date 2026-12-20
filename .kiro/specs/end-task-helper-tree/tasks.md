@@ -109,7 +109,7 @@
   - _Dispatch: standard — 記憶の置き場つきの World で停止の道と後の始末を組み立てる_
   - _Requirements: 5.7, 6.1, 6.2, 6.3, 6.4, 6.5, 6.7_
 
-- [ ] 5. 確かめ
+- [x] 5. 確かめ
 - [x] 5.1 触ったクレートの試験を通し、今の檻が緑のままであることを確かめる
   - areka-shiori-client・areka-kanade・areka-ghost・areka-session のテストを回す
   - 定常で手伝いが死ぬと故障になる e2e の檻、定常の死を故障にする運行表の試験と記録の試験、閉じる道の既存の試験（手伝いが最後まで生きている終わり方）が変わらず緑
@@ -118,7 +118,7 @@
   - _Dispatch: mechanical — 試験を回して結果を確かめるだけ_
   - _Requirements: 1.6, 3.1, 3.3, 3.5_
 
-- [ ] 5.2 実機でタスクマネージャーの「タスクの終了」を押し、記録と次の起動を確かめる
+- [x] 5.2 実機でタスクマネージャーの「タスクの終了」を押し、記録と次の起動を確かめる
   - 排他テストの机を取ってから行う（doc/impl-watch.md）
   - 既定のゴースト（emo2）1 体で areka を起こし、定常に入ってからタスクマネージャーの「タスクの終了」を押す
   - 記録で、閉鎖の記録（kanade か session）が 1 件・ゴーストの止まりが無言の閉鎖・アプリの終わりの出所が無言の閉鎖・印を外した記録と印が空の名簿の書き込み・SHIORI の故障の告知が無い、を確かめる。記憶のファイルで起動中の印が消えていることも見る。終了コードは確かめない（タスクマネージャーが本体を終わらせれば、終わらせた側が決める）。helper_exited が閉鎖の記録より前に出ていることも見る
@@ -133,3 +133,4 @@
 - areka-shiori-client の `process_host::stderr_tests::real_helper_stderr_reaches_the_sink` は i686 の手伝いの exe（`cargo build -p … --target i686-pc-windows-msvc`）を建てていない作業木では赤になる。この spec の変更とは関係ない。
 - areka-ghost の shiori4 の e2e は、i686 の `areka-shiori-testdll-v4`・`areka-shiori-host` と x86_64 の `areka-shiori-host` を先に建てないと赤になる（作業木ごとに 1 回）。
 - 実機 run3（12-20）: WM_CLOSE 01:48:19.4464Z → close_request_accepted .4469 → helper_exited .4515 → close_helper_exited（kanade・CloseAllPending）.4528 → ghost_quit CloseSilent .4568 → app_exit KanadeStopped(CloseSilent) .4584 → 窓を壊し始め .4614 で記録が途切れ、本体の終わりは 10:48:19.539（ローカル・待ちの側の時計）。ShioriFault の告知は無し。session_mark_cleared は出ず、run4 は session_mark_found・OnBoot の Ref6=halt。普通の閉じ方（run1・run4）では app_exit から印を消すまで約 35 ms。
+- 実機 run6（12-20・4.3 の後）: WM_CLOSE 04:12:34.3238Z → close_request_accepted .3243（helper_gone_at_accept=false）→ helper_exited .3288 → close_helper_exited（kanade・CloseAllPending）.3309 → ghost_quit CloseSilent .3340 → app_exit KanadeStopped(CloseSilent) .3365 → roster_written running="" .3441 → session_mark_ended_at_exit .3443（終わりの決めから約 8 ms・閉鎖要求の受け付けから約 20 ms）→ 窓を壊し始め .3478 で記録が途切れ、本体の終わりは 13:12:34.418（ローカル・閉鎖要求の受け付けから約 94 ms・終わりの決めから約 82 ms・印を外してから約 74 ms・終了コード 1 はタスクマネージャーが決めた値）。ShioriFault の告知は無し。印が消えたことは roster_written running="" と、run7 に session_mark_found が無いことで見た（記憶のファイルは run7 が書き直した）。run7 の次の起動は session_mark_found が無く、OnBoot の references は 1 つだけで Ref6=halt は無い。
