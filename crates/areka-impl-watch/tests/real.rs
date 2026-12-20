@@ -387,8 +387,8 @@ fn a_recorded_pid_of_another_living_process_does_not_count_as_present() {
     desk.assert_logged("tick", "Reclaimed { id: \"z\", why: \"watch absent\" }");
 }
 
-/// 流れ ⑤: `clear` で、走っていた見張り・マージの待ち・ひとり占めの申し込みの待ち・再開の待ちが
-/// 全部 3 で終わる。消す前の状態は別名で残る。
+/// 流れ ⑤: `clear` で、走っていた見張り・マージの待ち・ひとり占めの申し込みの待ちが全部 3 で
+/// 終わる。消す前の状態は別名で残る。
 #[test]
 #[ignore = "実機: 本物の実行ファイルを子プロセスで立てる。cargo test -p areka-impl-watch --test real -- --ignored --nocapture"]
 fn clear_ends_every_running_wait_and_watch_with_3() {
@@ -404,22 +404,18 @@ fn clear_ends_every_running_wait_and_watch_with_3() {
     let mut watch_c = desk.watch("c");
     let mut watch_l = desk.watch("l");
 
-    // l のひとり占めの申し込みで止まるのは c だけ（マージの持ち主 a とマージ待ちの b は対象外）。
+    // マージの机に持ち主が居る間の l のひとり占めの申し込みは並ぶだけで、誰にも停止要請は出ない。
     let sole = "request --id l --repo areka --desk test,sole --purpose p --wait";
     let mut sole_l = desk.waiter("l", "request", sole);
-    let status_md = desk.file("status.md");
-    let told = format!("stop requested by l\ndetails: {}\n", status_md.display());
-    assert_eq!(watch_c.end(), ok(&told));
-    let mut stopped_c = desk.waiter("c", "resume", "stopped --id c --wait");
-    // マージの持ち主が「済んだ」と言うまで、ひとり占めの番は来ない。
     std::thread::sleep(ONE_POLL);
     let state = desk.state();
     assert!(state["sole"].is_null(), "{state}");
-    assert_eq!(state["participants"]["c"]["status"], "stopped", "{state}");
-    assert_eq!(state["participants"]["a"]["status"], "working", "{state}");
-    assert_eq!(state["participants"]["b"]["status"], "working", "{state}");
+    for id in ["a", "b", "c", "l"] {
+        assert_eq!(state["participants"][id]["status"], "working", "{state}");
+    }
+    assert!(!desk.logged("request", "StopRequested"), "停止要請は出ない");
     let (watches, requests) = (
-        [&mut watch_a, &mut watch_b, &mut watch_l, &mut stopped_c],
+        [&mut watch_a, &mut watch_b, &mut watch_c, &mut watch_l],
         [&mut wait_b, &mut sole_l],
     );
     for running in watches.into_iter().chain(requests) {
@@ -436,11 +432,11 @@ fn clear_ends_every_running_wait_and_watch_with_3() {
     let kept: Value = serde_json::from_str(&read(Path::new(backup))).expect("退避は読める");
     assert!(has_participant(&kept, "a"), "{kept}");
 
-    // 参加者の記録を待つ見張り・再開の待ちは `removed`、申し込みを待つ待ちは `request gone`。
+    // 参加者の記録を待つ見張りは `removed`、申し込みを待つ待ちは `request gone`。
     assert_eq!(watch_a.end(), gone("removed"));
     assert_eq!(watch_b.end(), gone("removed"));
+    assert_eq!(watch_c.end(), gone("removed"));
     assert_eq!(watch_l.end(), gone("removed"));
-    assert_eq!(stopped_c.end(), gone("removed"));
     assert_eq!(wait_b.end(), gone("request gone"));
     assert_eq!(sole_l.end(), gone("request gone"));
 
