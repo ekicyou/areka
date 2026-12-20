@@ -176,3 +176,8 @@
 - 見つけた穴（棚卸57から続く）: ⑴ `\![set,scaling,横倍率,縦倍率]` の縦横別は、今の 1 つの倍率（`ScaleRatio`・`ScopeScaleCells`）と Out of Boundary の「拡大の式と逆算は変えない」と食い違う＝要件で決める。⑵ 刻む関数は「1 フレームに 1 回・頼みの後・値を書く前」だが、`frame_system` はゴーストごとに段を一続きに回す＝頼みを全員ぶん先に集めるか、刻む所を分けるかを設計で決める。⑶ `DolaAnimator` をキャラクターの窓ごとに 1 つ付け、変数の名前を位置・倍率・透明度の決まった数だけにすれば、保持値の表は伸びない。⑷ タグの倍率を合計 400% の上限に含めるか、100% 未満と負の倍率をどう掛けるかを要件で決める。議題 4（バルーン）は「バルーンも連携する」の設定に従う形が近い。交代モードで隠れた後も途中の動きを進めるかを要件で確かめる。
 - 見つけた穴（新しく）: ⑸ 時間をかけた `\![move]` でお座りの窓を毎フレーム `place_anchored` に通して確定するか、行き先だけを通して途中は素の位置で書き、着いた時に 1 回だけ確定するかを設計で決める。⑹ 時間をかけた倍率は毎フレーム `ShownShellScale` を変え、お座りの窓を毎フレーム座り直させる＝途中の座り直しを許すか、着いた時だけにするかを決める。⑺ 動きの途中に画面の構成が変わったとき、`frame/work_area_sync.rs` の 4 辺への沿わせ直しと途中の動きのどちらを先にするかを決める。
 - 古くなった記述: Approach の「空いている「アプリの倍率」の席」と、Upstream／Downstream の `shell-balloon-scale-setting` は済んだ。Boundary Candidates の `crates/areka/src/ghost_session_scope_scale.rs` は今 `crates/areka-session/src/ghost_session_scope_scale.rs`。議題 2 の当たり判定は、窓の透明度（wintf の `Visual` の `opacity`）を見る所が在る＝要件で確かめる。
+
+## `reactor-settings-window` からの申し送り（2026-12-20 着地）
+
+- 消費者台帳の正準の表（`crates/areka-runtime/src/consumer_ledger.rs`）に `open`・`configurationdialog` の 1 行が入った（`mailer` の行の後）。この spec が同じ表へ行を足すときは、その行を取り込んだうえで足す。
+- 設定の窓は、席の `DisplayScaling` が入り直した時点（`Insert<DisplayScaling>`）で表示倍率の欄を送り直す（`crates/areka/src/settings/mod.rs` の observer）。`\![set,scaling]` の時間をかけた倍率が `DisplayScaling` を毎フレーム入れ直す形になると、開いている設定の窓へ毎フレーム中身が送られる。台本の倍率を `DisplayScaling` に載せるか、別の値に持つかを設計で決めるときの論点にする。

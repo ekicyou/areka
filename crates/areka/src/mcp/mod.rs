@@ -64,7 +64,7 @@ pub(crate) fn close(world: &mut World) {
     world.remove_non_send::<McpInbox>();
     world.remove_non_send::<McpLater>();
     wait_user_response::close(world);
-    set_property::close(world);
+    crate::write_queue::close(world);
 }
 
 /// 溜まった要求を全件取り出して振り分け、その後で預かった組を全件覗く（Input の系）。

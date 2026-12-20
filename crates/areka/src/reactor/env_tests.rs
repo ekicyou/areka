@@ -48,6 +48,7 @@ fn each_scenario_is_read_with_its_point() {
         ("probe:10,20", TrialScenario::Probe),
         ("info:10,20", TrialScenario::Info),
         ("readme:10,20", TrialScenario::Readme),
+        ("settings:10,20", TrialScenario::Settings),
     ] {
         let os = OsString::from(text);
         let (env, events) = capture(|| resolve(None, Some(&os)));

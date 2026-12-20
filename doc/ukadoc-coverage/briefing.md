@@ -993,8 +993,8 @@ not_applicable = 0
 
 [[barrier]]
 page = "list_shiori_resource"
-implemented = 31
-vocabulary_only = 128
+implemented = 32
+vocabulary_only = 127
 degraded = 0
 absent = 0
 alias = 0
@@ -1025,6 +1025,7 @@ not_applicable = 0
 2026-12-18 に `version-info-menu` が右クリックメニューの「情報」（`inforootbutton.caption`）と、その中の「バージョン情報」（`firststaffbutton.caption`）の項目名を引くようにし、どちらも語彙のみから実装済みへ移した。同じ変更で `ghost-call` の「他のゴーストを呼ぶ」（`callghostrootbutton.caption`）も語彙のみから実装済みへ移した（`list_shiori_resource` は実装済み 31・語彙のみ 128 になった）。
 2026-12-19 に `window-snap` が両ページの `seriko.alignmenttodesktop` 系（各 4 項目）を縮退から実装済みへ移した（作業領域が変わったとき、`top`・`bottom`・`left`・`right` のどの辺へも沿わせ直すため。`descript_ghost` は実装済み 42・縮退 4、`descript_shell` は実装済み 40・縮退 1 になった）。
 2026-12-19 に `version-info-menu` が説明書の窓の文字コードの宣言 `readme.charset` を、ゴースト・シェル・バルーンの descript で未対応から実装済みへ移した（`descript_ghost` は実装済み 43・未対応 27、`descript_balloon` は実装済み 38・未対応 108、`descript_shell` は実装済み 41・未対応 59 になった）。
+2026-12-20 に `reactor-settings-window` が右クリックメニューの「設定…」（`configurationbutton.caption`）の項目名を引くようにし、語彙のみから実装済みへ移した（`list_shiori_resource` は実装済み 32・語彙のみ 127 になった）。
 
 ```toml
 [[barrier]]

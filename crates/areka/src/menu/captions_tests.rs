@@ -105,7 +105,7 @@ fn visibility_of(outcome: ResourceOutcome) -> (Visibility, Vec<String>) {
 /// 対応表は枠の数と同じ長さで、[`Frame::ORDER`] の順に各枠の組と、置き場の 3 枠と「すべて終了」
 /// （SHIORI のリソース名を持たない）を並べる。
 #[test]
-fn frame_captions_table_is_the_fifteen_rows() {
+fn frame_captions_table_is_the_sixteen_rows() {
     assert_eq!(
         FRAME_CAPTIONS.len(),
         Frame::ORDER.len(),
@@ -150,6 +150,11 @@ fn frame_captions_table_is_the_fifteen_rows() {
             (None, Frame::RootAdd, "置き場を追加…"),
             (None, Frame::RootFront, "置き場を先頭へ"),
             (None, Frame::RootRemove, "置き場を外す"),
+            (
+                Some("configurationbutton.caption"),
+                Frame::Settings,
+                "設定…"
+            ),
             (Some("inforootbutton.caption"), Frame::Info, "情報"),
             (Some("closebutton.caption"), Frame::Close, "終了"),
             (None, Frame::CloseAll, "すべて終了"),
@@ -164,6 +169,11 @@ fn frame_captions_table_is_the_fifteen_rows() {
 /// 枠からリソース名と既定名を引く。置き場の 3 枠はリソース名を持たない。
 #[test]
 fn resource_for_and_default_label_read_the_table() {
+    assert_eq!(
+        resource_for(Frame::Settings),
+        Some("configurationbutton.caption")
+    );
+    assert_eq!(default_label(Frame::Settings), "設定…");
     assert_eq!(resource_for(Frame::Info), Some("inforootbutton.caption"));
     assert_eq!(default_label(Frame::Info), "情報");
     assert_eq!(resource_for(Frame::Close), Some("closebutton.caption"));
@@ -432,7 +442,7 @@ fn timeout_defaults_every_id_with_one_warn_carrying_the_reason() {
     assert!(warns[0].contains("[menu]"), "{:?}", warns[0]);
     assert!(
         matches!(interpreted.visibility, Visibility::Show),
-        "返事が来なくてもメニューは出す（要件 3.7）"
+        "返事が来なくてもメニューは出す"
     );
 }
 

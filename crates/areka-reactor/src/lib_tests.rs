@@ -8,6 +8,20 @@ use crate::bridge::*;
 fn assert_owned<T: Send + 'static>() {}
 
 #[test]
+fn settings_types_are_send_and_comparable() {
+    assert_owned::<SettingsWindowDescription>();
+    assert_owned::<SettingsNotice>();
+    assert_owned::<PageRequest>();
+    let notice = Notice::Settings(SettingsNotice::Changed {
+        item: SettingId(1),
+        value: SettingValue::Integer(IntegerEntry::Value(MAX_INTEGER_ENTRY)),
+        serial: EditSerial(2),
+    });
+    assert_eq!(notice.clone(), notice);
+    assert_eq!(MAX_INTEGER_ENTRY, 9_999_999_999);
+}
+
+#[test]
 fn api_types_are_send_and_owned() {
     assert_owned::<FoundationState>();
     assert_owned::<UnavailableReason>();

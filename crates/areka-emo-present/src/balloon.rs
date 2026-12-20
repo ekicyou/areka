@@ -710,7 +710,7 @@ pub fn build_balloon_target_from_faces(
         faces,
         declarations,
         compose_mode,
-        AnimationLimits::from_env(),
+        AnimationLimits::current(),
     )
 }
 
@@ -755,8 +755,8 @@ pub fn build_balloon_target_from_faces_quiet(
         declarations,
         compose_mode,
         LoadRecords::Quiet,
-        // 採寸の読み手は動く絵の道に入らないので、上限は使われない（`bake_quiet` が環境から取る）。
-        AnimationLimits::from_env(),
+        // 採寸の読み手は動く絵の道に入らないので、上限は使われない（`bake_quiet` が今の上限を取る）。
+        AnimationLimits::current(),
     )
 }
 
