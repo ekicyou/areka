@@ -355,8 +355,11 @@ pub fn apply(
             _ => Verdict::NotApplied("not asked to stop"),
         },
         Command::Unstop { id } => {
-            // 走っている印の無いひとり占めがまだ持たれ・待たれていれば、この後の番の決め直しが
-            // 停止要請を出し直す。
+            // 取り消しの後は予約の段に見えてしまうので、停止の段の候補は取り消す前に求める。
+            // 持ち主のための停止要請は、この後の番の決め直しが出し直す。
+            let stopping = load_phase(state)
+                .filter(|(_, phase)| *phase == LoadPhase::Stopping)
+                .map(|(request, _)| (request.id.clone(), request.purpose.clone()));
             let mut any = false;
             for (key, participant) in state.participants.iter_mut() {
                 let target = id.as_ref().is_none_or(|id| id == key);
@@ -366,6 +369,9 @@ pub fn apply(
                 }
             }
             if any {
+                if let Some((candidate, purpose)) = stopping {
+                    turns::ask_to_stop(state, &candidate, &purpose, now, &mut events);
+                }
                 Verdict::Applied
             } else {
                 Verdict::NotApplied("nobody to unstop")

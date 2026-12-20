@@ -335,7 +335,7 @@ fn need_stop(state: &State, candidate: &str) -> Vec<String> {
 
 /// 候補のための停止要請: 止まる必要のある参加者のうち「作業中」の者に停止要請を出し、
 /// 候補のほかの「作業中」でない参加者の理由を候補へ付け替える。
-fn ask_to_stop(
+pub(super) fn ask_to_stop(
     state: &mut State,
     candidate: &str,
     purpose: &str,

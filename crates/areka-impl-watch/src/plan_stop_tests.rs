@@ -494,19 +494,14 @@ fn unstop_is_followed_by_new_stop_requests_while_a_load_test_without_the_mark_is
     let mut held = c_holds_with_a_stopped(&["A", "B", "C"]);
     ask_to_stop(&mut held, "B", "C");
 
-    // 待たれているだけのときは、取り消しで予約の段へ戻り、進める条件が満ちているので同じ呼び出しで
-    // 停止の段へ進み直す。
-    for (mut state, label, phase) in [
-        (wanted, "wanted", vec![stop_phase_started("C")]),
-        (held, "held", vec![]),
-    ] {
+    for (mut state, label) in [(wanted, "wanted"), (held, "held")] {
         let desk = desks(&state);
 
         let got = run(&mut state, &unstop(None), None, T0 + 9);
 
-        // 取り消しと同じ呼び出しの番の決め直しが、停止要請を出し直す。
+        // 停止の段は予約の段へ戻らず、同じ呼び出しで停止要請が出し直される。
         let asked = vec![stop_requested("A", "C"), stop_requested("B", "C")];
-        let events = [vec![unstopped("A"), unstopped("B")], phase, asked].concat();
+        let events = [vec![unstopped("A"), unstopped("B")], asked].concat();
         assert_eq!(got, applied(true, events), "{label}");
         for id in ["A", "B"] {
             let asked_again = (StopRequested, T0 + 9, Some("C"), Some(T0 + 9));
