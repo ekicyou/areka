@@ -198,11 +198,17 @@ areka-placement:
 - `src/follow/osuwari_seat.rs`（739 行）— `OsuwariSeat` の欄、`begin_osuwari` の引き継ぎと相手の読み、`place_osuwari` の入力と結果、`SeatCommit` の欄。`osuwari_no_target_search` の記録を消す。
 - `src/follow_osuwari_begin_tests.rs`・`src/follow_osuwari_geometry_tests.rs`・`src/follow_osuwari_seat_tests.rs` — 消した記録と、増えた欄に合わせる。
 - `src/reseed.rs` — `restart_descript_osuwari` は、台本か descript かによらず、走っているお座りを先に止める（シェルの切り替えは「止まる」に入る・要件 1.4・6.2）。
-- `src/spawn.rs` — `wire_zorder_pair` で `OtherWindows` と `WindowBesidePlan` を据え、`FrameFinalize` の並びに 2 つの系を足す。
+- `src/spawn.rs` — `wire_zorder_pair` で `WindowBesidePlan` を据え、`FrameFinalize` の並びに 2 つの系を足す。説明文の「末尾」の記述も直す。
+- `src/spawn_zorder_chain_wiring_tests.rs`・`src/spawn_zorder_pair_wiring_tests.rs` — 確定段の並びの字面と本数（4 → 6）に合わせる。
 
 areka-runtime:
 - `src/frame.rs`（590 行）— 相の呼び出し 4 行と、頭の相の一覧。`laps.lap()` の数は変えない（`phase_cost` の表と perf の道具が数で読む）。新しい呼び出しは、隣の相と同じ区間に入れる。
 - `src/frame/move_hold.rs` — `ShownRatioSource` に既定の実装つきの `osuwari_point` を足し、`EmoPresenter` の実装で読む。
+- `src/move_cue_place.rs`・`src/frame/timed_move.rs` は変えない（`SeatCommit` を持ち運ぶだけで、中を見ない）。
+- `src/frame_schedule_tests.rs` — 確定段の本数（4 → 6）に合わせる。
+
+areka（実行ファイル）:
+- `crates/areka/src/main.rs`（716 行）— 起動の文脈を据える `install_boot_context` の呼び出しの隣で、`OtherWindows::win32()` を据える 1 行を足す。
 
 surfaces.txt の側:
 - `crates/areka-parsers/src/shell/{model.rs, decode.rs, mod.rs}` — `DefRef::OsuwariPoint` と型、2 つのブレスの読みからの呼び出し、`mod` と再輸出。
@@ -251,7 +257,7 @@ flowchart TB
     Fg -- 座れる --> Take[前面を相手にし 直前の窓として覚える]
     Fg -- 座れない --> Last{直前の窓は座れるか}
     Last -- 座れる --> Keep[直前の窓のまま]
-    Last -- 座れない --> None[相手なし 直前の窓は覚えておく]
+    Last -- 座れない --> None[相手なし 直前の窓は まだ在るときだけ覚えておく]
 ```
 
 ### お座りの 1 回の計算
@@ -264,14 +270,23 @@ flowchart TB
     Held -- はい --> BaseT[相手が居るモニタの基準の矩形]
     Held -- いいえ --> OnT[相手の矩形で求める]
     OnT --> Clip{見切れか noclip は調べない}
-    Clip -- 見切れ --> BaseT
-    Clip -- 収まる --> Dpi{前回は見切れで そのときと窓の DPI が違うか}
-    Dpi -- はい --> Hold[止める印を付ける]
+    Clip -- 収まる --> Done[相手に座る]
+    Clip -- 見切れ --> Again{同じ DPI で見切れた後に相手へ戻ったか}
+    Again -- はい --> Hold[止める印を付ける]
     Hold --> BaseT
-    Dpi -- いいえ --> Done[相手に座る]
+    Again -- いいえ --> BaseT
 ```
 
-見切れと DPI の行き来は、キャラクターの窓の DPI を見分けに使う。表情の切り替えで大きさが変わったとき（DPI は同じ）は相手へ戻り、モニタを移って DPI が変わっただけのときは戻らない。止める印は、相手の窓か相手の矩形が変わったときに消す。
+見切れと DPI の行き来は、キャラクターの窓の DPI を見分けに使う。見切れたときの DPI を覚え、DPI の違う大きさで収まったら 1 回は相手へ戻す。戻した後、覚えた DPI でもう一度見切れたら、行き来が起きたと分かるので止める。拡大率の違うモニタの窓へ移っただけで、移った先の大きさなら収まるときは、相手に座れる（要件 4.6）。余分な移動は 1 往復で終わる（要件 4.7）。止める印は、相手の窓か相手の矩形が変わったときに消す。
+
+| 今の状態 | 今回の計算 | 次の状態 | 座る所 |
+|---|---|---|---|
+| `Held` | 調べない | `Held` | 基準 |
+| `Returned { clipped_dpi }` | 見切れ・窓の DPI が `clipped_dpi` と同じ | `Held` | 基準 |
+| ほか | 見切れ | `Clipped { dpi: 窓の DPI }` | 基準 |
+| `Clipped { dpi }` | 収まる・窓の DPI が `dpi` と違う | `Returned { clipped_dpi: dpi }` | 相手 |
+| `Returned { clipped_dpi }` | 収まる・窓の DPI が `clipped_dpi` と違う | そのまま | 相手 |
+| ほか | 収まる | `Clear` | 相手 |
 
 ## Requirements Traceability
 
@@ -436,7 +451,7 @@ pub struct OtherWindows(Box<dyn OtherWindowPort>);
 - `titles` の列挙は、帯と同じく最上の窓から `GetWindow(GW_HWNDNEXT)` で辿る（`window_band.rs` の `os_top`・`os_next`・上限 4096）。重なりの順が要るので `EnumWindows` は使わない。順の保証が文書に無い。
 - 題名は `InternalGetWindowText` で読む。`GetWindowTextW` は、自分のプロセスの窓には `WM_GETTEXT` を送る（Learn）。設定などの窓は別のスレッドが持つので、相手を待つと UI スレッドが止まるおそれがある。`InternalGetWindowText` は窓の構造から直に読む。Learn はこの関数を一般の用途に勧めていない（Open Questions の 2）。
 - `cloaked` は `DWMWA_CLOAKED` が 0 でないこと。別の仮想デスクトップの窓もこれで分かる見込みで、調べの 4 で確かめる。
-- World に `OtherWindows` が無ければ、見張りも読みも行わず相手なしとする。本番は `wire_zorder_pair` が必ず据える。既存のテストの World は据えないので、外で開いている窓に左右されない（要件 10.4）。
+- World に `OtherWindows` が無ければ、見張りも読みも行わず相手なしとし、探すお座りがあるときは `warn!` の `osuwari_watch_unavailable` を World につき 1 行残す。本番の口は `crates/areka/src/main.rs` だけが据える。`wire_zorder_pair` には置かない。本番の結線を呼ぶテスト（`areka-session` の `ghost_switch_test_support.rs` など）まで実の OS の口を持ち、後からお座りを足したテストが外の窓に左右されるため（要件 10.4）。
 
 #### OtherWindowWatch
 
@@ -475,6 +490,7 @@ pub struct WatchError { pub event_min: u32, pub code: u32 }
 - 絞り込み `is_relevant(event, hwnd, id_object, id_child, is_top_level, watched) -> bool` は純粋な関数にする。窓そのもの（`OBJID_WINDOW`・`CHILDID_SELF`）でない知らせは捨てる。文字のカーソルとポインタはここで落ちる（要件 6.4）。前面の知らせはいつも通す。破棄・位置・最小化は `watched` に在る窓だけ通す。現れた・題名・見え方は、`any_window` ならトップレベルの窓、そうでなければ `watched` の窓を通す。
 - 届く順の保証: 同じ登録の中は順どおり（Learn）。印は「変わった」の 1 つだけなので、順にも回数にも頼らない。
 - `watch` は、今の登録との差だけを足し引きする。前面が替わるたびに全部を登録し直さない。途中で 1 つでも登録に失敗したら、その呼び出しで足した分を解き、`WatchError` を返す。
+- 窓のスレッドの番号が 0（読んだ後に窓が消えた）なら、その窓は登録せずに飛ばし、印を立てて次の刻みで読み直す。失敗には数えない。次の読みでその窓は `Missing` になり、見張る窓から外れるので、繰り返さない。0 は `SetWinEventHook` では全部のスレッドを意味するので、渡さない。
 
 ##### State Management
 - 登録は `struct Hook(HWINEVENTHOOK)` が 1 つずつ持ち、`Drop` で `UnhookWinEvent` を呼ぶ。`Hook` の列は `OtherWindows` の中にあり、解く道は 3 つとも `Drop` を通る: 計画から外れた・空の計画を受けた・World が落ちる。失敗したら `warn!` を残す。
@@ -553,7 +569,7 @@ pub(crate) fn decide_beside(stack: &[Stacked], side: Option<BesideSide>, stay_on
 系は 2 つに分け、`FrameFinalize` の鎖に次の順で入れる: 組の確立 → 帯 → **`apply_window_beside`** → 組の維持 → 鎖 → **`recheck_window_beside`**。
 
 - 1 つ目を組の維持より前に置くのは、組の直しが予約の列に積まれ、測った時の並びで挿入位置を決めるため（今の帯の並びの理由と同じ・`spawn.rs:698-701`）。
-- 2 つ目は、その巡に鎖の計画が変わっていた項目だけを確かめ直す。鎖の適用は組と順を書き換えることがあり、`\![set,zorder,…]` のきっかけ（要件 7.12）を同じフレームで満たすために要る。1 つ目で直っていれば `Keep` になり、何も書かない。
+- 2 つ目は、その巡に鎖の計画が変わっていた項目だけを確かめ直す。「変わっていた項目」は、1 つ目の系が `ZOrderChainPlan.dirty` と項目ごとの印を見て `WindowBesidePlan` に控え、2 つ目の系が読んで消す。鎖の適用は読んだ巡に印を倒すので、2 つ目の系からは見えない。鎖の適用は組と順を書き換えることがあり、`\![set,zorder,…]` のきっかけ（要件 7.12）を同じフレームで満たすために要る。1 つ目で直っていれば `Keep` になり、何も書かない。
 - 隠れていた窓を出したことは、この系が自分で見つける。項目ごとに前の巡の `WindowHidden` の有無を覚え、外れた巡に確かめる。窓を出す指令は刻みの後に流れるので、順は見える前に直る（要件 6.6）。隠れている間も確かめは同じに行う。
 - 一式の窓に `WindowHandle` がそろうまで確かめを残す（起動の直後）。一式の窓が World から全部消えた項目は消す。
 
@@ -599,7 +615,8 @@ pub fn pick_target(target: &OsuwariTarget, last: Option<WindowId>, view: &Window
 - 題名は両方を `to_lowercase` にして、含むかを比べる。題名を持つ窓のうち手前から見て最初の座れる窓を取る。
 - シェルの窓はクラス名の表 `SHELL_CLASSES` で見分ける。見込みは `Progman`・`WorkerW`・`XamlExplorerHostIslandWindow`・`Windows.UI.Core.CoreWindow` で、調べの 5 で実際の値に置き換える。タスクバー（`Shell_TrayWnd`・`Shell_SecondaryTrayWnd`）は入れない（要件 2.3）。
 - 自分に戻る相手は、ゴーストを 1 つの点として辿る。候補の窓がゴースト G の窓なら、G のどれかのスコープの相手の持ち主へ進み、自分に着いたら `OwnGhost`。前後の順はゴーストに 1 つ（要件 7.8）なので、スコープごとでなくゴーストごとに見る。
-- 見張る窓: 直前の窓と、`@`・`#` に当たる窓は、座れなくても入れる（最小化から戻ったことを知るため・要件 5.4）。前面の窓は、座れるか、理由が変わりうるもの（`Minimized`・`Hidden`・`Cloaked`・`FrameUnreadable`）のとき入れる。復帰の途中で前面になった窓が、後から座れるようになるため。自分の窓・シェルの窓・所有された窓は入れない。
+- 直前の窓がもう無い（`Missing`）ときは `last` を `None` にして返す。最小化・非表示・別の仮想デスクトップのときだけ覚えておく。窓の番号は使い回されるので、閉じた窓の番号を覚えていると、別の窓を直前の窓と取り違える。
+- 見張る窓: 直前の窓と、`@`・`#` に当たる窓は、座れなくても入れる（最小化から戻ったことを知るため・要件 5.4）。前面の窓は、座れるか、理由が変わりうるもの（`Minimized`・`Hidden`・`Cloaked`・`FrameUnreadable`）のとき入れる。復帰の途中で前面になった窓が、後から座れるようになるため。自分の窓・シェルの窓・所有された窓・もう無い窓は入れない。`#数値` の窓が現れたことは、窓の一覧の知らせで分かる。
 - `#数値` が `isize` に収まらなければ `NotFound(Missing)`。
 
 #### OsuwariGeometry（足す分）
@@ -619,7 +636,8 @@ pub enum MonitorPick { .., OfTarget }
 /// 見切れの状態（相手の窓か矩形が変わったら `Clear` に戻す）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ClipState { #[default] Clear, /// 見切れた。そのときのキャラクターの窓の DPI
-    Clipped { dpi: u32 }, /// 行き来を止めている
+    Clipped { dpi: u32 }, /// 見切れた後、違う DPI で収まって相手へ戻った
+    Returned { clipped_dpi: u32 }, /// 行き来を止めている
     Held }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -666,7 +684,7 @@ pub struct OsuwariSeat {
 - **始め**（要件 1.4）: `begin_osuwari` は、今の部品があれば `last_sat` だけを新しい部品へ写す。部品を据えた後、座らせる前に `acquire_osuwari_target(world, window)` を呼び、その場で相手を読む。知らせは待たない。`end_osuwari` は部品ごと外すので、直前の窓は忘れる。
 - **位置の計算**: `place_osuwari` は部品の `target` を `SeatInput.target` に渡す。モニタは、相手があれば `OfTarget`、無ければ今の決まり。相手があった計算の後は `monitor` を `None` に戻す。相手が無くなった次の計算は、今ある「控えが無ければ窓の中心（ドラッグ中はカーソル）のモニタ」の道に入り、以後は控えが働く（要件 3.6）。
 - **お座りの点**: 窓の部品 `ShownOsuwariPoint`（emo-present の型）があれば、書かれた軸を `scale_point` で今の窓の大きさへ写す。書かれていない軸と、部品の無い窓は、`CanonDefaultBasepos` の点のまま（上下に裏返しても下端・要件 8.2）。
-- **台本の移動**: `clip` と `seated` も `SeatCommit` に載せ、比率と同じく書き込みが通った後に確定する。
+- **台本の移動**: `clip` と `seated` も `SeatCommit` に載せ、比率と同じく書き込みが通った後に確定する。`SeatCommit` は計算したときの `target` も持ち、確定のときに部品の `target` と違っていれば `clip` と `seated` を書かない。時間をかけた移動の途中で相手が変わったとき、始めの状態で上書きすると、着いた後の座り直しが新しい相手を断るため（要件 5.9）。
 - `osuwari_seat.rs` が書くのは `monitor`・`ratio`・`last_placed`・`clip`・`seated`、`osuwari_watch.rs` が書くのは `target`・`last_sat` と、相手が変わったときの `clip = Clear`。1 つの欄を書くファイルは 1 つにする（`clip` だけは、消すのが `osuwari_watch.rs`、進めるのが `osuwari_seat.rs`）。
 
 #### OsuwariWatch
@@ -703,11 +721,11 @@ pub(super) fn acquire_osuwari_target(world: &mut World, window: Entity);
 2. 探す窓が無ければ、空の計画で `watch` を呼んで全部を解き、戻る。別の吸着・シェルの切り替え・ゴーストの終了と切り替え・窓の破棄・組の子になったことは、どれも「探す窓の列が変わった」として同じ道を通る（要件 6.1・6.2）。
 3. 印を倒してから `look` で読み、探す窓を席の順・スコープの順に `pick_target` へ通す。`GhostLinks` は 1 つ選ぶごとに更新する。同じフレームで 2 体が互いを名指しても、後の 1 体が `OwnGhost` になる（要件 2.5）。
 4. 全部の `watch` を合わせた計画で見張りをそろえる。新しい登録をしたら 3 をもう 1 回行う。
-5. 相手の番号か矩形が変わった窓の部品を書き換え、`clip` を `Clear` に戻して `windows` に入れる。番号が変わった窓は `osuwari_target_changed` を 1 行残す。
+5. 相手の番号か矩形が変わった窓の部品を書き換え、`clip` を `Clear` に戻して `windows` に入れる。番号が変わった窓は `osuwari_target_changed` を 1 行残す。お座りの部品が在るのに探す窓の列に居ない窓（組の子になった窓）は、`target` を `None`・`clip` を `Clear` に戻す。古い相手が残ると、前後の順と自分に戻る相手の判定がその相手を読むため。この書き換えは、手順 2 で戻る前にも行う。
 
 - `frame_system` では、結線のある席が 1 つも無いときの早い戻りより**前**で呼ぶ。最後のゴーストが終わったフレームでも見張りを解くため。アプリの終了では World の破棄で `Hook` が解ける。
-- **失敗**（要件 6.5）: `watch` が `Err` を返し、`look` で相手の窓がもう無いと分かれば、消えた窓として選び直す。そうでなければ `error!` の `osuwari_watch_failed` を 1 行残し、`failed` を立て、全部の相手を無しにする。`failed` の間は登録をやり直さない。探す窓の列が変わったとき（お座りを始め直したとき）に 1 回だけやり直す。
-- `acquire_osuwari_target` は、始めた窓 1 つだけを `pick_target` へ通し、その窓の `watch` を今の計画に足す（ほかの窓の分は引かない）。そのうえで `searching` を空にして刻みを起こす。次の `refresh_osuwari_targets` は「探す窓の列が変わった」として、全体の計画を作り直す。ほかの窓の変化の知らせは、印を倒さないのでそのまま次へ残る。
+- **失敗**（要件 6.5）: `watch` が `Err` を返したら、`error!` の `osuwari_watch_failed` を 1 行残し、`failed` を立て、全部の相手を無しにする。`failed` の間は登録をやり直さない。探す窓の列が変わったとき（お座りを始め直したとき）に 1 回だけやり直す。窓が消えただけのときは `Err` にならない（OtherWindowWatch の節）。
+- `acquire_osuwari_target` は、始めた窓 1 つだけを `pick_target` へ通し、その窓の `watch` を今の計画に足す（ほかの窓の分は引かない）。そのうえで `searching` を空にして刻みを起こす。次の `refresh_osuwari_targets` は「探す窓の列が変わった」として、全体の計画を作り直す。ほかの窓の変化の知らせは、印を倒さないのでそのまま次へ残る。登録に失敗したら、上の「失敗」と同じに扱い、始めた窓は相手なしで基準の矩形に座る。`searching` は空にせず始めた窓を足し、次の刻みがやり直しを重ねないようにする。
 - `--interval=` は読まない（要件 5.5）。
 
 ### runtime
@@ -793,7 +811,7 @@ pub struct ShownOsuwariPoint {
 | 窓の読み（`IsWindow`・`GetWindow`・`IsIconic`・`GetClassNameW` ほか） | 渡すのは窓の番号と、呼び出しの間だけ生きるスタックの入れ物と、その長さ。消えた番号には OS が失敗か 0 を返す。番号が別の窓に使い回されても、読むだけなので壊すものは無く、事実は読むたびに取り直す |
 | `DwmGetWindowAttribute` | 渡す入れ物の型と大きさが属性と合う（枠は `RECT`、隠れは `u32`）。失敗の値なら入れ物を読まない |
 | `InternalGetWindowText` | 渡す長さは入れ物の長さ以下。返った長さの範囲だけを読む |
-| `SetWinEventHook` | 知らせの関数は `'static` の `extern "system" fn`。呼ぶのは UI スレッドで、`WinApp` がメッセージの待ちを回す。知らせは登録したスレッドに届く（Learn） |
+| `SetWinEventHook` | 知らせの関数は `'static` の `extern "system" fn`。呼ぶのは UI スレッドで、`WinApp` がメッセージの待ちを回す。知らせは登録したスレッドに届く（Learn）。スレッドに絞る登録では、番号 0 を渡す前に断る |
 | `UnhookWinEvent`（`Drop`） | 登録と同じスレッドで 1 回だけ呼ぶ。`Hook` は `!Send`（生のポインタを持つ）で、`OtherWindows` は NonSend なので、UI スレッドの外へ出ない。`Hook` は複製できない |
 | 知らせの関数 | 引数のポインタを辿らない。`thread_local!` の `Cell` と `try_borrow` だけを使い、panic しない |
 
@@ -830,9 +848,9 @@ pub struct ShownOsuwariPoint {
 
 - `pick_target`: 前面が座れる・座れないときの直前の窓・どちらも無い・前面が自分のゴースト（1.1〜1.3）。`@文字列` の大文字と小文字・重なりの順・座れない窓を飛ばす（1.5）。`#数値` の当たりと外れ（1.6・1.7）。
 - `unsittable`: 理由の全部と、名指しで 2.2・2.3 の除外が外れること、タスクバーが `active` で座れること（2.1〜2.6）。互いに座り合う 2 体・3 体の輪・自分のバルーン（2.5）。
-- 見張る窓: 最小化中の直前の窓と当たる窓が入り、シェルと自分の窓が入らないこと（5.4・6.4）。
+- 見張る窓: 最小化中の直前の窓と当たる窓が入り、シェルと自分の窓ともう無い窓が入らないこと。直前の窓が閉じたら忘れること（5.4・6.4）。
 - `seat_position`: 正典の相手に座る 5 行と見切れの 4 行（3.2・4.8）。比率 0.5 の 2 つの相手（3.4）。見切れでの比率の覚え直し（4.1）。`--margin=` の 4 辺の境目と `--noclip`（4.3・4.4）。相手なしで今の結果と同じ値（4.5）。
-- `ClipState`: 大きさの違う 2 つの DPI を交互に渡して 1 回で止まること、DPI が同じで大きさだけ変われば相手へ戻ること、相手が変われば解けること（4.6・4.7）。
+- `ClipState`: 状態の表の全部の行。大きさの違う 2 つの DPI を交互に渡して 1 往復で止まること、200% のモニタから 100% のモニタの窓へ移って収まるときは相手に座ること、DPI が同じで大きさだけ変われば相手へ戻ること、相手が変われば解けること（4.6・4.7）。
 - `scale_point`: 等倍・200%・負の倍率・端の値（8.3・8.4）。
 - `decide_beside`: 決まりの表の全部の行。間に見えない窓と自分の別の窓が居る `back`・最前面の相手・「常に手前」（7.1〜7.7）。
 - `is_relevant`: カーソル・ポインタ・子の窓・見張っていない窓の知らせが落ちること（6.4）。
@@ -842,10 +860,11 @@ pub struct ShownOsuwariPoint {
 
 - 始めた呼び出しの中で相手の位置に座ること。指定し直しで直前の窓を引き継ぎ、止める・シェルの切り替えで忘れること（1.3・1.4）。
 - 登録の増減: `fix` と組の子では登録 0。2 つのお座りの片方を止めても残り、最後の 1 つで 0 に戻ること。止める道は、別の吸着・シェルの切り替え・窓の破棄・ゴーストの終了の 4 つ（6.1・6.2）。
-- 知らせの無いフレームで `look` が 1 回も呼ばれないこと（6.3）。登録した後の読み直しで、間の変化を拾うこと。
+- 知らせの無いフレームで `look` が 1 回も呼ばれないこと（6.3）。登録した後の読み直しで、間の変化を拾うこと。座っている窓を閉じてデスクトップが前面になったとき、見張る窓が空になり、`failed` が立たず、基準の矩形に座ること（5.3）。
 - 登録の失敗で相手なし・`error!` 1 行・やり直しは始め直しのときだけ（6.5）。
-- 時間をかけた移動の途中と DPI の整合待ちの途中に相手が動き、着いた・解けたフレームで新しい相手に座ること（5.9）。ドラッグ中に相手が変わること（5.8）。
+- 時間をかけた移動の途中と DPI の整合待ちの途中に相手が動き、着いた・解けたフレームで新しい相手に座ること。始めが `Held` だった移動でも同じこと（5.9）。ドラッグ中に相手が変わること（5.8）。
 - 点だけの変化で座り直すこと、大きさと点が同時に変わって位置の計算が 1 回であること、点を書いていないシェルで部品が付かず位置が今と同じこと（8.5・8.8）。
+- 座っていた窓が組の子になると、相手が消え、前後の順が戻ること（6.1・7.6）。
 - 前後の順の公開: 小さいスコープ・見切れ・相手なしへの戻し・各きっかけ（7.6・7.8・7.10・7.12）。
 - `OtherWindows` を据えない World で、今あるお座りのテストがそのまま通ること（10.4）。
 
