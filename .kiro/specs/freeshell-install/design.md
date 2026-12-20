@@ -108,7 +108,7 @@ graph TB
 
 | 事柄 | 決めたこと | 理由 |
 |---|---|---|
-| 探す決まりの置き場 | `shells_for` の 1 つ。フォルダ名で引く `find_shell` も、その一覧から選ぶ | 段の順と隠し方が、呼ぶ場所によって食い違わない |
+| 探す決まりの置き場 | `shells_for` の 1 つ。フォルダ名で引く `find_shell` も、同じ段の組み立てを使う | 段の順と隠し方が、呼ぶ場所によって食い違わない |
 | 段の見分け | フォルダのパスから `shell_tier` で決める。「ゴーストの中」でも「そのゴーストのエイリアス」でもないものは、すべて最上位として扱う | 使っている途中で根を並びから外されても、シェルのフォルダには書かない |
 | 書庫の種別 | `InstallKind::FreeShell { declared }`。`accept` の無い `type,shell` も読み取りの段でこれに寄せる | 後ろの段は 1 つの種別を見ればよい。直し漏れはビルドで見つかる |
 | 記憶の置き場 | 根の並びを持つ `areka-session` が決めて、`areka-ghost` の実行系へ渡す | 実行系は根の並びを知らない |
@@ -343,9 +343,9 @@ pub fn find_shared_shell(roots: &BasewareRoots, folder: &str) -> Option<SharedSh
 ```
 
 - `shells_for` は、呼び手が `menu,hidden` を除くときも、隠しシェルのフォルダ名を先に取る。除くのは最後。
-- 最上位の走査から、一時の置き場と、`<根>/shell` がそのゴースト自身の `shell/` と同じ根を除く。後ろの場合は、ゴーストのフォルダそのものが根として足されていると起きる。
+- 最上位の走査から、一時の置き場と、`catalog::is_ghost_dir` が真の根を除く。後ろは、ゴーストのフォルダそのものが根として足された場合で、その `shell/` は最上位の `shell/` ではない。この除き方は `shells_for`・`find_shared_shell`・`install_root(Shell)`・`survey` で同じ関数を使う。
 - 根をまたぐ隠れは `Survey::hidden`（`StoreKind::Shell`）に、前の段が隠した最上位のシェルは `GhostShells::hidden` に入れる。`survey` の `shell_hidden` は、今の記録の意味を保つため、エイリアスが隠したものに限る。
-- `find_shell` は `shells_for` の一覧から選ぶ。記憶の値をパスとしてつながないので、`..`・区切り・絶対パスはどれにも当たらない。
+- `find_shell` は `shells_for` と同じ段の組み立てを前の段から順に使い、見つかった段で止める。ゴーストの中で見つかれば、最上位のシェルの `descript.txt` は読まない。記憶の値をパスとしてつながないので、`..`・区切り・絶対パスはどれにも当たらない。
 - `shell_alias_dir` は消し、呼び手を `find_shell` へ移す。
 - シェルが数百あると、一覧を作るたびに同じ数の `descript.txt` を読む。メニューのバルーンの一覧と同じ作りなので、控えは持たない。実機の確かめで遅ければ見直す。
 
@@ -358,12 +358,13 @@ impl BasewareRoot {
 }
 pub enum StoreKind { Ghost, Balloon, Shell }
 
-/// `dir` が、どれかのエイリアスのフォルダと同じ・その下・その上か（綴りの比べ）。
+/// `dir` が、どれかのエイリアスのフォルダと同じ・その下・その上か（実体のパスの比べ）。
 pub fn overlaps_alias(roots: &BasewareRoots, dir: &Path) -> bool;
 ```
 
-- `install_root(Shell)` は、見えている最上位のシェルの根、無ければ見つかるいちばん上の根を答える。
-- `vet_aliases` の調べる相手に、一時の置き場を除く根の `shell/` そのものを足す。その下・その上も同じ比べで当たり、理由は今と同じ `inside_root` になる。
+- `install_root(Shell)` は、見えている最上位のシェルの根、無ければ見つかるいちばん上の根を答える。ゴーストのフォルダそのものの根は選ばない。選ぶと、`directory` が `master` の書庫がそのゴーストの `shell/master` を上書きする。
+- `vet_aliases` の調べる相手に、一時の置き場を除く根の `shell/` そのものと、その直下のフォルダを、今と同じく実体のパス（`real_dir`）で足す。直下も調べるのは、`<根>/shell/<名>` がエイリアスのフォルダを指すジャンクションのとき、更新のエンジンが実体をたどって書くため。理由は今と同じ `inside_root` になる。
+- `overlaps_alias` も両方を `real_dir` で比べる。まだ無いフォルダは、在る所までの実体のパスに残りの名前を継いで比べる。
 - `vet_aliases` は起動のときに 1 回だけ働く。走っている途中で足された根がエイリアスのフォルダを含むことがあるので、書く直前の `overlaps_alias` を別に持つ。
 
 #### ShellIdentity
@@ -446,7 +447,8 @@ pub(crate) fn running_shell_field(roots: Option<&BasewareRoots>, ghost_dir: &Pat
 
 - `decide_boot_shell`: 記憶の名前を `find_shell` で引く。ゴーストの中のシェルは今と同じくフォルダ名、ほかは絶対パスを返す。見つからなければ今の警告 `boot_shell_missing` を残し、既定へ進む。
 - 既定のシェルの名前も同じに引く。ただし、ゴーストの中にその名前のフォルダが在れば、`descript.txt` が無くても今までどおりそのフォルダを使う。`master` に `descript.txt` の無い古いゴーストの姿が、最上位に `master` という名前のシェルを入れただけで変わるのを防ぐ。
-- 読み直しは `running_shell_dir` を通す。配布物のフォルダのシェルが書ける根へ写された後は、`\![reload,shell]` でも写しのほうを読む。
+- `\![reload,shiori]` は窓を残して実行系だけを組み直すので、探し直さず、今のシェルのフォルダをそのまま渡す。探し直すと、見えているシェルと、記憶・更新の対象が食い違う。
+- ほかの読み直しは `running_shell_dir` を通す。配布物のフォルダのシェルが書ける根へ写された後は、`\![reload,shell]` でも写しのほうを読む。
 - 今のシェルの名前を、ほかの段のシェルが後から取ったときは、要件 4.1 の順に従って前の段のシェルになる。
 - 切り替えの組み立ての依頼は、候補の `dir` から作る。ゴーストの中のシェルはフォルダ名、ほかは絶対パス。
 
@@ -459,6 +461,7 @@ pub(crate) fn layer_root(world: &World, ghost_dir: &Path, shell_dir: &Path) -> P
 pub(crate) fn boot_shell<'a>(world: &World, ghost_root: &Path, shell: Option<&'a str>) -> BootShell<'a>;
 ```
 
+- `BootContext` が無いときは、空の根の並びとして扱う。ゴーストの中のシェルは今の置き場、ほかはゴーストの側になる。
 - 呼ぶ所は 3 つ: `runtime_boot.rs` の `boot_runtime`（起動と実行系の組み直し）、`ghost_session.rs` の倒れ先の起動、`hooks.rs` の `set_shell_dir`（切り替えと読み直し）。倒れ先は `boot_with_gate` を門なしで呼ぶ形に替える。
 
 #### UserRootCopy・RootsReport
@@ -471,7 +474,7 @@ pub(crate) fn boot_shell<'a>(world: &World, ghost_root: &Path, shell: Option<&'a
 
 #### Judge・Destination・InstallWorker・InstallDesk
 
-- `alias_target_refused`: `FreeShell` では、どれかの根の `shell/<directory>` か、同梱の `balloon/<名>` が `overlaps_alias` に当たるときだけ真。今のゴーストがエイリアスかは見ない。
+- `alias_target_refused`: `FreeShell` では、`install_root(Shell)` が答える根（書ける根へ写すときは写し先も）の `shell/<directory>` か、同梱の `balloon/<名>` が `overlaps_alias` に当たるときだけ真。入れ先でない根は見ない。今のゴーストがエイリアスかは見ない。
 - `CatalogDestinations::shell_root` は `answer(StoreKind::Shell, …)`。写しの決まりはバルーンと同じ。
 - `install_into` は、フリーシェルの同梱のバルーンが、ほかの根の同じフォルダ名のバルーンを隠すか隠されるとき、`shared_companion_overlap` を残す。
 - 入れた後の隠れ: `FreeShell` は、`shells_for` の `hidden` に入れたフォルダが在れば `installed_shell_hidden`（隠した側のフォルダ付き）を残す。`Shell` は、ゴーストの中の物がエイリアスに隠れるときだけ今の記録を残す。最上位のシェルの隠れを、今の記録に混ぜない。
@@ -483,7 +486,7 @@ pub(crate) fn boot_shell<'a>(world: &World, ghost_root: &Path, shell: Option<&'a
 - `updateother` は `shells_for` の一覧を前から見るので、ゴーストの中、最上位の順に当たる。
 - シェルの対象の `alias` の印は `overlaps_alias` で決める。今の「エイリアス由来なら更新しない」道で断る。
 - `prepare_targets` は、`homeurl` があり `alias` でないバルーンとシェルを `copy_for_write` へ通す。
-- 手続きの口 `UpdatePorts` に `shell_changed(&self, dir: &Path)`（既定は何もしない）を足し、シェルの対象が `Changed` で終わるたびに呼ぶ。本番の口は `DeskAsk::ShellChanged { dir }` を窓口へ送り、窓口が更新を頼んだ席を除いて `log_shared_shell_users` を呼ぶ。途中でやめた依頼でも、変わったシェルの記録は残る。
+- 手続きの口 `UpdatePorts` に `shell_changed(&self, dir: &Path)`（既定は何もしない）を足し、シェルの対象でエンジンが `Updated` を返した直後に呼ぶ。対象の終わり方で決めると、書いた後に席が閉じて `Abandoned` になった分が漏れる。本番の口は `DeskAsk::ShellChanged { dir }` を窓口へ送り、窓口が更新を頼んだ席を除いて `log_shared_shell_users` を呼ぶ。途中でやめた依頼でも、変わったシェルの記録は残る。
 
 #### SharedShellUsers
 
@@ -556,15 +559,15 @@ pub(crate) fn log_shared_shell_users(
 
 ### Unit Tests
 - `areka-nar` `freeshell_tests.rs`（12.1）: `accept` なし・`accept` が空・`type,freeshell`・`type,freeshell` と `accept` の 4 つの読み取り。本体が `<根>/shell/<名>/`、同梱が `<根>/balloon/<名>/` に入る。`refresh,1` と `refreshundeletemask` の残し方。同梱の確定に失敗すると本体も元へ戻る。
-- `catalog_shells_tests.rs`（12.2）: 3 段の順。根の順と根の中の順。`menu,hidden` が後の段の同じ名前を隠す。一時の置き場と、ゴースト自身を指す根を除く。`find_shell` が `..`・区切り・絶対パスに当たらない。最上位が空のとき、一覧が今と同じ。`shell/` と同じ・下・上のエイリアスが `inside_root` になる。
+- `catalog_shells_tests.rs`（12.2）: 3 段の順。根の順と根の中の順。`menu,hidden` が後の段の同じ名前を隠す。一時の置き場と、ゴースト自身を指す根を除く。`find_shell` が `..`・区切り・絶対パスに当たらない。最上位が空のとき、一覧が今と同じ。`shell/` と同じ・下・上のエイリアスと、`shell/<名>` のジャンクションが指すエイリアスが `inside_root` になる。ゴーストのフォルダそのものの根を、一覧にも入れ先にも使わない。
 - `shell_id_tests.rs`（12.3）: 識別子の 3 段。`..`・区切り・`:`・`CON`・末尾の `.` と空白・長い値が置き場の外へ出ず、違う名前になる。大文字と小文字だけの違いが同じ名前になる。写しに隠れた元のシェルを、かぶりに数えない。根を並びから外した後も、置き場がゴーストの側になる。
 - `shared_shell_resolve_tests.rs`（12.2）: `name` が `master` の最上位のシェルより、ゴーストの中の `master` が先に当たる。`random` が最上位を選ばない。`lastinstalled` が、どのゴーストでも当たり、隠れているときは当たらない。
 - `install/freeshell_tests.rs`（12.1・12.2）: 今のゴーストがエイリアスでも受け入れる。`accept` の無いサプリメントは失敗のまま。入れ先がエイリアスと重なれば書かずに断る。実行ファイルの隣のシェルへの上書きは、写しへ書き、元を変えない。隠れの記録が出る。
 
 ### Integration Tests
 - `session_tests/shared_shell_memory_tests.rs`（12.3）: 起動と切り替えの両方で、シェルの層へ書いた値がゴーストの側に入り、シェルのフォルダの木が前後で変わらない。シェルのフォルダに `profile/areka/sylphya.toml` が在っても読まず、`sylphya.sqlite` も作らない。`refresh,1` の入れ直しと偽の取得口での更新の後も、値が残る。2 つのゴーストの値が混ざらない。ゴーストの中のシェルとエイリアスのシェルは、今の置き場のまま。
-- `shared_shell_boot_tests.rs`（12.2）: 記憶したフォルダ名・既定の名前・無いシェルの起動。ゴーストの中に `descript.txt` の無い `master` が在れば、最上位の `master` を使わない。`\![reload,ghost]` と `\![reload,shell]` の後も同じシェルで、写した後は写しを読む。`\![open,explorer,shell,名前]` の順。
-- `update/shared_shell_tests.rs`（12.4）: 今のシェルと `updateother`。書ける根への写し。`homeurl` の無い対象を飛ばす。エイリアスと重なる対象を書かずに断る。頼んだ席だけを読み直し、ほかの席は記録だけ。途中でやめた依頼でも、変わったシェルの記録が残る。
+- `shared_shell_boot_tests.rs`（12.2）: 記憶したフォルダ名・既定の名前・無いシェルの起動。ゴーストの中に `descript.txt` の無い `master` が在れば、最上位の `master` を使わない。`\![reload,ghost]` と `\![reload,shell]` の後も同じシェルで、写した後は写しを読む。`\![reload,shiori]` は今のフォルダのまま。`\![open,explorer,shell,名前]` の順。
+- `update/shared_shell_tests.rs`（12.4）: 今のシェルと `updateother`。書ける根への写し。`homeurl` の無い対象を飛ばす。エイリアスと重なる対象（ジャンクションの先も）を書かずに断る。頼んだ席だけを読み直し、ほかの席は記録だけ。途中でやめた依頼でも、書いた後に席が閉じたときも、変わったシェルの記録が残る。
 - `install.txt` の無いシェルの書庫は、`file_drop` の振り分けでファイルのまま、手続きへ直に渡すと `invalid type` になり、根の中が変わらない（2.1・2.2・12.1）。
 
 ### 実機の確かめ
