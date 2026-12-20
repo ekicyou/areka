@@ -46,6 +46,8 @@ mod close_all;
 pub mod events;
 /// `OnCloseAll` の GET と NOTIFY の組み立て。例外として `pub`。
 pub mod events_close_all;
+/// 故障へ進む前の終わり方の決めと、その記録。
+mod helper_exit;
 /// 完了の帳簿（`Tag` 付きの post の結果と `OnHostComplete` の要求）。
 pub(crate) mod host_complete;
 /// テスト専用のログ捕捉ヘルパ（捕捉窓と表明）。
@@ -236,10 +238,14 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
         // quit ゲートを迂回して Unloading{Forced} へ直行する。
         Input::ForceQuit { reason } => force_quit(state, reason),
 
-        // 死活報告（暫定 seam）: error! 記録の上 Unloading{Fault} へ。
+        // 死活報告: error! 記録の上、手伝いの終わりなら観測の旗を立てて共通終端へ。
         Input::ShioriDown { kind, reason } => {
             tracing::error!(target: "kanade", event = "shiori_down", reason = %reason, "SHIORI 死活報告を受領——終了系列（Fault）へ");
-            to_unloading_fault(state, ShioriFault::from_down(kind, reason))
+            let mut state = state;
+            if kind == crate::msg::ShioriDownKind::HelperExited {
+                state.helper_gone = true;
+            }
+            to_unloading_fault(state, ShioriFault::from_down(kind, reason), config)
         }
 
         Input::TalkDone(done) => on_talk_done(state, done, config),
@@ -351,7 +357,7 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
         // ExecutionState: 相を問わず（終了中・停止後も）写しを更新するだけ（行動は返さない）。
         Input::ExecutionState(update) => on_execution_state(state, update),
 
-        Input::TranslateDone(result) => translate::on_done(state, result),
+        Input::TranslateDone(result) => translate::on_done(state, result, config),
 
         // ChoiceTimeoutDue: Steady だけが選択待ちの帳簿を持つ。ほかの相は観測だけ（`last_now` は動かさない）。
         Input::ChoiceTimeoutDue { now } => match state.phase {
@@ -520,11 +526,23 @@ fn to_unloading_quit(mut state: State, at: &'static str) -> (State, Vec<Action>)
     (state, vec![Action::ShioriUnload])
 }
 
-/// 呼出失敗・死活報告の共通終端: Unloading{Fault}＋ShioriUnload（unload は best-effort）。
-/// `fault` は失敗の種類と理由（停止通知まで運ぶ）。
-fn to_unloading_fault(mut state: State, fault: ShioriFault) -> (State, Vec<Action>) {
-    state.phase = Phase::Unloading {
-        cause: TermCause::Fault(fault),
+/// 呼出失敗・死活報告の共通終端: 決まった後は保ち、閉じる途中の手伝いの死は閉鎖、ほかは
+/// Unloading{Fault}＋ShioriUnload（unload は best-effort）。`fault` は失敗の種類と理由（停止通知まで運ぶ）。
+fn to_unloading_fault(
+    mut state: State,
+    fault: ShioriFault,
+    config: &KanadeConfig,
+) -> (State, Vec<Action>) {
+    let verdict = helper_exit::verdict(&state);
+    helper_exit::record(&state, &verdict, &fault, config);
+    state.phase = match verdict {
+        helper_exit::Verdict::Keep => return (state, Vec::new()),
+        helper_exit::Verdict::CloseByHelperExit => Phase::Unloading {
+            cause: TermCause::HelperExitedWhileClosing,
+        },
+        helper_exit::Verdict::Fault => Phase::Unloading {
+            cause: TermCause::Fault(fault),
+        },
     };
     // close 系遷移の掃除点。なお choice in-flight の `Failed` は本経路へ来ない
     // ——[`on_shiori_reply`] の先行アームが steady へ委譲するためである。
@@ -660,7 +678,7 @@ fn on_shiori_reply(
         && awaits_reply(&state.phase)
     {
         tracing::error!(target: "kanade", event = "shiori_failed", error = %failure, "SHIORI 呼出失敗——終了系列（Fault）へ");
-        return to_unloading_fault(state, ShioriFault::from_failure(failure));
+        return to_unloading_fault(state, ShioriFault::from_failure(failure), config);
     }
 
     // 応答待ちでない Phase への ShioriReply は構造上発生しない（防御アーム）。
@@ -681,7 +699,11 @@ fn on_shiori_reply(
 /// Unloading 中の ShioriReply: Unloaded／Failed とも Stopped＋StopSelf へ（Failed は error!）。
 fn unloading_reply(mut state: State, outcome: ShioriOutcome) -> (State, Vec<Action>) {
     if let ShioriOutcome::Failed(ref failure) = outcome {
-        tracing::error!(target: "kanade", event = "unload_failed", error = %failure, "Unload 失敗——終了系列は継続し停止する");
+        let cause = match &state.phase {
+            Phase::Unloading { cause } => cause.label(),
+            _ => "stopped",
+        };
+        tracing::error!(target: "kanade", event = "unload_failed", error = %failure, cause, "Unload 失敗——終了系列は継続し停止する");
     }
     state.phase = Phase::Stopped;
     (state, vec![Action::StopSelf])

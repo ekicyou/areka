@@ -50,6 +50,7 @@ pub fn run_ghost_quit_phase(world: &mut World) -> bool {
             continue;
         };
         consumed = true;
+        let stopped = crate::seat_closing::helper_exit::reclassify(world, seat, stopped);
         if switch_in_flight(world, seat).is_some() {
             ghost_switch::on_ghost_stopped(world, seat, stopped);
         } else {
@@ -90,6 +91,7 @@ pub(crate) fn quit_without_reservation(
         "kanade の終了系列が完了した: 全ゴースト窓を閉じる"
     );
     let closed = quit_app(world, ExitOrigin::KanadeStopped(stopped.cause));
+    crate::session_mark::end_seat_at_exit(world, seat);
     if closed == 0 {
         tracing::debug!(
             event = "ghost_quit_no_windows",

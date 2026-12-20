@@ -777,6 +777,7 @@ pub(crate) fn boot_wired(
         resource_sink,
         kanade_stop,
         seams,
+        shiori_probe.clone(),
     );
 
     // 起動記録 SET sink の登録点。dispatcher を起こす直前の 1 か所なので、wired／fallback の

@@ -290,6 +290,8 @@ pub(crate) struct State {
     pub waits: WaitQueue,
     /// 最後に封をしたトークの喋った中身（中断の印を立てる先。相に依らず引ける）。
     pub spoken: Option<(TalkId, std::sync::Arc<areka_talk::SpokenTalk>)>,
+    /// 手伝いのプロセスの終わりを観測済みか（一度立ったら戻さない）。
+    pub helper_gone: bool,
 }
 
 impl State {
@@ -321,6 +323,7 @@ impl State {
             completes: CompleteState::default(),
             waits: WaitQueue::default(),
             spoken: None,
+            helper_gone: false,
         }
     }
 
@@ -397,6 +400,22 @@ pub(crate) enum TermCause {
     DeadlineExceeded,
     /// 失敗の種類と理由を運ぶ（停止通知へそのまま写す）。
     Fault(ShioriFault),
+    /// 閉じる途中で手伝いのプロセスが終わっていた（運ぶ値は無い・公開の語では無言の閉鎖）。
+    HelperExitedWhileClosing,
+}
+
+impl TermCause {
+    /// 終了系列の起因の記録用の語。
+    pub(crate) fn label(&self) -> &'static str {
+        match self {
+            TermCause::Quit => "quit",
+            TermCause::Forced => "forced",
+            TermCause::CloseSilent => "close_silent",
+            TermCause::DeadlineExceeded => "deadline_exceeded",
+            TermCause::Fault(_) => "fault",
+            TermCause::HelperExitedWhileClosing => "helper_exited_while_closing",
+        }
+    }
 }
 
 /// 状態機械が返す副作用指示（シェルが実行する）。

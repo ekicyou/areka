@@ -137,7 +137,7 @@ fn assert_emptied_and_later_posts_dropped(s: State) {
     if matches!(
         s.phase,
         Phase::Unloading {
-            cause: TermCause::Fault(_)
+            cause: TermCause::Fault(_) | TermCause::HelperExitedWhileClosing
         } | Phase::Stopped
     ) {
         assert!(actions.is_empty());
@@ -370,6 +370,18 @@ fn fault_unload_sends_nothing_and_warns_the_count_once() {
     );
     assert!(matches!(s.phase, Phase::Stopped));
     assert_not_logged(&events, "host_complete_undelivered");
+}
+
+#[test]
+fn helper_exit_unload_sends_nothing_and_warns_the_count_once() {
+    let (mut s, _) = playing_with_queue();
+    s.phase = Phase::Unloading {
+        cause: TermCause::HelperExitedWhileClosing,
+    };
+    let (s, actions, events) = step_capturing(s, send(Some("t10"), false), &config());
+    assert!(actions.is_empty());
+    assert_undelivered_once(&events, "3");
+    assert!(s.completes.pending.is_empty());
 }
 
 #[test]

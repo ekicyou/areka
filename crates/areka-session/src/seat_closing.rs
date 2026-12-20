@@ -22,6 +22,13 @@ pub enum CloseScope {
 }
 
 #[derive(Debug)]
+struct ClosingSeat {
+    seat: GhostSeatId,
+    scope: CloseScope,
+    helper_gone_at_accept: bool,
+}
+
+#[derive(Debug)]
 struct AllClose {
     seat: GhostSeatId,
     scope: u32,
@@ -59,7 +66,7 @@ enum SeatEnd {
 /// 止まりかけの席と、すべて終了・アプリの終わりの最中（UI スレッドの Resource）。
 #[derive(Resource, Default, Debug)]
 pub struct SeatClosing {
-    closing: Vec<(GhostSeatId, CloseScope)>,
+    closing: Vec<ClosingSeat>,
     all: Option<AllClose>,
     app_ending: bool,
     /// 背景で降ろし中の、名簿に載る席とそのフォルダ（後始末が失敗したら印へ戻す）。
@@ -68,7 +75,7 @@ pub struct SeatClosing {
 
 impl SeatClosing {
     fn contains(&self, seat: GhostSeatId) -> bool {
-        self.closing.iter().any(|&(s, _)| s == seat)
+        self.closing.iter().any(|e| e.seat == seat)
     }
 }
 
@@ -109,8 +116,9 @@ pub fn request_close(world: &mut World, seat: GhostSeatId, scope: u32) {
     if in_seat_map::<MouseWiring>(world, seat).is_some() {
         crate::ghost_swap::mark_closing(world, seat);
     }
+    let gone = helper_exit::helper_exited(world, seat);
     if send(world, seat, reason) {
-        accept(world, seat, reason, scope);
+        accept(world, seat, reason, scope, gone);
     }
 }
 
@@ -162,8 +170,11 @@ pub fn request_close_all(world: &mut World, seat: GhostSeatId, scope: u32) {
             || in_seat_map::<MouseWiring>(world, target).is_none()
         {
             close_unwired(world, target, scope, CloseScope::All);
-        } else if send(world, target, reason) {
-            accept(world, target, reason, scope);
+        } else {
+            let gone = helper_exit::helper_exited(world, target);
+            if send(world, target, reason) {
+                accept(world, target, reason, scope, gone);
+            }
         }
     }
 }
@@ -490,8 +501,8 @@ fn between_ghosts(world: &World, seat: GhostSeatId) -> bool {
 
 fn release(world: &mut World, seat: GhostSeatId) -> Option<CloseScope> {
     let mut closing = world.get_resource_mut::<SeatClosing>()?;
-    let at = closing.closing.iter().position(|&(s, _)| s == seat)?;
-    Some(closing.closing.remove(at).1)
+    let at = closing.closing.iter().position(|e| e.seat == seat)?;
+    Some(closing.closing.remove(at).scope)
 }
 
 pub(crate) fn has_other_seat(world: &World, seat: GhostSeatId) -> bool {
@@ -507,7 +518,7 @@ pub(crate) fn default_elsewhere(world: &World, seat: GhostSeatId) -> bool {
 
 pub(crate) fn forget_closing_seat(world: &mut World, seat: GhostSeatId) {
     if let Some(mut closing) = world.get_resource_mut::<SeatClosing>() {
-        closing.closing.retain(|&(s, _)| s != seat);
+        closing.closing.retain(|e| e.seat != seat);
     }
 }
 
@@ -555,7 +566,13 @@ fn send(world: &mut World, seat: GhostSeatId, reason: CloseReason) -> bool {
     true
 }
 
-fn accept(world: &mut World, seat: GhostSeatId, reason: CloseReason, scope: u32) {
+fn accept(
+    world: &mut World,
+    seat: GhostSeatId,
+    reason: CloseReason,
+    scope: u32,
+    helper_gone_at_accept: bool,
+) {
     let how = if reason.is_all() {
         CloseScope::All
     } else {
@@ -564,16 +581,24 @@ fn accept(world: &mut World, seat: GhostSeatId, reason: CloseReason, scope: u32)
     world
         .get_resource_or_init::<SeatClosing>()
         .closing
-        .push((seat, how));
+        .push(ClosingSeat {
+            seat,
+            scope: how,
+            helper_gone_at_accept,
+        });
     tracing::info!(
         event = "close_request_accepted",
         seat = %seat,
         ghost = %seat_ghost_name(world, seat),
         scope,
         all = reason.is_all(),
+        helper_gone_at_accept,
         "[seat_closing] 終了の指示を送り止まりかけに数えた"
     );
 }
+
+#[path = "seat_closing_helper_exit.rs"]
+pub(crate) mod helper_exit;
 
 #[cfg(test)]
 #[path = "seat_closing_tests.rs"]

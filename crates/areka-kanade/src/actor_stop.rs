@@ -27,6 +27,7 @@ pub(crate) fn stop_cause_of(state: &State) -> Option<KanadeStopCause> {
         TermCause::CloseSilent => KanadeStopCause::CloseSilent,
         TermCause::DeadlineExceeded => KanadeStopCause::DeadlineExceeded,
         TermCause::Fault(fault) => KanadeStopCause::Fault(fault.clone()),
+        TermCause::HelperExitedWhileClosing => KanadeStopCause::CloseSilent,
     })
 }
 
@@ -52,7 +53,7 @@ pub(crate) type StopTerm = (
 pub(crate) fn stop_term(state: &State) -> StopTerm {
     let closing = match state.phase {
         Phase::Unloading {
-            cause: TermCause::Forced | TermCause::Fault(_),
+            cause: TermCause::Forced | TermCause::Fault(_) | TermCause::HelperExitedWhileClosing,
         } => None,
         Phase::Unloading { .. } => state.talk_record.closing.clone(),
         _ => None,

@@ -342,3 +342,57 @@ fn withdraw_drops_an_unbound_entry_so_a_later_bind_takes_the_new_one() {
     roster.running(&app, ids[1]).expect("定常");
     assert_eq!(stored(&app), (some("a|b"), some("a|b")));
 }
+
+#[test]
+fn end_at_exit_takes_the_seat_off_the_mark_and_finish_settles_it_by_teardown() {
+    let ended = |label: &str| {
+        let (tmp, app, mut roster, ids) = two_running(label);
+        assert!(roster.end_at_exit(&app, ids[1]).expect("外す"));
+        (tmp, app, roster, ids)
+    };
+
+    let (_tmp, app, mut roster, _ids) = ended("roster-end-at-exit-clean");
+    assert_eq!(
+        stored(&app),
+        (some("a"), some("a|b")),
+        "印から外し、記憶に残す"
+    );
+    roster
+        .finish(&app, &FinishOutcome::default())
+        .expect("書く");
+    assert_eq!(stored(&app), (None, some("a|b")), "きれいなら外したまま");
+
+    let (_tmp, app, mut roster, ids) = ended("roster-end-at-exit-unclean");
+    let outcome = FinishOutcome {
+        app_keep: None,
+        unclean_seats: vec![ids[1]],
+    };
+    roster.finish(&app, &outcome).expect("書く");
+    assert_eq!(
+        stored(&app),
+        (some("b"), some("a")),
+        "降ろしがきれいでなければ印へ戻す"
+    );
+
+    let (_tmp, app, mut roster, _ids) = ended("roster-end-at-exit-app-keep");
+    let outcome = FinishOutcome {
+        app_keep: Some("run_failed"),
+        unclean_seats: Vec::new(),
+    };
+    roster.finish(&app, &outcome).expect("書く");
+    assert_eq!(
+        stored(&app),
+        (some("a|b"), some("a|b")),
+        "外す前の状態へ戻す"
+    );
+}
+
+#[test]
+fn end_at_exit_on_a_seat_without_a_live_entry_writes_nothing() {
+    let (_tmp, app, mut roster, ids) = two_running("roster-end-at-exit-absent");
+    roster.remove_clean(&app, ids[1]).expect("外す");
+    let (result, events) = log_capture_kit::capture(|| roster.end_at_exit(&app, ids[1]));
+    assert_eq!(result, Ok(false));
+    assert_eq!(count_event(&events, "roster_written"), 0, "{events:?}");
+    assert_eq!(count_event(&events, "roster_seat_absent"), 1, "{events:?}");
+}

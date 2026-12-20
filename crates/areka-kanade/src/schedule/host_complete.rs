@@ -122,7 +122,7 @@ pub(super) fn on_complete_reply(
         ShioriOutcome::Failed(failure) => {
             tracing::warn!(target: "kanade", event = "host_complete_failed", count = 1, "OnHostComplete の往復が失敗した——送れなかった完了の件数");
             tracing::error!(target: "kanade", event = "shiori_failed", error = %failure, "SHIORI 呼出失敗——終了系列（Fault）へ");
-            super::to_unloading_fault(state, ShioriFault::from_failure(&failure))
+            super::to_unloading_fault(state, ShioriFault::from_failure(&failure), config)
         }
         outcome => super::on_shiori_reply(state, outcome, origin, config),
     }

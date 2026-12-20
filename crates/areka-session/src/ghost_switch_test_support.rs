@@ -18,6 +18,8 @@ use std::collections::HashMap;
 use std::panic::Location;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+#[cfg(test)]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 #[cfg(test)]
 use std::sync::{Arc, Condvar, Mutex};
@@ -95,6 +97,7 @@ pub struct Stall {
     at: &'static str,
     /// （入ったか・解かれたか）と、解かれたことを知らせる条件変数。
     state: Arc<(Mutex<(bool, bool)>, Condvar)>,
+    ended: Arc<AtomicBool>,
 }
 
 #[cfg(test)]
@@ -104,6 +107,7 @@ impl Stall {
         Self {
             at: id,
             state: Arc::default(),
+            ended: Arc::default(),
         }
     }
 
@@ -116,6 +120,11 @@ impl Stall {
     pub(crate) fn release(&self) {
         self.state.0.lock().expect("stall poisoned").1 = true;
         self.state.1.notify_all();
+    }
+
+    /// 手伝いのプロセスが終わったことにする（以後の死活は `Exited`・下ろさない）。
+    pub(crate) fn end_helper(&self) {
+        self.ended.store(true, Ordering::Release);
     }
 
     /// GET の入口（SHIORI のアクターのスレッド）。`id` が栓の GET なら解かれるまで待つ。
@@ -132,7 +141,7 @@ impl Stall {
     }
 }
 
-/// [`Stall`] を前に置いた台本の偽の SHIORI（止まるのは GET の入口だけ・ほかは台本へそのまま渡す）。
+/// [`Stall`] を前に置いた台本の偽の SHIORI（止まるのは GET の入口だけ・死活は [`Stall::end_helper`] の後だけ `Exited`・ほかは台本へそのまま渡す）。
 #[cfg(test)]
 struct StalledBackend {
     inner: ScriptedShioriBackend,
@@ -165,6 +174,9 @@ impl ShioriBackend for StalledBackend {
     }
 
     fn status(&mut self) -> HelperStatus {
+        if self.stall.ended.load(Ordering::Acquire) {
+            return HelperStatus::Exited(ExitKind::Abnormal(1));
+        }
         self.inner.status()
     }
 
