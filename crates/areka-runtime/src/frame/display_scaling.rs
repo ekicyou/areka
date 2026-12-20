@@ -17,6 +17,7 @@ use areka_placement::descript_window_keys::BalloonSyncScale;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::display_scaling::{DisplayScaling, StandardSizes, seat_display_scaling};
 use areka_placement::dpi_sync::DpiSyncHold;
+use areka_placement::follow::ResizeRule;
 use areka_placement::reseed_scaling::{
     reseed_for_scaling, scaling_reseed_scopes, take_keyword_bases,
 };
@@ -59,7 +60,7 @@ impl ZoomSource for EmoPresenter {
 }
 
 /// 見えている target は描き直し、見えていない target は窓の大きさだけを出す報告源。
-struct VisibleOrHidden<'a, S>(&'a mut S);
+pub(super) struct VisibleOrHidden<'a, S>(pub(super) &'a mut S);
 
 impl<S: ZoomSource> ScaleReportSource for VisibleOrHidden<'_, S> {
     fn refresh_scale_report(&mut self, world: &mut World, target: TargetId) -> Option<(u32, u32)> {
@@ -170,6 +171,7 @@ fn note_capped_in_seat(capped: &mut HashSet<TargetId>, seat: GhostSeatId, world:
                     window,
                     scope,
                     kind,
+                    rule: ResizeRule::Anchor,
                 });
             }
         }
@@ -357,7 +359,7 @@ fn fold_change(mut scaling: DisplayScaling, change: ScalingChange) -> DisplaySca
     scaling
 }
 
-fn seat_has_held_window(world: &World, seat: GhostSeatId) -> bool {
+pub(super) fn seat_has_held_window(world: &World, seat: GhostSeatId) -> bool {
     seat_windows(world, seat).is_some_and(|windows| {
         windows.scopes().any(|scope| {
             [windows.char_window(scope), windows.balloon_window(scope)]
@@ -412,6 +414,7 @@ fn pass_zooms_and_pick_changed<S: ZoomSource>(
                     window,
                     scope,
                     kind,
+                    rule: ResizeRule::Anchor,
                 });
             }
         }

@@ -32,7 +32,7 @@ fn directive(scope: u32, tokens: &[&str]) -> MoveDirective {
 
 /// 測りの検体と同じ形: scope1 の右下を scope0 の左下へそろえる。
 fn beside_scope0() -> PositionCue {
-    PositionCue::Move(directive(
+    PositionCue::instant_move(directive(
         1,
         &[
             "--X=0",
@@ -46,7 +46,7 @@ fn beside_scope0() -> PositionCue {
 
 /// 原点を基準に横だけ `x` へ置く（基準の窓を持たない移動・縦は据え置き）。
 fn to_global(scope: u32, x: i32) -> PositionCue {
-    PositionCue::Move(directive(scope, &[&format!("--X={x}"), "--base=global"]))
+    PositionCue::instant_move(directive(scope, &[&format!("--X={x}"), "--base=global"]))
 }
 
 fn x_of(harness: &FrameHarness, scope: usize) -> Option<i32> {

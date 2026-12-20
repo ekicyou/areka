@@ -844,3 +844,25 @@ fn a_scope_added_between_frames_is_observed_from_the_next_frame() {
     let (_, after) = capture(|| harness.frame(&mut world));
     assert_eq!(errors(&after), vec![UNATTACHED_SCOPE.to_string()]);
 }
+
+/// 中断を畳んだ相は、そのとき出ていた台詞のトークの番号を時間つきの窓の状態へ渡す。
+#[test]
+fn a_user_break_hands_the_talk_on_screen_to_the_timed_windows() {
+    let (tx, rx) = mpsc::channel::<TalkLifecycleSignal>();
+    let mut wiring = wiring_with(synth_assets(&[]), runtime(), EmoPresenter::new());
+    wiring.lifecycle_rx = rx;
+    let mut world = world_at(at_ms(0));
+    for signal in [
+        TalkLifecycleSignal::TalkStarted {
+            at: SIGNAL_AT,
+            talk_id: Some(areka_sakura::TalkId(9)),
+        },
+        TalkLifecycleSignal::UserBreak { at: SIGNAL_AT },
+    ] {
+        tx.send(signal).expect("受信端は wiring が保持している");
+    }
+
+    run_balloon_visibility_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
+
+    assert_eq!(wiring.timed.borrow().breaks(), &[areka_sakura::TalkId(9)]);
+}

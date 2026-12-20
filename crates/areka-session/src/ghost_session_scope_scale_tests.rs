@@ -2,6 +2,7 @@
 
 use super::test_support::{applied, ratio};
 use super::*;
+use areka_emo_present::TagScale;
 use areka_sylphya::store::MemBackend;
 use areka_sylphya::{
     AskerContext, AskerId, DottedResolution, PersistScope, ScopeRoots, SylphyaInit, SylphyaParts,
@@ -68,8 +69,8 @@ fn percent_text_table() {
 
 #[test]
 fn scaling_text_joins_the_same_percent_twice() {
-    assert_eq!(scaling_text(ratio(144, 96)), "150,150");
-    assert_eq!(scaling_text(ratio(1, 3)), "33.33,33.33");
+    assert_eq!(scaling_text(ratio(144, 96), TagScale::ONE), "150,150");
+    assert_eq!(scaling_text(ratio(1, 3), TagScale::ONE), "33.33,33.33");
 }
 
 /// 150% の画面の例で 4 つの形が `150,150` と `144` を返す。
@@ -250,4 +251,24 @@ fn wire_without_table_answers_nothing() {
     for shape in SHAPES {
         assert_eq!(resolve(&r, &name(shape, "0")), None, "{shape}");
     }
+}
+
+/// 途中は最後に描いた値（今の値 × タグ）を、恒等のときは今と同じ文字を返す。
+#[test]
+fn scaling_reads_the_last_drawn_tag() {
+    let t = table_150();
+    let r = wired(t.clone());
+    let shape = SHAPES[0];
+    assert_eq!(resolve(&r, &name(shape, "0")).as_deref(), Some("150,150"));
+    for (x, y, want) in [(50.0, 200.0, "75,300"), (-100.0, 100.0, "-150,150")] {
+        let mut v = applied(144, 96, Some(144));
+        v.tag = TagScale::from_percent(x, y).unwrap();
+        t.set(0, TargetWindow::Shell, v);
+        assert_eq!(resolve(&r, &name(shape, "0")).as_deref(), Some(want));
+    }
+    assert_eq!(
+        resolve(&r, &name(SHAPES[1], "0")).as_deref(),
+        Some("150,150"),
+        "バルーンの行は自分のタグの倍率を保つ"
+    );
 }

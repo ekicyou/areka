@@ -5,17 +5,18 @@
 //! [`ScaleChange`] を積む。取り出すのは呼び手（毎フレームの相）で、表示層は kanade・sylphya・
 //! スコープを知らない（[`TargetId`] のまま渡す）。
 
-use super::{EmoPresenter, ScaleRatio, TargetId};
+use super::{EmoPresenter, ScaleRatio, TagScale, TargetId};
 
-/// 絵にかかった倍率と、それを出した窓の DPI（`DPI` が無ければ `None`）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 絵にかかった倍率と、それを出した窓の DPI（`DPI` が無ければ `None`）と、描いたタグの倍率（上限で下げた後）。
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AppliedScale {
     pub ratio: ScaleRatio,
     pub dpi_x: Option<u16>,
+    pub tag: TagScale,
 }
 
 /// 表示成立点で（倍率・DPI）が装着ごとの起点と違った記録。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ScaleChange {
     pub target: TargetId,
     /// 起点（`None`＝この装着で初めて決まった）。

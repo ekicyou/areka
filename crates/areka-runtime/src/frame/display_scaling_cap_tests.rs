@@ -112,6 +112,7 @@ fn a_window_capped_from_boot_leaves_one_line_from_the_scale_record() {
     let applied = AppliedScale {
         ratio: ScaleRatio::new(4, 1).expect("0 でない"),
         dpi_x: Some(192),
+        tag: areka_emo_present::TagScale::ONE,
     };
     let record = ScaleChange {
         target: shell_target(0),

@@ -11,12 +11,14 @@ use dola::TimePoint;
 use super::placement::{PlacementClip, PlacementKind, SurfacePlacement};
 use super::promotion::{AutoPromotion, DemoteReason, Phase, SurfaceReadiness, Verdict};
 use super::promotion_shape::{
-    Ineligible, Origin, ShapeInput, check_shape, owner_later_overlap, regrow, surface_rect,
+    Ineligible, Origin, ShapeInput, check_shape, owner_later_overlap, px_to_dip, regrow,
+    surface_rect,
 };
 use super::world_visual::{ClipClass, ReportedIssues, ScanEntry, ScanKind, TreeIssue, TreeScan};
 use crate::ecs::graphics::components::SurfaceGraphics;
 use crate::ecs::graphics::systems::format_entity_name;
 use tracing::{debug, warn};
+use windows_numerics::Matrix3x2;
 
 /// 1 回の判断が読み書きする部品（節は `AutoPromotion` を必ず持つ・手動の持ち主は持たない）。
 pub(crate) type PromotionData = (
@@ -32,8 +34,8 @@ pub(crate) struct RoundContext {
     pub now: Option<TimePoint>,
     /// 装置と WUC の資源が在るか。
     pub device_ready: bool,
-    /// 親の持ち主の拡大（`GlobalArrangement`）。
-    pub scale: f32,
+    /// 親の持ち主の DIP から親の描画面の物理ピクセルへの変換（`replay_transform` と同じ）。
+    pub to_px: Matrix3x2,
     /// 親の描画面の物理の大きさ。
     pub host_px: (u32, u32),
 }
@@ -103,7 +105,7 @@ pub(crate) fn run_round_into(
     let input = |idx| ShapeInput {
         scan,
         idx,
-        scale: ctx.scale,
+        to_px: ctx.to_px,
         host_px: ctx.host_px,
     };
     // 根ごと・毎フレーム回るので、相と原点の作業の列はスレッドごとに使い回す。
@@ -142,10 +144,7 @@ pub(crate) fn run_round_into(
                         _,
                     )) => Some(Origin {
                         px: *origin_px,
-                        dip: (
-                            origin_px.0 as f32 / ctx.scale,
-                            origin_px.1 as f32 / ctx.scale,
-                        ),
+                        dip: px_to_dip(*origin_px, ctx.to_px),
                         size_px: *size_px,
                     }),
                     _ => None,
@@ -287,7 +286,7 @@ fn decide(
             let input = ShapeInput {
                 scan,
                 idx: i,
-                scale: ctx.scale,
+                to_px: ctx.to_px,
                 host_px: ctx.host_px,
             };
             let shape = || {

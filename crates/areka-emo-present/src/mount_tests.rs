@@ -155,7 +155,7 @@ fn arrangement_is_logical_native_with_scale_k_and_on_add_chain_runs() {
 
     // --- 4. 原寸と k の変更（DPI 変化・面切替の経路）でも同じ形を保つ。
     let k2 = ScaleRatio::new(2, 1).expect("2/1");
-    mount.set_layout(&mut world, (7, 5), k2);
+    mount.set_layout(&mut world, (7, 5), k2, crate::TagScale::ONE);
     let arr = world
         .get::<Arrangement>(surface)
         .expect("set_layout 後も Arrangement を持つ");
@@ -265,7 +265,7 @@ fn same_value_writes_do_not_trigger_change_detection() {
     world.increment_change_tick();
 
     // --- 同値の書き込み。
-    mount.set_layout(&mut world, (382, 547), k);
+    mount.set_layout(&mut world, (382, 547), k, crate::TagScale::ONE);
     assert!(
         !changed(&world, surface) && !changed(&world, group),
         "同値の set_layout で Changed<Arrangement> を立ててはならない"
@@ -273,7 +273,7 @@ fn same_value_writes_do_not_trigger_change_detection() {
 
     // --- 陽性対照 1: 違う k なら持ち主だけが立つ。
     let k2 = ScaleRatio::new(2, 1).expect("2/1");
-    mount.set_layout(&mut world, (382, 547), k2);
+    mount.set_layout(&mut world, (382, 547), k2, crate::TagScale::ONE);
     assert!(
         changed(&world, surface) && !changed(&world, group),
         "k だけが変われば持ち主の係数だけが動く"
@@ -282,7 +282,7 @@ fn same_value_writes_do_not_trigger_change_detection() {
     // --- 陽性対照 2: 原寸が変わればまとめの寸も動く。
     world.clear_trackers();
     world.increment_change_tick();
-    mount.set_layout(&mut world, (100, 50), k2);
+    mount.set_layout(&mut world, (100, 50), k2, crate::TagScale::ONE);
     assert!(changed(&world, group), "原寸が変わればまとめの寸も動く");
     let arr = world.get::<Arrangement>(group).expect("まとめの配置");
     assert_eq!((arr.size.width, arr.size.height), (100.0, 50.0));
@@ -333,7 +333,7 @@ fn operations_on_a_mount_whose_entities_are_gone_each_leave_a_warn() {
 
     let ((), events) = log_capture_kit::capture(|| {
         mount.set_visible(&mut world, false);
-        mount.set_layout(&mut world, (3, 2), ScaleRatio::ONE);
+        mount.set_layout(&mut world, (3, 2), ScaleRatio::ONE, crate::TagScale::ONE);
         mount.despawn(&mut world);
     });
 

@@ -89,6 +89,7 @@ pub fn run_balloon_visibility_phase(
         balloon_visibility: state,
         balloon_models,
         talk_ends,
+        timed,
         ..
     } = wiring;
 
@@ -117,6 +118,9 @@ pub fn run_balloon_visibility_phase(
     let mut hidden = log_external_transitions(state, &observations);
 
     let decision = decide(state, &observations, frame_now, timeout);
+    for &talk in &decision.user_breaks {
+        timed.get_mut().note_user_break(talk);
+    }
 
     // 待ち時間の予約: タイムアウト計測が動いている間だけ、満了の時刻に合わせて
     // 次の起床を預ける。預けられる期限は最も早い 1 つだけで、到来すると倒れる——だから

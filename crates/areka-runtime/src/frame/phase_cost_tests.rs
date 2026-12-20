@@ -34,9 +34,9 @@ fn an_on_timer_counts_each_phase() {
 fn the_window_closes_after_one_second_with_the_sums() {
     let t0 = Instant::now();
     let mut window = FrameCostWindow::default();
-    let mut one = [0u64; 22];
+    let mut one = [0u64; 23];
     one[0] = 3_000;
-    one[19] = 40_000;
+    one[20] = 40_000;
 
     assert!(window.record(t0, &one).is_none());
     assert!(
@@ -66,13 +66,13 @@ fn the_window_closes_after_one_second_with_the_sums() {
 /// 1 µs に満たない相も ns の和で積もり、窓の行に出る。
 #[test]
 fn sub_microsecond_phases_add_up_in_the_window() {
-    let line = format_window_line(1000, 120, &[400; 22]);
+    let line = format_window_line(1000, 120, &[400; 23]);
     let f = fields(&line);
     assert!(f.contains(&("text_advance_us", "0")), "{line}");
-    assert!(f.contains(&("total_us", "8")), "{line}");
+    assert!(f.contains(&("total_us", "9")), "{line}");
     let mut window = FrameCostWindow::default();
     let t0 = Instant::now();
-    let mut one = [0u64; 22];
+    let mut one = [0u64; 23];
     one[7] = 400;
     for i in 0..10 {
         let _ = window.record(t0 + Duration::from_millis(i), &one);
@@ -86,7 +86,7 @@ fn sub_microsecond_phases_add_up_in_the_window() {
 /// 行は `[frame_cost]` で始まり、相のフィールドは実行順に 1 度ずつ出る。
 #[test]
 fn the_line_names_every_phase_once_in_order() {
-    let line = format_window_line(1000, 1, &[1_000; 22]);
+    let line = format_window_line(1000, 1, &[1_000; 23]);
     assert!(line.starts_with("[frame_cost] kind=window "), "{line}");
     let names: Vec<&str> = fields(&line).into_iter().map(|(k, _)| k).collect();
     let mut seen = std::collections::HashSet::new();
@@ -117,7 +117,7 @@ fn run_seat_phases_laps_once_per_phase() {
 /// 名前の並びが `run_seat_phases` の相の呼び出しの順と合い、相と相の間で区間を 1 つずつ閉じる。
 #[test]
 fn phase_names_follow_the_order_of_run_seat_phases() {
-    const CALLS: [(&str, &str); 22] = [
+    const CALLS: [(&str, &str); 23] = [
         ("text_advance", "run_text_advance_phase("),
         ("attach", "run_attach_phase("),
         ("scope_add", "run_scope_add_phase("),
@@ -133,6 +133,7 @@ fn phase_names_follow_the_order_of_run_seat_phases() {
         ("window_state", "run_window_state_phase("),
         ("resnap_shell", "resnap_shell_targets("),
         ("move_drain", "run_move_drain_phase("),
+        ("timed_window", "run_timed_window_phase("),
         ("move_shift", "run_move_shift_phase("),
         ("finalize_chain", "finalize_chain_once("),
         ("realign_chain", "realign_chain_once("),

@@ -7,7 +7,9 @@ use wintf::ecs::window::drain_window_pos_commands;
 
 use super::super::chain_finalize::ScriptPlaced;
 use super::super::sticky_group_ledger::{apply_set_sticky, seed_sticky_descript};
-use super::sticky_follow::{begin_char_drag, follow_partners_on_drag, follow_sticky_move};
+use super::sticky_follow::{
+    StickyStep, begin_char_drag, follow_partners_on_drag, follow_sticky_move,
+};
 use super::test_support::{
     fake_handle, point, position_of, single_monitor_snapshot, window_pos_sized,
 };
@@ -110,7 +112,13 @@ fn a_move_cue_moves_only_the_partner_in_its_seat() {
         seat_a,
     } = two_seats();
 
-    follow_sticky_move(&mut world, seat_a, 0, PointPx { x: 40, y: 0 });
+    follow_sticky_move(
+        &mut world,
+        seat_a,
+        0,
+        PointPx { x: 40, y: 0 },
+        StickyStep::Final,
+    );
 
     assert_eq!(
         (

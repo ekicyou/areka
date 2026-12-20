@@ -1,4 +1,4 @@
-//! 描く列の比べの項。描く列と描画面の拡大から COM を持たない項の列を作り、
+//! 描く列の比べの項。描く列と描画面の変換から COM を持たない項の列を作り、
 //! 前と今の列を比べる。項は描く列の Pop 以外の命令と 1 対 1（同じ順）。
 
 use super::super::MixMode;
@@ -186,16 +186,15 @@ fn outward(exact: [f32; 4]) -> Option<PxRect> {
     })
 }
 
-/// 世界の外接矩形と行列を拡大で物理へ写す（`emit` が D2D に渡すのと同じ f32 の掛け算）。
+/// 世界の外接矩形と行列を描画面の変換 `root` で物理へ写す（`emit` が D2D に渡すのと同じ f32 の掛け算）。
 /// 返すのは `exact`・`linear`・`origin`。有限でない値が 1 つでもあれば `None`。
 fn physical(
     world_aabb: Aabb,
     world_mat: Matrix3x2,
-    scale: (f32, f32),
+    root: Matrix3x2,
 ) -> Option<([f32; 4], [f32; 4], [f32; 2])> {
-    let s = Matrix3x2::scale(scale.0, scale.1);
-    let b = world_aabb.transform(s).0;
-    let m = world_mat * s;
+    let b = world_aabb.transform(root).0;
+    let m = world_mat * root;
     let exact = [b.left, b.top, b.right, b.bottom];
     let linear = [m.m11, m.m12, m.m21, m.m22];
     let origin = [m.m31, m.m32];
@@ -290,12 +289,12 @@ pub(crate) fn item_entry(
     world_aabb: Aabb,
     interpolation: D2D1_INTERPOLATION_MODE,
     mix: MixMode,
-    scale: (f32, f32),
+    root: Matrix3x2,
     parent: &Parent,
     surface: (u32, u32),
     range_independent: bool,
 ) -> Option<DamageEntry> {
-    let (exact, linear, origin) = physical(world_aabb, world_mat, scale)?;
+    let (exact, linear, origin) = physical(world_aabb, world_mat, root)?;
     let bounds = item_bounds(exact, linear, interpolation, mix, parent, surface)?;
     let mut id = hasher(TAG_DRAW);
     hash.hash(&mut id);
@@ -339,12 +338,12 @@ fn hash_mix(mix: MixMode, h: &mut DefaultHasher) {
 /// （`SOURCE_OVER` なら 1 枚の外接矩形とにじみの余白、ほかは親の鎖の矩形の切り抜きか全面）。
 pub(crate) fn group_entry(
     group: &GroupLayer,
-    scale: (f32, f32),
+    root: Matrix3x2,
     parent: &Parent,
     surface: (u32, u32),
 ) -> Option<DamageEntry> {
     let sheet = group.local_aabb.transform(group.world_mat);
-    let (exact, linear, origin) = physical(sheet, group.world_mat, scale)?;
+    let (exact, linear, origin) = physical(sheet, group.world_mat, root)?;
     let bounds = item_bounds(
         exact,
         linear,
@@ -380,13 +379,13 @@ pub(crate) fn group_entry(
 }
 
 /// 層を積む命令 1 つの項。`bounds` は自分の矩形を外向きに丸めたもの（余白は足さない）。
-/// `linear`・`origin` は図形の切り抜きが `world_mat × 拡大`、ほかは恒等と `exact` の左上。
+/// `linear`・`origin` は図形の切り抜きが `world_mat × root`、ほかは恒等と `exact` の左上。
 pub(crate) fn layer_entry(
     layer: Layer,
     entity: Entity,
     version: u64,
     world_aabb: Aabb,
-    scale: (f32, f32),
+    root: Matrix3x2,
     parent: &Parent,
 ) -> Option<DamageEntry> {
     let (tag, kind) = match layer {
@@ -398,7 +397,7 @@ pub(crate) fn layer_entry(
         Layer::ClipGeometry(m) => m,
         Layer::ClipRect | Layer::Opacity(_) => Matrix3x2::identity(),
     };
-    let (exact, mut linear, mut origin) = physical(world_aabb, mat, scale)?;
+    let (exact, mut linear, mut origin) = physical(world_aabb, mat, root)?;
     if !matches!(layer, Layer::ClipGeometry(_)) {
         linear = [1.0, 0.0, 0.0, 1.0];
         origin = [exact[0], exact[1]];
@@ -436,12 +435,12 @@ pub(crate) fn layer_entry(
     })
 }
 
-/// 描く列 `commands`（`build` の出した列）と描画面の拡大・大きさから比べの項の列を作る。
+/// 描く列 `commands`（`build` の出した列）と描画面の変換・大きさから比べの項の列を作る。
 /// 項は Pop 以外の命令と 1 対 1（同じ順）。決められない値が 1 つでもあれば `None`。
 /// 同じ入力からはいつも同じ列。COM を呼ばない。
 pub(crate) fn entries(
     commands: &[DrawCommand],
-    scale: (f32, f32),
+    root: Matrix3x2,
     surface: (u32, u32),
 ) -> Option<Vec<DamageEntry>> {
     let mut out: Vec<DamageEntry> = Vec::with_capacity(commands.len());
@@ -449,8 +448,7 @@ pub(crate) fn entries(
     for command in commands {
         let parent = stack.last().copied().unwrap_or_default();
         let index = u32::try_from(out.len()).ok()?;
-        let layer =
-            |l, entity, version, aabb| layer_entry(l, entity, version, aabb, scale, &parent);
+        let layer = |l, entity, version, aabb| layer_entry(l, entity, version, aabb, root, &parent);
         let entry = match command {
             DrawCommand::Draw(i) => {
                 let mut e = item_entry(
@@ -461,7 +459,7 @@ pub(crate) fn entries(
                     i.world_aabb,
                     i.interpolation_mode,
                     i.mix_mode,
-                    scale,
+                    root,
                     &parent,
                     surface,
                     i.range_independent,
@@ -482,7 +480,7 @@ pub(crate) fn entries(
             DrawCommand::PushOpacity(l) => {
                 layer(Layer::Opacity(l.opacity), l.entity, l.version, l.world_aabb)?
             }
-            DrawCommand::PushGroup(g) => group_entry(g, scale, &parent, surface)?,
+            DrawCommand::PushGroup(g) => group_entry(g, root, &parent, surface)?,
             DrawCommand::PopClipRect
             | DrawCommand::PopClipGeometry
             | DrawCommand::PopOpacity

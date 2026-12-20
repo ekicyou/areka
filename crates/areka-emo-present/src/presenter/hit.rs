@@ -1,7 +1,7 @@
 //! 当たり判定（`ClientHit`・`EmoPresenter::hit_region_client`）——窓 client 物理 px の入れ物の α を読み、
 //! 実適用 k で縮約した点の ID → 名前で引く判定入口。
 
-use super::{EmoPresenter, ScaleRatio, TargetId, World};
+use super::{EmoPresenter, ScaleRatio, TagScale, TargetId, World};
 use wintf::ecs::{IdRead, surface_alpha_hits};
 
 use super::target::PresentTarget;
@@ -85,13 +85,20 @@ impl EmoPresenter {
             }
         };
 
-        let surface_point = (k.unscale_coord(x), k.unscale_coord(y));
+        let tag = t
+            .filter(|t| t.applied.is_some())
+            .map_or(TagScale::ONE, |t| t.applied_tag);
+        let physical = t
+            .and_then(|t| t.native_size)
+            .map_or((0, 0), |native| tag.extent(k, native));
+        let surface_point = tag.unscale_point(k, physical, (x, y));
         let region = t.and_then(|t| t.resolve_hit(world, target, (x, y), surface_point));
 
         tracing::debug!(
             ?target,
             // k の有理表現（既約 num/den）。`ScaleRatio` の num/den は非公開ゆえ `Debug` で出す。
             k_ratio = ?k,
+            ?tag,
             client_x = x,
             client_y = y,
             surface_x = surface_point.0,

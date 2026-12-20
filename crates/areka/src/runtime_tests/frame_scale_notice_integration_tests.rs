@@ -103,7 +103,7 @@ impl Cage {
         let table = self.wiring.as_ref().expect("結線").scope_scale_table();
         table
             .get(0, TargetWindow::Shell)
-            .map(|v| scaling_text(v.ratio))
+            .map(|v| scaling_text(v.ratio, v.tag))
     }
 
     /// 装着し、scope 0 のシェルを表示した（倍率が初めて決まった）ところまで回す。

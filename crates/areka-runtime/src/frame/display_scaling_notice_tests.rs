@@ -166,6 +166,10 @@ fn both_scaling_properties_answer_the_drawn_scale_at_dpi_150_percent_and_zoom_20
 
     for window in [TargetWindow::Shell, TargetWindow::Balloon] {
         let value = table.get(0, window).expect("書かれた行");
-        assert_eq!(scaling_text(value.ratio), "300,300", "{window:?}");
+        assert_eq!(
+            scaling_text(value.ratio, value.tag),
+            "300,300",
+            "{window:?}"
+        );
     }
 }

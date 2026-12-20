@@ -16,7 +16,9 @@ use wintf::ecs::{DPI, SizeI, WindowPos};
 use areka_placement::diag::{DESPAWNED_SKIP_TAG, PlacementRoute};
 use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::dpi_sync::{self, DpiSyncHold};
-use areka_placement::follow::{BalloonFollow, resize_window_keep_position, resize_window_to};
+use areka_placement::follow::{
+    BalloonFollow, ResizeRule, resize_window_by, resize_window_keep_position,
+};
 use areka_placement::reseed_scaling::{
     reseed_for_scaling, scaling_reseed_scopes, take_keyword_bases,
 };
@@ -136,6 +138,18 @@ pub(super) fn reconcile_window_size(
     new_size: (u32, u32),
     route: PlacementRoute,
 ) -> bool {
+    reconcile_window_size_by(world, window, kind, new_size, route, ResizeRule::Anchor)
+}
+
+/// [`reconcile_window_size`] のキャラ窓の位置の決め方を選べる版。
+pub(super) fn reconcile_window_size_by(
+    world: &mut World,
+    window: Entity,
+    kind: GhostWindowKind,
+    new_size: (u32, u32),
+    route: PlacementRoute,
+    rule: ResizeRule,
+) -> bool {
     let (Ok(w), Ok(h)) = (i32::try_from(new_size.0), i32::try_from(new_size.1)) else {
         error!(
             entity = ?window,
@@ -163,7 +177,7 @@ pub(super) fn reconcile_window_size(
         // 後で読むと新しい大きさしか見えず置き直しが起きない。
         GhostWindowKind::Char => {
             let before = world.get::<WindowPos>(window).and_then(|wp| wp.size);
-            let wrote = resize_window_to(world, window, new_size, route);
+            let wrote = resize_window_by(world, window, new_size, route, rule);
             if wrote {
                 realign_drag_grab(world, window, before, SizeI::new(w, h));
             }
@@ -399,6 +413,7 @@ fn dpi_phase_handled<S: ScaleReportSource>(
             window,
             scope,
             kind,
+            rule: ResizeRule::Anchor,
         });
     }
 
@@ -508,6 +523,16 @@ pub(super) fn reproject_char_window_at_current_size(
     window: Entity,
     route: PlacementRoute,
 ) -> bool {
+    reproject_char_window_by(world, window, route, ResizeRule::Anchor)
+}
+
+/// [`reproject_char_window_at_current_size`] の位置の決め方を選べる版。
+pub(super) fn reproject_char_window_by(
+    world: &mut World,
+    window: Entity,
+    route: PlacementRoute,
+    rule: ResizeRule,
+) -> bool {
     let Some(current) = world.get::<WindowPos>(window).and_then(|wp| wp.size) else {
         // 経路語を載せる（呼び手が 2 つある）。載せないと、どちらの相が打ち切ったのかがログから判らない。
         if world.get_entity(window).is_err() {
@@ -525,7 +550,7 @@ pub(super) fn reproject_char_window_at_current_size(
         }
         return false;
     };
-    resize_window_to(
+    resize_window_by(
         world,
         window,
         SizePx {
@@ -533,6 +558,7 @@ pub(super) fn reproject_char_window_at_current_size(
             h: current.height,
         },
         route,
+        rule,
     )
 }
 

@@ -317,7 +317,7 @@ fn a_move_in_the_same_frame_as_a_grow_clamp_uses_the_clamped_rect() {
     .iter()
     .map(|s| s.to_string())
     .collect();
-    tx.send(PositionCue::Move(
+    tx.send(PositionCue::instant_move(
         parse_move_directive(1, &tokens).directive,
     ))
     .expect("送出は成功する");

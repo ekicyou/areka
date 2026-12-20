@@ -8,6 +8,7 @@ use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemState;
 use tracing::{error, trace};
+use windows_numerics::Matrix3x2;
 
 use super::draw::builder::{NodeData, TreeFrame, build};
 use super::promotion::Phase;
@@ -22,7 +23,7 @@ use super::{
 };
 use crate::ecs::graphics::components::{SurfaceGraphics, SurfaceGraphicsDirty, VisualGraphics};
 use crate::ecs::graphics::systems::{
-    calculate_surface_size_from_global_arrangement, format_entity_name,
+    calculate_surface_size_from_global_arrangement, format_entity_name, replay_transform,
 };
 use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
 use crate::ecs::graphics::{FrameTime, GraphicsCommandList, GraphicsCore};
@@ -375,7 +376,7 @@ pub fn update_draw_trees(
         let ctx = RoundContext {
             now,
             device_ready,
-            scale: global.map_or(1.0, |g| g.scale_x()),
+            to_px: global.map_or(Matrix3x2::identity(), |g| replay_transform(g, None)),
             host_px: global
                 .and_then(calculate_surface_size_from_global_arrangement)
                 .unwrap_or((0, 0)),
@@ -443,7 +444,7 @@ pub fn update_draw_trees(
                     owner: seg.owner,
                     owner_name,
                     origin_px: seg.origin.px,
-                    scale: ctx.scale,
+                    to_px: ctx.to_px,
                 },
                 &seg.visited,
             );

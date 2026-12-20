@@ -17,7 +17,7 @@
 
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemState;
-use tracing::warn;
+use tracing::{debug, warn};
 use wintf::ecs::WindowPos;
 use wintf::ecs::window::monitor::Monitor;
 
@@ -192,6 +192,8 @@ mod test_open {
     ///
     /// 「作業領域が変わった窓」より狭い側に倒れている: 作業領域の左端だけが動いたような、吸着の辺の位置に影響しない変化では射影値が変わらず、再射影の呼び出しごと省ける。
     ///
+    /// 時間をかけて動いている窓（`in_flight` が真を返した窓）は書かない。`in_flight` は着いた後に沿わせ直す印をその移動に付ける。
+    ///
     /// 対象は席 `seat` の辺吸着（`Top`・`Bottom`・`Left`・`Right`）のキャラ窓とお座り（`Osuwari`・射影を比べずいつも対象）に限り、`Free` は飛ばす（ほかの席の窓はその席の相が扱う）。バルーン窓は位置が従属量なので触らない（キャラ窓が動けば同一の [`resize_window_to`] 呼出の内側で随伴が追従する。窓左上相対・追従 offset は補正しない）。
     ///
     /// # 整合待ちの窓は書かない
@@ -209,6 +211,7 @@ mod test_open {
         world: &mut World,
         seat: GhostSeatId,
         change: &SnapshotChange,
+        in_flight: &mut dyn FnMut(Entity) -> bool,
     ) {
         // World の不変借用（query）を `&mut World` のループへ跨がせないため、先に対象を collect して借用を解放する。
         let mut targets: Vec<Entity> = Vec::new();
@@ -251,6 +254,15 @@ mod test_open {
         }
 
         for window in targets {
+            if in_flight(window) {
+                debug!(
+                    event = "work_area_resnap_after_move",
+                    seat = %seat,
+                    ?window,
+                    "動いている窓は着いた後に沿わせ直す"
+                );
+                continue;
+            }
             // 整合ゲート: 待ち札のある窓へはこの経路からも書かない。対象の選定の後に置く——選定前だと、自分の作業領域が動いていない窓にも見送り行が並ぶ。
             if dpi_sync::defers_window_write(world, window, HoldSite::WorkAreaResnap) {
                 continue;

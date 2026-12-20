@@ -161,7 +161,7 @@ fn fixture_move_directive() -> MoveDirective {
 #[test]
 fn run_move_drain_phase_buffers_until_ghost_windows_present() {
     let (tx, mut wiring) = wiring();
-    tx.send(PositionCue::Move(fixture_move_directive()))
+    tx.send(PositionCue::instant_move(fixture_move_directive()))
         .expect("送出は成功する（受信端は wiring 保持）");
 
     let mut world = World::new();
@@ -175,7 +175,7 @@ fn run_move_drain_phase_buffers_until_ghost_windows_present() {
     );
     assert_eq!(
         remaining[0],
-        PositionCue::Move(fixture_move_directive()),
+        PositionCue::instant_move(fixture_move_directive()),
         "保留された指令は fixture（scope1）"
     );
 }
@@ -196,7 +196,7 @@ fn run_move_drain_phase_applies_directive_when_ghost_windows_present() {
     );
 
     let (tx, wiring) = wiring();
-    tx.send(PositionCue::Move(fixture_move_directive()))
+    tx.send(PositionCue::instant_move(fixture_move_directive()))
         .expect("送出は成功する");
 
     // 前提: 対象と基準の窓は最初の面を表示済み（位置の指令を預からない）。
@@ -226,7 +226,7 @@ fn run_move_drain_phase_routes_reset_and_continues_after_its_failure() {
     let (tx, wiring) = wiring();
     tx.send(PositionCue::ResetWindowPos)
         .expect("送出は成功する");
-    tx.send(PositionCue::Move(fixture_move_directive()))
+    tx.send(PositionCue::instant_move(fixture_move_directive()))
         .expect("送出は成功する");
 
     // 前提: 対象と基準の窓は最初の面を表示済み（位置の指令を預からない）。
@@ -258,7 +258,7 @@ fn run_move_drain_phase_logs_ratio_unset_and_applied_scale_and_size() {
     let (mut world, gw) = resnap_world();
     let target = gw.char_window(1).unwrap();
     let (tx, mut wiring) = wiring();
-    tx.send(PositionCue::Move(fixture_move_directive()))
+    tx.send(PositionCue::instant_move(fixture_move_directive()))
         .expect("送出は成功する");
 
     // 表示していない presenter（拡大率が取れない）→ 預かって記録だけ残す。

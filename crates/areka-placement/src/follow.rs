@@ -139,7 +139,8 @@ pub(crate) use self::work_area_clamp::GroupShift;
 
 // 窓の移動・寸の口。呼び手は `areka_runtime::…`（`anchor_changed_system` は schedule に登録しない見本）。
 pub use self::window_move::{
-    anchor_changed_system, move_window_to, resize_window_keep_position, resize_window_to,
+    ResizeRule, anchor_changed_system, move_window_to, resize_window_by,
+    resize_window_keep_position, resize_window_to,
 };
 // 外へはテストのビルド（`test-support`）でだけ開く。crate の中は使い手がある（道と名前は同じ）。
 #[cfg(feature = "test-support")]
@@ -171,7 +172,7 @@ pub(crate) use self::sticky_follow::{is_char_drag_partner, is_char_dragging};
 // ドラッグの始めの控え。呼び手は areka の `areka_input::drag`。
 pub use self::sticky_follow::{CharDragSession, begin_char_drag};
 // `\![move]` の連れ動き。呼び手は `areka_runtime::move_cue::place`。
-pub use self::sticky_follow::{follow_sticky_move, log_sticky_ignored};
+pub use self::sticky_follow::{StickyStep, follow_sticky_move, log_sticky_ignored};
 use self::visibility::{
     VISIBILITY_UNRESOLVED_TAG, apply_visibility_guard, evaluate_visibility_guard,
     route_applies_visibility_guard,

@@ -467,7 +467,7 @@ pub(crate) fn hit_test_entity_ex(world: &World, entity: Entity, point: PointF) -
 /// - `None`: ヒットなし
 ///
 /// # Algorithm
-/// 深さ優先・逆順・後順走査で最前面エンティティを優先
+/// 深さ優先・逆順・後順走査で最前面エンティティを優先。`Visual.is_visible` が `false` の部分木は引かない
 pub fn hit_test(world: &World, root: Entity, screen_point: PointF) -> Option<Entity> {
     hit_test_ex(world, root, screen_point).map(|r| r.entity)
 }
@@ -514,7 +514,13 @@ pub fn hit_test_ex(world: &World, root: Entity, screen_point: PointF) -> Option<
     }
     let mut traversal = DepthFirstReversePostOrder::with_stack(root, STACK.take());
     let mut hit = None;
-    while let Some(entity) = traversal.next(world) {
+    // 見えない Visual は部分木ごと描かれないので、子の当たりも引かない。
+    let shown = |e: Entity| {
+        world
+            .get::<crate::ecs::graphics::Visual>(e)
+            .is_none_or(|v| v.is_visible)
+    };
+    while let Some(entity) = traversal.next_where(world, shown) {
         if let RegionHit::Hit(region) = hit_test_entity_ex(world, entity, screen_point) {
             hit = Some(HitTestResult { entity, region });
             break;

@@ -9,14 +9,15 @@ use crate::scale::DisplayZoom;
 
 use super::{
     AtlasTable, BindSet, EmoPresenter, EmoWorld, Entity, NeverShown, PatternState, PresentError,
-    PresentOutcome, ReplySender, ScalePolicy, ScaleRatio, TargetId, VisibilityOwnership, World,
+    PresentOutcome, ReplySender, ScalePolicy, ScaleRatio, TagScale, TargetId, VisibilityOwnership,
+    World,
 };
 
 /// 登録を消したときに、新しい装着へ引き継ぐ値。
 ///
 /// 合成の入力（`EmoWorld`・アトラス・キャッシュ）と拡大政策は引き継がない——新しいシェル・
 /// バルーンの資産と作者 DPI から作り直すものだからである。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DetachedState {
     /// 装着先の窓（差し替えの前後で同じ窓を使う）。
     pub window: Entity,
@@ -24,6 +25,8 @@ pub struct DetachedState {
     pub ownership: VisibilityOwnership,
     /// 実際に表示へ適用していた k（表示が一度も成立していなければ `None`）。
     pub applied: Option<ScaleRatio>,
+    /// `applied` と一緒に描いたタグの倍率（上限で下げた後）。
+    pub applied_tag: TagScale,
     /// 最初の面を表示しないまま決まった理由。
     pub never_shown: Option<NeverShown>,
     /// 面の指令を一度でも受けたか。
@@ -38,8 +41,12 @@ pub struct DetachedState {
     pub acked_generation: u64,
     /// 利用者の表示倍率（差し替えの前後で変わらない）。
     pub zoom: DisplayZoom,
-    /// 見えていない間に窓の大きさだけを先に合わせた倍率（窓が同じなので引き継ぐ）。
-    pub window_scale: Option<ScaleRatio>,
+    /// タグの倍率（差し替えの前後で変わらない）。
+    pub tag: TagScale,
+    /// 不透明度（差し替えの前後で変わらない）。
+    pub opacity: f32,
+    /// 見えていない間に窓の大きさだけを先に合わせた倍率とタグの倍率（窓が同じなので引き継ぐ）。
+    pub window_scale: Option<(ScaleRatio, TagScale)>,
 }
 
 impl EmoPresenter {
@@ -65,6 +72,7 @@ impl EmoPresenter {
             window: old.window,
             ownership: old.ownership,
             applied: old.applied,
+            applied_tag: old.applied_tag,
             never_shown: old.never_shown,
             surface_requested: old.surface_requested,
             native_size: old.native_size,
@@ -72,6 +80,8 @@ impl EmoPresenter {
             stage_generation: old.stage_generation,
             acked_generation: old.acked_generation,
             zoom: old.policy.zoom(),
+            tag: old.tag,
+            opacity: old.opacity,
             window_scale: old.window_scale,
         })
     }
@@ -110,6 +120,7 @@ impl EmoPresenter {
         target.ownership = carried.ownership;
         // 前回の物理寸を引き継ぐので、続く表示は物理寸が変わったときだけ窓寸の要求を積む。
         target.applied = carried.applied;
+        target.applied_tag = carried.applied_tag;
         target.never_shown = carried.never_shown;
         target.surface_requested = carried.surface_requested;
         target.native_size = carried.native_size;
@@ -117,6 +128,8 @@ impl EmoPresenter {
         target.stage_generation = carried.stage_generation;
         target.acked_generation = carried.acked_generation;
         target.policy = ScalePolicy::new(target.policy.author_dpi(), carried.zoom);
+        target.tag = carried.tag;
+        target.opacity = carried.opacity;
         target.window_scale = carried.window_scale;
         tracing::info!(
             ?target_id,

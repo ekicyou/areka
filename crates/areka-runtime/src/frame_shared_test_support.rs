@@ -420,13 +420,19 @@ pub fn bare_world() -> World {
 
 pub fn world_with_kanade() -> (World, Receiver<KanadeMsg>) {
     let mut world = bare_world();
+    let rx = attach_kanade(&mut world);
+    (world, rx)
+}
+
+/// 席の kanade の送り口を据え、届いた伝言の受け手を返す。
+pub fn attach_kanade(world: &mut World) -> Receiver<KanadeMsg> {
     let (tx, rx) = mpsc::channel();
     world.insert_resource(TestKanade(tx));
     world.insert_resource(SessionHooks {
         kanade: test_kanade,
         ..NO_BODY
     });
-    (world, rx)
+    rx
 }
 
 /// 受け手に届いた照会へ `outcome` で答え、聞かれた語の並びを返す。

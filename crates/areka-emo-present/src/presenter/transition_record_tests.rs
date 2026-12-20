@@ -363,7 +363,7 @@ fn the_refresh_path_records_both_skips_behind_the_front_guard() {
         "見送りの記録が 2 箇所（拡大率不変・不可視）でない"
     );
     assert!(
-        code.contains("if previous == Some(scale) {") && code.contains("if !visible {"),
+        code.contains("if previous == Some((scale, tag)) {") && code.contains("if !visible {"),
         "見送りの判定式が変わっている（本 spec は判定を変えない）"
     );
     assert!(
