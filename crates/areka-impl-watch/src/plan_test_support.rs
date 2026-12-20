@@ -346,6 +346,11 @@ pub(super) fn resumed(id: &str, why: &'static str) -> Event {
     }
 }
 
+/// 候補の申し込みが停止の段へ進んだ出来事。
+pub(super) fn stop_phase_started(id: &str) -> Event {
+    Event::StopPhaseStarted { id: id.to_owned() }
+}
+
 /// 排他テストの机が空いた出来事。`why` は空けた訳の綴り。
 pub(super) fn test_freed(id: &str, why: &'static str) -> Event {
     Event::TestFreed {

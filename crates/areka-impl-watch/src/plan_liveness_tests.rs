@@ -4,15 +4,15 @@
 use std::collections::{BTreeSet, HashSet};
 
 use super::super::test_support::{
-    assert_not_applied, cancel, give_back, load_running, load_test, merge, merged, request, run,
-    state_with, stopped,
+    assert_not_applied, cancel, give_back, leave, load_running, load_test, merge, merged, request,
+    run, state_with, stopped,
 };
-use super::{holds_merge, replan};
-use crate::plan::{Command, Event, Verdict};
+use super::{blockers, holds_merge, load_phase, replan};
+use crate::plan::{Command, Event, LoadPhase, Verdict};
 use crate::state::{DeskSet, MergeDesk, ParticipantStatus, State};
 use crate::test_support::T0;
 
-/// 全探索の深さ（手数）。debug の `cargo test -p areka-impl-watch` の中で 0.5〜0.7 秒（7 は 1.0〜1.3 秒）
+/// 全探索の深さ（手数）。debug の `cargo test -p areka-impl-watch` の中で 0.7〜0.8 秒（7 は 0.8〜0.9 秒）
 /// と確かめた値。機械の速さで変えない。
 const DEPTH: usize = 6;
 
@@ -24,9 +24,10 @@ const IDS: [&str; 3] = ["A", "B", "C"];
 const REPOS: [&str; 2] = ["r1", "r2"];
 
 /// 字母: `merge`（2 つのリポジトリ）・`request` の 3 つの組・名前なしの `return`・
-/// 名指しの `return`（`test`・`sole`）・`loadrunning`・`merged`・`stopped`・`cancel`。
+/// 名指しの `return`（`test`・`sole`）・`loadrunning`・`merged`・`stopped`・`cancel`・`leave`・
+/// 全員の `unstop`。
 fn alphabet() -> Vec<Command> {
-    let mut commands = Vec::new();
+    let mut commands = vec![Command::Unstop { id: None }];
     for id in IDS {
         for repo in REPOS {
             commands.push(merge(id, repo, false));
@@ -41,13 +42,14 @@ fn alphabet() -> Vec<Command> {
         commands.push(merged(id));
         commands.push(stopped(id));
         commands.push(cancel(id));
+        commands.push(leave(id));
     }
     commands
 }
 
 /// 判断に効かず複製を重くするだけの項目（最近の出来事・見張りと待ちの記録・名前・リポジトリ・
-/// 内容・spec・直前のマージ・停止要請の理由の中身）を空にする。生死の口は全員「居る」と答えるので、
-/// 空にしても回収は起きず、番の決め方も変わらない。
+/// 内容・spec・直前のマージ・停止要請の内容）を空にする。停止要請の理由の主は段を決めるので残す。
+/// 生死の口は全員「居る」と答えるので、空にしても回収は起きず、番の決め方も変わらない。
 fn bare(mut state: State) -> State {
     state.recent.clear();
     state.waits.clear();
@@ -57,7 +59,6 @@ fn bare(mut state: State) -> State {
         participant.watch = None;
         participant.awaiting_watch_since = None;
         if let Some(reason) = participant.stop_reason.as_mut() {
-            reason.by.clear();
             reason.purpose.clear();
         }
     }
@@ -111,14 +112,16 @@ fn key_as(state: &State, perm: &[u8; 3]) -> Vec<u8> {
         None => id.as_bytes()[0],
     };
     let holder = |id: Option<&String>| id.map_or(b'-', |id| code(id));
-    let mut key = vec![b'-'; 3];
+    let mut key = vec![b'-'; 6];
     for (nth, id) in IDS.iter().enumerate() {
         if let Some(participant) = state.participants.get(*id) {
-            key[usize::from(perm[nth])] = match participant.status {
+            let slot = usize::from(perm[nth]);
+            key[slot] = match participant.status {
                 ParticipantStatus::Working => b'w',
                 ParticipantStatus::StopRequested => b'q',
                 ParticipantStatus::Stopped => b's',
             };
+            key[3 + slot] = holder(participant.stop_reason.as_ref().map(|reason| &reason.by));
         }
     }
     key.push(holder(state.test.as_ref().map(|holder| &holder.id)));
@@ -185,6 +188,31 @@ fn check_invariants(state: &State, trail: &str) {
                 waiting.id
             );
         }
+    }
+    match load_phase(state) {
+        Some((request, LoadPhase::Reserved)) => {
+            let clear = blockers(state, request).is_clear();
+            assert!(!clear, "予約の段で進める条件が満ちている: {trail}");
+            let idle = state.participants.iter().find(|(key, participant)| {
+                **key != request.id && participant.status != ParticipantStatus::Working
+            });
+            assert!(
+                idle.is_none(),
+                "予約の段で候補のほかが作業中でない: {trail}"
+            );
+        }
+        Some((request, LoadPhase::Stopping)) => {
+            let stray = state.participants.iter().find(|(key, participant)| {
+                **key != request.id
+                    && participant.status != ParticipantStatus::Working
+                    && participant
+                        .stop_reason
+                        .as_ref()
+                        .is_none_or(|reason| reason.by != request.id)
+            });
+            assert!(stray.is_none(), "停止の段で理由の主が候補でない: {trail}");
+        }
+        None => {}
     }
     // 固定点: `replan` を 2 度続けて呼んだ 2 度目は何も変えない。
     let mut once = state.clone();
@@ -287,26 +315,34 @@ fn granted_ids(events: &[Event]) -> Vec<String> {
     granted.collect()
 }
 
-/// 名前のある場面: マージの持ち主 M の排他テストの申し込み・L の負荷テストの待ち・停止要請中の U の
-/// UI テストの申し込みを `order` の順に重ね（U は L の後）、協力的な進め方で全部が `grants` の順に
-/// 渡ることを確かめる。
+/// 名前のある場面: マージの持ち主 M の排他テストの申し込み・L の負荷テストの待ち・U の UI テストの
+/// 申し込みを `order` の順に重ね（U は L の後）、U が予約の段で作業中のままであることと、協力的な
+/// 進め方で全部が `grants` の順に渡ることを確かめる。
 fn overlapping_scene(order: &[&str], grants: [&str; 3]) {
     let mut state = state_with(&["L", "M", "U"]);
     run(&mut state, &merge("M", "r1", false), Some("M"), T0);
     assert!(holds_merge(&state, "M"));
     let mut events = Vec::new();
+    let mut load_waits = false;
     for who in order {
         let cmd = match *who {
             "L" => load_test(who),
             _ => request(who, DeskSet::Test),
         };
-        if *who == "U" {
-            let status = state.participants["U"].status;
-            assert_eq!(status, ParticipantStatus::StopRequested, "{order:?}");
-        }
         let got = run(&mut state, &cmd, Some(who), T0);
         assert_eq!(got.verdict, Verdict::Applied, "{who} の申し込み: {order:?}");
         events.extend(got.events);
+        load_waits |= *who == "L";
+        if load_waits {
+            let phase = load_phase(&state).map(|(request, phase)| (request.id.as_str(), phase));
+            assert_eq!(
+                phase,
+                Some(("L", LoadPhase::Reserved)),
+                "{who} の後: {order:?}"
+            );
+        }
+        let status = state.participants["U"].status;
+        assert_eq!(status, ParticipantStatus::Working, "{who} の後: {order:?}");
     }
     let trail = format!("{order:?}");
     check_invariants(&state, &trail);
@@ -320,10 +356,9 @@ fn overlapping_scene(order: &[&str], grants: [&str; 3]) {
 
 #[test]
 fn merge_holder_test_load_wait_and_stop_requested_ui_test_all_drain() {
-    // L の負荷テストが先に待ち、停止要請中の U が UI テストを申し込み、マージの持ち主 M が足す。
-    // U（停止要請中で直ちに）→ M（マージの持ち主へ譲る）→ L（止まりとマージが済んでから）。
-    overlapping_scene(&["L", "U", "M"], ["U", "M", "L"]);
-    // 並べ替え（U は停止要請を受けてからなので L の後）。マージの持ち主 M へ直ちに渡り、U、L と続く。
+    // どの順でも M が借り直して `merged` し、停止の段で停止要請中になった U が受け、U が止まってから
+    // L が受ける。
+    overlapping_scene(&["L", "U", "M"], ["M", "U", "L"]);
     overlapping_scene(&["L", "M", "U"], ["M", "U", "L"]);
     overlapping_scene(&["M", "L", "U"], ["M", "U", "L"]);
 }

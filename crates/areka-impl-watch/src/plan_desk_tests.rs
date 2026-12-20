@@ -14,8 +14,8 @@ use super::test_support::{
     desk_requested, give_back, granted, hold_load, hold_merge, hold_running_load, hold_test,
     joined, leave, left, load_done, load_test, merge, merge_done, merge_granted, merge_requested,
     merged, new_participant, queue_load, queue_merge, queue_request, resumed, returned, run,
-    state_with, stop_for, stopped, test_freed, test_freed_record, wait_record, watch,
-    watch_registered,
+    state_with, stop_for, stop_phase_started, stopped, test_freed, test_freed_record, wait_record,
+    watch, watch_registered,
 };
 use super::{Command, Verdict};
 use crate::state::{
@@ -575,8 +575,8 @@ fn a_load_request_joins_and_gets_the_desk_at_once_when_nobody_has_to_stop() {
     };
     let got = run(&mut state, &cmd, Some("A"), T0 + 5);
 
-    // 申し込みは参加を兼ねる（見張りはまだ無い）。止まる必要のある参加者が居ないので、
-    // 同じ呼び出しで番が来る。
+    // 申し込みは参加を兼ねる（見張りはまだ無い）。進める条件が満ちていて、止まる必要のある
+    // 参加者も居ないので、同じ呼び出しで停止の段を通って番が来る。
     let mut expected = State::empty();
     expected.participants.insert(
         "A".to_owned(),
@@ -588,6 +588,7 @@ fn a_load_request_joins_and_gets_the_desk_at_once_when_nobody_has_to_stop() {
     let events = vec![
         joined("A"),
         desk_requested("A", DeskSet::TestSole),
+        stop_phase_started("A"),
         granted("A", DeskSet::TestSole, &[]),
     ];
     assert_eq!(got, applied(true, events));
